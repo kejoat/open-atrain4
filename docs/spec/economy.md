@@ -1,0 +1,401 @@
+# Economy: money, balance sheet, taxes, bank, year end (German CD build)
+
+Work package M4 RE (`docs/plan.md` M4, `docs/roadmap/dependencies.md`). Behaviour description in our own words
+(clean-room rule, ADR 0009). Source: static analysis of `_.EXE.orig` (sha256 `1348…f1ccd`, Ghidra text export +
+capstone), the snapshot `m3-berlin-start` (new game *Berlin*, 1 April year 1, 10:00) and Unicorn runs of the original
+routines on that snapshot (`original/tools/oracle/`), 2026-12-04.
+
+Markers: *(code)* read from the code, very likely right; *(guess)* interpretation; *(manual)* from
+[`manual-rules.md`](manual-rules.md); *(verified: snapshot)* value checked in a memory snapshot; *(verified: oracle)*
+the original routine was run in the Unicorn emulator against the formula on random inputs (count given) and matched
+every time. Nothing in this file was checked by playing in DOSBox yet (see *Requested in-game checks*).
+
+Conventions as in [`main-loop.md`](main-loop.md): image offset = file offset − 0x5E00; Ghidra `SSSS:OOOO`;
+`DS:X` = DGROUP (Ghidra `7448:X−0x40`). Some variables live in two far data segments reached through the segment
+table (`mov es,[DS:61xx…6Exx]`): Ghidra **`5c31`** and **`6a1a`** (in the snapshot `5c31` = run-time `0x4DD4`,
+`6a1a` = `0x5BBD`); those are written `5c31:X` / `6a1a:X`. All money is **i32 in units of 10 DM** ("units") unless
+stated; the UI shows units × 10. Divisions truncate toward zero (MS C `ldiv`/`idiv`).
+
+## 1. Game speed and clock (summary)
+
+Fully specified in [`main-loop.md`](main-loop.md): one tick = one main-loop pass = 1/312 game hour; speed
+(`DS:0x0FAA`, 0…80, *Spieltakt*) only adds a CPU busy-wait and **does not change any simulation result**; fast-forward
+mode sets speed 80. Nothing in the economy depends on speed or real time; the only randomness in this file is the
+economy-index drift (section 10). All economy jobs run at **sub-tick 0** of an hour, inside `sim_hourly`
+(`1177:177e`) or `sim_daily` (`408a:0120`, hour 0), and `check_game_end` (`1177:1b0e`) runs later in the **same tick**.
+
+### Money schedule *(code)*
+
+| When (game time) | Routine | Effect |
+|---|---|---|
+| every tick | `vehicle_step` `4390:00e4` → `408a:0abc` / `408a:0b10` | fares, freight income and running costs per vehicle (section 4) |
+| 0:00 daily | `sim_daily` | day 1: monthly subsidiary income, monthly asset valuation; 1 April: fiscal year end (section 7); every day: roll day accounts, station upkeep, **balance sheet** `1177:2a52` (section 5) |
+| hourly from day 20 1:00 | `land_valuation_row` `1177:3758` | one map row per hour; after row 127 (day 25, 08:00) the land value is replaced (section 6) |
+| 09:00 daily | `tax_payment_9h` `408a:0084` | tax due cleared outside April–June; **1 June: tax paid** (section 8) |
+| 10:00, weekday 1 (Tuesday) | `2696:0602` | random stock-market event (M7) |
+| 10:00, 1 July | `finance_10h_dividends` `4178:02c2` | **dividends** (section 9.6) |
+| 11:00, day 24 | `finance_11h_interest_loans` `4178:039e` | **deposit interest** (section 9.5) |
+| 11:00 daily | same | loan reminder 14 days before maturity; **loan repayment** on the due date (section 9.4) |
+| 22:00 daily | `economy_index_drift` `4178:0100` | economy index random walk (section 10) |
+| start of every hour | `check_game_end` `1177:1b0e` | win / bankruptcy / cash milestones (section 11) |
+
+Correction to `main-loop.md`: the 10:00 market event runs on **weekday 1 = Tuesday** (weekday 0 is Monday, verified
+there), not Monday *(code)*.
+
+## 2. Cash
+
+- **Cash** `DS:0x1178` (i32, units) *(verified: snapshot; README)*.
+- Most bookings go through a **saturating add** `1177:2e92` (`*p += v`, result clamped to
+  **[−1,000,000,000, 2,000,000,000]** units) *(code)*. Used by: income/expense bookings (section 4), the loan payout,
+  and the asset sums of the monthly valuation.
+- **Plain i32 add/sub without clamping** *(code)*: deposit interest, dividends, the June tax payment and the loan
+  repayment.
+- `check_game_end` also contains a clamp to 2,000,000,000, but it is **unreachable**: cash ≥ 1,900,000,000 wins first
+  (section 11). The effective 20-billion-DM cap is the saturating add *(code)*.
+- **Affordability check** `1177:2ee0(price)`: if cash − price < 0, show message `0x0C` and refuse. Used before
+  construction, purchases, station work (callers `2282`, `3465`, `3c1f`, `454e`, `5051`) *(code)*.
+- **Low-cash warning** `1177:2f1a(price)`: if cash − price < 100,000 units (1 million DM), message `0x35`
+  (a second branch for < 50,000 → `0x36` can never be reached) *(code)*. Caller `2142:0a9c`.
+- Bankruptcy is decided only by cash ≤ 0 at the start of an hour (section 11).
+
+## 3. Accounting data layout *(code; values verified: snapshot)*
+
+### 3.1 History arrays (day / month / year)
+
+Seven arrays, each 3 periods × 12 entries of i32: address = base + 0x30 × period + 4 × age; period 0 = day,
+1 = month, 2 = year (fiscal); age 0 = running period, 1…11 = previous periods.
+
+| Base (DS) | Content |
+|---|---|
+| `0x10B2` | cash at the start of the period |
+| `0x142C` / `0x14BC` / `0x154C` | income, category 0 (trains) / 1 (buses) / 2 (subsidiaries) |
+| `0x11C4` / `0x1254` / `0x12E4` | expenses, same categories |
+
+Roll `accounts_roll(period)` `408a:087c`: for all seven arrays shift ages 0…10 to 1…11, clear age 0 of the six
+income/expense arrays and set age 0 of the cash array to the current cash. Called with period 0 every day at 0:00,
+period 1 on day 1, period 2 on 1 April *(code)*.
+
+### 3.2 Fiscal-year scalar sums (cleared on 1 April)
+
+| DS | Meaning | Written by |
+|---|---|---|
+| `0x15DC` | income: sales gains (subsidiary sales) | `5388:1ab8` *(code; land/stock sale gains do not go here, guess: they are not booked as income)* |
+| `0x15E0`, `0x15E4` | never written except load/clear; **not** part of the revenue total | — |
+| `0x15E8` | income: interest and dividends | `4178:02c2`, `4178:039e` |
+| `0x1374` | expense booked by construction at `2282:0cab` *(guess: public buildings / "Various")* | `2282:04d6` |
+| `0x1378` | expense: fees and commissions | stock trades `518d:1082`, `518d:12fc`; subsidiary trades `5388:1891`, `5388:1ad3` |
+| `0x137C` | expense: loan interest | `loan_take` `58ff:0788` |
+
+### 3.3 Balance-sheet columns (fiscal month)
+
+Five series of 12 i32 columns, index **col = 11 − ((month + 8) mod 12)** (`fiscal_month_column` `1177:2a26`):
+April = 11, May = 10, …, March = 0. (`1177:2a3e` gives the fiscal month number 1…12.)
+
+| DS | Series |
+|---|---|
+| `0x1148 + 4·col` | AKTIVA (total assets) |
+| `0x1194 + 4·col` | total expenses, fiscal year to date |
+| `0x1384 + 4·col` | VERBINDLICH (liabilities) |
+| `0x13C4 + 4·col` | KAPITAL (equity) |
+| `0x13FC + 4·col` | total revenue, fiscal year to date |
+
+Each column holds the value of the last daily recompute in that month (the report graph). On 1 April columns 0…10 of
+all five series are cleared; column 11 is overwritten the same day.
+
+### 3.4 Scalars
+
+| DS | Meaning |
+|---|---|
+| `0x117C` | lowest cash seen at the daily recomputes since the last interest payment (0 = none yet) |
+| `0x1180` / `0x1184` / `0x1188` / `0x118C` / `0x1190` | asset values: land, buildings (stations/stops), vehicles, subsidiaries, shares |
+| `0x1380` | fiscal-year-to-date profit (revenue − expenses) |
+| `0x13B4` | loans (sum of the 5 loan slots) |
+| `0x13B8` / `0x13BC` | income tax / wealth tax (running estimate) |
+| `0x13F4` | Stammkapital (share capital; constant during play) |
+| `0x13F8` | profit (retained) = KAPITAL − Stammkapital |
+| `6a1a:0x64CA` | tax due (fixed on 1 April, paid 1 June) |
+| `0x1A76 + 2·i` | shares held of company i (u16, 36 companies); `0x1ABE` = total shares held |
+| `0x16CE + 0x1A·i` | share price of company i (u16); `+2` = a second price field used for dividends (*guess*: reference price) |
+| `0x1B60 + 4·k`, `0x1BA0 + 4·k`, `0x1BE0 + 2·k` | loan slot k = 0…4: amount, due date, interest rate (section 9) |
+
+The README memory table (AKTIVA `0x1174`, VERBINDLICH `0x13B0`, KAPITAL `0x13F0`) shows column 11, i.e. April only.
+
+## 4. Bookings: what changes money *(code)*
+
+- `book_income(cat, v)` `1177:2d12`: cash += v (saturating), and v is added (saturating) to age 0 of the day, month
+  and year income arrays of category `cat` (0 trains, 1 buses, 2 subsidiaries).
+- `book_expense(cat, v)` `1177:2dc0`: cash −= v, v added to the three expense arrays of `cat`.
+- `vehicle_book_income/expense(cat, v, slot)` `408a:0abc` / `408a:0b10`: as above plus a 16-bit per-vehicle daily
+  counter (bytes `+0x37/0x38` income, `+0x39/0x3A` cost of the 64-byte vehicle record at `5c31:0x8A00`); the counters
+  are cleared at 0:00. Called from `vehicle_step` (fares, freight, running costs: M6).
+- **Daily station upkeep** (in `sim_daily`, every day 0:00, before the balance sheet): for each of the 60 station
+  records (`5c31:0x7C08`, stride 0x3C, active if byte 0 ≠ 0): cost 3 units if the size class (`+3` bits 4–6) < 4,
+  else 5; +3 if bits 4–5 of byte `+0x3A` are both set; +3 if bits 2–3 of byte `+0x3B` are both set; booked as
+  expense category 0. For each of the 40 bus-stop records (`5c31:0x04C4`, stride 0x34): 1 unit, or 2 if the size
+  class is ≥ 4, category 1 — **quirk:** the size class is read from the *station* table with the stop's index
+  *(code; total verified: snapshot, Berlin 33 stations = 152 units/day = the day's expense at 0:00)*.
+- **Monthly subsidiary result** (day 1, 0:00): for each of the 21 subsidiary categories and each object of the
+  category (counts `DS:0x15FE + 2·cat`, first index via `1177:27b0`, coordinates `6a1a:0x5D98/0x5F9C`): a yearly
+  turnover figure T is computed (`1bba:135e` for categories 11 and 20, else `1bba:0a3a`; M7); if T ≥ 0:
+  m = T / 12, the object's counter `6a1a:0x9364` += m + 1, margin r = m × pct(cat) / 100 with pct from the byte table
+  `DS:0x3E03 + 2·cat`; book_income(2, 100·m) and book_expense(2, 100·(m − r)), i.e. net +100·r *(code)*.
+- Other bookings (call sites of `book_income`/`book_expense`, meaning partly *guess*): `1b60:0046`, `3465:000e`,
+  `3c1f:0f8a`, `41ce:06ee`, `454e:0b3c`, `4fa9:03ba`/`42b4`, `4fa9:0696`, `5051:003c`, `5051:0918` (stock orders at
+  15:00/16:00), `2282:04d6` (construction), `5388:167a` (subsidiary trade). Land purchases/sales change
+  `0x1180` directly (`2282:2f5e`), stock trades recompute `0x1190` (`518d:088c`).
+
+## 5. Daily balance sheet `balance_sheet_update` `1177:2a52`
+
+Runs at the end of every `sim_daily` (0:00) and once more inside the 1-April block. With col = column of the current
+month *(code; tax part verified: oracle 10,000/10,000 in M1.4; all identities below verified: snapshot)*:
+
+1. revenue[col] = year income cat 0 + cat 1 + cat 2 (period 2, age 0) + `0x15DC` + `0x15E8`
+2. expenses[col] = year expenses cat 0 + 1 + 2 + `0x1374` + `0x1378` + `0x137C`
+3. ytd profit `0x1380` = revenue[col] − expenses[col]
+4. AKTIVA[col] = cash + land + buildings + vehicles + subsidiaries + shares
+5. income tax `0x13B8` = max(ytd profit, 0) / 2 + 10 (minimum 10 units = 100 DM)
+6. wealth tax `0x13BC` = (AKTIVA[col] − shares − vehicles − cash) / 20 = 5 % of land + buildings + subsidiaries
+7. VERBINDLICH[col] = wealth tax + income tax + loans
+8. profit `0x13F8` = AKTIVA[col] − VERBINDLICH[col] − Stammkapital; KAPITAL[col] = profit + Stammkapital
+9. min-cash tracker: if `0x117C` = 0 or cash < `0x117C`, then `0x117C` = cash.
+
+All sums are plain i32 (wrap on overflow, no clamping). Example (Berlin start, *verified: snapshot*): land 847,700,
+buildings 7,320,000, vehicles 2,664,000, cash at 0:00 12,499,848 → AKTIVA 23,331,548; ytd profit −152 → income tax
+10; wealth tax 408,385; VERBINDLICH 408,395; Stammkapital 25,961,991 → profit −3,038,838.
+
+## 6. Asset valuation *(code; formulas for land, subsidiaries and vehicle prices belong to M6/M7)*
+
+`assets_monthly_valuation` `408a:0b64`, day 1 at 0:00 (before the day's balance sheet) and at new game:
+
+- **shares** `0x1190` = Σ held[i] × price[i] (36 companies, u16 × u16, saturating sum); `0x1ABE` = Σ held[i].
+  Also recomputed after every stock trade (`518d:088c`). *(Snapshot: 6,000 A-IV shares bought on 1 April 10:00 are not
+  yet in `0x1190`, consistent with this timing.)*
+- **loans** `0x13B4` = Σ of the 5 slot amounts.
+- **land** `0x1180` = the last completed land valuation `0x15EE`. The valuation (`land_valuation_row` `1177:3758`)
+  starts on day 20 (`DS:0x15EC` = 1, sum `0x15EE` = 0) and processes one of 128 map rows per hour; it counts only flat
+  cells (four equal corner heights) that belong to the player (cell-type/track tests, *guess*) and adds the land price
+  `2142:0b6c(cell)` (M7). After the last row `0x1180` = sum. Buying or selling land adjusts `0x1180` immediately.
+- **buildings** `0x1184` = Σ over active stations of 120,000 units (size class < 4) or 240,000 (≥ 4), ×3 if bit 12 of
+  the word at `+0x3A` is set, else ×2 if bit 6 is set; plus per active bus stop 2,575 units if the low 4 bits of
+  `+3` are non-zero, else 575.
+- **vehicles** `0x1188` = Σ over vehicle slots 0…49 (`5c31:0x8A19 + 0x40·n` = model id, 0 = empty — note: 50 of the
+  52 slots) of `vehicle_book_value(model, b)` `1177:386e`, b = byte `+0x2F` of the record (meaning open):
+  v = price(model) × (b − 2) / f, f = 3 for model < 33 else 6; v = (v + price) × 333 / 4; if `DS:0x1084` ≠ 0,
+  v = v × 6 / 10. price(model) = u16 table at `DS:0x00EA + 2·model` *(verified: oracle 2000/2000)*.
+- **subsidiaries** `0x118C` = Σ over all subsidiary objects of 25 × V, V = `2142:11f4(cat, 5, last turnover,
+  previous counter)` adjusted by the economy phase `5c31:0xDE84`: phase < 2 → V − V/4, 2–3 → V − V/10, ≥ 4 → V + V/5
+  (M7 details).
+
+## 7. Fiscal year end: 1 April, 0:00 *(code)*
+
+The fiscal year runs **1 April – 31 March** *(manual, code)*. Order inside `sim_daily` on 1 April:
+
+1. Day-1 jobs: monthly subsidiary result, `assets_monthly_valuation`.
+2. Unless `DS:0x255A` ≠ 0 (set only while a new game is initialised): copy each subsidiary's counter
+   `6a1a:0x9364` to `6a1a:0x9764` (last year), run `balance_sheet_update` (column 11 now holds the **closed fiscal
+   year**), open the annual report windows (A4.FMT records 0x4A, 0x4D, 0x49, 0x4C, 0x4B) and an advisor message
+   (portrait 0x21): last-year profit P = revenue[11] − expenses[11]; P < 0 → text 0x6D + news 0x74; P ≥ expenses[11] / 10
+   → text 0x6E + news 0x36; otherwise text 0x6F. Then the report screen `2767:036a`; afterwards the subsidiary
+   counters are cleared.
+3. Every day: clear per-vehicle daily counters, `accounts_roll(0)`; weekday 5: `2696:0002`; day 1: clear monthly
+   station/stop counters, `DS:0x15FC` −= 3 (min 0), `accounts_roll(1)`.
+4. April only: `accounts_roll(2)`; **tax due** `6a1a:0x64CA` = VERBINDLICH[11] − loans (= income tax on last year's
+   profit + wealth tax on the current assets); keep last year's city statistics (`DS:0x1678…` → `0x167A…`); clear
+   balance-sheet columns 0…10 and the fiscal-year sums `0x15DC/E0/E4/E8`, `0x1374/78/7C`.
+5. Station upkeep, `balance_sheet_update` (column 11 restarts with the new year).
+
+There is **no other year-end effect** (no dividends paid by the player, no depreciation step, no automatic loan
+interest). Year 1000 (after year 999) ends the game (section 11).
+
+## 8. Taxes *(code; verified: oracle + snapshot)*
+
+- **Income tax** = max(fiscal-year-to-date profit, 0) / 2 + 10 units. The profit base is revenue − expenses as in
+  section 5: it includes subsidiary sales gains (`0x15DC`), interest and dividends, and charges fees and loan
+  interest; land and share sale proceeds are not part of it *(code; manual says real-estate gains are taxed at 50 %
+  — not found in code)*.
+- **Wealth tax** ("Vermögensteuer", manual: tax on land / assets) = (land + buildings + subsidiaries) / 20.
+- Both are recomputed daily as an estimate (Report window). The **amount due is fixed on 1 April 0:00** from the
+  closed year (section 7 step 4) and **paid on 1 June at 09:00** (`408a:0084`): if due > cash, `DS:0x0FBC` = 0x10;
+  cash −= due (no clamping); due = 0. Every day at 09:00 in months other than April–June the due amount is set to 0.
+  *(verified: oracle 500/500 incl. dates around 1 June)*. Berlin start: due 408,395 units = 4,083,950 DM
+  *(verified: snapshot)*.
+- If cash is not enough, cash becomes ≤ 0 and `check_game_end` in the same tick declares bankruptcy (section 11).
+  `0x0FBC` is **not** a game-over flag (README hypothesis corrected): it is the cash-milestone level, and 0x10 only
+  makes the milestone machine fall back to level 4.
+- **Sales window** (`4e91:0542`): shows cash, DEBT = loans `0x13B4`, TAXES = tax due `6a1a:0x64CA` (0 if negative).
+  So taxes appear from 1 April to 1 June only; the manual's "estimate on 1 March" does not match the code
+  (manual-rules contradiction 1 resolved: April).
+- Loading a save outside April–May sets the due amount to 0 (`4917:000c` end: month < 4 or > 5 → 0). A save made on
+  1 June before 09:00 and loaded again therefore skips that year's tax *(code, quirk)*. A new game started in April
+  fixes the due amount from the freshly computed balance sheet.
+
+## 9. Bank
+
+### 9.1 Opening *(code)*
+
+`bank_window` `58ff:0002` (not a Ghidra function) refuses with a banker message (portrait 0x1C) when:
+day type `5c31:0xDDB4` ≠ 0 (weekend, holiday, New-Year period: text = day type), office-hours flag `6a1a:0x619C` ≠ 0
+(before 9:00 → text 8, from 17:00 → text 7), or event flag `DS:0x253F` ≠ 0 (bank closed by a news event; message
+0x404). Open: **Monday–Friday working days, 9:00–16:59** *(code; manual: 9–17)*. Patch `bank-open` clears the hour
+flag only. The stock exchange (`518d:0278`) uses the same two checks *(code)*.
+
+### 9.2 Interest rate, term, limit
+
+- On opening: **rate `DS:0x1B5E` = clamp(economy index `DS:0x1C00` × 7 / 100, 6, 14) % per year, +5 if event flag
+  `DS:0x2547`** *(code)*. The rate is fixed per opening and stored in the loan. (Snapshot: index 131 → 9 %; the stored
+  `0x1B5E` = 8 predates the first opening.) Term `DS:0x1B56` = 1, 2 or 3 years (buttons 0x3E8–0x3EA), default 1.
+- **Limit** `loan_limit` `58ff:09d8` = AKTIVA[current column] × 7 / 10 − Σ loan slots (for AKTIVA > 306,783,377
+  computed as AKTIVA / 10 × 7 to avoid overflow) *(verified: oracle 2000/2000)*. "Including previous loans" (US README)
+  is confirmed. The window shows it clamped to 0…999,999,999, and 0 when cash > 1,000,000,000 units.
+- Cash > 1,000,000,000 units (10 billion DM): the term, digit and OK buttons only answer with text 0x5A (no loans
+  for rich companies) *(code)*.
+- Amount `DS:0xAE7C` is entered digit by digit: cursor `DS:0xAE7A` left/right (0x3EB/0x3EC), digit up/down with wrap
+  9↔0 and no carry (0x3ED/0x3EE). The last amount is kept in `DS:0x1B58` when the window closes.
+
+### 9.3 Taking a loan `loan_take` `58ff:0788` (OK button 0x3EF) *(code)*
+
+1. Banker portrait 0x1C + size class, size class by the digit count of (loans + amount): < 5 digits 0, 5–7 digits 1,
+   more 2.
+2. amount = 0 → text 0x59. No free slot among the 5 → refusal message (0x404). amount > limit → text 0x58.
+3. If amount > limit × 7 / 10 → news 0x32 (big-loan news, no refusal).
+4. **Interest** `loan_interest` `58ff:0710` = amount / 100 × rate × term (0 if cash > 1,000,000,000; max
+   999,999,999) *(verified: oracle 2000/2000)*.
+5. Slot k: amount, due date = (year + term) << 16 | month << 8 | day (today's month/day, `58ff:06bc`), rate.
+6. **Discount loan:** cash += amount − interest (saturating); the full interest is booked at once as expense
+   `0x137C` (this fiscal year); at maturity the full amount is repaid. There are **no monthly instalments** in the
+   code (manual: monthly payment — contradiction, *code wins*).
+7. Redraw (`58ff:031c`): compacts the slot list (moves later slots up over empty ones) and recomputes `0x13B4`.
+
+### 9.4 Reminder and repayment (daily 11:00, `4178:039e`) *(verified: oracle 500/500)*
+
+For each non-empty slot: if today = due date − 14 days (`date_sub_14_days` `408a:000e`) → message 9 (portrait 0x21).
+If today = due date: if amount > cash, `DS:0x0FBC` = 0x11; cash −= amount (no clamping); loans `0x13B4` −= amount;
+the slot is cleared. Cash ≤ 0 then ends the game in the same tick (section 11). Loans cannot be repaid early (no
+code path found) *(manual agrees)*.
+
+Quirk *(code)*: a loan taken on 29 February has a due date 29 February of a non-leap year, which never occurs: it is
+never repaid and stays in the liabilities.
+
+### 9.5 Deposit interest (day 24, 11:00) *(verified: oracle 2000/2000)*
+
+interest = `0x117C` / 1000 (0.1 % of the **lowest cash seen at 0:00 since the last payment**; 0 if none); cash and
+`0x15E8` += interest (no clamping); `0x117C` = 0. The window covers the 0:00 recomputes from day 25 of the previous
+month to day 24. Matches the manual's 0.1 %/month *(manual)*.
+
+### 9.6 Dividends (1 July, 10:00) *(verified: oracle 300/300)*
+
+For each company i with held[i] > 0: rate r = clamp(((price − field2) mod 65536) / 20 + 18, 8, 28) (unsigned 16-bit
+difference: a price below field2 wraps to a huge value and gives the maximum 28); dividend = held × 50 × r / 100
+units. The sum is added to cash and `0x15E8`. Shares of the own company count like any other.
+
+## 10. Economy index and phase *(code; meaning partly guess)*
+
+- Economy index `DS:0x1C00` (5…220): 22:00 daily, r = `random_range(1, 100)` (1…99); if r > 90 it moves by
+  (r − 100) × 3 in phase < 2, (r − 100) in phase 2–3, (100 − r) × 2 in phase ≥ 4; clamped 5…220. Used by the loan
+  rate, subsidiary values, stock prices (M7).
+- Economy phase `5c31:0xDE84` (0…5): set by news events (`4d31:03da`); also decides the subsidiary-value adjustment
+  and clears the loan-surcharge flag `0x2547` in the weekly job `4d31:1542` when > 3.
+
+## 11. Game end and milestones `check_game_end` `1177:1b0e` *(code)*
+
+At sub-tick 0 of every hour (same tick as the hourly jobs):
+
+1. cash ≥ 1,900,000,000 units (19 billion DM) → news 0x3A, ending `4c42:0574`, result 3 (**won**, exit code 3).
+2. cash **≤ 0** or the year-overflow flag (bit 0 of `6a1a:0x61BE`, set when year 999 rolls over) → fast-forward is
+   cancelled, news 0x1F if cash ≤ 0, lose sequence, `DS:0x0FA4` = −1, result 2 (**lost / bankrupt**, exit code 2).
+3. Otherwise (and not in fast-forward): **cash milestones**, state `DS:0x0FBC` (0…5) with hysteresis; message
+   `48e8:0008(1, n)` on the way up:
+
+   | Level | Up when cash > | to | message n (billion DM) | Down when cash < | to |
+   |---|---|---|---|---|---|
+   | 0 | 100,000,000 | 1 | 1 | — | — |
+   | 1 | 500,000,000 | 2 | 5 | 90,000,000 | 0 |
+   | 2 | 1,000,000,000 | 3 | 10 | 450,000,000 | 1 |
+   | 3 | 1,500,000,000 | 4 | 15 | 900,000,000 | 2 |
+   | 4 | 1,700,000,000 | 5 | 17 | 1,400,000,000 | 3 |
+   | 5 | — | — | — | 1,600,000,000 | 4 |
+
+   A level > 5 (the 0x10/0x11 written by unpaid tax/loan) is clamped to 1…5 and decremented. A second machine with
+   level `DS:0x0FBE` follows `DS:0x16A8` (thresholds 200/500/1000/2000, message `48e8:0008(2, n)`; M7, *guess*:
+   population or company size).
+
+No other money-based loss exists; negative cash is impossible to keep for more than one hour.
+
+## 12. New game money *(code; verified: snapshot)*
+
+`4917:000c` (new game branch) after loading the map: cash = **12,500,000 units (125 million DM)** for every map;
+Stammkapital `0x13F4`, profit `0x13F8`, loans `0x13B4` and each loan slot amount are **divided by 4** (map values;
+due dates and rates stay); `0x15DC` = 0; date 1 April year 1, 0:00; stock prices `2696:0040`; asset valuation; then one
+`sim_daily` with `0x255A` = 1 (no annual report, but the day-1 subsidiary result and upkeep are booked; *guess*: this
+is why Como was seen with 125,442,650 DM); `0x0FBC` = 0; the year-overflow flag is cleared. Finally the tax due is recomputed (new game
+in April). Berlin: Stammkapital 25,961,991 units after the division *(snapshot)*.
+
+## 13. Settings file DIP.DAT and rule options
+
+### 13.1 DIP.DAT *(code; verified: snapshot + the installed file)*
+
+`dip_dat_load` `270c:041a` reads 32 bytes of `DIP.DAT` (game folder) into `5c31:0xD780`; if the read fails (DOS error
+1…127) built-in defaults are used. `dip_dat_save` `270c:051e` writes it back when the System › Options dialog
+(`270c:0000`, drawing `270c:0314`) closes. Only the first 8 words are used; **none is an economy rule**:
+
+| File offset | Variable | Default (code) | Shipped file | Meaning (dialog buttons) |
+|---|---|---|---|---|
+| 0x00 | `DS:0x0E08` | 1 | 1 | music 0…4 (buttons 0x3EA–0x3EE; passed to the CD-audio module `4820:0196`; *guess*: 0 = silent, 1–4 seasons) |
+| 0x02 | `DS:0x0EDE` | 1 | 0 | no reader found (unused) |
+| 0x04 | `DS:0x0EE0` | 1 | 1 | Message (advisor pop-ups), read in `show_message` (buttons 0x3F3/0x3F4) |
+| 0x06 | `DS:0x0EE2` | 4 | 4 | Mesh (grid), 0 or 4 (stored as button × 4; map drawing; map redrawn on change) |
+| 0x08 | `DS:0x0EE4` | 0 | 0 | 0/1 (buttons 0x3F1/0x3F2), closes the bottom windows and rebuilds the menus: *guess* Quick Menu |
+| 0x0A | `DS:0x0EE6` | 0 | 0 | no reader found (unused) |
+| 0x0C | `DS:0x0EE8` | 24 | 12 | clock 12 h / 24 h (buttons 0x3E8/0x3E9, `draw_status_clock`) |
+| 0x0E | `DS:0x0EEC` | 1 | 0 | Day and Night (`daylight_palette_update`) |
+
+(`DS:0x0EEA` = 3 is set with the defaults but not stored in the file.)
+
+### 13.2 Event flags that change economic rules *(code)*
+
+News events (`4d31:0852` handlers, M7) set byte flags `DS:0x253E…0x2558`; two affect this file: `0x253F` = bank
+closed (no loans), `0x2547` = loan-rate surcharge +5 points (cleared weekly when the economy phase > 3). Both are saved
+with the game. `0x2546`, `0x2542` select extra news (main-loop step 8).
+
+### 13.3 Hook points for the remake's rule options (plan.md §4)
+
+The original has no economy rule options; the remake's options map to these points: *bank/exchange always open* →
+skip the office-hours and day-type refusals (9.1); *no tax* → skip the June-1 subtraction (8); *monthly payment* /
+*cash floor* → extra booking at day 1 / clamp before `check_game_end`; *higher loan limit* → the 7/10 factor (9.2).
+In vanilla mode all of them are off.
+
+## 14. Quirks to reproduce in vanilla mode
+
+1. Saturating bookings vs. unclamped interest/dividend/tax/repayment arithmetic (2).
+2. Cash cap clamp in `check_game_end` is dead code; win at 19 billion DM comes first (11).
+3. Bus-stop upkeep reads the size class from the station table (4).
+4. Vehicle valuation covers only slots 0…49 (6).
+5. Dividends: price below the second price field gives the maximum rate 28 (9.6).
+6. Loans dated 29 February are never repaid (9.4).
+7. Tax due is zeroed when a game is loaded outside April–May (8).
+8. Low-cash warning 0x36 unreachable (2).
+9. `0x0FBC` set to 0x10/0x11 only disturbs the milestone level (8, 11).
+
+## 15. Open questions
+
+- Meaning of vehicle byte `+0x2F` (age? condition?) and of the flag `DS:0x1084` (×0.6 vehicle value); vehicle price
+  table units.
+- What `0x15E0`/`0x15E4` were meant for (shown in the report? never filled).
+- Whether land and share sales produce any income booking (sales gains in the manual) — only subsidiary sales write
+  `0x15DC`.
+- Which news ids set `0x253F`/`0x2547`; initial economy index and phase per map.
+- Second milestone machine (`0x16A8`) meaning.
+- DIP.DAT: exact music values; whether `0x0EE4` is Quick Menu and which value is "on".
+
+## 16. Requested in-game checks (DOSBox, Windows Sandbox)
+
+1. Open the bank at a known economy index (read `DS:0x1C00` first) and compare the shown rate with
+   clamp(index × 7 / 100, 6, 14).
+2. Take a 1-year loan: cash must rise by amount − amount/100 × rate; the due date one year ahead; the report's
+   interest expense must jump by the full interest; at maturity (11:00) the full amount is subtracted.
+3. Run to day 24 11:00 and compare the interest with 0.1 % of the lowest 0:00 cash since the previous day 24.
+4. Run to 1 June 09:00 (without `no-tax`): cash −= `6a1a:0x64CA`; Sales window shows the tax only in April–May.
+5. 1 April: annual report text variant vs. last year's profit; columns 0…10 cleared.
+6. Cash milestones: set cash to 100,000,001 units with the trainer and wait for the next full hour (message "1
+   Milliarde"); set ≥ 1,900,000,000 → win sequence; set 0 → bankruptcy at the next full hour.
+7. DIP.DAT: toggle each option and diff the file to confirm the table in 13.1.
