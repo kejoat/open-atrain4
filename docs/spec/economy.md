@@ -181,7 +181,7 @@ buildings 7,320,000, vehicles 2,664,000, cash at 0:00 12,499,848 → AKTIVA 23,3
 - **vehicles** `0x1188` = Σ over vehicle slots 0…49 (`5c31:0x8A19 + 0x40·n` = model id, 0 = empty — note: 50 of the
   52 slots) of `vehicle_book_value(model, b)` `1177:386e`, b = byte `+0x2F` of the record (meaning open):
   v = price(model) × (b − 2) / f, f = 3 for model < 33 else 6; v = (v + price) × 333 / 4; if `DS:0x1084` ≠ 0,
-  v = v × 6 / 10. price(model) = u16 table at `DS:0x00EA + 2·model` *(verified: oracle 2000/2000)*.
+  v = v × 6 / 10 (quirk: `DS:0x1084` is the train dialog's **sell mode** flag, so the asset value is 60 % while that dialog is in sell mode, see [`transport.md`](transport.md) 6.1). price(model) = u16 table at `DS:0x00EA + 2·model` *(verified: oracle 2000/2000)*.
 - **subsidiaries** `0x118C` = Σ over all subsidiary objects of 25 × V, V = `2142:11f4(cat, 5, last turnover,
   previous counter)` adjusted by the economy phase `5c31:0xDE84`: phase < 2 → V − V/4, 2–3 → V − V/10, ≥ 4 → V + V/5
   (M7 details).
@@ -378,7 +378,7 @@ In vanilla mode all of them are off.
 
 ## 15. Open questions
 
-- Meaning of vehicle byte `+0x2F` (age? condition?) and of the flag `DS:0x1084` (×0.6 vehicle value); vehicle price
+- Meaning of vehicle byte `+0x2F` (age? condition?) and of the flag `DS:0x1084` (= train dialog sell mode, ×0.6 vehicle value); vehicle price
   table units.
 - What `0x15E0`/`0x15E4` were meant for (shown in the report? never filled).
 - Whether land and share sales produce any income booking (sales gains in the manual) — only subsidiary sales write

@@ -322,6 +322,7 @@ segment 7444).
   with `c` = counter `DS:0x762C` and **T = BIOS ticks since start-up (INT 1Ah)**: random results depend on real
   time, so two runs with the same input differ. 73 call sites in 17 routines (town growth, stock prices, news,
   new-game setup); vehicles, accounting and taxes use no randomness.
+- **Transport (M6, static analysis + oracle, not yet checked in DOSBox):** vehicle record 52×64 in `AT.DAT` (slots 0-29 trains, 30-49 buses, 50-51 monorails), stations `AS.DAT` (60), bus stops `SB.DAT` (40). One slot per tick = a move every 52 ticks (10 game minutes) times delay+1. Schedule = departure nibble per vehicle in the station record: PASS = 15, default 0xEE = one-hour stop. Passenger revenue = fare × max(1, f/4) × load / 100 (÷4 for trains and monorails), f = distance factor from `DS:0x4B04`; boarding load depends on the city demand and the hours since the last boarding. No randomness anywhere in transport. Spec: [`docs/spec/transport.md`](../docs/spec/transport.md).
 - No INT 8/1Ch/9 hooks, PIT not reprogrammed. EMS library in segment 3160 keeps its page mapping in its own code
   segment (3160:0006…0x0021): snapshots must include code memory.
 - **Verified in DOSBox (2026-12-04, tick gate):** 312 ticks = exactly 1 hour, 7,488 ticks = exactly 1 day; messages

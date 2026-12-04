@@ -60,13 +60,14 @@ stated. "Ranges" lists `(lo, hi)` pairs seen in the arguments.
 | `4178:0100` (inside Ghidra's `map_tiles_hourly_scan` body) | 1 | `0x31885` | 22:00 daily | economy index `DS:0x1C00` drift, `(1, 100)` > 90 *(code)* |
 | `4d31:04c8` | 9 | `0x3DA58 0x3DA74 0x3DA97 0x3DAB2 0x3DACE 0x3DAEC 0x3DB1A 0x3DB34 0x3DB4E` | weekly, when a news/event timer expires (`4d31:1318`) | event effects / news variants |
 | `4d31:1408`, `4d31:1472`, `4d31:14da` | 2 each | `0x3E72E 0x3E76B`; `0x3E79C 0x3E7D3`; `0x3E804 0x3E83B` | weekly (`4d31:1542`), depending on cash | pick wealth-dependent news events |
+| `4d31:06ac` | (news handler, called from `4d31:0852`) | – | when a news event is raised | draws for some event ids, not for event 3 (blocked vehicle); count and offsets not listed yet *(code, see [`transport.md`](transport.md) section 9)* |
 | `stock_weekly_volume` `518d:00f6` | 1 | `0x419E7` | weekly | tradable volume per company `(4, 10)` % *(code)* |
 | `518d:0062` | 1 | `0x41952` | weekly, after `518d:00f6` | stock volume follow-up |
 | `5388:1002` | 6 | `0x449D0 0x449DF 0x44A37 0x44B96 0x44C11 0x44C37` | new game / map set-up (`4917:000c` from the System menu) | initial random distribution |
 | `5388:167a` | 1 | `0x44FB4` | no direct caller found | set-up helper |
 | `55c5:0000` | 3 | `0x45EEF 0x45F07 0x45F1F` | new game / load set-up (`4917:0890`) | initial values |
 
-The vehicle movement (`vehicle_step`), the hourly/daily bookkeeping, taxes, loans and the balance sheet do **not**
+The vehicle movement (`vehicle_step`) and all transport code (follower, stations, demand, freight, purchase; see [`transport.md`](transport.md)) draw no random numbers; the hourly/daily bookkeeping, taxes, loans and the balance sheet do **not**
 call the RNG (no call sites in those routines).
 
 ## Determinism
