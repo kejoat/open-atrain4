@@ -1,0 +1,28 @@
+# open-atrain4
+
+Reverse engineering and open-source reimplementation of **A-Train IV** (*A IV Network$* / *C.E.O.*, Artdink 1995):
+file formats, simulation rules and tools, toward a moddable widescreen remake.
+
+> Requires your own copy of the original game. This repository contains no game data.
+> Not affiliated with or endorsed by Artdink or Infogrames; all trademarks belong to their owners.
+
+- **Play the original:** `original\A4.cmd` (German CD in DOSBox Staging, extra floppy maps Como/Vancouver on drive C:).
+  Set up or repair with `powershell -ExecutionPolicy Bypass -File original\Install.ps1`.
+- **Everything known about the game** (formats, mechanics, memory, code, cheats, tools): [`original/README.md`](original/README.md)
+- Planning and decisions for the modernized version: [`docs/`](docs/)
+
+This is a personal project: you are welcome to use it under the license below, but issues and pull requests may go
+unanswered.
+
+## License
+
+[GPL-3.0](LICENSE) for this project's own code and documentation. The original game and its data remain the
+property of their owners and are not covered.
+
+## Setup
+
+After cloning: copy the game media to `original\cd\` and `original\floppy\`, run `original\Install.ps1`; for reverse
+engineering also `scripts\setup-re-tools.ps1` (Ghidra toolchain, see [`docs/tooling.md`](docs/tooling.md)).
+Everything generated or installed lands in the git-ignored `local\` folder.
+
+Building the remake (work in progress): [`docs/building.md`](docs/building.md).

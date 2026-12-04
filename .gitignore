@@ -1,0 +1,70 @@
+# secrets (template .env.example is committed)
+.env
+.env.*
+*.env
+!.env.example
+*.cred.xml
+*.key
+*.pfx
+*.p12
+
+# original game data (copyrighted, ~600 MB) and everything generated from it
+original/cd/
+original/floppy/
+original/image/
+original/drive_c/
+original/capture/
+
+# own skills are junctions to the master repo (scripts/link-skills.ps1); approved third-party skills are vendored
+.claude/skills/*
+!.claude/skills/re/
+# personal Claude Code settings
+.claude/settings.local.json
+
+# runtime artefacts
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# copyright safety net: game files, disc images and extracted assets must never land in the repo,
+# wherever they are copied to (rule in CLAUDE.md). Own tools are .py/.ps1/.cmd and stay unaffected.
+*.EXE
+*.exe
+*.orig
+*.DAT
+*.256
+*.MUX
+*.VOC
+*.MID
+*.XMI
+*.PCX
+*.LBM
+*.SAV
+*.mdf
+*.mds
+*.iso
+*.cue
+*.bin
+*.img
+*.ima
+dumps/
+extracted/
+assets-extracted/
+
+# machine-local, never committed: tool installs, Ghidra projects (game code), temp files (see CLAUDE.md)
+local/
+
+# AI/dev-workflow files stay local (user rule 2026-12-04): GitHub only gets what players/builders need + documentation
+CLAUDE.md
+STATUS.md
+.claude/
+.mcp.json
+.ignore
+.env.example
+scripts/link-skills.ps1
+scripts/scan-third-party.py
+original/summary.md
+
+# other editions of the game (own copies for testing; game data)
+original/editions/

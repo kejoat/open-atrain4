@@ -1,0 +1,17 @@
+# docs
+
+Project documentation for the modernized version.
+
+- [`plan.md`](plan.md): the remake plan (language, architecture, widescreen, mods, map editor, verification, roadmap,
+  decisions).
+- [`decisions/`](decisions/): accepted decisions, one file each (date, context, choice, consequences): 0001 C++20 +
+  SDL3, 0002 mods (options + data + Lua), 0003 logging and crash reports, 0004 installer/data import, 0005 platforms, 0006 saves,
+  0007 display/input, 0008 mod packages/options menu, 0009 fidelity/clean room, 0010 project scope,
+  0011 editions/content, 0012 menu language/player data, 0013 releases, 0014 random numbers.
+- [`roadmap/m0-m1.md`](roadmap/m0-m1.md): work packages of the first two milestones.
+- [`spec/`](spec/): behaviour specifications of the original (own words, addresses, formulas; clean room).
+- [`re/labels.csv`](re/labels.csv): names we gave to functions and variables of the original (address, name, comment).
+- [`building.md`](building.md): how to build and test OpenA4 on Windows and Linux.
+- [`tooling.md`](tooling.md): reverse-engineering toolchain (Ghidra, JDK, GhidraMCP) and how to install it.
+
+The reference of the original game itself (formats, memory, code, mechanics) is [`../original/README.md`](../original/README.md).

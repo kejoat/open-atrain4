@@ -1,0 +1,79 @@
+<#
+.SYNOPSIS
+    Configure, build and test OpenA4 on Windows (MSVC + Ninja + vcpkg), one command.
+
+.DESCRIPTION
+    Loads the Visual Studio C++ environment (Build Tools 2026 or newer, found with vswhere), bootstraps vcpkg in
+    local\tools\vcpkg if needed and keeps all caches inside the repository (local\cache). Build output goes to
+    local\build\<preset>.
+
+.EXAMPLE
+    .\build.ps1                      # configure + build + test, preset windows-debug
+    .\build.ps1 build -Preset windows-release
+    .\build.ps1 test -Preset windows-asan
+    .\build.ps1 clean
+#>
+[CmdletBinding()]
+param(
+    [ValidateSet('all', 'configure', 'build', 'test', 'clean')][string]$Action = 'all',
+    [ValidateSet('windows-debug', 'windows-release', 'windows-asan')][string]$Preset = 'windows-debug'
+)
+$ErrorActionPreference = 'Stop'
+$Repo = $PSScriptRoot
+$Local = Join-Path $Repo 'local'
+
+function Invoke-Step([string]$exe, [string[]]$argv) {
+    Write-Verbose "$exe $($argv -join ' ')"
+    & $exe @argv
+    if ($LASTEXITCODE -ne 0) { throw "$exe $($argv[0]) failed with exit code $LASTEXITCODE" }
+}
+
+function Import-VsEnvironment {
+    if ($env:VSCMD_VER) { Write-Verbose "VS environment already loaded ($env:VSCMD_VER)"; return }
+    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+    if (-not (Test-Path $vswhere)) { throw 'Visual Studio Build Tools not found (vswhere.exe missing); see docs/building.md' }
+    $vs = & $vswhere -products * -latest -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    if (-not $vs) { throw 'No Visual Studio installation with the C++ x64 tools found; see docs/building.md' }
+    $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+    Write-Verbose "loading $vcvars"
+    # Run vcvars in cmd and copy the resulting environment into this PowerShell session.
+    $lines = cmd /c "`"$vcvars`" >nul && set"
+    if ($LASTEXITCODE -ne 0) { throw "vcvars64.bat failed ($LASTEXITCODE)" }
+    foreach ($l in $lines) { if ($l -match '^([^=]+)=(.*)$') { Set-Item -Path "env:$($Matches[1])" -Value $Matches[2] } }
+}
+
+function Initialize-Vcpkg {
+    $vcpkg = Join-Path $Local 'tools\vcpkg'
+    if (-not (Test-Path "$vcpkg\.git")) {
+        Write-Host 'cloning vcpkg into local\tools\vcpkg'
+        Invoke-Step git @('clone', '-q', 'https://github.com/microsoft/vcpkg', $vcpkg)
+    }
+    if (-not (Test-Path "$vcpkg\vcpkg.exe")) {
+        Write-Host 'bootstrapping vcpkg'
+        & "$vcpkg\bootstrap-vcpkg.bat" -disableMetrics
+        if ($LASTEXITCODE -ne 0) { throw "vcpkg bootstrap failed ($LASTEXITCODE)" }
+    }
+    # Everything vcpkg downloads or caches stays inside the repository (project rule: nothing in AppData).
+    $env:VCPKG_ROOT = $vcpkg
+    $env:VCPKG_DOWNLOADS = Join-Path $Local 'cache\vcpkg-downloads'
+    $env:VCPKG_DEFAULT_BINARY_CACHE = Join-Path $Local 'cache\vcpkg-binary'
+    $env:VCPKG_DISABLE_METRICS = '1'
+    New-Item -ItemType Directory -Force $env:VCPKG_DOWNLOADS, $env:VCPKG_DEFAULT_BINARY_CACHE | Out-Null
+}
+
+Push-Location $Repo
+try {
+    if ($Action -eq 'clean') {
+        Remove-Item (Join-Path $Local "build\$Preset") -Recurse -Force -ErrorAction SilentlyContinue
+        Write-Host "removed local\build\$Preset"
+        return
+    }
+    Import-VsEnvironment
+    Initialize-Vcpkg
+    if ($Action -in 'all', 'configure') { Invoke-Step cmake @('--preset', $Preset) }
+    if ($Action -in 'all', 'build') { Invoke-Step cmake @('--build', '--preset', $Preset) }
+    if ($Action -in 'all', 'test') { Invoke-Step ctest @('--preset', $Preset) }
+    Write-Host "done: $Action ($Preset)"
+} finally {
+    Pop-Location
+}

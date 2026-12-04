@@ -1,0 +1,368 @@
+# A IV Network$ (A4 Networks): German CD version, playable, modded, reverse-engineered
+
+Economic simulation by Artdink / Infogrames (1995), international version of *A-Ressha de Ikou IV* (A-Train IV).
+German title *A IV Network$ – Zug um Zug zum Erfolg*. This folder makes **your own German CD** playable in
+DOSBox Staging, adds the two maps that only exist on the floppy version, and documents everything found about the
+game: launch chain, mechanics, file formats, memory layout, code locations, cheats.
+
+Everything below was verified in the running game unless marked *hypothesis* (findings since 2026-12-04). This file
+is the full reverse-engineering reference.
+
+- Start: double-click **`A4.cmd`** (or `A4.cmd dos` for a DOS prompt, `A4.cmd debug` for the DOSBox debugger build)
+- (Re)install: `powershell -ExecutionPolicy Bypass -File original\Install.ps1` (idempotent; commands here run from the repository root)
+- Repo overview: [`../README.md`](../README.md)
+
+## Contents of this folder
+
+| Path | What | In git |
+|---|---|---|
+| `cd/AIV.mds`, `AIV.mdf` | Alcohol 120% image of the German CD (raw 2448-byte sectors incl. subchannel) | no (media) |
+| `floppy/` | English floppy release (installer archive + unpacked `Disk/`) | no (media) |
+| `summary.md` | notes from an earlier AI chat (see "Corrections" below) | no (local notes) |
+| `image/AIV.cue` + `AIV.bin` | CD converted for DOSBox (data track + 12 CD-audio tracks), made by `tools/mdf2cue.py` | no (generated) |
+| `drive_c/` | DOSBox drive C:; game installed in `drive_c\INFOGRAM\A4\` incl. saves `SAV01..10` and the extra maps | no (generated) |
+| `capture/` | DOSBox screenshots (Ctrl+F5) | no |
+| `dosbox-a4.conf` | DOSBox Staging settings (S3 SVGA, 16 MB, EMS, SB16, mouse captured, **REST API on 127.0.0.1:8086**) | yes |
+| `A4.cmd` | launcher (mounts C: and the CUE as D:, runs `A4.BAT`, exits) | yes |
+| `Install.ps1` | installer (DOSBox Staging, image, game files, extra maps, patches) | yes |
+| `tools/` | own tools (below) | yes |
+
+### Tools (`tools/`, Python 3 stdlib only)
+
+| Tool | Purpose |
+|---|---|
+| `a4trainer.py` | **live trainer** while the game runs: `status`, `cash --set/--add`, `clock`, `stipend` (money every in-game month, cash floor) |
+| `a4save.py` | **save/map editor** offline: `list`, `show`, `cash --set/--add`, `rename` |
+| `a4patch.py` | **EXE patches** (`status`, `apply`, `revert`): `bank-open`, `no-tax`; keeps `_.EXE.orig` |
+| `a4gfx.py` | `.256` images → PNG |
+| `mdf2cue.py` | Alcohol MDS/MDF → BIN/CUE (+ ISO of the data track) |
+| `dosbox/keys.ps1`, `mouse.ps1`, `snap.ps1`, `textscr.py` | drive DOSBox from scripts (keys as scancodes, mouse, screenshots, text screen); see "Automating" |
+| `dosbox/snapshot.py` | full memory snapshot of the running game (`save`, `info`): 0-0x10FFEF (+ `--extended` up to 16 MB), CPU state, manifest with edition, DGROUP base, date, cash; into `local/snapshots/` |
+| `oracle/` | function-level comparison with the original's machine code (Unicorn 16-bit emulator on a snapshot; venv `local/tools/oracle-venv`, pinned `requirements.txt`): `unicorn_runner.py`, tax fuzzer `fuzz_tax.py` + reference `ref_tax.py` |
+| `a4lib.py` | shared helpers (REST access, DGROUP locator) used by the trainer and the snapshot tool |
+| `dosbox/memscan.py` | find variables in emulated RAM: `find <value>`, `dump`, `diff` two dumps (what changed after an in-game action) |
+| `sandbox/sandbox.ps1` (+ `agent.ps1`) | runs DOSBox and all key/mouse/screenshot helpers **inside Windows Sandbox**, isolated from the user's desktop (see "Automating") |
+
+## Versions and maps
+
+| | German CD (1995-06) | English floppy |
+|---|---|---|
+| Maps | 10 (`D:MAP01..MAP10`) | 5 (`map01..map05`) |
+| Videos | MUX intro, James Coburn "Dwight Owen Barnes" messages (OV English or German dub), win/lose, n-tv news, Focus covers | none |
+| Music | 12 CD-audio tracks (track 2–13) | AdLib/SB (`adlibm.com`) |
+| Speech | German voice clips `*.CD` (VOC) | `*.voc` (few) |
+| EXE | `_.EXE` 463,185 bytes, MS C 16-bit real mode + EMS | `_.exe` 455,937 bytes, same engine |
+
+### Editions (own copies, for testing)
+
+Further editions are kept locally in `original/editions/` (git-ignored; partly still packed). The game EXE `_.EXE`
+identifies the build:
+
+| Edition | Local copy | `_.EXE` size | `_.EXE` sha256 |
+|---|---|---|---|
+| German CD (reference, installed here) | `cd/AIV.mds/.mdf`; a second image of the same CD in `editions/archive/` (not compared byte-wise) | 463,185 | `1348329386524602ac2cec1674147d779dcaccf302ac3d82326a8b3b3f8f1ccd` |
+| US CD *C.E.O.* (I-Motion) | `editions/ceo-us/` (CD image + installed copy); a CloneCD image in `editions/archive/` | 463,009 | `3e4e4940a8de484980ac1d9563ebf0eef4d5e1752065ae32735a4f6d896aacdb` |
+| US *C.E.O.* standalone install (with `NETPLAY.EXE`) | `editions/archive/` | 463,009 | `b23029eafa9af1f88a773871a10ddf67b59d4f09c5a80d23f420f796a70b3a62` (other revision) |
+| French CD *L'art supreme c'est le business* | `editions/archive/` (installer + CD image) | 462,023 | `a90877239e821864256cd589e2f6e99130ee4d47ef705c870753e23296fbca25` |
+| English floppy, build A | `floppy/` | 455,937 | `2847dbfca9167ff27339bf242008693651e92b28ee30d578a18c47caff314ea4` |
+| English floppy v1.122 (`VER` "ENG/1.122"), build B | `editions/archive/` (installed + installer + disk images) | 455,937 | `ea9e941b34c337b1090dfc01a46c5a60370501ca2a36b99940ca1b5caceb7e14` |
+| German floppy v1.06 (`VER` "ALL/1.06") | `editions/archive/` (installer + disk images) | not hashed yet | |
+| Korean *A-Train IV* (1994) | `editions/archive/` | `A4K.EXE` 564,374 | different engine lineage (Japanese original), for comparison only |
+
+The Korean build (Artdink/SsangYong, 1994) is a research aid: same save/map file set **with the same sizes**
+(`USR\AV1.DAT` 7,168, `MB1/MH1/MA1` 16,384, `MR1` 32,768, `DR1` 12,288, `AP1` 700, ...: one map set `*1.DAT`),
+`SYS\DIALOG.TXT` 17,223 bytes (international `DIALF.TXT` 17,221), `SYS\A4.FMT`, `PNAME.TXT` 1,333 (identical size),
+but other graphics formats (`*.DD9`, `*.DDT`, `*.M16`, `BMP\A4.BMP`, Hangul font `HAN844.FNT`) with Japanese names
+(`USR\SYARYO1-4.DD9` = 車両 vehicles), a demo/attract mode (`DEMO\A4DEMO.DAT`, `MAPREC.DAT`) and `END\ENDING.DAT`,
+`OVER\GOVER.DAT`. Only listed so far (2026-12-04), not unpacked or run.
+
+Manuals and documents (local): C.E.O. manual PDF (+ an mp3 and an mp4) in `editions/ceo-us/extras/`; German handbook
+`A4_HB.PDF` (*Zug um Zug zum Erfolg*), code sheet and warning leaflet scans and a Korean manual in
+`editions/archive/`. The English `README.TXT` of C.E.O. lists last-minute changes not in the manual.
+
+Map list (name = 16 bytes at `AV.DAT+0x20`):
+
+| CD | Name | Floppy | Name | Relation |
+|---|---|---|---|---|
+| MAP01 | BERLIN | – | | CD only |
+| MAP02 | GÖTEBORG | map03 | GOTEBORG | identical |
+| MAP03 | SEATTLE | map02 | CLEVELAND | identical map, renamed |
+| MAP04 | BARCELONA | – | | CD only |
+| MAP05 | WIEN | – | | CD only |
+| MAP06 | MOSKAU | – | | CD only |
+| MAP07 | PARIS | – | | CD only |
+| MAP08 | LONDON | – | | CD only |
+| MAP09 | KAIMAN INSELN | map05 | CAYMAN ISLANDS | identical (company name differs) |
+| MAP10 | WASHINGTON D.C. | – | | CD only (layout similar to Vancouver, different map) |
+| – | | map01 | COME (Como) | **floppy only → installed as C:MAP01 "COMO"** |
+| – | | map04 | VANCOUVER | **floppy only → installed as C:MAP02** |
+
+**How the extra maps work without any EXE change:** in *Neues Spiel* the box left of the list is a drive selector
+(shows `D:`). Clicking it cycles the drive letter; the game reads `X:MAP01..MAP10\AV.DAT` from the current directory
+of that drive. On `C:` the current directory is `\INFOGRAM\A4`, so `C:\INFOGRAM\A4\MAP01..02` show up as
+*PLAN COMO* and *PLAN VANCOUVER* (empty slots show `PLAN --------`). Como was loaded and played in the CD engine.
+8 more slots are free on C: for further maps (any save can serve as a map, see formats).
+
+### Corrections to `summary.md`
+
+- The **German CD has the James Coburn videos too** (English original or German dub, chosen at every start).
+- The floppy does have maps the CD lacks: **Como and Vancouver** (verified by comparing all map files).
+- Floppy maps: 5, CD: 10 (as noted); "Berlin, London, Washington" are CD maps, not floppy ones.
+
+## Playing
+
+- `A4.cmd` → language screen (flag: **US = original English video, German flag = German dub**) → intro (Esc skips)
+  → first start only: *Identification* (title/name/address for the 1995 online contest; stored only as `NAME.DAT`,
+  harmless) → video message (Esc) → game menu.
+- Mouse is captured on start; **Ctrl+F10** releases it. Fullscreen: Alt+Enter. Speed: Ctrl+F11/F12.
+- **Right-click closes menus/windows**; a click dismisses messages. Game speed: *System → Spieltakt*.
+- Bank (*Bank*): loans 1/2/3 years at 8 %, max = AKTIVA × 70 %, open 9–17 h (always with patch `bank-open`).
+- Saves: *System → Spiel sichern/laden*, 10 slots on C: (`SAV01..SAV10`), list shows `PL n DD MON J YYY HH:MM`.
+
+## Cheats and mods (all verified in the running game)
+
+### Live trainer (DOSBox REST API)
+
+```powershell
+python original\tools\a4trainer.py status                       # date + balance sheet
+python original\tools\a4trainer.py cash --set 5000000000          # 5 billion DM cash
+python original\tools\a4trainer.py stipend 50000000               # +50 million DM each in-game month
+python original\tools\a4trainer.py stipend 0 --floor 100000000    # cash never below 100 million
+python original\tools\a4trainer.py clock --hour 22                # set the clock
+```
+Amounts are DM as shown in the game. `stipend` runs until Ctrl+C and survives loading another save.
+
+### Save editor
+
+```powershell
+python original\tools\a4save.py list
+python original\tools\a4save.py cash SAV01 --set 2000000000     # then load slot 1 in the game
+python original\tools\a4save.py rename MAP03 "MEINE STADT"       # name a custom map on C:
+```
+
+### EXE patches (applied by `Install.ps1`; `-NoPatches` leaves the EXE original)
+
+| Patch | Effect | Change (image offset) |
+|---|---|---|
+| `bank-open` | bank and stock exchange open 24 h | `0x2CC2`/`0x2CD8`: `mov word es:[0x619C],1/2` → `,0` |
+| `no-tax` | the tax due on June 1st is not deducted; owing more tax than cash no longer sets the game-over flag | `0x30990` `jle`→`jmp`; `0x309AA` `sub dword es:[0x1178],eax` → 6×`nop` |
+
+`python tools\a4patch.py status` / `revert all`; the backup is `drive_c\INFOGRAM\A4\_.EXE.orig`.
+
+## How the game works
+
+### Launch chain (`A4.BAT` in `C:\INFOGRAM\A4`)
+
+```
+SET DOS4G=QUIET
+___            DOS/4G program: "Software Hersteller Message" (US/DE flag) → errorlevel 3 = original (/VO), else /VF
+__ /VO|/VF     Borland C launcher: finds the CD (MSCDEX), plays MUX videos via NETMUX.EXE (+ ACCRED.EXE identification
+               on first start; writes NAME.DAT / END.DAT)
+_              the game (MS C 16-bit real mode, EMS); exit code 2 = lost, 3 = won
+__ /PLOS|/PWIN plays the lose / win video
+```
+`_.EXE` command line: `/C` = no digitised sound (also frees memory), `/D<x>` only prints `DEBUG MODE:<x>` (no hidden
+cheat mode). The CD installer (`INSTALL.EXE`) does nothing but copy the CD's `\HD` folder to `C:\INFOGRAM\A4`
+(byte-identical, incl. empty `SAV01..10\SAV`); `Install.ps1` does the same with 7-Zip. Maps and media stay on the CD.
+
+### Mechanics found in the code
+
+- **Clock**: year/month/day/hour as u16 (DGROUP `0xFAC/0xFAE/0xFB0/0xFB2`); the hourly tick (image `0x2C60`) also sets
+  the office-hours flag `[0x619C]` (seg via `DS:[0x61A4]`): 0 = 9–16 h, 1 = from 17 h, 2 = before 9 h. Bank (portrait
+  0x20, image `0x41B76`) and stock exchange (portrait 0x1C, `0x4900E`) refuse with message 6+flag when it is ≠ 0.
+- **Cash** is an i32 in units of **10 DM** (DGROUP `0x1178`); the game clamps it at 2,000,000,000 units = **20
+  billion DM** (image `0x33E8`). Milestone messages ("Ihr Kapital beträgt über 1 Milliarden") compare at `0x3296…0x3566`.
+- **Balance sheet**: AKTIVA = cash + land + buildings + vehicles + branches + shares (recomputed about monthly).
+  VERBINDLICH = loans + income tax + wealth tax.
+- **Taxes** (image `0x4335…0x43CE`): income tax = max(short-term profit, 0) / 2 + 10; wealth tax = (AKTIVA − shares −
+  vehicles − cash) / 20, i.e. 5 % of land + buildings + branches. In **April** (`0x30F04`) the amount due
+  (VERBINDLICH − loans) is fixed into `[0x64CA]` (seg via `DS:[0x67B8]`); on **June 1st** (`0x30924`) it is
+  subtracted from cash; if it is larger than cash, `[0xFBC] = 0x10` (game over flag, *hypothesis*), then reset to 0.
+- **Tax formula verified by oracle** (2026-12-04, M1.4): the tax block (image 0x4335…, inside the far balance-sheet
+  routine `1177:2a52` = image 0x41C2…0x4481) matches the formulas above on 10,000/10,000 random inputs incl. negative
+  values (division truncates toward zero, i32 wrap-around). The balance sheet keeps columns: AKTIVA at
+  `0x1148 + 4*idx`, VERBINDLICH at `0x1384 + 4*idx`, equity (AKTIVA − VERBINDLICH) at `0x13C4 + 4*idx`, current
+  column idx = 11 (hence AKTIVA `0x1174`). Short-term profit `0x1380` is computed by the same routine from the revenue
+  and expense sums. VERBINDLICH = income tax + wealth tax + loans (confirmed).
+- **Loans**: DGROUP `0x13B4` (sum); 8 % p.a., 1–3 years, max 70 % of AKTIVA; repayments at image `0x31CA7/0x31CB1`.
+- New game: the starting cash is set by the game (125,442,650 DM on Como), not taken from the map's `AV.DAT`.
+
+## File formats
+
+### CD image
+Alcohol MDS v1.5: session block at `[0x50]`, 80-byte track blocks (mode `0xAA` data, `0xA9` audio, sector size 2448
+= 2352 + 96 subchannel), extra block = pregap + length. Track 1 data 185,806 sectors; tracks 2–13 audio; track 2's
+150-sector pregap is not stored in the MDF. `mdf2cue.py` strips the subchannel and writes the CUE (`PREGAP 00:02:00`).
+
+### Maps and saves (same format)
+A map (`MAPnn\`) and a save slot (`SAVnn\`) are folders with the same files; a save adds `CE/CI/CJ.DAT` (149 bytes,
+all zero so far) and the game writes them in this order. A map is a save at its start date.
+
+| File | Size | Content |
+|---|---|---|
+| `AV.DAT` | 7168 | game variables, serialized in blocks (not one memory dump), offsets below |
+| `MB.DAT` | 16384 | 128×128 tile grid, ground/building type per tile (renders as the satellite map) |
+| `MH.DAT` | 16384 | 128×128, terrain height / water (*hypothesis*) |
+| `MA.DAT` | 16384 | 128×128, sparse objects (*hypothesis*) |
+| `MR.DAT` | 32768 | 128×128 × 2 bytes: low byte = rail/road network, high byte = zones/areas (*hypothesis*) |
+| `AP/AS/AT/DB/DC/DR/PB/SB.DAT` | 700…12288 | not decoded yet (trains/buses/stations/branches/stocks…) |
+| `SAV` (save) / `MAP` (some CD maps) | 0 / 182 | marker / list of the file names |
+
+`AV.DAT` offsets (u16 for date, i32 money in units of 10 DM):
+
+| Offset | Field | | Offset | Field |
+|---|---|---|---|---|
+| `0x06` | year | | `0x13B4` | **BAR (cash)** |
+| `0x08` | month | | `0x13B8` | cash at start of period |
+| `0x0A` | day | | `0x13BC…0x13CC` | land, buildings, vehicles, branches, shares |
+| `0x0C` | hour | | `0x14AC` | AKTIVA |
+| `0x20` | map name, 16 bytes, space-padded (`g` is drawn as Ö) | | `0x14B0/B4/B8/BC` | expenses, liabilities, KAPITAL, revenue |
+| | | | `0x1830/34` | income tax, wealth tax |
+| | | | `0x183C/40` | Stammkapital, profit |
+
+### Graphics and sound
+- `.256`: 32-byte header (`name    .256` 8.3, `0x18` u16 flags (1; 0x10 for `TCARD*`), `0x1A` u16 height,
+  `0x1C` u16 width), then raw 8-bit pixels. `a4gfx.py` converts them. `NEWS*.256` use `NEWS*.PAL` (768 bytes,
+  8-bit RGB). `PLT*.COL` = 8 × 768 bytes of 6-bit VGA palettes; which palette the full-screen menus (e.g.
+  `STOCK.256`) use is still open (none of the `.COL` banks fits; probably composed at runtime).
+- `*.CD` (208 files in the game folder) = Creative Voice files: the German speech, named `1%02i%i.CD`; `*.VOC` sounds.
+- `*.MUX` on the CD = videos for `NETMUX.EXE` (`VB?E/VB?G` = English/German), `*.AVI` = Windows version videos.
+- `.X32/.X16` fonts or sprites, `ASC*.M08/M16` fonts, `A4.FMT` text formats (not decoded).
+
+### Main loop, tick and random numbers (static analysis 2026-12-04, *hypothesis* until tested in DOSBox)
+
+Full details: [`docs/spec/main-loop.md`](../docs/spec/main-loop.md), [`docs/spec/rng.md`](../docs/spec/rng.md), names in
+[`docs/re/labels.csv`](../docs/re/labels.csv) (Ghidra `seg:off`; Ghidra loads the image at segment 0x1000, DGROUP = Ghidra
+segment 7444).
+
+- `main` (1000:04b8) → `game_init_and_run` (113c:00ae) → `main_loop` (1177:0004). **One tick = one pass of the main
+  loop**; no timer interrupt, no frame clock. The sub-hour counter `DS:0x0FB4` counts 0…311: **312 ticks = 1 hour,
+  7,488 ticks = 1 day**. One vehicle slot (of 52, round robin `DS:0x0FA8`) moves per tick.
+- Order in a tick: input → map-view UI → speed busy-wait → input event → `sim_clock_advance` (1177:14de) → day/night
+  palette → `sim_hourly` (1177:177e, on hour change; image 0x2C60 is in there) → graph windows → `vehicle_step`
+  (4390:00e4) → four timed jobs → `town_growth_tick` (1bba:14a8, every 78 ticks) → `check_game_end` (1177:1b0e).
+  `sim_daily` (408a:0120) runs at 0:00 (April tax fix, month/year rolls); the June-1 tax payment at 09:00 (408a:0084).
+- **Game speed** (*Spieltakt*, `DS:0x0FAA`, 0…80) only sets a CPU busy-wait of (80 − speed) × 1000 loops (skipped
+  while input is pending): it does not change simulation results.
+- Modal windows (System menu, messages, Focus cover) run their own input loop inside one tick: the simulation stands
+  still (matches the observation above).
+- **RNG:** standard MS C `rand()` (59aa:1f50, LCG ×214013 + 2531011, state u32 at `DS:0x60B8`, seed 1, `srand` never
+  called). Its only caller `random_range(lo, hi)` (1177:2750) returns `lo + |c%100 + rand()%100 + T| % (hi − lo)`
+  with `c` = counter `DS:0x762C` and **T = BIOS ticks since start-up (INT 1Ah)**: random results depend on real
+  time, so two runs with the same input differ. 73 call sites in 17 routines (town growth, stock prices, news,
+  new-game setup); vehicles, accounting and taxes use no randomness.
+- No INT 8/1Ch/9 hooks, PIT not reprogrammed. EMS library in segment 3160 keeps its page mapping in its own code
+  segment (3160:0006…0x0021): snapshots must include code memory.
+- Tick-gate location for comparison runs (M1.2): the speed busy-wait block, image 0x1B55…0x1BC3 (no relocations,
+  no jumps into it); physical address of image offset X = (DGROUP − 0x6444) × 16 + X.
+
+## Memory (for trainers)
+
+`_.EXE` runs in real mode; its data segment **DGROUP** (DS = SS) holds the variables. Its physical address changes
+between starts (seen `0x65E80` and `0x65E70`), so tools locate it: **DGROUP contains the game's table of segment
+pointers, and `DS:[0x61A2]` and `DS:[0x67B6]` both point back to DGROUP itself** (+ the date must be plausible).
+Some variables live in other segments reached through that table (`DS:[0x61A4]`, `DS:[0x67B8]` → seg `0x5BBD` with
+`0x619C` office-hours flag and `0x64CA` tax due).
+
+| DGROUP | Field | | DGROUP | Field |
+|---|---|---|---|---|
+| `0x0FAC/AE/B0/B2` | year, month, day, hour (u16) | | `0x1380` | short-term profit |
+| `0x1174` | AKTIVA | | `0x13B0` | VERBINDLICH |
+| `0x1178` | **BAR (cash)** | | `0x13B4` | loans |
+| `0x117C` | cash at start of period | | `0x13B8` / `0x13BC` | income tax / wealth tax |
+| `0x1180…0x1190` | land, buildings, vehicles, branches, shares | | `0x13F0/F4/F8` | KAPITAL, Stammkapital, profit |
+
+### Code addresses
+"Image offset" = file offset − 0x5E00 (MZ header of `_.EXE`, 5883 relocations). Code accesses most variables as
+`mov es,[segtable]` + `es:[offset]`. Disassemble with capstone (16-bit mode) from the image offset; `a4patch.py`
+refuses to patch relocated words.
+
+**Ghidra** (12.1.4, verified 2026-12-04): imports `_.EXE` (use the unpatched `_.EXE.orig`) with the default MZ loader
+as `x86:LE:16:Real Mode:default`; auto-analysis takes ~80–90 s and finds **1011 functions**, code from `1000:0000`,
+entry point `59aa:0016` (Ghidra loads the image at segment `0x1000`). The decompiler fails on at least one function
+(`AddressOutOfBoundsException`, offset outside the 1 MB real-mode space). MCP clients reach it through the headless
+GhidraMCP server (project `local/ghidra/projects/a4`); setup: [`docs/tooling.md`](../docs/tooling.md).
+
+## Automating DOSBox (how this was done)
+
+### Isolated: Windows Sandbox (default for key/mouse tests, verified 2026-12-04)
+
+`tools\sandbox\sandbox.ps1` runs everything below on the **sandbox's own desktop**: keystrokes, mouse moves and
+focus changes never touch the user's session. The user can watch in the "Windows Sandbox" window; **minimizing it
+does not pause the game** (input, screenshots and game time keep working). Needs the Windows feature
+`Containers-DisposableClientVM` (Windows 11 Pro; `wsb.exe` is not needed and not present on this PC).
+
+```powershell
+$s = '.\original\tools\sandbox\sandbox.ps1'
+& $s start                                   # ~10 s until the agent reports ready
+& $s a4 dos                                  # or: & $s a4  (full start with flag screen and videos)
+& $s keys 'cd \infogram\a4{ENTER}_{ENTER}'   # tools\dosbox\keys.ps1 inside the sandbox
+& $s mouse 320 22                            # Neues Spiel; "right" / "move" as 3rd argument
+& $s snap                                    # prints the PNG path on the host (original\capture\)
+& $s py tools\a4trainer.py status            # any tool, with the portable Python 3.13 inside
+& $s run '<PowerShell>'                      # anything else, cwd C:\a4\original
+& $s stop                                    # clean shutdown from inside (~15 s)
+```
+
+How it works: `start` writes `local\sandbox\a4.wsb` (no network, no clipboard; shares: `original` read-only,
+`drive_c` + `capture` writable, DOSBox Staging and `local\tools\python` read-only, `local\sandbox` as control
+folder). The logon command starts `agent.ps1`, which builds `C:\a4\original` (copies + junctions, `output = texture`
+because the sandbox has no GPU) and runs command files from `local\sandbox\inbox\` one by one (own process, 5 min
+limit), output to `outbox\`. Pitfalls found while building it:
+
+- **Never kill the sandbox window/processes**: the VM (`vmmemWindowsSandbox`) keeps running and every new start
+  fails silently until an admin runs `hcsdiag list` / `hcsdiag kill <id>` (or a reboot). `stop` therefore asks the
+  agent to shut down from inside (file `local\sandbox\shutdown`, honoured even while a job hangs).
+- A started program must not inherit the job's output pipe (`cmd /c A4.cmd` → `start` → DOSBox): the job would
+  never end. Start long-running programs with `Start-Process` (`a4` does).
+- Right after DOSBox starts nothing has focus; the first keystroke can get lost (`snap.ps1` retries Ctrl+F5 once).
+- Screenshots come out at 1920×1440 (3× of 640×480); DOSBox writes them a few seconds after Ctrl+F5.
+
+### Test configuration and snapshots (M1, verified 2026-12-04)
+
+- `A4.cmd test` / `sandbox.ps1 a4 test`: DOS prompt with `dosbox-test.conf` (interpreter core `normal`, fixed 25000
+  cycles, `nosound`, raw screenshots). Three screenshots of the same static screen were byte-identical. Raw captures
+  are 640×480 **24-bit RGB PNG** (`imageNNNN-raw.png`), not palette indices: comparisons map colours back through the
+  palette (or read VRAM + DAC via the REST API).
+- The REST API serves the whole emulated memory: 0-0x10FFEF (incl. upper memory and HMA) and extended memory up to
+  16 MB. EMS is active (`EMMXXXX0` device seen at 0xC889A); the page frame is *assumed* at 0xE0000 (not measured).
+- `snapshot.py save` inside the sandbox: `sandbox.ps1 py tools\dosbox\snapshot.py save C:4capture\<name>` (lands
+  in `original\capture\<name>` on the host). The sandbox copies `tools\` at start: restart it after tool changes.
+
+### On the user's desktop (only after asking)
+
+- DOSBox Staging 0.83 **REST API** (`[webserver]`, local only): `GET /api/v1/memory/<phys>/<len>`,
+  `PUT /api/v1/memory/<phys>` (raw bytes), `GET /api/v1/cpu/state`. Read the text screen at `0xB8000`.
+- Keys: `tools\dosbox\keys.ps1 "cd \infogram\a4{ENTER}_{ENTER}"` (SendInput **scancodes**; SDL ignores plain virtual
+  keys; DOSBox uses the US layout). Screenshots: `tools\dosbox\snap.ps1` (Ctrl+F5; capturing the window gives black).
+- Mouse: the game reads relative motion, so seamless mode drifts. `tools\dosbox\mouse.ps1 X Y` slams the pointer to
+  (0,0) with big relative moves and then moves X,Y mickeys (1 mickey = 1 pixel at 640×480), then clicks.
+- Useful screen positions (640×480): System menu `(320,8)`, its items y = 22 (Neues Spiel), 42 (Laden),
+  62 (Sichern) …; first list entry `(400,100)` (load/save) or `(380,68)` (new game), drive selector `(272,78)`;
+  bottom buttons y = 465: Umsatz 60, Bericht 166, Filialen 267, Wachstum 370, Börse 475, Bank 577; dismiss a
+  message `(400,390)`; right-click closes a window. Game time runs fast (hours per second): pin the clock with the
+  trainer when timing matters.
+- Faster testing: `A4.cmd dos`, then `cd \infogram\a4` and `_` (skips flag screen and videos).
+- **DOSBox window must be in the foreground once and never minimized** (verified 2026-12-04): started from a
+  background process or minimized, DOSBox stalls ("Not responding"), keys are lost and every REST call returns
+  `500 {"error": "Failed to execute command: timeout"}`. `snap.ps1`/`keys.ps1` bring it to the front (Alt-key
+  trick, Windows otherwise refuses `SetForegroundWindow`); after that the API answers.
+- Flag screen: German flag ≈ `(445,319)`. Identification screen (first start, `ACCRED.EXE`): *Herr* `(43,177)`, name
+  field `(380,176)`, OK `(596,232)`. CD installer (`INSTALL.EXE`): `F1` opens the options, **`Tab`** confirms
+  (Enter only returns to the menu); not needed any more, `Install.ps1` copies the files.
+- Game UI pitfalls: the **report window (*Bericht*) shows cached values** while open (close and reopen after a
+  trainer change); an open *System* menu, an open **message (*Nachricht*) and the *Focus* cover all pause game
+  time** (verified 2026-12-04: the clock stands until the message is clicked away); messages pop up often and
+  swallow the next click (dismiss at `(400,390)`, Focus cover anywhere, e.g. `(320,240)`). Game time: roughly 12 in-game hours per 2 real seconds at default speed.
+- While a save is loading, DGROUP is briefly inconsistent: the trainer's locator can fail or match wrongly; retry
+  after the game shows the map. DGROUP can also move by one paragraph between starts (`0x65E8` vs `0x65E7`).
+- Finding new variables: note a value shown in the game (money / 10), `memscan.py find <value>`; or `memscan.py dump`
+  before and after an action and `diff` them. Dumps go to `local/tmp/` (game memory, never commit).
+
+## Open points / ideas
+
+- Decode `AP/AS/AT/DB/DC/DR/PB/SB.DAT` (vehicles, schedules, stations, branches, stocks).
+- Palette of the full-screen menu images; `.X32` sprites → PNG; map viewer from `MB/MH/MR`.
+- Loans: verify that zeroing DGROUP `0x13B4` is enough (the loan list in the bank window may be separate).
+- More patches: cheaper buildings/vehicles, higher loan limit, no cash cap.
+- The floppy `_.exe` (English) could be run as a second, English installation.
