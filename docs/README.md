@@ -7,7 +7,7 @@ Project documentation for the modernized version.
 - [`decisions/`](decisions/): accepted decisions, one file each (date, context, choice, consequences): 0001 C++20 +
   SDL3, 0002 mods (options + data + Lua), 0003 logging and crash reports, 0004 installer/data import, 0005 platforms, 0006 saves,
   0007 display/input, 0008 mod packages/options menu, 0009 fidelity/clean room, 0010 project scope,
-  0011 editions/content, 0012 menu language/player data, 0013 releases, 0014 random numbers.
+  0011 editions/content, 0012 menu language/player data, 0013 releases, 0014 random numbers, 0017 license (AGPL-3.0 + commercial).
 - [`roadmap/m0-m1.md`](roadmap/m0-m1.md): work packages of the first two milestones.
 - [`roadmap/m2.md`](roadmap/m2.md): work packages of M2 (asset viewer).
 - [`roadmap/m3.md`](roadmap/m3.md): work packages of M3 (map rendering, vertical slice A).

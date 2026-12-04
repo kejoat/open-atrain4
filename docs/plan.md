@@ -1,6 +1,6 @@
 # Remake plan (proposal)
 
-Status: **2026-12-04: all planning decisions taken** (`docs/decisions/` 0001-0014; 0015 from work package M2.7; 0016 website). Accepted decisions move to
+Status: **2026-12-04: all planning decisions taken** (`docs/decisions/` 0001-0014; 0015 from work package M2.7; 0016 website; 0017 license). Accepted decisions move to
 `docs/decisions/` (one file each) and this page is updated.
 
 Goal: a modern reimplementation for **Windows and Linux** (macOS optional) of *A IV Network$* (A-Train IV international, 1995) that is **identical to the DOS
@@ -165,6 +165,7 @@ All planning decisions of 2026-12-04 are recorded in [`decisions/`](decisions/):
 | 0013 | Releases | semver; local builds only until the owner approves 1.0; GitHub Releases from then; update check optional, off |
 | 0015 | Presentation | SDL_Renderer (software fallback for headless/CI) + ImGui SDL3/SDL_Renderer backends; own scaling math; CPU palette conversion |
 | 0016 | Website | Astro Starlight in `website/`, EN + DE with flag switch, GitHub Pages via Actions, no game data, own CSS look |
+| 0017 | License | AGPL-3.0-only + commercial licenses on request + simple CLA (replaces GPL-3.0 from 2026-12-04) |
 
 Installer details (FLAC music, OPL synth for floppy music, Windows wizard + fully scriptable silent mode) are in 0004.
 No planning decisions are open; next is milestone M0.
