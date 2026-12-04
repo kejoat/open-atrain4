@@ -11,6 +11,8 @@ Project documentation for the modernized version.
 - [`roadmap/m0-m1.md`](roadmap/m0-m1.md): work packages of the first two milestones.
 - [`spec/`](spec/): behaviour specifications of the original (own words, addresses, formulas; clean room).
 - [`re/labels.csv`](re/labels.csv): names we gave to functions and variables of the original (address, name, comment).
+- [`editions.md`](editions.md): comparison of the known editions (files, maps, texts, EXE builds, candidate options,
+  importer merge rules).
 - [`building.md`](building.md): how to build and test OpenA4 on Windows and Linux.
 - [`tooling.md`](tooling.md): reverse-engineering toolchain (Ghidra, JDK, GhidraMCP) and how to install it.
 
