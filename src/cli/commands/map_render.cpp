@@ -1,0 +1,304 @@
+// map render <folder> --exe <_.EXE> --out <file.png> [...]: the full-size map view of a map/save folder as the
+// original draws it (docs/spec/formats/maps.md), written as a 640x480 PNG. With --from-snapshot the map layers,
+// office tower and vehicle tables, camera and view variables come from a memory snapshot of the running original
+// (local verification: compare the PNG with the raw DOSBox capture taken at the same moment).
+#include <array>
+#include <charconv>
+#include <cstdio>
+#include <filesystem>
+#include <format>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <system_error>
+#include <utility>
+#include <vector>
+
+#include "args.hpp"
+#include "command.hpp"
+#include "oa4/core/log.hpp"
+#include "oa4/formats/byte_source.hpp"
+#include "oa4/formats/error.hpp"
+#include "oa4/formats/palette.hpp"
+#include "oa4/formats/png.hpp"
+#include "oa4/render/framebuffer.hpp"
+#include "oa4/render/map_view.hpp"
+#include "oa4/render/scaling.hpp"
+#include "oa4/world/exe_tables.hpp"
+#include "oa4/world/map_data.hpp"
+
+namespace oa4::cli {
+int run_map_render(const Context& ctx);
+}  // namespace oa4::cli
+
+namespace {
+
+using oa4::formats::FormatError;
+
+constexpr std::string_view kUsage =
+    "usage: map render <folder> --exe <_.EXE> --out <file.png> [--game <dir>] [--view x,y] [--from-snapshot <dir>]\n"
+    "                  [--palette <PLTn.COL>] [--bank n] [--level D] [--trace <file.txt>]\n"
+    "  --exe            the unpatched German CD _.EXE (tables of the map view)\n"
+    "  --game           game folder with TILE.DAT, T01..T08.X32, MT.X32, TV.DAT, PLT1.COL (default: folder of --exe)\n"
+    "  --view           top-left cell of the main map window (default 8,0, or the snapshot's camera)\n"
+    "  --from-snapshot  memory snapshot folder (manifest.json, mem_00000.bin, mem_A0000.bin): take the runtime map\n"
+    "                   layers (EMS page frame), MA/AT, camera, deepest level and view variables from it\n"
+    "  --palette/--bank palette file and bank (default PLT1.COL bank 3 = daylight; with --from-snapshot the\n"
+    "                   snapshot's current palette)\n"
+    "  --level          deepest visible level D (default 15)\n"
+    "  --trace          write every draw call as text (debugging, comparison with draw lists)\n";
+
+std::optional<std::pair<int, int>> parse_pair(const std::string& text) {
+    const std::size_t comma = text.find(',');
+    if (comma == std::string::npos) {
+        return std::nullopt;
+    }
+    int a = 0;
+    int b = 0;
+    const char* begin = text.data();
+    const char* end = begin + text.size();
+    const auto ra = std::from_chars(begin, begin + comma, a);
+    const auto rb = std::from_chars(begin + comma + 1, end, b);
+    if (ra.ec != std::errc{} || ra.ptr != begin + comma || rb.ec != std::errc{} || rb.ptr != end) {
+        return std::nullopt;
+    }
+    return std::pair{a, b};
+}
+
+std::optional<int> parse_int(const std::string& text) {
+    int v = 0;
+    const auto r = std::from_chars(text.data(), text.data() + text.size(), v);
+    if (r.ec != std::errc{} || r.ptr != text.data() + text.size()) {
+        return std::nullopt;
+    }
+    return v;
+}
+
+std::vector<std::uint8_t> read_all(const std::filesystem::path& path) {
+    const oa4::formats::FileSource source(path);
+    return source.read_vector(0, static_cast<std::size_t>(source.size()));
+}
+
+// Memory snapshot of the running original (local/snapshots/*): conventional memory 0..A0000 and the upper area
+// A0000..10FFF0 (EMS page frame at E000).
+class Snapshot {
+public:
+    explicit Snapshot(const std::filesystem::path& dir) : dir_(dir) {
+        OA4_LOG_SCOPE("Snapshot", "dir={}", dir.string());
+        low_ = read_all(dir / "mem_00000.bin");
+        high_ = read_all(dir / "mem_A0000.bin");
+        const std::vector<std::uint8_t> manifest = read_all(dir / "manifest.json");
+        const std::string text(manifest.begin(), manifest.end());
+        const std::string key = "\"dgroup_base\":";
+        const std::size_t at = text.find(key);
+        if (at == std::string::npos) {
+            throw FormatError((dir / "manifest.json").string() + ": no \"dgroup_base\"");
+        }
+        std::size_t pos = at + key.size();
+        while (pos < text.size() && text[pos] == ' ') {
+            ++pos;
+        }
+        std::size_t len = 0;
+        while (pos + len < text.size() && text[pos + len] >= '0' && text[pos + len] <= '9') {
+            ++len;
+        }
+        const auto base = parse_int(text.substr(pos, len));
+        if (!base || *base <= 0 || *base % 16 != 0) {
+            throw FormatError((dir / "manifest.json").string() + ": bad dgroup_base '" + text.substr(pos, len) + "'");
+        }
+        dgroup_ = static_cast<std::size_t>(*base);
+        // Runtime segment of a Ghidra segment (image loaded at 0x1000): DGROUP is image segment 0x6444 (DS offset +
+        // 0x64440 = image offset), so load segment = DGROUP segment - 0x6444.
+        load_seg_ = static_cast<std::size_t>(*base / 16) - 0x6444;
+        OA4_LOG_INFO("cli", "snapshot {}: DGROUP at {:#x}, load segment {:#x}", dir.string(), dgroup_, load_seg_);
+    }
+
+    // Bytes at a linear address (conventional or upper memory).
+    [[nodiscard]] std::vector<std::uint8_t> bytes(std::size_t linear, std::size_t count) const {
+        const std::vector<std::uint8_t>& src = linear >= kHighBase ? high_ : low_;
+        const std::size_t off = linear >= kHighBase ? linear - kHighBase : linear;
+        if (off + count > src.size()) {
+            throw FormatError(
+                std::format("{}: address {:#x} + {} lies outside the snapshot", dir_.string(), linear, count));
+        }
+        return {src.begin() + static_cast<std::ptrdiff_t>(off), src.begin() + static_cast<std::ptrdiff_t>(off + count)};
+    }
+    [[nodiscard]] std::vector<std::uint8_t> ds_bytes(std::size_t offset, std::size_t count) const {
+        return bytes(dgroup_ + offset, count);
+    }
+    [[nodiscard]] std::uint16_t ds_word(std::size_t offset) const {
+        const auto b = bytes(dgroup_ + offset, 2);
+        return static_cast<std::uint16_t>(b[0] | (b[1] << 8U));
+    }
+    // Linear address of a Ghidra segment:offset.
+    [[nodiscard]] std::size_t ghidra(std::size_t seg, std::size_t off) const {
+        return (seg - 0x1000 + load_seg_) * 16 + off;
+    }
+
+private:
+    static constexpr std::size_t kHighBase = 0xA0000;
+    std::filesystem::path dir_;
+    std::vector<std::uint8_t> low_, high_;
+    std::size_t dgroup_ = 0;
+    std::size_t load_seg_ = 0;
+};
+
+std::size_t count_differences(const std::vector<std::uint8_t>& a, const std::vector<std::uint8_t>& b) {
+    std::size_t n = 0;
+    for (std::size_t i = 0; i < a.size() && i < b.size(); ++i) {
+        n += a[i] != b[i] ? 1U : 0U;
+    }
+    return n;
+}
+
+// Replaces the layers with the snapshot's runtime copies (maps.md: MB at E000:0000, MR at E400:0000, MH at
+// EC00:0000 in the EMS page frame; MA, DB, DR, AT in segment 5c31, saves.md 1) and takes the view variables.
+oa4::world::MapData apply_snapshot(const oa4::world::MapData& map, const Snapshot& snap, oa4::render::MapViewport& view,
+                                   oa4::render::MapViewState& state, bool keep_view) {
+    oa4::world::MapFiles files = map.files();
+    const auto replace = [&](std::vector<std::uint8_t>& layer, std::size_t linear, const char* name) {
+        std::vector<std::uint8_t> runtime = snap.bytes(linear, layer.size());
+        OA4_LOG_INFO("cli", "snapshot {}: {} bytes differ from the file", name, count_differences(layer, runtime));
+        layer = std::move(runtime);
+    };
+    replace(files.mb, 0xE0000, "MB");
+    replace(files.mr, 0xE4000, "MR");
+    replace(files.mh, 0xEC000, "MH");
+    replace(files.ma, snap.ghidra(0x5C31, 0x971C), "MA");
+    // The catalogue changes while the game runs (saves.md 8), so it must come from the same moment.
+    replace(files.db, snap.ghidra(0x5C31, 0x1D46), "DB");
+    replace(files.dr, snap.ghidra(0x5C31, 0x4946), "DR");
+    if (files.at.empty()) {
+        files.at.resize(oa4::world::kVehicleSlots * oa4::world::kVehicleRecordSize);
+    }
+    replace(files.at, snap.ghidra(0x5C31, 0x8A18), "AT");
+    if (!keep_view) {
+        view.cell_x = static_cast<std::int16_t>(snap.ds_word(0x0E94));
+        view.cell_y = static_cast<std::int16_t>(snap.ds_word(0x0E98));
+    }
+    view.deepest_level = static_cast<std::int16_t>(snap.ds_word(0x0ED4));
+    const std::size_t origin_seg = snap.ds_word(0x6274);
+    const auto origin = snap.bytes(origin_seg * 16 + 0xA0CA, 4);
+    view.origin = {static_cast<std::int16_t>(origin[2] | (origin[3] << 8U)),
+                   static_cast<std::int16_t>(origin[0] | (origin[1] << 8U))};
+    state.season_shift = snap.ds_word(0x0EE2);
+    state.sprite_c7 = snap.ds_word(0x61B4);
+    if (snap.ds_word(0x0ECA) != 1 || snap.ds_word(0x0ED2) != 0) {
+        OA4_LOG_WARN("cli", "snapshot: zoom {} / rotation {}; only the full-size unrotated view is implemented",
+                     snap.ds_word(0x0ECA), snap.ds_word(0x0ED2));
+    }
+    return oa4::world::MapData::from_files(std::move(files), "snapshot");
+}
+
+std::string describe(const oa4::render::MapDrawCall& c) {
+    if (c.kind == oa4::render::MapDrawCall::Kind::sprite) {
+        return std::format("S {} {} {} id={:#x} at={},{}{}\n", c.cell_x, c.cell_y, c.level, c.id, c.at.x, c.at.y,
+                           c.mirrored ? " mirrored" : "");
+    }
+    return std::format("T {} {} {} at={},{} c={},{},{},{} p={},{},{},{},{}\n", c.cell_x, c.cell_y, c.level, c.at.x,
+                       c.at.y, c.corners[0], c.corners[1], c.corners[2], c.corners[3], c.flags[0], c.flags[1],
+                       c.flags[2], c.flags[3], c.flags[4]);
+}
+
+}  // namespace
+
+namespace oa4::cli {
+
+int run_map_render(const Context& ctx) {
+    std::string error;
+    constexpr std::array<std::string_view, 9> kValues{"--exe",     "--game", "--view",  "--out",  "--from-snapshot",
+                                                      "--palette", "--bank", "--level", "--trace"};
+    constexpr std::array<std::string_view, 1> kFlags{"--help"};
+    const auto args = parse_args(ctx.args, kValues, kFlags, error);
+    if (args && args->has("--help")) {
+        out(kUsage);
+        return kExitOk;
+    }
+    if (!args || args->positional.size() != 2 || !args->value("--exe") || !args->value("--out")) {
+        OA4_LOG_ERROR("cli", "map render: {}",
+                      error.empty() ? "expected: render <folder> --exe <_.EXE> --out <png>" : error);
+        static_cast<void>(std::fwrite(kUsage.data(), 1, kUsage.size(), stderr));
+        return kExitUsage;
+    }
+    const std::filesystem::path folder(args->positional[1]);
+    const std::filesystem::path exe(*args->value("--exe"));
+    const std::filesystem::path game = args->value("--game").value_or(exe.parent_path().string());
+    OA4_LOG_SCOPE("MapRender", "folder={} exe={} game={}", folder.string(), exe.string(), game.string());
+
+    render::MapViewport view{.cell_x = 8, .cell_y = 0};
+    render::MapViewState state;
+    bool view_given = false;
+    if (const auto text = args->value("--view")) {
+        const auto cell = parse_pair(*text);
+        if (!cell || cell->first < 0 || cell->first > 127 || cell->second < 0 || cell->second > 127) {
+            OA4_LOG_ERROR("cli", "map render: --view expects x,y with 0..127 (got '{}')", *text);
+            return kExitUsage;
+        }
+        view.cell_x = cell->first;
+        view.cell_y = cell->second;
+        view_given = true;
+    }
+    int bank = 3;
+    if (const auto text = args->value("--bank")) {
+        const auto v = parse_int(*text);
+        if (!v || *v < 0 || *v > 7) {
+            OA4_LOG_ERROR("cli", "map render: --bank expects 0..7 (got '{}')", *text);
+            return kExitUsage;
+        }
+        bank = *v;
+    }
+
+    world::MapData map = world::MapData::load(folder);
+    std::optional<formats::Palette> palette;
+    if (const auto snap_dir = args->value("--from-snapshot")) {
+        const Snapshot snap{std::filesystem::path(*snap_dir)};
+        map = apply_snapshot(map, snap, view, state, view_given);
+        if (!args->value("--palette") && !args->value("--bank")) {
+            // The current palette DS:0x1F2A (palettes.md), so captures at any hour compare exactly.
+            palette = formats::palette_from_vga_dac(snap.ds_bytes(0x1F2A, formats::Palette::kBytes),
+                                                    *snap_dir + " DS:0x1F2A");
+        }
+    }
+    if (const auto text = args->value("--level")) {
+        const auto v = parse_int(*text);
+        if (!v || *v < 0 || *v > 15) {
+            OA4_LOG_ERROR("cli", "map render: --level expects 0..15 (got '{}')", *text);
+            return kExitUsage;
+        }
+        view.deepest_level = *v;
+    }
+
+    const render::MapGraphics graphics = render::MapGraphics::load(game);
+    render::MapRenderer renderer(graphics, world::read_exe_tables(formats::FileSource(exe)));
+    std::vector<render::MapDrawCall> trace;
+    if (args->value("--trace")) {
+        renderer.set_trace(&trace);
+    }
+    render::Framebuffer8 canvas(render::kClassicSize);
+    renderer.draw(canvas, map, view, state);
+
+    if (!palette) {
+        const std::filesystem::path palette_path = args->value("--palette").value_or((game / "PLT1.COL").string());
+        palette = formats::read_col(formats::FileSource(palette_path)).bank(static_cast<std::size_t>(bank));
+    }
+    formats::IndexedImage image;
+    image.width = static_cast<std::uint32_t>(canvas.width());
+    image.height = static_cast<std::uint32_t>(canvas.height());
+    image.pixels.assign(canvas.pixels().begin(), canvas.pixels().end());
+    const std::filesystem::path out_path(*args->value("--out"));
+    formats::write_png_rgba(out_path, image.width, image.height, formats::to_rgba(image, *palette));
+    if (const auto trace_path = args->value("--trace")) {
+        std::string text;
+        for (const render::MapDrawCall& c : trace) {
+            text += describe(c);
+        }
+        const std::vector<std::uint8_t> bytes(text.begin(), text.end());
+        formats::write_file(*trace_path, bytes);
+    }
+    out(std::format("{}: view cell ({}, {}), origin ({}, {}), D {}, written {} ({} draw calls traced)\n",
+                    folder.string(), view.cell_x, view.cell_y, view.origin.x, view.origin.y, view.deepest_level,
+                    out_path.string(), trace.size()));
+    return kExitOk;
+}
+
+}  // namespace oa4::cli

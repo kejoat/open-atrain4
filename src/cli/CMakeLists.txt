@@ -4,7 +4,7 @@
 file(GLOB OA4_CLI_COMMANDS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/commands/*.cpp")
 add_executable(openA4-cli main.cpp command.cpp args.cpp ${OA4_CLI_COMMANDS})
 target_include_directories(openA4-cli PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(openA4-cli PRIVATE oa4::core oa4::formats oa4::content oa4::world oa4::sim)
+target_link_libraries(openA4-cli PRIVATE oa4::core oa4::formats oa4::content oa4::world oa4::sim oa4::render)
 openA4_configure_target(openA4-cli)
 
 # Crash handler end-to-end tests: run "openA4-cli selftest-crash <kind>" and check the written report.

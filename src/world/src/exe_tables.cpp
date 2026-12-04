@@ -34,6 +34,79 @@ std::uint16_t le16(std::span<const std::uint8_t> b, std::size_t at) {
     return static_cast<std::uint16_t>(b[at] | (b[at + 1] << 8U));
 }
 
+// Map-view tables (maps.md); DGROUP offsets.
+constexpr std::size_t kTrackKind = 0x1D32;
+constexpr std::size_t kKindContinues = 0x3374;
+constexpr std::size_t kTerrainIds = 0x3382;
+constexpr std::size_t kWaterRows = 0x3094 + 2 * 4 * 0x70;  // first entry used: id 0x70, f = 0
+constexpr std::size_t kTowers = 0x01FE;
+constexpr std::size_t kRoofGrowing = 0x3328;
+constexpr std::size_t kRoofDone = 0x334C;
+constexpr std::size_t kSlopeShape = 0x4524;
+constexpr std::size_t kShapeY = 0x44DC;
+constexpr std::size_t kShapeHeight = 0x441E;
+constexpr std::size_t kWallLeft = 0x444C;
+constexpr std::size_t kWallRight = 0x4456;
+constexpr std::size_t kWallBottom = 0x4460;
+constexpr std::size_t kSlopeColours = 0x4556;
+constexpr std::size_t kSlopeColourIndex = 0x462E;
+constexpr std::size_t kSeasonShift = 0x0EE2;
+
+template <class T, std::size_t N>
+void read_words(std::span<const std::uint8_t> exe, std::size_t file_offset, std::array<T, N>& out) {
+    for (std::size_t i = 0; i < N; ++i) {
+        out[i] = static_cast<T>(le16(exe, file_offset + 2 * i));
+    }
+}
+
+// The renderer indexes other tables with these values; reject a table that would make it read outside them.
+void check_view_tables(const ViewTables& v, const std::string& name) {
+    for (std::size_t i = 0; i < v.slope_shape.size(); ++i) {
+        if (v.slope_shape[i] >= v.shape_y.size()) {
+            fail(name, ": slope shape entry ", i, " is ", v.slope_shape[i], ", expected 0..", v.shape_y.size() - 1);
+        }
+    }
+    for (std::size_t i = 0; i < v.slope_colour_index.size(); ++i) {
+        if (v.slope_colour_index[i] < 0 || v.slope_colour_index[i] >= 17) {
+            fail(name, ": slope colour index ", static_cast<int>(i) - 40, " is ", v.slope_colour_index[i],
+                 ", expected 0..16");
+        }
+    }
+}
+
+ViewTables read_view_tables(std::span<const std::uint8_t> exe, const std::string& name) {
+    const auto at = [](std::size_t ds) { return kDsToFile + ds; };
+    ViewTables v;
+    for (std::size_t i = 0; i < v.track_kind.size(); ++i) {
+        v.track_kind[i] = static_cast<std::int8_t>(exe[at(kTrackKind + i)]);
+    }
+    for (std::size_t i = 0; i < v.kind_continues.size(); ++i) {
+        v.kind_continues[i] = exe[at(kKindContinues + i - 128)];
+    }
+    read_words(exe, at(kTerrainIds), v.terrain_ids);
+    read_words(exe, at(kWaterRows), v.water_rows);
+    for (std::size_t k = 0; k < v.towers.size(); ++k) {
+        const std::size_t base = at(kTowers + 9 * k);
+        v.towers[k].variant = exe[base];
+        for (std::size_t i = 0; i < kTowerStoreys; ++i) {
+            v.towers[k].storey[i] = exe[base + 1 + i];
+        }
+    }
+    read_words(exe, at(kRoofGrowing), v.roof_growing);
+    read_words(exe, at(kRoofDone), v.roof_done);
+    read_words(exe, at(kSlopeShape), v.slope_shape);
+    read_words(exe, at(kShapeY), v.shape_y);
+    read_words(exe, at(kShapeHeight), v.shape_height);
+    read_words(exe, at(kWallLeft), v.wall_left);
+    read_words(exe, at(kWallRight), v.wall_right);
+    read_words(exe, at(kWallBottom), v.wall_bottom);
+    read_words(exe, at(kSlopeColours), v.slope_colours);
+    read_words(exe, at(kSlopeColourIndex - 2 * 40), v.slope_colour_index);
+    v.season_shift = le16(exe, at(kSeasonShift));
+    check_view_tables(v, name);
+    return v;
+}
+
 int nibble_size(unsigned v) noexcept {
     return v == 15 ? 16 : static_cast<int>(v);
 }
@@ -70,6 +143,7 @@ GameTables read_exe_tables(std::span<const std::uint8_t> exe, const std::string&
     for (std::size_t i = 0; i < words; ++i) {
         t.pieces[i] = le16(exe, at(kPieces + 2 * i));
     }
+    t.view = read_view_tables(exe, name);
     return t;
 }
 

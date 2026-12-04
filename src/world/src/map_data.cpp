@@ -1,6 +1,8 @@
 #include "oa4/world/map_data.hpp"
 
+#include <algorithm>
 #include <array>
+#include <span>
 #include <sstream>
 #include <string_view>
 #include <system_error>
@@ -40,6 +42,7 @@ constexpr std::array<FileSpec, 8> kFiles{{
     {"DC.DAT", &MapFiles::dc, 3072},
     {"AV.DAT", &MapFiles::av, 7168},
 }};
+constexpr FileSpec kVehicleFile{"AT.DAT", &MapFiles::at, kVehicleSlots* kVehicleRecordSize};
 
 // AV.DAT header fields (original/README.md).
 constexpr std::size_t kAvYear = 0x06;
@@ -67,6 +70,17 @@ MapData MapData::load(const std::filesystem::path& folder) {
         }
         files.*(spec.member) = source.read_vector(0, spec.size);
     }
+    const std::filesystem::path at = folder / std::string(kVehicleFile.name);
+    std::error_code ec;
+    if (std::filesystem::is_regular_file(at, ec)) {
+        const formats::FileSource source(at);
+        if (source.size() != kVehicleFile.size) {
+            fail(at.string(), ": expected ", kVehicleFile.size, " bytes, found ", source.size());
+        }
+        files.at = source.read_vector(0, kVehicleFile.size);
+    } else {
+        OA4_LOG_WARN("world", "{}: no {}, the map has no vehicles", folder.string(), kVehicleFile.name);
+    }
     return from_files(std::move(files), folder.string());
 }
 
@@ -76,6 +90,9 @@ MapData MapData::from_files(MapFiles files, const std::string& origin) {
         if (actual != spec.size) {
             fail(origin, "/", spec.name, ": expected ", spec.size, " bytes, found ", actual);
         }
+    }
+    if (!files.at.empty() && files.at.size() != kVehicleFile.size) {
+        fail(origin, "/", kVehicleFile.name, ": expected ", kVehicleFile.size, " bytes, found ", files.at.size());
     }
     return MapData(std::move(files));
 }
@@ -106,9 +123,54 @@ std::uint16_t MapData::track_entry(int x, int y) const {
 }
 
 std::uint8_t MapData::height_raw(int x, int y) const {
-    const std::size_t i = index(x, y);
-    const std::size_t transposed = (i % kMapSize) * kMapSize + i / kMapSize;  // x*128+y
-    return files_.mh[transposed];
+    return files_.mh[index(x, y)];
+}
+
+int CornerHeights::min() const noexcept {
+    return std::min(std::min(c[0], c[1]), std::min(c[2], c[3]));
+}
+
+int CornerHeights::max() const noexcept {
+    return std::max(std::max(c[0], c[1]), std::max(c[2], c[3]));
+}
+
+CornerHeights MapData::corners(int x, int y) const {
+    static_cast<void>(index(x, y));  // validates (x, y)
+    const auto clamp = [](int v) { return std::clamp(v, 0, kMapSize - 1); };
+    const auto h = [&](int cx, int cy) { return height_raw(clamp(cx), clamp(cy)) & 0x3F; };
+    const int xs = x + (y & 1);
+    return CornerHeights{{h(xs, y - 1), h(x, y), h(x + 1, y), h(xs, y + 1)}};
+}
+
+std::vector<VehicleCar> MapData::vehicle_cars() const {
+    std::vector<VehicleCar> cars;
+    if (files_.at.empty()) {
+        return cars;
+    }
+    for (std::size_t slot = 0; slot < kVehicleSlots; ++slot) {
+        const std::span<const std::uint8_t> r(files_.at.data() + slot * kVehicleRecordSize, kVehicleRecordSize);
+        if ((r[0] & 1U) == 0) {
+            continue;
+        }
+        const std::size_t count = r[0x17] & 15U;
+        if (count > kVehicleCarsMax) {
+            OA4_LOG_WARN("world", "vehicle slot {} claims {} cars, only {} positions exist; drawing {}", slot, count,
+                         kVehicleCarsMax, kVehicleCarsMax);
+        }
+        for (std::size_t j = 0; j < std::min(count, kVehicleCarsMax); ++j) {
+            const unsigned sprite = 0x140U + r[0x27 + j];
+            if (sprite > 0x19FU) {
+                continue;
+            }
+            cars.push_back({.x = r[2 + 3 * j],
+                            .y = r[3 + 3 * j],
+                            .level = r[4 + 3 * j] & 15,
+                            .sprite = static_cast<std::uint16_t>(sprite),
+                            .model = r[1],
+                            .slot = static_cast<int>(slot)});
+        }
+    }
+    return cars;
 }
 
 std::uint8_t MapData::ma_raw(int x, int y) const {

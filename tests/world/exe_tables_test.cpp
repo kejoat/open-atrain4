@@ -1,5 +1,6 @@
 #include "oa4/world/exe_tables.hpp"
 
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 #include <cstdlib>
@@ -43,6 +44,13 @@ TEST_CASE("real exe tables (A4_TEST_EXE)", "[world][real]") {
         CHECK(m <= 2);
     }
     CHECK(!t.pieces.empty());
+    // Values maps.md states for the map view tables.
+    CHECK(t.view.wall_left == std::array<std::int16_t, 5>{24, 20, 16, 12, 8});
+    CHECK(t.view.wall_bottom == std::array<std::int16_t, 5>{32, 28, 24, 20, 16});
+    CHECK(t.view.season_shift == 4);
+    CHECK(t.view.towers[2].storey[0] == 1);  // 0x98 uses sprite 0x101 for every storey
+    CHECK(t.view.terrain_ids[0] == 0x0D);
+    CHECK(t.view.terrain_ids[13] == 0x35);
     const SpriteResolver r(t, {});  // validates the footprints against the piece table
     CHECK(r.variant(0x31, 3, 3, 0, 0) >= 0x30);
 }

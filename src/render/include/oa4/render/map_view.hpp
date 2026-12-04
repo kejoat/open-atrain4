@@ -1,0 +1,139 @@
+#pragma once
+// The full-size map view of the original (docs/spec/formats/maps.md "The isometric view", "Per-cell procedure",
+// "Terrain", "Office towers"): draws the cells of a map window into the 8-bit framebuffer with the original's draw
+// order, clipping and sprite rules, so the vanilla picture is pixel-identical to the DOS game.
+//
+//   const MapGraphics gfx = MapGraphics::load(game_dir);
+//   MapRenderer renderer(gfx, world::read_exe_tables(exe));
+//   renderer.draw(canvas, map, {.cell_x = 8, .cell_y = 0});
+//
+// Not covered yet (open in the spec): half-size zoom, the partial/underground view beyond the documented rules, the
+// 180 degree view remaps, vehicle recolouring (hook only), the overlay clip rectangle.
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <vector>
+
+#include "oa4/formats/sprites.hpp"
+#include "oa4/render/framebuffer.hpp"
+#include "oa4/render/geometry.hpp"
+#include "oa4/world/game_tables.hpp"
+#include "oa4/world/map_data.hpp"
+#include "oa4/world/sprite_resolver.hpp"
+
+namespace oa4::render {
+
+inline constexpr std::int32_t kSlopeMaskSide = 32;  // MT.X32: 32 x 32 masks
+inline constexpr std::size_t kSlopeMaskCount = 18;
+inline constexpr std::size_t kSlopeMaskBytes = 32 * 32;
+
+// Graphics of the map view from the game folder: the 512 sprites (TILE.DAT + T01..T08.X32), the slope masks
+// (MT.X32) and the mirror table (TV.DAT).
+struct MapGraphics {
+    std::vector<formats::Sprite> sprites;  // index = sprite id; empty sprites have height 0
+    std::vector<std::uint8_t> masks;       // kSlopeMaskCount * kSlopeMaskBytes, values 0 (transparent), 1, 2
+    std::vector<std::uint8_t> tv;          // world::kTotalSpriteIds bytes
+
+    // Throws formats::FormatError naming the file for a missing or malformed file.
+    [[nodiscard]] static MapGraphics load(const std::filesystem::path& game_dir);
+};
+
+// One map window (maps.md: top-left cell, screen origin, redraw rectangle = clip, deepest visible level).
+struct MapViewport {
+    std::int32_t cell_x = 0;  // top-left cell (vx, vy)
+    std::int32_t cell_y = 0;
+    Point origin{32, 16};             // screen origin (ox, oy) of the window
+    Rect redraw{32, 16, 448, 432};    // rectangle to redraw; also the clip rectangle (main view: 32..479, 16..447)
+    std::int32_t deepest_level = 15;  // D: 15 = above ground; smaller values are the underground view
+};
+
+// Game variables the view reads (DGROUP), with their values at the Berlin start.
+struct MapViewState {
+    std::uint16_t season_shift = 4;  // DS:0x0EE2: added to sprite ids 0 and 1, terrain colour flag
+    std::uint16_t sprite_c7 = 0;     // DS:0x61B4: what sprite 0xC7 shows
+    // Vehicle recolouring (31c9:13be, open in the spec): maps a pixel of a car sprite to its drawn index. Empty = the
+    // sprite's own colours. TODO(M6): implement once the spec documents the colour classes.
+    std::function<std::uint8_t(const world::VehicleCar& car, std::uint8_t pixel)> recolour_vehicle;
+};
+
+// One draw operation, recorded when a trace is set (tests, comparisons with the spec's draw lists).
+struct MapDrawCall {
+    enum class Kind : std::uint8_t { sprite, terrain };
+    Kind kind = Kind::sprite;
+    std::int32_t cell_x = 0;
+    std::int32_t cell_y = 0;
+    std::int32_t level = 0;
+    std::uint16_t id = 0;  // sprite drawn (after all replacements); terrain: 0
+    Point at{};            // sprite: top-left corner; terrain: (X, Y) of the cell
+    bool mirrored = false;
+    // Terrain only: corner heights as passed (capped) and the flags p7, p8, p11, p12, p13 of maps.md.
+    std::array<int, 4> corners{};
+    std::array<int, 5> flags{};
+    bool operator==(const MapDrawCall&) const = default;
+};
+
+// Cells the redraw of a rectangle visits (maps.md "Redraw of a screen rectangle"), half-open ranges. Rows may start
+// at -1 (the original reads outside the map there; the renderer skips negative rows and columns).
+struct CellRange {
+    std::int32_t x0 = 0, x1 = 0, y0 = 0, y1 = 0;
+    bool operator==(const CellRange&) const = default;
+};
+[[nodiscard]] CellRange redraw_cells(const MapViewport& view, std::int32_t zoom = 1);
+// Screen position (X, Y) of cell (x, y): X = (x - vx) * 32 + (y & 1) * 16 + ox - 16, Y = (y - vy - 1) * 8 + oy.
+[[nodiscard]] Point cell_screen_position(const MapViewport& view, std::int32_t x, std::int32_t y);
+
+// Terrain of one cell (maps.md "Terrain", steps 1-5): the two halves with mask number, top y, surface rows, wall
+// rows and colours as the original's colour routine returns them (0 = not drawn; 7 is drawn as 0x78).
+struct TerrainFlags {
+    int p7 = 0;   // 0 = flat-style call, 1 = slope call
+    int p8 = 0;   // 2 = water variant
+    int p11 = 2;  // 2 when D = 15, 1 for water below the surface
+    int p12 = 1;  // 0 if a corner was capped by D
+    int p13 = 0;  // 1 if the lowest corner level < 3
+};
+struct TerrainHalf {
+    std::uint16_t shape = 0;  // mask number in MT.X32
+    int top = 0;              // screen y of mask row 0
+    int rows = 0;             // surface rows
+    int wall = 0;             // wall rows below the surface
+    int surface_colour = 0;
+    int wall_colour = 0;
+    bool operator==(const TerrainHalf&) const = default;
+};
+struct TerrainShape {
+    bool visible = false;                 // false: steps 1-2 draw nothing
+    std::array<TerrainHalf, 2> halves{};  // left, right
+    int flag = 0;                         // "season" flag of the surface colours (DS:0x0EE2, 1 with soil)
+};
+// `c` = corners (top, left, right, bottom) in quarter levels, already capped to 4 D; cell_y = the cell's Y.
+[[nodiscard]] TerrainShape terrain_shape(const world::ViewTables& tables, const std::array<int, 4>& c,
+                                         const TerrainFlags& flags, bool water3, int season_shift, int cell_y);
+// Pixel of a surface mask value (1 or 2) in a surface colour (maps.md "Terrain" step 7).
+[[nodiscard]] std::uint8_t terrain_surface_pixel(std::uint8_t value, int colour, int flag) noexcept;
+
+class MapRenderer {
+public:
+    // `graphics` must outlive the renderer. Throws formats::FormatError for inconsistent tables or graphics.
+    MapRenderer(const MapGraphics& graphics, world::GameTables tables);
+
+    // Redraws view.redraw of `fb` (pixels outside the clip rectangle are never touched).
+    void draw(Framebuffer8& fb, const world::MapData& map, const MapViewport& view, const MapViewState& state = {});
+
+    // Records every draw operation of the next draw() calls into `trace` (nullptr = off).
+    void set_trace(std::vector<MapDrawCall>* trace) noexcept { trace_ = trace; }
+
+private:
+    friend class CellPainter;
+
+    const MapGraphics& graphics_;
+    world::ViewTables view_tables_;
+    world::SpriteResolver resolver_;
+    std::vector<MapDrawCall>* trace_ = nullptr;
+    // DS:0x74DA: while set, water ids 0x34/0x35 are skipped; global in the original, so it carries over between
+    // cells and frames.
+    bool water_skip_ = true;
+};
+
+}  // namespace oa4::render

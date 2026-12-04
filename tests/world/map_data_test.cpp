@@ -40,7 +40,7 @@ MapFiles sample_files() {
     MapFiles f = blank_files();
     f.mb[5 * 128 + 3] = 0x23;
     put_mr(f, 3, 5, static_cast<std::uint16_t>(0x1000 | 0x8000 | 0x155));
-    f.mh[3 * 128 + 5] = (7 << 2) | 2 | 0x40;  // transposed: x*128+y
+    f.mh[5 * 128 + 3] = (7 << 2) | 2 | 0x40;  // y*128+x like MB
     f.ma[5 * 128 + 3] = 9;
     const std::size_t type = 0x123 * 16;
     f.db[type + 0] = 0x10;
@@ -214,4 +214,49 @@ TEST_CASE("real maps (A4_TEST_MAPS)", "[world][real]") {
         std::cout << folder << ": '" << map.info().name << "', " << sprites << " sprites\n";
         CHECK(sprites > 0);
     }
+}
+
+TEST_CASE("corner heights use the staggered neighbours and clamp at the edge", "[world][map]") {
+    MapFiles f = blank_files();
+    const auto put = [&](int x, int y, std::uint8_t v) {
+        f.mh[static_cast<std::size_t>(y) * 128 + static_cast<std::size_t>(x)] = v;
+    };
+    put(5, 4, 13);         // top of (5, 5): (x + (y & 1), y - 1) = (6, 4) for odd y
+    put(6, 4, 14 | 0x80);  // bits 6-7 are not part of the height
+    put(5, 5, 11);         // left = own value
+    put(6, 5, 10);         // right
+    put(6, 6, 9);          // bottom
+    const MapData m = MapData::from_files(std::move(f), "synthetic");
+    const CornerHeights c = m.corners(5, 5);
+    CHECK(c == CornerHeights{{14, 11, 10, 9}});
+    CHECK(c.min() == 9);
+    CHECK(c.max() == 14);
+    CHECK(c.lowest_level() == 2);
+    CHECK(m.corners(0, 0) == CornerHeights{{12, 12, 12, 12}});  // (0, -1) is clamped to (0, 0)
+    CHECK(m.corners(127, 127).c[kCornerRight] == 12);
+    CHECK_THROWS_AS(m.corners(128, 0), oa4::formats::FormatError);
+}
+
+TEST_CASE("vehicle cars come from the active AT.DAT records", "[world][map]") {
+    MapFiles f = blank_files();
+    CHECK(MapData::from_files(f, "x").vehicle_cars().empty());  // AT.DAT is optional
+    f.at.assign(kVehicleSlots * kVehicleRecordSize, 0);
+    std::uint8_t* r = f.at.data() + 3 * kVehicleRecordSize;  // slot 3
+    r[0] = 0x15;                                             // bit 0: on the map
+    r[1] = 18;                                               // model
+    r[0x17] = 0x32;                                          // low nibble: 2 cars
+    r[2] = 24;
+    r[3] = 108;
+    r[4] = 0x11;  // level = low 4 bits
+    r[5] = 24;
+    r[6] = 106;
+    r[7] = 1;
+    r[0x27] = 0x00;
+    r[0x28] = 0x70;  // 0x1B0 is beyond 0x19F: left out
+    f.at[0] = 0;     // slot 0 inactive
+    const auto cars = MapData::from_files(f, "x").vehicle_cars();
+    REQUIRE(cars.size() == 1);
+    CHECK(cars[0] == VehicleCar{.x = 24, .y = 108, .level = 1, .sprite = 0x140, .model = 18, .slot = 3});
+    f.at.resize(100);
+    CHECK_THROWS_WITH(MapData::from_files(f, "MAP01"), ContainsSubstring("MAP01/AT.DAT: expected 3328 bytes"));
 }
