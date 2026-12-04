@@ -8,12 +8,11 @@
 //   renderer.draw(canvas, map, {.cell_x = 8, .cell_y = 0});
 //
 // Not covered yet (open in the spec): half-size zoom, the partial/underground view beyond the documented rules, the
-// 180 degree view remaps, vehicle recolouring (hook only), the overlay clip rectangle.
+// 180 degree view remaps, the overlay clip rectangle.
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <functional>
 #include <vector>
 
 #include "oa4/formats/sprites.hpp"
@@ -56,10 +55,12 @@ struct MapViewport {
 struct MapViewState {
     std::uint16_t season_shift = 4;  // DS:0x0EE2: added to sprite ids 0 and 1, terrain colour flag
     std::uint16_t sprite_c7 = 0;     // DS:0x61B4: what sprite 0xC7 shows
-    // Vehicle recolouring (31c9:13be, open in the spec): maps a pixel of a car sprite to its drawn index. Empty = the
-    // sprite's own colours. TODO(M6): implement once the spec documents the colour classes.
-    std::function<std::uint8_t(const world::VehicleCar& car, std::uint8_t pixel)> recolour_vehicle;
 };
+
+// Livery of a car pixel (maps.md "Vehicle recolouring"): colour code of `model` -> class -> replacement of the pixel
+// values 0x10-0x13 and 0xEC-0xEF; every other value, a model without a code and an unknown code keep the pixel.
+[[nodiscard]] std::uint8_t recolour_vehicle_pixel(const world::ViewTables& tables, std::uint8_t model,
+                                                  std::uint8_t pixel) noexcept;
 
 // One draw operation, recorded when a trace is set (tests, comparisons with the spec's draw lists).
 struct MapDrawCall {

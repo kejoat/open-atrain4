@@ -47,7 +47,11 @@ struct ViewTables {
     std::array<std::int16_t, 5> wall_bottom{};              // DS:0x4460
     std::array<std::uint16_t, 68> slope_colours{};          // DS:0x4556: 4 shade rows x 17
     std::array<std::int16_t, 81> slope_colour_index{};      // DS:0x462E + 2 i for i = -40..40: entry i at [i + 40]
-    std::uint16_t season_shift = 0;                         // DS:0x0EE2 as stored in the EXE (start value)
+    // Vehicle recolouring (maps.md "Vehicle recolouring"): colour code per model, then 12 classes x 4 replacements.
+    std::array<std::uint8_t, 54> car_colour{};     // DS:0x42 + model
+    std::array<std::uint8_t, 48> recolour_low{};   // DS:0x4680 + 4 class + (v - 0x10)
+    std::array<std::uint8_t, 48> recolour_high{};  // DS:0x46B0 + 4 class + (v - 0xEC)
+    std::uint16_t season_shift = 0;                // DS:0x0EE2 as stored in the EXE (start value)
 };
 
 // A copy of DGROUP bytes [ds, ds + bytes.size()) (used for the transport tables, transport.md; the sim module

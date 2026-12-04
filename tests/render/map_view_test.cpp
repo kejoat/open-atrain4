@@ -285,6 +285,50 @@ TEST_CASE("map view: track pieces, split kinds and vehicles", "[render][mapview]
                                     sprite(4, 0x62, kCellX, level_y(4) + 2)});
 }
 
+TEST_CASE("map view: vehicle recolouring by model colour code", "[render][mapview]") {
+    world::GameTables t = make_tables();
+    t.view.car_colour[5] = 0xC4;  // class 5
+    t.view.car_colour[6] = 0x77;  // not a known code: undefined in the original, pixels stay
+    for (std::size_t i = 0; i < 4; ++i) {
+        t.view.recolour_low[20 + i] = static_cast<std::uint8_t>(0xE0 + i);
+        t.view.recolour_high[20 + i] = static_cast<std::uint8_t>(0xE8 + i);
+    }
+    CHECK(render::recolour_vehicle_pixel(t.view, 5, 0x11) == 0xE1);
+    CHECK(render::recolour_vehicle_pixel(t.view, 5, 0xEF) == 0xEB);
+    CHECK(render::recolour_vehicle_pixel(t.view, 5, 0x14) == 0x14);
+    CHECK(render::recolour_vehicle_pixel(t.view, 5, 0xEB) == 0xEB);
+    CHECK(render::recolour_vehicle_pixel(t.view, 0, 0x11) == 0x11);  // code 0: none
+    CHECK(render::recolour_vehicle_pixel(t.view, 6, 0x11) == 0x11);
+    CHECK(render::recolour_vehicle_pixel(t.view, 200, 0x11) == 0x11);  // model beyond the table
+
+    render::MapGraphics g = make_graphics();
+    formats::Sprite& car = g.sprites[0x142];
+    car.image.height = 3;  // a third row sticks out below the track piece drawn over it
+    car.image.pixels.assign(96, 0);
+    car.image.pixels[64 + 1] = 0x11;
+    car.image.pixels[64 + 2] = 0xEE;
+    car.image.pixels[64 + 3] = 0x50;
+    world::MapFiles f = make_files();
+    const std::size_t i = kTestY * 128 + kTestX;
+    f.mr[2 * i] = 1;
+    f.dr[1 * 12 + 3] = 0x60;
+    f.dr[1 * 12 + 4] = 0x62;
+    set_db(f, 3, 0x20);
+    f.at.assign(world::kVehicleSlots * world::kVehicleRecordSize, 0);
+    f.at[0] = 1;
+    f.at[1] = 5;  // model
+    f.at[0x17] = 1;
+    f.at[2] = kTestX;
+    f.at[3] = kTestY;
+    f.at[4] = 4;
+    f.at[0x27] = 0x02;
+    const Result r = draw(f, {}, g, t);
+    const int y = level_y(4) + 2 + 2;
+    CHECK(r.fb.at({kCellX + 1, y}) == 0xE1);
+    CHECK(r.fb.at({kCellX + 2, y}) == 0xEA);
+    CHECK(r.fb.at({kCellX + 3, y}) == 0x50);
+}
+
 TEST_CASE("map view: flat empty ground gets terrain", "[render][mapview]") {
     world::MapFiles f = make_files();
     set_db(f, 3, 0xFF);  // empty level 3 on flat ground: terrain with p7 = 0 (three equal corners)

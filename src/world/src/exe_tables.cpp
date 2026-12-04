@@ -54,6 +54,9 @@ constexpr std::size_t kWallBottom = 0x4460;
 constexpr std::size_t kSlopeColours = 0x4556;
 constexpr std::size_t kSlopeColourIndex = 0x462E;
 constexpr std::size_t kSeasonShift = 0x0EE2;
+constexpr std::size_t kCarColour = 0x42;
+constexpr std::size_t kRecolourLow = 0x4680;
+constexpr std::size_t kRecolourHigh = 0x46B0;
 
 template <class T, std::size_t N>
 void read_words(std::span<const std::uint8_t> exe, std::size_t file_offset, std::array<T, N>& out) {
@@ -105,6 +108,12 @@ ViewTables read_view_tables(std::span<const std::uint8_t> exe, const std::string
     read_words(exe, at(kWallBottom), v.wall_bottom);
     read_words(exe, at(kSlopeColours), v.slope_colours);
     read_words(exe, at(kSlopeColourIndex - 2 * 40), v.slope_colour_index);
+    const auto copy_bytes = [&](std::size_t ds, auto& out) {
+        std::copy_n(exe.begin() + static_cast<std::ptrdiff_t>(at(ds)), out.size(), out.begin());
+    };
+    copy_bytes(kCarColour, v.car_colour);
+    copy_bytes(kRecolourLow, v.recolour_low);
+    copy_bytes(kRecolourHigh, v.recolour_high);
     v.season_shift = le16(exe, at(kSeasonShift));
     check_view_tables(v, name);
     return v;

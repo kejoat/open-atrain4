@@ -17,6 +17,7 @@
 #include "oa4/save/av_codec.hpp"
 #include "oa4/save/sidecar.hpp"
 #include "oa4/sim/game_state.hpp"
+#include "oa4/sim/transport/network.hpp"
 #include "oa4/sim/world.hpp"
 
 namespace oa4::save {
@@ -127,6 +128,12 @@ public:
     // changes only those fields in the raw buffers.
     void read_network(sim::GameState& state) const;
     void write_network(const sim::GameState& state);
+
+    // The transport model (transport.md): AT/AS/SB/AP/PB <-> sim::transport::Network. read_network returns false
+    // (network untouched, reason logged) if a buffer has the wrong size; write_network replaces the five buffers
+    // completely (the records cover every byte, so an unchanged network writes identical files).
+    [[nodiscard]] bool read_network(sim::transport::Network& network) const;
+    void write_network(const sim::transport::Network& network);
 
 private:
     bool is_save_ = true;
