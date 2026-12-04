@@ -1,0 +1,157 @@
+# CI for OpenA4 (work package M0.2). Local equivalents: docs/building.md ("Continuous integration").
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Cancel outdated runs of the same branch/PR.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  VCPKG_DISABLE_METRICS: "1"
+  # Pinned: local developers use clang-format 21 (see docs/building.md).
+  CLANG_FORMAT_SPEC: "clang-format~=21.1.0"
+
+jobs:
+  guard:
+    name: guard (no game data)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the guard diffs against the base commit
+      - name: Guard unit tests
+        run: python3 -I -m unittest discover scripts/ci
+      - name: Check changed files
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # New branches/forced pushes may have an unknown 'before' commit: fall back to all tracked files.
+          if [ -z "$BASE_SHA" ] || ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            python3 -I scripts/ci/check_no_game_data.py --all --verbose
+          else
+            python3 -I scripts/ci/check_no_game_data.py --base "$BASE_SHA" --head "$GITHUB_SHA" --verbose
+          fi
+
+  format:
+    name: format (clang-format 21)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install "$CLANG_FORMAT_SPEC"
+      - name: clang-format --dry-run --Werror
+        run: |
+          clang-format --version
+          mapfile -d '' files < <(git ls-files -z -- 'src/*.cpp' 'src/*.hpp' 'src/*.h' 'src/*.cc' 'src/*.ixx' \
+            'tests/*.cpp' 'tests/*.hpp' 'tests/*.h' 'tests/*.cc')
+          echo "checking ${#files[@]} files"
+          if [ "${#files[@]}" -gt 0 ]; then clang-format --dry-run --Werror "${files[@]}"; fi
+
+  windows:
+    name: windows (${{ matrix.preset }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [windows-debug, windows-asan]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore vcpkg caches
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            local/cache/vcpkg-binary
+            local/cache/vcpkg-downloads
+          key: vcpkg-${{ runner.os }}-${{ matrix.preset }}-${{ hashFiles('vcpkg.json') }}
+          restore-keys: |
+            vcpkg-${{ runner.os }}-${{ matrix.preset }}-
+      - name: Build and test
+        shell: pwsh
+        run: ./build.ps1 -Preset ${{ matrix.preset }}
+      - name: Save vcpkg caches
+        if: always() && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            local/cache/vcpkg-binary
+            local/cache/vcpkg-downloads
+          key: vcpkg-${{ runner.os }}-${{ matrix.preset }}-${{ hashFiles('vcpkg.json') }}
+
+  linux:
+    name: linux (${{ matrix.preset }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [linux-gcc-debug, linux-clang-sanitize]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build clang cmake pkg-config autoconf automake libtool \
+            curl zip unzip tar
+          g++ --version | head -1
+          clang++ --version | head -1
+      - name: Restore vcpkg caches
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            local/cache/vcpkg-binary-linux
+            local/cache/vcpkg-downloads
+          key: vcpkg-${{ runner.os }}-${{ matrix.preset }}-${{ hashFiles('vcpkg.json') }}
+          restore-keys: |
+            vcpkg-${{ runner.os }}-${{ matrix.preset }}-
+      - name: Build and test
+        run: ./build.sh all ${{ matrix.preset }}
+      - name: Save vcpkg caches
+        if: always() && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            local/cache/vcpkg-binary-linux
+            local/cache/vcpkg-downloads
+          key: vcpkg-${{ runner.os }}-${{ matrix.preset }}-${{ hashFiles('vcpkg.json') }}
+
+  macos:
+    name: macos (build + unit tests, may fail)
+    runs-on: macos-latest
+    continue-on-error: true # ADR 0005: macOS is best effort
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: brew install ninja pkg-config autoconf automake libtool
+      - name: Restore vcpkg caches
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            local/cache/vcpkg-binary-linux
+            local/cache/vcpkg-downloads
+          key: vcpkg-${{ runner.os }}-macos-clang-debug-${{ hashFiles('vcpkg.json') }}
+          restore-keys: |
+            vcpkg-${{ runner.os }}-macos-clang-debug-
+      - name: Build and test
+        run: ./build.sh all macos-clang-debug
+      - name: Save vcpkg caches
+        if: always() && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            local/cache/vcpkg-binary-linux
+            local/cache/vcpkg-downloads
+          key: vcpkg-${{ runner.os }}-macos-clang-debug-${{ hashFiles('vcpkg.json') }}

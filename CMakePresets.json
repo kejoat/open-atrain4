@@ -36,7 +36,15 @@
       "cacheVariables": { "CMAKE_CXX_COMPILER": "g++", "CMAKE_BUILD_TYPE": "RelWithDebInfo" } },
     { "name": "linux-clang-sanitize", "displayName": "Linux Clang Debug + ASan/UBSan", "inherits": "linux-base",
       "cacheVariables": { "CMAKE_CXX_COMPILER": "clang++", "CMAKE_BUILD_TYPE": "Debug",
-                          "OPENA4_SANITIZE": "address,undefined" } }
+                          "OPENA4_SANITIZE": "address,undefined" } },
+    {
+      "name": "macos-base",
+      "hidden": true,
+      "inherits": "base",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Darwin" }
+    },
+    { "name": "macos-clang-debug", "displayName": "macOS AppleClang Debug", "inherits": "macos-base",
+      "cacheVariables": { "CMAKE_CXX_COMPILER": "clang++", "CMAKE_BUILD_TYPE": "Debug" } }
   ],
   "buildPresets": [
     { "name": "windows-debug", "configurePreset": "windows-debug" },
@@ -44,7 +52,8 @@
     { "name": "windows-asan", "configurePreset": "windows-asan" },
     { "name": "linux-gcc-debug", "configurePreset": "linux-gcc-debug" },
     { "name": "linux-gcc-release", "configurePreset": "linux-gcc-release" },
-    { "name": "linux-clang-sanitize", "configurePreset": "linux-clang-sanitize" }
+    { "name": "linux-clang-sanitize", "configurePreset": "linux-clang-sanitize" },
+    { "name": "macos-clang-debug", "configurePreset": "macos-clang-debug" }
   ],
   "testPresets": [
     { "name": "base", "hidden": true, "output": { "outputOnFailure": true }, "execution": { "noTestsAction": "error" } },
@@ -53,6 +62,7 @@
     { "name": "windows-asan", "inherits": "base", "configurePreset": "windows-asan" },
     { "name": "linux-gcc-debug", "inherits": "base", "configurePreset": "linux-gcc-debug" },
     { "name": "linux-gcc-release", "inherits": "base", "configurePreset": "linux-gcc-release" },
-    { "name": "linux-clang-sanitize", "inherits": "base", "configurePreset": "linux-clang-sanitize" }
+    { "name": "linux-clang-sanitize", "inherits": "base", "configurePreset": "linux-clang-sanitize" },
+    { "name": "macos-clang-debug", "inherits": "base", "configurePreset": "macos-clang-debug" }
   ]
 }

@@ -54,3 +54,24 @@ An optional build folder allows parallel builds: `.\build.ps1 -BuildDir local\bu
 named `tests/<module>/*_test.cpp` are found automatically.
 
 All targets compile with warnings as errors; `.clang-format` and `.clang-tidy` define formatting and static analysis.
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every push/PR to `main` (and manually), with outdated runs cancelled:
+
+| Job | What |
+|---|---|
+| `guard` | `scripts/ci/check_no_game_data.py` on the changed files: rejects files over 1 MB, game/disc-image extensions, sha256 of known game files (`scripts/ci/known_game_file_hashes.txt`, hashes only) and mentions of where game copies come from; plus the guard's unit tests |
+| `format` | `clang-format --dry-run --Werror` over `src/` and `tests/` with a pinned **clang-format 21.1** (pip), same major as local development |
+| `windows` | `build.ps1` with `windows-debug` and `windows-asan` |
+| `linux` | `build.sh` with `linux-gcc-debug` and `linux-clang-sanitize` (Ubuntu 24.04) |
+| `macos` | `macos-clang-debug` (AppleClang), build + unit tests, allowed to fail (ADR 0005) |
+
+vcpkg binary packages and downloads are cached with `actions/cache` (key: OS, preset, hash of `vcpkg.json`, which
+contains the vcpkg baseline). Locally:
+
+```bash
+py -3 -I -m unittest discover scripts/ci          # guard unit tests
+py -3 -I scripts/ci/check_no_game_data.py --all    # every tracked file (or --base <rev> for a diff)
+py -3 -I scripts/ci/make_known_hashes.py           # regenerate/extend the hash list from the local game copies
+```
