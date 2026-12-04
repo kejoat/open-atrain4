@@ -39,7 +39,7 @@ The half-size sprite is computed from the full-size one (`152e:2728`, result cac
 `DS:0x9B74`) and drawn with offset `(offset[id] + 1) div 2` and height `height[id] div 2`:
 
 1. Rows: every second row, starting with row 1 (row 0 when bit 0 of the caller's parity argument is set).
-2. In a row whose number is a multiple of 4: take the pixels at x = 0, 2, 4, …, 30.
+2. In a row whose **source** row number (in the full-size sprite) is a multiple of 4: take the pixels at x = 0, 2, 4, …, 30.
 3. In any other row: for each pair (x, x+1) take the right pixel if its index is one of
    0x2E, 0x2F, 0x3E, 0x3F, 0x4E, 0x4F, 0x5E, 0x5F, 0xE6, 0xE7, otherwise the left pixel. (These indices are probably
    lit windows and lights, which would otherwise vanish when shrinking.)
@@ -55,3 +55,10 @@ slopes and terrain edges (*hypothesis*; their use is open).
 - Which sprite number is which building/terrain/track piece (needs the map renderer, M3).
 - Transparent colour and the draw order of the isometric view (M3).
 - Use of `MT.X32/X16`.
+
+## Reader check *(data)*
+
+The C++ reader (`src/formats/sprites.cpp`, `openA4-viewer --selftest-load-all`) loads all 512 directory entries of the
+German game folder (320 non-empty) from the eight sheets with the validation above, and `shrink_half` runs on every
+one of them for both parities, without a violation. The multiple-of-4 test uses the *source* row number *(code)*:
+with the default start row 1 (rows 1, 3, 5, …) it never applies, with start row 0 every second chosen row uses it.

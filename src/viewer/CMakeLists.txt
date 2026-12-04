@@ -1,19 +1,28 @@
-# openA4-viewer: asset viewer and diagnostics tool (M2.7 platform/render test pattern; M2.8 asset browser).
+# openA4-viewer: asset browser (M2.8) and platform/render diagnostics (M2.7 test pattern, without --data).
 # A tool next to openA4-cli, not the game (that will be src/app), so it gets its own folder.
 find_package(imgui CONFIG REQUIRED)
 
-add_executable(openA4-viewer main.cpp test_pattern.cpp)
+add_executable(openA4-viewer main.cpp test_pattern.cpp data_set.cpp assets.cpp draw.cpp browser.cpp selftest.cpp synthetic_data.cpp)
 target_include_directories(openA4-viewer PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(openA4-viewer PRIVATE oa4::core oa4::formats oa4::render oa4::platform imgui::imgui)
+target_link_libraries(openA4-viewer PRIVATE oa4::core oa4::formats oa4::content oa4::render oa4::platform imgui::imgui)
 openA4_configure_target(openA4-viewer)
 
-# Smoke test: dummy video/audio drivers + software renderer, three frames, test tone. Runs in CI on every platform.
+# Smoke tests: dummy video/audio drivers + software renderer, three frames. Run in CI on every platform.
 if(OPENA4_BUILD_TESTS)
     enable_testing()
     add_test(NAME viewer.smoke-headless
              COMMAND openA4-viewer --headless --frames 3 --tone --log-level debug)
+    # Browser mode with a small synthetic data folder written by the viewer itself (no game files).
+    add_test(NAME viewer.make-synthetic-data
+             COMMAND openA4-viewer --write-synthetic-data "${CMAKE_CURRENT_BINARY_DIR}/synthetic-data")
+    add_test(NAME viewer.smoke-browser
+             COMMAND openA4-viewer --headless --frames 20 --data "${CMAKE_CURRENT_BINARY_DIR}/synthetic-data"
+                     --log-level debug)
+    add_test(NAME viewer.selftest-synthetic
+             COMMAND openA4-viewer --selftest-load-all --data "${CMAKE_CURRENT_BINARY_DIR}/synthetic-data")
+    set_tests_properties(viewer.smoke-browser viewer.selftest-synthetic PROPERTIES DEPENDS viewer.make-synthetic-data)
     # LeakSanitizer: system libraries SDL loads at runtime (D-Bus, X11, Mesa) keep allocations until exit.
-    set_tests_properties(viewer.smoke-headless PROPERTIES
+    set_tests_properties(viewer.smoke-headless viewer.smoke-browser viewer.selftest-synthetic PROPERTIES
         TIMEOUT 60
         ENVIRONMENT "LSAN_OPTIONS=suppressions=${PROJECT_SOURCE_DIR}/tests/viewer/lsan.supp:print_suppressions=0")
     # See src/cli/CMakeLists.txt: the root test file must include this folder's tests directly.

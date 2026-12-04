@@ -51,13 +51,53 @@ silently. `--headless` needs no display at all.
 
 ## Running the viewer
 
-`openA4-viewer` (`local/build/<preset>/src/viewer/`) currently shows a test pattern through the platform/render core:
-palette ramp in a centred 640×480 frame, 1-pixel checkerboards in the corners (non-integer scaling shows as moiré),
-a game-drawn cross-hair cursor and an ImGui diagnostics panel (window size, scale k, canvas, mouse in canvas pixels,
-fps; aspect mode and zoom can be switched live). Keys: Esc quit, T test tone, R raw mouse (relative mode) on/off,
-F11 fullscreen. Options: `--frames <n>` (exit after n frames), `--fps <n>`, `--no-vsync`, `--headless`, `--tone`,
-`--log-level`, `--log-file`, `--crash-dir`, `--help`, `--version`. `--log-level debug,sdl=trace` also shows SDL's own
-messages.
+`openA4-viewer` (`local/build/<preset>/src/viewer/`) is the asset browser (M2.8) and, without `--data`, a test pattern
+for the platform/render core.
+
+```text
+openA4-viewer --data <folder> [--headless --frames N] [--log-level ...]
+```
+
+`--data` takes an **imported data folder** (`<folder>/editions/<id>/files/**` and `<folder>/editions/<id>/audio/*.flac`,
+see [`installer.md`](installer.md)) or a **plain game folder** (any folder holding the original files, e.g. a DOSBox
+install; searched recursively). Names are matched ignoring case.
+
+The panel on the left lists the assets by group (Images, Palettes, Sprites, Fonts, Texts, Sounds) with a name filter;
+the preview is drawn into a 640×480 indexed canvas right of it at the largest whole-number scale (ADR
+[0007](decisions/0007-display-and-input.md)). Load errors (file, offset, values) are logged and shown in the panel
+instead of stopping the viewer.
+
+| Asset | Preview and controls |
+|---|---|
+| `.256`, `.LBM` | the picture; palette box: every `.COL` bank (`PLT1.COL #3`), every `.PAL`, the image's own CMAP, greyscale. Defaults per [`palettes.md`](spec/formats/palettes.md): `OVER*` → `PLTI #3`, `STOCK` → `PLTJ #2`, `NEWS*` → the same-named `.PAL`, `.LBM` → own CMAP, everything else → `PLT1 #3` |
+| `.COL`, `.PAL` | 16×16 colour swatches of the bank (switch banks in the palette box) |
+| `T01..T08.X32`, `TILE.DAT` | grid of the sprites (16 columns, 10 rows visible; wheel or "first row" scrolls through all 512), id labels, full/half-size toggle (half size = `shrink_half`, both parities), selected sprite: id, sheet, offset, y offset, height |
+| `ASC*.M16`, `ASC*.M08` | all glyphs with their codes, colour sliders, a test string drawn with the game font (umlauts typed normally, mapped to the game's own glyphs) |
+| `A4.FMT` | window list (index, id, size, records); the chosen window drawn as boxes and 8-pixel text (approximate colours); record kinds that are not drawn (pictures, pictograms, graphic strips) are listed |
+| `DIAL*.TXT`, `PNAME.TXT` | table of all records with prefix digits and the text converted to UTF-8 |
+| `.VOC`, `.CD`, `.flac` | rate, channels, length; Play/Stop through the audio device (FLAC tracks are decoded on Play) |
+
+"Export PNG" (images, palettes, sprite/font/layout previews) or "Export WAV" (sounds) writes the current preview into
+the folder typed into the box below it; the box is empty by default, which disables the button. Exported pictures and
+sounds are game data: keep them out of the repository (`local/` is git-ignored).
+
+Keys: Esc quit, F11 fullscreen. Further options: `--frames <n>` (exit after n frames), `--fps <n>`, `--no-vsync`,
+`--headless` (dummy video/audio drivers, software renderer: no display needed), `--log-level`, `--log-file`,
+`--crash-dir`, `--help`, `--version`; `--log-level debug,sdl=trace` also shows SDL's own messages.
+
+Checks without a window (they never need a display or sound card):
+
+- `openA4-viewer --selftest-load-all --data <folder>` loads every asset through the readers (all sprites in full and
+  half size included) and prints a count per type and every failure; exit code 1 if anything fails. On a game folder
+  this is the quickest check of the readers against real data.
+- `openA4-viewer --export-all <folder> --data <data>` renders every picture, sprite sheet, font and layout window like
+  the browser and writes one PNG each (for comparisons; the result is game data).
+- `openA4-viewer --write-synthetic-data <folder>` writes a tiny made-up data folder; the CTest smoke tests use it.
+
+Without `--data` the viewer shows a test pattern: palette ramp in a centred 640×480 frame, 1-pixel checkerboards in the
+corners (non-integer scaling shows as moiré), a game-drawn cross-hair cursor and an ImGui diagnostics panel (window
+size, scale k, canvas, mouse in canvas pixels, fps; aspect mode and zoom can be switched live). Keys: Esc quit,
+T test tone, R raw mouse (relative mode) on/off, F11 fullscreen; also `--tone`.
 
 ## Presets
 
@@ -86,7 +126,9 @@ automatically.
 
 Besides the unit tests, CTest runs `viewer.smoke-headless` (`openA4-viewer --headless --frames 3 --tone`: SDL's
 dummy video and audio drivers with the software renderer, so it needs no display or sound card; LeakSanitizer
-suppressions for system libraries in `tests/viewer/lsan.supp`) and `cli.selftest-crash.{segv,abort,exception}`: `openA4-cli selftest-crash <kind>`
+suppressions for system libraries in `tests/viewer/lsan.supp`), `viewer.smoke-browser` and `viewer.selftest-synthetic`
+(the browser and the load-all check on a tiny made-up data folder that `viewer.make-synthetic-data` writes; never game
+files) and `cli.selftest-crash.{segv,abort,exception}`: `openA4-cli selftest-crash <kind>`
 crashes on purpose and `tests/cli/check_crash_report.cmake` checks the crash report (scopes with values, last log
 lines, stack trace; minidump on Windows). The `segv` variant is skipped under MSVC AddressSanitizer, which handles
 access violations itself. Log levels for any run can be set with the environment variable `OPENA4_LOG`

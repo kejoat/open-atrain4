@@ -15,6 +15,8 @@
 #include <variant>
 #include <vector>
 
+#include "browser.hpp"
+#include "data_set.hpp"
 #include "oa4/core/crash.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/core/version.hpp"
@@ -25,6 +27,8 @@
 #include "oa4/platform/window.hpp"
 #include "oa4/render/framebuffer.hpp"
 #include "oa4/render/scaling.hpp"
+#include "selftest.hpp"
+#include "synthetic_data.hpp"
 #include "test_pattern.hpp"
 
 namespace {
@@ -39,29 +43,45 @@ void print(std::FILE* stream, std::string_view text) {
 }
 
 void print_usage(std::FILE* stream) {
-    print(stream,
-          "usage: openA4-viewer [options]\n"
-          "       openA4-viewer --version | --help\n"
-          "\n"
-          "Shows a test pattern through the platform/render core (window, scaling, mouse, ImGui, audio).\n"
-          "Keys: Esc quit, T test tone, R raw (relative) mouse on/off, F11 fullscreen.\n"
-          "\n"
-          "options:\n"
-          "  --log-level <spec>  log levels, e.g. \"info,platform=debug,sdl=trace\" (default: OPENA4_LOG, then the\n"
-          "                      build default: info for release, debug for debug builds)\n"
-          "  --log-file <path>   also write a rotating log file\n"
-          "  --crash-dir <dir>   folder for crash reports (default: the log file's folder, else <temp>/OpenA4/crash)\n"
-          "  --frames <n>        exit after n frames (smoke tests)\n"
-          "  --fps <n>           frame rate limit (default 60, 0 = vsync only)\n"
-          "  --no-vsync          do not wait for the display refresh\n"
-          "  --headless          dummy video/audio drivers and software rendering (CI, no display)\n"
-          "  --tone              play the test tone at start\n");
+    print(
+        stream,
+        "usage: openA4-viewer [--data <folder>] [options]\n"
+        "       openA4-viewer --selftest-load-all --data <folder>\n"
+        "       openA4-viewer --version | --help\n"
+        "\n"
+        "With --data: asset browser for an imported data folder or a plain game folder (images, sprites, fonts,\n"
+        "texts, sounds). Keys: Esc quit, F11 fullscreen; the rest is mouse and the panel on the left.\n"
+        "Without --data: a test pattern for the platform/render core (window, scaling, mouse, ImGui, audio).\n"
+        "Keys: Esc quit, T test tone, R raw (relative) mouse on/off, F11 fullscreen.\n"
+        "\n"
+        "options:\n"
+        "  --data <folder>     imported data folder (<folder>/editions/<id>/files, audio) or plain game folder\n"
+        "  --selftest-load-all load every asset of --data through the readers, print a summary, exit (no window);\n"
+        "                      exit code 1 if anything fails\n"
+        "  --export-all <folder>\n"
+        "                      render every picture, sprite sheet, font and layout window of --data into PNG files in\n"
+        "                      <folder> (no window; the files are game data, keep them out of the repository)\n"
+        "  --write-synthetic-data <folder>\n"
+        "                      write a tiny made-up data folder (smoke tests) and exit\n"
+        "  --log-level <spec>  log levels, e.g. \"info,platform=debug,sdl=trace\" (default: OPENA4_LOG, then the\n"
+        "                      build default: info for release, debug for debug builds)\n"
+        "  --log-file <path>   also write a rotating log file\n"
+        "  --crash-dir <dir>   folder for crash reports (default: the log file's folder, else <temp>/OpenA4/crash)\n"
+        "  --frames <n>        exit after n frames (smoke tests)\n"
+        "  --fps <n>           frame rate limit (default 60, 0 = vsync only)\n"
+        "  --no-vsync          do not wait for the display refresh\n"
+        "  --headless          dummy video/audio drivers and software rendering (CI, no display)\n"
+        "  --tone              play the test tone at start\n");
 }
 
 struct Options {
     std::string log_level;
     std::filesystem::path log_file;
     std::filesystem::path crash_dir;
+    std::filesystem::path data;  // browser mode when set
+    std::filesystem::path write_synthetic;
+    std::filesystem::path export_all;
+    bool selftest = false;
     std::uint64_t frames = 0;  // 0 = until closed
     std::int32_t fps = 60;
     bool vsync = true;
@@ -118,6 +138,14 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& option
             options.vsync = false;
         } else if (arg == "--tone") {
             options.tone = true;
+        } else if (arg == "--selftest-load-all") {
+            options.selftest = true;
+        } else if (take_option("--data", args, i, value, error)) {
+            options.data = std::filesystem::path{value};
+        } else if (take_option("--export-all", args, i, value, error)) {
+            options.export_all = std::filesystem::path{value};
+        } else if (take_option("--write-synthetic-data", args, i, value, error)) {
+            options.write_synthetic = std::filesystem::path{value};
         } else if (take_option("--log-level", args, i, value, error)) {
             options.log_level = value;
         } else if (take_option("--log-file", args, i, value, error)) {
@@ -274,13 +302,23 @@ int run_viewer(const Options& options, const std::string& command_line) {
     OA4_LOG_SCOPE("run_viewer", "headless={} frames={} fps={}", options.headless, options.frames, options.fps);
     OA4_LOG_INFO("viewer", "{} starting: {}", oa4::version_string(), command_line);
     oa4::platform::Platform platform({.app_name = "openA4-viewer", .headless = options.headless});
-    oa4::platform::Window window({.title = "OpenA4 viewer", .vsync = options.vsync});
+    const bool browser_mode = !options.data.empty();
+    oa4::platform::Window window({.title = "OpenA4 viewer",
+                                  .size = browser_mode ? oa4::render::Size{1400, 800} : oa4::render::Size{},
+                                  .vsync = options.vsync});
 
     std::optional<oa4::platform::AudioOutput> audio;
     try {
         audio.emplace(oa4::platform::AudioFormat{.sample_rate = kToneRate, .channels = 1});
     } catch (const oa4::platform::PlatformError& e) {
         OA4_LOG_WARN("viewer", "continuing without sound: {}", e.what());
+    }
+    if (browser_mode) {
+        const oa4::viewer::DataSet data = oa4::viewer::DataSet::scan(options.data);
+        oa4::viewer::Browser browser(data, audio ? &*audio : nullptr);
+        const auto frames = browser.run(window, options.frames, options.fps);
+        OA4_LOG_INFO("viewer", "browser presented {} frames", frames);
+        return kExitOk;
     }
     const std::vector<std::int16_t> tone = oa4::viewer::make_tone(kToneRate, 440.0, 0.4, 0.5);
     State state;
@@ -362,7 +400,31 @@ int run(std::span<const std::string_view> args) {
 
     int result = kExitError;
     try {
-        result = run_viewer(options, command_line);
+        if (!options.write_synthetic.empty()) {
+            oa4::viewer::write_synthetic_data(options.write_synthetic);
+            result = kExitOk;
+        } else if (!options.export_all.empty()) {
+            if (options.data.empty()) {
+                print(stderr, "openA4-viewer: --export-all needs --data <folder>\n");
+                result = kExitUsage;
+            } else {
+                const oa4::viewer::DataSet data = oa4::viewer::DataSet::scan(options.data);
+                oa4::viewer::Browser browser(data, nullptr);
+                std::size_t failed = 0;
+                const std::size_t written = browser.export_all(options.export_all, failed);
+                print(stdout, std::to_string(written) + " files written, " + std::to_string(failed) + " failed\n");
+                result = failed == 0 ? kExitOk : kExitError;
+            }
+        } else if (options.selftest) {
+            if (options.data.empty()) {
+                print(stderr, "openA4-viewer: --selftest-load-all needs --data <folder>\n");
+                result = kExitUsage;
+            } else {
+                result = oa4::viewer::run_selftest_command(options.data);
+            }
+        } else {
+            result = run_viewer(options, command_line);
+        }
     } catch (const std::exception& e) {
         OA4_LOG_FATAL("viewer", "viewer failed: {}", e.what());
     }
