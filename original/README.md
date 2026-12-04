@@ -269,7 +269,8 @@ all zero so far) and the game writes them in this order. A map is a save at its 
   `1177:1f9a`); `PLTI.COL` bank 3 = title screen (`OVER0n.256`); `PLTJ.COL` bank 2 = stock exchange (`STOCK.256`),
   bank 3 = picture shows. With day/night colours off the map stays on bank 3 *(verified in memory: April 10:00 =
   `PLT1.COL` bank 3)*. Current palette `DS:0x1F2A`, black fade target `DS:0x222A`; fades move each value by 1 (2 when
-  8+ apart) per step. Full rules: `docs/spec/formats/palettes.md`.
+  8+ apart) per step. Verified pixel-exact with `tools/capcompare.py` on raw captures: title, map UI, portraits,
+  `STOCK.256`, newspaper covers (`NEWS*.PAL` reach the DAC as `v >> 2`). Full rules: `docs/spec/formats/palettes.md`.
 - `*.CD` (208 files in the game folder) = Creative Voice files (one block type 1, 8-bit PCM, 11.1/11.4/22.7 kHz): the German speech, named `1%02i%i.CD`, except `TIME.CD` (288-byte u16 table, not a VOC); `*.VOC` sounds. Container details: `docs/spec/formats/images-and-sound.md`.
 - `*.MUX` on the CD = videos for `NETMUX.EXE` (`VB?E/VB?G` = English/German), `*.AVI` = Windows version videos.
 - `T01..T08.X32` = map sprite sheets (32 px wide raw pixels, up to 64 sprites each, sprite id = sheet×64 + n);
