@@ -11,6 +11,8 @@ Project documentation for the modernized version.
 - [`roadmap/m0-m1.md`](roadmap/m0-m1.md): work packages of the first two milestones.
 - [`roadmap/m2.md`](roadmap/m2.md): work packages of M2 (asset viewer).
 - [`spec/`](spec/): behaviour specifications of the original (own words, addresses, formulas; clean room).
+  Formats: [`spec/formats/images-and-sound.md`](spec/formats/images-and-sound.md) (`.256`, `.PAL`, `.COL`, `.LBM`,
+  VOC), [`spec/formats/palettes.md`](spec/formats/palettes.md) (which palette each screen uses, fades).
 - [`re/labels.csv`](re/labels.csv): names we gave to functions and variables of the original (address, name, comment).
 - [`editions.md`](editions.md): comparison of the known editions (files, maps, texts, EXE builds, candidate options,
   importer merge rules).
