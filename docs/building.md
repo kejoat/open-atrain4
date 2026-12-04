@@ -160,6 +160,8 @@ lines, stack trace; minidump on Windows). The `segv` variant is skipped under MS
 access violations itself. Log levels for any run can be set with the environment variable `OPENA4_LOG`
 (e.g. `OPENA4_LOG=debug,sim=trace`); the unit tests ignore it.
 
+The save module (`src/save`) is checked against real data with `openA4-cli save roundtrip <map-or-save-folder> [--out <dir>]` or with the unit test `real map and save folders round-trip`, which reads `A4_TEST_SAVES=<folder>;<folder>...`.
+
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on every push/PR to `main` (and manually), with outdated runs cancelled:
