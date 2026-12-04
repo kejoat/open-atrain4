@@ -1,0 +1,8 @@
+# formats: readers for the original's media and file formats (CD images, ISO9660). Depends on core only.
+openA4_add_module(formats
+    SOURCES
+        src/byte_source.cpp
+        src/disc_image.cpp
+        src/disc_readers.cpp
+        src/iso9660.cpp
+    DEPS oa4::core)

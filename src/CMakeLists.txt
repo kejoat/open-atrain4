@@ -2,4 +2,5 @@
 # Modules are added when their first work package starts.
 
 add_subdirectory(core)      # logging, crash handler, fixed-width math, version info
+add_subdirectory(formats)
 add_subdirectory(cli)       # openA4-cli: import, identify, self-tests (headless)
