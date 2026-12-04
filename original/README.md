@@ -35,6 +35,7 @@ is the full reverse-engineering reference.
 | `a4save.py` | **save/map editor** offline: `list`, `show`, `cash --set/--add`, `rename` |
 | `a4patch.py` | **EXE patches** (`status`, `apply`, `revert`): `bank-open`, `no-tax`; keeps `_.EXE.orig` |
 | `a4gfx.py` | `.256` images → PNG |
+| `capcompare.py` | compares a raw DOSBox capture with a `.256` picture + palette (finds the position, counts differing pixels, `--diff` PNG) |
 | `mdf2cue.py` | Alcohol MDS/MDF → BIN/CUE (+ ISO of the data track) |
 | `dosbox/keys.ps1`, `mouse.ps1`, `snap.ps1`, `textscr.py` | drive DOSBox from scripts (keys as scancodes, mouse, screenshots, text screen); see "Automating" |
 | `dosbox/tickgate.py` | steps the original tick by tick (needs patch `tick-gate`): `status`, `stop`, `run N`, `run --to T`, `free`, `step-dump N --out DIR` |
