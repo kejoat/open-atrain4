@@ -55,6 +55,12 @@ named `tests/<module>/*_test.cpp` are found automatically.
 
 All targets compile with warnings as errors; `.clang-format` and `.clang-tidy` define formatting and static analysis.
 
+Besides the unit tests, CTest runs `cli.selftest-crash.{segv,abort,exception}`: `openA4-cli selftest-crash <kind>`
+crashes on purpose and `tests/cli/check_crash_report.cmake` checks the crash report (scopes with values, last log
+lines, stack trace; minidump on Windows). The `segv` variant is skipped under MSVC AddressSanitizer, which handles
+access violations itself. Log levels for any run can be set with the environment variable `OPENA4_LOG`
+(e.g. `OPENA4_LOG=debug,sim=trace`); the unit tests ignore it.
+
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on every push/PR to `main` (and manually), with outdated runs cancelled:

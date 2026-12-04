@@ -1,0 +1,100 @@
+// In-process parts of the crash handler (report writing without crashing, support bundle). Real crashes are tested
+// end-to-end through openA4-cli selftest-crash (tests/cli/check_crash_report.cmake).
+#include "oa4/core/crash.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "oa4/core/log.hpp"
+
+namespace {
+
+namespace fs = std::filesystem;
+
+// Scratch folder below the test working directory (the build folder), emptied first.
+fs::path scratch(const std::string& name) {
+    const fs::path dir = fs::current_path() / "oa4-test-tmp" / name;
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    return dir;
+}
+
+std::string read_file(const fs::path& path) {
+    std::ifstream in{path, std::ios::binary};
+    return {std::istreambuf_iterator<char>{in}, std::istreambuf_iterator<char>{}};
+}
+
+}  // namespace
+
+TEST_CASE("write_report contains reason, scopes, recent lines and app info", "[core][crash]") {
+    const fs::path dir = scratch("crash-report");
+    oa4::log::Config config;
+    config.read_env = false;
+    config.levels = "info";
+    REQUIRE(oa4::log::init(config));
+    REQUIRE(oa4::crash::install({.report_dir = dir / "reports", .app_info = [] {
+                                     return oa4::crash::AppInfo{{"edition", "test"}, {"cash", "4711"}};
+                                 }}));
+    CHECK(oa4::crash::report_dir() == fs::absolute(dir / "reports"));
+
+    OA4_LOG_SCOPE("Outer", "map={}", "TEST.MAP");
+    OA4_LOG_SCOPE("Inner", "x={} y={}", 5, 9);
+    OA4_LOG_INFO("test", "before the report");
+    OA4_LOG_DEBUG("test", "debug before the report");
+    const fs::path report = oa4::crash::write_report("test reason 123");
+    REQUIRE(!(report.empty()));
+    REQUIRE(fs::exists(report));
+    CHECK(report.filename().string().starts_with("crash-"));
+
+    const std::string text = read_file(report);
+    INFO(text);
+    CHECK(text.find("reason:   test reason 123") != std::string::npos);
+    CHECK(text.find("#0 Outer [map=TEST.MAP]") != std::string::npos);
+    CHECK(text.find("#1 Inner [x=5 y=9]") != std::string::npos);
+    CHECK(text.find("before the report") != std::string::npos);
+    CHECK(text.find("debug before the report") != std::string::npos);
+    CHECK(text.find("cash: 4711") != std::string::npos);
+    CHECK(text.find("== End of report ==") != std::string::npos);
+
+    // A second report in the same second gets its own file.
+    const fs::path second = oa4::crash::write_report("second");
+    REQUIRE(!(second.empty()));
+    CHECK(second != report);
+}
+
+TEST_CASE("support bundle collects logs, reports and extra files", "[core][crash]") {
+    const fs::path dir = scratch("support-bundle");
+    oa4::log::Config config;
+    config.read_env = false;
+    config.file = dir / "logs" / "openA4.log";
+    REQUIRE(oa4::log::init(config));
+    OA4_LOG_INFO("test", "line for the bundle");
+    REQUIRE(oa4::crash::install({.report_dir = dir / "logs"}));
+    REQUIRE(!(oa4::crash::write_report("bundle test").empty()));
+    {
+        std::ofstream extra{dir / "settings.ini"};
+        extra << "scale=2\n";
+    }
+    const std::vector<fs::path> extras{dir / "settings.ini", dir / "does-not-exist.cfg"};
+
+    const fs::path bundle = oa4::crash::write_support_bundle(dir / "out", extras);
+    REQUIRE(!(bundle.empty()));
+    CHECK(fs::exists(bundle / "logs" / "openA4.log"));
+    CHECK(fs::exists(bundle / "extra" / "1-settings.ini"));
+    bool has_report = false;
+    for (const auto& entry : fs::directory_iterator(bundle / "crash")) {
+        has_report = has_report || entry.path().filename().string().starts_with("crash-");
+    }
+    CHECK(has_report);
+    const std::string manifest = read_file(bundle / "manifest.txt");
+    INFO(manifest);
+    CHECK(manifest.find("missing: ") != std::string::npos);
+    CHECK(manifest.find("does-not-exist.cfg") != std::string::npos);
+    CHECK(read_file(bundle / "logs" / "openA4.log").find("line for the bundle") != std::string::npos);
+    oa4::log::shutdown();  // release the log file before the next test removes the folder
+}
