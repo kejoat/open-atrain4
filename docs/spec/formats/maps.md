@@ -15,14 +15,14 @@ table, `4917:0a60`):
 
 | File | Size | Buffer | Content |
 |---|---|---|---|
-| `MB.DAT` | 16,384 | far pointer `DS:0xD71C` | 128 × 128 bytes, cell index `y × 128 + x`: low 8 bits of the **cell type** |
-| `MR.DAT` | 32,768 | far pointer `DS:0x9718` | 128 × 128 × u16 LE: bits 0–9 = **track/road entry** (index into `DR.DAT`), bits 12–13 = bits 8–9 of the cell type, bits 14–15 = a small per-cell value used by scatter kind 6 (see Variants) |
-| `MH.DAT` | 16,384 | far pointer `DS:0xD720` | 128 × 128 bytes, index `y × 128 + x` **[changed: not transposed]**: height of the cell's corner point, see below |
+| `MB.DAT` | 16,384 | far pointer `5c31:D71C` | 128 × 128 bytes, cell index `y × 128 + x`: low 8 bits of the **cell type** |
+| `MR.DAT` | 32,768 | far pointer `5c31:9718` | 128 × 128 × u16 LE: bits 0–9 = **track/road entry** (index into `DR.DAT`), bits 12–13 = bits 8–9 of the cell type, bits 14–15 = a small per-cell value used by scatter kind 6 (see Variants) |
+| `MH.DAT` | 16,384 | far pointer `5c31:D720` | 128 × 128 bytes, index `y × 128 + x` **[changed: not transposed]**: height of the cell's corner point, see below |
 | `MA.DAT` | 16,384 | `5c31:971C` | 128 × 128 bytes, index `y × 128 + x` **[new]**: office tower storeys and roof, see *Office towers* |
 | `DB.DAT` | 8,192 | `5c31:1D46` | 512 cell types × 16 levels: **sprite id per level** (`0xFF` = nothing) |
 | `DR.DAT` | 12,288 | `5c31:4946` | 1024 track/road entries × 12 levels: sprite id per level (`0xFF` = nothing) |
-| `DC.DAT` | 3,072 | `5c31:3D46` | meaning open |
-| `AP.DAT` | 700 | `5c31:794C` | (trains/stations, open) |
+| `DC.DAT` | 3,072 | `5c31:3D46` | usage counts per catalogue entry, u16[512+1024] (see saves.md) |
+| `AP.DAT` | 700 | `5c31:794C` | 100 x 7 train route choices at rail junctions (see saves.md) |
 
 So a map carries its own catalogue (`DB`, `DR`); the cells only point into it.
 

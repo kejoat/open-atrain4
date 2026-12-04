@@ -354,8 +354,8 @@ in April). Berlin: Stammkapital 25,961,991 units after the division *(snapshot)*
 ### 13.2 Event flags that change economic rules *(code)*
 
 News events (`4d31:0852` handlers, M7) set byte flags `DS:0x253E…0x2558`; two affect this file: `0x253F` = bank
-closed (no loans), `0x2547` = loan-rate surcharge +5 points (cleared weekly when the economy phase > 3). Both are saved
-with the game. `0x2546`, `0x2542` select extra news (main-loop step 8).
+closed (no loans), `0x2547` = loan-rate surcharge +5 points (cleared weekly when the economy phase > 3). Neither is saved: the news-event flags `DS:253D..2559` are reset on every load by `4d31:00aa`
+(see `formats/saves.md`). `0x2546`, `0x2542` select extra news (main-loop step 8).
 
 ### 13.3 Hook points for the remake's rule options (plan.md §4)
 
