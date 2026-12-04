@@ -9,6 +9,11 @@
     "spdlog",
     "cpptrace",
     "catch2",
-    "libflac"
+    "libflac",
+    "sdl3",
+    {
+      "name": "imgui",
+      "features": ["sdl3-binding", "sdl3-renderer-binding"]
+    }
   ]
 }

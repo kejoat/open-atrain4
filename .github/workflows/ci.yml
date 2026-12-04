@@ -103,7 +103,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ninja-build clang cmake pkg-config autoconf automake libtool \
-            curl zip unzip tar
+            autoconf-archive curl zip unzip tar
+          # SDL3 window systems and udev: vcpkg's X11/Wayland ports use these system packages (docs/building.md,
+          # ADR 0015)
+          sudo apt-get install -y --no-install-recommends libx11-dev libxext-dev libxcursor-dev libxi-dev \
+            libxfixes-dev libxrandr-dev libxrender-dev libxtst-dev libwayland-dev libxkbcommon-dev libegl-dev libgl-dev \
+            libudev-dev
           g++ --version | head -1
           clang++ --version | head -1
       - name: Restore vcpkg caches

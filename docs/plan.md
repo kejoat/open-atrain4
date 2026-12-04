@@ -1,6 +1,6 @@
 # Remake plan (proposal)
 
-Status: **2026-12-04: all planning decisions taken** (`docs/decisions/` 0001-0014). Accepted decisions move to
+Status: **2026-12-04: all planning decisions taken** (`docs/decisions/` 0001-0014; 0015 from work package M2.7). Accepted decisions move to
 `docs/decisions/` (one file each) and this page is updated.
 
 Goal: a modern reimplementation for **Windows and Linux** (macOS optional) of *A IV Network$* (A-Train IV international, 1995) that is **identical to the DOS
@@ -41,8 +41,8 @@ Strictly layered CMake library targets; lower layers never link higher ones (che
 | `Audio` | speech/sound (VOC), CD audio read directly from the image |
 | `Mods` | manifests, validation, load order, rule patches |
 | `Editor` | map editor mode in the same executable |
-| `Platform.Sdl` | the only place that talks to SDL3 |
-| `App`, `Headless` | the game executable; a command-line tool for tests, dumps and comparisons |
+| `Platform.Sdl` | the only place that talks to SDL3 (`src/platform`: window, events, raw mouse, audio device, frame pacing, presentation via SDL_Renderer + ImGui backends, ADR 0015) |
+| `App`, `Headless` | the game executable; a command-line tool for tests, dumps and comparisons (`openA4-cli`); tools such as the asset viewer (`openA4-viewer`, `src/viewer`) sit at the same level |
 
 Key principles: every player action is a recorded **command** (gives replays, undo in the editor, and comparisons);
 every number a mod or option may change lives in a **rule set** whose vanilla values come from the player's own EXE;
@@ -163,6 +163,7 @@ All planning decisions of 2026-12-04 are recorded in [`decisions/`](decisions/):
 | 0012 | Language, player data | German + English menus (switchable in the System menu); per-user data folder, optional portable mode |
 | 0014 | Random numbers | reproducible in-game counter instead of the BIOS clock by default; original real-time behaviour as an option |
 | 0013 | Releases | semver; local builds only until the owner approves 1.0; GitHub Releases from then; update check optional, off |
+| 0015 | Presentation | SDL_Renderer (software fallback for headless/CI) + ImGui SDL3/SDL_Renderer backends; own scaling math; CPU palette conversion |
 
 Installer details (FLAC music, OPL synth for floppy music, Windows wizard + fully scriptable silent mode) are in 0004.
 No planning decisions are open; next is milestone M0.

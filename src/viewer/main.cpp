@@ -1,0 +1,378 @@
+// openA4-viewer: asset viewer (M2.8). For now (M2.7) it shows a diagnostic test pattern through the platform/render
+// core: window, integer scaling per ADR 0007, logical mouse mapping, raw mouse, ImGui overlay, audio test tone.
+#include <imgui.h>
+
+#include <algorithm>
+#include <charconv>
+#include <cmath>
+#include <cstdio>
+#include <exception>
+#include <filesystem>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <variant>
+#include <vector>
+
+#include "oa4/core/crash.hpp"
+#include "oa4/core/log.hpp"
+#include "oa4/core/version.hpp"
+#include "oa4/platform/audio.hpp"
+#include "oa4/platform/events.hpp"
+#include "oa4/platform/frame_pacer.hpp"
+#include "oa4/platform/platform.hpp"
+#include "oa4/platform/window.hpp"
+#include "oa4/render/framebuffer.hpp"
+#include "oa4/render/scaling.hpp"
+#include "test_pattern.hpp"
+
+namespace {
+
+constexpr int kExitOk = 0;
+constexpr int kExitError = 1;
+constexpr int kExitUsage = 2;
+constexpr std::int32_t kToneRate = 22050;
+
+void print(std::FILE* stream, std::string_view text) {
+    static_cast<void>(std::fwrite(text.data(), 1, text.size(), stream));
+}
+
+void print_usage(std::FILE* stream) {
+    print(stream,
+          "usage: openA4-viewer [options]\n"
+          "       openA4-viewer --version | --help\n"
+          "\n"
+          "Shows a test pattern through the platform/render core (window, scaling, mouse, ImGui, audio).\n"
+          "Keys: Esc quit, T test tone, R raw (relative) mouse on/off, F11 fullscreen.\n"
+          "\n"
+          "options:\n"
+          "  --log-level <spec>  log levels, e.g. \"info,platform=debug,sdl=trace\" (default: OPENA4_LOG, then the\n"
+          "                      build default: info for release, debug for debug builds)\n"
+          "  --log-file <path>   also write a rotating log file\n"
+          "  --crash-dir <dir>   folder for crash reports (default: the log file's folder, else <temp>/OpenA4/crash)\n"
+          "  --frames <n>        exit after n frames (smoke tests)\n"
+          "  --fps <n>           frame rate limit (default 60, 0 = vsync only)\n"
+          "  --no-vsync          do not wait for the display refresh\n"
+          "  --headless          dummy video/audio drivers and software rendering (CI, no display)\n"
+          "  --tone              play the test tone at start\n");
+}
+
+struct Options {
+    std::string log_level;
+    std::filesystem::path log_file;
+    std::filesystem::path crash_dir;
+    std::uint64_t frames = 0;  // 0 = until closed
+    std::int32_t fps = 60;
+    bool vsync = true;
+    bool headless = false;
+    bool tone = false;
+};
+
+// Accepts "--name value" and "--name=value". Returns true if `arg` was this option.
+bool take_option(std::string_view name, std::span<const std::string_view> args, std::size_t& index, std::string& value,
+                 std::string& error) {
+    const std::string_view arg = args[index];
+    if (!arg.starts_with(name)) {
+        return false;
+    }
+    if (arg.size() == name.size()) {
+        if (index + 1 >= args.size()) {
+            error = "option " + std::string{name} + " needs a value";
+            return true;
+        }
+        value = std::string{args[++index]};
+        return true;
+    }
+    if (arg[name.size()] == '=') {
+        value = std::string{arg.substr(name.size() + 1)};
+        return true;
+    }
+    return false;
+}
+
+template <class T>
+bool parse_number(std::string_view text, T& out) {
+    const auto* end = text.data() + text.size();
+    const auto [ptr, ec] = std::from_chars(text.data(), end, out);
+    return ec == std::errc{} && ptr == end;
+}
+
+// Returns an exit code if the program should stop (help, version, usage error).
+std::optional<int> parse(std::span<const std::string_view> args, Options& options) {
+    for (std::size_t i = 0; i < args.size(); ++i) {
+        const std::string_view arg = args[i];
+        if (arg == "--version") {
+            print(stdout, std::string{oa4::version_string()} + "\n");
+            return kExitOk;
+        }
+        if (arg == "--help" || arg == "-h") {
+            print_usage(stdout);
+            return kExitOk;
+        }
+        std::string value;
+        std::string error;
+        if (arg == "--headless") {
+            options.headless = true;
+        } else if (arg == "--no-vsync") {
+            options.vsync = false;
+        } else if (arg == "--tone") {
+            options.tone = true;
+        } else if (take_option("--log-level", args, i, value, error)) {
+            options.log_level = value;
+        } else if (take_option("--log-file", args, i, value, error)) {
+            options.log_file = std::filesystem::path{value};
+        } else if (take_option("--crash-dir", args, i, value, error)) {
+            options.crash_dir = std::filesystem::path{value};
+        } else if (take_option("--frames", args, i, value, error)) {
+            if (error.empty() && !parse_number(value, options.frames)) {
+                error = "--frames needs a non-negative number, got '" + value + "'";
+            }
+        } else if (take_option("--fps", args, i, value, error)) {
+            if (error.empty() && (!parse_number(value, options.fps) || options.fps < 0 || options.fps > 1000)) {
+                error = "--fps needs a number 0..1000, got '" + value + "'";
+            }
+        } else {
+            error = "unknown option '" + std::string{arg} + "'";
+        }
+        if (!error.empty()) {
+            print(stderr, "openA4-viewer: " + error + "\n");
+            print_usage(stderr);
+            return kExitUsage;
+        }
+    }
+    return std::nullopt;
+}
+
+std::filesystem::path crash_dir_for(const Options& options) {
+    if (!options.crash_dir.empty()) {
+        return options.crash_dir;
+    }
+    if (options.log_file.has_parent_path()) {
+        return options.log_file.parent_path();
+    }
+    if (!options.log_file.empty()) {
+        return std::filesystem::current_path();
+    }
+    std::error_code ec;
+    const auto temp = std::filesystem::temp_directory_path(ec);
+    return ec ? std::filesystem::path{"crash"} : temp / "OpenA4" / "crash";
+}
+
+// Everything the diagnostics panel shows or changes.
+struct State {
+    oa4::render::ScalingSettings scaling;
+    oa4::render::Presentation presentation;
+    oa4::render::Point mouse_window{};   // last absolute position, window pixels
+    oa4::render::Point mouse_logical{};  // cursor in canvas pixels (game-drawn)
+    double raw_x = 0;                    // relative mode: sub-pixel remainder of the raw deltas
+    double raw_y = 0;
+    double raw_total_x = 0;  // sum of raw deltas since start (diagnostics)
+    double raw_total_y = 0;
+    bool relative = false;
+    bool vsync = true;
+    float volume = 0.5F;
+    bool running = true;
+};
+
+void play_tone(oa4::platform::AudioOutput* audio, const std::vector<std::int16_t>& tone) {
+    if (audio == nullptr) {
+        OA4_LOG_WARN("viewer", "test tone requested, but there is no audio output");
+        return;
+    }
+    audio->play(tone, {.sample_rate = kToneRate, .channels = 1});
+}
+
+void handle_event(const oa4::platform::Event& event, State& state, oa4::platform::Window& window,
+                  oa4::platform::AudioOutput* audio, const std::vector<std::int16_t>& tone) {
+    using namespace oa4::platform;
+    OA4_LOG_TRACE("viewer", "event: {}", describe(event));
+    if (std::holds_alternative<QuitEvent>(event)) {
+        OA4_LOG_INFO("viewer", "quit requested");
+        state.running = false;
+    } else if (const auto* key = std::get_if<KeyEvent>(&event); key != nullptr && key->down && !key->repeat) {
+        if (window.ui_wants_keyboard()) {
+            return;
+        }
+        if (key->keycode == keys::escape) {
+            state.running = false;
+        } else if (key->keycode == keys::ascii('t')) {
+            play_tone(audio, tone);
+        } else if (key->keycode == keys::ascii('r')) {
+            state.relative = !state.relative;
+            if (!window.set_relative_mouse(state.relative)) {
+                state.relative = window.relative_mouse();
+            }
+        } else if (key->keycode == keys::f11) {
+            window.set_fullscreen(!window.fullscreen());
+        }
+    } else if (const auto* motion = std::get_if<MouseMotionEvent>(&event); motion != nullptr) {
+        state.mouse_window = {static_cast<std::int32_t>(std::floor(motion->x)),
+                              static_cast<std::int32_t>(std::floor(motion->y))};
+        if (state.relative) {
+            // Raw counts move the game-drawn cursor 1:1 in canvas pixels (sensitivity setting comes later).
+            state.raw_total_x += motion->dx;
+            state.raw_total_y += motion->dy;
+            state.raw_x += motion->dx;
+            state.raw_y += motion->dy;
+            const double wx = std::trunc(state.raw_x);
+            const double wy = std::trunc(state.raw_y);
+            state.raw_x -= wx;
+            state.raw_y -= wy;
+            state.mouse_logical = oa4::render::clamp_to_logical(
+                state.presentation, {state.mouse_logical.x + static_cast<std::int32_t>(wx),
+                                     state.mouse_logical.y + static_cast<std::int32_t>(wy)});
+        } else {
+            state.mouse_logical = oa4::render::window_to_logical(state.presentation, state.mouse_window);
+        }
+    } else if (const auto* win = std::get_if<WindowEvent>(&event); win != nullptr) {
+        OA4_LOG_DEBUG("viewer", "{}", describe(event));
+    }
+}
+
+void draw_panel(State& state, const oa4::platform::Window& window, const oa4::platform::Platform& platform,
+                const oa4::platform::FramePacer& pacer, oa4::platform::AudioOutput* audio,
+                const std::vector<std::int16_t>& tone, bool& vsync_changed) {
+    const auto& p = state.presentation;
+    const oa4::render::Size px = window.pixel_size();
+    const oa4::render::Size pt = window.size();
+    ImGui::SetNextWindowPos(ImVec2(10, 10), ImGuiCond_FirstUseEver);
+    ImGui::Begin("Diagnostics");
+    ImGui::Text("%s", std::string{oa4::version_string()}.c_str());
+    ImGui::Text("video %s, renderer %s", platform.info().video_driver.c_str(), window.renderer_info().name.c_str());
+    ImGui::Separator();
+    ImGui::Text("window %d x %d px (%d x %d pt, density %.2f)", px.w, px.h, pt.w, pt.h,
+                static_cast<double>(window.pixel_density()));
+    ImGui::Text("canvas %d x %d, scale k = %d%s", p.logical.w, p.logical.h, p.scale, p.smooth ? " (smooth fit)" : "");
+    ImGui::Text("dest %d,%d %d x %d", p.dest.x, p.dest.y, p.dest.w, p.dest.h);
+    ImGui::Text("mouse window %d,%d -> canvas %d,%d", state.mouse_window.x, state.mouse_window.y, state.mouse_logical.x,
+                state.mouse_logical.y);
+    ImGui::Text("raw mouse %s, total delta %.0f, %.0f", state.relative ? "on (R)" : "off (R)", state.raw_total_x,
+                state.raw_total_y);
+    ImGui::Text("%.1f fps, %.2f ms/frame, frame %llu", pacer.fps(), pacer.frame_ms(),
+                static_cast<unsigned long long>(pacer.frames()));
+    ImGui::Separator();
+    int mode = static_cast<int>(state.scaling.mode);
+    ImGui::Combo("aspect", &mode, "native\0ratio 4:3\0fixed 640x480\0fit 640x480\0");
+    state.scaling.mode = static_cast<oa4::render::AspectMode>(mode);
+    ImGui::SliderInt("zoom (0 = auto)", &state.scaling.zoom, 0, 8);
+    vsync_changed = ImGui::Checkbox("vsync", &state.vsync);
+    if (audio != nullptr) {
+        if (ImGui::SliderFloat("volume", &state.volume, 0.0F, 1.0F)) {
+            audio->set_volume(state.volume);
+        }
+        if (ImGui::Button("test tone (T)")) {
+            play_tone(audio, tone);
+        }
+    } else {
+        ImGui::TextUnformatted("no audio output");
+    }
+    ImGui::End();
+}
+
+int run_viewer(const Options& options, const std::string& command_line) {
+    OA4_LOG_SCOPE("run_viewer", "headless={} frames={} fps={}", options.headless, options.frames, options.fps);
+    OA4_LOG_INFO("viewer", "{} starting: {}", oa4::version_string(), command_line);
+    oa4::platform::Platform platform({.app_name = "openA4-viewer", .headless = options.headless});
+    oa4::platform::Window window({.title = "OpenA4 viewer", .vsync = options.vsync});
+
+    std::optional<oa4::platform::AudioOutput> audio;
+    try {
+        audio.emplace(oa4::platform::AudioFormat{.sample_rate = kToneRate, .channels = 1});
+    } catch (const oa4::platform::PlatformError& e) {
+        OA4_LOG_WARN("viewer", "continuing without sound: {}", e.what());
+    }
+    const std::vector<std::int16_t> tone = oa4::viewer::make_tone(kToneRate, 440.0, 0.4, 0.5);
+    State state;
+    state.vsync = options.vsync;
+    if (audio) {
+        audio->set_volume(state.volume);
+    }
+    if (options.tone) {
+        play_tone(audio ? &*audio : nullptr, tone);
+    }
+
+    const oa4::formats::Palette palette = oa4::viewer::palette_332();
+    oa4::render::Framebuffer8 canvas;
+    oa4::render::Rgba32Image rgba;
+    oa4::platform::FramePacer pacer(options.fps);
+    oa4::render::Presentation logged{};
+    std::uint64_t frame = 0;
+
+    while (state.running) {
+        state.presentation = oa4::render::compute_presentation(window.pixel_size(), state.scaling);
+        while (auto event = window.poll_event()) {
+            handle_event(*event, state, window, audio ? &*audio : nullptr, tone);
+        }
+        state.presentation = oa4::render::compute_presentation(window.pixel_size(), state.scaling);
+        const auto& p = state.presentation;
+        if (p != logged) {
+            OA4_LOG_INFO("viewer", "presentation: window {}x{} px, mode {}, canvas {}x{}, k={}, dest {},{} {}x{}",
+                         window.pixel_size().w, window.pixel_size().h, oa4::render::to_string(state.scaling.mode),
+                         p.logical.w, p.logical.h, p.scale, p.dest.x, p.dest.y, p.dest.w, p.dest.h);
+            logged = p;
+        }
+        if (canvas.size() != p.logical) {
+            canvas.resize(p.logical);
+            state.mouse_logical = oa4::render::clamp_to_logical(p, state.mouse_logical);
+        }
+        oa4::viewer::draw_test_pattern(canvas, state.mouse_logical);
+
+        window.begin_ui_frame();
+        bool vsync_changed = false;
+        draw_panel(state, window, platform, pacer, audio ? &*audio : nullptr, tone, vsync_changed);
+        if (vsync_changed) {
+            window.set_vsync(state.vsync);
+        }
+        oa4::render::to_rgba32(canvas, palette, rgba);
+        window.present(rgba, p);
+
+        ++frame;
+        if (options.frames != 0 && frame >= options.frames) {
+            OA4_LOG_INFO("viewer", "stopping after {} frames (--frames)", frame);
+            break;
+        }
+        pacer.wait();
+    }
+    OA4_LOG_INFO("viewer", "presented {} frames, last measured {:.1f} fps", frame, pacer.fps());
+    return kExitOk;
+}
+
+int run(std::span<const std::string_view> args) {
+    Options options;
+    if (const auto stop = parse(args, options)) {
+        return *stop;
+    }
+    std::string error;
+    if (!oa4::log::parse_level_spec(options.log_level, &error)) {
+        print(stderr, "openA4-viewer: --log-level: " + error + "\n");
+        return kExitUsage;
+    }
+    if (!oa4::log::init({.levels = options.log_level, .file = options.log_file, .console = true}, &error)) {
+        print(stderr, "openA4-viewer: " + error + "\n");
+        return kExitError;
+    }
+    std::string command_line = "openA4-viewer";
+    for (const auto arg : args) {
+        command_line += " " + std::string{arg};
+    }
+    oa4::crash::install({.report_dir = crash_dir_for(options), .app_info = [command_line] {
+                             return oa4::crash::AppInfo{{"app", "openA4-viewer"}, {"command line", command_line}};
+                         }});
+
+    int result = kExitError;
+    try {
+        result = run_viewer(options, command_line);
+    } catch (const std::exception& e) {
+        OA4_LOG_FATAL("viewer", "viewer failed: {}", e.what());
+    }
+    oa4::log::shutdown();
+    return result;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    const std::vector<std::string_view> args(argv + 1, argv + argc);
+    return run(args);
+}
