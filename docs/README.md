@@ -10,6 +10,7 @@ Project documentation for the modernized version.
   0011 editions/content, 0012 menu language/player data, 0013 releases, 0014 random numbers.
 - [`roadmap/m0-m1.md`](roadmap/m0-m1.md): work packages of the first two milestones.
 - [`roadmap/m2.md`](roadmap/m2.md): work packages of M2 (asset viewer).
+- [`roadmap/m3.md`](roadmap/m3.md): work packages of M3 (map rendering, vertical slice A).
 - [`spec/`](spec/): behaviour specifications of the original (own words, addresses, formulas; clean room).
   Formats: [`spec/formats/images-and-sound.md`](spec/formats/images-and-sound.md) (`.256`, `.PAL`, `.COL`, `.LBM`,
   VOC), [`spec/formats/palettes.md`](spec/formats/palettes.md) (which palette each screen uses, fades),
