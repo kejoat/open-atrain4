@@ -125,7 +125,7 @@ Runs once per game hour, in this order:
    | 11 | `4178:039e` (image `0x31B1E`) | day 24: cash += `DS:0x117C` / 1000 *(guess: interest)*; then the 5 loan slots: repayment when due (README `0x31CA7/0x31CB1`) |
    | 22 | `4178:0100` (image `0x31880`) | economy index `DS:0x1C00` random walk: with 10 % chance it moves (direction depends on `DS:0xDE84`), clamped 5…220 *(code; meaning guessed)* |
 
-4. Every hour: `land_valuation_row` (`1177:3758`): from day 20 on, one map row per hour (128 rows) is valued; after
+4. Every hour: `land_valuation_row` (`1177:3758`): from day 20 on, one map row per hour is valued (rows 0…126 only, row 127 never (verified, see [`city-and-market.md`](city-and-market.md))); after
    the last row the land asset value `DS:0x1180` is replaced.
 5. Every hour: `map_tiles_hourly_scan` (`4178:00a2`): 50 of the 16,384 map tiles, round robin (`[0xA278]` in
    segment `6a1a`).

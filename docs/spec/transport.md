@@ -239,11 +239,11 @@ tunnel and road bridge *(code)*. Track construction therefore books like a vehic
   of 5.1) and m = **landclass** = MR bits 10–11 ([`city-and-market.md`](city-and-market.md) 1.9).
 - `cell_free(x, y, L, w, h, flags)` (`2142:079e`) over a w × h area (steps: direction 5 inside a row, 3 between
   rows): a cell is unbuildable if a corner is higher than 4L while the level-L sprite is not 0x36/0/1, or the view
-  level is < 3 and the sprite is 0xFF, or L > 2 and the sprite is 0x36 (soil), or its class (`2142:09b2`: sprite
+  level (window offset `5c31:0326`, level `DS:0x0ED4 + offset` (verified, see [`city-and-market.md`](city-and-market.md))) is < 3 and the sprite is 0xFF, or L > 2 and the sprite is 0x36 (soil), or its class (`2142:09b2`: sprite
   0…6 → 1, 0xB3 → 2, 0xBC → 3, 0xBD → 4, 0xFF → 5, 0x36 → 6, else 0; flag 2: from the track piece instead) is 0, or
   class 5 above a building whose storeys reach L; flag 1 / 4 also refuse an occupied / empty track entry. Result =
   0 if any cell is unbuildable, else 1 + Σ p(x, y).
-- `land_price(x, y, w, h)` (`2142:0b6c`, 800/800): over the (w+1) × (h+1) cells (direction 5 inner, 3 outer)
+- `land_price(x, y, w, h)` (`2142:0b6c`, 800/800): over the (w+1) × (h+1) cells, i.e. `land_price(x, y, a, b)` walks a + 1 rows of b + 1 cells (direction 5 inner, 3 outer) (verified, see [`city-and-market.md`](city-and-market.md))
   Σ p(x, y) for cells whose ground-level sprite is **not 1** (own/cleared land); the scan stops once the sum
   exceeds 3; result = min(sum, 3) × 100 units.
 

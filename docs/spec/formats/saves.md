@@ -204,7 +204,7 @@ found, meaning not yet.
 | `0x0E7A`, `0x0E7C` | w | `DS:1674/76` | city statistics |
 | `0x0E7E`–`0x0E99` | w[14] | `DS:169C` | open (`16A8` drives the second milestone level) |
 | `0x0E9E`–`0x0EA3` | w[3] | `DS:16BA` | open |
-| `0x0EA4`, `0x0EA6` | w | `DS:16C2/C4` | stock market trend state, open |
+| `0x0EA4`, `0x0EA6` | w | `DS:16C2/C4` | stock market trend state; `16C4` = reference economy index (load only; verified, see city-and-market.md) |
 | `0x0EA8`–`0x124F` | 36 × 26 bytes | `DS:16CE + 0x1A·i` | stock record of company i (price at `+0`, second price at `+2`, rest open) |
 | `0x1250`–`0x1297` | w[36] | `DS:1A76` | shares held of company i |
 | `0x1298`, `0x129A` | w | `DS:1B54/56` | bank dialog: open, loan term |

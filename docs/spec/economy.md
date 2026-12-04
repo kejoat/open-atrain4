@@ -172,7 +172,7 @@ buildings 7,320,000, vehicles 2,664,000, cash at 0:00 12,499,848 → AKTIVA 23,3
   yet in `0x1190`, consistent with this timing.)*
 - **loans** `0x13B4` = Σ of the 5 slot amounts.
 - **land** `0x1180` = the last completed land valuation `0x15EE`. The valuation (`land_valuation_row` `1177:3758`)
-  starts on day 20 (`DS:0x15EC` = 1, sum `0x15EE` = 0) and processes one of 128 map rows per hour; it counts only flat
+  starts on day 20 (`DS:0x15EC` = 1, sum `0x15EE` = 0) and processes one of the map rows per hour (**rows 0…126 only; row 127 is never valued**, quirk (verified, see [`city-and-market.md`](city-and-market.md))); it counts only flat
   cells (four equal corner heights) that belong to the player (cell-type/track tests, *guess*) and adds the land price
   `2142:0b6c(cell)` (M7). After the last row `0x1180` = sum. Buying or selling land adjusts `0x1180` immediately.
 - **buildings** `0x1184` = Σ over active stations of 120,000 units (size class < 4) or 240,000 (≥ 4), ×3 if bit 12 of
@@ -316,8 +316,8 @@ At sub-tick 0 of every hour (same tick as the hourly jobs):
    | 5 | — | — | — | 1,600,000,000 | 4 |
 
    A level > 5 (the 0x10/0x11 written by unpaid tax/loan) is clamped to 1…5 and decremented. A second machine with
-   level `DS:0x0FBE` follows `DS:0x16A8` (thresholds 200/500/1000/2000, message `48e8:0008(2, n)`) follows the **track length** `DS:0x16A8` computed by
-   `track_stats` `1bba:0452` ([`city-and-market.md`](city-and-market.md) 1.9).
+   level `DS:0x0FBE` follows the **track length** `DS:0x16A8` (thresholds 200/500/1000/2000, message `48e8:0008(2, n)`), computed by
+   `track_stats` `1bba:0452` ([`city-and-market.md`](city-and-market.md) 1.9) (verified, see [`city-and-market.md`](city-and-market.md)).
 
 No other money-based loss exists; negative cash is impossible to keep for more than one hour.
 
