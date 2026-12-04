@@ -271,7 +271,13 @@ all zero so far) and the game writes them in this order. A map is a save at its 
   8+ apart) per step. Full rules: `docs/spec/formats/palettes.md`.
 - `*.CD` (208 files in the game folder) = Creative Voice files (one block type 1, 8-bit PCM, 11.1/11.4/22.7 kHz): the German speech, named `1%02i%i.CD`, except `TIME.CD` (288-byte u16 table, not a VOC); `*.VOC` sounds. Container details: `docs/spec/formats/images-and-sound.md`.
 - `*.MUX` on the CD = videos for `NETMUX.EXE` (`VB?E/VB?G` = English/German), `*.AVI` = Windows version videos.
-- `.X32/.X16` fonts or sprites, `ASC*.M08/M16` fonts, `A4.FMT` text formats (not decoded).
+- `T01..T08.X32` = map sprite sheets (32 px wide raw pixels, up to 64 sprites each, sprite id = sheet×64 + n);
+  `TILE.DAT` = directory: 512 × u32 offset in the sheet, 512 × u16 y offset (at 0x800), 512 × u16 height (at
+  0xC00); half-size view built by shrinking (`152e:2728`). `MT.X32/X16` = 18 masks 32×32 / 16×16. Spec:
+  `docs/spec/formats/sprites.md`.
+- Fonts: `ASC16L/S.M16` 128 glyphs 8×16 stored as 16-px-wide pairs (row r of glyph g at (g÷2)·32 + 2r + g mod 2),
+  `ASC08L/S.M08` 68 glyphs 8×8 sequential; glyph = code − 0x20; lower-case codes hold Ä Ö Ü ß ¿ ¡ etc. Spec:
+  `docs/spec/formats/fonts.md`. `A4.FMT` text formats (not decoded yet).
 
 ### Main loop, tick and random numbers (static analysis 2026-12-04, *hypothesis* until tested in DOSBox)
 
@@ -412,7 +418,7 @@ limit), output to `outbox\`. Pitfalls found while building it:
 ## Open points / ideas
 
 - Decode `AP/AS/AT/DB/DC/DR/PB/SB.DAT` (vehicles, schedules, stations, branches, stocks).
-- Palette of the full-screen menu images; `.X32` sprites → PNG; map viewer from `MB/MH/MR`.
+- Map viewer from `MB/MH/MR` + `TILE.DAT` sprite ids (M3).
 - Loans: verify that zeroing DGROUP `0x13B4` is enough (the loan list in the bank window may be separate).
 - More patches: cheaper buildings/vehicles, higher loan limit, no cash cap.
 - The floppy `_.exe` (English) could be run as a second, English installation.
