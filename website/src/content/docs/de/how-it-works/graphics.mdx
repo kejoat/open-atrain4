@@ -1,0 +1,77 @@
+---
+title: Grafik
+description: Die Bilddateien des Spiels, Paletten, die Sprite-Blätter der Karte mit TILE.DAT und die Bitmap-Schriften.
+sidebar:
+  order: 7
+---
+
+import Status from '../../../../components/Status.astro';
+
+Alle Grafiken sind 8-Bit: ein Byte pro Bildpunkt, eine Zahl von 0 bis 255, die die aktuelle
+[Palette](/open-atrain4/de/how-it-works/seasons-day-night/) in eine Farbe übersetzt. Der Bildschirm hat 640 × 480
+Bildpunkte.
+
+## `.256`-Bilder
+
+Menüs, Fensterhintergründe, Porträts und Vollbilder sind `.256`-Dateien: ein **32-Byte-Kopf**, danach die rohen
+Bildpunkte, Zeile für Zeile von oben nach unten, ohne Kompression. <Status kind="verified" />
+
+| Offset | Inhalt |
+| --- | --- |
+| `0x00` | der eigene Dateiname, 12 Zeichen (`NAME    .256`) |
+| `0x18` | Merker (Bedeutung unbekannt) |
+| `0x1A` | Höhe in Bildpunkten |
+| `0x1C` | Breite in Bildpunkten |
+| `0x20` | Bildpunkte: Breite × Höhe Byte |
+
+Ein Bild sagt nicht, welche Palette es braucht; das Spiel wählt eine pro Bildschirm. Alle 156 Bilder der deutschen
+CD-Fassung folgen genau diesem Aufbau.
+
+Zwei weitere Bildformate kommen vor: das verbreitete **IFF/LBM**-Format (zwei Bilder mit 640 × 480, offenbar für das
+Intro und den Identifikationsbildschirm) und, auf der CD, `.PAL`-Dateien neben den Zeitungsbildern mit deren eigener
+Palette.
+
+## Kartensprites: `T01.X32` … `T08.X32` und `TILE.DAT`
+
+Die isometrische Karte wird aus kleinen Sprites gezeichnet, die in acht Blättern liegen. Jedes Blatt besteht nur aus
+Bildpunkten, **32 Bildpunkte pro Zeile**, mit bis zu 64 Sprites hintereinander. Eine Sprite-Nummer von 0 bis 511
+wählt das Blatt (Nummer ÷ 64) und den Eintrag darin (Nummer mod 64). <Status kind="code" />
+
+`TILE.DAT` (4.096 Byte) ist das Verzeichnis aller 512 Sprites:
+
+| Offset | Inhalt |
+| --- | --- |
+| `0x000` | 512 × Startposition des Sprites in seinem Blatt |
+| `0x800` | 512 × senkrechter Versatz beim Zeichnen |
+| `0xC00` | 512 × Höhe in Zeilen (0 = leer) |
+
+320 der 512 Nummern sind belegt; kein Sprite ist größer als 32 × 32 Bildpunkte. <Status kind="verified" />
+
+Einige Details aus dem Code <Status kind="code" />:
+
+- Manche Sprites sind **animiert**: sie wechseln, von einem Zeitgeber gesteuert, zwischen vier Bildern.
+- Die **herausgezoomte Ansicht** wird nicht extra gespeichert: das Spiel verkleinert jedes Sprite beim Zeichnen auf
+  halbe Größe und nimmt dabei jede zweite Zeile und Spalte. Enthält ein Bildpunktpaar eine „Licht“-Farbe (vermutlich
+  beleuchtete Fenster und Lampen), gewinnt der helle Bildpunkt, damit Lichter beim Herauszoomen nicht verschwinden.
+- `MT.X32` und `MT.X16` enthalten 18 Masken (Dreiecke, Rautenhälften), vermutlich für Hänge und Geländekanten. <Status kind="hypothesis" />
+
+## Schriften
+
+Das Spiel nutzt vier kleine Bitmap-Schriften: zwei mit Zeichen von 8 × 16 Bildpunkten (eine fette und eine dünne) und
+zwei mit 8 × 8. Ein Bit pro Bildpunkt; jedes Zeichen wird als deckende Zelle gezeichnet. <Status kind="code" />
+
+Die Schriften haben **keine Kleinbuchstaben**: aller Text ist in Großbuchstaben, und die Codes der Kleinbuchstaben
+enthalten stattdessen Sonderzeichen. Für deutschen Text zeichnen `f`, `g` und `h` die Zeichen **Ä, Ö, Ü**, und ß wird
+als `SS` geschrieben. Andere Codes enthalten Pfeile und Piktogramme, die die Fenster als Symbole nutzen. <Status kind="verified" />
+
+## Klang, Musik und Video (kurz)
+
+- **Sprache** in den CD-Fassungen: rund 200 kurze Creative-Voice-Clips (8 Bit, 11 oder 22 kHz). Auch die
+  Geräusche sind Creative-Voice-Dateien. <Status kind="verified" />
+- **Musik**: CD-Audio-Spuren in den CD-Fassungen, AdLib-/Sound-Blaster-Musik in der Diskettenfassung.
+- **Videos** (Intro, die Videobotschaften des Vorsitzenden, Nachrichten, Sieg- und Niederlagenszenen) nutzen ein eigenes
+  Format, das noch nicht entschlüsselt ist; das Remake überspringt sie zunächst.
+
+Technische Details: [Bilder und Klang](https://github.com/kejoat/open-atrain4/blob/main/docs/spec/formats/images-and-sound.md),
+[Sprites](https://github.com/kejoat/open-atrain4/blob/main/docs/spec/formats/sprites.md),
+[Schriften](https://github.com/kejoat/open-atrain4/blob/main/docs/spec/formats/fonts.md).

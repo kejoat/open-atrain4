@@ -1,0 +1,66 @@
+---
+title: Fassungen und ihre Unterschiede
+description: Die bekannten Fassungen von A IV Network$ / C.E.O., wie man sie unterscheidet und was sich wirklich unterscheidet.
+sidebar:
+  order: 9
+---
+
+import Status from '../../../../components/Status.astro';
+
+Das Spiel erschien in mehreren Sprachen, auf CD und auf Disketten. Alle DOS-Fassungen teilen sich eine Engine, sind
+aber nicht einfach Übersetzungen voneinander.
+
+## Bekannte Fassungen
+
+Das Spielprogramm `_.EXE` kennzeichnet den Build. Mit dem SHA-256-Hash kannst du prüfen, welchen du besitzt.
+
+| Fassung | Größe von `_.EXE` | SHA-256 von `_.EXE` |
+| --- | --- | --- |
+| Deutsche CD *A IV Network$* (Referenz dieses Projekts) | 463.185 | `1348329386524602ac2cec1674147d779dcaccf302ac3d82326a8b3b3f8f1ccd` |
+| US-CD *C.E.O.* | 463.009 | `3e4e4940a8de484980ac1d9563ebf0eef4d5e1752065ae32735a4f6d896aacdb` |
+| US-*C.E.O.*-Installation mit Netzwerkspiel-Dateien | 463.009 | `b23029eafa9af1f88a773871a10ddf67b59d4f09c5a80d23f420f796a70b3a62` |
+| Französische CD *L'art supreme c'est le business* | 462.023 | `a90877239e821864256cd589e2f6e99130ee4d47ef705c870753e23296fbca25` |
+| Englische Diskettenfassung, Build A | 455.937 | `2847dbfca9167ff27339bf242008693651e92b28ee30d578a18c47caff314ea4` |
+| Englische Diskettenfassung v1.122 | 455.937 | `ea9e941b34c337b1090dfc01a46c5a60370501ca2a36b99940ca1b5caceb7e14` |
+| Deutsche Diskettenfassung v1.06 | (gepackt, noch nicht verglichen) | |
+
+Das koreanische *A-Train IV* (1994) ist ein älterer Zweig der Engine mit anderen Grafikformaten; es dient nur zum
+Vergleich.
+
+## Was sich unterscheidet
+
+Alle Befunde dieses Abschnitts stammen aus dem Vergleich der Dateien und des Programmcodes der Fassungen. Im laufenden
+Spiel sind sie noch nicht geprüft. <Status kind="code" />
+
+### Geld ist je Währung neu abgestimmt
+
+Der Code ist derselbe, aber die Geldkonstanten sind skaliert: gegenüber der deutschen CD (D-Mark) nutzt die US-Fassung
+etwa **× 2/3** (Dollar), die französische **× 4** (Franc) und die englische Diskettenfassung **× 0,4** (Pfund). Zum
+Beispiel wird der Bereich der Aktienkurse von 25 … 1525 in der US-Fassung zu 16 … 1016 und auf der englischen Diskette
+zu 10 … 610. Die Wirtschaft jeder Fassung wurde also für ihre Währung abgestimmt.
+
+### Weitere Unterschiede
+
+| Thema | Unterschied |
+| --- | --- |
+| Feiertage | die US- und die französische CD haben andere Feiertagsregeln als die deutsche CD (und die Disketten) |
+| Kreditgrenze | „höchstens 5 Kredite“ gibt es nur in den CD-Fassungen |
+| Karten | CDs: 10 Karten; Disketten: 5, darunter **Como** und **Vancouver**, die keine CD hat |
+| Szenariostart | Berlin, Paris und London der deutschen CD starten anders als die der US- und französischen CD |
+| Sprache | nur in den CD-Fassungen, ein Satz pro Sprache; die französische CD hat zwei Sätze (Anrede einer Frau oder eines Mannes) |
+| Musik | CD-Audio auf den CDs, AdLib-/Sound-Blaster-Musik auf den Disketten |
+| Nachrichten | die CDs zeigen Nachrichtenbilder und Videoclips; die Disketten haben stattdessen viel mehr Standbilder |
+| Diskettenextras | ein Schutzcode für Spielstände, eine „Konkurs“-Nachricht und zusätzliche Tastaturereignisse |
+| Fehlerkorrektur | Disketten-Build A und v1.122 unterscheiden sich in einer kleinen Routine, höchstwahrscheinlich eine Fehlerkorrektur |
+
+Etwa 88 % der Funktionen des Programms sind zwischen der deutschen, der US- und der französischen CD unverändert, etwa
+66 % zwischen der deutschen CD und der englischen Diskette. Die Kernroutinen (Zufallszahlen, tägliche Buchhaltung,
+Bilanz und Steuern, Hauptschleife) sind in allen CD-Fassungen gleich. <Status kind="code" />
+
+## Was das für das Remake bedeutet
+
+OpenA4 nutzt die **deutsche CD als Referenz** und muss auch mit den englischen Fassungen funktionieren. Inhalte anderer
+Fassungen (etwa die Karten, die es nur auf Diskette gibt) können zusätzlich importiert werden, und Regelunterschiede
+(Währungsskala, Feiertagskalender, Kreditgrenze) sind als wählbare Optionen geplant. <Status kind="planned" />
+
+Technische Details: [Vergleich der Fassungen](https://github.com/kejoat/open-atrain4/blob/main/docs/editions.md).

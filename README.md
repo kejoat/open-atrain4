@@ -10,6 +10,8 @@ file formats, simulation rules and tools, toward a moddable widescreen remake.
   Set up or repair with `powershell -ExecutionPolicy Bypass -File original\Install.ps1`.
 - **Everything known about the game** (formats, mechanics, memory, code, cheats, tools): [`original/README.md`](original/README.md)
 - Planning and decisions for the modernized version: [`docs/`](docs/)
+- **Documentation / Website** (English + German, for players: how the game works, tips, modding):
+  <https://kejoat.github.io/open-atrain4/> (once published); sources in [`website/`](website/)
 
 This is a personal project: you are welcome to use it under the license below, but issues and pull requests may go
 unanswered.

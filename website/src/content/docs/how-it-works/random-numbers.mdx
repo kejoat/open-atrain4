@@ -1,0 +1,65 @@
+---
+title: Random numbers
+description: Where the game rolls dice, why two identical games still turn out differently, and how the remake handles it.
+sidebar:
+  order: 4
+---
+
+import Status from '../../../components/Status.astro';
+
+## One dice routine for everything
+
+The game has exactly **one** place that produces random numbers. Every random decision goes through it: which plot
+the town builds on next, how share prices move, which news story appears, and the random set-up of a new game. <Status kind="code" />
+
+Things that are **not** random: vehicle movement, income and costs, accounting, taxes and loans. Those follow fixed
+rules.
+
+## How a random number is made
+
+The routine mixes three ingredients:
+
+1. **A classic pseudo-random generator** (the one built into the Microsoft C compiler of the time). It always starts
+   from the same seed and is never re-seeded, so on its own it would produce the same sequence in every game. <Status kind="verified" />
+2. **A counter of certain actions**, which grows while high-speed mode runs and with building actions.
+3. **The PC's clock:** the number of timer ticks (18.2 per second) since the game was started.
+
+For a number between `lo` and `hi` (exclusive) the result is
+
+```
+lo + | (counter mod 100) + (generator mod 100) + timer ticks | mod (hi − lo)
+```
+
+## Why two identical games differ
+
+Because the PC clock is part of every roll, **the outcome depends on real time**: how fast your PC or DOSBox runs, how
+long you looked at a menu, which game speed you chose. Two runs with exactly the same clicks get different share
+prices and different town growth. <Status kind="verified" />
+
+We tested this with the tick-by-tick test patch: two identical runs differed after one game day in the share prices
+and in the generator's state, while everything that is not random (vehicles, clock, accounts) was identical.
+
+The generator itself is still predictable: right after the start of a new game it had advanced about 18,800 steps
+from its fixed seed, and a normal game day draws around a thousand random numbers.
+
+## Where randomness is used
+
+| Area | When | Examples |
+| --- | --- | --- |
+| town growth | 4 times per game hour | where the town builds next, which building, which variant |
+| share prices | 4:00 on working days | market trend changes, price moves per company |
+| stock market events | Mondays 10:00, weekly | random market event, tradable volume (4–10 %) |
+| economy index | 22:00 daily | a slow random drift |
+| news and events | weekly | which news story or event, depending on your wealth |
+| new game | once | initial random distribution |
+
+<Status kind="code" />
+
+## What the remake does
+
+OpenA4 uses the same formula, but replaces the PC clock with a **counter that runs with the game**. Random events
+keep the original's character, while saves, replays and bug reports become reproducible. The original real-time
+behaviour will be available as an option. For side-by-side comparisons the original is patched the same way (test
+patch `rng-gameclock`). <Status kind="planned" />
+
+Technical details: [random number specification](https://github.com/kejoat/open-atrain4/blob/main/docs/spec/rng.md).

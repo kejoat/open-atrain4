@@ -1,0 +1,77 @@
+---
+title: Controls and shortcuts
+description: Mouse and keyboard controls of the game, the main screen layout, and useful DOSBox Staging keys.
+sidebar:
+  order: 2
+---
+
+import Status from '../../../components/Status.astro';
+
+## Screen layout
+
+The map fills the middle of the screen. Around it <Status kind="manual" />:
+
+- **top:** the *System* menu and a status bar with the date and time,
+- **left:** the construction menus *Train & Bus*, *Build* and *Project*,
+- **right:** the satellite map and view tools (rotate, levels, split view, high-speed mode),
+- **bottom:** six buttons: *Sales*, *Report*, *Subsidiaries*, *Growth*, *Stock exchange*, *Bank* (German:
+  *Umsatz*, *Bericht*, *Filialen*, *Wachstum*, *Börse*, *Bank*). <Status kind="verified" />
+
+## Mouse
+
+- **Left click** opens a menu or confirms; a click on a message closes it.
+- **Right click** closes menus, sub-menus and most windows. <Status kind="verified" /> The three construction menus
+  on the left close only with a left click on their name. <Status kind="manual" />
+- **Click and drag** selects areas, for example when buying land.
+
+## Keyboard
+
+| Key | Action |
+| --- | --- |
+| Alt + 1 | *Train & Bus* menu |
+| Alt + 2 | *Build* menu |
+| Alt + 3 | *Project* menu |
+| Alt + 4 | *Sales* (three sizes) |
+| Alt + 5 | *Report* |
+| Alt + 6 | *Subsidiaries* |
+| Alt + 7 | *Growth* |
+| Alt + 8 | *Stock exchange* |
+| Alt + 9 | *Bank* |
+| Alt + S | *System* menu |
+| Ctrl + S | satellite map on/off |
+| Esc | cancel the current menu action |
+| Insert / Delete | left / right mouse button |
+| arrow keys | move the cursor step by step |
+| right Shift + arrow keys | scroll the map |
+
+<Status kind="manual" />
+
+## The *System* menu
+
+*New game*, *Load game*, *Save game*, *Options*, *Game info*, *Game speed*, *Pause set*, *Quit*. Opening it stops the
+clock. <Status kind="manual" />
+
+- **Options:** 24-hour or AM/PM clock, season music or silence, grid on the ground, quick menus (icon bars instead of
+  text menus), advisor messages on/off, day and night colours on/off.
+- **Pause set:** pick a date; the game pauses automatically when it is reached. Handy for "remind me before 1 June".
+- **Game info:** full map, rail lines and a timetable report.
+
+## Playing in DOSBox Staging
+
+The game runs well in [DOSBox Staging](https://www.dosbox-staging.org/) with an S3 SVGA card, 16 MB of memory, EMS
+and a Sound Blaster 16. Keys that help <Status kind="verified" />:
+
+| Key | DOSBox action |
+| --- | --- |
+| Ctrl + F10 | release the captured mouse |
+| Alt + Enter | full screen on/off |
+| Ctrl + F11 / Ctrl + F12 | emulated CPU slower / faster |
+| Ctrl + F5 | screenshot |
+
+The game reads the mouse as relative movement, so DOSBox's "seamless" mouse mode drifts: let DOSBox capture the
+mouse instead.
+
+:::tip[Skip the intro]
+At the DOS prompt, change to the game folder and start `_` directly (the game program) to skip the language screen
+and the videos.
+:::

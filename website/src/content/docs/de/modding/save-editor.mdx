@@ -1,0 +1,86 @@
+---
+title: 'Beispiel: Geld im Spielstand'
+description: Schritt für Schritt - mit dem Spielstand-Editor a4save.py Geld in einen Spielstand schreiben, prüfen und rückgängig machen.
+sidebar:
+  order: 3
+  label: Spielstand-Editor (Beispiel)
+---
+
+import Status from '../../../../components/Status.astro';
+import { Steps } from '@astrojs/starlight/components';
+
+`a4save.py` bearbeitet Spielstände und Karten, **während das Spiel sie nicht benutzt**. Es ändert die Datei `AV.DAT` in
+einem Spielstandordner (siehe [Karten und Spielstände](/open-atrain4/de/how-it-works/maps-and-saves/)). <Status kind="verified" />
+
+## Was es kann
+
+```powershell
+python original\tools\a4save.py list                          # alle Spielstände und Karten des installierten Spiels
+python original\tools\a4save.py show SAV01                    # Details eines Spielstands
+python original\tools\a4save.py cash SAV01 --set 2000000000   # Barvermögen setzen (DM wie im Spiel angezeigt)
+python original\tools\a4save.py cash SAV01 --add 1000000000   # Barvermögen erhöhen
+python original\tools\a4save.py rename MAP03 "MEINE STADT"    # Name einer Karte auf Laufwerk C: (max. 16 Zeichen)
+```
+
+`SAV01` steht für den Spielstandordner von Platz 1 im installierten Spiel. Für ein anderswo installiertes Spiel gibst du
+stattdessen den vollen Pfad des Spielstandordners an, zum Beispiel `C:\SPIELE\INFOGRAM\A4\SAV01`.
+
+## Beispiel: 2 Milliarden DM auf Platz 1
+
+Ziel: dein Spielstand auf Platz 1 bekommt 2.000.000.000 DM Barvermögen.
+
+<Steps>
+
+1. **Speichern und raus.** Speichere im Spiel auf Platz 1 (*System → Spiel sichern*). Beende dann das Spiel oder lade
+   und speichere zumindest nichts, während du bearbeitest.
+
+2. **Sicherung anlegen.** Kopiere den Ordner `SAV01` aus dem Spielordner (in der Projekteinrichtung:
+   `original\drive_c\INFOGRAM\A4\SAV01`) an einen sicheren Ort.
+
+3. **Spielstand finden.** Alle Spielstände und Karten auflisten:
+
+   ```powershell
+   python original\tools\a4save.py list
+   ```
+
+   Jede Zeile zeigt Platz, Kartenname, Spieldatum und Barvermögen. Prüfe, dass `SAV01` der gemeinte Spielstand ist.
+
+4. **Details ansehen:**
+
+   ```powershell
+   python original\tools\a4save.py show SAV01
+   ```
+
+   Das zeigt die Geldfelder von `AV.DAT` (Barvermögen, AKTIVA, VERBINDLICH, Steuern, Gewinn) in DM.
+
+5. **Barvermögen setzen:**
+
+   ```powershell
+   python original\tools\a4save.py cash SAV01 --set 2000000000
+   ```
+
+   Das Werkzeug antwortet mit altem und neuem Betrag und der geschriebenen Datei. Bei der ersten Änderung behält es
+   außerdem eine Kopie der Originaldatei als `AV.DAT.bak` im selben Ordner. AKTIVA und KAPITAL passt es um denselben
+   Unterschied an, damit die Bilanz stimmig bleibt (das Spiel rechnet sie ohnehin neu).
+
+6. **Im Spiel laden.** Starte das Spiel, *System → Spiel laden*, Platz 1. Öffne das Fenster *Umsatz*: dein
+   Barvermögen zeigt jetzt 2.000.000.000.
+
+</Steps>
+
+## Rückgängig machen
+
+- Kopiere `AV.DAT.bak` im Spielstandordner zurück über `AV.DAT`. Die `.bak`-Datei wird nur bei der **ersten** Änderung
+  geschrieben, enthält also immer den Stand vor deiner ersten Bearbeitung.
+- Oder stelle den in Schritt 2 kopierten Ordner wieder her.
+
+## Gut zu wissen
+
+- Beträge sind in DM wie im Spiel angezeigt; das Werkzeug speichert sie durch 10 geteilt und hält sie zwischen 0 und der
+  Obergrenze des Spiels von 20 Milliarden DM.
+- Bleib unter **19 Milliarden DM**: ab dort startet das Spiel zur nächsten vollen Stunde den Sieg. <Status kind="code" />
+- `rename` ändert den Namen, den eine Karte in *Neues Spiel* zeigt: bis zu 16 Zeichen, Buchstaben, Ziffern, Leerzeichen,
+  Punkt und Bindestrich. Das Werkzeug wandelt Ö in den eigenen
+  [Zeichencode](/open-atrain4/de/how-it-works/texts-and-messages/) des Spiels um; Ä, Ü und ß in Namen besser vermeiden.
+- Spielstände und Karten haben ein Format, also funktionieren dieselben Befehle auch mit Kartenordnern. Das Startkapital
+  eines **neuen Spiels** legt aber das Spiel selbst fest, es wird nicht aus der Karte gelesen. <Status kind="verified" />

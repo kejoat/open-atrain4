@@ -1,0 +1,38 @@
+---
+/* Starlight's footer plus the project disclaimer (license, no affiliation, own copy needed). */
+import Default from '@astrojs/starlight/components/Footer.astro';
+import { page } from '../lib/paths';
+
+const de = Astro.locals.starlightRoute.lang === 'de';
+const about = page(de ? 'de' : 'en', '/reference/about/');
+const license = 'https://github.com/kejoat/open-atrain4/blob/main/LICENSE';
+---
+
+<Default />
+<div class="a4-footnote">
+	{
+		de ? (
+			<>
+				<p>
+					open-atrain4 / OpenA4 ist ein Fanprojekt unter der <a href={license}>GPL-3.0</a>. Nicht mit Artdink
+					oder Infogrames verbunden und nicht von ihnen unterstützt; alle Marken gehören ihren Inhabern.
+				</p>
+				<p>
+					Werkzeuge und Remake brauchen deine eigene Kopie des Originalspiels. Diese Seite enthält keine
+					Spieldaten. <a href={about}>Über das Projekt</a>
+				</p>
+			</>
+		) : (
+			<>
+				<p>
+					open-atrain4 / OpenA4 is a fan project under the <a href={license}>GPL-3.0</a>. Not affiliated with
+					or endorsed by Artdink or Infogrames; all trademarks belong to their owners.
+				</p>
+				<p>
+					The tools and the remake need your own copy of the original game. This site contains no game data.{' '}
+					<a href={about}>About this project</a>
+				</p>
+			</>
+		)
+	}
+</div>

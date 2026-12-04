@@ -1,0 +1,58 @@
+---
+title: Modding overview
+description: What you can change in the original game today with the project's tools, how to set them up, and how to stay safe.
+sidebar:
+  order: 1
+---
+
+import Status from '../../../components/Status.astro';
+import { LinkCard, CardGrid } from '@astrojs/starlight/components';
+
+There are two kinds of modding here:
+
+1. **The original game, today:** small Python tools from this project change a running game, a save file or the
+   game program. All of them were tested in the running game. <Status kind="verified" />
+2. **The remake OpenA4, later:** a real mod system with data packages and Lua scripts. <Status kind="planned" />
+
+<CardGrid>
+	<LinkCard title="Live trainer" href="/open-atrain4/modding/live-trainer/" description="Change cash and the clock while the game runs in DOSBox Staging." />
+	<LinkCard title="Save editor" href="/open-atrain4/modding/save-editor/" description="Example: give yourself money in a save game." />
+	<LinkCard title="EXE patches" href="/open-atrain4/modding/exe-patches/" description="Example: keep the bank open all day, or switch off taxes." />
+	<LinkCard title="Mods in the remake" href="/open-atrain4/modding/remake-mods/" description="Rule options, data mods and Lua scripts: the plan." />
+</CardGrid>
+
+## Before you start
+
+:::caution[Work on your own installed copy and keep backups]
+- Only change an **installed copy** of the game that you own, never the original CD or disks.
+- **Copy the game folder** (or at least the save folder or `_.EXE` you are about to change) before you start.
+- The tools make their own backup on the first change (`.bak` or `.orig`), but a full copy of your own is the
+  safest undo.
+:::
+
+Further points:
+
+- The tools are written for and tested with the **German CD version** (`_.EXE` with 463,185 bytes). The EXE patcher
+  refuses other versions; the other tools may work with other editions but were not tested there.
+- Money amounts are always given in **DM as shown in the game**; the tools convert them to the game's internal units
+  of 10 DM.
+- Changes made with these tools are cheats: fun for experiments, but they change the game's balance.
+
+## Setup
+
+1. **Python 3** (any current version; the tools need no extra packages).
+2. **The tools:** download or clone the repository [kejoat/open-atrain4](https://github.com/kejoat/open-atrain4).
+   They are in the folder `original/tools/`.
+3. **An installed game.** Two ways:
+   - with the project's Windows setup: put an image of your own German CD (Alcohol 120% format, `AIV.mds` +
+     `AIV.mdf`) into `original/cd/` and run `original/Install.ps1` (needs Python 3 and 7-Zip). It installs DOSBox
+     Staging, the game (plus the floppy maps if your floppy copy is in `original/floppy/`) and a ready DOSBox
+     configuration, and applies the two gameplay patches unless you add `-NoPatches`. The tools then find the game
+     automatically.
+   - with your own installation: give the tools the path to your game folder, save folder or `_.EXE` (shown on each
+     page).
+4. **For the live trainer only:** DOSBox Staging with its local web server switched on (see
+   [live trainer](/open-atrain4/modding/live-trainer/)).
+
+All commands on these pages are run from the repository folder. On Linux or macOS use `/` instead of `\` in paths
+and `python3` instead of `python`.

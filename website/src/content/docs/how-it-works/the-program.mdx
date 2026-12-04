@@ -1,0 +1,67 @@
+---
+title: The program behind the game
+description: How the game starts (launcher chain), what kind of DOS program it is, and how its variables sit in memory.
+sidebar:
+  order: 10
+---
+
+import Status from '../../../components/Status.astro';
+
+## The start-up chain
+
+The German CD version starts through a small batch file that calls four programs one after another <Status kind="verified" />:
+
+| Step | Program | What it does |
+| --- | --- | --- |
+| 1 | `___` | language screen with two flags: original English video messages or the German dub |
+| 2 | `__` | launcher: finds the CD, plays the intro video; on the very first start it asks for your name and address (*Identification*, for a 1995 online contest; it is only stored locally) |
+| 3 | `_` | **the game itself** |
+| 4 | `__` again | plays the win or lose video, depending on how the game ended |
+
+The game program reports how it ended through its exit code: **2 = lost, 3 = won**. It understands two command
+line switches: `/C` switches off digitised sound (and frees memory); `/D` with a letter only prints a "debug mode"
+line, there is no hidden cheat mode. <Status kind="verified" />
+
+The CD installer does nothing more than copy one folder of the CD to the hard disk. Maps, videos and music stay on
+the CD.
+
+## What kind of program it is
+
+`_.EXE` is a **16-bit real-mode DOS program** written in Microsoft C, about 460 KB large. It uses **EMS memory**
+(expanded memory) for graphics and map data, because a real-mode program can only address 1 MB directly. Our
+analysis found about 1,000 functions in it. <Status kind="verified" />
+
+- It does **not** hook the timer interrupt and never reprograms the timer chip: the game's
+  [ticks](/open-atrain4/how-it-works/time/) are simply passes of its main loop.
+- The only interrupt handlers it installs are for the Sound Blaster and for mouse movement (cursor drawing).
+- It does read the PC clock, but only for the [random numbers](/open-atrain4/how-it-works/random-numbers/) and to
+  time CD music. <Status kind="code" />
+
+## Variables in memory
+
+Most game variables live in one 64 KB data segment (called **DGROUP**). Its position in memory changes from start to
+start, so our tools first search for it: the segment contains a table of pointers, two of which point back to the
+segment itself, and the date stored in it must be plausible. <Status kind="verified" />
+
+| Offset in DGROUP | Variable |
+| --- | --- |
+| `0x0FAC`, `0x0FAE`, `0x0FB0`, `0x0FB2` | year, month, day, hour |
+| `0x0FB4` | tick within the hour (0–311) |
+| `0x1174` | assets (*AKTIVA*) |
+| `0x1178` | **cash** (*BAR*) |
+| `0x1180` … `0x1190` | land, buildings, vehicles, subsidiaries, shares |
+| `0x1380` | short-term profit |
+| `0x13B0` | liabilities (*VERBINDLICH*) |
+| `0x13B4` | loans |
+| `0x13B8`, `0x13BC` | income tax, wealth tax |
+
+Some values (the office-hours flag of the bank, the tax amount due) live in other segments that the game reaches
+through its pointer table. This map is what the [live trainer](/open-atrain4/modding/live-trainer/) uses.
+
+:::note[Clean room]
+This project publishes facts like addresses, formulas and file layouts in its own words. It never publishes the
+game's code, disassembly listings or extracted game data; those stay on the developer's machine.
+:::
+
+Technical details: [project reference](https://github.com/kejoat/open-atrain4/blob/main/original/README.md),
+[names of functions and variables](https://github.com/kejoat/open-atrain4/blob/main/docs/re/labels.csv).

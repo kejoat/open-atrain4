@@ -1,0 +1,97 @@
+---
+/*
+ * Own diagram: the game's fiscal year (April to March) with the dates of the yearly money events and the
+ * seasons (facts from docs/spec/main-loop.md and original/README.md).
+ */
+const de = Astro.locals.starlightRoute.lang === 'de';
+
+const MONTHS = de
+	? ['Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez', 'Jan', 'Feb', 'Mär']
+	: ['Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb', 'Mar'];
+// season index per month of the fiscal year (code: Mar-Jun 0, Jul-Sep 1, Oct-Nov 2, Dec-Feb 3)
+const SEASON = [0, 0, 0, 1, 1, 1, 2, 2, 3, 3, 3, 0];
+const SEASON_FILL = ['#8fbf7a', '#e0c35a', '#c9814a', '#9bb3d1'];
+const SEASON_NAMES = de ? ['Frühling', 'Sommer', 'Herbst', 'Winter'] : ['spring', 'summer', 'autumn', 'winter'];
+
+const EVENTS = de
+	? [
+			{ m: 0, line1: '1. April, 0 Uhr', line2: 'Jahresabschluss, Steuer festgelegt' },
+			{ m: 2, line1: '1. Juni, 9 Uhr', line2: 'Steuer wird vom BAR abgebucht' },
+			{ m: 3, line1: '1. Juli, 10 Uhr', line2: 'Dividenden für eigene Aktien' },
+		]
+	: [
+			{ m: 0, line1: '1 April, 0:00', line2: 'year end, tax amount fixed' },
+			{ m: 2, line1: '1 June, 9:00', line2: 'tax taken from cash' },
+			{ m: 3, line1: '1 July, 10:00', line2: 'dividends for held shares' },
+		];
+
+const T = de
+	? {
+			title: 'Das Geschäftsjahr im Spiel',
+			desc: 'Zwölf Monate von April bis März mit den Jahreszeiten. Am 1. April wird die Steuer festgelegt, am 1. Juni abgebucht, am 1. Juli gibt es Dividenden. Jeden Monat am 24. um 11 Uhr gibt es 0,1 Prozent Zinsen.',
+			monthly: 'jeden Monat: am 1. Monatsabrechnung, ab dem 20. Bodenbewertung, am 24. um 11 Uhr 0,1 % Zinsen',
+			caption: 'Das Geschäftsjahr beginnt am 1. April. Farben der Jahreszeiten sind frei gewählt.',
+		}
+	: {
+			title: 'The fiscal year in the game',
+			desc: 'Twelve months from April to March with the seasons. On 1 April the tax amount is fixed, on 1 June it is paid, on 1 July dividends arrive. Every month on the 24th at 11:00 cash earns 0.1 percent interest.',
+			monthly: 'every month: day 1 monthly accounts, from day 20 land valuation, day 24 at 11:00 0.1 % interest',
+			caption: 'The fiscal year starts on 1 April. Season colours are freely chosen.',
+		};
+
+const X0 = 10;
+const BOX = 62;
+const W = X0 * 2 + 12 * BOX;
+const H = 190;
+---
+
+<figure class="a4-figure">
+	<div class="a4-scroll">
+		<svg viewBox={`0 0 ${W} ${H}`} role="img" aria-labelledby="yt-title yt-desc" style="min-width: 640px">
+			<title id="yt-title">{T.title}</title>
+			<desc id="yt-desc">{T.desc}</desc>
+			{
+				MONTHS.map((m, i) => (
+					<g>
+						<rect x={X0 + i * BOX} y="8" width={BOX - 2} height="30" fill="var(--a4-panel)" stroke="var(--a4-panel-lo)" />
+						<line x1={X0 + i * BOX + 1} y1="9" x2={X0 + i * BOX + BOX - 3} y2="9" stroke="var(--a4-panel-hi)" />
+						<text x={X0 + i * BOX + (BOX - 2) / 2} y="28" font-size="13" text-anchor="middle" fill="var(--a4-svg-text)">
+							{m}
+						</text>
+						<rect x={X0 + i * BOX} y="42" width={BOX - 2} height="10" fill={SEASON_FILL[SEASON[i]]} />
+					</g>
+				))
+			}
+			{
+				EVENTS.map((e, k) => {
+					const x = X0 + e.m * BOX + 4;
+					const y = 74 + k * 30;
+					return (
+						<g>
+							<line x1={x} y1="52" x2={x} y2={y + 6} stroke="var(--a4-red)" stroke-width="2" />
+							<circle cx={x} cy="52" r="4" fill="var(--a4-red)" />
+							<text x={x + 8} y={y} font-size="12" font-weight="bold" fill="var(--a4-svg-text)">
+								{e.line1}
+							</text>
+							<text x={x + 8} y={y + 14} font-size="12" fill="var(--a4-svg-text)">
+								{e.line2}
+							</text>
+						</g>
+					);
+				})
+			}
+			<text x={X0} y="178" font-size="12" fill="var(--a4-svg-muted)">{T.monthly}</text>
+			{
+				SEASON_NAMES.map((s, i) => (
+					<g>
+						<rect x={W - 330 + i * 82} y="66" width="12" height="10" fill={SEASON_FILL[i]} />
+						<text x={W - 314 + i * 82} y="75" font-size="11" fill="var(--a4-svg-text)">
+							{s}
+						</text>
+					</g>
+				))
+			}
+		</svg>
+	</div>
+	<figcaption>{T.caption}</figcaption>
+</figure>

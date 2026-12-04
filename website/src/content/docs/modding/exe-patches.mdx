@@ -1,0 +1,100 @@
+---
+title: 'Example: bank open all day'
+description: Step by step - patch the game program with a4patch.py so the bank and stock exchange never close, check it, and revert it.
+sidebar:
+  order: 4
+  label: EXE patches (example)
+---
+
+import Status from '../../../components/Status.astro';
+import { Steps } from '@astrojs/starlight/components';
+
+`a4patch.py` changes a few bytes in the game program `_.EXE`. Every patch first checks that the bytes it replaces are
+exactly the original ones, refuses bytes that DOS adjusts when it loads the program, and keeps a copy of the
+untouched program as `_.EXE.orig`. It only accepts the **German CD version** of `_.EXE` (463,185 bytes). <Status kind="verified" />
+
+## The patches
+
+| Patch | Effect | What changes |
+| --- | --- | --- |
+| `bank-open` | bank and stock exchange open around the clock | the hourly clock always reports "office hours" (two bytes) |
+| `no-tax` | the tax due on 1 June is not deducted, and owing more tax than you have no longer ends the game | one jump and one subtraction are skipped |
+
+Both were tested in the running game. Two more patches, `tick-gate` and `rng-gameclock`, exist only for the
+project's comparison tests (they make the game controllable tick by tick and its random numbers reproducible); they
+are never applied unless you name them.
+
+```powershell
+python original\tools\a4patch.py status                 # which patches are applied
+python original\tools\a4patch.py apply bank-open        # apply one patch ('all' = bank-open + no-tax)
+python original\tools\a4patch.py revert bank-open       # restore the original bytes of one patch ('all' = every patch)
+```
+
+Without a path the tool works on the game installed by the project setup. For another installation put the path of
+`_.EXE` first: `python original\tools\a4patch.py C:\GAMES\INFOGRAM\A4\_.EXE status`.
+
+:::note[Project setup]
+`original/Install.ps1` applies `bank-open` and `no-tax` by default. If you installed with it, `status` already shows
+both as `applied`; run the setup with `-NoPatches` to keep the program original.
+:::
+
+## Example: keep the bank open all day
+
+Goal: take out a loan or trade shares at 22:00.
+
+<Steps>
+
+1. **Quit the game.** DOSBox must not be running the game while you change its program file.
+
+2. **Make a backup.** Copy `_.EXE` from the game folder to a safe place. (The tool also creates `_.EXE.orig` next to
+   it on its first change.)
+
+3. **Check the current state:**
+
+   ```powershell
+   python original\tools\a4patch.py status
+   ```
+
+   It lists every patch as `original`, `applied`, `mixed` or `unknown`. `bank-open` should say `original`. If the
+   tool complains about the file size, or a patch shows `unknown`, your `_.EXE` is a different build: stop here.
+
+4. **Apply the patch:**
+
+   ```powershell
+   python original\tools\a4patch.py apply bank-open
+   ```
+
+   The first time it prints `backup: ...\_.EXE.orig`; then `bank-open: applied`.
+
+5. **Try it.** Start the game, load a save and let the clock run to the evening (or set it with the
+   [live trainer](/open-atrain4/modding/live-trainer/): `clock --hour 22`). Click *Bank* at the bottom of the screen:
+   the bank window opens instead of the "closed" message.
+
+</Steps>
+
+## Revert
+
+<Steps>
+
+1. Quit the game.
+
+2. Restore the original bytes:
+
+   ```powershell
+   python original\tools\a4patch.py revert bank-open
+   ```
+
+   `status` now shows `bank-open` as `original` again.
+
+3. Alternatively, copy `_.EXE.orig` (or your own backup) back over `_.EXE`. This undoes **all** patches at once.
+
+</Steps>
+
+## How it works
+
+At every full hour the game sets an "office hours" flag: 0 between 9:00 and 16:59, 1 from 17:00, 2 before 9:00
+(see [taxes and the bank](/open-atrain4/how-it-works/taxes-and-bank/)). Bank and stock exchange only open when it is 0.
+`bank-open` changes the two places that write 1 and 2 so that they write 0 as well. Nothing else in the game changes. <Status kind="verified" />
+
+`no-tax` skips the line that subtracts the tax from your cash on 1 June and the check that would end the game when
+the tax is larger than your cash. The tax is still calculated and shown in the balance sheet. <Status kind="verified" />

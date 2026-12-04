@@ -1,0 +1,66 @@
+---
+title: Editions and their differences
+description: The known editions of A IV Network$ / C.E.O., how to tell them apart, and what really differs between them.
+sidebar:
+  order: 9
+---
+
+import Status from '../../../components/Status.astro';
+
+The game was released in several languages and on CD and floppy disks. All DOS versions share one engine, but they
+are not just translations of each other.
+
+## Known editions
+
+The game program `_.EXE` identifies the build. The SHA-256 hash lets you check which one you own.
+
+| Edition | `_.EXE` size | SHA-256 of `_.EXE` |
+| --- | --- | --- |
+| German CD *A IV Network$* (reference for this project) | 463,185 | `1348329386524602ac2cec1674147d779dcaccf302ac3d82326a8b3b3f8f1ccd` |
+| US CD *C.E.O.* | 463,009 | `3e4e4940a8de484980ac1d9563ebf0eef4d5e1752065ae32735a4f6d896aacdb` |
+| US *C.E.O.* installation with network play files | 463,009 | `b23029eafa9af1f88a773871a10ddf67b59d4f09c5a80d23f420f796a70b3a62` |
+| French CD *L'art supreme c'est le business* | 462,023 | `a90877239e821864256cd589e2f6e99130ee4d47ef705c870753e23296fbca25` |
+| English floppy, build A | 455,937 | `2847dbfca9167ff27339bf242008693651e92b28ee30d578a18c47caff314ea4` |
+| English floppy v1.122 | 455,937 | `ea9e941b34c337b1090dfc01a46c5a60370501ca2a36b99940ca1b5caceb7e14` |
+| German floppy v1.06 | (packed, not compared yet) | |
+
+The Korean *A-Train IV* (1994) is an earlier branch of the engine with other graphics formats; it is only used for
+comparison.
+
+## What differs
+
+All findings in this section come from comparing the files and the program code of the editions side by side.
+They were not yet checked in the running game. <Status kind="code" />
+
+### Money is rebalanced per currency
+
+The code is the same, but money constants are scaled: compared with the German CD (Deutsche Mark), the US version
+uses about **× 2/3** (dollars), the French **× 4** (francs) and the English floppy **× 0.4** (pounds). For example,
+the share price range of 25 … 1525 becomes 16 … 1016 in the US version and 10 … 610 on the English floppy. So each
+edition's economy was tuned for its currency.
+
+### Other differences
+
+| Topic | Difference |
+| --- | --- |
+| holidays | the US and French CDs use other holiday rules than the German CD (and the floppies) |
+| loan limit | "at most 5 loans" exists only in the CD versions |
+| maps | CDs: 10 maps; floppies: 5, including **Como** and **Vancouver**, which no CD has |
+| scenario starts | the German CD's Berlin, Paris and London start differently from the US/French ones |
+| speech | CD versions only, one set per language; the French CD has two sets (addressing a woman or a man) |
+| music | CD audio on the CDs, AdLib/Sound Blaster music on the floppies |
+| news | the CDs show news pictures and video clips; the floppies have many more still pictures instead |
+| floppy extras | a save-game protection code, a "bankrupt" message and extra keyboard events |
+| bug fix | floppy build A and v1.122 differ in one small routine, most likely a bug fix |
+
+About 88 % of the program's functions are unchanged between the German, US and French CDs, and about 66 % between
+the German CD and the English floppy. The core routines (random numbers, daily bookkeeping, balance sheet and taxes,
+main loop) are identical in all CD versions. <Status kind="code" />
+
+## What this means for the remake
+
+OpenA4 uses the **German CD as its reference** and must also work with the English editions. Content of other
+editions (such as the floppy-only maps) can be imported in addition, and rule differences (currency scale, holiday
+calendar, loan limit) are planned as selectable options. <Status kind="planned" />
+
+Technical details: [edition comparison](https://github.com/kejoat/open-atrain4/blob/main/docs/editions.md).

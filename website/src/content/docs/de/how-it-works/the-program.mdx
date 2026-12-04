@@ -1,0 +1,68 @@
+---
+title: Das Programm hinter dem Spiel
+description: Wie das Spiel startet (Startkette), was für ein DOS-Programm es ist und wo seine Variablen im Speicher liegen.
+sidebar:
+  order: 10
+---
+
+import Status from '../../../../components/Status.astro';
+
+## Die Startkette
+
+Die deutsche CD-Fassung startet über eine kleine Batch-Datei, die vier Programme nacheinander aufruft <Status kind="verified" />:
+
+| Schritt | Programm | Was es tut |
+| --- | --- | --- |
+| 1 | `___` | Sprachauswahl mit zwei Flaggen: englische Original-Videobotschaften oder deutsche Synchronisation |
+| 2 | `__` | Starter: findet die CD, spielt das Intro-Video; beim allerersten Start fragt er Name und Adresse ab (*Identifikation*, für ein Online-Gewinnspiel von 1995; wird nur lokal gespeichert) |
+| 3 | `_` | **das eigentliche Spiel** |
+| 4 | wieder `__` | spielt das Sieger- oder Verlierervideo, je nachdem, wie das Spiel endete |
+
+Wie das Spiel geendet hat, meldet das Programm über seinen Exit-Code: **2 = verloren, 3 = gewonnen**. Es kennt zwei
+Schalter in der Befehlszeile: `/C` schaltet den digitalen Klang ab (und spart Speicher); `/D` mit einem Buchstaben gibt
+nur eine Zeile „Debug-Modus“ aus, einen versteckten Cheat-Modus gibt es nicht. <Status kind="verified" />
+
+Das Installationsprogramm der CD kopiert nur einen Ordner der CD auf die Festplatte. Karten, Videos und Musik bleiben
+auf der CD.
+
+## Was für ein Programm es ist
+
+`_.EXE` ist ein **16-Bit-DOS-Programm im Real Mode**, geschrieben in Microsoft C, etwa 460 KB groß. Es nutzt
+**EMS-Speicher** (Expanded Memory) für Grafik- und Kartendaten, weil ein Real-Mode-Programm direkt nur 1 MB ansprechen
+kann. Unsere Analyse hat darin rund 1.000 Funktionen gefunden. <Status kind="verified" />
+
+- Es hängt sich **nicht** in den Timer-Interrupt und programmiert den Timer-Baustein nie um: die
+  [Takte](/open-atrain4/de/how-it-works/time/) des Spiels sind einfach Durchläufe seiner Hauptschleife.
+- Die einzigen Interrupt-Routinen, die es einrichtet, sind für den Sound Blaster und für Mausbewegungen (Zeichnen des
+  Mauszeigers).
+- Die PC-Uhr liest es zwar, aber nur für die [Zufallszahlen](/open-atrain4/de/how-it-works/random-numbers/) und zum
+  Timing der CD-Musik. <Status kind="code" />
+
+## Variablen im Speicher
+
+Die meisten Spielvariablen liegen in einem 64-KB-Datensegment (genannt **DGROUP**). Seine Lage im Speicher ändert sich
+von Start zu Start, deshalb suchen unsere Werkzeuge es zuerst: das Segment enthält eine Zeigertabelle, von der zwei
+Einträge auf das Segment selbst zeigen, und das darin gespeicherte Datum muss plausibel sein. <Status kind="verified" />
+
+| Offset in DGROUP | Variable |
+| --- | --- |
+| `0x0FAC`, `0x0FAE`, `0x0FB0`, `0x0FB2` | Jahr, Monat, Tag, Stunde |
+| `0x0FB4` | Takt innerhalb der Stunde (0–311) |
+| `0x1174` | *AKTIVA* |
+| `0x1178` | **Barvermögen** (*BAR*) |
+| `0x1180` … `0x1190` | Liegenschaften, Bauten, Fahrzeuge, Filialen, Aktien |
+| `0x1380` | kurzfristiger Gewinn |
+| `0x13B0` | *VERBINDLICH* |
+| `0x13B4` | Kredite |
+| `0x13B8`, `0x13BC` | Ertragsteuer, Vermögenssteuer |
+
+Einige Werte (der Geschäftszeit-Merker der Bank, der fällige Steuerbetrag) liegen in anderen Segmenten, die das Spiel
+über seine Zeigertabelle erreicht. Diese Übersicht nutzt der [Live-Trainer](/open-atrain4/de/modding/live-trainer/).
+
+:::note[Clean Room]
+Dieses Projekt veröffentlicht Fakten wie Adressen, Formeln und Dateiaufbauten in eigenen Worten. Es veröffentlicht
+nie den Code des Spiels, Disassembler-Listings oder extrahierte Spieldaten; die bleiben auf dem Rechner des Entwicklers.
+:::
+
+Technische Details: [Projektreferenz](https://github.com/kejoat/open-atrain4/blob/main/original/README.md),
+[Namen von Funktionen und Variablen](https://github.com/kejoat/open-atrain4/blob/main/docs/re/labels.csv).

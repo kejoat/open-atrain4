@@ -1,0 +1,75 @@
+---
+title: Graphics
+description: The game's picture files, palettes, map sprite sheets with TILE.DAT, and bitmap fonts.
+sidebar:
+  order: 7
+---
+
+import Status from '../../../components/Status.astro';
+
+All graphics are 8-bit: one byte per pixel, a number from 0 to 255 that the current
+[palette](/open-atrain4/how-it-works/seasons-day-night/) turns into a colour. The screen is 640 × 480 pixels.
+
+## `.256` pictures
+
+Menus, window backgrounds, portraits and full-screen pictures are `.256` files: a **32-byte header** followed by the
+raw pixels, row by row from top to bottom, without compression. <Status kind="verified" />
+
+| Offset | Content |
+| --- | --- |
+| `0x00` | the file's own name, 12 characters (`NAME    .256`) |
+| `0x18` | flags (meaning unknown) |
+| `0x1A` | height in pixels |
+| `0x1C` | width in pixels |
+| `0x20` | pixels: width × height bytes |
+
+A picture does not say which palette it needs; the game picks one per screen. All 156 pictures of the German CD
+version follow this layout exactly.
+
+Two other picture formats appear: the standard **IFF/LBM** format (two 640 × 480 pictures, apparently for the intro and
+the identification screen) and, on the CD, `.PAL` files next to the newspaper pictures that hold their own palette.
+
+## Map sprites: `T01.X32` … `T08.X32` and `TILE.DAT`
+
+The isometric map is drawn from small sprites stored in eight sheets. Each sheet is just pixels, **32 pixels per
+row**, with up to 64 sprites one after another. A sprite number from 0 to 511 picks the sheet (number ÷ 64) and the
+entry in it (number mod 64). <Status kind="code" />
+
+`TILE.DAT` (4,096 bytes) is the directory of all 512 sprites:
+
+| Offset | Content |
+| --- | --- |
+| `0x000` | 512 × where the sprite starts inside its sheet |
+| `0x800` | 512 × vertical offset when drawing |
+| `0xC00` | 512 × height in rows (0 = empty) |
+
+320 of the 512 numbers are used; no sprite is larger than 32 × 32 pixels. <Status kind="verified" />
+
+A few details from the code <Status kind="code" />:
+
+- Some sprites are **animated**: they switch between four frames driven by a timer.
+- The **zoomed-out view** is not stored separately: the game shrinks each sprite to half size on the fly, taking
+  every second row and column. Where a pixel pair contains a "light" colour (probably lit windows and lamps), the
+  light pixel wins, so lights do not vanish when zooming out.
+- `MT.X32` and `MT.X16` hold 18 masks (triangles, diamond halves), probably for slopes and terrain edges. <Status kind="hypothesis" />
+
+## Fonts
+
+The game uses four small bitmap fonts: two with 8 × 16 pixel characters (a bold and a thin one) and two with
+8 × 8. One bit per pixel; every character is drawn as an opaque cell. <Status kind="code" />
+
+The fonts have **no lower-case letters**: all text is upper case, and the lower-case codes hold special characters
+instead. For German text, `f`, `g` and `h` draw **Ä, Ö, Ü**, and ß is written as `SS`. Other codes hold arrows and
+pictograms that the windows use as icons. <Status kind="verified" />
+
+## Sound, music and video (short)
+
+- **Speech** on the CD versions: about 200 short Creative Voice clips (8-bit, 11 or 22 kHz). Sound effects are
+  Creative Voice files too. <Status kind="verified" />
+- **Music**: CD audio tracks on the CD versions, AdLib/Sound Blaster music on the floppy version.
+- **Videos** (intro, the chairman's video messages, news, win and lose scenes) use a format of their own that is not
+  decoded yet; the remake will skip them at first.
+
+Technical details: [images and sound](https://github.com/kejoat/open-atrain4/blob/main/docs/spec/formats/images-and-sound.md),
+[sprites](https://github.com/kejoat/open-atrain4/blob/main/docs/spec/formats/sprites.md),
+[fonts](https://github.com/kejoat/open-atrain4/blob/main/docs/spec/formats/fonts.md).

@@ -1,0 +1,103 @@
+---
+title: 'Beispiel: Bank rund um die Uhr'
+description: Schritt für Schritt - das Spielprogramm mit a4patch.py so patchen, dass Bank und Börse nie schließen, prüfen und zurücknehmen.
+sidebar:
+  order: 4
+  label: EXE-Patches (Beispiel)
+---
+
+import Status from '../../../../components/Status.astro';
+import { Steps } from '@astrojs/starlight/components';
+
+`a4patch.py` ändert ein paar Bytes im Spielprogramm `_.EXE`. Jeder Patch prüft zuerst, ob die zu ersetzenden Bytes
+genau die originalen sind, lässt Bytes in Ruhe, die DOS beim Laden des Programms anpasst, und behält eine Kopie des
+unveränderten Programms als `_.EXE.orig`. Es akzeptiert nur die `_.EXE` der **deutschen CD-Fassung** (463.185 Byte). <Status kind="verified" />
+
+## Die Patches
+
+| Patch | Wirkung | Was sich ändert |
+| --- | --- | --- |
+| `bank-open` | Bank und Börse rund um die Uhr geöffnet | die stündliche Uhr meldet immer „Geschäftszeit“ (zwei Stellen) |
+| `no-tax` | die am 1. Juni fällige Steuer wird nicht abgebucht, und mehr Steuerschulden als Geld beenden das Spiel nicht mehr | ein Sprung und eine Subtraktion werden übersprungen |
+
+Beide wurden im laufenden Spiel getestet. Zwei weitere Patches, `tick-gate` und `rng-gameclock`, gibt es nur für die
+Vergleichstests des Projekts (sie machen das Spiel Takt für Takt steuerbar und seine Zufallszahlen reproduzierbar); sie
+werden nur angewendet, wenn du sie ausdrücklich nennst.
+
+```powershell
+python original\tools\a4patch.py status                 # welche Patches angewendet sind
+python original\tools\a4patch.py apply bank-open        # einen Patch anwenden ('all' = bank-open + no-tax)
+python original\tools\a4patch.py revert bank-open       # Originalbytes eines Patches zurückschreiben ('all' = alle)
+```
+
+Ohne Pfad arbeitet das Werkzeug mit dem Spiel aus der Projekteinrichtung. Für eine andere Installation schreib den Pfad
+der `_.EXE` an den Anfang: `python original\tools\a4patch.py C:\SPIELE\INFOGRAM\A4\_.EXE status`.
+
+:::note[Projekteinrichtung]
+`original/Install.ps1` wendet `bank-open` und `no-tax` standardmäßig an. Hast du damit installiert, zeigt `status`
+beide schon als `applied`; führe die Einrichtung mit `-NoPatches` aus, um das Programm original zu lassen.
+:::
+
+## Beispiel: Bank rund um die Uhr
+
+Ziel: um 22:00 einen Kredit aufnehmen oder Aktien handeln.
+
+<Steps>
+
+1. **Spiel beenden.** DOSBox darf das Spiel nicht ausführen, während du seine Programmdatei änderst.
+
+2. **Sicherung anlegen.** Kopiere `_.EXE` aus dem Spielordner an einen sicheren Ort. (Das Werkzeug legt bei der
+   ersten Änderung außerdem `_.EXE.orig` daneben an.)
+
+3. **Aktuellen Stand prüfen:**
+
+   ```powershell
+   python original\tools\a4patch.py status
+   ```
+
+   Es listet jeden Patch als `original`, `applied`, `mixed` oder `unknown`. `bank-open` sollte `original` zeigen.
+   Beschwert sich das Werkzeug über die Dateigröße oder zeigt ein Patch `unknown`, ist deine `_.EXE` ein anderer
+   Build: hier aufhören.
+
+4. **Patch anwenden:**
+
+   ```powershell
+   python original\tools\a4patch.py apply bank-open
+   ```
+
+   Beim ersten Mal erscheint `backup: ...\_.EXE.orig`, dann `bank-open: applied`.
+
+5. **Ausprobieren.** Starte das Spiel, lade einen Spielstand und lass die Uhr bis zum Abend laufen (oder stell sie mit
+   dem [Live-Trainer](/open-atrain4/de/modding/live-trainer/): `clock --hour 22`). Klicke unten auf *Bank*: statt der
+   „Geschlossen“-Nachricht öffnet sich das Bankfenster.
+
+</Steps>
+
+## Zurücknehmen
+
+<Steps>
+
+1. Spiel beenden.
+
+2. Originalbytes zurückschreiben:
+
+   ```powershell
+   python original\tools\a4patch.py revert bank-open
+   ```
+
+   `status` zeigt `bank-open` jetzt wieder als `original`.
+
+3. Alternativ `_.EXE.orig` (oder deine eigene Sicherung) zurück über `_.EXE` kopieren. Das nimmt **alle** Patches auf
+   einmal zurück.
+
+</Steps>
+
+## Wie es funktioniert
+
+Zu jeder vollen Stunde setzt das Spiel einen Merker „Geschäftszeit“: 0 zwischen 9:00 und 16:59, 1 ab 17:00, 2 vor 9:00
+(siehe [Steuern und Bank](/open-atrain4/de/how-it-works/taxes-and-bank/)). Bank und Börse öffnen nur bei 0. `bank-open`
+ändert die beiden Stellen, die 1 und 2 schreiben, so dass sie ebenfalls 0 schreiben. Sonst ändert sich nichts am Spiel. <Status kind="verified" />
+
+`no-tax` überspringt die Zeile, die am 1. Juni die Steuer vom Barvermögen abzieht, und die Prüfung, die das Spiel
+beenden würde, wenn die Steuer größer als dein Barvermögen ist. Die Steuer wird weiterhin berechnet und in der Bilanz
+angezeigt. <Status kind="verified" />

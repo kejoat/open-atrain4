@@ -1,0 +1,147 @@
+---
+/*
+ * Own diagram: which of the 8 palette banks the map uses at each hour, per season (facts from
+ * docs/spec/formats/palettes.md), plus the bank's office hours. The colours are an illustrative ramp,
+ * not the game's palettes.
+ */
+const de = Astro.locals.starlightRoute.lang === 'de';
+
+const ROWS = [
+	{ en: 'Spring + summer', de: 'Frühling + Sommer', file: 'PLT1', banks: [7, 0, 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 5, 6, 6] },
+	{ en: 'Autumn', de: 'Herbst', file: 'PLT2', banks: [7, 0, 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 5, 6] },
+	{ en: 'Winter', de: 'Winter', file: 'PLT3', banks: [7, 0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 3, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7] },
+];
+// Illustrative colour per bank: night, dawn, morning, day, afternoon, dusk, evening, late night.
+const FILL = ['#18203a', '#3d4a7a', '#b8956c', '#f1dd9a', '#d99a5a', '#9a5a6a', '#4a3a6a', '#10152a'];
+const INK = ['#fff', '#fff', '#1a1a1a', '#1a1a1a', '#1a1a1a', '#fff', '#fff', '#fff'];
+const BANK_NAMES = de
+	? ['Nacht', 'Dämmerung', 'Morgen', 'Tag', 'Nachmittag', 'Abend', 'Spätabend', 'Mitternacht']
+	: ['night', 'dawn', 'morning', 'daylight', 'afternoon', 'dusk', 'evening', 'midnight'];
+const OPEN = (h: number) => h >= 9 && h <= 16;
+
+const T = de
+	? {
+			title: 'Palettenbank der Karte nach Stunde und Jahreszeit',
+			desc: 'Für jede Stunde von 0 bis 23 Uhr zeigt eine Zelle die Nummer der Palettenbank (0 bis 7). Bank 3 ist Tageslicht, 0 und 7 sind Nacht. Darunter die Öffnungszeit von Bank und Börse, 9 bis 17 Uhr.',
+			hour: 'Uhr',
+			office: 'Bank/Börse offen',
+			caption:
+				'Jede Zelle ist die Nummer der Palettenbank (0–7), die das Spiel zur vollen Stunde lädt. Die Farben sind nur eine Veranschaulichung, nicht die echten Spielfarben.',
+			table: 'Als Tabelle anzeigen',
+		}
+	: {
+			title: 'Map palette bank by hour and season',
+			desc: 'For each hour from 0 to 23 a cell shows the palette bank number (0 to 7). Bank 3 is daylight, 0 and 7 are night. Below: the opening hours of bank and stock exchange, 9:00 to 17:00.',
+			hour: 'hour',
+			office: 'Bank/exchange open',
+			caption:
+				'Each cell is the palette bank number (0–7) the game loads on the full hour. The colours are only an illustration, not the real game colours.',
+			table: 'Show as a table',
+		};
+
+const LABEL_W = 150;
+const CELL = 26;
+const TOP = 22;
+const ROW_H = 28;
+const W = LABEL_W + 24 * CELL + 4;
+const officeY = TOP + ROWS.length * ROW_H + 8;
+const legendY = officeY + ROW_H + 14;
+const H = legendY + 26;
+const hours = Array.from({ length: 24 }, (_, h) => h);
+---
+
+<figure class="a4-figure">
+	<div class="a4-scroll">
+		<svg viewBox={`0 0 ${W} ${H}`} role="img" aria-labelledby="ph-title ph-desc" style="min-width: 640px">
+			<title id="ph-title">{T.title}</title>
+			<desc id="ph-desc">{T.desc}</desc>
+			<text x="4" y="15" font-size="11" fill="var(--a4-svg-muted)">{T.hour}</text>
+			{
+				hours.map((h) => (
+					<text x={LABEL_W + h * CELL + CELL / 2} y="15" font-size="11" text-anchor="middle" fill="var(--a4-svg-muted)">
+						{h}
+					</text>
+				))
+			}
+			{
+				ROWS.map((row, r) => (
+					<g>
+						<text x="4" y={TOP + r * ROW_H + 17} font-size="12" fill="var(--a4-svg-text)">
+							{de ? row.de : row.en}
+						</text>
+						{row.banks.map((b, h) => (
+							<g>
+								<rect
+									x={LABEL_W + h * CELL}
+									y={TOP + r * ROW_H}
+									width={CELL - 2}
+									height={ROW_H - 4}
+									fill={FILL[b]}
+									stroke="var(--a4-svg-line)"
+									stroke-width="0.5"
+								/>
+								<text
+									x={LABEL_W + h * CELL + (CELL - 2) / 2}
+									y={TOP + r * ROW_H + 16}
+									font-size="11"
+									text-anchor="middle"
+									fill={INK[b]}
+								>
+									{b}
+								</text>
+							</g>
+						))}
+					</g>
+				))
+			}
+			<text x="4" y={officeY + 17} font-size="12" fill="var(--a4-svg-text)">{T.office}</text>
+			{
+				hours.map((h) => (
+					<rect
+						x={LABEL_W + h * CELL}
+						y={officeY + 4}
+						width={CELL - 2}
+						height={ROW_H - 12}
+						fill={OPEN(h) ? 'var(--a4-red)' : 'transparent'}
+						stroke="var(--a4-svg-line)"
+						stroke-width="0.5"
+					/>
+				))
+			}
+			{
+				FILL.map((f, b) => (
+					<g>
+						<rect x={4 + b * 87} y={legendY} width="14" height="14" fill={f} stroke="var(--a4-svg-line)" stroke-width="0.5" />
+						<text x={22 + b * 87} y={legendY + 11} font-size="11" fill="var(--a4-svg-text)">
+							{b} {BANK_NAMES[b]}
+						</text>
+					</g>
+				))
+			}
+		</svg>
+	</div>
+	<figcaption>{T.caption}</figcaption>
+	<details>
+		<summary>{T.table}</summary>
+		<table>
+			<thead>
+				<tr>
+					<th>{T.hour}</th>
+					{ROWS.map((row) => <th>{de ? row.de : row.en} ({row.file}.COL)</th>)}
+				</tr>
+			</thead>
+			<tbody>
+				{
+					hours.map((h) => (
+						<tr>
+							<td>{h}</td>
+							{ROWS.map((row) => (
+								<td>{row.banks[h]}</td>
+							))}
+						</tr>
+					))
+				}
+			</tbody>
+		</table>
+	</details>
+</figure>

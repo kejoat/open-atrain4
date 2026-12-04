@@ -1,0 +1,325 @@
+/*
+ * "A4 Networks flair": own styling inspired by mid-90s Japanese train/city simulation UIs
+ * (light grey bevelled panels, thin red frames, cardboard tones, status-bar header).
+ * No game graphics are used: everything here is plain CSS.
+ * Unlayered rules win over Starlight's layered defaults.
+ */
+
+/* ---------- Tokens ---------- */
+
+/* Dark theme (Starlight's default :root) */
+:root {
+	--a4-red: #d9473a;
+	--a4-red-strong: #ff8f80;
+	--a4-panel: #34373f;
+	--a4-panel-hi: #50545e;
+	--a4-panel-lo: #17181c;
+	--a4-card: #3b3428;
+	--a4-card-text: #f1e7d0;
+	--a4-paper: #1c1e23;
+	--a4-title-bar: #3f434c;
+
+	--sl-color-white: #ffffff;
+	--sl-color-gray-1: #f0ede6;
+	--sl-color-gray-2: #d6d2c8;
+	--sl-color-gray-3: #a29d92;
+	--sl-color-gray-4: #6b675f;
+	--sl-color-gray-5: #3c3a36;
+	--sl-color-gray-6: #26272b;
+	--sl-color-black: var(--a4-paper);
+
+	--sl-color-accent-low: #4a1d19;
+	--sl-color-accent: #d9473a;
+	--sl-color-accent-high: #ffb3a8;
+
+	--sl-color-bg-nav: var(--a4-panel);
+	--sl-color-bg-sidebar: #23252a;
+
+	--sl-font: var(--sl-font-system);
+	--a4-font-pixel: 'Pixelify Sans', var(--sl-font-system);
+}
+
+/* Light theme: paper background, grey panels, red frames */
+:root[data-theme='light'] {
+	--a4-red: #b3221a;
+	--a4-red-strong: #8c1710;
+	--a4-panel: #c8c5bd;
+	--a4-panel-hi: #f4f2ec;
+	--a4-panel-lo: #807c73;
+	--a4-card: #dcc79c;
+	--a4-card-text: #2b2216;
+	--a4-paper: #f7f3ea;
+	--a4-title-bar: #d9d6cf;
+
+	--sl-color-white: #15130f;
+	--sl-color-gray-1: #24211c;
+	--sl-color-gray-2: #34302a;
+	--sl-color-gray-3: #555047;
+	--sl-color-gray-4: #7b766c;
+	--sl-color-gray-5: #bdb8ad;
+	--sl-color-gray-6: #e7e2d6;
+	--sl-color-gray-7: #efebe2;
+	--sl-color-black: var(--a4-paper);
+
+	--sl-color-accent-low: #f3d5cf;
+	--sl-color-accent: #b3221a;
+	--sl-color-accent-high: #8c1710;
+	--sl-color-text-accent: #8c1710;
+
+	--sl-color-bg-nav: var(--a4-panel);
+	--sl-color-bg-sidebar: #ece6d8;
+}
+
+/* ---------- Bevel helpers ---------- */
+
+.a4-bevel {
+	background: var(--a4-panel);
+	border: 1px solid var(--a4-panel-lo);
+	box-shadow:
+		inset 1px 1px 0 var(--a4-panel-hi),
+		inset -1px -1px 0 var(--a4-panel-lo);
+}
+
+/* ---------- Header: a status bar ---------- */
+
+header.header {
+	background: linear-gradient(var(--a4-panel-hi) 0 1px, var(--a4-panel) 1px);
+	border-bottom: 3px double var(--a4-red);
+	box-shadow: inset 0 -1px 0 var(--a4-panel-lo);
+}
+
+.site-title {
+	font-family: var(--a4-font-pixel);
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	color: var(--sl-color-white);
+}
+
+.site-title::before {
+	/* small red "signal lamp" in front of the title */
+	content: '';
+	display: inline-block;
+	width: 0.7rem;
+	height: 0.7rem;
+	margin-inline-end: 0.5rem;
+	background: var(--a4-red);
+	border: 1px solid var(--a4-panel-lo);
+	box-shadow: inset 1px 1px 0 rgb(255 255 255 / 0.45);
+}
+
+/* Search button styled like a sunken input field */
+site-search button[data-open-modal] {
+	background: var(--a4-paper);
+	border: 1px solid var(--a4-panel-lo);
+	border-radius: 0;
+	box-shadow: inset 1px 1px 0 var(--a4-panel-lo);
+}
+
+/* ---------- Sidebar ---------- */
+
+.sidebar-pane {
+	border-inline-end: 1px solid var(--sl-color-gray-5);
+}
+
+.sidebar-content .group-label .large {
+	font-family: var(--a4-font-pixel);
+	font-weight: 500;
+	letter-spacing: 0.03em;
+}
+
+.sidebar-content details > summary {
+	border-inline-start: 3px solid var(--a4-red);
+	padding-inline-start: 0.4rem;
+}
+
+.sidebar-content a[aria-current='page'],
+.sidebar-content a[aria-current='page']:hover,
+.sidebar-content a[aria-current='page']:focus {
+	background: var(--a4-card);
+	color: var(--a4-card-text);
+	border-radius: 0;
+	box-shadow:
+		inset 1px 1px 0 rgb(0 0 0 / 0.25),
+		inset -1px -1px 0 rgb(255 255 255 / 0.35);
+}
+
+/* ---------- Headings ---------- */
+
+.sl-markdown-content :is(h1, h2, h3),
+h1#_top,
+.hero h1 {
+	font-family: var(--a4-font-pixel);
+	font-weight: 500;
+	letter-spacing: 0.02em;
+}
+
+/* h2 = window title bar: grey bevel with a red frame */
+.sl-markdown-content h2 {
+	font-size: var(--sl-text-2xl);
+	padding: 0.2rem 0.6rem;
+	background: var(--a4-title-bar);
+	border: 1px solid var(--a4-red);
+	box-shadow:
+		inset 1px 1px 0 var(--a4-panel-hi),
+		inset -1px -1px 0 var(--a4-panel-lo);
+}
+
+.sl-markdown-content h3 {
+	border-bottom: 1px solid var(--a4-red);
+	padding-bottom: 0.15rem;
+}
+
+/* ---------- Tables: thin red frame, grey header row ---------- */
+
+/* Starlight makes tables scrollable blocks; shrink the block to the table so the frame fits it. */
+.sl-markdown-content table {
+	width: max-content;
+	max-width: 100%;
+	border: 1px solid var(--a4-red);
+	border-collapse: collapse;
+}
+
+.sl-markdown-content :is(th, td):first-child {
+	padding-inline-start: 0.6rem;
+}
+
+.sl-markdown-content :is(th, td):last-child {
+	padding-inline-end: 0.6rem;
+}
+
+.sl-markdown-content th {
+	background: var(--a4-title-bar);
+	box-shadow: inset 1px 1px 0 var(--a4-panel-hi);
+}
+
+.sl-markdown-content :is(th, td) {
+	border: 1px solid var(--sl-color-gray-5);
+}
+
+/* ---------- Buttons: bevelled grey ---------- */
+
+.sl-link-button,
+.a4-button {
+	border-radius: 0 !important;
+	font-family: var(--a4-font-pixel);
+	font-weight: 500;
+	letter-spacing: 0.03em;
+	color: var(--sl-color-white) !important;
+	background: var(--a4-panel) !important;
+	border: 1px solid var(--a4-panel-lo) !important;
+	box-shadow:
+		inset 2px 2px 0 var(--a4-panel-hi),
+		inset -2px -2px 0 var(--a4-panel-lo);
+}
+
+.sl-link-button.primary {
+	border-color: var(--a4-red) !important;
+	outline: 1px solid var(--a4-red);
+	outline-offset: 2px;
+}
+
+.sl-link-button:hover,
+.a4-button:hover {
+	filter: brightness(1.06);
+}
+
+.sl-link-button:active,
+.a4-button:active {
+	box-shadow:
+		inset 2px 2px 0 var(--a4-panel-lo),
+		inset -2px -2px 0 var(--a4-panel-hi);
+}
+
+/* ---------- Cards and asides: panels ---------- */
+
+.card {
+	border-radius: 0 !important;
+	border: 1px solid var(--a4-panel-lo) !important;
+	background: var(--a4-paper) !important;
+	box-shadow:
+		inset 0 3px 0 var(--a4-red),
+		2px 2px 0 var(--a4-panel-lo);
+}
+
+.card .title {
+	font-family: var(--a4-font-pixel);
+	font-weight: 500;
+}
+
+.starlight-aside {
+	border-radius: 0;
+	box-shadow: 2px 2px 0 var(--a4-panel-lo);
+}
+
+/* ---------- Hero (home page) ---------- */
+
+.hero {
+	position: relative;
+}
+
+.hero .tagline {
+	color: var(--sl-color-gray-2);
+}
+
+/* ---------- Code ---------- */
+
+.expressive-code .frame {
+	box-shadow: 2px 2px 0 var(--a4-panel-lo) !important;
+}
+
+/* ---------- Footer note (components/Footer.astro) ---------- */
+
+.a4-footnote {
+	margin-top: 2rem;
+	padding: 0.75rem 1rem;
+	font-size: var(--sl-text-xs);
+	color: var(--sl-color-gray-2);
+	background: var(--sl-color-gray-6);
+	border: 1px solid var(--a4-red);
+	box-shadow:
+		inset 1px 1px 0 var(--a4-panel-hi),
+		inset -1px -1px 0 var(--a4-panel-lo);
+}
+
+.a4-footnote p {
+	margin: 0.25rem 0;
+}
+
+/* ---------- Diagrams (own SVG components) ---------- */
+
+.a4-figure {
+	margin-block: 1.5rem;
+	padding: 0.75rem;
+	background: var(--sl-color-gray-6);
+	border: 1px solid var(--a4-red);
+	box-shadow: 2px 2px 0 var(--a4-panel-lo);
+}
+
+.a4-figure figcaption {
+	margin-top: 0.5rem;
+	font-size: var(--sl-text-sm);
+	color: var(--sl-color-gray-2);
+}
+
+.a4-figure .a4-scroll {
+	overflow-x: auto;
+}
+
+.a4-figure svg {
+	display: block;
+	width: 100%;
+	height: auto;
+	font-family: var(--sl-font-system);
+}
+
+.a4-figure details {
+	margin-top: 0.5rem;
+	font-size: var(--sl-text-sm);
+}
+
+/* SVG colours follow the theme */
+.a4-figure {
+	--a4-svg-text: var(--sl-color-gray-1);
+	--a4-svg-muted: var(--sl-color-gray-3);
+	--a4-svg-line: var(--sl-color-gray-4);
+}

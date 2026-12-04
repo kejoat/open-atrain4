@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" shape-rendering="crispEdges">
+  <!-- own icon: bevelled grey tile with a red frame and a stretch of track -->
+  <rect width="32" height="32" fill="#b3221a"/>
+  <rect x="2" y="2" width="28" height="28" fill="#c8c5bd"/>
+  <rect x="2" y="2" width="28" height="2" fill="#f4f2ec"/>
+  <rect x="2" y="2" width="2" height="28" fill="#f4f2ec"/>
+  <rect x="2" y="28" width="28" height="2" fill="#807c73"/>
+  <rect x="28" y="2" width="2" height="28" fill="#807c73"/>
+  <g fill="#6b4a2a">
+    <rect x="7" y="8" width="18" height="2"/>
+    <rect x="7" y="13" width="18" height="2"/>
+    <rect x="7" y="18" width="18" height="2"/>
+    <rect x="7" y="23" width="18" height="2"/>
+  </g>
+  <g fill="#2a2a2a">
+    <rect x="10" y="6" width="2" height="21"/>
+    <rect x="20" y="6" width="2" height="21"/>
+  </g>
+</svg>

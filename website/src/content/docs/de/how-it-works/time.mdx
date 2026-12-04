@@ -1,0 +1,92 @@
+---
+title: Zeit und Simulationstakt
+description: Wie das Spiel die Zeit misst - 312 Takte pro Stunde, was die Spielgeschwindigkeit wirklich tut und welche Fenster die Uhr anhalten.
+sidebar:
+  order: 1
+---
+
+import Status from '../../../../components/Status.astro';
+import TickHour from '../../../../components/TickHour.astro';
+
+Das Spiel hat keinen Zeitgeber, der sagt „eine Sekunde ist vergangen“. Stattdessen wiederholt es eine große Schleife,
+so schnell der Rechner kann. **Ein Durchlauf dieser Schleife ist ein Takt**, und die ganze Simulation läuft in Takten
+voran.
+
+## 312 Takte sind eine Stunde
+
+Ein Zähler im Spiel läuft von 0 bis 311. Wenn er überläuft, rückt die Uhr eine Stunde vor. Also
+
+- **312 Takte = 1 Spielstunde**,
+- **7.488 Takte = 1 Spieltag**. <Status kind="verified" />
+
+Geprüft haben wir das mit einem kleinen Test-Patch, mit dem ein Skript das Spiel Takt für Takt weiterlaufen lässt:
+genau 312 Takte brachten die Uhr von 0:00 auf 1:00, genau 7.488 Takte um genau einen Tag weiter.
+
+<TickHour />
+
+In jedem Takt erledigt das Spiel seine Arbeit in fester Reihenfolge <Status kind="code" />:
+
+1. ein Maus- oder Tastaturereignis lesen und die Kartenansicht bedienen,
+2. kurz warten (das ist die Spielgeschwindigkeit, siehe unten),
+3. den angeklickten Befehl ausführen (Menüs, Bauwerkzeuge, Knöpfe unten),
+4. die Uhr um einen Takt weiterstellen; bei einer neuen Stunde: die Tag-und-Nacht-Farben setzen und die
+   **Stundenaufgaben** erledigen,
+5. **ein Fahrzeug** bewegen: das Spiel hat 52 Fahrzeugplätze und bewegt sie reihum, einen pro Takt, also jedes Fahrzeug
+   6-mal pro Spielstunde,
+6. alle 78 Takte: die **Stadt wachsen** lassen, rund um einen Entwicklungsort,
+7. zu Beginn jeder Stunde: auf **Sieg oder Niederlage** prüfen.
+
+## Was wann passiert
+
+| Wann | Was das Spiel tut |
+| --- | --- |
+| jeder Takt | ein Fahrzeug fährt, lädt und entlädt; Einnahmen und Kosten werden gebucht |
+| 4-mal pro Stunde | Stadtwachstum (mit Zufallszahlen) |
+| jede volle Stunde | Uhr in der Statusleiste, Tag-und-Nacht-Palette, Bodenbewertung (ab dem 20.), einige Kartenfelder und Stadtblöcke werden aktualisiert |
+| 0:00 | Tageswechsel; montags laufen die Wochenaufgaben (Aktienvolumen, Nachrichten) |
+| 4:00 an Werktagen | neue Aktienkurse |
+| 9:00 – 17:00 | Bank und Börse haben geöffnet |
+| montags 10:00 | eventuell ein zufälliges Börsenereignis |
+| 22:00 | der Konjunkturindex kann sich verschieben |
+
+Alle Zeilen sind <Status kind="code" />, sofern eine Seite nichts anderes sagt. Details:
+[Steuern und Bank](/open-atrain4/de/how-it-works/taxes-and-bank/), [Geld](/open-atrain4/de/how-it-works/money/).
+
+## Der Kalender
+
+- Die Woche läuft von Montag bis Sonntag; Wochentag 0 ist Montag. <Status kind="verified" />
+- Die Monate haben ihre übliche Länge; der Februar hat 29 Tage, wenn die Jahreszahl durch 4 teilbar ist (ohne
+  Jahrhundertregel). Die Jahre zählen ab „J 001“. <Status kind="code" />
+- Wenn der Jahreszähler über 999 hinausginge, endet das Spiel. <Status kind="code" />
+- An Feiertagen und Wochenenden bleiben Bank und Börse geschlossen. Die deutsche, die US- und die französische
+  CD-Fassung haben unterschiedliche Feiertagsregeln.
+
+## Die Spielgeschwindigkeit ändert das Spiel nicht
+
+Der Regler *System → Spieltakt* setzt einen Wert von 0 bis 80. Er lässt die Schleife in jedem Takt nur **warten**:
+`(80 − Tempo) × 1000` leere Prozessorschleifen, die übersprungen werden, solange du klickst oder tippst. Bei
+Höchstgeschwindigkeit wird gar nicht gewartet. <Status kind="code" />
+
+Das Tempo ändert also nur, **wie viele Takte pro echter Sekunde vergehen**, nicht was in einem Takt passiert. Ein Spiel
+auf voller Geschwindigkeit hat genau dieselbe Simulation wie ein langsam gespieltes. (Weil die Wartezeit in
+Prozessorbefehlen gezählt wird, hängt das echte Tempo auch davon ab, wie schnell der PC oder die DOSBox-Emulation ist.)
+In unserem Testaufbau lief das Spiel bei Tempo 0 mit etwa 44 Takten pro Sekunde, bei Tempo 40 mit etwa 88. <Status kind="verified" />
+
+Der **Schnelllauf** (Sanduhr-Symbol) stellt das Tempo auf das Maximum, bis du ihn beendest; währenddessen kannst du
+keine Befehle geben.
+
+## Fenster, die die Uhr anhalten
+
+Solange ein Fenster wie eine Nachricht, das *System*-Menü oder das *Focus*-Titelblatt offen ist, läuft dessen eigene
+Eingabeschleife **innerhalb eines einzigen Takts**: die Simulation steht, bis du es schließt. <Status kind="verified" />
+
+Laut Handbuch halten diese die Uhr an: das *System*-Menü, die zehn Untermenüs des Menüs für Züge und Busse,
+*Bericht*, *Filialen*, *Wachstum*, *Börse* und *Bank*. Das Fenster *Umsatz* und die Menüleiste für Züge und Busse
+selbst halten sie **nicht** an. <Status kind="manual" />
+
+:::tip
+Nachrichten erscheinen oft und halten das Spiel an, bis du sie wegklickst. Wenn die Uhr „hängt“, such nach einer
+offenen Nachricht.
+:::
+
+Technische Details: [Spezifikation der Hauptschleife](https://github.com/kejoat/open-atrain4/blob/main/docs/spec/main-loop.md).

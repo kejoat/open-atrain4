@@ -1,0 +1,66 @@
+---
+title: Zufallszahlen
+description: Wo das Spiel würfelt, warum zwei gleiche Spiele trotzdem anders verlaufen und wie das Remake damit umgeht.
+sidebar:
+  order: 4
+---
+
+import Status from '../../../../components/Status.astro';
+
+## Eine Würfelroutine für alles
+
+Das Spiel hat genau **eine** Stelle, die Zufallszahlen erzeugt. Jede zufällige Entscheidung läuft darüber: auf welchem
+Grundstück die Stadt als Nächstes baut, wie sich Aktienkurse bewegen, welche Nachricht erscheint und die zufällige
+Einrichtung eines neuen Spiels. <Status kind="code" />
+
+**Nicht** zufällig sind: Fahrzeugbewegung, Einnahmen und Kosten, Buchhaltung, Steuern und Kredite. Sie folgen festen
+Regeln.
+
+## Wie eine Zufallszahl entsteht
+
+Die Routine mischt drei Zutaten:
+
+1. **Einen klassischen Pseudozufallsgenerator** (den aus dem Microsoft-C-Compiler jener Zeit). Er startet immer mit
+   demselben Startwert und wird nie neu gesetzt; für sich allein würde er also in jedem Spiel dieselbe Folge liefern. <Status kind="verified" />
+2. **Einen Zähler bestimmter Aktionen**, der im Schnelllauf und bei Bauaktionen wächst.
+3. **Die Uhr des PCs:** die Zahl der Timer-Ticks (18,2 pro Sekunde) seit dem Spielstart.
+
+Für eine Zahl zwischen `lo` und `hi` (ohne `hi`) lautet das Ergebnis
+
+```
+lo + | (Zähler mod 100) + (Generator mod 100) + Timer-Ticks | mod (hi − lo)
+```
+
+## Warum zwei gleiche Spiele verschieden verlaufen
+
+Weil die PC-Uhr in jeden Wurf eingeht, **hängt das Ergebnis von der echten Zeit ab**: wie schnell dein PC oder DOSBox
+läuft, wie lange du auf ein Menü geschaut hast, welche Spielgeschwindigkeit du gewählt hast. Zwei Durchläufe mit genau
+denselben Klicks bekommen andere Aktienkurse und anderes Stadtwachstum. <Status kind="verified" />
+
+Getestet haben wir das mit dem Takt-für-Takt-Test-Patch: zwei gleiche Durchläufe unterschieden sich nach einem Spieltag
+bei den Aktienkursen und im Zustand des Generators, während alles Nicht-Zufällige (Fahrzeuge, Uhr, Konten) gleich war.
+
+Der Generator selbst bleibt vorhersagbar: direkt nach dem Start eines neuen Spiels war er etwa 18.800 Schritte von
+seinem festen Startwert entfernt, und ein normaler Spieltag zieht rund tausend Zufallszahlen.
+
+## Wo Zufall verwendet wird
+
+| Bereich | Wann | Beispiele |
+| --- | --- | --- |
+| Stadtwachstum | 4-mal pro Spielstunde | wo die Stadt als Nächstes baut, welches Gebäude, welche Variante |
+| Aktienkurse | 4:00 an Werktagen | Wechsel des Markttrends, Kursbewegung je Unternehmen |
+| Börsenereignisse | montags 10:00, wöchentlich | zufälliges Marktereignis, handelbares Volumen (4–10 %) |
+| Konjunkturindex | täglich 22:00 | eine langsame zufällige Drift |
+| Nachrichten und Ereignisse | wöchentlich | welche Nachricht oder welches Ereignis, abhängig von deinem Vermögen |
+| neues Spiel | einmal | zufällige Anfangsverteilung |
+
+<Status kind="code" />
+
+## Was das Remake macht
+
+OpenA4 nutzt dieselbe Formel, ersetzt aber die PC-Uhr durch einen **Zähler, der mit dem Spiel läuft**. Zufällige
+Ereignisse behalten den Charakter des Originals, während Spielstände, Wiederholungen und Fehlerberichte
+reproduzierbar werden. Das echte Echtzeit-Verhalten des Originals soll als Option wählbar sein. Für direkte
+Vergleiche wird das Original genauso gepatcht (Test-Patch `rng-gameclock`). <Status kind="planned" />
+
+Technische Details: [Spezifikation der Zufallszahlen](https://github.com/kejoat/open-atrain4/blob/main/docs/spec/rng.md).

@@ -1,0 +1,72 @@
+---
+title: Live-Trainer
+description: Barvermögen ändern, ein Monatsgeld einrichten oder die Uhr stellen, während das Spiel in DOSBox Staging läuft, mit a4trainer.py.
+sidebar:
+  order: 2
+---
+
+import Status from '../../../../components/Status.astro';
+
+`a4trainer.py` ändert das Spiel **während es läuft**. Es spricht mit dem kleinen Webserver von DOSBox Staging, der den
+Speicher des emulierten PCs lesen und schreiben kann, findet dort die
+[Variablen](/open-atrain4/de/how-it-works/the-program/#variablen-im-speicher) des Spiels und ändert sie. Ein anderes
+Cheat-Programm ist nicht nötig. <Status kind="verified" />
+
+## Den Webserver von DOSBox Staging einschalten
+
+Ergänze deine DOSBox-Staging-Konfiguration um diesen Abschnitt (die Projektdatei `original/dosbox-a4.conf` hat ihn
+schon):
+
+```ini
+[webserver]
+webserver_enabled = on
+webserver_bind_address = 127.0.0.1
+webserver_port = 8086
+```
+
+Der Server lauscht nur auf deinem eigenen PC (`127.0.0.1`). Lass es so: er erlaubt vollen Zugriff auf den emulierten
+Speicher.
+
+## Befehle
+
+```powershell
+python original\tools\a4trainer.py status                       # Datum, Barvermögen und Bilanz
+python original\tools\a4trainer.py cash --set 5000000000          # Barvermögen = 5 Milliarden DM
+python original\tools\a4trainer.py cash --add 100000000           # + 100 Millionen DM
+python original\tools\a4trainer.py stipend 50000000               # + 50 Millionen DM in jedem Spielmonat
+python original\tools\a4trainer.py stipend 0 --floor 100000000    # Barvermögen nie unter 100 Millionen DM
+python original\tools\a4trainer.py clock --hour 22                # Uhr stellen (auch --day, --month, --year)
+```
+
+- Beträge sind DM wie im Spiel angezeigt. Das Barvermögen ist wie im Spiel selbst bei 20 Milliarden DM gedeckelt.
+- `stipend` läuft, bis du **Strg + C** drückst, und arbeitet auch weiter, wenn du einen anderen Spielstand lädst.
+
+## Beispiel: schnell mehr Geld
+
+1. Starte das Spiel in DOSBox Staging und lade einen Spielstand. Warte, bis die Karte zu sehen ist (während ein
+   Spielstand lädt, findet der Trainer die Variablen eventuell noch nicht; einfach noch einmal versuchen).
+2. Prüfe, ob der Trainer das Spiel findet:
+
+   ```powershell
+   python original\tools\a4trainer.py status
+   ```
+
+   Er zeigt Spieldatum, Barvermögen und Bilanz.
+3. Geld hinzufügen:
+
+   ```powershell
+   python original\tools\a4trainer.py cash --add 500000000
+   ```
+
+4. Öffne im Spiel das Fenster *Umsatz*: der neue Betrag steht dort. Falls der *Bericht* offen war, schließ ihn und öffne
+   ihn neu; er zeigt die Werte vom Moment des Öffnens.
+
+:::caution
+Bleib deutlich unter **19 Milliarden DM**: das Spiel prüft dein Barvermögen zu jeder vollen Stunde und startet ab 19
+Milliarden den Sieg. <Status kind="code" />
+:::
+
+:::tip[DOSBox muss einmal im Vordergrund gewesen sein]
+Wurde DOSBox im Hintergrund gestartet oder ist es minimiert, kann es hängen, und der Webserver beantwortet jede Anfrage
+mit einer Zeitüberschreitung. Hol das DOSBox-Fenster einmal nach vorn, dann funktioniert der Trainer.
+:::
