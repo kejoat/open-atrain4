@@ -51,6 +51,25 @@ value and three neighbours, depending on whether the row is even or odd).
   sprite and the track/road sprite of that level; sprite ids below 2 are shifted by `DS:0x0EE2` (season-dependent
   ground, *hypothesis*); several special cases (ids 0x34/0x35, 0x36, levels below 3) are still open.
 
+## Sprite selection and camera *(code, data)*
+
+- Underground sprites: `0x36` (soil, levels 0–2 under normal ground) is not drawn in the normal view; `0x34`/`0x35`
+  are water surfaces (special handling with the underground view).
+- Before drawing, `152e:2a00` replaces some ids by a variant chosen from the cell's surroundings: ids `0xA8`–`0xBF`
+  (per-id mode table at `DS:0x35DC`: mode 1 → `152e:2bb0` with `id − 0xB2`, mode 2 → `152e:2b36` with the level and
+  `id − 0xA8`) and ids `0x30`–`0x32` (`152e:2bb0` with 0x1E). This is how fields, roads and some buildings get their
+  joined-up look. Rules of `2bb0`/`2b36`: open.
+- Further id tables are loaded with `TILE.DAT` (`1177:25e6`: `TV.DAT`, `WIDE.DAT`, `HENKOU.DAT`); their role in the
+  sprite choice is open (*hypothesis*: building variants; a test render of Berlin shows houses where the game shows
+  office towers).
+- Camera *(verified in memory, Berlin at the start)*: the game keeps two map windows; window `w` has its top-left
+  cell at `DGROUP:0x0E94 + 2w` / `0x0E98 + 2w`, zoom `0x0ECA + 2w`, deepest level `0x0ED4 + 2w`. The main view's
+  screen origin is (32, 16) (`[seg 0x6274]:0xA0CC` x, `0xA0CA` y; the segment comes from `DGROUP:0x6274`). At the start
+  of Berlin window 0 shows cell (8, 0); a test render from that position matches the capture's layout (river,
+  bridges, empty area).
+- The map layers live in EMS: at the start of Berlin `MB` is mapped at `E000:0000`, `MR` at `E400:0000`, `MH` at
+  `EC00:0000` (the far pointers above); they equal the map files except for the game's own changes *(verified)*.
+
 ## Terrain *(code, in progress)*
 
 The ground surface and its side walls are drawn procedurally from the four corner heights (`31c9:014a`, half size
