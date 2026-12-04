@@ -25,8 +25,8 @@ for each currency, not just relabelled. See [editions](/open-atrain4/how-it-work
 
 ## The cash cap: 20 billion
 
-Cash can never go above **2,000,000,000 units = 20 billion DM**: at the start of every game hour the game cuts
-anything above that. <Status kind="verified" />
+Cash can never go above **2,000,000,000 units = 20 billion DM**: income and expense bookings stop at that value.
+<Status kind="code" /> In practice you never get there, because the game is won at 19 billion DM first (see below).
 
 Along the way the game congratulates you with milestone messages when your capital passes certain amounts (one,
 two, ... billion). <Status kind="code" />
@@ -37,14 +37,16 @@ At the start of every game hour the game checks <Status kind="code" />:
 
 - **Cash of 19 billion DM or more** starts the win sequence (in the CD version: the win video).
 - **Cash of zero or less** starts the loss sequence: bankruptcy.
-- **Year 999 passed:** the game also ends.
+- **Year 1000 reached** (after year 999): the game also ends as a loss.
 
-The manual adds two more ways to go bankrupt: a **loan payment** or a **tax payment** that your cash cannot cover. <Status kind="manual" /> The program's exit code tells the launcher which video to play: 2 = lost, 3 = won.
+The manual names a **loan payment** or a **tax payment** that your cash cannot cover as ways to go bankrupt. In the
+code both payments are simply subtracted from cash; if cash is then zero or less, the bankruptcy check above fires
+within the same game hour. <Status kind="code" /> The program's exit code tells the launcher which video to play: 2 = lost, 3 = won.
 
 ## The balance sheet
 
-The *Report* window (German: *Bericht*) shows the company's balance sheet. The game recomputes it about once a
-month. <Status kind="verified" />
+The *Report* window (German: *Bericht*) shows the company's balance sheet. The game recomputes it every night at
+0:00; the window shows the values of the last recompute. <Status kind="verified" />
 
 | Group | German | What it contains |
 | --- | --- | --- |
@@ -74,8 +76,9 @@ report windows, and the tax amount for the year is fixed. <Status kind="code" />
 - **Every month on day 1:** monthly income for buildings and assets is booked and the monthly accounts roll over.
 - **From day 20:** land is re-valued, one map row per game hour (128 rows); after the last row the land value in
   the balance sheet is replaced.
-- **Every month on day 24 at 11:00:** cash grows by one thousandth of the cash at the start of the period. The
-  manual calls this **0.1 % interest per month** on money in the bank. <Status kind="code" /> <Status kind="manual" />
+- **Every month on day 24 at 11:00:** cash grows by one thousandth (0.1 %) of the **lowest cash seen at midnight**
+  since the previous payment. The manual calls this 0.1 % interest per month on money in the bank.
+  <Status kind="verified" /> <Status kind="manual" />
 - **1 July:** dividends for shares you hold. <Status kind="manual" />
 
 The first two points are read from the code; what exactly each booking means is partly our interpretation.
@@ -84,5 +87,6 @@ Taxes and loans have their own page: [taxes and the bank](/open-atrain4/how-it-w
 
 ## A new game
 
-When you start a new game, the **starting cash comes from the game itself**, not from the map file: for example
-125,442,650 DM on the Como map. <Status kind="verified" />
+When you start a new game, the **starting cash comes from the game itself**, not from the map file: always
+**125,000,000 DM** (12,500,000 units). The map's share capital and loans are divided by 4. The first day's bookings
+come on top (Como was seen at 125,442,650 DM). <Status kind="code" />

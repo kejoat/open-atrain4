@@ -26,8 +26,9 @@ wurde für jede Währung neu abgestimmt, nicht nur umbenannt. Siehe [Fassungen](
 
 ## Die Obergrenze: 20 Milliarden
 
-Das Barvermögen kann nie über **2.000.000.000 Einheiten = 20 Milliarden DM** steigen: zu Beginn jeder Spielstunde
-schneidet das Spiel alles darüber ab. <Status kind="verified" />
+Das Barvermögen kann nie über **2.000.000.000 Einheiten = 20 Milliarden DM** steigen: Ein- und Ausgabenbuchungen
+enden bei diesem Wert. <Status kind="code" /> In der Praxis erreichst du ihn nie, weil das Spiel schon bei 19
+Milliarden DM gewonnen ist (siehe unten).
 
 Unterwegs gratuliert das Spiel mit Meilenstein-Nachrichten, wenn dein Kapital bestimmte Beträge überschreitet (eine,
 zwei, … Milliarden). <Status kind="code" />
@@ -38,15 +39,16 @@ Zu Beginn jeder Spielstunde prüft das Spiel <Status kind="code" />:
 
 - **Barvermögen ab 19 Milliarden DM** startet den Sieg (in der CD-Fassung: das Siegervideo).
 - **Barvermögen von null oder weniger** startet die Niederlage: Konkurs.
-- **Jahr 999 überschritten:** das Spiel endet ebenfalls.
+- **Jahr 1000 erreicht** (nach Jahr 999): das Spiel endet ebenfalls als Niederlage.
 
-Das Handbuch nennt zwei weitere Wege in den Konkurs: eine **Kreditrate** oder eine **Steuerzahlung**, die dein
-Barvermögen nicht deckt. <Status kind="manual" /> Über seinen Exit-Code sagt das Programm dem Starter, welches Video
+Das Handbuch nennt eine **Kreditrückzahlung** oder eine **Steuerzahlung**, die dein Barvermögen nicht deckt, als Wege
+in den Konkurs. Im Code werden beide einfach vom Barvermögen abgezogen; ist es danach null oder weniger, greift die
+Konkursprüfung oben noch in derselben Spielstunde. <Status kind="code" /> Über seinen Exit-Code sagt das Programm dem Starter, welches Video
 er zeigen soll: 2 = verloren, 3 = gewonnen.
 
 ## Die Bilanz
 
-Das Fenster *Bericht* zeigt die Bilanz des Konzerns. Das Spiel rechnet sie etwa einmal im Monat neu. <Status kind="verified" />
+Das Fenster *Bericht* zeigt die Bilanz des Konzerns. Das Spiel rechnet sie jede Nacht um 0:00 neu; das Fenster zeigt die Werte der letzten Berechnung. <Status kind="verified" />
 
 | Gruppe | Englisch (C.E.O.) | Inhalt |
 | --- | --- | --- |
@@ -76,8 +78,9 @@ Fenster mit dem Jahresbericht, und der Steuerbetrag des Jahres wird festgelegt. 
 - **Jeden Monat am 1.:** die Monatseinnahmen aus Gebäuden und Vermögen werden gebucht, die Monatskonten abgeschlossen.
 - **Ab dem 20.:** Land wird neu bewertet, eine Kartenzeile pro Spielstunde (128 Zeilen); nach der letzten Zeile
   ersetzt das Spiel den Bodenwert in der Bilanz.
-- **Jeden Monat am 24. um 11:00:** das Barvermögen wächst um ein Tausendstel des Barvermögens zu Periodenbeginn. Das
-  Handbuch nennt das **0,1 % Zinsen pro Monat** auf Geld bei der Bank. <Status kind="code" /> <Status kind="manual" />
+- **Jeden Monat am 24. um 11:00:** das Barvermögen wächst um ein Tausendstel (0,1 %) des **niedrigsten Barvermögens um
+  Mitternacht** seit der letzten Zahlung. Das Handbuch nennt das 0,1 % Zinsen pro Monat auf Geld bei der Bank.
+  <Status kind="verified" /> <Status kind="manual" />
 - **1. Juli:** Dividenden für deine Aktien. <Status kind="manual" />
 
 Die ersten beiden Punkte stammen aus dem Code; was jede Buchung genau bedeutet, ist teilweise unsere Deutung.
@@ -86,5 +89,6 @@ Steuern und Kredite haben eine eigene Seite: [Steuern und Bank](/open-atrain4/de
 
 ## Ein neues Spiel
 
-Beim Start eines neuen Spiels **legt das Spiel das Startkapital selbst fest**, es kommt nicht aus der Kartendatei: zum
-Beispiel 125.442.650 DM auf der Karte Como. <Status kind="verified" />
+Beim Start eines neuen Spiels **legt das Spiel das Startkapital selbst fest**, es kommt nicht aus der Kartendatei: immer
+**125.000.000 DM** (12.500.000 Einheiten). Stammkapital und Kredite der Karte werden durch 4 geteilt. Die Buchungen des
+ersten Tages kommen dazu (Como wurde mit 125.442.650 DM gesehen). <Status kind="code" />

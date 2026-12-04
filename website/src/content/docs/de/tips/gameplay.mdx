@@ -13,24 +13,25 @@ Programm gelesen, <Status kind="manual" /> aus dem Handbuch des Spiels (sinngem�
 ## Geld und Steuern
 
 - **Denk an den 1. Juni.** Die Steuern des Jahres werden am 1. April festgelegt und am 1. Juni um 9:00 vom Barvermögen
-  abgebucht. Halte genug Geld bereit; ist die Steuer größer als dein Barvermögen, ist das Spiel höchstwahrscheinlich
-  vorbei. <Status kind="code" />
+  abgebucht. Halte genug Geld bereit; ist die Steuer größer als dein Barvermögen, bist du pleite. <Status kind="code" />
 - **Was die Vermögenssteuer nicht sieht.** Sie beträgt 5 % von Liegenschaften, Bauten und Filialen; Barvermögen,
   Fahrzeuge und Aktien gehören nicht dazu. <Status kind="verified" /> Die Beschreibung des Moskau-Szenarios gibt
   denselben Hinweis: investieren hält die Steuern niedrig. <Status kind="manual" />
 - **Ertragsteuer ist die Hälfte des Gewinns.** Ein Jahr mit Verlust kostet (fast) keine Ertragsteuer. <Status kind="verified" />
-- **Barvermögen bringt Zinsen:** 0,1 % pro Monat, gezahlt am 24. <Status kind="manual" /> <Status kind="code" />
+- **Barvermögen bringt Zinsen:** 0,1 % deines niedrigsten Barvermögens um Mitternacht seit der letzten Zahlung, gezahlt am 24. <Status kind="verified" /> <Status kind="manual" />
 - **Achte auf die Null.** Zu jeder vollen Stunde prüft das Spiel dein Barvermögen; null oder weniger bedeutet Konkurs. <Status kind="code" />
-- **Die Obergrenze.** Das Barvermögen ist bei 20 Milliarden DM gedeckelt, und ab 19 Milliarden DM gilt das Spiel als
-  gewonnen. <Status kind="code" />
+- **Die Obergrenze.** Ab 19 Milliarden DM gilt das Spiel als gewonnen (die Grenze von 20 Milliarden wird nie erreicht).
+  Jahr 1000 beendet das Spiel als Niederlage. <Status kind="code" />
 
 ## Bank und Börse
 
-- **Öffnungszeiten 9:00 bis 17:00**, an Wochenenden und Feiertagen geschlossen. <Status kind="verified" /> (Uhrzeit) <Status kind="manual" /> (Wochenende) Plane große Aktienkäufe und Kredite für Werktagvormittage.
-- **Kredite:** 1, 2 oder 3 Jahre zu 8 %, bis 70 % deiner AKTIVA einschließlich bestehender Kredite, höchstens 5
-  gleichzeitig (CD-Fassungen). <Status kind="verified" /> <Status kind="manual" />
-- **Keine vorzeitige Tilgung, kein Aufschub.** Raten werden automatisch abgebucht; deckt dein Barvermögen eine nicht,
-  geht der Konzern pleite. Halte vor jeder Fälligkeit eine Reserve. <Status kind="manual" />
+- **Geöffnet Montag bis Freitag an Werktagen, 9:00 bis 16:59.** <Status kind="code" /> Plane große Aktienkäufe und Kredite für Werktagvormittage.
+- **Kredite:** 1, 2 oder 3 Jahre, Zins 6–14 % je nach Konjunktur, bis 70 % deiner AKTIVA minus bestehende Kredite,
+  höchstens 5 gleichzeitig (CD-Fassungen). <Status kind="verified" /> <Status kind="code" />
+- **Zinsen gibt es im Voraus, der volle Betrag kommt auf einmal zurück.** Du erhältst den Betrag abzüglich der gesamten
+  Zinsen; am Fälligkeitstag wird der volle Betrag abgebucht (das Handbuch spricht von Monatsraten, das Programm nicht).
+  Keine vorzeitige Tilgung. Reicht das Barvermögen nicht, bist du pleite; halte also eine Reserve, 14 Tage vorher kommt
+  eine Erinnerung. <Status kind="verified" />
 - **Dividenden kommen am 1. Juli.** <Status kind="manual" />
 - **Aktienkurse ändern sich um 4:00 an Werktagen**; die Kurse, die du tagsüber siehst, bleiben bis zum nächsten Morgen
   gleich. <Status kind="code" />

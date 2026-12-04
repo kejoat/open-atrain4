@@ -18,7 +18,7 @@ hier noch nicht belegt ist, steht ein Strich.
 | equity | KAPITAL | AKTIVA minus VERBINDLICH |
 | initial capital | Stammkapital | das ursprüngliche Grundkapital des Konzerns |
 | profit | Gewinn | Erträge minus Ausgaben |
-| income tax | Ertragsteuer | die Hälfte des kurzfristigen Gewinns (+ 100 DM) |
+| income tax | Ertragsteuer | die Hälfte des Gewinns (+ 100 DM), am 1. April festgelegt, am 1. Juni bezahlt |
 | wealth tax, property tax | Vermögenssteuer | 5 % von Liegenschaften, Bauten und Filialen |
 | land | Liegenschaften | Land in deinem Besitz |
 | buildings, structures | Bauten | Buchwert dessen, was du gebaut hast (Bahnhöfe, Gleise, …) |
@@ -29,7 +29,7 @@ hier noch nicht belegt ist, steht ein Strich.
 | Report | Bericht | Knopf unten: Bilanz |
 | Growth | Wachstum | Knopf unten: Stadtstatistik |
 | Stock exchange | Börse | Knopf unten: Aktien kaufen und verkaufen |
-| Bank | Bank | Knopf unten: Kredite |
+| Bank | Bank | Knopf unten: Diskontkredite (Zinsen im Voraus, Rückzahlung am Ende in einem Betrag); Mo–Fr 9:00–16:59 geöffnet |
 | New game | Neues Spiel | *System*-Menü: ein Szenario starten |
 | Save game / Load game | Spiel sichern / Spiel laden | *System*-Menü: 10 Speicherplätze |
 | Game speed | Spieltakt | *System*-Menü: Geschwindigkeitsregler (0–80) |
