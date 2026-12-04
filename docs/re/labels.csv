@@ -1,62 +1,62 @@
 address,name,comment
-59aa:0016,entry,MS C startup (image 0x49AB6)
 1000:04b8,main,image 0x004B8; init then game_init_and_run
-113c:00ae,game_init_and_run,image 0x0146E; resources then loops main_loop while DS:0x0DBA != 0xFF
+1082:0155,sb_irq_saved_sp,Sound Blaster IRQ handler: saved SS:SP; own interrupt stack below 1082:0154 (differs between runs)
 113c:000e,bios_ticks_since_start,image 0x013CE; INT 1Ah tick count minus 5c31:d738; feeds random_range (patch rng-gameclock replaces it)
 113c:0064,bios_ticks_set_base,image 0x01424; stores the start tick count in 5c31:d738
+113c:00ae,game_init_and_run,image 0x0146E; resources then loops main_loop while DS:0x0DBA != 0xFF
 1177:0004,main_loop,image 0x01774; one loop pass = one tick; loop top 1177:0170 (image 0x18E0)
 1177:0170,main_loop_tick_top,image 0x018E0; first instruction of each tick (label inside main_loop)
 1177:03e5,speed_throttle,image 0x01B55..0x01BC3; busy-wait (0x50-speed)*1000; replaced by patch tick-gate (verified)
 1177:04da,main_loop_sim_part,image 0x01C4A; start of the simulation calls of a tick
 1177:14de,sim_clock_advance,image 0x02C4E; sub-tick/hour/day/week/month/season/year rollover; returns nonzero on new hour
 1177:177e,sim_hourly,image 0x02EEE; hourly jobs (jump table by hour at image 0x3044)
+1177:1b0e,check_game_end,image 0x0327E; hourly: win at cash >= 1.9e9 units; lose at cash <= 0 or year overflow; cash cap 2e9
 1177:1f9a,daylight_palette_update,image 0x0370A; palette by hour and season (visual)
 1177:2154,draw_status_clock,image 0x038C4; status bar date/time
 1177:244c,calendar_day_type,image 0x03BBC; 0 working day; 1/6 weekend; 2 holiday; 4 New Year period
 1177:2750,random_range,image 0x03EC0; lo + |ctr%100 + rand()%100 + bios_ticks| % (hi-lo)
-1177:1b0e,check_game_end,image 0x0327E; hourly: win at cash >= 1.9e9 units; lose at cash <= 0 or year overflow; cash cap 2e9
 1177:3758,land_valuation_row,image 0x04EC8; from day 20 one map row per hour; result to DS:0x1180
-408a:0120,sim_daily,image 0x309C0; runs at 0:00; monthly/yearly rolls; April tax fix at image 0x30F04
-408a:0084,tax_payment_9h,image 0x30924; not a Ghidra function; 09:00 daily; June 1 pays tax due
-408a:000e,date_sub_14_days,image 0x308AE; (year;month;day) minus 14 days with month/leap handling
-2696:0040,stock_prices_daily,image 0x169A0; 04:00 on working days; 36 stock prices; RNG heavy
-4178:00a2,map_tiles_hourly_scan,image 0x31822; 50 of 16384 tiles per hour round robin
-4178:0100,economy_index_drift,image 0x31880; not a Ghidra function; 22:00; DS:0x1C00 random walk 5..220
-4178:02c2,finance_10h_dividends,image 0x31A42; 10:00; Mondays market event; July 1 dividends to cash
-4178:039e,finance_11h_interest_loans,image 0x31B1E; not a Ghidra function; 11:00; day 24 interest; loan repayments
-4390:00e4,vehicle_step,image 0x339E4; one vehicle slot (0..51) per tick; record stride 0x40
-4e91:03c8,hourly_daily_and_graph_refresh,image 0x3ECD8; calls sim_daily then refreshes graph windows
+1bba:009a,city_block_update_hourly,image 0x0BC3A; one of 256 city blocks per hour; city stats after a round
 1bba:14a8,town_growth_tick,image 0x0D048; every 78 sub-ticks one development site
 1bba:14de,town_growth_site,image 0x0D07E; grows buildings around one station/site; RNG heavy
-1bba:009a,city_block_update_hourly,image 0x0BC3A; one of 256 city blocks per hour; city stats after a round
-518d:00f6,stock_weekly_volume,image 0x419C6; weekly; tradable volume 4..10 percent per company
-59aa:1f50,crt_rand,image 0x4B9F0; MS C LCG 214013/2531011; state DS:0x60B8
-59aa:1f3e,crt_srand,image 0x4B9DE; never called
+2696:0040,stock_prices_daily,image 0x169A0; 04:00 on working days; 36 stock prices; RNG heavy
+2965:27c2,ems_manager_init,image 0x1BE12; EMS bookkeeping; frame pointer DS:0x63D0
+3160:0006,ems_cur_pages,code-segment data: 4 x u16 current logical pages (also 000e previous; 0016 scratch; 001e count; 0020 handle)
 3160:043a,ems_init,image 0x21A3A; EMM check; status; page frame
 3160:04ae,ems_alloc_all,image 0x21AAE; allocates all free pages minus 4; handle at 3160:0020
 3160:04d9,ems_map4,image 0x21AD9; maps 4 logical pages; current mapping kept at 3160:0006
 3160:054f,ems_map4_restore_prev,image 0x21B4F; re-maps the previous mapping
 3160:05fe,ems_get_mapping,image 0x21BFE; copies the 4 current logical page numbers
 3160:0620,ems_free,image 0x21C20; EMS function 45h
-2965:27c2,ems_manager_init,image 0x1BE12; EMS bookkeeping; frame pointer DS:0x63D0
-3160:0006,ems_cur_pages,code-segment data: 4 x u16 current logical pages (also 000e previous; 0016 scratch; 001e count; 0020 handle)
-7448:6078,crt_rand_state,DS:0x60B8 u32; initial value 1
+408a:000e,date_sub_14_days,image 0x308AE; (year;month;day) minus 14 days with month/leap handling
+408a:0084,tax_payment_9h,image 0x30924; not a Ghidra function; 09:00 daily; June 1 pays tax due
+408a:0120,sim_daily,image 0x309C0; runs at 0:00; monthly/yearly rolls; April tax fix at image 0x30F04
+4178:00a2,map_tiles_hourly_scan,image 0x31822; 50 of 16384 tiles per hour round robin
+4178:0100,economy_index_drift,image 0x31880; not a Ghidra function; 22:00; DS:0x1C00 random walk 5..220
+4178:02c2,finance_10h_dividends,image 0x31A42; 10:00; Mondays market event; July 1 dividends to cash
+4178:039e,finance_11h_interest_loans,image 0x31B1E; not a Ghidra function; 11:00; day 24 interest; loan repayments
+4390:00e4,vehicle_step,image 0x339E4; one vehicle slot (0..51) per tick; record stride 0x40
+4e91:03c8,hourly_daily_and_graph_refresh,image 0x3ECD8; calls sim_daily then refreshes graph windows
+518d:00f6,stock_weekly_volume,image 0x419C6; weekly; tradable volume 4..10 percent per company
+59aa:0016,entry,MS C startup (image 0x49AB6)
+59aa:1f3e,crt_srand,image 0x4B9DE; never called
+59aa:1f50,crt_rand,image 0x4B9F0; MS C LCG 214013/2531011; state DS:0x60B8
+5c31:d738,bios_tick_base,u32 BIOS tick count at start-up; far data segment via DS:[0x6102] (not DGROUP; verified)
+5c31:ddb0,dos_time_last,4 bytes hour/min/sec/hundredths of a DOS time read (wall clock; reader guessed: CD audio module; differs between runs)
+7448:0d7a,ui_event,DS:0x0DBA u16 event code of the current tick; 0xFE/0xFF leave main_loop
+7448:0e31,days_in_month,DS:0x0E71 byte table indexed by month
+7448:0e88,fast_forward_saved_speed,DS:0x0EC8 u16 speed+1 while fast-forward is active; 0 otherwise
+7448:0f68,vehicle_rr_index,DS:0x0FA8 u16 0..51; vehicle processed this tick
 7448:0f6a,game_speed,DS:0x0FAA u16 0..80 (Spieltakt); 80 = no throttle
-7448:0f74,sub_hour_tick,DS:0x0FB4 u16 0..311; 312 ticks per game hour
-7448:0f72,clock_hour,DS:0x0FB2 u16 0..23
-7448:0f70,clock_day,DS:0x0FB0 u16
-7448:0f6e,clock_month,DS:0x0FAE u16 1..12
 7448:0f6c,clock_year,DS:0x0FAC u16 1..999
+7448:0f6e,clock_month,DS:0x0FAE u16 1..12
+7448:0f70,clock_day,DS:0x0FB0 u16
+7448:0f72,clock_hour,DS:0x0FB2 u16 0..23
+7448:0f74,sub_hour_tick,DS:0x0FB4 u16 0..311; 312 ticks per game hour
 7448:0f76,clock_weekday,DS:0x0FB6 u16 0..6; 0 = Monday (verified); 5/6 = weekend
 7448:0f82,clock_season,DS:0x0FC2 u16 0..3 (0 spring .. 3 winter)
-7448:0f68,vehicle_rr_index,DS:0x0FA8 u16 0..51; vehicle processed this tick
-7448:0d7a,ui_event,DS:0x0DBA u16 event code of the current tick; 0xFE/0xFF leave main_loop
-7448:0e88,fast_forward_saved_speed,DS:0x0EC8 u16 speed+1 while fast-forward is active; 0 otherwise
-7448:75ec,rng_mix_counter,DS:0x762C i16; added (mod 100) to every random_range result
-5c31:d738,bios_tick_base,u32 BIOS tick count at start-up; far data segment via DS:[0x6102] (not DGROUP; verified)
-7448:dd74,day_type_today,DS:0xDDB4 u16 result of calendar_day_type
-7448:1bc0,economy_index,DS:0x1C00 i16 5..220 (meaning guessed)
 7448:1682,stock_trend_state,DS:0x16C2 u16 market phase (4..6 boom; 8..10 crash; guessed)
-7448:0e31,days_in_month,DS:0x0E71 byte table indexed by month
-5c31:ddb0,dos_time_last,4 bytes hour/min/sec/hundredths of a DOS time read (wall clock; reader guessed: CD audio module; differs between runs)
-1082:0155,sb_irq_saved_sp,Sound Blaster IRQ handler: saved SS:SP; own interrupt stack below 1082:0154 (differs between runs)
+7448:1bc0,economy_index,DS:0x1C00 i16 5..220 (meaning guessed)
+7448:6078,crt_rand_state,DS:0x60B8 u32; initial value 1
+7448:75ec,rng_mix_counter,DS:0x762C i16; added (mod 100) to every random_range result
+7448:dd74,day_type_today,DS:0xDDB4 u16 result of calendar_day_type
