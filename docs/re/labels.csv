@@ -2,11 +2,11 @@ address,name,comment
 59aa:0016,entry,MS C startup (image 0x49AB6)
 1000:04b8,main,image 0x004B8; init then game_init_and_run
 113c:00ae,game_init_and_run,image 0x0146E; resources then loops main_loop while DS:0x0DBA != 0xFF
-113c:000e,bios_ticks_since_start,image 0x013CE; INT 1Ah tick count minus DS:0xD738; feeds random_range
-113c:0064,bios_ticks_set_base,image 0x01424; stores the start tick count in DS:0xD738
+113c:000e,bios_ticks_since_start,image 0x013CE; INT 1Ah tick count minus 5c31:d738; feeds random_range (patch rng-gameclock replaces it)
+113c:0064,bios_ticks_set_base,image 0x01424; stores the start tick count in 5c31:d738
 1177:0004,main_loop,image 0x01774; one loop pass = one tick; loop top 1177:0170 (image 0x18E0)
 1177:0170,main_loop_tick_top,image 0x018E0; first instruction of each tick (label inside main_loop)
-1177:03e5,speed_throttle,image 0x01B55..0x01BC3; busy-wait (0x50-speed)*1000; proposed tick-gate cave
+1177:03e5,speed_throttle,image 0x01B55..0x01BC3; busy-wait (0x50-speed)*1000; replaced by patch tick-gate (verified)
 1177:04da,main_loop_sim_part,image 0x01C4A; start of the simulation calls of a tick
 1177:14de,sim_clock_advance,image 0x02C4E; sub-tick/hour/day/week/month/season/year rollover; returns nonzero on new hour
 1177:177e,sim_hourly,image 0x02EEE; hourly jobs (jump table by hour at image 0x3044)
@@ -47,14 +47,16 @@ address,name,comment
 7448:0f70,clock_day,DS:0x0FB0 u16
 7448:0f6e,clock_month,DS:0x0FAE u16 1..12
 7448:0f6c,clock_year,DS:0x0FAC u16 1..999
-7448:0f76,clock_weekday,DS:0x0FB6 u16 0..6 (5/6 = weekend)
+7448:0f76,clock_weekday,DS:0x0FB6 u16 0..6; 0 = Monday (verified); 5/6 = weekend
 7448:0f82,clock_season,DS:0x0FC2 u16 0..3 (0 spring .. 3 winter)
 7448:0f68,vehicle_rr_index,DS:0x0FA8 u16 0..51; vehicle processed this tick
 7448:0d7a,ui_event,DS:0x0DBA u16 event code of the current tick; 0xFE/0xFF leave main_loop
 7448:0e88,fast_forward_saved_speed,DS:0x0EC8 u16 speed+1 while fast-forward is active; 0 otherwise
 7448:75ec,rng_mix_counter,DS:0x762C i16; added (mod 100) to every random_range result
-7448:d6f8,bios_tick_base,DS:0xD738 u32 BIOS tick count at start-up
+5c31:d738,bios_tick_base,u32 BIOS tick count at start-up; far data segment via DS:[0x6102] (not DGROUP; verified)
 7448:dd74,day_type_today,DS:0xDDB4 u16 result of calendar_day_type
 7448:1bc0,economy_index,DS:0x1C00 i16 5..220 (meaning guessed)
 7448:1682,stock_trend_state,DS:0x16C2 u16 market phase (4..6 boom; 8..10 crash; guessed)
 7448:0e31,days_in_month,DS:0x0E71 byte table indexed by month
+5c31:ddb0,dos_time_last,4 bytes hour/min/sec/hundredths of a DOS time read (wall clock; reader guessed: CD audio module; differs between runs)
+1082:0155,sb_irq_saved_sp,Sound Blaster IRQ handler: saved SS:SP; own interrupt stack below 1082:0154 (differs between runs)

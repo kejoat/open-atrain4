@@ -1,8 +1,8 @@
 # Random number generator (German CD build)
 
-Work package M1.1. Own-words description from static analysis of `_.EXE.orig` (2026-12-04); address conventions as
-in [`main-loop.md`](main-loop.md). **Not verified in the running game yet** (*hypothesis* throughout); *(code)* marks
-facts read directly from the instructions.
+Work package M1.1 (static analysis of `_.EXE.orig`, 2026-12-04) and M1.2 (DOSBox checks); address conventions as in
+[`main-loop.md`](main-loop.md). Statements are *hypotheses* unless marked *verified* (see
+[*Verified in DOSBox*](#verified-in-dosbox-m12-2026-12-04)); *(code)* marks facts read directly from the instructions.
 
 ## Summary
 
@@ -16,11 +16,12 @@ reproducible unless the tick source is controlled (see *Determinism*).
 - `crt_rand` = Ghidra `59aa:1f50`, image `0x4B9F0` (Microsoft C 6/7 runtime).
 - State: one u32 at **DGROUP `DS:0x60B8`** (Ghidra `7448:6078`), plain DS-relative (not via the segment table).
 - Step: `state = state × 214013 + 2531011 (mod 2^32)` (constants `0x343FD`, `0x269EC3`); result
-  `(state >> 16) & 0x7FFF` (0…32767).
+  `(state >> 16) & 0x7FFF` (0…32767). *(verified: every state seen in DOSBox is reached from seed 1 by this step)*
 - Seed: the initial value in the EXE's data is **1** (C default). `crt_srand` (`59aa:1f3e`, image `0x4B9DE`) has
   **no call sites**, and no other instruction writes `DS:0x60B8` (byte-pattern search). So the sequence restarts
   from seed 1 at every program start and is never reseeded by time, new game or loading a save. Whether a save
-  stores the state is unknown (it is a C-runtime variable, so probably not).
+  stores the state is unknown (it is a C-runtime variable, so probably not). *(seed 1 and "no reseeding" verified:
+  after the new-game setup the state was exactly 18,803 / 18,812 / 18,820 steps from 1 in three runs)*
 - `rand()` has exactly one caller: `random_range`. Each `random_range` call advances the state by exactly one step.
 
 ## `random_range(lo, hi)` *(code)*
@@ -41,7 +42,7 @@ Inputs:
 |---|---|---|
 | `rand()` state | `DS:0x60B8` (u32) | LCG above |
 | action counter | `DS:0x762C` (i16) | +1 on every tick in fast-forward mode (`main_loop`, image `0x1911`) and on every call of `2282:000a` (construction/action handler, image `0x1282A`, *guess*); never reset (wraps after 32,767 → negative remainders) |
-| BIOS ticks | INT 1Ah AH=0 minus base `DS:0xD738` (u32) | `bios_ticks_since_start` (`113c:000e`, image `0x13CE`): ticks (18.2 Hz) since `bios_ticks_set_base` (`113c:0064`, image `0x1424`) ran during start-up; returns 0xFFFFFFFF if the BIOS count is below the base (after midnight) |
+| BIOS ticks | INT 1Ah AH=0 minus base `5c31:d738` (u32, far data segment reached through `DS:[0x6102]`, **not** DGROUP *(verified)*) | `bios_ticks_since_start` (`113c:000e`, image `0x13CE`): ticks (18.2 Hz) since `bios_ticks_set_base` (`113c:0064`, image `0x1424`) ran during start-up; returns 0xFFFFFFFF if the BIOS count is below the base (after midnight) |
 
 ## Call sites of `random_range`
 
@@ -73,17 +74,42 @@ call the RNG (no call sites in those routines).
 - The BIOS tick term changes 18.2 times per real second and is added to every random draw, so the outcome of town
   growth, stock prices and news depends on **how fast the game runs in real time** (DOSBox cycles, speed setting,
   time spent in menus). The original is therefore not bit-reproducible between runs, even with identical input.
+  *(verified: two identical tick-gated runs differ in the stock records and the `rand()` state from the new-game
+  setup on)*
 - Within one BIOS tick (55 ms) the term is constant; a burst of draws in one game tick normally shares the value.
-- For the comparison harness (M1.2–M1.4) the recommended fix is to make the term a function of game ticks: patch
-  `bios_ticks_since_start` (`113c:000e`) to return a counter that the tick gate advances (proposal in
-  `local/tmp/m1-1/tick-gate-proposal.md`). Writing the BIOS counter at `0040:006C` through the REST API is a weaker
-  alternative because the timer interrupt keeps incrementing it during a tick.
+- For comparison runs the optional patch **`rng-gameclock`** (`original/tools/a4patch.py`) replaces the start of
+  `bios_ticks_since_start` (image `0x13CE`, 25 bytes, no relocations) with code that returns the game clock:
+
+  ```
+  T = hour × 312 + sub_tick        (game ticks since midnight, 0…7487; DX:AX = 0:T)
+  ```
+
+  read from `DS:0x0FB2` / `DS:0x0FB4` (through the segment table entry `DS:[0x61A2]`) at the moment `random_range`
+  is called. Bytes: `8E 06 A2 61` `26 A1 B2 0F` `69 C0 38 01` `26 03 06 B4 0F` `33 D2` `CB` + 5 × `90` (the rest of
+  the old routine is dead code). BX/CX are preserved, ES and flags clobbered as before. `bios_ticks_set_base` still
+  stores the value at start-up (`5c31:d738`, then 2496 = 8:00 of the start-up clock), but nothing reads it. T no
+  longer depends on real time or on the tick counter of the tick gate, so a run from a given game state is
+  repeatable; the random sequence differs from an unpatched run (fine for comparisons, the remake reference uses the
+  same rule). Writing the BIOS counter at `0040:006C` through the REST API would be a weaker alternative because
+  the timer interrupt keeps incrementing it during a tick.
 - **Open question for the owner (fidelity, ADR 0009):** "bit-exact" vanilla mode cannot reproduce real-time input
   to the RNG. The remake needs a defined substitute for the tick term (e.g. a nominal 18.2 Hz clock derived from game
   ticks at a reference speed, or the deterministic harness variant), recorded as a deviation.
 
-## To verify in DOSBox
+## Verified in DOSBox (M1.2, 2026-12-04)
 
-- Read `DS:0x60B8` right after start (expect 1, then advancing only while the simulation calls `random_range`).
-- Confirm that `DS:0x762C` grows only in fast-forward mode and on construction actions.
-- With the tick-gate + deterministic-tick patch, two runs from the same save must produce identical memory.
+Setup and full results: [`main-loop.md`](main-loop.md#verified-in-dosbox-m12-2026-12-04).
+
+- `rand()` state `DS:0x60B8`: reached from seed 1 by exactly 18,803 / 18,812 / 18,820 LCG steps after the new-game
+  setup (three runs), and the first game day (7,800 ticks) drew 1,178 / 1,033 values in two unpatched runs and
+  1,061 with `rng-gameclock`: the number of draws itself depends on earlier random results.
+- `DS:0x762C` stayed 0 for a whole game day without fast-forward or construction.
+- Without `rng-gameclock`, identical tick-gated runs differ (stock records, `rand()` state, far heap); with
+  `tick-gate` + `rng-gameclock`, three runs (two with an earlier build of the gate code) gave **identical DGROUP,
+  VRAM and EMS page frame** after one game day; the only conventional-memory differences are the Sound Blaster IRQ
+  stack and a wall-clock DOS time (`5c31:ddb0`), neither read by the simulation *(guess for the latter)*.
+
+## Still to verify
+
+- Confirm that `DS:0x762C` grows in fast-forward mode and on construction actions.
+- Whether a save stores the `rand()` state (load a save twice and compare).

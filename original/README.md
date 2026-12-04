@@ -37,6 +37,7 @@ is the full reverse-engineering reference.
 | `a4gfx.py` | `.256` images → PNG |
 | `mdf2cue.py` | Alcohol MDS/MDF → BIN/CUE (+ ISO of the data track) |
 | `dosbox/keys.ps1`, `mouse.ps1`, `snap.ps1`, `textscr.py` | drive DOSBox from scripts (keys as scancodes, mouse, screenshots, text screen); see "Automating" |
+| `dosbox/tickgate.py` | steps the original tick by tick (needs patch `tick-gate`): `status`, `stop`, `run N`, `run --to T`, `free`, `step-dump N --out DIR` |
 | `dosbox/snapshot.py` | full memory snapshot of the running game (`save`, `info`): 0-0x10FFEF (+ `--extended` up to 16 MB), CPU state, manifest with edition, DGROUP base, date, cash; into `local/snapshots/` |
 | `oracle/` | function-level comparison with the original's machine code (Unicorn 16-bit emulator on a snapshot; venv `local/tools/oracle-venv`, pinned `requirements.txt`): `unicorn_runner.py`, tax fuzzer `fuzz_tax.py` + reference `ref_tax.py` |
 | `a4lib.py` | shared helpers (REST access, DGROUP locator) used by the trainer and the snapshot tool |
@@ -253,8 +254,14 @@ segment 7444).
   new-game setup); vehicles, accounting and taxes use no randomness.
 - No INT 8/1Ch/9 hooks, PIT not reprogrammed. EMS library in segment 3160 keeps its page mapping in its own code
   segment (3160:0006…0x0021): snapshots must include code memory.
-- Tick-gate location for comparison runs (M1.2): the speed busy-wait block, image 0x1B55…0x1BC3 (no relocations,
-  no jumps into it); physical address of image offset X = (DGROUP − 0x6444) × 16 + X.
+- **Verified in DOSBox (2026-12-04, tick gate):** 312 ticks = exactly 1 hour, 7,488 ticks = exactly 1 day; messages
+  and Focus covers block inside a tick. `rand()` starts at seed 1 (new-game setup draws ~18.8k values); weekday 0 =
+  Monday; `DS:0x762C` stays 0 in a normal day. The BIOS tick base is at `5c31:d738` (far segment via `DS:[0x6102]`),
+  not in DGROUP.
+- **Determinism:** without `rng-gameclock` two identical runs differ in the stock records `DS:0x16CE…0x1A5C`,
+  `DS:0x1B0A…0x1B4E` and the rand state `DS:0x60B8`. With both test patches three runs gave identical DGROUP, VRAM and
+  EMS page frame after one day. Bytes comparisons must mask: dead stack below SP, the Sound Blaster IRQ stack
+  `1082:013C…0155`, DOS wall-clock bytes `5c31:ddb0`, a few HMA bytes (0x100000/0x102000).
 
 ## Memory (for trainers)
 
