@@ -1,0 +1,169 @@
+// Map screen layout for Classic and wider canvases (ui/map_layout.hpp, ADR 0007); no game data.
+#include "oa4/ui/map_layout.hpp"
+
+#include <algorithm>
+#include <catch2/catch_test_macros.hpp>
+
+#include "oa4/ui/map_frame.hpp"
+#include "ui_test_support.hpp"
+
+using namespace oa4;
+using namespace oa4::ui;
+using render::Point;
+using render::Rect;
+using render::Size;
+
+TEST_CASE("map layout: Classic 640x480 is the original's screen", "[ui][layout]") {
+    for (int stage = 1; stage <= 3; ++stage) {
+        const MapScreenLayout l = compute_map_screen_layout({640, 480}, stage);
+        INFO("stage " << stage);
+        CHECK(l.screen == Size{640, 480});
+        CHECK(l.title == Point{0, 0});
+        CHECK(l.system == Point{248, 0});
+        CHECK(l.date.at == Point{392, 0});
+        CHECK(l.date.extra == Size{0, 0});
+        CHECK(l.upper_panel == Point{0, 16});
+        CHECK(l.lower_panel.at == Point{0, 232});
+        CHECK(l.lower_panel.extra == Size{0, 0});
+        CHECK(l.quick_panel.at == Point{0, 16});
+        CHECK(l.satellite_x == satellite_x(stage));
+        CHECK(l.satellite_panel == Point{satellite_x(stage), 16});
+        CHECK(l.train_panel.at == Point{satellite_x(stage), 232});
+        CHECK(l.train_panel.extra == Size{0, 0});
+        CHECK(l.bottom_bar.at == Point{0, 448});
+        CHECK(l.bottom_bar.extra == Size{0, 0});
+        CHECK(l.bottom_left_gap.w == 0);
+        CHECK(l.map_view == Rect{32, 16, satellite_x(stage) - 32, 432});
+        CHECK(l.dialog_area == Rect{0, 0, 640, 480});
+        CHECK(l.message_box == Point{224, 336});  // ui.md 3: X = 640 - 416, Y = 336
+    }
+    // The main view of the spec: (32, 16)-(480, 448) with satellite stage 3.
+    CHECK(compute_map_screen_layout({640, 480}, 3).map_view == Rect{32, 16, 448, 432});
+}
+
+TEST_CASE("map layout: a wider canvas grows the map view, the frame keeps its size", "[ui][layout]") {
+    const MapScreenLayout l = compute_map_screen_layout({960, 540}, 3);  // 1080p at zoom 2
+    CHECK(l.screen == Size{960, 540});
+    CHECK(l.title == Point{0, 0});  // top bar left-anchored
+    CHECK(l.date.at == Point{392, 0});
+    CHECK(l.date.extra == Size{320, 0});  // lengthened to the right edge
+    CHECK(l.lower_panel.extra == Size{0, 60});
+    CHECK(l.quick_panel.extra == Size{0, 60});
+    CHECK(l.satellite_x == 800);  // right-anchored
+    CHECK(l.satellite_panel == Point{800, 16});
+    CHECK(l.train_panel.at == Point{800, 232});
+    CHECK(l.train_panel.extra == Size{0, 60});
+    CHECK(l.bottom_row == Rect{0, 508, 960, 32});
+    CHECK(l.bottom_bar.at == Point{160, 508});  // centred
+    CHECK(l.bottom_bar.extra == Size{160, 0});
+    CHECK(l.bottom_left_gap == Rect{0, 508, 160, 32});
+    CHECK(l.map_view == Rect{32, 16, 768, 492});
+    CHECK(l.dialog_area == Rect{160, 30, 640, 480});
+    CHECK(l.message_box == Point{544, 396});
+    // Odd sizes: the extra pixel of the centring goes to the right gap.
+    const MapScreenLayout odd = compute_map_screen_layout({1001, 600}, 1);
+    CHECK(odd.bottom_bar.at.x == 180);
+    CHECK(odd.bottom_left_gap.w + 640 + odd.bottom_bar.extra.w == 1001);
+    CHECK(odd.map_view == Rect{32, 16, 1001 - 48 - 32, 600 - 48});
+}
+
+TEST_CASE("map layout: canvases below 640x480 are laid out as 640x480, stages are clamped", "[ui][layout]") {
+    CHECK(compute_map_screen_layout({320, 200}, 3) == compute_map_screen_layout({640, 480}, 3));
+    CHECK(compute_map_screen_layout({640, 480}, 0) == compute_map_screen_layout({640, 480}, 1));
+    CHECK(compute_map_screen_layout({640, 480}, 7) == compute_map_screen_layout({640, 480}, 3));
+}
+
+TEST_CASE("map layout: lengthening rule", "[ui][layout]") {
+    // A picture of 5 columns lengthened by 3 before column 4, filled with column 3.
+    CHECK(extension_source(0, 5, 3, 4, 3) == 0);
+    CHECK(extension_source(3, 5, 3, 4, 3) == 3);
+    CHECK(extension_source(4, 5, 3, 4, 3) == 3);
+    CHECK(extension_source(6, 5, 3, 4, 3) == 3);
+    CHECK(extension_source(7, 5, 3, 4, 3) == 4);
+    CHECK(extension_source(8, 5, 3, 4, 3) == -1);
+    CHECK(extension_source(4, 5, 0, 4, 3) == 4);  // no extra: as it is
+    CHECK(extension_source(5, 5, 0, 4, 3) == -1);
+    CHECK(extension_source(-1, 5, 3, 4, 3) == -1);
+}
+
+TEST_CASE("map layout: draw_picture_extended and fill_from_column", "[ui][layout]") {
+    // 4 x 3 picture, pixel = 10 * row + column + 1.
+    formats::IndexedImage img{4, 3, {}};
+    for (std::uint8_t r = 0; r < 3; ++r) {
+        for (std::uint8_t c = 0; c < 4; ++c) {
+            img.pixels.push_back(static_cast<std::uint8_t>(10 * r + c + 1));
+        }
+    }
+    render::Framebuffer8 fb({16, 8}, 0);
+    Canvas canvas(fb);
+    draw_picture_extended(canvas, img, {.at = {1, 1}, .extra = {2, 1}, .split = {3, 2}, .source = {2, 1}});
+    // Columns 0,1,2 | 2,2 | 3 ; rows 0,1 | 1 | 2.
+    CHECK(fb.at({1, 1}) == 1);
+    CHECK(fb.at({3, 1}) == 3);
+    CHECK(fb.at({4, 1}) == 3);
+    CHECK(fb.at({5, 1}) == 3);
+    CHECK(fb.at({6, 1}) == 4);
+    CHECK(fb.at({7, 1}) == 0);
+    CHECK(fb.at({1, 3}) == 11);  // gap row repeats row 1
+    CHECK(fb.at({6, 4}) == 24);  // last row = picture row 2
+    CHECK(fb.at({1, 5}) == 0);
+    // Without extra it equals the plain picture.
+    render::Framebuffer8 a({8, 8}, 0);
+    render::Framebuffer8 b({8, 8}, 0);
+    Canvas ca(a);
+    Canvas cb(b);
+    draw_picture_extended(ca, img, {.at = {2, 3}});
+    cb.picture(img, 2, 3);
+    CHECK(std::ranges::equal(a.pixels(), b.pixels()));
+    // Column fill.
+    render::Framebuffer8 c({8, 8}, 0);
+    Canvas cc(c);
+    fill_from_column(cc, img, 1, {0, 0, 3, 5});
+    CHECK(c.at({0, 0}) == 2);
+    CHECK(c.at({2, 2}) == 22);
+    CHECK(c.at({2, 3}) == 0);  // rows past the picture are left alone
+    CHECK(c.at({3, 0}) == 0);
+}
+
+TEST_CASE("map screen: widescreen frame keeps the pictures and fills the gaps", "[ui][layout]") {
+    test::FakePictures pics;
+    pics.add("MENUTTL1.256", 248, 16, 1);
+    pics.add("MENUSYS1.256", 144, 16, 2);
+    pics.add("MENUDAY.256", 248, 16, 3);
+    pics.add("MENUC1A.256", 32, 216, 4);
+    pics.add("MENUC3A.256", 32, 216, 5);
+    pics.add("MENUSAT3.256", 160, 216, 6);
+    pics.add("MENUSATC.256", 160, 216, 7);
+    pics.add("MENURPT.256", 640, 32, 8);
+    pics.images["MENURPT.256"].pixels[0] = 9;  // column 0, row 0: the left gap repeats it
+    const formats::A4Fmt fmt = test::make_fmt(1, {});
+    render::Framebuffer8 fb({960, 540}, 0);
+    Desktop d(fb, {.fmt = &fmt, .fonts = {}, .dial = nullptr, .pname = nullptr, .pictures = &pics},
+              test::test_cursor());
+    ClockNames names;
+    const MapScreenLayout l = compute_map_screen_layout(fb.size(), 3);
+    bool satellite_called = false;
+    draw_map_screen(
+        d, l, {.satellite_stage = 3}, names,
+        [&](Canvas& cv) {
+            CHECK(cv.clip() == ClipRect{0, 0, 959, 539});
+            cv.box(l.map_view.x, l.map_view.y, l.map_view.x + l.map_view.w - 1, l.map_view.y + l.map_view.h - 1, 0x55);
+        },
+        [&](Canvas&) { satellite_called = true; });
+    CHECK(satellite_called);
+    CHECK(fb.at({0, 0}) == 1);
+    CHECK(fb.at({392, 0}) == 3);
+    CHECK(fb.at({959, 15}) == 3);  // date bar lengthened
+    CHECK(fb.at({0, 16}) == 4);
+    CHECK(fb.at({0, 232}) == 5);
+    CHECK(fb.at({31, 507}) == 5);  // lower panel lengthened
+    CHECK(fb.at({32, 16}) == 0x55);
+    CHECK(fb.at({799, 507}) == 0x55);
+    CHECK(fb.at({800, 16}) == 6);
+    CHECK(fb.at({959, 507}) == 7);  // train panel lengthened
+    CHECK(fb.at({0, 508}) == 9);    // left gap of the bottom bar
+    CHECK(fb.at({159, 508}) == 9);
+    CHECK(fb.at({160, 508}) == 9);  // the centred bar itself starts with column 0
+    CHECK(fb.at({161, 508}) == 8);
+    CHECK(fb.at({959, 539}) == 8);
+}

@@ -1,0 +1,104 @@
+// Map screen layout for any canvas size; the rules are listed in map_layout.hpp.
+#include "oa4/ui/map_layout.hpp"
+
+#include <algorithm>
+#include <cstddef>
+
+namespace oa4::ui {
+namespace {
+
+// Rows/columns of the frame pictures used for lengthening (chosen on the German CD pictures: plain background).
+constexpr std::int32_t kDateSplit = 248;             // after the last column of MENUDAY
+constexpr std::int32_t kLowerPanelSplit = 214;       // MENUC3*/C4*: before the 2-row bottom edge
+constexpr std::int32_t kQuickPanelSplit = 430;       // MENUQK: same edge
+constexpr std::int32_t kBottomBarSplit = 638;        // MENURPT: before the 2-column right frame
+constexpr std::int32_t kMessageBoxFromRight = 416;   // ui.md 3: X = screen width - 416
+constexpr std::int32_t kMessageBoxFromBottom = 144;  // Y = 336 at 480
+
+}  // namespace
+
+MapScreenLayout compute_map_screen_layout(render::Size canvas, int satellite_stage) noexcept {
+    const std::int32_t w = std::max(canvas.w, kClassicScreen.w);
+    const std::int32_t h = std::max(canvas.h, kClassicScreen.h);
+    const render::Size extra{w - kClassicScreen.w, h - kClassicScreen.h};
+    const int stage = std::clamp(satellite_stage, 1, 3);
+    MapScreenLayout l;
+    l.screen = {w, h};
+    l.date = {.at = {392, 0}, .extra = {extra.w, 0}, .split = {kDateSplit, 0}, .source = {kDateSplit - 1, 0}};
+    l.lower_panel = {.at = {0, kLowerPanelY},
+                     .extra = {0, extra.h},
+                     .split = {0, kLowerPanelSplit},
+                     .source = {0, kLowerPanelSplit - 1}};
+    l.quick_panel = {.at = {0, kTopBarHeight},
+                     .extra = {0, extra.h},
+                     .split = {0, kQuickPanelSplit},
+                     .source = {0, kQuickPanelSplit - 1}};
+    l.satellite_x = w - satellite_panel_width(stage);
+    l.satellite_panel = {l.satellite_x, kTopBarHeight};
+    l.train_panel = {.at = {l.satellite_x, kLowerPanelY},
+                     .extra = {0, extra.h},
+                     .split = {0, kPanelHeight},
+                     .source = {0, kPanelHeight - 1}};
+    const std::int32_t bar_y = h - kBottomBarHeight;
+    const std::int32_t bar_x = (w - kBottomBarWidth) / 2;
+    l.bottom_row = {0, bar_y, w, kBottomBarHeight};
+    l.bottom_bar = {.at = {bar_x, bar_y},
+                    .extra = {w - bar_x - kBottomBarWidth, 0},
+                    .split = {kBottomBarSplit, 0},
+                    .source = {kBottomBarSplit - 1, 0}};
+    l.bottom_left_gap = {0, bar_y, bar_x, kBottomBarHeight};
+    l.map_view = {kLeftPanelWidth, kTopBarHeight, l.satellite_x - kLeftPanelWidth, bar_y - kTopBarHeight};
+    l.dialog_area = {(w - kClassicScreen.w) / 2, (h - kClassicScreen.h) / 2, kClassicScreen.w, kClassicScreen.h};
+    l.message_box = {w - kMessageBoxFromRight, h - kMessageBoxFromBottom};
+    return l;
+}
+
+std::int32_t extension_source(std::int32_t d, std::int32_t length, std::int32_t extra, std::int32_t split,
+                              std::int32_t source) noexcept {
+    std::int32_t s = d;
+    if (extra > 0 && d >= split) {
+        s = d < split + extra ? source : d - extra;
+    }
+    return (d < 0 || s < 0 || s >= length) ? -1 : s;
+}
+
+void draw_picture_extended(Canvas& canvas, const formats::IndexedImage& image, const Extension& ext) noexcept {
+    const auto w = static_cast<std::int32_t>(image.width);
+    const auto h = static_cast<std::int32_t>(image.height);
+    if (static_cast<std::size_t>(w) * static_cast<std::size_t>(h) > image.pixels.size()) {
+        return;  // malformed picture: the readers never produce one
+    }
+    const std::int32_t box_w = w + std::max(ext.extra.w, 0);
+    const std::int32_t box_h = h + std::max(ext.extra.h, 0);
+    for (std::int32_t dy = 0; dy < box_h; ++dy) {
+        const std::int32_t sy = extension_source(dy, h, ext.extra.h, ext.split.y, ext.source.y);
+        if (sy < 0) {
+            continue;
+        }
+        const std::size_t row = static_cast<std::size_t>(sy) * static_cast<std::size_t>(w);
+        for (std::int32_t dx = 0; dx < box_w; ++dx) {
+            const std::int32_t sx = extension_source(dx, w, ext.extra.w, ext.split.x, ext.source.x);
+            if (sx >= 0) {
+                canvas.pixel(ext.at.x + dx, ext.at.y + dy, image.pixels[row + static_cast<std::size_t>(sx)]);
+            }
+        }
+    }
+}
+
+void fill_from_column(Canvas& canvas, const formats::IndexedImage& image, std::int32_t column,
+                      render::Rect area) noexcept {
+    const auto w = static_cast<std::int32_t>(image.width);
+    const auto h = static_cast<std::int32_t>(image.height);
+    if (column < 0 || column >= w || static_cast<std::size_t>(w) * static_cast<std::size_t>(h) > image.pixels.size()) {
+        return;
+    }
+    for (std::int32_t dy = 0; dy < std::min(area.h, h); ++dy) {
+        const std::uint8_t v =
+            image.pixels[static_cast<std::size_t>(dy) * static_cast<std::size_t>(w) + static_cast<std::size_t>(column)];
+        for (std::int32_t dx = 0; dx < area.w; ++dx) {
+            canvas.pixel(area.x + dx, area.y + dy, v);
+        }
+    }
+}
+
+}  // namespace oa4::ui

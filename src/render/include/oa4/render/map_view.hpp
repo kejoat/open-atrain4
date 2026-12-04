@@ -47,6 +47,9 @@ struct MapViewport {
     Point origin{32, 16};             // screen origin (ox, oy) of the window
     Rect redraw{32, 16, 448, 432};    // rectangle to redraw; also the clip rectangle (main view: 32..479, 16..447)
     std::int32_t deepest_level = 15;  // D: 15 = above ground; smaller values are the underground view
+    // Remake extra (smooth scrolling, render/camera.hpp): the picture moves left/up by this many pixels
+    // (0 <= x < 32, 0 <= y < 8). (0, 0) = the original's view.
+    Point scroll{};
 };
 
 // Game variables the view reads (DGROUP), with their values at the Berlin start.
@@ -75,13 +78,15 @@ struct MapDrawCall {
 };
 
 // Cells the redraw of a rectangle visits (maps.md "Redraw of a screen rectangle"), half-open ranges. Rows may start
-// at -1 (the original reads outside the map there; the renderer skips negative rows and columns).
+// at -1 (the original reads outside the map there; the renderer skips negative rows and columns). With a horizontal
+// pixel scroll one more column is visited (it can reach into the clip rectangle).
 struct CellRange {
     std::int32_t x0 = 0, x1 = 0, y0 = 0, y1 = 0;
     bool operator==(const CellRange&) const = default;
 };
 [[nodiscard]] CellRange redraw_cells(const MapViewport& view, std::int32_t zoom = 1);
-// Screen position (X, Y) of cell (x, y): X = (x - vx) * 32 + (y & 1) * 16 + ox - 16, Y = (y - vy - 1) * 8 + oy.
+// Screen position (X, Y) of cell (x, y): X = (x - vx) * 32 + (y & 1) * 16 + ox - 16, Y = (y - vy - 1) * 8 + oy
+// (minus the pixel scroll).
 [[nodiscard]] Point cell_screen_position(const MapViewport& view, std::int32_t x, std::int32_t y);
 
 // Terrain of one cell (maps.md "Terrain", steps 1-5): the two halves with mask number, top y, surface rows, wall

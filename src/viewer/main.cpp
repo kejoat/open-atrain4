@@ -48,14 +48,16 @@ void print_usage(std::FILE* stream) {
     print(
         stream,
         "usage: openA4-viewer [--data <folder>] [options]\n"
-        "       openA4-viewer --map <folder> --exe <_.EXE> [--game <dir>] [options]\n"
+        "       openA4-viewer --map <folder> --exe <_.EXE> [--game <dir>] [--view x,y] [--hour h] [--classic]\n"
+        "                     [--extras] [options]\n"
         "       openA4-viewer --selftest-load-all --data <folder>\n"
         "       openA4-viewer --version | --help\n"
         "\n"
         "With --data: asset browser for an imported data folder or a plain game folder (images, sprites, fonts,\n"
         "texts, sounds). Keys: Esc quit, F11 fullscreen; the rest is mouse and the panel on the left.\n"
-        "With --map: the original's full-size map view of a map/save folder at Classic 640x480. Keys: arrows\n"
-        "scroll by cells (dragging with the left mouse button too), Esc quit.\n"
+        "With --map: the map screen of a map/save folder (frame, full-size map view, palette by date and hour); a\n"
+        "wider window shows more map. Keys: Right Shift + arrows/Home/PgUp/End/PgDn scroll, arrows move the cursor,\n"
+        "F1 overlay, F2 Classic 640x480, F3 remake extras, F11 fullscreen, Esc quit.\n"
         "Without --data and --map: a test pattern for the platform/render core (window, scaling, mouse, ImGui, "
         "audio).\n"
         "Keys: Esc quit, T test tone, R raw (relative) mouse on/off, F11 fullscreen.\n"
@@ -64,8 +66,14 @@ void print_usage(std::FILE* stream) {
         "  --data <folder>     imported data folder (<folder>/editions/<id>/files, audio) or plain game folder\n"
         "  --map <folder>      map or save folder (MB.DAT, MR.DAT, ...): map view mode\n"
         "  --exe <_.EXE>       the unpatched German CD _.EXE (map view tables; needed with --map)\n"
-        "  --game <dir>        game folder with TILE.DAT, T01..T08.X32, MT.X32, TV.DAT, PLT1.COL (default: folder of\n"
-        "                      --exe)\n"
+        "  --game <dir>        game folder with TILE.DAT, T01..T08.X32, MT.X32, TV.DAT, PLT1..3.COL, MENU*.256,\n"
+        "                      A4.FMT and the fonts (default: folder of --exe)\n"
+        "  --view <x,y>        with --map: first top-left cell (default: the map's own view position)\n"
+        "  --hour <h>          with --map: hour 0..23 for the palette and clock (default: the map's hour)\n"
+        "  --classic           with --map: start in the Classic 640x480 canvas\n"
+        "  --extras            with --map: start with the remake extras on (smooth scrolling, middle-button drag,\n"
+        "                      edge scrolling, wheel, satellite approximation)\n"
+        "  --shot <file.png>   with --map: write the first frame's canvas to a PNG (game data, keep it out of git)\n"
         "  --selftest-load-all load every asset of --data through the readers, print a summary, exit (no window);\n"
         "                      exit code 1 if anything fails\n"
         "  --export-all <folder>\n"
@@ -82,6 +90,7 @@ void print_usage(std::FILE* stream) {
         "  --log-file <path>   also write a rotating log file\n"
         "  --crash-dir <dir>   folder for crash reports (default: the log file's folder, else <temp>/OpenA4/crash)\n"
         "  --frames <n>        exit after n frames (smoke tests)\n"
+        "  --window <w>x<h>    window size in points (default: automatic)\n"
         "  --fps <n>           frame rate limit (default 60, 0 = vsync only)\n"
         "  --no-vsync          do not wait for the display refresh\n"
         "  --headless          dummy video/audio drivers and software rendering (CI, no display)\n"
@@ -96,6 +105,12 @@ struct Options {
     std::filesystem::path map;   // map view mode when set
     std::filesystem::path exe;
     std::filesystem::path game;
+    std::optional<oa4::render::Point> view;
+    std::optional<int> hour;
+    bool classic = false;
+    bool extras = false;
+    std::filesystem::path shot;
+    oa4::render::Size window{};
     std::filesystem::path write_synthetic;
     std::filesystem::path export_all;
     std::filesystem::path ui_dump;
@@ -169,6 +184,38 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& option
             options.exe = std::filesystem::path{value};
         } else if (take_option("--game", args, i, value, error)) {
             options.game = std::filesystem::path{value};
+        } else if (take_option("--view", args, i, value, error)) {
+            const auto comma = value.find(',');
+            oa4::render::Point p{};
+            if (error.empty() &&
+                (comma == std::string::npos || !parse_number(std::string_view{value}.substr(0, comma), p.x) ||
+                 !parse_number(std::string_view{value}.substr(comma + 1), p.y) || p.x < 0 || p.x > 127 || p.y < 0 ||
+                 p.y > 127)) {
+                error = "--view needs two cell numbers 0..127 as x,y, got '" + value + "'";
+            }
+            options.view = p;
+        } else if (take_option("--hour", args, i, value, error)) {
+            int h = 0;
+            if (error.empty() && (!parse_number(value, h) || h < 0 || h > 23)) {
+                error = "--hour needs a number 0..23, got '" + value + "'";
+            }
+            options.hour = h;
+        } else if (take_option("--shot", args, i, value, error)) {
+            options.shot = std::filesystem::path{value};
+        } else if (take_option("--window", args, i, value, error)) {
+            const auto x = value.find('x');
+            oa4::render::Size size{};
+            if (error.empty() &&
+                (x == std::string::npos || !parse_number(std::string_view{value}.substr(0, x), size.w) ||
+                 !parse_number(std::string_view{value}.substr(x + 1), size.h) || size.w < 64 || size.h < 64 ||
+                 size.w > 16384 || size.h > 16384)) {
+                error = "--window needs a size like 1280x720 (64..16384), got '" + value + "'";
+            }
+            options.window = size;
+        } else if (arg == "--classic") {
+            options.classic = true;
+        } else if (arg == "--extras") {
+            options.extras = true;
         } else if (take_option("--data", args, i, value, error)) {
             options.data = std::filesystem::path{value};
         } else if (take_option("--export-all", args, i, value, error)) {
@@ -333,7 +380,9 @@ int run_viewer(const Options& options, const std::string& command_line) {
     oa4::platform::Platform platform({.app_name = "openA4-viewer", .headless = options.headless});
     const bool browser_mode = !options.data.empty();
     oa4::platform::Window window({.title = "OpenA4 viewer",
-                                  .size = browser_mode ? oa4::render::Size{1400, 800} : oa4::render::Size{},
+                                  .size = options.window.w > 0 ? options.window
+                                          : browser_mode       ? oa4::render::Size{1400, 800}
+                                                               : oa4::render::Size{},
                                   .vsync = options.vsync});
 
     std::optional<oa4::platform::AudioOutput> audio;
@@ -343,9 +392,17 @@ int run_viewer(const Options& options, const std::string& command_line) {
         OA4_LOG_WARN("viewer", "continuing without sound: {}", e.what());
     }
     if (!options.map.empty()) {
-        const auto frames = oa4::viewer::run_map_viewer(
-            window, {.map = options.map, .exe = options.exe, .game = options.game}, options.frames, options.fps);
-        OA4_LOG_INFO("viewer", "map view presented {} frames", frames);
+        const auto frames = oa4::viewer::run_map_viewer(window,
+                                                        {.map = options.map,
+                                                         .exe = options.exe,
+                                                         .game = options.game,
+                                                         .cell = options.view,
+                                                         .hour = options.hour,
+                                                         .classic = options.classic,
+                                                         .extras = options.extras,
+                                                         .shot = options.shot},
+                                                        options.frames, options.fps);
+        OA4_LOG_INFO("viewer", "map screen presented {} frames", frames);
         return kExitOk;
     }
     if (browser_mode && options.ui_demo) {

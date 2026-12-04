@@ -99,12 +99,13 @@ CellRange redraw_cells(const MapViewport& view, std::int32_t zoom) {
     c.y0 = view.cell_y + r.y / 8 - 3;
     c.y1 = std::min(world::kMapSize - 1, view.cell_y + zoom * (y1 / 8) + 30);
     c.x0 = view.cell_x + r.x / 32 - 1;
-    c.x1 = std::min(world::kMapSize - 1, view.cell_x + zoom * (x1 / 32) + 1);
+    c.x1 = std::min(world::kMapSize - 1, view.cell_x + zoom * (x1 / 32) + 1 + (view.scroll.x != 0 ? 1 : 0));
     return c;
 }
 
 Point cell_screen_position(const MapViewport& view, std::int32_t x, std::int32_t y) {
-    return {(x - view.cell_x) * 32 + (y & 1) * 16 + view.origin.x - 16, (y - view.cell_y - 1) * 8 + view.origin.y};
+    return {(x - view.cell_x) * 32 + (y & 1) * 16 + view.origin.x - 16 - view.scroll.x,
+            (y - view.cell_y - 1) * 8 + view.origin.y - view.scroll.y};
 }
 
 std::uint8_t terrain_surface_pixel(std::uint8_t value, int colour, int flag) noexcept {
@@ -409,7 +410,14 @@ private:
         }
     }
 
-    [[nodiscard]] bool terrain_column_visible(int cx) const noexcept {
+    // Pixel column hx + col of a terrain half: the original clips whole 8-pixel columns (cell x positions are
+    // multiples of 16 there); with the remake's pixel scroll the columns are no longer aligned, so it clips per pixel.
+    [[nodiscard]] bool terrain_column_visible(int hx, int col) const noexcept {
+        if (view_.scroll.x != 0) {
+            const int x = hx + col;
+            return x >= clip_x0_ && x < clip_x1_;
+        }
+        const int cx = hx + (col & ~7);
         return cx >= terrain_x0_ && cx + 8 <= terrain_x1_;
     }
 
@@ -426,7 +434,7 @@ private:
                 }
                 const std::span<std::uint8_t> line = fb_.row(y);
                 for (int col = 0; col < 16; ++col) {
-                    if (!terrain_column_visible(hx + (col & ~7))) {
+                    if (!terrain_column_visible(hx, col)) {
                         continue;
                     }
                     const std::uint8_t v =
@@ -447,7 +455,7 @@ private:
                 }
                 const std::span<std::uint8_t> line = fb_.row(y);
                 for (int col = 0; col < 16; ++col) {
-                    if (terrain_column_visible(hx + (col & ~7))) {
+                    if (terrain_column_visible(hx, col)) {
                         line[static_cast<std::size_t>(hx + col)] = static_cast<std::uint8_t>(colour);
                     }
                 }

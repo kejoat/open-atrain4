@@ -1,6 +1,7 @@
 # ui: the original's window system on the 8-bit framebuffer: A4.FMT windows, background stack, hit boxes and input
-# routing, software cursor, message box, status clock, title/System menu flow. No SDL: input arrives as the
-# platform-independent events of input.hpp (docs/spec/ui.md). Depends on core, formats and render.
+# routing, software cursor, message box, status clock, title/System menu flow, map screen layout (widescreen) and map
+# scrolling. No SDL: input arrives as the platform-independent events of input.hpp (docs/spec/ui.md). Depends on
+# core, formats and render.
 openA4_add_module(ui
     SOURCES
         src/canvas.cpp
@@ -12,6 +13,8 @@ openA4_add_module(ui
         src/hover.cpp
         src/input.cpp
         src/map_frame.cpp
+        src/map_layout.cpp
+        src/map_scroll.cpp
         src/message.cpp
         src/title_flow.cpp
         src/window_stack.cpp

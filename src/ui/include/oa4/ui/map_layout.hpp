@@ -1,0 +1,81 @@
+#pragma once
+// Layout of the map screen for any canvas size (ADR 0007 "UI is never stretched"). At the Classic 640x480 canvas
+// every position equals the original's (docs/spec/ui.md section 1); on larger canvases the map view grows and the
+// frame pictures keep their native size:
+//  - top bar (title, System, date) stays left-anchored; the date bar is lengthened to the right edge by repeating
+//    its last column;
+//  - left panels stay at the left; the lower panel (or the quick panel) is lengthened down to the bottom bar by
+//    repeating its third-last row (its last two rows are the bottom edge and stay at the end);
+//  - satellite and train panel are right-anchored; the train panel is lengthened down by repeating its last row;
+//  - the bottom bar picture is centred; the gaps repeat its plain columns 0 (left) and 637 (right), the right frame
+//    columns 638-639 move to the right edge;
+//  - windows and dialogs get a centred 640x480 area; the message box keeps the original's rule x = screen width - 416
+//    and sits right above the bottom bar.
+// Pure functions: everything here is unit-tested without pictures.
+#include <cstdint>
+
+#include "oa4/formats/indexed_image.hpp"
+#include "oa4/render/geometry.hpp"
+#include "oa4/ui/canvas.hpp"
+
+namespace oa4::ui {
+
+inline constexpr render::Size kClassicScreen{640, 480};
+inline constexpr std::int32_t kTopBarHeight = 16;
+inline constexpr std::int32_t kBottomBarHeight = 32;
+inline constexpr std::int32_t kBottomBarWidth = 640;
+inline constexpr std::int32_t kLeftPanelWidth = 32;
+inline constexpr std::int32_t kPanelHeight = 216;  // each half of the left and right panels
+inline constexpr std::int32_t kLowerPanelY = 232;
+
+// Width of the satellite/train panel by stage 1..3 (48 / 96 / 160; stage clamped).
+[[nodiscard]] constexpr std::int32_t satellite_panel_width(int stage) noexcept {
+    return stage <= 1 ? 48 : (stage == 2 ? 96 : 160);
+}
+
+// A picture drawn at `at` and lengthened by `extra` pixels: the gap is inserted before column `split.x` / row
+// `split.y` and filled with column `source.x` / row `source.y` of the picture. extra = (0, 0) draws it as it is.
+struct Extension {
+    render::Point at{};
+    render::Size extra{};
+    render::Point split{};
+    render::Point source{};
+    friend bool operator==(const Extension&, const Extension&) = default;
+};
+
+struct MapScreenLayout {
+    render::Size screen{};             // canvas (at least 640x480; smaller canvases are laid out as 640x480)
+    render::Point title{0, 0};         // MENUTTL1
+    render::Point system{248, 0};      // MENUSYS1
+    Extension date{};                  // MENUDAY, lengthened to the right edge
+    render::Point upper_panel{0, 16};  // MENUC1A/B (not lengthened)
+    Extension lower_panel{};           // MENUC3*/C4*, lengthened down
+    Extension quick_panel{};           // MENUQK instead of both left panels, lengthened down
+    std::int32_t satellite_x = 480;    // x_sat: left edge of the satellite and train panels
+    render::Point satellite_panel{};   // MENUSAT1/2/3
+    Extension train_panel{};           // MENUSATA/B/C, lengthened down
+    render::Rect bottom_row{};         // the whole bottom bar row (gaps included)
+    Extension bottom_bar{};            // MENURPT (centred) with the right-hand gap
+    render::Rect bottom_left_gap{};    // filled with MENURPT column 0
+    render::Rect map_view{};           // origin and clip of map window 0
+    render::Rect dialog_area{};        // centred 640x480 area for windows and dialogs
+    render::Point message_box{};       // top-left corner of the message box (window 24)
+    friend bool operator==(const MapScreenLayout&, const MapScreenLayout&) = default;
+};
+
+// `satellite_stage` 1..3 (clamped).
+[[nodiscard]] MapScreenLayout compute_map_screen_layout(render::Size canvas, int satellite_stage) noexcept;
+
+// Picture column (or row) shown at destination offset `d` (0-based from Extension::at) for a picture of `length`
+// pixels lengthened by `extra` at `split`, filled from `source`; -1 when `d` lies outside the lengthened picture.
+[[nodiscard]] std::int32_t extension_source(std::int32_t d, std::int32_t length, std::int32_t extra, std::int32_t split,
+                                            std::int32_t source) noexcept;
+
+// Draws `image` opaquely, lengthened as `ext` says (clipped like Canvas::picture). With extra = (0, 0) this is the
+// same as Canvas::picture.
+void draw_picture_extended(Canvas& canvas, const formats::IndexedImage& image, const Extension& ext) noexcept;
+// Fills `area` by repeating column `column` of `image` (rows from 0; rows past the picture are left alone).
+void fill_from_column(Canvas& canvas, const formats::IndexedImage& image, std::int32_t column,
+                      render::Rect area) noexcept;
+
+}  // namespace oa4::ui

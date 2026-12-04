@@ -3,72 +3,163 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <optional>
+#include <stdexcept>
+#include <string>
 #include <variant>
+#include <vector>
 
+#include "data_set.hpp"
+#include "game_ui.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/formats/byte_source.hpp"
 #include "oa4/formats/palette.hpp"
+#include "oa4/formats/png.hpp"
 #include "oa4/platform/events.hpp"
 #include "oa4/platform/frame_pacer.hpp"
+#include "oa4/render/camera.hpp"
 #include "oa4/render/framebuffer.hpp"
+#include "oa4/render/map_palette.hpp"
 #include "oa4/render/map_view.hpp"
+#include "oa4/render/satellite.hpp"
 #include "oa4/render/scaling.hpp"
+#include "oa4/ui/clock.hpp"
+#include "oa4/ui/cursor.hpp"
+#include "oa4/ui/desktop.hpp"
+#include "oa4/ui/map_frame.hpp"
+#include "oa4/ui/map_layout.hpp"
+#include "oa4/ui/map_scroll.hpp"
 #include "oa4/world/exe_tables.hpp"
 #include "oa4/world/map_data.hpp"
 
 namespace oa4::viewer {
 namespace {
 
-// SDL keycodes of the arrow keys (stable SDL3 values; platform/events.hpp names only a few keys).
-constexpr platform::Keycode kRight = 0x4000004F;
-constexpr platform::Keycode kLeft = 0x40000050;
-constexpr platform::Keycode kDown = 0x40000051;
-constexpr platform::Keycode kUp = 0x40000052;
+using render::Point;
 
-constexpr std::int32_t kCellWidth = 32;      // one column step moves the picture 32 pixels
-constexpr std::int32_t kRowPairHeight = 16;  // two rows (keeps the stagger) move it 16 pixels
-constexpr std::int32_t kMaxCell = world::kMapSize - 1;
+constexpr platform::Keycode kF1 = 0x4000003A;
+constexpr platform::Keycode kF2 = 0x4000003B;
+constexpr platform::Keycode kF3 = 0x4000003C;
+constexpr int kPollsPerFrame = 8;  // the UI poll consumes one key per call
 
-class MapViewer {
+// AV.DAT fields (docs/spec/formats/saves.md section 4).
+constexpr std::size_t kAvWeekday = 0x10;
+constexpr std::size_t kAvWindow0X = 0x3E;
+constexpr std::size_t kAvWindow0Y = 0x42;
+constexpr std::size_t kAvSatelliteStage0 = 0x6C;
+
+std::optional<std::uint16_t> av_word(const world::MapData& map, std::size_t offset) {
+    const auto& av = map.files().av;
+    if (offset + 1 >= av.size()) {
+        return std::nullopt;
+    }
+    return static_cast<std::uint16_t>(av[offset] | (av[offset + 1] << 8U));
+}
+
+std::vector<std::uint8_t> read_all(const std::filesystem::path& path) {
+    const formats::FileSource source(path);
+    return source.read_vector(0, static_cast<std::size_t>(source.size()));
+}
+
+std::optional<render::ScrollDir> arrow_direction(ui::Key key) {
+    switch (key) {
+        case ui::Key::up:
+            return render::ScrollDir::up;
+        case ui::Key::down:
+            return render::ScrollDir::down;
+        case ui::Key::left:
+            return render::ScrollDir::left;
+        case ui::Key::right:
+            return render::ScrollDir::right;
+        case ui::Key::home:
+            return render::ScrollDir::up_left;
+        case ui::Key::page_up:
+            return render::ScrollDir::up_right;
+        case ui::Key::end:
+            return render::ScrollDir::down_left;
+        case ui::Key::page_down:
+            return render::ScrollDir::down_right;
+        default:
+            return std::nullopt;
+    }
+}
+
+class MapScreen {
 public:
-    explicit MapViewer(const MapViewerOptions& options)
-        : map_(world::MapData::load(options.map)),
-          graphics_(render::MapGraphics::load(game_dir(options))),
-          renderer_(graphics_, world::read_exe_tables(formats::FileSource(options.exe))),
-          palette_(formats::read_col(formats::FileSource(game_dir(options) / "PLT1.COL")).bank(3)) {
-        view_.cell_x = std::clamp(options.cell_x, 0, kMaxCell);
-        view_.cell_y = std::clamp(options.cell_y, 0, kMaxCell - 1);
-        settings_.mode = render::AspectMode::fixed;
+    explicit MapScreen(const MapViewerOptions& options)
+        : game_dir_(options.game.empty() ? options.exe.parent_path() : options.game),
+          map_(world::MapData::load(options.map)),
+          graphics_(render::MapGraphics::load(game_dir_)),
+          tables_(world::read_exe_tables(formats::FileSource(options.exe))),
+          renderer_(graphics_, tables_),
+          satellite_(graphics_, tables_),
+          data_(DataSet::scan(game_dir_)),
+          ui_data_(data_) {
+        const std::vector<std::uint8_t> exe = read_all(options.exe);
+        cursor_image_ = ui::read_cursor_from_exe(exe);
+        clock_names_ = ui::read_clock_names_from_exe(exe);
+
         const world::MapInfo info = map_.info();
-        OA4_LOG_INFO("viewer", "map '{}' from {}, view at cell ({}, {})", info.name, options.map.string(), view_.cell_x,
-                     view_.cell_y);
+        name_ = info.name;
+        frame_.time = {.weekday = av_word(map_, kAvWeekday).value_or(0) % 7,
+                       .day = info.day,
+                       .month = info.month,
+                       .year = info.year,
+                       .hour = options.hour.value_or(info.hour) % 24};
+        const int stage = av_word(map_, kAvSatelliteStage0).value_or(3);
+        frame_.satellite_stage = stage >= 1 && stage <= 3 ? stage : 3;
+        if (options.cell) {
+            camera_ = {.cell_x = options.cell->x, .cell_y = options.cell->y};
+        } else {
+            camera_ = {.cell_x = av_word(map_, kAvWindow0X).value_or(0),
+                       .cell_y = av_word(map_, kAvWindow0Y).value_or(0)};
+        }
+        classic_ = options.classic;
+        shot_ = options.shot;
+        set_extras(options.extras);
+        OA4_LOG_INFO("viewer", "map '{}' from {}: date {}-{}-{} {}:00, view at cell ({}, {}), satellite stage {}",
+                     name_, options.map.string(), info.year, info.month, info.day, frame_.time.hour, camera_.cell_x,
+                     camera_.cell_y, frame_.satellite_stage);
     }
 
     std::uint64_t run(platform::Window& window, std::uint64_t max_frames, std::int32_t fps) {
-        window.set_title("OpenA4 viewer - map " + map_.info().name);
+        window.set_title("OpenA4 viewer - map " + name_);
         platform::FramePacer pacer(fps);
-        render::Framebuffer8 canvas(render::kClassicSize);
         render::Rgba32Image rgba;
         std::uint64_t frame = 0;
-        bool dirty = true;
+        auto last = std::chrono::steady_clock::now();
         while (running_) {
+            settings_.mode = classic_ ? render::AspectMode::fixed : render::AspectMode::native;
             where_ = render::compute_presentation(window.pixel_size(), settings_);
+            ensure_canvas();
             while (auto event = window.poll_event()) {
-                dirty |= handle(*event, window);
+                handle(*event, window);
             }
-            if (dirty) {
-                canvas.fill(0);
-                renderer_.draw(canvas, map_, view_);
-                render::to_rgba32(canvas, palette_, rgba);
-                dirty = false;
+            for (int i = 0; i < kPollsPerFrame; ++i) {
+                const ui::PollResult r = desk_->poll({});
+                if (r.map_scroll) {
+                    dirty_ |= scroller_.scroll_code(camera_, *r.map_scroll, bounds());
+                }
+            }
+            const auto now = std::chrono::steady_clock::now();
+            const auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - last).count();
+            last = now;
+            dirty_ |=
+                scroller_.update(camera_, elapsed, desk_->input().position(), mouse_inside_, canvas_.size(), bounds());
+            if (dirty_) {
+                redraw();
+            }
+            window.set_system_cursor_visible(window.ui_wants_mouse() || !mouse_inside_);
+            render::to_rgba32(canvas_, palette(), rgba);
+            if (!shot_.empty()) {
+                write_shot(rgba);
             }
             window.begin_ui_frame();
-            ImGui::SetNextWindowPos(ImVec2(8, 8), ImGuiCond_FirstUseEver);
-            ImGui::Begin("Map", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
-            ImGui::Text("top-left cell %d, %d", view_.cell_x, view_.cell_y);
-            ImGui::TextUnformatted("arrows / drag: scroll, Esc: quit");
-            ImGui::End();
+            if (overlay_) {
+                draw_overlay(window, pacer);
+            }
             window.present(rgba, where_);
             ++frame;
             if (max_frames != 0 && frame >= max_frames) {
@@ -76,85 +167,297 @@ public:
             }
             pacer.wait();
         }
+        window.set_system_cursor_visible(true);
         return frame;
     }
 
 private:
-    static std::filesystem::path game_dir(const MapViewerOptions& o) {
-        return o.game.empty() ? o.exe.parent_path() : o.game;
+    [[nodiscard]] render::CameraBounds bounds() const noexcept {
+        return render::camera_bounds({layout_.map_view.w, layout_.map_view.h});
     }
 
-    // Moves the view by whole cells; returns true if it changed.
-    bool scroll(std::int32_t dx, std::int32_t dy_rows) {
-        const std::int32_t x = std::clamp(view_.cell_x + dx, 0, kMaxCell);
-        const std::int32_t y = std::clamp(view_.cell_y + dy_rows, 0, kMaxCell - 1);
-        if (x == view_.cell_x && y == view_.cell_y) {
-            return false;
+    void set_extras(bool on) {
+        scroller_.set_options(on ? ui::ScrollOptions::extras() : ui::ScrollOptions::classic());
+        satellite_approx_ = on;
+        dirty_ = true;
+    }
+
+    // (Re)creates the canvas, desktop and layout when the presentation's canvas size changed.
+    void ensure_canvas() {
+        if (desk_ && canvas_.size() == where_.logical && layout_stage_ == frame_.satellite_stage) {
+            return;
         }
-        view_.cell_x = x;
-        view_.cell_y = y;
-        OA4_LOG_DEBUG("viewer", "map view at cell ({}, {})", x, y);
-        return true;
+        const Point cursor = desk_ ? desk_->input().position() : Point{420, 300};
+        if (canvas_.size() != where_.logical || !desk_) {
+            OA4_LOG_INFO("viewer", "map screen canvas {}x{} (scale {}, {})", where_.logical.w, where_.logical.h,
+                         where_.scale, classic_ ? "Classic" : "native");
+            canvas_.resize(where_.logical);
+            desk_.reset();
+            desk_.emplace(canvas_, ui_data_.resources(), cursor_image_);
+            // The original's mouse range is x 1..638, y 1..462 (ui.md 4.1); wider canvases keep the same margins.
+            desk_->input().set_range({1, 1, canvas_.width() - 2, canvas_.height() - 18});
+            desk_->input().set_position(cursor);
+        }
+        layout_ = ui::compute_map_screen_layout(canvas_.size(), frame_.satellite_stage);
+        layout_stage_ = frame_.satellite_stage;
+        camera_ = render::clamp_camera(camera_, bounds());
+        dirty_ = true;
     }
 
-    bool handle(const platform::Event& event, const platform::Window& window) {
+    void redraw() {
+        dirty_ = false;
+        sat_view_.reset();
+        if (satellite_approx_) {
+            const render::Rect area =
+                render::satellite_area(layout_.satellite_panel, ui::satellite_panel_width(frame_.satellite_stage));
+            sat_view_ =
+                render::SatelliteView{.area = area, .first = render::satellite_first_cell(area, camera_, view_cells())};
+        }
+        const render::MapViewport viewport = render::make_viewport(camera_, layout_.map_view);
+        ui::draw_map_screen(
+            *desk_, layout_, frame_, clock_names_,
+            [&](ui::Canvas& c) {
+                // Pixels no cell covers (beyond the map edges) stay black instead of keeping the last frame.
+                c.framebuffer().fill_rect(layout_.map_view, 0);
+                renderer_.draw(c.framebuffer(), map_, viewport, view_state_);
+            },
+            [&](ui::Canvas& c) {
+                if (sat_view_) {
+                    satellite_.draw(c.framebuffer(), map_, *sat_view_, camera_, view_cells());
+                }
+            });
+        if (!desk_->cursor().visible()) {
+            desk_->show_cursor();
+        }
+    }
+
+    // The canvas as it is presented (frame, map, cursor), for local comparisons; the file is game data.
+    void write_shot(const render::Rgba32Image& rgba) {
+        formats::write_png_rgba(shot_, static_cast<std::uint32_t>(rgba.size.w), static_cast<std::uint32_t>(rgba.size.h),
+                                rgba.bytes);
+        OA4_LOG_INFO("viewer", "map screen {}x{} written to {} (camera {}, {}, {})", rgba.size.w, rgba.size.h,
+                     shot_.string(), camera_.cell_x, camera_.cell_y, palette_label_);
+        shot_.clear();
+    }
+
+    [[nodiscard]] render::Size view_cells() const noexcept {
+        return render::visible_cells({layout_.map_view.w, layout_.map_view.h});
+    }
+
+    // Palette of the current date/hour; falls back to PLT1.COL bank 3 when a file is missing.
+    const formats::Palette& palette() {
+        const render::MapPaletteChoice choice =
+            render::map_palette_for(frame_.time.month, frame_.time.hour, day_night_);
+        if (const formats::Palette* p = palette_bank(std::string{choice.file}, choice.bank)) {
+            palette_label_ = std::string{choice.file} + " bank " + std::to_string(choice.bank);
+            return *p;
+        }
+        if (const formats::Palette* p = palette_bank("PLT1.COL", render::kDaylightBank)) {
+            if (palette_label_.find("fallback") == std::string::npos) {
+                OA4_LOG_WARN("viewer", "palette {} bank {} is missing; using PLT1.COL bank 3", choice.file,
+                             choice.bank);
+            }
+            palette_label_ = "PLT1.COL bank 3 (fallback)";
+            return *p;
+        }
+        throw std::runtime_error("PLT1.COL is missing from the game folder " + game_dir_.string());
+    }
+
+    const formats::Palette* palette_bank(const std::string& file, int bank) const {
+        const auto idx = ui_data_.cache.find_palette(file + " #" + std::to_string(bank));
+        return idx ? &ui_data_.cache.palettes()[*idx].palette : nullptr;
+    }
+
+    Point to_canvas(float x, float y) const {
+        const Point p = render::window_to_logical(
+            where_, {static_cast<std::int32_t>(std::floor(x)), static_cast<std::int32_t>(std::floor(y))});
+        return render::clamp_to_logical(where_, p);
+    }
+
+    void handle(const platform::Event& event, platform::Window& window) {
         using namespace platform;
         if (std::holds_alternative<QuitEvent>(event)) {
             running_ = false;
-        } else if (const auto* key = std::get_if<KeyEvent>(&event); key != nullptr && key->down) {
-            if (window.ui_wants_keyboard()) {
-                return false;
+        } else if (const auto* key = std::get_if<KeyEvent>(&event)) {
+            handle_key(*key, window);
+        } else if (const auto* motion = std::get_if<MouseMotionEvent>(&event)) {
+            mouse_inside_ = true;
+            const Point p = to_canvas(motion->x, motion->y);
+            desk_->input().mouse_move(p);
+            if (scroller_.dragging()) {
+                dirty_ |= scroller_.drag_move(camera_, p, bounds());
             }
-            switch (key->keycode) {
-                case keys::escape:
-                    running_ = false;
-                    return false;
-                case kLeft:
-                    return scroll(-1, 0);
-                case kRight:
-                    return scroll(1, 0);
-                case kUp:
-                    return scroll(0, -2);
-                case kDown:
-                    return scroll(0, 2);
-                default:
-                    break;
+        } else if (const auto* button = std::get_if<MouseButtonEvent>(&event)) {
+            handle_button(*button, window);
+        } else if (const auto* wheel = std::get_if<MouseWheelEvent>(&event)) {
+            if (!window.ui_wants_mouse()) {
+                dirty_ |= scroller_.wheel(camera_, wheel->dx, wheel->dy, shift_left_ || shift_right_, bounds());
             }
-        } else if (const auto* button = std::get_if<MouseButtonEvent>(&event);
-                   button != nullptr && button->button == MouseButton::left) {
-            dragging_ = button->down && !window.ui_wants_mouse();
-            drag_x_ = drag_y_ = 0;
-            last_ = render::window_to_logical(where_, {static_cast<std::int32_t>(std::floor(button->x)),
-                                                       static_cast<std::int32_t>(std::floor(button->y))});
-        } else if (const auto* motion = std::get_if<MouseMotionEvent>(&event); motion != nullptr && dragging_) {
-            const render::Point p = render::window_to_logical(
-                where_,
-                {static_cast<std::int32_t>(std::floor(motion->x)), static_cast<std::int32_t>(std::floor(motion->y))});
-            drag_x_ += p.x - last_.x;
-            drag_y_ += p.y - last_.y;
-            last_ = p;
-            // Dragging moves the map with the mouse: right -> smaller cell numbers.
-            const std::int32_t cells = drag_x_ / kCellWidth;
-            const std::int32_t pairs = drag_y_ / kRowPairHeight;
-            drag_x_ -= cells * kCellWidth;
-            drag_y_ -= pairs * kRowPairHeight;
-            return (cells != 0 || pairs != 0) && scroll(-cells, -2 * pairs);
+        } else if (const auto* win = std::get_if<WindowEvent>(&event)) {
+            if (win->kind == WindowEvent::Kind::mouse_left || win->kind == WindowEvent::Kind::focus_lost) {
+                mouse_inside_ = false;
+                scroller_.release_keys();
+            } else if (win->kind == WindowEvent::Kind::mouse_entered) {
+                mouse_inside_ = true;
+            }
         }
-        return false;
     }
 
+    void handle_key(const platform::KeyEvent& key, platform::Window& window) {
+        if (key.scancode == kScancodeLeftShift) {
+            shift_left_ = key.down;
+            return;
+        }
+        if (key.scancode == kScancodeRightShift) {
+            shift_right_ = key.down;
+            if (!key.down) {
+                scroller_.release_keys();
+            }
+            return;
+        }
+        const ui::KeyInput input = translate_key(key, shift_left_, shift_right_);
+        if (const auto dir = arrow_direction(input.key); dir && !key.repeat) {
+            scroller_.set_key_held(*dir, key.down && shift_right_);
+        }
+        if (!key.down) {
+            return;
+        }
+        switch (key.keycode) {
+            case platform::keys::escape:
+                running_ = false;
+                return;
+            case platform::keys::f11:
+                window.set_fullscreen(!window.fullscreen());
+                return;
+            case kF1:
+                overlay_ = !overlay_;
+                return;
+            case kF2:
+                classic_ = !classic_;
+                return;
+            case kF3:
+                set_extras(!scroller_.options().any_extra());
+                return;
+            default:
+                break;
+        }
+        if (!window.ui_wants_keyboard()) {
+            desk_->input().key(input);
+        }
+    }
+
+    void handle_button(const platform::MouseButtonEvent& button, const platform::Window& window) {
+        const Point p = to_canvas(button.x, button.y);
+        if (button.button == platform::MouseButton::middle) {
+            if (button.down && !window.ui_wants_mouse()) {
+                scroller_.drag_begin(p);
+            } else if (!button.down) {
+                scroller_.drag_end();
+            }
+            return;
+        }
+        if (window.ui_wants_mouse() && button.down) {
+            return;
+        }
+        if (button.button == platform::MouseButton::left || button.button == platform::MouseButton::right) {
+            desk_->input().mouse_move(p);
+            desk_->input().mouse_button(
+                button.button == platform::MouseButton::left ? ui::Button::left : ui::Button::right, button.down);
+        }
+        // Satellite approximation: a click moves the view there (the manual's behaviour; geometry approximated).
+        if (button.button == platform::MouseButton::left && button.down && sat_view_) {
+            if (const auto cell = render::satellite_cell_at(*sat_view_, p)) {
+                camera_ = render::centre_on(*cell, {layout_.map_view.w, layout_.map_view.h}, bounds());
+                dirty_ = true;
+            }
+        }
+    }
+
+    void draw_overlay(const platform::Window& window, const platform::FramePacer& pacer) {
+        ImGui::SetNextWindowPos(ImVec2(8, 8), ImGuiCond_FirstUseEver);
+        ImGui::Begin("Map screen (F1)", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+        ImGui::Text("%s", name_.c_str());
+        ImGui::Text("%.1f fps, %.2f ms/frame", pacer.fps(), pacer.frame_ms());
+        const render::Size px = window.pixel_size();
+        ImGui::Text("window %d x %d px, canvas %d x %d, scale %d", px.w, px.h, canvas_.width(), canvas_.height(),
+                    where_.scale);
+        ImGui::Text("map view %d,%d %d x %d (%d x %d cells)", layout_.map_view.x, layout_.map_view.y,
+                    layout_.map_view.w, layout_.map_view.h, view_cells().w, view_cells().h);
+        const render::CameraBounds b = bounds();
+        ImGui::Text("camera cell %d, %d + %d, %d px (range %d..%d, %d..%d)", camera_.cell_x, camera_.cell_y,
+                    camera_.offset.x, camera_.offset.y, b.min.x, b.max.x, b.min.y, b.max.y);
+        const Point cursor = desk_->input().position();
+        ImGui::Text("cursor %d, %d", cursor.x, cursor.y);
+        ImGui::Separator();
+        bool classic = classic_;
+        if (ImGui::Checkbox("Classic 640x480 (F2)", &classic)) {
+            classic_ = classic;
+        }
+        if (!classic_) {
+            ImGui::SliderInt("zoom (0 = auto)", &settings_.zoom, 0, 8);
+        }
+        int stage = frame_.satellite_stage;
+        if (ImGui::SliderInt("satellite stage", &stage, 1, 3)) {
+            frame_.satellite_stage = stage;
+        }
+        ImGui::Separator();
+        ImGui::TextUnformatted("palette");
+        dirty_ |= ImGui::SliderInt("month", &frame_.time.month, 1, 12);
+        dirty_ |= ImGui::SliderInt("hour", &frame_.time.hour, 0, 23);
+        dirty_ |= ImGui::Checkbox("day/night colours", &day_night_);
+        dirty_ |= ImGui::Checkbox("12-hour clock", &frame_.hour12);
+        ImGui::Text("%s (season %d)", palette_label_.c_str(), render::season_of_month(frame_.time.month));
+        ImGui::Separator();
+        ImGui::TextUnformatted("remake extras (F3 toggles all)");
+        ui::ScrollOptions o = scroller_.options();
+        bool changed = ImGui::Checkbox("smooth scrolling", &o.smooth);
+        changed |= ImGui::Checkbox("drag (middle button)", &o.drag);
+        changed |= ImGui::Checkbox("edge scrolling", &o.edge);
+        changed |= ImGui::Checkbox("wheel", &o.wheel);
+        changed |= ImGui::SliderInt("step (cells)", &o.step, 1, render::kMaxScrollStep);
+        if (changed) {
+            scroller_.set_options(o);
+        }
+        dirty_ |= ImGui::Checkbox("satellite approximation", &satellite_approx_);
+        ImGui::TextUnformatted("Right Shift + arrows: scroll; arrows: cursor; Esc: quit");
+        ImGui::End();
+    }
+
+    std::filesystem::path game_dir_;
     world::MapData map_;
     render::MapGraphics graphics_;
+    world::GameTables tables_;
     render::MapRenderer renderer_;
-    formats::Palette palette_;
-    render::MapViewport view_{};
+    render::SatelliteApprox satellite_;
+    DataSet data_;
+    GameUiData ui_data_;
+    ui::CursorImage cursor_image_{};
+    ui::ClockNames clock_names_{};
+    std::string name_;
+
+    render::Framebuffer8 canvas_;
+    std::optional<ui::Desktop> desk_;
+    ui::MapScreenLayout layout_{};
+    int layout_stage_ = 0;
+    ui::MapFrameState frame_{};
+    render::MapViewState view_state_{};
+    render::Camera camera_{};
+    ui::MapScroller scroller_;
+    std::optional<render::SatelliteView> sat_view_;
+    std::string palette_label_;
+    std::filesystem::path shot_;
+
     render::ScalingSettings settings_{};
     render::Presentation where_{};
+    bool classic_ = false;
+    bool satellite_approx_ = false;
+    bool day_night_ = true;  // DS:0x0EEC is 1 when there is no settings file (palettes.md)
+    bool overlay_ = true;
+    bool dirty_ = true;
     bool running_ = true;
-    bool dragging_ = false;
-    std::int32_t drag_x_ = 0;
-    std::int32_t drag_y_ = 0;
-    render::Point last_{};
+    bool mouse_inside_ = false;
+    bool shift_left_ = false;
+    bool shift_right_ = false;
 };
 
 }  // namespace
@@ -163,8 +466,8 @@ std::uint64_t run_map_viewer(platform::Window& window, const MapViewerOptions& o
                              std::int32_t fps) {
     OA4_LOG_SCOPE("run_map_viewer", "map={} exe={} game={}", options.map.string(), options.exe.string(),
                   options.game.string());
-    MapViewer viewer(options);
-    return viewer.run(window, max_frames, fps);
+    MapScreen screen(options);
+    return screen.run(window, max_frames, fps);
 }
 
 }  // namespace oa4::viewer

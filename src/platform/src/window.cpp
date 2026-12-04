@@ -302,6 +302,15 @@ bool Window::relative_mouse() const {
     return SDL_GetWindowRelativeMouseMode(impl_->window);
 }
 
+void Window::set_system_cursor_visible(bool visible) {
+    if (visible == SDL_CursorVisible()) {
+        return;
+    }
+    if (!(visible ? SDL_ShowCursor() : SDL_HideCursor())) {
+        detail::warn_sdl_error(visible ? "SDL_ShowCursor" : "SDL_HideCursor", "");
+    }
+}
+
 bool Window::set_vsync(bool enabled) {
     const int interval = enabled ? 1 : SDL_RENDERER_VSYNC_DISABLED;
     if (!SDL_SetRenderVSync(impl_->renderer, interval)) {
