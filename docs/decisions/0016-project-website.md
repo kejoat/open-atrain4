@@ -24,8 +24,9 @@ picker built in, allows custom CSS and component overrides, and Astro has an off
 - **Content:** written in our own words from `original/README.md`, `docs/spec/` and `docs/spec/manual-rules.md`;
   the website explains, the specs stay the technical source (pages link to them on GitHub). Clean room (ADR 0009):
   facts, addresses and formulas yes, no decompiler output.
-- **No game data on the website:** no screenshots, pictures, sprites, fonts, logos, sounds or text dumps from the
-  game (copyright, project rule 1). The "A4 Networks flair" comes from our own CSS (colours, bevelled grey buttons,
+- **Game data on the website:** screenshots of the running game (DOSBox captures, cropped or scaled, each with the
+  credit "Screenshot: A IV Network$ © Artdink 1995") are allowed (owner decision 2026-12-04). Extracted assets stay
+  out: no sprites, pictures or portraits as separate files, fonts, logos, sounds, maps or text dumps (project rule 1). The "A4 Networks flair" comes from our own CSS (colours, bevelled grey buttons,
   red frames, card-board tones of a 90s simulation UI) and our own diagrams (SVG).
 - **Deployment:** a GitHub Actions workflow (`.github/workflows/pages.yml`) builds `website/` on pushes to `main` that
   touch it and deploys to GitHub Pages (`https://kejoat.github.io/open-atrain4/`). Pages must be enabled once in the
