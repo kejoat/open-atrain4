@@ -29,8 +29,8 @@ std::vector<Chunk> parse_png(const Bytes& png) {
     while (pos < png.size()) {
         const std::uint32_t len = rd32(png, pos);
         REQUIRE(pos + 12 + len <= png.size());
-        Chunk c{std::string(png.begin() + pos + 4, png.begin() + pos + 8),
-                Bytes(png.begin() + pos + 8, png.begin() + pos + 8 + len)};
+        const std::uint8_t* at = png.data() + pos;  // pointer arithmetic: no size_t -> difference_type conversion
+        Chunk c{std::string(at + 4, at + 8), Bytes(at + 8, at + 8 + len)};
         const std::uint32_t crc = crc32(std::span<const std::uint8_t>(png).subspan(pos + 4, 4 + len));
         CHECK(rd32(png, pos + 8 + len) == crc);
         chunks.push_back(std::move(c));
@@ -49,9 +49,9 @@ Bytes unzlib_stored(const Bytes& z) {
     while (!last) {
         last = (z[pos] & 1U) != 0;
         CHECK((z[pos] & 6U) == 0);  // BTYPE 00 = stored
-        const std::size_t n = z[pos + 1] | (z[pos + 2] << 8U);
+        const std::size_t n = std::size_t{z[pos + 1]} | (std::size_t{z[pos + 2]} << 8U);
         CHECK(static_cast<std::uint16_t>(~(z[pos + 3] | (z[pos + 4] << 8U))) == n);
-        out.insert(out.end(), z.begin() + pos + 5, z.begin() + pos + 5 + n);
+        out.insert(out.end(), z.data() + pos + 5, z.data() + pos + 5 + n);
         pos += 5 + n;
     }
     CHECK(rd32(z, pos) == adler32(out));
