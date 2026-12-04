@@ -1,0 +1,69 @@
+---
+/* Own diagram: the four 128 x 128 grids of a map or save folder (facts from original/README.md). */
+const de = Astro.locals.starlightRoute.lang === 'de';
+
+const LAYERS = de
+	? [
+			{ file: 'MR.DAT', size: '32 KB', text: 'Schiene/Straße + Zonen (2 Byte je Feld)', guess: true },
+			{ file: 'MA.DAT', size: '16 KB', text: 'einzelne Objekte', guess: true },
+			{ file: 'MB.DAT', size: '16 KB', text: 'Boden-/Gebäudetyp (Satellitenkarte)', guess: false },
+			{ file: 'MH.DAT', size: '16 KB', text: 'Geländehöhe / Wasser', guess: true },
+		]
+	: [
+			{ file: 'MR.DAT', size: '32 KB', text: 'rail/road + zones (2 bytes per tile)', guess: true },
+			{ file: 'MA.DAT', size: '16 KB', text: 'scattered objects', guess: true },
+			{ file: 'MB.DAT', size: '16 KB', text: 'ground/building type (satellite map)', guess: false },
+			{ file: 'MH.DAT', size: '16 KB', text: 'terrain height / water', guess: true },
+		];
+const T = de
+	? {
+			title: 'Die vier Kartenebenen',
+			desc: 'Vier übereinanderliegende Raster mit je 128 mal 128 Feldern: MR, MA, MB und MH.',
+			guess: '(Vermutung)',
+			caption: 'Jede Ebene ist ein Raster aus 128 × 128 = 16.384 Feldern; MR speichert 2 Byte pro Feld.',
+		}
+	: {
+			title: 'The four map layers',
+			desc: 'Four stacked grids of 128 by 128 tiles each: MR, MA, MB and MH.',
+			guess: '(hypothesis)',
+			caption: 'Each layer is a grid of 128 × 128 = 16,384 tiles; MR stores 2 bytes per tile.',
+		};
+
+const CX = 130;
+const HW = 110; // half width of a diamond
+const HH = 42; // half height
+const STEP = 46;
+const H = 60 + LAYERS.length * STEP + HH;
+const FILLS = ['#c96b5e', '#d9c27a', '#9fbf7f', '#7f9fbf'];
+---
+
+<figure class="a4-figure">
+	<svg viewBox={`0 0 640 ${H}`} role="img" aria-labelledby="ml-title ml-desc">
+		<title id="ml-title">{T.title}</title>
+		<desc id="ml-desc">{T.desc}</desc>
+		{
+			[...LAYERS].reverse().map((layer, k) => {
+				const i = LAYERS.length - 1 - k;
+				const cy = 50 + i * STEP;
+				return (
+					<g>
+						<path
+							d={`M${CX} ${cy - HH} L${CX + HW} ${cy} L${CX} ${cy + HH} L${CX - HW} ${cy} Z`}
+							fill={FILLS[i]}
+							fill-opacity="0.9"
+							stroke="var(--a4-panel-lo)"
+						/>
+						<line x1={CX + HW} y1={cy} x2="270" y2={cy} stroke="var(--a4-red)" />
+						<text x="278" y={cy - 2} font-size="14" font-weight="bold" fill="var(--a4-svg-text)">
+							{layer.file} <tspan font-weight="normal" fill="var(--a4-svg-muted)">{layer.size}</tspan>
+						</text>
+						<text x="278" y={cy + 14} font-size="12" fill="var(--a4-svg-text)">
+							{layer.text} {layer.guess ? T.guess : ''}
+						</text>
+					</g>
+				);
+			})
+		}
+	</svg>
+	<figcaption>{T.caption}</figcaption>
+</figure>

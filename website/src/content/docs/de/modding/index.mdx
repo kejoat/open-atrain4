@@ -1,0 +1,60 @@
+---
+title: Modding im Überblick
+description: Was du heute mit den Werkzeugen des Projekts am Originalspiel ändern kannst, wie du sie einrichtest und wie du sicher bleibst.
+sidebar:
+  order: 1
+---
+
+import Status from '../../../../components/Status.astro';
+import { LinkCard, CardGrid } from '@astrojs/starlight/components';
+
+Hier gibt es zwei Arten von Modding:
+
+1. **Das Originalspiel, heute:** kleine Python-Werkzeuge dieses Projekts ändern ein laufendes Spiel, einen Spielstand
+   oder das Spielprogramm. Alle wurden im laufenden Spiel getestet. <Status kind="verified" />
+2. **Das Remake OpenA4, später:** ein echtes Mod-System mit Datenpaketen und Lua-Skripten. <Status kind="planned" />
+
+<CardGrid>
+	<LinkCard title="Live-Trainer" href="/open-atrain4/de/modding/live-trainer/" description="Barvermögen und Uhr ändern, während das Spiel in DOSBox Staging läuft." />
+	<LinkCard title="Spielstand-Editor" href="/open-atrain4/de/modding/save-editor/" description="Beispiel: Geld in einen Spielstand schreiben." />
+	<LinkCard title="EXE-Patches" href="/open-atrain4/de/modding/exe-patches/" description="Beispiel: die Bank rund um die Uhr öffnen oder Steuern abschalten." />
+	<LinkCard title="Mods im Remake" href="/open-atrain4/de/modding/remake-mods/" description="Regeloptionen, Daten-Mods und Lua-Skripte: der Plan." />
+</CardGrid>
+
+## Bevor du anfängst
+
+:::caution[Arbeite an deiner eigenen installierten Kopie und mach Sicherungen]
+- Ändere nur eine **installierte Kopie** des Spiels, die dir gehört, nie die Original-CD oder -Disketten.
+- **Kopiere den Spielordner** (oder zumindest den Spielstandordner bzw. die `_.EXE`, die du ändern willst), bevor du
+  anfängst.
+- Die Werkzeuge legen bei der ersten Änderung selbst eine Sicherung an (`.bak` oder `.orig`), aber eine vollständige
+  eigene Kopie ist das sicherste Rückgängig.
+:::
+
+Außerdem:
+
+- Die Werkzeuge sind für die **deutsche CD-Fassung** geschrieben und mit ihr getestet (`_.EXE` mit 463.185 Byte). Der
+  EXE-Patcher lehnt andere Fassungen ab; die anderen Werkzeuge funktionieren vielleicht auch mit anderen Fassungen, sind
+  dort aber nicht getestet.
+- Geldbeträge werden immer in **DM wie im Spiel angezeigt** angegeben; die Werkzeuge rechnen sie in die internen
+  Einheiten von 10 DM um.
+- Änderungen mit diesen Werkzeugen sind Cheats: gut zum Ausprobieren, aber sie verändern das Gleichgewicht des Spiels.
+
+## Einrichtung
+
+1. **Python 3** (jede aktuelle Version; die Werkzeuge brauchen keine Zusatzpakete).
+2. **Die Werkzeuge:** das Repository [kejoat/open-atrain4](https://github.com/kejoat/open-atrain4) herunterladen oder
+   klonen. Sie liegen im Ordner `original/tools/`.
+3. **Ein installiertes Spiel.** Zwei Wege:
+   - mit der Windows-Einrichtung des Projekts: ein Abbild deiner eigenen deutschen CD (Alcohol-120%-Format, `AIV.mds`
+     + `AIV.mdf`) nach `original/cd/` legen und `original/Install.ps1` ausführen (braucht Python 3 und 7-Zip). Es
+     installiert DOSBox Staging, das Spiel (plus die Diskettenkarten, wenn deine Diskettenkopie in `original/floppy/`
+     liegt) und eine fertige DOSBox-Konfiguration und wendet die beiden Spiel-Patches an, außer du gibst `-NoPatches`
+     an. Die Werkzeuge finden das Spiel dann automatisch.
+   - mit deiner eigenen Installation: gib den Werkzeugen den Pfad zu deinem Spielordner, Spielstandordner oder zur
+     `_.EXE` (steht auf jeder Seite dabei).
+4. **Nur für den Live-Trainer:** DOSBox Staging mit eingeschaltetem lokalem Webserver (siehe
+   [Live-Trainer](/open-atrain4/de/modding/live-trainer/)).
+
+Alle Befehle auf diesen Seiten werden im Repository-Ordner ausgeführt. Unter Linux oder macOS nimm `/` statt `\` in
+Pfaden und `python3` statt `python`.

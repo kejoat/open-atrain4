@@ -1,0 +1,77 @@
+---
+title: Maps and save files
+description: What is inside a map or save folder - the 128 x 128 map layers, AV.DAT and how extra maps get into the game.
+sidebar:
+  order: 6
+---
+
+import Status from '../../../components/Status.astro';
+import MapLayers from '../../../components/MapLayers.astro';
+
+## A map is a save at its start date
+
+A **map** (scenario folder `MAP01` … `MAP10`) and a **save slot** (`SAV01` … `SAV10`) are folders with the **same
+files in the same format**. A save simply adds three small files (`CE.DAT`, `CI.DAT`, `CJ.DAT`, 149 bytes, so far
+always zero). <Status kind="verified" />
+
+The CD keeps its ten maps on the disc; the saves are written to the game folder on the hard disk.
+
+| File | Size | Content |
+| --- | --- | --- |
+| `AV.DAT` | 7,168 bytes | game variables: date, map name, money, balance sheet (see below) |
+| `MB.DAT` | 16,384 | 128 × 128 grid: ground or building type per tile (this is what the satellite map shows) |
+| `MH.DAT` | 16,384 | 128 × 128: terrain height and water <Status kind="hypothesis" /> |
+| `MA.DAT` | 16,384 | 128 × 128: scattered objects <Status kind="hypothesis" /> |
+| `MR.DAT` | 32,768 | 128 × 128 × 2 bytes: rail and road network (low byte), zones (high byte) <Status kind="hypothesis" /> |
+| `AP`, `AS`, `AT`, `DB`, `DC`, `DR`, `PB`, `SB.DAT` | 700 – 12,288 | not decoded yet: probably vehicles, schedules, stations, subsidiaries, shares |
+
+<MapLayers />
+
+## Inside `AV.DAT`
+
+`AV.DAT` is written in blocks, not as one copy of memory. The fields we know (dates as 16-bit numbers, money as
+32-bit numbers in units of 10 DM):
+
+| Offset | Field |
+| --- | --- |
+| `0x06`, `0x08`, `0x0A`, `0x0C` | year, month, day, hour |
+| `0x20` | map name, 16 characters, padded with spaces |
+| `0x13B4` | cash (*BAR*) |
+| `0x13B8` | cash at the start of the period |
+| `0x13BC` … `0x13CC` | land, buildings, vehicles, subsidiaries, shares |
+| `0x14AC` | assets (*AKTIVA*) |
+| `0x14B0` … `0x14BC` | expenses, liabilities, equity (*KAPITAL*), revenue |
+| `0x1830`, `0x1834` | income tax, wealth tax |
+| `0x183C`, `0x1840` | initial capital (*Stammkapital*), profit |
+
+<Status kind="verified" /> for date, name and cash; the [save editor](/open-atrain4/modding/save-editor/) uses them.
+
+## How the game finds maps
+
+In *New Game* (German: *Neues Spiel*) the small box left of the list is a **drive selector**. Clicking it cycles
+through the drive letters; the game then lists `MAP01` … `MAP10` from the current folder of that drive. On the CD
+drive these are the ten scenarios; on drive C: the game's own folder is the current folder, so map folders placed
+there show up as *PLAN* entries, and empty slots as `PLAN --------`. <Status kind="verified" />
+
+This is how this project adds the two maps that only exist on the English floppy release, **Como** and
+**Vancouver**, to the German CD version, without changing the program. Como was loaded and played in the CD version.
+
+## Save slots
+
+The game has **10 save slots** (*System → Save game / Load game*). The list shows the map number, the year and the
+date and time of the save. Saving into a used slot overwrites it for good. <Status kind="manual" />
+
+The map name is drawn with the game's own font, which has no lower-case letters; in names, the letter `g` is shown
+as Ö (more in [texts](/open-atrain4/how-it-works/texts-and-messages/)).
+
+## Same maps, different editions
+
+Several maps exist in more than one edition. Some are identical, some differ:
+
+- **Seattle** (CD) is the same map as **Cleveland** on the floppy, with a different name.
+- **Göteborg** and **Cayman Islands** are on both CD and floppy with the same map grids.
+- The German CD's **Berlin**, **Paris** and **London** are different scenarios from the US and French ones (other
+  start dates, money and some tiles).
+- **Washington D.C.** is byte-identical on all CDs.
+
+More in [editions](/open-atrain4/how-it-works/editions/).

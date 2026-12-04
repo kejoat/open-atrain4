@@ -1,0 +1,65 @@
+---
+title: Mods im Remake (geplant)
+description: Das geplante Mod-System von OpenA4 - Regeloptionen, Daten-Mods mit mod.json, abgeschottete Lua-Skripte und ein Extras-Menü.
+sidebar:
+  order: 5
+---
+
+import Status from '../../../../components/Status.astro';
+
+<Status kind="planned" /> Nichts auf dieser Seite gibt es schon. Sie beschreibt die Entscheidungen für das Remake; das
+Mod-System ist für Meilenstein M8 vorgesehen (siehe [Fahrplan](/open-atrain4/de/remake/)).
+
+## Drei Ebenen
+
+1. **Regeloptionen**, eingebaut: was die [EXE-Patches](/open-atrain4/de/modding/exe-patches/) und der
+   [Trainer](/open-atrain4/de/modding/live-trainer/) heute bieten, als Schalter im Spiel: Bank und Börse immer offen,
+   keine Steuer, eine monatliche Zahlung, eine Untergrenze fürs Barvermögen, später zum Beispiel eine höhere
+   Kreditgrenze. Alle sind **standardmäßig aus**, werden pro neuem Spiel gewählt, im Spielstand gespeichert und als
+   „geänderte Regeln“ angezeigt.
+2. **Daten-Mods**: Regelwerte ändern, Grafiken, Klänge und Texte ersetzen, Karten hinzufügen.
+3. **Lua-Skripte**: kleine Skripte (Lua 5.4), die das Spiel an festen Stellen aufruft, zum Beispiel zu Monatsbeginn,
+   bei der Steuerberechnung oder wenn ein Fahrzeug ankommt.
+
+**Native Code-Plugins (DLLs) wird es nie geben**: sie lassen sich nicht abschotten und könnten die exakte Simulation
+zerstören.
+
+## Mod-Pakete
+
+Ein Mod ist eine **`.zip`-Datei** (für Spielerinnen und Spieler) oder ein **einfacher Ordner** (für Mod-Autoren
+während der Arbeit) im Ordner `mods` des Spiels, mit einer Beschreibungsdatei `mod.json` im Wurzelverzeichnis:
+
+```json
+{
+  "id": "beispiel-guenstige-zuege",
+  "name": "Günstige Züge",
+  "version": "1.0.0",
+  "author": "du",
+  "description": "Alle Züge kosten die Hälfte.",
+  "license": "CC-BY-4.0",
+  "editions": ["de-cd", "us-cd-ceo"],
+  "dependencies": [],
+  "conflicts": []
+}
+```
+
+Die Feldnamen folgen der Entscheidung; das genaue Schema wird mit dem Mod-System veröffentlicht. Ein Ordner und eine
+Zip-Datei mit derselben id: der Ordner gewinnt, mit einer Warnung. **Mods dürfen nie Original-Spieldateien enthalten**:
+ein Prüfer vergleicht mit bekannten Datei-Hashes.
+
+## Regeln für Skripte
+
+- Skripte laufen **abgeschottet** (Sandbox): nur die Schnittstelle des Spiels, kein Datei-, Netzwerk- oder
+  Systemzugriff, nur Ganzzahl-Hilfen und eine Grenze, wie viel Arbeit ein Skript pro Aufruf tun darf.
+- Skripte müssen **deterministisch** sein, damit Spielstände und Wiederholungen reproduzierbar bleiben.
+- Ohne Optionen und Mods muss sich das Spiel genau wie das Original verhalten: ein automatischer Test prüft das.
+
+## Das Extras-Menü
+
+Das originale *System*-Menü bekommt einen weiteren Eintrag (*Extras*), der ein Menü im Originalstil öffnet. Dort
+findest du die Regeloptionen und den **Mod-Browser**: installierte Mods, was jeder ändert, ein- oder ausschalten,
+Ladereihenfolge und Prüffehler als Meldung statt Absturz. Änderungen gelten ab dem nächsten neuen Spiel oder Laden.
+
+Entscheidungen: [0002 Mods](https://github.com/kejoat/open-atrain4/blob/main/docs/decisions/0002-mods-data-and-lua.md),
+[0008 Mod-Pakete](https://github.com/kejoat/open-atrain4/blob/main/docs/decisions/0008-mod-packages-and-options-menu.md)
+(auf Englisch).

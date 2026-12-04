@@ -1,0 +1,67 @@
+---
+/* Own diagram: one game hour = 312 ticks, with the round-robin vehicle passes and town growth steps
+ * (facts from docs/spec/main-loop.md). */
+const de = Astro.locals.starlightRoute.lang === 'de';
+const T = de
+	? {
+			title: 'Eine Spielstunde in Takten',
+			desc: 'Ein Balken mit 312 Takten. Er ist in sechs Runden zu je 52 Takten geteilt, in denen jedes Fahrzeug einmal bewegt wird. Bei Takt 0, 78, 156 und 234 wächst die Stadt.',
+			rounds: 'Fahrzeugrunde (52 Takte, jedes Fahrzeug 1×)',
+			growth: 'Stadtwachstum (alle 78 Takte)',
+			hour: 'volle Stunde: Uhrzeit, Palette, Stundenaufgaben',
+			caption: '312 Takte = 1 Spielstunde, 7.488 Takte = 1 Tag. Wie schnell die Takte in echter Zeit laufen, bestimmt nur die Spielgeschwindigkeit.',
+		}
+	: {
+			title: 'One game hour in ticks',
+			desc: 'A bar of 312 ticks, split into six rounds of 52 ticks in which every vehicle moves once. At ticks 0, 78, 156 and 234 the town grows.',
+			rounds: 'vehicle round (52 ticks, each vehicle once)',
+			growth: 'town growth (every 78 ticks)',
+			hour: 'full hour: clock, palette, hourly jobs',
+			caption: '312 ticks = 1 game hour, 7,488 ticks = 1 day. How fast ticks pass in real time depends only on the game speed.',
+		};
+
+const X0 = 20;
+const SCALE = 2; // px per tick
+const W = X0 * 2 + 312 * SCALE;
+const rounds = Array.from({ length: 6 }, (_, i) => i * 52);
+const growth = [0, 78, 156, 234];
+---
+
+<figure class="a4-figure">
+	<div class="a4-scroll">
+		<svg viewBox={`0 0 ${W} 150`} role="img" aria-labelledby="th-title th-desc" style="min-width: 560px">
+			<title id="th-title">{T.title}</title>
+			<desc id="th-desc">{T.desc}</desc>
+			{
+				rounds.map((r, i) => (
+					<rect
+						x={X0 + r * SCALE}
+						y="40"
+						width={52 * SCALE - 2}
+						height="26"
+						fill={i % 2 ? 'var(--a4-panel)' : 'var(--a4-card)'}
+						stroke="var(--a4-panel-lo)"
+					/>
+				))
+			}
+			{
+				growth.map((g) => (
+					<g>
+						<path d={`M${X0 + g * SCALE} 72 l6 9 l-6 9 l-6 -9 Z`} fill="var(--a4-red)" />
+						<text x={X0 + g * SCALE} y="104" font-size="11" text-anchor="middle" fill="var(--a4-svg-text)">
+							{g}
+						</text>
+					</g>
+				))
+			}
+			<line x1={X0} y1="14" x2={X0} y2="66" stroke="var(--a4-red)" stroke-width="3" />
+			<text x={X0 + 8} y="26" font-size="12" fill="var(--a4-svg-text)">{T.hour}</text>
+			<text x={X0 + 312 * SCALE} y="104" font-size="11" text-anchor="end" fill="var(--a4-svg-text)">312</text>
+			<rect x={X0} y="118" width="14" height="12" fill="var(--a4-card)" stroke="var(--a4-panel-lo)" />
+			<text x={X0 + 20} y="128" font-size="12" fill="var(--a4-svg-text)">{T.rounds}</text>
+			<path d={`M${X0 + 340} 118 l6 6 l-6 6 l-6 -6 Z`} fill="var(--a4-red)" />
+			<text x={X0 + 352} y="128" font-size="12" fill="var(--a4-svg-text)">{T.growth}</text>
+		</svg>
+	</div>
+	<figcaption>{T.caption}</figcaption>
+</figure>

@@ -1,0 +1,98 @@
+---
+title: Steuern und Bank
+description: Wie Ertragsteuer und Vermögenssteuer berechnet werden, wann sie fällig sind, die Öffnungszeiten der Bank und die Kreditregeln.
+sidebar:
+  order: 3
+---
+
+import Status from '../../../../components/Status.astro';
+
+## Zwei Steuern
+
+Das Spiel kennt zwei Steuern. Beide werden mit der Bilanz neu berechnet und erscheinen unter *VERBINDLICH*.
+
+**Ertragsteuer** = die Hälfte des kurzfristigen Gewinns plus ein kleiner fester Betrag:
+
+```
+Ertragsteuer = max(kurzfristiger Gewinn, 0) / 2 + 10 Einheiten      (10 Einheiten = 100 DM)
+```
+
+Ein Verlust kostet keine Ertragsteuer, die festen 10 Einheiten fallen aber immer an.
+
+**Vermögenssteuer** = 5 % von Liegenschaften, Bauten und Filialen:
+
+```
+Vermögenssteuer = (AKTIVA − Aktien − Fahrzeuge − BAR) / 20
+```
+
+Barvermögen, Fahrzeuge und Aktien werden von der Vermögenssteuer **nicht** erfasst. <Status kind="verified" />
+
+Beide Formeln haben wir geprüft, indem wir die Steuerroutine des Spiels selbst in einem Emulator mit 10.000
+Zufallseingaben laufen ließen, auch mit negativen Werten: unsere Formeln lieferten jedes Mal dasselbe Ergebnis
+(Divisionen runden in Richtung null, Werte laufen über wie 32-Bit-Ganzzahlen).
+
+Das Handbuch sagt dasselbe in einfacheren Worten: Gewinn wird mit 50 % besteuert, und auf deinen Besitz gibt es eine
+„Vermögenssteuer“. <Status kind="manual" />
+
+## Wann Steuern fällig sind
+
+| Datum | Was passiert |
+| --- | --- |
+| 1. April, 0:00 | Ende des Geschäftsjahres: der fällige Betrag (VERBINDLICH minus Kredite, also Ertrag- + Vermögenssteuer) wird **festgelegt** |
+| 1. Juni, 9:00 | der festgelegte Betrag wird **vom Barvermögen abgebucht** |
+| außerhalb April–Juni | der gespeicherte fällige Betrag wird gelöscht |
+
+<Status kind="code" /> Das Handbuch sagt, die Schätzung erscheine am 1. März und werde im Juni abgebucht; der Code legt
+sie im April fest. Das Geschäftsjahr (April bis März) stimmt in beiden überein. <Status kind="manual" />
+
+Ist die am 1. Juni fällige Steuer größer als dein Barvermögen, setzt das Spiel einen Merker, der höchstwahrscheinlich
+**Spielende** bedeutet. <Status kind="hypothesis" />
+
+:::tip
+Halte am 1. Juni genug Geld bereit. Da der Betrag am 1. April festgelegt wird, ändert alles, was du im April und Mai
+verdienst oder ausgibst, nichts mehr daran.
+:::
+
+## Die Bank
+
+### Öffnungszeiten
+
+Bank und Börse haben von **9:00 bis 17:00** geöffnet. Außerhalb dieser Zeit lehnen sie mit einer Nachricht ab. <Status kind="verified" />
+
+Hinter den Kulissen setzt die Uhr zu jeder vollen Stunde einen Merker „Geschäftszeit“: 0 von 9:00 bis 16:59, 1 ab
+17:00, 2 vor 9:00. Bank und Börse öffnen nur bei 0. Die [Tag-und-Nacht-Grafik](/open-atrain4/de/how-it-works/seasons-day-night/)
+zeigt dieses Band neben dem Licht jeder Stunde.
+
+Laut Handbuch sind beide außerdem **an Wochenenden und Feiertagen geschlossen**. <Status kind="manual" /> Wo der Code den
+Wochentag prüft, ist noch nicht gefunden.
+
+### Kredite
+
+| Regel | Wert | Quelle |
+| --- | --- | --- |
+| Laufzeit | 1, 2 oder 3 Jahre | <Status kind="verified" /> |
+| Zins | 8 % pro Jahr in allen getesteten Situationen | <Status kind="verified" /> |
+| Höchstbetrag | 70 % der AKTIVA, bestehende Kredite eingerechnet | <Status kind="verified" /> für 70 %, <Status kind="manual" /> für „bestehende eingerechnet“ |
+| Anzahl | höchstens 5 gleichzeitig (nur CD-Fassungen) | <Status kind="code" /> |
+| Rückzahlung | automatisch vom Barvermögen zu den Fälligkeiten; keine vorzeitige Tilgung, kein Aufschub | <Status kind="manual" /> |
+| verpasste Rate | deckt das Barvermögen eine Rate nicht, ist der Konzern pleite | <Status kind="manual" /> |
+| Mindestbetrag | 10,00 (in den Einheiten, die das Fenster zeigt) | <Status kind="manual" /> |
+
+Das Handbuch sagt, der Zins hänge von Laufzeit und Konjunktur ab; wir haben bisher immer nur 8 % gesehen. Ob er sich
+mit dem Konjunkturindex ändert, ist noch offen.
+
+### Zinsen auf das Barvermögen
+
+Geld bei der Bank bringt **0,1 % pro Monat**: am 24. um 11:00 wächst dein Barvermögen um ein Tausendstel des
+Barvermögens zu Periodenbeginn. <Status kind="manual" /> <Status kind="code" />
+
+## Aktien und Dividenden
+
+- Die Kurse der 36 Börsenunternehmen ändern sich einmal täglich um **4:00 an Werktagen**, gesteuert von einem
+  Markttrend, einem Konjunkturindex und Zufallszahlen. <Status kind="code" />
+- Das handelbare Volumen pro Unternehmen (4–10 %) wird einmal pro Woche festgelegt. <Status kind="code" />
+- **Dividenden gibt es am 1. Juli** für die Aktien, die du hältst. <Status kind="manual" /> <Status kind="code" />
+- Jeder Kauf und Verkauf kostet eine Maklergebühr. <Status kind="manual" />
+
+Technische Details: [Projektreferenz](https://github.com/kejoat/open-atrain4/blob/main/original/README.md),
+[Hauptschleife](https://github.com/kejoat/open-atrain4/blob/main/docs/spec/main-loop.md).

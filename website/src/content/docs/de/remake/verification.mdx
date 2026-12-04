@@ -1,0 +1,46 @@
+---
+title: Wie das Remake geprüft wird
+description: Wie OpenA4 mit dem Original verglichen wird - Format-Rundläufe, Routinentests im Emulator, Takt-für-Takt-Läufe und Pixelvergleiche.
+sidebar:
+  order: 2
+---
+
+„Sieht ungefähr richtig aus“ reicht für ein originalgetreues Remake nicht. Jeder Teil von OpenA4 wird mit dem
+Originalspiel selbst verglichen. Fünf Arten von Belegen:
+
+1. **Format-Rundläufe.** Jede Karte, jeder Spielstand und jedes Bild wird gelesen und wieder geschrieben; das Ergebnis
+   muss Byte für Byte gleich sein.
+2. **Routinentests im Emulator.** Ein kleiner 16-Bit-x86-Emulator führt eine einzelne Routine des Originalprogramms mit
+   Tausenden Zufallseingaben aus und vergleicht die Ergebnisse mit dem Code des Remakes. Das erste Beispiel war die
+   Steuerberechnung: 10.000 Zufallseingaben, auch negative Werte, alle gleich.
+3. **Takt für Takt gegen DOSBox.** Ein optionaler Test-Patch (`tick-gate`) lässt das Original vor jedem
+   Simulationstakt warten, bis ein Skript es weiterlaufen lässt. Skripte können das Original dann um genau N Takte
+   weiterbewegen, seinen Speicher sichern und mit dem Remake nach denselben Schritten vergleichen.
+4. **Spielstand-Vergleich.** Beide Programme speichern nach denselben Schritten; die Dateien müssen gleich sein.
+5. **Pixelvergleich.** Bildschirme werden über die Palettenindizes bei 640 × 480 verglichen. Für den Asset-Meilenstein
+   hat das Werkzeug `capcompare.py` Titelbild, Kartenoberfläche, Nachrichtenfenster mit Porträts, Börse und
+   Zeitungstitel aus den Originalbildern und -paletten nachgebaut; jeder Bildpunkt stimmte mit einem unkomprimierten
+   DOSBox-Bildschirmfoto überein, abgesehen von Überlagerungen wie dem Mauszeiger.
+
+## Das Zufallsproblem
+
+Das Original mischt die Echtzeituhr des PCs in seine [Zufallszahlen](/open-atrain4/de/how-it-works/random-numbers/),
+deshalb unterscheiden sich sogar zwei Läufe des Originals selbst. Für Vergleiche ersetzt ein zweiter Test-Patch
+(`rng-gameclock`) die Uhr durch die Spielzeit. Mit beiden Test-Patches ergaben drei Läufe des Originals nach einem
+ganzen Spieltag identischen Speicher-, Bildschirm- und EMS-Inhalt; das Remake nutzt dieselbe Regel standardmäßig.
+
+## Clean Room
+
+Das Originalprogramm wird mit einem Disassembler untersucht, sein Code aber nie kopiert. Die Reihenfolge ist immer:
+
+1. Reverse Engineering auf dem Rechner des Entwicklers (die Ergebnisse bleiben lokal),
+2. eine Beschreibung des Verhaltens in eigenen Worten, veröffentlicht unter `docs/spec/` im Repository,
+3. Remake-Code, geschrieben nach dieser Beschreibung,
+4. ein Vergleichstest gegen das Original.
+
+Veröffentlicht werden nur Fakten (Adressen, Formeln, Dateiaufbauten, Hashes), nie Code-Listings oder Spieldaten. Eine
+automatische Prüfung bei jeder Änderung weist Spieldateien und bekannte Datei-Hashes ab.
+
+Details: [Plan, Abschnitt „Proving identical“](https://github.com/kejoat/open-atrain4/blob/main/docs/plan.md),
+[Entscheidung 0009](https://github.com/kejoat/open-atrain4/blob/main/docs/decisions/0009-fidelity-and-clean-room.md)
+(auf Englisch).

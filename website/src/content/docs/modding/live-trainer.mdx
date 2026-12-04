@@ -1,0 +1,69 @@
+---
+title: Live trainer
+description: Change cash, add a monthly stipend or set the clock while the game runs in DOSBox Staging, using a4trainer.py.
+sidebar:
+  order: 2
+---
+
+import Status from '../../../components/Status.astro';
+
+`a4trainer.py` changes the game **while it runs**. It talks to the small web server built into DOSBox Staging, which
+can read and write the emulated PC's memory, finds the game's [variables](/open-atrain4/how-it-works/the-program/#variables-in-memory)
+there and changes them. No other cheat program is needed. <Status kind="verified" />
+
+## Switch on DOSBox Staging's web server
+
+Add this to your DOSBox Staging configuration (the project's `original/dosbox-a4.conf` already has it):
+
+```ini
+[webserver]
+webserver_enabled = on
+webserver_bind_address = 127.0.0.1
+webserver_port = 8086
+```
+
+The server only listens on your own PC (`127.0.0.1`). Keep it that way: it gives full access to the emulated memory.
+
+## Commands
+
+```powershell
+python original\tools\a4trainer.py status                       # date, cash and balance sheet
+python original\tools\a4trainer.py cash --set 5000000000          # cash = 5 billion DM
+python original\tools\a4trainer.py cash --add 100000000           # + 100 million DM
+python original\tools\a4trainer.py stipend 50000000               # + 50 million DM every in-game month
+python original\tools\a4trainer.py stipend 0 --floor 100000000    # cash never below 100 million DM
+python original\tools\a4trainer.py clock --hour 22                # set the clock (also --day, --month, --year)
+```
+
+- Amounts are DM as shown in the game. Cash is capped at 20 billion DM like in the game itself.
+- `stipend` keeps running until you press **Ctrl + C**, and it keeps working when you load another save.
+
+## Example: a quick cash boost
+
+1. Start the game in DOSBox Staging and load a save. Wait until the map is visible (while a save loads, the trainer
+   may not find the variables yet; just try again).
+2. Check that the trainer finds the game:
+
+   ```powershell
+   python original\tools\a4trainer.py status
+   ```
+
+   It prints the in-game date, your cash and the balance sheet.
+3. Add money:
+
+   ```powershell
+   python original\tools\a4trainer.py cash --add 500000000
+   ```
+
+4. Open the *Sales* window in the game: the new amount is there. If the *Report* window was open, close and reopen
+   it; it shows the values from the moment it was opened.
+
+:::caution
+Stay well below **19 billion DM**: the game checks your cash at every full hour, and from 19 billion on it starts
+its win sequence. <Status kind="code" />
+:::
+
+:::tip[DOSBox must have been in front once]
+If DOSBox was started in the background or is minimised, it can stall and the web server answers every request with
+a time-out. Bring the DOSBox window to the front once, then the trainer works.
+:::

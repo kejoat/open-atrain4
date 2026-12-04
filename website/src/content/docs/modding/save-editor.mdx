@@ -1,0 +1,86 @@
+---
+title: 'Example: money in a save game'
+description: Step by step - give yourself money in a save game with the save editor a4save.py, check it, and undo it.
+sidebar:
+  order: 3
+  label: Save editor (example)
+---
+
+import Status from '../../../components/Status.astro';
+import { Steps } from '@astrojs/starlight/components';
+
+`a4save.py` edits save games and maps **while the game is not using them**. It changes the file `AV.DAT` inside a
+save folder (see [maps and save files](/open-atrain4/how-it-works/maps-and-saves/)). <Status kind="verified" />
+
+## What it can do
+
+```powershell
+python original\tools\a4save.py list                          # all saves and maps of the installed game
+python original\tools\a4save.py show SAV01                    # details of one save
+python original\tools\a4save.py cash SAV01 --set 2000000000   # set cash (DM as shown in the game)
+python original\tools\a4save.py cash SAV01 --add 1000000000   # add to cash
+python original\tools\a4save.py rename MAP03 "MY CITY"        # name of a map on drive C: (max 16 characters)
+```
+
+`SAV01` stands for the save folder of slot 1 in the installed game. For a game installed elsewhere, give the full
+path of the save folder instead, for example `C:\GAMES\INFOGRAM\A4\SAV01`.
+
+## Example: 2 billion DM in slot 1
+
+Goal: your save in slot 1 gets 2,000,000,000 DM cash.
+
+<Steps>
+
+1. **Save and leave.** In the game, save into slot 1 (*System → Save game*). Then either quit the game or at least
+   do not load or save anything while you edit.
+
+2. **Make a backup.** Copy the folder `SAV01` from the game folder (in the project setup:
+   `original\drive_c\INFOGRAM\A4\SAV01`) to a safe place.
+
+3. **Find the save.** List all saves and maps:
+
+   ```powershell
+   python original\tools\a4save.py list
+   ```
+
+   Each line shows the slot, the map name, the in-game date and the cash. Check that `SAV01` is the save you mean.
+
+4. **Look at the details:**
+
+   ```powershell
+   python original\tools\a4save.py show SAV01
+   ```
+
+   This prints the money fields of `AV.DAT` (cash, assets, liabilities, taxes, profit) in DM.
+
+5. **Set the cash:**
+
+   ```powershell
+   python original\tools\a4save.py cash SAV01 --set 2000000000
+   ```
+
+   The tool answers with the old and the new amount and the file it wrote. On the first change it also keeps a copy
+   of the original file as `AV.DAT.bak` in the same folder. It adjusts assets and equity by the same difference so
+   the balance sheet stays consistent (the game recalculates them anyway).
+
+6. **Load it in the game.** Start the game, *System → Load game*, slot 1. Open the *Sales* window: your cash now
+   shows 2,000,000,000.
+
+</Steps>
+
+## Undo
+
+- Copy `AV.DAT.bak` back over `AV.DAT` in the save folder. The `.bak` file is only written on the **first** change,
+  so it always holds the state from before your first edit.
+- Or restore the folder you copied in step 2.
+
+## Good to know
+
+- Amounts are in DM as the game shows them; the tool stores them divided by 10 and keeps them between 0 and the
+  game's cap of 20 billion DM.
+- Stay below **19 billion DM**: from there on the game starts its win sequence at the next full hour. <Status kind="code" />
+- `rename` changes the name a map shows in *New Game*: up to 16 characters, letters, digits, space, dot and dash.
+  The tool converts Ö to the game's own [character code](/open-atrain4/how-it-works/texts-and-messages/); avoid
+  Ä, Ü and ß in names.
+- Saves and maps share one format, so the same commands work on map folders. The starting cash of a **new game**,
+  however, is set by the game itself, not read from the map. <Status kind="verified" />

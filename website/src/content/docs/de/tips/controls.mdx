@@ -1,0 +1,81 @@
+---
+title: Steuerung und Tasten
+description: Maus- und Tastatursteuerung des Spiels, der Aufbau des Hauptbildschirms und nützliche Tasten in DOSBox Staging.
+sidebar:
+  order: 2
+---
+
+import Status from '../../../../components/Status.astro';
+
+## Bildschirmaufbau
+
+Die Karte füllt die Mitte des Bildschirms. Rundherum <Status kind="manual" />:
+
+- **oben:** das *System*-Menü und eine Statusleiste mit Datum und Uhrzeit,
+- **links:** die Baumenüs für Züge und Busse, Gebäude und Großprojekte,
+- **rechts:** die Satellitenkarte und Ansichtswerkzeuge (Drehen, Ebenen, geteilte Ansicht, Schnelllauf),
+- **unten:** sechs Knöpfe: *Umsatz*, *Bericht*, *Filialen*, *Wachstum*, *Börse*, *Bank* (in *C.E.O.*: *Sales*,
+  *Report*, *Subsidiaries*, *Growth*, *Stock exchange*, *Bank*). <Status kind="verified" />
+
+## Maus
+
+- **Linksklick** öffnet ein Menü oder bestätigt; ein Klick auf eine Nachricht schließt sie.
+- **Rechtsklick** schließt Menüs, Untermenüs und die meisten Fenster. <Status kind="verified" /> Die drei Baumenüs links
+  schließen sich nur mit einem Linksklick auf ihren Namen. <Status kind="manual" />
+- **Klicken und Ziehen** wählt Flächen aus, zum Beispiel beim Landkauf.
+
+## Tastatur
+
+| Taste | Aktion |
+| --- | --- |
+| Alt + 1 | Menü für Züge und Busse |
+| Alt + 2 | Menü für Gebäude |
+| Alt + 3 | Menü für Großprojekte |
+| Alt + 4 | *Umsatz* (drei Größen) |
+| Alt + 5 | *Bericht* |
+| Alt + 6 | *Filialen* |
+| Alt + 7 | *Wachstum* |
+| Alt + 8 | *Börse* |
+| Alt + 9 | *Bank* |
+| Alt + S | *System*-Menü |
+| Strg + S | Satellitenkarte an/aus |
+| Esc | aktuelle Menüaktion abbrechen |
+| Einfg / Entf | linke / rechte Maustaste |
+| Pfeiltasten | Mauszeiger schrittweise bewegen |
+| rechte Umschalttaste + Pfeiltasten | Karte verschieben |
+
+<Status kind="manual" /> (aus dem US-Handbuch; die Menüs heißen dort *Train & Bus*, *Build* und *Project*)
+
+## Das *System*-Menü
+
+*Neues Spiel*, *Spiel laden*, *Spiel sichern*, Optionen, Spielinformationen, *Spieltakt*, Pausenzeitpunkt, Beenden.
+Das Öffnen hält die Uhr an. <Status kind="manual" />
+
+- **Optionen:** 24-Stunden- oder AM/PM-Uhr, Jahreszeitenmusik oder Stille, Raster auf dem Boden, Schnellmenüs
+  (Symbolleisten statt Textmenüs), Beraternachrichten an/aus, Tag-und-Nacht-Farben an/aus.
+- **Pausenzeitpunkt:** ein Datum wählen; das Spiel hält automatisch an, wenn es erreicht ist. Praktisch als
+  „Erinnerung vor dem 1. Juni“.
+- **Spielinformationen:** ganze Karte, Bahnlinien und ein Fahrplanbericht.
+
+Die deutschen Bezeichnungen der Menüpunkte außer *Neues Spiel*, *Spiel laden*, *Spiel sichern* und *Spieltakt* sind hier
+sinngemäß übersetzt.
+
+## Spielen in DOSBox Staging
+
+Das Spiel läuft gut in [DOSBox Staging](https://www.dosbox-staging.org/) mit S3-SVGA-Karte, 16 MB Speicher, EMS und
+Sound Blaster 16. Hilfreiche Tasten <Status kind="verified" />:
+
+| Taste | DOSBox-Aktion |
+| --- | --- |
+| Strg + F10 | eingefangene Maus freigeben |
+| Alt + Eingabe | Vollbild an/aus |
+| Strg + F11 / Strg + F12 | emulierte CPU langsamer / schneller |
+| Strg + F5 | Bildschirmfoto |
+
+Das Spiel liest die Maus als relative Bewegung, deshalb driftet der „nahtlose“ Mausmodus von DOSBox: lass DOSBox die
+Maus lieber einfangen.
+
+:::tip[Intro überspringen]
+Wechsle an der DOS-Eingabeaufforderung in den Spielordner und starte direkt `_` (das Spielprogramm), um
+Sprachauswahl und Videos zu überspringen.
+:::

@@ -1,0 +1,82 @@
+---
+title: Gameplay tips
+description: Practical advice from the manual and from what we found in the code - money, taxes, the bank, stations and limits.
+sidebar:
+  order: 1
+---
+
+import Status from '../../../components/Status.astro';
+
+Each tip says where it comes from: <Status kind="verified" /> checked in the running game, <Status kind="code" /> read from the program, <Status kind="manual" /> taken from the game's manual (paraphrased).
+
+## Money and taxes
+
+- **Plan for 1 June.** The year's taxes are fixed on 1 April and taken from your cash on 1 June at 9:00. Keep enough
+  cash at hand; if the tax is larger than your cash, the game is most likely over. <Status kind="code" />
+- **What the wealth tax ignores.** It is 5 % of land, buildings and subsidiaries; cash, vehicles and shares are not
+  part of it. <Status kind="verified" /> The Moscow scenario's description gives the same hint: invest to keep taxes
+  low. <Status kind="manual" />
+- **Income tax is half your profit.** A year with a loss costs (almost) no income tax. <Status kind="verified" />
+- **Cash earns interest:** 0.1 % per month, paid on the 24th. <Status kind="manual" /> <Status kind="code" />
+- **Watch for zero.** At every full hour the game checks your cash; zero or less means bankruptcy. <Status kind="code" />
+- **The ceiling.** Cash is capped at 20 billion DM, and from 19 billion DM on the game counts as won. <Status kind="code" />
+
+## The bank and the stock exchange
+
+- **Opening hours 9:00 to 17:00**, closed on weekends and holidays. <Status kind="verified" /> (hours) <Status kind="manual" /> (weekends) Plan big purchases of shares and loans for weekday mornings.
+- **Loans:** 1, 2 or 3 years at 8 %, up to 70 % of your assets including existing loans, at most 5 at a time
+  (CD versions). <Status kind="verified" /> <Status kind="manual" />
+- **No early repayment and no delay.** Payments are taken automatically; if your cash cannot cover one, the company
+  goes bankrupt. Keep a reserve before each due date. <Status kind="manual" />
+- **Dividends arrive on 1 July.** <Status kind="manual" />
+- **Share prices change at 4:00 on working days**, so prices you see during the day stay put until the next morning. <Status kind="code" />
+
+## Stations, lines and growth
+
+- **Big stations make big cities.** Large stations stimulate growth more than small ones; small stations in a growth
+  area keep it at housing level, big buildings and shopping centres never come. Replace small stations by large ones
+  as soon as you can afford it. <Status kind="manual" />
+- **Build near development areas.** An area grows fastest when people and goods can reach it. <Status kind="manual" />
+- **Station rules:** a station needs a straight track of at least 5 blocks along the platform; not on a curve, a
+  slope, a switch, or water; no small elevated or underground stations. A station can be expanded twice (2 more
+  platforms each time). <Status kind="manual" />
+- **Buses for short trips:** bus stops work best for distances under 15 blocks. No stops on slopes or elevated roads. <Status kind="manual" />
+- **Default timetable:** a train stops one hour at every station. If it arrives later than its next departure time,
+  it waits until that time on the next day, so check timetables after building long lines. <Status kind="manual" />
+- **Warehouses:** buildings need raw materials nearby. Set aside warehouse land next to new stations early, best behind
+  the station so that expanding it later does not cost you the land. <Status kind="manual" />
+- **You keep the land** when you remove track, roads or stations. <Status kind="manual" />
+
+## Limits worth knowing
+
+| What | Limit | Source |
+| --- | --- | --- |
+| subsidiaries | 512 | <Status kind="manual" /> |
+| listed companies | 36 (one is your own group) | <Status kind="code" /> |
+| trains | 30 slots, 1–5 cars each | <Status kind="manual" /> |
+| buses | 20 slots | <Status kind="manual" /> |
+| vehicle slots moved by the simulation | 52 | <Status kind="code" /> |
+| monorail trains | 2 | <Status kind="manual" /> |
+| ports | 5 per map | <Status kind="manual" /> |
+| airport | 1 per map, needs at least 128 free blocks | <Status kind="manual" /> |
+| building levels | 13 above ground, 3 below | <Status kind="manual" /> |
+| loans | 5 at a time (CD versions) | <Status kind="code" /> |
+| save slots | 10 | <Status kind="verified" /> |
+
+Further rules from the manual: **no diagonal roads**; **bridges only at ground level and only over water** (use
+elevated track over land); crossings need two switches forming a junction, no right-angle crossings. <Status kind="manual" />
+
+## Time savers
+
+- **Game speed only changes the pace**, never the results: play at full speed whenever you are waiting for money. <Status kind="code" />
+- **Messages stop the clock** until you click them away. <Status kind="verified" />
+- The *Sales* window (*Umsatz*) does not stop the clock, so you can watch your money while the game runs. <Status kind="manual" />
+- **Close and reopen the *Report* window** to see current numbers; it does not refresh while open. <Status kind="verified" />
+- In high-speed mode (hourglass) you cannot give commands. The manual says a right click ends it; the code also
+  reacts to Esc. <Status kind="manual" /> <Status kind="code" />
+
+## Extra maps
+
+The German CD version can also play maps from the hard disk: in *New Game* click the drive box left of the list to
+switch from the CD drive to `C:`. Map folders named `MAP01` … `MAP10` in the game's folder then appear in the list.
+This project uses it to add the floppy-only maps Como and Vancouver from your own floppy copy. <Status kind="verified" />

@@ -1,0 +1,45 @@
+---
+title: How the remake is checked
+description: How OpenA4 is compared with the original - format round trips, routine tests in an emulator, tick-by-tick runs and pixel comparisons.
+sidebar:
+  order: 2
+---
+
+"Looks about right" is not enough for a faithful remake. Every part of OpenA4 is compared with the original game
+itself. Five kinds of evidence:
+
+1. **Format round trips.** Every map, save and picture is read and written again; the result must be identical
+   byte for byte.
+2. **Routine tests in an emulator.** A small 16-bit x86 emulator runs a single routine of the original program with
+   thousands of random inputs and compares the results with the remake's code. The first example was the tax
+   calculation: 10,000 random inputs, including negative values, all identical.
+3. **Tick by tick against DOSBox.** An optional test patch (`tick-gate`) makes the original wait before each
+   simulation tick until a script lets it continue. Scripts can then advance the original by exactly N ticks, take a
+   snapshot of its memory and compare it with the remake after the same steps.
+4. **Save comparison.** Both programs save after the same steps; the files must be equal.
+5. **Pixel comparison.** Screens are compared by palette index at 640 × 480. For the asset milestone, the tool
+   `capcompare.py` rebuilt the title screen, the map interface, message boxes with portraits, the stock exchange and
+   the newspaper covers from the original picture files and palettes; every pixel matched an uncompressed DOSBox
+   screenshot, apart from overlays like the mouse pointer.
+
+## The randomness problem
+
+The original mixes the PC's real-time clock into its [random numbers](/open-atrain4/how-it-works/random-numbers/), so
+even two runs of the original itself differ. For comparisons, a second test patch (`rng-gameclock`) replaces the clock
+with the game's own time. With both test patches, three runs of the original gave identical memory, screen and EMS
+contents after a full game day; the remake uses the same rule by default.
+
+## Clean room
+
+The original program is studied with a disassembler, but its code is never copied. The order is always:
+
+1. reverse engineering on the developer's machine (the results stay local),
+2. a description of the behaviour in our own words, published in the repository's `docs/spec/`,
+3. remake code written from that description,
+4. a comparison test against the original.
+
+Only facts (addresses, formulas, file layouts, hashes) are published, never code listings or game data. An automatic
+check on every change rejects game files and known file hashes.
+
+Details: [plan, section "Proving identical"](https://github.com/kejoat/open-atrain4/blob/main/docs/plan.md),
+[decision 0009](https://github.com/kejoat/open-atrain4/blob/main/docs/decisions/0009-fidelity-and-clean-room.md).

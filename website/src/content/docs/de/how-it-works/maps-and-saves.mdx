@@ -1,0 +1,79 @@
+---
+title: Karten und Spielstände
+description: Was in einem Karten- oder Spielstandordner steckt - die 128 × 128 Kartenebenen, AV.DAT und wie zusätzliche Karten ins Spiel kommen.
+sidebar:
+  order: 6
+---
+
+import Status from '../../../../components/Status.astro';
+import MapLayers from '../../../../components/MapLayers.astro';
+
+## Eine Karte ist ein Spielstand am Startdatum
+
+Eine **Karte** (Szenario-Ordner `MAP01` … `MAP10`) und ein **Speicherplatz** (`SAV01` … `SAV10`) sind Ordner mit
+**denselben Dateien im selben Format**. Ein Spielstand hat nur drei kleine Dateien mehr (`CE.DAT`, `CI.DAT`,
+`CJ.DAT`, 149 Byte, bisher immer null). <Status kind="verified" />
+
+Die CD behält ihre zehn Karten auf der Scheibe; Spielstände landen im Spielordner auf der Festplatte.
+
+| Datei | Größe | Inhalt |
+| --- | --- | --- |
+| `AV.DAT` | 7.168 Byte | Spielvariablen: Datum, Kartenname, Geld, Bilanz (siehe unten) |
+| `MB.DAT` | 16.384 | Raster 128 × 128: Boden- oder Gebäudetyp je Feld (das zeigt die Satellitenkarte) |
+| `MH.DAT` | 16.384 | 128 × 128: Geländehöhe und Wasser <Status kind="hypothesis" /> |
+| `MA.DAT` | 16.384 | 128 × 128: einzelne Objekte <Status kind="hypothesis" /> |
+| `MR.DAT` | 32.768 | 128 × 128 × 2 Byte: Schienen- und Straßennetz (unteres Byte), Zonen (oberes Byte) <Status kind="hypothesis" /> |
+| `AP`, `AS`, `AT`, `DB`, `DC`, `DR`, `PB`, `SB.DAT` | 700 – 12.288 | noch nicht entschlüsselt: vermutlich Fahrzeuge, Fahrpläne, Bahnhöfe, Filialen, Aktien |
+
+<MapLayers />
+
+## Was in `AV.DAT` steht
+
+`AV.DAT` wird in Blöcken geschrieben, nicht als eine Kopie des Speichers. Die bekannten Felder (Datum als 16-Bit-Zahlen,
+Geld als 32-Bit-Zahlen in Einheiten von 10 DM):
+
+| Offset | Feld |
+| --- | --- |
+| `0x06`, `0x08`, `0x0A`, `0x0C` | Jahr, Monat, Tag, Stunde |
+| `0x20` | Kartenname, 16 Zeichen, mit Leerzeichen aufgefüllt |
+| `0x13B4` | Barvermögen (*BAR*) |
+| `0x13B8` | Barvermögen zu Periodenbeginn |
+| `0x13BC` … `0x13CC` | Liegenschaften, Bauten, Fahrzeuge, Filialen, Aktien |
+| `0x14AC` | *AKTIVA* |
+| `0x14B0` … `0x14BC` | Ausgaben, *VERBINDLICH*, *KAPITAL*, Erträge |
+| `0x1830`, `0x1834` | Ertragsteuer, Vermögenssteuer |
+| `0x183C`, `0x1840` | *Stammkapital*, Gewinn |
+
+<Status kind="verified" /> für Datum, Name und Barvermögen; der [Spielstand-Editor](/open-atrain4/de/modding/save-editor/)
+nutzt sie.
+
+## Wie das Spiel Karten findet
+
+In *Neues Spiel* ist das kleine Feld links neben der Liste eine **Laufwerksauswahl**. Ein Klick schaltet durch die
+Laufwerksbuchstaben; das Spiel listet dann `MAP01` … `MAP10` aus dem aktuellen Ordner dieses Laufwerks. Auf dem
+CD-Laufwerk sind das die zehn Szenarien; auf Laufwerk C: ist der Spielordner der aktuelle Ordner, also erscheinen
+Kartenordner dort als *PLAN*-Einträge und leere Plätze als `PLAN --------`. <Status kind="verified" />
+
+So fügt dieses Projekt die beiden Karten, die es nur auf der englischen Diskettenfassung gibt, **Como** und
+**Vancouver**, der deutschen CD-Fassung hinzu, ohne das Programm zu ändern. Como wurde in der CD-Fassung geladen und
+gespielt.
+
+## Speicherplätze
+
+Das Spiel hat **10 Speicherplätze** (*System → Spiel sichern / Spiel laden*). Die Liste zeigt Kartennummer, Jahr sowie
+Datum und Uhrzeit des Spielstands. Speichern auf einen belegten Platz überschreibt ihn endgültig. <Status kind="manual" />
+
+Der Kartenname wird mit der Schrift des Spiels gezeichnet, die keine Kleinbuchstaben hat; in Namen wird der Buchstabe
+`g` als Ö dargestellt (mehr bei [Texte](/open-atrain4/de/how-it-works/texts-and-messages/)).
+
+## Gleiche Karten, verschiedene Fassungen
+
+Mehrere Karten gibt es in mehr als einer Fassung. Manche sind gleich, manche nicht:
+
+- **Seattle** (CD) ist dieselbe Karte wie **Cleveland** auf der Diskette, nur anders benannt.
+- **Göteborg** und **Kaiman Inseln** gibt es auf CD und Diskette mit denselben Kartenrastern.
+- **Berlin**, **Paris** und **London** der deutschen CD sind andere Szenarien als die der US- und französischen CD
+  (anderes Startdatum, Geld und einige Felder).
+- **Washington D.C.** ist auf allen CDs byte-identisch.
+
+Mehr bei [Fassungen](/open-atrain4/de/how-it-works/editions/).

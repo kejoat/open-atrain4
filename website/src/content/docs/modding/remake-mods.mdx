@@ -1,0 +1,62 @@
+---
+title: Mods in the remake (planned)
+description: The planned mod system of OpenA4 - rule options, data mods with mod.json, sandboxed Lua scripts and an extras menu.
+sidebar:
+  order: 5
+---
+
+import Status from '../../../components/Status.astro';
+
+<Status kind="planned" /> Nothing on this page exists yet. It describes the decisions taken for the remake; the mod
+system is scheduled for milestone M8 (see the [roadmap](/open-atrain4/remake/)).
+
+## Three layers
+
+1. **Rule options**, built in: the tweaks that the [EXE patches](/open-atrain4/modding/exe-patches/) and the
+   [trainer](/open-atrain4/modding/live-trainer/) provide today, as switches in the game: bank and stock exchange
+   always open, no tax, a monthly payment, a cash floor, later for example a higher loan limit. All are **off by
+   default**, chosen per new game, stored in the save and shown as "modified rules".
+2. **Data mods**: change rule values, replace graphics, sounds and texts, add maps.
+3. **Lua scripts**: small scripts (Lua 5.4) that the game calls at defined moments, for example at the start of a
+   month, during the tax calculation or when a vehicle arrives.
+
+**Native code plugins (DLLs) will never be supported**: they cannot be sandboxed and could break the exact simulation.
+
+## Mod packages
+
+A mod is a **`.zip` file** (for players) or a **plain folder** (for mod authors while they work) in the game's `mods`
+folder, with a `mod.json` manifest at its root:
+
+```json
+{
+  "id": "example-cheaper-trains",
+  "name": "Cheaper trains",
+  "version": "1.0.0",
+  "author": "you",
+  "description": "All trains cost half.",
+  "license": "CC-BY-4.0",
+  "editions": ["de-cd", "us-cd-ceo"],
+  "dependencies": [],
+  "conflicts": []
+}
+```
+
+The field names follow the decision record; the exact schema will be published with the mod system. A folder and a
+zip with the same id: the folder wins, with a warning. **Mods must never contain original game files**: a validator
+checks against known file hashes.
+
+## Rules for scripts
+
+- Scripts run in a **sandbox**: only the game's API, no file, network or system access, integer helpers only, and a
+  limit on how much work a script may do per call.
+- Scripts must be **deterministic**, so saves and replays stay reproducible.
+- With no options and no mods active, the game must behave exactly like the original: an automated test checks this.
+
+## The extras menu
+
+The original *System* menu gets one more entry (*Extras*), opening a menu in the original style. There you will find
+the rule options and the **mod browser**: installed mods, what each one changes, enable or disable, load order, and
+validation errors shown as messages instead of crashes. Changes apply at the next new game or load.
+
+Decision records: [0002 mods](https://github.com/kejoat/open-atrain4/blob/main/docs/decisions/0002-mods-data-and-lua.md),
+[0008 mod packages](https://github.com/kejoat/open-atrain4/blob/main/docs/decisions/0008-mod-packages-and-options-menu.md).

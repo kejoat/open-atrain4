@@ -1,0 +1,69 @@
+---
+title: Seasons, day and night
+description: How the map changes its colours with the hour and the season - palette files, banks and fades.
+sidebar:
+  order: 5
+---
+
+import Status from '../../../components/Status.astro';
+import PaletteHours from '../../../components/PaletteHours.astro';
+
+The game runs in 256-colour VGA mode. Every pixel on screen is just a number from 0 to 255; a **palette** tells the
+graphics card which colour each number means. The game never redraws the map to make it darker at night: it simply
+**swaps the palette**.
+
+## Palette files and banks
+
+The map palettes come in three files, one per season group:
+
+| File | Season | Months |
+| --- | --- | --- |
+| `PLT1.COL` | spring and summer | March to September |
+| `PLT2.COL` | autumn | October and November |
+| `PLT3.COL` | winter | December to February |
+
+Each file holds **8 banks** (complete palettes) for different times of day. Bank 3 is daylight, banks 0 and 7 are
+night, 1 and 2 morning, 4 to 6 evening. <Status kind="code" />
+
+- When the season changes (and when a map is loaded), the game loads the matching file.
+- **At every full hour** it picks the bank for that hour and season and writes it to the graphics card in one go,
+  without a fade.
+
+## Which bank at which hour
+
+<PaletteHours />
+
+Winter mornings start later and evenings get dark earlier, autumn evenings a bit earlier than in summer. <Status kind="code" />
+
+With the **day and night option switched off** the map always stays on bank 3 (daylight). <Status kind="verified" />
+We checked this in memory (April, 10:00: the current palette equals bank 3 of `PLT1.COL` in all 256 entries) and
+with screenshots of the Berlin map at 10:00 and 23:00.
+
+## Why the menus do not change colour
+
+About half of the 256 colour numbers are identical in all 24 map banks. The menu and window pictures use almost only
+those numbers, so the interface looks the same at noon and at midnight while the map changes. <Status kind="code" />
+
+## Other screens
+
+| Screen | Palette |
+| --- | --- |
+| title screen | bank 3 of `PLTI.COL` <Status kind="verified" /> |
+| stock exchange | bank 2 of `PLTJ.COL` <Status kind="verified" /> |
+| newspaper covers (CD) | their own `.PAL` file next to the picture <Status kind="verified" /> |
+| advisor portraits, menus | whatever palette is on screen at the time <Status kind="verified" /> |
+
+"Verified" here means **pixel-exact**: our tool `capcompare.py` rebuilt these screens from the original picture files
+and palettes, and every pixel matched an uncompressed DOSBox screenshot.
+
+## Fades
+
+Fades (for example to black between screens) move every red, green and blue value one step toward the target
+colour per fade step, two steps when they are still far apart, until nothing changes any more. <Status kind="code" />
+
+:::note[Colour depth]
+The `.COL` files store each colour channel with 6 bits (0–63), as the VGA hardware of the time expects. The `.PAL`
+files of the newspaper covers use 8 bits (0–255); the game divides them by 4 before writing them to the card.
+:::
+
+Technical details: [palette specification](https://github.com/kejoat/open-atrain4/blob/main/docs/spec/formats/palettes.md).

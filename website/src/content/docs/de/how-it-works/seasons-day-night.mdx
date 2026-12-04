@@ -1,0 +1,70 @@
+---
+title: Jahreszeiten, Tag und Nacht
+description: Wie die Karte ihre Farben mit Stunde und Jahreszeit ändert - Palettendateien, Bänke und Überblendungen.
+sidebar:
+  order: 5
+---
+
+import Status from '../../../../components/Status.astro';
+import PaletteHours from '../../../../components/PaletteHours.astro';
+
+Das Spiel läuft im VGA-Modus mit 256 Farben. Jeder Bildpunkt ist nur eine Zahl von 0 bis 255; eine **Palette** sagt
+der Grafikkarte, welche Farbe jede Zahl bedeutet. Das Spiel zeichnet die Karte nachts nicht dunkler neu: es
+**tauscht einfach die Palette**.
+
+## Palettendateien und Bänke
+
+Die Kartenpaletten liegen in drei Dateien, eine pro Jahreszeitengruppe:
+
+| Datei | Jahreszeit | Monate |
+| --- | --- | --- |
+| `PLT1.COL` | Frühling und Sommer | März bis September |
+| `PLT2.COL` | Herbst | Oktober und November |
+| `PLT3.COL` | Winter | Dezember bis Februar |
+
+Jede Datei enthält **8 Bänke** (vollständige Paletten) für verschiedene Tageszeiten. Bank 3 ist Tageslicht, Bänke 0
+und 7 sind Nacht, 1 und 2 Morgen, 4 bis 6 Abend. <Status kind="code" />
+
+- Wenn die Jahreszeit wechselt (und wenn eine Karte geladen wird), lädt das Spiel die passende Datei.
+- **Zu jeder vollen Stunde** wählt es die Bank für Stunde und Jahreszeit und schreibt sie in einem Zug in die
+  Grafikkarte, ohne Überblendung.
+
+## Welche Bank zu welcher Stunde
+
+<PaletteHours />
+
+Im Winter wird es morgens später hell und abends früher dunkel, im Herbst abends etwas früher als im Sommer. <Status kind="code" />
+
+Mit **ausgeschalteter Tag-und-Nacht-Option** bleibt die Karte immer auf Bank 3 (Tageslicht). <Status kind="verified" />
+Geprüft haben wir das im Speicher (April, 10:00: die aktuelle Palette entspricht in allen 256 Einträgen Bank 3 von
+`PLT1.COL`) und mit Bildschirmfotos der Berlin-Karte um 10:00 und 23:00.
+
+## Warum die Menüs ihre Farbe nicht ändern
+
+Etwa die Hälfte der 256 Farbnummern ist in allen 24 Kartenbänken gleich. Die Bilder der Menüs und Fenster benutzen
+fast nur diese Nummern, deshalb sieht die Oberfläche mittags und um Mitternacht gleich aus, während sich die Karte
+ändert. <Status kind="code" />
+
+## Andere Bildschirme
+
+| Bildschirm | Palette |
+| --- | --- |
+| Titelbild | Bank 3 von `PLTI.COL` <Status kind="verified" /> |
+| Börse | Bank 2 von `PLTJ.COL` <Status kind="verified" /> |
+| Zeitungstitel (CD) | die eigene `.PAL`-Datei neben dem Bild <Status kind="verified" /> |
+| Porträts der Berater, Menüs | die Palette, die gerade auf dem Bildschirm ist <Status kind="verified" /> |
+
+„Geprüft“ heißt hier **pixelgenau**: unser Werkzeug `capcompare.py` hat diese Bildschirme aus den Originalbildern und
+-paletten nachgebaut, und jeder Bildpunkt stimmte mit einem unkomprimierten DOSBox-Bildschirmfoto überein.
+
+## Überblendungen
+
+Überblendungen (zum Beispiel nach Schwarz zwischen zwei Bildschirmen) bewegen jeden Rot-, Grün- und Blauwert pro
+Schritt um eins auf die Zielfarbe zu, um zwei, solange der Abstand noch groß ist, bis sich nichts mehr ändert. <Status kind="code" />
+
+:::note[Farbtiefe]
+Die `.COL`-Dateien speichern jeden Farbkanal mit 6 Bit (0–63), wie es die VGA-Hardware jener Zeit erwartet. Die
+`.PAL`-Dateien der Zeitungstitel nutzen 8 Bit (0–255); das Spiel teilt sie durch 4, bevor es sie an die Karte schickt.
+:::
+
+Technische Details: [Spezifikation der Paletten](https://github.com/kejoat/open-atrain4/blob/main/docs/spec/formats/palettes.md).

@@ -1,0 +1,67 @@
+---
+title: OpenA4 - Ziele und Fahrplan
+description: Was das Remake OpenA4 erreichen will, für welche Plattformen, die Meilensteine mit Stand und wie man es baut.
+sidebar:
+  order: 1
+  label: Ziele und Fahrplan
+---
+
+**OpenA4** ist das Remake, das dieses Projekt baut: ein neues Programm, das *A IV Network$* genau wie das Original
+spielt, auf heutigen Systemen. Es ist **noch nicht spielbar**.
+
+## Ziele
+
+- **Gleich wie das Original** in Aussehen, Oberfläche, Regeln und Verhalten. Im „Vanilla“-Modus (ohne Optionen und
+  Mods) soll die Simulation bitgenau sein; jede bewusste Abweichung wird aufgelistet und ist nur über eine Option aktiv.
+- **Läuft mit deiner eigenen Kopie.** Ein Importer liest einmal deine CD, dein CD-Abbild oder dein installiertes Spiel
+  und prüft jede Datei; OpenA4 liefert nie Spieldaten mit.
+- **Moderne Bildschirme.** Das Original hat 640 × 480. OpenA4 nutzt Auflösung und Seitenverhältnis deines Monitors mit
+  einem scharfen, ganzzahligen Zoom (zum Beispiel 2× bei 1080p und 1440p, 4× bei 4K); auf breiten Bildschirmen zeigt
+  die Karte mehr, während Menüs und Fenster ihre Originalgröße behalten. Ein klassischer 640 × 480-Modus bleibt.
+- **Moddbar**: Regeloptionen, Daten-Mods und Lua-Skripte ([Plan](/open-atrain4/de/modding/remake-mods/)).
+- **Ein Karteneditor**, dessen Karten auch im Originalspiel laufen.
+- **Deutsche und englische** Menüs, im Spiel umschaltbar.
+
+## Plattformen und Technik
+
+- Ziele sind **Windows** (10/11) und **Linux**; macOS wird mitkompiliert, solange es wenig kostet.
+- C++20 mit SDL3 (Fenster, Eingabe, Ton), keine Spiel-Engine: das Spiel zeichnet wie das Original in ein 8-Bit-Bild mit
+  256-Farben-Palette, nur die abschließende Skalierung übernimmt die Grafikkarte.
+- Lua 5.4 für Mod-Skripte; ein strenges Sicherheitsnetz (Warnungen als Fehler, Sanitizer in jedem Testlauf) gegen
+  stille Speicher- oder Rechenfehler.
+
+## Fahrplan
+
+| # | Meilenstein | Stand |
+| --- | --- | --- |
+| M0 | Projektgerüst, automatische Builds und Tests, Logging und Absturzberichte, Importer für CD, Abbild und Ordner | fertig |
+| M1 | Vergleichswerkzeuge: Original Takt für Takt laufen lassen, Speicherabzüge, Originalroutinen im Emulator ausführen | fertig |
+| M2 | Asset-Viewer: Bilder, Paletten, Schriften, Sprites, Texte, Klänge; pixelgenau gegen das Original | fertig |
+| M3 | Kartenansicht: Karte laden, isometrisch zeichnen, Kamera, Breitbild, Minikarte | als Nächstes |
+| M4 | Uhr, Tempo, Bilanz, Steuern, Bank und Kredite, Fenster, Nachrichten, Regeloptionen: **erstes spielbares Stück** | geplant |
+| M5 | vollständiges Speichern und Laden im Originalformat | geplant |
+| M6 | Verkehr: Schienen, Straßen, Bahnhöfe, Züge, Busse, Fahrpläne, Fahrgäste und Fracht | geplant |
+| M7 | Stadtwachstum, Land, Filialen, Börse, Nachrichten, Sieg und Niederlage | geplant |
+| M8 | Mod-System: Daten-Mods, Lua-Skripte, Mod-Browser | geplant |
+| M9 | Karteneditor | geplant |
+| M10 | Ton und Video vollständig, Installer für Windows und Linux, Feinschliff: Version 1.0 | geplant |
+
+Das Reverse Engineering ist der Engpass: das Original hat rund 1.000 Funktionen, und die großen Blöcke
+(Fahrzeugbewegung, Nachfrage, Stadtwachstum, die Zeichenreihenfolge der isometrischen Ansicht) liegen noch vor uns.
+Es wird ein langes Projekt.
+
+## Was es schon gibt
+
+Heute kannst du den Importer und den Asset-Viewer bauen; der zeigt jedes Bild, jede Palette, Schrift, jedes
+Sprite-Blatt, jeden Text und Klang deiner importierten Kopie.
+
+- Bauen unter Windows oder Linux: [Bauanleitung](https://github.com/kejoat/open-atrain4/blob/main/docs/building.md)
+  (auf Englisch)
+- Deine Kopie des Spiels importieren: [Installer-Anleitung](https://github.com/kejoat/open-atrain4/blob/main/docs/installer.md)
+  (auf Englisch)
+
+Das ist ein privates Projekt: jede und jeder darf es unter der GPL-3.0 nutzen, aber Issues und Pull Requests bleiben
+eventuell unbeantwortet.
+
+Details: [Plan des Remakes](https://github.com/kejoat/open-atrain4/blob/main/docs/plan.md),
+[Entscheidungen](https://github.com/kejoat/open-atrain4/tree/main/docs/decisions).

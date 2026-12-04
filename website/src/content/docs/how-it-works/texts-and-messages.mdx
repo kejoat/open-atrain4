@@ -1,0 +1,69 @@
+---
+title: Texts and messages
+description: How windows are described in A4.FMT, how advisor messages and speaker titles are stored, and how voice clips are found.
+sidebar:
+  order: 8
+---
+
+import Status from '../../../components/Status.astro';
+
+The game's texts are spread over a few plain files plus the program itself. All of them use the game's
+[upper-case font](/open-atrain4/how-it-works/graphics/#fonts).
+
+## `A4.FMT`: the window layout script
+
+Most windows are not drawn by hand-written code but described in a small text file, `A4.FMT`. It holds **96
+windows**, numbered by their position in the file. Each window starts with a header line giving its number, width
+and height, followed by one line per element. <Status kind="code" />
+
+- Every number has **exactly three digits** (`008`, not `8`), coordinates are pixels relative to the window's
+  top-left corner.
+- The first character of a line is its type, for example push buttons with centred or left-aligned text, title bars,
+  input boxes, plain rectangles, invisible click areas, sprites, text in one of the fonts, and pictogram icons.
+- Text ends at the next comma, so **window texts cannot contain commas**.
+- Every button gets a click area with a number from 1000 upwards, which the program's click handlers use.
+
+The German, US and French files have the same 96 windows and the same grammar; only the texts and a few
+coordinates differ. So the format is language-independent, which makes it a natural place for translations and
+mods. <Status kind="verified" />
+
+## Advisor messages: `DIALH.TXT` and `DIALF.TXT`
+
+The messages your staff and advisors show (refusals, warnings, good news) are **210 fixed-size records of 82 bytes**:
+two digits, the text, padding, line end. The game reads a message by its number (number × 82), not by parsing the
+file. <Status kind="code" />
+
+- The second digit marks good news (1) or warnings and refusals (0) and selects the voice variant.
+- The message box wraps text at **32 characters per line**, at most 4 lines.
+- There are no placeholders: messages with numbers in them (offers, amounts) are built by the program instead.
+- `H` and `F` most likely stand for addressing a male or female player (*homme*/*femme*). In the German and US
+  versions both files are identical, and the German version always reads `DIALH`; the French and English floppy
+  versions have real differences between them. <Status kind="hypothesis" />
+
+## Speakers: `PNAME.TXT`
+
+37 records of 36 bytes: a **portrait number** plus the speaker's job title shown above the message (for example
+the station manager or the bank clerk). Several roles share one portrait. <Status kind="code" />
+
+## Voice clips
+
+On the CD versions each message can be spoken. The clip's file name is built from the portrait number and the
+message number: `1` + two-digit portrait + message index + `.CD` (for example `10034.CD`). The German CD has about 200 such
+files. <Status kind="code" /> That these numbers pair up exactly this way is still a <Status kind="hypothesis" />.
+
+## Texts inside the program
+
+Many labels and every message that contains numbers live inside `_.EXE` itself: about 380 short strings (station
+labels, vehicle classes, weekday and month names, file names, stock market and bank messages). A few are templates
+in which the program fills in a company name or an amount. <Status kind="code" />
+
+## Encoding in short
+
+| Byte | Shown as |
+| --- | --- |
+| `A`–`Z`, digits, punctuation | themselves |
+| `f`, `g`, `h` | Ä, Ö, Ü |
+| `SS` | ß (written as two letters) |
+| other lower-case letters, bytes from 128 | pictograms and icons |
+
+Technical details: [texts specification](https://github.com/kejoat/open-atrain4/blob/main/docs/spec/formats/texts.md).
