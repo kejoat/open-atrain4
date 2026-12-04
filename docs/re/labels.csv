@@ -58,7 +58,7 @@ address,name,comment
 7448:1682,stock_trend_state,DS:0x16C2 u16 market phase (4..6 boom; 8..10 crash; guessed)
 7448:1bc0,economy_index,DS:0x1C00 i16 5..220 (meaning guessed)
 7448:6078,crt_rand_state,DS:0x60B8 u32; initial value 1
-7448:75ec,rng_mix_counter,DS:0x762C i16; added (mod 100) to every random_range result
+6a1a:762c,rng_mix_counter,far segment 6a1a (not DGROUP) offset 0x762C i16; added (mod 100) to every random_range result
 5c31:ddb4,day_type_today,far segment (not DGROUP); DS:0xDDB4 notation of older docs; u16 result of calendar_day_type; 0 working day
 2962:000a,dac_write_rgb8,image 0x1962A; DAC write from 8-bit RGB (value >> 2); args far ptr, first index, count; used for .PAL pictures
 2965:13f1,palette_upload,uploads DS:0xAA10 (256 entries, 6-bit) via 2f8a:1c6b
@@ -331,3 +331,26 @@ address,name,comment
 6a1a:4918,city_block_nibbles,256 bytes one per 8x8 block: c5<<4|c4; derived not saved
 6a1a:4a18,city_block_nibbles,256 bytes one per 8x8 block: c3<<4|c2; derived not saved
 5c31:d728,aiv_outside_holder,u16 outside holder of A-IV shares; above half of the shares means takeover loss
+33d2:0006,train_buy_sell_tool,image 0x23D26; see docs/spec/transport.md
+42b4:0000,vehicle_place_tool,image 0x32B40; see docs/spec/transport.md
+42b4:080a,reverse_mark_toggle,image 0x3334A; see docs/spec/transport.md
+42b4:07e2,reverse_mark_apply,image 0x33322; see docs/spec/transport.md
+42b4:07c6,reverse_mark_clear,image 0x33306; see docs/spec/transport.md
+454e:1262,track_tool,image 0x36742; see docs/spec/transport.md
+454e:0006,track_drag_build,image 0x354E6; see docs/spec/transport.md
+454e:0b3c,slope_build,image 0x3601C; see docs/spec/transport.md
+454e:22f8,track_price_show,image 0x377D8; see docs/spec/transport.md
+454e:25ec,track_cost,image 0x37ACC; see docs/spec/transport.md
+3c1f:0e26,station_expansion_price,image 0x2D016; see docs/spec/transport.md
+3c1f:1a36,station_stage_apply,image 0x2DC26; see docs/spec/transport.md
+3c1f:0bf6,station_window_stats,image 0x2CDE6; see docs/spec/transport.md
+2142:1136,station_revenue_rank,image 0x12556; see docs/spec/transport.md
+1e54:00a6,car_sprite_core,image 0xE5E6; see docs/spec/transport.md
+1f6e:0996,track_level_under_cursor,image 0x10076; see docs/spec/transport.md
+5051:003c,starlight_dialog,image 0x4054C; see docs/spec/transport.md
+5051:0918,maglev_dialog,image 0x40E28; see docs/spec/transport.md
+5051:0dee,starlight_build_tick,image 0x412FE; see docs/spec/transport.md
+5051:0e66,maglev_build_tick,image 0x41376; see docs/spec/transport.md
+5051:0ede,superline_build_cell,image 0x413EE; see docs/spec/transport.md
+5051:0d38,superline_survey,image 0x41248; see docs/spec/transport.md
+5051:1250,superline_train_create,image 0x41760; see docs/spec/transport.md

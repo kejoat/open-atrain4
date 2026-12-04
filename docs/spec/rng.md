@@ -29,7 +29,7 @@ reproducible unless the tick source is controlled (see *Determinism*).
 Arguments are two signed 16-bit values (`lo` pushed last). Steps:
 
 1. `r = rand()`.
-2. `s = (DS:0x762C mod 100) + (r mod 100)` (signed 16-bit division, remainder has the sign of the dividend).
+2. `s = (6a1a:762C mod 100) + (r mod 100)` (signed 16-bit division, remainder has the sign of the dividend).
 3. `s = s + T`, where `T` = low 16 bits of `bios_ticks_since_start()` (16-bit wrap-around).
 4. `v = |s|` (16-bit; −32768 stays −32768).
 5. If `hi ≤ lo` return `lo`; else return `lo + (v mod (hi − lo))` (signed division).
@@ -41,7 +41,7 @@ Inputs:
 | Input | Location | Behaviour |
 |---|---|---|
 | `rand()` state | `DS:0x60B8` (u32) | LCG above |
-| action counter | `DS:0x762C` (i16) | +1 on every tick in fast-forward mode (`main_loop`, image `0x1911`) and on every call of `2282:000a` (construction/action handler, image `0x1282A`, *guess*); never reset (wraps after 32,767 → negative remainders) |
+| action counter | far `6a1a:762C` (i16) | +1 on every tick in fast-forward mode (`main_loop`, image `0x1911`) and on every call of `2282:000a` (construction/action handler, image `0x1282A`, *guess*); never reset (wraps after 32,767 → negative remainders) |
 | BIOS ticks | INT 1Ah AH=0 minus base `5c31:d738` (u32, far data segment reached through `DS:[0x6102]`, **not** DGROUP *(verified)*) | `bios_ticks_since_start` (`113c:000e`, image `0x13CE`): ticks (18.2 Hz) since `bios_ticks_set_base` (`113c:0064`, image `0x1424`) ran during start-up; returns 0xFFFFFFFF if the BIOS count is below the base (after midnight) |
 
 ## Call sites of `random_range`
@@ -103,7 +103,7 @@ Setup and full results: [`main-loop.md`](main-loop.md#verified-in-dosbox-m12-202
 - `rand()` state `DS:0x60B8`: reached from seed 1 by exactly 18,803 / 18,812 / 18,820 LCG steps after the new-game
   setup (three runs), and the first game day (7,800 ticks) drew 1,178 / 1,033 values in two unpatched runs and
   1,061 with `rng-gameclock`: the number of draws itself depends on earlier random results.
-- `DS:0x762C` stayed 0 for a whole game day without fast-forward or construction.
+- far `6a1a:762C` stayed 0 for a whole game day without fast-forward or construction.
 - Without `rng-gameclock`, identical tick-gated runs differ (stock records, `rand()` state, far heap); with
   `tick-gate` + `rng-gameclock`, three runs (two with an earlier build of the gate code) gave **identical DGROUP,
   VRAM and EMS page frame** after one game day; the only conventional-memory differences are the Sound Blaster IRQ
@@ -111,5 +111,5 @@ Setup and full results: [`main-loop.md`](main-loop.md#verified-in-dosbox-m12-202
 
 ## Still to verify
 
-- Confirm that `DS:0x762C` grows in fast-forward mode and on construction actions.
+- Confirm that far `6a1a:762C` grows in fast-forward mode and on construction actions.
 - Whether a save stores the `rand()` state (load a save twice and compare).
