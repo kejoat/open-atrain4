@@ -96,3 +96,16 @@ address,name,comment
 2e4e:000a,file_load_alloc,image 0x1E4EA; allocates memory and loads a whole named file
 2e4e:0128,file_read_raw,lower-level whole-file read used by file_read_retry
 1177:25e6,load_tile_tables,image 0x03D56; loads TILE/TV/WIDE/HENKOU.DAT when its argument is > 7
+4917:069e,map_load,loads MB/MR/MH/MA/DC/DB/DR/AP/... of a MAPnn/SAVnn folder into their buffers
+4917:0a60,map_save,writes the same files of a save folder
+1f6e:02b4,cell_type,cell type = MB + 2 bits of MR (mirrored when the view is rotated)
+1f6e:0294,cell_sprite_at_level,DB.DAT sprite id of a cell at a level
+1f6e:0536,cell_track_sprite_at_level,DR.DAT sprite id of a cell's track/road entry at a level (levels 0-11)
+1f6e:0566,cell_track_entry,MR.DAT bits 0-9 of a cell
+1f6e:1c2e,cell_height,MH.DAT value of a cell (stored transposed)
+31c9:0008,cell_corner_heights,the four corner heights of a cell
+152e:0330,map_window_draw,image 0x05610; loops over the visible cells of a map window (rows top to bottom)
+152e:057c,map_cell_draw_levels,image 0x0585C; draws one cell level by level (terrain, type and track sprites)
+152e:1cfe,map_sprite_draw_clipped,image 0x06FDE; draws one sprite of a cell with special cases and window clipping
+31c9:014a,terrain_draw,draws the ground surface/side walls of a cell from its corner heights (full size)
+31c9:06f0,terrain_draw_half,the same for the half-size view
