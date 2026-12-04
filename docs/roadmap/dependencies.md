@@ -70,7 +70,7 @@ flowchart LR
 | RE: M3 map view, M4 economy + UI, M5 saves, M6 transport (+ purchase/construction), M7 city/market | done (specs in docs/spec/); M7 emulator verification running |
 | M3.4 map model, M3.5 map renderer (pixel-identical: Berlin + Seattle, 10 positions, 1,526,131 pixels) | done |
 | M3.6/3.7 camera, widescreen, interactive map app | running |
-| M3.8 exit test | met for 2 maps; third map (Wien) snapshot pending |
+| M3.8 exit test | 3 maps × 5 positions: 3,054,191/3,054,225 pixels identical; the last 34 = vehicle recolouring (spec done, C++ pending) |
 | M4 sim core (clock, economy, bank), M4 UI layer (pixel-identical regions) | done |
 | M5 save/load (all maps round-trip byte-identical) | done; DOSBox load check of a remake save pending (sandbox) |
 | M6 C++ transport simulation | running |
