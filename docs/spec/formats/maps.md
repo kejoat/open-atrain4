@@ -74,6 +74,12 @@ the **lowest corner level** = `min / 4` (C division).
   `vx + x0/32 − 1` up to (excluding) `min(127, vx + zoom × (x1/32) + 1)` (C division). So row/column 127 is never drawn
   and the first row can be −1 (the original then reads outside the map; a remake should skip negative rows). The clip
   rectangle is x0..x1−1 (sprites), y0..y1−1. For the main view this is x 32..479, y 16..447 *(verified)*.
+- **Mouse cursor** **[new]** *(code, emulated)*: the redraw does nothing while `DS:0x0EC8` ≠ 0. Otherwise it first
+  hides the game's software mouse cursor (`2965:1107(0)`, only if the cursor is enabled, `DS:0x0DBC` ≠ 0: the
+  driver at `2f8a` puts back the 16 × 16 background it saved under the cursor) and at the end restores the earlier
+  visibility `DS:0x0DCA` (if it was visible, the cursor is drawn again at the position from INT 33h function 3).
+  These pixels belong to the cursor, not to the map: a remake draws the cursor as its own layer on top, and map
+  reference frames must not contain it.
 - **Draw order:** rows from top to bottom, within a row cells from left to right, within a cell levels from bottom to
   top (painter's algorithm). Per cell the routine `152e:057c` runs levels 0..15 (see *Per-cell procedure*).
 - **Transparency:** sprite pixels with index 0 are not drawn (also for the terrain masks) *(verified)*.
@@ -110,9 +116,9 @@ Inputs: cell (x, y), its screen position (X, Y), deepest visible level D (15 nor
    - otherwise draw t, then the vehicles.
    **Vehicles** (`1f6e:0b88`, runtime data): 52 records of 64 bytes at `5c31:8A18`; a record is active if bit 0 of
    byte 0 is set; byte 0x17 & 15 = number of cars; car j stands at x = byte 2+3j, y = byte 3+3j, level = byte 4+3j & 15;
-   its sprite is `0x140 + byte[0x27 + j]` (only 0x140–0x19F), recoloured with colour code `byte[0x42 + byte 1]` of a
-   table in segment `DS:0x629A` (`31c9:13be`, see below); sprites < 0x18C with id % 16 ≥ 12 are raised by
-   `(t % 4) × 4` pixels *(code, emulated)*.
+   its sprite is `0x140 + byte[0x27 + j]` (only 0x140–0x19F), recoloured with the colour code `DS:0x42[byte 1]`
+   (segment from slot `0x629A`, DGROUP in practice; see *Vehicle recolouring* below); sprites < 0x18C with
+   id % 16 ≥ 12 are raised by `(t % 4) × 4` pixels *(code, emulated)*.
 5. Next level.
 
 **Sprite filter** (`152e:1cfe`, used for every sprite above) *(code, emulated)*: unless L == D, skip 0x36 (soil),
@@ -159,8 +165,7 @@ normal view and covered by the levels above.
   4. **Mirroring**: `TV.DAT` (512 bytes, one per sprite id): if `TV[id] ≠ 0xFF` the game draws sprite
      `(id / 64) × 64 + TV[id]` mirrored left-right (copied by `31c9:1996`), with that sprite's own y offset and height.
      83 ids use this.
-  5. If a colour code is set (`DS:0x0328`, only for vehicles) the sprite is recoloured (`31c9:13be`: pixels 0x10–0x13
-     and 0xEC–0xEF are replaced from the tables `DS:0x4680`/`0x46B0`, 4 bytes per colour class; open in detail).
+  5. If a colour code is set (`DS:0x0328`, only for vehicles) the sprite is recoloured, see *Vehicle recolouring*.
   6. Sprite 0x1F is a composite: sprite 1 (at its own offset), then 0x1F eight rows lower, then 0x1F at its place.
 - Camera *(verified in memory, Berlin at the start)*: the game keeps two map windows; window `w` has its top-left
   cell at `DGROUP:0x0E94 + 2w` / `0x0E98 + 2w`, zoom `0x0ECA + 2w`, deepest level `0x0ED4 + 2w`. The main view's
@@ -193,6 +198,34 @@ from storeys (`152e:0e0e`, only when D ≥ 3 and levels 0–15 are drawn):
   `a` = 0x80 (1 storey), 0x91 (2) or 0xA2 (3).
 - Quirk: after the roof the level counter advances once more without moving the screen y, so any `DB` sprites above
   a tower would be drawn 16 pixels too low (none exist in the shipped maps as far as checked).
+
+## Vehicle recolouring **[new]** *(code, emulated)*
+
+Car sprites (0x140–0x19F) exist once per shape; the train's livery is applied while drawing (`31c9:13be`, and
+`31c9:16aa` in the half-size drawer, same rule):
+
+- The per-cell procedure sets the colour code `c = DS:0x0328` right before it draws a car and clears it to 0 right
+  after that car (step 4). `c` is the byte `DS:0x42 + model`, model = vehicle record byte 1. The table at `DS:0x42`
+  has meaningful entries for models 0–53 (static, identical in the EXE and all snapshots); entry 0 is 0. `c = 0`
+  means no recolouring.
+- `c` selects a colour class:
+
+  | c     | 0xDB | 0xCE | 0xE3 | 0xAE | 0xDD | 0xC4 | 0xE4 | 0xBD | 0xD4 | 0xD9 | 0x9C | 0xD3 |
+  |-------|------|------|------|------|------|------|------|------|------|------|------|------|
+  | class | 0    | 1    | 2    | 3    | 4    | 5    | 6    | 7    | 8    | 9    | 10   | 11   |
+
+  Any other non-zero code leaves the class undefined in the original (an uninitialised local); with the shipped
+  table models 0–53 only produce the codes above.
+- Every pixel of the sprite with value `v` in 0x10–0x13 becomes the byte `DS:0x4680 + 4 × class + (v − 0x10)`;
+  `v` in 0xEC–0xEF becomes `DS:0x46B0 + 4 × class + (v − 0xEC)` (two static 48-byte tables). All other values,
+  including 0 (transparent), stay. Example: class 5 maps 0x10–0x13 and 0xEC–0xEF both to 0xE8–0xEB.
+- It is a pure per-pixel substitution of the sprite as drawn, so it does not matter whether it is done before or
+  after the TV mirroring (the game recolours the mirrored copy); the height shift of step 2 in `152e:2066` and the
+  clipping are unchanged.
+
+Check: applied to the remake's output at the pixels whose last write in the oracle run came from a car sprite, this
+rule turns all 34 differing pixels of Seattle (cell 45, 89, car sprite 0x142, code 0xC4) into the original's 0xEB
+and changes nothing else (251 car pixels in 20 frames).
 
 ## Terrain **[new, replaces "in progress"]** *(code, emulated, verified)*
 
@@ -249,5 +282,5 @@ routine run in an emulator on the same snapshot for six view positions ((8,0), (
 - Meaning of `DC.DAT`; `MH` bits 6–7 beyond the water/animation use; `MA` bits 4–6 ("target storeys"?) and bit 7.
 - The partial/underground view (`152e:1002`, levels other than 0..15, D < 3), the 180° view remaps in `152e:2066`,
   the half-size zoom (`152e:2728`, `31c9:06f0`, `WIDE.DAT`), `HENKOU.DAT`.
-- Vehicle recolouring details (`31c9:13be`), the overlay clip rectangle.
+- The overlay clip rectangle.
 - The minimap/satellite view (top right).
