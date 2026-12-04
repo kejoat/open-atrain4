@@ -63,16 +63,17 @@ flowchart LR
   C9 --> C10
 ```
 
-## Tracks and status (2026-12-04)
+## Tracks and status (2026-12-05 night)
 
-| Track | Can start | Status |
-|---|---|---|
-| M3 RE rest (runtime sprites, terrain, special ids, minimap) | now | running |
-| M3.4 C++ map model | now (spec `docs/spec/formats/maps.md`) | running |
-| M4 RE economy/time | now (independent of M3) | running |
-| M5 RE save files | now (independent) | running |
-| M4 RE window system/messages | now (fonts/texts specs exist) | next free slot |
-| M6/M7 RE | now, but lower priority (big) | after M4/M5 RE |
-| M3.5 renderer, M3.6/3.7, M3.8 verification | after M3 RE + M3.4 | waiting |
-| M4 C++ (sim core, UI) | after M4 RE (UI also after M3.6) | waiting |
-| Website | now | running |
+| Track | Status |
+|---|---|
+| RE: M3 map view, M4 economy + UI, M5 saves, M6 transport (+ purchase/construction), M7 city/market | done (specs in docs/spec/); M7 emulator verification running |
+| M3.4 map model, M3.5 map renderer (pixel-identical: Berlin + Seattle, 10 positions, 1,526,131 pixels) | done |
+| M3.6/3.7 camera, widescreen, interactive map app | running |
+| M3.8 exit test | met for 2 maps; third map (Wien) snapshot pending |
+| M4 sim core (clock, economy, bank), M4 UI layer (pixel-identical regions) | done |
+| M5 save/load (all maps round-trip byte-identical) | done; DOSBox load check of a remake save pending (sandbox) |
+| M6 C++ transport simulation | running |
+| M7 C++ city/market | waiting for the M7 verification |
+| M8 mods, M9 editor, M10 release | later |
+| Website | owner chooses among mockup variations B1–B4 (local) |
