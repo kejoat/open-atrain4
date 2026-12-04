@@ -74,7 +74,13 @@ IsoEntry parse_record(std::span<const std::uint8_t> r, const std::string& where,
     }
     e.lba = both32(r, 2, where, "extent location");
     e.size = both32(r, 10, where, "data length");
-    e.date = {1900 + r[18], r[19], r[20], r[21], r[22], r[23], static_cast<std::int8_t>(r[24])};
+    e.date = {.year = 1900 + r[18],
+              .month = r[19],
+              .day = r[20],
+              .hour = r[21],
+              .minute = r[22],
+              .second = r[23],
+              .utc_offset_quarters = static_cast<std::int8_t>(r[24])};
     const unsigned flags = r[25];
     e.is_directory = (flags & 0x02U) != 0;
     if ((flags & 0x80U) != 0) {
@@ -219,6 +225,33 @@ std::vector<std::uint8_t> Iso9660::read_file(const IsoEntry& entry) const {
         detail::fail(image_.name(), ": '", entry.name, "' is a directory, not a file");
     }
     return read_extent(entry.lba, entry.size);
+}
+
+void Iso9660::read_file_range(const IsoEntry& entry, std::uint64_t offset, std::span<std::uint8_t> out) const {
+    if (entry.is_directory) {
+        detail::fail(image_.name(), ": '", entry.name, "' is a directory, not a file");
+    }
+    if (offset > entry.size || out.size() > entry.size - offset) {
+        detail::fail(image_.name(), ": range ", offset, "+", out.size(), " lies outside file '", entry.name, "' (",
+                     entry.size, " bytes)");
+    }
+    const std::uint64_t file_sectors = (std::uint64_t{entry.size} + kUserSectorSize - 1) / kUserSectorSize;
+    if (std::uint64_t{entry.lba} + file_sectors > track_length_) {
+        detail::fail(image_.name(), ": file '", entry.name, "' at sector ", entry.lba, " (", file_sectors,
+                     " sectors) lies beyond the data track (", track_length_, " sectors)");
+    }
+    std::array<std::uint8_t, kUserSectorSize> sector{};
+    std::size_t done = 0;
+    while (done < out.size()) {
+        const std::uint64_t pos = offset + done;
+        const std::uint64_t sec = std::uint64_t{track_start_} + entry.lba + pos / kUserSectorSize;
+        const auto in_sector = static_cast<std::size_t>(pos % kUserSectorSize);
+        const std::size_t take = std::min<std::size_t>(kUserSectorSize - in_sector, out.size() - done);
+        image_.read_data_sector(static_cast<std::uint32_t>(sec), sector);
+        std::copy_n(sector.begin() + static_cast<std::ptrdiff_t>(in_sector), take,
+                    out.begin() + static_cast<std::ptrdiff_t>(done));
+        done += take;
+    }
 }
 
 std::vector<std::uint8_t> Iso9660::read_file(std::string_view path) const {

@@ -55,6 +55,11 @@ named `tests/<module>/*_test.cpp` are found automatically.
 
 All targets compile with warnings as errors; `.clang-format` and `.clang-tidy` define formatting and static analysis.
 
+Third-party libraries come from vcpkg (`vcpkg.json`): spdlog, cpptrace, Catch2 and libFLAC (BSD-3-Clause, with
+libogg; CD audio to FLAC in the importer, [`installer.md`](installer.md)). The edition manifests
+`data/editions/*.tsv` are compiled into the `content` module; editing or adding one re-runs CMake configure
+automatically.
+
 Besides the unit tests, CTest runs `cli.selftest-crash.{segv,abort,exception}`: `openA4-cli selftest-crash <kind>`
 crashes on purpose and `tests/cli/check_crash_report.cmake` checks the crash report (scopes with values, last log
 lines, stack trace; minidump on Windows). The `segv` variant is skipped under MSVC AddressSanitizer, which handles

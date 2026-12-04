@@ -62,13 +62,13 @@ inline Bytes record(std::string_view id, std::uint32_t lba, std::uint32_t size, 
     if (special) {
         r[33] = id == "." ? 0 : 1;
     } else {
-        std::copy(id.begin(), id.end(), r.begin() + 33);
+        std::ranges::copy(id, r.begin() + 33);
     }
     return r;
 }
 
 inline void put(Bytes& iso, std::uint32_t sector, std::size_t offset, const Bytes& data) {
-    std::copy(data.begin(), data.end(), iso.begin() + static_cast<std::ptrdiff_t>(sector * 2048U + offset));
+    std::ranges::copy(data, iso.begin() + static_cast<std::ptrdiff_t>(std::size_t{sector} * 2048U + offset));
 }
 
 inline void put_dir(Bytes& iso, std::uint32_t sector, std::uint32_t parent, const std::vector<Bytes>& recs) {
@@ -89,17 +89,17 @@ inline Bytes build_iso(std::string_view volume = "TESTDISC") {
     Bytes pvd(2048);
     pvd[0] = 1;
     const std::string_view magic = "CD001";
-    std::copy(magic.begin(), magic.end(), pvd.begin() + 1);
+    std::ranges::copy(magic, pvd.begin() + 1);
     pvd[6] = 1;
-    std::fill(pvd.begin() + 40, pvd.begin() + 72, static_cast<std::uint8_t>(' '));
-    std::copy(volume.begin(), volume.end(), pvd.begin() + 40);
+    std::ranges::fill(pvd.begin() + 40, pvd.begin() + 72, static_cast<std::uint8_t>(' '));
+    std::ranges::copy(volume, pvd.begin() + 40);
     detail::put_both32(pvd, 80, kIsoSectors);
     pvd[128] = 0x00;  // block size 2048 both-endian 16-bit
     pvd[129] = 0x08;
     pvd[130] = 0x08;
     pvd[131] = 0x00;
     const Bytes root = detail::record("", 18, 2048, true, true);
-    std::copy(root.begin(), root.end(), pvd.begin() + 156);
+    std::ranges::copy(root, pvd.begin() + 156);
     detail::put(iso, 16, 0, pvd);
     Bytes term(2048);
     term[0] = 255;
@@ -175,7 +175,7 @@ inline Bytes build_mds(const std::vector<MdsTrack>& tracks) {
     const std::size_t extras = blocks + tracks.size() * 80;
     Bytes b(extras + tracks.size() * 8);
     const std::string_view sig = "MEDIA DESCRIPTOR";
-    std::copy(sig.begin(), sig.end(), b.begin());
+    std::ranges::copy(sig, b.begin());
     b[0x10] = 1;
     b[0x11] = 5;
     b[0x14] = 1;

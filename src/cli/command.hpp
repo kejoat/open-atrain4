@@ -19,8 +19,9 @@
 namespace oa4::cli {
 
 inline constexpr int kExitOk = 0;
-inline constexpr int kExitError = 1;  // the command failed (details are in the log)
-inline constexpr int kExitUsage = 2;  // bad command line
+inline constexpr int kExitError = 1;   // the command failed (details are in the log)
+inline constexpr int kExitUsage = 2;   // bad command line
+inline constexpr int kExitSource = 3;  // source not recognised, incomplete or modified (identify, import)
 
 // NOLINTBEGIN(readability-redundant-member-init): GCC -Wmissing-field-initializers needs them for designated init
 struct Context {

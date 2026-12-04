@@ -1,0 +1,13 @@
+# OpenA4 edition manifest (docs/installer.md): file names, sizes and SHA-256 only, no game data.
+# Known by its EXE only; file list not recorded yet (CD layout with HD/ assumed like the other CDs).
+format	1
+id	fr-cd
+name	L'art suprême c'est le business (French CD)
+language	fr
+medium	cd
+priority	30
+status	exe-only
+exe	HD/_.EXE
+exe-size	462023
+exe-sha256	a90877239e821864256cd589e2f6e99130ee4d47ef705c870753e23296fbca25
+install-prefix	HD/
