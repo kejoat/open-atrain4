@@ -60,3 +60,14 @@ address,name,comment
 7448:6078,crt_rand_state,DS:0x60B8 u32; initial value 1
 7448:75ec,rng_mix_counter,DS:0x762C i16; added (mod 100) to every random_range result
 7448:dd74,day_type_today,DS:0xDDB4 u16 result of calendar_day_type
+2962:000a,dac_write_rgb8,image 0x1962A; DAC write from 8-bit RGB (value >> 2); args far ptr, first index, count; used for .PAL pictures
+2965:13f1,palette_upload,uploads DS:0xAA10 (256 entries, 6-bit) via 2f8a:1c6b
+2965:1969,palette_set,image 0x1AFB9; copies 768 bytes to the current palette DS:0x1F2A and DS:0xAA10, then uploads
+2965:1d08,fade_wait,waits speed*50 units between fade steps; two keys end the wait early
+2965:1ea0,palette_fade_to,image 0x1B4F0; fade current palette to a far palette, speed; +-1 per step (+-2 when 8+ apart)
+2965:1ef7,palette_fade_to_black,image 0x1B547; fade to the black palette DS:0x222A
+2965:1f4f,palette_fade_step,image 0x1B59F; one fade step toward a far palette; returns whether anything changed
+2e4e:0080,file_read_retry,image 0x1E560; read a whole file into a far buffer (name, dest, size) with CD error retries
+2f8a:1c6b,vga_dac_set_all,DAC write of 256 entries (6-bit) after vertical retrace (2f8a:0430)
+1177:259a,season_palette_load,image 0x03D0A; loads PLT1/PLT2/PLT3.COL by season DS:0x0FC2 into the bank buffer 6a1a:7b64
+2767:08ae,picture_show,image 0x17F1E; full-screen picture/FLC show with PLTJ.COL and the picture's .PAL; restores the map palette after
