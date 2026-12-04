@@ -20,6 +20,7 @@ hero:
 ---
 
 import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Screenshot from '../../../components/Screenshot.astro';
 
 ## Worum es geht
 
@@ -51,6 +52,14 @@ liegen im [Repository](https://github.com/kejoat/open-atrain4) (auf Englisch).
 	</Card>
 </CardGrid>
 
+## Das Original in Bildern
+
+<div class="a4-shots">
+	<Screenshot shot="title-system" alt="Titelbild der deutschen Fassung: ein rotes A-IV-Logo auf Karton, darüber das geöffnete SYSTEM-Menü mit NEUES SPIEL, SPIEL LADEN, SPIEL SICHERN, OPTIONEN, SPIELINFO, SPIELTAKT, PAUSE PROG. und BEENDEN." caption="Titelbild mit dem SYSTEM-Menü" />
+	<Screenshot shot="map-message" alt="Kartenbildschirm mit einem Nachrichtenfenster unten: ein Wertpapiermakler kündigt eine Hausse an." caption="Eine Beraternachricht auf der Karte" />
+	<Screenshot shot="stock-exchange" alt="Die Börse: eine Aktienliste mit Kursen und Veränderungen, ein 13-Wochen-Diagramm und das Kauffenster vor einer grünen Kurstafel." caption="Die Börse" />
+</div>
+
 ## Stand auf einen Blick
 
 | Teil | Stand (Dezember 2026) |
@@ -62,6 +71,6 @@ liegen im [Repository](https://github.com/kejoat/open-atrain4) (auf Englisch).
 <LinkCard title="Fahrplan des Remakes" href="/open-atrain4/de/remake/" description="Was fertig ist, was als Nächstes kommt und wie es geprüft wird." />
 
 :::note[Du brauchst deine eigene Kopie]
-Weder diese Seite noch das Repository enthalten Spieldaten: keine Bilder, Klänge, Karten oder Programmdateien des
-Originals. Die Werkzeuge und das Remake arbeiten mit einer Kopie des Spiels, die dir gehört.
+Abgesehen von einigen Screenshots enthalten weder diese Seite noch das Repository etwas aus dem Spiel: keine Grafiken,
+Klänge, Karten oder Programmdateien. Die Werkzeuge und das Remake arbeiten mit einer Kopie des Spiels, die dir gehört.
 :::

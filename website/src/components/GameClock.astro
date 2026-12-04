@@ -1,0 +1,49 @@
+---
+/*
+ * Date line of the status bar, written the way the game's status bar shows its clock (weekday, day, month,
+ * game year, hour with AM/PM). Uses the visitor's real date; "year 1" is 1995, the year the game came out.
+ * Decorative only, so it is hidden from screen readers.
+ */
+const de = Astro.locals.starlightRoute.lang === 'de';
+const DAYS = de ? ['SO', 'MO', 'DI', 'MI', 'DO', 'FR', 'SA'] : ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+const MONTHS = de
+	? ['JAN', 'FEB', 'MÄR', 'APR', 'MAI', 'JUN', 'JUL', 'AUG', 'SEP', 'OKT', 'NOV', 'DEZ']
+	: ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+const YEAR = de ? 'JAHR' : 'YEAR';
+
+function parts(d: Date) {
+	const h = d.getHours();
+	return {
+		day: `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`,
+		year: `${YEAR} ${d.getFullYear() - 1994}`,
+		time: `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`,
+	};
+}
+const now = parts(new Date());
+---
+
+<div class="a4-clock" aria-hidden="true" data-days={DAYS.join(',')} data-months={MONTHS.join(',')} data-year={YEAR}>
+	<span data-part="day">{now.day}</span>
+	<span data-part="year">{now.year}</span>
+	<span data-part="time">{now.time}</span>
+</div>
+
+<script>
+	function tick() {
+		for (const el of document.querySelectorAll<HTMLElement>('.a4-clock')) {
+			const days = (el.dataset.days ?? '').split(',');
+			const months = (el.dataset.months ?? '').split(',');
+			const d = new Date();
+			const h = d.getHours();
+			const set = (part: string, text: string) => {
+				const span = el.querySelector(`[data-part="${part}"]`);
+				if (span && span.textContent !== text) span.textContent = text;
+			};
+			set('day', `${days[d.getDay()]} ${d.getDate()} ${months[d.getMonth()]}`);
+			set('year', `${el.dataset.year} ${d.getFullYear() - 1994}`);
+			set('time', `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`);
+		}
+	}
+	tick();
+	setInterval(tick, 30_000);
+</script>

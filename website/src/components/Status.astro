@@ -1,24 +1,22 @@
 ---
 /*
  * Marks where a statement comes from: checked in the running game, read from the code, taken from the manual,
- * still a guess, or not built yet. The text follows the page language.
+ * still a guess, or not built yet. A small bevelled tag with a coloured lamp; the text follows the page language.
  */
-import { Badge } from '@astrojs/starlight/components';
-
 interface Props {
 	kind: 'verified' | 'code' | 'manual' | 'hypothesis' | 'planned';
 }
 
 const LABELS = {
-	verified: { en: 'verified in the game', de: 'im Spiel geprüft', variant: 'success' },
-	code: { en: 'read from the code', de: 'aus dem Code gelesen', variant: 'note' },
-	manual: { en: 'from the manual', de: 'laut Handbuch', variant: 'caution' },
-	hypothesis: { en: 'hypothesis', de: 'Vermutung', variant: 'danger' },
-	planned: { en: 'planned', de: 'geplant', variant: 'tip' },
+	verified: { en: 'verified in the game', de: 'im Spiel geprüft' },
+	code: { en: 'read from the code', de: 'aus dem Code gelesen' },
+	manual: { en: 'from the manual', de: 'laut Handbuch' },
+	hypothesis: { en: 'hypothesis', de: 'Vermutung' },
+	planned: { en: 'planned', de: 'geplant' },
 } as const;
 
-const entry = LABELS[Astro.props.kind];
-const text = Astro.locals.starlightRoute.lang === 'de' ? entry.de : entry.en;
+const { kind } = Astro.props;
+const text = Astro.locals.starlightRoute.lang === 'de' ? LABELS[kind].de : LABELS[kind].en;
 ---
 
-<Badge text={text} variant={entry.variant} />
+<span class={`a4-status a4-status--${kind}`}><span class="a4-lamp" aria-hidden="true"></span>{text}</span>

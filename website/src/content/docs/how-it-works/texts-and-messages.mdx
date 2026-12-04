@@ -6,6 +6,7 @@ sidebar:
 ---
 
 import Status from '../../../components/Status.astro';
+import Screenshot from '../../../components/Screenshot.astro';
 
 The game's texts are spread over a few plain files plus the program itself. All of them use the game's
 [upper-case font](/open-atrain4/how-it-works/graphics/#fonts).
@@ -19,7 +20,7 @@ and height, followed by one line per element. <Status kind="code" />
 - Every number has **exactly three digits** (`008`, not `8`), coordinates are pixels relative to the window's
   top-left corner.
 - The first character of a line is its type, for example push buttons with centred or left-aligned text, title bars,
-  input boxes, plain rectangles, invisible click areas, sprites, text in one of the fonts, and pictogram icons.
+  input boxes, plain rectangles and lines, invisible click areas, sprites, and text in one of the fonts.
 - Text ends at the next comma, so **window texts cannot contain commas**.
 - Every button gets a click area with a number from 1000 upwards, which the program's click handlers use.
 
@@ -33,12 +34,23 @@ The messages your staff and advisors show (refusals, warnings, good news) are **
 two digits, the text, padding, line end. The game reads a message by its number (number × 82), not by parsing the
 file. <Status kind="code" />
 
+<Screenshot shot="message-window" scale={2} alt="A message box of the German version: a portrait on the left, the title strip NACHRICHT, the speaker WERTPAPIERMAKLER (stockbroker) and a two-line message in upper case." caption="A message box: portrait, speaker title from PNAME.TXT, text in upper case" />
+
 - The second digit marks good news (1) or warnings and refusals (0) and selects the voice variant.
 - The message box wraps text at **32 characters per line**, at most 4 lines.
 - There are no placeholders: messages with numbers in them (offers, amounts) are built by the program instead.
 - `H` and `F` most likely stand for addressing a male or female player (*homme*/*femme*). In the German and US
   versions both files are identical, and the German version always reads `DIALH`; the French and English floppy
   versions have real differences between them. <Status kind="hypothesis" />
+
+## The message box
+
+A message appears in a box at the lower right of the map (window 24, at screen position 224, 336) with the speaker's
+portrait, the job title as a header and up to four lines of text. There is **no timer**: the box, and with it the
+whole simulation, waits until you press a key, right-click, or left-click anywhere above the bottom bar (a left click
+at y 400 or below does not close it). If the CD voice clip exists it is played first. <Status kind="code" /> The
+newspaper after *New game* is not opened by a right click: the secretary's message and the newspaper always appear.
+<Status kind="code" />
 
 ## Speakers: `PNAME.TXT`
 

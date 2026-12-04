@@ -1,0 +1,43 @@
+---
+/*
+ * A screenshot of the running game in a game-style window, scaled up with hard pixels, always with the credit
+ * line (owner decision 2026-12-04, ADR 0016). Files: src/assets/screenshots/, made by scripts/make-screenshots.mjs.
+ */
+import mapScreen from '../assets/screenshots/map-screen.webp';
+import mapMessage from '../assets/screenshots/map-message.webp';
+import messageWindow from '../assets/screenshots/message-window.webp';
+import titleSystem from '../assets/screenshots/title-system.webp';
+import newGame from '../assets/screenshots/new-game.webp';
+import stockExchange from '../assets/screenshots/stock-exchange.webp';
+
+const SHOTS = {
+	'map-screen': mapScreen,
+	'map-message': mapMessage,
+	'message-window': messageWindow,
+	'title-system': titleSystem,
+	'new-game': newGame,
+	'stock-exchange': stockExchange,
+};
+
+interface Props {
+	shot: keyof typeof SHOTS;
+	alt: string;
+	caption?: string;
+	/** integer zoom of the 640 x 480 game pixels on wide screens (the picture still shrinks on small screens) */
+	scale?: 1 | 2;
+	class?: string;
+	/** load at once (pictures in the first screen) instead of lazily */
+	eager?: boolean;
+}
+
+const { shot, alt, caption, scale = 1, class: className, eager = false } = Astro.props;
+const img = SHOTS[shot];
+---
+
+<figure class:list={['a4-shot', className]}>
+	<img src={img.src} width={img.width * scale} height={img.height * scale} alt={alt} loading={eager ? 'eager' : 'lazy'} decoding="async" />
+	<figcaption>
+		{caption && <span>{caption}</span>}
+		<span class="a4-credit">Screenshot: A IV Network$ © Artdink 1995</span>
+	</figcaption>
+</figure>

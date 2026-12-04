@@ -1,0 +1,42 @@
+---
+/*
+ * Button bar at the bottom of the screen with the five main sections, styled like the bottom buttons of the
+ * game's map screen. Each button opens the first page of its sidebar group; the current section looks pressed.
+ */
+const { sidebar, lang } = Astro.locals.starlightRoute;
+const de = lang === 'de';
+// short labels for narrow screens, in sidebar order
+const SHORT = de ? ['Spiel', 'Tipps', 'Modding', 'Remake', 'Referenz'] : ['Game', 'Tips', 'Modding', 'Remake', 'Reference'];
+
+type Entry = (typeof sidebar)[number];
+const firstLink = (e: Entry): { href: string; current: boolean } | undefined => {
+	if (e.type === 'link') return { href: e.href, current: e.isCurrent };
+	let href: string | undefined;
+	let current = false;
+	for (const x of e.entries) {
+		const r = firstLink(x);
+		if (r) {
+			href ??= r.href;
+			current ||= r.current;
+		}
+	}
+	return href ? { href, current } : undefined;
+};
+const buttons = sidebar
+	.filter((e) => e.type === 'group')
+	.map((e, k) => ({ label: e.label, short: SHORT[k] ?? e.label, ...firstLink(e)! }))
+	.filter((b) => b.href);
+---
+
+<nav class="a4-bottombar print:hidden" aria-label={de ? 'Hauptbereiche' : 'Main sections'}>
+	{
+		buttons.map((b) => (
+			<a href={b.href} aria-current={b.current ? "true" : undefined} aria-label={b.label}>
+				<span class="a4-long" aria-hidden="true">{b.label}</span>
+				<span class="a4-short" aria-hidden="true">
+					{b.short}
+				</span>
+			</a>
+		))
+	}
+</nav>

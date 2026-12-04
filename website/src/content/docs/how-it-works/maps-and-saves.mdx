@@ -11,8 +11,8 @@ import MapLayers from '../../../components/MapLayers.astro';
 ## A map is a save at its start date
 
 A **map** (scenario folder `MAP01` … `MAP10`) and a **save slot** (`SAV01` … `SAV10`) are folders with the **same
-files in the same format**. A save simply adds three small files (`CE.DAT`, `CI.DAT`, `CJ.DAT`, 149 bytes, so far
-always zero). <Status kind="verified" />
+files in the same format**. A save simply adds three small files (`CE.DAT`, `CI.DAT`, `CJ.DAT`, 149 bytes each,
+the news-event tables). <Status kind="verified" />
 
 The CD keeps its ten maps on the disc; the saves are written to the game folder on the hard disk.
 
@@ -24,7 +24,11 @@ The CD keeps its ten maps on the disc; the saves are written to the game folder 
 | `MA.DAT` | 16,384 | 128 × 128: storeys and roof state of office towers <Status kind="verified" /> |
 | `MR.DAT` | 32,768 | 128 × 128 × 2 bytes: rail/road entry (bits 0–9) and extra bits of the tile type <Status kind="verified" /> |
 | `DB`, `DR` | 8,192 / 12,288 | the map's own catalogue: which sprite each tile type (16 levels) and each rail/road entry (12 levels) uses <Status kind="verified" /> |
-| `AP`, `AS`, `AT`, `DC`, `PB`, `SB.DAT` | 700 – 3,600 | not decoded yet: probably vehicles, schedules, stations, subsidiaries, shares |
+| `AT.DAT` | 3,328 | 52 vehicle records of 64 bytes <Status kind="code" /> |
+| `AS.DAT` | 3,600 | 60 station records of 60 bytes <Status kind="code" /> |
+| `SB.DAT` | 2,080 | 40 bus stop records of 52 bytes <Status kind="code" /> |
+| `AP.DAT` / `PB.DAT` | 700 / 3,450 | route choices at junctions: 100 × 7 (rail) and 150 × 23 (road) <Status kind="code" /> |
+| `DC.DAT` | 3,072 | usage counts per catalogue entry, 512 + 1,024 16-bit numbers <Status kind="code" /> |
 
 <MapLayers />
 
@@ -32,11 +36,12 @@ How these layers become the picture is described under [graphics](/open-atrain4/
 
 ## Inside `AV.DAT`
 
-`AV.DAT` is written in blocks, not as one copy of memory. The fields we know (dates as 16-bit numbers, money as
+`AV.DAT` is assembled field by field, not as one copy of memory (all other files are plain copies of the game's memory buffers). The fields we know (dates as 16-bit numbers, money as
 32-bit numbers in units of 10 DM):
 
 | Offset | Field |
 | --- | --- |
+| `0x00` | scenario number (not 0 = slot in use) |
 | `0x06`, `0x08`, `0x0A`, `0x0C` | year, month, day, hour |
 | `0x20` | map name, 16 characters, padded with spaces |
 | `0x13B4` | cash (*BAR*) |
@@ -44,10 +49,18 @@ How these layers become the picture is described under [graphics](/open-atrain4/
 | `0x13BC` … `0x13CC` | land, buildings, vehicles, subsidiaries, shares |
 | `0x14AC` | assets (*AKTIVA*) |
 | `0x14B0` … `0x14BC` | expenses, liabilities, equity (*KAPITAL*), revenue |
+| `0x46` | an unused check value (never read back) |
 | `0x1830`, `0x1834` | income tax, wealth tax |
 | `0x183C`, `0x1840` | initial capital (*Stammkapital*), profit |
 
 <Status kind="verified" /> for date, name and cash; the [save editor](/open-atrain4/modding/save-editor/) uses them.
+
+## No checksum
+
+Neither `AV.DAT` nor any other save file has a header, a version number, a checksum or compression, so a save can be
+edited with any hex editor. The one check value the game writes at `AV.DAT` offset `0x46` is never read back.
+When a save is loaded the game sets the clock to the **next full hour**, forgets all running news events and rebuilds
+the city blocks. <Status kind="code" /> Details: [save file specification](https://github.com/kejoat/open-atrain4/blob/main/docs/spec/formats/saves.md).
 
 ## How the game finds maps
 
