@@ -166,6 +166,17 @@ __ /PLOS|/PWIN plays the lose / win video
 cheat mode). The CD installer (`INSTALL.EXE`) does nothing but copy the CD's `\HD` folder to `C:\INFOGRAM\A4`
 (byte-identical, incl. empty `SAV01..10\SAV`); `Install.ps1` does the same with 7-Zip. Maps and media stay on the CD.
 
+### Rules from the manuals
+
+All rules and UI facts from the US manual, the German booklet and the US README are in
+[`docs/spec/manual-rules.md`](../docs/spec/manual-rules.md) (own words, page references, each fact marked known /
+consistent / new / contradicting, plus 23 open questions for reverse engineering). Highlights: keyboard shortcuts
+(Alt-1…9, Alt-S menus, Ctrl-S satellite, Insert/Delete = mouse buttons, right Shift + arrows scroll); which windows
+stop the clock; bank balance earns 0.1 %/month; hard limits (512 branches, 36 stocks, 30 passenger + 10 freight
+trains, 2 monorails, 10 buses, 1-5 cars, 5 ports, 1 airport); bankruptcy on negative cash or a missed loan payment,
+no numeric win condition. Contradictions to check in code: tax estimate date (manual 1 March vs code April), loan
+limit wording, variable vs fixed 8 % interest.
+
 ### Mechanics found in the code
 
 - **Clock**: year/month/day/hour as u16 (DGROUP `0xFAC/0xFAE/0xFB0/0xFB2`); the hourly tick (image `0x2C60`) also sets
