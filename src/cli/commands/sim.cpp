@@ -1,22 +1,32 @@
 // sim run --days N [--cash X] [--income X] [--loan X --term Y] [--trace]: runs the economy core from a synthetic
-// start state (no map, no vehicles) and prints a daily summary. Proves the sim module end to end; the economy is
-// only driven by what the options book (transport income comes with M6).
+// start state (no map, no vehicles) and prints a daily summary.
+// sim run --days N --map <folder> --exe <_.EXE> [--trace]: new game on a map or save folder with its own vehicles,
+// stations and junctions (AT/AS/SB/AP/PB) and the transport model of M6; prints moves, arrivals, boardings and the
+// day's transport bookings per day (for comparison with emulator runs of the original).
 #include <algorithm>
 #include <array>
 #include <charconv>
 #include <cstdint>
+#include <filesystem>
 #include <format>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "args.hpp"
 #include "command.hpp"
 #include "oa4/core/log.hpp"
+#include "oa4/formats/byte_source.hpp"
 #include "oa4/sim/arith.hpp"
 #include "oa4/sim/bank.hpp"
 #include "oa4/sim/economy.hpp"
 #include "oa4/sim/simulation.hpp"
+#include "oa4/sim/transport/movement.hpp"
+#include "oa4/sim/transport/transport_world.hpp"
+#include "oa4/world/exe_tables.hpp"
+#include "oa4/world/map_data.hpp"
 
 namespace {
 
@@ -47,11 +57,102 @@ std::optional<std::int64_t> parse_int(const std::optional<std::string>& text) {
     return v;
 }
 
+std::uint16_t av16(const std::vector<std::uint8_t>& av, std::size_t at) {
+    return static_cast<std::uint16_t>(av[at] | (av[at + 1] << 8U));
+}
+std::int32_t av32(const std::vector<std::uint8_t>& av, std::size_t at) {
+    return static_cast<std::int32_t>(static_cast<std::uint32_t>(av16(av, at)) |
+                                     (static_cast<std::uint32_t>(av16(av, at + 2)) << 16U));
+}
+
+// New game on a real map with the transport model (saves.md 11: date, cash and the AV values of the map).
+int run_map(std::int64_t days, const std::filesystem::path& folder, const std::filesystem::path& exe_path) {
+    namespace tr = oa4::sim::transport;
+    OA4_LOG_SCOPE("SimRunMap", "days={} map={} exe={}", days, oa4::log::path_str(folder), oa4::log::path_str(exe_path));
+    const oa4::world::MapData map = oa4::world::MapData::load(folder);
+    const oa4::world::GameTables exe = oa4::world::read_exe_tables(oa4::formats::FileSource(exe_path));
+    const oa4::world::MapFiles& f = map.files();
+    const auto read_file = [&](const char* name) {
+        const oa4::formats::FileSource src(folder / name);
+        return src.read_vector(0, static_cast<std::size_t>(src.size()));
+    };
+    auto network = std::make_unique<tr::Network>();
+    tr::Network& net = *network;
+    for (const oa4::world::DgroupWindow& w : exe.transport.windows) {
+        net.tables.load(w.ds, w.bytes);
+    }
+    if (!net.tables.fully_loaded()) {
+        OA4_LOG_ERROR("cli", "sim run: the EXE reader did not cover all transport table ranges");
+        return oa4::cli::kExitError;
+    }
+    if (!exe.transport.train_name_template.empty()) {
+        net.tables.train_name_template = exe.transport.train_name_template;
+    }
+    if (!net.map.load_raw(f.mb, f.mr, f.mh, f.ma, f.db, f.dr, f.dc) ||
+        !net.load_records(f.at.empty() ? read_file("AT.DAT") : f.at, read_file("AS.DAT"), read_file("SB.DAT"),
+                          read_file("AP.DAT"), read_file("PB.DAT"))) {
+        OA4_LOG_ERROR("cli", "sim run: {} is not a complete map/save folder (see the errors above)",
+                      oa4::log::path_str(folder));
+        return oa4::cli::kExitError;
+    }
+    net.city = tr::rebuild_city_blocks(net.map, net.tables);
+    const std::uint16_t stored_size = av16(f.av, 0x0E7A);
+    oa4::cli::out(std::format("map {}: city size class stored {} / rebuilt {}; economy index {}\n", map.info().name,
+                              stored_size, net.city.size_class, static_cast<std::int16_t>(av16(f.av, 0x12A6))));
+    net.city.size_class = stored_size;
+
+    tr::TransportWorld world{net};
+    oa4::sim::GameState state;
+    state.economy_index = static_cast<std::int16_t>(av16(f.av, 0x12A6));
+    state.vehicle_slot = static_cast<std::uint8_t>(av16(f.av, 0x0002) % oa4::sim::kVehicleSlots);
+    state.land_sum = av32(f.av, 0x13BC);
+    tr::sync_economy(net, state);
+    oa4::sim::Events start_events;
+    oa4::sim::economy::start_new_game(
+        state, world, start_events,
+        {.stammkapital = av32(f.av, 0x183C), .profit = av32(f.av, 0x1840), .loans = av32(f.av, 0x182C)});
+    unsigned active = 0;
+    for (const tr::Vehicle& v : net.vehicles) {
+        active += v.on_map() && v.model != 0 ? 1U : 0U;
+    }
+    oa4::cli::out(std::format("vehicles on the map: {}; start cash {}\n", active, state.cash));
+    oa4::sim::Simulation sim{state, world};
+
+    oa4::cli::out("date        moves  arrivals  boardings  portals  blocked  income0  income1  cost0  cost1  cash\n");
+    tr::Counters last = net.counters;
+    std::int64_t day = 0;
+    while (day < days && sim.outcome() == Outcome::running) {
+        (void)sim.tick();
+        const oa4::sim::GameState& s = sim.state();
+        if (s.sub_tick != 0 || s.hour != 0) {
+            continue;
+        }
+        ++day;
+        const tr::Counters& c = net.counters;
+        // After the 0:00 roll, age 1 of the day history is the finished day.
+        oa4::cli::out(std::format("{:04}-{:02}-{:02}  {:5}  {:8}  {:9}  {:7}  {:7}  {:7}  {:7}  {:5}  {:5}  {}\n",
+                                  s.year, s.month, s.day, c.moves - last.moves, c.arrivals - last.arrivals,
+                                  c.boardings - last.boardings, c.portal_arrivals - last.portal_arrivals,
+                                  c.blocked_turns - last.blocked_turns, s.income[0][0][1], s.income[1][0][1],
+                                  s.expense[0][0][1], s.expense[1][0][1], s.cash));
+        last = c;
+    }
+    const tr::Counters& c = net.counters;
+    oa4::cli::out(
+        std::format("total over {} day(s): moves {}, arrivals {}, boardings {}, portal arrivals {}, "
+                    "reversals {}, blocked turns {}, freight transfers {}, news {}\n",
+                    day, c.moves, c.arrivals, c.boardings, c.portal_arrivals, c.reversals, c.blocked_turns,
+                    c.freight_transfers, net.news.size()));
+    return sim.outcome() == Outcome::invalid_state ? oa4::cli::kExitError : oa4::cli::kExitOk;
+}
+
 int run(const oa4::cli::Context& ctx) {
     constexpr std::string_view kUsage =
-        "usage: sim run --days N [--cash X] [--income X] [--loan X --term 1..3] [--trace]";
+        "usage: sim run --days N [--cash X] [--income X] [--loan X --term 1..3] [--trace]\n"
+        "       sim run --days N --map <folder> --exe <_.EXE> [--trace]";
     std::string error;
-    constexpr std::array<std::string_view, 5> kValues{"--days", "--cash", "--income", "--loan", "--term"};
+    constexpr std::array<std::string_view, 7> kValues{"--days", "--cash", "--income", "--loan",
+                                                      "--term", "--map",  "--exe"};
     constexpr std::array<std::string_view, 1> kFlags{"--trace"};
     const auto args = oa4::cli::parse_args(ctx.args, kValues, kFlags, error);
     if (!args || args->positional.size() != 1 || args->positional[0] != "run") {
@@ -78,6 +179,14 @@ int run(const oa4::cli::Context& ctx) {
         if (!oa4::log::set_levels("sim=trace", &levels_error)) {
             OA4_LOG_WARN("cli", "sim run: cannot enable tracing: {}", levels_error);
         }
+    }
+    if (args->value("--map") || args->value("--exe")) {
+        if (!args->value("--map") || !args->value("--exe")) {
+            OA4_LOG_ERROR("cli", "sim run: --map and --exe go together ({})", kUsage);
+            return oa4::cli::kExitUsage;
+        }
+        return run_map(*days, std::filesystem::path(*args->value("--map")),
+                       std::filesystem::path(*args->value("--exe")));
     }
     OA4_LOG_SCOPE("SimRun", "days={} cash={} income={} loan={} term={}", *days, *cash, *income, *loan, *term);
 
@@ -129,8 +238,9 @@ int run(const oa4::cli::Context& ctx) {
 
 const oa4::cli::Registration kRegistration{
     {.name = "sim",
-     .arguments = "run --days N [--cash X] [--income X] [--loan X --term 1..3] [--trace]",
-     .summary = "run the economy simulation from a synthetic start and print a daily summary",
+     .arguments = "run --days N [--cash X] [--income X] [--loan X --term 1..3] | [--map <folder> --exe <_.EXE>] "
+                  "[--trace]",
+     .summary = "run the simulation (synthetic economy, or a real map with its vehicles) and print a daily summary",
      .run = &run}};
 
 }  // namespace

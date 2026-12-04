@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace oa4::world {
@@ -49,6 +50,18 @@ struct ViewTables {
     std::uint16_t season_shift = 0;                         // DS:0x0EE2 as stored in the EXE (start value)
 };
 
+// A copy of DGROUP bytes [ds, ds + bytes.size()) (used for the transport tables, transport.md; the sim module
+// interprets them, see oa4/sim/transport/tables.hpp kDsRanges).
+struct DgroupWindow {
+    std::uint16_t ds = 0;
+    std::vector<std::uint8_t> bytes{};
+};
+
+struct TransportTables {
+    std::vector<DgroupWindow> windows{};
+    std::string train_name_template{};  // text at the far pointer DS:0x0306 (empty if it does not look like text)
+};
+
 struct GameTables {
     // Mode of id kBuildingFirstId + k (the original's word table is indexed by id; only these 24 entries matter).
     std::array<std::uint16_t, kBuildingIdCount> modes{};
@@ -57,6 +70,7 @@ struct GameTables {
     // Sprite ids of all pieces, building after building, each row by row (width x height words).
     std::vector<std::uint16_t> pieces{};
     ViewTables view{};
+    TransportTables transport{};
 };
 
 }  // namespace oa4::world

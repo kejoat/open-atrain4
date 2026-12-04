@@ -1,7 +1,10 @@
 #include "oa4/world/exe_tables.hpp"
 
+#include <algorithm>
+#include <array>
 #include <sstream>
 #include <string_view>
+#include <utility>
 
 #include "oa4/core/log.hpp"
 #include "oa4/core/sha256.hpp"
@@ -107,6 +110,48 @@ ViewTables read_view_tables(std::span<const std::uint8_t> exe, const std::string
     return v;
 }
 
+// Transport tables (transport.md 2.3, 3.2-3.4, 3.8.4, 4.4, 4.6, 5.1; city-and-market.md 1.9). Keep in sync with
+// oa4::sim::transport::kDsRanges, which documents what each range holds.
+struct WindowRange {
+    std::size_t begin;
+    std::size_t end;
+};
+constexpr std::array<WindowRange, 4> kTransportWindows{{
+    {0x0070, 0x0310},  // model tables, slot flags, direction steps, name template pointer
+    {0x1D32, 0x1E32},  // track kind per sprite
+    {0x3800, 0x3BD0},  // block weights, demand profiles, route tables, car sprite tables
+    {0x4860, 0x4B50},  // station stages, distance factors, slope signs, drag pieces
+}};
+constexpr std::size_t kNameTemplatePtr = 0x0306;  // far pointer (offset, image paragraph)
+constexpr std::size_t kImageToFile = 0x5E00;
+
+TransportTables read_transport_tables(std::span<const std::uint8_t> exe) {
+    const auto at = [](std::size_t ds) { return kDsToFile + ds; };
+    TransportTables t;
+    for (const WindowRange& r : kTransportWindows) {
+        DgroupWindow w;
+        w.ds = static_cast<std::uint16_t>(r.begin);
+        w.bytes.assign(exe.begin() + static_cast<std::ptrdiff_t>(at(r.begin)),
+                       exe.begin() + static_cast<std::ptrdiff_t>(at(r.end)));
+        t.windows.push_back(std::move(w));
+    }
+    const std::size_t off = le16(exe, at(kNameTemplatePtr));
+    const std::size_t seg = le16(exe, at(kNameTemplatePtr + 2));
+    const std::size_t file = seg * 16 + off + kImageToFile;
+    std::string text;
+    for (std::size_t i = file; i < exe.size() && i < file + 17 && exe[i] != 0; ++i) {
+        text.push_back(static_cast<char>(exe[i]));
+    }
+    const bool printable = text.size() >= 8 && std::ranges::all_of(text, [](char c) { return c >= 0x20 && c < 0x7F; });
+    if (printable) {
+        t.train_name_template = text;
+    } else {
+        OA4_LOG_WARN("world", "train name template at the far pointer DS:0x0306 ({:04X}:{:04X}) is not text; ignored",
+                     seg, off);
+    }
+    return t;
+}
+
 int nibble_size(unsigned v) noexcept {
     return v == 15 ? 16 : static_cast<int>(v);
 }
@@ -144,6 +189,7 @@ GameTables read_exe_tables(std::span<const std::uint8_t> exe, const std::string&
         t.pieces[i] = le16(exe, at(kPieces + 2 * i));
     }
     t.view = read_view_tables(exe, name);
+    t.transport = read_transport_tables(exe);
     return t;
 }
 

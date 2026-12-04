@@ -1,0 +1,882 @@
+#include "oa4/sim/transport/movement.hpp"
+
+#include <algorithm>
+#include <cstdlib>
+
+#include "oa4/core/log.hpp"
+#include "oa4/sim/economy.hpp"
+
+namespace oa4::sim::transport {
+namespace {
+
+// DGROUP tables (transport.md 3.3, 3.4, 4.4, 4.6, 5.1).
+constexpr std::uint32_t kRouteRail = 0x37D8;
+constexpr std::uint32_t kRouteSlope = 0x3AD8;
+constexpr std::uint32_t kRouteRail2 = 0x3618;
+constexpr std::uint32_t kRouteStation = 0x35F8;
+constexpr std::uint32_t kRouteCrossingOpen = 0x3B20;
+constexpr std::uint32_t kRouteCrossingClosed = 0x3B30;
+constexpr std::uint32_t kRouteRoad = 0x3688;
+constexpr std::uint32_t kRouteRoad2 = 0x3638;
+constexpr std::uint32_t kRouteMonorail = 0x36D8;
+constexpr std::uint32_t kSlopeSignRail = 0x495E;
+constexpr std::uint32_t kSlopeSignRoad = 0x494E;
+constexpr std::uint32_t kT40 = 0x3B40;
+constexpr std::uint32_t kT58 = 0x3B58;
+constexpr std::uint32_t kT5C = 0x3B5C;
+constexpr std::uint32_t kT60 = 0x3B60;
+constexpr std::uint32_t kT74 = 0x3B74;
+constexpr std::uint32_t kT7C = 0x3B7C;
+constexpr std::uint32_t kTC4 = 0x3AC4;
+constexpr std::uint32_t kDistanceFactor = 0x4B04;
+constexpr std::uint32_t kProfile1 = 0x395E;
+constexpr std::uint32_t kProfile2 = 0x3976;
+
+constexpr int kStationCells = 7;
+constexpr int kDayTurns = 144;  // 24 h x 6 turns
+constexpr std::uint16_t kMaxPassengers = 2500;
+
+bool is_slope(int kind) noexcept {
+    return kind == kKindRailSlope || kind == kKindRoadSlope;
+}
+
+std::int16_t w16(std::int32_t v) noexcept {
+    return static_cast<std::int16_t>(static_cast<std::uint16_t>(static_cast<std::uint32_t>(v)));
+}
+
+int height_flags(const Network& net, int x, int y) {
+    return MapLayers::inside(x, y) ? net.map.height_flags(x, y) : 0;
+}
+
+bool same_place(const Car& c, int x, int y, std::uint8_t level) {
+    return c.x == x && c.y == y && c.level == level;
+}
+
+StopTable& stop_table(Network& net, unsigned slot) {
+    return is_bus_slot(slot) ? net.bus_stops : net.stations;
+}
+
+// PB field of a bus at a road junction (3.5); -1 when the cell has no record.
+int pb_field(const Network& net, int x, int y, int level, unsigned slot, int r) {
+    for (std::size_t i = 0; i < kPbRecords; ++i) {
+        const std::size_t o = i * kPbBytes;
+        if (net.pb[o] == 0) {
+            break;
+        }
+        if (net.pb[o] == x && net.pb[o + 1] == y && net.pb[o + 2] == level) {
+            const std::uint8_t b = net.far_byte(kFarPb + static_cast<std::uint32_t>(o + 3 + slot - kFirstBusSlot));
+            return (b >> static_cast<unsigned>(((r & 7) / 2) * 2)) & 3;
+        }
+    }
+    return -1;
+}
+
+int junction_direction(const Network& net, unsigned slot, int cls, int x, int y, int level, std::uint8_t t, int r) {
+    const int base = r & 7;
+    if (!is_bus_slot(slot)) {
+        if (ap_choice(net, x, y, level, slot) == 1) {
+            return (t < 0x58 ? base + 1 : base - 1) & 7;
+        }
+        return base;
+    }
+    const int field = pb_field(net, x, y, level, slot, r);
+    const int wanted = field == 1 ? base + 2 : field == 2 ? base - 2 : base;
+    for (const int c : {wanted, base, base + 2, base - 2}) {
+        if (road_can_enter(net, x, y, level, c & 7, cls)) {
+            return c & 7;
+        }
+    }
+    return base;
+}
+
+void move_cars(Vehicle& v, const Position& p) {
+    for (std::size_t j = kCarsMax - 1; j > 0; --j) {
+        v.cars[j] = v.cars[j - 1];
+        v.sprite_codes[j] = v.sprite_codes[j - 1];
+    }
+    for (std::size_t j = v.dirs.size() - 1; j > 0; --j) {
+        v.dirs[j] = v.dirs[j - 1];
+    }
+    v.cars[0] = {.x = static_cast<std::uint8_t>(p.x), .y = static_cast<std::uint8_t>(p.y), .level = p.level};
+    v.dirs[0] = static_cast<std::uint8_t>(p.d & 7);
+    v.state = static_cast<std::uint8_t>(VehicleState::running);
+}
+
+void close_crossings_ahead(Network& net, unsigned slot) {
+    Position p = head_position(net.vehicles[slot]);
+    for (int i = 0; i < 4; ++i) {
+        const int r = follow(net, slot, p, FollowMode::look_ahead);
+        if (r == kCrossingAhead) {
+            const int level = p.level & 15;
+            const std::uint8_t t = net.map.track_sprite(p.x, p.y, level);
+            if (t == 0x85 || t == 0x87) {
+                OA4_LOG_TRACE("transport", "slot {} closes crossing ({}, {}) L{}", slot, p.x, p.y, level);
+                (void)net.map.set_track_sprite(p.x, p.y, level, static_cast<std::uint8_t>(0x88 + (t & 3U)));
+            }
+        } else if (r != kMoved) {
+            break;
+        }
+    }
+}
+
+void portal_arrival(Network& net, GameState& state, unsigned slot) {
+    reverse(net, slot);
+    Vehicle& v = net.vehicles[slot];
+    const unsigned n = v.n();
+    if ((v.flags & kFlagFreight) == 0) {
+        const std::int16_t d = demand(net, state, v.cars[0].x, v.cars[0].y);
+        const auto cap = static_cast<std::uint16_t>(net.tables.capacity(v.model));
+        auto p = static_cast<std::uint16_t>(d * static_cast<int>(net.city.size_class) * 2 + cap);
+        p = std::min({p, static_cast<std::uint16_t>(cap * n * 2), kMaxPassengers});
+        v.load = static_cast<std::uint8_t>(p / 10);
+    } else {
+        v.load = static_cast<std::uint8_t>(v.load != 0 ? 0 : n - 1);
+    }
+    v.last_x = v.cars[0].x;
+    v.last_y = v.cars[0].y;
+    v.countdown = static_cast<std::uint8_t>(128 / (net.city.size_class + 1) + 127);
+    v.flags = static_cast<std::uint8_t>(v.flags | kFlagOutside);
+    ++net.counters.portal_arrivals;
+    OA4_LOG_DEBUG("transport", "slot {} drained into portal ({}, {}): load {} countdown {}", slot, v.last_x, v.last_y,
+                  v.load, v.countdown);
+}
+
+void freight_exchange(Network& net, GameState& state, unsigned slot, std::size_t st, int f) {
+    Vehicle& v = net.vehicles[slot];
+    const Cell c = neighbour(net.tables, net.stations.x(st), net.stations.y(st), net.stations.orientation(st));
+    const int level = net.stations.level(st);
+    const int n = static_cast<int>(v.n());
+    const int old = v.load;
+    if (old == 0) {
+        const int not_taken = material_exchange(net, c.x, c.y, level, n - 1, true);
+        v.load = static_cast<std::uint8_t>((n - 1) - not_taken);
+    } else {
+        v.load = static_cast<std::uint8_t>(material_exchange(net, c.x, c.y, level, old, false));
+    }
+    int delta = 0;
+    if (v.load > old) {
+        delta = v.load - old;
+        vehicle_book_expense(net, state, slot, Category::trains, (2 * delta) / 4);
+    } else if (v.load < old) {
+        delta = old - v.load;
+        const auto a = static_cast<std::uint16_t>(net.tables.fare(v.model) * static_cast<unsigned>(delta));
+        const auto b = static_cast<std::uint16_t>(a * static_cast<unsigned>(f));
+        vehicle_book_income(net, state, slot, Category::trains, (b / 150) >> 2U);
+    }
+    if (delta != 0) {
+        net.stations.add_stat(st, kStatFreight, static_cast<std::uint32_t>(delta));
+        net.stations.add_stat(st, kStatGrowth, static_cast<std::uint32_t>(delta));
+        ++net.counters.freight_transfers;
+    }
+}
+
+void unload_passengers(Network& net, GameState& state, unsigned slot, std::size_t st, int f) {
+    Vehicle& v = net.vehicles[slot];
+    StopTable& tab = stop_table(net, slot);
+    const std::int32_t load = v.load;
+    tab.add_stat(st, kStatGrowth, static_cast<std::uint32_t>(2 * load));
+    tab.add_stat(st, kStatPassengers, static_cast<std::uint32_t>(load));
+    const std::int32_t q = std::max(1, f / 4);
+    const std::int32_t revenue = static_cast<std::int32_t>(net.tables.fare(v.model)) * q * load / 100;
+    if (is_bus_slot(slot)) {
+        vehicle_book_income(net, state, slot, Category::buses, revenue);
+    } else {
+        vehicle_book_income(net, state, slot, Category::trains, revenue / 4);
+    }
+    tab.add_stat(st, kStatRevenue, static_cast<std::uint16_t>(static_cast<std::uint32_t>(revenue) & 0xFFFFU));
+    OA4_LOG_TRACE("transport", "slot {} unloads {} tens at stop {} (f {}): revenue {}", slot, load, st, f, revenue);
+    v.load = 0;
+}
+
+void station_stop(Network& net, GameState& state, unsigned slot) {
+    Vehicle& v = net.vehicles[slot];
+    const bool bus = is_bus_slot(slot);
+    int st = -1;
+    if (!bus) {
+        const unsigned n = v.n();
+        const unsigned m = (n - 1) / 2;
+        const std::uint8_t dm = v.dirs[m];
+        for (unsigned j = 0; j < n; ++j) {
+            if (v.dirs[j] != dm) {
+                return;
+            }
+        }
+        if ((dm & 1U) == 0) {
+            return;
+        }
+        st = train_station_at(net, v.cars[m]);
+    } else {
+        if ((v.dirs[0] & 1U) == 0) {
+            return;
+        }
+        st = bus_stop_at(net, v.cars[0]);
+    }
+    if (st < 0) {
+        return;
+    }
+    const auto ust = static_cast<std::uint32_t>(st);
+    const unsigned idx = bus ? slot - kFirstBusSlot : slot;
+    // 5c31 offsets: slots 50/51 read past their AS record here (quirk 3), hence the far reads.
+    const auto far = [&net](std::size_t off) { return net.far_byte(static_cast<std::uint32_t>(off)); };
+    const std::size_t base = bus ? kFarSb + ust * kBusStopBytes : kFarAs + ust * kStationBytes;
+    const std::uint8_t nib_byte = far(base + kStopNibbles + idx / 2);
+    const unsigned h = (idx % 2 == 0) ? (nib_byte & 15U) : (nib_byte >> 4U);
+    if (h == 15) {
+        OA4_LOG_TRACE("transport", "slot {} passes stop {}", slot, st);
+        return;
+    }
+    int wait = 6;
+    if (h < 12) {
+        const unsigned pm = (far(base + kStopPm + idx / 8) >> (idx % 8)) & 1U;
+        const int departure = static_cast<int>((pm * 12 + h) * 6);
+        const int now = state.hour * 6 + state.sub_tick / 52;
+        wait = now < departure ? departure - now : departure - now + kDayTurns;
+    } else if (h != 14) {
+        // 12/13: the original leaves the stop length undefined (quirk 2); one hour here.
+        OA4_LOG_WARN("transport", "slot {} at stop {}: schedule nibble {} has no defined stop length, using 6 turns",
+                     slot, st, h);
+    }
+    StopTable& tab = stop_table(net, slot);
+    const std::size_t sti = ust;
+    const int sx = tab.x(sti);
+    const int sy = tab.y(sti);
+    const int dist = std::min(24, (std::abs(v.last_x - sx) + std::abs(v.last_y - sy)) / 4);
+    const int f = net.tables.u8(kDistanceFactor + static_cast<std::uint32_t>(dist)) / 5;
+    v.last_x = static_cast<std::uint8_t>(sx);
+    v.last_y = static_cast<std::uint8_t>(sy);
+    v.state = static_cast<std::uint8_t>(wait < 7 ? VehicleState::stop_short : VehicleState::stop_long);
+    v.countdown = static_cast<std::uint8_t>(wait);
+    v.station = static_cast<std::uint8_t>(st);
+    ++net.counters.arrivals;
+
+    const std::size_t turn_base = slot < kFirstBusSlot ? kFarAs + ust * kStationBytes : kFarSb + ust * kBusStopBytes;
+    const unsigned tidx = slot < kFirstBusSlot ? slot : slot - kFirstBusSlot;
+    const bool turn = ((far(turn_base + kStopTurn + tidx / 8) >> (tidx % 8)) & 1U) != 0;
+
+    if (is_freight_model(v.model)) {
+        freight_exchange(net, state, slot, sti, f);
+    } else {
+        unload_passengers(net, state, slot, sti, f);
+    }
+    OA4_LOG_DEBUG("transport", "slot {} stops at {} {} for {} turns (d {} f {}, turn {})", slot,
+                  bus ? "bus stop" : "station", st, wait, dist, f, turn);
+    if (turn) {
+        reverse(net, slot);
+    } else if (!bus) {
+        const unsigned n = v.n();
+        const int steps = n == 2 ? 2 : (n == 3 || n == 4) ? 1 : 0;
+        Position p = head_position(v);
+        for (int i = 0; i < steps; ++i) {
+            const Cell c = neighbour(net.tables, p.x, p.y, p.d);
+            p.x = c.x;
+            p.y = c.y;
+        }
+        if (follow(net, slot, p, FollowMode::look_ahead) == kDeadEnd) {
+            reverse(net, slot);  // terminus
+        }
+    }
+}
+
+void board_passengers(Network& net, GameState& state, unsigned slot) {
+    Vehicle& v = net.vehicles[slot];
+    StopTable& tab = stop_table(net, slot);
+    const std::size_t st = v.station;
+    if (st >= tab.count()) {
+        OA4_LOG_ERROR("transport", "slot {} boards at stop {} but the table has {} records; skipped", slot, st,
+                      tab.count());
+        return;
+    }
+    std::int16_t d = demand(net, state, v.cars[0].x, v.cars[0].y);
+    if (is_bus_slot(slot)) {
+        d = static_cast<std::int16_t>(d >> 1);
+    }
+    const unsigned last = tab.byte(st, kStopLastHour);
+    unsigned f = 12;
+    if (last != 0) {
+        f = std::clamp<unsigned>(static_cast<std::uint16_t>(state.hour - last), 2U, 12U);
+    }
+    auto p = static_cast<std::uint16_t>(static_cast<std::uint16_t>(static_cast<int>(f) * d) / 12U);
+    tab.set_byte(st, kStopLastHour, static_cast<std::uint8_t>(state.hour));
+    const auto cap = static_cast<std::uint16_t>(net.tables.capacity(v.model) * v.n() * 2);
+    p = std::min({p, cap, kMaxPassengers});
+    v.load = static_cast<std::uint8_t>(p / 10);
+    vehicle_book_expense(net, state, slot, Category::trains, (2 * (v.load / 10)) / 4);
+    tab.add_stat(st, kStatPassengers, v.load);
+    ++net.counters.boardings;
+    OA4_LOG_TRACE("transport", "slot {} boards at stop {}: demand {} f {} -> load {}", slot, st, d, f, v.load);
+}
+
+void move_one_cell(Network& net, GameState& state, unsigned slot, const Position& p, int r) {
+    Vehicle& v = net.vehicles[slot];
+    ++v.run_counter;
+    if (v.run_counter > 9) {
+        v.run_counter = 0;
+        const auto n = static_cast<std::int32_t>(v.n());
+        if (is_bus_slot(slot)) {
+            vehicle_book_expense(net, state, slot, Category::buses, 4 * n);
+        } else {
+            vehicle_book_expense(net, state, slot, Category::trains, n);
+        }
+    }
+    const Car vacated = v.cars[v.n() - 1];
+    move_cars(v, p);
+    ++net.counters.moves;
+    if (r == kPortal) {
+        portal_arrival(net, state, slot);
+    } else {
+        v.flags = static_cast<std::uint8_t>(v.flags & ~kFlagOutside);
+        station_stop(net, state, slot);
+    }
+    update_sprite_codes(net, slot);
+    if (uses_crossings(net.vehicles[slot].model)) {
+        const int level = vacated.level & 15;
+        const std::uint8_t t = net.map.track_sprite(vacated.x, vacated.y, level);
+        if (net.tables.track_kind(t) == kKindCrossingClosed) {
+            OA4_LOG_TRACE("transport", "slot {} reopens crossing ({}, {}) L{}", slot, vacated.x, vacated.y, level);
+            (void)net.map.set_track_sprite(vacated.x, vacated.y, level, static_cast<std::uint8_t>(0x84 + (t & 3U)));
+        }
+    }
+}
+
+void blocked(Network& net, GameState& state, unsigned slot, int r) {
+    Vehicle& v = net.vehicles[slot];
+    if (state.hour == 8) {
+        net.news.push_back({.kind = EventKind::transport_news, .a = 3, .b = static_cast<std::int32_t>(slot)});
+    }
+    v.state = static_cast<std::uint8_t>(VehicleState::blocked);
+    ++net.counters.blocked_turns;
+    OA4_LOG_TRACE("transport", "slot {} blocked ({}) at ({}, {})", slot, r, v.cars[0].x, v.cars[0].y);
+}
+
+}  // namespace
+
+int vehicle_class(unsigned model) noexcept {
+    if (model >= 53) {
+        return kClassProject;
+    }
+    if (model >= 43) {
+        return kClassRoad;
+    }
+    if (model == 31 || model == 32) {
+        return kClassMonorail;
+    }
+    return kClassRail;
+}
+
+Cell neighbour(const Tables& tables, int x, int y, int d) {
+    d &= 7;
+    return {.x = x + tables.dx(y & 1, d), .y = y + tables.dy(d)};
+}
+
+int route_next(const Tables& tables, int cls, std::uint8_t t, int d) {
+    d &= 7;
+    const int k = tables.track_kind(t);
+    const int ti = t;
+    const auto entry = [&](std::uint32_t base, int index) -> int {
+        if (index < 0) {
+            return -1;
+        }
+        return tables.i8(base + static_cast<std::uint32_t>(8 * index + d));
+    };
+    if (cls == kClassProject) {
+        if (k == kKindRailSlope || k == kKindRail2) {
+            return -1;
+        }
+        cls = kClassRail;
+        if (k != kKindRail && k != kKindRailHalf && k != kKindStation && k != kKindStation2 && k != kKindCrossingOpen &&
+            k != kKindCrossingClosed) {
+            return -1;
+        }
+    }
+    if (cls == kClassRail || cls == kClassRoad) {
+        if (k == kKindCrossingOpen) {
+            return entry(kRouteCrossingOpen, (ti - 0x84) / 2);
+        }
+        if (k == kKindCrossingClosed) {
+            return entry(kRouteCrossingClosed, (ti - 0x88) / 2);
+        }
+    }
+    switch (cls) {
+        case kClassRail:
+            switch (k) {
+                case kKindRail:
+                case kKindRailHalf:
+                    return entry(kRouteRail, ti);
+                case kKindRailSlope:
+                    return entry(kRouteSlope, (ti - 0x70) / 2);
+                case kKindRail2:
+                    return entry(kRouteRail2, ti);
+                case kKindStation:
+                case kKindStation2:
+                    return entry(kRouteStation, ti);
+                default:
+                    return -1;
+            }
+        case kClassRoad:
+            switch (k) {
+                case kKindRoad:
+                    return entry(kRouteRoad, ti);
+                case kKindRoad2:
+                    return entry(kRouteRoad2, ti);
+                case kKindRoadSlope:
+                    return entry(kRouteSlope, (ti - 0x74) / 2);
+                default:
+                    return -1;
+            }
+        case kClassMonorail:
+            return k == kKindMonorail ? entry(kRouteMonorail, ti) : -1;
+        default:
+            return -1;
+    }
+}
+
+int slope_sign(const Tables& tables, int kind, std::uint8_t t, int d) {
+    const auto off = static_cast<std::uint32_t>(4 * t + (d & 7) / 2);
+    if (kind == kKindRailSlope) {
+        return tables.i8(kSlopeSignRail + off);
+    }
+    if (kind == kKindRoadSlope) {
+        return tables.i8(kSlopeSignRoad + off);
+    }
+    return 0;
+}
+
+bool road_can_enter(const Network& net, int x, int y, int level, int d, int cls) {
+    const Cell c = neighbour(net.tables, x, y, d);
+    std::uint8_t t = net.map.track_sprite(c.x, c.y, level);
+    const int k = net.tables.track_kind(t);
+    bool ok = k == kKindRoad || k == kKindRoad2 || k == kKindCrossingOpen || k == kKindCrossingClosed ||
+              (k == kKindRoadSlope && height_flags(net, c.x, c.y) == 0);
+    if (!ok && level > 0) {
+        const std::uint8_t below = net.map.track_sprite(c.x, c.y, level - 1);
+        if (net.tables.track_kind(below) == kKindRoadSlope && height_flags(net, c.x, c.y) == 3) {
+            ok = true;
+            t = below;
+        }
+    }
+    return ok && route_next(net.tables, cls, t, d) != -1;
+}
+
+std::int16_t demand(const Network& net, const GameState& state, int x, int y) {
+    const int bx = std::clamp(x, 0, kMapSize - 1) / 8;
+    const int by = std::clamp(y, 0, kMapSize - 1) / 8;
+    const auto b = static_cast<std::size_t>(by * 16 + bx);
+    const int a_lo = net.city.a[b] & 15;
+    const int b_hi = net.city.a[b] >> 4;
+    const int c_sum = (net.city.b[b] & 15) + (net.city.b[b] >> 4);
+    const unsigned hour = std::min<unsigned>(state.hour, 23U);
+    const int h1 = net.tables.i8(kProfile1 + hour);
+    const int h2 = net.tables.i8(kProfile2 + hour);
+    std::int16_t s = 0;
+    if (state.day_type == 0) {
+        s = w16((h1 * b_hi) / 5 + (h2 * b_hi) / 5 + h1 * c_sum + h2 * a_lo);
+    } else {
+        s = w16((h1 * c_sum) / 5 + (h1 + h2) * b_hi + (h2 * a_lo) / 5);
+    }
+    const int factor = state.economy_index / 10 + 13;
+    return static_cast<std::int16_t>(w16(factor * w16(s / 4)) / 20);
+}
+
+Position head_position(const Vehicle& v) {
+    return {.x = v.cars[0].x, .y = v.cars[0].y, .level = v.cars[0].level, .d = v.dirs[0] & 7};
+}
+
+int vehicle_at(const Network& net, int x, int y, int level) {
+    for (unsigned s = 0; s < kSlots; ++s) {
+        const Vehicle& v = net.vehicles[s];
+        if (!v.on_map()) {
+            continue;
+        }
+        for (unsigned j = 0; j < v.n(); ++j) {
+            if (v.cars[j].x == x && v.cars[j].y == y && (v.cars[j].level & 15) == level) {
+                return static_cast<int>(s);
+            }
+        }
+    }
+    return -1;
+}
+
+int ap_choice(const Network& net, int x, int y, int level, unsigned slot) {
+    for (std::size_t i = 0; i < kApRecords; ++i) {
+        const std::size_t o = i * kApBytes;
+        if (net.ap[o] == 0) {
+            break;
+        }
+        if (net.ap[o] == x && net.ap[o + 1] == y && net.ap[o + 2] == level) {
+            // Slots 50/51 read past the 7-byte record (quirk 3), hence the far read.
+            return (net.far_byte(kFarAp + static_cast<std::uint32_t>(o + 3 + slot / 8)) >> (slot % 8)) & 1;
+        }
+    }
+    return -1;
+}
+
+int follow(const Network& net, unsigned slot, Position& p, FollowMode mode) {
+    const Vehicle& v = net.vehicles[slot];
+    const Tables& tb = net.tables;
+    int level = p.level & 15;
+    int a = p.level >> 4;
+    const int d = p.d & 7;
+
+    const std::uint8_t t0 = net.map.track_sprite(p.x, p.y, level);
+    const int k0 = tb.track_kind(t0);
+    if (k0 == kKindPortal && (v.flags & kFlagOutside) == 0) {
+        return same_place(v.cars[v.n() - 1], p.x, p.y, p.level) ? kPortal : kMoved;
+    }
+    const Cell c = neighbour(tb, p.x, p.y, d);
+    bool skip_adjust = false;
+    if (is_slope(k0) && slope_sign(tb, k0, t0, d) > 0 && a == 4) {
+        a = 0;
+        ++level;  // top of the slope reached
+    } else {
+        const std::uint8_t tn = net.map.track_sprite(c.x, c.y, level);
+        const int kn = tb.track_kind(tn);
+        if (kn == kKindNone && level > 0 && height_flags(net, c.x, c.y) == 3 &&
+            is_slope(tb.track_kind(net.map.track_sprite(c.x, c.y, level - 1)))) {
+            a = 4;
+            --level;
+            skip_adjust = true;
+        } else if (is_slope(k0) && is_slope(kn) && slope_sign(tb, k0, t0, d) != slope_sign(tb, kn, tn, d)) {
+            return kDeadEnd;
+        }
+    }
+    const std::uint8_t t1 = net.map.track_sprite(c.x, c.y, level);
+    const int k1 = tb.track_kind(t1);
+    if (!skip_adjust) {
+        if (is_slope(k1)) {
+            a += slope_sign(tb, k1, t1, d);
+            if (a < 1) {
+                a = 4;
+                --level;
+            } else if (a > 4) {
+                a = 1;
+                ++level;
+            }
+        } else {
+            if (a > 1) {
+                ++level;
+            }
+            a = 0;
+        }
+    }
+    level = std::clamp(level, 0, kDrLevels - 1);
+    const auto out_level = static_cast<std::uint8_t>(a * 16 + level);
+    const auto set_out = [&](int nd) {
+        p.x = c.x;
+        p.y = c.y;
+        p.level = out_level;
+        p.d = nd & 7;
+    };
+    if (k1 == kKindPortal) {
+        set_out(d);
+        return kMoved;
+    }
+    if (k1 < 1) {
+        return kDeadEnd;
+    }
+    if (mode == FollowMode::move) {
+        if (is_bus_slot(slot) && t1 >= 0x88 && t1 <= 0x8B) {
+            return kBlocked;
+        }
+        const int other = vehicle_at(net, c.x, c.y, level);
+        if (other >= 0) {
+            const bool self_blocked = v.state == static_cast<std::uint8_t>(VehicleState::blocked);
+            const bool other_blocked =
+                net.vehicles[static_cast<std::size_t>(other)].state == static_cast<std::uint8_t>(VehicleState::blocked);
+            return (self_blocked || !other_blocked) ? kBlocked : kBlockedByBlocked;
+        }
+    } else if (t1 >= 0x84 && t1 <= 0x87) {
+        set_out(d);
+        return kCrossingAhead;
+    }
+    const int cls = vehicle_class(v.model);
+    const int r = route_next(tb, cls, t1, d);
+    if (r == -1) {
+        return kDeadEnd;
+    }
+    int nd = r & 7;
+    if (r / 16 == 2) {
+        nd = junction_direction(net, slot, cls, c.x, c.y, level, t1, r);
+    }
+    set_out(nd);
+    return kMoved;
+}
+
+int train_station_at(const Network& net, const Car& car) {
+    const StopTable& as = net.stations;
+    for (std::size_t s = 0; s < as.count(); ++s) {
+        if (!as.active(s)) {
+            break;
+        }
+        int x = as.x(s);
+        int y = as.y(s);
+        const int dir = as.orientation(s);
+        for (int j = 0; j < kStationCells; ++j) {
+            const Cell c = neighbour(net.tables, x, y, dir);
+            x = c.x;
+            y = c.y;
+            // Quirk 1: the 2-bit field is taken with a shift of j % 4 instead of 2 (j % 4).
+            const auto ju = static_cast<unsigned>(j);
+            const unsigned field = (as.byte(s, kStationTrack + ju / 4) >> (ju % 4)) & 3U;
+            if (field == 0) {
+                break;
+            }
+            if (field != 3 && car.x == x && car.y == y && car.level == as.level(s)) {
+                return static_cast<int>(s);
+            }
+        }
+    }
+    return -1;
+}
+
+int bus_stop_at(const Network& net, const Car& car) {
+    const StopTable& sb = net.bus_stops;
+    for (std::size_t s = 0; s < sb.count(); ++s) {
+        if (!sb.active(s)) {
+            break;
+        }
+        const Cell c = neighbour(net.tables, sb.x(s), sb.y(s), sb.orientation(s));
+        if (car.x == c.x && car.y == c.y && car.level == sb.level(s)) {
+            return static_cast<int>(s);
+        }
+    }
+    return -1;
+}
+
+void vehicle_book_income(Network& net, GameState& state, unsigned slot, Category cat, std::int32_t value) {
+    economy::book_income(state, cat, value);
+    Vehicle& v = net.vehicles[slot];
+    v.income_today = static_cast<std::uint16_t>(v.income_today + static_cast<std::uint32_t>(value));
+}
+
+void vehicle_book_expense(Network& net, GameState& state, unsigned slot, Category cat, std::int32_t value) {
+    economy::book_expense(state, cat, value);
+    Vehicle& v = net.vehicles[slot];
+    v.cost_today = static_cast<std::uint16_t>(v.cost_today + static_cast<std::uint32_t>(value));
+}
+
+void reverse(Network& net, unsigned slot) {
+    Vehicle& v = net.vehicles[slot];
+    const unsigned n = v.n();
+    std::reverse(v.cars.begin(), v.cars.begin() + n);
+    std::reverse(v.dirs.begin(), v.dirs.begin() + n + 1);
+    for (std::uint8_t& d : v.dirs) {
+        d = static_cast<std::uint8_t>((d + 4U) & 7U);
+    }
+    v.flags = static_cast<std::uint8_t>(v.flags ^ kFlagReversed);
+    update_sprite_codes(net, slot);
+    ++net.counters.reversals;
+}
+
+std::uint8_t car_sprite_code(const Network& net, unsigned slot, unsigned j) {
+    const Vehicle& v = net.vehicles[slot];
+    const Tables& tb = net.tables;
+    const Car& car = v.cars[j];
+    const int cls = vehicle_class(v.model);
+    const std::uint8_t t = net.map.track_sprite(car.x, car.y, car.level & 15);
+    const int d = v.dirs[j + 1] & 7;
+    const int r = route_next(tb, cls, t, d);
+    if (r == -1) {
+        return 0;
+    }
+    const auto c16 = static_cast<unsigned>(16 * cls);
+    const auto sw = [&](unsigned idx) { return tb.u8((t >= 0x58 ? kT7C : kT74) + idx); };
+    unsigned code = 0;
+    if (t == 0x8E) {
+        code = tb.u8(kT40 + static_cast<unsigned>((v.dirs[0] + d) / 2)) + 0x10U;
+    } else if (t >= 0x50 && t <= 0x5F) {
+        switch (r / 16) {
+            case 0:
+                code = cls == kClassRail ? tb.u8(kT40 + (t & 7U)) : tb.u8(kT40 + static_cast<unsigned>(r % 16)) + 16U;
+                break;
+            case 1:
+                code = sw(t & 7U) + c16;
+                break;
+            case 2: {
+                int s = ap_choice(net, car.x, car.y, car.level & 15, slot) == 1 ? 1 : 0;
+                if (j > 0 && ((s == 1 && v.dirs[j] == d) || (s == 0 && v.dirs[j] != d))) {
+                    s = 1 - s;
+                }
+                code = (s == 1 ? sw(t & 7U) : tb.u8(kT40 + (t & 7U))) + c16;
+                break;
+            }
+            default:
+                OA4_LOG_WARN("transport", "car_sprite_code: switch {:#04x} gave route value {} (slot {} car {})", t, r,
+                             slot, j);
+                code = 0;
+                break;
+        }
+    } else {
+        switch (cls) {
+            case kClassRail:
+                code = t < 0x78 ? tb.u8(kT40 + (t & 15U)) : tb.u8(kT40 + ((t & 6U) | 1U));
+                break;
+            case kClassRoad:
+                if (t >= 0x8C) {
+                    code = tb.u8(kTC4 + t);
+                } else if (t >= 0x84 && t <= 0x8B) {
+                    code = tb.u8(kT5C + (t & 3U));
+                } else {
+                    code = tb.u8(kT58 + (t & 3U));
+                }
+                code += 0x10U;
+                break;
+            case kClassMonorail:
+                code = tb.u8(kT40 + (t & 15U)) + 0x40U;
+                break;
+            default:
+                code = tb.u8(kT60 + 4U * j + static_cast<unsigned>(r / 2)) + 0x50U;
+                break;
+        }
+    }
+    code &= 0xFFU;
+    if (is_freight_model(v.model)) {
+        const unsigned jj = (v.flags & kFlagReversed) != 0 ? v.n() - 1 - j : j;
+        if (jj != 0) {
+            code = (code & 0x0FU) | ((jj <= v.load ? 3U : 2U) << 4U);
+        }
+    }
+    if (code == 0xFF) {
+        code = 0;
+    }
+    if ((car.level >> 4U) != 0) {
+        const unsigned base = slot < kFirstBusSlot ? 0x70U : 0x74U;
+        code = ((code & 0xF0U) + (static_cast<unsigned>(t) - base) + 12U) & 0xFFU;
+    }
+    return static_cast<std::uint8_t>(code);
+}
+
+void update_sprite_codes(Network& net, unsigned slot) {
+    Vehicle& v = net.vehicles[slot];
+    for (unsigned j = 0; j < v.n(); ++j) {
+        v.sprite_codes[j] = car_sprite_code(net, slot, j);
+    }
+}
+
+int material_exchange(Network& net, int x, int y, int level, int amount, bool take) {
+    int remaining = amount;
+    int d = 1;
+    for (int ring = 1; ring <= 18 && remaining > 0; ++ring) {
+        for (int leg = 0; leg < 2 && remaining > 0; ++leg) {
+            for (int step = 0; step < ring && remaining > 0; ++step) {
+                const Cell c = neighbour(net.tables, x, y, d);
+                x = c.x;
+                y = c.y;
+                if (!MapLayers::inside(x, y)) {
+                    continue;
+                }
+                // 1b60:03aa: level L then L + 1 below level 3, else the ground level then level 2 (first usable).
+                const std::array<int, 2> levels = level < 3 ? std::array<int, 2>{level, level + 1}
+                                                            : std::array<int, 2>{net.map.ground_level(x, y), 2};
+                for (const int lv : levels) {
+                    const std::uint8_t ground = net.map.cell_sprite(x, y, lv);
+                    if (!(ground == 1 || (take && ground == 0x0B))) {
+                        continue;
+                    }
+                    const std::uint8_t pile = net.map.track_sprite(x, y, lv);
+                    int stock = 0;
+                    if (pile >= 0xFB && pile <= 0xFE) {
+                        stock = pile - 0xFA;
+                    } else if (pile != kNoSprite) {
+                        break;  // a track piece occupies the level
+                    }
+                    const int moved = take ? std::min({remaining, 4, stock}) : std::min({remaining, 4, 4 - stock});
+                    if (moved > 0) {
+                        const int now = take ? stock - moved : stock + moved;
+                        const auto sprite = static_cast<std::uint8_t>(now == 0 ? kNoSprite : 0xFA + now);
+                        if (net.map.set_track_sprite(x, y, lv, sprite)) {
+                            remaining -= moved;
+                        }
+                    }
+                    break;
+                }
+            }
+            d = (d + 2) & 7;
+        }
+    }
+    return remaining;
+}
+
+void vehicle_step(Network& net, GameState& state, unsigned slot) {
+    if (slot >= kSlots) {
+        OA4_LOG_ERROR("transport", "vehicle_step: slot {} outside 0..51", slot);
+        return;
+    }
+    Vehicle& v = net.vehicles[slot];
+    if (v.model == 0 || !v.on_map()) {
+        return;
+    }
+    if (state.month >= 1 && state.month <= 12 && ((v.month_mask >> (state.month - 1U)) & 1U) != 0) {
+        return;
+    }
+    if (v.countdown > 0) {
+        --v.countdown;
+        if (is_freight_model(v.model) || (v.flags & kFlagOutside) != 0) {
+            return;
+        }
+        if (v.countdown == 3) {
+            board_passengers(net, state, slot);
+        }
+        return;
+    }
+    if (v.speed_countdown > 0) {
+        --v.speed_countdown;
+        return;
+    }
+    v.speed_countdown = v.speed_delay;
+    if (uses_crossings(v.model)) {
+        close_crossings_ahead(net, slot);
+    }
+    Position p = head_position(v);
+    const int r = follow(net, slot, p, FollowMode::move);
+    if (r == kDeadEnd) {
+        reverse(net, slot);
+        return;
+    }
+    if (r != kMoved && r != kPortal) {
+        blocked(net, state, slot, r);
+        return;
+    }
+    move_one_cell(net, state, slot, p, r);
+}
+
+void daily_reset(Network& net) {
+    for (Vehicle& v : net.vehicles) {
+        v.income_today = 0;
+        v.cost_today = 0;
+    }
+    for (std::size_t i = 0; i < net.stations.count(); ++i) {
+        net.stations.set_byte(i, kStopLastHour, 0);
+    }
+    for (std::size_t i = 0; i < net.bus_stops.count(); ++i) {
+        net.bus_stops.set_byte(i, kStopLastHour, 0);
+    }
+}
+
+void monthly_reset(Network& net) {
+    for (StopTable* tab : {&net.stations, &net.bus_stops}) {
+        for (std::size_t i = 0; i < tab->count(); ++i) {
+            for (std::size_t off = kStatPassengers; off <= kStatFreight + 1; ++off) {
+                tab->set_byte(i, off, 0);
+            }
+        }
+    }
+}
+
+void sync_economy(const Network& net, GameState& state) {
+    for (std::size_t i = 0; i < kStationCount; ++i) {
+        state.stations[i].active = net.stations.active(i);
+        state.stations[i].byte3 = net.stations.byte(i, kStopKind);
+        state.stations[i].word3a = static_cast<std::uint16_t>(net.stations.byte(i, kStationTrack) |
+                                                              (net.stations.byte(i, kStationTrack + 1) << 8U));
+    }
+    for (std::size_t i = 0; i < kBusStopCount; ++i) {
+        state.bus_stops[i].active = net.bus_stops.active(i);
+        state.bus_stops[i].byte3 = net.bus_stops.byte(i, kStopKind);
+    }
+    for (std::size_t i = 0; i < state.vehicle_records.size(); ++i) {
+        state.vehicle_records[i].model = net.vehicles[i].model;
+        state.vehicle_records[i].b = net.vehicles[i].cars_n;
+    }
+}
+
+}  // namespace oa4::sim::transport
