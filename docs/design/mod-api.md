@@ -1,0 +1,520 @@
+# Mod system and Lua API (design proposal, M8)
+
+Status: **proposal, 2026-12-05**. Owner decisions are collected in section 10; once taken they become an ADR (or
+amend [0002](../decisions/0002-mods-data-and-lua.md) / [0008](../decisions/0008-mod-packages-and-options-menu.md))
+and this page is updated. Work packages: [`../roadmap/m8.md`](../roadmap/m8.md).
+
+Binding inputs: ADR 0002 (rule options + data mods + sandboxed Lua, never native plugins), 0003 (logging, crash
+reports), 0006 (original save files + `OPENA4.JSON` sidecar, old saves never break), 0008 (zip or folder + `mod.json`,
+Extras entry in the System menu, everything off after install), 0009 (vanilla bit-exact), 0012 (de/en menus, per-user
+data folder), 0013 (no automatic downloads), 0014 (reproducible RNG).
+
+## 1. Goals and non-goals
+
+Goals:
+
+1. **Vanilla stays bit-exact.** With no options and no mods, the effective rules hash equals the vanilla hash and no
+   hook is ever called (one branch per call point).
+2. **Mods are deterministic.** The same save + the same mods + the same player commands give the same state on every
+   run, after a save/load in the middle, and on Windows and Linux.
+3. **Mods cannot hurt the player's PC** (no file, network, process or OS access; bounded CPU and memory) and cannot
+   crash the game (every mod error becomes a log entry and a message, never a crash).
+4. **Saves stay compatible:** the original's files keep their layout, so a save made with mods still loads in the
+   original game in DOSBox (which then plays it with its own rules); mod data lives in the sidecar.
+5. **Stable, versioned API** so mods keep working across releases.
+
+Non-goals for M8: native code plugins (never), multiplayer, adding new record types beyond the original's fixed
+tables (new vehicle models, new news events; see decision D7), high-resolution/true-colour art (D6), online mod
+download (D4).
+
+## 2. How comparable projects do it
+
+| Project | Script/data model | State and saves | Security / determinism | Versioning |
+|---|---|---|---|---|
+| **OpenTTD** GameScript (Squirrel) + NewGRF (data + callbacks) | GS runs as a cooperative script, suspended after a configurable opcode budget (`script_max_opcode_till_suspend`) and resumed next tick; NewGRF properties override data by id, callbacks compute values | `Save()` returns a plain table (max 25 levels, no class instances), `Load(version, data)` | opcode budget, no OS access; NewGRF callbacks are pure | per API version `compat_N.nut` scripts emulate older APIs |
+| **OpenRCT2** plugins (JavaScript, duktape) | `registerPlugin({name, version, authors, type, licence, minApiVersion, targetApiVersion, main})`; types *local*, *remote*, *intransient* | plugin storage per park | in multiplayer only *remote* plugins may change game state, and only inside custom **game actions** (commands), so all clients stay in sync | `targetApiVersion` selects old behaviour where the API changed |
+| **OpenMW** (Lua 5.1 + extras) | `.omwscripts` registers global/local/player/menu scripts; available packages depend on the script type | `onSave()` returns data, `onLoad(savedData, initData)`; `onInit` when a script is new to a save | sandbox, per-type package lists | `core.API_REVISION`, incremented on every API change |
+| **Factorio** (modified Lua 5.2) | `info.json` (`dependencies` with `?` optional, `!` incompatible, version operators), events like `on_tick` | only the `storage` table is persisted; `on_load` must not change game state | Lua modified for deterministic lock-step multiplayer | game version in `info.json` |
+
+What we take: data overrides by stable id plus pure "callbacks" (NewGRF) = our **filters**; plain-data save tables
+with a version-aware load (OpenTTD, OpenMW, Factorio) = our **storage + migrate**; state changes only through
+validated effects/commands (OpenRCT2 game actions); separate script contexts with different package lists (OpenMW)
+= our **sim** and **ui** contexts; an integer API revision with compatibility shims (OpenMW, OpenTTD); Factorio's
+dependency syntax ideas. What we do differently: a hook that runs out of budget is **aborted**, not suspended, because
+our hooks run inline at fixed tick positions and must return before the tick continues.
+
+## 3. Layers
+
+```mermaid
+flowchart TB
+  App["App (openA4): wires everything, owns the game thread"]
+  UI["ui: System menu → Extras: rule options, mod browser (plain data models, no Lua)"]
+  ModsUi["mods_ui: Lua ui context (messages, Extras entries, dialogs, player commands)"]
+  Mods["mods: manifest, catalog, resolver, package reader, rule patches, Lua runtime + sim API, sidecar records"]
+  Content["content: virtual file system (imported data + mod layers)"]
+  Save["save: OPENA4.JSON sidecar"]
+  Sim["sim: RuleSet, RuleOptions, ModHooks interface (no Lua, no I/O)"]
+  Core["core / formats / world"]
+  App --> UI & ModsUi & Mods
+  ModsUi --> Mods & UI
+  Mods --> Content & Save & Sim
+  UI --> Sim
+  Content --> Core
+  Sim --> Core
+```
+
+- **`sim`** knows nothing about Lua or files. It gets three inputs: the **`RuleSet`** (every number a mod may change,
+  vanilla values read from the player's own EXE or fixed by the spec), the **`RuleOptions`** (named switches, today
+  `sim/rules.hpp`) and a **`ModHooks`** interface (like the existing `World` seam: default no-op, a bitset says which
+  hooks have subscribers, so an unused call point costs one bit test).
+- **`mods`** (new library, planned in [`plan.md`](../plan.md) section 2) implements `ModHooks` with Lua, reads mod
+  packages, resolves dependencies, applies rule patches, mounts data layers in `content`, and produces the sidecar's
+  mod records. It links `sim`, `content`, `save`, `formats`, `core`; never `ui`, `render` or `platform`.
+- **`mods_ui`** (small library) holds the ui-context bindings, because those need `ui`/`render` types. The mod
+  browser screen in `ui` takes plain data (a list model) so `ui` does not link `mods`.
+- **sol2 stays inside `src/mods/lua/`.** Bindings are registered from one table-driven registry (name, kind, context,
+  `since` revision, argument/return types), which also generates the API reference. Swapping sol2 for the plain C API
+  later would touch only that folder.
+
+## 4. Lua runtime and sandbox
+
+### 4.1 Build
+
+- **Lua 5.4.x** (ADR 0002; current upstream 5.4.8; Lua 5.5 exists since Dec 2025, see D9), built **as C++** so Lua
+  errors unwind C++ destructors (`SOL_EXCEPTIONS_SAFE_PROPAGATION` is then valid), through a vcpkg overlay port with
+  these compile definitions (no edits to Lua's sources):
+  - `luai_makeseed(L)` = a constant: Lua 5.4 otherwise seeds the string hash from `time(NULL)` and three addresses
+    (`lstate.c`), so `pairs()` order over string keys could differ between runs.
+  - `luai_numpow` = deterministic power: exact for integer exponents (square-and-multiply), error for others.
+    `pow()` from the C library is not guaranteed to round the same on MSVC and glibc.
+  - strict floating point (`/fp:precise`, `-ffp-contract=off`, never fast-math) so `+ − × ÷` on floats give the same
+    bits on both platforms.
+- **sol2** (vcpkg; 3.3.0 or newer, 3.5.0 is packaged by Debian) with `SOL_ALL_SAFETIES_ON` and
+  `SOL_EXCEPTIONS_SAFE_PROPAGATION`. All numbers crossing the API are checked by our own range-checked conversions
+  (not by implicit casts).
+
+### 4.2 States and contexts
+
+- **One `lua_State` per mod and context** (recommendation D1): a mod with sim and ui scripts gets two states. Own
+  states give per-mod memory accounting, per-mod budgets and no way for one mod to read another mod's globals.
+- **sim context:** deterministic, runs inside the tick, may read the game state, may change it only through effects
+  (section 6.3), persists data only in `storage`.
+- **ui context:** runs between ticks on the game thread for presentation (messages, Extras entries, simple dialogs).
+  It may read a snapshot of the state and may change the game only by issuing **player commands** (the same commands
+  a click produces; they are recorded for replays), never directly. It has no `storage` that reaches the save.
+- Mods talk to each other only through published **events** (`oa4.events.emit("<mod_id>.<name>", data)`,
+  delivered in the sim context at the next flush point) and through declared dependencies; there is no shared global
+  table.
+
+### 4.3 Allowed library (sim context)
+
+| Library | Available |
+|---|---|
+| base | `assert error ipairs next pairs pcall xpcall select type tostring tonumber rawequal rawget rawset rawlen getmetatable`; `setmetatable` wrapped: refuses `__gc` and `__mode` (finalizers and weak tables run when the GC decides); `print` → mod log at INFO |
+| removed | `load`, `loadfile`, `dofile`, `collectgarbage`, `string.dump`, the standard `require`, all of `io`, `os`, `debug`, `package` |
+| `require(name)` | own version: loads `scripts/<name>.lua` from the **same mod package only**, text chunks only (mode `"t"`, binary chunks can crash the VM), sandbox environment, cached |
+| `string table utf8 coroutine` | yes (coroutines only within one hook call; they are not saved) |
+| `math` | `abs max min tointeger type ult maxinteger mininteger floor ceil fmod huge pi`; `sqrt` (IEEE exact); **no** `sin cos tan asin acos atan exp log random randomseed` |
+| `oa4.*` | the game API (section 6) |
+
+The ui context gets the same list plus the full `math` library (floats are harmless there) and `oa4.ui.*`.
+
+### 4.4 Limits
+
+- **Instruction budget** per hook call (count hook every 1,000 VM instructions; default budget 10 million
+  instructions per call, configurable per context; *to be tuned with a benchmark in M8.7*). On overrun the hook
+  raises an error and **re-arms itself to fire on every following instruction**, so `pcall` inside the script cannot
+  swallow the abort; the call unwinds to C++.
+- **Memory cap** per state through a counting `lua_Alloc` (default 64 MiB per mod). Exceeding it fails the
+  allocation (`LUA_ERRMEM`), handled like any mod error. Note: a host function counts as one instruction, so host
+  functions that can be expensive (string building, table copies) check sizes themselves.
+- **Never wall-clock limits:** aborting on time would make results depend on the PC. Hook timing is measured only for
+  the log and the diagnostics overlay ("slow mod" warning).
+- Recursion depth: Lua's own C-stack limit (`LUAI_MAXCCALLS`) turns deep recursion into a normal error.
+
+## 5. Hooks: where they run in the tick
+
+Two kinds (names are stable dotted strings, section 8):
+
+- **Filters** compute a value the simulation then uses: they get the current value (the vanilla result, or the
+  previous mod's result in load order) and a read-only context, and return a value of the declared type and range.
+  **Filters are pure:** effects and `storage` writes are disabled while a filter runs, so the sim (and the ui, e.g. to
+  grey out the bank button) may call a filter any number of times without changing determinism. The vanilla
+  computation always runs first, so its RNG draws happen exactly as without mods.
+- **Events** report something that happened. They are queued while the tick runs and dispatched in order of
+  occurrence at the **flush point**; handlers may produce effects. Lifecycle events (`game.*`) run outside the tick.
+
+Tick positions (step numbers of [`../spec/main-loop.md`](../spec/main-loop.md) "Order of work inside one tick"):
+
+| Tick step | What mods get |
+|---|---|
+| 6 dispatch | queued **player commands** (also those issued by ui-context scripts) execute here, like clicks; command filters (e.g. `economy.bank.open`, `construction.price`) run inside them |
+| 7 clock (Monday 0:00 weekly jobs) | filters of the weekly jobs; events `time.week`, `market.weekly`, `news.fired` queued |
+| 9 `sim_hourly` incl. `sim_daily` at 0:00 | filters at their spec points (taxes, bank, interest, dividends, stock prices, monthly results, valuation); events `time.hour`, `time.day`, `time.month`, `time.fiscal_year`, `time.season`, `economy.*` queued |
+| 11 `vehicle_step` | filters `vehicle.revenue`, `vehicle.running_cost`; events `vehicle.*` queued |
+| 16 town growth | events `city.grew` queued |
+| **16b (new) flush point** | queued events are dispatched in order, each handler as one transaction (section 7); mod-to-mod events emitted here are dispatched in the same flush, up to a fixed depth (8), then dropped with an error |
+| 17 `check_game_end` | filter `game.end_check` (e.g. a "cash floor" mod), then events `game.won` / `game.lost` (dispatched at once, the game ends after them) |
+
+The flush point lies **before** the game-end check on purpose: a June-1 tax payment that empties the cash is booked
+at step 9 and the game-end check at step 17 declares bankruptcy in the same tick (economy.md section 8), so an
+`economy.tax_paid` handler must run before step 17 to be able to react.
+
+**Threading:** the game currently runs the simulation and the presentation on one thread. All Lua runs on that
+thread; worker threads may only read and hash mod packages at start-up. If the simulation later moves to its own
+thread, sim-context states move with it, and the ui context talks to it only through commands and read-only
+snapshots.
+
+**Cost:** with no subscriber a call point is one bit test. Event payloads are built only when the hook has
+subscribers. A benchmark in M8.8 checks that fast-forward speed with no mods stays unchanged and records the cost of
+an empty handler on `vehicle.arrived` (the most frequent event).
+
+## 6. API surface (v1, first draft)
+
+### 6.1 Lifecycle (sim context)
+
+| Hook | When | Purpose |
+|---|---|---|
+| `game.init(ctx)` | new game, after set-up, before the first tick | fill `storage`, read mod settings |
+| `game.migrate(ctx, from_version, storage) → storage` | load of a save written with another version of this mod | convert stored data (OpenTTD `Load(version, data)`) |
+| `game.load(ctx)` | after a save is loaded and `storage` restored | rebuild caches; **must not change game state** (Factorio's `on_load` rule) |
+| `game.save(ctx)` | before the sidecar is written | last chance to update `storage` (no other effects) |
+
+### 6.2 Read API (both contexts; the ui context reads a snapshot)
+
+`oa4.date()` (year, month, day, hour, weekday, season, day type), `oa4.cash()`, `oa4.loans()`, `oa4.accounts(period,
+category)`, `oa4.rules.get(id)` (effective rule values), `oa4.options.get(id)`, `oa4.stations()`, `oa4.bus_stops()`,
+`oa4.vehicles()` (slot, model, position, load), `oa4.cell(x, y)` (type, height, owner, track), `oa4.stocks()`,
+`oa4.economy()` (index, phase), `oa4.subsidiaries()`, `oa4.mod.settings`, `oa4.mod.id`, `oa4.mod.version`,
+`oa4.API_REVISION`, `oa4.text(key, ...)` (the mod's own texts in the current menu language, fallback English),
+`oa4.log.trace/debug/info/warn/error(...)`. All return copies (plain tables/integers), never references into C++ state.
+
+### 6.3 Effects (sim context, events only)
+
+Each effect is validated like a player command and logged at DEBUG with mod id and values. v1 list:
+`oa4.economy.book(category, kind, amount)` (income/expense through the original's booking rules, so balance sheet and
+taxes stay consistent), `oa4.messages.show(text_key, args)` (original-style message box, queued to the ui),
+`oa4.news.fire(id)` (the original's news handler, including its RNG draw), `oa4.economy.set_index(value)` (clamped
+to the original's range), `oa4.bank.set_closed(bool)` (the news-event flag), `oa4.city.add_growth_budget(stop, n)`,
+`oa4.random(lo, hi)` (see below; events and `game.init` only, since a draw changes state), `oa4.events.emit(name,
+data)`.
+
+**Randomness:** `oa4.random` draws from a **per-mod generator** (seeded from the game seed and the mod id, state kept
+in the sidecar), never from the game's generator, so a mod that rolls dice does not shift the original's random
+sequence (rng.md, ADR 0014).
+
+### 6.4 ui context
+
+`oa4.ui.message(text_key, args)`, `oa4.ui.extras_entry(text_key, callback)` (adds an entry to the mod's page in the
+Extras menu), `oa4.ui.dialog{...}` (simple dialog from labels, buttons, number fields, laid out by the game in the
+original style), `oa4.commands.<name>(...)` (issue a player command), events `ui.screen_opened`, `ui.window_opened`,
+`ui.message_shown`. Map overlays (`render.map_overlay`: markers on cells in palette colours) are planned for a later
+revision of API 1 (`since` > first release).
+
+### 6.5 Storage
+
+`storage` is a table per mod in the sim context, saved in the sidecar. Allowed values: booleans, **integers**,
+strings (≤ 64 KiB each), and tables with string or integer keys, nesting ≤ 16 levels, total ≤ 1 MiB serialized.
+**No floats** (cross-platform risk; use per-mille integers), no functions, userdata or metatables. Serialization is
+canonical (keys sorted) so the sidecar is stable. Everything outside `storage` (locals, upvalues, coroutines) is lost
+on save/load; the determinism test (section 9) catches mods that depend on it.
+
+### 6.6 First hook list (derived from the specs)
+
+Kind: F = filter, E = event. Context: all sim unless marked ui.
+
+| Hook | Kind | Arguments → return | Call point (spec) |
+|---|---|---|---|
+| `time.hour`, `time.day`, `time.week`, `time.month`, `time.fiscal_year`, `time.season` | E | date | main-loop.md *Hourly*, *Daily*; economy.md 7 |
+| `economy.tax.due` | F | closed year's profit, assets → due (i32 units) | economy.md 7 step 4, 8 (1 April) |
+| `economy.tax.pay` | F | due → amount paid | economy.md 8 (1 June 09:00) |
+| `economy.tax_paid` | E | amount | `EventKind::tax_paid` |
+| `economy.bank.open` | F | day type, office hours → bool | economy.md 9.1 |
+| `economy.bank.rate` | F | economy index, surcharge flag → % (6…19) | economy.md 9.2 |
+| `economy.bank.limit` | F | assets, loans → limit | economy.md 9.2 |
+| `economy.loan_taken`, `economy.loan_repaid`, `economy.loan_reminder` | E | slot, amount, due | economy.md 9.3, 9.4 |
+| `economy.deposit_interest` | F | lowest cash → interest | economy.md 9.5 |
+| `economy.dividend_rate` | F | price, last Saturday's price → rate | economy.md 9.6 |
+| `economy.interest_paid`, `economy.dividends_paid`, `economy.annual_report`, `economy.milestone` | E | amount / profit, text id / level | existing `EventKind`s |
+| `economy.monthly_result` | F | subsidiary, turnover, margin → margin | economy.md 4, city-and-market.md 3.3 |
+| `game.end_check` | F | cash, year overflow, vanilla outcome → outcome | economy.md 11 |
+| `game.won`, `game.lost` | E | reason | economy.md 11 |
+| `vehicle.revenue` | F | slot, station, passengers/freight, vanilla revenue → revenue | transport.md 4.6 |
+| `vehicle.running_cost` | F | slot, cars → cost | transport.md 4.4 step 1 (every 10 moves) |
+| `vehicle.arrived`, `vehicle.departed`, `vehicle.blocked` | E | slot, station/stop, boarded, unloaded, revenue | transport.md 4.6, 4.7 (news 3) |
+| `vehicle.bought`, `vehicle.sold` | E | slot, model, price | transport.md 6.1 |
+| `construction.price` | F | tool, cells, level, vanilla price → price | transport.md 3.8.2–3.8.5 |
+| `construction.built`, `construction.removed` | E | tool, cells, cost | transport.md 3.8, 6.2 |
+| `city.grew` | E | site, cell, building type | city-and-market.md 1.3 |
+| `market.prices` | F | stock, vanilla new price → price | city-and-market.md 4.3 (04:00) |
+| `market.weekly`, `market.broker_event` | E | — / text id | city-and-market.md 4.5, 4.7 |
+| `news.fire` | F | news id → id or 0 (cancel) | city-and-market.md 6.2 |
+| `news.fired` | E | id, variant | city-and-market.md 6.2 |
+| `ui.screen_opened`, `ui.window_opened`, `ui.message_shown` | E (ui) | name / window id / text id | ui.md 2, 3, 5 |
+
+Filters that replace a computation never skip the vanilla computation (RNG order, section 5). Each hook entry in the
+registry carries its spec reference, so the generated reference links to the behaviour it changes.
+
+## 7. Data mods and override points
+
+Data mods use no code. A package's data is mounted as a **layer of the virtual file system** (content module) above
+the imported game data, in load order; the last layer wins per item.
+
+| Area | Override point | Format in the mod | Validation |
+|---|---|---|---|
+| Rule values | `RuleSet` keys, e.g. `economy.tax.income_divisor`, `economy.bank.limit_factor` (7/10), `economy.bank.rate_clamp`, `economy.win_cash`, `transport.model.<m>.price/fare/capacity/speed_delay` (transport.md 2.3), construction prices (3.8), `city.growth_budget_cap` (30,000), `market.index_clamp`, `newgame.cash` (economy.md 12), news tables A/CE/CJ and the random pool (city-and-market.md 6.1) | `rules/*.json`: `{ "set": { "<key>": value } }` | key exists, type, range; **range = what the original's field can hold** (u8/u16/i32), so files stay loadable in DOSBox |
+| Texts | `A4.FMT` window/message strings by window and record id, model names, own mod texts | `texts/<lang>.json` (lang `de`, `en`) | encoding to the game font's character set, length fits the window field |
+| Pictures | `.256` pictures by file name, palettes (`.COL` bank, `.PAL`) | indexed PNG, same size as the original, the original's palette | size, colour type, palette match |
+| Sprites | map sprites by sheet and index (formats/sprites.md) | indexed PNG per sprite | size per slot, transparency index |
+| Fonts | glyphs of `ASC08?`/`ASC16?` | 1-bit PNG sheet | glyph grid |
+| Sounds, music | VOC by name, CD tracks | WAV/FLAC (OGG if the audio module gains a decoder) | length, sample format |
+| Maps | new map folders (original 16-file set + `map.json` with name/description de/en) | `maps/<folder>/` | the original map validator (M5); file hashes must **not** match any known original map |
+
+Rules: rule patches are merged in load order; two mods setting the same key is a **conflict warning** in the browser
+(the later mod wins). The final `RuleSet` is serialized canonically and hashed (SHA-256) = **effective rules hash**;
+with no options and no mods it must equal the vanilla hash (test). Mods may not switch rule options (player choice);
+a manifest can only *recommend* options, which the browser shows.
+
+**Original-file guard:** every file in a package is hashed and compared with the edition database
+(`data/editions/*.tsv`); a match rejects the package ("contains an original game file"). Mods must never ship
+original data (ADR 0002, 0009).
+
+## 8. Package, manifest, versioning
+
+### 8.1 Package and discovery
+
+- `mods/` in the per-user data folder (ADR 0012); each mod is `<anything>.zip` or a folder with `mod.json` at its
+  root. A folder and a zip with the same id: the folder wins, warning (ADR 0008).
+- **Zip reading rules** (security): only stored/deflate entries; reject absolute paths, drive letters, `..`,
+  backslashes, symlinks, names that collide case-insensitively, more than 10,000 entries, more than 512 MiB
+  uncompressed or a compression ratio above 100:1; file types by allowlist (`json lua png wav flac ogg txt md` and the
+  original map file names inside `maps/`). Files are read through the VFS, never extracted to disk.
+- Package identity = SHA-256 over the sorted list of (path, content hash); recorded in saves.
+
+### 8.2 Versions and compatibility policy
+
+- **Mod version:** semver (ADR 0013 style).
+- **Game version** (`game` in the manifest): a semver range; outside the range → "incompatible", not loadable.
+- **API version** (`api`: `"MAJOR.REVISION"`): MAJOR changes only for breaking changes; REVISION is incremented with
+  every addition (OpenMW's `API_REVISION`). The game loads a mod when its MAJOR is supported and its REVISION ≤ the
+  game's. Old MAJORs are kept working through compatibility shims (OpenTTD `compat_N`) for at least one MAJOR after
+  the change; deprecated functions log one WARN per mod and session.
+- **Hook names are stable.** A hook whose meaning changes gets a new name (`economy.tax.due2`); the old one stays
+  until the next MAJOR. Rule keys follow the same policy.
+- **Manifest format** (`manifest`: integer): unknown keys are errors (typos are caught) except keys starting with `x-`;
+  a newer manifest format → "needs a newer OpenA4".
+- **Dependencies:** `"dependencies": { "other_mod": ">=1.2.0 <2.0.0" }`, optional ones with `{ "version": "...",
+  "optional": true }`; `"conflicts": { "id": "*" }`; `load_after` / `load_before` hints. Resolution: drop disabled or
+  incompatible mods (with reason), check versions, topological sort by dependencies and hints, ties broken by the
+  player's order, then by id — the result is deterministic and shown in the browser. Cycles are errors naming the
+  cycle.
+
+### 8.3 `mod.json` schema (draft, JSON Schema 2020-12)
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:opena4:schema:mod-manifest:1",
+  "title": "OpenA4 mod manifest",
+  "type": "object",
+  "required": ["manifest", "id", "name", "version", "authors", "license", "game"],
+  "additionalProperties": false,
+  "patternProperties": { "^x-": {} },
+  "properties": {
+    "manifest": { "const": 1 },
+    "id": { "$ref": "#/$defs/modId" },
+    "name": { "$ref": "#/$defs/localized", "description": "max 48 characters per language" },
+    "description": { "$ref": "#/$defs/localized" },
+    "version": { "$ref": "#/$defs/semver" },
+    "authors": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 64 }, "minItems": 1 },
+    "license": { "type": "string", "description": "SPDX license expression", "minLength": 1, "maxLength": 64 },
+    "homepage": { "type": "string", "format": "uri" },
+    "game": { "$ref": "#/$defs/range", "description": "supported OpenA4 releases" },
+    "api": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$", "description": "Lua API MAJOR.REVISION; required with scripts" },
+    "editions": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^(any|[a-z0-9]+(-[a-z0-9]+)*)$" },
+      "default": ["any"],
+      "description": "edition ids of data/editions (de-cd, us-cd-ceo, en-floppy-a, ...)"
+    },
+    "dependencies": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/modId" },
+      "additionalProperties": {
+        "oneOf": [
+          { "$ref": "#/$defs/range" },
+          {
+            "type": "object",
+            "required": ["version"],
+            "additionalProperties": false,
+            "properties": { "version": { "$ref": "#/$defs/range" }, "optional": { "type": "boolean", "default": false } }
+          }
+        ]
+      }
+    },
+    "conflicts": { "type": "object", "propertyNames": { "$ref": "#/$defs/modId" }, "additionalProperties": { "$ref": "#/$defs/range" } },
+    "load_after": { "type": "array", "items": { "$ref": "#/$defs/modId" }, "uniqueItems": true },
+    "load_before": { "type": "array", "items": { "$ref": "#/$defs/modId" }, "uniqueItems": true },
+    "contents": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rules": { "type": "array", "items": { "$ref": "#/$defs/path" } },
+        "texts": { "$ref": "#/$defs/path" },
+        "assets": { "$ref": "#/$defs/path" },
+        "maps": { "type": "array", "items": { "$ref": "#/$defs/path" } },
+        "scripts": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "sim": { "$ref": "#/$defs/path" }, "ui": { "$ref": "#/$defs/path" } }
+        }
+      }
+    },
+    "settings": { "type": "array", "items": { "$ref": "#/$defs/setting" }, "maxItems": 64 },
+    "recommends_options": { "type": "array", "items": { "type": "string", "pattern": "^(tweak|fix)\\.[a-z0-9_.]+$" } },
+    "remake_only": { "type": "boolean", "default": false, "description": "saves need data the original files cannot hold" },
+    "tags": { "type": "array", "items": { "enum": ["rules", "graphics", "sound", "texts", "maps", "scripts", "fixes", "cheats"] } }
+  },
+  "if": { "properties": { "contents": { "required": ["scripts"] } }, "required": ["contents"] },
+  "then": { "required": ["api"] },
+  "$defs": {
+    "modId": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{1,47}$",
+      "not": { "enum": ["opena4", "vanilla", "core", "game", "mods"] },
+      "description": "also a Lua identifier and the log module name mods.<id>"
+    },
+    "semver": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$"
+    },
+    "range": {
+      "type": "string",
+      "description": "'*', 'X.Y.Z', '^X.Y.Z', '~X.Y.Z' or comparators (>=, >, <=, <, =) separated by spaces",
+      "pattern": "^(\\*|[\\^~]?[0-9]+\\.[0-9]+\\.[0-9]+|((>=|<=|>|<|=)[0-9]+\\.[0-9]+\\.[0-9]+)( (>=|<=|>|<|=)[0-9]+\\.[0-9]+\\.[0-9]+)*)$"
+    },
+    "localized": {
+      "oneOf": [
+        { "type": "string", "minLength": 1, "maxLength": 2000 },
+        {
+          "type": "object",
+          "propertyNames": { "pattern": "^[a-z]{2}$" },
+          "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 2000 },
+          "minProperties": 1
+        }
+      ]
+    },
+    "path": {
+      "type": "string",
+      "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$))(?!.*\\\\)[A-Za-z0-9_][A-Za-z0-9_./-]*$",
+      "maxLength": 200
+    },
+    "setting": {
+      "type": "object",
+      "required": ["id", "type", "default", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
+        "type": { "enum": ["bool", "int", "choice"] },
+        "default": { "type": ["boolean", "integer", "string"] },
+        "min": { "type": "integer" },
+        "max": { "type": "integer" },
+        "choices": { "type": "array", "items": { "type": "string" }, "minItems": 2 },
+        "name": { "$ref": "#/$defs/localized" },
+        "description": { "$ref": "#/$defs/localized" }
+      }
+    }
+  }
+}
+```
+
+The C++ validator implements exactly this schema by hand (no schema-engine dependency) and reports every error with
+the JSON pointer and the offending value (`mod.json /dependencies/foo: "1.x" is not a version range`); a CI test
+validates the sample manifests and a set of bad manifests against the published schema with a standard validator,
+so code and schema cannot drift apart. Mod settings are chosen when a new game starts and are fixed for that game
+(they may change simulation results).
+
+## 9. Saves, determinism checks, errors
+
+### 9.1 Sidecar
+
+`OPENA4.JSON` (save module, today version 1 with a placeholder `mods` array) moves to **version 2** with a migration
+step from 1:
+
+```json
+{
+  "format": "openA4-save", "version": 2, "release": "0.8.0", "vanilla": false,
+  "options": { "tweak.bank_always_open": true },
+  "rules_hash": "sha256:…",
+  "mods": [
+    { "id": "monthly_subsidy", "version": "1.0.0", "package": "sha256:…", "api": "1.0",
+      "settings": { "amount": 50000 }, "storage": { "paid_months": 3 }, "rng": "…", "suspended": null }
+  ]
+}
+```
+
+- **Original files are written exactly as without mods.** Rule ranges (section 7) guarantee every value fits the
+  original's fields, so a save made with mods loads in DOSBox; the original then plays it with its own rules (ADR
+  0006). Mods with `remake_only` mark the save "remake only" in the sidecar and in the load list.
+- **Loading** compares the sidecar's mod list with the installed mods: missing mod, other version, other package hash
+  → a dialog lists the differences (load anyway / cancel). A missing mod's record is kept and written back unchanged
+  (like unknown keys today), so loading with a mod temporarily removed does not destroy its data. A different version
+  calls `game.migrate`. The effective rules hash is recomputed; a mismatch is shown as a warning.
+- Saves made with no options and no mods keep `"vanilla": true` and an empty `mods` array, as today.
+
+### 9.2 Determinism checks (tool and tests)
+
+`openA4-cli mod check <mod> --save <slot> --ticks N` runs the save with the mod twice and once with a save/load in the
+middle and compares state hashes after every in-game hour; a difference names the first hour and the differing
+fields. Mod authors run it before publishing; the sample mods run it in CI (with synthetic test saves, no game data).
+
+### 9.3 Error handling and logging (ADR 0003)
+
+- **Log modules:** `mods` (manager, resolver, packages), `mods.lua` (runtime), `mods.<id>` per mod (its `print` and
+  `oa4.log` output, its errors), so `--log-module mods.monthly_subsidy=trace` works without rebuild.
+- **Every mod error logs where and with which values:** mod id and version, hook name, game date and tick, the hook's
+  arguments, the Lua traceback (`luaL_traceback`), and for budget/memory aborts the counters. Load-time errors log the
+  package path, the file inside it and the JSON pointer/value.
+- **Breadcrumbs:** every hook call runs inside `LOG_SCOPE("mod_hook", mod_id, hook)`; a crash during a hook shows the
+  mod and hook in the crash report. The crash report's game-state summary and the support bundle list active mods
+  with versions and package hashes.
+- **Transactions:** effects of an event handler are buffered and applied only when the handler returns without error;
+  a failing handler has no effect. A failing filter returns its input value (the chain continues). Both are
+  deterministic, because the errors are.
+- **Suspension policy** (D5): after 3 errors in a session, or at once on a budget or memory abort, the mod is
+  suspended for the rest of the game: its hooks are skipped, a message box in the original style tells the player,
+  and the sidecar records the suspension date so a reload reproduces the same course. The game itself never stops
+  because of a mod.
+- Messages to the player are short and translated (de/en); details go to the log and the browser's detail view.
+
+## 10. Open decisions for the owner
+
+| # | Question | Options | Recommendation |
+|---|---|---|---|
+| D1 | Lua states | (a) one state per mod and context; (b) one shared state with an environment per mod | **(a)**: isolation, per-mod memory/budget accounting, a broken mod cannot touch others; costs some hundred KB per mod |
+| D2 | Which quirk fixes the Extras menu shows (ADR 0008: only on request) | (a) all `fix.*` options individually; (b) one "fix original bugs" switch with a details list; (c) only owner-selected ones, rest via data mods | **(b) + (a)**: a master switch plus an expandable list; everything implemented in M8.1 but hidden until you approve each group |
+| D3 | When the mod set may change | (a) global, any time; (b) fixed per game; (c) game-affecting content (rules, maps, sim scripts, mod settings) fixed per game, cosmetic content (pictures, sounds, texts, ui scripts) global | **(c)**: reproducible games, and players can still swap graphics on an old save |
+| D4 | Online mod index | (a) in M8; (b) after 1.0; (c) never | **(b)**: M8 is local only (mods folder + "open folder"). Later: opt-in static `index.json` (id, versions, URL, SHA-256, size, api, license), only on the player's click, hashes checked, index signed with a key built into the game; needs an HTTP library, hosting and a moderation rule against game data |
+| D5 | Mod error policy | (a) suspend at first error; (b) suspend after N errors; (c) stop the game | **(b) N = 3**, budget/memory aborts suspend at once; game always continues |
+| D6 | Replacement art | (a) indexed PNG, original size and palette; (b) also larger/true-colour art | **(a) in M8**; (b) needs renderer changes and is incompatible with the pixel-exact Classic mode; revisit after 1.0 |
+| D7 | New content records (vehicle models, buildings, news events beyond the original tables) | (a) values only; (b) new records, saves "remake only" | **(a) in M8**; (b) as a later milestone with its own design (sidecar tables, UI lists) |
+| D8 | Lua script licence vs AGPL (ADR 0017) | (a) say nothing; (b) state that the mod API is an interface and mods (scripts + data) may use any licence; (c) require AGPL-compatible licences | **(b)**, written into `docs/modding/` and the contributor docs; needs your decision as licence holder |
+| D9 | Lua version | (a) 5.4 (ADR 0002); (b) 5.5 (released Dec 2025) | **(a)**: sol2 and vcpkg support are proven for 5.4; re-check after 1.0 |
+| D10 | Zip reader | (a) miniz (small, MIT); (b) libzip; (c) minizip-ng | **(a)**: read-only use, one small dependency, via vcpkg |
+| D11 | Sample mods' themes | e.g. data: "cheaper buses" (rule patch + own texts); Lua: "monthly subsidy" (pays a set amount on the 1st when cash is low, message box, setting for the amount) | as proposed; also good first content for `docs/modding/` |
+
+## 11. Sources
+
+- Lua versions and releases: <https://lua.org/versions.html>
+- Lua 5.4 `lstate.c` (`luai_makeseed`): <https://github.com/lua/lua/blob/v5.4.7/lstate.c>; seed override discussion:
+  <https://lua-users.org/lists/lua-l/2020-03/msg00073.html>
+- sol2 safety and exceptions: <https://sol2.readthedocs.io/en/latest/safety.html>,
+  <https://sol2.readthedocs.io/en/latest/exceptions.html>
+- OpenTTD script save/load: <https://wiki.openttd.org/en/Development/Script/Save%20and%20Load>; GameScript save
+  chunk compatibility: <https://docs.openttd.org/source/dc/d14/game__sl__compat_8h_source>; online content service
+  (BaNaNaS): <https://wiki.openttd.org/en/Manual/Online%20content>,
+  <https://docs.openttd.org/source/dd/db9/network__content_8cpp_source.html>
+- OpenRCT2 scripting: <https://sources.debian.org/src/openrct2/0.4.32%2Bds-1/distribution/scripting.md>
+- OpenMW Lua: <https://sources.debian.org/src/openmw/0.50.0-1/docs/source/reference/lua-scripting/overview.rst>,
+  <https://sources.debian.org/src/openmw/0.50.0-1/docs/source/reference/lua-scripting/engine_handlers.rst>
+- Factorio mod structure and dependencies: <https://lua-api.factorio.com/latest/auxiliary/mod-structure.html>

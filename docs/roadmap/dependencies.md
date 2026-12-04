@@ -1,7 +1,7 @@
 # Dependency map and parallel tracks
 
 What can run at the same time. Milestones and their exit criteria: [`../plan.md`](../plan.md) section 7; packages:
-`m0-m1.md`, `m2.md`, `m3.md`. Updated whenever a package starts or finishes.
+`m0-m1.md`, `m2.md`, `m3.md`, [`m8.md`](m8.md). Updated whenever a package starts or finishes.
 
 ## Principle
 
@@ -75,5 +75,6 @@ flowchart LR
 | M5 save/load (all maps round-trip byte-identical) | done; remake saves load in the original (DOSBox, verified) |
 | M6 C++ transport simulation | done (save wiring done); lock-step check vs the original running |
 | M7 C++ city/market | running |
-| M8 mods, M9 editor, M10 release | later |
+| M8 mods | **planned**: packages [`m8.md`](m8.md), design [`../design/mod-api.md`](../design/mod-api.md) (owner decisions D1–D11 open); M8.1 rule catalogue and M8.3 manifest validator can start in parallel with M7, hook dispatch (M8.8) waits for a stable M6/M7 tick |
+| M9 editor, M10 release | later |
 | Website | owner chooses among mockup variations B1–B4 (local) |
