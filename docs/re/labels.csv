@@ -257,7 +257,7 @@ address,name,comment
 6a1a:74dc,text_buffer,far segment; UI text buffer (formatted window text)
 6a1a:5d5a,message_text,far segment; prepared message text
 4390:1630,vehicle_follow_track,image 0x34F30; path follower: next cell/level/direction; 0 ok; -1 dead end; -2 portal; -3/-4 blocked; -5 crossing ahead (look-ahead)
-4390:000c,station_stat_add,image 0x3390C; adds to a big-endian u16 station statistic (AS/SB offsets 4/6/8/10; saturates at 30000)
+4390:000c,station_stat_add,image 0x3390C; adds to a big-endian u16 station statistic (AS/SB offsets 4/6/8/10; saturates at 30000); growth budget at field 4 capped 30000 (spec city-and-market 1.1)
 4390:13b4,cell_visible_in_view,image 0x34CB4; tests whether a cell is visible in the map view (UI only)
 1177:30e4,vehicle_reverse,image 0x04854; reverses car order and directions; toggles flag bit 4
 1177:355e,road_can_enter,image 0x04CCE; road check for buses: may the vehicle enter the neighbour cell
@@ -271,8 +271,8 @@ address,name,comment
 1f6e:1444,station_at_cell,image 0x10B24; AS station whose track cells contain a car
 1f6e:1560,busstop_at_cell,image 0x10C40; SB bus stop at a cell
 1b60:02ae,freight_exchange,image 0x0B8AE; takes or delivers freight stock around a station; square spiral radius 18
-1b60:0438,cell_stock_change,image 0x0BA38; changes the material stock of one yard cell (DR sprites 0xFB-0xFE)
-1b60:0046,subsidiary_material_output,image 0x0B646; subsidiary puts material stock next to a factory
+1b60:0438,material_pile,image 0x0BA38; changes the material pile of one yard cell (DR sprites 0xFB-0xFE)
+1b60:0046,factory_produce_one,image 0x0B646; factory puts material piles next to itself (1.8)
 3465:04f4,bus_price,image 0x24B44; bus purchase price
 42b4:0890,vehicle_place_fee,image 0x333D0; fee for placing or removing a vehicle
 2282:17a6,construction_price,image 0x13FC6; price shown and charged for a construction action (build plus land)
@@ -281,3 +281,53 @@ address,name,comment
 7448:0186,model_capacity,DS:0x01C6 u8 per model id: passengers per car
 7448:003a,model_speed_delay,DS:0x007A u8 per model id: speed delay 0-2
 7448:4ac4,fare_distance_table,DS:0x4B04 u8[25]: distance factor table 1 20 30 ... 255
+1bba:24ca,tower_start,image 0x0E06A; start a growing office tower on a cell; 2 RNG draws; sets MA target height
+1bba:25a0,tower_remove,image 0x0E140; clears an unprotected tower cell (MA bit 3 clear)
+1bba:244c,growth_choose_type,image 0x0DFEC; picks a building type from growth level n; tables DS:0x3990/0x3998; up to 10 rounds of 2 draws
+1bba:22fa,growth_material_check,image 0x0DE9A; dry run for 1 material unit within 16 rings then consumes the building cost
+1bba:0558,city_block_update,image 0x0C0F8; recomputes the nibble statistics c0..c5 of one 8x8 block
+1bba:075e,landclass_update,image 0x0C2FE; land class 0..3 of the 64 cells of a block into MR bits 10-11
+1bba:07fe,landclass_score,image 0x0C39E; neighbourhood score S of one cell for the land class
+1bba:0452,track_stats,image 0x0BFF2; track length DS:0x16A8 and tunnel/bridge counters from DR and DC
+1bba:0a3a,subsidiary_turnover,image 0x0C5DA; yearly turnover of a subsidiary from sprite category block nibbles city size and economy index
+1bba:135e,subsidiary_turnover_tower,image 0x0CEFE; monthly turnover variant for categories 11 and 20
+4178:0178,tower_storey_step,image 0x318F8; adds one tower storey when 6 material units are available within 32 rings
+4178:024c,scan_index_to_cell,image 0x319CC; maps a scan index 0..16383 to a scrambled map cell
+4178:000c,stage_b8_grow,image 0x3178C; odd hours: advances the growth stage of sprite 0xB8 cells in MR bits 14-15
+1b60:0002,factory_production,image 0x0B602; odd hours 9-19: factories deposit material piles
+1b60:02ec,material_ring,image 0x0B8EC; square spiral over rings around a cell that deposits or takes material units
+1b60:03aa,material_cell,image 0x0B9AA; moves up to 4 material units on one cell
+2142:0a06,land_class_price,image 0x11E26; price class 1..15 of a cell from landclass and block nibbles
+2142:0b6c,land_price,image 0x11F8C; land price of a w x h area; at most 3 x 100 units
+2142:11f4,subsidiary_value,image 0x12614; value of a subsidiary from category turnover economy index and previous counter
+2142:079e,cell_free,image 0x11BBE; construction occupancy test of a cell column; quirk depends on underground view
+1177:28da,subsidiary_free,image 0x0404A; removes a subsidiary entry and clears MA bit 3 for towers
+2696:0002,stock_history_shift,image 0x16962; Saturday 0:00 shifts the 13 weekly prices
+2696:0602,stock_broker_event,image 0x16F62; Tuesday 10:00 broker message or news 9; one draw in calm trends
+2696:06d2,stock_averages,image 0x17032; average price and average base price of the 36 companies
+2696:058a,stock_reinit_unused,image 0x16EEA; re-initialises stock prices; no caller
+518d:0062,raider_trade,image 0x41932; weekly: outside holder of A-IV shares trades with the market volume by phase
+518d:0002,takeover_check,image 0x418D2; weekly: outside holder above half of the A-IV shares triggers news 0x17 game over
+518d:0f24,stock_buy,image 0x427F4; buys shares; fee 1 percent; majority news 8
+518d:11ee,stock_sell,image 0x42ABE; sells shares; booked fee 35 percent not paid
+4d31:06ac,news_variant,image 0x3D9BC; picks a sibling news id with one draw for some ids
+4d31:0692,news_schedule,image 0x3D9A2; sets the follow-up countdown of a news id
+4d31:04c8,news_effect_end,image 0x3D7D8; countdown end handler of an event effect; no RNG
+4d31:045e,news_effect_tick,image 0x3D76E; weekly effect tick for events 7 and 10
+4d31:03da,phase_apply,image 0x3D6EA; applies the phase operation of a news event to the economy phase
+4d31:0004,aiv_price_news,image 0x3D314; moves the A-IV share price by the price operation of a news event
+4d31:020a,news_mask,image 0x3D51A; builds the random news mask from phase and season
+4d31:0278,news_candidates,image 0x3D588; lists unused pool records matching the mask
+4d31:12b6,news_pool_fire,image 0x3E5C6; fires a pool record and sets its cooldown
+4d31:1408,news_pick_g1,image 0x3E718; random news pick group 1; max 1 active
+4d31:1472,news_pick_g2,image 0x3E782; random news pick group 2; max 6 active
+4d31:14da,news_pick_g3,image 0x3E7EA; random news pick group 3; max 3 active
+4d31:1542,news_weekly_random,image 0x3E852; Monday 0:00 random news by wealth level
+7448:394e,growth_index,DS:0x398E u16 0..100 growth site slot of town_growth_tick; not saved
+7448:1ee6,base_dat_ptr,DS:0x1F26 far pointer to the BASE.DAT buffer; stock routines wrongly read it as the base price array
+7448:1684,stock_ref_index,DS:0x16C4 reference economy index; written only by the loader
+7448:1668,track_length,DS:0x16A8 track length from track_stats; drives the second milestone machine
+6a1a:4818,city_block_nibbles,256 bytes one per 8x8 block: c1<<4|c0; derived not saved
+6a1a:4918,city_block_nibbles,256 bytes one per 8x8 block: c5<<4|c4; derived not saved
+6a1a:4a18,city_block_nibbles,256 bytes one per 8x8 block: c3<<4|c2; derived not saved
+5c31:d728,aiv_outside_holder,u16 outside holder of A-IV shares; above half of the shares means takeover loss
