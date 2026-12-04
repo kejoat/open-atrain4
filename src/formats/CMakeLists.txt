@@ -3,12 +3,15 @@ openA4_add_module(formats
     SOURCES
         src/byte_source.cpp
         src/disc_image.cpp
+        src/font.cpp
         src/disc_readers.cpp
         src/iso9660.cpp
         src/indexed_image.cpp
         src/lbm.cpp
         src/palette.cpp
         src/png.cpp
+        src/sprites.cpp
+        src/texts.cpp
         src/voc.cpp
         src/wav.cpp
     DEPS oa4::core)

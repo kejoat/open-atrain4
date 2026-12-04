@@ -74,6 +74,10 @@ text field := any bytes except ',' up to the next comma (may start with a space)
   commas**. CR is skipped; an unknown type letter is ignored and parsing resumes with the next byte *(code)*.
 - A record ends at the next `@` (or end of file, 0xFFFF). Empty windows (`@003,000,000,`) exist: 16 in the German file
   (ids 3, 4, 12, 25, 26, 61..69, 94, 95) *(data)*.
+- Two deviations in the German file, found by the C++ reader (`read_a4fmt`) *(data)*: the last number of the `I` line
+  in window 47 has no trailing comma (`...,148,000,102`), and one `0` line in window 83 has a 2-digit first number
+  (`0,80,011,,`; the original's positional reader takes garbage from it). The reader accepts the first and keeps the
+  second as an unknown record with the reason; everything else in all 96 windows (80 non-empty) parses as described.
 - `WWW,HHH` are the window size in pixels on the 640x480 screen (typical 272x230 = file dialogs; 560x316 and 560x352 =
   big windows; 144x96 = small info menu). All other coordinates are pixels **relative to the window's top-left corner**
   *(code)*.

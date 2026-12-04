@@ -43,7 +43,7 @@ header as `.256` files) and copied to the screen without a transparent colour (`
 
 | Routine | Font | Cell height | Text pixel | Background pixel |
 |---|---|---|---|---|
-| `2965:418f` | 16-pixel | given (13 + font flag: 14 for L) | text colour | index 11 |
+| `2965:418f` | 16-pixel | given (13 + font flag: 14 for L); all 16 glyph rows are expanded, but only the top 13/14 are copied to the screen | text colour | index 11 |
 | `2965:42cf` | 16-pixel | given | index 0 (black) | text colour (the colour argument) |
 | `2965:46ad` | 8-pixel | 8 | text colour | index 11 |
 
@@ -63,3 +63,10 @@ String drawers (each character advances the pen to the right; a character below 
 - Meaning of codes 0x80–0x9F in the 16-pixel fonts (check against `A4.FMT` and the strings in the EXE).
 - Whether index 11 and 12 are the same colour in every palette (they are in all 24 map banks).
 - Verify a rendered string against a DOSBox capture (M2.9).
+
+## Reader check *(data)*
+
+The C++ reader (`src/formats/font.cpp`) loads all four fonts of the German game folder. A glyph cell is always 8
+pixels wide and opaque; with the 6-pixel advance of `ASC08S` the next cell overwrites the two right columns of the
+previous one (the viewer draws it that way; on the real glyphs those columns are empty *(data)*, not verified against a
+capture).
