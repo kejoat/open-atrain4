@@ -22,6 +22,7 @@ enum class EventKind : std::uint8_t {
     season_changed,  // a = new season
     game_won,
     game_lost,
+    transport_news,  // a = news id (3 = blocked vehicle at 8:00, transport.md 4.7), b = vehicle slot
 };
 
 struct Event {

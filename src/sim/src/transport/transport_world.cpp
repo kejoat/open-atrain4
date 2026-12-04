@@ -1,0 +1,21 @@
+#include "oa4/sim/transport/transport_world.hpp"
+
+#include "oa4/sim/transport/movement.hpp"
+
+namespace oa4::sim::transport {
+
+void TransportWorld::on_daily_start(GameState& state) {
+    daily_reset(*net_);
+    next_->on_daily_start(state);
+}
+
+void TransportWorld::on_month_start(GameState& state) {
+    monthly_reset(*net_);
+    next_->on_month_start(state);
+}
+
+void TransportWorld::on_vehicle_step(GameState& state, unsigned slot) {
+    vehicle_step(*net_, state, slot);
+}
+
+}  // namespace oa4::sim::transport

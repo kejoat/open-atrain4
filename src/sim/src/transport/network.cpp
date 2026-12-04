@@ -1,0 +1,173 @@
+#include "oa4/sim/transport/network.hpp"
+
+#include <algorithm>
+
+#include "oa4/core/log.hpp"
+
+namespace oa4::sim::transport {
+namespace {
+
+bool check_size(const char* name, std::size_t actual, std::size_t expected) {
+    if (actual != expected) {
+        OA4_LOG_ERROR("transport", "Network: {} has {} bytes, expected {}", name, actual, expected);
+        return false;
+    }
+    return true;
+}
+
+std::uint16_t le16(std::span<const std::uint8_t> b, std::size_t at) {
+    return static_cast<std::uint16_t>(b[at] | (b[at + 1] << 8U));
+}
+
+void put16(std::span<std::uint8_t> b, std::size_t at, std::uint16_t v) {
+    b[at] = static_cast<std::uint8_t>(v & 0xFFU);
+    b[at + 1] = static_cast<std::uint8_t>(v >> 8U);
+}
+
+}  // namespace
+
+Vehicle Vehicle::from_bytes(std::span<const std::uint8_t, kVehicleBytes> b) {
+    Vehicle v;
+    v.flags = b[0x00];
+    v.model = b[0x01];
+    for (std::size_t j = 0; j < kCarsMax; ++j) {
+        v.cars[j] = {.x = b[0x02 + 3 * j], .y = b[0x03 + 3 * j], .level = b[0x04 + 3 * j]};
+    }
+    std::copy_n(b.begin() + 0x11, v.dirs.size(), v.dirs.begin());
+    v.cars_n = b[0x17];
+    v.load = b[0x18];
+    v.countdown = b[0x19];
+    v.last_x = b[0x1A];
+    v.last_y = b[0x1B];
+    v.state = b[0x1C];
+    v.speed_delay = b[0x1D];
+    v.speed_countdown = b[0x1E];
+    v.income_today = le16(b, 0x1F);
+    v.cost_today = le16(b, 0x21);
+    v.month_mask = le16(b, 0x23);
+    v.diagram_link = b[0x25];
+    v.diagram_id = b[0x26];
+    std::copy_n(b.begin() + 0x27, kCarsMax, v.sprite_codes.begin());
+    v.station = b[0x2C];
+    v.run_counter = b[0x2D];
+    std::copy_n(b.begin() + 0x2E, v.name.size(), v.name.begin());
+    return v;
+}
+
+std::array<std::uint8_t, kVehicleBytes> Vehicle::to_bytes() const {
+    std::array<std::uint8_t, kVehicleBytes> b{};
+    b[0x00] = flags;
+    b[0x01] = model;
+    for (std::size_t j = 0; j < kCarsMax; ++j) {
+        b[0x02 + 3 * j] = cars[j].x;
+        b[0x03 + 3 * j] = cars[j].y;
+        b[0x04 + 3 * j] = cars[j].level;
+    }
+    std::ranges::copy(dirs, b.begin() + 0x11);
+    b[0x17] = cars_n;
+    b[0x18] = load;
+    b[0x19] = countdown;
+    b[0x1A] = last_x;
+    b[0x1B] = last_y;
+    b[0x1C] = state;
+    b[0x1D] = speed_delay;
+    b[0x1E] = speed_countdown;
+    put16(b, 0x1F, income_today);
+    put16(b, 0x21, cost_today);
+    put16(b, 0x23, month_mask);
+    b[0x25] = diagram_link;
+    b[0x26] = diagram_id;
+    std::ranges::copy(sprite_codes, b.begin() + 0x27);
+    b[0x2C] = station;
+    b[0x2D] = run_counter;
+    std::ranges::copy(name, b.begin() + 0x2E);
+    return b;
+}
+
+unsigned Vehicle::n() const noexcept {
+    return std::clamp<unsigned>(cars_n, 1U, kCarsMax);
+}
+
+std::uint8_t StopTable::byte(std::size_t i, std::size_t off) const {
+    return bytes_.at(i * stride_ + off);
+}
+
+void StopTable::set_byte(std::size_t i, std::size_t off, std::uint8_t v) {
+    bytes_.at(i * stride_ + off) = v;
+}
+
+std::uint16_t StopTable::stat(std::size_t i, std::size_t k) const {
+    return static_cast<std::uint16_t>((byte(i, k) << 8U) | byte(i, k + 1));
+}
+
+void StopTable::set_stat(std::size_t i, std::size_t k, std::uint16_t v) {
+    set_byte(i, k, static_cast<std::uint8_t>(v >> 8U));
+    set_byte(i, k + 1, static_cast<std::uint8_t>(v & 0xFFU));
+}
+
+void StopTable::add_stat(std::size_t i, std::size_t k, std::uint32_t v) {
+    const std::uint32_t sum = stat(i, k) + v;
+    set_stat(i, k, static_cast<std::uint16_t>(std::min<std::uint32_t>(sum, kStatMax)));
+}
+
+bool Network::load_records(std::span<const std::uint8_t> at, std::span<const std::uint8_t> as,
+                           std::span<const std::uint8_t> sb, std::span<const std::uint8_t> ap_file,
+                           std::span<const std::uint8_t> pb_file) {
+    if (!check_size("AT", at.size(), kSlots * kVehicleBytes) || !check_size("AS", as.size(), stations.raw().size()) ||
+        !check_size("SB", sb.size(), bus_stops.raw().size()) || !check_size("AP", ap_file.size(), ap.size()) ||
+        !check_size("PB", pb_file.size(), pb.size())) {
+        return false;
+    }
+    for (std::size_t s = 0; s < kSlots; ++s) {
+        vehicles[s] = Vehicle::from_bytes(at.subspan(s * kVehicleBytes).first<kVehicleBytes>());
+    }
+    std::ranges::copy(as, stations.raw().begin());
+    std::ranges::copy(sb, bus_stops.raw().begin());
+    ap.assign(ap_file.begin(), ap_file.end());
+    pb.assign(pb_file.begin(), pb_file.end());
+    return true;
+}
+
+std::vector<std::uint8_t> Network::at_bytes() const {
+    std::vector<std::uint8_t> out;
+    out.reserve(kSlots * kVehicleBytes);
+    for (const Vehicle& v : vehicles) {
+        const auto b = v.to_bytes();
+        out.insert(out.end(), b.begin(), b.end());
+    }
+    return out;
+}
+
+std::uint8_t Network::far_byte(std::uint32_t off) const {
+    const auto in = [off](std::uint32_t base, std::size_t size) { return off >= base && off - base < size; };
+    if (in(kFarSb, bus_stops.raw().size())) {
+        return bus_stops.raw()[off - kFarSb];
+    }
+    if (in(kFarPb, pb.size())) {
+        return pb[off - kFarPb];
+    }
+    if (in(kFarDb, map.db.size())) {
+        return map.db[off - kFarDb];
+    }
+    if (in(kFarDc, 2 * map.dc.size())) {
+        const std::uint16_t w = map.dc[(off - kFarDc) / 2];
+        return static_cast<std::uint8_t>(((off - kFarDc) % 2 == 0) ? (w & 0xFFU) : (w >> 8U));
+    }
+    if (in(kFarDr, map.dr.size())) {
+        return map.dr[off - kFarDr];
+    }
+    if (in(kFarAp, ap.size())) {
+        return ap[off - kFarAp];
+    }
+    if (in(kFarAs, stations.raw().size())) {
+        return stations.raw()[off - kFarAs];
+    }
+    if (in(kFarAt, kSlots * kVehicleBytes)) {
+        const std::uint32_t rel = off - kFarAt;
+        return vehicles[rel / kVehicleBytes].to_bytes()[rel % kVehicleBytes];
+    }
+    OA4_LOG_WARN("transport", "far_byte: 5c31:{:04X} is not modelled (outside the transport buffers), reading 0", off);
+    return 0;
+}
+
+}  // namespace oa4::sim::transport
