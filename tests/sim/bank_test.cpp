@@ -250,7 +250,7 @@ TEST_CASE("a loan taken on 29 February is never repaid", "[sim][bank]") {
 
     Events ev;
     const std::int32_t cash = s.cash;
-    for (const auto [month, day] : {std::pair{2U, 28U}, std::pair{3U, 1U}, std::pair{3U, 29U}}) {
+    for (const auto& [month, day] : {std::pair{2U, 28U}, std::pair{3U, 1U}, std::pair{3U, 29U}}) {
         s.year = 5;
         s.month = static_cast<std::uint16_t>(month);
         s.day = static_cast<std::uint16_t>(day);
