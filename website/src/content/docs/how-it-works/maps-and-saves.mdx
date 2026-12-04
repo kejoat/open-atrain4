@@ -20,12 +20,15 @@ The CD keeps its ten maps on the disc; the saves are written to the game folder 
 | --- | --- | --- |
 | `AV.DAT` | 7,168 bytes | game variables: date, map name, money, balance sheet (see below) |
 | `MB.DAT` | 16,384 | 128 × 128 grid: ground or building type per tile (this is what the satellite map shows) |
-| `MH.DAT` | 16,384 | 128 × 128: terrain height and water <Status kind="hypothesis" /> |
-| `MA.DAT` | 16,384 | 128 × 128: scattered objects <Status kind="hypothesis" /> |
-| `MR.DAT` | 32,768 | 128 × 128 × 2 bytes: rail and road network (low byte), zones (high byte) <Status kind="hypothesis" /> |
-| `AP`, `AS`, `AT`, `DB`, `DC`, `DR`, `PB`, `SB.DAT` | 700 – 12,288 | not decoded yet: probably vehicles, schedules, stations, subsidiaries, shares |
+| `MH.DAT` | 16,384 | 128 × 128: height of each tile corner (bits 2–5 = level, 3 = normal ground) and water/animation bits; stored row by row (`y × 128 + x`) <Status kind="verified" /> |
+| `MA.DAT` | 16,384 | 128 × 128: storeys and roof state of office towers <Status kind="verified" /> |
+| `MR.DAT` | 32,768 | 128 × 128 × 2 bytes: rail/road entry (bits 0–9) and extra bits of the tile type <Status kind="verified" /> |
+| `DB`, `DR` | 8,192 / 12,288 | the map's own catalogue: which sprite each tile type (16 levels) and each rail/road entry (12 levels) uses <Status kind="verified" /> |
+| `AP`, `AS`, `AT`, `DC`, `PB`, `SB.DAT` | 700 – 3,600 | not decoded yet: probably vehicles, schedules, stations, subsidiaries, shares |
 
 <MapLayers />
+
+How these layers become the picture is described under [graphics](/open-atrain4/how-it-works/graphics/#how-the-map-view-is-built).
 
 ## Inside `AV.DAT`
 

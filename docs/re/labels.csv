@@ -79,11 +79,11 @@ address,name,comment
 28ad:0560,text8_draw,image 0x19030; draws a string with the 8-pixel font, advance 9 (L) / 6 (S), space 4 / 3
 28ad:0150,number_draw,image 0x18C20; right-aligned number with the 16-pixel fonts
 2f8a:1bcb,image_blit,copies an image with a .256-style header to the screen (opaque)
-2965:4b3d,sprite_draw,image 0x1E18D; map sprite id from T0n.X32 via TILE.DAT at y + offset[id]
+2965:4b3d,blit_sprite_clipped,image 0x1E18D; map sprite id from T0n.X32 via TILE.DAT at y + offset[id]; index 0 transparent
 2965:4ceb,sprite_draw_half,image 0x1E33B; half-size map sprite
-152e:2066,map_cell_draw,image 0x07346; draws one map sprite incl. animation frames and the half-size view
+152e:2066,map_blit_sprite,image 0x07346; special ids (water frames from MH bits 6-7) and mirroring via TV.DAT then blit
 152e:2728,sprite_shrink_half,image 0x07A08; builds the half-size sprite (rules in docs/spec/formats/sprites.md)
-31c9:1996,sprite_copy_mirrored,image 0x23626; copies a sprite mirrored left-right into a buffer
+31c9:1996,sprite_mirror_copy,image 0x23626; copies a sprite mirrored left-right into a buffer (TV.DAT ids)
 1822:02a4,fmt_load_index,image 0x084C4; loads A4.FMT and builds the 96-entry record offset table (DS:0x6454) and width/4 and height/4 tables
 1822:0376,fmt_draw_window,image 0x08596; draws a window from its A4.FMT record (frame, record types, hit boxes)
 1822:10e8,fmt_getc,reads one byte of the current A4.FMT record (read pointer DS:0xDE76)
@@ -100,18 +100,18 @@ address,name,comment
 4917:0a60,map_save,writes the same files of a save folder
 1f6e:02b4,cell_type,cell type = MB + 2 bits of MR (mirrored when the view is rotated)
 1f6e:0294,cell_sprite_at_level,DB.DAT sprite id of a cell at a level
-1f6e:0536,cell_track_sprite_at_level,DR.DAT sprite id of a cell's track/road entry at a level (levels 0-11)
+1f6e:0536,map_get_dr_sprite,DR.DAT sprite id of a cell track/road entry at a level (levels 0-11)
 1f6e:0566,cell_track_entry,MR.DAT bits 0-9 of a cell
-1f6e:1c2e,cell_height,MH.DAT value of a cell (stored transposed)
-31c9:0008,cell_corner_heights,the four corner heights of a cell
-152e:0330,map_window_draw,image 0x05610; loops over the visible cells of a map window (rows top to bottom)
-152e:057c,map_cell_draw_levels,image 0x0585C; draws one cell level by level (terrain, type and track sprites)
-152e:1cfe,map_sprite_draw_clipped,image 0x06FDE; draws one sprite of a cell with special cases and window clipping
-31c9:014a,terrain_draw,draws the ground surface/side walls of a cell from its corner heights (full size)
-31c9:06f0,terrain_draw_half,the same for the half-size view
-152e:2a00,sprite_variant,replaces ids 0xA8-0xBF and 0x30-0x32 by a variant from the cell's surroundings
-152e:2bb0,sprite_variant_neighbours,variant by neighbour cells (fields/roads), rules open
-152e:2b36,sprite_variant_level,variant by position and level, rules open
+1f6e:1c2e,map_get_mh,MH.DAT value of cell (y x) at y*128+x (not transposed); 180 degree view mirrors
+31c9:0008,map_corner_heights,four corner heights (top left right bottom = MH&0x3F of neighbours) and lowest corner level
+152e:0330,map_view_redraw_rect,image 0x05610; redraws a screen rectangle of a map window (rows top to bottom; maps.md)
+152e:057c,map_draw_cell,image 0x0585C; one cell level by level 0..15: terrain part then sprite part (maps.md)
+152e:1cfe,map_draw_cell_sprite,image 0x06FDE; sprite filter (soil/water/level rules) then variant then map_blit_sprite
+31c9:014a,terrain_draw_full,terrain of a cell from 4 corner heights (full size; MT.X32 masks and wall rectangles)
+31c9:06f0,terrain_draw_half_size,the same for the half-size view (MT.X16; details open)
+152e:2a00,map_sprite_variant,replaces ids 0xA8-0xBF and 0x30-0x32 by scatter or multi-cell building sprite from the view position
+152e:2bb0,map_variant_scatter,scatter variants (kinds 1 6 10 11 0x1E) from h = ((y&3)+1)*x/3 + (18y+(y&x))/7
+152e:2b36,map_variant_building,multi-cell building: footprint table DS:0x3714 and sprite words DS:0x355C by position and level
 1177:2a26,fiscal_month_column,image 0x04196; column 0..11 of the current month in the balance-sheet series (April = 11)
 1177:2a3e,fiscal_month_number,image 0x041AE; fiscal month number 1..12 (April = 1)
 1177:2a52,balance_sheet_update,"image 0x041C2; daily balance sheet: revenue, expenses, AKTIVA, taxes, VERBINDLICH, KAPITAL, min-cash tracker"
@@ -151,3 +151,23 @@ address,name,comment
 7448:251a,suppress_annual_report,DS:0x255A byte; set only while a new game is initialised
 6a1a:61be,year_overflow_flag,far segment; bit 0 set when year 999 rolls over; check_game_end loses
 5c31:de84,economy_phase,far segment; economy phase 0..5 set by news events
+31c9:0104,terrain_draw_cell,per-cell terrain call: slope masks plus walls for both halves
+31c9:0ce8,terrain_colours,colours of left/right surface and wall from the corner pattern (tables DS:0x4556 DS:0x462E)
+31c9:00b8,terrain_set_clip,sets the terrain clip rectangle (x rounded to 8 pixels)
+31c9:1016,terrain_clip_rects,clips a terrain half against the clip rectangle (and the overlay rectangle)
+2f1f:0002,terrain_draw_half_cell,draws one half (16 px) of a cell: slope mask recoloured plus wall rectangle
+2965:3c49,fill_rect,filled rectangle (terrain walls)
+31c9:13be,sprite_recolour,vehicle recolouring: pixels 0x10-0x13 and 0xEC-0xEF from tables DS:0x4680 DS:0x46B0 (details open)
+1f6e:1ce0,map_get_ma,MA.DAT value of cell (y x) at y*128+x: office tower storeys (bits 0-2) and roof state
+1f6e:0b88,vehicle_at_cell,vehicle sprite of a cell and level from the 52 vehicle records at 5c31:8A18
+7448:01be,tower_storey_table,DS:0x01FE office tower storeys: 9 bytes per id 0x96-0xA7 (variant flag + 8 storey sprites)
+7448:32e8,tower_roof_growing,DS:0x3328 roof sprite words while the tower is still growing
+7448:330c,tower_roof_done,DS:0x334C roof sprite words of a finished tower
+7448:1cf2,track_kind,DS:0x1D32 signed byte per DR entry: track kind k
+7448:3334,track_kind_sprite_flag,DS:0x3374 per track kind: 1 = draw sprite part after terrain
+7448:3342,terrain_special_ids,DS:0x3382 14 sprite ids that get terrain even on flat cells
+7448:44e4,terrain_shape,DS:0x4524 5x5 word table: mask number in MT.X32 from corner height differences
+7448:43de,terrain_shape_height,DS:0x441E surface height per mask number
+7448:449c,terrain_shape_yoff,DS:0x44DC y offset per mask number
+7448:45ee,terrain_slope_index,DS:0x462E slope colour index per corner pattern
+7448:4516,terrain_slope_colour,DS:0x4556 slope colour table by shade row (17 words per row)

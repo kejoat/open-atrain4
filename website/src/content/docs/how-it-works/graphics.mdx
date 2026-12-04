@@ -47,11 +47,31 @@ entry in it (number mod 64). <Status kind="code" />
 
 A few details from the code <Status kind="code" />:
 
-- Some sprites are **animated**: they switch between four frames driven by a timer.
+- Some sprites are **animated** (water, some vehicle parts): the frame is taken from two bits of the tile's height byte, not from a timer.
 - The **zoomed-out view** is not stored separately: the game shrinks each sprite to half size on the fly, taking
   every second row and column. Where a pixel pair contains a "light" colour (probably lit windows and lamps), the
   light pixel wins, so lights do not vanish when zooming out.
-- `MT.X32` and `MT.X16` hold 18 masks (triangles, diamond halves), probably for slopes and terrain edges. <Status kind="hypothesis" />
+- `MT.X32` holds 9 slope masks (triangles, diamond halves) that the ground is built from; `MT.X16` is the half-size version. <Status kind="verified" />
+
+## How the map view is built
+
+The 128 × 128 map is drawn as a **staggered isometric grid**: tiles are 32 pixels wide, rows are only 8 pixels apart and
+every second row is shifted by half a tile. <Status kind="verified" /> Each tile is built from up to **16 levels** of
+sprites, 16 pixels higher per level; the game draws rows from top to bottom, tiles left to right and levels from
+bottom to top, so nearer things cover farther ones. Pixels with colour 0 are transparent. <Status kind="verified" />
+
+Which sprite a tile uses at each level comes from the map's own **catalogue** (`DB` for tile types, `DR` for
+rails and roads). Some sprites are only placeholders: fields and trees are replaced by a **variant chosen from the
+tile's position**, and large buildings are cut from a multi-tile pattern. Many sprites exist only once and are
+drawn **mirrored** when needed (a table says which). <Status kind="verified" />
+
+**Office towers** are not stored as sprites: the game stacks one storey sprite per storey (the number comes from
+`MA.DAT`) and adds a roof, which looks different while the tower is still growing. <Status kind="verified" />
+The **ground** is not a sprite either: from the four corner heights of a tile the game picks a slope mask from `MT.X32`,
+colours it and adds a wall below. <Status kind="verified" />
+
+A test renderer written from these rules reproduces the start view of Berlin **pixel for pixel**. <Status kind="verified" />
+Details: [maps](https://github.com/kejoat/open-atrain4/blob/main/docs/spec/formats/maps.md).
 
 ## Fonts
 
