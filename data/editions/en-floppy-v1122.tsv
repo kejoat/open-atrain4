@@ -1,0 +1,13 @@
+# OpenA4 edition manifest (docs/installer.md): file names, sizes and SHA-256 only, no game data.
+# Known by its EXE only; file list not recorded yet.
+format	1
+id	en-floppy-v1122
+name	A IV Network$ (English floppy v1.122, build B)
+language	en
+medium	floppy
+priority	41
+status	exe-only
+exe	_.EXE
+exe-size	455937
+exe-sha256	ea9e941b34c337b1090dfc01a46c5a60370501ca2a36b99940ca1b5caceb7e14
+install-prefix

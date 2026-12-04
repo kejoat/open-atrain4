@@ -14,6 +14,8 @@ Project documentation for the modernized version.
 - [`editions.md`](editions.md): comparison of the known editions (files, maps, texts, EXE builds, candidate options,
   importer merge rules).
 - [`building.md`](building.md): how to build and test OpenA4 on Windows and Linux.
+- [`installer.md`](installer.md): importing the player's original game (sources, editions, data folder layout,
+  verification, merge rules, `openA4-cli import`/`identify`).
 - [`tooling.md`](tooling.md): reverse-engineering toolchain (Ghidra, JDK, GhidraMCP) and how to install it.
 
 The reference of the original game itself (formats, memory, code, mechanics) is [`../original/README.md`](../original/README.md).

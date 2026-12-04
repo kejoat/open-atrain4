@@ -95,14 +95,14 @@ Map list (name = 16 bytes at `AV.DAT+0x20`):
 | CD | Name | Floppy | Name | Relation |
 |---|---|---|---|---|
 | MAP01 | BERLIN | – | | CD only |
-| MAP02 | GÖTEBORG | map03 | GOTEBORG | identical |
-| MAP03 | SEATTLE | map02 | CLEVELAND | identical map, renamed |
+| MAP02 | GÖTEBORG | map03 | GOTEBORG | same map grids; `AS`/`AT`/`AV.DAT` differ |
+| MAP03 | SEATTLE | map02 | CLEVELAND | same map, renamed (`AS`/`AT`/`AV.DAT` differ) |
 | MAP04 | BARCELONA | – | | CD only |
 | MAP05 | WIEN | – | | CD only |
 | MAP06 | MOSKAU | – | | CD only |
 | MAP07 | PARIS | – | | CD only |
 | MAP08 | LONDON | – | | CD only |
-| MAP09 | KAIMAN INSELN | map05 | CAYMAN ISLANDS | identical (company name differs) |
+| MAP09 | KAIMAN INSELN | map05 | CAYMAN ISLANDS | identical except `AV.DAT` (name, company) |
 | MAP10 | WASHINGTON D.C. | – | | CD only (layout similar to Vancouver, different map) |
 | – | | map01 | COME (Como) | **floppy only → installed as C:MAP01 "COMO"** |
 | – | | map04 | VANCOUVER | **floppy only → installed as C:MAP02** |
@@ -116,7 +116,9 @@ of that drive. On `C:` the current directory is `\INFOGRAM\A4`, so `C:\INFOGRAM\
 ### Corrections to `summary.md`
 
 - The **German CD has the James Coburn videos too** (English original or German dub, chosen at every start).
-- The floppy does have maps the CD lacks: **Como and Vancouver** (verified by comparing all map files).
+- The floppy does have maps the CD lacks: **Como and Vancouver** (verified by comparing all map files; file-by-file
+  hash comparison 2026-12-04: the shared maps have identical `MA/MB/MH/MR/AP/DB/DC/DR/PB/SB.DAT`, the importer uses
+  the four grids `MA/MB/MH/MR` to mark duplicates).
 - Floppy maps: 5, CD: 10 (as noted); "Berlin, London, Washington" are CD maps, not floppy ones.
 
 ## Playing
@@ -214,6 +216,23 @@ limit wording, variable vs fixed 8 % interest.
 Alcohol MDS v1.5: session block at `[0x50]`, 80-byte track blocks (mode `0xAA` data, `0xA9` audio, sector size 2448
 = 2352 + 96 subchannel), extra block = pregap + length. Track 1 data 185,806 sectors; tracks 2–13 audio; track 2's
 150-sector pregap is not stored in the MDF. `mdf2cue.py` strips the subchannel and writes the CUE (`PREGAP 00:02:00`).
+
+CD contents (listed with `openA4-cli image ls <image> --recursive`; all file hashes in `data/editions/de-cd.tsv` and
+`us-cd-ceo.tsv`, verified 2026-12-04):
+
+- German CD (volume `AIV`, 1,027 files): `HD/` (428 files, the installed game), `MAP01..MAP10/` (14–15 files each:
+  the 13 `*.DAT`, a `SAV` marker, some a `MAP` list), MUX videos for `NETMUX.EXE` (`SB?E/G`, `VB?E/G`, `CREDI_AL`,
+  `ENTERING`, `HOST2`, `LOGO_EU`), n-tv news pictures `NEWS*.256` + `.PAL`, `RE_*.256` + `RE_*.FLC` (not decoded),
+  `MUXS*.CFG`, `ACCRED.EXE`, `TIME.CD`; not needed by a DOS install: `INSTALL.EXE/.OPT`, the Windows version
+  (`INTRO?.AVI`, `LOOS?.AVI`, `WIN?.AVI`, `VFW/`, `WINSTALL.EXE`), demos of other games (`DEMO/CHAOS`, `FOCUS`,
+  `ICE`), `LIESMICH.TXT/.WRI`. Audio tracks 2–13: 6801, 6916, 7122, 6807, 750, 1054, 713, 1237, 955, 1178, 4810,
+  17267 sectors.
+- US CD *C.E.O.* (volume `CEO`, 1,016 files): same structure (431 files in `HD/`, the same `NEWS`/`RE_` pictures),
+  other MUX videos (CNN news `SCNN*`/`VCNN*`, `SGENE`/`VGENE`, `SSTEVEE`/`VSTEVEE`, `HOST1`, `LOGO_US`, `CREDI_US`);
+  shorter audio tracks (6649, 6764, 6970, 6655, 598, 902, 561, 1085, 803, 1026, 4658, 14349 sectors). Two different
+  rips (BIN/CUE and CloneCD) are identical in every file and every audio track.
+- The installed German copy here (`drive_c`) differs from the CD's `HD/` only in `_.EXE` (patched; the original is
+  `_.EXE.ORIG`) plus `NAME.DAT`, `END.DAT` (written on first start) and the two floppy maps in `MAP01/02`.
 
 ### Maps and saves (same format)
 A map (`MAPnn\`) and a save slot (`SAVnn\`) are folders with the same files; a save adds `CE/CI/CJ.DAT` (149 bytes,

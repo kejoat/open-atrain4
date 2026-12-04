@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -50,6 +51,9 @@ public:
     [[nodiscard]] std::vector<std::uint8_t> read_file(const IsoEntry& entry) const;
     // Convenience: find() + read_file(); throws "file not found" when missing.
     [[nodiscard]] std::vector<std::uint8_t> read_file(std::string_view path) const;
+    // Streams part of a file: fills `out` with the bytes at [offset, offset + out.size()). Throws if the entry is a
+    // directory or the range lies outside the file.
+    void read_file_range(const IsoEntry& entry, std::uint64_t offset, std::span<std::uint8_t> out) const;
 
 private:
     Iso9660(DiscImage image, const Track& track)

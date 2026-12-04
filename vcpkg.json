@@ -8,6 +8,7 @@
   "dependencies": [
     "spdlog",
     "cpptrace",
-    "catch2"
+    "catch2",
+    "libflac"
   ]
 }

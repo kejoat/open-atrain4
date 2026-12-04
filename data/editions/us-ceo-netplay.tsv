@@ -1,0 +1,13 @@
+# OpenA4 edition manifest (docs/installer.md): file names, sizes and SHA-256 only, no game data.
+# Known by its EXE only (another revision of the US build); file list not recorded yet.
+format	1
+id	us-ceo-netplay
+name	C.E.O. (US standalone install with NETPLAY)
+language	en
+medium	cd
+priority	25
+status	exe-only
+exe	_.EXE
+exe-size	463009
+exe-sha256	b23029eafa9af1f88a773871a10ddf67b59d4f09c5a80d23f420f796a70b3a62
+install-prefix

@@ -1,0 +1,153 @@
+# Importing the original game (installer)
+
+OpenA4 ships no original game data. Every player imports their own copy of the original once; afterwards the game runs
+from the imported copy only (no CD, no image). Decision: ADR [0004](decisions/0004-installer-and-data-import.md),
+editions: ADR [0011](decisions/0011-editions-and-content.md).
+
+## For players
+
+You need one supported edition of the original as a **source**:
+
+- a CD image file: `.iso`, `.cue` (+ `.bin`), `.mds` (+ `.mdf`, Alcohol 120%), `.ccd` (+ `.img`, CloneCD);
+- the CD in a drive (`D:`) or a mounted image (the music cannot be read from a drive yet: use an image to get it);
+- a folder with the game files (an installed game such as `C:\INFOGRAM\A4`, or a floppy installation).
+
+Supported editions (recognised by the SHA-256 of the game program `_.EXE`):
+
+| Edition id | Edition | Import |
+|---|---|---|
+| `de-cd` | A IV Network$, German CD (reference) | yes |
+| `us-cd-ceo` | C.E.O., US CD | yes |
+| `en-floppy-a` | A IV Network$, English floppy (build A) | yes |
+| `us-ceo-netplay`, `fr-cd`, `en-floppy-v1122` | US standalone install, French CD, English floppy v1.122 | recognised only (file list not recorded yet) |
+
+Import (today on the command line; the Windows setup wizard and the in-game dialog will call the same importer):
+
+```
+openA4-cli import --source D:\games\AIV.mds --target "%APPDATA%\OpenA4\data"
+openA4-cli import --source cd.cue --source C:\FLOPPY\A4 --target data     # several editions at once
+openA4-cli identify <source>                                              # only check what a source is
+```
+
+What happens: every source is identified and checked file by file first. If a source is unknown, incomplete or
+modified, **nothing is copied** and the message lists the missing or different files. An installed copy alone is not
+enough for a CD edition (maps, videos and music stay on the CD): give the CD or its image as a second `--source`.
+Sources are only read, never changed. Everything runs offline.
+
+Running the import again is safe: files that are already there and correct are kept (it only re-checks them), damaged
+or missing ones are copied again, and an interrupted import continues where it stopped. Importing a second edition
+adds its content: for example the English floppy brings the maps Como and Vancouver, which the CD editions lack.
+
+## Command line reference
+
+`openA4-cli import --source <src> [--source <src2> ...] --target <dir> [options]`
+
+| Option | Meaning |
+|---|---|
+| `--silent` | no progress output; prints the result as one JSON document on stdout (for installers and scripts) |
+| `--json-log <file>` | appends one JSON object per event (source identified, file copied/verified, audio track, result) |
+| `--no-audio` | do not convert the CD audio |
+| `--force` | copy and convert everything again, even what is already verified |
+| `--flac-level 0-8` | FLAC compression level (default 8) |
+| `--editions <dir>` | load extra or replacement edition manifests (`*.tsv`) from a folder |
+
+Global options (`--log-level`, `--log-file`, `--crash-dir`) go before the command, see `openA4-cli --help`.
+
+Exit codes of `import` and `identify`: **0** ok (identify: recognised and complete), **1** error (I/O, verification),
+**2** usage error (bad arguments, target inside a source folder), **3** a source is not recognised, incomplete or
+modified.
+
+Debug helpers: `openA4-cli image tracks|ls|cat <image> [path] [--recursive] [--out <file>]` lists the tracks or the
+ISO 9660 files of an image or extracts one file; `openA4-cli make-manifest` creates manifests (below).
+
+## Data folder layout
+
+```
+<target>/import.json                          summary: editions, primary edition, music source, merged map list
+<target>/editions/<id>/manifest.tsv           the manifest the files were verified against
+<target>/editions/<id>/imported.tsv           import record: status, counts, FLAC hashes (used to resume/skip)
+<target>/editions/<id>/files/<path>           verified copies, medium layout, upper-case names (HD/_.EXE, MAP01/AV.DAT)
+<target>/editions/<id>/audio/trackNN.flac     CD-audio tracks 2..13, lossless
+```
+
+Each edition keeps its own copy in the layout of its medium (CD editions: the install folder `HD/` plus the CD root
+with `MAPnn/`, MUX videos and news pictures; floppy editions: the installed game folder). The runtime's virtual file
+system (later work package) maps this to what the original expected (`C:\INFOGRAM\A4` + CD drive). `import.json` is
+rebuilt from all complete editions in the target after every run.
+
+## How it works (technical)
+
+**Edition database.** One manifest per edition in [`data/editions/<id>.tsv`](../data/editions/): file names, sizes and
+SHA-256 hashes plus the CD-audio tracks (length in sectors, SHA-256 of the raw PCM). These are facts, not game data
+(ADR 0009), and are compiled into the program (`src/content/CMakeLists.txt` embeds them); `--editions <dir>` adds or
+replaces manifests at runtime. Text format: one record per line, tab-separated, documented in
+`src/content/include/oa4/content/edition.hpp`. A plain text format was chosen over JSON: no new dependency, readable
+diffs, trivially parsed.
+
+**File kinds** decide what is imported:
+
+| Kind | Which files | Imported |
+|---|---|---|
+| `game` | the install folder of a CD (`HD/`, what the original installer copies to the hard disk), every file of a floppy edition | yes |
+| `map` | `MAP01`..`MAP99` folders of the medium | yes |
+| `media` | other files of a CD that the DOS game or its launcher reads from the CD (MUX videos, news pictures, `.FLC`, launcher configs) | yes |
+| `extra` | not needed: installer (`INSTALL.*`, `WINSTALL.EXE`), Windows version (`*.AVI`, `VFW/`), demos of other games (`DEMO/`), readme files | no (identification only) |
+
+Plus the CD-audio tracks of CD editions (to FLAC). The EXE stays part of the import: the remake reads rule tables and
+texts from the player's own EXE.
+
+**Identification** (`oa4::content::identify`):
+
+1. Every source file with an edition's EXE name and size is hashed and looked up. Where it lies gives the layout:
+   the medium (`HD/_.EXE`), an installed copy (`_.EXE`, the CD's `HD/` contents), possibly in a sub folder
+   (`INFOGRAM/A4/_.EXE`). File names are compared case-insensitively.
+2. Without an EXE match (unknown build, patched EXE) the edition whose file names and sizes match best (at least a
+   tenth of its files) is reported as the closest match, so the user sees exactly which files differ.
+3. Every manifest file is hashed in the source: `ok`, `missing` or `different`; files the manifest does not know are
+   listed as unknown (ignored). For images every audio track is hashed and compared with the reference rip.
+
+**Import rules.** All sources are identified first; an edition can be put together from several sources (e.g. an
+installed copy with a patched EXE plus the CD image: every needed file is taken from the first source where it is
+correct). Nothing is written unless every source is recognised and every edition complete. Each file is copied to
+`<file>.part` while hashing the read bytes, then the written file is hashed again from disk and only then renamed;
+existing correct files are skipped. Audio tracks are read completely, encoded with libFLAC, decoded again and the
+SHA-256 of the decoded PCM must equal the source PCM; libFLAC additionally checks frame CRCs and the stream MD5.
+Audio that differs from the reference rip (rips of the same CD can differ in gaps and offsets) is imported with a
+warning; audio never blocks an import. The record `imported.tsv` stores each FLAC's hash, so re-runs skip verified
+tracks without decoding.
+
+**Merge rules.** Editions are ordered by the manifest `priority` (German CD first as the reference, then the other CD
+editions, then floppies). `primary` in `import.json` is the first imported edition in that order (texts and rules);
+`music` is `cd-audio:<id>` of the first CD edition with audio, otherwise `opl:<id>` (synthesizer music of a floppy
+edition, played through OPL emulation). Maps of all editions are listed; a map whose four 128×128 grids (`MA/MB/MH/MR.DAT`)
+equal those of a map of a preferred edition is marked `duplicate_of` it (same map under another name or with other
+company data: the floppy's Göteborg, Cleveland and Cayman Islands are the CD's Göteborg, Seattle and Kaiman Inseln;
+Como and Vancouver are new). The map name comes from `AV.DAT` offset `0x20` (16 bytes; the game's font draws `g` as Ö).
+
+**Making a manifest** (developers, from an own copy; never commit anything but the manifest):
+
+```
+openA4-cli make-manifest <image|folder> <edition-id> --name "<display name>" --language <xx> --priority <n> \
+    [--medium cd|floppy] [--install-prefix HD] [--exe HD/_.EXE] --out data/editions/<edition-id>.tsv
+```
+
+CD manifests are made from the CD image (never from an installed copy: its `_.EXE` may be patched). The CD install
+folder `HD/` is detected automatically.
+
+## Measured (owner's machine, 2026-12-04, release build, files in the OS cache)
+
+| Import | Result | Time |
+|---|---|---|
+| German CD image (MDS/MDF, 591 MB) | 951 files (217 MB) + 12 audio tracks (124 MB PCM → 55 MB FLAC, 44.7 %), target 276 MB | 21 s |
+| same again (everything verified in place) | nothing copied | 3 s |
+| German CD + English floppy | 951 + 561 files, target 303 MB, 15 maps (12 unique) | 26 s |
+
+A debug build needs about 6× longer (SHA-256 and FLAC without optimisation).
+
+## Open points
+
+- Reading CD audio from a physical drive (raw audio sector reads per platform) is not implemented: a CD in a drive
+  imports everything except the music, with a warning.
+- Manifests for the French CD, the US standalone build, the English floppy v1.122 and the German floppy v1.06 are not
+  recorded yet (the first three are recognised by their EXE).
+- The Windows setup wizard (Inno Setup) and the in-game import dialog will call this importer (M10).

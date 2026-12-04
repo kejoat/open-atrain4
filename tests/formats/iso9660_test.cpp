@@ -33,8 +33,8 @@ TEST_CASE("ISO9660 listing, lookup and reading", "[formats][iso]") {
     CHECK(root[1].is_directory);
     CHECK(root[2].name == "NOEXT");  // trailing '.' stripped
 
-    CHECK(fs.find("/")->is_directory);
-    CHECK(fs.find("\\sub\\Deep\\deep.txt")->size == 4);
+    CHECK(fs.find("/").value_or(IsoEntry{}).is_directory);
+    CHECK(fs.find("\\sub\\Deep\\deep.txt").value_or(IsoEntry{}).size == 4);
     CHECK(fs.find("sub/missing") == std::nullopt);
     CHECK(fs.find("readme.txt/inside") == std::nullopt);
     CHECK(fs.read_file("sub/deep/deep.txt") == text_bytes("deep"));
@@ -71,14 +71,28 @@ TEST_CASE("ISO9660 errors", "[formats][iso]") {
     outside[18 * 2048 + 68 + 7] = 0xF0;  // (BE half; keeps both halves equal)
     CHECK_THROWS_WITH(open_iso(outside).read_file("readme.txt"), ContainsSubstring("lies beyond the data track"));
 
-    CHECK_THROWS_WITH(open_iso(Bytes(2048 * 4)), ContainsSubstring("track has only 4 sectors"));
+    CHECK_THROWS_WITH(open_iso(Bytes(std::size_t{2048} * 4)), ContainsSubstring("track has only 4 sectors"));
     const auto audio_only = DiscImage("a", {[] {
                                           Track t;
                                           t.number = 1;
                                           t.length = 2;
                                           t.sector_size = 2352;
-                                          t.source = std::make_shared<MemorySource>("a", Bytes(2352 * 2));
+                                          t.source = std::make_shared<MemorySource>("a", Bytes(std::size_t{2352} * 2));
                                           return t;
                                       }()});
     CHECK_THROWS_WITH(Iso9660::open(audio_only), ContainsSubstring("no data track"));
+}
+
+TEST_CASE("ISO9660 ranged reads stream a file", "[formats][iso]") {
+    const Iso9660 fs = open_iso(build_iso());
+    const IsoEntry entry = fs.find("sub/data.bin").value_or(IsoEntry{});
+    const Bytes all = data_bin_content();
+    Bytes part(1500);
+    fs.read_file_range(entry, 1000, part);  // crosses the sector boundary at 2048
+    CHECK(part == Bytes(all.begin() + 1000, all.begin() + 2500));
+    Bytes none;
+    fs.read_file_range(entry, 3000, none);
+    CHECK_THROWS_WITH(fs.read_file_range(entry, 2000, part), ContainsSubstring("lies outside file"));
+    CHECK_THROWS_WITH(fs.read_file_range(fs.find("sub").value_or(IsoEntry{}), 0, none),
+                      ContainsSubstring("is a directory"));
 }
