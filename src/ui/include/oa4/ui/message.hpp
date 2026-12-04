@@ -1,0 +1,82 @@
+#pragma once
+// Message boxes (docs/spec/ui.md section 3): text wrap, speaker/portrait/voice resolution and the box itself
+// (A4.FMT window 24 at (screen width - 416, 336)).
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "oa4/formats/texts.hpp"
+#include "oa4/ui/desktop.hpp"
+
+namespace oa4::ui {
+
+inline constexpr std::size_t kMessageMaxLines = 4;
+inline constexpr std::size_t kMessageColumns = 32;
+
+// Collapses runs of spaces, then wraps like the original (`wrap_text_line`): a line ends before the word that would
+// pass column 32; a word ending in `, . : ; ! ? )` may end exactly in column 33; one leading space of a line is
+// dropped. At most `max_lines` lines are returned (the rest is not shown). Hypothesis: the rule for words longer
+// than a line (cut at 32) is not specified.
+[[nodiscard]] std::vector<std::string> wrap_message(std::string_view text, std::size_t max_lines = kMessageMaxLines);
+
+// Game-state flags that remap portraits (DS:0x2557, 0x2559, 0x2558, 0x2556).
+struct PortraitRemap {
+    bool f2557 = false;  // 0x11 -> 0x1F
+    bool f2559 = false;  // 0x13 -> 0x14
+    bool f2558 = false;  // 0x1C -> 0x12
+    bool f2556 = false;  // 0x1E -> 0x0C
+};
+
+struct MessageRequest {
+    int speaker = 0;  // PNAME record; >= 1000: own text (then -1000; >= 100 more: variant 1)
+    int dialog = 0;   // DIAL record, or the own text's number
+    std::string own_text;
+};
+
+struct ResolvedMessage {
+    std::string title;      // PNAME text
+    unsigned portrait = 0;  // after remapping
+    unsigned variant = 0;
+    std::string picture;     // "F<nn><v>.256"
+    std::string voice_clip;  // "1<nn><dialog>.CD", empty when the portrait was remapped
+    std::vector<std::string> lines;
+};
+
+// Returns nullopt when messages are off or dialog = 0xA0. Throws formats::FormatError for a record out of range.
+[[nodiscard]] std::optional<ResolvedMessage> resolve_message(const MessageRequest& request,
+                                                             const formats::MessageTable& dial,
+                                                             const formats::MessageTable& pname, bool messages_on,
+                                                             PortraitRemap remap);
+
+struct VoiceHooks {
+    std::function<void(const std::string& clip_name)> start;  // returns at once; the platform plays it
+    std::function<bool()> playing;
+    std::function<void()> stop;
+};
+
+class MessageBox {
+public:
+    static constexpr std::uint32_t kWindowId = 24;
+    static constexpr std::int32_t kY = 336;
+    static constexpr std::int32_t kWidthOffset = 416;  // X = screen width - 416
+
+    void open(Desktop& desktop, const ResolvedMessage& message, const VoiceHooks* voice = nullptr);
+    void close(Desktop& desktop);
+    [[nodiscard]] bool is_open() const noexcept { return open_; }
+    [[nodiscard]] render::Point origin() const noexcept { return origin_; }
+
+    // Polls with the original's wait table (0,0..639,399); any event closes the box, except while the voice clip
+    // plays, when only Esc / right click (which stops it) count. Returns true when the box was closed.
+    bool update(Desktop& desktop);
+
+private:
+    bool open_ = false;
+    render::Point origin_{};
+    const VoiceHooks* voice_ = nullptr;
+    HitTable wait_table_;
+};
+
+}  // namespace oa4::ui

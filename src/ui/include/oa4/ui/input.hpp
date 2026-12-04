@@ -1,0 +1,113 @@
+#pragma once
+// Input of the original's event poll (docs/spec/ui.md 4.2) on platform-independent events: the platform layer
+// translates SDL events into KeyInput / mouse calls, this class turns them into the game's event codes.
+#include <cstdint>
+#include <deque>
+#include <optional>
+#include <span>
+
+#include "oa4/render/geometry.hpp"
+#include "oa4/ui/hit.hpp"
+
+namespace oa4::ui {
+
+// Event codes (spec 4.2, 4.3).
+namespace event {
+inline constexpr std::uint16_t escape = 0x1B;
+inline constexpr std::uint16_t backspace = 8;
+inline constexpr std::uint16_t trains = 0x80;      // Alt-1
+inline constexpr std::uint16_t build = 0x82;       // Alt-2
+inline constexpr std::uint16_t project = 0x83;     // Alt-3
+inline constexpr std::uint16_t system = 0x88;      // Alt-S
+inline constexpr std::uint16_t save_quick = 0x94;  // Ctrl-S
+// Right Shift + arrow keys scroll the map.
+inline constexpr std::uint16_t scroll_end = 0xD3;
+inline constexpr std::uint16_t scroll_down = 0xD4;
+inline constexpr std::uint16_t scroll_page_down = 0xD5;
+inline constexpr std::uint16_t scroll_left = 0xD6;
+inline constexpr std::uint16_t scroll_right = 0xD8;
+inline constexpr std::uint16_t scroll_home = 0xD9;
+inline constexpr std::uint16_t scroll_up = 0xDA;
+inline constexpr std::uint16_t scroll_page_up = 0xDB;
+}  // namespace event
+
+enum class Key : std::uint8_t {
+    character,  // `ch` holds the character
+    enter,
+    escape,
+    backspace,
+    insert,
+    del,
+    up,
+    down,
+    left,
+    right,
+    home,
+    end,
+    page_up,
+    page_down,
+    other,  // function keys etc.: no effect
+};
+
+struct KeyInput {
+    Key key = Key::other;
+    char ch = 0;  // Key::character: the base character (letters in lower case, as the key is labelled)
+    bool shift_left = false;
+    bool shift_right = false;
+    bool ctrl = false;
+    bool alt = false;
+};
+
+enum class Button : std::uint8_t { left, right };
+
+struct PollArgs {
+    std::int32_t dx = 0;  // offset added to kind-2 boxes and grids
+    std::int32_t dy = 0;
+    bool report_on_press = true;          // false: report while a button is held
+    bool right_click_is_not_esc = false;  // bit 7 of the original's flags
+    bool fast_forward = false;            // Alt/Ctrl shortcuts are off
+    std::span<const HitTable* const> tables;
+};
+
+struct PollResult {
+    std::uint16_t code = 0;                   // event code, 0 = none
+    std::optional<std::uint16_t> map_scroll;  // Right Shift + arrow: handled at once, the call returns 0
+    std::optional<HitResult> hover;           // entry under the cursor (for the hover highlight)
+    bool entry_report_inverted = false;       // the reported entry had flag bit 6
+};
+
+class InputRouter {
+public:
+    // The driver range of the original (spec 4.1): x 1..638, y 1..462.
+    static constexpr render::Rect kDefaultRange{1, 1, 638, 462};
+
+    void key(const KeyInput& input);
+    // Absolute position in canvas pixels (clamped to the range).
+    void mouse_move(render::Point position);
+    void mouse_button(Button button, bool down);
+
+    [[nodiscard]] render::Point position() const noexcept { return position_; }
+    void set_position(render::Point position) noexcept { position_ = clamp(position); }
+    void set_range(render::Rect range) noexcept { range_ = range; }
+    [[nodiscard]] bool button_down() const noexcept { return left_down_ || right_down_; }
+    // Set by Enter, Esc, Space, Insert and Delete (the original's input flag); reading clears it.
+    [[nodiscard]] bool take_input_flag() noexcept;
+
+    // One poll like `ui_get_event`: at most one key is consumed per call.
+    [[nodiscard]] PollResult poll(const PollArgs& args);
+
+private:
+    [[nodiscard]] render::Point clamp(render::Point p) const noexcept;
+    void arrow_step(Key key) noexcept;
+
+    std::deque<KeyInput> keys_;
+    render::Point position_{420, 300};
+    render::Rect range_ = kDefaultRange;
+    std::uint32_t left_presses_ = 0;
+    std::uint32_t right_presses_ = 0;
+    bool left_down_ = false;
+    bool right_down_ = false;
+    bool input_flag_ = false;
+};
+
+}  // namespace oa4::ui

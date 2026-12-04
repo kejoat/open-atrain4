@@ -1,0 +1,95 @@
+#pragma once
+// The window system's shared state: framebuffer canvas, software cursor, hover highlight, background stack, input
+// router and the A4.FMT renderer. Every drawing call hides the cursor first and restores it afterwards.
+#include <cstdint>
+#include <string_view>
+
+#include "oa4/formats/indexed_image.hpp"
+#include "oa4/formats/texts.hpp"
+#include "oa4/ui/canvas.hpp"
+#include "oa4/ui/cursor.hpp"
+#include "oa4/ui/fmt_window.hpp"
+#include "oa4/ui/hover.hpp"
+#include "oa4/ui/input.hpp"
+#include "oa4/ui/window_stack.hpp"
+
+namespace oa4::ui {
+
+// Supplies the game's pictures by file name ("MENUSYS2.256"); nullptr when the file is missing.
+class PictureSource {
+public:
+    PictureSource() = default;
+    PictureSource(const PictureSource&) = delete;
+    PictureSource& operator=(const PictureSource&) = delete;
+    virtual ~PictureSource() = default;
+    [[nodiscard]] virtual const formats::IndexedImage* picture(std::string_view file_name) = 0;
+};
+
+struct UiResources {
+    const formats::A4Fmt* fmt = nullptr;
+    FmtFonts fonts;
+    const formats::MessageTable* dial = nullptr;   // DIALH.TXT
+    const formats::MessageTable* pname = nullptr;  // PNAME.TXT
+    PictureSource* pictures = nullptr;
+};
+
+class Desktop {
+public:
+    Desktop(render::Framebuffer8& framebuffer, const UiResources& resources, CursorImage cursor_image);
+
+    [[nodiscard]] Canvas& canvas() noexcept { return canvas_; }
+    [[nodiscard]] SoftwareCursor& cursor() noexcept { return cursor_; }
+    [[nodiscard]] InputRouter& input() noexcept { return input_; }
+    [[nodiscard]] BackgroundStack& stack() noexcept { return stack_; }
+    [[nodiscard]] HoverHighlight& hover() noexcept { return hover_; }
+    [[nodiscard]] const UiResources& resources() const noexcept { return res_; }
+    [[nodiscard]] const FmtRenderer& fmt() const noexcept { return fmt_; }
+    [[nodiscard]] std::int32_t screen_width() const noexcept { return canvas_.framebuffer().width(); }
+
+    // Draws the window with its background saved under `id` (hover removed, cursor hidden meanwhile).
+    DrawnWindow open_window(std::uint32_t id, std::int32_t x, std::int32_t y);
+    DrawnWindow open_window(std::uint32_t id, std::int32_t x, std::int32_t y, const FmtDrawOptions& options);
+    // Options of the one-argument open_window (satellite stage, bar clip); the game state sets them.
+    FmtDrawOptions window_defaults;
+    // Restores the background saved by open_window.
+    void close_window(std::uint32_t id, std::int32_t x, std::int32_t y);
+    // Opaque picture by file name; false (logged) when it is missing. Optionally saves the background under `save_id`.
+    bool draw_picture(std::string_view file_name, std::int32_t x, std::int32_t y, std::int32_t save_id = -1);
+
+    // Polls the input router, moves the software cursor to the mouse position and updates the hover highlight.
+    PollResult poll(const PollArgs& args);
+
+    void show_cursor() { cursor_.show(canvas_.framebuffer()); }
+    void hide_cursor() { cursor_.hide(canvas_.framebuffer()); }
+
+private:
+    Canvas canvas_;
+    SoftwareCursor cursor_;
+    HoverHighlight hover_;
+    BackgroundStack stack_;
+    InputRouter input_;
+    UiResources res_;
+    FmtRenderer fmt_;
+};
+
+// Hides the cursor for the scope and puts it back as it was.
+class CursorPause {
+public:
+    explicit CursorPause(Desktop& desktop) : desktop_(desktop), was_visible_(desktop.cursor().visible()) {
+        desktop_.hide_cursor();
+    }
+    CursorPause(const CursorPause&) = delete;
+    CursorPause& operator=(const CursorPause&) = delete;
+    [[nodiscard]] bool was_visible() const noexcept { return was_visible_; }
+    ~CursorPause() {
+        if (was_visible_) {
+            desktop_.show_cursor();
+        }
+    }
+
+private:
+    Desktop& desktop_;
+    bool was_visible_;
+};
+
+}  // namespace oa4::ui
