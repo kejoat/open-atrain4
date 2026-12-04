@@ -38,7 +38,7 @@ Empty glyphs in `ASC16L.M16`: 0x20, 0x21, 0x60, 0x6C–0x6F, 0x73, 0x75, 0x88–
 
 ## Drawing *(code)*
 
-Every glyph is drawn as an **opaque** cell: the glyph is expanded into a temporary 8-pixel-wide image (same 32-byte
+Every glyph is drawn as an **opaque** cell (this applies to the drawers below; window texts of `A4.FMT` and the message box use the **transparent** glyph drawers `2965:442f` / `47d1` instead, see ui.md 2.7): the glyph is expanded into a temporary 8-pixel-wide image (same 32-byte
 header as `.256` files) and copied to the screen without a transparent colour (`2f8a:1bcb`).
 
 | Routine | Font | Cell height | Text pixel | Background pixel |

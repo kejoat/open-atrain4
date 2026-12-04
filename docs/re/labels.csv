@@ -94,10 +94,10 @@ address,name,comment
 403b:0004,wrap_text_line,cuts the next message line (max 32 characters) at a space or punctuation
 2e4e:0606,read_record,random-access read of record index x size from a named file
 2e4e:000a,file_load_alloc,image 0x1E4EA; allocates memory and loads a whole named file
-2e4e:0128,file_read_raw,lower-level whole-file read used by file_read_retry
+2e4e:0128,file_read_far,whole-file read into a far buffer used by file_read_retry (was file_read_raw)
 1177:25e6,load_tile_tables,image 0x03D56; loads TILE/TV/WIDE/HENKOU.DAT when its argument is > 7
-4917:069e,map_load,loads MB/MR/MH/MA/DC/DB/DR/AP/... of a MAPnn/SAVnn folder into their buffers
-4917:0a60,map_save,writes the same files of a save folder
+4917:069e,saveset_read,reads the file set of a SAVnn/MAPnn folder into the buffers (was map_load)
+4917:0a60,saveset_write,writes the file set of a save folder; stops at the first error (was map_save)
 1f6e:02b4,cell_type,cell type = MB + 2 bits of MR (mirrored when the view is rotated)
 1f6e:0294,cell_sprite_at_level,DB.DAT sprite id of a cell at a level
 1f6e:0536,map_get_dr_sprite,DR.DAT sprite id of a cell track/road entry at a level (levels 0-11)
@@ -171,3 +171,88 @@ address,name,comment
 7448:449c,terrain_shape_yoff,DS:0x44DC y offset per mask number
 7448:45ee,terrain_slope_index,DS:0x462E slope colour index per corner pattern
 7448:4516,terrain_slope_colour,DS:0x4556 slope colour table by shade row (17 words per row)
+1177:1152,ui_draw_frame,map screen pictures; panels; clock
+1177:1276,ui_draw_left_panels,MENUC1*; MENUC3*/C4*; MENUQK
+1822:11f0,fmt_window_discard,frees a saved background without drawing
+1822:11fe,fmt_close_window,restores the background of a window
+1822:16e8,fmt_widget,P record widgets
+1822:19ec,hitbox_add_grid,appends a grid hit entry
+2965:0019,kbd_read,BIOS key + modifier nibble
+2965:006d,wait_any_event,loops until an event; full-screen table DS:0x0DDE
+2965:00fd,wait_release,loops until no event and no button
+2965:0136,ui_get_event,event poll wrapper
+2965:0341,ui_poll_hit_test,keys; mouse; hit test; hover
+2965:0f5b,hover_clear,hover highlight
+2965:0fa0,hover_draw,hover highlight
+2965:10b6,mouse_init,driver check and cursor install
+2965:1107,cursor_set_visible,DS:0x0DCA
+2965:115d,mouse_get_pos,INT 33h 3 / 4 / 5–6
+2965:11da,mouse_set_pos,INT 33h 3 / 4 / 5–6
+2965:1219,mouse_button_info,INT 33h 3 / 4 / 5–6
+2965:12e4,mouse_set_ratio,INT 33h 0Fh / 7+8
+2965:1323,mouse_set_range,INT 33h 0Fh / 7+8
+2965:1407,text_clip_x_set,DS:0x1F08; DS:0x1F0A
+2965:1427,winbg_init,background stack
+2965:1457,winbg_restore_all,background stack
+2965:14b7,winbg_save,background stack
+2965:154f,winbg_restore,background stack
+2965:15c1,winbg_discard,background stack
+2965:1c7d,text16_draw_clipped,transparent 16-px string; glyph y + 2
+2965:2f3a,screen_rect_save,EMS-backed
+2965:331c,screen_rect_restore,EMS-backed
+2965:3784,rect_invert,hover styles
+2965:3918,rect_swap_colour,hover styles
+2965:3bb2,clip_set,clip DS:0xA140…0xA146
+2965:3c8f,rect_draw_clipped,mode 0 line; 1 outline; 2 box
+2965:3d7f,picture_draw,opaque .256 in strips
+2f8a:0471,cursor_install,software cursor
+2f8a:0a1b,mouse_move_handler,software cursor
+2f8a:1c02,image_blit_transparent,index 0 skipped
+3df6:034e,satellite_panel_draw,MENUSAT*
+403b:04d6,show_message_text,message with a prepared text
+4917:000c,game_list_window,load a save or start a new game from the map screen (Neues Spiel / Spiel laden)
+4d31:0852,news_event,picture show + message
+4e91:0000,sales_bar_draw,windows 70–72
+4917:0890,game_save_dialog,Spiel speichern dialog
+4917:0cf8,save_slot_list,reads the AV head of each slot for the list
+4917:0fe0,save_drive_next,next drive for the save list
+55c5:0000,av_serialize,writes the game state field by field into AV.DAT
+55c5:1604,av_deserialize,reads AV.DAT field by field; sets the clock to the next full hour
+2e4e:026a,file_write_far,whole-file write from a far buffer
+7448:43d6,file_error,DS:0x4416 byte; set by file functions: 3 open; 4 write; 6 close
+1f6e:00aa,cell_type_set,sets the cell type (DC usage refcount adjusted)
+1f6e:0c26,ap_find,finds an AP.DAT junction route choice
+1f6e:0c92,pb_find,finds a PB.DAT junction route choice
+1f6e:0cfe,ap_choice_get,reads an AP.DAT route choice
+1f6e:0d58,pb_choice_get,reads a PB.DAT route choice
+1bba:0182,city_blocks_rebuild,rebuilds the city blocks; called after every load
+4d31:00aa,events_reset,resets the news-event flags; called on every load
+4d31:1318,events_countdown,news event countdown
+1177:27f4,subsidiary_alloc,allocates a subsidiary company
+3465:000e,bus_buy_dialog,bus buying dialog; vehicle slots 30-49
+7448:0d7c,mouse_present,DS:0x0DBC
+7448:0d7e,mouse_button,DS:0x0DBE 1 left; 2 right
+7448:0d80,input_flag,DS:0x0DC0
+7448:0d82,cursor_last_x,DS:0x0DC2 last cursor pos (x then y at +2)
+7448:0d86,cursor_x,DS:0x0DC6 cursor pos (x then y at +2)
+7448:0d8a,cursor_visible,DS:0x0DCA
+7448:0d8c,hit_flags,DS:0x0DCC
+7448:0d8e,hover_rect,DS:0x0DCE hover rectangle 0x0DCE..0x0DD4
+7448:0d96,hover_flags,DS:0x0DD6
+7448:0d9a,hit_origin,DS:0x0DDA hit origin x/y at 0x0DDA/0x0DDC
+7448:0d9e,hit_table_fullscreen,DS:0x0DDE full-screen hit table
+7448:0db4,hit_table_empty,DS:0x0DF4 empty hit table
+7448:0e50,hit_count,DS:0x0E90 hit count (base at 0x0E92)
+7448:0e64,screen_width,DS:0x0EA4
+7448:0e68,map_window_on,DS:0x0EA8 map window on (0x0EA8/0x0EAA)
+7448:0e6c,satellite_stage,DS:0x0EAC satellite stage (0x0EAC/0x0EAE)
+7448:0ea0,messages_on,DS:0x0EE0
+7448:0ea4,quick_panel,DS:0x0EE4
+7448:0ea8,clock_24h,DS:0x0EE8 12/24-h clock
+7448:371c,frame_table,DS:0x375C
+7448:43c2,system_menu_pos,DS:0x4402 System menu position (0x4402/0x4404)
+7448:a578,window_size,DS:0xA5B8 window size (0xA5B8/0xA5BA)
+7448:a57c,hit_table_ptr,DS:0xA5BC hit table pointer
+6a1a:63f4,winbg_slot_ids,far segment; background slot ids
+6a1a:74dc,text_buffer,far segment; UI text buffer (formatted window text)
+6a1a:5d5a,message_text,far segment; prepared message text

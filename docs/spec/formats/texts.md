@@ -55,8 +55,7 @@ language-independent; only content differs.
 
 The renderer `1822:0376(window_id, x, y, ...)` makes the record the current read source, reads id, width, height, draws
 the window frame (rectangles and a bevel from a 10-entry table at `DS:0x375C`, 12 bytes per entry), then runs the record
-interpreter below. Windows 70..72 (full-width bars) are clipped to the screen rectangle 0,0..639,479 instead of by
-their header. Further parameters carry a scroll/origin offset and a far pointer to the **hit-box registry** (below)
+interpreter below. Windows 70..72 (full-width bars) are the **clipped** ones: they are clipped by their own header, all other windows use the full screen rectangle 0,0..639,479 *(corrected, see ui.md 2.7)*. Further parameters carry a scroll/origin offset and a far pointer to the **hit-box registry** (below)
 *(code, details partly guessed)*.
 
 ### Grammar *(code, data)*
@@ -95,11 +94,11 @@ Handler groups come from the jump table at `1822:0C50` (types `'0'..'l'`).
 | `d` `e` | x, y, w, h, text | like `D`/`E` with left-aligned text *(code)* |
 | `E` | x, y, w, h, text | input/value box (colour 0xBF); no hit box *(code)* |
 | `I` `J` | x, y, w, h, then 3 numbers, then about 40 more 3-digit numbers (0..255, 255 frequent) | small graphic strip drawn by `1282:3422` (pattern/colour list, *hypothesis*); `I` registers a hit box, `J` does not *(code for the field layout)* |
-| `L` `l` | x1, y1, x2, y2, colour, extra | **rectangle/line given by corners** (not by size); colour mapped through a 16-entry table (0 -> 0x0B, 1 -> 0xC1, 4 and 7 -> 0x90, 5 -> 0xBB, 8 and 13 -> 0x0F, 10 -> 0x0B, 11 -> 0xCB, 12 -> 0xCC, 14 -> 0xB7, 15 -> 0xBF, others and values > 15 used as palette index); `extra` is read but unused in this path *(code)* |
+| `L` `l` | x1, y1, x2, y2, colour, extra | **rectangle/line given by corners** (not by size); colour mapped through a 16-entry table (0 -> 0x0B, 1 -> 0xC1, 4 and 7 -> 0x90, 5 -> 0xBB, 8 and 13 -> 0x0F, 10 -> 0x0B, 11 -> 0xCB, 12 -> 0xCC, 14 -> 0xB7, 15 -> 0xBF, others and values > 15 used as palette index); the last field `extra` is the **draw mode** (0 line; 1 outline; 2 box, see ui.md `rect_draw`) *(code)* |
 | `M` | x, y, w, h | **invisible hit box** (click area, nothing drawn) *(code)* |
 | `P` | x, y, n | **picture/sprite number n** drawn at x, y (`1822:16E8`) *(code)* |
-| `0` `1` | x, y, text | **small-font text**; `0` and `1` differ in a flag (parameter `(0x31 - type) * 2`: shadow/outline, *hypothesis*) *(code)* |
-| `3` `4` | x, y, glyph string | **pictogram glyphs** from symbol set 0 for `3`, set 1 for `4` *(code)* |
+| `0` `1` | x, y, text | **small-font text**; `0` and `1` draw the same *(code, corrected)* |
+| `3` `4` | x, y, text | text in the **16-pixel fonts** S (`3`) and L (`4`) *(code, corrected; not pictograms)* |
 | `5` `6` `7` | x, y, text | **text in font 0 / 1 / 6** (parameter = type - 0x35, type `7` maps to 6) *(code)* |
 | any other | - | ignored (`0x68C` handler just resumes parsing) |
 
@@ -177,7 +176,7 @@ everything with numbers and many labels live in the EXE.
 | `1822:0376` | 0x08596 | `fmt_draw_window` | draws a window from its `A4.FMT` record: frame, then the type interpreter; fills the hit-box registry |
 | `1822:10e8` | 0x09308 | `fmt_getc` | reads one byte of the current record, advances the read pointer (`DS:0xDE76`) |
 | `1822:1104` | 0x09324 | `fmt_read_num3` | reads a 3-digit number (skipping one leading comma) |
-| `1822:117a` | 0x0939A | `fmt_read_text` | reads text up to the next comma into scratch buffer `DS:0x74DC` |
+| `1822:117a` | 0x0939A | `fmt_read_text` | reads text up to the next comma into scratch buffer `6a1a:74DC` |
 | `1822:11ca` | 0x093EA | `fmt_skip_comma` | skips one comma at the read pointer |
 | `403b:00e6` | 0x30496 | `show_message` | message box: window 0x18, portrait, title from `PNAME`, text from `DIAL*`, voice clip, wrap, wait |
 | `403b:0004` | 0x303B4 | `wrap_text_line` | cuts the next line (max 32 chars) at a space or punctuation |
@@ -192,11 +191,11 @@ loads `BASE.DAT` to `DS:0x1F26` and `BRAND.DAT` to `DS:0x27A0`).
 
 Data *(code)*: `DS:0x6454` record offset table (96 words, far pointer), `DS:0x6462` / `DS:0x645C` window width/4 and
 height/4 bytes, `DS:0xDE76` record read pointer, `DS:0xA5BC` hit-box registry pointer, `DS:0xE90` hit-box count,
-`DS:0x2985` DIALH/DIALF selector, `DS:0x74DC` text scratch buffer.
+`DS:0x2985` DIALH/DIALF selector, `6a1a:74DC` text scratch buffer (far segment, not DGROUP). Records are re-read from the file on every draw (no cache).
 
 ## Open points
 
-- Meaning of the numbers in `I`/`J` records and of the last field of `L`; purpose of the first digit of DIAL records;
+- Meaning of the numbers in `I`/`J` records; purpose of the first digit of DIAL records;
   consumer of `BRAND.DAT` and `ENDING.DAT`; the flags `DS:0x2556..0x2559`.
 - The US EXE was compared only by string layout, not for the `DS:0x2985` initialisation.
 - Frame bevel table `DS:0x375C` and exact colour/pixel rules of `fmt_draw_window` are only partly decoded: enough to

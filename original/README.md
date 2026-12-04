@@ -130,6 +130,7 @@ of that drive. On `C:` the current directory is `\INFOGRAM\A4`, so `C:\INFOGRAM\
 - Mouse is captured on start; **Ctrl+F10** releases it. Fullscreen: Alt+Enter. Speed: Ctrl+F11/F12.
 - **Right-click closes menus/windows**; a click dismisses messages. Game speed: *System → Spieltakt*.
 - Bank (*Bank*): loans of 1/2/3 years, rate from the economy index (6–14 %), limit 0.7 × AKTIVA − existing loans; open Mon–Fri on working days 9:00–16:59 (always with patch `bank-open`). Details: [`docs/spec/economy.md`](../docs/spec/economy.md).
+- UI layer (windows, message box, input, title flow): [`docs/spec/ui.md`](../docs/spec/ui.md). Right click = Esc; 1 mickey = 1 px; message box at (224,336), closes on a key, a right click or a left click above y=400; cursor hotspot is mouse−1.
 - Saves: *System → Spiel sichern/laden*, 10 slots on C: (`SAV01..SAV10`), list shows `PL n DD MON J YYY HH:MM`.
 
 ## Cheats and mods (all verified in the running game)
@@ -240,33 +241,35 @@ CD contents (listed with `openA4-cli image ls <image> --recursive`; all file has
 
 ### Maps and saves (same format)
 A map (`MAPnn\`) and a save slot (`SAVnn\`) are folders with the same files; a save adds `CE/CI/CJ.DAT` (149 bytes,
-all zero so far) and the game writes them in this order. A map is a save at its start date.
+news-event tables) and the game writes them in a fixed order. A map is a save at its start date.
 
 | File | Size | Content |
 |---|---|---|
-| `AV.DAT` | 7168 | game variables, serialized in blocks (not one memory dump), offsets below |
+| `AV.DAT` | 7168 | game variables, assembled field by field (`55c5:0000` write / `55c5:1604` read); no checksum, version or compression; offsets below |
 | `MB.DAT` | 16384 | 128×128, low 8 bits of the cell type (index `y×128+x`) → `DB.DAT` |
 | `MH.DAT` | 16384 | 128×128, index `y×128+x` (not transposed): bits 2–5 height level (3 = normal ground), bits 0–1 quarter steps, bits 6–7 flags |
 | `MA.DAT` | 16384 | 128×128, index `y×128+x`: office tower storeys (`MA&7`+1) and roof state |
 | `MR.DAT` | 32768 | 128×128 × u16: bits 0–9 track/road entry → `DR.DAT`, bits 12–13 = bits 8–9 of the cell type |
 | `DB.DAT` / `DR.DAT` | 8192 / 12288 | the map's catalogue: 512 cell types × 16 levels / 1024 track entries × 12 levels of sprite ids (`0xFF` = none) |
-| `AP/AS/AT/DC/PB/SB.DAT` | 700…3600 | not decoded yet (trains/buses/stations/branches/stocks…) |
+| `AP/AS/AT/DC/PB/SB.DAT` | 700…3600 | raw memory images: AT 52×64 vehicles, AS 60×60 stations, SB 40×52 bus stops, AP 100×7 / PB 150×23 junction route choices, DC u16[512+1024] usage counts |
 | `SAV` (save) / `MAP` (some CD maps) | 0 / 182 | marker / list of the file names |
 
 Isometric view: staggered grid, cell (x,y) at `X=(x−vx)·32+(y&1)·16+ox−16`, `Y=(y−vy−1)·8+oy`, 16 px per level,
 drawn rows top→bottom, left→right, levels bottom→top. Office towers (ids 0x96–0xA7) are built from `MA&7`+1 storeys of 16 px plus a roof from tables `DS:0x3328`/`0x334C`; the ground is drawn from the four corner heights (MH) as slope masks of `MT.X32` plus wall rectangles. The prototype reproduces the Berlin start view pixel for pixel. Full spec: `docs/spec/formats/maps.md`.
 
+Full spec of all save files and the load/save procedure: [`docs/spec/formats/saves.md`](../docs/spec/formats/saves.md).
+
 `AV.DAT` offsets (u16 for date, i32 money in units of 10 DM):
 
 | Offset | Field | | Offset | Field |
 |---|---|---|---|---|
-| `0x06` | year | | `0x13B4` | **BAR (cash)** |
-| `0x08` | month | | `0x13B8` | cash at start of period |
-| `0x0A` | day | | `0x13BC…0x13CC` | land, buildings, vehicles, branches, shares |
-| `0x0C` | hour | | `0x14AC` | AKTIVA |
-| `0x20` | map name, 16 bytes, space-padded (`g` is drawn as Ö) | | `0x14B0/B4/B8/BC` | expenses, liabilities, KAPITAL, revenue |
-| | | | `0x1830/34` | income tax, wealth tax |
-| | | | `0x183C/40` | Stammkapital, profit |
+| `0x00` | scenario number (≠0 = slot used) | | `0x13B4` | **BAR (cash)** |
+| `0x06` | year | | `0x13B8` | cash at start of period |
+| `0x08` | month | | `0x13BC…0x13CC` | land, buildings, vehicles, branches, shares |
+| `0x0A` | day | | `0x14AC` | AKTIVA |
+| `0x0C` | hour | | `0x14B0/B4/B8/BC` | expenses, liabilities, KAPITAL, revenue |
+| `0x20` | map name, 16 bytes, space-padded (`g` is drawn as Ö) | | `0x1830/34` | income tax, wealth tax |
+| `0x46` | unused check value (not read on load) | | `0x183C/40` | Stammkapital, profit |
 
 ### Graphics and sound
 - `.256`: 32-byte header (`name    .256` 8.3, `0x18` u16 flags (seen 1, 0x10, 0x1A, 0; meaning unknown), `0x1A` u16 height,
@@ -435,7 +438,7 @@ limit), output to `outbox\`. Pitfalls found while building it:
 
 ## Open points / ideas
 
-- Decode `AP/AS/AT/DB/DC/DR/PB/SB.DAT` (vehicles, schedules, stations, branches, stocks).
+- Field-level layout of the `AT/AS/SB` records (see `docs/spec/formats/saves.md`).
 - Map viewer from `MB/MH/MR` + `TILE.DAT` sprite ids (M3).
 - Loans: verify that zeroing DGROUP `0x13B4` is enough (the loan list in the bank window may be separate).
 - More patches: cheaper buildings/vehicles, higher loan limit, no cash cap.
