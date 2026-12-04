@@ -3,7 +3,7 @@
 - Date: 2026-12-04
 - Status: accepted (owner)
 
-- **Personal project:** developed for the owner; others may use it under GPL-3.0, but there is no community process
+- **Personal project:** developed for the owner; others may use it under the project license (GPL-3.0 then; AGPL-3.0 since 2026-12-04, ADR 0017), but there is no community process
   (no contribution workflow, issues/PRs may go unanswered; the README says so). Build instructions and coding standards
   are documented so the project stays reproducible.
 - **Layout:** remake code in `src/`, tests in `tests/` at the repository root; `original/` stays the reference setup.

@@ -3,7 +3,7 @@
   "name": "opena4",
   "version": "0.1.0",
   "description": "Open-source reimplementation of A IV Network$ / A-Train IV",
-  "license": "GPL-3.0-only",
+  "license": "AGPL-3.0-only",
   "builtin-baseline": "bfef7b7805d1437faf4c3acca14a4f096d573f67",
   "dependencies": [
     "spdlog",
