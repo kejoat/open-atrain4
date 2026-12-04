@@ -66,7 +66,7 @@ struct PollArgs {
     bool report_on_press = true;          // false: report while a button is held
     bool right_click_is_not_esc = false;  // bit 7 of the original's flags
     bool fast_forward = false;            // Alt/Ctrl shortcuts are off
-    std::span<const HitTable* const> tables;
+    std::span<const HitTable* const> tables{};
 };
 
 struct PollResult {
