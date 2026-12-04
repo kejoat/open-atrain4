@@ -13,7 +13,7 @@ struct MapFrameState {
     bool lower_alt = false;      // MENUC4* instead of MENUC3*
     bool lower_submenu = false;  // B variant
     bool quick_panel = false;    // MENUQK instead of both left panels
-    ClockTime time;
+    ClockTime time{};
     bool hour12 = false;
 };
 

@@ -34,12 +34,12 @@ struct FmtDrawOptions {
     int satellite_stage = 3;  // 3 = the state seen in the captures of the title and the map screen
     // Windows 70-72 (the sales bar): clip rectangle and text clip columns, as set up by the caller. Without them
     // every window clips to the whole screen.
-    std::optional<ClipRect> bar_clip;
-    std::optional<std::pair<std::int32_t, std::int32_t>> bar_text_clip;
+    std::optional<ClipRect> bar_clip = std::nullopt;
+    std::optional<std::pair<std::int32_t, std::int32_t>> bar_text_clip = std::nullopt;
     // Hit boxes: first index (ids are 1000 + index) and the origin subtracted from the box coordinates. Default
     // origin = the window position, so the boxes are window relative and the event call uses offset (X, Y).
     std::int32_t hit_base = 0;
-    std::optional<render::Point> hit_origin;
+    std::optional<render::Point> hit_origin = std::nullopt;
 };
 
 struct DrawnWindow {
