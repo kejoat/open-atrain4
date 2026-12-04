@@ -77,12 +77,15 @@ def read_256(path: pathlib.Path) -> tuple[int, int, bytes]:
 
 def read_palette(path: pathlib.Path, bank: int) -> list[Rgb]:
     data = path.read_bytes()
-    if path.suffix.upper() == ".PAL":  # 768 bytes, 8-bit values
-        return [tuple(data[i * 3:i * 3 + 3]) for i in range(256)]  # type: ignore[misc]
+    widen = [(v * 255 + 31) // 63 for v in range(64)]  # DOSBox Staging's 6-to-8-bit conversion
+    if path.suffix.upper() == ".PAL":  # 768 bytes, 8-bit values; the game writes them to the DAC as v >> 2
+        if len(data) < 768:
+            raise ValueError(f"{path}: {len(data)} bytes, a .PAL needs 768")
+        return [(widen[data[i * 3] >> 2], widen[data[i * 3 + 1] >> 2], widen[data[i * 3 + 2] >> 2])
+                for i in range(256)]
     if len(data) % 768 or not 0 <= bank < len(data) // 768:
         raise ValueError(f"{path}: {len(data)} bytes, bank {bank} not available")
     raw = data[bank * 768:(bank + 1) * 768]
-    widen = [(v * 255 + 31) // 63 for v in range(64)]  # DOSBox Staging's 6-to-8-bit conversion
     return [(widen[raw[i * 3]], widen[raw[i * 3 + 1]], widen[raw[i * 3 + 2]]) for i in range(256)]
 
 
