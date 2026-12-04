@@ -26,8 +26,11 @@ function(openA4_configure_target target)
 
     if(OPENA4_SANITIZE)
         if(MSVC)
-            # MSVC supports AddressSanitizer only.
+            # MSVC supports AddressSanitizer only. Its container annotations must match all linked libraries;
+            # vcpkg builds the dependencies without ASan, so the annotations are switched off everywhere.
             target_compile_options(${target} PRIVATE /fsanitize=address)
+            target_compile_definitions(${target} PRIVATE
+                _DISABLE_STRING_ANNOTATION _DISABLE_VECTOR_ANNOTATION _DISABLE_OPTIONAL_ANNOTATION)
         else()
             target_compile_options(${target} PRIVATE -fsanitize=${OPENA4_SANITIZE} -fno-omit-frame-pointer
                                                      -fno-sanitize-recover=all)

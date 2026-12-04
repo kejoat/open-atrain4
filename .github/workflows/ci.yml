@@ -26,7 +26,7 @@ jobs:
     name: guard (no game data)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # the guard diffs against the base commit
       - name: Guard unit tests
@@ -46,8 +46,8 @@ jobs:
     name: format (clang-format 21)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: python -m pip install "$CLANG_FORMAT_SPEC"
@@ -67,10 +67,10 @@ jobs:
       matrix:
         preset: [windows-debug, windows-asan]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Restore vcpkg caches
         id: cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: |
             local/cache/vcpkg-binary
@@ -83,7 +83,7 @@ jobs:
         run: ./build.ps1 -Preset ${{ matrix.preset }}
       - name: Save vcpkg caches
         if: always() && steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: |
             local/cache/vcpkg-binary
@@ -98,7 +98,7 @@ jobs:
       matrix:
         preset: [linux-gcc-debug, linux-clang-sanitize]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install tools
         run: |
           sudo apt-get update
@@ -108,7 +108,7 @@ jobs:
           clang++ --version | head -1
       - name: Restore vcpkg caches
         id: cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: |
             local/cache/vcpkg-binary-linux
@@ -120,7 +120,7 @@ jobs:
         run: ./build.sh all ${{ matrix.preset }}
       - name: Save vcpkg caches
         if: always() && steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: |
             local/cache/vcpkg-binary-linux
@@ -132,12 +132,12 @@ jobs:
     runs-on: macos-latest
     continue-on-error: true # ADR 0005: macOS is best effort
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install tools
         run: brew install ninja pkg-config autoconf automake libtool
       - name: Restore vcpkg caches
         id: cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: |
             local/cache/vcpkg-binary-linux
@@ -149,7 +149,7 @@ jobs:
         run: ./build.sh all macos-clang-debug
       - name: Save vcpkg caches
         if: always() && steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: |
             local/cache/vcpkg-binary-linux
