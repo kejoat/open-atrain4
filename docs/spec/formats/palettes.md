@@ -81,7 +81,7 @@ look the same at any hour. Index 1 changes between banks (blinking/highlight col
 
 | Screen | Palette | Where |
 |---|---|---|
-| start/title (`OVER0n.256`, the cardboard logo) | `PLTI.COL` bank 3, set directly at start (`113c:00ae`); later shown with a fade to it (`1177:1b0e`) | *verified*: all 307,200 pixels of a raw DOSBox capture of the title screen with the system menu are colours of this bank |
+| start/title (`OVER0n.256`, the cardboard logo) | `PLTI.COL` bank 3, set directly at start (`113c:00ae`); later shown with a fade to it (`1177:1b0e`) | *verified* (`original/tools/capcompare.py`): the title screen is `OVER05.256` at 0,0 with `MENUSYS2.256` at 248,0 on top, both pixel-identical to a raw DOSBox capture with this bank (only the 11×16 mouse pointer differs) |
 | stock exchange (`STOCK.256`) | `PLTJ.COL` bank 2, fade-in at speed 20 (`518d:0278`) | renders correctly; other PLTJ banks give noise |
 | picture show (`2767:08ae`, `RE_*`/`NEWS*` pictures, FLC animations) | loads `PLTJ.COL` (unless `DS:0x16B8` ≠ 0), fades to bank 3 (speed 1), shows the picture; for a `.256` picture the `.PAL` file of the same name is written to the DAC (8-bit, via `2962:000a`); afterwards: black, then the season palette (`1177:259a`) and the hourly bank again (`1177:1f9a`) | not yet checked |
 | advisor portraits `F*.256`, menus | the current map palette | portraits look right with `PLT1.COL` bank 3 |
