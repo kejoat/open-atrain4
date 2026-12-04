@@ -91,6 +91,24 @@ MapGraphics MapGraphics::load(const std::filesystem::path& game_dir) {
     return g;
 }
 
+std::uint8_t recolour_vehicle_pixel(const world::ViewTables& tables, std::uint8_t model, std::uint8_t pixel) noexcept {
+    const bool low = pixel >= 0x10 && pixel <= 0x13;
+    const bool high = pixel >= 0xEC && pixel <= 0xEF;
+    if ((!low && !high) || model >= tables.car_colour.size()) {
+        return pixel;
+    }
+    // Colour code -> class (maps.md); other non-zero codes are undefined in the original: keep the pixel.
+    static constexpr std::array<std::uint8_t, 12> kCodes{0xDB, 0xCE, 0xE3, 0xAE, 0xDD, 0xC4,
+                                                         0xE4, 0xBD, 0xD4, 0xD9, 0x9C, 0xD3};
+    const std::uint8_t code = tables.car_colour[model];
+    const auto it = std::ranges::find(kCodes, code);
+    if (code == 0 || it == kCodes.end()) {
+        return pixel;
+    }
+    const auto cls = static_cast<std::size_t>(it - kCodes.begin());
+    return low ? tables.recolour_low[4 * cls + (pixel - 0x10U)] : tables.recolour_high[4 * cls + (pixel - 0xECU)];
+}
+
 CellRange redraw_cells(const MapViewport& view, std::int32_t zoom) {
     const Rect& r = view.redraw;
     const std::int32_t x1 = r.x + r.w;
@@ -310,8 +328,8 @@ private:
                 if (v == 0) {
                     continue;
                 }
-                if (car != nullptr && state_.recolour_vehicle) {
-                    v = state_.recolour_vehicle(*car, v);
+                if (car != nullptr) {
+                    v = recolour_vehicle_pixel(t_, car->model, v);
                 }
                 line[static_cast<std::size_t>(sx)] = v;
             }

@@ -76,3 +76,4 @@ website/.astro/
 
 # Temp folders some tests create in the working directory
 oa4-test-tmp/
+content-test-tmp/

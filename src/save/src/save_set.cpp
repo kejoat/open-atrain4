@@ -392,6 +392,28 @@ void SaveSet::write_network(const sim::GameState& state) {
     }
 }
 
+bool SaveSet::read_network(sim::transport::Network& network) const {
+    return network.load_records(file(SaveFile::at), file(SaveFile::as), file(SaveFile::sb), file(SaveFile::ap),
+                                file(SaveFile::pb));
+}
+
+void SaveSet::write_network(const sim::transport::Network& network) {
+    const auto put = [this](SaveFile f, std::span<const std::uint8_t> bytes) {
+        std::vector<std::uint8_t>& dst = file(f);
+        if (dst.size() != bytes.size()) {
+            OA4_LOG_ERROR("save", "{}: buffer has {} bytes, the network record table {}; not written",
+                          file_spec(f).name, dst.size(), bytes.size());
+            return;
+        }
+        std::ranges::copy(bytes, dst.begin());
+    };
+    put(SaveFile::at, network.at_bytes());
+    put(SaveFile::as, network.stations.raw());
+    put(SaveFile::sb, network.bus_stops.raw());
+    put(SaveFile::ap, network.ap);
+    put(SaveFile::pb, network.pb);
+}
+
 void apply_load_rules(AvImage& image, const LoadHooks& hooks, bool vanilla_quirks, sim::World& world) {
     OA4_LOG_SCOPE("apply_load_rules", "date={}-{:02}-{:02} {:02}:{:03} vanilla={}", image.state.year, image.state.month,
                   image.state.day, image.state.hour, image.state.sub_tick, vanilla_quirks);

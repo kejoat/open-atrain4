@@ -476,6 +476,42 @@ TEST_CASE("SaveSet: network records map to sim state and back", "[save][set]") {
     CHECK(set.file(SaveFile::as)[2 * 0x3C + 0x3A] == 0x20);
 }
 
+TEST_CASE("SaveSet: transport network fills from the files and writes back identically", "[save][set]") {
+    SaveSet set(SetKind::save);
+    // Pseudo-random content in all five files so every byte of every record is covered.
+    std::uint32_t seed = 12345;
+    for (const SaveFile f : {SaveFile::at, SaveFile::as, SaveFile::sb, SaveFile::ap, SaveFile::pb}) {
+        for (std::uint8_t& b : set.file(f)) {
+            seed = seed * 1664525U + 1013904223U;
+            b = static_cast<std::uint8_t>(seed >> 24U);
+        }
+    }
+    set.file(SaveFile::at)[0x40 * 4 + 1] = 12;
+    set.file(SaveFile::as)[0x3C * 2] = 5;
+    sim::transport::Network network;
+    REQUIRE(set.read_network(network));
+    CHECK(network.vehicles[4].model == 12);
+    CHECK(network.stations.active(2));
+    CHECK(network.stations.raw()[0] == set.file(SaveFile::as)[0]);
+    CHECK(network.pb[22] == set.file(SaveFile::pb)[22]);
+
+    SaveSet copy = set;
+    copy.write_network(network);
+    for (const SaveFile f : {SaveFile::at, SaveFile::as, SaveFile::sb, SaveFile::ap, SaveFile::pb}) {
+        CHECK(copy.file(f) == set.file(f));
+    }
+    network.vehicles[4].model = 20;
+    network.bus_stops.set_byte(1, sim::transport::kStopX, 9);
+    copy.write_network(network);
+    CHECK(copy.file(SaveFile::at)[0x40 * 4 + 1] == 20);
+    CHECK(copy.file(SaveFile::sb)[52] == 9);
+
+    SaveSet bad = set;
+    bad.file(SaveFile::ap).resize(10);
+    sim::transport::Network untouched;
+    CHECK_FALSE(bad.read_network(untouched));
+}
+
 TEST_CASE("load rules: next full hour, skipped jobs, lost bytes, tax quirk", "[save][load]") {
     AvImage image = decode_av(sample_av());
     image.set_word(av::lost_a, 0x1111);
@@ -632,6 +668,14 @@ TEST_CASE("real map and save folders round-trip (A4_TEST_SAVES)", "[save][real]"
         copy.set_av(set.av(), AvWriteMode::preserve);
         for (const FileSpec& spec : file_specs()) {
             CHECK(copy.file(spec.id) == set.file(spec.id));
+        }
+        // Through the transport model: the five network files must come back byte-identical.
+        sim::transport::Network network;
+        CHECK(set.read_network(network));
+        SaveSet via_network = set;
+        via_network.write_network(network);
+        for (const SaveFile f : {SaveFile::at, SaveFile::as, SaveFile::sb, SaveFile::ap, SaveFile::pb}) {
+            CHECK(via_network.file(f) == set.file(f));
         }
         const fs::path out = temp_dir("oa4_save_real_rt");
         IoReport wr;
