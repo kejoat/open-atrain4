@@ -5,4 +5,10 @@ openA4_add_module(formats
         src/disc_image.cpp
         src/disc_readers.cpp
         src/iso9660.cpp
+        src/indexed_image.cpp
+        src/lbm.cpp
+        src/palette.cpp
+        src/png.cpp
+        src/voc.cpp
+        src/wav.cpp
     DEPS oa4::core)
