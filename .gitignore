@@ -73,3 +73,6 @@ original/editions/
 website/node_modules/
 website/dist/
 website/.astro/
+
+# Temp folders some tests create in the working directory
+oa4-test-tmp/
