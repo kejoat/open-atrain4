@@ -160,7 +160,7 @@ lines, stack trace; minidump on Windows). The `segv` variant is skipped under MS
 access violations itself. Log levels for any run can be set with the environment variable `OPENA4_LOG`
 (e.g. `OPENA4_LOG=debug,sim=trace`); the unit tests ignore it.
 
-The save module (`src/save`) is checked against real data with `openA4-cli save roundtrip <map-or-save-folder> [--out <dir>]` or with the unit test `real map and save folders round-trip`, which reads `A4_TEST_SAVES=<folder>;<folder>...`.
+The save module (`src/save`) is checked against real data with `openA4-cli save roundtrip <map-or-save-folder> [--out <dir>]` (keeps the source kind; `save to-save <map> --out <dir>` writes a map as a complete, loadable save, `save newgame` starts a new game) or with the unit test `real map and save folders round-trip`, which reads `A4_TEST_SAVES=<folder>;<folder>...`.
 
 ## Continuous integration
 

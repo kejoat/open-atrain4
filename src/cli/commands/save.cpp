@@ -1,4 +1,4 @@
-// save info|roundtrip|newgame <folder> [--out <dir>]: inspect, round-trip and start games from original-format
+// save info|roundtrip|newgame|to-save <folder> [--out <dir>]: inspect, round-trip and start games from original-format
 // map/save folders (docs/spec/formats/saves.md).
 #include <array>
 #include <cctype>
@@ -24,10 +24,13 @@ using namespace oa4::save;
 constexpr std::string_view kUsage =
     "usage: save info <folder>\n"
     "       save roundtrip <folder> [--out <dir>] [--verbose]\n"
+    "       save to-save <map folder> --out <dir>\n"
     "       save newgame <folder> --out <dir> [--scenario <1..10>]\n"
     "  info       list the files, the AV.DAT header and the check value\n"
     "  roundtrip  read, decode AV.DAT, encode it again and compare every file byte for byte; with --out also write\n"
     "             the set there and compare the re-read copy\n"
+    "  to-save    write a map folder as a complete save folder (CE/CI/CJ in the reset state) without starting a\n"
+    "             new game: the map's stored date and cash are kept\n"
     "  newgame    start a new game from a map folder (MAPnn) and write it as a save set to --out\n";
 
 void print_report(const IoReport& report) {
@@ -129,7 +132,7 @@ int roundtrip(const std::filesystem::path& folder, const std::optional<std::stri
     // 3. Through the file system.
     if (out) {
         IoReport wr;
-        copy.write(*out, wr);
+        copy.write(*out, src.is_save() ? WriteKind::save_folder : WriteKind::map_folder, wr);
         print_report(wr);
         IoReport rr;
         const SaveSet again = SaveSet::read(*out, src.is_save() ? SetKind::save : SetKind::map, rr);
@@ -156,10 +159,23 @@ int newgame(const std::filesystem::path& folder, const std::string& out, const s
     static_cast<void>(start_new_game(set, number));
     static_cast<void>(set.sidecar());  // a default sidecar marks the set as written by the remake
     IoReport wr;
-    set.write(out, wr);
+    set.write(out, WriteKind::save_folder, wr);
     print_report(wr);
     print_header(set);
     oa4::cli::out(std::format("  written to {}\n", out));
+    return wr.ok() ? oa4::cli::kExitOk : oa4::cli::kExitError;
+}
+
+int to_save(const std::filesystem::path& folder, const std::string& out) {
+    IoReport report;
+    SaveSet set = SaveSet::read(folder, SetKind::map, report);
+    print_report(report);
+    static_cast<void>(set.sidecar());
+    IoReport wr;
+    set.write(out, WriteKind::save_folder, wr);
+    print_report(wr);
+    print_header(set);
+    oa4::cli::out(std::format("  written to {} as a save\n", out));
     return wr.ok() ? oa4::cli::kExitOk : oa4::cli::kExitError;
 }
 
@@ -182,6 +198,14 @@ int run(const oa4::cli::Context& ctx) {
     if (action == "roundtrip") {
         return roundtrip(folder, args->value("--out"), args->has("--verbose"));
     }
+    if (action == "to-save") {
+        const auto out = args->value("--out");
+        if (!out) {
+            OA4_LOG_ERROR("cli", "save to-save: --out <dir> is required");
+            return oa4::cli::kExitUsage;
+        }
+        return to_save(folder, *out);
+    }
     if (action == "newgame") {
         const auto out = args->value("--out");
         if (!out) {
@@ -195,7 +219,7 @@ int run(const oa4::cli::Context& ctx) {
     return oa4::cli::kExitUsage;
 }
 
-const oa4::cli::Registration kRegistration{{"save", "info|roundtrip|newgame <folder> [--out <dir>]",
+const oa4::cli::Registration kRegistration{{"save", "info|roundtrip|newgame|to-save <folder> [--out <dir>]",
                                             "inspect, round-trip and start games from original-format map/save folders",
                                             &run}};
 
