@@ -1,0 +1,395 @@
+#include "oa4/save/save_set.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <format>
+#include <fstream>
+#include <system_error>
+
+#include "oa4/core/log.hpp"
+#include "oa4/formats/error.hpp"
+#include "oa4/sim/clock.hpp"
+#include "oa4/sim/economy.hpp"
+
+namespace oa4::save {
+
+namespace {
+
+constexpr std::array<FileSpec, kFileCount> kSpecs{{
+    {SaveFile::mb, "MB.DAT", 16384},
+    {SaveFile::mr, "MR.DAT", 32768},
+    {SaveFile::mh, "MH.DAT", 16384},
+    {SaveFile::ma, "MA.DAT", 16384},
+    {SaveFile::dc, "DC.DAT", 3072},
+    {SaveFile::db, "DB.DAT", 8192},
+    {SaveFile::dr, "DR.DAT", 12288},
+    {SaveFile::ap, "AP.DAT", 700},
+    {SaveFile::pb, "PB.DAT", 3450},
+    {SaveFile::as, "AS.DAT", 3600},
+    {SaveFile::sb, "SB.DAT", 2080},
+    {SaveFile::at, "AT.DAT", 3328},
+    {SaveFile::av, "AV.DAT", kAvSize},
+    {SaveFile::ci, "CI.DAT", kEventTableSize},
+    {SaveFile::ce, "CE.DAT", kEventTableSize},
+    {SaveFile::cj, "CJ.DAT", kEventTableSize},
+}};
+
+constexpr std::size_t kStationStride = 0x3C;
+constexpr std::size_t kBusStopStride = 0x34;
+constexpr std::size_t kVehicleStride = 0x40;
+
+std::string lower(std::string_view s) {
+    std::string r(s);
+    std::ranges::transform(r, r.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return r;
+}
+
+// DOS file names are case-insensitive; on a case-sensitive file system accept any spelling.
+std::optional<std::filesystem::path> find_file(const std::filesystem::path& folder, std::string_view name) {
+    std::error_code ec;
+    const std::filesystem::path exact = folder / std::string(name);
+    if (std::filesystem::is_regular_file(exact, ec)) {
+        return exact;
+    }
+    const std::string wanted = lower(name);
+    for (std::filesystem::directory_iterator it(folder, ec), end; !ec && it != end; it.increment(ec)) {
+        if (lower(it->path().filename().string()) == wanted && it->is_regular_file(ec)) {
+            return it->path();
+        }
+    }
+    return std::nullopt;
+}
+
+bool read_bytes(const std::filesystem::path& path, std::vector<std::uint8_t>& out) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        return false;
+    }
+    in.seekg(0, std::ios::end);
+    const std::streamoff size = in.tellg();
+    if (size < 0) {
+        return false;
+    }
+    in.seekg(0, std::ios::beg);
+    out.resize(static_cast<std::size_t>(size));
+    in.read(reinterpret_cast<char*>(out.data()), size);
+    return static_cast<std::streamoff>(in.gcount()) == size;
+}
+
+bool write_bytes(const std::filesystem::path& path, std::span<const std::uint8_t> data) {
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    if (!out) {
+        return false;
+    }
+    out.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
+    out.flush();
+    return static_cast<bool>(out);
+}
+
+std::string_view issue_name(IssueKind k) {
+    switch (k) {
+        case IssueKind::missing:
+            return "missing";
+        case IssueKind::unreadable:
+            return "unreadable";
+        case IssueKind::short_file:
+            return "shorter than expected";
+        case IssueKind::long_file:
+            return "longer than expected";
+        case IssueKind::bad_sidecar:
+            return "malformed sidecar";
+        case IssueKind::newer_sidecar:
+            return "newer sidecar";
+    }
+    return "?";
+}
+
+}  // namespace
+
+std::span<const FileSpec, kFileCount> file_specs() noexcept {
+    return kSpecs;
+}
+
+const FileSpec& file_spec(SaveFile file) noexcept {
+    return kSpecs[static_cast<std::size_t>(file)];
+}
+
+std::string IoReport::summary() const {
+    if (issues.empty()) {
+        return "no problems";
+    }
+    std::string out;
+    for (const FileIssue& i : issues) {
+        out += std::format("{}{}: {}", out.empty() ? "" : "; ", i.file,
+                           i.message.empty() ? issue_name(i.kind) : i.message);
+    }
+    return out;
+}
+
+SaveSet::SaveSet(SetKind kind) : is_save_(kind != SetKind::map) {
+    for (const FileSpec& spec : kSpecs) {
+        file(spec.id).assign(spec.size, 0);
+    }
+}
+
+void SaveSet::set_marker(std::string name, std::vector<std::uint8_t> data) {
+    marker_name_ = std::move(name);
+    marker_data_ = std::move(data);
+}
+
+void SaveSet::clear_marker() noexcept {
+    marker_name_.reset();
+    marker_data_.clear();
+}
+
+Sidecar& SaveSet::sidecar() {
+    if (!sidecar_) {
+        sidecar_.emplace();
+    }
+    return *sidecar_;
+}
+
+void SaveSet::reset_events() {
+    std::ranges::fill(file(SaveFile::ci), std::uint8_t{0});
+    std::ranges::fill(file(SaveFile::ce), std::uint8_t{0});
+    for (std::uint8_t& b : file(SaveFile::cj)) {
+        b &= 0x7F;
+    }
+}
+
+SaveSet SaveSet::read(const std::filesystem::path& folder, SetKind kind, IoReport& report) {
+    SaveSet set(kind == SetKind::map ? SetKind::map : SetKind::save);
+    set.read_into(folder, kind, report);
+    return set;
+}
+
+void SaveSet::read_into(const std::filesystem::path& folder, SetKind kind, IoReport& report) {
+    OA4_LOG_SCOPE("SaveSet::read", "folder={} kind={}", folder.string(), static_cast<int>(kind));
+    std::error_code ec;
+    if (!std::filesystem::is_directory(folder, ec)) {
+        throw formats::FormatError(
+            std::format("save folder '{}' does not exist or is not a directory", folder.string()));
+    }
+    report = {};
+
+    if (kind == SetKind::detect) {
+        bool has_events = false;
+        for (const SaveFile f : {SaveFile::ci, SaveFile::ce, SaveFile::cj}) {
+            has_events = has_events || find_file(folder, file_spec(f).name).has_value();
+        }
+        std::string leaf = folder.filename().string();
+        if (leaf.empty()) {
+            leaf = folder.parent_path().filename().string();  // "SAV01/" has an empty filename
+        }
+        kind = (has_events || lower(leaf).starts_with("sav")) ? SetKind::save : SetKind::map;
+    }
+    is_save_ = kind == SetKind::save;
+    reset_events();
+
+    const std::size_t wanted = is_save_ ? kFileCount : kMapFileCount;
+    for (std::size_t i = 0; i < wanted; ++i) {
+        const FileSpec& spec = kSpecs[i];
+        std::vector<std::uint8_t>& buffer = file(spec.id);
+        const auto path = find_file(folder, spec.name);
+        std::vector<std::uint8_t> data;
+        if (!path) {
+            report.issues.push_back({std::string(spec.name), IssueKind::missing, 0, spec.size,
+                                     "missing (buffer keeps its previous content)"});
+            OA4_LOG_WARN("save", "{}: file missing in '{}'", spec.name, folder.string());
+            continue;
+        }
+        if (!read_bytes(*path, data)) {
+            report.issues.push_back({std::string(spec.name), IssueKind::unreadable, 0, spec.size,
+                                     std::format("cannot read '{}'", path->string())});
+            OA4_LOG_ERROR("save", "{}: cannot read '{}'", spec.name, path->string());
+            continue;
+        }
+        if (data.size() < spec.size) {
+            report.issues.push_back({std::string(spec.name), IssueKind::short_file, data.size(), spec.size,
+                                     std::format("{} bytes, expected {}: only the first {} bytes are overwritten",
+                                                 data.size(), spec.size, data.size())});
+            OA4_LOG_WARN("save", "{}: {} bytes, expected {}", spec.name, data.size(), spec.size);
+        } else if (data.size() > spec.size) {
+            report.issues.push_back(
+                {std::string(spec.name), IssueKind::long_file, data.size(), spec.size,
+                 std::format("{} bytes, expected {}: extra bytes ignored", data.size(), spec.size)});
+            OA4_LOG_WARN("save", "{}: {} bytes, expected {}", spec.name, data.size(), spec.size);
+        }
+        std::copy_n(data.begin(), static_cast<std::ptrdiff_t>(std::min(data.size(), spec.size)), buffer.begin());
+    }
+
+    // The original reports only the last file's open/read error: AV for a map, CJ for a save.
+    const std::string_view last = file_spec(is_save_ ? SaveFile::cj : SaveFile::av).name;
+    report.original_failed = std::ranges::any_of(report.issues, [&](const FileIssue& i) {
+        return i.file == last && (i.kind == IssueKind::missing || i.kind == IssueKind::unreadable);
+    });
+
+    clear_marker();
+    for (const std::string_view marker : {"SAV", "MAP"}) {
+        if (const auto path = find_file(folder, marker)) {
+            std::vector<std::uint8_t> data;
+            if (read_bytes(*path, data)) {
+                set_marker(std::string(marker), std::move(data));
+                break;
+            }
+        }
+    }
+
+    clear_sidecar();
+    if (const auto path = find_file(folder, kSidecarFileName)) {
+        std::vector<std::uint8_t> data;
+        if (!read_bytes(*path, data)) {
+            report.issues.push_back({std::string(kSidecarFileName), IssueKind::unreadable, 0, 0, "cannot read"});
+        } else {
+            try {
+                Sidecar s =
+                    Sidecar::from_json_text(std::string_view(reinterpret_cast<const char*>(data.data()), data.size()));
+                if (s.newer_than_supported()) {
+                    const std::string msg = std::format(
+                        "written by sidecar version {} (this release knows {}); "
+                        "loaded, may not work correctly",
+                        s.version, kSidecarVersion);
+                    report.issues.push_back(
+                        {std::string(kSidecarFileName), IssueKind::newer_sidecar, data.size(), 0, msg});
+                    OA4_LOG_WARN("save", "{}", msg);
+                }
+                sidecar_ = std::move(s);
+            } catch (const formats::FormatError& e) {
+                report.issues.push_back(
+                    {std::string(kSidecarFileName), IssueKind::bad_sidecar, data.size(), 0, e.what()});
+                OA4_LOG_WARN("save", "ignoring malformed sidecar: {}", e.what());
+            }
+        }
+    }
+    OA4_LOG_DEBUG("save", "read '{}' as {}: {} issue(s)", folder.string(), is_save_ ? "save" : "map",
+                  report.issues.size());
+}
+
+void SaveSet::write(const std::filesystem::path& folder, IoReport& report) const {
+    OA4_LOG_SCOPE("SaveSet::write", "folder={} save={}", folder.string(), is_save_);
+    report = {};
+    std::error_code ec;
+    std::filesystem::create_directories(folder, ec);
+    if (ec) {
+        report.issues.push_back(
+            {folder.string(), IssueKind::unreadable, 0, 0, std::format("cannot create folder: {}", ec.message())});
+        report.original_failed = true;
+        OA4_LOG_ERROR("save", "cannot create '{}': {}", folder.string(), ec.message());
+        return;
+    }
+    const std::size_t count = is_save_ ? kFileCount : kMapFileCount;
+    for (std::size_t i = 0; i < count; ++i) {
+        const FileSpec& spec = kSpecs[i];
+        const auto& data = file(spec.id);
+        if (data.size() != spec.size) {
+            report.issues.push_back({std::string(spec.name), IssueKind::unreadable, data.size(), spec.size,
+                                     std::format("buffer has {} bytes, expected {}", data.size(), spec.size)});
+            OA4_LOG_ERROR("save", "{}: buffer has {} bytes, expected {}", spec.name, data.size(), spec.size);
+            continue;
+        }
+        if (!write_bytes(folder / std::string(spec.name), data)) {
+            report.issues.push_back({std::string(spec.name), IssueKind::unreadable, 0, spec.size,
+                                     std::format("cannot write '{}'", (folder / std::string(spec.name)).string())});
+            OA4_LOG_ERROR("save", "{}: cannot write in '{}'", spec.name, folder.string());
+        }
+    }
+    if (marker_name_ && !write_bytes(folder / *marker_name_, marker_data_)) {
+        report.issues.push_back({*marker_name_, IssueKind::unreadable, 0, 0, "cannot write marker file"});
+    }
+    if (sidecar_) {
+        const std::string text = sidecar_->to_json_text();
+        const auto* begin = reinterpret_cast<const std::uint8_t*>(text.data());
+        if (!write_bytes(folder / std::string(kSidecarFileName), std::span(begin, text.size()))) {
+            report.issues.push_back(
+                {std::string(kSidecarFileName), IssueKind::unreadable, 0, 0, "cannot write sidecar"});
+        }
+    }
+    report.original_failed = !report.ok();
+}
+
+AvImage SaveSet::av() const {
+    return decode_av(file(SaveFile::av));
+}
+
+void SaveSet::set_av(const AvImage& image, AvWriteMode mode) {
+    file(SaveFile::av) = encode_av(image, mode);
+}
+
+void SaveSet::read_network(sim::GameState& state) const {
+    const auto& as = file(SaveFile::as);
+    for (std::size_t i = 0; i < sim::kStationCount; ++i) {
+        const std::size_t o = i * kStationStride;
+        state.stations[i].active = as[o] != 0;
+        state.stations[i].byte3 = as[o + 3];
+        state.stations[i].word3a = static_cast<std::uint16_t>(as[o + 0x3A] | (as[o + 0x3B] << 8U));
+    }
+    const auto& sb = file(SaveFile::sb);
+    for (std::size_t i = 0; i < sim::kBusStopCount; ++i) {
+        const std::size_t o = i * kBusStopStride;
+        state.bus_stops[i].active = sb[o] != 0;
+        state.bus_stops[i].byte3 = sb[o + 3];
+    }
+    const auto& at = file(SaveFile::at);
+    for (std::size_t i = 0; i < sim::kVehicleValuedSlots; ++i) {
+        const std::size_t o = i * kVehicleStride;
+        state.vehicle_records[i].model = at[o + 1];
+        state.vehicle_records[i].b = at[o + 0x17];
+    }
+}
+
+void SaveSet::write_network(const sim::GameState& state) {
+    auto& as = file(SaveFile::as);
+    for (std::size_t i = 0; i < sim::kStationCount; ++i) {
+        const std::size_t o = i * kStationStride;
+        const sim::Station& s = state.stations[i];
+        if (s.active != (as[o] != 0)) {
+            as[o] = s.active ? 1 : 0;
+        }
+        as[o + 3] = s.byte3;
+        as[o + 0x3A] = static_cast<std::uint8_t>(s.word3a & 0xFFU);
+        as[o + 0x3B] = static_cast<std::uint8_t>(s.word3a >> 8U);
+    }
+    auto& sb = file(SaveFile::sb);
+    for (std::size_t i = 0; i < sim::kBusStopCount; ++i) {
+        const std::size_t o = i * kBusStopStride;
+        const sim::BusStop& s = state.bus_stops[i];
+        if (s.active != (sb[o] != 0)) {
+            sb[o] = s.active ? 1 : 0;
+        }
+        sb[o + 3] = s.byte3;
+    }
+    auto& at = file(SaveFile::at);
+    for (std::size_t i = 0; i < sim::kVehicleValuedSlots; ++i) {
+        const std::size_t o = i * kVehicleStride;
+        at[o + 1] = state.vehicle_records[i].model;
+        at[o + 0x17] = state.vehicle_records[i].b;
+    }
+}
+
+void apply_load_rules(AvImage& image, const LoadHooks& hooks, bool vanilla_quirks, sim::World& world) {
+    OA4_LOG_SCOPE("apply_load_rules", "date={}-{:02}-{:02} {:02}:{:03} vanilla={}", image.state.year, image.state.month,
+                  image.state.day, image.state.hour, image.state.sub_tick, vanilla_quirks);
+    sim::GameState& s = image.state;
+    if (vanilla_quirks) {
+        // saves.md 4.4: these six bytes are saved but never restored, so the original continues without them.
+        for (const ByteRange& r : av_lost_on_load_ranges()) {
+            std::fill_n(image.raw.begin() + static_cast<std::ptrdiff_t>(r.offset), r.size, std::uint8_t{0});
+        }
+    }
+    // The sub-hour tick is forced to 10,000 and the clock advanced once: next full hour, tick 0, hourly jobs skipped.
+    s.sub_tick = 10000;
+    sim::Events dropped;
+    sim::clock::advance(s, world, dropped);
+    s.day_type = sim::clock::calendar_day_type(s);
+    s.land_row = 0;
+    s.new_game_setup = false;
+    s.fast_forward = false;
+    s.flag_bank_closed = false;  // news flags are not saved (saves.md 10)
+    s.flag_loan_surcharge = false;
+    sim::economy::on_game_loaded(s);
+    if (hooks.rebuild_city_blocks) {
+        hooks.rebuild_city_blocks();
+    }
+}
+
+}  // namespace oa4::save
