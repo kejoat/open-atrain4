@@ -2,9 +2,9 @@
 
 Work package M1.1 (`docs/roadmap/m0-m1.md`). Behaviour description in our own words (clean-room rule, ADR 0009).
 Source: static analysis of `_.EXE.orig` (463,185 bytes, sha256 `1348…f1ccd`) with Ghidra 12.1.4 and capstone,
-2026-12-04. **Nothing in this file has been verified in the running game yet**: every statement is a *hypothesis*
-unless marked *verified*. Items marked *(code)* are read directly from the code and are very likely right; items
-marked *(guess)* are interpretations of what a routine is for.
+2026-12-04. Every statement is a *hypothesis* unless marked *verified* (checked in DOSBox with the tick gate, see
+[*Verified in DOSBox*](#verified-in-dosbox-m12-2026-12-04)). Items marked *(code)* are read directly from the code and
+are very likely right; items marked *(guess)* are interpretations of what a routine is for.
 
 ## Address conventions
 
@@ -15,7 +15,8 @@ marked *(guess)* are interpretations of what a routine is for.
   `load_segment = DGROUP − 0x6444` and **physical address of image offset X = load_segment*16 + X**
   (e.g. DGROUP `0x65E8` → load segment `0x01A4`).
 - Most code reads globals as `mov es,[DS:61xx]` + `es:[var]`; the `DS:0x6100…0x6DFF` table holds the (relocated)
-  segment of each variable. All clock/speed variables below resolve to DGROUP.
+  segment of each variable. All clock/speed variables below resolve to DGROUP, but not every entry does:
+  `DS:[0x6102]` points to the far data segment Ghidra `5c31` (e.g. `bios_tick_base` at `5c31:d738`) *(verified)*.
 - Variables named in this file are listed in [`../re/labels.csv`](../re/labels.csv).
 
 ## Call chain to the main loop *(code)*
@@ -32,12 +33,12 @@ marked *(guess)* are interpretations of what a routine is for.
 - **One tick = one pass of the loop in `main_loop`.** There is no timer interrupt and no frame clock: the loop runs
   as fast as the CPU allows and is slowed only by a CPU-speed-dependent busy-wait (see *Game speed*). *(code)*
 - Every tick increments the sub-hour counter `DS:0x0FB4` (0…311). **312 ticks = 1 game hour, 7,488 ticks = 1 day.**
-  *(code)*
+  *(verified)*
 - One vehicle is moved per tick, round robin over 52 slots (`DS:0x0FA8`, 0…51), so each vehicle slot is processed
-  6 times per game hour. *(code)*
+  6 times per game hour. *(code; consistent with the test: same slot after 7,800 = 150 × 52 ticks)*
 - While a modal window is open (System menu, message box, *Focus* cover, dialogs) the game runs that window's own
   input loop inside one tick, so the simulation stands still. This matches the README observation that open
-  messages pause game time. *(code for menus; message boxes not traced)*
+  messages pause game time. *(verified for messages and Focus covers raised by the hourly/weekly jobs)*
 
 ## Order of work inside one tick *(code)*
 
@@ -70,6 +71,8 @@ marked *(guess)* are interpretations of what a routine is for.
 - Throttle (step 4): **only when no input event is pending** and speed < 80, the loop spins
   `(80 − speed) × 1000` empty iterations (each does a 32-bit shift of a stack variable). The delay is in CPU
   instructions, so real-time speed depends on the CPU (DOSBox `cycles`). At speed 80 there is no delay.
+  *(verified: with `dosbox-test.conf`, 25,000 cycles, the original runs 44.2 ticks/s at speed 0 and 87.6 at speed 40;
+  at speed 80 several thousand ticks/s)*
 - Speed has **no effect on simulation results**: the same work happens per tick at every speed. Exceptions that are
   not simulation: the day/holiday music changes in `sim_clock_advance`/`sim_hourly` happen only when speed ≤ 61
   (0x3D).
@@ -91,7 +94,9 @@ hour increment itself is at image `0x2C6F`.)
 5. New day: weekday += 1; when it passes 6 it wraps to 0 and the **weekly routines** run first:
    `stock_weekly_volume` (`518d:00f6`, tradable share volume 4–10 % per company, uses the RNG),
    `4d31:1318` (count down news/event timers, fire due news), `4d31:1542` (wealth-dependent news events).
-   Weekday 5 and 6 are the weekend (see `calendar_day_type`), so weekday 0 is most likely Monday.
+   Weekday 5 and 6 are the weekend (see `calendar_day_type`); **weekday 0 is Monday** *(verified: 1 April of year 1
+   is shown as "DI" with weekday 1)*. The weekly jobs run *before* the day is incremented: a *Focus* cover raised
+   there shows the old date with hour 0, sub-tick 0 *(verified)*.
 6. day += 1; holiday music handling (`DS:0x2A86`); `DS:0xDDB6` = `DS:0xDDB4` (keep yesterday's day type).
 7. Month end: days per month from the byte table at DGROUP `0x0E71` (index = month, values 31 28 31 30 31 30 31 31
    30 31 30 31); February has 29 days when `year & 3 == 0` (no century rule). On overflow: day = 1, month += 1.
@@ -165,7 +170,7 @@ Interrupt hooks found (byte-pattern search over the whole image + reading the co
 
 | Hook | Where | Effect on simulation |
 |---|---|---|
-| Sound Blaster IRQ (INT 0Ah/0Bh/0Dh/0Fh for IRQ 2/3/5/7) + PIC mask | driver in segment `1082` (image `0x0CC7…`) | audio only (*guess*); `/C` disables digitised sound |
+| Sound Blaster IRQ (INT 0Ah/0Bh/0Dh/0Fh for IRQ 2/3/5/7) + PIC mask | driver in segment `1082` (image `0x0CC7…`) | audio only (*guess*); `/C` disables digitised sound. The handler switches to its own stack in its code segment (top `1082:0154`, saved SS:SP at `1082:0155`), so those bytes differ between runs |
 | Mouse user event handler (INT 33h AX=0Ch, mask 1 = movement) | `2f8a:0490` (image `0x1FD30`) | cursor drawing only (*guess*) |
 | INT 24h critical error, INT 0 divide error | C runtime / library | none |
 | INT 8 / INT 1Ch / INT 9 | **none found** | — |
@@ -176,7 +181,9 @@ Time-dependent code:
 1. **The random generator reads real time** (BIOS tick count via INT 1Ah, `bios_ticks_since_start` `113c:000e`)
    on every call. This is the main determinism risk; details and mitigation in [`rng.md`](rng.md).
 2. The speed throttle is a CPU busy-wait: affects only wall-clock pace, not results.
-3. The CD-audio module (`4820`) reads the DOS time (`_dos_gettime`) to time tracks: music only.
+3. The CD-audio module (`4820`) reads the DOS time (`_dos_gettime`) to time tracks: music only. Four bytes at
+   `5c31:ddb0` (hour, minute, second, hundredths) hold a wall-clock time and differ between runs *(verified; which
+   routine writes them is a guess)*.
 4. Input timing: which tick an event arrives in changes the outcome (normal; the tick gate below fixes it for tests).
 5. The fast-forward mode and every construction action (`2282:000a`) increment `DS:0x762C`, which also feeds the
    RNG.
@@ -200,10 +207,69 @@ Time-dependent code:
 - For a snapshot: dump all pages of the main handle (at least the first 256), the 64 KB page frame, the current
   mapping from `3160:0006`, and conventional memory. Restoring needs the same EMS page count and frame segment.
 
+## Tick gate (patch `tick-gate`, M1.2)
+
+Optional test patch in `original/tools/a4patch.py` (`apply tick-gate` / `revert tick-gate`; never applied by
+`Install.ps1`). It replaces the speed throttle (step 4, image `0x1B55…0x1BC3` = `1177:03E5…0453`, 111 bytes, no
+relocations) with new code plus its variables, all inside the block (code segment):
+
+| Image | Bytes / field | Meaning |
+|---|---|---|
+| `0x1B55…0x1BB2` | 94 bytes of code | the gate logic below; saves AX and CX, clobbers ES and flags like the original block (the code at `0x1BC4` reloads ES and uses no register) |
+| `0x1BB3` | `41 34 54 47` | signature "A4TG": the harness finds the block by searching memory for the code + signature |
+| `0x1BB7` | GATE (u8) | `0xFF` = run free (default in the EXE), `0` = stop, `N` = 1…254: run N more ticks, then stop |
+| `0x1BB8` | STOPPED (u8) | 1 while the loop waits at the gate |
+| `0x1BB9` | TICKS (u32) | +1 on every pass of the main loop (gated or free); 0 at program start |
+| `0x1BBD…0x1BC3` | `90` × 7 | padding |
+
+Logic per pass: GATE = `0xFF` → the original throttle, reimplemented compactly (no delay while an input event is
+pending; otherwise `(80 − speed)` × a `loop` of 7,000, which takes the same number of emulated instructions as the
+original's 1,000 iterations × 7 instructions). GATE = 0 → set STOPPED, `sti` + `hlt` until GATE changes, clear
+STOPPED, re-check from the top. GATE = N → decrement, no delay. Every path then increments TICKS and jumps to
+`0x1BC4` (the original continuation).
+
+The gate is passed after the input poll and the map-view UI of a pass and before the event dispatch and all
+simulation steps. A stopped game has therefore finished every step of the previous tick; the snapshot point is
+"between ticks". Physical address of image offset X = (DGROUP − 0x6444) × 16 + X.
+
+Harness: `original/tools/dosbox/tickgate.py` (`status`, `stop [--no-wait]`, `run N`, `run --to T`, `free`,
+`step-dump N --out DIR`). `run` writes GATE in chunks of ≤ 254 and waits until TICKS reached the chunk's end and
+STOPPED = 1 with GATE = 0; if TICKS stalls (a modal window inside a tick) it exits with code 2 and the target, so the
+window can be dismissed and the run continued with `run --to T`.
+
+## Verified in DOSBox (M1.2, 2026-12-04)
+
+Windows Sandbox, `dosbox-test.conf` (normal core, 25,000 fixed cycles, no sound), German CD `_.EXE` with
+`bank-open`, `no-tax`, `tick-gate` (and `rng-gameclock` for runs C–E, see [`rng.md`](rng.md)); new game *Plan Berlin*.
+The patched code disassembles as intended (capstone) and the game plays normally with GATE = `0xFF`.
+
+- **Gate:** the gate closed in the System menu (`stop --no-wait`) held the game after the new-game setup
+  (TICKS = 1, 1 April year 1, 0:00, sub-tick 1). `free` lets it run normally again; `stop` from free running stops
+  at the next pass.
+- **Tick = 1/312 hour:** `run 312` from 0:00 sub-tick 1 (TICKS 1 → 313) gave 1:00 sub-tick 1; again from
+  28 April 0:00 sub-tick 0 → 1:00 sub-tick 0. `run 7488` (TICKS 313 → 7801) gave 2 April 1:00 sub-tick 1:
+  exactly one day.
+- **Modal windows block inside the tick:** on day 1 the tick reaching 10:00 (TICKS 3120) opened a stock-broker
+  message; TICKS stood still until it was clicked away, then the run finished with the exact target. A *Focus*
+  cover from the weekly jobs (TICKS 202176) behaved the same.
+- **Throttle replacement:** at speed 0 / 40 the patched game runs 43.8 / 87.0 ticks/s, the original 44.2 / 87.6
+  ticks/s (within 1 %).
+- **Determinism** (identical scripted sequence after a DOSBox restart: gate closed in the System menu, new game,
+  two clicks, snapshot at TICKS 1, run to TICKS 7801 with one click on the 10:00 message, snapshot):
+  - *without* `rng-gameclock` (runs A, B): 101–142 DGROUP bytes differ, all from random numbers: the 36 stock
+    records (`DS:0x16CE…0x1A5C`, stride 0x1A), `DS:0x1B0A…0x1B4E` and the `rand()` state `DS:0x60B8`; the far heap
+    differs too. The new-game setup already draws a different number of random values (18,803 vs 18,812).
+  - *with* `rng-gameclock` (runs C, D, E): **DGROUP identical** at TICKS 7801 (at TICKS 1 only the dead stack below
+    SP, `DS:0xBFA0…0xBFC3`, differs). Conventional memory differs only in the Sound Blaster IRQ stack
+    (`1082:013C…0155`, 2–4 bytes) and the wall-clock bytes `5c31:ddb0…ddb3`; VRAM and the EMS page frame are
+    identical; upper memory differs in 2–6 bytes of the DOS area at `0x100000`/`0x102000` (HMA).
+  - Comparisons must therefore mask: the stack below SP, `1082:0000…0157`, `5c31:ddb0…ddb3`, and the gate
+    variables themselves.
+
 ## Open questions / to verify in DOSBox
 
-- Verify the tick definition: read `DS:0x0FB4`/`0x0FB2` while stepping with the tick gate (M1.2): 312 ticks per hour.
 - Which command enters fast-forward mode (`1177:0844`, `DS:0x0E8E` = −1)?
 - Meaning of `41ce:04ba` (event state machine), `5051:0dee/0e66`, `1b60:0002`, `4178:000c`, `4fa9:0360`.
-- Do message boxes raised inside `sim_hourly`/`sim_daily` block within the tick (modal) or are they queued?
-- Weekday numbering (is 0 Monday?) and the outcome codes of `check_game_end`.
+- Outcome codes of `check_game_end`.
+- Extended memory (EMS logical pages outside the page frame) was not compared in the determinism test (snapshots
+  without `--extended`); the page frame itself was identical.
