@@ -38,8 +38,12 @@ Colours are palette indices. Their look in `PLTI.COL` / `PLT1.COL` bank 3 *(data
 | bottom bar | 0–639 | 448–479 | `MENURPT.256` (640×32), six buttons |
 | message box | 224–591 | 336–447 | `A4.FMT` window 24, only while a message is shown (section 3) |
 
-- **Map view bounds** *(code)*: set in the `main_loop` setup (`1177:0004`): left `6a1a:1B1C` = `6a1a:1B1E` = 32, top
-  `6a1a:1B18` = 16, right/satellite x `6a1a:4B26` = `6a1a:4B28` = 592, bottom `6a1a:4B24` = `6a1a:74D6` = 448.
+- **Map view bounds** *(code)*: set in the `main_loop` setup (`1177:0004`): left `5c31:1B1C` = `5c31:1B1E` = 32, top
+  `5c31:1B18` = 16 (**[changed 2026-12-05]** segment `5c31`, i.e. DGROUP − 0x1813, not `6a1a`: the code reaches them
+  through slots that hold that segment, and the Berlin snapshot has 32/16 there and 0 at `6a1a:1B18`),
+  right/satellite x `6a1a:4B26` = `6a1a:4B28` = 592, bottom `6a1a:4B24` = `6a1a:74D6` = 448. `3df6:1ef0` recomputes
+  them after every panel or camera change (x_sat from the stage, bottom 0x60/0x110/0x118/0x100/0x1A0 while certain
+  windows are open, left 128 when both left sub-menus are open).
   Satellite stage per map window `DS:0x0EAC` / `DS:0x0EAE` (1..3) gives x_sat = 640 − 48/96/160 (592/544/480;
   the Berlin snapshot has stage 3, x_sat = 480 *(data)*). A second map window (dual mode, `DS:0x0EAA` ≠ 0) uses the
   `…[1]` entries (`DS:0x0EAE`, `6a1a:4B28`) and its own hit table.
@@ -295,8 +299,8 @@ the main loop stores it in `DS:0x0DBA`.
    (up while y > 3, down while y < 469, left while x > 3; the right step tests y < 629 instead of x, a bug, the
    driver range clamps it) and set the driver position.
 5. **Right Shift** + the same 8 keys scroll the map: `DS:0x0DBA` = End 0xD3, Down 0xD4, PgDn 0xD5, Left 0xD6,
-   Right 0xD8, Home 0xD9, Up 0xDA, PgUp 0xDB, handled at once by `1e19:0104`; the call returns 0. Left Shift gives
-   other codes and does nothing.
+   Right 0xD8, Home 0xD9, Up 0xDA, PgUp 0xDB, handled at once by `1e19:0104` for **window 0**; the call returns 0.
+   Left Shift gives other codes and does nothing. Step sizes and the digit keys: 4.4 **[changed 2026-12-05]**.
 6. Unless fast-forward is on (`DS:0x0EC8` ≠ 0): Alt-1 → 0x80, Alt-2 → 0x82, Alt-3 → 0x83, Alt-4…Alt-9 → 0x89…0x8E,
    Alt-S → 0x88, Ctrl-S → 0x94 (returned at once).
 7. No mouse and no key → 0. Mouse: button press counts since the last call (INT 33h function 5, left and right),
@@ -319,6 +323,78 @@ sub-menu grid (`DS:0x30AC` when open), lower sub-menu grid (`DS:0x30C2` / `DS:0x
 (`6a1a:9F88`) and the map view box (`DS:0x2AA0`: 32–592 × 16–448 → event 0xA0). In fast-forward only the empty table
 `DS:0x0DF4` is used and Esc ends fast-forward. Event codes then go to the dispatch in [`main-loop.md`](main-loop.md)
 (0x80…0x8E command buttons, 0x88 System, 0x100… tool grids = kind + 246 + index, 0xA0 map).
+
+After the event poll the tick calls the panel handler `3df6:13c4` with the event in `DS:0x0DBA` every time (also for
+keyboard codes), and event 0x42 (the BMP button) first runs the picture export `4ccc:0324` **[new 2026-12-05]**.
+
+### 4.4 Scrolling, right panel and map-window buttons **[new 2026-12-05]** *(code, emulated where stated)*
+
+**Scroll step** (`1e19:0104(w)`, the event code in `DS:0x0DBA`): with s = the window's **movement index**
+`DS:0x1F0C + 2w` (1..99) the top-left cell moves by
+
+| Codes (window 0 / window 1) | Keys | Δx | Δy (rows) |
+|---|---|---|---|
+| 0x31 / 0xD3 | `1`, Right Shift + End | −s | +2s |
+| 0x32 / 0xD4 | `2`, Right Shift + Down | 0 | +2s |
+| 0x33 / 0xD5 | `3`, Right Shift + PgDn | +s | +2s |
+| 0x34 / 0xD6 | `4`, Right Shift + Left | −s | 0 |
+| 0x35 / 0xD7 | `5` | 0 | 0 (only clamp and redraw) |
+| 0x36 / 0xD8 | `6`, Right Shift + Right | +s | 0 |
+| 0x37 / 0xD9 | `7`, Right Shift + Home | −s | −2s |
+| 0x38 / 0xDA | `8`, Right Shift + Up | 0 | −2s |
+| 0x39 / 0xDB | `9`, Right Shift + PgUp | +s | −2s |
+
+The routine itself treats both code sets alike for the window it is given; the callers decide the window: the
+keyboard path (4.2 step 5) always passes window 0, and the panel handler `3df6:13c4` passes window 0 for
+0x31..0x39 and window 1 for 0xD3..0xDB (only in dual mode, where they are the second panel's pad buttons). So the
+digit keys `1`–`9` (unmodified characters, also the number pad with Num Lock) scroll window 0 like the pad
+(*code*). Rows always move in pairs, so the stagger parity of the view stays; a diagonal moves along the isometric
+grid. Then `DS:0x7AC8` (`6a1a`) is cleared, the view bounds are recomputed and the camera is clamped
+([`formats/maps.md`](formats/maps.md) *Camera limits*), and the window is redrawn completely. The pad path also
+moves the satellite marker (`3df6:1e36`, `2844:05be`, `3df6:1092`); the keyboard path does not. There is no
+speed-up while a key is held and no smooth scrolling: each key repeat or click is one step. Check: the 18 codes
+with s = 1 and s = 3 give exactly these offsets in the emulated routine *(emulated)*.
+
+**Movement index** (`1e19:0004`): events 0xE6 (+) and 0xE7 (−) for window 0, 0xE8/0xE9 for window 1, change
+`DS:0x1F0C + 2w` by one within 1..99; the value is printed right-aligned at (`DS:0x0EA4 + 2w` − 20, 299) on a box
+(`1e19:0094`). The Berlin snapshot has 1 in both windows.
+
+**Right panel hit table** (`DS:0x2B30`, window 1 at `+0x2BE`; boxes are kind 1, relative to the kind-9 origins)
+*(data, Berlin snapshot)*. The first origin is x_sat (patched per stage), the second is always 592, so the pad and
+the buttons below it stay in the right 48-pixel column at every stage:
+
+| Event | Box (x, y, relative) | Function |
+|---|---|---|
+| 0x93 | 2–16 × 22–44 (origin x_sat) | satellite smaller (stage − 1, minimum 1) |
+| 0x94 | 2–16 × 45–130 | the "SATELLIT" label: from stage 1 back to the last stage set with the arrows (`DS:0x0EB0 + 2w`, 3 if that is 1), from any other stage to 1 |
+| 0x95 | 2–16 × 131–153 | satellite larger (stage + 1, maximum 3) |
+| 0x9D | 18–x2 × 23–143 | satellite map (x2 = 35/75/138 by stage): hover rectangle, click moves the view |
+| 0x9E | 18–x2 × 145–152 | satellite scroll bar: hover thumb, click sets the scroll offset |
+| 0xDC / 0xDD | 8–56 / 58–106 × 167–184 | TRAIN / BUS choice for the number grid (only stage ≥ 2 resp. 3) |
+| 0x164… | grids 1 × 6 cells (19 × 15, gap 1) at x 8, 28, 48, 68, 88, y 188 | vehicle numbers 1–30 (follow a vehicle, `1177:2f66`) |
+| 0xDF | 58–106 × 289–306 | not traced (a disabled grid entry sits next to it) |
+| 0x37 0x38 0x39 | 7–16, 19–28, 32–41 × 184–206 (origin 592) | pad: up-left, up, up-right |
+| 0x34 0x36 | 7–16, 32–41 × 209–230 | pad: left, right (the centre has no box) |
+| 0x31 0x32 0x33 | 7–16, 19–28, 32–41 × 233–253 | pad: down-left, down, down-right |
+| 0xE6 / 0xE7 | 6–21 / 25–40 × 280–294 | movement index + / − |
+| 0x42 | 6–40 × 329–343 | BMP: save the shown map area as a picture |
+| 0x96 | 6–22 × 358–374 | display set: window 20, NORMAL (zoom 1) / WIDE (zoom 2) |
+| 0x97 | 6–22 × 376–392 | 180° view: window 21 (modal, see maps.md *180° view*) |
+| 0x98 | 6–22 × 394–410 | level: window 22, deepest visible level D = 0..15 |
+| 0x99 | 6–22 × 412–428 | `3c42:0574` (the telephone/ID code window of the manual, *hypothesis*) |
+| 0x9A / 0x9B | 26–40 × 367–383 / 385–401 | two map windows on / off (dual mode) |
+| 0x9C | 25–40 × 403–419 | fast-forward (`DS:0x0EC8`, window 27) |
+
+The per-stage patch (`3df6:0096`, 20 (word index, value) pairs per stage at `DS:0x4850`) changes the map and bar
+width, enables 0xDC/0xDD and the grid columns (stage 1: none, stage 2: two columns, stage 3: five), and the first
+origin becomes the new x_sat. The zoom change (0x96) redraws the marker and calls `1e19:0104` with 0x35; the level
+change (0x98) the same without marker. Hit boxes and event numbers: *(data)*; button functions: *(code)*.
+
+**Satellite interaction** (picture and formulas: [`formats/maps.md`](formats/maps.md) *Satellite map*): while the
+cursor is inside the satellite map box (x range `DS:0x9F74 + 2w` .. `DS:0x9B70 + 2w`, y 23..143) the panel handler
+draws an XOR rectangle of the view's size at the cursor every tick; inside the bar (y 145..152) an XOR thumb; leaving
+both erases it. A press on the map (0x9D) moves the view, a press on the bar (0x9E) scrolls the satellite. The
+manual's "arrows next to the word" are 0x93/0x95; the stages are 48, 96 and 160 pixels wide.
 
 ## 5. Title and System menu
 
@@ -377,6 +453,22 @@ sub-menu grid (`DS:0x30AC` when open), lower sub-menu grid (`DS:0x30C2` / `DS:0x
 | `2f8a:1c02` | `image_blit_transparent` | index 0 skipped |
 | `2ef4:000e` / `022c` / `029e` | `system_menu` / `system_menu_draw` / `system_menu_close` | |
 | `3df6:034e` | `satellite_panel_draw` | `MENUSAT*` |
+| `1e19:0004` / `0094` | `move_index_step` / `move_index_draw` | movement index 1..99 **[new 2026-12-05]** |
+| `1e19:0104` | `map_scroll` | step by event code, clamp, redraw |
+| `1e19:0248` | `map_camera_clamp` | camera limits of one window |
+| `3df6:0096` | `right_panel_stage` | stage buttons, per-stage hit patch, panel redraw |
+| `3df6:05a6` / `0594` | `satellite_draw_rows` / `satellite_draw` | satellite map rows (y0, y1) / all rows |
+| `3df6:09c0` / `0fa0` | `satellite_draw_group` / `satellite_cell_colour` | 4 cells → 8 pixels; colour rule |
+| `3df6:1092` | `satellite_marker_draw` | XOR view rectangle |
+| `3df6:13c4` | `right_panel_handler` | pad, stage, grid, hover rubber bands |
+| `3df6:1a6a` / `1d02` | `satellite_click` / `satellite_bar_click` | hover rectangle and click |
+| `3df6:1e36` | `satellite_hover_begin` | sets the rubber-band clip |
+| `3df6:1ef0` | `view_bounds_update` | view rectangles, overlay rectangle, then clamp |
+| `2844:0008` … `05be` | `rubberband_*` | XOR polygons (marker, hover box, thumb) |
+| `1177:0844` | `map_window_buttons` | events 0x96–0x9C |
+| `1177:0ea6` | `rotated_view_draw` | one 180° picture |
+| `1177:2650` | `level_window` | deepest level D |
+| `1177:2f66` | `follow_vehicle` | centre window on a vehicle |
 | `403b:04d6` | `show_message_text` | message with a prepared text |
 | `4917:000c` | `game_list_window` | Neues Spiel / Spiel laden |
 | `4d31:0852` | `news_event` | picture show + message |
@@ -398,6 +490,9 @@ buffer, `6a1a:5D5A` prepared message text.
   pixel with satellite stage 1: need captures with the cursor over a button.
 - Message box: does a left click at y ≥ 400 really not close it? Does the voice play before the click wait?
 - Keyboard: Space returns 0x20 (no click), Shift + letter ignored, only right Shift scrolls, the x bug of the right
-  arrow step.
+  arrow step; **[new 2026-12-05]** the digit keys 1–9 scroll window 0 like the pad, and the satellite marker is not
+  moved by Right-Shift scrolling (both read from the code).
+- **[new 2026-12-05]** Right panel: what 0xDF and 0x99 do; the follow-vehicle centring (`1177:2f66`) and dual-mode
+  split events 0xCF/0xD0 (`DS:0x0EA6` ± 32 within 320..448) are only read, not checked.
 - `I`/`J` picture data and the `P` widgets' look; windows 30–54 map redraw on close; the sales bar clip values
   (`6a1a:4B24` changes when the bar opens, *hypothesis*).

@@ -32,28 +32,36 @@ up to 32 (no sprite image is larger than 32 × 32).
 - Sprite 0x1F is a composite: first sprite 1, then sprite 0x1F 8 rows lower, then sprite 0x1F at its normal place.
 - Transparent colour: index 0 is not drawn (also for the terrain masks) *(verified, maps.md)*.
 
-### Zoomed-out view (half size) *(code)*
+### Zoomed-out view (half size) *(code, emulated)* **[changed 2026-12-05]**
 
 The half-size sprite is computed from the full-size one (`152e:2728`, result cached for the last id in a buffer at
-`DS:0x9B74`) and drawn with offset `(offset[id] + 1) div 2` and height `height[id] div 2`:
+`DS:0x9B74`) and drawn 16 pixels wide with offset `(offset[id] + 1) div 2` and height `height[id] div 2` (the blitter
+`2965:4ceb` draws at most 16 rows):
 
-1. Rows: every second row, starting with row 1 (row 0 when bit 0 of the caller's parity argument is set).
+1. Rows: every second row, starting with row 1 (row 0 when bit 0 of the caller's parity argument is set). The parity
+   argument is **`WIDE.DAT[id]`** (512 bytes, values 0–11; only bit 0 is used).
 2. In a row whose **source** row number (in the full-size sprite) is a multiple of 4: take the pixels at x = 0, 2, 4, …, 30.
 3. In any other row: for each pair (x, x+1) take the right pixel if its index is one of
    0x2E, 0x2F, 0x3E, 0x3F, 0x4E, 0x4F, 0x5E, 0x5F, 0xE6, 0xE7, otherwise the left pixel. (These indices are probably
    lit windows and lights, which would otherwise vanish when shrinking.)
+4. Mirrored sprites (`TV.DAT`) shrink the source sprite with its own parity, then mirror the 16-pixel rows; car
+   recolouring is applied to the shrunken pixels. Position, water and composite rules of the half-size view:
+   [`maps.md`](maps.md) *Half-size view*. Check: 41,878 half sprites made by the original code in the emulator
+   (Berlin, Seattle, Wien, 10 views) equal this rule byte for byte (cars: position and size only).
 
 ## `MT.X32` / `MT.X16`
 
 18 masks of 32×32 (`MT.X32`, 18,432 bytes, loaded to `6a1a:0000`) and the same 18 masks at 16×16 (`MT.X16`, 4,608
 bytes, loaded to `6a1a:4B4A`) *(data, code)*. Index 1 on index 0: triangles and diamond halves, probably the shapes of
-slopes and terrain edges (*hypothesis*; their use is open).
+slopes and terrain edges. **[changed 2026-12-05]** Both are the terrain slope masks of the map view (values 1/2
+recoloured per cell): `MT.X32` at full size, `MT.X16` (256 bytes per mask) in the half-size view, see
+[`maps.md`](maps.md) *Terrain* and *Half-size view* *(code, emulated)*.
 
 ## Open
 
 - Which sprite number is which building/terrain/track piece (needs the map renderer, M3).
 - Draw order of the isometric view: solved, see `maps.md`.
-- Use of `MT.X32`: slope masks, see `maps.md` (`MT.X16` for the half-size view open).
+- Use of `MT.X32` / `MT.X16`: solved, see `maps.md`.
 
 ## Reader check *(data)*
 
