@@ -6,7 +6,10 @@ code, *(data)* = checked against map files, *(prototype)* = a local test rendere
 recognisable maps, *(emulated)* = the description produces exactly the same draw calls as the game's own routine run
 in a CPU emulator on a memory snapshot, *(verified)* = pixel-checked against the running game.
 
-Changes of 2026-12-04 (M3.2) are marked **[changed]** or **[new]**; everything else keeps its earlier meaning.
+Changes of 2026-12-04 (M3.2) are marked **[changed]** or **[new]**; changes of 2026-12-05 (remaining M3 points:
+camera clamp, half size, deepest level, 180° view, mesh option, satellite map) are marked **[changed 12-05]** or
+**[new 12-05]**; everything else keeps its earlier meaning. *(emulated)* counts below come from local tools that run
+the game's routines in a CPU emulator on memory snapshots of Berlin, Seattle and Wien and compare them with this text.
 
 ## Files of a map / save folder *(code, data)*
 
@@ -67,8 +70,9 @@ the **lowest corner level** = `min / 4` (C division).
   (`152e:0330`): `X = (x − vx) × 32 + (y & 1) × 16 + ox − 16`, `Y = (y − vy − 1) × 8 + oy`. A sprite of level L is drawn
   with its top-left corner at `(X, Y − 16 − 16 L + offset[id])` (`offset` from `TILE.DAT`).
 - Per map window `w` (several windows can exist): top-left cell `DS:0x0E94 + 2w` (x) and `DS:0x0E98 + 2w` (y), zoom
-  factor `DS:0x0ECA + 2w` (1 = full size, 2 = half size, see `sprites.md`), deepest visible level `DS:0x0ED4 + 2w`
-  (15 = above ground; smaller values cut the view for the underground mode).
+  factor `DS:0x0ECA + 2w` (1 = full size, 2 = half size, see *Half-size view*), deepest visible level
+  `DS:0x0ED4 + 2w` (15 = above ground; smaller values cut the view, see *Deepest level D < 15*), 180° flag
+  `DS:0x0ED2` (global, see *180° view*) **[changed 12-05]**. The formulas in this section are for zoom 1.
 - **Redraw of a screen rectangle** **[new]** (`152e:0330`, arguments window, x0, y0, x1, y1; the full main view is
   (32, 16)–(480, 448)): rows `vy + y0/8 − 3` up to (excluding) `min(127, vy + zoom × (y1/8) + 30)`, columns
   `vx + x0/32 − 1` up to (excluding) `min(127, vx + zoom × (x1/32) + 1)` (C division). So row/column 127 is never drawn
@@ -94,8 +98,11 @@ Inputs: cell (x, y), its screen position (X, Y), deepest visible level D (15 nor
    Flag *water3*: `DB(3) == 0x34` and D = 15.
 2. **Terrain part** if (k ≠ −3, id ≠ 0x36, m ≤ L, and – only when D < 3 – the corners are flat or D ≥ m) or L < 3,
    and additionally L == m (or L == 3 with *water3*). Otherwise go to step 4.
-3. Terrain part (details in *Terrain*): flat cells (all corners equal, quarter 0) get terrain only if empty (id 0xFF)
-   at L ≥ 3 with all corners ≤ 12, or empty below level 3, or if id is one of the 14 ids at `DS:0x3382`
+3. Terrain part (details in *Terrain*): flat cells (all four corners equal and quarter 0 **after capping each corner
+   to 4 × D**) get terrain only if empty (id 0xFF) at L ≥ 3 with **at least one uncapped corner above 12**
+   **[changed 12-05]** (the earlier text said "all corners ≤ 12"; that reading is wrong but gives the same result at
+   D = 15, where capping never happens; with D < 15 a cell above the cut becomes "flat" by capping and then gets a
+   terrain part), or empty below level 3, or if id is one of the 14 ids at `DS:0x3382`
    (0x0D, 0x0E, 0x2E, 0x2F, 0x10, 0x11, 0xC0–0xC5, 0x34, 0x35); other flat cells go to step 4.
    - If at least three corners share one value with quarter 0 and the raw lowest level ≤ L: if the level's sprite
      exists (id < 0xFF, the cell type is not 0, and not (own height level > L == D with id 0xFF)), draw the sprite
@@ -121,13 +128,20 @@ Inputs: cell (x, y), its screen position (X, Y), deepest visible level D (15 nor
    id % 16 ≥ 12 are raised by `(t % 4) × 4` pixels *(code, emulated)*.
 5. Next level.
 
-**Sprite filter** (`152e:1cfe`, used for every sprite above) *(code, emulated)*: unless L == D, skip 0x36 (soil),
-skip anything when L > D, skip 0x34/0x35 while the flag `DS:0x74DA` is set (cleared at the start of a level
-when *water3* holds, set again when the sprite part starts – so water surfaces only come from the terrain part). Sprite 0x0F only when L ≥ D. When L == D: 0xBD → 9,
-0xBC → 6, 0xB3 → 0xA (and 0x101–0x110 at the deepest level → 2 under a condition on the corners, open). Then the
-**variant** replacement (below), then `152e:2066` with `Yc − 16`. A check "level < 3 → skip" exists in the code but
-can never be reached (the condition before it is always true), so underground sprites of levels 0–2 are drawn in the
-normal view and covered by the levels above.
+**Sprite filter** (`152e:1cfe`, used for every sprite above) *(code, emulated)* **[changed 12-05]**: three independent
+skips – 0x36 (soil) unless L == D; anything while the "above the cut" flag `DS:0x5D58` is set (D < level, see below);
+0x34/0x35 while the flag `DS:0x74DA` is set (cleared at the start of a level when *water3* holds, set again when the
+sprite part starts – so water surfaces only come from the terrain part). Only the soil skip depends on L == D (the
+earlier wording "unless L == D" for all three was wrong; it only matters for D < 15). Sprite 0x0F only when L ≥ D.
+When L == D: 0xBD → 9, 0xBC → 6, 0xB3 → 0xA, and **[new 12-05]** an office tower storey 0x101–0x110 becomes sprite 2
+if the cell's lowest corner level (`31c9:0008`) equals D (so with D = 3 a tower on level-3 ground shows as ground
+sprite 2; no `DS:0x0EE2` offset is added to this 2). Then the **variant** replacement (below), then `152e:2066` with
+`Yc − 16`. A check "level < 3 → skip" exists in the code but can never be reached (the condition before it is always
+true), so underground sprites of levels 0–2 are drawn in the normal view and covered by the levels above.
+
+The level used by the filter is the global level counter `DS:0x644E`; `DS:0x5D58` = (D < that level) is set at the
+start of every level of the cell loop and before every tower storey (storey i has level L + i), but **not** before the
+tower roof, which therefore uses the flag of the last storey: a roof one level above D is still drawn *(emulated)*.
 
 ## Sprite selection and camera *(code, data)*
 
@@ -155,7 +169,8 @@ normal view and covered by the levels above.
     unmirrored position (its accessor `1f6e:0008` does not mirror) – a quirk to reproduce only if the rotated view is
     rebuilt exactly.
 - **Special ids and mirroring** (`152e:2066`, *code, emulated, verified*) **[extended]**, in this order (full size,
-  no rotation; the rotated view first remaps ids through `DS:0x3454` and others, open):
+  no rotation; the rotated view first skips or remaps ids, see *180° view* **[changed 12-05]**; half size see
+  *Half-size view*):
   1. 0x38 and 0x3B → 0x0C; 0xC7 → the word at `DS:0x61B4` (0 at the Berlin start).
   2. Ids 0x14C–0x18B with `id % 16 ≥ 12`: with `f = MH(cell) >> 6`, the sprite moves down by `(id % 16 − f − 12) × 4`
      pixels.
@@ -170,13 +185,22 @@ normal view and covered by the levels above.
 - Camera *(verified in memory, Berlin at the start)*: the game keeps two map windows; window `w` has its top-left
   cell at `DGROUP:0x0E94 + 2w` / `0x0E98 + 2w`, zoom `0x0ECA + 2w`, deepest level `0x0ED4 + 2w`. The main view's
   screen origin is (32, 16) (`[seg 0x6274]:0xA0CC` x, `0xA0CA` y; the segment comes from `DGROUP:0x6274`). At the start
-  of Berlin window 0 shows cell (8, 0), window 1 cell (1, 42).
+  of Berlin window 0 shows cell (8, 0), window 1 cell (1, 42). Limits and movement: *Camera limits* below
+  **[new 12-05]**.
 - The map layers live in EMS: at the start of Berlin `MB` is mapped at `E000:0000`, `MR` at `E400:0000`, `MH` at
   `EC00:0000` (the far pointers above); they equal the map files except for the game's own changes *(verified)*.
-- `DS:0x0EE2` (added to sprite ids 0 and 1, and passed to the terrain colours) is 4 in the EXE and at the Berlin
-  start; that it changes with the season is a *hypothesis*.
-- Further tables loaded with `TILE.DAT` (`1177:25e6`): `WIDE.DAT` (512 bytes → `6a1a:61D0`, used by the half-size
-  drawer) and `HENKOU.DAT` (1536 bytes → `5c31:D7A4`): role open. They are not used for the office towers.
+- `DS:0x0EE2` **[changed 12-05]** *(code, emulated)* is the **mesh (grid) option**, not a season value: the Options
+  window (`270c:0000`, A4.FMT window 0x5D) sets it from its two radio items 1007/1008 to `(item − 1007) × 4` = 0 (no
+  mesh) or 4 (mesh), stores it in `DIP.DAT` (4th setting word, default 4, loaded by `270c:041a`) and redraws both map
+  windows when it changed. With 4 the ground sprites 0/1 become 4/5 (the variants with mesh lines) and the terrain
+  primitive draws mask value 2 as 0x1E instead of 0x1F (and 0x77 for other colours). Rendering the Berlin start view
+  with 0 instead of 4 changes 2,322 pixels, all 0x1E ↔ 0x1F and 0x1D ↔ 0x1E, and removes the visible grid on bare
+  ground *(emulated)*. The picture routine `4b7c:015e` forces 0 and D = 15 while it renders and restores both after.
+- Further tables loaded with `TILE.DAT` (`1177:25e6`): `WIDE.DAT` (512 bytes → `6a1a:61D0`) **[changed 12-05]** is
+  the per-sprite row parity of the half-size shrink (only bit 0 is used, see *Half-size view*); `HENKOU.DAT`
+  (1536 bytes → `5c31:D7A4`) is read only by the map-picture module `4b7c` (the BMP export that renders the view
+  with `152e:0330`): `4b7c:0a5c` passes `5c31:D7A4 + 256 × mode` to `4b7c:0b30`, so it is six 256-byte pixel
+  translation tables (*code*; what each mode is for is open). The map view itself never reads it.
 
 ## Office towers (ids 0x96–0xA7) **[new]** *(code, emulated, verified)*
 
@@ -194,8 +218,12 @@ from storeys (`152e:0e0e`, only when D ≥ 3 and levels 0–15 are drawn):
   0x115; 0x115 becomes 0x100 when `(x + y) % 9 == 2`); else, if bit 3 of `a` is set, the word `DS:0x334C + 2k`
   (0x116 or 0x117; 0x117 becomes 0x116 when `(x + y) % 11 == 6`; for k = 5 with variant flag 7 the roof is one level
   lower). Otherwise no roof.
-- Bit 7 of `a` is used by the partial (underground) view (`152e:1002`, open). In Berlin the tower cells have
-  `a` = 0x80 (1 storey), 0x91 (2) or 0xA2 (3).
+- Bit 7 of `a` is read only by `152e:1002` **[changed 12-05]** *(code)*: that branch of `152e:057c` runs when the
+  routine is asked for a level range other than 0..15 (single-cell repaints through `152e:1444`/`1468` after building
+  or when vehicles move, which save and restore screen rectangles); it finds the tower's base level in the cell and
+  repaints only the storeys inside the range. The full redraw (`152e:0330`, range 0..15) never reaches it, so a
+  remake that redraws whole frames does not need it. In Berlin the tower cells have `a` = 0x80 (1 storey), 0x91 (2)
+  or 0xA2 (3).
 - Quirk: after the roof the level counter advances once more without moving the screen y, so any `DB` sprites above
   a tower would be drawn 16 pixels too low (none exist in the shipped maps as far as checked).
 
@@ -265,7 +293,185 @@ capped by D, else 1), *p13* (1 if the raw lowest corner level < 3).
    half uses mask columns 0–15 at x, the right half columns 16–31 at x + 16; rows 0..w−1 at the half's top y. Wall
    (if height ≥ 1 and colour ≠ 0; 1 → 0x1F, 0x11 → 0x67): a filled rectangle 16 pixels wide directly below the
    surface, e rows high.
-8. The half-size drawer `31c9:06f0` does the same with `MT.X16` (open in detail).
+8. The half-size drawer `31c9:06f0` does the same with `MT.X16`, see *Half-size view* **[changed 12-05]**.
+
+## Camera limits (`1e19:0248`) **[new 12-05]** *(code, emulated)*
+
+Every camera change of window w (scroll keys and pad, satellite click, vehicle follow, zoom or level change) ends in
+`1e19:0104`, which recomputes the view rectangles (`3df6:1ef0`), clamps the top-left cell of both windows
+(`1e19:0248`) and redraws. With the view rectangle left l = `5c31:1B1C + 2w`, right r = `6a1a:4B26 + 2w` (the
+satellite panel's x), top t = `5c31:1B18`, bottom b = `6a1a:4B24` (shared by both windows), zoom z and C division:
+
+- x: from 1 to `(l − r) / (32 / z) + 125`. If the left edge is 128 (both left sub-menus open, see *Overlay
+  rectangle*) and the window is the only one (window 0 with `DS:0x0EAA` = 0, or window 1 in dual mode) the range
+  becomes `1 − 3z` .. max − 3z. In dual mode window 0 additionally shifts both limits by
+  `−z × ((DS:0x2E46 + 6a1a:4B28) / 32)` (C division).
+- y: from 0 to `((t − b) / 8) × z − ((b − t) mod 8 ≠ 0) + 115`; afterwards bit 0 of y is cleared, so the top row is
+  always even and the stagger of the view never changes.
+- Main view 448 × 432 with the satellite at stage 3: x 1..111 and y 0..60 at full size, x 1..97 and y 0..6 at half
+  size. Column 0 is never the left column; the clamp is applied after the move, so a step that would leave the
+  range stops at the limit.
+
+Check: 220 clamp cases (zoom 1 and 2, values inside and outside the range) run through the original routine give
+exactly these results *(emulated)*. A widescreen remake keeps the formula with its own l, r, t, b.
+
+Movement: one step moves the top-left cell by (±s, 0) columns or (0, ±2s) rows, the diagonals by (±s, ±2s), where
+s = the window's movement index `DS:0x1F0C + 2w` (1..99); details of the input in [`../ui.md`](../ui.md) section 4.4.
+On screen a column step is 32 pixels (16 at half size) and a row-pair step 16 pixels (8), so a diagonal step moves
+along the slope of the isometric grid.
+
+Vehicle follow (`1177:2f66`, a number in the right panel's grid) *(code)*: if vehicle record n (`5c31:8A18 + 64n`)
+is active, `vx = ((32 − l)/32) × z + x_v − (((r − l)/32) × z)/2 − 1` and
+`vy = y_v − 2 × (level_v & 15) − (((b − t)/8) × z)/2` with x_v, y_v, level_v = record bytes 2, 3, 4 (the first
+car); if that differs from the camera, the window is clamped and redrawn as for code 0x35 and the marker moves.
+
+**Overlay rectangle** *(code)*: `3df6:1ef0` also sets `DS:0xDE68`, `0xDDBA` (x 32..128) and `0xDE66`, `0xDDB8`
+(top and bottom) to the area covered by an open 128-pixel left sub-menu (`MENUC1B` and/or `MENUC3B`/`MENUC4B`;
+bottom = the view bottom, 0xE8, or the height of a submenu list), and to 0 when none is open; the sprite and
+terrain clipping (`152e:1cfe`, `31c9:1016`) leave this rectangle untouched. When both sub-menus are open the view's
+left edge itself moves to x = 128 instead. Exact split rules of the clip are not needed for the normal view (all 0).
+
+## Half-size view (zoom 2, "DISPLAY SET: WIDE") **[new 12-05]** *(code, emulated)*
+
+Zoom `DS:0x0ECA + 2w` = 2 is chosen in the display window of the train panel (button event 0x96, A4.FMT window 20,
+items 1000/1001 → zoom 1/2, see [`../ui.md`](../ui.md) 4.4); this is the manual's "DISPLAY SET: NORMAL / WIDE". It
+shows twice as many columns and rows at half size:
+
+1. **Cells** (`152e:0330`): rows from `vy + y0/8 − 3` (this start is not scaled) up to (excluding)
+   `min(127, vy + 2 × (y1/8) + 30)`, columns from `vx + x0/32 − 1` up to (excluding) `min(127, vx + 2 × (x1/32) + 1)`;
+   full main view: rows vy − 1 .. vy + 141 (at most 126), columns vx .. vx + 30.
+2. The per-cell procedure runs **unchanged in virtual full-size coordinates**: cell positions as at zoom 1, and the
+   clip rectangle scaled about the view origin, `x' = 2 (x − ox) + ox`, `y' = 2 (y − 16) + 16` (ox = 32, 16 = top);
+   for the main view the per-cell clip tests use x 32..927, y 16..879.
+3. **Sprites** (`152e:1cfe`): after the filter and variant the position and clip are mapped back,
+   `x = (X − ox) / 2 + ox`, `y = (Yc − 16 − 16) / 2 + 16` (C division; all values are multiples of 8, so exact).
+   `152e:2066` then draws the half-size sprite: 0x38/0x3B/0xC7 as at full size; ids 0x14C–0x18B with id % 16 ≥ 12
+   move down by `2 × (id % 16 − f − 12)`; water 0x70–0x77 draws the shrunken 0x3F through the partial drawer
+   `31c9:1392` with height `height[0x3F] / 2` and frame offset `r / 2` (r from `DS:0x3094` as at full size) at
+   `y + (offset[0x3F] + 1) / 2`, then moves y up by `2f`; mirrored ids (`TV.DAT`) shrink the source sprite with
+   *its own* parity and then mirror the 16-pixel rows (`31c9:1aa0`); cars are recoloured on the shrunken pixels
+   (`31c9:16aa`, same rule); 0x1F = half sprite 1 at `y + (offset[1] + 1) / 2`, half 0x1F at
+   `y + (offset[0x1F] + 1) / 2 + 4`, then 0x1F at its place. Every half sprite is 16 pixels wide,
+   `height / 2` rows (at most 16), at `(x, y + (offset + 1) / 2)`, index 0 transparent, clip inclusive
+   (`2965:4ceb`).
+4. **Shrink** (`152e:2728`, rule in [`sprites.md`](sprites.md)): the row parity is bit 0 of `WIDE.DAT[id]`
+   (1 = rows 0, 2, 4 …, 0 = rows 1, 3, 5 …); the other bits of `WIDE.DAT` are not used. The last shrunken id is
+   cached (`DS:0x1E8C`), which does not change the result.
+5. **Terrain** (`31c9:0104` → `31c9:06f0` when the zoom argument is 2): inputs as at full size (virtual X and
+   `Y − 17`). Water and steepness exits as at full size; `x = (X − ox) / 2 + ox`, `y = (Y − 17 − 16) / 2 + 16`;
+   masks s from `DS:0x4524` as at full size; top of each half `y − yoffH[s] − 2 c_top + 9` with `yoffH` = word
+   table `DS:0x4500`; surface height `(H[s] + 1) / 2`, wall height `(e + 1) / 2` (e and colours as at full size).
+   Horizontal clip by whole 8-pixel halves: if x < L then nothing if x + 15 < L, else only the right half; else if
+   R < x + 15 then nothing if R < x, else only the left half; else both. Vertical clip of each half exactly as at
+   full size with T and B. For the main view L, R, T, B = 32, 479, 16, **448** (`31c9:1016` at zoom 2).
+6. **Terrain primitive** (`2f1f:0002` in half mode): left half at x, right half at x + 8; the 16 × 16 mask s of
+   `MT.X16` is recoloured like the 32 × 32 one (in half mode value 2 becomes 0x77 for any non-zero flag, which is
+   the same for the flags 0, 1, 4 that occur) and drawn 16 wide at x (left) or x − 8 (right) from row `clipdy`, with
+   the clip `x .. x + 7`, `top .. top + height` **inclusive** – one mask row more than the surface height. The wall
+   is a filled rectangle `x .. x + 7`, `top + height .. top + height + wall` **inclusive** (wall + 1 rows; it covers
+   that extra mask row). Both off-by-one rows are part of the original look.
+
+Check *(emulated)*: for Berlin, Seattle and Wien at cameras (40, 4), (90, 6), (1, 2) plus Berlin (8, 0) the
+per-cell draw lists of the original equal this description in all 38,564 cells (41,878 sprite and 12,103 terrain
+calls); replaying only the original's blits and fills with the stated semantics gives exactly its frame
+(1,931,379 map pixels written, 0 different); every sprite call produces the stated half sprite and position
+(41,878 of 41,878), every terrain-primitive call the stated mask and rectangle (12,571 of 12,571) and every terrain
+call the stated primitive arguments (14,764 of 14,764). No DOSBox capture at half size exists yet, so this is not
+*(verified)*. The redraw leaves 683 of 193,536 view pixels unwritten at Berlin (8, 0) (gaps between half sprites;
+they keep the previous screen content).
+
+## Deepest level D < 15 (cut and underground view) **[new 12-05]** *(code, emulated)*
+
+D = `DS:0x0ED4 + 2w` is chosen in the level window (train-panel button 0x98, A4.FMT window 22, `1177:2650`): its 16
+buttons send 0x22C..0x23B and set D = 0x23B − event (0..15); closing redraws the window if D changed. All effects
+are in the per-cell procedure above: corners capped to 4D (p12 = 0 when any corner is above 4D), lowest level
+capped to D, *water3* and p11 = 2 only at D = 15, levels above D skipped by the filter (except the tower roof
+quirk), soil only at L == D, 0xBD/0xBC/0xB3 and tower storeys replaced at L == D, towers only for D ≥ 3, tunnel
+pieces below ground only for L < D.
+
+Check *(emulated)*: per-cell lists of the original equal this description for 3 maps × 4 cameras × D in
+{15, 14, 12, 9, 6, 5, 4, 3, 2, 1, 0}: 132 runs, 116,160 cells, 89,078 sprite and 20,082 terrain calls, 0
+different (with the two corrections of 12-05 in step 3 and the filter). Rendering those lists with the full-size
+drawers matches the original frame pixel for pixel: 3 maps × 3 cameras × D in {12, 6, 3, 2, 1, 0}, 54 frames,
+9,124,470 written map pixels, 0 different.
+The original also visits row −1 (outside the map, reading the bytes before the layers); at D = 0 this gives soil
+sprites in row −1 (16 cells per view at vy = 0). A remake skips row −1; whether any of those pixels can show at the
+top edge is not checked.
+
+## 180° view **[new 12-05]** *(code, emulated)*
+
+Train-panel button 0x97 opens A4.FMT window 21; its items set `DS:0x0ECE + 2w` to 0/1 (1002 toggles). While the
+value is 1, `1177:0ea6` draws one rotated picture: it saves the camera, replaces it with the mirrored camera
+`vx' = 2 (64 − z × l/32) − vx − z × (r − l)/32`, `vy' = 118 − vy − H` with H = z × (b − t)/8 (if `vy' + H > 114`
+then `vy' = 114 − H`), sets `DS:0x0ED2` = 1, redraws through `1e19:0104` (so the clamp of *Camera limits* applies),
+then sets `DS:0x0ED2` = 0 and restores the camera. The picture stays until the window is closed (Esc resets the
+value to 0 and redraws normally); nothing can be built meanwhile. With `DS:0x0ED2` = 1:
+
+- **Accessors** mirror the cell: type, track/road index, `DB`/`DR` sprites and `MA` are read at
+  (127 − x, 127 − y). The height accessor `1f6e:1c2e` combines two cells: bits 0–5 (the corner height) from the
+  linear index `(127 − y) × 128 + 128 − x` (the right neighbour of the mirrored cell; for x = 0 the first cell of the
+  next row, for (0, 0) the byte after the layer), bits 6–7 (animation phase) from (127 − x, 127 − y). (A cell stores
+  its left corner point; after the turn the view cell's left corner is the mirrored cell's right corner.) Writing
+  heights (`1f6e:1d16`) does nothing.
+- Variants keep using view coordinates and scatter kind 6 reads `MR` unmirrored, as described above (now checked).
+- **`152e:2066`** first applies 0x38/0x3B/0xC7, then drops ids 0x12–0x1B, 0x1D, 0xC6, 0x140–0x18B (all cars),
+  0x190–0x196 and 0x1A5, and remaps: id < 0xE0 → byte `DS:0x3454 + id`; 0x128–0x133 → 0x100 + byte
+  `DS:0x340C + id`; 0x1D0–0x1D3 → 0x100 + byte `DS:0x3370 + id`; 0x1EC–0x1EF → 0x100 + byte `DS:0x3358 + id`
+  (four static tables, together `DS:0x3454..0x3547`); all other ids stay. Then steps 2–6 as usual.
+
+Check *(emulated)*: per-cell lists equal for 3 maps × 3 cameras (9,216 cells, 8,948 sprite and 2,859 terrain
+calls); replaying the traced calls with this remap and the full-size drawers reproduces the original frame for
+4 snapshots × 4 cameras plus Berlin (40, 60) (17 frames, 2,473,885 written map pixels, 0 different). The drop list
+was not exercised (no such ids in those views).
+
+## Satellite map (minimap) **[new 12-05]** *(code, emulated)*
+
+The top part of the right panel of every open map window (`DS:0x0EA8 + 2w` ≠ 0). Layout and controls of the panel
+are in [`../ui.md`](../ui.md) 4.4; this section is the picture.
+
+- **Geometry**: stage s = `DS:0x0EAC + 2w` (1..3), panel width P = byte `DS:0x489C + s` (48, 96, 160), panel x
+  `x_sat = DS:0x0EA4 + 2w − P` (640 − P for window 0). Map box X1 = x_sat + 18 .. X2 = x_sat + 35 / 75 / 138
+  (stage 1/2/3; from the per-stage hit-table patch `DS:0x4850`), y 23..143.
+- **Pixels** (`3df6:05a6` → `3df6:09c0`): map rows 6..126, row r at y = r + 17, one pixel per row. Columns from the
+  scroll offset e = `DS:0x0EB4 + 2w`, in groups of four, two pixels per column; group g starts at
+  x = X1 + 8g; columns e .. e + n − 1 with n = `(x2 − 18) / 2`, plus 4 at stage 1 (x2 = 35/75/138), i.e.
+  n = 12 / 28 / 60 for stage 1 / 2 / 3. An even row draws `c0 c0 c1 c1 c2 c2 c3 c3`, an odd row
+  `p c0 c0 c1 c1 c2 c2 c3` with p = the last colour of the previous group (odd rows are shifted one pixel right).
+  The first two pixels of every row are the frame colours 0xBF, 0xBB instead. At stage 1 the last group is
+  `c0 c0` (even) or `p c0` (odd) followed by `0xBB 0xBF 0xBF 0xBF 0xBB 0xBB` (right frame).
+  Never shown: rows 0–5 and 127, and columns past e + count − 1 (e ≤ 58 / 86 / 78 for stage 3 / 2 / 1, so
+  columns 118..127 never appear at stage 3).
+- **Colour per cell** (`3df6:0fa0`), T = the 256-byte table `DS:0x499E` (sprite id → palette index, 0 = none):
+  if the cell has a track/road index, the first level L from 11 down to 0 whose `DR` sprite is not 0xFF and has
+  T ≠ 0 gives T[sprite]; otherwise, if the cell type is not 0, T[`DB(type, max(3, lowest corner level))`] if ≠ 0;
+  otherwise 0xC3. Examples: water 0x34/0x35 → 0xD3, office towers → 0xA8, grass ids 0–2 → 0x94.
+- **Scroll bar** (y 145..152): track `X1..X2` filled with 0x0F; thumb with k = byte `DS:0x4898 + s` (12, 4, 2),
+  A = byte `DS:0x4890 + s` (1, 7, 31), B = byte `DS:0x4894 + s` (3, 7, 31): centre `c = 2e / k + A + X1`, box
+  `c − A .. c + B`, shifted to lie inside X1..X2, outline 0x90 and inside 0xBF; then e is recomputed as
+  `((c − A − X1) × k) / 2`. So e is a multiple of 6 at stage 1 and of 2 at stage 2, and at most 78 / 86 / 58.
+- **View marker** (`3df6:1092`): centre `cx = X1 + 2 (vx − e) + z × Wc + 2z × (l/32 − 1)`,
+  `cy = vy + 23 + z × Hh` with Wc = (r − l)/32 (14) and Hh = ((b − t)/8)/2 (27); rectangle `cx ± z Wc`,
+  `cy ± z Hh`, drawn as four lines that **XOR** the screen with 0x0F (the four corner pixels are hit twice and keep
+  their colour), clipped – not shifted – to X1..X2 × 23..143. The previous marker is erased by XOR-ing it again.
+  Berlin start: x 514..542, y 23..77.
+- **Click** (`3df6:1a6a`): while the cursor is over the map box a second XOR rectangle of the same size follows it
+  (shifted to stay inside the box); a click (event 0x9D) sets `vx = (cx − X1 − z Wc) / 2 + e`,
+  `vy = cy − 23 − z Hh` from that rectangle's centre (minus 3z when both left sub-menus are open in single-window
+  mode, minus `z × (DS:0x9B72 / 32)` for window 0 in dual mode), then clamps and redraws (`1e19:0104` with code 0x35).
+  The shift keeps the rectangle inside: `cx` in `X1 + z Wc .. X2 − z Wc`, `cy` in `23 + z Hh .. 143 − z Hh`
+  (C division by 2 for vx). Check: 168 clicks (zoom 1/2, e = 0/30, 7 × 6 cursor positions incl. the box edges) run
+  through `3df6:1e36` + `3df6:1a6a` in the emulator give exactly this camera *(emulated)*.
+- **Redraw timing**: the whole map part (`3df6:0594` = `05a6(w, 6, 127)`, rows 6..126) when the panel is drawn (frame, stage change,
+  dual-mode changes) and after a thumb move; single rows `05a6(w, y, y + 1)` for both windows after each
+  construction step on row y (`454e:1570`). Nothing else refreshes it, so changes made by the simulation (town
+  growth, cleared sites) stay stale until then: compared with the map in memory the captures differ in 6 (Berlin
+  start), 56 (Berlin-1) and 136 (Wien) panel pixels, always pairs of one cell.
+  The marker is redrawn after pad scrolling, satellite click, vehicle follow, zoom and stage changes, but **not**
+  after the Right-Shift keyboard scroll (no call on that path; to be confirmed in the game).
+
+Check *(emulated)*: the drawer run in the emulator equals this rule for Berlin, Seattle and Wien at stages 3, 2, 1
+with four scroll offsets each plus the rotated accessors (39 runs, 326,216 pixels, 0 different); with the marker the
+emulated panel equals the raw captures except the stale cells named above (Berlin start: 6 of 34,560 panel pixels).
 
 ## Prototype status
 
@@ -276,11 +482,15 @@ newspaper box covers the rest). Before this work package: 54.5 % (earlier quoted
 Its draw lists (sprite ids with positions, terrain calls with all parameters) are identical to those of the game's
 routine run in an emulator on the same snapshot for six view positions ((8,0), (40,60), (60,10), (90,90), (20,100),
 (100,30); 6,968 sprite calls, 1,086 terrain calls) when the runtime map layers and vehicle table are used.
+**[new 12-05]** A local extension of it with zoom, deepest level and rotation (plus local checkers for the half-size
+drawers and the satellite) produced the *(emulated)* counts of the new sections above.
 
 ## Open
 
-- Meaning of `DC.DAT`; `MH` bits 6–7 beyond the water/animation use; `MA` bits 4–6 ("target storeys"?) and bit 7.
-- The partial/underground view (`152e:1002`, levels other than 0..15, D < 3), the 180° view remaps in `152e:2066`,
-  the half-size zoom (`152e:2728`, `31c9:06f0`, `WIDE.DAT`), `HENKOU.DAT`.
-- The overlay clip rectangle.
-- The minimap/satellite view (top right).
+- Meaning of `DC.DAT`; `MH` bits 6–7 beyond the water/animation use; `MA` bits 4–6 ("target storeys"?).
+- **[changed 12-05]** Closed: `152e:1002` (partial level ranges only), D < 15, the 180° view, the half-size zoom,
+  `WIDE.DAT`, the mesh option `DS:0x0EE2`, the satellite map. Still open: the six translation tables of
+  `HENKOU.DAT` (picture export, not the view); the exact split rules of the overlay rectangle (only used while a
+  left sub-menu is open); the 180° drop list (no example seen); row −1 at D ≤ 2 near the top edge.
+- Not yet compared with DOSBox captures (only with the original code in the emulator): half size, D < 15, the
+  180° view, satellite stages 1/2 and scrolled satellite. Captures with these settings would make them *(verified)*.
