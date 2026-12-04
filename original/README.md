@@ -263,8 +263,12 @@ all zero so far) and the game writes them in this order. A map is a save at its 
 ### Graphics and sound
 - `.256`: 32-byte header (`name    .256` 8.3, `0x18` u16 flags (1; 0x10 for `TCARD*`), `0x1A` u16 height,
   `0x1C` u16 width), then raw 8-bit pixels. `a4gfx.py` converts them. `NEWS*.256` use `NEWS*.PAL` (768 bytes,
-  8-bit RGB). `PLT*.COL` = 8 × 768 bytes of 6-bit VGA palettes; which palette the full-screen menus (e.g.
-  `STOCK.256`) use is still open (none of the `.COL` banks fits; probably composed at runtime).
+  8-bit RGB). `PLT*.COL` = 8 × 768 bytes of 6-bit VGA palettes (banks), all loaded into one buffer `6a1a:7b64`:
+  `PLT1/2/3.COL` = map palette for spring+summer / autumn / winter, bank by hour (3 = daylight, 0/7 night;
+  `1177:1f9a`); `PLTI.COL` bank 3 = title screen (`OVER0n.256`); `PLTJ.COL` bank 2 = stock exchange (`STOCK.256`),
+  bank 3 = picture shows. With day/night colours off the map stays on bank 3 *(verified in memory: April 10:00 =
+  `PLT1.COL` bank 3)*. Current palette `DS:0x1F2A`, black fade target `DS:0x222A`; fades move each value by 1 (2 when
+  8+ apart) per step. Full rules: `docs/spec/formats/palettes.md`.
 - `*.CD` (208 files in the game folder) = Creative Voice files: the German speech, named `1%02i%i.CD`; `*.VOC` sounds.
 - `*.MUX` on the CD = videos for `NETMUX.EXE` (`VB?E/VB?G` = English/German), `*.AVI` = Windows version videos.
 - `.X32/.X16` fonts or sprites, `ASC*.M08/M16` fonts, `A4.FMT` text formats (not decoded).
