@@ -49,4 +49,8 @@ interfere.
 | `linux-gcc-debug` / `linux-gcc-release` | GCC | development / optimised |
 | `linux-clang-sanitize` | Clang | AddressSanitizer + UndefinedBehaviorSanitizer (mandatory test run, ADR 0001) |
 
+An optional build folder allows parallel builds: `.\build.ps1 -BuildDir local\build\x` or
+`./build.sh all <preset> local/build/x`. New modules use `openA4_add_module()` (`cmake/OpenA4Options.cmake`); tests
+named `tests/<module>/*_test.cpp` are found automatically.
+
 All targets compile with warnings as errors; `.clang-format` and `.clang-tidy` define formatting and static analysis.

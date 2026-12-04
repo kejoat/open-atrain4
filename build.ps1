@@ -12,11 +12,14 @@
     .\build.ps1 build -Preset windows-release
     .\build.ps1 test -Preset windows-asan
     .\build.ps1 clean
+    .\build.ps1 -BuildDir local\build\agent-x   # own build folder (parallel builds)
 #>
 [CmdletBinding()]
 param(
     [ValidateSet('all', 'configure', 'build', 'test', 'clean')][string]$Action = 'all',
-    [ValidateSet('windows-debug', 'windows-release', 'windows-asan')][string]$Preset = 'windows-debug'
+    [ValidateSet('windows-debug', 'windows-release', 'windows-asan')][string]$Preset = 'windows-debug',
+    # Separate build folder (default local\build\<preset>), e.g. for parallel builds by several agents
+    [string]$BuildDir
 )
 $ErrorActionPreference = 'Stop'
 $Repo = $PSScriptRoot
@@ -63,16 +66,17 @@ function Initialize-Vcpkg {
 
 Push-Location $Repo
 try {
+    $dir = if ($BuildDir) { [IO.Path]::GetFullPath((Join-Path $Repo $BuildDir)) } else { Join-Path $Local "build\$Preset" }
     if ($Action -eq 'clean') {
-        Remove-Item (Join-Path $Local "build\$Preset") -Recurse -Force -ErrorAction SilentlyContinue
-        Write-Host "removed local\build\$Preset"
+        Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
+        Write-Host "removed $dir"
         return
     }
     Import-VsEnvironment
     Initialize-Vcpkg
-    if ($Action -in 'all', 'configure') { Invoke-Step cmake @('--preset', $Preset) }
-    if ($Action -in 'all', 'build') { Invoke-Step cmake @('--build', '--preset', $Preset) }
-    if ($Action -in 'all', 'test') { Invoke-Step ctest @('--preset', $Preset) }
+    if ($Action -in 'all', 'configure') { Invoke-Step cmake @('--preset', $Preset, '-B', $dir) }
+    if ($Action -in 'all', 'build') { Invoke-Step cmake @('--build', $dir) }
+    if ($Action -in 'all', 'test') { Invoke-Step ctest @('--test-dir', $dir, '--output-on-failure', '--no-tests=error') }
     Write-Host "done: $Action ($Preset)"
 } finally {
     Pop-Location
