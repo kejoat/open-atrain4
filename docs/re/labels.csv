@@ -109,3 +109,6 @@ address,name,comment
 152e:1cfe,map_sprite_draw_clipped,image 0x06FDE; draws one sprite of a cell with special cases and window clipping
 31c9:014a,terrain_draw,draws the ground surface/side walls of a cell from its corner heights (full size)
 31c9:06f0,terrain_draw_half,the same for the half-size view
+152e:2a00,sprite_variant,replaces ids 0xA8-0xBF and 0x30-0x32 by a variant from the cell's surroundings
+152e:2bb0,sprite_variant_neighbours,variant by neighbour cells (fields/roads), rules open
+152e:2b36,sprite_variant_level,variant by position and level, rules open
