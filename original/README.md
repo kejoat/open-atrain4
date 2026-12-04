@@ -77,6 +77,15 @@ but other graphics formats (`*.DD9`, `*.DDT`, `*.M16`, `BMP\A4.BMP`, Hangul font
 (`USR\SYARYO1-4.DD9` = 車両 vehicles), a demo/attract mode (`DEMO\A4DEMO.DAT`, `MAPREC.DAT`) and `END\ENDING.DAT`,
 `OVER\GOVER.DAT`. Only listed so far (2026-12-04), not unpacked or run.
 
+**Edition comparison** (static, 2026-12-04; details in [`docs/editions.md`](../docs/editions.md)): money constants are
+**scaled per edition** (vs German CD: US ×2/3, French ×4, English floppy ×0.4; e.g. stock price range 25…1525 →
+16…1016 / 100… / 10…610), so economies are rebalanced per currency, not only relabelled. Core routines
+(`random_range`, `sim_daily`, balance/tax `1177:2a52`, `main_loop`) have identical code in the German, US and French
+CD builds; the floppy build has a different module layout. Holiday calendar differs in US/French; a loan limit of 5
+exists only in the CD builds. Maps: Como and Vancouver floppy-only; the German CD's Berlin, Paris and London are
+different scenarios (start date, cash, stations, tiles) from the US/French ones; Washington is identical on all CDs.
+French CD has two speech sets (female/male address variants of the dialogue). Not yet verified in the running game.
+
 Manuals and documents (local): C.E.O. manual PDF (+ an mp3 and an mp4) in `editions/ceo-us/extras/`; German handbook
 `A4_HB.PDF` (*Zug um Zug zum Erfolg*), code sheet and warning leaflet scans and a Korean manual in
 `editions/archive/`. The English `README.TXT` of C.E.O. lists last-minute changes not in the manual.

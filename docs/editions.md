@@ -1,0 +1,202 @@
+# Edition comparison (M1.7)
+
+Static comparison of eight editions of the game, done 2026-12-04 (file lists, maps, texts, EXE headers, function-level
+comparison of the game EXE). Facts only: no game content, no decompiler output (ADR 0009). Reference edition is the
+German CD (ADR 0011). Nothing here was verified in the running game: everything about *meaning* is a hypothesis
+unless stated.
+
+## Edition ids
+
+| Id | Edition | Game EXE `_.EXE` | Size | sha256 |
+|---|---|---|---|---|
+| `de-cd` | German CD *A IV Network$* (reference) | `HD\_.EXE` | 463,185 | `1348329386524602ac2cec1674147d779dcaccf302ac3d82326a8b3b3f8f1ccd` |
+| `us-cd-ceo` | US CD *C.E.O.* | `HD\_.EXE` | 463,009 | `3e4e4940a8de484980ac1d9563ebf0eef4d5e1752065ae32735a4f6d896aacdb` |
+| `us-ceo-netplay` | US *C.E.O.* installed, with `NETPLAY.EXE` | `_.EXE` | 463,009 | `b23029eafa9af1f88a773871a10ddf67b59d4f09c5a80d23f420f796a70b3a62` |
+| `fr-cd` | French CD *L'art supreme c'est le business* | `HD\_.EXE` | 462,023 | `a90877239e821864256cd589e2f6e99130ee4d47ef705c870753e23296fbca25` |
+| `en-floppy-a` | English floppy release, build A (no version text) | `_.exe` | 455,937 | `2847dbfca9167ff27339bf242008693651e92b28ee30d578a18c47caff314ea4` |
+| `en-floppy-v1122` | English floppy v1.122 (`VER` "ENG/1.122") | `_.EXE` | 455,937 | `ea9e941b34c337b1090dfc01a46c5a60370501ca2a36b99940ca1b5caceb7e14` |
+| `de-floppy-v106` | German floppy v1.06 (`VER` "ALL/1.06") | not unpacked | 456,779 (from the PAK header) | n/a |
+| `ko-a4` | Korean *A-Train IV* (1994) | `A4K.EXE` | 564,374 | `a9f69d3221a0fae8d5119d959801b4f8acbaddd2ac55871a80692bea5148a7ce` |
+
+`ko-a4` is a different engine lineage (research aid only, ADR 0011). On the CDs the game files are in `HD\` (the
+folder the installer copies), the maps in `MAP01..MAP10\` at the CD root, plus videos (`*.MUX`, `*.AVI`), the
+installer and demos. On the floppies the game folder is flat with `map01..map05`.
+
+All six `_.EXE` builds of the DOS game are MS C 16-bit real-mode MZ executables with the same structure
+(header 23,552 or 24,064 bytes, max-alloc 0xFFFF, no overlay, no tail). The relocation count grows with the code size
+(5,770 floppy, 5,856 FR, 5,883 DE, 5,891 US). Entry points and initial stacks differ only by the shifted segment layout.
+
+### What could not be unpacked
+
+`de-floppy-v106`: the floppy installer stores everything in `*.PAK` files (`UNPAK.EXE`, an own compressor), which we
+cannot run in this static study. Only the PAK containers were compared: the file set is identical to
+`en-floppy-v1122` (D256, DEXENP, DOTH, MAP1..5, PHOTO, TITRE), every PAK differs in content, and `VER` says
+"LAST MODIF: DEXENP" (only the EXE pack changed against the first release). The PAK header holds the unpacked size
+(offset 0x10, u32): `_.EXE` of v1.06 is 456,779 bytes, v1.122 455,937 (matches the real size, so the field is
+reliable). A PAK unpacker (format work) is needed to compare its maps and EXE.
+
+## Files
+
+Counted over the game set (CD: `HD\` + `MAP*\`; floppy/netplay: the game folder + maps), save slots excluded.
+
+| Edition | Files total | Game files | Voice `*.CD` | `*.256` pictures |
+|---|---|---|---|---|
+| `de-cd` | 1,027 | 563 | 208 | 156 |
+| `us-cd-ceo` | 1,016 | 566 | 214 | 156 |
+| `us-ceo-netplay` | 594 | 594 | 215 | 158 |
+| `fr-cd` | 1,274 | 787 | 432 | 156 |
+| `en-floppy-a` | 561 | 561 | 0 | 422 |
+| `en-floppy-v1122` | 556 | 556 | 0 | 422 |
+
+Overlap (identical sha256): `us-cd-ceo` and `us-ceo-netplay` share 564 files; the floppies share 551 of ~560;
+CD vs CD share about 290..330 files (mostly graphics, sound effects, fonts, `.DAT` tables, map files); CD vs floppy
+about 183..187.
+
+Differences by group:
+
+- **Voice:** the CDs carry speech as Creative Voice files `1%02i%i.CD`, language specific (all three CD languages have
+  different files). `fr-cd` has two sets (name prefixes 1/2 and 3/4: 159 + 57 files each), matching the
+  female/male dialogue variants below; `de-cd` and `us-cd-ceo` have one set. The floppies have no speech but
+  `PHRASE1..4.VOC`, `FINFO15.VOC`, the AdLib music (`NW1..11.ADD`, `ADLIBM.COM`) and about 250 news pictures
+  (`TITRE*.256`, `PHOTO*.256`, `PAGE*`, `JOURNAL*`) that the CDs replace with `NEWS*.256` + videos.
+- **Videos (CD root):** `de-cd` has English and German variants of every host video (`..E.MUX`/`..G.MUX`) and the
+  Windows videos; `us-cd-ceo` has English only plus extra scene videos (`SCNN*`, `SSTEVE`, `SGEN`); `fr-cd` has English
+  and French variants plus those scenes.
+- **Language-specific graphics:** menu pictures `MENU*.256` (a few differ per language), `NEWS.VOC`, `ENTRBANK.VOC`,
+  `STOCK.VOC`, `TURNPAGE.VOC` differ in `de-cd` only (German speech), `PRE_INTR.LBM` per language.
+- **Executables other than `_.EXE`:** `__.EXE` (launcher, 42,320 bytes in DE/FR, 41,997 in US), `___.EXE` (286,289
+  bytes, DE and FR only), `ACCRED.EXE` (231,037, identical), `NETMUX.EXE` (345,556, identical), `NETPLAY.EXE` (76,960,
+  only `us-ceo-netplay`). The floppy has `CLEARDRV.EXE`, `SVIEW.EXE` (v1.122), `CRACK.EXE` (build A).
+- **Settings file `DIP.DAT`** (32 bytes) differs in every edition; it is a settings file written by the game, not
+  content.
+- `en-floppy-a` vs `en-floppy-v1122`: only the installer files, `DIP.DAT`, `VER` and `_.EXE` differ (see code).
+- `us-ceo-netplay` vs `us-cd-ceo`: the same game files; adds network files (`NETPLAY.*`, `MUXS*.CFG`, `RE_001.*`,
+  `NEWS0141.*`, `CURRENT.RST`) and `_.EXE` differs by 164 bytes (see code).
+
+## Maps
+
+Map name = 16 bytes at `AV.DAT+0x20`. A map folder is the same file set as a save (see `original/README.md`).
+
+| Map | `de-cd` | `us-cd-ceo`, `us-ceo-netplay` | `fr-cd` | floppies (`en-floppy-*`) | Relation |
+|---|---|---|---|---|---|
+| Berlin | MAP01 | MAP01 | MAP01 | none | `us` = `fr`; `de` differs (start state, map layer, see below) |
+| Goeteborg | MAP02 | MAP02 | MAP02 | map03 | same content, only name charset / company names differ; floppy differs in 8 bytes (company name) |
+| Seattle | MAP03 | MAP03 | MAP03 | map02 (named *Cleveland*) | `us` = `fr` byte-identical; `de` has 70 bytes different (`AS`/`AT`) and an extra `MAP` file list; floppy Cleveland differs from `us` Seattle only in the name and company name |
+| Barcelona | MAP04 | MAP04 | MAP04 | none | identical (French name differs) |
+| Vienna | MAP05 | MAP05 | MAP05 | none | identical except name |
+| Moscow | MAP06 | MAP06 | MAP06 | none | identical except name |
+| Paris | MAP07 | MAP07 | MAP07 | none | `us` = `fr`; `de` differs (start state, map layer) |
+| London | MAP08 | MAP08 | MAP08 | none | `de` differs from `us`; `fr` = `us` except name |
+| Cayman Islands | MAP09 | MAP09 | MAP09 | map05 | identical except name / company name |
+| Washington D.C. | MAP10 | MAP10 | MAP10 | none | byte-identical in all four CD editions |
+| **Como** | none | none | none | **map01** | floppy only |
+| **Vancouver** | none | none | none | **map04** | floppy only |
+
+- Maps that exist in only one family: Como, Vancouver (floppy builds, identical in A and v1.122); Berlin, Barcelona,
+  Vienna, Moscow, Paris, London, Washington (CD editions only). The German floppy v1.06 maps are not unpacked.
+- `de-cd` Berlin, Paris and London are **different scenarios** from the US/FR ones: other start date and money
+  (Berlin: 2 April, raw cash field 50.8 million vs 1 April, 4.9 million, in units of 10 DM; Paris: 17 June vs 1 April;
+  London: 3 April vs 1 April), plus changed station/company data (`AS/AT/AV/DB/DC/DR`) and a few dozen to ~180 tile
+  bytes in `MB/MR` (e.g. rail/road tiles in a small area of Berlin: 56 `MB` + 50 `MR` bytes; Paris 125/128; London
+  182/146), 1-2 `MA` bytes. Looks like the US/FR CD received a revised set of the three maps (hypothesis).
+- The `MAP` file (182 bytes, a file list) exists in `de-cd` MAP03 only; every CD map has a `SAV` marker (8 bytes);
+  `us` Berlin additionally carries a copy of `TV.DAT`. These are installer artefacts, not game content.
+
+## Texts
+
+| File | Structure | Findings |
+|---|---|---|
+| `DIALF.TXT`, `DIALH.TXT` | 211 fixed-width lines (CRLF) with a 2-digit prefix, 17,221 bytes in all editions | the prefixes are identical in all editions, only the text differs (164 of 211 lines differ DE vs each of the others). F = female, H = male address (*Madam*/*Sir*): `de-cd` and `us-*` have F = H; `fr-cd` (85 lines) and both floppies (97 lines) differ between F and H. The German file still contains untranslated French sentences |
+| `PNAME.TXT` | 38 lines, job titles per company type, 1,333 bytes | same structure; `us` differs from floppy in 1 line |
+| `A4.FMT` | 96 screens (`@nnn,x,y,` blocks), UI layout with label text | same 96 screens everywhere; sizes 34,418 (DE), 35,125 (US), 35,344 (FR), 34,886 (floppy). Eight screens differ in line count. Screens 3 and 4 (a "format and copy" dialog for floppy savegames) are **empty in `de-cd`** but present in US/FR/floppy; the floppy also differs in screens 12 and 57..60. A few dozen coordinates differ (about 5 % of lines) |
+| Readme | `README.TXT` (floppy 3,517 bytes, last-minute notes; CEO 98,177 bytes), `LIESMICH.TXT` (DE, 127,909), `LISEZMOI.TXT` (FR, 14,928), `WARNINGE.TXT` (US netplay) | per language, not comparable; `README.TXT` of the CEO CD documents last-minute changes not in the manual |
+
+## Code (game EXE)
+
+Method: every `_.EXE` imported into its own Ghidra project (16-bit real mode, default analysis), per function the
+instruction skeleton (mnemonics and registers; immediates and addresses masked) compared against `de-cd`
+(order-preserving alignment, then best-ratio pairing of the rest, threshold 0.75). Because the builds have different
+segment layouts, address-like immediates were separated from real constants by their shift delta. This is a heuristic:
+function-boundary differences of the analysis show up as "changed" functions.
+
+| Build | Functions | Identical skeleton | of those: with changed constants | Changed skeleton | Unmatched DE / other |
+|---|---|---|---|---|---|
+| `de-cd` | 1,013 | n/a | n/a | n/a | n/a |
+| `us-cd-ceo` | 1,005 | 889 | 55 | 54 | 70 / 62 |
+| `fr-cd` | 1,017 | 873 | 42 | 65 | 75 / 79 |
+| `en-floppy-v1122` | 962 | 667 | 56 | 46 | 300 / 249 |
+
+Findings:
+
+1. **Same engine, three revisions.** The four builds share ~88 % (US, FR) and ~66 % (floppy) of the functions
+   unchanged. Core routines are unchanged in the CD builds: `random_range`, `stock_weekly_volume`, `sim_daily`,
+   `map_tiles_hourly_scan`, the balance/tax routine at `1177:2a52`, `main_loop` (same skeleton in `us` and `fr`).
+   The floppy main loop is different (see 4), `sim_daily`/`map_tiles_hourly_scan` have no counterpart in the floppy
+   build (different module layout, 962 functions).
+2. **Currency scaling (strongest finding).** Money constants are scaled per edition; the code shape is the same.
+   Reference `de-cd` values (units as in the game's money variables) versus the other builds:
+   - `us-cd-ceo`/`us-ceo-netplay`: **x 2/3** (e.g. 2500 -> 1666, 3750 -> 2500, 500 -> 333, 700 -> 466; the vehicle
+     income divisor 600 -> 900; stock price range 25..1525 -> 16..1016).
+   - `fr-cd`: **x 4** (2500 -> 10000, 3750 -> 15000, 500 -> 2000, 700 -> 2800, 240000 -> 960000; stock price range
+     25 -> 100).
+   - `en-floppy-*`: **x 0.4** (2500 -> 1000, 3750 -> 1500; stock price range 25 -> 10, 1525 -> 610).
+   Consistent with a conversion to dollars (about 0.67 per DM), French francs (about 4) and pounds (about 0.4):
+   the economy is *rebalanced by currency*, not only relabelled. Unverified: where the currency sign is drawn, and
+   whether loans, wages and prices in data files (`*.DAT`) are scaled as well. Affected routines found so far: vehicle
+   step/income (`4390:00e4`), stock price update (`2696:0040`), several `5051:*`/`4d31:*`/`4fa9:*` cost/price functions,
+   `408a:0b64`, `2696:058a`.
+3. **Calendar.** `calendar_day_type` (`1177:244c`) differs in `us-cd-ceo` and `fr-cd` (holiday/closing-day rules:
+   the German rule for early January and the December range is replaced by a different test) and is identical in
+   `en-floppy-*`. Likely localised public holidays.
+4. **Floppy builds** add key/event handling in the main loop (event codes 152, 205, 262..265, 276..282 are handled
+   by extra code), have different module layout (no `sim_daily`/`map_tiles_hourly_scan` match), and extra strings:
+   a save-game protection ("saved game is protected by a secret code", "not the correct value"), a "bankrupt" message,
+   a welcome message. The CD builds instead have CD-ROM/MSCDEX detection strings and "Digital Copy prohibited".
+5. **Loan limit.** `de-cd`, `us-cd-ceo`, `fr-cd` contain a "cannot raise more than 5 loans" message; the floppy builds
+   do not (no such string): the 5-loan limit is a CD-edition rule (hypothesis: not enforced on the floppy).
+6. **US CD** has two extra messages ("legal situation forces us to temporarily suspend relations", "thank you for
+   playing"); the German equivalents were not located (string search only), so this may be a text difference.
+7. **Voice file naming:** `de-cd`/`us-cd-ceo` use `1%02i%i.CD`, `fr-cd` uses `%i%02i%i.CD` (language/gender prefix
+   selected at run time).
+8. **`en-floppy-a` vs `en-floppy-v1122`:** 28 bytes differ in the code, in one 465-byte routine at `2e24:0608`
+   (v1.122 layout; image offset 0x1e9df): a byte-difference computation is rewritten (build A starts from a constant 0
+   where v1.122 computes the difference). Looks like a bug fix; effect unknown. Strings and data are identical.
+9. **`us-cd-ceo` vs `us-ceo-netplay`:** 164 bytes of data in `_.EXE`: the news picture path string (`%c:RE_%03i.256`
+   vs fixed `C:\RE_001.256`) and a 142-byte table that is zeroed in the netplay build (purpose unknown).
+10. Small "changed" functions with a 1-4 line difference (about half of the changed list) are mostly function
+    boundary artefacts of the analysis, not behavioural changes.
+
+## Candidate options (ADR 0011: differences become options, vanilla stays German CD)
+
+1. **Economy scale / currency profile** (DM, USD x2/3, GBP x0.4, FRF x4). Needs a decision: the remake should keep
+   the reference (DM) rules and offer the others as profiles, or import the scale from the edition the player owns.
+2. **Public-holiday calendar** (German, US, French rules in `calendar_day_type`).
+3. **Loan limit of 5** on/off (floppy builds have no limit).
+4. **Scenario start states** for Berlin, Paris, London (German CD vs US/FR CD).
+5. **Gender-neutral vs F/H dialogue** (FR and English floppy have two variants).
+6. **Protection/UI items to drop**, not options: save-game protection and code questions, the "format and copy" dialog
+   (empty in `de-cd`), CD check.
+7. Presentation: speech language (needs the CD voice files), music (CD audio vs AdLib), news pictures vs video.
+
+## Recommended merge rules for the importer (several sources can be imported)
+
+- Identify by `_.EXE` sha256 (table above), fall back to size; v1.06 German floppy not identified yet.
+- **Maps:** key a map by *content*, not by folder/name. Import Como and Vancouver from the floppies; Cleveland is
+  Seattle with a different name/company (keep one, record both names); for Berlin/Paris/London keep two variants
+  (`de` and `us/fr`) as separate scenarios; for equal maps take the most localised name of the edition the player
+  prefers.
+- **Per-file rule:** same sha256 -> store once; same path but different content -> keep per edition (language, build);
+  files only in one edition -> add (voice sets, MUX videos, floppy pictures/music).
+- **Texts:** `DIALF/DIALH/PNAME/A4.FMT` are per language; the line prefixes and screen structure are identical, so the
+  menu language (ADR 0012) can mix them; F/H variants only matter for `fr` and the English floppy.
+- **Code differences are rules, not data:** model them as engine options (list above), selected by profile or by the
+  detected build, never by file merge.
+- The floppy v1.06 German pack needs the PAK unpacker before it can be merged.
+
+## Open
+
+- Unpack PAK (v1.06 German floppy, other PAKs) and compare its maps and EXE.
+- Confirm currency scaling in the running game (loans, wages, prices in `*.DAT`) and find where the sign is drawn.
+- Characterise the remaining changed functions (about 150 pairs per build) and the large unmatched blocks of the
+  floppy build; compare `HENKOU.DAT`, `BASE.DAT`, `BRAND.DAT`, `TILE.DAT`, `TV.DAT` structure.
+- `ko-a4` was only compared by file list (ADR 0011), not by code.
