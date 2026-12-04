@@ -12,8 +12,11 @@ Dokumentation: [github.com/kejoat/open-atrain4](https://github.com/kejoat/open-a
 ## Lizenz
 
 Code und Dokumentation des Projekts, einschließlich dieser Website, stehen unter der
-[GNU General Public License v3.0](https://github.com/kejoat/open-atrain4/blob/main/LICENSE). Das Originalspiel und
-seine Daten bleiben Eigentum ihrer Inhaber und fallen nicht unter diese Lizenz.
+[GNU Affero General Public License v3.0](https://github.com/kejoat/open-atrain4/blob/main/LICENSE) (AGPL-3.0-only).
+Eine kommerzielle Lizenz zu anderen Bedingungen gibt es auf Anfrage, siehe
+[COMMERCIAL.md](https://github.com/kejoat/open-atrain4/blob/main/COMMERCIAL.md). Vor dem 04.12.2026 veröffentlichte
+Versionen bleiben unter der GPL-3.0 verfügbar. Das Originalspiel und seine Daten bleiben Eigentum ihrer Inhaber und
+fallen nicht unter diese Lizenz.
 
 Du darfst das Projekt unter dieser Lizenz gern nutzen, es wird aber für seinen Eigentümer entwickelt: Issues und Pull
 Requests bleiben eventuell unbeantwortet.
@@ -24,16 +27,18 @@ Requests bleiben eventuell unbeantwortet.
   wird nicht von ihnen unterstützt. *A-Train*, *A IV Network$*, *C.E.O.* und alle anderen Marken gehören ihren
   jeweiligen Inhabern.
 - **Du brauchst deine eigene Kopie** des Originalspiels. Die Werkzeuge und das Remake laden deine Daten zur Laufzeit.
-- **Keine Spieldaten** werden hier oder im Repository veröffentlicht: keine Bilder, Sprites, Schriften, Klänge, Musik,
-  Videos, Karten, Spielstände, Programmdateien oder längere Texte aus dem Spiel oder den Handbüchern. Jede Grafik auf
-  dieser Seite ist eine eigene Zeichnung; das Aussehen der Seite ist eigenes, von der Zeit inspiriertes CSS, nicht aus
-  dem Spiel übernommen.
+- **Keine Spieldaten** werden hier oder im Repository veröffentlicht: keine Sprites, Schriften, Klänge, Musik, Videos,
+  Karten, Spielstände, Programmdateien oder längere Texte aus dem Spiel oder den Handbüchern. Die einzige Ausnahme
+  sind einige **Screenshots** des laufenden Spiels, jeweils mit „Screenshot: A IV Network$ © Artdink 1995"
+  gekennzeichnet. Alle Diagramme, die Stadtkulisse und die Berater-Porträts auf dieser Seite sind eigene Zeichnungen;
+  das Aussehen der Seite ist eigenes CSS nach dem Vorbild des Spielbildschirms, nicht aus dem Spiel übernommen.
 - Fakten aus dem Reverse Engineering (Adressen, Formeln, Dateiaufbauten) werden in eigenen Worten veröffentlicht; der
   Code des Spiels wird nie kopiert ([Clean Room](/open-atrain4/de/remake/verification/#clean-room)).
 
 ## Danksagungen
 
 - Gebaut mit [Astro](https://astro.build/) und [Starlight](https://starlight.astro.build/).
-- Überschriften nutzen die Schrift **Pixelify Sans** der Pixelify Sans Project Authors unter der SIL Open Font License
-  1.1 ([Lizenztext](/open-atrain4/licenses/pixelify-sans-OFL.txt)), eingebunden über Fontsource.
-- Flaggen und Grafiken: eigene SVG-Zeichnungen.
+- Beschriftungen und Überschriften nutzen die Schrift **Archivo** der Archivo Project Authors (Omnibus-Type) unter der
+  SIL Open Font License 1.1 ([Lizenztext](/open-atrain4/licenses/archivo-OFL.txt)), eingebunden über Fontsource.
+- Flaggen, Diagramme, die isometrische Stadt und die Berater-Porträts: eigene SVG-Zeichnungen.
+- Screenshots: A IV Network$ © Artdink 1995.

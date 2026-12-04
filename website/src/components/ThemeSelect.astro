@@ -1,0 +1,66 @@
+---
+/*
+ * Replaces Starlight's theme dropdown: three bevelled buttons, day (light), night (dark) and auto (follows the
+ * system), like the game's day and night palettes. Uses Starlight's storage key so its early theme script
+ * (ThemeProvider) picks the choice up on the next page load without a flash.
+ */
+const de = Astro.locals.starlightRoute.lang === 'de';
+const OPTIONS = [
+	{ value: 'light', label: de ? 'Tag' : 'Day' },
+	{ value: 'dark', label: de ? 'Nacht' : 'Night' },
+	{ value: 'auto', label: 'Auto' },
+];
+---
+
+<a4-theme-select class="a4-theme" role="group" aria-label={de ? 'Farbschema' : 'Colour theme'}>
+	{
+		OPTIONS.map(({ value, label }) => (
+			<button type="button" class="a4-menu-button" data-theme-value={value} aria-pressed="false">
+				{label}
+			</button>
+		))
+	}
+</a4-theme-select>
+
+<script>
+	type Theme = 'auto' | 'dark' | 'light';
+	const KEY = 'starlight-theme';
+
+	function load(): Theme {
+		try {
+			const v = localStorage.getItem(KEY);
+			return v === 'light' || v === 'dark' ? v : 'auto';
+		} catch {
+			return 'auto';
+		}
+	}
+	const system = (): 'dark' | 'light' => (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+
+	function apply(theme: Theme) {
+		document.documentElement.dataset.theme = theme === 'auto' ? system() : theme;
+		for (const b of document.querySelectorAll<HTMLButtonElement>('[data-theme-value]')) {
+			b.setAttribute('aria-pressed', String(b.dataset.themeValue === theme));
+		}
+	}
+
+	class A4ThemeSelect extends HTMLElement {
+		connectedCallback() {
+			apply(load());
+			this.addEventListener('click', (e) => {
+				const button = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-theme-value]');
+				if (!button) return;
+				const theme = button.dataset.themeValue as Theme;
+				try {
+					localStorage.setItem(KEY, theme === 'auto' ? '' : theme);
+				} catch {
+					// storage blocked (private mode): the choice lasts for this page only
+				}
+				apply(theme);
+			});
+		}
+	}
+	if (!customElements.get('a4-theme-select')) customElements.define('a4-theme-select', A4ThemeSelect);
+	matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
+		if (load() === 'auto') apply('auto');
+	});
+</script>

@@ -1,0 +1,10 @@
+---
+/* Page title as the inset title strip of a game window, with the section name on the right. */
+const { entry, sidebar } = Astro.locals.starlightRoute;
+const group = sidebar.find((e) => e.type === 'group' && e.entries.some((x) => x.type === 'link' && x.isCurrent));
+---
+
+<div class="a4-titlestrip">
+	<h1 id="_top">{entry.data.title}</h1>
+	{group && <span class="a4-titlestrip-section">{group.label}</span>}
+</div>

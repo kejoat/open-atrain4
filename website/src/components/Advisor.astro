@@ -1,0 +1,25 @@
+---
+/*
+ * Message window with an advisor portrait, like the game's message boxes. The portraits are own drawings
+ * (src/assets/advisor/), not pictures from the game.
+ * Usage: <Advisor who="planner" title="Tip">text</Advisor>
+ */
+import stationMaster from '../assets/advisor/station-master.svg';
+import planner from '../assets/advisor/planner.svg';
+import banker from '../assets/advisor/banker.svg';
+
+interface Props {
+	who?: 'station-master' | 'planner' | 'banker';
+	title?: string;
+}
+
+const PORTRAITS = { 'station-master': stationMaster, planner, banker };
+const de = Astro.locals.starlightRoute.lang === 'de';
+const { who = 'planner', title = de ? 'Nachricht' : 'Message' } = Astro.props;
+---
+
+<aside class="a4-advisor" aria-label={title}>
+	<img class="a4-advisor-portrait" src={PORTRAITS[who].src} alt="" width="64" height="72" />
+	<p class="a4-advisor-title">{title}</p>
+	<div class="a4-advisor-body"><slot /></div>
+</aside>

@@ -1,0 +1,12 @@
+---
+/* Starlight's page frame plus the game-style button bar at the bottom of the window (BottomBar.astro). */
+import Default from '@astrojs/starlight/components/PageFrame.astro';
+import BottomBar from './BottomBar.astro';
+---
+
+<Default>
+	<slot name="header" slot="header" />
+	<slot name="sidebar" slot="sidebar" />
+	<slot />
+</Default>
+<BottomBar />

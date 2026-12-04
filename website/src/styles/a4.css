@@ -1,304 +1,1120 @@
 /*
- * "A4 Networks flair": own styling inspired by mid-90s Japanese train/city simulation UIs
- * (light grey bevelled panels, thin red frames, cardboard tones, status-bar header).
- * No game graphics are used: everything here is plain CSS.
- * Unlayered rules win over Starlight's layered defaults.
+ * The look of the site (ADR 0016): the screen of a mid-90s Japanese train and city simulation at 640 x 480 -
+ * a grey status bar with a SYSTEM button, grey bevelled panels and buttons with bold upper-case labels, thin red
+ * frames around windows, white/pink inset title strips, a button bar at the bottom, and an isometric town
+ * (own SVG, scripts/make-city.mjs) behind the windows. Day palette = light theme, night palette = dark theme.
+ * Everything here is own CSS. Unlayered rules win over Starlight's layered defaults.
  */
 
 /* ---------- Tokens ---------- */
 
-/* Dark theme (Starlight's default :root) */
+/* Night palette (Starlight's default :root is the dark theme) */
 :root {
-	--a4-red: #d9473a;
-	--a4-red-strong: #ff8f80;
-	--a4-panel: #34373f;
-	--a4-panel-hi: #50545e;
-	--a4-panel-lo: #17181c;
-	--a4-card: #3b3428;
-	--a4-card-text: #f1e7d0;
-	--a4-paper: #1c1e23;
-	--a4-title-bar: #3f434c;
+	--a4-font-label: 'Archivo Variable', 'Arial Narrow', Arial, sans-serif;
 
-	--sl-color-white: #ffffff;
-	--sl-color-gray-1: #f0ede6;
-	--sl-color-gray-2: #d6d2c8;
-	--sl-color-gray-3: #a29d92;
-	--sl-color-gray-4: #6b675f;
-	--sl-color-gray-5: #3c3a36;
-	--sl-color-gray-6: #26272b;
-	--sl-color-black: var(--a4-paper);
+	--a4-ink: #eef1f8; /* label and text colour on panels */
+	--a4-ink-soft: #b8bfd0;
+	--a4-hi: #646d88; /* bevel highlight */
+	--a4-face: #3c4358; /* button face */
+	--a4-face-hover: #485069;
+	--a4-pressed: #2a3042;
+	--a4-shadow: #151821; /* bevel shadow */
+	--a4-edge: #0b0d13; /* outer line of buttons */
+	--a4-panel: #2f3547; /* side panels, window body */
+	--a4-bar: #262b3a; /* status bar */
+	--a4-desk: #171a24; /* behind the windows */
+	--a4-window: #22273a; /* page window body */
+	--a4-row: #2a3043; /* table rows / list rows */
+	--a4-row-alt: #262b3d;
+	--a4-cell: #4a5168; /* separators */
+	--a4-strip: #11141e; /* inset title strip */
+	--a4-strip-ink: #ffe08a; /* lit-window yellow */
+	--a4-red: #ff4a3a; /* window frames */
+	--a4-green: #3c8a55; /* active list row, like an active tab */
+	--a4-focus: #ffd45a;
+	--a4-city: url('../assets/scenery/city-night.svg');
 
-	--sl-color-accent-low: #4a1d19;
-	--sl-color-accent: #d9473a;
-	--sl-color-accent-high: #ffb3a8;
-
-	--sl-color-bg-nav: var(--a4-panel);
-	--sl-color-bg-sidebar: #23252a;
+	/* names the diagram components use */
+	--a4-panel-hi: var(--a4-hi);
+	--a4-panel-lo: var(--a4-shadow);
+	--a4-card: #6a5a3a;
 
 	--sl-font: var(--sl-font-system);
-	--a4-font-pixel: 'Pixelify Sans', var(--sl-font-system);
+	--sl-color-white: #ffffff;
+	--sl-color-gray-1: #eef1f8;
+	--sl-color-gray-2: #d5dae6;
+	--sl-color-gray-3: #a9b0c2;
+	--sl-color-gray-4: #747c92;
+	--sl-color-gray-5: #4a5168;
+	--sl-color-gray-6: #2f3547;
+	--sl-color-gray-7: #262b3a;
+	--sl-color-black: var(--a4-window);
+	--sl-color-accent-low: #4a1712;
+	--sl-color-accent: #ff4a3a;
+	--sl-color-accent-high: #ffb3a8;
+	--sl-color-text-accent: #ff9d8f;
+	--sl-color-bg-nav: var(--a4-bar);
+	--sl-color-bg-sidebar: var(--a4-panel);
+	--sl-color-hairline: var(--a4-cell);
+	--sl-color-hairline-light: var(--a4-cell);
+	--sl-color-hairline-shade: var(--a4-edge);
+
+	/* a slim status bar and a bottom button bar, like the game screen */
+	--sl-nav-height: 2.75rem;
+	--sl-nav-pad-x: 0.5rem;
+	--sl-nav-pad-y: 0.25rem;
+	--sl-menu-button-size: 2rem;
+	--sl-sidebar-width: 17.5rem;
+	--a4-bar-h: 2.75rem;
 }
 
-/* Light theme: paper background, grey panels, red frames */
+/* Day palette */
 :root[data-theme='light'] {
-	--a4-red: #b3221a;
-	--a4-red-strong: #8c1710;
-	--a4-panel: #c8c5bd;
-	--a4-panel-hi: #f4f2ec;
-	--a4-panel-lo: #807c73;
-	--a4-card: #dcc79c;
-	--a4-card-text: #2b2216;
-	--a4-paper: #f7f3ea;
-	--a4-title-bar: #d9d6cf;
+	--a4-ink: #000000;
+	--a4-ink-soft: #3a3a3a;
+	--a4-hi: #ebebeb;
+	--a4-face: #bebebe;
+	--a4-face-hover: #c9c9c9;
+	--a4-pressed: #a8a8a8;
+	--a4-shadow: #828282;
+	--a4-edge: #3a3a3a;
+	--a4-panel: #d2d2d2;
+	--a4-bar: #aaaaaa;
+	--a4-desk: #9c9c9c;
+	--a4-window: #e3e3e3;
+	--a4-row: #d6d6d6;
+	--a4-row-alt: #cdcdcd;
+	--a4-cell: #a2a2a2;
+	--a4-strip: #fff3f7;
+	--a4-strip-ink: #000000;
+	--a4-red: #e00000;
+	--a4-green: #418251;
+	--a4-focus: #1144cc;
+	--a4-city: url('../assets/scenery/city-day.svg');
+	--a4-card: #c9b48a;
 
-	--sl-color-white: #15130f;
-	--sl-color-gray-1: #24211c;
-	--sl-color-gray-2: #34302a;
-	--sl-color-gray-3: #555047;
-	--sl-color-gray-4: #7b766c;
-	--sl-color-gray-5: #bdb8ad;
-	--sl-color-gray-6: #e7e2d6;
-	--sl-color-gray-7: #efebe2;
-	--sl-color-black: var(--a4-paper);
-
-	--sl-color-accent-low: #f3d5cf;
-	--sl-color-accent: #b3221a;
-	--sl-color-accent-high: #8c1710;
-	--sl-color-text-accent: #8c1710;
-
-	--sl-color-bg-nav: var(--a4-panel);
-	--sl-color-bg-sidebar: #ece6d8;
+	--sl-color-white: #000000;
+	--sl-color-gray-1: #111111;
+	--sl-color-gray-2: #1e1e1e;
+	--sl-color-gray-3: #3c3c3c;
+	--sl-color-gray-4: #5e5e5e;
+	--sl-color-gray-5: #a2a2a2;
+	--sl-color-gray-6: #cfcfcf;
+	--sl-color-gray-7: #d9d9d9;
+	--sl-color-black: var(--a4-window);
+	--sl-color-accent-low: #f6d0d0;
+	--sl-color-accent: #c00000;
+	--sl-color-accent-high: #8a0000;
+	--sl-color-text-accent: #a80000;
+	--sl-color-text-invert: #ffffff;
+	--sl-color-bg-nav: var(--a4-bar);
+	--sl-color-bg-sidebar: var(--a4-panel);
+	--sl-color-bg-inline-code: #d0d0d0;
+	--sl-color-hairline: var(--a4-cell);
+	--sl-color-hairline-light: var(--a4-cell);
+	--sl-color-hairline-shade: var(--a4-edge);
 }
 
-/* ---------- Bevel helpers ---------- */
+/* ---------- Shared building blocks ---------- */
 
-.a4-bevel {
-	background: var(--a4-panel);
-	border: 1px solid var(--a4-panel-lo);
+/* bold, slightly wide upper-case labels like the game's menu buttons */
+.a4-label,
+.a4-system-button,
+.a4-menu-button,
+.a4-menu-label,
+.a4-menu-footer,
+.a4-bottombar a,
+.a4-vtab,
+.a4-titlestrip,
+.a4-advisor-title,
+.sl-link-button,
+.starlight-aside__title,
+.card .title,
+.right-sidebar-panel h2,
+.sl-markdown-content :is(h1, h2, th),
+.a4-hero h1 {
+	font-family: var(--a4-font-label);
+	font-weight: 700;
+	font-stretch: 112%;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+}
+
+/* raised bevel button */
+.a4-menu-button,
+.a4-bottombar a,
+.sl-link-button {
+	color: var(--a4-ink);
+	background: var(--a4-face);
+	border: 1px solid var(--a4-edge);
+	border-radius: 0;
 	box-shadow:
-		inset 1px 1px 0 var(--a4-panel-hi),
-		inset -1px -1px 0 var(--a4-panel-lo);
+		inset 2px 2px 0 var(--a4-hi),
+		inset -2px -2px 0 var(--a4-shadow);
+	text-decoration: none;
 }
 
-/* ---------- Header: a status bar ---------- */
+.a4-menu-button:hover,
+.a4-bottombar a:hover,
+.sl-link-button:hover {
+	background: var(--a4-face-hover);
+	color: var(--a4-ink);
+}
+
+/* pressed state */
+.a4-menu-button[aria-pressed='true'],
+.a4-bottombar a[aria-current],
+.a4-menu-button:active,
+.a4-bottombar a:active,
+.sl-link-button:active {
+	background: var(--a4-pressed);
+	box-shadow:
+		inset 2px 2px 0 var(--a4-shadow),
+		inset -1px -1px 0 var(--a4-hi);
+}
+
+:focus-visible {
+	outline: 2px solid var(--a4-focus);
+	outline-offset: 2px;
+}
+
+/* inset title strip of a game window */
+.a4-titlestrip {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 0.5rem 1rem;
+	flex-wrap: wrap;
+	padding: 0.2rem 0.75rem;
+	color: var(--a4-strip-ink);
+	background: var(--a4-strip);
+	border: 1px solid var(--a4-shadow);
+	border-right-color: var(--a4-hi);
+	border-bottom-color: var(--a4-hi);
+}
+
+.a4-window {
+	background: var(--a4-panel);
+	border: 2px solid var(--a4-red);
+	box-shadow: 4px 4px 0 rgb(0 0 0 / 0.35);
+}
+
+body {
+	overflow-x: clip; /* full-bleed hero */
+}
+
+/* ---------- Status bar (Header.astro) ---------- */
 
 header.header {
-	background: linear-gradient(var(--a4-panel-hi) 0 1px, var(--a4-panel) 1px);
-	border-bottom: 3px double var(--a4-red);
-	box-shadow: inset 0 -1px 0 var(--a4-panel-lo);
+	padding: 0;
+	background: var(--a4-bar);
+	border-bottom: 2px solid var(--a4-edge);
 }
 
-.site-title {
-	font-family: var(--a4-font-pixel);
-	font-weight: 700;
-	letter-spacing: 0.04em;
-	color: var(--sl-color-white);
+@media (max-width: 49.99rem) {
+	:root[data-has-sidebar] header.header {
+		padding-inline-end: calc(var(--sl-menu-button-size) + 0.5rem);
+	}
 }
 
-.site-title::before {
-	/* small red "signal lamp" in front of the title */
-	content: '';
-	display: inline-block;
-	width: 0.7rem;
-	height: 0.7rem;
-	margin-inline-end: 0.5rem;
-	background: var(--a4-red);
-	border: 1px solid var(--a4-panel-lo);
-	box-shadow: inset 1px 1px 0 rgb(255 255 255 / 0.45);
+.a4-statusbar {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+	align-items: stretch;
+	height: 100%;
 }
 
-/* Search button styled like a sunken input field */
-site-search button[data-open-modal] {
-	background: var(--a4-paper);
-	border: 1px solid var(--a4-panel-lo);
+.a4-brand {
+	display: flex;
+	align-items: center;
+	gap: 0.6rem;
+	min-width: 0;
+	padding-inline: 0.75rem;
+	text-decoration: none;
+	color: var(--a4-ink);
+	background: var(--a4-face);
+	border-inline-end: 2px solid var(--a4-red);
+	box-shadow:
+		inset 2px 2px 0 var(--a4-hi),
+		inset -2px -2px 0 var(--a4-shadow);
+}
+
+.a4-brand-main,
+.a4-brand-sub {
+	font-family: var(--a4-font-label);
+	text-transform: uppercase;
+	white-space: nowrap;
+}
+
+.a4-brand-main {
+	font-weight: 800;
+	font-stretch: 118%;
+	letter-spacing: 0.12em;
+	font-size: 1rem;
+}
+
+.a4-brand-sub {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-weight: 600;
+	font-stretch: 100%;
+	letter-spacing: 0.1em;
+	font-size: 0.75rem;
+	color: var(--a4-ink-soft);
+}
+
+.a4-system {
+	display: flex;
+}
+
+.a4-system-button {
+	min-width: 9rem;
+	padding-inline: 1.25rem;
+	font-size: 0.85rem;
+	color: var(--a4-ink);
+	background: var(--a4-face);
+	border: 0;
+	border-inline-end: 2px solid var(--a4-red);
+	box-shadow:
+		inset 2px 2px 0 var(--a4-hi),
+		inset -2px -2px 0 var(--a4-shadow);
+	cursor: pointer;
+}
+
+.a4-system-button:hover {
+	background: var(--a4-face-hover);
+}
+
+.a4-system-menu {
+	position: fixed;
+	inset: calc(var(--sl-nav-height) - 2px) auto auto 50%;
+	transform: translateX(-50%);
+	margin: 0;
+	width: min(17rem, calc(100vw - 1rem));
+	padding: 0.5rem 0.5rem 0;
+	color: var(--a4-ink);
+	background: var(--a4-face);
+	border: 2px solid var(--a4-red);
+	box-shadow: 4px 4px 0 rgb(0 0 0 / 0.4);
+}
+
+.a4-system-menu:popover-open {
+	display: flex;
+	flex-direction: column;
+	gap: 0.3rem;
+}
+
+.a4-menu-button {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.5rem;
+	width: 100%;
+	padding: 0.3rem 0.5rem;
+	font-size: 0.8rem;
+	cursor: pointer;
+}
+
+.a4-system-menu .a4-menu-button {
+	background: var(--a4-pressed);
+}
+
+.a4-system-menu .a4-menu-button:hover {
+	background: var(--a4-face-hover);
+}
+
+.a4-system-menu .a4-menu-button[aria-pressed='true'] {
+	color: #fff;
+	background: var(--a4-green);
+}
+
+.a4-menu-button kbd,
+.a4-menu-note {
+	font-family: var(--sl-font-system);
+	font-size: 0.7rem;
+	font-weight: 400;
+	letter-spacing: 0;
+	text-transform: none;
+	color: var(--a4-ink-soft);
+}
+
+.a4-menu-label {
+	margin: 0.35rem 0 0;
+	font-size: 0.65rem;
+	color: var(--a4-ink-soft);
+}
+
+.a4-menu-footer {
+	margin: 0.2rem -0.5rem 0;
+	padding: 0.1rem;
+	font-size: 0.7rem;
+	text-align: center;
+	background: var(--a4-bar);
+	border-top: 1px solid var(--a4-shadow);
+}
+
+.a4-theme {
+	display: flex;
+	gap: 0.25rem;
+}
+
+.a4-statusbar-right {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	min-width: 0;
+	padding-inline: 0.75rem;
+}
+
+.a4-clock {
+	display: flex;
+	gap: 1.1rem;
+	font-family: var(--a4-font-label);
+	font-weight: 600;
+	font-stretch: 85%;
+	font-size: 1rem;
+	letter-spacing: 0.08em;
+	white-space: nowrap;
+	color: var(--a4-ink);
+}
+
+@media (max-width: 64rem) {
+	.a4-brand-sub,
+	.a4-clock [data-part='year'] {
+		display: none;
+	}
+}
+
+@media (max-width: 40rem) {
+	.a4-statusbar {
+		grid-template-columns: auto auto 1fr;
+	}
+	.a4-clock {
+		display: none;
+	}
+	.a4-system-button {
+		min-width: 0;
+		padding-inline: 0.9rem;
+	}
+}
+
+/* Starlight's search lives off-screen; the SYSTEM menu opens its dialog */
+.a4-search-host {
+	position: absolute;
+	inset-inline-start: -10000px;
+	top: 0;
+}
+
+site-search dialog {
+	border-radius: 0 !important;
+	border: 2px solid var(--a4-red) !important;
+}
+
+/* mobile menu toggle as a bevel button */
+.sl-menu-button button,
+button.sl-menu-button {
 	border-radius: 0;
-	box-shadow: inset 1px 1px 0 var(--a4-panel-lo);
+	color: var(--a4-ink);
+	background: var(--a4-face);
+	border: 1px solid var(--a4-edge);
+	box-shadow:
+		inset 2px 2px 0 var(--a4-hi),
+		inset -2px -2px 0 var(--a4-shadow);
 }
 
-/* ---------- Sidebar ---------- */
+/* ---------- Bottom button bar (BottomBar.astro) ---------- */
+
+.a4-bottombar {
+	position: fixed;
+	z-index: var(--sl-z-index-navbar);
+	inset-inline: 0;
+	bottom: 0;
+	display: flex;
+	gap: 3px;
+	height: calc(var(--a4-bar-h) + env(safe-area-inset-bottom, 0px));
+	padding: 3px 3px calc(3px + env(safe-area-inset-bottom, 0px));
+	background: var(--a4-panel);
+	border-top: 2px solid var(--a4-red);
+}
+
+.a4-bottombar a {
+	flex: 1 1 0;
+	min-width: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding-inline: 0.25rem;
+	font-size: 0.8rem;
+	white-space: nowrap;
+	overflow: hidden;
+}
+
+.a4-short {
+	display: none;
+}
+
+@media (max-width: 56rem) {
+	.a4-long {
+		display: none;
+	}
+	.a4-short {
+		display: inline;
+	}
+	.a4-bottombar a {
+		font-size: 0.7rem;
+		font-stretch: 90%;
+		letter-spacing: 0.03em;
+	}
+}
+
+.page {
+	padding-bottom: var(--a4-bar-h);
+}
+
+/* ---------- Side panel (Sidebar.astro) ---------- */
 
 .sidebar-pane {
-	border-inline-end: 1px solid var(--sl-color-gray-5);
+	inset-block-end: calc(var(--a4-bar-h) + env(safe-area-inset-bottom, 0px));
+	background: var(--a4-panel);
+}
+
+@media (min-width: 50rem) {
+	.sidebar-pane {
+		border-inline-end: 2px solid var(--a4-red);
+		background: var(--a4-panel);
+	}
+}
+
+.sidebar-content {
+	padding: 0;
+}
+
+.a4-side {
+	display: grid;
+	grid-template-columns: 1.6rem minmax(0, 1fr);
+	min-height: 100%;
+}
+
+.a4-vtab {
+	position: sticky;
+	top: 0;
+	align-self: start;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: calc(100dvh - var(--sl-nav-height) - var(--a4-bar-h));
+	font-size: 0.72rem;
+	color: var(--a4-ink);
+	background: var(--a4-face);
+	border-inline-end: 2px solid var(--a4-red);
+	box-shadow:
+		inset 2px 2px 0 var(--a4-hi),
+		inset -2px -2px 0 var(--a4-shadow);
+}
+
+.a4-vtab span {
+	writing-mode: vertical-rl;
+	transform: rotate(180deg);
+	letter-spacing: 0.25em;
+}
+
+.a4-side-list {
+	padding: 0.6rem 0.6rem 1rem;
+}
+
+.sidebar-content .top-level > li + li {
+	margin-top: 0.6rem;
+}
+
+/* group headings as inset title strips */
+.sidebar-content details > summary {
+	padding: 0.15rem 0.5rem;
+	color: var(--a4-strip-ink);
+	background: var(--a4-strip);
+	border: 1px solid var(--a4-shadow);
+	border-right-color: var(--a4-hi);
+	border-bottom-color: var(--a4-hi);
 }
 
 .sidebar-content .group-label .large {
-	font-family: var(--a4-font-pixel);
-	font-weight: 500;
-	letter-spacing: 0.03em;
+	font-family: var(--a4-font-label);
+	font-size: 0.72rem;
+	font-weight: 700;
+	font-stretch: 112%;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: inherit;
 }
 
-.sidebar-content details > summary {
-	border-inline-start: 3px solid var(--a4-red);
-	padding-inline-start: 0.4rem;
+.sidebar-content details > ul {
+	margin-top: 0.25rem;
+}
+
+/* links as the rows of a game list (grey rows with light separators) */
+.sidebar-content ul ul li {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.sidebar-content ul ul a {
+	margin-top: 2px;
+	padding: 0.25rem 0.55rem;
+	font-family: var(--a4-font-label);
+	font-size: 0.8rem;
+	font-weight: 500;
+	font-stretch: 88%;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--a4-ink);
+	background: var(--a4-row);
+	border-radius: 0;
+	box-shadow: inset 0 -1px 0 var(--a4-hi);
+}
+
+.sidebar-content ul ul a:hover {
+	color: var(--a4-ink);
+	background: var(--a4-face-hover);
 }
 
 .sidebar-content a[aria-current='page'],
 .sidebar-content a[aria-current='page']:hover,
 .sidebar-content a[aria-current='page']:focus {
-	background: var(--a4-card);
-	color: var(--a4-card-text);
-	border-radius: 0;
+	font-weight: 700;
+	color: #ffffff;
+	background: var(--a4-green);
 	box-shadow:
-		inset 1px 1px 0 rgb(0 0 0 / 0.25),
-		inset -1px -1px 0 rgb(255 255 255 / 0.35);
+		inset 1px 1px 0 rgb(0 0 0 / 0.35),
+		inset -1px -1px 0 rgb(255 255 255 / 0.25);
 }
 
-/* ---------- Headings ---------- */
+/* ---------- The page as a game window ---------- */
 
-.sl-markdown-content :is(h1, h2, h3),
-h1#_top,
-.hero h1 {
-	font-family: var(--a4-font-pixel);
-	font-weight: 500;
-	letter-spacing: 0.02em;
+/* the town behind the windows: a strip at the top that fades into the desk colour */
+.main-frame {
+	background:
+		linear-gradient(to bottom, transparent 0, transparent 9rem, var(--a4-desk) 22rem),
+		var(--a4-city) center top / 1920px auto repeat-x,
+		var(--a4-desk);
 }
 
-/* h2 = window title bar: grey bevel with a red frame */
+:root:not([data-has-hero]) main {
+	margin: 4.5rem 1rem 1.5rem;
+	background: var(--a4-window);
+	border: 2px solid var(--a4-red);
+	box-shadow:
+		0 0 0 1px var(--a4-edge),
+		6px 6px 0 rgb(0 0 0 / 0.35);
+}
+
+@media (max-width: 49.99rem) {
+	:root:not([data-has-hero]) main {
+		margin: 2.5rem 0.4rem 1rem;
+	}
+}
+
+/* first panel holds the title strip */
+:root:not([data-has-hero]) main > .content-panel:first-of-type {
+	padding: 0.4rem 0.4rem 0;
+}
+
+:root:not([data-has-hero]) main > .content-panel:first-of-type .sl-container {
+	max-width: none;
+}
+
+.content-panel + .content-panel {
+	border-top: 0;
+}
+
+.a4-titlestrip h1 {
+	margin: 0;
+	font-size: clamp(1.15rem, 0.9rem + 1.3vw, 1.7rem);
+	line-height: 1.3;
+	color: inherit;
+}
+
+.a4-titlestrip-section {
+	font-size: 0.7rem;
+	color: var(--sl-color-gray-4);
+}
+
+:root[data-theme='dark'] .a4-titlestrip-section {
+	color: var(--a4-ink-soft);
+}
+
+/* ---------- Content ---------- */
+
 .sl-markdown-content h2 {
-	font-size: var(--sl-text-2xl);
-	padding: 0.2rem 0.6rem;
-	background: var(--a4-title-bar);
-	border: 1px solid var(--a4-red);
+	padding: 0.25rem 0.6rem;
+	font-size: clamp(1rem, 0.9rem + 0.5vw, 1.25rem);
+	line-height: 1.35;
+	color: var(--a4-ink);
+	background: var(--a4-face);
+	border: 1px solid var(--a4-edge);
+	border-inline-start: 6px solid var(--a4-red);
 	box-shadow:
-		inset 1px 1px 0 var(--a4-panel-hi),
-		inset -1px -1px 0 var(--a4-panel-lo);
+		inset 2px 2px 0 var(--a4-hi),
+		inset -2px -2px 0 var(--a4-shadow);
 }
 
 .sl-markdown-content h3 {
-	border-bottom: 1px solid var(--a4-red);
+	font-family: var(--a4-font-label);
+	font-weight: 700;
+	font-stretch: 105%;
+	font-size: var(--sl-text-xl);
 	padding-bottom: 0.15rem;
+	border-bottom: 2px solid var(--a4-cell);
 }
 
-/* ---------- Tables: thin red frame, grey header row ---------- */
+.sl-markdown-content a {
+	color: var(--sl-color-text-accent);
+}
 
-/* Starlight makes tables scrollable blocks; shrink the block to the table so the frame fits it. */
+.sl-markdown-content :not(pre) > code {
+	border-radius: 0;
+}
+
+/* Tables: red frame, grey bevelled header, list rows */
 .sl-markdown-content table {
 	width: max-content;
 	max-width: 100%;
-	border: 1px solid var(--a4-red);
 	border-collapse: collapse;
-}
-
-.sl-markdown-content :is(th, td):first-child {
-	padding-inline-start: 0.6rem;
-}
-
-.sl-markdown-content :is(th, td):last-child {
-	padding-inline-end: 0.6rem;
+	border: 2px solid var(--a4-red);
+	background: var(--a4-row);
 }
 
 .sl-markdown-content th {
-	background: var(--a4-title-bar);
-	box-shadow: inset 1px 1px 0 var(--a4-panel-hi);
+	font-size: 0.72rem;
+	color: var(--a4-ink);
+	background: var(--a4-face);
+	border: 1px solid var(--a4-edge);
+	box-shadow:
+		inset 1px 1px 0 var(--a4-hi),
+		inset -1px -1px 0 var(--a4-shadow);
+}
+
+.sl-markdown-content td {
+	border: 0;
+	border-bottom: 1px solid var(--a4-cell);
+	border-inline-end: 1px solid var(--a4-cell);
+}
+
+.sl-markdown-content tbody tr:nth-child(even) {
+	background: var(--a4-row-alt);
 }
 
 .sl-markdown-content :is(th, td) {
-	border: 1px solid var(--sl-color-gray-5);
+	padding: 0.35rem 0.6rem;
 }
 
-/* ---------- Buttons: bevelled grey ---------- */
-
-.sl-link-button,
-.a4-button {
-	border-radius: 0 !important;
-	font-family: var(--a4-font-pixel);
-	font-weight: 500;
-	letter-spacing: 0.03em;
-	color: var(--sl-color-white) !important;
-	background: var(--a4-panel) !important;
-	border: 1px solid var(--a4-panel-lo) !important;
-	box-shadow:
-		inset 2px 2px 0 var(--a4-panel-hi),
-		inset -2px -2px 0 var(--a4-panel-lo);
+/* Buttons */
+.sl-link-button {
+	font-size: 0.85rem;
+	padding: 0.55rem 1.1rem;
+	color: var(--a4-ink) !important;
 }
 
 .sl-link-button.primary {
-	border-color: var(--a4-red) !important;
-	outline: 1px solid var(--a4-red);
-	outline-offset: 2px;
-}
-
-.sl-link-button:hover,
-.a4-button:hover {
-	filter: brightness(1.06);
-}
-
-.sl-link-button:active,
-.a4-button:active {
+	color: #fff !important;
+	background: var(--a4-green);
+	outline: 2px solid var(--a4-red);
+	outline-offset: 0;
 	box-shadow:
-		inset 2px 2px 0 var(--a4-panel-lo),
-		inset -2px -2px 0 var(--a4-panel-hi);
+		inset 2px 2px 0 rgb(255 255 255 / 0.35),
+		inset -2px -2px 0 rgb(0 0 0 / 0.35);
 }
 
-/* ---------- Cards and asides: panels ---------- */
+.sl-link-button.primary:hover {
+	background: #4a9660;
+}
 
+.sl-link-button.minimal {
+	background: transparent;
+	border-color: transparent;
+	box-shadow: none;
+	text-decoration: underline;
+}
+
+/* Cards: small game windows with a title strip */
 .card {
+	padding: 0.4rem 0.4rem 0.9rem !important;
 	border-radius: 0 !important;
-	border: 1px solid var(--a4-panel-lo) !important;
-	background: var(--a4-paper) !important;
-	box-shadow:
-		inset 0 3px 0 var(--a4-red),
-		2px 2px 0 var(--a4-panel-lo);
+	background: var(--a4-panel) !important;
+	border: 2px solid var(--a4-red) !important;
+	box-shadow: 4px 4px 0 rgb(0 0 0 / 0.3);
+	gap: 0.6rem !important;
 }
 
 .card .title {
-	font-family: var(--a4-font-pixel);
-	font-weight: 500;
+	padding: 0.2rem 0.6rem;
+	font-size: 0.85rem !important;
+	color: var(--a4-strip-ink);
+	background: var(--a4-strip);
+	border: 1px solid var(--a4-shadow);
+	border-right-color: var(--a4-hi);
+	border-bottom-color: var(--a4-hi);
 }
 
+.card .icon {
+	color: var(--a4-red) !important;
+	background: transparent !important;
+	border: 0 !important;
+	padding: 0 !important;
+}
+
+.card .body {
+	padding-inline: 0.5rem;
+	color: var(--a4-ink);
+}
+
+.sl-link-card {
+	border-radius: 0 !important;
+	background: var(--a4-face) !important;
+	border: 1px solid var(--a4-edge) !important;
+	box-shadow:
+		inset 2px 2px 0 var(--a4-hi),
+		inset -2px -2px 0 var(--a4-shadow) !important;
+}
+
+.sl-link-card .title {
+	font-family: var(--a4-font-label);
+	font-weight: 700;
+	font-stretch: 108%;
+	text-transform: uppercase;
+	letter-spacing: 0.05em;
+	color: var(--a4-ink) !important;
+}
+
+.sl-link-card .description {
+	color: var(--a4-ink-soft) !important;
+}
+
+/* Asides (:::note, :::tip, ...) as message windows with an advisor portrait (own drawings) */
 .starlight-aside {
+	--a4-portrait: url('../assets/advisor/station-master.svg');
+	display: grid;
+	grid-template-columns: 4.5rem minmax(0, 1fr);
+	grid-template-rows: auto 1fr;
+	column-gap: 0.6rem;
+	padding: 0.4rem;
+	color: var(--a4-ink);
+	background: var(--a4-panel);
+	border: 2px solid var(--a4-red);
 	border-radius: 0;
-	box-shadow: 2px 2px 0 var(--a4-panel-lo);
+	box-shadow: 4px 4px 0 rgb(0 0 0 / 0.3);
 }
 
-/* ---------- Hero (home page) ---------- */
-
-.hero {
-	position: relative;
+.starlight-aside--tip {
+	--a4-portrait: url('../assets/advisor/planner.svg');
 }
 
-.hero .tagline {
-	color: var(--sl-color-gray-2);
+.starlight-aside--caution,
+.starlight-aside--danger {
+	--a4-portrait: url('../assets/advisor/banker.svg');
 }
 
-/* ---------- Code ---------- */
+.starlight-aside::before {
+	content: '';
+	grid-row: 1 / span 2;
+	width: 4.5rem;
+	height: 5.0625rem;
+	background: var(--a4-portrait) center / cover no-repeat;
+	border: 1px solid var(--a4-edge);
+	box-shadow: 2px 2px 0 var(--a4-shadow);
+}
 
+.starlight-aside__title {
+	grid-column: 2;
+	margin: 0;
+	padding: 0.15rem 0.6rem;
+	font-size: 0.78rem;
+	color: var(--a4-strip-ink) !important;
+	background: var(--a4-strip);
+	border: 1px solid var(--a4-shadow);
+	border-right-color: var(--a4-hi);
+	border-bottom-color: var(--a4-hi);
+}
+
+.starlight-aside--danger .starlight-aside__title,
+.starlight-aside--caution .starlight-aside__title {
+	color: var(--sl-color-text-accent) !important;
+}
+
+.starlight-aside__icon {
+	display: none;
+}
+
+.starlight-aside__content {
+	grid-column: 2;
+	margin-top: 0.45rem !important;
+	padding-inline: 0.2rem;
+}
+
+.starlight-aside__content a {
+	color: var(--sl-color-text-accent);
+}
+
+@media (max-width: 30rem) {
+	.starlight-aside {
+		grid-template-columns: 3rem minmax(0, 1fr);
+	}
+	.starlight-aside::before {
+		width: 3rem;
+		height: 3.375rem;
+	}
+}
+
+/* <Advisor> component: same message window */
+.a4-advisor {
+	display: grid;
+	grid-template-columns: 4.5rem minmax(0, 1fr);
+	grid-template-rows: auto 1fr;
+	column-gap: 0.6rem;
+	padding: 0.4rem;
+	color: var(--a4-ink);
+	background: var(--a4-panel);
+	border: 2px solid var(--a4-red);
+	box-shadow: 4px 4px 0 rgb(0 0 0 / 0.3);
+}
+
+.a4-advisor-portrait {
+	grid-row: 1 / span 2;
+	width: 4.5rem;
+	height: auto;
+	border: 1px solid var(--a4-edge);
+	box-shadow: 2px 2px 0 var(--a4-shadow);
+}
+
+.a4-advisor-title {
+	margin: 0 !important;
+	padding: 0.15rem 0.6rem;
+	font-size: 0.78rem;
+	color: var(--a4-strip-ink);
+	background: var(--a4-strip);
+	border: 1px solid var(--a4-shadow);
+	border-right-color: var(--a4-hi);
+	border-bottom-color: var(--a4-hi);
+}
+
+.a4-advisor-body {
+	margin-top: 0.45rem !important;
+	padding-inline: 0.2rem;
+}
+
+.a4-advisor-body > * + * {
+	margin-top: 0.75rem;
+}
+
+/* Status badges (Status.astro): small tags like the game's list tabs */
+.a4-status {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3em;
+	padding: 0.05em 0.45em;
+	font-family: var(--a4-font-label);
+	font-size: 0.68rem;
+	font-weight: 700;
+	font-stretch: 100%;
+	letter-spacing: 0.05em;
+	line-height: 1.5;
+	text-transform: uppercase;
+	white-space: nowrap;
+	vertical-align: 0.12em;
+	color: #ffffff;
+	border: 1px solid rgb(0 0 0 / 0.7);
+	box-shadow:
+		inset 1px 1px 0 rgb(255 255 255 / 0.35),
+		inset -1px -1px 0 rgb(0 0 0 / 0.3);
+}
+
+.a4-lamp {
+	width: 0.5em;
+	height: 0.5em;
+	background: currentColor;
+	border: 1px solid rgb(0 0 0 / 0.5);
+}
+
+.a4-status--verified {
+	background: #2f7a45;
+}
+.a4-status--code {
+	background: #2c4a8a;
+}
+.a4-status--manual {
+	color: #000;
+	background: #e0b040;
+}
+.a4-status--hypothesis {
+	background: #b81c1c;
+}
+.a4-status--planned {
+	color: var(--a4-ink);
+	background: var(--a4-face);
+}
+
+/* Code */
 .expressive-code .frame {
-	box-shadow: 2px 2px 0 var(--a4-panel-lo) !important;
+	border-radius: 0 !important;
+	box-shadow: 4px 4px 0 rgb(0 0 0 / 0.3) !important;
 }
 
-/* ---------- Footer note (components/Footer.astro) ---------- */
+/* ---------- Right panel: table of contents ---------- */
+
+@media (min-width: 72rem) {
+	.right-sidebar {
+		height: calc(100vh - var(--a4-bar-h));
+		background: var(--a4-panel);
+		border-inline-start: 2px solid var(--a4-red) !important;
+	}
+}
+
+.right-sidebar-panel {
+	padding: 0.6rem;
+}
+
+.right-sidebar-panel h2 {
+	padding: 0.15rem 0.5rem;
+	font-size: 0.72rem !important;
+	color: var(--a4-strip-ink) !important;
+	background: var(--a4-strip);
+	border: 1px solid var(--a4-shadow);
+	border-right-color: var(--a4-hi);
+	border-bottom-color: var(--a4-hi);
+}
+
+.right-sidebar-panel ul ul {
+	padding-inline-start: 0.6rem;
+}
+
+.right-sidebar-panel a {
+	margin-top: 2px;
+	padding: 0.2rem 0.5rem !important;
+	font-size: 0.78rem !important;
+	color: var(--a4-ink) !important;
+	background: var(--a4-row);
+	box-shadow: inset 0 -1px 0 var(--a4-hi);
+}
+
+.right-sidebar-panel a:hover {
+	background: var(--a4-face-hover);
+}
+
+.right-sidebar-panel a[aria-current='true'] {
+	color: #fff !important;
+	background: var(--a4-green);
+}
+
+/* mobile "on this page" bar */
+mobile-starlight-toc nav {
+	background: var(--a4-bar);
+	border-top: 0;
+	border-bottom: 2px solid var(--a4-red);
+}
+
+mobile-starlight-toc summary {
+	padding-inline: 0.5rem;
+	border-bottom: 0;
+}
+
+mobile-starlight-toc .toggle {
+	font-family: var(--a4-font-label);
+	font-weight: 700;
+	font-stretch: 105%;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+	color: var(--a4-ink);
+	background: var(--a4-face);
+	border: 1px solid var(--a4-edge);
+	border-radius: 0;
+	box-shadow:
+		inset 2px 2px 0 var(--a4-hi),
+		inset -2px -2px 0 var(--a4-shadow);
+}
+
+mobile-starlight-toc details[open] .toggle {
+	color: var(--a4-ink);
+	border-color: var(--a4-edge);
+	background: var(--a4-pressed);
+}
+
+mobile-starlight-toc .display-current {
+	color: var(--a4-ink);
+}
+
+mobile-starlight-toc .dropdown {
+	background: var(--a4-panel);
+	border: 2px solid var(--a4-red);
+}
+
+mobile-starlight-toc .dropdown a {
+	color: var(--a4-ink);
+}
+
+/* ---------- Footer ---------- */
+
+.pagination-links a {
+	border-radius: 0 !important;
+	color: var(--a4-ink) !important;
+	background: var(--a4-face);
+	border: 1px solid var(--a4-edge) !important;
+	box-shadow:
+		inset 2px 2px 0 var(--a4-hi),
+		inset -2px -2px 0 var(--a4-shadow) !important;
+}
+
+.pagination-links a:hover {
+	background: var(--a4-face-hover);
+}
+
+.pagination-links .link-title {
+	font-family: var(--a4-font-label);
+	font-weight: 700;
+	font-stretch: 105%;
+	font-size: var(--sl-text-base) !important;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: var(--a4-ink) !important;
+}
 
 .a4-footnote {
 	margin-top: 2rem;
-	padding: 0.75rem 1rem;
+	padding: 0.6rem 0.9rem;
 	font-size: var(--sl-text-xs);
-	color: var(--sl-color-gray-2);
-	background: var(--sl-color-gray-6);
-	border: 1px solid var(--a4-red);
-	box-shadow:
-		inset 1px 1px 0 var(--a4-panel-hi),
-		inset -1px -1px 0 var(--a4-panel-lo);
+	color: var(--a4-ink);
+	background: var(--a4-panel);
+	border: 1px solid var(--a4-shadow);
+	border-right-color: var(--a4-hi);
+	border-bottom-color: var(--a4-hi);
 }
 
 .a4-footnote p {
 	margin: 0.25rem 0;
 }
 
+.a4-footnote a {
+	color: var(--sl-color-text-accent);
+}
+
 /* ---------- Diagrams (own SVG components) ---------- */
 
 .a4-figure {
+	--a4-svg-text: var(--sl-color-gray-1);
+	--a4-svg-muted: var(--sl-color-gray-3);
+	--a4-svg-line: var(--sl-color-gray-4);
 	margin-block: 1.5rem;
 	padding: 0.75rem;
-	background: var(--sl-color-gray-6);
-	border: 1px solid var(--a4-red);
-	box-shadow: 2px 2px 0 var(--a4-panel-lo);
+	background: var(--a4-panel);
+	border: 2px solid var(--a4-red);
+	box-shadow: 4px 4px 0 rgb(0 0 0 / 0.3);
 }
 
 .a4-figure figcaption {
-	margin-top: 0.5rem;
+	margin: 0.6rem -0.75rem -0.75rem;
+	padding: 0.3rem 0.75rem;
 	font-size: var(--sl-text-sm);
-	color: var(--sl-color-gray-2);
+	color: var(--a4-ink);
+	background: var(--a4-face);
+	border-top: 1px solid var(--a4-shadow);
 }
 
 .a4-figure .a4-scroll {
@@ -317,9 +1133,149 @@ h1#_top,
 	font-size: var(--sl-text-sm);
 }
 
-/* SVG colours follow the theme */
-.a4-figure {
-	--a4-svg-text: var(--sl-color-gray-1);
-	--a4-svg-muted: var(--sl-color-gray-3);
-	--a4-svg-line: var(--sl-color-gray-4);
+/* ---------- Screenshots (Screenshot.astro) ---------- */
+
+.a4-shot {
+	width: fit-content;
+	max-width: 100%;
+	margin-inline: auto;
+	padding: 0.35rem;
+	background: var(--a4-face);
+	border: 2px solid var(--a4-red);
+	box-shadow: 4px 4px 0 rgb(0 0 0 / 0.3);
+}
+
+.a4-shot img {
+	display: block;
+	max-width: 100%;
+	height: auto;
+	image-rendering: pixelated; /* keep the game's hard pixels when scaled */
+	border: 1px solid var(--a4-edge);
+}
+
+.a4-shot figcaption {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 0.1rem 1rem;
+	margin-top: 0.3rem;
+	padding-inline: 0.2rem;
+	font-size: var(--sl-text-xs);
+	color: var(--a4-ink);
+}
+
+.a4-credit {
+	color: var(--a4-ink-soft);
+}
+
+.a4-shots {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+	gap: 1.25rem;
+	align-items: start;
+}
+
+.a4-shots .a4-shot {
+	width: auto;
+	margin: 0;
+}
+
+/* ---------- Home page hero (Hero.astro) ---------- */
+
+.a4-day,
+:root[data-theme='dark'] .a4-night {
+	display: block;
+}
+
+.a4-night,
+:root[data-theme='dark'] .a4-day {
+	display: none;
+}
+
+.a4-hero {
+	position: relative;
+	isolation: isolate;
+	margin: -1.5rem calc(50% - 50vw) 2rem;
+	padding: clamp(1.5rem, 4vw, 3.5rem) clamp(0.75rem, 3vw, 2rem);
+	border-bottom: 2px solid var(--a4-red);
+}
+
+.a4-hero-scene {
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	overflow: hidden;
+}
+
+.a4-hero-scene img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	object-position: center 35%;
+}
+
+.a4-hero-inner {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 1.5rem;
+	max-width: 76rem;
+	margin-inline: auto;
+	align-items: center;
+}
+
+@media (min-width: 62rem) {
+	.a4-hero-inner {
+		/* room for the screenshot at exactly 1:1 game pixels (640 px + frame) */
+		grid-template-columns: minmax(0, 1fr) minmax(0, calc(640px + 0.7rem + 6px));
+	}
+}
+
+.a4-hero-copy {
+	padding: 0.4rem 0.4rem 1.25rem;
+}
+
+.a4-hero-copy > :not(.a4-titlestrip) {
+	margin-inline: 0.9rem;
+}
+
+.a4-titlestrip-label {
+	font-size: 0.8rem;
+}
+
+.a4-hero h1 {
+	margin-top: 1rem;
+	font-size: clamp(1.6rem, 1rem + 2.6vw, 2.75rem);
+	line-height: 1.15;
+	color: var(--a4-ink);
+}
+
+.a4-hero-tagline {
+	margin-top: 0.9rem;
+	font-size: var(--sl-text-lg);
+	color: var(--a4-ink);
+}
+
+.a4-hero-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem 1rem;
+	margin-top: 1.25rem;
+}
+
+.a4-hero-shot {
+	margin: 0;
+}
+
+/* the home page text sits in a window below the hero */
+:root[data-has-hero] .sl-markdown-content {
+	padding: clamp(0.9rem, 2.5vw, 1.75rem);
+	background: var(--a4-window);
+	border: 2px solid var(--a4-red);
+	box-shadow:
+		0 0 0 1px var(--a4-edge),
+		6px 6px 0 rgb(0 0 0 / 0.35);
+}
+
+:root[data-has-hero] .main-frame {
+	background: var(--a4-desk);
 }

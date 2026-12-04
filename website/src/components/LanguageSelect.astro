@@ -51,37 +51,43 @@ const languages = [
 		display: flex;
 		gap: 0.25rem;
 	}
+	/* bevelled buttons like the game's menu buttons */
 	a {
+		flex: 1;
 		display: inline-flex;
 		align-items: center;
-		gap: 0.4rem;
-		padding: 0.2rem 0.5rem;
-		font-size: var(--sl-text-sm);
-		color: var(--sl-color-gray-1);
+		justify-content: center;
+		gap: 0.45rem;
+		padding: 0.25rem 0.5rem;
+		font-family: var(--a4-font-label);
+		font-size: var(--sl-text-xs);
+		font-weight: 700;
+		font-stretch: 110%;
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		color: var(--a4-ink);
 		text-decoration: none;
-		background: var(--a4-panel);
-		border: 1px solid var(--a4-panel-lo);
+		background: var(--a4-pressed);
+		border: 1px solid var(--a4-edge);
 		box-shadow:
-			inset 1px 1px 0 var(--a4-panel-hi),
-			inset -1px -1px 0 var(--a4-panel-lo);
+			inset 1px 1px 0 var(--a4-hi),
+			inset -1px -1px 0 var(--a4-shadow);
 	}
 	a:hover {
-		color: var(--sl-color-white);
-		filter: brightness(1.06);
+		background: var(--a4-face-hover);
 	}
-	/* the current language looks pressed in */
+	/* the current language is the active choice, like an active tab in the game */
 	a[aria-current='true'] {
-		color: var(--sl-color-white);
-		background: var(--sl-color-gray-6);
-		border-color: var(--a4-red);
+		color: #ffffff;
+		background: var(--a4-green);
 		box-shadow:
-			inset 1px 1px 0 var(--a4-panel-lo),
-			inset -1px -1px 0 var(--a4-panel-hi);
+			inset 1px 1px 0 rgb(0 0 0 / 0.35),
+			inset -1px -1px 0 rgb(255 255 255 / 0.25);
 	}
 	svg {
-		width: 1.5rem;
-		height: 0.9rem;
+		width: 1.4rem;
+		height: 0.84rem;
 		flex: none;
-		outline: 1px solid rgb(0 0 0 / 0.35);
+		outline: 1px solid rgb(0 0 0 / 0.45);
 	}
 </style>

@@ -26,12 +26,20 @@ export default defineConfig({
 			social: [{ icon: 'github', label: 'GitHub', href: REPO }],
 			editLink: { baseUrl: `${REPO}/edit/main/website/` },
 			customCss: [
-				'@fontsource/pixelify-sans/latin-500.css',
-				'@fontsource/pixelify-sans/latin-700.css',
+				// Archivo (SIL OFL 1.1) with its width axis: bold, slightly wide upper-case labels like the game's menus
+				'@fontsource-variable/archivo/wdth.css',
 				'./src/styles/a4.css',
 			],
 			components: {
+				// game-style chrome (ADR 0016): status bar, side panel, window title strip, bottom button bar
+				Header: './src/components/Header.astro',
+				PageFrame: './src/components/PageFrame.astro',
+				Sidebar: './src/components/Sidebar.astro',
+				PageTitle: './src/components/PageTitle.astro',
+				Hero: './src/components/Hero.astro',
+				ThemeSelect: './src/components/ThemeSelect.astro',
 				LanguageSelect: './src/components/LanguageSelect.astro',
+				MobileMenuFooter: './src/components/MobileMenuFooter.astro',
 				Footer: './src/components/Footer.astro',
 			},
 			sidebar: [

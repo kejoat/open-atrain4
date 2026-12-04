@@ -20,6 +20,7 @@ hero:
 ---
 
 import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import Screenshot from '../../components/Screenshot.astro';
 
 ## What this project is
 
@@ -51,6 +52,14 @@ This site explains the results for interested players. The technical specificati
 	</Card>
 </CardGrid>
 
+## The original in pictures
+
+<div class="a4-shots">
+	<Screenshot shot="title-system" alt="Title screen of the German version: a red A IV logo on cardboard, above it the open SYSTEM menu with NEUES SPIEL, SPIEL LADEN, SPIEL SICHERN, OPTIONEN, SPIELINFO, SPIELTAKT, PAUSE PROG. and BEENDEN." caption="Title screen with the SYSTEM menu" />
+	<Screenshot shot="map-message" alt="Map screen with a message box at the bottom: a stockbroker announces a boom." caption="An advisor message on the map" />
+	<Screenshot shot="stock-exchange" alt="The stock exchange: a share list with prices and changes, a 13-week chart and the buy window, over a green ticker board." caption="The stock exchange" />
+</div>
+
 ## Status at a glance
 
 | Part | State (December 2026) |
@@ -62,6 +71,6 @@ This site explains the results for interested players. The technical specificati
 <LinkCard title="Roadmap of the remake" href="/open-atrain4/remake/" description="What is done, what comes next, and how it is verified." />
 
 :::note[You need your own copy]
-Neither this site nor the repository contains game data: no pictures, sounds, maps or program files of the
-original. The tools and the remake work with a copy of the game that you own.
+Apart from a few screenshots, neither this site nor the repository contains anything from the game: no graphics,
+sounds, maps or program files. The tools and the remake work with a copy of the game that you own.
 :::

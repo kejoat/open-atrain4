@@ -1,0 +1,68 @@
+---
+/*
+ * Replaces Starlight's header with a status bar in the style of a 90s train/city simulation (ADR 0016):
+ * site name on the left, a SYSTEM button in the middle that opens a menu (search, day/night theme, language,
+ * GitHub), and a running date/clock line on the right. Own markup and CSS only.
+ */
+import Search from '@astrojs/starlight/components/Search.astro';
+import GameClock from './GameClock.astro';
+import LanguageSelect from './LanguageSelect.astro';
+import ThemeSelect from './ThemeSelect.astro';
+import { page } from '../lib/paths';
+
+const lang = Astro.locals.starlightRoute.lang === 'de' ? 'de' : 'en';
+const T =
+	lang === 'de'
+		? { home: 'Startseite', menu: 'Systemmenü', search: 'Suchen', theme: 'Farben', language: 'Sprache', source: 'Quellcode auf GitHub' }
+		: { home: 'Home page', menu: 'System menu', search: 'Search', theme: 'Colours', language: 'Language', source: 'Source code on GitHub' };
+---
+
+<div class="a4-statusbar">
+	<a class="a4-brand" href={page(lang, '/')} aria-label={`OpenA4 – ${T.home}`}>
+		<span class="a4-brand-main">OpenA4</span>
+		<span class="a4-brand-sub">A IV Network$</span>
+	</a>
+
+	<div class="a4-system">
+		<button class="a4-system-button" type="button" popovertarget="a4-system-menu" aria-haspopup="menu">
+			System
+		</button>
+		<div id="a4-system-menu" class="a4-system-menu" popover aria-label={T.menu}>
+			<button class="a4-menu-button" type="button" data-a4-search>
+				<span>{T.search}</span><kbd>Ctrl K</kbd>
+			</button>
+			<p class="a4-menu-label">{T.theme}</p>
+			<ThemeSelect />
+			<p class="a4-menu-label">{T.language}</p>
+			<LanguageSelect />
+			<a class="a4-menu-button" href="https://github.com/kejoat/open-atrain4">
+				<span>GitHub</span><span class="a4-menu-note">{T.source}</span>
+			</a>
+			<p class="a4-menu-footer" aria-hidden="true">System</p>
+		</div>
+	</div>
+
+	<div class="a4-statusbar-right">
+		<GameClock />
+	</div>
+
+	<!-- Starlight's search dialog, opened from the SYSTEM menu or with Ctrl+K -->
+	<div class="a4-search-host"><Search /></div>
+</div>
+
+<script>
+	// The search button of Starlight lives off-screen; the SYSTEM menu entry opens its dialog.
+	const host = document.querySelector<HTMLElement>('.a4-search-host');
+	const searchButton = host?.querySelector<HTMLButtonElement>('button[data-open-modal]');
+	if (searchButton) {
+		searchButton.tabIndex = -1;
+		searchButton.setAttribute('aria-hidden', 'true');
+	}
+	document.querySelector('[data-a4-search]')?.addEventListener('click', (event) => {
+		// Starlight closes its dialog on any click that reaches window, so this click must stop here
+		event.stopPropagation();
+		document.querySelector<HTMLElement>('#a4-system-menu')?.hidePopover();
+		if (searchButton) searchButton.click();
+		else console.warn('OpenA4: search is not available in the dev server until the site is built.');
+	});
+</script>

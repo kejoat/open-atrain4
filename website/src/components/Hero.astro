@@ -1,0 +1,52 @@
+---
+/*
+ * Home page hero: our own isometric town (scripts/make-city.mjs, day and night version) as the scenery behind
+ * a game-style window with title, tagline and buttons, next to a framed screenshot of the original map screen.
+ */
+import { LinkButton } from '@astrojs/starlight/components';
+import Screenshot from './Screenshot.astro';
+import cityDay from '../assets/scenery/city-day.svg';
+import cityNight from '../assets/scenery/city-night.svg';
+
+const { data } = Astro.locals.starlightRoute.entry;
+const { title = data.title, tagline, actions = [] } = data.hero || {};
+const de = Astro.locals.starlightRoute.lang === 'de';
+const T = de
+	? {
+			strip: 'Nachricht',
+			alt: 'Kartenbildschirm des Originalspiels: isometrische Stadt mit Hochhäusern, Feldern, Fluss und Hochbahn, oben die Statusleiste, links und unten die Menüknöpfe, rechts Satellitenkarte und Zugliste.',
+			caption: 'Das Original: der Kartenbildschirm',
+		}
+	: {
+			strip: 'Message',
+			alt: 'Map screen of the original game: an isometric town with office towers, fields, a river and an elevated railway, the status bar on top, menu buttons on the left and bottom, satellite map and train list on the right.',
+			caption: 'The original: the map screen',
+		};
+---
+
+<div class="a4-hero">
+	<div class="a4-hero-scene" aria-hidden="true">
+		<img class="a4-day" src={cityDay.src} alt="" width="1920" height="600" />
+		<img class="a4-night" src={cityNight.src} alt="" width="1920" height="600" />
+	</div>
+	<div class="a4-hero-inner">
+		<div class="a4-window a4-hero-copy">
+			<div class="a4-titlestrip"><span class="a4-titlestrip-label">{T.strip}</span></div>
+			<h1 id="_top" data-page-title set:html={title} />
+			{tagline && <p class="a4-hero-tagline" set:html={tagline} />}
+			{
+				actions.length > 0 && (
+					<div class="a4-hero-actions">
+						{actions.map(({ attrs: { class: className, ...attrs } = {}, icon, link: href, text, variant }) => (
+							<LinkButton {href} {variant} icon={icon?.name} class:list={[className]} {...attrs}>
+								{text}
+								{icon?.html && <Fragment set:html={icon.html} />}
+							</LinkButton>
+						))}
+					</div>
+				)
+			}
+		</div>
+		<Screenshot shot="map-screen" alt={T.alt} caption={T.caption} class="a4-hero-shot" eager />
+	</div>
+</div>

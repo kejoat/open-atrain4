@@ -12,7 +12,7 @@ import MapLayers from '../../../../components/MapLayers.astro';
 
 Eine **Karte** (Szenario-Ordner `MAP01` … `MAP10`) und ein **Speicherplatz** (`SAV01` … `SAV10`) sind Ordner mit
 **denselben Dateien im selben Format**. Ein Spielstand hat nur drei kleine Dateien mehr (`CE.DAT`, `CI.DAT`,
-`CJ.DAT`, 149 Byte, bisher immer null). <Status kind="verified" />
+`CJ.DAT`, 149 Byte, die Nachrichten-Ereignistabellen). <Status kind="verified" />
 
 Die CD behält ihre zehn Karten auf der Scheibe; Spielstände landen im Spielordner auf der Festplatte.
 
@@ -24,7 +24,11 @@ Die CD behält ihre zehn Karten auf der Scheibe; Spielstände landen im Spielord
 | `MA.DAT` | 16.384 | 128 × 128: Stockwerke und Dachzustand von Bürotürmen <Status kind="verified" /> |
 | `MR.DAT` | 32.768 | 128 × 128 × 2 Byte: Schienen-/Straßeneintrag (Bits 0–9) und weitere Bits des Feldtyps <Status kind="verified" /> |
 | `DB`, `DR` | 8.192 / 12.288 | der Katalog der Karte: welches Sprite jeder Feldtyp (16 Ebenen) und jeder Schienen-/Straßeneintrag (12 Ebenen) nutzt <Status kind="verified" /> |
-| `AP`, `AS`, `AT`, `DC`, `PB`, `SB.DAT` | 700 – 3.600 | noch nicht entschlüsselt: vermutlich Fahrzeuge, Fahrpläne, Bahnhöfe, Filialen, Aktien |
+| `AT.DAT` | 3.328 | 52 Fahrzeugeinträge zu je 64 Byte <Status kind="code" /> |
+| `AS.DAT` | 3.600 | 60 Bahnhofseinträge zu je 60 Byte <Status kind="code" /> |
+| `SB.DAT` | 2.080 | 40 Bushalteeinträge zu je 52 Byte <Status kind="code" /> |
+| `AP.DAT` / `PB.DAT` | 700 / 3.450 | Routenwahl an Kreuzungen: 100 × 7 (Schiene) und 150 × 23 (Straße) <Status kind="code" /> |
+| `DC.DAT` | 3.072 | Nutzungszähler je Katalogeintrag, 512 + 1.024 16-Bit-Zahlen <Status kind="code" /> |
 
 <MapLayers />
 
@@ -32,11 +36,12 @@ Wie aus diesen Ebenen das Bild entsteht, steht unter [Grafik](/open-atrain4/de/h
 
 ## Was in `AV.DAT` steht
 
-`AV.DAT` wird in Blöcken geschrieben, nicht als eine Kopie des Speichers. Die bekannten Felder (Datum als 16-Bit-Zahlen,
+`AV.DAT` wird Feld für Feld zusammengesetzt, nicht als eine Kopie des Speichers (alle anderen Dateien sind einfache Kopien von Speicherpuffern des Spiels). Die bekannten Felder (Datum als 16-Bit-Zahlen,
 Geld als 32-Bit-Zahlen in Einheiten von 10 DM):
 
 | Offset | Feld |
 | --- | --- |
+| `0x00` | Szenarionummer (ungleich 0 = Platz belegt) |
 | `0x06`, `0x08`, `0x0A`, `0x0C` | Jahr, Monat, Tag, Stunde |
 | `0x20` | Kartenname, 16 Zeichen, mit Leerzeichen aufgefüllt |
 | `0x13B4` | Barvermögen (*BAR*) |
@@ -44,11 +49,20 @@ Geld als 32-Bit-Zahlen in Einheiten von 10 DM):
 | `0x13BC` … `0x13CC` | Liegenschaften, Bauten, Fahrzeuge, Filialen, Aktien |
 | `0x14AC` | *AKTIVA* |
 | `0x14B0` … `0x14BC` | Ausgaben, *VERBINDLICH*, *KAPITAL*, Erträge |
+| `0x46` | ein unbenutzter Prüfwert (wird nie gelesen) |
 | `0x1830`, `0x1834` | Ertragsteuer, Vermögenssteuer |
 | `0x183C`, `0x1840` | *Stammkapital*, Gewinn |
 
 <Status kind="verified" /> für Datum, Name und Barvermögen; der [Spielstand-Editor](/open-atrain4/de/modding/save-editor/)
 nutzt sie.
+
+## Keine Prüfsumme
+
+Weder `AV.DAT` noch eine andere Spielstand-Datei hat einen Kopf, eine Versionsnummer, eine Prüfsumme oder
+Kompression; ein Spielstand lässt sich also mit jedem Hex-Editor ändern. Der einzige Prüfwert, den das Spiel bei
+`AV.DAT`-Offset `0x46` schreibt, wird nie zurückgelesen. Beim Laden setzt das Spiel die Uhr auf die **nächste volle
+Stunde**, vergisst alle laufenden Nachrichtenereignisse und baut die Häuserblöcke neu auf. <Status kind="code" />
+Details: [Spezifikation der Spielstände](https://github.com/kejoat/open-atrain4/blob/main/docs/spec/formats/saves.md).
 
 ## Wie das Spiel Karten findet
 

@@ -6,6 +6,7 @@ sidebar:
 ---
 
 import Status from '../../../../components/Status.astro';
+import Screenshot from '../../../../components/Screenshot.astro';
 
 Die Texte des Spiels verteilen sich auf ein paar einfache Dateien und das Programm selbst. Alle nutzen die
 [Großbuchstaben-Schrift](/open-atrain4/de/how-it-works/graphics/#schriften) des Spiels.
@@ -19,8 +20,7 @@ Kopfzeile mit Nummer, Breite und Höhe, gefolgt von einer Zeile pro Element. <St
 - Jede Zahl hat **genau drei Ziffern** (`008`, nicht `8`); Koordinaten sind Bildpunkte relativ zur linken oberen Ecke
   des Fensters.
 - Das erste Zeichen einer Zeile ist ihr Typ, zum Beispiel Schaltflächen mit zentriertem oder linksbündigem Text,
-  Titelleisten, Eingabefelder, einfache Rechtecke, unsichtbare Klickflächen, Sprites, Text in einer der Schriften und
-  Piktogramme.
+  Titelleisten, Eingabefelder, einfache Rechtecke, unsichtbare Klickflächen, Sprites, Text in einer der Schriften.
 - Text endet am nächsten Komma, daher **können Fenstertexte keine Kommas enthalten**.
 - Jede Schaltfläche bekommt eine Klickfläche mit einer Nummer ab 1000, die die Klick-Routinen des Programms nutzen.
 
@@ -34,12 +34,23 @@ Die Nachrichten deiner Mitarbeiter und Berater (Absagen, Warnungen, gute Nachric
 Länge mit 82 Byte**: zwei Ziffern, der Text, Füllzeichen, Zeilenende. Das Spiel liest eine Nachricht über ihre Nummer
 (Nummer × 82), ohne die Datei zu zerlegen. <Status kind="code" />
 
+<Screenshot shot="message-window" scale={2} alt="Ein Nachrichtenfenster der deutschen Fassung: links ein Porträt, die Titelleiste NACHRICHT, der Sprecher WERTPAPIERMAKLER und eine zweizeilige Nachricht in Großbuchstaben." caption="Ein Nachrichtenfenster: Porträt, Sprechertitel aus PNAME.TXT, Text in Großbuchstaben" />
+
 - Die zweite Ziffer kennzeichnet gute Nachrichten (1) oder Warnungen und Absagen (0) und wählt die Sprachvariante.
 - Das Nachrichtenfenster bricht den Text nach **32 Zeichen pro Zeile** um, höchstens 4 Zeilen.
 - Es gibt keine Platzhalter: Nachrichten mit Zahlen (Angebote, Beträge) baut das Programm selbst zusammen.
 - `H` und `F` stehen höchstwahrscheinlich für die Anrede eines Spielers oder einer Spielerin (*homme*/*femme*). In
   der deutschen und der US-Fassung sind beide Dateien gleich, und die deutsche Fassung liest immer `DIALH`; die
   französische und die englische Diskettenfassung haben echte Unterschiede. <Status kind="hypothesis" />
+
+## Das Nachrichtenfenster
+
+Eine Nachricht erscheint in einem Fenster unten rechts auf der Karte (Fenster 24, Bildschirmposition 224, 336) mit dem
+Porträt des Sprechers, der Berufsbezeichnung als Kopf und bis zu vier Textzeilen. Es gibt **keinen Zeitgeber**: das
+Fenster, und damit die ganze Simulation, wartet, bis man eine Taste drückt, rechts klickt oder links oberhalb der
+unteren Leiste klickt (ein Linksklick bei y 400 oder darunter schließt es nicht). Gibt es den CD-Sprachclip, wird er
+zuerst abgespielt. <Status kind="code" /> Die Zeitung nach *Neues Spiel* wird nicht per Rechtsklick geöffnet: die
+Nachricht der Sekretärin und die Zeitung erscheinen immer. <Status kind="code" />
 
 ## Sprecher: `PNAME.TXT`
 
