@@ -145,6 +145,26 @@ TEST_CASE("map view geometry: redraw range and cell positions", "[render][mapvie
     CHECK(r.y1 == 127);
 }
 
+TEST_CASE("map view: the remake's pixel scroll moves the picture and visits one more column", "[render][mapview]") {
+    const render::MapViewport plain{.cell_x = 8, .cell_y = 0};
+    const render::MapViewport scrolled{.cell_x = 8, .cell_y = 0, .scroll = {5, 3}};
+    CHECK(render::cell_screen_position(scrolled, kTestX, kTestY) == render::Point{kCellX - 5, kCellY - 3});
+    CHECK(render::redraw_cells(scrolled).x1 == render::redraw_cells(plain).x1 + 1);
+    CHECK(render::redraw_cells(render::MapViewport{.cell_x = 8, .cell_y = 0, .scroll = {0, 3}}) ==
+          render::redraw_cells(plain));
+
+    world::MapFiles f = make_files();
+    set_db(f, 3, 0x20);
+    Result r{render::Framebuffer8({640, 480}, kOldPixel), {}};
+    const render::MapGraphics graphics = make_graphics();
+    render::MapRenderer renderer(graphics, make_tables());
+    renderer.set_trace(&r.trace);
+    renderer.draw(r.fb, world::MapData::from_files(f, "synthetic"), scrolled);
+    REQUIRE(r.cell() == std::vector{sprite(3, 0x20, kCellX - 5, level_y(3) - 3)});
+    CHECK(r.fb.at({kCellX - 4, level_y(3) - 3}) == 0x20 + 20);
+    CHECK(r.fb.at({31, 100}) == kOldPixel);  // the clip rectangle still holds
+}
+
 TEST_CASE("map view: a level sprite lands at (X, Y - 16 - 16 L + offset), index 0 is transparent",
           "[render][mapview]") {
     world::MapFiles f = make_files();

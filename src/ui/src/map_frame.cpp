@@ -1,34 +1,68 @@
 #include "oa4/ui/map_frame.hpp"
 
+#include <algorithm>
 #include <string>
 
-namespace oa4::ui {
+#include "oa4/core/log.hpp"
 
-void draw_map_frame(Desktop& desktop, const MapFrameState& s, const ClockNames& names,
-                    const std::function<void(Canvas&)>& draw_map_view) {
+namespace oa4::ui {
+namespace {
+
+const formats::IndexedImage* find_picture(Desktop& desktop, const std::string& name) {
+    const formats::IndexedImage* image =
+        desktop.resources().pictures != nullptr ? desktop.resources().pictures->picture(name) : nullptr;
+    if (image == nullptr) {
+        OA4_LOG_ERROR("ui", "picture {} is not available (map screen frame)", name);
+    }
+    return image;
+}
+
+void draw_extended(Desktop& desktop, const std::string& name, const Extension& ext) {
+    if (const formats::IndexedImage* image = find_picture(desktop, name)) {
+        draw_picture_extended(desktop.canvas(), *image, ext);
+    }
+}
+
+}  // namespace
+
+void draw_map_screen(Desktop& desktop, const MapScreenLayout& l, const MapFrameState& s, const ClockNames& names,
+                     const std::function<void(Canvas&)>& draw_map_view,
+                     const std::function<void(Canvas&)>& draw_satellite) {
     const CursorPause pause(desktop);
-    desktop.draw_picture("MENUTTL1.256", 0, 0);
-    desktop.draw_picture("MENUSYS1.256", 248, 0);
-    desktop.draw_picture("MENUDAY.256", 392, 0);
+    desktop.hover().clear(desktop.canvas());
+    desktop.draw_picture("MENUTTL1.256", l.title.x, l.title.y);
+    desktop.draw_picture("MENUSYS1.256", l.system.x, l.system.y);
+    draw_extended(desktop, "MENUDAY.256", l.date);
     if (s.quick_panel) {
-        desktop.draw_picture("MENUQK.256", 0, 16);
+        draw_extended(desktop, "MENUQK.256", l.quick_panel);
     } else {
-        desktop.draw_picture(s.upper_submenu ? "MENUC1B.256" : "MENUC1A.256", 0, 16);
-        const std::string lower =
-            std::string{"MENUC"} + (s.lower_alt ? "4" : "3") + (s.lower_submenu ? "B" : "A") + ".256";
-        desktop.draw_picture(lower, 0, 232);
+        desktop.draw_picture(s.upper_submenu ? "MENUC1B.256" : "MENUC1A.256", l.upper_panel.x, l.upper_panel.y);
+        draw_extended(desktop,
+                      std::string{"MENUC"} + (s.lower_alt ? "4" : "3") + (s.lower_submenu ? "B" : "A") + ".256",
+                      l.lower_panel);
     }
     if (draw_map_view) {
         draw_map_view(desktop.canvas());
     }
-    const int stage = s.satellite_stage < 1 ? 1 : (s.satellite_stage > 3 ? 3 : s.satellite_stage);
-    const std::int32_t sx = satellite_x(stage);
-    desktop.draw_picture("MENUSAT" + std::to_string(stage) + ".256", sx, 16);
-    desktop.draw_picture(std::string{"MENUSAT"} + static_cast<char>('A' + stage - 1) + ".256", sx, 232);
-    desktop.draw_picture("MENURPT.256", 0, 448);
+    const int stage = std::clamp(s.satellite_stage, 1, 3);
+    desktop.draw_picture("MENUSAT" + std::to_string(stage) + ".256", l.satellite_panel.x, l.satellite_panel.y);
+    draw_extended(desktop, std::string{"MENUSAT"} + static_cast<char>('A' + stage - 1) + ".256", l.train_panel);
+    if (draw_satellite) {
+        draw_satellite(desktop.canvas());
+    }
+    if (const formats::IndexedImage* bar = find_picture(desktop, "MENURPT.256")) {
+        fill_from_column(desktop.canvas(), *bar, 0, l.bottom_left_gap);
+        draw_picture_extended(desktop.canvas(), *bar, l.bottom_bar);
+    }
     if (desktop.resources().fonts.asc16s != nullptr) {
         draw_status_clock(desktop.canvas(), *desktop.resources().fonts.asc16s, names, s.time, s.hour12, true);
     }
+}
+
+void draw_map_frame(Desktop& desktop, const MapFrameState& state, const ClockNames& names,
+                    const std::function<void(Canvas&)>& draw_map_view) {
+    draw_map_screen(desktop, compute_map_screen_layout(kClassicScreen, state.satellite_stage), state, names,
+                    draw_map_view);
 }
 
 }  // namespace oa4::ui

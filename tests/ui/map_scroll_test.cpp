@@ -1,0 +1,156 @@
+// Map scrolling from input (ui/map_scroll.hpp): vanilla steps and the remake extras; no game data.
+#include "oa4/ui/map_scroll.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include "oa4/ui/input.hpp"
+
+using namespace oa4;
+using render::Camera;
+using render::Point;
+using render::ScrollDir;
+using ui::MapScroller;
+using ui::ScrollOptions;
+
+namespace {
+
+const render::CameraBounds kBounds = render::camera_bounds({448, 432});  // Classic view: 0..113, 0..67
+const render::Size kCanvas{640, 480};
+
+}  // namespace
+
+TEST_CASE("map scroll: vanilla options have no extras", "[ui][scroll]") {
+    const ScrollOptions o = ScrollOptions::classic();
+    CHECK_FALSE(o.any_extra());
+    CHECK(o.step == 1);
+    CHECK(ScrollOptions::extras().any_extra());
+}
+
+TEST_CASE("map scroll: vanilla, one step per Right Shift + arrow event", "[ui][scroll]") {
+    MapScroller s;
+    Camera c{.cell_x = 8, .cell_y = 0};
+    CHECK(s.scroll_code(c, ui::event::scroll_right, kBounds));
+    CHECK(c == Camera{.cell_x = 9, .cell_y = 0});
+    CHECK(s.scroll_code(c, ui::event::scroll_page_down, kBounds));
+    CHECK(c == Camera{.cell_x = 10, .cell_y = 2});
+    CHECK_FALSE(s.scroll_code(c, ui::event::system, kBounds));  // not a scroll code
+    c = {.cell_x = 0, .cell_y = 0};
+    CHECK_FALSE(s.scroll_code(c, ui::event::scroll_home, kBounds));  // at the corner
+    // No extra does anything in vanilla.
+    CHECK_FALSE(s.wheel(c, 0, -1, false, kBounds));
+    s.drag_begin({100, 100});
+    CHECK_FALSE(s.dragging());
+    s.set_key_held(ScrollDir::right, true);
+    CHECK(s.held_direction() == Point{});
+    CHECK_FALSE(s.update(c, 1000, {0, 0}, true, kCanvas, kBounds));  // mouse in the corner: no edge scrolling
+    CHECK(c == Camera{});
+}
+
+TEST_CASE("map scroll: the step size is the movement index", "[ui][scroll]") {
+    MapScroller s(ScrollOptions{.step = 4});
+    Camera c{.cell_x = 8, .cell_y = 0};
+    CHECK(s.scroll_code(c, ui::event::scroll_down, kBounds));
+    CHECK(c == Camera{.cell_x = 8, .cell_y = 8});
+    s.set_options({.step = 1000});
+    CHECK(s.options().step == render::kMaxScrollStep);
+}
+
+TEST_CASE("map scroll: smooth keys move by pixels while held", "[ui][scroll]") {
+    MapScroller s(ScrollOptions{.smooth = true, .speed = 1000});
+    Camera c{.cell_x = 8, .cell_y = 10};
+    CHECK_FALSE(s.scroll_code(c, ui::event::scroll_right, kBounds));  // smooth: the held keys scroll instead
+    s.set_key_held(ScrollDir::right, true);
+    CHECK(s.held_direction() == Point{1, 0});
+    CHECK(s.update(c, 10, {320, 240}, true, kCanvas, kBounds));
+    CHECK(c == Camera{.cell_x = 8, .cell_y = 10, .offset = {10, 0}});
+    s.set_key_held(ScrollDir::up, true);
+    CHECK(s.held_direction() == Point{1, -1});
+    CHECK(s.update(c, 4, {320, 240}, true, kCanvas, kBounds));  // vertical at half speed: 2 pixels
+    CHECK(c == Camera{.cell_x = 8, .cell_y = 9, .offset = {14, 6}});
+    s.release_keys();
+    CHECK_FALSE(s.update(c, 100, {320, 240}, true, kCanvas, kBounds));
+    // Switching smooth off snaps back to whole cells.
+    s.set_options(ScrollOptions::classic());
+    CHECK(s.update(c, 0, {320, 240}, true, kCanvas, kBounds));
+    CHECK(c == Camera{.cell_x = 8, .cell_y = 9});
+}
+
+TEST_CASE("map scroll: sub-pixel rest is kept between frames", "[ui][scroll]") {
+    MapScroller s(ScrollOptions{.smooth = true, .speed = 100});
+    Camera c{.cell_x = 8, .cell_y = 10};
+    s.set_key_held(ScrollDir::right, true);
+    for (int i = 0; i < 10; ++i) {
+        static_cast<void>(s.update(c, 3, {320, 240}, true, kCanvas, kBounds));  // 0.3 pixels per frame
+    }
+    CHECK(c.offset.x == 3);
+}
+
+TEST_CASE("map scroll: edge scrolling", "[ui][scroll]") {
+    CHECK(MapScroller::edge_direction({0, 240}, kCanvas, 2) == Point{-1, 0});
+    CHECK(MapScroller::edge_direction({2, 2}, kCanvas, 2) == Point{-1, -1});
+    CHECK(MapScroller::edge_direction({3, 3}, kCanvas, 2) == Point{0, 0});
+    CHECK(MapScroller::edge_direction({637, 477}, kCanvas, 2) == Point{1, 1});
+    CHECK(MapScroller::edge_direction({636, 476}, kCanvas, 2) == Point{0, 0});
+
+    SECTION("step mode: one step at once, then one per interval") {
+        MapScroller s(ScrollOptions{.edge = true, .repeat_ms = 100});
+        Camera c{.cell_x = 8, .cell_y = 10};
+        CHECK(s.update(c, 16, {639, 240}, true, kCanvas, kBounds));
+        CHECK(c.cell_x == 9);
+        CHECK_FALSE(s.update(c, 50, {639, 240}, true, kCanvas, kBounds));
+        CHECK(s.update(c, 50, {639, 240}, true, kCanvas, kBounds));
+        CHECK(c.cell_x == 10);
+        CHECK_FALSE(s.update(c, 500, {639, 240}, false, kCanvas, kBounds));  // mouse left the window
+        CHECK_FALSE(s.update(c, 16, {320, 240}, true, kCanvas, kBounds));
+        CHECK(c == Camera{.cell_x = 10, .cell_y = 10});
+    }
+    SECTION("smooth mode: pixels per second") {
+        MapScroller s(ScrollOptions{.smooth = true, .edge = true, .speed = 1000});
+        Camera c{.cell_x = 8, .cell_y = 10};
+        CHECK(s.update(c, 20, {0, 479}, true, kCanvas, kBounds));
+        CHECK(c.pixel() == Point{8 * 32 - 20, 10 * 8 + 10});
+    }
+}
+
+TEST_CASE("map scroll: wheel", "[ui][scroll]") {
+    SECTION("step mode: one step per notch, fractions add up") {
+        MapScroller s(ScrollOptions{.wheel = true});
+        Camera c{.cell_x = 8, .cell_y = 10};
+        CHECK(s.wheel(c, 0, -1, false, kBounds));  // towards the user = down
+        CHECK(c == Camera{.cell_x = 8, .cell_y = 12});
+        CHECK(s.wheel(c, 0, 1, true, kBounds));  // Shift: horizontal, away = left
+        CHECK(c == Camera{.cell_x = 7, .cell_y = 12});
+        CHECK_FALSE(s.wheel(c, 0.5F, 0, false, kBounds));
+        CHECK(s.wheel(c, 0.5F, 0, false, kBounds));
+        CHECK(c == Camera{.cell_x = 8, .cell_y = 12});
+    }
+    SECTION("smooth mode: one notch = one step's distance") {
+        MapScroller s(ScrollOptions{.smooth = true, .wheel = true});
+        Camera c{.cell_x = 8, .cell_y = 10};
+        CHECK(s.wheel(c, 0, -0.5F, false, kBounds));
+        CHECK(c == Camera{.cell_x = 8, .cell_y = 11});
+    }
+}
+
+TEST_CASE("map scroll: middle-button drag", "[ui][scroll]") {
+    SECTION("smooth mode follows the mouse pixel by pixel") {
+        MapScroller s(ScrollOptions{.smooth = true, .drag = true});
+        Camera c{.cell_x = 8, .cell_y = 10};
+        s.drag_begin({100, 100});
+        CHECK(s.dragging());
+        CHECK(s.drag_move(c, {95, 98}, kBounds));
+        CHECK(c == Camera{.cell_x = 8, .cell_y = 10, .offset = {5, 2}});
+        s.drag_end();
+        CHECK_FALSE(s.drag_move(c, {0, 0}, kBounds));
+    }
+    SECTION("step mode moves in whole steps") {
+        MapScroller s(ScrollOptions{.drag = true});
+        Camera c{.cell_x = 8, .cell_y = 10};
+        s.drag_begin({100, 100});
+        CHECK_FALSE(s.drag_move(c, {80, 90}, kBounds));  // 20 / 10 pixels: less than a step
+        CHECK(s.drag_move(c, {60, 80}, kBounds));        // 40 / 20 pixels: one column, one cell row pair
+        CHECK(c == Camera{.cell_x = 9, .cell_y = 12});
+        CHECK(s.drag_move(c, {130, 100}, kBounds));  // -70 / -20 plus the rest 8 / 4: -1 column, -1 cell height
+        CHECK(c == Camera{.cell_x = 8, .cell_y = 10});
+    }
+}

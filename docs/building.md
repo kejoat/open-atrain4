@@ -94,21 +94,40 @@ Checks without a window (they never need a display or sound card):
   the browser and writes one PNG each (for comparisons; the result is game data).
 - `openA4-viewer --write-synthetic-data <folder>` writes a tiny made-up data folder; the CTest smoke tests use it.
 
-**Map view** (M3.5): `--map` shows the original's full-size map view of a map or save folder (`MAPnn`/`SAVnn` with
-`MB.DAT`, `MR.DAT`, …) in the Classic 640×480 canvas, drawn by `render::MapRenderer` from
-[`maps.md`](spec/formats/maps.md):
+**Map screen** (M3.5–M3.7): `--map` shows the map screen of a map or save folder (`MAPnn`/`SAVnn` with `MB.DAT`,
+`MR.DAT`, …): the original's frame pictures around the full-size map view drawn by `render::MapRenderer` from
+[`maps.md`](spec/formats/maps.md), with the season/hour palette ([`palettes.md`](spec/formats/palettes.md)) and the
+date in the top bar:
 
 ```text
-openA4-viewer --map <folder> --exe <_.EXE> [--game <dir>] [--headless --frames N]
+openA4-viewer --map <folder> --exe <_.EXE> [--game <dir>] [--view x,y] [--hour h] [--classic] [--extras]
+              [--window WxH] [--shot file.png] [--headless --frames N]
 ```
 
-`--exe` is the **unpatched** German CD `_.EXE` (the view's tables are read from it at run time; a patched EXE is
-refused, use the backup `_.EXE.orig`), `--game` the game folder with `TILE.DAT`, `T01..T08.X32`, `MT.X32`, `TV.DAT`
-and `PLT1.COL` (default: the folder of `--exe`). The view starts at cell (8, 0) like the Berlin start; the arrow keys
-scroll by one column or two rows, dragging with the left mouse button moves the map with the mouse. Daylight palette
-(`PLT1.COL` bank 3). The camera of the original and widescreen follow in M3.6.
+`--exe` is the **unpatched** German CD `_.EXE` (the view's tables, the mouse cursor and the weekday/month names are
+read from it at run time; a patched EXE is refused, use the backup `_.EXE.orig`), `--game` the game folder with
+`TILE.DAT`, `T01..T08.X32`, `MT.X32`, `TV.DAT`, `PLT1..3.COL`, the `MENU*.256` pictures, `A4.FMT` and the fonts
+(default: the folder of `--exe`). The view starts at the map's own window position, date, hour and satellite stage
+from `AV.DAT`; `--view` and `--hour` override them.
 
-The same picture as a file, for comparisons with raw DOSBox captures (the PNG is game data, keep it in `local/`):
+- **Canvas:** by default the canvas follows the window (ADR 0007: whole-number zoom from the window height). A wider
+  or taller window shows more map with the same projection; the frame keeps its native size: top bar left, panels
+  left and right, bottom bar centred, gaps filled by repeating plain columns/rows of the frame pictures
+  (`ui::compute_map_screen_layout`). Classic (`--classic`, F2) is the fixed 640×480 reference canvas, identical to
+  the original's layout.
+- **Keys and mouse like the original:** Right Shift + arrows, Home, PgUp, End, PgDn scroll the map by one step per key
+  press (auto-repeat repeats it); plain arrows move the game's cursor by 8 pixels. One step = 1 column / 2 rows (the
+  step size and the clamp at the map edges are not in the spec yet: hypotheses in `render/camera.hpp`).
+- **Remake extras** (`--extras`, F3, all off by default): smooth pixel scrolling (held keys), dragging with the middle
+  mouse button, edge scrolling, the mouse wheel (Shift + wheel: sideways) and an **approximated satellite map**
+  (the original's satellite drawer is not reverse engineered yet; geometry observed on a capture, colours from the
+  cells' sprites; a click centres the view). The ImGui overlay (F1) shows camera, canvas, map view and frame rate and
+  switches extras, step size (1..99), satellite stage, month, hour, day/night colours and the 12-hour clock.
+- Esc quits, F11 toggles fullscreen. `--shot` writes the first frame as PNG and `--window` sets the window size
+  (e.g. `--headless --frames 2 --window 1920x1080 --shot wide.png` for a widescreen check; the PNG is game data,
+  keep it in `local/`).
+
+The map view alone as a file, for comparisons with raw DOSBox captures (the PNG is game data, keep it in `local/`):
 
 ```text
 openA4-cli map render <folder> --exe <_.EXE> --out view.png [--view x,y] [--game <dir>] [--level D]

@@ -1,17 +1,13 @@
 #include "ui_demo.hpp"
 
-#include <algorithm>
-#include <cctype>
 #include <format>
-#include <map>
-#include <memory>
 #include <stdexcept>
 #include <string>
 #include <variant>
-#include <vector>
 
 #include "assets.hpp"
 #include "data_set.hpp"
+#include "game_ui.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/formats/byte_source.hpp"
 #include "oa4/formats/png.hpp"
@@ -28,39 +24,6 @@
 namespace oa4::viewer {
 namespace {
 
-class DemoPictures final : public ui::PictureSource {
-public:
-    explicit DemoPictures(const DataSet& data) : data_(data) {}
-    const formats::IndexedImage* picture(std::string_view name) override {
-        const std::string key = to_upper(name);
-        if (const auto it = cache_.find(key); it != cache_.end()) {
-            return &it->second;
-        }
-        const AssetFile* file = data_.find(key);
-        if (file == nullptr) {
-            return nullptr;
-        }
-        try {
-            return &(cache_[key] = load_image(*file).image);
-        } catch (const std::exception& e) {
-            OA4_LOG_ERROR("viewer", "picture {} failed to load: {}", key, e.what());
-            return nullptr;
-        }
-    }
-
-private:
-    const DataSet& data_;
-    std::map<std::string, formats::IndexedImage> cache_;
-};
-
-const AssetFile& need(const DataSet& data, std::string_view name) {
-    const AssetFile* f = data.find(name);
-    if (f == nullptr) {
-        throw std::runtime_error(std::format("ui demo: {} is not in the data folder {}", name, data.root().string()));
-    }
-    return *f;
-}
-
 // The game's own executable holds the cursor image and the weekday/month names (read at run time, never embedded).
 struct ExeData {
     ui::CursorImage cursor;
@@ -70,7 +33,7 @@ struct ExeData {
 ExeData read_exe_data(const DataSet& d) {
     const AssetFile* exe_file = d.find("_.EXE.orig");
     if (exe_file == nullptr) {
-        exe_file = &need(d, "_.EXE");
+        exe_file = &need_file(d, "_.EXE");
     }
     const formats::FileSource exe(exe_file->path);
     const auto bytes = exe.read_vector(0, static_cast<std::size_t>(exe.size()));
@@ -81,37 +44,24 @@ ExeData read_exe_data(const DataSet& d) {
 struct DemoData {
     explicit DemoData(const DataSet& d)
         : data(d),
-          cache(d),
-          fmt(load_fmt(need(d, "A4.FMT"))),
-          dial(load_messages(need(d, "DIALH.TXT"))),
-          pname(load_messages(need(d, "PNAME.TXT"))),
-          pictures(d),
-          exe(read_exe_data(d)) {
-        for (const char* n : {"ASC16L.M16", "ASC16S.M16", "ASC08L.M08", "ASC08S.M08"}) {
-            if (cache.font(n) == nullptr) {
-                throw std::runtime_error(std::format("ui demo: font {} could not be loaded", n));
-            }
-        }
-        fonts = {cache.font("ASC16L.M16"), cache.font("ASC16S.M16"), cache.font("ASC08L.M08"),
-                 cache.font("ASC08S.M08")};
-    }
-    [[nodiscard]] ui::UiResources resources() { return {&fmt, fonts, &dial, &pname, &pictures}; }
+          game(d),
+          dial(load_messages(need_file(d, "DIALH.TXT"))),
+          pname(load_messages(need_file(d, "PNAME.TXT"))),
+          exe(read_exe_data(d)) {}
+    [[nodiscard]] ui::UiResources resources() { return game.resources(&dial, &pname); }
     [[nodiscard]] const formats::Palette& palette(const char* label) const {
-        const auto idx = cache.find_palette(label);
+        const auto idx = game.cache.find_palette(label);
         if (!idx) {
             throw std::runtime_error(std::format("ui demo: palette {} is missing", label));
         }
-        return cache.palettes()[*idx].palette;
+        return game.cache.palettes()[*idx].palette;
     }
 
     const DataSet& data;
-    AssetCache cache;
-    formats::A4Fmt fmt;
+    GameUiData game;
     formats::MessageTable dial;
     formats::MessageTable pname;
-    DemoPictures pictures;
     ExeData exe;
-    ui::FmtFonts fonts;
 };
 
 // Secretary's question after "Neues Spiel" (speaker 135 = own text, variant 1; ui.md section 3).
@@ -139,63 +89,6 @@ void click(ui::Desktop& desk, render::Point at, ui::Button b = ui::Button::left)
     desk.input().mouse_move(at);
     desk.input().mouse_button(b, true);
     desk.input().mouse_button(b, false);
-}
-
-ui::KeyInput translate_key(const platform::KeyEvent& k, bool shift_left, bool shift_right) {
-    using ui::Key;
-    ui::KeyInput out;
-    out.shift_left = shift_left;
-    out.shift_right = shift_right;
-    out.ctrl = (k.mods & platform::mods::ctrl) != 0;
-    out.alt = (k.mods & platform::mods::alt) != 0;
-    switch (k.keycode) {
-        case platform::keys::escape:
-            out.key = Key::escape;
-            break;
-        case platform::keys::enter:
-            out.key = Key::enter;
-            break;
-        case 0x08:
-            out.key = Key::backspace;
-            break;
-        case 0x7F:
-            out.key = Key::del;
-            break;
-        case 0x40000049:
-            out.key = Key::insert;
-            break;
-        case 0x4000004A:
-            out.key = Key::home;
-            break;
-        case 0x4000004B:
-            out.key = Key::page_up;
-            break;
-        case 0x4000004D:
-            out.key = Key::end;
-            break;
-        case 0x4000004E:
-            out.key = Key::page_down;
-            break;
-        case 0x4000004F:
-            out.key = Key::right;
-            break;
-        case 0x40000050:
-            out.key = Key::left;
-            break;
-        case 0x40000051:
-            out.key = Key::down;
-            break;
-        case 0x40000052:
-            out.key = Key::up;
-            break;
-        default:
-            if (k.keycode >= 0x20 && k.keycode < 0x7F) {
-                out.key = Key::character;
-                out.ch = static_cast<char>(std::tolower(static_cast<int>(k.keycode)));
-            }
-            break;
-    }
-    return out;
 }
 
 void write_scene(const render::Framebuffer8& fb, const formats::Palette& palette, const std::filesystem::path& file) {
@@ -306,9 +199,9 @@ std::uint64_t run_ui_demo(platform::Window& window, const std::filesystem::path&
             if (std::holds_alternative<platform::QuitEvent>(*event)) {
                 running = false;
             } else if (const auto* key = std::get_if<platform::KeyEvent>(&*event)) {
-                if (key->scancode == 225) {
+                if (key->scancode == kScancodeLeftShift) {
                     shift_left = key->down;
-                } else if (key->scancode == 229) {
+                } else if (key->scancode == kScancodeRightShift) {
                     shift_right = key->down;
                 } else if (key->down && key->keycode == platform::keys::f11) {
                     window.set_fullscreen(!window.fullscreen());

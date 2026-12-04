@@ -1,0 +1,87 @@
+#pragma once
+// Scrolling the map view from input. Vanilla (ScrollOptions::classic(), the default) does only what the original
+// does: one step per Right Shift + arrow key event (ui.md 4.2; auto-repeat of a held key repeats the step), step size
+// and edge clamp as in render/camera.hpp. The remake extras (ADR 0007 "comfort extras are options", all off by
+// default) add smooth pixel scrolling, dragging with the middle mouse button, edge scrolling and the mouse wheel.
+// No SDL: the caller passes canvas coordinates and elapsed milliseconds.
+#include <array>
+#include <cstdint>
+
+#include "oa4/render/camera.hpp"
+#include "oa4/render/geometry.hpp"
+
+namespace oa4::ui {
+
+struct ScrollOptions {
+    bool smooth = false;           // held keys, edge scrolling and the wheel move by pixels instead of whole steps
+    bool drag = false;             // the middle mouse button drags the map
+    bool edge = false;             // the map scrolls while the mouse touches the canvas edge
+    bool wheel = false;            // wheel: up/down; horizontal wheel or Shift + wheel: left/right
+    std::int32_t step = 1;         // cells per step: the satellite panel's movement index (1..99, default 1)
+    std::int32_t speed = 480;      // smooth: pixels per second horizontally (vertically half: one cell is 32x16)
+    std::int32_t repeat_ms = 125;  // step mode: interval of edge-scroll steps
+    std::int32_t edge_margin = 2;  // canvas pixels from the edge that start edge scrolling
+
+    // The original's behaviour: no extras.
+    [[nodiscard]] static ScrollOptions classic() noexcept { return {}; }
+    // Every extra on.
+    [[nodiscard]] static ScrollOptions extras() noexcept {
+        return {.smooth = true, .drag = true, .edge = true, .wheel = true};
+    }
+    [[nodiscard]] bool any_extra() const noexcept { return smooth || drag || edge || wheel; }
+    friend bool operator==(const ScrollOptions&, const ScrollOptions&) = default;
+};
+
+class MapScroller {
+public:
+    explicit MapScroller(ScrollOptions options = ScrollOptions::classic()) : options_(options) {}
+
+    [[nodiscard]] const ScrollOptions& options() const noexcept { return options_; }
+    // Switching smooth off snaps the camera back to whole cells on the next update().
+    void set_options(const ScrollOptions& options) noexcept;
+
+    // Right Shift + arrow event code (0xD3..0xDB, from InputRouter). Step mode: one step. Smooth mode: ignored (the
+    // held keys of set_key_held() scroll instead). Returns true if the camera moved.
+    bool scroll_code(render::Camera& camera, std::uint16_t code, const render::CameraBounds& bounds) const;
+
+    // Smooth mode: a Right Shift + arrow key was pressed or released (auto-repeat events are not needed).
+    void set_key_held(render::ScrollDir dir, bool held) noexcept;
+    void release_keys() noexcept;
+    [[nodiscard]] render::Point held_direction() const noexcept;
+
+    // Wheel (extra): dy > 0 = away from the user = up. Notches add up (touchpads send fractions).
+    bool wheel(render::Camera& camera, float dx, float dy, bool shift, const render::CameraBounds& bounds);
+
+    // Middle-button drag (extra): the map follows the mouse; step mode moves in whole steps.
+    void drag_begin(render::Point canvas) noexcept;
+    bool drag_move(render::Camera& camera, render::Point canvas, const render::CameraBounds& bounds);
+    void drag_end() noexcept { dragging_ = false; }
+    [[nodiscard]] bool dragging() const noexcept { return dragging_; }
+
+    // Once per frame: held keys (smooth) and edge scrolling. `mouse` in canvas pixels; `mouse_inside` = the mouse is
+    // over the window. Returns true if the camera moved.
+    bool update(render::Camera& camera, std::int64_t elapsed_ms, render::Point mouse, bool mouse_inside,
+                render::Size canvas, const render::CameraBounds& bounds);
+
+    // Direction of edge scrolling for a mouse position (pure; (0, 0) = none).
+    [[nodiscard]] static render::Point edge_direction(render::Point mouse, render::Size canvas,
+                                                      std::int32_t margin) noexcept;
+
+private:
+    // Moves by `dir` at `speed` for `elapsed_ms` (smooth), keeping the sub-pixel remainder.
+    bool move_smooth(render::Camera& camera, render::Point dir, std::int64_t elapsed_ms,
+                     const render::CameraBounds& bounds);
+
+    ScrollOptions options_;
+    std::array<bool, 8> held_{};
+    render::Point remainder_{};  // smooth: sub-pixel rest in 1/1000 pixel
+    float wheel_x_ = 0;
+    float wheel_y_ = 0;
+    bool dragging_ = false;
+    render::Point drag_last_{};
+    render::Point drag_rest_{};        // step mode: pixels not yet turned into steps
+    std::int64_t edge_timer_ms_ = -1;  // step mode: time until the next edge step; -1 = not at the edge
+    bool snap_ = false;
+};
+
+}  // namespace oa4::ui

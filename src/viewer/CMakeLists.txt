@@ -1,9 +1,9 @@
-# openA4-viewer: asset browser (M2.8), map view (M3.5, --map) and platform/render diagnostics (M2.7 test pattern).
+# openA4-viewer: asset browser (M2.8), map screen (M3.5-M3.7, --map) and platform/render diagnostics (M2.7 test pattern).
 # A tool next to openA4-cli, not the game (that will be src/app), so it gets its own folder.
 find_package(imgui CONFIG REQUIRED)
 
 add_executable(openA4-viewer main.cpp test_pattern.cpp data_set.cpp assets.cpp draw.cpp browser.cpp selftest.cpp synthetic_data.cpp
-    map_viewer.cpp ui_demo.cpp)
+    game_ui.cpp map_viewer.cpp ui_demo.cpp)
 target_include_directories(openA4-viewer PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(openA4-viewer PRIVATE oa4::core oa4::formats oa4::content oa4::render oa4::ui oa4::platform imgui::imgui)
 openA4_configure_target(openA4-viewer)

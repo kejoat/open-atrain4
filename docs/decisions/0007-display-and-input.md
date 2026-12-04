@@ -21,3 +21,17 @@
   relative mode with system scaling off), a sensitivity setting. The cursor is drawn by the game in logical pixels.
 - Comfort extras are options: mouse-wheel zoom/scroll, edge scrolling, faster game speeds, key rebinding. The
   "Classic" preset turns them off; vanilla rules are never affected by them.
+
+## Consequences (M3.6, 2026-12-04)
+
+How the map screen applies this (`ui::compute_map_screen_layout`, `render/camera.hpp`, `ui/map_scroll.hpp`):
+
+- The map view takes all space between the left panels, the right-anchored satellite/train panels, the top bar and
+  the bottom bar; more cells are drawn with the same projection. Frame pictures are never scaled: the date bar, the
+  lower left panel, the train panel and the gaps beside the centred bottom bar are lengthened by repeating one plain
+  column or row of the picture. At 640×480 every position equals the original's.
+- The message box keeps the original's rule x = screen width − 416 and sits directly above the bottom bar (layout
+  value `message_box`; `ui::MessageBox` still uses y = 336 until the game screen uses the layout); other windows use
+  the centred 640×480 area.
+- Vanilla scrolling is only Right Shift + arrows, one step per key event. Smooth pixel scrolling, middle-button drag,
+  edge scrolling, the wheel and the (approximated) satellite map are extras, all off by default.
