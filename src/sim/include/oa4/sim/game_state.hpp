@@ -1,0 +1,150 @@
+#pragma once
+// The simulation state of the economy core: exactly the variables docs/spec/{main-loop,economy}.md name, with the
+// original's fixed-width types. Money is i32 in units of 10 DM. The comments give the original's DS offset.
+
+#include <array>
+#include <cstdint>
+#include <optional>
+#include <string>
+
+namespace oa4::sim {
+
+inline constexpr unsigned kStationCount = 60;
+inline constexpr unsigned kBusStopCount = 40;
+inline constexpr unsigned kVehicleValuedSlots = 50;  // valuation covers 50 of the 52 slots (quirk 4)
+inline constexpr unsigned kVehicleSlots = 52;
+inline constexpr unsigned kCompanyCount = 36;
+inline constexpr unsigned kLoanSlots = 5;
+inline constexpr unsigned kLandRows = 128;
+inline constexpr unsigned kTicksPerHour = 312;
+inline constexpr unsigned kTicksPerDay = kTicksPerHour * 24;
+
+// Income/expense category (index into the history arrays).
+enum class Category : std::uint8_t { trains = 0, buses = 1, subsidiaries = 2 };
+
+// 3 periods (0 day, 1 month, 2 fiscal year) x 12 ages (0 = running period, 1..11 = previous ones).
+using History = std::array<std::array<std::int32_t, 12>, 3>;
+
+struct Loan {  // loan slot k: 0x1B60 / 0x1BA0 / 0x1BE0
+    std::int32_t amount = 0;
+    std::uint32_t due = 0;  // (year << 16) | (month << 8) | day
+    std::uint16_t rate = 0;
+    [[nodiscard]] bool empty() const noexcept { return amount == 0; }
+};
+
+[[nodiscard]] constexpr std::uint32_t pack_date(unsigned year, unsigned month, unsigned day) noexcept {
+    return (static_cast<std::uint32_t>(year) << 16U) | (static_cast<std::uint32_t>(month) << 8U) | day;
+}
+
+// Station record (5c31:0x7C08, stride 0x3C): only the fields the economy reads.
+struct Station {
+    bool active = false;
+    std::uint8_t byte3 = 0;    // +3: bits 4..6 = size class
+    std::uint16_t word3a = 0;  // +0x3A (word): bits 4-5 / 10-11 upkeep extras, bit 6 / bit 12 value multipliers
+    [[nodiscard]] unsigned size_class() const noexcept { return (byte3 >> 4U) & 7U; }
+};
+
+// Bus-stop record (5c31:0x04C4, stride 0x34).
+struct BusStop {
+    bool active = false;
+    std::uint8_t byte3 = 0;  // +3
+};
+
+struct VehicleSlot {         // 5c31:0x8A19 (+0x40 n) model, +0x2F byte b
+    std::uint8_t model = 0;  // 0 = empty
+    std::uint8_t b = 0;
+};
+
+// Game end result of check_game_end (11).
+enum class Outcome : std::uint8_t { running, won, lost, invalid_state };
+
+struct GameState {
+    // --- clock (main-loop.md): 0x0FAC.. ---
+    std::uint16_t year = 1;   // 1..999
+    std::uint16_t month = 4;  // 1..12
+    std::uint16_t day = 1;
+    std::uint16_t hour = 0;
+    std::uint16_t sub_tick = 0;     // 0..311
+    std::uint16_t weekday = 1;      // 0 = Monday; 1 April of year 1 is a Tuesday
+    std::uint16_t season = 0;       // 0..3 (Mar-Jun 0, Jul-Sep 1, Oct-Nov 2, Dec-Feb 3)
+    bool year_overflow = false;     // bit 0 of 6a1a:0x61BE: year 999 rolled over -> game over
+    std::uint8_t day_type = 0;      // 5c31:0xDDB4: 0 working day, 1 Sunday, 6 Saturday, 2 holiday, 4 New Year
+    std::uint8_t office_hours = 2;  // 6a1a:0x619C: 0 = 9..16 h, 1 = from 17 h, 2 = before 9 h
+    std::uint8_t vehicle_slot = 0;  // 0x0FA8: round-robin vehicle slot 0..51
+    bool fast_forward = false;      // 0x0EC8 != 0
+
+    // --- money ---
+    std::int32_t cash = 12'500'000;          // 0x1178
+    std::int32_t min_cash = 0;               // 0x117C: lowest cash at the daily recomputes since the last interest
+    History cash_hist{};                     // 0x10B2
+    std::array<History, 3> income{};         // 0x142C/0x14BC/0x154C by Category
+    std::array<History, 3> expense{};        // 0x11C4/0x1254/0x12E4 by Category
+    std::int32_t sales_gain = 0;             // 0x15DC income: subsidiary sales
+    std::int32_t interest_income = 0;        // 0x15E8 income: interest and dividends
+    std::int32_t expense_misc = 0;           // 0x1374 expense: construction ("various")
+    std::int32_t expense_fees = 0;           // 0x1378 expense: fees and commissions
+    std::int32_t expense_loan_interest = 0;  // 0x137C expense: loan interest
+
+    // --- balance sheet columns by fiscal month (col 11 = April ... 0 = March) ---
+    std::array<std::int32_t, 12> aktiva{};        // 0x1148
+    std::array<std::int32_t, 12> expenses_col{};  // 0x1194
+    std::array<std::int32_t, 12> liabilities{};   // 0x1384 VERBINDLICH
+    std::array<std::int32_t, 12> capital{};       // 0x13C4 KAPITAL
+    std::array<std::int32_t, 12> revenue_col{};   // 0x13FC
+
+    // --- asset values and balance scalars ---
+    std::int32_t land = 0;          // 0x1180
+    std::int32_t buildings = 0;     // 0x1184
+    std::int32_t vehicles = 0;      // 0x1188
+    std::int32_t subsidiaries = 0;  // 0x118C
+    std::int32_t shares = 0;        // 0x1190
+    std::int32_t ytd_profit = 0;    // 0x1380
+    std::int32_t loans = 0;         // 0x13B4 (sum of the slots)
+    std::int32_t income_tax = 0;    // 0x13B8 running estimate
+    std::int32_t wealth_tax = 0;    // 0x13BC running estimate
+    std::int32_t stammkapital = 0;  // 0x13F4
+    std::int32_t profit = 0;        // 0x13F8 retained profit
+    std::int32_t tax_due = 0;       // 6a1a:0x64CA fixed 1 April, paid 1 June
+
+    // --- land valuation (day 20..25) ---
+    bool land_valuation_active = false;  // 0x15EC
+    std::int32_t land_sum = 0;           // 0x15EE (initialised from the map; the day-1 valuation copies it to land)
+    std::uint16_t land_row = 0;          // next map row 0..127
+
+    // --- assets of the transport network (stubs of M6) ---
+    std::array<Station, kStationCount> stations{};
+    std::array<BusStop, kBusStopCount> bus_stops{};
+    std::array<VehicleSlot, kVehicleValuedSlots> vehicle_records{};
+    bool vehicle_value_discount = false;  // DS:0x1084 != 0 (x 6/10), meaning open
+
+    // --- shares (M7 stock market) ---
+    std::array<std::uint16_t, kCompanyCount> shares_held{};   // 0x1A76
+    std::array<std::uint16_t, kCompanyCount> share_price{};   // 0x16CE + 0x1A i
+    std::array<std::uint16_t, kCompanyCount> share_price2{};  // 0x16D0 + 0x1A i (reference price for dividends)
+    std::uint16_t shares_total = 0;                           // 0x1ABE
+
+    // --- bank ---
+    std::array<Loan, kLoanSlots> loan_slots{};
+    std::int32_t bank_rate = 0;        // 0x1B5E % per year, fixed per opening
+    std::int16_t economy_index = 100;  // 0x1C00, 5..220 (initial value per map unknown)
+    std::uint8_t economy_phase = 0;    // 5c31:0xDE84, 0..5
+    bool flag_bank_closed = false;     // 0x253F: bank closed by a news event
+    bool flag_loan_surcharge = false;  // 0x2547: loan rate +5 points
+
+    // --- flags and levels ---
+    std::uint16_t milestone_level = 0;  // 0x0FBC, 0..5 (0x10/0x11 = unpaid tax/loan marker)
+    bool new_game_setup = false;        // 0x255A: no annual report during new-game initialisation
+
+    // Returns a description of the first violated invariant (date ranges, array indices), nullopt if consistent.
+    [[nodiscard]] std::optional<std::string> validate() const;
+};
+
+// Days in a month incl. the leap rule (year & 3 == 0, no century rule); month 1..12.
+[[nodiscard]] unsigned days_in_month(unsigned year, unsigned month) noexcept;
+
+// Column of the balance-sheet series for a month: 11 - ((month + 8) mod 12), April = 11 ... March = 0.
+[[nodiscard]] constexpr unsigned fiscal_column(unsigned month) noexcept {
+    return 11U - ((month + 8U) % 12U);
+}
+
+}  // namespace oa4::sim

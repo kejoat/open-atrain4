@@ -1,0 +1,65 @@
+#pragma once
+// Money, balance sheet, taxes, fiscal year, deposit interest, dividends, economy index and game end
+// (docs/spec/economy.md). All functions work on a GameState; world-dependent inputs come through World.
+
+#include <cstdint>
+
+#include "oa4/sim/game_state.hpp"
+#include "oa4/sim/rng.hpp"
+#include "oa4/sim/rules.hpp"
+#include "oa4/sim/world.hpp"
+
+namespace oa4::sim::economy {
+
+// --- bookings (section 4): cash and the day/month/year history of the category, all saturating ---
+void book_income(GameState& state, Category cat, std::int32_t value);
+void book_expense(GameState& state, Category cat, std::int32_t value);
+
+// accounts_roll(period): shifts ages 0..10 to 1..11, clears age 0 of the income/expense arrays, sets age 0 of the
+// cash history to the current cash. Period 0 day, 1 month, 2 fiscal year.
+void accounts_roll(GameState& state, unsigned period);
+
+// Daily upkeep of stations (category 0) and bus stops (category 1), including the original's size-class quirk.
+void station_upkeep(GameState& state);
+
+// assets_monthly_valuation (6): shares, loans, land, buildings, vehicles, subsidiaries.
+void assets_monthly_valuation(GameState& state, World& world);
+[[nodiscard]] std::int32_t vehicle_book_value(std::uint16_t price, std::uint8_t model, std::uint8_t b,
+                                              bool discount) noexcept;
+
+// balance_sheet_update (5): the nine steps, plain i32 arithmetic.
+void balance_sheet_update(GameState& state);
+
+// Land valuation (6): start on day 20, one row per hour afterwards.
+void land_valuation_start(GameState& state);
+void land_valuation_row(GameState& state, World& world);
+
+// Taxes (8). The amount due is fixed on 1 April (inside daily()) and paid at 09:00 on 1 June.
+void tax_payment_9h(GameState& state, Events& events, const RuleOptions& rules);
+// Quirk 7: loading a game outside April-May clears the amount due.
+void on_game_loaded(GameState& state);
+
+// Deposit interest (9.5, day 24 11:00) and dividends (9.6, 1 July 10:00).
+void deposit_interest(GameState& state, Events& events);
+void dividends(GameState& state, Events& events);
+
+// Economy index random walk (10, 22:00).
+void economy_index_drift(GameState& state, Rng& rng);
+
+// Hour jobs of sim_hourly (hour-specific job, land row, world hook); the clock has already advanced.
+void hourly(GameState& state, World& world, Rng& rng, Events& events, const RuleOptions& rules);
+// sim_daily at hour 0 (day-1 jobs, fiscal year end on 1 April, rolls, upkeep, balance sheet).
+void daily(GameState& state, World& world, Events& events);
+
+// check_game_end (11): win >= 1.9e9, lose cash <= 0 or year overflow, else the cash milestones.
+[[nodiscard]] Outcome check_game_end(GameState& state, Events& events);
+
+// New game money (12): cash 12.5 million units, map values divided by 4, one daily run with new_game_setup set.
+struct NewGameMapValues {
+    std::int32_t stammkapital = 0;
+    std::int32_t profit = 0;
+    std::int32_t loans = 0;
+};
+void start_new_game(GameState& state, World& world, Events& events, const NewGameMapValues& map);
+
+}  // namespace oa4::sim::economy
