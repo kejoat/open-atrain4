@@ -136,7 +136,8 @@ T test tone, R raw mouse (relative mode) on/off, F11 fullscreen; also `--tone`.
 
 An optional build folder allows parallel builds: `.\build.ps1 -BuildDir local\build\x` or
 `./build.sh all <preset> local/build/x`. New modules use `openA4_add_module()` (`cmake/OpenA4Options.cmake`); tests
-named `tests/<module>/*_test.cpp` are found automatically.
+named `tests/<module>/*_test.cpp` are found automatically. UI demo (M4): `openA4-viewer --ui-demo --data <game folder>`
+(title screen, System menu, message box); `--ui-dump <folder>` renders the scenes into PNG files for pixel checks.
 
 All targets compile with warnings as errors; `.clang-format` and `.clang-tidy` define formatting and static analysis.
 

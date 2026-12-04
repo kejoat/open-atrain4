@@ -31,6 +31,7 @@
 #include "selftest.hpp"
 #include "synthetic_data.hpp"
 #include "test_pattern.hpp"
+#include "ui_demo.hpp"
 
 namespace {
 
@@ -70,6 +71,10 @@ void print_usage(std::FILE* stream) {
         "  --export-all <folder>\n"
         "                      render every picture, sprite sheet, font and layout window of --data into PNG files in\n"
         "                      <folder> (no window; the files are game data, keep them out of the repository)\n"
+        "  --ui-demo           with --data: title screen, System menu and a message box of the M4 UI layer\n"
+        "                      (Classic 640x480; mouse, arrow keys, Enter, Esc / right click)\n"
+        "  --ui-dump <folder>  with --data: render the UI scenes into PNG files (no window; game data, keep out of "
+        "git)\n"
         "  --write-synthetic-data <folder>\n"
         "                      write a tiny made-up data folder (smoke tests) and exit\n"
         "  --log-level <spec>  log levels, e.g. \"info,platform=debug,sdl=trace\" (default: OPENA4_LOG, then the\n"
@@ -93,6 +98,8 @@ struct Options {
     std::filesystem::path game;
     std::filesystem::path write_synthetic;
     std::filesystem::path export_all;
+    std::filesystem::path ui_dump;
+    bool ui_demo = false;
     bool selftest = false;
     std::uint64_t frames = 0;  // 0 = until closed
     std::int32_t fps = 60;
@@ -150,6 +157,10 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& option
             options.vsync = false;
         } else if (arg == "--tone") {
             options.tone = true;
+        } else if (arg == "--ui-demo") {
+            options.ui_demo = true;
+        } else if (take_option("--ui-dump", args, i, value, error)) {
+            options.ui_dump = std::filesystem::path{value};
         } else if (arg == "--selftest-load-all") {
             options.selftest = true;
         } else if (take_option("--map", args, i, value, error)) {
@@ -337,6 +348,11 @@ int run_viewer(const Options& options, const std::string& command_line) {
         OA4_LOG_INFO("viewer", "map view presented {} frames", frames);
         return kExitOk;
     }
+    if (browser_mode && options.ui_demo) {
+        const auto frames = oa4::viewer::run_ui_demo(window, options.data, options.frames, options.fps);
+        OA4_LOG_INFO("viewer", "ui demo presented {} frames", frames);
+        return kExitOk;
+    }
     if (browser_mode) {
         const oa4::viewer::DataSet data = oa4::viewer::DataSet::scan(options.data);
         oa4::viewer::Browser browser(data, audio ? &*audio : nullptr);
@@ -427,6 +443,18 @@ int run(std::span<const std::string_view> args) {
         if (!options.write_synthetic.empty()) {
             oa4::viewer::write_synthetic_data(options.write_synthetic);
             result = kExitOk;
+        } else if (!options.ui_dump.empty()) {
+            if (options.data.empty()) {
+                print(stderr, "openA4-viewer: --ui-dump needs --data <folder>\n");
+                result = kExitUsage;
+            } else {
+                const std::size_t written = oa4::viewer::dump_ui_scenes(options.data, options.ui_dump);
+                print(stdout, std::to_string(written) + " files written\n");
+                result = kExitOk;
+            }
+        } else if (options.ui_demo && options.data.empty()) {
+            print(stderr, "openA4-viewer: --ui-demo needs --data <folder>\n");
+            result = kExitUsage;
         } else if (!options.export_all.empty()) {
             if (options.data.empty()) {
                 print(stderr, "openA4-viewer: --export-all needs --data <folder>\n");

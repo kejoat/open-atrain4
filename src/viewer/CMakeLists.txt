@@ -3,9 +3,9 @@
 find_package(imgui CONFIG REQUIRED)
 
 add_executable(openA4-viewer main.cpp test_pattern.cpp data_set.cpp assets.cpp draw.cpp browser.cpp selftest.cpp synthetic_data.cpp
-    map_viewer.cpp)
+    map_viewer.cpp ui_demo.cpp)
 target_include_directories(openA4-viewer PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(openA4-viewer PRIVATE oa4::core oa4::formats oa4::content oa4::render oa4::platform imgui::imgui)
+target_link_libraries(openA4-viewer PRIVATE oa4::core oa4::formats oa4::content oa4::render oa4::ui oa4::platform imgui::imgui)
 openA4_configure_target(openA4-viewer)
 
 # Smoke tests: dummy video/audio drivers + software renderer, three frames. Run in CI on every platform.

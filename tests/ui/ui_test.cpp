@@ -1,0 +1,739 @@
+#include <array>
+#include <catch2/catch_test_macros.hpp>
+
+#include "oa4/formats/error.hpp"
+#include "oa4/ui/canvas.hpp"
+#include "oa4/ui/clock.hpp"
+#include "oa4/ui/cursor.hpp"
+#include "oa4/ui/desktop.hpp"
+#include "oa4/ui/fmt_window.hpp"
+#include "oa4/ui/hit.hpp"
+#include "oa4/ui/hover.hpp"
+#include "oa4/ui/input.hpp"
+#include "oa4/ui/map_frame.hpp"
+#include "oa4/ui/message.hpp"
+#include "oa4/ui/title_flow.hpp"
+#include "oa4/ui/window_stack.hpp"
+#include "ui_test_support.hpp"
+
+using namespace oa4::ui;
+using namespace oa4::ui::test;
+using oa4::render::Framebuffer8;
+using oa4::render::Point;
+using oa4::render::Rect;
+
+namespace {
+
+FmtFonts fonts_of(const oa4::formats::BitmapFont& l16, const oa4::formats::BitmapFont& s16,
+                  const oa4::formats::BitmapFont& l8, const oa4::formats::BitmapFont& s8) {
+    return {&l16, &s16, &l8, &s8};
+}
+
+}  // namespace
+
+TEST_CASE("canvas primitives and clipping", "[ui][canvas]") {
+    Framebuffer8 fb({20, 20}, 0);
+    Canvas c(fb);
+    c.box(2, 2, 5, 4, 7);
+    CHECK(fb.at({2, 2}) == 7);
+    CHECK(fb.at({5, 4}) == 7);
+    CHECK(fb.at({6, 4}) == 0);
+    c.outline(10, 10, 14, 13, 3);
+    CHECK(fb.at({10, 10}) == 3);
+    CHECK(fb.at({12, 13}) == 3);
+    CHECK(fb.at({12, 11}) == 0);  // interior untouched
+    c.line(0, 19, 5, 19, 9);
+    CHECK(fb.at({3, 19}) == 9);
+    c.line(0, 0, 4, 4, 5);  // diagonal
+    CHECK(fb.at({2, 2}) == 5);
+    c.set_clip({0, 0, 3, 3});
+    c.box(0, 0, 19, 19, 1);
+    CHECK(fb.at({3, 3}) == 1);
+    CHECK(fb.at({4, 4}) == 5);  // outside the clip: unchanged
+    c.reset_clip();
+    c.box(-5, -5, 100, 100, 2);  // never throws, covers everything
+    CHECK(fb.at({19, 19}) == 2);
+}
+
+TEST_CASE("picture blits and glyphs", "[ui][canvas]") {
+    Framebuffer8 fb({16, 16}, 0);
+    Canvas c(fb);
+    const oa4::formats::IndexedImage img{2, 2, {0, 5, 6, 0}};
+    c.picture(img, 1, 1);
+    CHECK(fb.at({1, 1}) == 0);
+    CHECK(fb.at({2, 1}) == 5);
+    fb.fill(9);
+    c.picture_keyed(img, 1, 1);
+    CHECK(fb.at({1, 1}) == 9);  // index 0 is skipped
+    CHECK(fb.at({2, 1}) == 5);
+    c.picture(img, 15, 15);  // mostly outside: clipped, no crash
+    CHECK(fb.at({15, 15}) == 0);
+
+    const auto font = make_font(16, "A");
+    fb.fill(1);
+    CHECK(c.glyph_transparent(font, 'A', 0, 0, 7, 16));
+    CHECK(fb.at({7, 15}) == 7);
+    CHECK_FALSE(c.glyph_transparent(font, 'A', 9, 0, 7, 16));  // 9 + 7 = 16 is outside the 16 columns
+    c.set_text_clip(0, 7);
+    CHECK_FALSE(c.glyph_transparent(font, 'A', 1, 0, 8, 16));
+    c.reset_text_clip();
+    fb.fill(1);
+    c.glyph_inverse(font, 'A', 0, 0, 12, 10);  // black glyph on 12, 10 rows
+    CHECK(fb.at({0, 9}) == 0);
+    CHECK(fb.at({0, 10}) == 1);
+    c.glyph_inverse(font, 'B', 0, 0, 12, 10);  // empty glyph: all background
+    CHECK(fb.at({0, 0}) == 12);
+}
+
+TEST_CASE("window frame pixels", "[ui][fmt]") {
+    const auto f = make_font(16, "");
+    const auto f8 = make_font(8, "");
+    const auto fmt = make_fmt(90, {win(1, 20, 16, {}), win(6, 20, 16, {}), win(70, 30, 16, {})});
+    FmtRenderer r(fmt, fonts_of(f, f, f8, f8));
+    Framebuffer8 fb({64, 40}, 0x55);
+    Canvas c(fb);
+
+    r.draw(c, 1, 4, 4, {.satellite_stage = 1});
+    CHECK(fb.at({4, 4}) == colour::black);
+    CHECK(fb.at({23, 19}) == colour::black);
+    CHECK(fb.at({10, 4}) == colour::black);
+    CHECK(fb.at({5, 5}) == colour::dark);
+    CHECK(fb.at({6, 5}) == colour::light_grey);
+    CHECK(fb.at({5, 18}) == colour::dark);        // bottom left inner corner
+    CHECK(fb.at({22, 18}) == colour::dark);       // bottom right
+    CHECK(fb.at({22, 5}) == colour::light_grey);  // top right only from satellite stage 2
+    CHECK(fb.at({3, 4}) == 0x55);
+
+    fb.fill(0x55);
+    r.draw(c, 1, 4, 4, {.satellite_stage = 2});
+    CHECK(fb.at({22, 5}) == colour::dark);
+
+    fb.fill(0x55);
+    r.draw(c, 6, 4, 4, {.satellite_stage = 3});  // window 6: filled bottom, no bottom corner pixels
+    CHECK(fb.at({5, 18}) == colour::light_grey);
+    CHECK(fb.at({22, 18}) == colour::light_grey);
+    CHECK(fb.at({5, 5}) == colour::dark);
+
+    fb.fill(0x55);
+    r.draw(c, 70, 0, 0, {.satellite_stage = 3});  // sales bar: no top right corner pixel
+    CHECK(fb.at({28, 1}) == colour::light_grey);
+
+    fb.fill(0x55);
+    const auto empty = r.draw(c, 3, 0, 0);
+    CHECK(empty.hits.size() == 1);
+    CHECK(fb.at({0, 0}) == 0x55);
+    CHECK_THROWS_AS(r.draw(c, 90, 0, 0), oa4::formats::FormatError);
+}
+
+TEST_CASE("window records: boxes, text offsets, hit boxes", "[ui][fmt]") {
+    const auto l16 = make_font(16, "", "P");
+    const auto s16 = make_font(16, "", "Q", oa4::formats::FontVariant::small);
+    const auto l8 = make_font(8, "", "N");
+    const auto s8 = make_font(8, "", "S", oa4::formats::FontVariant::small);
+    const auto fmt = make_fmt(
+        2,
+        {win(1, 200, 100,
+             {rec('D', {8, 9, 100, 13}, "PP"), rec('b', {10, 30, 60, 18}, " P"), rec('B', {10, 50, 40, 18}, "P"),
+              rec('C', {70, 50, 40, 18}), rec('A', {10, 75, 30, 10}), rec('M', {120, 10, 20, 20}),
+              rec('L', {0, 90, 20, 90, 4, 0}), rec('L', {120, 40, 130, 45, 5, 1}), rec('6', {150, 70}, "N"),
+              rec('5', {150, 80}, "S"), rec('0', {20, 70}, "P"), rec('3', {160, 10}, "Q"), rec('4', {160, 30}, "P")})});
+    FmtRenderer r(fmt, fonts_of(l16, s16, l8, s8));
+    Framebuffer8 fb({300, 200}, 0);
+    Canvas c(fb);
+    const auto w = r.draw(c, 1, 100, 50);
+
+    // D title bar: outline 0x0B, white fill, text centred: offset ((100 - 16 - 1) div 2) - 1 = 40, glyph at +1.
+    CHECK(fb.at({108, 59}) == colour::grey);
+    CHECK(fb.at({109, 60}) == colour::white);
+    CHECK(FmtRenderer::centred_text_offset(100, 2) == 40);
+    CHECK(fb.at({100 + 8 + 41, 50 + 9 + 1 + 3}) == colour::black);
+    // b: grey fill, left aligned, leading space = 8 px: glyph 'P' column at X + x + 8 + 1.
+    CHECK(fb.at({100 + 10 + 5, 50 + 30 + 5}) == colour::grey);
+    CHECK(fb.at({100 + 10 + 9, 50 + 30 + 3}) == colour::black);
+    CHECK(fb.at({100 + 10 + 10, 50 + 30 + 3}) == colour::grey);
+    // B has no outline (bevel 0); C fills from x + 1 with an outline of 0x0B.
+    CHECK(fb.at({110, 100}) == colour::grey);
+    CHECK(fb.at({171, 101}) == colour::grey);
+    // A draws no fill: the window interior shows.
+    CHECK(fb.at({115, 127}) == colour::light_grey);
+    // L: line colour 4 -> 0x90; mode 1 outline colour 5 -> 0xBB.
+    CHECK(fb.at({110, 140}) == colour::dark);
+    CHECK(fb.at({220, 90}) == colour::black);
+    CHECK(fb.at({225, 95}) == colour::black);
+    CHECK(fb.at({225, 92}) == colour::light_grey);  // inside of the outline
+    // Texts: type 6 at (X+x, Y+y), type 0 at y + 2, 3/4 at y.
+    CHECK(fb.at({250, 120}) == colour::black);
+    CHECK(fb.at({250, 130}) == colour::black);
+    CHECK(fb.at({120, 122}) == colour::black);
+    CHECK(fb.at({260, 60}) == colour::black);
+    CHECK(fb.at({260, 80}) == colour::black);
+
+    // Hit boxes: b, B, C, A, M -> ids 1000.. in order (D registers none); flags 0x2000 except M.
+    REQUIRE(w.hits.size() == 6);
+    CHECK(w.hits[0].id == 1000);
+    CHECK(w.hits[0].kind == kHitOffset);
+    CHECK(w.hits[0].x1 == 10);
+    CHECK(w.hits[0].y2 == 30 + 18 - 1);
+    CHECK(w.hits[0].flags == kFlagHoverGrey);
+    CHECK(w.hits[3].id == 1003);
+    CHECK(w.hits[4].id == 1004);
+    CHECK(w.hits[4].flags == 0);
+    CHECK(w.hits[5].kind == kHitEnd);
+
+    // Text wider than the box is not visible (unsigned centring).
+    CHECK(FmtRenderer::centred_text_offset(10, 5) > 1000);
+    CHECK(FmtRenderer::map_line_colour(1) == 0xC1);
+    CHECK(FmtRenderer::map_line_colour(2) == 2);
+    CHECK(FmtRenderer::map_line_colour(15) == 0xBF);
+    CHECK(FmtRenderer::map_line_colour(200) == 200);
+}
+
+TEST_CASE("box clip rule and sales bar clip", "[ui][fmt]") {
+    const auto f = make_font(16, "");
+    const auto f8 = make_font(8, "");
+    const auto fmt = make_fmt(75, {win(70, 100, 40, {rec('C', {10, 10, 30, 18})})});
+    FmtRenderer r(fmt, fonts_of(f, f, f8, f8));
+    Framebuffer8 fb({200, 100}, 0);
+    Canvas c(fb);
+    // Clip starts right of the box: the box is not drawn, but its hit box is still registered.
+    auto w = r.draw(c, 70, 0, 0, {.bar_clip = ClipRect{60, 0, 199, 99}});
+    CHECK(fb.at({20, 20}) == 0);
+    CHECK(fb.at({70, 20}) == colour::light_grey);  // the frame is clipped to the clip rectangle
+    CHECK(fb.at({10, 20}) == 0);
+    CHECK(w.hits.size() == 2);
+    w = r.draw(c, 70, 0, 0);
+    CHECK(fb.at({20, 20}) == colour::grey);
+}
+
+TEST_CASE("message wrap rule", "[ui][message]") {
+    auto lines = wrap_message("ENTSCHULDIGEN SIE DIESE EINSCHALTUNG, HABEN SIE DIE HEUTIGE PRESSE GELESEN ?");
+    REQUIRE(lines.size() == 3);
+    CHECK(lines[0] == "ENTSCHULDIGEN SIE DIESE");
+    CHECK(lines[1] == "EINSCHALTUNG, HABEN SIE DIE");
+    CHECK(lines[2] == "HEUTIGE PRESSE GELESEN ?");
+    CHECK(wrap_message("A    B   C") == std::vector<std::string>{"A B C"});  // space runs collapse
+    // 32 characters fit exactly; a 33rd column is allowed only for a word ending in punctuation.
+    const std::string w32(32, 'X');
+    CHECK(wrap_message(w32 + " Y")[0] == w32);
+    CHECK(wrap_message(std::string(31, 'X') + ". Y")[0] == std::string(31, 'X') + ".");
+    CHECK(wrap_message(std::string(32, 'X') + ". Y")[0] == std::string(32, 'X') + ".");  // ends in column 33
+    CHECK(wrap_message(std::string(32, 'X') + "A Y")[0] == std::string(32, 'X'));        // plain word: cut
+    // A leading space of a line is dropped; at most 4 lines.
+    CHECK(wrap_message(" HALLO")[0] == "HALLO");
+    const auto many =
+        wrap_message(std::string("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA ") + "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB " +
+                     "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD EEEEE");
+    CHECK(many.size() == 4);
+}
+
+TEST_CASE("message resolution: portrait, variant, remap, voice", "[ui][message]") {
+    using oa4::formats::MessageRecord;
+    using oa4::formats::MessageTable;
+    std::vector<MessageRecord> dial(3);
+    dial[1] = {0, 1, "GUT"};
+    dial[2] = {0, 0, "NEIN"};
+    const MessageTable dt(82, dial);
+    std::vector<MessageRecord> pn(3);
+    pn[0] = {0, 0, "BAUMEISTER:"};
+    pn[1] = {1, 7, "BOSS:"};  // 17 = 0x11
+    pn[2] = {3, 0, "SEKRETAERIN:"};
+    const MessageTable pt(36, pn);
+
+    auto m = resolve_message({.speaker = 2, .dialog = 1}, dt, pt, true, {});
+    REQUIRE(m);
+    CHECK(m->title == "SEKRETAERIN:");
+    CHECK(m->portrait == 30);
+    CHECK(m->variant == 1);
+    CHECK(m->picture == "F301.256");
+    CHECK(m->voice_clip == "1301.CD");
+    CHECK(m->lines == std::vector<std::string>{"GUT"});
+
+    m = resolve_message({.speaker = 1, .dialog = 2}, dt, pt, true, {});
+    CHECK(m->portrait == 0x11);
+    CHECK(m->voice_clip == "1172.CD");
+    m = resolve_message({.speaker = 1, .dialog = 2}, dt, pt, true, {.f2557 = true});  // remapped: no voice
+    CHECK(m->portrait == 0x1F);
+    CHECK(m->voice_clip.empty());
+    CHECK(m->picture == "F310.256");
+
+    m = resolve_message({.speaker = 1102, .dialog = 5, .own_text = "EIGEN"}, dt, pt, true, {});
+    REQUIRE(m);
+    CHECK(m->variant == 1);  // >= 1100: variant 1, speaker 2
+    CHECK(m->title == "SEKRETAERIN:");
+    CHECK(m->voice_clip == "130995.CD");  // own text: dialog + 990
+    CHECK(m->lines == std::vector<std::string>{"EIGEN"});
+
+    CHECK_FALSE(resolve_message({.speaker = 2, .dialog = 1}, dt, pt, false, {}));  // messages off
+    CHECK_FALSE(resolve_message({.speaker = 2, .dialog = 0xA0}, dt, pt, true, {}));
+    CHECK_THROWS_AS(resolve_message({.speaker = 9, .dialog = 1}, dt, pt, true, {}), oa4::formats::FormatError);
+}
+
+TEST_CASE("hit test: kinds, origin, grid, first hit wins", "[ui][hit]") {
+    const HitTable t1 = {make_box(kHitAbsolute, 1, 0, 0, 9, 9), make_box(kHitOffset, 2, 0, 0, 9, 9), HitEntry{}};
+    const HitTable t2 = {make_box(kHitAbsolute, 3, 0, 0, 99, 99)};
+    const std::array<const HitTable*, 2> tables{&t1, &t2};
+    CHECK(hit_test(tables, {5, 5}, {50, 50})->id == 1);
+    CHECK(hit_test(tables, {55, 55}, {50, 50})->id == 2);
+    CHECK(hit_test(tables, {80, 80}, {50, 50})->id == 3);
+    CHECK_FALSE(hit_test(tables, {200, 5}, {0, 0}));
+
+    const HitTable disabled = {make_box(-1, 7, 0, 0, 9, 9), make_box(kHitAbsolute, 8, 0, 0, 9, 9)};
+    const std::array<const HitTable*, 1> d{&disabled};
+    CHECK(hit_test(d, {1, 1}, {0, 0})->id == 8);
+
+    const HitTable with_origin = {make_origin(100, 10), make_box(kHitAbsolute, 4, 0, 0, 9, 9)};
+    const HitTable later = {make_box(kHitAbsolute, 5, 0, 0, 9, 9)};
+    const std::array<const HitTable*, 2> o{&with_origin, &later};
+    CHECK(hit_test(o, {105, 15}, {0, 0})->id == 4);
+    CHECK_FALSE(hit_test(o, {5, 5}, {0, 0}));  // the origin also moves the later table
+    CHECK(hit_test(o, {105, 15}, {0, 0})->rect == Rect{100, 10, 10, 10});
+
+    HitEntry grid;
+    grid.kind = 60;
+    grid.columns = 5;
+    grid.rows = 6;
+    grid.cell_w = 10;
+    grid.gap_x = 2;
+    grid.cell_h = 8;
+    grid.gap_y = 1;
+    grid.x0 = 20;
+    grid.y0 = 30;
+    const HitTable g = {grid};
+    const std::array<const HitTable*, 1> gt{&g};
+    CHECK(hit_test(gt, {20, 30}, {0, 0})->id == 60 + 246);
+    CHECK(hit_test(gt, {20 + 12 * 2 + 3, 30 + 9 * 3 + 1}, {0, 0})->id == 60 + 246 + 3 * 5 + 2);
+    CHECK_FALSE(hit_test(gt, {20 + 10, 30}, {0, 0}));           // gap x
+    CHECK_FALSE(hit_test(gt, {20, 30 + 8}, {0, 0}));            // gap y
+    CHECK(hit_test(gt, {120, 80}, {100, 50})->id == 60 + 246);  // call offset added
+    grid.x0 = 1000 + 20;
+    grid.y0 = 1000 + 30;
+    const HitTable g2 = {grid};
+    const std::array<const HitTable*, 1> gt2{&g2};
+    CHECK(hit_test(gt2, {20, 30}, {100, 50})->id == 60 + 246);  // absolute: offset ignored
+}
+
+TEST_CASE("background stack: save, restore, 20 slots", "[ui][stack]") {
+    Framebuffer8 fb({40, 40}, 3);
+    Canvas c(fb);
+    BackgroundStack stack;
+    CHECK(stack.save(c, 5, 2, 2, 10, 10));
+    c.box(0, 0, 39, 39, 9);
+    CHECK(stack.restore(c, 5, 2, 2));
+    CHECK(fb.at({2, 2}) == 3);
+    CHECK(fb.at({11, 11}) == 3);
+    CHECK(fb.at({12, 12}) == 9);
+    CHECK_FALSE(stack.restore(c, 5, 2, 2));  // freed
+
+    for (int i = 0; i < 20; ++i) {
+        CHECK(stack.save(c, i, 0, 0, 2, 2));
+    }
+    CHECK_FALSE(stack.save(c, 99, 0, 0, 2, 2));  // no free slot
+    CHECK(stack.used() == 20);
+    CHECK(stack.discard(7));
+    CHECK(stack.save(c, 99, 0, 0, 2, 2));  // reuses the freed slot
+    stack.restore_all(c);
+    CHECK(stack.used() == 0);
+
+    // Stacked windows restore in reverse order.
+    fb.fill(1);
+    CHECK(stack.save(c, 1, 0, 0, 4, 4));
+    c.box(0, 0, 3, 3, 2);
+    CHECK(stack.save(c, 2, 0, 0, 4, 4));
+    c.box(0, 0, 3, 3, 3);
+    stack.restore_all(c);
+    CHECK(fb.at({0, 0}) == 1);
+    // A save partly off screen keeps working.
+    CHECK(stack.save(c, 3, 38, 38, 10, 10));
+    c.box(38, 38, 39, 39, 8);
+    CHECK(stack.restore(c, 3, 38, 38));
+    CHECK(fb.at({39, 39}) == 1);
+}
+
+TEST_CASE("software cursor draws at mouse - 1 and restores", "[ui][cursor]") {
+    Framebuffer8 fb({40, 40}, 4);
+    SoftwareCursor cur(test_cursor());
+    cur.move(fb, {10, 10});
+    CHECK(fb.at({9, 9}) == 4);  // hidden
+    cur.show(fb);
+    CHECK(fb.at({9, 9}) == 0xFF);
+    CHECK(fb.at({11, 11}) == 0xFF);
+    CHECK(fb.at({12, 12}) == 4);
+    cur.move(fb, {20, 20});
+    CHECK(fb.at({9, 9}) == 4);
+    CHECK(fb.at({19, 19}) == 0xFF);
+    cur.hide(fb);
+    CHECK(fb.at({19, 19}) == 4);
+    cur.move(fb, {0, 0});
+    cur.show(fb);  // partly off screen
+    CHECK(fb.at({1, 1}) == 0xFF);
+    cur.hide(fb);
+    CHECK(fb.at({1, 1}) == 4);
+}
+
+TEST_CASE("cursor image from the executable", "[ui][cursor]") {
+    std::vector<std::uint8_t> exe(kCursorExeOffset + 600, 0xFF);
+    for (std::size_t i = 0; i < 256; ++i) {
+        exe[kCursorExeOffset + i] = i == 17 ? 0x00 : 0xFF;
+        exe[kCursorExeOffset + 256 + i] = static_cast<std::uint8_t>(i);
+    }
+    const CursorImage img = read_cursor_from_exe(exe);
+    CHECK(img.mask[17] == 0);
+    CHECK(img.colour[17] == 17);
+    exe[kCursorExeOffset + 3] = 0x12;
+    CHECK_THROWS_AS(read_cursor_from_exe(exe), oa4::formats::FormatError);
+    CHECK_THROWS_AS(read_cursor_from_exe(std::span<const std::uint8_t>(exe).first(100)), oa4::formats::FormatError);
+}
+
+TEST_CASE("hover highlight styles", "[ui][hover]") {
+    Framebuffer8 fb({10, 10}, 0x0B);
+    Canvas c(fb);
+    fb.put({1, 1}, 0x55);
+    apply_hover(c, {0, 0, 4, 4}, 0x2000, false);
+    CHECK(fb.at({0, 0}) == 0xB7);
+    CHECK(fb.at({1, 1}) == 0x55);
+    apply_hover(c, {0, 0, 4, 4}, 0x2000, true);
+    CHECK(fb.at({0, 0}) == 0x0B);
+    apply_hover(c, {0, 0, 3, 3}, 11, false);  // style 0: invert
+    CHECK(fb.at({1, 1}) == 255 - 0x55);
+    CHECK(fb.at({0, 0}) == 255 - 0x0B);
+    apply_hover(c, {0, 0, 3, 3}, 11, true);
+    CHECK(fb.at({0, 0}) == 0x0B);
+    apply_hover(c, {5, 5, 4, 4}, 0x1007, false);  // style 1: XOR outline, interior untouched
+    CHECK(fb.at({5, 5}) == (0x0B ^ 7));
+    CHECK(fb.at({6, 6}) == 0x0B);
+
+    fb.fill(0x0B);
+    HoverHighlight h;
+    h.update(c, HitResult{.id = 1, .flags = 0x2000, .rect = {1, 1, 3, 3}}, true);
+    CHECK(fb.at({2, 2}) == 0xB7);
+    h.update(c, HitResult{.id = 2, .flags = 0x2000, .rect = {5, 5, 2, 2}}, true);
+    CHECK(fb.at({2, 2}) == 0x0B);
+    CHECK(fb.at({5, 5}) == 0xB7);
+    h.update(c, std::nullopt, true);
+    CHECK(fb.at({5, 5}) == 0x0B);
+    h.update(c, HitResult{.id = 1, .flags = 0, .rect = {1, 1, 3, 3}}, true);  // flags 0: no highlight
+    CHECK_FALSE(h.active());
+    h.update(c, HitResult{.id = 1, .flags = 0x2000, .rect = {1, 1, 3, 3}}, false);  // cursor hidden
+    CHECK_FALSE(h.active());
+}
+
+namespace {
+
+struct InputFixture {
+    HitTable table = {make_box(kHitAbsolute, 42, 100, 100, 199, 199, kFlagHoverGrey),
+                      make_box(kHitAbsolute, 43, 0, 0, 50, 50, kFlagReportInverted), HitEntry{}};
+    std::array<const HitTable*, 1> tables{&table};
+    InputRouter in;
+    PollResult poll(bool press = true, bool right_not_esc = false, bool ff = false) {
+        return in.poll(
+            {.report_on_press = press, .right_click_is_not_esc = right_not_esc, .fast_forward = ff, .tables = tables});
+    }
+    static KeyInput ch(char c) { return {.key = Key::character, .ch = c}; }
+};
+
+}  // namespace
+
+TEST_CASE("input: mouse press, held mode, right click is Esc", "[ui][input]") {
+    InputFixture f;
+    f.in.mouse_move({150, 150});
+    CHECK(f.poll().code == 0);
+    f.in.mouse_button(Button::left, true);
+    auto r = f.poll();
+    CHECK(r.code == 42);
+    CHECK(r.hover->id == 42);
+    CHECK(f.poll().code == 0);        // press mode reports once
+    CHECK(f.poll(false).code == 42);  // held mode: while the button is down
+    f.in.mouse_button(Button::left, false);
+    CHECK(f.poll(false).code == 0);
+
+    f.in.mouse_move({300, 300});
+    f.in.mouse_button(Button::left, true);
+    CHECK(f.poll().code == 0);  // press that hits nothing
+    f.in.mouse_button(Button::left, false);
+
+    f.in.mouse_button(Button::right, true);
+    CHECK(f.poll().code == 0x1B);
+    f.in.mouse_button(Button::right, false);
+    f.in.mouse_button(Button::right, true);
+    f.in.mouse_move({150, 150});
+    CHECK(f.poll(true, true).code == 42);  // bit 7: right click is a normal button
+    f.in.mouse_button(Button::right, false);
+
+    // Both buttons: left wins.
+    f.in.mouse_button(Button::right, true);
+    f.in.mouse_button(Button::left, true);
+    CHECK(f.poll().code == 42);
+}
+
+TEST_CASE("input: flag bit 6 inverts the report mode of an entry", "[ui][input]") {
+    InputFixture f;
+    f.in.mouse_move({10, 10});
+    f.in.mouse_button(Button::left, true);
+    CHECK(f.poll(true).code == 43);  // inverted: reported while held
+    f.in.mouse_button(Button::left, false);
+    f.in.mouse_button(Button::left, true);
+    f.in.mouse_button(Button::left, false);
+    CHECK(f.poll(true).code == 0);  // press happened but the button is up again: nothing held
+}
+
+TEST_CASE("input: keys", "[ui][input]") {
+    InputFixture f;
+    f.in.set_position({100, 100});
+    const auto key = [&](KeyInput k) {
+        f.in.key(k);
+        return f.poll();
+    };
+    CHECK(key(InputFixture::ch('a')).code == 'a');
+    CHECK(key(InputFixture::ch(' ')).code == 0x20);
+    CHECK(f.in.take_input_flag());
+    CHECK(key({.key = Key::character, .ch = 'A', .shift_left = true}).code == 0);  // shifted: ignored
+    CHECK(key(InputFixture::ch('{')).code == 0);                                   // above 0x7A
+    CHECK(key({.key = Key::backspace}).code == 8);
+    CHECK(key({.key = Key::escape}).code == 0x1B);
+    CHECK(key({.key = Key::del}).code == 0x1B);
+
+    CHECK(key({.key = Key::character, .ch = '1', .alt = true}).code == 0x80);
+    CHECK(key({.key = Key::character, .ch = '2', .alt = true}).code == 0x82);
+    CHECK(key({.key = Key::character, .ch = '3', .alt = true}).code == 0x83);
+    CHECK(key({.key = Key::character, .ch = '4', .alt = true}).code == 0x89);
+    CHECK(key({.key = Key::character, .ch = '9', .alt = true}).code == 0x8E);
+    CHECK(key({.key = Key::character, .ch = 's', .alt = true}).code == 0x88);
+    CHECK(key({.key = Key::character, .ch = 's', .ctrl = true}).code == 0x94);
+    f.in.key({.key = Key::character, .ch = '1', .alt = true});
+    CHECK(f.poll(true, false, true).code == 0);  // fast forward: shortcuts off
+
+    // Arrow keys move the cursor by 8 pixels, diagonals both.
+    CHECK(key({.key = Key::up}).code == 0);
+    CHECK(f.in.position() == Point{100, 92});
+    key({.key = Key::right});
+    CHECK(f.in.position() == Point{108, 92});
+    key({.key = Key::end});  // down-left
+    CHECK(f.in.position() == Point{100, 100});
+    key({.key = Key::page_up});  // up-right
+    CHECK(f.in.position() == Point{108, 92});
+    f.in.set_position({2, 2});
+    key({.key = Key::left});
+    CHECK(f.in.position().x == 2);  // left only while x > 3
+    f.in.set_position({4, 4});
+    key({.key = Key::home});
+    CHECK(f.in.position() == Point{1, 1});  // clamped to the driver range
+    f.in.set_position({630, 460});
+    key({.key = Key::page_down});
+    CHECK(f.in.position() == Point{638, 462});
+
+    // Right Shift + arrow scrolls the map, the call returns 0; left shift does nothing.
+    f.in.key({.key = Key::up, .shift_right = true});
+    auto r = f.poll();
+    CHECK(r.code == 0);
+    CHECK(r.map_scroll == event::scroll_up);
+    f.in.key({.key = Key::page_down, .shift_right = true});
+    CHECK(f.poll().map_scroll == event::scroll_page_down);
+    f.in.key({.key = Key::left, .shift_left = true});
+    r = f.poll();
+    CHECK_FALSE(r.map_scroll);
+    CHECK(r.code == 0);
+
+    // Enter and Insert click at the cursor position.
+    f.in.set_position({150, 150});
+    CHECK(key({.key = Key::enter}).code == 42);
+    CHECK(key({.key = Key::insert}).code == 42);
+}
+
+TEST_CASE("clock names from the executable and the clock layout", "[ui][clock]") {
+    std::vector<std::uint8_t> exe(0x6A240 + 0x2000, 0);
+    const auto put = [&](std::size_t ds, const std::string& s) {
+        for (std::size_t i = 0; i < s.size(); ++i) {
+            exe[ds + 0x6A240 + i] = static_cast<std::uint8_t>(s[i]);
+        }
+    };
+    put(0x1EBE, "MO DI MI DO FR SA SO ");
+    put(0x1EDF, "JANFEBMARAPRMAIJUNJULAUGSEPOKTNOVDEZ");
+    exe[0x1ED4 + 0x6A240] = 0xBE;
+    exe[0x1ED4 + 0x6A240 + 1] = 0x1E;
+    exe[0x1F04 + 0x6A240] = 0xDF;
+    exe[0x1F04 + 0x6A240 + 1] = 0x1E;
+    const ClockNames names = read_clock_names_from_exe(exe);
+    CHECK(names.weekday[1] == "DI ");
+    CHECK(names.month[3] == "APR");
+    CHECK_THROWS_AS(read_clock_names_from_exe(std::span<const std::uint8_t>(exe).first(100)),
+                    oa4::formats::FormatError);
+
+    const auto font = make_font(16, "ADJMNOPRSTI0123456789 :");
+    Framebuffer8 fb({640, 16}, 12);
+    Canvas c(fb);
+    draw_status_clock(c, font, names, {.weekday = 1, .day = 1, .month = 4, .year = 1, .hour = 10}, true, true);
+    CHECK(fb.at({402, 2}) == 0);  // 'D' solid glyph: black
+    CHECK(fb.at({402, 11}) == 0);
+    CHECK(fb.at({402, 12}) == 12);  // only 10 rows
+    CHECK(fb.at({402, 1}) == 12);   // y origin + 2
+}
+
+TEST_CASE("map frame draws the pictures in order", "[ui][map]") {
+    const auto f = make_font(16, "");
+    const auto f8 = make_font(8, "");
+    const auto fmt = make_fmt(1, {});
+    FakePictures pics;
+    pics.add("MENUTTL1.256", 248, 16, 1);
+    pics.add("MENUSYS1.256", 144, 16, 2);
+    pics.add("MENUDAY.256", 248, 16, 3);
+    pics.add("MENUC1A.256", 32, 216, 4);
+    pics.add("MENUC3A.256", 32, 216, 5);
+    pics.add("MENUSAT3.256", 160, 216, 6);
+    pics.add("MENUSATC.256", 160, 216, 7);
+    pics.add("MENURPT.256", 640, 32, 8);
+    Framebuffer8 fb({640, 480}, 0);
+    Desktop d(fb, {.fmt = &fmt, .fonts = fonts_of(f, f, f8, f8), .pictures = &pics}, test_cursor());
+    ClockNames names;
+    names.weekday.fill("MO ");
+    names.month.fill("JAN");
+    draw_map_frame(d, {.satellite_stage = 3}, names, [](Canvas& cv) { cv.box(32, 16, 479, 447, 9); });
+    CHECK(fb.at({0, 0}) == 1);
+    CHECK(fb.at({248, 0}) == 2);
+    CHECK(fb.at({392, 0}) == 3);
+    CHECK(fb.at({0, 16}) == 4);
+    CHECK(fb.at({0, 232}) == 5);
+    CHECK(fb.at({100, 100}) == 9);
+    CHECK(fb.at({480, 16}) == 6);
+    CHECK(fb.at({480, 232}) == 7);
+    CHECK(fb.at({639, 447}) == 7);
+    CHECK(fb.at({0, 448}) == 8);
+    CHECK(satellite_x(1) == 592);
+    CHECK(satellite_x(2) == 544);
+    CHECK(satellite_x(3) == 480);
+}
+
+TEST_CASE("system menu geometry", "[ui][title]") {
+    CHECK(system_menu_subwindow_position(0xA0) == Point{240, 32});
+    CHECK(system_menu_subwindow_position(0xA1) == Point{240, 64});
+    CHECK(system_menu_subwindow_position(0xA2) == Point{240, 80});
+    CHECK(system_menu_subwindow_position(0xA3) == Point{240, 96});
+    CHECK(system_menu_subwindow_position(0xA4) == Point{240, 112});
+    CHECK(system_menu_subwindow_position(0xA5) == Point{240, 144});
+    CHECK(system_menu_subwindow_position(0xA6) == Point{240, 160});
+    CHECK(system_menu_subwindow_position(0xA7) == Point{240, 176});
+    const HitTable no_game = system_menu_table(false);
+    CHECK(no_game.size() == 6);  // 5 items + end
+    CHECK(system_menu_table(true).size() == 10);
+    CHECK(no_game[0].y1 == 13);
+    CHECK(no_game[1].y1 == 33);
+}
+
+TEST_CASE("title flow: menu, list window, message box", "[ui][title]") {
+    const auto l16 = make_font(16, "P");
+    const auto s16 = make_font(16, "");
+    const auto f8 = make_font(8, "");
+    const auto fmt =
+        make_fmt(25, {win(0, 100, 60, {rec('b', {10, 10, 50, 18}, "P")}),
+                      win(24, 368, 112, {rec('D', {8, 9, 256, 13}, ""), rec('L', {0, 43, 258, 43, 0, 0})})});
+    FakePictures pics;
+    pics.add("OVER05.256", 640, 480, 20);
+    pics.add("MENUSYS2.256", 144, 192, 21);
+    pics.add("F301.256", 100, 100, 22);
+    const oa4::formats::MessageTable pname(36, {{3, 0, "SEK:"}});
+    const oa4::formats::MessageTable dial(82, {{0, 1, "HALLO"}});
+    Framebuffer8 fb({640, 480}, 0);
+    Desktop d(fb, {.fmt = &fmt, .fonts = fonts_of(l16, s16, f8, f8), .dial = &dial, .pname = &pname, .pictures = &pics},
+              test_cursor());
+    TitleFlow flow;
+    std::vector<std::uint16_t> items;
+    flow.on_item = [&](TitleFlow&, Desktop&, std::uint16_t code) { items.push_back(code); };
+    flow.start(d);
+    CHECK(fb.at({10, 10}) == 20);
+    CHECK(fb.at({250, 5}) == 21);
+    CHECK(d.input().position() == Point{420, 20});
+    CHECK(fb.at({419, 19}) == 0xFF);  // cursor at mouse - 1
+    CHECK(d.stack().has(1014));
+
+    // Click "Optionen" (0xA3): y 13 + 60.
+    d.input().mouse_move({300, 13 + 60 + 5});
+    d.input().mouse_button(Button::left, true);
+    d.input().mouse_button(Button::left, false);
+    flow.update(d);
+    REQUIRE(items.size() == 1);
+    CHECK(items[0] == 0xA3);
+
+    // Right click without a game does not close the menu.
+    d.input().mouse_button(Button::right, true);
+    d.input().mouse_button(Button::right, false);
+    flow.update(d);
+    CHECK(flow.menu_open());
+
+    // Neues Spiel opens window 0 at (240,32) with the background saved; a right click closes it again.
+    CHECK(fb.at({300, 50}) == 21);
+    d.input().mouse_move({300, 13 + 5});
+    d.input().mouse_button(Button::left, true);
+    d.input().mouse_button(Button::left, false);
+    flow.update(d);
+    CHECK(flow.list_window_open());
+    CHECK(fb.at({240, 32}) == colour::black);
+    CHECK(d.stack().has(0));
+    d.input().mouse_button(Button::right, true);
+    d.input().mouse_button(Button::right, false);
+    flow.update(d);
+    CHECK_FALSE(flow.list_window_open());
+    CHECK(fb.at({300, 50}) == 21);
+
+    // A message box: portrait at (226,342), closes on a click above y 400 but not below.
+    flow.show_message(d, *resolve_message({.speaker = 0, .dialog = 0}, dial, pname, true, {}));
+    CHECK(flow.message_open());
+    CHECK(fb.at({226, 342}) == 22);
+    CHECK(fb.at({224, 336}) == colour::black);
+    d.input().mouse_move({300, 420});
+    d.input().mouse_button(Button::left, true);
+    d.input().mouse_button(Button::left, false);
+    flow.update(d);
+    CHECK(flow.message_open());  // y >= 400: nothing happens
+    d.input().mouse_move({300, 200});
+    d.input().mouse_button(Button::left, true);
+    flow.update(d);
+    CHECK_FALSE(flow.message_open());
+    CHECK(fb.at({226, 342}) == 20);  // background restored
+    flow.update(d);                  // button still down: waits for the release
+    d.input().mouse_button(Button::left, false);
+    flow.update(d);
+    CHECK(flow.menu_open());
+
+    // Beenden
+    d.input().mouse_move({300, 13 + 140 + 5});
+    d.input().mouse_button(Button::left, true);
+    d.input().mouse_button(Button::left, false);
+    flow.update(d);
+    CHECK(flow.quit_requested());
+}
+
+TEST_CASE("message box voice hook: only Esc stops a playing clip", "[ui][message]") {
+    const auto l16 = make_font(16, "");
+    const auto f8 = make_font(8, "");
+    const auto fmt = make_fmt(25, {win(24, 368, 112, {})});
+    FakePictures pics;
+    Framebuffer8 fb({640, 480}, 0);
+    Desktop d(fb, {.fmt = &fmt, .fonts = fonts_of(l16, l16, f8, f8), .pictures = &pics}, test_cursor());
+    bool playing = false;
+    std::string started;
+    VoiceHooks v;
+    v.start = [&](const std::string& n) {
+        started = n;
+        playing = true;
+    };
+    v.playing = [&] { return playing; };
+    v.stop = [&] { playing = false; };
+    MessageBox box;
+    ResolvedMessage m;
+    m.picture = "F000.256";
+    m.voice_clip = "10001.CD";
+    m.lines = {"X"};
+    box.open(d, m, &v);
+    CHECK(started == "10001.CD");
+    d.input().mouse_move({300, 100});
+    d.input().mouse_button(Button::left, true);
+    CHECK_FALSE(box.update(d));
+    CHECK(box.is_open());
+    d.input().mouse_button(Button::left, false);
+    d.input().mouse_button(Button::right, true);
+    CHECK_FALSE(box.update(d));
+    CHECK_FALSE(playing);
+    d.input().mouse_button(Button::right, false);
+    d.input().mouse_button(Button::right, true);
+    CHECK(box.update(d));
+    CHECK_FALSE(box.is_open());
+}
