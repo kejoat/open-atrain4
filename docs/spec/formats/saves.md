@@ -276,27 +276,31 @@ is off by 10, probably edited after saving). No routine checks it; a remake writ
 
 ## 5. AT.DAT: vehicles (52 × 64 bytes) *(code, data)*
 
-Slot n at `5c31:8A18 + 0x40·n`. **Slot use** *(code)*: the bus purchase dialog (`3465:000e`) uses slots 30…49 and
-names them `BUS 01…20`; route choices use AP for slots 0…29 and 50…51 and PB for 30…49 (section 7). *(guess)*: 0…29
-trains, 30…49 buses, 50…51 monorails. Model ids: 0 = empty slot, 1…30 passenger trains, 31…32 monorails, 33…42
-freight trains, 43…52 buses *(code: thresholds 0x1F, 0x21, 0x2B)*.
+Slot n at `5c31:8A18 + 0x40·n`. **Slot use** *(code)*: 0…29 trains, 30…49 buses (`BUS 01…20`, bus dialog `3465:000e`),
+50…51 monorails (*hypothesis*); route choices use AP for slots 0…29 and 50…51 and PB for 30…49 (section 7). Model ids:
+0 = empty slot, 1…30 passenger trains, 31…32 monorails, 33…42 freight trains, 43…52 buses.
+
+The full, corrected layout (flags, car positions with level/slope byte, direction history, load, schedule state) is
+in [`../transport.md`](../transport.md) section 4.1; summary:
 
 | Off | Type | Meaning |
 |---|---|---|
-| `0x00` | byte | flags: bit 0 = on the map (vehicle_step skips the slot otherwise), bit 3 = waiting (*guess*), bit 4 toggled by the UI, bit 5 tested in vehicle_step |
+| `0x00` | byte | flags: bit 0 on the map, bit 3 waiting outside the map, bit 4 toggled by every reversal, bit 5 freight portal mode |
 | `0x01` | byte | model id (0 = empty) |
-| `0x02`–`0x10` | 5 × 3 bytes | position of car 0…4: x, y, third byte (*guess*: level/sub-position); car 0 = head |
-| `0x11`–`0x16` | 6 bytes | per-car direction (*guess*; Berlin trains 7, 5 or 1) |
-| `0x17` | byte | `vehicle_book_value` parameter (meaning open; economy.md calls it `+0x2F` with base `0x8A00`) |
-| `0x18` | byte | open |
-| `0x19` | byte | stop countdown (decremented each step while > 0) |
-| `0x1A`, `0x1B` | byte | x, y of the current target station (Berlin: equals the station at index `0x2C`) |
-| `0x1C`–`0x1E` | bytes | open |
+| `0x02`–`0x10` | 5 × 3 bytes | car 0…4: x, y, level byte (bits 0–3 level, bits 4–7 slope sub-step); car 0 = head |
+| `0x11`–`0x16` | 6 bytes | direction history (d[0] = head's travel direction) |
+| `0x17` | byte | number of cars (1…5; also the `vehicle_book_value` parameter) |
+| `0x18` | byte | load (passengers / 10; material units for freight) |
+| `0x19` | byte | stop countdown in turns |
+| `0x1A`, `0x1B` | byte | x, y of the last stopping place (fare distance base) |
+| `0x1C` | byte | state: 1 placed, 2 running, 3/4 stopping, 6 blocked |
+| `0x1D`, `0x1E` | bytes | speed delay (from `DS:0x007A[model]`) and speed countdown |
 | `0x1F`–`0x22` | 2 × u16 | today's income and cost counters (cleared at 0:00) |
 | `0x23`, `0x24` | u16 | month mask: the vehicle does not run in month m when bit m−1 is set |
-| `0x25`–`0x2B` | bytes | `0x26` = current schedule entry (0xFF = none); rest open |
-| `0x2C` | byte | current station index (into AS for trains, SB for buses) |
-| `0x2D` | byte | open |
+| `0x25`, `0x26` | bytes | open (`0x26` = 0xFF in Berlin) |
+| `0x27`–`0x2B` | bytes | car sprite codes (sprite 0x140 + code) |
+| `0x2C` | byte | current station index (AS for trains, SB for buses) |
+| `0x2D` | byte | running-cost counter 0…9 (cost booked every 10 moves) |
 | `0x2E`–`0x3F` | text | vehicle name, NUL-terminated (`TRAIN 1`, `BUS 01`) |
 
 ## 6. AS.DAT stations (60 × 60) and SB.DAT bus stops (40 × 52) *(code, data)*
