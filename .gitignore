@@ -68,3 +68,8 @@ original/summary.md
 
 # other editions of the game (own copies for testing; game data)
 original/editions/
+
+# Website build (ADR 0016): npm packages and generated output
+website/node_modules/
+website/dist/
+website/.astro/
