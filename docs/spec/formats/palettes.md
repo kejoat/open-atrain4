@@ -40,7 +40,11 @@ shifts each value right by 2; only the picture show uses it (for `.PAL` files).
 2. At every full hour (`1177:1f9a`, called from the clock) it picks a bank from the hour `DS:0x0FB2` and the season,
    copies the bank to the current palette and the upload buffer and writes the DAC (no fade). *(code)*
 3. With day/night colours off (`DS:0x0EEC` = 0) the bank stays 3 (daylight) and the hourly call changes nothing.
-   *(verified: April 10:00, setting off, current palette = `PLT1.COL` bank 3 in all 256 entries)*
+   *(verified: April 10:00, setting off, current palette = `PLT1.COL` bank 3 in all 256 entries; raw captures of the
+   Berlin map at 10:00 and at 23:00 use only colours of `PLT1.COL` bank 3)*
+
+On the map screen the UI pictures `MENUTTL1` (0,0), `MENUSYS1` (248,0), `MENUC1A` (0,16), `MENUC3A` (0,232),
+`MENURPT` (0,448) and the portrait in the message box (226,342) are pixel-identical to a raw capture *(verified)*.
 
 Bank by hour (hour 0..23; "keep" = no change):
 
@@ -82,9 +86,9 @@ look the same at any hour. Index 1 changes between banks (blinking/highlight col
 | Screen | Palette | Where |
 |---|---|---|
 | start/title (`OVER0n.256`, the cardboard logo) | `PLTI.COL` bank 3, set directly at start (`113c:00ae`); later shown with a fade to it (`1177:1b0e`) | *verified* (`original/tools/capcompare.py`): the title screen is `OVER05.256` at 0,0 with `MENUSYS2.256` at 248,0 on top, both pixel-identical to a raw DOSBox capture with this bank (only the 11×16 mouse pointer differs) |
-| stock exchange (`STOCK.256`) | `PLTJ.COL` bank 2, fade-in at speed 20 (`518d:0278`) | renders correctly; other PLTJ banks give noise |
-| picture show (`2767:08ae`, `RE_*`/`NEWS*` pictures, FLC animations) | loads `PLTJ.COL` (unless `DS:0x16B8` ≠ 0), fades to bank 3 (speed 1), shows the picture; for a `.256` picture the `.PAL` file of the same name is written to the DAC (8-bit, via `2962:000a`); afterwards: black, then the season palette (`1177:259a`) and the hourly bank again (`1177:1f9a`) | not yet checked |
-| advisor portraits `F*.256`, menus | the current map palette | portraits look right with `PLT1.COL` bank 3 |
+| stock exchange (`STOCK.256`) | `PLTJ.COL` bank 2, fade-in at speed 20 (`518d:0278`) | *verified*: outside the stock dialog and the mouse pointer the capture is pixel-identical to `STOCK.256` with this bank; other PLTJ banks give noise |
+| picture show (`2767:08ae`, `RE_*`/`NEWS*` pictures, FLC animations) | loads `PLTJ.COL` (unless `DS:0x16B8` ≠ 0), fades to bank 3 (speed 1), shows the picture; for a `.256` picture the `.PAL` file of the same name is written to the DAC (8-bit, via `2962:000a`); afterwards: black, then the season palette (`1177:259a`) and the hourly bank again (`1177:1f9a`) | *verified* for the newspaper cover after "Neues Spiel": `NEWS0056.256` with `NEWS0056.PAL` written as `v >> 2` is pixel-identical to the capture |
+| advisor portraits `F*.256`, menus | the palette that is current on screen | *verified*: the secretary portrait `F301.256` in a message box over the title screen is pixel-identical with `PLTI.COL` bank 3 (at 226,342); on the map it renders correctly with `PLT1.COL` bank 3 |
 
 ## Open
 
