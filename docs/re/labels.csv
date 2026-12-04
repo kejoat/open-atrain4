@@ -10,7 +10,7 @@ address,name,comment
 1177:04da,main_loop_sim_part,image 0x01C4A; start of the simulation calls of a tick
 1177:14de,sim_clock_advance,image 0x02C4E; sub-tick/hour/day/week/month/season/year rollover; returns nonzero on new hour
 1177:177e,sim_hourly,image 0x02EEE; hourly jobs (jump table by hour at image 0x3044)
-1177:1b0e,check_game_end,image 0x0327E; hourly: win at cash >= 1.9e9 units; lose at cash <= 0 or year overflow; cash cap 2e9
+1177:1b0e,check_game_end,image 0x0327E; hourly: win at cash >= 1.9e9 units (19 bn DM); lose at cash <= 0 or year overflow; the cash cap 2e9 there is unreachable (win comes first)
 1177:1f9a,daylight_palette_update,image 0x0370A; palette by hour and season (visual)
 1177:2154,draw_status_clock,image 0x038C4; status bar date/time
 1177:244c,calendar_day_type,image 0x03BBC; 0 working day; 1/6 weekend; 2 holiday; 4 New Year period
@@ -33,7 +33,7 @@ address,name,comment
 408a:0120,sim_daily,image 0x309C0; runs at 0:00; monthly/yearly rolls; April tax fix at image 0x30F04
 4178:00a2,map_tiles_hourly_scan,image 0x31822; 50 of 16384 tiles per hour round robin
 4178:0100,economy_index_drift,image 0x31880; not a Ghidra function; 22:00; DS:0x1C00 random walk 5..220
-4178:02c2,finance_10h_dividends,image 0x31A42; 10:00; Mondays market event; July 1 dividends to cash
+4178:02c2,finance_10h_dividends,image 0x31A42; 10:00; Tuesday (weekday 1) market event; July 1 dividends to cash
 4178:039e,finance_11h_interest_loans,image 0x31B1E; not a Ghidra function; 11:00; day 24 interest; loan repayments
 4390:00e4,vehicle_step,image 0x339E4; one vehicle slot (0..51) per tick; record stride 0x40
 4e91:03c8,hourly_daily_and_graph_refresh,image 0x3ECD8; calls sim_daily then refreshes graph windows
@@ -59,7 +59,7 @@ address,name,comment
 7448:1bc0,economy_index,DS:0x1C00 i16 5..220 (meaning guessed)
 7448:6078,crt_rand_state,DS:0x60B8 u32; initial value 1
 7448:75ec,rng_mix_counter,DS:0x762C i16; added (mod 100) to every random_range result
-7448:dd74,day_type_today,DS:0xDDB4 u16 result of calendar_day_type
+5c31:ddb4,day_type_today,far segment (not DGROUP); DS:0xDDB4 notation of older docs; u16 result of calendar_day_type; 0 working day
 2962:000a,dac_write_rgb8,image 0x1962A; DAC write from 8-bit RGB (value >> 2); args far ptr, first index, count; used for .PAL pictures
 2965:13f1,palette_upload,uploads DS:0xAA10 (256 entries, 6-bit) via 2f8a:1c6b
 2965:1969,palette_set,image 0x1AFB9; copies 768 bytes to the current palette DS:0x1F2A and DS:0xAA10, then uploads
@@ -112,3 +112,42 @@ address,name,comment
 152e:2a00,sprite_variant,replaces ids 0xA8-0xBF and 0x30-0x32 by a variant from the cell's surroundings
 152e:2bb0,sprite_variant_neighbours,variant by neighbour cells (fields/roads), rules open
 152e:2b36,sprite_variant_level,variant by position and level, rules open
+1177:2a26,fiscal_month_column,image 0x04196; column 0..11 of the current month in the balance-sheet series (April = 11)
+1177:2a3e,fiscal_month_number,image 0x041AE; fiscal month number 1..12 (April = 1)
+1177:2a52,balance_sheet_update,"image 0x041C2; daily balance sheet: revenue, expenses, AKTIVA, taxes, VERBINDLICH, KAPITAL, min-cash tracker"
+1177:2d12,book_income,image 0x04482; cash += v (saturating) and v into the day/month/year income arrays of a category
+1177:2dc0,book_expense,image 0x04530; cash -= v and v into the day/month/year expense arrays of a category
+1177:2e7e,cash_add,image 0x045EE; adds a value to cash through the saturating add
+1177:2e92,add_i32_saturating,image 0x04602; *p += v clamped to -1e9..2e9 units
+1177:2ee0,cash_check_afford,image 0x04650; refuses (message 0x0C) if cash - price < 0
+1177:2f1a,cash_low_warning,image 0x0468A; message 0x35 if cash - price < 100000 units
+1177:386e,vehicle_book_value,image 0x04FDE; book value of one vehicle from model price and byte +0x2F
+408a:087c,accounts_roll,image 0x3111C; shifts the 7 history arrays of a period (day/month/year) and clears age 0
+408a:0abc,vehicle_book_income,image 0x3135C; book_income plus the per-vehicle daily income counter
+408a:0b10,vehicle_book_expense,image 0x313B0; book_expense plus the per-vehicle daily cost counter
+408a:0b64,assets_monthly_valuation,"image 0x31404; day 1 and new game: shares, loans, land, buildings, vehicles, subsidiaries values"
+58ff:0002,bank_window,"image 0x48FF2; bank dialog; refuses on weekend/holiday, outside 9:00-16:59, or bank-closed event; not a Ghidra function"
+58ff:031c,bank_loan_list_draw,"image 0x4930C; redraws the loan list, compacts the 5 slots, recomputes loans total"
+58ff:06bc,loan_due_date,"image 0x496AC; due date (year+term, month, day) packed for a new loan"
+58ff:0710,loan_interest,"image 0x49700; amount/100 * rate * term, 0 if cash > 1e9 units"
+58ff:0788,loan_take,"image 0x49778; OK button: checks, discount loan (interest paid up front), slot fill"
+58ff:09d8,loan_limit,image 0x499C8; 0.7 * AKTIVA - sum of loan slots
+270c:0000,options_dialog,image 0x170C0; System > Options dialog; writes DIP.DAT on close
+270c:041a,dip_dat_load,image 0x174DA; reads the 32-byte DIP.DAT (8 UI option words) or defaults
+270c:051e,dip_dat_save,image 0x175DE; writes DIP.DAT
+4e91:0542,sales_window_totals,"image 0x3EE52; Sales window: cash, DEBT (loans), TAXES (tax due)"
+7448:113c,cash_min_since_interest,DS:0x117C i32 lowest cash at daily recomputes since last deposit interest; 0 = none
+7448:1108,bs_aktiva,DS:0x1148 i32[12] total assets per fiscal-month column (stride 4; April = column 11)
+7448:1154,bs_expense,DS:0x1194 i32[12] fiscal-year-to-date expenses per column
+7448:1344,bs_liabilities,DS:0x1384 i32[12] VERBINDLICH per column
+7448:1384,bs_equity,DS:0x13C4 i32[12] KAPITAL per column
+7448:13bc,bs_revenue,DS:0x13FC i32[12] fiscal-year-to-date revenue per column
+7448:1374,loans_total,DS:0x13B4 i32 sum of the 5 loan slots (units)
+7448:13b4,share_capital,DS:0x13F4 i32 Stammkapital; constant during play
+7448:1b1e,bank_rate_pct,"DS:0x1B5E u16 loan rate in percent per year, set on opening the bank"
+7448:1b20,loan_amount,DS:0x1B60 i32[5] loan amounts per slot
+7448:1b60,loan_due,DS:0x1BA0 u32[5] due date (year<<16 | month<<8 | day) per slot
+7448:0f7c,cash_milestone_level,DS:0x0FBC u16 cash milestone level 0..5 (0x10/0x11 set by unpaid tax/loan); not a game-over flag
+7448:251a,suppress_annual_report,DS:0x255A byte; set only while a new game is initialised
+6a1a:61be,year_overflow_flag,far segment; bit 0 set when year 999 rolls over; check_game_end loses
+5c31:de84,economy_phase,far segment; economy phase 0..5 set by news events

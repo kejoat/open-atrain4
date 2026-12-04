@@ -129,7 +129,7 @@ of that drive. On `C:` the current directory is `\INFOGRAM\A4`, so `C:\INFOGRAM\
   harmless) → video message (Esc) → game menu.
 - Mouse is captured on start; **Ctrl+F10** releases it. Fullscreen: Alt+Enter. Speed: Ctrl+F11/F12.
 - **Right-click closes menus/windows**; a click dismisses messages. Game speed: *System → Spieltakt*.
-- Bank (*Bank*): loans 1/2/3 years at 8 %, max = AKTIVA × 70 %, open 9–17 h (always with patch `bank-open`).
+- Bank (*Bank*): loans of 1/2/3 years, rate from the economy index (6–14 %), limit 0.7 × AKTIVA − existing loans; open Mon–Fri on working days 9:00–16:59 (always with patch `bank-open`). Details: [`docs/spec/economy.md`](../docs/spec/economy.md).
 - Saves: *System → Spiel sichern/laden*, 10 slots on C: (`SAV01..SAV10`), list shows `PL n DD MON J YYY HH:MM`.
 
 ## Cheats and mods (all verified in the running game)
@@ -158,7 +158,7 @@ python original\tools\a4save.py rename MAP03 "MEINE STADT"       # name a custom
 | Patch | Effect | Change (image offset) |
 |---|---|---|
 | `bank-open` | bank and stock exchange open 24 h | `0x2CC2`/`0x2CD8`: `mov word es:[0x619C],1/2` → `,0` |
-| `no-tax` | the tax due on June 1st is not deducted; owing more tax than cash no longer sets the game-over flag | `0x30990` `jle`→`jmp`; `0x309AA` `sub dword es:[0x1178],eax` → 6×`nop` |
+| `no-tax` | the tax due on June 1st is not deducted (otherwise cash ≤ 0 means bankruptcy; DS `0x0FBC` is only the cash-milestone level, not a game-over flag) | `0x30990` `jle`→`jmp`; `0x309AA` `sub dword es:[0x1178],eax` → 6×`nop` |
 
 `python tools\a4patch.py status` / `revert all`; the backup is `drive_c\INFOGRAM\A4\_.EXE.orig`.
 
@@ -184,32 +184,35 @@ All rules and UI facts from the US manual, the German booklet and the US README 
 [`docs/spec/manual-rules.md`](../docs/spec/manual-rules.md) (own words, page references, each fact marked known /
 consistent / new / contradicting, plus 23 open questions for reverse engineering). Highlights: keyboard shortcuts
 (Alt-1…9, Alt-S menus, Ctrl-S satellite, Insert/Delete = mouse buttons, right Shift + arrows scroll); which windows
-stop the clock; bank balance earns 0.1 %/month; hard limits (512 branches, 36 stocks, 30 passenger + 10 freight
-trains, 2 monorails, 10 buses, 1-5 cars, 5 ports, 1 airport); bankruptcy on negative cash or a missed loan payment,
-no numeric win condition. Contradictions to check in code: tax estimate date (manual 1 March vs code April), loan
-limit wording, variable vs fixed 8 % interest.
+stop the clock; bank balance earns 0.1 %/month (code: 0.1 % of the lowest midnight cash, paid on day 24); hard limits (512 branches, 36 stocks, 30 passenger + 10 freight
+trains, 2 monorails, 10 buses, 1-5 cars, 5 ports, 1 airport); bankruptcy on negative cash or a missed loan payment.
+Contradictions resolved in code ([`economy.md`](../docs/spec/economy.md)): tax is fixed 1 April (manual: 1 March); loans are
+discount loans, no monthly payments (manual: monthly); the rate follows the economy index (not fixed 8 %); the code
+has a win at cash ≥ 19 bn DM.
 
 ### Mechanics found in the code
 
 - **Clock**: year/month/day/hour as u16 (DGROUP `0xFAC/0xFAE/0xFB0/0xFB2`); the hourly tick (image `0x2C60`) also sets
   the office-hours flag `[0x619C]` (seg via `DS:[0x61A4]`): 0 = 9–16 h, 1 = from 17 h, 2 = before 9 h. Bank (portrait
   0x20, image `0x41B76`) and stock exchange (portrait 0x1C, `0x4900E`) refuse with message 6+flag when it is ≠ 0.
-- **Cash** is an i32 in units of **10 DM** (DGROUP `0x1178`); the game clamps it at 2,000,000,000 units = **20
-  billion DM** (image `0x33E8`). Milestone messages ("Ihr Kapital beträgt über 1 Milliarden") compare at `0x3296…0x3566`.
+- **Cash** is an i32 in units of **10 DM** (DGROUP `0x1178`); bookings saturate at 2,000,000,000 units = **20
+  billion DM**. `check_game_end` (`1177:1b0e`): **win at cash ≥ 19 bn DM**, **lose at cash ≤ 0 or year 1000**; its own
+  cash clamp is unreachable. Milestone messages ("Ihr Kapital beträgt über 1 Milliarden", levels in DS `0x0FBC`) in the same routine.
 - **Balance sheet**: AKTIVA = cash + land + buildings + vehicles + branches + shares (recomputed about monthly).
   VERBINDLICH = loans + income tax + wealth tax.
 - **Taxes** (image `0x4335…0x43CE`): income tax = max(short-term profit, 0) / 2 + 10; wealth tax = (AKTIVA − shares −
   vehicles − cash) / 20, i.e. 5 % of land + buildings + branches. In **April** (`0x30F04`) the amount due
   (VERBINDLICH − loans) is fixed into `[0x64CA]` (seg via `DS:[0x67B8]`); on **June 1st** (`0x30924`) it is
-  subtracted from cash; if it is larger than cash, `[0xFBC] = 0x10` (game over flag, *hypothesis*), then reset to 0.
+  subtracted from cash; if it is larger than cash, `[0xFBC] = 0x10`, then reset to 0 (`0x0FBC` is the cash-milestone level, 0x10 is only a fallback marker; the real consequence is cash ≤ 0 = bankruptcy). Taxes are fixed on **1 April** and paid **1 June 09:00**.
 - **Tax formula verified by oracle** (2026-12-04, M1.4): the tax block (image 0x4335…, inside the far balance-sheet
   routine `1177:2a52` = image 0x41C2…0x4481) matches the formulas above on 10,000/10,000 random inputs incl. negative
   values (division truncates toward zero, i32 wrap-around). The balance sheet keeps columns: AKTIVA at
   `0x1148 + 4*idx`, VERBINDLICH at `0x1384 + 4*idx`, equity (AKTIVA − VERBINDLICH) at `0x13C4 + 4*idx`, current
   column idx = 11 (hence AKTIVA `0x1174`). Short-term profit `0x1380` is computed by the same routine from the revenue
   and expense sums. VERBINDLICH = income tax + wealth tax + loans (confirmed).
-- **Loans**: DGROUP `0x13B4` (sum); 8 % p.a., 1–3 years, max 70 % of AKTIVA; repayments at image `0x31CA7/0x31CB1`.
-- New game: the starting cash is set by the game (125,442,650 DM on Como), not taken from the map's `AV.DAT`.
+- **Loans**: DGROUP `0x13B4` (sum of 5 slots at `0x1B60/0x1BA0/0x1BE0`). Discount loans: interest = amount/100 × rate × years is paid up front (cash += amount − interest), the full amount is repaid at maturity (11:00, image `0x31CA7/0x31CB1`), no instalments, no early repayment. Limit 0.7 × AKTIVA − loans. Deposit interest 0.1 % of the lowest midnight cash on day 24.
+- **Settings** `DIP.DAT` (32 bytes, 8 UI option words: music, messages, grid, quick menu, 12/24 h clock, day/night): no economy rule.
+- New game: cash is fixed at 12,500,000 units (125 million DM; Como was seen at 125,442,650 DM after the first day's bookings), not taken from the map's `AV.DAT`; the map's share capital and loans are divided by 4.
 
 ## File formats
 
@@ -340,7 +343,7 @@ Some variables live in other segments reached through that table (`DS:[0x61A4]`,
 | `0x0FAC/AE/B0/B2` | year, month, day, hour (u16) | | `0x1380` | short-term profit |
 | `0x1174` | AKTIVA | | `0x13B0` | VERBINDLICH |
 | `0x1178` | **BAR (cash)** | | `0x13B4` | loans |
-| `0x117C` | cash at start of period | | `0x13B8` / `0x13BC` | income tax / wealth tax |
+| `0x117C` | lowest cash since last interest payment | | `0x13B8` / `0x13BC` | income tax / wealth tax |
 | `0x1180…0x1190` | land, buildings, vehicles, branches, shares | | `0x13F0/F4/F8` | KAPITAL, Stammkapital, profit |
 
 ### Code addresses

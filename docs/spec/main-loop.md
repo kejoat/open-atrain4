@@ -121,7 +121,7 @@ Runs once per game hour, in this order:
    | 0 | `calendar_day_type` `1177:244c` → `DS:0xDDB4` | 0 = working day, 1 = Sunday-type, 6 = Saturday-type, 2 = holiday (fixed dates table `DS:0x3296` + some Mondays in Apr/May/Aug), 4 = New Year (Jan 1–3, Dec 26–31) *(code; names guessed)* |
    | 4 | `stock_prices_daily` `2696:0040` | only on working days: new prices for 36 stocks, driven by the market trend state `DS:0x16C2` and the economy index `DS:0x1C00`; uses the RNG heavily |
    | 9 | `408a:0084` (image `0x30924`) | tax due is cleared outside April–June; **on June 1 the tax due is paid** (see README); then on working days a stock-trend news message |
-   | 10 | `finance_10h_dividends` `4178:02c2` | Mondays: `2696:0602` (random market event); **July 1: dividends** for held shares are added to cash |
+   | 10 | `finance_10h_dividends` `4178:02c2` | Tuesdays (weekday 1): `2696:0602` (random market event); **July 1: dividends** for held shares are added to cash |
    | 11 | `4178:039e` (image `0x31B1E`) | day 24: cash += `DS:0x117C` / 1000 *(guess: interest)*; then the 5 loan slots: repayment when due (README `0x31CA7/0x31CB1`) |
    | 22 | `4178:0100` (image `0x31880`) | economy index `DS:0x1C00` random walk: with 10 % chance it moves (direction depends on `DS:0xDE84`), clamped 5…220 *(code; meaning guessed)* |
 

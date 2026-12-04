@@ -18,7 +18,7 @@ documented on this site yet, the column shows a dash.
 | equity | KAPITAL | assets minus liabilities |
 | initial capital | Stammkapital | the company's original share capital |
 | profit | Gewinn | income minus expenses |
-| income tax | Ertragsteuer | half of the short-term profit (+ 100 DM) |
+| income tax | Ertragsteuer | half of the profit (+ 100 DM), fixed 1 April, paid 1 June |
 | wealth tax, property tax | Vermögenssteuer | 5 % of land, buildings and subsidiaries |
 | land | Liegenschaften | land you own |
 | buildings, structures | Bauten | book value of what you built (stations, track, ...) |
@@ -29,7 +29,7 @@ documented on this site yet, the column shows a dash.
 | Report | Bericht | bottom button: balance sheet |
 | Growth | Wachstum | bottom button: city statistics |
 | Stock exchange | Börse | bottom button: buy and sell shares |
-| Bank | Bank | bottom button: loans |
+| Bank | Bank | bottom button: discount loans (interest up front, repaid in full at maturity); open Mon–Fri 9:00–16:59 |
 | New game | Neues Spiel | *System* menu: start a scenario |
 | Save game / Load game | Spiel sichern / Spiel laden | *System* menu: 10 save slots |
 | Game speed | Spieltakt | *System* menu: speed slider (0–80) |
