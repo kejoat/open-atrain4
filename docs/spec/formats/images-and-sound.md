@@ -29,9 +29,10 @@ palette it needs; see `palettes.md` (M2.1) for that. A reader without a palette 
 ## `.COL` palette banks (verified)
 
 N x 768 bytes (the game's five files hold 8 banks each). Each entry is R, G, B as 6-bit VGA DAC values 0..63 (a value
-above 63 is an error). For 8-bit output we widen with `(v << 2) | (v >> 4)`: 0 stays 0, 63 gives 255 and the result is
-within 1 of the exact `v * 255 / 63`. The original itself writes the 6-bit values straight to the DAC, so any 8-bit
-conversion is our choice; a pixel-exact comparison with a capture must use the same conversion on both sides.
+above 63 is an error). For 8-bit output we widen with `round(v × 255 / 63)` = `(v × 255 + 31) / 63`, the
+conversion DOSBox Staging uses: every pixel of a raw capture of the title screen matches `PLTI.COL` bank 3 with it *(verified)*, while the bit
+trick `(v << 2) | (v >> 4)` differs by 1 for v = 11–15 and 48–52. The original itself writes the 6-bit values straight
+to the DAC.
 
 ## IFF `.LBM` (verified for ILBM with ByteRun1; PBM untested on real data)
 

@@ -23,10 +23,13 @@ TEST_CASE("6-bit to 8-bit expansion maps 0..63 onto 0..255", "[formats][palette]
     CHECK(expand_6bit(0) == 0);
     CHECK(expand_6bit(63) == 255);
     CHECK(expand_6bit(32) == 130);
+    CHECK(expand_6bit(1) == 4);
+    CHECK(expand_6bit(11) == 45);   // the bit trick (v << 2) | (v >> 4) would give 44
+    CHECK(expand_6bit(48) == 194);  // ... and 195 here
     for (int v = 0; v < 64; ++v) {
         const int e = expand_6bit(static_cast<std::uint8_t>(v));
-        CHECK((e >> 2) == v);  // the 6 bits stay in the top, the low 2 bits repeat the top 2
-        CHECK(std::abs(e - v * 255 / 63) <= 1);
+        CHECK(e == (v * 255 + 31) / 63);  // round(v * 255 / 63), as DOSBox Staging converts the DAC
+        CHECK(std::abs(e * 63 - v * 255) <= 31);
     }
 }
 
