@@ -55,13 +55,24 @@ value and three neighbours, depending on whether the row is even or odd).
 
 - Underground sprites: `0x36` (soil, levels 0–2 under normal ground) is not drawn in the normal view; `0x34`/`0x35`
   are water surfaces (special handling with the underground view).
-- Before drawing, `152e:2a00` replaces some ids by a variant chosen from the cell's surroundings: ids `0xA8`–`0xBF`
-  (per-id mode table at `DS:0x35DC`: mode 1 → `152e:2bb0` with `id − 0xB2`, mode 2 → `152e:2b36` with the level and
-  `id − 0xA8`) and ids `0x30`–`0x32` (`152e:2bb0` with 0x1E). This is how fields, roads and some buildings get their
-  joined-up look. Rules of `2bb0`/`2b36`: open.
-- Further id tables are loaded with `TILE.DAT` (`1177:25e6`: `TV.DAT`, `WIDE.DAT`, `HENKOU.DAT`); their role in the
-  sprite choice is open (*hypothesis*: building variants; a test render of Berlin shows houses where the game shows
-  office towers).
+- **Variants** (`152e:2a00`, *code, prototype*): ids `0xA8`–`0xBF` and `0x30`–`0x32` are replaced before drawing.
+  The mode per id is a word table at `DS:0x35DC` (0 = keep, 1 = scatter, 2 = multi-cell building).
+  - Scatter (`152e:2bb0`, ids `0x30`–`0x32` use kind 0x1E, mode-1 ids use kind `id − 0xB2`): with C integer
+    division, `h = ((y & 3) + 1) × x / 3 + (18 × y + (y & x)) / 7`; kind 1 → `0x18C + h % 4`; kind 6 → `0x198 + v` with
+    `v = MR >> 14` if `v ≠ 3`, else `0x19B + h % 3`; kind 10 → `0x1B0 + h % 5`; kind 11 → `0x1A6 + 8 × ((h % 4) / 2) + h % 2`;
+    kind 0x1E → `0x30 + h % 3`. So fields, forests and similar areas get a fixed pseudo-random look per position.
+  - Multi-cell building (`152e:2b36`, `k = id − 0xA8`): the byte table `DS:0x3714[k]` holds the footprint (low nibble
+    w, high nibble h, 15 means 16); with `y' = y − 2 × level`, `p = x + y' − y'/2`, `q = y' − p`, then
+    `p = (p + 1000w) % w`, `q = (q + 1000h) % h`; the sprite is the word at `DS:0x355C + 2 × (Σ_{i<k} w_i h_i + w × q + p)`.
+- **Mirrored sprites** (`152e:2066`, *code, prototype*): `TV.DAT` (512 bytes, one per sprite id): if `TV[id] ≠ 0xFF`
+  the game draws sprite `(id / 64) × 64 + TV[id]` mirrored left-right (copied by `31c9:1996`), with that sprite's own
+  y offset and height. 83 ids use this.
+- Ids `0x96`–`0xA7` are empty in `T03.X32` (height 0 in `TILE.DAT`); the cells using them (e.g. the office towers of
+  Berlin) must be drawn from sprites the game builds at runtime (*hypothesis*; candidates `31c9:13be`/`16aa`).
+- Prototype status: the Berlin start view (window 0 at cell 8, 0) matches a raw capture in 64.5 % of the map area's
+  pixels with the rules above (terrain walls, runtime sprites and the remaining special cases still missing).
+- Further tables loaded with `TILE.DAT` (`1177:25e6`): `WIDE.DAT` (512 bytes → `6a1a:61D0`) and `HENKOU.DAT` (1536
+  bytes → `5c31:D7A4`): role open.
 - Camera *(verified in memory, Berlin at the start)*: the game keeps two map windows; window `w` has its top-left
   cell at `DGROUP:0x0E94 + 2w` / `0x0E98 + 2w`, zoom `0x0ECA + 2w`, deepest level `0x0ED4 + 2w`. The main view's
   screen origin is (32, 16) (`[seg 0x6274]:0xA0CC` x, `0xA0CA` y; the segment comes from `DGROUP:0x6274`). At the start
