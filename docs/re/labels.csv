@@ -71,3 +71,16 @@ address,name,comment
 2f8a:1c6b,vga_dac_set_all,DAC write of 256 entries (6-bit) after vertical retrace (2f8a:0430)
 1177:259a,season_palette_load,image 0x03D0A; loads PLT1/PLT2/PLT3.COL by season DS:0x0FC2 into the bank buffer 6a1a:7b64
 2767:08ae,picture_show,image 0x17F1E; full-screen picture/FLC show with PLTJ.COL and the picture's .PAL; restores the map palette after
+1177:3afe,fonts_load,image 0x0526E; loads ASC08S/ASC08L/ASC16S/ASC16L into the far buffers DS:0x1B2C/1B28/1B24/1B20
+2965:418f,glyph16_draw,image 0x1D7DF; 8x16 glyph (pair layout), text colour on index 11, opaque
+2965:42cf,glyph16_draw_inverse,image 0x1D91F; 8x16 glyph, black on the colour; glyph 0x4A drawn upside down
+2965:46ad,glyph8_draw,image 0x1DCFD; 8x8 glyph (sequential layout), text colour on index 11, opaque
+28ad:046c,text16_draw,image 0x18F3C; draws a string with the 16-pixel font, 8 px advance, ends below 0x20 or at 'p'
+28ad:0560,text8_draw,image 0x19030; draws a string with the 8-pixel font, advance 9 (L) / 6 (S), space 4 / 3
+28ad:0150,number_draw,image 0x18C20; right-aligned number with the 16-pixel fonts
+2f8a:1bcb,image_blit,copies an image with a .256-style header to the screen (opaque)
+2965:4b3d,sprite_draw,image 0x1E18D; map sprite id from T0n.X32 via TILE.DAT at y + offset[id]
+2965:4ceb,sprite_draw_half,image 0x1E33B; half-size map sprite
+152e:2066,map_cell_draw,image 0x07346; draws one map sprite incl. animation frames and the half-size view
+152e:2728,sprite_shrink_half,image 0x07A08; builds the half-size sprite (rules in docs/spec/formats/sprites.md)
+31c9:1996,sprite_copy_mirrored,image 0x23626; copies a sprite mirrored left-right into a buffer
