@@ -33,7 +33,7 @@ struct PortraitRemap {
 struct MessageRequest {
     int speaker = 0;  // PNAME record; >= 1000: own text (then -1000; >= 100 more: variant 1)
     int dialog = 0;   // DIAL record, or the own text's number
-    std::string own_text;
+    std::string own_text{};
 };
 
 struct ResolvedMessage {
