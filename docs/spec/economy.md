@@ -115,7 +115,7 @@ all five series are cleared; column 11 is overwritten the same day.
 | `0x13F8` | profit (retained) = KAPITAL − Stammkapital |
 | `6a1a:0x64CA` | tax due (fixed on 1 April, paid 1 June) |
 | `0x1A76 + 2·i` | shares held of company i (u16, 36 companies); `0x1ABE` = total shares held |
-| `0x16CE + 0x1A·i` | share price of company i (u16); `+2` = a second price field used for dividends (*guess*: reference price) |
+| `0x16CE + 0x1A·i` | share price of company i (u16); `+2` = last Saturday's price (`+2…+0x18` = prices of the last 12 Saturdays, [`city-and-market.md`](city-and-market.md) 4.1) |
 | `0x1B60 + 4·k`, `0x1BA0 + 4·k`, `0x1BE0 + 2·k` | loan slot k = 0…4: amount, due date, interest rate (section 9) |
 
 The README memory table (AKTIVA `0x1174`, VERBINDLICH `0x13B0`, KAPITAL `0x13F0`) shows column 11, i.e. April only.
@@ -284,7 +284,7 @@ month to day 24. Matches the manual's 0.1 %/month *(manual)*.
 
 ### 9.6 Dividends (1 July, 10:00) *(verified: oracle 300/300)*
 
-For each company i with held[i] > 0: rate r = clamp(((price − field2) mod 65536) / 20 + 18, 8, 28) (unsigned 16-bit
+For each company i with held[i] > 0 (field2 = last Saturday's price `+2`): rate r = clamp(((price − field2) mod 65536) / 20 + 18, 8, 28) (unsigned 16-bit
 difference: a price below field2 wraps to a huge value and gives the maximum 28); dividend = held × 50 × r / 100
 units. The sum is added to cash and `0x15E8`. Shares of the own company count like any other.
 
@@ -316,8 +316,8 @@ At sub-tick 0 of every hour (same tick as the hourly jobs):
    | 5 | — | — | — | 1,600,000,000 | 4 |
 
    A level > 5 (the 0x10/0x11 written by unpaid tax/loan) is clamped to 1…5 and decremented. A second machine with
-   level `DS:0x0FBE` follows `DS:0x16A8` (thresholds 200/500/1000/2000, message `48e8:0008(2, n)`; M7, *guess*:
-   population or company size).
+   level `DS:0x0FBE` follows `DS:0x16A8` (thresholds 200/500/1000/2000, message `48e8:0008(2, n)`) follows the **track length** `DS:0x16A8` computed by
+   `track_stats` `1bba:0452` ([`city-and-market.md`](city-and-market.md) 1.9).
 
 No other money-based loss exists; negative cash is impossible to keep for more than one hour.
 
@@ -370,7 +370,7 @@ In vanilla mode all of them are off.
 2. Cash cap clamp in `check_game_end` is dead code; win at 19 billion DM comes first (11).
 3. Bus-stop upkeep reads the size class from the station table (4).
 4. Vehicle valuation covers only slots 0…49 (6).
-5. Dividends: price below the second price field gives the maximum rate 28 (9.6).
+5. Dividends: price below last Saturday's price gives the maximum rate 28 (9.6).
 6. Loans dated 29 February are never repaid (9.4).
 7. Tax due is zeroed when a game is loaded outside April–May (8).
 8. Low-cash warning 0x36 unreachable (2).
@@ -384,7 +384,6 @@ In vanilla mode all of them are off.
 - Whether land and share sales produce any income booking (sales gains in the manual) — only subsidiary sales write
   `0x15DC`.
 - Which news ids set `0x253F`/`0x2547`; initial economy index and phase per map.
-- Second milestone machine (`0x16A8`) meaning.
 - DIP.DAT: exact music values; whether `0x0EE4` is Quick Menu and which value is "on".
 
 ## 16. Requested in-game checks (DOSBox, Windows Sandbox)

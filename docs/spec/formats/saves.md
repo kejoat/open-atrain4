@@ -142,9 +142,9 @@ found, meaning not yet.
 | `0x0004` | w | `DS:28D1` (lo), `DS:28D4` (hi) | open; **load writes it to `6a1a:A128` instead**, which nothing reads (4.4) |
 | `0x0006`–`0x0010` | w ×6 | `DS:0FAC/AE/B0/B2/B4/B6` | year, month, day, hour, sub-hour tick 0…311, weekday (0 = Monday) |
 | `0x0012` | w (byte) | `5c31:DE84` | economy phase 0…5 |
-| `0x0014` | w | `6a1a:61BE` | bit 0 = year-overflow flag; high byte enters the check value |
-| `0x0016` | w | `5c31:D728` | open; new game sets 0/2000/3000/2000/4000 for scenario 1/2/3/4/≥5 |
-| `0x0018` | w | `6a1a:61BC` | open; high byte enters the check value |
+| `0x0014` | w | `6a1a:61BE` | bit 0 = year-overflow flag; bits 1…15 = majority-holding flags of companies 0…15 (news 8); high byte enters the check value |
+| `0x0016` | w | `5c31:D728` | outside holder of A-IV shares (takeover loss when above half, [`../city-and-market.md`](../city-and-market.md) 4.5); new game sets 0/2000/3000/2000/4000 for scenario 1/2/3/4/≥5 |
+| `0x0018` | w | `6a1a:61BC` | majority-holding flags of companies 16…31; high byte enters the check value |
 | `0x001A` | w | `6a1a:4814` | open |
 | `0x001C`, `0x001E` | w | `DS:28D5`/`28D2`, `DS:28D3`/`28D0` (lo/hi) | open; load writes `6a1a:A12A`, `A12C` (unread) |
 | `0x0020`–`0x0033` | 20 bytes | `DS:1648…165B` | map/company name, 16 characters space- or NUL-padded + 4 bytes (0 in all maps) |
