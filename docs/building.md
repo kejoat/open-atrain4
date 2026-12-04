@@ -30,6 +30,7 @@ Requirements (Debian/Ubuntu):
 sudo apt install -y build-essential gcc g++ clang clang-tidy clang-format cmake ninja-build git curl zip unzip tar pkg-config autoconf autoconf-archive automake libtool python3
 # window systems and devices for SDL3 (vcpkg's X11/Wayland ports use the system libraries; ADR 0015)
 sudo apt install -y libx11-dev libxext-dev libxcursor-dev libxi-dev libxfixes-dev libxrandr-dev libxrender-dev libxtst-dev libwayland-dev libxkbcommon-dev libegl-dev libgl-dev libudev-dev
+sudo apt install -y libltdl-dev libtool-bin gettext autopoint gperf bison flex python3-venv
 ```
 
 ```bash
