@@ -7,7 +7,9 @@ Behaviour description in our own words (clean-room rule, ADR 0009). Source: stat
 year 1, 10:00) and Unicorn runs of the original routines on that snapshot (`original/tools/oracle/`), 2026-12-04.
 
 Markers: *(code)* read from the instructions, very likely right; *(verified: oracle)* the original routine was run in
-the Unicorn emulator and matched the rule every time (count given); *(manual)* from
+the Unicorn emulator and matched the rule every time (count given); *(verified: lock-step)* the rule is part of the
+tick-by-tick comparison of section 4.9 (original `vehicle_step` against a model of this text, every byte of AT, AS,
+SB, MR, DR, DC and the bookings after every tick); *(manual)* from
 [`manual-rules.md`](manual-rules.md); *(hypothesis)* interpretation. Nothing here was checked by playing in DOSBox
 yet (see *Requested in-game checks*).
 
@@ -133,8 +135,10 @@ The level byte of a car holds the level in bits 0–3 and a **slope sub-step** a
 - Trains (slots < 30 and > 49) at a junction: `AP` record for the cell key (x, y, level) (`1f6e:0c26`); choice bit =
   bit (slot % 8) of byte `3 + slot/8` (`1f6e:0cfe`); no record → no choice. Bit = 1: new direction = r + 1 if the
   junction sprite t < 0x58, else r − 1 (mod 8); bit 0 or no record: r.
-- Buses (slots 30…49): `PB` record (`1f6e:0c92`); field = (byte `3 + slot − 30` >> ((r/2)·2)) & 3 (`1f6e:0d58`), i.e.
-  one 2-bit field per pair of incoming directions. 1 → r + 2, 2 → r − 2, else r (mod 8). Then the road check
+- Buses (slots 30…49): `PB` record (`1f6e:0c92`); field = (byte `3 + slot − 30` >> (((r & 7)/2)·2)) & 3
+  (`1f6e:0d58`): the shift comes from the junction's **outgoing** default direction r & 7 (the `route_next` result),
+  not from the incoming direction d *(code: the follower passes r & 7)*, i.e. one 2-bit field per pair of default
+  directions. 1 → r + 2, 2 → r − 2, else r (mod 8). Then the road check
   (3.6) is applied to that direction, then to r, r + 2, r − 2 in this order; the first passing direction wins; if none
   passes, r is used.
 - Default (all maps): every choice 0 = "the most direct line" *(manual)*. Setters: `1f6e:0d9e`, `0e74`, `0f3c`,
@@ -146,12 +150,27 @@ Cell (x', y') = neighbour(d). Pass if the piece at (x', y', level) has kind 6, 7
 `MH(x', y')` bits 6–7 = 0; or, if level > 0 and the piece there is none of these, the piece at level − 1 has kind 8
 and `MH` bits 6–7 = 3 (descending slope). In addition `route_next(class, that piece, d)` must not be −1.
 
+### 3.6a Track setter and catalogue `set_piece(x, y, L, t)` (`1f6e:037e`) *(code; verified: lock-step)*
+
+Used by crossings (3.7), material stock (5.3) and all construction tools. The DR catalogue has 1,024 entries of 12
+bytes (one per level), the DC counts of track entries are the u16 at `5c31:0x4146 + 2e` (DC entries 512…1535):
+
+1. x or y outside 0…127 → −2, nothing changes. e = MR entry of the cell; list = copy of DR row e; if list[L] = t
+   already → return e (no change).
+2. list[L] = t. **Search** the lowest e' in 0…1023 with (e' = 0 or count[e'] ≠ 0) whose row equals list → reuse it.
+3. Not found: the lowest e' ≥ 1 with count[e'] = 0 is the **free entry**; none (e' would be 1024) → −1, nothing
+   changes. The free entry is chosen *before* the old entry is released, so a row freed by this call is not reused by
+   it.
+4. count[e] −= 1 (no guard); if it is now < 1 (signed): the whole row e is filled with **0xFE** and count[e] = 0 – also
+   for e = 0.
+5. New row (step 3): list is copied into row e'. count[e'] += 1; the cell's MR entry bits (0…9) = e' (`1f6e:05a6`).
+
 ### 3.7 Level crossings *(code)*
 
 - Closing: before moving, rail vehicles of models 1…30 and 33…42 (not monorails, not buses) look up to 4 cells ahead
   with the path follower in look-ahead mode (4.3, mode 1). Whenever the next cell's piece is 0x85 or 0x87 (open
   crossing), that cell's piece is replaced by `0x88 + (t & 3)` (0x89 / 0x8B, closed) through the track setter
-  `1f6e:037e` (catalogue change, DC counts change), and the cell is redrawn. The look-ahead continues while the
+  `1f6e:037e` (3.6a), and the cell is redrawn. The look-ahead continues while the
   follower returns 0 or "crossing" and stops at any other result.
 - Opening: after a successful move, for the same vehicle classes, if the cell **vacated by the last car** holds a
   kind-13 piece, it becomes `0x84 + (t & 3)` (0x85 / 0x87).
@@ -242,7 +261,12 @@ tunnel and road bridge *(code)*. Track construction therefore books like a vehic
   level (window offset `5c31:0326`, level `DS:0x0ED4 + offset` (verified, see [`city-and-market.md`](city-and-market.md))) is < 3 and the sprite is 0xFF, or L > 2 and the sprite is 0x36 (soil), or its class (`2142:09b2`: sprite
   0…6 → 1, 0xB3 → 2, 0xBC → 3, 0xBD → 4, 0xFF → 5, 0x36 → 6, else 0; flag 2: from the track piece instead) is 0, or
   class 5 above a building whose storeys reach L; flag 1 / 4 also refuse an occupied / empty track entry. Result =
-  0 if any cell is unbuildable, else 1 + Σ p(x, y).
+  0 if any cell is unbuildable, else 1 + Σ p(x, y). Details *(code: `2142:079e`)*: **w** = cells per row, walked in
+  direction 5 from the row start; **h** = rows, each row start one step in direction 3 from the previous one (from
+  (x, y)). "Storeys reach L": the class is 5, the cell's ground level g (`31c9:0008`) is < L, and either flag 0x100
+  is set or the DB sprite at (x, y, g) is a building sprite 0x96…0xA7 with L ≤ g + 1 + s, s = MA[y·128 + x] bits 4–6
+  (the building's storey count, maps.md MA). The corner test uses the four corner heights (& 0x3F) of `31c9:0008`.
+  The sum runs over all cells even after a refusal.
 - `land_price(x, y, w, h)` (`2142:0b6c`, 800/800): over the (w+1) × (h+1) cells, i.e. `land_price(x, y, a, b)` walks a + 1 rows of b + 1 cells (direction 5 inner, 3 outer) (verified, see [`city-and-market.md`](city-and-market.md))
   Σ p(x, y) for cells whose ground-level sprite is **not 1** (own/cleared land); the scan stops once the sum
   exceeds 3; result = min(sum, 3) × 100 units.
@@ -310,10 +334,10 @@ cost)` (subsidiaries). Affordability first (`cash_check_afford`, message 0x0C). 
 | `0x1C` | state: 1 = bought or removed from the map, 2 = placed/running, 3 = stopping (< 7 turns), 4 = stopping (≥ 7 turns), 6 = blocked; 0 for the Super Project trains until their first stop |
 | `0x1D` | speed delay (from `DS:0x007A[model]`) |
 | `0x1E` | speed countdown |
-| `0x1F…0x22` | today's income / cost counters (u16, [`economy.md`](economy.md) 4) |
+| `0x1F…0x22` | today's income (`0x1F/0x20`) and cost (`0x21/0x22`) counters, u16 **big-endian** (high byte first, `408a:0abc` / `408a:0b10`), wrapping at 16 bits, cleared at 0:00 ([`economy.md`](economy.md) 4) *(verified: lock-step)* |
 | `0x23`, `0x24` | month mask: no update in month m if bit m−1 of the u16 is set (SPECIAL schedule) |
 | `0x25`, `0x26` | schedule-diagram link (UI only): `0x26` = id of an entry of the 6-byte table `5c31:DDBE` (0xFF = none; set to 0xFF at placement), `0x25` = that entry's byte 5; written by the schedule windows (`36bd:301a`, `36bd:3666`, `3a59:0748`), read only by the diagram code (`3a59:0402`, `34c3:1744`); `vehicle_step` never reads them *(code)* |
-| `0x27…0x2B` | car sprite codes (drawn as sprite 0x140 + code, maps.md) |
+| `0x27…0x2B` | car sprite codes (drawn as sprite 0x140 + code, maps.md); only the first n are defined (4.4 step 4) |
 | `0x2C` | current station index (AS or SB) |
 | `0x2D` | running-cost turn counter 0…9 |
 | `0x2E…0x3F` | name: at purchase the template at far pointer `DS:0x0306` (German build: `ZUG   00`) with (slot+1)/10 and (slot+1)%10 added to characters 6 and 7; buses `BUS nn`; map files may hold other names (Berlin: `TRAIN 1`) |
@@ -347,13 +371,16 @@ mode 1 = look-ahead. Returns 0 (moved; outputs updated), −1 dead end, −2 dra
 
 1. `t0` = piece at (x, y, L), `k0` = its kind; slope step `s0` (3.4) if k0 is 4 or 8.
 2. **Portal:** if k0 = −1 and flag bit 3 is clear: do not move; return −2 if the last car stands on the head's cell
-   (x, y and level byte equal), else 0 (the train shrinks into the portal one car per move).
+   (x, y and level byte equal), else 0 (the train shrinks into the portal one car per move). The comparison uses car 0
+   of the AT record, not the input cell; in look-ahead mode the two can differ, the outputs are not written then.
 3. (x', y') = neighbour(d). Slope handling: if k0 is a slope, s0 > 0 and a = 4 → a = 0, L += 1 (top reached).
    Otherwise: if the piece at (x', y', L) has kind 0, L > 0, `MH(x', y')` bits 6–7 = 3 and the piece at
    (x', y', L−1) is a slope → a = 4, L −= 1 and skip step 4's adjustment; else if k0 and the next kind are both
    slopes with different step signs → return −1.
-4. `t1` = piece at (x', y', L), `k1` its kind. Unless skipped: if k1 is a slope: a += its step; a < 1 → a = 4, L −= 1;
-   a > 4 → a = 1, L += 1; otherwise (flat): if a > 1 then L += 1; a = 0. Clamp L to 0…11.
+4. `t1` = piece at (x', y', L), `k1` its kind, read with the level **after** step 3 and **before** the adjustment
+   below; t1/k1 are not re-read afterwards (steps 5–7 use them). Unless skipped: if k1 is a slope: a += its step;
+   a < 1 → a = 4, L −= 1; a > 4 → a = 1, L += 1; otherwise (flat): if a > 1 then L += 1; a = 0. Clamp L to 0…11.
+   The collision test (step 6) and the outputs use this **final** L *(code; verified: lock-step, slopes on Paris)*.
 5. k1 = −1 → move there unchecked (return 0). k1 < 1 → return −1.
 6. Mode 0: a bus (slot 30…49) facing t1 in 0x88…0x8B → −3. Collision: v = first slot 0…51 (active, any car
    j < n with that x, y and level nibble) at (x', y', L) (`1f6e:0b88`); if v exists: −3 if this vehicle's state is 6
@@ -388,19 +415,27 @@ On r = 0 or −2:
    - Freight models 33…42: j' = j (after a reversal, flag bit 4: n − 1 − j); for j' ≠ 0 the high nibble becomes 3 if
      j' ≤ load else 2 (loaded / empty wagon). 0xFF → 0.
    When a car's level byte has a sub-step, code = (code & 0xF0) + (piece − base) + 12 with base 0x70 for slots < 30,
-   else 0x74 (quirk for slots 50/51, but their class-3 tables never enter slopes). These codes are stored in AT and
-   drawn (maps.md).
+   else 0x74 (quirk for slots 50/51, but their class-3 tables never enter slopes); this fix-up is applied after the
+   0xFF → 0 step, so also when `route_next` gave −1 (code 0). These codes are stored in AT and drawn (maps.md).
+   Only cars j < n are computed: the move stores all five bytes `0x27…0x2B`, those of cars j ≥ n from uninitialised
+   stack words (undefined, never drawn; a remake may store anything there, comparisons must skip them)
+   *(code; verified: lock-step)*.
 5. Crossing reopening on the vacated cell (3.7); redraw (`152e:2c94`, UI only).
 
 **Reversal** `reverse(slot)` (`1177:30e4`): the n car positions and the n+1 directions d[0…n] are reversed in order,
-then all six d[0…5] += 4 (mod 8), flag bit 4 toggles, sprite codes are recomputed *(code)*.
+then all six d[0…5] += 4 (mod 8), flag bit 4 toggles, and the sprite codes of cars j < n are recomputed with the
+rule of step 4 **but** with the car's whole level byte as the level (sub-step bits not masked) and **without** the
+slope fix-up: a car standing on a slope cell (sub-step ≠ 0) asks for a level ≥ 16, gets no piece (0xFF) and code 0
+*(code; verified: lock-step – Paris, a train reversing on a slope, codes 0 0 0 0)*. The next move recomputes them
+normally.
 
 ### 4.5 Map-edge portals (sprite 0x08) *(code)*
 
 A train heading into a portal drains into it (4.3 step 2). When the last car is in, r = −2:
 
-- reverse; if flag bit 5 is clear: passengers P = demand(head cell) × `DS:0x1674` × 2 + capacity[model] (16-bit),
-  capped at capacity × n × 2 and at 2,500; load = P / 10. If bit 5 is set: load = 0 if it was non-zero, else n − 1
+- reverse; if flag bit 5 is clear: passengers P = demand(head cell) × `DS:0x1674` × 2 + capacity[model], kept in
+  16 bits and treated as **unsigned** in both caps (capacity × n × 2, then 2,500) and in the division
+  *(code: JNC/JBE/DIV)*; load = P / 10. A negative sum therefore wraps to ≥ 32,768 and gives a full train. If bit 5 is set: load = 0 if it was non-zero, else n − 1
   (material bought outside the map: freight trains leave loaded and come back empty or the other way round).
 - `0x1A/0x1B` = head cell; countdown = 128 / (`DS:0x1674` + 1) + 127 (byte; Berlin: `0x1674` = 4 → 152 turns
   ≈ 25 h 20 min); set flag bit 3 (no boarding while waiting; the next move clears it).
@@ -427,9 +462,14 @@ bigger city sends more passengers through the portals and shortens the wait (0: 
     sub-tick / 52; w = D − N if N < D, else D − N + 144 (wait until that time, next day if passed) *(manual agrees)*;
   - h = 14 (default `0xEE` in all maps): w = 6 = **one hour** *(manual: default one-hour stop)*;
   - h = 12 or 13: w is never assigned (the local of `1f6e:1118` / `1f6e:12da` is set only for h < 12, 14 and 15),
-    so the stop length is whatever an earlier call left in that stack slot *(code, confirmed in the raw listing;
-    quirk)*. No UI path that writes these values is known; the remake should treat 12/13 as a deviation case (e.g.
-    one hour) and log it.
+    so the stop length is the word an earlier call left in that stack slot. For trains this is deterministic
+    *(verified: oracle, Berlin slot 0, both nibbles, all 10 values of the running-cost counter)*: the slot holds the
+    follower's final sub-step a of the new head (step 4 of 4.3), i.e. **w = 0 on flat track** – the train arrives
+    (unloading, revenue, TURN, look-ahead as usual), state 3, countdown 0, leaves on its next turn and **boards
+    nobody**; but if the same arrival move booked the 10-move running cost (4.4 step 1), the slot holds a leftover
+    of that booking call and the emulator gave **w = 231** (state 4, countdown 231 turns ≈ 38.5 h). Buses
+    (`1f6e:12da`, other frame) were not tested. No UI path that writes 12/13 is known; vanilla mode should reproduce
+    w = 0 (and 231 in the booking case); anything else is a listed deviation.
 - On a stop: d = min(24, (|x_last − x_s| + |y_last − y_s|) / 4) with (x_s, y_s) = station anchor (AS/SB bytes 0, 1)
   and (x_last, y_last) = AT `0x1A/0x1B`; **distance factor** f = `DS:0x4B04[d]` / 5 (table 1, 20, 30, …, 255;
   f = 0, 4, 6, …, 51); AT `0x1A/0x1B` = anchor; state = 3 if w < 7 else 4; countdown = w; `0x2C` = station index.
@@ -453,32 +493,51 @@ load = 0
 **Freight models (33…42) instead:** cell c = neighbour(station anchor, `AS+3 & 7`). If load = 0: take up to n − 1
 units from the stock around c (5.3): load = (n − 1) − not_taken. Else: deliver load units around c:
 load = not_delivered. If load rose by Δ: `vehicle_book_expense(0, (2Δ)/4)`. If it fell by Δ: income category 0 =
-`((u16(fare × Δ) × f) mod 65536) / 150 >> 2` (two u16 MULs – quirk). Then `stat(10) += Δ`, `stat(4) += Δ`;
-`stat(8) += 0`.
+`((u16(fare × Δ) × f) mod 65536) / 150 >> 2` (two u16 MULs – quirk). Then, only if the load changed,
+`stat(10) += Δ`, `stat(4) += Δ`; and on **every** freight stop `stat(8) += 0` – not a no-op once the value is
+≥ 32,768 (see *Station statistics*) *(verified: lock-step, London)*. The stock call passes the cell next to the
+anchor and, as level, the head's level byte after the move (normally the station level) *(code: `4390:0b9b…0c01`)*.
 
 **Departure look-ahead** (trains/monorails only, when no TURN): from the head, step 2 cells ahead for n = 2, 1 cell
-for n = 3 or 4, none for n = 1 or 5, then `follow(…, mode 1)`; −1 → reverse at the station (terminus).
+for n = 3 or 4, none for n = 1 or 5, then `follow(…, mode 1)`; −1 → reverse at the station (terminus). The steps
+are plain geometric `neighbour` steps (3.2) along the head direction d[0], **not** follower steps: no track, slope,
+junction or level handling, the level byte stays the head's *(code: `1e54:0466` at `4390:0ea2/0ec9`; verified:
+lock-step)*.
 
 **Boarding** happens later, on the turn the countdown reaches 3 (so stops shorter than 4 turns load nobody, and the
 map-edge wait loads nothing), for non-freight vehicles without flag bit 3:
 
 ```
-D = demand(head x, head y)                     (5.1; buses: D >> 1)
-f = 12 if station.last_hour == 0 else clamp(u16(hour − station.last_hour), 2, 12)
-P = u16(f × D) / 12 ; station.last_hour = hour
+D = u16(demand(head x, head y))               (5.1; buses: D = D >> 1, a logical shift of the u16)
+f = 12 if station.last_hour == 0 else clamp(u16(hour − station.last_hour), 2, 12)    (unsigned compares)
+P = u16(f × D) / 12 (unsigned) ; station.last_hour = hour
 P = min(P, capacity[model] × n × 2, 2500)
 load = P / 10
 vehicle_book_expense(0, (2·(load / 10)) / 4)   # also for buses: category 0 (quirk)
 stat(station, 6) += load
 ```
 
-*(verified: oracle, 154 boardings)*. `station.last_hour` = AS/SB byte `0x21` (cleared for all stations every day at
+*(verified: oracle, 154 boardings)*. The bus halving is `SHR` on the unsigned word *(code: `4390:022f`)*: for a
+negative demand it gives 0x4000…0x7FFF, not a small negative number (an arithmetic shift would differ).
+`station.last_hour` = AS/SB byte `0x21` (cleared for all stations every day at
 0:00, so the first train of the day sees f = 12; also stays "0" when a train boards at hour 0 – quirk). A sound is
 played when the station is visible (`4390:13b4`, `4820:02fa`; UI only).
 
-**Station statistics** `stat(s, k) += v` (`4390:000c`): big-endian u16 at AS/SB offset k (4, 6, 8, 10), saturating at
-30,000; trains use AS, buses SB. Day 1 at 0:00 clears offsets 6…0xB of every record (`sim_daily` `408a:0120`);
-offset 4/5 is not cleared there. Meaning *(code: readers)*:
+**Station statistics** `stat(s, k) += v` (`4390:000c`): big-endian u16 at AS/SB offset k (4, 6, 8, 10); the table is
+chosen by the **model** (bus models 43…52 → SB, all others → AS). The update is 16-bit with a **signed** cap
+*(code; verified: lock-step, London day 14)*:
+
+```
+s = u16(stored + v)
+if 30,000 < s < 32,768: s = 30,000          (the cap only works while s stays a positive i16)
+if s >= 32,768:  high byte = high byte of u16(s + 255), low byte = low byte of s     (signed /256 and %256)
+else:            high byte = s >> 8,                    low byte = s & 0xFF
+```
+
+So a sum that jumps past 32,767 (e.g. revenue 29,000 + 4,096) is **not** capped, and while the value is ≥ 32,768
+every update – even `+= 0` – adds 1 to the high byte when the low byte is not 0 (0x8148 is stored as 0x8248); the
+value keeps growing until it wraps past 65,535. Day 1 at 0:00 clears offsets 6…0xB of every record (`sim_daily`
+`408a:0120`); offset 4/5 is not cleared there. Meaning *(code: readers)*:
 
 | k | Added by | Read by |
 |---|---|---|
@@ -492,7 +551,12 @@ The window's "this month" figures therefore count since the 1st of the month (cl
 ### 4.7 Blocked vehicles *(code)*
 
 r ∉ {0, −1, −2} (−3, −4): if the hour is 8, news event 3 is raised (`4d31:0852(3)`, a modal message; event 3 draws
-no random number in `4d31:06ac`); state = 6. For −4 (and not −3): if the head cell is visible on screen and the
+no random number in `4d31:06ac`); state = 6. The call is made on **every** blocked turn during hour 8, but the news
+routine shows event 3 only while its "shown" mark (bit 7 of `DS:0x5605 + 3`) is clear: showing it sets the mark and
+its countdown `DS:0x5731 + 3` = `DS:0x556F[3]` (= 1 in the German build); the weekly countdown `4d31:1318` (Monday
+0:00, [`city-and-market.md`](city-and-market.md) 6.4) runs it down and `4d31:04c8` clears the mark. So the message
+appears **at most once per week** (the first blocked turn in an 8 o'clock hour, then not again before the next
+Monday 0:00) *(code)*. The remake should raise the event once and suppress repeats the same way. For −4 (and not −3): if the head cell is visible on screen and the
 countdown is 0, `DS:0x0E02` = 3 (*hypothesis*: crash/jam sound or animation flag, UI). The vehicle retries on its
 next turn. No money is booked.
 
@@ -517,6 +581,22 @@ hours, day types and economy indices – 3,000/3,000; (2) the original `vehicle_
 predicted by sections 4.4 and 4.6 (running cost, boarding cost, arrival revenue) and every boarded load matched
 (152 arrivals, 154 boardings, 2,378 moves). The clock was advanced by the script without the hourly jobs, so
 city-driven inputs stayed constant.
+
+**Lock-step (2026-12-05)**, harness `local/tmp/m6-lockstep/`: the original `vehicle_step` in Unicorn is clocked
+exactly like the remake's `sim run --map` (start 1 April year 1, 0:00, first slot = AV `0x0002`, one slot per tick,
+day types, the 0:00 clearing of `0x21`/`0x1F…0x22`, economy index from the remake's own drift log; city blocks
+rebuilt with the original `1bba:0182` – identical to the remake's rebuild on all tested maps, which also confirms
+that blocks at the map's top/left edge simply skip negative coordinates and stop at 127) on the map files written
+into the snapshot memory. Two comparisons: (1) the remake binary's trace events (arrivals with distance factor and
+revenue, boardings with demand and f, stop lengths, portals, blocked turns, track-piece changes, all bookings per
+hour) against the original: **identical** for 30 game days on all seven shipped maps with vehicles (Berlin, Göteborg,
+Seattle, Wien, Paris, London, Washington – incl. freight, portals, slopes, a bus,
+blocked trains; about 19,400 events and 66,700 moves) and for 6 days from the Berlin 10:00 snapshot; (2) a byte model of this text (`remake_model.py`)
+against the original after **every tick**: AT, AS, SB, MR, DR, DC and the four booking sums identical for the same
+30 days × 7 maps once the rules marked *(verified: lock-step)* in 3.6a, 4.1, 4.4 and 4.6 were applied (big-endian
+day counters, 0xFE catalogue fill, reversal sprite codes, signed statistics cap, freight `stat(8) += 0`). Not covered
+by these maps: PB choices at road junctions, bus stops, news at 8:00, monorails, Super Project trains, stock on two
+levels.
 
 Follow-up (same day): `local/tmp/m6-transport/oracle_build.py` – `land_class_price` 2,000/2,000, track step/land
 cost `454e:25ec` 1,494/1,494 (cell helper replaced by a data-driven stub), drag price `454e:22f8` 1,500/1,500 (all
@@ -553,11 +633,18 @@ factor f (hours since the last boarding at that station, 2…12) *(code)*.
 - Parameters: mode 1 = take (load), 0 = deliver; search radius 18; a square spiral around the start cell: ring length
   1, 2, …, 18, two legs per ring in directions 1, 3, 5, 7 (starting with 1), stepping before each test (the start
   cell itself is not tested); at each cell up to min(remaining, 4) units are moved; stops when nothing remains.
-- Per cell (`1b60:0438`): only cells inside the map whose DB sprite at the level is 1 (yard; delivery) or 1 or 0xB
-  (take). The stock is the DR piece: 0xFF = 0, 0xFB…0xFE = 1…4 units; delivering raises it up to 0xFE, taking lowers
-  it to 0xFF. A change rewrites the track entry (`1f6e:037e`, catalogue/DC change) and redraws. `03aa` tries the
-  given level and the one above for levels < 3, else the cell's ground level and then level 2 *(code; level rule
-  partly open)*.
+- Per spiral cell the quota is q = min(remaining, 4); `1b60:03aa` offers q to **two levels in turn**: L then L + 1
+  when L < 3, else the cell's ground level g (`31c9:0008`, min corner / 4 as maps.md) then level 2. The second level
+  gets whatever the first left of q (if anything); a level that does not qualify leaves q untouched, it does **not**
+  stop the cell. remaining −= what both levels moved *(code: `1b60:02ec`, `03aa`, `0438`)*.
+- Per level (`1b60:0438`): nothing happens (q returned) outside the map, for q outside 1…4, or when the DB sprite at
+  that level is not 1 (deliver) / not 1 or 0xB (take). The stock is the DR piece: 0xFF = 0, 0xFB…0xFE = 1…4 units.
+  Deliver: if the piece is 0xFF or a stock piece, new = (0xFA if 0xFF else piece) + q, overflow above 0xFE stays in
+  q; another piece (track) leaves q. Take: only on a stock piece, new = piece − q, below 0xFB → 0xFF with the shortfall
+  left in q. A change rewrites the track entry (`1f6e:037e`), redraws and (sound flag) plays a sound when visible. A
+  negative q is a dry run (same result, nothing written; not used by vehicles).
+- The lock-step runs (4.9) cover 518 freight stops on five maps but no cell where both levels matter; that part is
+  *(code)* only.
 - Producers: subsidiaries (`1b60:0046`, M7) put stock next to factories (sprites 0x38 / 0x3B: up to 4 units,
   costs `book_expense(2, 2)` / `(2, 25)`, income `book_income(2, 25 × placed)`); construction consumes it (M7).
 
@@ -668,7 +755,8 @@ All `vehicle_book_*` calls also add to the vehicle's u16 daily counters and satu
 ## 8. Quirks to reproduce in vanilla mode
 
 1. Station track test shifts by j % 4 instead of 2·(j % 4) (4.6).
-2. Schedule nibbles 12/13 give an undefined stop length (4.6).
+2. Schedule nibbles 12/13 leave the stop length to a stale stack word: 0 on flat track, 231 when the arrival move
+   also booked running cost (trains, 4.6).
 3. Super Project slots 50/51: TURN bit from the SB table, schedule nibbles/PM bits outside their AS record (index
    ≥ 32), slope sprite base 0x74.
 4. Train station revenue statistic counts 4 × the booked income.
@@ -683,6 +771,14 @@ All `vehicle_book_*` calls also add to the vehicle's u16 daily counters and satu
     125,000 units per drag plus land, whatever the length (3.8.2).
 13. Track drag price: the step count is an i16 product before the level factor (overflow possible on very long
     tunnels); land is scaled by the same level factor (3.8.2).
+14. Vehicle day counters `0x1F…0x22` are big-endian (4.1).
+15. Reversal recomputes sprite codes with the unmasked level byte: cars on slope cells get code 0 (4.4).
+16. Station statistics: signed 16-bit cap, so sums past 32,767 escape the 30,000 cap and then creep (+1 in the high
+    byte per update, also for the freight `+= 0`) (4.6).
+17. The catalogue setter fills a freed DR row with 0xFE and may free entry 0 (3.6a).
+18. Bus boarding halves the demand with a logical shift of the u16 (negative demand → large value); portal loads
+    compare unsigned (negative demand → full train) (4.5, 4.6).
+19. News 3 (blocked at 8:00) at most once per week (4.7).
 
 ## 9. RNG and determinism (for bit-exact runs)
 
@@ -694,6 +790,14 @@ All `vehicle_book_*` calls also add to the vehicle's u16 daily counters and satu
   *(code, rng.md)*; the track, slope, station-expansion, vehicle and Super Project handlers do not. Note: the counter
   lies at **`6a1a:762C`** (ES from `DS:0x6454` / `DS:0x6160`, both 6a1a in the snapshot), not in DGROUP as rng.md
   and labels.csv say.
+- Undefined values the original stores: sprite codes of cars j ≥ n (4.4) and the stop length of nibbles 12/13 in
+  untested frames (buses). The piece lookup `1f6e:0536` checks only level > 11 (→ 0xFF), not x/y or a negative level:
+  an off-map cell reads another cell's MR entry (x = 128 is the next row's x = 0) or memory outside MR. Vehicles reach
+  off-map cells only in look-aheads near portals; none of the lock-step runs did. A remake returning "no piece" there
+  is a (documented) deviation.
+- Start state: comparisons must start both sides from the same state. The first Berlin figures (remake 151 arrivals /
+  151 boardings / 2,523 moves from the map file at 0:00, emulator 152 / 154 / 2,378 from the 10:00 snapshot) differed
+  only for that reason; from the map file both give 151 / 151 / 2,523, from the snapshot both 152 / 154 / 2,505 (4.9).
 - Determinism risks: the order of slots (one per tick, fixed), the 0:00 resets before the vehicle step, modal news
   windows (event 3 at 8:00) that stop the tick until dismissed, and UI-only branches (visibility tests) which must
   not change state (they only play sounds or set `DS:0x0E02`).
@@ -705,7 +809,9 @@ All `vehicle_book_*` calls also add to the vehicle's u16 daily counters and satu
 - Station building `3c1f:0000` (validity, booking) and the map rebuild of a stage `3c1f:15ae`; `2142:135e`.
 - Super Project build step `5051:0ede`: exact pieces and the blocking tests; meaning of `DS:0x5830/0x5832`.
 - `1f6e:0b48` (bridge/monorail height test) and `1f6e:1a4e` (station platform lookup) in detail.
-- Slope edge cases (levels < 3 / tunnels) in the follower and in the freight level rule.
+- Slope edge cases (levels < 3 / tunnels) in the follower: decoded (4.3) but not exercised by the lock-step maps.
+- Lock-step gaps (4.9): PB choices at road junctions, bus stops (incl. nibbles 12/13 in `1f6e:12da`), news 3,
+  monorails, Super Project trains, stock on two levels – need a save that contains them.
 
 ## 11. Requested in-game checks (DOSBox)
 
