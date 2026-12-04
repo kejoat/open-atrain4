@@ -81,7 +81,7 @@ look the same at any hour. Index 1 changes between banks (blinking/highlight col
 
 | Screen | Palette | Where |
 |---|---|---|
-| start/title (`OVER0n.256`, the cardboard logo) | `PLTI.COL` bank 3, set directly at start (`113c:00ae`); later shown with a fade to it (`1177:1b0e`) | renders correctly |
+| start/title (`OVER0n.256`, the cardboard logo) | `PLTI.COL` bank 3, set directly at start (`113c:00ae`); later shown with a fade to it (`1177:1b0e`) | *verified*: all 307,200 pixels of a raw DOSBox capture of the title screen with the system menu are colours of this bank |
 | stock exchange (`STOCK.256`) | `PLTJ.COL` bank 2, fade-in at speed 20 (`518d:0278`) | renders correctly; other PLTJ banks give noise |
 | picture show (`2767:08ae`, `RE_*`/`NEWS*` pictures, FLC animations) | loads `PLTJ.COL` (unless `DS:0x16B8` ≠ 0), fades to bank 3 (speed 1), shows the picture; for a `.256` picture the `.PAL` file of the same name is written to the DAC (8-bit, via `2962:000a`); afterwards: black, then the season palette (`1177:259a`) and the hourly bank again (`1177:1f9a`) | not yet checked |
 | advisor portraits `F*.256`, menus | the current map palette | portraits look right with `PLT1.COL` bank 3 |
@@ -90,4 +90,5 @@ look the same at any hour. Index 1 changes between banks (blinking/highlight col
 
 - Palettes of the remaining screens (`AN1000`, `ONLINE`, the `F*` portraits at night) and palette cycling, if any.
 - Index 1 and 254: probably blink colour and transparent colour of the UI pictures.
-- Check every row of this file against raw DOSBox captures (M2.9).
+- Check the remaining rows against raw DOSBox captures (M2.9). DOSBox Staging widens the 6-bit DAC values to 8 bit
+  as `round(v × 255 / 63)`; comparisons must use the same conversion.

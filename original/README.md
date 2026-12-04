@@ -277,7 +277,16 @@ all zero so far) and the game writes them in this order. A map is a save at its 
   `docs/spec/formats/sprites.md`.
 - Fonts: `ASC16L/S.M16` 128 glyphs 8×16 stored as 16-px-wide pairs (row r of glyph g at (g÷2)·32 + 2r + g mod 2),
   `ASC08L/S.M08` 68 glyphs 8×8 sequential; glyph = code − 0x20; lower-case codes hold Ä Ö Ü ß ¿ ¡ etc. Spec:
-  `docs/spec/formats/fonts.md`. `A4.FMT` text formats (not decoded yet).
+  `docs/spec/formats/fonts.md`.
+- `A4.FMT` = window layout script: 96 records `@NNN,WWW,HHH,` + lines `TYPE,fields,` (always 3-digit numbers,
+  window-relative pixels; window id = position 0..95). Types: `A B C b c` buttons, `D E d e` boxes, `I J` strips,
+  `L l` rectangles by corners, `M` hit box, `P` sprite, `0 1 5 6 7` texts, `3 4` pictograms. Texts end at a comma.
+- `DIALH/DIALF.TXT` = 210 messages × 82 bytes (2 digits + text + NUL + padding + CRLF); German build always uses
+  `DIALH` (`NAME.DAT` = `masculin` sets `DS:0x2985`). `PNAME.TXT` = 37 speakers × 36 bytes (portrait number + title).
+  Voice clip of a message: `1%02i%i.CD` (*hypothesis* for the pairing). Message box `403b:00e6`, wrap at 32 chars.
+- Text encoding: upper case only; `f`/`g`/`h` = Ä/Ö/Ü, `SS` for ß; other lower-case letters and bytes ≥ 0x80 are
+  pictograms; no placeholders (only some EXE strings use `%s`/`%ld`). `BRAND.DAT` = 36 brand names × 9 bytes;
+  `HENKOU.DAT`, `ENDING.DAT` binary tables. Spec: `docs/spec/formats/texts.md`.
 
 ### Main loop, tick and random numbers (static analysis 2026-12-04, *hypothesis* until tested in DOSBox)
 

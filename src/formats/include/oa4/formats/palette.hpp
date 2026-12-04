@@ -25,11 +25,11 @@ struct Palette {
     friend bool operator==(const Palette&, const Palette&) = default;
 };
 
-// Widens a 6-bit VGA DAC value (0..63) to 8 bits as (v << 2) | (v >> 4): 0 stays 0 and 63 becomes exactly 255.
-// (Plain v << 2 would top out at 252; the bit trick stays within 1 of the exact v * 255 / 63.) The original's own
-// display uses the 6-bit values directly on the VGA DAC, so this is only our choice for 8-bit output.
+// Widens a 6-bit VGA DAC value (0..63) to 8 bits as round(v * 255 / 63). This is the conversion DOSBox Staging uses:
+// every pixel of a raw capture of the title screen matches PLTI.COL bank 3 with it (the bit trick
+// (v << 2) | (v >> 4) differs by 1 for some values), so pixel comparisons against captures stay exact.
 [[nodiscard]] constexpr std::uint8_t expand_6bit(std::uint8_t v) noexcept {
-    return static_cast<std::uint8_t>((v << 2U) | (v >> 4U));
+    return static_cast<std::uint8_t>((v * 255U + 31U) / 63U);
 }
 
 // Palette from 768 raw 6-bit DAC bytes (r, g, b per entry, values 0..63). `what` names the data in error messages

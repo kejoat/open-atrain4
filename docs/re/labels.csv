@@ -84,3 +84,15 @@ address,name,comment
 152e:2066,map_cell_draw,image 0x07346; draws one map sprite incl. animation frames and the half-size view
 152e:2728,sprite_shrink_half,image 0x07A08; builds the half-size sprite (rules in docs/spec/formats/sprites.md)
 31c9:1996,sprite_copy_mirrored,image 0x23626; copies a sprite mirrored left-right into a buffer
+1822:02a4,fmt_load_index,image 0x084C4; loads A4.FMT and builds the 96-entry record offset table (DS:0x6454) and width/4 and height/4 tables
+1822:0376,fmt_draw_window,image 0x08596; draws a window from its A4.FMT record (frame, record types, hit boxes)
+1822:10e8,fmt_getc,reads one byte of the current A4.FMT record (read pointer DS:0xDE76)
+1822:1104,fmt_read_num3,reads a 3-digit A4.FMT number
+1822:117a,fmt_read_text,reads A4.FMT text up to the next comma into DS:0x74DC
+1822:11ca,fmt_skip_comma,skips one comma at the A4.FMT read pointer
+403b:00e6,show_message,message box: PNAME title and portrait, DIAL text, voice clip 1%02i%i.CD, line wrap
+403b:0004,wrap_text_line,cuts the next message line (max 32 characters) at a space or punctuation
+2e4e:0606,read_record,random-access read of record index x size from a named file
+2e4e:000a,file_load_alloc,image 0x1E4EA; allocates memory and loads a whole named file
+2e4e:0128,file_read_raw,lower-level whole-file read used by file_read_retry
+1177:25e6,load_tile_tables,image 0x03D56; loads TILE/TV/WIDE/HENKOU.DAT when its argument is > 7
