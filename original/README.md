@@ -246,15 +246,15 @@ all zero so far) and the game writes them in this order. A map is a save at its 
 |---|---|---|
 | `AV.DAT` | 7168 | game variables, serialized in blocks (not one memory dump), offsets below |
 | `MB.DAT` | 16384 | 128×128, low 8 bits of the cell type (index `y×128+x`) → `DB.DAT` |
-| `MH.DAT` | 16384 | 128×128 **transposed** (`x×128+y`): bits 2–5 height level (3 = normal ground), bits 0–1 quarter steps, bits 6–7 flags |
-| `MA.DAT` | 16384 | 128×128, sparse objects (*hypothesis*) |
+| `MH.DAT` | 16384 | 128×128, index `y×128+x` (not transposed): bits 2–5 height level (3 = normal ground), bits 0–1 quarter steps, bits 6–7 flags |
+| `MA.DAT` | 16384 | 128×128, index `y×128+x`: office tower storeys (`MA&7`+1) and roof state |
 | `MR.DAT` | 32768 | 128×128 × u16: bits 0–9 track/road entry → `DR.DAT`, bits 12–13 = bits 8–9 of the cell type |
 | `DB.DAT` / `DR.DAT` | 8192 / 12288 | the map's catalogue: 512 cell types × 16 levels / 1024 track entries × 12 levels of sprite ids (`0xFF` = none) |
 | `AP/AS/AT/DC/PB/SB.DAT` | 700…3600 | not decoded yet (trains/buses/stations/branches/stocks…) |
 | `SAV` (save) / `MAP` (some CD maps) | 0 / 182 | marker / list of the file names |
 
 Isometric view: staggered grid, cell (x,y) at `X=(x−vx)·32+(y&1)·16+ox−16`, `Y=(y−vy−1)·8+oy`, 16 px per level,
-drawn rows top→bottom, left→right, levels bottom→top. Full spec: `docs/spec/formats/maps.md`.
+drawn rows top→bottom, left→right, levels bottom→top. Office towers (ids 0x96–0xA7) are built from `MA&7`+1 storeys of 16 px plus a roof from tables `DS:0x3328`/`0x334C`; the ground is drawn from the four corner heights (MH) as slope masks of `MT.X32` plus wall rectangles. The prototype reproduces the Berlin start view pixel for pixel. Full spec: `docs/spec/formats/maps.md`.
 
 `AV.DAT` offsets (u16 for date, i32 money in units of 10 DM):
 

@@ -28,10 +28,9 @@ up to 32 (no sprite image is larger than 32 × 32).
 
 - Normal view: sprite `id` is copied to screen position (x, y + offset[id]), 32 pixels wide and height[id] rows
   (`2965:4b3d`). A variant (`31c9:1996`) copies a sprite mirrored left-right.
-- Animated sprites: ids 0x70–0x77 and ids 0x14C–0x18B with `id mod 16 ≥ 12` pick one of 4 frames from a timer
-  (`(t >> 6) & 3`); the frame ids come from a table at `DS:0x3094` (4 entries per id).
+- Animated sprites: ids 0x70–0x77 and ids 0x14C–0x18B with `id mod 16 ≥ 12` pick one of 4 frames from the **cell's `MH` bits 6–7**, not from a timer *(code, emulated, verified; maps.md)*; the frame offsets come from a table at `DS:0x3094` (4 entries per id).
 - Sprite 0x1F is a composite: first sprite 1, then sprite 0x1F 8 rows lower, then sprite 0x1F at its normal place.
-- Transparent colour: not yet identified (the sheets use index 0 as background; *hypothesis*: 0 is transparent).
+- Transparent colour: index 0 is not drawn (also for the terrain masks) *(verified, maps.md)*.
 
 ### Zoomed-out view (half size) *(code)*
 
@@ -53,8 +52,8 @@ slopes and terrain edges (*hypothesis*; their use is open).
 ## Open
 
 - Which sprite number is which building/terrain/track piece (needs the map renderer, M3).
-- Transparent colour and the draw order of the isometric view (M3).
-- Use of `MT.X32/X16`.
+- Draw order of the isometric view: solved, see `maps.md`.
+- Use of `MT.X32`: slope masks, see `maps.md` (`MT.X16` for the half-size view open).
 
 ## Reader check *(data)*
 

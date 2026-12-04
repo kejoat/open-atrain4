@@ -55,6 +55,27 @@ Einige Details aus dem Code <Status kind="code" />:
   beleuchtete Fenster und Lampen), gewinnt der helle Bildpunkt, damit Lichter beim Herauszoomen nicht verschwinden.
 - `MT.X32` und `MT.X16` enthalten 18 Masken (Dreiecke, Rautenhälften), vermutlich für Hänge und Geländekanten. <Status kind="hypothesis" />
 
+## So entsteht die Kartenansicht
+
+Die Karte mit 128 × 128 Feldern wird als **versetztes isometrisches Raster** gezeichnet: Felder sind 32 Bildpunkte breit,
+Zeilen liegen nur 8 Bildpunkte auseinander und jede zweite Zeile ist um ein halbes Feld verschoben. <Status kind="verified" />
+Jedes Feld besteht aus bis zu **16 Ebenen** von Sprites, je Ebene 16 Bildpunkte höher; das Spiel zeichnet Zeilen von oben
+nach unten, Felder von links nach rechts und Ebenen von unten nach oben, sodass Näheres Ferneres verdeckt. Bildpunkte mit
+der Farbe 0 sind durchsichtig. <Status kind="verified" />
+
+Welches Sprite ein Feld auf jeder Ebene nutzt, steht im **Katalog** der Karte (`DB` für Feldtypen, `DR` für Schienen und
+Straßen). Manche Sprites sind nur Platzhalter: Felder und Bäume werden durch eine **nach der Position gewählte Variante**
+ersetzt, große Gebäude werden aus einem Muster über mehrere Felder geschnitten. Viele Sprites gibt es nur einmal und sie
+werden bei Bedarf **gespiegelt** gezeichnet (eine Tabelle sagt welche). <Status kind="verified" />
+
+**Bürotürme** sind nicht als Sprites gespeichert: das Spiel stapelt je Stockwerk ein Stockwerk-Sprite (die Anzahl steht in
+`MA.DAT`) und setzt ein Dach darauf, das anders aussieht, solange der Turm noch wächst. <Status kind="verified" />
+Auch der **Boden** ist kein Sprite: aus den vier Eckhöhen eines Feldes wählt das Spiel eine Hangmaske aus `MT.X32`,
+färbt sie ein und fügt darunter eine Wand an. <Status kind="verified" />
+
+Ein nach diesen Regeln geschriebener Test-Renderer gibt die Startansicht von Berlin **Bildpunkt für Bildpunkt** wieder. <Status kind="verified" />
+Einzelheiten: [Karten](https://github.com/kejoat/open-atrain4/blob/main/docs/spec/formats/maps.md).
+
 ## Schriften
 
 Das Spiel nutzt vier kleine Bitmap-Schriften: zwei mit Zeichen von 8 × 16 Bildpunkten (eine fette und eine dünne) und

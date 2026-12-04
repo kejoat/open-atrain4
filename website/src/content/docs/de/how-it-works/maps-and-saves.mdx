@@ -20,12 +20,15 @@ Die CD behält ihre zehn Karten auf der Scheibe; Spielstände landen im Spielord
 | --- | --- | --- |
 | `AV.DAT` | 7.168 Byte | Spielvariablen: Datum, Kartenname, Geld, Bilanz (siehe unten) |
 | `MB.DAT` | 16.384 | Raster 128 × 128: Boden- oder Gebäudetyp je Feld (das zeigt die Satellitenkarte) |
-| `MH.DAT` | 16.384 | 128 × 128: Geländehöhe und Wasser <Status kind="hypothesis" /> |
-| `MA.DAT` | 16.384 | 128 × 128: einzelne Objekte <Status kind="hypothesis" /> |
-| `MR.DAT` | 32.768 | 128 × 128 × 2 Byte: Schienen- und Straßennetz (unteres Byte), Zonen (oberes Byte) <Status kind="hypothesis" /> |
-| `AP`, `AS`, `AT`, `DB`, `DC`, `DR`, `PB`, `SB.DAT` | 700 – 12.288 | noch nicht entschlüsselt: vermutlich Fahrzeuge, Fahrpläne, Bahnhöfe, Filialen, Aktien |
+| `MH.DAT` | 16.384 | 128 × 128: Höhe jeder Feldecke (Bits 2–5 = Stufe, 3 = normaler Boden) und Wasser-/Animationsbits; zeilenweise gespeichert (`y × 128 + x`) <Status kind="verified" /> |
+| `MA.DAT` | 16.384 | 128 × 128: Stockwerke und Dachzustand von Bürotürmen <Status kind="verified" /> |
+| `MR.DAT` | 32.768 | 128 × 128 × 2 Byte: Schienen-/Straßeneintrag (Bits 0–9) und weitere Bits des Feldtyps <Status kind="verified" /> |
+| `DB`, `DR` | 8.192 / 12.288 | der Katalog der Karte: welches Sprite jeder Feldtyp (16 Ebenen) und jeder Schienen-/Straßeneintrag (12 Ebenen) nutzt <Status kind="verified" /> |
+| `AP`, `AS`, `AT`, `DC`, `PB`, `SB.DAT` | 700 – 3.600 | noch nicht entschlüsselt: vermutlich Fahrzeuge, Fahrpläne, Bahnhöfe, Filialen, Aktien |
 
 <MapLayers />
+
+Wie aus diesen Ebenen das Bild entsteht, steht unter [Grafik](/open-atrain4/de/how-it-works/graphics/#so-entsteht-die-kartenansicht).
 
 ## Was in `AV.DAT` steht
 

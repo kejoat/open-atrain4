@@ -1,0 +1,417 @@
+# Saves and maps: the file set of a MAPnn / SAVnn folder (German CD build)
+
+Work package M5 RE ([`../../roadmap/dependencies.md`](../../roadmap/dependencies.md), ADR 0006). Behaviour description in
+our own words (clean-room rule, ADR 0009). Source: static analysis of `_.EXE.orig` (Ghidra text export, capstone),
+the 10 CD maps and the 2 floppy maps, the memory snapshot `m3-berlin-start` (new game *Berlin*, 1 April year 1,
+10:00), and runs of the original serializer/deserializer in the Unicorn emulator on that snapshot, 2026-12-04.
+The map layers `MB/MR/MH/DB/DR` are specified in [`maps.md`](maps.md); this file covers everything else and the
+load/save procedure.
+
+Markers: *(code)* read from the code; *(data)* checked against the 12 map files; *(oracle)* the original routine was
+run in Unicorn on the snapshot and its memory accesses were recorded; *(snapshot)* checked in the memory snapshot;
+*(guess)* interpretation. Nothing here was checked by saving in DOSBox yet (see *Requested in-game checks*).
+
+Conventions as in [`../economy.md`](../economy.md): Ghidra addresses `SSSS:OOOO`; `DS:X` = DGROUP (Ghidra
+`7448:X−0x40`); `5c31:X` and `6a1a:X` are the two far data segments reached through the segment table (snapshot:
+`0x4DD4`, `0x5BBD`). All multi-byte values little-endian. Money i32 in units of 10 DM.
+
+## 1. Folders and files *(code, data)*
+
+- A **map** is the folder `MAPnn` (01…10 on the CD), a **save slot** the folder `SAVnn` (01…10). Paths are built from
+  the template `!:SAV00\XX.DAT`: drive letter `A + DS:0x0FC8`, two digits = slot + 1, `SAV` or `MAP`. Saving and
+  loading a save use drive C (`0x0FC8` = 2) unless the player switches the drive in the dialog (`4917:0fe0` cycles
+  through the drives marked present in `DS:0x0E3E + 2·n`); maps are loaded from the drive in `DS:0x255C` (*guess*: the CD drive).
+  The path has no directory part, so it is relative to the current directory of that drive.
+- The game **never creates** the folder: the installer ships `SAV01…SAV10` each with an empty marker file `SAV`. Some
+  CD maps carry a file `MAP` (182 bytes = the 13 file names, each padded to 12 characters + CR LF) or an empty one.
+  Neither marker is referenced by `_.EXE` *(code: no string)*; they are installer/copy artefacts.
+- Files, sizes and their memory buffers. Order = the order in which the game reads **and** writes them:
+
+| # | File | Bytes | Buffer | Content | Section |
+|---|---|---|---|---|---|
+| 1 | `MB.DAT` | 16,384 | far ptr `5c31:D71C` (EMS) | cell type low byte | maps.md |
+| 2 | `MR.DAT` | 32,768 | far ptr `5c31:9718` (EMS) | track/road entry + type bits | maps.md |
+| 3 | `MH.DAT` | 16,384 | far ptr `5c31:D720` (EMS) | heights (`y×128+x`) | maps.md |
+| 4 | `MA.DAT` | 16,384 | `5c31:971C` | per-cell building growth state | 9 |
+| 5 | `DC.DAT` | 3,072 | `5c31:3D46` | reference counts of the catalogue | 8 |
+| 6 | `DB.DAT` | 8,192 | `5c31:1D46` | cell-type catalogue | maps.md |
+| 7 | `DR.DAT` | 12,288 | `5c31:4946` | track-entry catalogue | maps.md |
+| 8 | `AP.DAT` | 700 | `5c31:794C` | 100 × 7: train route choices at rail junctions | 7 |
+| 9 | `PB.DAT` | 3,450 | `5c31:0CE4` | 150 × 23: bus route choices at road junctions | 7 |
+| 10 | `AS.DAT` | 3,600 | `5c31:7C08` | 60 × 60: railway stations | 6 |
+| 11 | `SB.DAT` | 2,080 | `5c31:04C4` | 40 × 52: bus stops | 6 |
+| 12 | `AT.DAT` | 3,328 | `5c31:8A18` | 52 × 64: vehicles | 5 |
+| 13 | `AV.DAT` | 7,168 | work buffer, far ptr `DS:0E7E` | serialized game variables | 4 |
+| 14 | `CI.DAT` | 149 | `DS:569C` | event countdown table (saves only) | 10 |
+| 15 | `CE.DAT` | 149 | `DS:5732` | event countdown table (saves only) | 10 |
+| 16 | `CJ.DAT` | 149 | `DS:5606` | event flag table (saves only) | 10 |
+
+Files 1–12 and 14–16 are **raw memory images** of fixed-size buffers: no header, no version, no checksum, no
+compression *(code; snapshot: at the Berlin start the in-memory `AP PB SB DB DR` equal the map files byte for byte,
+`AS AT DC MA` differ only where 10 game hours changed them)*. Only `AV.DAT` is assembled field by field (section 4).
+The far data segment `5c31` holds the buffers back to back: `SB 04C4 → PB 0CE4 → … DB 1D46 → DC 3D46 → DR 4946 → AP
+794C → AS 7C08 → AT 8A18 → MR pointer 9718 → MA 971C → MB/MH pointers D71C/D720`.
+
+## 2. Load and save procedure *(code)*
+
+### 2.1 File I/O helpers
+
+- `file_read_far` `2e4e:0128` (name, far buffer, size): opens the file in binary mode, reads **min(file length,
+  size)** bytes in 16-byte units plus the remainder, closes it. A shorter file leaves the rest of the buffer
+  untouched (stale memory); a longer file is truncated. Error code in `DS:0x4416` (Ghidra `7448:43D6`): reset to 0 at
+  the start of every call; 3 = open failed, 6 = close failed, 2 = set by another handler (*guess*: DOS critical
+  error).
+- `file_write_far` `2e4e:026a`: creates/truncates the file and writes exactly `size` bytes; codes 3 (open), 4 (short
+  write), 6 (close).
+
+### 2.2 Reading a set: `4917:069e(slot, is_map)`
+
+Fills the 16 path strings, then reads files 1–13 into their buffers; for a save (`is_map` = 0) also files 14–16. All
+reads are attempted even if one fails, and the error code is reset by every read, so the caller only sees the result
+of the **last** file (AV for a map, CJ for a save). A missing `MB.DAT` therefore goes unnoticed and the old buffer
+content stays *(code, quirk)*.
+
+### 2.3 Writing a set: `4917:0a60(slot, is_map)`
+
+Same table; writes files 1–13 and stops at the first error; for a save then CI, CE, CJ without intermediate checks.
+Only the save dialog calls it, always with `is_map` = 0 (the game cannot write maps).
+
+### 2.4 Save dialog `4917:0890`
+
+Stops CD music, shows the slot list, lets the player change the drive (event 1000) or pick slot 1…10 (events
+1001…1010, slot = event − 1001 in `DS:0x0FCC`). Then: `av_serialize` `55c5:0000` fills the work buffer, the set is
+written, and on success the slot is marked used (`DS:0x0E16 + 2·slot` = 1) and its list line redrawn; on error the
+dialog stays open. Music is restored afterwards. Overwriting an existing slot needs no confirmation in this routine.
+
+### 2.5 Slot list `4917:0cf8(…, is_map)`
+
+For n = 1…10 it reads only the **head of `AV.DAT`**: 56 bytes of `SAVnn\AV.DAT` (saves) or 18 bytes of
+`MAPnn\AV.DAT` (maps) into `6a1a:74DC`. A slot counts as used when the read succeeded and **AV byte 0 ≠ 0**. A used
+save line shows year (AV `0x06`), month (`0x08`), hour (`0x0C`), minute = AV `0x0E` / 5 (shown as 0 when > 59) and the
+name (AV `0x20`).
+
+### 2.6 Load / new game `4917:000c(…, is_map)`
+
+1. The player picks a slot; then **events are reset** (`4d31:00aa`, section 10) for saves and maps alike; an unused
+   slot is refused.
+2. `4917:069e` reads the set. On error: `DS:0x0FA4` = 0 and back to the dialog.
+3. `av_deserialize` `55c5:1604` (section 4.4), then `DS:0x9F88` = 0 and `1bba:0182` (rebuild the 256 city-block
+   statistics from the map: derived data, not stored).
+4. **Save:** if `DS:0x0EE4` ≠ 0 (DIP.DAT option, *guess* Quick Menu) the window/menu state `DS:0x0EEE…0x0EF6`,
+   `5c31:DE68/DE66/DDBA/DDB8` is zeroed.
+   **New game from a map:** see section 11.
+5. Both: `418d:00f6`; music track = season + 1; `DS:0x1B0A + 2·i` (36 u16, not stored in any file) is divided by a
+   scenario divisor (scenario 2 or 3: 2; 4: 3; 5: 7; else 5); season palette; `DS:0x255A` = 0; leave the main loop
+   (event 0xFE) so it restarts with the loaded state.
+6. Tax due `6a1a:64CA`: if the month is not April or May it is set to 0; in April/May it is kept for a save and
+   recomputed as liabilities − loans for a new game (see [`../economy.md`](../economy.md) section 8).
+
+## 3. Memory and EMS *(code, snapshot)*
+
+`MB`, `MR`, `MH` live in EMS (the far pointers point into the page frame; Berlin start: `E000`, `E400`, `EC00`, see
+maps.md). All other buffers are conventional memory. `AV.DAT` passes through a shared work buffer (far pointer
+`DS:0x0E7E`, in the snapshot `78E8:0000`) that many routines use as scratch; this matters for the unused AV bytes
+(4.3).
+
+## 4. AV.DAT: the serialized game variables
+
+### 4.1 Serialization rules *(code, oracle)*
+
+`av_serialize` `55c5:0000` writes the variables one by one (mostly u16, i32 as low word then high word) into the
+7,168-byte work buffer; `av_deserialize` `55c5:1604` reads them back in the same order. Both routines were run in
+Unicorn on the Berlin snapshot (serializer on the live state, deserializer on Berlin's `AV.DAT`) and every buffer
+offset was attributed to its variable; save and load agree everywhere except where noted. Special encodings:
+
+- **byte → u16:** some byte variables are stored as a sign-extended word; load takes the low byte.
+- **byte pair → u16:** two byte arrays/variables share one word: low byte = first source (sign-extended, so a value
+  ≥ 0x80 would borrow 1 from the high byte), high byte = second source. Load splits it back.
+- **Unused bytes** (4.3) are skipped by both routines.
+
+### 4.2 Offset table
+
+`w` = u16/i16, `l` = i32, `[n]` = array. Meanings from [`../economy.md`](../economy.md),
+[`../main-loop.md`](../main-loop.md), [`maps.md`](maps.md), `docs/re/labels.csv` or this work; "open" = variable
+found, meaning not yet.
+
+#### Header and clock
+
+| AV | Type | Variable | Meaning |
+|---|---|---|---|
+| `0x0000` | w | `DS:0FA4` | scenario number 1…10 (set from the map slot at new game); **≠ 0 marks a used slot** |
+| `0x0002` | w | `DS:0FA8` | vehicle round-robin index 0…51 |
+| `0x0004` | w | `DS:28D1` (lo), `DS:28D4` (hi) | open; **load writes it to `6a1a:A128` instead**, which nothing reads (4.4) |
+| `0x0006`–`0x0010` | w ×6 | `DS:0FAC/AE/B0/B2/B4/B6` | year, month, day, hour, sub-hour tick 0…311, weekday (0 = Monday) |
+| `0x0012` | w (byte) | `5c31:DE84` | economy phase 0…5 |
+| `0x0014` | w | `6a1a:61BE` | bit 0 = year-overflow flag; high byte enters the check value |
+| `0x0016` | w | `5c31:D728` | open; new game sets 0/2000/3000/2000/4000 for scenario 1/2/3/4/≥5 |
+| `0x0018` | w | `6a1a:61BC` | open; high byte enters the check value |
+| `0x001A` | w | `6a1a:4814` | open |
+| `0x001C`, `0x001E` | w | `DS:28D5`/`28D2`, `DS:28D3`/`28D0` (lo/hi) | open; load writes `6a1a:A12A`, `A12C` (unread) |
+| `0x0020`–`0x0033` | 20 bytes | `DS:1648…165B` | map/company name, 16 characters space- or NUL-padded + 4 bytes (0 in all maps) |
+| `0x0034` | w | `DS:0FA6` | open (enters the check value) |
+| `0x0036` | w | `DS:0FBC` | cash milestone level 0…5 |
+| `0x0038` | w | `DS:0FBE` | second milestone level |
+| `0x003A` | w | `DS:0FC0` | current palette bank 0…7 |
+| `0x003C` | w | `DS:0FC2` | season 0…3 (load restarts the CD music when music is on) |
+| `0x003E`–`0x0044` | w ×4 | `DS:0E94/96/98/9A` | map windows 0/1: top-left cell x, x, y, y |
+| `0x0046` | w | — | **check value** (4.5); not read on load |
+| `0x0048` | w | — | random 0…19 written on save; not read |
+| `0x004A` | w | — | random 0…99; not read |
+| `0x0050` | w | — | random 0…1999; not read |
+| `0x0054`–`0x005A` | w ×4 | `DS:0ECA/CC/CE/D0` | zoom of windows 0/1, then two open per-window words |
+| `0x005C`, `0x005E` | w | `DS:0ED4/D6` | deepest visible level of windows 0/1 |
+| `0x0060` | w | `6a1a:A278` | round-robin cell index of the hourly map scan |
+| `0x0062` | w | `5c31:0326` | open |
+| `0x0064`–`0x0072` | w ×8 | `DS:0EA4…0EB2` | window/view geometry (Berlin: 640, 352, 1, 0, 3, 1, 3, 1), open |
+| `0x0074`–`0x007A` | w ×4 | `DS:0EB8…0EBE` | open |
+| `0x007C`, `0x007E` | w | `DS:0EB4/B6` | open |
+| `0x0082`–`0x008A` | w ×5 | `DS:0EEE…0EF6` | UI/menu state (zeroed on load when `0x0EE4` ≠ 0) |
+| `0x008E`–`0x0096` | w ×5 | `DS:0EF8…0F00` | open (often 0xFFFF in maps) |
+| `0x0098`–`0x009E` | w ×4 | `5c31:DE68/DE66/DDBA/DDB8` | UI state (zeroed with the above) |
+| `0x00A0`–`0x00B2` | w ×10 | `5c31:1B1C/1B1E`, `6a1a:4B26/4B28`, `5c31:1B18`, `6a1a:4B24`, `5c31:1A6C/1A6A`, `6a1a:5F98`, `6a1a:A27A` | open |
+| `0x00B4`–`0x00BE` | w ×6 | `DS:0FD0…0FDA` | `0FD2` = scheduled-date flag, `0FD4/D6/D8` = its year/month/day ("pause set"); `0FD0`, `0FDA` open |
+| `0x00C8` | w | `DS:0FDC` | open |
+| `0x00CE`–`0x0105` | w (byte) ×28 | `DS:1002…101D` | 28 byte variables, open |
+| `0x0106`–`0x0119` | w ×10 | `DS:1050…1063` | open |
+| `0x011A`–`0x0121` | w ×4 | `DS:107A…1081` | open |
+| `0x0126` | w | `DS:1078` | open |
+| `0x012E`–`0x0137` | w ×5 | `DS:1082…108B` | `1084` = vehicle-value flag (×0.6), rest open |
+| `0x013C`–`0x0143` | w ×4 | `DS:108C…1093` | vehicle purchase dialog state (`108C` slot, `108E` list, `1090` model) |
+| `0x0148`–`0x015F` | w ×12 | `DS:1094…10AB` | open |
+| `0x0168`, `0x016A` | w | `DS:10AE/B0` | open |
+| `0x0170`, `0x0172` | w | `DS:1144/46` | open |
+| `0x0174` | w | `DS:15EC` | land valuation running flag |
+| `0x0176` | l | `DS:15EE` | land valuation running sum |
+| `0x017C`–`0x0184` | w ×5 | `DS:15F4…15FD` | `15F4` current subsidiary category (*guess*), `15FC` decays by 3 monthly, rest open |
+| `0x018C`–`0x0193` | w ×4 | `DS:1628…162F` | open |
+
+#### Subsidiaries (512 objects) and a 64-entry table
+
+| AV | Type | Variable | Meaning |
+|---|---|---|---|
+| `0x0194`–`0x0593` | w[512] | `6a1a:9364` | subsidiary i: counter of the running year (0 = free slot) |
+| `0x0594`–`0x0993` | w[512] | `6a1a:9764` | subsidiary i: last year's counter |
+| `0x0994`–`0x0D93` | 512 × (lo, hi) | `6a1a:5F9C` (lo), `6a1a:5D98` (hi) | subsidiary i: cell **y** (lo byte), cell **x** (hi byte) |
+| `0x0D94`–`0x0E13` | 64 × (lo, hi) | `6a1a:7AD6` (lo), `6a1a:7B16` (hi) | open (64 entries of two bytes) |
+
+#### Statistics, stock market, bank
+
+| AV | Type | Variable | Meaning |
+|---|---|---|---|
+| `0x0E14`–`0x0E3D` | w[21] | `DS:15FE` | number of subsidiaries per category (21 categories) |
+| `0x0E3E`–`0x0E51` | w[10] | `DS:165E` | open |
+| `0x0E52`–`0x0E75` | w[18] | `DS:1678` | city statistics incl. last year's values |
+| `0x0E7A`, `0x0E7C` | w | `DS:1674/76` | city statistics |
+| `0x0E7E`–`0x0E99` | w[14] | `DS:169C` | open (`16A8` drives the second milestone level) |
+| `0x0E9E`–`0x0EA3` | w[3] | `DS:16BA` | open |
+| `0x0EA4`, `0x0EA6` | w | `DS:16C2/C4` | stock market trend state, open |
+| `0x0EA8`–`0x124F` | 36 × 26 bytes | `DS:16CE + 0x1A·i` | stock record of company i (price at `+0`, second price at `+2`, rest open) |
+| `0x1250`–`0x1297` | w[36] | `DS:1A76` | shares held of company i |
+| `0x1298`, `0x129A` | w | `DS:1B54/56` | bank dialog: open, loan term |
+| `0x129C`, `0x129E` | w | `DS:1B5C/5E` | bank: open, offered loan rate |
+| `0x12A0`, `0x12A2` | w | `5c31:DDB4/B6` | day type (recomputed on load anyway), open |
+| `0x12A4` | w | `6a1a:619C` | office-hours flag (recomputed on load) |
+| `0x12A6` | w | `DS:1C00` | economy index 5…220 |
+| `0x12AA`–`0x12C9` | w[16] | `DS:1BE0` | loan interest rate per loan slot (5 used) + open |
+| `0x12CA`–`0x12D7` | w[7] | `DS:1C02` | pending stock order, kind 0 |
+| `0x12D8`–`0x12ED` | w[11] | `DS:1C12` | pending stock order, kind 1 (`1C1A` = state) |
+| `0x12EE`–`0x12F5` | w[4] | `DS:1C2A` | open |
+| `0x12F6`, `0x12F8` | w | `DS:1C10`, `DS:1C28` | open |
+| `0x1314`–`0x1318` | w ×3 | `DS:1EAC/AE/B0` | open |
+| `0x131A`, `0x131C`, `0x131E` | w | `DS:1EA4`, `DS:0E0C`, `6a1a:A28E` | open |
+
+#### Accounts (all i32; see [`../economy.md`](../economy.md) section 3)
+
+| AV | Variable | Meaning |
+|---|---|---|
+| `0x1324`–`0x13B3` | `DS:10B2`[36] | cash at the start of the period (3 periods × 12 ages) |
+| `0x13B4` | `DS:1178` | **cash** |
+| `0x13B8` | `DS:117C` | lowest cash since the last interest payment |
+| `0x13BC`–`0x13CC` | `DS:1180…1190` | land, buildings, vehicles, subsidiaries, shares |
+| `0x13D0`–`0x14BF` | 12 × 5 interleaved | for col = 0…11 at `0x13D0 + 0x14·col`: AKTIVA `1148+4·col`, expenses `1194+4·col`, VERBINDLICH `1384+4·col`, KAPITAL `13C4+4·col`, revenue `13FC+4·col` (col 11 = April: `0x14AC…0x14BC`) |
+| `0x14C0`–`0x181F` | 36 × 6 interleaved | for k = 0…35 at `0x14C0 + 0x18·k`: expenses cat 0/1/2 (`11C4/1254/12E4 + 4k`), income cat 0/1/2 (`142C/14BC/154C + 4k`) |
+| `0x1820`–`0x1828` | `DS:1374/78/7C` | fiscal-year expenses: construction, fees, loan interest |
+| `0x182C` | `DS:13B4` | loans |
+| `0x1830`, `0x1834` | `DS:13B8/BC` | income tax, wealth tax (running estimate) |
+| `0x1838` | `6a1a:64CA` | tax due |
+| `0x183C`, `0x1840` | `DS:13F4/F8` | Stammkapital, profit |
+| `0x1844`–`0x1850` | `DS:15DC/E0/E4/E8` | sales gains, two unused sums, interest and dividends |
+| `0x1854` | `DS:1ABE` | total shares held |
+| `0x1858`–`0x18D7` | 16 × (`1B60+4k`, `1BA0+4k`) | loan slot k: amount, due date (year<<16 \| month<<8 \| day); slots 0…4 used |
+| `0x18D8` | `DS:1380` | fiscal-year-to-date profit |
+
+#### Tail tables (u16 arrays, meaning open)
+
+| AV | Variable | | AV | Variable |
+|---|---|---|---|---|
+| `0x18DC`–`0x192B` | `6a1a:A0CE`[40] | | `0x198C`–`0x19B3` | `6a1a:6420`[20] (`6420` = hourly event state machine) |
+| `0x192C`–`0x195B` | `5c31:1AAC`[24] | | `0x19B4`–`0x1A17` | `6a1a:6466`[50] (flags of that machine) |
+| `0x195C`–`0x198B` | `5c31:1A7C`[24] | | `0x1A18`–`0x1ADF` | `6a1a:7542`[100] |
+
+### 4.3 Unused bytes *(code, data)*
+
+Never written or read: `0x004C–004F, 0052–0053, 0080–0081, 008C–008D, 00C0–00C7, 00CA–00CD, 0122–0125, 0128–012D,
+0138–013B, 0144–0147, 0160–0167, 016C–016F, 017A–017B, 0186–018B, 0E76–0E79, 0E9A–0E9D, 12A8–12A9, 12FA–1313,
+1320–1323, 1AE0–1BFF` (288 bytes at the end). They keep whatever the shared work buffer held before; in the map files
+they contain leftovers of other data (bitmap fragments, map bytes). A remake should write zeros and must ignore them
+on load; byte comparisons against original saves must mask them.
+
+### 4.4 What load does differently *(code, oracle)*
+
+- AV `0x0004`, `0x001C`, `0x001E` are read into `6a1a:A128/A12A/A12C`, not back into `DS:28D0…28D5`; no code reads
+  `A128…A12D`, so those six bytes are **not restored** by a load *(code, quirk; meaning of `28D0…28D5` open)*.
+- `0x0046…0x0053` (check value and random words) are skipped.
+- After the last field: window defaults (`DS:0E8A`, `0E8C` = 640; `0E9C…0EA2`, `0E8E`, `6a1a:61B0…61CE` = −1),
+  counters/UI cleared (`DS:0E86/88, 0FC4, 0E02/04, 10AC, 1142, 15F2, 1646, 16B8, 1B52, 1B58, 1B5A, 1E84/86`).
+- **Clock:** the sub-hour tick is set to 10,000 and `sim_clock_advance` is called once, so a loaded game starts at
+  **the next full hour, tick 0** (day/month/year roll over as usual); the hourly jobs of that hour are not run, the
+  office-hours flag is recomputed, then the day type `5c31:DDB4` *(oracle: Berlin's 05:247 became 06:00)*.
+- If music is on (`DS:0E08` ≠ 0) the music track is set to season + 1 right after the season field.
+
+### 4.5 Check value *(code, data)*
+
+On save, AV `0x0046` = (cash mod 10,000, C remainder) + signed high byte of `6a1a:61BC` + signed high byte of
+`6a1a:61BE` + (year mod 10) + `DS:0FA6` + day, as i16. It matches 11 of the 12 shipped maps and the oracle save (Paris
+is off by 10, probably edited after saving). No routine checks it; a remake writes it for compatibility and ignores it.
+
+## 5. AT.DAT: vehicles (52 × 64 bytes) *(code, data)*
+
+Slot n at `5c31:8A18 + 0x40·n`. **Slot use** *(code)*: the bus purchase dialog (`3465:000e`) uses slots 30…49 and
+names them `BUS 01…20`; route choices use AP for slots 0…29 and 50…51 and PB for 30…49 (section 7). *(guess)*: 0…29
+trains, 30…49 buses, 50…51 monorails. Model ids: 0 = empty slot, 1…30 passenger trains, 31…32 monorails, 33…42
+freight trains, 43…52 buses *(code: thresholds 0x1F, 0x21, 0x2B)*.
+
+| Off | Type | Meaning |
+|---|---|---|
+| `0x00` | byte | flags: bit 0 = on the map (vehicle_step skips the slot otherwise), bit 3 = waiting (*guess*), bit 4 toggled by the UI, bit 5 tested in vehicle_step |
+| `0x01` | byte | model id (0 = empty) |
+| `0x02`–`0x10` | 5 × 3 bytes | position of car 0…4: x, y, third byte (*guess*: level/sub-position); car 0 = head |
+| `0x11`–`0x16` | 6 bytes | per-car direction (*guess*; Berlin trains 7, 5 or 1) |
+| `0x17` | byte | `vehicle_book_value` parameter (meaning open; economy.md calls it `+0x2F` with base `0x8A00`) |
+| `0x18` | byte | open |
+| `0x19` | byte | stop countdown (decremented each step while > 0) |
+| `0x1A`, `0x1B` | byte | x, y of the current target station (Berlin: equals the station at index `0x2C`) |
+| `0x1C`–`0x1E` | bytes | open |
+| `0x1F`–`0x22` | 2 × u16 | today's income and cost counters (cleared at 0:00) |
+| `0x23`, `0x24` | u16 | month mask: the vehicle does not run in month m when bit m−1 is set |
+| `0x25`–`0x2B` | bytes | `0x26` = current schedule entry (0xFF = none); rest open |
+| `0x2C` | byte | current station index (into AS for trains, SB for buses) |
+| `0x2D` | byte | open |
+| `0x2E`–`0x3F` | text | vehicle name, NUL-terminated (`TRAIN 1`, `BUS 01`) |
+
+## 6. AS.DAT stations (60 × 60) and SB.DAT bus stops (40 × 52) *(code, data)*
+
+Record i at `5c31:7C08 + 0x3C·i` (AS) / `5c31:04C4 + 0x34·i` (SB). A record is in use when byte 0 ≠ 0; deleting a
+record shifts the following ones down (the table stays dense). Berlin has 33 stations and no bus stops.
+
+| Off | AS | SB | Meaning |
+|---|---|---|---|
+| `0x00`, `0x01` | ✓ | ✓ | cell x, y |
+| `0x02` | ✓ | ✓ | open (1 or 2 in maps) |
+| `0x03` | ✓ | ✓ | kind: bits 4–6 size class (≥ 4 = large), low bits orientation (*guess*) |
+| `0x04`–`0x0B` | ✓ | ✓ | byte counters rolled in `sim_daily` (passengers/freight per period, *guess*) |
+| `0x10`–`0x1F` | ✓ | ✓ (*guess*) | name, 16 characters space- or NUL-padded |
+| `0x21` | ✓ | ✓ | hour of the last arrival (written by vehicle_step) |
+| `0x22` | ✓ | ✓ | open |
+| `0x26`–`0x29` | ✓ | ✓ | schedule: 1 bit per vehicle = AM/PM half of the departure time |
+| `0x2A`–`0x39` | ✓ (32 vehicles) | `0x2A`–`0x33` (20 buses) | schedule: 4 bits per vehicle (2 per byte, even index = low nibble): departure hour 0…11; 14 and 15 = special (no fixed time); `0xEE` = default in all maps |
+| `0x3A`, `0x3B` | ✓ | — | u16 extension flags (bits 4–5 / 2–3 of the bytes add upkeep; bits 6/12 raise the building value) |
+
+Departure time in 10-minute steps = (AM/PM bit × 12 + hour nibble) × 6, compared with hour × 6 + tick / 52
+(`1f6e:11eb`, *code*; schedule semantics belong to M6).
+
+## 7. AP.DAT (100 × 7) and PB.DAT (150 × 23): route choices at junctions *(code, data)*
+
+Sorted-on-insert lists keyed by a 3-byte cell key (x, y, third byte; all map entries have 3, *guess*: level), ended by
+the first record whose byte 0 is 0; search `1f6e:0c26` (AP) / `1f6e:0c92` (PB), insert appends, delete shifts down.
+
+- **AP** record: key (3) + 4 bytes = 32 bits, **bit n = choice of vehicle slot n** at that junction (vehicle_step
+  `4390:1630` reads bit `slot` for slots 0…29 and 50…51 when the car enters such a cell).
+- **PB** record: key (3) + 20 bytes, **one byte per vehicle slot 30…49** (byte `3 + slot − 30`), of which a 2-bit field
+  is selected by the direction of travel.
+- Berlin: 2 AP and 45 PB entries, all choices 0. *(guess)*: AP = rail switches, PB = road crossings (buses).
+- The PB setter `1f6e:0e74` reads the PB record but writes the packed byte into the **AP** table (record × 7) and
+  packs four 2-bit fields per byte, unlike the reader: an original bug if it is reached (no direct caller found; the
+  AP setters have none either, so the callers are probably indirect) *(code)*.
+
+## 8. DC.DAT: reference counts of the catalogue *(code, data)*
+
+3,072 bytes = **u16[512]** (one per cell type of `DB.DAT`) + **u16[1024]** (one per track entry of `DR.DAT`): how many
+of the 16,384 cells use that entry. The catalogue is dynamic: changing a cell (`1f6e:00aa`, tracks `1f6e:037e`)
+looks for an existing entry with the same sprite list, else takes a free one (count 0, entry 0 is never freed),
+increments/decrements the counts and resets an entry to `0xFF` (first 12 levels) when its count drops to 0.
+*(data: recomputed counts equal DC exactly in 8 of 12 maps; Göteborg, Como and Vancouver differ by a few counts in up
+to 3 entries.)* A remake can recompute DC from MB/MR but must write the stored values to stay byte-compatible.
+
+## 9. MA.DAT: building growth per cell *(code, data)*
+
+128 × 128 bytes, index **y × 128 + x** (same as `MB`). 0 = nothing. Otherwise bit 7 = growing/grown town building,
+bits 4–6 = its target number of levels, bits 0–2 = levels built so far (raised by `152e:1c4a` up to 7), bit 3 =
+protected (set when a subsidiary or player building occupies the cell, `5388:167a`, `152e:1cce`; cleared by
+`152e:1ce6`, `1177:28da`). Town growth (`1bba:24ca`) starts a building with value (h + 8) × 16; `1bba:25a0` removes an
+unprotected one. Typical map values `0x91`, `0xA2`, `0xB3` (complete buildings of 1…3 levels) *(data)*.
+
+## 10. CE.DAT, CI.DAT, CJ.DAT: news/event tables (saves only) *(code)*
+
+149 bytes each, one byte per event 1…149 of the event module `4d31`:
+
+- `CI` (`DS:569C`) and `CE` (`DS:5732`): countdowns. `4d31:1318` (called from `sim_clock_advance`) decrements every
+  non-zero entry; when a CI entry reaches 0 the event fires (`4d31:0852`); a CE entry calls `4d31:045e` while counting
+  and `4d31:04c8` at 0.
+- `CJ` (`DS:5606`): attribute byte per event; bits 0–6 are constant data from the EXE, **bit 7 = event active/used**
+  (cleared at new game, cleared by the countdown table below).
+- `events_reset` `4d31:00aa` runs at the start of **every** load (save or map), before the files are read: CE and CI
+  = 0, bit 7 of every CJ entry = 0, then the state listed below. For a save the three files then overwrite CE/CI/CJ;
+  a map has no such files, so they stay reset. CJ's bits 0–6 come from the EXE's initial data; a save stores a full
+  copy of them.
+- **Not saved, reset on every load** *(code: neither the serializer nor the file table covers them)*: the 63 × 3-byte
+  table at `DS:5421` (low 6 bits = countdown, cleared; top 2 bits kept), the counters `6a1a:4B46…4B48` = 0, and the
+  event flags `DS:253D…2540`, `DS:2542` (u16), `DS:2544…2559` = 0 (e.g. bank closed `253F`, loan surcharge `2547`).
+  So a bank closure or surcharge from a news event **ends when the game is saved and loaded** *(code, quirk; this
+  corrects the remark "saved with the game" in economy.md 13.2)*. The same routine sets `5c31:DE84` = 1 and
+  `DS:16CE` = 500, which the AV of a save then overwrites.
+
+## 11. Map at its start vs. a save *(code, data)*
+
+A map folder is a save made by the designers (no CE/CI/CJ). Starting a new game from `MAPnn` (`4917:000c`, map branch)
+after the normal load and `1bba:0182`:
+
+- scenario number `DS:0FA4` = nn (1…10); per scenario `5c31:D728` (see 4.2) and the A-IV share count `DS:1A76`
+  (6,000 / 5,500 / 5,000 / 4,500 / 4,000 / 3,000 / 2,500 / 2,500 / 1,000 / 500 for scenarios 1…10);
+- events reset as for every load (section 10), and for a map nothing overwrites it: economy phase `5c31:DE84` = 1,
+  first stock price `DS:16CE` = 500, CE/CI empty;
+- money: cash = 12,500,000 units; Stammkapital, profit, loans and the 5 loan amounts ÷ 4; sales gains = 0;
+- date = 1 April, year 1, 0:00 (hour, tick, `DS:15FC` = 0); stock prices `2696:0040`; asset valuation `408a:0b64`;
+  one `sim_daily` with `DS:255A` = 1; then `6a1a:61BE`, `6a1a:61BC`, `DS:0FBC`, tick = 0;
+- tax due = liabilities − loans (April).
+
+So the stored date, cash, AV byte 0, `D728` and the A-IV share count of a map are overwritten, while everything else
+(layers, catalogue, stations, vehicles, junctions, stock records, statistics, window positions) starts as stored. A
+save of the same game additionally contains the then-current values of all AV fields and the CE/CI/CJ tables; the
+loader treats both identically except for steps 4 and 6 of section 2.6.
+
+## 12. Notes for the remake (ADR 0006)
+
+- Writing byte-compatible saves needs: the raw buffers 1–12 and 14–16 as kept in memory; AV assembled per 4.2 with the
+  byte/pair encodings; the check value (4.5); any values for the three random words; zeros in the unused ranges.
+- Loading original saves: apply 4.4 (six bytes not restored, clock to the next full hour, UI resets) only in vanilla
+  mode if bit-exact behaviour after a load is wanted; derived data (city blocks, DC if desired) is recomputed.
+- The state the original does not save (section 10, `DS:1B0A`, the RNG state `DS:60B8`) belongs in the sidecar.
+
+## Open questions
+
+- Meaning of the many "open" AV variables (most belong to M6/M7), of `DS:28D0…28D5`, and of the AT/AS/SB bytes
+  marked open; the vehicle slot classes (30…49 = buses, 50…51 = monorails is a guess from the code).
+- Third byte of the AP/PB key and of the vehicle car positions (level?).
+- Whether the save dialog asks before overwriting (another routine may).
+- `DS:1B0A[36]` (not saved, divided on every load) and the AV byte 0 = 0 case for maps with a stale scenario number.
+
+## Requested in-game checks (DOSBox)
+
+1. Save at e.g. 05:30, load: the clock should show 06:00 and that hour's jobs (e.g. 10:00 market event) should not
+   run.
+2. Save twice with one change each (buy one bus; build one bus stop; set one switch for one train) and diff the files:
+   confirms AT slot range, SB layout, AP/PB bits.
+3. Trigger a news event that closes the bank (`DS:253F`), save, load: the bank should be open again (flag reset).
+4. Edit cash in a save with the save editor: the game should load it without complaint (check value unused).
+5. Delete `MB.DAT` from a save slot and load: the old map layer should stay (error only reported for the last file).
