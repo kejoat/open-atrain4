@@ -17,6 +17,7 @@
 
 #include "browser.hpp"
 #include "data_set.hpp"
+#include "map_viewer.hpp"
 #include "oa4/core/crash.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/core/version.hpp"
@@ -46,16 +47,24 @@ void print_usage(std::FILE* stream) {
     print(
         stream,
         "usage: openA4-viewer [--data <folder>] [options]\n"
+        "       openA4-viewer --map <folder> --exe <_.EXE> [--game <dir>] [options]\n"
         "       openA4-viewer --selftest-load-all --data <folder>\n"
         "       openA4-viewer --version | --help\n"
         "\n"
         "With --data: asset browser for an imported data folder or a plain game folder (images, sprites, fonts,\n"
         "texts, sounds). Keys: Esc quit, F11 fullscreen; the rest is mouse and the panel on the left.\n"
-        "Without --data: a test pattern for the platform/render core (window, scaling, mouse, ImGui, audio).\n"
+        "With --map: the original's full-size map view of a map/save folder at Classic 640x480. Keys: arrows\n"
+        "scroll by cells (dragging with the left mouse button too), Esc quit.\n"
+        "Without --data and --map: a test pattern for the platform/render core (window, scaling, mouse, ImGui, "
+        "audio).\n"
         "Keys: Esc quit, T test tone, R raw (relative) mouse on/off, F11 fullscreen.\n"
         "\n"
         "options:\n"
         "  --data <folder>     imported data folder (<folder>/editions/<id>/files, audio) or plain game folder\n"
+        "  --map <folder>      map or save folder (MB.DAT, MR.DAT, ...): map view mode\n"
+        "  --exe <_.EXE>       the unpatched German CD _.EXE (map view tables; needed with --map)\n"
+        "  --game <dir>        game folder with TILE.DAT, T01..T08.X32, MT.X32, TV.DAT, PLT1.COL (default: folder of\n"
+        "                      --exe)\n"
         "  --selftest-load-all load every asset of --data through the readers, print a summary, exit (no window);\n"
         "                      exit code 1 if anything fails\n"
         "  --export-all <folder>\n"
@@ -79,6 +88,9 @@ struct Options {
     std::filesystem::path log_file;
     std::filesystem::path crash_dir;
     std::filesystem::path data;  // browser mode when set
+    std::filesystem::path map;   // map view mode when set
+    std::filesystem::path exe;
+    std::filesystem::path game;
     std::filesystem::path write_synthetic;
     std::filesystem::path export_all;
     bool selftest = false;
@@ -140,6 +152,12 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& option
             options.tone = true;
         } else if (arg == "--selftest-load-all") {
             options.selftest = true;
+        } else if (take_option("--map", args, i, value, error)) {
+            options.map = std::filesystem::path{value};
+        } else if (take_option("--exe", args, i, value, error)) {
+            options.exe = std::filesystem::path{value};
+        } else if (take_option("--game", args, i, value, error)) {
+            options.game = std::filesystem::path{value};
         } else if (take_option("--data", args, i, value, error)) {
             options.data = std::filesystem::path{value};
         } else if (take_option("--export-all", args, i, value, error)) {
@@ -313,6 +331,12 @@ int run_viewer(const Options& options, const std::string& command_line) {
     } catch (const oa4::platform::PlatformError& e) {
         OA4_LOG_WARN("viewer", "continuing without sound: {}", e.what());
     }
+    if (!options.map.empty()) {
+        const auto frames = oa4::viewer::run_map_viewer(
+            window, {.map = options.map, .exe = options.exe, .game = options.game}, options.frames, options.fps);
+        OA4_LOG_INFO("viewer", "map view presented {} frames", frames);
+        return kExitOk;
+    }
     if (browser_mode) {
         const oa4::viewer::DataSet data = oa4::viewer::DataSet::scan(options.data);
         oa4::viewer::Browser browser(data, audio ? &*audio : nullptr);
@@ -415,6 +439,9 @@ int run(std::span<const std::string_view> args) {
                 print(stdout, std::to_string(written) + " files written, " + std::to_string(failed) + " failed\n");
                 result = failed == 0 ? kExitOk : kExitError;
             }
+        } else if (!options.map.empty() && options.exe.empty()) {
+            print(stderr, "openA4-viewer: --map needs --exe <_.EXE> (the map view tables)\n");
+            result = kExitUsage;
         } else if (options.selftest) {
             if (options.data.empty()) {
                 print(stderr, "openA4-viewer: --selftest-load-all needs --data <folder>\n");

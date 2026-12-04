@@ -7,9 +7,8 @@
 
 namespace oa4::world {
 
-// Tables of the sprite variant rules (docs/spec/formats/maps.md, "Variants") that the original keeps in its EXE.
-// They are never stored in this repository: exe_tables.hpp fills them from the user's own _.EXE at run time, tests
-// use synthetic values.
+// Tables the original keeps in its EXE (docs/spec/formats/maps.md). They are never stored in this repository:
+// exe_tables.hpp fills them from the user's own _.EXE at run time, tests use synthetic values.
 inline constexpr std::size_t kBuildingFirstId = 0xA8;  // ids 0xA8..0xBF are the variant ids with a table entry
 inline constexpr std::size_t kBuildingIdCount = 24;
 
@@ -19,6 +18,37 @@ enum class VariantMode : std::uint16_t {
     building = 2,  // piece of a multi-cell building
 };
 
+// Office towers, ids 0x96..0xA7 (maps.md "Office towers").
+inline constexpr std::size_t kTowerFirstId = 0x96;
+inline constexpr std::size_t kTowerCount = 18;
+inline constexpr std::size_t kTowerStoreys = 8;
+
+struct TowerEntry {
+    std::uint8_t variant = 0;                          // byte 0 (7 for k = 5 lowers the roof)
+    std::array<std::uint8_t, kTowerStoreys> storey{};  // storey i uses sprite 0x100 + storey[i]
+};
+
+// Tables of the map view (maps.md "Per-cell procedure", "Terrain", "Special ids", "Office towers").
+struct ViewTables {
+    std::array<std::int8_t, 256> track_kind{};  // DS:0x1D32: signed kind per track sprite id
+    // DS:0x3374 + k for every signed byte k (the original indexes it with the signed kind; entry k at [k + 128]).
+    std::array<std::uint8_t, 256> kind_continues{};
+    std::array<std::uint16_t, 14> terrain_ids{};   // DS:0x3382: ids that keep their terrain on flat cells
+    std::array<std::uint16_t, 32> water_rows{};    // DS:0x3094 + 2 * (4 id + f) for ids 0x70..0x77: [4 (id - 0x70) + f]
+    std::array<TowerEntry, kTowerCount> towers{};  // DS:0x01FE, 9 bytes each
+    std::array<std::uint16_t, kTowerCount> roof_growing{};  // DS:0x3328
+    std::array<std::uint16_t, kTowerCount> roof_done{};     // DS:0x334C
+    std::array<std::uint16_t, 25> slope_shape{};            // DS:0x4524 (S): mask number 0..8 by [d_side * 5 + d_top]
+    std::array<std::int16_t, 9> shape_y{};                  // DS:0x44DC: y offset per mask number
+    std::array<std::int16_t, 9> shape_height{};             // DS:0x441E: surface rows per mask number
+    std::array<std::int16_t, 5> wall_left{};                // DS:0x444C
+    std::array<std::int16_t, 5> wall_right{};               // DS:0x4456
+    std::array<std::int16_t, 5> wall_bottom{};              // DS:0x4460
+    std::array<std::uint16_t, 68> slope_colours{};          // DS:0x4556: 4 shade rows x 17
+    std::array<std::int16_t, 81> slope_colour_index{};      // DS:0x462E + 2 i for i = -40..40: entry i at [i + 40]
+    std::uint16_t season_shift = 0;                         // DS:0x0EE2 as stored in the EXE (start value)
+};
+
 struct GameTables {
     // Mode of id kBuildingFirstId + k (the original's word table is indexed by id; only these 24 entries matter).
     std::array<std::uint16_t, kBuildingIdCount> modes{};
@@ -26,6 +56,7 @@ struct GameTables {
     std::array<std::uint8_t, kBuildingIdCount> footprints{};
     // Sprite ids of all pieces, building after building, each row by row (width x height words).
     std::vector<std::uint16_t> pieces{};
+    ViewTables view{};
 };
 
 }  // namespace oa4::world

@@ -94,7 +94,32 @@ Checks without a window (they never need a display or sound card):
   the browser and writes one PNG each (for comparisons; the result is game data).
 - `openA4-viewer --write-synthetic-data <folder>` writes a tiny made-up data folder; the CTest smoke tests use it.
 
-Without `--data` the viewer shows a test pattern: palette ramp in a centred 640×480 frame, 1-pixel checkerboards in the
+**Map view** (M3.5): `--map` shows the original's full-size map view of a map or save folder (`MAPnn`/`SAVnn` with
+`MB.DAT`, `MR.DAT`, …) in the Classic 640×480 canvas, drawn by `render::MapRenderer` from
+[`maps.md`](spec/formats/maps.md):
+
+```text
+openA4-viewer --map <folder> --exe <_.EXE> [--game <dir>] [--headless --frames N]
+```
+
+`--exe` is the **unpatched** German CD `_.EXE` (the view's tables are read from it at run time; a patched EXE is
+refused, use the backup `_.EXE.orig`), `--game` the game folder with `TILE.DAT`, `T01..T08.X32`, `MT.X32`, `TV.DAT`
+and `PLT1.COL` (default: the folder of `--exe`). The view starts at cell (8, 0) like the Berlin start; the arrow keys
+scroll by one column or two rows, dragging with the left mouse button moves the map with the mouse. Daylight palette
+(`PLT1.COL` bank 3). The camera of the original and widescreen follow in M3.6.
+
+The same picture as a file, for comparisons with raw DOSBox captures (the PNG is game data, keep it in `local/`):
+
+```text
+openA4-cli map render <folder> --exe <_.EXE> --out view.png [--view x,y] [--game <dir>] [--level D]
+                      [--palette <PLTn.COL> --bank n] [--from-snapshot <dir>] [--trace calls.txt]
+```
+
+`--from-snapshot` takes a memory snapshot of the running original (`manifest.json`, `mem_00000.bin`,
+`mem_A0000.bin`): the runtime map layers and catalogue, the office-tower and vehicle tables, the camera, the deepest
+level, the view variables and the current palette then come from the same moment as the capture.
+
+Without `--data` and `--map` the viewer shows a test pattern: palette ramp in a centred 640×480 frame, 1-pixel checkerboards in the
 corners (non-integer scaling shows as moiré), a game-drawn cross-hair cursor and an ImGui diagnostics panel (window
 size, scale k, canvas, mouse in canvas pixels, fps; aspect mode and zoom can be switched live). Keys: Esc quit,
 T test tone, R raw mouse (relative mode) on/off, F11 fullscreen; also `--tone`.

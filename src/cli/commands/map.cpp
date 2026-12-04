@@ -1,4 +1,5 @@
 // map info <folder> [--exe <_.EXE>] [--tv <TV.DAT>] [--cell x,y] [--rotate]: summary of a map/save folder.
+// map render ...: see map_render.cpp.
 #include <array>
 #include <charconv>
 #include <cstdio>
@@ -16,13 +17,18 @@
 #include "oa4/world/exe_tables.hpp"
 #include "oa4/world/map_data.hpp"
 
+namespace oa4::cli {
+int run_map_render(const Context& ctx);  // map_render.cpp
+}  // namespace oa4::cli
+
 namespace {
 
 using oa4::world::MapData;
 
 constexpr std::string_view kUsage =
     "usage: map info <folder> [--exe <_.EXE>] [--tv <TV.DAT>] [--cell x,y] [--rotate]\n"
-    "  --exe     the game's _.EXE (German CD build): enables variant resolution for --cell\n"
+    "       map render <folder> --exe <_.EXE> --out <file.png> [options]  (see: map render --help)\n"
+    "  --exe    the game's _.EXE (German CD build): enables variant resolution for --cell\n"
     "  --tv      TV.DAT for sprite mirroring (default: next to --exe, if present)\n"
     "  --cell    list the sprites of cell x,y (raw ids; resolved ids with --exe)\n"
     "  --rotate  address the map with the 180 degree view rotation\n";
@@ -49,6 +55,9 @@ std::string source_name(oa4::world::SpriteSource s) {
 }
 
 int run(const oa4::cli::Context& ctx) {
+    if (!ctx.args.empty() && ctx.args[0] == "render") {
+        return oa4::cli::run_map_render(ctx);
+    }
     std::string error;
     constexpr std::array<std::string_view, 3> kValues{"--exe", "--tv", "--cell"};
     constexpr std::array<std::string_view, 1> kFlags{"--rotate"};
@@ -128,7 +137,8 @@ int run(const oa4::cli::Context& ctx) {
     return oa4::cli::kExitOk;
 }
 
-const oa4::cli::Registration kRegistration{{"map", "info <folder> [--exe <_.EXE>] [--cell x,y]",
-                                            "show name, date, cell-type histogram and sprites of a map folder", &run}};
+const oa4::cli::Registration kRegistration{{"map", "info|render <folder> [options]",
+                                            "map folder summary and sprites (info), full-size map view as PNG (render)",
+                                            &run}};
 
 }  // namespace

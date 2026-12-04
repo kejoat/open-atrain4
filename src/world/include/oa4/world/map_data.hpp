@@ -20,8 +20,37 @@ inline constexpr int kDrLevels = 12;  // DR.DAT: 1024 track entries x 12 levels
 inline constexpr std::uint8_t kNoSprite = 0xFF;
 inline constexpr std::uint8_t kUndergroundSoil = 0x36;  // not drawn in the normal view
 
+inline constexpr std::size_t kVehicleSlots = 52;  // AT.DAT: 52 records of 64 bytes
+inline constexpr std::size_t kVehicleRecordSize = 64;
+inline constexpr std::size_t kVehicleCarsMax = 5;  // car positions per record
+
 struct MapFiles {
     std::vector<std::uint8_t> mb, mr, mh, ma, db, dr, dc, av;
+    std::vector<std::uint8_t> at;  // AT.DAT (vehicles); optional: empty = no vehicles
+};
+
+// Corner heights of a cell in quarter levels (MH & 0x3F of the four corner cells, maps.md "Heights").
+struct CornerHeights {
+    std::array<int, 4> c{};  // top, left, right, bottom
+    [[nodiscard]] int min() const noexcept;
+    [[nodiscard]] int max() const noexcept;
+    [[nodiscard]] int lowest_level() const noexcept { return min() / 4; }
+    bool operator==(const CornerHeights&) const = default;
+};
+inline constexpr std::size_t kCornerTop = 0;
+inline constexpr std::size_t kCornerLeft = 1;
+inline constexpr std::size_t kCornerRight = 2;
+inline constexpr std::size_t kCornerBottom = 3;
+
+// One car of an active vehicle record (maps.md "Vehicles"): where it stands and which sprite it shows.
+struct VehicleCar {
+    int x = 0;
+    int y = 0;
+    int level = 0;
+    std::uint16_t sprite = 0;  // 0x140..0x19F
+    std::uint8_t model = 0;    // record byte 1 (selects the colour code)
+    int slot = 0;              // record number 0..51
+    bool operator==(const VehicleCar&) const = default;
 };
 
 // Where a sprite of a cell comes from.
@@ -49,8 +78,8 @@ struct MapInfo {       // AV.DAT header fields (original/README.md)
 
 class MapData {
 public:
-    // Reads MB, MR, MH, MA, DB, DR, DC and AV (.DAT) from `folder`. Throws formats::FormatError naming the file, the
-    // expected and the actual size for a missing or wrongly sized file.
+    // Reads MB, MR, MH, MA, DB, DR, DC and AV (.DAT) from `folder`, and AT.DAT if present. Throws formats::FormatError
+    // naming the file, the expected and the actual size for a missing or wrongly sized file.
     [[nodiscard]] static MapData load(const std::filesystem::path& folder);
     // Same checks on bytes already in memory; `origin` names the folder in messages.
     [[nodiscard]] static MapData from_files(MapFiles files, const std::string& origin);
@@ -65,11 +94,17 @@ public:
     [[nodiscard]] std::uint16_t mr_word(int x, int y) const;    // MR.DAT word of the cell
     [[nodiscard]] std::uint16_t cell_type(int x, int y) const;  // 0..1023 as composed by the game (MB + MR bits 12-13)
     [[nodiscard]] std::uint16_t track_entry(int x, int y) const;  // MR bits 0-9: index into DR.DAT
-    [[nodiscard]] std::uint8_t height_raw(int x, int y) const;    // MH.DAT value (stored transposed)
+    [[nodiscard]] std::uint8_t height_raw(int x, int y) const;    // MH.DAT value
     [[nodiscard]] int height_level(int x, int y) const { return (height_raw(x, y) >> 2) & 15; }
     [[nodiscard]] int height_quarter(int x, int y) const { return height_raw(x, y) & 3; }
-    [[nodiscard]] int height_flags(int x, int y) const { return height_raw(x, y) >> 6; }  // meaning open
-    [[nodiscard]] std::uint8_t ma_raw(int x, int y) const;                                // MA.DAT byte, meaning open
+    // Bits 6-7: water/animation phase of the special sprites (maps.md), other uses open.
+    [[nodiscard]] int height_flags(int x, int y) const { return height_raw(x, y) >> 6; }
+    [[nodiscard]] std::uint8_t ma_raw(int x, int y) const;  // MA.DAT byte: tower storeys and roof (saves.md 9)
+    // The four corner heights; neighbour coordinates are clamped to 0..127 (x and y themselves must be inside).
+    [[nodiscard]] CornerHeights corners(int x, int y) const;
+    // Cars of the active AT.DAT records (bit 0 of byte 0 set), in record order; empty without AT.DAT. Cars whose
+    // sprite byte lies outside 0x140..0x19F are left out.
+    [[nodiscard]] std::vector<VehicleCar> vehicle_cars() const;
 
     // Catalogue lookups: sprite id at a level, kNoSprite = nothing. `type` 0..511 (see spec: 512 cell types in DB),
     // `entry` 0..1023. Throw for indices out of range.
