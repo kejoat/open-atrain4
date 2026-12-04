@@ -265,8 +265,9 @@ void SaveSet::read_into(const std::filesystem::path& folder, SetKind kind, IoRep
                   report.issues.size());
 }
 
-void SaveSet::write(const std::filesystem::path& folder, IoReport& report) const {
-    OA4_LOG_SCOPE("SaveSet::write", "folder={} save={}", folder.string(), is_save_);
+void SaveSet::write(const std::filesystem::path& folder, WriteKind kind, IoReport& report) const {
+    OA4_LOG_SCOPE("SaveSet::write", "folder={} kind={} source_is_save={}", folder.string(), static_cast<int>(kind),
+                  is_save_);
     report = {};
     std::error_code ec;
     std::filesystem::create_directories(folder, ec);
@@ -277,10 +278,23 @@ void SaveSet::write(const std::filesystem::path& folder, IoReport& report) const
         OA4_LOG_ERROR("save", "cannot create '{}': {}", folder.string(), ec.message());
         return;
     }
-    const std::size_t count = is_save_ ? kFileCount : kMapFileCount;
+    const bool to_save = kind == WriteKind::save_folder;
+    const std::size_t count = to_save ? kFileCount : kMapFileCount;
     for (std::size_t i = 0; i < count; ++i) {
         const FileSpec& spec = kSpecs[i];
-        const auto& data = file(spec.id);
+        // A map has no event files: its save is the state events_reset leaves (saves.md 10).
+        std::vector<std::uint8_t> reset;
+        if (to_save && !is_save_ && i >= kMapFileCount) {
+            reset = file(spec.id);
+            if (spec.id == SaveFile::cj) {
+                for (std::uint8_t& b : reset) {
+                    b &= 0x7F;
+                }
+            } else {
+                std::ranges::fill(reset, std::uint8_t{0});
+            }
+        }
+        const auto& data = reset.empty() ? file(spec.id) : reset;
         if (data.size() != spec.size) {
             report.issues.push_back({std::string(spec.name), IssueKind::unreadable, data.size(), spec.size,
                                      std::format("buffer has {} bytes, expected {}", data.size(), spec.size)});
@@ -293,8 +307,20 @@ void SaveSet::write(const std::filesystem::path& folder, IoReport& report) const
             OA4_LOG_ERROR("save", "{}: cannot write in '{}'", spec.name, folder.string());
         }
     }
-    if (marker_name_ && !write_bytes(folder / *marker_name_, marker_data_)) {
-        report.issues.push_back({*marker_name_, IssueKind::unreadable, 0, 0, "cannot write marker file"});
+    // Marker: a save always has SAV; a map keeps only its MAP marker.
+    std::optional<std::string> marker;
+    std::span<const std::uint8_t> marker_bytes;
+    if (to_save) {
+        marker = "SAV";
+        if (marker_name_ == "SAV") {
+            marker_bytes = marker_data_;
+        }
+    } else if (marker_name_ == "MAP") {
+        marker = marker_name_;
+        marker_bytes = marker_data_;
+    }
+    if (marker && !write_bytes(folder / *marker, marker_bytes)) {
+        report.issues.push_back({*marker, IssueKind::unreadable, 0, 0, "cannot write marker file"});
     }
     if (sidecar_) {
         const std::string text = sidecar_->to_json_text();

@@ -271,7 +271,7 @@ TEST_CASE("SaveSet: write and read back every file, marker and sidecar", "[save]
     set.sidecar().release = "test";
     set.sidecar().unknown.set("keep", Json::number(1));
     IoReport wr;
-    set.write(dir / "SAV03", wr);
+    set.write(dir / "SAV03", WriteKind::save_folder, wr);
     CHECK(wr.ok());
     CHECK(fs::file_size(dir / "SAV03" / "AT.DAT") == 3328);
     CHECK(fs::file_size(dir / "SAV03" / "SAV") == 0);
@@ -296,7 +296,7 @@ TEST_CASE("SaveSet: a map has 13 files and ignores CI/CE/CJ", "[save][set]") {
     SaveSet map = sample_set(false);
     map.set_marker("MAP", {'a', 'b'});
     IoReport wr;
-    map.write(dir / "MAP01", wr);
+    map.write(dir / "MAP01", WriteKind::map_folder, wr);
     CHECK_FALSE(fs::exists(dir / "MAP01" / "CI.DAT"));
     CHECK(fs::exists(dir / "MAP01" / "AV.DAT"));
     write_file(dir / "MAP01" / "CJ.DAT", std::vector<std::uint8_t>(149, 0xFF));  // stray file: not read for a map
@@ -313,11 +313,48 @@ TEST_CASE("SaveSet: a map has 13 files and ignores CI/CE/CJ", "[save][set]") {
     fs::remove_all(dir);
 }
 
+TEST_CASE("SaveSet: a save written from a map is complete", "[save][set]") {
+    const fs::path dir = temp_dir("oa4_save_set_map2save");
+    SaveSet map = sample_set(false);
+    map.set_marker("MAP", {'a'});
+    for (auto& b : map.file(SaveFile::cj)) {
+        b = 0xFF;  // stale buffer content: bit 7 must not leak into the save
+    }
+    for (auto& b : map.file(SaveFile::ci)) {
+        b = 9;
+    }
+    IoReport wr;
+    map.write(dir / "SAV01", WriteKind::save_folder, wr);
+    CHECK(wr.ok());
+    for (const FileSpec& spec : file_specs()) {
+        CHECK(fs::exists(dir / "SAV01" / std::string(spec.name)));
+    }
+    CHECK(fs::file_size(dir / "SAV01" / "SAV") == 0);
+    CHECK_FALSE(fs::exists(dir / "SAV01" / "MAP"));
+    CHECK(read_file(dir / "SAV01" / "CI.DAT") == std::vector<std::uint8_t>(149, 0));
+    CHECK(read_file(dir / "SAV01" / "CE.DAT") == std::vector<std::uint8_t>(149, 0));
+    CHECK(read_file(dir / "SAV01" / "CJ.DAT") == std::vector<std::uint8_t>(149, 0x7F));
+    IoReport rr;
+    const SaveSet again = SaveSet::read(dir / "SAV01", SetKind::detect, rr);
+    CHECK(rr.ok());
+    CHECK(again.is_save());
+    for (std::size_t i = 0; i < kMapFileCount; ++i) {
+        CHECK(again.file(file_specs()[i].id) == map.file(file_specs()[i].id));
+    }
+    // A save written as a map folder has 13 files and no SAV marker.
+    SaveSet save = sample_set(true);
+    save.set_marker("SAV", {});
+    save.write(dir / "MAP02", WriteKind::map_folder, wr);
+    CHECK_FALSE(fs::exists(dir / "MAP02" / "CE.DAT"));
+    CHECK_FALSE(fs::exists(dir / "MAP02" / "SAV"));
+    fs::remove_all(dir);
+}
+
 TEST_CASE("SaveSet: short, long and missing files", "[save][set]") {
     const fs::path dir = temp_dir("oa4_save_set_bad");
     SaveSet set = sample_set(true);
     IoReport wr;
-    set.write(dir, wr);
+    set.write(dir, WriteKind::save_folder, wr);
 
     // Short MB.DAT: only the first 100 bytes overwrite the buffer.
     write_file(dir / "MB.DAT", std::vector<std::uint8_t>(100, 0xEE));
@@ -368,7 +405,7 @@ TEST_CASE("SaveSet: events are reset on every load", "[save][set]") {
     const fs::path dir = temp_dir("oa4_save_set_events");
     SaveSet set(SetKind::map);
     IoReport wr;
-    set.write(dir, wr);
+    set.write(dir, WriteKind::map_folder, wr);
     SaveSet target = sample_set(true);
     for (auto& b : target.file(SaveFile::cj)) {
         b = 0xFF;
@@ -388,7 +425,7 @@ TEST_CASE("SaveSet: malformed and newer sidecar", "[save][set]") {
     const fs::path dir = temp_dir("oa4_save_set_sidecar");
     SaveSet set = sample_set(true);
     IoReport wr;
-    set.write(dir, wr);
+    set.write(dir, WriteKind::save_folder, wr);
     write_text(dir / "OPENA4.JSON", "{not json");
     IoReport rr;
     SaveSet a = SaveSet::read(dir, SetKind::save, rr);
@@ -403,7 +440,7 @@ TEST_CASE("SaveSet: malformed and newer sidecar", "[save][set]") {
     CHECK_FALSE(rr.original_failed);
     // Unknown keys survive a rewrite.
     IoReport w2;
-    b.write(dir / "out", w2);
+    b.write(dir / "out", WriteKind::save_folder, w2);
     const SaveSet c = SaveSet::read(dir / "out", SetKind::save, rr);
     CHECK(c.sidecar_opt()->unknown.find("future") != nullptr);
     CHECK(c.sidecar_opt()->version == 99);
@@ -598,7 +635,7 @@ TEST_CASE("real map and save folders round-trip (A4_TEST_SAVES)", "[save][real]"
         }
         const fs::path out = temp_dir("oa4_save_real_rt");
         IoReport wr;
-        copy.write(out, wr);
+        copy.write(out, set.is_save() ? WriteKind::save_folder : WriteKind::map_folder, wr);
         CHECK(wr.ok());
         const std::size_t count = set.is_save() ? kFileCount : kMapFileCount;
         for (std::size_t i = 0; i < count; ++i) {

@@ -41,6 +41,13 @@ enum class SetKind : std::uint8_t {
     detect,  // reading only: a save if CI/CE/CJ exist or the folder is named SAVnn, else a map
 };
 
+// What a write produces. A save folder is always complete (13 map files + CE/CI/CJ + SAV marker): the original's loader
+// reports only the last file's error and silently fails on a save without CE/CI/CJ (saves.md 2.6, verified in DOSBox).
+enum class WriteKind : std::uint8_t {
+    map_folder,   // the 13 map files (+ the MAP marker if the set has one)
+    save_folder,  // 16 files + SAV marker
+};
+
 enum class IssueKind : std::uint8_t {
     missing,        // file not found
     unreadable,     // open/read/write failed
@@ -104,8 +111,10 @@ public:
     // Same, into an existing set: files that are missing or short keep the old content like the original's buffers.
     // Resets the event tables first (saves.md 2.6 step 1).
     void read_into(const std::filesystem::path& folder, SetKind kind, IoReport& report);
-    // Writes every file (creating `folder` if needed), the marker and the sidecar. All files are attempted.
-    void write(const std::filesystem::path& folder, IoReport& report) const;
+    // Writes the files of `kind` (creating `folder` if needed), the marker and the sidecar. All files are attempted.
+    // A save folder from a set that is a map gets the reset event state (CE/CI = 0, CJ bit 7 clear; CJ bits 0..6 are
+    // EXE data the set does not have, so they stay as in the buffer); the SAV marker is always written.
+    void write(const std::filesystem::path& folder, WriteKind kind, IoReport& report) const;
 
     // events_reset (saves.md 10): CE and CI = 0, bit 7 of every CJ entry cleared.
     void reset_events();

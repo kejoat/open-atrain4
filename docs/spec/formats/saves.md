@@ -95,6 +95,13 @@ name (AV `0x20`).
 1. The player picks a slot; then **events are reset** (`4d31:00aa`, section 10) for saves and maps alike; an unused
    slot is refused.
 2. `4917:069e` reads the set. On error: `DS:0x0FA4` = 0 and back to the dialog.
+   A save folder must contain all 16 files: a set without CE/CI/CJ (13 map files in a `SAVnn` slot) does not load and fails silently,
+   because the last file's (CJ) error is the one reported. A remake `newgame` set (17 files incl. CE/CI/CJ + OPENA4.JSON) loads,
+   the original tolerates the extra OPENA4.JSON (verified in DOSBox 2026-12-05: remake newgame set loads; a set without CE/CI/CJ
+   does not load, silently). The remake therefore always writes CE/CI/CJ and the `SAV` marker for a save folder
+   (`SaveSet::write` with `WriteKind::save_folder`; from a map the reset state of section 10, CJ bits 0..6 not known to the set).
+   `openA4-cli save to-save <MAPnn> --out <SAVnn>` does this without a new game (the map's date and cash stay as stored; the
+   loader treats a map and a save alike except steps 4 and 6, section 11).
 3. `av_deserialize` `55c5:1604` (section 4.4), then `DS:0x9F88` = 0 and `1bba:0182` (rebuild the 256 city-block
    statistics from the map: derived data, not stored).
 4. **Save:** if `DS:0x0EE4` ≠ 0 (DIP.DAT option, *guess* Quick Menu) the window/menu state `DS:0x0EEE…0x0EF6`,
