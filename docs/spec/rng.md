@@ -103,7 +103,7 @@ Setup and full results: [`main-loop.md`](main-loop.md#verified-in-dosbox-m12-202
 - `rand()` state `DS:0x60B8`: reached from seed 1 by exactly 18,803 / 18,812 / 18,820 LCG steps after the new-game
   setup (three runs), and the first game day (7,800 ticks) drew 1,178 / 1,033 values in two unpatched runs and
   1,061 with `rng-gameclock`: the number of draws itself depends on earlier random results.
-- far `6a1a:762C` stayed 0 for a whole game day without fast-forward or construction.
+- ~~far `6a1a:762C` stayed 0 for a whole game day without fast-forward or construction.~~ **Invalid/unchecked:** that reading used `DS:0x762C` instead of `6a1a:762C` (verified, see [`city-and-market.md`](city-and-market.md)).
 - Without `rng-gameclock`, identical tick-gated runs differ (stock records, `rand()` state, far heap); with
   `tick-gate` + `rng-gameclock`, three runs (two with an earlier build of the gate code) gave **identical DGROUP,
   VRAM and EMS page frame** after one game day; the only conventional-memory differences are the Sound Blaster IRQ
@@ -111,5 +111,5 @@ Setup and full results: [`main-loop.md`](main-loop.md#verified-in-dosbox-m12-202
 
 ## Still to verify
 
-- Confirm that far `6a1a:762C` grows in fast-forward mode and on construction actions.
+- Re-check (with the correct address `6a1a:762C`) that the far counter grows in fast-forward mode and on construction actions.
 - Whether a save stores the `rand()` state (load a save twice and compare).
