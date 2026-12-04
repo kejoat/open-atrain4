@@ -9,6 +9,7 @@ Project documentation for the modernized version.
   0007 display/input, 0008 mod packages/options menu, 0009 fidelity/clean room, 0010 project scope,
   0011 editions/content, 0012 menu language/player data, 0013 releases, 0014 random numbers.
 - [`roadmap/m0-m1.md`](roadmap/m0-m1.md): work packages of the first two milestones.
+- [`roadmap/m2.md`](roadmap/m2.md): work packages of M2 (asset viewer).
 - [`spec/`](spec/): behaviour specifications of the original (own words, addresses, formulas; clean room).
 - [`re/labels.csv`](re/labels.csv): names we gave to functions and variables of the original (address, name, comment).
 - [`editions.md`](editions.md): comparison of the known editions (files, maps, texts, EXE builds, candidate options,
