@@ -1,0 +1,75 @@
+#pragma once
+// Seam between the economy core and the models of later milestones (map/city M3, transport M6, companies and stock
+// market M7). The core calls these hooks at the points the specs name; the default implementations (world.cpp) are
+// no-ops that return 0 and log a TODO at TRACE level. Hooks must not use another random generator than the Rng
+// passed in (determinism).
+
+#include <cstdint>
+#include <vector>
+
+#include "oa4/sim/game_state.hpp"
+
+namespace oa4::sim {
+
+enum class EventKind : std::uint8_t {
+    loan_reminder,   // a = loan slot, b = due date (packed)
+    loan_repaid,     // a = amount, b = slot
+    tax_paid,        // a = amount
+    interest_paid,   // a = amount
+    dividends_paid,  // a = amount
+    annual_report,   // a = last year's profit, b = advisor text id (0x6D, 0x6E, 0x6F)
+    milestone,       // a = billions of DM reached (1, 5, 10, 15, 17)
+    season_changed,  // a = new season
+    game_won,
+    game_lost,
+};
+
+struct Event {
+    EventKind kind;
+    std::int32_t a = 0;
+    std::int32_t b = 0;
+};
+using Events = std::vector<Event>;
+
+struct SubsidiaryMonth {  // one subsidiary object's monthly result (economy.md section 4)
+    std::int32_t m = 0;   // monthly turnover T / 12
+    std::int32_t r = 0;   // margin m * pct / 100
+};
+
+class World {
+public:
+    World() = default;
+    World(const World&) = default;
+    World& operator=(const World&) = default;
+    World(World&&) = default;
+    World& operator=(World&&) = default;
+    virtual ~World() = default;
+
+    // --- valuation inputs (M3/M7) ---
+    // Land price sum of one map row (flat player-owned cells), row 0..127.
+    [[nodiscard]] virtual std::int32_t land_row_value(unsigned row);
+    // Vehicle price table (u16 at DS:0x00EA + 2 model).
+    [[nodiscard]] virtual std::uint16_t vehicle_price(std::uint8_t model);
+    // Sum over subsidiary objects of 25 x V (already adjusted by the economy phase).
+    [[nodiscard]] virtual std::int32_t subsidiary_value_total();
+    // Monthly results of all subsidiary objects (day 1, 0:00).
+    virtual void subsidiary_month_results(std::vector<SubsidiaryMonth>& out);
+
+    // --- jobs of later milestones, called in the original's order ---
+    virtual void on_weekly(GameState& state);     // weekday wrap: stock volume, news timers
+    virtual void on_new_month(GameState& state);  // month jump table news
+    virtual void on_season_changed(GameState& state);
+    virtual void on_hour(GameState& state);                         // hour 4 stock prices, tiles, city blocks, ...
+    virtual void on_market_event(GameState& state);                 // Tuesday 10:00
+    virtual void on_daily_start(GameState& state);                  // clear per-vehicle daily counters
+    virtual void on_weekday5(GameState& state);                     // stock market weekly job
+    virtual void on_month_start(GameState& state);                  // clear monthly station/stop counters
+    virtual void on_fiscal_year_close(GameState& state);            // copy subsidiary counters, then clear
+    virtual void on_vehicle_step(GameState& state, unsigned slot);  // every tick (M6)
+    virtual void on_town_growth(GameState& state);                  // every 78 sub-ticks (M3)
+};
+
+// Shared do-nothing world for tests and as the default.
+[[nodiscard]] World& null_world();
+
+}  // namespace oa4::sim
