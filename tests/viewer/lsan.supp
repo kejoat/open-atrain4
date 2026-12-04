@@ -1,0 +1,10 @@
+# LeakSanitizer suppressions for viewer.smoke-headless: allocations inside system libraries that SDL loads at
+# runtime and that are only freed at process exit (or never). Our own code is not suppressed.
+leak:libdbus-1.so
+leak:libX11.so
+leak:libxcb.so
+leak:libEGL
+leak:libGLX
+leak:libGL.so
+leak:dri.so
+leak:libasound.so

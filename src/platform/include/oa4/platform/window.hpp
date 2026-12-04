@@ -1,0 +1,89 @@
+#pragma once
+// The game window: SDL window + SDL_Renderer + one streaming texture for the RGBA canvas + Dear ImGui overlay
+// (tool UIs only, ADR 0001). Presentation: the canvas is drawn at the rectangle computed by
+// render::compute_presentation() (whole-number factor, nearest neighbour, centred, black bars), ImGui on top.
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+
+#include "oa4/platform/events.hpp"
+#include "oa4/render/framebuffer.hpp"
+#include "oa4/render/geometry.hpp"
+#include "oa4/render/scaling.hpp"
+
+namespace oa4::platform {
+
+// NOLINTBEGIN(readability-redundant-member-init): GCC -Wmissing-field-initializers needs them for designated init
+struct WindowOptions {
+    std::string title = "OpenA4";
+    // Size in window coordinates (points). 0 = automatic: the largest multiple of 640x480 that fits into 90% of
+    // the primary display's usable area.
+    render::Size size{};
+    bool resizable = true;
+    bool fullscreen = false;  // borderless desktop fullscreen
+    bool vsync = true;
+    bool imgui = true;  // set up Dear ImGui (needed for begin_ui_frame)
+};
+// NOLINTEND(readability-redundant-member-init)
+
+// NOLINTBEGIN(readability-redundant-member-init): GCC -Wmissing-field-initializers needs them for designated init
+struct RendererInfo {
+    std::string name{};  // SDL render driver: "direct3d11", "opengl", "vulkan", "gpu", "software", ...
+    std::int32_t max_texture_size = 0;
+    bool vsync = false;
+};
+// NOLINTEND(readability-redundant-member-init)
+
+class Window {
+public:
+    // Requires a live Platform. Throws PlatformError.
+    explicit Window(const WindowOptions& options);
+    Window(const Window&) = delete;
+    Window& operator=(const Window&) = delete;
+    Window(Window&&) = delete;
+    Window& operator=(Window&&) = delete;
+    ~Window();
+
+    // Next event, or nullopt when the queue is empty. Every event is also passed to ImGui first.
+    [[nodiscard]] std::optional<Event> poll_event();
+
+    // Drawable size in pixels (use for render::compute_presentation).
+    [[nodiscard]] render::Size pixel_size() const;
+    // Size in window coordinates (points).
+    [[nodiscard]] render::Size size() const;
+    // Pixels per point (1 on most Windows setups, 2 on Retina/HiDPI Wayland).
+    [[nodiscard]] float pixel_density() const;
+    // Content scale of the window's display (Windows "125 %" = 1.25); used to size ImGui.
+    [[nodiscard]] float display_scale() const;
+
+    // Relative mouse mode: cursor hidden and confined, motion events carry raw deltas without OS acceleration
+    // (ADR 0007). Returns false (logged) if the platform refuses.
+    bool set_relative_mouse(bool enabled);
+    [[nodiscard]] bool relative_mouse() const;
+    // Returns false (logged as a warning) if vsync is unsupported, e.g. by the software renderer.
+    bool set_vsync(bool enabled);
+    void set_fullscreen(bool enabled);
+    [[nodiscard]] bool fullscreen() const;
+    void set_title(std::string_view title);
+    // Enables TextInputEvent (and the on-screen keyboard/IME where present).
+    void set_text_input(bool enabled);
+
+    [[nodiscard]] const RendererInfo& renderer_info() const noexcept;
+
+    // Starts the ImGui frame; call once per frame before any ImGui:: call (only with WindowOptions::imgui).
+    void begin_ui_frame();
+    // ImGui wants the mouse / keyboard (a panel is hovered or a text field is active): do not act on them.
+    [[nodiscard]] bool ui_wants_mouse() const;
+    [[nodiscard]] bool ui_wants_keyboard() const;
+
+    // Uploads the canvas, draws it at `where` (nearest neighbour unless where.smooth), the ImGui frame on top and
+    // presents. The texture is recreated when the canvas size changes.
+    void present(const render::Rgba32Image& canvas, const render::Presentation& where);
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+}  // namespace oa4::platform
