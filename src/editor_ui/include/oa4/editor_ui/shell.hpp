@@ -21,6 +21,7 @@
 #include "oa4/editor/autosave.hpp"
 #include "oa4/editor/document.hpp"
 #include "oa4/editor_ui/panels/catalogue_panel.hpp"
+#include "oa4/editor_ui/terrain_tool.hpp"
 #include "oa4/editor_ui/texts.hpp"
 #include "oa4/editor_ui/tools.hpp"
 #include "oa4/editor_ui/view.hpp"
@@ -93,6 +94,10 @@ public:
     // only saving is restricted.
     void begin_stroke(const char* label);
     void stroke_height(render::Point cell, int delta);
+    // The terrain tool (the palette's Height tool, M9.4) at `cell` inside the current stroke, or as one step when no
+    // stroke is open; `secondary` = right button. Refusals (occupied cells) go to the status line.
+    void stroke_terrain(render::Point cell, bool secondary = false);
+    [[nodiscard]] TerrainTool& terrain_tool() noexcept { return terrain_; }
     void end_stroke();
     bool undo();
     bool redo();
@@ -187,6 +192,7 @@ private:
     std::vector<render::Point> marker_cells_{};
     std::vector<render::Point> stroke_cells_{};  // cells already changed in the current stroke
     int stroke_delta_ = 0;
+    TerrainTool terrain_{};
     bool stroke_open_ = false;
     CataloguePanel catalogue_{};
 

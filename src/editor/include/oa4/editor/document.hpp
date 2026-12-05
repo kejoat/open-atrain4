@@ -85,6 +85,8 @@ enum class Refusal : std::uint8_t {
     catalogue_full,    // the DB/DR setter found no free row
     table_full,        // a record table is full (subsidiaries: 512 entries)
     sim_refused,       // the sim command refused; see Result::sim
+    occupied,          // terrain: a corner of a track/building cell would move (clear the cell first)
+    terrain_conflict,  // terrain: the heights cannot be joined within the corner spread
 };
 [[nodiscard]] std::string_view refusal_name(Refusal r) noexcept;
 

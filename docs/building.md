@@ -107,7 +107,7 @@ clicks a button one frame before the end, for screenshots). The CTest `app.smoke
 `A4_TEST_DATA` points to a data folder and is skipped otherwise (CI has no game data); the screen flow itself is
 unit-tested on synthetic data (`tests/app`).
 
-## Map editor (M9.3 shell, M9.5 catalogue)
+## Map editor (M9.3 shell, M9.4 terrain, M9.5 catalogue)
 
 ```text
 openA4 --editor [folder] [--data <folder>] [--user-dir <dir>] [--headless --frames N --save-as <folder>]
@@ -127,9 +127,20 @@ graphics (terrain diamonds only, no game data), which is what the smoke test and
   the editor's `OPENA4.JSON` provenance) open **read-only** (E8): you may edit, but only "Save as" writes, into
   `<user dir>/editor/maps/<name>/`; the original folder is never written. Autosave every 3 minutes into
   `<user dir>/editor/autosave/`.
-- **Tools**: Select (inspector), Height (raw), which raises (left click) or lowers (right click) the corner point of
-  every cell of the brush by one level, one undo step per stroke; Ground and Building (M9.5, below); the other tools
-  are listed and come with M9.4–M9.9.
+- **Tools**: Select (inspector), Terrain (H, M9.4), Ground and Building (G, B, M9.5); the other tools are listed
+  and come with M9.6–M9.9.
+- **Terrain tool** (`src/editor/terrain.*`, `src/editor_ui/src/tools/terrain_tool.cpp`): raise, lower, level (to the
+  height under the pointer where the stroke starts), smooth, set height and water, with a round brush (brush size
+  1–9 = radius 0–8 cells) and a strength of 1–16 quarter levels. The left button uses the tool, the right button
+  swaps raise and lower. A mouse stroke is one undo step; each cell the pointer enters applies the brush once. The
+  rules of [`design/map-editor.md`](design/map-editor.md) 4.1 always hold: heights 0–63 quarter levels, the four
+  corners of every cell at most 4 quarters apart (the neighbours follow a raised or lowered point, nothing else
+  moves), MH bits 6–7 (water frame, slope sub-step) are never touched, and cells with tracks, buildings, towers or
+  an MA byte keep their corners: an edit that would move one is refused as a whole with a status message naming the
+  cell (clear the cell first). Water sets the water sprite 0x34 at level 3 through the catalogue setter and the
+  cell corners to the water height (0–11, default 8). The brush preview shows the brush cells, the cells the
+  propagation moves as well (thin outline) and the blocked cells (marker colour). Journal command: `{"cmd":
+  "terrain", "tool": "raise", "x", "y", "radius", "strength", "height"}`.
 - **Catalogue panel and painting** (M9.5): meters of the cell stacks (DB, `used / 512`; at most 511 distinct stacks,
   row 0 is the void row) and track stacks (DR, `/ 1024`). *Ground* tab: the palette of DB stacks from this map, from
   another map of yours (a read-only source: its stacks are copied into this map's catalogue when painted) or a custom
@@ -144,7 +155,7 @@ graphics (terrain diamonds only, no game data), which is what the smoke test and
   recount); when the catalogue is full the edit is refused and the status line names the counts
   (`511 of 511 stacks in use`). The remake-only "unlimited catalogue" option is M9.16.
 - **Keys**: Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) undo/redo, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+O open, Ctrl+N new;
-  tool keys S (select), H (height), G (ground), B (building); F2 overlays on/off, Ctrl+G cell grid, F5 half size, F6 180° view, F7 the game's
+  tool keys S (select), H (terrain), G (ground), B (building); F2 overlays on/off, Ctrl+G cell grid, F5 half size, F6 180° view, F7 the game's
   mesh, F8/F9 deepest level (underground view), PgUp/PgDn or the mouse wheel the working level, `[` `]` brush size,
   arrows scroll, middle drag pans, Esc cancels a stroke, F11 fullscreen.
 - Texts in German and English (View → Language; the default is the game's menu language). Logging modules
