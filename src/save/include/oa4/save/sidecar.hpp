@@ -38,6 +38,7 @@ struct SidecarMod {
     std::uint64_t rng = 0;           // state of the mod's generator; written as 16 hex digits
     std::string suspended{};         // why the mod was suspended (D5); "" = it runs
     std::string suspended_at{};      // game date of the suspension
+    int errors = 0;                  // script errors counted so far (D5); written only when > 0
     Json unknown = Json::object();   // keys of newer releases, written back unchanged
 
     [[nodiscard]] Json to_json() const;
