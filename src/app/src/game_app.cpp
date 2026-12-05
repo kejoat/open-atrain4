@@ -11,6 +11,8 @@
 
 #include "oa4/app/news_notices.hpp"
 #include "oa4/core/log.hpp"
+#include "oa4/formats/error.hpp"
+#include "oa4/formats/flic.hpp"
 #include "oa4/render/map_palette.hpp"
 #include "oa4/render/satellite.hpp"
 #include "oa4/sim/bank.hpp"
@@ -851,7 +853,7 @@ void GameApp::update_map_screen(std::int64_t elapsed_us, bool mouse_inside) {
     if (full_redraw_) {
         draw_full_map_screen();
     }
-    if (update_picture_show()) {
+    if (update_picture_show(elapsed_us)) {
         return;
     }
     if (flow_.active()) {
@@ -1075,9 +1077,16 @@ void GameApp::queue_news(unsigned n, ui::PortraitRemap remap) {
     if (const unsigned dialog = news_dialog(n); dialog != 0) {
         notice.message = resolve(kSecretary, static_cast<int>(dialog), {}, false, remap);
     }
-    // RE_<n>.FLC animations (2767:08ae with video on) are not played: the newspaper still is what the original shows
-    // with /NV (decided by Claude, pending owner review).
-    OA4_LOG_INFO("app", "news {:#04x}: picture {}, message {}", n, notice.picture,
+    // 2767:08ae: with video on (not /NV) and n != 3, an existing RE_<n>.256 turns the show into the animated variant
+    // (ui.md 3.2): that picture over PLTJ.COL bank 3 with RE_<n>.FLC playing inside it.
+    if (settings_.news_videos && config_.news_videos && n != kNewsNeverAnimated && res_.ui.pictures != nullptr &&
+        res_.ui.pictures->picture(news_animation_picture(n)) != nullptr) {
+        notice.picture = news_animation_picture(n);
+        notice.palette = {.file = kNewsAnimationPalette, .bank = kNewsAnimationBank};
+        notice.animation = news_animation(n);
+    }
+    OA4_LOG_INFO("app", "news {:#04x}: picture {}{}, message {}", n, notice.picture,
+                 notice.animation.empty() ? std::string{} : " with " + notice.animation,
                  notice.message ? std::format("{:#04x}", news_dialog(n)) : std::string{"none"});
     notices_.push_back(std::move(notice));
 }
@@ -1315,8 +1324,11 @@ void GameApp::show_next_message() {
     }
     const render::Point origin =
         screen_ == Screen::map ? render::Point{layout_.dialog_area.x, layout_.dialog_area.y} : render::Point{};
-    picture_show_.open(*desk_, *image, origin, &picture_voice_,
-                       {.clip = n.clip, .wait = n.wait, .aborted_before = voice_aborted_});
+    ui::PictureShow::Options options{.clip = n.clip, .wait = n.wait, .aborted_before = voice_aborted_};
+    if (!n.animation.empty()) {
+        options.animation = news_animation_options(n.animation);
+    }
+    picture_show_.open(*desk_, *image, origin, &picture_voice_, options);
     picture_message_ = std::move(n.message);
     picture_under_message_ = !n.wait;
     if (picture_under_message_ && picture_message_) {
@@ -1325,7 +1337,34 @@ void GameApp::show_next_message() {
     }
 }
 
-bool GameApp::update_picture_show() {
+ui::PictureShow::Animation GameApp::news_animation_options(const std::string& file) {
+    ui::PictureShow::Animation a;
+    picture_flic_.reset();
+    const std::vector<std::uint8_t> bytes =
+        res_.ui.pictures != nullptr ? res_.ui.pictures->data_file(file) : std::vector<std::uint8_t>{};
+    if (bytes.empty()) {
+        // The original's 2767:024e fails the same way: the picture stays still, no clip, the two waits.
+        OA4_LOG_ERROR("app", "news animation {} is missing; its picture is shown still", file);
+    } else {
+        try {
+            picture_flic_ = std::make_unique<formats::Flic>(formats::read_flic(bytes, file));
+            a.flic = picture_flic_.get();
+        } catch (const formats::FormatError& e) {
+            OA4_LOG_ERROR("app", "news animation {} cannot be read ({}); its picture is shown still", file, e.what());
+        }
+    }
+    const formats::Palette* base = res_.palettes ? res_.palettes(kNewsAnimationPalette, kNewsAnimationBank) : nullptr;
+    if (base != nullptr) {
+        a.palette = *base;
+    } else {
+        OA4_LOG_WARN("app", "{} bank {} is not available; the news animation starts from a grey palette",
+                     kNewsAnimationPalette, kNewsAnimationBank);
+        a.palette = formats::greyscale_palette();
+    }
+    return a;
+}
+
+bool GameApp::update_picture_show(std::int64_t elapsed_us) {
     if (!picture_show_.is_open()) {
         return false;
     }
@@ -1337,7 +1376,7 @@ bool GameApp::update_picture_show() {
         }
         return true;
     }
-    if (picture_show_.update(*desk_)) {
+    if (picture_show_.update(*desk_, elapsed_us)) {
         close_picture_show();
         if (picture_message_) {
             flow_.show_message(*desk_, *picture_message_);  // news_event step 5, over the map screen again
@@ -1473,6 +1512,9 @@ GameApp::PaletteLayers GameApp::palette_layers() const {
         return out;
     }
     out.window = palette_override_;
+    if (const formats::Palette* live = picture_show_.is_open() ? picture_show_.palette() : nullptr) {
+        out.window_palette = *live;  // the news animation's palette as it is now (ui.md 3.2)
+    }
     // The Börse picture fills the centred 640x480 area (WindowContext::dialog_origin); its broker messages open at
     // the original's x = screen width - 416 and belong to it too.
     out.window_areas.push_back(screen_ == Screen::map ? layout_.dialog_area : render::Rect{0, 0, 640, 480});

@@ -70,6 +70,11 @@ public:
     void add(const std::string& name, std::uint32_t w, std::uint32_t h, std::uint8_t value) {
         images[name] = formats::IndexedImage{w, h, std::vector<std::uint8_t>(static_cast<std::size_t>(w) * h, value)};
     }
+    std::map<std::string, std::vector<std::uint8_t>> files;  // data_file() contents by name
+    std::vector<std::uint8_t> data_file(std::string_view name) override {
+        const auto it = files.find(std::string{name});
+        return it == files.end() ? std::vector<std::uint8_t>{} : it->second;
+    }
 };
 
 // Arrow-like cursor: mask 0 in the top-left 3 x 3 block, colour 0xFF.

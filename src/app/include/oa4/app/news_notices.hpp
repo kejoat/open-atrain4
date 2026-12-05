@@ -15,6 +15,13 @@ inline constexpr int kSecretary = 0x23;  // PNAME record of the private secretar
 // "NEWS0056.256" for n = 0x38 (decimal, four digits) and its palette file.
 [[nodiscard]] std::string news_picture(unsigned n);
 [[nodiscard]] std::string news_palette(unsigned n);
+// The animated variant (2767:08ae with video on, ui.md 3.2): "RE_057.256" / "RE_057.FLC" for n = 0x39 (decimal, three
+// digits), shown over PLTJ.COL bank 3. News 3 never animates (its RE_003 files exist but are not used).
+[[nodiscard]] std::string news_animation_picture(unsigned n);
+[[nodiscard]] std::string news_animation(unsigned n);
+inline constexpr unsigned kNewsNeverAnimated = 3;
+inline constexpr const char* kNewsAnimationPalette = "PLTJ.COL";
+inline constexpr int kNewsAnimationBank = 3;
 
 // The first new game after the program start (DS:0x255A = 1, economy.md 12 step 2): the plain title picture, the
 // secretary's own text (EXE string DS:0x52D3, speaker 0x87 = secretary variant 1, dialog 1 + 10) over it, then news

@@ -95,6 +95,8 @@ struct AppConfig {
     std::shared_ptr<const GameMods> mods{};
     // "Open mods folder" of the mod manager (the executable passes platform::open_folder); empty = not available.
     std::function<bool(const std::filesystem::path&)> open_folder{};
+    // false: the news show only the newspaper, like the original started with /NV (--no-news-anims, this run).
+    bool news_videos = true;
 };
 
 enum class Screen : std::uint8_t { title, map };
@@ -163,6 +165,8 @@ public:
     struct PaletteLayers {
         PaletteChoice screen;
         std::optional<PaletteChoice> window;
+        // A palette that changes while it is up (the news animation): replaces `window`'s palette inside the areas.
+        std::optional<formats::Palette> window_palette;
         std::vector<render::Rect> window_areas;
         int outside_percent = 100;
     };
@@ -214,6 +218,7 @@ public:
         std::string picture{};      // full-screen picture first (news: NEWS<n>.256); empty = none
         PaletteChoice palette{};    // the picture's palette, inside its 640x480 area
         std::string clip{};         // played to the end before the wait (NEWS.VOC)
+        std::string animation{};    // RE_<n>.FLC played inside the picture (ui.md 3.2); empty = a still picture
         bool wait = true;           // false: the picture stays under the message and goes with it (first-game intro)
         unsigned news = 0;          // news id (logging, tests)
         std::optional<ui::ResolvedMessage> message{};
@@ -268,7 +273,10 @@ private:
     void frame_inner(std::int64_t elapsed_us, bool mouse_inside);
     void show_next_message();
     // The open picture show: true while it keeps the screen (the caller returns).
-    bool update_picture_show();
+    bool update_picture_show(std::int64_t elapsed_us);
+    // RE_<n>.FLC read from the data folder and the PLTJ.COL bank it starts from; a missing or broken file gives an
+    // animation without frames (logged).
+    ui::PictureShow::Animation news_animation_options(const std::string& file);
     void close_picture_show();
     // News event n: its picture show and the secretary's message (city-and-market.md 6.8). `remap` = the portrait
     // flags DS:0x2556..0x2559 when the event fired.
@@ -379,6 +387,7 @@ private:
     std::optional<VideoEvent> pending_video_;  // the game-end video, played once the title screen is back
     std::deque<Notice> notices_;
     ui::PictureShow picture_show_;
+    std::unique_ptr<formats::Flic> picture_flic_;  // the running show's animation (kept until the next show)
     ui::VoiceHooks picture_voice_;
     std::optional<PaletteChoice> picture_saved_override_;  // the palette override before the picture show
     std::optional<ui::ResolvedMessage> picture_message_;    // shown when the picture show ends

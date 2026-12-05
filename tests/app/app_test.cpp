@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "../formats/mux_writer.hpp"
+#include "../formats/flic_builder.hpp"
 #include "../test_tmp.hpp"
 #include "../ui/ui_test_support.hpp"
 #include "oa4/app/audio/sound_board.hpp"
@@ -256,6 +257,7 @@ TEST_CASE("settings round trip, DIP.DAT defaults, user folders", "[app][settings
     s.zoom = 3;
     s.music_volume = 40;
     s.effects_volume = 0;
+    s.news_videos = false;
     s.editor_ui_scale = 150;
     s.extras.smooth_scrolling = true;
     CHECK(s.rules.vanilla());  // a fresh install: every fix and tweak off
@@ -948,6 +950,80 @@ TEST_CASE("news events: the newspaper with its palette and NEWS.VOC, then the se
     }
     CHECK_FALSE(a.modal_open());
     CHECK_FALSE(a.message_open());
+}
+
+TEST_CASE("news animation: RE_<n>.256 with RE_<n>.FLC over PLTJ.COL bank 3, unless news 3 or videos off",
+          "[app][news][flic]") {
+    using namespace formats::test;
+    Fixture fx;
+    secretary_texts(fx);
+    fx.pics.add("RE_006.256", 640, 480, 66);
+    fx.pics.add("NEWS0006.256", 640, 480, 79);
+    fx.pics.add("RE_003.256", 640, 480, 63);
+    fx.pics.add("NEWS0003.256", 640, 480, 73);
+    fx.pics.files["RE_006.FLC"] =
+        flic(false, 4, 2, {{color(formats::flic_chunk::color_256, 0, {252, 0, 0}), brun_fill(4, 2, 9)},
+                           {brun_fill(4, 2, 10)}});
+    app::Settings settings;
+    settings.messages = true;
+    app::GameApp a(fx.resources(), fx.config(), settings);
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    a.frame(0);
+    while (a.message_open()) {
+        click(a, {300, 200});
+    }
+    REQUIRE_FALSE(a.modal_open());
+
+    a.handle_events({{sim::EventKind::news, 6, 0}});
+    REQUIRE(a.queued_notices().size() == 1);
+    const app::GameApp::Notice n = a.queued_notices().front();
+    CHECK(n.picture == "RE_006.256");
+    CHECK(n.animation == "RE_006.FLC");
+    CHECK(n.palette == app::PaletteChoice{"PLTJ.COL", 3});
+    CHECK(n.clip == "NEWS.VOC");
+    a.frame(0);
+    REQUIRE(a.picture_open());
+    CHECK(a.framebuffer().at({100, 100}) == 66);
+    CHECK(a.framebuffer().at({270, 90}) == 9);  // frame 0 at (270, 90) of the picture
+    a.frame(18'000);
+    CHECK(a.framebuffer().at({270, 90}) == 10);
+    const app::GameApp::PaletteLayers layers = a.palette_layers();
+    REQUIRE(layers.window_palette.has_value());
+    CHECK(layers.window_palette->colors[0] == formats::Rgb{255, 0, 0});
+    a.frame(18'000);  // past the last frame: the waits
+    click(a, {300, 200});
+    a.frame(0);
+    CHECK(a.picture_open());  // the second wait
+    click(a, {300, 200});
+    a.frame(0);
+    CHECK_FALSE(a.picture_open());
+    CHECK_FALSE(a.palette_layers().window_palette.has_value());
+
+    // News 3 never animates; a missing RE picture keeps the newspaper.
+    a.handle_events({{sim::EventKind::news, 3, 0}, {sim::EventKind::news, 9, 0}});
+    REQUIRE(a.queued_notices().size() == 2);
+    CHECK(a.queued_notices()[0].picture == "NEWS0003.256");
+    CHECK(a.queued_notices()[0].animation.empty());
+    CHECK(a.queued_notices()[1].picture == "NEWS0009.256");
+    CHECK(a.queued_notices()[1].animation.empty());
+
+    // --no-news-anims (/NV) and the setting: the newspaper.
+    app::AppConfig nv = fx.config();
+    nv.news_videos = false;
+    app::GameApp b(fx.resources(), nv, settings);
+    b.set_canvas({640, 480});
+    REQUIRE(b.new_game(0));
+    b.handle_events({{sim::EventKind::news, 6, 0}});
+    CHECK(b.queued_notices().back().picture == "NEWS0006.256");
+    CHECK(b.queued_notices().back().animation.empty());
+    app::Settings off = settings;
+    off.news_videos = false;
+    app::GameApp c(fx.resources(), fx.config(), off);
+    c.set_canvas({640, 480});
+    REQUIRE(c.new_game(0));
+    c.handle_events({{sim::EventKind::news, 6, 0}});
+    CHECK(c.queued_notices().back().picture == "NEWS0006.256");
 }
 
 TEST_CASE("news messages: the portrait flags of the event, and messages off keep the picture only", "[app][news]") {

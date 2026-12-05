@@ -126,6 +126,7 @@ void print_usage(std::FILE* stream) {
         "  --fullscreen        borderless fullscreen\n"
         "  --classic           the map screen in the fixed Classic 640x480 canvas (this run)\n"
         "  --no-videos         do not play the CD's videos (intro, win/lose); Esc skips a list, Space a video\n"
+        "  --no-news-anims     news show only the newspaper, no RE_*.FLC animation (the original's /NV, this run)\n"
         "  --headless          dummy video/audio drivers and software rendering (CI, no display); frames advance\n"
         "                      the game by a fixed 1/60 s\n"
         "  --log-level <spec>  log levels, e.g. \"info,app=debug,sim=trace\"\n"
@@ -165,6 +166,7 @@ struct Options {
     oa4::render::Size window{};
     bool fullscreen = false;
     bool classic = false;
+    bool no_news_anims = false;
     bool headless = false;
     std::string log_level;
     fs::path log_file;
@@ -220,6 +222,8 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
             o.no_videos = true;
         } else if (arg == "--classic") {
             o.classic = true;
+        } else if (arg == "--no-news-anims") {
+            o.no_news_anims = true;
         } else if (arg == "--fullscreen") {
             o.fullscreen = true;
         } else if (arg == "--editor") {
@@ -600,7 +604,8 @@ public:
                 .intro_videos = !o.headless && !o.no_videos && !o.no_intro && o.new_game.empty() && o.load_slot == 0 &&
                                 o.frames == 0 && o.bench_frames == 0,
                 .mods = std::move(mods),
-                .open_folder = [](const fs::path& folder) { return oa4::platform::open_folder(folder); }},
+                .open_folder = [](const fs::path& folder) { return oa4::platform::open_folder(folder); },
+                .news_videos = !o.no_news_anims},
                settings) {}
 
     // The title menu's "map editor" entry ended the game loop.
@@ -744,7 +749,9 @@ private:
             oa4::render::to_rgba32(app_.framebuffer(), *screen, rgba);
             return true;
         }
-        const oa4::formats::Palette* window = find_palette(*layers.window);
+        // The news animation's palette changes while it plays; other windows name a palette file.
+        const oa4::formats::Palette* window =
+            layers.window_palette ? &*layers.window_palette : find_palette(*layers.window);
         if (window == nullptr) {
             return false;
         }

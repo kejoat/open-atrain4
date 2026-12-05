@@ -40,4 +40,12 @@ std::string news_palette(unsigned n) {
     return std::format("NEWS{:04}.PAL", n);
 }
 
+std::string news_animation_picture(unsigned n) {
+    return std::format("RE_{:03}.256", n);
+}
+
+std::string news_animation(unsigned n) {
+    return std::format("RE_{:03}.FLC", n);
+}
+
 }  // namespace oa4::app

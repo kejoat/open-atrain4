@@ -224,6 +224,7 @@ Settings load_settings(const fs::path& file, bool& found) {
         if (const save::Json* v = j.find("effects_volume")) {
             s.effects_volume = static_cast<int>(std::clamp<std::int64_t>(v->as_int(100), 0, 100));
         }
+        s.news_videos = get_bool(j, "news_videos", true);
         if (const save::Json* e = j.find("extras"); e != nullptr && e->is_object()) {
             s.extras.classic_canvas = get_bool(*e, "classic_canvas", false);
             s.extras.smooth_scrolling = get_bool(*e, "smooth_scrolling", false);
@@ -275,6 +276,7 @@ bool save_settings(const fs::path& file, const Settings& s, std::string* error) 
     j.set("speed", save::Json::number(s.speed));
     j.set("music_volume", save::Json::number(s.music_volume));
     j.set("effects_volume", save::Json::number(s.effects_volume));
+    j.set("news_videos", save::Json::boolean(s.news_videos));
     j.set("fullscreen", save::Json::boolean(s.fullscreen));
     j.set("zoom", save::Json::number(s.zoom));
     save::Json ed = save::Json::object();

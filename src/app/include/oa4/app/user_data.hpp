@@ -95,6 +95,9 @@ struct Settings {
     // original's digital sound off, DS:0x255E). Music plays the imported CD tracks (audio/trackNN.flac).
     int music_volume = 100;
     int effects_volume = 100;
+    // The news animations RE_<n>.FLC (DS:0x255F, on unless the original is started with /NV). Not in the Optionen
+    // window yet: openA4.json "news_videos" (decided by Claude, pending owner review).
+    bool news_videos = true;
     friend bool operator==(const Settings&, const Settings&) = default;
 };
 
