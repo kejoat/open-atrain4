@@ -232,7 +232,9 @@ buildings 7,320,000, vehicles 2,664,000, cash at 0:00 12,499,848 → AKTIVA 23,3
 The fiscal year runs **1 April – 31 March** *(manual, code)*. Order inside `sim_daily` on 1 April:
 
 1. Day-1 jobs: monthly subsidiary result, `assets_monthly_valuation`.
-2. Unless `DS:0x255A` ≠ 0 (set only while a new game is initialised): copy each subsidiary's counter
+2. Unless `DS:0x255A` ≠ 0 (set while a new game is initialised, and from the program start until the first new game,
+   12 step 2: a game loaded before that **skips this whole step every 1 April**, *quirk*,
+   `fix.economy.report_after_load`): copy each subsidiary's counter
    `6a1a:0x9364` to `6a1a:0x9764` (last year), run `balance_sheet_update` (column 11 now holds the **closed fiscal
    year**), open the annual report windows (A4.FMT records 0x4A, 0x4D, 0x49, 0x4C, 0x4B) and an advisor message
    (portrait 0x21): last-year profit P = revenue[11] − expenses[11]; P < 0 → text 0x6D + news 0x74; P ≥ expenses[11] / 10
@@ -383,8 +385,14 @@ No other money-based loss exists; negative cash is impossible to keep for more t
    the A-IV price — so the 500 is overwritten: Como starts with its AV price 2000, Berlin with 493 —, held shares,
    subsidiaries and their counters, …), `6a1a:9F88` = 0, `1bba:0182` rebuilds the city tables. (`saves.md` 11 says
    the A-IV price stays 500 for a map; the replay shows the AV value.)
-2. `5051:000c` (super-project reset). (A branch for `DS:0x255A` ≠ 0 with message 0x87 and news 0x38 is not taken: the
-   flag is 0 after a map load.)
+2. `5051:000c` (super-project reset). Then, **only in the first new game after the program start** (`DS:0x255A` is 1
+   in the EXE's initial data and is cleared at the end of every new game, step 9): the plain title picture `OVER05.256`
+   (fade), the secretary's greeting (own text `DS:0x52D3`, `403b:04d6(0x87, 1, …)`) and **news 0x38**, whose effect
+   sets the A-IV price to 2000 and the economy phase to 1 before the first prices of step 6 *(verified in DOSBox
+   2026-12-05: first new game CJ[0x38] = 0x80 and the newspaper shown, second new game of the run CJ[0x38] = 0; the
+   oracle snapshots and the lock-step of city-and-market.md 11 start with the flag already 0)*. The same flag keeps the
+   1 April annual report away (7) from a game **loaded** before the first new game of the run (*quirk*;
+   `fix.economy.report_after_load`).
 3. Cash = **12,500,000 units** for every map; Stammkapital `0x13F4`, profit `0x13F8`, loans `0x13B4` and each loan
    slot amount **divided by 4** (signed; due dates and rates stay); `0x15DC` = 0.
 4. **`5388:1002`** — the subsidiary market list builder — runs once here and **draws random numbers** (rng.md: origin
@@ -458,6 +466,7 @@ listed in [`../modding/rules.md`](../modding/rules.md).
 7. Tax due is zeroed when a game is loaded outside April–May (8).
 8. Low-cash warning 0x36 unreachable (2).
 9. `0x0FBC` set to 0x10/0x11 only disturbs the milestone level (8, 11).
+10. A game loaded before the first new game of the program run has no 1 April annual report (7 step 2, 12 step 2).
 
 ## 15. Open questions
 
