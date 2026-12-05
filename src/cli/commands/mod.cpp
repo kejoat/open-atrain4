@@ -1,4 +1,5 @@
-// mod validate <folder|zip>: checks a mod package (files, zip safety rules, original-file guard, mod.json).
+// mod validate <folder|zip>: checks a mod package (files, zip safety rules, original-file guard, mod.json, the layout
+// and PNG rules of HD art below hd/).
 // mod list [--mods-dir <dir>]: the mods folder with each mod's status, load order and reason (design
 // docs/design/mod-api.md section 8).
 // mod rules [--markdown] [--exe <_.EXE>]: prints the rule catalogue (RuleSet keys with type, range, vanilla source and
@@ -29,6 +30,7 @@
 #include "oa4/core/log.hpp"
 #include "oa4/core/version.hpp"
 #include "oa4/formats/byte_source.hpp"
+#include "oa4/mods/art_check.hpp"
 #include "oa4/mods/package.hpp"
 #include "oa4/mods/resolver.hpp"
 #include "oa4/scripting/api.hpp"
@@ -83,7 +85,12 @@ int validate(const oa4::cli::ParsedArgs& args) {
         return oa4::cli::kExitUsage;
     }
     const auto originals = oa4::mods::OriginalFiles::from(oa4::cli::load_edition_db(args));
-    const auto package = oa4::mods::read_package(path, {.limits = {}, .originals = &originals});
+    auto package = oa4::mods::read_package(path, {.limits = {}, .originals = &originals});
+    if (package.ok()) {
+        // HD art (D6 (b)): layout and PNG rules; size and palette are checked against the player's data at load.
+        auto art = oa4::mods::check_hd_art(package);
+        package.errors.insert(package.errors.end(), art.begin(), art.end());
+    }
     if (!package.ok()) {
         std::string text;
         for (const auto& error : package.errors) {
