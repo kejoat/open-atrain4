@@ -41,6 +41,12 @@ sudo apt install -y libltdl-dev libtool-bin gettext autopoint gperf bison flex p
 
 Under WSL, set `appendWindowsPath=false` in `/etc/wsl.conf` (section `[interop]`) so Windows tools in the PATH do not
 interfere. If Ubuntu is not the default WSL distribution, call it by name: `wsl -d Ubuntu -- ./build.sh`.
+On `/mnt/c`, a folder cannot be renamed while any Windows process (e.g. Defender's on-access scan) still holds a file
+in it, so vcpkg ports failed at random with `file RENAME failed ... Permission denied` (BUILD_FAILED); `build.sh`
+therefore preloads a small shim there (`scripts/wsl/rename-retry.c`) that retries such renames for up to 30 s. Every
+build folder also gets its own vcpkg buildtrees/packages, so parallel builds (Windows and WSL share
+`local/tools/vcpkg`) do not wipe each other's sources. In a git worktree created by Windows git, `build.sh` maps the
+worktree's Windows `gitdir` path with `wslpath` to find the main tree's `local/`.
 
 **Running the viewer on Linux/WSL:** WSLg (Windows 11) provides a Wayland and an X11 display, so
 `local/build/linux-gcc-debug/src/viewer/openA4-viewer` opens a normal window; SDL picks Wayland first. If that fails

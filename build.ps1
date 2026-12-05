@@ -81,7 +81,8 @@ function Initialize-Vcpkg {
 Push-Location $Repo
 try {
     # Build output is per worktree ($Repo), only tools and caches come from the main tree ($Local)
-    $dir = if ($BuildDir) { [IO.Path]::GetFullPath((Join-Path $Repo $BuildDir)) } else { Join-Path $Repo "local\build\$Preset" }
+    # Combine (not Join-Path) so an absolute -BuildDir is kept as it is
+    $dir = if ($BuildDir) { [IO.Path]::GetFullPath([IO.Path]::Combine($Repo, $BuildDir)) } else { Join-Path $Repo "local\build\$Preset" }
     Write-Verbose "build dir: $dir"
     if ($Action -eq 'clean') {
         Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue

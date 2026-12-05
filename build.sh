@@ -10,6 +10,11 @@ if [[ -n "${OPENA4_LOCAL_DIR:-}" ]]; then
     local_dir="$OPENA4_LOCAL_DIR"
 elif common="$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; then
     local_dir="$(dirname "$common")/local"
+elif [[ -f "$repo/.git" ]] && command -v wslpath >/dev/null; then
+    # WSL in a worktree made by Windows git: .git says "gitdir: C:/<repo>/.git/worktrees/<name>", which Linux git
+    # cannot read; map it to /mnt/c/<repo> instead of cloning a second vcpkg into the worktree.
+    gitdir="$(sed -n 's/^gitdir: //p' "$repo/.git" | tr -d '\r')"
+    local_dir="$(dirname "$(dirname "$(dirname "$(wslpath -u "$gitdir")")")")/local"
 else
     local_dir="$repo/local"
 fi
@@ -20,6 +25,7 @@ dir="${3:-$dir_default}"   # own build folder allows parallel builds
 
 case "$action" in all|configure|build|test|clean) ;; *) echo "unknown action: $action" >&2; exit 2 ;; esac
 cd "$repo"
+[[ "$dir" == /* ]] || dir="$repo/$dir"
 
 if [[ "$action" == clean ]]; then rm -rf "$dir"; echo "removed $dir"; exit 0; fi
 
@@ -36,7 +42,22 @@ export VCPKG_DEFAULT_BINARY_CACHE="$local_dir/cache/vcpkg-binary-linux"
 export VCPKG_DISABLE_METRICS=1
 mkdir -p "$VCPKG_DOWNLOADS" "$VCPKG_DEFAULT_BINARY_CACHE"
 
-if [[ "$action" == all || "$action" == configure ]]; then cmake --preset "$preset" -B "$dir"; fi
+# vcpkg's buildtrees/packages are shared by all triplets and are not locked across build folders (nor between WSL and
+# Windows on /mnt/c): two builds of the same port at once wipe each other's extracted sources (BUILD_FAILED while
+# extracting). Each build folder therefore gets its own; finished ports still come from the shared binary cache.
+vcpkg_opts="--x-buildtrees-root=$dir/vcpkg-buildtrees;--x-packages-root=$dir/vcpkg-packages"
+if [[ "$action" == all || "$action" == configure ]]; then
+    preload=()
+    # WSL on a Windows drive: Windows (e.g. Defender's on-access scan) briefly holds files vcpkg has just written, so
+    # its renames of extracted sources / installed packages fail at random with "Permission denied" (BUILD_FAILED).
+    # A small LD_PRELOAD shim retries those renames (scripts/wsl/rename-retry.c), for the configure step only.
+    if [[ "$dir" == /mnt/* ]] && grep -qi microsoft /proc/version 2>/dev/null; then
+        mkdir -p "$dir"
+        cc -O2 -shared -fPIC -o "$dir/rename-retry.so" "$repo/scripts/wsl/rename-retry.c" -ldl
+        preload=(env "LD_PRELOAD=$dir/rename-retry.so")
+    fi
+    "${preload[@]}" cmake --preset "$preset" -B "$dir" "-DVCPKG_INSTALL_OPTIONS=$vcpkg_opts"
+fi
 if [[ "$action" == all || "$action" == build ]]; then cmake --build "$dir"; fi
 if [[ "$action" == all || "$action" == test ]]; then ctest --test-dir "$dir" --output-on-failure --no-tests=error; fi
 echo "done: $action ($preset)"
