@@ -373,3 +373,43 @@ address,name,comment
 1177:0ea6,rotated_view_draw,one 180 degree picture
 1177:2650,level_window,deepest level cut view
 1177:2f66,follow_vehicle,centre window on a vehicle
+454e:1c34,piece_combine,image 0x37114; build: add drag directions to a piece direction set, look up switch/curve/junction; see docs/spec/transport.md
+454e:1e2e,piece_uncombine,image 0x3730E; remove: drop drag directions from a piece direction set, look up the rest; see docs/spec/transport.md
+454e:1f18,piece_connected_dirs,image 0x373F8; direction set of a piece (DS:0x4B4E) reduced to connected neighbours; see docs/spec/transport.md
+454e:2052,dirset_sort3,image 0x37532; sorts the first three entries of the direction list; see docs/spec/transport.md
+454e:2088,dirset_lookup,image 0x37568; finds a direction set in DS:0x4B4E; rail entries 0-31 / road 32-38; see docs/spec/transport.md
+454e:1570,track_piece_write,image 0x36A50; per-cell piece writer: checks / supports / DB fix / catalogue setter; see docs/spec/transport.md
+454e:175a,superline_protected,image 0x36C3A; refuses track changes on a Super Project line; see docs/spec/transport.md
+454e:2120,drag_end_cell,image 0x37600; drag direction and end cell closest to the cursor; see docs/spec/transport.md
+454e:184a,drag_preview,image 0x36D2A; drag preview and price; tunnel extent through the terrain; see docs/spec/transport.md
+2142:0e7a,track_supports,image 0x1229A; support pieces below a track piece (pillars / soil 0x0F); see docs/spec/transport.md
+2142:0dfe,pillar_level_free,image 0x1221E; level free for a support pillar; see docs/spec/transport.md
+2142:135e,db_catalogue_room,image 0x1277E; refuses when used DB cell types + w*h > 511; see docs/spec/transport.md
+1f6e:070e,level_occupancy,image 0x0FDEE; land class of the DB sprite at a level, 0xFE inside terrain / 0 air; see docs/spec/transport.md
+1f6e:0b48,level_clearance,image 0x10228; levels from L down to the first occupied level (bridge/monorail start test); see docs/spec/transport.md
+1f6e:075a,cell_top_level,image 0x0FE3A; highest level with track / DB sprite / terrain under the cursor; see docs/spec/transport.md
+1f6e:07e8,cell_ground_pick,image 0x0FEC8; drag start level from the cell contents; see docs/spec/transport.md
+1f6e:08f8,track_top_level,image 0x0FFD8; highest level with a track piece (station tool); see docs/spec/transport.md
+1f6e:05ec,cell_top_any_level,image 0x0FCCC; top occupied level of a cell (bus stop removal); see docs/spec/transport.md
+1f6e:0f3c,ap_insert,image 0x1061C; appends an AP junction record (0 new / 1 exists / 2 full); see docs/spec/transport.md
+1f6e:0fa2,pb_insert,image 0x10682; appends a PB junction record (0 new / 1 exists / 2 full); see docs/spec/transport.md
+1f6e:1006,ap_delete,image 0x106E6; deletes an AP record and shifts the rest down; see docs/spec/transport.md
+1f6e:1094,pb_delete,image 0x10774; deletes a PB record and shifts the rest down; see docs/spec/transport.md
+1f6e:1a4e,station_platform_at,image 0x1112E; station row/platform/track index of a cell; see docs/spec/transport.md
+1f6e:15e6,as_find,image 0x10CC6; finds an AS station record by anchor x y level; see docs/spec/transport.md
+1f6e:1650,sb_find,image 0x10D30; finds an SB bus stop record by anchor x y level; see docs/spec/transport.md
+1f6e:16bc,as_create,image 0x10D9C; creates an AS station record with a numbered name; see docs/spec/transport.md
+1f6e:1802,sb_create,image 0x10EE2; creates an SB bus stop record with a numbered name; see docs/spec/transport.md
+1f6e:194a,as_delete,image 0x1102A; deletes an AS record and shifts the rest down; see docs/spec/transport.md
+1f6e:19cc,sb_delete,image 0x110AC; deletes an SB record and shifts the rest down; see docs/spec/transport.md
+3c1f:0000,station_tool,image 0x2C1F0; station / bus stop tool: validation codes in DS:0x47EA / build / remove; see docs/spec/transport.md
+3c1f:15ae,station_map_rebuild,image 0x2D79E; checks and stamps the station rows of a stage; see docs/spec/transport.md
+3c1f:14f4,station_row_stamp,image 0x2D6E4; stamps one 5-cell station row from a template; see docs/spec/transport.md
+3c1f:12a6,station_cell_stamp,image 0x2D496; stamps one station cell (piece or DB sprite / supports / shaft); see docs/spec/transport.md
+3c1f:1c3e,station_shaft,image 0x2DE2E; underground station shaft sprites 0x1F/0x1E; see docs/spec/transport.md
+3c1f:1bd2,station_rows_present,image 0x2DDC2; removal mask limited to existing station rows; see docs/spec/transport.md
+3c1f:1232,station_window_stage,image 0x2D422; station window expand/reduce: catalogue test then stage apply; see docs/spec/transport.md
+4fa9:0600,superline_cell_blocked,image 0x40090; Super Project: cell blocked by DB sprite / track / tower; see docs/spec/transport.md
+5051:1178,inside_terrain,image 0x41688; 1 if a corner of the cell is above 4*level; see docs/spec/transport.md
+5051:11b4,terrain_class,image 0x416C4; Super Project terrain class 0-4 of a cell; see docs/spec/transport.md
+5051:1220,ground_land_class,image 0x41730; land class of the DB sprite at the ground level; see docs/spec/transport.md
