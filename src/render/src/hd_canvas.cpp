@@ -1,8 +1,11 @@
 #include "oa4/render/hd_canvas.hpp"
 
 #include <algorithm>
+#include <array>
+#include <cstring>
 #include <format>
 #include <stdexcept>
+#include <vector>
 
 #include "oa4/core/log.hpp"
 
@@ -28,25 +31,74 @@ std::uint32_t shift_true_colour(std::uint32_t packed, Rgb from, Rgb to) noexcept
         {.r = ch(c.r, from.r, to.r), .g = ch(c.g, from.g, to.g), .b = ch(c.b, from.b, to.b)});
 }
 
+// hd_pixel_colour for every pixel of one conversion, without its per-pixel divisions: per palette index whether the
+// anchor got darker, and for those a table of (colour - reference) * Y(now) / Y(reference) for every difference
+// -255..255, made on first use. The results are exactly hd_pixel_colour's.
+class TrueColourTable {
+public:
+    TrueColourTable(const formats::Palette& now, const formats::Palette& reference) : now_(now), ref_(reference) {}
+
+    [[nodiscard]] Rgb colour(std::uint8_t index, Rgb c) {
+        const Rgb n = now_.colors[index];
+        const Rgb r = ref_.colors[index];
+        if (state_[index] == 0) {
+            const std::int64_t yr = luma(r);
+            const std::int64_t yn = luma(n);
+            state_[index] = yn < yr ? 2 : 1;
+            if (state_[index] == 2) {
+                if (scaled_.empty()) {
+                    scaled_.resize(256U * kSpan);
+                }
+                std::int16_t* t = scaled_.data() + static_cast<std::size_t>(index) * kSpan;
+                for (int d = -255; d <= 255; ++d) {
+                    t[d + 255] = static_cast<std::int16_t>(std::int64_t{d} * yn / yr);
+                }
+            }
+        }
+        const auto ch = [](int v) { return static_cast<std::uint8_t>(std::clamp(v, 0, 255)); };
+        if (state_[index] == 1) {
+            return {.r = ch(n.r + c.r - r.r), .g = ch(n.g + c.g - r.g), .b = ch(n.b + c.b - r.b)};
+        }
+        const std::int16_t* t = scaled_.data() + static_cast<std::size_t>(index) * kSpan + 255;
+        return {.r = ch(n.r + t[c.r - r.r]), .g = ch(n.g + t[c.g - r.g]), .b = ch(n.b + t[c.b - r.b])};
+    }
+
+private:
+    static constexpr std::size_t kSpan = 511;
+    const formats::Palette& now_;
+    const formats::Palette& ref_;
+    std::array<std::uint8_t, 256> state_{};  // 0 = not looked at, 1 = same or brighter, 2 = darker (table)
+    std::vector<std::int16_t> scaled_;
+};
+
 // Converts HD rectangle [x0, x1) x [y0, y1) of `canvas` with `palette`.
 void convert(const HdCanvas& canvas, const formats::Palette& palette, const formats::Palette& reference,
              std::int32_t x0, std::int32_t y0, std::int32_t x1, std::int32_t y1, Rgba32Image& dst) {
+    std::array<std::uint32_t, 256> lut{};
+    for (std::size_t i = 0; i < lut.size(); ++i) {
+        const Rgb c = palette.colors[i];
+        const std::array<std::uint8_t, 4> b{c.r, c.g, c.b, 0xFF};
+        std::memcpy(&lut[i], b.data(), 4);
+    }
+    TrueColourTable true_colour(palette, reference);
     const auto w = static_cast<std::size_t>(canvas.size().w);
     const auto in = canvas.indices();
     const auto colours = canvas.colours();
     for (std::int32_t y = y0; y < y1; ++y) {
-        for (std::int32_t x = x0; x < x1; ++x) {
-            const std::size_t i = static_cast<std::size_t>(y) * w + static_cast<std::size_t>(x);
+        const std::size_t row = static_cast<std::size_t>(y) * w;
+        std::uint8_t* out = dst.bytes.data() + (row + static_cast<std::size_t>(x0)) * 4;
+        for (std::size_t i = row + static_cast<std::size_t>(x0); i < row + static_cast<std::size_t>(x1);
+             ++i, out += 4) {
             const std::uint8_t index = in[i];
-            Rgb c = palette.colors[index];
             if (!colours.empty() && colours[i] != 0) {
-                c = hd_pixel_colour(formats::unpack_true_colour(colours[i]), reference.colors[index], c);
+                const Rgb c = true_colour.colour(index, formats::unpack_true_colour(colours[i]));
+                out[0] = c.r;
+                out[1] = c.g;
+                out[2] = c.b;
+                out[3] = 0xFF;
+            } else {
+                std::memcpy(out, &lut[index], 4);
             }
-            std::uint8_t* out = dst.bytes.data() + i * 4;
-            out[0] = c.r;
-            out[1] = c.g;
-            out[2] = c.b;
-            out[3] = 0xFF;
         }
     }
 }
@@ -94,21 +146,6 @@ void HdCanvas::reset(Rect area, std::int32_t scale, std::uint8_t fill) {
     size_ = {area.w * scale, area.h * scale};
     indices_.assign(static_cast<std::size_t>(size_.w) * static_cast<std::size_t>(size_.h), fill);
     colours_.clear();
-}
-
-void HdCanvas::put(Point p, std::uint8_t index) noexcept {
-    if (!area_.contains(p)) {
-        return;
-    }
-    const std::int32_t hx = (p.x - area_.x) * scale_;
-    const std::int32_t hy = (p.y - area_.y) * scale_;
-    for (std::int32_t y = hy; y < hy + scale_; ++y) {
-        const std::size_t row = offset(hx, y);
-        std::fill_n(indices_.begin() + static_cast<std::ptrdiff_t>(row), scale_, index);
-        if (!colours_.empty()) {
-            std::fill_n(colours_.begin() + static_cast<std::ptrdiff_t>(row), scale_, 0U);
-        }
-    }
 }
 
 void HdCanvas::fill(Rect rect, std::uint8_t index) noexcept {
@@ -168,12 +205,22 @@ void HdCanvas::blit(const formats::HdImage& image, Point at, Rect clip, const Bl
     const std::int32_t r1 = std::min(rows, cy1 - hy0);
     const std::int32_t c0 = std::max(0, cx0 - hx0);
     const std::int32_t c1 = std::min(w, cx1 - hx0);
+    if (r0 >= r1 || c0 >= c1) {
+        return;
+    }
+    const bool true_colour = image.true_colour();
     for (std::int32_t r = r0; r < r1; ++r) {
         const std::size_t src_row = static_cast<std::size_t>(r) * image.width;
+        const std::uint8_t* src_i = image.indices.data() + src_row;
+        const std::uint32_t* src_c = true_colour ? image.colours.data() + src_row : nullptr;
+        const std::size_t dst_row = offset(0, hy0 + r) + static_cast<std::size_t>(hx0 + c0);
+        std::uint8_t* dst_i = indices_.data() + dst_row;
+        std::uint32_t* dst_c = colours_.empty() ? nullptr : colours_.data() + dst_row;
         for (std::int32_t c = c0; c < c1; ++c) {
-            const std::size_t s = src_row + static_cast<std::size_t>(options.mirrored ? w - 1 - c : c);
-            std::uint8_t index = image.indices[s];
-            std::uint32_t colour = image.true_colour() ? image.colours[s] : 0U;
+            const auto s = static_cast<std::size_t>(options.mirrored ? w - 1 - c : c);
+            const auto d = static_cast<std::size_t>(c - c0);
+            std::uint8_t index = src_i[s];
+            std::uint32_t colour = src_c != nullptr ? src_c[s] : 0U;
             if (options.transparent_zero && index == 0 && colour == 0) {
                 continue;
             }
@@ -187,13 +234,13 @@ void HdCanvas::blit(const formats::HdImage& image, Point at, Rect clip, const Bl
                 }
                 index = to;
             }
-            const std::size_t d = offset(hx0 + c, hy0 + r);
-            indices_[d] = index;
-            if (colour != 0 && colours_.empty()) {
-                colours_.assign(indices_.size(), 0U);
+            dst_i[d] = index;
+            if (colour != 0 && dst_c == nullptr) {
+                colours_.assign(indices_.size(), 0U);  // the first true-colour pixel
+                dst_c = colours_.data() + dst_row;
             }
-            if (!colours_.empty()) {
-                colours_[d] = colour;
+            if (dst_c != nullptr) {
+                dst_c[d] = colour;
             }
         }
     }

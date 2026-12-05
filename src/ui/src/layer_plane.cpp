@@ -80,8 +80,12 @@ void LayerPlane::set(render::Point p, std::uint16_t tag) noexcept {
     if (p.x < 0 || p.y < 0 || p.x >= size_.w || p.y >= size_.h) {
         return;
     }
-    tags_[static_cast<std::size_t>(p.y) * static_cast<std::size_t>(size_.w) + static_cast<std::size_t>(p.x)] = tag;
-    mark_dirty({p.x, p.y, 1, 1});
+    std::uint16_t& t =
+        tags_[static_cast<std::size_t>(p.y) * static_cast<std::size_t>(size_.w) + static_cast<std::size_t>(p.x)];
+    if (t != tag) {
+        t = tag;
+        mark_dirty({p.x, p.y, 1, 1});
+    }
 }
 
 void LayerPlane::fill(render::Rect rect, std::uint16_t tag) noexcept {
@@ -92,11 +96,14 @@ void LayerPlane::fill(render::Rect rect, std::uint16_t tag) noexcept {
     if (x0 >= x1 || y0 >= y1) {
         return;
     }
+    // Only rows that change count as dirty: the map view claims its rectangle again after every redraw.
     for (std::int32_t y = y0; y < y1; ++y) {
         const auto row = tags_.begin() + static_cast<std::ptrdiff_t>(y) * size_.w;
-        std::fill(row + x0, row + x1, tag);
+        if (std::any_of(row + x0, row + x1, [tag](std::uint16_t t) { return t != tag; })) {
+            std::fill(row + x0, row + x1, tag);
+            mark_dirty({x0, y, x1 - x0, 1});
+        }
     }
-    mark_dirty({x0, y0, x1 - x0, y1 - y0});
 }
 
 std::span<std::uint16_t> LayerPlane::row_from(std::int32_t x0, std::int32_t y) noexcept {

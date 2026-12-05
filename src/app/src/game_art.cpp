@@ -95,7 +95,7 @@ void GameArt::replace_picture(PictureEntry& entry) {
     if (vfs_->size() == 0) {
         return;
     }
-    if (auto r = replacements_->picture(entry.key, entry.original, reference_for(entry))) {
+    if (auto r = replacements_->picture(entry.key, entry.original, *entry.reference)) {
         entry.shown = std::move(r->image);
         entry.owner = r->source.layer_index;
         ++stats_.pictures;
@@ -122,6 +122,7 @@ const formats::IndexedImage* GameArt::picture(std::string_view file_name) {
     entry.key = key;
     entry.original = std::move(loaded.image);
     entry.own_palette = std::move(loaded.own_palette);
+    entry.reference = &reference_for(entry);  // a palette entry or the own palette: both stay where they are
     replace_picture(entry);
     by_address_[&entry.shown] = &entry;
     return &entry.shown;
@@ -246,14 +247,14 @@ ArtSource::HdPicture GameArt::hd_picture(const formats::IndexedImage& picture, s
     PictureEntry& entry = *it->second;
     auto [slot, fresh] = entry.hd.try_emplace(scale);
     if (fresh) {
-        if (auto r = replacements_->hd_picture(entry.key, entry.shown, reference_for(entry), scale, entry.owner)) {
+        if (auto r = replacements_->hd_picture(entry.key, entry.shown, *entry.reference, scale, entry.owner)) {
             slot->second = std::move(r->image);
         }
     }
     if (!slot->second) {
         return {};
     }
-    return {.image = &*slot->second, .reference = &reference_for(entry)};
+    return {.image = &*slot->second, .reference = entry.reference};
 }
 
 std::size_t GameArt::rejected() const noexcept {

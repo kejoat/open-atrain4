@@ -712,6 +712,10 @@ public:
             result = kExitError;
         }
         if (!opts_.shot.empty()) {
+            // The canvas only: pixels that showed HD art underneath are opaque again (their 8-bit colour).
+            for (std::size_t i = 3; i < rgba.bytes.size(); i += 4) {
+                rgba.bytes[i] = 0xFF;
+            }
             oa4::formats::write_png_rgba(opts_.shot, static_cast<std::uint32_t>(rgba.size.w),
                                          static_cast<std::uint32_t>(rgba.size.h), rgba.bytes);
             OA4_LOG_INFO("app", "last frame {}x{} written to {}", rgba.size.w, rgba.size.h, opts_.shot.string());

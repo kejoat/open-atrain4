@@ -1,6 +1,7 @@
 // HD target for larger replacement art (D6 (b), docs/design/hd-art.md) on synthetic images only.
 #include "oa4/render/hd_canvas.hpp"
 
+#include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <stdexcept>
@@ -191,4 +192,40 @@ TEST_CASE("HD canvas: a livery remap moves a true-colour pixel with its anchor",
     hd.blit(art, {0, 0}, {0, 0, 1, 1}, {.remap = &remap});  // no reference: the livery's palette colour
     CHECK(hd.index_at({1, 1}) == 0x30);
     CHECK(hd.colour_at({1, 1}) == 0);
+}
+
+TEST_CASE("HD canvas: the conversion gives hd_pixel_colour for every true-colour pixel and palette", "[render][hd]") {
+    const formats::Palette reference = ramp();
+    // 16 x 16 HD pixels, every anchor and a spread of colours, converted with darker, brighter and tinted palettes.
+    formats::HdImage art{.scale = 2, .width = 16, .height = 16, .indices = {}, .colours = {}};
+    for (std::uint32_t i = 0; i < 256; ++i) {
+        art.indices.push_back(static_cast<std::uint8_t>(i == 0 ? 1 : i));
+        art.colours.push_back(formats::pack_true_colour({.r = static_cast<std::uint8_t>(i * 37),
+                                                         .g = static_cast<std::uint8_t>(255 - i),
+                                                         .b = static_cast<std::uint8_t>(i * 11)}));
+    }
+    HdCanvas hd;
+    hd.reset({0, 0, 8, 8}, 2);
+    hd.blit(art, {0, 0}, {0, 0, 8, 8}, {.transparent_zero = false});
+    formats::Palette night;
+    formats::Palette snow;
+    for (std::size_t i = 0; i < formats::Palette::kColors; ++i) {
+        const Rgb r = reference.colors[i];
+        night.colors[i] = {.r = static_cast<std::uint8_t>(r.r / 3),
+                           .g = static_cast<std::uint8_t>(r.g / 4),
+                           .b = static_cast<std::uint8_t>(r.b / 2)};
+        snow.colors[i] = {.r = static_cast<std::uint8_t>(std::min(255, r.r + 90)),
+                          .g = 250,
+                          .b = static_cast<std::uint8_t>(i % 2 == 0 ? 255 : r.b)};
+    }
+    const std::array<const formats::Palette*, 3> palettes{&reference, &night, &snow};
+    for (const formats::Palette* now : palettes) {
+        render::Rgba32Image out;
+        render::to_rgba32(hd, *now, reference, {}, out);
+        for (std::size_t i = 0; i < art.indices.size(); ++i) {
+            const Rgb want = render::hd_pixel_colour(formats::unpack_true_colour(art.colours[i]),
+                                                     reference.colors[art.indices[i]], now->colors[art.indices[i]]);
+            CHECK(Rgb{.r = out.bytes[i * 4], .g = out.bytes[i * 4 + 1], .b = out.bytes[i * 4 + 2]} == want);
+        }
+    }
 }

@@ -4,6 +4,7 @@
 #include <optional>
 
 #include "oa4/core/log.hpp"
+#include "oa4/ui/map_layout.hpp"
 
 namespace oa4::app {
 namespace {
@@ -113,31 +114,49 @@ void HdComposer::compose(const render::Framebuffer8& canvas, const HdFrame& fram
     const std::int32_t factor = m.magnifier.scale();
     for (std::int32_t y = 0; y < canvas.height(); ++y) {
         const std::size_t row = static_cast<std::size_t>(y) * w;
+        const std::uint16_t* trow = tags.data() + row;
+        const std::uint8_t* prow = px.data() + row;
+        std::uint8_t* orow = out.bytes.data() + row * 4;
+        const bool map_row = map_on_ && y >= view.y && y < view.y + view.h;
+        // The snapshot row of this canvas row (the magnified view repeats each source row `factor` times).
+        const std::int32_t snap_y = factor > 1 ? m.magnifier.to_source({view.x, y}).y : y - view.y;
+        const std::uint8_t* srow = map_row && snap_y >= 0 && snap_y < m.snapshot->height()
+                                       ? m.snapshot->pixels().data() + static_cast<std::size_t>(snap_y) *
+                                                                           static_cast<std::size_t>(m.snapshot->width())
+                                       : nullptr;
+        std::uint16_t last_tag = ui::kNoTag;
+        const ui::PicturePlacement* pl = nullptr;
+        std::int32_t pic_y = -1;  // picture row of this canvas row for `pl`; -1 = none
         for (std::int32_t x = 0; x < canvas.width(); ++x) {
-            const std::size_t i = row + static_cast<std::size_t>(x);
-            const std::uint16_t tag = tags[i];
+            const std::uint16_t tag = trow[x];
             if (tag == ui::kNoTag) {
                 continue;
             }
             bool shown = false;
             if (tag == ui::kMapTag) {
-                if (map_on_ && view.contains({x, y})) {
-                    const render::Point s =
-                        factor > 1 ? m.magnifier.to_source({x, y}) : render::Point{x - view.x, y - view.y};
-                    shown = s.x >= 0 && s.y >= 0 && s.x < m.snapshot->width() && s.y < m.snapshot->height() &&
-                            m.snapshot->pixels()[static_cast<std::size_t>(s.y) *
-                                                     static_cast<std::size_t>(m.snapshot->width()) +
-                                                 static_cast<std::size_t>(s.x)] == px[i];
+                if (srow != nullptr && x >= view.x && x < view.x + view.w) {
+                    const std::int32_t sx = factor > 1 ? m.magnifier.to_source({x, y}).x : x - view.x;
+                    shown = sx >= 0 && sx < m.snapshot->width() && srow[sx] == prow[x];
                 }
-            } else if (tag < by_tag_.size() && by_tag_[tag].image != nullptr) {
-                if (const auto s = plane->source_pixel(tag, {x, y})) {
-                    const formats::IndexedImage& img = *plane->placement(tag)->image;
-                    shown = img.pixels[static_cast<std::size_t>(s->y) * img.width + static_cast<std::size_t>(s->x)] ==
-                            px[i];
+            } else {
+                if (tag != last_tag) {
+                    last_tag = tag;
+                    pl = tag < by_tag_.size() && by_tag_[tag].image != nullptr ? plane->placement(tag) : nullptr;
+                    pic_y = pl != nullptr
+                                ? ui::extension_source(y - pl->at.y, static_cast<std::int32_t>(pl->image->height),
+                                                       pl->extra.h, pl->split.y, pl->source.y)
+                                : -1;
+                }
+                if (pic_y >= 0) {
+                    const std::int32_t sx =
+                        ui::extension_source(x - pl->at.x, static_cast<std::int32_t>(pl->image->width), pl->extra.w,
+                                             pl->split.x, pl->source.x);
+                    shown = sx >= 0 && pl->image->pixels[static_cast<std::size_t>(pic_y) * pl->image->width +
+                                                         static_cast<std::size_t>(sx)] == prow[x];
                 }
             }
             if (shown) {
-                out.bytes[i * 4 + 3] = 0;
+                orow[static_cast<std::size_t>(x) * 4 + 3] = 0;
                 ++hd_pixels_;
             }
         }

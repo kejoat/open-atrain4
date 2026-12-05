@@ -1,6 +1,7 @@
 // HD art in the game window (D6 (b), app/hd_layers.hpp): the composer's layers and the canvas alpha, checked against
 // a CPU model of the window's drawing (layers, then the canvas blended over them), and the game's wiring (layer plane,
 // HD map picture, vanilla canvas unchanged). Synthetic pictures and palettes only.
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <map>
@@ -81,8 +82,11 @@ std::vector<std::uint32_t> present(const render::Rgba32Image& canvas, const std:
                                    const render::Presentation& where) {
     const render::Size out{where.dest.x + where.dest.w, where.dest.y + where.dest.h};
     std::vector<std::uint32_t> px(static_cast<std::size_t>(out.w) * static_cast<std::size_t>(out.h), 0);
-    const auto pixel = [](const render::Rgba32Image& img, std::int32_t x, std::int32_t y) {
-        const std::uint8_t* p = img.bytes.data() + (static_cast<std::size_t>(y) * img.size.w + x) * 4;
+    const auto at = [](std::int32_t x, std::int32_t y, std::int32_t w) {
+        return static_cast<std::size_t>(y) * static_cast<std::size_t>(w) + static_cast<std::size_t>(x);
+    };
+    const auto pixel = [&at](const render::Rgba32Image& img, std::int32_t x, std::int32_t y) {
+        const std::uint8_t* p = img.bytes.data() + at(x, y, img.size.w) * 4;
         return std::array<std::uint8_t, 4>{p[0], p[1], p[2], p[3]};
     };
     const auto pack = [](const std::array<std::uint8_t, 4>& c) {
@@ -95,7 +99,7 @@ std::vector<std::uint32_t> present(const render::Rgba32Image& canvas, const std:
                 const std::int32_t ty = (y - l.dest.y) * l.image->size.h / l.dest.h;
                 const auto c = pixel(*l.image, tx, ty);
                 if (!l.blend || c[3] != 0) {
-                    px[static_cast<std::size_t>(y) * out.w + x] = pack(c);
+                    px[at(x, y, out.w)] = pack(c);
                 }
             }
         }
@@ -104,7 +108,7 @@ std::vector<std::uint32_t> present(const render::Rgba32Image& canvas, const std:
         for (std::int32_t x = where.dest.x; x < out.w; ++x) {
             const auto c = pixel(canvas, (x - where.dest.x) / where.scale, (y - where.dest.y) / where.scale);
             if (c[3] != 0) {
-                px[static_cast<std::size_t>(y) * out.w + x] = pack(c);
+                px[at(x, y, out.w)] = pack(c);
             }
         }
     }

@@ -140,7 +140,6 @@ void Canvas::picture(const formats::IndexedImage& image, std::int32_t x, std::in
         } catch (const std::exception&) {
             tag = kNoTag;  // out of memory for the placement table: the pixels count as plain canvas
         }
-        layers_->mark_dirty({x, y, static_cast<std::int32_t>(image.width), static_cast<std::int32_t>(image.height)});
     }
     for (std::uint32_t row = 0; row < image.height; ++row) {
         const std::int32_t py = y + static_cast<std::int32_t>(row);
@@ -157,8 +156,12 @@ void Canvas::picture(const formats::IndexedImage& image, std::int32_t x, std::in
         std::copy(src, src + (last - first + 1), dst);
         if (layers_ != nullptr) {
             const auto tags = layers_->row_from(x + first, py);
-            std::fill_n(tags.begin(), std::min<std::size_t>(tags.size(), static_cast<std::size_t>(last - first + 1)),
-                        tag);
+            const auto n = std::min<std::size_t>(tags.size(), static_cast<std::size_t>(last - first + 1));
+            if (std::any_of(tags.begin(), tags.begin() + static_cast<std::ptrdiff_t>(n),
+                            [tag](std::uint16_t t) { return t != tag; })) {
+                std::fill_n(tags.begin(), n, tag);
+                layers_->mark_dirty({x + first, py, static_cast<std::int32_t>(n), 1});
+            }
         }
     }
 }

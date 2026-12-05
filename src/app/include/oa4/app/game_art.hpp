@@ -85,7 +85,8 @@ private:
         formats::IndexedImage original{};
         std::optional<formats::Palette> own_palette;  // LBM CMAP
         formats::IndexedImage shown{};
-        std::size_t owner = 0;  // VFS layer of the 1x replacement in use (0 = none)
+        std::size_t owner = 0;                        // VFS layer of the 1x replacement in use (0 = none)
+        const formats::Palette* reference = nullptr;  // the palette it is checked against (stable address)
         std::map<std::int32_t, std::optional<formats::HdImage>> hd;  // by scale; nullopt = looked up, none
     };
 
