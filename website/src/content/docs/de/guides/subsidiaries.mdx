@@ -1,0 +1,156 @@
+---
+title: Filialen
+description: Was ein Gebäude einbringt und kostet, wovon sein Ertrag abhängt, was es wert ist, wie Kauf und Verkauf im Filialen-Fenster funktionieren und ob du bauen oder kaufen solltest.
+sidebar:
+  order: 23
+---
+
+import Status from '../../../../components/Status.astro';
+import Advisor from '../../../../components/Advisor.astro';
+
+Eine **Filiale** ist jeder Betrieb, den du mit dem Bau-Menü errichtest: 21 Kategorien von der Fabrik bis zum
+Wolkenkratzer, höchstens **512**. Spenden (Stadtpark, Wald, Kirche und Schule), der Flughafen und die Häfen sind keine
+Filialen. Preise und Margen jedes Gebäudes stehen im [Gebäudekatalog](/open-atrain4/de/catalogue/buildings/). Alle
+Regeln hier sind aus dem Programm gelesen <Status kind="code" />; Ertrag, Wert und Handel haben wir zusätzlich mit den
+Original-Routinen des Spiels in einem Emulator nachgeprüft.
+
+## So funktioniert es
+
+**Bauen**
+
+- Du zahlst den Listenpreis plus höchstens 12.000 DM für das Grundstück. Außerdem nimmt das Spiel **Baumaterial** aus
+  Lagern im Umkreis von 32 Feldern und verweigert den Bau ohne Material.
+- Der ganze Preis ist **Aufwand** des laufenden Geschäftsjahres (er senkt deine Ertragsteuer).
+- **Abreißen kostet so viel wie Bauen.** Verkaufen ist fast immer besser.
+
+**Monatsertrag (am 1., 0:00)**
+
+Das Spiel berechnet für jedes Gebäude einen **Jahresumsatz** und bucht ein Zwölftel davon. Dir bleibt die **Marge**
+des Gebäudes (10 bis 42 %, siehe Katalog); der Rest wird als Betriebskosten gebucht. Der Umsatz hängt ab von:
+
+| Faktor | Wirkung |
+| --- | --- |
+| Kategorie | ein festes Gewicht je Kategorie (Stadion, Golf, Jachthafen und Büros schwer, Pension und Motel leicht) |
+| Viertel | die Gebäude in einem Bereich von etwa 12 × 16 Feldern um den 8 × 8-Block des Gebäudes: je dichter bebaut, desto mehr Umsatz |
+| Mischung des Viertels | die meisten Kategorien multiplizieren mit **einem Viertelwert** (vermutlich Läden und Büros, *nicht geprüft*): wo er 0 ist, verdienen sie **nichts**; Wohnungen nutzen einen anderen Wert (vermutlich Wohnen), die Messehalle zwei, Häuser und Villen keinen |
+| Stadtgröße | fünf Stufen; die größte bringt 9/5 der kleinsten |
+| Konjunkturindex | direkt proportional ([Wirtschaft auf einen Blick](/open-atrain4/de/guides/economy/)) |
+| Variante | größere Varianten desselben Gebäudes setzen 4 bis 42 % mehr um |
+| Saison | Golfclub März–November, Skiort Januar–Februar (sonst etwa 1/20); Jachthafen 3× im Juni–August; Villen 2× im Juni–Juli |
+| Nachrichten | manche Nachrichten senken eine Kategorie für einige Wochen auf 1/2 … 1/20 oder verdoppeln bzw. verdreifachen sie |
+| Bürohäuser | verdienen **erst, wenn sie fertig sind**, und mehr, je mehr Stockwerke stehen |
+
+**Fabriken** haben keinen Monatsertrag. Alle 2–3 Tage (zwischen 9:00 und 19:00) legt eine Fabrik bis zu 4 Einheiten
+Material auf ihren Hof und bekommt **250 DM pro Einheit**; jeder Durchgang kostet 20 DM (klein) oder 250 DM (groß),
+auch wenn der Hof voll ist. Das sind höchstens etwa 130.000 DM im Jahr: Eine Fabrik ist Infrastruktur, kein Geschäft.
+
+**Wert**
+
+Jeden Monat bewertet das Spiel jede Filiale. Der Wert ist ein **Grundwert je Kategorie**, der mit dem Geschäft des
+laufenden Geschäftsjahres etwas steigt und am 1. April zurückfällt. Die **Konjunkturphase** verschiebt alle Werte:
+−25 % in der Rezession, −10 % in mittleren Zeiten, +20 % im Aufschwung. Häuser und Villen sind anders: Ihr Wert ist
+direkt proportional zum Konjunkturindex. Das Filialen-Fenster zeigt den Wert als *GESCHÄTZ. WERT*. Er zählt zu deinen
+AKTIVA, und **5 % davon sind jedes Jahr Vermögenssteuer**.
+
+Wert eines **neuen** Gebäudes bei Konjunkturindex 131 (aus der Formel des Codes berechnet, in Millionen DM):
+
+| Gebäude | Listenpreis | Rezession | Mitte | Aufschwung |
+| --- | --- | --- | --- | --- |
+| Häuser | 1,4–1,8 | 2,3 | 2,7 | 3,6 |
+| Villen | 2,0–2,4 | 2,7 | 3,2 | 4,3 |
+| Pension | 2,4–2,8 | 1,4 | 1,7 | 2,2 |
+| Motel / Restaurant | 3,6–4,4 | 2,1 | 2,5 | 3,3 |
+| Kaufhaus | 4,4–4,8 | 2,9 | 3,5 | 4,6 |
+| Hotel | 4,4–5,2 | 3,4 | 4,1 | 5,5 |
+| Wohnungen | 6,8–7,0 | 4,1 | 5,0 | 6,6 |
+| Bürohaus (mittel / hoch) | 14–21,6 | 1,7–1,9 | 2,1–2,2 | 2,8–3,0 |
+| Wolkenkratzer | 30–31,6 | 2,8 | 3,3 | 4,4 |
+| Vergnügungspark | 16–20 | 11,0 | 13,2 | 17,6 |
+| Fabrik | 16–21,6 | 6,9 | 8,3 | 11,0 |
+| Turm / Wahrzeichen (Denkmäler) | 17,6 / 18 | 16,4 | 19,7 | 26,2 |
+| Messehalle | 20 | 16,5 | 19,8 | 26,4 |
+| Skiort | 21,6 | 12,0 | 14,4 | 19,3 |
+| Aquarium | 30 | 17,2 | 20,6 | 27,5 |
+| Stadion | 38,4 | 17,4 | 20,9 | 27,8 |
+| Jachthafen | 39,6 | 17,4 | 20,9 | 27,9 |
+| Golfclub | 40,2 | 17,5 | 21,0 | 28,1 |
+
+## Kaufen und verkaufen (Filialen-Fenster)
+
+- **Kauf (KAUF):** Der Markt zeigt Betriebsgebäude auf der Karte, die **nicht dir gehören**: was die Stadt gebaut hat
+  und was du verkauft hast. Bis zu 63 je Kategorie, bei jedem Öffnen des Fensters neu gezogen. Jachthäfen und
+  Wolkenkratzer werden nie angeboten.
+- **Preis = geschätzter Wert.** Du brauchst Wert + 5 % in bar, abgebucht wird aber nur der Wert (5 % davon als Gebühr
+  verbucht). Kein Material, kein Grundstück, keine Wartezeit.
+- **Verkauf (VERK):** Du bekommst **95 %** des Werts. Der volle Wert zählt als Ertrag (die 5 % als Gebühr), ein
+  Verkauf wird also wie Gewinn versteuert.
+- Eine verkaufte **Fabrik wird abgerissen**; jedes andere Gebäude bleibt stehen, gehört dann niemandem und kann dir
+  später wieder angeboten werden.
+- Ein Bürohaus, das noch gebaut wird, lässt sich nicht verkaufen.
+- **Verkaufsgrenze:** höchstens Konjunkturindex / 3 + 10 Verkäufe hintereinander (53 bei Index 131); der Zähler sinkt
+  am 1. jedes Monats um 3.
+
+## Bauen, kaufen oder die Stadt bauen lassen?
+
+| | Selbst bauen | Im Filialen-Fenster kaufen | Die Stadt bauen lassen |
+| --- | --- | --- | --- |
+| Kosten | Listenpreis, Material, Grundstück | sein Wert (Büros: ein Bruchteil des Listenpreises) | nichts |
+| Ertrag für dich | ja | ja | **keiner** |
+| welche Arten | alle 21 | was die Stadt gebaut oder du verkauft hast | nur Restaurants, Pensionen, Hotels, Kaufhäuser (zwei der drei Größen) und mittlere/hohe Bürohäuser |
+| Standort | frei wählbar | wo es steht | bei belebten Bahnhöfen |
+
+Der Umsatz hängt nur vom Feld, der Kategorie und der Größe ab, **nicht davon, wer gebaut hat**. Von der Stadt gebaute
+Betriebe bringen dir nichts, aber sie zählen in den Viertelwerten mit und damit für den Umsatz deiner eigenen Gebäude
+nebenan und das Fahrgastaufkommen.
+
+## Tipps
+
+- **Bürohäuser kaufen statt bauen.** Ein von der Stadt gebautes mittleres oder hohes Bürohaus kostet im
+  Filialen-Fenster etwa 2 bis 3 Millionen DM; selbst gebaut 14 bis 22 Millionen. Es verdient, sobald es fertig ist;
+  die Stadt stockt es weiter auf, solange Material in der Nähe liegt.
+- **Bau, was die Stadt nie baut:** Vergnügungspark, Stadion, Aquarium, Golf, Ski, Jachthafen, Denkmäler, Messehalle,
+  Wohngebäude, Motels, Wolkenkratzer, Fabriken.
+- **Der Standort zuerst.** Die beste Kategorie verdient in einem leeren oder einseitigen Viertel nichts. Bau, wo die
+  Stadt dicht ist, und lass die Stadt zuerst wachsen.
+- **Handle mit der Konjunktur.** Dasselbe Gebäude ist im Aufschwung 60 % mehr wert als in der Rezession: kaufen, wenn
+  die Werte niedrig sind, verkaufen, wenn der Aufschwung kommt. Beobachte den geschätzten Wert eines deiner Gebäude,
+  dann siehst du den Phasenwechsel.
+- **Häuser und Villen sind mehr wert, als sie kosten**, solange der Konjunkturindex hoch ist (Gewinnschwelle je nach
+  Phase etwa bei Index 70–100): Ein neues Haus für 1,4 Millionen DM ist bei Index 131 mit 2,3 bis 3,6 Millionen
+  bewertet. Bauen und verkaufen bringt also Geld (die Hälfte des Gewinns geht an die Ertragsteuer), im Rahmen der
+  Verkaufsgrenze und des Materialnachschubs. Aus den Formeln des Codes abgeleitet, im laufenden Spiel noch nicht
+  ausprobiert.
+- **Denkmäler und die Messehalle** sind im Aufschwung mehr wert als ihr Preis (etwa +5 bis +7 Millionen DM nach der
+  Verkaufsprovision).
+- **Denk an die Vermögenssteuer.** Ein Denkmal für 20 Millionen mit 11 % Marge zahlt 1 Million DM Steuer im Jahr; es
+  braucht etwa 9 Millionen DM Umsatz im Jahr, nur um null zu erreichen.
+- **Kauf in Gewinnjahren, verkauf in Verlustjahren.** Ein Kauf ist voller Aufwand, in einem Gewinnjahr kommt also die
+  Hälfte als niedrigere Ertragsteuer zurück. Ein Verkauf ist Ertrag in **voller** Höhe des Preises (was du einmal
+  bezahlt hast, wird nicht noch einmal abgezogen): Ein Gebäude für 20 Millionen in einem Gewinnjahr zu verkaufen
+  kostet 10 Millionen DM Ertragsteuer. In einem Verlustjahr ist der Verkauf bis zur Höhe des Verlusts steuerfrei.
+- **Verkaufen statt abreißen.** Abreißen kostet den vollen Baupreis, Verkaufen bringt 95 % des Werts.
+
+<Advisor who="planner" title="Notiz vom Planer">
+Die Konkurrenz, die dir Hotels und Büros anbietet, ist die Stadt selbst. Lass sie um deine Bahnhöfe herum das Billige
+bauen und kauf dann die besten Stücke.
+</Advisor>
+
+## Mythen und Eigenheiten
+
+- **„Filialen haben keine laufenden Kosten“**: stimmt, abgesehen von der Vermögenssteuer auf ihren Wert und den
+  Fabrikdurchgängen.
+- **„Spenden heben den Standard eines Viertels“** (Handbuch): Einen eigenen „Standard“-Wert haben wir nicht gefunden.
+  Parks, Wälder, Kirchen und Schulen zählen in den Viertelwerten wie jedes andere Gebäude. *Welchen* Wert sie heben,
+  ist noch nicht bekannt.
+- **Der Wert ist nicht der Umsatz.** Der Wert einer Filiale kommt aus ihrer Kategorie, dem Geschäftszähler dieses
+  Jahres und der Konjunktur, nicht aus dem, was sie tatsächlich verdient hat. Deshalb kann ein Bestand wie der
+  Como-Start (366 Gebäude, 1,2 Milliarden DM) dich mit Steuern in den Konkurs treiben
+  ([Finanzen](/open-atrain4/de/guides/finances/#steuern)).
+- **Die Kaufprüfung verlangt 105 %, der Kauf nimmt 100 %**: Die Provision wird als Gebühr verbucht, steckt aber schon
+  im Wert.
+
+## Offene Fragen
+
+- Wofür die einzelnen Viertelwerte stehen (Wohnen, Läden, Industrie, Öffentliches): Bekannt sind nur die Zahlen.
+- Wie viel Material jedes Gebäude braucht.
+- Die genaue Formel für Jachthäfen und Wolkenkratzer (ihr Monatsumsatz nutzt eine zweite Routine).

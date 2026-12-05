@@ -1,0 +1,105 @@
+---
+title: City growth
+description: What really makes the town grow - stations, passengers and construction material - how fast it can grow, what makes it decline, and how to steer it.
+sidebar:
+  order: 25
+---
+
+import Status from '../../../components/Status.astro';
+import Advisor from '../../../components/Advisor.astro';
+
+The city grows **around your stations and bus stops**, fed by the passengers and goods you bring and by construction
+material. All rules here are read from the program <Status kind="code" />; the growth routine was also checked by
+running the game's own code in an emulator and against our remake over a full game year.
+
+## How it works
+
+**Growth sites and their potential**
+
+- Every station (up to 60) and every bus stop (up to 40) is a **growth site** with a **growth potential**.
+- **Passengers getting off** add 2 per 10 passengers; **freight** adds 1 per unit loaded or unloaded.
+- The game visits 4 sites per game hour in turn, so **each site about every 25 hours**. A visit takes 1 point off
+  the potential and keeps it at most 500. Then:
+
+| Potential at the visit | What happens |
+| --- | --- |
+| 0 | **decline**: one cell nearby drops a step |
+| 1–99 | nothing |
+| 100 or more | **growth**: one cell nearby rises a step, costing 50 points |
+
+**Where and what**
+
+- The game tries random cells around the site, close ones first, and widens the search with every try (up to about a
+  dozen cells away).
+- A cell can grow only if it is **flat**, has **no track or road**, has **free space above** it and there is at least
+  **one unit of construction material within 16 cells**. The step uses up material: small houses 1, a larger
+  building, restaurant or pension 3, a hotel or department store 4, an office tower 6 or 10.
+- **The ladder:** farmland → empty lot → small houses → larger building → office tower or business (restaurant,
+  pension, hotel, department store). A step can skip a rung.
+- **How high it goes** depends on a growth level: potential / 50, minus the distance from the station, plus the
+  cell's **land class** (0–3), plus the current rung. A full potential close to the station brings towers and
+  businesses; a weak one only houses.
+- **Land class:** cells next to **roads** (and other transport pieces) get a higher class. It raises the growth level
+  and the height of new office towers. The map is re-scored block by block, a full round about every 11 days.
+- **Office towers** get a target height when they start and then gain **one storey about every 14 days**, but only
+  while **6 units of material** lie within 32 cells.
+- **Underground stations** first dig an underground passage nearby (probably a shopping arcade), then build on the
+  surface, so they can make two changes in one visit.
+
+**Decline**
+
+When a site's potential is used up (no passengers arrive for a long time), each visit takes one cell a step down:
+lot → farmland, houses or larger buildings → empty lot, **city-owned office towers are torn down**. Your own towers
+are protected, and business buildings are left alone.
+
+**City size**
+
+The game sums the development of all districts into **five size levels** and a city type (shown in the *Wachstum*
+window). The size multiplies the turnover of every subsidiary: the biggest level gives 9/5 of the smallest.
+
+## What growth affects
+
+| Growth changes … | How |
+| --- | --- |
+| passenger demand | more buildings in a district → more passengers → more fares and more potential (a feedback loop) |
+| your subsidiaries | district scores and city size raise their turnover ([subsidiaries](/open-atrain4/guides/subsidiaries/)) |
+| the Filialen market | city-grown hotels, shops and offices can be bought |
+| land | the price class rises, but the land price is capped anyway ([land](/open-atrain4/guides/land/)) |
+
+## Tips
+
+- **Many busy stops beat one big station.** Each site changes at most about one cell per game day. Ten stops grow ten
+  times as fast as one. A bus stop for 5,000 DM is a growth site too.
+- **Bring passengers *to* the new area.** Only passengers getting off fill the potential. A steady stream keeps it
+  near 500, which also means bigger buildings.
+- **Supply material.** No material within 16 cells means no growth at all, and no material within 32 cells means
+  towers stop rising. Put a factory near the area, or run freight trains that unload onto your own land next to the
+  stations.
+- **Lay roads around the station area.** They raise the land class and with it the size of what gets built.
+- **Keep flat, free ground near stations.** Track, roads on the cell itself, and slopes all block growth there.
+- **Leave the underground view before fast-forwarding.** While the map shows the underground view, surface cells count
+  as occupied and surface growth fails (a quirk of the original).
+- **Abandoned stations rot slowly.** A site that loses its traffic keeps building until its potential is below 100,
+  idles for up to about 100 days, then declines one cell per day. Remove or reconnect it in time.
+
+<Advisor who="station-master" title="Station master's note">
+The city does not grow because you build a station. It grows because people get off the train there, and because
+there are bricks lying around.
+</Advisor>
+
+## Myths and quirks
+
+- **"Large stations stimulate more growth than small ones"** (manual): we found no size bonus for stations in the
+  growth code. A large station seems to help only through the extra passengers it can handle. <Status kind="hypothesis" />
+- **"Residences and donations make the city grow"** (manual): the growth engine is only stations, passengers and
+  material. Buildings act through the district scores (demand, turnover); we found no other path.
+- **Growth depends on the view mode** (see the tips): a real quirk of the original, kept in our remake's vanilla
+  mode.
+- **Near the map edge** the search can look at cells outside the map; nothing is built there, but the 50 points are
+  still spent.
+
+## Open questions
+
+- What potential a newly built station starts with.
+- What each district score counts (housing, shops, industry, public): only the numbers are known.
+- Whether the underground pieces are really shopping arcades.

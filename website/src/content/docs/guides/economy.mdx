@@ -1,0 +1,90 @@
+---
+title: Economy at a glance
+description: How money moves in A IV Network$, the hidden economy index that drives almost everything, and the best min-max tips from the code in one list.
+sidebar:
+  order: 20
+---
+
+import Status from '../../../components/Status.astro';
+import Advisor from '../../../components/Advisor.astro';
+
+This guide group explains the **business side** of the game: money, taxes and loans, the stock exchange, your
+subsidiaries, land and city growth. Every rule comes from our analysis of the original program
+<Status kind="code" />; where something has only been read from the code and not yet tried in the running game, the
+page says so. Amounts are in DM of the German CD; the game counts in units of 10 DM
+([money and accounting](/open-atrain4/how-it-works/money/)).
+
+## Where the money comes from and goes
+
+| | Counts as income/expense (taxed) | Only moves between cash and assets (not taxed) |
+| --- | --- | --- |
+| **In** | train and bus fares, freight, subsidiary income, sale of a subsidiary, vehicle sales, interest, dividends | sale of land, sale of shares |
+| **Out** | running costs, station upkeep, **every construction** (track, stations, buildings), vehicle purchases, loan interest, fees | purchase of land, purchase of shares (only the 1 % fee is an expense) |
+
+The left column decides your **income tax** (half of the year's profit). The right column is invisible to it.
+<Status kind="code" />
+
+## The hidden economy index
+
+The game keeps one number, the **economy index** (5 to 220), that is never shown directly. It moves at 22:00 on
+about one day in ten, and a news-driven **economic phase** (0 to 5) decides the direction: in phases 0 to 3 it can
+only fall, in phases 4 and 5 it can only rise. <Status kind="code" />
+
+| The index changes … | Effect |
+| --- | --- |
+| loan rate | index × 7 %, between 6 and 14 % |
+| share prices | above 120 they drift up every working day, below 120 down |
+| subsidiary income | in direct proportion: half the index, half the turnover |
+| passenger demand | (index / 10 + 13): index 220 gives about 50 % more passengers than index 100 |
+| value of houses and villas | in direct proportion |
+| how many subsidiaries you may sell in a row | index / 3 + 10 |
+
+The phase itself also moves the **value of all subsidiaries**: −25 % in phases 0–1, −10 % in phases 2–3, +20 % in
+phases 4–5. <Status kind="code" />
+
+**How to read the index:** open the bank. The rate it offers is the index × 7 / 100 (plus 5 points while a
+"loan surcharge" news is running):
+
+| Bank rate | 6 % | 7 % | 8 % | 9 % | 10 % | 11 % | 12 % | 13 % | 14 % |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Index | ≤ 99 | 100–114 | 115–128 | 129–142 | 143–157 | 158–171 | 172–185 | 186–199 | ≥ 200 |
+
+A rate that **rises** from one visit to the next means a boom phase (4–5): the index only rises there. <Status kind="code" />
+
+## The best tips in one list
+
+1. **Spend before 31 March.** Every construction and vehicle purchase is an expense of the running fiscal year.
+   In a profitable year half of it comes back as lower income tax. [Finances](/open-atrain4/guides/finances/)
+2. **Keep cash for 1 June.** The tax is taken in one go; cash at zero or below at any full hour is bankruptcy.
+   [Finances](/open-atrain4/guides/finances/)
+3. **Defend your company:** hold at least **9,250** of your own 18,500 shares and no one can take you over.
+   [Stock market](/open-atrain4/guides/stock-market/)
+4. **Dividends ignore the share price:** every share pays 90 to 140 DM on 1 July, so cheap shares pay best.
+   [Stock market](/open-atrain4/guides/stock-market/)
+5. **Buy office towers, don't build them.** A city-grown office tower costs 2 to 3 million DM in the Filialen
+   window; building one costs 14 to 22 million. [Subsidiaries](/open-atrain4/guides/subsidiaries/)
+6. **Trade subsidiaries with the cycle:** their price is 60 % higher in a boom than in a recession.
+   [Subsidiaries](/open-atrain4/guides/subsidiaries/)
+7. **Land is not an investment.** A cell costs at most 7,500 DM and never gets dearer; inside a block of your own
+   land it sells for nothing. Buy it only as storage space for material. [Land](/open-atrain4/guides/land/)
+8. **Growth is per station.** Each station or bus stop changes at most about one cell per game day, and only with
+   construction material nearby. More busy stops and a steady material supply grow a city faster than one big
+   station. [City growth](/open-atrain4/guides/city-growth/)
+9. **Never let a train get stuck at 8:00.** The "blocked vehicle" news costs 5 million DM each time (at most once a
+   week). [Finances](/open-atrain4/guides/finances/)
+10. **Only cash wins.** The game is won at 19 billion DM of **cash**, not assets: sell shares and subsidiaries for
+    the final step. [Finances](/open-atrain4/guides/finances/)
+
+<Advisor who="banker" title="A word from your banker">
+Most of the economy is multiplied by the economy index. When the bank offers 13 or 14 %, your businesses earn twice as
+much as at 6 %. Build and buy in a recession, sell in a boom.
+</Advisor>
+
+## What we do not know yet
+
+- What the majority holding in another company does besides a news message (see
+  [stock market](/open-atrain4/guides/stock-market/)).
+- Which news sets which economic phase, and the start phase and index of each map.
+- How much construction material each building uses.
+
+These are open questions of the reverse engineering, not guesses we left out by accident.

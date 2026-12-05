@@ -1,0 +1,113 @@
+---
+title: Stadtwachstum
+description: Was die Stadt wirklich wachsen lässt - Bahnhöfe, Fahrgäste und Baumaterial -, wie schnell sie wachsen kann, was sie schrumpfen lässt und wie du sie steuerst.
+sidebar:
+  order: 25
+---
+
+import Status from '../../../../components/Status.astro';
+import Advisor from '../../../../components/Advisor.astro';
+
+Die Stadt wächst **um deine Bahnhöfe und Haltestellen herum**, gespeist von den Fahrgästen und Gütern, die du
+bringst, und von Baumaterial. Alle Regeln hier sind aus dem Programm gelesen <Status kind="code" />; die
+Wachstumsroutine haben wir zusätzlich mit dem Originalcode in einem Emulator und über ein ganzes Spieljahr gegen unser
+Remake geprüft.
+
+## So funktioniert es
+
+**Wachstumsorte und ihr Potenzial**
+
+- Jeder Bahnhof (bis zu 60) und jede Haltestelle (bis zu 40) ist ein **Wachstumsort** mit einem
+  **Wachstumspotenzial**.
+- **Aussteigende Fahrgäste** bringen 2 Punkte pro 10 Fahrgäste; **Fracht** bringt 1 Punkt pro geladener oder
+  abgeladener Einheit.
+- Das Spiel besucht der Reihe nach 4 Orte pro Spielstunde, **jeden Ort also etwa alle 25 Stunden**. Ein Besuch zieht
+  1 Punkt ab und hält das Potenzial bei höchstens 500. Dann:
+
+| Potenzial beim Besuch | Was passiert |
+| --- | --- |
+| 0 | **Verfall**: ein Feld in der Nähe sinkt eine Stufe |
+| 1–99 | nichts |
+| 100 oder mehr | **Wachstum**: ein Feld in der Nähe steigt eine Stufe, kostet 50 Punkte |
+
+**Wo und was**
+
+- Das Spiel probiert zufällige Felder um den Ort, nahe zuerst, und weitet die Suche mit jedem Versuch aus (bis etwa
+  ein Dutzend Felder weit).
+- Ein Feld kann nur wachsen, wenn es **eben** ist, **kein Gleis und keine Straße** trägt, **darüber frei** ist und
+  mindestens **eine Einheit Baumaterial im Umkreis von 16 Feldern** liegt. Die Stufe verbraucht Material: kleine Häuser 1,
+  ein größeres Gebäude, Restaurant oder eine Pension 3, ein Hotel oder Kaufhaus 4, ein Bürohaus 6 oder 10.
+- **Die Leiter:** Ackerland → leeres Grundstück → kleine Häuser → größeres Gebäude → Bürohaus oder Betrieb
+  (Restaurant, Pension, Hotel, Kaufhaus). Eine Stufe kann übersprungen werden.
+- **Wie hoch es geht**, bestimmt eine Wachstumsstufe: Potenzial / 50, minus der Abstand zum Bahnhof, plus die
+  **Bodenklasse** des Feldes (0–3), plus die aktuelle Sprosse. Volles Potenzial nah am Bahnhof bringt Hochhäuser und
+  Betriebe, schwaches nur Häuser.
+- **Bodenklasse:** Felder neben **Straßen** (und anderen Verkehrsbauten) bekommen eine höhere Klasse. Sie hebt die
+  Wachstumsstufe und die Höhe neuer Bürohäuser. Die Karte wird Block für Block neu bewertet, eine volle Runde etwa alle
+  11 Tage.
+- **Bürohäuser** bekommen beim Start eine Zielhöhe und wachsen dann **etwa alle 14 Tage um ein Stockwerk**, aber nur,
+  solange **6 Einheiten Material** im Umkreis von 32 Feldern liegen.
+- **Unterirdische Bahnhöfe** graben zuerst eine unterirdische Passage in der Nähe (vermutlich eine Ladenpassage) und
+  bauen dann an der Oberfläche, sie können also zwei Änderungen pro Besuch machen.
+
+**Verfall**
+
+Ist das Potenzial eines Ortes aufgebraucht (lange steigt niemand aus), senkt jeder Besuch ein Feld um eine Stufe:
+Grundstück → Ackerland, Häuser oder größere Gebäude → leeres Grundstück, **Bürohäuser der Stadt werden abgerissen**.
+Deine eigenen Hochhäuser sind geschützt, Betriebsgebäude bleiben stehen.
+
+**Stadtgröße**
+
+Das Spiel summiert die Entwicklung aller Viertel zu **fünf Größenstufen** und einem Stadttyp (im Fenster *Wachstum*).
+Die Größe multipliziert den Umsatz jeder Filiale: Die größte Stufe bringt 9/5 der kleinsten.
+
+## Was das Wachstum beeinflusst
+
+| Wachstum verändert … | Wie |
+| --- | --- |
+| Fahrgastaufkommen | mehr Gebäude in einem Viertel → mehr Fahrgäste → mehr Fahrgeld und mehr Potenzial (ein Kreislauf) |
+| deine Filialen | Viertelwerte und Stadtgröße heben ihren Umsatz ([Filialen](/open-atrain4/de/guides/subsidiaries/)) |
+| den Filialen-Markt | von der Stadt gebaute Hotels, Läden und Büros kannst du kaufen |
+| Bauland | die Preisklasse steigt, aber der Preis ist ohnehin gedeckelt ([Bauland](/open-atrain4/de/guides/land/)) |
+
+## Tipps
+
+- **Viele belebte Halte schlagen einen großen Bahnhof.** Jeder Ort ändert höchstens etwa ein Feld pro Spieltag. Zehn
+  Halte wachsen zehnmal so schnell wie einer. Auch eine Haltestelle für 5.000 DM ist ein Wachstumsort.
+- **Bring Fahrgäste *in* das neue Gebiet.** Nur Aussteigende füllen das Potenzial. Ein stetiger Strom hält es nahe
+  500, und das heißt auch größere Gebäude.
+- **Sorg für Material.** Kein Material im Umkreis von 16 Feldern heißt gar kein Wachstum, keins im Umkreis von 32
+  Feldern heißt, Hochhäuser wachsen nicht weiter. Stell eine Fabrik in die Nähe oder lass Güterzüge auf deinem eigenen
+  Land neben den Bahnhöfen abladen.
+- **Leg Straßen um das Bahnhofsviertel.** Sie heben die Bodenklasse und damit die Größe dessen, was gebaut wird.
+- **Halte ebenen, freien Boden bei Bahnhöfen frei.** Gleise, Straßen auf dem Feld selbst und Hänge blockieren dort das
+  Wachstum.
+- **Verlass die Untergrundansicht vor dem Zeitraffer.** Solange die Karte die Untergrundansicht zeigt, gelten Felder
+  an der Oberfläche als belegt und das Wachstum dort scheitert (eine Eigenheit des Originals).
+- **Verlassene Bahnhöfe verfallen langsam.** Ein Ort ohne Verkehr baut weiter, bis sein Potenzial unter 100 liegt,
+  ruht dann bis zu etwa 100 Tage und verfällt danach um ein Feld pro Tag. Reiß ihn rechtzeitig ab oder bind ihn wieder
+  an.
+
+<Advisor who="station-master" title="Notiz vom Bahnhofsvorsteher">
+Die Stadt wächst nicht, weil du einen Bahnhof baust. Sie wächst, weil dort Leute aussteigen und weil Ziegel
+herumliegen.
+</Advisor>
+
+## Mythen und Eigenheiten
+
+- **„Große Bahnhöfe fördern das Wachstum stärker als kleine“** (Handbuch): Im Wachstumscode haben wir keinen
+  Größenbonus für Bahnhöfe gefunden. Ein großer Bahnhof scheint nur über die zusätzlichen Fahrgäste zu helfen, die er
+  abfertigen kann. <Status kind="hypothesis" />
+- **„Wohngebäude und Spenden lassen die Stadt wachsen“** (Handbuch): Der Wachstumsmotor sind nur Bahnhöfe, Fahrgäste
+  und Material. Gebäude wirken über die Viertelwerte (Fahrgastaufkommen, Umsatz); einen anderen Weg haben wir nicht
+  gefunden.
+- **Wachstum hängt von der Ansicht ab** (siehe Tipps): eine echte Eigenheit des Originals, die unser Remake im
+  Originalmodus beibehält.
+- **Am Kartenrand** kann die Suche Felder außerhalb der Karte treffen; dort wird nichts gebaut, die 50 Punkte sind
+  trotzdem weg.
+
+## Offene Fragen
+
+- Mit welchem Potenzial ein neu gebauter Bahnhof startet.
+- Wofür die einzelnen Viertelwerte stehen (Wohnen, Läden, Industrie, Öffentliches): Bekannt sind nur die Zahlen.
+- Ob die unterirdischen Stücke wirklich Ladenpassagen sind.

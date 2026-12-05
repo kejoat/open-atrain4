@@ -1,0 +1,152 @@
+---
+title: "Finanzen: Steuern, Kredite, Konkurs"
+description: Der Geldkalender, wie Steuern und Kredite wirklich funktionieren, was dich in den Konkurs treibt, wie du gewinnst, und die Steuertricks, die aus den Regeln folgen.
+sidebar:
+  order: 21
+---
+
+import Status from '../../../../components/Status.astro';
+import Advisor from '../../../../components/Advisor.astro';
+
+Die Formeln hinter dieser Seite stehen unter [Steuern und Bank](/open-atrain4/de/how-it-works/taxes-and-bank/) und
+[Geld und Buchhaltung](/open-atrain4/de/how-it-works/money/). Hier geht es darum, was sie für dein Spiel bedeuten. Alle
+Regeln sind aus dem Programm gelesen <Status kind="code" />; die Steuer- und Kreditrechnung haben wir zusätzlich mit
+den Original-Routinen des Spiels in einem Emulator nachgeprüft.
+
+## Der Geldkalender
+
+| Wann | Was mit deinem Geld passiert |
+| --- | --- |
+| täglich 0:00 | Bahnhofsunterhalt: 30–110 DM pro Bahnhof, 10–20 DM pro Haltestelle |
+| am 1., 0:00 | Monatsertrag der Filialen; alle Vermögenswerte neu bewertet |
+| 20.–25. | Grundstücke neu bewertet (eine Kartenzeile pro Stunde) |
+| am 24., 11:00 | Zinsen auf dein Bargeld: 0,1 % deines **niedrigsten** Mitternachtsstands seit der letzten Zahlung |
+| Werktage 4:00 | neue Aktienkurse |
+| Montag 0:00 | neue Handelsmengen an der Börse, Nachrichten, Übernahmeprüfung |
+| Fälligkeitstag, 11:00 | ein Kredit wird in voller Höhe zurückgezahlt (Erinnerung 14 Tage vorher) |
+| **1. April, 0:00** | Abschluss des Geschäftsjahres, Jahresbericht, **Steuerbetrag festgelegt** |
+| **1. Juni, 9:00** | **Steuer vom Bargeld abgebucht** |
+| **1. Juli, 10:00** | **Dividenden** für deine Aktien |
+
+Neues Spiel: Jede Karte beginnt mit **125 Millionen DM** Bargeld; Kredite und Stammkapital der Karte werden durch 4
+geteilt. <Status kind="code" />
+
+## Steuern
+
+**So funktioniert es**
+
+| Steuer | Betrag | Grundlage |
+| --- | --- | --- |
+| Ertragsteuer | Hälfte des Gewinns + 100 DM | Gewinn des Geschäftsjahres (1. April – 31. März); ein Verlust zählt als 0 |
+| Vermögenssteuer | 5 % | Liegenschaften + Bahnhöfe und Haltestellen + Filialen, bewertet am 1. April |
+
+- Die Summe wird am 1. April um 0:00 festgelegt und am **1. Juni um 9:00** abgebucht. Das *Umsatz*-Fenster zeigt sie
+  nur zwischen diesen beiden Tagen.
+- Bargeld, Fahrzeuge und Aktien sind **frei von Vermögenssteuer**.
+- Verkäufe von Grundstücken und Aktien sind **kein Ertrag**: ihre Gewinne sind steuerfrei (das Handbuch spricht von
+  50 %; der Code bucht nichts). Der Verkauf einer Filiale ist Ertrag in voller Höhe des Preises.
+
+**Was die Vermögenssteuer pro Jahr kostet**
+
+| Du besitzt | Buchwert | Vermögenssteuer pro Jahr |
+| --- | --- | --- |
+| kleiner Bahnhof | 1,2 Millionen DM (×2 oder ×3 nach Ausbau) | 60.000 DM (bis 180.000) |
+| großer Bahnhof | 2,4 Millionen DM (×2 oder ×3) | 120.000 DM (bis 360.000) |
+| Haltestelle | 5.750 / 25.750 DM | 290 / 1.290 DM |
+| ein Feld Bauland | höchstens 3.000 DM | höchstens 150 DM |
+| eine Filiale | ihr *geschätzter Wert* im Filialen-Fenster | 5 % davon |
+
+**Tipps**
+
+- **Gib im März aus, nicht im April.** Bauten, Fahrzeuge, Kreditzinsen und Gebühren senken den Gewinn dieses Jahres. In
+  einem Gewinnjahr spart jede vor dem 31. März ausgegebene Mark 50 Pfennig Ertragsteuer.
+- **Halte Vermögen als Bargeld, Fahrzeuge oder Aktien**, wenn du es nicht als Gebäude brauchst: Das wird nicht
+  besteuert.
+- **Hab die Steuer vor dem 1. Juni in bar.** Ist sie größer als dein Bargeld, bist du am selben Tag um 9:00 pleite.
+- **Große Filialbestände sind gefährlich.** In Como startest du mit 366 Filialen im Wert von 1,2 Milliarden DM: Der
+  erste Juni kostet 62 Millionen DM, der zweite 106 Millionen, mehr als du dann in bar hast. Wer vor dem Juni weder
+  Filialen verkauft noch einen Kredit aufnimmt, geht im Original am 1. Juni des zweiten Jahres pleite.
+  <Status kind="code" />
+
+## Die Bank
+
+Geöffnet **Montag bis Freitag, 9:00 bis 16:59, an Werktagen** (nicht am 1. Januar, 25./26. Dezember, in der
+Neujahrszeit 26. Dezember – 3. Januar und an den Feiertagsmontagen im April, Mai und August). Eine Nachricht kann sie
+eine Zeit lang schließen.
+
+**So funktionieren Kredite**
+
+- **Zins:** Konjunkturindex × 7 %, begrenzt auf 6–14 %, +5 Punkte während einer Aufschlag-Nachricht. Er gilt fest für
+  die ganze Laufzeit.
+- **Laufzeit:** 1, 2 oder 3 Jahre. **Bis zu 5 Kredite** gleichzeitig.
+- **Kreditrahmen:** 70 % deiner AKTIVA (Bargeld eingeschlossen) minus deine bestehenden Kredite. Gar keine Kredite
+  mehr, sobald du mehr als 10 Milliarden DM in bar hast.
+- **Die Zinsen werden vorab abgezogen:** Du bekommst Betrag − Betrag × Zins × Jahre. Am Fälligkeitstag um 11:00 wird
+  der **volle Betrag** auf einmal zurückgeholt. Keine Raten, keine vorzeitige Tilgung.
+- Die gesamten Zinsen sind Aufwand des Jahres, in dem du leihst, auch bei einem 3-Jahres-Kredit.
+
+| Beispiel: 10 Millionen DM | Du bekommst | Du zahlst zurück | Aufwand in diesem Jahr |
+| --- | --- | --- | --- |
+| 1 Jahr zu 6 % | 9,4 Millionen | 10 Millionen nach 1 Jahr | 0,6 Millionen |
+| 3 Jahre zu 6 % | 8,2 Millionen | 10 Millionen nach 3 Jahren | 1,8 Millionen |
+| 1 Jahr zu 14 % | 8,6 Millionen | 10 Millionen nach 1 Jahr | 1,4 Millionen |
+
+**Tipps**
+
+- **Leih, wenn der Zins niedrig ist.** Der Zins steht ab Abschluss fest; bei steigender Konjunktur schlägt ein
+  3-Jahres-Kredit zu 6 % drei 1-Jahres-Kredite.
+- **Leih in einem Gewinnjahr:** Die vorab gezahlten Zinsen senken die Ertragsteuer dieses Jahres.
+- **Geliehenes Geld erhöht den Rahmen.** Bargeld zählt zu den AKTIVA, also ist der Rahmen am nächsten Tag höher. Mit
+  allen fünf Plätzen kannst du insgesamt etwa das 1,5-Fache deiner AKTIVA leihen. Jeder Kredit wird am Fälligkeitstag
+  voll zurückgeholt: Fehlt das Geld, ist das Konkurs.
+- **Sparen lohnt sich kaum:** 0,1 % im Monat auf deinen niedrigsten Stand, etwa 1,2 % im Jahr.
+
+## Konkurs, Sieg und Spielende
+
+Zu jeder vollen Stunde prüft das Spiel <Status kind="code" />:
+
+| Bedingung | Ergebnis |
+| --- | --- |
+| Bargeld ≥ **19 Milliarden DM** | **gewonnen** |
+| Bargeld **≤ 0** | Konkurs, Spielende |
+| Jahr 999 endet | Spielende |
+| ein fremder Investor hält mehr als die Hälfte deiner Aktien (montags geprüft) | Übernahme, Spielende ([Börse](/open-atrain4/de/guides/stock-market/)) |
+
+- Für den Sieg zählt nur **Bargeld**, nicht das Vermögen. Für den letzten Schritt Aktien und Filialen verkaufen.
+- Nachrichten gratulieren, wenn dein Bargeld 1, 5, 10, 15 und 17 Milliarden DM überschreitet und wenn dein Netz 200,
+  500, 1.000 und 2.000 Gleisstücke erreicht.
+- Die Szenariobeschreibungen nennen Ziele nur in Worten. Im Code gibt es **keine Szenarioziele**: Die
+  Szenarionummer ändert nur den Start (dein Anteil an der eigenen Firma, der fremde Investor). <Status kind="code" />
+- Ein negativer Kontostand wird nie geduldet: Eine Steuer oder Kreditrückzahlung, die das Bargeld unter null drückt,
+  beendet das Spiel noch in derselben Stunde.
+
+## Überraschende Kosten
+
+- **Nachrichten können Geld kosten:** Manche Ereignisse nehmen dir 0,25 bis 10 Millionen DM ab, einige wenige bringen
+  ein bisschen.
+- **Ein blockierter Zug um 8:00** löst eine Nachricht aus, die jedes Mal **5 Millionen DM** kostet, höchstens einmal
+  pro Woche. Halte Fahrpläne und Weichen morgens staufrei. <Status kind="code" />
+- Eine Nachricht macht **alle Bauten dauerhaft 10 % teurer**, jedes Mal, wenn sie erscheint: Bau früh.
+
+<Advisor who="banker" title="Vom Schreibtisch des Bankiers">
+Die Bank will keine Monatsraten, egal was im Handbuch steht. Sie will den ganzen Betrag an einem Tag zurück. Schreib
+dir diesen Tag auf.
+</Advisor>
+
+## Mythen und Eigenheiten
+
+- **„Kredite werden monatlich zurückgezahlt“** (Handbuch): Nein, es sind Diskontkredite, die am Ende voll
+  zurückgezahlt werden. <Status kind="code" />
+- **„Die Steuerschätzung erscheint am 1. März“** (Handbuch): Der Betrag wird am 1. April festgelegt. <Status kind="code" />
+- **„Die Obergrenze sind 20 Milliarden“**: Für Buchungen stimmt das, aber bei 19 Milliarden hast du vorher gewonnen.
+- **Der Kredit vom 29. Februar:** Ein Kredit vom 29. Februar bekommt als Fälligkeit den 29. Februar eines Jahres, das
+  keinen hat, und wird darum **nie zurückgezahlt** (er bleibt in den Verbindlichkeiten). Schaltjahre sind die durch 4
+  teilbaren Jahre. Aus dem Code gelesen, im Spiel noch nicht ausprobiert. <Status kind="code" />
+- **Speichern am 1. Juni:** Lädst du einen Spielstand, dessen Datum außerhalb von April und Mai liegt, wird die noch
+  offene Steuer auf 0 gesetzt. Ein am 1. Juni vor 9:00 gespeichertes und wieder geladenes Spiel überspringt die Steuer
+  dieses Jahres. Aus dem Code gelesen, im Spiel noch nicht ausprobiert. <Status kind="code" />
+- **Aktienverkäufe senken die Steuer:** Ein Aktienverkauf bucht 35 % des Verkaufswerts als Gebühr, obwohl du nur 1 %
+  zahlst. Siehe [Börse](/open-atrain4/de/guides/stock-market/). <Status kind="code" />
+
+Wer statt Eigenheiten lieber einen sauberen Schalter will: Die [EXE-Patches](/open-atrain4/de/modding/exe-patches/)
+enthalten einen Patch ohne Steuern und einen für eine immer offene Bank.
