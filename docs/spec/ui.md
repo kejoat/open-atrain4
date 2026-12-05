@@ -818,7 +818,11 @@ TYP: KI21000, KM/H: HOCH, ST: IN BEWG, PASSAGIERE 10, KOST 120, ERTRAG 1,280).
   0x8A…0x8C) and steps `DS:0x10AC` 0 → 1 → 2 → 3 → 0. Stage s > 0 draws window 69 + s (70: 560 × 32, 71: 560 × 96,
   72: 560 × 144) at **x 32, y = map view bottom** (`6a1a:4B24`, recomputed first so the map view ends above the bar)
   with its hit boxes in `6a1a:9F88` (routed with the map screen tables, 4.3). Stage 0 closes it (`4e91:038a`: drop the
-  saved backgrounds of 70–72, redraw the right panel and the map, clear the table).
+  saved backgrounds of 70–72, redraw the right panel and the map, clear the table). Remake on a widescreen canvas:
+  x = centred bottom bar x + 32, so the bar keeps its place above UMSATZ (`MapScreenLayout::sales_bar_x`).
+- Numbers: the cash, category and total fields use the grey printer of 8.2, so the thin `ASC16L` cells (font
+  pointer `5c31:1B20`) like the SOLL / STEU labels, not the bold `ASC16S` of the status clock *(capture
+  bottombar/01_umsatz)*.
 - Clip: windows 70–72 are clipped horizontally to the map view(s) (`DS:0x0E86…0x0E8C`, 2.1); with a lower left
   sub-menu open the left clip is 128, and the text clip starts at `5c31:DDBC` (128 or 0).
 - Buttons (record order): 70: BAR (1000); 71: BAR, ZÜGE − =, BUSSE − =, ANDER − = (1000…1009); 72: the same plus

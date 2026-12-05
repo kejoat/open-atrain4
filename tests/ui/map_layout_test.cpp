@@ -87,6 +87,28 @@ TEST_CASE("map layout: a canvas too narrow for the bar between the panels keeps 
     CHECK(n.map_view == Rect{32, 16, 660 - 48 - 32, 432});
 }
 
+TEST_CASE("map layout: widescreen bottom bar frame and Umsatz bar position", "[ui][layout]") {
+    // Classic: no extra frame (the screen edge closes the bar), the Umsatz bar at x 32 (ui.md 11).
+    const MapScreenLayout c = compute_map_screen_layout({640, 480}, 3);
+    CHECK(c.bottom_left_frame.w == 0);
+    CHECK(c.sales_bar_x == 32);
+    // 4K at zoom 3 (owner report 2026-12-05): the centred bar gets the mirrored frame left of it, and the Umsatz bar
+    // keeps x 32 of the bar picture instead of the map view's left edge.
+    const MapScreenLayout w = compute_map_screen_layout({1280, 720}, 1);
+    CHECK(w.bottom_bar.at == Point{320, 688});
+    CHECK(w.bottom_left_frame == Rect{318, 688, 2, 32});
+    CHECK(w.sales_bar_x == 352);
+    // 4K at zoom 4 / 1080p at zoom 2.
+    const MapScreenLayout z4 = compute_map_screen_layout({960, 540}, 3);
+    CHECK(z4.bottom_left_frame == Rect{158, 508, 2, 32});
+    CHECK(z4.sales_bar_x == 192);
+    // A bar that touches the left panel (or leaves no room) gets no extra frame.
+    CHECK(compute_map_screen_layout({704, 480}, 1).bottom_left_frame.w == 0);  // bar x 32: frame would hit the panel
+    CHECK(compute_map_screen_layout({708, 480}, 1).bottom_left_frame == Rect{32, 448, 2, 32});
+    CHECK(compute_map_screen_layout({660, 480}, 1).bottom_left_frame.w == 0);
+    CHECK(compute_map_screen_layout({660, 480}, 1).sales_bar_x == 42);
+}
+
 TEST_CASE("map layout: canvases below 640x480 are laid out as 640x480, stages are clamped", "[ui][layout]") {
     CHECK(compute_map_screen_layout({320, 200}, 3) == compute_map_screen_layout({640, 480}, 3));
     CHECK(compute_map_screen_layout({640, 480}, 0) == compute_map_screen_layout({640, 480}, 1));
@@ -155,7 +177,11 @@ TEST_CASE("map screen: widescreen frame keeps the pictures and fills the gaps", 
     pics.add("MENUSAT3.256", 160, 216, 6);
     pics.add("MENUSATC.256", 160, 216, 7);
     pics.add("MENURPT.256", 640, 32, 8);
-    pics.images["MENURPT.256"].pixels[0] = 9;  // column 0, row 0: the left gap repeats it
+    pics.images["MENURPT.256"].pixels[0] = 9;     // column 0, row 0: the left gap repeats it
+    for (std::size_t row = 0; row < 32; ++row) {  // the right frame: 638 red, 639 the outer column
+        pics.images["MENURPT.256"].pixels[row * 640 + 638] = 0x0C;
+        pics.images["MENURPT.256"].pixels[row * 640 + 639] = 0x0E;
+    }
     const formats::A4Fmt fmt = test::make_fmt(1, {});
     render::Framebuffer8 fb({960, 540}, 0);
     Desktop d(fb, {.fmt = &fmt, .fonts = {}, .dial = nullptr, .pname = nullptr, .pictures = &pics},
@@ -182,14 +208,18 @@ TEST_CASE("map screen: widescreen frame keeps the pictures and fills the gaps", 
     CHECK(fb.at({800, 16}) == 6);
     CHECK(fb.at({959, 539}) == 7);    // train panel lengthened to the screen bottom
     CHECK(fb.at({32, 539}) == 0x55);  // the map view left of the bar (no grey fill)
-    CHECK(fb.at({159, 508}) == 0x55);
+    CHECK(fb.at({157, 508}) == 0x55);
+    CHECK(fb.at({158, 520}) == 0x0E);  // the right frame mirrored left of the bar (owner report 2026-12-05)
+    CHECK(fb.at({159, 520}) == 0x0C);
     CHECK(fb.at({160, 508}) == 9);  // the centred bar itself starts with column 0
     CHECK(fb.at({161, 508}) == 8);
-    CHECK(fb.at({799, 539}) == 8);
+    CHECK(fb.at({798, 539}) == 0x0C);
+    CHECK(fb.at({799, 539}) == 0x0E);
     CHECK(fb.at({800, 539}) == 7);
-    // The bar alone is drawn again over a redrawn map view.
+    // The bar alone is drawn again over a redrawn map view, with its left frame.
     fb.fill_rect(l.map_view, 0x55);
     draw_bottom_bar(d, l);
     CHECK(fb.at({161, 520}) == 8);
+    CHECK(fb.at({159, 520}) == 0x0C);
     CHECK(fb.at({100, 520}) == 0x55);
 }

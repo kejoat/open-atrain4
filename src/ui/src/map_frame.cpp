@@ -61,6 +61,12 @@ void draw_bottom_bar(Desktop& desktop, const MapScreenLayout& l) {
         const CursorPause pause(desktop);
         fill_from_column(desktop.canvas(), *bar, 0, l.bottom_left_gap);
         draw_picture_extended(desktop.canvas(), *bar, l.bottom_bar);
+        // Widescreen with the map left of the bar: the right frame mirrored, so the strip is closed on both sides.
+        const render::Rect& f = l.bottom_left_frame;
+        const auto last = static_cast<std::int32_t>(bar->width) - 1;
+        for (std::int32_t i = 0; i < f.w; ++i) {
+            fill_from_column(desktop.canvas(), *bar, last - i, {f.x + i, f.y, 1, f.h});
+        }
     }
 }
 

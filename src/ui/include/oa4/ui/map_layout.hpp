@@ -11,7 +11,10 @@
 //    the left, bar right edge <= satellite x on the right), the panel on that side runs down to the screen bottom and
 //    the map view reaches the screen bottom too, so the map shows left and right of the bar (the bar is drawn over
 //    it). A side without room keeps the old fill: the left gap repeats the bar's column 0, the right gap its column
-//    637 with the frame columns 638-639 at the right edge. 640 wide: no gap, everything as in the original;
+//    637 with the frame columns 638-639 at the right edge. 640 wide: no gap, everything as in the original. The
+//    picture has a frame only on its right (columns 638-639; at 640 the screen edge closes the left side), so a bar
+//    with the map left of it gets the mirrored frame columns 639, 638 right before its column 0;
+//  - the Umsatz bar (windows 70-72) keeps the original's x 32 relative to the bottom bar picture;
 //  - windows and dialogs get a centred 640x480 area; the message box keeps the original's rule x = screen width - 416
 //    and sits right above the bottom bar.
 // Pure functions: everything here is unit-tested without pictures.
@@ -60,6 +63,8 @@ struct MapScreenLayout {
     render::Rect bottom_row{};         // the whole bottom bar row (gaps included)
     Extension bottom_bar{};            // MENURPT (centred), with the right-hand gap fill where the map is not there
     render::Rect bottom_left_gap{};    // filled with MENURPT column 0 (empty where the map shows instead)
+    render::Rect bottom_left_frame{};  // MENURPT columns 639, 638 mirrored left of the bar (empty: no map there)
+    std::int32_t sales_bar_x = 32;     // left edge of the Umsatz windows 70-72 (bar x + 32)
     render::Rect map_view{};           // origin and clip of map window 0 (may reach under the bottom bar)
     render::Rect dialog_area{};        // centred 640x480 area for windows and dialogs
     render::Point message_box{};       // top-left corner of the message box (window 24)

@@ -113,7 +113,8 @@ used). Missing files are named in an error window and in the log; nothing is eve
   canvas never below 640x480: 1920x1080 -> zoom 2 = canvas 960x540, 2560x1440 -> 3, 3840x2160 -> 4). The choice is
   saved as `fullscreen` and `zoom` in `openA4.json`. Back to the original look: Optionen -> Klassisch 640x480 (or
   `--classic` for one run); F11 switches between fullscreen and window; `--window <w>x<h>` skips the best fit;
-  headless runs never use it.
+  headless runs never use it. The title screen is always the 640x480 canvas, drawn at the map screen's zoom (capped
+  by what fits), so the System menu has the same size on both screens (`app::canvas_scaling`).
 - Keys and mouse as in the original: right click = Esc, Alt-1..9 / Alt-S shortcuts, Right Shift + arrows scroll,
   arrows move the cursor; F1 diagnostics overlay, F11 fullscreen.
 - **Player data** (ADR 0012): `%APPDATA%\OpenA4` (Linux `~/.local/share/OpenA4`) with `saves/SAV01..SAV10`

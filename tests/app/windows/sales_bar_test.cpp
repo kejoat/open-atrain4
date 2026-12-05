@@ -60,6 +60,7 @@ class BarContext final : public app::WindowContext {
 public:
     explicit BarContext(render::Size size = {640, 480}, bool with_session = true)
         : font16(make_font(16, "0123456789,-")),
+          bold16(make_font(16, "")),
           font8(make_font(8, "")),
           fmt(make_fmt(100, {win(70, 560, 32, buttons(1, 6, 20)), win(71, 560, 96, buttons(10, 30, 7)),
                              win(72, 560, 144, buttons(16, 112, 20))})),
@@ -67,7 +68,9 @@ public:
         if (with_session) {
             session_ = make_session();
         }
-        ui::UiResources res{.fmt = &fmt, .fonts = {&font16, &font16, &font8, &font8}};
+        // ASC16S has no digits here: every number check below also checks that the printer uses ASC16L (ui.md 8.2;
+        // owner report 2026-12-05: the bold ASC16S made the bar's numbers look like another font).
+        ui::UiResources res{.fmt = &fmt, .fonts = {&font16, &bold16, &font8, &font8}};
         desk = std::make_unique<ui::Desktop>(fb, res, test_cursor());
         desk->hide_cursor();
     }
@@ -108,6 +111,7 @@ public:
     }
 
     formats::BitmapFont font16;
+    formats::BitmapFont bold16;
     formats::BitmapFont font8;
     formats::A4Fmt fmt;
     render::Framebuffer8 fb;
@@ -233,33 +237,37 @@ TEST_CASE("sales bar stage 3 on a wide canvas: totals, the = column, period butt
     REQUIRE(ctx.umsatz(wm));
     REQUIRE(ctx.umsatz(wm));
     REQUIRE(ctx.umsatz(wm));
-    // Window 72 is 144 high above the bottom bar (y 688); map view x 32.
+    // Window 72 is 144 high above the bottom bar (y 688), at x 32 of the centred bottom bar (320 + 32), not at the
+    // map view's left edge (owner report 2026-12-05).
+    const int x = 352;
     const int y = 688 - 144;
-    CHECK(ctx.px(32, y) == 0xBB);
-    // ZUEGE result at x + 544 = 576: 6,000 = five cells; the sixth is blank.
+    CHECK(ctx.px(x, y) == 0xBB);
+    CHECK(ctx.px(x - 1, y + 3) == 0x33);
+    CHECK(ctx.px(32, y + 3) == 0x33);
+    // ZUEGE result at x + 544: 6,000 = five cells; the sixth is blank.
     const int row = y + 38;
-    CHECK(ctx.px(577, row + 3) == kInk);
-    CHECK(ctx.px(576 - 8 * 4 + 1, row + 3) == kInk);
-    CHECK(ctx.px(576 - 8 * 5 + 1, row + 3) == kPaper);
+    CHECK(ctx.px(x + 545, row + 3) == kInk);
+    CHECK(ctx.px(x + 544 - 8 * 4 + 1, row + 3) == kInk);
+    CHECK(ctx.px(x + 544 - 8 * 5 + 1, row + 3) == kPaper);
     // GESAMT (y + 95): income 1,020 -> 10,200 (six cells), expenses 405 -> 4,050, result 1,015 -> 10,150.
-    CHECK(ctx.px(273, y + 95 + 3) == kInk);
-    CHECK(ctx.px(272 - 8 * 5 + 1, y + 95 + 3) == kInk);
-    CHECK(ctx.px(272 - 8 * 6 + 1, y + 95 + 3) == kPaper);
-    CHECK(ctx.px(425, y + 95 + 3) == kInk);
-    CHECK(ctx.px(424 - 8 * 4 + 1, y + 95 + 3) == kInk);
-    CHECK(ctx.px(424 - 8 * 5 + 1, y + 95 + 3) == kPaper);
-    CHECK(ctx.px(577, y + 95 + 3) == kInk);
+    CHECK(ctx.px(x + 241, y + 95 + 3) == kInk);
+    CHECK(ctx.px(x + 240 - 8 * 5 + 1, y + 95 + 3) == kInk);
+    CHECK(ctx.px(x + 240 - 8 * 6 + 1, y + 95 + 3) == kPaper);
+    CHECK(ctx.px(x + 393, y + 95 + 3) == kInk);
+    CHECK(ctx.px(x + 392 - 8 * 4 + 1, y + 95 + 3) == kInk);
+    CHECK(ctx.px(x + 392 - 8 * 5 + 1, y + 95 + 3) == kPaper);
+    CHECK(ctx.px(x + 545, y + 95 + 3) == kInk);
     // Day period chosen (button 13 marked), caption box under the graph.
-    CHECK(ctx.px(32 + button_x(13), y + 112) == 0xCB);
-    CHECK(ctx.px(32 + 9, y + 131) == 0xBF);
+    CHECK(ctx.px(x + button_x(13), y + 112) == 0xCB);
+    CHECK(ctx.px(x + 9, y + 131) == 0xBF);
 
     // Month period: button 14 -> expenses/income of the month arrays, mark moves.
     CHECK(wm.offer(ctx, 1014));  // (the fake input only maps a 640 x 480 screen)
-    CHECK(ctx.px(32 + button_x(13), y + 112) == 0x0B);
-    CHECK(ctx.px(32 + button_x(14), y + 112) == 0xCB);
+    CHECK(ctx.px(x + button_x(13), y + 112) == 0x0B);
+    CHECK(ctx.px(x + button_x(14), y + 112) == 0xCB);
     // ZUEGE income of the month: 77 -> 770 (three cells) at x + 240.
-    CHECK(ctx.px(272 - 8 * 2 + 1, row + 3) == kInk);
-    CHECK(ctx.px(272 - 8 * 3 + 1, row + 3) == kPaper);
+    CHECK(ctx.px(x + 240 - 8 * 2 + 1, row + 3) == kInk);
+    CHECK(ctx.px(x + 240 - 8 * 3 + 1, row + 3) == kPaper);
     // GESAMT 4th stage press closes the bar again.
     CHECK_FALSE(ctx.umsatz(wm));
     CHECK(wm.empty());

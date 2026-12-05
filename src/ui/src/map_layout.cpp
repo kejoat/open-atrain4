@@ -12,6 +12,8 @@ constexpr std::int32_t kDateSplit = 248;             // after the last column of
 constexpr std::int32_t kLowerPanelSplit = 214;       // MENUC3*/C4*: before the 2-row bottom edge
 constexpr std::int32_t kQuickPanelSplit = 430;       // MENUQK: same edge
 constexpr std::int32_t kBottomBarSplit = 638;        // MENURPT: before the 2-column right frame
+constexpr std::int32_t kBottomBarFrame = 2;          // width of that frame (mirrored on the left in widescreen)
+constexpr std::int32_t kSalesBarX = 32;              // ui.md 11: windows 70-72 at x 32 of the 640 layout
 constexpr std::int32_t kMessageBoxFromRight = 416;   // ui.md 3: X = screen width - 416
 constexpr std::int32_t kMessageBoxFromBottom = 144;  // Y = 336 at 480
 
@@ -53,6 +55,10 @@ MapScreenLayout compute_map_screen_layout(render::Size canvas, int satellite_sta
                     .split = {kBottomBarSplit, 0},
                     .source = {kBottomBarSplit - 1, 0}};
     l.bottom_left_gap = {0, bar_y, left_open ? 0 : bar_x, kBottomBarHeight};
+    // Only over the map: a bar that touches the left panel keeps the panel's own frame.
+    const bool left_frame = left_open && bar_x - kBottomBarFrame >= kLeftPanelWidth;
+    l.bottom_left_frame = {bar_x - kBottomBarFrame, bar_y, left_frame ? kBottomBarFrame : 0, kBottomBarHeight};
+    l.sales_bar_x = bar_x + kSalesBarX;
     const std::int32_t map_bottom = left_open || right_open ? h : bar_y;
     l.map_view = {kLeftPanelWidth, kTopBarHeight, l.satellite_x - kLeftPanelWidth, map_bottom - kTopBarHeight};
     l.dialog_area = {(w - kClassicScreen.w) / 2, (h - kClassicScreen.h) / 2, kClassicScreen.w, kClassicScreen.h};

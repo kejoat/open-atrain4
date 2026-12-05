@@ -112,6 +112,7 @@ public:
 
     // The title screen is always the Classic 640x480 canvas; the map screen too with the Classic extra.
     [[nodiscard]] bool wants_classic_canvas() const noexcept;
+    [[nodiscard]] bool on_title_screen() const noexcept { return screen_ == Screen::title; }
     // Sets the canvas size (at least 640x480). The first call shows the title screen; a change rebuilds the screen
     // (open menus and windows are closed).
     void set_canvas(render::Size size);
