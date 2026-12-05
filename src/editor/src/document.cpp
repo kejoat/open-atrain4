@@ -17,6 +17,7 @@
 #include "oa4/world/game_tables.hpp"
 #include "template.hpp"
 #include "transport_detail.hpp"
+#include "vehicle_detail.hpp"
 
 namespace oa4::editor {
 namespace {
@@ -421,6 +422,14 @@ Result Document::run(const Command& c) {
             [&](const SetTrackPiece& e) { return detail::run_transport(e, *net_); },
             [&](const SetStopName& e) { return detail::run_transport(e, *net_); },
             [&](const RepairJunctions& e) { return detail::run_transport(e, *net_); },
+            [&](const SetVehicleName& e) {
+                return detail::run_vehicle(e, {.state = &av_.state,
+                                               .rules = &rules_,
+                                               .net = net_.get(),
+                                               .city = city_.get(),
+                                               .controls = nullptr});
+            },
+            [&](const SetJunctionChoice& e) { return detail::run_vehicle(e, *net_); },
             [&](const SetHeight& e) -> Result {
                 if (!inside(e.x, e.y) || e.height < 0 || e.height > 63) {
                     return refuse(Refusal::invalid_argument,
@@ -627,6 +636,11 @@ CommandPreview Document::try_command(const Command& c) const {
             [&](const SetTrackPiece& e) { return detail::run_transport(e, net); },
             [&](const SetStopName& e) { return detail::run_transport(e, net); },
             [&](const RepairJunctions& e) { return detail::run_transport(e, net); },
+            [&](const SetVehicleName& e) {
+                return detail::run_vehicle(
+                    e, {.state = &state, .rules = &rules, .net = &net, .city = &city, .controls = nullptr});
+            },
+            [&](const SetJunctionChoice& e) { return detail::run_vehicle(e, net); },
             [&](const SetTower& e) { return detail::run_tower(e, city); },
             [&](const RemoveTower& e) { return detail::run_tower(e, city); },
             [&](const auto& e) {
