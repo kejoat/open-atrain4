@@ -21,6 +21,8 @@ namespace oa4::cli {
 int run_map_render(const Context& ctx);    // map_render.cpp
 int run_map_validate(const Context& ctx);  // map_validate.cpp
 int run_map_rules(const Context& ctx);     // map_validate.cpp
+int run_map_export(const Context& ctx);    // map_export.cpp
+int run_map_dosbox(const Context& ctx);    // map_export.cpp
 }  // namespace oa4::cli
 
 namespace {
@@ -32,6 +34,9 @@ constexpr std::string_view kUsage =
     "       map validate <folder> [--exe <_.EXE>] [--quiet]  (exit code 1 = format errors)\n"
     "       map rules  (the validator rule catalogue as markdown)\n"
     "       map render <folder> --exe <_.EXE> --out <file.png> [options]  (see: map render --help)\n"
+    "       map export <folder|package> --as map|save|package [--out <path>] [--force] [--zip] [--exe <_.EXE>]\n"
+    "                  [--id <mod id>] [--version <x.y.z>] [--author <name>] [--license <id>] [--folder <name>]\n"
+    "       map dosbox <map folder> --drive-c <DOSBox drive C> --slot <1..10> [--force]\n"
     "  --exe    the game's _.EXE (German CD build): enables variant resolution for --cell\n"
     "  --tv      TV.DAT for sprite mirroring (default: next to --exe, if present)\n"
     "  --cell    list the sprites of cell x,y (raw ids; resolved ids with --exe)\n"
@@ -64,6 +69,12 @@ int run(const oa4::cli::Context& ctx) {
     }
     if (!ctx.args.empty() && ctx.args[0] == "validate") {
         return oa4::cli::run_map_validate(ctx);
+    }
+    if (!ctx.args.empty() && ctx.args[0] == "export") {
+        return oa4::cli::run_map_export(ctx);
+    }
+    if (!ctx.args.empty() && ctx.args[0] == "dosbox") {
+        return oa4::cli::run_map_dosbox(ctx);
     }
     if (!ctx.args.empty() && ctx.args[0] == "rules") {
         return oa4::cli::run_map_rules(ctx);
@@ -148,7 +159,9 @@ int run(const oa4::cli::Context& ctx) {
 }
 
 const oa4::cli::Registration kRegistration{
-    {"map", "info|validate|rules|render [folder] [options]",
-     "map folder summary (info), validator (validate, rules), full-size map view as PNG (render)", &run}};
+    {"map", "info|validate|rules|render|export|dosbox [folder] [options]",
+     "map folder summary (info), validator (validate, rules), full-size map view as PNG (render), writers (export: "
+     "MAPnn, scenario save, mod package; dosbox: copy into a DOSBox slot)",
+     &run}};
 
 }  // namespace
