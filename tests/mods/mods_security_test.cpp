@@ -128,7 +128,7 @@ TEST_CASE("mod texts: oversized files and floods of bad entries are bounded", "[
     std::size_t from_flood = 0;
     bool huge_rejected = false;
     for (const auto& r : texts.rejections()) {
-        from_flood += r.layer.find("flood") != std::string::npos ? 1 : 0;
+        from_flood += r.layer.find("flood") != std::string::npos ? 1U : 0U;
         huge_rejected = huge_rejected || r.reason.find("more than the limit") != std::string::npos;
     }
     CHECK(from_flood == 50);
