@@ -4,6 +4,7 @@
 #include <stdexcept>
 #include <string>
 #include <variant>
+#include <vector>
 
 #include "assets.hpp"
 #include "data_set.hpp"
@@ -121,6 +122,26 @@ std::size_t dump_ui_scenes(const std::filesystem::path& data_root, const std::fi
         desk.input().mouse_move({322, 24});
         static_cast<void>(desk.poll({}));
         write_scene(fb, plti, out_dir / "new-game.png");
+        ++written;
+    }
+    {  // remake extra (ui.md 5.4): a list of twelve entries with the scroll column, one entry scrolled down
+        render::Framebuffer8 fb({640, 480});
+        ui::Desktop desk(fb, d.resources(), d.exe.cursor);
+        ui::TitleFlow flow;
+        flow.list_rows = [](std::uint16_t) {
+            std::vector<std::string> rows;
+            for (int i = 1; i <= 12; ++i) {
+                rows.push_back(std::format(" PLAN {}", i));
+            }
+            return rows;
+        };
+        flow.start(desk);
+        click(desk, {322, 24});
+        flow.update(desk);
+        static_cast<void>(flow.scroll_list(desk, 1));
+        desk.input().mouse_move({600, 400});
+        static_cast<void>(desk.poll({}));
+        write_scene(fb, plti, out_dir / "new-game-scroll.png");
         ++written;
     }
     {  // secretary over the title screen (capture 0017): no menu, no cursor

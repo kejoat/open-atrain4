@@ -1849,6 +1849,32 @@ TEST_CASE("imported editions: the preferred edition's files, the maps of every e
     CHECK(g.maps[3].scenario == 4);
 }
 
+TEST_CASE("new-game list: more than ten maps scroll with the wheel; a row starts the map it shows",
+          "[app][title][scroll]") {
+    Fixture fx;
+    app::AppConfig config = fx.config();
+    config.maps.clear();
+    for (unsigned i = 0; i < 12; ++i) {
+        config.maps.push_back(
+            {.scenario = (i % 10) + 1, .folder = fx.map_folder, .name = std::string(1, static_cast<char>('A' + i))});
+    }
+    app::GameApp a(fx.resources(), config, app::Settings{});
+    a.set_canvas({640, 480});
+    const auto rows = a.list_rows(ui::system_menu::new_game);
+    REQUIRE(rows.size() == 12);
+    CHECK(rows[11] == " L");
+    CHECK(a.list_rows(ui::system_menu::load_game).size() == 10);  // ten save slots, as in the original
+
+    click(a, menu_item(0));
+    a.wheel(0, -2, false, {300, 100});   // two notches down: entries 2..11
+    a.wheel(0, 5, false, {300, 100});    // five up: back at the top
+    a.wheel(0, -1, false, {300, 100});   // one down: entries 1..10
+    click(a, {240 + 70, 32 + 30 + 20});  // second row: entry 2 ("C", scenario 3)
+    REQUIRE(a.screen() == app::Screen::map);
+    REQUIRE(a.session() != nullptr);
+    CHECK(a.session()->scenario() == 3);
+}
+
 namespace {
 
 std::string env_value(const char* name) {
