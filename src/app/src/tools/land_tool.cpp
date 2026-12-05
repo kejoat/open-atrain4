@@ -118,10 +118,13 @@ private:
     // Without a press the "rectangle" is the cursor cell itself.
     void preview(WindowContext& ctx, ScreenCell to) {
         const ScreenCell from = start_.value_or(to);
-        show_outline(ctx, rectangle_border(from, to));
-        const sim::cmd::Result r = ctx.check(command(ctx, from, to));
+        const std::vector<ScreenCell> border = rectangle_border(from, to);
+        show_outline(ctx, border);
+        const sim::cmd::Command cmd = command(ctx, from, to);
+        const sim::cmd::Result r = ctx.check(cmd);
         // Buying books -price, selling +price; a purchase the cash cannot pay carries no amount.
         show_price_or_dash(ctx, r.ok() ? std::optional<std::int32_t>{std::abs(r.amount)} : std::nullopt);
+        show_ghost(ctx, cmd, remove_mode(), border);
     }
 
     void commit(WindowContext& ctx, ScreenCell to) {

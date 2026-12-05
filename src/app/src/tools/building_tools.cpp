@@ -223,10 +223,13 @@ protected:
             show_price_or_dash(ctx, std::nullopt);
             return;
         }
-        show_outline(ctx, footprint_cells(ctx.city_model(), tool(), variant(), group(), *cell));
-        const sim::cmd::Result r = ctx.check(command(ctx, *cell));
+        const std::vector<ScreenCell> cells = footprint_cells(ctx.city_model(), tool(), variant(), group(), *cell);
+        show_outline(ctx, cells);
+        const sim::cmd::Command cmd = command(ctx, *cell);
+        const sim::cmd::Result r = ctx.check(cmd);
         // A refusal shows "-"; a check refused for lack of cash carries no amount either.
         show_price_or_dash(ctx, r.ok() ? std::optional<std::int32_t>{r.amount} : std::nullopt);
+        show_ghost(ctx, cmd, remove_mode(), cells);
     }
 
 private:

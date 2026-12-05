@@ -233,23 +233,28 @@ void MapToolWindow::xor_outline(WindowContext& ctx) {
     }
 }
 
-void MapToolWindow::show_outline(WindowContext& ctx, const std::vector<ScreenCell>& cells) {
-    if (outline_.empty() && cells.empty()) {
-        return;
-    }
-    const ui::CursorPause pause(ctx.desktop());
-    xor_outline(ctx);  // erase the old one (XOR twice restores the pixels)
-    outline_.clear();
+std::vector<render::Point> MapToolWindow::cell_pixels(WindowContext& ctx, const std::vector<ScreenCell>& cells,
+                                                      bool fill) const {
+    std::vector<render::Point> points;
     const std::optional<render::MapViewport> view = ctx.map_viewport();
     if (!view || cells.empty()) {
-        return;
+        return points;
     }
     const render::Rect clip = map_clip(ctx);
-    std::vector<render::Point> points;
     for (const ScreenCell c : cells) {
         const render::Diamond d =
             render::cell_diamond(*view, flat_heights(), {c.x, c.ys + 2 * kPlaneLevel}, kPlaneLevel);
         const auto& [top, left, right, bottom] = d.corner;
+        if (fill) {
+            for (std::int32_t y = top.y; y <= bottom.y; ++y) {
+                for (std::int32_t x = left.x; x <= right.x; ++x) {
+                    if (render::diamond_contains(d, {x, y})) {
+                        points.push_back({x, y});
+                    }
+                }
+            }
+            continue;
+        }
         // The right and bottom corners are one past the diamond's last pixels.
         const render::Point r{right.x - 1, right.y};
         const render::Point b{bottom.x, bottom.y - 1};
@@ -260,7 +265,7 @@ void MapToolWindow::show_outline(WindowContext& ctx, const std::vector<ScreenCel
     }
     const render::Magnifier m = ctx.map_magnifier();
     if (const std::int32_t f = m.scale(); f > 1) {
-        // The outline was computed in the magnified source picture: each of its pixels covers f x f canvas pixels.
+        // The points were computed in the magnified source picture: each of them covers f x f canvas pixels.
         std::vector<render::Point> canvas_points;
         canvas_points.reserve(points.size() * static_cast<std::size_t>(f * f));
         for (const render::Point p : points) {
@@ -277,8 +282,37 @@ void MapToolWindow::show_outline(WindowContext& ctx, const std::vector<ScreenCel
     std::sort(points.begin(), points.end(),
               [](render::Point a, render::Point b) { return a.y != b.y ? a.y < b.y : a.x < b.x; });
     points.erase(std::unique(points.begin(), points.end()), points.end());
-    outline_ = std::move(points);
+    return points;
+}
+
+void MapToolWindow::show_outline(WindowContext& ctx, const std::vector<ScreenCell>& cells) {
+    if (outline_.empty() && cells.empty() && !ghost_.plan()) {
+        return;
+    }
+    const ui::CursorPause pause(ctx.desktop());
+    // Layers top down: reason box, outline (XOR twice restores the pixels), ghost picture.
+    ghost_.lift_box(ctx);
     xor_outline(ctx);
+    ghost_.lift_picture(ctx);
+    ghost_.set(std::nullopt);
+    outline_ = cell_pixels(ctx, cells, false);
+    xor_outline(ctx);
+}
+
+void MapToolWindow::show_ghost(WindowContext& ctx, const sim::cmd::Command& command, bool remove,
+                               const std::vector<ScreenCell>& footprint) {
+    if (!ctx.ghost_preview()) {
+        return;  // vanilla: the original's outline only
+    }
+    const ui::CursorPause pause(ctx.desktop());
+    ghost_.lift_box(ctx);
+    xor_outline(ctx);
+    ghost_.lift_picture(ctx);
+    ghost_.set(plan_ghost(ctx, command, remove, cell_pixels(ctx, footprint, true), ctx.desktop().input().position(),
+                          map_clip(ctx)));
+    ghost_.paint_picture(ctx);
+    xor_outline(ctx);
+    ghost_.paint_box(ctx);
 }
 
 void MapToolWindow::mark_buttons(WindowContext& ctx, std::uint16_t selected, std::size_t first, std::size_t last) {

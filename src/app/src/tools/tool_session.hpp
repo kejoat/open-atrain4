@@ -12,6 +12,7 @@
 
 #include "oa4/app/windows/registry.hpp"
 #include "oa4/render/geometry.hpp"
+#include "ghost.hpp"
 #include "oa4/sim/commands/execute.hpp"
 
 namespace oa4::app::tools {
@@ -74,9 +75,15 @@ protected:
     // The cell under the mouse changed (nullopt: the mouse left the map view).
     virtual void on_cursor(WindowContext& ctx, std::optional<ScreenCell> cell) = 0;
 
-    // Footprint outline on the map (XOR, ui.md 16.3): replaces the current one; an empty list erases it.
+    // Footprint outline on the map (XOR, ui.md 16.3): replaces the current one; an empty list erases it. It also
+    // takes the ghost preview away (show_ghost draws the new one).
     void show_outline(WindowContext& ctx, const std::vector<ScreenCell>& cells);
     void hide_outline(WindowContext& ctx) { show_outline(ctx, {}); }
+    // Remake extra P2 (ghost.hpp): command as it would come out, semi-transparent under the outline (emove: the
+    // part it takes away highlighted), red with the reason when refused; ootprint is tinted red when not even the
+    // free run gives a picture. Does nothing while the option is off (vanilla).
+    void show_ghost(WindowContext& ctx, const sim::cmd::Command& command, bool remove,
+                    const std::vector<ScreenCell>& footprint);
     // 1822:1362: entries first..last of the window's hit table, the one with id `selected` green (0x0B -> 0xCB, text
     // 0xBB -> 0xBF), the others back to grey.
     void mark_buttons(WindowContext& ctx, std::uint16_t selected, std::size_t first, std::size_t last);
@@ -94,6 +101,10 @@ private:
     [[nodiscard]] std::optional<ScreenCell> cell_at(WindowContext& ctx, render::Point p) const;
     [[nodiscard]] render::Rect map_clip(WindowContext& ctx) const;
     void xor_outline(WindowContext& ctx);
+    // Canvas pixels of the cells' diamonds on the picking plane (ill: the inside, else the edges), clipped to the
+    // tool's part of the map view, sorted and unique.
+    [[nodiscard]] std::vector<render::Point> cell_pixels(WindowContext& ctx, const std::vector<ScreenCell>& cells,
+                                                         bool fill) const;
 
     int tool_;
     std::uint32_t window_id_;
@@ -103,6 +114,7 @@ private:
     bool pressed_ = false;      // a press on the map was reported and the button is still down
     bool button_held_ = false;  // the same for a button of the window
     std::vector<render::Point> outline_;
+    GhostOverlay ghost_;
 };
 
 }  // namespace oa4::app::tools

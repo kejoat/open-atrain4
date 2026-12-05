@@ -84,6 +84,7 @@ protected:
         const bool valid = r.reason != sim::cmd::Reason::position_refused &&
                            r.reason != sim::cmd::Reason::unavailable && r.reason != sim::cmd::Reason::invalid_argument;
         draw_price(ctx, valid ? std::optional<std::int32_t>{r.amount} : std::nullopt);
+        show_ghost(ctx, command(ctx, *cell), remove_mode(), cells);
     }
 
     void on_press(WindowContext& ctx, ScreenCell cell) override {

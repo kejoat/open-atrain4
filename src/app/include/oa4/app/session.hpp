@@ -62,6 +62,11 @@ struct SlotInfo {
 // Reads only AV.DAT and OPENA4.JSON of `folder`; unused when the folder or AV.DAT is missing or the scenario word is 0.
 [[nodiscard]] SlotInfo read_slot_info(const std::filesystem::path& folder);
 
+// The map layers and vehicles of a transport model as the renderer reads them; `av` is the 7,168-byte AV.DAT image.
+// Throws formats::FormatError for wrongly sized layers.
+[[nodiscard]] world::MapData network_map_data(const sim::transport::Network& net, std::vector<std::uint8_t> av,
+                                              const std::string& origin);
+
 class GameSession {
 public:
     GameSession(const GameSession&) = delete;
@@ -130,6 +135,13 @@ public:
 
     // The map as it is now (layers and vehicles of the transport model, or the files as read); for the renderer.
     [[nodiscard]] world::MapData map_data() const;
+    // Remake extra P2 (ghost preview): the command's result on a copy and the map as the copy is afterwards (nullopt
+    // without the transport model). Nothing of the game changes, nothing is journaled.
+    struct MapAfter {
+        sim::cmd::Result result;
+        std::optional<world::MapData> after;
+    };
+    [[nodiscard]] MapAfter preview_map(const sim::cmd::Command& command, bool free);
     // View state stored in AV.DAT: window 0's top-left cell and satellite stage (saves.md 4.2).
     [[nodiscard]] render::Camera start_camera() const;
     [[nodiscard]] int satellite_stage() const;

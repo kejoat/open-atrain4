@@ -139,6 +139,10 @@ protected:
         }
         if (slope_variant() == 0 || !cell) {
             hide_outline(ctx);  // straight drags show no cursor before the press (capture tools/01)
+            if (cell && remove_mode()) {
+                // P2: the piece a click would remove (a drag of length 0), highlighted; no outline as in the original.
+                show_ghost(ctx, drag_command(*cell, *cell), true, {*cell});
+            }
             return;
         }
         // Slope footprint (16.3: 1 x 4 / 4 x 1 by the variant's direction): the four cells B + d ... B + 4d of 3.8.3.
@@ -154,6 +158,7 @@ protected:
         if (r.ok()) {
             show_price(ctx, r.amount, kSlopePriceWidth);
         }
+        show_ghost(ctx, slope_command(*cell), remove_mode(), cells);
     }
 
 private:
@@ -220,6 +225,7 @@ private:
         if (r.ok()) {
             show_price(ctx, r.amount, kDragPriceWidth);
         }
+        show_ghost(ctx, cmd, remove_mode(), cells);
     }
 
     void commit(WindowContext& ctx, ScreenCell target) {
