@@ -1,7 +1,8 @@
 # Super Project: editor support and placement in the game (design draft)
 
-Status 2026-12-05: **RE done (SP.0)**, implementation packages SP.1–SP.5 open (package M9.15 in
-[`../roadmap/m9.md`](../roadmap/m9.md)). Owner decisions 2026-12-05: E10 (b), the Super Project is editable in the map
+Status 2026-12-05: **RE done (SP.0); SP.1 (sim + game dialog), SP.2 (editor commands) and SP.3 (validator) done**,
+SP.4 partly (the pure parts; the main-map UI is open), SP.5 open (package M9.15 in [`../roadmap/m9.md`](../roadmap/m9.md);
+section 7 below). Owner decisions 2026-12-05: E10 (b), the Super Project is editable in the map
 editor ([`map-editor.md`](map-editor.md) section 10); the post-1.0 work, including this RE, may start now (this replaces
 the earlier "only after 1.0"). Binding: ADR 0008 (Extras are off by default, Classic behaviour is the default), ADR 0009
 (vanilla bit-exact). The behaviour is specified in [`../spec/super-projects.md`](../spec/super-projects.md) (cited as
@@ -95,11 +96,63 @@ Option in the Extras menu (ADR 0008), off by default; with it off the original d
 | SP.4 | Main-map placement extra (cursor → pick, ghost, colours, cost) | SP.1, M8.0, M9.3 | off by default; with it on, the resulting state equals the dialog path for the same pick (test); render test of the ghost on synthetic data |
 | SP.5 | DOSBox acceptance | SP.3 | an editor map with a finished and a half-built project loads in the original, builds on, the train runs |
 
-## 6. Open questions
+## 7. Implementation (2026-12-05)
 
-- Should the editor allow a half-built project that is stalled for good (blocked start cell, SP 5.3)? Proposal: allow
-  with a warning, the original produces it too.
-- Allow the main-map extra while the other project of the same kind is not in state 0? Original: each project only in
-  its own state 0; the two projects are independent.
-- Offer the negative-total quirk in Classic only (it is vanilla behaviour) and fix it under an option? Proposal: keep in
-  Classic, list in `docs/deviations.md` only if an option changes it.
+- **sim** (`sim/transport/super_project.hpp`): reduced-map geometry (`reduced_line`, `reduced_pick`), allowed starts,
+  `pick_through_cell` (SP.4), blocked test, terrain class, level rule, survey from P, i16 cost lines and total, the
+  dialog steps (direction, pick with the Schwebebahn quirk, ACCEPT plan), build step with the project supports
+  (`Builder::project`), completion, the main-loop ticks 14 / 15 (`World::on_super_projects`, Mon–Fri 15:00 / 16:00),
+  the editor replay, the line guard in the rail tools' piece writer (`454e:175a`, stored L and P of both projects in
+  every state) and a pure preview with per-cell validity. The 24 words live in `GameState::super_projects` and are
+  saved at the AV offsets of SP 2; the new game sets L = −1 for projects in state 0. Commands `super_project_pick`,
+  `super_project_start` (books category 0, a negative total credits, HGV news 0x2D) and `super_project_open` (HGV news
+  0x2D / 0x55, also the weekly repeat of quirk 7 through the news tables).
+- **game dialog** (`app/src/tools/super_project.cpp`, ui.md 16.5): windows 55 / 56 with the direction mark, the
+  network-map colours of the reduced map, hover line (XOR 0x90, hypothesis), pick line 0xB7, the cost lines and total,
+  the state labels; input is ignored outside state 0.
+- **editor** (`editor/super_project_commands.hpp`): `set_super_project {project, flag, x, y, state, cells}` (start
+  cell S; replay in free mode on a copy, nothing changes when refused) and `clear_super_project {project}`; one undo
+  step each; `project_line_cells` gives the line length. Editor shell tool **P** (`editor_ui/super_project_tool.hpp`):
+  a click sets the chosen project on the line through the cell (clear + set, one undo step), the right button clears
+  it, the panel chooses project, direction, stage and cells and shows the words, total and line length; no ghost line
+  on the map yet.
+- **validator** (SP.3): F-PROJECT-RECORD, B-PROJECT-WORDS (oddity: L 0 in zeroed records is allowed), F-PROJECT-TRAIN,
+  B-PROJECT-LINE, B-PROJECT-DUPLICATE, B-PROJECT-STALL, B-PROJECT-NEGATIVE ([`../modding/map-rules.md`](../modding/map-rules.md)).
+- **SP.4**: `pick_through_cell` + `project_preview` (pure, tested) and the shared command; the Extras switch, the
+  ghost on the main map and its render test are open.
+
+Verification: unit tests on synthetic tables (`tests/sim/super_project_test.cpp`, `tests/editor/super_project_test.cpp`,
+`tests/save/super_project_av_test.cpp`); local oracle comparison of the remake against the original routines
+(`local/tmp/sp1/cmp_sp.py`, `openA4-cli construction-step` 'S' frames): see the results below; headless DOSBox round
+trip (`tests/app/super_project_roundtrip_test.cpp` with `A4_TEST_SP_*`, local scripts).
+
+| Oracle comparison (12 maps: MAP01–MAP10 of the German CD, Como and Vancouver) | Cases | Equal |
+|---|---|---|
+| whole lines: every start position × direction × project (pick, ACCEPT, steps to the edge or a stall, completion; 12 state files, 24 words, messages, afford, bookings, news, step count) | 11,904 (3,216 completed, 8,614 refused picks) | 11,904 |
+| random build steps on random heads and levels | 29,192 | 29,192 |
+| cursor → P of the dialog (DS:0x5830/0x5832 after a click) | 3,600 | 3,600 |
+| line guard `454e:175a` on finished lines and random cells | 4,800 | 4,800 |
+
+**DOSBox round trip** (headless instance 13, vanilla `_.EXE`, Berlin): the remake started a new game, picked the
+Schwebebahn at P (108, 0) with d = 5 (L 4; cash raised once like the trainer, the line costs 45,971,250 units), built
+three cells (1–3 April, H (109, 9)) and saved. The original loaded that save and built on one cell per working day at
+15:00 on exactly the remake's dates (4 April (110, 10) … 23 May (127, 45)), finished on Monday 26 May with slot 51
+model 54 running; its save of 5 May (state 1, H (120, 30)) loaded in the remake, which built on and finished on the same
+day with the same head. Scripts: `local/tmp/sp1/rt.ps1`, the test above.
+
+## 6. Decisions and open questions
+
+- Half-built project that stalls for good (blocked start cell, SP 5.3) in the editor: **allowed with the warning
+  B-PROJECT-STALL**, the original produces it too. *Decided by Claude, pending owner review.*
+- Negative-total quirk: **kept in Classic, no fix option**; nothing in `docs/deviations.md` until an option changes it.
+  *Decided by Claude, pending owner review.*
+- Validator "pieces equal the replay": an exact replay needs the map without the project, which a loaded map does not
+  have, so **B-PROJECT-LINE checks a piece on L + 1 on every line cell S..H and the portals iff state 2**; the editor
+  tool itself only builds by replay. *Decided by Claude, pending owner review.*
+- Commands: **`super_project_pick {project, flag, x, y}`** (x = −1: the direction button alone) and
+  **`super_project_open {project}`** (the HGV window's news) next to `super_project_start`. *Decided by Claude, pending
+  owner review.*
+- `clear_super_project` removes supports below L only on line cells whose levels below L hold nothing but supports (the
+  build step writes them only where no other track stood). *Decided by Claude, pending owner review.*
+- Open: the main-map extra while the other project is not in state 0 (original: each project only in its own state 0;
+  the two are independent; proposal: allowed).

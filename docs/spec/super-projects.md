@@ -114,9 +114,10 @@ Schwebebahn handler stores P **before** the test (the HGV handler only on succes
 still moves P but not H or the cost lines.
 
 Blocked test and terrain class are those of the build step ([`transport.md`](transport.md) 6.3 step 3 / `5051:11b4`):
-blocked = a `DB` sprite or a track piece at l, or `MA` ≠ 0 with ground level + (`MA` & 8) > l; terrain class from
-the land class of the ground sprite: 0 water, 1 open ground, 2 and 3 other land classes, 4 buildings / stations /
-towers (never crossed), −1 others.
+blocked = a `DB` sprite or a track piece at l, or `MA` ≠ 0 with ground level + (`MA` & 8) > l (cells outside the map
+are free); terrain class from the land class c (`DS:0x1C32`) of the `DB` sprite at the cell's ground level: c = 0x81
+→ 0 (water); 0x00, 0x80 → 1 (open ground); 0x82, 0x84, 0xFE → 2; 0x85, 0x86 → 3; 0x8A…0x97, 0xF0…0xF2, 0xFD → 4
+(buildings, stations, towers: never crossed); any other → −1 *(code; verified: oracle, SP.1 comparison)*.
 
 ### 4.4 Survey and cost lines *(code; verified: oracle, DOSBox)*
 
@@ -199,7 +200,9 @@ H = head, d = 3 (flag 0) or 5 (flag 1); "above terrain at l" = all four corners 
 1. The cell behind H (H − d) gets at level L + 1 the track piece 0x43 (d = 3) / 0x41 (d = 5), or the tunnel piece
    0x47 / 0x45 if it is not above terrain at L + 1 – on every call, even when the step then fails. On the first call
    this is the cell **behind S** (row S.y − 1, outside the reduced map for top starts): the finished line has one
-   extra track piece before its start portal *(verified: DOSBox: Berlin (121, 5) holds 0x41 at level 5)*. Behind a
+   extra track piece before its start portal *(verified: DOSBox: the Berlin line from S (121, 6) has 0x41 at level 5
+   on the cell behind it, (120, 5) – the neighbour against d = 5 of an even row; an earlier version of this text said
+   (121, 5))*. Behind a
    start on column 0 / 127 the cell is off the map and nothing appeared on the map in the oracle.
 2. N = H + d; N.x < 0 (d = 3), N.x > 127 (d = 5) or N.y > 127 → return **1** (edge reached).
 3. Both H and N must be free: not blocked at L (4.3), no track at L + 1, `MA` = 0, terrain class ≠ 4; else return
@@ -306,10 +309,14 @@ from the survey from P (quirk 1), not from the ghost cells.
 | i16 arithmetic of lines and total | `oracle_overflow.py`, survey replaced by random n, land, T (incl. high words) | 3,000 / 3,000 (1,858 wrapping) |
 | whole lines: pick + ACCEPT + steps to the edge + completion + guard | `oracle_build.py`, every start position, both projects | 992 picks per map (248 start positions × 2 directions × 2 projects); 1,004 completed lines equal the model of 6; 18 permanent stalls (5.3); guard as in 7 |
 | build step | M9.0 `cmp_project.py` | 4,309 / 4,309 |
+| **remake (SP.1)** against the original routines: whole lines (pick, ACCEPT, steps, completion; 12 state files, 24 words, messages, afford, bookings, news), random build steps, cursor → P, line guard | `local/tmp/sp1/cmp_sp.py` with `openA4-cli construction-step` ('S' frames), every start position × direction × project on the 12 maps | 11,904 / 11,904 lines, 29,192 / 29,192 steps, 3,600 / 3,600 cursors, 4,800 / 4,800 guard probes |
 | game: map words after a new game, pick → lines, refusal for cash, ACCEPT booking, labels of states 1/2, construction days, completion pieces and slot, news 0x2D/0x55 and its repeat | headless DOSBox instance 13, Berlin, vanilla `_.EXE`; cash raised once with the trainer (REST write of `DS:0x1178`) before the HGV order | as described in 2, 4.5, 4.6, 5.1, 6 |
 
 ## 11. Open
 
+- On the Berlin map file and the start snapshot the level rule refuses P (121, 0) with d = 5 (level 4 is blocked
+  along the line; oracle and remake agree), while the DOSBox run of 5.1 accepted that pick later in April; not
+  explained yet. The remake's round trip used P (108, 0) (design doc 7).
 - The hover preview colours and the one-pixel shift of odd rows on the reduced map were read from the code, not
   compared pixel by pixel.
 - Whether the message box of a cash refusal is visible in every case: in the headless run the state stayed 0 and the
