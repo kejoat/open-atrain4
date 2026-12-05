@@ -1,17 +1,17 @@
 ---
 title: OpenA4
-description: Wie das DOS-Spiel A IV Network$ (A-Train IV, C.E.O.) von 1995 hinter den Kulissen funktioniert, mit Tipps, Modding und dem Remake OpenA4.
+description: Wie das DOS-Spiel A IV Network$ (A-Train IV, C.E.O.) von 1995 wirklich funktioniert, wie man es besser spielt, jeder Zug und jedes Gebäude im Katalog, Modding und das Remake OpenA4.
 template: splash
 hero:
   title: A IV Network$, aufgeschraubt
-  tagline: Wie Artdinks Eisenbahn- und Städtebau-Wirtschaftsspiel von 1995 (A-Train IV, in den USA C.E.O.) hinter den Kulissen funktioniert, wie man es besser spielt, wie man es moddet, und OpenA4, ein originalgetreues Remake, das mit deiner eigenen Kopie läuft.
+  tagline: "Das Wiki für Spieler von Artdinks Eisenbahn- und Städtebau-Wirtschaftsspiel von 1995 (A-Train IV, in den USA C.E.O.): Ratgeber, geprüft am Programmcode des Spiels, ein vollständiger Katalog, Modding-Werkzeuge und OpenA4, ein originalgetreues Remake, das mit deiner eigenen Kopie läuft."
   actions:
-    - text: So funktioniert das Spiel
-      link: /open-atrain4/de/how-it-works/time/
+    - text: Einstieg
+      link: /open-atrain4/de/start/
       icon: right-arrow
       variant: primary
-    - text: Modding
-      link: /open-atrain4/de/modding/
+    - text: Die wichtigsten Tipps
+      link: /open-atrain4/de/guides/tips/
       variant: secondary
     - text: GitHub
       link: https://github.com/kejoat/open-atrain4
@@ -19,38 +19,10 @@ hero:
       variant: minimal
 ---
 
-import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import HomeEntries from '../../../components/HomeEntries.astro';
 import Screenshot from '../../../components/Screenshot.astro';
 
-## Worum es geht
-
-**open-atrain4** nimmt das DOS-Spiel *A IV Network$ – Zug um Zug zum Erfolg* (Artdink / Infogrames, 1995; in den USA
-*C.E.O.*) auseinander, die internationale Fassung von *A-Train IV*. Zwei Ziele:
-
-1. **Das Original vollständig verstehen:** Dateiformate, Simulationsregeln, Zeitablauf, Geld, Zufall. Alles, was wir
-   finden, wird in eigenen Worten aufgeschrieben und, wo möglich, im laufenden Spiel geprüft.
-2. **OpenA4 bauen**, ein modernes Remake, das genau wie das Original aussieht und sich genauso spielt, unter Windows
-   und Linux im Breitbild läuft, moddbar ist und **deine eigene Kopie** der Originaldaten lädt. Vom Spiel wird
-   nichts mitgeliefert.
-
-Diese Seite erklärt die Ergebnisse für interessierte Spielerinnen und Spieler. Die technischen Spezifikationen
-liegen im [Repository](https://github.com/kejoat/open-atrain4) (auf Englisch).
-
-<CardGrid>
-	<Card title="So funktioniert das Spiel" icon="open-book">
-		Zeit und Takte, Geld und Steuern, die Bank, Zufallszahlen, Tag und Nacht, Karten und Spielstände, Grafik und
-		Texte.
-	</Card>
-	<Card title="Tipps & Tricks" icon="star">
-		Regeln aus dem Handbuch und im Spiel geprüfte Mechaniken: Steuertermine, Banköffnungszeiten, Grenzen, Tasten.
-	</Card>
-	<Card title="Modding" icon="puzzle">
-		Ein Live-Trainer, ein Spielstand-Editor und kleine EXE-Patches für das Original, mit Schritt-für-Schritt-Beispielen.
-	</Card>
-	<Card title="Das Remake" icon="rocket">
-		OpenA4: Ziele, Fahrplan und wie es Pixel für Pixel und Takt für Takt mit dem Original verglichen wird.
-	</Card>
-</CardGrid>
+<HomeEntries />
 
 ## Das Original in Bildern
 
@@ -60,17 +32,10 @@ liegen im [Repository](https://github.com/kejoat/open-atrain4) (auf Englisch).
 	<Screenshot shot="stock-exchange" alt="Die Börse: eine Aktienliste mit Kursen und Veränderungen, ein 13-Wochen-Diagramm und das Kauffenster vor einer grünen Kurstafel." caption="Die Börse" />
 </div>
 
-## Stand auf einen Blick
+## Über das Projekt
 
-| Teil | Stand (Dezember 2026) |
-| --- | --- |
-| Originalspiel | spielbar in DOSBox Staging; Startkette, Uhr, Geld, Steuern, Bank, Zufallszahlen sowie alle Bild-, Schrift-, Sprite- und Textformate dokumentiert |
-| Werkzeuge für das Original | Live-Trainer, Spielstand-Editor, EXE-Patches, Bildkonverter, Pixelvergleich |
-| Remake OpenA4 | Meilensteine M0–M2 fertig (Projektgerüst, Importer, Vergleichswerkzeuge, Asset-Viewer); **noch nicht spielbar**; als Nächstes: die Kartenansicht (M3) |
-
-<LinkCard title="Fahrplan des Remakes" href="/open-atrain4/de/remake/" description="Was fertig ist, was als Nächstes kommt und wie es geprüft wird." />
-
-:::note[Du brauchst deine eigene Kopie]
-Abgesehen von einigen Screenshots enthalten weder diese Seite noch das Repository etwas aus dem Spiel: keine Grafiken,
-Klänge, Karten oder Programmdateien. Die Werkzeuge und das Remake arbeiten mit einer Kopie des Spiels, die dir gehört.
-:::
+**open-atrain4** nimmt *A IV Network$ – Zug um Zug zum Erfolg* (Artdink / Infogrames, 1995) auseinander, die
+internationale Fassung von *A-Train IV*: Dateiformate, Simulationsregeln, Geld, Zufall. Alles wird in eigenen Worten
+festgehalten und, wo möglich, im laufenden Spiel geprüft, und es fließt in **OpenA4**, ein Remake, das unter Windows und
+Linux genau wie das Original spielt. Nichts aus dem Spiel wird mitgeliefert: Du brauchst
+[deine eigene Kopie](/open-atrain4/de/reference/about/).
