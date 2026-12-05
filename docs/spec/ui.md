@@ -1428,7 +1428,20 @@ cells that differ between the two game states), station picture 98.93 % (only a 
 Windows 55 / 56 at (16, 16) (HGV / SCHWEBEBAHN, opened by `5051:03c0` / `5051:0ba4`); the full dialog logic (direction
 buttons 1000/1001, reduced map at (25, 70) with rows 6…126, hover and pick lines, state labels GEPLANTE / FERTIGE
 STRECKE and DERZEIT IN BAU / PROJEKT FERTIG, ANNEHMEN 0x3EA, news of the HGV window, simulation halted while open) is in
-[`super-projects.md`](super-projects.md) 4. A sim command is needed before the UI (package G2c).
+[`super-projects.md`](super-projects.md) 4. Drawing *(code)*:
+
+- **Cost lines** (`5051:03d8` HGV / `5051:0bbc` Schwebebahn): `28ad:00a0` (grey, signed, 13 cells) with the last cell
+  at x 264, rows y = 219, 238, 257, 276, 295 (line × multiplier), the total at y 315 ((i16 sum) × multiplier).
+- **State labels** (`5051:0580`, states 1 / 2): two boxes (24, 49)–(279, 68) and (24, 331)–(279, 350), filled 0xBF
+  with a 0x0B frame, the text (`2965:1c7d`, font `5c31:1B20`, arguments 0xBB / 0x0F) centred at x = (32 − length) × 4 +
+  24, y 51 / 333: GEPLANTE STRECKE + DERZEIT IN BAU (state 1), FERTIGE STRECKE + PROJEKT FERTIG (state 2).
+- **State 0:** the direction button of the stored flag is marked (`1822:1326`, id 1000 + flag).
+- **Reduced map** (`5051:06e8`): on a click the whole network map is redrawn (`3df6:0b4c(25, 70)`, the colours of
+  16.4.1) and the pick line drawn in 0xB7 (`2965:3c49` mode 0); the hover line is drawn and erased in 0x90 with mode 8
+  (*hypothesis: XOR*); the opening draws the map and the pick line through the stored P.
+
+Remake: `app/src/tools/super_project.cpp` (commands `super_project_pick`, `super_project_start`, opening command
+`super_project_open`; package SP.1).
 
 ### 16.6 Station window (map click, windows 85 / 86 / 87) *(code)*
 
