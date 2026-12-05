@@ -1,0 +1,306 @@
+#pragma once
+// Player commands (plan.md section 2, docs/design/mod-api.md section 5): every player action that changes the
+// simulation is a value-type command. The game's windows, the map editor (with the `free` flag), replays and later
+// mods all issue the same commands; the simulation executes them at tick step 6 (main-loop.md, the dispatch of
+// input events) through the existing sim functions, so rules, messages and bookings are exactly the original's.
+//
+// Every command has a stable name and named i32 fields (`fields()`), which makes them serialisable without a JSON
+// dependency in `sim` (CommandRecord; the JSON form lives in oa4::save, command_json.hpp).
+
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <variant>
+#include <vector>
+
+namespace oa4::sim::cmd {
+
+// --- bank (economy.md 9) ---
+struct BankOpen {  // opening the bank window: the opening check fixes the visit's rate (9.1, 9.2)
+    static constexpr std::string_view kName = "bank_open";
+    template <class Self, class F>
+    static void fields(Self& /*self*/, F&& /*f*/) {}
+};
+struct LoanTake {  // OK button of the bank window (loan_take 58ff:0788)
+    static constexpr std::string_view kName = "loan_take";
+    std::int32_t amount = 0;  // units of 10 DM
+    std::int32_t term = 1;    // years 1..3
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("amount", s.amount);
+        f("term", s.term);
+    }
+};
+struct LoanRepay {  // early repayment: the original has none (economy.md 9.4); editor (free) only clears the slot
+    static constexpr std::string_view kName = "loan_repay";
+    std::int32_t slot = 0;
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("slot", s.slot);
+    }
+};
+
+// --- vehicles (transport.md 6.1, 6.2, 4.1, 4.6) ---
+struct VehicleBuy {  // trains 0..29 (model 1..42, cars 2..5), buses 30..49 (model 43..52, cars ignored)
+    static constexpr std::string_view kName = "vehicle_buy";
+    std::int32_t slot = 0;
+    std::int32_t model = 0;
+    std::int32_t cars = 2;
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("slot", s.slot);
+        f("model", s.model);
+        f("cars", s.cars);
+    }
+};
+struct VehicleSell {
+    static constexpr std::string_view kName = "vehicle_sell";
+    std::int32_t slot = 0;
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("slot", s.slot);
+    }
+};
+struct VehiclePlace {  // tool 1 / 6 in place mode, click on map cell (x, y) at level
+    static constexpr std::string_view kName = "vehicle_place";
+    std::int32_t slot = 0;
+    std::int32_t x = 0;
+    std::int32_t y = 0;
+    std::int32_t level = 3;
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("slot", s.slot);
+        f("x", s.x);
+        f("y", s.y);
+        f("level", s.level);
+    }
+};
+struct VehicleRemove {  // tool 1 / 6 in remove mode; the fee is that of the slot selected in the list (quirk 10)
+    static constexpr std::string_view kName = "vehicle_remove";
+    std::int32_t x = 0;
+    std::int32_t y = 0;
+    std::int32_t level = 3;
+    std::int32_t bus_tool = 0;  // 1 = tool 6
+    std::int32_t selected = 0;  // slot selected in the list
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("x", s.x);
+        f("y", s.y);
+        f("level", s.level);
+        f("bus_tool", s.bus_tool);
+        f("selected", s.selected);
+    }
+};
+struct VehicleReverse {  // a reversal mark executed when tool 1 / 6 closes (42b4:07e2)
+    static constexpr std::string_view kName = "vehicle_reverse";
+    std::int32_t slot = 0;
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("slot", s.slot);
+    }
+};
+struct ScheduleSet {  // one station of a vehicle's schedule: departure nibble, PM and TURN bits (4.6, 4.8)
+    static constexpr std::string_view kName = "schedule_set";
+    std::int32_t slot = 0;        // 0..29 trains (AS), 30..49 buses (SB)
+    std::int32_t stop = 0;        // AS / SB record
+    std::int32_t departure = 14;  // 0..11 hour, 14 default one-hour stop, 15 pass (12 / 13 have no UI path: refused)
+    std::int32_t pm = 0;          // 1 = departure hour + 12
+    std::int32_t turn = 0;        // 1 = reverse at this stop
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("slot", s.slot);
+        f("stop", s.stop);
+        f("departure", s.departure);
+        f("pm", s.pm);
+        f("turn", s.turn);
+    }
+};
+struct ScheduleMonths {  // SPECIAL schedule: AT 0x23 month mask (bit m - 1 set = no run in month m)
+    static constexpr std::string_view kName = "schedule_months";
+    std::int32_t slot = 0;
+    std::int32_t mask = 0;
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("slot", s.slot);
+        f("mask", s.mask);
+    }
+};
+
+// --- construction (transport.md 3.8) ---
+struct TrackDrag {  // straight drag of a track tool (454e:0006), the inputs the original reads
+    static constexpr std::string_view kName = "track_drag";
+    std::int32_t tool =
+        0;  // transport::TrackTool: 0 rail, 1 road, 2/3 tunnel rail/road, 4/5 bridge rail/road, 6 monorail
+    std::int32_t remove = 0;
+    std::int32_t x = 0;  // cursor screen cell; the map cell at level L is (x, ys + 2L)
+    std::int32_t ys = 0;
+    std::int32_t view_level = 3;
+    std::int32_t tunnel_level = 0;
+    std::int32_t dir = -1;
+    std::int32_t steps = 0;
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("tool", s.tool);
+        f("remove", s.remove);
+        f("x", s.x);
+        f("ys", s.ys);
+        f("view_level", s.view_level);
+        f("tunnel_level", s.tunnel_level);
+        f("dir", s.dir);
+        f("steps", s.steps);
+    }
+};
+struct StationTool {  // station (tool 3) or bus stop (tool 8): build or remove (3.8.4b)
+    static constexpr std::string_view kName = "station_tool";
+    std::int32_t bus = 0;
+    std::int32_t type = 0;  // T 0..7
+    std::int32_t remove = 0;
+    std::int32_t x = 0;  // cursor screen cell
+    std::int32_t ys = 0;
+    std::int32_t view_level = 3;
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("bus", s.bus);
+        f("type", s.type);
+        f("remove", s.remove);
+        f("x", s.x);
+        f("ys", s.ys);
+        f("view_level", s.view_level);
+    }
+};
+struct StationStage {  // EXPAND / REDUCE of the station window (3c1f:1232)
+    static constexpr std::string_view kName = "station_stage";
+    std::int32_t station = 0;
+    std::int32_t expand = 1;
+    std::int32_t view_level = 3;
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("station", s.station);
+        f("expand", s.expand);
+        f("view_level", s.view_level);
+    }
+};
+// Not specified yet (city-and-market.md 2 "open", transport.md 3.8.5): defined so the command list is complete;
+// they are refused with Reason::not_specified until the specs describe them.
+struct LandBuy {
+    static constexpr std::string_view kName = "land_buy";
+    std::int32_t x = 0;
+    std::int32_t y = 0;
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("x", s.x);
+        f("y", s.y);
+    }
+};
+struct LandSell {
+    static constexpr std::string_view kName = "land_sell";
+    std::int32_t x = 0;
+    std::int32_t y = 0;
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("x", s.x);
+        f("y", s.y);
+    }
+};
+struct Demolish {  // building tools in remove mode (2282:000a)
+    static constexpr std::string_view kName = "demolish";
+    std::int32_t x = 0;
+    std::int32_t y = 0;
+    std::int32_t level = 3;
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("x", s.x);
+        f("y", s.y);
+        f("level", s.level);
+    }
+};
+
+// --- stock market (city-and-market.md 4.6) ---
+struct SharesBuy {
+    static constexpr std::string_view kName = "shares_buy";
+    std::int32_t company = 0;
+    std::int32_t quantity = 0;
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("company", s.company);
+        f("quantity", s.quantity);
+    }
+};
+struct SharesSell {
+    static constexpr std::string_view kName = "shares_sell";
+    std::int32_t company = 0;
+    std::int32_t quantity = 0;
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("company", s.company);
+        f("quantity", s.quantity);
+    }
+};
+
+// --- game controls ---
+struct SetSpeed {  // game speed 0..80 (DS:0x0FAA): pace only, never simulation results (main-loop.md "Game speed")
+    static constexpr std::string_view kName = "set_speed";
+    std::int32_t speed = 40;
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("speed", s.speed);
+    }
+};
+struct SetPause {  // the pause window: no ticks while paused (pace only)
+    static constexpr std::string_view kName = "set_pause";
+    std::int32_t paused = 1;
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("paused", s.paused);
+    }
+};
+struct SetFastForward {  // DS:0x0EC8: the action counter grows every tick, no cash milestones (rng.md, economy.md 11)
+    static constexpr std::string_view kName = "set_fast_forward";
+    std::int32_t on = 1;
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("on", s.on);
+    }
+};
+struct SetViewLevel {  // the active map window's level: town growth's cell_free reads it (city-and-market.md 1.11)
+    static constexpr std::string_view kName = "set_view_level";
+    std::int32_t level = 3;
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("level", s.level);
+    }
+};
+
+using Command =
+    std::variant<BankOpen, LoanTake, LoanRepay, VehicleBuy, VehicleSell, VehiclePlace, VehicleRemove, VehicleReverse,
+                 ScheduleSet, ScheduleMonths, TrackDrag, StationTool, StationStage, LandBuy, LandSell, Demolish,
+                 SharesBuy, SharesSell, SetSpeed, SetPause, SetFastForward, SetViewLevel>;
+
+[[nodiscard]] std::string_view name(const Command& c) noexcept;
+// "loan_take amount=1000 term=2" for logs and journals.
+[[nodiscard]] std::string to_string(const Command& c);
+
+// A command with its execution point: applied at step 6 of tick `tick` (= number of ticks completed before it).
+// `free` = issued by the map editor: no affordability test, no booking, the same validity.
+struct Issued {
+    std::uint64_t tick = 0;
+    bool free = false;
+    Command command{};
+};
+
+// Flat serialisable form: name + named integer fields (every field of the command, in declaration order).
+struct CommandRecord {
+    std::string name{};
+    std::vector<std::pair<std::string, std::int64_t>> fields{};
+    bool operator==(const CommandRecord&) const = default;
+};
+[[nodiscard]] CommandRecord to_record(const Command& c);
+// Missing fields keep their defaults. Unknown name or field, or a value outside i32 -> nullopt with `error` naming
+// the problem.
+[[nodiscard]] std::optional<Command> from_record(const CommandRecord& r, std::string& error);
+// Names of all commands (documentation, CLI help).
+[[nodiscard]] std::vector<std::string_view> command_names();
+
+}  // namespace oa4::sim::cmd

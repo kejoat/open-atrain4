@@ -3,6 +3,7 @@
 openA4_add_module(save
     SOURCES
         src/av_codec.cpp
+        src/command_json.cpp
         src/json.cpp
         src/new_game.cpp
         src/save_set.cpp

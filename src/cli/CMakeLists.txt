@@ -23,6 +23,13 @@ if(OPENA4_BUILD_TESTS)
                          -P "${PROJECT_SOURCE_DIR}/tests/cli/check_crash_report.cmake")
         set_tests_properties(cli.selftest-crash.${kind} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:" TIMEOUT 180)
     endforeach()
+    # Player commands from a JSON list (synthetic economy run, no game data): the loan before 9:00 is refused, the one
+    # at 9:00 is taken, the early repayment refused; the journal is written.
+    add_test(NAME cli.sim-commands
+             COMMAND openA4-cli sim run --days 2 --commands "${PROJECT_SOURCE_DIR}/tests/cli/sim_commands.json"
+                     --journal "${CMAKE_CURRENT_BINARY_DIR}/sim-commands-journal.json")
+    set_tests_properties(cli.sim-commands PROPERTIES TIMEOUT 120
+        PASS_REGULAR_EXPRESSION "cmd tick 2818 [^;]*loan_take amount=100000 term=1 -> ok.*loan_repay slot=0 -> no_early_repayment")
     # The root enables testing only after add_subdirectory(src), so src/ gets no CTestTestfile that would list this
     # folder; let the root test file include ours directly.
     set_property(DIRECTORY "${PROJECT_SOURCE_DIR}" APPEND PROPERTY TEST_INCLUDE_FILES

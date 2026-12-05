@@ -155,13 +155,33 @@ struct WindowRange {
     std::size_t end;
 };
 constexpr std::array<WindowRange, 4> kTransportWindows{{
-    {0x0070, 0x0310},  // model tables, slot flags, direction steps, name template pointer
-    {0x1D32, 0x1E32},  // track kind per sprite
+    {0x0070, 0x0310},  // model tables, slot flags, direction steps, name template pointers
+    {0x1C32, 0x1E32},  // land class and track kind per sprite
     {0x3800, 0x3BD0},  // block weights, demand profiles, route tables, car sprite tables
-    {0x4860, 0x4B50},  // station stages, distance factors, slope signs, drag pieces
+    {0x47C0, 0x4C10},  // station geometry/templates/stages, distance factors, slope signs, drag pieces, direction sets
 }};
-constexpr std::size_t kNameTemplatePtr = 0x0306;  // far pointer (offset, image paragraph)
+constexpr std::size_t kNameTemplatePtr = 0x0306;     // far pointer (offset, image paragraph): trains
+constexpr std::size_t kStationTemplatePtr = 0x02FE;  // stations (transport.md 3.8.4a)
+constexpr std::size_t kStopTemplatePtr = 0x0302;     // bus stops
 constexpr std::size_t kImageToFile = 0x5E00;
+
+// Text at the far pointer stored at DGROUP offset `ptr`; empty (with a warning) if it does not look like a name.
+std::string far_text(std::span<const std::uint8_t> exe, std::size_t ptr) {
+    const std::size_t off = le16(exe, kDsToFile + ptr);
+    const std::size_t seg = le16(exe, kDsToFile + ptr + 2);
+    const std::size_t file = seg * 16 + off + kImageToFile;
+    std::string text;
+    for (std::size_t i = file; i < exe.size() && i < file + 17 && exe[i] != 0; ++i) {
+        text.push_back(static_cast<char>(exe[i]));
+    }
+    const bool printable = text.size() >= 8 && std::ranges::all_of(text, [](char c) { return c >= 0x20 && c < 0x7F; });
+    if (!printable) {
+        OA4_LOG_WARN("world", "name template at the far pointer DS:{:#06x} ({:04X}:{:04X}) is not text; ignored", ptr,
+                     seg, off);
+        return {};
+    }
+    return text;
+}
 
 TransportTables read_transport_tables(std::span<const std::uint8_t> exe) {
     const auto at = [](std::size_t ds) { return kDsToFile + ds; };
@@ -173,20 +193,9 @@ TransportTables read_transport_tables(std::span<const std::uint8_t> exe) {
                        exe.begin() + static_cast<std::ptrdiff_t>(at(r.end)));
         t.windows.push_back(std::move(w));
     }
-    const std::size_t off = le16(exe, at(kNameTemplatePtr));
-    const std::size_t seg = le16(exe, at(kNameTemplatePtr + 2));
-    const std::size_t file = seg * 16 + off + kImageToFile;
-    std::string text;
-    for (std::size_t i = file; i < exe.size() && i < file + 17 && exe[i] != 0; ++i) {
-        text.push_back(static_cast<char>(exe[i]));
-    }
-    const bool printable = text.size() >= 8 && std::ranges::all_of(text, [](char c) { return c >= 0x20 && c < 0x7F; });
-    if (printable) {
-        t.train_name_template = text;
-    } else {
-        OA4_LOG_WARN("world", "train name template at the far pointer DS:0x0306 ({:04X}:{:04X}) is not text; ignored",
-                     seg, off);
-    }
+    t.train_name_template = far_text(exe, kNameTemplatePtr);
+    t.station_name_template = far_text(exe, kStationTemplatePtr);
+    t.stop_name_template = far_text(exe, kStopTemplatePtr);
     return t;
 }
 

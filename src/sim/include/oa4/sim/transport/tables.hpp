@@ -26,16 +26,18 @@ struct DsRange {
 // DGROUP ranges read by the transport code. Keep in sync with oa4::world (exe_tables.cpp, kTransportWindows).
 //   0x0070..0x0310: speed delay 0x007A, slot flag 0x00B2, price 0x00EA, fare 0x0158, capacity 0x01C6, DX 0x02A2,
 //                   DY 0x02C6, name template far pointer 0x0306
-//   0x1D32..0x1E32: track kind per sprite
+//   0x1C32..0x1E32: land class per DB sprite 0x1C32 (occupancy, transport.md 3.8.2b), track kind per sprite 0x1D32
 //   0x3800..0x3BD0: block weights 0x385C, profiles 0x395E/0x3976, route tables 0x35F8..0x3B40 (used part from
 //                   0x39D8), car sprite tables 0x3AC4..0x3B84
-//   0x4860..0x4B50: station stages 0x4872/0x4880, distance factors 0x4B04, slope signs 0x494E/0x495E (used part
-//                   0x4B1E..0x4B2E), drag pieces 0x4B2E..0x4B4E
+//   0x47C0..0x4C10: station geometry and templates 0x47C2..0x4869 (3.8.4a), removal masks 0x486A, station stages
+//                   0x4872/0x4880, distance factors 0x4B04, slope signs 0x494E/0x495E (used part 0x4B1E..0x4B2E),
+//                   drag pieces 0x4B2E..0x4B4E, direction sets 0x4B4E (39 x 3 bytes, read up to index 63 by the
+//                   rail tool's quirk, 3.8.2a)
 inline constexpr std::array<DsRange, 4> kDsRanges{{
     {.begin = 0x0070, .end = 0x0310},
-    {.begin = 0x1D32, .end = 0x1E32},
+    {.begin = 0x1C32, .end = 0x1E32},
     {.begin = 0x3800, .end = 0x3BD0},
-    {.begin = 0x4860, .end = 0x4B50},
+    {.begin = 0x47C0, .end = 0x4C10},
 }};
 
 // Track kinds (transport.md 3.1).
@@ -84,9 +86,20 @@ public:
     }
     [[nodiscard]] int dy(int d) const { return i16(static_cast<std::uint32_t>(0x02C6 + 2 * d)); }
     [[nodiscard]] int track_kind(std::uint8_t t) const { return i8(0x1D32U + t); }
+    // Land class of a DB sprite (DS:0x1C32, 3.8.2b): 0x80 ground surface, 0x81 water, 0x82 soil, 0xFD towers, ...
+    [[nodiscard]] std::uint8_t land_class(std::uint8_t sprite) const { return u8(0x1C32U + sprite); }
 
     // Text template of new train names (German build "ZUG   00"); filled from the far pointer at DS:0x0306.
     std::string train_name_template = "ZUG   00";
+    // Templates of new station and bus-stop names (far pointers DS:0x02FE / DS:0x0302, transport.md 3.8.4a; German
+    // build "BAHNHOF  00" / "BUSSTAT. 00"): the number is added to characters 9 and 10.
+    std::string station_name_template = "BAHNHOF  00";
+    std::string stop_name_template = "BUSSTAT. 00";
+    // tool_price(3 / 8) of the station and bus-stop tools per type T = 0..7 (3.8.4: the shown price is
+    // tool_price x 1000 / 4). The spec names 480 (T < 4) and 960 (T >= 4) for stations; where the table lives and
+    // the bus-stop values are open (transport.md 10), so bus stops cost 0 until they are specified.
+    std::array<std::int16_t, 8> station_tool_price{480, 480, 480, 480, 960, 960, 960, 960};
+    std::array<std::int16_t, 8> stop_tool_price{};
 
 private:
     std::array<std::vector<std::uint8_t>, kDsRanges.size()> windows_;

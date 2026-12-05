@@ -1,5 +1,8 @@
 // sim run --days N [--cash X] [--income X] [--loan X --term Y] [--trace]: runs the economy core from a synthetic
-// start state (no map, no vehicles) and prints a daily summary.
+// start state (no map, no vehicles) and prints a daily summary. --loan issues a loan_take command at the first
+// opening of the bank.
+// Both forms take --commands <file> (a JSON player command list, oa4/save/command_json.hpp, applied at step 6 of each
+// command's tick; one line per executed command) and --journal <file> (writes the executed commands, a replay).
 // sim run (--days N | --years N) --map <folder> --exe <_.EXE> [--data <game folder>] [--no-tax] [--trace]: new game
 // on a map or save folder with its own vehicles, stations and junctions (AT/AS/SB/AP/PB), the transport model of M6 and
 // the city / market / news model of M7; --days prints the day's transport figures, --years one line per game year
@@ -9,10 +12,14 @@
 #include <array>
 #include <charconv>
 #include <cstdint>
+#include <exception>
 #include <filesystem>
 #include <format>
+#include <fstream>
+#include <iterator>
 #include <memory>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -21,6 +28,7 @@
 #include "command.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/formats/byte_source.hpp"
+#include "oa4/save/command_json.hpp"
 #include "oa4/save/new_game.hpp"
 #include "oa4/sim/arith.hpp"
 #include "oa4/sim/bank.hpp"
@@ -28,6 +36,7 @@
 #include "oa4/sim/city/growth.hpp"
 #include "oa4/sim/city/market.hpp"
 #include "oa4/sim/city/news.hpp"
+#include "oa4/sim/commands/execute.hpp"
 #include "oa4/sim/economy.hpp"
 #include "oa4/sim/simulation.hpp"
 #include "oa4/sim/transport/movement.hpp"
@@ -139,6 +148,68 @@ void load_city_av(oa4::sim::city::City& city, oa4::sim::GameState& s, const std:
     s.shares_held[0] = oa4::save::scenario_share_count(scenario);
 }
 
+// Player commands of --commands and the journal of --journal.
+struct CommandFiles {
+    std::vector<oa4::sim::cmd::Issued> commands;
+    std::filesystem::path journal;
+};
+
+// Reads a command list; false (error logged with the file name) when it cannot be read or parsed.
+bool read_commands(const std::filesystem::path& path, std::vector<oa4::sim::cmd::Issued>& out) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        OA4_LOG_ERROR("cli", "sim run: cannot open the command list {}", oa4::log::path_str(path));
+        return false;
+    }
+    const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    try {
+        out = oa4::save::parse_commands(text);
+    } catch (const std::exception& e) {
+        OA4_LOG_ERROR("cli", "sim run: command list {}: {}", oa4::log::path_str(path), e.what());
+        return false;
+    }
+    OA4_LOG_INFO("cli", "sim run: {} commands from {}", out.size(), oa4::log::path_str(path));
+    return true;
+}
+
+bool schedule_commands(oa4::sim::Simulation& sim, const CommandFiles& files) {
+    for (const oa4::sim::cmd::Issued& c : files.commands) {
+        if (!sim.schedule(c)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// One line per executed command: tick, date, command, result.
+void print_results(oa4::sim::Simulation& sim) {
+    for (const oa4::sim::Simulation::Executed& e : sim.take_results()) {
+        const oa4::sim::GameState& s = sim.state();
+        const oa4::sim::cmd::Result& r = e.result;
+        oa4::cli::out(std::format(
+            "cmd tick {} {:04}-{:02}-{:02} {:02}:{:03}  {}{} -> {} message ({:#x}, {:#x}) code {} "
+            "amount {} index {}{}; cash {}\n",
+            e.issued.tick, s.year, s.month, s.day, s.hour, s.sub_tick, oa4::sim::cmd::to_string(e.issued.command),
+            e.issued.free ? " (free)" : "", oa4::sim::cmd::reason_name(r.reason), r.message_a, r.message_b, r.code,
+            r.amount, r.index, r.news ? " news" : "", s.cash));
+    }
+}
+
+bool write_journal(const oa4::sim::Simulation& sim, const CommandFiles& files) {
+    if (files.journal.empty()) {
+        return true;
+    }
+    std::ofstream out(files.journal, std::ios::binary | std::ios::trunc);
+    out << oa4::save::commands_to_json(sim.journal()).dump();
+    if (!out) {
+        OA4_LOG_ERROR("cli", "sim run: cannot write the journal {}", oa4::log::path_str(files.journal));
+        return false;
+    }
+    OA4_LOG_INFO("cli", "sim run: journal of {} commands written to {}", sim.journal().size(),
+                 oa4::log::path_str(files.journal));
+    return true;
+}
+
 struct YearLine {
     std::uint64_t growth = 0;
     std::uint64_t news = 0;
@@ -166,7 +237,7 @@ void print_year(const oa4::sim::GameState& s, const oa4::sim::city::City& city, 
 // the AV values of the map). `days` > 0 prints a daily transport line; `years` > 0 a line per game year.
 int run_map(std::int64_t days, std::int64_t years, const std::filesystem::path& folder,
             const std::filesystem::path& exe_path, const std::filesystem::path& game,
-            const oa4::sim::RuleOptions& rules) {
+            const oa4::sim::RuleOptions& rules, const CommandFiles& files) {
     namespace tr = oa4::sim::transport;
     namespace city = oa4::sim::city;
     OA4_LOG_SCOPE("SimRunMap", "days={} years={} map={} exe={}", days, years, oa4::log::path_str(folder),
@@ -197,6 +268,12 @@ int run_map(std::int64_t days, std::int64_t years, const std::filesystem::path& 
     load_base_prices(cty.bases, game);
     if (!exe.transport.train_name_template.empty()) {
         net.tables.train_name_template = exe.transport.train_name_template;
+    }
+    if (!exe.transport.station_name_template.empty()) {
+        net.tables.station_name_template = exe.transport.station_name_template;
+    }
+    if (!exe.transport.stop_name_template.empty()) {
+        net.tables.stop_name_template = exe.transport.stop_name_template;
     }
     if (!net.map.load_raw(f.mb, f.mr, f.mh, f.ma, f.db, f.dr, f.dc) ||
         !net.load_records(f.at.empty() ? read_file("AT.DAT") : f.at, read_file("AS.DAT"), read_file("SB.DAT"),
@@ -240,6 +317,10 @@ int run_map(std::int64_t days, std::int64_t years, const std::filesystem::path& 
                               cty.state.subs.total(), state.subsidiaries, state.cash));
     oa4::sim::Simulation sim{state, world, setup_rng, rules};
     cty.rng = &sim.rng();
+    sim.attach(&net, &cty);
+    if (!schedule_commands(sim, files)) {
+        return oa4::cli::kExitError;
+    }
 
     if (years > 0) {
         oa4::cli::out(
@@ -250,6 +331,7 @@ int run_map(std::int64_t days, std::int64_t years, const std::filesystem::path& 
         std::int64_t done = 0;
         while (done < years && sim.outcome() == Outcome::running) {
             (void)sim.tick();
+            print_results(sim);
             const oa4::sim::GameState& s = sim.state();
             if (s.sub_tick == 0 && s.hour == 0 && s.day == 1 && s.month == 4) {
                 ++done;
@@ -264,6 +346,7 @@ int run_map(std::int64_t days, std::int64_t years, const std::filesystem::path& 
         std::int64_t day = 0;
         while (day < days && sim.outcome() == Outcome::running) {
             (void)sim.tick();
+            print_results(sim);
             (void)cty.take_events();
             const oa4::sim::GameState& s = sim.state();
             if (s.sub_tick != 0 || s.hour != 0) {
@@ -289,17 +372,22 @@ int run_map(std::int64_t days, std::int64_t years, const std::filesystem::path& 
         c.moves, c.arrivals, c.boardings, c.blocked_turns, g.sites, g.growth_steps, g.towers_started, g.towers_removed,
         g.storeys, g.business, g.passages, g.declines, g.material_failures, g.factory_units, g.news,
         static_cast<int>(sim.outcome())));
+    if (!write_journal(sim, files)) {
+        return oa4::cli::kExitError;
+    }
     return sim.outcome() == Outcome::invalid_state ? oa4::cli::kExitError : oa4::cli::kExitOk;
 }
 
 int run(const oa4::cli::Context& ctx) {
     constexpr std::string_view kUsage =
-        "usage: sim run --days N [--cash X] [--income X] [--loan X --term 1..3] [--trace]\n"
+        "usage: sim run --days N [--cash X] [--income X] [--loan X --term 1..3] [--commands <file>] "
+        "[--journal <file>] [--trace]\n"
         "       sim run (--days N | --years N) --map <folder> --exe <_.EXE> [--data <game folder>] [--no-tax] "
-        "[--trace]";
+        "[--commands <file>] [--journal <file>] [--trace]";
     std::string error;
-    constexpr std::array<std::string_view, 9> kValues{"--days", "--cash", "--income", "--loan", "--term",
-                                                      "--map",  "--exe",  "--years",  "--data"};
+    constexpr std::array<std::string_view, 11> kValues{"--days", "--cash",     "--income", "--loan",
+                                                       "--term", "--map",      "--exe",    "--years",
+                                                       "--data", "--commands", "--journal"};
     constexpr std::array<std::string_view, 2> kFlags{"--trace", "--no-tax"};
     const auto args = oa4::cli::parse_args(ctx.args, kValues, kFlags, error);
     if (!args || args->positional.size() != 1 || args->positional[0] != "run") {
@@ -331,6 +419,15 @@ int run(const oa4::cli::Context& ctx) {
             OA4_LOG_WARN("cli", "sim run: cannot enable tracing: {}", levels_error);
         }
     }
+    CommandFiles files;
+    if (const auto list = args->value("--commands")) {
+        if (!read_commands(std::filesystem::path(*list), files.commands)) {
+            return oa4::cli::kExitError;
+        }
+    }
+    if (const auto journal = args->value("--journal")) {
+        files.journal = std::filesystem::path(*journal);
+    }
     if (args->value("--map") || args->value("--exe")) {
         if (!args->value("--map") || !args->value("--exe")) {
             OA4_LOG_ERROR("cli", "sim run: --map and --exe go together ({})", kUsage);
@@ -340,7 +437,7 @@ int run(const oa4::cli::Context& ctx) {
         const std::filesystem::path game =
             args->value("--data") ? std::filesystem::path(*args->value("--data")) : folder.parent_path();
         return run_map(*days, *years, folder, std::filesystem::path(*args->value("--exe")), game,
-                       {.bank_always_open = false, .no_tax = args->has("--no-tax")});
+                       {.bank_always_open = false, .no_tax = args->has("--no-tax")}, files);
     }
     OA4_LOG_SCOPE("SimRun", "days={} cash={} income={} loan={} term={}", *days, *cash, *income, *loan, *term);
 
@@ -352,12 +449,16 @@ int run(const oa4::cli::Context& ctx) {
     oa4::sim::economy::start_new_game(state, world, start_events, {.stammkapital = 4 * 25'961'991});
     state.cash = static_cast<std::int32_t>(*cash);
     oa4::sim::Simulation sim{state, world};
+    if (!schedule_commands(sim, files)) {
+        return oa4::cli::kExitError;
+    }
 
     bool loan_pending = *loan > 0;
     std::int64_t day = 0;
     oa4::cli::out("date        weekday  cash         loans      aktiva       ytd_profit  income_tax  tax_due\n");
     while (day < *days && sim.outcome() == Outcome::running) {
         (void)sim.tick();
+        print_results(sim);
         const oa4::sim::GameState& s = sim.state();
         if (s.sub_tick != 0) {
             continue;
@@ -366,14 +467,13 @@ int run(const oa4::cli::Context& ctx) {
             oa4::sim::economy::book_income(sim.state(), oa4::sim::Category::trains, static_cast<std::int32_t>(*income));
         }
         if (loan_pending && s.hour == 9) {
-            const auto opening = oa4::sim::bank::open(sim.state(), sim.rules());
-            if (opening.refusal == oa4::sim::bank::Refusal::none) {
-                const auto out = oa4::sim::bank::take_loan(sim.state(), static_cast<std::int32_t>(*loan),
-                                                           static_cast<unsigned>(*term));
-                OA4_LOG_INFO("cli", "sim run: loan of {} for {} year(s) at {} %: result {} interest {}", *loan, *term,
-                             opening.rate, static_cast<int>(out.result), out.interest);
-                loan_pending = false;
-            }
+            // The player's loan, as the bank window issues it (a closed bank: try again the next day).
+            const oa4::sim::cmd::Result r = sim.execute_now(oa4::sim::cmd::LoanTake{
+                .amount = static_cast<std::int32_t>(*loan), .term = static_cast<std::int32_t>(*term)});
+            print_results(sim);
+            OA4_LOG_INFO("cli", "sim run: loan of {} for {} year(s): {} interest {}", *loan, *term,
+                         oa4::sim::cmd::reason_name(r.reason), r.amount);
+            loan_pending = r.reason == oa4::sim::cmd::Reason::bank_closed;
         }
         if (s.hour == 0) {
             ++day;
@@ -387,13 +487,17 @@ int run(const oa4::cli::Context& ctx) {
     const char* result = sim.outcome() == Outcome::won ? "won" : sim.outcome() == Outcome::lost ? "lost" : "running";
     oa4::cli::out(std::format("end: {:04}-{:02}-{:02} {:02}:00 cash {} units ({} DM), game {}\n", end.year, end.month,
                               end.day, end.hour, end.cash, static_cast<std::int64_t>(end.cash) * 10, result));
+    if (!write_journal(sim, files)) {
+        return oa4::cli::kExitError;
+    }
     return sim.outcome() == Outcome::invalid_state ? oa4::cli::kExitError : oa4::cli::kExitOk;
 }
 
 const oa4::cli::Registration kRegistration{
     {.name = "sim",
      .arguments = "run --days N [--cash X] [--income X] [--loan X --term 1..3] | (--days N | --years N) --map "
-                  "<folder> --exe <_.EXE> [--data <game folder>] [--no-tax] [--trace]",
+                  "<folder> --exe <_.EXE> [--data <game folder>] [--no-tax]; both: [--commands <file>] "
+                  "[--journal <file>] [--trace]",
      .summary = "run the simulation (synthetic economy, or a real map with vehicles, city growth, stock market and "
                 "news) and print a daily or yearly summary",
      .run = &run}};

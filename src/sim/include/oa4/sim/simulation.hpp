@@ -1,10 +1,20 @@
 #pragma once
 // The tick driver: one call = one pass of the original's main loop as far as the simulation is concerned
-// (main-loop.md "Order of work inside one tick": clock, hourly jobs incl. the daily job at 0:00, vehicle step, town
-// growth, game-end check at the start of an hour).
+// (main-loop.md "Order of work inside one tick": fast-forward counter, command dispatch, clock, hourly jobs incl. the
+// daily job at 0:00, vehicle step, town growth, game-end check at the start of an hour).
+//
+// Player commands (commands/command.hpp) run at step 6, the original's dispatch of input events: submitted commands
+// execute at the start of the next tick, in submission order. execute_now() runs a command between two ticks (the
+// game's modal windows, during which no tick runs); that is the same as submitting it as the first command of the
+// next tick, so the journal records it with that tick. Replaying the journal on the same start state reproduces the
+// run bit-exactly.
 
 #include <cstdint>
+#include <deque>
+#include <vector>
 
+#include "oa4/sim/commands/command.hpp"
+#include "oa4/sim/commands/execute.hpp"
 #include "oa4/sim/game_state.hpp"
 #include "oa4/sim/rng.hpp"
 #include "oa4/sim/rules.hpp"
@@ -28,14 +38,49 @@ public:
     // Events since the last take_events(); the UI turns them into messages.
     [[nodiscard]] Events take_events();
     [[nodiscard]] Outcome outcome() const noexcept { return outcome_; }
+    // Ticks completed since construction (the tick index of the next tick).
+    [[nodiscard]] std::uint64_t ticks() const noexcept { return ticks_; }
+
+    // --- player commands ---
+    // The transport and city models commands act on (may be null: such commands are refused as unavailable).
+    void attach(transport::Network* net, city::City* city) noexcept;
+    // Queues a command for step 6 of the next tick.
+    void submit(const cmd::Command& command, bool free = false);
+    // Queues a recorded command for step 6 of tick `issued.tick` (replays); false (and an error log) when that tick
+    // has already run.
+    bool schedule(const cmd::Issued& issued);
+    // Executes a command now, between ticks (see the header comment); returns its result.
+    cmd::Result execute_now(const cmd::Command& command, bool free = false);
+    // The result the command would have now, computed on a copy (nothing changes, nothing is recorded).
+    [[nodiscard]] cmd::Result check(const cmd::Command& command, bool free = false);
+    // Every executed command in execution order with its tick (the replay journal).
+    [[nodiscard]] const std::vector<cmd::Issued>& journal() const noexcept { return journal_; }
+    struct Executed {
+        cmd::Issued issued;
+        cmd::Result result;
+    };
+    // Results of the commands executed since the last call (the UI shows their messages).
+    [[nodiscard]] std::vector<Executed> take_results();
+    [[nodiscard]] cmd::Controls& controls() noexcept { return controls_; }
+    [[nodiscard]] std::size_t pending_commands() const noexcept { return queue_.size(); }
 
 private:
+    [[nodiscard]] cmd::Target target() noexcept;
+    cmd::Result execute(const cmd::Issued& issued);
+
     GameState state_;
     World* world_;
     Rng rng_;
     RuleOptions rules_;
     Events events_;
     Outcome outcome_ = Outcome::running;
+    std::uint64_t ticks_ = 0;
+    transport::Network* net_ = nullptr;
+    city::City* city_ = nullptr;
+    cmd::Controls controls_{};
+    std::deque<cmd::Issued> queue_;
+    std::vector<cmd::Issued> journal_;
+    std::vector<Executed> results_;
 };
 
 }  // namespace oa4::sim

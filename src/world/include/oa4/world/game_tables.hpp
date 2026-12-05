@@ -78,7 +78,9 @@ struct DgroupWindow {
 
 struct TransportTables {
     std::vector<DgroupWindow> windows{};
-    std::string train_name_template{};  // text at the far pointer DS:0x0306 (empty if it does not look like text)
+    std::string train_name_template{};    // text at the far pointer DS:0x0306 (empty if it does not look like text)
+    std::string station_name_template{};  // DS:0x02FE (transport.md 3.8.4a)
+    std::string stop_name_template{};     // DS:0x0302
 };
 
 struct GameTables {

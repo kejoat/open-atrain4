@@ -9,6 +9,7 @@
 #include "oa4/core/log.hpp"
 #include "oa4/render/map_palette.hpp"
 #include "oa4/sim/bank.hpp"
+#include "oa4/sim/commands/execute.hpp"
 #include "oa4/sim/game_state.hpp"
 
 namespace oa4::app {
@@ -729,18 +730,21 @@ void GameApp::open_bank() {
     if (!session_) {
         return;
     }
-    sim::GameState& st = session_->state();
-    const sim::bank::Opening opening = sim::bank::open(st, session_->rules());
-    if (opening.refusal != sim::bank::Refusal::none) {
-        OA4_LOG_INFO("app", "bank refused: reason {}, banker text {}", static_cast<int>(opening.refusal), opening.text);
-        if (opening.refusal == sim::bank::Refusal::event_closed) {
+    // Opening the window is a player command (the opening check fixes the visit's rate, economy.md 9.1-9.2); the
+    // simulation stands still while the window is open, so it runs at once (Simulation::execute_now).
+    const sim::cmd::Result opening = session_->simulation().execute_now(sim::cmd::BankOpen{});
+    if (!opening.ok()) {
+        OA4_LOG_INFO("app", "bank refused: {} message ({:#x}, {:#x})", sim::cmd::reason_name(opening.reason),
+                     opening.message_a, opening.message_b);
+        if (opening.message_a == 0) {
             queue_own_text(Text::bank_closed, true, kBanker);  // the original's message 0x404 is not in the spec
         } else {
-            queue_message(kBanker, opening.text);
+            queue_message(kBanker, opening.message_b);
         }
         return;
     }
-    OA4_LOG_INFO("app", "bank open: rate {} %, limit {} units, loans {} units", opening.rate, sim::bank::loan_limit(st),
+    const sim::GameState& st = session_->state();
+    OA4_LOG_INFO("app", "bank open: rate {} %, limit {} units, loans {} units", opening.code, sim::bank::loan_limit(st),
                  st.loans);
     open_window(bank_window());
 }
@@ -843,27 +847,25 @@ bool GameApp::bank_click(std::int32_t id) {
     const std::int64_t total = static_cast<std::int64_t>(s.loans) + bank_amount_;
     const std::size_t digits = std::to_string(total < 0 ? -total : total).size();
     const int speaker = kBanker + (digits < 5 ? 0 : (digits <= 7 ? 1 : 2));
-    const sim::bank::LoanOutcome out = sim::bank::take_loan(s, bank_amount_, bank_term_);
-    OA4_LOG_INFO("app", "loan of {} units for {} year(s) at {} %: result {}, slot {}, interest {}", bank_amount_,
-                 bank_term_, s.bank_rate, static_cast<int>(out.result), out.slot, out.interest);
-    switch (out.result) {
-        case sim::bank::LoanResult::ok:
-            sim::bank::compact_loans(s);
-            if (out.big_loan_news) {
+    const sim::cmd::Result out = session_->simulation().execute_now(
+        sim::cmd::LoanTake{.amount = bank_amount_, .term = static_cast<std::int32_t>(bank_term_)});
+    OA4_LOG_INFO("app", "loan of {} units for {} year(s) at {} %: {}, slot {}, interest {}", bank_amount_, bank_term_,
+                 s.bank_rate, sim::cmd::reason_name(out.reason), out.index, out.amount);
+    switch (out.reason) {
+        case sim::cmd::Reason::none:
+            if (out.news) {
                 OA4_LOG_INFO("app", "big-loan news 0x32 (the news picture show is not implemented yet)");
             }
             break;
-        case sim::bank::LoanResult::amount_zero:
-            queue_message(speaker, 0x59);
-            break;
-        case sim::bank::LoanResult::over_limit:
-            queue_message(speaker, 0x58);
-            break;
-        case sim::bank::LoanResult::rich:
-            queue_message(speaker, 0x5A);
-            break;
-        case sim::bank::LoanResult::no_slot:
+        case sim::cmd::Reason::no_loan_slot:
             queue_own_text(Text::no_loan_slot, true, speaker);  // the original's message 0x404 is not in the spec
+            break;
+        default:
+            if (out.message_a != 0) {
+                queue_message(out.message_a, out.message_b);
+            } else {
+                OA4_LOG_WARN("app", "loan refused without a banker text: {}", sim::cmd::reason_name(out.reason));
+            }
             break;
     }
     return false;

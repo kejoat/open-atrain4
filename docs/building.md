@@ -227,6 +227,14 @@ lines, stack trace; minidump on Windows). The `segv` variant is skipped under MS
 access violations itself. Log levels for any run can be set with the environment variable `OPENA4_LOG`
 (e.g. `OPENA4_LOG=debug,sim=trace`); the unit tests ignore it.
 
+Player commands (`src/sim/include/oa4/sim/commands`, M8.0) can be replayed from a JSON list: `openA4-cli sim run
+--days N [--map <folder> --exe <_.EXE>] --commands <file> [--journal <file>]` applies every command at step 6 of its
+tick, prints one `cmd tick ...` line per command with its result (reason, the original's message, amount booked) and
+writes the executed commands to the journal, which replays the run bit-exactly. Format (`oa4/save/command_json.hpp`):
+`{"format": "openA4-commands", "version": 1, "commands": [{"tick": 2818, "cmd": "loan_take", "amount": 100000,
+"term": 1}, ...]}`; fields left out keep their defaults, `"free": true` marks an editor command (no cost, no booking).
+CTest runs `cli.sim-commands` on `tests/cli/sim_commands.json` (synthetic economy, no game data).
+
 The save module (`src/save`) is checked against real data with `openA4-cli save roundtrip <map-or-save-folder> [--out <dir>]` (keeps the source kind; `save to-save <map> --out <dir>` writes a map as a complete, loadable save, `save newgame` starts a new game) or with the unit test `real map and save folders round-trip`, which reads `A4_TEST_SAVES=<folder>;<folder>...`.
 
 The mod manifest parser (`src/mods`) has a libFuzzer target: configure with `-DOPENA4_BUILD_FUZZERS=ON` using clang (it needs `-fsanitize=fuzzer`; off by default), build `fuzz_manifest` and run it on `tests/mods/manifests/good` and `.../bad` as the seed corpus. `openA4-cli mod validate <folder>` checks a mod's `mod.json`; the samples under `tests/mods/manifests` are also checked against `data/schema/mod.schema.json` by `scripts/ci/check_mod_schema.py` (pip package `jsonschema`, version pinned in the CI workflow).

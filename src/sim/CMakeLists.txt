@@ -6,6 +6,8 @@ openA4_add_module(sim
     SOURCES
         src/bank.cpp
         src/clock.cpp
+        src/commands/command.cpp
+        src/commands/execute.cpp
         src/economy.cpp
         src/game_state.cpp
         src/rng.cpp
@@ -25,6 +27,8 @@ openA4_add_module(sim
         src/transport/map_layers.cpp
         src/transport/movement.cpp
         src/transport/network.cpp
+        src/transport/station_build.cpp
         src/transport/tables.cpp
+        src/transport/track_build.cpp
         src/transport/transport_world.cpp
     DEPS oa4::core)

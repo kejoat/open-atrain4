@@ -41,6 +41,8 @@ TEST_CASE("real exe transport tables (A4_TEST_EXE)", "[world][real][transport]")
     }
     CHECK(t.fully_loaded());
     CHECK(exe.transport.train_name_template == "ZUG   00");
+    CHECK(exe.transport.station_name_template == "BAHNHOF  00");
+    CHECK(exe.transport.stop_name_template == "BUSSTAT. 00");
     CHECK(t.price(18) == 6000);
     CHECK(t.fare(18) == 990);
     CHECK(t.capacity(18) == 220);

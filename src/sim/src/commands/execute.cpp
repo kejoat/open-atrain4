@@ -1,0 +1,691 @@
+#include "oa4/sim/commands/execute.hpp"
+
+#include <array>
+#include <optional>
+#include <string>
+#include <type_traits>
+
+#include "oa4/core/log.hpp"
+#include "oa4/sim/arith.hpp"
+#include "oa4/sim/bank.hpp"
+#include "oa4/sim/city/market.hpp"
+#include "oa4/sim/city/news.hpp"
+#include "oa4/sim/city/state.hpp"
+#include "oa4/sim/transport/commerce.hpp"
+#include "oa4/sim/transport/construction.hpp"
+#include "oa4/sim/transport/movement.hpp"
+#include "oa4/sim/transport/network.hpp"
+
+namespace oa4::sim::cmd {
+namespace {
+
+namespace tr = transport;
+
+constexpr std::int32_t kBanker = 0x1C;  // banker portrait (economy.md 9.1, 9.3)
+constexpr std::int32_t kMsgClosed = 0x404;
+constexpr std::int32_t kMsgCash = 0x0C;
+
+Result refuse(Reason r, std::int32_t a = 0, std::int32_t b = 0) {
+    Result out;
+    out.reason = r;
+    out.message_a = a;
+    out.message_b = b;
+    return out;
+}
+
+bool flag(std::int32_t v) noexcept {
+    return v == 0 || v == 1;
+}
+
+// Money fields a booking or trade touches; the editor's free commands restore them afterwards.
+struct Money {
+    std::int32_t cash = 0;
+    std::array<History, 3> income{};
+    std::array<History, 3> expense{};
+    std::int32_t sales_gain = 0;
+    std::int32_t interest_income = 0;
+    std::int32_t expense_misc = 0;
+    std::int32_t expense_fees = 0;
+    std::int32_t expense_loan_interest = 0;
+
+    static Money of(const GameState& s) {
+        return {.cash = s.cash,
+                .income = s.income,
+                .expense = s.expense,
+                .sales_gain = s.sales_gain,
+                .interest_income = s.interest_income,
+                .expense_misc = s.expense_misc,
+                .expense_fees = s.expense_fees,
+                .expense_loan_interest = s.expense_loan_interest};
+    }
+    void restore(GameState& s) const {
+        s.cash = cash;
+        s.income = income;
+        s.expense = expense;
+        s.sales_gain = sales_gain;
+        s.interest_income = interest_income;
+        s.expense_misc = expense_misc;
+        s.expense_fees = expense_fees;
+        s.expense_loan_interest = expense_loan_interest;
+    }
+};
+
+// Runs `body` as a free (editor) action when `free`: every affordability test passes (cash at the cap) and all
+// money fields are restored afterwards, so nothing is booked.
+template <class F>
+auto with_money(GameState& s, bool free, F&& body) {
+    if (!free) {
+        return body();
+    }
+    const Money before = Money::of(s);
+    s.cash = kCashMax;
+    auto r = body();
+    before.restore(s);
+    return r;
+}
+
+Result from_transport(const tr::ActionResult& r, bool bus_tool) {
+    using tr::Refusal;
+    Result out;
+    out.index = r.slot;
+    out.amount = r.amount;
+    switch (r.refusal) {
+        case Refusal::none:
+            return out;
+        case Refusal::invalid_argument:
+            out = refuse(Reason::invalid_argument);
+            break;
+        case Refusal::cannot_afford:
+            out = refuse(Reason::cannot_afford, 0, kMsgCash);
+            break;
+        case Refusal::slot_occupied:
+            out = refuse(Reason::slot_occupied, 0x19, 0x3C);
+            break;
+        case Refusal::slot_empty:
+            out = refuse(Reason::slot_empty, 0, 0x3D);
+            break;
+        case Refusal::on_map:
+            out = refuse(Reason::on_map, 0x16, 0x3E);
+            break;
+        case Refusal::slope_or_switch:
+            out = refuse(Reason::slope_or_switch, 0, bus_tool ? 0x38 : 0x37);
+            break;
+        case Refusal::wrong_piece:
+            out = refuse(Reason::wrong_piece, 0, 0x39);
+            break;
+        case Refusal::cell_occupied:
+            out = refuse(Reason::cell_occupied, 0, 0x3C);
+            break;
+        case Refusal::layout_failed:
+            out = refuse(Reason::layout_failed, 0x16, 0x39);
+            break;
+        case Refusal::no_vehicle:
+            out = refuse(Reason::no_vehicle, 0x23, bus_tool ? 0x47 : 0x46);
+            break;
+        case Refusal::bus_in_train_tool:
+            out = refuse(Reason::bus_in_train_tool, 0, 0x43);
+            break;
+        case Refusal::train_in_bus_tool:
+            out = refuse(Reason::train_in_bus_tool, 0, 0x42);
+            break;
+        case Refusal::project_train:
+            out = refuse(Reason::project_train, 0, 0x54);
+            break;
+        case Refusal::stage_refused:
+            out = refuse(Reason::stage_refused);
+            break;
+        case Refusal::catalogue_full:
+            out = refuse(Reason::catalogue_full, 0x23, 0xD1);
+            break;
+        case Refusal::rebuild_failed:
+            out = refuse(Reason::rebuild_failed);
+            break;
+    }
+    out.index = r.slot;
+    return out;
+}
+
+// The bank's opening check (9.1); fixes the visit's rate when open.
+std::optional<Result> bank_refusal(const Target& t) {
+    const bank::Opening o = bank::open(*t.state, *t.rules);
+    switch (o.refusal) {
+        case bank::Refusal::none:
+            return std::nullopt;
+        case bank::Refusal::event_closed:
+            return refuse(Reason::bank_closed, 0, kMsgClosed);
+        default:
+            return refuse(Reason::bank_closed, kBanker, o.text);
+    }
+}
+
+// Banker portrait 0x1C + size class by the digit count of loans + amount (economy.md 9.3 step 1).
+std::int32_t banker(const GameState& s, std::int32_t amount) {
+    std::int64_t total = static_cast<std::int64_t>(s.loans) + amount;
+    total = total < 0 ? -total : total;
+    const std::size_t digits = std::to_string(total).size();
+    return kBanker + (digits < 5 ? 0 : (digits <= 7 ? 1 : 2));
+}
+
+Result run(const BankOpen& /*c*/, const Target& t, bool /*free*/) {
+    if (auto r = bank_refusal(t)) {
+        return *r;
+    }
+    Result out;
+    out.code = t.state->bank_rate;
+    return out;
+}
+
+Result run(const LoanTake& c, const Target& t, bool free) {
+    if (c.term < 1 || c.term > 3 || c.amount < 0 || c.amount > 999'999'999) {
+        return refuse(Reason::invalid_argument);
+    }
+    if (auto r = bank_refusal(t)) {
+        return *r;
+    }
+    GameState& s = *t.state;
+    const std::int32_t speaker = banker(s, c.amount);
+    const Money before = Money::of(s);
+    const bank::LoanOutcome o = bank::take_loan(s, c.amount, static_cast<unsigned>(c.term));
+    switch (o.result) {
+        case bank::LoanResult::amount_zero:
+            return refuse(Reason::amount_zero, speaker, 0x59);
+        case bank::LoanResult::over_limit:
+            return refuse(Reason::over_limit, speaker, 0x58);
+        case bank::LoanResult::rich:
+            return refuse(Reason::rich, speaker, 0x5A);
+        case bank::LoanResult::no_slot:
+            return refuse(Reason::no_loan_slot, 0, kMsgClosed);
+        case bank::LoanResult::ok:
+            break;
+    }
+    Result out;
+    out.index = o.slot;
+    out.amount = free ? 0 : o.interest;
+    if (free) {
+        before.restore(s);  // the editor sets a loan without paying interest or receiving the money
+    }
+    bank::compact_loans(s);
+    if (o.big_loan_news && !free) {
+        out.news = true;
+        if (t.city != nullptr) {
+            (void)city::news_event(*t.city, s, 0x32);
+        }
+    }
+    return out;
+}
+
+Result run(const LoanRepay& c, const Target& t, bool free) {
+    if (c.slot < 0 || c.slot >= static_cast<std::int32_t>(kLoanSlots)) {
+        return refuse(Reason::invalid_argument);
+    }
+    if (!free) {
+        return refuse(Reason::no_early_repayment);  // economy.md 9.4: loans cannot be repaid early
+    }
+    GameState& s = *t.state;
+    Loan& loan = s.loan_slots[static_cast<std::size_t>(c.slot)];
+    if (loan.empty()) {
+        return refuse(Reason::invalid_argument);
+    }
+    loan = Loan{};
+    bank::compact_loans(s);
+    Result out;
+    out.index = c.slot;
+    return out;
+}
+
+bool train_slot(std::int32_t slot) noexcept {
+    return slot >= 0 && slot < static_cast<std::int32_t>(tr::kFirstBusSlot);
+}
+bool bus_slot(std::int32_t slot) noexcept {
+    return slot >= static_cast<std::int32_t>(tr::kFirstBusSlot) &&
+           slot < static_cast<std::int32_t>(tr::kFirstProjectSlot);
+}
+
+Result run(const VehicleBuy& c, const Target& t, bool free) {
+    if (!train_slot(c.slot) && !bus_slot(c.slot)) {
+        return refuse(Reason::invalid_argument);
+    }
+    const bool bus = bus_slot(c.slot);
+    const auto slot = static_cast<unsigned>(c.slot);
+    if (c.model < 0 || c.cars < 0) {
+        return refuse(Reason::invalid_argument);
+    }
+    const tr::ActionResult r = with_money(*t.state, free, [&] {
+        return bus ? tr::buy_bus(*t.net, *t.state, slot, static_cast<unsigned>(c.model))
+                   : tr::buy_train(*t.net, *t.state, slot, static_cast<unsigned>(c.model),
+                                   static_cast<unsigned>(c.cars));
+    });
+    Result out = from_transport(r, bus);
+    if (free) {
+        out.amount = 0;
+    }
+    return out;
+}
+
+Result run(const VehicleSell& c, const Target& t, bool free) {
+    if (!train_slot(c.slot) && !bus_slot(c.slot)) {
+        return refuse(Reason::invalid_argument);
+    }
+    const bool bus = bus_slot(c.slot);
+    const auto slot = static_cast<unsigned>(c.slot);
+    const tr::ActionResult r = with_money(*t.state, free, [&] {
+        return bus ? tr::sell_bus(*t.net, *t.state, slot) : tr::sell_train(*t.net, *t.state, slot);
+    });
+    Result out = from_transport(r, bus);
+    if (free) {
+        out.amount = 0;
+    }
+    return out;
+}
+
+Result run(const VehiclePlace& c, const Target& t, bool free) {
+    if (!train_slot(c.slot) && !bus_slot(c.slot)) {
+        return refuse(Reason::invalid_argument);
+    }
+    const bool bus = bus_slot(c.slot);
+    const tr::ActionResult r = with_money(*t.state, free, [&] {
+        return tr::place_vehicle(*t.net, *t.state, static_cast<unsigned>(c.slot), c.x, c.y, c.level, bus);
+    });
+    Result out = from_transport(r, bus);
+    if (free) {
+        out.amount = 0;
+    }
+    return out;
+}
+
+Result run(const VehicleRemove& c, const Target& t, bool free) {
+    if (!flag(c.bus_tool) || c.selected < 0 || c.selected >= static_cast<std::int32_t>(tr::kFirstProjectSlot) ||
+        !tr::MapLayers::inside(c.x, c.y) || c.level < 0 || c.level >= tr::kDrLevels) {
+        return refuse(Reason::invalid_argument);
+    }
+    const tr::ActionResult r = with_money(*t.state, free, [&] {
+        return tr::remove_vehicle(*t.net, *t.state, c.x, c.y, c.level, c.bus_tool != 0,
+                                  static_cast<unsigned>(c.selected));
+    });
+    Result out = from_transport(r, c.bus_tool != 0);
+    if (free) {
+        out.amount = 0;
+    }
+    return out;
+}
+
+Result run(const VehicleReverse& c, const Target& t, bool /*free*/) {
+    if (!train_slot(c.slot) && !bus_slot(c.slot)) {
+        return refuse(Reason::invalid_argument);
+    }
+    const auto slot = static_cast<unsigned>(c.slot);
+    const tr::Vehicle& v = t.net->vehicles[slot];
+    if (v.model == 0 || !v.on_map()) {
+        return refuse(Reason::invalid_argument);
+    }
+    tr::reverse(*t.net, slot);
+    Result out;
+    out.index = c.slot;
+    return out;
+}
+
+void set_bit(tr::StopTable& table, std::size_t rec, std::size_t base, unsigned index, bool on) {
+    const std::size_t off = base + index / 8;
+    const auto bit = static_cast<std::uint8_t>(1U << (index % 8));
+    const std::uint8_t b = table.byte(rec, off);
+    table.set_byte(rec, off, static_cast<std::uint8_t>(on ? (b | bit) : (b & ~bit)));
+}
+
+Result run(const ScheduleSet& c, const Target& t, bool /*free*/) {
+    const bool bus = bus_slot(c.slot);
+    const bool valid_departure = (c.departure >= 0 && c.departure <= 11) || c.departure == 14 || c.departure == 15;
+    if ((!train_slot(c.slot) && !bus) || !valid_departure || !flag(c.pm) || !flag(c.turn)) {
+        return refuse(Reason::invalid_argument);
+    }
+    tr::Network& net = *t.net;
+    tr::StopTable& table = bus ? net.bus_stops : net.stations;
+    if (c.stop < 0 || static_cast<std::size_t>(c.stop) >= table.count() ||
+        !table.active(static_cast<std::size_t>(c.stop))) {
+        return refuse(Reason::invalid_argument);
+    }
+    if (net.vehicles[static_cast<std::size_t>(c.slot)].model == 0) {
+        return refuse(Reason::slot_empty);
+    }
+    const auto rec = static_cast<std::size_t>(c.stop);
+    const auto index = static_cast<unsigned>(bus ? c.slot - static_cast<std::int32_t>(tr::kFirstBusSlot) : c.slot);
+    const std::size_t off = tr::kStopNibbles + index / 2;
+    const std::uint8_t b = table.byte(rec, off);
+    const auto nib = static_cast<unsigned>(c.departure);
+    table.set_byte(rec, off,
+                   static_cast<std::uint8_t>((index % 2 == 0) ? ((b & 0xF0U) | nib) : ((b & 0x0FU) | (nib << 4U))));
+    set_bit(table, rec, tr::kStopPm, index, c.pm != 0);
+    set_bit(table, rec, tr::kStopTurn, index, c.turn != 0);
+    Result out;
+    out.index = c.slot;
+    return out;
+}
+
+Result run(const ScheduleMonths& c, const Target& t, bool /*free*/) {
+    if ((!train_slot(c.slot) && !bus_slot(c.slot)) || c.mask < 0 || c.mask > 0xFFF) {
+        return refuse(Reason::invalid_argument);
+    }
+    tr::Vehicle& v = t.net->vehicles[static_cast<std::size_t>(c.slot)];
+    if (v.model == 0) {
+        return refuse(Reason::slot_empty);
+    }
+    v.month_mask = static_cast<std::uint16_t>(c.mask);
+    Result out;
+    out.index = c.slot;
+    return out;
+}
+
+Result run(const TrackDrag& c, const Target& t, bool free) {
+    const bool axis_only = c.tool == static_cast<std::int32_t>(tr::TrackTool::road) ||
+                           c.tool == static_cast<std::int32_t>(tr::TrackTool::bridge_road) ||
+                           c.tool == static_cast<std::int32_t>(tr::TrackTool::tunnel_rail) ||
+                           c.tool == static_cast<std::int32_t>(tr::TrackTool::tunnel_road);
+    if (c.tool < 0 || c.tool > static_cast<std::int32_t>(tr::TrackTool::monorail) || !flag(c.remove) || c.dir < -1 ||
+        c.dir > 7 || (axis_only && c.dir >= 0 && c.dir % 2 == 0) || c.steps < 0 || c.steps > 127 || c.view_level < 0 ||
+        c.view_level > 15 || c.tunnel_level < 0 || c.tunnel_level > 11 || c.x < 0 || c.x > 127 || c.ys < -2 * 15 ||
+        c.ys > 127) {
+        return refuse(Reason::invalid_argument);
+    }
+    const tr::DragRequest req{.tool = static_cast<tr::TrackTool>(c.tool),
+                              .remove = c.remove != 0,
+                              .x = c.x,
+                              .ys = c.ys,
+                              .view_level = c.view_level,
+                              .tunnel_level = c.tunnel_level,
+                              .dir = c.dir,
+                              .steps = c.steps};
+    const tr::DragResult r = tr::track_drag(*t.net, *t.state, req, free, true);
+    if (!r.refusal.none()) {
+        return refuse(Reason::start_refused, r.refusal.a, r.refusal.b);
+    }
+    if (r.refused_cash) {
+        return refuse(Reason::cannot_afford, 0, kMsgCash);
+    }
+    Result out;
+    out.amount = r.booked;
+    out.code = r.built;
+    if (!r.messages.empty()) {
+        out.message_a = r.messages.front().a;
+        out.message_b = r.messages.front().b;
+    }
+    return out;
+}
+
+Result run(const StationTool& c, const Target& t, bool free) {
+    if (!flag(c.bus) || !flag(c.remove) || c.type < 0 || c.type > 7 || c.view_level < 0 || c.view_level > 15 ||
+        c.x < 0 || c.x > 127 || c.ys < -2 * 15 || c.ys > 127) {
+        return refuse(Reason::invalid_argument);
+    }
+    const tr::StationRequest req{
+        .bus = c.bus != 0, .type = c.type, .remove = c.remove != 0, .x = c.x, .ys = c.ys, .view_level = c.view_level};
+    const tr::StationResult r = tr::station_tool(*t.net, *t.state, req, free, true);
+    if (r.code != 0) {
+        Result out = refuse(Reason::position_refused);
+        out.code = r.code;
+        return out;
+    }
+    if (r.refused_cash) {
+        return refuse(Reason::cannot_afford, 0, kMsgCash);
+    }
+    Result out;
+    out.amount = r.booked;
+    out.index = r.record;
+    out.code = r.stage;
+    if (r.message == tr::Message{.a = 0x23, .b = 0xD1}) {
+        out.reason = Reason::catalogue_full;
+    } else if (!r.message.none()) {
+        out.reason = Reason::record_failed;  // booked anyway (quirk 23)
+    }
+    out.message_a = r.message.a;
+    out.message_b = r.message.b;
+    return out;
+}
+
+Result run(const StationStage& c, const Target& t, bool free) {
+    if (c.station < 0 || static_cast<std::size_t>(c.station) >= tr::kStationCount || !flag(c.expand) ||
+        c.view_level < 0 || c.view_level > 15) {
+        return refuse(Reason::invalid_argument);
+    }
+    const tr::ActionResult r = tr::apply_station_stage(*t.net, *t.state, static_cast<std::size_t>(c.station),
+                                                       c.expand != 0, c.view_level, free);
+    Result out = from_transport(r, false);
+    out.index = c.station;
+    return out;
+}
+
+Result run(const LandBuy& /*c*/, const Target& /*t*/, bool /*free*/) {
+    return refuse(Reason::not_specified);  // city-and-market.md 2: buying land is open
+}
+Result run(const LandSell& /*c*/, const Target& /*t*/, bool /*free*/) {
+    return refuse(Reason::not_specified);
+}
+Result run(const Demolish& /*c*/, const Target& /*t*/, bool /*free*/) {
+    return refuse(Reason::not_specified);  // transport.md 3.8.5: the building tools' map changes are open
+}
+
+Result from_trade(city::TradeResult r) {
+    switch (r) {
+        case city::TradeResult::ok:
+            return {};
+        case city::TradeResult::closed:
+            return refuse(Reason::market_closed);
+        case city::TradeResult::invalid:
+            return refuse(Reason::invalid_argument);
+        case city::TradeResult::over_volume:
+            return refuse(Reason::over_volume);
+        case city::TradeResult::no_cash:
+            return refuse(Reason::no_cash);
+        case city::TradeResult::over_held:
+            return refuse(Reason::over_held);
+    }
+    return refuse(Reason::invalid_argument);
+}
+
+template <bool kBuy, class C>
+Result trade(const C& c, const Target& t, bool free) {
+    if (c.company < 0 || c.company >= static_cast<std::int32_t>(kCompanyCount) || c.quantity < 1 ||
+        c.quantity > 0xFFFF) {
+        return refuse(Reason::invalid_argument);
+    }
+    city::City& cty = *t.city;
+    const std::uint64_t news_before = cty.state.counters.news;
+    const std::int32_t cash_before = t.state->cash;
+    const city::TradeResult r = with_money(*t.state, free, [&] {
+        const auto company = static_cast<unsigned>(c.company);
+        const auto q = static_cast<std::uint16_t>(c.quantity);
+        return kBuy ? city::buy_shares(cty, *t.state, company, q) : city::sell_shares(cty, *t.state, company, q);
+    });
+    Result out = from_trade(r);
+    out.index = c.company;
+    if (out.ok()) {
+        out.amount = wrap_sub(cash_before, t.state->cash);
+        out.news = cty.state.counters.news != news_before;
+    }
+    return out;
+}
+
+Result run(const SharesBuy& c, const Target& t, bool free) {
+    return trade<true>(c, t, free);
+}
+Result run(const SharesSell& c, const Target& t, bool free) {
+    return trade<false>(c, t, free);
+}
+
+Result run(const SetSpeed& c, const Target& t, bool /*free*/) {
+    if (c.speed < 0 || c.speed > 80) {
+        return refuse(Reason::invalid_argument);
+    }
+    t.controls->speed = c.speed;
+    return {};
+}
+Result run(const SetPause& c, const Target& t, bool /*free*/) {
+    if (!flag(c.paused)) {
+        return refuse(Reason::invalid_argument);
+    }
+    t.controls->paused = c.paused != 0;
+    return {};
+}
+Result run(const SetFastForward& c, const Target& t, bool /*free*/) {
+    if (!flag(c.on)) {
+        return refuse(Reason::invalid_argument);
+    }
+    t.state->fast_forward = c.on != 0;
+    return {};
+}
+Result run(const SetViewLevel& c, const Target& t, bool /*free*/) {
+    if (c.level < 0 || c.level > 15) {
+        return refuse(Reason::invalid_argument);
+    }
+    t.city->view_level = c.level;
+    return {};
+}
+
+// What each command needs besides the GameState.
+template <class T>
+constexpr bool kNeedsNet =
+    std::is_same_v<T, VehicleBuy> || std::is_same_v<T, VehicleSell> || std::is_same_v<T, VehiclePlace> ||
+    std::is_same_v<T, VehicleRemove> || std::is_same_v<T, VehicleReverse> || std::is_same_v<T, ScheduleSet> ||
+    std::is_same_v<T, ScheduleMonths> || std::is_same_v<T, TrackDrag> || std::is_same_v<T, StationTool> ||
+    std::is_same_v<T, StationStage>;
+template <class T>
+constexpr bool kNeedsCity =
+    std::is_same_v<T, SharesBuy> || std::is_same_v<T, SharesSell> || std::is_same_v<T, SetViewLevel>;
+template <class T>
+constexpr bool kNeedsControls = std::is_same_v<T, SetSpeed> || std::is_same_v<T, SetPause>;
+
+Result dispatch(const Command& c, const Target& t, bool free) {
+    return std::visit(
+        [&](const auto& v) -> Result {
+            using T = std::remove_cvref_t<decltype(v)>;
+            if ((kNeedsNet<T> && t.net == nullptr) || (kNeedsCity<T> && t.city == nullptr) ||
+                (kNeedsControls<T> && t.controls == nullptr)) {
+                return refuse(Reason::unavailable);
+            }
+            return run(v, t, free);
+        },
+        c);
+}
+
+Result execute(const Command& c, const Target& t, bool free, bool log) {
+    if (t.state == nullptr || t.rules == nullptr) {
+        OA4_LOG_ERROR("cmd", "command {} without a game state or rules; refused", name(c));
+        return refuse(Reason::unavailable);
+    }
+    if (!log) {
+        return dispatch(c, t, free);
+    }
+    const std::string text = to_string(c);
+    OA4_LOG_SCOPE("cmd::apply", "{} free={} date={}-{}-{} {}:{:03} cash={}", text, free, t.state->year, t.state->month,
+                  t.state->day, t.state->hour, t.state->sub_tick, t.state->cash);
+    const Result r = dispatch(c, t, free);
+    OA4_LOG_DEBUG("cmd", "{} free={} -> {} message ({:#x}, {:#x}) code {} amount {} index {} news {}; cash {}", text,
+                  free, reason_name(r.reason), r.message_a, r.message_b, r.code, r.amount, r.index, r.news,
+                  t.state->cash);
+    return r;
+}
+
+}  // namespace
+
+std::string_view reason_name(Reason r) noexcept {
+    switch (r) {
+        case Reason::none:
+            return "ok";
+        case Reason::invalid_argument:
+            return "invalid_argument";
+        case Reason::unavailable:
+            return "unavailable";
+        case Reason::not_specified:
+            return "not_specified";
+        case Reason::no_early_repayment:
+            return "no_early_repayment";
+        case Reason::bank_closed:
+            return "bank_closed";
+        case Reason::rich:
+            return "rich";
+        case Reason::amount_zero:
+            return "amount_zero";
+        case Reason::no_loan_slot:
+            return "no_loan_slot";
+        case Reason::over_limit:
+            return "over_limit";
+        case Reason::cannot_afford:
+            return "cannot_afford";
+        case Reason::slot_occupied:
+            return "slot_occupied";
+        case Reason::slot_empty:
+            return "slot_empty";
+        case Reason::on_map:
+            return "on_map";
+        case Reason::slope_or_switch:
+            return "slope_or_switch";
+        case Reason::wrong_piece:
+            return "wrong_piece";
+        case Reason::cell_occupied:
+            return "cell_occupied";
+        case Reason::layout_failed:
+            return "layout_failed";
+        case Reason::no_vehicle:
+            return "no_vehicle";
+        case Reason::bus_in_train_tool:
+            return "bus_in_train_tool";
+        case Reason::train_in_bus_tool:
+            return "train_in_bus_tool";
+        case Reason::project_train:
+            return "project_train";
+        case Reason::stage_refused:
+            return "stage_refused";
+        case Reason::catalogue_full:
+            return "catalogue_full";
+        case Reason::rebuild_failed:
+            return "rebuild_failed";
+        case Reason::start_refused:
+            return "start_refused";
+        case Reason::position_refused:
+            return "position_refused";
+        case Reason::record_failed:
+            return "record_failed";
+        case Reason::market_closed:
+            return "market_closed";
+        case Reason::over_volume:
+            return "over_volume";
+        case Reason::no_cash:
+            return "no_cash";
+        case Reason::over_held:
+            return "over_held";
+    }
+    return "unknown";
+}
+
+Result apply(const Command& c, const Target& t, bool free) {
+    return execute(c, t, free, true);
+}
+
+Result validate(const Command& c, const Target& t, bool free) {
+    if (t.state == nullptr || t.rules == nullptr) {
+        return refuse(Reason::unavailable);
+    }
+    GameState state = *t.state;
+    std::optional<tr::Network> net;
+    if (t.net != nullptr) {
+        net.emplace(*t.net);
+    }
+    std::optional<city::City> cty;
+    Rng rng;
+    if (t.city != nullptr) {
+        cty.emplace(*t.city);
+        cty->net = net ? &*net : t.city->net;
+        if (t.city->rng != nullptr) {
+            rng = *t.city->rng;
+            rng.set_trace(nullptr);
+            cty->rng = &rng;
+        }
+    }
+    Controls controls = t.controls != nullptr ? *t.controls : Controls{};
+    const Target copy{.state = &state,
+                      .rules = t.rules,
+                      .net = net ? &*net : nullptr,
+                      .city = cty ? &*cty : nullptr,
+                      .controls = t.controls != nullptr ? &controls : nullptr};
+    return execute(c, copy, free, false);
+}
+
+}  // namespace oa4::sim::cmd

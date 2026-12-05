@@ -1,0 +1,94 @@
+#include "oa4/sim/commands/command.hpp"
+
+#include <format>
+#include <limits>
+#include <type_traits>
+
+namespace oa4::sim::cmd {
+namespace {
+
+template <class T>
+CommandRecord record_of(const T& c) {
+    CommandRecord r{.name = std::string{T::kName}, .fields = {}};
+    T::fields(c, [&r](std::string_view key, const std::int32_t& v) { r.fields.emplace_back(std::string{key}, v); });
+    return r;
+}
+
+// Fills command T from the record; false with `error` set for an unknown field or an out-of-range value. Missing
+// fields keep their defaults.
+template <class T>
+bool fill(const CommandRecord& r, T& out, std::string& error) {
+    for (const auto& [key, value] : r.fields) {
+        if (value < std::numeric_limits<std::int32_t>::min() || value > std::numeric_limits<std::int32_t>::max()) {
+            error = std::format("command {}: field '{}' = {} is outside the i32 range", r.name, key, value);
+            return false;
+        }
+        bool known = false;
+        T::fields(out, [&](std::string_view k, std::int32_t& field) {
+            if (k == key) {
+                known = true;
+                field = static_cast<std::int32_t>(value);
+            }
+        });
+        if (!known) {
+            error = std::format("command {}: unknown field '{}'", r.name, key);
+            return false;
+        }
+    }
+    return true;
+}
+
+template <std::size_t... I>
+std::optional<Command> parse(const CommandRecord& r, std::string& error, std::index_sequence<I...> /*unused*/) {
+    std::optional<Command> out;
+    const auto try_one = [&](auto tag) {
+        using T = typename decltype(tag)::type;
+        if (out || !error.empty() || r.name != T::kName) {
+            return;
+        }
+        T c{};
+        if (fill(r, c, error)) {
+            out = c;
+        }
+    };
+    (try_one(std::type_identity<std::variant_alternative_t<I, Command>>{}), ...);
+    if (!out && error.empty()) {
+        error = std::format("unknown command '{}'", r.name);
+    }
+    return out;
+}
+
+template <std::size_t... I>
+std::vector<std::string_view> names(std::index_sequence<I...> /*unused*/) {
+    return {std::variant_alternative_t<I, Command>::kName...};
+}
+
+}  // namespace
+
+std::string_view name(const Command& c) noexcept {
+    return std::visit([](const auto& v) { return std::remove_cvref_t<decltype(v)>::kName; }, c);
+}
+
+std::string to_string(const Command& c) {
+    const CommandRecord r = to_record(c);
+    std::string s = r.name;
+    for (const auto& [key, value] : r.fields) {
+        s += std::format(" {}={}", key, value);
+    }
+    return s;
+}
+
+CommandRecord to_record(const Command& c) {
+    return std::visit([](const auto& v) { return record_of(v); }, c);
+}
+
+std::optional<Command> from_record(const CommandRecord& r, std::string& error) {
+    error.clear();
+    return parse(r, error, std::make_index_sequence<std::variant_size_v<Command>>{});
+}
+
+std::vector<std::string_view> command_names() {
+    return names(std::make_index_sequence<std::variant_size_v<Command>>{});
+}
+
+}  // namespace oa4::sim::cmd

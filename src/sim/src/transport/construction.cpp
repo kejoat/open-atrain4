@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "build_detail.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/sim/economy.hpp"
 #include "oa4/sim/transport/movement.hpp"
@@ -9,31 +10,27 @@
 namespace oa4::sim::transport {
 namespace {
 
-constexpr std::uint32_t kStageA = 0x4872;  // AS+0x3A per stage
-constexpr std::uint32_t kStageB = 0x4880;  // AS+0x3B per stage
-
 std::int16_t w16(std::int32_t v) noexcept {
     return static_cast<std::int16_t>(static_cast<std::uint16_t>(static_cast<std::uint32_t>(v)));
 }
 
 int sprite_class(std::uint8_t s) noexcept {
-    if (s <= 6) {
-        return 1;
+    return detail::buildable_class(s);
+}
+
+// "Class 5 above a building whose storeys reach L" (2142:079e): ground level g < L and either flag 0x100 or a tower
+// sprite 0x96..0xA7 at g with L <= g + 1 + storeys (MA bits 4-6).
+bool storeys_reach(const Network& net, int x, int y, int level, unsigned flags) {
+    const int g = net.map.ground_level(x, y);
+    if (g >= level) {
+        return false;
     }
-    switch (s) {
-        case 0xB3:
-            return 2;
-        case 0xBC:
-            return 3;
-        case 0xBD:
-            return 4;
-        case 0xFF:
-            return 5;
-        case 0x36:
-            return 6;
-        default:
-            return 0;
+    if ((flags & 0x100U) != 0) {
+        return true;
     }
+    const std::uint8_t s = net.map.cell_sprite(x, y, g);
+    const int storeys = (net.map.ma[MapLayers::index(x, y)] >> 4U) & 7;
+    return s >= 0x96 && s <= 0xA7 && level <= g + 1 + storeys;
 }
 
 }  // namespace
@@ -138,9 +135,7 @@ int cell_free(const Network& net, int x, int y, int level, int w, int h, unsigne
             if (cls == 0) {
                 return 0;
             }
-            // Hypothesis: "a building whose storeys reach L" = MA bits 0-2 storeys standing on the ground level.
-            const int storeys = net.map.ma[MapLayers::index(cx, cy)] & 7;
-            if (cls == 5 && storeys > 0 && net.map.ground_level(cx, cy) + storeys > level) {
+            if (cls == 5 && storeys_reach(net, cx, cy, level, flags)) {
                 return 0;
             }
             if (((flags & 1U) != 0 && track != kNoSprite) || ((flags & 4U) != 0 && track == kNoSprite)) {
@@ -202,36 +197,6 @@ std::int32_t station_reduce_price(const Network& net, std::size_t st) {
     }
     const std::int32_t base = net.stations.size_class(st) < 4 ? 400'000 : 800'000;
     return base / 5;
-}
-
-ActionResult apply_station_stage(Network& net, GameState& state, std::size_t st, bool expand, std::int32_t land) {
-    OA4_LOG_SCOPE("apply_station_stage", "station={} expand={} land={} cash={}", st, expand, land, state.cash);
-    if (st >= net.stations.count() || !net.stations.active(st)) {
-        OA4_LOG_ERROR("transport", "apply_station_stage: station {} is not in use", st);
-        return {.refusal = Refusal::invalid_argument, .amount = 0, .slot = -1};
-    }
-    const std::int32_t price = expand ? station_expand_price(net, st, land) : station_reduce_price(net, st);
-    if (price == 0) {
-        return {.refusal = Refusal::stage_refused, .amount = 0, .slot = -1};
-    }
-    if (!can_afford(state, price / 4)) {
-        return {.refusal = Refusal::cannot_afford, .amount = 0, .slot = -1};
-    }
-    const bool field1 = (net.stations.byte(st, kStationTrack) & 0x0CU) != 0;
-    const bool field6 = (net.stations.byte(st, kStationTrack + 1) & 0x30U) != 0;
-    unsigned stage = 0;
-    if (expand) {
-        stage = !field1 ? 3U : 4U;  // 1 -> 4 platform cells, 4 -> 7
-    } else {
-        stage = field6 ? 5U : 6U;  // 7 -> 4, 4 -> 1
-    }
-    // TODO(M6 RE, transport.md 10): 2142:135e refusal and the map rebuild 3c1f:15ae are not specified yet.
-    net.stations.set_byte(st, kStationTrack, net.tables.u8(kStageA + 2 * stage));
-    net.stations.set_byte(st, kStationTrack + 1, net.tables.u8(kStageB + 2 * stage));
-    economy::book_expense(state, Category::trains, price / 4);
-    sync_economy(net, state);
-    OA4_LOG_DEBUG("transport", "station {} stage {}: price {} booked {}", st, stage, price, price / 4);
-    return {.refusal = Refusal::none, .amount = price / 4, .slot = -1};
 }
 
 int station_rank(const Network& net, std::size_t st) {
