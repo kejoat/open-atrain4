@@ -138,23 +138,17 @@ bool MapLayers::set_track_sprite(int x, int y, int level, std::uint8_t sprite) {
                       y, level, old_entry);
         return false;
     }
-    // The new row is written before the old one is released: with an in-use entry whose count is 0 (damaged DC) the
-    // free entry is the old entry itself and the release then wipes the row (verified: lock-step, Vancouver).
+    // transport.md 3.6a steps 4/5: release first, then copy the new row. A damaged entry (in use, count 0) needs no
+    // special case: the decrement wraps to 0xFFFF (< 1), the row is filled with 0xFE, count 0, and only then the new
+    // row is copied (verified: lock-step).
+    std::uint16_t& old_count = dc[kCellTypes + old_entry];
+    old_count = static_cast<std::uint16_t>(old_count - 1U);
+    if (static_cast<std::int16_t>(old_count) < 1) {
+        std::fill_n(dr.begin() + static_cast<std::ptrdiff_t>(old_entry * kDrLevels), kDrLevels, std::uint8_t{0xFE});
+        old_count = 0;
+    }
     if (fresh) {
         std::ranges::copy(list, dr.begin() + static_cast<std::ptrdiff_t>(new_entry * kDrLevels));
-    }
-    // Step 4: a count below 1 (signed) after the decrement frees the row, filled with 0xFE - also entry 0.
-    std::uint16_t& old_count = dc[kCellTypes + old_entry];
-    if (old_count == 0) {
-        // Damaged DC (an entry in use with count 0, seen on the Vancouver map): the lock-step against the original
-        // matches a wipe to 0xFF without a decrement, not the 0xFE fill of the normal release.
-        std::fill_n(dr.begin() + static_cast<std::ptrdiff_t>(old_entry * kDrLevels), kDrLevels, kNoSprite);
-    } else {
-        old_count = static_cast<std::uint16_t>(old_count - 1U);
-        if (static_cast<std::int16_t>(old_count) < 1) {
-            std::fill_n(dr.begin() + static_cast<std::ptrdiff_t>(old_entry * kDrLevels), kDrLevels, std::uint8_t{0xFE});
-            old_count = 0;
-        }
     }
     ++dc[kCellTypes + new_entry];
     std::uint16_t& word = mr[index(x, y)];

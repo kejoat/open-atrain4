@@ -628,9 +628,9 @@ int train_station_at(const Network& net, const Car& car) {
             const Cell c = neighbour(net.tables, x, y, dir);
             x = c.x;
             y = c.y;
-            // Quirk 1: the 2-bit field is taken with a shift of j % 4 instead of 2 (j % 4).
+            // Quirk 1: shift of j % 4 instead of 2 (j % 4), and no `& 3`: the unmasked byte is compared with 0 and 3.
             const auto ju = static_cast<unsigned>(j);
-            const unsigned field = (as.byte(s, kStationTrack + ju / 4) >> (ju % 4)) & 3U;
+            const unsigned field = static_cast<unsigned>(as.byte(s, kStationTrack + ju / 4)) >> (ju % 4);
             if (field == 0) {
                 break;
             }
