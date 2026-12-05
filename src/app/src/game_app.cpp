@@ -533,8 +533,11 @@ void GameApp::handle_events(const sim::Events& events) {
             case sim::EventKind::annual_report:
                 queue_message(kAdvisor, e.b);  // economy.md 7: text 0x6D / 0x6E / 0x6F
                 break;
-            // TODO: when sim::EventKind::market_message lands (M7 city/market), show the broker message:
-            // queue_message(e.b, e.a) (city-and-market.md 4.7: speaker = portrait 0x1F, text = broker text id).
+            case sim::EventKind::market_message:
+                // city-and-market.md 4.7: a = broker text id, b = speaker (PNAME 0x1F). An id outside DIAL is logged
+                // with its values by queue_message and shows nothing.
+                queue_message(e.b, e.a);
+                break;
             default:
                 break;  // no message text in the specs yet (news pictures, milestones, takeover offers)
         }
@@ -810,7 +813,7 @@ ModalWindow GameApp::bank_window() {
 }
 
 bool GameApp::bank_click(std::int32_t id) {
-    sim::GameState& s = session_->state();
+    const sim::GameState& s = session_->state();  // read-only: the loan goes through LoanTake
     if (id == kBankClose) {
         return true;
     }

@@ -12,6 +12,7 @@
 #include "oa4/app/session.hpp"
 #include "oa4/app/texts.hpp"
 #include "oa4/app/user_data.hpp"
+#include "oa4/core/log.hpp"
 #include "oa4/save/save_set.hpp"
 
 namespace {
@@ -354,4 +355,45 @@ TEST_CASE("bank window: digits, term and a loan during office hours", "[app][ban
     CHECK((st.loan_slots[0].due >> 16U) == 3);  // year 1 + 2
     click(a, {o.x + 270, o.y + 276});           // ENDE
     CHECK_FALSE(a.window_open());
+}
+
+TEST_CASE("market events become broker message boxes; unknown text ids log and show nothing", "[app][messages]") {
+    Fixture fx;
+    std::vector<formats::MessageRecord> names(40, {2, 1, "SPRECHER:"});
+    names[0x1F] = {3, 1, "BROKER"};
+    fx.pname = formats::MessageTable(36, std::move(names));
+    std::vector<formats::MessageRecord> texts(120, {0, 0, "TEXT"});
+    texts[0x15] = {0, 2, "KURSE FALLEN"};
+    fx.dial = formats::MessageTable(82, std::move(texts));
+    app::Settings settings;
+    settings.messages = true;
+    app::GameApp a(fx.resources(), fx.config(), settings);
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    a.frame(0);
+    while (a.message_open()) {
+        click(a, {300, 200});
+    }
+    REQUIRE(a.pending_messages() == 0);
+
+    a.handle_events({{sim::EventKind::market_message, 0x15, 0x1F}});
+    REQUIRE(a.pending_messages() == 1);
+    const ui::ResolvedMessage& m = a.queued_messages().front();
+    CHECK(m.portrait == 31);
+    CHECK(m.title == "BROKER");
+    CHECK(m.variant == 2);
+    CHECK(m.picture == "F312.256");
+    REQUIRE(m.lines.size() >= 1);
+    CHECK(m.lines.front().find("KURSE") != std::string::npos);
+
+    // Text id 0x7777 is outside DIAL: warning with the values, no box.
+    const std::size_t before = a.pending_messages();
+    a.handle_events({{sim::EventKind::market_message, 0x7777, 0x1F}});
+    CHECK(a.pending_messages() == before);
+    bool logged = false;
+    for (const std::string& line : log::recent_lines()) {
+        logged =
+            logged || (line.find("dialog 30583") != std::string::npos && line.find("not shown") != std::string::npos);
+    }
+    CHECK(logged);
 }
