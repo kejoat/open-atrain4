@@ -5,7 +5,8 @@
 // preview) and ends where the button is released, or - when it was released on the start cell - at the next click
 // (the original follows the mouse until the next click, 454e:2120). The rail and road tools with a slope variant
 // (icons 2-5) build or remove one slope per click (454e:0b3c). Everything goes through the sim commands track_drag
-// and track_slope; refusals show the original's message.
+// and track_slope; refusals show the original's message. Remake extra auto-connect (Optionen, transport.md 3.8.3a):
+// the slope command asks to open a blocking end piece; the outline then also marks that end and the price includes it.
 #include <algorithm>
 #include <array>
 #include <memory>
@@ -13,6 +14,7 @@
 #include <vector>
 
 #include "../windows/factories.hpp"
+#include "oa4/app/windows/system_services.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/sim/transport/construction.hpp"
 #include "tool_session.hpp"
@@ -102,6 +104,7 @@ protected:
 
     void on_press(WindowContext& ctx, ScreenCell cell) override {
         view_ = view_level(ctx);
+        read_extras(ctx);
         if (slope_variant() != 0) {
             build(ctx, slope_command(cell));
             on_cursor(ctx, cursor_cell());
@@ -131,6 +134,7 @@ protected:
 
     void on_cursor(WindowContext& ctx, std::optional<ScreenCell> cell) override {
         view_ = view_level(ctx);
+        read_extras(ctx);
         if (start_) {
             if (cell) {
                 preview(ctx, *cell);
@@ -149,8 +153,18 @@ protected:
         for (int k = 1; k <= 4; ++k) {
             cells.push_back(advance(*cell, d, n - 5 + k));
         }
-        show_outline(ctx, cells);
         const sim::cmd::Result r = ctx.check(slope_command(*cell));
+        if (r.ok() && connect_ && r.index > 0) {
+            // Auto-connect opens these ends: B before the first cell (bit 0), A past the fourth (bit 1; its piece is
+            // one level up, drawn on the slope's plane like the rest of the footprint).
+            if ((r.index & 1) != 0) {
+                cells.insert(cells.begin(), advance(*cell, d, n - 5));
+            }
+            if ((r.index & 2) != 0) {
+                cells.push_back(advance(*cell, d, n));
+            }
+        }
+        show_outline(ctx, cells);
         if (r.ok()) {
             show_price(ctx, r.amount, kSlopePriceWidth);
         }
@@ -186,7 +200,14 @@ private:
                 .remove = remove_mode() ? 1 : 0,
                 .x = cell.x,
                 .ys = cell.ys,
-                .view_level = view_};
+                .view_level = view_,
+                .connect = connect_ && !remove_mode() ? 1 : 0};
+    }
+
+    // Optionen extras the tool follows (read on every move, so a change applies at once).
+    void read_extras(WindowContext& ctx) {
+        SystemServices* sys = ctx.system();
+        connect_ = sys != nullptr && sys->settings().extras.auto_connect;
     }
 
     [[nodiscard]] sim::cmd::TrackDrag drag_command(ScreenCell start, ScreenCell target) const {
@@ -251,6 +272,7 @@ private:
     std::optional<ScreenCell> start_{};
     bool released_ = false;
     std::int32_t view_ = 15;
+    bool connect_ = false;  // Optionen: auto-connect of slopes (off = the original)
 };
 
 }  // namespace

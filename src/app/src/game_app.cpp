@@ -92,6 +92,8 @@ public:
         render::Point at = app_.flow_.subwindow_position(item);
         if (item == sm::options) {
             at.x = area.x + 136;  // the original's Optionen window sits at x 136, not at the menu's x 240 (capture)
+            // With the remake's sections it is taller than the room below the menu row: moved up just enough to fit.
+            at.y = std::max(0, std::min(at.y, area.y + area.h - size.h));
         }
         return at;
     }

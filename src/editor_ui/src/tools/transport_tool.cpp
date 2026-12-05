@@ -47,6 +47,7 @@ constexpr Text kStrictHint{
     "Game rules: only what a player can build. Format only: also portals and raw track pieces as in the shipped "
     "maps; format errors stay impossible."};
 constexpr Text kSlopeVariant{"Steigt nach (1, 3, 5, 7)", "Rises towards (1, 3, 5, 7)"};
+constexpr Text kSlopeConnect{"Rampe anschliessen (Extra)", "Auto-connect ramp (extra)"};
 constexpr Text kType{"Typ (0-3 eben, 4-7 hoch/tief)", "Type (0-3 ground, 4-7 elevated/underground)"};
 constexpr Text kStopType{"Typ", "Type"};
 constexpr Text kPiece{"Gleisstück (hex)", "Track piece (hex)"};
@@ -141,8 +142,8 @@ ToolCommand TransportTool::command(const editor::Document& doc, Tool tool, rende
         const bool road = tool == Tool::road;
         switch (mode) {
             case TrackMode::slope:
-                out.command = editor::SimCommand{
-                    editor::slope_command(road, std::clamp(settings_.slope_variant, 1, 4), remove, a, level)};
+                out.command = editor::SimCommand{editor::slope_command(road, std::clamp(settings_.slope_variant, 1, 4),
+                                                                       remove, a, level, settings_.slope_connect)};
                 out.label = verb + (road ? "road slope" : "rail slope");
                 break;
             case TrackMode::portal:
@@ -202,10 +203,10 @@ ToolCommand TransportTool::command(const editor::Document& doc, Tool tool, rende
 const TransportPreview& TransportTool::preview(const editor::Document& doc, Tool tool, render::Point start,
                                                render::Point end, std::int32_t level, bool remove) const {
     const TransportSettings& s = settings_;
-    const std::string key =
-        std::format("{} {} {} {} {} {} {} | {} {} {} {} {} {} {} {}", static_cast<int>(tool), start.x, start.y, end.x,
-                    end.y, level, remove, static_cast<int>(s.rail), static_cast<int>(s.road), s.slope_variant,
-                    s.station_type, s.stop_type, static_cast<int>(s.station), s.piece, static_cast<int>(s.strictness));
+    const std::string key = std::format(
+        "{} {} {} {} {} {} {} | {} {} {} {} {} {} {} {} {}", static_cast<int>(tool), start.x, start.y, end.x, end.y,
+        level, remove, static_cast<int>(s.rail), static_cast<int>(s.road), s.slope_variant, s.slope_connect,
+        s.station_type, s.stop_type, static_cast<int>(s.station), s.piece, static_cast<int>(s.strictness));
     if (doc.state_hash() == cache_hash_ && key == cache_key_) {
         return cache_;
     }
@@ -257,6 +258,7 @@ std::optional<editor::Command> TransportTool::ui_panel(Tool tool, Lang lang, con
         }
         if (mode == TrackMode::slope) {
             ImGui::SliderInt(pick(kSlopeVariant, lang), &settings_.slope_variant, 1, 4);
+            ImGui::Checkbox(pick(kSlopeConnect, lang), &settings_.slope_connect);
         }
         if (mode == TrackMode::piece) {
             ImGui::InputInt(pick(kPiece, lang), &settings_.piece, 1, 16, ImGuiInputTextFlags_CharsHexadecimal);

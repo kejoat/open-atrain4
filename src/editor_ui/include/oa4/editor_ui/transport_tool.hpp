@@ -29,6 +29,7 @@ struct TransportSettings {
     TrackMode rail = TrackMode::track;
     TrackMode road = TrackMode::track;
     std::int32_t slope_variant = 1;  // 1..4: rising in direction 1, 3, 5, 7
+    bool slope_connect = false;      // remake extra P3: open a blocking end piece first (transport.md 3.8.3a)
     std::int32_t station_type = 0;   // T 0..7 (T & 3 orientation, T >= 4 elevated / underground)
     std::int32_t stop_type = 0;      // 0..7
     StationMode station = StationMode::station;

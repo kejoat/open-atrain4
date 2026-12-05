@@ -58,6 +58,8 @@ struct Extras {
     // Not in the Optionen window yet: openA4.json "extras": {"magnify": n}.
     int max_magnify = 3;
     bool drag_scrolling = false;
+    // P3: a slope opens a road / track end that has no side toward it (transport.md 3.8.3a; the end drags are booked).
+    bool auto_connect = false;
     friend bool operator==(const Extras&, const Extras&) = default;
 };
 

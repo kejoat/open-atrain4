@@ -12,6 +12,7 @@ Everything here waits until 1.0 is released. Vanilla stays bit- and pixel-exact;
 | MUX videos | playback of the CD's MUX videos | ADR 0010, [`m2.md`](m2.md) |
 | P1 Build over others' property | see below | owner idea 2026-12-05 |
 | P2 Ghost preview and removal highlight | see below | owner idea 2026-12-05 |
+| P3 Auto-connect slopes | **done** (built early, owner 2026-12-05): see below | owner idea 2026-12-05 |
 
 ## P1 Build over property the player does not own
 
@@ -32,3 +33,12 @@ while placing, the tool may also replace buildings and land the player does not 
 - While removing, the object under the cursor is **highlighted** (semi-transparent or tinted) so it is clear what will
   be removed.
 - Display only, no rule change; vanilla mode keeps the original cursor.
+
+## P3 Auto-connect slopes and road / track ends
+
+The original refuses a slope (ramp) whose end meets a road or track piece without a side toward it (a corner, a road
+running across, a switch without that branch): message "no connecting track". Remake option **RAMPEN ANSCHLIESSEN /
+AUTO-CONNECT RAMPS** (Optionen; editor: slope mode checkbox): the click first opens such an end piece, exactly as the
+player would by hand (one-step drag toward the slope, remove click on the cell it laid), and the price box shows the
+total. Rules, the refusals that stay and why saves are **not** remake-only: [`transport.md`](../spec/transport.md)
+3.8.3a. Off = the original.
