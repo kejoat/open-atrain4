@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "../test_tmp.hpp"
 #include "memory_layer.hpp"
 #include "oa4/content/edition.hpp"
 #include "oa4/content/png_decode.hpp"
@@ -85,7 +86,7 @@ TEST_CASE("VFS: the topmost layer wins, lookups ignore case, content classes fil
 }
 
 TEST_CASE("VFS: the base layer over a plain and an imported data folder", "[content][vfs]") {
-    const fs::path root = fs::temp_directory_path() / "oa4-vfs-test";
+    const fs::path root = oa4::test::unique_root("oa4-vfs-test");
     fs::remove_all(root);
     write(root / "plain/game/over05.256", "p");
     write(root / "plain/MAP01/AV.DAT", "m");

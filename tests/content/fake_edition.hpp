@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "../formats/synthetic_disc.hpp"
+#include "../test_tmp.hpp"
 #include "oa4/content/edition.hpp"
 #include "oa4/core/sha256.hpp"
 #include "oa4/formats/disc_image.hpp"
@@ -215,7 +216,7 @@ class TempDir {
 public:
     explicit TempDir(std::string_view name) {
         static std::atomic<int> counter{0};
-        path_ = fs::current_path() / "content-test-tmp" / std::format("{}-{}", name, counter++);
+        path_ = oa4::test::unique_root("content-test-tmp", fs::current_path()) / std::format("{}-{}", name, counter++);
         fs::remove_all(path_);
         fs::create_directories(path_);
     }

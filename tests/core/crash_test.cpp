@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "../test_tmp.hpp"
 #include "oa4/core/log.hpp"
 
 namespace {
@@ -18,7 +19,7 @@ namespace fs = std::filesystem;
 
 // Scratch folder below the test working directory (the build folder), emptied first.
 fs::path scratch(const std::string& name) {
-    const fs::path dir = fs::current_path() / "oa4-test-tmp" / name;
+    const fs::path dir = oa4::test::unique_root("oa4-test-tmp", fs::current_path()) / name;
     fs::remove_all(dir);
     fs::create_directories(dir);
     return dir;

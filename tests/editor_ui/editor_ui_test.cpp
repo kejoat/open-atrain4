@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "../test_tmp.hpp"
 #include "oa4/editor/autosave.hpp"
 #include "oa4/editor_ui/preview.hpp"
 #include "oa4/editor_ui/shell.hpp"
@@ -41,7 +42,7 @@ editor_ui::EditorResources resources() {
 }
 
 fs::path temp_dir(const std::string& name) {
-    const fs::path dir = fs::temp_directory_path() / "oa4-editor-ui-test" / name;
+    const fs::path dir = oa4::test::unique_root("oa4-editor-ui-test") / name;
     fs::remove_all(dir);
     fs::create_directories(dir);
     return dir;

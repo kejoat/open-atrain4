@@ -5,6 +5,7 @@
 #include <fstream>
 #include <sstream>
 
+#include "../test_tmp.hpp"
 #include "oa4/formats/error.hpp"
 #include "oa4/save/av_codec.hpp"
 #include "oa4/save/json.hpp"
@@ -61,7 +62,7 @@ SaveSet sample_set(bool save, std::uint32_t seed = 1) {
 }
 
 fs::path temp_dir(const char* name) {
-    const fs::path dir = fs::temp_directory_path() / name;
+    const fs::path dir = oa4::test::unique_root("oa4-save-test") / name;
     fs::remove_all(dir);
     fs::create_directories(dir);
     return dir;
