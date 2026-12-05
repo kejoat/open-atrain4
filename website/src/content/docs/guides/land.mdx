@@ -1,6 +1,6 @@
 ---
 title: Land and real estate
-description: What land costs and earns, what it is really good for, why it is no investment, and what the EIGEN, OFFEN, HÜGEL and AGRAR counters actually count.
+description: What land costs and earns, what it is really good for, why it is no investment, and what the YOURS, OPEN, HILL and FARM counters actually count.
 sidebar:
   order: 24
   label: "Land"
@@ -15,11 +15,11 @@ import AtAGlance from '../../../components/AtAGlance.astro';
 - Its real use is **storage for construction material**, which buildings and town growth need nearby.
 - Never buy land before building: a building adds at most **12,000 DM** for all its land.
 - Land under the map's own roads and railways can be bought at no extra price; land under track cannot be sold.
-- The counters **EIGEN / OFFEN / HÜGEL / AGRAR** count the whole map, not your property.
+- The counters **YOURS / OPEN / HILL / FARM** count the whole map, not your property.
 </AtAGlance>
 
-Land is the dark brown ground on the map. You trade it with the land tool of the Build menu ("BAULAND" in the German game): drag a
-rectangle and click, in buy ("KAUF") or sell ("VERK") mode. The window is shown in the
+Land is the dark brown ground on the map. You trade it with the land tool of the Build menu ("BUY LAND"): drag a
+rectangle and click, in buy ("BUY") or sell ("SELL") mode. The window is shown in the
 [land catalogue](/open-atrain4/catalogue/land-and-subsidiaries/). All rules here are read from the program
 <Status kind="code" />; prices and the land tool were also checked by running the game's own routines in an
 emulator.
@@ -65,15 +65,15 @@ within 16 cells, new buildings and tower storeys from within 32 cells. Without m
 The land window shows four counters, the Subsidiaries window the same four under other names. Together they always add up
 to **16,384**, every cell of the 128 × 128 map. They are **not** what their labels suggest <Status kind="verified" />:
 
-| Counter (land window / Subsidiaries window, German labels) | Manual | What the program counts |
+| Counter (land window / Subsidiaries window) | Manual | What the program counts |
 | --- | --- | --- |
-| **EIGEN** / STRAS/SCHI | your land | **roads, rails and cleared land**: every cell with track or road at ground level (also the city's) and every cleared cell, yours or not |
-| **OFFEN** / FREILAND | land for sale | **flat open lots** without anything on them |
-| **HÜGEL** / GEBIRGE | hill land for ski areas | sloped cells (corners at different heights); always 0 in the Vienna scenario |
-| **AGRAR** | farmland | fallow land: what a declining district leaves behind and what a growing one builds on |
+| **YOURS** / ROAD/TRACK | your land | **roads, rails and cleared land**: every cell with track or road at ground level (also the city's) and every cleared cell, yours or not |
+| **OPEN** / OPEN SPACE | land for sale | **flat open lots** without anything on them |
+| **HILL** / MOUNTAINS | hill land for ski areas | sloped cells (corners at different heights); always 0 in the Vienna scenario |
+| **FARM** / FARMING | farmland | fallow land: what a declining district leaves behind and what a growing one builds on |
 
 Every other cell (houses, offices, your buildings, water …) is added to **whichever counter the previous cell in the
-scan went to**. So EIGEN is not "land you own": it is a scan-order count that **drifts as the town grows**, even if
+scan went to**. So YOURS is not "land you own": it is a scan-order count that **drifts as the town grows**, even if
 you never buy a cell. Como at the start: 2,171 / 6,086 / 7,423 / 704.
 
 ## Tips
@@ -94,7 +94,7 @@ Land is cheap shelf space, nothing more. Put it where trains unload material, an
 - **"Land prices next to roads rise as companies arrive"** (manual): the price class does rise, but the price stops
   at 3 classes per cell group, which ordinary land reaches anyway. In practice land costs the same everywhere.
 - **"Profit from real-estate speculation is taxed at 50 %"** (manual): land sales are not booked as income at all.
-- **EIGEN is not your land** (see above).
+- **YOURS is not your land** (see above).
 - **Selling a lot of land at once** can shrink the land value in your balance sheet to an eighth instead of
   subtracting the sale price, until the next monthly valuation corrects it.
 

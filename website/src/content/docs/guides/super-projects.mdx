@@ -18,24 +18,24 @@ import AtAGlance from '../../../components/AtAGlance.astro';
   portals.
 </AtAGlance>
 
-The Project menu offers two Super Projects: a high-speed line (**Euro-TGV**; "HGV" in the German game, "Starlight" in
-the manual) and a maglev line (**Mag-Lev**; "Schwebebahn" in the German game). Both are straight lines from a point
+The Project menu offers two Super Projects: a high-speed line (**Euro-TGV**; "Starlight" in
+the manual) and a maglev line (**Mag-Lev**). Both are straight lines from a point
 you choose to the edge of the map, with one special train. <Status kind="verified" /> <Status kind="code" />
 
 ## How it works
 
 **Choosing the line.** You pick a start point on the small map and one of two directions. The guideway runs at
 ground level (one level up if the ground is blocked) and carries the track one level higher. The cost estimate updates
-as you move the cursor; ACCEPT ("ANNEHMEN" in the German game) books the whole price at once. Once accepted, a project cannot be cancelled. <Status kind="code" /> <Status kind="manual" />
+as you move the cursor; ACCEPT books the whole price at once. Once accepted, a project cannot be cancelled. <Status kind="code" /> <Status kind="manual" />
 
 **The cost estimate** has five lines. With *n* = blocks to the map edge, *T* = a terrain sum along the line and
 *L* = a land-price sum along it <Status kind="code" />:
 
 | Line | Euro-TGV (× 25,000 DM) | Mag-Lev (× 37,500 DM) |
 | --- | --- | --- |
-| right of way ("WEGERECHTE") | L + n | L + n |
-| research and development ("FORSCHUNG/ENTW") | 15 n | 30 n |
-| foundations ("FUNDAMENTE") | 50 T + 30 n | 50 T + 35 n |
+| right of way ("RIGHT-OF-WAY") | L + n | L + n |
+| research and development ("RESEARCH/DEVEL") | 15 n | 30 n |
+| foundations ("FOUNDATIONS") | 50 T + 30 n | 50 T + 35 n |
 | infrastructure | L + 40 T + 50 n | L + 45 T + 50 n |
 | other costs | a tenth of the three lines above | the same |
 

@@ -26,14 +26,14 @@ export const COLUMNS: Record<Kind, Column[]> = {
 	train: [
 		{ ...price, sub: ['2 cars', '2 Wagen'] },
 		{ key: 'seats', head: ['Seats', 'Plätze'], sub: ['per car', 'je Wagen'], dir: 'desc' },
-		{ key: 'fare', head: ['Base fare', 'Grundtarif'], dir: 'desc' },
+		{ key: 'fare', head: ['Basic fare', 'Grundtarif'], dir: 'desc' },
 		{ key: 'speed', head: ['Speed', 'Tempo'], sub: ['blocks/h', 'Blöcke/Std.'], dir: 'desc', format: 'speed' },
 		{ key: 'income', head: ['Per stop', 'Je Halt'], sub: ['DM, 5 cars full', 'DM, 5 Wagen voll'], dir: 'desc', format: 'approx' },
 	],
 	bus: [
 		{ ...price, sub: ['per bus', 'je Bus'] },
 		{ key: 'seats', head: ['Seats', 'Plätze'], dir: 'desc' },
-		{ key: 'fare', head: ['Base fare', 'Grundtarif'], dir: 'desc' },
+		{ key: 'fare', head: ['Basic fare', 'Grundtarif'], dir: 'desc' },
 		{ key: 'speed', head: ['Speed', 'Tempo'], sub: ['blocks/h', 'Blöcke/Std.'], dir: 'desc', format: 'speed' },
 		{ key: 'income', head: ['Per stop', 'Je Halt'], sub: ['DM, full', 'DM, voll'], dir: 'desc', format: 'approx' },
 	],

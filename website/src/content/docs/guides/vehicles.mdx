@@ -11,7 +11,7 @@ import AtAGlance from '../../../components/AtAGlance.astro';
 
 <AtAGlance>
 - **30 train slots** (passenger, monorail and freight together) and **20 bus slots**; trains have 2 to 5 cars.
-- A vehicle earns only **when it stops**: base fare × distance factor × passengers (÷ 100 for trains, ÷ 25 for buses).
+- A vehicle earns only **when it stops**: basic fare × distance factor × passengers (÷ 100 for trains, ÷ 25 for buses).
 - **Five cars are the cheapest seats**; more than 2,500 passengers never fit in one train.
 - Running costs are tiny, and vehicles **never wear out or lose value**: their book value is always today's price.
 - Selling gives back 60 % of the price; the vehicle must be off the map first.
@@ -38,7 +38,7 @@ more slots are reserved for the [Super Project](/open-atrain4/guides/super-proje
 
 Buses have no cars. A bought vehicle waits in the depot until you place it.
 
-**Placing.** Pick the vehicle with the placement tool ("Anordnung" in the German game) and click a block of plain track or station track,
+**Placing.** Pick the vehicle with the placement tool ("PLACE") and click a block of plain track or station track,
 not a slope, a switch or a road junction. The game lays the train out on the blocks *ahead* of your click, turns it to
 face the clicked block and lets it move at once. The fee is small (a 5-car KIHA-40: about 410 DM); taking a vehicle
 off the map costs double. <Status kind="code" />
@@ -53,10 +53,10 @@ carries up to 2 × seats. <Status kind="code" />
 
 | Vehicle | Income per stop |
 | --- | --- |
-| train, monorail | base fare × distance factor × passengers ÷ 100 DM |
-| bus | base fare × distance factor × passengers ÷ 25 DM |
+| train, monorail | basic fare × distance factor × passengers ÷ 100 DM |
+| bus | basic fare × distance factor × passengers ÷ 25 DM |
 
-The *base fare* is the fare figure the purchase window shows ("Grundtarif" in the German game). The distance factor is 1 for short hops and up to 12 for very
+The *basic fare* is the fare figure the purchase window shows ("BASIC FARE"). The distance factor is 1 for short hops and up to 12 for very
 long ones, see [Passengers & freight](/open-atrain4/guides/passengers-and-freight/). Example: a full 5-car KIHA-40
 (2,000 passengers, fare 300) on a short hop earns 300 × 1 × 2,000 ÷ 100 = 6,000 DM.
 
@@ -87,7 +87,7 @@ We found **no ageing, wear or breakdowns** in the vehicle data: a train never ge
   only where a station never fills a train.
 - **Seats beyond 2,500 passengers are wasted.** 2 × seats × cars reaches the cap with 250 seats and 5 cars (AR-4). A
   train with bigger cars or more cars cannot carry more.
-- **Buses earn the most per Mark spent.** A bus's base fare counts four times as much as a train's: a full W-D #3
+- **Buses earn the most per Mark spent.** A bus's basic fare counts four times as much as a train's: a full W-D #3
   (200 passengers, fare 130) earns 1,040 DM per short stop for a 235,000 DM bus; a full 5-car KIHA-82 earns 8,820 DM
   for 3,330,000 DM. That is 0.44 % of the price per stop against 0.26 %. Buses see only half the demand, though, and you
   can own only 20. <Status kind="code" />
