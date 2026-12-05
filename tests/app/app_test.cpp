@@ -439,8 +439,12 @@ TEST_CASE("map screen: every bottom-bar, sub-menu and tool event reaches its reg
     a.frame(0);
     // Stubs: a message box "<title>: not implemented yet"; a right click (Esc) closes it.
     std::vector<std::uint16_t> codes{app::code::subsidiaries, app::code::growth, app::code::stocks};
+    // The track tools (G2a: k 0, 5, 20, 21, 24) are real tool sessions (tests/app/tools/track_tools_test.cpp).
+    const auto track_tool = [](std::uint16_t k) { return k == 0 || k == 5 || k == 20 || k == 21 || k == 24; };
     for (std::uint16_t k = 0; k <= 26; ++k) {
-        codes.push_back(static_cast<std::uint16_t>(app::code::tool_first + k));
+        if (!track_tool(k)) {
+            codes.push_back(static_cast<std::uint16_t>(app::code::tool_first + k));
+        }
     }
     for (const std::uint16_t c : codes) {
         INFO("event " << c);
@@ -472,6 +476,21 @@ TEST_CASE("map screen: every bottom-bar, sub-menu and tool event reaches its reg
         a.press(c);
         a.frame(0);
         CHECK(a.game_windows().empty());
+    }
+    // The track tools open their modal session (no stub message); a right click ends it.
+    for (std::uint16_t k = 0; k <= 26; ++k) {
+        if (track_tool(k)) {
+            INFO("tool " << k);
+            a.press(static_cast<std::uint16_t>(app::code::tool_first + k));
+            a.frame(0);
+            CHECK_FALSE(a.message_open());
+            CHECK(a.modal_open());
+            REQUIRE_FALSE(a.game_windows().empty());
+            CHECK(a.game_windows().back().substr(0, 5) == "tool_");
+            click(a, {300, 200}, ui::Button::right);
+            a.frame(0);
+            CHECK_FALSE(a.modal_open());
+        }
     }
     // Bericht (G5): the five windows 73-77; other clicks do nothing, a right click (Esc) closes them.
     a.press(app::code::report);

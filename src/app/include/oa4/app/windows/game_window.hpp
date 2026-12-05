@@ -20,6 +20,7 @@
 
 #include "oa4/app/texts.hpp"
 #include "oa4/app/windows/vehicle_texts.hpp"
+#include "oa4/render/map_view.hpp"
 #include "oa4/sim/commands/command.hpp"
 #include "oa4/sim/commands/execute.hpp"
 #include "oa4/ui/desktop.hpp"
@@ -93,6 +94,18 @@ public:
     // Read-only transport state (vehicles) of the running game; null without a game or its transport model.
     // The default asks session().
     [[nodiscard]] virtual const sim::transport::Network* network();
+
+    // Map tools (ui.md 16.1, package G2a); the defaults are a context without a map view.
+    // The result a command would have now, computed on a copy (the tool's price preview); nothing changes.
+    [[nodiscard]] virtual sim::cmd::Result check(const sim::cmd::Command& /*command*/) {
+        return sim::cmd::Result{.reason = sim::cmd::Reason::unavailable};
+    }
+    // Camera, origin and clip of map window 0 as drawn now (picking the cell under the mouse); nullopt off the map
+    // screen.
+    [[nodiscard]] virtual std::optional<render::MapViewport> map_viewport() { return std::nullopt; }
+    // Draws the map picture again at once, only inside `clip` (a tool session repaints the cells it changed while its
+    // window stays open over the left part of the view).
+    virtual void paint_map(render::Rect /*clip*/) {}
 };
 
 enum class Step : std::uint8_t { keep, close };
@@ -134,6 +147,8 @@ public:
     virtual Step on_resume(WindowContext& ctx);
     // The map screen was drawn as a whole (panels included): a window on the panels draws itself again.
     virtual void on_screen_redraw(WindowContext& ctx);
+    // Called before every poll of the topmost modal window (map tools follow the mouse without an event, ui.md 16.3).
+    virtual void on_poll(WindowContext& ctx);
     // Restores what open() drew. Default: closes the A4.FMT windows drawn with draw_fmt in reverse order.
     virtual void close(WindowContext& ctx);
 

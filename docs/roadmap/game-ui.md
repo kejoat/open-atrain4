@@ -85,6 +85,12 @@ for it in its report instead of editing it.
    spec (`ui/number_print.hpp`).
 6. Remake-only strings live in the window's file (de + en); tests go to `tests/app/windows/<name>_test.cpp` (globbed).
    The registry test (`tests/app/windows/window_framework_test.cpp`) checks that every entry still opens and closes.
+7. **Map tools** (G2a): derive from `tools::MapToolWindow` (`src/app/src/tools/tool_session.hpp`). It draws window
+   k + 30 at (16, 16), adds the map view (right of the window) as event 0xA0 in held mode, hands the tool the
+   screen cell (x, ys) under the mouse (`on_cursor`, `on_press`, `on_release`), handles the mode buttons 0x3E8 /
+   0x3E9, and offers `show_outline`, `mark_buttons` (the green marks of `1822:1362`), `show_price` and `build` (issue
+   + the original's message + map repaint). Framework hooks it uses: `GameWindow::on_poll`,
+   `WindowContext::check`, `map_viewport`, `paint_map`.
 
 ## Packages
 

@@ -1,9 +1,332 @@
-// The tool session (tool_session 2142:000a, ui.md 16.1): window k + 30 at (16, 16), the session loop, map
-// cursor, Esc / right click end. Package G2a. Until then every tool shows the stub message.
+// The tool session (tool_session 2142:000a, ui.md 16.1-16.3), shared by the map tools: see tool_session.hpp.
+#include "tool_session.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cstdlib>
+#include <exception>
+#include <limits>
+
 #include "../windows/factories.hpp"
+#include "oa4/core/log.hpp"
+#include "oa4/render/picking.hpp"
+#include "oa4/ui/desktop.hpp"
+#include "oa4/ui/fmt_window.hpp"
+#include "oa4/ui/number_print.hpp"
+#include "oa4/world/map_data.hpp"
+
+namespace oa4::app::tools {
+namespace {
+
+// Neighbour tables DX (DS:0x02A2, even rows then odd rows) and DY (DS:0x02C6), transport.md 3.2.
+constexpr std::array<std::array<std::int32_t, 8>, 2> kDx{{{0, -1, -1, -1, 0, 0, 1, 0}, {0, 0, -1, 0, 0, 1, 1, 1}}};
+constexpr std::array<std::int32_t, 8> kDy{-2, -1, 0, 1, 2, 1, 0, -1};
+
+// Button marks of 1822:1362.
+constexpr std::uint8_t kGrey = ui::colour::grey;  // 0x0B
+constexpr std::uint8_t kGreen = 0xCB;
+constexpr std::uint8_t kBlack = ui::colour::black;  // 0xBB
+constexpr std::uint8_t kWhite = ui::colour::white;  // 0xBF
+
+constexpr std::int32_t kPriceX = 0x6C;  // 454e:22f8: last cell of the price field
+// Hypothesis: the field's cells start 2 rows below the box (the placement tool's price in the capture of window 31
+// has its digits 4 rows below the box top, the number font's glyphs start 2 rows down).
+constexpr std::int32_t kPriceDy = 2;
+constexpr std::uint8_t kOutlineXor = 0xFF;  // ui.md 16.3: XOR outline; the exact pixels of 1e54:0818 are open
+
+// Cell centre on one level plane (32 x 16 diamonds, odd rows shifted by half a cell).
+std::pair<std::int64_t, std::int64_t> plane_xy(ScreenCell c) noexcept {
+    return {static_cast<std::int64_t>(c.x) * 32 + (c.ys & 1) * 16, static_cast<std::int64_t>(c.ys) * 8};
+}
+
+// The flat picking plane: only the size of the MH layer is read when a working level is given.
+const std::vector<std::uint8_t>& flat_heights() {
+    static const std::vector<std::uint8_t> mh(static_cast<std::size_t>(world::kMapCells), 0);
+    return mh;
+}
+
+// The map cells at level 3 stand for the screen cells: map cell (x, ys + 6) at level 3 lies where screen cell
+// (x, ys) is drawn.
+constexpr std::int32_t kPlaneLevel = 3;
+
+void line_points(render::Point a, render::Point b, std::vector<render::Point>& out) {
+    std::int32_t x = a.x;
+    std::int32_t y = a.y;
+    const std::int32_t dx = std::abs(b.x - a.x);
+    const std::int32_t dy = -std::abs(b.y - a.y);
+    const std::int32_t sx = a.x < b.x ? 1 : -1;
+    const std::int32_t sy = a.y < b.y ? 1 : -1;
+    std::int32_t err = dx + dy;
+    for (;;) {
+        out.push_back({x, y});
+        if (x == b.x && y == b.y) {
+            return;
+        }
+        const std::int32_t e2 = 2 * err;
+        if (e2 >= dy) {
+            err += dy;
+            x += sx;
+        }
+        if (e2 <= dx) {
+            err += dx;
+            y += sy;
+        }
+    }
+}
+
+}  // namespace
+
+ScreenCell step(ScreenCell c, int d, int n) noexcept {
+    const int dir = ((d % 8) + 8) % 8;
+    for (int k = 0; k < n; ++k) {
+        c.x += kDx[static_cast<std::size_t>(c.ys & 1)][static_cast<std::size_t>(dir)];
+        c.ys += kDy[static_cast<std::size_t>(dir)];
+    }
+    return c;
+}
+
+DragLine drag_line(ScreenCell start, ScreenCell target, bool axis_only) noexcept {
+    DragLine best{};
+    if (start == target) {
+        return best;
+    }
+    const auto [tx, ty] = plane_xy(target);
+    std::int64_t best_dist = std::numeric_limits<std::int64_t>::max();
+    for (int d = 0; d < 8; ++d) {
+        if (axis_only && d % 2 == 0) {
+            continue;
+        }
+        ScreenCell c = start;
+        for (int k = 1; k <= 127; ++k) {
+            c = step(c, d);
+            if (c.x < 0 || c.x > 127 || c.ys + 2 * kPlaneLevel < 0 || c.ys + 2 * kPlaneLevel > 127) {
+                break;
+            }
+            const auto [cx, cy] = plane_xy(c);
+            const std::int64_t dist = (cx - tx) * (cx - tx) + (cy - ty) * (cy - ty);
+            if (dist < best_dist) {
+                best_dist = dist;
+                best = {.dir = d, .steps = k};
+            }
+        }
+    }
+    return best;
+}
+
+std::uint8_t& tool_mode(int k) noexcept {
+    static std::array<std::uint8_t, kToolCount> modes{};  // DS:0x1002 + k, 0 = build at the start
+    return modes[static_cast<std::size_t>(std::clamp(k, 0, kToolCount - 1))];
+}
+
+MapToolWindow::MapToolWindow(const WindowEntry& entry) noexcept
+    : tool_(static_cast<int>(entry.event) - 0x100), window_id_(static_cast<std::uint32_t>(entry.fmt_id)) {}
+
+Step MapToolWindow::open(WindowContext& ctx) {
+    OA4_LOG_SCOPE("MapToolWindow::open", "tool={} window={}", tool_, window_id_);
+    // Window k + 30 at (16, 16) with absolute hit boxes (16.1 step 3): the hit offset stays (0, 0).
+    try {
+        window_rect_ = draw_fmt(ctx, window_id_, kToolWindowAt).rect;
+    } catch (const std::exception& e) {
+        OA4_LOG_ERROR("app", "tool {}: A4.FMT window {} not drawn ({}); tool not opened", tool_, window_id_, e.what());
+        return Step::close;
+    }
+    if (const std::optional<render::MapViewport> view = ctx.map_viewport()) {
+        const render::Rect clip = map_clip(ctx);
+        if (!clip.empty()) {
+            add_hit_table(
+                {ui::make_box(ui::kHitAbsolute, kMapEvent, clip.x, clip.y, clip.x + clip.w - 1, clip.y + clip.h - 1),
+                 ui::HitEntry{}});
+        }
+    } else {
+        OA4_LOG_WARN("app", "tool {}: no map view; only the window's buttons work", tool_);
+    }
+    draw_state(ctx);
+    cursor_ = cell_at(ctx, ctx.desktop().input().position());
+    on_cursor(ctx, cursor_);
+    return Step::keep;
+}
+
+Step MapToolWindow::on_event(WindowContext& ctx, std::uint16_t code) {
+    if (code == kMapEvent) {
+        if (pressed_) {
+            return Step::keep;  // held mode repeats the event while the button is down
+        }
+        pressed_ = true;
+        const std::optional<ScreenCell> cell = cell_at(ctx, ctx.desktop().input().position());
+        if (cell) {
+            OA4_LOG_DEBUG("app", "tool {}: press at screen cell ({}, {})", tool_, cell->x, cell->ys);
+            on_press(ctx, *cell);
+        }
+        return Step::keep;
+    }
+    if (pressed_ || button_held_) {
+        return Step::keep;  // held mode: one action per press
+    }
+    button_held_ = ctx.desktop().input().left_down();
+    if (code == kBuildButton || code == kRemoveButton) {
+        tool_mode(tool_) = code == kRemoveButton ? 1 : 0;
+        OA4_LOG_DEBUG("app", "tool {}: mode {}", tool_, tool_mode(tool_));
+        on_mode(ctx);
+        draw_state(ctx);
+        return Step::keep;
+    }
+    on_button(ctx, code);
+    return Step::keep;
+}
+
+void MapToolWindow::on_poll(WindowContext& ctx) {
+    const ui::InputRouter& in = ctx.desktop().input();
+    const std::optional<ScreenCell> cell = cell_at(ctx, in.position());
+    if (cell != cursor_) {
+        cursor_ = cell;
+        on_cursor(ctx, cell);
+    }
+    if (button_held_ && !in.left_down() && !in.left_pressed_pending()) {
+        button_held_ = false;
+    }
+    if (pressed_ && !in.left_down() && !in.left_pressed_pending()) {
+        pressed_ = false;
+        on_release(ctx, cell);
+    }
+}
+
+void MapToolWindow::close(WindowContext& ctx) {
+    hide_outline(ctx);
+    close_fmt_windows(ctx);
+}
+
+std::int32_t MapToolWindow::view_level(WindowContext& ctx) const {
+    const std::optional<render::MapViewport> view = ctx.map_viewport();
+    return view ? view->deepest_level : 15;
+}
+
+render::Rect MapToolWindow::map_clip(WindowContext& ctx) const {
+    const std::optional<render::MapViewport> view = ctx.map_viewport();
+    if (!view) {
+        return {};
+    }
+    // The original recomputes the view bounds with the window's right edge as the left one (16.1 step 1): the map
+    // part under the tool window is neither picked nor drawn.
+    const render::Rect v = view->redraw;
+    const std::int32_t left = std::max(v.x, window_rect_.x + window_rect_.w);
+    return {left, v.y, v.x + v.w - left, v.h};
+}
+
+std::optional<ScreenCell> MapToolWindow::cell_at(WindowContext& ctx, render::Point p) const {
+    const std::optional<render::MapViewport> view = ctx.map_viewport();
+    if (!view || !map_clip(ctx).contains(p)) {
+        return std::nullopt;
+    }
+    const std::optional<render::Pick> pick = render::pick_cell(*view, flat_heights(), p, kPlaneLevel);
+    if (!pick) {
+        return std::nullopt;
+    }
+    return ScreenCell{.x = pick->cell.x, .ys = pick->cell.y - 2 * kPlaneLevel};
+}
+
+void MapToolWindow::xor_outline(WindowContext& ctx) {
+    render::Framebuffer8& fb = ctx.desktop().canvas().framebuffer();
+    for (const render::Point p : outline_) {
+        fb.put(p, static_cast<std::uint8_t>(fb.at(p) ^ kOutlineXor));
+    }
+}
+
+void MapToolWindow::show_outline(WindowContext& ctx, const std::vector<ScreenCell>& cells) {
+    if (outline_.empty() && cells.empty()) {
+        return;
+    }
+    const ui::CursorPause pause(ctx.desktop());
+    xor_outline(ctx);  // erase the old one (XOR twice restores the pixels)
+    outline_.clear();
+    const std::optional<render::MapViewport> view = ctx.map_viewport();
+    if (!view || cells.empty()) {
+        return;
+    }
+    const render::Rect clip = map_clip(ctx);
+    std::vector<render::Point> points;
+    for (const ScreenCell c : cells) {
+        const render::Diamond d =
+            render::cell_diamond(*view, flat_heights(), {c.x, c.ys + 2 * kPlaneLevel}, kPlaneLevel);
+        const auto& [top, left, right, bottom] = d.corner;
+        // The right and bottom corners are one past the diamond's last pixels.
+        const render::Point r{right.x - 1, right.y};
+        const render::Point b{bottom.x, bottom.y - 1};
+        line_points(left, top, points);
+        line_points(top, r, points);
+        line_points(r, b, points);
+        line_points(b, left, points);
+    }
+    std::erase_if(points, [&clip](render::Point p) { return !clip.contains(p); });
+    std::sort(points.begin(), points.end(),
+              [](render::Point a, render::Point b) { return a.y != b.y ? a.y < b.y : a.x < b.x; });
+    points.erase(std::unique(points.begin(), points.end()), points.end());
+    outline_ = std::move(points);
+    xor_outline(ctx);
+}
+
+void MapToolWindow::mark_buttons(WindowContext& ctx, std::uint16_t selected, std::size_t first, std::size_t last) {
+    if (hit_tables().empty()) {
+        return;
+    }
+    const ui::HitTable& table = hit_tables().front();
+    ui::Desktop& desk = ctx.desktop();
+    const ui::CursorPause pause(desk);
+    const bool hovered = desk.hover().suspend(desk.canvas());
+    render::Framebuffer8& fb = desk.canvas().framebuffer();
+    const auto replace = [&fb](const ui::HitEntry& e, std::uint8_t from, std::uint8_t to) {
+        for (std::int32_t y = std::max(e.y1, 0); y <= e.y2 && y < fb.height(); ++y) {
+            for (std::int32_t x = std::max(e.x1, 0); x <= e.x2 && x < fb.width(); ++x) {
+                if (fb.at({x, y}) == from) {
+                    fb.put({x, y}, to);
+                }
+            }
+        }
+    };
+    for (std::size_t i = first; i <= last && i < table.size(); ++i) {
+        const ui::HitEntry& e = table[i];
+        if (e.kind != ui::kHitAbsolute && e.kind != ui::kHitOffset) {
+            continue;
+        }
+        const bool on = e.id == selected;
+        replace(e, on ? kGrey : kGreen, on ? kGreen : kGrey);
+        replace(e, on ? kBlack : kWhite, on ? kWhite : kBlack);
+    }
+    desk.hover().resume(desk.canvas(), hovered);
+}
+
+void MapToolWindow::show_price(WindowContext& ctx, std::int32_t value, std::int32_t width) {
+    const formats::BitmapFont* font = ctx.desktop().resources().fonts.asc16l;
+    if (font == nullptr || price_box_y_ < 0) {
+        return;
+    }
+    const ui::CursorPause pause(ctx.desktop());
+    ui::draw_number(ctx.desktop().canvas(), *font, value, kPriceX, kToolWindowAt.y + price_box_y_ + kPriceDy, width,
+                    ui::number_format::box);
+}
+
+sim::cmd::Result MapToolWindow::build(WindowContext& ctx, const sim::cmd::Command& command) {
+    const sim::cmd::Result r = ctx.issue(command);
+    OA4_LOG_INFO("app", "tool {}: {} -> {} (amount {}, code {})", tool_, sim::cmd::to_string(command),
+                 sim::cmd::reason_name(r.reason), r.amount, r.code);
+    if (r.message_a != 0 || r.message_b != 0) {
+        // Refusals and the messages of a drag (a full AP / PB table) in the original's show_message(a, b).
+        ctx.message(r.message_a, r.message_b);
+    } else if (!r.ok()) {
+        OA4_LOG_WARN("app", "tool {}: {} refused ({}) without a message of the original", tool_,
+                     sim::cmd::name(command), sim::cmd::reason_name(r.reason));
+    }
+    if (r.ok()) {
+        hide_outline(ctx);  // the tool draws its outline again on the new picture
+        ctx.paint_map(map_clip(ctx));
+    }
+    return r;
+}
+
+}  // namespace oa4::app::tools
 
 namespace oa4::app::factory {
 
+// Tools without an implementation of their own yet keep the stub (G2b, G2c, G3 replace their factories).
 std::unique_ptr<GameWindow> tool_session(const WindowEntry& entry) {
     return make_stub_window(entry);
 }

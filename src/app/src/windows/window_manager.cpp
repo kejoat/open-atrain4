@@ -113,6 +113,7 @@ void WindowManager::update(WindowContext& ctx) {
         return;
     }
     GameWindow* window = open_[top - 1].window.get();
+    window->on_poll(ctx);
     std::vector<const ui::HitTable*> tables;
     for (const ui::HitTable& t : window->hit_tables()) {
         tables.push_back(&t);

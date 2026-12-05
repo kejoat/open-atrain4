@@ -1060,7 +1060,20 @@ During a map tool the cursor is a **footprint outline** on the map, drawn by `to
 
 A drag tool keeps the start cell while the button is held and the handler extends the line (transport.md 3.8.2). The
 tool window's `E` box shows the price; the station tool's status line shows its validation code (transport.md 3.8.4b).
-Open: the exact XOR outline of `1e54:0818` and the status texts per code.
+**Window hook of the track tools** `454e:21c2` *(code)*: `5c31:D77E` = mode byte, `5c31:DE6A` = the slope variant
+(tools 0 / 5), then the button marks `1822:1362(id, 0, 0, table, first, last)` over the entries first…last of the
+tool's hit table: the entry with that id gets 0x0B → 0xCB (grey → green) and 0xBB → 0xBF (text black → white), every
+other one the reverse (2965:3918 replaces one colour inside the box). Marked: the mode buttons (entries 0–1, id 0x3E8 +
+mode), the tunnel / bridge icons (entries 2–3, 0x3EA + `DS:0x107E` / `0x1080`), the rail / road icons (entries 2–6,
+0x3EA + variant). So the selected `I` picture shows its grey ground green, as in the capture of the GLEIS window. Then
+`454e:22f8(…, 1)`: for a straight variant this prints nothing (the price field stays empty until a preview), for a
+slope variant the slope price of the level stored by the last preview (`DS:0x4BCC`). The price is printed by
+`number_print` in the white-box form with its last cell at x 0x6C (108), y from the word table `DS:0x101E + 2k`
+(filled at run time), 11 cells for drags, 10 for slopes.
+
+Remake (G2a): the outline is XOR 0xFF over the diamond edges of the screen cells (hypothesis for the pixels); the drag
+outline and the slope footprint are shown, a straight variant shows no cursor before the press (capture tools/01).
+Open: the exact XOR outline of `1e54:0818`, the y table `DS:0x101E`, and the status texts per code.
 
 ### 16.4 Vehicle tools (1, 2, 6, 7) and schedules (4, 9) *(code; data: transport.md 6.1, 6.2, 4.6)*
 

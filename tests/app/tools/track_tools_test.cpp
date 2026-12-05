@@ -1,0 +1,396 @@
+// Package G2a: the tool session and the track tools (ui.md 16.1-16.3, transport.md 3.8.2-3.8.3) on synthetic data.
+// Pixel tests of the tool windows at Classic 640 x 480 (positions and colours of the capture of window 30: the
+// selected mode button and variant icon green, the others grey, the price field at x 108), and the behaviour: a drag on
+// the map issues the same track_drag command the sim's own tests use and builds the same layers as that command run
+// directly; refusals show the original's message; Esc / right click end the session.
+#include <array>
+#include <catch2/catch_test_macros.hpp>
+#include <memory>
+#include <string>
+#include <variant>
+#include <vector>
+
+#include "../../../src/app/src/tools/tool_session.hpp"
+#include "../../sim/build_test_util.hpp"
+#include "../../ui/ui_test_support.hpp"
+#include "oa4/app/windows/registry.hpp"
+#include "oa4/app/windows/window_manager.hpp"
+#include "oa4/render/camera.hpp"
+#include "oa4/render/picking.hpp"
+#include "oa4/world/map_data.hpp"
+
+namespace {
+
+using namespace oa4;
+using namespace oa4::ui::test;
+namespace cmd = sim::cmd;
+
+constexpr std::uint8_t kMapFill = 0x33;
+constexpr std::uint8_t kGrey = 0x0B;
+constexpr std::uint8_t kGreen = 0xCB;
+constexpr std::uint8_t kWhite = 0xBF;
+constexpr std::uint8_t kInk = 0x0A;
+const render::Rect kView{32, 16, 448, 432};  // the Classic map view
+
+// The records of the track tool windows (layout of the German A4.FMT; the I pictures' tile lists left out).
+std::vector<formats::FmtRecord> track_window(std::int32_t buttons_y, const std::string& title,
+                                             const std::vector<std::vector<std::int32_t>>& icons) {
+    std::vector<formats::FmtRecord> r{rec('C', {6, buttons_y, 99, 20}, "VERLEGEN"),
+                                      rec('C', {6, buttons_y + 20, 99, 20}, "ENTFERNEN"),
+                                      rec('D', {6, buttons_y + 40, 99, 20}, ""), rec('D', {6, 9, 99, 20}, title)};
+    for (const auto& i : icons) {
+        r.push_back(rec('I', i));
+    }
+    return r;
+}
+
+formats::A4Fmt tool_fmt() {
+    return make_fmt(
+        100, {win(30, 112, 372,
+                  track_window(302, "GLEIS",
+                               {{6, 32, 99, 48, 532, 112, 4},
+                                {6, 82, 99, 60, 533, 8, 4},
+                                {6, 144, 99, 44, 534, 108, 104},
+                                {6, 190, 99, 44, 535, 8, 0},
+                                {6, 236, 99, 60, 536, 108, 4}})),
+              win(35, 112, 372, track_window(302, "FAHRBAHN", {{6, 32, 99, 48, 537, 112, 4}})),
+              win(50, 112, 228,
+                  track_window(158, "TUNNEL", {{6, 32, 99, 56, 557, 120, 106}, {6, 90, 99, 56, 558, 120, 106}})),
+              win(51, 112, 228, track_window(158, "BRUECKE", {{6, 32, 99, 56, 542, 0, 4}, {6, 90, 99, 56, 543, 0, 4}})),
+              win(54, 112, 180, track_window(110, "S-BAHN", {{6, 32, 99, 64, 544, 4, 12}}))});
+}
+
+class ToolContext final : public app::WindowContext {
+public:
+    ToolContext()
+        : l16(make_font(16, "", "0123456789,")), f8(make_font(8, "")), fmt(tool_fmt()), fb({640, 480}, kMapFill) {
+        ui::UiResources res{.fmt = &fmt, .fonts = {&l16, &l16, &f8, &f8}};
+        desk = std::make_unique<ui::Desktop>(fb, res, test_cursor());
+        desk->hide_cursor();
+        world.state.cash = 100'000'000;
+    }
+
+    ui::Desktop& desktop() override { return *desk; }
+    app::GameSession* session() override { return nullptr; }
+    [[nodiscard]] app::Language language() const override { return app::Language::de; }
+    [[nodiscard]] int satellite_stage() const override { return 3; }
+    cmd::Result issue(const cmd::Command& c) override {
+        issued.push_back(c);
+        return cmd::apply(c, target());
+    }
+    cmd::Result check(const cmd::Command& c) override {
+        ++checks;
+        return cmd::validate(c, target());
+    }
+    void message(int speaker, int dialog) override {
+        messages.push_back(std::to_string(speaker) + "/" + std::to_string(dialog));
+    }
+    void own_message(const std::string& text) override { messages.push_back(text); }
+    bool open_window(std::string_view /*name*/) override { return false; }
+    void open_legacy(app::LegacyWindow /*w*/) override {}
+    void redraw_map() override { ++map_redraws; }
+    void view_bounds_changed() override {}
+    void play_sound(std::string_view /*clip*/) override {}
+    void set_palette(std::optional<app::PaletteChoice> /*palette*/) override {}
+    std::optional<render::MapViewport> map_viewport() override {
+        return render::make_viewport(render::Camera{.cell_x = 30, .cell_y = 20}, kView);
+    }
+    void paint_map(render::Rect clip) override { paints.push_back(clip); }
+
+    cmd::Target target() {
+        return {
+            .state = &world.state, .rules = &world.rules, .net = &world.net, .city = &world.c, .controls = &controls};
+    }
+
+    void run() {
+        for (int i = 0; i < 3; ++i) {
+            manager.update(*this);
+        }
+    }
+    void move(render::Point p) {
+        desk->input().mouse_move(p);
+        run();
+    }
+    void press(render::Point p, ui::Button b = ui::Button::left) {
+        desk->input().mouse_move(p);
+        desk->input().mouse_button(b, true);
+        run();
+    }
+    void release(ui::Button b = ui::Button::left) {
+        desk->input().mouse_button(b, false);
+        run();
+    }
+    void click(render::Point p, ui::Button b = ui::Button::left) {
+        press(p, b);
+        release(b);
+    }
+    bool open(std::string_view name) {
+        const app::WindowEntry* e = app::find_window(name);
+        REQUIRE(e != nullptr);
+        return manager.open(*this, *e);
+    }
+    [[nodiscard]] std::uint8_t at(std::int32_t x, std::int32_t y) const { return fb.at({x, y}); }
+
+    formats::BitmapFont l16;
+    formats::BitmapFont f8;
+    formats::A4Fmt fmt;
+    render::Framebuffer8 fb;
+    std::unique_ptr<ui::Desktop> desk;
+    sim::test::BuildWorld world;
+    cmd::Controls controls;
+    app::WindowManager manager;
+    std::vector<cmd::Command> issued;
+    std::vector<std::string> messages;
+    std::vector<render::Rect> paints;
+    int checks = 0;
+    int map_redraws = 0;
+};
+
+}  // namespace
+
+namespace {
+
+// The screen point of map cell `cell` at the ground level (the middle of its diamond).
+render::Point cell_point(sim::transport::Cell cell) {
+    static const std::vector<std::uint8_t> mh(static_cast<std::size_t>(world::kMapCells), 0);
+    const render::MapViewport view = render::make_viewport(render::Camera{.cell_x = 30, .cell_y = 20}, kView);
+    const render::Diamond d = render::cell_diamond(view, mh, {cell.x, cell.y}, 3);
+    const render::Point p{d.corner[0].x, (d.corner[0].y + d.corner[3].y) / 2};
+    REQUIRE(p.x >= 128);  // right of the tool window, inside the view
+    REQUIRE(p.x < kView.x + kView.w);
+    REQUIRE(p.y >= kView.y);
+    REQUIRE(p.y < kView.y + kView.h);
+    return p;
+}
+
+// Window 30 at (16, 16): the boxes of the capture (VERLEGEN 22..120 x 318..337, ENTFERNEN below, icons from y 48).
+const render::Point kBuild{16 + 6 + 50, 16 + 302 + 10};
+const render::Point kRemove{16 + 6 + 50, 16 + 322 + 10};
+render::Point icon(int i) {
+    constexpr std::array<std::int32_t, 5> kY{32, 82, 144, 190, 236};
+    return {16 + 6 + 50, 16 + kY[static_cast<std::size_t>(i)] + 20};
+}
+
+// Every pixel of the map part right of the tool window still has the map's colour (no outline left behind).
+bool map_clean(const ToolContext& ctx) {
+    for (std::int32_t y = kView.y; y < kView.y + kView.h; ++y) {
+        for (std::int32_t x = 128; x < kView.x + kView.w; ++x) {
+            if (ctx.at(x, y) != kMapFill) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+int map_changed(const ToolContext& ctx) {
+    int n = 0;
+    for (std::int32_t y = kView.y; y < kView.y + kView.h; ++y) {
+        for (std::int32_t x = 128; x < kView.x + kView.w; ++x) {
+            n += ctx.at(x, y) != kMapFill ? 1 : 0;
+        }
+    }
+    return n;
+}
+
+// A fresh session of `name` in build mode with the first variant (mode and variants live for the run, like the
+// original's DGROUP bytes).
+void open_fresh(ToolContext& ctx, std::string_view name) {
+    REQUIRE(ctx.open(name));
+    ctx.click(kBuild);
+    ctx.click(icon(0));
+    ctx.move({300, 40});
+}
+
+}  // namespace
+
+TEST_CASE("tool session: window 30 at (16, 16) with the marks of the capture", "[app][tools][g2a]") {
+    ToolContext ctx;
+    open_fresh(ctx, "tool_rail");
+    REQUIRE(ctx.manager.names() == std::vector<std::string_view>{"tool_rail"});
+    // Frame and title box of the window (16..127 x 16..387).
+    CHECK(ctx.at(16 + 6 + 2, 16 + 9 + 2) == kWhite);
+    // VERLEGEN green, ENTFERNEN grey; the first icon (flat track) green, the others grey (capture tools/01).
+    CHECK(ctx.at(kBuild.x - 40, kBuild.y) == kGreen);
+    CHECK(ctx.at(kRemove.x - 40, kRemove.y) == kGrey);
+    CHECK(ctx.at(icon(0).x, icon(0).y) == kGreen);
+    for (int i = 1; i < 5; ++i) {
+        CHECK(ctx.at(icon(i).x, icon(i).y) == kGrey);
+    }
+    // No price before the first preview and no cursor on the map (straight variant).
+    CHECK(ctx.at(110, 16 + 342 + 8) == kWhite);
+    CHECK(map_clean(ctx));
+
+    ctx.click(kRemove);
+    CHECK(ctx.at(kBuild.x - 40, kBuild.y) == kGrey);
+    CHECK(ctx.at(kRemove.x - 40, kRemove.y) == kGreen);
+    CHECK(app::tools::tool_mode(0) == 1);
+    ctx.click(kBuild);
+    CHECK(app::tools::tool_mode(0) == 0);
+    CHECK(ctx.issued.empty());
+}
+
+TEST_CASE("tool session: Esc and the right click end it", "[app][tools][g2a]") {
+    ToolContext ctx;
+    open_fresh(ctx, "tool_rail");
+    ctx.click(cell_point({40, 40}), ui::Button::right);
+    CHECK(ctx.manager.empty());
+    CHECK(ctx.map_redraws == 1);
+    CHECK(ctx.at(20, 20) == kMapFill);  // the window's background is back
+    CHECK(ctx.issued.empty());
+}
+
+TEST_CASE("track tools: a drag issues track_drag and builds what the command builds", "[app][tools][g2a]") {
+    ToolContext ctx;
+    open_fresh(ctx, "tool_rail");
+    const sim::transport::Cell start{40, 40};
+    const sim::transport::Cell end = ctx.world.step(start, 5, 4);
+    ctx.press(cell_point(start));
+    ctx.move(cell_point(ctx.world.step(start, 5, 2)));
+    // A drag in progress: the outline of the line on the map and the price of the preview.
+    CHECK(map_changed(ctx) > 0);
+    CHECK(ctx.checks > 0);
+    ctx.move(cell_point(end));
+    ctx.release();
+    REQUIRE(ctx.issued.size() == 1);
+    const auto* drag = std::get_if<cmd::TrackDrag>(&ctx.issued.front());
+    REQUIRE(drag != nullptr);
+    CHECK(cmd::to_string(*drag) ==
+          cmd::to_string(cmd::TrackDrag{
+              .tool = 0, .remove = 0, .x = 40, .ys = 34, .view_level = 15, .tunnel_level = 11, .dir = 5, .steps = 4}));
+    // The same command on an identical world gives the same layers and booking.
+    sim::test::BuildWorld direct;
+    direct.state.cash = 100'000'000;
+    cmd::Controls controls;
+    const cmd::Result r = cmd::apply(
+        *drag,
+        {.state = &direct.state, .rules = &direct.rules, .net = &direct.net, .city = &direct.c, .controls = &controls});
+    REQUIRE(r.ok());
+    CHECK(r.code == 5);
+    CHECK(ctx.world.snapshot() == direct.snapshot());
+    CHECK(ctx.world.piece(40, 40) == direct.piece(40, 40));
+    CHECK(ctx.world.piece(40, 40) != 0xFF);
+    // The map is repainted right of the window; the outline is gone, the price of the line stays.
+    REQUIRE(ctx.paints.size() == 1);
+    CHECK(ctx.paints.front().x == 128);
+    CHECK(map_clean(ctx));
+    bool ink = false;
+    for (std::int32_t x = 28; x < 116; ++x) {
+        ink = ink || ctx.at(x, 16 + 342 + 2 + 7) == kInk;
+    }
+    CHECK(ink);
+    CHECK(ctx.messages.empty());
+}
+
+TEST_CASE("track tools: a click starts the line, the next click ends it", "[app][tools][g2a]") {
+    ToolContext ctx;
+    open_fresh(ctx, "tool_road");
+    const sim::transport::Cell start{38, 50};
+    ctx.click(cell_point(start));
+    CHECK(ctx.issued.empty());
+    ctx.move(cell_point(ctx.world.step(start, 3, 3)));
+    ctx.click(cell_point(ctx.world.step(start, 3, 3)));
+    REQUIRE(ctx.issued.size() == 1);
+    const auto* drag = std::get_if<cmd::TrackDrag>(&ctx.issued.front());
+    REQUIRE(drag != nullptr);
+    CHECK(drag->tool == 1);  // road
+    CHECK(drag->dir == 3);
+    CHECK(drag->steps == 3);
+    CHECK(drag->x == 38);
+    CHECK(drag->ys == 44);
+}
+
+TEST_CASE("track tools: a refusal shows the original's message and changes nothing", "[app][tools][g2a]") {
+    ToolContext ctx;
+    open_fresh(ctx, "tool_rail");
+    ctx.click(kRemove);
+    const auto before = ctx.world.snapshot();
+    // Remove mode on a cell without track: start check (0x14, 0x28).
+    ctx.click(cell_point({38, 60}));
+    ctx.click(cell_point({38, 60}));
+    REQUIRE(ctx.issued.size() == 1);
+    CHECK(std::get<cmd::TrackDrag>(ctx.issued.front()).remove == 1);
+    CHECK(std::get<cmd::TrackDrag>(ctx.issued.front()).dir == -1);
+    CHECK(ctx.messages == std::vector<std::string>{"20/40"});
+    CHECK(ctx.world.snapshot() == before);
+    CHECK(ctx.paints.empty());
+    ctx.click(kBuild);
+}
+
+TEST_CASE("track tools: the slope variant builds one slope per click", "[app][tools][g2a]") {
+    ToolContext ctx;
+    open_fresh(ctx, "tool_rail");
+    ctx.click(icon(2));  // variant 2: rising in direction 3
+    CHECK(ctx.at(icon(2).x, icon(2).y) == kGreen);
+    CHECK(ctx.at(icon(0).x, icon(0).y) == kGrey);
+    // The slope price of the ground level in the price field (10 cells, last at x 108).
+    bool ink = false;
+    for (std::int32_t x = 36; x < 116; ++x) {
+        ink = ink || ctx.at(x, 16 + 342 + 2 + 7) == kInk;
+    }
+    CHECK(ink);
+    ctx.move(cell_point({38, 60}));
+    CHECK(map_changed(ctx) > 0);  // the 1 x 4 footprint
+    ctx.click(cell_point({38, 60}));
+    REQUIRE(ctx.issued.size() == 1);
+    const auto* slope = std::get_if<cmd::TrackSlope>(&ctx.issued.front());
+    REQUIRE(slope != nullptr);
+    CHECK(cmd::to_string(*slope) ==
+          cmd::to_string(cmd::TrackSlope{.road = 0, .variant = 2, .remove = 0, .x = 38, .ys = 54, .view_level = 15}));
+    ctx.click(icon(0));
+}
+
+TEST_CASE("track tools: the tunnel above ground is refused with (0x14, 0x39)", "[app][tools][g2a]") {
+    ToolContext ctx;
+    REQUIRE(ctx.open("tool_tunnel"));
+    ctx.click(kBuild);
+    const render::Point a = cell_point({40, 40});
+    const render::Point b = cell_point(ctx.world.step({40, 40}, 5, 3));
+    ctx.press(a);
+    ctx.move(b);
+    ctx.release();
+    CHECK(ctx.issued.empty());
+    CHECK(ctx.messages == std::vector<std::string>{"20/57"});
+}
+
+TEST_CASE("track tools: windows of the bridge and monorail tools and their commands", "[app][tools][g2a]") {
+    ToolContext ctx;
+    REQUIRE(ctx.open("tool_bridge"));
+    ctx.click({16 + 6 + 50, 16 + 158 + 10});  // BAUEN
+    ctx.click({16 + 6 + 50, 16 + 90 + 28});   // road bridge
+    CHECK(ctx.at(16 + 6 + 50, 16 + 90 + 28) == kGreen);
+    CHECK(ctx.at(16 + 6 + 50, 16 + 32 + 28) == kGrey);
+    ctx.press(cell_point({40, 40}));
+    ctx.move(cell_point(ctx.world.step({40, 40}, 7, 2)));
+    ctx.release();
+    REQUIRE(ctx.issued.size() == 1);
+    CHECK(std::get<cmd::TrackDrag>(ctx.issued.front()).tool == 5);
+    ctx.click({16 + 6 + 50, 16 + 32 + 28});  // back to the rail bridge
+    ctx.click(cell_point({40, 40}), ui::Button::right);
+    CHECK(ctx.manager.empty());
+
+    REQUIRE(ctx.open("tool_monorail"));
+    ctx.click({16 + 6 + 50, 16 + 110 + 10});
+    CHECK(ctx.at(16 + 6 + 20, 16 + 110 + 10) == kGreen);
+    ctx.press(cell_point({40, 40}));
+    ctx.move(cell_point(ctx.world.step({40, 40}, 6, 2)));
+    ctx.release();
+    REQUIRE(ctx.issued.size() == 2);
+    CHECK(std::get<cmd::TrackDrag>(ctx.issued.back()).tool == 6);
+    CHECK(std::get<cmd::TrackDrag>(ctx.issued.back()).dir == 6);  // the monorail drags diagonally too
+}
+
+TEST_CASE("track tools: drag line and neighbours", "[app][tools][g2a]") {
+    using app::tools::ScreenCell;
+    const ScreenCell s{40, 34};
+    CHECK(app::tools::step(s, 5) == ScreenCell{40, 35});
+    CHECK(app::tools::step(ScreenCell{40, 35}, 5) == ScreenCell{41, 36});
+    CHECK(app::tools::step(s, 0, 2) == ScreenCell{40, 30});
+    const app::tools::DragLine l = app::tools::drag_line(s, app::tools::step(s, 7, 6), false);
+    CHECK(l.dir == 7);
+    CHECK(l.steps == 6);
+    CHECK(app::tools::drag_line(s, s, false).dir == -1);
+    // Road: only the axis directions; a target due east (direction 6) snaps to 5 or 7.
+    const app::tools::DragLine r = app::tools::drag_line(s, app::tools::step(s, 6, 4), true);
+    CHECK(r.dir % 2 == 1);
+}

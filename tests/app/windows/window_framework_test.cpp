@@ -191,6 +191,8 @@ TEST_CASE("window registry: every entry opens and closes (stub message, legacy w
                name == "pause_banner" || name == "disk_error" || name == "bmp_write_error" || name == "text_input" ||
                name == "bmp_export";
     };
+    const app::WindowEntry* track_tools = app::find_window("tool_rail");
+    REQUIRE(track_tools != nullptr);
     for (const app::WindowEntry& e : app::window_registry()) {
         INFO(e.name);
         if (e.make == left_panel->make) {
@@ -198,6 +200,9 @@ TEST_CASE("window registry: every entry opens and closes (stub message, legacy w
         }
         if (e.name == "bank") {
             continue;  // implemented (G9): needs a game; tests/app/windows/bank_test.cpp
+        }
+        if (e.make == track_tools->make) {
+            continue;  // G2a: real tool sessions (tests/app/tools/track_tools_test.cpp)
         }
         FakeContext ctx;
         app::WindowManager wm;
