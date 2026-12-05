@@ -287,6 +287,41 @@ TEST_CASE("map view: office tower storeys and roof", "[render][mapview]") {
     CHECK(done.cell().back() == sprite(4, 0x117, kCellX, level_y(4) + 3));
 }
 
+TEST_CASE("map view: office towers for every MA value", "[render][mapview][tower]") {
+    // Sweeps all 256 MA bytes of a tower at ground level 3 against the spec (maps.md "Office towers"): the ground
+    // sprite 0x0B, storey i at level 3 + i for n = (MA & 7) + 1 storeys, then the roof at level 3 + n: growing
+    // (built < target) the word 0x115 (0x100 when (x + y) % 9 == 2), finished with bit 3 the word 0x117 (0x116 when
+    // (x + y) % 11 == 6), else none. The test cell has (x + y) % 9 == 2 and % 11 != 6.
+    static_assert((kTestX + kTestY) % 9 == 2 && (kTestX + kTestY) % 11 != 6);
+    world::MapFiles f = make_files();
+    set_db(f, 3, 0x98);  // k = 2
+    const render::MapGraphics gfx = make_graphics();
+    const world::GameTables tables = make_tables();
+    for (unsigned ma = 0; ma < 256; ++ma) {
+        f.ma[kTestY * 128 + kTestX] = static_cast<std::uint8_t>(ma);
+        const Result r = draw(f, {}, gfx, tables);
+        const int n = static_cast<int>(ma & 7U) + 1;
+        const int hi = static_cast<int>((ma >> 4U) & 7U);
+        std::vector<std::pair<int, std::uint16_t>> want{{3, 0x0B}};
+        for (int i = 0; i < n; ++i) {
+            want.emplace_back(3 + i, static_cast<std::uint16_t>(0x100 + (i + 1)));
+        }
+        if (static_cast<int>(ma & 7U) < hi) {
+            want.emplace_back(3 + n, 0x100);
+        } else if ((ma & 8U) != 0) {
+            want.emplace_back(3 + n, 0x117);
+        }
+        std::vector<std::pair<int, std::uint16_t>> got;
+        for (const MapDrawCall& c : r.cell()) {
+            if (c.kind == MapDrawCall::Kind::sprite) {
+                got.emplace_back(c.level, c.id);
+            }
+        }
+        INFO("MA 0x" << std::hex << ma);
+        CHECK(got == want);
+    }
+}
+
 TEST_CASE("map view: track pieces, split kinds and vehicles", "[render][mapview]") {
     world::MapFiles f = make_files();
     const std::size_t i = kTestY * 128 + kTestX;

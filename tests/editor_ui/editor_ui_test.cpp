@@ -97,7 +97,7 @@ TEST_CASE("editor shortcuts: undo/redo, files, tool keys, view keys", "[editor_u
     CHECK(h->action == Action::select_tool);
     CHECK(h->tool == editor_ui::Tool::height);
     CHECK(editor_ui::shortcut({.key = 'S'})->tool == editor_ui::Tool::select);
-    CHECK_FALSE(editor_ui::shortcut({.key = 'T'}));  // tower tool: later package
+    CHECK(editor_ui::shortcut({.key = 'T'})->tool == editor_ui::Tool::tower);
     CHECK(editor_ui::shortcut({.key = 'R'})->tool == editor_ui::Tool::rail);
     CHECK(editor_ui::shortcut({.key = 'D'})->tool == editor_ui::Tool::demolish);
     // Every tool key is unique.
@@ -287,7 +287,7 @@ TEST_CASE("shell shortcuts change the view and the working level", "[editor_ui]"
     CHECK_FALSE(shell.working_level());
     shell.apply({.action = Action::select_tool, .tool = editor_ui::Tool::height});
     CHECK(shell.tool() == editor_ui::Tool::height);
-    shell.apply({.action = Action::select_tool, .tool = editor_ui::Tool::tower});  // not available yet
+    shell.apply({.action = Action::select_tool, .tool = editor_ui::Tool::vehicle});  // not available yet
     CHECK(shell.tool() == editor_ui::Tool::height);
     shell.apply({.action = Action::toggle_overlays});
     CHECK_FALSE(shell.overlays().enabled);

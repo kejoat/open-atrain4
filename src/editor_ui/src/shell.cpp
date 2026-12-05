@@ -436,6 +436,15 @@ bool EditorShell::transport_drag(render::Point start, render::Point end, bool re
     return run_tool_command(transport_.command(*doc_, tool_, start, end, transport_level(start), remove));
 }
 
+bool EditorShell::tower_click(render::Point cell, bool remove) {
+    if (!doc_ || tool_ != Tool::tower) {
+        return false;
+    }
+    const editor::Command c =
+        remove ? editor::Command{TowerTool::remove_command(cell)} : editor::Command{tower_.place_command(cell)};
+    return run_tool_command({.command = c, .label = remove ? "remove tower" : "place tower", .refusal = {}});
+}
+
 bool EditorShell::run_panel_command(const editor::Command& c, const std::string& label) {
     return run_tool_command({.command = c, .label = label, .refusal = {}});
 }
@@ -1008,6 +1017,21 @@ void EditorShell::ui_tools() {
             ImGui::TextWrapped("%s", t(Str::tool_height_hint));
             terrain_.ui_panel(lang_);
         }
+        if (tool_ == Tool::tower && renderer_) {
+            const render::Point at = cursor_.value_or(render::Point{10, 46});
+            const std::array<std::int32_t, 4> key{tower_.settings().sprite, tower_.ma(), at.x, at.y};
+            if (key != tower_key_) {
+                tower_key_ = key;
+                try {
+                    tower_parts_ = preview_tower(*renderer_, static_cast<std::uint8_t>(key[0]),
+                                                 static_cast<std::uint8_t>(key[1]), at.x, at.y);
+                } catch (const std::exception& e) {
+                    OA4_LOG_WARN("editor.ui", "tower preview failed: {}", e.what());
+                    tower_parts_.clear();
+                }
+            }
+            tower_.ui_panel(lang_, tower_parts_);
+        }
         if (is_transport_tool()) {
             if (const auto c = transport_.ui_panel(tool_, lang_, doc_.get())) {
                 run_panel_command(*c, std::string{editor::name(*c)});
@@ -1421,6 +1445,17 @@ void EditorShell::ui_map_input(const render::Presentation& where) {
                 catalogue_.pick(*doc_, cursor_->x, cursor_->y);
             } else {
                 demolish(*cursor_);
+            }
+        }
+        return;
+    }
+    if (tool_ == Tool::tower) {
+        if (cursor_) {
+            for (const auto& [button, remove] :
+                 {std::pair{ImGuiMouseButton_Left, false}, std::pair{ImGuiMouseButton_Right, true}}) {
+                if (ImGui::IsMouseClicked(button)) {
+                    tower_click(*cursor_, remove);
+                }
             }
         }
         return;
