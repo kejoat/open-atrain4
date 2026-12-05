@@ -34,8 +34,9 @@ std::optional<std::string> check_indexed(const DecodedPng& png, std::uint32_t wi
                                          const Palette& palette) {
     if (png.color_type != 3) {
         return std::format(
-            "greyscale PNG; pictures and sprites must be indexed (colour type 3) with the original's "
-            "palette");
+            "{} PNG; pictures and sprites at the original size must be indexed (colour type 3) with the original's "
+            "palette (true colour is for HD art below hd/<k>x/)",
+            png.true_colour() ? "true-colour" : "greyscale");
     }
     if (png.image.width != width || png.image.height != height) {
         return std::format("size {} x {}, the original is {} x {}", png.image.width, png.image.height, width, height);
@@ -91,13 +92,115 @@ void Replacements::reject(const ReplacementSource& source, std::string reason) {
     rejections_.push_back({.source = source, .reason = std::move(reason)});
 }
 
+std::string hd_picture_path(std::string_view file, std::int32_t scale) {
+    return std::format("hd/{}x/{}", scale, picture_replacement_path(file));
+}
+
+std::string hd_sprite_path(std::size_t sprite_id, std::int32_t scale) {
+    return std::format("hd/{}x/{}", scale, sprite_replacement_path(sprite_id));
+}
+
+std::optional<HdArtPath> parse_hd_art_path(std::string_view path) {
+    const std::string key = upper(path);
+    // HD/<k>X/PICTURES/<FILE>.PNG or HD/<k>X/SPRITES/T0<n>.X32/<i>.PNG
+    if (key.size() < 8 || !key.starts_with("HD/") || key[4] != 'X' || key[5] != '/' ||
+        key[3] < '0' + formats::kMinArtScale || key[3] > '0' + formats::kMaxArtScale || !key.ends_with(".PNG")) {
+        return std::nullopt;
+    }
+    HdArtPath out;
+    out.scale = key[3] - '0';
+    const std::string_view rest = std::string_view(key).substr(6, key.size() - 6 - 4);  // without ".PNG"
+    if (rest.starts_with("PICTURES/")) {
+        const std::string_view file = rest.substr(9);
+        if (file.empty() || file.find('/') != std::string_view::npos) {
+            return std::nullopt;
+        }
+        out.kind = HdArtPath::Kind::picture;
+        out.file = std::string(file);
+        return out;
+    }
+    // SPRITES/T0n.X32/i
+    if (rest.size() < 17 || !rest.starts_with("SPRITES/T0") || rest.substr(11, 5) != ".X32/") {
+        return std::nullopt;
+    }
+    const int sheet = rest[10] - '0';
+    const std::string_view number = rest.substr(16);
+    if (sheet < 1 || sheet > static_cast<int>(formats::kSpriteCount / formats::kSpritesPerSheet) || number.empty() ||
+        number.size() > 2 || !std::ranges::all_of(number, [](char c) { return c >= '0' && c <= '9'; }) ||
+        (number.size() == 2 && number[0] == '0')) {
+        return std::nullopt;
+    }
+    std::size_t index = 0;
+    for (const char c : number) {
+        index = index * 10 + static_cast<std::size_t>(c - '0');
+    }
+    if (index >= formats::kSpritesPerSheet) {
+        return std::nullopt;
+    }
+    out.kind = HdArtPath::Kind::sprite;
+    out.sprite_id = static_cast<std::size_t>(sheet - 1) * formats::kSpritesPerSheet + index;
+    return out;
+}
+
+std::optional<std::string> check_hd_png(const DecodedPng& png, std::int32_t scale, bool sprite) {
+    if (png.color_type != 3 && !png.true_colour()) {
+        return std::string{
+            "greyscale PNG; HD art is indexed (colour type 3) with the reference palette or 8-bit RGB / RGBA"};
+    }
+    if (png.colour_key) {
+        return std::string{"RGB PNG with a transparent colour (tRNS); use RGBA with alpha 0 for transparent pixels"};
+    }
+    if (scale < formats::kMinArtScale || scale > formats::kMaxArtScale) {
+        return std::format("scale {}, allowed {}..{}", scale, formats::kMinArtScale, formats::kMaxArtScale);
+    }
+    const auto k = static_cast<std::uint32_t>(scale);
+    if (png.image.width % k != 0 || png.image.height % k != 0) {
+        return std::format("size {} x {} is not a multiple of the scale {}", png.image.width, png.image.height, k);
+    }
+    if (sprite && png.image.width != formats::kSpriteWidth * k) {
+        return std::format("width {}; a sprite at {}x is {} pixels wide", png.image.width, k,
+                           formats::kSpriteWidth * k);
+    }
+    if (png.true_colour()) {
+        for (std::size_t i = 3; i < png.rgba.size(); i += 4) {
+            const std::uint8_t a = png.rgba[i];
+            if (a == 255 || (a == 0 && sprite)) {
+                continue;
+            }
+            const std::size_t pixel = i / 4;
+            return std::format(
+                "pixel ({}, {}) has alpha {}; {}", pixel % png.image.width, pixel / png.image.width, a,
+                sprite ? "only 0 (transparent) and 255 are allowed" : "pictures are opaque (alpha 255 everywhere)");
+        }
+        return std::nullopt;
+    }
+    const auto max_it = std::ranges::max_element(png.image.pixels);
+    if (max_it != png.image.pixels.end() && *max_it >= png.palette.size()) {
+        return std::format("a pixel uses index {}, the PNG palette has only {} entries", *max_it, png.palette.size());
+    }
+    const std::size_t first_alpha = sprite ? 1 : 0;
+    for (std::size_t i = first_alpha; i < png.alpha.size(); ++i) {
+        if (png.alpha[i] != 255) {
+            return std::format("palette index {} has alpha {}; {}", i, png.alpha[i],
+                               sprite ? "only index 0 is transparent in a sprite" : "pictures are opaque");
+        }
+    }
+    return std::nullopt;
+}
+
 template <typename Check>
-std::optional<ReplacementSource> Replacements::first_valid(std::string_view path, std::string_view what, Check check) {
+std::optional<ReplacementSource> Replacements::first_valid(std::string_view path, std::string_view what, Check check,
+                                                           std::size_t min_layer) {
     for (const VfsFile& f : vfs_.find_all(path)) {
         if (f.layer->id() == "base") {
             continue;  // the original itself is no replacement
         }
-        const ReplacementSource source{.mod = f.layer->id(), .layer = f.layer->label(), .path = f.path};
+        if (f.layer_index < min_layer) {
+            OA4_LOG_DEBUG("mods", "{}: {} not used: a higher layer replaces {} at 1x", f.layer->label(), f.path, what);
+            break;  // find_all is top to bottom: every further layer is lower too
+        }
+        const ReplacementSource source{
+            .mod = f.layer->id(), .layer = f.layer->label(), .path = f.path, .layer_index = f.layer_index};
         std::vector<std::uint8_t> bytes;
         if (const auto error = vfs_.read(f, bytes)) {
             reject(source, *error);
@@ -192,6 +295,62 @@ std::optional<ImageReplacement> Replacements::sprite(std::size_t sprite_id, cons
     }
     out.source = std::move(*source);
     return out;
+}
+
+std::optional<HdArtReplacement> Replacements::hd_art(const std::string& path, const std::string& what,
+                                                     const IndexedImage& original, const Palette& reference,
+                                                     std::int32_t scale, bool sprite, std::size_t min_layer) {
+    if (scale < formats::kMinArtScale || scale > formats::kMaxArtScale) {
+        return std::nullopt;  // no such paths
+    }
+    HdArtReplacement out;
+    auto source = first_valid(
+        path, what,
+        [&](std::span<const std::uint8_t> bytes, const std::string& label) -> std::optional<std::string> {
+            if (original.width == 0 || original.height == 0) {
+                return std::string{"the original is empty (nothing is drawn there)"};
+            }
+            DecodedPng png = decode_png(bytes, label);
+            if (auto problem = check_hd_png(png, scale, sprite)) {
+                return problem;
+            }
+            const auto k = static_cast<std::uint32_t>(scale);
+            if (png.image.width != original.width * k || png.image.height != original.height * k) {
+                return std::format("size {} x {}; at {}x the original's {} x {} is {} x {}", png.image.width,
+                                   png.image.height, k, original.width, original.height, original.width * k,
+                                   original.height * k);
+            }
+            if (png.true_colour()) {
+                out.image =
+                    formats::make_hd_image(png.image.width, png.image.height, png.rgba, reference, scale, sprite);
+                return std::nullopt;
+            }
+            if (auto problem = check_indexed(png, png.image.width, png.image.height, reference)) {
+                return problem;
+            }
+            out.image = formats::make_hd_image(png.image, scale);
+            return std::nullopt;
+        },
+        min_layer);
+    if (!source) {
+        return std::nullopt;
+    }
+    out.source = std::move(*source);
+    return out;
+}
+
+std::optional<HdArtReplacement> Replacements::hd_picture(std::string_view file, const IndexedImage& original,
+                                                         const Palette& reference, std::int32_t scale,
+                                                         std::size_t min_layer) {
+    return hd_art(hd_picture_path(file, scale), std::format("{} at {}x", file, scale), original, reference, scale,
+                  false, min_layer);
+}
+
+std::optional<HdArtReplacement> Replacements::hd_sprite(std::size_t sprite_id, const formats::Sprite& original,
+                                                        const Palette& reference, std::int32_t scale,
+                                                        std::size_t min_layer) {
+    return hd_art(hd_sprite_path(sprite_id, scale), std::format("sprite {} at {}x", sprite_id, scale), original.image,
+                  reference, scale, true, min_layer);
 }
 
 std::optional<formats::BitmapFont> Replacements::font(std::string_view file, const formats::BitmapFont& original,
