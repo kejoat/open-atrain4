@@ -478,6 +478,12 @@ void start_new_game(GameState& s, World& world, Events& events, const NewGameMap
     OA4_LOG_SCOPE("start_new_game", "stammkapital={} profit={} loans={} scenario={} weekday={}", map.stammkapital,
                   map.profit, map.loans, map.scenario, s.weekday);
     const std::int32_t divisor = rules.params.newgame_map_divisor;
+    // Step 2 (5051:000c): a project still in state 0 has no valid pick (super-projects.md 2).
+    for (SuperProject& p : s.super_projects) {
+        if (p.state == 0) {
+            p.level = -1;
+        }
+    }
     s.cash = map.start_cash.value_or(rules.params.newgame_cash);
     s.stammkapital = map.stammkapital / divisor;
     s.profit = map.profit / divisor;

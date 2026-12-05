@@ -208,6 +208,7 @@ Outcome Simulation::tick() {
         }
     }
     world_->on_vehicle_step(s, s.vehicle_slot);
+    world_->on_super_projects(s);  // steps 14 / 15
     if (s.sub_tick % 78 == 0) {
         world_->on_town_growth(s);
     }

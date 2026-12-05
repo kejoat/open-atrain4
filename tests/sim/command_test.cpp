@@ -63,6 +63,8 @@ std::vector<Command> samples() {
         SubsidiaryBuy{.category = 4, .entry = 17},
         SubsidiarySell{.category = 20, .entry = 3},
         SuperProjectStart{.project = 1},
+        SuperProjectPick{.project = 1, .flag = 1, .x = 0, .y = 44},
+        SuperProjectOpen{.project = 0},
         make_set_name(true, "AB CD"),
         StockOpen{},
         StockClose{.held_at_open = 6'000},
@@ -442,7 +444,7 @@ TEST_CASE("window openings: report, market list and growth effects; trade and de
     CHECK(none.reason == Reason::none_owned);
     CHECK(none.message_a == 0x1F);
     CHECK(none.message_b == 0x10);
-    CHECK(f.run(SuperProjectStart{}).reason == Reason::not_specified);
+    CHECK(f.run(SuperProjectStart{}).reason == Reason::position_refused);  // both records (0, P 0 0): duplicate
     Target economy_only{.state = &f.state, .rules = &f.rules};
     CHECK(apply(ReportOpen{}, economy_only).ok());
     CHECK(apply(GrowthOpen{}, economy_only).reason == Reason::unavailable);

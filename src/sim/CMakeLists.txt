@@ -35,6 +35,7 @@ openA4_add_module(sim
         src/transport/network.cpp
         src/transport/schedule.cpp
         src/transport/station_build.cpp
+        src/transport/super_project.cpp
         src/transport/tables.cpp
         src/transport/track_build.cpp
         src/transport/transport_world.cpp

@@ -2,8 +2,8 @@
 // Construction (docs/spec/transport.md 3.8, 6.3): prices and land helpers as pure functions, and the map editing of
 // the track tools (straight drag with combining, junction records, piece writer and supports, 3.8.2-3.8.2b) and of
 // the station / bus-stop tool with its records and the stage map rebuild (3.8.4-3.8.4b). Slopes (3.8.3) have only
-// their price here: their map changes are still open (transport.md 10). The Super Project line protection of the
-// piece writer (3.8.2b step 1) needs the project state, which the sim does not model yet.
+// their price here: their map changes are still open (transport.md 10). The Super Project line guard of the piece
+// writer (3.8.2b step 1) is in super_project.hpp.
 
 #include <array>
 #include <cstdint>
@@ -215,12 +215,13 @@ StationResult station_tool(Network& net, GameState& state, const StationRequest&
 // stage applied (1..6) or the negative result.
 int station_stage(Network& net, std::size_t st, int code, int view_level);
 
-// Super Project cost lines (6.3): right of way, R&D, foundations, infrastructure, miscellaneous (i16) and total.
+// Super Project cost lines (super-projects.md 4.4): right of way, R&D, foundations, infrastructure, miscellaneous
+// (i16) and total = (i16 sum of the lines) x multiplier, negative when the sum passes 32,767 (quirk 2).
 struct ProjectCost {
     std::array<std::int16_t, 5> lines{};
     std::int32_t total = 0;
 };
-// project 0 = Starlight, 1 = Mag-Lev; n = cells to the edge, land = sum of land_class_price, terrain = terrain sum.
+// project 0 = HGV, 1 = Schwebebahn; n = survey cells, land / terrain = low words of the survey sums.
 [[nodiscard]] ProjectCost super_project_cost(int project, int n, int land, int terrain) noexcept;
 
 }  // namespace oa4::sim::transport

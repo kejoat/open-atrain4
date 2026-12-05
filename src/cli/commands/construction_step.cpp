@@ -10,6 +10,8 @@
 //   'C' i32 cash, i32 land assets (DS:0x1180), i32 construction sum (DS:0x1374), i16 view level, u16 airport
 //       (DS:0x16A0), u16 ports (DS:0x16A2), i16 tool area w, h (6a1a:4B3C / 5D96), state image, subsidiary image,
 //       u8 op, i16[8] parameters                                                        -> city response
+//   'S' i32 cash, i16 weekday, hour, sub-tick, i16[24] Super Project words (DS:0x1C02..0x1C30), state image, u8 op,
+//       i16[6] parameters                                                              -> project response
 //   'Q'                                                                                 (quit)
 //   response: u32 length, i16 tool variant, u16 drag cells, state image, u16 n, n x (u8 kind, i32 a, i32 b)
 //   city response: u32 length, the 'C' header values (without the view level), state image, subsidiary image, log
@@ -24,6 +26,15 @@
 //   6 building ('C'): tool, variant, group, storeys, remove, x, ys     (transport.md 3.8.5)
 //   7 land ('C'):     sell, x0, ys0, x1, ys1
 //   8 schedule:  edit (0 = stop list only, 1 + StopEdit), slot, row, value, hour, sub-tick (transport.md 4.10)
+//   project response: u32 length, i32 cash, i16[24] words, state image, log
+// Project ops (super-projects.md 4-7; the commands of execute.cpp where one exists):
+//   1 pick:   project, flag, x (P; -1 = direction only), y          2 accept: project
+//   3 step:   project (the build step on the stored H, L; log 4 = result)
+//   4 tick:   main-loop steps 14 / 15 at the header's weekday, hour and sub-tick (log 4 = finished project or -1)
+//   5 guard:  x, y, level (log 6 = 1 refused)                        6 open: project (log 7 = news)
+//   7 line:   project, flag, x, y: pick, ACCEPT, build steps until the edge (or 4 refusals in a row), completion
+//             (log 4 = steps, last step result)
+//   8 cursor: flag, u, w: the reduced-map pick of a cursor (log 6 = x | y << 8, -1 outside)
 // Subsidiary image: u16 count[21], u8 x[512], u8 y[512], u16 counter[512], u16 last[512].
 // Log entries: 1 message (a, b), 2 affordability test (amount), 3 booking (category, amount), 4 status code (code),
 // 5 stage result (result), 6 probe value (value), 7 news (id), 8 effect (kind, x | y << 8 | (dir & 0xFF) << 16),
@@ -40,10 +51,12 @@
 #include "oa4/core/log.hpp"
 #include "oa4/sim/city/buildings.hpp"
 #include "oa4/sim/city/state.hpp"
+#include "oa4/sim/commands/execute.hpp"
 #include "oa4/sim/game_state.hpp"
 #include "oa4/sim/transport/construction.hpp"
 #include "oa4/sim/transport/network.hpp"
 #include "oa4/sim/transport/schedule.hpp"
+#include "oa4/sim/transport/super_project.hpp"
 
 #ifdef _WIN32
 #include <fcntl.h>
@@ -509,6 +522,184 @@ bool run_city(tr::Network& net, oa4::sim::city::City& city, std::vector<std::uin
     return true;
 }
 
+void read_projects(oa4::sim::GameState& s, Reader& r) {
+    for (oa4::sim::SuperProject& p : s.super_projects) {
+        p.state = static_cast<std::int16_t>(r.i16());
+        p.flag = static_cast<std::int16_t>(r.i16());
+        p.level = static_cast<std::int16_t>(r.i16());
+        p.px = static_cast<std::int16_t>(r.i16());
+        p.py = static_cast<std::int16_t>(r.i16());
+        p.hx = static_cast<std::int16_t>(r.i16());
+        p.hy = static_cast<std::int16_t>(r.i16());
+        for (std::int16_t& l : p.lines) {
+            l = static_cast<std::int16_t>(r.i16());
+        }
+    }
+}
+
+void write_projects(const oa4::sim::GameState& s, Writer& w) {
+    for (const oa4::sim::SuperProject& p : s.super_projects) {
+        for (const std::int32_t v : {p.state, p.flag, p.level, p.px, p.py, p.hx, p.hy}) {
+            w.i16(v);
+        }
+        for (const std::int16_t l : p.lines) {
+            w.i16(l);
+        }
+    }
+}
+
+// Log of a dialog command: messages, the affordability amount and the booking as the original's stubs see them.
+void log_command(const oa4::sim::cmd::Result& r, std::int32_t afford, bool afforded, std::int32_t booked, Log& log) {
+    if (afforded) {
+        log.add(Entry::afford, afford);
+    }
+    if ((r.message_a != 0 || r.message_b != 0) &&
+        r.reason != oa4::sim::cmd::Reason::cannot_afford) {  // shown by the stub
+        log.add(Entry::message, r.message_a, r.message_b);
+    }
+    if (booked != 0 || (r.ok() && afforded)) {
+        log.add(Entry::booking, 0, booked);
+    }
+}
+
+// One 'S' frame: a Super Project op on the state image with the 24 project words.
+bool run_project(tr::Network& net, std::vector<std::uint8_t>& frame) {
+    namespace cmd = oa4::sim::cmd;
+    constexpr std::size_t kHead = 4 + 2 * 3 + 2 * 24;
+    constexpr std::size_t kTail = 1 + 2 * 6;
+    frame.assign(kHead + kStateBytes + kTail, 0);
+    if (!read_exact(frame)) {
+        OA4_LOG_ERROR("cli", "construction-step: project frame cut short");
+        return false;
+    }
+    Reader r(frame);
+    oa4::sim::GameState state;
+    state.cash = r.i32();
+    state.weekday = static_cast<std::uint16_t>(r.i16());
+    state.hour = static_cast<std::uint16_t>(r.i16());
+    state.sub_tick = static_cast<std::uint16_t>(r.i16());
+    read_projects(state, r);
+    if (!load_state(net, r.take(kStateBytes))) {
+        OA4_LOG_ERROR("cli", "construction-step: state image rejected");
+        return false;
+    }
+    const int op = r.take(1)[0];
+    std::array<std::int32_t, 6> a{};
+    for (std::int32_t& v : a) {
+        v = r.i16();
+    }
+    Log log;
+    const oa4::sim::RuleOptions rules{};
+    const cmd::Target target{.state = &state, .rules = &rules, .net = &net};
+    const auto project = static_cast<std::size_t>(a[0] == 0 ? 0 : 1);
+    switch (op) {
+        case 1: {
+            const cmd::Result res =
+                cmd::apply(cmd::SuperProjectPick{.project = a[0], .flag = a[1], .x = a[2], .y = a[3]}, target);
+            log_command(res, 0, false, 0, log);
+            break;
+        }
+        case 2: {
+            const tr::AcceptPlan plan = tr::project_accept_plan(state, a[0]);
+            const std::int32_t cash = state.cash;
+            const cmd::Result res = cmd::apply(cmd::SuperProjectStart{.project = a[0]}, target);
+            const bool afforded = plan.step == tr::AcceptStep::afford;
+            log_command(res, plan.total, afforded, cash - state.cash, log);
+            if (res.ok() && a[0] == 0) {
+                log.add(Entry::news, static_cast<std::int32_t>(tr::kNewsHgvBegins));  // raised by the window redraw
+            }
+            break;
+        }
+        case 3: {
+            oa4::sim::SuperProject& p = state.super_projects[project];
+            int hx = p.hx;
+            int hy = p.hy;
+            log.add(Entry::code, tr::project_build_step(net, a[0], p.flag, hx, hy, p.level));
+            p.hx = static_cast<std::int16_t>(hx);
+            p.hy = static_cast<std::int16_t>(hy);
+            break;
+        }
+        case 4:
+            log.add(Entry::code, tr::project_tick(net, state));
+            break;
+        case 5:
+            log.add(Entry::probe, tr::project_line_guard(net, state, a[0], a[1], a[2]) ? 1 : 0);
+            break;
+        case 6: {
+            const oa4::sim::SuperProject& p = state.super_projects[project];
+            if (a[0] == 0 && (p.state == 1 || p.state == 2)) {
+                log.add(Entry::news, static_cast<std::int32_t>(p.state == 1 ? tr::kNewsHgvBegins : tr::kNewsHgvDone));
+            }
+            break;
+        }
+        case 7: {
+            const cmd::Result pr =
+                cmd::apply(cmd::SuperProjectPick{.project = a[0], .flag = a[1], .x = a[2], .y = a[3]}, target);
+            log_command(pr, 0, false, 0, log);
+            oa4::sim::SuperProject& p = state.super_projects[project];
+            if (p.level <= 0) {
+                break;
+            }
+            const tr::AcceptPlan plan = tr::project_accept_plan(state, a[0]);
+            const std::int32_t cash = state.cash;
+            const cmd::Result ar = cmd::apply(cmd::SuperProjectStart{.project = a[0]}, target);
+            log_command(ar, plan.total, plan.step == tr::AcceptStep::afford, cash - state.cash, log);
+            if (!ar.ok()) {
+                break;
+            }
+            if (a[0] == 0) {
+                log.add(Entry::news, static_cast<std::int32_t>(tr::kNewsHgvBegins));
+            }
+            int steps = 0;
+            int stalls = 0;
+            int res = 0;
+            int hx = p.hx;
+            int hy = p.hy;
+            while (steps < 400) {
+                res = tr::project_build_step(net, a[0], p.flag, hx, hy, p.level);
+                ++steps;
+                if (res == 1) {
+                    break;
+                }
+                stalls = res < 0 ? stalls + 1 : 0;
+                if (stalls > 3) {
+                    break;
+                }
+            }
+            p.hx = static_cast<std::int16_t>(hx);
+            p.hy = static_cast<std::int16_t>(hy);
+            if (res == 1) {
+                p.state = 2;
+                tr::project_complete(net, a[0], p);
+            }
+            log.add(Entry::code, steps, res);
+            break;
+        }
+        case 8: {
+            const auto c = tr::reduced_pick(a[0], a[1], a[2]);
+            log.add(Entry::probe, c ? (c->x | (c->y << 8)) : -1);
+            break;
+        }
+        default:
+            OA4_LOG_ERROR("cli", "construction-step: unknown project op {}", op);
+            return false;
+    }
+    Writer out;
+    out.i32(state.cash);
+    write_projects(state, out);
+    save_state(net, out);
+    out.i16(log.n);
+    out.bytes(log.w.data());
+    Writer head;
+    head.i32(static_cast<std::int32_t>(out.data().size()));
+    if (std::fwrite(head.data().data(), 1, head.data().size(), stdout) != head.data().size() ||
+        std::fwrite(out.data().data(), 1, out.data().size(), stdout) != out.data().size() || std::fflush(stdout) != 0) {
+        OA4_LOG_ERROR("cli", "construction-step: cannot write the response");
+        return false;
+    }
+    return true;
+}
+
 int run(const oa4::cli::Context& /*ctx*/) {
 #ifdef _WIN32
     (void)_setmode(_fileno(stdin), _O_BINARY);
@@ -539,6 +730,16 @@ int run(const oa4::cli::Context& /*ctx*/) {
             city.tables.load(0, std::span<const std::uint8_t>(frame).first(kDgroupBytes));
             city.init_from_tables();
             tables = true;
+            continue;
+        }
+        if (tag[0] == 'S') {
+            if (!tables) {
+                OA4_LOG_ERROR("cli", "construction-step: a project frame before the tables frame");
+                return oa4::cli::kExitError;
+            }
+            if (!run_project(net, frame)) {
+                return oa4::cli::kExitError;
+            }
             continue;
         }
         if (tag[0] == 'C') {

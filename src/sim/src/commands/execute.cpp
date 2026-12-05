@@ -22,6 +22,7 @@
 #include "oa4/sim/transport/movement.hpp"
 #include "oa4/sim/transport/network.hpp"
 #include "oa4/sim/transport/schedule.hpp"
+#include "oa4/sim/transport/super_project.hpp"
 
 namespace oa4::sim::cmd {
 namespace {
@@ -979,9 +980,85 @@ Result run(const SubsidiaryBuy& c, const Target& t, bool free) {
 Result run(const SubsidiarySell& c, const Target& t, bool free) {
     return subsidiary_trade<false>(c, t, free);
 }
-// Declared only: the original's rule is not in the spec yet (package G2c).
-Result run(const SuperProjectStart& /*c*/, const Target& /*t*/, bool /*free*/) {
-    return refuse(Reason::not_specified);
+// Super Projects, windows 55 / 56 (super-projects.md 4). Input in a state other than 0 is ignored: no change, no
+// message, Reason::no_effect.
+bool project_id(std::int32_t p) noexcept {
+    return p == 0 || p == 1;
+}
+
+// News of the HGV window (4.6); without the city model (economy-only runs) the news is skipped with a warning.
+bool hgv_news(const Target& t, unsigned id) {
+    if (t.city == nullptr) {
+        OA4_LOG_WARN("cmd", "super project news {:#x} skipped: no city model attached", id);
+        return false;
+    }
+    const std::uint64_t before = t.city->state.counters.news;
+    (void)city::news_event(*t.city, *t.state, id);
+    return t.city->state.counters.news != before;
+}
+
+Result run(const SuperProjectPick& c, const Target& t, bool /*free*/) {
+    if (!project_id(c.project) || !flag(c.flag) || (c.x >= 0 && !tr::valid_pick_point(c.flag, c.x, c.y))) {
+        return refuse(Reason::invalid_argument);
+    }
+    if (!tr::project_set_direction(*t.state, c.project, c.flag)) {
+        return refuse(Reason::no_effect);
+    }
+    if (c.x < 0) {
+        return {};
+    }
+    const tr::PickResult r = tr::project_pick(*t.net, *t.state, c.project, c.x, c.y);
+    if (!r.accepted) {
+        return refuse(Reason::position_refused, r.message.a, r.message.b);
+    }
+    Result out;
+    out.amount = tr::project_total(c.project, t.state->super_projects[static_cast<std::size_t>(c.project)]);
+    out.code = t.state->super_projects[static_cast<std::size_t>(c.project)].level;
+    return out;
+}
+
+Result run(const SuperProjectStart& c, const Target& t, bool free) {
+    if (!project_id(c.project)) {
+        return refuse(Reason::invalid_argument);
+    }
+    const tr::AcceptPlan plan = tr::project_accept_plan(*t.state, c.project);
+    if (plan.step == tr::AcceptStep::ignored) {
+        return refuse(Reason::no_effect);
+    }
+    if (plan.step == tr::AcceptStep::duplicate) {
+        return refuse(Reason::position_refused, tr::kProjectUnsuitable.a, tr::kProjectUnsuitable.b);
+    }
+    SuperProject& r = t.state->super_projects[static_cast<std::size_t>(c.project)];
+    if (!free && !tr::can_afford(*t.state, plan.total)) {
+        return refuse(Reason::cannot_afford, 0, kMsgCash);
+    }
+    if (r.level <= 0) {
+        return refuse(Reason::position_refused, tr::kProjectUnsuitable.a, tr::kProjectUnsuitable.b);
+    }
+    if (!free) {
+        economy::book_expense(*t.state, Category::trains, plan.total);  // a negative total credits (quirk 2)
+    }
+    r.state = 1;
+    Result out;
+    out.amount = plan.total;
+    out.index = c.project;
+    if (c.project == tr::kProjectHgv) {
+        out.news = hgv_news(t, tr::kNewsHgvBegins);  // the redraw in state 1
+    }
+    return out;
+}
+
+Result run(const SuperProjectOpen& c, const Target& t, bool /*free*/) {
+    if (!project_id(c.project)) {
+        return refuse(Reason::invalid_argument);
+    }
+    const SuperProject& r = t.state->super_projects[static_cast<std::size_t>(c.project)];
+    Result out;
+    out.code = r.state;
+    if (c.project == tr::kProjectHgv && (r.state == 1 || r.state == 2)) {
+        out.news = hgv_news(t, r.state == 1 ? tr::kNewsHgvBegins : tr::kNewsHgvDone);
+    }
+    return out;
 }
 
 // What each command needs besides the GameState.
@@ -991,7 +1068,7 @@ constexpr bool kNeedsNet =
     std::is_same_v<T, VehicleRemove> || std::is_same_v<T, VehicleReverse> || std::is_same_v<T, ScheduleSet> ||
     std::is_same_v<T, ScheduleMonths> || std::is_same_v<T, TrackDrag> || std::is_same_v<T, StationTool> ||
     std::is_same_v<T, StationStage> || std::is_same_v<T, TrackSlope> || std::is_same_v<T, ScheduleStop> ||
-    std::is_same_v<T, VehicleRename> || std::is_same_v<T, StationRename>;
+    std::is_same_v<T, VehicleRename> || std::is_same_v<T, StationRename> || std::is_same_v<T, SuperProjectPick>;
 template <class T>
 constexpr bool kNeedsCity =
     std::is_same_v<T, SharesBuy> || std::is_same_v<T, SharesSell> || std::is_same_v<T, SetViewLevel> ||

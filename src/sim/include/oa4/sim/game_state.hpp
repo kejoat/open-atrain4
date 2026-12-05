@@ -55,6 +55,22 @@ struct VehicleSlot {         // 5c31:0x8A19 (+0x40 n) model, +0x2F byte b
     std::uint8_t b = 0;
 };
 
+// One Super Project record (super-projects.md 2): 12 saved words at DS:0x1C02 (p = 0, HGV) / DS:0x1C1A (p = 1,
+// Schwebebahn). All words are i16 like the original's; the cost lines are only shown and booked by ACCEPT.
+inline constexpr unsigned kSuperProjects = 2;
+struct SuperProject {
+    std::int16_t state = 0;   // 0 none, 1 under construction, 2 finished
+    std::int16_t flag = 0;    // direction flag: 0 -> d = 3, 1 -> d = 5
+    std::int16_t level = -1;  // L (3 or 4); -1 = no valid pick (new game, refused pick)
+    std::int16_t px = 0;      // picked point P (column, reduced-map row): the start cell is (px, py + 6)
+    std::int16_t py = 0;
+    std::int16_t hx = 0;  // head cell H
+    std::int16_t hy = 0;
+    // right of way, research and development, foundations, infrastructure, miscellaneous (AV order differs: 2.)
+    std::array<std::int16_t, 5> lines{};
+    bool operator==(const SuperProject&) const = default;
+};
+
 // Game end result of check_game_end (11).
 enum class Outcome : std::uint8_t { running, won, lost, invalid_state };
 
@@ -155,6 +171,9 @@ struct GameState {
     // DS:0x1678 + 2 k (AV 0x0E52): population index of the running year (0) and of the 17 years before; the 18-year
     // graph. Index 0 is refreshed by the Wachstum window (growth_open) and shifted at the fiscal year close.
     std::array<std::uint16_t, 18> population_history{};
+
+    // --- Super Projects HGV (0) and Schwebebahn (1), super-projects.md ---
+    std::array<SuperProject, kSuperProjects> super_projects{};
 
     // Returns a description of the first violated invariant (date ranges, array indices), nullopt if consistent.
     [[nodiscard]] std::optional<std::string> validate() const;
