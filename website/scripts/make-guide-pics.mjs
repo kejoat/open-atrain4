@@ -2,6 +2,7 @@
 // wide header banners (src/assets/banners/<page>.webp, shown by PageTitle.astro) and inline screenshots
 // (src/assets/screenshots/<name>.webp, shown by Screenshot.astro). Only crops of whole screens of the running game
 // (owner decision 2026-12-04, ADR 0016); stored at 1x, the site scales them with nearest-neighbour. Lossless WebP.
+// Scene captures (local/captures/scenes) are addressed as ../scenes/<file> relative to the ui dir.
 // Usage: node scripts/make-guide-pics.mjs [uiCaptureDir]   (default ../../local/captures/ui)
 import { mkdir, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -17,21 +18,21 @@ const c = (left, top, width, height) => ({ left, top, width, height });
 
 /** banners: page slug (guides/<slug> or start/<slug>) -> capture + crop (about 2.9 : 1 like the banner box; keep the subject in the upper 70 %, the title card covers the rest) */
 const BANNERS = {
-	'guides/track': ['panels/19_vehicle_2_follow.png', c(130, 262, 350, 121)],
-	'guides/stations': ['panels/02_main_screen_day.png', c(30, 190, 450, 155)],
+	'guides/track': ['../scenes/track-rail-bridge-train-berlin.png', c(34, 200, 444, 153)],
+	'guides/stations': ['../scenes/stations-berlin-terminal.png', c(100, 120, 300, 103)],
 	'guides/vehicles': ['panels/19_vehicle_2_follow.png', c(130, 170, 350, 121)],
 	'guides/schedules': ['tools/05_zug_fahrplan.png', c(0, 16, 640, 221)],
 	'guides/passengers-and-freight': ['panels/01_main_screen_night.png', c(30, 190, 450, 155)],
 	'guides/super-projects': ['tools/15_projekt_hgv.png', c(0, 20, 480, 165)],
-	'guides/city-growth': ['panels/02_main_screen_day.png', c(30, 18, 450, 155)],
+	'guides/city-growth': ['../scenes/growth-berlin-year01.png', c(34, 190, 444, 153)],
 	'guides/subsidiaries': ['bottombar/09_filialen_kauf.png', c(0, 226, 640, 221)],
-	'guides/stock-market': ['bottombar/05_boerse.png', c(0, 90, 640, 221)],
+	'guides/stock-market': ['../scenes/boerse-a4-company-13week-chart.png', c(32, 96, 576, 199)],
 	'guides/economy': ['bottombar/02_bericht.png', c(0, 0, 640, 221)],
 	'guides/finances': ['bottombar/06_bank.png', c(0, 226, 640, 221)],
 	'guides/land': ['system/10_spielinfo_gesamtplan.png', c(30, 100, 580, 200)],
-	'guides/time': ['panels/20_view_fast_forward.png', c(30, 170, 450, 155)],
+	'guides/time': ['../scenes/night-map-berlin.png', c(34, 150, 444, 153)],
 	'guides/tips': ['panels/19_vehicle_2_follow.png', c(30, 18, 450, 155)],
-	'start/index': ['title/01_title_screen.png', c(0, 192, 640, 221)],
+	'start/index': ['../scenes/stations-berlin-terminal.png', c(34, 120, 444, 153)],
 	'start/controls': ['panels/02_main_screen_day.png', c(0, 258, 640, 222)],
 	'start/scenarios': ['title/02_new_game_maplist.png', c(0, 0, 640, 220)],
 };
@@ -49,6 +50,7 @@ const SHOTS = {
 	'g-report-window': ['bottombar/02_bericht.png', c(32, 16, 560, 432)],
 	'g-bank-window': ['bottombar/06_bank.png', c(32, 272, 560, 176)],
 	'g-land-panel': ['tools/26_bauen_grundstueck.png', c(16, 16, 300, 200)],
+	'g-clock-bar': ['../scenes/clock-bar-speed-box.png', c(396, 0, 244, 16)],
 	'g-speed-window': ['system/07_spieltakt.png', c(240, 108, 240, 100)],
 };
 
