@@ -1,6 +1,7 @@
 #pragma once
 // The player's own game data as the game needs it: which folder holds the game files (A4.FMT, pictures, fonts,
-// sprites, palettes, texts), the unpatched executable (map view tables, cursor, clock names) and the maps MAP01..MAP10.
+// sprites, palettes, texts), the unpatched executable (map view tables, cursor, clock names) and the maps MAP01..MAP10
+// of every imported edition.
 // Works on an imported data folder (docs/installer.md: <root>/editions/<id>/files/HD/..., .../files/MAPnn) and on a
 // plain game folder (e.g. a DOSBox install). Nothing is ever written there.
 #include <cstddef>
@@ -28,6 +29,7 @@ struct MapEntry {
     std::filesystem::path folder;  // a mod map: "<mod id>/maps/<folder>" (for logs; the files are in `files`)
     std::string name;              // AV.DAT name field or map.json name (game encoding), may be empty
     std::string mod{};             // mod id of a mod map, empty for an original map
+    std::string edition{};         // edition id of an imported original map (e.g. "en-floppy-a"), else empty
     std::shared_ptr<const save::SaveSet> files{};  // a mod map's files (read from the VFS, never from disk)
 };
 
@@ -36,7 +38,9 @@ struct GameData {
     std::filesystem::path game_dir;  // folder of A4.FMT
     std::filesystem::path exe;       // _.EXE.orig if present (a4patch backup), else _.EXE
     std::filesystem::path dip_dat;   // DIP.DAT (may not exist)
-    std::vector<MapEntry> maps;      // sorted by scenario number, one per number
+    // The preferred edition's maps by scenario number, then the maps only the other imported editions have (same
+    // order; a scenario number can repeat), then mod maps.
+    std::vector<MapEntry> maps;
     Language language = Language::de;
 };
 

@@ -1,5 +1,6 @@
 // The game's app layer on synthetic data (no game files): pacing, texts, settings, sessions and the screen flow
 // title -> new game -> map screen -> save -> load -> windows -> quit.
+#include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cstdlib>
@@ -1986,4 +1987,110 @@ TEST_CASE("intro videos play over the title screen; Esc skips a list, the title 
     CHECK_FALSE(a.video_playing());
     CHECK(a.video_palette() == nullptr);
     CHECK(a.on_title_screen());
+}
+
+namespace {
+
+// A synthetic map folder <parent>/<folder>: the zeroed map of write_map() with `name` in AV.DAT and MA.DAT filled
+// with `grid` (so maps with another `grid` are other maps, ones with the same are duplicates).
+void write_named_map(const fs::path& parent, const std::string& folder, const std::string& name, char grid) {
+    const fs::path tmp = parent / ("tmp-" + folder);
+    fs::rename(write_map(tmp), parent / folder);
+    fs::remove_all(tmp);
+    const fs::path av = parent / folder / "AV.DAT";
+    std::string bytes(static_cast<std::size_t>(fs::file_size(av)), '\0');
+    std::ifstream(av, std::ios::binary).read(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    const std::string field = (name + std::string(16, ' ')).substr(0, 16);
+    std::copy(field.begin(), field.end(), bytes.begin() + 0x20);
+    std::ofstream(av, std::ios::binary | std::ios::trunc) << bytes;
+    const fs::path ma = parent / folder / "MA.DAT";
+    const std::string layer(static_cast<std::size_t>(fs::file_size(ma)), grid);  // size before the truncating open
+    std::ofstream(ma, std::ios::binary | std::ios::trunc) << layer;
+}
+
+// An imported edition (docs/installer.md layout): manifest with `priority`, the required game files (empty
+// placeholders) in files/<game>; returns files/.
+fs::path write_edition(const fs::path& root, const std::string& id, int priority, const std::string& game) {
+    const fs::path dir = root / "editions" / id;
+    const fs::path game_dir = game.empty() ? dir / "files" : dir / "files" / game;
+    fs::create_directories(game_dir);
+    std::ofstream(dir / "manifest.tsv") << "# synthetic\nformat\t1\nid\t" << id << "\npriority\t" << priority << "\n";
+    for (const std::string& f : app::required_game_files()) {
+        std::ofstream(game_dir / f) << id;
+    }
+    std::ofstream(game_dir / "_.EXE") << id;
+    return dir / "files";
+}
+
+}  // namespace
+
+TEST_CASE("imported editions: the preferred edition's files, the maps of every edition, a duplicate once",
+          "[app][data][import]") {
+    const fs::path root = temp_dir("editions");
+    // Alphabetical order (en-floppy-a < us-cd-ceo) is not the preference order (priority 20 before 40).
+    const fs::path cd = write_edition(root, "us-cd-ceo", 20, "HD");
+    const fs::path floppy = write_edition(root, "en-floppy-a", 40, "");
+    write_named_map(cd, "MAP01", "ALPHA", 1);
+    write_named_map(cd, "MAP02", "BETA", 2);
+    write_named_map(floppy, "MAP01", "GAMMA", 3);
+    write_named_map(floppy, "MAP03", "BETA TOO", 2);  // the CD's BETA under another name: listed once
+    write_named_map(floppy, "MAP04", "DELTA", 4);
+
+    const viewer::DataSet data = viewer::DataSet::scan(root);
+    CHECK(data.editions() == std::vector<std::string>{"us-cd-ceo", "en-floppy-a"});
+    const app::GameData g = app::discover_game_data(data);
+    CHECK(g.game_dir == cd / "HD");
+    CHECK(g.language == app::Language::en);
+    REQUIRE(g.maps.size() == 4);
+    CHECK(g.maps[0].name == "ALPHA");
+    CHECK(g.maps[0].edition == "us-cd-ceo");
+    CHECK(g.maps[1].name == "BETA");
+    CHECK(g.maps[2].name == "GAMMA");
+    CHECK(g.maps[2].edition == "en-floppy-a");
+    CHECK(g.maps[2].scenario == 1);  // the folder number in its own edition
+    CHECK(g.maps[3].name == "DELTA");
+    CHECK(g.maps[3].scenario == 4);
+}
+
+namespace {
+
+std::string env_value(const char* name) {
+    std::string value;
+#ifdef _WIN32
+    char* raw = nullptr;
+    std::size_t len = 0;
+    if (_dupenv_s(&raw, &len, name) == 0 && raw != nullptr) {
+        value = raw;
+        std::free(raw);  // NOLINT(cppcoreguidelines-no-malloc)
+    }
+#else
+    if (const char* v = std::getenv(name)) {  // NOLINT(concurrency-mt-unsafe)
+        value = v;
+    }
+#endif
+    return value;
+}
+
+}  // namespace
+
+// Optional: A4_TEST_DATA = an imported data folder of the German CD plus the English floppy (build A).
+TEST_CASE("real import of CD + floppy lists the floppy-only maps once (A4_TEST_DATA)", "[app][data][real]") {
+    const std::string root = env_value("A4_TEST_DATA");
+    if (root.empty() || !fs::is_directory(fs::path(root) / "editions" / "en-floppy-a") ||
+        !fs::is_directory(fs::path(root) / "editions" / "de-cd")) {
+        SKIP("A4_TEST_DATA not set or not an import of de-cd + en-floppy-a");
+    }
+    const app::GameData g = app::discover_game_data(viewer::DataSet::scan(root));
+    std::vector<std::string> names;
+    for (const app::MapEntry& m : g.maps) {
+        names.push_back(m.name);
+    }
+    REQUIRE(g.maps.size() == 12);
+    CHECK(g.maps[0].edition == "de-cd");
+    CHECK(g.maps[10].name == "COME");
+    CHECK(g.maps[10].scenario == 1);
+    CHECK(g.maps[11].name == "VANCOUVER");
+    CHECK(g.maps[11].scenario == 4);
+    CHECK(std::ranges::find(names, "CLEVELAND") == names.end());
+    CHECK(g.language == app::Language::de);
 }

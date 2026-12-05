@@ -3,9 +3,12 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <exception>
 #include <fstream>
 #include <stdexcept>
+#include <string>
 #include <tuple>
+#include <utility>
 
 #include "oa4/core/log.hpp"
 
@@ -181,6 +184,25 @@ void scan_folder(const fs::path& folder, const std::string& edition, std::vector
     }
 }
 
+// The `priority` line of an imported edition's manifest (docs/installer.md: lower = preferred; German CD 10, other
+// CDs 20..30, floppies 40..); an edition without a readable one goes last.
+int edition_priority(const fs::path& manifest) {
+    constexpr int kUnknown = 1'000'000;
+    std::ifstream in(manifest);
+    std::string line;
+    for (int n = 0; n < 64 && std::getline(in, line); ++n) {  // the header comes before the file lines
+        if (line.starts_with("priority\t")) {
+            try {
+                return std::stoi(line.substr(9));
+            } catch (const std::exception&) {
+                OA4_LOG_WARN("viewer", "{}: priority '{}' is not a number", manifest.string(), line.substr(9));
+                return kUnknown;
+            }
+        }
+    }
+    return kUnknown;
+}
+
 }  // namespace
 
 DataSet DataSet::scan(const fs::path& root) {
@@ -195,28 +217,36 @@ DataSet DataSet::scan(const fs::path& root) {
     const fs::path editions = root / "editions";
     if (fs::is_directory(editions, ec)) {
         set.imported_ = true;
-        std::vector<fs::path> ids;
+        // Preferred edition first (the importer's order, import.json "primary"), so find() returns its files.
+        std::vector<std::pair<int, std::string>> ids;
         for (const auto& e : fs::directory_iterator(editions, ec)) {
             if (e.is_directory()) {
-                ids.push_back(e.path());
+                ids.emplace_back(edition_priority(e.path() / "manifest.tsv"), e.path().filename().string());
             }
         }
         std::ranges::sort(ids);
-        for (const fs::path& dir : ids) {
-            const std::string id = dir.filename().string();
-            scan_folder(dir / "files", id, set.files_);
-            scan_folder(dir / "audio", id, set.files_);
+        for (const auto& [priority, id] : ids) {
+            OA4_LOG_DEBUG("viewer", "edition {} (priority {})", id, priority);
+            set.editions_.push_back(id);
+            scan_folder(editions / id / "files", id, set.files_);
+            scan_folder(editions / id / "audio", id, set.files_);
         }
     } else {
         scan_folder(root, {}, set.files_);
     }
-    // Stable, readable order: by group, then name.
-    std::ranges::stable_sort(set.files_, [](const AssetFile& a, const AssetFile& b) {
-        return std::tuple(a.kind, a.key, a.edition) < std::tuple(b.kind, b.key, b.edition);
+    // Stable, readable order: by group, then name, then edition preference.
+    const auto rank = [&set](const std::string& edition) { return set.edition_rank(edition); };
+    std::ranges::stable_sort(set.files_, [&rank](const AssetFile& a, const AssetFile& b) {
+        return std::tuple(a.kind, a.key, rank(a.edition)) < std::tuple(b.kind, b.key, rank(b.edition));
     });
     OA4_LOG_INFO("viewer", "data folder {}: {} files, {} listed assets ({})", root.string(), set.files_.size(),
                  set.files_.size() - set.count(AssetKind::other), set.imported_ ? "imported layout" : "plain folder");
     return set;
+}
+
+std::size_t DataSet::edition_rank(std::string_view edition) const noexcept {
+    const auto it = std::ranges::find(editions_, edition);
+    return static_cast<std::size_t>(it - editions_.begin());
 }
 
 const AssetFile* DataSet::find(std::string_view name) const {
