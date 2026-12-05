@@ -1,0 +1,113 @@
+#include "template.hpp"
+
+#include <algorithm>
+#include <array>
+#include <vector>
+
+#include "oa4/core/log.hpp"
+#include "oa4/save/av_codec.hpp"
+#include "oa4/sim/transport/network.hpp"
+
+namespace oa4::editor::detail {
+namespace {
+
+namespace tr = sim::transport;
+
+constexpr std::uint8_t kSoil = 0x36;    // maps.md "Sprite selection": soil under normal ground
+constexpr std::uint8_t kGround = 0x00;  // grass ground sprite (maps.md "Satellite map": grass ids 0..2)
+constexpr int kGroundLevel = 3;
+
+// AV offsets of saves.md 4.2 used by the template.
+constexpr std::size_t kAvYear = 0x0006;
+constexpr std::size_t kAvMonth = 0x0008;
+constexpr std::size_t kAvDay = 0x000A;
+constexpr std::size_t kAvWindows = 0x003E;  // x0, x1, y0, y1
+constexpr std::size_t kAvDeepest = 0x005C;  // windows 0, 1
+constexpr std::size_t kAvGeometry = 0x0064;
+constexpr std::size_t kAvSubsBegin = 0x0194;  // counters, last year, cells (saves.md 4.2 "Subsidiaries")
+constexpr std::size_t kAvSubsEnd = 0x0994 + 2 * 512;
+constexpr std::size_t kAvCategoryCounts = 0x0E14;
+constexpr std::size_t kCategories = 21;
+constexpr std::size_t kAvRefIndex = 0x0EA6;
+constexpr std::size_t kAvEconomyIndex = 0x12A6;
+
+void put16(std::vector<std::uint8_t>& av, std::size_t off, std::uint16_t v) {
+    av[off] = static_cast<std::uint8_t>(v & 0xFFU);
+    av[off + 1] = static_cast<std::uint8_t>(v >> 8U);
+}
+
+std::vector<std::uint8_t> u16_le(const std::vector<std::uint16_t>& words) {
+    std::vector<std::uint8_t> out(words.size() * 2);
+    for (std::size_t i = 0; i < words.size(); ++i) {
+        out[2 * i] = static_cast<std::uint8_t>(words[i] & 0xFFU);
+        out[2 * i + 1] = static_cast<std::uint8_t>(words[i] >> 8U);
+    }
+    return out;
+}
+
+}  // namespace
+
+void blank_layers(tr::MapLayers& map) {
+    map = tr::MapLayers{};  // MH 12 everywhere, DB/DR rows 0xFF, MR/MA 0
+    for (int lv = 0; lv < kGroundLevel; ++lv) {
+        map.db[tr::kDbLevels + static_cast<std::size_t>(lv)] = kSoil;
+    }
+    map.db[tr::kDbLevels + kGroundLevel] = kGround;
+    std::ranges::fill(map.mb, std::uint8_t{1});
+    map.recount();
+}
+
+void write_blank_map(save::SaveSet& set) {
+    using save::SaveFile;
+    tr::MapLayers map;
+    blank_layers(map);
+    set.file(SaveFile::mb) = map.mb;
+    set.file(SaveFile::mr) = u16_le(map.mr);
+    set.file(SaveFile::mh) = map.mh;
+    set.file(SaveFile::ma) = map.ma;
+    set.file(SaveFile::dc) = u16_le(map.dc);
+    set.file(SaveFile::db) = map.db;
+    set.file(SaveFile::dr) = map.dr;
+    for (const SaveFile f : {SaveFile::ap, SaveFile::pb, SaveFile::as, SaveFile::sb, SaveFile::at}) {
+        std::ranges::fill(set.file(f), std::uint8_t{0});
+    }
+}
+
+std::vector<std::uint8_t> blank_av(unsigned profile, std::string_view name) {
+    std::vector<std::uint8_t> av(save::kAvSize, 0);
+    put16(av, save::av::scenario, static_cast<std::uint16_t>(profile));
+    put16(av, kAvYear, 1);
+    put16(av, kAvMonth, 4);
+    put16(av, kAvDay, 1);
+    // Top-left cells of the two map windows: the centre of the 128 x 128 map.
+    for (std::size_t w = 0; w < 4; ++w) {
+        put16(av, kAvWindows + 2 * w, 56);
+    }
+    put16(av, kAvDeepest, 15);
+    put16(av, kAvDeepest + 2, 15);
+    // Window/view geometry as documented for Berlin (saves.md 4.2: 640, 352, 1, 0, 3, 1, 3, 1).
+    constexpr std::array<std::uint16_t, 8> kGeometry{640, 352, 1, 0, 3, 1, 3, 1};
+    for (std::size_t i = 0; i < kGeometry.size(); ++i) {
+        put16(av, kAvGeometry + 2 * i, kGeometry[i]);
+    }
+    put16(av, kAvRefIndex, 100);
+    put16(av, kAvEconomyIndex, 100);
+    write_av_name(av, name);
+    return av;
+}
+
+void clear_av_content(std::vector<std::uint8_t>& av) {
+    std::fill(av.begin() + static_cast<std::ptrdiff_t>(kAvSubsBegin),
+              av.begin() + static_cast<std::ptrdiff_t>(kAvSubsEnd), std::uint8_t{0});
+    for (std::size_t c = 0; c < kCategories; ++c) {
+        put16(av, kAvCategoryCounts + 2 * c, 0);
+    }
+}
+
+void write_av_name(std::span<std::uint8_t> av, std::string_view name) {
+    for (std::size_t i = 0; i < save::av::name_size; ++i) {
+        av[save::av::name + i] = i < name.size() ? static_cast<std::uint8_t>(name[i]) : std::uint8_t{' '};
+    }
+}
+
+}  // namespace oa4::editor::detail

@@ -8,7 +8,8 @@ add_subdirectory(mods)      # mod.json manifest parser and validator (mod system
 add_subdirectory(world)     # map model: map/save folders, cell/height accessors, sprite variant rules
 add_subdirectory(sim)       # deterministic simulation: clock, RNG, economy, bank (no SDL; depends on core only)
 add_subdirectory(save)      # original-format map/save folders: AV.DAT codec, 16-file set, new game, OPENA4.JSON sidecar
-add_subdirectory(render)    # indexed framebuffer, palette conversion, scaling rules, isometric map view (no SDL)
+add_subdirectory(editor)    # map editor core: Document, commands, transactions, undo, journal, autosave (no SDL/ImGui)
+add_subdirectory(render)   # indexed framebuffer, palette conversion, scaling rules, isometric map view (no SDL)
 add_subdirectory(ui)        # window system: A4.FMT windows, input routing, cursor, message box, title/System menu (no SDL)
 add_subdirectory(platform)  # the only SDL3 user: window, events, audio device, frame pacing, ImGui backends
 add_subdirectory(cli)       # openA4-cli: import, identify, self-tests (headless)

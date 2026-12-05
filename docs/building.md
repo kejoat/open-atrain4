@@ -244,6 +244,8 @@ game data and is not part of CI.
 
 The save module (`src/save`) is checked against real data with `openA4-cli save roundtrip <map-or-save-folder> [--out <dir>]` (keeps the source kind; `save to-save <map> --out <dir>` writes a map as a complete, loadable save, `save newgame` starts a new game) or with the unit test `real map and save folders round-trip`, which reads `A4_TEST_SAVES=<folder>;<folder>...`.
 
+The map editor core (`src/editor`, M9.2; no SDL/ImGui) holds the editable `Document` (opened from a `MAPnn`/`SAVnn` folder, a blank template or a cleared copy), runs editor commands and the sim's player commands in free mode inside transactions, keeps undo/redo as byte diffs of the 13 map files, journals every operation as JSON lines (`JOURNAL.JSONL`, replayable with `editor::replay`) and autosaves into `<user data>/editor/autosave/<name>/`. Its tests (`tests/editor`, tag `[editor]`) use synthetic data only.
+
 The mod manifest parser (`src/mods`) has a libFuzzer target: configure with `-DOPENA4_BUILD_FUZZERS=ON` using clang (it needs `-fsanitize=fuzzer`; off by default), build `fuzz_manifest` and run it on `tests/mods/manifests/good` and `.../bad` as the seed corpus. `openA4-cli mod validate <folder>` checks a mod's `mod.json`; the samples under `tests/mods/manifests` are also checked against `data/schema/mod.schema.json` by `scripts/ci/check_mod_schema.py` (pip package `jsonschema`, version pinned in the CI workflow).
 
 ## Continuous integration

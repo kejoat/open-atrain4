@@ -1,0 +1,620 @@
+#include "oa4/editor/document.hpp"
+
+#include <algorithm>
+#include <exception>
+#include <format>
+#include <utility>
+
+#include "oa4/core/log.hpp"
+#include "oa4/core/sha256.hpp"
+#include "oa4/core/version.hpp"
+#include "oa4/sim/city/growth.hpp"
+#include "oa4/sim/transport/movement.hpp"
+#include "oa4/world/game_tables.hpp"
+#include "template.hpp"
+
+namespace oa4::editor {
+namespace {
+
+namespace tr = sim::transport;
+using save::SaveFile;
+
+template <class... Ts>
+struct Overloaded : Ts... {
+    using Ts::operator()...;
+};
+
+// AV offsets of the city fields the editor keeps in step with the city model (saves.md 4.2 "Subsidiaries").
+constexpr std::size_t kAvSubCounter = 0x0194;
+constexpr std::size_t kAvSubLast = 0x0594;
+constexpr std::size_t kAvSubCell = 0x0994;  // y (lo), x (hi)
+constexpr std::size_t kAvCategoryCounts = 0x0E14;
+
+constexpr std::size_t kCrashJournalLines = 20;
+
+std::vector<std::uint8_t> u16_le(const std::vector<std::uint16_t>& words) {
+    std::vector<std::uint8_t> out(words.size() * 2);
+    for (std::size_t i = 0; i < words.size(); ++i) {
+        out[2 * i] = static_cast<std::uint8_t>(words[i] & 0xFFU);
+        out[2 * i + 1] = static_cast<std::uint8_t>(words[i] >> 8U);
+    }
+    return out;
+}
+
+std::string hash_of(const FileImage& image) {
+    Sha256 h;
+    for (const auto& f : image) {
+        h.update(f);
+    }
+    return to_hex(h.finish());
+}
+
+Origin origin_from(std::string_view s) {
+    if (s == "blank") {
+        return Origin::blank;
+    }
+    if (s == "cleared_copy") {
+        return Origin::cleared_copy;
+    }
+    return Origin::original;  // unknown values are treated as derived (E5: never share by mistake)
+}
+
+Result refuse(Refusal r, std::string message) {
+    Result out;
+    out.refusal = r;
+    out.message = std::move(message);
+    return out;
+}
+
+bool inside(std::int32_t x, std::int32_t y) noexcept {
+    return tr::MapLayers::inside(x, y);
+}
+
+}  // namespace
+
+std::string_view origin_name(Origin o) noexcept {
+    switch (o) {
+        case Origin::blank:
+            return "blank";
+        case Origin::original:
+            return "original";
+        case Origin::cleared_copy:
+            return "cleared_copy";
+    }
+    return "original";
+}
+
+std::string_view refusal_name(Refusal r) noexcept {
+    switch (r) {
+        case Refusal::none:
+            return "none";
+        case Refusal::invalid_argument:
+            return "invalid_argument";
+        case Refusal::not_in_editor:
+            return "not_in_editor";
+        case Refusal::catalogue_full:
+            return "catalogue_full";
+        case Refusal::sim_refused:
+            return "sim_refused";
+    }
+    return "?";
+}
+
+Tables tables_from_game(const world::GameTables& game) {
+    Tables t;
+    for (const world::DgroupWindow& w : game.transport.windows) {
+        t.transport.load(w.ds, w.bytes);
+    }
+    for (const world::DgroupWindow& w : game.city_windows) {
+        t.city.load(w.ds, w.bytes);
+    }
+    if (!game.transport.train_name_template.empty()) {
+        t.transport.train_name_template = game.transport.train_name_template;
+    }
+    if (!game.transport.station_name_template.empty()) {
+        t.transport.station_name_template = game.transport.station_name_template;
+    }
+    if (!game.transport.stop_name_template.empty()) {
+        t.transport.stop_name_template = game.transport.stop_name_template;
+    }
+    if (!t.transport.fully_loaded() || !t.city.fully_loaded()) {
+        OA4_LOG_WARN("editor",
+                     "the executable's tables are incomplete (transport {}, city {}); construction and "
+                     "vehicle commands work on zeros",
+                     t.transport.fully_loaded() ? "complete" : "incomplete",
+                     t.city.fully_loaded() ? "complete" : "incomplete");
+    }
+    return t;
+}
+
+Document::Document(const Tables& tables, save::SaveSet set)
+    : net_(std::make_unique<tr::Network>()), set_(std::move(set)) {
+    net_->tables = tables.transport;
+    city_ = std::make_unique<sim::city::City>(*net_);
+    city_->tables = tables.city;
+    city_->init_from_tables();
+    load_model();
+}
+
+Document::~Document() = default;
+
+std::unique_ptr<Document> Document::open(const std::filesystem::path& folder, const Tables& tables,
+                                         save::IoReport& report) {
+    OA4_LOG_SCOPE("Document::open", "folder={}", log::path_str(folder));
+    save::SaveSet set;
+    try {
+        set = save::SaveSet::read(folder, save::SetKind::detect, report);
+    } catch (const std::exception& e) {
+        throw EditorError(std::format("{} cannot be opened: {}", log::path_str(folder), e.what()));
+    }
+    if (report.original_failed) {
+        throw EditorError(std::format("{} cannot be opened: {}", log::path_str(folder), report.summary()));
+    }
+    if (!report.ok()) {
+        OA4_LOG_WARN("editor.io", "{}: {}", log::path_str(folder), report.summary());
+    }
+    std::unique_ptr<Document> doc(new Document(tables, std::move(set)));
+    // map.json content and provenance from OPENA4.JSON (design 5.3); a folder without them is an original map (E5).
+    doc->provenance_ = {.origin = Origin::original, .base_sha256 = doc->hash_, .base_name = doc->name()};
+    if (const auto& sc = doc->set_.sidecar_opt()) {
+        if (const save::Json* m = sc->unknown.find("map"); m != nullptr && m->is_object()) {
+            for (std::size_t i = 0; i < m->keys().size(); ++i) {
+                const std::string& key = m->keys()[i];
+                if (key != "provenance" && key != "editor") {
+                    doc->map_info_.set(key, m->items()[i]);
+                }
+            }
+            if (const save::Json* p = m->find("provenance"); p != nullptr && p->is_object()) {
+                if (const save::Json* o = p->find("origin")) {
+                    doc->provenance_.origin = origin_from(o->as_string());
+                }
+                if (const save::Json* h = p->find("base_sha256")) {
+                    doc->provenance_.base_sha256 = h->as_string();
+                }
+                if (const save::Json* n = p->find("base_name")) {
+                    doc->provenance_.base_name = n->as_string();
+                }
+            }
+        }
+    }
+    doc->saved_hash_ = doc->hash_;
+    doc->journal_.set_base(doc->hash_);
+    OA4_LOG_INFO("editor.io", "opened {} '{}' from {} ({}, {}): hash {}", doc->is_save() ? "save" : "map", doc->name(),
+                 log::path_str(folder), origin_name(doc->provenance_.origin),
+                 doc->provenance_.derived_from_original() ? "local only" : "shareable", doc->hash_);
+    return doc;
+}
+
+std::unique_ptr<Document> Document::create_blank(const Tables& tables, unsigned profile, std::string_view name) {
+    OA4_LOG_SCOPE("Document::create_blank", "profile={} name={}", profile, name);
+    if (profile < 1 || profile > 10) {
+        throw EditorError(std::format("new map: profile {} outside 1..10 (it is the MAPnn slot number)", profile));
+    }
+    save::SaveSet set(save::SetKind::map);
+    set.set_save(false);
+    detail::write_blank_map(set);
+    set.file(SaveFile::av) = detail::blank_av(profile, name);
+    set.set_marker("MAP", {});
+    std::unique_ptr<Document> doc(new Document(tables, std::move(set)));
+    doc->provenance_ = {.origin = Origin::blank, .base_sha256 = {}, .base_name = {}};
+    doc->journal_.set_base(doc->hash_);  // never saved: dirty until the first save
+    OA4_LOG_INFO("editor", "new blank map '{}' (profile {}): hash {}", doc->name(), profile, doc->hash_);
+    return doc;
+}
+
+std::unique_ptr<Document> Document::create_cleared_copy(const Document& source) {
+    OA4_LOG_SCOPE("Document::create_cleared_copy", "source={} hash={}", source.name(), source.hash_);
+    save::SaveSet set(save::SetKind::map);
+    set.set_save(false);
+    detail::write_blank_map(set);
+    std::vector<std::uint8_t> av = source.image_[static_cast<std::size_t>(SaveFile::av)];
+    detail::clear_av_content(av);
+    set.file(SaveFile::av) = std::move(av);
+    set.set_marker("MAP", {});
+    Tables tables{.transport = source.net_->tables, .city = source.city_->tables};
+    std::unique_ptr<Document> doc(new Document(tables, std::move(set)));
+    doc->provenance_ =
+        source.provenance_.derived_from_original()
+            ? Provenance{.origin = Origin::cleared_copy,
+                         .base_sha256 = source.provenance_.base_sha256,
+                         .base_name =
+                             source.provenance_.base_name.empty() ? source.name() : source.provenance_.base_name}
+            : Provenance{.origin = Origin::blank, .base_sha256 = {}, .base_name = {}};
+    doc->map_info_ = source.map_info_;
+    doc->journal_.set_base(doc->hash_);
+    OA4_LOG_INFO("editor", "new map from '{}' with the content cleared ({}): hash {}", source.name(),
+                 origin_name(doc->provenance_.origin), doc->hash_);
+    return doc;
+}
+
+void Document::load_model() {
+    if (!net_->map.load_raw(set_.file(SaveFile::mb), set_.file(SaveFile::mr), set_.file(SaveFile::mh),
+                            set_.file(SaveFile::ma), set_.file(SaveFile::db), set_.file(SaveFile::dr),
+                            set_.file(SaveFile::dc)) ||
+        !set_.read_network(*net_)) {
+        throw EditorError("the map layers or transport records have the wrong size (see the log)");
+    }
+    try {
+        av_ = set_.av();
+    } catch (const std::exception& e) {
+        throw EditorError(std::format("AV.DAT cannot be decoded: {}", e.what()));
+    }
+    tr::sync_economy(*net_, av_.state);
+    load_city_from_av();
+    rebuild_derived();
+    refresh_image();
+    // The model must reproduce the files it was read from, or a no-op save would change them.
+    for (std::size_t f = 0; f < image_.size(); ++f) {
+        if (image_[f] != set_.file(static_cast<SaveFile>(f))) {
+            OA4_LOG_ERROR("editor.io", "{} does not round-trip through the model; saving will change it",
+                          save::file_spec(static_cast<SaveFile>(f)).name);
+        }
+    }
+}
+
+void Document::load_city_from_av() {
+    sim::city::Subsidiaries& subs = city_->state.subs;
+    const auto& raw = av_.raw;
+    const auto w = [&raw](std::size_t off) { return static_cast<std::uint16_t>(raw[off] | (raw[off + 1] << 8U)); };
+    for (std::size_t i = 0; i < sim::city::kSubsidiaries; ++i) {
+        subs.counter[i] = w(kAvSubCounter + 2 * i);
+        subs.last[i] = w(kAvSubLast + 2 * i);
+        subs.y[i] = raw[kAvSubCell + 2 * i];
+        subs.x[i] = raw[kAvSubCell + 2 * i + 1];
+    }
+    for (std::size_t c = 0; c < sim::city::kCategories; ++c) {
+        subs.count[c] = w(kAvCategoryCounts + 2 * c);
+    }
+    city_->state.scenario = av_.scenario();
+}
+
+void Document::sync_city_to_av() {
+    const sim::city::Subsidiaries& subs = city_->state.subs;
+    auto& raw = av_.raw;
+    const auto put = [&raw](std::size_t off, std::uint16_t v) {
+        raw[off] = static_cast<std::uint8_t>(v & 0xFFU);
+        raw[off + 1] = static_cast<std::uint8_t>(v >> 8U);
+    };
+    for (std::size_t i = 0; i < sim::city::kSubsidiaries; ++i) {
+        put(kAvSubCounter + 2 * i, subs.counter[i]);
+        put(kAvSubLast + 2 * i, subs.last[i]);
+        raw[kAvSubCell + 2 * i] = subs.y[i];
+        raw[kAvSubCell + 2 * i + 1] = subs.x[i];
+    }
+    for (std::size_t c = 0; c < sim::city::kCategories; ++c) {
+        put(kAvCategoryCounts + 2 * c, subs.count[c]);
+    }
+}
+
+void Document::rebuild_derived() {
+    // City-block inputs and statistics are derived (city-and-market.md 1.9) and never stored; the rebuild also writes
+    // GameState fields, so it runs on a copy to keep the AV image untouched.
+    sim::GameState scratch = av_.state;
+    sim::city::rebuild_on_load(*city_, scratch);
+}
+
+void Document::refresh_image() {
+    sync_city_to_av();
+    const tr::MapLayers& m = net_->map;
+    const auto at = [](SaveFile f) { return static_cast<std::size_t>(f); };
+    image_[at(SaveFile::mb)] = m.mb;
+    image_[at(SaveFile::mr)] = u16_le(m.mr);
+    image_[at(SaveFile::mh)] = m.mh;
+    image_[at(SaveFile::ma)] = m.ma;
+    image_[at(SaveFile::dc)] = u16_le(m.dc);
+    image_[at(SaveFile::db)] = m.db;
+    image_[at(SaveFile::dr)] = m.dr;
+    image_[at(SaveFile::ap)] = net_->ap;
+    image_[at(SaveFile::pb)] = net_->pb;
+    const auto as = net_->stations.raw();
+    image_[at(SaveFile::as)].assign(as.begin(), as.end());
+    const auto sb = net_->bus_stops.raw();
+    image_[at(SaveFile::sb)].assign(sb.begin(), sb.end());
+    image_[at(SaveFile::at)] = net_->at_bytes();
+    image_[at(SaveFile::av)] = save::encode_av(av_, save::AvWriteMode::preserve);
+    hash_ = hash_of(image_);
+}
+
+void Document::restore(const FileImage& image) {
+    const auto f = [&image](SaveFile s) -> const std::vector<std::uint8_t>& {
+        return image[static_cast<std::size_t>(s)];
+    };
+    if (!net_->map.load_raw(f(SaveFile::mb), f(SaveFile::mr), f(SaveFile::mh), f(SaveFile::ma), f(SaveFile::db),
+                            f(SaveFile::dr), f(SaveFile::dc)) ||
+        !net_->load_records(f(SaveFile::at), f(SaveFile::as), f(SaveFile::sb), f(SaveFile::ap), f(SaveFile::pb))) {
+        // Sizes never change during editing; this is a programming error.
+        OA4_LOG_FATAL("editor", "restore: buffer sizes changed; the document is inconsistent");
+        throw EditorError("undo data does not fit the document (see the log)");
+    }
+    av_ = save::decode_av(f(SaveFile::av));
+    tr::sync_economy(*net_, av_.state);
+    load_city_from_av();
+    rebuild_derived();
+    refresh_image();
+    if (image_ != image) {
+        OA4_LOG_ERROR("editor", "restore: the model does not reproduce the restored files (hash {})", hash_);
+    }
+}
+
+void Document::set_map_info(save::Json info) {
+    if (!info.is_object()) {
+        OA4_LOG_ERROR("editor", "map info must be a JSON object; ignored");
+        return;
+    }
+    if (info != map_info_) {
+        map_info_ = std::move(info);
+        info_dirty_ = true;
+    }
+}
+
+Result Document::run(const Command& c) {
+    tr::MapLayers& m = net_->map;
+    return std::visit(
+        Overloaded{
+            [&](const SimCommand& s) -> Result {
+                if (!allowed_in_editor(s.command)) {
+                    return refuse(Refusal::not_in_editor,
+                                  std::format("'{}' changes no map content and is not available in the editor",
+                                              sim::cmd::name(s.command)));
+                }
+                const sim::cmd::Target t{
+                    .state = &av_.state, .rules = &rules_, .net = net_.get(), .city = city_.get(), .controls = nullptr};
+                Result r;
+                r.sim = sim::cmd::apply(s.command, t, true);
+                if (!r.sim.ok()) {
+                    r.refusal = Refusal::sim_refused;
+                    r.message =
+                        std::format("{}: refused ({}, message {:#x}/{:#x}, code {})", sim::cmd::to_string(s.command),
+                                    sim::cmd::reason_name(r.sim.reason), r.sim.message_a, r.sim.message_b, r.sim.code);
+                }
+                return r;
+            },
+            [&](const SetHeight& e) -> Result {
+                if (!inside(e.x, e.y) || e.height < 0 || e.height > 63) {
+                    return refuse(Refusal::invalid_argument,
+                                  std::format("set_height ({}, {}) = {}: cell outside the map or height outside 0..63",
+                                              e.x, e.y, e.height));
+                }
+                std::uint8_t& h = m.mh[tr::MapLayers::index(e.x, e.y)];
+                h = static_cast<std::uint8_t>((h & 0xC0U) | static_cast<unsigned>(e.height));
+                return {};
+            },
+            [&](const SetCellSprite& e) -> Result {
+                if (!inside(e.x, e.y) || e.level < 0 || e.level >= tr::kDbLevels || e.sprite < 0 || e.sprite > 0xFF) {
+                    return refuse(Refusal::invalid_argument,
+                                  std::format("set_cell_sprite ({}, {}) L{} = {:#x}: outside the map, levels 0..15 or "
+                                              "sprites 0..255",
+                                              e.x, e.y, e.level, e.sprite));
+                }
+                if (!m.set_cell_sprite(e.x, e.y, e.level, static_cast<std::uint8_t>(e.sprite))) {
+                    return refuse(Refusal::catalogue_full,
+                                  std::format("set_cell_sprite ({}, {}) L{} = {:#x}: the cell catalogue is full ({} of "
+                                              "511 types in use)",
+                                              e.x, e.y, e.level, e.sprite, m.used_cell_types()));
+                }
+                return {};
+            },
+            [&](const SetTrackSprite& e) -> Result {
+                if (!inside(e.x, e.y) || e.level < 0 || e.level >= tr::kDrLevels || e.sprite < 0 || e.sprite > 0xFF) {
+                    return refuse(Refusal::invalid_argument,
+                                  std::format("set_track_sprite ({}, {}) L{} = {:#x}: outside the map, levels 0..11 or "
+                                              "sprites 0..255",
+                                              e.x, e.y, e.level, e.sprite));
+                }
+                if (!m.set_track_sprite(e.x, e.y, e.level, static_cast<std::uint8_t>(e.sprite))) {
+                    return refuse(Refusal::catalogue_full,
+                                  std::format("set_track_sprite ({}, {}) L{} = {:#x}: the track catalogue is full", e.x,
+                                              e.y, e.level, e.sprite));
+                }
+                return {};
+            },
+            [&](const SetBuildingState& e) -> Result {
+                if (!inside(e.x, e.y) || e.value < 0 || e.value > 0xFF) {
+                    return refuse(Refusal::invalid_argument,
+                                  std::format("set_building_state ({}, {}) = {}: outside the map or not a byte", e.x,
+                                              e.y, e.value));
+                }
+                m.ma[tr::MapLayers::index(e.x, e.y)] = static_cast<std::uint8_t>(e.value);
+                return {};
+            },
+            [&](const SetMapName& e) -> Result {
+                const bool printable = std::ranges::all_of(e.name, [](char ch) { return ch >= 0x20 && ch <= 0x7E; });
+                if (e.name.size() > save::av::name_size || !printable) {
+                    return refuse(Refusal::invalid_argument,
+                                  std::format("set_map_name \"{}\": at most 16 printable ASCII characters", e.name));
+                }
+                detail::write_av_name(av_.raw, e.name);
+                return {};
+            },
+        },
+        c);
+}
+
+Result Document::execute(const Command& c) {
+    OA4_LOG_SCOPE("Document::execute", "cmd={} depth={}", to_string(c), depth_);
+    journal_.append({.op = JournalOp::command, .label = {}, .command = c});
+    const bool implicit = depth_ == 0;
+    if (implicit) {
+        txn_base_ = image_;
+        txn_ = Step{.label = std::string{editor::name(c)}, .commands = {}, .diffs = {}};
+        ++depth_;
+    }
+    Result r;
+    try {
+        r = run(c);
+    } catch (...) {
+        // The model may be half changed: go back to the state before the command's transaction.
+        OA4_LOG_ERROR("editor.cmd", "{} threw; the transaction is rolled back", to_string(c));
+        depth_ = 0;
+        restore(txn_base_);
+        throw;
+    }
+    rebuild_derived();
+    refresh_image();
+    if (r.ok()) {
+        txn_.commands.push_back(to_string(c));
+        OA4_LOG_DEBUG("editor.cmd", "{}: ok", to_string(c));
+    } else {
+        OA4_LOG_WARN("editor.cmd", "{} ({})", r.message, refusal_name(r.refusal));
+    }
+    if (implicit) {
+        depth_ = 0;
+        auto diffs = diff(txn_base_, image_);
+        if (!diffs.empty()) {
+            txn_.diffs = std::move(diffs);
+            history_.push(std::move(txn_));
+        }
+        txn_base_ = {};
+    }
+    return r;
+}
+
+void Document::begin(std::string label) {
+    OA4_LOG_SCOPE("Document::begin", "label={} depth={}", label, depth_);
+    journal_.append({.op = JournalOp::begin, .label = label, .command = {}});
+    if (depth_++ > 0) {
+        return;  // joins the outer transaction
+    }
+    txn_base_ = image_;
+    txn_ = Step{.label = std::move(label), .commands = {}, .diffs = {}};
+}
+
+bool Document::commit() {
+    if (depth_ == 0) {
+        OA4_LOG_WARN("editor", "commit without a transaction");
+        return false;
+    }
+    journal_.append({.op = JournalOp::commit, .label = {}, .command = {}});
+    if (--depth_ > 0) {
+        return true;
+    }
+    OA4_LOG_SCOPE("Document::commit", "label={} commands={}", txn_.label, txn_.commands.size());
+    auto diffs = diff(txn_base_, image_);
+    txn_base_ = {};
+    if (diffs.empty()) {
+        OA4_LOG_DEBUG("editor", "transaction '{}' changed nothing; no undo step", txn_.label);
+        return true;
+    }
+    txn_.diffs = std::move(diffs);
+    OA4_LOG_DEBUG("editor", "transaction '{}': {} commands, {} files changed, {} bytes of undo data", txn_.label,
+                  txn_.commands.size(), txn_.diffs.size(), txn_.bytes());
+    history_.push(std::move(txn_));
+    return true;
+}
+
+bool Document::rollback() {
+    if (depth_ == 0) {
+        OA4_LOG_WARN("editor", "rollback without a transaction");
+        return false;
+    }
+    OA4_LOG_SCOPE("Document::rollback", "label={} commands={}", txn_.label, txn_.commands.size());
+    journal_.append({.op = JournalOp::rollback, .label = {}, .command = {}});
+    depth_ = 0;
+    if (txn_base_ != image_) {
+        restore(txn_base_);
+    }
+    txn_base_ = {};
+    txn_ = {};
+    return true;
+}
+
+bool Document::undo() {
+    if (depth_ > 0) {
+        OA4_LOG_WARN("editor", "undo refused inside the transaction '{}'", txn_.label);
+        return false;
+    }
+    const Step* step = history_.undo();
+    if (step == nullptr) {
+        return false;
+    }
+    OA4_LOG_SCOPE("Document::undo", "label={} cursor={}", step->label, history_.cursor());
+    FileImage image = image_;
+    if (!apply(image, step->diffs, false)) {
+        (void)history_.redo();  // keep the cursor where it was
+        OA4_LOG_ERROR("editor", "undo of '{}' failed: its data does not fit the current state", step->label);
+        return false;
+    }
+    restore(image);
+    journal_.append({.op = JournalOp::undo, .label = {}, .command = {}});
+    OA4_LOG_DEBUG("editor", "undo '{}': hash {}", step->label, hash_);
+    return true;
+}
+
+bool Document::redo() {
+    if (depth_ > 0) {
+        OA4_LOG_WARN("editor", "redo refused inside the transaction '{}'", txn_.label);
+        return false;
+    }
+    const Step* step = history_.redo();
+    if (step == nullptr) {
+        return false;
+    }
+    OA4_LOG_SCOPE("Document::redo", "label={} cursor={}", step->label, history_.cursor());
+    FileImage image = image_;
+    if (!apply(image, step->diffs, true)) {
+        (void)history_.undo();
+        OA4_LOG_ERROR("editor", "redo of '{}' failed: its data does not fit the current state", step->label);
+        return false;
+    }
+    restore(image);
+    journal_.append({.op = JournalOp::redo, .label = {}, .command = {}});
+    OA4_LOG_DEBUG("editor", "redo '{}': hash {}", step->label, hash_);
+    return true;
+}
+
+void Document::sync_set() {
+    for (std::size_t f = 0; f < image_.size(); ++f) {
+        set_.file(static_cast<SaveFile>(f)) = image_[f];
+    }
+    save::Sidecar& sc = set_.sidecar();
+    sc.release = std::string{version_string()};
+    save::Json map = map_info_;
+    save::Json prov = save::Json::object();
+    prov.set("origin", save::Json::string(std::string{origin_name(provenance_.origin)}));
+    prov.set("base_sha256", save::Json::string(provenance_.base_sha256));
+    prov.set("base_name", save::Json::string(provenance_.base_name));
+    map.set("provenance", std::move(prov));
+    save::Json editor = save::Json::object();
+    editor.set("release", save::Json::string(std::string{version_string()}));
+    map.set("editor", std::move(editor));
+    sc.unknown.set("map", std::move(map));
+}
+
+save::IoReport Document::write_copy(const std::filesystem::path& folder) {
+    OA4_LOG_SCOPE("Document::write_copy", "folder={} save={}", log::path_str(folder), is_save());
+    save::IoReport report;
+    sync_set();
+    set_.write(folder, set_.is_save() ? save::WriteKind::save_folder : save::WriteKind::map_folder, report);
+    if (!report.ok()) {
+        OA4_LOG_ERROR("editor.io", "writing '{}' to {} failed: {}", name(), log::path_str(folder), report.summary());
+    }
+    return report;
+}
+
+save::IoReport Document::save(const std::filesystem::path& folder) {
+    save::IoReport report = write_copy(folder);
+    if (report.ok()) {
+        saved_hash_ = hash_;
+        info_dirty_ = false;
+        OA4_LOG_INFO("editor.io", "saved '{}' to {}: hash {}", name(), log::path_str(folder), hash_);
+    }
+    return report;
+}
+
+std::vector<std::pair<std::string, std::string>> Document::crash_info() const {
+    std::vector<std::pair<std::string, std::string>> out{
+        {"editor.map", name()},
+        {"editor.provenance",
+         std::format("{} {} {}", origin_name(provenance_.origin), provenance_.base_name, provenance_.base_sha256)},
+        {"editor.hash", hash_},
+        {"editor.transaction", depth_ > 0 ? txn_.label : std::string{"-"}},
+        {"editor.history", std::format("{} of {} steps applied", history_.cursor(), history_.steps().size())},
+    };
+    const auto tail = journal_.tail(kCrashJournalLines);
+    for (std::size_t i = 0; i < tail.size(); ++i) {
+        out.emplace_back(std::format("editor.journal[-{}]", tail.size() - i), tail[i]);
+    }
+    return out;
+}
+
+}  // namespace oa4::editor
