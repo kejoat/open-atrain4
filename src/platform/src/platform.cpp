@@ -196,4 +196,19 @@ bool open_folder(const std::filesystem::path& folder) {
     return true;
 }
 
+std::string preferred_language() {
+    int count = 0;
+    SDL_Locale** locales = SDL_GetPreferredLocales(&count);
+    std::string language;
+    if (locales != nullptr && count > 0 && locales[0] != nullptr && locales[0]->language != nullptr) {
+        language = locales[0]->language;
+        for (char& c : language) {
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        }
+    }
+    SDL_free(static_cast<void*>(locales));
+    OA4_LOG_DEBUG("platform", "preferred language '{}'", language);
+    return language;
+}
+
 }  // namespace oa4::platform

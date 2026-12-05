@@ -6,6 +6,7 @@ find_package(imgui CONFIG REQUIRED)
 openA4_add_module(platform
     SOURCES
         src/platform.cpp
+        src/dialogs.cpp
         src/window.cpp
         src/events.cpp
         src/audio.cpp

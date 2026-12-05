@@ -374,6 +374,10 @@ const RendererInfo& Window::renderer_info() const noexcept {
     return impl_->info;
 }
 
+void* Window::native_handle() const noexcept {
+    return impl_->window;
+}
+
 void Window::begin_ui_frame() {
     if (!impl_->imgui) {
         return;
