@@ -1,0 +1,13 @@
+# Sample mods
+
+Two small mods to copy and change. Both are CC0: use them as the start of your own mod. They contain only their own
+content, no files of the original game. German version: [README.de.md](README.de.md).
+
+| Mod | Kind | Shows |
+|---|---|---|
+| [`cheap_stations`](cheap_stations/README.md) | data mod | a rule patch and own texts (de + en) |
+| [`loyalty_bonus`](loyalty_bonus/README.md) | Lua mod | an event handler with an effect, a setting, saved data, a message and `migrate` |
+
+Try one: `openA4-cli mod validate examples/mods/cheap_stations`. To install it, copy the folder (or a zip of its
+contents) into your `mods` folder ([packages](../../docs/modding/packages.md)). The automated test
+`tests/scripting/example_mods_test.cpp` loads both headless, as folder and as zip, and checks their effect.

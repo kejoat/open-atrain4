@@ -56,6 +56,8 @@ A bus model's purchase price and the running cost of a bus per ten moves:
 Check it with `openA4-cli mod validate mods/cheaper_buses` and see the effect on the rules hash with
 `openA4-cli sim run --days 30 --map <MAP folder> --exe <your _.EXE> --mods-dir mods`.
 
+A complete, tested sample is [xamples/mods/cheap_stations](../../examples/mods/cheap_stations/README.md) (with German and English texts).
+
 ## How patches are merged
 
 1. The mods that load are resolved first ([`packages.md`](packages.md)): the order is the **load order**.

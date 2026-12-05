@@ -1,0 +1,17 @@
+{
+  "manifest": 1,
+  "id": "cheap_stations",
+  "name": { "en": "Cheap stations", "de": "Billige Bahnhöfe" },
+  "description": {
+    "en": "Sample data mod: cuts the daily upkeep of stations and bus stops to about a third.",
+    "de": "Beispiel-Datenmod: senkt die täglichen Unterhaltskosten von Bahnhöfen und Bushaltestellen auf etwa ein Drittel."
+  },
+  "version": "1.0.0",
+  "authors": ["OpenA4 contributors"],
+  "license": "CC0-1.0",
+  "game": "*",
+  "contents": {
+    "rules": ["rules/upkeep.json"]
+  },
+  "tags": ["rules", "texts"]
+}
