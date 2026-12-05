@@ -22,7 +22,8 @@ review agent before the M8 exit; this document is its input.
 ### 1.2 Attackers
 
 1. **Malicious mod author** (main threat): ships a zip or folder with hand-crafted files and Lua scripts, distributed
-   outside any official channel (no online index, D4). Controls every byte of the package.
+   outside any official channel (no index is hosted, D4; a player-configured signed index only pins hashes, P16).
+   Controls every byte of the package.
 2. **Careless mod author**: same input surface, no intent; produces huge files, catastrophic patterns, endless loops.
 3. **Foreign save**: a player loads a save made by someone else (shared on a forum). Controls the original save files
    and `OPENA4.JSON`, including each mod's `storage`, settings, generator state, suspension record and the pending
@@ -75,6 +76,7 @@ component under review.
 | P13 | `OPENA4.JSON` of a foreign save | `save/save_set.cpp`, `save/json.cpp`, `save/sidecar.cpp` | ≤ 64 MiB or not read, linear-time object parsing, depth 64, ≤ 256 mod records, ≤ 1024 pending events (known event hooks only, names ≤ 128), ≤ 256 unknown keys per object, dropped records quoted short; storage text goes through P12; settings through the manifest's types and ranges |
 | P14 | "open mods folder" | `platform/platform.cpp` | path from the game's own configuration, percent-encoded `file://` URL, created if missing, refused unless it is a folder |
 | P15 | log output of mods | `core/log.cpp` (`log::untrusted`), sandbox print/log/errors, package and JSON errors | control characters escaped, lines cut (1024 / 4096 bytes) |
+| P16 | online mod index (post-1.0, [`mod-index.md`](mod-index.md)): `index.json`, its signature, downloaded packages | `mods/minisign.cpp`, `mods/mod_index.cpp`, `mods/index_client.cpp`, `mods/https_fetcher.cpp` | only on the player's click; HTTPS only (libcurl, TLS verified, size caps, timeouts); minisign signature (libsodium) checked before the index is parsed; rollback/expiry rules; package size + SHA-256 pinned by the index, then the full package path P1; `file://` packages only in a `file://` index; fuzz target `fuzz_mod_index` |
 
 ## 2. Review
 

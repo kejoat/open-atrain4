@@ -82,12 +82,15 @@ Each package has a SHA-256 identity over its files: the files sorted by path, ea
 `<path>` NUL `<SHA-256 of its content in lower-case hex>` newline. A folder and a zip with the same files have the same
 hash; saves record it so a game can tell whether a mod has changed.
 
-## Mod index (not active yet)
+## Mod index (online page)
 
-A later OpenA4 version can install and update mods from a **signed index** (`index.json` + a minisign signature +
-the zips, on any static web host or a local folder; design [`../design/mod-index.md`](../design/mod-index.md)). The
-game contacts an index only when you switch the option on, enter its URL and press Check; no index is built in. The
-in-game page and HTTPS are not available yet. To prepare and test an index locally:
+OpenA4 can install and update mods from a **signed index** (`index.json` + a minisign signature + the zips, on any
+static web host (HTTPS) or a local folder (`file://`); design [`../design/mod-index.md`](../design/mod-index.md)).
+No index is built in and none is hosted by the project. In the game: System → Mods → **ONLINE**, switch **ONLINE: ON**,
+enter the index's **ADDRESS** (the URL of its `index.json`) and the publisher's **KEY** (the minisign public key,
+pasting the whole `.pub` file works), press **CHECK**, choose a mod and press **INSTALL** (also for updates). The game
+contacts the server only when you press CHECK or INSTALL; the server sees your IP address and which files were
+fetched, nothing else. An installed mod is off until you switch it on. To prepare and test an index:
 
 ```
 openA4-cli mod index build path/to/zips --out path/to/zips/index.json [--base-url https://...] [--expires-days 90]
@@ -96,8 +99,9 @@ openA4-cli mod index verify path/to/zips/index.json --pubkey minisign.pub
 ```
 
 `build` refuses every zip that `mod validate` rejects and writes the SHA-256, size and package hash of each zip.
-`verify` checks the signature, the index and every local package it lists; until the signature check is available in
-OpenA4 (it needs a crypto library, not decided yet), use `--skip-signature` to check the index and the packages only.
+`verify` checks the signature (with `--pubkey`, the minisign `.pub` file), the index and every local package it lists;
+`--skip-signature` checks only the index and the packages. The signature's trusted comment must name the index file
+(`file:index.json`, as minisign writes by default).
 
 ## Several copies of the same mod
 
