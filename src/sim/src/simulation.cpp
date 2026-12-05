@@ -163,6 +163,12 @@ cmd::Result Simulation::check(const cmd::Command& command, bool free) {
     return cmd::validate(command, target(), free);  // works on a copy
 }
 
+cmd::Result Simulation::preview(const cmd::Command& command, bool free,
+                                const std::function<void(const cmd::Target& after)>& inspect) {
+    const ModHooks::Mute mute(rules_.hooks);
+    return cmd::preview(command, target(), free, inspect);
+}
+
 std::vector<Simulation::Executed> Simulation::take_results() {
     return std::exchange(results_, {});
 }

@@ -3,6 +3,7 @@
 // changes state; validate() runs apply() on a copy, so both always agree ("same validity").
 
 #include <cstdint>
+#include <functional>
 #include <string_view>
 
 #include "oa4/sim/commands/command.hpp"
@@ -106,5 +107,8 @@ struct Result {
 Result apply(const Command& c, const Target& t, bool free = false);
 // The result apply() would give, computed on a copy of the state (nothing changes).
 [[nodiscard]] Result validate(const Command& c, const Target& t, bool free = false);
+// validate() that also hands the copy, as the command left it, to `inspect` (called once, also after a refusal). The
+// remake's ghost preview (docs/design/ghost-preview.md) draws the map of the copy. Nothing of `t` changes.
+Result preview(const Command& c, const Target& t, bool free, const std::function<void(const Target& after)>& inspect);
 
 }  // namespace oa4::sim::cmd
