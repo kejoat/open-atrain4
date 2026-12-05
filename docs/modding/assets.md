@@ -131,6 +131,6 @@ my_title/
 }
 ```
 
-Check it with `openA4-cli mod validate my_title` and look at the result in the asset viewer:
+Check it with `openA4-cli mod check my_title` and look at the result in the asset viewer:
 `openA4-viewer --data <your data folder> --mods-dir <folder that holds my_title>` (the window and record numbers of
 `A4.FMT` are shown there too).

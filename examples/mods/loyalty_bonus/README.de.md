@@ -17,4 +17,4 @@ Wirkungen (Buchung, Meldung) gelten gemeinsam nach dem Handler; bei einem Fehler
 Funktionsreferenz: [lua-api.md](../../../docs/modding/lua-api.md). Skript-Mods lädt das Spiel noch nicht (kommt mit
 dem Mod-Manager); der Test führt diesen Mod ohne Oberfläche aus.
 
-Prüfen: `openA4-cli mod validate examples/mods/loyalty_bonus`.
+Prüfen: `openA4-cli mod check examples/mods/loyalty_bonus`.

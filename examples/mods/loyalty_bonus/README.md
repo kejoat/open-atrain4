@@ -16,4 +16,4 @@ Effects (booking, message) are applied together after the handler returns; if it
 Function reference: [lua-api.md](../../../docs/modding/lua-api.md), sandbox rules: [scripting.md](../../../docs/modding/scripting.md).
 Script mods are not loaded by the game yet (they come with the mod manager); the test runs this mod headless.
 
-Check: `openA4-cli mod validate examples/mods/loyalty_bonus`.
+Check: `openA4-cli mod check examples/mods/loyalty_bonus`.

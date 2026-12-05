@@ -8,5 +8,6 @@ keine Dateien des Originalspiels. English: [README.md](README.md).
 | [`cheap_stations`](cheap_stations/README.de.md) | Datenmod | einen Regel-Patch und eigene Texte (de + en) |
 | [`loyalty_bonus`](loyalty_bonus/README.de.md) | Lua-Mod | Ereignis-Handler mit Wirkung, Einstellung, gespeicherte Daten, Meldung und `migrate` |
 
-Ausprobieren: `openA4-cli mod validate examples/mods/cheap_stations`. Zum Installieren den Ordner (oder eine Zip-Datei
+Ausprobieren: `openA4-cli mod check examples/mods/cheap_stations` ([mod-check.md](../../docs/modding/mod-check.md));
+die [Erste-Schritte-Anleitung](../../docs/modding/getting-started.de.md) baut beide Mods Schritt für Schritt. Zum Installieren den Ordner (oder eine Zip-Datei
 mit seinem Inhalt) in den `mods`-Ordner kopieren ([Pakete](../../docs/modding/packages.md)).

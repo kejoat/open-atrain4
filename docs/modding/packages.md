@@ -17,7 +17,8 @@ openA4-cli mod validate path/to/my_mod.zip      (a zip)
 openA4-cli mod list [--mods-dir <folder>] [--edition <id>] [--enable <id>]...
 ```
 
-`mod validate` prints one error per line and exits with 1 when the package is rejected. `mod list` shows every mod
+`mod validate` prints one error per line and exits with 1 when the package is rejected; `mod check` does the same and
+then checks rule patches, texts and scripts and plays a test game ([mod-check.md](mod-check.md)). `mod list` shows every mod
 with its status: `on` (with its place in the load order), `off` (not enabled), `excluded` (enabled but cannot load,
 with the reason), `error` (the package is rejected) or `shadowed` (another copy of the same mod is used). Without
 `--enable`, all installed mods count as enabled; with it, the given ids in that order are the player's selection.

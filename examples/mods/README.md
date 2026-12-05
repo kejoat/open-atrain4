@@ -8,6 +8,7 @@ content, no files of the original game. German version: [README.de.md](README.de
 | [`cheap_stations`](cheap_stations/README.md) | data mod | a rule patch and own texts (de + en) |
 | [`loyalty_bonus`](loyalty_bonus/README.md) | Lua mod | an event handler with an effect, a setting, saved data, a message and `migrate` |
 
-Try one: `openA4-cli mod validate examples/mods/cheap_stations`. To install it, copy the folder (or a zip of its
+Try one: `openA4-cli mod check examples/mods/cheap_stations` ([mod-check.md](../../docs/modding/mod-check.md)); the
+[getting started guide](../../docs/modding/getting-started.md) builds both mods step by step. To install it, copy the folder (or a zip of its
 contents) into your `mods` folder ([packages](../../docs/modding/packages.md)). The automated test
 `tests/scripting/example_mods_test.cpp` loads both headless, as folder and as zip, and checks their effect.

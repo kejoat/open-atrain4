@@ -1,9 +1,9 @@
 # Mod scripts (Lua): the sandbox rules
 
-> **Status:** the Lua API v1 exists and is tested, but the game does not load script mods yet (that comes with the
-> mod manager). This page lists the rules every script runs under; every function and hook is in the generated
-> [Lua API reference](lua-api.md); a complete example is [example-monthly-subsidy.md](example-monthly-subsidy.md).
-> Design background: [`../design/mod-api.md`](../design/mod-api.md) sections 4-6.
+> This page lists the rules every script runs under; every function and hook is in the generated
+> [Lua API reference](lua-api.md); step-by-step first mods are in [getting-started.md](getting-started.md), a complete
+> example in [example-monthly-subsidy.md](example-monthly-subsidy.md). Check a script with `openA4-cli mod check`
+> ([mod-check.md](mod-check.md)). Design background: [`../design/mod-api.md`](../design/mod-api.md) sections 4-6.
 
 Mod scripts are **Lua 5.4** files in the `scripts/` folder of a [mod package](packages.md). Each mod gets its own Lua
 state per context, so mods never see each other's variables:
@@ -97,15 +97,17 @@ The game never stops because of a mod (owner decision D5). What happens when you
   instruction count; `mods` holds the loading of packages and the resolver.
 - **Crash reports.** If the game crashes while your hook runs, the crash report (`<user dir>/crash/`) lists the call
   under "Active scopes" as `mod_hook ... mod=<id> <version> context=<sim|ui> hook=<name>`, and its app info lists the
-  game's mods with version, package hash and state (running, suspended). Support bundles list the same app info.
+  game's mods with version, package hash and state (running, suspended), and the ui scripts (`mods.ui[n]`). Support
+  bundles list the same app info; `openA4-cli support-bundle <out-dir> [--mods-dir <dir>]` (no game running) lists
+  the installed mods of the mods folder instead (`mods.installed[n]`: id, version, package hash, on / off / excluded /
+  error with the reason).
 
 ## Writing deterministic scripts (sim context)
 
-- `pairs()` visits string, number and boolean keys in the same order on every system. With **tables or functions as
-  keys** the order changes from run to run: use `ipairs` over an array, or sort the keys first.
-- `tostring()` of a table or function contains a memory address: never use it as a key or in game logic.
-- `table.sort` is not stable, but its result is the same on every system.
-- Coroutines are fine within one call; they are not saved with the game.
+A sim script must give the same game on every PC and after every save/load: keep game state in `oa4.storage`, use
+integers, draw random numbers only with `oa4.random`, do not depend on the `pairs()` order of table keys or of
+`oa4.storage` after a load, never use addresses (`tostring` of a table), keep filters pure. The rules with their
+reasons are in [determinism.md](determinism.md); `openA4-cli mod check` tests them ([mod-check.md](mod-check.md)).
 
 ## Writing a script
 

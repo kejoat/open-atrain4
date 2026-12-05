@@ -9,6 +9,13 @@ maps, saves, EXE dumps, disassembly listings, text dumps). Small hex excerpts an
 Screenshots of the running game appear only on the website, with the credit "Screenshot: A IV Network$ (c) Artdink
 1995".
 
+## Mods are not contributions
+
+Mods you write for OpenA4 (scripts and data in a mod package) are your own work and may use any licence: the Lua API
+and the mod formats are an interface, not a part of OpenA4 you have to license under the AGPL (owner decision D8,
+[docs/modding/README.md](docs/modding/README.md#licence-of-your-mod)). The CLA below applies only to changes to this
+repository (the sample mods in `examples/mods` are released under CC0 as well).
+
 ## Contributor License Agreement (simple project CLA)
 
 The project is released under the [AGPL-3.0-only](LICENSE) and also offered under commercial licenses

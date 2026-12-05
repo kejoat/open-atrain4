@@ -551,9 +551,12 @@ the recorded mods: an installed game-affecting mod that the save does not list s
 
 ### 9.2 Determinism checks (tool and tests)
 
-`openA4-cli mod check <mod> --save <slot> --ticks N` runs the save with the mod twice and once with a save/load in the
-middle and compares state hashes after every in-game hour; a difference names the first hour and the differing
-fields. Mod authors run it before publishing; the sample mods run it in CI (with synthetic test saves, no game data).
+`openA4-cli mod check <mod> [--days N]` runs the mod's sim script twice and once with a save/load in the middle and
+compares the game state (AV image, cash, storage, messages, outcome) at every in-game hour; a difference names the
+first hour and what differs. **Built (M8.14)** on a synthetic economy (the `sim run` start state, no map, no game
+data), so it needs no save: hooks of vehicles and towns do not fire there. Mod authors run it before publishing; the
+sample mods run it in CI. A variant on a player's save (`--save`) can follow once the CLI loads whole saves with the
+transport and city models. Player docs: [`../modding/mod-check.md`](../modding/mod-check.md).
 
 ### 9.3 Error handling and logging (ADR 0003)
 

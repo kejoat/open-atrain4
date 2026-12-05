@@ -1,0 +1,322 @@
+# Getting started: your first mods
+
+This page builds the two sample mods of [`examples/mods`](../../examples/mods/README.md) from nothing: first a
+**data mod** that makes stations cheaper to run, then a **Lua mod** that pays a bonus every few months. You need a
+text editor and OpenA4; no programming experience is needed for the first part. German version:
+[getting-started.de.md](getting-started.de.md).
+
+## What you need
+
+- **OpenA4**, set up with your own copy of the game (see the main [README](../../README.md)).
+- **`openA4-cli`**, the command-line tool next to the game: `openA4-cli.exe` in the program folder on Windows,
+  `./OpenA4-<version>-x86_64.AppImage --cli` on Linux, `local/build/<preset>/src/cli/openA4-cli` if you build OpenA4
+  yourself. Below it is written as `openA4-cli`.
+- A **working folder** for your mod. Any folder works; the examples use `my_mods/`.
+- Your **mods folder**, where the game looks for mods ([packages.md](packages.md)):
+
+  | System | Folder |
+  |---|---|
+  | Windows | `%APPDATA%\OpenA4\mods` |
+  | Linux | `~/.local/share/OpenA4/mods` (or `$XDG_DATA_HOME/OpenA4/mods`) |
+  | Portable install | `userdata/mods` next to the program |
+
+Save every file as **UTF-8** (any modern editor does that). JSON files allow no comments and no comma after the last
+entry.
+
+## Part 1: a data mod (cheaper stations)
+
+A data mod changes the game without code. This one lowers the daily upkeep of stations from 3 / 5 / 3 to 1 / 2 / 1
+(small station, large station, per extension; in units of 10 DM).
+
+### 1. The folder and `mod.json`
+
+Create the folder `my_mods/cheap_stations/` and in it the file `mod.json`:
+
+```json
+{
+  "manifest": 1,
+  "id": "cheap_stations",
+  "name": { "en": "Cheap stations", "de": "Billige Bahnhöfe" },
+  "description": {
+    "en": "Sample data mod: cuts the daily upkeep of stations and bus stops to about a third.",
+    "de": "Beispiel-Datenmod: senkt die täglichen Unterhaltskosten von Bahnhöfen und Bushaltestellen auf etwa ein Drittel."
+  },
+  "version": "1.0.0",
+  "authors": ["OpenA4 contributors"],
+  "license": "CC0-1.0",
+  "game": "*",
+  "contents": {
+    "rules": ["rules/upkeep.json"]
+  },
+  "tags": ["rules", "texts"]
+}
+```
+
+- `manifest` is always `1`. `id` is the mod's unique name: small letters, digits and `_`, starting with a letter.
+  Use the same name for the folder.
+- `name` and `description` are shown in the game's mod manager, per language.
+- `version` follows *major.minor.patch*; raise it when you publish a change.
+- `authors` and `license` are yours to choose ([licence of your mod](README.md#licence-of-your-mod)).
+- `game` says which OpenA4 versions the mod works with; `"*"` means all.
+- `contents.rules` lists the rule files of the next step.
+
+Every field is explained in [manifest.md](manifest.md).
+
+### 2. The rule patch
+
+Create `my_mods/cheap_stations/rules/upkeep.json`:
+
+```json
+{
+  "set": {
+    "economy.upkeep.station.small": 1,
+    "economy.upkeep.station.large": 2,
+    "economy.upkeep.station.extra": 1
+  }
+}
+```
+
+Each line sets one **rule key** to a whole number. All keys, with the range each one allows, are listed in
+[rules.md](rules.md) (or run `openA4-cli mod rules`). A file is used all or nothing: one wrong key or a value out of
+range and the whole file is skipped, so check it (step 4).
+
+### 3. Own texts (optional)
+
+A mod can bring its own texts, in German and English. Create `my_mods/cheap_stations/texts/en.json`:
+
+```json
+{
+  "mod": {
+    "about": "STATION UPKEEP IS CUT TO ABOUT A THIRD."
+  }
+}
+```
+
+and `my_mods/cheap_stations/texts/de.json`:
+
+```json
+{
+  "mod": {
+    "about": "DIE UNTERHALTSKOSTEN DER BAHNHÖFE SINKEN AUF CA. EIN DRITTEL."
+  }
+}
+```
+
+The game's font has **capital letters only** (plus digits, punctuation and umlauts), so write texts in capitals; a
+character the font does not have is reported. `texts/<lang>.json` can also replace the game's own texts
+([assets.md](assets.md#texts)).
+
+### 4. Check it
+
+```
+openA4-cli mod check my_mods/cheap_stations
+```
+
+The last line says `OK` or `FAILED`; every problem is one line with the file, the place in the file and what is wrong.
+For this mod you should see:
+
+```
+mod check 'cheap_stations' 1.0.0 (my_mods/cheap_stations)
+  info    package: 4 file(s), mod.json valid, package hash ...
+  info    compat: loads in OpenA4 ...
+  info    rules: 1 of 1 file(s) applied, 3 key(s) set, 3 key(s) differ from vanilla
+  info    texts: texts/en.json, 1 text(s)
+  info    texts: texts/de.json, 1 text(s)
+my_mods/cheap_stations: OK, 0 error(s), 0 warning(s)
+```
+
+Everything `mod check` looks at is in [mod-check.md](mod-check.md).
+
+### 5. Install and play
+
+Copy the folder `cheap_stations` into your mods folder (so that `mods/cheap_stations/mod.json` exists) and start
+OpenA4. In **System → Mods** the mod is listed as **ON**. Rule patches change the game itself, so they apply to the
+**next new game**: start one and build a station; its daily upkeep is now lower. The game remembers the mod in its
+saves: a game started with it keeps it, a game started without it stays without.
+
+## Part 2: a Lua mod (loyalty bonus)
+
+A Lua mod runs a small script inside the game. This one pays a bonus every few months and shows a message. If you
+have never written Lua: the [Lua 5.4 manual](https://www.lua.org/manual/5.4/) and its first chapters are enough; the
+script below uses only `local`, functions, `if` and arithmetic.
+
+### 1. `mod.json`
+
+Create `my_mods/loyalty_bonus/mod.json`:
+
+```json
+{
+  "manifest": 1,
+  "id": "loyalty_bonus",
+  "name": { "en": "Loyalty bonus", "de": "Treuebonus" },
+  "description": {
+    "en": "Sample Lua mod: every few months the state adds a bonus to your cash and says so.",
+    "de": "Beispiel-Lua-Mod: alle paar Monate schreibt der Staat einen Bonus gut und meldet es."
+  },
+  "version": "1.1.0",
+  "authors": ["OpenA4 contributors"],
+  "license": "CC0-1.0",
+  "game": "*",
+  "api": "1.0",
+  "contents": {
+    "scripts": { "sim": "scripts/main.lua" }
+  },
+  "settings": [
+    {
+      "id": "bonus",
+      "type": "int",
+      "default": 100000,
+      "min": 1000,
+      "max": 10000000,
+      "name": { "en": "Bonus (x 10 DM)", "de": "Bonus (x 10 DM)" }
+    },
+    {
+      "id": "interval",
+      "type": "int",
+      "default": 3,
+      "min": 1,
+      "max": 12,
+      "name": { "en": "Paid every N months", "de": "Ausgezahlt alle N Monate" }
+    }
+  ],
+  "tags": ["scripts", "cheats"]
+}
+```
+
+New compared to part 1:
+
+- `api` is the version of the Lua API the script is written for ([lua-api.md](lua-api.md)); it is required when a
+  mod has scripts.
+- `contents.scripts.sim` is the script that runs inside the game's simulation ("sim context").
+- `settings` are options the player can change in the mod manager before a new game; the script reads them.
+
+### 2. The script
+
+Create `my_mods/loyalty_bonus/scripts/main.lua`:
+
+```lua
+-- Loyalty bonus: every "interval" months the state pays the "bonus" setting and a message box says so.
+-- Cash and the setting are in units of 10 DM.
+local settings = oa4.mod.settings
+
+-- oa4.storage is the only state that survives a save; plain Lua variables are lost on load.
+oa4.on("game.init", function(ctx)
+  oa4.storage.months = 0 -- months seen so far
+  oa4.storage.paid = 0 -- total paid, in units of 10 DM
+end)
+
+-- time.month runs on the 1st of a month. The effects below are applied together after the handler returns, so an
+-- error in this function books and shows nothing.
+oa4.on("time.month", function(ev)
+  oa4.storage.months = oa4.storage.months + 1
+  if oa4.storage.months % settings.interval ~= 0 then
+    return
+  end
+  oa4.economy.book("subsidiaries", "income", settings.bonus)
+  oa4.storage.paid = oa4.storage.paid + settings.bonus
+  -- Message arguments are integers; the texts show them in DM, so multiply the unit of 10 DM back.
+  oa4.messages.show("bonus", settings.bonus * 10, oa4.storage.paid * 10)
+  oa4.log.info("bonus paid", ev.year, ev.month, oa4.storage.paid)
+end)
+```
+
+What happens:
+
+- The script runs once when a game starts. It only **registers handlers** with `oa4.on(hook, function)`; the game
+  calls them later. Every hook is listed in [lua-api.md](lua-api.md#hooks).
+- `game.init` runs for a new game. It fills `oa4.storage`, the table that is **saved with the game**. Anything else
+  (the variable `settings`, other locals) is rebuilt when a game is loaded, so keep everything that matters for the
+  game in `oa4.storage` ([determinism.md](determinism.md)).
+- `time.month` runs on the 1st of every month. `oa4.economy.book` books income, `oa4.messages.show` shows your text
+  `bonus` in a message box with `%1` and `%2` replaced, `oa4.log.info` writes a line into the log.
+
+### 3. The texts
+
+`my_mods/loyalty_bonus/texts/en.json`:
+
+```json
+{
+  "mod": {
+    "bonus": "LOYALTY BONUS OF %1 DM PAID. TOTAL SO FAR: %2 DM."
+  }
+}
+```
+
+`my_mods/loyalty_bonus/texts/de.json`:
+
+```json
+{
+  "mod": {
+    "bonus": "TREUEBONUS VON %1 DM AUSGEZAHLT. BISHER INSGESAMT: %2 DM."
+  }
+}
+```
+
+### 4. Check it
+
+```
+openA4-cli mod check my_mods/loyalty_bonus
+```
+
+Besides the steps of part 1, the check now loads the script in the game's Lua sandbox, looks through it for common
+mistakes and **plays it**: about four months of a test game without map, three times, one of them saved and loaded in
+the middle, and compares the results every game hour. The last lines should read:
+
+```
+  info    scripts: scripts/main.lua loads in the sim sandbox
+  info    lint: 1 Lua file(s)
+  info    determinism: 120 day(s) to 001-07-30 00:00 on a synthetic economy, twice and with a save/load at ...: identical (1 message(s), ...)
+my_mods/loyalty_bonus: OK, 0 error(s), 0 warning(s)
+```
+
+Try a mistake to see what the check says: replace `oa4.storage.months` in the `time.month` handler by a local
+variable (`local months = 0` at the top, `months = months + 1` in the handler). `mod check` then warns about the line
+(`state-outside-storage`) and fails the determinism run: after the save/load the count starts again.
+
+### 5. Install, test, read the log
+
+Copy `loyalty_bonus` into your mods folder, start a new game and wait for the 1st of July (the third month): a message
+box says the bonus was paid. Change the settings in **System → Mods → Settings** before a new game.
+
+If something goes wrong in a script, the game keeps running: the error is written to the log with the mod, the hook,
+the game date and a Lua traceback, and after three errors the mod is stopped with a message box
+([scripting.md](scripting.md#errors-and-the-log)). `print` and `oa4.log.*` lines go to the log, too; start the game
+with `--log-level info,mods.loyalty_bonus=trace` to see everything your mod does.
+
+### 6. Change it later: `migrate`
+
+When a new version of your mod stores its data differently, old saves still have the old `oa4.storage`. The handler
+`game.migrate` converts it when such a save is loaded. Version 1.0.0 of the sample stored only `count` (the number of
+payments); version 1.1.0 converts it:
+
+```lua
+oa4.on("game.migrate", function(ctx, from_version, storage)
+  if from_version == "1.0.0" then
+    local count = storage.count or 0
+    return { months = count * settings.interval, paid = count * settings.bonus }
+  end
+  return storage
+end)
+```
+
+The complete sample (with this handler) is [`examples/mods/loyalty_bonus`](../../examples/mods/loyalty_bonus/README.md).
+
+## Share it
+
+Pack the **contents** of the mod folder into a zip (so that `mod.json` is at the top of the zip, not inside a folder),
+name it after the mod (`loyalty_bonus.zip`) and check the zip once more:
+
+```
+openA4-cli mod check loyalty_bonus.zip
+```
+
+Players put the zip as it is into their mods folder. Packaging, the zip rules and a checklist before you publish are in
+[mod-check.md](mod-check.md).
+
+## Where to go next
+
+- Change other numbers: [rules.md](rules.md) and [rule-patches.md](rule-patches.md).
+- Replace pictures, sounds, texts, add maps: [assets.md](assets.md).
+- More hooks and functions: [lua-api.md](lua-api.md); the sandbox rules: [scripting.md](scripting.md); a second
+  commented example: [example-monthly-subsidy.md](example-monthly-subsidy.md).
+- Before you publish: [determinism.md](determinism.md) and [mod-check.md](mod-check.md).

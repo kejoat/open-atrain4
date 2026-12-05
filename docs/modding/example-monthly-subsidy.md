@@ -128,9 +128,10 @@ first value given to `oa4.messages.show`.
 
 ## Trying it
 
-`openA4-cli mod validate tests/scripting/mods/monthly_subsidy` checks the package. The game does not load script mods
-yet (that comes with the mod manager); until then the test `oa4_tests "[sample]"` runs the mod headless: with the
-threshold above the cash it pays on 1 May, 1 June and 1 July, shows *THE STATE PAYS YOU A SUBSIDY OF ... DM.* each
-time and ends with `{"s:paid":600000,"s:payments":3}` in its saved data (amount 200,000).
+`openA4-cli mod check tests/scripting/mods/monthly_subsidy` checks the package, loads the script and plays it on a
+test game ([mod-check.md](mod-check.md)). To play it, copy the folder into your mods folder and start a new game
+([getting-started.md](getting-started.md)). The test `oa4_tests "[sample]"` runs the mod headless: with the threshold
+above the cash it pays on 1 May, 1 June and 1 July, shows *THE STATE PAYS YOU A SUBSIDY OF ... DM.* each time and
+ends with `{"s:paid":600000,"s:payments":3}` in its saved data (amount 200,000).
 
 More templates: the [sample mods](../../examples/mods/README.md) (a data mod with a rule patch and own texts, and a Lua mod with a month counter) in examples/mods/.

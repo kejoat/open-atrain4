@@ -13,7 +13,8 @@ openA4-cli mod validate path/to/my_mod.zip
 ```
 
 Exit code 0 means valid, 1 means the package has errors (manifest or [package rules](packages.md), printed one per
-line), 2 means the path does not exist.
+line), 2 means the path does not exist. `openA4-cli mod check` runs this check and everything after it (rules, texts,
+scripts, a test game; [mod-check.md](mod-check.md)).
 
 The format is also published as a JSON Schema (2020-12): [`data/schema/mod.schema.json`](../../data/schema/mod.schema.json).
 Point your editor at it for completion and live checks.

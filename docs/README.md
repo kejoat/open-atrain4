@@ -12,6 +12,7 @@ Project documentation for the modernized version.
 - [`roadmap/m0-m1.md`](roadmap/m0-m1.md): work packages of the first two milestones.
 - [`roadmap/m2.md`](roadmap/m2.md): work packages of M2 (asset viewer).
 - [`roadmap/m3.md`](roadmap/m3.md): work packages of M3 (map rendering, vertical slice A).
+- [`modding/README.md`](modding/README.md): modding docs for mod authors (getting started, references, `mod check`).
 - [`roadmap/m8.md`](roadmap/m8.md): work packages of M8 (rule options, data mods, Lua, mod browser, modding docs).
 - [`roadmap/m9.md`](roadmap/m9.md): work packages of M9 (map editor: terrain, catalogue, towers, tracks, stations,
   vehicles, scenario settings, validator, `MAPnn` and mod package export, DOSBox acceptance).

@@ -14,4 +14,4 @@ gesetzt in `rules/upkeep.json`; wie Patches zusammengeführt werden, steht in
 Der Patch ändert die Spielregeln: Er gilt für das nächste neue Spiel und ändert den Regel-Hash. Setzen zwei Mods
 denselben Schlüssel, gewinnt der spätere in der Ladereihenfolge.
 
-Prüfen: `openA4-cli mod validate examples/mods/cheap_stations`.
+Prüfen: `openA4-cli mod check examples/mods/cheap_stations`.

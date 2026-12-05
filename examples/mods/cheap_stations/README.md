@@ -14,4 +14,4 @@ extension). No code: the numbers are rule keys ([rules.md](../../../docs/modding
 The patch changes the game rules, so it applies to the next new game and changes the rules hash. Every mod that sets
 the same key conflicts: the later one in the load order wins.
 
-Check: `openA4-cli mod validate examples/mods/cheap_stations`.
+Check: `openA4-cli mod check examples/mods/cheap_stations`.
