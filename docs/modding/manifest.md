@@ -1,6 +1,7 @@
 # The mod manifest (`mod.json`)
 
-Every OpenA4 mod is a folder (or, later, a zip file) with a `mod.json` at its root. The file says what the mod is,
+Every OpenA4 mod is a folder or a zip file with a `mod.json` at its root ([packages, the mods folder and the load
+order](packages.md)). The file says what the mod is,
 which game and API versions it works with, what it needs, and which files it brings. OpenA4 checks it when the mod
 is found; a mod with an invalid manifest is not loaded.
 
@@ -8,10 +9,11 @@ Check your manifest at any time:
 
 ```
 openA4-cli mod validate path/to/my_mod
+openA4-cli mod validate path/to/my_mod.zip
 ```
 
-Exit code 0 means valid, 1 means the manifest has errors (printed one per line), 2 means the folder or file could not
-be used (zip files are not supported yet).
+Exit code 0 means valid, 1 means the package has errors (manifest or [package rules](packages.md), printed one per
+line), 2 means the path does not exist.
 
 The format is also published as a JSON Schema (2020-12): [`data/schema/mod.schema.json`](../../data/schema/mod.schema.json).
 Point your editor at it for completion and live checks.
