@@ -40,7 +40,7 @@ constexpr std::uint8_t kYellow = 0xB7;
 constexpr std::uint8_t kNoColour = 0xC3;
 constexpr std::uint8_t kDark = 0x90;
 
-fs::path write_map(const fs::path& root, bool name_it) {
+fs::path write_map(const fs::path& root, bool name_it, std::uint16_t diagram_vehicle) {
     save::SaveSet set(save::SetKind::map);
     save::AvImage av = save::decode_av(std::vector<std::uint8_t>(save::kAvSize, 0));
     av.state.year = 1;
@@ -57,6 +57,7 @@ fs::path write_map(const fs::path& root, bool name_it) {
             av.raw[0x0E3E + i] = static_cast<std::uint8_t>(company[i]);
         }
     }
+    av.set_word(0x131E, diagram_vehicle);  // 6a1a:A28E, the vehicle of the Fahrplaene page
     set.set_av(av, save::AvWriteMode::preserve);
     const fs::path folder = root / "MAP01";
     save::IoReport report;
@@ -202,13 +203,13 @@ private:
 };
 
 struct Rig {
-    explicit Rig(const char* name, bool modified = false, bool named = true)
+    explicit Rig(const char* name, bool modified = false, bool named = true, std::uint16_t diagram_vehicle = 0)
         : root(oa4::test::unique_root("oa4-game-info-test") / name) {
         fs::remove_all(root);
         fs::create_directories(root);
         sim::RuleOptions rules;
         rules.fix.saturating_cash = modified;
-        session = app::GameSession::new_game(write_map(root, named), 1, nullptr, rules);
+        session = app::GameSession::new_game(write_map(root, named, diagram_vehicle), 1, nullptr, rules);
         ctx = std::make_unique<Context>(session.get(), root / "export");
         ctx->manager = &wm;
     }
@@ -387,6 +388,46 @@ TEST_CASE("Spielinfo: Fahrplaene page, vehicle grid and timetable rows", "[app][
     ctx.click({480 + 40 + 5, 290 + 5});
     CHECK(ctx.at(480 + 40 + 1, 290 + 14) == kChosen);
     CHECK(ctx.at(480 + 80 + 1, 166 + 14) == kLine);
+}
+
+TEST_CASE("Spielinfo: Fahrplaene starts at the vehicle of AV 0x131E and keeps the choice in the game",
+          "[app][ui][g11]") {
+    Rig rig("diagram_vehicle", false, true, 15);  // PLAN COMO's AV.DAT holds 15: TRAIN 16 (capture system/13)
+    Context& ctx = *rig.ctx;
+    REQUIRE(rig.open_info());
+    rig.choose(2);
+    CHECK(ctx.at(480 + 1, 166 + 16 * 3 + 14) == kChosen);  // cell 16: first column, fourth row
+    CHECK(ctx.at(480 + 1, 166 + 14) == kLine);
+    // Bus 2: stored at once (4a2b:0bf9), so Esc and a new open show it again.
+    ctx.click({480 + 20 + 5, 290 + 5});
+    CHECK(rig.session->diagram_vehicle() == 31);
+    ctx.escape();
+    rig.choose(2);
+    CHECK(ctx.at(480 + 20 + 1, 290 + 14) == kChosen);
+    CHECK(ctx.at(480 + 1, 166 + 16 * 3 + 14) == kLine);
+    // And the next save writes it.
+    const fs::path folder = rig.root / "SAV01";
+    REQUIRE(rig.session->save(folder).ok());
+    std::ifstream in(folder / "AV.DAT", std::ios::binary);
+    const std::vector<char> raw((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    REQUIRE(raw.size() == save::kAvSize);
+    CHECK(static_cast<std::uint8_t>(raw[0x131E]) == 31);
+    CHECK(raw[0x131F] == 0);
+}
+
+TEST_CASE("Spielinfo: an empty slot shows the speed class as a dash on colour 8", "[app][ui][g11]") {
+    Rig rig("diagram_empty");
+    Context& ctx = *rig.ctx;
+    ctx.big = make_font(16, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-:_");  // a blank space glyph shows the box colour
+    REQUIRE(rig.open_info());
+    rig.choose(2);
+    // 4a2b:0860: "     -" as inverse cells at (424, 112), box colour 8 (the magenta box of capture system/14).
+    CHECK(ctx.at(424, 112) == 0x08);
+    CHECK(ctx.at(424 + 39, 112 + 13) == 0x08);
+    CHECK(ctx.at(424 + 40, 112) == kBlack);  // the dash cell (a solid glyph here)
+    CHECK(ctx.at(424 + 48, 112) != 0x08);
+    // No black end-of-list bar for an empty slot: the first row stays grey.
+    CHECK(ctx.at(64 + 150, 165 + 9) == kBody);
 }
 
 TEST_CASE("Spielinfo: the wheel is taken by the Fahrplaene page only", "[app][ui][g11][wheel]") {
