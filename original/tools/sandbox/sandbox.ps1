@@ -8,7 +8,9 @@
       start            create local\sandbox\a4.wsb, launch the sandbox, wait for the agent (agent.ps1)
       status           agent heartbeat (status.json)
       run <script>     run PowerShell in the sandbox (cwd C:\a4\original), print its output, return its exit code
-      a4 [dos|test]    start the game (A4.cmd) in the sandbox; test = DOS prompt with dosbox-test.conf
+      a4 [dos|test]    start the game (A4.cmd) in the sandbox; test = DOS prompt with dosbox-test.conf. Muted
+                       (DOSBox nosound) unless -Sound; prints the patches of the shared _.EXE (vanilla runs:
+                       tools\headless, which keeps its own unpatched copy)
       keys <text>      tools\dosbox\keys.ps1 in the sandbox      mouse <x> <y> [right|move]
       snap             DOSBox screenshot; prints the host path (original\capture\*.png)
       py <args>        run Python 3.13 in the sandbox, e.g. py tools\a4trainer.py status
@@ -25,7 +27,8 @@ param(
     [Parameter(Position = 0, Mandatory)][ValidateSet('start', 'status', 'run', 'a4', 'keys', 'mouse', 'snap', 'py', 'stop')]
     [string]$Command,
     [Parameter(Position = 1, ValueFromRemainingArguments)][string[]]$Rest,
-    [int]$TimeoutSec = 120
+    [int]$TimeoutSec = 120,
+    [switch]$Sound      # a4: keep DOSBox sound on (automation runs are muted by default)
 )
 $ErrorActionPreference = 'Stop'
 
@@ -131,7 +134,13 @@ switch ($Command) {
         # Start-Process: DOSBox must not inherit the job's output pipe, or the job never finishes
         # no mode: omit the argument (Start-Process rejects an empty string in -ArgumentList)
         $arg = if ($Rest -and $Rest[0] -in 'dos', 'test') { ", '$($Rest[0])'" } else { '' }
-        Invoke-Guest ("Start-Process cmd -ArgumentList '/c', 'A4.cmd'$arg -WorkingDirectory C:\a4\original " +
+        # The sandbox shares the owner's drive_c, whose _.EXE carries Install.ps1's patches (unless -NoPatches)
+        $applied = & py -3 -I (Join-Path $Orig 'tools\a4patch.py') status | Where-Object { $_ -match '^\S+\s+applied\b' } |
+            ForEach-Object { ($_ -split '\s+')[0] }
+        Write-Host "_.EXE: $(if ($applied) { 'patched: ' + ($applied -join ',') } else { 'vanilla' })"
+        # A4.cmd appends A4_DOSBOX_ARGS to the DOSBox command line: muted unless -Sound
+        $mute = if ($Sound) { '' } else { "`$env:A4_DOSBOX_ARGS = '--set nosound=on'`r`n" }
+        Invoke-Guest ($mute + "Start-Process cmd -ArgumentList '/c', 'A4.cmd'$arg -WorkingDirectory C:\a4\original " +
             "-WindowStyle Hidden; Start-Sleep 6; (Get-Process dosbox* | Select-Object -First 1).MainWindowTitle")
     }
     'keys' { Invoke-Guest "& tools\dosbox\keys.ps1 $(ConvertTo-PsLiteral ($Rest -join ' '))" }
