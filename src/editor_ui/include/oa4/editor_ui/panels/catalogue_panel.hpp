@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "oa4/editor/catalogue.hpp"
@@ -45,6 +46,11 @@ public:
     [[nodiscard]] Source source() const noexcept { return source_; }
     [[nodiscard]] const std::vector<editor::CatalogueEntry>& other_entries() const noexcept { return other_; }
     [[nodiscard]] const std::string& error() const noexcept { return error_; }
+    // The "unlimited catalogue" check box was clicked (M9.16): the wanted state, once; the shell applies it with
+    // Document::set_unlimited_catalogue.
+    [[nodiscard]] std::optional<bool> take_unlimited_request() noexcept {
+        return std::exchange(unlimited_request_, {});
+    }
 
 private:
     void ui_stacks(const editor::Document& doc, const std::vector<KnownMap>& maps, Lang lang,
@@ -60,6 +66,7 @@ private:
     std::string error_{};
     std::int32_t selected_row_ = -1;  // row of the chosen stack in its source (-1: custom)
     int building_index_ = -1;
+    std::optional<bool> unlimited_request_{};
 };
 
 }  // namespace oa4::editor_ui

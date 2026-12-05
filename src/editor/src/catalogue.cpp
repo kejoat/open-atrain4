@@ -4,6 +4,7 @@
 #include <format>
 
 #include "oa4/core/log.hpp"
+#include "oa4/save/catalogue_ext.hpp"
 
 namespace oa4::editor {
 
@@ -92,7 +93,7 @@ std::string describe_stack(const Stack& s) {
 Stack row_stack(const tr::MapLayers& map, std::size_t row) {
     Stack s{};
     s.fill(tr::kNoSprite);
-    if (row < tr::kCellTypes) {
+    if (row < map.cell_types()) {
         std::copy_n(map.db.begin() + static_cast<std::ptrdiff_t>(row * kWidth), kWidth, s.begin());
     }
     return s;
@@ -104,9 +105,7 @@ Stack cell_stack(const tr::MapLayers& map, int x, int y) {
 
 CatalogueUsage catalogue_usage(const tr::MapLayers& map) {
     CatalogueUsage u;
-    for (std::size_t e = 1; e < tr::kCellTypes; ++e) {
-        u.db_used += map.dc[e] != 0 ? 1U : 0U;
-    }
+    u.db_used = map.used_cell_types();
     for (std::size_t e = 1; e < tr::kTrackEntries; ++e) {
         u.dr_used += map.dc[tr::kCellTypes + e] != 0 ? 1U : 0U;
     }
@@ -115,9 +114,9 @@ CatalogueUsage catalogue_usage(const tr::MapLayers& map) {
 
 std::vector<CatalogueEntry> catalogue_entries(const tr::MapLayers& map) {
     std::vector<CatalogueEntry> out;
-    for (std::size_t e = 1; e < tr::kCellTypes; ++e) {
-        if (map.dc[e] != 0) {
-            out.push_back({.row = static_cast<std::uint16_t>(e), .sprites = row_stack(map, e), .count = map.dc[e]});
+    for (std::size_t e = 1; e < map.cell_types(); ++e) {
+        if (const std::uint16_t n = map.type_count(e); n != 0) {
+            out.push_back({.row = static_cast<std::uint16_t>(e), .sprites = row_stack(map, e), .count = n});
         }
     }
     return out;
@@ -126,23 +125,13 @@ std::vector<CatalogueEntry> catalogue_entries(const tr::MapLayers& map) {
 std::vector<CatalogueEntry> read_catalogue(const std::filesystem::path& folder, save::IoReport& report) {
     OA4_LOG_SCOPE("read_catalogue", "folder={}", folder.string());
     const save::SaveSet set = save::SaveSet::read(folder, save::SetKind::detect, report);
-    const auto& db = set.file(save::SaveFile::db);
-    const auto& dc = set.file(save::SaveFile::dc);
-    std::vector<CatalogueEntry> out;
-    if (db.size() < tr::kCellTypes * kWidth || dc.size() < 2 * tr::kCellTypes) {
-        OA4_LOG_WARN("editor.io", "catalogue of {}: DB {} / DC {} bytes, too short", folder.string(), db.size(),
-                     dc.size());
-        return out;
+    tr::MapLayers map;
+    // The rows of an unlimited catalogue (M9.16) are in OPENA4.JSON; a palette source may use them.
+    if (const auto problem = save::load_map_layers(set, map, true)) {
+        OA4_LOG_WARN("editor.io", "catalogue of {}: {}", folder.string(), *problem);
+        return {};
     }
-    for (std::size_t e = 1; e < tr::kCellTypes; ++e) {
-        const auto count = static_cast<std::uint16_t>(dc[2 * e] | (dc[2 * e + 1] << 8U));
-        if (count == 0) {
-            continue;
-        }
-        CatalogueEntry entry{.row = static_cast<std::uint16_t>(e), .sprites = {}, .count = count};
-        std::copy_n(db.begin() + static_cast<std::ptrdiff_t>(e * kWidth), kWidth, entry.sprites.begin());
-        out.push_back(entry);
-    }
+    std::vector<CatalogueEntry> out = catalogue_entries(map);
     OA4_LOG_DEBUG("editor.io", "catalogue of {}: {} stacks", folder.string(), out.size());
     return out;
 }
@@ -167,25 +156,30 @@ std::vector<std::string> catalogue_problems(const tr::MapLayers& map) {
             out.push_back(std::move(s));
         }
     };
-    std::vector<std::uint16_t> count(tr::kCellTypes + tr::kTrackEntries, 0);
+    // Layout: DB rows 0..cell_types()-1, then the DR entries.
+    const std::size_t rows = map.cell_types();
+    std::vector<std::uint16_t> count(rows + tr::kTrackEntries, 0);
     for (int y = 0; y < tr::kMapSize; ++y) {
         for (int x = 0; x < tr::kMapSize; ++x) {
+            const std::size_t i = tr::MapLayers::index(x, y);
             const std::uint16_t t = map.cell_type(x, y);
-            if (t >= tr::kCellTypes) {
-                add(std::format("cell ({}, {}): type {} >= 512 (MR bit 13 set)", x, y, t));
+            if ((map.mr[i] & 0x2000U) != 0 || t >= rows) {
+                add(std::format("cell ({}, {}): type {} outside the {} DB rows (MR 0x{:04x})", x, y, t, rows,
+                                map.mr[i]));
                 continue;
             }
             ++count[t];
-            ++count[tr::kCellTypes + map.track_entry(x, y)];
+            ++count[rows + map.track_entry(x, y)];
         }
     }
     for (std::size_t e = 0; e < count.size(); ++e) {
-        const bool db = e < tr::kCellTypes;
-        const std::size_t row = db ? e : e - tr::kCellTypes;
-        if (count[e] != 0 && map.dc[e] == 0) {
+        const bool db = e < rows;
+        const std::size_t row = db ? e : e - rows;
+        const std::uint16_t stored = db ? map.type_count(e) : map.dc[tr::kCellTypes + row];
+        if (count[e] != 0 && stored == 0) {
             add(std::format("{} row {}: used by {} cells but DC = 0", db ? "DB" : "DR", row, count[e]));
-        } else if (count[e] != map.dc[e]) {
-            add(std::format("{} row {}: DC = {}, recount = {}", db ? "DB" : "DR", row, map.dc[e], count[e]));
+        } else if (count[e] != stored) {
+            add(std::format("{} row {}: DC = {}, recount = {}", db ? "DB" : "DR", row, stored, count[e]));
         }
     }
     return out;
@@ -195,24 +189,35 @@ std::optional<std::size_t> plan_row(const tr::MapLayers& map, const Stack& stack
     if (fresh != nullptr) {
         *fresh = false;
     }
-    for (std::size_t e = 0; e < tr::kCellTypes; ++e) {
-        if ((e == 0 || map.dc[e] != 0) && equal_row(map, e, stack)) {
+    const std::size_t rows = map.cell_types();
+    for (std::size_t e = 0; e < rows; ++e) {
+        if ((e == 0 || map.type_count(e) != 0) && equal_row(map, e, stack)) {
             return e;
         }
     }
-    for (std::size_t e = 1; e < tr::kCellTypes; ++e) {
-        if (map.dc[e] == 0) {
+    for (std::size_t e = 1; e < rows; ++e) {
+        if (map.type_count(e) == 0) {
             if (fresh != nullptr) {
                 *fresh = true;
             }
             return e;
         }
     }
+    if (map.unlimited_catalogue && rows < tr::kMaxCellTypes) {
+        if (fresh != nullptr) {
+            *fresh = true;
+        }
+        return rows;  // a new row at the end (M9.16)
+    }
     return std::nullopt;
 }
 
 std::string catalogue_full_message(const tr::MapLayers& map, std::string_view what) {
     const CatalogueUsage u = catalogue_usage(map);
+    if (map.unlimited_catalogue) {
+        return std::format("{}: the unlimited cell catalogue reached its cap ({} of {} rows; DR {} of {})", what,
+                           map.cell_types(), tr::kMaxCellTypes, u.dr_used, kDrUsable);
+    }
     return std::format(
         "{}: the cell catalogue is full ({} of {} stacks in use, DB {} rows incl. the void row; DR {} "
         "of {})",
@@ -224,7 +229,7 @@ bool set_cell_stack(tr::MapLayers& map, int x, int y, const Stack& stack) {
         return false;
     }
     const std::size_t t = map.cell_type(x, y);
-    if (t >= tr::kCellTypes) {
+    if (t >= map.cell_types()) {
         OA4_LOG_ERROR("editor.cmd", "set_cell_stack: cell ({}, {}) has type {} outside the catalogue", x, y, t);
         return false;
     }
@@ -236,20 +241,27 @@ bool set_cell_stack(tr::MapLayers& map, int x, int y, const Stack& stack) {
     if (*k == t) {
         return true;
     }
-    map.dc[t] = static_cast<std::uint16_t>(map.dc[t] - 1U);
-    if (static_cast<std::int16_t>(map.dc[t]) < 1) {
+    if (*k == map.cell_types()) {
+        // Unlimited catalogue (M9.16): a new row at the end.
+        map.db.resize(map.db.size() + kWidth, tr::kNoSprite);
+        map.dcx.resize(map.cell_types() - tr::kCellTypes, 0);
+    }
+    const auto count = [&map](std::size_t row) -> std::uint16_t& {
+        return row < tr::kCellTypes ? map.dc[row] : map.dcx[row - tr::kCellTypes];
+    };
+    count(t) = static_cast<std::uint16_t>(count(t) - 1U);
+    if (static_cast<std::int16_t>(count(t)) < 1) {
         std::fill_n(map.db.begin() + static_cast<std::ptrdiff_t>(t * kWidth), 12, tr::kNoSprite);
-        map.dc[t] = 0;
+        count(t) = 0;
     }
     if (fresh) {
         std::copy(stack.begin(), stack.end(), map.db.begin() + static_cast<std::ptrdiff_t>(*k * kWidth));
-        map.dc[*k] = 1;
+        count(*k) = 1;
     } else {
-        ++map.dc[*k];
+        ++count(*k);
     }
-    const std::size_t i = tr::MapLayers::index(x, y);
-    map.mb[i] = static_cast<std::uint8_t>(*k & 0xFFU);
-    map.mr[i] = static_cast<std::uint16_t>((map.mr[i] & ~0x3000U) | (((*k >> 8U) & 3U) << 12U));
+    map.store_cell_type(x, y, *k);
+    map.trim_rows();
     OA4_LOG_TRACE("editor.cmd", "set_cell_stack ({}, {}): type {} -> {}{}", x, y, t, *k, fresh ? " (new row)" : "");
     return true;
 }

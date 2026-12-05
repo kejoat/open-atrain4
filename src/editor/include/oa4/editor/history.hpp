@@ -9,14 +9,19 @@
 #include <cstdint>
 #include <deque>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "oa4/save/save_set.hpp"
 
 namespace oa4::editor {
 
-// The 13 map files in the original's order (save::SaveFile mb .. av).
-using FileImage = std::array<std::vector<std::uint8_t>, save::kMapFileCount>;
+// The 13 map files in the original's order (save::SaveFile mb .. av), then the remake-only catalogue extension of the
+// unlimited catalogue (MapLayers::extension_bytes; empty for a map in the original's format, M9.16).
+inline constexpr std::size_t kCatalogueImageSlot = save::kMapFileCount;
+using FileImage = std::array<std::vector<std::uint8_t>, save::kMapFileCount + 1>;
+// "MB.DAT" .. "AV.DAT", "catalogue extension" for the last slot.
+[[nodiscard]] std::string_view image_file_name(std::size_t slot) noexcept;
 
 struct Run {
     std::uint32_t offset = 0;
@@ -32,7 +37,8 @@ struct FileDiff {
 };
 
 // Changed runs of every file from `a` to `b`; runs closer than `merge_gap` bytes are joined (fewer, larger runs).
-// Files of different sizes are a programming error: the whole file becomes one run.
+// Files of different sizes become one whole-file run (a programming error, except for the catalogue extension, whose
+// size follows the number of DB rows).
 [[nodiscard]] std::vector<FileDiff> diff(const FileImage& a, const FileImage& b, std::size_t merge_gap = 8);
 // Writes the `after` bytes (forward) or the `before` bytes (backward) of every run into `image`. Returns false (and
 // leaves the image unchanged) when a run does not fit the file.

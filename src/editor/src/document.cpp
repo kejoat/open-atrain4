@@ -12,6 +12,7 @@
 #include "oa4/editor/catalogue.hpp"
 #include "oa4/editor/tower.hpp"
 #include "oa4/editor/transport_tools.hpp"
+#include "oa4/save/catalogue_ext.hpp"
 #include "oa4/sim/city/growth.hpp"
 #include "oa4/sim/transport/movement.hpp"
 #include "oa4/world/game_tables.hpp"
@@ -288,12 +289,14 @@ std::unique_ptr<Document> Document::create_cleared_copy(const Document& source) 
 }
 
 void Document::load_model() {
-    if (!net_->map.load_raw(set_.file(SaveFile::mb), set_.file(SaveFile::mr), set_.file(SaveFile::mh),
-                            set_.file(SaveFile::ma), set_.file(SaveFile::db), set_.file(SaveFile::dr),
-                            set_.file(SaveFile::dc)) ||
-        !set_.read_network(*net_)) {
-        throw EditorError("the map layers or transport records have the wrong size (see the log)");
+    // The editor opens maps with the remake-only catalogue extension (M9.16); they switch the option on.
+    if (const auto problem = save::load_map_layers(set_, net_->map, true)) {
+        throw EditorError(*problem);
     }
+    if (!set_.read_network(*net_)) {
+        throw EditorError("the transport records have the wrong size (see the log)");
+    }
+    rules_.tweak.unlimited_catalogue = net_->map.unlimited_catalogue;
     try {
         av_ = set_.av();
     } catch (const std::exception& e) {
@@ -304,7 +307,7 @@ void Document::load_model() {
     rebuild_derived();
     refresh_image();
     // The model must reproduce the files it was read from, or a no-op save would change them.
-    for (std::size_t f = 0; f < image_.size(); ++f) {
+    for (std::size_t f = 0; f < save::kMapFileCount; ++f) {
         if (image_[f] != set_.file(static_cast<SaveFile>(f))) {
             OA4_LOG_ERROR("editor.io", "{} does not round-trip through the model; saving will change it",
                           save::file_spec(static_cast<SaveFile>(f)).name);
@@ -362,7 +365,8 @@ void Document::refresh_image() {
     image_[at(SaveFile::mh)] = m.mh;
     image_[at(SaveFile::ma)] = m.ma;
     image_[at(SaveFile::dc)] = u16_le(m.dc);
-    image_[at(SaveFile::db)] = m.db;
+    image_[at(SaveFile::db)].assign(m.db.begin(),
+                                    m.db.begin() + static_cast<std::ptrdiff_t>(tr::kCellTypes * tr::kDbLevels));
     image_[at(SaveFile::dr)] = m.dr;
     image_[at(SaveFile::ap)] = net_->ap;
     image_[at(SaveFile::pb)] = net_->pb;
@@ -372,6 +376,7 @@ void Document::refresh_image() {
     image_[at(SaveFile::sb)].assign(sb.begin(), sb.end());
     image_[at(SaveFile::at)] = net_->at_bytes();
     image_[at(SaveFile::av)] = save::encode_av(av_, save::AvWriteMode::preserve);
+    image_[kCatalogueImageSlot] = m.extension_bytes();
     hash_ = hash_of(image_);
 }
 
@@ -381,12 +386,20 @@ void Document::restore(const FileImage& image) {
     };
     if (!net_->map.load_raw(f(SaveFile::mb), f(SaveFile::mr), f(SaveFile::mh), f(SaveFile::ma), f(SaveFile::db),
                             f(SaveFile::dr), f(SaveFile::dc)) ||
+        !net_->map.load_extension(image[kCatalogueImageSlot]) ||
         !net_->load_records(f(SaveFile::at), f(SaveFile::as), f(SaveFile::sb), f(SaveFile::ap), f(SaveFile::pb))) {
         // Sizes never change during editing; this is a programming error.
         OA4_LOG_FATAL("editor", "restore: buffer sizes changed; the document is inconsistent");
         throw EditorError("undo data does not fit the document (see the log)");
     }
     av_ = save::decode_av(f(SaveFile::av));
+    if (net_->map.extended() && !net_->map.unlimited_catalogue) {
+        // Redo of an edit made with the option on, after it was switched off: the state needs it again.
+        net_->map.unlimited_catalogue = true;
+        rules_.tweak.unlimited_catalogue = true;
+        OA4_LOG_INFO("editor", "the restored state uses {} DB rows: unlimited catalogue switched on again",
+                     net_->map.cell_types());
+    }
     tr::sync_economy(*net_, av_.state);
     load_city_from_av();
     rebuild_derived();
@@ -747,9 +760,11 @@ bool Document::redo() {
 }
 
 void Document::sync_set() {
-    for (std::size_t f = 0; f < image_.size(); ++f) {
+    for (std::size_t f = 0; f < save::kMapFileCount; ++f) {
         set_.file(static_cast<SaveFile>(f)) = image_[f];
     }
+    // The remake-only catalogue extension (or its removal) in the sidecar; the layer files as above.
+    save::store_map_layers(net_->map, set_);
     save::Sidecar& sc = set_.sidecar();
     sc.release = std::string{version_string()};
     save::Json map = map_info_;
@@ -767,6 +782,12 @@ void Document::sync_set() {
 std::vector<DcRepair> Document::repair_catalogue_counts(tr::MapLayers& m) {
     tr::MapLayers recount = m;
     recount.recount();
+    if (m.extended()) {
+        // M9.16: the counts of the unlimited catalogue are derived; nothing to report (E7 is a vanilla rule).
+        m.dc = std::move(recount.dc);
+        m.dcx = std::move(recount.dcx);
+        return {};
+    }
     std::vector<DcRepair> out;
     for (std::size_t k = 0; k < m.dc.size(); ++k) {
         if (m.dc[k] != recount.dc[k]) {
@@ -781,9 +802,10 @@ std::vector<DcRepair> Document::repair_catalogue_counts(tr::MapLayers& m) {
 
 save::SaveSet Document::to_save_set() const {
     save::SaveSet copy = set_;
-    for (std::size_t f = 0; f < image_.size(); ++f) {
+    for (std::size_t f = 0; f < save::kMapFileCount; ++f) {
         copy.file(static_cast<SaveFile>(f)) = image_[f];
     }
+    save::store_map_layers(net_->map, copy);
     return copy;
 }
 
@@ -802,21 +824,26 @@ save::SaveSet Document::written_set() {
         // E8: only the written files carry the recomputed land class; the document stays as it is.
         std::vector<std::uint16_t> keep = net_->map.mr;
         recompute_landclass();
-        out.file(SaveFile::mr) = u16_le(net_->map.mr);
+        tr::MapLayers counted = net_->map;
         net_->map.mr = std::move(keep);
         // E7: the same for the catalogue counters of the written copy.
-        tr::MapLayers counted = net_->map;
-        if (!repair_catalogue_counts(counted).empty()) {
-            out.file(SaveFile::dc) = u16_le(counted.dc);
-        }
+        (void)repair_catalogue_counts(counted);
+        save::store_map_layers(counted, out);
     }
     return out;
 }
 
 std::string Document::files_hash(const save::SaveSet& set) {
     FileImage image;
-    for (std::size_t f = 0; f < image.size(); ++f) {
+    for (std::size_t f = 0; f < save::kMapFileCount; ++f) {
         image[f] = set.file(static_cast<SaveFile>(f));
+    }
+    if (save::catalogue_extension(set)) {
+        tr::MapLayers m;
+        if (const auto problem = save::load_map_layers(set, m, true)) {
+            OA4_LOG_WARN("editor.io", "files_hash: the catalogue extension cannot be read: {}", *problem);
+        }
+        image[kCatalogueImageSlot] = m.extension_bytes();
     }
     return hash_of(image);
 }
@@ -843,10 +870,18 @@ save::IoReport Document::save(const std::filesystem::path& folder) {
         refresh_image();
         OA4_LOG_INFO("editor.io", "land class recomputed (E8): hash {}", hash_);
     }
+    if (net_->map.extended() && net_->map.compact_catalogue()) {
+        // M9.16: back in DB.DAT's 512 rows, so the files stay in the original's format; the document adopts it.
+        refresh_image();
+        OA4_LOG_INFO("editor.io", "catalogue compacted into 512 rows: the map is saved in the original's format");
+    }
     dc_repairs_.clear();
     if (edited()) {
         // E7 (c): stored counters that equal the recount stay; wrong ones are repaired and reported.
         dc_repairs_ = repair_catalogue_counts(net_->map);
+        if (net_->map.extended()) {
+            refresh_image();  // recounted silently (M9.16)
+        }
         if (!dc_repairs_.empty()) {
             refresh_image();
             for (const DcRepair& r : dc_repairs_) {
@@ -863,6 +898,40 @@ save::IoReport Document::save(const std::filesystem::path& folder) {
         OA4_LOG_INFO("editor.io", "saved '{}' to {}: hash {}", name(), log::path_str(folder), hash_);
     }
     return report;
+}
+
+Result Document::set_unlimited_catalogue(bool on) {
+    tr::MapLayers& m = net_->map;
+    if (on == m.unlimited_catalogue) {
+        return {};
+    }
+    if (depth_ > 0) {
+        return refuse(
+            Refusal::invalid_argument,
+            std::format("unlimited catalogue {}: refused inside the transaction '{}'", on ? "on" : "off", txn_.label));
+    }
+    if (!on && m.extended()) {
+        tr::MapLayers copy = m;
+        copy.trim_rows();
+        if (!copy.compact_catalogue()) {
+            const unsigned used = m.used_cell_types();
+            return refuse(Refusal::catalogue_full,
+                          std::format("unlimited catalogue off: {} stacks are in use, the original holds {}; remove "
+                                      "at least {} first",
+                                      used, tr::kCellTypes - 1, used - (tr::kCellTypes - 1)));
+        }
+        // One undo step (not a journaled command: the journal replays commands, this is a document setting).
+        const FileImage before = image_;
+        m = std::move(copy);
+        refresh_image();
+        history_.push(
+            Step{.label = "compact catalogue", .commands = {"unlimited catalogue off"}, .diffs = diff(before, image_)});
+    }
+    m.unlimited_catalogue = on;
+    rules_.tweak.unlimited_catalogue = on;
+    OA4_LOG_INFO("editor", "unlimited catalogue {} (M9.16): {} stacks in use, hash {}", on ? "on" : "off",
+                 m.used_cell_types(), hash_);
+    return {};
 }
 
 std::vector<std::pair<std::string, std::string>> Document::crash_info() const {

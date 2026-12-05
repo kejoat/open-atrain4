@@ -48,7 +48,27 @@ std::optional<std::vector<render::Point>> CataloguePanel::draw(const ed::Documen
                                                                const std::vector<KnownMap>& maps, Lang lang) {
     std::optional<std::vector<render::Point>> found;
     const ed::CatalogueUsage u = ed::catalogue_usage(doc.map());
-    meter(txt(lang, "Cell stacks (DB)", "Zellstapel (DB)"), u.db_used, ed::kDbRows, ed::kDbUsable);
+    // Unlimited catalogue (M9.16, off by default): beyond 511 stacks the map is saved remake-only.
+    bool unlimited = doc.unlimited_catalogue();
+    if (ImGui::Checkbox(txt(lang, "Unlimited catalogue (remake-only)", "Unbegrenzter Katalog (nur Remake)"),
+                        &unlimited)) {
+        unlimited_request_ = unlimited;
+    }
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("%s", txt(lang,
+                                    "More than 511 cell stacks. A map that uses more is saved in a remake-only "
+                                    "format: the original lists it as an empty slot, DOSBox and package exports "
+                                    "refuse it.",
+                                    "Mehr als 511 Zellstapel. Eine Karte, die mehr nutzt, wird in einem Format nur "
+                                    "für das Remake gespeichert: das Original zeigt den Platz leer, DOSBox- und "
+                                    "Paket-Export lehnen sie ab."));
+    }
+    if (doc.unlimited_catalogue()) {
+        ImGui::Text("%s: %u%s", txt(lang, "Cell stacks (DB)", "Zellstapel (DB)"), u.db_used,
+                    u.db_used > ed::kDbUsable ? txt(lang, "  (remake-only)", "  (nur Remake)") : "");
+    } else {
+        meter(txt(lang, "Cell stacks (DB)", "Zellstapel (DB)"), u.db_used, ed::kDbRows, ed::kDbUsable);
+    }
     meter(txt(lang, "Track stacks (DR)", "Gleisstapel (DR)"), u.dr_used, ed::kDrRows, ed::kDrUsable);
     if (ImGui::BeginTabBar("catalogue_tabs")) {
         if (ImGui::BeginTabItem(txt(lang, "Ground", "Boden"))) {

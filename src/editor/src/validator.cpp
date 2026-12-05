@@ -9,6 +9,7 @@
 
 #include "oa4/core/log.hpp"
 #include "oa4/editor/transport_tools.hpp"
+#include "oa4/save/catalogue_ext.hpp"
 #include "oa4/save/save_set.hpp"
 #include "oa4/sim/city/state.hpp"
 #include "oa4/sim/transport/movement.hpp"
@@ -27,7 +28,7 @@ constexpr Severity kWarn = Severity::warning;
 constexpr Severity kInfo = Severity::info;
 
 // id, tier, severity, spec, summary, oddity, needs_tables
-constexpr std::array<RuleInfo, 35> kRules{{
+constexpr std::array<RuleInfo, 36> kRules{{
     {"F-FOLDER-FILES", F, kErr, "map-editor.md 4.10; saves.md 1",
      "all 13 files (16 for a save) are present with exactly their sizes", false, false},
     {"F-TERRAIN-SPREAD", F, kErr, "map-editor.md 4.1; maps.md Terrain",
@@ -119,6 +120,10 @@ constexpr std::array<RuleInfo, 35> kRules{{
      "the map sets remake-only options (start cash, date): DOSBox ignores them", false, false},
     {"R-DERIVED-LOCAL", R, kInfo, "map-editor.md 5.3, E5",
      "the map is derived from an original map: it stays local and cannot be packaged", false, false},
+    {"R-UNLIMITED-CATALOGUE", R, kInfo, "map-editor.md E7; saves.md 13; roadmap M9.16",
+     "the map uses more than 511 cell stacks (unlimited catalogue): it is saved in the remake-only extension, the "
+     "original lists it as an empty slot, and the DOSBox / package exports refuse it (an error for a folder)",
+     false, false},
 }};
 
 class Collector {
@@ -212,11 +217,11 @@ void check_terrain(const tr::MapLayers& m, Collector& c) {
 }
 
 // `repaired_on_save`: the document is edited, so save() repairs wrong counters (E7): a warning, not an error.
+// With the unlimited catalogue in use (M9.16) the counts are derived (recounted on load and save): no F-DC-MISMATCH.
 void check_catalogue(const tr::MapLayers& m, Collector& c, bool repaired_on_save) {
     // Cells per catalogue row, first cell kept for the jump.
-    std::array<int, tr::kCellTypes> type_cell{};
+    std::vector<int> type_cell(m.cell_types(), -1);
     std::array<int, tr::kTrackEntries> track_cell{};
-    type_cell.fill(-1);
     track_cell.fill(-1);
     for (int y = 0; y < tr::kMapSize; ++y) {
         for (int x = 0; x < tr::kMapSize; ++x) {
@@ -227,8 +232,14 @@ void check_catalogue(const tr::MapLayers& m, Collector& c, bool repaired_on_save
                                   m.mb[i] + (((m.mr[i] >> 12U) & 3U) << 8U)));
                 continue;  // the type below is not a DB row
             }
-            const std::size_t type = m.mb[i] + (static_cast<std::size_t>((m.mr[i] >> 12U) & 1U) << 8U);
+            const std::size_t type = m.cell_type(x, y);
             const std::size_t track = m.mr[i] & 0x3FFU;
+            if (type >= type_cell.size()) {
+                c.add("F-CELLTYPE-RANGE", x, y,
+                      std::format("cell type {} is outside the {} DB rows (unlimited catalogue)", type,
+                                  type_cell.size()));
+                continue;
+            }
             if (type_cell[type] < 0) {
                 type_cell[type] = static_cast<int>(i);
             }
@@ -238,8 +249,8 @@ void check_catalogue(const tr::MapLayers& m, Collector& c, bool repaired_on_save
         }
     }
     const auto at = [](int i) { return std::pair{i % tr::kMapSize, i / tr::kMapSize}; };
-    for (std::size_t t = 0; t < tr::kCellTypes; ++t) {
-        if (type_cell[t] >= 0 && m.dc[t] == 0) {
+    for (std::size_t t = 0; t < type_cell.size(); ++t) {
+        if (type_cell[t] >= 0 && m.type_count(t) == 0) {
             const auto [x, y] = at(type_cell[t]);
             c.add("F-CATALOGUE-UNCOUNTED", x, y, std::format("cell type {} (DB row) is used but DC[{}] = 0", t, t));
         }
@@ -250,6 +261,9 @@ void check_catalogue(const tr::MapLayers& m, Collector& c, bool repaired_on_save
             c.add("F-CATALOGUE-UNCOUNTED", x, y,
                   std::format("track entry {} (DR row) is used but DC[{}] = 0", t, tr::kCellTypes + t));
         }
+    }
+    if (m.extended()) {
+        return;  // derived counts (M9.16)
     }
     // E7: the recount works on a copy; Document::save repairs what differs.
     tr::MapLayers recount = m;
@@ -709,6 +723,15 @@ std::vector<Finding> validate(const Document& doc, const ValidateOptions& option
         c.add("R-DERIVED-LOCAL", -1, -1,
               std::format("derived from the original map '{}' (E5): local only", doc.provenance().base_name));
     }
+    if (m.extended()) {
+        tr::MapLayers compact = m;
+        compact.trim_rows();
+        if (!compact.compact_catalogue()) {
+            c.add("R-UNLIMITED-CATALOGUE", -1, -1,
+                  std::format("{} cell stacks in use ({} DB rows), the original holds {}: saved remake-only",
+                              m.used_cell_types(), m.cell_types(), tr::kCellTypes - 1));
+        }
+    }
     std::vector<Finding> out = c.finish();
     OA4_LOG_DEBUG("editor.validate", "{} findings ({} errors, {} warnings)", out.size(),
                   count_severity(out, Severity::error), count_severity(out, Severity::warning));
@@ -737,6 +760,14 @@ std::vector<Finding> validate_folder(const std::filesystem::path& folder) {
         if (!ec && size != spec.size) {
             c.add("F-FOLDER-FILES", -1, -1, std::format("{} has {} bytes, expected {}", spec.name, size, spec.size));
         }
+    }
+    // M9.16: the files are complete, but the original would list the folder as an empty slot.
+    if (const auto ext = save::catalogue_extension(folder)) {
+        c.add("R-UNLIMITED-CATALOGUE", -1, -1,
+              std::format("OPENA4.JSON holds the remake-only catalogue extension ({} DB rows): the original lists "
+                          "this folder as an empty slot",
+                          ext->rows),
+              Severity::error);
     }
     return c.finish();
 }
