@@ -6,6 +6,11 @@
 // only be changed outside a running game, cosmetic ones at any time. build_mods_window() draws it in the original's
 // window style (app_window.hpp). Every error state of a package or of the resolver is a row with its reason; nothing
 // here throws for bad mods.
+//
+// In a running game the page also lists the Extras entries of the mods' ui scripts (oa4.ui.extras_entry, design
+// 6.4: "the mod's page in the Extras menu"): a mod with entries gets an EXTRAS page; choosing an entry closes the
+// window and runs its callback. SUPPORT-PAKET / SUPPORT BUNDLE writes the support bundle (as openA4-cli
+// support-bundle) into the user folder and shows where.
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -14,6 +19,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "oa4/app/app_window.hpp"
@@ -22,6 +28,7 @@
 #include "oa4/app/texts.hpp"
 #include "oa4/app/user_data.hpp"
 #include "oa4/mods/resolver.hpp"
+#include "oa4/scripting/mods_ui.hpp"
 
 namespace oa4::app {
 
@@ -88,6 +95,12 @@ public:
     // Steps setting `index` of the selected mod: boolean toggles, integer +-1 (wraps min..max), choice next / previous.
     bool step_setting(std::size_t index, int delta);
 
+    // Extras entries of the mods' ui scripts in the running game (empty outside a game); set by the game.
+    void set_extras(std::vector<scripting::ExtrasEntry> entries) { extras_ = std::move(entries); }
+    // The entries of the selected mod, in the order the script added them.
+    [[nodiscard]] std::vector<scripting::ExtrasEntry> extras() const;
+    [[nodiscard]] bool has_extras() const;
+
     // The choices differ from those the page was opened with / from the stored ones in a way that needs a new game.
     [[nodiscard]] bool changed() const noexcept { return !(choices_ == initial_); }
     // A game-affecting mod changed: applies to the next new game only (D3 (c)).
@@ -114,6 +127,7 @@ private:
     std::vector<ModRow> rows_;
     int selected_ = -1;
     std::string message_;
+    std::vector<scripting::ExtrasEntry> extras_;
     bool game_changed_ = false;
     bool maps_need_restart_ = false;
     mutable std::map<std::string, std::vector<std::string>> rule_key_cache_;  // by package hash
@@ -138,12 +152,16 @@ struct ModsHooks {
     // Set by build_mods_window: call once per frame; picks up finished online jobs and refreshes the window. Returns
     // true when it did.
     std::shared_ptr<std::function<bool()>> poll = std::make_shared<std::function<bool()>>();
+    // The player chose Extras entry `id` (ExtrasEntry::id); the window closes and the game runs its callback.
+    std::function<void(int id)> activate_extras;
+    // SUPPORT-PAKET: the window closes, the game writes the bundle and shows where.
+    std::function<void()> support_bundle;
 };
 
 // The Mods window at `at` (canvas coordinates) for `page`. The page and hooks must outlive the window.
 [[nodiscard]] ModalWindow build_mods_window(ModsPage& page, const ModsHooks& hooks, render::Point at);
 
-inline constexpr render::Size kModsWindowSize{600, 336};
+inline constexpr render::Size kModsWindowSize{600, 362};
 inline constexpr std::int32_t kModsWindowId =
     2090;  // background id (the remake's windows use 2000.., the original's stay below)
 

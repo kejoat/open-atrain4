@@ -520,6 +520,10 @@ std::vector<scripting::UiMessage> SessionMods::take_messages() {
     return out;
 }
 
+std::vector<scripting::UiDialog> SessionMods::take_dialogs() {
+    return ui_ ? ui_->take_dialogs() : std::vector<scripting::UiDialog>{};
+}
+
 std::vector<ModNotice> SessionMods::take_notices() {
     std::vector<ModNotice> out = std::exchange(notices_, {});
     const auto add = [&out](scripting::ModSuspension& s, const std::filesystem::path& location) {

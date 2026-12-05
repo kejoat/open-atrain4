@@ -148,6 +148,8 @@ public:
     [[nodiscard]] bool empty() const noexcept { return active_.empty() && kept_.empty(); }
     // Message boxes the mods asked for since the last call, sim context first (texts resolved, UTF-8).
     [[nodiscard]] std::vector<scripting::UiMessage> take_messages();
+    // Dialogs the ui scripts opened since the last call (oa4.ui.dialog; the app shows them one after another).
+    [[nodiscard]] std::vector<scripting::UiDialog> take_dialogs();
     // Mods suspended (sim or ui context) and scripts that could not start since the last call (D5).
     [[nodiscard]] std::vector<ModNotice> take_notices();
     // Lines for crash reports and support bundles: one "mods.active[n]" per mod of the game (id, version, package

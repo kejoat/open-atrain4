@@ -608,6 +608,10 @@ std::vector<scripting::UiMessage> GameSession::take_mod_messages() {
     return mods_ ? mods_->take_messages() : std::vector<scripting::UiMessage>{};
 }
 
+std::vector<scripting::UiDialog> GameSession::take_mod_dialogs() {
+    return mods_ ? mods_->take_dialogs() : std::vector<scripting::UiDialog>{};
+}
+
 std::vector<ModNotice> GameSession::take_mod_notices() {
     return mods_ ? mods_->take_notices() : std::vector<ModNotice>{};
 }

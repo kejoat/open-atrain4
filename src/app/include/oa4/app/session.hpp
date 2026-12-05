@@ -139,6 +139,8 @@ public:
     [[nodiscard]] save::ModComparison mod_changes() const;
     // Message boxes the mods asked for since the last call (UTF-8).
     [[nodiscard]] std::vector<scripting::UiMessage> take_mod_messages();
+    // Dialogs the mods' ui scripts opened since the last call (SessionMods::take_dialogs).
+    [[nodiscard]] std::vector<scripting::UiDialog> take_mod_dialogs();
     // Suspended mods and scripts that could not start since the last call (SessionMods::take_notices).
     [[nodiscard]] std::vector<ModNotice> take_mod_notices();
     // Tells the mods' ui scripts that a screen or window opened (ui.screen_opened / ui.window_opened).

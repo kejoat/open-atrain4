@@ -6,10 +6,12 @@
 #include <exception>
 #include <format>
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 
 #include "oa4/app/news_notices.hpp"
+#include "oa4/app/support_bundle.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/formats/error.hpp"
 #include "oa4/formats/flic.hpp"
@@ -409,7 +411,7 @@ ui::InputRouter& GameApp::input() {
 
 bool GameApp::modal_open() const noexcept {
     return flow_.active() || windows_.is_open() || game_windows_.modal_open() || !notices_.empty() ||
-           picture_show_.is_open();
+           picture_show_.is_open() || !mod_dialogs_.empty();
 }
 
 std::size_t GameApp::pending_messages() const noexcept {
@@ -447,7 +449,12 @@ void GameApp::set_canvas(render::Size size) {
     // Classic keeps the original driver range (x 1..638, y 1..462, ui.md 4.1); widescreen reaches every pixel.
     desk_->input().set_range(ui::mouse_range(size));
     desk_->input().set_position(cursor);
-    // Saved backgrounds belong to the old canvas: menus and windows are dropped, the screen is drawn again.
+    // Saved backgrounds belong to the old canvas: menus and windows are dropped, the screen is drawn again. A mod's
+    // dialog waits to be shown again (its script still waits for the answer).
+    if (shown_mod_dialog_) {
+        mod_dialogs_.push_front(shown_mod_dialog_->dialog);
+        shown_mod_dialog_.reset();
+    }
     windows_ = WindowHost{};
     game_windows_.drop();
     reset_flow();
@@ -486,6 +493,8 @@ void GameApp::enter_title_screen() {
     }
     windows_ = WindowHost{};
     game_windows_.drop();
+    mod_dialogs_.clear();  // the ui scripts belong to the game that ended
+    shown_mod_dialog_.reset();
     palette_override_.reset();
     flow_.menu_x = ui::system_menu::x;
     audio_->title_screen();
@@ -709,6 +718,8 @@ void GameApp::enter_map_screen() {
     if (picture_show_.is_open() && desk_) {
         close_picture_show();
     }
+    mod_dialogs_.clear();  // dialogs of an earlier game's ui scripts
+    shown_mod_dialog_.reset();
     game_windows_.drop();  // the screen is drawn anew: saved backgrounds of open windows are void
     palette_override_.reset();
     if (intro_due_) {
@@ -904,6 +915,10 @@ void GameApp::update_map_screen(std::int64_t elapsed_us, bool mouse_inside) {
         if (!game_windows_.modal_open() && map_dirty_ && !modal_open()) {
             redraw_map_view();
         }
+        return;
+    }
+    if (!mod_dialogs_.empty() && !return_to_title_) {
+        open_next_mod_dialog();
         return;
     }
     if (return_to_title_) {
@@ -1165,6 +1180,12 @@ void GameApp::queue_mod_messages() {
         OA4_LOG_INFO("mods", "message of mod '{}' ({}): {}", m.mod, log::untrusted(m.key), log::untrusted(m.text));
         queue_message(1000 + kAdvisor, 0, to_game_text(m.text), true);
     }
+    // Dialogs of the ui scripts: shown one after another once no message or window is open (update_map_screen).
+    for (scripting::UiDialog& d : session_->take_mod_dialogs()) {
+        OA4_LOG_INFO("mods", "dialog {} of mod '{}' queued: '{}', {} field(s), {} button(s)", d.id, d.mod,
+                     log::untrusted(d.title), d.fields.size(), d.buttons.size());
+        mod_dialogs_.push_back(std::move(d));
+    }
     // Suspensions and scripts that could not start (D5): always shown, also with messages off.
     for (const ModNotice& n : session_->take_mod_notices()) {
         const std::string text = mod_notice_text(n, language());
@@ -1215,6 +1236,7 @@ void GameApp::end_to_main_menu() {
     audio_->game_end();
     system_state_.pause = PauseProgram{};  // the programmed pause belongs to the game
     notices_.clear();
+    mod_dialogs_.clear();
     return_to_title_ = true;  // update_map_screen drops the session once the Beenden window is gone
 }
 
@@ -1572,7 +1594,12 @@ render::Point GameApp::window_position(render::Size size) const {
 }
 
 void GameApp::open_window(ModalWindow window) {
-    window.on_closed = [this] { window_closed(); };
+    window.on_closed = [this, own = std::move(window.on_closed)] {
+        if (own) {
+            own();
+        }
+        window_closed();
+    };
     windows_.open(*desk_, std::move(window));
 }
 
@@ -1626,6 +1653,18 @@ void GameApp::open_legacy_window(LegacyWindow window) {
 void GameApp::window_closed() {
     if (mods_page_) {
         close_mods();
+    }
+    if (const int id = std::exchange(pending_extras_, 0); id != 0) {
+        run_mod_extras(id);
+        return;
+    }
+    if (std::exchange(pending_support_, false) && desk_) {
+        open_support_bundle();
+        return;
+    }
+    if (std::exchange(support_return_, false) && desk_) {
+        open_mods();
+        return;
     }
     if (const int row = std::exchange(detail_row_, -1); row >= 0 && desk_ && rules_page_) {
         rules_detail_return_ = true;
@@ -2157,7 +2196,64 @@ void GameApp::open_mods() {
     };
     hooks.clipboard = config_.clipboard_text;
     mods_poll_ = hooks.poll;
+    hooks.activate_extras = [this](int id) { pending_extras_ = id; };
+    hooks.support_bundle = [this] { pending_support_ = true; };
+    if (screen_ == Screen::map && session_ && session_->mods() != nullptr && session_->mods()->ui() != nullptr) {
+        mods_page_->set_extras(session_->mods()->ui()->extras_entries());
+    }
     open_window(build_mods_window(*mods_page_, hooks, window_position(kModsWindowSize)));
+}
+
+void GameApp::open_next_mod_dialog() {
+    if (!desk_ || mod_dialogs_.empty()) {
+        return;
+    }
+    const auto state = std::make_shared<ModDialogState>();
+    state->dialog = std::move(mod_dialogs_.front());
+    mod_dialogs_.pop_front();
+    OA4_LOG_INFO("mods", "dialog {} of mod '{}' shown", state->dialog.id, state->dialog.mod);
+    ModalWindow w = build_mod_dialog_window(state, language(), window_position(mod_dialog_size(state->dialog)));
+    w.on_closed = [this, state] { finish_mod_dialog(*state); };
+    shown_mod_dialog_ = state;
+    open_window(std::move(w));
+}
+
+void GameApp::finish_mod_dialog(ModDialogState& state) {
+    if (shown_mod_dialog_.get() != &state) {
+        return;  // dropped with the canvas (set_canvas queued it again) or with the game
+    }
+    shown_mod_dialog_.reset();
+    const std::string button = state.chosen.empty() ? mod_dialog_cancel_button(state.dialog) : state.chosen;
+    std::vector<std::pair<std::string, std::int64_t>> values;
+    for (const scripting::UiDialogField& f : state.dialog.fields) {
+        values.emplace_back(f.id, f.value);
+    }
+    scripting::ModsUi* ui = session_ && session_->mods() != nullptr ? session_->mods()->ui() : nullptr;
+    if (ui == nullptr) {
+        OA4_LOG_WARN("mods", "dialog {} of mod '{}' closed without a ui context", state.dialog.id, state.dialog.mod);
+        return;
+    }
+    OA4_LOG_INFO("mods", "dialog {} of mod '{}' closed with '{}'{}", state.dialog.id, state.dialog.mod,
+                 log::untrusted(button), state.chosen.empty() ? " (cancelled)" : "");
+    static_cast<void>(ui->close_dialog(state.dialog.id, button, values));
+    queue_mod_messages();  // on_close may show messages or open the next dialog
+}
+
+void GameApp::run_mod_extras(int id) {
+    scripting::ModsUi* ui = session_ && session_->mods() != nullptr ? session_->mods()->ui() : nullptr;
+    if (ui == nullptr) {
+        OA4_LOG_WARN("mods", "Extras entry {} chosen without a ui context", id);
+        return;
+    }
+    OA4_LOG_INFO("mods", "Extras entry {} runs", id);
+    static_cast<void>(ui->activate_extras(id));
+    queue_mod_messages();
+}
+
+void GameApp::open_support_bundle() {
+    const SupportBundleResult r = write_game_support_bundle(config_.dirs, config_.mods.get(), settings_.mods);
+    support_return_ = true;
+    open_window(build_support_bundle_window(r, language(), config_.open_folder, window_position(kSupportWindowSize)));
 }
 
 // The selection is stored while the page changes it; new games and loads use the rebuilt set (D3 (c): a running game

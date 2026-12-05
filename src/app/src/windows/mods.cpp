@@ -384,6 +384,10 @@ std::vector<std::string> ModsPage::detail_lines(std::size_t columns) const {
             status += " - " + row->reason;
         }
         paragraphs.push_back(std::move(status));
+        if (const std::size_t n = extras().size(); n > 0) {
+            paragraphs.push_back(std::format("{}{}{}", tr(L, {"Extras: ", "Extras: "}), n,
+                                             tr(L, {" Eintraege (Knopf EXTRAS)", " entries (button EXTRAS)"})));
+        }
         if (!row->file.empty()) {
             paragraphs.push_back(tr(L, {"Datei: ", "File: "}) + row->file);
         }
@@ -503,6 +507,23 @@ std::vector<std::string> ModsPage::detail_lines(std::size_t columns) const {
         }
     }
     return lines;
+}
+
+std::vector<scripting::ExtrasEntry> ModsPage::extras() const {
+    std::vector<scripting::ExtrasEntry> out;
+    if (const ModRow* row = current()) {
+        for (const scripting::ExtrasEntry& e : extras_) {
+            if (e.mod == row->id) {
+                out.push_back(e);
+            }
+        }
+    }
+    return out;
+}
+
+bool ModsPage::has_extras() const {
+    const ModRow* row = current();
+    return row != nullptr && std::ranges::any_of(extras_, [row](const auto& e) { return e.mod == row->id; });
 }
 
 bool ModsPage::has_settings() const noexcept {
@@ -640,6 +661,7 @@ constexpr std::int32_t kDetailH = kListSlots * kRowH;
 constexpr std::size_t kDetailCols = (kDetailW - 8) / 8;
 constexpr int kDetailSlots = (kDetailH - 4) / 16;
 constexpr std::int32_t kButtonY = 306;
+constexpr std::int32_t kButton2Y = 332;
 constexpr std::size_t kNameCols = 18;
 
 constexpr std::int32_t kIdRow = 1000;  // + slot
@@ -673,14 +695,18 @@ constexpr std::int32_t kFieldW = 470;
 constexpr std::size_t kFieldCols = (kFieldW - 8) / 8;
 constexpr std::uint16_t kKeyBackspace = 8;
 constexpr std::uint16_t kKeyEnter = 13;
+constexpr std::int32_t kIdExtras = 1038;
+constexpr std::int32_t kIdSupport = 1039;
 
 struct Ui {
     ModsPage* page = nullptr;
     ModsHooks hooks;
     render::Point at{};
     bool settings_mode = false;
-    int first = 0;                       // first visible row of the list / settings
+    bool extras_mode = false;            // the selected mod's Extras entries (running game)
+    int first = 0;                       // first visible row of the list / settings / entries
     int setting_sel = 0;                 // selected setting in settings mode
+    int extras_sel = 0;                  // selected entry in extras mode
     int detail_first = 0;                // first visible details line
     std::unique_ptr<OnlinePage> online;  // created when the Online page is first opened
     bool online_mode = false;
@@ -708,9 +734,16 @@ void clamp_scroll(Ui& ui) {
         ui.detail_first = std::clamp(ui.detail_first, 0, std::max(0, lines - kOnlineDetailSlots));
         return;
     }
-    const int total =
-        ui.settings_mode ? static_cast<int>(ui.page->setting_rows().size()) : static_cast<int>(ui.page->rows().size());
-    const int sel = ui.settings_mode ? ui.setting_sel : ui.page->selected();
+    int total = static_cast<int>(ui.page->rows().size());
+    int sel = ui.page->selected();
+    if (ui.settings_mode) {
+        total = static_cast<int>(ui.page->setting_rows().size());
+        sel = ui.setting_sel;
+    } else if (ui.extras_mode) {
+        total = static_cast<int>(ui.page->extras().size());
+        ui.extras_sel = std::clamp(ui.extras_sel, 0, std::max(0, total - 1));
+        sel = ui.extras_sel;
+    }
     ui.first = std::clamp(ui.first, 0, std::max(0, total - kListSlots));
     if (sel >= 0) {
         if (sel < ui.first) {
@@ -776,6 +809,19 @@ std::vector<WindowButton> make_buttons(Ui& ui) {
         b.push_back({.id = kIdOk, .rect = {518, kButtonY, 64, 22}, .label = label({"OK", "OK"})});
         return b;
     }
+    if (ui.extras_mode) {
+        const std::size_t n = ui.page->extras().size();
+        for (std::size_t i = 0; i < static_cast<std::size_t>(kListSlots); ++i) {
+            if (static_cast<std::size_t>(ui.first) + i >= n) {
+                break;
+            }
+            b.push_back({.id = kIdRow + static_cast<std::int32_t>(i),
+                         .rect = {kListX, kListY + kRowH * static_cast<std::int32_t>(i), 546, kRowH - 2}});
+        }
+        b.push_back({.id = kIdBack, .rect = {16, kButtonY, 120, 22}, .label = label({"ZURUECK", "BACK"})});
+        b.push_back({.id = kIdOk, .rect = {518, kButtonY, 64, 22}, .label = label({"OK", "OK"})});
+        return b;
+    }
     const std::size_t n = ui.page->rows().size();
     for (std::size_t i = 0; i < static_cast<std::size_t>(kListSlots); ++i) {
         if (static_cast<std::size_t>(ui.first) + i >= n) {
@@ -802,6 +848,11 @@ std::vector<WindowButton> make_buttons(Ui& ui) {
         b.push_back({.id = kIdOnline, .rect = {438, kButtonY, 74, 22}, .label = label({"ONLINE", "ONLINE"})});
     }
     b.push_back({.id = kIdOk, .rect = {518, kButtonY, 64, 22}, .label = label({"OK", "OK"})});
+    if (ui.page->has_extras()) {
+        b.push_back({.id = kIdExtras, .rect = {16, kButton2Y, 96, 22}, .label = label({"EXTRAS", "EXTRAS"})});
+    }
+    b.push_back(
+        {.id = kIdSupport, .rect = {118, kButton2Y, 160, 22}, .label = label({"SUPPORT-PAKET", "SUPPORT BUNDLE"})});
     return b;
 }
 
@@ -938,7 +989,15 @@ WindowAction click(const std::shared_ptr<Ui>& ui, std::int32_t id) {
     }
     if (id >= kIdRow && id < kIdRow + kListSlots) {
         const int idx = ui->first + (id - kIdRow);
-        if (ui->settings_mode) {
+        if (ui->extras_mode) {
+            const std::vector<scripting::ExtrasEntry> entries = page.extras();
+            if (idx >= 0 && idx < static_cast<int>(entries.size()) && ui->hooks.activate_extras) {
+                OA4_LOG_INFO("mods", "manager: Extras entry {} of '{}' chosen",
+                             entries[static_cast<std::size_t>(idx)].id, entries[static_cast<std::size_t>(idx)].mod);
+                ui->hooks.activate_extras(entries[static_cast<std::size_t>(idx)].id);
+                return WindowAction::close;  // the callback runs once the window is gone (its dialogs need the room)
+            }
+        } else if (ui->settings_mode) {
             ui->setting_sel = idx;
             if (page.step_setting(static_cast<std::size_t>(idx), 1)) {
                 changed(ui);
@@ -972,8 +1031,22 @@ WindowAction click(const std::shared_ptr<Ui>& ui, std::int32_t id) {
         if (!ok) {
             OA4_LOG_WARN("mods", "manager: the mods folder could not be opened");
         }
+    } else if (id == kIdExtras) {
+        if (page.has_extras()) {
+            ui->extras_mode = true;
+            ui->settings_mode = false;
+            ui->extras_sel = 0;
+            ui->first = 0;
+        }
+    } else if (id == kIdSupport) {
+        if (ui->hooks.support_bundle) {
+            ui->hooks.support_bundle();
+            return WindowAction::close;  // the game writes the bundle and shows where in a window of its own
+        }
+        OA4_LOG_WARN("mods", "manager: support bundle not available here");
     } else if (id == kIdBack) {
         ui->settings_mode = false;
+        ui->extras_mode = false;
         ui->first = std::max(0, page.selected() - kListSlots + 1);
     }
     refresh(ui);
@@ -986,6 +1059,22 @@ WindowAction key(const std::shared_ptr<Ui>& ui, std::uint16_t code) {
     }
     ModsPage& page = *ui->page;
     const char c = static_cast<char>(code < 0x80 ? std::tolower(static_cast<int>(code)) : 0);
+    if (ui->extras_mode) {
+        const int n = static_cast<int>(page.extras().size());
+        if (c == 'b' || c == 'n') {
+            ui->extras_sel = std::clamp(ui->extras_sel + (c == 'b' ? -1 : 1), 0, std::max(0, n - 1));
+        } else if (c == ' ' || c == 'e') {
+            if (n > 0) {
+                return click(ui, kIdRow + ui->extras_sel - ui->first);
+            }
+        } else if (c == 'q') {
+            ui->extras_mode = false;
+        } else {
+            return WindowAction::keep;
+        }
+        refresh(ui);
+        return WindowAction::redraw;
+    }
     if (ui->settings_mode) {
         const int n = static_cast<int>(page.setting_rows().size());
         if (c == 'b' || c == 'n') {
@@ -1024,6 +1113,10 @@ WindowAction key(const std::shared_ptr<Ui>& ui, std::uint16_t code) {
             return click(ui, kIdFolder);
         case 'w':  // "web": the Online page
             return click(ui, kIdOnline);
+        case 'x':
+            return click(ui, kIdExtras);
+        case 'p':
+            return click(ui, kIdSupport);
         case '-':
             ui->detail_first -= 3;
             break;
@@ -1174,6 +1267,27 @@ void paint_online(Ui& ui, ui::Canvas& c, const ui::FmtFonts& f, render::Point o)
                            "B/N mod, C check, I install, Q back, +/- text"}));
 }
 
+void paint_extras(Ui& ui, ui::Canvas& c, const ui::FmtFonts& f, render::Point o) {
+    const std::vector<scripting::ExtrasEntry> entries = ui.page->extras();
+    for (int slot = 0; slot < kListSlots; ++slot) {
+        const auto idx = static_cast<std::size_t>(ui.first + slot);
+        if (idx >= entries.size()) {
+            break;
+        }
+        const std::int32_t y = o.y + kListY + kRowH * slot;
+        std::string label = game_text(entries[idx].label);
+        if (label.size() > 66) {
+            label = label.substr(0, 64) + "..";
+        }
+        draw_label(c, f, {o.x + kListX + 12, y + 1}, label);
+        if (static_cast<int>(idx) == ui.extras_sel) {
+            for (std::int32_t i = 0; i < 4; ++i) {
+                c.box(o.x + kListX + 2 + i, y + 4 + i, o.x + kListX + 2 + i, y + 11 - i, ui::colour::black);
+            }
+        }
+    }
+}
+
 ModalWindow make_window(const std::shared_ptr<Ui>& ui) {
     const Language L = ui->page->language();
     ModalWindow w;
@@ -1181,8 +1295,8 @@ ModalWindow make_window(const std::shared_ptr<Ui>& ui) {
     w.save_id = kModsWindowId;
     w.rect = {ui->at.x, ui->at.y, kModsWindowSize.w, kModsWindowSize.h};
     std::string caption = tr(L, {"MODS", "MODS"});
-    if (ui->settings_mode && ui->page->current() != nullptr) {
-        caption += " - " + ui->page->current()->name;
+    if ((ui->settings_mode || ui->extras_mode) && ui->page->current() != nullptr) {
+        caption = (ui->extras_mode ? std::string{"EXTRAS"} : caption) + " - " + ui->page->current()->name;
     }
     if (ui->online_mode) {
         caption += " - ONLINE";
@@ -1198,6 +1312,8 @@ ModalWindow make_window(const std::shared_ptr<Ui>& ui) {
         const Language lang = page.language();
         if (ui->settings_mode) {
             paint_settings(*ui, c, f, o);
+        } else if (ui->extras_mode) {
+            paint_extras(*ui, c, f, o);
         } else {
             paint_list(*ui, c, f, o);
             draw_value_box(c, {o.x + kDetailX, o.y + kListY, kDetailW, kDetailH});
@@ -1226,12 +1342,20 @@ ModalWindow make_window(const std::shared_ptr<Ui>& ui) {
             note = note.substr(0, 71);
         }
         draw_label(c, f, {o.x + 16, o.y + 256}, game_text(note));
-        const std::string keys =
-            ui->settings_mode ? tr(lang, {"B/N Zeile, LEER/E/+ weiter, - zurueck, Q zurueck zur Liste",
-                                          "B/N row, SPACE/E/+ next, - previous, Q back to the list"})
-                              : tr(lang, {"B/N Mod, E Ein/Aus, U/D Reihe, S Einstellungen, O Ordner, W Online",
-                                          "B/N mod, E on/off, U/D order, S settings, O folder, W online, +/- text"});
+        std::string keys = tr(lang, {"B/N Mod, E Ein/Aus, U/D Reihe, S Einstellungen, O Ordner, W Online",
+                                     "B/N mod, E on/off, U/D order, S settings, O folder, W online, +/- text"});
+        if (ui->settings_mode) {
+            keys = tr(lang, {"B/N Zeile, LEER/E/+ weiter, - zurueck, Q zurueck zur Liste",
+                             "B/N row, SPACE/E/+ next, - previous, Q back to the list"});
+        } else if (ui->extras_mode) {
+            keys = tr(lang, {"B/N Eintrag, LEER/E ausfuehren, Q zurueck zur Liste",
+                             "B/N entry, SPACE/E run, Q back to the list"});
+        }
         draw_label(c, f, {o.x + 16, o.y + 274}, game_text(keys));
+        if (!ui->settings_mode && !ui->extras_mode) {
+            draw_label(c, f, {o.x + 286, o.y + kButton2Y + 3},
+                       game_text(tr(lang, {"X Extras, P Support-Paket", "X extras, P support bundle"})));
+        }
     };
     w.on_click = [ui](std::int32_t id) { return click(ui, id); };
     w.on_key = [ui](std::uint16_t code) { return key(ui, code); };

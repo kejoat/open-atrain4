@@ -22,6 +22,7 @@
 #include "oa4/app/audio/sound_board.hpp"
 #include "oa4/app/game_data.hpp"
 #include "oa4/app/game_mods.hpp"
+#include "oa4/app/mod_dialog.hpp"
 #include "oa4/app/mods_page.hpp"
 #include "oa4/app/pacing.hpp"
 #include "oa4/app/rule_page.hpp"
@@ -212,6 +213,10 @@ public:
     [[nodiscard]] bool modal_open() const noexcept;
     [[nodiscard]] bool window_open() const noexcept { return windows_.is_open() || game_windows_.modal_open(); }
     [[nodiscard]] std::string_view window_name() const noexcept;
+    // Canvas rectangle of the open remake window (bank, rules, Mods, a mod's dialog, ...); empty when none is open.
+    [[nodiscard]] render::Rect window_rect() const noexcept {
+        return windows_.window() != nullptr ? windows_.window()->rect : render::Rect{};
+    }
     [[nodiscard]] bool menu_open() const noexcept { return flow_.menu_open(); }
     [[nodiscard]] bool list_open() const noexcept { return flow_.list_window_open(); }
     [[nodiscard]] bool message_open() const noexcept { return flow_.message_open(); }
@@ -230,6 +235,8 @@ public:
     [[nodiscard]] std::size_t pending_messages() const noexcept;
     [[nodiscard]] std::vector<ui::ResolvedMessage> queued_messages() const;
     [[nodiscard]] const std::deque<Notice>& queued_notices() const noexcept { return notices_; }
+    // Dialogs of the mods' ui scripts waiting to be shown (the one on the screen is not counted).
+    [[nodiscard]] std::size_t pending_mod_dialogs() const noexcept { return mod_dialogs_.size(); }
     // Turns simulation events into message boxes (called per tick; public for tests).
     void handle_events(const sim::Events& events);
 
@@ -323,6 +330,13 @@ private:
     // is rebuilt when the window closes.
     void open_mods();
     void close_mods();
+    // The mods' ui scripts: the next waiting dialog (oa4.ui.dialog) as a window; the player's answer goes back to the
+    // script (ModsUi::close_dialog). An Extras entry chosen in the Mods window runs once that window has closed.
+    void open_next_mod_dialog();
+    void finish_mod_dialog(ModDialogState& state);
+    void run_mod_extras(int id);
+    // Mods > SUPPORT-PAKET: writes the bundle and shows where; closing that window returns to the Mods window.
+    void open_support_bundle();
     // The maps of the new-game list: the original's and those of mods that are loaded.
     [[nodiscard]] std::vector<std::size_t> new_game_maps() const;
     // Rule options page: editable on the title screen, read-only in a running game.
@@ -403,6 +417,11 @@ private:
     bool intro_pending_ = true;
     bool intro_due_ = false;      // queue_intro at the next enter_map_screen
     bool voice_aborted_ = false;  // DS:0x2561: the last clip was stopped with Esc / right click
+    std::deque<scripting::UiDialog> mod_dialogs_;       // waiting dialogs of the mods' ui scripts
+    std::shared_ptr<ModDialogState> shown_mod_dialog_;  // the one on the screen
+    int pending_extras_ = 0;                            // Extras entry chosen in the Mods window (0 = none)
+    bool pending_support_ = false;                      // SUPPORT-PAKET pressed in the Mods window
+    bool support_return_ = false;                       // the support window is open: closing it reopens Mods
 
     std::unique_ptr<GameSession> session_;
     TickPacer pacer_;
