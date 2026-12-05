@@ -18,7 +18,6 @@ using namespace oa4::ui::test;
 namespace net = oa4::sim::transport;
 
 constexpr std::uint8_t kPanel = 0x0C;
-constexpr std::int32_t kClassicXSat = 480;
 
 app::VehicleTexts make_texts() {
     app::VehicleTexts t;
@@ -315,7 +314,7 @@ TEST_CASE("vehicle panel: a redraw of the whole screen draws the panel again", "
 TEST_CASE("vehicle panel: closes at once without a game", "[app][windows][vehicle-panel]") {
     struct NoGame final : app::WindowContext {
         NoGame() : fb({640, 480}, 0), fmt(make_fmt(1, {})) {
-            desk = std::make_unique<ui::Desktop>(fb, ui::UiResources{.fmt = &fmt}, test_cursor());
+            desk = std::make_unique<ui::Desktop>(fb, ui::UiResources{.fmt = &fmt, .fonts = {}}, test_cursor());
         }
         ui::Desktop& desktop() override { return *desk; }
         app::GameSession* session() override { return nullptr; }
