@@ -11,7 +11,7 @@ Everything here waits until 1.0 is released. Vanilla stays bit- and pixel-exact;
 | D4 Online mod index | hosted index of mods (no hosting for now) | owner decision D4 |
 | MUX videos | playback of the CD's MUX videos | ADR 0010, [`m2.md`](m2.md) |
 | P1 Build over others' property | see below | owner idea 2026-12-05 |
-| P2 Ghost preview and removal highlight | see below | owner idea 2026-12-05 |
+| P2 Ghost preview and removal highlight | **done** (built early, owner decision 2026-12-05): [`../design/ghost-preview.md`](../design/ghost-preview.md) | owner idea 2026-12-05 |
 
 ## P1 Build over property the player does not own
 
@@ -32,3 +32,6 @@ while placing, the tool may also replace buildings and land the player does not 
 - While removing, the object under the cursor is **highlighted** (semi-transparent or tinted) so it is clear what will
   be removed.
 - Display only, no rule change; vanilla mode keeps the original cursor.
+- Owner addition 2026-12-05: growing and shrinking too (station VERGR / VERKL, track extensions, tower storeys).
+- **Done:** Optionen → BAUVORSCHAU (on in the remake, off with the Classic canvas); design and implementation in
+  [`../design/ghost-preview.md`](../design/ghost-preview.md). Open: the super projects once their tool exists (M9.15).

@@ -85,8 +85,13 @@ used). Missing files are named in an error window and in the log; nothing is eve
 - **Optionen** in the style of the original's options window (`A4.FMT` window 93: a white bar with the caption per
   option, below it two buttons; the chosen one is drawn as a white box): the original's options first (Mitteilungen,
   Uhr 24/12 h, Tag und Nacht, Sprache DE/EN), a dividing rule, then the remake's (ADR 0008, all off by default):
-  Klassisch 640×480, Weiches Scrollen, Randscrollen, Mausrad (ZOOM or SCROLLEN), Ziehen (middle button). Right click
-  or Esc closes it.
+  Klassisch 640×480, Weiches Scrollen, Randscrollen, Mausrad (ZOOM or SCROLLEN), Ziehen (middle button), Bauvorschau
+  (on by default; choosing Klassisch turns it off), then the two volume rows. The window moves up as far as it must to
+  stay inside the 480 lines. Right click or Esc closes it.
+- **Bauvorschau / Build preview** (post-1.0 item P2, [`design/ghost-preview.md`](design/ghost-preview.md)): while a
+  build tool is open the object appears semi-transparent at the cursor, red with the reason in a small box when the
+  click would be refused; in remove mode what would disappear is highlighted; in a large station's window, resting
+  the mouse on VERGR / VERKL shows the platforms the stage adds or takes away. Display only.
 - **Mouse** (game window): **wheel on the map zooms** around the pointer, up = zoom in (full size), down = zoom out
   (the original's half size); Optionen → Mausrad → SCROLLEN makes it scroll instead (Shift + wheel: sideways). The
   zoom is off in the Classic canvas, which keeps the original's view. **Wheel in a window** with a scrolling list
