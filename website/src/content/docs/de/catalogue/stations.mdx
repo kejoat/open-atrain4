@@ -6,6 +6,7 @@ sidebar:
 ---
 
 import CatalogItem from '../../../../components/CatalogItem.astro';
+import CatalogList from '../../../../components/CatalogList.astro';
 import Screenshot from '../../../../components/Screenshot.astro';
 import ShotPlaceholder from '../../../../components/ShotPlaceholder.astro';
 import Status from '../../../../components/Status.astro';
@@ -20,6 +21,29 @@ speisen das Wachstum des Stadtteils ringsum. <Status kind="code" />
 
 <p class="a4-pics-credit">Bilder der Spielfenster: Screenshot: A IV Network$ © Artdink 1995</p>
 
+## Bahnhöfe und Haltestellen
+
+<p class="a4-note">Zeile anklicken für den ganzen Eintrag. Sortieren mit den Spaltenköpfen: ein zweiter Klick kehrt um, ein dritter stellt die Spielreihenfolge wieder her.</p>
+
+<CatalogList kind="station">
+<CatalogItem kind="station" cols={{"price": 1200000, "upkeep": 30, "book": 1200000}} pics={["stations-01_bahnhof_1", "stations-02_bahnhof_2", "stations-03_bahnhof_3", "stations-04_bahnhof_4"]} name="Kleiner Bahnhof" kicker="Bahnhof" facts={[["Preis", "1.200.000 DM + Land"], ["Unterhalt", "30 DM pro Tag"], ["Buchwert", "1.200.000 DM"], ["Ausrichtungen", "4"]]} pros={["Billig", "Passt zu Vororten und Dörfern"]} cons={["Nicht erweiterbar", "Nicht erhöht oder unterirdisch möglich"]}>
+Der Grundbahnhof: ein Bahnsteig neben einer geraden Gleisstrecke von mindestens 5 Blöcken. Nutze ihn in Dörfern und Vororten. In einem Wachstumsgebiet bremst er den Stadtteil (es kommen nur Wohnhäuser), ersetze ihn also durch einen großen Bahnhof, sobald du ihn dir leisten kannst. Erweitern lassen sich nur große Bahnhöfe, egal was das Handbuch über Stadtbahnhöfe sagt. <Status kind="manual" /> <Status kind="code" />
+</CatalogItem>
+<CatalogItem kind="station" cols={{"price": 2400000, "upkeep": 50, "book": 2400000}} pics={["stations-05_bahnhof_5", "stations-06_bahnhof_6", "stations-07_bahnhof_7", "stations-08_bahnhof_8"]} name="Großer Bahnhof" kicker="Bahnhof" facts={[["Preis", "2.400.000 DM + Land"], ["Unterhalt", "50 DM pro Tag"], ["Buchwert", "2.400.000 DM"], ["Ausrichtungen", "4, auch erhöht oder unterirdisch"]]} pros={["Regt das Wachstum stärker an als ein kleiner", "Auf Pfeilern oder unterirdisch möglich", "Die einzige Art, die eine Einschienenbahn trägt"]} cons={["Doppelter Preis und Unterhalt eines kleinen Bahnhofs", "Braucht ein langes gerades Gleis"]}>
+Der Bahnhof fürs Stadtzentrum. Er ist die einzige Art, die über oder unter dem Boden stehen darf, so schaffst du Platz in einem dichten Zentrum. Er regt das Wachstum des Stadtteils stärker an als ein kleiner Bahnhof. <Status kind="manual" /> <Status kind="code" />
+</CatalogItem>
+<CatalogItem kind="station" cols={{"price": null, "upkeep": {"n": 30, "t": "+30"}, "book": null}} name="Erweiterung" kicker="Bahnhof" facts={[["Preis", "im Bahnhofsfenster angezeigt, plus Land"], ["Verkleinern", "ein Fünftel des Erweiterungspreises"], ["Unterhalt", "+30 DM pro Tag je Stufe"], ["Grenze", "zweimal, je +2 Bahnsteige"]]} pros={["Mehr Bahnsteige für mehr gleichzeitige Züge", "Nötig für eine Einschienenbahn"]} cons={["Jede Stufe erhöht den Unterhalt", "Der Bahnhof zählt in der Bilanz zwei-, dann dreifach, die Vermögenssteuer wächst also"]}>
+Klicke deinen **großen** Bahnhof an, und der Infokasten bietet GRÖSSE, VERKLEINERN und ERWEITERN (kleine Bahnhöfe lassen sich nicht erweitern). Das Erweitern fügt zwei Bahnsteige hinzu, höchstens zweimal, für bis zu fünf Bahnsteige. Das Bahnhofsfenster zeigt auch Fahrgäste und Fracht des Monats und den Umsatzrang des Bahnhofs. <Status kind="manual" /> <Status kind="code" /> Es gibt kein eigenes Fenster: ein Bahnhof wächst, wenn du weitere Bahnhofsteile daneben setzt.
+</CatalogItem>
+<CatalogItem kind="station" cols={{"price": 5000, "upkeep": 10, "book": 5750}} pics={["stations-09_haltestelle_1", "stations-10_haltestelle_2", "stations-11_haltestelle_3", "stations-12_haltestelle_4"]} name="Kleine Haltestelle" kicker="Bushaltestelle" facts={[["Preis", "5.000 DM + Land"], ["Unterhalt", "10 DM pro Tag"], ["Buchwert", "5.750 DM"], ["Ausrichtungen", "4"]]} pros={["Sehr billig", "Gut für Vororte"]} cons={["Keine Haltestellen an Steigungen oder auf Hochstraßen", "Nur für kurze Fahrten gut (unter 15 Blöcken)"]}>
+Die Haltestelle einer Buslinie. Baue sie, bevor der Bahnhof überläuft. Zuvor muss eine Straße begonnen sein, und die Haltestelle darf nicht in einer Kurve, an einer Steigung oder auf einer Erhöhung stehen. <Status kind="manual" /> <Status kind="code" />
+</CatalogItem>
+<CatalogItem kind="station" cols={{"price": 25000, "upkeep": 20, "book": 25750}} pics={["stations-13_haltestelle_5", "stations-14_haltestelle_6", "stations-15_haltestelle_7", "stations-16_haltestelle_8"]} name="Große Haltestelle" kicker="Bushaltestelle" facts={[["Preis", "25.000 DM + Land"], ["Unterhalt", "20 DM pro Tag"], ["Buchwert", "25.750 DM"], ["Ausrichtungen", "4"]]} pros={["Regt das Wachstum stärker an als eine kleine", "Im Vergleich zu einem Bahnhof sehr billig"]} cons={["Fünffacher Preis der kleinen Haltestelle", "Keine kleine unterirdische Variante"]}>
+Dieselbe Haltestelle in der größeren Größe für ein Stadtzentrum. Sie ist kein teures Gebäude: für den Preis eines kleinen Bahnhofs eröffnest du Dutzende. <Status kind="manual" /> <Status kind="code" />
+</CatalogItem>
+</CatalogList>
+
+
 ## So wählst du
 
 - **Klein auf dem Land, groß in der Stadt.** Nur große Bahnhöfe lassen sich später erweitern; baue im Wachstumsgebiet gleich groß.
@@ -28,24 +52,3 @@ speisen das Wachstum des Stadtteils ringsum. <Status kind="code" />
 - **Haltestellen sind der billige Weg, einen Bahnhof zu füttern:** eine große Haltestelle kostet etwa ein Hundertstel eines großen Bahnhofs. <Status kind="code" />
 - **Achte auf den Unterhalt.** Ein großer, zweimal erweiterter Bahnhof kostet 110 DM am Tag, und fünfzig davon summieren sich. <Status kind="code" />
 - **Das Land bleibt dir,** wenn du einen Bahnhof abbaust. <Status kind="manual" />
-
-## Bahnhöfe
-
-<CatalogItem pics={["stations-01_bahnhof_1", "stations-02_bahnhof_2", "stations-03_bahnhof_3", "stations-04_bahnhof_4"]} name="Kleiner Bahnhof" kicker="Bahnhof" facts={[["Preis", "1.200.000 DM + Land"], ["Unterhalt", "30 DM pro Tag"], ["Buchwert", "1.200.000 DM"], ["Ausrichtungen", "4"]]} pros={["Billig", "Passt zu Vororten und Dörfern"]} cons={["Nicht erweiterbar", "Nicht erhöht oder unterirdisch möglich"]}>
-Der Grundbahnhof: ein Bahnsteig neben einer geraden Gleisstrecke von mindestens 5 Blöcken. Nutze ihn in Dörfern und Vororten. In einem Wachstumsgebiet bremst er den Stadtteil (es kommen nur Wohnhäuser), ersetze ihn also durch einen großen Bahnhof, sobald du ihn dir leisten kannst. Erweitern lassen sich nur große Bahnhöfe, egal was das Handbuch über Stadtbahnhöfe sagt. <Status kind="manual" /> <Status kind="code" />
-</CatalogItem>
-<CatalogItem pics={["stations-05_bahnhof_5", "stations-06_bahnhof_6", "stations-07_bahnhof_7", "stations-08_bahnhof_8"]} name="Großer Bahnhof" kicker="Bahnhof" facts={[["Preis", "2.400.000 DM + Land"], ["Unterhalt", "50 DM pro Tag"], ["Buchwert", "2.400.000 DM"], ["Ausrichtungen", "4, auch erhöht oder unterirdisch"]]} pros={["Regt das Wachstum stärker an als ein kleiner", "Auf Pfeilern oder unterirdisch möglich", "Die einzige Art, die eine Einschienenbahn trägt"]} cons={["Doppelter Preis und Unterhalt eines kleinen Bahnhofs", "Braucht ein langes gerades Gleis"]}>
-Der Bahnhof fürs Stadtzentrum. Er ist die einzige Art, die über oder unter dem Boden stehen darf, so schaffst du Platz in einem dichten Zentrum. Er regt das Wachstum des Stadtteils stärker an als ein kleiner Bahnhof. <Status kind="manual" /> <Status kind="code" />
-</CatalogItem>
-<CatalogItem name="Erweiterung" kicker="Bahnhof" facts={[["Preis", "im Bahnhofsfenster angezeigt, plus Land"], ["Verkleinern", "ein Fünftel des Erweiterungspreises"], ["Unterhalt", "+30 DM pro Tag je Stufe"], ["Grenze", "zweimal, je +2 Bahnsteige"]]} pros={["Mehr Bahnsteige für mehr gleichzeitige Züge", "Nötig für eine Einschienenbahn"]} cons={["Jede Stufe erhöht den Unterhalt", "Der Bahnhof zählt in der Bilanz zwei-, dann dreifach, die Vermögenssteuer wächst also"]}>
-Klicke deinen **großen** Bahnhof an, und der Infokasten bietet GRÖSSE, VERKLEINERN und ERWEITERN (kleine Bahnhöfe lassen sich nicht erweitern). Das Erweitern fügt zwei Bahnsteige hinzu, höchstens zweimal, für bis zu fünf Bahnsteige. Das Bahnhofsfenster zeigt auch Fahrgäste und Fracht des Monats und den Umsatzrang des Bahnhofs. <Status kind="manual" /> <Status kind="code" /> Es gibt kein eigenes Fenster: ein Bahnhof wächst, wenn du weitere Bahnhofsteile daneben setzt.
-</CatalogItem>
-
-## Bushaltestellen
-
-<CatalogItem pics={["stations-09_haltestelle_1", "stations-10_haltestelle_2", "stations-11_haltestelle_3", "stations-12_haltestelle_4"]} name="Kleine Haltestelle" kicker="Bushaltestelle" facts={[["Preis", "5.000 DM + Land"], ["Unterhalt", "10 DM pro Tag"], ["Buchwert", "5.750 DM"], ["Ausrichtungen", "4"]]} pros={["Sehr billig", "Gut für Vororte"]} cons={["Keine Haltestellen an Steigungen oder auf Hochstraßen", "Nur für kurze Fahrten gut (unter 15 Blöcken)"]}>
-Die Haltestelle einer Buslinie. Baue sie, bevor der Bahnhof überläuft. Zuvor muss eine Straße begonnen sein, und die Haltestelle darf nicht in einer Kurve, an einer Steigung oder auf einer Erhöhung stehen. <Status kind="manual" /> <Status kind="code" />
-</CatalogItem>
-<CatalogItem pics={["stations-13_haltestelle_5", "stations-14_haltestelle_6", "stations-15_haltestelle_7", "stations-16_haltestelle_8"]} name="Große Haltestelle" kicker="Bushaltestelle" facts={[["Preis", "25.000 DM + Land"], ["Unterhalt", "20 DM pro Tag"], ["Buchwert", "25.750 DM"], ["Ausrichtungen", "4"]]} pros={["Regt das Wachstum stärker an als eine kleine", "Im Vergleich zu einem Bahnhof sehr billig"]} cons={["Fünffacher Preis der kleinen Haltestelle", "Keine kleine unterirdische Variante"]}>
-Dieselbe Haltestelle in der größeren Größe für ein Stadtzentrum. Sie ist kein teures Gebäude: für den Preis eines kleinen Bahnhofs eröffnest du Dutzende. <Status kind="manual" /> <Status kind="code" />
-</CatalogItem>
