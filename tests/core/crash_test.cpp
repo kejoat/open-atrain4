@@ -99,3 +99,18 @@ TEST_CASE("support bundle collects logs, reports and extra files", "[core][crash
     CHECK(read_file(bundle / "logs" / "openA4.log").find("line for the bundle") != std::string::npos);
     oa4::log::shutdown();  // release the log file before the next test removes the folder
 }
+
+TEST_CASE("support bundle lists the app info (e.g. the active mods)", "[core][crash]") {
+    const fs::path dir = scratch("support-bundle-info");
+    REQUIRE(oa4::crash::install({.report_dir = dir / "crash", .app_info = [] {
+                                     return oa4::crash::AppInfo{{"mods.active[1]", "demo 1.2.0 sha256:ab running"}};
+                                 }}));
+    const fs::path bundle = oa4::crash::write_support_bundle(dir / "out");
+    REQUIRE(!(bundle.empty()));
+    const std::string manifest = read_file(bundle / "manifest.txt");
+    INFO(manifest);
+    CHECK(manifest.find("[app info]\nmods.active[1]: demo 1.2.0 sha256:ab running\n") != std::string::npos);
+    REQUIRE(oa4::crash::install({.report_dir = dir / "crash"}));  // no provider: the section says so
+    CHECK(read_file(oa4::crash::write_support_bundle(dir / "out2") / "manifest.txt").find("(no provider installed)") !=
+          std::string::npos);
+}

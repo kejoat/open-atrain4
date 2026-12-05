@@ -835,6 +835,25 @@ std::filesystem::path write_support_bundle(const std::filesystem::path& out_dir,
     } else {
         manifest += "(crash handler not installed)\n";
     }
+    // The same app info as a crash report (e.g. the game's active mods with versions and package hashes, M8.12).
+    manifest += "\n[app info]\n";
+    AppInfoProvider provider;
+    {
+        const std::scoped_lock lock{state().mutex};
+        provider = state().installed ? state().options.app_info : AppInfoProvider{};
+    }
+    if (!provider) {
+        manifest += "(no provider installed)\n";
+    } else {
+        try {
+            for (const auto& [key, value] : provider()) {
+                manifest += std::format("{}: {}\n", key, value);
+            }
+        } catch (const std::exception& e) {
+            manifest += std::format("(app info provider failed: {})\n", e.what());
+            OA4_LOG_WARN("core", "support bundle: app info provider failed: {}", e.what());
+        }
+    }
     manifest += "\n[extra files]\n";
     std::size_t index = 0;
     for (const auto& file : extra_files) {

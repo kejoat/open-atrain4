@@ -196,6 +196,16 @@ private:
         }                                                                                                  \
     } while (false)
 
+// OA4_LOG_TO(level, handle, "format {}", args...) for module names known only at run time (e.g. "mods.<id>", one per
+// mod): `handle` is a Module& obtained once with oa4::log::module().
+#define OA4_LOG_TO(lvl, module_handle, ...)                                                                \
+    do {                                                                                                   \
+        ::oa4::log::Module& oa4_log_target_ = (module_handle);                                             \
+        if (oa4_log_target_.enabled(lvl)) {                                                                \
+            ::oa4::log::detail::write(oa4_log_target_, lvl, std::source_location::current(), __VA_ARGS__); \
+        }                                                                                                  \
+    } while (false)
+
 #define OA4_LOG_TRACE(module_name, ...) OA4_LOG(::oa4::log::Level::trace, module_name, __VA_ARGS__)
 #define OA4_LOG_DEBUG(module_name, ...) OA4_LOG(::oa4::log::Level::debug, module_name, __VA_ARGS__)
 #define OA4_LOG_INFO(module_name, ...) OA4_LOG(::oa4::log::Level::info, module_name, __VA_ARGS__)
