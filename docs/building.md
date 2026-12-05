@@ -227,7 +227,8 @@ All targets compile with warnings as errors; `.clang-format` and `.clang-tidy` d
 
 Third-party libraries come from vcpkg (`vcpkg.json`): spdlog, cpptrace, Catch2, libFLAC (BSD-3-Clause, with
 libogg; CD audio to FLAC in the importer, [`installer.md`](installer.md)), **libzip** (BSD-3-Clause, with zlib;
-reads mod packages in `src/mods`, built without its optional bzip2/lzma/zstd/crypto features), **SDL3** (zlib; window, input, audio,
+reads mod packages in `src/mods`, built without its optional bzip2/lzma/zstd/crypto features), **Lua 5.4** and **sol2** (both MIT;
+the mod script sandbox in `src/scripting`, see below), **SDL3** (zlib; window, input, audio,
 presentation; used only by `src/platform`) and **Dear ImGui** (MIT; tool UIs) with its SDL3 platform and SDL_Renderer
 backends (ADR [0015](decisions/0015-presentation-sdl-renderer.md)). On Linux, SDL3 is built with its default features (X11, Wayland,
 ALSA, PulseAudio, PipeWire, D-Bus, udev); the first build compiles PulseAudio's dependencies (glib, JACK, ...) and
@@ -244,6 +245,19 @@ crashes on purpose and `tests/cli/check_crash_report.cmake` checks the crash rep
 lines, stack trace; minidump on Windows). The `segv` variant is skipped under MSVC AddressSanitizer, which handles
 access violations itself. Log levels for any run can be set with the environment variable `OPENA4_LOG`
 (e.g. `OPENA4_LOG=debug,sim=trace`); the unit tests ignore it.
+
+Lua comes from the vcpkg overlay port `cmake/vcpkg-ports/oa4-lua` (registered in `vcpkg.json` under
+`vcpkg-configuration.overlay-ports`, so CI and local builds use it the same way): Lua 5.4.8 from lua.org compiled as
+C++ (Lua errors are C++ exceptions and unwind destructors), with the deterministic settings of the mod sandbox
+(design `docs/design/mod-api.md` 4.1) added through `LUA_USER_H` and one extra source file, Lua's own files
+unchanged: fixed string-hash seed, fixed `table.sort` pivot, `^` by square-and-multiply (integer exponents only),
+NaN/inf printed the same on every C library, Lua's own exact `%a` formatter, `-ffp-contract=off` / `/fp:precise`.
+The io, os, debug and package libraries are not compiled in at all. sol2 is used with `SOL_ALL_SAFETIES_ON`,
+`SOL_USING_CXX_LUA` and `SOL_EXCEPTIONS_SAFE_PROPAGATION` (set by the `oa4::scripting` target; include
+`oa4/scripting/sol.hpp`). The sandbox tests (`tests/scripting`) include an escape suite, budget and memory tests
+and `data/determinism.lua`, whose output must equal `data/determinism.expected` byte for byte on every CI platform;
+after an intended change, copy the `determinism.actual` that a failing run writes into the test's working directory
+over the expected file. Rules for mod authors: [`modding/scripting.md`](modding/scripting.md).
 
 Player commands (`src/sim/include/oa4/sim/commands`, M8.0) can be replayed from a JSON list: `openA4-cli sim run
 --days N [--map <folder> --exe <_.EXE>] --commands <file> [--journal <file>]` applies every command at step 6 of its
@@ -279,7 +293,7 @@ The mod manifest parser and the zip package reader (`src/mods`) have libFuzzer t
 | `macos` | `macos-clang-debug` (AppleClang), build + unit tests, allowed to fail (ADR 0005) |
 
 vcpkg binary packages and downloads are cached with `actions/cache` (key: OS, preset, hash of `vcpkg.json`, which
-contains the vcpkg baseline). Locally:
+contains the vcpkg baseline, and of the overlay ports in `cmake/vcpkg-ports`). Locally:
 
 ```bash
 py -3 -I -m unittest discover scripts/ci          # guard unit tests
