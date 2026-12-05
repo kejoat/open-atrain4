@@ -7,6 +7,7 @@
 #include "detail.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/sim/arith.hpp"
+#include "oa4/sim/mod_hooks.hpp"
 
 namespace oa4::sim::city {
 namespace {
@@ -434,6 +435,21 @@ unsigned news_event(City& city, GameState& state, unsigned n) {
     if (n == 0) {
         return 0;
     }
+    // news.fire may only cancel (0): another id would skip that news' own variant draw (RNG order).
+    if (const RuleOptions& rules = city.net->rules; hooks::active(rules, HookId::news_fire)) {
+        const auto filtered =
+            static_cast<unsigned>(hooks::filter(rules, HookId::news_fire, static_cast<std::int32_t>(n), {n}, state));
+        if (filtered == 0) {
+            OA4_LOG_DEBUG("city", "news {:#04x} cancelled by news.fire", n);
+            return 0;
+        }
+        if (filtered != n) {
+            OA4_LOG_ERROR("mods",
+                          "news.fire returned {} for news {}: only 0 (cancel) or the id itself are allowed; "
+                          "the news fires",
+                          filtered, n);
+        }
+    }
     News& nw = city.state.news;
     if (n != 8 && (nw.cj(n) & 0x80U) != 0) {
         return 0;  // already used
@@ -445,7 +461,7 @@ unsigned news_event(City& city, GameState& state, unsigned n) {
     price_op(state, nw.cj(n) & 0x60U, city.net->rules.fix.price_op_overflow);
     nw.ce(n) = nw.ce_init(n);
     ++city.state.counters.news;
-    city.events.push_back({EventKind::news, static_cast<std::int32_t>(n), 0});
+    hooks::post(city.events, city.net->rules, {EventKind::news, static_cast<std::int32_t>(n), 0});
     OA4_LOG_DEBUG("city", "news {:#04x} ({}-{}-{} {}:00): phase {} A-IV price {} cash {}", n, state.year, state.month,
                   state.day, state.hour, state.economy_phase, state.share_price[0], state.cash);
     effect(city, state, n);

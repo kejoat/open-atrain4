@@ -173,6 +173,33 @@ snapshots.
 subscribers. A benchmark in M8.8 checks that fast-forward speed with no mods stays unchanged and records the cost of
 an empty handler on `vehicle.arrived` (the most frequent event).
 
+**Implementation (M8.8):** `oa4/sim/mod_hooks.hpp` holds the hook catalogue (ids, names, kinds, spec references,
+argument names, filter ranges), the `ModHooks` interface (subscriber bitset, event queue, `run_filter`/`run_event`)
+and the call-point helpers `hooks::filter`/`emit`/`post`/`flush`; `oa4/scripting/lua_hooks.hpp` binds sandboxed
+sim-context states to it (`oa4.on`, `oa4.filter`, the effects of 6.3 that exist so far, a minimal read API; the full
+API v1 is M8.9). Decisions taken there:
+
+- The hooks pointer rides in `RuleOptions::hooks` (not compared, not saved), so the economy, bank, transport and city
+  rules reach their call points through the rules they already read; `Simulation::set_hooks` keeps the attached
+  network's copy in step.
+- Filters see the state read-only and get no effect sink; inside a Lua filter every effect function raises an error.
+  A result outside the declared range is refused (vanilla value, error log). `ModHooks::set_verify_filters` runs every
+  filter twice and refuses a result that changes (hidden state in a "pure" filter); the tests run with it.
+- Each handler's effects are validated first and then applied all or none (`hooks::apply_effects`); the next handler
+  sees the result. A Lua error in a handler discards its effects.
+- Command events (`economy.loan_taken`, `vehicle.bought`/`sold`, `construction.built`/`removed`) are queued by
+  `Simulation` after a command executed (not for `free` editor commands), never inside the command layer:
+  `Simulation::check` runs commands on copies and mutes the queue.
+- `game.end_check` runs after the vanilla `check_game_end` (whose milestone bookkeeping stays untouched) and may
+  replace its outcome; the `game_won`/`game_lost` event of the UI list follows the filtered outcome (`kLostByMod` = 3
+  as the reason when a mod ends the game).
+- `news.fire` may only cancel (return 0): another id would skip that news' own variant draw.
+- Not wired yet: `construction.price` (the price functions are pure functions without the rules; it needs the tool
+  refactor of M8.9) and the lifecycle hooks `game.*` of 6.1 (M8.9/M8.10).
+- Events are dispatched every tick at 16b, so the queue is empty between ticks and needs no place in the save. A
+  command run with `execute_now` between ticks queues its event for the next tick's flush; a save taken right then
+  would lose it (M8.10 must flush or store it).
+
 ## 6. API surface (v1, first draft)
 
 ### 6.1 Lifecycle (sim context)

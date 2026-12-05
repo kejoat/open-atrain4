@@ -7,6 +7,7 @@
 #include "oa4/sim/arith.hpp"
 #include "oa4/sim/city/news.hpp"
 #include "oa4/sim/city/subsidiaries.hpp"
+#include "oa4/sim/mod_hooks.hpp"
 
 namespace oa4::sim::city {
 namespace {
@@ -189,7 +190,12 @@ void stock_prices_daily(City& city, GameState& state) {
     const std::uint16_t before = city.state.market.trend;
     trend_step(city, state, av);
     for (unsigned i = 0; i < kCompanyCount; ++i) {
-        state.share_price[i] = move_company(city, state, i, state.share_price[i], bases[i]);
+        const std::uint16_t old = state.share_price[i];
+        state.share_price[i] = move_company(city, state, i, old, bases[i]);
+        if (hooks::active(city.net->rules, HookId::market_prices)) {
+            state.share_price[i] = static_cast<std::uint16_t>(
+                hooks::filter(city.net->rules, HookId::market_prices, state.share_price[i], {i, old}, state));
+        }
     }
     OA4_LOG_DEBUG("city", "stock prices {}-{}-{}: trend {} -> {}, S {} Bavg {}, A-IV {}", state.year, state.month,
                   state.day, before, city.state.market.trend, av.price, av.base, state.share_price[0]);
@@ -300,7 +306,7 @@ void stock_broker_event(City& city, GameState& state) {
             return;
         }
     }
-    city.events.push_back({EventKind::market_message, text, 0x1F});
+    hooks::post(city.events, city.net->rules, {EventKind::market_message, text, 0x1F});
     OA4_LOG_DEBUG("city", "broker message {:#04x} (trend {})", text, city.state.market.trend);
 }
 

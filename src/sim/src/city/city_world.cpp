@@ -9,6 +9,7 @@
 #include "oa4/sim/city/market.hpp"
 #include "oa4/sim/city/news.hpp"
 #include "oa4/sim/city/subsidiaries.hpp"
+#include "oa4/sim/mod_hooks.hpp"
 
 namespace oa4::sim::city {
 namespace {
@@ -61,6 +62,7 @@ void CityWorld::on_weekly(GameState& state) {
     OA4_LOG_SCOPE("city_weekly", "date={}-{}-{}", state.year, state.month, state.day);
     inner_->on_weekly(state);  // transport's weekly part (e.g. the repeat mark of news 3, transport.md 4.7)
     stock_weekly(*city_, state);
+    hooks::emit(city_->net->rules, HookId::market_weekly, {});
     news_countdown(*city_, state);
     news_random(*city_, state);
 }
