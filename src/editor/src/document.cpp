@@ -15,6 +15,7 @@
 #include "oa4/sim/city/growth.hpp"
 #include "oa4/sim/transport/movement.hpp"
 #include "oa4/world/game_tables.hpp"
+#include "super_project_detail.hpp"
 #include "template.hpp"
 #include "transport_detail.hpp"
 #include "vehicle_detail.hpp"
@@ -430,6 +431,8 @@ Result Document::run(const Command& c) {
                                                .controls = nullptr});
             },
             [&](const SetJunctionChoice& e) { return detail::run_vehicle(e, *net_); },
+            [&](const SetSuperProject& e) { return detail::run_super_project(e, *net_, av_.state); },
+            [&](const ClearSuperProject& e) { return detail::run_super_project(e, *net_, av_.state); },
             [&](const SetHeight& e) -> Result {
                 if (!inside(e.x, e.y) || e.height < 0 || e.height > 63) {
                     return refuse(Refusal::invalid_argument,
@@ -641,6 +644,8 @@ CommandPreview Document::try_command(const Command& c) const {
                     e, {.state = &state, .rules = &rules, .net = &net, .city = &city, .controls = nullptr});
             },
             [&](const SetJunctionChoice& e) { return detail::run_vehicle(e, net); },
+            [&](const SetSuperProject& e) { return detail::run_super_project(e, net, state); },
+            [&](const ClearSuperProject& e) { return detail::run_super_project(e, net, state); },
             [&](const SetTower& e) { return detail::run_tower(e, city); },
             [&](const RemoveTower& e) { return detail::run_tower(e, city); },
             [&](const auto& e) {
