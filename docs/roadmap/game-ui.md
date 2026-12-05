@@ -24,6 +24,14 @@ message box, the System menu with the list windows, the remake's own windows (`a
 speed, pause, extras, info), the command layer with every construction, vehicle, schedule, share and bank command, the
 VOC reader and the platform audio output (not used by the game app).
 
+G1 (left sub-menus) status 2026-12-05: **done** in `src/app/src/windows/left_panel.cpp`: BUSSE & ZÜGE, BAUEN / PROJEKT
+and the quick panel are non-modal windows (pictures `MENUC1B` / `MENUC3B` / `MENUC4B` / `MENUQK`, grids of ui.md 9, cells send
+0x100 + k through the registry; the toggle buttons close them, BAUEN / PROJEKT switch the lower panel). Framework additions:
+`GameWindow::on_map_redrawn` (the map redraw paints over x >= 32, so windows over it repaint) and `GameApp::press` offers
+the event to open windows first like the poll. Open: the quick-panel option (`DS:0x0EE4`) has no setting yet, so the
+sub-menus do not ignore 0x80..0x83 while it is on; the map view does not clip at x 128 (the picture covers it); after
+closing PROJEKT the lower panel shows `MENUC4A` until the next full redraw.
+
 ## Reference material
 
 - **Captures of the original:** one per window and state, taken in Windows Sandbox (DOSBox, raw 640×480) and kept

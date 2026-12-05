@@ -180,8 +180,13 @@ TEST_CASE("window registry: one entry per window of ui.md 8.1, unique keys, the 
 TEST_CASE("window registry: every entry opens and closes (stub message, legacy window or silent)", "[app][windows]") {
     const app::WindowEntry* station = app::find_window("station_window");
     REQUIRE(station != nullptr);
+    const app::WindowEntry* left_panel = app::find_window("submenu_trains");
+    REQUIRE(left_panel != nullptr);
     for (const app::WindowEntry& e : app::window_registry()) {
         INFO(e.name);
+        if (e.make == left_panel->make) {
+            continue;  // G1: a real non-modal window (tests/app/windows/left_panel_test.cpp)
+        }
         FakeContext ctx;
         app::WindowManager wm;
         ctx.manager = &wm;
