@@ -1,0 +1,93 @@
+---
+title: Wirtschaft auf einen Blick
+description: Wie das Geld in A IV Network$ fließt, der versteckte Konjunkturindex, der fast alles steuert, und die besten Min-Max-Tipps aus dem Code in einer Liste.
+sidebar:
+  order: 20
+---
+
+import Status from '../../../../components/Status.astro';
+import Advisor from '../../../../components/Advisor.astro';
+
+Diese Gruppe erklärt die **kaufmännische Seite** des Spiels: Geld, Steuern und Kredite, die Börse, deine Filialen,
+Grundstücke und das Stadtwachstum. Jede Regel stammt aus unserer Analyse des Originalprogramms
+<Status kind="code" />; was nur aus dem Code gelesen und noch nicht im laufenden Spiel ausprobiert wurde, steht
+ausdrücklich dabei. Beträge in DM der deutschen CD; intern rechnet das Spiel in Einheiten zu 10 DM
+([Geld und Buchhaltung](/open-atrain4/de/how-it-works/money/)).
+
+## Woher das Geld kommt und wohin es geht
+
+| | Zählt als Ertrag/Aufwand (versteuert) | Verschiebt nur zwischen Bargeld und Vermögen (steuerfrei) |
+| --- | --- | --- |
+| **Ein** | Fahrgeld von Zügen und Bussen, Fracht, Erträge der Filialen, Verkauf einer Filiale, Fahrzeugverkauf, Zinsen, Dividenden | Verkauf von Grundstücken, Verkauf von Aktien |
+| **Aus** | Betriebskosten, Bahnhofsunterhalt, **jeder Bau** (Gleise, Bahnhöfe, Gebäude), Fahrzeugkauf, Kreditzinsen, Gebühren | Kauf von Grundstücken, Kauf von Aktien (nur die 1 % Gebühr ist Aufwand) |
+
+Die linke Spalte bestimmt deine **Ertragsteuer** (die Hälfte des Jahresgewinns). Die rechte sieht sie nicht.
+<Status kind="code" />
+
+## Der versteckte Konjunkturindex
+
+Das Spiel führt eine Zahl, den **Konjunkturindex** (5 bis 220), die nirgends direkt angezeigt wird. Er bewegt sich um
+22:00 an etwa jedem zehnten Tag, und eine von Nachrichten gesetzte **Konjunkturphase** (0 bis 5) gibt die Richtung
+vor: in den Phasen 0 bis 3 kann er nur fallen, in den Phasen 4 und 5 nur steigen. <Status kind="code" />
+
+| Der Index verändert … | Wirkung |
+| --- | --- |
+| Kreditzins | Index × 7 %, zwischen 6 und 14 % |
+| Aktienkurse | über 120 steigen sie an jedem Werktag leicht, unter 120 fallen sie |
+| Erträge der Filialen | direkt proportional: halber Index, halber Umsatz |
+| Fahrgastaufkommen | (Index / 10 + 13): Index 220 bringt rund 50 % mehr Fahrgäste als Index 100 |
+| Wert von Häusern und Villen | direkt proportional |
+| wie viele Filialen du nacheinander verkaufen darfst | Index / 3 + 10 |
+
+Die Phase selbst verschiebt zusätzlich den **Wert aller Filialen**: −25 % in den Phasen 0–1, −10 % in den Phasen 2–3,
++20 % in den Phasen 4–5. <Status kind="code" />
+
+**So liest du den Index ab:** Öffne die Bank. Der angebotene Zins ist Index × 7 / 100 (plus 5 Punkte, solange eine
+Nachricht mit „Zinsaufschlag“ läuft):
+
+| Bankzins | 6 % | 7 % | 8 % | 9 % | 10 % | 11 % | 12 % | 13 % | 14 % |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Index | ≤ 99 | 100–114 | 115–128 | 129–142 | 143–157 | 158–171 | 172–185 | 186–199 | ≥ 200 |
+
+**Steigt** der Zins von Besuch zu Besuch, herrscht Hochkonjunktur (Phase 4–5): nur dort steigt der Index.
+<Status kind="code" />
+
+## Die besten Tipps in einer Liste
+
+1. **Gib das Geld vor dem 31. März aus.** Jeder Bau und jeder Fahrzeugkauf ist Aufwand des laufenden
+   Geschäftsjahres. In einem Gewinnjahr kommt die Hälfte als niedrigere Ertragsteuer zurück.
+   [Finanzen](/open-atrain4/de/guides/finances/)
+2. **Halte Bargeld für den 1. Juni bereit.** Die Steuer wird auf einen Schlag abgebucht; Bargeld von null oder
+   weniger zu irgendeiner vollen Stunde ist Konkurs. [Finanzen](/open-atrain4/de/guides/finances/)
+3. **Schütze deine Firma:** Halte mindestens **9.250** deiner eigenen 18.500 Aktien, dann kann dich niemand
+   übernehmen. [Börse](/open-atrain4/de/guides/stock-market/)
+4. **Dividenden kümmern sich nicht um den Kurs:** Jede Aktie zahlt am 1. Juli 90 bis 140 DM, billige Aktien rentieren
+   also am besten. [Börse](/open-atrain4/de/guides/stock-market/)
+5. **Bürohäuser kaufen statt bauen.** Ein von der Stadt gebautes Bürohaus kostet im Filialen-Fenster 2 bis
+   3 Millionen DM; selbst gebaut kostet es 14 bis 22 Millionen. [Filialen](/open-atrain4/de/guides/subsidiaries/)
+6. **Handle Filialen mit der Konjunktur:** In der Hochkonjunktur sind sie 60 % mehr wert als in der Rezession.
+   [Filialen](/open-atrain4/de/guides/subsidiaries/)
+7. **Bauland ist keine Geldanlage.** Ein Feld kostet höchstens 7.500 DM und wird nie teurer; mitten in deinem eigenen
+   Land bringt es beim Verkauf nichts. Kauf es nur als Lagerfläche für Baumaterial.
+   [Bauland](/open-atrain4/de/guides/land/)
+8. **Wachstum gibt es pro Haltepunkt.** Jeder Bahnhof und jede Haltestelle verändert höchstens etwa ein Feld pro
+   Spieltag, und nur mit Baumaterial in der Nähe. Viele belebte Halte und stetiger Materialnachschub lassen eine
+   Stadt schneller wachsen als ein großer Bahnhof. [Stadtwachstum](/open-atrain4/de/guides/city-growth/)
+9. **Lass nie einen Zug um 8:00 feststecken.** Die Nachricht „Fahrzeug blockiert“ kostet jedes Mal 5 Millionen DM
+   (höchstens einmal pro Woche). [Finanzen](/open-atrain4/de/guides/finances/)
+10. **Gewonnen wird nur mit Bargeld.** Das Spiel ist bei 19 Milliarden DM **Bargeld** gewonnen, nicht Vermögen: Für
+    den letzten Schritt Aktien und Filialen verkaufen. [Finanzen](/open-atrain4/de/guides/finances/)
+
+<Advisor who="banker" title="Ein Wort von deinem Bankier">
+Fast die ganze Wirtschaft wird mit dem Konjunkturindex multipliziert. Bietet die Bank 13 oder 14 %, verdienen deine
+Betriebe doppelt so viel wie bei 6 %. Bauen und kaufen in der Rezession, verkaufen im Aufschwung.
+</Advisor>
+
+## Was wir noch nicht wissen
+
+- Was eine Mehrheitsbeteiligung an einer anderen Firma außer einer Nachricht bewirkt (siehe
+  [Börse](/open-atrain4/de/guides/stock-market/)).
+- Welche Nachricht welche Konjunkturphase setzt, und mit welcher Phase und welchem Index jede Karte beginnt.
+- Wie viel Baumaterial jedes Gebäude verbraucht.
+
+Das sind offene Fragen der Analyse, keine Vermutungen, die wir aus Versehen weggelassen hätten.

@@ -1,0 +1,95 @@
+---
+title: Bauland und Immobilien
+description: Was Bauland kostet und einbringt, wofür es wirklich gut ist, warum es keine Geldanlage ist und was die Zähler EIGEN, OFFEN, HÜGEL und AGRAR tatsächlich zählen.
+sidebar:
+  order: 24
+---
+
+import Status from '../../../../components/Status.astro';
+import Advisor from '../../../../components/Advisor.astro';
+
+Bauland ist der dunkelbraune Boden auf der Karte. Du handelst es mit dem Werkzeug *BAULAND* im Bau-Menü: Rechteck
+ziehen und klicken, im Kauf- (*KAUF*) oder Verkaufsmodus (*VERK*). Das Fenster zeigt der
+[Katalog zu Bauland](/open-atrain4/de/catalogue/land-and-subsidiaries/). Alle Regeln hier sind aus dem Programm gelesen
+<Status kind="code" />; Preise und das Bauland-Werkzeug haben wir zusätzlich mit den Original-Routinen des Spiels in
+einem Emulator nachgeprüft.
+
+## So funktioniert es
+
+**Preis**
+
+- Jedes Feld hat eine **Preisklasse** aus seiner Umgebung (Bodenklasse und Viertelwerte). Der Grundstückspreis eines
+  Feldes addiert die Klassen einer Gruppe von vier Feldern (das Feld und drei Nachbarn), die **nicht dir gehören**,
+  und hört bei 3 auf.
+- **Kaufen** kostet 2 × das × 1.250 DM pro Feld: fast immer **7.500 DM**; 5.000 oder 2.500 DM nur, wenn Nachbarfelder
+  schon dir gehören und die Preisklasse niedrig ist.
+- **Verkaufen** folgt derselben Regel, ein Feld, dessen Nachbarn dir gehören, bringt also **nichts**. Das Innere eines
+  großen Blocks deines Landes verkauft sich für 0; eine Auswahl, die insgesamt 0 ergibt, bringt trotzdem 1.250 DM.
+- Kaufen kannst du nur freie Felder, verkaufen nur eigene Felder ohne Gleis oder Straße.
+
+**Bauen auf dem Land**
+
+- Ein Gebäude kostet für sein Grundstück höchstens **12.000 DM** extra, ein Bahnhof höchstens 750 DM, egal wie groß.
+  Die Felder gehören danach dir; reißt du Gebäude oder Bahnhof ab, bleibt das Land dein.
+
+**In der Bilanz**
+
+- Ab dem 20. jedes Monats bewertet das Spiel dein Land neu, eine Kartenzeile pro Stunde, fertig am 25. Es zählt
+  ebene Felder, die dir gehören oder ein Gleis oder eine Straße tragen, jedes mit seinem Grundstückspreis (0 bis
+  3.000 DM). Die letzte Kartenzeile wird nie bewertet (eine Eigenheit).
+- Land gehört zur Vermögenssteuer: höchstens **150 DM pro Feld und Jahr**. Kauf und Verkauf von Land sind weder
+  Ertrag noch Aufwand: Sie ändern deine Ertragsteuer nicht.
+
+## Wofür Bauland gut ist
+
+**Als Lager für Baumaterial.** Materialstapel (1 bis 4 Einheiten pro Feld) können nur auf deinem Land und auf
+Fabrikhöfen liegen. Güterzüge laden im Umkreis von 18 Feldern um den Bahnhof auf dein Land ab; das Stadtwachstum nimmt
+Material aus 16 Feldern Umkreis, neue Gebäude und Bürostockwerke aus 32 Feldern. Ohne Material wird nichts gebaut
+([Stadtwachstum](/open-atrain4/de/guides/city-growth/)).
+
+## Was die Zähler wirklich zählen
+
+Das Bauland-Fenster zeigt vier Zähler, das Filialen-Fenster dieselben vier unter anderen Namen. Zusammen ergeben sie
+immer **16.384**, jedes Feld der Karte mit 128 × 128 Feldern. Sie sind **nicht** das, was ihre Beschriftung
+verspricht <Status kind="code" />:
+
+| Zähler (Bauland / Filialen) | Handbuch | Was das Programm zählt |
+| --- | --- | --- |
+| **EIGEN** / STRAS/SCHI | dein Land | Felder mit **irgendeinem** Gleis oder einer Straße auf Bodenhöhe (auch die Straßen der Stadt) und Felder deines eigenen Landes |
+| **OFFEN** / FREILAND | Land zum Verkauf | offener Boden und Felder |
+| **HÜGEL** / GEBIRGE | Hügelland für Skigebiete | Felder mit Gefälle (Ecken auf verschiedener Höhe); im Szenario Wien immer 0 |
+| **AGRAR** | Ackerland | Brachland: was ein schrumpfendes Viertel zurücklässt und worauf ein wachsendes baut |
+
+Jedes andere Feld (Häuser, Büros, deine Gebäude, Wasser …) landet in **dem Zähler, den das vorige Feld beim
+Durchlauf bekommen hat**. EIGEN ist also nicht „dein Land“, sondern eine Zählung in Durchlaufreihenfolge, die
+**mit dem Wachstum der Stadt wandert**, auch wenn du nie ein Feld kaufst. Como zu Beginn: 2.171 / 6.086 / 7.423 / 704.
+
+## Tipps
+
+- **Kauf nie vorab Land für ein Gebäude.** Ein Bauplatz aus 16 Feldern kostet vorab gekauft 120.000 DM, als Teil des
+  Gebäudes höchstens 12.000 DM.
+- **Kauf schmale Streifen neben Bahnhöfen** als Lagerfläche, am besten hinter dem Bahnhof, damit spätere Ausbauten sie
+  nicht auffressen (Handbuch). Schmale Streifen behalten beim Verkauf auch mehr Wert als große Blöcke.
+- **Spekuliere nicht.** Der Preis steigt nicht mit der Stadt: Er ist von Anfang an bei 7.500 DM pro Feld gedeckelt.
+- **Land kostet kaum Steuern**, Lagerland, das du noch nutzt, musst du also nicht verkaufen.
+
+<Advisor who="planner" title="Notiz vom Planer">
+Bauland ist billige Regalfläche, nicht mehr. Leg es dorthin, wo Züge Material abladen, und lass die Stadt den Rest
+machen.
+</Advisor>
+
+## Mythen und Eigenheiten
+
+- **„Grundstückspreise an Straßen steigen, wenn sich Firmen ansiedeln“** (Handbuch): Die Preisklasse steigt, aber der
+  Preis hört bei 3 Klassen pro Feldgruppe auf, und die erreicht gewöhnliches Land sowieso. Praktisch kostet Land
+  überall gleich viel.
+- **„Gewinne aus Immobilienspekulation werden mit 50 % versteuert“** (Handbuch): Landverkäufe werden überhaupt nicht
+  als Ertrag gebucht.
+- **EIGEN ist nicht dein Land** (siehe oben).
+- **Wer viel Land auf einmal verkauft**, kann den Landwert in der Bilanz auf ein Achtel schrumpfen lassen, statt den
+  Verkaufspreis abzuziehen, bis die nächste Monatsbewertung das korrigiert.
+
+## Offene Fragen
+
+- Die genauen Regeln hinter OFFEN (einige Gebäudebilder fallen hinein).
+- Ob Felder unter vorhandenen Gleisen überhaupt gekauft werden können (die Preisregel würde für sie nichts berechnen).

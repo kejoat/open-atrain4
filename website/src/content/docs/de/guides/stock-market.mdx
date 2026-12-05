@@ -1,0 +1,130 @@
+---
+title: Die Börse
+description: Was beim Kauf und Verkauf von Aktien passiert, wie Kurse und Dividenden entstehen, wie du deine Firma durch eine Übernahme verlieren kannst und was eine Mehrheitsbeteiligung bewirkt.
+sidebar:
+  order: 22
+---
+
+import Status from '../../../../components/Status.astro';
+import Advisor from '../../../../components/Advisor.astro';
+
+Der Knopf *Börse* öffnet die Aktienbörse: 36 Firmen, Nummer 0 ist **dein eigener Konzern, A-IV**. Alles auf dieser
+Seite ist aus dem Programm gelesen <Status kind="code" />; die Regeln für Kurse, Dividenden und Übernahme haben wir
+zusätzlich mit den Original-Routinen des Spiels in einem Emulator nachgeprüft.
+
+## So funktioniert es
+
+**Handel**
+
+- Geöffnet Montag bis Freitag, 9:00 bis 16:59, an Werktagen (dieselben Tage wie die
+  [Bank](/open-atrain4/de/guides/finances/#die-bank)).
+- **Kauf:** Kurs × Stückzahl + **1 % Gebühr**. **Verkauf:** Kurs × Stückzahl − **1 % Gebühr**.
+- Jeden Montag gibt jede Firma eine **Wochenmenge** von 4–9 % ihrer Aktien frei (nie mehr als die Aktien, die du nicht
+  hältst). Mehr kannst du in einer Woche nicht kaufen; Verkäufe füllen die Menge nicht wieder auf.
+- Kurse ändern sich **nur um 4:00 an Werktagen**. Tagsüber bekommst du genau den Kurs, den du siehst.
+
+**Kurse**
+
+- An jedem Werktag bewegt sich ein Kurs um einen Zufallsschritt plus einen **Trend aus dem Konjunkturindex**: nach
+  oben, wenn der Index über 120 liegt, darunter nach unten
+  ([Konjunkturindex](/open-atrain4/de/guides/economy/#der-versteckte-konjunkturindex)).
+- Der Kurs bleibt in einem Band um den **Kurs vom letzten Samstag**: höchstens etwa 2.500–2.750 DM darüber und etwa
+  2.000 DM darunter. Insgesamt bleiben die Kurse zwischen etwa 60 und 16.500 DM.
+- **Markttrend:** ruhig, Hausse oder Baisse. Aus einem ruhigen Markt beginnt an etwa jedem 20. Werktag eine **Hausse**
+  (öfter, solange der Konjunkturindex mehr als 15 über dem Bezugswert der Karte liegt). Eine Hausse hebt einige Tage
+  lang alle Kurse und endet dann. Eine Baisse startet die tägliche Kursroutine mit den Werten des Originals nie (ein
+  Fehler beim Lesen ihrer Basiskurse).
+- Während einer Hausse oder Baisse schickt der **Makler jeden Dienstag um 10:00 eine Nachricht**, je Phase einen
+  eigenen Text. In ruhigen Zeiten meldet er sich nur ab und zu, wenn der Konjunkturindex unter 70 liegt; über 130
+  kann stattdessen eine Börsennachricht erscheinen.
+- Auch **Nachrichten** bewegen Kurse: Branchenbooms heben die Firmen einer Branche um 2.000 DM, ein Ereignis hebt alle
+  Firmen um 1.000 DM, und manche Nachrichten lassen drei bestimmte Firmen springen oder abstürzen.
+
+**Deine eigene Aktie (A-IV)**
+
+- Durch einen Fehler im Original hat A-IV einen Basiskurs von 0, deshalb **sinkt ihr Kurs auf ein niedriges Niveau**
+  und bleibt dort, abgesehen von Nachrichten, die ihn senken (−4 bis −20 %) oder heben (+5 bis +40 %). Eine Nachricht
+  setzt ihn auf 20.000 DM.
+- Deine eigenen Aktien bringen Dividende wie alle anderen.
+
+**Dividenden (1. Juli, 10:00)**
+
+- Pro Aktie: **5 × r DM**, mit r = 18 + (heutiger Kurs − Kurs vom letzten Samstag in DM) / 200, höchstens 28.
+- Ein Kurs **unter** dem vom letzten Samstag ergibt das **Maximum** (ein Überlauf im Original).
+- Jede Aktie zahlt also **90 bis 140 DM**, egal was sie kostet. Dividenden sind Ertrag und werden mit 50 % versteuert.
+
+## Was die Börse beeinflusst
+
+| Aktien verändern … | Wie |
+| --- | --- |
+| Bargeld | Käufe, Verkäufe, Gebühren und Dividenden |
+| AKTIVA | dein Bestand zum Tageskurs; er erhöht deinen Kreditrahmen |
+| Steuern | keine Vermögenssteuer auf Aktien; Kursgewinne sind steuerfrei; Dividenden werden versteuert; Gebühren sind Aufwand |
+| das Überleben deiner Firma | die Übernahmeregel unten |
+
+Auf der Karte ändern Aktien **nichts**: kein Ertrag aus dem Geschäft der Firmen, keine Gebäude. <Status kind="code" />
+
+## Kann ich meine Firma verlieren?
+
+**Ja, durch eine feindliche Übernahme.** A-IV hat **18.500 Aktien**. Ein fremder Investor hält einen Teil davon und
+wird jeden Montag geprüft:
+
+| Anteil des Investors | Was passiert |
+| --- | --- |
+| mehr als 6.845 (und du hältst weniger als die Hälfte) | Warnung |
+| **mehr als 9.250** (die Hälfte) | Übernahme-Nachricht, **Spielende** |
+
+- **Startbestände** je Szenario: Du besitzt 6.000 (Berlin) bis hinunter zu 500 (Washington D.C.); der Investor startet
+  mit 0 bis 4.000.
+- **Der Investor folgt der Konjunktur:** In schlechten Phasen kauft er jeden Montag 30–54 % der in dieser Woche
+  freigegebenen A-IV-Aktien, in mittleren 0–29 %, im Aufschwung verkauft er 5 % seines Anteils.
+- Er kann nur Aktien halten, die du nicht hältst.
+
+**Abwehr:** Halte mindestens **9.250** deiner Aktien, dann ist eine Übernahme unmöglich. Dein Kurs ist niedrig (siehe
+oben), das ist also billig; kauf in den ersten Wochen, denn pro Woche werden nur 740–1.665 A-IV-Aktien frei, und der
+Investor nimmt sich seinen Teil zuerst.
+
+## Kann ich andere Firmen übernehmen?
+
+Du kannst von jeder anderen Firma **mehr als die Hälfte** kaufen. Das Spiel zeigt dann eine Nachricht und merkt sich
+die Mehrheit. **Eine weitere Wirkung haben wir im Code nicht gefunden**: keine Kontrolle, kein zusätzlicher Ertrag,
+keine Änderung auf der Karte. Die Szenariotexte (Barcelona: Mehrheitsbeteiligungen) sind Hinweise, keine geprüften
+Ziele. Weil pro Woche nur 4–9 % einer Firma frei werden, dauert eine Mehrheit 6 bis 13 Wochen. <Status kind="code" />
+
+## Tipps
+
+- **Dividendenernte:** Die Dividende hängt nicht vom Kurs ab, deshalb **rentieren billige Aktien am besten**. Eine
+  Aktie für 250 DM bringt am 1. Juli 90–140 DM. Kauf billige Aktien in den Wochen vor dem Juli (nur Montag bis Freitag,
+  denk an die Wochenmenge).
+- **Kaufen, wenn es ruhig ist, verkaufen in der Hausse.** Haussen kommen oft, Baissen aus den Tageskursen praktisch nie;
+  das Risiko kommt von Nachrichten.
+- **Vorsicht bei teuren Aktien.** Über etwa 6.000 DM kann ein Rechenüberlauf einen Kurs an einem Haussetag an den
+  unteren Rand seines Wochenbands drücken (etwa 2.000 DM unter dem Samstagskurs), statt ihn zu heben.
+- **Aktien sind steuerfreies Vermögen.** Geld in Aktien zahlt keine Vermögenssteuer und erhöht trotzdem den
+  Kreditrahmen.
+- **Verkaufen senkt die Ertragsteuer** (Eigenheit): Ein Verkauf bucht **35 %** seines Werts als Gebühr, obwohl nur 1 %
+  von deinem Bargeld abgeht. Aktien für 10 Millionen DM zu verkaufen senkt die Ertragsteuer eines Gewinnjahres um
+  1,75 Millionen DM; Kauf und Verkauf kosten zusammen 200.000 DM Gebühren. Aus dem Code gelesen, im laufenden Spiel noch
+  nicht ausprobiert. <Status kind="code" />
+
+<Advisor who="banker" title="Notiz vom Makler">
+Deine eigene Aktie ist die billigste Versicherung im Spiel. Die Hälfte davon, und niemand kann dich je aufkaufen.
+</Advisor>
+
+## Mythen und Eigenheiten
+
+- **„Spekulationsgewinne werden mit 50 % versteuert“** (Handbuch): Verkaufserlöse aus Aktien werden nie als Ertrag
+  gebucht.
+- **„Dividenden hängen vom Geschäftserfolg ab“** (Handbuch): Sie hängen nur von der Kursänderung seit dem letzten
+  Samstag ab, und ein Rückgang zahlt am meisten.
+- **„Rechne mit Crashs“**: Die tägliche Kursroutine startet im Original keine Baisse; Haussen sind häufig.
+- **Die Mehrheitsnachricht wiederholt sich** bei den letzten vier Firmen der Liste: Das Spiel kann sich ihre Mehrheit
+  nicht merken, also kommt die Nachricht bei jedem Kauf.
+- **Keine Übernahmeprüfung in einer Woche ohne freie A-IV-Aktien**: Hält der Investor schon alle Aktien, die du nicht
+  hältst, entfällt die Prüfung dieser Woche.
+
+## Offene Fragen
+
+- Bewirkt eine Mehrheitsbeteiligung außer der Nachricht noch etwas? Weitere Leser der Mehrheitsmarken sind nicht
+  bekannt.
+- Die Buchung von 35 % Gebühr beim Verkauf ist im laufenden Spiel noch nicht ausprobiert.

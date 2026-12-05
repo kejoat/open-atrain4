@@ -1,0 +1,123 @@
+---
+title: The stock market (Börse)
+description: What happens when you buy and sell shares, how prices and dividends are made, how you can lose your company to a take-over, and what a majority holding does.
+sidebar:
+  order: 22
+---
+
+import Status from '../../../components/Status.astro';
+import Advisor from '../../../components/Advisor.astro';
+
+The *Börse* button opens the stock exchange: 36 listed companies, number 0 is **your own group, A-IV**. Everything on
+this page is read from the program <Status kind="code" />; the price, dividend and take-over rules were also checked by
+running the game's own routines in an emulator.
+
+## How it works
+
+**Trading**
+
+- Open Monday to Friday, 9:00 to 16:59, on working days (the same days as the
+  [bank](/open-atrain4/guides/finances/#the-bank)).
+- **Buy:** price × quantity + **1 % fee**. **Sell:** price × quantity − **1 % fee**.
+- Every Monday each company releases a **weekly volume** of 4–9 % of its shares (never more than the shares you do not
+  hold). You cannot buy more than that in one week; selling does not refill it.
+- Prices change **only at 4:00 on working days**. During the day the price you see is the price you get.
+
+**Prices**
+
+- Every working day a price moves by a random step plus a **drift from the economy index**: up when the index is above
+  120, down below it ([economy index](/open-atrain4/guides/economy/#the-hidden-economy-index)).
+- The price stays in a band around **last Saturday's price**: at most about 2,500–2,750 DM above it and about
+  2,000 DM below it. Overall prices stay between about 60 and 16,500 DM.
+- **Market trend:** calm, boom or crash. From a calm market a **boom** starts on about 1 working day in 20 (more often
+  while the economy index is more than 15 above the map's reference value). A boom lifts all prices for a few days, then ends. The daily
+  routine never starts a crash with the original's values (a bug in how it reads its base prices).
+- During a boom or crash the **broker sends a message every Tuesday at 10:00**, one text per stage. In a calm market
+  he writes only now and then, when the economy index is below 70; above 130 a market news item may appear instead.
+- **News** moves prices too: sector booms add 2,000 DM to the companies of a branch, one event adds 1,000 DM to every
+  company, and some news let three particular companies jump or collapse.
+
+**Your own share (A-IV)**
+
+- A bug in the original gives A-IV a base price of 0, so its price **sinks to a low level** and stays there, apart
+  from news that cut it (−4 to −20 %) or raise it (+5 to +40 %). One news sets it to 20,000 DM.
+- Your own shares pay dividends like any other.
+
+**Dividends (1 July, 10:00)**
+
+- Per share: **5 × r DM**, with r = 18 + (today's price − last Saturday's price in DM) / 200, at most 28.
+- A price **below** last Saturday's gives the **maximum** (an overflow in the original).
+- So every share pays **90 to 140 DM**, whatever it costs. Dividends are income and taxed at 50 %.
+
+## What it affects
+
+| Shares change … | How |
+| --- | --- |
+| cash | trades, fees and dividends |
+| assets (*AKTIVA*) | your holdings at today's price; they raise your loan limit |
+| taxes | no wealth tax on shares; sale gains are tax-free; dividends are taxed; fees are expenses |
+| your company's survival | the take-over rule below |
+
+Shares do **not** change anything on the map: no income from the companies' business, no buildings. <Status kind="code" />
+
+## Can I lose my company?
+
+**Yes: by a hostile take-over.** A-IV has **18,500 shares**. An outside investor holds some of them and is checked
+every Monday:
+
+| Investor's holding | What happens |
+| --- | --- |
+| more than 6,845 (and you hold less than half) | warning message |
+| **more than 9,250** (half) | take-over news, **game over** |
+
+- **Start holdings** by scenario: you own 6,000 (Berlin) falling to 500 (Washington D.C.); the investor starts with 0
+  to 4,000.
+- **The investor follows the economy:** each Monday in a bad phase he buys 30–54 % of the A-IV shares released that week, in a
+  middle phase 0–29 %, and in a boom he sells 5 % of his stake.
+- He can only hold shares that you do not hold.
+
+**Defence:** own at least **9,250** of your shares and a take-over is impossible. Your price is low (see above), so
+this is cheap; buy in the first weeks, because each week only 740–1,665 A-IV shares are released and the investor
+takes his part first.
+
+## Can I take over other companies?
+
+You can **buy more than half** of any other company. The game then shows a news message and remembers the majority.
+**We found no further effect** in the code: no control, no extra income, no change on the map. The scenario texts
+(Barcelona: majority holdings) are hints, not checked goals. Because only 4–9 % of a company is released each week,
+a majority takes 6 to 13 weeks. <Status kind="code" />
+
+## Tips
+
+- **Dividend harvest:** the dividend does not depend on the price, so **cheap shares pay best**. A share at 250 DM
+  earns 90–140 DM on 1 July. Buy cheap shares in the weeks before July (only Monday to Friday, mind the weekly
+  volume).
+- **Buy calm, sell in the boom.** Booms come often and crashes practically never from the daily prices; the risk
+  comes from news.
+- **Beware of expensive shares.** Above about 6,000 DM an arithmetic overflow can knock a price down to the bottom of
+  its weekly band (about 2,000 DM below last Saturday's) on a boom day instead of raising it.
+- **Shares are tax-free wealth.** Money parked in shares pays no wealth tax and still raises your loan limit.
+- **Selling lowers your income tax** (quirk): a sale books **35 %** of its value as a fee expense, although only 1 % is
+  taken from your cash. Selling shares worth 10 million DM lowers a profitable year's income tax by 1.75 million DM;
+  buying and selling them costs 200,000 DM in fees. Read from the code, not yet tried in the running game.
+  <Status kind="code" />
+
+<Advisor who="banker" title="Broker's note">
+Your own share is the cheapest insurance in the game. Half of it, and nobody can ever buy you out.
+</Advisor>
+
+## Myths and quirks
+
+- **"Speculation gains are taxed at 50 %"** (manual): share sale proceeds are never booked as income.
+- **"Dividends depend on the company's performance"** (manual): they depend only on the price change since last
+  Saturday, and a fall pays the most.
+- **"Expect crashes"**: the daily price routine does not start one in the original; booms are frequent.
+- **Majority news repeats** for the last four companies of the list: the game cannot remember their majority, so the
+  message comes with every purchase.
+- **No take-over check in a week without free A-IV shares**: if the investor already holds every share you do not,
+  that week's check is skipped.
+
+## Open questions
+
+- Does a majority holding do anything besides the news message? No other reader of the majority flags is known yet.
+- The 35 % fee booking on sales has not been tried in the running game.
