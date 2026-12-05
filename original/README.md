@@ -213,7 +213,10 @@ has a win at cash ≥ 19 bn DM.
   and expense sums. VERBINDLICH = income tax + wealth tax + loans (confirmed).
 - **Loans**: DGROUP `0x13B4` (sum of 5 slots at `0x1B60/0x1BA0/0x1BE0`). Discount loans: interest = amount/100 × rate × years is paid up front (cash += amount − interest), the full amount is repaid at maturity (11:00, image `0x31CA7/0x31CB1`), no instalments, no early repayment. Limit 0.7 × AKTIVA − loans. Deposit interest 0.1 % of the lowest midnight cash on day 24.
 - **Settings** `DIP.DAT` (32 bytes, 8 UI option words: music, messages, grid, quick menu, 12/24 h clock, day/night): no economy rule. `DS:0x0EE2` = **Mesh option** (4th word, 0 or 4; with 4 ground sprites 0/1 become 4/5 = grid lines), not a season or ground offset.
-- New game: cash is fixed at 12,500,000 units (125 million DM; Como was seen at 125,442,650 DM after the first day's bookings), not taken from the map's `AV.DAT`; the map's share capital and loans are divided by 4.
+- New game (lock-step verified 2026-12-05, `docs/spec/economy.md` 12): cash is fixed at 12,500,000 units, not taken from the map's `AV.DAT`; the map's share capital and loans are divided by 4. Start cash after the day-1 bookings: Como 12,539,156, Berlin 12,499,848 (the older 125,442,650 DM was a reading days into the game). `5388:1002` (subsidiary market list) runs once and makes about 18,400 draws (Como 18,380, Berlin 18,549) before the first stock prices; weekday and A-IV price come from `AV.DAT` (Como Friday, price 2000), not reset. Subsidiary value (`2142:11f4`) uses the fiscal-year counters `6a1a:9364` / last year `6a1a:9764`, not the turnover (Como start 120,865,375 units, wealth tax about 6.2 million units each June; Como's bankruptcy in year 2 is the original's own behaviour). Spec: `docs/spec/city-and-market.md` 3.4, 11.
+- Day type (`1177:244c`): 0 working day; fixed holidays from the byte table `DS:0x3296` (1 Jan, 25/26 Dec) and Monday date windows in April, May and August give 2; Sunday 1, Saturday 6, New-Year period 4. Only type 0 has stock prices (04:00), open exchange and bank. Spec: `docs/spec/economy.md` *Day type*.
+- News details (verified in lock-step, `docs/spec/city-and-market.md` 6.3/6.5): news 3 (blocked vehicle at 8:00) costs 500,000 units each showing; 0x40 raises the 82 construction prices `DS:0x0F02...` by 10 %; sector booms 0x85...0x95 add 200 to fixed companies' price; the group-1 counter `6a1a:4B48` can reach -1 after the July/January reset and then blocks group-1 random news until the next reset; the random pick never takes the first candidate; `DS:0x1AC2` is an EXE constant, `DS:0x16A0` the flag for construction item 0x16.
+- Off-map cells: sprite/type readers do no range check; reads at x/y outside 0..127 wrap inside the 64 KB segment and alias the neighbouring buffers (MB, MR, MH back to back). The land-price walk at column 126/127 reaches y = 128/129 this way (row 52 = 5,100). Spec: `docs/spec/city-and-market.md` 1.12, 2.
 
 ## File formats
 
@@ -328,7 +331,7 @@ segment 7444).
 - No INT 8/1Ch/9 hooks, PIT not reprogrammed. EMS library in segment 3160 keeps its page mapping in its own code
   segment (3160:0006…0x0021): snapshots must include code memory.
 - **Verified in DOSBox (2026-12-04, tick gate):** 312 ticks = exactly 1 hour, 7,488 ticks = exactly 1 day; messages
-  and Focus covers block inside a tick. `rand()` starts at seed 1 (new-game setup draws ~18.8k values); weekday 0 =
+  and Focus covers block inside a tick. `rand()` starts at seed 1 (new-game setup draws ~18.8k values: 18,380 of them are `5388:1002`, then 234 + 37 for the first prices and volumes); weekday 0 =
   Monday; `DS:0x762C` stays 0 in a normal day. The BIOS tick base is at `5c31:d738` (far segment via `DS:[0x6102]`),
   not in DGROUP.
 - **Determinism:** without `rng-gameclock` two identical runs differ in the stock records `DS:0x16CE…0x1A5C`,
