@@ -40,8 +40,12 @@ fs::path UserDirs::slot_folder(unsigned slot) const {
 }
 
 UserDirs user_dirs_at(const fs::path& root, bool portable) {
-    return {
-        .root = root, .saves = root / "saves", .logs = root / "logs", .crash = root / "crash", .portable = portable};
+    return {.root = root,
+            .saves = root / "saves",
+            .logs = root / "logs",
+            .crash = root / "crash",
+            .mods = root / "mods",
+            .portable = portable};
 }
 
 UserDirs resolve_user_dirs(const fs::path& override_dir, const fs::path& exe_dir) {
@@ -69,7 +73,7 @@ UserDirs resolve_user_dirs(const fs::path& override_dir, const fs::path& exe_dir
 }
 
 bool ensure_user_dirs(const UserDirs& dirs, std::string* error) {
-    for (const fs::path& p : {dirs.root, dirs.saves, dirs.logs, dirs.crash}) {
+    for (const fs::path& p : {dirs.root, dirs.saves, dirs.logs, dirs.crash, dirs.mods}) {
         std::error_code ec;
         fs::create_directories(p, ec);
         if (ec) {

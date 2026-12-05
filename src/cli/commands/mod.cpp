@@ -1,4 +1,6 @@
-// mod validate <folder|zip>: checks the mod.json of a mod package (design docs/design/mod-api.md section 8).
+// mod validate <folder|zip>: checks a mod package (files, zip safety rules, original-file guard, mod.json).
+// mod list [--mods-dir <dir>]: the mods folder with each mod's status, load order and reason (design
+// docs/design/mod-api.md section 8).
 // mod rules [--markdown] [--exe <_.EXE>]: prints the rule catalogue (RuleSet keys with type, range, vanilla source and
 // spec reference, then the fix.* / tweak.* rule options). Without --exe no vanilla values are printed (they come from
 // the player's EXE and are never committed); with --exe every key is listed with its value, plus the vanilla rules
@@ -6,63 +8,147 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cstdlib>
 #include <exception>
 #include <filesystem>
 #include <format>
+#include <memory>
 #include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <vector>
 
 #include "args.hpp"
 #include "command.hpp"
+#include "edition_db.hpp"
 #include "oa4/core/log.hpp"
+#include "oa4/core/version.hpp"
 #include "oa4/formats/byte_source.hpp"
-#include "oa4/mods/manifest.hpp"
+#include "oa4/mods/package.hpp"
+#include "oa4/mods/resolver.hpp"
 #include "oa4/sim/city/tables.hpp"
 #include "oa4/sim/rule_set.hpp"
 #include "oa4/sim/rules.hpp"
 #include "oa4/sim/transport/tables.hpp"
 #include "oa4/world/exe_tables.hpp"
 
+namespace fs = std::filesystem;
+
 namespace {
 
-bool has_zip_extension(const std::filesystem::path& path) {
-    auto ext = path.extension().string();
-    std::ranges::transform(ext, ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return ext == ".zip";
+std::string env(const char* name) {
+#ifdef _WIN32
+    char* value = nullptr;
+    std::size_t size = 0;
+    if (_dupenv_s(&value, &size, name) != 0 || value == nullptr) {
+        return {};
+    }
+    const std::unique_ptr<char, decltype(&std::free)> owner{value, &std::free};
+    return std::string{value};
+#else
+    const char* value = std::getenv(name);  // NOLINT(concurrency-mt-unsafe): read once at start
+    return value == nullptr ? std::string{} : std::string{value};
+#endif
 }
 
-int validate(const std::filesystem::path& path) {
+// The mods folder of the per-user data folder (ADR 0012), as oa4::app::resolve_user_dirs finds it (the CLI does not
+// link the app, which pulls in SDL). Portable installs pass --mods-dir <exe dir>/userdata/mods.
+fs::path default_mods_dir() {
+#ifdef _WIN32
+    if (const auto appdata = env("APPDATA"); !appdata.empty()) {
+        return fs::path(appdata) / "OpenA4" / "mods";
+    }
+#else
+    if (const auto xdg = env("XDG_DATA_HOME"); !xdg.empty()) {
+        return fs::path(xdg) / "OpenA4" / "mods";
+    }
+    if (const auto home = env("HOME"); !home.empty()) {
+        return fs::path(home) / ".local" / "share" / "OpenA4" / "mods";
+    }
+#endif
+    return fs::path("userdata") / "mods";
+}
+
+oa4::mods::Semver game_version() {
+    const auto v = oa4::version();
+    return {.major = static_cast<std::uint32_t>(v.major),
+            .minor = static_cast<std::uint32_t>(v.minor),
+            .patch = static_cast<std::uint32_t>(v.patch),
+            .prerelease = {}};
+}
+
+int validate(const oa4::cli::ParsedArgs& args) {
+    const fs::path path(args.positional.at(1));
     std::error_code ec;
-    if (has_zip_extension(path) && std::filesystem::is_regular_file(path, ec)) {
-        OA4_LOG_ERROR(
-            "cli",
-            "mod validate: {} is a zip package; zip files are not supported until M8.4 (unpack it to a folder "
-            "and validate the folder)",
-            oa4::log::path_str(path));
+    if (!fs::exists(path, ec)) {
+        OA4_LOG_ERROR("cli", "mod validate: {} not found (expected a mod folder or .zip)", oa4::log::path_str(path));
         return oa4::cli::kExitUsage;
     }
-    const bool is_dir = std::filesystem::is_directory(path, ec);
-    const auto file = is_dir ? path / "mod.json" : path;
-    if (!std::filesystem::is_regular_file(file, ec)) {
-        OA4_LOG_ERROR("cli", "mod validate: {} not found (expected a folder with a mod.json)",
-                      oa4::log::path_str(file));
-        return oa4::cli::kExitUsage;
-    }
-    const auto result = oa4::mods::load_manifest_file(file);
-    if (!result.ok()) {
+    const auto originals = oa4::mods::OriginalFiles::from(oa4::cli::load_edition_db(args));
+    const auto package = oa4::mods::read_package(path, {.limits = {}, .originals = &originals});
+    if (!package.ok()) {
         std::string text;
-        for (const auto& error : result.errors) {
-            text += std::format("{} {}\n", file.filename().string(), error.to_string());
+        for (const auto& error : package.errors) {
+            OA4_LOG_WARN("mods", "mod package {} rejected: {}", package.label(), error.to_string());
+            text += std::format("{}\n", error.to_string());
         }
         oa4::cli::out(text);
-        oa4::cli::out(std::format("{}: {} error(s)\n", oa4::log::path_str(file), result.errors.size()));
+        oa4::cli::out(std::format("{}: {} error(s)\n", package.label(), package.errors.size()));
         return oa4::cli::kExitError;
     }
-    const auto& m = *result.manifest;
-    oa4::cli::out(std::format("{}: OK, mod '{}' version {} ({} dependencies, {} settings)\n", oa4::log::path_str(file),
-                              m.id, m.version.to_string(), m.dependencies.size(), m.settings.size()));
+    const auto& m = *package.manifest;
+    oa4::cli::out(std::format("{}: OK, mod '{}' version {} ({} files, {} dependencies, {} settings, package hash {})\n",
+                              oa4::log::path_str(path), m.id, m.version.to_string(), package.files.size(),
+                              m.dependencies.size(), m.settings.size(), package.hash));
+    return oa4::cli::kExitOk;
+}
+
+int list(const oa4::cli::ParsedArgs& args) {
+    const fs::path dir =
+        args.value("--mods-dir").has_value() ? fs::path(*args.value("--mods-dir")) : default_mods_dir();
+    const auto originals = oa4::mods::OriginalFiles::from(oa4::cli::load_edition_db(args));
+    const auto catalog = oa4::mods::scan_mods_dir(dir, {.limits = {}, .originals = &originals});
+    const auto available = catalog.available();
+    oa4::mods::ResolveRequest request{.game_version = game_version(),
+                                      .api = oa4::mods::kSupportedApi,
+                                      .edition = args.value("--edition").value_or(""),
+                                      .enabled = {}};
+    if (const auto order = args.all("--enable"); !order.empty()) {
+        request.enabled = order;
+    }
+    const auto resolution = oa4::mods::resolve(available, request);
+
+    std::string text = std::format("mods folder: {}\n", oa4::log::path_str(dir));
+    std::size_t position = 0;
+    for (const auto& loaded : resolution.load_order) {
+        const auto& p = *loaded.package;
+        text += std::format("{:>3}. on        {} {} ({}) hash {}\n", ++position, p.manifest->id,
+                            p.manifest->version.to_string(), oa4::log::path_str(p.location), p.hash.substr(0, 16));
+        for (const auto& id : loaded.missing_optional) {
+            text += std::format("              optional dependency '{}' not loaded\n", id);
+        }
+    }
+    for (const auto& ex : resolution.excluded) {
+        const bool disabled = ex.reason == oa4::mods::ExclusionReason::disabled;
+        text += std::format("     {:<9} {} {} ({}): {}\n", disabled ? "off" : "excluded", ex.id,
+                            ex.version.empty() ? "-" : ex.version,
+                            ex.file.empty() ? std::string("-") : oa4::log::path_str(ex.file), ex.to_string());
+    }
+    for (const auto& entry : catalog.entries) {
+        if (entry.status == oa4::mods::PackageStatus::ok) {
+            continue;
+        }
+        const auto& p = entry.package;
+        text += std::format("     {:<9} {} {} ({}): {}\n",
+                            entry.status == oa4::mods::PackageStatus::rejected ? "error" : "shadowed",
+                            p.manifest ? p.manifest->id : std::string("?"),
+                            p.manifest ? p.manifest->version.to_string() : std::string("-"),
+                            oa4::log::path_str(p.location), entry.reason);
+    }
+    text += std::format("{} loaded, {} excluded, {} package(s) with errors or shadowed\n", resolution.load_order.size(),
+                        resolution.excluded.size(), catalog.entries.size() - available.size());
+    oa4::cli::out(text);
     return oa4::cli::kExitOk;
 }
 
@@ -167,18 +253,34 @@ int run(const oa4::cli::Context& ctx) {
     if (!ctx.args.empty() && ctx.args[0] == "rules") {
         return rules(ctx.args.subspan(1));
     }
-    if (ctx.args.size() != 2 || ctx.args[0] != "validate") {
-        OA4_LOG_ERROR("cli", "mod: usage: mod validate <folder|zip> | mod rules [--markdown] [--exe <_.EXE>]");
+    constexpr std::string_view kUsage =
+        "mod: usage: mod validate <folder|zip> [--editions <dir>] | mod list [--mods-dir <dir>] [--edition <id>] "
+        "[--enable <id>]... [--editions <dir>] | mod rules [--markdown] [--exe <_.EXE>]";
+    constexpr std::string_view kValues[] = {"--mods-dir", "--edition", "--enable", "--editions"};
+    std::string error;
+    const auto args = oa4::cli::parse_args(ctx.args, kValues, {}, error);
+    if (!args) {
+        OA4_LOG_ERROR("cli", "{}\n{}", error, kUsage);
         return oa4::cli::kExitUsage;
     }
-    return validate(std::filesystem::path(ctx.args[1]));
+    const auto& pos = args->positional;
+    if (pos.size() == 2 && pos[0] == "validate") {
+        return validate(*args);
+    }
+    if (pos.size() == 1 && pos[0] == "list") {
+        return list(*args);
+    }
+    OA4_LOG_ERROR("cli", "{}", kUsage);
+    return oa4::cli::kExitUsage;
 }
 
 const oa4::cli::Registration kRegistration{
     {.name = "mod",
-     .arguments = "validate <folder|zip> | rules [--markdown] [--exe <_.EXE>]",
-     .summary = "validate: check a mod's mod.json (exit 1 on errors, one per line with JSON pointer); rules: print the "
-                "rule catalogue and options (vanilla values only with --exe)",
+     .arguments = "validate <folder|zip> | list [--mods-dir <dir>] [--edition <id>] [--enable <id>]... | rules "
+                  "[--markdown] [--exe <_.EXE>]",
+     .summary = "validate a mod package (exit 1 on errors, one per line), list the mods folder with each mod's "
+                "status, load order and reason, or print the rule catalogue and options (rules: vanilla values only "
+                "with --exe)",
      .run = &run}};
 
 }  // namespace

@@ -1,7 +1,8 @@
 #pragma once
 // Where the game keeps player data (ADR 0012) and the player's settings. Per-user folder: Windows %APPDATA%\OpenA4,
 // Linux $XDG_DATA_HOME/OpenA4 (default ~/.local/share/OpenA4); portable mode (marker file `portable.txt` next to the
-// executable): everything in <exe dir>/userdata. Inside: saves/SAV01..SAV10, logs/, crash/, openA4.json.
+// executable): everything in <exe dir>/userdata. Inside: saves/SAV01..SAV10, logs/, crash/, mods/ (mod packages,
+// docs/design/mod-api.md 8.1), openA4.json.
 //
 // Settings: the vanilla options of the original's System > Optionen dialog (messages, 12/24-hour clock, day and
 // night; first defaults from the edition's DIP.DAT, economy.md 13.1, which the remake never writes), the menu language,
@@ -23,6 +24,7 @@ struct UserDirs {
     std::filesystem::path saves;
     std::filesystem::path logs;
     std::filesystem::path crash;
+    std::filesystem::path mods;
     bool portable = false;
 
     [[nodiscard]] std::filesystem::path config_file() const { return root / "openA4.json"; }
@@ -34,7 +36,7 @@ struct UserDirs {
 [[nodiscard]] UserDirs resolve_user_dirs(const std::filesystem::path& override_dir,
                                          const std::filesystem::path& exe_dir);
 [[nodiscard]] UserDirs user_dirs_at(const std::filesystem::path& root, bool portable = false);
-// Creates root, saves, logs and crash. Returns false and sets `error` (folder and reason) on failure.
+// Creates root, saves, logs, crash and mods. Returns false and sets `error` (folder and reason) on failure.
 bool ensure_user_dirs(const UserDirs& dirs, std::string* error);
 
 // Remake extras (ADR 0007/0008): all off = the original's behaviour.
