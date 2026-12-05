@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "factories.hpp"
+#include "oa4/app/audio/sound_board.hpp"
 #include "oa4/app/windows/system_services.hpp"
 #include "oa4/core/log.hpp"
 #include "system_widgets.hpp"
@@ -30,9 +31,9 @@ constexpr std::int32_t kExtrasPitch = 37;
 constexpr std::int32_t kColumnW = 192;
 constexpr std::int32_t kExtrasBottom = 11;
 constexpr int kExtraSections = 6;
-// TODO(G12): a row of the music and effects volume (Settings::music_volume / effects_volume, ui.md 18.3) goes below
-// the last row: two more sections of this kind (volume - / value / +), the window grows by kExtrasPitch. Not on main
-// yet, so the controls are missing.
+// TODO: a row of the music and effects volume (Settings::music_volume / effects_volume, ui.md 18.3; settings_changed()
+// already hands them to the sound board) goes below the last row: two more sections of this kind (volume - / value /
+// +), the window grows by kExtrasPitch.
 
 // Hit indexes of the original's buttons (record order of window 93).
 constexpr std::uint16_t kClock12 = 1000;
@@ -160,8 +161,10 @@ public:
                 break;
             default:
                 if (code >= kMusicFirst && code <= kMusicLast) {
-                    // TODO(G12): start the track through WindowContext::audio()->play_music(n) (ui.md 18.3).
                     u.music_mode = code - kMusicFirst;
+                    if (audio::AudioService* audio = ctx.audio()) {
+                        audio->play_music(u.music_mode);  // music_play(n): 0 = OHNE, 1..4 the seasons (ui.md 18.3)
+                    }
                 } else if (code >= kExtraFirst && code < kExtraFirst + 2 * kExtraSections) {
                     set_extra(s, (code - kExtraFirst) / 2, (code - kExtraFirst) % 2 == 0);
                 } else {
