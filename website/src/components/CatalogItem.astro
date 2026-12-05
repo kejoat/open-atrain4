@@ -11,7 +11,7 @@ interface Props {
 	facts: [string, string][];
 	pros?: string[];
 	cons?: string[];
-	/** the game window for this entry: file stems in src/assets/catalogue/ (see CatalogPics) */
+	/** picture panel of the game window: file stems in src/assets/catalogue/ (only the first is shown, see CatalogPics) */
 	pics?: string[];
 	picAlt?: string;
 	picCaption?: string;
@@ -19,21 +19,26 @@ interface Props {
 
 const { name, kicker, facts, pros = [], cons = [], pics = [], picAlt, picCaption } = Astro.props;
 const de = Astro.locals.starlightRoute.lang === 'de';
+// One money format per language: German "5.994.000 DM", English "DM 5,994,000" (also for ranges and "a / b")
+const money = /(\d[\d,]*(?:\s*[/–]\s*\d[\d,]*)*)\s*DM/g;
+const fmt = (v: string) => (de ? v : v.replace(money, 'DM $1'));
 ---
 
 <article class="a4-item">
 	<header>
-		{kicker && <span class="kicker">{kicker}</span>}
-		<h3>{name}</h3>
+		<div class="a4-item-head">
+			{kicker && <span class="kicker">{kicker}</span>}
+			<h3>{name}</h3>
+		</div>
+		{pics.length > 0 && (
+			<CatalogPics pics={pics} alt={picAlt ?? (de ? `${name}: Bildfeld des Spielfensters` : `${name}: picture panel of the game window`)} caption={picCaption} />
+		)}
 	</header>
-	{pics.length > 0 && (
-		<CatalogPics pics={pics} alt={picAlt ?? (de ? `${name}: Fenster wie im Spiel` : `${name}: the game window`)} caption={picCaption} />
-	)}
 	<dl class="a4-facts">
 		{facts.map(([k, v]) => (
 			<div>
 				<dt>{k}</dt>
-				<dd>{v}</dd>
+				<dd>{fmt(v)}</dd>
 			</div>
 		))}
 	</dl>
