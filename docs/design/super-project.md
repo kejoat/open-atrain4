@@ -1,7 +1,8 @@
 # Super Project: editor support and placement in the game (design draft)
 
-Status 2026-12-05: **planned, later** (package M9.15 in [`../roadmap/m9.md`](../roadmap/m9.md)). Owner decision E10 (b):
-the Super Project is editable in the map editor ([`map-editor.md`](map-editor.md) section 10). Binding: ADR 0008
+Status 2026-12-05: **planned, later** (package M9.15 in [`../roadmap/m9.md`](../roadmap/m9.md)). Owner decision 2026-12-05:
+work on the Super Project, including its RE, waits until after 1.0. Owner decision E10 (b): the Super Project is editable
+in the map editor ([`map-editor.md`](map-editor.md) section 10). Binding: ADR 0008
 (Extras are off by default, Classic behaviour is the default), ADR 0009 (vanilla bit-exact). Everything here is derived
 from the specs; items without a spec confirmation are marked *hypothesis*.
 
