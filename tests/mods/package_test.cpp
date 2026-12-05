@@ -14,6 +14,7 @@
 #include "oa4/core/log.hpp"
 #include "oa4/core/sha256.hpp"
 #include "oa4/mods/zip_reader.hpp"
+#include "oa4/mods/zip_writer.hpp"
 
 namespace fs = std::filesystem;
 using oa4::mods::Package;
@@ -366,4 +367,33 @@ TEST_CASE("package path rules", "[mods][package]") {
     CHECK(check_package_path("a:b").has_value());
     CHECK(check_package_path(std::string(256, 'a')).has_value());
     CHECK(!check_package_path(std::string(255, 'a')));
+}
+
+TEST_CASE("original-file guard ignores files of zero bytes only", "[mods][package]") {
+    oa4::mods::OriginalFiles originals;
+    const std::vector<std::uint8_t> zeros(16384, 0);
+    std::vector<std::uint8_t> data(16384, 0);
+    data[7] = 1;
+    originals.add(zeros.size(), oa4::sha256_hex(zeros), {.edition = "test", .path = "MAP02/MA.DAT"});
+    originals.add(data.size(), oa4::sha256_hex(data), {.edition = "test", .path = "MAP02/MH.DAT"});
+    CHECK(originals.size() == 1);
+    CHECK(originals.find(zeros.size(), oa4::sha256_hex(zeros)) == nullptr);
+    CHECK(originals.find(data.size(), oa4::sha256_hex(data)) != nullptr);
+}
+
+TEST_CASE("zip writer output reads back as a package", "[mods][package]") {
+    const std::vector<oa4::mods::ZipFile> files{{.path = "mod.json",
+                                                 .data =
+                                                     [] {
+                                                         const std::string j = mod_json("zipped");
+                                                         return std::vector<std::uint8_t>(j.begin(), j.end());
+                                                     }()},
+                                                {.path = "README", .data = {'h', 'i'}}};
+    std::string error;
+    const auto bytes = oa4::mods::build_zip(files, error);
+    INFO(error);
+    REQUIRE(bytes.has_value());
+    const Package p = read_zip_package(*bytes, "zipped.zip", {});
+    CHECK(p.ok());
+    CHECK(p.files.size() == 2);
 }

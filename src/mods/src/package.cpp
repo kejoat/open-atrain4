@@ -5,8 +5,11 @@
 #include <format>
 #include <fstream>
 #include <map>
+#include <mutex>
 #include <system_error>
+#include <unordered_map>
 #include <utility>
+#include <vector>
 
 #include "oa4/content/edition.hpp"
 #include "oa4/core/log.hpp"
@@ -19,6 +22,7 @@ namespace {
 
 constexpr std::string_view kManifestName = "mod.json";
 constexpr std::size_t kChunk = 64 * 1024;
+constexpr std::uint64_t kMaxZeroCheck = 64 * 1024;  // OriginalFiles::add: largest file checked for zero content
 
 std::string u8_to_string(const std::u8string& s) {
     return {s.begin(), s.end()};
@@ -284,6 +288,21 @@ OriginalFiles OriginalFiles::from(const content::EditionDb& db) {
 void OriginalFiles::add(std::uint64_t size, std::string sha256, Match where) {
     if (size == 0) {
         return;  // empty files carry no content
+    }
+    // Files of zero bytes only carry no content either: an original map without office towers has an all-zero
+    // MA.DAT, and an own map without towers must not be rejected for having the same empty buffer (M9.11). Only
+    // small files are checked (map buffers are at most 32 KiB); the zero hash is computed once per size.
+    if (size <= kMaxZeroCheck) {
+        static std::mutex mutex;
+        static std::unordered_map<std::uint64_t, std::string> zero_hashes;
+        const std::scoped_lock lock(mutex);
+        auto [it, inserted] = zero_hashes.try_emplace(size);
+        if (inserted) {
+            it->second = sha256_hex(std::vector<std::uint8_t>(static_cast<std::size_t>(size), 0));
+        }
+        if (it->second == sha256) {
+            return;
+        }
     }
     auto& list = by_size_[size];
     if (std::ranges::any_of(list, [&](const Known& k) { return k.sha256 == sha256; })) {

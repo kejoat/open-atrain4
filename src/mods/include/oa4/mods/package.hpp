@@ -31,7 +31,8 @@ class EditionDb;
 namespace oa4::mods {
 
 // Known files of the original game (data/editions/*.tsv): size + SHA-256. A mod file with the same content is
-// rejected whatever its name (renaming does not make it the mod author's work, ADR 0009). Empty files are ignored.
+// rejected whatever its name (renaming does not make it the mod author's work, ADR 0009). Empty files and files of
+// zero bytes only (up to 64 KiB, e.g. the MA.DAT of a map without office towers) are ignored: they carry no content.
 class OriginalFiles {
 public:
     // NOLINTBEGIN(readability-redundant-member-init)

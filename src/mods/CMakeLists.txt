@@ -8,6 +8,7 @@ openA4_add_module(mods
         src/semver.cpp
         src/manifest.cpp
         src/zip_reader.cpp
+        src/zip_writer.cpp
         src/package.cpp
         src/resolver.cpp
         src/rule_patch.cpp

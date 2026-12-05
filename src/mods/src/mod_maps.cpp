@@ -1,5 +1,6 @@
 #include "oa4/mods/mod_maps.hpp"
 
+#include <array>
 #include <cctype>
 #include <format>
 #include <optional>
@@ -54,6 +55,50 @@ std::optional<std::string> read_texts(const JsonValue& v, std::string_view membe
     return std::nullopt;
 }
 
+// "remake_only": {"start_cash": n, "start_date": {"year", "month", "day"}, "dosbox_ignores": true} (map-editor.md E6).
+std::optional<std::string> read_remake_only(const JsonValue& v, ModMap& map) {
+    if (!v.is_object()) {
+        return std::string{"\"remake_only\" must be an object"};
+    }
+    for (const JsonMember& m : v.members) {
+        if (m.key == "start_cash") {
+            constexpr std::int64_t kMaxCash = 2'000'000'000;
+            if (!m.value.is_integer() || m.value.as_integer() < 0 || m.value.as_integer() > kMaxCash) {
+                return std::format("\"remake_only/start_cash\" is {}, expected a number 0..{}", json_excerpt(m.value),
+                                   kMaxCash);
+            }
+            map.start_cash = static_cast<std::int32_t>(m.value.as_integer());
+        } else if (m.key == "start_date") {
+            std::array<unsigned, 3> date{};
+            constexpr std::array<std::string_view, 3> kKeys{"year", "month", "day"};
+            constexpr std::array<std::int64_t, 3> kMax{999, 12, 31};
+            for (std::size_t k = 0; k < kKeys.size(); ++k) {
+                const JsonValue* f = m.value.is_object() ? m.value.find(kKeys[k]) : nullptr;
+                if (f == nullptr || !f->is_integer() || f->as_integer() < 1 || f->as_integer() > kMax[k]) {
+                    return std::format(
+                        "\"remake_only/start_date\" is {}, expected {{\"year\": 1..999, \"month\": 1..12, \"day\": "
+                        "1..31}}",
+                        json_excerpt(m.value));
+                }
+                date[k] = static_cast<unsigned>(f->as_integer());
+            }
+            if (m.value.members.size() != kKeys.size()) {
+                return std::format("\"remake_only/start_date\" is {}: only year, month and day are allowed",
+                                   json_excerpt(m.value));
+            }
+            map.start_date = date;
+        } else if (m.key == "dosbox_ignores") {
+            if (!m.value.is_bool()) {
+                return std::string{"\"remake_only/dosbox_ignores\" must be true or false"};
+            }
+        } else {
+            return std::format("\"remake_only/{}\": unknown member (allowed: start_cash, start_date, dosbox_ignores)",
+                               m.key);
+        }
+    }
+    return std::nullopt;
+}
+
 std::optional<std::string> parse_map_json(std::span<const std::uint8_t> bytes, ModMap& map) {
     if (bytes.size() > kMaxDataFileBytes) {
         return std::format("map.json: {} bytes, more than the limit of {}", bytes.size(), kMaxDataFileBytes);
@@ -82,8 +127,13 @@ std::optional<std::string> parse_map_json(std::span<const std::uint8_t> bytes, M
                 return std::format("map.json: \"scenario\" is {}, expected a number 1..10", json_excerpt(m.value));
             }
             map.scenario = static_cast<unsigned>(m.value.as_integer());
+        } else if (m.key == "remake_only") {
+            if (auto problem = read_remake_only(m.value, map)) {
+                return "map.json: " + *problem;
+            }
         } else {
-            return std::format("map.json: unknown member \"{}\" (allowed: name, description, scenario)", m.key);
+            return std::format("map.json: unknown member \"{}\" (allowed: name, description, scenario, remake_only)",
+                               m.key);
         }
     }
     if (!have_name) {
@@ -93,6 +143,10 @@ std::optional<std::string> parse_map_json(std::span<const std::uint8_t> bytes, M
 }
 
 }  // namespace
+
+std::optional<std::string> read_map_json(std::span<const std::uint8_t> bytes, ModMap& map) {
+    return parse_map_json(bytes, map);
+}
 
 std::string ModMap::name_in(std::string_view lang) const {
     if (const auto it = name.find(std::string(lang)); it != name.end()) {
