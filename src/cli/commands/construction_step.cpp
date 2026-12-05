@@ -7,8 +7,12 @@
 //   'T' u8[65536] DGROUP, u8[17] station name template, u8[17] bus-stop name template   (tables; once, before ops)
 //   'O' i32 cash, i16 view level, i16 tunnel view level, i16 tool variant (5c31:DE6A), u16 drag cells (5c31:DE86),
 //       state image (kStateBytes, layout below), u8 op, i16[6] parameters                 -> response
+//   'C' i32 cash, i32 land assets (DS:0x1180), i32 construction sum (DS:0x1374), i16 view level, u16 airport
+//       (DS:0x16A0), u16 ports (DS:0x16A2), i16 tool area w, h (6a1a:4B3C / 5D96), state image, subsidiary image,
+//       u8 op, i16[8] parameters                                                        -> city response
 //   'Q'                                                                                 (quit)
 //   response: u32 length, i16 tool variant, u16 drag cells, state image, u16 n, n x (u8 kind, i32 a, i32 b)
+//   city response: u32 length, the 'C' header values (without the view level), state image, subsidiary image, log
 //
 // State image: MB, MR, MH, MA, DB, DR, DC (the files' layouts), AP, PB, AS, SB, AT (the far-segment buffers), the city
 // block nibbles 6a1a:4818, 6a1a:4A18 and 6a1a:4918 (256 bytes each). Ops and parameters:
@@ -17,8 +21,11 @@
 //   3 stage:   station, expand
 //   4 slope:   road, variant (1..4), remove, x, ys
 //   5 probe:   helper (1 cell_free, 2 land_price, 3 land_class_price), x, y, level or a, w | h << 8 or b, flags
+//   6 building ('C'): tool, variant, group, storeys, remove, x, ys     (transport.md 3.8.5)
+//   7 land ('C'):     sell, x0, ys0, x1, ys1
+// Subsidiary image: u16 count[21], u8 x[512], u8 y[512], u16 counter[512], u16 last[512].
 // Log entries: 1 message (a, b), 2 affordability test (amount), 3 booking (category, amount), 4 status code (code),
-// 5 stage result (result), 6 probe value (value).
+// 5 stage result (result), 6 probe value (value), 7 news (id), 8 effect (kind, x | y << 8 | (dir & 0xFF) << 16).
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -29,6 +36,8 @@
 
 #include "command.hpp"
 #include "oa4/core/log.hpp"
+#include "oa4/sim/city/buildings.hpp"
+#include "oa4/sim/city/state.hpp"
 #include "oa4/sim/game_state.hpp"
 #include "oa4/sim/transport/construction.hpp"
 #include "oa4/sim/transport/network.hpp"
@@ -74,8 +83,18 @@ constexpr std::size_t state_bytes() {
 }
 constexpr std::size_t kStateBytes = state_bytes();
 
-enum class Op : std::uint8_t { drag = 1, station = 2, stage = 3, slope = 4, probe = 5 };
-enum class Entry : std::uint8_t { message = 1, afford = 2, booking = 3, code = 4, stage = 5, probe = 6 };
+enum class Op : std::uint8_t { drag = 1, station = 2, stage = 3, slope = 4, probe = 5, building = 6, land = 7 };
+enum class Entry : std::uint8_t {
+    message = 1,
+    afford = 2,
+    booking = 3,
+    code = 4,
+    stage = 5,
+    probe = 6,
+    news = 7,
+    effect = 8
+};
+constexpr std::size_t kSubsidiaryBytes = 2 * 21 + 512 + 512 + 2 * 512 + 2 * 512;
 
 bool read_exact(std::span<std::uint8_t> out) {
     return std::fread(out.data(), 1, out.size(), stdin) == out.size();
@@ -310,12 +329,142 @@ void run_stage(tr::Network& net, oa4::sim::GameState& state, Reader& p, int view
     log.add(Entry::stage, r.refusal == tr::Refusal::none ? 1 : 0);
 }
 
+void load_subsidiaries(oa4::sim::city::Subsidiaries& subs, Reader& r) {
+    for (auto& c : subs.count) {
+        c = static_cast<std::uint16_t>(r.i16());
+    }
+    std::ranges::copy(r.take(512), subs.x.begin());
+    std::ranges::copy(r.take(512), subs.y.begin());
+    for (auto& c : subs.counter) {
+        c = static_cast<std::uint16_t>(r.i16());
+    }
+    for (auto& c : subs.last) {
+        c = static_cast<std::uint16_t>(r.i16());
+    }
+}
+
+void save_subsidiaries(const oa4::sim::city::Subsidiaries& subs, Writer& w) {
+    w.words(subs.count);
+    w.bytes(subs.x);
+    w.bytes(subs.y);
+    w.words(subs.counter);
+    w.words(subs.last);
+}
+
+void run_building(oa4::sim::city::City& city, oa4::sim::GameState& state, Reader& p, int view, Log& log) {
+    namespace ct = oa4::sim::city;
+    ct::BuildingRequest req;
+    req.tool = p.i16();
+    req.variant = p.i16();
+    req.group = p.i16();
+    req.storeys = p.i16();
+    req.remove = p.i16() != 0;
+    req.x = p.i16();
+    req.ys = p.i16();
+    req.view_level = view;
+    const ct::BuildingResult r = ct::building_tool(city, state, req, false, true);
+    if (r.valid) {
+        log.add(Entry::afford, r.build + r.land);
+    }
+    log.add(Entry::code, r.code);
+    if (!r.message.none()) {
+        log.add(Entry::message, r.message.a, r.message.b);
+    }
+    if (r.booked != 0 && req.tool != 15) {
+        log.add(Entry::booking, 2, r.booked);
+    }
+    for (const int n : r.news) {
+        log.add(Entry::news, n);
+    }
+    for (const ct::BuildingEffect& e : r.effects) {
+        log.add(Entry::effect, static_cast<std::int32_t>(e.kind),
+                (e.x & 0xFF) | ((e.y & 0xFF) << 8) | ((e.dir & 0xFF) << 16));
+    }
+}
+
+void run_land(oa4::sim::city::City& city, oa4::sim::GameState& state, Reader& p, int view, Log& log) {
+    namespace ct = oa4::sim::city;
+    ct::LandRequest req;
+    req.sell = p.i16() != 0;
+    req.x0 = p.i16();
+    req.ys0 = p.i16();
+    req.x1 = p.i16();
+    req.ys1 = p.i16();
+    req.view_level = view;
+    const ct::LandResult r = ct::land_tool(city, state, req, false, true);
+    if (!r.message.none()) {
+        log.add(Entry::message, r.message.a, r.message.b);
+        return;
+    }
+    if (!req.sell) {
+        log.add(Entry::afford, r.price);
+    }
+    log.add(Entry::code, r.price);
+}
+
+// One 'C' frame: the building or land tool on the state image with the city tables and subsidiaries.
+bool run_city(tr::Network& net, oa4::sim::city::City& city, std::vector<std::uint8_t>& frame) {
+    constexpr std::size_t kHead = 4 + 4 + 4 + 2 + 2 + 2 + 2 + 2;
+    constexpr std::size_t kTail = 1 + 2 * 8;
+    frame.assign(kHead + kStateBytes + kSubsidiaryBytes + kTail, 0);
+    if (!read_exact(frame)) {
+        OA4_LOG_ERROR("cli", "construction-step: city frame cut short");
+        return false;
+    }
+    Reader r(frame);
+    oa4::sim::GameState state;
+    state.cash = r.i32();
+    state.land = r.i32();
+    state.expense_misc = r.i32();
+    const int view = r.i16();
+    city.state.stats.airport = static_cast<std::uint16_t>(r.i16());
+    city.state.stats.ports = static_cast<std::uint16_t>(r.i16());
+    city.state.tool_area_w = static_cast<std::int16_t>(r.i16());
+    city.state.tool_area_h = static_cast<std::int16_t>(r.i16());
+    if (!load_state(net, r.take(kStateBytes))) {
+        OA4_LOG_ERROR("cli", "construction-step: state image rejected");
+        return false;
+    }
+    load_subsidiaries(city.state.subs, r);
+    const auto op = static_cast<Op>(r.take(1)[0]);
+    Log log;
+    if (op == Op::building) {
+        run_building(city, state, r, view, log);
+    } else if (op == Op::land) {
+        run_land(city, state, r, view, log);
+    } else {
+        OA4_LOG_ERROR("cli", "construction-step: unknown city op {}", static_cast<int>(op));
+        return false;
+    }
+    Writer out;
+    out.i32(state.cash);
+    out.i32(state.land);
+    out.i32(state.expense_misc);
+    out.i16(city.state.stats.airport);
+    out.i16(city.state.stats.ports);
+    out.i16(city.state.tool_area_w);
+    out.i16(city.state.tool_area_h);
+    save_state(net, out);
+    save_subsidiaries(city.state.subs, out);
+    out.i16(log.n);
+    out.bytes(log.w.data());
+    Writer head;
+    head.i32(static_cast<std::int32_t>(out.data().size()));
+    if (std::fwrite(head.data().data(), 1, head.data().size(), stdout) != head.data().size() ||
+        std::fwrite(out.data().data(), 1, out.data().size(), stdout) != out.data().size() || std::fflush(stdout) != 0) {
+        OA4_LOG_ERROR("cli", "construction-step: cannot write the response");
+        return false;
+    }
+    return true;
+}
+
 int run(const oa4::cli::Context& /*ctx*/) {
 #ifdef _WIN32
     (void)_setmode(_fileno(stdin), _O_BINARY);
     (void)_setmode(_fileno(stdout), _O_BINARY);
 #endif
     tr::Network net;
+    oa4::sim::city::City city(net);
     bool tables = false;
     std::vector<std::uint8_t> frame;
     for (;;) {
@@ -335,7 +484,20 @@ int run(const oa4::cli::Context& /*ctx*/) {
                 text_of(std::span<const std::uint8_t>(frame).subspan(kDgroupBytes, kTemplateBytes));
             net.tables.stop_name_template =
                 text_of(std::span<const std::uint8_t>(frame).subspan(kDgroupBytes + kTemplateBytes, kTemplateBytes));
+            city.tables = oa4::sim::city::CityTables{};
+            city.tables.load(0, std::span<const std::uint8_t>(frame).first(kDgroupBytes));
+            city.init_from_tables();
             tables = true;
+            continue;
+        }
+        if (tag[0] == 'C') {
+            if (!tables) {
+                OA4_LOG_ERROR("cli", "construction-step: a city frame before the tables frame");
+                return oa4::cli::kExitError;
+            }
+            if (!run_city(net, city, frame)) {
+                return oa4::cli::kExitError;
+            }
             continue;
         }
         if (tag[0] != 'O') {
