@@ -332,7 +332,9 @@ directly.
   aliased MB/MR reads (1.12). The 16 bytes `6a1a:0x4B18…0x4B27` hold UI values (window rectangles); in the reference
   set-up they are `00 00 6A 02 F2 01 8F 00 17 00 00 00 C0 01 E0 01` on both maps, before and after a new game
   *(snapshot, oracle 2026-12-05)* — the remake uses these bytes as the fixed vanilla substitute.
-- Buying/selling land and the YOURS/OPEN counters live in the construction / real-estate code (`2282`, `3c1f`): open.
+- Buying and selling land is the land tool 19 ([`transport.md`](transport.md) 3.8.5f): a rectangle of cells at the
+  start cell's level, priced 2·`land_price(x, y, 1, 1)` per counted cell, ×5/4; it books into cash and the land assets
+  `DS:0x1180` directly. The YOURS/OPEN counters of the real-estate window (`3c1f`) are not described.
 
 ## 3. Subsidiaries ("Filialen") *(code unless marked)*
 
@@ -341,8 +343,11 @@ directly.
 512 entries sorted by category: count per category `DS:0x15FE + 2c` (c = 0…20); category c occupies indices
 `first(c) … first(c) + count(c) − 1`, `first(c) = Σ count(0…c−1)` (`1177:27b0`). Per entry: x `6a1a:5D98[i]`, y
 `6a1a:5F9C[i]`, counter this year `6a1a:9364[i]`, last year `6a1a:9764[i]`. `subsidiary_alloc(c)` `1177:27f4`: refuses
-(−1) when the total is ≥ 512, else inserts at the end of category c, shifting later entries up. `subsidiary_free(c, k)`
-`1177:28da`: removes entry k of category c, shifting down; for categories 18…20 (towers) clears MA bit 3 of its cell.
+(−1) when the total is ≥ 512, else inserts at the end of category c: entries 510 … end of c move up by one (the
+whole table, the unused tail too) and the count grows; the caller writes the new entry. `subsidiary_free(c, k)`
+`1177:28da` (−1 if c has no entry k): for categories 18…20 (towers) clears MA bit 3 of its cell and sets `6a1a:A280`
+= 1; entries after it up to min(total, 511) move down by one, the last one stays as it was (not cleared); the count
+shrinks **(verified: oracle, transport.md 3.8.5)**.
 Berlin starts with no subsidiaries *(snapshot)*.
 
 ### 3.2 Building → category (turnover `1bba:0a3a`) **(verified with 3.3)**
@@ -691,8 +696,8 @@ required; mask (`4d31:020a`) = (phase < 2: 3, < 4: 5, else 9) | season bit by `D
 pool records k = 0…62 whose event's CJ bit 7 is clear (the cooldown bits are **not** checked), whose group bits 6–7
 equal G, with `(mask_rec & mask) == mask` (compared as 16 bit after sign-extending the mask byte), and whose event
 passes its prerequisite: a non-zero word at `DS:0x16A0` for event 0x04 (`DS:0x16A0` = 1 while the player owns the
-building of construction item 0x16: set by `2282:04d6` when it is built, together with news 0x39; cleared when it is
-demolished; loaded from AV.DAT by `55c5:1604`; *code*), else the subsidiary count of a category
+airport: set by building tool 22 together with news 0x39, cleared by its remove mode, [`transport.md`](transport.md)
+3.8.5d; loaded from AV.DAT by `55c5:1604`; **verified: oracle**), else the subsidiary count of a category
 (`DS:0x15FE + 2c`): 0x57 → c 1; 0x2C, 0x44 → c 2; 0x43, 0x5A → c 3; 0x5D → c 6; 0x5E → c 9; 0x42, 0x5F → c 10;
 0x52 → c 11; 0x67 → c 13; 0x66 → c 14. Count c; none → fail. Counter += 1; k = 1 if c < 2 else `rr(1, c)`; pool
 index = list[k]; `4d31:12b6` **ORs** the cooldown (G1 13, G2 26, G3 52 weeks) into byte 2 and fires the event.
@@ -743,7 +748,7 @@ the scenario number only changes the start values (`D728`, A-IV share count) and
 
 - Exact amounts vehicles add to the growth budget and the material flow of trains/ships (M6, `41ce:04ba`).
 - Sprite meanings (0x00/0xB3/0xBD/0xBC, 0x01/0x05/0x0B), category names, `152e:2b36` footprint test.
-- `1bba:135e` exact form; `5388` trading formulas; land purchase area pricing.
+- `1bba:135e` exact form; `5388` trading formulas.
 - Whether the Growth window refreshes `0x1676`, `0x16A4…`; persistence of `DS:0x398E` and `DS:0x1078`.
 - The palette in the buffer when a new game's first stock prices run (left by the start/map-selection screens, 4.2).
 - Not yet run in the oracle: `material_ring` / `material_check` as a model (1.5, 1.8), factory production (1.8; no
@@ -831,8 +836,8 @@ column 127 had counted the next row's column 0). Rows 5 and 6 of the table above
 5. Off-map jittered cells: 1.12 (and the land-price edge, 2).
 6. Loop B runs after loop A without a new budget test; 50 ≤ e < 100 is growth mode: 1.3.
 7. Random-news list order (first candidate never picked) and group-0 cooldowns: 6.4, 6.5; plus the group-1 quirk.
-8. `DS:0x1AC2` is a constant (EXE data, never written, not saved); `DS:0x16A0` is the construction item 0x16 flag
-   (`2282:04d6`): 4.1, 6.5.
+8. `DS:0x1AC2` is a constant (EXE data, never written, not saved); `DS:0x16A0` is the airport flag of building
+   tool 22 ([`transport.md`](transport.md) 3.8.5d): 4.1, 6.5.
 9. Base-price palette: season file and band (3 without Day and Night), refreshed every hour; at a new game the
    first prices use the menu screens' palette: 4.2.
 10. Events 7/10 zero only the finished Sunday's train-income history entry (no money); news 0x40 raises the
