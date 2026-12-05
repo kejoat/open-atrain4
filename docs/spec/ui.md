@@ -1502,30 +1502,29 @@ trains). 14 rows from `DS:0x0320` (`4a2b:0f94`), row r at y = 165 + 19 r:
   the text ending at x 543, glyphs from y + 4; cells 19 × 15 on a 20 × 16 pitch from (480, 166) and (480, 290): 0x0B,
   the number in ASC08L (0xBB on the map, 0x0F off it), the model colour (`DS:0x0042`) in rows 12–14 of a bought
   vehicle, the chosen cell 0xCB with white text; bus cells 21–30 hold a bar (x + 6…x + 13, y + 6) in 0x0D.
-- Chosen vehicle `DS:0xA28E` = AV `0x131E` (saved; PLAN COMO: 15 = TRAIN 16); a grid click writes it. An empty slot
-  shows `-------` and the speed class `     -` as cells on box colour 8, and leaves the previous rows (error 6), which
-  still size the scroll bar. Remake: implemented (`game_info.cpp`, `GameSession::diagram_vehicle`); the debug number
-  `4a2b:0b04` prints at (5, 5) after an event is left out (*hypothesis*, not in a capture).
 
 **Facts from the captures and a code re-check** *(code; verified: capture where noted)*:
 
 - The caption is "DIAGRAMM", but the window is the **timetable of one vehicle**, not a time/space graph: the rows are
   the stop list of the dry run `3a59:02ea` (transport.md 4.10 / 4.11), so the first row is the vehicle's **next** stop and
   the start station can reappear as the last row.
-- **Initial vehicle** = `6a1a:A28E` = AV.DAT word `0x131E` (formats/saves.md), written only by this window (`4a2b:0bc5`,
-  `0bf9`): the last chosen vehicle is remembered and saved. PLAN COMO holds 15 = TRAIN 16 *(verified: file + capture)*.
-- An empty slot (model 0, trace error 6) draws only empty rows; a vehicle not on the map (error 7) clears the rows first.
-  No message box (unlike windows 34 / 39). The 0x90 end-of-list bar exists only for a non-empty slot and marks the first
-  *visible* empty row; with model 0 there is no black bar, the speed box is colour 8 with `-`.
+- **Chosen vehicle** = `6a1a:A28E` (`DS:0xA28E`) = AV.DAT word `0x131E` (formats/saves.md), written only by this
+  window's grid click (`4a2b:0bc5`, `0bf9`): the last chosen vehicle is remembered and saved, and the page opens at it.
+  PLAN COMO holds 15 = TRAIN 16 *(verified: file + capture)*.
+- An empty slot (model 0, trace error 6) keeps the previous rows (`5c31:DDBE` is not cleared) but draws them only as
+  empty grey rows, which still size the scroll bar; a vehicle not on the map (error 7) clears the rows first. No message
+  box (unlike windows 34 / 39). ZUGTYP shows `-------` and the speed class `     -` as cells on box colour 8. The 0x90
+  end-of-list bar exists only for a non-empty slot and marks the first *visible* empty row; with model 0 there is none.
 - Quirks: slot 30 (the 30th train) is treated like a bus (`A28E < 29` test, platform `-`); a pass row that carries the AB
-  mark has flags 8 and shows "15:00"; `4a2b:0b04` prints the event code with `number_print` (a debug number; visible
-  effect *hypothesis*). Esc / right click returns to window 5.
-- **Remake gaps in `game_info.cpp` (page Fahrpläne; change of an existing window, no sim change), 10 items:**
-  1 rows from the stop list in travel order instead of station-table order; 2 platform + 1 and `RANG.` (`-` for buses);
+  mark has flags 8 and shows "15:00"; `4a2b:0b04` prints the event code with `number_print` at (5, 5) after an event (a
+  debug number; visible effect *hypothesis*, not in a capture). Esc / right click returns to window 5.
+- **Remake** (`game_info.cpp`, `GameSession::diagram_vehicle`; page Fahrpläne, no sim change): of the 10 gaps of the
+  first review, 1–9 are done: 1 rows from the stop list in travel order; 2 platform + 1 and `RANG.` (`-` for buses);
   3 arrival `HH:00 AN`, AB row `--:--`, departure `1ST ABFH.` / `HH:00` / pass fillers; 4 stop glyphs by flags (0x51,
-  0x62/63, 0x64/65, 0x66/67); 5 ZUGTYP model name + HOCH / MITTEL / NIEDER, empty slot `-------`; 6 keep the original
-  captions BAHNOF / HALTESTALLE (typos) or list a deviation; 7 initial vehicle and write-back through `0x131E`; 8 digit
-  ink by "on the map", bus cells 21-30 as red `--`; 9 the end-bar rule above; 10 optional debug number.
+  0x62/63, 0x64/65, 0x66/67); 5 ZUGTYP model name + HOCH / MITTEL / NIEDER, empty slot `-------` / `     -` on colour 8;
+  6 the original captions BAHNOF / HALTESTALLE (typos kept); 7 initial vehicle and write-back through `0x131E`; 8 digit
+  ink by "on the map", bus cells 21-30 as red `--`; 9 the end-bar rule above. Left out: 10 the debug number
+  (*hypothesis*).
 - **Station click on the map:** the popup "BAHNHOF MINITALK" of the captures is the station window 85 (16.6) for the
   station named MINITALK (record 2 of PLAN COMO); BAHNHOF is the fixed caption. Not a separate feature *(verified:
   capture + map file)*.
