@@ -22,6 +22,12 @@
 - Comfort extras are options: mouse-wheel zoom/scroll, edge scrolling, faster game speeds, key rebinding. The
   "Classic" preset turns them off; vanilla rules are never affected by them.
 
+## Owner decision 2026-12-05: first-start default
+
+- The first start uses the current monitor's best fit: its aspect ratio (widescreen where the screen is widescreen)
+  and a whole-number zoom chosen so that the UI stays at about the original's size (the formula above).
+- Users can switch to the original sizes, Classic 640×480, in the options.
+
 ## Consequences (M3.6, 2026-12-04)
 
 How the map screen applies this (`ui::compute_map_screen_layout`, `render/camera.hpp`, `ui/map_scroll.hpp`):
