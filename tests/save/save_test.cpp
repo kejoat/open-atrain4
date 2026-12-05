@@ -530,10 +530,10 @@ TEST_CASE("load rules: next full hour, skipped jobs, lost bytes, tax quirk", "[s
     } world;
     world.hourly_calls = &hourly;
     int after_hour = -1;
-    apply_load_rules(image,
-                     {.rebuild_city_blocks = [&] { ++blocks; },
-                      .after_load = [&](sim::GameState& s) { after_hour = s.hour; }},
-                     true, world);
+    apply_load_rules(
+        image,
+        {.rebuild_city_blocks = [&] { ++blocks; }, .after_load = [&](sim::GameState& s) { after_hour = s.hour; }}, true,
+        world);
     CHECK(image.state.hour == 6);  // 05:247 becomes 06:00
     CHECK(after_hour == 6);        // the last step sees the loaded state
     CHECK(image.state.sub_tick == 0);

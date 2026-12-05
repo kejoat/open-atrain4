@@ -287,8 +287,7 @@ std::unique_ptr<GameSession> GameSession::new_game(const fs::path& folder, unsig
     sim::RuleOptions rules = rules_in;
     OA4_LOG_SCOPE("GameSession::new_game", "folder={} scenario={} transport={}", folder.string(), scenario,
                   tables != nullptr);
-    return new_game(read_set(folder, save::SetKind::map), folder.string(), scenario, tables, rules, patch, mods,
-                    bases);
+    return new_game(read_set(folder, save::SetKind::map), folder.string(), scenario, tables, rules, patch, mods, bases);
 }
 
 std::unique_ptr<GameSession> GameSession::new_game(save::SaveSet files, const std::string& origin, unsigned scenario,
@@ -445,7 +444,7 @@ std::unique_ptr<GameSession> GameSession::load(const fs::path& folder, const wor
 }
 
 void GameSession::setup_city(const world::GameTables& tables, const save::AvImage& av,
-                              const sim::city::BasePriceSource* bases, sim::Rng& rng) {
+                             const sim::city::BasePriceSource* bases, sim::Rng& rng) {
     city_ = std::make_unique<sim::city::City>(*net_);
     for (const world::DgroupWindow& w : tables.city_windows) {
         city_->tables.load(w.ds, w.bytes);
