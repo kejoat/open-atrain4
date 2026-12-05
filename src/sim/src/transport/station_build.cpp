@@ -574,7 +574,7 @@ StationResult station_tool(Network& net, GameState& state, const StationRequest&
         out.land = land_price(net, anchor.x, anchor.y, area.w, area.h) / 4;
     }
     const std::int32_t total = out.price + out.land;
-    if (!free && !can_afford(state, total / 4)) {
+    if (!free && !can_afford(state, net.rules.fix.station_price ? total : total / 4)) {
         out.refused_cash = true;  // quirk 23: a quarter of the price is tested
         return out;
     }
@@ -593,6 +593,10 @@ StationResult station_tool(Network& net, GameState& state, const StationRequest&
         out.record = create_record(net, req.bus, anchor, level, type, c);
         if (out.record < 0) {
             out.message = {.a = 0x14, .b = 0x26};  // the money is gone (quirk 23)
+            if (net.rules.fix.station_price && out.booked != 0) {
+                economy::book_expense(state, req.bus ? Category::buses : Category::trains, -out.booked);
+                out.booked = 0;
+            }
             OA4_LOG_DEBUG("transport", "{} record for ({}, {}) L{} not created: {}", req.bus ? "SB" : "AS", anchor.x,
                           anchor.y, level, out.record);
         } else if (!req.bus) {

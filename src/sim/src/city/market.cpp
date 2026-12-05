@@ -21,7 +21,7 @@ constexpr std::array<std::array<std::uint8_t, 24>, 3> kBankByHour{{
 }};
 
 bool exchange_open(const City& city, const GameState& state) {
-    return city.rules.bank_always_open || (state.day_type == 0 && state.office_hours == 0);
+    return city.net->rules.tweak.bank_always_open || (state.day_type == 0 && state.office_hours == 0);
 }
 
 bool crash_zone(const Averages& av) {
@@ -78,7 +78,10 @@ std::uint16_t move_company(City& city, GameState& state, unsigned i, std::uint16
     const int v = kVolatility[i];
     const auto b4 = static_cast<std::uint16_t>(4U * b);
     const auto b15 = static_cast<std::uint16_t>(b + b / 2U);
-    const auto pct = [&](int lo, int hi) { return percent16(p, static_cast<std::uint32_t>(rr(city, state, lo, hi))); };
+    const bool wide = city.net->rules.fix.percent_overflow;
+    const auto pct = [&](int lo, int hi) {
+        return percent(p, static_cast<std::uint32_t>(rr(city, state, lo, hi)), wide);
+    };
     switch (city.state.market.trend) {
         case 4:
             p = pct(100, 110);
@@ -156,7 +159,7 @@ unsigned palette_bank(unsigned season, unsigned hour) noexcept {
 
 std::array<std::uint16_t, kCompanyCount> effective_bases(const City& city, const GameState& state) {
     const BasePriceSource& src = city.bases;
-    if (city.rules.fixed_stock_bases) {
+    if (city.net->rules.fix.stock_base_prices) {
         return src.base_dat;
     }
     std::array<std::uint16_t, kCompanyCount> b{};
@@ -221,17 +224,19 @@ void stock_weekly(City& city, GameState& state) {
             m.volume[i] = 0;
         } else {
             const auto k = static_cast<std::uint32_t>(rr(city, state, 4, 10));
-            m.volume[i] = std::min(percent16(out, k), free);
+            m.volume[i] = std::min(percent(out, k, city.net->rules.fix.percent_overflow), free);
         }
     }
     std::uint16_t& vol0 = m.volume[0];
-    if (vol0 == 0) {
+    if (vol0 == 0 && !city.net->rules.fix.takeover_check) {
         return;  // 518d:0062 returns at once; the takeover check is skipped too (quirk)
     }
     const auto phase = static_cast<std::int8_t>(state.economy_phase);
-    if (phase >= 0 && phase <= 3) {
+    if (vol0 == 0) {
+        // fix.market.takeover_check: nothing to move, only the check below.
+    } else if (phase >= 0 && phase <= 3) {
         const int k = phase <= 1 ? rr(city, state, 30, 55) : rr(city, state, 0, 30);
-        const std::uint16_t moved = percent16(vol0, static_cast<std::uint32_t>(k));
+        const std::uint16_t moved = percent(vol0, static_cast<std::uint32_t>(k), city.net->rules.fix.percent_overflow);
         vol0 = static_cast<std::uint16_t>(vol0 - moved);
         m.outside_holder = static_cast<std::uint16_t>(m.outside_holder + moved);
     } else if (phase == 4 || phase == 5) {
@@ -245,7 +250,10 @@ void stock_weekly(City& city, GameState& state) {
     if (m.outside_holder > half) {
         OA4_LOG_INFO("city", "takeover: outside holder {} > half of the A-IV shares {}", m.outside_holder, half);
         (void)news_event(city, state, 0x17);
-    } else if (state.shares_held[0] < half && m.outside_holder > static_cast<std::uint16_t>(half - 2405U)) {
+    } else if (state.shares_held[0] < half &&
+               (city.net->rules.fix.takeover_warning
+                    ? static_cast<int>(m.outside_holder) > static_cast<int>(half) - 2405
+                    : m.outside_holder > static_cast<std::uint16_t>(half - 2405U))) {  // u16 wrap (quirk)
         city.events.push_back({EventKind::takeover_warning, m.outside_holder, half});
     }
 }
@@ -444,7 +452,9 @@ TradeResult sell_shares(City& city, GameState& state, unsigned company, std::uin
     }
     const std::uint32_t pq = static_cast<std::uint32_t>(state.share_price[company]) * quantity;
     state.cash = wrap_add(state.cash, static_cast<std::int32_t>(pq - pq / 100));
-    state.expense_fees = wrap_add(state.expense_fees, static_cast<std::int32_t>(7ULL * pq / 20));  // 35 % (quirk)
+    // 35 % booked as expense (quirk); fix.market.sell_fee books the 1 % that is charged.
+    const std::uint64_t fee = city.net->rules.fix.sell_fee ? pq / 100 : 7ULL * pq / 20;
+    state.expense_fees = wrap_add(state.expense_fees, static_cast<std::int32_t>(fee));
     state.shares_held[company] = static_cast<std::uint16_t>(state.shares_held[company] - quantity);
     shares_value_update(state);
     OA4_LOG_DEBUG("city", "sold {} shares of company {} for {} (held {})", quantity, company, pq - pq / 100,

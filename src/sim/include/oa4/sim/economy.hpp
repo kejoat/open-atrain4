@@ -19,11 +19,12 @@ void book_expense(GameState& state, Category cat, std::int32_t value);
 // cash history to the current cash. Period 0 day, 1 month, 2 fiscal year.
 void accounts_roll(GameState& state, unsigned period);
 
-// Daily upkeep of stations (category 0) and bus stops (category 1), including the original's size-class quirk.
-void station_upkeep(GameState& state);
+// Daily upkeep of stations (category 0) and bus stops (category 1), including the original's size-class quirk
+// (fix.economy.stop_upkeep_size).
+void station_upkeep(GameState& state, const RuleOptions& rules = {});
 
 // assets_monthly_valuation (6): shares, loans, land, buildings, vehicles, subsidiaries.
-void assets_monthly_valuation(GameState& state, World& world);
+void assets_monthly_valuation(GameState& state, World& world, const RuleOptions& rules = {});
 [[nodiscard]] std::int32_t vehicle_book_value(std::uint16_t price, std::uint8_t model, std::uint8_t b,
                                               bool discount) noexcept;
 
@@ -32,16 +33,16 @@ void balance_sheet_update(GameState& state);
 
 // Land valuation (6): start on day 20, one row per hour afterwards.
 void land_valuation_start(GameState& state);
-void land_valuation_row(GameState& state, World& world);
+void land_valuation_row(GameState& state, World& world, const RuleOptions& rules = {});
 
 // Taxes (8). The amount due is fixed on 1 April (inside daily()) and paid at 09:00 on 1 June.
 void tax_payment_9h(GameState& state, Events& events, const RuleOptions& rules);
-// Quirk 7: loading a game outside April-May clears the amount due.
-void on_game_loaded(GameState& state);
+// Quirk 7: loading a game outside April-May clears the amount due (fix.economy.keep_tax_on_load: outside April-June).
+void on_game_loaded(GameState& state, const RuleOptions& rules = {});
 
 // Deposit interest (9.5, day 24 11:00) and dividends (9.6, 1 July 10:00).
-void deposit_interest(GameState& state, Events& events);
-void dividends(GameState& state, Events& events);
+void deposit_interest(GameState& state, Events& events, const RuleOptions& rules = {});
+void dividends(GameState& state, Events& events, const RuleOptions& rules = {});
 
 // Economy index random walk (10, 22:00).
 void economy_index_drift(GameState& state, Rng& rng);
@@ -49,10 +50,12 @@ void economy_index_drift(GameState& state, Rng& rng);
 // Hour jobs of sim_hourly (hour-specific job, land row, world hook); the clock has already advanced.
 void hourly(GameState& state, World& world, Rng& rng, Events& events, const RuleOptions& rules);
 // sim_daily at hour 0 (day-1 jobs, fiscal year end on 1 April, rolls, upkeep, balance sheet).
-void daily(GameState& state, World& world, Events& events);
+// tweak.monthly_payment pays its amount at the start of day 1.
+void daily(GameState& state, World& world, Events& events, const RuleOptions& rules = {});
 
-// check_game_end (11): win >= 1.9e9, lose cash <= 0 or year overflow, else the cash milestones.
-[[nodiscard]] Outcome check_game_end(GameState& state, Events& events);
+// check_game_end (11): win >= 1.9e9, lose cash <= 0 or year overflow, else the cash milestones. tweak.cash_floor raises
+// the cash to its floor first.
+[[nodiscard]] Outcome check_game_end(GameState& state, Events& events, const RuleOptions& rules = {});
 
 // New game (12) after the map's AV values are in `state` (A-IV price, phase, held shares, weekday and the clock as
 // the loader leaves it): cash 12.5 million units and the map values divided by 4, World::on_new_game_list, the date
@@ -67,6 +70,7 @@ struct NewGameMapValues {
 };
 // A-IV shares held at the start of scenario 1..10 (DS:0x1A76, city-and-market.md 4.1); 0 outside 1..10.
 [[nodiscard]] std::uint16_t scenario_share_count(unsigned scenario) noexcept;
-void start_new_game(GameState& state, World& world, Events& events, const NewGameMapValues& map);
+void start_new_game(GameState& state, World& world, Events& events, const NewGameMapValues& map,
+                    const RuleOptions& rules = {});
 
 }  // namespace oa4::sim::economy

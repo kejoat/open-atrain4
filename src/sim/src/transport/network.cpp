@@ -114,7 +114,13 @@ void StopTable::set_stat(std::size_t i, std::size_t k, std::uint16_t v) {
     set_byte(i, k + 1, static_cast<std::uint8_t>(v & 0xFFU));
 }
 
-void StopTable::add_stat(std::size_t i, std::size_t k, std::uint32_t v) {
+void StopTable::add_stat(std::size_t i, std::size_t k, std::uint32_t v, bool exact_cap) {
+    if (exact_cap) {
+        const auto s = static_cast<std::uint16_t>(std::min<std::uint32_t>(stat(i, k) + v, kStatMax));
+        set_byte(i, k, static_cast<std::uint8_t>(s >> 8U));
+        set_byte(i, k + 1, static_cast<std::uint8_t>(s & 0xFFU));
+        return;
+    }
     // 4390:000c, 16-bit with a signed cap (transport.md 4.6): sums that jump past 32,767 escape the cap, and values
     // >= 32,768 gain 1 in the high byte per update when the low byte is not 0 (signed /256 and %256).
     auto s = static_cast<std::uint16_t>(stat(i, k) + v);

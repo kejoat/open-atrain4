@@ -6,11 +6,17 @@
 #include "oa4/core/log.hpp"
 #include "oa4/sim/clock.hpp"
 #include "oa4/sim/economy.hpp"
+#include "oa4/sim/transport/network.hpp"
 
 namespace oa4::sim {
 
 Simulation::Simulation(GameState state, World& world, Rng rng, RuleOptions rules)
-    : state_(std::move(state)), world_(&world), rng_(rng), rules_(rules) {}
+    : state_(std::move(state)), world_(&world), rng_(rng), rules_(rules) {
+    if (rules_.tweak.real_time_rng) {
+        rng_.set_source(TermSource::real_time);
+        OA4_LOG_INFO("sim", "tweak.real_time_rng: random numbers follow the real-time clock (not reproducible)");
+    }
+}
 
 Events Simulation::take_events() {
     return std::exchange(events_, {});
@@ -19,6 +25,9 @@ Events Simulation::take_events() {
 void Simulation::attach(transport::Network* net, city::City* city) noexcept {
     net_ = net;
     city_ = city;
+    if (net_ != nullptr) {
+        net_->rules = rules_;  // the transport and city rules read the options there
+    }
 }
 
 cmd::Target Simulation::target() noexcept {
@@ -87,7 +96,7 @@ Outcome Simulation::tick() {
         }
         economy::hourly(s, *world_, rng_, events_, rules_);
         if (s.hour == 0) {
-            economy::daily(s, *world_, events_);
+            economy::daily(s, *world_, events_, rules_);
         }
     }
     world_->on_vehicle_step(s, s.vehicle_slot);
@@ -96,7 +105,7 @@ Outcome Simulation::tick() {
     }
     s.vehicle_slot = static_cast<std::uint8_t>((s.vehicle_slot + 1U) % kVehicleSlots);
     if (s.sub_tick == 0) {
-        outcome_ = economy::check_game_end(s, events_);
+        outcome_ = economy::check_game_end(s, events_, rules_);
     }
     ++ticks_;
     return outcome_;

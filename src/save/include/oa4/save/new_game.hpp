@@ -25,8 +25,9 @@ struct NewGameResult {
 // loads AV with the load rules, applies the overrides, runs the new-game money setup and the one daily run, writes
 // the result back into `set` (canonical AV, network records) and makes the set a save with empty event tables.
 // Throws formats::FormatError for a scenario outside 1..10.
+// `rules` are the game's rule options (they change the money setup, e.g. fix.economy.stop_upkeep_size).
 NewGameResult start_new_game(SaveSet& set, unsigned scenario, sim::World& world = sim::null_world(),
-                             const LoadHooks& hooks = {});
+                             const LoadHooks& hooks = {}, const sim::RuleOptions& rules = {});
 
 // Scenario number from a folder name such as "MAP07" or "map07" (last two digits), 0 if there is none.
 [[nodiscard]] unsigned scenario_from_folder_name(const std::string& name);

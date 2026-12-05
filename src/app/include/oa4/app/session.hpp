@@ -58,7 +58,9 @@ public:
     [[nodiscard]] static std::unique_ptr<GameSession> new_game(const std::filesystem::path& folder, unsigned scenario,
                                                                const world::GameTables* tables,
                                                                const sim::RuleOptions& rules = {});
-    // Loads a save folder (SAVnn) with the original's load rules (saves.md 4.4). Throws SessionError.
+    // Loads a save folder (SAVnn) with the original's load rules (saves.md 4.4). The rule options stored in its
+    // OPENA4.JSON win over `rules` (options belong to the game); without a sidecar `rules` is used. Throws
+    // SessionError.
     [[nodiscard]] static std::unique_ptr<GameSession> load(const std::filesystem::path& folder,
                                                            const world::GameTables* tables,
                                                            const sim::RuleOptions& rules = {});
@@ -76,6 +78,8 @@ public:
     [[nodiscard]] sim::GameState& state() noexcept { return sim_->state(); }
     [[nodiscard]] sim::Simulation& simulation() noexcept { return *sim_; }
     [[nodiscard]] const sim::RuleOptions& rules() const noexcept { return sim_->rules(); }
+    // Effective rules hash of this game (sim/rule_set.hpp): the EXE's vanilla values and the rule options.
+    [[nodiscard]] const std::string& rules_hash() const noexcept { return rules_hash_; }
     [[nodiscard]] bool has_transport() const noexcept { return net_ != nullptr; }
     [[nodiscard]] std::uint64_t ticks() const noexcept { return ticks_; }
     [[nodiscard]] const std::string& name() const noexcept { return name_; }
@@ -101,6 +105,7 @@ private:
     std::uint64_t ticks_ = 0;
     std::string name_;
     unsigned scenario_ = 0;
+    std::string rules_hash_;
 };
 
 }  // namespace oa4::app

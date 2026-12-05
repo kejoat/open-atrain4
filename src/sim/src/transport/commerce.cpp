@@ -20,9 +20,10 @@ void set_name(Vehicle& v, const std::string& text) {
     std::copy_n(text.begin(), std::min(text.size(), v.name.size() - 1), v.name.begin());
 }
 
-bool allowed_kind(unsigned model, int kind) {
+bool allowed_kind(const RuleOptions& rules, unsigned model, int kind) {
     if (model >= 43 && model <= 52) {
-        return kind == kKindRoad || kind == kKindMonorail;  // quirk 11: buses also on monorail track
+        // Quirk 11: buses also on monorail track.
+        return kind == kKindRoad || (kind == kKindMonorail && !rules.fix.bus_on_monorail);
     }
     if (model == 31 || model == 32) {
         return kind == kKindMonorail;
@@ -140,7 +141,7 @@ ActionResult sell_bus(Network& net, GameState& state, unsigned slot) {
         return refuse(Refusal::on_map, static_cast<int>(slot));
     }
     const std::int32_t value = bus_sale_value(net.tables, v.model);
-    if (!can_afford(state, value)) {  // quirk 8: the sale is tested like a purchase
+    if (!net.rules.fix.bus_sale && !can_afford(state, value)) {  // quirk 8: the sale is tested like a purchase
         return refuse(Refusal::cannot_afford, static_cast<int>(slot));
     }
     v = Vehicle{};
@@ -182,7 +183,7 @@ ActionResult place_vehicle(Network& net, GameState& state, unsigned slot, int x,
     if (kind == kKindRailSlope || kind == kKindRoadSlope || t == 0x8E || (t >= 0x50 && t <= 0x5F)) {
         return refuse(Refusal::slope_or_switch, static_cast<int>(slot));
     }
-    if (!allowed_kind(v.model, kind)) {
+    if (!allowed_kind(net.rules, v.model, kind)) {
         return refuse(Refusal::wrong_piece, static_cast<int>(slot));
     }
     if (vehicle_at(net, x, y, level) >= 0) {
@@ -255,6 +256,10 @@ ActionResult remove_vehicle(Network& net, GameState& state, int x, int y, int le
         return refuse(Refusal::project_train, found);
     }
     Vehicle& v = net.vehicles[slot];
+    // Quirk 10: the fee of the vehicle selected in the list, doubled; the fix charges the removed vehicle's
+    // placement fee (computed before the record is cleared).
+    const std::int32_t fee =
+        net.rules.fix.removal_fee ? place_fee(net, slot, false) / 4 : place_fee(net, selected_slot, true) / 4;
     auto bytes = v.to_bytes();
     bytes[0] = static_cast<std::uint8_t>(bytes[0] & 0x24U);
     bytes[0x1C] = static_cast<std::uint8_t>(VehicleState::bought);
@@ -266,7 +271,6 @@ ActionResult remove_vehicle(Network& net, GameState& state, int x, int y, int le
     zero(0x18, 0x1B);
     zero(0x1E, 0x2D);
     v = Vehicle::from_bytes(bytes);
-    const std::int32_t fee = place_fee(net, selected_slot, true) / 4;  // quirk 10: the selected vehicle's fee
     economy::book_expense(state, static_cast<Category>(slot / 30), fee);
     OA4_LOG_DEBUG("transport", "removed slot {} from ({}, {}) L{}, fee {}", slot, x, y, level, fee);
     return {.refusal = Refusal::none, .amount = fee, .slot = found};

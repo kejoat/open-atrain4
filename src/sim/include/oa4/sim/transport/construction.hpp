@@ -26,7 +26,9 @@ struct DragPrice {
 
 // Straight drag price (3.8.2): `steps` from start to end cell (0 if not reached), `land` = sum of cell_free over the
 // cells, `level` of the drag, `diagonal` = even direction.
-[[nodiscard]] DragPrice drag_price(TrackTool tool, bool remove, int steps, std::int32_t land, int level, bool diagonal);
+// `wide_steps` (fix.construction.drag_price_overflow): the step product is not cut to 16 bits.
+[[nodiscard]] DragPrice drag_price(TrackTool tool, bool remove, int steps, std::int32_t land, int level, bool diagonal,
+                                   bool wide_steps = false);
 // Booking category of a track tool: 0 rail/rail tunnel/rail bridge/monorail, 1 road family.
 [[nodiscard]] Category track_category(TrackTool tool) noexcept;
 // After a drag: book_expense(category, shown x built / visited) (visited >= 1).

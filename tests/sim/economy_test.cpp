@@ -285,7 +285,7 @@ TEST_CASE("taxes are paid on 1 June 09:00, cleared at 09:00 outside April-June",
     s = state_on(6, 1, 9);  // rule option: no tax
     s.cash = 100'000;
     s.tax_due = 40'000;
-    economy::tax_payment_9h(s, ev, {.no_tax = true});
+    economy::tax_payment_9h(s, ev, {.tweak = {.no_tax = true}});
     CHECK(s.cash == 100'000);
     CHECK(s.tax_due == 0);
 }

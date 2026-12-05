@@ -107,7 +107,7 @@ TEST_CASE("1 June 09:00: the tax fixed on 1 April is paid", "[sim][simulation]")
 
 TEST_CASE("rule option no_tax skips the June payment", "[sim][simulation]") {
     Fixture f;
-    Simulation sim{f.state, f.world, Rng{}, {.no_tax = true}};
+    Simulation sim{f.state, f.world, Rng{}, {.tweak = {.no_tax = true}}};
     REQUIRE(test::run_to(sim, 6, 1, 8));
     const std::int32_t cash_before = sim.state().cash;
     REQUIRE(test::run_to(sim, 6, 1, 10));

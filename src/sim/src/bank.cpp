@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <limits>
 
 #include "oa4/core/log.hpp"
 #include "oa4/sim/arith.hpp"
@@ -22,7 +23,7 @@ Opening open(GameState& s, const RuleOptions& rules) {
     Opening result;
     if (s.flag_bank_closed) {
         result.refusal = Refusal::event_closed;
-    } else if (!rules.bank_always_open) {
+    } else if (!rules.tweak.bank_always_open) {
         if (s.day_type != 0) {
             result.refusal = Refusal::day_type;
             result.text = s.day_type;
@@ -48,8 +49,14 @@ std::int32_t loans_total(const GameState& s) noexcept {
     return sum;
 }
 
-std::int32_t loan_limit(const GameState& s) noexcept {
+std::int32_t loan_limit(const GameState& s, const RuleOptions& rules) noexcept {
     const std::int32_t aktiva = s.aktiva[fiscal_column(s.month)];
+    if (rules.tweak.higher_loan_limit) {
+        const std::int64_t base = static_cast<std::int64_t>(aktiva) * rules.tweak.loan_limit_percent / 100 -
+                                  static_cast<std::int64_t>(loans_total(s));
+        return static_cast<std::int32_t>(std::clamp<std::int64_t>(base, std::numeric_limits<std::int32_t>::min(),
+                                                                  std::numeric_limits<std::int32_t>::max()));
+    }
     const std::int32_t base =
         aktiva > 306'783'377 ? aktiva / 10 * 7 : wrap32(static_cast<std::int64_t>(aktiva) * 7) / 10;
     return wrap_sub(base, loans_total(s));
@@ -77,7 +84,7 @@ void compact_loans(GameState& s) noexcept {
     s.loans = loans_total(s);
 }
 
-LoanOutcome take_loan(GameState& s, std::int32_t amount, unsigned term) {
+LoanOutcome take_loan(GameState& s, std::int32_t amount, unsigned term, const RuleOptions& rules) {
     OA4_LOG_SCOPE("bank::take_loan", "amount={} term={} rate={} cash={}", amount, term, s.bank_rate, s.cash);
     LoanOutcome out;
     if (s.cash > kRichCash) {
@@ -87,7 +94,7 @@ LoanOutcome take_loan(GameState& s, std::int32_t amount, unsigned term) {
     } else {
         const auto free_slot =
             std::find_if(s.loan_slots.begin(), s.loan_slots.end(), [](const Loan& l) { return l.empty(); });
-        const std::int32_t limit = loan_limit(s);
+        const std::int32_t limit = loan_limit(s, rules);
         if (free_slot == s.loan_slots.end()) {
             out.result = LoanResult::no_slot;
         } else if (amount > limit) {
@@ -106,7 +113,7 @@ LoanOutcome take_loan(GameState& s, std::int32_t amount, unsigned term) {
         }
     }
     OA4_LOG_DEBUG("sim", "bank::take_loan result={} slot={} interest={} big_news={} limit={} cash={} loans={}",
-                  static_cast<int>(out.result), out.slot, out.interest, out.big_loan_news, loan_limit(s), s.cash,
+                  static_cast<int>(out.result), out.slot, out.interest, out.big_loan_news, loan_limit(s, rules), s.cash,
                   s.loans);
     return out;
 }
@@ -127,7 +134,15 @@ std::uint32_t date_sub_14_days(std::uint32_t packed) noexcept {
     return pack_date(year, month, static_cast<unsigned>(day));
 }
 
-void process_loans_11h(GameState& s, Events& events) {
+std::uint32_t effective_due(std::uint32_t due, const RuleOptions& rules) noexcept {
+    const unsigned year = due >> 16U;
+    if (rules.fix.leap_day_loans && ((due >> 8U) & 0xFFU) == 2 && (due & 0xFFU) == 29 && days_in_month(year, 2) < 29) {
+        return pack_date(year, 2, 28);
+    }
+    return due;
+}
+
+void process_loans_11h(GameState& s, Events& events, const RuleOptions& rules) {
     OA4_LOG_SCOPE("bank::process_loans_11h", "date={}-{}-{} cash={} loans={}", s.year, s.month, s.day, s.cash, s.loans);
     const std::uint32_t today = pack_date(s.year, s.month, s.day);
     for (std::size_t k = 0; k < s.loan_slots.size(); ++k) {
@@ -135,18 +150,21 @@ void process_loans_11h(GameState& s, Events& events) {
         if (loan.empty()) {
             continue;
         }
-        if (today == date_sub_14_days(loan.due)) {
+        const std::uint32_t due = effective_due(loan.due, rules);
+        if (today == date_sub_14_days(due)) {
             OA4_LOG_DEBUG("sim", "loan {} due {:#x}: 14-day reminder (amount {})", k, loan.due, loan.amount);
             events.push_back(
                 {EventKind::loan_reminder, static_cast<std::int32_t>(k), static_cast<std::int32_t>(loan.due)});
         }
-        if (today == loan.due) {
-            if (loan.amount > s.cash) {
+        if (today == due) {
+            if (loan.amount > s.cash && !rules.fix.no_milestone_marker) {
                 s.milestone_level = 0x11;  // marker that only makes the milestone machine fall back (quirk 9)
             }
-            OA4_LOG_DEBUG("sim", "loan {} repaid: amount {} cash {} -> {}", k, loan.amount, s.cash,
-                          wrap_sub(s.cash, loan.amount));
-            s.cash = wrap_sub(s.cash, loan.amount);  // plain subtraction, no clamping
+            const std::int32_t before = s.cash;
+            // Plain subtraction, no clamping (fix.economy.saturating_cash: the clamped add of the bookings).
+            s.cash = rules.fix.saturating_cash ? sat_add(s.cash, -static_cast<std::int64_t>(loan.amount))
+                                               : wrap_sub(s.cash, loan.amount);
+            OA4_LOG_DEBUG("sim", "loan {} repaid: amount {} cash {} -> {}", k, loan.amount, before, s.cash);
             s.loans = wrap_sub(s.loans, loan.amount);
             events.push_back({EventKind::loan_repaid, loan.amount, static_cast<std::int32_t>(k)});
             loan = Loan{};

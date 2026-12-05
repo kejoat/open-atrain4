@@ -1,0 +1,265 @@
+#include "oa4/sim/rules.hpp"
+
+#include <algorithm>
+#include <array>
+#include <charconv>
+#include <format>
+#include <limits>
+
+#include "oa4/core/log.hpp"
+
+namespace oa4::sim {
+namespace {
+
+// One catalogue row. FIX/TWEAK take the member name; PARAM the parameter member, its parent id and its range.
+#define OA4_FIX(member, id_, spec_, summary_)                                \
+    OptionInfo{.id = id_,                                                    \
+               .kind = OptionKind::fix,                                      \
+               .parent = "",                                                 \
+               .spec = spec_,                                                \
+               .summary = summary_,                                          \
+               .flag = [](RuleOptions& r) -> bool& { return r.fix.member; }, \
+               .number = nullptr,                                            \
+               .min = 0,                                                     \
+               .max = 0}
+#define OA4_TWEAK(member, id_, spec_, summary_)                                \
+    OptionInfo{.id = id_,                                                      \
+               .kind = OptionKind::tweak,                                      \
+               .parent = "",                                                   \
+               .spec = spec_,                                                  \
+               .summary = summary_,                                            \
+               .flag = [](RuleOptions& r) -> bool& { return r.tweak.member; }, \
+               .number = nullptr,                                              \
+               .min = 0,                                                       \
+               .max = 0}
+#define OA4_PARAM(member, id_, parent_, spec_, summary_, lo, hi)                                                      \
+    OptionInfo {                                                                                                      \
+        .id = id_, .kind = OptionKind::tweak, .parent = parent_, .spec = spec_, .summary = summary_, .flag = nullptr, \
+        .number = [](RuleOptions& r) -> std::int32_t& { return r.tweak.member; }, .min = lo, .max = hi                \
+    }
+
+// clang-format off
+const std::array kCatalogue{
+    // economy.md 14 and 6
+    OA4_FIX(saturating_cash, "fix.economy.saturating_cash", "economy.md 2, 14.1",
+            "deposit interest, dividends, the June tax and loan repayments use the clamped cash add of the bookings"),
+    OA4_FIX(stop_upkeep_size, "fix.economy.stop_upkeep_size", "economy.md 4, 14.3",
+            "bus-stop upkeep uses the size class of the stop itself, not of the station with the same index"),
+    OA4_FIX(dividend_signed_change, "fix.economy.dividend_signed_change", "economy.md 9.6, 14.5",
+            "a share price below last Saturday's lowers the dividend rate (signed difference, rate 8..28)"),
+    OA4_FIX(leap_day_loans, "fix.economy.leap_day_loans", "economy.md 9.4, 14.6",
+            "a loan due on 29 February of a year without that day is reminded and repaid as due on 28 February"),
+    OA4_FIX(keep_tax_on_load, "fix.economy.keep_tax_on_load", "economy.md 8, 14.7",
+            "loading a game clears the tax due only outside April..June, so a save from 1 June before 9:00 still pays"),
+    OA4_FIX(no_milestone_marker, "fix.economy.no_milestone_marker", "economy.md 8, 11, 14.9",
+            "unpaid tax or loan repayments leave the cash milestone level alone (no 0x10 / 0x11 marker)"),
+    OA4_FIX(vehicle_value_sell_mode, "fix.economy.vehicle_value_sell_mode", "economy.md 6; transport.md 8.8",
+            "the monthly vehicle valuation ignores the train dialog's sell mode (no x 6/10)"),
+    OA4_FIX(land_valuation_xy, "fix.land.valuation_xy", "city-and-market.md 2; economy.md 6",
+            "the land valuation prices a counted cell from the cell itself, not from (row, column) swapped"),
+    OA4_FIX(land_last_row, "fix.land.last_row", "city-and-market.md 2; economy.md 6",
+            "the land valuation covers map row 127 too"),
+    // transport.md 8
+    OA4_FIX(station_track_field, "fix.transport.station_track_field", "transport.md 4.6, 8.1",
+            "the station stop test reads the 2-bit track field of each cell (shift 2 x (j mod 4), masked)"),
+    OA4_FIX(schedule_12_13, "fix.transport.schedule_12_13", "transport.md 4.6, 8.2",
+            "schedule nibbles 12 and 13 stop one hour like the default 14"),
+    OA4_FIX(station_revenue_stat, "fix.transport.station_revenue_stat", "transport.md 4.6, 8.4",
+            "train stations add the booked income (R / 4) to their revenue statistic, not R"),
+    OA4_FIX(boarding_cost_category, "fix.transport.boarding_cost_category", "transport.md 4.6, 8.5",
+            "buses book their boarding cost as bus expense (category 1)"),
+    OA4_FIX(freight_income, "fix.transport.freight_income", "transport.md 4.6, 8.5",
+            "freight income fare x delta x f / 150 / 4 without the two 16-bit products"),
+    OA4_FIX(no_self_block, "fix.transport.no_self_block", "transport.md 4.3, 8.7",
+            "a moving vehicle is not blocked by its own cars"),
+    OA4_FIX(bus_sale, "fix.transport.bus_sale", "transport.md 6.1, 8.8",
+            "selling a bus needs no cash"),
+    OA4_FIX(removal_fee, "fix.transport.removal_fee", "transport.md 6.2, 8.10",
+            "removing a vehicle costs the placement fee of the removed vehicle (not the selected one's, not doubled)"),
+    OA4_FIX(bus_on_monorail, "fix.transport.bus_on_monorail", "transport.md 6.2, 8.11",
+            "buses can be placed on road pieces only, not on monorail track"),
+    OA4_FIX(reversal_sprites, "fix.transport.reversal_sprites", "transport.md 4.4, 8.15",
+            "a reversal computes the car sprite codes like a move (masked level, slope fix-up)"),
+    OA4_FIX(station_stat_cap, "fix.transport.station_stat_cap", "transport.md 4.6, 8.16",
+            "station statistics stop at 30,000 (no escape past 32,767, no creep)"),
+    OA4_FIX(signed_demand, "fix.transport.signed_demand", "transport.md 4.5, 4.6, 8.18",
+            "a negative demand boards nobody: arithmetic halving for buses, signed portal caps"),
+    OA4_FIX(drag_price_overflow, "fix.construction.drag_price_overflow", "transport.md 3.8.2, 8.13",
+            "the track drag price multiplies the steps in 32 bits (no 16-bit wrap on very long drags)"),
+    OA4_FIX(station_price, "fix.construction.station_price", "transport.md 3.8.4b, 8.23",
+            "the station / bus-stop tool tests the full price and refunds it when the record cannot be created"),
+    // city-and-market.md 1.11
+    OA4_FIX(growth_period, "fix.city.growth_period", "city-and-market.md 1.2, 1.11.1",
+            "the growth site index runs 0..99 without the idle slot 100"),
+    OA4_FIX(jitter_range_check, "fix.city.jitter_range_check", "city-and-market.md 1.3, 1.11.2",
+            "a growth candidate pushed off the map by the jitter is rejected"),
+    OA4_FIX(all_building_types, "fix.city.all_building_types", "city-and-market.md 1.3, 1.4, 1.11.4",
+            "growth can draw type entry 7, the 0xF8 business buildings and the +2 variants"),
+    OA4_FIX(material_check, "fix.city.material_check", "city-and-market.md 1.5, 1.11.5",
+            "the growth material test asks for the full cost, not for 1 unit"),
+    OA4_FIX(growth_view_independent, "fix.city.growth_view_independent", "city-and-market.md 1.11.6",
+            "town growth's clearance test ignores the view mode of the map window"),
+    OA4_FIX(stats_start_at_zero, "fix.city.stats_start_at_zero", "city-and-market.md 1.9, 1.11.7",
+            "the hourly city size and population sums start at 0 like the load-time ones"),
+    // city-and-market.md 4
+    OA4_FIX(stock_base_prices, "fix.market.stock_base_prices", "city-and-market.md 4.2",
+            "stock base prices come from BASE.DAT, not from the pointer and palette words"),
+    OA4_FIX(percent_overflow, "fix.market.percent_overflow", "city-and-market.md 4.3, 4.5",
+            "stock price and volume percentages use a 32-bit product (capped at 65,535)"),
+    OA4_FIX(takeover_check, "fix.market.takeover_check", "city-and-market.md 4.5",
+            "the weekly takeover check runs also when the A-IV volume is 0"),
+    OA4_FIX(takeover_warning, "fix.market.takeover_warning", "city-and-market.md 4.5",
+            "the takeover warning threshold (half - 2,405) does not wrap when fewer than 4,810 shares exist"),
+    OA4_FIX(sell_fee, "fix.market.sell_fee", "city-and-market.md 4.6",
+            "a share sale books the 1 % fee it charges as expense, not 35 %"),
+    // city-and-market.md 6
+    OA4_FIX(price_op_overflow, "fix.news.price_op_overflow", "city-and-market.md 6.2",
+            "the A-IV price changes of news events use a 32-bit product (capped at 65,535)"),
+    OA4_FIX(keep_scenario, "fix.news.keep_scenario", "city-and-market.md 6.3",
+            "news 0x40 raises the 81 building prices only, not the scenario number after them"),
+    OA4_FIX(group_counter_floor, "fix.news.group_counter_floor", "city-and-market.md 6.4, 6.5",
+            "a random-news group counter does not drop below 0 (group 1 is not blocked until the next reset)"),
+    OA4_FIX(summer_mask, "fix.news.summer_mask", "city-and-market.md 6.5 (a)",
+            "the season mask is compared without sign extension, so summer news can fire"),
+    OA4_FIX(pick_any_candidate, "fix.news.pick_any_candidate", "city-and-market.md 6.5 (b)",
+            "the random news pick covers every candidate and never fires pool record 0 instead"),
+    OA4_FIX(cooldown_replace, "fix.news.cooldown_replace", "city-and-market.md 6.5 (d)",
+            "a fired pool record's cooldown is set, not ORed into a running one"),
+    // tweaks (plan.md section 4, economy.md 13.3)
+    OA4_TWEAK(bank_always_open, "tweak.bank_always_open", "economy.md 9.1, 13.3",
+              "bank and stock exchange are open every day at every hour (a news closure still applies)"),
+    OA4_TWEAK(no_tax, "tweak.no_tax", "economy.md 8, 13.3", "the 1 June tax payment is skipped"),
+    OA4_TWEAK(monthly_payment, "tweak.monthly_payment", "economy.md 13.3",
+              "a fixed amount is added to cash on day 1 of every month at 0:00 (no income booking, not taxed)"),
+    OA4_PARAM(monthly_payment_amount, "tweak.monthly_payment.amount", "tweak.monthly_payment", "economy.md 13.3",
+              "amount in units of 10 DM", 1, 100'000'000),
+    OA4_TWEAK(cash_floor, "tweak.cash_floor", "economy.md 11, 13.3",
+              "cash below the floor is raised to it at every full hour before the game-end check"),
+    OA4_PARAM(cash_floor_amount, "tweak.cash_floor.amount", "tweak.cash_floor", "economy.md 11, 13.3",
+              "floor in units of 10 DM", 1, 1'000'000'000),
+    OA4_TWEAK(higher_loan_limit, "tweak.higher_loan_limit", "economy.md 9.2, 13.3",
+              "the loan limit is AKTIVA x percent / 100 - loans instead of x 7 / 10"),
+    OA4_PARAM(loan_limit_percent, "tweak.higher_loan_limit.percent", "tweak.higher_loan_limit", "economy.md 9.2",
+              "percent of AKTIVA", 1, 1000),
+    OA4_TWEAK(real_time_rng, "tweak.real_time_rng", "rng.md; ADR 0014",
+              "random numbers use the original's real-time term (BIOS clock) instead of the game clock: runs are "
+              "not reproducible"),
+};
+// clang-format on
+
+#undef OA4_FIX
+#undef OA4_TWEAK
+#undef OA4_PARAM
+
+std::string lower(std::string_view s) {
+    std::string out(s);
+    std::ranges::transform(out, out.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return out;
+}
+
+void fail(std::string* error, std::string text) {
+    if (error != nullptr) {
+        *error = std::move(text);
+    }
+}
+
+}  // namespace
+
+bool RuleOptions::vanilla() const noexcept {
+    return active_options(*this).empty();
+}
+
+std::span<const OptionInfo> option_catalogue() noexcept {
+    return kCatalogue;
+}
+
+const OptionInfo* find_option(std::string_view id) noexcept {
+    const auto it = std::ranges::find(kCatalogue, id, &OptionInfo::id);
+    return it == kCatalogue.end() ? nullptr : &*it;
+}
+
+bool option_flag(const RuleOptions& options, const OptionInfo& info) {
+    // The accessors take a mutable reference; nothing is written through it here.
+    return info.flag != nullptr && info.flag(const_cast<RuleOptions&>(options));  // NOLINT(*-const-cast)
+}
+
+std::int32_t option_number(const RuleOptions& options, const OptionInfo& info) {
+    return info.number != nullptr ? info.number(const_cast<RuleOptions&>(options)) : 0;  // NOLINT(*-const-cast)
+}
+
+bool set_option(RuleOptions& options, std::string_view id, bool on, std::string* error) {
+    const OptionInfo* info = find_option(id);
+    if (info == nullptr) {
+        fail(error, std::format("unknown rule option '{}'", id));
+        return false;
+    }
+    if (!info->is_switch()) {
+        fail(error, std::format("rule option '{}' takes a number ({}..{})", id, info->min, info->max));
+        return false;
+    }
+    info->flag(options) = on;
+    return true;
+}
+
+bool set_option_number(RuleOptions& options, std::string_view id, std::int64_t value, std::string* error) {
+    const OptionInfo* info = find_option(id);
+    if (info == nullptr) {
+        fail(error, std::format("unknown rule option '{}'", id));
+        return false;
+    }
+    if (info->is_switch()) {
+        fail(error, std::format("rule option '{}' is a switch (on/off), not a number", id));
+        return false;
+    }
+    if (value < info->min || value > info->max) {
+        fail(error, std::format("rule option '{}' = {} is outside {}..{}", id, value, info->min, info->max));
+        return false;
+    }
+    info->number(options) = static_cast<std::int32_t>(value);
+    return true;
+}
+
+bool parse_option(RuleOptions& options, std::string_view text, std::string* error) {
+    const auto eq = text.find('=');
+    const std::string_view id = text.substr(0, eq);
+    if (eq == std::string_view::npos) {
+        return set_option(options, id, true, error);
+    }
+    const std::string value = lower(text.substr(eq + 1));
+    const OptionInfo* info = find_option(id);
+    if (info != nullptr && info->is_switch()) {
+        if (value == "on" || value == "true" || value == "1") {
+            return set_option(options, id, true, error);
+        }
+        if (value == "off" || value == "false" || value == "0") {
+            return set_option(options, id, false, error);
+        }
+        fail(error, std::format("rule option '{}': '{}' is not on/off", id, text.substr(eq + 1)));
+        return false;
+    }
+    std::int64_t number = 0;
+    const auto [end, ec] = std::from_chars(value.data(), value.data() + value.size(), number);
+    if (info != nullptr && (ec != std::errc{} || end != value.data() + value.size())) {
+        fail(error, std::format("rule option '{}': '{}' is not a whole number", id, text.substr(eq + 1)));
+        return false;
+    }
+    return set_option_number(options, id, number, error);
+}
+
+std::vector<std::string> active_options(const RuleOptions& options) {
+    std::vector<std::string> out;
+    bool parent_on = false;
+    for (const OptionInfo& info : kCatalogue) {
+        if (info.is_switch()) {
+            parent_on = option_flag(options, info);
+            if (parent_on) {
+                out.emplace_back(info.id);
+            }
+        } else if (parent_on) {
+            out.push_back(std::format("{}={}", info.id, option_number(options, info)));
+        }
+    }
+    return out;
+}
+
+}  // namespace oa4::sim

@@ -130,7 +130,10 @@ void portal_arrival(Network& net, GameState& state, unsigned slot) {
     if ((v.flags & kFlagFreight) == 0) {
         const std::int16_t d = demand(net, state, v.cars[0].x, v.cars[0].y);
         const auto cap = static_cast<std::uint16_t>(net.tables.capacity(v.model));
-        auto p = static_cast<std::uint16_t>(d * static_cast<int>(net.city.size_class) * 2 + cap);
+        const int sum = d * static_cast<int>(net.city.size_class) * 2 + cap;
+        // Kept in 16 bits and compared unsigned: a negative sum gives a full train (quirk 18).
+        auto p = net.rules.fix.signed_demand ? static_cast<std::uint16_t>(std::max(sum, 0))
+                                             : static_cast<std::uint16_t>(sum);
         p = std::min({p, static_cast<std::uint16_t>(cap * n * 2), kMaxPassengers});
         v.load = static_cast<std::uint8_t>(p / 10);
     } else {
@@ -163,25 +166,31 @@ void freight_exchange(Network& net, GameState& state, unsigned slot, std::size_t
         vehicle_book_expense(net, state, slot, Category::trains, (2 * delta) / 4);
     } else if (v.load < old) {
         delta = old - v.load;
-        const auto a = static_cast<std::uint16_t>(net.tables.fare(v.model) * static_cast<unsigned>(delta));
-        const auto b = static_cast<std::uint16_t>(a * static_cast<unsigned>(f));
-        vehicle_book_income(net, state, slot, Category::trains, (b / 150) >> 2U);
+        std::uint32_t b = 0;
+        if (net.rules.fix.freight_income) {
+            b = static_cast<std::uint32_t>(net.tables.fare(v.model)) * static_cast<unsigned>(delta) *
+                static_cast<unsigned>(f);
+        } else {  // two 16-bit products (quirk 5)
+            const auto a = static_cast<std::uint16_t>(net.tables.fare(v.model) * static_cast<unsigned>(delta));
+            b = static_cast<std::uint16_t>(a * static_cast<unsigned>(f));
+        }
+        vehicle_book_income(net, state, slot, Category::trains, static_cast<std::int32_t>((b / 150) >> 2U));
     }
     if (delta != 0) {
-        net.stations.add_stat(st, kStatFreight, static_cast<std::uint32_t>(delta));
-        net.stations.add_stat(st, kStatGrowth, static_cast<std::uint32_t>(delta));
+        net.stations.add_stat(st, kStatFreight, static_cast<std::uint32_t>(delta), net.rules.fix.station_stat_cap);
+        net.stations.add_stat(st, kStatGrowth, static_cast<std::uint32_t>(delta), net.rules.fix.station_stat_cap);
         ++net.counters.freight_transfers;
     }
     // Every freight stop does stat(8) += 0: not a no-op once the value is >= 32,768 (4.6 creep).
-    net.stations.add_stat(st, kStatRevenue, 0);
+    net.stations.add_stat(st, kStatRevenue, 0, net.rules.fix.station_stat_cap);
 }
 
 void unload_passengers(Network& net, GameState& state, unsigned slot, std::size_t st, int f) {
     Vehicle& v = net.vehicles[slot];
     StopTable& tab = stop_table(net, slot);
     const std::int32_t load = v.load;
-    tab.add_stat(st, kStatGrowth, static_cast<std::uint32_t>(2 * load));
-    tab.add_stat(st, kStatPassengers, static_cast<std::uint32_t>(load));
+    tab.add_stat(st, kStatGrowth, static_cast<std::uint32_t>(2 * load), net.rules.fix.station_stat_cap);
+    tab.add_stat(st, kStatPassengers, static_cast<std::uint32_t>(load), net.rules.fix.station_stat_cap);
     const std::int32_t q = std::max(1, f / 4);
     const std::int32_t revenue = static_cast<std::int32_t>(net.tables.fare(v.model)) * q * load / 100;
     if (is_bus_slot(slot)) {
@@ -189,7 +198,10 @@ void unload_passengers(Network& net, GameState& state, unsigned slot, std::size_
     } else {
         vehicle_book_income(net, state, slot, Category::trains, revenue / 4);
     }
-    tab.add_stat(st, kStatRevenue, static_cast<std::uint16_t>(static_cast<std::uint32_t>(revenue) & 0xFFFFU));
+    // Trains add the undivided R (quirk 4).
+    const std::int32_t stat = net.rules.fix.station_revenue_stat && !is_bus_slot(slot) ? revenue / 4 : revenue;
+    tab.add_stat(st, kStatRevenue, static_cast<std::uint16_t>(static_cast<std::uint32_t>(stat) & 0xFFFFU),
+                 net.rules.fix.station_stat_cap);
     OA4_LOG_TRACE("transport", "slot {} unloads {} tens at stop {} (f {}): revenue {}", slot, load, st, f, revenue);
     v.load = 0;
 }
@@ -237,7 +249,7 @@ void station_stop(Network& net, GameState& state, unsigned slot, bool booked_run
         const int departure = static_cast<int>((pm * 12 + h) * 6);
         const int now = state.hour * 6 + state.sub_tick / 52;
         wait = now < departure ? departure - now : departure - now + kDayTurns;
-    } else if (h != 14) {
+    } else if (h != 14 && !net.rules.fix.schedule_12_13) {
         // 12/13 (quirk 2): the original uses a stale stack word - the head's slope sub-step (0 on flat track), or 231
         // when this very move booked the running cost. Tested for trains only; buses use the same rule here.
         wait = booked_running_cost ? 231 : v.cars[0].level >> 4U;
@@ -297,7 +309,13 @@ void board_passengers(Network& net, GameState& state, unsigned slot) {
     // D is the u16 of the demand; buses halve it with a logical shift (4390:022f), so a negative demand stays large.
     auto d = static_cast<std::uint16_t>(demand(net, state, v.cars[0].x, v.cars[0].y));
     if (is_bus_slot(slot)) {
-        d = static_cast<std::uint16_t>(d >> 1U);
+        if (net.rules.fix.signed_demand) {
+            d = static_cast<std::uint16_t>(std::max(static_cast<std::int16_t>(d) / 2, 0));
+        } else {
+            d = static_cast<std::uint16_t>(d >> 1U);
+        }
+    } else if (net.rules.fix.signed_demand && static_cast<std::int16_t>(d) < 0) {
+        d = 0;
     }
     const unsigned last = tab.byte(st, kStopLastHour);
     unsigned f = 12;
@@ -309,8 +327,10 @@ void board_passengers(Network& net, GameState& state, unsigned slot) {
     const auto cap = static_cast<std::uint16_t>(net.tables.capacity(v.model) * v.n() * 2);
     p = std::min({p, cap, kMaxPassengers});
     v.load = static_cast<std::uint8_t>(p / 10);
-    vehicle_book_expense(net, state, slot, Category::trains, (2 * (v.load / 10)) / 4);
-    tab.add_stat(st, kStatPassengers, v.load);
+    // Category 0 also for buses (quirk 5).
+    const Category cat = net.rules.fix.boarding_cost_category && is_bus_slot(slot) ? Category::buses : Category::trains;
+    vehicle_book_expense(net, state, slot, cat, (2 * (v.load / 10)) / 4);
+    tab.add_stat(st, kStatPassengers, v.load, net.rules.fix.station_stat_cap);
     ++net.counters.boardings;
     OA4_LOG_TRACE("transport", "slot {} boards at stop {}: demand {} f {} -> load {}", slot, st, d, f, v.load);
 }
@@ -495,10 +515,10 @@ Position head_position(const Vehicle& v) {
     return {.x = v.cars[0].x, .y = v.cars[0].y, .level = v.cars[0].level, .d = v.dirs[0] & 7};
 }
 
-int vehicle_at(const Network& net, int x, int y, int level) {
+int vehicle_at(const Network& net, int x, int y, int level, unsigned skip_slot) {
     for (unsigned s = 0; s < kSlots; ++s) {
         const Vehicle& v = net.vehicles[s];
-        if (!v.on_map()) {
+        if (!v.on_map() || s == skip_slot) {
             continue;
         }
         for (unsigned j = 0; j < v.n(); ++j) {
@@ -591,7 +611,8 @@ int follow(const Network& net, unsigned slot, Position& p, FollowMode mode) {
         if (is_bus_slot(slot) && t1 >= 0x88 && t1 <= 0x8B) {
             return kBlocked;
         }
-        const int other = vehicle_at(net, c.x, c.y, level);
+        const int other =
+            net.rules.fix.no_self_block ? vehicle_at(net, c.x, c.y, level, slot) : vehicle_at(net, c.x, c.y, level);
         if (other >= 0) {
             const bool self_blocked = v.state == static_cast<std::uint8_t>(VehicleState::blocked);
             const bool other_blocked =
@@ -630,7 +651,8 @@ int train_station_at(const Network& net, const Car& car) {
             y = c.y;
             // Quirk 1: shift of j % 4 instead of 2 (j % 4), and no `& 3`: the unmasked byte is compared with 0 and 3.
             const auto ju = static_cast<unsigned>(j);
-            const unsigned field = static_cast<unsigned>(as.byte(s, kStationTrack + ju / 4)) >> (ju % 4);
+            const unsigned byte = as.byte(s, kStationTrack + ju / 4);
+            const unsigned field = net.rules.fix.station_track_field ? (byte >> (2 * (ju % 4))) & 3U : byte >> (ju % 4);
             if (field == 0) {
                 break;
             }
@@ -677,7 +699,7 @@ void reverse(Network& net, unsigned slot) {
         d = static_cast<std::uint8_t>((d + 4U) & 7U);
     }
     v.flags = static_cast<std::uint8_t>(v.flags ^ kFlagReversed);
-    update_sprite_codes(net, slot, true);
+    update_sprite_codes(net, slot, !net.rules.fix.reversal_sprites);
     ++net.counters.reversals;
 }
 

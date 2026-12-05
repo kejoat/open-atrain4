@@ -186,7 +186,7 @@ Result run(const LoanTake& c, const Target& t, bool free) {
     GameState& s = *t.state;
     const std::int32_t speaker = banker(s, c.amount);
     const Money before = Money::of(s);
-    const bank::LoanOutcome o = bank::take_loan(s, c.amount, static_cast<unsigned>(c.term));
+    const bank::LoanOutcome o = bank::take_loan(s, c.amount, static_cast<unsigned>(c.term), *t.rules);
     switch (o.result) {
         case bank::LoanResult::amount_zero:
             return refuse(Reason::amount_zero, speaker, 0x59);
