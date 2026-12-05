@@ -355,6 +355,9 @@ looks for an existing entry with the same sprite list, else takes a free one (co
 increments/decrements the counts and resets an entry to `0xFF` (first 12 levels) when its count drops to 0.
 *(data: recomputed counts equal DC exactly in 8 of 12 maps; Göteborg, Como and Vancouver differ by a few counts in up
 to 3 entries.)* A remake can recompute DC from MB/MR but must write the stored values to stay byte-compatible.
+The 512 rows (511 usable, row 0 is the void row) are a hard limit of the format: a cell type has 9 bits (MB + MR bit
+12); MR bit 13 would index past `DB` into `DC` (buffers back to back, section 1). The remake's optional way past it
+is section 13.
 
 ## 9. MA.DAT: building growth per cell *(code, data)*
 
@@ -422,6 +425,30 @@ loader treats both identically except for steps 4 and 6 of section 2.6.
 - Loading original saves: apply 4.4 (six bytes not restored, clock to the next full hour, UI resets) only in vanilla
   mode if bit-exact behaviour after a load is wanted; derived data (city blocks, DC if desired) is recomputed.
 - The state the original does not save (section 10, `DS:1B0A`, the RNG state `DS:60B8`) belongs in the sidecar.
+
+## 13. Remake-only catalogue extension (M9.16, unlimited catalogue)
+
+*Remake format, not the original's; layout decided by Claude 2026-12-05, pending owner review (map-editor.md E7 notes).* With the rule option `tweak.unlimited_catalogue` (off by default; map-editor.md
+E7) the cell catalogue may grow beyond 511 stacks. A map or save that **needs** more is written as follows
+(`src/save/catalogue_ext.hpp`); a map whose stacks fit 511 rows is compacted into them first and written as plain
+original files, so the option alone never changes a byte:
+
+- **MB, MR, DB, DC, AV keep their sizes.** MB + MR bit 12 hold bits 0–8 of the cell type, MR bit 13 stays clear,
+  `DB.DAT` holds rows 0–511, `DC.DAT` the recount of those rows and of DR (the counts of an extended map are derived
+  data: recounted on load and on save; E7's "keep matching stored counts" does not apply).
+- **OPENA4.JSON** gets `"remake_only": true` and the object `"catalogue"`: `format` (1), `rows` (DB rows incl. the
+  512 of DB.DAT), `scenario` (the real AV word 0), `db` (the rows 512…rows−1 as 32 hex digits each, level 0 first)
+  and `mx` (128 strings of 256 hex digits: per cell of row y, x = 0…127, the cell type >> 9). Cell type = MB + (MR
+  bit 12 << 8) + (mx << 9); every type must be below `rows`.
+- **AV.DAT word 0 (scenario number) is written as 0.** The original's slot list (2.5) then shows the slot as empty and
+  refuses to load it, instead of reading the cells' low 9 bits as wrong stacks. The remake restores the number from
+  the sidecar when it reads the set (and shows the slot as used in its own lists).
+- **Refusals:** the remake in vanilla mode refuses such a set with a message naming the option (a save carries the
+  option in its `options`, so it loads with it); the editor's MAPnn and scenario-save exports, mod packages and the
+  DOSBox copy refuse it; the validator reports `R-UNLIMITED-CATALOGUE` (info in the editor, an error for a folder).
+  `openA4-cli sim run` reads only the original's format and refuses it too.
+- The 2142:135e "catalogue nearly full" refusals of the building and station tools are off while the option is on.
+  DR (track entries, 1,023) keeps its limit.
 
 ## Open questions
 

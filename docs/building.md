@@ -233,7 +233,12 @@ graphics (terrain diamonds only, no game data), which is what the smoke test and
   subsidiary entry), a material pile (1–4 units on sprite 0x01 / 0x0B) or a subsidiary table entry to add or remove.
   Every paint goes through the game's setter rules (`1f6e:00aa`: equal rows are shared, DC stays equal to the
   recount); when the catalogue is full the edit is refused and the status line names the counts
-  (`511 of 511 stacks in use`). The remake-only "unlimited catalogue" option is M9.16.
+  (`511 of 511 stacks in use`). **Unlimited catalogue** (M9.16, check box in the panel, off by default): more than
+  511 stacks. A map that uses more is saved in a remake-only format (extension in `OPENA4.JSON`,
+  [`spec/formats/saves.md`](spec/formats/saves.md) 13): the original game lists it as an empty slot, the MAPnn,
+  scenario-save, package and DOSBox exports refuse it, and the game loads it only with the rule option
+  `tweak.unlimited_catalogue`. Back at 511 stacks or fewer, saving (or switching the option off, one undo step)
+  compacts the catalogue and the map is an original-format map again.
 - **Tower tool** (M9.6; `src/editor/tower.*`, `src/editor_ui/src/tools/tower_tool.cpp`): the left button places an
   office tower (sprites 0x96–0xA1 and 0xA7 at the cell's ground level; 0xA2–0xA6 have extra cells and stay with the
   building tool), the right button removes it. The panel sets the storeys built and the target (1–8, built never above
