@@ -1,4 +1,6 @@
 # CI for OpenA4 (work package M0.2). Local equivalents: docs/building.md ("Continuous integration").
+# The release packages (ADR 0018) are built only on manual runs (workflow_dispatch) and kept as short-lived CI
+# artifacts: never attached to a release or published anywhere (ADR 0013: no public packages before 1.0).
 name: CI
 
 on:
@@ -169,3 +171,123 @@ jobs:
             local/cache/vcpkg-binary-linux
             local/cache/vcpkg-downloads
           key: vcpkg-${{ runner.os }}-macos-clang-debug-${{ hashFiles('vcpkg.json', 'cmake/vcpkg-ports/**') }}
+
+  package-windows:
+    name: package (Windows installer, artifact only)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    env:
+      INNO_URL: https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe
+      INNO_SHA256: 8A5A6711C3766A6E5FB74F280BA0E3551E719CE94538D901FDBD1F8F9920B3F0
+    steps:
+      - uses: actions/checkout@v7
+      - name: Restore vcpkg caches
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            local/cache/vcpkg-binary
+            local/cache/vcpkg-downloads
+          key: vcpkg-${{ runner.os }}-windows-release-${{ hashFiles('vcpkg.json', 'cmake/vcpkg-ports/**') }}
+          restore-keys: |
+            vcpkg-${{ runner.os }}-windows-release-
+            vcpkg-${{ runner.os }}-windows-debug-
+      - name: Install Inno Setup (pinned, hash-checked)
+        shell: pwsh
+        run: |
+          $setup = Join-Path $env:RUNNER_TEMP 'innosetup.exe'
+          Invoke-WebRequest -UseBasicParsing $env:INNO_URL -OutFile $setup
+          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash
+          if ($hash -ne $env:INNO_SHA256) { throw "Inno Setup hash mismatch: $hash" }
+          $dir = Join-Path $env:RUNNER_TEMP 'innosetup'
+          $p = Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER','/PORTABLE=1',"/DIR=`"$dir`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Inno Setup install failed: $($p.ExitCode)" }
+          "OPENA4_ISCC=$(Join-Path $dir 'ISCC.exe')" >> $env:GITHUB_ENV
+      - name: Build (windows-release)
+        shell: pwsh
+        run: |
+          ./build.ps1 configure -Preset windows-release
+          ./build.ps1 build -Preset windows-release
+      - name: Build the installer
+        shell: pwsh
+        run: ./packaging/windows/build-installer.ps1 -BuildDir local/build/windows-release -OutDir local/package/windows -Verbose
+      - name: Smoke test (silent per-user install, --version, uninstall)
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem local/package/windows -Filter 'OpenA4-*-setup-x64.exe' | Select-Object -First 1
+          $dir = Join-Path $env:RUNNER_TEMP 'OpenA4'
+          $p = Start-Process $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/CURRENTUSER',"/DIR=`"$dir`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "setup failed: $($p.ExitCode)" }
+          $v = (& (Join-Path $dir 'openA4.exe') --version | Out-String).Trim()
+          Write-Host "installed: $v"
+          if (-not (Test-Path (Join-Path $dir 'docs/THIRD_PARTY_NOTICES.md'))) { throw 'notices missing' }
+          $u = Start-Process (Join-Path $dir 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES' -Wait -PassThru
+          if ($u.ExitCode -ne 0) { throw "uninstall failed: $($u.ExitCode)" }
+      - name: Upload the installer (CI artifact, not published)
+        uses: actions/upload-artifact@v7
+        with:
+          name: openA4-windows-installer
+          path: local/package/windows/OpenA4-*-setup-x64.exe
+          retention-days: 7
+          if-no-files-found: error
+      - name: Save vcpkg caches
+        if: always() && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            local/cache/vcpkg-binary
+            local/cache/vcpkg-downloads
+          key: vcpkg-${{ runner.os }}-windows-release-${{ hashFiles('vcpkg.json', 'cmake/vcpkg-ports/**') }}
+
+  package-linux:
+    name: package (Linux AppImage, artifact only)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build cmake pkg-config autoconf automake libtool             autoconf-archive curl zip unzip tar file desktop-file-utils
+          sudo apt-get install -y --no-install-recommends libx11-dev libxext-dev libxcursor-dev libxi-dev             libxfixes-dev libxrandr-dev libxrender-dev libxtst-dev libwayland-dev libxkbcommon-dev libegl-dev libgl-dev             libudev-dev
+          sudo apt-get install -y --no-install-recommends libltdl-dev libtool-bin gettext autopoint gperf bison flex             python3-venv
+      - name: Restore vcpkg caches
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            local/cache/vcpkg-binary-linux
+            local/cache/vcpkg-downloads
+          key: vcpkg-${{ runner.os }}-linux-gcc-release-${{ hashFiles('vcpkg.json', 'cmake/vcpkg-ports/**') }}
+          restore-keys: |
+            vcpkg-${{ runner.os }}-linux-gcc-release-
+            vcpkg-${{ runner.os }}-linux-gcc-debug-
+      - name: Build (linux-gcc-release)
+        run: |
+          ./build.sh configure linux-gcc-release
+          ./build.sh build linux-gcc-release
+      - name: Build the AppImage
+        run: bash packaging/linux/build-appimage.sh local/build/linux-gcc-release local/package/linux
+      - name: Smoke test (--version, first start without data)
+        run: |
+          app="$(ls local/package/linux/OpenA4-*-x86_64.AppImage)"
+          chmod +x "$app"
+          APPIMAGE_EXTRACT_AND_RUN=1 "$app" --version
+          APPIMAGE_EXTRACT_AND_RUN=1 "$app" --headless --frames 5 --user-dir "$RUNNER_TEMP/oa4-user"
+          grep -q "first-run import screen" "$RUNNER_TEMP/oa4-user/logs/openA4.log"
+          APPIMAGE_EXTRACT_AND_RUN=1 "$app" --cli --help
+      - name: Upload the AppImage (CI artifact, not published)
+        uses: actions/upload-artifact@v7
+        with:
+          name: openA4-linux-appimage
+          path: local/package/linux/OpenA4-*-x86_64.AppImage
+          retention-days: 7
+          if-no-files-found: error
+      - name: Save vcpkg caches
+        if: always() && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            local/cache/vcpkg-binary-linux
+            local/cache/vcpkg-downloads
+          key: vcpkg-${{ runner.os }}-linux-gcc-release-${{ hashFiles('vcpkg.json', 'cmake/vcpkg-ports/**') }}
