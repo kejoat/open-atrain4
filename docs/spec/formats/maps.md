@@ -286,8 +286,8 @@ capped by D, else 1), *p13* (1 if the raw lowest corner level < 3).
    (minus 1), y as the view. A cell that sticks out left/right keeps only its visible 8-pixel columns; a cell cut at
    the top or bottom loses rows of the surface first (top) or of the wall first (bottom). (An extra overlay rectangle
    `DS:0xDDB8`/`0xDDBA`/`0xDE66`/`0xDE68` can split the clip into two; 0 in the normal view.)
-7. Drawing one half (`2f1f:0002`): a "season" flag = `DS:0x0EE2`, forced to 1 once a colour 0x67 occurs in this
-   cell. Colour 7 means 0x78. Surface (if height ≥ 1 and colour ≠ 0): the 32 × 32 mask number s is copied and its
+7. Drawing one half (`2f1f:0002`): a flag = `DS:0x0EE2` (the Mesh option, 0 or 4 from `DIP.DAT`, see below),
+   forced to 1 once a colour 0x67 occurs in this cell. Colour 7 means 0x78. Surface (if height ≥ 1 and colour ≠ 0): the 32 × 32 mask number s is copied and its
    pixel values replaced – value 1 → colour, value 2 → colour, except colour 1 (value 2 → 0x1E if the flag ≠ 0 else 0x1F,
    value 1 → 0x1F), colour 0x67 (2 → 0x6B, 1 → 0x67), and other colours with flag 1 or 4 (value 2 → 0x77); the left
    half uses mask columns 0–15 at x, the right half columns 16–31 at x + 16; rows 0..w−1 at the half's top y. Wall

@@ -354,3 +354,22 @@ address,name,comment
 5051:0ede,superline_build_cell,image 0x413EE; see docs/spec/transport.md
 5051:0d38,superline_survey,image 0x41248; see docs/spec/transport.md
 5051:1250,superline_train_create,image 0x41760; see docs/spec/transport.md
+1e19:0004,move_index_step,movement index step 1..99
+1e19:0094,move_index_draw,movement index draw
+1e19:0104,map_scroll,step by event code then clamp and redraw
+1e19:0248,map_camera_clamp,camera limits of one window
+3df6:0096,right_panel_stage,stage buttons and per-stage hit patch and panel redraw
+3df6:0594,satellite_draw,satellite map all rows
+3df6:05a6,satellite_draw_rows,satellite map rows y0..y1
+3df6:09c0,satellite_draw_group,4 cells to 8 pixels
+3df6:0fa0,satellite_cell_colour,satellite colour rule
+3df6:1092,satellite_marker_draw,XOR view rectangle
+3df6:13c4,right_panel_handler,pad and stage and grid and hover rubber bands
+3df6:1a6a,satellite_click,hover rectangle and click
+3df6:1d02,satellite_bar_click,satellite bar click
+3df6:1e36,satellite_hover_begin,sets the rubber-band clip
+3df6:1ef0,view_bounds_update,view rectangles and overlay rectangle then clamp
+1177:0844,map_window_buttons,events 0x96-0x9C
+1177:0ea6,rotated_view_draw,one 180 degree picture
+1177:2650,level_window,deepest level cut view
+1177:2f66,follow_vehicle,centre window on a vehicle
