@@ -27,7 +27,7 @@ constexpr Severity kWarn = Severity::warning;
 constexpr Severity kInfo = Severity::info;
 
 // id, tier, severity, spec, summary, oddity, needs_tables
-constexpr std::array<RuleInfo, 35> kRules{{
+constexpr std::array<RuleInfo, 36> kRules{{
     {"F-FOLDER-FILES", F, kErr, "map-editor.md 4.10; saves.md 1",
      "all 13 files (16 for a save) are present with exactly their sizes", false, false},
     {"F-TERRAIN-SPREAD", F, kErr, "map-editor.md 4.1; maps.md Terrain",
@@ -109,6 +109,10 @@ constexpr std::array<RuleInfo, 35> kRules{{
     {"F-AV-SCENARIO", F, kErr, "map-editor.md 4.9; saves.md 11", "scenario number 1..10 (0 marks an unused slot)",
      false, false},
     {"F-AV-NAME", F, kErr, "map-editor.md 4.9; saves.md 4.2", "map name without control characters", false, false},
+    {"F-AV-ZOOM", F, kErr, "map-editor.md 4.9; saves.md 4.2; maps.md \"Camera limits\"",
+     "zoom of both map windows (AV 0x0054, 0x0056) is 1 or 2 (0 stops the original with R6003 divide by 0 at the "
+     "first map draw)",
+     false, false},
     {"F-AV-CHECK", F, kWarn, "map-editor.md 4.9; saves.md 4.5",
      "check value equals the original's formula (never read by the game; Paris is off by 10)", true, false},
     {"B-TOWER-GROWTH", B, kWarn, "map-editor.md 4.4; saves.md 9",
@@ -617,6 +621,8 @@ void check_subsidiaries(const sim::city::Subsidiaries& s, Collector& c) {
     }
 }
 
+constexpr std::size_t kAvZoom = 0x0054;  // DS:0x0ECA + 2w, the divisor of map_camera_clamp 1e19:0248
+
 void check_scenario(const Document& doc, Collector& c) {
     const save::AvImage& av = doc.av();
     const unsigned scenario = av.scenario();
@@ -628,6 +634,13 @@ void check_scenario(const Document& doc, Collector& c) {
         if (ch != 0 && (ch < 0x20 || ch == 0x7F)) {
             c.add("F-AV-NAME", -1, -1, std::format("control character 0x{:02x} at name position {}", ch, i));
             break;
+        }
+    }
+    for (std::size_t w = 0; w < 2; ++w) {
+        const std::size_t off = kAvZoom + 2 * w;
+        const unsigned zoom = av.raw[off] | (av.raw[off + 1] << 8U);
+        if (zoom < 1 || zoom > 2) {
+            c.add("F-AV-ZOOM", -1, -1, std::format("zoom of map window {} is {} (1 or 2)", w, zoom));
         }
     }
     const auto stored =

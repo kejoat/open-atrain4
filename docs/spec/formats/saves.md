@@ -165,7 +165,7 @@ found, meaning not yet.
 | `0x0048` | w | — | random 0…19 written on save; not read |
 | `0x004A` | w | — | random 0…99; not read |
 | `0x0050` | w | — | random 0…1999; not read |
-| `0x0054`–`0x005A` | w ×4 | `DS:0ECA/CC/CE/D0` | zoom of windows 0/1, then two open per-window words |
+| `0x0054`–`0x005A` | w ×4 | `DS:0ECA/CC/CE/D0` | zoom of windows 0/1 (1 or 2; **0 stops the game** with "R6003 integer divide by 0" at the first map draw: `map_camera_clamp` `1e19:025e` divides 32 by it; *verified in DOSBox 2026-12-05*, M9.13), then two open per-window words |
 | `0x005C`, `0x005E` | w | `DS:0ED4/D6` | deepest visible level of windows 0/1 |
 | `0x0060` | w | `6a1a:A278` | round-robin cell index of the hourly map scan |
 | `0x0062` | w | `5c31:0326` | open |

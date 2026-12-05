@@ -393,10 +393,18 @@ TEST_CASE("F-SUBSIDIARY-TABLE", "[editor][validator]") {
     CHECK(count(fx.validate(), "F-SUBSIDIARY-TABLE") == 1);
 }
 
-TEST_CASE("AV rules: F-AV-SCENARIO, F-AV-NAME, F-AV-CHECK", "[editor][validator]") {
+TEST_CASE("AV rules: F-AV-SCENARIO, F-AV-NAME, F-AV-ZOOM, F-AV-CHECK", "[editor][validator]") {
     const Fixture fx("av");
     const auto good = fx.validate();
-    CHECK(count(good, "F-AV-SCENARIO") + count(good, "F-AV-NAME") + count(good, "F-AV-CHECK") == 0);
+    CHECK(count(good, "F-AV-SCENARIO") + count(good, "F-AV-NAME") + count(good, "F-AV-ZOOM") +
+              count(good, "F-AV-CHECK") ==
+          0);
+    fx.patch(SaveFile::av, 0x56, {0, 0});  // window 1 zoom 0: the original divides by it
+    CHECK(count(fx.validate(), "F-AV-ZOOM") == 1);
+    fx.patch(SaveFile::av, 0x56, {3, 0});
+    CHECK(count(fx.validate(), "F-AV-ZOOM") == 1);
+    fx.patch(SaveFile::av, 0x56, {2, 0});
+    CHECK(count(fx.validate(), "F-AV-ZOOM") == 0);
     fx.patch(SaveFile::av, 0, {0, 0});
     CHECK(count(fx.validate(), "F-AV-SCENARIO") == 1);
     fx.patch(SaveFile::av, 0, {11, 0});
