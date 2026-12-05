@@ -13,7 +13,7 @@ openA4_add_module(app
 
 find_package(imgui CONFIG REQUIRED)
 add_executable(openA4 main.cpp)
-target_link_libraries(openA4 PRIVATE oa4::app oa4::platform imgui::imgui)
+target_link_libraries(openA4 PRIVATE oa4::app oa4::editor_ui oa4::platform imgui::imgui)
 openA4_configure_target(openA4)
 
 if(OPENA4_BUILD_TESTS)
@@ -24,6 +24,12 @@ if(OPENA4_BUILD_TESTS)
              COMMAND ${CMAKE_COMMAND} "-DAPP=$<TARGET_FILE:openA4>" "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/smoke"
                      -P "${PROJECT_SOURCE_DIR}/tests/app/smoke.cmake")
     set_tests_properties(app.smoke-headless PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:" TIMEOUT 300
+        ENVIRONMENT "LSAN_OPTIONS=suppressions=${PROJECT_SOURCE_DIR}/tests/viewer/lsan.supp:print_suppressions=0")
+    # Map editor (M9.3) on synthetic data: runs everywhere, CI included.
+    add_test(NAME app.editor-smoke-headless
+             COMMAND ${CMAKE_COMMAND} "-DAPP=$<TARGET_FILE:openA4>"
+                     "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/editor-smoke" -P "${PROJECT_SOURCE_DIR}/tests/app/editor_smoke.cmake")
+    set_tests_properties(app.editor-smoke-headless PROPERTIES TIMEOUT 120
         ENVIRONMENT "LSAN_OPTIONS=suppressions=${PROJECT_SOURCE_DIR}/tests/viewer/lsan.supp:print_suppressions=0")
     set_property(DIRECTORY "${PROJECT_SOURCE_DIR}" APPEND PROPERTY TEST_INCLUDE_FILES
                  "${CMAKE_CURRENT_BINARY_DIR}/CTestTestfile.cmake")

@@ -1,0 +1,267 @@
+// Map editor shell (M9.3) without a window: texts, shortcuts, brush and overlay geometry, strokes as undo steps,
+// picking through the shell, the read-only state of original maps (E8) and the map picture staying pixel-identical
+// to the game's renderer with every overlay switched on (also through a full ImGui frame in a bare context).
+#include <imgui.h>
+
+#include <algorithm>
+#include <catch2/catch_test_macros.hpp>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+#include "oa4/editor/autosave.hpp"
+#include "oa4/editor_ui/preview.hpp"
+#include "oa4/editor_ui/shell.hpp"
+#include "oa4/editor_ui/texts.hpp"
+#include "oa4/editor_ui/tools.hpp"
+#include "oa4/editor_ui/view.hpp"
+#include "oa4/save/sidecar.hpp"
+
+using namespace oa4;
+using editor_ui::Action;
+using editor_ui::Chord;
+using render::Point;
+
+namespace {
+
+namespace fs = std::filesystem;
+
+const editor_ui::PreviewSet& preview() {
+    static const editor_ui::PreviewSet set = editor_ui::make_preview_set();
+    return set;
+}
+
+editor_ui::EditorResources resources() {
+    editor_ui::EditorResources r;
+    r.graphics = &preview().graphics;
+    r.view_tables = preview().tables;
+    r.palette = preview().palette;
+    r.preview = true;
+    return r;
+}
+
+fs::path temp_dir(const std::string& name) {
+    const fs::path dir = fs::temp_directory_path() / "oa4-editor-ui-test" / name;
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    return dir;
+}
+
+std::size_t index(Point c) {
+    return static_cast<std::size_t>(c.y) * 128 + static_cast<std::size_t>(c.x);
+}
+
+// The picture the game's renderer draws for the shell's document and view, without the shell.
+render::Framebuffer8 reference_picture(editor_ui::EditorShell& shell) {
+    render::MapRenderer renderer(preview().graphics, preview().tables);
+    render::Framebuffer8 fb(shell.framebuffer().size());
+    renderer.draw(fb, editor_ui::map_data(*shell.document()), shell.view().viewport(), shell.view_state());
+    return fb;
+}
+
+bool same_pixels(const render::Framebuffer8& a, const render::Framebuffer8& b) {
+    return a.size() == b.size() && std::ranges::equal(a.pixels(), b.pixels());
+}
+
+}  // namespace
+
+TEST_CASE("editor texts exist in German and English", "[editor_ui]") {
+    for (std::size_t i = 0; i < static_cast<std::size_t>(editor_ui::Str::count_); ++i) {
+        const auto id = static_cast<editor_ui::Str>(i);
+        INFO("text " << i);
+        CHECK(std::string{editor_ui::tr(id, editor_ui::Lang::de)}.size() > 1);
+        CHECK(std::string{editor_ui::tr(id, editor_ui::Lang::en)}.size() > 1);
+    }
+    CHECK(std::string{editor_ui::tr(editor_ui::Str::app_title, editor_ui::Lang::de)} == "Karteneditor");
+}
+
+TEST_CASE("editor shortcuts: undo/redo, files, tool keys, view keys", "[editor_ui]") {
+    const auto action = [](Chord c) { return editor_ui::shortcut(c).value_or(editor_ui::Shortcut{}).action; };
+    CHECK(action({.key = 'Z', .ctrl = true}) == Action::undo);
+    CHECK(action({.key = 'Y', .ctrl = true}) == Action::redo);
+    CHECK(action({.key = 'Z', .ctrl = true, .shift = true}) == Action::redo);
+    CHECK(action({.key = 'S', .ctrl = true}) == Action::save);
+    CHECK(action({.key = 'S', .ctrl = true, .shift = true}) == Action::save_as);
+    CHECK(action({.key = 'O', .ctrl = true}) == Action::open);
+    CHECK(action({.key = 'N', .ctrl = true}) == Action::new_blank);
+    CHECK(action({.key = Chord::f2}) == Action::toggle_overlays);
+    CHECK(action({.key = Chord::f5}) == Action::toggle_half_size);
+    CHECK(action({.key = Chord::f6}) == Action::toggle_rotated);
+    CHECK(action({.key = Chord::f8}) == Action::cut_down);
+    CHECK(action({.key = Chord::page_up}) == Action::level_up);
+    CHECK(action({.key = Chord::escape}) == Action::cancel);
+    CHECK_FALSE(editor_ui::shortcut({.key = 'Z', .alt = true}));
+    const auto h = editor_ui::shortcut({.key = 'H'});
+    REQUIRE(h);
+    CHECK(h->action == Action::select_tool);
+    CHECK(h->tool == editor_ui::Tool::height);
+    CHECK(editor_ui::shortcut({.key = 'S'})->tool == editor_ui::Tool::select);
+    CHECK_FALSE(editor_ui::shortcut({.key = 'R'}));  // rail tool: later package
+    // Every tool key is unique.
+    for (const auto& a : editor_ui::tools()) {
+        CHECK(std::ranges::count_if(editor_ui::tools(), [&](const auto& b) { return b.key == a.key; }) == 1);
+    }
+}
+
+TEST_CASE("brush cells and overlay shapes", "[editor_ui]") {
+    CHECK(editor_ui::brush_cells({10, 10}, 1) == std::vector<Point>{{10, 10}});
+    CHECK(editor_ui::brush_cells({10, 10}, 3).size() == 9);
+    CHECK(editor_ui::brush_cells({0, 0}, 3).size() == 4);  // clipped at the map corner
+    CHECK(editor_ui::brush_cells({10, 10}, 20).size() == 81);
+
+    const std::vector<std::uint8_t> mh(world::kMapCells, 12);
+    const auto view = render::make_viewport({.cell_x = 8, .cell_y = 0}, {32, 16, 448, 432});
+    editor_ui::OverlayOptions o;
+    const std::vector<Point> markers{{20, 30}, {21, 31}};
+    editor_ui::OverlayInput in{.cursor = Point{10, 46}, .brush = 3, .show_brush = true, .markers = markers};
+    auto shapes = editor_ui::build_overlays(view, mh, o, in);
+    CHECK(shapes.size() == 2 + 9 + 1);
+    CHECK(shapes.back().kind == editor_ui::OverlayKind::cursor);
+    CHECK(shapes.back().diamond == render::cell_diamond(view, mh, {10, 46}));
+    o.grid = true;
+    const render::CellRange r = render::redraw_cells(view);
+    const auto cells = static_cast<std::size_t>(std::min(r.x1, 127) - std::max(r.x0, 0)) *
+                       static_cast<std::size_t>(std::min(r.y1, 127) - std::max(r.y0, 0));
+    CHECK(editor_ui::build_overlays(view, mh, o, in).size() == cells + 12);
+    o.enabled = false;
+    CHECK(editor_ui::build_overlays(view, mh, o, in).empty());
+}
+
+TEST_CASE("a height stroke is one undo step; picking follows the raised cells", "[editor_ui]") {
+    const auto res = resources();
+    editor_ui::EditorShell shell(res, {.autosave = false});
+    shell.new_blank(2);
+    shell.set_canvas({640, 480});
+    shell.view().set_camera({.cell_x = 8, .cell_y = 0});
+    shell.set_brush(3);
+    const auto& mh = shell.document()->map().mh;
+    const std::uint8_t before = mh[index({10, 46})];
+
+    shell.begin_stroke("raise height");
+    shell.stroke_height({10, 46}, 4);
+    shell.stroke_height({10, 46}, 4);  // the same cells again: changed once per stroke
+    shell.stroke_height({11, 46}, 4);
+    shell.end_stroke();
+    CHECK(shell.document()->history().cursor() == 1);
+    CHECK(mh[index({10, 46})] == before + 4);
+    CHECK(mh[index({12, 47})] == before + 4);  // reached by the second brush position
+
+    // The raised cell is picked where it is drawn.
+    const render::Diamond d = render::cell_diamond(shell.view().viewport(), mh, {10, 46});
+    const Point centre{d.corner[0].x, (d.corner[1].y + d.corner[2].y) / 2};
+    CHECK(render::pick_cell(shell.view().viewport(), mh, centre)->cell == Point{10, 46});
+
+    CHECK(shell.undo());
+    CHECK(mh[index({10, 46})] == before);
+    CHECK(shell.redo());
+    CHECK(mh[index({10, 46})] == before + 4);
+    // A single click without an open stroke is its own step.
+    shell.set_brush(1);
+    shell.stroke_height({30, 30}, -4);
+    CHECK(shell.document()->history().cursor() == 2);
+}
+
+TEST_CASE("the map picture is pixel-identical to the game's renderer with overlays on", "[editor_ui]") {
+    const auto res = resources();
+    editor_ui::EditorShell shell(res, {.autosave = false});
+    shell.new_blank(1);
+    shell.set_canvas({640, 480});
+    shell.set_brush(5);
+    shell.stroke_height({14, 40}, 8);
+    shell.stroke_height({20, 50}, -8);
+    shell.overlays() = {.enabled = true, .cursor = true, .brush = true, .grid = true, .markers = true};
+    shell.set_markers({{.cell = {15, 41}, .text = "test"}});
+    shell.set_tool(editor_ui::Tool::height);
+    shell.set_cursor(Point{14, 40});
+
+    for (const bool rotated : {false, true}) {
+        for (const int zoom : {1, 2}) {
+            shell.view().set_rotated(rotated);
+            shell.view().set_zoom(zoom);
+            shell.view().set_deepest_level(zoom == 2 ? 15 : 3);
+            shell.render_map();
+            INFO("rotated " << rotated << " zoom " << zoom);
+            CHECK(!shell.overlay_shapes().empty());
+            CHECK(same_pixels(shell.framebuffer(), reference_picture(shell)));
+        }
+    }
+
+    // Through a whole ImGui frame (panels, overlays on the draw list) in a bare context without a backend.
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.DisplaySize = ImVec2(640.0F, 480.0F);
+    io.DeltaTime = 1.0F / 60.0F;
+    io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+    io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+    const render::Presentation where{.logical = {640, 480}, .dest = {0, 0, 640, 480}, .scale = 1, .smooth = false};
+    for (int frame = 0; frame < 3; ++frame) {
+        ImGui::NewFrame();
+        shell.frame(where);
+        ImGui::Render();
+    }
+    CHECK(ImGui::GetDrawData()->TotalVtxCount > 0);
+    ImGui::DestroyContext();
+    CHECK(shell.view().area().w < 640);  // the map area is the central dock node, panels around it
+    CHECK(same_pixels(shell.framebuffer(), reference_picture(shell)));
+}
+
+TEST_CASE("original maps open read-only and are saved with Save as only (E8)", "[editor_ui]") {
+    const fs::path dir = temp_dir("readonly");
+    const auto res = resources();
+    editor_ui::EditorShell shell(res, {.user_root = dir / "user", .autosave = false});
+    shell.new_blank(3);
+    CHECK_FALSE(shell.read_only());
+    CHECK_FALSE(shell.save());  // a new map has no folder yet: Save as
+    REQUIRE(shell.save_as(dir / "MAP03"));
+    // Without its editor provenance the folder looks like an original map.
+    fs::remove(dir / "MAP03" / std::string{save::kSidecarFileName});
+    CHECK(editor_ui::is_original_folder(dir / "MAP03"));
+    REQUIRE(shell.open(dir / "MAP03"));
+    CHECK(shell.read_only());
+    shell.stroke_height({40, 40}, 4);  // editing is allowed ...
+    CHECK_FALSE(shell.save());         // ... saving in place is not
+    CHECK_FALSE(shell.save_as(dir / "MAP03"));
+    CHECK(shell.document()->dirty());
+    const fs::path copy = shell.default_save_folder();
+    CHECK(copy.parent_path() == editor::editor_dirs(dir / "user").maps);
+    REQUIRE(shell.save_as(copy));
+    CHECK_FALSE(shell.read_only());
+    CHECK_FALSE(editor_ui::is_original_folder(copy));
+    CHECK(shell.save());
+    // An existing folder the editor did not write is never overwritten.
+    editor_ui::EditorShell other(res, {.autosave = false});
+    other.new_blank(1);
+    CHECK_FALSE(other.save_as(dir / "MAP03"));
+    // A cleared copy starts a new document without a folder.
+    REQUIRE(shell.new_cleared_copy());
+    CHECK(shell.folder().empty());
+    CHECK(shell.document()->provenance().derived_from_original());
+    fs::remove_all(dir);
+}
+
+TEST_CASE("shell shortcuts change the view and the working level", "[editor_ui]") {
+    const auto res = resources();
+    editor_ui::EditorShell shell(res, {.autosave = false});
+    shell.new_blank(1);
+    shell.apply({.action = Action::toggle_half_size});
+    CHECK(shell.view().zoom() == 2);
+    shell.apply({.action = Action::toggle_rotated});
+    CHECK(shell.view().rotated());
+    shell.apply({.action = Action::cut_down});
+    CHECK(shell.view().deepest_level() == 14);
+    CHECK_FALSE(shell.working_level());
+    shell.apply({.action = Action::level_down});
+    CHECK(shell.working_level() == 15);
+    shell.apply({.action = Action::level_up});
+    CHECK_FALSE(shell.working_level());
+    shell.apply({.action = Action::select_tool, .tool = editor_ui::Tool::height});
+    CHECK(shell.tool() == editor_ui::Tool::height);
+    shell.apply({.action = Action::select_tool, .tool = editor_ui::Tool::rail});  // not available yet
+    CHECK(shell.tool() == editor_ui::Tool::height);
+    shell.apply({.action = Action::toggle_overlays});
+    CHECK_FALSE(shell.overlays().enabled);
+    CHECK(shell.overlay_shapes().empty());
+    const auto info = shell.crash_info();
+    CHECK(std::ranges::any_of(info, [](const auto& kv) { return kv.first == "editor.tool"; }));
+}

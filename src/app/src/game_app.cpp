@@ -995,6 +995,10 @@ ModalWindow GameApp::extras_window(render::Point at) {
     }
     w.buttons.push_back({.id = 1005, .rect = {232, 164, 136, 20}, .label = t(Text::rule_options)});
     w.buttons.push_back({.id = 1006, .rect = {144, 224, 96, 22}, .label = t(Text::ok)});
+    if (screen_ == Screen::title) {
+        // Map editor entry (M9.3, owner decision E1): only on the title screen, no game is running there.
+        w.buttons.push_back({.id = 1007, .rect = {16, 224, 112, 22}, .label = t(Text::map_editor)});
+    }
     const std::array<std::string, 5> labels{t(Text::classic_canvas), t(Text::smooth_scrolling), t(Text::edge_scrolling),
                                             t(Text::mouse_wheel), t(Text::drag_scrolling)};
     const std::string hint = t(Text::extras_hint);
@@ -1026,6 +1030,11 @@ ModalWindow GameApp::extras_window(render::Point at) {
                 // The page opens when this window has closed (the handler cannot replace its own window).
                 pending_ = Pending::rules_from_extras;
                 rules_extras_at_ = at;
+                return WindowAction::close;
+            case 1007:
+                OA4_LOG_INFO("app", "map editor requested from the title menu");
+                editor_requested_ = true;
+                quit_ = true;
                 return WindowAction::close;
             default:
                 return WindowAction::close;

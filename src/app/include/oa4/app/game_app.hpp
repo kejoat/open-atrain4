@@ -121,6 +121,9 @@ public:
 
     [[nodiscard]] PaletteChoice palette() const;
     [[nodiscard]] bool quit_requested() const noexcept { return quit_; }
+    // The title screen's Extras window asked for the map editor (quit_requested() is set too; the executable starts
+    // the editor in the same window).
+    [[nodiscard]] bool editor_requested() const noexcept { return editor_requested_; }
     [[nodiscard]] Screen screen() const noexcept { return screen_; }
     [[nodiscard]] GameSession* session() noexcept { return session_.get(); }
     [[nodiscard]] const Settings& settings() const noexcept { return settings_; }
@@ -213,6 +216,7 @@ private:
     Screen screen_ = Screen::title;
     bool started_ = false;
     bool quit_ = false;
+    bool editor_requested_ = false;
     bool full_redraw_ = false;
     bool map_dirty_ = false;
     bool return_to_title_ = false;

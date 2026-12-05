@@ -1,0 +1,197 @@
+#pragma once
+// The map editor shell (docs/design/map-editor.md 8, roadmap M9.3): Dear ImGui panels docked around the game's map
+// view (ADR 0015) - tool palette, inspector, catalogue, validation, history - with picking, overlays, shortcuts and
+// the file operations (new blank / cleared copy, open, save, save as). Original maps open read-only (E8): changes
+// are saved with "Save as" only. The editable state is an editor::Document; every change is a command in a
+// transaction (one undo step per stroke).
+//
+//   EditorShell shell(resources, config);
+//   shell.open("C:/.../MAP03");
+//   each frame: window.begin_ui_frame(); shell.frame(presentation); to_rgba32(shell.framebuffer(), ...); present
+#include <array>
+#include <chrono>
+#include <cstdint>
+#include <filesystem>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "oa4/editor/autosave.hpp"
+#include "oa4/editor/document.hpp"
+#include "oa4/editor_ui/texts.hpp"
+#include "oa4/editor_ui/tools.hpp"
+#include "oa4/editor_ui/view.hpp"
+#include "oa4/formats/palette.hpp"
+#include "oa4/render/map_view.hpp"
+#include "oa4/render/scaling.hpp"
+#include "oa4/world/game_tables.hpp"
+
+namespace oa4::editor_ui {
+
+// A map the open dialog offers (the player's MAP01..MAP10).
+struct KnownMap {
+    std::string name;  // UTF-8 for the list
+    std::filesystem::path folder;
+};
+
+// What the editor draws with: the game's map graphics and tables, or the built-in preview set (preview.hpp).
+struct EditorResources {
+    const render::MapGraphics* graphics = nullptr;  // must outlive the shell
+    world::GameTables view_tables{};
+    editor::Tables tables{};
+    formats::Palette palette{};
+    std::vector<KnownMap> maps{};
+    bool preview = false;  // made-up graphics (no game data)
+};
+
+struct EditorConfig {
+    std::filesystem::path user_root;  // per-user data folder (editor/maps, editor/autosave); empty = no autosave
+    Lang lang = Lang::de;
+    bool autosave = true;
+};
+
+// A validation message with its cell (filled by the validator, M9.10).
+struct Marker {
+    render::Point cell{};
+    std::string text;  // UTF-8
+};
+
+// True when `folder` is a map/save folder without an editor provenance (an original map, E5/E8): it is opened
+// read-only and never written.
+[[nodiscard]] bool is_original_folder(const std::filesystem::path& folder);
+
+class EditorShell {
+public:
+    EditorShell(const EditorResources& resources, EditorConfig config);
+    EditorShell(const EditorShell&) = delete;
+    EditorShell& operator=(const EditorShell&) = delete;
+    EditorShell(EditorShell&&) = delete;
+    EditorShell& operator=(EditorShell&&) = delete;
+    ~EditorShell();
+
+    // --- files (menus, command line, tests); failures are logged and shown in the status line ---
+    void new_blank(unsigned profile = 1);
+    bool new_cleared_copy();
+    bool open(const std::filesystem::path& folder);
+    // Writes to `folder`. Refused for the folder of an original map and for an existing folder the editor did not
+    // write (the original stays vanilla, E8).
+    bool save_as(const std::filesystem::path& folder);
+    // Saves to the folder the document came from; read-only documents (originals, new maps) need save_as.
+    bool save();
+    [[nodiscard]] bool read_only() const noexcept { return read_only_; }
+    [[nodiscard]] const std::filesystem::path& folder() const noexcept { return folder_; }
+    [[nodiscard]] editor::Document* document() noexcept { return doc_.get(); }
+    // Default Save-as target for the current document: <user root>/editor/maps/<folder_name(name)>.
+    [[nodiscard]] std::filesystem::path default_save_folder() const;
+
+    // --- edits (the tools and tests use these) ---
+    // Raises (delta > 0) or lowers the corner point of every cell of the brush around `cell` by `delta` quarter
+    // levels inside the current stroke (or as one step when no stroke is open). Read-only documents allow edits too;
+    // only saving is restricted.
+    void begin_stroke(const char* label);
+    void stroke_height(render::Point cell, int delta);
+    void end_stroke();
+    bool undo();
+    bool redo();
+
+    // --- view ---
+    [[nodiscard]] MapView& view() noexcept { return view_; }
+    [[nodiscard]] OverlayOptions& overlays() noexcept { return overlays_; }
+    [[nodiscard]] render::MapViewState& view_state() noexcept { return view_state_; }
+    [[nodiscard]] Tool tool() const noexcept { return tool_; }
+    void set_tool(Tool tool);
+    [[nodiscard]] std::optional<std::int32_t> working_level() const noexcept { return working_level_; }
+    void set_working_level(std::optional<std::int32_t> level);
+    [[nodiscard]] std::int32_t brush() const noexcept { return brush_; }
+    void set_brush(std::int32_t size);
+    void set_language(Lang lang) noexcept { lang_ = lang; }
+    [[nodiscard]] Lang language() const noexcept { return lang_; }
+    void set_markers(std::vector<Marker> markers);
+    void apply(const Shortcut& s);
+
+    // Canvas size and the map area on it (the central dock area; the whole canvas before the first frame).
+    void set_canvas(render::Size size);
+    // Redraws the map picture when the document or the view changed. Called by frame().
+    void render_map();
+    [[nodiscard]] const render::Framebuffer8& framebuffer() const noexcept { return canvas_; }
+    // Overlay shapes of the current state (what frame() draws with the ImGui draw list).
+    [[nodiscard]] std::vector<OverlayShape> overlay_shapes() const;
+    // Cursor cell (set by the mouse in frame(); tests set it directly).
+    void set_cursor(std::optional<render::Point> cell) noexcept { cursor_ = cell; }
+    [[nodiscard]] std::optional<render::Point> cursor() const noexcept { return cursor_; }
+
+    // One frame of UI: call between Window::begin_ui_frame() and present(). `where` maps the canvas to window
+    // pixels (overlays and picking).
+    void frame(const render::Presentation& where);
+    [[nodiscard]] bool quit_requested() const noexcept { return quit_; }
+    void autosave_tick(std::chrono::steady_clock::time_point now);
+
+    [[nodiscard]] const std::string& status() const noexcept { return status_; }
+    // Lines for the crash report (design 3): tool, document provenance, the last journal entries.
+    [[nodiscard]] std::vector<std::pair<std::string, std::string>> crash_info() const;
+
+private:
+    void replace_document(std::unique_ptr<editor::Document> doc, std::filesystem::path folder, bool read_only);
+    void set_status(Str what, const std::string& detail = {});
+    [[nodiscard]] const char* t(Str id) const noexcept { return tr(id, lang_); }
+
+    // ImGui parts (shell.cpp).
+    void ui_dockspace();
+    void ui_menu();
+    void ui_tools();
+    void ui_inspector();
+    void ui_catalogue();
+    void ui_validation();
+    void ui_history();
+    void ui_dialogs();
+    void ui_map_input(const render::Presentation& where);
+    void ui_overlays(const render::Presentation& where);
+    void ui_shortcuts();
+    void request(Action action);  // with the "discard changes?" question where needed
+    void run_action(Action action);
+
+    const EditorResources& res_;
+    EditorConfig config_;
+    Lang lang_;
+    std::unique_ptr<render::MapRenderer> renderer_;
+    render::MapViewState view_state_{};
+    render::Framebuffer8 canvas_;
+    MapView view_;
+    OverlayOptions overlays_{};
+
+    std::unique_ptr<editor::Document> doc_;
+    std::optional<world::MapData> map_;
+    std::string drawn_hash_;
+    render::MapViewport drawn_view_{};
+    bool picture_dirty_ = true;
+    std::filesystem::path folder_;
+    bool read_only_ = false;
+    std::unique_ptr<editor::Autosaver> autosaver_;
+
+    Tool tool_ = Tool::select;
+    std::optional<std::int32_t> working_level_{};
+    std::int32_t brush_ = 1;
+    std::optional<render::Point> cursor_{};
+    std::optional<render::Point> selection_{};
+    std::vector<Marker> markers_{};
+    std::vector<render::Point> marker_cells_{};
+    std::vector<render::Point> stroke_cells_{};  // cells already changed in the current stroke
+    int stroke_delta_ = 0;
+    bool stroke_open_ = false;
+
+    // UI state.
+    std::uint32_t dock_id_ = 0;
+    bool layout_built_ = false;
+    bool reset_layout_ = false;
+    std::optional<Action> pending_;  // waits for "discard changes?"
+    bool open_dialog_ = false;
+    bool save_dialog_ = false;
+    std::array<char, 1024> path_buf_{};  // open dialog
+    std::array<char, 64> name_buf_{};    // save-as dialog
+    std::string status_;
+    bool quit_ = false;
+};
+
+}  // namespace oa4::editor_ui
