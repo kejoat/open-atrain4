@@ -208,7 +208,7 @@ has a win at cash ≥ 19 bn DM.
 - **Taxes** (image `0x4335…0x43CE`): income tax = max(short-term profit, 0) / 2 + 10; wealth tax = (AKTIVA − shares −
   vehicles − cash) / 20, i.e. 5 % of land + buildings + branches. In **April** (`0x30F04`) the amount due
   (VERBINDLICH − loans) is fixed into `[0x64CA]` (seg via `DS:[0x67B8]`); on **June 1st** (`0x30924`) it is
-  subtracted from cash; if it is larger than cash, `[0xFBC] = 0x10`, then reset to 0 (`0x0FBC` is the cash-milestone level, 0x10 is only a fallback marker; the real consequence is cash ≤ 0 = bankruptcy). Taxes are fixed on **1 April** and paid **1 June 09:00**.
+  subtracted from cash (only at sub-tick 0 of hour 9, `DS:0x0FB4` = 0; far routine `408a:0084`..`408a:011e`, only caller the hour-9 case of `sim_hourly` at `1177:185a`; it also calls `fiscal_month_column` and discards the result); if it is larger than cash, `[0xFBC] = 0x10`, then reset to 0 (`0x0FBC` is the cash-milestone level, 0x10 is only a fallback marker; the real consequence is cash ≤ 0 = bankruptcy). Taxes are fixed on **1 April** and paid **1 June 09:00** (**verified in the vanilla game 2026-12-05**: Berlin y1 due 408,395, cash dropped by it; a save from 1 June 08:00 reloaded **skips the payment**: due is cleared at 09:00 without a cash drop, mechanism unexplained since the due was still set right after the load). Also verified in game: share sale books 35 % of the value to `DS:0x1378`; a loan taken on 29 Feb is never repaid. **Test pitfall:** the installed `_.EXE` has `no-tax` (clears the due, no cash drop), so tax checks need the vanilla EXE (`a4patch.py status`; headless default).
 - **Tax formula verified by oracle** (2026-12-04, M1.4): the tax block (image 0x4335…, inside the far balance-sheet
   routine `1177:2a52` = image 0x41C2…0x4481) matches the formulas above on 10,000/10,000 random inputs incl. negative
   values (division truncates toward zero, i32 wrap-around). The balance sheet keeps columns: AKTIVA at
@@ -444,6 +444,7 @@ py -3 -I .\original\tools\a4trainer.py --port 8087 status   # Windows tools reac
   new game in one instance + loading a save in another, snaps and cash reads from both: 36 s in total. **6
   instances in parallel** ran fine (each ≈ 25 % of one core, 1.5 GB RAM for all); `stop` ends DOSBox with SIGTERM
   (clean shutdown) and then Xvfb. Background instances never stall (unlike a minimized Windows DOSBox).
+- Test tips (tax test 2026-12-05): the game runs several game hours per wall-clock second, so poke the date (`DS:0x0FAC`) only while a menu or dialog is open (that pauses the clock), start the poll script before the click that resumes; a poked month change shows Focus news covers that stall the clock until a click. Spiel sichern/laden: System menu (320,8), item (320,62)/(320,42), slot 1 at (400,100).
 - Pitfalls: WSLg mounts `/tmp/.X11-unix` read-only, so Xvfb only listens on its abstract socket (fine for Xlib and
   the tool); `DISPLAY`/`WAYLAND_DISPLAY`/`PULSE_SERVER` from WSLg are replaced for the child processes (SDL would
   otherwise open a WSLg window and use its PulseAudio). Call WSL with `--exec` (`wsl -d Ubuntu -- cmd` runs a shell
@@ -486,7 +487,8 @@ limit), output to `outbox\`. Pitfalls found while building it:
 - Right after DOSBox starts nothing has focus; the first keystroke can get lost (`snap.ps1` retries Ctrl+F5 once).
 - Screenshots come out at 1920×1440 (3× of 640×480); DOSBox writes them a few seconds after Ctrl+F5.
 - The sandbox shares the owner's `drive_c`, so it runs the **patched** `_.EXE` (Install.ps1's `bank-open` +
-  `no-tax`); `a4` prints the patch state. Unpatched runs: the headless tool (own copy per instance).
+  `no-tax`); `a4` prints the patch state. Unpatched runs: the headless tool (own copy per instance). **Pre-flight for every
+  verification run:** `a4patch.py status`; a tax test on the patched EXE looks like "due cleared, cash unchanged".
 
 ### Test configuration and snapshots (M1, verified 2026-12-04)
 

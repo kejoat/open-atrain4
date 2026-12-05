@@ -31,7 +31,7 @@ economy-index drift (section 10). All economy jobs run at **sub-tick 0** of an h
 | every tick | `vehicle_step` `4390:00e4` → `408a:0abc` / `408a:0b10` | fares, freight income and running costs per vehicle (section 4) |
 | 0:00 daily | `sim_daily` | day 1: monthly subsidiary income, monthly asset valuation; 1 April: fiscal year end (section 7); every day: roll day accounts, station upkeep, **balance sheet** `1177:2a52` (section 5) |
 | hourly from day 20 1:00 | `land_valuation_row` `1177:3758` | one map row per hour; after row 127 (day 25, 08:00) the land value is replaced (section 6) |
-| 09:00 daily | `tax_payment_9h` `408a:0084` | tax due cleared outside April–June; **1 June: tax paid** (section 8) |
+| 09:00 daily, sub-tick 0 | `tax_payment_9h` `408a:0084` | tax due cleared outside April–June; **1 June: tax paid** (section 8) |
 | 10:00, weekday 1 (Tuesday) | `2696:0602` | random stock-market event (M7) |
 | 10:00, 1 July | `finance_10h_dividends` `4178:02c2` | **dividends** (section 9.6) |
 | 11:00, day 24 | `finance_11h_interest_loans` `4178:039e` | **deposit interest** (section 9.5) |
@@ -100,7 +100,7 @@ period 1 on day 1, period 2 on 1 April *(code)*.
 | `0x15E0`, `0x15E4` | never written except load/clear; **not** part of the revenue total | — |
 | `0x15E8` | income: interest and dividends | `4178:02c2`, `4178:039e` |
 | `0x1374` | expense booked by construction at `2282:0cab` *(guess: public buildings / "Various")* | `2282:04d6` |
-| `0x1378` | expense: fees and commissions | stock trades `518d:1082`, `518d:12fc`; subsidiary trades `5388:1891`, `5388:1ad3` |
+| `0x1378` | expense: fees and commissions | stock trades `518d:1082`, `518d:12fc`; subsidiary trades `5388:1891`, `5388:1ad3` *(share sale books 35 % of the value here on top of the 1 % fee: verified in game 2026-12-05, Alitalia 4330 shares / 52,826 units: buy +528, sell +528 +18,489 = 7 × value / 20)* |
 | `0x137C` | expense: loan interest | `loan_take` `58ff:0788` |
 
 ### 3.3 Balance-sheet columns (fiscal month)
@@ -258,17 +258,32 @@ interest). Year 1000 (after year 999) ends the game (section 11).
 - Both are recomputed daily as an estimate (Report window). The **amount due is fixed on 1 April 0:00** from the
   closed year (section 7 step 4) and **paid on 1 June at 09:00** (`408a:0084`): if due > cash, `DS:0x0FBC` = 0x10;
   cash −= due (no clamping); due = 0. Every day at 09:00 in months other than April–June the due amount is set to 0.
-  *(verified: oracle 500/500 incl. dates around 1 June)*. Berlin start: due 408,395 units = 4,083,950 DM
-  *(verified: snapshot)*.
+  *(verified: oracle 500/500 incl. dates around 1 June; **verified in the running vanilla game 2026-12-05**: Berlin y1,
+  due 408,395 fixed on 1 April, cash −407,628 = −408,395 + normal income between 7:00 and 14:00 on 1 June)*. Berlin
+  start: due 408,395 units = 4,083,950 DM *(verified: snapshot)*.
+- Routine details *(static-read + oracle on the original bytes)*: `408a:0084` is a proper far routine (image 0x30924,
+  ends with RETF at `408a:011e`, just before `sim_daily` `408a:0120`; Ghidra has no function there because its **only
+  caller** is the far call at `1177:185a` in the hour-9 case of `sim_hourly` `1177:177e`). It acts **only at sub-tick 0**
+  of the hour (`DS:0x0FB4` = 0, otherwise it returns at once). On 1 June it also calls `fiscal_month_column`
+  (`1177:2a26`) but **discards the result** (dead call). No other code charges the tax (every reference to offset
+  0x64CA checked: April fix in `sim_daily`, Sales window, save/load, load tail).
+- **Test pitfall:** the installed `_.EXE` carries `bank-open` + `no-tax` (Install.ps1); with `no-tax` the due is
+  cleared at 09:00 but cash is not reduced (the sandbox run of 2026-12-05 looked like a missing payment for this
+  reason). Check `a4patch.py status`, or use the headless tool (vanilla `_.EXE` by default).
 - If cash is not enough, cash becomes ≤ 0 and `check_game_end` in the same tick declares bankruptcy (section 11).
   `0x0FBC` is **not** a game-over flag (README hypothesis corrected): it is the cash-milestone level, and 0x10 only
   makes the milestone machine fall back to level 4.
 - **Sales window** (`4e91:0542`): shows cash, DEBT = loans `0x13B4`, TAXES = tax due `6a1a:0x64CA` (0 if negative).
   So taxes appear from 1 April to 1 June only; the manual's "estimate on 1 March" does not match the code
   (manual-rules contradiction 1 resolved: April).
-- Loading a save outside April–May sets the due amount to 0 (`4917:000c` end: month < 4 or > 5 → 0). A save made on
-  1 June before 09:00 and loaded again therefore skips that year's tax *(code, quirk)*. A new game started in April
-  fixes the due amount from the freshly computed balance sheet.
+- Loading a save: the tail of `4917:000c` (`4917:05ca…0693`) sets the due amount to 0 outside April–May (month < 4 or
+  > 5; new game in April/May: due = VERBINDLICH[11] − loans) *(oracle on the tail with a saved due of 777,777)*.
+- **A save made on 1 June before 09:00 and loaded again skips that year's tax *(verified in the running vanilla game
+  2026-12-05, Berlin y1)***: saved on 1 June 08:00 with due 408,395, loaded; at 09:00 due went to 0 and cash did not
+  drop (only normal income). **Caveat:** in the game the due was still 408,395 right after the load (not 0 as the tail
+  analysis predicts) and was cleared without payment at 09:00, so the mechanism of the skip is not yet understood
+  (hypothesis: post-load sub-tick/first-tick state; the player-visible result is as stated). A poked date without a
+  load pays normally. A new game started in April fixes the due amount from the freshly computed balance sheet.
 
 ## 9. Bank
 
@@ -307,7 +322,7 @@ flag only. The stock exchange (`518d:0278`) uses the same two checks *(code)*.
    code (manual: monthly payment — contradiction, *code wins*).
 7. Redraw (`58ff:031c`): compacts the slot list (moves later slots up over empty ones) and recomputes `0x13B4`.
 
-### 9.4 Reminder and repayment (daily 11:00, `4178:039e`) *(verified: oracle 500/500)*
+### 9.4 Reminder and repayment (daily 11:00, `4178:039e`) *(verified: oracle 500/500; 29 February quirk verified in game 2026-12-05: loan taken on 29 Feb of a leap year shows "29 FEB J 005" as due date, the date skips 29.2. of the following year and the loan and cash stay untouched, sandbox with `bank-open` only)*
 
 For each non-empty slot: if today = due date − 14 days (`date_sub_14_days` `408a:000e`) → message 9 (portrait 0x21).
 If today = due date: if amount > cash, `DS:0x0FBC` = 0x11; cash −= amount (no clamping); loans `0x13B4` −= amount;
@@ -454,8 +469,9 @@ listed in [`../modding/rules.md`](../modding/rules.md).
 3. Bus-stop upkeep reads the size class from the station table (4).
 4. Vehicle valuation covers only slots 0…49 (6).
 5. Dividends: price below last Saturday's price gives the maximum rate 28 (9.6).
-6. Loans dated 29 February are never repaid (9.4).
-7. Tax due is zeroed when a game is loaded outside April–May (8).
+6. Loans dated 29 February are never repaid (9.4) *(verified in game 2026-12-05)*.
+7. Tax due is zeroed when a game is loaded outside April–May (8); a save from 1 June before 09:00 loses that year's
+   tax *(verified in game)*.
 8. Low-cash warning 0x36 unreachable (2).
 9. `0x0FBC` set to 0x10/0x11 only disturbs the milestone level (8, 11).
 
@@ -469,14 +485,20 @@ listed in [`../modding/rules.md`](../modding/rules.md).
 - Which news ids set `0x253F`/`0x2547`; initial economy index and phase per map.
 - DIP.DAT: exact music values; whether `0x0EE4` is Quick Menu and which value is "on".
 
-## 16. Requested in-game checks (DOSBox, Windows Sandbox)
+## 16. Requested in-game checks (DOSBox, headless tool or Windows Sandbox)
+
+0. **Pre-flight:** check the EXE patch state (`py -3 -I original\tools\a4patch.py status`). The installed `_.EXE`
+   carries `bank-open` + `no-tax`; **use the headless tool's vanilla default** (`headless.ps1 start --id N`, a copy of
+   `_.EXE.orig` per instance) or revert the patch the check depends on. Poke the date only while a menu/dialog pauses
+   the clock (the game runs several game hours per second); a poked month change shows news covers that need a click.
 
 1. Open the bank at a known economy index (read `DS:0x1C00` first) and compare the shown rate with
    clamp(index × 7 / 100, 6, 14).
 2. Take a 1-year loan: cash must rise by amount − amount/100 × rate; the due date one year ahead; the report's
    interest expense must jump by the full interest; at maturity (11:00) the full amount is subtracted.
 3. Run to day 24 11:00 and compare the interest with 0.1 % of the lowest 0:00 cash since the previous day 24.
-4. Run to 1 June 09:00 (without `no-tax`): cash −= `6a1a:0x64CA`; Sales window shows the tax only in April–May.
+4. Run to 1 June 09:00 (without `no-tax`): cash −= `6a1a:0x64CA`; Sales window shows the tax only in April–May
+   *(done 2026-12-05, vanilla headless: cash payment confirmed; reload of a 1 June 08:00 save skips it: confirmed)*.
 5. 1 April: annual report text variant vs. last year's profit; columns 0…10 cleared.
 6. Cash milestones: set cash to 100,000,001 units with the trainer and wait for the next full hour (message "1
    Milliarde"); set ≥ 1,900,000,000 → win sequence; set 0 → bankruptcy at the next full hour.
