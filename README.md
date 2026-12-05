@@ -30,3 +30,4 @@ engineering also `scripts\setup-re-tools.ps1` (Ghidra toolchain, see [`docs/tool
 Everything generated or installed lands in the git-ignored `local\` folder.
 
 Building the remake (work in progress): [`docs/building.md`](docs/building.md).
+Play the slice: `openA4 --data <your imported data folder or game folder>`.

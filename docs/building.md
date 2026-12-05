@@ -49,6 +49,45 @@ WSLg's PulseAudio server (SDL's PulseAudio/PipeWire backends load the system's `
 if neither is installed SDL falls back to ALSA). Without a working audio device the viewer logs a warning and runs
 silently. `--headless` needs no display at all.
 
+## Playing the game (vertical slice)
+
+`openA4` (`local/build/<preset>/src/app/`) is the game itself, on your own original data:
+
+```text
+openA4 --data <folder> [--user-dir <dir>] [--new-game <map> | --load <slot>] [--speed 0..80] [--fullscreen]
+```
+
+`--data` takes an imported data folder or your game folder (searched recursively for `A4.FMT`, the maps
+`MAP01`..`MAP10` and the **unpatched** German CD `_.EXE`; next to an a4patch-patched one, the backup `_.EXE.orig` is
+used). Missing files are named in an error window and in the log; nothing is ever written into the data folder.
+
+- **Title and System menu** like the original: Neues Spiel (the maps of the data folder), Spiel laden / Spiel sichern
+  (ten slots), Optionen (messages, 12/24-hour clock, day and night, menu language DE/EN), Spielinfo (not yet),
+  Spieltakt (speed 0..80), Pause Prog. (stops until a key or click), Beenden, and the remake's **Extras** entry below
+  the menu (ADR 0008: Classic 640×480, smooth/edge/wheel/drag scrolling; all off by default).
+- **Map screen**: frame, map view with the original's renderer (widescreen: the canvas follows the window, ADR 0007),
+  season/hour palette, clock. The simulation (economy + transport) runs at the pace of the game speed (speed 0 =
+  44 ticks/s, 40 = 88 ticks/s, 80 = 4,545 ticks/s, the pace of the original in the DOSBox reference setup) and
+  stands still while a menu, window or message is open. Messages with a known text (loan reminders, annual report,
+  broker news, bank answers) appear as the original's message box with portrait.
+- **Bottom bar**: Bank (opening hours and refusals, rate, limit, amount digit by digit, term, loans; economy.md 9) and
+  Bericht (balance sheet of the current fiscal month) work; Umsatz, Filialen, Wachstum, Börse and the left panels show
+  a "not implemented yet" note. The bank and report windows use a remake layout in the original's window style (the
+  spec does not say which `A4.FMT` records the original draws there).
+- Keys and mouse as in the original: right click = Esc, Alt-1..9 / Alt-S shortcuts, Right Shift + arrows scroll,
+  arrows move the cursor; F1 diagnostics overlay, F11 fullscreen.
+- **Player data** (ADR 0012): `%APPDATA%\OpenA4` (Linux `~/.local/share/OpenA4`) with `saves/SAV01..SAV10`
+  (complete original-format save folders + `OPENA4.JSON`), `openA4.json` (settings; the first defaults come from the
+  edition's `DIP.DAT`), `logs/openA4.log` and `crash/`. A file `portable.txt` next to the executable switches to
+  `<exe dir>/userdata`; `--user-dir` overrides both.
+- Logging and crash reports as everywhere (ADR 0003): `--log-level`, `--log-file`, `--crash-dir`.
+
+Smoke run without a display: `openA4 --headless --data <folder> --user-dir <tmp> --new-game 1 --speed 80 --frames 120
+--save-slot 1 --shot out.png` (headless frames advance the game by a fixed 1/60 s; `--press bank|report|system|...`
+clicks a button one frame before the end, for screenshots). The CTest `app.smoke-headless` runs this when
+`A4_TEST_DATA` points to a data folder and is skipped otherwise (CI has no game data); the screen flow itself is
+unit-tested on synthetic data (`tests/app`).
+
 ## Running the viewer
 
 `openA4-viewer` (`local/build/<preset>/src/viewer/`) is the asset browser (M2.8) and, without `--data`, a test pattern

@@ -1,0 +1,188 @@
+#include "oa4/app/user_data.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cstdlib>
+#include <format>
+#include <fstream>
+#include <iterator>
+#include <memory>
+
+#include "oa4/core/log.hpp"
+#include "oa4/save/json.hpp"
+
+namespace oa4::app {
+
+namespace fs = std::filesystem;
+
+namespace {
+
+// Environment variable, empty when unset (read once at start).
+std::string env(const char* name) {
+#ifdef _WIN32
+    char* value = nullptr;
+    std::size_t size = 0;
+    if (_dupenv_s(&value, &size, name) != 0 || value == nullptr) {
+        return {};
+    }
+    const std::unique_ptr<char, decltype(&std::free)> owner{value, &std::free};
+    return std::string{value};
+#else
+    const char* value = std::getenv(name);  // NOLINT(concurrency-mt-unsafe): read once at start
+    return value == nullptr ? std::string{} : std::string{value};
+#endif
+}
+
+}  // namespace
+
+fs::path UserDirs::slot_folder(unsigned slot) const {
+    return saves / std::format("SAV{:02}", slot);
+}
+
+UserDirs user_dirs_at(const fs::path& root, bool portable) {
+    return {
+        .root = root, .saves = root / "saves", .logs = root / "logs", .crash = root / "crash", .portable = portable};
+}
+
+UserDirs resolve_user_dirs(const fs::path& override_dir, const fs::path& exe_dir) {
+    if (!override_dir.empty()) {
+        return user_dirs_at(override_dir);
+    }
+    std::error_code ec;
+    if (!exe_dir.empty() && fs::exists(exe_dir / kPortableMarker, ec)) {
+        return user_dirs_at(exe_dir / "userdata", true);
+    }
+#ifdef _WIN32
+    if (const std::string appdata = env("APPDATA"); !appdata.empty()) {
+        return user_dirs_at(fs::path(appdata) / "OpenA4");
+    }
+#else
+    if (const std::string xdg = env("XDG_DATA_HOME"); !xdg.empty()) {
+        return user_dirs_at(fs::path(xdg) / "OpenA4");
+    }
+    if (const std::string home = env("HOME"); !home.empty()) {
+        return user_dirs_at(fs::path(home) / ".local" / "share" / "OpenA4");
+    }
+#endif
+    OA4_LOG_WARN("app", "no per-user data folder found in the environment; using {}", (exe_dir / "userdata").string());
+    return user_dirs_at(exe_dir / "userdata", true);
+}
+
+bool ensure_user_dirs(const UserDirs& dirs, std::string* error) {
+    for (const fs::path& p : {dirs.root, dirs.saves, dirs.logs, dirs.crash}) {
+        std::error_code ec;
+        fs::create_directories(p, ec);
+        if (ec) {
+            if (error != nullptr) {
+                *error = std::format("cannot create the folder {}: {}", p.string(), ec.message());
+            }
+            return false;
+        }
+    }
+    return true;
+}
+
+std::optional<DipOptions> read_dip_dat(const fs::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    std::array<unsigned char, 16> b{};
+    in.read(reinterpret_cast<char*>(b.data()), static_cast<std::streamsize>(b.size()));
+    if (!in || in.gcount() != static_cast<std::streamsize>(b.size())) {
+        OA4_LOG_INFO("app", "DIP.DAT not readable at {} (need 16 bytes); using the original's defaults", file.string());
+        return std::nullopt;
+    }
+    const auto word = [&](std::size_t at) { return static_cast<unsigned>(b[at] | (b[at + 1] << 8U)); };
+    DipOptions o;
+    o.messages = word(0x04) != 0;
+    o.hour12 = word(0x0C) == 12;
+    o.day_night = word(0x0E) != 0;
+    OA4_LOG_INFO("app", "DIP.DAT {}: messages {}, clock {} h, day/night {}", file.string(), o.messages,
+                 o.hour12 ? 12 : 24, o.day_night);
+    return o;
+}
+
+namespace {
+
+bool get_bool(const save::Json& obj, std::string_view key, bool fallback) {
+    const save::Json* v = obj.find(key);
+    return v != nullptr && v->kind() == save::Json::Kind::boolean ? v->as_bool(fallback) : fallback;
+}
+
+}  // namespace
+
+Settings load_settings(const fs::path& file, bool& found) {
+    Settings s;
+    found = false;
+    std::ifstream in(file, std::ios::binary);
+    if (!in) {
+        OA4_LOG_INFO("app", "no settings file at {}; using defaults", file.string());
+        return s;
+    }
+    const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    try {
+        const save::Json j = save::Json::parse(text);
+        if (!j.is_object()) {
+            OA4_LOG_WARN("app", "settings file {} is not a JSON object; using defaults", file.string());
+            return s;
+        }
+        found = true;
+        if (const save::Json* lang = j.find("language")) {
+            s.language = parse_language(lang->as_string());
+        }
+        s.messages = get_bool(j, "messages", s.messages);
+        s.hour12 = get_bool(j, "hour12", s.hour12);
+        s.day_night = get_bool(j, "day_night", s.day_night);
+        s.fullscreen = get_bool(j, "fullscreen", s.fullscreen);
+        if (const save::Json* speed = j.find("speed")) {
+            s.speed = static_cast<int>(std::clamp<std::int64_t>(speed->as_int(kDefaultSpeed), 0, kSpeedMax));
+        }
+        if (const save::Json* e = j.find("extras"); e != nullptr && e->is_object()) {
+            s.extras.classic_canvas = get_bool(*e, "classic_canvas", false);
+            s.extras.smooth_scrolling = get_bool(*e, "smooth_scrolling", false);
+            s.extras.edge_scrolling = get_bool(*e, "edge_scrolling", false);
+            s.extras.mouse_wheel = get_bool(*e, "mouse_wheel", false);
+            s.extras.drag_scrolling = get_bool(*e, "drag_scrolling", false);
+        }
+        OA4_LOG_INFO("app", "settings read from {}", file.string());
+    } catch (const std::exception& e) {
+        OA4_LOG_WARN("app", "settings file {} is malformed ({}); using defaults", file.string(), e.what());
+        s = Settings{};
+    }
+    return s;
+}
+
+bool save_settings(const fs::path& file, const Settings& s, std::string* error) {
+    save::Json j = save::Json::object();
+    if (s.language) {
+        j.set("language", save::Json::string(std::string{language_code(*s.language)}));
+    }
+    j.set("messages", save::Json::boolean(s.messages));
+    j.set("hour12", save::Json::boolean(s.hour12));
+    j.set("day_night", save::Json::boolean(s.day_night));
+    j.set("speed", save::Json::number(s.speed));
+    j.set("fullscreen", save::Json::boolean(s.fullscreen));
+    save::Json e = save::Json::object();
+    e.set("classic_canvas", save::Json::boolean(s.extras.classic_canvas));
+    e.set("smooth_scrolling", save::Json::boolean(s.extras.smooth_scrolling));
+    e.set("edge_scrolling", save::Json::boolean(s.extras.edge_scrolling));
+    e.set("mouse_wheel", save::Json::boolean(s.extras.mouse_wheel));
+    e.set("drag_scrolling", save::Json::boolean(s.extras.drag_scrolling));
+    j.set("extras", std::move(e));
+    std::error_code ec;
+    if (file.has_parent_path()) {
+        fs::create_directories(file.parent_path(), ec);
+    }
+    std::ofstream out(file, std::ios::binary | std::ios::trunc);
+    const std::string text = j.dump();
+    out.write(text.data(), static_cast<std::streamsize>(text.size()));
+    if (!out) {
+        if (error != nullptr) {
+            *error = std::format("cannot write the settings file {}", file.string());
+        }
+        OA4_LOG_ERROR("app", "cannot write the settings file {}", file.string());
+        return false;
+    }
+    OA4_LOG_INFO("app", "settings written to {}", file.string());
+    return true;
+}
+
+}  // namespace oa4::app

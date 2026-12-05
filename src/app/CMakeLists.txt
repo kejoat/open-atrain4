@@ -1,0 +1,29 @@
+# app: the game. The library (oa4::app) holds the screens, menus, windows, simulation loop and save slots without SDL,
+# so the state machine is unit-tested (tests/app); openA4 adds the platform layer (window, input, presentation).
+openA4_add_module(app
+    SOURCES
+        src/app_window.cpp
+        src/game_app.cpp
+        src/game_data.cpp
+        src/session.cpp
+        src/texts.cpp
+        src/user_data.cpp
+    DEPS oa4::core oa4::formats oa4::world oa4::sim oa4::save oa4::render oa4::ui oa4::viewer_data)
+
+find_package(imgui CONFIG REQUIRED)
+add_executable(openA4 main.cpp)
+target_link_libraries(openA4 PRIVATE oa4::app oa4::platform imgui::imgui)
+openA4_configure_target(openA4)
+
+if(OPENA4_BUILD_TESTS)
+    enable_testing()
+    # Headless smoke run on the player's own data: needs A4_TEST_DATA (a data folder); CI has no game data, so the
+    # test reports SKIPPED there.
+    add_test(NAME app.smoke-headless
+             COMMAND ${CMAKE_COMMAND} "-DAPP=$<TARGET_FILE:openA4>" "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/smoke"
+                     -P "${PROJECT_SOURCE_DIR}/tests/app/smoke.cmake")
+    set_tests_properties(app.smoke-headless PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:" TIMEOUT 300
+        ENVIRONMENT "LSAN_OPTIONS=suppressions=${PROJECT_SOURCE_DIR}/tests/viewer/lsan.supp:print_suppressions=0")
+    set_property(DIRECTORY "${PROJECT_SOURCE_DIR}" APPEND PROPERTY TEST_INCLUDE_FILES
+                 "${CMAKE_CURRENT_BINARY_DIR}/CTestTestfile.cmake")
+endif()

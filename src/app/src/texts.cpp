@@ -1,0 +1,173 @@
+#include "oa4/app/texts.hpp"
+
+#include <array>
+#include <cctype>
+#include <cstddef>
+
+namespace oa4::app {
+
+namespace {
+
+struct Entry {
+    std::string_view de;
+    std::string_view en;
+};
+
+// In the order of the Text enum (UTF-8; converted to the game's encoding on use).
+constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
+    {"EXTRAS", "EXTRAS"},
+    {"OPTIONEN", "OPTIONS"},
+    {"SPIELTAKT", "GAME SPEED"},
+    {"PAUSE", "PAUSE"},
+    {"TASTE ODER KLICK", "PRESS A KEY OR CLICK"},
+    {"SPIELINFO", "GAME INFO"},
+    {"NOCH NICHT UMGESETZT", "NOT IMPLEMENTED YET"},
+    {"OK", "OK"},
+    {"ENDE", "CLOSE"},
+    {"EIN", "ON"},
+    {"AUS", "OFF"},
+    {"MITTEILUNGEN", "MESSAGES"},
+    {"UHR", "CLOCK"},
+    {"24 STD.", "24 HOURS"},
+    {"12 STD.", "AM/PM"},
+    {"TAG UND NACHT", "DAY AND NIGHT"},
+    {"SPRACHE", "LANGUAGE"},
+    {"DEUTSCH", "ENGLISH"},
+    {"KLASSISCH 640X480", "CLASSIC 640X480"},
+    {"WEICHES SCROLLEN", "SMOOTH SCROLLING"},
+    {"RANDSCROLLEN", "EDGE SCROLLING"},
+    {"MAUSRAD", "MOUSE WHEEL"},
+    {"ZIEHEN (MITTL. TASTE)", "DRAG (MIDDLE BUTTON)"},
+    {"ALLES AUS = ORIGINAL", "ALL OFF = ORIGINAL"},
+    {"LANGSAM", "SLOW"},
+    {"SCHNELL", "FAST"},
+    {"UMSATZ", "SALES"},
+    {"BERICHT", "REPORT"},
+    {"FILIALEN", "SUBSIDIARIES"},
+    {"WACHSTUM", "GROWTH"},
+    {"BÖRSE", "STOCKS"},
+    {"BANK", "BANK"},
+    {"ZÜGE & BUSSE", "TRAINS & BUSES"},
+    {"BAUEN", "BUILD"},
+    {"PROJEKT", "PROJECT"},
+    {"ZINS", "RATE"},
+    {"KREDITRAHMEN", "CREDIT LIMIT"},
+    {"BETRAG", "AMOUNT"},
+    {"LAUFZEIT", "TERM"},
+    {"1 JAHR", "1 YEAR"},
+    {"JAHRE", "YEARS"},
+    {"ZINSEN", "INTEREST"},
+    {"KREDITE", "LOANS"},
+    {"FÄLLIG", "DUE"},
+    {"BILANZ", "BALANCE SHEET"},
+    {"KASSE", "CASH"},
+    {"GRUNDSTÜCKE", "LAND"},
+    {"GEBÄUDE", "BUILDINGS"},
+    {"FAHRZEUGE", "VEHICLES"},
+    {"AKTIEN", "SHARES"},
+    {"AKTIVA", "TOTAL ASSETS"},
+    {"EINKOMMENSTEUER", "INCOME TAX"},
+    {"VERMÖGENSTEUER", "WEALTH TAX"},
+    {"VERBINDLICHKEITEN", "LIABILITIES"},
+    {"STAMMKAPITAL", "SHARE CAPITAL"},
+    {"GEWINNVORTRAG", "RETAINED PROFIT"},
+    {"KAPITAL", "EQUITY"},
+    {"ERTRÄGE (GJ)", "REVENUE (YEAR)"},
+    {"AUFWAND (GJ)", "EXPENSES (YEAR)"},
+    {"ERGEBNIS (GJ)", "PROFIT (YEAR)"},
+    {"STEUERSCHULD", "TAX DUE"},
+    {"DIE BANK IST HEUTE GESCHLOSSEN.", "THE BANK IS CLOSED TODAY."},
+    {"SIE HABEN BEREITS FÜNF KREDITE.", "YOU ALREADY HAVE FIVE LOANS."},
+    {"GLÜCKWUNSCH! SIE HABEN DAS SPIEL GEWONNEN.", "CONGRATULATIONS! YOU HAVE WON THE GAME."},
+    {"DAS SPIEL IST VERLOREN.", "THE GAME IS LOST."},
+    {"DAS SPIEL KONNTE NICHT GELADEN WERDEN.", "THE GAME COULD NOT BE LOADED."},
+    {"DAS SPIEL KONNTE NICHT GESPEICHERT WERDEN.", "THE GAME COULD NOT BE SAVED."},
+    {"DIESER SPEICHERPLATZ IST LEER.", "THIS SLOT IS EMPTY."},
+}};
+
+}  // namespace
+
+std::string_view language_code(Language language) noexcept {
+    return language == Language::de ? "de" : "en";
+}
+
+std::optional<Language> parse_language(std::string_view code) noexcept {
+    if (code == "de") {
+        return Language::de;
+    }
+    if (code == "en") {
+        return Language::en;
+    }
+    return std::nullopt;
+}
+
+std::string text(Text id, Language language) {
+    const Entry& e = kTexts.at(static_cast<std::size_t>(id));
+    return to_game_text(language == Language::de ? e.de : e.en);
+}
+
+std::string to_game_text(std::string_view utf8) {
+    std::string out;
+    out.reserve(utf8.size());
+    for (std::size_t i = 0; i < utf8.size(); ++i) {
+        const auto c = static_cast<unsigned char>(utf8[i]);
+        if (c < 0x80) {
+            out.push_back(static_cast<char>(std::toupper(c)));
+            continue;
+        }
+        // Two-byte sequences of Latin-1 letters: C3 84/A4 Ae, C3 96/B6 Oe, C3 9C/BC Ue, C3 9F sharp s.
+        if (c == 0xC3 && i + 1 < utf8.size()) {
+            const auto d = static_cast<unsigned char>(utf8[++i]);
+            switch (d) {
+                case 0x84:
+                case 0xA4:
+                    out.push_back('f');
+                    break;
+                case 0x96:
+                case 0xB6:
+                    out.push_back('g');
+                    break;
+                case 0x9C:
+                case 0xBC:
+                    out.push_back('h');
+                    break;
+                case 0x9F:
+                    out += "SS";
+                    break;
+                default:
+                    out.push_back('?');
+                    break;
+            }
+            continue;
+        }
+        // Any other multi-byte character: skip its continuation bytes.
+        while (i + 1 < utf8.size() && (static_cast<unsigned char>(utf8[i + 1]) & 0xC0U) == 0x80U) {
+            ++i;
+        }
+        out.push_back('?');
+    }
+    return out;
+}
+
+std::string format_dm(std::int64_t dm, Language language) {
+    const char sep = language == Language::de ? '.' : ',';
+    const bool negative = dm < 0;
+    // Work on the magnitude as unsigned so INT64_MIN cannot overflow.
+    std::uint64_t v = negative ? 0U - static_cast<std::uint64_t>(dm) : static_cast<std::uint64_t>(dm);
+    std::string digits;
+    int n = 0;
+    do {
+        if (n > 0 && n % 3 == 0) {
+            digits.push_back(sep);
+        }
+        digits.push_back(static_cast<char>('0' + v % 10U));
+        v /= 10U;
+        ++n;
+    } while (v != 0U);
+    if (negative) {
+        digits.push_back('-');
+    }
+    return std::string(digits.rbegin(), digits.rend()) + " DM";
+}
+
+}  // namespace oa4::app

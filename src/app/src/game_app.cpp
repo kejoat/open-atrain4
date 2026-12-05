@@ -1,0 +1,1031 @@
+#include "oa4/app/game_app.hpp"
+
+#include <algorithm>
+#include <array>
+#include <exception>
+#include <format>
+#include <utility>
+
+#include "oa4/core/log.hpp"
+#include "oa4/render/map_palette.hpp"
+#include "oa4/sim/bank.hpp"
+#include "oa4/sim/game_state.hpp"
+
+namespace oa4::app {
+
+namespace {
+
+constexpr std::uint32_t kMaxTicksPerFrame = 2000;
+constexpr int kPollsPerFrame = 8;           // the UI poll consumes one key per call
+constexpr std::uint16_t kHoverInvert = 11;  // bars and panels: index inversion (ui.md 2.6 style 0)
+
+// Background ids of the remake windows (the original's ids stay below 2000).
+constexpr std::int32_t kNoteId = 2000;
+constexpr std::int32_t kBankId = 2001;
+constexpr std::int32_t kReportId = 2002;
+constexpr std::int32_t kOptionsId = 2003;
+constexpr std::int32_t kSpeedId = 2004;
+constexpr std::int32_t kExtrasId = 2005;
+constexpr std::int32_t kPauseId = 2006;
+
+// Bank window buttons (economy.md 9.2/9.3: 0x3E8..0x3EF, plus a close button of the remake).
+constexpr std::int32_t kBankTerm1 = 1000;
+constexpr std::int32_t kBankLeft = 1003;
+constexpr std::int32_t kBankRight = 1004;
+constexpr std::int32_t kBankUp = 1005;
+constexpr std::int32_t kBankDown = 1006;
+constexpr std::int32_t kBankOk = 1007;
+constexpr std::int32_t kBankClose = 1008;
+constexpr int kBankDigits = 9;
+
+constexpr std::int32_t pow10(int n) noexcept {
+    std::int32_t v = 1;
+    for (int i = 0; i < n; ++i) {
+        v *= 10;
+    }
+    return v;
+}
+
+std::int64_t dm(std::int32_t units) noexcept {
+    return static_cast<std::int64_t>(units) * 10;
+}
+
+}  // namespace
+
+GameApp::GameApp(AppResources resources, AppConfig config, Settings settings)
+    : res_(resources), config_(std::move(config)), settings_(settings) {
+    reset_flow();
+    apply_scroll_options();
+}
+
+GameApp::~GameApp() = default;
+
+Language GameApp::language() const noexcept {
+    return settings_.language.value_or(config_.edition_language);
+}
+
+void GameApp::reset_flow() {
+    flow_ = ui::TitleFlow{};
+    flow_.on_item = [this](ui::TitleFlow&, ui::Desktop&, std::uint16_t c) { on_menu_item(c); };
+    flow_.list_rows = [this](std::uint16_t item) { return list_rows(item); };
+    flow_.extras_label = t(Text::extras);
+    flow_.has_game = screen_ == Screen::map && session_ != nullptr;
+}
+
+bool GameApp::wants_classic_canvas() const noexcept {
+    return screen_ == Screen::title || settings_.extras.classic_canvas;
+}
+
+ui::InputRouter& GameApp::input() {
+    return desk_ ? desk_->input() : idle_input_;
+}
+
+bool GameApp::modal_open() const noexcept {
+    return flow_.active() || windows_.is_open() || !messages_.empty();
+}
+
+std::string_view GameApp::window_name() const noexcept {
+    return windows_.window() != nullptr ? std::string_view{windows_.window()->name} : std::string_view{};
+}
+
+void GameApp::set_canvas(render::Size size) {
+    size.w = std::max(size.w, ui::kClassicScreen.w);
+    size.h = std::max(size.h, ui::kClassicScreen.h);
+    if (desk_ && canvas_.size() == size) {
+        return;
+    }
+    OA4_LOG_INFO("app", "canvas {}x{} ({})", size.w, size.h, screen_ == Screen::title ? "title" : "map screen");
+    const render::Point cursor = desk_ ? desk_->input().position() : render::Point{420, 300};
+    canvas_.resize(size);
+    desk_ = std::make_unique<ui::Desktop>(canvas_, res_.ui, res_.cursor);
+    // The original's mouse range is x 1..638, y 1..462 (ui.md 4.1); larger canvases keep the same margins.
+    desk_->input().set_range({1, 1, size.w - 2, size.h - 18});
+    desk_->input().set_position(cursor);
+    // Saved backgrounds belong to the old canvas: menus and windows are dropped, the screen is drawn again.
+    windows_ = WindowHost{};
+    reset_flow();
+    if (!started_ || screen_ == Screen::title) {
+        started_ = true;
+        enter_title_screen();
+    } else {
+        full_redraw_ = true;
+    }
+}
+
+// --- title ------------------------------------------------------------------------------------------------------
+
+void GameApp::enter_title_screen() {
+    OA4_LOG_INFO("app", "title screen");
+    screen_ = Screen::title;
+    if (!desk_) {
+        return;
+    }
+    windows_ = WindowHost{};
+    reset_flow();
+    canvas_.fill(0);
+    flow_.start(*desk_);
+}
+
+std::vector<std::string> GameApp::list_rows(std::uint16_t item) const {
+    std::vector<std::string> rows(ui::system_menu::list_rows);
+    if (item == ui::system_menu::new_game) {
+        for (std::size_t i = 0; i < rows.size() && i < config_.maps.size(); ++i) {
+            const MapEntry& m = config_.maps[i];
+            rows[i] = " " + (m.name.empty() ? std::format("MAP{:02}", m.scenario) : m.name);
+        }
+        return rows;
+    }
+    for (unsigned slot = 1; slot <= kSaveSlots; ++slot) {
+        const SlotInfo info = read_slot_info(config_.dirs.slot_folder(slot));
+        if (!info.used) {
+            continue;
+        }
+        // Manual 7.4: "MAPn Y 001 MON DD hh:mm".
+        const std::string month =
+            info.month >= 1 && info.month <= 12 ? res_.clock_names.month[info.month - 1U] : std::string{"???"};
+        rows[slot - 1] =
+            std::format("MAP{} Y {:03} {} {:02} {:02}:00", info.scenario, info.year, month, info.day, info.hour);
+    }
+    return rows;
+}
+
+void GameApp::on_menu_item(std::uint16_t c) {
+    namespace sm = ui::system_menu;
+    if (const std::uint16_t item = flow_.list_item(); item != 0) {
+        if (c == sm::list_drive) {
+            OA4_LOG_INFO("app", "drive box clicked: the remake reads maps from the data folder and saves to {}",
+                         config_.dirs.saves.string());
+            return;
+        }
+        if (c < sm::list_first_row || c >= sm::list_first_row + sm::list_rows) {
+            return;
+        }
+        const std::size_t row = c - sm::list_first_row;
+        if (item == sm::new_game) {
+            if (row < config_.maps.size()) {
+                static_cast<void>(new_game(row));
+            }
+        } else if (item == sm::load_game) {
+            static_cast<void>(load_slot(static_cast<unsigned>(row + 1)));
+        } else if (item == sm::save_game) {
+            static_cast<void>(save_slot(static_cast<unsigned>(row + 1)));
+        }
+        return;
+    }
+    const render::Point at = ui::system_menu_subwindow_position(c);
+    const auto open_from_menu = [&](ModalWindow w) {
+        flow_.close(*desk_);
+        menu_return_ = screen_ == Screen::title;
+        open_window(std::move(w));
+    };
+    switch (c) {
+        case sm::options:
+            open_from_menu(options_window(at));
+            break;
+        case sm::speed:
+            open_from_menu(speed_window(at));
+            break;
+        case sm::extras:
+            open_from_menu(extras_window(at));
+            break;
+        case sm::pause_program:
+            flow_.close(*desk_);
+            menu_return_ = false;
+            open_pause(at);
+            break;
+        case sm::info:
+            flow_.close(*desk_);
+            menu_return_ = false;
+            open_note(Text::info);
+            break;
+        default:
+            OA4_LOG_DEBUG("app", "menu event {:#x} ignored", c);
+            break;
+    }
+}
+
+// --- commands ---------------------------------------------------------------------------------------------------
+
+bool GameApp::new_game(std::size_t map_index) {
+    if (map_index >= config_.maps.size()) {
+        OA4_LOG_ERROR("app", "new game: map index {} outside 0..{}", map_index, config_.maps.size());
+        return false;
+    }
+    const MapEntry& m = config_.maps[map_index];
+    std::unique_ptr<GameSession> s;
+    try {
+        s = GameSession::new_game(m.folder, m.scenario, res_.tables);
+    } catch (const std::exception& e) {
+        OA4_LOG_ERROR("app", "new game on map {:02} '{}' failed: {}", m.scenario, m.name, e.what());
+        notify(Text::load_failed);
+        return false;
+    }
+    if (desk_ && flow_.active()) {
+        flow_.close(*desk_);
+    }
+    session_ = std::move(s);
+    enter_map_screen();
+    return true;
+}
+
+bool GameApp::load_slot(unsigned slot) {
+    const std::filesystem::path folder = config_.dirs.slot_folder(slot);
+    if (!read_slot_info(folder).used) {
+        OA4_LOG_INFO("app", "load: slot {} ({}) is empty", slot, folder.string());
+        notify(Text::slot_empty);
+        return false;
+    }
+    std::unique_ptr<GameSession> s;
+    try {
+        s = GameSession::load(folder, res_.tables);
+    } catch (const std::exception& e) {
+        OA4_LOG_ERROR("app", "loading slot {} failed: {}", slot, e.what());
+        notify(Text::load_failed);
+        return false;
+    }
+    if (desk_ && flow_.active()) {
+        flow_.close(*desk_);
+    }
+    session_ = std::move(s);
+    enter_map_screen();
+    return true;
+}
+
+bool GameApp::save_slot(unsigned slot) {
+    if (!session_ || slot < 1 || slot > kSaveSlots) {
+        OA4_LOG_ERROR("app", "save: no game running or slot {} outside 1..{}", slot, kSaveSlots);
+        return false;
+    }
+    std::string error;
+    if (!ensure_user_dirs(config_.dirs, &error)) {
+        OA4_LOG_ERROR("app", "save: {}", error);
+        notify(Text::save_failed);
+        return false;
+    }
+    session_->set_view(camera_);
+    const save::IoReport report = session_->save(config_.dirs.slot_folder(slot));
+    if (!report.ok()) {
+        notify(Text::save_failed);
+        return false;
+    }
+    if (desk_ && flow_.active()) {
+        flow_.close(*desk_);
+    }
+    return true;
+}
+
+void GameApp::press(std::uint16_t event_code) {
+    if (!desk_) {
+        return;
+    }
+    OA4_LOG_INFO("app", "press {:#x}", event_code);
+    if (event_code > ui::system_menu::save_game && event_code <= ui::system_menu::extras) {
+        on_menu_item(event_code);
+    } else if (screen_ == Screen::map && !modal_open()) {
+        if (full_redraw_) {
+            draw_full_map_screen();
+        }
+        dispatch(event_code);
+    }
+}
+
+void GameApp::set_speed(int speed) {
+    settings_.speed = std::clamp(speed, 0, kSpeedMax);
+    OA4_LOG_INFO("app", "game speed {}", settings_.speed);
+}
+
+// --- map screen -------------------------------------------------------------------------------------------------
+
+void GameApp::enter_map_screen() {
+    screen_ = Screen::map;
+    flow_.has_game = true;
+    satellite_stage_ = session_->satellite_stage();
+    camera_ = session_->start_camera();
+    pacer_.reset();
+    full_redraw_ = true;
+    return_to_title_ = false;
+    messages_.clear();
+    handle_events(session_->take_events());
+    const sim::GameState& st = session_->state();
+    OA4_LOG_INFO("app", "map screen: '{}' {:03}-{:02}-{:02} {:02}:00, cash {} DM, view at cell ({}, {})",
+                 session_->name(), st.year, st.month, st.day, st.hour, dm(st.cash), camera_.cell_x, camera_.cell_y);
+}
+
+render::CameraBounds GameApp::bounds() const noexcept {
+    return render::camera_bounds({layout_.map_view.w, layout_.map_view.h});
+}
+
+ui::MapFrameState GameApp::frame_state() const {
+    ui::MapFrameState f;
+    f.satellite_stage = satellite_stage_;
+    f.hour12 = settings_.hour12;
+    if (session_) {
+        const sim::GameState& s = session_->state();
+        f.time = {.weekday = s.weekday % 7, .day = s.day, .month = s.month, .year = s.year, .hour = s.hour};
+    }
+    return f;
+}
+
+std::vector<ui::HitTable> GameApp::map_tables() const {
+    using ui::make_box;
+    const auto abs = ui::kHitAbsolute;
+    std::vector<ui::HitTable> t;
+    // Top bar (DS:0x2A8A): the System button.
+    t.push_back({make_box(abs, code::system, 250, 4, 389, 12, kHoverInvert), ui::HitEntry{}});
+    // Bottom bar (DS:0x2AB6), centred: Umsatz .. Bank.
+    const render::Point bar = layout_.bottom_bar.at;
+    constexpr std::array<std::pair<std::int32_t, std::int32_t>, 6> kBottom{
+        {{16, 110}, {119, 213}, {222, 316}, {325, 420}, {428, 522}, {531, 625}}};
+    ui::HitTable bottom;
+    for (std::size_t i = 0; i < kBottom.size(); ++i) {
+        bottom.push_back(make_box(abs, code::sales + static_cast<std::int32_t>(i), bar.x + kBottom[i].first, bar.y + 3,
+                                  bar.x + kBottom[i].second, bar.y + 28, kHoverInvert));
+    }
+    bottom.push_back(ui::HitEntry{});
+    t.push_back(std::move(bottom));
+    // Left panel (DS:0x3102); the lower panel reaches down to the bottom bar on taller canvases.
+    const render::Rect mv = layout_.map_view;
+    t.push_back({make_box(abs, code::trains, 2, 16, 15, 230, kHoverInvert),
+                 make_box(abs, code::build, 2, 232, 15, 335, kHoverInvert),
+                 make_box(abs, code::project, 2, 337, 15, mv.y + mv.h - 1, kHoverInvert), ui::HitEntry{}});
+    // Map view (DS:0x2AA0).
+    t.push_back({make_box(abs, code::map_view, mv.x, mv.y, mv.x + mv.w - 1, mv.y + mv.h - 1), ui::HitEntry{}});
+    return t;
+}
+
+void GameApp::draw_full_map_screen() {
+    full_redraw_ = false;
+    layout_ = ui::compute_map_screen_layout(canvas_.size(), satellite_stage_);
+    camera_ = render::clamp_camera(camera_, bounds());
+    map_hits_ = map_tables();
+    ui::draw_map_screen(*desk_, layout_, frame_state(), res_.clock_names, [&](ui::Canvas& c) {
+        c.framebuffer().fill_rect(layout_.map_view, 0);
+        if (res_.painter != nullptr && session_) {
+            res_.painter->draw(c.framebuffer(), session_->map_data(), render::make_viewport(camera_, layout_.map_view));
+        }
+    });
+    if (!desk_->cursor().visible()) {
+        desk_->show_cursor();
+    }
+    drawn_hour_ = session_ ? session_->state().hour : 0;
+    drawn_ticks_ = session_ ? session_->ticks() : 0;
+    map_dirty_ = false;
+}
+
+void GameApp::redraw_map_view() {
+    map_dirty_ = false;
+    drawn_ticks_ = session_ ? session_->ticks() : 0;
+    const ui::CursorPause pause(*desk_);
+    desk_->hover().clear(desk_->canvas());
+    canvas_.fill_rect(layout_.map_view, 0);
+    if (res_.painter != nullptr && session_) {
+        res_.painter->draw(canvas_, session_->map_data(), render::make_viewport(camera_, layout_.map_view));
+    }
+}
+
+void GameApp::frame(std::int64_t elapsed_us, bool mouse_inside) {
+    if (!desk_) {
+        return;
+    }
+    if (screen_ == Screen::title) {
+        if (flow_.active()) {
+            flow_.update(*desk_);
+        } else if (windows_.is_open()) {
+            windows_.update(*desk_);
+        } else {
+            flow_.open_menu(*desk_);  // the title always shows the menu
+        }
+    } else {
+        update_map_screen(elapsed_us, mouse_inside);
+    }
+    quit_ = quit_ || flow_.quit_requested();
+}
+
+void GameApp::update_map_screen(std::int64_t elapsed_us, bool mouse_inside) {
+    if (full_redraw_) {
+        draw_full_map_screen();
+    }
+    if (flow_.active()) {
+        flow_.update(*desk_);
+        return;
+    }
+    if (!messages_.empty()) {
+        show_next_message();
+        return;
+    }
+    if (windows_.is_open()) {
+        windows_.update(*desk_);
+        return;
+    }
+    if (return_to_title_) {
+        return_to_title_ = false;
+        session_.reset();
+        enter_title_screen();
+        return;
+    }
+    std::vector<const ui::HitTable*> tables;
+    for (const ui::HitTable& h : map_hits_) {
+        tables.push_back(&h);
+    }
+    for (int i = 0; i < kPollsPerFrame && !modal_open(); ++i) {
+        const ui::PollResult r = desk_->poll({.tables = tables});
+        if (r.map_scroll) {
+            map_dirty_ = scroller_.scroll_code(camera_, *r.map_scroll, bounds()) || map_dirty_;
+        }
+        if (r.code != 0) {
+            dispatch(r.code);
+        }
+    }
+    if (modal_open()) {
+        return;
+    }
+    map_dirty_ = scroller_.update(camera_, elapsed_us / 1000, desk_->input().position(), mouse_inside, canvas_.size(),
+                                  bounds()) ||
+                 map_dirty_;
+    run_ticks(elapsed_us);
+    if (!session_ || flow_.active() || windows_.is_open()) {
+        return;
+    }
+    if (session_->state().hour != drawn_hour_ && res_.ui.fonts.asc16s != nullptr) {
+        const ui::CursorPause pause(*desk_);
+        ui::draw_status_clock(desk_->canvas(), *res_.ui.fonts.asc16s, res_.clock_names, frame_state().time,
+                              settings_.hour12, true);
+        drawn_hour_ = session_->state().hour;
+    }
+    if (map_dirty_ || session_->ticks() != drawn_ticks_) {
+        redraw_map_view();
+    }
+}
+
+void GameApp::dispatch(std::uint16_t c) {
+    switch (c) {
+        case code::system:
+            flow_.open_menu(*desk_);
+            break;
+        case code::bank:
+            open_bank();
+            break;
+        case code::report:
+            open_report();
+            break;
+        case code::sales:
+            open_note(Text::sales);
+            break;
+        case code::subsidiaries:
+            open_note(Text::subsidiaries);
+            break;
+        case code::growth:
+            open_note(Text::growth);
+            break;
+        case code::stocks:
+            open_note(Text::stocks);
+            break;
+        case code::trains:
+            open_note(Text::trains_buses);
+            break;
+        case code::build:
+            open_note(Text::build);
+            break;
+        case code::project:
+            open_note(Text::project);
+            break;
+        case code::satellite:
+            OA4_LOG_WARN("app", "satellite panel (Ctrl-S) is not implemented yet");
+            break;
+        case code::map_view:
+            OA4_LOG_TRACE("app", "map click at {},{}", desk_->input().position().x, desk_->input().position().y);
+            break;
+        default:
+            OA4_LOG_TRACE("app", "map screen event {:#x} ignored", c);
+            break;
+    }
+}
+
+void GameApp::run_ticks(std::int64_t elapsed_us) {
+    if (!session_ || modal_open() || return_to_title_) {
+        return;
+    }
+    const std::uint32_t due = pacer_.advance(elapsed_us, settings_.speed, kMaxTicksPerFrame);
+    for (std::uint32_t i = 0; i < due; ++i) {
+        const sim::Outcome outcome = session_->tick();
+        sim::Events events = session_->take_events();
+        if (!events.empty()) {
+            handle_events(events);
+        }
+        if (outcome != sim::Outcome::running) {
+            end_game(outcome == sim::Outcome::won);
+            return;
+        }
+        if (!messages_.empty()) {
+            return;  // the original's message box stops the game inside the tick
+        }
+    }
+}
+
+void GameApp::handle_events(const sim::Events& events) {
+    for (const sim::Event& e : events) {
+        OA4_LOG_INFO("app", "event {} (a {}, b {})", static_cast<int>(e.kind), e.a, e.b);
+        switch (e.kind) {
+            case sim::EventKind::loan_reminder:
+                queue_message(kAdvisor, 9);  // economy.md 9.4
+                break;
+            case sim::EventKind::annual_report:
+                queue_message(kAdvisor, e.b);  // economy.md 7: text 0x6D / 0x6E / 0x6F
+                break;
+            // TODO: when sim::EventKind::market_message lands (M7 city/market), show the broker message:
+            // queue_message(e.b, e.a) (city-and-market.md 4.7: speaker = portrait 0x1F, text = broker text id).
+            default:
+                break;  // no message text in the specs yet (news pictures, milestones, takeover offers)
+        }
+    }
+}
+
+void GameApp::end_game(bool won) {
+    OA4_LOG_INFO("app", "game {}: '{}' cash {} DM", won ? "won" : "lost", session_->name(), dm(session_->state().cash));
+    queue_own_text(won ? Text::game_won : Text::game_lost);
+    return_to_title_ = true;
+}
+
+void GameApp::queue_message(int speaker, int dialog, const std::string& own_text, bool force) {
+    if (res_.ui.dial == nullptr || res_.ui.pname == nullptr) {
+        OA4_LOG_WARN("app", "message speaker {} dialog {} not shown: no DIAL/PNAME texts", speaker, dialog);
+        return;
+    }
+    try {
+        const auto m = ui::resolve_message({.speaker = speaker, .dialog = dialog, .own_text = own_text}, *res_.ui.dial,
+                                           *res_.ui.pname, force || settings_.messages, {});
+        if (m) {
+            messages_.push_back(*m);
+        }
+    } catch (const std::exception& e) {
+        OA4_LOG_WARN("app", "message speaker {} dialog {} not shown: {}", speaker, dialog, e.what());
+    }
+}
+
+void GameApp::queue_own_text(Text text_id, bool force, int speaker) {
+    queue_message(1000 + speaker, 0, t(text_id), force);
+}
+
+void GameApp::notify(Text text_id) {
+    queue_own_text(text_id);
+    if (desk_ && (screen_ == Screen::title || flow_.active()) && !messages_.empty()) {
+        flow_.show_message(*desk_, messages_.back());
+        messages_.pop_back();
+    }
+}
+
+void GameApp::show_next_message() {
+    flow_.show_message(*desk_, messages_.front());
+    messages_.pop_front();
+}
+
+// --- scroll extras ----------------------------------------------------------------------------------------------
+
+void GameApp::apply_scroll_options() {
+    ui::ScrollOptions o = ui::ScrollOptions::classic();
+    o.smooth = settings_.extras.smooth_scrolling;
+    o.edge = settings_.extras.edge_scrolling;
+    o.wheel = settings_.extras.mouse_wheel;
+    o.drag = settings_.extras.drag_scrolling;
+    scroller_.set_options(o);
+}
+
+void GameApp::scroll_key_held(render::ScrollDir dir, bool held) {
+    scroller_.set_key_held(dir, held);
+}
+
+void GameApp::release_scroll_keys() {
+    scroller_.release_keys();
+}
+
+void GameApp::wheel(float dx, float dy, bool shift) {
+    if (screen_ == Screen::map && !modal_open()) {
+        map_dirty_ = scroller_.wheel(camera_, dx, dy, shift, bounds()) || map_dirty_;
+    }
+}
+
+void GameApp::drag_begin(render::Point canvas) {
+    if (screen_ == Screen::map && !modal_open()) {
+        scroller_.drag_begin(canvas);
+    }
+}
+
+void GameApp::drag_move(render::Point canvas) {
+    if (scroller_.dragging() && screen_ == Screen::map && !modal_open()) {
+        map_dirty_ = scroller_.drag_move(camera_, canvas, bounds()) || map_dirty_;
+    }
+}
+
+void GameApp::drag_end() {
+    scroller_.drag_end();
+}
+
+PaletteChoice GameApp::palette() const {
+    if (screen_ == Screen::title || !session_) {
+        return {"PLTI.COL", 3};
+    }
+    const sim::GameState& s = session_->state();
+    const render::MapPaletteChoice c = render::map_palette_for(s.month, s.hour, settings_.day_night);
+    return {std::string{c.file}, c.bank};
+}
+
+// --- windows ----------------------------------------------------------------------------------------------------
+
+render::Point GameApp::window_position(render::Size size) const {
+    const render::Rect area = screen_ == Screen::map ? layout_.dialog_area : render::Rect{0, 0, 640, 480};
+    return {area.x + (area.w - size.w) / 2, area.y + (area.h - size.h) / 2};
+}
+
+void GameApp::open_window(ModalWindow window) {
+    window.on_closed = [this] { window_closed(); };
+    windows_.open(*desk_, std::move(window));
+}
+
+void GameApp::window_closed() {
+    if (menu_return_ && desk_) {
+        menu_return_ = false;
+        flow_.open_menu(*desk_);
+    }
+}
+
+void GameApp::refresh_window(const ModalWindow& fresh) {
+    if (ModalWindow* w = windows_.mutable_window()) {
+        w->caption = fresh.caption;
+        w->buttons = fresh.buttons;
+    }
+}
+
+void GameApp::open_note(Text caption) {
+    OA4_LOG_WARN("app", "window '{}' is not implemented yet", text(caption, Language::en));
+    const render::Size size{320, 104};
+    ModalWindow w;
+    w.name = text(caption, Language::en);
+    w.save_id = kNoteId;
+    const render::Point at = window_position(size);
+    w.rect = {at.x, at.y, size.w, size.h};
+    w.caption = t(caption);
+    w.buttons = {{.id = 1000, .rect = {112, 70, 96, 22}, .label = t(Text::ok)}};
+    const std::string note = t(Text::not_implemented);
+    w.paint = [note](ui::Canvas& c, const ui::FmtFonts& f, render::Point o) {
+        draw_label(c, f, {o.x + 16, o.y + 40}, note);
+    };
+    open_window(std::move(w));
+}
+
+void GameApp::open_report() {
+    if (!session_) {
+        return;
+    }
+    const render::Size size{480, 392};
+    ModalWindow w;
+    w.name = "report";
+    w.save_id = kReportId;
+    const render::Point at = window_position(size);
+    w.rect = {at.x, at.y, size.w, size.h};
+    w.caption = t(Text::balance_sheet);
+    w.buttons = {{.id = 1000, .rect = {192, 362, 96, 22}, .label = t(Text::ok)}};
+    const Language lang = language();
+    const sim::GameState* s = &session_->state();
+    w.paint = [s, lang](ui::Canvas& c, const ui::FmtFonts& f, render::Point o) {
+        const unsigned col = sim::fiscal_column(s->month);
+        struct Row {
+            Text label;
+            std::int32_t units;
+            bool gap_after;
+        };
+        const std::array<Row, 18> rows{{{Text::cash, s->cash, false},
+                                        {Text::land, s->land, false},
+                                        {Text::buildings, s->buildings, false},
+                                        {Text::vehicles, s->vehicles, false},
+                                        {Text::subsidiaries, s->subsidiaries, false},
+                                        {Text::shares, s->shares, false},
+                                        {Text::total_assets, s->aktiva[col], true},
+                                        {Text::loans, s->loans, false},
+                                        {Text::income_tax, s->income_tax, false},
+                                        {Text::wealth_tax, s->wealth_tax, false},
+                                        {Text::liabilities, s->liabilities[col], true},
+                                        {Text::share_capital, s->stammkapital, false},
+                                        {Text::retained_profit, s->profit, false},
+                                        {Text::equity, s->capital[col], true},
+                                        {Text::revenue_ytd, s->revenue_col[col], false},
+                                        {Text::expenses_ytd, s->expenses_col[col], false},
+                                        {Text::profit_ytd, s->ytd_profit, false},
+                                        {Text::tax_due, std::max(s->tax_due, 0), false}}};
+        std::int32_t y = o.y + 32;
+        for (const Row& r : rows) {
+            draw_label(c, f, {o.x + 16, y}, text(r.label, lang));
+            draw_label_right(c, f, o.x + 464, y, format_dm(dm(r.units), lang));
+            y += 17;
+            if (r.gap_after) {
+                c.line(o.x + 16, y + 2, o.x + 463, y + 2, ui::colour::grey);
+                y += 6;
+            }
+        }
+    };
+    open_window(std::move(w));
+}
+
+void GameApp::open_bank() {
+    if (!session_) {
+        return;
+    }
+    sim::GameState& st = session_->state();
+    const sim::bank::Opening opening = sim::bank::open(st, session_->rules());
+    if (opening.refusal != sim::bank::Refusal::none) {
+        OA4_LOG_INFO("app", "bank refused: reason {}, banker text {}", static_cast<int>(opening.refusal), opening.text);
+        if (opening.refusal == sim::bank::Refusal::event_closed) {
+            queue_own_text(Text::bank_closed, true, kBanker);  // the original's message 0x404 is not in the spec
+        } else {
+            queue_message(kBanker, opening.text);
+        }
+        return;
+    }
+    OA4_LOG_INFO("app", "bank open: rate {} %, limit {} units, loans {} units", opening.rate, sim::bank::loan_limit(st),
+                 st.loans);
+    open_window(bank_window());
+}
+
+ModalWindow GameApp::bank_window() {
+    const render::Size size{432, 300};
+    ModalWindow w;
+    w.name = "bank";
+    w.save_id = kBankId;
+    const render::Point at = window_position(size);
+    w.rect = {at.x, at.y, size.w, size.h};
+    w.caption = t(Text::bank);
+    w.buttons = {{.id = kBankTerm1, .rect = {200, 98, 28, 20}, .label = "1"},
+                 {.id = kBankTerm1 + 1, .rect = {232, 98, 28, 20}, .label = "2"},
+                 {.id = kBankTerm1 + 2, .rect = {264, 98, 28, 20}, .label = "3"},
+                 {.id = kBankLeft, .rect = {330, 74, 20, 20}, .label = "<"},
+                 {.id = kBankRight, .rect = {352, 74, 20, 20}, .label = ">"},
+                 {.id = kBankUp, .rect = {378, 74, 20, 20}, .label = "+"},
+                 {.id = kBankDown, .rect = {400, 74, 20, 20}, .label = "-"},
+                 {.id = kBankOk, .rect = {104, 270, 104, 22}, .label = t(Text::ok)},
+                 {.id = kBankClose, .rect = {224, 270, 104, 22}, .label = t(Text::close)}};
+    w.on_click = [this](std::int32_t id) { return bank_click(id) ? WindowAction::close : WindowAction::redraw; };
+    w.paint = [this](ui::Canvas& c, const ui::FmtFonts& f, render::Point o) {
+        const sim::GameState& s = session_->state();
+        const Language lang = language();
+        draw_label(c, f, {o.x + 16, o.y + 34}, t(Text::rate));
+        draw_label(c, f, {o.x + 200, o.y + 34}, std::format("{} %", s.bank_rate));
+        // Limit as the window shows it (economy.md 9.2): clamped to 0..999,999,999, 0 when cash > 1e9 units.
+        std::int32_t limit = std::clamp(sim::bank::loan_limit(s), 0, 999'999'999);
+        if (s.cash > sim::bank::kRichCash) {
+            limit = 0;
+        }
+        draw_label(c, f, {o.x + 16, o.y + 54}, t(Text::credit_limit));
+        draw_value_box(c, {o.x + 200, o.y + 50, 216, 20});
+        draw_label_right(c, f, o.x + 412, o.y + 52, format_dm(dm(limit), lang));
+        // Amount: nine digits of units (entered digit by digit) and the fixed last DM digit.
+        draw_label(c, f, {o.x + 16, o.y + 78}, t(Text::amount));
+        draw_value_box(c, {o.x + 200, o.y + 74, 120, 20});
+        draw_label(c, f, {o.x + 204, o.y + 76}, std::format("{:09}0 DM", bank_amount_));
+        c.line(o.x + 204 + 8 * bank_cursor_, o.y + 91, o.x + 211 + 8 * bank_cursor_, o.y + 91, ui::colour::black);
+        draw_label(c, f, {o.x + 16, o.y + 102}, t(Text::term));
+        draw_label(c, f, {o.x + 300, o.y + 102},
+                   bank_term_ == 1 ? t(Text::year_one) : std::format("{} {}", bank_term_, t(Text::years)));
+        draw_label(c, f, {o.x + 16, o.y + 126}, t(Text::interest));
+        draw_value_box(c, {o.x + 200, o.y + 122, 216, 20});
+        draw_label_right(c, f, o.x + 412, o.y + 124,
+                         format_dm(dm(sim::bank::loan_interest(s, bank_amount_, s.bank_rate, bank_term_)), lang));
+        draw_label(c, f, {o.x + 16, o.y + 152}, t(Text::loans));
+        for (std::size_t k = 0; k < s.loan_slots.size(); ++k) {
+            const sim::Loan& l = s.loan_slots[k];
+            const std::int32_t y = o.y + 170 + 18 * static_cast<std::int32_t>(k);
+            if (l.empty()) {
+                continue;
+            }
+            const unsigned month = (l.due >> 8U) & 0xFFU;
+            const std::string mon = month >= 1 && month <= 12 ? res_.clock_names.month[month - 1] : "???";
+            draw_label_right(c, f, o.x + 192, y, format_dm(dm(l.amount), lang));
+            draw_label(c, f, {o.x + 200, y},
+                       std::format("{} {:03} {} {:02}  {} %", t(Text::due), l.due >> 16U, mon, l.due & 0xFFU, l.rate));
+        }
+    };
+    return w;
+}
+
+bool GameApp::bank_click(std::int32_t id) {
+    sim::GameState& s = session_->state();
+    if (id == kBankClose) {
+        return true;
+    }
+    if (s.cash > sim::bank::kRichCash) {
+        queue_message(kBanker, 0x5A);  // no loans for rich companies (economy.md 9.2)
+        return false;
+    }
+    const std::int32_t place = pow10(kBankDigits - 1 - bank_cursor_);
+    const std::int32_t digit = (bank_amount_ / place) % 10;
+    switch (id) {
+        case kBankTerm1:
+        case kBankTerm1 + 1:
+        case kBankTerm1 + 2:
+            bank_term_ = static_cast<unsigned>(id - kBankTerm1 + 1);
+            return false;
+        case kBankLeft:
+            bank_cursor_ = std::max(0, bank_cursor_ - 1);
+            return false;
+        case kBankRight:
+            bank_cursor_ = std::min(kBankDigits - 1, bank_cursor_ + 1);
+            return false;
+        case kBankUp:  // wrap 9 -> 0, no carry
+            bank_amount_ += digit == 9 ? -9 * place : place;
+            return false;
+        case kBankDown:
+            bank_amount_ += digit == 0 ? 9 * place : -place;
+            return false;
+        case kBankOk:
+            break;
+        default:
+            return false;
+    }
+    // Banker portrait 0x1C + size class by the digit count of loans + amount (economy.md 9.3 step 1).
+    const std::int64_t total = static_cast<std::int64_t>(s.loans) + bank_amount_;
+    const std::size_t digits = std::to_string(total < 0 ? -total : total).size();
+    const int speaker = kBanker + (digits < 5 ? 0 : (digits <= 7 ? 1 : 2));
+    const sim::bank::LoanOutcome out = sim::bank::take_loan(s, bank_amount_, bank_term_);
+    OA4_LOG_INFO("app", "loan of {} units for {} year(s) at {} %: result {}, slot {}, interest {}", bank_amount_,
+                 bank_term_, s.bank_rate, static_cast<int>(out.result), out.slot, out.interest);
+    switch (out.result) {
+        case sim::bank::LoanResult::ok:
+            sim::bank::compact_loans(s);
+            if (out.big_loan_news) {
+                OA4_LOG_INFO("app", "big-loan news 0x32 (the news picture show is not implemented yet)");
+            }
+            break;
+        case sim::bank::LoanResult::amount_zero:
+            queue_message(speaker, 0x59);
+            break;
+        case sim::bank::LoanResult::over_limit:
+            queue_message(speaker, 0x58);
+            break;
+        case sim::bank::LoanResult::rich:
+            queue_message(speaker, 0x5A);
+            break;
+        case sim::bank::LoanResult::no_slot:
+            queue_own_text(Text::no_loan_slot, true, speaker);  // the original's message 0x404 is not in the spec
+            break;
+    }
+    return false;
+}
+
+ModalWindow GameApp::options_window(render::Point at) {
+    ModalWindow w;
+    w.name = "options";
+    w.save_id = kOptionsId;
+    w.rect = {at.x, at.y, 352, 176};
+    w.caption = t(Text::options);
+    const auto onoff = [this](bool v) { return t(v ? Text::on : Text::off); };
+    w.buttons = {
+        {.id = 1000, .rect = {208, 34, 128, 20}, .label = onoff(settings_.messages)},
+        {.id = 1001, .rect = {208, 60, 128, 20}, .label = t(settings_.hour12 ? Text::clock_12 : Text::clock_24)},
+        {.id = 1002, .rect = {208, 86, 128, 20}, .label = onoff(settings_.day_night)},
+        {.id = 1003, .rect = {208, 112, 128, 20}, .label = text(Text::language_name, language())},
+        {.id = 1004, .rect = {128, 144, 96, 22}, .label = t(Text::ok)}};
+    const std::array<std::string, 4> labels{t(Text::messages), t(Text::clock), t(Text::day_night), t(Text::language)};
+    w.paint = [labels](ui::Canvas& c, const ui::FmtFonts& f, render::Point o) {
+        for (std::size_t i = 0; i < labels.size(); ++i) {
+            draw_label(c, f, {o.x + 16, o.y + 37 + 26 * static_cast<std::int32_t>(i)}, labels[i]);
+        }
+    };
+    w.on_click = [this, at](std::int32_t id) {
+        switch (id) {
+            case 1000:
+                settings_.messages = !settings_.messages;
+                break;
+            case 1001:
+                settings_.hour12 = !settings_.hour12;
+                break;
+            case 1002:
+                settings_.day_night = !settings_.day_night;
+                break;
+            case 1003:
+                settings_.language = language() == Language::de ? Language::en : Language::de;
+                break;
+            default:
+                return WindowAction::close;
+        }
+        settings_changed();
+        refresh_window(options_window(at));
+        return WindowAction::redraw;
+    };
+    return w;
+}
+
+ModalWindow GameApp::speed_window(render::Point at) {
+    ModalWindow w;
+    w.name = "speed";
+    w.save_id = kSpeedId;
+    w.rect = {at.x, at.y, 352, 132};
+    w.caption = t(Text::speed);
+    w.buttons = {{.id = 1000, .rect = {16, 78, 48, 20}, .label = "<<"},
+                 {.id = 1001, .rect = {68, 78, 40, 20}, .label = "<"},
+                 {.id = 1002, .rect = {244, 78, 40, 20}, .label = ">"},
+                 {.id = 1003, .rect = {288, 78, 48, 20}, .label = ">>"},
+                 {.id = 1004, .rect = {128, 102, 96, 22}, .label = t(Text::ok)}};
+    const std::string slow = t(Text::slow);
+    const std::string fast = t(Text::fast);
+    w.paint = [this, slow, fast](ui::Canvas& c, const ui::FmtFonts& f, render::Point o) {
+        draw_value_box(c, {o.x + 16, o.y + 34, 320, 16});
+        const std::int32_t fill = settings_.speed * 318 / kSpeedMax;
+        if (fill > 0) {
+            c.box(o.x + 17, o.y + 35, o.x + 16 + fill, o.y + 48, ui::colour::black);
+        }
+        draw_label(c, f, {o.x + 16, o.y + 56}, slow);
+        draw_label_right(c, f, o.x + 336, o.y + 56, fast);
+        const std::string value = std::to_string(settings_.speed);
+        draw_label(c, f, {o.x + 176 - 4 * static_cast<std::int32_t>(value.size()), o.y + 80}, value);
+    };
+    w.on_click = [this](std::int32_t id) {
+        // The original's slider sets (event - 0x100) * 2, i.e. even values 0..80 (main-loop.md "Game speed").
+        constexpr std::array<int, 4> kSteps{-10, -2, 2, 10};
+        if (id < 1000 || id > 1003) {
+            return WindowAction::close;
+        }
+        set_speed(settings_.speed + kSteps.at(static_cast<std::size_t>(id - 1000)));
+        settings_changed();
+        return WindowAction::redraw;
+    };
+    return w;
+}
+
+ModalWindow GameApp::extras_window(render::Point at) {
+    ModalWindow w;
+    w.name = "extras";
+    w.save_id = kExtrasId;
+    w.rect = {at.x, at.y, 384, 224};
+    w.caption = t(Text::extras);
+    const auto onoff = [this](bool v) { return t(v ? Text::on : Text::off); };
+    const Extras& e = settings_.extras;
+    const std::array<bool, 5> values{e.classic_canvas, e.smooth_scrolling, e.edge_scrolling, e.mouse_wheel,
+                                     e.drag_scrolling};
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        w.buttons.push_back({.id = 1000 + static_cast<std::int32_t>(i),
+                             .rect = {272, 34 + 26 * static_cast<std::int32_t>(i), 96, 20},
+                             .label = onoff(values[i])});
+    }
+    w.buttons.push_back({.id = 1005, .rect = {144, 194, 96, 22}, .label = t(Text::ok)});
+    const std::array<std::string, 6> labels{t(Text::classic_canvas), t(Text::smooth_scrolling), t(Text::edge_scrolling),
+                                            t(Text::mouse_wheel),    t(Text::drag_scrolling),   t(Text::extras_hint)};
+    w.paint = [labels](ui::Canvas& c, const ui::FmtFonts& f, render::Point o) {
+        for (std::size_t i = 0; i < labels.size(); ++i) {
+            draw_label(c, f, {o.x + 16, o.y + 37 + 26 * static_cast<std::int32_t>(i)}, labels[i]);
+        }
+    };
+    w.on_click = [this, at](std::int32_t id) {
+        Extras& x = settings_.extras;
+        switch (id) {
+            case 1000:
+                x.classic_canvas = !x.classic_canvas;
+                break;
+            case 1001:
+                x.smooth_scrolling = !x.smooth_scrolling;
+                break;
+            case 1002:
+                x.edge_scrolling = !x.edge_scrolling;
+                break;
+            case 1003:
+                x.mouse_wheel = !x.mouse_wheel;
+                break;
+            case 1004:
+                x.drag_scrolling = !x.drag_scrolling;
+                break;
+            default:
+                return WindowAction::close;
+        }
+        settings_changed();
+        refresh_window(extras_window(at));
+        return WindowAction::redraw;
+    };
+    return w;
+}
+
+void GameApp::open_pause(render::Point at) {
+    OA4_LOG_INFO("app", "pause");
+    ModalWindow w;
+    w.name = "pause";
+    w.save_id = kPauseId;
+    w.rect = {at.x, at.y, 240, 72};
+    w.caption = t(Text::pause);
+    w.any_event_closes = true;
+    const std::string hint = t(Text::pause_hint);
+    w.paint = [hint](ui::Canvas& c, const ui::FmtFonts& f, render::Point o) {
+        draw_label(c, f, {o.x + 16, o.y + 40}, hint);
+    };
+    open_window(std::move(w));
+}
+
+void GameApp::settings_changed() {
+    apply_scroll_options();
+    flow_.extras_label = t(Text::extras);
+    drawn_hour_ = 0xFFFF;  // clock format may have changed
+    if (!config_.persist_settings) {
+        return;
+    }
+    std::string error;
+    if (!save_settings(config_.dirs.config_file(), settings_, &error)) {
+        OA4_LOG_WARN("app", "settings not saved: {}", error);
+    }
+}
+
+}  // namespace oa4::app

@@ -1,0 +1,301 @@
+#include "oa4/app/session.hpp"
+
+#include <exception>
+#include <format>
+#include <fstream>
+#include <iterator>
+#include <utility>
+#include <vector>
+
+#include "oa4/core/log.hpp"
+#include "oa4/core/version.hpp"
+#include "oa4/save/new_game.hpp"
+#include "oa4/sim/transport/movement.hpp"
+#include "oa4/sim/transport/network.hpp"
+#include "oa4/sim/transport/transport_world.hpp"
+
+namespace oa4::app {
+
+namespace fs = std::filesystem;
+namespace tr = sim::transport;
+using save::SaveFile;
+
+namespace {
+
+// AV.DAT words the session reads or writes besides the codec's state (saves.md 4.2).
+constexpr std::size_t kAvWindow0X = 0x3E;
+constexpr std::size_t kAvWindow0Y = 0x42;
+constexpr std::size_t kAvSatelliteStage0 = 0x6C;
+constexpr std::size_t kAvCitySizeClass = 0x0E7A;
+
+std::vector<std::uint8_t> u16_le(const std::vector<std::uint16_t>& words) {
+    std::vector<std::uint8_t> out(words.size() * 2);
+    for (std::size_t i = 0; i < words.size(); ++i) {
+        out[2 * i] = static_cast<std::uint8_t>(words[i] & 0xFFU);
+        out[2 * i + 1] = static_cast<std::uint8_t>(words[i] >> 8U);
+    }
+    return out;
+}
+
+save::SaveSet read_set(const fs::path& folder, save::SetKind kind) {
+    save::IoReport report;
+    try {
+        save::SaveSet set = save::SaveSet::read(folder, kind, report);
+        if (report.original_failed) {
+            throw SessionError(std::format("{} cannot be read: {}", folder.string(), report.summary()));
+        }
+        if (!report.ok()) {
+            OA4_LOG_WARN("app", "{}: {}", folder.string(), report.summary());
+        }
+        return set;
+    } catch (const SessionError&) {
+        throw;
+    } catch (const std::exception& e) {
+        throw SessionError(std::format("{} cannot be read: {}", folder.string(), e.what()));
+    }
+}
+
+}  // namespace
+
+SlotInfo read_slot_info(const fs::path& folder) {
+    SlotInfo info;
+    std::ifstream in(folder / "AV.DAT", std::ios::binary);
+    if (!in) {
+        return info;
+    }
+    const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    if (bytes.size() != save::kAvSize) {
+        OA4_LOG_WARN("app", "{}: AV.DAT has {} bytes, expected {}; slot shown as empty", folder.string(), bytes.size(),
+                     save::kAvSize);
+        return info;
+    }
+    try {
+        const save::AvImage av = save::decode_av(bytes);
+        info.scenario = av.scenario();
+        info.used = info.scenario != 0;
+        info.year = av.state.year;
+        info.month = av.state.month;
+        info.day = av.state.day;
+        info.hour = av.state.hour;
+        info.name = av.name();
+    } catch (const std::exception& e) {
+        OA4_LOG_WARN("app", "{}: AV.DAT cannot be decoded ({}); slot shown as empty", folder.string(), e.what());
+    }
+    return info;
+}
+
+GameSession::GameSession() = default;
+GameSession::~GameSession() = default;
+
+void GameSession::setup_transport(const world::GameTables& tables) {
+    net_ = std::make_unique<tr::Network>();
+    for (const world::DgroupWindow& w : tables.transport.windows) {
+        net_->tables.load(w.ds, w.bytes);
+    }
+    if (!net_->tables.fully_loaded()) {
+        throw SessionError("the executable's transport tables are incomplete (see the log)");
+    }
+    if (!tables.transport.train_name_template.empty()) {
+        net_->tables.train_name_template = tables.transport.train_name_template;
+    }
+    if (!net_->map.load_raw(set_.file(SaveFile::mb), set_.file(SaveFile::mr), set_.file(SaveFile::mh),
+                            set_.file(SaveFile::ma), set_.file(SaveFile::db), set_.file(SaveFile::dr),
+                            set_.file(SaveFile::dc)) ||
+        !set_.read_network(*net_)) {
+        throw SessionError("the map layers or transport records have the wrong size (see the log)");
+    }
+    world_ = std::make_unique<tr::TransportWorld>(*net_);
+}
+
+std::unique_ptr<GameSession> GameSession::new_game(const fs::path& folder, unsigned scenario,
+                                                   const world::GameTables* tables, const sim::RuleOptions& rules) {
+    OA4_LOG_SCOPE("GameSession::new_game", "folder={} scenario={} transport={}", folder.string(), scenario,
+                  tables != nullptr);
+    std::unique_ptr<GameSession> s(new GameSession());
+    s->set_ = read_set(folder, save::SetKind::map);
+    if (tables != nullptr) {
+        s->setup_transport(*tables);
+    }
+    sim::World& world = s->world_ ? static_cast<sim::World&>(*s->world_) : sim::null_world();
+    save::LoadHooks hooks;
+    if (s->net_) {
+        tr::Network* net = s->net_.get();
+        hooks.rebuild_city_blocks = [net] { net->city = tr::rebuild_city_blocks(net->map, net->tables); };
+    }
+    save::NewGameResult result;
+    try {
+        result = save::start_new_game(s->set_, scenario, world, hooks);
+    } catch (const std::exception& e) {
+        throw SessionError(std::format("new game on {} (scenario {}) failed: {}", folder.string(), scenario, e.what()));
+    }
+    s->av_ = result.av;
+    if (s->net_) {
+        s->net_->city.size_class = s->av_.word(kAvCitySizeClass);
+        tr::sync_economy(*s->net_, s->av_.state);
+    }
+    s->sim_ = std::make_unique<sim::Simulation>(s->av_.state, world, sim::Rng{}, rules);
+    s->pending_ = std::move(result.events);
+    s->name_ = s->av_.name();
+    s->scenario_ = scenario;
+    OA4_LOG_INFO("app", "new game '{}' (scenario {}) from {}: cash {} units, {}", s->name_, scenario, folder.string(),
+                 s->state().cash, s->net_ ? "with transport" : "economy only");
+    return s;
+}
+
+std::unique_ptr<GameSession> GameSession::load(const fs::path& folder, const world::GameTables* tables,
+                                               const sim::RuleOptions& rules) {
+    OA4_LOG_SCOPE("GameSession::load", "folder={} transport={}", folder.string(), tables != nullptr);
+    std::unique_ptr<GameSession> s(new GameSession());
+    s->set_ = read_set(folder, save::SetKind::save);
+    if (const auto& sc = s->set_.sidecar_opt(); sc && sc->newer_than_supported()) {
+        OA4_LOG_WARN("app", "{} was saved by a newer release ({}, save version {}); it may not work correctly",
+                     folder.string(), sc->release, sc->version);
+    }
+    if (tables != nullptr) {
+        s->setup_transport(*tables);
+    }
+    sim::World& world = s->world_ ? static_cast<sim::World&>(*s->world_) : sim::null_world();
+    save::LoadHooks hooks;
+    if (s->net_) {
+        tr::Network* net = s->net_.get();
+        hooks.rebuild_city_blocks = [net] { net->city = tr::rebuild_city_blocks(net->map, net->tables); };
+    }
+    try {
+        s->av_ = s->set_.av();
+        s->set_.read_network(s->av_.state);
+        save::apply_load_rules(s->av_, hooks, true, world);
+    } catch (const std::exception& e) {
+        throw SessionError(std::format("{} cannot be loaded: {}", folder.string(), e.what()));
+    }
+    if (const auto problem = s->av_.state.validate()) {
+        throw SessionError(std::format("{} holds an invalid game state: {}", folder.string(), *problem));
+    }
+    if (s->net_) {
+        s->net_->city.size_class = s->av_.word(kAvCitySizeClass);
+        tr::sync_economy(*s->net_, s->av_.state);
+    }
+    sim::Rng rng;
+    if (const auto& sc = s->set_.sidecar_opt()) {
+        if (const save::Json* r = sc->unknown.find("rng"); r != nullptr && r->is_object()) {
+            if (const save::Json* st = r->find("state")) {
+                rng.set_state(static_cast<std::uint32_t>(st->as_int(1)));
+            }
+            if (const save::Json* ac = r->find("actions")) {
+                rng.set_action_counter(static_cast<std::int16_t>(ac->as_int(0)));
+            }
+        }
+    }
+    s->sim_ = std::make_unique<sim::Simulation>(s->av_.state, world, rng, rules);
+    s->name_ = s->av_.name();
+    s->scenario_ = s->av_.scenario();
+    const sim::GameState& st = s->state();
+    OA4_LOG_INFO("app", "loaded '{}' (scenario {}) from {}: {:03}-{:02}-{:02} {:02}:00, cash {} units", s->name_,
+                 s->scenario_, folder.string(), st.year, st.month, st.day, st.hour, st.cash);
+    return s;
+}
+
+void GameSession::set_view(const render::Camera& camera) {
+    av_.set_word(kAvWindow0X, static_cast<std::uint16_t>(camera.cell_x));
+    av_.set_word(kAvWindow0Y, static_cast<std::uint16_t>(camera.cell_y));
+}
+
+void GameSession::sync_set() {
+    av_.state = sim_->state();
+    set_.set_av(av_, save::AvWriteMode::canonical);
+    if (net_) {
+        set_.write_network(*net_);
+        set_.file(SaveFile::mb) = net_->map.mb;
+        set_.file(SaveFile::mr) = u16_le(net_->map.mr);
+        set_.file(SaveFile::mh) = net_->map.mh;
+        set_.file(SaveFile::ma) = net_->map.ma;
+        set_.file(SaveFile::db) = net_->map.db;
+        set_.file(SaveFile::dr) = net_->map.dr;
+        set_.file(SaveFile::dc) = u16_le(net_->map.dc);
+    } else {
+        set_.write_network(sim_->state());
+    }
+    save::Sidecar& sc = set_.sidecar();
+    sc.release = std::string{version_string()};
+    const sim::RuleOptions& r = sim_->rules();
+    sc.vanilla = !r.bank_always_open && !r.no_tax;
+    save::Json options = save::Json::object();
+    options.set("bank_always_open", save::Json::boolean(r.bank_always_open));
+    options.set("no_tax", save::Json::boolean(r.no_tax));
+    sc.options = std::move(options);
+    // The random generator's state (ADR 0006: kept in the sidecar because AV.DAT has no place for it).
+    save::Json rng = save::Json::object();
+    rng.set("state", save::Json::number(sim_->rng().state()));
+    rng.set("actions", save::Json::number(sim_->rng().action_counter()));
+    sc.unknown.set("rng", std::move(rng));
+}
+
+save::IoReport GameSession::save(const fs::path& folder) {
+    OA4_LOG_SCOPE("GameSession::save", "folder={} ticks={}", folder.string(), ticks_);
+    save::IoReport report;
+    sync_set();
+    set_.write(folder, save::WriteKind::save_folder, report);
+    if (report.ok()) {
+        const sim::GameState& st = state();
+        OA4_LOG_INFO("app", "saved '{}' to {}: {:03}-{:02}-{:02} {:02}:00, cash {} units", name_, folder.string(),
+                     st.year, st.month, st.day, st.hour, st.cash);
+    } else {
+        OA4_LOG_ERROR("app", "saving to {} failed: {}", folder.string(), report.summary());
+    }
+    return report;
+}
+
+sim::Outcome GameSession::tick() {
+    ++ticks_;
+    return sim_->tick();
+}
+
+sim::Events GameSession::take_events() {
+    sim::Events out = std::move(pending_);
+    pending_.clear();
+    for (const sim::Event& e : sim_->take_events()) {
+        out.push_back(e);
+    }
+    if (net_) {
+        for (const sim::Event& e : net_->news) {
+            out.push_back(e);
+        }
+        net_->news.clear();
+    }
+    return out;
+}
+
+world::MapData GameSession::map_data() const {
+    world::MapFiles f;
+    if (net_) {
+        f.mb = net_->map.mb;
+        f.mr = u16_le(net_->map.mr);
+        f.mh = net_->map.mh;
+        f.ma = net_->map.ma;
+        f.db = net_->map.db;
+        f.dr = net_->map.dr;
+        f.dc = u16_le(net_->map.dc);
+        f.at = net_->at_bytes();
+    } else {
+        f.mb = set_.file(SaveFile::mb);
+        f.mr = set_.file(SaveFile::mr);
+        f.mh = set_.file(SaveFile::mh);
+        f.ma = set_.file(SaveFile::ma);
+        f.db = set_.file(SaveFile::db);
+        f.dr = set_.file(SaveFile::dr);
+        f.dc = set_.file(SaveFile::dc);
+        f.at = set_.file(SaveFile::at);
+    }
+    f.av = set_.file(SaveFile::av);
+    return world::MapData::from_files(std::move(f), name_);
+}
+
+render::Camera GameSession::start_camera() const {
+    return {.cell_x = av_.word(kAvWindow0X), .cell_y = av_.word(kAvWindow0Y)};
+}
+
+int GameSession::satellite_stage() const {
+    const int stage = av_.word(kAvSatelliteStage0);
+    return stage >= 1 && stage <= 3 ? stage : 3;
+}
+
+}  // namespace oa4::app
