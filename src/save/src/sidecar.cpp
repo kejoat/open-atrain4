@@ -2,7 +2,10 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <format>
+#include <optional>
+#include <utility>
 
 #include "oa4/core/log.hpp"
 #include "oa4/formats/error.hpp"
@@ -10,8 +13,155 @@
 namespace oa4::save {
 
 namespace {
-constexpr std::array<std::string_view, 7> kKnownKeys{"format",  "version", "release",   "vanilla",
-                                                     "options", "mods",    "rules_hash"};
+constexpr std::array<std::string_view, 9> kKnownKeys{"format",     "version", "release",     "vanilla",       "options",
+                                                     "rules_hash", "mods",    "remake_only", "pending_events"};
+constexpr std::array<std::string_view, 9> kModKeys{"id",       "version", "package", "api",      "remake_only",
+                                                   "settings", "storage", "rng",     "suspended"};
+
+void note(std::vector<std::string>& problems, std::string text) {
+    OA4_LOG_WARN("save", "OPENA4.JSON: {}", text);
+    problems.push_back(std::move(text));
+}
+
+std::string string_of(const Json* v) {
+    return v != nullptr && v->kind() == Json::Kind::string ? v->as_string() : std::string{};
+}
+
+std::string hex64(std::uint64_t value) {
+    return std::format("{:016x}", value);
+}
+
+std::optional<std::uint64_t> parse_hex64(std::string_view text) {
+    std::uint64_t value = 0;
+    if (text.empty() || text.size() > 16) {
+        return std::nullopt;
+    }
+    const auto [end, ec] = std::from_chars(text.data(), text.data() + text.size(), value, 16);
+    if (ec != std::errc{} || end != text.data() + text.size()) {
+        return std::nullopt;
+    }
+    return value;
+}
+
+Json event_to_json(const sim::HookEvent& e) {
+    Json out = Json::object();
+    out.set("hook", Json::string(std::string(sim::to_string(e.id))));
+    Json args = Json::array();
+    for (const std::int64_t a : e.args) {
+        args.push_back(Json::number(a));
+    }
+    out.set("args", std::move(args));
+    if (!e.name.empty()) {
+        out.set("name", Json::string(e.name));
+    }
+    if (e.depth != 0) {
+        out.set("depth", Json::number(e.depth));
+    }
+    return out;
+}
+
+std::optional<sim::HookEvent> event_from_json(const Json& json, std::string& problem) {
+    const sim::HookInfo* info = json.is_object() ? sim::find_hook(string_of(json.find("hook"))) : nullptr;
+    if (info == nullptr || info->kind != sim::HookKind::event) {
+        problem = std::format("pending event {} is not a known event hook; dropped", json.dump(false));
+        return std::nullopt;
+    }
+    sim::HookEvent e{.id = info->id, .args = {}, .name = string_of(json.find("name")), .depth = 0};
+    if (const Json* a = json.find("args"); a != nullptr && a->is_array()) {
+        for (std::size_t i = 0; i < a->items().size() && i < sim::kHookArgs; ++i) {
+            e.args[i] = a->items()[i].as_int(0);
+        }
+    }
+    if (const Json* d = json.find("depth")) {
+        e.depth = static_cast<unsigned>(std::clamp<std::int64_t>(d->as_int(0), 0, sim::kMaxEmitDepth));
+    }
+    if (e.id == sim::HookId::mod_event && e.name.empty()) {
+        problem = "pending mod event without a name; dropped";
+        return std::nullopt;
+    }
+    return e;
+}
+
+}  // namespace
+
+Json SidecarMod::to_json() const {
+    Json out = Json::object();
+    out.set("id", Json::string(id));
+    out.set("version", Json::string(version));
+    out.set("package", Json::string(package));
+    out.set("api", Json::string(api));
+    if (remake_only) {
+        out.set("remake_only", Json::boolean(true));
+    }
+    out.set("settings", settings);
+    out.set("storage", Json::string(storage));
+    out.set("rng", Json::string(hex64(rng)));
+    if (suspended.empty()) {
+        out.set("suspended", Json{});
+    } else {
+        Json s = Json::object();
+        s.set("reason", Json::string(suspended));
+        s.set("date", Json::string(suspended_at));
+        out.set("suspended", std::move(s));
+    }
+    for (std::size_t i = 0; i < unknown.keys().size(); ++i) {
+        out.set(unknown.keys()[i], unknown.items()[i]);
+    }
+    return out;
+}
+
+std::optional<SidecarMod> SidecarMod::from_json(const Json& json, std::string* problem) {
+    const auto fail = [problem, &json](std::string_view what) -> std::optional<SidecarMod> {
+        if (problem != nullptr) {
+            *problem = std::format("mod record {} {}; dropped", json.dump(false), what);
+        }
+        return std::nullopt;
+    };
+    if (!json.is_object()) {
+        return fail("is not an object");
+    }
+    SidecarMod m;
+    m.id = string_of(json.find("id"));
+    if (m.id.empty()) {
+        return fail("has no \"id\"");
+    }
+    m.version = string_of(json.find("version"));
+    m.package = string_of(json.find("package"));
+    m.api = string_of(json.find("api"));
+    if (const Json* v = json.find("remake_only")) {
+        m.remake_only = v->as_bool(false);
+    }
+    if (const Json* v = json.find("settings"); v != nullptr && v->is_object()) {
+        m.settings = *v;
+    }
+    if (const Json* v = json.find("storage"); v != nullptr && v->kind() == Json::Kind::string) {
+        m.storage = v->as_string();
+    }
+    if (const Json* v = json.find("rng"); v != nullptr) {
+        const std::optional<std::uint64_t> rng = parse_hex64(string_of(v));
+        if (!rng) {
+            return fail("has a bad \"rng\" (16 hex digits expected)");
+        }
+        m.rng = *rng;
+    }
+    if (const Json* v = json.find("suspended"); v != nullptr && v->is_object()) {
+        m.suspended = string_of(v->find("reason"));
+        m.suspended_at = string_of(v->find("date"));
+        if (m.suspended.empty()) {
+            m.suspended = "suspended";
+        }
+    }
+    for (std::size_t i = 0; i < json.keys().size(); ++i) {
+        if (std::ranges::find(kModKeys, json.keys()[i]) == kModKeys.end()) {
+            m.unknown.set(json.keys()[i], json.items()[i]);
+        }
+    }
+    return m;
+}
+
+const SidecarMod* Sidecar::find_mod(std::string_view id) const noexcept {
+    const auto it = std::ranges::find(mods, id, &SidecarMod::id);
+    return it == mods.end() ? nullptr : &*it;
 }
 
 Sidecar Sidecar::from_json_text(std::string_view text) {
@@ -21,19 +171,49 @@ Sidecar Sidecar::from_json_text(std::string_view text) {
     }
     Sidecar s;
     if (const Json* v = root.find("version")) {
-        s.version = static_cast<std::uint32_t>(std::max<std::int64_t>(0, v->as_int(kSidecarVersion)));
+        s.read_version = static_cast<std::uint32_t>(std::clamp<std::int64_t>(v->as_int(1), 0, 0xFFFF'FFFF));
+    } else {
+        s.read_version = 1;  // the first sidecars of release 0.x
     }
+    // Migration: older layouts are read into the current one; a newer file keeps its number (written back as is).
+    s.version = std::max(s.read_version, kSidecarVersion);
     if (const Json* v = root.find("release")) {
         s.release = v->as_string();
     }
     if (const Json* v = root.find("vanilla")) {
         s.vanilla = v->as_bool(true);
     }
+    if (const Json* v = root.find("remake_only")) {
+        s.remake_only = v->as_bool(false);
+    }
     if (const Json* v = root.find("options"); v != nullptr && v->is_object()) {
         s.options = *v;
     }
     if (const Json* v = root.find("mods"); v != nullptr && v->is_array()) {
-        s.mods = *v;
+        for (const Json& item : v->items()) {
+            std::string problem;
+            if (std::optional<SidecarMod> m = SidecarMod::from_json(item, &problem)) {
+                if (s.find_mod(m->id) != nullptr) {
+                    note(s.problems, std::format("mod '{}' is listed twice; the second record is dropped", m->id));
+                    continue;
+                }
+                s.mods.push_back(std::move(*m));
+            } else if (s.read_version >= 2) {
+                note(s.problems, std::move(problem));
+            } else {
+                OA4_LOG_INFO("save", "OPENA4.JSON version 1: placeholder mod entry {} dropped", item.dump(false));
+            }
+        }
+    }
+    if (const Json* v = root.find("pending_events"); v != nullptr && v->is_array()) {
+        for (const Json& item : v->items()) {
+            std::string problem;
+            if (std::optional<sim::HookEvent> e = event_from_json(item, problem)) {
+                s.pending_events.push_back(std::move(*e));
+            } else {
+                note(s.problems, std::move(problem));
+            }
+        }
     }
     if (const Json* v = root.find("rules_hash"); v != nullptr && v->kind() == Json::Kind::string) {
         s.rules_hash = v->as_string();
@@ -53,15 +233,70 @@ std::string Sidecar::to_json_text() const {
     root.set("version", Json::number(version));
     root.set("release", Json::string(release));
     root.set("vanilla", Json::boolean(vanilla));
+    if (remake_only) {
+        root.set("remake_only", Json::boolean(true));
+    }
     root.set("options", options);
-    root.set("mods", mods);
     if (!rules_hash.empty()) {
         root.set("rules_hash", Json::string(rules_hash));
+    }
+    Json list = Json::array();
+    for (const SidecarMod& m : mods) {
+        list.push_back(m.to_json());
+    }
+    root.set("mods", std::move(list));
+    if (!pending_events.empty()) {
+        Json events = Json::array();
+        for (const sim::HookEvent& e : pending_events) {
+            events.push_back(event_to_json(e));
+        }
+        root.set("pending_events", std::move(events));
     }
     for (std::size_t i = 0; i < unknown.keys().size(); ++i) {
         root.set(unknown.keys()[i], unknown.items()[i]);
     }
     return root.dump();
+}
+
+std::string_view to_string(ModChange change) noexcept {
+    switch (change) {
+        case ModChange::missing:
+            return "missing";
+        case ModChange::version:
+            return "other version";
+        case ModChange::package:
+            return "changed files";
+    }
+    return "?";
+}
+
+std::string ModDifference::to_string() const {
+    if (change == ModChange::missing) {
+        return std::format("{}: missing (saved with {})", id, saved);
+    }
+    return std::format("{}: {} (saved {}, installed {})", id, save::to_string(change), saved, installed);
+}
+
+ModComparison compare_mods(std::span<const SidecarMod> saved, std::span<const SidecarMod> installed) {
+    ModComparison out;
+    for (const SidecarMod& s : saved) {
+        const auto it = std::ranges::find(installed, s.id, &SidecarMod::id);
+        if (it == installed.end()) {
+            out.differences.push_back({.change = ModChange::missing, .id = s.id, .saved = s.version, .installed = {}});
+        } else if (it->version != s.version) {
+            out.differences.push_back(
+                {.change = ModChange::version, .id = s.id, .saved = s.version, .installed = it->version});
+        } else if (!s.package.empty() && it->package != s.package) {
+            out.differences.push_back(
+                {.change = ModChange::package, .id = s.id, .saved = s.package, .installed = it->package});
+        }
+    }
+    for (const SidecarMod& i : installed) {
+        if (std::ranges::find(saved, i.id, &SidecarMod::id) == saved.end()) {
+            out.not_in_save.push_back(i.id);
+        }
+    }
+    return out;
 }
 
 Json options_to_json(const sim::RuleOptions& options) {

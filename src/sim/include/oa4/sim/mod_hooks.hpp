@@ -202,6 +202,9 @@ public:
     void queue(HookEvent event);
     [[nodiscard]] bool pending() const noexcept { return !queue_.empty(); }
     [[nodiscard]] std::vector<HookEvent> take_queue() noexcept;
+    // The events waiting for the next flush. Between ticks only events of execute_now() commands wait; a save keeps
+    // them (sidecar "pending_events", M8.10) and a load queues them again, so the next tick dispatches them as before.
+    [[nodiscard]] const std::vector<HookEvent>& queued() const noexcept { return queue_; }
     // Message boxes asked for by effects since the last call (flush() fills them; the UI shows them).
     [[nodiscard]] std::vector<ModMessage> take_messages() noexcept { return std::exchange(messages_, {}); }
     [[nodiscard]] std::vector<ModMessage>& message_outbox() noexcept { return messages_; }

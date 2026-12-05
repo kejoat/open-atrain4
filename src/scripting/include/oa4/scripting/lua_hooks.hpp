@@ -56,7 +56,8 @@ public:
     [[nodiscard]] std::vector<ModRecord> game_save(const sim::GameState& state);
     // After a save is loaded: restores every mod's storage and generator from its record; a record written by
     // another version of the mod runs game.migrate(ctx, from_version, storage) first; then game.load (which must not
-    // change storage). A mod without a record is new to this save: game_init for it alone.
+    // change storage). A mod without a record is new to this save: game_init for it alone. A record with a suspension
+    // suspends the mod again (no game.load), so the reloaded game takes the same course (D5).
     void game_load(const sim::GameState& state, std::span<const ModRecord> records, std::uint64_t game_seed);
 
     [[nodiscard]] std::int64_t run_filter(sim::HookId id, std::int64_t value, std::span<const std::int64_t> args,

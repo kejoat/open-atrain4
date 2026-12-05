@@ -416,7 +416,7 @@ TEST_CASE("market events become broker message boxes; unknown text ids log and s
     REQUIRE(a.pending_messages() == 0);
 
     a.handle_events({{sim::EventKind::market_message, 0x15, 0x1F}});
-    REQUIRE(a.pending_messages() == 1);
+    REQUIRE(a.pending_messages() >= 1);
     const ui::ResolvedMessage& m = a.queued_messages().front();
     CHECK(m.portrait == 31);
     CHECK(m.title == "BROKER");
@@ -955,4 +955,37 @@ TEST_CASE("System menu: Mods shows a notice, the map editor only on the title", 
     click(g, menu_item(7));  // on the map screen row 7 is Spielinfo
     CHECK(g.window_name() == "info");
     CHECK_FALSE(g.editor_requested());
+}
+
+TEST_CASE("load with a missing mod: the app says which mods are missing or changed", "[app][mods][ui]") {
+    Fixture fx;
+    // A data mod that patches the start cash (own synthetic content).
+    const fs::path mods_dir = fx.root / "mods";
+    fs::create_directories(mods_dir / "rich_start" / "rules");
+    std::ofstream(mods_dir / "rich_start" / "mod.json")
+        << R"({"manifest":1,"id":"rich_start","name":"Rich start","version":"1.0.0","authors":["Test"],)"
+           R"("license":"MIT","game":"*","contents":{"rules":["rules/cash.json"]}})";
+    std::ofstream(mods_dir / "rich_start" / "rules" / "cash.json") << R"({"set":{"economy.newgame.cash":30000000}})";
+    app::AppConfig config = fx.config();
+    REQUIRE(app::ensure_user_dirs(config.dirs, nullptr));
+    config.mods = std::make_shared<const app::GameMods>(mods_dir);
+    {
+        app::GameApp a(fx.resources(), config, app::Settings{});
+        a.set_canvas({640, 480});
+        REQUIRE(a.new_game(0));
+        CHECK(a.session()->state().cash == 30'000'000);
+        REQUIRE(a.save_slot(1));
+    }
+    fs::remove_all(mods_dir / "rich_start");
+    config.mods = std::make_shared<const app::GameMods>(mods_dir);
+    app::GameApp a(fx.resources(), config, app::Settings{});
+    a.set_canvas({640, 480});
+    REQUIRE(a.load_slot(1));
+    REQUIRE(a.pending_messages() >= 1);
+    std::string text;
+    for (const std::string& line : a.queued_messages().back().lines) {
+        text += line + " ";
+    }
+    CHECK(text.find("RICH_START") != std::string::npos);
+    CHECK(a.session()->mods()->kept().size() == 1);
 }

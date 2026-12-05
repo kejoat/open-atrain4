@@ -83,6 +83,11 @@ used). Missing files are named in an error window and in the log; nothing is eve
   save (saves record what their game used). On a fresh install everything is off (= the original's rules).
   A running game shows its options read-only (System menu or Spielinfo) and Spielinfo marks it *modified rules* when any option is on. Saves store the options by id in `OPENA4.JSON`
   ([`modding/rules.md`](modding/rules.md)).
+- **Mods in saves** (M8.10): every mod in the player's `mods` folder is used (the mod manager that picks them comes
+  with M8.11). A new game uses the mods that change the game (rule patches, maps, sim scripts); the save records them
+  with version, package hash, settings and script data in `OPENA4.JSON` (version 2; version-1 files still load). A
+  loaded game keeps its own mods: missing or changed ones are named in a message, and the data of a missing mod is
+  kept for when it comes back.
 - **Map screen**: frame, map view with the original's renderer (widescreen: the canvas follows the window, ADR 0007;
   the bottom bar stays 640 wide and centred, the map shows left and right of it down to the screen bottom),
   season/hour palette, clock. The simulation (economy + transport) runs at the pace of the game speed (speed 0 =

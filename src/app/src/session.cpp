@@ -1,9 +1,11 @@
 #include "oa4/app/session.hpp"
 
+#include <algorithm>
 #include <exception>
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -25,16 +27,20 @@ using save::SaveFile;
 namespace {
 
 // The effective rules (M8.6): the vanilla RuleSet of the EXE tables (spec keys only without tables), patched by the
-// hook (mods). The EXE keys are written back into the network's tables, the spec keys go to `rules.params`; the
-// result is the effective rules hash (with the options). `net` is null without tables.
-std::string apply_effective_rules(const world::GameTables* tables, const RulePatchHook& patch, tr::Network* net,
-                                  sim::RuleOptions& rules) {
+// hook and by the game's mods (M8.10). The EXE keys are written back into the network's tables, the spec keys go to
+// `rules.params`; the result is the effective rules hash (with the options). `net` is null without tables.
+std::string apply_effective_rules(const world::GameTables* tables, const RulePatchHook& patch, const SessionMods* mods,
+                                  tr::Network* net, sim::RuleOptions& rules, std::optional<sim::RuleSet>& out) {
     if (tables == nullptr) {
         auto rule_set = sim::RuleSet::vanilla(nullptr, nullptr);
         if (patch) {
             patch(rule_set);
         }
+        if (mods != nullptr) {
+            mods->patch_rules(rule_set);
+        }
         rules.params = rule_set.params();
+        out = rule_set;
         return rule_set.hash(rules);
     }
     sim::city::CityTables ct;
@@ -49,10 +55,14 @@ std::string apply_effective_rules(const world::GameTables* tables, const RulePat
     if (patch) {
         patch(rule_set);
     }
+    if (mods != nullptr) {
+        mods->patch_rules(rule_set);
+    }
     if (net != nullptr) {
         rule_set.apply_to(net->tables, ct);
     }
     rules.params = rule_set.params();
+    out = rule_set;
     return rule_set.hash(rules);
 }
 
@@ -114,6 +124,18 @@ SlotInfo read_slot_info(const fs::path& folder) {
         info.name = av.name();
     } catch (const std::exception& e) {
         OA4_LOG_WARN("app", "{}: AV.DAT cannot be decoded ({}); slot shown as empty", folder.string(), e.what());
+        return info;
+    }
+    std::ifstream sidecar(folder / std::string(save::kSidecarFileName), std::ios::binary);
+    if (sidecar) {
+        const std::string text{std::istreambuf_iterator<char>(sidecar), std::istreambuf_iterator<char>()};
+        try {
+            const save::Sidecar sc = save::Sidecar::from_json_text(text);
+            info.modded = !sc.mods.empty();
+            info.remake_only = sc.remake_only;
+        } catch (const std::exception& e) {
+            OA4_LOG_DEBUG("app", "{}: OPENA4.JSON not readable for the slot list: {}", folder.string(), e.what());
+        }
     }
     return info;
 }
@@ -149,24 +171,27 @@ void GameSession::setup_transport(const world::GameTables& tables) {
 
 std::unique_ptr<GameSession> GameSession::new_game(const fs::path& folder, unsigned scenario,
                                                    const world::GameTables* tables, const sim::RuleOptions& rules_in,
-                                                   const RulePatchHook& patch) {
+                                                   const RulePatchHook& patch, const GameMods* mods) {
     sim::RuleOptions rules = rules_in;
     OA4_LOG_SCOPE("GameSession::new_game", "folder={} scenario={} transport={}", folder.string(), scenario,
                   tables != nullptr);
-    return new_game(read_set(folder, save::SetKind::map), folder.string(), scenario, tables, rules, patch);
+    return new_game(read_set(folder, save::SetKind::map), folder.string(), scenario, tables, rules, patch, mods);
 }
 
 std::unique_ptr<GameSession> GameSession::new_game(save::SaveSet files, const std::string& origin, unsigned scenario,
                                                    const world::GameTables* tables, const sim::RuleOptions& rules_in,
-                                                   const RulePatchHook& patch) {
+                                                   const RulePatchHook& patch, const GameMods* mods) {
     sim::RuleOptions rules = rules_in;
     const std::string& folder = origin;
     std::unique_ptr<GameSession> s(new GameSession());
     s->set_ = std::move(files);
+    if (mods != nullptr) {
+        s->mods_ = SessionMods::for_new_game(*mods);
+    }
     if (tables != nullptr) {
         s->setup_transport(*tables);
     }
-    s->rules_hash_ = apply_effective_rules(tables, patch, s->net_.get(), rules);
+    s->rules_hash_ = apply_effective_rules(tables, patch, s->mods_.get(), s->net_.get(), rules, s->rule_set_);
     sim::World& world = s->world_ ? static_cast<sim::World&>(*s->world_) : sim::null_world();
     save::LoadHooks hooks;
     if (s->net_) {
@@ -189,16 +214,28 @@ std::unique_ptr<GameSession> GameSession::new_game(save::SaveSet files, const st
     s->pending_ = std::move(result.events);
     s->name_ = s->av_.name();
     s->scenario_ = scenario;
+    s->start_mods();
+    if (s->mods_) {
+        s->mods_->game_init(s->state(), s->mod_seed());
+    }
     OA4_LOG_INFO("app", "new game '{}' (scenario {}) from {}: cash {} units, {}", s->name_, scenario, folder,
                  s->state().cash, s->net_ ? "with transport" : "economy only");
     return s;
 }
 
 std::unique_ptr<GameSession> GameSession::load(const fs::path& folder, const world::GameTables* tables,
-                                               const sim::RuleOptions& rules, const RulePatchHook& patch) {
+                                               const sim::RuleOptions& rules, const RulePatchHook& patch,
+                                               const GameMods* mods) {
     OA4_LOG_SCOPE("GameSession::load", "folder={} transport={}", folder.string(), tables != nullptr);
     std::unique_ptr<GameSession> s(new GameSession());
     s->set_ = read_set(folder, save::SetKind::save);
+    const save::Sidecar* saved = s->set_.sidecar_opt() ? &*s->set_.sidecar_opt() : nullptr;
+    if (mods != nullptr) {
+        s->mods_ = SessionMods::for_load(*mods, saved);
+    } else if (saved != nullptr && !saved->mods.empty()) {
+        OA4_LOG_WARN("app", "{}: the game uses {} mod(s), but this session runs without mods; their records are kept",
+                     folder.string(), saved->mods.size());
+    }
     if (const auto& sc = s->set_.sidecar_opt(); sc && sc->newer_than_supported()) {
         OA4_LOG_WARN("app", "{} was saved by a newer release ({}, save version {}); it may not work correctly",
                      folder.string(), sc->release, sc->version);
@@ -218,7 +255,7 @@ std::unique_ptr<GameSession> GameSession::load(const fs::path& folder, const wor
     if (tables != nullptr) {
         s->setup_transport(*tables);
     }
-    s->rules_hash_ = apply_effective_rules(tables, patch, s->net_.get(), game_rules);
+    s->rules_hash_ = apply_effective_rules(tables, patch, s->mods_.get(), s->net_.get(), game_rules, s->rule_set_);
     if (s->net_) {
         s->net_->rules = game_rules;
     }
@@ -255,6 +292,10 @@ std::unique_ptr<GameSession> GameSession::load(const fs::path& folder, const wor
     }
     s->sim_ = std::make_unique<sim::Simulation>(s->av_.state, world, rng, game_rules);
     s->sim_->attach(s->net_.get(), nullptr);
+    s->start_mods();
+    if (s->mods_) {
+        s->mods_->game_load(s->state(), saved, s->mod_seed());
+    }
     if (const auto& sc = s->set_.sidecar_opt(); sc && !sc->rules_hash.empty() && sc->rules_hash != s->rules_hash_) {
         OA4_LOG_WARN("app", "{}: the rules differ from those the game was saved with (hash {} now, {} then)",
                      folder.string(), s->rules_hash_, sc->rules_hash);
@@ -265,6 +306,31 @@ std::unique_ptr<GameSession> GameSession::load(const fs::path& folder, const wor
     OA4_LOG_INFO("app", "loaded '{}' (scenario {}) from {}: {:03}-{:02}-{:02} {:02}:00, cash {} units", s->name_,
                  s->scenario_, folder.string(), st.year, st.month, st.day, st.hour, st.cash);
     return s;
+}
+
+void GameSession::start_mods() {
+    if (!mods_) {
+        return;
+    }
+    const scripting::WorldView world{
+        .net = net_.get(), .city = nullptr, .options = &sim_->rules(), .rules = rule_set_ ? &*rule_set_ : nullptr};
+    if (sim::ModHooks* hooks = mods_->start_scripts(world)) {
+        sim_->set_hooks(hooks);
+    }
+}
+
+// The seed of the mods' generators at game.init (design 6.3): from the game's generator and the scenario, so the
+// same new game gives every mod the same numbers.
+std::uint64_t GameSession::mod_seed() const noexcept {
+    return (std::uint64_t{sim_->rng().state()} << 32U) | av_.scenario();
+}
+
+save::ModComparison GameSession::mod_changes() const {
+    return mods_ ? mods_->comparison() : save::ModComparison{};
+}
+
+std::vector<scripting::UiMessage> GameSession::take_mod_messages() {
+    return mods_ ? mods_->take_messages() : std::vector<scripting::UiMessage>{};
 }
 
 void GameSession::set_view(const render::Camera& camera) {
@@ -290,7 +356,6 @@ void GameSession::sync_set() {
     save::Sidecar& sc = set_.sidecar();
     sc.release = std::string{version_string()};
     const sim::RuleOptions& r = sim_->rules();
-    sc.vanilla = r.vanilla();
     sc.options = save::options_to_json(r);
     sc.rules_hash = rules_hash_;
     // The random generator's state (ADR 0006: kept in the sidecar because AV.DAT has no place for it).
@@ -298,6 +363,11 @@ void GameSession::sync_set() {
     rng.set("state", save::Json::number(sim_->rng().state()));
     rng.set("actions", save::Json::number(sim_->rng().action_counter()));
     sc.unknown.set("rng", std::move(rng));
+    sc.version = std::max(sc.version, save::kSidecarVersion);
+    if (mods_) {
+        mods_->write(sc, sim_->state());
+    }
+    sc.vanilla = r.vanilla() && sc.mods.empty();
 }
 
 save::IoReport GameSession::save(const fs::path& folder) {

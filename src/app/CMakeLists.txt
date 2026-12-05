@@ -5,11 +5,12 @@ openA4_add_module(app
         src/app_window.cpp
         src/game_app.cpp
         src/game_data.cpp
+        src/game_mods.cpp
         src/rule_page.cpp
         src/session.cpp
         src/texts.cpp
         src/user_data.cpp
-    DEPS oa4::core oa4::formats oa4::content oa4::mods oa4::world oa4::sim oa4::save oa4::render oa4::ui
+    DEPS oa4::core oa4::formats oa4::content oa4::mods oa4::scripting oa4::world oa4::sim oa4::save oa4::render oa4::ui
          oa4::viewer_data)
 
 find_package(imgui CONFIG REQUIRED)

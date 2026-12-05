@@ -19,6 +19,7 @@
 
 #include "oa4/app/app_window.hpp"
 #include "oa4/app/game_data.hpp"
+#include "oa4/app/game_mods.hpp"
 #include "oa4/app/pacing.hpp"
 #include "oa4/app/rule_page.hpp"
 #include "oa4/app/session.hpp"
@@ -62,6 +63,8 @@ struct AppConfig {
     UserDirs dirs;
     Language edition_language = Language::de;
     bool persist_settings = true;  // write openA4.json when a setting changes
+    // Installed mods (M8.10): new games use them, loads compare with them. nullptr = no mods.
+    std::shared_ptr<const GameMods> mods{};
 };
 
 enum class Screen : std::uint8_t { title, map };
@@ -206,6 +209,10 @@ private:
     void refresh_window(const ModalWindow& fresh);
     void queue_message(int speaker, int dialog, const std::string& own_text = {}, bool force = false);
     void queue_own_text(Text text_id, bool force = true, int speaker = kAdvisor);
+    // The mods' message boxes (game_mods.hpp) and, after a load, the missing or changed mods (design 9.1; the full
+    // dialog comes with the mod manager, M8.11).
+    void queue_mod_messages();
+    void report_mod_changes();
     // A notice now (over the title / list windows) or queued (map screen).
     void notify(Text text_id);
 
