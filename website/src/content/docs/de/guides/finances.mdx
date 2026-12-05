@@ -10,6 +10,7 @@ import Status from '../../../../components/Status.astro';
 import Advisor from '../../../../components/Advisor.astro';
 import AtAGlance from '../../../../components/AtAGlance.astro';
 import YearTimeline from '../../../../components/YearTimeline.astro';
+import Screenshot from '../../../../components/Screenshot.astro';
 
 <AtAGlance>
 - **1. April:** Die Steuer des Jahres wird festgelegt. **1. Juni, 9:00:** Sie wird in einem Betrag vom Bargeld
@@ -129,6 +130,8 @@ Monat ausgibst, bringt also wenig. <Status kind="verified" />
   voll zurückgeholt: Fehlt das Geld, ist das Konkurs.
 - **Sparen lohnt sich kaum:** 0,1 % im Monat auf deinen niedrigsten Stand, etwa 1,2 % im Jahr.
 
+<Screenshot shot="g-bank-window" scale={1} alt="Das Fenster BANK: fällige Kredite (leer), Zinssatz 9 Prozent, Laufzeit 1, 2 oder 3 Jahre, der Höchstkredit von 992.585.880 und die Felder Kredit, Zinsen und Fällig." caption="Das Bankfenster: der Zinssatz, eine Laufzeit von 1, 2 oder 3 Jahren, der höchste Kredit (Aktiva mal 70 Prozent) und Betrag, Zinsen und Fälligkeit des neuen Kredits." />
+
 ## Konkurs, Sieg und Spielende
 
 Zu jeder vollen Stunde prüft das Spiel <Status kind="code" />:
@@ -186,6 +189,8 @@ Zinsen und Dividenden). <Status kind="manual" />
 | --- | --- | --- |
 | **Rein** | Fahrgeld von Zügen und Bussen, Fracht, Filialerträge, Verkauf einer Filiale, Fahrzeugverkäufe, Zinsen, Dividenden | Verkauf von Grundstücken, Verkauf von Aktien |
 | **Raus** | Betriebskosten, Bahnhofsunterhalt, **jeder Bau**, Fahrzeugkäufe, Kreditzinsen, Gebühren | Kauf von Grundstücken, Kauf von Aktien (nur die 1 % Gebühr ist Aufwand) |
+
+<Screenshot shot="g-report-window" scale={1} alt="Das Fenster BERICHT mit vier Blöcken: Aktiva, Verbindlichkeiten, Kapital sowie Auslagen und Erträge, jeweils mit einem 12-Monate-Balkendiagramm." caption="Das Berichtsfenster ist die Bilanz: Aktiva, Verbindlichkeiten, Kapital, Auslagen und Erträge, jeweils mit einem 12-Monate-Balkendiagramm." />
 
 ## Mythen und Eigenheiten
 

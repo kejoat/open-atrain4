@@ -7,6 +7,7 @@ sidebar:
 
 import Status from '../../../components/Status.astro';
 import AtAGlance from '../../../components/AtAGlance.astro';
+import Screenshot from '../../../components/Screenshot.astro';
 
 <AtAGlance>
 - At every stop **everybody gets off** and the vehicle is paid for that one hop: basic fare × distance factor ×
@@ -69,6 +70,8 @@ after a wait that depends on the city's size class: about 42 hours in a tiny cit
 It returns with passengers (demand at the portal × city size × 2, plus one car's seats, within the usual limits), and
 they pay at the next station by the distance from the portal cell. Passengers it carried into the portal are lost
 without pay. <Status kind="verified" />
+
+<Screenshot shot="g-station-info" scale={2} alt="The right half of the timetable window: station CHEMICAL with 120 passengers per month, 0 freight, sales rank 6, a picture of the station area and the route minimap." caption="The station card in the timetable window: monthly passengers, monthly freight and the sales rank this month, with a picture of the station and a minimap of the line (German edition)." />
 
 ## How it works: freight
 

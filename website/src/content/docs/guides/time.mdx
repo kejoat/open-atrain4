@@ -9,6 +9,7 @@ sidebar:
 import Status from '../../../components/Status.astro';
 import AtAGlance from '../../../components/AtAGlance.astro';
 import TickHour from '../../../components/TickHour.astro';
+import Screenshot from '../../../components/Screenshot.astro';
 
 <AtAGlance>
 - **Game speed never changes the results**, only how fast the game runs on your PC: play at full speed whenever you
@@ -32,6 +33,8 @@ about 44 ticks per second at speed 0 and about 88 at speed 40. <Status kind="ver
 
 The **high-speed mode** (hourglass icon) sets the speed to maximum until you end it; while it runs you cannot give
 commands. The manual says a right click ends it; the code also reacts to Esc. <Status kind="manual" /> <Status kind="code" />
+
+<Screenshot shot="g-speed-window" scale={2} alt="The GESCHWINDIGKEIT slider window under the System menu, with LANGSAM, M and SCHNELL marks and arrows at both ends." caption="The speed window of the System menu: a slider from slow through the middle mark to fast, with an arrow at each end (SPEED in the English edition; German edition shown)." />
 
 ## Windows that stop the clock
 
