@@ -36,7 +36,8 @@
       "cacheVariables": { "CMAKE_CXX_COMPILER": "g++", "CMAKE_BUILD_TYPE": "RelWithDebInfo" } },
     { "name": "linux-clang-sanitize", "displayName": "Linux Clang Debug + ASan/UBSan", "inherits": "linux-base",
       "cacheVariables": { "CMAKE_CXX_COMPILER": "clang++", "CMAKE_BUILD_TYPE": "Debug",
-                          "OPENA4_SANITIZE": "address,undefined" } },
+                          "OPENA4_SANITIZE": "address,undefined", "OPENA4_BUILD_FUZZERS": "ON",
+                          "OPENA4_FUZZERS_REQUIRED": "ON", "OPENA4_FUZZ_MODULE_COVERAGE": "light" } },
     {
       "name": "macos-base",
       "hidden": true,

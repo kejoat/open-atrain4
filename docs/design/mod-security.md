@@ -166,6 +166,7 @@ Targets (`tests/CMakeLists.txt`, `-DOPENA4_BUILD_FUZZERS=ON`, clang with `-fsani
 | `fuzz_wav` (new) | WAV bytes | accepted: 1–2 channels, a sample rate, whole frames |
 | `fuzz_sidecar` (new) | `OPENA4.JSON` text | accepted: list bounds hold; what it writes reads back to the same mod records |
 | `fuzz_storage` (new) | storage text | accepted text comes back canonical and stable on a second round trip |
+| `fuzz_lua_lint` (M8.16) | Lua source | findings in source order with valid lines, one per rule and line; sim and ui context |
 
 Local runs (WSL Ubuntu, clang 21.1.8, RelWithDebInfo + ASan/UBSan, 2026-12-05): section 4.1. The full project needs
 SDL3 and ImGui; for the runs only the modules the targets use were built (same sources and flags).
@@ -189,7 +190,14 @@ only the targets' own files and is not counted):
 No crash, leak, sanitizer report, timeout or invariant violation. The PNG fix (F1) was found by review, not by
 `fuzz_png`: the out-of-bounds read sat in the replacement check, which the target does not call; its invariant
 (palette ≤ 256) now guards the decoder. Corpora and artifacts stay local (`local/tmp`), as they are generated data.
-CI runs no fuzzer yet (M8.16: fuzz smoke runs).
+
+**Smoke runs in CI (M8.16):** every target is also a ctest `fuzz-smoke.<target>` (label `fuzz-smoke`): 5 s with
+`-seed=1`, seeded from the repository's samples (manifests, sample and test mod scripts), new inputs only in the build
+tree. The `linux-clang-sanitize` preset turns them on (`OPENA4_BUILD_FUZZERS`, `OPENA4_FUZZERS_REQUIRED`: no silent
+skip when libFuzzer is missing) with light module coverage (`OPENA4_FUZZ_MODULE_COVERAGE=light`: edge counters only,
+so the unit tests of that build stay fast; `full` = `-fsanitize=fuzzer-no-link` for long campaigns), so they run in
+the CI job of every code change. They catch regressions that crash on the seeds or on their first mutations; finding
+new bugs stays the job of long local runs like those above.
 
 ## 5. Residual risks
 
