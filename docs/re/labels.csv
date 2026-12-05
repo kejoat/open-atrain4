@@ -437,13 +437,56 @@ address,name,comment
 6a1a:4b48,news_g1_counter,far segment 6a1a; signed byte; group-1 random news blocked while not 0 (can reach -1 and then blocks until the next reset); see docs/spec/city-and-market.md 6.5
 6a1a:4b47,news_g2_counter,far segment 6a1a; signed byte; group-2 random news blocked while above 5; see docs/spec/city-and-market.md 6.5
 6a1a:4b46,news_g3_counter,far segment 6a1a; signed byte; group-3 random news blocked while above 2; see docs/spec/city-and-market.md 6.5
-7448:1660,owns_building_0x16,DS:0x16A0 u16 1 while the player owns construction item 0x16 (set by 2282:04d6); prerequisite of news 0x04; loaded from AV.DAT
+7448:1660,owns_building_0x16,DS:0x16A0 u16 1 while the player owns construction item 0x16 (set by 2282:000a); prerequisite of news 0x04; loaded from AV.DAT
 7448:1a82,aiv_share_total,DS:0x1AC2 i16 per company; constant from EXE data (never written, not in AV.DAT); see docs/spec/city-and-market.md 4.1
 6a1a:64ca,tax_due,far segment 6a1a; tax due; new game sets VERBINDLICH[col] minus loans in April/May; see docs/spec/economy.md 12
-2282:04d6,construction_item_built,sets DS:0x16A0 when construction item 0x16 is built (with news 0x39); see docs/spec/city-and-market.md 6.5
 5051:000c,super_project_reset,super project reset in the new-game branch of 4917:000c; see docs/spec/economy.md 12
 1f6e:0056,land_class_read,land class reader of a cell; no range check (off-map reads alias MH); see docs/spec/city-and-market.md 1.12
 7448:168e,aiv_price,DS:0x16CE A-IV price; event reset sets 500 but a map load overwrites it with the AV.DAT value; see docs/spec/economy.md 12
 7448:1a36,held_shares,DS:0x1A76 u16 per company; shares held by the player; new game sets held[0] by scenario after the first sim_daily
 7448:3dc2,subsidiary_category_base,DS:0x3E02 byte pair per category (u = byte at 2c times 11 / 5) used by subsidiary_value
 6a1a:4b18,aliased_price_class_bytes,far segment 6a1a; 16 UI bytes (window rectangles) 6a1a:4B18..4B27 that the land price class reads past row 127 via aliasing; vanilla substitute = 00 00 6A 02 F2 01 8F 00 17 00 00 00 C0 01 E0 01 (same on Como and Berlin); see docs/spec/city-and-market.md 2
+2282:000a,building_tool,tools 10..18 22 23 handler: id/class per tool and variant; validation; click with booking and map changes; see docs/spec/transport.md 3.8.5
+2282:1472,building_category,subsidiary category 0..20 of a building id; -1 none; see docs/spec/transport.md 3.8.5a
+2282:138a,building_subsidiary_add,subsidiary_alloc for the id's category then x y and counters 2 / 100
+2282:13ea,building_subsidiary_remove,frees the subsidiary of the id's category at exactly (x y); -9 none -3 free failed
+2282:1618,building_tool_mode_buttons,UI: build/remove buttons of the building tools
+2282:166e,building_tool_panel,UI: variant panel of the building tools (guess)
+2282:19f4,cell_writer,writes a sprite or track piece at a level if it differs; optional supports; tool 15 variants 4/5 set MR bits 14-15
+2282:1c78,cell_writer_sprite,wrapper of 2282:19f4 for sprites (value 1 when removing)
+2282:1ca2,water_site_side,area of water 0x34 and the shore side 0..3 (DS:0x3B8C); -1 refused
+2282:2004,shore_line_free,n cells in a direction hold none of the 14 sprites at DS:0x3E2C
+2282:20ae,footprint_match,every footprint cell holds the id (mode 0) or its piece (mode 1)
+2282:214e,water_project_match,1 + the first matching water template (classes 4..6)
+2282:21de,area_template_match,compares a rows x cells area with a template (0xFF matches anything)
+2282:2296,water_project_restore,template cells back to water 0x34
+2282:236c,footprint_write,writes a footprint (id or pieces; sprite 1 removing) and raises the first-subsidiary news
+2282:1ea6,water_project_write,writes the water template of the shore side; news 0x45 / 0x84
+2282:255c,ski_slope_test,three rows level across and one level down per step
+2282:26cc,ski_cell_write,setter then a step in a direction
+2282:2742,ski_slope_cells,corner test and the four slope cells (sprites DS:0x3E58); writes them
+2282:3212,tower_extra_cells,extra cells of towers 0xA2..0xA6 (DS:0x3E68): write / clear / free test / match
+2282:339a,building_tool_message,message of a building-tool status code
+2282:2f5e,land_tool,tool 19: rectangle from the button press to the click; buy (afford) or sell; books cash and DS:0x1180
+2282:291a,land_rect_walk,land tool rectangle in diagonal coordinates: price (x5/4) and with apply the sprite changes
+2142:077e,cell_free_level3,cell_free refused below level 3
+2142:0cd8,tool_materials,material units of a construction tool (DS:0x3D22 by price index; tool 18 scaled; 0 -> 1)
+152e:2aa6,footprint_lookup,footprint rows/cells of a building and its first piece index
+152e:2af2,footprint_size,rows (low nibble) and cells (high nibble) of DS:0x3714[k]; 15 means 16
+1f6e:0852,cell_water_pick,ground pick (1f6e:075a) kept only on water (occupancy 0x81)
+1f6e:002a,mr_set_bits14,sets MR bits 14-15 of a cell
+1e54:063a,cell_to_diagonal,u = x + y - y/2 and v = y - u
+1e54:0660,diagonal_to_cell,inverse of 1e54:063a
+41ce:0054,port_side_direction,shore side -> ship direction 5 3 7 1
+41ce:0254,port_sea_way,test for a way to the open sea around the dock; only the sign is used
+41ce:0342,sea_open,water from a cell in a direction until the map is left
+41ce:0e0a,sea_sprite,sprite at level 3 for the ship walk; border and off-map read as water
+41ce:0008,ship_add,adds a ship record (DS:0x6466 x5 of 20 bytes) at the first free slot
+41ce:009c,ships_remove,clears the ship records at a cell
+41ce:021c,ship_slot_free,first free ship record or -1
+4fa9:0000,airport_planes_place,places the two airport planes (5c31:1AAC / 1A7C)
+4fa9:0348,airport_planes_remove,clears the airport planes
+7448:0ec2,tool_price_words,DS:0x0F02 82 i16 price words of the construction tools (stations 480/960
+7448:3d84,tool_price_counts,DS:0x3DC4 i16 number of price words per tool (group offsets of tool_price)
+7448:478a,station_straights,DS:0x47CA word[8]: rail straights along a [o] (0x43/0x41)
+7448:47ea,station_row_dir,DS:0x482A word[8] row direction a per type T (also bytes DS:0x47C6[o]); 0x483A / 0x484A / 0x485A: platform / track template
