@@ -1,0 +1,49 @@
+---
+/*
+ * A catalogue list (trains, buses, buildings, stations, track): one row per CatalogItem in the slot, in the game's order.
+ * With JavaScript the rows can be filtered by class and sorted by name and by every number of the kind: a first click
+ * sorts the natural way (cheapest first, otherwise biggest first), a second reverses, a third returns to the game
+ * order. Without JavaScript the list stays in game order and every row still opens (details). Script: ./catalogue-list.ts
+ */
+import { COLUMNS, NOUN, WORDS, type Kind, type Lang } from '../lib/catalogue';
+
+interface Props {
+	kind: Kind;
+}
+
+const { kind } = Astro.props;
+const lang = (Astro.locals.starlightRoute.lang === 'de' ? 'de' : 'en') as Lang;
+const L = lang === 'de' ? 1 : 0;
+const W = WORDS[lang];
+const columns = COLUMNS[kind];
+const i18n = {
+	all: W.all, order: W.order, asc: W.asc, desc: W.desc, sorted: W.sorted, noun: W.nouns[NOUN[kind]], filter: W.filter,
+	heads: Object.fromEntries([['name', W.name], ...columns.map((c) => [c.key, c.head[L]])]),
+	dirs: Object.fromEntries(columns.map((c) => [c.key, c.dir])),
+};
+---
+
+<div class="a4-list" data-kind={kind} data-i18n={JSON.stringify(i18n)} style={`--n:${columns.length};--m:${Math.min(columns.length, 3)}`}>
+	<div class="tl">
+		<div class="tl-f" role="group" aria-label={W.filter}></div>
+		<p class="tl-s" role="status" aria-live="polite"></p>
+	</div>
+	<div class="hdw" role="table" aria-label={W.sort}>
+		<div class="hd" role="row">
+			<span class="hl" aria-hidden="true">{W.sort}:</span>
+			<div class="hh ho" role="columnheader"><button type="button" data-sort="order" aria-pressed="true"><span class="lf">{W.order}</span><span class="ls">#</span></button></div>
+			<div class="hh hn" role="columnheader" aria-sort="none"><button type="button" data-sort="name">{W.name}</button></div>
+			{columns.map((c, i) => (
+				<div class={`hh hc k${i + 1}`} role="columnheader" aria-sort="none">
+					<button type="button" data-sort={c.key}>{c.head[L]}{c.sub && <small>{c.sub[L]}</small>}</button>
+				</div>
+			))}
+			<span class="hs" aria-hidden="true">+ / −</span>
+		</div>
+	</div>
+	<div class="rows"><slot /></div>
+</div>
+
+<script>
+	import '../scripts/catalogue-list';
+</script>

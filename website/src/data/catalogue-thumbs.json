@@ -1,0 +1,374 @@
+{
+	"buildings-01_fabrik_1": [
+		31,
+		30
+	],
+	"buildings-03_vergnuegung_1": [
+		31,
+		30
+	],
+	"buildings-05_stadion_1": [
+		31,
+		30
+	],
+	"buildings-06_aquarium_1": [
+		31,
+		30
+	],
+	"buildings-07_hotel_1": [
+		0,
+		23
+	],
+	"buildings-10_pension_1": [
+		0,
+		23
+	],
+	"buildings-13_motel_1": [
+		0,
+		22
+	],
+	"buildings-16_kaufhaus_1": [
+		0,
+		23
+	],
+	"buildings-19_restaurant_1": [
+		0,
+		22
+	],
+	"buildings-22_golfclub_1": [
+		31,
+		30
+	],
+	"buildings-24_skiort_1": [
+		21,
+		23
+	],
+	"buildings-26_jachthafen_1": [
+		31,
+		23
+	],
+	"buildings-27_stadtpark_1": [
+		6,
+		23
+	],
+	"buildings-31_wald_1": [
+		6,
+		23
+	],
+	"buildings-33_kirch_schul_1": [
+		6,
+		23
+	],
+	"buildings-35_wahrzeichen_1": [
+		6,
+		49
+	],
+	"buildings-36_wahrzeichen_2": [
+		56,
+		49
+	],
+	"buildings-37_messehalle_1": [
+		31,
+		30
+	],
+	"buildings-38_wohnungen_1": [
+		0,
+		23
+	],
+	"buildings-41_haeuser_1": [
+		0,
+		23
+	],
+	"buildings-44_villen_1": [
+		0,
+		22
+	],
+	"buildings-47_buero_mittel_1": [
+		0,
+		43
+	],
+	"buildings-52_buero_hoch_1": [
+		0,
+		43
+	],
+	"buildings-57_buero_gross_1": [
+		0,
+		43
+	],
+	"buses-01_bus_01": [
+		2,
+		2
+	],
+	"buses-02_bus_02": [
+		2,
+		2
+	],
+	"buses-03_bus_03": [
+		2,
+		2
+	],
+	"buses-04_bus_04": [
+		2,
+		2
+	],
+	"buses-05_bus_05": [
+		2,
+		2
+	],
+	"buses-06_bus_06": [
+		2,
+		2
+	],
+	"buses-07_bus_07": [
+		2,
+		2
+	],
+	"buses-08_bus_08": [
+		2,
+		2
+	],
+	"buses-09_bus_09": [
+		2,
+		2
+	],
+	"buses-10_bus_10": [
+		2,
+		2
+	],
+	"land-01_bauland_kauf": [
+		2,
+		2
+	],
+	"land-02_bauland_verk": [
+		2,
+		2
+	],
+	"projects-01_tunnel_1": [
+		6,
+		12
+	],
+	"projects-03_bruecke_1": [
+		6,
+		12
+	],
+	"projects-05_flughafen_1": [
+		31,
+		22
+	],
+	"projects-06_hafen_1": [
+		31,
+		22
+	],
+	"projects-07_s_bahn_1": [
+		31,
+		22
+	],
+	"projects-08_hgv_superprojekt": [
+		91,
+		12
+	],
+	"projects-09_schwebebahn_superprojekt": [
+		91,
+		12
+	],
+	"stations-01_bahnhof_1": [
+		7,
+		14
+	],
+	"stations-05_bahnhof_5": [
+		7,
+		14
+	],
+	"stations-09_haltestelle_1": [
+		7,
+		14
+	],
+	"stations-13_haltestelle_5": [
+		7,
+		14
+	],
+	"track-01_gleis_1": [
+		7,
+		14
+	],
+	"track-02_gleis_2": [
+		7,
+		14
+	],
+	"track-03_gleis_3": [
+		7,
+		14
+	],
+	"track-06_fahrbahn_1": [
+		7,
+		14
+	],
+	"trains-01_train_01": [
+		2,
+		2
+	],
+	"trains-02_train_02": [
+		2,
+		2
+	],
+	"trains-03_train_03": [
+		2,
+		2
+	],
+	"trains-04_train_04": [
+		2,
+		2
+	],
+	"trains-05_train_05": [
+		2,
+		2
+	],
+	"trains-06_train_06": [
+		2,
+		2
+	],
+	"trains-07_train_07": [
+		2,
+		2
+	],
+	"trains-08_train_08": [
+		2,
+		2
+	],
+	"trains-09_train_09": [
+		2,
+		2
+	],
+	"trains-10_train_10": [
+		2,
+		2
+	],
+	"trains-11_train_11": [
+		2,
+		2
+	],
+	"trains-12_train_12": [
+		2,
+		2
+	],
+	"trains-13_train_13": [
+		2,
+		2
+	],
+	"trains-14_train_14": [
+		2,
+		2
+	],
+	"trains-15_train_15": [
+		2,
+		2
+	],
+	"trains-16_train_16": [
+		2,
+		2
+	],
+	"trains-17_train_17": [
+		2,
+		2
+	],
+	"trains-18_train_18": [
+		2,
+		2
+	],
+	"trains-19_train_19": [
+		2,
+		2
+	],
+	"trains-20_train_20": [
+		2,
+		2
+	],
+	"trains-21_train_21": [
+		2,
+		2
+	],
+	"trains-22_train_22": [
+		2,
+		2
+	],
+	"trains-23_train_23": [
+		2,
+		2
+	],
+	"trains-24_train_24": [
+		2,
+		2
+	],
+	"trains-25_train_25": [
+		2,
+		2
+	],
+	"trains-26_train_26": [
+		2,
+		2
+	],
+	"trains-27_train_27": [
+		2,
+		2
+	],
+	"trains-28_train_28": [
+		2,
+		2
+	],
+	"trains-29_train_29": [
+		2,
+		2
+	],
+	"trains-30_train_30": [
+		2,
+		2
+	],
+	"trains-31_train_31": [
+		2,
+		2
+	],
+	"trains-32_train_32": [
+		2,
+		2
+	],
+	"trains-33_train_33": [
+		2,
+		2
+	],
+	"trains-34_train_34": [
+		2,
+		2
+	],
+	"trains-35_train_35": [
+		2,
+		2
+	],
+	"trains-36_train_36": [
+		2,
+		2
+	],
+	"trains-37_train_37": [
+		2,
+		2
+	],
+	"trains-38_train_38": [
+		2,
+		2
+	],
+	"trains-39_train_39": [
+		2,
+		2
+	],
+	"trains-40_train_40": [
+		2,
+		2
+	],
+	"trains-41_train_41": [
+		2,
+		2
+	],
+	"trains-42_train_42": [
+		2,
+		2
+	]
+}

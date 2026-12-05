@@ -1,62 +1,103 @@
 ---
-import CatalogPics from './CatalogPics.astro';
 /*
- * One entry of the catalogue (a train, a building, a track type): name, a small fact box, a short text (the slot)
- * and strengths / weaknesses. Labels follow the page language; the facts are plain [label, value] pairs.
+ * One entry of a catalogue list (CatalogList.astro): a row with the picture crop, the name and the key numbers, which
+ * opens (a plain <details>, so it works without JavaScript) to the full entry: picture panel, text (the slot), all
+ * facts, strengths and weaknesses. Labels follow the page language; facts are plain [label, value] pairs.
  */
+import { COLUMNS, NONE_ITEM, WORDS, cellText, money, slug, type Cols, type Kind, type Lang } from '../lib/catalogue';
+import thumbs from '../data/catalogue-thumbs.json';
+
 interface Props {
 	name: string;
-	/** small line above the name, e.g. "Passenger train - model 5" */
-	kicker?: string;
+	/** small line above the text in the opened entry; its first part (before " · ") is the class the list filters by */
+	kicker: string;
+	kind: Kind;
+	/** the numbers shown in the row, keyed like the columns of the kind (lib/catalogue.ts) */
+	cols?: Cols;
 	facts: [string, string][];
 	pros?: string[];
 	cons?: string[];
-	/** picture panel of the game window: file stems in src/assets/catalogue/ (only the first is shown, see CatalogPics) */
+	/** picture panel of the game window: file stems in src/assets/catalogue/ (only the first is shown) */
 	pics?: string[];
 	picAlt?: string;
 	picCaption?: string;
 }
 
-const { name, kicker, facts, pros = [], cons = [], pics = [], picAlt, picCaption } = Astro.props;
-const de = Astro.locals.starlightRoute.lang === 'de';
-// One money format per language: German "5.994.000 DM", English "DM 5,994,000" (also for ranges and "a / b")
-const money = /(\d[\d,]*(?:\s*[/–]\s*\d[\d,]*)*)\s*DM/g;
-const fmt = (v: string) => (de ? v : v.replace(money, 'DM $1'));
+const { name, kicker, kind, cols = {}, facts, pros = [], cons = [], pics = [], picAlt, picCaption } = Astro.props;
+const lang = (Astro.locals.starlightRoute.lang === 'de' ? 'de' : 'en') as Lang;
+const W = WORDS[lang];
+
+const files = import.meta.glob<{ default: ImageMetadata }>('../assets/catalogue/*.webp', { eager: true });
+const stem = pics[0];
+let img: ImageMetadata | undefined;
+if (stem) {
+	img = files[`../assets/catalogue/${stem}.webp`]?.default;
+	if (!img) throw new Error(`CatalogItem: no picture ${stem}`);
+}
+const [tx, ty] = (stem && (thumbs as Record<string, number[]>)[stem]) || [2, 2];
+const iw = img ? img.width / 2 : 0; // the files hold the 1x picture doubled
+const ih = img ? img.height / 2 : 0;
+
+const [group, ...rest] = kicker.split(' · ');
+const model = rest.length ? rest[rest.length - 1].match(/(\d+)$/)?.[1] : undefined;
+const columns = COLUMNS[kind];
+const cells = columns.map((col, i) => ({ col, i, ...cellText(col, cols[col.key], lang), n: ((c) => (c && typeof c === 'object' ? c.n : c))(cols[col.key]) }));
+const real = (list: string[]) => list.filter((t) => !NONE_ITEM.test(t));
+const nPro = real(pros).length;
+const nCon = real(cons).length;
 ---
 
-<article class="a4-item">
-	<header>
-		<div class="a4-item-head">
-			{kicker && <span class="kicker">{kicker}</span>}
-			<h3>{name}</h3>
-		</div>
-		{pics.length > 0 && (
-			<CatalogPics pics={pics} alt={picAlt ?? (de ? `${name}: Bildfeld des Spielfensters` : `${name}: picture panel of the game window`)} caption={picCaption} />
-		)}
-	</header>
-	<dl class="a4-facts">
-		{facts.map(([k, v]) => (
-			<div>
-				<dt>{k}</dt>
-				<dd>{fmt(v)}</dd>
-			</div>
+<details class="r" id={slug(name)} data-name={name} data-group={group} {...Object.fromEntries(cells.map((c) => [`data-${c.col.key}`, c.n ?? '']))}>
+	<summary>
+		<span class="th" style={img ? `--iw:${iw};--ih:${ih};--x:${tx};--y:${ty}` : undefined} aria-hidden="true">
+			{img && <img src={img.src} width={iw} height={ih} alt="" loading="lazy" decoding="async" />}
+		</span>
+		<span class="n"><b>{name}</b><small>{group}{model ? ` · #${model}` : ''}</small></span>
+		{cells.map((c) => (
+			<span class={`c k${c.i + 1}`} data-k={c.col.key}>
+				<i>{c.col.head[lang === 'de' ? 1 : 0]}</i>
+				<b>{c.text}</b>
+				{c.sub && <small>{c.sub}</small>}
+			</span>
 		))}
-	</dl>
-	<div class="a4-item-text"><slot /></div>
-	{(pros.length > 0 || cons.length > 0) && (
-		<div class="a4-procon">
+		<span class="sc" aria-label={`${nPro} ${W.pros}, ${nCon} ${W.cons}`}>
+			<span class:list={['p', { z: !nPro }]}>+{nPro}</span><span class:list={['m', { z: !nCon }]}>−{nCon}</span>
+		</span>
+	</summary>
+	<div class="bd">
+		<div class="bd-top">
+			{img && (
+				<figure class="bd-bed">
+					<img class="pn" src={img.src} width={iw} height={ih} style={`--iw:${iw}`} alt={picAlt ?? W.alt(name)} loading="lazy" decoding="async" />
+					{picCaption && <figcaption>{picCaption}</figcaption>}
+				</figure>
+			)}
+			<div class="bd-txt">
+				<span class="kicker">{kicker}</span>
+				<div class="bd-text"><slot /></div>
+			</div>
+		</div>
+		<div class="bd-grid">
+			<dl class="bd-facts">
+				{facts.map(([k, v]) => (
+					<div>
+						<dt>{k}</dt>
+						<dd>{money(v, lang)}</dd>
+					</div>
+				))}
+			</dl>
 			{pros.length > 0 && (
-				<div class="a4-pro">
-					<b>{de ? 'Vorteile' : 'Strengths'}</b>
-					<ul>{pros.map((p) => <li>{p}</li>)}</ul>
+				<div class="bd-pro">
+					<b>{W.pros}</b>
+					<ul>{pros.map((p) => <li class:list={{ none: NONE_ITEM.test(p) }}>{p}</li>)}</ul>
 				</div>
 			)}
 			{cons.length > 0 && (
-				<div class="a4-con">
-					<b>{de ? 'Nachteile' : 'Weaknesses'}</b>
-					<ul>{cons.map((c) => <li>{c}</li>)}</ul>
+				<div class="bd-con">
+					<b>{W.cons}</b>
+					<ul>{cons.map((c) => <li class:list={{ none: NONE_ITEM.test(c) }}>{c}</li>)}</ul>
 				</div>
 			)}
 		</div>
-	)}
-</article>
+	</div>
+</details>

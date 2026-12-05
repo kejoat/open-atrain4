@@ -6,6 +6,7 @@ sidebar:
 ---
 
 import CatalogItem from '../../../../components/CatalogItem.astro';
+import CatalogList from '../../../../components/CatalogList.astro';
 import Screenshot from '../../../../components/Screenshot.astro';
 import ShotPlaceholder from '../../../../components/ShotPlaceholder.astro';
 import Status from '../../../../components/Status.astro';
@@ -17,7 +18,45 @@ Netzes: sie bedienen die Haltestellen in den Vororten und bringen Fahrgäste zu 
 
 <p class="a4-pics-credit">Bilder der Spielfenster: Screenshot: A IV Network$ © Artdink 1995</p>
 
-## So liest du die Karten
+## Die zehn Modelle
+
+<p class="a4-note">Zeile anklicken für den ganzen Eintrag. Sortieren mit den Spaltenköpfen: ein zweiter Klick kehrt um, ein dritter stellt die Spielreihenfolge wieder her.</p>
+
+<CatalogList kind="bus">
+<CatalogItem kind="bus" cols={{"price": 31250, "seats": 50, "fare": 30, "speed": 2, "income": 120}} pics={["buses-01_bus_01"]} name="TYPE-S" kicker="Bus · Modell 43" facts={[["Preis", "31.250 DM"], ["Plätze", "50"], ["Grundtarif", "30"], ["Tempo", "2 Blöcke/Std."], ["Einnahme je Halt, voll", "≈ 120 DM"]]} pros={["Günstig in der Anschaffung"]} cons={["Langsam: nur 2 Blöcke pro Spielstunde", "Kleine Wagen (50 Plätze)", "Niedriger Tarif"]}>
+Der billigste Bus und die Basis der Reihe: gut für eine erste Linie in einen neuen Vorort, bringt aber wenig pro Halt.
+</CatalogItem>
+<CatalogItem kind="bus" cols={{"price": 53120, "seats": 60, "fare": 37, "speed": 2, "income": 180}} pics={["buses-02_bus_02"]} name="TYPE-M" kicker="Bus · Modell 44" facts={[["Preis", "53.120 DM"], ["Plätze", "60"], ["Grundtarif", "37"], ["Tempo", "2 Blöcke/Std."], ["Einnahme je Halt, voll", "≈ 180 DM"]]} pros={["Große Wagen (60 Plätze)", "Günstig in der Anschaffung"]} cons={["Langsam: nur 2 Blöcke pro Spielstunde", "Niedriger Tarif"]}>
+Etwas größer und etwas besser bezahlt als der TYPE-S, aber immer noch langsam. Ein billiges Upgrade für eine stark genutzte Vorortlinie.
+</CatalogItem>
+<CatalogItem kind="bus" cols={{"price": 78750, "seats": 60, "fare": 50, "speed": 3, "income": 240}} pics={["buses-03_bus_03"]} name="H-D #1" kicker="Bus · Modell 45" facts={[["Preis", "78.750 DM"], ["Plätze", "60"], ["Grundtarif", "50"], ["Tempo", "3 Blöcke/Std."], ["Einnahme je Halt, voll", "≈ 240 DM"]]} pros={["Große Wagen (60 Plätze)", "Günstig in der Anschaffung"]} cons={["Keine klare Schwäche"]}>
+Der erste Bus der H-DECK-Familie: 60 Plätze und eine Stufe schneller als die beiden kleinen Typen.
+</CatalogItem>
+<CatalogItem kind="bus" cols={{"price": 106250, "seats": 55, "fare": 57, "speed": 3, "income": 250}} pics={["buses-04_bus_04"]} name="H-D #2" kicker="Bus · Modell 46" facts={[["Preis", "106.250 DM"], ["Plätze", "55"], ["Grundtarif", "57"], ["Tempo", "3 Blöcke/Std."], ["Einnahme je Halt, voll", "≈ 250 DM"]]} pros={["Keine herausragende Stärke: es zählen allein die Werte"]} cons={["Keine klare Schwäche"]}>
+Ungefähr so groß wie der H-D #1, aber mit besserem Tarif. Eine vernünftige Standardwahl für mittellange Linien.
+</CatalogItem>
+<CatalogItem kind="bus" cols={{"price": 134370, "seats": 40, "fare": 90, "speed": 3, "income": 288}} pics={["buses-05_bus_05"]} name="H-D #3" kicker="Bus · Modell 47" facts={[["Preis", "134.370 DM"], ["Plätze", "40"], ["Grundtarif", "90"], ["Tempo", "3 Blöcke/Std."], ["Einnahme je Halt, voll", "≈ 288 DM"]]} pros={["Hoher Tarif"]} cons={["Kleine Wagen (40 Plätze)"]}>
+Nur 40 Plätze, dafür ein hoher Tarif. Lohnt sich nur, wo die Haltestelle die größeren Busse ohnehin nie füllen würde.
+</CatalogItem>
+<CatalogItem kind="bus" cols={{"price": 148750, "seats": 55, "fare": 80, "speed": 6, "income": 352}} pics={["buses-06_bus_06"]} name="H-D #4" kicker="Bus · Modell 48" facts={[["Preis", "148.750 DM"], ["Plätze", "55"], ["Grundtarif", "80"], ["Tempo", "6 Blöcke/Std."], ["Einnahme je Halt, voll", "≈ 352 DM"]]} pros={["Schnell: 6 Blöcke pro Spielstunde"]} cons={["Keine klare Schwäche"]}>
+Schnell, 55 Plätze und ein guter Tarif: eine gute Wahl, wenn die Linie lang genug ist, dass Tempo zählt.
+</CatalogItem>
+<CatalogItem kind="bus" cols={{"price": 165000, "seats": 55, "fare": 92, "speed": 6, "income": 407}} pics={["buses-07_bus_07"]} name="SH-DECK" kicker="Bus · Modell 49" facts={[["Preis", "165.000 DM"], ["Plätze", "55"], ["Grundtarif", "92"], ["Tempo", "6 Blöcke/Std."], ["Einnahme je Halt, voll", "≈ 407 DM"]]} pros={["Schnell: 6 Blöcke pro Spielstunde", "Hoher Tarif"]} cons={["Keine klare Schwäche"]}>
+Der schnelle SH-DECK bringt etwas mehr Tarif als der H-D #4 für einen mäßigen Aufpreis.
+</CatalogItem>
+<CatalogItem kind="bus" cols={{"price": 191250, "seats": 100, "fare": 107, "speed": 3, "income": 860}} pics={["buses-08_bus_08"]} name="W-D #1" kicker="Bus · Modell 50" facts={[["Preis", "191.250 DM"], ["Plätze", "100"], ["Grundtarif", "107"], ["Tempo", "3 Blöcke/Std."], ["Einnahme je Halt, voll", "≈ 860 DM"]]} pros={["Große Wagen (100 Plätze)", "Hoher Tarif", "Doppelt so viele Fahrgäste wie die kleinen Busse"]} cons={["Teuer für einen Bus"]}>
+Der erste Bus mit 100 Plätzen: doppelte Kapazität auf stark genutzten Linien, bei mittlerem Tempo.
+</CatalogItem>
+<CatalogItem kind="bus" cols={{"price": 212500, "seats": 55, "fare": 117, "speed": 3, "income": 517}} pics={["buses-09_bus_09"]} name="W-D #2" kicker="Bus · Modell 51" facts={[["Preis", "212.500 DM"], ["Plätze", "55"], ["Grundtarif", "117"], ["Tempo", "3 Blöcke/Std."], ["Einnahme je Halt, voll", "≈ 517 DM"]]} pros={["Hoher Tarif"]} cons={["Teuer für einen Bus"]}>
+Ein Spitzentarif auf einem 55-Plätzer bei mittlerem Tempo; lohnt sich nur auf Linien mit weit auseinanderliegenden Halten.
+</CatalogItem>
+<CatalogItem kind="bus" cols={{"price": 235000, "seats": 100, "fare": 130, "speed": 6, "income": 1040}} pics={["buses-10_bus_10"]} name="W-D #3" kicker="Bus · Modell 52" facts={[["Preis", "235.000 DM"], ["Plätze", "100"], ["Grundtarif", "130"], ["Tempo", "6 Blöcke/Std."], ["Einnahme je Halt, voll", "≈ 1.040 DM"]]} pros={["Schnell: 6 Blöcke pro Spielstunde", "Große Wagen (100 Plätze)", "Hoher Tarif", "Doppelt so viele Fahrgäste wie die kleinen Busse"]} cons={["Teuer für einen Bus"]}>
+Die Spitze der Reihe: 100 Plätze, der höchste Tarif und schnell. Der teuerste Bus, aber auch der mit den höchsten Einnahmen pro Halt.
+</CatalogItem>
+</CatalogList>
+
+
+## So liest du die Liste
 
 - **Preis** in Deutscher Mark der deutschen CD; beim Verkauf bekommst du 60 % zurück, und ein Bus auf der Karte lässt sich nicht verkaufen. <Status kind="code" />
 - **Grundtarif** ist die Zahl, die das Handbuch für jeden Bus nennt (der TYPE-S hat 120). <Status kind="manual" />
@@ -31,36 +70,3 @@ Netzes: sie bedienen die Haltestellen in den Vororten und bringen Fahrgäste zu 
 - **W-D #1 und 3 sind die Spitzenbusse:** je 100 Plätze. Der W-D #3 verdient pro Halt am meisten und ist schnell; auf einer vollen Linie ist er trotz 235.000 DM die mit Abstand beste Anlage der Reihe.
 - **Halte die Fahrten kurz.** Busse arbeiten am besten auf Strecken unter 15 Blöcken. <Status kind="manual" /> Darüber nimm einen Zug.
 - **Haltestellen und Straßen setzen Grenzen:** keine Haltestellen an Steigungen oder auf Hochstraßen, siehe [Bahnhöfe & Haltestellen](/open-atrain4/de/catalogue/stations/).
-
-## Die zehn Modelle
-
-<CatalogItem pics={["buses-01_bus_01"]} name="TYPE-S" kicker="Bus · Modell 43" facts={[["Preis", "31.250 DM"], ["Plätze", "50"], ["Grundtarif", "30"], ["Tempo", "2 Blöcke/Std."], ["Einnahme je Halt, voll", "≈ 120 DM"]]} pros={["Günstig in der Anschaffung"]} cons={["Langsam: nur 2 Blöcke pro Spielstunde", "Kleine Wagen (50 Plätze)", "Niedriger Tarif"]}>
-Der billigste Bus und die Basis der Reihe: gut für eine erste Linie in einen neuen Vorort, bringt aber wenig pro Halt.
-</CatalogItem>
-<CatalogItem pics={["buses-02_bus_02"]} name="TYPE-M" kicker="Bus · Modell 44" facts={[["Preis", "53.120 DM"], ["Plätze", "60"], ["Grundtarif", "37"], ["Tempo", "2 Blöcke/Std."], ["Einnahme je Halt, voll", "≈ 180 DM"]]} pros={["Große Wagen (60 Plätze)", "Günstig in der Anschaffung"]} cons={["Langsam: nur 2 Blöcke pro Spielstunde", "Niedriger Tarif"]}>
-Etwas größer und etwas besser bezahlt als der TYPE-S, aber immer noch langsam. Ein billiges Upgrade für eine stark genutzte Vorortlinie.
-</CatalogItem>
-<CatalogItem pics={["buses-03_bus_03"]} name="H-D #1" kicker="Bus · Modell 45" facts={[["Preis", "78.750 DM"], ["Plätze", "60"], ["Grundtarif", "50"], ["Tempo", "3 Blöcke/Std."], ["Einnahme je Halt, voll", "≈ 240 DM"]]} pros={["Große Wagen (60 Plätze)", "Günstig in der Anschaffung"]} cons={["Keine klare Schwäche"]}>
-Der erste Bus der H-DECK-Familie: 60 Plätze und eine Stufe schneller als die beiden kleinen Typen.
-</CatalogItem>
-<CatalogItem pics={["buses-04_bus_04"]} name="H-D #2" kicker="Bus · Modell 46" facts={[["Preis", "106.250 DM"], ["Plätze", "55"], ["Grundtarif", "57"], ["Tempo", "3 Blöcke/Std."], ["Einnahme je Halt, voll", "≈ 250 DM"]]} pros={["Keine herausragende Stärke: es zählen allein die Werte"]} cons={["Keine klare Schwäche"]}>
-Ungefähr so groß wie der H-D #1, aber mit besserem Tarif. Eine vernünftige Standardwahl für mittellange Linien.
-</CatalogItem>
-<CatalogItem pics={["buses-05_bus_05"]} name="H-D #3" kicker="Bus · Modell 47" facts={[["Preis", "134.370 DM"], ["Plätze", "40"], ["Grundtarif", "90"], ["Tempo", "3 Blöcke/Std."], ["Einnahme je Halt, voll", "≈ 288 DM"]]} pros={["Hoher Tarif"]} cons={["Kleine Wagen (40 Plätze)"]}>
-Nur 40 Plätze, dafür ein hoher Tarif. Lohnt sich nur, wo die Haltestelle die größeren Busse ohnehin nie füllen würde.
-</CatalogItem>
-<CatalogItem pics={["buses-06_bus_06"]} name="H-D #4" kicker="Bus · Modell 48" facts={[["Preis", "148.750 DM"], ["Plätze", "55"], ["Grundtarif", "80"], ["Tempo", "6 Blöcke/Std."], ["Einnahme je Halt, voll", "≈ 352 DM"]]} pros={["Schnell: 6 Blöcke pro Spielstunde"]} cons={["Keine klare Schwäche"]}>
-Schnell, 55 Plätze und ein guter Tarif: eine gute Wahl, wenn die Linie lang genug ist, dass Tempo zählt.
-</CatalogItem>
-<CatalogItem pics={["buses-07_bus_07"]} name="SH-DECK" kicker="Bus · Modell 49" facts={[["Preis", "165.000 DM"], ["Plätze", "55"], ["Grundtarif", "92"], ["Tempo", "6 Blöcke/Std."], ["Einnahme je Halt, voll", "≈ 407 DM"]]} pros={["Schnell: 6 Blöcke pro Spielstunde", "Hoher Tarif"]} cons={["Keine klare Schwäche"]}>
-Der schnelle SH-DECK bringt etwas mehr Tarif als der H-D #4 für einen mäßigen Aufpreis.
-</CatalogItem>
-<CatalogItem pics={["buses-08_bus_08"]} name="W-D #1" kicker="Bus · Modell 50" facts={[["Preis", "191.250 DM"], ["Plätze", "100"], ["Grundtarif", "107"], ["Tempo", "3 Blöcke/Std."], ["Einnahme je Halt, voll", "≈ 860 DM"]]} pros={["Große Wagen (100 Plätze)", "Hoher Tarif", "Doppelt so viele Fahrgäste wie die kleinen Busse"]} cons={["Teuer für einen Bus"]}>
-Der erste Bus mit 100 Plätzen: doppelte Kapazität auf stark genutzten Linien, bei mittlerem Tempo.
-</CatalogItem>
-<CatalogItem pics={["buses-09_bus_09"]} name="W-D #2" kicker="Bus · Modell 51" facts={[["Preis", "212.500 DM"], ["Plätze", "55"], ["Grundtarif", "117"], ["Tempo", "3 Blöcke/Std."], ["Einnahme je Halt, voll", "≈ 517 DM"]]} pros={["Hoher Tarif"]} cons={["Teuer für einen Bus"]}>
-Ein Spitzentarif auf einem 55-Plätzer bei mittlerem Tempo; lohnt sich nur auf Linien mit weit auseinanderliegenden Halten.
-</CatalogItem>
-<CatalogItem pics={["buses-10_bus_10"]} name="W-D #3" kicker="Bus · Modell 52" facts={[["Preis", "235.000 DM"], ["Plätze", "100"], ["Grundtarif", "130"], ["Tempo", "6 Blöcke/Std."], ["Einnahme je Halt, voll", "≈ 1.040 DM"]]} pros={["Schnell: 6 Blöcke pro Spielstunde", "Große Wagen (100 Plätze)", "Hoher Tarif", "Doppelt so viele Fahrgäste wie die kleinen Busse"]} cons={["Teuer für einen Bus"]}>
-Die Spitze der Reihe: 100 Plätze, der höchste Tarif und schnell. Der teuerste Bus, aber auch der mit den höchsten Einnahmen pro Halt.
-</CatalogItem>
