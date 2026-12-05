@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cstdint>
 #include <format>
+#include <memory>
 #include <string_view>
 #include <utility>
 
@@ -111,6 +112,19 @@ ModsPage::ModsPage(std::shared_ptr<const GameMods> mods, ModChoices choices, Lan
     }
     rebuild();
     if (!rows_.empty()) {
+        selected_ = 0;
+    }
+}
+
+void ModsPage::reload(std::shared_ptr<const GameMods> mods) {
+    mods_ = std::move(mods);
+    available_.clear();
+    if (mods_ && mods_->loaded() != nullptr) {
+        available_ = mods_->loaded()->catalog().available();
+    }
+    rule_key_cache_.clear();
+    rebuild();
+    if (selected_ < 0 && !rows_.empty()) {
         selected_ = 0;
     }
 }
@@ -640,15 +654,36 @@ constexpr std::int32_t kIdSettings = 1033;
 constexpr std::int32_t kIdFolder = 1034;
 constexpr std::int32_t kIdOk = 1035;
 constexpr std::int32_t kIdBack = 1036;
+constexpr std::int32_t kIdOnline = 1037;
+// Online page (mod index)
+constexpr std::int32_t kIdUrlField = 1040;
+constexpr std::int32_t kIdKeyField = 1041;
+constexpr std::int32_t kIdOnlineToggle = 1042;
+constexpr std::int32_t kIdCheck = 1043;
+constexpr std::int32_t kIdInstall = 1044;
+constexpr std::int32_t kIdPaste = 1045;
+constexpr std::int32_t kIdClear = 1046;
+constexpr std::int32_t kIdDone = 1047;
+constexpr int kOnlineSlots = 9;
+constexpr std::int32_t kOnlineListY = 80;
+constexpr std::int32_t kOnlineH = kOnlineSlots * kRowH;
+constexpr int kOnlineDetailSlots = (kOnlineH - 4) / 16;
+constexpr std::int32_t kFieldX = 112;
+constexpr std::int32_t kFieldW = 470;
+constexpr std::size_t kFieldCols = (kFieldW - 8) / 8;
+constexpr std::uint16_t kKeyBackspace = 8;
+constexpr std::uint16_t kKeyEnter = 13;
 
 struct Ui {
     ModsPage* page = nullptr;
     ModsHooks hooks;
     render::Point at{};
     bool settings_mode = false;
-    int first = 0;         // first visible row of the list / settings
-    int setting_sel = 0;   // selected setting in settings mode
-    int detail_first = 0;  // first visible details line
+    int first = 0;                       // first visible row of the list / settings
+    int setting_sel = 0;                 // selected setting in settings mode
+    int detail_first = 0;                // first visible details line
+    std::unique_ptr<OnlinePage> online;  // created when the Online page is first opened
+    bool online_mode = false;
 };
 
 std::string state_tag(ModState s, Language lang) {
@@ -658,6 +693,21 @@ std::string state_tag(ModState s, Language lang) {
 }
 
 void clamp_scroll(Ui& ui) {
+    if (ui.online_mode && ui.online) {
+        const OnlinePage& o = *ui.online;
+        const int total = static_cast<int>(o.rows().size());
+        ui.first = std::clamp(ui.first, 0, std::max(0, total - kOnlineSlots));
+        if (o.selected() >= 0) {
+            if (o.selected() < ui.first) {
+                ui.first = o.selected();
+            } else if (o.selected() >= ui.first + kOnlineSlots) {
+                ui.first = o.selected() - kOnlineSlots + 1;
+            }
+        }
+        const auto lines = static_cast<int>(o.detail_lines(kDetailCols).size());
+        ui.detail_first = std::clamp(ui.detail_first, 0, std::max(0, lines - kOnlineDetailSlots));
+        return;
+    }
     const int total =
         ui.settings_mode ? static_cast<int>(ui.page->setting_rows().size()) : static_cast<int>(ui.page->rows().size());
     const int sel = ui.settings_mode ? ui.setting_sel : ui.page->selected();
@@ -677,6 +727,45 @@ std::vector<WindowButton> make_buttons(Ui& ui) {
     const Language L = ui.page->language();
     const auto label = [&](const Tr& t) { return game_text(tr(L, t)); };
     std::vector<WindowButton> b;
+    if (ui.online_mode && ui.online) {
+        const OnlinePage& o = *ui.online;
+        b.push_back({.id = kIdUrlField, .rect = {kFieldX, 34, kFieldW, 18}});
+        b.push_back({.id = kIdKeyField, .rect = {kFieldX, 56, kFieldW, 18}});
+        if (o.editing() != OnlinePage::Field::none) {
+            b.push_back({.id = kIdPaste, .rect = {16, kButtonY, 120, 22}, .label = label({"EINFUEGEN", "PASTE"})});
+            b.push_back({.id = kIdClear, .rect = {142, kButtonY, 120, 22}, .label = label({"LOESCHEN", "CLEAR"})});
+            b.push_back({.id = kIdDone, .rect = {462, kButtonY, 120, 22}, .label = label({"FERTIG", "DONE"})});
+            return b;
+        }
+        const std::size_t n = o.rows().size();
+        for (std::size_t i = 0; i < static_cast<std::size_t>(kOnlineSlots); ++i) {
+            if (static_cast<std::size_t>(ui.first) + i >= n) {
+                break;
+            }
+            b.push_back({.id = kIdRow + static_cast<std::int32_t>(i),
+                         .rect = {kListX, kOnlineListY + kRowH * static_cast<std::int32_t>(i), kListW, kRowH - 2}});
+        }
+        b.push_back(
+            {.id = kIdListUp, .rect = {kListX + kListW + 2, kOnlineListY, kArrowW, kRowH}, .arrow = ButtonArrow::up});
+        b.push_back({.id = kIdListDown,
+                     .rect = {kListX + kListW + 2, kOnlineListY + kOnlineH - kRowH, kArrowW, kRowH},
+                     .arrow = ButtonArrow::down});
+        b.push_back({.id = kIdDetailUp,
+                     .rect = {kDetailX + kDetailW + 2, kOnlineListY, kArrowW, kRowH},
+                     .arrow = ButtonArrow::up});
+        b.push_back({.id = kIdDetailDown,
+                     .rect = {kDetailX + kDetailW + 2, kOnlineListY + kOnlineH - kRowH, kArrowW, kRowH},
+                     .arrow = ButtonArrow::down});
+        b.push_back({.id = kIdBack, .rect = {16, kButtonY, 96, 22}, .label = label({"ZURUECK", "BACK"})});
+        b.push_back({.id = kIdOnlineToggle,
+                     .rect = {118, kButtonY, 120, 22},
+                     .label = o.settings().enabled ? label({"ONLINE: AN", "ONLINE: ON"})
+                                                   : label({"ONLINE: AUS", "ONLINE: OFF"})});
+        b.push_back({.id = kIdCheck, .rect = {244, kButtonY, 96, 22}, .label = label({"PRUEFEN", "CHECK"})});
+        b.push_back({.id = kIdInstall, .rect = {346, kButtonY, 120, 22}, .label = label({"INSTALLIEREN", "INSTALL"})});
+        b.push_back({.id = kIdOk, .rect = {518, kButtonY, 64, 22}, .label = label({"OK", "OK"})});
+        return b;
+    }
     if (ui.settings_mode) {
         const std::size_t n = ui.page->setting_rows().size();
         for (std::size_t i = 0; i < n && i < static_cast<std::size_t>(kListSlots); ++i) {
@@ -708,7 +797,10 @@ std::vector<WindowButton> make_buttons(Ui& ui) {
     b.push_back({.id = kIdUp, .rect = {118, kButtonY, 40, 22}, .arrow = ButtonArrow::up, .scrolls = false});
     b.push_back({.id = kIdDown, .rect = {164, kButtonY, 40, 22}, .arrow = ButtonArrow::down, .scrolls = false});
     b.push_back({.id = kIdSettings, .rect = {210, kButtonY, 136, 22}, .label = label({"EINSTELLUNGEN", "SETTINGS"})});
-    b.push_back({.id = kIdFolder, .rect = {352, kButtonY, 160, 22}, .label = label({"ORDNER OEFFNEN", "OPEN FOLDER"})});
+    b.push_back({.id = kIdFolder, .rect = {352, kButtonY, 80, 22}, .label = label({"ORDNER", "FOLDER"})});
+    if (ui.hooks.make_online) {
+        b.push_back({.id = kIdOnline, .rect = {438, kButtonY, 74, 22}, .label = label({"ONLINE", "ONLINE"})});
+    }
     b.push_back({.id = kIdOk, .rect = {518, kButtonY, 64, 22}, .label = label({"OK", "OK"})});
     return b;
 }
@@ -728,8 +820,119 @@ void changed(const std::shared_ptr<Ui>& ui) {
     }
 }
 
+// Hands what the Online page changed to the game: its settings (openA4.json) and newly installed packages.
+void online_effects(const std::shared_ptr<Ui>& ui) {
+    if (!ui->online) {
+        return;
+    }
+    if (ui->online->take_settings_changed() && ui->hooks.online_settings) {
+        ui->hooks.online_settings(ui->online->settings());
+    }
+    if (ui->online->take_installed() && ui->hooks.installed) {
+        ui->hooks.installed();
+    }
+}
+
+WindowAction online_click(const std::shared_ptr<Ui>& ui, std::int32_t id) {
+    OnlinePage& o = *ui->online;
+    if (id == kIdOk) {
+        return WindowAction::close;
+    }
+    if (id == kIdUrlField || id == kIdKeyField) {
+        o.finish_edit();
+        o.edit(id == kIdUrlField ? OnlinePage::Field::url : OnlinePage::Field::key);
+    } else if (id == kIdPaste) {
+        if (ui->hooks.clipboard) {
+            o.paste(ui->hooks.clipboard());
+        }
+    } else if (id == kIdClear) {
+        while (!o.edit_text().empty()) {
+            o.backspace();
+        }
+    } else if (id == kIdDone) {
+        o.finish_edit();
+    } else if (id >= kIdRow && id < kIdRow + kOnlineSlots) {
+        o.select(ui->first + (id - kIdRow));
+        ui->detail_first = 0;
+    } else if (id == kIdListUp || id == kIdListDown) {
+        ui->first += id == kIdListUp ? -3 : 3;
+    } else if (id == kIdDetailUp || id == kIdDetailDown) {
+        ui->detail_first += id == kIdDetailUp ? -3 : 3;
+    } else if (id == kIdOnlineToggle) {
+        o.toggle_enabled();
+    } else if (id == kIdCheck) {
+        o.check();
+    } else if (id == kIdInstall) {
+        o.install();
+    } else if (id == kIdBack) {
+        o.finish_edit();
+        ui->online_mode = false;
+        ui->first = std::max(0, ui->page->selected() - kListSlots + 1);
+        ui->detail_first = 0;
+    }
+    online_effects(ui);
+    refresh(ui);
+    return WindowAction::redraw;
+}
+
+WindowAction online_key(const std::shared_ptr<Ui>& ui, std::uint16_t code) {
+    OnlinePage& o = *ui->online;
+    if (o.editing() != OnlinePage::Field::none) {
+        if (code == kKeyEnter) {
+            o.finish_edit();
+        } else if (code == kKeyBackspace) {
+            o.backspace();
+        } else if (code >= 0x20 && code < 0x7F) {
+            o.type(static_cast<char>(code));
+        } else {
+            return WindowAction::keep;
+        }
+        online_effects(ui);
+        refresh(ui);
+        return WindowAction::redraw;
+    }
+    const char c = static_cast<char>(code < 0x80 ? std::tolower(static_cast<int>(code)) : 0);
+    switch (c) {
+        case 'b':
+        case 'n':
+            o.select_step(c == 'b' ? -1 : 1);
+            ui->detail_first = 0;
+            break;
+        case 'c':
+            return online_click(ui, kIdCheck);
+        case 'i':
+            return online_click(ui, kIdInstall);
+        case 'q':
+            return online_click(ui, kIdBack);
+        case '-':
+            ui->detail_first -= 3;
+            break;
+        case '+':
+        case '=':
+            ui->detail_first += 3;
+            break;
+        default:
+            return WindowAction::keep;
+    }
+    refresh(ui);
+    return WindowAction::redraw;
+}
+
 WindowAction click(const std::shared_ptr<Ui>& ui, std::int32_t id) {
+    if (ui->online_mode && ui->online) {
+        return online_click(ui, id);
+    }
     ModsPage& page = *ui->page;
+    if (id == kIdOnline && ui->hooks.make_online) {
+        if (!ui->online) {
+            ui->online = ui->hooks.make_online();
+        }
+        ui->online_mode = ui->online != nullptr;
+        ui->first = 0;
+        ui->detail_first = 0;
+        refresh(ui);
+        return WindowAction::redraw;
+    }
     if (id == kIdOk) {
         return WindowAction::close;
     }
@@ -778,6 +981,9 @@ WindowAction click(const std::shared_ptr<Ui>& ui, std::int32_t id) {
 }
 
 WindowAction key(const std::shared_ptr<Ui>& ui, std::uint16_t code) {
+    if (ui->online_mode && ui->online) {
+        return online_key(ui, code);
+    }
     ModsPage& page = *ui->page;
     const char c = static_cast<char>(code < 0x80 ? std::tolower(static_cast<int>(code)) : 0);
     if (ui->settings_mode) {
@@ -816,6 +1022,8 @@ WindowAction key(const std::shared_ptr<Ui>& ui, std::uint16_t code) {
             return click(ui, kIdSettings);
         case 'o':
             return click(ui, kIdFolder);
+        case 'w':  // "web": the Online page
+            return click(ui, kIdOnline);
         case '-':
             ui->detail_first -= 3;
             break;
@@ -881,6 +1089,91 @@ void paint_settings(Ui& ui, ui::Canvas& c, const ui::FmtFonts& f, render::Point 
     }
 }
 
+std::string online_tag(mods::OfferState s, Language lang) {
+    static constexpr std::array<Tr, 5> kTags{{{"NEU", "NEW"},
+                                              {"UPDATE", "UPDATE"},
+                                              {"INSTALL.", "INSTALLED"},
+                                              {"ORDNER", "FOLDER"},
+                                              {"INKOMPAT.", "INCOMPAT."}}};
+    return game_text(tr(lang, kTags[static_cast<std::size_t>(s)]));
+}
+
+// A text field: its value (the end of it while editing, with a cursor) in a white box.
+void paint_field(ui::Canvas& c, const ui::FmtFonts& f, render::Point o, std::int32_t y, std::string_view label,
+                 std::string value, bool editing) {
+    draw_label(c, f, {o.x + 16, o.y + y + 1}, game_text(label));
+    draw_value_box(c, {o.x + kFieldX, o.y + y, kFieldW, 18});
+    if (editing) {
+        value += "_";  // the game font's arrow marks the cursor
+        if (value.size() > kFieldCols) {
+            value = value.substr(value.size() - kFieldCols);
+        }
+        draw_label(c, f, {o.x + kFieldX + 4, o.y + y + 1}, to_game_text(value));
+        return;
+    }
+    if (value.size() > kFieldCols) {
+        value = value.substr(0, kFieldCols - 2) + "..";
+    }
+    draw_label(c, f, {o.x + kFieldX + 4, o.y + y + 1}, to_game_text(value));
+}
+
+void paint_online(Ui& ui, ui::Canvas& c, const ui::FmtFonts& f, render::Point o) {
+    const OnlinePage& page = *ui.online;
+    const Language L = page.language();
+    const bool edit_url = page.editing() == OnlinePage::Field::url;
+    const bool edit_key = page.editing() == OnlinePage::Field::key;
+    paint_field(c, f, o, 34, tr(L, {"ADRESSE", "ADDRESS"}), edit_url ? page.edit_text() : page.settings().url,
+                edit_url);
+    std::string key = edit_key ? page.edit_text() : page.settings().public_key;
+    paint_field(c, f, o, 56, tr(L, {"SCHLUESSEL", "KEY"}), key, edit_key);
+
+    const auto& rows = page.rows();
+    for (int slot = 0; slot < kOnlineSlots; ++slot) {
+        const auto idx = static_cast<std::size_t>(ui.first + slot);
+        if (idx >= rows.size()) {
+            break;
+        }
+        const OnlineRow& r = rows[idx];
+        const std::int32_t y = o.y + kOnlineListY + kRowH * slot;
+        std::string name = game_text(r.name.empty() ? r.id : r.name);
+        if (name.size() > kNameCols) {
+            name = name.substr(0, kNameCols - 2) + "..";
+        }
+        draw_label(c, f, {o.x + kListX + 12, y + 1}, name);
+        draw_label_right(c, f, o.x + kListX + kListW - 4, y + 1, online_tag(r.state, L));
+        if (static_cast<int>(idx) == page.selected()) {
+            for (std::int32_t i = 0; i < 4; ++i) {
+                c.box(o.x + kListX + 2 + i, y + 4 + i, o.x + kListX + 2 + i, y + 11 - i, ui::colour::black);
+            }
+        }
+    }
+    draw_value_box(c, {o.x + kDetailX, o.y + kOnlineListY, kDetailW, kOnlineH});
+    const std::vector<std::string> lines = page.detail_lines(kDetailCols);
+    for (int i = 0; i < kOnlineDetailSlots; ++i) {
+        const auto at = static_cast<std::size_t>(ui.detail_first + i);
+        if (at >= lines.size()) {
+            break;
+        }
+        draw_label(c, f, {o.x + kDetailX + 4, o.y + kOnlineListY + 2 + 16 * i}, lines[at]);
+    }
+    const auto line = [&](std::int32_t y, std::string text) {
+        if (text.size() > 71) {
+            text = text.substr(0, 69) + "..";
+        }
+        draw_label(c, f, {o.x + 16, o.y + y}, game_text(text));
+    };
+    line(250, page.message());
+    if (page.busy()) {
+        line(266, std::format("{} {} KB", tr(L, {"Empfangen:", "Received:"}), page.progress() / 1024));
+    } else {
+        line(266, page.index_line());
+    }
+    line(282, page.editing() != OnlinePage::Field::none
+                  ? tr(L, {"Tippen oder EINFUEGEN, EINGABE fertig", "Type or PASTE, ENTER when done"})
+                  : tr(L, {"B/N Mod, C pruefen, I installieren, Q zurueck, +/- Text",
+                           "B/N mod, C check, I install, Q back, +/- text"}));
+}
+
 ModalWindow make_window(const std::shared_ptr<Ui>& ui) {
     const Language L = ui->page->language();
     ModalWindow w;
@@ -891,9 +1184,16 @@ ModalWindow make_window(const std::shared_ptr<Ui>& ui) {
     if (ui->settings_mode && ui->page->current() != nullptr) {
         caption += " - " + ui->page->current()->name;
     }
+    if (ui->online_mode) {
+        caption += " - ONLINE";
+    }
     w.caption = game_text(caption);
     w.buttons = make_buttons(*ui);
     w.paint = [ui](ui::Canvas& c, const ui::FmtFonts& f, render::Point o) {
+        if (ui->online_mode && ui->online) {
+            paint_online(*ui, c, f, o);
+            return;
+        }
         const ModsPage& page = *ui->page;
         const Language lang = page.language();
         if (ui->settings_mode) {
@@ -929,8 +1229,8 @@ ModalWindow make_window(const std::shared_ptr<Ui>& ui) {
         const std::string keys =
             ui->settings_mode ? tr(lang, {"B/N Zeile, LEER/E/+ weiter, - zurueck, Q zurueck zur Liste",
                                           "B/N row, SPACE/E/+ next, - previous, Q back to the list"})
-                              : tr(lang, {"B/N Mod, E Ein/Aus, U/D Reihenfolge, S Einstellungen, O Ordner, +/- Text",
-                                          "B/N mod, E on/off, U/D order, S settings, O folder, +/- text"});
+                              : tr(lang, {"B/N Mod, E Ein/Aus, U/D Reihe, S Einstellungen, O Ordner, W Online",
+                                          "B/N mod, E on/off, U/D order, S settings, O folder, W online, +/- text"});
         draw_label(c, f, {o.x + 16, o.y + 274}, game_text(keys));
     };
     w.on_click = [ui](std::int32_t id) { return click(ui, id); };
@@ -946,6 +1246,18 @@ ModalWindow build_mods_window(ModsPage& page, const ModsHooks& hooks, render::Po
     ui->hooks = hooks;
     ui->at = at;
     clamp_scroll(*ui);
+    if (hooks.poll) {
+        // The game calls this every frame: finished online jobs (and download progress) refresh the window.
+        *hooks.poll = [weak = std::weak_ptr<Ui>(ui)] {
+            const auto locked = weak.lock();
+            if (!locked || !locked->online || !locked->online->poll()) {
+                return false;
+            }
+            online_effects(locked);
+            refresh(locked);
+            return true;
+        };
+    }
     return make_window(ui);
 }
 

@@ -75,6 +75,9 @@ private:
 // Shows a folder in the system's file manager (mods folder of the mod manager). False (logged) when it cannot.
 bool open_folder(const std::filesystem::path& folder);
 
+// Text of the system clipboard (UTF-8), empty when there is none. Needs a live Platform.
+[[nodiscard]] std::string clipboard_text();
+
 // Language code of the user's first preferred locale ("de", "en", ...), lower case; empty when unknown. Needs a live
 // Platform.
 [[nodiscard]] std::string preferred_language();

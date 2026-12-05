@@ -97,6 +97,10 @@ struct AppConfig {
     std::function<bool(const std::filesystem::path&)> open_folder{};
     // false: the news show only the newspaper, like the original started with /NV (--no-news-anims, this run).
     bool news_videos = true;
+    // Text of the system clipboard (PASTE on the mod index page; the executable passes platform::clipboard_text).
+    std::function<std::string()> clipboard_text{};
+    // Transfer limits of the mod index (tests may allow the loopback test server); the game uses the defaults.
+    mods::HttpOptions index_http{};
 };
 
 enum class Screen : std::uint8_t { title, map };
@@ -377,6 +381,7 @@ private:
 
     ui::TitleFlow flow_;
     std::unique_ptr<ModsPage> mods_page_;
+    std::shared_ptr<std::function<bool()>> mods_poll_;  // the open Mods window's per-frame poll (Online page)
     WindowHost windows_;
     WindowManager game_windows_;
     SystemUiState system_state_;  // options of the System-menu windows without a remake feature yet, the pause program

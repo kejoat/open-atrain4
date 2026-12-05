@@ -165,6 +165,16 @@ Platform::~Platform() {
     g_alive = false;
 }
 
+std::string clipboard_text() {
+    char* text = SDL_GetClipboardText();  // never null; "" on failure
+    if (text == nullptr) {
+        return {};
+    }
+    std::string out(text);
+    SDL_free(text);
+    return out;
+}
+
 bool open_folder(const std::filesystem::path& folder) {
     // Only ever a folder: the system opens a file:// URL of a file with its associated program (an .exe would run).
     std::error_code ec;

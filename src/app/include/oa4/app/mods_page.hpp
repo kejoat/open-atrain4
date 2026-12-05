@@ -18,6 +18,7 @@
 
 #include "oa4/app/app_window.hpp"
 #include "oa4/app/game_mods.hpp"
+#include "oa4/app/mod_index_page.hpp"
 #include "oa4/app/texts.hpp"
 #include "oa4/app/user_data.hpp"
 #include "oa4/mods/resolver.hpp"
@@ -93,6 +94,8 @@ public:
     [[nodiscard]] bool game_change_pending() const noexcept { return game_changed_; }
     // A newly enabled mod brings maps that only appear after a restart.
     [[nodiscard]] bool restart_for_maps() const noexcept { return maps_need_restart_; }
+    // The mods folder was read again (a package was installed from the online index): new rows, same choices.
+    void reload(std::shared_ptr<const GameMods> mods);
 
 private:
     void rebuild();
@@ -124,6 +127,17 @@ struct ModsHooks {
     std::function<bool()> open_folder;
     // The window content changed: replace caption and buttons of the open window (WindowHost) with `fresh`.
     std::function<void(const ModalWindow& fresh)> refresh;
+    // The Online page (mod index, design docs/design/mod-index.md); empty = no ONLINE button.
+    std::function<std::unique_ptr<OnlinePage>()> make_online;
+    // The online settings changed (store openA4.json).
+    std::function<void(const ModIndexSettings&)> online_settings;
+    // A package was installed from the index: read the mods folder again (ModsPage::reload).
+    std::function<void()> installed;
+    // Text of the system clipboard (PASTE while editing the URL or key); empty = no clipboard.
+    std::function<std::string()> clipboard;
+    // Set by build_mods_window: call once per frame; picks up finished online jobs and refreshes the window. Returns
+    // true when it did.
+    std::shared_ptr<std::function<bool()>> poll = std::make_shared<std::function<bool()>>();
 };
 
 // The Mods window at `at` (canvas coordinates) for `page`. The page and hooks must outlive the window.

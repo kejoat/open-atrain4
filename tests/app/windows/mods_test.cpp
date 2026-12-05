@@ -2,12 +2,15 @@
 // details, enable / disable / order / settings, D3 (c) lock in a running game, error mods with their reason, settings
 // round trip) and the window at Classic 640x480 as pixel checks.
 #include <catch2/catch_test_macros.hpp>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
+#include "../../mods/index_test_util.hpp"
 #include "../../test_tmp.hpp"
 #include "../../ui/ui_test_support.hpp"
 #include "oa4/app/game_app.hpp"
@@ -501,6 +504,54 @@ TEST_CASE("mods window: System menu entry opens it, German texts", "[app][mods][
     a.set_canvas({640, 480});
     a.press(ui::system_menu::mods);
     REQUIRE(a.window_name() == "mods");
+    esc(a);
+    CHECK(a.window_name().empty());
+}
+
+TEST_CASE("mods window: the Online page (mod index) with its fields, list and buttons", "[app][mods][ui][index]") {
+    Fixture fx;
+    test::LocalIndex li;
+    li.add("subsidy", "1.0.0");
+    li.publish();
+    app::Settings s;
+    s.mod_index = {.enabled = true,
+                   .url = li.url(),
+                   .public_key = mods::format_minisign_public_key(li.key.pub, "minisign public key")};
+    app::AppConfig config = fx.config();
+    config.dirs = app::user_dirs_at(li.tmp.path() / "user");
+    app::GameApp a(fx.resources(), config, s);
+    a.set_canvas({640, 480});
+    a.press(ui::system_menu::mods);
+    REQUIRE(a.window_name() == "mods");
+    click(a, at(438 + 20, 306 + 11));  // ONLINE
+    a.input().mouse_move({635, 475});
+    a.frame(0);
+    const render::Framebuffer8& fb = a.framebuffer();
+    CHECK(fb.at(at(112 + 460, 34 + 9)) == ui::colour::white);      // address field (value box)
+    CHECK(fb.at(at(112 + 460, 56 + 9)) == ui::colour::white);      // key field
+    CHECK(fb.at(at(272 + 290, 80 + 150)) == ui::colour::white);    // details box
+    CHECK(fb.at(at(16 + 150, 80 + 8)) == ui::colour::light_grey);  // no rows before CHECK: nothing was fetched
+    CHECK(fb.at(at(244 + 4, 306 + 4)) == ui::colour::grey);        // CHECK
+    CHECK(fb.at(at(346 + 4, 306 + 4)) == ui::colour::grey);        // INSTALL
+
+    click(a, at(244 + 20, 306 + 11));  // CHECK: the worker reads the local index
+    for (int i = 0; i < 2000 && fb.at(at(16 + 150, 80 + 8)) != ui::colour::grey; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        a.frame(0);
+    }
+    CHECK(fb.at(at(16 + 150, 80 + 8)) == ui::colour::grey);  // one row: the index's mod
+    click(a, at(346 + 20, 306 + 11));                        // INSTALL the selected (first) mod
+    for (int i = 0; i < 2000 && !fs::exists(config.dirs.mods / "subsidy-1.0.0.zip"); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        a.frame(0);
+    }
+    for (int i = 0; i < 50; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        a.frame(0);
+    }
+    CHECK(fs::exists(config.dirs.mods / "subsidy-1.0.0.zip"));
+    key(a, 'q');  // back to the installed mods: the new package is listed (off until switched on)
+    CHECK(fb.at(at(16 + 150, 34 + 8)) == ui::colour::grey);
     esc(a);
     CHECK(a.window_name().empty());
 }
