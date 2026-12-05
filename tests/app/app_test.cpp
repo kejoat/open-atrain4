@@ -436,8 +436,8 @@ TEST_CASE("session: the market state survives save and load; the weekly volumes 
         REQUIRE(s->tick() == sim::Outcome::running);
     }
     auto& market = const_cast<sim::city::City*>(s->city())->state.market;  // NOLINT(*-const-cast): test set-up
-    market.majority_a = 0x0006;  // companies 1 and 2 (news 8 shown)
-    market.majority_b = 0x0001;  // company 16
+    market.majority_a = 0x0006;                                            // companies 1 and 2 (news 8 shown)
+    market.majority_b = 0x0001;                                            // company 16
     s->state().share_history[3][10] = 777;
     s->state().milestone2_level = 2;
     REQUIRE(s->save(root / "SAV01").ok());
@@ -2077,27 +2077,6 @@ TEST_CASE("new-game list: more than ten maps scroll with the wheel; a row starts
     REQUIRE(a.session() != nullptr);
     CHECK(a.session()->scenario() == 3);
 }
-
-namespace {
-
-std::string env_value(const char* name) {
-    std::string value;
-#ifdef _WIN32
-    char* raw = nullptr;
-    std::size_t len = 0;
-    if (_dupenv_s(&raw, &len, name) == 0 && raw != nullptr) {
-        value = raw;
-        std::free(raw);  // NOLINT(cppcoreguidelines-no-malloc)
-    }
-#else
-    if (const char* v = std::getenv(name)) {  // NOLINT(concurrency-mt-unsafe)
-        value = v;
-    }
-#endif
-    return value;
-}
-
-}  // namespace
 
 // Optional: A4_TEST_DATA = an imported data folder of the German CD plus the English floppy (build A).
 TEST_CASE("real import of CD + floppy lists the floppy-only maps once (A4_TEST_DATA)", "[app][data][real]") {

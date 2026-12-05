@@ -506,10 +506,10 @@ bool GameApp::new_game(std::size_t map_index) {
     std::unique_ptr<GameSession> s;
     try {
         const sim::city::BasePriceSource bases = stock_bases();
-        s = m.files ? GameSession::new_game(*m.files, m.folder.generic_string(), m.scenario, res_.tables, new_rules_,
-                                            {}, config_.mods.get(), &bases)
-                    : GameSession::new_game(m.folder, m.scenario, res_.tables, new_rules_, {}, config_.mods.get(),
-                                            &bases);
+        s = m.files
+                ? GameSession::new_game(*m.files, m.folder.generic_string(), m.scenario, res_.tables, new_rules_, {},
+                                        config_.mods.get(), &bases)
+                : GameSession::new_game(m.folder, m.scenario, res_.tables, new_rules_, {}, config_.mods.get(), &bases);
     } catch (const std::exception& e) {
         OA4_LOG_ERROR("app", "new game on map {:02} '{}' failed: {}", m.scenario, m.name, e.what());
         notify(Text::load_failed);
@@ -1885,12 +1885,14 @@ sim::city::BasePriceSource GameApp::stock_bases() const {
         return bases;
     }
     const std::array<std::vector<std::uint8_t>, 3> palettes{files->data_file("PLT1.COL"), files->data_file("PLT2.COL"),
-                                                           files->data_file("PLT3.COL")};
+                                                            files->data_file("PLT3.COL")};
     const std::vector<std::uint8_t> base_dat = files->data_file("BASE.DAT");
     const unsigned used = sim::city::set_base_inputs(bases, {palettes[0], palettes[1], palettes[2]}, base_dat);
     if (used != palettes.size() || base_dat.size() < 2 * sim::kCompanyCount) {
-        OA4_LOG_WARN("app", "stock base prices: {} of 3 palette files and {} bytes of BASE.DAT (72 expected); the rest "
-                     "stays 0", used, base_dat.size());
+        OA4_LOG_WARN("app",
+                     "stock base prices: {} of 3 palette files and {} bytes of BASE.DAT (72 expected); the rest "
+                     "stays 0",
+                     used, base_dat.size());
     }
     return bases;
 }
