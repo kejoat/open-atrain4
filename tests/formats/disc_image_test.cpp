@@ -6,6 +6,7 @@
 #include <fstream>
 #include <map>
 
+#include "../test_tmp.hpp"
 #include "oa4/formats/byte_source.hpp"
 #include "oa4/formats/error.hpp"
 #include "oa4/formats/iso9660.hpp"
@@ -50,7 +51,8 @@ TEST_CASE("ByteSource bounds and 64-bit offsets", "[formats][source]") {
 }
 
 TEST_CASE("FileSource reads a file and reports a missing one", "[formats][source]") {
-    const auto path = std::filesystem::temp_directory_path() / "oa4_formats_filesource_test.bin";
+    const auto path = oa4::test::unique_root("oa4_formats_filesource_test") / "f.bin";
+    std::filesystem::create_directories(path.parent_path());
     {
         std::ofstream f(path, std::ios::binary);
         f << "abcdef";

@@ -7,6 +7,7 @@
 #include <iostream>
 #include <sstream>
 
+#include "../test_tmp.hpp"
 #include "oa4/formats/byte_source.hpp"
 #include "oa4/formats/error.hpp"
 #include "oa4/world/exe_tables.hpp"
@@ -151,7 +152,7 @@ TEST_CASE("map errors name file, expected and actual size", "[world][map]") {
 
 TEST_CASE("load reads a folder", "[world][map]") {
     namespace fs = std::filesystem;
-    const fs::path dir = fs::temp_directory_path() / "oa4_map_data_test";
+    const fs::path dir = oa4::test::unique_root("oa4_map_data_test");
     fs::remove_all(dir);
     fs::create_directories(dir);
     const MapFiles f = sample_files();

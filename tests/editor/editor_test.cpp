@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "../sim/build_test_util.hpp"
+#include "../test_tmp.hpp"
 #include "oa4/editor/autosave.hpp"
 #include "oa4/editor/commands.hpp"
 #include "oa4/editor/document.hpp"
@@ -27,7 +28,7 @@ using oa4::save::SaveFile;
 namespace {
 
 fs::path temp_dir(const char* name) {
-    const fs::path dir = fs::temp_directory_path() / "oa4-editor-test" / name;
+    const fs::path dir = oa4::test::unique_root("oa4-editor-test") / name;
     fs::remove_all(dir);
     fs::create_directories(dir);
     return dir;

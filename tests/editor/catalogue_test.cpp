@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "../sim/build_test_util.hpp"
+#include "../test_tmp.hpp"
 #include "oa4/editor/document.hpp"
 #include "oa4/sim/city/buildings.hpp"
 
@@ -187,7 +188,7 @@ TEST_CASE("catalogue: a full catalogue refuses with the counts and changes nothi
 }
 
 TEST_CASE("catalogue: other maps as read-only palette sources", "[editor][catalogue]") {
-    const fs::path dir = fs::temp_directory_path() / "oa4-editor-test" / "catalogue-source";
+    const fs::path dir = oa4::test::unique_root("oa4-editor-test") / "catalogue-source";
     fs::remove_all(dir);
     auto doc = Document::create_blank(building_tables(), 2, "SOURCE");
     REQUIRE(doc->execute(paint(stack_of(0x21), 5, 5)).ok());

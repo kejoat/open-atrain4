@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "../sim/build_test_util.hpp"
+#include "../test_tmp.hpp"
 #include "oa4/editor/commands.hpp"
 #include "oa4/editor/document.hpp"
 #include "oa4/editor/validator.hpp"
@@ -28,7 +29,7 @@ Tables test_tables() {
 }
 
 fs::path temp_dir(const std::string& name) {
-    const fs::path dir = fs::temp_directory_path() / "oa4-scenario-test" / name;
+    const fs::path dir = oa4::test::unique_root("oa4-scenario-test") / name;
     fs::remove_all(dir);
     fs::create_directories(dir);
     return dir;
