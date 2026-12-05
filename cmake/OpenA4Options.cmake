@@ -16,6 +16,11 @@ function(openA4_configure_target target)
             -Wnon-virtual-dtor -Woverloaded-virtual -Wnull-dereference -Wimplicit-fallthrough)
         if(OPENA4_WARNINGS_AS_ERRORS)
             target_compile_options(${target} PRIVATE -Werror)
+            # GCC's -Wnull-dereference gives false positives inside libstdc++ (<streambuf>) once the optimiser
+            # inlines it (release builds); keep it as a warning there instead of failing the build.
+            if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+                target_compile_options(${target} PRIVATE $<$<NOT:$<CONFIG:Debug>>:-Wno-error=null-dereference>)
+            endif()
         endif()
     endif()
 
