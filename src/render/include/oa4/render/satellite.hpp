@@ -79,6 +79,14 @@ public:
     // Colour of a cell (`3df6:0fa0`): the first track level from 11 down to 0 whose DR sprite has a colour, else the
     // DB sprite at max(3, lowest corner level) if the cell type is not 0 and it has a colour, else 0xC3.
     [[nodiscard]] std::uint8_t cell_colour(const world::MapData& map, int x, int y) const;
+    // Colour of a cell in the network map (`3df6:0d06`, ui.md 16.4): the track colour like cell_colour (with
+    // `remap`: 0xFF -> 0xE2, 0xD4 -> 0xD5, 0xD5 -> 0xEB); otherwise water (0xD3) stays, any other cell with a type is
+    // 0 (black) and a cell of type 0 is 0xB2.
+    [[nodiscard]] std::uint8_t route_colour(const world::MapData& map, int x, int y, bool remap = false) const;
+    // The network map at normal size (`3df6:0b4c`): map rows 6..126 at at.y + r - 6, all 128 columns two pixels each
+    // from at.x, in groups of four like the satellite rows; the colour carried into an odd row's first pixel is the
+    // last colour of the previous odd row (never reset, starts at 0). No clipping beyond the framebuffer.
+    void draw_route_map(Framebuffer8& fb, const world::MapData& map, Point at) const;
     // Map rows [row_begin, row_end) (clamped to 6..126) at scroll offset e (`3df6:05a6`).
     void draw_rows(Framebuffer8& fb, const world::MapData& map, const SatelliteGeometry& g, int scroll,
                    int row_begin = kSatelliteFirstRow, int row_end = kSatelliteRowEnd) const;

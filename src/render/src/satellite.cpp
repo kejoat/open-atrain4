@@ -151,6 +151,64 @@ std::uint8_t SatelliteMap::cell_colour(const world::MapData& map, int x, int y) 
     return kSatelliteNoColour;
 }
 
+std::uint8_t SatelliteMap::route_colour(const world::MapData& map, int x, int y, bool remap) const {
+    constexpr std::uint8_t kEmpty = 0xB2;
+    constexpr std::uint8_t kWater = 0xD3;
+    const std::uint16_t entry = map.track_entry(x, y);
+    if (entry != 0) {
+        for (int level = world::kDrLevels - 1; level >= 0; --level) {
+            const std::uint8_t id = map.dr_sprite(entry, level);
+            if (id == world::kNoSprite || tables_.colour[id] == 0) {
+                continue;
+            }
+            const std::uint8_t c = tables_.colour[id];
+            if (!remap) {
+                return c;
+            }
+            switch (c) {
+                case 0xFF:
+                    return 0xE2;
+                case 0xD4:
+                    return 0xD5;
+                case 0xD5:
+                    return 0xEB;
+                default:
+                    return c;
+            }
+        }
+    }
+    const std::uint16_t type = map.cell_type(x, y);
+    if (type == 0 || type >= kCellTypes) {
+        return kEmpty;
+    }
+    const int level = std::max(kGroundLevel, map.corners(x, y).lowest_level());
+    const std::uint8_t c = tables_.colour[map.db_sprite(type, std::min(level, world::kDbLevels - 1))];
+    return c == kWater ? kWater : 0;
+}
+
+void SatelliteMap::draw_route_map(Framebuffer8& fb, const world::MapData& map, Point at) const {
+    std::uint8_t carried = 0;
+    for (int r = kSatelliteFirstRow; r < kSatelliteRowEnd; ++r) {
+        const std::int32_t y = at.y + r - kSatelliteFirstRow;
+        const bool odd = (r & 1) != 0;
+        for (int g = 0; g < world::kMapSize; g += 4) {
+            std::array<std::uint8_t, 4> c{};
+            for (std::size_t i = 0; i < c.size(); ++i) {
+                c[i] = route_colour(map, g + static_cast<int>(i), r);
+            }
+            const std::array<std::uint8_t, 8> px =
+                odd ? std::array<std::uint8_t, 8>{carried, c[0], c[0], c[1], c[1], c[2], c[2], c[3]}
+                    : std::array<std::uint8_t, 8>{c[0], c[0], c[1], c[1], c[2], c[2], c[3], c[3]};
+            for (std::size_t i = 0; i < px.size(); ++i) {
+                put(fb, at.x + 2 * g + static_cast<std::int32_t>(i), y, px[i]);
+            }
+            if (odd) {
+                carried = c[3];
+            }
+        }
+    }
+}
+
 void SatelliteMap::draw_rows(Framebuffer8& fb, const world::MapData& map, const SatelliteGeometry& g, int scroll,
                              int row_begin, int row_end) const {
     const int first = std::max(row_begin, kSatelliteFirstRow);
