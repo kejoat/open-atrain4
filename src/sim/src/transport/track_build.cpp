@@ -719,6 +719,8 @@ DragResult track_drag(Network& net, GameState& state, const DragRequest& req, bo
     }
     const int level = start.level;
     Cell from{.x = req.x, .y = req.ys + 2 * level};
+    // The clearance is taken once, at the clicked cell (454e:02ad), and reused for every cell's crossing test.
+    const int clear = clearance(net, from.x, from.y, level);
     int dir = req.dir;
     int steps = dir < 0 ? 0 : req.steps;
     if (dir < 0 && !req.remove && !is_tunnel(req.tool)) {
@@ -773,7 +775,6 @@ DragResult track_drag(Network& net, GameState& state, const DragRequest& req, bo
             const std::uint8_t t = piece_at(net, c.x, c.y, level);
             const int kt = net.tables.track_kind(t);
             int p = -1;
-            const int clear = clearance(net, c.x, c.y, level);
             if (!req.remove) {
                 // Monorail: a DB sprite at L or a station track cell suppresses only the new piece of step 2; the
                 // combining of step 3 still runs.

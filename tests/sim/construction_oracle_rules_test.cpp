@@ -120,6 +120,29 @@ TEST_CASE("clearance reads the cell itself on every level (1f6e:0b48)", "[transp
     CHECK(clearance(w.net, 40, 125, 4) == 4 - 1);
 }
 
+TEST_CASE("level crossings use the clearance of the clicked cell (454e:02ad)", "[transport][build]") {
+    BuildWorld w;
+    // Cell type 2: soil on levels 0..4 and the ground sprite on level 5; the start cell (40, 40) stands on it.
+    for (std::size_t lv = 0; lv < 16; ++lv) {
+        w.net.map.db[2 * 16 + lv] = lv < 5 ? 0x36 : (lv == 5 ? 0x00 : kNoSprite);
+    }
+    w.net.map.mb[MapLayers::index(40, 40)] = 2;
+    for (const auto& [x, y] : {std::pair{40, 39}, std::pair{40, 40}, std::pair{41, 40}, std::pair{40, 41}}) {
+        w.net.map.mh[MapLayers::index(x, y)] = 20;  // all four corners at level 5
+    }
+    w.net.map.recount();
+    // The next cell in direction 5 is ordinary ground (level 3) with an elevated road at level 5.
+    const Cell next = w.step({.x = 40, .y = 40}, 5);
+    REQUIRE(w.net.map.ground_level(next.x, next.y) == 3);
+    REQUIRE(w.net.map.set_track_sprite(next.x, next.y, 5, 0x8D));
+    REQUIRE(clearance(w.net, next.x, next.y, 5) > 0);  // its own clearance would forbid a crossing
+    const DragRequest req{.tool = TrackTool::rail, .x = 40, .ys = 40 - 10, .view_level = 11, .dir = 5, .steps = 1};
+    const DragResult r = track_drag(w.net, w.state, req, false, true);
+    REQUIRE(r.ok());
+    CHECK(r.level == 5);
+    CHECK(w.piece(next.x, next.y, 5) == 0x85);  // the clicked cell's clearance (0) made it a crossing
+}
+
 TEST_CASE("tunnel: the clicked cell is tested first, no direction is refused", "[transport][build]") {
     BuildWorld w;
     w.state.cash = 1'000'000'000;
