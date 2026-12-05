@@ -9,7 +9,6 @@ Everything here waits until 1.0 is released. Vanilla stays bit- and pixel-exact;
 | M9.16 Unlimited catalogue | option that lifts the 511 catalogue-stack limit (E7) | [`m9.md`](m9.md) |
 | D6 Larger art | replacement art in larger sizes, true-colour/limited-palette PNG | [`m8.md`](m8.md) |
 | D4 Online mod index | hosted index of mods (no hosting for now) | owner decision D4 |
-| MUX videos | playback of the CD's MUX videos | ADR 0010, [`m2.md`](m2.md) |
 | P1 Build over others' property | see below | owner idea 2026-12-05 |
 | P2 Ghost preview and removal highlight | see below | owner idea 2026-12-05 |
 | P3 Auto-connect ramps and road/track ends | see below | owner idea 2026-12-05 |

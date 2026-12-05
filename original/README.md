@@ -292,7 +292,13 @@ Full spec of all save files and the load/save procedure: [`docs/spec/formats/sav
   8+ apart) per step. Verified pixel-exact with `tools/capcompare.py` on raw captures: title, map UI, portraits,
   `STOCK.256`, newspaper covers (`NEWS*.PAL` reach the DAC as `v >> 2`). Full rules: `docs/spec/formats/palettes.md`.
 - `*.CD` (208 files in the game folder) = Creative Voice files (one block type 1, 8-bit PCM, 11.1/11.4/22.7 kHz): the German speech, named `1%02i%i.CD`, except `TIME.CD` (288-byte u16 table, not a VOC); `*.VOC` sounds. Container details: `docs/spec/formats/images-and-sound.md`.
-- `*.MUX` on the CD = videos for `NETMUX.EXE` (`VB?E/VB?G` = English/German), `*.AVI` = Windows version videos.
+- `*.MUX` on the CD = videos for `NETMUX.EXE` (Watcom/DOS4GW player with debug names): 32-byte header (signature
+  0xAA07, 12 frames/s from the PIT divisor 8285, 22050 Hz 8-bit mono sound, 320x200 or 640x480), block table, chunks
+  (audio, 8-bit palette shown as `v >> 2`, frames, frame numbers); the frame codec is a bit-coded RLE with skips plus an
+  optional LZ packing. `SB*` = 640x480 "Video On Line" desktop, `VB*` = 320x200 (`/LOW` lists), `…E`/`…G` = English
+  original / German dub (same pictures). The launcher `__.EXE` plays the lists `MUXS1` + `MUXS2H[P]` before the game
+  and `MUXSLOSH`/`MUXSLHP`, `MUXSWINH`/`MUXSWHP` after it; Esc ends a list, S one video. Decoded frames match DOSBox
+  captures pixel for pixel (verified 2026-12-05). Spec: `docs/spec/formats/mux-video.md`. `*.AVI` = Windows version videos.
 - `T01..T08.X32` = map sprite sheets (32 px wide raw pixels, up to 64 sprites each, sprite id = sheet×64 + n);
   `TILE.DAT` = directory: 512 × u32 offset in the sheet, 512 × u16 y offset (at 0x800), 512 × u16 height (at
   0xC00); half-size view built by shrinking (`152e:2728`). `MT.X32/X16` = 18 masks 32×32 / 16×16. Spec:
