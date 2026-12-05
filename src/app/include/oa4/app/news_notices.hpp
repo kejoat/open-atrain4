@@ -1,0 +1,41 @@
+#pragma once
+// What the player sees of a news event (docs/spec/city-and-market.md 6.8, ui.md 3.1): the picture show of news_event
+// step 4 (NEWS<n>.256 with NEWS<n>.PAL and the clip NEWS.VOC) and the secretary's message of step 5 (speaker 0x23,
+// a DIAL record per event). The texts and pictures are the player's own files; only record numbers live here.
+#include <cstdint>
+#include <string>
+
+namespace oa4::app {
+
+inline constexpr int kSecretary = 0x23;  // PNAME record of the private secretary (portrait 30)
+
+// The DIAL record news_event shows for event n (1..149) after its picture show, 0 = no message. 0xA0 is passed on
+// as the original does: show_message drops that record number, so those events show the picture only.
+[[nodiscard]] unsigned news_dialog(unsigned n) noexcept;
+// "NEWS0056.256" for n = 0x38 (decimal, four digits) and its palette file.
+[[nodiscard]] std::string news_picture(unsigned n);
+[[nodiscard]] std::string news_palette(unsigned n);
+
+// The first new game after the program start (DS:0x255A = 1, economy.md 12 step 2): the plain title picture, the
+// secretary's own text (EXE string DS:0x52D3, speaker 0x87 = secretary variant 1, dialog 1 + 10) over it, then news
+// 0x38 (the "today's paper" newspaper).
+inline constexpr const char* kIntroPicture = "OVER05.256";
+inline constexpr std::uint32_t kIntroText = 0x52D3;
+inline constexpr int kIntroSpeaker = 1000 + 0x87;
+inline constexpr int kIntroDialog = 1 + 10;
+inline constexpr unsigned kIntroNews = 0x38;
+
+// The takeover warning of the weekly stock job (city-and-market.md 4.5): own text DS:0x5884, speaker 0x23 + 1000,
+// dialog 4 + 10.
+// Milestones (economy.md 11, 58e8:0008): the EXE format with one %ld (billions of DM, or the track-length threshold)
+// as an own text, show_message(0x46F, 1) = secretary variant 1.
+inline constexpr std::uint32_t kMilestoneCashText = 0x5B86;
+inline constexpr std::uint32_t kMilestoneTrackText = 0x5BBC;
+inline constexpr int kMilestoneSpeaker = 0x46F;
+inline constexpr int kMilestoneDialog = 1;
+
+inline constexpr std::uint32_t kTakeoverWarningText = 0x5884;
+inline constexpr int kTakeoverSpeaker = 1000 + kSecretary;
+inline constexpr int kTakeoverDialog = 4 + 10;
+
+}  // namespace oa4::app

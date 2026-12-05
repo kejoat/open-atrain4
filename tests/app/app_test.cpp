@@ -18,6 +18,7 @@
 #include "oa4/app/display_fit.hpp"
 #include "oa4/app/game_app.hpp"
 #include "oa4/app/game_data.hpp"
+#include "oa4/app/news_notices.hpp"
 #include "oa4/app/pacing.hpp"
 #include "oa4/app/rule_page.hpp"
 #include "oa4/app/session.hpp"
@@ -519,6 +520,48 @@ TEST_CASE("session: a new game on the original maps starts like the sim run (A4_
     }
 }
 
+// Saves of the original (A4_TEST_SAVES = folders separated by ';', only SAVnn ones are used) with the real tables
+// (A4_TEST_EXE): the session takes CI/CE/CJ as they are and writes them back unchanged (saves.md 10).
+TEST_CASE("session: the original's saves keep their news memory through load and save (A4_TEST_EXE, A4_TEST_SAVES)",
+          "[app][session][news][real]") {
+    const std::string exe = env_value("A4_TEST_EXE");
+    const std::string saves = env_value("A4_TEST_SAVES");
+    if (exe.empty() || saves.empty()) {
+        SKIP("A4_TEST_EXE or A4_TEST_SAVES not set");
+    }
+    const world::GameTables tables = world::read_exe_tables(formats::FileSource(exe));
+    CHECK(world::dgroup_text(tables.text_windows, 0x52D3).value_or("").ends_with("?"));
+    CHECK_FALSE(world::dgroup_text(tables.text_windows, 0x5884).value_or("").empty());
+    std::istringstream list(saves);
+    std::string folder;
+    int used = 0;
+    while (std::getline(list, folder, ';')) {
+        if (folder.empty() || !fs::exists(fs::path(folder) / "CJ.DAT")) {
+            continue;
+        }
+        INFO(folder);
+        ++used;
+        auto s = app::GameSession::load(folder, &tables);
+        REQUIRE(s->city() != nullptr);
+        auto& nw = const_cast<sim::city::City*>(s->city())->state.news;  // NOLINT(*-const-cast): accessors
+        const auto ci = read_bytes(fs::path(folder) / "CI.DAT");
+        const auto ce = read_bytes(fs::path(folder) / "CE.DAT");
+        const auto cj = read_bytes(fs::path(folder) / "CJ.DAT");
+        REQUIRE(cj.size() >= 149);
+        for (unsigned n = 1; n <= sim::city::kNewsIds; ++n) {
+            CHECK(nw.ci(n) == ci[n - 1]);
+            CHECK(nw.ce(n) == ce[n - 1]);
+            CHECK(nw.cj(n) == cj[n - 1]);
+        }
+        const fs::path out = temp_dir("real-news") / "SAV01";
+        REQUIRE(s->save(out).ok());
+        CHECK(read_bytes(out / "CI.DAT") == ci);
+        CHECK(read_bytes(out / "CE.DAT") == ce);
+        CHECK(read_bytes(out / "CJ.DAT") == cj);
+    }
+    CHECK(used > 0);
+}
+
 TEST_CASE("screen flow: title, new game, map, save, load, windows, quit", "[app][flow]") {
     Fixture fx;
     app::GameApp a(fx.resources(), fx.config(), app::Settings{});
@@ -785,7 +828,7 @@ TEST_CASE("market events become broker message boxes; unknown text ids log and s
 
     a.handle_events({{sim::EventKind::market_message, 0x15, 0x1F}});
     REQUIRE(a.pending_messages() >= 1);
-    const ui::ResolvedMessage& m = a.queued_messages().front();
+    const ui::ResolvedMessage m = a.queued_messages().front();
     CHECK(m.portrait == 31);
     CHECK(m.title == "BROKER");
     CHECK(m.variant == 2);
@@ -803,6 +846,310 @@ TEST_CASE("market events become broker message boxes; unknown text ids log and s
             logged || (line.find("dialog 30583") != std::string::npos && line.find("not shown") != std::string::npos);
     }
     CHECK(logged);
+}
+
+namespace {
+
+// PNAME with the secretary (record 0x23, portrait 30) and DIAL with two news texts (synthetic).
+void secretary_texts(Fixture& fx) {
+    std::vector<formats::MessageRecord> names(40, {2, 1, "SPRECHER:"});
+    names[0x23] = {3, 0, "SEKRETAER:"};
+    fx.pname = formats::MessageTable(36, std::move(names));
+    std::vector<formats::MessageRecord> texts(210, {0, 0, "TEXT"});
+    texts[0xA1] = {1, 1, "KURSE VERFOLGEN"};
+    texts[0x8D] = {0, 0, "UNFALL"};
+    fx.dial = formats::MessageTable(82, std::move(texts));
+}
+
+// DGROUP text windows of the EXE (world::GameTables::text_windows) with own synthetic strings.
+void add_text(world::GameTables& t, std::uint32_t ds, const std::string& text) {
+    std::vector<std::uint8_t> bytes(text.begin(), text.end());
+    bytes.push_back(0);
+    t.text_windows.push_back({static_cast<std::uint16_t>(ds), std::move(bytes)});
+}
+
+}  // namespace
+
+TEST_CASE("news tables: the secretary's record per event and the picture names", "[app][news]") {
+    CHECK(app::news_dialog(1) == 0x95);
+    CHECK(app::news_dialog(3) == 0x8D);
+    CHECK(app::news_dialog(6) == 0);
+    CHECK(app::news_dialog(9) == 0xA1);
+    CHECK(app::news_dialog(0x0E) == 0xA0);  // show_message drops it: picture only
+    CHECK(app::news_dialog(0x7B) == 0xA9);
+    CHECK(app::news_dialog(0x95) == 0);
+    CHECK(app::news_dialog(0) == 0);
+    CHECK(app::news_dialog(150) == 0);
+    CHECK(app::news_picture(0x38) == "NEWS0056.256");
+    CHECK(app::news_palette(0x95) == "NEWS0149.PAL");
+}
+
+TEST_CASE("news events: the newspaper with its palette and NEWS.VOC, then the secretary's message", "[app][news]") {
+    Fixture fx;
+    secretary_texts(fx);
+    fx.pics.add("NEWS0009.256", 640, 480, 77);
+    fx.pics.add("NEWS0014.256", 640, 480, 78);
+    fx.pics.add("NEWS0006.256", 640, 480, 79);
+    app::Settings settings;
+    settings.messages = true;
+    app::GameApp a(fx.resources(), fx.config(), settings);
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    a.frame(0);
+    while (a.message_open()) {
+        click(a, {300, 200});
+    }
+    REQUIRE_FALSE(a.modal_open());
+
+    a.handle_events({{sim::EventKind::news, 9, 0}});
+    REQUIRE(a.queued_notices().size() == 1);
+    const app::GameApp::Notice n = a.queued_notices().front();
+    CHECK(n.news == 9);
+    CHECK(n.picture == "NEWS0009.256");
+    CHECK(n.palette == app::PaletteChoice{"NEWS0009.PAL", app::PaletteChoice::kPalFile});
+    CHECK(n.clip == "NEWS.VOC");
+    CHECK(n.wait);
+    REQUIRE(n.message.has_value());
+    CHECK(n.message->title == "SEKRETAER:");
+    CHECK(n.message->portrait == 30);
+    CHECK(n.message->picture == "F301.256");
+    CHECK(n.message->voice_clip == "130161.CD");  // portrait 30, record 161
+    REQUIRE_FALSE(n.message->lines.empty());
+    CHECK(n.message->lines.front() == "KURSE VERFOLGEN");
+    CHECK(a.modal_open());  // the game stands still until it was shown
+
+    a.frame(0);
+    REQUIRE(a.picture_open());
+    CHECK_FALSE(a.message_open());
+    CHECK(a.framebuffer().at({320, 240}) == 77);
+    CHECK(a.palette() == n.palette);
+    click(a, {300, 200});  // answers the wait
+    a.frame(0);            // buttons up: the picture goes, the message comes
+    CHECK_FALSE(a.picture_open());
+    REQUIRE(a.message_open());
+    CHECK(a.framebuffer().at({320, 240}) != 77);
+    CHECK(a.palette().file == "PLT1.COL");
+    click(a, {300, 200});
+    a.frame(0);
+    CHECK_FALSE(a.modal_open());
+
+    // Record 0xA0 (news 0x0E) and no record (news 6): the picture only.
+    a.handle_events({{sim::EventKind::news, 0x0E, 0}, {sim::EventKind::news, 6, 0}});
+    REQUIRE(a.queued_notices().size() == 2);
+    CHECK(a.pending_messages() == 0);
+    CHECK(a.queued_notices()[0].picture == "NEWS0014.256");
+    CHECK(a.queued_notices()[1].picture == "NEWS0006.256");
+    for (int i = 0; i < 20 && a.modal_open(); ++i) {
+        click(a, {300, 200});
+    }
+    CHECK_FALSE(a.modal_open());
+    CHECK_FALSE(a.message_open());
+}
+
+TEST_CASE("news messages: the portrait flags of the event, and messages off keep the picture only", "[app][news]") {
+    Fixture fx;
+    secretary_texts(fx);
+    fx.pics.add("NEWS0009.256", 640, 480, 77);
+    app::Settings settings;
+    settings.messages = true;
+    app::GameApp a(fx.resources(), fx.config(), settings);
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    // Flag 0x2556 (news 0x19 / 0x21) was set when news 9 fired: the secretary (portrait 0x1E) shows portrait 0x0C and
+    // speaks no voice (ui.md 3 step 4).
+    a.handle_events({{sim::EventKind::news, 9, 1}});
+    REQUIRE(a.pending_messages() == 1);
+    const ui::ResolvedMessage m = a.queued_messages().front();
+    CHECK(m.portrait == 0x0C);
+    CHECK(m.voice_clip.empty());
+
+    app::Settings off;
+    off.messages = false;
+    app::GameApp b(fx.resources(), fx.config(), off);
+    b.set_canvas({640, 480});
+    REQUIRE(b.new_game(0));
+    b.handle_events({{sim::EventKind::news, 9, 0}});
+    REQUIRE(b.queued_notices().size() == 1);
+    CHECK_FALSE(b.queued_notices().front().message.has_value());
+    CHECK(b.queued_notices().front().picture == "NEWS0009.256");
+}
+
+TEST_CASE("first new game of a run: greeting over the title picture, then news 0x38; the second game has neither",
+          "[app][news]") {
+    Fixture fx;
+    secretary_texts(fx);
+    fx.pics.add("NEWS0056.256", 640, 480, 56);
+    world::GameTables tables = market_tables();
+    add_text(tables, 0x52D3, "HABEN SIE DIE ZEITUNG GELESEN ?");
+    app::AppResources res = fx.resources();
+    res.tables = &tables;
+    app::Settings settings;
+    settings.messages = true;
+    app::GameApp a(res, fx.config(), settings);
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    CHECK(a.session()->state().economy_phase == 1);  // news 0x38's effect (the synthetic map has phase 0)
+    REQUIRE(a.queued_notices().size() >= 2);
+    const app::GameApp::Notice intro = a.queued_notices()[0];
+    CHECK(intro.picture == "OVER05.256");
+    CHECK(intro.palette == app::PaletteChoice{"PLTI.COL", 3});
+    CHECK_FALSE(intro.wait);
+    REQUIRE(intro.message.has_value());
+    CHECK(intro.message->portrait == 30);
+    CHECK(intro.message->variant == 1);  // speaker 0x87 = secretary, variant 1
+    CHECK(intro.message->lines.front() == "HABEN SIE DIE ZEITUNG GELESEN ?");
+    CHECK(a.queued_notices()[1].news == 0x38);
+    CHECK(a.queued_notices()[1].picture == "NEWS0056.256");
+    CHECK_FALSE(a.queued_notices()[1].message.has_value());
+
+    a.frame(0);
+    REQUIRE(a.picture_open());
+    REQUIRE(a.message_open());  // the greeting over the picture, with the picture's palette
+    CHECK(a.framebuffer().at({320, 100}) == 20);
+    CHECK(a.palette() == app::PaletteChoice{"PLTI.COL", 3});
+    bool newspaper = false;
+    for (int i = 0; i < 20 && a.modal_open(); ++i) {
+        newspaper = newspaper || (a.picture_open() && a.framebuffer().at({320, 100}) == 56);
+        click(a, {300, 200});
+    }
+    CHECK(newspaper);
+    CHECK_FALSE(a.modal_open());
+
+    REQUIRE(a.new_game(0));
+    CHECK(a.session()->state().economy_phase == 0);
+    CHECK(a.queued_notices().empty());
+}
+
+TEST_CASE("takeover warning: the EXE's own text from the secretary", "[app][news]") {
+    Fixture fx;
+    secretary_texts(fx);
+    world::GameTables tables = market_tables();
+    add_text(tables, 0x5884, "JEMAND KAUFT UNSERE AKTIEN");
+    CHECK_FALSE(world::dgroup_text(tables.text_windows, 0x5885 + 40).has_value());
+    CHECK(world::dgroup_text(tables.text_windows, 0x5885) == "EMAND KAUFT UNSERE AKTIEN");
+    app::AppResources res = fx.resources();
+    res.tables = &tables;
+    app::Settings settings;
+    settings.messages = true;
+    app::GameApp a(res, fx.config(), settings);
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    a.frame(0);
+    for (int i = 0; i < 20 && a.modal_open(); ++i) {
+        click(a, {300, 200});
+    }
+    a.handle_events({{sim::EventKind::takeover_warning, 2400, 2405}});
+    REQUIRE(a.pending_messages() == 1);
+    const ui::ResolvedMessage m = a.queued_messages().front();
+    CHECK(m.title == "SEKRETAER:");
+    CHECK(m.variant == 0);
+    CHECK(m.lines.front() == "JEMAND KAUFT UNSERE AKTIEN");
+}
+
+TEST_CASE("milestones: the EXE format with the billions or the track threshold, from the secretary", "[app][news]") {
+    Fixture fx;
+    secretary_texts(fx);
+    world::GameTables tables = market_tables();
+    add_text(tables, 0x5B86, "KAPITAL UEBER %ld MILLIARDEN");
+    add_text(tables, 0x5BBC, "STRECKE %ld EINHEITEN");
+    app::AppResources res = fx.resources();
+    res.tables = &tables;
+    app::Settings settings;
+    settings.messages = true;
+    app::GameApp a(res, fx.config(), settings);
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    a.frame(0);
+    for (int i = 0; i < 20 && a.modal_open(); ++i) {
+        click(a, {300, 200});
+    }
+    a.handle_events({{sim::EventKind::milestone, 5, 0}, {sim::EventKind::milestone2, 2, 612}});
+    const std::vector<ui::ResolvedMessage> m = a.queued_messages();
+    REQUIRE(m.size() == 2);
+    CHECK(m[0].lines.front() == "KAPITAL UEBER 5 MILLIARDEN");
+    CHECK(m[0].portrait == 30);
+    CHECK(m[0].variant == 1);  // speaker 0x46F = own text, secretary variant 1
+    CHECK(m[1].lines.front() == "STRECKE 500 EINHEITEN");
+}
+
+TEST_CASE("a game loaded before the first new game of the run has no annual report (DS:0x255A)", "[app][news]") {
+    Fixture fx;
+    for (const bool fix : {false, true}) {
+        INFO("fix " << fix);
+        {
+            app::Settings s;
+            s.rules.fix.report_after_load = fix;
+            app::GameApp a(fx.resources(), fx.config(), s);
+            a.set_canvas({640, 480});
+            REQUIRE(a.new_game(0));
+            CHECK_FALSE(a.session()->state().new_game_setup);
+            REQUIRE(a.save_slot(1));
+        }
+        app::GameApp b(fx.resources(), fx.config(), app::Settings{});
+        b.set_canvas({640, 480});
+        REQUIRE(b.load_slot(1));
+        CHECK(b.session()->state().new_game_setup == !fix);  // the game's own options (sidecar) decide
+        REQUIRE(b.new_game(0));
+        REQUIRE(b.load_slot(1));
+        CHECK_FALSE(b.session()->state().new_game_setup);
+    }
+}
+
+TEST_CASE("session: the news memory goes into CI/CE/CJ and comes back on load; the rest is reset (saves.md 10)",
+          "[app][session][news]") {
+    const fs::path root = temp_dir("session-news");
+    const fs::path map = write_map(root);
+    const world::GameTables tables = market_tables();
+    auto s = app::GameSession::new_game(map, 1, &tables);
+    REQUIRE(s->city() != nullptr);
+    auto& nw = const_cast<sim::city::City*>(s->city())->state.news;  // NOLINT(*-const-cast): test set-up
+    nw.ci(0x50) = 3;
+    nw.ce(7) = 2;
+    nw.cj(9) = static_cast<std::uint8_t>(nw.cj(9) | 0x80U);
+    nw.cj(0x20) = 0x5A;
+    nw.cj(3) = static_cast<std::uint8_t>(nw.cj(3) | 0x80U);
+    nw.ce(3) = 1;
+    nw.ce(149) = 9;
+    nw.pool(5, 2) = 0x47;  // group 1, cooldown 7: not saved
+    nw.group[1] = 2;
+    nw.flag[0x2556 - 0x253D] = 1;
+    s->state().flag_bank_closed = true;
+    REQUIRE(s->save(root / "SAV01").ok());
+    const auto ci = read_bytes(root / "SAV01" / "CI.DAT");
+    const auto ce = read_bytes(root / "SAV01" / "CE.DAT");
+    const auto cj = read_bytes(root / "SAV01" / "CJ.DAT");
+    REQUIRE(ci.size() == 149);
+    REQUIRE(ce.size() == 149);
+    REQUIRE(cj.size() == 149);
+    CHECK(ci[0x50 - 1] == 3);
+    CHECK(ce[7 - 1] == 2);
+    CHECK(ce[149 - 1] == 9);
+    CHECK((cj[9 - 1] & 0x80U) != 0);
+    CHECK(cj[0x20 - 1] == 0x5A);
+
+    auto l = app::GameSession::load(root / "SAV01", &tables);
+    REQUIRE(l->city() != nullptr);
+    const sim::city::News& ln = l->city()->state.news;
+    for (unsigned n = 1; n <= sim::city::kNewsIds; ++n) {
+        INFO("event " << n);
+        CHECK(const_cast<sim::city::News&>(ln).ci(n) == ci[n - 1]);  // NOLINT(*-const-cast): accessor is non-const
+        CHECK(const_cast<sim::city::News&>(ln).ce(n) == ce[n - 1]);  // NOLINT(*-const-cast)
+        CHECK(const_cast<sim::city::News&>(ln).cj(n) == cj[n - 1]);  // NOLINT(*-const-cast)
+    }
+    // The pool comes from the EXE tables again, its cooldown cleared.
+    // NOLINTNEXTLINE(*-const-cast)
+    CHECK((const_cast<sim::city::News&>(ln).pool(5, 2) & 0x3FU) == 0);
+    CHECK(ln.group == std::array<std::int8_t, 3>{});
+    CHECK(ln.flag[0x2556 - 0x253D] == 0);
+    CHECK_FALSE(l->state().flag_bank_closed);
+    REQUIRE(l->network() != nullptr);
+    CHECK(l->network()->news3_shown);  // the transport model's mirror of CJ[3] bit 7 and CE[3]
+    CHECK(l->network()->news3_countdown == 1);
+    // Saved again unchanged: byte-identical tables.
+    REQUIRE(l->save(root / "SAV02").ok());
+    CHECK(read_bytes(root / "SAV02" / "CI.DAT") == ci);
+    CHECK(read_bytes(root / "SAV02" / "CE.DAT") == ce);
+    CHECK(read_bytes(root / "SAV02" / "CJ.DAT") == cj);
 }
 
 namespace {
@@ -877,7 +1224,7 @@ TEST_CASE("rule page: bug fixes (fix all, none, single toggle) and gameplay twea
         }
     }
     CHECK(fix_rows == fix_option_count());
-    CHECK(fix_rows == 41);
+    CHECK(fix_rows == 42);
     CHECK(headings == app::rule_groups().size());
 
     fixes.fix_all();
@@ -996,7 +1343,8 @@ TEST_CASE("rule pages: System menu entries at Classic 640x480, new game stores o
     CHECK(fb.at({w.x + 459, w.y + 222}) == ui::colour::black);
     CHECK(fb.at({w.x + 454, w.y + 217}) == ui::colour::black);
     CHECK(fb.at({w.x + 452, w.y + 222}) == ui::colour::grey);
-    CHECK(fb.at({w.x + 300, w.y + 220}) == ui::colour::grey);  // tenth row
+    CHECK(fb.at({w.x + 300, w.y + 200}) == ui::colour::grey);        // ninth row: the last economy fix
+    CHECK(fb.at({w.x + 300, w.y + 220}) == ui::colour::light_grey);  // tenth row: the next heading
     CHECK(fb.at({w.x + 40, w.y + 275}) == ui::colour::grey);   // "Fix all"
     CHECK(fb.at({w.x + 210, w.y + 275}) == ui::colour::grey);  // "None"
     CHECK(fb.at({w.x + 340, w.y + 275}) == ui::colour::grey);  // OK
@@ -1575,7 +1923,8 @@ TEST_CASE("load with a missing mod: the app says which mods are missing or chang
     REQUIRE(a.load_slot(1));
     REQUIRE(a.pending_messages() >= 1);
     std::string text;
-    for (const std::string& line : a.queued_messages().back().lines) {
+    const ui::ResolvedMessage last = a.queued_messages().back();
+    for (const std::string& line : last.lines) {
         text += line + " ";
     }
     CHECK(text.find("RICH_START") != std::string::npos);

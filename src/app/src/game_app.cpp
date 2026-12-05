@@ -9,11 +9,14 @@
 #include <utility>
 #include <vector>
 
+#include "oa4/app/news_notices.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/render/map_palette.hpp"
 #include "oa4/render/satellite.hpp"
 #include "oa4/sim/bank.hpp"
 #include "oa4/sim/city/market.hpp"
+#include "oa4/sim/city/news.hpp"
+#include "oa4/world/game_tables.hpp"
 #include "oa4/sim/commands/execute.hpp"
 #include "oa4/sim/game_state.hpp"
 
@@ -135,14 +138,16 @@ public:
             OA4_LOG_WARN("app", "command {} without a game; refused", sim::cmd::to_string(command));
             return sim::cmd::Result{.reason = sim::cmd::Reason::unavailable};
         }
-        return app_.session_->simulation().execute_now(command);
+        const sim::cmd::Result result = app_.session_->simulation().execute_now(command);
+        app_.drain_events();  // e.g. news 8 of a majority purchase: shown over the window, like the original
+        return result;
     }
     void message(int speaker, int dialog) override { app_.queue_message(speaker, dialog); }
     void own_message(const std::string& text) override {
         app_.queue_message(1000 + GameApp::kAdvisor, 0, text, true);
-        if (app_.desk_ && app_.screen_ == Screen::title && !app_.messages_.empty()) {
-            app_.flow_.show_message(*app_.desk_, app_.messages_.back());  // the title has no message queue loop
-            app_.messages_.pop_back();
+        if (app_.desk_ && app_.screen_ == Screen::title && !app_.notices_.empty() && app_.notices_.back().message) {
+            app_.flow_.show_message(*app_.desk_, *app_.notices_.back().message);  // the title has no queue loop
+            app_.notices_.pop_back();
         }
     }
     bool open_window(std::string_view name) override {
@@ -336,7 +341,22 @@ void GameApp::reset_flow() {
     flow_.list_rows = [this](std::uint16_t item) { return list_rows(item); };
     flow_.on_quit = [this](ui::TitleFlow&, ui::Desktop&) { on_menu_item(ui::system_menu::quit); };
     flow_.has_game = screen_ == Screen::map && session_ != nullptr;
-    flow_.voice = audio_->voice_hooks();
+    // Message-box voices: voice_play clears DS:0x2561 when it plays (sound on) and sets it when Esc / a right click
+    // stops the clip; the news picture show reads it (ui.md 3.1).
+    const ui::VoiceHooks inner = audio_->voice_hooks();
+    ui::VoiceHooks voice = inner;
+    voice.start = [this, inner](const std::string& clip) {
+        if (settings_.effects_volume > 0) {
+            voice_aborted_ = false;
+        }
+        inner.start(clip);
+    };
+    voice.stop = [this, inner] {
+        inner.stop();
+        voice_aborted_ = true;
+    };
+    flow_.voice = voice;
+    picture_voice_ = voice;
     update_menu_items();
 }
 
@@ -361,7 +381,23 @@ ui::InputRouter& GameApp::input() {
 }
 
 bool GameApp::modal_open() const noexcept {
-    return flow_.active() || windows_.is_open() || game_windows_.modal_open() || !messages_.empty();
+    return flow_.active() || windows_.is_open() || game_windows_.modal_open() || !notices_.empty() ||
+           picture_show_.is_open();
+}
+
+std::size_t GameApp::pending_messages() const noexcept {
+    return static_cast<std::size_t>(
+        std::ranges::count_if(notices_, [](const Notice& n) { return n.message.has_value(); }));
+}
+
+std::vector<ui::ResolvedMessage> GameApp::queued_messages() const {
+    std::vector<ui::ResolvedMessage> out;
+    for (const Notice& n : notices_) {
+        if (n.message) {
+            out.push_back(*n.message);
+        }
+    }
+    return out;
 }
 
 std::string_view GameApp::window_name() const noexcept {
@@ -388,6 +424,19 @@ void GameApp::set_canvas(render::Size size) {
     windows_ = WindowHost{};
     game_windows_.drop();
     reset_flow();
+    if (picture_show_.is_open()) {
+        // Its saved background belongs to the old canvas: the show ends, its message still comes.
+        picture_show_ = ui::PictureShow{};
+        palette_override_ = std::exchange(picture_saved_override_, std::nullopt);
+        picture_under_message_ = false;
+        if (picture_music_) {
+            audio_->restore_music();
+            picture_music_ = false;
+        }
+        if (picture_message_) {
+            notices_.push_front({.message = std::exchange(picture_message_, std::nullopt)});
+        }
+    }
     if (!started_ || screen_ == Screen::title) {
         started_ = true;
         enter_title_screen();
@@ -501,9 +550,9 @@ bool GameApp::new_game(std::size_t map_index) {
     try {
         const sim::city::BasePriceSource bases = stock_bases();
         s = m.files ? GameSession::new_game(*m.files, m.folder.generic_string(), m.scenario, res_.tables, new_rules_,
-                                            {}, config_.mods.get(), &bases)
+                                            {}, config_.mods.get(), &bases, intro_pending_)
                     : GameSession::new_game(m.folder, m.scenario, res_.tables, new_rules_, {}, config_.mods.get(),
-                                            &bases);
+                                            &bases, intro_pending_);
     } catch (const std::exception& e) {
         OA4_LOG_ERROR("app", "new game on map {:02} '{}' failed: {}", m.scenario, m.name, e.what());
         notify(Text::load_failed);
@@ -513,6 +562,9 @@ bool GameApp::new_game(std::size_t map_index) {
         flow_.close(*desk_);
     }
     session_ = std::move(s);
+    // DS:0x255A: the first new game shows the intro; every new game ends with the flag cleared.
+    intro_due_ = intro_pending_;
+    intro_pending_ = false;
     enter_map_screen();
     report_mod_problems();
     queue_mod_messages();  // scripts that could not start, a suspension in game.init
@@ -539,6 +591,12 @@ bool GameApp::load_slot(unsigned slot) {
         flow_.close(*desk_);
     }
     session_ = std::move(s);
+    // DS:0x255A is still 1 until the first new game of the program run: the 1 April annual report of a game loaded
+    // before that does not come (economy.md 7, quirk).
+    session_->state().new_game_setup = intro_pending_ && !session_->rules().fix.report_after_load;
+    if (session_->state().new_game_setup) {
+        OA4_LOG_INFO("app", "loaded before the first new game of this run: no annual report on 1 April (DS:0x255A)");
+    }
     enter_map_screen();
     report_mod_changes();
     report_mod_problems();
@@ -614,9 +672,16 @@ void GameApp::enter_map_screen() {
     full_redraw_ = true;
     return_to_title_ = false;
     saved_ticks_ = session_->ticks();
-    messages_.clear();
+    notices_.clear();
+    if (picture_show_.is_open() && desk_) {
+        close_picture_show();
+    }
     game_windows_.drop();  // the screen is drawn anew: saved backgrounds of open windows are void
     palette_override_.reset();
+    if (intro_due_) {
+        intro_due_ = false;
+        queue_intro();  // before the news 0x38 the session fired (economy.md 12 step 2)
+    }
     handle_events(session_->take_events());
     const sim::GameState& st = session_->state();
     audio_->set_speed(settings_.speed);
@@ -771,11 +836,14 @@ void GameApp::update_map_screen(std::int64_t elapsed_us, bool mouse_inside) {
     if (full_redraw_) {
         draw_full_map_screen();
     }
+    if (update_picture_show()) {
+        return;
+    }
     if (flow_.active()) {
         flow_.update(*desk_);
         return;
     }
-    if (!messages_.empty()) {
+    if (!notices_.empty()) {
         show_next_message();
         return;
     }
@@ -785,7 +853,7 @@ void GameApp::update_map_screen(std::int64_t elapsed_us, bool mouse_inside) {
     }
     if (game_windows_.modal_open()) {
         // The window's own event loop (ui.md 2.5): the game stands still; a message it queues is shown next frame.
-        for (int i = 0; i < kPollsPerFrame && game_windows_.modal_open() && messages_.empty() && !flow_.active(); ++i) {
+        for (int i = 0; i < kPollsPerFrame && game_windows_.modal_open() && notices_.empty() && !flow_.active(); ++i) {
             game_windows_.update(*window_ctx_);
         }
         if (!game_windows_.modal_open() && pending_ != Pending::none) {
@@ -912,8 +980,8 @@ void GameApp::run_due_ticks(std::uint32_t due) {
             open_game_window("pause_banner");
             return;
         }
-        if (!messages_.empty()) {
-            return;  // the original's message box stops the game inside the tick
+        if (!notices_.empty()) {
+            return;  // the original's picture show and message box stop the game inside the tick
         }
     }
 }
@@ -933,10 +1001,110 @@ void GameApp::handle_events(const sim::Events& events) {
                 // with its values by queue_message and shows nothing.
                 queue_message(e.b, e.a);
                 break;
+            case sim::EventKind::news: {
+                // city-and-market.md 6.2 / 6.8: b holds the portrait flags DS:0x2556..0x2559 before the effect.
+                const auto flags = static_cast<std::uint32_t>(e.b);
+                queue_news(static_cast<unsigned>(e.a), {.f2557 = (flags & 2U) != 0,
+                                                        .f2559 = (flags & 8U) != 0,
+                                                        .f2558 = (flags & 4U) != 0,
+                                                        .f2556 = (flags & 1U) != 0});
+                break;
+            }
+            case sim::EventKind::takeover_warning:
+                // 4.5: 403b:04d6(0x23, 4, text DS:0x5884), an own text of the EXE.
+                if (const std::string text = exe_text(kTakeoverWarningText); !text.empty()) {
+                    queue_message(kTakeoverSpeaker, kTakeoverDialog, text);
+                }
+                break;
+            case sim::EventKind::milestone:
+            case sim::EventKind::milestone2: {
+                // economy.md 11: 58e8:0008(kind, n) prints n into the EXE format and shows it as an own text. The
+                // track machine prints the threshold it passed (200, 500, 1000, 2000).
+                const bool cash = e.kind == sim::EventKind::milestone;
+                std::int64_t value = e.a;
+                if (!cash) {
+                    const sim::RuleParams params = session_ ? session_->rules().params : sim::RuleParams{};
+                    const auto& t = params.milestone2_length;
+                    value = e.a >= 1 && static_cast<std::size_t>(e.a) <= t.size()
+                                ? static_cast<std::int64_t>(t[static_cast<std::size_t>(e.a - 1)])
+                                : e.b;
+                }
+                const std::string format = exe_text(cash ? kMilestoneCashText : kMilestoneTrackText);
+                if (const auto at = format.find("%ld"); at != std::string::npos) {
+                    queue_message(kMilestoneSpeaker, kMilestoneDialog,
+                                  format.substr(0, at) + std::to_string(value) + format.substr(at + 3));
+                } else if (!format.empty()) {
+                    OA4_LOG_WARN("app", "milestone text without %ld; not shown");
+                }
+                break;
+            }
             default:
-                break;  // no message text in the specs yet (news pictures, milestones, takeover offers)
+                // transport_news: the city model fires it as news 3 (EventKind::news); takeover offers have no
+                // message in the specs yet.
+                break;
         }
     }
+}
+
+void GameApp::queue_news(unsigned n, ui::PortraitRemap remap) {
+    Notice notice;
+    notice.news = n;
+    notice.picture = news_picture(n);
+    notice.palette = {.file = news_palette(n), .bank = PaletteChoice::kPalFile};
+    notice.clip = std::string{audio::clip::news};
+    if (const unsigned dialog = news_dialog(n); dialog != 0) {
+        notice.message = resolve(kSecretary, static_cast<int>(dialog), {}, false, remap);
+    }
+    // RE_<n>.FLC animations (2767:08ae with video on) are not played: the newspaper still is what the original shows
+    // with /NV (decided by Claude, pending owner review).
+    OA4_LOG_INFO("app", "news {:#04x}: picture {}, message {}", n, notice.picture,
+                 notice.message ? std::format("{:#04x}", news_dialog(n)) : std::string{"none"});
+    notices_.push_back(std::move(notice));
+}
+
+void GameApp::queue_intro() {
+    Notice notice;
+    notice.picture = kIntroPicture;
+    notice.palette = {.file = "PLTI.COL", .bank = 3};
+    notice.wait = false;
+    if (const std::string text = exe_text(kIntroText); !text.empty()) {
+        notice.message = resolve(kIntroSpeaker, kIntroDialog, text, false, std::nullopt);
+    }
+    if (!notice.message) {
+        return;  // messages off: the picture would only flash before the newspaper
+    }
+    OA4_LOG_INFO("app", "first new game of this run: intro picture and the secretary's greeting");
+    notices_.push_back(std::move(notice));
+}
+
+void GameApp::drain_events() {
+    if (!session_) {
+        return;
+    }
+    if (sim::Events events = session_->take_events(); !events.empty()) {
+        handle_events(events);
+    }
+}
+
+ui::PortraitRemap GameApp::portrait_remap() const {
+    const sim::city::City* city = session_ ? session_->city() : nullptr;
+    if (city == nullptr) {
+        return {};
+    }
+    const std::uint32_t f = sim::city::news_portrait_flags(*city);
+    return {.f2557 = (f & 2U) != 0, .f2559 = (f & 8U) != 0, .f2558 = (f & 4U) != 0, .f2556 = (f & 1U) != 0};
+}
+
+std::string GameApp::exe_text(std::uint32_t ds) const {
+    if (res_.tables == nullptr) {
+        OA4_LOG_DEBUG("app", "no executable tables: the EXE text at DS:{:#06x} is not shown", ds);
+        return {};
+    }
+    if (auto text = world::dgroup_text(res_.tables->text_windows, ds)) {
+        return *text;
+    }
+    OA4_LOG_WARN("app", "the executable tables hold no text at DS:{:#06x}; its message is not shown", ds);
+    return {};
 }
 
 void GameApp::queue_mod_messages() {
@@ -993,7 +1161,7 @@ void GameApp::end_to_main_menu() {
                  game_unsaved() ? "unsaved" : "saved or unchanged");
     audio_->game_end();
     system_state_.pause = PauseProgram{};  // the programmed pause belongs to the game
-    messages_.clear();
+    notices_.clear();
     return_to_title_ = true;  // update_map_screen drops the session once the Beenden window is gone
 }
 
@@ -1004,19 +1172,26 @@ void GameApp::end_game(bool won) {
     return_to_title_ = true;
 }
 
-void GameApp::queue_message(int speaker, int dialog, const std::string& own_text, bool force) {
+std::optional<ui::ResolvedMessage> GameApp::resolve(int speaker, int dialog, const std::string& own_text, bool force,
+                                                    std::optional<ui::PortraitRemap> remap) const {
     if (res_.ui.dial == nullptr || res_.ui.pname == nullptr) {
         OA4_LOG_WARN("app", "message speaker {} dialog {} not shown: no DIAL/PNAME texts", speaker, dialog);
-        return;
+        return std::nullopt;
     }
     try {
-        const auto m = ui::resolve_message({.speaker = speaker, .dialog = dialog, .own_text = own_text}, *res_.ui.dial,
-                                           *res_.ui.pname, force || settings_.messages, {});
-        if (m) {
-            messages_.push_back(*m);
-        }
+        // Messages off (Optionen NACHRICHT) or record 0xA0: show_message returns at once (ui.md 3 step 1).
+        return ui::resolve_message({.speaker = speaker, .dialog = dialog, .own_text = own_text}, *res_.ui.dial,
+                                   *res_.ui.pname, force || settings_.messages, remap.value_or(portrait_remap()));
     } catch (const std::exception& e) {
         OA4_LOG_WARN("app", "message speaker {} dialog {} not shown: {}", speaker, dialog, e.what());
+        return std::nullopt;
+    }
+}
+
+void GameApp::queue_message(int speaker, int dialog, const std::string& own_text, bool force,
+                            std::optional<ui::PortraitRemap> remap) {
+    if (auto m = resolve(speaker, dialog, own_text, force, remap)) {
+        notices_.push_back({.message = std::move(m)});
     }
 }
 
@@ -1026,15 +1201,82 @@ void GameApp::queue_own_text(Text text_id, bool force, int speaker) {
 
 void GameApp::notify(Text text_id) {
     queue_own_text(text_id);
-    if (desk_ && (screen_ == Screen::title || flow_.active()) && !messages_.empty()) {
-        flow_.show_message(*desk_, messages_.back());
-        messages_.pop_back();
+    if (desk_ && (screen_ == Screen::title || flow_.active()) && !notices_.empty() && notices_.back().message) {
+        flow_.show_message(*desk_, *notices_.back().message);
+        notices_.pop_back();
     }
 }
 
 void GameApp::show_next_message() {
-    flow_.show_message(*desk_, messages_.front());
-    messages_.pop_front();
+    Notice n = std::move(notices_.front());
+    notices_.pop_front();
+    if (n.picture.empty() || (!n.wait && !n.message)) {
+        if (n.message) {
+            flow_.show_message(*desk_, *n.message);
+        }
+        return;
+    }
+    const formats::IndexedImage* image =
+        res_.ui.pictures != nullptr ? res_.ui.pictures->picture(n.picture) : nullptr;
+    if (image == nullptr) {
+        // The original stops with a file error here; the remake goes on with the message.
+        OA4_LOG_ERROR("app", "news {:#04x}: picture {} is missing; only its message is shown", n.news, n.picture);
+        if (n.message) {
+            flow_.show_message(*desk_, *n.message);
+        }
+        return;
+    }
+    // 2767:08ae: the picture fills the 640x480 area with its own palette; the music stops while it is up.
+    picture_saved_override_ = palette_override_;
+    palette_override_ = n.palette;
+    picture_music_ = !n.clip.empty();
+    if (picture_music_) {
+        audio_->interrupt_music(audio::music::off);
+    }
+    const render::Point origin =
+        screen_ == Screen::map ? render::Point{layout_.dialog_area.x, layout_.dialog_area.y} : render::Point{};
+    picture_show_.open(*desk_, *image, origin, &picture_voice_,
+                       {.clip = n.clip, .wait = n.wait, .aborted_before = voice_aborted_});
+    picture_message_ = std::move(n.message);
+    picture_under_message_ = !n.wait;
+    if (picture_under_message_ && picture_message_) {
+        flow_.show_message(*desk_, *picture_message_);  // the intro's greeting over the still picture
+        picture_message_.reset();
+    }
+}
+
+bool GameApp::update_picture_show() {
+    if (!picture_show_.is_open()) {
+        return false;
+    }
+    if (picture_under_message_) {
+        if (flow_.active()) {
+            flow_.update(*desk_);
+        } else {
+            close_picture_show();
+        }
+        return true;
+    }
+    if (picture_show_.update(*desk_)) {
+        close_picture_show();
+        if (picture_message_) {
+            flow_.show_message(*desk_, *picture_message_);  // news_event step 5, over the map screen again
+            picture_message_.reset();
+        }
+    }
+    return true;
+}
+
+void GameApp::close_picture_show() {
+    voice_aborted_ = picture_show_.voice_aborted();
+    picture_show_.close(*desk_);
+    palette_override_ = picture_saved_override_;
+    picture_saved_override_.reset();
+    picture_under_message_ = false;
+    if (picture_music_) {
+        audio_->restore_music();  // 2767:0bb9
+        picture_music_ = false;
+    }
 }
 
 // --- scroll extras ----------------------------------------------------------------------------------------------
@@ -1454,9 +1696,7 @@ bool GameApp::bank_click(std::int32_t id) {
                  s.bank_rate, sim::cmd::reason_name(out.reason), out.index, out.amount);
     switch (out.reason) {
         case sim::cmd::Reason::none:
-            if (out.news) {
-                OA4_LOG_INFO("app", "big-loan news 0x32 (the news picture show is not implemented yet)");
-            }
+            drain_events();  // big-loan news 0x32: its picture show comes over the bank window (economy.md 9.3)
             break;
         case sim::cmd::Reason::no_loan_slot:
             queue_own_text(Text::no_loan_slot, true, speaker);  // the original's message 0x404 is not in the spec

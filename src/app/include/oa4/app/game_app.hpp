@@ -43,6 +43,8 @@
 #include "oa4/ui/map_frame.hpp"
 #include "oa4/ui/map_layout.hpp"
 #include "oa4/ui/map_scroll.hpp"
+#include "oa4/ui/message.hpp"
+#include "oa4/ui/picture_show.hpp"
 #include "oa4/ui/title_flow.hpp"
 
 namespace oa4::app {
@@ -190,8 +192,20 @@ public:
     [[nodiscard]] bool menu_open() const noexcept { return flow_.menu_open(); }
     [[nodiscard]] bool list_open() const noexcept { return flow_.list_window_open(); }
     [[nodiscard]] bool message_open() const noexcept { return flow_.message_open(); }
-    [[nodiscard]] std::size_t pending_messages() const noexcept { return messages_.size(); }
-    [[nodiscard]] const std::deque<ui::ResolvedMessage>& queued_messages() const noexcept { return messages_; }
+    // A full-screen picture show (news picture, the first game's intro) is on screen.
+    [[nodiscard]] bool picture_open() const noexcept { return picture_show_.is_open(); }
+    // What waits to be shown, in order (the game stands still meanwhile): a picture show, a message box or both.
+    struct Notice {
+        std::string picture{};      // full-screen picture first (news: NEWS<n>.256); empty = none
+        PaletteChoice palette{};    // the picture's palette, inside its 640x480 area
+        std::string clip{};         // played to the end before the wait (NEWS.VOC)
+        bool wait = true;           // false: the picture stays under the message and goes with it (first-game intro)
+        unsigned news = 0;          // news id (logging, tests)
+        std::optional<ui::ResolvedMessage> message{};
+    };
+    [[nodiscard]] std::size_t pending_messages() const noexcept;
+    [[nodiscard]] std::vector<ui::ResolvedMessage> queued_messages() const;
+    [[nodiscard]] const std::deque<Notice>& queued_notices() const noexcept { return notices_; }
     // Turns simulation events into message boxes (called per tick; public for tests).
     void handle_events(const sim::Events& events);
 
@@ -238,6 +252,19 @@ private:
     void run_due_ticks(std::uint32_t due);
     void frame_inner(std::int64_t elapsed_us, bool mouse_inside);
     void show_next_message();
+    // The open picture show: true while it keeps the screen (the caller returns).
+    bool update_picture_show();
+    void close_picture_show();
+    // News event n: its picture show and the secretary's message (city-and-market.md 6.8). `remap` = the portrait
+    // flags DS:0x2556..0x2559 when the event fired.
+    void queue_news(unsigned n, ui::PortraitRemap remap);
+    // The first new game after the program start: the plain title picture with the secretary's greeting.
+    void queue_intro();
+    // Events of commands a window ran at once (execute_now): shown over the window, like the original.
+    void drain_events();
+    [[nodiscard]] ui::PortraitRemap portrait_remap() const;
+    // An own text of the EXE (world::dgroup_text), empty (logged) when the tables do not hold it.
+    [[nodiscard]] std::string exe_text(std::uint32_t ds) const;
     void end_game(bool won);
     // Beenden > HAUPTMENUE (remake extra): ends the running game and returns to the title screen.
     void end_to_main_menu();
@@ -281,7 +308,11 @@ private:
     void rules_select(int step);
     // Replaces caption and buttons of the open window with a freshly built one (labels follow the settings).
     void refresh_window(const ModalWindow& fresh);
-    void queue_message(int speaker, int dialog, const std::string& own_text = {}, bool force = false);
+    void queue_message(int speaker, int dialog, const std::string& own_text = {}, bool force = false,
+                       std::optional<ui::PortraitRemap> remap = std::nullopt);
+    // The resolved message (nullopt when messages are off, the record is 0xA0 or missing; logged).
+    [[nodiscard]] std::optional<ui::ResolvedMessage> resolve(int speaker, int dialog, const std::string& own_text,
+                                                             bool force, std::optional<ui::PortraitRemap> remap) const;
     void queue_own_text(Text text_id, bool force = true, int speaker = kAdvisor);
     // The mods' message boxes (game_mods.hpp) and, after a load, the missing or changed mods (design 9.1; the full
     // dialog comes with the mod manager, M8.11).
@@ -326,7 +357,18 @@ private:
     std::unique_ptr<AppWindowContext> window_ctx_;
     [[nodiscard]] PaletteChoice screen_palette() const;
     std::optional<PaletteChoice> palette_override_;  // a window's own palette (Börse)
-    std::deque<ui::ResolvedMessage> messages_;
+    std::deque<Notice> notices_;
+    ui::PictureShow picture_show_;
+    ui::VoiceHooks picture_voice_;
+    std::optional<PaletteChoice> picture_saved_override_;  // the palette override before the picture show
+    std::optional<ui::ResolvedMessage> picture_message_;    // shown when the picture show ends
+    bool picture_under_message_ = false;                    // the intro picture stays while its message is open
+    bool picture_music_ = false;                            // the show interrupted the music (restored on close)
+    // DS:0x255A after the program start: the first new game shows the intro and news 0x38; until then a loaded game
+    // runs without the 1 April annual report (economy.md 12, 7).
+    bool intro_pending_ = true;
+    bool intro_due_ = false;      // queue_intro at the next enter_map_screen
+    bool voice_aborted_ = false;  // DS:0x2561: the last clip was stopped with Esc / right click
 
     std::unique_ptr<GameSession> session_;
     TickPacer pacer_;

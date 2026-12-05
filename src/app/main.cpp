@@ -422,7 +422,10 @@ struct LoadedData {
     }
 
     [[nodiscard]] const oa4::formats::Palette* palette(const std::string& file, int bank) const {
-        const auto idx = ui.cache.find_palette(file + " #" + std::to_string(bank));
+        // A .PAL file (news pictures) is one palette under its file name, the .COL banks are "<file> #<bank>".
+        const auto idx = ui.cache.find_palette(bank == oa4::app::PaletteChoice::kPalFile
+                                                   ? file
+                                                   : file + " #" + std::to_string(bank));
         return idx ? &ui.cache.palettes()[*idx].palette : nullptr;
     }
 
