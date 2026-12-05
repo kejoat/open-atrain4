@@ -3,8 +3,8 @@
 Besides art at the original size ([Replacing assets](assets.md)), a mod can ship pictures and map sprites at **2, 3 or
 4 times the original's pixel size**, as an indexed PNG with the game's colours or as a **true-colour** PNG. The game
 draws such art where the screen shows that part of the picture at least that large, and the original (or your 1× art)
-everywhere else. In the Classic look and at the original size nothing changes. Background and trade-offs:
-[`../design/hd-art.md`](../design/hd-art.md).
+everywhere else ([In the game](#in-the-game)). In the Classic look and at the original size nothing changes.
+Background and trade-offs: [`../design/hd-art.md`](../design/hd-art.md).
 
 ## Where the files go
 
@@ -66,8 +66,20 @@ If an asset must look exactly right at every hour and season, ship it indexed.
 - `openA4-cli map render <map folder> --exe <_.EXE> --out view.png --scale 2 --mods-dir <folder with my_mod>` draws a
   map at 2× with your sprites; add `--bank 0` (night) or `--palette PLT3.COL` (winter) to see the palette effects.
 
-## Status
+## In the game
 
-The engine parts (loading, checks, the map renderer, `map render`) are in place. The game window shows HD art once it
-applies cosmetic mods in the game itself (a following step; today mod pictures and sprites are shown in the asset
-viewer and by `map render`).
+The game window shows your HD art when the game is shown at least twice its pixel size (a 1080p or larger screen with
+the automatic zoom, or `--zoom 2` and more) and the Classic canvas extra is off. Then:
+
+- **Map sprites** are drawn from your HD files in the map view at full size, also magnified (mouse wheel); the
+  half-size view uses the original-size sprites (yours if you replaced them at 1×).
+- **Pictures** are drawn from your HD files wherever the game draws the whole picture: the title picture, the frame
+  pictures of the map screen (also where a wide screen lengthens them), the Börse, the news and message pictures and
+  the pictures in windows. The System menu (the remake adds its own entries to that picture) and the small map pictures
+  of the building windows use the 1× art.
+- The **mouse pointer, highlights, texts and windows** stay on top exactly as without HD art: a pixel shows your HD art
+  only where the game shows the part of the picture or the map it belongs to.
+- Turning a mod on or off in *System > Mods* takes effect when the mod manager closes.
+
+Screenshots of the game's canvas (`--shot`) and the comparison tests show the 8-bit picture; HD art is only added in
+the window.

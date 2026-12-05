@@ -25,6 +25,18 @@ what you made.
 `<FILE>` is the original file name; upper or lower case does not matter. Sprite numbers: sprite id `s` is number
 `s mod 64` in sheet `T0(s div 64 + 1).X32`.
 
+## What the game uses today
+
+| Replacement | In the game | In the asset viewer |
+|---|---|---|
+| pictures, palettes, map sprites | yes: title, frame pictures, windows, Börse, news and message pictures, the map view (full and half size), day/night and season palettes | yes |
+| fonts, sounds, texts | not yet (a later step) | yes |
+| maps | yes (new-game list) | — |
+
+Pictures, palettes and sprites are *cosmetic*: they follow your choice in *System > Mods* at once, also in a running
+game (the screen is drawn again when the mod manager closes), and saves never depend on them. Without any mod the game
+draws exactly the original pictures.
+
 ## What the files must look like
 
 The game draws with 256 colours like the original (pixel-exact in the Classic mode), so replacement art follows the
@@ -131,6 +143,7 @@ my_title/
 }
 ```
 
-Check it with `openA4-cli mod check my_title` and look at the result in the asset viewer:
+Check it with `openA4-cli mod check my_title`, put it into your `mods` folder and start the game (or enable it in
+*System > Mods*); or look at it in the asset viewer:
 `openA4-viewer --data <your data folder> --mods-dir <folder that holds my_title>` (the window and record numbers of
 `A4.FMT` are shown there too).

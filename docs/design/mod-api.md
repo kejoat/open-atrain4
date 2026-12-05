@@ -339,6 +339,12 @@ true colour follows the palette effects through an anchor index (design [`hd-art
 `Replacements::hd_picture`/`hd_sprite`, `render::HdCanvas`, `MapRenderer::set_hd`, `mods::check_hd_art` in
 `mod validate`, `map render --scale --mods-dir`. Player rules: [`docs/modding/hd-art.md`](../modding/hd-art.md).
 
+**Built (2026-12-06):** the game applies cosmetic mods itself (`app::GameArt`: palettes, pictures, map sprites of the
+enabled mods in load order, replaced in place, again when the mod manager's selection changes, also in a running game;
+never recorded in saves) and shows HD art in the window as layers under the 8-bit canvas (`ui::LayerPlane`,
+`app::HdComposer`, `platform::Window::present` with under-layers; design [`hd-art.md`](hd-art.md) 5.1). Fonts, sounds
+and texts of mods are still applied by the asset viewer only.
+
 Rules: rule patches are merged in load order; two mods setting the same key is a **conflict warning** in the browser
 (the later mod wins). The final `RuleSet` is serialized canonically and hashed (SHA-256) = **effective rules hash**;
 with no options and no mods it must equal the vanilla hash (test). Mods may not switch rule options (player choice);

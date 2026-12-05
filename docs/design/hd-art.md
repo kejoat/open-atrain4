@@ -1,9 +1,10 @@
 # Larger and true-colour replacement art (D6 (b))
 
-Status 2026-12-05: **engine support built**; the choices below (true colour via anchor + residual, section 4; no new
-manifest keys and the layer rule, section 3) are **decided by Claude, pending owner review** (package D6, post-1.0;
-owner decision 2026-12-05 that D6 work may start). Binding: D6 in [`mod-api.md`](mod-api.md) section 10 (keep pixel-perfect presentation: whole-number
-scaling, exact output in the Classic mode), ADR 0007 (scaling), ADR 0009 (vanilla bit-exact). Player documentation:
+Status 2026-12-06: **engine support built, shown in the game window** (section 5.1); the choices below (true
+colour via anchor + residual, section 4; no new manifest keys and the layer rule, section 3; the game window, section
+5.1) are **decided by Claude, pending owner review** (package D6, post-1.0; owner decision 2026-12-05 that D6 work may
+start). Binding: D6 in [`mod-api.md`](mod-api.md) section 10 (keep pixel-perfect presentation: whole-number scaling,
+exact output in the Classic mode), ADR 0007 (scaling), ADR 0009 (vanilla bit-exact). Player documentation:
 [`../modding/hd-art.md`](../modding/hd-art.md).
 
 ## 1. Goal and constraints
@@ -102,15 +103,49 @@ to indexed HD pixels and to the anchor of true-colour pixels (the residual is ke
   (tested), draw order and occlusion are the original's, and terrain (drawn from masks, not sprites) stays as is.
 - Cost: one extra plane write per pixel while HD is active; nothing when it is not.
 
-**Where it is wired now:** the map renderer, `openA4-cli map render --scale k --mods-dir <dir>` (headless HD render
-of a map for mod authors), `openA4-cli mod validate` (layout and PNG checks) and the content layer
-(`Replacements::hd_picture`, `hd_sprite`).
+**Where it is wired:** the map renderer, `openA4-cli map render --scale k --mods-dir <dir>` (headless HD render
+of a map for mod authors), `openA4-cli mod validate` (layout and PNG checks), the content layer
+(`Replacements::hd_picture`, `hd_sprite`) and the game window (section 5.1).
 
-**Still open (follow-up package):** the game executable does not apply cosmetic mod art yet (not even 1× art, M8.5
-wired it into the asset viewer only). Showing HD art in the game needs (1) cosmetic mods mounted in the game, (2) an
-HD canvas for the map view when `choose_art_scale` finds a scale, (3) a second texture in `platform::Window` drawn over
-the map view rectangle at the presentation scale, (4) HD pictures for UI blits. The render and content pieces above
-are what those steps call.
+### 5.1 In the game window
+
+Status 2026-12-06: built; the choices below are **decided by Claude, pending owner review**.
+
+- **Cosmetic mods in the game** (`app::GameArt`): the enabled mods (the mod manager's selection and load order, D3
+  (c)) are mounted with `kCosmeticContent` on a VFS of their own; palettes, pictures and the `MapGraphics` sprites are
+  replaced *in place* (the UI and the renderer keep their pointers), the originals are kept for switching back. The
+  selection is applied at start and again when the mod manager closes with a change, also in a running game; the
+  screen is then rebuilt (`GameApp::art_changed`). Cosmetic mods are not recorded in saves (design mod-api.md 9.1:
+  only game-affecting mods are). Not yet in the game: fonts, sounds, texts (viewer only).
+- **When:** HD layers exist only when the presentation scale *s* (ADR 0007) is a whole number ≥ 2, the Classic
+  canvas extra is off and a mod has HD files (`hd/<k>x/sprites/`, `hd/<k>x/pictures/`). The title screen, always
+  640 × 480, may show HD pictures (it is not the Classic extra).
+- **Layers under the canvas** (`platform::Window::present(..., under)`): the HD map (k_map = `choose_art_scale(s·m,
+  …)` at full size, *m* = magnifier; the half-size view draws the originals) and one picture layer for the whole
+  canvas (k_ui = `choose_art_scale(s, …)`). The 8-bit canvas is drawn on top with alpha 0 where a layer shows. So the
+  canvas stays the authority, the cursor and everything drawn over the art stay exact, and the GPU does the blending.
+  Chosen over drawing the HD map *over* the canvas, which would cover the cursor, tool previews, windows and the
+  bottom bar.
+- **Which pixels show a layer** (`ui::LayerPlane`): a tag per canvas pixel, written by the `ui::Canvas` primitives
+  (0), by picture blits (a placement id: picture, position, lengthening of the frame pictures) and by the map view
+  after drawing (`kMapTag`); the background stack saves and restores tags with the pixels. A tagged pixel shows its
+  layer only while the canvas still holds exactly what that layer drew there (the map's 8-bit snapshot, the picture's
+  pixel), which also catches the writers that bypass `Canvas` (software cursor, hover inversion).
+- **HD map picture:** drawn in the same renderer pass as the 8-bit map (`MapPainter::set_hd`), so the map is drawn
+  once per frame as before and the renderer's carried state (the water flag) is untouched; partial repaints under a
+  closed window redraw that part of the HD canvas too.
+- **Conversion** (`app::HdComposer`): the canvas with `render::to_rgba32` as before (bit-identical without HD art),
+  then the alpha pass; the map layer is converted again only when the map was drawn or the palettes changed, the
+  picture layer only in the plane's dirty rectangle (all of it when the palettes change). Palettes are the canvas's:
+  the screen palette, the window palette inside its areas (Börse) and the dimmed screen around it, true colour through
+  `hd_pixel_colour` with the picture's or the sprites' reference palette.
+- **Not drawn in HD:** the composed System menu (the remake writes its own entries into `MENUSYS2`), the A4.FMT tile
+  pictures (composed from sprites), the frame gaps filled from one picture column.
+
+Measured with `openA4 --bench-frames` (numbers in [`../roadmap/post-1.0.md`](../roadmap/post-1.0.md), D6): no
+change without HD mods; with 2× true-colour art for every sprite the map drawing (4× the pixels, colour plane) and the
+HD map conversion cost about 30 ms per redrawn frame on the CPU. Faster paths for later: redraw and convert only the
+changed parts of the HD map, or option D (palette texture + anchor plane on the GPU).
 
 ## 6. Limits
 
