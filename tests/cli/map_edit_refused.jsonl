@@ -1,0 +1,3 @@
+# A refused line (height outside 0..63): map edit stops and saves nothing.
+{"cmd": "set_map_name", "name": "CTEST REFUSED"}
+{"cmd": "set_height", "x": 3, "y": 4, "height": 99}

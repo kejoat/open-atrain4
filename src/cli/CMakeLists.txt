@@ -30,6 +30,17 @@ if(OPENA4_BUILD_TESTS)
                      --journal "${CMAKE_CURRENT_BINARY_DIR}/sim-commands-journal.json")
     set_tests_properties(cli.sim-commands PROPERTIES TIMEOUT 120
         PASS_REGULAR_EXPRESSION "cmd tick 2818 [^;]*loan_take amount=100000 term=1 -> ok.*loan_repay slot=0 -> no_early_repayment")
+    # Editor scripts (M9.13 tooling): a script on the blank template is applied and saved; a refused line saves nothing.
+    add_test(NAME cli.map-edit
+             COMMAND openA4-cli map edit --blank --profile 3 --script "${PROJECT_SOURCE_DIR}/tests/cli/map_edit.jsonl"
+                     --out "${CMAKE_CURRENT_BINARY_DIR}/map-edit-out" --force)
+    set_tests_properties(cli.map-edit PROPERTIES TIMEOUT 120
+        PASS_REGULAR_EXPRESSION "3 line\\(s\\) applied, 0 refused.*map 'CTEST HILL'.*saved ")
+    add_test(NAME cli.map-edit-refused
+             COMMAND openA4-cli map edit --blank --script "${PROJECT_SOURCE_DIR}/tests/cli/map_edit_refused.jsonl"
+                     --out "${CMAKE_CURRENT_BINARY_DIR}/map-edit-refused" --force)
+    set_tests_properties(cli.map-edit-refused PROPERTIES TIMEOUT 120
+        PASS_REGULAR_EXPRESSION "line 3: set_height x=3 y=4 height=99 refused.*nothing saved")
     # The generated tables of docs/modding/rules.md must match the rule catalogue (M8.1).
     add_test(NAME cli.rules-doc
              COMMAND ${CMAKE_COMMAND} "-DCLI=$<TARGET_FILE:openA4-cli>" "-DDOC=${PROJECT_SOURCE_DIR}/docs/modding/rules.md"

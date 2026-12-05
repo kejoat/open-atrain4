@@ -23,6 +23,7 @@ int run_map_validate(const Context& ctx);  // map_validate.cpp
 int run_map_rules(const Context& ctx);     // map_validate.cpp
 int run_map_export(const Context& ctx);    // map_export.cpp
 int run_map_dosbox(const Context& ctx);    // map_export.cpp
+int run_map_edit(const Context& ctx);      // map_edit.cpp
 }  // namespace oa4::cli
 
 namespace {
@@ -75,6 +76,9 @@ int run(const oa4::cli::Context& ctx) {
     }
     if (!ctx.args.empty() && ctx.args[0] == "dosbox") {
         return oa4::cli::run_map_dosbox(ctx);
+    }
+    if (!ctx.args.empty() && ctx.args[0] == "edit") {
+        return oa4::cli::run_map_edit(ctx);
     }
     if (!ctx.args.empty() && ctx.args[0] == "rules") {
         return oa4::cli::run_map_rules(ctx);
@@ -159,9 +163,9 @@ int run(const oa4::cli::Context& ctx) {
 }
 
 const oa4::cli::Registration kRegistration{
-    {"map", "info|validate|rules|render|export|dosbox [folder] [options]",
+    {"map", "info|validate|rules|render|edit|export|dosbox [folder] [options]",
      "map folder summary (info), validator (validate, rules), full-size map view as PNG (render), writers (export: "
-     "MAPnn, scenario save, mod package; dosbox: copy into a DOSBox slot)",
+     "MAPnn, scenario save, mod package; dosbox: copy into a DOSBox slot), editor scripts (edit)",
      &run}};
 
 }  // namespace
