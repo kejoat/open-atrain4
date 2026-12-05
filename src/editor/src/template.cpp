@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
+#include <cstdint>
 #include <vector>
 
 #include "oa4/core/log.hpp"
@@ -30,6 +32,21 @@ constexpr std::size_t kAvCategoryCounts = 0x0E14;
 constexpr std::size_t kCategories = 21;
 constexpr std::size_t kAvRefIndex = 0x0EA6;
 constexpr std::size_t kAvEconomyIndex = 0x12A6;
+
+// (AV offset, value) as in all 12 CD maps, or in most of them where they differ (saves.md 4.2): economy phase, palette
+// bank, zoom of both windows, the camera limits of map_camera_clamp, the scheduled date 1 April year 1, purchase dialog
+// and other UI words, bank and stock-order words. Layout defaults, not map content.
+struct AvDefault {
+    std::size_t off;
+    std::uint16_t value;
+};
+constexpr std::array<AvDefault, 27> kAvMapDefaults{{
+    {0x0012, 1},     {0x003A, 3},     {0x0054, 1},  {0x0056, 1},   {0x00A0, 32},  {0x00A2, 32},
+    {0x00A4, 480},   {0x00A6, 592},   {0x00A8, 16}, {0x00AA, 448}, {0x00AC, 18},  {0x00AE, 54},
+    {0x00B8, 1},     {0x00BA, 4},     {0x00BC, 1},  {0x0134, 1},   {0x013C, 30},  {0x0140, 1},
+    {0x014A, 30},    {0x015A, 30},    {0x016A, 1},  {0x0170, 6},   {0x0172, 1},   {0x129C, 10000},
+    {0x12E4, 65535}, {0x1314, 1},     {0x1318, 1},
+}};
 
 void put16(std::vector<std::uint8_t>& av, std::size_t off, std::uint16_t v) {
     av[off] = static_cast<std::uint8_t>(v & 0xFFU);
@@ -85,6 +102,12 @@ std::vector<std::uint8_t> blank_av(unsigned profile, std::string_view name) {
     }
     put16(av, kAvDeepest, 15);
     put16(av, kAvDeepest + 2, 15);
+    // The shipped maps' defaults (DOSBox acceptance M9.13): with 0 the original stops
+    // with "R6003 integer divide by 0" (zoom, map_camera_clamp 1e19:0248), draws no top bar (camera limits) or starts
+    // with the wrong palette bank and a crisis news (economy phase).
+    for (const AvDefault& d : kAvMapDefaults) {
+        put16(av, d.off, d.value);
+    }
     // Window/view geometry as documented for Berlin (saves.md 4.2: 640, 352, 1, 0, 3, 1, 3, 1).
     constexpr std::array<std::uint16_t, 8> kGeometry{640, 352, 1, 0, 3, 1, 3, 1};
     for (std::size_t i = 0; i < kGeometry.size(); ++i) {

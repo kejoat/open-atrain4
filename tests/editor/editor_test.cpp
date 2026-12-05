@@ -295,6 +295,15 @@ TEST_CASE("editor: the blank template saves as a valid map set", "[editor]") {
     const oa4::save::AvImage av = set.av();
     CHECK(av.scenario() == 7);
     CHECK(av.name() == "NEUSTADT");
+    // The shipped maps' layout words the original needs (DOSBox acceptance M9.13): zoom 1 (0 = divide by zero in
+    // map_camera_clamp), the camera limits (0 = no top bar), palette bank 3, economy phase 1.
+    const auto word = [&av](std::size_t off) { return av.raw[off] | (av.raw[off + 1] << 8U); };
+    CHECK(word(0x0054) == 1);
+    CHECK(word(0x0056) == 1);
+    CHECK(word(0x00A0) == 32);
+    CHECK(word(0x00A6) == 592);
+    CHECK(word(0x003A) == 3);
+    CHECK(word(0x0012) == 1);
 
     // Map layers: flat ground at level 3, the catalogue consistent (DC = recount, row 0 void, no track).
     tr::MapLayers m;

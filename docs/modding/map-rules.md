@@ -59,6 +59,7 @@ The table is generated; change the catalogue in `src/editor/src/validator.cpp` a
 | `F-SUBSIDIARY-TABLE` | format | error | map-editor.md 4.3; saves.md 4.2 | at most 512 subsidiaries; the entries counted by the categories lie inside the map |
 | `F-AV-SCENARIO` | format | error | map-editor.md 4.9; saves.md 11 | scenario number 1..10 (0 marks an unused slot) |
 | `F-AV-NAME` | format | error | map-editor.md 4.9; saves.md 4.2 | map name without control characters |
+| `F-AV-ZOOM` | format | error | map-editor.md 4.9; saves.md 4.2; maps.md "Camera limits" | zoom of both map windows (AV 0x0054, 0x0056) is 1 or 2 (0 stops the original with R6003 divide by 0 at the first map draw) |
 | `F-AV-CHECK` | format | warning | map-editor.md 4.9; saves.md 4.5 | check value equals the original's formula (never read by the game; Paris is off by 10) *(known oddity of shipped maps: info there)* |
 | `B-TOWER-GROWTH` | buildable | warning | map-editor.md 4.4; saves.md 9 | storeys built <= target storeys (else the hourly scan never grows the tower) *(known oddity of shipped maps: info there)* |
 | `B-MA-NO-TOWER` | buildable | warning | map-editor.md 4.4; saves.md 9 | MA is 0 on cells without a tower sprite (town growth reads it) *(known oddity of shipped maps: info there)* |
