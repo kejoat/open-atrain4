@@ -775,8 +775,10 @@ std::filesystem::path report_dir() {
 }
 
 std::filesystem::path write_support_bundle(const std::filesystem::path& out_dir,
-                                           std::span<const std::filesystem::path> extra_files, std::string* error) {
-    OA4_LOG_SCOPE("SupportBundle", "out={} extra_files={}", log::path_str(out_dir), extra_files.size());
+                                           std::span<const std::filesystem::path> extra_files, std::string* error,
+                                           const AppInfo& extra_info) {
+    OA4_LOG_SCOPE("SupportBundle", "out={} extra_files={} extra_info={}", log::path_str(out_dir), extra_files.size(),
+                  extra_info.size());
     log::flush();
     namespace fs = std::filesystem;
     fs::path folder = out_dir / ("opena4-support-" + utc_stamp());
@@ -843,7 +845,7 @@ std::filesystem::path write_support_bundle(const std::filesystem::path& out_dir,
         provider = state().installed ? state().options.app_info : AppInfoProvider{};
     }
     if (!provider) {
-        manifest += "(no provider installed)\n";
+        manifest += extra_info.empty() ? "(no provider installed)\n" : "";
     } else {
         try {
             for (const auto& [key, value] : provider()) {
@@ -853,6 +855,9 @@ std::filesystem::path write_support_bundle(const std::filesystem::path& out_dir,
             manifest += std::format("(app info provider failed: {})\n", e.what());
             OA4_LOG_WARN("core", "support bundle: app info provider failed: {}", e.what());
         }
+    }
+    for (const auto& [key, value] : extra_info) {
+        manifest += std::format("{}: {}\n", key, value);
     }
     manifest += "\n[extra files]\n";
     std::size_t index = 0;

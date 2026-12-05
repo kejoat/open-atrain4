@@ -113,4 +113,12 @@ TEST_CASE("support bundle lists the app info (e.g. the active mods)", "[core][cr
     REQUIRE(oa4::crash::install({.report_dir = dir / "crash"}));  // no provider: the section says so
     CHECK(read_file(oa4::crash::write_support_bundle(dir / "out2") / "manifest.txt").find("(no provider installed)") !=
           std::string::npos);
+    // Extra lines of the caller (the CLI's installed mods) follow the provider's, or stand alone without one.
+    const oa4::crash::AppInfo extra{{"mods.installed[1]", "demo 1.2.0 sha256:ab (demo; on, load order 1)"}};
+    const std::string alone =
+        read_file(oa4::crash::write_support_bundle(dir / "out3", {}, nullptr, extra) / "manifest.txt");
+    INFO(alone);
+    CHECK(alone.find("[app info]\nmods.installed[1]: demo 1.2.0 sha256:ab (demo; on, load order 1)\n") !=
+          std::string::npos);
+    CHECK(alone.find("(no provider installed)") == std::string::npos);
 }

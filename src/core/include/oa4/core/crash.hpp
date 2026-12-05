@@ -47,9 +47,11 @@ std::filesystem::path write_report(std::string_view reason);
 
 // Copies the log files (oa4::log::log_files()), the crash reports and minidumps of report_dir() and the given
 // extra files into a new folder <out_dir>/opena4-support-<UTC time>/ with a manifest.txt. Zipping comes later.
-// Missing files are listed in the manifest, not treated as errors. Returns the folder, empty on failure.
+// Missing files are listed in the manifest, not treated as errors. `extra_info` lines follow the provider's in the
+// manifest's [app info] (e.g. the CLI's list of installed mods, which has no game). Returns the folder, empty on
+// failure.
 std::filesystem::path write_support_bundle(const std::filesystem::path& out_dir,
                                            std::span<const std::filesystem::path> extra_files = {},
-                                           std::string* error = nullptr);
+                                           std::string* error = nullptr, const AppInfo& extra_info = {});
 
 }  // namespace oa4::crash
