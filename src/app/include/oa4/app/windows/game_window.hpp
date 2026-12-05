@@ -19,9 +19,14 @@
 #include <vector>
 
 #include "oa4/app/texts.hpp"
+#include "oa4/app/windows/vehicle_texts.hpp"
 #include "oa4/sim/commands/command.hpp"
 #include "oa4/sim/commands/execute.hpp"
 #include "oa4/ui/desktop.hpp"
+
+namespace oa4::sim::transport {
+struct Network;
+}  // namespace oa4::sim::transport
 
 namespace oa4::app {
 
@@ -83,6 +88,11 @@ public:
     virtual void set_palette(std::optional<PaletteChoice> palette) = 0;
     // Settings and System menu of the System-menu windows (system_services.hpp); null in test fakes.
     [[nodiscard]] virtual SystemServices* system() { return nullptr; }
+    // Texts of the right panel's vehicle info read from the executable (empty without one).
+    [[nodiscard]] virtual const VehicleTexts& vehicle_texts() const;
+    // Read-only transport state (vehicles) of the running game; null without a game or its transport model.
+    // The default asks session().
+    [[nodiscard]] virtual const sim::transport::Network* network();
 };
 
 enum class Step : std::uint8_t { keep, close };
@@ -122,6 +132,8 @@ public:
     // The window above this one closed (a child such as the text input): its area is restored, redraw changed content.
     // Step::close closes this window too.
     virtual Step on_resume(WindowContext& ctx);
+    // The map screen was drawn as a whole (panels included): a window on the panels draws itself again.
+    virtual void on_screen_redraw(WindowContext& ctx);
     // Restores what open() drew. Default: closes the A4.FMT windows drawn with draw_fmt in reverse order.
     virtual void close(WindowContext& ctx);
 

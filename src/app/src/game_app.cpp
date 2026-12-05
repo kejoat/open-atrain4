@@ -147,6 +147,7 @@ public:
     audio::AudioService* audio() override { return app_.audio_.get(); }
     void set_palette(std::optional<PaletteChoice> palette) override { app_.palette_override_ = std::move(palette); }
     SystemServices* system() override { return &system_; }
+    [[nodiscard]] const VehicleTexts& vehicle_texts() const override { return app_.res_.vehicle_texts; }
 
 private:
     GameApp& app_;
@@ -512,6 +513,14 @@ void GameApp::draw_full_map_screen() {
     });
     if (!desk_->cursor().visible()) {
         desk_->show_cursor();
+    }
+    // The right panel's vehicle grid and info (G13) lie over the panel pictures: open once, redraw with the screen.
+    if (session_ && !game_windows_.contains("vehicle_panel")) {
+        if (const WindowEntry* e = find_window("vehicle_panel")) {
+            open_registered(*e);
+        }
+    } else {
+        game_windows_.screen_redrawn(*window_ctx_);
     }
     drawn_hour_ = session_ ? session_->state().hour : 0;
     drawn_ticks_ = session_ ? session_->ticks() : 0;

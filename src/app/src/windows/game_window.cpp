@@ -2,6 +2,7 @@
 
 #include <cstdlib>
 
+#include "oa4/app/session.hpp"
 #include "oa4/core/log.hpp"
 
 namespace oa4::app {
@@ -36,6 +37,18 @@ Step GameWindow::retrigger(WindowContext& /*ctx*/) {
 
 Step GameWindow::on_resume(WindowContext& /*ctx*/) {
     return Step::keep;
+}
+
+void GameWindow::on_screen_redraw(WindowContext& /*ctx*/) {}
+
+const sim::transport::Network* WindowContext::network() {
+    const GameSession* s = session();
+    return s != nullptr ? s->network() : nullptr;
+}
+
+const VehicleTexts& WindowContext::vehicle_texts() const {
+    static const VehicleTexts none;
+    return none;
 }
 
 void GameWindow::close(WindowContext& ctx) {

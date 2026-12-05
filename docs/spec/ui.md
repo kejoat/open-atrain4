@@ -811,6 +811,20 @@ TYP: KI21000, KM/H: HOCH, ST: IN BEWG, PASSAGIERE 10, KOST 120, ERTRAG 1,280).
 - Shown vehicle: `DS:0x0EC0 + 2w` (train) or `DS:0x0EC4 + 2w` (bus, stored + 30), the last number clicked; it is
   kept in the game state (Berlin snapshot: 0 and 30, i.e. train 1 and bus 1; `DS:0x0FA4` = 1 there, so at stage ≤ 2 the
   toggle is blocked; the meaning of `0x0FA4` is open).
+- **Drawing details** *(code; verified: the remake's stage-3 frame equals the Como capture in every pixel except
+  the palette and the changing values)*: `1822:1ada` fills each 19 × 15 cell (x = x_sat + 8 + 20 col, y = 188 + 16 row;
+  numbering row·columns + col + 1, so stage 2 = two columns of numbers 1…12) with index 0x0B, draws the number in the
+  ASC08L digits (n < 10 at x + 6; else tens at x + 1 and units at x + 9, or + 10 for 11 and n ≥ 20; y + 3) in 0xBB
+  (on the map) or 0x0F, and for a bought vehicle three lines at y + 12…14 in the colour `DS:0x0042[model]`. The
+  *mark* `1822:1362` only **recolours** inside a box: chosen = 0x0B → 0xCB (green) and 0xBB → 0xBF (white), unchosen
+  the reverse; it is applied to the TRAIN / BUS buttons (488–536 and 538–586 × 167–184) and the chosen cell. The info
+  (`1822:2026`, stage 3) prints black on index 12 in ASC16L (14 rows): labels at x_sat + 7, rows y = 288 / 307 / 326
+  (TYP, KM/H, ST) with values at x_sat + 48 (model, state: 7 characters) and + 56 (speed: 6 characters); second block
+  GÜTER or PASSAGIERE at y 348 (value at 367), KOST at 386 (value in the same row), ERTRAG at 405 (value at 424);
+  values are right-aligned counts (mode 1, no units digit, no separator, 5 cells, last cell at x_sat + 96). The
+  passengers value is load (+0x18 of the AT record) × 10, freight × 2; the AT offsets of this section are those of the
+  far buffer (+0x18 = record byte 0), so `+0x2F` is the record's byte 0x17 (cars), `+0x30` the load, `+0x34` the
+  state, `+0x35` the speed delay, `+0x37…0x3A` income and cost of the day.
 
 ## 11. Umsatz: the sales bar (event 0x89, windows 70–72) **[new 2026-12-05]** *(code)*
 
