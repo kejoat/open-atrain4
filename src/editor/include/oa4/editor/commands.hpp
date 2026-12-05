@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "oa4/editor/catalogue_commands.hpp"
+#include "oa4/editor/super_project_commands.hpp"
 #include "oa4/editor/terrain.hpp"
 #include "oa4/editor/tower_commands.hpp"
 #include "oa4/editor/transport_commands.hpp"
@@ -174,12 +175,13 @@ struct SetEconomyIndex {
 
 // catalogue and painting (catalogue_commands.hpp, M9.5); TerrainEdit (terrain.hpp): the terrain tools with the corner
 // rules of design 4.1 (M9.4); portals, raw track pieces, junction records and stop names (transport_commands.hpp,
-// M9.7); office towers (tower_commands.hpp, M9.6); vehicle names and junction choices (vehicle_commands.hpp, M9.8).
-using Command =
-    std::variant<SimCommand, SetHeight, SetCellSprite, SetTrackSprite, SetBuildingState, SetMapName, SetScenarioProfile,
-                 SetStartCamera, SetLoan, SetStammkapital, SetEconomyIndex, SetCellStack, SetCropStage, SetMaterialPile,
-                 PlaceFactory, AddSubsidiary, RemoveSubsidiary, TerrainEdit, SetPortal, SetTrackPiece, SetStopName,
-                 RepairJunctions, SetTower, RemoveTower, SetVehicleName, SetJunctionChoice>;
+// M9.7); office towers (tower_commands.hpp, M9.6); vehicle names and junction choices (vehicle_commands.hpp, M9.8);
+// Super Projects (super_project_commands.hpp, SP.2).
+using Command = std::variant<SimCommand, SetHeight, SetCellSprite, SetTrackSprite, SetBuildingState, SetMapName,
+                             SetScenarioProfile, SetStartCamera, SetLoan, SetStammkapital, SetEconomyIndex,
+                             SetCellStack, SetCropStage, SetMaterialPile, PlaceFactory, AddSubsidiary, RemoveSubsidiary,
+                             TerrainEdit, SetPortal, SetTrackPiece, SetStopName, RepairJunctions, SetTower, RemoveTower,
+                             SetVehicleName, SetJunctionChoice, SetSuperProject, ClearSuperProject>;
 
 [[nodiscard]] std::string_view name(const Command& c) noexcept;
 // "set_height x=3 y=4 height=16" for logs, the History panel and crash reports.

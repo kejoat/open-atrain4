@@ -59,6 +59,13 @@ The table is generated; change the catalogue in `src/editor/src/validator.cpp` a
 | `F-VEHICLE-CHAIN` | format | error | map-editor.md 4.8; transport.md 4.3, 4.5 | the cars of a vehicle on the map stand in order on neighbouring cells (car j + 1 next to car j, or on its cell while the train shrinks into a portal); needs the EXE tables *(needs `--exe`)* |
 | `B-VEHICLE-FLAGS` | buildable | warning | map-editor.md 4.8; transport.md 4.1, 6.1 | AT flag bit 5 (freight) is set exactly for the freight models 33..42, as the purchase writes it |
 | `B-SCHEDULE-DEPARTURE` | buildable | warning | map-editor.md 4.8; transport.md 4.6, 4.8 | the departure nibble of every vehicle at every station or stop is 0..11, 14 or 15 (12 and 13 have no UI path; their stop length is undefined) |
+| `F-PROJECT-RECORD` | format | error | super-project.md 3; super-projects.md 2, 9 | Super Project words: state 0..2; a project under construction or finished has flag 0..1, L 3 or 4, a start the dialog can produce (row 6 or column 0 / 127, P = start - 6 rows) and its head H on the line inside the map |
+| `B-PROJECT-WORDS` | buildable | warning | super-projects.md 2, 4.3 | a Super Project in state 0 has flag 0..1 and L -1, 3 or 4 (the values the dialog writes; 0 in a zeroed record) *(known oddity of shipped maps: info there)* |
+| `F-PROJECT-TRAIN` | format | error | super-projects.md 6; transport.md 6.3 | slot 50 / 51 holds the project train (model 53 / 54, on the map) exactly when the HGV / Schwebebahn is finished, and is empty otherwise |
+| `B-PROJECT-LINE` | buildable | warning | super-projects.md 5.2, 6, 9 | the cells of a project line from the start to the head hold a piece on the track level L + 1; a finished line has its map-edge portals 0x08 at both ends, a line under construction none |
+| `B-PROJECT-DUPLICATE` | buildable | warning | super-projects.md 4.5 | two accepted projects differ in direction and start (the original's ACCEPT refuses a second one) |
+| `B-PROJECT-STALL` | buildable | warning | super-projects.md 5.3 | a project under construction can build its next cell on the current map (else it waits until the cell is free; a blocked start cell waits for good) |
+| `B-PROJECT-NEGATIVE` | buildable | warning | super-projects.md 4.4 quirk 2 | the cost lines of a picked project sum to at most 32,767 (else the total is negative and ACCEPT credits it) |
 | `F-SUBSIDIARY-TABLE` | format | error | map-editor.md 4.3; saves.md 4.2 | at most 512 subsidiaries; the entries counted by the categories lie inside the map |
 | `F-AV-SCENARIO` | format | error | map-editor.md 4.9; saves.md 11 | scenario number 1..10 (0 marks an unused slot) |
 | `F-AV-NAME` | format | error | map-editor.md 4.9; saves.md 4.2 | map name without control characters |

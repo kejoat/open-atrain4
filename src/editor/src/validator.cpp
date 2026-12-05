@@ -13,6 +13,7 @@
 #include "oa4/save/save_set.hpp"
 #include "oa4/sim/city/state.hpp"
 #include "oa4/sim/transport/movement.hpp"
+#include "oa4/sim/transport/super_project.hpp"
 
 namespace oa4::editor {
 namespace {
@@ -28,7 +29,7 @@ constexpr Severity kWarn = Severity::warning;
 constexpr Severity kInfo = Severity::info;
 
 // id, tier, severity, spec, summary, oddity, needs_tables
-constexpr std::array<RuleInfo, 36> kRules{{
+constexpr std::array<RuleInfo, 44> kRules{{
     {"F-FOLDER-FILES", F, kErr, "map-editor.md 4.10; saves.md 1",
      "all 13 files (16 for a save) are present with exactly their sizes", false, false},
     {"F-TERRAIN-SPREAD", F, kErr, "map-editor.md 4.1; maps.md Terrain",
@@ -104,6 +105,30 @@ constexpr std::array<RuleInfo, 36> kRules{{
     {"B-SCHEDULE-DEPARTURE", B, kWarn, "map-editor.md 4.8; transport.md 4.6, 4.8",
      "the departure nibble of every vehicle at every station or stop is 0..11, 14 or 15 (12 and 13 have no UI path; "
      "their stop length is undefined)",
+     false, false},
+    {"F-PROJECT-RECORD", F, kErr, "super-project.md 3; super-projects.md 2, 9",
+     "Super Project words: state 0..2; a project under construction or finished has flag 0..1, L 3 or 4, a start the "
+     "dialog can produce (row 6 or column 0 / 127, P = start - 6 rows) and its head H on the line inside the map",
+     false, false},
+    {"B-PROJECT-WORDS", B, kWarn, "super-projects.md 2, 4.3",
+     "a Super Project in state 0 has flag 0..1 and L -1, 3 or 4 (the values the dialog writes; 0 in a zeroed record)",
+     true, false},
+    {"F-PROJECT-TRAIN", F, kErr, "super-projects.md 6; transport.md 6.3",
+     "slot 50 / 51 holds the project train (model 53 / 54, on the map) exactly when the HGV / Schwebebahn is finished, "
+     "and is empty otherwise",
+     false, false},
+    {"B-PROJECT-LINE", B, kWarn, "super-projects.md 5.2, 6, 9",
+     "the cells of a project line from the start to the head hold a piece on the track level L + 1; a finished line "
+     "has its map-edge portals 0x08 at both ends, a line under construction none",
+     false, false},
+    {"B-PROJECT-DUPLICATE", B, kWarn, "super-projects.md 4.5",
+     "two accepted projects differ in direction and start (the original's ACCEPT refuses a second one)", false, false},
+    {"B-PROJECT-STALL", B, kWarn, "super-projects.md 5.3",
+     "a project under construction can build its next cell on the current map (else it waits until the cell is "
+     "free; a blocked start cell waits for good)",
+     false, false},
+    {"B-PROJECT-NEGATIVE", B, kWarn, "super-projects.md 4.4 quirk 2",
+     "the cost lines of a picked project sum to at most 32,767 (else the total is negative and ACCEPT credits it)",
      false, false},
     {"F-SUBSIDIARY-TABLE", F, kErr, "map-editor.md 4.3; saves.md 4.2",
      "at most 512 subsidiaries; the entries counted by the categories lie inside the map", false, false},
@@ -621,6 +646,95 @@ void check_vehicle_schedules(const tr::Network& net, Collector& c) {
     }
 }
 
+// Super Project words, line, train (super-projects.md 9; design super-project.md 3).
+void check_super_projects(const tr::Network& net, const sim::GameState& state, Collector& c) {
+    for (std::size_t p = 0; p < sim::kSuperProjects; ++p) {
+        const sim::SuperProject& r = state.super_projects[p];
+        const tr::Cell s = tr::start_of(r.px, r.py);
+        const int sx = in_map(s.x, s.y) ? s.x : -1;
+        const int sy = in_map(s.x, s.y) ? s.y : -1;
+        const std::string_view name = p == 0 ? "HGV" : "Schwebebahn";
+        const tr::Vehicle& v = net.vehicles[tr::kProjectSlot[p]];
+        const bool train = v.model != 0;
+        const bool train_ok = v.model == tr::kProjectModel[p] && v.on_map();
+        if (r.state == 2 ? !train_ok : train) {
+            c.add("F-PROJECT-TRAIN", sx, sy,
+                  std::format("{} state {}: slot {} holds model {} (flags {:#04x})", name, r.state, tr::kProjectSlot[p],
+                              v.model, v.flags));
+        }
+        if (r.state < 0 || r.state > 2) {
+            c.add("F-PROJECT-RECORD", -1, -1, std::format("{}: state {} (0..2)", name, r.state));
+            continue;
+        }
+        if (r.state == 0) {
+            // L 0: a zeroed record (the spec template); the new game sets -1 before anything reads it.
+            if ((r.flag != 0 && r.flag != 1) || (r.level != -1 && r.level != 0 && r.level != 3 && r.level != 4)) {
+                c.add("B-PROJECT-WORDS", -1, -1, std::format("{}: flag {} L {}", name, r.flag, r.level));
+            }
+            if (r.level > 0 && tr::project_total(static_cast<int>(p), r) < 0) {
+                c.add("B-PROJECT-NEGATIVE", sx, sy,
+                      std::format("{}: total {} units (lines {}, {}, {}, {}, {})", name,
+                                  tr::project_total(static_cast<int>(p), r), r.lines[0], r.lines[1], r.lines[2],
+                                  r.lines[3], r.lines[4]));
+            }
+            continue;
+        }
+        if ((r.flag != 0 && r.flag != 1) || (r.level != 3 && r.level != 4) ||
+            !tr::valid_pick_point(r.flag, r.px, r.py)) {
+            c.add("F-PROJECT-RECORD", sx, sy,
+                  std::format("{} state {}: flag {} L {} P ({}, {})", name, r.state, r.flag, r.level, r.px, r.py));
+            continue;
+        }
+        // The line from S to H.
+        const int d = tr::project_dir(r.flag);
+        std::vector<tr::Cell> line;
+        tr::Cell cell = s;
+        for (int k = 0; k <= 2 * tr::kMapSize && in_map(cell.x, cell.y); ++k) {
+            line.push_back(cell);
+            if (cell.x == r.hx && cell.y == r.hy) {
+                break;
+            }
+            cell = tr::neighbour(net.tables, cell.x, cell.y, d);
+        }
+        if (line.empty() || line.back().x != r.hx || line.back().y != r.hy) {
+            c.add("F-PROJECT-RECORD", sx, sy,
+                  std::format("{}: head ({}, {}) is not on the line from ({}, {}) in direction {}", name, r.hx, r.hy,
+                              s.x, s.y, d));
+            continue;
+        }
+        const int top = r.level + 1;
+        for (std::size_t k = 0; k + 1 < line.size(); ++k) {
+            if (net.map.track_sprite(line[k].x, line[k].y, top) == tr::kNoSprite) {
+                c.add("B-PROJECT-LINE", line[k].x, line[k].y,
+                      std::format("{}: no piece on level {} of line cell {}", name, top, k));
+            }
+        }
+        const bool portals =
+            net.map.track_sprite(s.x, s.y, top) == 0x08 && net.map.track_sprite(r.hx, r.hy, top) == 0x08;
+        if (r.state == 2 && !portals) {
+            c.add("B-PROJECT-LINE", sx, sy, std::format("{} finished: portals 0x08 missing at the ends", name));
+        }
+        if (r.state == 1 && net.map.track_sprite(s.x, s.y, top) == 0x08) {
+            c.add("B-PROJECT-LINE", sx, sy, std::format("{} under construction: a portal at the start", name));
+        }
+        const sim::SuperProject& o = state.super_projects[1 - p];
+        if (p == 0 && o.state >= 1 && o.flag == r.flag && o.px == r.px && o.py == r.py) {
+            c.add("B-PROJECT-DUPLICATE", sx, sy,
+                  std::format("both projects start at P ({}, {}) with flag {}", r.px, r.py, r.flag));
+        }
+        if (r.state == 1) {
+            tr::Network copy = net;
+            int hx = r.hx;
+            int hy = r.hy;
+            if (tr::project_build_step(copy, static_cast<int>(p), r.flag, hx, hy, r.level) < 0) {
+                c.add("B-PROJECT-STALL", r.hx, r.hy,
+                      std::format("{}: the build step after ({}, {}) is blocked now{}", name, r.hx, r.hy,
+                                  r.hx == s.x && r.hy == s.y ? " (at the start: for good unless cleared)" : ""));
+            }
+        }
+    }
+}
+
 void check_subsidiaries(const sim::city::Subsidiaries& s, Collector& c) {
     const unsigned total = s.total();
     if (total > sim::city::kSubsidiaries) {
@@ -727,6 +841,7 @@ std::vector<Finding> validate(const Document& doc, const ValidateOptions& option
         check_vehicle_track(doc.network(), c);
     }
     check_vehicle_schedules(doc.network(), c);
+    check_super_projects(doc.network(), doc.av().state, c);
     check_subsidiaries(doc.city().state.subs, c);
     check_scenario(doc, c);
     if (doc.map_info().find("remake_only") != nullptr) {

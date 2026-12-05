@@ -16,5 +16,6 @@ openA4_add_module(editor
         src/terrain.cpp
         src/transport.cpp
         src/validator.cpp
+        src/super_project.cpp
         src/vehicle.cpp
     DEPS oa4::core oa4::formats oa4::world oa4::sim oa4::save oa4::mods)
