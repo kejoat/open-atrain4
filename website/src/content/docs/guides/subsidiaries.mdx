@@ -20,7 +20,7 @@ import AtAGlance from '../../../components/AtAGlance.astro';
   price.
 </AtAGlance>
 
-A **subsidiary** (*Filiale*) is every business you build with the Build menu: 21 categories from factory to
+A **subsidiary** is every business you build with the Build menu: 21 categories from factory to
 skyscraper, at most **512**. Donations (park, woods, church and school), the airport and the ports are not
 subsidiaries. Prices and margins of each building are in the [buildings catalogue](/open-atrain4/catalogue/buildings/).
 All rules here are read from the program <Status kind="code" />; income, value and trading were also checked by
@@ -48,7 +48,7 @@ The game computes a **yearly turnover** for each building and books a twelfth of
 | city size | five levels; the biggest city gives 9/5 of the smallest |
 | economy index | in direct proportion ([economy](/open-atrain4/guides/economy/)) |
 | variant | larger variants of the same building earn 4 to 42 % more |
-| season | golf club March–November, ski station January–February (about 1/20 otherwise); villas 2× in June–July; the **marina earns the same all year** <Status kind="verified" /> |
+| season | golf club March–November, ski resort January–February (about 1/20 otherwise); villas 2× in June–July; the **marina earns the same all year** <Status kind="verified" /> |
 | news | some news cut a category to 1/2 … 1/20 or double or triple it for a few weeks |
 | office towers | earn **only when complete**, and more the more storeys are built |
 | marina and skyscraper | use a second formula without season and news effects; a skyscraper earns several times what a medium or high office earns on the same spot <Status kind="verified" /> |
@@ -62,7 +62,7 @@ yard is full. That is at most about 130,000 DM a year: a factory is infrastructu
 Every month the game values each subsidiary. The value is a **base value per category** that rises a little with
 this fiscal year's business and falls back on 1 April. The **economic phase** moves all values: −25 % in a
 recession, −10 % in middle times, +20 % in a boom. Houses and villas are different: their value is in direct
-proportion to the economy index. The Subsidiaries window shows the value as the estimated value ("GESCHÄTZ. WERT" in the German game). It counts in your assets and
+proportion to the economy index. The Subsidiaries window shows the value as "ASSESSED VALUE". It counts in your assets and
 **5 % of it is wealth tax every year**.
 
 Value of a **new** building, economy index 131 (computed from the code's formula, in million DM):
@@ -82,7 +82,7 @@ Value of a **new** building, economy index 131 (computed from the code's formula
 | factory | 16–21.6 | 6.9 | 8.3 | 11.0 |
 | tower / landmark (monuments) | 17.6 / 18 | 16.4 | 19.7 | 26.2 |
 | exhibition hall | 20 | 16.5 | 19.8 | 26.4 |
-| ski station | 21.6 | 12.0 | 14.4 | 19.3 |
+| ski resort | 21.6 | 12.0 | 14.4 | 19.3 |
 | aquarium | 30 | 17.2 | 20.6 | 27.5 |
 | stadium | 38.4 | 17.4 | 20.9 | 27.8 |
 | marina | 39.6 | 17.4 | 20.9 | 27.9 |
@@ -90,12 +90,12 @@ Value of a **new** building, economy index 131 (computed from the code's formula
 
 ## Buying and selling (Subsidiaries window)
 
-- **Buy ("KAUF" in the German game):** the market lists business buildings on the map that are **not yours**: the ones the city has grown
+- **Buy ("BUY"):** the market lists business buildings on the map that are **not yours**: the ones the city has grown
   and the ones you sold. Up to 63 per category, drawn anew each time you open the window. Marinas and skyscrapers are
   never offered.
 - **Price = the estimated value.** You need value + 5 % in cash, but only the value is taken (5 % is booked as a
   fee). No material, no land, no waiting.
-- **Sell ("VERK"):** you receive **95 %** of the value. The full value counts as income (the 5 % as a fee), so a sale
+- **Sell ("SELL"):** you receive **95 %** of the value. The full value counts as income (the 5 % as a fee), so a sale
   is taxed like profit.
 - A sold **factory is torn down**; every other building stays on the map, belongs to nobody and may be offered to you
   again later.

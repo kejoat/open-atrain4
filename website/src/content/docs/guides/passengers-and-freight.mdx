@@ -1,6 +1,6 @@
 ---
 title: "Passengers & freight"
-description: "Where passengers come from, how many board, how a fare is computed from base fare, load and distance, what the map edge does, and how freight trains move building material."
+description: "Where passengers come from, how many board, how a fare is computed from basic fare, load and distance, what the map edge does, and how freight trains move building material."
 sidebar:
   order: 24
 ---
@@ -9,7 +9,7 @@ import Status from '../../../components/Status.astro';
 import AtAGlance from '../../../components/AtAGlance.astro';
 
 <AtAGlance>
-- At every stop **everybody gets off** and the vehicle is paid for that one hop: base fare × distance factor ×
+- At every stop **everybody gets off** and the vehicle is paid for that one hop: basic fare × distance factor ×
   passengers.
 - The **distance factor** is ×1 up to 11 map cells between two stops, then climbs in steps to **×12 from 88 cells**.
 - **Peaks at 7:00 and 18–20 h**; at night (1:00–4:59) only about 3 % of the peak travels.
@@ -49,8 +49,8 @@ limit      = 2 × seats × cars, and never more than 2,500
 
 | Vehicle | Income |
 | --- | --- |
-| train, monorail | base fare × distance factor × passengers ÷ 100 DM |
-| bus | base fare × distance factor × passengers ÷ 25 DM |
+| train, monorail | basic fare × distance factor × passengers ÷ 100 DM |
+| bus | basic fare × distance factor × passengers ÷ 25 DM |
 
 There is **no time component**: a slow train is paid exactly like a fast one. <Status kind="code" />
 
@@ -101,7 +101,7 @@ without pay. <Status kind="verified" />
 | factory (small / large) | 12 / 16 | houses / villas / apartments | 2 / 3 / 8 |
 | amusement park (small / large) | 18 / 32 | pension / motel / hotel | 4 / 5 / 8 |
 | stadium / aquarium | 18 / 20 | restaurant / department store | 4 / 9 |
-| golf club / ski station / marina | 16 / 8 / 16 | park / woods / church or school | 2 / 1 / 8 |
+| golf club / ski resort / marina | 16 / 8 / 16 | park / woods / church or school | 2 / 1 / 8 |
 | tower / landmark / exhibition hall | 12 / 16 / 18 | office medium / high / skyscraper | 8 / 11 / 36 at the default height, up to 12 / 16 / 48 |
 | airport | 64 | port | 16 |
 
@@ -120,7 +120,7 @@ while 6 more units lie within 32 cells: a default medium office needs 26 units i
 - **Make the first boarding of the day count.** It gets 12 hours' worth of the demand of that hour (boardings in the
   midnight hour do not count as first), so a station whose first train comes at the morning peak fills it best.
 - **Big hubs, big blocks.** Put busy stations where the 8 × 8 block around the stopping train is densely built.
-- **Space your stops.** Hops under 12 cells all pay the base fare. Stops 64 cells apart already pay ×10, and the
+- **Space your stops.** Hops under 12 cells all pay the basic fare. Stops 64 cells apart already pay ×10, and the
   full ×12 needs 88 cells; an extra stop in between halves the factor per hop.
 - **Skip the night.** From 1:00 to 4:59 almost nobody boards; let the first train of the day reach a busy station
   at the 7:00 peak, when it also gets 12 hours' worth of demand.

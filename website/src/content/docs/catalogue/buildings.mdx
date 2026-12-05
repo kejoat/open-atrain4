@@ -12,7 +12,7 @@ import ShotPlaceholder from '../../../components/ShotPlaceholder.astro';
 import Status from '../../../components/Status.astro';
 
 
-Everything you build with the **Build** menu except the donations is a **subsidiary** (German: *Filiale*) of your company. A subsidiary has no running costs, no staff and no
+Everything you build with the **Build** menu except the donations is a **subsidiary** of your company. A subsidiary has no running costs, no staff and no
 timetable: it simply earns a share of the business of the district around it, and it is counted in your assets. <Status kind="code" />
 
 How a building affects your game:
@@ -23,7 +23,7 @@ How a building affects your game:
 - **The city.** Residences and the donations (parks, woods, churches, schools) help a city grow and raise the rent level of its districts; shops, hotels and offices follow the people you bring in with your stations. <Status kind="manual" />
 - **Limit.** At most **512 subsidiaries** at a time. <Status kind="manual" />
 
-<Screenshot shot="cat-subsidiaries" scale={2} alt="The Filialen window in buy mode: the list of businesses on the market and, below, the 21 building categories (factory, amusement, stadium, aquarium, hotel and so on) with how many of each exist." caption="The Filialen window lists the 21 business categories used on this page." />
+<Screenshot shot="cat-subsidiaries" scale={2} alt="The SUBSIDIARY window in buy mode: the list of businesses on the market and, below, the 21 building categories (factory, amusement, stadium, aquarium, hotel and so on) with how many of each exist." caption="The SUBSIDIARY window lists the 21 business categories used on this page." />
 
 <ShotPlaceholder what="The Build menu of the left panel and the tool windows of the building groups (factory, amusement, lodging, shops, leisure, culture, residence, offices, various), each with its size and price buttons." whatDe="Das Bau-Menü im linken Feld und die Werkzeugfenster der Gebäudegruppen (Fabrik, Vergnügung, Unterkunft, Geschäfte, Freizeit, Kultur, Wohnen, Büros, Verschiedenes) mit ihren Größen- und Preisschaltflächen." />
 
@@ -64,7 +64,7 @@ Restaurants matter for business areas: they support the shops around them. A sma
 <CatalogItem kind="building" cols={{"price": 40200000, "margin": {"n": 33, "t": "33 %"}, "sizes": 2}} pics={["buildings-22_golfclub_1", "buildings-23_golfclub_2"]} name="Golf club" kicker="Leisure" facts={[["Price", "40,200,000 DM"], ["Margin", "33 %"], ["Site", "Free ground"], ["Variants", "2 layouts"], ["Season", "Season March to November; the rest of the year it earns about a twentieth"]]} pros={["High margin in season"]} cons={["Most expensive building type; almost idle in winter"]}>
 Targets wealthy visitors. A large turnover weight and a 33 % margin, but it costs about 40 million DM and nearly stops earning outside the season.
 </CatalogItem>
-<CatalogItem kind="building" cols={{"price": 21600000, "margin": {"n": 28, "t": "28 %"}, "sizes": 2}} pics={["buildings-24_skiort_1", "buildings-25_skiort_2"]} name="Ski station" kicker="Leisure" facts={[["Price", "21,600,000 DM"], ["Margin", "28 %"], ["Site", "A slope with the inclination shown in the tool; needs hill (relief) land"], ["Variants", "2 slope directions"], ["Season", "Season January and February; the rest of the year about a twentieth"]]} pros={["Makes use of land nothing else can use"]} cons={["Only two good months a year; needs a suitable slope"]}>
+<CatalogItem kind="building" cols={{"price": 21600000, "margin": {"n": 28, "t": "28 %"}, "sizes": 2}} pics={["buildings-24_skiort_1", "buildings-25_skiort_2"]} name="Ski resort" kicker="Leisure" facts={[["Price", "21,600,000 DM"], ["Margin", "28 %"], ["Site", "A slope with the inclination shown in the tool; needs hill (relief) land"], ["Variants", "2 slope directions"], ["Season", "Season January and February; the rest of the year about a twentieth"]]} pros={["Makes use of land nothing else can use"]} cons={["Only two good months a year; needs a suitable slope"]}>
 The only building that fits relief land: it goes on a slope, and several can be linked into one large ski area. A large turnover weight but only two months of real business.
 </CatalogItem>
 <CatalogItem kind="building" cols={{"price": 39600000, "margin": {"n": 34, "t": "34 %"}, "sizes": 1}} pics={["buildings-26_jachthafen_1"]} name="Marina" kicker="Leisure" facts={[["Price", "39,600,000 DM"], ["Margin", "34 %"], ["Site", "On water next to the shore (a 4 x 4 water project)"], ["Variants", "1 size"], ["Season", "none: the same income all year"]]} pros={["34 % margin", "Earns the same every month"]} cons={["Near 40 million DM; only works on water"]}>
@@ -109,7 +109,7 @@ Two buildings. They are donations as well: no income, but they allow luxury resi
 <CatalogItem kind="building" cols={{"price": 16000000, "margin": null, "sizes": null}} pics={["projects-05_flughafen_1"]} name="Airport" kicker="Big Project" facts={[["Price", "16,000,000 DM + land"], ["Limit", "one per map"], ["Needs", "at least 128 free blocks"]]} pros={["The biggest building of the game", "A lasting landmark"]} cons={["Only one per map; once removed it cannot be bought back or sold", "Needs a very large free area and a huge amount of cash"]}>
 The biggest building: it needs at least 128 free blocks and exists only once per map. It counts in the airports row of the Growth window. <Status kind="manual" /> <Status kind="code" />
 </CatalogItem>
-<CatalogItem kind="building" cols={{"price": 1600000, "margin": null, "sizes": null}} pics={["projects-06_hafen_1"]} name="Port" kicker="Big Project" facts={[["Price", "1,600,000 DM (a tenth of the airport)"], ["Limit", "5 per map"], ["Needs", "water next to the shore (3 x 3)"]]} pros={["Creates jobs and stimulates the local economy", "Receives raw material shipped in from outside the map"]} cons={["Cannot be sold", "Only on water next to the shore", "No more than 5"]}>
+<CatalogItem kind="building" cols={{"price": 1600000, "margin": null, "sizes": null}} pics={["projects-06_hafen_1"]} name="Seaport" kicker="Big Project" facts={[["Price", "1,600,000 DM (a tenth of the airport)"], ["Limit", "5 per map"], ["Needs", "water next to the shore (3 x 3)"]]} pros={["Creates jobs and stimulates the local economy", "Receives raw material shipped in from outside the map"]} cons={["Cannot be sold", "Only on water next to the shore", "No more than 5"]}>
 A harbour that receives raw material from production centres outside the map, so it supplies the warehouse areas around it. The game adds a port ship when you build one. <Status kind="manual" /> <Status kind="code" />
 </CatalogItem>
 </CatalogList>
@@ -126,7 +126,7 @@ A harbour that receives raw material from production centres outside the map, so
 
 - **Residences first.** Apartments are the best-paid homes (36 %) and the manual calls residences crucial for city growth: invest early. <Status kind="manual" />
 - **Then add what the district needs:** lodging and shops in tourist and business areas, offices where the city is already big. Offices have the best margins but bring no rent until complete.
-- **Mind the season.** A golf club earns in March to November, a ski station in January and February, a marina in June to August. Mix them or keep cash for the off months.
+- **Mind the season.** A golf club earns in March to November, a ski resort in January and February, a marina in June to August. Mix them or keep cash for the off months.
 - **Supply material first.** Build a factory (or run freight trains) near your stations, or nothing else gets built.
 - **Expensive is not always better.** The 40-million-DM golf club has a 33 % margin, only a little more than a far cheaper hotel at 27 %, but it needs far more turnover to pay off.
 - **Donations raise the standard** of a district without paying anything: a few parks and a school near apartments allow luxury residences and higher rents. <Status kind="manual" />
