@@ -109,6 +109,11 @@ public:
     // original would fail to load it or the buffers have the wrong size.
     [[nodiscard]] static std::unique_ptr<Document> open(const std::filesystem::path& folder, const Tables& tables,
                                                         save::IoReport& report);
+    // A map whose files are already in memory (a map of a mod package, export.hpp). Every one of the 13 files must have
+    // exactly its size (EditorError otherwise). Provenance blank (the package passed the original-file guard),
+    // `map_info` becomes the map info; the document counts as unchanged (no land class recompute until edited).
+    [[nodiscard]] static std::unique_ptr<Document> open_set(save::SaveSet set, const Tables& tables,
+                                                            std::string_view label, save::Json map_info);
     // A new map from the spec template (E4 a): flat ground at level 3, empty catalogues and tables, `profile` (slot
     // 1..10) as scenario number, `name` as map name. Throws EditorError for a profile outside 1..10.
     [[nodiscard]] static std::unique_ptr<Document> create_blank(const Tables& tables, unsigned profile = 1,
@@ -184,6 +189,11 @@ public:
     // Same files without changing the document (autosave, export copies); the land class is recomputed in the written
     // copy only (E8).
     save::IoReport write_copy(const std::filesystem::path& folder);
+    // The set write_copy writes (game files with the E7/E8 adjustments of the copy, marker, OPENA4.JSON); the
+    // exporters (export.hpp) start from it. The document does not change.
+    [[nodiscard]] save::SaveSet written_set();
+    // SHA-256 (hex) of the 13 map files of `set`, the same hash state_hash() gives for a document in that state.
+    [[nodiscard]] static std::string files_hash(const save::SaveSet& set);
 
     // Lines for the crash report (design 3): provenance, state hash, transaction, the last 20 journal entries.
     [[nodiscard]] std::vector<std::pair<std::string, std::string>> crash_info() const;
