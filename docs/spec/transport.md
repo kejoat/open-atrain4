@@ -201,7 +201,8 @@ byte `DS:0x1002 + k`: **0 = build, 1 = remove** (buttons 0x3E8/0x3E9; the drag t
 | 2, 7 | `33d2:0006`, `3465:000e` | buy / sell trains, buses (6.1) |
 | 3, 8 | `3c1f:0000` | train station / bus stop (type `DS:0x108A` / `DS:0x1092`) |
 | 4, 9 | `36bd:0178`, `36bd:1afe` | train / bus schedule windows |
-| 10…19, 22, 23 | `2282:000a` | buildings, subsidiaries and the projects airport (22) and port (23) (price see 3.8.5) |
+| 10…18, 22, 23 | `2282:000a` | buildings, subsidiaries, towers, ski slopes, water projects, airport (22), port (23) (3.8.5) |
+| 19 | `2282:2f5e` (event 0xA0 through `2282:000a`) | land: buy / sell a rectangle (3.8.5f) |
 | 20 | `454e:1262` | **tunnel** (Project menu), rail or road by `DS:0x107E` |
 | 21 | `454e:1262` | **bridge** (Project menu), rail or road by `DS:0x1080` |
 | 24 | `454e:1262` | **monorail track** (Project menu) |
@@ -704,16 +705,191 @@ window's area taken from `5c31:DE6A` after another tool was opened in between, s
 refusals and every status code of 3.8.4b except −7 (the catalogue tests never fired: no map is near
 full).
 
-#### 3.8.5 Building tools (`2282:000a`; tools 10…19, 22, 23) *(code)*
+#### 3.8.5 Building tools (`2282:000a`; tools 10…18, 22, 23) and the land tool (tool 19) *(code; verified: oracle)*
 
-Not transport, kept here because the old text mixed them up: the tool state (`DS:0x103C + 2k`) selects a category
-and a building id (e.g. tool 22 airport = category 7, id 0xBA; tool 23 port = category 6, id 1). Price
-(`2282:17a6`): `build = base(tool) × 1000 × 2` (÷ 10 for tool 0x17) and, in build mode, `land = land_price × 4`;
-stored in `5c31:D73C` (build) and `5c31:DE6C` (land). `base(tool)` (`2142:0c64` → `2142:0d58`) = i16
-`DS:0x0F02[group(tool) + variant]`, group offset = Σ of the counts `DS:0x3DC4[0…tool−1]`. **Booking**
-(`2282:0c66…0cf0`): build mode: cash −= (build + land) (plain i32, no saturation) and the fiscal-year construction
-sum `DS:0x1374` += the same ([`economy.md`](economy.md) 3.2); other branches: cash −= cost, or `book_expense(2,
-cost)` (subsidiaries). Affordability first (`cash_check_afford`, message 0x0C). Details belong to M7.
+Not transport, kept here because the old text mixed them up. One handler serves all of them; it runs for every event
+of the open tool. The **validation** (cursor → level → checks → price) runs whenever the cursor moved
+(`5c31:1B14` = 1); the **click** (event 0xA0) then uses its results. Tool 19 is the land tool (3.8.5f); event 0xA0 of
+tool 19 goes there before anything below.
+
+**3.8.5a Building id and class.** The tool k, its variant V = `DS:0x103C + 2k` and, for tool 18, the tower group
+G = `DS:0x0FDC` (0…2) give a building id and a handling class C (the variant counts are the price-word counts
+`DS:0x3DC4[k]`: 2, 4, 9, 6, 5, 8, 3, 9, 15 for tools 10…18):
+
+| k | id | C |
+|---|---|---|
+| 10 | 0xA8 + V | 7 |
+| 11 | 0xAA + V | 4 if V = 3, else 0 |
+| 12 | (0xF0, 0xEB, 0xE0)[V / 3] + V mod 3 | 1 |
+| 13 | (0xF3, 0xE8)[V / 3] + V mod 3 | 1 |
+| 14 | 0xAE + V; 0xB0 / 0xB1 become id 0 / 1 with C = 3; 0xB2 becomes id 2 with C = 5 | 0 |
+| 15 | V < 4: 0xB4 + V, C = 7; V = 4, 5: 0xB8, C = 0; V ≥ 6: 0xB8 + V, C = 0 | |
+| 16 | V = 2: 0xB2, C = 0; else 0x96 + V, C = 2 | |
+| 17 | (0xF8, 0x93, 0xE3)[V / 3] + V mod 3 | 1 |
+| 18 | 0x98 + 5G + V | 2 |
+| 22 | 0xBA (airport) | 7 |
+| 23 | 1 (port) | 6 |
+
+Classes: 0 multi-cell building, every cell the id; 7 multi-cell building from its piece table; 1 single cell;
+2 tower (single cell with `MA`); 3 ski slope (4 cells on a slope); 4, 5, 6 water projects (2 × 2, 4 × 4, 3 × 3).
+
+**Subsidiary category** of an id (`2282:1472`; −1 = none): 0xA8/0xA9 → 0, 0xAA/0xAB → 1, 0xAC → 2, 0xAD → 3,
+0xF0…0xF2 → 4, 0xEB…0xED → 5, 0xE0…0xE2 → 6, 0xF3…0xF5 → 7, 0xE8…0xEA → 8, 0xAE/0xAF → 9, 0/1 → 10, 2 → 11,
+0x96 → 12, 0x97 → 13, 0xB2 → 14, 0xF8…0xFA → 15, 0x93…0x95 → 16, 0xE3…0xE5 → 17, 0x98…0x9C → 18, 0x9D…0xA1 → 19,
+0xA2…0xA6 → 20. Tools 15, 22 and 23 never touch the subsidiary table.
+
+**Footprint** of an id (`152e:2aa6(id − 0xA8)`): the byte `DS:0x3714 + (id − 0xA8)` gives r = low nibble rows and
+c = high nibble cells per row (15 means 16); the piece list starts at word `DS:0x355C + 2·Σ_{i < id − 0xA8} r_i c_i`.
+The cells are visited row by row: a row starts one direction-5 step after the previous row's start, its cells follow
+in direction 3; the pieces are read in this order. Ids below 0xA8 (the ski slopes) read the byte before the table
+(`DS:0x366C` / `0x366D`, *quirk*; used only for the land price and the catalogue test). The tool's **area** (w, h) =
+(`6a1a:4B3C`, `6a1a:5D96`) is (r, c) for classes 0, 3, 7, (1, 1) for classes 1, 2 and (2, 2), (4, 4), (3, 3) for
+classes 4, 5, 6. It is set only once the build-mode level test passed (L ≥ 0) and, in remove mode, only by classes
+4…6: the remove click of the other classes uses the area left by the last build-mode validation (state, not saved).
+
+**3.8.5b Validation.** Cursor screen cell (x, ys), view level as in 3.8.2. The level L:
+
+- build mode: water classes 4…6 the ground pick of 3.8.2 (`1f6e:075a`) kept only if its occupancy is 0x81 (water)
+  (`1f6e:0852`); all other classes the ground pick kept for the occupancies of the drag start (`1f6e:07e8`), so a
+  cell that already holds a building gives L = −1;
+- remove mode: class 3 the same `1f6e:07e8`; all others the top occupied level of the bus-stop tool (`1f6e:05ec`,
+  3.8.4b, with its screen-cell quirk).
+
+The occupancy reads go through the unchecked cell readers (city-and-market.md 1.12), so cursor cells just above the
+map edge answer from the aliased layers.
+The map cell is (x, y) with y = ys + 2L (y = ys − 2 when L = −1). Status e = 0, then the first failing check sets e:
+
+Build mode:
+- classes 4…6: L < 0 → −1. The water test (`2282:1ca2`): every cell of the w × h area at L has sprite 0x34, else −1.
+  Then the shore side s = the first of four lines that holds none of the 14 sprites of `DS:0x3E2C` (water and shore
+  pieces): side 0 = w cells in direction 3 from the direction-1 neighbour of (x, y); side 1 = h cells in direction 5
+  from its direction-7 neighbour; side 2 = h cells in direction 5 from the cell h direction-3 steps away; side 3 =
+  w cells in direction 3 from the cell w direction-5 steps away. No such side → −1. s is kept in `DS:0x3B8C`.
+- other classes: L < 0 → −6. Classes 1, 2 and the area classes 0, 7: `cell_free(x, y, L, w, h, 0x101)` (3.8.2b) with
+  the extra rule L < 3 → 0 (`2142:077e`): 0 → −4, negative → −80 (no message).
+- class 3: an uninitialised local is tested first (−5 if it is 0; *quirk*, the remake treats it as non-zero, see the
+  open questions). The slope test (`2282:255c`, d = 5 for id 0, 3 for id 1, e = the other of 3 / 5): for the three
+  rows i = 0…2 (row start i steps in direction d) the top corners (`31c9:0008`, corner 0) of the three cells in
+  direction e must be equal, else −10; then for the first two row starts corner d / 2 plus 4 must equal corner 0 (one
+  level down per step), else −10. Then the cell test (`2282:2742`, build): from (x, y) two steps in direction d,
+  that cell's corners 0 and (id 0: 1, id 1: 2) must be ≤ 4L; and the four cells of the slope (start (x, y), then
+  directions `DS:0x3E48[4·id + i]` = 3, 5, 7 / 5, 3, 1) at levels L + 1, L + 1, L, L must hold sprite 0, 0x34 or
+  0xFF; else −13.
+- class 2: n = byte `DS:0x01FE + 9·(id − 0x96)` − 1 (the tower record's height limit). The tower cells
+  (`2282:3212`): ids 0xA2…0xA6 have 1 (0xA2…0xA4) or 2 (0xA5, 0xA6) extra cells, reached one after another with the
+  directions `DS:0x3E68[j + i]` (j = id − 0xA2, 5 for 0xA6); every other id has one "extra" cell that is the cursor
+  cell itself (direction −1 = no step). Each must pass `cell_free(·, L, 1, 1, 0x101)` (else −4) and
+  `cell_free(·, l, 1, 1, 1)` for l = L + 1 … L + n − 1 (else −20).
+
+Remove mode (no L < 0 test: class 3 then fails its slope or corner test; for the other classes the remake refuses
+L < 0 with −7 where the original reads "level −1" of the cell's list, see the open questions):
+- classes 4…6: the water project template (`2282:214e`): class 4 compares the 2 × 2 pieces at `DS:0x359C`, classes 5
+  and 6 the four 4 × 4 templates at `DS:0x3C5A` / 3 × 3 at `DS:0x3CDA` (template t at + t·n²·2) with the sprites at L
+  (template words 0xFF match anything); t = 1 + the first matching template; none → −7.
+- class 0 / 7: every footprint cell's sprite at L must be the id (class 0) or its piece (class 7, 0xFF matches
+  anything) (`2282:20ae`), else −7.
+- class 1: occupancy of (x, y, L) must be 0x80 + k, else −7.
+- class 2: the tower cells of above must hold the id at L and the occupancy of (x, y, L) must be 0xFD, else −7.
+- class 3: the slope test (−10), then the cell test in remove form: the corner test as above and the four slope
+  cells must hold the sprites `DS:0x3E58[4·id + i]` (0x26, 0x25, 0x24, 0x27 / 0x21, 0x23, 0x22, 0x20), else −12.
+
+**3.8.5c Price** (`2282:17a6`, only when e = 0, else 0): w = tool_price(k, V') (the live price word, 3.8.4) with
+V' = V (tool 18: 5G + V; tools 22, 23: 0); for tool 18 first w = w × 4S / (4F) (S = storeys `DS:0x0FE2 + 2(5G + V)`,
+F = the tower record byte; signed division, 16-bit result); base = w × 1000; tool 23: base / 10. **build = 2·base** (`5c31:D73C`), **land = 4·land_price(x,
+y, h, w)** in build mode, 0 removing (`5c31:DE6C`). The materials need q (`2142:0cd8`) is the word of `DS:0x3D22`
+at the same index as the price word, for tool 18 scaled by 4S / (4F); 0 becomes 1.
+
+**3.8.5d Click** (event 0xA0). e ≠ 0 → the message of e and nothing else. Messages (`2282:339a`): −1 (0x14, 0x5C),
+−2/−5/−7/−12 (0x14, 0x28), −3 (0x23, 0x0E), −4/−6/−13 (0x14, 0x39), −8/−9 (0x14, 0x2E), −10 (0x14, 0x5F),
+−11 (0x23, 0x0F), −14 (0x23, 0x75), −15 (0x23, 0x76), −20 (0x14, 0x77); −16, −17, −80: none. Otherwise, in this
+order (the first failure ends the click, earlier steps stay done):
+
+1. `cash_check_afford(build + land)` (message 0x0C); then the catalogue test `2142:135e(h, w)` (3.8.4) with
+   (0x23, 0xD1).
+2. Build mode only: class 6: port count `DS:0x16A2` ≥ 5 → −15, else `DS:0x16A2` += 1; other classes with a
+   subsidiary category: 512 subsidiaries in use → −11. Then the materials: a dry run of `material_ring` (city-and-
+   market.md 1.8) for q units, take mode, radius 32 (`1b60:02ae`); missing units → message (0x14, 0x25) (class 6:
+   `DS:0x16A2` −= 1 again); else q units are taken (`1b60:02ec`).
+3. **Booking**: tool 15 building: cash −= build + land and `DS:0x1374` (construction sum) += build + land; tool 15
+   removing: cash −= build (plain i32); every other tool: `book_expense(2, build + land)`. Removing costs the same
+   build price as building.
+4. Build mode:
+   - classes 4, 5: new subsidiary (below); failing → −11 (the money is gone, *quirk*). Class 4 writes the 2 × 2
+     pieces of id 0xAD (as class 7); classes 5 and 6 write the template s of 3.8.5b (cells with 0xFF skipped)
+     (`2282:1ea6`). Class 5, first subsidiary of category 11 → news 0x45; class 6 with `DS:0x16A2` = 1 → news 0x84.
+     Class 6 then adds a **port ship** (`41ce:0008`, see below).
+   - tool 22: `DS:0x16A0` ≠ 0 → −14 (after the booking, *quirk*); else news 0x39, `DS:0x16A0` = 1 and the airport
+     planes are placed (`4fa9:0000(x, y)`); no subsidiary.
+   - other tools except 15: new subsidiary; failing → −11 (*quirk*: after booking and materials).
+   - class 0: every footprint cell gets the id at L; class 7: every cell gets its piece. The cell writer
+     (`2282:19f4`) calls the cell setter (city-and-market.md 1.12) only where the sprite differs; for tool 15
+     variants 4 and 5 it also sets `MR` bits 14–15 of each cell to 3·(V − 4) (`1f6e:002a`). News: id 0xBF → 0x3D;
+     0xB4…0xB7 → 0x62; and for the first subsidiary of a category: 0xB2 (category 14) → 0x66, 0xAC (2) → 0x27,
+     0xAD (3) → 0x83, 0xAA/0xAB (1) → 0x53 (the count is tested after the new entry).
+   - class 1: the setter writes the id at L.
+   - class 2: a = (storeys word `DS:0x0EB2 + 2·id`) − 1. Tool 16: `MA` = 0x88 + 0x11·a (complete at once, protected);
+     tool 18: a = min(a, n), `MA` = 0x88 | a << 4 (growing to a, protected). The setter writes the id; ids
+     0xA2…0xA6 also give their extra cells `MA` = 0x80 | a << 4 and the id.
+   - class 3: the four slope cells get their sprites (levels L + 1, L + 1, L, L).
+   - finally: first subsidiary of category 13 (id 0x97) → news 0x67.
+5. Remove mode:
+   - class 6: `DS:0x16A2` > 0 → −= 1, else −17; classes 4, 5: the subsidiary is removed (below; −9 not found).
+     Then the template t of 3.8.5b is written back as water: every template cell that is not 0xFF gets sprite 0x34
+     (`2282:2296`). Class 6 removes the port ships at (x, y + 2) (`41ce:009c`).
+   - tool 22: `DS:0x16A0` = 1 → 0 and the planes are removed (`4fa9:0348`); else −16. Tool 15: nothing. Others: the
+     subsidiary is removed (−9 / −3).
+   - classes 0, 7: every footprint cell gets sprite 1; class 1: sprite 1; class 2: `MA` = 0, sprite 1, extra cells
+     of 0xA2…0xA6 likewise; class 3: the four slope cells get 0xFF.
+
+New subsidiary (`2282:138a`): `subsidiary_alloc(category)` (3.1 of city-and-market.md), then x, y, this year's
+counter = 2 and last year's = 100. Removal (`2282:13ea`): the entry of the category with exactly (x, y) is freed
+(`subsidiary_free`, which clears `MA` bit 3 for categories 18…20); none → −9, a failing free → −3. An id without a
+category gives −9 in remove mode.
+
+**3.8.5e Port ships** (`41ce:0254`, `41ce:0008`; the remake reports the ship, it has no ship model yet): with s from
+3.8.5b, d = 5, 3, 7, 1 for s = 0…3 (`41ce:0054`), dock = (x, y + 2), u = (d + 2) & 7, w = (u + 4) & 7, n1 =
+neighbour(d) of the dock, n2 = neighbour(d) of n1. "Open(dir, cell)" = the sprites at level 3 from that cell in
+direction dir stay 0x34 until the map is left (`41ce:0342`; the border rows and columns and cells off the map read as
+water, a 0x34 cell with a track piece reads as the piece). The test (`41ce:0254`) answers w + 16 if open(u, n1), else
+u + 16 if open(w, n1), else w if open(u, dock), else u if open(w, dock), else w + 32 if open(u, n2), else u + 32 if
+open(w, n2), else −1. Only its sign is used: when it is ≥ 0 a ship record (`DS:0x6466`, 5 × 20 bytes, first free
+one; none free → no ship) is added with the dock cell and direction **d**.
+
+**3.8.5f Land tool** (tool 19, `2282:2f5e`, `2282:291a`). Start cell (x0, ys0) = the cursor at the button press,
+end cell (x1, ys1) = the cursor at the click. L = the ground pick of 3.8.2 at the start (`1f6e:07e8`); L < 0 →
+message (0x23, 0x39). Both cells become map cells (y = ys + 2L) and diagonal coordinates u = x + y − y/2,
+v = y − u (C division); the rectangle u = min…max (outer), v = min…max (inner) is walked with x = u − (s − s/2),
+y = s = u + v. Per cell, with sprite S and track piece P at L and a running count n of counted cells:
+
+- buying: `cell_free(x, y, L, 1, 1, 0)` ≠ 0, S ≠ 0xFF and S ≠ 1 → n += 1, price += 2·land_price(x, y, 1, 1) if
+  P = 0xFF; applying: S := 1 (also under a track piece);
+- selling: S = 1 and P = 0xFF → n += 1, price += 2·land_price(x, y, 1, 1); applying: S := 0x36 below level 3,
+  else 0.
+
+Price = (n > 0 and sum ≤ 0 ? 100 : sum) × 5 / 4. Click: buying: `cash_check_afford(price)`, then cash −= price and
+land assets `DS:0x1180` += price; selling (no test): cash += price, land assets −= price if price < (assets / 10)·8,
+else assets /= 8 (*quirk*). Then the walk again with writing.
+
+**Free flag (editor, remake).** No affordability test, no booking and no materials; the checks, refusals, the counters
+`DS:0x16A0` / `DS:0x16A2` and the subsidiaries work as in the game, and no news is fired.
+
+**Remake commands:** `building_place` / `building_remove` (tool, variant, group, storeys, cursor, view level) run
+3.8.5b–d; `demolish` (map cell and level) finds the building tool whose id matches the sprite there and runs
+`building_remove` with it (remake convenience; the original has only the tools' remove mode); `land_buy` /
+`land_sell` (start and end cursor, view level) run 3.8.5f. News ids and port-ship / airport-plane effects are part
+of the result; the command layer fires the news.
+
+**Verification** (oracle 2026-12-05, `local/tmp/bld/cmp_building.py`, original `2282:000a` / `2282:2f5e` in the
+emulator vs. `openA4-cli construction-step`, all 12 maps; compared: MB, MR, MH, MA, DB, DR, DC, the subsidiary
+table, cash, land assets, construction sum, `DS:0x16A0`, `DS:0x16A2`, messages, affordability amounts, bookings,
+news ids, ship and plane calls). Final runs: 8,958 random cases (seeds 23 and 5, the second biased to the water
+tools): 4,441 build and 3,359 remove clicks over all tools (1,127 passed the validation, among them 25 ski-slope /
+water-project, 13 port and airport clicks), 661 land purchases and 497 sales; 3 differences, all with the cursor
+three rows above the map (ys = −6), where the level search reads `MR` beyond the EMS page frame (city-and-market.md
+1.12; the remake's fixed substitute) — a documented deviation, not a rule difference. Earlier runs (12,909 cases)
+found what is now in the text: the build-mode level pick, the subsidiary shifting (city-and-market.md 3.1), the
+tower price rounding, the land tool's constant flags, the aliased occupancy, class 3 with L = −1 and the ship
+direction.
 
 ## 4. Vehicle update `vehicle_step(slot)` (`4390:00e4`)
 
@@ -1247,12 +1423,18 @@ All `vehicle_book_*` calls also add to the vehicle's u16 daily counters and satu
   (6.3), `1f6e:0b48` = clearance (3.8.2), `1f6e:1a4e` = platform lookup (3.8.4a), tool 21 = bridge (3.8.2b).
 - Closed 2026-12-05 (M9.1): the slope tool `454e:0b3c` (3.8.3, end search, checks, MH sub-steps, removal walk,
   booking).
-- Still open: the building tools' map changes and demolition (3.8.5, `2282:000a`; when they are specified, building
-  construction item 0x16 must set `DS:0x16A0` (`2282:04d6`) and demolishing it clear it – random news 0x04 reads it,
-  [`city-and-market.md`](city-and-market.md)); `DS:0x5830/0x5832` (Super Project dialog point); the monorail start on a
+- Closed 2026-12-05 (M9.1): the building tools and demolition (their remove mode) and the land tool (3.8.5;
+  `DS:0x16A0` is the airport flag set by building tool 22, cleared by its removal; `DS:0x16A2` the port count).
+- Still open: `DS:0x5830/0x5832` (Super Project dialog point); the monorail start on a
   station's fifth track, the project-line protection and full `AP` / `PB` tables were not exercised by the oracle runs
   (3.8.2c); the UI parts of the drag (`454e:184a` preview, cursor picking) are described only as far as they choose
   the cells; off-map reads (cursor rows above the map, walks leaving the map) are left out of the oracle cases.
+- Building tools (3.8.5), open: the ski-slope check reads an uninitialised local (−5 when it is 0; the remake and the
+  oracle treat it as non-zero, which stack contents make it in the game is unknown); remove mode with L = −1 reads
+  "level −1" (the previous byte of the cell's list) in the original, the remake refuses with −7; land rectangles
+  with cells off the map read memory beyond the EMS frame (left out of the oracle); the port ships (`DS:0x6466`,
+  `41ce`) and airport planes (`4fa9:0000`, `5c31:1A7C` / `1AAC`) are reported, not modelled; `subsidiary_free` also
+  sets `6a1a:A280` = 1 for towers (reader unknown).
 - Closed 2026-12-05 (M9.1), the six questions found while implementing 3.8.2–3.8.4b (M8.0), all *code* and
   *verified: oracle* (3.8.2c, 3.8.4c): `tool_price(3/8)` is the live price word `DS:0x0F02[Σ DS:0x3DC4[0…k−1] + T]`
   (`2142:0c64` → `0d58`): stations 480 / 960, bus stops 2 / 10 (3.8.4); `DS:0x47CA`, `0x47DA`, `0x482A…0x485A` and
