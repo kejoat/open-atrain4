@@ -15,8 +15,10 @@
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
+#include "oa4/app/texts.hpp"
 #include "oa4/app/user_data.hpp"
 #include "oa4/mods/manifest.hpp"
 #include "oa4/mods/mod_setup.hpp"
@@ -24,6 +26,7 @@
 #include "oa4/mods/package.hpp"
 #include "oa4/save/sidecar.hpp"
 #include "oa4/scripting/mod_info.hpp"
+#include "oa4/scripting/sandbox.hpp"
 #include "oa4/sim/game_state.hpp"
 #include "oa4/sim/mod_hooks.hpp"
 #include "oa4/sim/rule_set.hpp"
@@ -36,6 +39,32 @@ namespace oa4::app {
 
 // True when the mod changes the game itself (D3 (c)): rule patches, maps or a sim script.
 [[nodiscard]] bool is_game_affecting(const mods::ModManifest& manifest) noexcept;
+
+// A mod problem the player is told about in a message box (D5, roadmap M8.12). The box is short and names the mod
+// (id, version, file) and the reason; the log has the details (error record with traceback, JSON pointer, ...).
+enum class ModNoticeKind : std::uint8_t {
+    suspended,     // a script was suspended for the rest of the game (sim) or the session (ui)
+    cannot_start,  // a sim script of the game could not start (main script error, newer API, ...)
+    not_loaded,    // an installed mod is rejected (package/manifest error) or excluded by the resolver
+};
+
+// NOLINTBEGIN(readability-redundant-member-init)
+struct ModNotice {
+    ModNoticeKind kind = ModNoticeKind::suspended;
+    std::string id{};
+    std::string version{};
+    std::string file{};  // file name of the package in the mods folder ("" if not known)
+    scripting::SuspendCause cause = scripting::SuspendCause::errors;  // suspended only
+    std::string hook{};                                               // suspended: the call that caused it
+    std::string reason{};  // cannot_start / not_loaded: the exact reason; suspended: the last error message
+    int errors = 0;        // suspended: script errors counted
+    bool operator==(const ModNotice&) const = default;
+};
+// NOLINTEND(readability-redundant-member-init)
+
+// The message box text in the game's encoding (texts.hpp), e.g. "MOD DEMO 1.0.0 (DEMO.ZIP) ANGEHALTEN: 3
+// SKRIPTFEHLER, ZULETZT IN TIME.MONTH. DETAILS IM LOG."
+[[nodiscard]] std::string mod_notice_text(const ModNotice& notice, Language language);
 
 // The installed mods of the player's mods folder, loaded once at start.
 class GameMods {
@@ -57,6 +86,9 @@ public:
     [[nodiscard]] const std::string& language() const noexcept { return language_; }
     // The selection this set was loaded with.
     [[nodiscard]] const ModChoices& choices() const noexcept { return choices_; }
+    // Installed mods that cannot load: rejected packages and mods the resolver excluded for another reason than the
+    // player's choice (D5; the log and the mod manager have the details).
+    [[nodiscard]] std::vector<ModNotice> load_problems() const;
 
 private:
     ModChoices choices_;
@@ -103,6 +135,12 @@ public:
     [[nodiscard]] bool empty() const noexcept { return active_.empty() && kept_.empty(); }
     // Message boxes the mods asked for since the last call (texts resolved, UTF-8).
     [[nodiscard]] std::vector<scripting::UiMessage> take_messages();
+    // Mods suspended and sim scripts that could not start since the last call (D5).
+    [[nodiscard]] std::vector<ModNotice> take_notices();
+    // Lines for crash reports and support bundles: one "mods.active[n]" per mod of the game (id, version, package
+    // hash, running / suspended / missing) or "mods.active: (none)". The running hook is in the report's scopes
+    // ("mod_hook").
+    [[nodiscard]] std::vector<std::pair<std::string, std::string>> crash_info() const;
     // The Lua sim context (nullptr before start_scripts or without sim scripts); for tests and diagnostics.
     [[nodiscard]] scripting::LuaModHooks* scripts() noexcept { return lua_.get(); }
 
@@ -123,6 +161,10 @@ private:
     mods::ModTexts texts_;     // the mods' texts in the menu language
     mods::ModTexts texts_en_;  // English fallback (empty when the language is English)
     std::unique_ptr<scripting::LuaModHooks> lua_;
+    std::vector<ModNotice> notices_;  // cannot_start notices of start_scripts, until taken
 };
+
+// crash_info() of the newest SessionMods that is still alive (empty without one), for the crash handler's app info.
+[[nodiscard]] std::vector<std::pair<std::string, std::string>> mods_crash_info();
 
 }  // namespace oa4::app

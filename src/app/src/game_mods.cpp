@@ -1,6 +1,7 @@
 #include "oa4/app/game_mods.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <exception>
 #include <format>
 #include <optional>
@@ -61,16 +62,79 @@ std::string join(const std::vector<std::string>& ids) {
     return out;
 }
 
+// The newest SessionMods alive, for crash reports (one game runs at a time; best effort like the editor's).
+std::atomic<const SessionMods*> g_crash_mods{nullptr};
+
+std::string file_name(const std::filesystem::path& location) {
+    return location.empty() ? std::string{} : log::path_str(location.filename());
+}
+
+// "%1".."%9" in a text of the game's encoding replaced by `args` (already in the game's encoding).
+// One pass, so a value that contains "%1" (a mod's error message) is never expanded again.
+std::string fill(std::string_view text, const std::vector<std::string>& args) {
+    std::string out;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        if (text[i] == '%' && i + 1 < text.size() && text[i + 1] >= '1' && text[i + 1] <= '9') {
+            const auto k = static_cast<std::size_t>(text[i + 1] - '1');
+            if (k < args.size()) {
+                out += args[k];
+            }
+            ++i;
+            continue;
+        }
+        out += text[i];
+    }
+    return out;
+}
+
 scripting::ModRecord script_record(const save::SidecarMod& m) {
     return {.mod = m.id,
             .version = m.version,
             .storage = m.storage,
             .rng = m.rng,
             .suspended = m.suspended,
-            .suspended_at = m.suspended_at};
+            .suspended_at = m.suspended_at,
+            .errors = m.errors};
 }
 
 }  // namespace
+
+std::string mod_notice_text(const ModNotice& n, Language language) {
+    std::string mod = n.id;
+    if (!n.version.empty()) {
+        mod += " " + n.version;
+    }
+    if (!n.file.empty()) {
+        mod += " (" + n.file + ")";
+    }
+    mod = to_game_text(mod);
+    // The reason comes from the mod, the package or the resolver: one line, bounded (the box shows 4 x 32 cells).
+    const std::string reason = to_game_text(log::untrusted(n.reason, 200));
+    switch (n.kind) {
+        case ModNoticeKind::suspended: {
+            const std::string hook = to_game_text(log::untrusted(n.hook, 64));
+            std::string cause;
+            switch (n.cause) {
+                case scripting::SuspendCause::budget:
+                    cause = fill(text(Text::mod_cause_budget, language), {hook});
+                    break;
+                case scripting::SuspendCause::memory:
+                    cause = fill(text(Text::mod_cause_memory, language), {hook});
+                    break;
+                case scripting::SuspendCause::errors:
+                case scripting::SuspendCause::saved:
+                    cause = fill(text(Text::mod_cause_errors, language), {std::to_string(n.errors), hook});
+                    break;
+            }
+            return fill(text(Text::mod_suspended, language), {mod, cause});
+        }
+        case ModNoticeKind::cannot_start:
+            return fill(text(Text::mod_cannot_start, language), {mod, reason});
+        case ModNoticeKind::not_loaded:
+            return fill(text(Text::mod_not_loaded, language), {mod, reason});
+    }
+    return mod;
+}
 
 bool is_game_affecting(const mods::ModManifest& manifest) noexcept {
     const mods::Contents& c = manifest.contents;
@@ -88,6 +152,41 @@ GameMods::GameMods(const std::filesystem::path& mods_dir, std::string language, 
 }
 
 GameMods::~GameMods() = default;
+
+std::vector<ModNotice> GameMods::load_problems() const {
+    std::vector<ModNotice> out;
+    if (!loaded_) {
+        return out;
+    }
+    for (const mods::CatalogEntry& e : loaded_->catalog().entries) {
+        if (e.status != mods::PackageStatus::rejected) {
+            continue;
+        }
+        const mods::Package& p = e.package;
+        out.push_back({.kind = ModNoticeKind::not_loaded,
+                       .id = p.manifest ? p.manifest->id : std::string{"?"},
+                       .version = p.manifest ? p.manifest->version.to_string() : std::string{},
+                       .file = file_name(p.location),
+                       .cause = scripting::SuspendCause::errors,
+                       .hook = {},
+                       .reason = p.errors.empty() ? e.reason : p.errors.front().to_string(),
+                       .errors = 0});
+    }
+    for (const mods::ExcludedMod& x : loaded_->resolution().excluded) {
+        if (x.reason == mods::ExclusionReason::disabled) {
+            continue;  // the player's choice, not a problem
+        }
+        out.push_back({.kind = ModNoticeKind::not_loaded,
+                       .id = x.id,
+                       .version = x.version,
+                       .file = file_name(x.file),
+                       .cause = scripting::SuspendCause::errors,
+                       .hook = {},
+                       .reason = x.to_string(),
+                       .errors = 0});
+    }
+    return out;
+}
 
 std::vector<mods::Package> GameMods::game_affecting() const {
     std::vector<mods::Package> out;
@@ -117,8 +216,14 @@ save::SidecarMod mod_record(const mods::Package& package, const scripting::ModIn
     return r;
 }
 
-SessionMods::SessionMods() = default;
-SessionMods::~SessionMods() = default;
+SessionMods::SessionMods() {
+    g_crash_mods.store(this);
+}
+
+SessionMods::~SessionMods() {
+    const SessionMods* self = this;
+    g_crash_mods.compare_exchange_strong(self, nullptr);
+}
 
 void SessionMods::add(mods::Package package, const save::SidecarMod* saved, const ModChoices* choices) {
     const mods::ModManifest& manifest = *package.manifest;
@@ -137,6 +242,7 @@ void SessionMods::add(mods::Package package, const save::SidecarMod* saved, cons
         record.rng = saved->rng;
         record.suspended = saved->suspended;
         record.suspended_at = saved->suspended_at;
+        record.errors = saved->errors;
         record.unknown = saved->unknown;
     }
     active_.push_back({.package = std::move(package), .info = std::move(info), .record = std::move(record)});
@@ -246,8 +352,16 @@ sim::ModHooks* SessionMods::start_scripts(const scripting::WorldView& world) {
         };
         const scripting::CallResult r = lua_->add_mod(std::move(info), manifest.contents.scripts->sim);
         if (!r.ok()) {
-            OA4_LOG_ERROR("mods", "mod '{}' {} ({}): its sim script cannot start: {}", manifest.id, a.info.version,
-                          a.package.location.string(), r.message);
+            OA4_LOG_ERROR("mods", "mod '{}' {} ({}): its sim script cannot start: {}: {}", manifest.id, a.info.version,
+                          log::path_str(a.package.location), scripting::to_string(r.outcome), r.message);
+            notices_.push_back({.kind = ModNoticeKind::cannot_start,
+                                .id = manifest.id,
+                                .version = a.info.version,
+                                .file = file_name(a.package.location),
+                                .cause = scripting::SuspendCause::errors,
+                                .hook = {},
+                                .reason = r.message,
+                                .errors = 0});
         }
     }
     if (lua_->mod_count() == 0) {
@@ -297,6 +411,7 @@ void SessionMods::write(save::Sidecar& sidecar, const sim::GameState& state) {
             it->record.rng = r.rng;
             it->record.suspended = std::move(r.suspended);
             it->record.suspended_at = std::move(r.suspended_at);
+            it->record.errors = r.errors;
         }
     }
     sidecar.mods.clear();
@@ -325,6 +440,56 @@ bool SessionMods::remake_only() const noexcept {
 
 std::vector<scripting::UiMessage> SessionMods::take_messages() {
     return lua_ ? lua_->take_ui_messages() : std::vector<scripting::UiMessage>{};
+}
+
+std::vector<ModNotice> SessionMods::take_notices() {
+    std::vector<ModNotice> out = std::exchange(notices_, {});
+    if (!lua_) {
+        return out;
+    }
+    for (scripting::ModSuspension& s : lua_->take_suspensions()) {
+        const auto it =
+            std::ranges::find(active_, s.mod, [](const Active& a) -> const std::string& { return a.info.id; });
+        out.push_back({.kind = ModNoticeKind::suspended,
+                       .id = s.mod,
+                       .version = s.version,
+                       .file = it != active_.end() ? file_name(it->package.location) : std::string{},
+                       .cause = s.cause,
+                       .hook = std::move(s.hook),
+                       .reason = std::move(s.message),
+                       .errors = s.errors});
+    }
+    return out;
+}
+
+std::vector<std::pair<std::string, std::string>> SessionMods::crash_info() const {
+    std::vector<std::pair<std::string, std::string>> out;
+    std::size_t n = 0;
+    for (const Active& a : active_) {
+        const scripting::Sandbox* box = lua_ ? lua_->sandbox(a.info.id) : nullptr;
+        std::string state = "data only";
+        if (box != nullptr) {
+            state = box->suspended() ? "suspended: " + box->suspend_reason()
+                                     : std::format("running, {} script error(s)", box->error_count());
+        }
+        out.emplace_back(std::format("mods.active[{}]", ++n),
+                         std::format("{} {} {} ({})", a.info.id, a.info.version,
+                                     a.record.package.empty() ? "-" : a.record.package, state));
+    }
+    for (const save::SidecarMod& m : kept_) {
+        out.emplace_back(
+            std::format("mods.active[{}]", ++n),
+            std::format("{} {} {} (missing: record kept)", m.id, m.version, m.package.empty() ? "-" : m.package));
+    }
+    if (out.empty()) {
+        out.emplace_back("mods.active", "(none)");
+    }
+    return out;
+}
+
+std::vector<std::pair<std::string, std::string>> mods_crash_info() {
+    const SessionMods* mods = g_crash_mods.load();
+    return mods != nullptr ? mods->crash_info() : std::vector<std::pair<std::string, std::string>>{};
 }
 
 }  // namespace oa4::app
