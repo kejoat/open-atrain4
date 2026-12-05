@@ -1843,7 +1843,7 @@ mobile-starlight-toc .dropdown {
 	color: var(--a4-muted);
 }
 
-/* ---------- Width (owner's brief 2026-12-05): wider column on big screens, prose keeps a readable measure ---------- */
+/* ---------- Width (owner's brief 2026-12-05): one content width on every page: prose, lists, tables, figures, catalogue ---------- */
 
 @media (min-width: 90rem) {
 	:root {
@@ -1866,11 +1866,6 @@ mobile-starlight-toc .dropdown {
 	:root {
 		--sl-content-width: 76rem;
 	}
-}
-
-/* running text stays at about 75 characters; tables, figures, boxes and catalogue entries use the full width */
-.sl-markdown-content > :is(p, ul, ol, blockquote, h2, h3, h4) {
-	max-width: 48rem;
 }
 
 /* ---------- Sidebar sub-groups (Play better → Trains & stations, City & business) ---------- */
@@ -2079,17 +2074,4 @@ mobile-starlight-toc .dropdown {
 
 .a4-list summary {
 	margin: 0;
-}
-
-/* catalogue lists take more of a big screen than running text does */
-@media (min-width: 120rem) {
-	:root:has(.a4-list) {
-		--sl-content-width: 74rem;
-	}
-}
-
-@media (min-width: 160rem) {
-	:root:has(.a4-list) {
-		--sl-content-width: 104rem;
-	}
 }
