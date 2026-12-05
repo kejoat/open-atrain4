@@ -264,6 +264,14 @@ An optional build folder allows parallel builds: `.\build.ps1 -BuildDir local\bu
 named `tests/<module>/*_test.cpp` are found automatically. UI demo (M4): `openA4-viewer --ui-demo --data <game folder>`
 (title screen, System menu, message box); `--ui-dump <folder>` renders the scenes into PNG files for pixel checks.
 
+### Building from a git worktree
+
+In a linked worktree (`git worktree add -b <branch> local/wt/<name> origin/main`) the build scripts take vcpkg and
+all caches from the main working tree's `local/` (found via `git rev-parse --git-common-dir`), so no directory
+junctions are needed. The build folder stays inside the worktree (`local/build/<preset>`), so parallel worktrees do not
+collide. Set `OPENA4_LOCAL_DIR` to use another tools/cache folder; `-Verbose` (`VERBOSE=1` for `build.sh`) prints the
+chosen paths.
+
 All targets compile with warnings as errors; `.clang-format` and `.clang-tidy` define formatting and static analysis.
 
 Third-party libraries come from vcpkg (`vcpkg.json`): spdlog, cpptrace, Catch2, libFLAC (BSD-3-Clause, with

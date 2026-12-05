@@ -5,9 +5,18 @@ set -euo pipefail
 action="${1:-all}"
 preset="${2:-linux-gcc-debug}"
 repo="$(cd "$(dirname "$0")" && pwd)"
-local_dir="$repo/local"
+# Tools/caches are shared: in a linked git worktree use the main tree's local/ (no junctions); OPENA4_LOCAL_DIR overrides.
+if [[ -n "${OPENA4_LOCAL_DIR:-}" ]]; then
+    local_dir="$OPENA4_LOCAL_DIR"
+elif common="$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)"; then
+    local_dir="$(dirname "$common")/local"
+else
+    local_dir="$repo/local"
+fi
+dir_default="$repo/local/build/$preset"   # build output stays per worktree
+[[ -n "${VERBOSE:-}" ]] && echo "tools/cache dir: $local_dir" >&2
 vcpkg="$local_dir/tools/vcpkg"
-dir="${3:-$local_dir/build/$preset}"   # own build folder allows parallel builds
+dir="${3:-$dir_default}"   # own build folder allows parallel builds
 
 case "$action" in all|configure|build|test|clean) ;; *) echo "unknown action: $action" >&2; exit 2 ;; esac
 cd "$repo"

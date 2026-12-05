@@ -4,7 +4,7 @@
 
 .DESCRIPTION
     Loads the Visual Studio C++ environment (Build Tools 2026 or newer, found with vswhere), bootstraps vcpkg in
-    local\tools\vcpkg if needed and keeps all caches inside the repository (local\cache). Build output goes to
+    local\tools\vcpkg if needed and keeps all caches inside the repository (local\cache; in a git worktree those of the main tree, override: OPENA4_LOCAL_DIR). Build output goes to
     local\build\<preset>.
 
 .EXAMPLE
@@ -23,7 +23,21 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $Repo = $PSScriptRoot
-$Local = Join-Path $Repo 'local'
+
+# Tools and caches (vcpkg, downloads, binary cache) are shared: in a linked git worktree they come from the main
+# working tree's local\ (no junctions needed). OPENA4_LOCAL_DIR overrides. Build output stays per worktree.
+function Get-LocalDir {
+    if ($env:OPENA4_LOCAL_DIR) { return [IO.Path]::GetFullPath($env:OPENA4_LOCAL_DIR) }
+    $common = & git -C $Repo rev-parse --path-format=absolute --git-common-dir 2>$null
+    if ($LASTEXITCODE -eq 0 -and $common) {
+        $main = Split-Path -Parent ([string]$common).Trim()
+        return [IO.Path]::GetFullPath((Join-Path $main 'local'))
+    }
+    Write-Warning 'git-common-dir not available, using local\ of this folder'
+    return Join-Path $Repo 'local'
+}
+$Local = Get-LocalDir
+Write-Verbose "tools/cache dir: $Local"
 
 function Invoke-Step([string]$exe, [string[]]$argv) {
     Write-Verbose "$exe $($argv -join ' ')"
@@ -67,6 +81,7 @@ function Initialize-Vcpkg {
 Push-Location $Repo
 try {
     $dir = if ($BuildDir) { [IO.Path]::GetFullPath((Join-Path $Repo $BuildDir)) } else { Join-Path $Local "build\$Preset" }
+    Write-Verbose "build dir: $dir"
     if ($Action -eq 'clean') {
         Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
         Write-Host "removed $dir"
