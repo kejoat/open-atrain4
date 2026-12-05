@@ -125,6 +125,7 @@ void print_usage(std::FILE* stream) {
         "  --window <w>x<h>    window size in points (default: automatic)\n"
         "  --fullscreen        borderless fullscreen\n"
         "  --classic           the map screen in the fixed Classic 640x480 canvas (this run)\n"
+        "  --no-videos         do not play the CD's videos (intro, win/lose); Esc skips a list, Space a video\n"
         "  --headless          dummy video/audio drivers and software rendering (CI, no display); frames advance\n"
         "                      the game by a fixed 1/60 s\n"
         "  --log-level <spec>  log levels, e.g. \"info,app=debug,sim=trace\"\n"
@@ -143,6 +144,8 @@ struct Options {
     fs::path data;
     std::vector<fs::path> import_sources;  // --import: unattended import, then exit
     bool no_audio = false;
+    bool no_videos = false;  // --no-videos: neither the intro nor the win/lose videos
+    bool no_intro = false;   // back on the title from the map editor: the intro has played already
     bool editor = false;
     fs::path editor_folder;
     fs::path save_as;
@@ -213,6 +216,8 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
             o.headless = true;
         } else if (arg == "--no-audio") {
             o.no_audio = true;
+        } else if (arg == "--no-videos") {
+            o.no_videos = true;
         } else if (arg == "--classic") {
             o.classic = true;
         } else if (arg == "--fullscreen") {
@@ -576,11 +581,21 @@ public:
                 .painter = data.painter.get(),
                 .sounds = oa4::app::audio::SoundLibrary::from_data_set(data.set),
                 .audio_out = &sink_,
-                .palettes = [&data](const std::string& file, int bank) { return data.palette(file, bank); }},
+                .palettes = [&data](const std::string& file, int bank) { return data.palette(file, bank); },
+                .find_media = [&data](std::string_view name) -> std::optional<fs::path> {
+                    if (const oa4::viewer::AssetFile* f = data.set.find(name)) {
+                        return f->path;
+                    }
+                    return std::nullopt;
+                }},
                {.maps = data.game.maps,
                 .dirs = dirs,
                 .edition_language = data.game.language,
                 .persist_settings = !o.headless || !o.user_dir.empty(),
+                .videos = !o.headless && !o.no_videos,
+                // The intro only on a plain start: not with a direct start, screenshot or benchmark run.
+                .intro_videos = !o.headless && !o.no_videos && !o.no_intro && o.new_game.empty() && o.load_slot == 0 &&
+                                o.frames == 0 && o.bench_frames == 0,
                 .mods = std::move(mods),
                 .open_folder = [](const fs::path& folder) { return oa4::platform::open_folder(folder); }},
                settings) {}
@@ -635,7 +650,7 @@ public:
             }
             const auto after_convert = std::chrono::steady_clock::now();
             window.begin_ui_frame();
-            if (app_.on_title_screen()) {
+            if (app_.on_title_screen() && !app_.video_playing()) {
                 draw_version_corner();
             }
             if (overlay_) {
@@ -713,6 +728,10 @@ private:
     // Indexed canvas -> RGBA: the screen's palette, or a window's own palette inside its area with the rest of the
     // screen dimmed (widescreen Börse). False when no palette can be found.
     bool convert_frame(oa4::render::Rgba32Image& rgba) {
+        if (const oa4::formats::Palette* video = app_.video_palette()) {
+            oa4::render::to_rgba32(app_.framebuffer(), *video, rgba);
+            return true;
+        }
         const oa4::app::GameApp::PaletteLayers layers = app_.palette_layers();
         const oa4::formats::Palette* screen = find_palette(layers.screen);
         if (screen == nullptr) {
@@ -1088,6 +1107,7 @@ int run_game(const Options& given, const oa4::app::UserDirs& dirs, const std::st
         settings.extras.classic_canvas = settings.extras.classic_canvas || o.classic;
         settings.fullscreen = window.fullscreen();
         title_opts.new_game.clear();
+        title_opts.no_intro = true;
         title_opts.load_slot = 0;
         title_opts.press = 0;
         title_opts.press_window.clear();

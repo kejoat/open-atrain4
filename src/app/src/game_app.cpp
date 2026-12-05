@@ -389,8 +389,12 @@ void GameApp::set_canvas(render::Size size) {
     game_windows_.drop();
     reset_flow();
     if (!started_ || screen_ == Screen::title) {
+        const bool first = !started_;
         started_ = true;
         enter_title_screen();
+        if (first && config_.intro_videos) {
+            play_videos(VideoEvent::intro);
+        }
     } else {
         full_redraw_ = true;
     }
@@ -751,6 +755,10 @@ void GameApp::frame_inner(std::int64_t elapsed_us, bool mouse_inside) {
     if (!desk_) {
         return;
     }
+    if (video_) {
+        update_video(elapsed_us);
+        return;
+    }
     if (screen_ == Screen::title) {
         if (flow_.active()) {
             flow_.update(*desk_);
@@ -801,6 +809,11 @@ void GameApp::update_map_screen(std::int64_t elapsed_us, bool mouse_inside) {
         return_to_title_ = false;
         session_.reset();
         enter_title_screen();
+        if (pending_video_) {
+            const VideoEvent event = *pending_video_;
+            pending_video_.reset();
+            play_videos(event);
+        }
         return;
     }
     for (int i = 0; i < kPollsPerFrame && !modal_open(); ++i) {
@@ -1002,6 +1015,66 @@ void GameApp::end_game(bool won) {
     audio_->game_end();
     queue_own_text(won ? Text::game_won : Text::game_lost);
     return_to_title_ = true;
+    // The launcher plays the win / lose video after the game has ended (A4.BAT: __ /PWIN, /PLOS).
+    if (config_.videos) {
+        pending_video_ = won ? VideoEvent::game_won : VideoEvent::game_lost;
+    }
+}
+
+// --- videos -----------------------------------------------------------------------------------------------------
+
+void GameApp::play_videos(VideoEvent event) {
+    if (!res_.find_media || screen_ != Screen::title || !desk_) {
+        return;
+    }
+    const bool german = language() == Language::de;
+    std::vector<std::vector<std::filesystem::path>> lists = resolve_videos(event, german, res_.find_media);
+    if (lists.empty()) {
+        OA4_LOG_INFO("app", "no videos for this event in the data folder");
+        return;
+    }
+    OA4_LOG_INFO("app", "videos: {} list(s), {} voices", lists.size(), german ? "German" : "English");
+    desk_->hide_cursor();
+    audio_->interrupt_music(audio::music::off);
+    video_ = std::make_unique<VideoPlayer>(std::move(lists));
+}
+
+const formats::Palette* GameApp::video_palette() const noexcept {
+    return video_ ? &video_->palette() : nullptr;
+}
+
+void GameApp::update_video(std::int64_t elapsed_us) {
+    // NETMUX keys (spec "Where the original plays them"): Esc ends the list, S the video; the remake adds Space,
+    // Enter and the mouse buttons (right = Esc, left = S).
+    ui::InputRouter& in = desk_->input();
+    const bool clicked = in.left_pressed_pending();
+    bool list = false;
+    bool one = clicked;
+    for (int i = 0; i < kPollsPerFrame; ++i) {
+        const ui::PollResult r = in.poll({});
+        if (r.code == ui::event::escape) {
+            list = true;
+        } else if (r.code == ' ' || r.code == 's') {
+            one = true;
+        } else if (r.code == 0) {
+            break;
+        }
+    }
+    one = (in.take_input_flag() || one) && !list;
+    if (list) {
+        video_->skip_list(audio_.get());
+    } else if (one) {
+        video_->skip_video(audio_.get());
+    }
+    if (video_->update(elapsed_us, audio_.get())) {
+        video_->draw(canvas_);
+        return;
+    }
+    OA4_LOG_INFO("app", "videos done");
+    video_.reset();
+    audio_->restore_music();
+    desk_->hide_cursor();
+    enter_title_screen();
 }
 
 void GameApp::queue_message(int speaker, int dialog, const std::string& own_text, bool force) {

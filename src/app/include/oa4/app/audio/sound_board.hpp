@@ -183,6 +183,10 @@ public:
     void update(std::int64_t elapsed_us);
     // Message-box voice (ui.md 3 step 8) for ui::TitleFlow::voice.
     [[nodiscard]] ui::VoiceHooks voice_hooks();
+    // The sound of a MUX video on the effects channel at the effects volume (silent at 0, like the original's /C);
+    // replaces a playing clip. stop_video_sound() ends it early (skipped video).
+    void play_video_sound(const formats::PcmSound& sound);
+    void stop_video_sound();
 
     // AudioService.
     bool play_clip(std::string_view name) override;

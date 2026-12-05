@@ -27,6 +27,7 @@
 #include "oa4/app/rule_page.hpp"
 #include "oa4/app/session.hpp"
 #include "oa4/app/user_data.hpp"
+#include "oa4/app/video_player.hpp"
 #include "oa4/app/windows/game_window.hpp"
 #include "oa4/app/windows/registry.hpp"
 #include "oa4/app/windows/system_services.hpp"
@@ -75,6 +76,8 @@ struct AppResources {
     audio::AudioSink* audio_out = nullptr;      // null: no sound (tests); must outlive the GameApp
     // Palette of a .COL file and bank from the data folder (null: unknown); empty in tests.
     std::function<const formats::Palette*(const std::string& file, int bank)> palettes{};
+    // A file of the data folder by name (the CD's MUXS*.CFG lists and *.MUX videos); empty: no videos.
+    FindMediaFile find_media{};
 };
 
 struct AppConfig {
@@ -82,6 +85,10 @@ struct AppConfig {
     UserDirs dirs;
     Language edition_language = Language::de;
     bool persist_settings = true;  // write openA4.json when a setting changes
+    // The CD's videos (docs/spec/formats/mux-video.md): `videos` plays the win/lose videos after a game end,
+    // `intro_videos` the intro before the first title screen (both off in tests and headless runs).
+    bool videos = false;
+    bool intro_videos = false;
     // Installed mods (M8.10): new games use them, loads compare with them. nullptr = no mods.
     std::shared_ptr<const GameMods> mods{};
     // "Open mods folder" of the mod manager (the executable passes platform::open_folder); empty = not available.
@@ -157,6 +164,12 @@ public:
     };
     [[nodiscard]] PaletteLayers palette_layers() const;
     [[nodiscard]] bool quit_requested() const noexcept { return quit_; }
+    // A MUX video plays (title screen): the canvas shows it with video_palette().
+    [[nodiscard]] bool video_playing() const noexcept { return video_ != nullptr; }
+    // The palette of the playing video, null when none plays.
+    [[nodiscard]] const formats::Palette* video_palette() const noexcept;
+    // Plays the videos of `event` over the title screen (no-op without videos in the data); the title returns after.
+    void play_videos(VideoEvent event);
     // The title screen's System menu asked for the map editor (quit_requested() is set too; the executable starts
     // the editor in the same window).
     [[nodiscard]] bool editor_requested() const noexcept { return editor_requested_; }
@@ -239,6 +252,8 @@ private:
     void frame_inner(std::int64_t elapsed_us, bool mouse_inside);
     void show_next_message();
     void end_game(bool won);
+    // One frame of video playback: skip keys, time, picture; the title screen returns when the videos are done.
+    void update_video(std::int64_t elapsed_us);
     // Beenden > HAUPTMENUE (remake extra): ends the running game and returns to the title screen.
     void end_to_main_menu();
     // The game ran or was changed since it was started, loaded or saved.
@@ -327,6 +342,8 @@ private:
     [[nodiscard]] PaletteChoice screen_palette() const;
     std::optional<PaletteChoice> palette_override_;  // a window's own palette (Börse)
     std::deque<ui::ResolvedMessage> messages_;
+    std::unique_ptr<VideoPlayer> video_;       // videos over the title screen (intro, game end)
+    std::optional<VideoEvent> pending_video_;  // the game-end video, played once the title screen is back
 
     std::unique_ptr<GameSession> session_;
     TickPacer pacer_;
