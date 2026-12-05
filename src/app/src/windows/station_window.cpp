@@ -10,6 +10,9 @@
 // month (stat +6 x 10), freight (+0xA x 2, stations only) and the revenue rank, as counts in the grey number form.
 // EXPAND / REDUCE issue station_stage; the original closes the window when the stage check passed and then applies
 // it, so a successful command closes the window here too, a refused one keeps it open.
+//
+// Remake extra P2 (docs/design/ghost-preview.md): while the mouse rests on VERGR / VERKL the map shows the platforms the
+// stage would add (semi-transparent, red with the reason when refused) or take away (highlighted), outside the window.
 #include <algorithm>
 #include <cstdint>
 #include <exception>
@@ -18,10 +21,12 @@
 #include <string>
 #include <vector>
 
+#include "../tools/ghost.hpp"
 #include "factories.hpp"
 #include "oa4/app/windows/text_input.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/render/picking.hpp"
+#include "oa4/ui/hit.hpp"
 #include "oa4/sim/transport/construction.hpp"
 #include "oa4/sim/transport/network.hpp"
 #include "oa4/ui/desktop.hpp"
@@ -178,7 +183,7 @@ public:
                       window_, origin_.x, origin_.y);
         set_hit_offset(origin_);
         try {
-            draw_fmt(ctx, window_, origin_);
+            rect_ = draw_fmt(ctx, window_, origin_).rect;
         } catch (const std::exception& e) {
             OA4_LOG_ERROR("app", "station window: A4.FMT window {} not drawn ({})", window_, e.what());
             return Step::close;
@@ -209,6 +214,7 @@ public:
         const sim::cmd::StationStage command{.station = static_cast<std::int32_t>(target_.index),
                                              .expand = code == kExpandButton ? 1 : 0,
                                              .view_level = view_level(ctx)};
+        lift_ghost(ctx);
         const sim::cmd::Result r = ctx.issue(command);
         OA4_LOG_INFO("app", "station window: {} -> {} (amount {})", sim::cmd::to_string(command),
                      sim::cmd::reason_name(r.reason), r.amount);
@@ -240,7 +246,72 @@ public:
         return Step::keep;
     }
 
+    void on_poll(WindowContext& ctx) override {
+        if (window_ != kLargeStation || !ctx.ghost_preview()) {
+            return;
+        }
+        const std::uint16_t button = stage_button_under_mouse(ctx);
+        if (button == ghost_button_) {
+            return;
+        }
+        lift_ghost(ctx);
+        ghost_button_ = button;
+        if (button == 0) {
+            return;
+        }
+        const sim::cmd::StationStage command{.station = static_cast<std::int32_t>(target_.index),
+                                             .expand = button == kExpandButton ? 1 : 0,
+                                             .view_level = view_level(ctx)};
+        const render::Rect clip = map_view_rect(ctx);
+        // The reason box goes below the window (above it when the window sits low).
+        const render::Point anchor = origin_.y == kTopY ? render::Point{rect_.x - 16, rect_.y + rect_.h}
+                                                        : render::Point{rect_.x - 16, rect_.y - 160};
+        std::optional<tools::GhostPlan> plan = tools::plan_ghost(ctx, command, button == kReduceButton, {}, anchor, clip);
+        if (plan) {
+            plan->exclude = rect_;
+        }
+        ghost_.set(std::move(plan));
+        ghost_.paint_picture(ctx);
+        ghost_.paint_box(ctx);
+    }
+
+    void close(WindowContext& ctx) override {
+        lift_ghost(ctx);
+        GameWindow::close(ctx);
+    }
+
 private:
+    void lift_ghost(WindowContext& ctx) {
+        ghost_.lift_box(ctx);
+        ghost_.lift_picture(ctx);
+        ghost_.set(std::nullopt);
+        ghost_button_ = 0;
+    }
+
+    // VERKL / VERGR when the mouse is on one of them, else 0.
+    [[nodiscard]] std::uint16_t stage_button_under_mouse(WindowContext& ctx) const {
+        std::vector<const ui::HitTable*> tables;
+        for (const ui::HitTable& t : hit_tables()) {
+            tables.push_back(&t);
+        }
+        const std::optional<ui::HitResult> hit =
+            ui::hit_test(tables, ctx.desktop().input().position(), hit_offset());
+        if (hit && (hit->id == kReduceButton || hit->id == kExpandButton)) {
+            return static_cast<std::uint16_t>(hit->id);
+        }
+        return 0;
+    }
+
+    // The map view in canvas pixels (the whole view also when magnified).
+    static render::Rect map_view_rect(WindowContext& ctx) {
+        const render::Magnifier m = ctx.map_magnifier();
+        if (m.scale() > 1) {
+            return m.view;
+        }
+        const std::optional<render::MapViewport> view = ctx.map_viewport();
+        return view ? view->redraw : render::Rect{};
+    }
+
     static std::int32_t view_level(WindowContext& ctx) {
         const std::optional<render::MapViewport> view = ctx.map_viewport();
         return view ? view->deepest_level : 15;
@@ -292,6 +363,9 @@ private:
     std::uint32_t window_ = kSmallStation;
     render::Point origin_{};
     std::optional<std::string> pending_name_;
+    render::Rect rect_{};  // the window on the canvas
+    tools::GhostOverlay ghost_;
+    std::uint16_t ghost_button_ = 0;  // the stage button whose ghost is shown (0 = none)
 };
 
 }  // namespace

@@ -1,0 +1,598 @@
+// Remake extra P2: ghost preview and removal highlight (docs/design/ghost-preview.md) on synthetic data. The context
+// previews commands like the game (cmd::preview on a copy, the map of the copy through app::network_map_data and
+// app::render_preview) with a test painter that colours every cell's diamond by its layers, and a test palette. Checked:
+// the palette mixes, the ghost styles and their exact restore, the cells a command changes, the station tool's valid /
+// refused / removal ghosts with the reason box, a rail drag (a track extension), the station window's VERGR / VERKL
+// stage preview, and that with the option off the tool screens are pixel-identical to a context without the extra.
+#include <algorithm>
+#include <catch2/catch_test_macros.hpp>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "../../../src/app/src/tools/ghost.hpp"
+#include "../../../src/app/src/tools/tool_session.hpp"
+#include "../../sim/build_test_util.hpp"
+#include "../../ui/ui_test_support.hpp"
+#include "oa4/app/session.hpp"
+#include "oa4/app/window_memory.hpp"
+#include "oa4/app/windows/map_preview.hpp"
+#include "oa4/app/windows/registry.hpp"
+#include "oa4/app/windows/window_manager.hpp"
+#include "oa4/render/camera.hpp"
+#include "oa4/render/picking.hpp"
+#include "oa4/world/map_data.hpp"
+
+namespace {
+
+using namespace oa4;
+using namespace oa4::ui::test;
+namespace cmd = sim::cmd;
+namespace tr = sim::transport;
+using app::tools::GhostStyle;
+using app::tools::PaletteMixer;
+
+constexpr std::uint8_t kMapFill = 0x33;
+constexpr std::uint8_t kWhite = 0xBF;
+constexpr std::uint8_t kBlack = 0xBB;
+const render::Rect kView{32, 16, 448, 432};
+
+// A palette whose UI white and black are the only pure white / black entries, the rest a smooth spread.
+formats::Palette test_palette() {
+    formats::Palette p;
+    for (std::size_t i = 0; i < formats::Palette::kColors; ++i) {
+        const auto v = static_cast<int>(i);
+        p.colors[i] = {static_cast<std::uint8_t>(16 + (v * 7) % 224), static_cast<std::uint8_t>(16 + (v * 13) % 224),
+                       static_cast<std::uint8_t>(16 + (v * 29) % 224)};
+    }
+    p.colors[kWhite] = {255, 255, 255};
+    p.colors[kBlack] = {0, 0, 0};
+    return p;
+}
+
+// The test painter: every cell's flat diamond at level 3 in a colour of its cell type, track entry and MA byte.
+void paint_cells(render::Framebuffer8& fb, const world::MapData& map, const render::MapViewport& view) {
+    static const std::vector<std::uint8_t> mh(static_cast<std::size_t>(world::kMapCells), 0);
+    for (int y = 0; y < world::kMapSize; ++y) {
+        for (int x = 0; x < world::kMapSize; ++x) {
+            const render::Diamond d = render::cell_diamond(view, mh, {x, y}, 3);
+            const auto& [top, left, right, bottom] = d.corner;
+            if (right.x < view.redraw.x || left.x >= view.redraw.x + view.redraw.w || bottom.y < view.redraw.y ||
+                top.y >= view.redraw.y + view.redraw.h) {
+                continue;
+            }
+            const int v = map.cell_type(x, y) * 29 + map.track_entry(x, y) * 13 + map.ma_raw(x, y) * 7;
+            const auto colour = static_cast<std::uint8_t>(0x40 + v % 0x70);
+            for (std::int32_t py = top.y; py <= bottom.y; ++py) {
+                for (std::int32_t px = left.x; px <= right.x; ++px) {
+                    if (view.redraw.contains({px, py}) && render::diamond_contains(d, {px, py})) {
+                        fb.put({px, py}, colour);
+                    }
+                }
+            }
+        }
+    }
+}
+
+std::vector<formats::FmtRecord> station_tool_window(const std::string& title) {
+    std::vector<formats::FmtRecord> r{rec('C', {6, 214, 99, 20}, "EINRICHTEN"), rec('C', {6, 234, 99, 20}, "ENTFERNEN"),
+                                      rec('D', {6, 254, 99, 20}, ""), rec('D', {6, 9, 99, 20}, title)};
+    for (int i = 0; i < 8; ++i) {
+        r.push_back(rec('I', {i % 2 == 0 ? 6 : 56, 32 + 43 * (i / 2) + (i >= 4 ? 1 : 0), 49, 42, 545 + i, 0, 0}));
+    }
+    return r;
+}
+
+formats::A4Fmt ghost_fmt() {
+    return make_fmt(
+        100, {win(30, 112, 372,
+                  {rec('C', {6, 302, 99, 20}, "VERLEGEN"), rec('C', {6, 322, 99, 20}, "ENTFERNEN"),
+                   rec('D', {6, 342, 99, 20}, ""), rec('D', {6, 9, 99, 20}, "GLEIS"),
+                   rec('I', {6, 32, 99, 48, 532, 112, 4})}),
+              win(33, 112, 284, station_tool_window("BAHNHOF")),
+              win(86, 256, 160,
+                  {rec('D', {9, 11, 80, 20}, "BAHNHOF"), rec('C', {88, 11, 159, 20}), rec('D', {9, 104, 64, 20}, "BAHNHOF"),
+                   rec('C', {72, 104, 88, 20}, "VERKL"), rec('C', {160, 104, 88, 20}, "VERGR"),
+                   rec('D', {9, 128, 64, 20}, " KOST"), rec('d', {72, 128, 88, 20}), rec('d', {159, 128, 88, 20}),
+                   rec('0', {10, 37}, "PASSAGIERE/MONAT:"), rec('0', {10, 56}, "FRACHT/MONAT"),
+                   rec('0', {10, 75}, "UMSATZRANG / MONAT")})});
+}
+
+// A context like the game's for the map tools, without the extra (what the other tool tests use).
+class PlainContext : public app::WindowContext {
+public:
+    PlainContext()
+        : l16(make_font(16, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "0123456789,-")),
+          f8(make_font(8, "")),
+          fmt(ghost_fmt()),
+          fb({640, 480}, kMapFill) {
+        app::reset_window_memory();  // tool modes and variants of earlier tests
+        ui::UiResources res{.fmt = &fmt, .fonts = {&l16, &l16, &f8, &f8}};
+        desk = std::make_unique<ui::Desktop>(fb, res, test_cursor());
+        desk->hide_cursor();
+        world.state.cash = 100'000'000;
+    }
+
+    ui::Desktop& desktop() override { return *desk; }
+    app::GameSession* session() override { return nullptr; }
+    [[nodiscard]] app::Language language() const override { return app::Language::de; }
+    [[nodiscard]] int satellite_stage() const override { return 3; }
+    cmd::Result issue(const cmd::Command& c) override {
+        issued.push_back(c);
+        return cmd::apply(c, target());
+    }
+    cmd::Result check(const cmd::Command& c) override { return cmd::validate(c, target()); }
+    void message(int speaker, int dialog) override {
+        messages.push_back(std::to_string(speaker) + "/" + std::to_string(dialog));
+    }
+    void own_message(const std::string& text) override { messages.push_back(text); }
+    bool open_window(std::string_view name) override {
+        const app::WindowEntry* e = app::find_window(name);
+        return e != nullptr && manager.open(*this, *e);
+    }
+    void open_legacy(app::LegacyWindow /*w*/) override {}
+    void redraw_map() override {}
+    void view_bounds_changed() override {}
+    void play_sound(std::string_view /*clip*/) override {}
+    void set_palette(std::optional<app::PaletteChoice> /*palette*/) override {}
+    std::optional<render::MapViewport> map_viewport() override {
+        return render::make_viewport(render::Camera{.cell_x = 30, .cell_y = 20}, kView);
+    }
+    render::Magnifier map_magnifier() override { return {kView, 1}; }
+    void paint_map(render::Rect /*clip*/) override {}
+    const tr::Network* network() override { return &world.net; }
+
+    cmd::Target target() {
+        return {
+            .state = &world.state, .rules = &world.rules, .net = &world.net, .city = &world.c, .controls = &controls};
+    }
+    void run() {
+        for (int i = 0; i < 3; ++i) {
+            manager.update(*this);
+        }
+    }
+    void move(render::Point p) {
+        desk->input().mouse_move(p);
+        run();
+    }
+    void press(render::Point p) {
+        desk->input().mouse_move(p);
+        desk->input().mouse_button(ui::Button::left, true);
+        run();
+    }
+    void release() {
+        desk->input().mouse_button(ui::Button::left, false);
+        run();
+    }
+    void click(render::Point p, ui::Button b = ui::Button::left) {
+        desk->input().mouse_move(p);
+        desk->input().mouse_button(b, true);
+        run();
+        desk->input().mouse_button(b, false);
+        run();
+    }
+    bool open(std::string_view name) {
+        const app::WindowEntry* e = app::find_window(name);
+        REQUIRE(e != nullptr);
+        return manager.open(*this, *e);
+    }
+    bool map_click(render::Point p) {
+        desk->input().mouse_move(p);
+        const app::WindowEntry* e = app::find_window(app::Trigger::map_click, 0xA0);
+        REQUIRE(e != nullptr);
+        return manager.open(*this, *e);
+    }
+    [[nodiscard]] std::vector<std::uint8_t> pixels() const {
+        return {fb.pixels().begin(), fb.pixels().end()};
+    }
+    // The part of the map view right of the tool windows (x 128..479), row by row.
+    [[nodiscard]] std::vector<std::uint8_t> map_area() const {
+        std::vector<std::uint8_t> out;
+        for (std::int32_t y = kView.y; y < kView.y + kView.h; ++y) {
+            for (std::int32_t x = 128; x < kView.x + kView.w; ++x) {
+                out.push_back(fb.at({x, y}));
+            }
+        }
+        return out;
+    }
+
+    formats::BitmapFont l16;
+    formats::BitmapFont f8;
+    formats::A4Fmt fmt;
+    render::Framebuffer8 fb;
+    std::unique_ptr<ui::Desktop> desk;
+    sim::test::BuildWorld world;
+    cmd::Controls controls;
+    app::WindowManager manager;
+    std::vector<cmd::Command> issued;
+    std::vector<std::string> messages;
+};
+
+// The same with the ghost preview (on unless `ghost` is cleared).
+class GhostContext final : public PlainContext {
+public:
+    bool ghost_preview() override { return ghost; }
+    const formats::Palette* screen_palette() override { return with_palette ? &palette : nullptr; }
+    std::optional<app::MapPreview> preview_map(const cmd::Command& c, bool free, render::Rect clip) override {
+        ++previews;
+        app::MapPreview p;
+        std::optional<world::MapData> after;
+        p.result = cmd::preview(c, target(), free, [&](const cmd::Target& t) {
+            after = app::network_map_data(*t.net, av, "test");
+        });
+        if (after) {
+            const world::MapData before = app::network_map_data(world.net, av, "test");
+            app::render_preview(p, before, *after, *map_viewport(), map_magnifier(), clip, paint_cells);
+        }
+        (free ? last_free : last) = p;
+        return p;
+    }
+
+    bool ghost = true;
+    bool with_palette = true;
+    formats::Palette palette = test_palette();
+    std::vector<std::uint8_t> av = std::vector<std::uint8_t>(7168, 0);
+    int previews = 0;
+    app::MapPreview last;       // the last preview of the command itself
+    app::MapPreview last_free;  // ... and of its free run (refusals)
+};
+
+render::Point cell_point(tr::Cell cell) {
+    static const std::vector<std::uint8_t> mh(static_cast<std::size_t>(world::kMapCells), 0);
+    const render::MapViewport view = render::make_viewport(render::Camera{.cell_x = 30, .cell_y = 20}, kView);
+    const render::Diamond d = render::cell_diamond(view, mh, {cell.x, cell.y}, 3);
+    return {d.corner[0].x, (d.corner[0].y + d.corner[3].y) / 2};
+}
+
+const render::Point kOffMap{16 + 6 + 50, 16 + 9 + 10};  // the tool window's title box: no button, no map
+const render::Point kStationBuild{16 + 6 + 50, 16 + 214 + 10};
+const render::Point kStationRemove{16 + 6 + 50, 16 + 234 + 10};
+render::Point station_icon(int t) {
+    return {16 + (t % 2 == 0 ? 6 : 56) + 24, 16 + 32 + 43 * (t / 2) + 20};
+}
+const tr::Cell kSite{40, 44};
+void lay_station_track(sim::test::BuildWorld& w, tr::Cell cursor) {
+    w.lay(w.step(cursor, 7), 5, 5, 0x41);
+}
+
+void open_station_tool(PlainContext& ctx, int type) {
+    REQUIRE(ctx.open("tool_station"));
+    ctx.click(kStationBuild);
+    ctx.click(station_icon(type));
+}
+
+// How the ghost pixels of `p` must look on the uniform map fill in `style` (outline pixels, which `outline` marks as
+// changed in the run without the extra, are skipped). Returns the number of pixels checked.
+int check_ghost(const PlainContext& ctx, const std::vector<std::uint8_t>& outline, const app::MapPreview& p,
+                GhostStyle style, const formats::Palette& palette) {
+    PaletteMixer mix(palette);
+    int n = 0;
+    for (std::int32_t y = 0; y < p.area.h; ++y) {
+        for (std::int32_t x = 0; x < p.area.w; ++x) {
+            const render::Point c{p.area.x + x, p.area.y + y};
+            const auto i = static_cast<std::size_t>(c.y) * 640 + static_cast<std::size_t>(c.x);
+            const std::uint8_t a = p.after.at({x, y});
+            const std::uint8_t b = p.before.at({x, y});
+            if (a == b || outline[i] != kMapFill || ctx.fb.at(c) == kWhite || ctx.fb.at(c) == kBlack) {
+                continue;  // unchanged, the outline or the reason box
+            }
+            std::uint8_t want = kMapFill;
+            switch (style) {
+                case GhostStyle::place:
+                    want = mix.half(a, kMapFill);
+                    break;
+                case GhostStyle::place_refused:
+                    want = mix.half(mix.red(a), kMapFill);
+                    break;
+                case GhostStyle::remove:
+                    want = mix.half(mix.amber(kMapFill), a);
+                    break;
+                case GhostStyle::remove_refused:
+                    want = mix.red(kMapFill);
+                    break;
+            }
+            CHECK(ctx.fb.at(c) == want);
+            ++n;
+        }
+    }
+    return n;
+}
+
+// Empty when the two pictures are equal, else the number of differing pixels and the first one (for the report).
+std::string diff(const std::vector<std::uint8_t>& a, const std::vector<std::uint8_t>& b) {
+    if (a.size() != b.size()) {
+        return "sizes differ";
+    }
+    std::string first;
+    int n = 0;
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        if (a[i] != b[i]) {
+            if (n++ == 0) {
+                first = "(" + std::to_string(i % 640) + ", " + std::to_string(i / 640) + ") " + std::to_string(a[i]) +
+                        " -> " + std::to_string(b[i]);
+            }
+        }
+    }
+    return n == 0 ? std::string{} : std::to_string(n) + " pixels, first " + first;
+}
+
+int count(const PlainContext& ctx, std::uint8_t v) {
+    int n = 0;
+    for (const std::uint8_t px : ctx.fb.pixels()) {
+        n += px == v ? 1 : 0;
+    }
+    return n;
+}
+
+}  // namespace
+
+TEST_CASE("ghost preview: palette mixes are the nearest entries, cached and symmetric", "[app][tools][ghost]") {
+    formats::Palette p;  // black except three entries
+    p.colors[1] = {200, 0, 0};
+    p.colors[2] = {0, 0, 200};
+    p.colors[3] = {100, 0, 100};
+    p.colors[4] = {240, 40, 40};
+    PaletteMixer mix(p);
+    CHECK(mix.half(1, 2) == 3);
+    CHECK(mix.half(2, 1) == 3);
+    CHECK(mix.half(3, 3) == 3);
+    CHECK(mix.half(0, 0) == 0);
+    CHECK(mix.red(1) == 1);  // red stays red
+    CHECK(mix.red(2) == 3);  // blue turns purple
+    CHECK(mix.red(4) == 4);
+}
+
+TEST_CASE("ghost preview: styles draw only the changed pixels and restore exactly", "[app][tools][ghost]") {
+    render::Framebuffer8 fb({16, 8}, kMapFill);
+    app::MapPreview p;
+    p.area = {4, 2, 4, 2};
+    p.before.resize({4, 2}, 0x50);
+    p.after.resize({4, 2}, 0x50);
+    p.after.put({1, 0}, 0x60);
+    p.after.put({2, 1}, 0x61);
+    const formats::Palette pal = test_palette();
+    PaletteMixer mix(pal);
+    const std::vector<std::uint8_t> clean(fb.pixels().begin(), fb.pixels().end());
+    for (const GhostStyle style :
+         {GhostStyle::place, GhostStyle::place_refused, GhostStyle::remove, GhostStyle::remove_refused}) {
+        app::tools::SavedPixels saved;
+        app::tools::draw_ghost(fb, p, style, &mix, {0, 0, 16, 8}, {}, saved);
+        CHECK(saved.size() <= 2);
+        CHECK(fb.at({4, 2}) == kMapFill);  // unchanged pixel of the area
+        saved.restore(fb);
+        CHECK(std::vector<std::uint8_t>(fb.pixels().begin(), fb.pixels().end()) == clean);
+    }
+    // Without a palette: a checkerboard dither of the new pixel and the map ((x + y) even: the new pixel).
+    p.after.put({0, 0}, 0x62);  // canvas (4, 2): even
+    app::tools::SavedPixels saved;
+    app::tools::draw_ghost(fb, p, GhostStyle::place, nullptr, {0, 0, 16, 8}, {}, saved);
+    CHECK(fb.at({4, 2}) == 0x62);
+    CHECK(fb.at({5, 2}) == kMapFill);  // odd: the map stays
+    app::tools::draw_ghost(fb, p, GhostStyle::place_refused, nullptr, {0, 0, 16, 8}, {}, saved);
+    CHECK(fb.at({5, 2}) == app::tools::kGhostRefusedInk);
+    saved.restore(fb);
+    CHECK(std::vector<std::uint8_t>(fb.pixels().begin(), fb.pixels().end()) == clean);
+    // The excluded rectangle and pixels outside the clip are left alone.
+    app::tools::draw_ghost(fb, p, GhostStyle::place, nullptr, {0, 0, 16, 8}, {4, 2, 4, 2}, saved);
+    CHECK(saved.empty());
+    app::tools::draw_ghost(fb, p, GhostStyle::place, nullptr, {0, 0, 4, 8}, {}, saved);
+    CHECK(saved.empty());
+}
+
+TEST_CASE("ghost preview: changed cells and the before / after pictures of a command", "[app][tools][ghost]") {
+    sim::test::BuildWorld w;
+    lay_station_track(w, kSite);
+    const std::vector<std::uint8_t> av(7168, 0);
+    const world::MapData before = app::network_map_data(w.net, av, "test");
+    CHECK(app::changed_cells(before, before).empty());
+    cmd::Controls controls;
+    const cmd::Target t{.state = &w.state, .rules = &w.rules, .net = &w.net, .city = &w.c, .controls = &controls};
+    std::optional<world::MapData> after;
+    const cmd::Result r = cmd::preview(cmd::StationTool{.bus = 0, .type = 1, .remove = 0, .x = 40, .ys = 38,
+                                                        .view_level = 15},
+                                       t, false, [&](const cmd::Target& copy) {
+                                           after = app::network_map_data(*copy.net, av, "test");
+                                       });
+    REQUIRE(r.ok());
+    REQUIRE(after.has_value());
+    CHECK_FALSE(w.net.stations.active(0));  // the real network is untouched
+    const std::vector<render::Point> cells = app::changed_cells(before, *after);
+    CHECK(!cells.empty());
+    app::MapPreview p;
+    const render::MapViewport view = render::make_viewport(render::Camera{.cell_x = 30, .cell_y = 20}, kView);
+    app::render_preview(p, before, *after, view, {kView, 1}, kView, paint_cells);
+    REQUIRE(p.has_picture());
+    CHECK(p.area.y == kView.y);
+    CHECK(p.area.h == kView.h);
+    CHECK(p.area.w < kView.w);  // only the columns of the changed cells
+    int differ = 0;
+    for (std::int32_t y = 0; y < p.area.h; ++y) {
+        for (std::int32_t x = 0; x < p.area.w; ++x) {
+            differ += p.before.at({x, y}) != p.after.at({x, y}) ? 1 : 0;
+        }
+    }
+    CHECK(differ > 0);
+    // A clip that leaves out the changed columns gives no picture.
+    app::MapPreview none;
+    app::render_preview(none, before, *after, view, {kView, 1}, {kView.x, kView.y, 8, 8}, paint_cells);
+    CHECK_FALSE(none.has_picture());
+}
+
+TEST_CASE("ghost preview: the station tool shows the station semi-transparent, refusals red with the reason",
+          "[app][tools][ghost]") {
+    // The run without the extra: only the original's outline.
+    PlainContext plain;
+    lay_station_track(plain.world, kSite);
+    open_station_tool(plain, 1);
+    plain.move(cell_point(kSite));
+    const std::vector<std::uint8_t> outline = plain.pixels();
+
+    GhostContext ctx;
+    lay_station_track(ctx.world, kSite);
+    open_station_tool(ctx, 1);
+    ctx.move(kOffMap);
+    const std::vector<std::uint8_t> clean = ctx.map_area();  // the price field keeps its last value (original)
+    ctx.move(cell_point(kSite));
+    REQUIRE(ctx.last.result.ok());
+    REQUIRE(ctx.last.has_picture());
+    CHECK(check_ghost(ctx, outline, ctx.last, GhostStyle::place, ctx.palette) > 50);
+    CHECK(count(ctx, kWhite) == count(plain, kWhite));  // no reason box for a valid site
+    CHECK(ctx.issued.empty());                          // a preview issues nothing
+    // Off the map: everything restored.
+    ctx.move(kOffMap);
+    CHECK(diff(clean, ctx.map_area()) == std::string{});
+
+    // The cash refuses the click: the station in red (from the free run) and the reason box.
+    ctx.world.state.cash = 10;
+    ctx.move(cell_point(kSite));
+    REQUIRE_FALSE(ctx.last.result.ok());
+    REQUIRE(ctx.last_free.has_picture());
+    CHECK(check_ghost(ctx, outline, ctx.last_free, GhostStyle::place_refused, ctx.palette) > 50);
+    CHECK(count(ctx, kWhite) > count(plain, kWhite) + 200);  // the white box with its text
+    ctx.move(kOffMap);
+    CHECK(diff(clean, ctx.map_area()) == std::string{});
+
+    // Bare ground: refused even without the cash test, so the five footprint cells are tinted red.
+    ctx.world.state.cash = 100'000'000;
+    ctx.move(cell_point({38, 60}));
+    REQUIRE_FALSE(ctx.last.result.ok());
+    CHECK_FALSE(ctx.last_free.result.ok());
+    PaletteMixer mix(ctx.palette);
+    const render::Point centre = cell_point({38, 60});
+    CHECK(ctx.fb.at({centre.x, centre.y + 1}) == mix.red(kMapFill));
+    CHECK(count(ctx, kWhite) > count(plain, kWhite) + 200);
+    ctx.move(kOffMap);
+    CHECK(diff(clean, ctx.map_area()) == std::string{});
+}
+
+TEST_CASE("ghost preview: in remove mode the station under the cursor is highlighted", "[app][tools][ghost]") {
+    PlainContext plain;
+    lay_station_track(plain.world, kSite);
+    REQUIRE(cmd::apply(cmd::StationTool{.bus = 0, .type = 1, .remove = 0, .x = 40, .ys = 38, .view_level = 15},
+                       plain.target())
+                .ok());
+    open_station_tool(plain, 1);
+    plain.click(kStationRemove);
+    plain.move(cell_point(kSite));
+    const std::vector<std::uint8_t> outline = plain.pixels();
+
+    GhostContext ctx;
+    lay_station_track(ctx.world, kSite);
+    REQUIRE(cmd::apply(cmd::StationTool{.bus = 0, .type = 1, .remove = 0, .x = 40, .ys = 38, .view_level = 15},
+                       ctx.target())
+                .ok());
+    open_station_tool(ctx, 1);
+    ctx.click(kStationRemove);
+    ctx.move(cell_point(kSite));
+    REQUIRE(ctx.last.result.ok());
+    REQUIRE(ctx.last.has_picture());
+    CHECK(check_ghost(ctx, outline, ctx.last, GhostStyle::remove, ctx.palette) > 50);
+    CHECK(ctx.world.net.stations.active(0));  // still there
+    ctx.click(kStationBuild);
+}
+
+TEST_CASE("ghost preview: a rail drag shows the track it would add", "[app][tools][ghost]") {
+    GhostContext ctx;
+    REQUIRE(ctx.open("tool_rail"));
+    const std::vector<std::uint8_t> clean = ctx.map_area();
+    const tr::Cell a{40, 50};
+    const tr::Cell b = ctx.world.step(a, 3, 4);
+    ctx.press(cell_point(a));
+    ctx.move(cell_point(b));
+    REQUIRE(ctx.last.result.ok());
+    REQUIRE(ctx.last.has_picture());
+    int ghost = 0;
+    for (std::int32_t y = 0; y < ctx.last.area.h; ++y) {
+        for (std::int32_t x = 0; x < ctx.last.area.w; ++x) {
+            const render::Point c{ctx.last.area.x + x, ctx.last.area.y + y};
+            ghost += ctx.last.before.at({x, y}) != ctx.last.after.at({x, y}) && ctx.fb.at(c) != kMapFill ? 1 : 0;
+        }
+    }
+    CHECK(ghost > 50);
+    CHECK(ctx.issued.empty());
+    ctx.click(cell_point(b), ui::Button::right);  // Esc: the tool closes and takes the ghost with it
+    CHECK(ctx.manager.empty());
+    CHECK(diff(clean, ctx.map_area()) == std::string{});
+}
+
+TEST_CASE("ghost preview: VERGR / VERKL of the station window preview what the stage adds or takes away",
+          "[app][windows][ghost]") {
+    GhostContext ctx;
+    lay_station_track(ctx.world, kSite);
+    REQUIRE(cmd::apply(cmd::StationTool{.bus = 0, .type = 5, .remove = 0, .x = 40, .ys = 38, .view_level = 15},
+                       ctx.target())
+                .ok());
+    const render::Point p = cell_point(kSite);
+    REQUIRE(ctx.map_click(p));
+    REQUIRE(ctx.manager.names() == std::vector<std::string_view>{"station_window"});
+    const std::int32_t y0 = p.y < 198 ? 198 : 16;
+    const render::Rect window{128, y0, 256, 160};
+    ctx.move({128 + 20, y0 + 50});  // inside the window, on no button
+    const std::vector<std::uint8_t> open = ctx.pixels();
+    CHECK(ctx.previews == 0);
+
+    // VERGR: the platforms of the next stage, outside the window only.
+    ctx.move({128 + 160 + 40, y0 + 104 + 10});
+    REQUIRE(ctx.previews >= 1);
+    REQUIRE(ctx.last.result.ok());
+    REQUIRE(ctx.last.has_picture());
+    int ghost = 0;
+    for (std::int32_t y = 0; y < 480; ++y) {
+        for (std::int32_t x = 0; x < 640; ++x) {
+            const auto i = static_cast<std::size_t>(y) * 640 + static_cast<std::size_t>(x);
+            if (ctx.fb.pixels()[i] != open[i]) {
+                CHECK_FALSE(window.contains({x, y}));
+                ++ghost;
+            }
+        }
+    }
+    CHECK(ghost > 20);
+    CHECK(ctx.issued.empty());
+    // Off the button: restored exactly.
+    ctx.move({128 + 20, y0 + 50});
+    CHECK(diff(open, ctx.pixels()) == std::string{});
+
+    // VERKL at the first stage is refused: no picture, the reason box beside the window.
+    ctx.move({128 + 72 + 40, y0 + 104 + 10});
+    REQUIRE_FALSE(ctx.last.result.ok());
+    CHECK(count(ctx, kWhite) > 200 + static_cast<int>(std::count(open.begin(), open.end(), kWhite)));
+    ctx.move({128 + 20, y0 + 50});
+    CHECK(diff(open, ctx.pixels()) == std::string{});
+
+    // A click on VERGR still runs the stage and closes the window.
+    ctx.click({128 + 160 + 40, y0 + 104 + 10});
+    CHECK(ctx.manager.empty());
+    CHECK(ctx.world.net.stations.byte(0, tr::kStationTrack) == 0x75);
+}
+
+TEST_CASE("ghost preview: with the option off the tool screens are pixel-identical to the original's",
+          "[app][tools][ghost][vanilla]") {
+    PlainContext plain;
+    GhostContext off;
+    off.ghost = false;
+    for (PlainContext* c : {static_cast<PlainContext*>(&plain), static_cast<PlainContext*>(&off)}) {
+        lay_station_track(c->world, kSite);
+        c->world.state.cash = 10;
+    }
+    const auto steps = [](PlainContext& c) {
+        std::vector<std::vector<std::uint8_t>> shots;
+        open_station_tool(c, 1);
+        shots.push_back(c.pixels());
+        c.move(cell_point(kSite));  // valid position, refused by the cash at the click
+        shots.push_back(c.pixels());
+        c.move(cell_point({38, 60}));  // refused position
+        shots.push_back(c.pixels());
+        c.click(kStationRemove);
+        c.move(cell_point(kSite));
+        shots.push_back(c.pixels());
+        c.click(kStationBuild);
+        c.click(cell_point({38, 60}), ui::Button::right);
+        REQUIRE(c.open("tool_rail"));
+        c.press(cell_point({40, 50}));
+        c.move(cell_point({44, 50}));
+        shots.push_back(c.pixels());
+        return shots;
+    };
+    CHECK(steps(plain) == steps(off));
+    CHECK(off.previews == 0);
+}

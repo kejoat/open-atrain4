@@ -258,6 +258,24 @@ public:
     [[nodiscard]] const world::GameTables* game_tables() const override { return app_.res_.tables; }
     [[nodiscard]] std::filesystem::path export_dir() const override { return app_.config_.dirs.root / "export"; }
 
+    bool ghost_preview() override { return app_.settings_.extras.ghost_preview; }
+    std::optional<MapPreview> preview_map(const sim::cmd::Command& command, bool free, render::Rect clip) override {
+        if (!app_.session_ || app_.res_.painter == nullptr || app_.screen_ != Screen::map) {
+            return std::nullopt;
+        }
+        GameSession::MapAfter r = app_.session_->preview_map(command, free);
+        MapPreview p;
+        p.result = r.result;
+        if (r.after) {
+            const world::MapData before = app_.session_->map_data();
+            MapPainter* painter = app_.res_.painter;
+            render_preview(p, before, *r.after, app_.map_viewport(), app_.magnifier(), clip,
+                           [painter](render::Framebuffer8& fb, const world::MapData& map,
+                                     const render::MapViewport& view) { painter->draw(fb, map, view); });
+        }
+        return p;
+    }
+
     void draw_map_preview(render::Rect rect, render::Point camera, render::Point shift) override {
         if (app_.res_.painter == nullptr || !app_.session_) {
             return;

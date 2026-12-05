@@ -716,30 +716,52 @@ sim::Events GameSession::take_events() {
     return out;
 }
 
-world::MapData GameSession::map_data() const {
+world::MapData network_map_data(const tr::Network& net, std::vector<std::uint8_t> av, const std::string& origin) {
     world::MapFiles f;
-    if (net_) {
-        f.mb = net_->map.mb;
-        f.mr = u16_le(net_->map.mr);
-        f.mh = net_->map.mh;
-        f.ma = net_->map.ma;
-        f.db = net_->map.db;
-        f.dr = net_->map.dr;
-        f.dc = u16_le(net_->map.dc);
-        f.at = net_->at_bytes();
-        if (net_->map.extended()) {
-            f.mx = net_->map.mx;  // DB above holds the rows >= 512 too
-        }
-    } else {
-        f.mb = set_.file(SaveFile::mb);
-        f.mr = set_.file(SaveFile::mr);
-        f.mh = set_.file(SaveFile::mh);
-        f.ma = set_.file(SaveFile::ma);
-        f.db = set_.file(SaveFile::db);
-        f.dr = set_.file(SaveFile::dr);
-        f.dc = set_.file(SaveFile::dc);
-        f.at = set_.file(SaveFile::at);
+    f.mb = net.map.mb;
+    f.mr = u16_le(net.map.mr);
+    f.mh = net.map.mh;
+    f.ma = net.map.ma;
+    f.db = net.map.db;
+    f.dr = net.map.dr;
+    f.dc = u16_le(net.map.dc);
+    f.at = net.at_bytes();
+    if (net.map.extended()) {
+        f.mx = net.map.mx;  // DB above holds the rows >= 512 too
     }
+    f.av = std::move(av);
+    return world::MapData::from_files(std::move(f), origin);
+}
+
+GameSession::MapAfter GameSession::preview_map(const sim::cmd::Command& command, bool free) {
+    MapAfter out;
+    out.result = sim_->preview(command, free, [&](const sim::cmd::Target& after) {
+        if (after.net == nullptr) {
+            return;
+        }
+        try {
+            out.after = network_map_data(*after.net, set_.file(SaveFile::av), name_);
+        } catch (const std::exception& e) {
+            OA4_LOG_ERROR("app", "preview of {}: map of the copy not readable ({})", sim::cmd::to_string(command),
+                          e.what());
+        }
+    });
+    return out;
+}
+
+world::MapData GameSession::map_data() const {
+    if (net_) {
+        return network_map_data(*net_, set_.file(SaveFile::av), name_);
+    }
+    world::MapFiles f;
+    f.mb = set_.file(SaveFile::mb);
+    f.mr = set_.file(SaveFile::mr);
+    f.mh = set_.file(SaveFile::mh);
+    f.ma = set_.file(SaveFile::ma);
+    f.db = set_.file(SaveFile::db);
+    f.dr = set_.file(SaveFile::dr);
+    f.dc = set_.file(SaveFile::dc);
+    f.at = set_.file(SaveFile::at);
     f.av = set_.file(SaveFile::av);
     return world::MapData::from_files(std::move(f), name_);
 }

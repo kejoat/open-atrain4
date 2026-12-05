@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "oa4/app/texts.hpp"
+#include "oa4/app/windows/map_preview.hpp"
 #include "oa4/app/windows/vehicle_texts.hpp"
 #include "oa4/formats/palette.hpp"
 #include "oa4/render/magnify.hpp"
@@ -161,6 +162,16 @@ public:
     virtual void draw_overview(render::Rect /*rect*/, int /*first_column*/) {}
     // ZU STANDORT: the main map view moves so that cell (x, y) at ground level `level` is in its middle (5388:1b0a).
     virtual void centre_map(int /*x*/, int /*y*/, int /*level*/) {}
+
+    // Remake extra P2 (docs/design/ghost-preview.md). Whether the ghost preview is on (Optionen, off in test fakes).
+    [[nodiscard]] virtual bool ghost_preview() { return false; }
+    // The command run on a copy (`free`: without the cash and material tests, the map editor's path) and, when the
+    // copy has a map, the map view's pixels before and after it inside `clip` (canvas pixels). nullopt without a game,
+    // a map view or a map painter.
+    [[nodiscard]] virtual std::optional<MapPreview> preview_map(const sim::cmd::Command& /*command*/, bool /*free*/,
+                                                                render::Rect /*clip*/) {
+        return std::nullopt;
+    }
 };
 
 enum class Step : std::uint8_t { keep, close };
