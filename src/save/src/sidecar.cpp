@@ -15,8 +15,10 @@ namespace oa4::save {
 namespace {
 constexpr std::array<std::string_view, 9> kKnownKeys{"format",     "version", "release",     "vanilla",       "options",
                                                      "rules_hash", "mods",    "remake_only", "pending_events"};
-constexpr std::array<std::string_view, 9> kModKeys{"id",       "version", "package", "api",      "remake_only",
-                                                   "settings", "storage", "rng",     "suspended"};
+constexpr std::array<std::string_view, 10> kModKeys{"id",       "version", "package", "api",       "remake_only",
+                                                    "settings", "storage", "rng",     "suspended", "errors"};
+// Highest error count read back (Limits::max_errors is 3; anything above only means "suspend at the next error").
+constexpr std::int64_t kMaxErrorCount = 1000;
 
 // Bounds for a sidecar from a foreign save (security review M8.13): each list is walked with linear searches, and
 // every pending event runs mod handlers at the next flush.
@@ -122,6 +124,9 @@ Json SidecarMod::to_json() const {
         s.set("date", Json::string(suspended_at));
         out.set("suspended", std::move(s));
     }
+    if (errors > 0) {  // absent = 0: saves without mod errors keep their M8.10 layout
+        out.set("errors", Json::number(errors));
+    }
     for (std::size_t i = 0; i < unknown.keys().size(); ++i) {
         out.set(unknown.keys()[i], unknown.items()[i]);
     }
@@ -168,6 +173,9 @@ std::optional<SidecarMod> SidecarMod::from_json(const Json& json, std::string* p
         if (m.suspended.empty()) {
             m.suspended = "suspended";
         }
+    }
+    if (const Json* v = json.find("errors"); v != nullptr && v->kind() == Json::Kind::number) {
+        m.errors = static_cast<int>(std::clamp<std::int64_t>(v->as_int(), 0, kMaxErrorCount));
     }
     for (std::size_t i = 0; i < json.keys().size(); ++i) {
         if (std::ranges::find(kModKeys, json.keys()[i]) == kModKeys.end() &&

@@ -159,3 +159,22 @@ TEST_CASE("compare_mods: missing, other version, other package, not in the save"
     CHECK(c.not_in_save == std::vector<std::string>{"e"});
     CHECK(save::compare_mods(saved, saved).empty());
 }
+
+TEST_CASE("sidecar v2: a mod's error count is kept only when there were errors (D5)", "[save][sidecar][mods]") {
+    SidecarMod clean = record("clean", "1.0.0", "sha256:cc");
+    CHECK(clean.to_json().find("errors") == nullptr);  // the M8.10 layout of saves without mod errors
+    SidecarMod flaky = record("flaky", "1.0.0", "sha256:dd");
+    flaky.errors = 2;
+    REQUIRE(flaky.to_json().find("errors") != nullptr);
+    CHECK(flaky.to_json().find("errors")->as_int() == 2);
+    CHECK(SidecarMod::from_json(flaky.to_json()) == flaky);
+
+    Json odd = flaky.to_json();
+    odd.set("errors", Json::number(-5));
+    CHECK(SidecarMod::from_json(odd)->errors == 0);
+    odd.set("errors", Json::number(1'000'000));
+    CHECK(SidecarMod::from_json(odd)->errors == 1000);
+    odd.set("errors", Json::string("2"));
+    CHECK(SidecarMod::from_json(odd)->errors == 0);
+    CHECK(SidecarMod::from_json(odd)->unknown.find("errors") == nullptr);  // a known key, not kept as unknown
+}
