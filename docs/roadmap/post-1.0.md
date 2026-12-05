@@ -7,7 +7,7 @@ Everything here waits until 1.0 is released. Vanilla stays bit- and pixel-exact;
 |---|---|---|
 | M9.15 Super Project | RE of the super projects, editor support, placement in the game | [`m9.md`](m9.md), [`../design/super-project.md`](../design/super-project.md) |
 | M9.16 Unlimited catalogue | option that lifts the 511 catalogue-stack limit (E7) | [`m9.md`](m9.md) |
-| D6 Larger art | replacement art in larger sizes, true-colour/limited-palette PNG | [`m8.md`](m8.md) |
+| D6 Larger art | replacement art in larger sizes, true-colour/limited-palette PNG. **Engine support built** (started early, owner 2026-12-05): loading, checks, map renderer, `map render --scale`; open: showing it in the game window (needs cosmetic mods in the game + a second texture) | [`m8.md`](m8.md), [`../design/hd-art.md`](../design/hd-art.md) |
 | D4 Online mod index | hosted index of mods (no hosting for now) | owner decision D4 |
 | P1 Build over others' property | see below | owner idea 2026-12-05 |
 | P2 Ghost preview and removal highlight | see below | owner idea 2026-12-05 |

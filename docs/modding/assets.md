@@ -28,7 +28,8 @@ what you made.
 ## What the files must look like
 
 The game draws with 256 colours like the original (pixel-exact in the Classic mode), so replacement art follows the
-original's size and colours. Larger or true-colour art is planned for after version 1.0.
+original's size and colours. Pictures and sprites can additionally come at 2×, 3× or 4× and in true colour:
+[Larger and true-colour art](hd-art.md).
 
 - **Pictures and sprites:** an *indexed* PNG (palette PNG), **exactly the original's size**, with **the palette the
   original is drawn with** (for most pictures and all sprites `PLT1.COL` number 3; title and menu pictures `PLTI.COL`

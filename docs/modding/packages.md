@@ -112,7 +112,8 @@ Version ranges compare MAJOR.MINOR.PATCH only: `>=1.2.0 <2.0.0` accepts `1.2.0` 
 ## What a mod's files do
 
 Mods that load are stacked over the game data in load order; the last mod wins per file. How pictures, sprites,
-palettes, fonts, sounds, texts and new maps are replaced or added: [Replacing assets](assets.md).
+palettes, fonts, sounds, texts and new maps are replaced or added: [Replacing assets](assets.md); art at 2×–4× and in
+true colour: [Larger and true-colour art](hd-art.md).
 
 ## Reasons shown for mods that do not load
 

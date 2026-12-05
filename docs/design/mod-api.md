@@ -332,6 +332,11 @@ or true-colour art); `src/mods` `vfs_layer.hpp`, `mod_setup.hpp`, `mod_texts.hpp
 game checks mod maps with the map file sizes and `world::MapData` and lists them after the original maps. A rejected
 file falls back to the next lower layer. Player rules: [`docs/modding/assets.md`](../modding/assets.md).
 
+**Built (D6 (b), post-1.0):** HD art at 2×/3×/4× below `hd/<k>x/` (pictures, sprites), indexed or 8-bit RGB/RGBA;
+true colour follows the palette effects through an anchor index (design [`hd-art.md`](hd-art.md));
+`Replacements::hd_picture`/`hd_sprite`, `render::HdCanvas`, `MapRenderer::set_hd`, `mods::check_hd_art` in
+`mod validate`, `map render --scale --mods-dir`. Player rules: [`docs/modding/hd-art.md`](../modding/hd-art.md).
+
 Rules: rule patches are merged in load order; two mods setting the same key is a **conflict warning** in the browser
 (the later mod wins). The final `RuleSet` is serialized canonically and hashed (SHA-256) = **effective rules hash**;
 with no options and no mods it must equal the vanilla hash (test). Mods may not switch rule options (player choice);
