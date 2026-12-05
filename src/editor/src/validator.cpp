@@ -652,7 +652,7 @@ void check_scenario(const Document& doc, Collector& c) {
     }
     for (std::size_t w = 0; w < 2; ++w) {
         const std::size_t off = kAvZoom + 2 * w;
-        const unsigned zoom = av.raw[off] | (av.raw[off + 1] << 8U);
+        const unsigned zoom = static_cast<unsigned>(av.raw[off]) | (static_cast<unsigned>(av.raw[off + 1]) << 8U);
         if (zoom < 1 || zoom > 2) {
             c.add("F-AV-ZOOM", -1, -1, std::format("zoom of map window {} is {} (1 or 2)", w, zoom));
         }
