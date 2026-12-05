@@ -161,7 +161,7 @@ Headless uses SDL's software renderer, so its present is far slower than a GPU's
 and without parallel builds. Reference (release, 2026-12-05, 960x540 canvas at zoom 4, speed 40): about 6 ms per
 frame in total, of which map 2 ms, present 4 ms (software), simulation and UI below 0.2 ms.
 
-## Map editor (M9.3 shell, M9.4 terrain, M9.5 catalogue, M9.6 towers, M9.7 tracks and stations)
+## Map editor (M9.3 shell, M9.4 terrain, M9.5 catalogue, M9.6 towers, M9.7 tracks and stations, M9.8 vehicles)
 
 ```text
 openA4 --editor [folder] [--data <folder>] [--user-dir <dir>] [--headless --frames N --save-as <folder>]
@@ -188,7 +188,8 @@ graphics (terrain diamonds only, no game data), which is what the smoke test and
   `<user dir>/editor/maps/<name>/`; the original folder is never written. Autosave every 3 minutes into
   `<user dir>/editor/autosave/`.
 - **Tools**: Select (inspector), Terrain (H, M9.4), Ground and Building (G, B, M9.5), Rail, Road, Stations and
-  Demolish (R, W, A, D, M9.7), Towers (T, M9.6); the other tools are listed and come with M9.8 and M9.9.
+  Demolish (R, W, A, D, M9.7), Towers (T, M9.6), Vehicles and schedules (V, M9.8); the scenario tool is listed and
+  comes with M9.9 (its commands exist already).
 - **Terrain tool** (`src/editor/terrain.*`, `src/editor_ui/src/tools/terrain_tool.cpp`): raise, lower, level (to the
   height under the pointer where the stroke starts), smooth, set height and water, with a round brush (brush size
   1–9 = radius 0–8 cells) and a strength of 1–16 quarter levels. The left button uses the tool, the right button
@@ -250,8 +251,27 @@ graphics (terrain diamonds only, no game data), which is what the smoke test and
   `set_track_piece`, `set_stop_name`, `repair_junctions`. Validator rules of this package: F-STOP-DUPLICATE,
   F-STOP-STAGE, F-STOP-PIECE (with `--exe`), F-JUNCTION-DUPLICATE, F-JUNCTION-CELL, B-JUNCTION-RECORD, B-PORTAL-EDGE
   ([`modding/map-rules.md`](modding/map-rules.md)).
+- **Vehicle tool** (V, M9.8; `src/editor/vehicle.*`, `src/editor_ui/src/tools/vehicle_tool.cpp`): the game's vehicle
+  and schedule commands in free mode (`vehicle_buy`, `vehicle_sell`, `vehicle_place`, `vehicle_remove`,
+  `vehicle_reverse`, `schedule_set`, `schedule_months`, `schedule_stop`: no cost, no booking, the same rules). The
+  panel picks a slot (trains 0–29, buses 30–49; the Super Project trains 50/51 are shown read-only, E10), buys a model
+  of the slot's range (trains 1–42 with 2–5 cars, buses 43–52) and renames it (17 characters of the game font) or
+  sells it while it is off the map. On the map the left button **places** the selected vehicle with the game's
+  placement (transport.md 6.2: the cars are laid out on the cells ahead of the click, then it turns to face the
+  clicked cell and enters it; refused on slopes, switches, road junctions, a piece of the wrong kind or an occupied
+  cell) or, in the *Reverse* mode, turns the vehicle under the pointer; the **right button** takes the vehicle there
+  off the map. The click level is the working level, else the highest track level of the cell, else its ground. The
+  *Schedule* part has the SPECIAL month toggles (AT 0x23), the schedule window's stop list (the game's trial run) with
+  its buttons (pass, to, turn, start, one hour, set / set all, delete, platform +/−, station for the row; the game's
+  router rewrites the junction choices), and the raw departure nibble, PM and TURN bits of every station or stop. The
+  *Switches and junctions* part sets the vehicle's AP bit (trains: branch or not) or PB fields (buses: per pair of
+  default directions straight / +2 / −2) at each junction record (`set_junction_choice`). Every action is one undo
+  step; journal commands: the sim commands plus `set_vehicle_name` and `set_junction_choice`. Validator rules of this
+  package: F-VEHICLE-PIECE and F-VEHICLE-CHAIN (with `--exe`), B-VEHICLE-FLAGS, B-SCHEDULE-DEPARTURE; none fires on
+  the original maps or on remake saves with running vehicles.
 - **Keys**: Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) undo/redo, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+O open, Ctrl+N new;
-  tool keys S (select), H (terrain), G (ground), B (building), R (rail), W (road), A (stations), D (demolish); F2
+  tool keys S (select), H (terrain), G (ground), B (building), T (towers), R (rail), W (road), A (stations), D
+  (demolish), V (vehicles); F2
   overlays on/off, Ctrl+G cell grid, F5 half size, F6 180° view, F7 the game's mesh, F8/F9 deepest level (underground
   view), PgUp/PgDn or the mouse wheel the working level, `[` `]` brush size, arrows scroll, middle drag pans, Esc
   cancels a stroke or drag, F11 fullscreen.

@@ -199,7 +199,8 @@ every command. Not yet: DC repair on save (E7, with the writer M9.11).
   cell and level (F-STOP-PIECE, needs the EXE tables); the platform word (+0x3A/0x3B) is 0x0001, 0x0075 or 0x1D75
   (stages 1, 3, 4 of `DS:0x4872`/`DS:0x4880`) or 0 after a refused build (F-STOP-STAGE); name 16 characters of the
   game font (`set_stop_name` converts UTF-8 with the font's umlaut codes and refuses what the font cannot show);
-  schedule nibbles/PM bits only for slots that exist (AS: 32 vehicles, SB: 20 buses; M9.8).
+  schedule nibbles/PM bits only for slots that exist (AS: 32 vehicles, SB: 20 buses; M9.8: `schedule_set` refuses
+  empty slots and the Super Project slots, so the editor writes no others).
 - B (manual-rules.md 4.2/4.3, transport.md 3.8.4a–b, verified in M9.1): the station / bus-stop tool and EXPAND /
   REDUCE are the game's (`station_tool`, `apply_station_stage` in free mode), so their stations are buildable by
   definition. Raw pieces and portals (format tier) never touch a station's cells.
@@ -226,7 +227,15 @@ every command. Not yet: DC repair on save (E7, with the writer M9.11).
 - F: an on-map vehicle's cars stand on consecutive cells along the path follower (transport.md 4.3), on pieces its
   class may use (6.2: trains kinds 1, 10, 11; monorails 2; buses 6 and 2), not on slopes, 0x8E or switches
   0x50–0x5F; no two vehicles share a cell; no car within look-ahead reach of an off-map cell near a portal
-  (transport.md 9).
+  (transport.md 9). The slope / switch / kind list is the **placement** rule of the clicked cell (the game's tool
+  enforces it, the editor uses that tool); a running train stands on slopes, switches and crossings too, so the
+  validator checks what holds for every state the game produces: F-VEHICLE-PIECE (each car on a piece its class can
+  drive, `route_next` has an exit, portals count) and F-VEHICLE-CHAIN (car j + 1 on a neighbour cell of car j, or on
+  its cell while the train shrinks into a portal), both with the EXE tables, plus F-VEHICLE-OVERLAP. The look-ahead
+  rule near portals is not checked (no shipped map or run reached it, transport.md 9).
+- B: flag bit 5 exactly for the freight models (B-VEHICLE-FLAGS); departure nibbles 0…11, 14 or 15 for the vehicles
+  that exist (B-SCHEDULE-DEPARTURE: 12 / 13 have no UI path). Neither fires on the shipped maps nor on remake saves
+  with running vehicles (checked 2026-12-05 with the German, French, US and English floppy maps).
 - Schedules: departure hour nibble + PM bit per vehicle in each AS/SB record (saves.md 6); 14/15 = special; default
   0xEE. Month mask AT `0x23`. AP bits / PB fields per slot (4.7).
 
@@ -334,6 +343,20 @@ map without towers has an all-zero `MA.DAT`, and every own map without towers wo
 `import_package_map` opens a package map read-only (provenance blank, Save as copies it). Targets are protected: never
 below `original/cd` or `original/floppy`, a folder with a map the editor did not write is never overwritten, an
 existing editor folder only with `--force` / the overwrite checkbox.
+
+Vehicles and schedules (M9.8, `vehicle_commands.hpp`, `vehicle_tools.hpp`; shell `editor_ui/vehicle_tool.hpp`): buying,
+selling, placing, removing and reversing are the game's commands in free mode (`vehicle_buy` with the dialogs' ranges,
+`vehicle_place` = the placement of transport.md 6.2 with its first vehicle step, `vehicle_remove` with the tool of the
+vehicle's class, `vehicle_reverse` at once instead of the game's marks at tool close), and so are the schedules
+(`schedule_set` for the departure nibble, PM and TURN bits of one station, `schedule_months` for AT 0x23,
+`schedule_stop` for the schedule window's stop-list edits with the game's router, which also rewrites the AP / PB
+choices). Editor-only: `set_vehicle_name` (UTF-8 converted to the game font, 1–17 characters, then the game's
+`vehicle_rename`) and `set_junction_choice` (one AP bit or PB 2-bit field of a slot at an existing record; the game sets
+them only through the router). Both refuse empty slots and slots 50/51 (E10). Helpers: `vehicle_level` (the click
+level: working level, else the highest track level, else ground), `vehicle_at`, `place_command`, `remove_command`,
+`reverse_command`, `schedule_entry`, `junction_choices`. The [Sch] palette entry of the UI sketch (section 8) is the
+*Schedule* part of the vehicle tool's panel. Exported maps carry AT / AS / SB / AP / PB as they are (the new game of
+saves.md 11 keeps vehicles, stations and junctions); `tests/editor/vehicle_test.cpp` checks the bytes.
 
 Tracks, roads and stations (M9.7, `transport_commands.hpp`, `transport_tools.hpp`; shell `editor_ui/transport_tool.hpp`):
 the rail, road, tunnel, bridge, monorail, slope, station / bus-stop, EXPAND / REDUCE and demolish tools send the game's
