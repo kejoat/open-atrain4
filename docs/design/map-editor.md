@@ -278,6 +278,17 @@ render cache is refreshed. Every command is appended to the journal (JSON lines)
   command names; saving does not clear the history; the dirty flag compares with the saved state hash.
 - **Journal:** commands with parameters, for replay tests, bug reports (support bundle) and the crash report.
 
+Implemented in M9.2 (`src/editor`): `Document` (open, `create_blank` = E4 (a), `create_cleared_copy` = E4 (b)),
+`Command` = a sim player command in free mode (`SimCommand`; bank, shares and pace commands are refused) or an
+editor-only edit (`set_height`, `set_cell_sprite` / `set_track_sprite` through the shared catalogue setters,
+`set_building_state`, `set_map_name`); `begin`/`commit`/`rollback` (nested pairs join the outer transaction),
+`undo`/`redo`, `dirty()` = state hash differs from the saved one (or the map info changed), `Journal` as JSON lines
+(`begin`, `cmd`, `commit`, `rollback`, `undo`, `redo`; refused commands are journaled and replay as refusals),
+`Autosaver` (interval, only when dirty). The sidecar's `map` object carries `provenance` (`origin` blank / original /
+cleared_copy, `base_sha256`, `base_name`); a folder without it opens as `original` (E5: local only). The city
+statistics and block inputs are rebuilt after every change and never stored; the subsidiary table is kept in step
+with AV `0x0194…0x0E3D`. Not yet: package input (needs M8), provenance lookup in the edition database, E7/E8 on save.
+
 ## 7. Limits of the original format (what cannot be expressed)
 
 | Limit | Value | Source |
