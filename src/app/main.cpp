@@ -46,6 +46,7 @@
 #include "oa4/render/map_view.hpp"
 #include "oa4/render/scaling.hpp"
 #include "oa4/world/exe_tables.hpp"
+#include "src/audio/platform_sink.hpp"
 
 namespace {
 
@@ -429,7 +430,9 @@ public:
                 .cursor = data.cursor,
                 .clock_names = data.clock_names,
                 .tables = &data.tables,
-                .painter = data.painter.get()},
+                .painter = data.painter.get(),
+                .sounds = oa4::app::audio::SoundLibrary::from_data_set(data.set),
+                .audio_out = &sink_},
                {.maps = data.game.maps,
                 .dirs = dirs,
                 .edition_language = data.game.language,
@@ -638,6 +641,7 @@ private:
 
     const Options& opts_;
     LoadedData& data_;
+    oa4::app::audio::PlatformAudioSink sink_;  // before app_: the sound board plays to it until the end
     oa4::app::GameApp app_;
     oa4::render::Presentation where_{};
     bool running_ = true;

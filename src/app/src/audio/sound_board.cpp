@@ -1,0 +1,491 @@
+// Sound board and music director (docs/spec/ui.md 18, package G12). See sound_board.hpp.
+#include "oa4/app/audio/sound_board.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <chrono>
+#include <exception>
+#include <fstream>
+#include <iterator>
+#include <utility>
+
+#include "data_set.hpp"  // oa4::viewer::DataSet
+#include "oa4/content/flac.hpp"
+#include "oa4/core/log.hpp"
+#include "oa4/formats/byte_source.hpp"
+#include "oa4/sim/clock.hpp"
+
+namespace oa4::app::audio {
+namespace {
+
+constexpr std::uint32_t kCdRate = 44100;
+constexpr std::uint16_t kCdChannels = 2;
+// The music channel is topped up with the next loop while less than this is queued (2 s of CD audio).
+constexpr std::size_t kMusicLowWater = std::size_t{kCdRate} * kCdChannels * 2;
+
+std::string upper(std::string_view s) {
+    std::string out(s);
+    std::ranges::transform(out, out.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    return out;
+}
+
+// Year, month, day and hour in one number (changes exactly when the game hour changes).
+std::uint32_t pack_hour(const sim::GameState& s) noexcept {
+    return (static_cast<std::uint32_t>(s.year) * 100U + s.month) * 10000U + static_cast<std::uint32_t>(s.day) * 100U +
+           s.hour;
+}
+
+int season_music(const sim::GameState& s) noexcept {
+    return static_cast<int>(sim::clock::season_of_month(s.month)) + 1;
+}
+
+bool dropped_when_fast(int n) noexcept {
+    return n == music::christmas || n == music::holiday || n == 9 || n == music::weekend;
+}
+
+std::vector<std::uint8_t> read_file(const std::filesystem::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        throw std::runtime_error("cannot open " + path.string());
+    }
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+}  // namespace
+
+// --- library ----------------------------------------------------------------------------------------------------
+
+std::optional<int> music_number_of_track_file(std::string_view file_name) {
+    const std::string u = upper(file_name);
+    constexpr std::string_view prefix = "TRACK";
+    constexpr std::string_view suffix = ".FLAC";
+    if (u.size() <= prefix.size() + suffix.size() || !u.starts_with(prefix) || !u.ends_with(suffix)) {
+        return std::nullopt;
+    }
+    const std::string_view digits = std::string_view{u}.substr(prefix.size(), u.size() - prefix.size() - suffix.size());
+    if (digits.size() > 3 || !std::ranges::all_of(digits, [](char c) { return c >= '0' && c <= '9'; })) {
+        return std::nullopt;
+    }
+    int track = 0;
+    for (const char c : digits) {
+        track = track * 10 + (c - '0');
+    }
+    return track >= 2 ? std::optional<int>{track - 1} : std::nullopt;
+}
+
+SoundLibrary SoundLibrary::from_data_set(const viewer::DataSet& data) {
+    SoundLibrary lib;
+    std::optional<std::string> music_edition;
+    for (const viewer::AssetFile& f : data.files()) {
+        if (f.kind == viewer::AssetKind::sound_voc) {
+            lib.clips.emplace(f.key, f.path);  // the first one of a name wins
+        } else if (f.kind == viewer::AssetKind::sound_flac) {
+            const std::optional<int> n = music_number_of_track_file(f.name);
+            if (!n) {
+                continue;
+            }
+            if (!music_edition) {
+                music_edition = f.edition;
+            }
+            if (f.edition == *music_edition) {
+                lib.tracks.emplace(*n, f.path);
+            }
+        }
+    }
+    OA4_LOG_INFO("audio", "sound data: {} clips, {} music tracks{}", lib.clips.size(), lib.tracks.size(),
+                 music_edition && !music_edition->empty() ? " (edition " + *music_edition + ")" : std::string{});
+    if (lib.tracks.empty()) {
+        OA4_LOG_INFO("audio", "no CD-audio tracks in {} (import a CD edition with audio): the game plays no music",
+                     data.root().string());
+    }
+    return lib;
+}
+
+const std::filesystem::path* SoundLibrary::find_clip(std::string_view name) const {
+    const auto it = clips.find(upper(name));
+    return it != clips.end() ? &it->second : nullptr;
+}
+
+const std::filesystem::path* SoundLibrary::find_track(int number) const {
+    const auto it = tracks.find(number);
+    return it != tracks.end() ? &it->second : nullptr;
+}
+
+// --- music director ---------------------------------------------------------------------------------------------
+
+MusicAction MusicDirector::play(int n, int speed) {
+    if (n < 0 || n > music::max_number) {
+        OA4_LOG_WARN("audio", "music_play({}) out of range 0..{}; ignored", n, music::max_number);
+        return MusicAction::none;
+    }
+    if (n == music::off && current_ == music::off) {
+        return MusicAction::none;
+    }
+    if (n == music::off) {
+        current_ = music::off;
+        return MusicAction::stop;
+    }
+    if (speed > music::fast_speed && dropped_when_fast(n)) {
+        // 4820:0196: the CD is stopped first, then the request is dropped; DS:0x0E08 keeps the old number.
+        OA4_LOG_DEBUG("audio", "music {} dropped at speed {} (> {}); {} replays at its end", n, speed,
+                      music::fast_speed, current_);
+        return MusicAction::hold;
+    }
+    current_ = n;
+    return MusicAction::start;
+}
+
+void MusicDirector::reset() noexcept {
+    weekend_ = false;
+    saved_.reset();
+    last_hour_.reset();
+}
+
+MusicAction MusicDirector::game_started(const sim::GameState& state, int speed) {
+    reset();
+    last_hour_ = pack_hour(state);
+    last_season_ = state.season;
+    return play(season_music(state), speed);
+}
+
+MusicAction MusicDirector::on_tick(const sim::GameState& state, int speed) {
+    const std::uint32_t now = pack_hour(state);
+    if (!last_hour_) {
+        last_hour_ = now;
+        last_season_ = state.season;
+        return MusicAction::none;
+    }
+    if (*last_hour_ == now) {
+        return MusicAction::none;
+    }
+    last_hour_ = now;
+    MusicAction result = MusicAction::none;
+    const auto take = [&result](MusicAction a) {
+        if (a != MusicAction::none) {
+            result = a;
+        }
+    };
+    const bool slow = speed <= music::fast_speed;
+    const bool season_changed = state.season != last_season_;
+    last_season_ = state.season;
+    if (season_changed && slow) {  // 1177:15d7
+        take(play(season_music(state), speed));
+    }
+    if (slow && state.weekday == 4 && state.hour == 19) {  // 1177:196c
+        weekend_ = true;
+        take(play(music::weekend, speed));
+    }
+    if (weekend_ && state.weekday == 0 && state.hour == 0) {  // 1177:19a3
+        weekend_ = false;
+        take(play(season_music(state), speed));
+    }
+    if (state.month == 12 && state.day == 25 && state.hour == 8) {  // 1177:19f3
+        take(play(music::christmas, speed));
+    }
+    if (state.month == 12 && state.day == 26 && state.hour == 0) {  // 1177:1a1d
+        take(play(season_music(state), speed));
+    }
+    if (state.hour == 0 && sim::clock::calendar_day_type(state) == 2) {  // 1177:2590
+        take(play(music::holiday, speed));
+    }
+    return result;
+}
+
+MusicAction MusicDirector::interrupt(int n, int speed) {
+    if (!saved_) {
+        saved_ = current_;
+    }
+    return play(n, speed);
+}
+
+MusicAction MusicDirector::restore(int speed) {
+    if (!saved_) {
+        return MusicAction::none;
+    }
+    const int n = *std::exchange(saved_, std::nullopt);
+    return play(n, speed);
+}
+
+// --- sound board ------------------------------------------------------------------------------------------------
+
+SoundBoard::SoundBoard(SoundLibrary library, AudioSink* sink) : library_(std::move(library)), sink_(sink) {
+    if (sink_ == nullptr) {
+        OA4_LOG_INFO("audio", "no audio output: sound and music stay silent");
+    }
+}
+
+SoundBoard::~SoundBoard() {
+    if (decoding_.valid()) {
+        decoding_.wait();
+    }
+}
+
+void SoundBoard::set_volumes(int music_volume, int effects_volume) {
+    const int mv = std::clamp(music_volume, 0, 100);
+    const int ev = std::clamp(effects_volume, 0, 100);
+    const bool music_was_on = music_volume_ > 0;
+    music_volume_ = mv;
+    effects_volume_ = ev;
+    if (sink_ != nullptr) {
+        sink_->set_volume(Channel::music, static_cast<float>(mv) / 100.0F);
+        sink_->set_volume(Channel::effects, static_cast<float>(ev) / 100.0F);
+    }
+    if (ev == 0) {
+        stop_clips();
+    }
+    if (mv == 0 && music_was_on) {
+        stop_music_output();
+    } else if (mv > 0 && !music_was_on && hold_us_ < 0) {
+        start_track(director_.current());
+    }
+    OA4_LOG_DEBUG("audio", "volumes: music {}, effects {}", mv, ev);
+}
+
+void SoundBoard::on_tick(const sim::GameState& state) {
+    apply(director_.on_tick(state, speed_));
+}
+
+void SoundBoard::game_started(const sim::GameState& state) {
+    apply(director_.game_started(state, speed_));
+}
+
+void SoundBoard::game_end() {
+    apply(director_.game_end(speed_));
+}
+
+void SoundBoard::title_screen() {
+    speech_.clear();
+    speech_restore_ = false;
+    if (director_.current() != music::game_end) {
+        apply(director_.play(music::off, speed_));
+    }
+    director_.reset();
+}
+
+void SoundBoard::play_music(int n) {
+    apply(director_.play(n, speed_));
+}
+
+void SoundBoard::interrupt_music(int n) {
+    apply(director_.interrupt(n, speed_));
+}
+
+void SoundBoard::restore_music() {
+    apply(director_.restore(speed_));
+}
+
+void SoundBoard::apply(MusicAction action) {
+    switch (action) {
+        case MusicAction::none:
+            return;
+        case MusicAction::start:
+            start_track(director_.current());
+            return;
+        case MusicAction::stop:
+            hold_us_ = -1;
+            stop_music_output();
+            return;
+        case MusicAction::hold: {
+            // Silent until the old track would have ended (the DOS-clock end time of music_loop_check 4820:0214).
+            std::size_t left = 0;
+            if (playing_ != 0 && sink_ != nullptr && !track_.empty()) {
+                left = sink_->queued_samples(Channel::music) % track_.size();
+            }
+            stop_music_output();
+            hold_us_ = static_cast<std::int64_t>(left / kCdChannels) * 1'000'000 / kCdRate;
+            return;
+        }
+    }
+}
+
+void SoundBoard::stop_music_output() {
+    if (playing_ != 0 && sink_ != nullptr) {
+        sink_->stop(Channel::music);
+    }
+    playing_ = 0;
+}
+
+void SoundBoard::start_track(int n) {
+    hold_us_ = -1;
+    stop_music_output();
+    if (n == music::off || !music_audible()) {
+        return;  // a later volume change starts director_.current()
+    }
+    if (n == track_number_ && !track_.empty()) {
+        sink_->play(Channel::music, track_, kCdRate, kCdChannels);
+        playing_ = n;
+        OA4_LOG_DEBUG("audio", "music {} (CD track {}) restarted", n, n + 1);
+        return;
+    }
+    if (decoding_.valid() && decoding_number_ == n) {
+        return;  // update() starts it when the decode is done
+    }
+    const std::filesystem::path* path = library_.find_track(n);
+    if (path == nullptr) {
+        if (bad_tracks_.insert(n).second) {
+            OA4_LOG_WARN("audio", "music {}: no CD track {:02} (audio/track{:02}.flac) in the data folder; silent", n,
+                         n + 1, n + 1);
+        }
+        director_.start_failed();
+        return;
+    }
+    if (decoding_.valid()) {
+        decoding_.wait();  // an older request; its result is dropped below
+        static_cast<void>(decoding_.get());
+    }
+    OA4_LOG_INFO("audio", "music {} (CD track {}): decoding {}", n, n + 1, path->string());
+    decoding_number_ = n;
+    decoding_ = std::async(std::launch::async, [file = *path, n]() {
+        Decoded d;
+        d.number = n;
+        try {
+            const std::vector<std::uint8_t> pcm = content::decode_flac(read_file(file));
+            d.pcm.resize(pcm.size() / 2);
+            for (std::size_t i = 0; i < d.pcm.size(); ++i) {  // 16-bit little endian
+                d.pcm[i] = static_cast<std::int16_t>(static_cast<std::uint16_t>(pcm[2 * i]) |
+                                                     static_cast<std::uint16_t>(pcm[2 * i + 1] << 8U));
+            }
+        } catch (const std::exception& e) {
+            d.error = std::string{e.what()} + " (" + file.string() + ")";
+        }
+        return d;
+    });
+}
+
+void SoundBoard::wait_for_music() {
+    if (decoding_.valid()) {
+        decoding_.wait();
+    }
+    update(0);
+}
+
+void SoundBoard::update(std::int64_t elapsed_us) {
+    frame_clip_.clear();
+    if (decoding_.valid() && decoding_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        Decoded d = decoding_.get();
+        decoding_number_ = 0;
+        if (!d.error.empty() || d.pcm.empty()) {
+            bad_tracks_.insert(d.number);
+            OA4_LOG_WARN("audio", "music {}: cannot decode: {}; silent", d.number,
+                         d.error.empty() ? std::string{"empty track"} : d.error);
+            if (director_.current() == d.number) {
+                director_.start_failed();
+            }
+        } else {
+            track_ = std::move(d.pcm);
+            track_number_ = d.number;
+            OA4_LOG_DEBUG("audio", "music {} decoded: {:.1f} s", d.number,
+                          static_cast<double>(track_.size()) / kCdChannels / kCdRate);
+            if (director_.current() == d.number && playing_ == 0 && hold_us_ < 0 && music_audible()) {
+                sink_->play(Channel::music, track_, kCdRate, kCdChannels);
+                playing_ = d.number;
+            }
+        }
+    }
+    if (hold_us_ >= 0) {
+        hold_us_ -= elapsed_us;
+        if (hold_us_ <= 0) {
+            hold_us_ = -1;
+            start_track(director_.current());
+        }
+    }
+    if (playing_ != 0 && sink_ != nullptr && sink_->queued_samples(Channel::music) < kMusicLowWater) {
+        sink_->queue(Channel::music, track_);  // endless loop (music_loop_check 4820:0214)
+    }
+    if (speech_restore_ && sink_ != nullptr && sink_->queued_samples(Channel::effects) == 0) {
+        if (!speech_.empty()) {
+            const std::string next = std::move(speech_.front());
+            speech_.erase(speech_.begin());
+            static_cast<void>(play_clip(next));
+        } else {
+            speech_restore_ = false;
+            restore_music();  // 4c42:0516
+        }
+    }
+}
+
+const formats::PcmSound* SoundBoard::load_clip(std::string_view name) {
+    const std::string key = upper(name);
+    if (const auto it = clip_cache_.find(key); it != clip_cache_.end()) {
+        return &it->second;
+    }
+    if (missing_clips_.contains(key)) {
+        return nullptr;
+    }
+    const std::filesystem::path* path = library_.find_clip(key);
+    if (path == nullptr) {
+        missing_clips_.insert(key);
+        OA4_LOG_INFO("audio", "clip {} is not in the data folder; silent", key);
+        return nullptr;
+    }
+    try {
+        const formats::FileSource src(*path);
+        formats::Voc voc = formats::read_voc(src);
+        if (voc.sound.samples.empty() || voc.sound.sample_rate == 0) {
+            throw std::runtime_error("no sound data");
+        }
+        return &clip_cache_.emplace(key, std::move(voc.sound)).first->second;
+    } catch (const std::exception& e) {
+        missing_clips_.insert(key);
+        OA4_LOG_WARN("audio", "clip {} ({}) cannot be read: {}; silent", key, path->string(), e.what());
+        return nullptr;
+    }
+}
+
+bool SoundBoard::play_clip(std::string_view name) {
+    if (!effects_audible()) {
+        return false;
+    }
+    const std::string key = upper(name);
+    if (key == frame_clip_) {
+        return true;  // the same clip from two hooks of one action (e.g. the window and the game flow)
+    }
+    const formats::PcmSound* sound = load_clip(key);
+    if (sound == nullptr) {
+        return false;
+    }
+    sink_->play(Channel::effects, sound->samples, sound->sample_rate, sound->channels);
+    frame_clip_ = key;
+    voice_ = false;
+    OA4_LOG_DEBUG("audio", "clip {}", key);
+    return true;
+}
+
+void SoundBoard::speak_number(std::uint32_t value) {
+    if (!effects_audible()) {
+        return;
+    }
+    std::vector<std::string> digits;
+    for (const char c : std::to_string(value)) {
+        digits.push_back(std::string{"DIGIT"} + c + ".VOC");
+    }
+    if (!speech_restore_) {
+        interrupt_music(music::off);
+    }
+    speech_ = std::move(digits);
+    speech_restore_ = true;
+    sink_->stop(Channel::effects);
+    update(0);  // starts the first digit
+}
+
+void SoundBoard::stop_clips() {
+    speech_.clear();
+    voice_ = false;
+    if (sink_ != nullptr) {
+        sink_->stop(Channel::effects);
+    }
+}
+
+bool SoundBoard::clip_playing() const {
+    return sink_ != nullptr && (sink_->queued_samples(Channel::effects) > 0 || !speech_.empty());
+}
+
+ui::VoiceHooks SoundBoard::voice_hooks() {
+    ui::VoiceHooks h;
+    h.start = [this](const std::string& name) { voice_ = play_clip(name); };
+    h.playing = [this] { return voice_ && clip_playing(); };
+    h.stop = [this] { stop_clips(); };
+    return h;
+}
+
+}  // namespace oa4::app::audio

@@ -1127,7 +1127,35 @@ So track 9 of the CD (music number 9 = CD track 10) is never played by the Germa
 
 The options window's MUSIK buttons set the `DIP.DAT` music value 0…4 ([`economy.md`](economy.md) 13.1). The remake
 plays the imported FLAC tracks (`audio/trackNN.flac`, [`../installer.md`](../installer.md)); floppy editions would map
-the same numbers to their synthesizer songs. The remake has no audio in the game app yet.
+the same numbers to their synthesizer songs.
+
+### 18.3 The remake's sound board (package G12)
+
+`src/app/include/oa4/app/audio/sound_board.hpp`: `MusicDirector` is the table above as a state machine (unit-tested
+with dates), `SoundBoard` plays clips and music through an `AudioSink` (the executable: two streams on the platform
+audio output; headless runs get SDL's dummy driver). Clips are looked up by name in the data folder (`.VOC`, `1nnd.CD`);
+music number n plays `trackNN.flac` with NN = n + 1 of the first edition that has tracks, decoded in the background and
+looped. Missing tracks, clips or audio device are logged once and stay silent (a failed start sets the number to 0, as
+in the original).
+
+- Hooks in place: `TURNPAGE.VOC` from the bottom-bar dispatch (0x89…0x8C), `ENTRBANK.VOC` when the remake's bank
+  opens (G9 moves it into `windows/bank.cpp`), the message-box voice (`TitleFlow::voice`), the clock triggers per
+  tick, season music when a game is started or loaded, track 10 at the game end, music off on the title screen
+  (except after the game end).
+- For later packages (`WindowContext::audio()` → `AudioService`): `play_clip(clip::stock)` when the Börse opens (G8),
+  `play_clip(clip::news)` + `interrupt_music(0)` / `restore_music()` around the news picture show,
+  `interrupt_music(music::spielinfo)` / `restore_music()` for Spielinfo (G11), `speak_number(n)` for the game-end
+  number, `play_music(n)` for the MUSIK buttons (G10). A clip asked for twice in one frame plays once, so a window
+  and the game flow may both call it.
+- Not copied: the stop (0) under the list windows and the options window; the remake keeps the music there.
+- *Hypotheses (not checked in DOSBox):* the clock triggers are evaluated at the hour change in the order season,
+  Friday 19:00, Monday 0:00, 25 December 8:00, 26 December 0:00, holiday (so a holiday Monday after the weekend music
+  plays 8); a new game starts the season music like a loaded one; the hold of the speed > 61 rule lasts the rest of
+  the old track.
+- Settings (`openA4.json`, `Settings` in `user_data.hpp`): `music_volume` and `effects_volume`, 0…100, default 100;
+  0 = off (effects 0 = the original's digital sound off, which also silences the voices). They belong to the remake
+  section of the Optionen window; the System-menu package (G10) shows them there and calls `settings_changed()`,
+  which passes them to the sound board.
 
 ## 19. Code addresses of sections 2.8–2.11 and 8–18 (proposed names)
 
