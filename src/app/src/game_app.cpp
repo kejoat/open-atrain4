@@ -504,6 +504,7 @@ void GameApp::redraw_map_view() {
     if (layout_.map_view.y + layout_.map_view.h > layout_.bottom_row.y) {
         ui::draw_bottom_bar(*desk_, layout_);  // widescreen: the view runs under the bar
     }
+    game_windows_.map_redrawn(*window_ctx_);          // non-modal windows (Umsatz) lie over the view
     desk_->hover().resume(desk_->canvas(), hovered);  // a resting cursor keeps its button highlighted
 }
 

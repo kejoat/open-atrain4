@@ -13,6 +13,12 @@ void GameWindow::on_day(WindowContext& /*ctx*/) {}
 
 void GameWindow::on_hour(WindowContext& /*ctx*/) {}
 
+void GameWindow::on_map_redrawn(WindowContext& /*ctx*/) {}
+
+Step GameWindow::retrigger(WindowContext& /*ctx*/) {
+    return Step::keep;
+}
+
 void GameWindow::close(WindowContext& ctx) {
     close_fmt_windows(ctx);
 }

@@ -193,8 +193,8 @@ TEST_CASE("window registry: every entry opens and closes (stub message, legacy w
         CHECK(std::vector<std::uint8_t>(ctx.fb.pixels().begin(), ctx.fb.pixels().end()) == before);
         CHECK(ctx.issued.size() == (e.open_command ? 1U : 0U));
         const std::size_t effects = ctx.messages.size() + ctx.legacy.size();
-        if (e.make == station->make) {
-            CHECK(effects == 0);  // silent: no message on every map click
+        if (e.make == station->make || e.name == "sales_bar") {
+            CHECK(effects == 0);  // silent: no message on every map click; Umsatz without a game
         } else {
             CHECK(effects == 1);
         }

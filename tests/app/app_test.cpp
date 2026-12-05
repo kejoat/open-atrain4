@@ -70,8 +70,8 @@ struct Fixture {
         : l16(make_font(16, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")),
           s16(make_font(16, "")),
           f8(make_font(8, "")),
-          fmt(make_fmt(25, {win(0, 272, 230, list_window_records()), win(1, 272, 230, list_window_records()),
-                            win(24, 368, 112, {rec('D', {8, 9, 256, 13}, "")})})),
+          fmt(make_fmt(100, {win(0, 272, 230, list_window_records()), win(1, 272, 230, list_window_records()),
+                             win(24, 368, 112, {rec('D', {8, 9, 256, 13}, "")})})),
           dial(82, std::vector<formats::MessageRecord>(120, {0, 0, "TEXT"})),
           pname(36, std::vector<formats::MessageRecord>(40, {2, 1, "SPRECHER:"})),
           root(temp_dir("flow")) {
@@ -355,12 +355,16 @@ TEST_CASE("screen flow: title, new game, map, save, load, windows, quit", "[app]
     click(a, {300, 200}, ui::Button::right);
     CHECK_FALSE(a.window_open());
 
-    // A button whose window is still a registry stub: a message box "not implemented yet", logged.
-    alt_key(a, '4');  // Umsatz
+    // Umsatz (Alt-4) is the non-modal sales bar (package G4): each click steps its stage, the fourth closes it.
+    alt_key(a, '4');
     a.frame(0);
-    CHECK(a.message_open());
-    CHECK_FALSE(a.window_open());
-    click(a, {300, 200}, ui::Button::right);
+    CHECK_FALSE(a.message_open());
+    CHECK_FALSE(a.modal_open());
+    CHECK(a.game_windows() == std::vector<std::string_view>{"sales_bar"});
+    for (int i = 0; i < 3; ++i) {
+        a.press(app::code::sales);
+    }
+    CHECK(a.game_windows().empty());
     a.frame(0);
     CHECK_FALSE(a.modal_open());
 
@@ -387,8 +391,8 @@ TEST_CASE("map screen: every bottom-bar, sub-menu and tool event reaches its reg
     REQUIRE(a.new_game(0));
     a.frame(0);
     // Stubs: a message box "<title>: not implemented yet"; a right click (Esc) closes it.
-    std::vector<std::uint16_t> codes{app::code::sales,  app::code::subsidiaries, app::code::growth, app::code::stocks,
-                                     app::code::trains, app::code::build,        app::code::project};
+    std::vector<std::uint16_t> codes{app::code::subsidiaries, app::code::growth, app::code::stocks,
+                                     app::code::trains,       app::code::build,  app::code::project};
     for (std::uint16_t k = 0; k <= 26; ++k) {
         codes.push_back(static_cast<std::uint16_t>(app::code::tool_first + k));
     }

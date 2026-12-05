@@ -13,6 +13,7 @@ namespace oa4::app {
 
 class WindowManager {
 public:
+    // Opening a non-modal window that is already open retriggers it instead (GameWindow::retrigger).
     // Issues the entry's opening command, creates the window and opens it on top. Returns false when
     // it closed at once (stub, legacy hand-over, refused).
     bool open(WindowContext& ctx, const WindowEntry& entry);
@@ -31,6 +32,8 @@ public:
     // Refresh of every open window.
     void day(WindowContext& ctx);
     void hour(WindowContext& ctx);
+    // The map view was redrawn: non-modal windows lying over it draw themselves again.
+    void map_redrawn(WindowContext& ctx);
 
     // Closes the topmost window / all windows in reverse order.
     void close_top(WindowContext& ctx);
