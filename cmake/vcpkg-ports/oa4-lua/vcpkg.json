@@ -1,0 +1,17 @@
+{
+  "name": "oa4-lua",
+  "version": "5.4.8",
+  "description": "Lua 5.4 compiled as C++ with deterministic settings for the OpenA4 mod sandbox (docs/design/mod-api.md section 4.1)",
+  "homepage": "https://www.lua.org",
+  "license": "MIT",
+  "dependencies": [
+    {
+      "name": "vcpkg-cmake",
+      "host": true
+    },
+    {
+      "name": "vcpkg-cmake-config",
+      "host": true
+    }
+  ]
+}

@@ -5,6 +5,9 @@
   "description": "Open-source reimplementation of A IV Network$ / A-Train IV",
   "license": "AGPL-3.0-only",
   "builtin-baseline": "bfef7b7805d1437faf4c3acca14a4f096d573f67",
+  "vcpkg-configuration": {
+    "overlay-ports": ["./cmake/vcpkg-ports"]
+  },
   "dependencies": [
     "spdlog",
     "cpptrace",
@@ -14,6 +17,8 @@
       "name": "libzip",
       "default-features": false
     },
+    "oa4-lua",
+    "sol2",
     "sdl3",
     {
       "name": "imgui",
