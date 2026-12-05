@@ -196,6 +196,29 @@ TEST_CASE("monitor best fit: whole-number zoom keeps the UI at about the origina
     }
 }
 
+TEST_CASE("canvas scaling: the title screen uses the map screen's factor, so the System menu keeps its size",
+          "[app][display]") {
+    using render::AspectMode;
+    const auto factor = [](render::Size window, bool title, bool classic, int zoom) {
+        return render::compute_presentation(window, app::canvas_scaling(window, title, classic, zoom)).scale;
+    };
+    // 4K at zoom 3 (owner report 2026-12-05): the title was drawn 4x while the map screen was 3x.
+    CHECK(factor({3840, 2160}, false, false, 3) == 3);
+    CHECK(factor({3840, 2160}, true, false, 3) == 3);
+    CHECK(app::canvas_scaling({3840, 2160}, true, false, 3).mode == AspectMode::fixed);
+    CHECK(app::canvas_scaling({3840, 2160}, false, false, 3).mode == AspectMode::native);
+    // Automatic zoom: the same factor on both screens as well.
+    for (const render::Size w : {render::Size{1920, 1080}, render::Size{2560, 1440}, render::Size{3840, 2160},
+                                 render::Size{1366, 768}, render::Size{3440, 1440}}) {
+        INFO(w.w << "x" << w.h);
+        CHECK(factor(w, true, false, 0) == factor(w, false, false, 0));
+    }
+    // A zoom too large for 640x480 on the title is capped by what fits; the Classic extra fits as before.
+    CHECK(factor({1920, 1080}, true, false, 8) == 2);
+    CHECK(factor({3840, 2160}, true, true, 3) == 4);
+    CHECK(factor({3840, 2160}, false, true, 3) == 4);
+}
+
 TEST_CASE("settings round trip, DIP.DAT defaults, user folders", "[app][settings]") {
     const fs::path dir = temp_dir("settings");
     bool found = true;

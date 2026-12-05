@@ -451,12 +451,9 @@ public:
         auto last = std::chrono::steady_clock::now();
         bool started = false;
         while (running_ && !app_.quit_requested()) {
-            oa4::render::ScalingSettings scaling;
-            scaling.mode =
-                app_.wants_classic_canvas() ? oa4::render::AspectMode::fixed : oa4::render::AspectMode::native;
-            if (!app_.wants_classic_canvas()) {
-                scaling.zoom = app_.settings().zoom;
-            }
+            const oa4::render::ScalingSettings scaling =
+                oa4::app::canvas_scaling(window.pixel_size(), app_.on_title_screen(),
+                                         app_.settings().extras.classic_canvas, app_.settings().zoom);
             where_ = oa4::render::compute_presentation(window.pixel_size(), scaling);
             app_.set_canvas(where_.logical);
             if (!started) {

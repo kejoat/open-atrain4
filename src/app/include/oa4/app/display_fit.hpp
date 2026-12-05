@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cstdint>
 
+#include "oa4/render/scaling.hpp"
+
 namespace oa4::app {
 
 inline constexpr std::int32_t kBestFitStepHeight = 540;  // canvas height one zoom step aims at (1080p -> zoom 2)
@@ -23,6 +25,26 @@ inline constexpr std::int32_t kBestFitMinHeight = 480;
         --k;
     }
     return k;
+}
+
+// Scaling of the game canvas. The map screen uses the native mode at the player's zoom (0 = automatic). The title
+// screen is the fixed 640x480 canvas, drawn at the map screen's whole-number factor (capped by what fits), so the
+// System menu and its windows keep one size on both screens; without this the title took the largest factor that
+// fits (4 on a 2160-pixel monitor) while the map screen used the zoom (e.g. 3). The Classic canvas extra keeps the
+// largest fitting factor for both.
+[[nodiscard]] inline render::ScalingSettings canvas_scaling(render::Size window, bool title, bool classic_canvas,
+                                                            std::int32_t zoom) noexcept {
+    render::ScalingSettings s;
+    if (classic_canvas) {
+        s.mode = render::AspectMode::fixed;
+        return s;
+    }
+    s.zoom = zoom;
+    if (title) {
+        s.zoom = render::compute_presentation(window, s).scale;
+        s.mode = render::AspectMode::fixed;
+    }
+    return s;
 }
 
 }  // namespace oa4::app

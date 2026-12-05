@@ -233,13 +233,14 @@ private:
         ui::ClipRect clip;
     };
 
-    // The bar sits at the bottom of the map view, above the bottom bar (ui.md 11); clipped to the map view.
+    // The bar sits right above the bottom bar at the original's x 32 of the (centred) bottom bar picture, so it keeps
+    // its place relative to the UMSATZ button on a widescreen canvas (ui.md 11); clipped to the map view.
     [[nodiscard]] Geometry geometry(WindowContext& ctx) const {
         const render::Size size = ctx.desktop().canvas().framebuffer().size();
         const ui::MapScreenLayout layout = ui::compute_map_screen_layout(size, ctx.satellite_stage());
         const std::int32_t bottom = layout.bottom_row.y;
         const std::int32_t y = bottom - kWindowHeight[stage_ - 1];
-        return {.x = layout.map_view.x,
+        return {.x = layout.sales_bar_x,
                 .y = y,
                 .clip = {layout.map_view.x, y, layout.map_view.x + layout.map_view.w - 1, bottom - 1}};
     }
@@ -327,7 +328,9 @@ private:
         canvas.set_text_clip(geo_.clip.x1, geo_.clip.x2);
         const sim::GameState& s = session->state();
         const auto p = static_cast<std::size_t>(period_);
-        const formats::BitmapFont* number_font = desk.resources().fonts.asc16s;
+        // The number printer's mode 0 font pointer 5c31:1B20 is ASC16L (ui.md 8.2), as in Bericht and Wachstum; the
+        // bold ASC16S is the status clock's font only.
+        const formats::BitmapFont* number_font = desk.resources().fonts.asc16l;
         const std::int32_t x = geo_.x;
         const std::int32_t y = geo_.y;
         const auto number = [&](std::int32_t value, std::int32_t at_x, std::int32_t at_y, std::int32_t width,
