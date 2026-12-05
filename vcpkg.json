@@ -10,6 +10,10 @@
     "cpptrace",
     "catch2",
     "libflac",
+    {
+      "name": "libzip",
+      "default-features": false
+    },
     "sdl3",
     {
       "name": "imgui",
