@@ -247,3 +247,33 @@ TEST_CASE("satellite: scroll bar and XOR rectangles", "[render][satellite]") {
     render::SatelliteMap::xor_rect(fb, g, {490, 20, 520, 40});  // drawing it again erases it
     CHECK(fb.at({520, 30}) == 0x10);
 }
+
+TEST_CASE("satellite: route colours of the Spielinfo line map, every remap (3df6:0d06)", "[render][satellite]") {
+    world::MapFiles f = make_files();
+    world::SatelliteTables t = make_tables();
+    t.colour[0x20] = 0xFF;  // white track (trains) -> 0xE2 for buses
+    t.colour[0x21] = 0xD4;  // -> 0xD5
+    t.colour[0x22] = 0xD5;  // -> 0xEB
+    t.colour[0x23] = 0xD3;  // water as a ground sprite
+    const auto track = [&f](int x, int y, std::size_t entry, std::uint8_t sprite) {
+        const std::size_t i = static_cast<std::size_t>(y) * 128 + static_cast<std::size_t>(x);
+        f.mr[2 * i] = static_cast<std::uint8_t>(entry);
+        f.dr[entry * 12 + 3] = sprite;
+    };
+    track(10, 20, 1, 0x20);
+    track(11, 20, 2, 0x21);
+    track(12, 20, 3, 0x22);
+    f.mb[30 * 128 + 5] = 0x23;  // type 0x23: DB(0x23, 3) = sprite 0x23 = water colour
+    f.db[0x23 * 16 + 3] = 0x23;
+    f.mb[31 * 128 + 5] = 0;  // type 0
+    const world::MapData map = world::MapData::from_files(f, "synthetic");
+    const render::SatelliteMap sat(t);
+    CHECK(sat.route_colour(map, 10, 20, false) == 0xFF);
+    CHECK(sat.route_colour(map, 10, 20, true) == 0xE2);
+    CHECK(sat.route_colour(map, 11, 20, true) == 0xD5);
+    CHECK(sat.route_colour(map, 12, 20, true) == 0xEB);
+    CHECK(sat.route_colour(map, 12, 20, false) == 0xD5);
+    CHECK(sat.route_colour(map, 5, 30, false) == 0xD3);  // water stays
+    CHECK(sat.route_colour(map, 3, 20, false) == 0);     // land with a colour turns black
+    CHECK(sat.route_colour(map, 5, 31, false) == 0xB2);  // cell type 0
+}

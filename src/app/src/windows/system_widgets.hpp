@@ -75,7 +75,8 @@ inline void paint_chosen(ui::Canvas& canvas, const ui::FmtFonts& fonts, const fo
     if (!box->text.empty()) {
         const bool left = box->type == 'b' || box->type == 'c';
         const std::int32_t offset = left ? 0 : ui::FmtRenderer::centred_text_offset(w, box->text.size());
-        ui::draw_text16(canvas, *fonts.asc16l, box->text, x + offset + 1, y + 3, kWhite);
+        // 3 rows down in an 18-row box, 4 in the 20-row boxes of Spielinfo (oracle picture of window 7).
+        ui::draw_text16(canvas, *fonts.asc16l, box->text, x + offset + 1, y + (h - 13) / 2 + 1, kWhite);
     }
     for (const formats::FmtRecord& r : window.records) {
         if ((r.type != '3' && r.type != '4') || r.numbers.size() < 2) {

@@ -366,14 +366,22 @@ public:
             kept.assign(row.begin(), row.end());
         }
         renderer_.draw(fb, map, view, state_);
+        restore(fb, kept, below, view, spills);
+    }
+    void draw_with(oa4::render::Framebuffer8& fb, const oa4::world::MapData& map, const oa4::render::MapViewport& view,
+                   const oa4::render::MapViewState& state) override {
+        renderer_.draw(fb, map, view, state);
+    }
+    [[nodiscard]] oa4::render::MapRenderer& renderer() noexcept { return renderer_; }
+
+private:
+    static void restore(oa4::render::Framebuffer8& fb, const std::vector<std::uint8_t>& kept, std::int32_t below,
+                        const oa4::render::MapViewport& view, bool spills) {
         if (spills) {
             std::ranges::copy(kept, fb.row(below).begin() + view.redraw.x);
         }
     }
 
-    [[nodiscard]] oa4::render::MapRenderer& renderer() noexcept { return renderer_; }
-
-private:
     oa4::render::MapRenderer renderer_;
     oa4::render::MapViewState state_{};
 };
@@ -567,7 +575,8 @@ public:
                 .tables = &data.tables,
                 .painter = data.painter.get(),
                 .sounds = oa4::app::audio::SoundLibrary::from_data_set(data.set),
-                .audio_out = &sink_},
+                .audio_out = &sink_,
+                .palettes = [&data](const std::string& file, int bank) { return data.palette(file, bank); }},
                {.maps = data.game.maps,
                 .dirs = dirs,
                 .edition_language = data.game.language,

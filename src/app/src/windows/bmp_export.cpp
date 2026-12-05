@@ -1,8 +1,12 @@
-// BMP export: window 29 (file name, BESTAETIGEN, ABBRECHEN) and the error banners 59 and 92 (ui.md 8.1, 17). The name
-// field is a button that opens the text input (window 19). What the original writes into the file is package G11's.
+// BMP export: window 29 (file name, BESTAETIGEN, ABBRECHEN) and the error banners 59 and 92 (ui.md 8.1, 17.4). The name
+// field is a button that opens the text input (window 19); the file is the original's (4ccc:0040).
 #include "oa4/app/windows/bmp_export.hpp"
 
+#include <algorithm>
+#include <array>
+#include <fstream>
 #include <optional>
+#include <system_error>
 
 #include "factories.hpp"
 #include "oa4/app/windows/system_services.hpp"
@@ -33,7 +37,8 @@ public:
 
     Step open(WindowContext& ctx) override {
         SystemServices* sys = ctx.system();
-        at_ = sys != nullptr ? sys->menu_window_position(0, kExportSize) : render::Point{244, 200};
+        at_ = request_.at ? *request_.at
+                          : (sys != nullptr ? sys->menu_window_position(0, kExportSize) : render::Point{244, 200});
         set_hit_offset(at_);
         draw_fmt(ctx, kExportWindow, at_);
         draw_name(ctx);
@@ -43,9 +48,11 @@ public:
     Step on_event(WindowContext& ctx, std::uint16_t code) override {
         switch (code) {
             case kNameField: {
+                // 4ccc:0324 opens the text input at (x - 88, y + 80) of window 29 when it has a fixed place.
                 SystemServices* sys = ctx.system();
                 const render::Point where =
-                    sys != nullptr ? sys->menu_window_position(0, {240, 136}) : render::Point{200, 172};
+                    request_.at ? render::Point{at_.x - 88, at_.y + 80}
+                                : (sys != nullptr ? sys->menu_window_position(0, {240, 136}) : render::Point{200, 172});
                 request_text_input(
                     {.at = where, .text = name_, .max_length = kMaxName, .on_accept = [this](const std::string& s) {
                          name_ = s;
@@ -122,7 +129,98 @@ private:
     render::Size size_;
 };
 
+// The 6-bit DAC value behind an 8-bit palette component (inverse of formats::expand_6bit).
+std::uint8_t dac6(std::uint8_t c) {
+    for (std::uint8_t v = 0; v < 64; ++v) {
+        if (formats::expand_6bit(v) == c) {
+            return v;
+        }
+    }
+    return static_cast<std::uint8_t>(c >> 2U);
+}
+
+void put32(std::vector<std::uint8_t>& out, std::uint32_t v) {
+    for (int i = 0; i < 4; ++i) {
+        out.push_back(static_cast<std::uint8_t>((v >> (8 * i)) & 0xFFU));
+    }
+}
+
+void put16(std::vector<std::uint8_t>& out, std::uint16_t v) {
+    out.push_back(static_cast<std::uint8_t>(v & 0xFFU));
+    out.push_back(static_cast<std::uint8_t>(v >> 8U));
+}
+
 }  // namespace
+
+std::vector<std::uint8_t> encode_bmp(const render::Framebuffer8& fb, const render::Rect& r,
+                                     const formats::Palette& palette) {
+    constexpr std::uint32_t kDataOffset = 0x436;  // 14 + 40 + 1024
+    const auto w = static_cast<std::uint32_t>(std::max(0, r.w));
+    const auto h = static_cast<std::uint32_t>(std::max(0, r.h));
+    const std::uint32_t data = w * h;
+    std::vector<std::uint8_t> out;
+    out.reserve(kDataOffset + data);
+    out.push_back('B');
+    out.push_back('M');
+    put32(out, data + kDataOffset);
+    put32(out, 0);
+    put32(out, kDataOffset);
+    put32(out, 40);
+    put32(out, w);
+    put32(out, h);
+    put16(out, 1);
+    put16(out, 8);
+    put32(out, 0);
+    put32(out, data);
+    for (int i = 0; i < 4; ++i) {
+        put32(out, 0);  // resolution x / y, colours used / important
+    }
+    for (const formats::Rgb& c : palette.colors) {
+        out.push_back(static_cast<std::uint8_t>(dac6(c.b) * 4 + 2));
+        out.push_back(static_cast<std::uint8_t>(dac6(c.g) * 4 + 2));
+        out.push_back(static_cast<std::uint8_t>(dac6(c.r) * 4 + 2));
+        out.push_back(0);
+    }
+    for (std::int32_t y = r.y + r.h - 1; y >= r.y; --y) {
+        for (std::int32_t x = r.x; x < r.x + r.w; ++x) {
+            const bool inside = x >= 0 && y >= 0 && x < fb.width() && y < fb.height();
+            out.push_back(inside ? fb.at({x, y}) : std::uint8_t{0});
+        }
+    }
+    return out;
+}
+
+std::string bmp_file_stem(std::string name) {
+    for (char& c : name) {
+        if (c == ' ' || c == '.' || c == '/') {
+            c = '@';
+        }
+    }
+    if (name.size() > 9) {
+        name.resize(9);
+    }
+    return name;
+}
+
+bool write_bmp(const std::filesystem::path& file, const render::Framebuffer8& fb, const render::Rect& r,
+               const formats::Palette& palette) {
+    std::error_code ec;
+    if (file.has_parent_path()) {
+        std::filesystem::create_directories(file.parent_path(), ec);
+    }
+    const std::vector<std::uint8_t> bytes = encode_bmp(fb, r, palette);
+    std::ofstream out(file, std::ios::binary);
+    if (out) {
+        out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    }
+    if (!out) {
+        OA4_LOG_WARN("app", "BMP export: cannot write {} ({} bytes, {}x{} at ({}, {}))", file.string(), bytes.size(),
+                     r.w, r.h, r.x, r.y);
+        return false;
+    }
+    OA4_LOG_INFO("app", "BMP export: {} written, {}x{} at ({}, {})", file.string(), r.w, r.h, r.x, r.y);
+    return true;
+}
 
 void request_bmp_export(BmpExportRequest request) {
     pending() = std::move(request);

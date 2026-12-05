@@ -56,6 +56,11 @@ public:
     MapPainter& operator=(MapPainter&&) = delete;
     virtual ~MapPainter() = default;
     virtual void draw(render::Framebuffer8& fb, const world::MapData& map, const render::MapViewport& view) = 0;
+    // The same with an own view state (the Spielinfo overview draws without the mesh); default: draw().
+    virtual void draw_with(render::Framebuffer8& fb, const world::MapData& map, const render::MapViewport& view,
+                           const render::MapViewState& /*state*/) {
+        draw(fb, map, view);
+    }
 };
 
 struct AppResources {
@@ -67,6 +72,8 @@ struct AppResources {
     MapPainter* painter = nullptr;              // null: the map view stays black
     audio::SoundLibrary sounds{};               // clips and CD tracks of the data folder (G12)
     audio::AudioSink* audio_out = nullptr;      // null: no sound (tests); must outlive the GameApp
+    // Palette of a .COL file and bank from the data folder (null: unknown); empty in tests.
+    std::function<const formats::Palette*(const std::string& file, int bank)> palettes{};
 };
 
 struct AppConfig {

@@ -661,7 +661,7 @@ out).
 |---|---|---|---|---|
 | 0, 1, 2 | 272×230, 272×225 | NEUES SPIEL, SPIEL LADEN, SPIEL SICHERN (drive box + 10 rows) | System menu (`4917:000c`, `4917:0890`), section 5 | drawn from `A4.FMT` |
 | 5 | 144×96 | INFORMATION: GESAMTPLAN, LINIEN, FAHRPLÄNE | System > Spielinfo (`4a2b:0002`) | own window (rule options) |
-| 6, 7, 8, 9 | 560×316, 560×316, 560×352, 560×36 | overview map (scale 1/8, 1/4); line map (ZÜGE, BUSSE, BMP-ABZUG); schedule diagram (ZUGTYP, KURSBUCH, widget 83); name bar (STADT, BAHN-NAME) | the buttons of window 5 (`4a2b:0c56`, window ids from `DS:0x4B2E` / `0x4B32`) | missing |
+| 6, 7, 8, 9 | 560×316, 560×316, 560×352, 560×36 | overview map (scale 1/8, 1/4); line map (ZÜGE, BUSSE, BMP-ABZUG); schedule diagram (ZUGTYP, KURSBUCH, widget 83); name bar (STADT, BAHN-NAME) | the buttons of window 5 (`4a2b:0c56`, window ids from `DS:0x4B2E` / `0x4B32`) | **done (G11, 17.1–17.4)**: `windows/game_info.cpp` |
 | 10 | 240×64 | GESCHWINDIGKEIT (slider LANGSAM … SCHNELL) | System > Spieltakt (`586a:000a`) | **done (G10)**: `windows/speed.cpp` |
 | 11 | 200×120 | PROGRAMMIERUNG PAUSE (AUS/EIN, T/M/J, + / −) | System > Pause Prog. (`586a:023e`) | **done (G10)**: `windows/pause_program.cpp` |
 | 13 | 192×64 | BEENDEN, `<OK>` | System > Beenden (`586a:0736`) | **done (G10)**: `windows/quit.cpp` |
@@ -1421,6 +1421,94 @@ field (opens the text input), 1001 BESTAET writes through the caller's callback,
 banner 92 (`request_bmp_export()` + `open_window("bmp_export")`; the file writer and the trigger are G11's).
 
 Spielinfo (window 5) plays **music track 7** while open (`4a2b:002d`) and opens 6-9 from its buttons.
+
+### 17.1 Spielinfo pages (windows 6–9) **[new 2026-12-05]** *(code; pixels verified: oracle)*
+
+Window 5's buttons store the page in `DS:0x0FDA` (0 Gesamtplan, 1 Linien, 2 Fahrpläne) and open it with
+`4a2b:0c56`: page window 6 + page at (32, 96), the name bar 9 under pages 0 and 1 at (32, 412). Esc returns to window
+5. The per-page choice (MASSSTAB / ANZEIGE) is `DS:0x1EAC + 2 page`, the page is drawn again when it differs from
+`DS:0x1EB2` (`4a2b:03d2`, `072e`, `0780`). Screen coordinates below are Classic (page at (32, 96)).
+
+- **Frame** (`4b7c:067e`, pages 0 and 1): hatch 544 × 256 at (40, 136) – a 0x0F box with 0x0B lines every 4 pixels
+  from its corner (`4b7c:0774`) – then 0x0B outlines (40, 136)–(583, 392) and (40, 392)–(583, 403).
+- **Name bar** (`4a2b:0c56`): the city name (`DS:0x1648`, 18 characters) at (150, 424) and the company name
+  (`DS:0x165E`, 16) at (441, 424), `2965:1c7d` in 0xBB (glyph rows from y + 2).
+- **Chosen buttons** (`1822:1326`): 0xCB box, the label in 0xBF 4 rows down in these 20-row boxes.
+- **Bar** at (41, 393) 542 × 10: on Linien and at 1/8 a 0xBF box with a 0x90 frame; at 1/4 a 0x0F box with the thumb
+  (284 × 10, 0xBF framed 0x90) centred at x = `DS:0x1EA6`, kept inside the bar. The thumb follows the mouse while the
+  button is held (`4a2b:063c`, `2844:0102`); its first column = (centre − 183) × 100 / 431 (`4a2b:05d6`), 0…59.
+
+### 17.2 Gesamtplan and Linien
+
+**Gesamtplan** (`4a2b:03d2` → `4b7c:015e`) is the map view itself, drawn band by band below the visible screen
+(video memory from row 480) with window 0 (origin (32, 16), deepest level 15, the mesh option forced to 0 and the
+pixel scroll cleared by `4b7c:0400` / restored by `056c`), then shrunk by keeping every fourth pixel of every fourth
+row (`4b7c:092a` in chunks of 32 rows, `0a5c` → two passes of `0b30`, each taking the even pixel of every even row;
+the `HENKOU.DAT` table pointer is passed but not used):
+
+| | zoom | bands × strips | band | source rectangle | destination | clip |
+|---|---|---|---|---|---|---|
+| 1/8 | 2 (half size) | 8 × 6, 126 columns | 16 columns × 22 rows | (32, 480) 256 × 88 | (64 + 64 k, 204 + 22 j) | (64, 204) 496 × 116 |
+| 1/4 | 1 | 4 × 6, 66 columns | 20 columns × 22 rows | (0, 480) 640 × 176 | (48 + 160 k, 144 + 44 j) | (48, 146) 528 × 236 |
+
+Band k, strip j draws with camera vx = first + 1 + k · columns per band (first = 0 at 1/8, the thumb's column at
+1/4), vy = −480 / (8 / zoom) + 1 + 22 j, redrawing only the band's columns (the last band is narrower; its stale
+right part falls outside the clip). Each strip polls the keyboard: Esc stops the picture. The 180° flag `DS:0x0ED2` is
+not touched, so with the turned view the overview would be drawn turned *(code; the remake always draws it unturned)*. At 1/4 a later redraw moves
+the old picture (`2965:1a1b`) and draws only the new columns; the result is the same as a full redraw.
+
+**Linien** (`4a2b:072e` → `3df6:0b4c(56, 144, ZÜGE 0 / BUSSE 1)` with `DS:0x1EB6` = 1): the satellite drawer with
+large cells: map rows 6…126, columns in groups of four, every cell 4 × 2 pixels at (56 + 4 x, 144 + 2 (y − 6)); odd
+rows start 2 pixels to the right and show in their first 2 pixels the last colour of the previous odd row's last group
+(0 at the start, `3df6:0c74`). Cell colour (`3df6:0d06`, the route colour of 16.4): the first track level from 11 down whose DR sprite has a
+colour in `DS:0x499E` – with BUSSE 0xFF → 0xE2, 0xD4 → 0xD5, 0xD5 → 0xEB –, else for a cell type ≠ 0 the colour of the
+DB sprite at max(3, lowest corner level) if it is 0xD3 (water), otherwise 0 (black); else 0xB2. So the page shows the
+track and road network on black land, not the vehicles' routes.
+
+### 17.3 Fahrpläne (window 8)
+
+**Rows** come from the schedule diagram of the chosen vehicle (`DS:0xA28E`, transport.md 4.10), computed when the
+page opens and when another vehicle is chosen (`4a2b:0b04`: grid ids 0x132 + train, 0x164 + bus, `DS:0x0E8E` = 4 for
+trains). 14 rows from `DS:0x0320` (`4a2b:0f94`), row r at y = 165 + 19 r:
+
+- Grid (`4a2b:0780`, records `DS:0x533E`, 16 bytes each, through `4b7c:0774`): x 64 w 161 (lines every 160), 226 w 55,
+  280 w 19 in 0xB7, 298 w 81, 378 w 89 (every 88), all from y 165, 267 high, 0x0B lines every 19 rows on 0x0F.
+- A row with a stop: the name (AS / SB `+0x10`, 16 characters) at (84, y + 3) by `2965:1c7d` in 0xBB. Then by flags:
+  - 0 (passes): glyph 0x51 at (286, y + 2) in 0xBB, `qq qq` in 0xC1 at (308, y + 2) and (388, y + 2).
+  - else: platform + 1 as an inverse number cell (black on 0x0F, 14 rows) at (236, y + 3) and `RANG.` (ASC08S, 0xBB)
+    at (248, y + 11) – for slots below 29 only, else `-` in 0x0B at (236, y + 3); the arrow glyph pair 2c + 94 /
+    2c + 95 at (281 / 289, y + 2) with c = 1 for flags 1, 2 for 2–3, 3 for 4–7, 4 for 8 and more; the arrival
+    `HH:00` (`28ad:08a2`: inverse cells, the last at 340) or `--:--` in 0x0B for flags ≥ 8; `AN` at (352, y + 11);
+    with flag 2 the cells `1ST` (`28ad:000a`) at (388, y + 5) and `ABFH.` at (432, y + 11), else the departure `HH:00`
+    with its last cell at 420.
+- The first row after the list (`DS:0xA282`): 0x0F turned into 0x90 in (64…224), (226…280), (298…466) × (y…y + 19)
+  (`2965:3918`), texts in 0xBF; later rows in 0x0B: `----------------` at 84, `-` at 236, `--:--` at 308 and 384
+  (y + 3, ASC16L, transparent). A vehicle without a model shows only such grey rows.
+- Header (`4a2b:0860`): 0xBF box (72, 146)–(192, 160) with the column title (`DS:0x0DB2`: the EXE's BAHNOF /
+  HALTESTALLE) at (72, 146); ZUGTYP = the model name (`DS:0x0A3C`, spaces dropped, at most 8 characters read, ended by
+  NUL or `p`, padded to 7) as inverse cells at (358, 112) and the speed class (`DS:0x038C`: speed delay 0, 1, more) at
+  (424, 112); 0xBF box (227, 145)–(465, 162) with the vehicle's name centred: x = 226 + 4 (30 − length).
+- Scroll bar (`337a:000e(44, 164, max(rows, 14), 14, series 13, first)`): track 44…56 × 165…411 with the grid of
+  series 13, 0x0B lines above and below, a 0xBF thumb framed 0x90, (411 − 165) × 14 / rows high.
+- Number grids (drawn like the right panel's, `1822:1ada`): titles in 0xBF boxes 99 × 20 at (480, 144) and (480, 268),
+  the text ending at x 543, glyphs from y + 4; cells 19 × 15 on a 20 × 16 pitch from (480, 166) and (480, 290): 0x0B,
+  the number in ASC08L (0xBB on the map, 0x0F off it), the model colour (`DS:0x0042`) in rows 12–14 of a bought
+  vehicle, the chosen cell 0xCB with white text; bus cells 21–30 hold a bar (x + 6…x + 13, y + 6) in 0x0D.
+
+### 17.4 BMP-ABZUG (`4ccc:0324`, `4ccc:0040`)
+
+Button 1002 of pages 0 and 1, 1000 of page 2 open window 29 at (440, 16) (text input at (352, 96)) with the name `A4`.
+BESTÄTIGEN writes `<name>.BMP` (space, `.` and `/` become `@`, at most 9 characters, `4ccc:05fc`) in the game folder:
+the rectangle (32, 96) 560 × 352 – the whole page with the name bar – as an 8-bit BMP: file header `BM`, size
+w·h + 0x436, reserved 0, data offset 0x436; info header 40, w, h, 1 plane, 8 bits, no compression, image size w·h,
+resolution and colour counts 0; 256 entries B, G, R, 0 with every 6-bit DAC value v of the current palette
+(`DS:0x1F2A`) written as 4 v + 2; then the rows from the bottom up, w bytes each, no padding. A failed write shows
+window 92 at (32, 360) *(code; the file was not produced in the oracle: the emulated C runtime's `fopen` fails)*.
+
+Remake (`windows/game_info.cpp`, `bmp_export.cpp`): pages 6–9 as above at the page's place in the dialog area;
+`encode_bmp()` writes the original's file from the screen palette; the 1/4 thumb also steps one column per scroll key
+and jumps to a click on the bar (the original drags it). Pixel checks: Gesamtplan 1/8 and 1/4, Linien (ZÜGE) and
+Fahrpläne (train 1) are identical to the oracle's pictures of the Berlin snapshot at 10:00 *(verified: oracle)*.
 
 ## 18. Sound and music triggers **[new 2026-12-05]** *(code)*
 

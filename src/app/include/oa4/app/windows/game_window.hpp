@@ -21,6 +21,7 @@
 
 #include "oa4/app/texts.hpp"
 #include "oa4/app/windows/vehicle_texts.hpp"
+#include "oa4/formats/palette.hpp"
 #include "oa4/render/magnify.hpp"
 #include "oa4/render/map_view.hpp"
 #include "oa4/sim/commands/command.hpp"
@@ -136,6 +137,15 @@ public:
     [[nodiscard]] virtual const sim::city::City* city_model() { return nullptr; }
     // The executable's tables (satellite colours of the Spielinfo maps); null without them.
     [[nodiscard]] virtual const world::GameTables* game_tables() const { return nullptr; }
+    // The screen palette as shown now (the file and bank of the date and hour, or a window's own); null without game
+    // data (test fakes). The BMP export writes it into the file.
+    [[nodiscard]] virtual const formats::Palette* screen_palette() { return nullptr; }
+    // Draws the map view with the given viewport and view state into `fb` (an off-screen picture of the Spielinfo
+    // overview, 4b7c:015e); false without a map painter or a game.
+    virtual bool render_map(render::Framebuffer8& /*fb*/, const render::MapViewport& /*view*/,
+                            const render::MapViewState& /*state*/) {
+        return false;
+    }
     // Folder for files the player exports (BMP of the Spielinfo maps); created on use.
     [[nodiscard]] virtual std::filesystem::path export_dir() const { return std::filesystem::current_path(); }
     // Site preview of the Filialen window (ui.md 13, 5388:1b0a), clipped to `rect`: LAGE draws the map view of window
