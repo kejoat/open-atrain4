@@ -15,6 +15,8 @@ catch_discover_tests(oa4_tests)
 
 # Mod manifest samples (tests/mods/manifests/{good,bad,bad-semantic}), shared with scripts/ci/check_mod_schema.py.
 target_compile_definitions(oa4_tests PRIVATE OA4_MOD_SAMPLES_DIR="${PROJECT_SOURCE_DIR}/tests/mods/manifests")
+# Lua sandbox scripts with recorded expected output (tests/scripting/data), checked on every CI platform.
+target_compile_definitions(oa4_tests PRIVATE OA4_SCRIPTING_DATA_DIR="${PROJECT_SOURCE_DIR}/tests/scripting/data")
 
 # libFuzzer targets for the mod.json parser and the zip package reader (off by default; need clang with
 # -fsanitize=fuzzer).

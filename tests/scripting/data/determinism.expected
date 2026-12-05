@@ -1,0 +1,38 @@
+pairs: key21,key26,key30,delta,gamma,key6,key33,key27,key18,key24,key17,beta,alpha,key39,key38,key12,key36,key15,key20,key35,key11,key29,key23,key14,key9,key32,key8,key3,key2,key5
+pairs-mixed: true,1,2,x,9007199254740992,2.5,-3,100
+sort-ties: 1,100,259,90,87,207,108,105,116,238,264,267,59,58,84,64,77,71,79,52,135,229,217,219,168,167,177,211,190,197,137,160,156,144,143,158,226,153,225,154,50,208,297,13,11,5,20,290,41,293,287,286,183,85,2,35,140,131,260,128,249,241,25,172,191,253,96,97,91,117,199,170,157,40,175,62,60,174,283,51,165,277,200,8,276,278,210,151,56,147,243,9,188,239,184,126,223,176,291,146,237,232,222,221,235,294,129,180,106,57,32,209,30,268,81,54,205,196,75,281,65,279,103,284,274,101,17,227,148,269,282,204,38,220,216,201,66,272,164,182,234,95,240,257,121,289,244,252,187,136,49,124,31,3,123,130,194,89,285,80,189,179,186,213,203,212,181,214,198,280,125,7,265,34,78,29,107,258,110,74,273,53,48,72,275,67,61,111,288,104,145,162,245,12,14,21,166,22,133,155,42,296,292,231,270,251,236,218,300,202,112,39,43,44,45,118,83,119,127,122,132,109,55,73,76,86,47,88,69,92,68,206,134,120,138,16,152,161,163,173,15,149,171,141,195,6,82,295,298,10,4,271,70,46,28,24,23,26,27,63,33,37,36,18,19,266,255,262,142,299,224,228,139,230,233,159,178,193,169,192,215,185,263,115,114,256,254,98,94,261,93,242,99,250,113,102,246,248,247,150
+sort-strings: bda bvn cbe ckd cve cyv dak dfm dfv dir dqx dre dvx dwa dxi ecw eeb eih ekm emi exr ffv flv fxz glh gsn gzz hdj hrw htp
+float: 0.3 0.33333333333333 1.4285714285714e+14 9.007199254741e+15 -0.0 inf -inf nan 4.9406564584125e-324 1e+100
+float-ops: 3 -4 -2 0.5 3.0 -1 1.5
+float-int: 3 nil true true 9.2233720368548e+18 9.2233720368548e+18 true true float
+sqrt: 1.4142135623731 1e-150 111111111.0 -3 -2
+pow: 1024.0 0.125 17.0859375 -9.2233720368548e+18 1e-05 1e-20 1.2157665459057e+19
+pow-root: false determinism.lua:54: exponent must be an integer in the mod sandbox (got 0.5); use math.sqrt for roots
+format:  3.14|42   |ff|BEE|10|1.234568e+04|1e-05|0.10000000000000001
+format-hex: 0x1.999999999999ap-4 -0X1.4P+1 0x1.5555555555555p-2 0x8000000000000000 "a\0b\
+\""
+format-misc:      right|left      |tru|Hi|-7
+tonumber: 16 100.0 12 16.0 inf nil nil 35 9223372036854775807 0.5
+tostring: 1e+15 1e+16 123456789012345678 -0.5 50.0 16777216.0 0.3 1e-07
+string: Hello-Hello-Hello ABC trim me 120
+gsub: The Quick Brown Fox 4
+gmatch: a:1;b:22;c:333 5 1 1
+utf8: ä€😀 4 8364 4
+pack: 15 254 -2 0.5 ok 16
+compare: true true true true true
+coroutine: 1 4 9 16 25
+resume: true 2
+resume: true 42
+resume: false cannot resume dead coroutine
+error: false determinism.lua:88: attempt to index a nil value (local 'x')
+error: false determinism.lua:89: attempt to perform arithmetic on a table value
+error: false determinism.lua:90: attempt to get length of a number value
+error: false plain
+error: false custom
+error: bad argument #1 to 'string.rep' (string expected, got no value)
+error: bad argument #1 to 'math.floor' (number expected, got string)
+economy: 62522008 0 integer integer
+accumulate: 150566.10791769 150566.1079
+host: 0.0-stub 125000 nil
+effect: cash 522008
+instructions: 56414

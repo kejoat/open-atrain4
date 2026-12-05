@@ -1,0 +1,289 @@
+// Sandbox escape suite (M8.7): every way out of the sandbox that the design closes must stay closed.
+
+#include <lauxlib.h>
+#include <lua.h>
+#include <lualib.h>
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+#include <string>
+
+#include "scripting_test_util.hpp"
+
+using Catch::Matchers::ContainsSubstring;
+using oa4::scripting::Context;
+using oa4::scripting::Limits;
+using oa4::scripting::Outcome;
+using oa4::scripting::test::Harness;
+
+namespace {
+
+// Real Lua bytecode, made by a plain (unsandboxed) state of the same Lua build.
+std::string compiled_chunk(const char* source) {
+    lua_State* lua = luaL_newstate();
+    REQUIRE(lua != nullptr);
+    REQUIRE(luaL_loadstring(lua, source) == LUA_OK);
+    std::string bytes;
+    lua_dump(
+        lua,
+        [](lua_State*, const void* data, std::size_t size, void* user) {
+            static_cast<std::string*>(user)->append(static_cast<const char*>(data), size);
+            return 0;
+        },
+        &bytes, 0);
+    lua_close(lua);
+    REQUIRE(bytes.starts_with("\x1bLua"));
+    return bytes;
+}
+
+}  // namespace
+
+TEST_CASE("sandbox: os, io, debug, package and loaders are absent", "[scripting][escape]") {
+    for (const Context context : {Context::sim, Context::ui}) {
+        Harness h(context);
+        CHECK(h.eval("print(type(os), type(io), type(debug), type(package))") == "nil\tnil\tnil\tnil");
+        CHECK(h.eval("print(type(load), type(loadfile), type(dofile), type(collectgarbage))") == "nil\tnil\tnil\tnil");
+        CHECK(h.eval("print(type(string.dump), type(warn), type(require))") == "nil\tnil\tfunction");
+        CHECK(h.eval("print(type(_G.load), type(_ENV.os), rawget(_G, 'io'))") == "nil\tnil\tnil");
+    }
+}
+
+TEST_CASE("sandbox: math is restricted in the sim context only", "[scripting][escape]") {
+    Harness sim(Context::sim);
+    CHECK(sim.eval("print(type(math.sin), type(math.random), type(math.log), type(math.exp))") == "nil\tnil\tnil\tnil");
+    CHECK(sim.eval("print(math.sqrt(16), math.floor(2.5), math.maxinteger)") == "4.0\t2\t9223372036854775807");
+    Harness ui(Context::ui);
+    CHECK(ui.eval("print(type(math.sin), type(math.random))") == "function\tfunction");
+}
+
+TEST_CASE("sandbox: binary chunks are refused by run() and require()", "[scripting][escape]") {
+    const std::string bytecode = compiled_chunk("print('escaped')");
+    Harness h;
+    const auto direct = h.box->run("main.lua", bytecode);
+    CHECK(direct.outcome == Outcome::error);
+    CHECK_THAT(direct.message, ContainsSubstring("binary chunk"));
+    h.files["scripts/evil.lua"] = bytecode;
+    const auto required = h.run("require('evil')");
+    CHECK(required.outcome == Outcome::error);
+    CHECK_THAT(required.message, ContainsSubstring("binary chunk"));
+    CHECK(h.printed.empty());
+}
+
+TEST_CASE("sandbox: require stays inside the mod's scripts folder", "[scripting][escape]") {
+    Harness h;
+    h.files["scripts/util.lua"] = "local M = {} function M.twice(x) return 2 * x end return M";
+    h.files["scripts/sub/deep.lua"] = "return 'deep'";
+    h.files["mod.json"] = "{}";
+    CHECK(h.eval("print(require('util').twice(21), require('sub.deep'))") == "42\tdeep");
+    CHECK(h.eval("print(require('util') == require('util'))") == "true");  // cached
+    for (const char* name : {"../mod", "sub/deep", "", ".util", "util.", "a..b", "mod.json", "c:\\x"}) {
+        Harness fresh;  // fresh sandbox per probe, so the error limit is not reached
+        fresh.files = h.files;
+        const auto result = fresh.run(std::string("require('") + name + "')");
+        INFO(name);
+        CHECK(result.outcome == Outcome::error);
+    }
+    Harness missing;
+    const auto result = missing.run("require('nothing')");
+    CHECK_THAT(result.message, ContainsSubstring("not found"));
+    Harness cycle;
+    cycle.files["scripts/a.lua"] = "return require('b')";
+    cycle.files["scripts/b.lua"] = "return require('a')";
+    CHECK_THAT(cycle.run("require('a')").message, ContainsSubstring("cycle"));
+}
+
+TEST_CASE("sandbox: __gc finalizers cannot be installed", "[scripting][escape]") {
+    Harness h;
+    const auto direct = h.run("setmetatable({}, {__gc = function() print('finalized') end})");
+    CHECK(direct.outcome == Outcome::error);
+    CHECK_THAT(direct.message, ContainsSubstring("__gc"));
+    // Added after setmetatable: Lua never marks the object, so the finalizer never runs.
+    const auto late = h.run(R"(
+        local mt = {}
+        local t = setmetatable({}, mt)
+        mt.__gc = function() oa4.effect('finalized', 1) end
+        rawset(mt, '__gc', mt.__gc)
+        t = nil
+        for i = 1, 200000 do local garbage = {i} end
+        print('done'))");
+    CHECK(late.ok());
+    CHECK(h.stub.effects.empty());
+    // The string metatable and host userdata metatables are hidden.
+    CHECK(h.eval("print(getmetatable(''), getmetatable(oa4.get), getmetatable(1))") == "nil\tnil\tnil");
+}
+
+TEST_CASE("sandbox: weak tables are refused and inert", "[scripting][escape]") {
+    Harness h;
+    CHECK_THAT(h.run("setmetatable({}, {__mode = 'k'})").message, ContainsSubstring("__mode"));
+    // __mode added later is ignored by the GC: the entry survives collections.
+    CHECK(h.eval(R"(
+        local mt = {}
+        local weak = setmetatable({}, mt)
+        mt.__mode = 'k'
+        weak[{}] = true
+        for i = 1, 200000 do local garbage = {i} end
+        local n = 0
+        for _ in pairs(weak) do n = n + 1 end
+        print(n))") == "1");
+}
+
+TEST_CASE("sandbox: metatable tricks cannot reach outside the state or the budget", "[scripting][escape]") {
+    Harness h;
+    // __metatable protection still holds for tables.
+    CHECK(
+        h.eval(
+             "local t = setmetatable({}, {__metatable = 'locked'}) print(getmetatable(t), pcall(setmetatable, t, {}))")
+            .starts_with("locked\tfalse"));
+    // Globals with an endless __index: the host's lookup of a hook function runs under the budget.
+    Harness trap(Context::sim, Limits{.instruction_budget = 100'000});
+    REQUIRE(trap.run("setmetatable(_G, {__index = function() while true do end end})").ok());
+    const auto lookup = trap.box->call("on_tick");
+    CHECK(lookup.outcome == Outcome::budget_exceeded);
+    // __tostring and __close run as ordinary budgeted script code.
+    Harness closing(Context::sim, Limits{.instruction_budget = 100'000});
+    const auto result = closing.run(R"(
+        local guard <close> = setmetatable({}, {__close = function() while true do end end})
+        error('boom'))");
+    CHECK(result.outcome == Outcome::budget_exceeded);
+}
+
+TEST_CASE("sandbox: pcall cannot catch a budget abort", "[scripting][escape]") {
+    const Limits limits{.instruction_budget = 200'000};
+    SECTION("pcall in a loop") {
+        Harness h(Context::sim, limits);
+        const auto result = h.run(R"(
+            while true do pcall(function() while true do end end) end
+            oa4.effect('escaped', 1))");
+        CHECK(result.outcome == Outcome::budget_exceeded);
+        CHECK(h.stub.effects.empty());
+        CHECK(h.box->suspended());
+    }
+    SECTION("xpcall with a looping handler") {
+        Harness h(Context::sim, limits);
+        const auto result = h.run(R"(
+            for i = 1, 1000 do xpcall(function() while true do end end, function() while true do end end) end
+            oa4.effect('escaped', 1))");
+        CHECK(result.outcome == Outcome::budget_exceeded);
+        CHECK(h.stub.effects.empty());
+    }
+    SECTION("error objects and nested pcalls") {
+        Harness h(Context::sim, limits);
+        const auto result = h.run(R"(
+            local function deep(n) if n == 0 then while true do end end return pcall(deep, n - 1) end
+            for i = 1, 100 do deep(50) end
+            oa4.effect('escaped', 1))");
+        CHECK(result.outcome == Outcome::budget_exceeded);
+        CHECK(h.stub.effects.empty());
+    }
+    SECTION("handlers that raise again end at the C stack limit, not in a crash") {
+        Harness h(Context::sim, limits);
+        const auto result = h.run(R"(
+            local ok, message = xpcall(error, function(e) error(e) end, 'first')
+            print(ok, message)
+            ok, message = xpcall(error, function(e) local t = setmetatable({}, {__index = function() error(e) end}) return t.x end, 'x')
+            print(ok, message))");
+        INFO(result.message);
+        CHECK(result.ok());
+    }
+    SECTION("the sandbox stays suspended") {
+        Harness h(Context::sim, limits);
+        REQUIRE(h.run("function hook() return 1 end while true do end").outcome == Outcome::budget_exceeded);
+        CHECK(h.box->call("hook").outcome == Outcome::suspended);
+        CHECK_THAT(h.box->suspend_reason(), ContainsSubstring("budget"));
+    }
+}
+
+TEST_CASE("sandbox: coroutines cannot outlive a budget abort", "[scripting][escape]") {
+    const Limits limits{.instruction_budget = 200'000};
+    SECTION("resume swallows the error, the main thread keeps looping") {
+        Harness h(Context::sim, limits);
+        const auto result = h.run(R"(
+            while true do
+                local co = coroutine.create(function() while true do end end)
+                coroutine.resume(co)
+            end)");
+        CHECK(result.outcome == Outcome::budget_exceeded);
+    }
+    SECTION("wrap inside pcall") {
+        Harness h(Context::sim, limits);
+        const auto result = h.run(R"(
+            for i = 1, 1e9 do pcall(coroutine.wrap(function() while true do coroutine.yield() end end)) end
+            oa4.effect('escaped', 1))");
+        CHECK(result.outcome == Outcome::budget_exceeded);
+        CHECK(h.stub.effects.empty());
+    }
+    SECTION("a coroutine created before the abort, resumed after it") {
+        Harness h(Context::sim, limits);
+        const auto result = h.run(R"(
+            local spare = coroutine.wrap(function() while true do pcall(function() end) coroutine.yield() end end)
+            pcall(function() while true do end end)
+            for i = 1, 1e9 do pcall(spare) end
+            oa4.effect('escaped', 1))");
+        CHECK(result.outcome == Outcome::budget_exceeded);
+        CHECK(h.stub.effects.empty());
+    }
+}
+
+TEST_CASE("sandbox: string.rep and concatenation bombs hit the memory cap", "[scripting][escape]") {
+    const Limits limits{.memory_cap = std::size_t{8} * 1024 * 1024};
+    SECTION("one huge rep") {
+        Harness h(Context::sim, limits);
+        const auto result = h.run("local s = string.rep('x', 2^30)");  // 2^31 and more: 'resulting string too large'
+        INFO(result.message);
+        CHECK(result.outcome == Outcome::memory_exceeded);
+        CHECK(h.box->suspended());
+    }
+    SECTION("rep inside pcall in a loop") {
+        Harness h(Context::sim, limits);
+        const auto result = h.run(R"(
+            for i = 1, 1000 do pcall(string.rep, 'x', 1e8) end
+            oa4.effect('escaped', 1))");
+        CHECK(result.outcome == Outcome::memory_exceeded);
+        CHECK(h.stub.effects.empty());
+    }
+    SECTION("doubling a string") {
+        Harness h(Context::sim, limits);
+        CHECK(h.run("local s = 'x' while true do s = s .. s end").outcome == Outcome::memory_exceeded);
+    }
+    SECTION("method syntax uses the wrapped rep too") {
+        Harness h(Context::sim, limits);
+        CHECK(h.run("local s = ('ab'):rep(1e9, ',')").outcome != Outcome::ok);
+    }
+    SECTION("empty pieces return at once instead of looping 2^62 times") {
+        Harness h(Context::sim, limits);
+        CHECK(h.eval("print(#string.rep('', 2^62), #string.rep('', 1e18, ''))") == "0\t0");
+    }
+    SECTION("a huge rep of a non-empty piece is charged, not run") {
+        Harness h(Context::sim, limits);
+        CHECK(h.run("local s = string.rep('ab', 2^62)").outcome != Outcome::ok);
+    }
+}
+
+TEST_CASE("sandbox: C functions with hidden loops are charged to the budget", "[scripting][escape]") {
+    const Limits limits{.instruction_budget = 1'000'000};
+    Harness move(Context::sim, limits);
+    CHECK(move.run("table.move({}, 1, 2^40, 2)").outcome == Outcome::budget_exceeded);
+    Harness insert(Context::sim, limits);
+    CHECK(insert.run("local t = setmetatable({}, {__len = function() return 2^50 end}) table.insert(t, 1, 'x')")
+              .outcome == Outcome::budget_exceeded);
+    Harness concat(Context::sim, limits);
+    CHECK(concat.run("table.concat({}, '', 1, 2^50)").outcome == Outcome::budget_exceeded);
+    Harness unpack(Context::sim, limits);
+    CHECK(unpack.run("table.unpack({}, 1, 2^40)").outcome == Outcome::budget_exceeded);
+}
+
+TEST_CASE("sandbox: deterministic arithmetic rules", "[scripting][escape]") {
+    Harness h;
+    CHECK(h.eval("print(2^10, 2^-2, (-3)^3, 10^0)") == "1024.0\t0.25\t-27.0\t1.0");
+    const auto root = h.run("local x = 2 print(x^0.5)");
+    CHECK(root.outcome == Outcome::error);
+    CHECK_THAT(root.message, ContainsSubstring("exponent must be an integer"));
+    CHECK(h.run("print(2^0.5)").outcome == Outcome::error);  // constant folding goes through the same rule
+    Harness nan;
+    CHECK(nan.eval("local z = 0 print(z/z, -(z/z), 1/z, -1/z)") == "nan\tnan\tinf\t-inf");
+    CHECK(nan.eval("print(string.format('%a %q', 1.0, 0.1))") == "0x1p+0 0x1.999999999999ap-4");
+    Harness fmt;
+    CHECK_THAT(fmt.run("local z = 0 print(string.format('%f', z/z))").message, ContainsSubstring("NaN"));
+    Harness ui(Context::ui);
+    CHECK(ui.run("local z = 0 print(string.format('%f', z/z))").ok());
+}
