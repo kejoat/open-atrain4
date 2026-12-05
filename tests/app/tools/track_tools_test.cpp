@@ -17,6 +17,7 @@
 #include "oa4/app/windows/window_manager.hpp"
 #include "oa4/render/camera.hpp"
 #include "oa4/render/picking.hpp"
+#include "oa4/ui/number_print.hpp"
 #include "oa4/world/map_data.hpp"
 
 namespace {
@@ -29,8 +30,8 @@ constexpr std::uint8_t kMapFill = 0x33;
 constexpr std::uint8_t kGrey = 0x0B;
 constexpr std::uint8_t kGreen = 0xCB;
 constexpr std::uint8_t kWhite = 0xBF;
-constexpr std::uint8_t kInk = 0x0A;
-const render::Rect kView{32, 16, 448, 432};  // the Classic map view
+constexpr std::uint8_t kInk = ui::kNumberBoxForeground;  // the price digits (shared number printer)
+const render::Rect kView{32, 16, 448, 432};              // the Classic map view
 
 // The records of the track tool windows (layout of the German A4.FMT; the I pictures' tile lists left out).
 std::vector<formats::FmtRecord> track_window(std::int32_t buttons_y, const std::string& title,
