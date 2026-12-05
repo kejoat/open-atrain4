@@ -100,6 +100,13 @@ static_assert(kHookCount <= 64, "the subscriber mask is one 64-bit word");
 
 inline constexpr std::size_t kHookArgs = 4;   // payload integers of an event, context integers of a filter
 inline constexpr unsigned kMaxEmitDepth = 8;  // mod-to-mod events emitted inside one flush (design section 5)
+// Limits against a mod flooding the game (security review M8.13; the instruction budget is per handler call, so
+// without them a handler that emits many events at every depth would run k^8 handler calls in one flush):
+inline constexpr std::size_t kMaxEffectsPerCall = 256;  // effects of one handler call (one transaction)
+inline constexpr std::size_t kMaxEmitsPerCall = 16;     // of them emits
+inline constexpr std::size_t kMaxMessagesPerCall = 4;   // of them message boxes
+inline constexpr std::size_t kMaxFlushEvents = 4096;    // events one flush dispatches; later emits are dropped
+inline constexpr std::size_t kMaxPendingMessages = 32;  // message boxes waiting for the UI; more are dropped
 // Reason (Event::b of EventKind::game_lost, arg "reason" of game.lost) when the game.end_check filter ended the game;
 // the vanilla reasons are 0 cash, 1 year overflow, 2 takeover.
 inline constexpr std::int32_t kLostByMod = 3;

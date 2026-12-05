@@ -9,6 +9,10 @@
 
 namespace oa4::save {
 
+namespace detail {
+class JsonParser;
+}
+
 class Json {
 public:
     enum class Kind : std::uint8_t { null, boolean, number, string, array, object };
@@ -48,6 +52,8 @@ public:
     bool operator==(const Json&) const = default;
 
 private:
+    friend class detail::JsonParser;  // builds objects without set()'s linear key search
+
     Kind kind_ = Kind::null;
     bool flag_ = false;
     std::string text_;  // string value, or the number's source text

@@ -21,6 +21,8 @@ namespace oa4::scripting::detail {
 namespace {
 
 constexpr std::size_t kMaxEventName = 128;
+constexpr std::size_t kMaxTextKeyShown = 64;  // longer text keys are cut in the "[key]" fallback
+constexpr std::size_t kMaxWarned = 256;       // entries of ModState::warned (one WARN each)
 
 std::uint64_t bit(sim::HookId id) noexcept {
     return std::uint64_t{1} << static_cast<unsigned>(id);
@@ -51,6 +53,7 @@ int lua_log(lua_State* lua) {
         }
         text += to_text(lua, i);
     }
+    text = log::untrusted(text, 4096);  // one log line, no forged ones
     switch (level) {
         case log::Level::trace:
             OA4_LOG_TRACE("mods", "mod '{}': {}", m.info.id, text);
@@ -598,12 +601,16 @@ const sim::GameState& need_state(const ModState& m, std::string_view what) {
 }
 
 std::string resolve_text(ModState& m, std::string_view key, const std::vector<std::string>& args) {
-    std::optional<std::string> text = m.info.text ? m.info.text(key) : std::nullopt;
+    // The key comes from the script: any bytes, any length. Long keys cannot name a text anyway.
+    const std::string_view shown = key.substr(0, kMaxTextKeyShown);
+    std::optional<std::string> text = m.info.text && key.size() <= kMaxTextKeyShown ? m.info.text(key) : std::nullopt;
     if (!text) {
-        if (m.warned.insert("text:" + std::string(key)).second) {
-            OA4_LOG_WARN("mods", "mod '{}': no text '{}' in its texts/<lang>.json (\"mod\" member)", m.info.id, key);
+        // One WARN per key, for a bounded number of keys (a loop over generated keys must not grow the set forever).
+        if (m.warned.size() < kMaxWarned && m.warned.insert("text:" + std::string(shown)).second) {
+            OA4_LOG_WARN("mods", "mod '{}': no text '{}' in its texts/<lang>.json (\"mod\" member)", m.info.id,
+                         log::untrusted(shown));
         }
-        return std::format("[{}]", key);
+        return std::format("[{}]", shown);
     }
     return format_text(*text, args);
 }

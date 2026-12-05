@@ -22,6 +22,9 @@ std::optional<std::uint32_t> parse_index(std::string_view s) {
     return v;
 }
 
+// Rejected entries listed per texts file; the rest of a broken file is skipped.
+constexpr std::size_t kMaxRejectionsPerFile = 50;
+
 bool is_message_file(std::string_view upper) {
     return upper == "DIALH.TXT" || upper == "DIALF.TXT" || upper == "PNAME.TXT";
 }
@@ -51,6 +54,11 @@ ModTexts ModTexts::load(const content::Vfs& vfs, std::string_view lang) {
             out.reject(where, {}, *error);
             continue;
         }
+        if (bytes.size() > kMaxDataFileBytes) {
+            out.reject(where, {}, std::format("{} bytes, more than the limit of {}", bytes.size(), kMaxDataFileBytes));
+            continue;
+        }
+        const std::size_t rejected_before = out.rejections_.size();
         const JsonParseResult parsed =
             parse_json(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
         if (!parsed.value || !parsed.value->is_object()) {
@@ -67,6 +75,9 @@ ModTexts ModTexts::load(const content::Vfs& vfs, std::string_view lang) {
                 continue;
             }
             for (const JsonMember& entry : group.value.members) {
+                if (out.rejections_.size() - rejected_before >= kMaxRejectionsPerFile) {
+                    break;  // a file full of bad entries: the first ones say enough (no log flood)
+                }
                 const std::string key = group.key + "/" + entry.key;
                 if (!entry.value.is_string()) {
                     out.reject(where, key, std::format("value {} is not a string", json_excerpt(entry.value)));

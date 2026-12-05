@@ -116,7 +116,7 @@ int sandbox_print(lua_State* lua) {
     if (impl.config.print) {
         impl.config.print(line);
     } else {
-        OA4_LOG_INFO("mods.script", "[{}] {}", impl.config.mod_id, line);
+        OA4_LOG_INFO("mods.script", "[{}] {}", impl.config.mod_id, log::untrusted(line, 4096));
     }
     return 0;
 }
@@ -226,7 +226,8 @@ int sandbox_string_rep(lua_State* lua) {
     return call_original(lua);
 }
 
-// find/match/gmatch/gsub: charged by subject length. Note: worst-case pattern backtracking is not bounded by this.
+// find/match/gmatch/gsub: charged by subject length up front; the matcher itself reports every step on top
+// (oa4_lua_set_step_function, sandbox.cpp), which bounds backtracking too.
 int sandbox_string_scan(lua_State* lua) {
     std::size_t subject = 0;
     std::size_t pattern = 0;

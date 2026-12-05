@@ -287,3 +287,112 @@ TEST_CASE("sandbox: deterministic arithmetic rules", "[scripting][escape]") {
     Harness ui(Context::ui);
     CHECK(ui.run("local z = 0 print(string.format('%f', z/z))").ok());
 }
+
+// --- Security review M8.13: further escape and exhaustion attempts ------------------------------------------------
+
+TEST_CASE("sandbox: pattern matching is charged to the budget (backtracking, scans)", "[scripting][escape]") {
+    const Limits limits{.instruction_budget = 2'000'000};
+    // Each case would run for minutes to years in plain Lua; charged, they end in a budget abort at once.
+    for (const char* script : {
+             // exponential backtracking: 30 nested quantifiers against a string without the final 'b'
+             "string.find(string.rep('a', 30), string.rep('a*', 30) .. 'b')",
+             // the same through gmatch and gsub, and with pcall around it
+             "for _ in string.gmatch(string.rep('a', 30), string.rep('a*', 30) .. 'b') do end",
+             "string.gsub(string.rep('a', 30), string.rep('a-', 30) .. 'b', '')",
+             "while true do pcall(string.find, string.rep('a', 30), string.rep('a?', 30) .. 'b') end",
+             // quadratic %b scans and back-references over a long subject
+             "for _ in string.gmatch(string.rep('(', 200000), '%b()') do end",
+             "string.find(string.rep('a', 200000), '(a*)%1b')",
+             // plain find with a long needle that almost matches everywhere
+             "string.find(string.rep('a', 1000000), string.rep('a', 100000) .. 'b', 1, true)",
+         }) {
+        Harness h(Context::sim, limits);
+        const auto result = h.run(script);
+        INFO(script << " -> " << result.message);
+        CHECK(result.outcome == Outcome::budget_exceeded);
+    }
+    // Ordinary patterns stay cheap.
+    Harness ok(Context::sim, limits);
+    CHECK(ok.eval("print(('key = value'):match('^(%w+)%s*=%s*(%w+)$'))") == "key\tvalue");
+    CHECK(ok.eval("print((string.rep('ab ', 10000):gsub('%s+', '')):len())") == "20000");
+}
+
+TEST_CASE("sandbox: string.format rejects %n and oversized conversions", "[scripting][escape]") {
+    for (const char* format : {"%n", "%999d", "%.999f", "%-099s", "%llld", "%0100d"}) {
+        Harness h;
+        const auto result = h.run(std::string("local x = string.format('") + format + "', 1)");
+        INFO(format << " -> " << result.message);
+        CHECK(result.outcome == Outcome::error);
+    }
+}
+
+TEST_CASE("sandbox: error objects with metamethods never run host-side", "[scripting][escape]") {
+    const Limits limits{.instruction_budget = 200'000};
+    Harness h(Context::sim, limits);
+    // The host turns error objects into text without metamethods; an endless __tostring is never called.
+    const auto result = h.run(R"(error(setmetatable({}, {__tostring = function() while true do end end,
+                                                         __index = function() while true do end end,
+                                                         __concat = function() while true do end end})))");
+    CHECK(result.outcome == Outcome::error);
+    CHECK_THAT(result.message, ContainsSubstring("table value"));
+    // Long or control-character error messages are cut and escaped before they reach logs, saves and windows.
+    Harness long_message;
+    const auto big = long_message.run("error(string.rep('x', 1000000) .. '\\n' .. 'forged log line')");
+    CHECK(big.outcome == Outcome::error);
+    CHECK(big.message.size() < 1100);
+    Harness newline;
+    const auto two = newline.run("error('one\\ntwo', 0)");
+    CHECK(two.message == "one\\x0atwo");
+}
+
+TEST_CASE("sandbox: deep recursion ends in an error, not a crash", "[scripting][escape]") {
+    for (const char* script : {
+             "local function f(n) return f(n + 1) + 1 end f(1)",                                // Lua stack
+             "local function f() return tostring(setmetatable({}, {__tostring = f})) end f()",  // through C
+             "local t = setmetatable({}, {}) getmetatable(t).__index = function(s, k) return s[k] end local _ = t.x",
+             "local function f(s) return (s:gsub('.', f)) end f('xx')",
+             "local function f() local _, e = pcall(f) error(e, 0) end f()",  // a pcall at every level
+             "local function f() local co = coroutine.wrap(f) return co() end f()",
+             "local t = {} for i = 1, 100 do t[i] = i end table.sort(t, function(a, b) table.sort(t, "
+             "function() error('deep') end) return a < b end)",
+         }) {
+        Harness h;
+        const auto result = h.run(script);
+        INFO(script << " -> " << result.message);
+        CHECK(result.outcome != Outcome::ok);
+        CHECK(result.outcome != Outcome::suspended);
+    }
+    // The deepest pcall catches "C stack overflow" and the chain returns normally; before the 8 MiB stack this
+    // overflowed the 1 MiB Windows stack in debug builds and killed the process.
+    Harness h;
+    CHECK(h.run("local function f() return select(2, pcall(f)) end f()").ok());
+}
+
+TEST_CASE("sandbox: no way back to load, the registry or the host libraries", "[scripting][escape]") {
+    Harness h;
+    // Every table reachable from the globals, two levels deep: no load, dofile, debug, io, os or package.
+    CHECK(h.eval(R"(
+        local bad = {load = true, loadstring = true, dofile = true, loadfile = true, debug = true, io = true,
+                     os = true, package = true, collectgarbage = true, dump = true, getregistry = true}
+        local found = {}
+        local seen = {}
+        local function walk(t, path, depth)
+            if seen[t] or depth > 2 then return end
+            seen[t] = true
+            for k, v in pairs(t) do
+                if bad[k] then found[#found + 1] = path .. '.' .. tostring(k) end
+                if type(v) == 'table' then walk(v, path .. '.' .. tostring(k), depth + 1) end
+            end
+        end
+        walk(_G, '_G', 0)
+        print(#found == 0 and 'clean' or table.concat(found, ' ')))") == "clean");
+    // Replacing the script's environment only changes its own view.
+    CHECK(h.eval("local _ENV = setmetatable({}, {__index = _G}) print(type(load), type(require))") == "nil\tfunction");
+    // A required module runs in the sandbox too.
+    h.files["scripts/probe.lua"] = "return {a = type(load), b = type(os), c = type(debug)}";
+    CHECK(h.eval("local p = require('probe') print(p.a, p.b, p.c)") == "nil\tnil\tnil");
+    // Coroutines keep counting: one created in an earlier call cannot run unbudgeted in a later one.
+    Harness later(Context::sim, Limits{.instruction_budget = 200'000});
+    REQUIRE(later.run("spin = coroutine.wrap(function() while true do end end)").ok());
+    CHECK(later.box->call("spin").outcome == Outcome::budget_exceeded);
+}

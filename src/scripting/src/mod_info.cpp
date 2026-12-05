@@ -108,12 +108,12 @@ std::int64_t ModRng::range(std::int64_t lo, std::int64_t hi) noexcept {
 
 std::string format_text(std::string_view text, const std::vector<std::string>& args) {
     std::string out;
-    out.reserve(text.size());
-    for (std::size_t i = 0; i < text.size(); ++i) {
+    out.reserve(std::min(text.size(), kMaxTextBytes));
+    for (std::size_t i = 0; i < text.size() && out.size() < kMaxTextBytes; ++i) {
         if (text[i] == '%' && i + 1 < text.size() && text[i + 1] >= '1' && text[i + 1] <= '9') {
             const auto k = static_cast<std::size_t>(text[i + 1] - '1');
             if (k < args.size()) {
-                out += args[k];
+                out.append(args[k], 0, kMaxTextBytes - out.size());
             }
             ++i;
         } else if (text[i] == '%' && i + 1 < text.size() && text[i + 1] == '%') {
@@ -122,6 +122,9 @@ std::string format_text(std::string_view text, const std::vector<std::string>& a
         } else {
             out += text[i];
         }
+    }
+    if (out.size() > kMaxTextBytes) {
+        out.resize(kMaxTextBytes);
     }
     return out;
 }

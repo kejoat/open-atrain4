@@ -3,18 +3,21 @@
 #include <charconv>
 #include <cstddef>
 #include <format>
+#include <unordered_map>
 
 #include "oa4/formats/error.hpp"
 
 namespace oa4::save {
 
 namespace {
-
 constexpr int kMaxDepth = 64;
+}  // namespace
 
-class Parser {
+namespace detail {
+
+class JsonParser {
 public:
-    explicit Parser(std::string_view text) : s_(text) {}
+    explicit JsonParser(std::string_view text) : s_(text) {}
 
     Json run() {
         Json v = value(0);
@@ -250,6 +253,9 @@ private:
         if (eat('}')) {
             return o;
         }
+        // Key -> position: Json::set() searches linearly, which made an object with many keys quadratic (a foreign
+        // save could stall the load). A repeated key replaces the earlier value in place, as set() does.
+        std::unordered_map<std::string, std::size_t> index;
         do {
             skip_ws();
             if (pos_ >= s_.size() || s_[pos_] != '"') {
@@ -259,7 +265,14 @@ private:
             if (!eat(':')) {
                 fail("':' expected");
             }
-            o.set(std::move(key), value(depth + 1));
+            Json item = value(depth + 1);
+            const auto [it, added] = index.try_emplace(key, o.keys_.size());
+            if (added) {
+                o.keys_.push_back(std::move(key));
+                o.items_.push_back(std::move(item));
+            } else {
+                o.items_[it->second] = std::move(item);
+            }
         } while (eat(','));
         if (!eat('}')) {
             fail("',' or '}' expected");
@@ -270,6 +283,10 @@ private:
     std::string_view s_;
     std::size_t pos_ = 0;
 };
+
+}  // namespace detail
+
+namespace {
 
 void quote(std::string& out, const std::string& text) {
     out += '"';
@@ -344,7 +361,7 @@ Json Json::object() {
 }
 
 Json Json::parse(std::string_view text) {
-    return Parser(text).run();
+    return detail::JsonParser(text).run();
 }
 
 bool Json::as_bool(bool fallback) const noexcept {

@@ -52,6 +52,10 @@ struct ZipEntry {
 // components, components ending in a dot or space, Windows device names (CON, NUL, COM1, ...).
 [[nodiscard]] std::optional<std::string> check_package_path(std::string_view path);
 
+// A path from a package as it may appear in messages and logs: bytes outside printable ASCII (and the backslash) as
+// \xNN, cut after 255 characters with "...". Entry names are untrusted: control characters could forge log lines.
+[[nodiscard]] std::string printable_path(std::string_view path);
+
 // Whether a file of this path may be in a package (design 8.1 allowlist): json lua png wav flac ogg txt md, licence
 // and readme files without extension, and the original map file names (AV.DAT, ...) inside maps/.
 [[nodiscard]] bool is_allowed_file_type(std::string_view path);

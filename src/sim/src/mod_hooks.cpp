@@ -300,6 +300,21 @@ std::string check_effect(const GameState& /*state*/, std::string_view mod, const
 
 bool apply_effects(GameState& state, const RuleOptions& rules, std::string_view mod, std::span<const Effect> effects,
                    unsigned depth, std::vector<HookEvent>& emitted, std::string& error, const EffectTargets& targets) {
+    const auto count = [&](EffectKind kind) {
+        return static_cast<std::size_t>(std::ranges::count(effects, kind, &Effect::kind));
+    };
+    if (effects.size() > kMaxEffectsPerCall) {
+        error = std::format("{} effects in one handler call, at most {}", effects.size(), kMaxEffectsPerCall);
+        return false;
+    }
+    if (const std::size_t n = count(EffectKind::emit); n > kMaxEmitsPerCall) {
+        error = std::format("{} emits in one handler call, at most {}", n, kMaxEmitsPerCall);
+        return false;
+    }
+    if (const std::size_t n = count(EffectKind::message); n > kMaxMessagesPerCall) {
+        error = std::format("{} messages in one handler call, at most {}", n, kMaxMessagesPerCall);
+        return false;
+    }
     for (const Effect& e : effects) {
         if (std::string why = check_effect(state, mod, e, depth, targets); !why.empty()) {
             error = std::move(why);
@@ -342,7 +357,10 @@ bool apply_effects(GameState& state, const RuleOptions& rules, std::string_view 
                 OA4_LOG_DEBUG("mods", "effect by {}: message '{}' ({}, {}, {}, {}){}", mod, e.name, e.args[0],
                               e.args[1], e.args[2], e.args[3],
                               targets.messages == nullptr ? " dropped: no outbox" : "");
-                if (targets.messages != nullptr) {
+                if (targets.messages != nullptr && targets.messages->size() >= kMaxPendingMessages) {
+                    OA4_LOG_WARN("mods", "effect by {}: message '{}' dropped: {} messages already wait for the player",
+                                 mod, e.name, targets.messages->size());
+                } else if (targets.messages != nullptr) {
                     targets.messages->push_back({.mod = std::string(mod), .key = e.name, .args = e.args});
                 }
                 break;
@@ -396,6 +414,7 @@ std::size_t flush(ModHooks& hooks, GameState& state, const RuleOptions& rules, c
     }
     Applier sink(state, rules, emitted, t);
     std::size_t done = 0;
+    std::size_t dropped = 0;  // emits beyond kMaxFlushEvents
     // `batch` grows while it is walked: emits and events that effects raise go behind the current event.
     for (std::size_t i = 0; i < batch.size(); ++i) {
         const HookEvent event = batch[i];  // copy: the vector may reallocate below
@@ -403,6 +422,16 @@ std::size_t flush(ModHooks& hooks, GameState& state, const RuleOptions& rules, c
         hooks.run_event(event, state, sink);
         ++done;
         for (HookEvent& e : emitted) {
+            if (batch.size() >= kMaxFlushEvents) {
+                // Deterministic: the same events are dropped on every run (the order of the batch is fixed).
+                if (dropped++ == 0) {
+                    OA4_LOG_ERROR("mods",
+                                  "flush: mod event '{}' and later emits dropped: {} events in one flush ({}-{}-{} "
+                                  "{}:00)",
+                                  e.name, batch.size(), state.year, state.month, state.day, state.hour);
+                }
+                continue;
+            }
             batch.push_back(std::move(e));
         }
         emitted.clear();

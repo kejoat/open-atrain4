@@ -478,6 +478,36 @@ std::string path_str(const std::filesystem::path& path) {
     return {text.begin(), text.end()};
 }
 
+std::string untrusted(std::string_view text, std::size_t max_bytes) {
+    std::string out;
+    out.reserve(std::min(text.size(), max_bytes) + 16);
+    std::size_t i = 0;
+    for (; i < text.size() && i < max_bytes; ++i) {
+        const auto c = static_cast<unsigned char>(text[i]);
+        if ((c < 0x20 && c != '\t') || c == 0x7f) {
+            out += std::format("\\x{:02x}", c);
+        } else {
+            out += static_cast<char>(c);
+        }
+    }
+    if (i < text.size()) {
+        // Drop a multi-byte sequence the cut left incomplete.
+        std::size_t lead = out.size();
+        while (lead > 0 && (static_cast<unsigned char>(out[lead - 1]) & 0xC0U) == 0x80U) {
+            --lead;
+        }
+        if (lead > 0 && static_cast<unsigned char>(out[lead - 1]) >= 0xC0U) {
+            const auto b = static_cast<unsigned char>(out[lead - 1]);
+            const std::size_t need = b >= 0xF0U ? 4 : (b >= 0xE0U ? 3 : 2);
+            if (out.size() - (lead - 1) < need) {
+                out.resize(lead - 1);
+            }
+        }
+        out += std::format("...({} bytes)", text.size());
+    }
+    return out;
+}
+
 std::uint64_t thread_id() noexcept {
     thread_local const std::uint64_t id = internal::os_thread_id();
     return id;

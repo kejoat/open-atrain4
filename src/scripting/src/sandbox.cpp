@@ -27,6 +27,8 @@ namespace {
 constexpr std::size_t kUnwindReserve = std::size_t{1024} * 1024;
 // The message every abort raises inside Lua; the host reports the real reason (budget or memory).
 constexpr const char* kAbortMessage = "mod script aborted by the sandbox";
+// Longest error message kept from a script (error(string.rep("x", 1e7)) must not reach logs, saves and windows).
+constexpr std::size_t kMaxErrorText = 1024;
 
 // lua_Alloc with a per-state cap (design 4.4). Lua runs an emergency full GC after a refused allocation and asks
 // again; only a refused retry (or a refusal Lua cannot retry) is a memory abort, so garbage near the cap is fine.
@@ -137,7 +139,8 @@ std::string error_text(lua_State* lua, int index) {
         case LUA_TSTRING: {
             std::size_t length = 0;
             const char* text = lua_tolstring(lua, index, &length);
-            return {text, length};
+            // Control characters escaped: the message goes to the log, the suspension reason and the save.
+            return log::untrusted(std::string_view(text, length), kMaxErrorText);
         }
         case LUA_TNUMBER:
             if (lua_isinteger(lua, index) != 0) {
@@ -167,6 +170,20 @@ void charge(lua_State* lua, std::uint64_t amount) {
     }
     raise_abort(lua, impl);
 }
+
+namespace {
+
+// Steps of the patched pattern matcher (oa4_lua.h): charged like VM instructions, so backtracking patterns and long
+// scans end in a budget abort instead of hanging the game. Plain states (tests, tools) are left alone.
+void match_steps(lua_State* lua, std::size_t steps) {
+    void* user = nullptr;
+    if (lua_getallocf(lua, &user) != allocate) {
+        return;
+    }
+    charge(lua, steps);
+}
+
+}  // namespace
 
 std::string_view to_string(Context context) noexcept {
     switch (context) {
@@ -273,6 +290,10 @@ Sandbox::Sandbox(SandboxConfig config) : impl_(std::make_unique<Impl>()) {
     Impl& impl = *impl_;
     impl.config = std::move(config);
     OA4_LOG_SCOPE("Sandbox::Sandbox", "mod={} context={}", impl.config.mod_id, to_string(impl.config.context));
+    [[maybe_unused]] static const bool kStepsInstalled = [] {
+        oa4_lua_set_step_function(match_steps);
+        return true;
+    }();
     impl.lua = lua_newstate(allocate, &impl);
     if (impl.lua == nullptr) {
         throw std::runtime_error(std::format("mod '{}': cannot create a Lua state (memory cap {} bytes)",

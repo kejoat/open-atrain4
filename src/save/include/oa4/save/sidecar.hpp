@@ -22,6 +22,8 @@ namespace oa4::save {
 
 inline constexpr std::uint32_t kSidecarVersion = 2;  // bump with a migration step when the layout changes
 inline constexpr std::string_view kSidecarFileName = "OPENA4.JSON";
+// Larger sidecars are not read (a save is untrusted input; the real ones are a few KiB plus mod storage).
+inline constexpr std::uintmax_t kMaxSidecarBytes = std::uintmax_t{64} * 1024 * 1024;
 
 // NOLINTBEGIN(readability-redundant-member-init): GCC -Wmissing-field-initializers needs them for designated init
 // One game-affecting mod of the game (D3 (c): rules, maps, sim scripts and their settings are fixed per game).

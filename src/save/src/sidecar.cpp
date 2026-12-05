@@ -18,6 +18,19 @@ constexpr std::array<std::string_view, 9> kKnownKeys{"format",     "version", "r
 constexpr std::array<std::string_view, 9> kModKeys{"id",       "version", "package", "api",      "remake_only",
                                                    "settings", "storage", "rng",     "suspended"};
 
+// Bounds for a sidecar from a foreign save (security review M8.13): each list is walked with linear searches, and
+// every pending event runs mod handlers at the next flush.
+constexpr std::size_t kMaxMods = 256;
+constexpr std::size_t kMaxPendingEvents = 1024;
+constexpr std::size_t kMaxUnknownKeys = 256;  // unknown keys kept per object (top level, each mod record)
+constexpr std::size_t kMaxEventName = 128;    // as an emit allows
+constexpr std::size_t kMaxExcerpt = 200;      // of a dropped record in a message
+
+// A dropped value for a message: compact JSON, one line, cut.
+std::string excerpt(const Json& json) {
+    return log::untrusted(json.dump(false), kMaxExcerpt);
+}
+
 void note(std::vector<std::string>& problems, std::string text) {
     OA4_LOG_WARN("save", "OPENA4.JSON: {}", text);
     problems.push_back(std::move(text));
@@ -63,7 +76,12 @@ Json event_to_json(const sim::HookEvent& e) {
 std::optional<sim::HookEvent> event_from_json(const Json& json, std::string& problem) {
     const sim::HookInfo* info = json.is_object() ? sim::find_hook(string_of(json.find("hook"))) : nullptr;
     if (info == nullptr || info->kind != sim::HookKind::event) {
-        problem = std::format("pending event {} is not a known event hook; dropped", json.dump(false));
+        problem = std::format("pending event {} is not a known event hook; dropped", excerpt(json));
+        return std::nullopt;
+    }
+    if (string_of(json.find("name")).size() > kMaxEventName) {
+        problem =
+            std::format("pending event {} has a name longer than {} characters; dropped", excerpt(json), kMaxEventName);
         return std::nullopt;
     }
     sim::HookEvent e{.id = info->id, .args = {}, .name = string_of(json.find("name")), .depth = 0};
@@ -113,7 +131,7 @@ Json SidecarMod::to_json() const {
 std::optional<SidecarMod> SidecarMod::from_json(const Json& json, std::string* problem) {
     const auto fail = [problem, &json](std::string_view what) -> std::optional<SidecarMod> {
         if (problem != nullptr) {
-            *problem = std::format("mod record {} {}; dropped", json.dump(false), what);
+            *problem = std::format("mod record {} {}; dropped", excerpt(json), what);
         }
         return std::nullopt;
     };
@@ -152,7 +170,8 @@ std::optional<SidecarMod> SidecarMod::from_json(const Json& json, std::string* p
         }
     }
     for (std::size_t i = 0; i < json.keys().size(); ++i) {
-        if (std::ranges::find(kModKeys, json.keys()[i]) == kModKeys.end()) {
+        if (std::ranges::find(kModKeys, json.keys()[i]) == kModKeys.end() &&
+            m.unknown.keys().size() < kMaxUnknownKeys) {
             m.unknown.set(json.keys()[i], json.items()[i]);
         }
     }
@@ -191,6 +210,10 @@ Sidecar Sidecar::from_json_text(std::string_view text) {
     }
     if (const Json* v = root.find("mods"); v != nullptr && v->is_array()) {
         for (const Json& item : v->items()) {
+            if (s.mods.size() >= kMaxMods) {
+                note(s.problems, std::format("more than {} mod records; the rest is dropped", kMaxMods));
+                break;
+            }
             std::string problem;
             if (std::optional<SidecarMod> m = SidecarMod::from_json(item, &problem)) {
                 if (s.find_mod(m->id) != nullptr) {
@@ -201,12 +224,16 @@ Sidecar Sidecar::from_json_text(std::string_view text) {
             } else if (s.read_version >= 2) {
                 note(s.problems, std::move(problem));
             } else {
-                OA4_LOG_INFO("save", "OPENA4.JSON version 1: placeholder mod entry {} dropped", item.dump(false));
+                OA4_LOG_INFO("save", "OPENA4.JSON version 1: placeholder mod entry {} dropped", excerpt(item));
             }
         }
     }
     if (const Json* v = root.find("pending_events"); v != nullptr && v->is_array()) {
         for (const Json& item : v->items()) {
+            if (s.pending_events.size() >= kMaxPendingEvents) {
+                note(s.problems, std::format("more than {} pending events; the rest is dropped", kMaxPendingEvents));
+                break;
+            }
             std::string problem;
             if (std::optional<sim::HookEvent> e = event_from_json(item, problem)) {
                 s.pending_events.push_back(std::move(*e));
@@ -221,6 +248,10 @@ Sidecar Sidecar::from_json_text(std::string_view text) {
     for (std::size_t i = 0; i < root.keys().size(); ++i) {
         const std::string& key = root.keys()[i];
         if (std::ranges::find(kKnownKeys, key) == kKnownKeys.end()) {
+            if (s.unknown.keys().size() >= kMaxUnknownKeys) {
+                note(s.problems, std::format("more than {} unknown keys; the rest is dropped", kMaxUnknownKeys));
+                break;
+            }
             s.unknown.set(key, root.items()[i]);
         }
     }

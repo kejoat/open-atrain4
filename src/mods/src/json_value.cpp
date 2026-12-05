@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <format>
+#include <unordered_set>
 
 #include "oa4/content/json.hpp"
 
@@ -95,6 +96,9 @@ private:
         if (depth > kMaxJsonDepth) {
             return fail(std::format("nesting deeper than {} levels", kMaxJsonDepth));
         }
+        if (++values_ > kMaxJsonValues) {
+            return fail(std::format("more than {} values", kMaxJsonValues));
+        }
         if (pos_ >= text_.size()) {
             return fail("unexpected end of document");
         }
@@ -122,6 +126,9 @@ private:
                 if (c == '-' || (c >= '0' && c <= '9')) {
                     return parse_number(out);
                 }
+                if (static_cast<unsigned char>(c) < 0x20U || static_cast<unsigned char>(c) >= 0x7FU) {
+                    return fail(std::format("unexpected byte 0x{:02x}", static_cast<unsigned char>(c)));
+                }
                 return fail(std::format("unexpected character '{}'", c));
         }
     }
@@ -134,6 +141,10 @@ private:
             ++pos_;
             return true;
         }
+        // Duplicate check: linear for small objects, a hash set from kLinearKeys members on (a linear check of
+        // every key would make an object with many keys quadratic).
+        constexpr std::size_t kLinearKeys = 16;
+        std::unordered_set<std::string> seen;
         while (true) {
             skip_ws();
             if (pos_ >= text_.size() || text_[pos_] != '"') {
@@ -143,8 +154,15 @@ private:
             if (!parse_string(key)) {
                 return false;
             }
-            if (out.find(key) != nullptr) {
-                return fail(std::format("duplicate property \"{}\"", key));
+            if (out.members.size() == kLinearKeys) {
+                for (const JsonMember& m : out.members) {
+                    seen.insert(m.key);
+                }
+            }
+            const bool duplicate =
+                out.members.size() < kLinearKeys ? out.find(key) != nullptr : !seen.insert(key).second;
+            if (duplicate) {
+                return fail(std::format("duplicate property {}", quoted_excerpt(key)));
             }
             skip_ws();
             if (pos_ >= text_.size() || text_[pos_] != ':') {
@@ -338,6 +356,10 @@ private:
                     }
                     default:
                         --pos_;
+                        if (static_cast<unsigned char>(e) < 0x20U || static_cast<unsigned char>(e) >= 0x7FU) {
+                            return fail(std::format("invalid escape: backslash and byte 0x{:02x}",
+                                                    static_cast<unsigned char>(e)));
+                        }
                         return fail(std::format("invalid escape '\\{}'", e));
                 }
                 continue;
@@ -403,8 +425,17 @@ private:
         return true;
     }
 
+    // A key for an error message: quoted, control characters escaped, cut after 64 characters.
+    static std::string quoted_excerpt(const std::string& key) {
+        JsonValue v;
+        v.type = JsonValue::Type::string;
+        v.string = key;
+        return json_excerpt(v, 66);
+    }
+
     std::string_view text_;
     std::size_t pos_ = 0;
+    std::size_t values_ = 0;
     std::string error_;
 };
 

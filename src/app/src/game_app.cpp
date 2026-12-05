@@ -768,7 +768,7 @@ void GameApp::handle_events(const sim::Events& events) {
 
 void GameApp::queue_mod_messages() {
     for (const scripting::UiMessage& m : session_->take_mod_messages()) {
-        OA4_LOG_INFO("mods", "message of mod '{}' ({}): {}", m.mod, m.key, m.text);
+        OA4_LOG_INFO("mods", "message of mod '{}' ({}): {}", m.mod, log::untrusted(m.key), log::untrusted(m.text));
         queue_message(1000 + kAdvisor, 0, to_game_text(m.text), true);
     }
 }

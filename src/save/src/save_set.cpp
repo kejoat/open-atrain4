@@ -238,7 +238,15 @@ void SaveSet::read_into(const std::filesystem::path& folder, SetKind kind, IoRep
     clear_sidecar();
     if (const auto path = find_file(folder, kSidecarFileName)) {
         std::vector<std::uint8_t> data;
-        if (!read_bytes(*path, data)) {
+        std::error_code size_error;
+        // A sidecar from a foreign save is untrusted: one far beyond any real one (mod storage is at most 1 MiB per
+        // mod) is not read at all.
+        if (const auto size = std::filesystem::file_size(*path, size_error); !size_error && size > kMaxSidecarBytes) {
+            const std::string msg = std::format("{} bytes, more than the limit of {}; ignored", size, kMaxSidecarBytes);
+            report.issues.push_back({std::string(kSidecarFileName), IssueKind::bad_sidecar,
+                                     static_cast<std::size_t>(std::min<std::uintmax_t>(size, SIZE_MAX)), 0, msg});
+            OA4_LOG_WARN("save", "ignoring sidecar: {}", msg);
+        } else if (!read_bytes(*path, data)) {
             report.issues.push_back({std::string(kSidecarFileName), IssueKind::unreadable, 0, 0, "cannot read"});
         } else {
             try {

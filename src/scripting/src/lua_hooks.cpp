@@ -98,6 +98,11 @@ std::vector<sim::Effect>& need_effects(Mod& m, std::string_view what) {
                                              m.in_filter ? "effects are not allowed in filters (filters are pure)"
                                                          : "effects are only allowed in event handlers"));
     }
+    // Refused here already, so a loop cannot fill host memory (outside the Lua memory cap) before the commit.
+    if (m.effects->size() >= sim::kMaxEffectsPerCall) {
+        throw std::runtime_error(
+            std::format("{}: more than {} effects in one handler call", what, sim::kMaxEffectsPerCall));
+    }
     return *m.effects;
 }
 

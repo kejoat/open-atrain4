@@ -40,6 +40,9 @@ std::optional<std::string> check_indexed(const DecodedPng& png, std::uint32_t wi
     if (png.image.width != width || png.image.height != height) {
         return std::format("size {} x {}, the original is {} x {}", png.image.width, png.image.height, width, height);
     }
+    if (png.palette.size() > Palette::kColors) {  // decode_png allows one PLTE of at most 256; kept as a guard
+        return std::format("{} palette entries, at most {}", png.palette.size(), Palette::kColors);
+    }
     for (std::size_t i = 0; i < png.palette.size(); ++i) {
         const Rgb& p = png.palette[i];
         const Rgb& r = palette.colors[i];
@@ -245,7 +248,9 @@ std::optional<SoundReplacement> Replacements::sound(std::string_view file) {
             [&](std::span<const std::uint8_t> bytes, const std::string& label) -> std::optional<std::string> {
                 formats::PcmSound s;
                 if (flac) {
-                    const std::vector<std::uint8_t> pcm = decode_flac(bytes);  // CD format: 16-bit stereo 44.1 kHz
+                    // CD format: 16-bit stereo 44.1 kHz; the cap stops a "FLAC bomb" before it fills the memory.
+                    const std::vector<std::uint8_t> pcm =
+                        decode_flac(bytes, std::uint64_t{kMaxSoundSeconds + 1} * kCdSampleRate);
                     s.sample_rate = kCdSampleRate;
                     s.channels = 2;
                     s.samples.resize(pcm.size() / 2);

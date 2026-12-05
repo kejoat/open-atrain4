@@ -2,6 +2,7 @@
 // Small strict JSON parser (RFC 8259) for mod manifests: a value tree, duplicate keys and invalid UTF-8 are errors,
 // nesting is limited. The writer lives in oa4/content/json.hpp.
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -52,6 +53,12 @@ struct JsonParseResult {
 // NOLINTEND(readability-redundant-member-init)
 
 inline constexpr int kMaxJsonDepth = 64;
+// Values (of any type, also nested) in one document. A JSON value costs about 100 bytes in memory, so without a cap a
+// few MiB of "[0,0,0,...]" would take gigabytes (mod files are untrusted input, M8.13).
+inline constexpr std::size_t kMaxJsonValues = 500'000;
+// Largest JSON data file of a mod that is parsed (rule patches, texts/<lang>.json, maps/<f>/map.json); mod.json has
+// its own limit (kMaxManifestBytes).
+inline constexpr std::size_t kMaxDataFileBytes = std::size_t{4} * 1024 * 1024;
 
 [[nodiscard]] JsonParseResult parse_json(std::string_view text);
 

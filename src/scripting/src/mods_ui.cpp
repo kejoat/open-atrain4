@@ -29,12 +29,29 @@ using Mod = ModsUi::Mod;
 constexpr std::size_t kMaxFields = 8;
 constexpr std::size_t kMaxButtons = 4;
 constexpr std::int64_t kFieldMax = 999'999'999;
+// Host-side queues and lists live outside the Lua memory cap: each is bounded (security review M8.13).
+constexpr std::size_t kMaxPendingMessages = 32;  // all mods, until the app takes them
+constexpr std::size_t kMaxExtrasPerMod = 16;
+constexpr std::size_t kMaxOpenDialogsPerMod = 4;
+constexpr std::size_t kMaxIdChars = 32;  // field and button ids
+
+// A string from the script for a window: at most kMaxTextBytes, control characters as '?' (the game's string
+// drawers stop at the first code below 0x20, so they would cut the text).
+std::string window_text(std::string_view s) {
+    std::string out(s.substr(0, kMaxTextBytes));
+    for (char& c : out) {
+        if (static_cast<unsigned char>(c) < 0x20 || c == 0x7f) {
+            c = '?';
+        }
+    }
+    return out;
+}
 
 // A message or label argument as text: integers, strings and booleans.
 std::string arg_text(const sol::object& v, std::string_view what) {
     switch (v.get_type()) {
         case sol::type::string:
-            return v.as<std::string>();
+            return window_text(v.as<std::string_view>());
         case sol::type::boolean:
             return v.as<bool>() ? "true" : "false";
         case sol::type::number:
@@ -46,7 +63,8 @@ std::string arg_text(const sol::object& v, std::string_view what) {
     }
 }
 
-std::string string_field(const sol::table& t, std::string_view key, std::string_view what, bool required) {
+std::string string_field(const sol::table& t, std::string_view key, std::string_view what, bool required,
+                         std::size_t max_bytes = kMaxTextBytes) {
     const auto v = t.get<sol::object>(key);
     if (v.get_type() == sol::type::lua_nil && !required) {
         return {};
@@ -54,7 +72,16 @@ std::string string_field(const sol::table& t, std::string_view key, std::string_
     if (v.get_type() != sol::type::string) {
         throw std::invalid_argument(std::format("{}: '{}' must be a string", what, key));
     }
-    return v.as<std::string>();
+    const auto text = v.as<std::string_view>();
+    if (text.size() > max_bytes) {
+        throw std::invalid_argument(
+            std::format("{}: '{}' has {} bytes, at most {}", what, key, text.size(), max_bytes));
+    }
+    return std::string(text);
+}
+
+std::size_t mods_entries(const std::vector<ExtrasEntry>& list, std::string_view mod) {
+    return static_cast<std::size_t>(std::ranges::count(list, mod, &ExtrasEntry::mod));
 }
 
 std::int64_t int_field(const sol::table& t, std::string_view key, std::int64_t fallback, std::string_view what) {
@@ -107,6 +134,13 @@ CallResult ModsUi::add_mod(ModInfo info, std::string_view main) {
         sol::state_view state(api.lua_state());
         sol::table ui = state.create_table();
         ui.set_function("message", [self, mp](std::string_view key, sol::variadic_args data) {
+            if (self->messages_.size() >= kMaxPendingMessages) {
+                throw std::invalid_argument(
+                    std::format("oa4.ui.message: {} messages already wait for the player", self->messages_.size()));
+            }
+            if (data.size() > 9) {
+                throw std::invalid_argument(std::format("oa4.ui.message: at most 9 values, got {}", data.size()));
+            }
             std::vector<std::string> args;
             for (const auto& v : data) {
                 args.push_back(arg_text(v.get<sol::object>(), "oa4.ui.message"));
@@ -118,6 +152,10 @@ CallResult ModsUi::add_mod(ModInfo info, std::string_view main) {
             if (!fn.valid() || fn.get_type() != sol::type::function) {
                 throw std::invalid_argument("oa4.ui.extras_entry: the second argument must be a function");
             }
+            if (mods_entries(self->extras_, mp->info.id) >= kMaxExtrasPerMod) {
+                throw std::invalid_argument(
+                    std::format("oa4.ui.extras_entry: at most {} entries per mod", kMaxExtrasPerMod));
+            }
             lua_State* lua = fn.lua_state();
             fn.push(lua);
             const int ref = luaL_ref(lua, LUA_REGISTRYINDEX);
@@ -128,6 +166,12 @@ CallResult ModsUi::add_mod(ModInfo info, std::string_view main) {
         });
         ui.set_function("dialog", [self, mp](const sol::table& spec) -> int {
             constexpr std::string_view kWhat = "oa4.ui.dialog";
+            const auto open_of_mod =
+                std::ranges::count_if(self->open_dialogs_, [mp](const auto& entry) { return entry.second->mod == mp; });
+            if (static_cast<std::size_t>(open_of_mod) >= kMaxOpenDialogsPerMod) {
+                throw std::invalid_argument(
+                    std::format("{}: {} dialogs of this mod are already open", kWhat, open_of_mod));
+            }
             UiDialog d;
             d.mod = mp->info.id;
             d.title = detail::resolve_text(*mp, string_field(spec, "title", kWhat, true), {});
@@ -136,10 +180,13 @@ CallResult ModsUi::add_mod(ModInfo info, std::string_view main) {
             }
             if (const auto fields = spec.get<sol::object>("fields"); fields.get_type() == sol::type::table) {
                 const auto list = fields.as<sol::table>();
+                if (list.size() > kMaxFields) {  // checked before the work, not after
+                    throw std::invalid_argument(std::format("{}: at most {} fields", kWhat, kMaxFields));
+                }
                 for (std::size_t i = 1; i <= list.size(); ++i) {
                     const auto f = list.get<sol::table>(i);
                     UiDialogField field;
-                    field.id = string_field(f, "id", kWhat, true);
+                    field.id = string_field(f, "id", kWhat, true, kMaxIdChars);
                     field.label = detail::resolve_text(*mp, string_field(f, "label", kWhat, true), {});
                     field.min = int_field(f, "min", 0, kWhat);
                     field.max = int_field(f, "max", kFieldMax, kWhat);
@@ -152,10 +199,13 @@ CallResult ModsUi::add_mod(ModInfo info, std::string_view main) {
             }
             if (const auto buttons = spec.get<sol::object>("buttons"); buttons.get_type() == sol::type::table) {
                 const auto list = buttons.as<sol::table>();
+                if (list.size() > kMaxButtons) {
+                    throw std::invalid_argument(std::format("{}: at most {} buttons", kWhat, kMaxButtons));
+                }
                 for (std::size_t i = 1; i <= list.size(); ++i) {
                     const auto b = list.get<sol::table>(i);
                     d.buttons.push_back(
-                        {.id = string_field(b, "id", kWhat, true),
+                        {.id = string_field(b, "id", kWhat, true, kMaxIdChars),
                          .label = detail::resolve_text(*mp, string_field(b, "label", kWhat, true), {})});
                 }
             }

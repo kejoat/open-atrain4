@@ -188,8 +188,8 @@ void draw_text16(Canvas& canvas, const formats::BitmapFont& font, std::string_vi
                  std::uint8_t index, bool stop_at_p) noexcept {
     for (const char ch : text) {
         const auto code = static_cast<std::uint8_t>(ch);
-        if (code < formats::BitmapFont::kFirstCode || (stop_at_p && ch == 'p')) {
-            break;
+        if (code < formats::BitmapFont::kFirstCode || (stop_at_p && ch == 'p') || x > canvas.text_clip_x2()) {
+            break;  // the rest is past the clip: nothing more to draw (and x cannot overflow on very long text)
         }
         canvas.glyph_transparent(font, code, x, y, index, font.cell_height());
         x += 8;
@@ -201,7 +201,7 @@ void draw_text8(Canvas& canvas, const formats::BitmapFont& font, std::string_vie
     const bool large = font.variant() == formats::FontVariant::large;
     for (const char ch : text) {
         const auto code = static_cast<std::uint8_t>(ch);
-        if (code < formats::BitmapFont::kFirstCode) {
+        if (code < formats::BitmapFont::kFirstCode || x > canvas.text_clip_x2()) {
             break;
         }
         canvas.glyph_transparent(font, code, x, y, index, font.cell_height());

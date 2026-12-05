@@ -220,7 +220,7 @@ void read_folder_files(Package& p, const PackageOptions& options) {
         const fs::directory_entry& entry = *it;
         const std::string rel = u8_to_string(entry.path().lexically_relative(p.location).generic_u8string());
         if (auto why = check_package_path(rel)) {
-            add_error(p, rel, *why);
+            add_error(p, printable_path(rel), *why);
             it.disable_recursion_pending();
             continue;
         }

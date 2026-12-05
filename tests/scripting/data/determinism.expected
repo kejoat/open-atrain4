@@ -35,4 +35,4 @@ economy: 62522008 0 integer integer
 accumulate: 150566.10791769 150566.1079
 host: 0.0-stub 125000 nil
 effect: cash 522008
-instructions: 56414
+instructions: 56516
