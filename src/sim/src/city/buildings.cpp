@@ -8,6 +8,7 @@
 
 #include "detail.hpp"
 #include "oa4/core/log.hpp"
+#include "oa4/sim/city/trading.hpp"
 #include "oa4/sim/economy.hpp"
 #include "oa4/sim/transport/commerce.hpp"
 #include "oa4/sim/transport/construction.hpp"
@@ -1209,33 +1210,9 @@ LandResult land_tool(City& city, GameState& state, const LandRequest& req, bool 
 }
 
 LandOverview land_overview(const City& city) {
-    const transport::MapLayers& map = city.net->map;
-    LandOverview out;
-    int category = 0;
-    for (int y = 0; y < transport::kMapSize; ++y) {
-        for (int x = 0; x < transport::kMapSize; ++x) {
-            if (!detail::flat(map, x, y)) {
-                category = 2;
-            } else {
-                const int level = detail::ground_level(map, x, y);
-                const std::uint8_t s = sprite_at(map, x, y, level);
-                if (s != kNoSprite) {
-                    if (track_at(map, x, y, level) == kNoSprite && s != kOwnLand && s != 5) {
-                        if (s == 0xB3) {
-                            category = 3;
-                        } else if (s == 0 || s == 4 || s == 0xB8 || (s > 0xDF && s < 0xF9 && s % 8 > 5)) {
-                            category = 1;
-                        }
-                    } else {
-                        category = 0;
-                    }
-                }
-            }
-            int& count = category == 0 ? out.own : category == 1 ? out.open : category == 2 ? out.hills : out.farmland;
-            ++count;
-        }
-    }
-    return out;
+    // One routine in the original (1177:3630) for both windows: the counts of the Filialen LAND panel.
+    const std::array<std::int32_t, 4> n = land_counts(city);
+    return {.own = n[0], .open = n[1], .hills = n[2], .farmland = n[3]};
 }
 
 }  // namespace oa4::sim::city

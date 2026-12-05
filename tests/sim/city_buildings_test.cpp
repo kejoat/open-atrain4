@@ -1,9 +1,11 @@
 // Building tools and land tool (docs/spec/transport.md 3.8.5) on the synthetic construction fixture: ids and classes,
 // validation codes, price, materials, booking, subsidiaries, map changes, free mode and the commands.
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 
 #include "build_test_util.hpp"
 #include "oa4/sim/city/buildings.hpp"
+#include "oa4/sim/city/trading.hpp"
 #include "oa4/sim/commands/execute.hpp"
 
 using namespace oa4::sim;
@@ -275,4 +277,21 @@ TEST_CASE("land overview: the four counts of the BAULAND window add up to the wh
     REQUIRE(w.net.map.set_cell_sprite(40, 40, kLevel, 1));
     o = ct::land_overview(w.c);
     CHECK(o.own == own_before + 1);
+    // The same routine as the Filialen LAND panel.
+    const std::array<std::int32_t, 4> counts = ct::land_counts(w.c);
+    CHECK(counts == std::array<std::int32_t, 4>{o.own, o.open, o.hills, o.farmland});
+}
+
+TEST_CASE("land overview: scenario 5 shows no hills (1177:3630)", "[sim][city][buildings]") {
+    BuildingWorld w;
+    // A corner higher than its neighbours: the cells around it are hills.
+    w.net.map.mh[static_cast<std::size_t>(50 * 128 + 50)] = 16;
+    const ct::LandOverview normal = ct::land_overview(w.c);
+    REQUIRE(normal.hills > 0);
+    w.c.state.scenario = 5;
+    const ct::LandOverview five = ct::land_overview(w.c);
+    CHECK(five.hills == 0);
+    CHECK(five.own == normal.own);
+    CHECK(five.open == normal.open);
+    CHECK(five.farmland == normal.farmland);
 }

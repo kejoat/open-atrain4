@@ -1209,7 +1209,8 @@ beside each row), C 1012...1014 (MITTEL / HOCH / GROSS = 0x3F4 + group). Hook of
 (entries 12...14) and per row i the storeys word x 4 (`DS:0x0FE2 + 2 (5 G + i)`, at x 0x70, y 0x77 + 0x2F i) over the
 limit byte x 4 (`DS:0x01FE + 9 (2 + 5 G + i) + 0`, y 0x89 + 0x2F i); `2282:361e` draws the row pictures when the group
 changed (`DS:0x382E`). Window 49 prints the four counts of `1177:3630` at x 0x70, y 0x37 + 19 i
-(EIGEN, OFFEN, HUEGEL, AGRAR; `sim::city::land_overview`, the category survives cells that fit no test, *quirk*).
+(EIGEN, OFFEN, HUEGEL, AGRAR; `sim::city::land_overview`, the category survives cells that fit no test, *quirk*;
+HUEGEL is 0 in scenario 5 – the same routine as the Filialen LAND panel, `land_counts`).
 The price box shows "-" for a refused cell (captures tools/12, 17, 21). **Price display** *(verified: captures)*: a
 building tool's price box is filled only while the cursor is over a map tile where the item fits; "-" = refused there;
 empty = no price before placing (track, road, tunnel, bridge, S-Bahn show it only while laying). The vehicle buy windows
