@@ -22,6 +22,8 @@ target_compile_definitions(oa4_tests PRIVATE OA4_MOD_SAMPLES_DIR="${PROJECT_SOUR
 target_compile_definitions(oa4_tests PRIVATE OA4_SCRIPTING_DATA_DIR="${PROJECT_SOURCE_DIR}/tests/scripting/data")
 # Lua test mods (tests/scripting/mods), e.g. the D11 sample "monthly subsidy" (M8.9).
 target_compile_definitions(oa4_tests PRIVATE OA4_SCRIPTING_MODS_DIR="${PROJECT_SOURCE_DIR}/tests/scripting/mods")
+# Sample mods for players (examples/mods, M8.15): loaded by tests/scripting/example_mods_test.cpp.
+target_compile_definitions(oa4_tests PRIVATE OA4_EXAMPLE_MODS_DIR="${PROJECT_SOURCE_DIR}/examples/mods")
 
 # libFuzzer targets for the inputs a mod or a foreign save controls (off by default; need clang with
 # -fsanitize=fuzzer): mod.json, zip packages, PNG and WAV assets, the save sidecar and mod storage (M8.4, M8.13).

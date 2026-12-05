@@ -1,0 +1,7 @@
+{
+  "set": {
+    "economy.upkeep.station.small": 1,
+    "economy.upkeep.station.large": 2,
+    "economy.upkeep.station.extra": 1
+  }
+}

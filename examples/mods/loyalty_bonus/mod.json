@@ -1,0 +1,36 @@
+{
+  "manifest": 1,
+  "id": "loyalty_bonus",
+  "name": { "en": "Loyalty bonus", "de": "Treuebonus" },
+  "description": {
+    "en": "Sample Lua mod: every few months the state adds a bonus to your cash and says so.",
+    "de": "Beispiel-Lua-Mod: alle paar Monate schreibt der Staat einen Bonus gut und meldet es."
+  },
+  "version": "1.1.0",
+  "authors": ["OpenA4 contributors"],
+  "license": "CC0-1.0",
+  "game": "*",
+  "api": "1.0",
+  "contents": {
+    "scripts": { "sim": "scripts/main.lua" }
+  },
+  "settings": [
+    {
+      "id": "bonus",
+      "type": "int",
+      "default": 100000,
+      "min": 1000,
+      "max": 10000000,
+      "name": { "en": "Bonus (x 10 DM)", "de": "Bonus (x 10 DM)" }
+    },
+    {
+      "id": "interval",
+      "type": "int",
+      "default": 3,
+      "min": 1,
+      "max": 12,
+      "name": { "en": "Paid every N months", "de": "Ausgezahlt alle N Monate" }
+    }
+  ],
+  "tags": ["scripts", "cheats"]
+}

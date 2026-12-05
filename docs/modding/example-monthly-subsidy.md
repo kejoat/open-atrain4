@@ -132,3 +132,5 @@ first value given to `oa4.messages.show`.
 yet (that comes with the mod manager); until then the test `oa4_tests "[sample]"` runs the mod headless: with the
 threshold above the cash it pays on 1 May, 1 June and 1 July, shows *THE STATE PAYS YOU A SUBSIDY OF ... DM.* each
 time and ends with `{"s:paid":600000,"s:payments":3}` in its saved data (amount 200,000).
+
+More templates: the [sample mods](../../examples/mods/README.md) (a data mod with a rule patch and own texts, and a Lua mod with a month counter) in xamples/mods/.
