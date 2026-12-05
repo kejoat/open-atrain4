@@ -8,11 +8,36 @@ const REPO = 'https://github.com/kejoat/open-atrain4';
 
 /** Sidebar group that lists a content folder; `de` is the German group label. */
 const group = (label, de, directory) => ({ label, translations: { de }, items: [{ autogenerate: { directory } }] });
+/** Sub-group of hand-picked pages (slugs without locale; Starlight localises them). */
+const sub = (label, de, items) => ({ label, translations: { de }, items });
+
+/** Old URLs of pages that were merged or moved (2026-12-05 restructure), English and German. */
+const MOVED = {
+	'how-it-works/time': 'guides/time',
+	'how-it-works/money': 'guides/finances',
+	'how-it-works/taxes-and-bank': 'guides/finances',
+	'guides/transport-clock': 'guides/time',
+	'tips/gameplay': 'guides/tips',
+	'tips/controls': 'start/controls',
+	'tips/scenarios': 'start/scenarios',
+	...Object.fromEntries(
+		['editions', 'graphics', 'maps-and-saves', 'random-numbers', 'seasons-day-night', 'texts-and-messages', 'the-program'].map(
+			(p) => [`how-it-works/${p}`, `reference/${p}`],
+		),
+	),
+};
+const redirects = Object.fromEntries(
+	Object.entries(MOVED).flatMap(([from, to]) => [
+		[`/${from}/`, `/open-atrain4/${to}/`],
+		[`/de/${from}/`, `/open-atrain4/de/${to}/`],
+	]),
+);
 
 export default defineConfig({
 	site: 'https://kejoat.github.io',
 	base: '/open-atrain4',
 	trailingSlash: 'always',
+	redirects,
 	integrations: [
 		starlight({
 			title: 'OpenA4',
@@ -45,14 +70,37 @@ export default defineConfig({
 				MobileMenuFooter: './src/components/MobileMenuFooter.astro',
 				Footer: './src/components/Footer.astro',
 			},
+			// ordered by player interest (owner's brief 2026-12-05): getting started and guides first, deep reference last
 			sidebar: [
+				group('Getting started', 'Einstieg', 'start'),
+				{
+					label: 'Play better',
+					translations: { de: 'Besser spielen' },
+					items: [
+						'guides/tips',
+						'guides/finances',
+						sub('Trains & stations', 'Züge & Bahnhöfe', [
+							'guides/vehicles',
+							'guides/stations',
+							'guides/passengers-and-freight',
+							'guides/schedules',
+							'guides/track',
+							'guides/super-projects',
+						]),
+						sub('City & business', 'Stadt & Geschäft', [
+							'guides/city-growth',
+							'guides/subsidiaries',
+							'guides/stock-market',
+							'guides/economy',
+							'guides/land',
+						]),
+						'guides/time',
+					],
+				},
 				group('Catalogue', 'Katalog', 'catalogue'),
-				group('Guides', 'Spielmechanik', 'guides'),
-				group('How the game works', 'So funktioniert das Spiel', 'how-it-works'),
-				group('Tips & tricks', 'Tipps & Tricks', 'tips'),
-				group('Modding', 'Modding', 'modding'),
 				group('The remake (OpenA4)', 'Das Remake (OpenA4)', 'remake'),
-				group('Reference', 'Referenz', 'reference'),
+				{ ...group('Modding', 'Modding', 'modding'), collapsed: true },
+				{ ...group('Reference', 'Referenz', 'reference'), collapsed: true },
 			],
 			plugins: [starlightLinksValidator({ errorOnInconsistentLocale: true })],
 		}),

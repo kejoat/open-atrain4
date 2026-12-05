@@ -10,7 +10,7 @@ import Status from '../../../components/Status.astro';
 import { Steps } from '@astrojs/starlight/components';
 
 `a4save.py` edits save games and maps **while the game is not using them**. It changes the file `AV.DAT` inside a
-save folder (see [maps and save files](/open-atrain4/how-it-works/maps-and-saves/)). <Status kind="verified" />
+save folder (see [maps and save files](/open-atrain4/reference/maps-and-saves/)). <Status kind="verified" />
 
 ## What it can do
 
@@ -80,7 +80,7 @@ Goal: your save in slot 1 gets 2,000,000,000 DM cash.
   game's cap of 20 billion DM.
 - Stay below **19 billion DM**: from there on the game starts its win sequence at the next full hour. <Status kind="code" />
 - `rename` changes the name a map shows in *New Game*: up to 16 characters, letters, digits, space, dot and dash.
-  The tool converts Ö to the game's own [character code](/open-atrain4/how-it-works/texts-and-messages/); avoid
+  The tool converts Ö to the game's own [character code](/open-atrain4/reference/texts-and-messages/); avoid
   Ä, Ü and ß in names.
 - Saves and maps share one format, so the same commands work on map folders. The starting cash of a **new game**,
   however, is set by the game itself, not read from the map. <Status kind="verified" />

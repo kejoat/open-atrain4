@@ -1,0 +1,16 @@
+---
+/*
+ * "At a glance" box at the top of a guide: the key numbers and short answers most players come for, so the page
+ * can be read top-down from the most wanted to the niche. The content is a Markdown list in the slot.
+ */
+interface Props {
+	title?: string;
+}
+const de = Astro.locals.starlightRoute.lang === 'de';
+const { title = de ? 'Auf einen Blick' : 'At a glance' } = Astro.props;
+---
+
+<aside class="a4-glance" aria-label={title}>
+	<p class="a4-glance-title">{title}</p>
+	<div class="a4-glance-body"><slot /></div>
+</aside>

@@ -1,0 +1,65 @@
+---
+title: Install and import
+description: How to get OpenA4 running today - build it from source on Windows or Linux, import your own copy of the original game once, and start a game.
+sidebar:
+  order: 2
+---
+
+import AtAGlance from '../../../components/AtAGlance.astro';
+
+<AtAGlance>
+- **No download or installer yet.** Ready-made setups for Windows and Linux are planned for version 1.0; until then
+  you build OpenA4 from source.
+- **You need your own copy** of the original: the German CD, the US *C.E.O.* CD or the English floppy release.
+- Three steps: **build**, **import** your copy once, **play**.
+</AtAGlance>
+
+## 1. Build
+
+- **Windows:** Visual Studio Build Tools with the C++ workload and Git, then `.\build.ps1` in the repository.
+- **Linux** (Debian/Ubuntu): the packages listed in the building guide, then `./build.sh`.
+
+The build fetches its libraries itself and keeps everything inside the repository folder. Step by step:
+[building guide](https://github.com/kejoat/open-atrain4/blob/main/docs/building.md).
+
+## 2. Import your copy
+
+OpenA4 ships no game data. You import your own copy once; afterwards the game runs from the imported copy only (no
+CD, no image).
+
+```
+openA4-cli import --source D:\games\A4.cue --target "%APPDATA%\OpenA4\data"
+openA4-cli import --source cd.cue --source C:\FLOPPY\A4 --target data      # several editions at once
+openA4-cli identify <source>                                               # only check what a source is
+```
+
+A source can be a CD image (`.iso`, `.cue` + `.bin`, `.mds` + `.mdf`, `.ccd` + `.img`), the CD in a drive, or a folder
+with an installed game. Every file is checked first; if something is missing or modified, **nothing is copied** and
+the message names the files. Sources are only read, never changed, and everything runs offline.
+
+| Edition | Import |
+| --- | --- |
+| *A IV Network$*, German CD (the reference) | yes |
+| *C.E.O.*, US CD | yes |
+| *A IV Network$*, English floppy | yes; brings the extra maps Como and Vancouver |
+| US standalone install, French CD, English floppy v1.122 | recognised, not importable yet |
+
+An installed game alone is not enough for a CD edition (maps, videos and music stay on the CD): add the CD or its
+image as a second source. Details: [installer guide](https://github.com/kejoat/open-atrain4/blob/main/docs/installer.md).
+
+## 3. Play
+
+```
+openA4 --data <imported data folder or your game folder>
+openA4 --data <folder> --new-game 1        # straight into a new game on map 1
+openA4 --data <folder> --load 3            # load save slot 3
+openA4 --data <folder> --classic           # one run in the original 640 x 480 picture
+```
+
+- **First start:** borderless fullscreen on your monitor with a sharp whole-number zoom. F11 switches to a window;
+  *Options → Classic 640×480* keeps the original picture for good.
+- **Your files** (saves, settings, log, crash reports) live in `%APPDATA%\OpenA4` on Windows and
+  `~/.local/share/OpenA4` on Linux. A file `portable.txt` next to the program keeps them in a `userdata` folder beside
+  it instead.
+- **If something goes wrong,** the log `logs/openA4.log` in that folder says what happened, and a crash leaves a
+  report in `crash/`.

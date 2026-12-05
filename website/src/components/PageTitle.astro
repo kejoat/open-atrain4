@@ -15,10 +15,10 @@ const de = lang === 'de';
 const group = sidebar.find((e) => e.type === 'group' && JSON.stringify(e.entries).includes('"isCurrent":true'));
 const section = (entry.id.replace(/^de\//, '').split('/')[0] ?? '') as string;
 const BANNERS: Record<string, typeof mapScreen> = {
-	'how-it-works': mapScreen,
-	tips: stockExchange,
-	modding: titleSystem,
-	remake: newGame,
+	start: newGame,
+	guides: stockExchange,
+	remake: titleSystem,
+	modding: messageWindow,
 	reference: messageWindow,
 };
 const banner = BANNERS[section] ?? mapScreen;

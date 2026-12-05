@@ -1,0 +1,51 @@
+---
+title: Einstieg
+description: Was A IV Network$ ist, die zwei Wege, es heute zu spielen (das Original in DOSBox Staging oder die OpenA4-Vorschau), und ein kurzer Plan für dein erstes Spiel.
+sidebar:
+  order: 1
+---
+
+import { LinkCard, CardGrid } from '@astrojs/starlight/components';
+import Status from '../../../../components/Status.astro';
+
+*A IV Network$ – Zug um Zug zum Erfolg* (Artdink / Infogrames, 1995) ist die internationale Fassung von *A-Train IV*;
+in den USA hieß es *C.E.O.*. Du führst ein Bahn- und Busunternehmen in einer lebendigen Stadt: Gleise legen, Bahnhöfe
+bauen, Züge und Busse fahren lassen, und die Stadt wächst um die Menschen, die du bringst. Darüber liegt ein
+vollständiges Wirtschaftsspiel mit Filialen, Grundstücken, Börse, Krediten und Steuern. Gewonnen ist das Spiel mit
+19 Milliarden DM in bar.
+
+## Zwei Wege zu spielen
+
+| | Das Original in DOSBox Staging | Das Remake OpenA4 |
+| --- | --- | --- |
+| was du brauchst | deine eigene Kopie des Spiels (CD oder Diskette) | deine eigene Kopie, einmal importiert |
+| Stand | vollständig, das Spiel wie 1995 | spielbare Vorschau; Fenster und Werkzeuge kommen nach und nach dazu |
+| Bild | 640 × 480 | Auflösung deines Monitors, Breitbild, scharfer Zoom; ein klassischer 640×480-Modus |
+| Extras | Trainer, Spielstand-Editor und EXE-Patches dieses Projekts ([Modding](/open-atrain4/de/modding/)) | wahlweise Fehlerkorrekturen, Spielregel-Anpassungen und Mods, ab Werk aus |
+| so geht's los | [Steuerung und DOSBox](/open-atrain4/de/start/controls/#spielen-in-dosbox-staging) | [Installieren und importieren](/open-atrain4/de/remake/install/) |
+
+Weder diese Seite noch das Projekt liefern etwas aus dem Spiel mit: keine Grafiken, Klänge, Karten oder Programmdateien.
+
+## Dein erstes Spiel
+
+1. **Wähl ein Szenario.** Zehn Karten liegen auf der CD, jede mit einer kurzen Aufgabe; die
+   [Szenarienliste](/open-atrain4/de/start/scenarios/) nennt Lage und Ziel jeder Karte in wenigen Worten.
+2. **Kenne dein Geld.** Jedes Spiel beginnt mit 125 Millionen DM Bargeld. Die Steuer wird am 1. April festgelegt und
+   am **1. Juni** abgebucht; Bargeld von null oder weniger zu irgendeiner vollen Stunde ist Konkurs. <Status kind="code" />
+3. **Verbinde belebte Stadtteile.** Ein Bahnhof braucht ein gerades Gleis von mindestens 5 Blöcken. Lange Fahrten
+   zwischen zwei Halten bringen mehr pro Fahrgast, und Züge mit fünf Wagen haben die billigsten Plätze.
+4. **Versorge jeden neuen Bahnhof.** Die Stadt wächst dort, wo Menschen aussteigen; ein Bahnhof ohne ankommende
+   Fahrgäste lässt seine Umgebung verfallen. <Status kind="code" />
+5. **Schütze deine Firma.** Kauf früh die Hälfte deiner eigenen Aktien (9.250) zurück, dann kann dich kein Investor
+   übernehmen.
+6. **Spiel mit vollem Tempo, wenn du wartest.** Die Spielgeschwindigkeit ändert nie die Ergebnisse.
+
+Lies danach die [wichtigsten Tipps](/open-atrain4/de/guides/tips/): die zwölf Regeln, auf die es am meisten ankommt,
+jeweils mit Link zum ausführlichen Ratgeber.
+
+<CardGrid>
+	<LinkCard title="Die wichtigsten Tipps" href="/open-atrain4/de/guides/tips/" description="Die Top 12 und die Regeln, die man kennen sollte, auf einer Seite." />
+	<LinkCard title="Steuerung und Tasten" href="/open-atrain4/de/start/controls/" description="Bildschirmaufbau, Maus, Tasten und die Einrichtung von DOSBox Staging." />
+	<LinkCard title="Die Szenarien" href="/open-atrain4/de/start/scenarios/" description="Die zehn CD-Karten und die beiden Diskettenkarten." />
+	<LinkCard title="Katalog" href="/open-atrain4/de/catalogue/" description="Jeder Zug, Bus, Bahnhof und jedes Gebäude mit Preis und Urteil." />
+</CardGrid>

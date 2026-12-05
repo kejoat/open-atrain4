@@ -32,9 +32,9 @@ the CD.
 analysis found about 1,000 functions in it. <Status kind="verified" />
 
 - It does **not** hook the timer interrupt and never reprograms the timer chip: the game's
-  [ticks](/open-atrain4/how-it-works/time/) are simply passes of its main loop.
+  [ticks](/open-atrain4/guides/time/) are simply passes of its main loop.
 - The only interrupt handlers it installs are for the Sound Blaster and for mouse movement (cursor drawing).
-- It does read the PC clock, but only for the [random numbers](/open-atrain4/how-it-works/random-numbers/) and to
+- It does read the PC clock, but only for the [random numbers](/open-atrain4/reference/random-numbers/) and to
   time CD music. <Status kind="code" />
 
 ## Variables in memory

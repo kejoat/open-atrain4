@@ -1,15 +1,45 @@
 ---
-title: OpenA4 - goals and roadmap
-description: What the remake OpenA4 aims for, which platforms it targets, the milestones and their status, and how to build it.
+title: OpenA4, the remake
+description: What OpenA4 is, what the playable preview can do today - widescreen, the original's rules and look, optional fixes and mods - and where it is going.
 sidebar:
   order: 1
-  label: Goals and roadmap
+  label: Overview and features
 ---
 
-import Status from '../../../components/Status.astro';
+import { LinkCard, CardGrid } from '@astrojs/starlight/components';
+import AtAGlance from '../../../components/AtAGlance.astro';
 
 **OpenA4** is the remake this project is building: a new program that plays *A IV Network$* exactly like the
-original, on current systems. It is **not playable yet**.
+original, on current systems, with your own copy of the game.
+
+<AtAGlance>
+- **State:** a playable preview. The map screen, the simulation, saving and loading and many windows work; the rest
+  of the windows and tools are being added one by one.
+- **No download yet:** you build it from source on Windows or Linux and import your own copy of the game
+  ([install and import](/open-atrain4/remake/install/)).
+- **Faithful:** every part is compared with the original, pixel by pixel and tick by tick
+  ([how it is checked](/open-atrain4/remake/verification/)).
+- **Extras are opt-in:** fixes, gameplay tweaks and mods are all off by default, so a plain game is the original.
+</AtAGlance>
+
+## What the preview can do
+
+- **The original's screens and rules.** Title screen and *System* menu as in the original: new game on the maps of
+  your copy, ten save slots, options, game speed, the programmed pause, quit. The map is drawn by a renderer that
+  produces the same pixels as the original, and the economy and transport simulation runs in lock-step with it.
+- **Saves in the original format.** Saves of the remake load in the original game too, and the other way round.
+- **Widescreen without blur.** On first start the game fills your monitor with a sharp, whole-number zoom that keeps
+  menus and windows at about their original size (for example 2× on a 1080p screen, 4× on 4K); on a wide screen the
+  map shows more. *Options → Classic 640×480* brings back the original picture; F11 switches between fullscreen and a
+  window.
+- **Small comforts, all optional:** mouse-wheel zoom on the map (half size, full size, 2× and 3×), smooth scrolling,
+  edge scrolling and dragging the map with the middle button. Mouse and keys otherwise work as in the original.
+- **Patches and gameplay tweaks.** Two pages in the *System* menu: *Patches* lists 41 fixes for bugs and quirks of
+  the original, each with its own switch; *Gameplay tweaks* changes numbers of the rules. They apply to the next new
+  game, and the game info marks a game with **modified rules**.
+- **Mods.** A mod manager in the *System* menu turns installed mods on and off, shows what each one changes and keeps
+  the mods of a game with its save ([mods in the remake](/open-atrain4/modding/remake-mods/)).
+- **German and English** menus, switchable in the options.
 
 ## Goals
 
@@ -17,50 +47,16 @@ original, on current systems. It is **not playable yet**.
   simulation is meant to be bit-exact; every deliberate deviation is listed and only active behind an option.
 - **Runs on your own copy.** An importer reads your CD, CD image or installed game once and checks every file; no
   game data is ever shipped with OpenA4.
-- **Modern screens.** The original is 640 × 480. OpenA4 uses your monitor's resolution and aspect ratio with a
-  sharp, whole-number zoom (for example 2× on 1080p and 1440p, 4× on 4K); on wide screens the map shows more, while
-  menus and windows keep their original size. A classic 640 × 480 mode stays available.
-- **Moddable**: rule options, data mods and Lua scripts ([plan](/open-atrain4/modding/remake-mods/)).
 - **A map editor** that saves maps which also run in the original game.
-- **German and English** menus, switchable in the game.
+- **Windows** (10/11) and **Linux**; macOS is kept compiling if it costs little.
 
-## Platforms and technology
+The remake is C++20 with SDL3 and no game engine: like the original it draws into an 8-bit picture with a 256-colour
+palette, and only the final scaling uses the graphics card. Mod scripts use Lua 5.4.
 
-- **Windows** (10/11) and **Linux** are the targets; macOS is kept compiling if it costs little.
-- C++20 with SDL3 (window, input, sound), no game engine: the game draws into an 8-bit picture with a 256-colour
-  palette, exactly like the original did, and only the final scaling uses the graphics card.
-- Lua 5.4 for mod scripts; a strict safety net (warnings as errors, sanitizers in every test run) against silent
-  memory or arithmetic bugs.
+<CardGrid>
+	<LinkCard title="Install and import" href="/open-atrain4/remake/install/" description="Build OpenA4, import your copy of the game and start playing." />
+	<LinkCard title="Roadmap" href="/open-atrain4/remake/roadmap/" description="The milestones, what is done and what comes next." />
+</CardGrid>
 
-## Roadmap
-
-| # | Milestone | Status |
-| --- | --- | --- |
-| M0 | project skeleton, automated builds and tests, logging and crash reports, importer for CD, image and folder | done |
-| M1 | comparison tooling: run the original tick by tick, memory snapshots, run original routines in an emulator | done |
-| M2 | asset viewer: pictures, palettes, fonts, sprites, texts, sounds; pixel-exact against the original | done |
-| M3 | map view: load a map, isometric drawing, camera, widescreen, minimap | next |
-| M4 | clock, speed, balance sheet, taxes, bank and loans, windows, messages, rule options: **first playable slice** | planned |
-| M5 | full save and load in the original format | planned |
-| M6 | transport: rails, roads, stations, trains, buses, timetables, passengers and freight | planned |
-| M7 | town growth, land, subsidiaries, stock market, news, winning and losing | planned |
-| M8 | mod system: data mods, Lua scripts, mod browser | planned |
-| M9 | map editor | planned |
-| M10 | sound and video completeness, installers for Windows and Linux, polish: version 1.0 | planned |
-
-Reverse engineering is the bottleneck: the original has about 1,000 functions, and the big blocks (vehicle
-movement, demand, town growth, the isometric drawing order) are still ahead. Expect a long project.
-
-## Try what exists
-
-Today you can build the importer and the asset viewer, which shows every picture, palette, font, sprite sheet, text
-and sound of your imported copy.
-
-- Building on Windows or Linux: [building guide](https://github.com/kejoat/open-atrain4/blob/main/docs/building.md)
-- Importing your copy of the game: [installer guide](https://github.com/kejoat/open-atrain4/blob/main/docs/installer.md)
-
-This is a personal project: everyone may use it under the AGPL-3.0 license (commercial license on request), but issues and pull requests may go
-unanswered.
-
-Details: [remake plan](https://github.com/kejoat/open-atrain4/blob/main/docs/plan.md),
-[decision records](https://github.com/kejoat/open-atrain4/tree/main/docs/decisions).
+This is a personal project: everyone may use it under the AGPL-3.0 license (commercial license on request), but
+issues and pull requests may go unanswered.

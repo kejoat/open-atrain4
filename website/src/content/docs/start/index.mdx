@@ -1,0 +1,49 @@
+---
+title: Getting started
+description: What A IV Network$ is, the two ways to play it today (the original in DOSBox Staging or the OpenA4 preview), and a short plan for your first game.
+sidebar:
+  order: 1
+---
+
+import { LinkCard, CardGrid } from '@astrojs/starlight/components';
+import Status from '../../../components/Status.astro';
+
+*A IV Network$* (Artdink / Infogrames, 1995) is the international version of *A-Train IV*; in the US it was sold as
+*C.E.O.*. You run a railway and bus company in a living city: lay track, build stations, run trains and buses, and the
+city grows around the people you bring. On top sit a full business game with subsidiaries, land, a stock exchange,
+loans and taxes. The game is won with 19 billion DM in cash.
+
+## Two ways to play
+
+| | The original in DOSBox Staging | The OpenA4 remake |
+| --- | --- | --- |
+| what you need | your own copy of the game (CD or floppy) | your own copy, imported once |
+| state | complete, the game as it was in 1995 | playable preview; windows and tools are still being added |
+| screen | 640 × 480 | your monitor's resolution, widescreen, sharp zoom; a classic 640 × 480 mode |
+| extras | trainer, save editor and EXE patches from this project ([modding](/open-atrain4/modding/)) | optional fixes, gameplay tweaks and mods, switched off by default |
+| how to start | [controls and DOSBox setup](/open-atrain4/start/controls/#playing-in-dosbox-staging) | [install and import](/open-atrain4/remake/install/) |
+
+Neither this site nor the project ships anything from the game: no graphics, sounds, maps or program files.
+
+## Your first game
+
+1. **Pick a scenario.** Ten maps come on the CD, each with a short brief; the [scenario list](/open-atrain4/start/scenarios/)
+   gives the situation and goal of each in a few words.
+2. **Know your money.** Every game starts with 125 million DM in cash. Taxes are fixed on 1 April and taken on
+   **1 June**; cash at zero or below at any full hour is bankruptcy. <Status kind="code" />
+3. **Connect busy districts.** A station needs a straight track of at least 5 blocks. Long hops between stops pay
+   more per passenger, and five-car trains give the cheapest seats.
+4. **Feed every new station.** The town grows where people get off; a station without arriving passengers makes its
+   surroundings decline. <Status kind="code" />
+5. **Protect your company.** Buy back half of your own shares (9,250) early, and no investor can take you over.
+6. **Play at full speed while you wait.** The game speed never changes the results.
+
+Then read the [essential tips](/open-atrain4/guides/tips/): the twelve rules that matter most, each with a link to the
+full guide.
+
+<CardGrid>
+	<LinkCard title="Essential tips" href="/open-atrain4/guides/tips/" description="The top 12 and the rules worth knowing, on one page." />
+	<LinkCard title="Controls and shortcuts" href="/open-atrain4/start/controls/" description="Screen layout, mouse, keys and the DOSBox Staging setup." />
+	<LinkCard title="The scenarios" href="/open-atrain4/start/scenarios/" description="The ten CD maps and the two floppy-only maps." />
+	<LinkCard title="Catalogue" href="/open-atrain4/catalogue/" description="Every train, bus, station and building with price and verdict." />
+</CardGrid>
