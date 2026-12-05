@@ -154,14 +154,19 @@ from `AV.DAT`; `--view` and `--hour` override them.
   left and right, bottom bar centred, gaps filled by repeating plain columns/rows of the frame pictures
   (`ui::compute_map_screen_layout`). Classic (`--classic`, F2) is the fixed 640×480 reference canvas, identical to
   the original's layout.
-- **Keys and mouse like the original:** Right Shift + arrows, Home, PgUp, End, PgDn scroll the map by one step per key
-  press (auto-repeat repeats it); plain arrows move the game's cursor by 8 pixels. One step = 1 column / 2 rows (the
-  step size and the clamp at the map edges are not in the spec yet: hypotheses in `render/camera.hpp`).
+- **Keys and mouse like the original** ([`ui.md`](spec/ui.md) 4.4, [`maps.md`](spec/formats/maps.md) *Camera
+  limits*): Right Shift + arrows, Home, PgUp, End, PgDn and the digit keys 1–9 scroll the map by one step per key
+  press (auto-repeat repeats it), one step = s columns / 2s rows with the movement index s (1..99); the camera is
+  clamped like the original's (top row always even). Plain arrows move the game's cursor by 8 pixels. In the right
+  panel: the satellite map (click moves the view, the XOR rectangle follows the cursor, the marker shows the view;
+  Right-Shift scrolling does not move it, as in the original), its scroll bar, the stage arrows and the label, the
+  pad and the movement index buttons.
+- **View options of the original** (also in the overlay): F5 half size (DISPLAY SET: WIDE), F8/F9 deepest visible
+  level D down/up (cut and underground view), F6 the 180° view, F7 the mesh (grid) option.
 - **Remake extras** (`--extras`, F3, all off by default): smooth pixel scrolling (held keys), dragging with the middle
-  mouse button, edge scrolling, the mouse wheel (Shift + wheel: sideways) and an **approximated satellite map**
-  (the original's satellite drawer is not reverse engineered yet; geometry observed on a capture, colours from the
-  cells' sprites; a click centres the view). The ImGui overlay (F1) shows camera, canvas, map view and frame rate and
-  switches extras, step size (1..99), satellite stage, month, hour, day/night colours and the 12-hour clock.
+  mouse button, edge scrolling and the mouse wheel (Shift + wheel: sideways). The ImGui overlay (F1) shows camera,
+  clamp range, satellite marker, canvas, map view and frame rate and switches extras, the view options, the movement
+  index, satellite stage, month, hour, day/night colours and the 12-hour clock.
 - Esc quits, F11 toggles fullscreen. `--shot` writes the first frame as PNG and `--window` sets the window size
   (e.g. `--headless --frames 2 --window 1920x1080 --shot wide.png` for a widescreen check; the PNG is game data,
   keep it in `local/`).
@@ -169,13 +174,17 @@ from `AV.DAT`; `--view` and `--hour` override them.
 The map view alone as a file, for comparisons with raw DOSBox captures (the PNG is game data, keep it in `local/`):
 
 ```text
-openA4-cli map render <folder> --exe <_.EXE> --out view.png [--view x,y] [--game <dir>] [--level D]
-                      [--palette <PLTn.COL> --bank n] [--from-snapshot <dir>] [--trace calls.txt]
+openA4-cli map render <folder> --exe <_.EXE> --out view.png [--view x,y] [--game <dir>] [--cut D] [--zoom 1|2]
+                      [--rotate] [--mesh 0|4] [--palette <PLTn.COL> --bank n] [--from-snapshot <dir>]
+                      [--trace calls.txt]
 ```
 
 `--from-snapshot` takes a memory snapshot of the running original (`manifest.json`, `mem_00000.bin`,
 `mem_A0000.bin`): the runtime map layers and catalogue, the office-tower and vehicle tables, the camera, the deepest
-level, the view variables and the current palette then come from the same moment as the capture.
+level, zoom, 180° flag, the view variables and the current palette then come from the same moment as the capture.
+`--cut` (alias `--level`) sets the deepest visible level, `--zoom 2` the half-size view, `--mesh 0` switches the grid
+off, and `--rotate` draws the 180° picture of the camera `--view` (the mirrored camera is computed and clamped like
+the game does; the output line names the cell actually drawn). `--view` itself is used unclamped.
 
 Without `--data` and `--map` the viewer shows a test pattern: palette ramp in a centred 640×480 frame, 1-pixel checkerboards in the
 corners (non-integer scaling shows as moiré), a game-drawn cross-hair cursor and an ImGui diagnostics panel (window
