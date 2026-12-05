@@ -68,7 +68,8 @@ std::vector<Command> samples() {
         StockClose{.held_at_open = 6'000},
         ScheduleStop{.slot = 31, .edit = 6, .row = 3, .value = 12, .extend = 0x02FF},
         VehicleRename{.slot = 4, .name = make_name_text("ICE EXPRESS")},
-        StationRename{.bus = 1, .station = 7, .name = make_name_text("RATHAUS")}};
+        StationRename{.bus = 1, .station = 7, .name = make_name_text("RATHAUS")},
+        BuildingReplace{.tool = 13, .variant = 2, .group = 0, .storeys = 0, .x = 9, .ys = 4, .view_level = 15}};
 }
 
 }  // namespace

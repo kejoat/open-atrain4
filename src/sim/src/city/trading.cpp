@@ -56,28 +56,9 @@ void demolish_factory(City& city, int x, int y) {
     }
 }
 
-}  // namespace
-
-OfferFigures offer_figures(const City& city, const GameState& state, TradeList list, unsigned c, unsigned k) {
+// 5388:13d2 from the raw counter word and last year's counter of a row.
+OfferFigures figures(const City& city, const GameState& state, unsigned c, std::int16_t raw, std::int16_t last) {
     OfferFigures out;
-    if (c >= kCategories || k >= kMarketSlots) {
-        OA4_LOG_ERROR("city", "offer_figures: category {} entry {} out of range", c, k);
-        return out;
-    }
-    std::int16_t raw = 0;   // the counter word after the 0 -> 1 fix
-    std::int16_t last = 1;  // the divisor of the growth
-    if (list == TradeList::owned) {
-        const Subsidiaries& subs = city.state.subs;
-        const unsigned i = subs.first(c) + k;
-        if (i >= kSubsidiaries) {
-            OA4_LOG_ERROR("city", "offer_figures: owned entry {} of category {} beyond the table", k, c);
-            return out;
-        }
-        raw = static_cast<std::int16_t>(subs.counter[i]);
-        last = static_cast<std::int16_t>(subs.last[i]);
-    } else {
-        raw = city.state.offers.offers[c][k].counter;
-    }
     if (raw == 0) {
         raw = 1;
     }
@@ -100,6 +81,47 @@ OfferFigures offer_figures(const City& city, const GameState& state, TradeList l
     out.commission = v / 20 / 4;
     out.value = v / 4;
     return out;
+}
+
+}  // namespace
+
+OfferFigures offer_figures(const City& city, const GameState& state, TradeList list, unsigned c, unsigned k) {
+    if (c >= kCategories || k >= kMarketSlots) {
+        OA4_LOG_ERROR("city", "offer_figures: category {} entry {} out of range", c, k);
+        return {};
+    }
+    std::int16_t raw = 0;   // the counter word (0 becomes 1 in figures())
+    std::int16_t last = 1;  // the divisor of the growth
+    if (list == TradeList::owned) {
+        const Subsidiaries& subs = city.state.subs;
+        const unsigned i = subs.first(c) + k;
+        if (i >= kSubsidiaries) {
+            OA4_LOG_ERROR("city", "offer_figures: owned entry {} of category {} beyond the table", k, c);
+            return {};
+        }
+        raw = static_cast<std::int16_t>(subs.counter[i]);
+        last = static_cast<std::int16_t>(subs.last[i]);
+    } else {
+        raw = city.state.offers.offers[c][k].counter;
+    }
+    return figures(city, state, c, raw, last);
+}
+
+OfferFigures cell_offer_figures(const City& city, const GameState& state, int x, int y, unsigned c) {
+    if (c >= kCategories) {
+        OA4_LOG_ERROR("city", "cell_offer_figures: category {} out of range", c);
+        return {};
+    }
+    int got = -1;
+    std::int32_t t = turnover(city, state, x, y, got);
+    if (got != static_cast<int>(c) || t < 0) {
+        OA4_LOG_DEBUG("city", "cell_offer_figures ({}, {}): turnover {} of category {}, wanted {}; counted as 0", x, y,
+                      t, got, c);
+        t = 0;
+    }
+    const std::int32_t fiscal_month = (state.month + 8) % 12 + 1;  // 1177:2a3e: April = 1
+    const auto raw = static_cast<std::int16_t>(wrap32(static_cast<std::int64_t>(fiscal_month) * t) / 12);
+    return figures(city, state, c, raw, 1);
 }
 
 TradeMessage trade_message(TradeOutcome outcome) noexcept {

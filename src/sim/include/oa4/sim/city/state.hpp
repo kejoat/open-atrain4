@@ -142,6 +142,9 @@ struct CityState {
     std::int16_t tool_area_w = 1;  // 6a1a:4B3C: area rows of the last building-tool validation (not saved)
     std::int16_t tool_area_h = 1;  // 6a1a:5D96: area cells per row
     Counters counters{};
+    // Remake extra build_over replaced a building in this game (not in the original's files; the session marks the
+    // save remake-only in OPENA4.JSON).
+    bool build_over_used = false;
 };
 
 // Inputs of the stock base prices (4.2). Vanilla reads the 36 words at DS:0x1F26: the far pointer to the BASE.DAT

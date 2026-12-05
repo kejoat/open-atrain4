@@ -92,8 +92,13 @@ used). Missing files are named in an error window and in the log; nothing is eve
 - **Optionen** in the style of the original's options window (`A4.FMT` window 93: a white bar with the caption per
   option, below it two buttons; the chosen one is drawn as a white box): the original's options first (Mitteilungen,
   Uhr 24/12 h, Tag und Nacht, Sprache DE/EN), a dividing rule, then the remake's (ADR 0008, all off by default):
-  Klassisch 640×480, Weiches Scrollen, Randscrollen, Mausrad (ZOOM or SCROLLEN), Ziehen (middle button). Right click
-  or Esc closes it.
+  Klassisch 640×480, Weiches Scrollen, Randscrollen, Mausrad (ZOOM or SCROLLEN), Ziehen (middle button), and the
+  rule-changing *Überbauen (Shift)* / *Build over (Shift)*: with it on, holding **Shift** while placing a building lets
+  the building tools replace single-cell buildings the player does not own (hotels, shops, houses, office towers,
+  landmarks of the city or the map); the price box then shows the total (building + buying the replaced buildings at
+  their market value + their removal + land). Own buildings, multi-cell buildings, stations and track stay protected
+  ([`spec/transport.md`](spec/transport.md) 3.8.5g). A game in which it was used is marked remake-only (load list,
+  `OPENA4.JSON`). Right click or Esc closes it.
 - **Mouse** (game window): **wheel on the map zooms** around the pointer, up = zoom in (full size), down = zoom out
   (the original's half size); Optionen → Mausrad → SCROLLEN makes it scroll instead (Shift + wheel: sideways). The
   zoom is off in the Classic canvas, which keeps the original's view. **Wheel in a window** with a scrolling list

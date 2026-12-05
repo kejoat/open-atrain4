@@ -92,6 +92,45 @@ BuildingResult building_tool(City& city, GameState& state, const BuildingRequest
 // class 7 the anchor cell's first piece). False if none (the remake's demolish command).
 bool building_at(const City& city, int x, int y, int level, BuildingRequest& out);
 
+// --- remake extra build_over (transport.md 3.8.5g; roadmap post-1.0 P1) ---
+
+// Status codes of the extra (BuildingResult::code), all with message (0x14, 0x39).
+inline constexpr int kReplaceOwn = -30;    // a replaced cell holds the player's own building (remove it first)
+inline constexpr int kReplaceTrack = -32;  // a replaced cell has a track piece on the building's level
+
+// A single-cell building with a market category (city-and-market.md 3.2): the only kind the extra replaces.
+[[nodiscard]] bool replaceable_sprite(int sprite) noexcept;
+
+struct ReplacedBuilding {
+    int x = 0;  // map cell
+    int y = 0;
+    int sprite = 0;
+    int category = -1;
+    std::int32_t purchase = 0;    // (value + commission) x 100 of a market offer for the cell
+    std::int32_t commission = 0;  // commission x 100 (booked to fees)
+    std::int32_t removal = 0;     // the remove click's price of the building
+    bool operator==(const ReplacedBuilding&) const = default;
+};
+
+struct ReplaceResult {
+    BuildingResult build{};  // the building click (vanilla fields); refusals of the extra use codes -30 / -32
+    std::vector<ReplacedBuilding> replaced{};
+    std::int32_t purchase = 0;  // sums over `replaced`
+    std::int32_t removal = 0;
+    std::int32_t total = 0;   // build + land + purchase + removal (shown and tested against the cash)
+    std::int32_t booked = 0;  // everything booked
+    [[nodiscard]] bool ok() const noexcept { return build.ok(); }
+};
+
+// A building tool click that may replace buildings the player does not own (build mode, land classes 0, 1, 2, 7):
+// the level is the vanilla pick, or the level of a replaceable building under the cursor; every replaceable
+// building in the area is bought at its market valuation, removed at its removal price and its cell becomes own land
+// (sprite 1); then the vanilla validation, price and click run. Without replaceable cells it is building_tool(...,
+// apply = true). Refuses the player's own buildings and cells with track. A refusal after the cells were cleared
+// leaves them cleared: callers run it on a copy first (the command layer does). Sets CityState::build_over_used when
+// at least one building was replaced.
+ReplaceResult building_replace(City& city, GameState& state, const BuildingRequest& req);
+
 struct LandRequest {
     bool sell = false;
     int x0 = 0;  // start cursor (button press), screen cell

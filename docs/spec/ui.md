@@ -1413,11 +1413,13 @@ original, the remake closes it first. **Optionen (408 x 200) is at x 136, y 96**
 SYMBOLLEISTE AUS / EIN, 1011 / 1012 NACHRICHT AUS / EIN, 1013 / 1014 TAG/NACHT AUS / EIN. The remake has no grid, quick
 panel or music buttons yet: RASTER, SYMBOLLEISTE and MUSIK are kept for the session (`SystemUiState`); music will call
 `WindowContext::audio()->play_music(n)` when G12 is merged. Below a rule (y 200) follow the remake's sections in two
-columns of 192, 37 apart from y 209: language, classic canvas, smooth / edge / wheel / drag scrolling (ids 1015 +
-2 x section + 0 left / 1 right). The last row (y 320) holds the volumes (18.3):
-caption MUSIK-LAUTSTAERKE / EFFEKTE (MUSIC VOLUME / SOUND EFFECTS), then `-`, the value (0 = AUS / OFF) and `+` (ids 1027
-music -, 1028 music +, 1029 effects -, 1030 effects +; steps of 10). Keys `-` / `+` (music) and `,` / `.` (effects);
-the mouse wheel over a volume's section turns it. The window is 408 x 364.
+columns of 192, 37 apart from y 209: language, classic canvas, smooth / edge / wheel / drag scrolling and, in the
+fourth row on the left, the rule-changing ÜBERBAUEN (SHIFT) / BUILD OVER (SHIFT) (transport.md 3.8.5g) (ids 1015 +
+2 x section + 0 left / 1 right). The last row (y 357) holds the volumes (18.3):
+caption MUSIK-LAUTSTAERKE / EFFEKTE (MUSIC VOLUME / SOUND EFFECTS), then `-`, the value (0 = AUS / OFF) and `+` (ids 1029
+music -, 1030 music +, 1031 effects -, 1032 effects +; steps of 10). Keys `-` / `+` (music) and `,` / `.` (effects);
+the mouse wheel over a volume's section turns it. The window is 408 x 401; in the Classic canvas it moves up from the
+menu row (y 96) to y 79 so that it stays on the screen.
 
 **Spieltakt (10)** *(verified for the pixels: captures `system/07`, `title/08`, `title/09`)*: the records draw title,
 the two arrow buttons (ids 1000 left / 1001 right) and the labels; the slider is code: **41 cells of 3 x 17 at

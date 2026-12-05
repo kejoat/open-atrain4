@@ -295,3 +295,183 @@ TEST_CASE("land overview: scenario 5 shows no hills (1177:3630)", "[sim][city][b
     CHECK(five.open == normal.open);
     CHECK(five.farmland == normal.farmland);
 }
+
+// --- remake extra build_over (transport.md 3.8.5g) ---
+
+namespace {
+
+// A city building (no subsidiary, MA bit 3 clear) at (x, y) on the ground level.
+void city_building(BuildingWorld& w, int x, int y, std::uint8_t id, std::uint8_t ma = 0) {
+    REQUIRE(w.net.map.set_cell_sprite(x, y, kLevel, id));
+    w.net.map.ma[tr::MapLayers::index(x, y)] = ma;
+}
+
+ct::BuildingRequest request(int tool, int variant, int x, int y, int group = 0, int storeys = 0) {
+    return {.tool = tool,
+            .variant = variant,
+            .group = group,
+            .storeys = storeys,
+            .remove = false,
+            .x = x,
+            .ys = y - 2 * kLevel,
+            .view_level = 15};
+}
+
+cmd::BuildingReplace replace_cmd(int tool, int variant, int x, int y) {
+    return {.tool = tool, .variant = variant, .x = x, .ys = y - 2 * kLevel, .view_level = 15};
+}
+
+}  // namespace
+
+TEST_CASE("build over: which sprites can be replaced", "[sim][city][buildings][build_over]") {
+    for (const int s : {0x93, 0x95, 0x96, 0x97, 0x98, 0xA1, 0xE0, 0xE5, 0xE8, 0xED, 0xF0, 0xF5, 0xF8, 0xFA}) {
+        CHECK(ct::replaceable_sprite(s));
+    }
+    // Multi-cell buildings, the big towers, tool-15 objects, the airport, stations, ground and houses (buildable
+    // anyway).
+    for (const int s : {0x00, 0x01, 0xA2, 0xA6, 0xA7, 0xA8, 0xAA, 0xAC, 0xAE, 0xB2, 0xB4,
+                        0xBA, 0xBC, 0xBD, 0xBE, 0xC8, 0xD8, 0xE6, 0xF6, 0xFB, 0x34, 0x36}) {
+        CHECK_FALSE(ct::replaceable_sprite(s));
+    }
+}
+
+TEST_CASE("build over: a city hotel is bought at its market value, removed and replaced",
+          "[sim][city][buildings][build_over]") {
+    BuildingWorld w;
+    w.c.tables.set_u8(ct::kDsCategoryValue + 2 * 4, 10);  // category 4 (hotels) has a value
+    city_building(w, 40, 40, 0xF1);
+    w.pile(42, 40);
+    // Vanilla refuses the occupied cell.
+    CHECK(w.place(12, 0, 40, 40).code == -6);
+    CHECK(w.sprite(40, 40) == 0xF1);
+
+    const ct::OfferFigures f = ct::cell_offer_figures(w.c, w.state, 40, 40, 4);
+    REQUIRE(f.value > 0);
+    const std::int32_t cash = w.state.cash;
+    const std::int32_t fees = w.state.expense_fees;
+    const ct::ReplaceResult r = ct::building_replace(w.c, w.state, request(12, 0, 40, 40));
+    REQUIRE(r.ok());
+    REQUIRE(r.replaced.size() == 1);
+    CHECK(r.replaced[0].sprite == 0xF1);
+    CHECK(r.replaced[0].category == 4);
+    CHECK(r.purchase == (f.value + f.commission) * 100);
+    CHECK(r.replaced[0].commission == f.commission * 100);
+    CHECK(r.removal == 2 * kPrice * 1000);  // the remove click of tool 12 variant 1
+    CHECK(r.build.build == 2 * kPrice * 1000);
+    CHECK(r.total == r.build.build + r.build.land + r.purchase + r.removal);
+    CHECK(r.booked == r.total);
+    CHECK(w.state.cash == cash - r.total);
+    CHECK(w.state.expense_fees == fees + f.commission * 100);
+    CHECK(w.sprite(40, 40) == 0xF0);
+    REQUIRE(w.c.state.subs.count[4] == 1);  // the new hotel is the player's
+    CHECK(w.c.state.subs.x[0] == 40);
+    CHECK(w.c.state.build_over_used);
+}
+
+TEST_CASE("build over: the land price counts the replaced cell as own land", "[sim][city][buildings][build_over]") {
+    BuildingWorld a;
+    BuildingWorld b;
+    a.pile(42, 40);
+    b.pile(42, 40);
+    REQUIRE(a.net.map.set_cell_sprite(40, 40, kLevel, 1));  // own land: the price the replacement must use
+    city_building(b, 40, 40, 0xF1);
+    const ct::BuildingResult own = a.place(12, 0, 40, 40);
+    const ct::ReplaceResult over = ct::building_replace(b.c, b.state, request(12, 0, 40, 40));
+    REQUIRE(own.ok());
+    REQUIRE(over.ok());
+    CHECK(over.build.land == own.land);
+    CHECK(over.build.build == own.build);
+}
+
+TEST_CASE("build over: a city tower's removal is scaled to its storeys, MA is cleared",
+          "[sim][city][buildings][build_over]") {
+    BuildingWorld w;
+    city_building(w, 44, 44, 0x98, 0x80 | (3 << 4) | 2);  // target 4 storeys, 3 built, not the player's
+    w.pile(46, 44);
+    const ct::ReplaceResult r = ct::building_replace(w.c, w.state, request(12, 0, 44, 44));
+    REQUIRE(r.ok());
+    REQUIRE(r.replaced.size() == 1);
+    CHECK(r.replaced[0].category == 18);
+    // Price word 100 x 4 x 3 storeys / (4 x height limit 6) = 50; x 1000 x 2.
+    CHECK(r.removal == 2 * 50 * 1000);
+    CHECK(w.sprite(44, 44) == 0xF0);
+    CHECK(w.net.map.ma[tr::MapLayers::index(44, 44)] == 0);
+}
+
+TEST_CASE("build over: own buildings, track, protected objects, money and materials refuse; nothing changes",
+          "[sim][city][buildings][build_over][cmd]") {
+    BuildingWorld w;
+    cmd::Controls controls;
+    const cmd::Target t{.state = &w.state, .rules = &w.rules, .net = &w.net, .city = &w.c, .controls = &controls};
+    // The player's own hotel.
+    w.pile(52, 50);
+    REQUIRE(w.place(12, 0, 50, 50).ok());
+    // A city hotel under a track piece, a marked (own) tower, a station sprite, a hotel without materials nearby.
+    city_building(w, 60, 60, 0xF2);
+    REQUIRE(w.net.map.set_track_sprite(60, 60, kLevel, 0x41));
+    city_building(w, 64, 64, 0x99, 0x88);
+    city_building(w, 70, 70, 0xC8);
+    city_building(w, 100, 100, 0xF2);  // far from the pile at (52, 50)
+    const auto snap = w.snapshot();
+    const std::int32_t cash = w.state.cash;
+
+    const cmd::Result own = cmd::apply(replace_cmd(13, 0, 50, 50), t);
+    CHECK(own.reason == cmd::Reason::building_refused);
+    CHECK(own.code == ct::kReplaceOwn);
+    CHECK(own.message_a == 0x14);
+    CHECK(own.message_b == 0x39);
+    CHECK(cmd::apply(replace_cmd(13, 0, 60, 60), t).code == ct::kReplaceTrack);
+    CHECK(cmd::apply(replace_cmd(13, 0, 64, 64), t).code == ct::kReplaceOwn);
+    CHECK(cmd::apply(replace_cmd(13, 0, 70, 70), t).code == -6);  // not replaceable: the vanilla refusal
+    CHECK(cmd::apply(replace_cmd(13, 0, 100, 100), t).reason == cmd::Reason::no_materials);
+    CHECK(w.snapshot() == snap);  // the cleared cell is back: the click ran on a copy first
+    CHECK(w.state.cash == cash);
+    w.pile(102, 100);
+    const auto with_pile = w.snapshot();
+    w.state.cash = 250'000;  // enough for the building, not for building + purchase + removal
+    const cmd::Result poor = cmd::apply(replace_cmd(13, 0, 100, 100), t);
+    CHECK(poor.reason == cmd::Reason::cannot_afford);
+    CHECK(poor.amount > 250'000);
+    CHECK(w.state.cash == 250'000);
+    w.state.cash = cash;
+    CHECK(w.snapshot() == with_pile);
+    CHECK_FALSE(w.c.state.build_over_used);
+    // The editor places with its own tools.
+    CHECK(cmd::apply(replace_cmd(13, 0, 100, 100), t, true).reason == cmd::Reason::invalid_argument);
+    // validate() changes nothing; then the click goes through.
+    const cmd::Result preview = cmd::validate(replace_cmd(13, 0, 100, 100), t);
+    REQUIRE(preview.ok());
+    CHECK(w.snapshot() == with_pile);
+    const cmd::Result done = cmd::apply(replace_cmd(13, 0, 100, 100), t);
+    REQUIRE(done.ok());
+    CHECK(done.amount == preview.amount);
+    CHECK(w.state.cash == cash - done.amount);
+    CHECK(w.sprite(100, 100) == 0xF3);
+    CHECK(w.c.state.build_over_used);
+}
+
+TEST_CASE("build over: without anything to replace it is building_place (vanilla identity)",
+          "[sim][city][buildings][build_over][cmd]") {
+    BuildingWorld a;
+    BuildingWorld b;
+    cmd::Controls ca;
+    cmd::Controls cb;
+    const cmd::Target ta{.state = &a.state, .rules = &a.rules, .net = &a.net, .city = &a.c, .controls = &ca};
+    const cmd::Target tb{.state = &b.state, .rules = &b.rules, .net = &b.net, .city = &b.c, .controls = &cb};
+    a.pile(42, 40);
+    b.pile(42, 40);
+    const cmd::Result place =
+        cmd::apply(cmd::BuildingPlace{.tool = 12, .variant = 2, .x = 40, .ys = 40 - 2 * kLevel, .view_level = 15}, ta);
+    const cmd::Result over = cmd::apply(replace_cmd(12, 2, 40, 40), tb);
+    REQUIRE(place.ok());
+    CHECK(over == place);
+    CHECK(a.snapshot() == b.snapshot());
+    CHECK(a.state.cash == b.state.cash);
+    CHECK_FALSE(b.c.state.build_over_used);
+    // Refusals too: the same code and message on an occupied cell that is not replaceable.
+    a.lay({50, 50}, 5, 1, 0x41);
+    b.lay({50, 50}, 5, 1, 0x41);
+    const cmd::Result p2 =
+        cmd::apply(cmd::BuildingPlace{.tool = 12, .variant = 0, .x = 50, .ys = 50 - 2 * kLevel, .view_level = 15}, ta);
+    CHECK(cmd::apply(replace_cmd(12, 0, 50, 50), tb) == p2);
+}

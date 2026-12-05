@@ -58,6 +58,9 @@ struct Extras {
     // Not in the Optionen window yet: openA4.json "extras": {"magnify": n}.
     int max_magnify = 3;
     bool drag_scrolling = false;
+    // Rule-changing extra (transport.md 3.8.5g): with Shift held the building tools may replace buildings the player
+    // does not own. A game in which it was used is marked remake-only.
+    bool build_over = false;
     friend bool operator==(const Extras&, const Extras&) = default;
 };
 

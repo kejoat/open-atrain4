@@ -30,6 +30,12 @@ struct OfferFigures {
 [[nodiscard]] OfferFigures offer_figures(const City& city, const GameState& state, TradeList list, unsigned c,
                                          unsigned k);
 
+// The figures of a market offer for the building on map cell (x, y) of category c, as the market list builder would
+// make it (city-and-market.md 3.5): counter = low word of T x fiscal month / 12 from the cell's yearly turnover T (0
+// when the cell gives another category or a negative T), 0 -> 1, last year 1. For the remake extra build_over
+// (transport.md 3.8.5g), which prices a building that is not on the list.
+[[nodiscard]] OfferFigures cell_offer_figures(const City& city, const GameState& state, int x, int y, unsigned c);
+
 enum class TradeOutcome : std::uint8_t {
     ok,
     no_entry,            // k beyond the list (silent)
