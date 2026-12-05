@@ -335,6 +335,18 @@ directly.
 - Buying and selling land is the land tool 19 ([`transport.md`](transport.md) 3.8.5f): a rectangle of cells at the
   start cell's level, priced 2·`land_price(x, y, 1, 1)` per counted cell, ×5/4; it books into cash and the land assets
   `DS:0x1180` directly. The YOURS/OPEN counters of the real-estate window (`3c1f`) are not described.
+- **BAULAND counts EIGEN / OFFEN / HÜGEL / AGRAR** (`land_overview` `1177:3630`, window 49 and, *hypothesis*, the
+  Filialen LAND numbers) *(code; start values verified: oracle + capture)*: **EIGEN is not "land owned"**. The routine
+  scans the 128 x 128 cells row by row and puts each in one category: corners not all equal = HÜGEL; a track/road piece
+  at the ground level (`1f6e:0536` ≠ 0xFF), sprite 0x01 (own land) or 0x05 = EIGEN; sprite 0xB3 = AGRAR; sprite 0x00,
+  0x04, 0xB8 or 0xE0…0xF8 with sprite mod 8 > 5 = OFFEN; **any other cell (houses 0xBC / 0xBD, towers, business
+  buildings, …) takes the category of the previous cell in scan order** (carry-over quirk). Scenario 5 sets HÜGEL to 0
+  afterwards. PLAN COMO at 1 APR 0:00: 2171 / 6086 / 7423 / 704. Town growth and decline (1.3) turn cells between a fixed
+  category and "inherits", so the numbers drift with no player input (capture: EIGEN 2171 → 2168; oracle: 6 APR 7:00
+  cell (78, 98) 0x00 → 0xBD gives EIGEN +1). No land is lost and no assets change *(mechanism verified: oracle; the exact
+  cells of the capture session not reproducible, its clock was pinned: hypothesis)*. Remake: `sim::city::land_counts`
+  (`trading.cpp`) has the scenario-5 rule; `sim::city::land_overview` (`buildings.cpp`, BAULAND window) lacks it and
+  should reuse `land_counts`. Player-facing text must not describe EIGEN as "land owned".
 
 ## 3. Subsidiaries ("Filialen") *(code unless marked)*
 

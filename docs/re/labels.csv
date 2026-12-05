@@ -567,3 +567,68 @@ address,name,comment
 337a:000e,scroll_track_init,P track widget: position from total / visible / first
 337a:02fa,scroll_track_draw,track picture and thumb
 3df6:0e56,overview_strip_draw,64-column satellite strip with a cross (PUNKT)
+36bd:0178,schedule_window_train,window 34 loop (not a Ghidra function yet: create it); button handlers; see docs/spec/ui.md 16.4 and transport.md 4.10
+36bd:1afe,schedule_window_bus,window 39 loop (not a Ghidra function yet)
+36bd:28de,schedule_route_map_pick,route-map click: nearest station to (x/2 y+6); sets the selected row and runs the router
+36bd:2e6a,schedule_route_map_mark,draws the cross of the selected row's station on the route map
+36bd:2f88,stop_list_find,first row of a station
+36bd:2fc4,stop_list_last,last non-empty row (min 8) into DS:0x46F2 and the scroll bar
+36bd:318a,stop_row_write,writes a row's TURN/nibble/PM by its flags (jump table at 36bd:325a); Ghidra decompile is wrong (bad data)
+36bd:33ca,stop_set_time,PM + nibble of a station from an hour 0..23
+36bd:3272,stop_list_redraw,route trace + redraw; message 0x7F+error or 0x84
+36bd:3508,stop_set_hour_stop,nibble 14
+36bd:35ae,stop_set_pass,TURN 0 + nibble 15
+36bd:3666,stop_list_clear_start,clears the AB bit of all rows and AT 0x26
+3a59:0160,route_entry_is_junction,station index >= 60 (trains) / 40 (buses)
+3a59:000e,stop_turn_bit,TURN bit of a slot at a station
+3a59:007e,junction_choice,AP bit / PB field of a slot
+3a59:00f0,stop_nibble,departure nibble of a slot at a station
+3a59:0190,route_tables_alloc,carves the trace tables D72C D740 D744 D748 D772 61C0 from the temp heap
+3a59:02a6,route_tables_reset,
+3a59:02ea,route_trace,stop list of a vehicle (5c31:DDBE); see transport.md 4.10
+3a59:0402,route_trace_list,first stop + trace + list
+3a59:0528,route_trace_first_stop,
+3a59:0748,stop_list_build,rows from trace route 63; AB rotation; may clear AT 0x26
+3a59:0b0c,route_time_hour,
+3a59:0b2c,route_time_subtick,
+3a59:0b46,route_trace_run,steps with the trace clock until the target stop repeats
+3a59:0d4e,route_record_stop,
+3a59:0e88,route_pass_junction,
+3a59:104e,route_record_junction,
+3a59:1188,route_trace_step,vehicle_step without money/passengers/TURN
+3a59:1650,route_follow,trace path follower; junction candidates into 6a1a:A122..A126
+3a59:1ad6,route_reset_hits,
+3a59:1b18,stop_list_clear,
+3a59:1b94,stop_list_append,
+34c3:000c,stop_set_turn,
+34c3:00d8,junction_set_choice,
+34c3:01d8,router_drive_prepare,
+34c3:0230,router_drive_to_row,
+34c3:02fc,schedule_route,router entry: saves/restores AT; message 0x7F+error
+34c3:0434,schedule_route_row,previous stop -> row -> next stop
+34c3:0660,router_search,breadth-first sweeps over the open routes
+34c3:07f6,router_junction,
+34c3:0ab2,router_reach_stop,
+34c3:0f20,router_train_branch,
+34c3:1228,router_bus_branch,
+34c3:1554,router_bus_prune,
+34c3:16ec,router_clear_marks,
+34c3:1744,router_apply,writes AP/PB choices and pass schedules of the found route
+34c3:1910,router_copy_route,
+34c3:1ab0,station_next_platform,platform mask AS 0x3A/0x3B & {1 4 0x40 0x100 0x1000}
+34c3:1b3a,router_route_to,up to 12 tries over platforms/directions
+34c3:1f1c,router_reset_ends,
+34c3:1f40,router_note_ends,second write does not advance the counter (quirk)
+4a2b:0c56,info_subwindow,opens page window 6+k at (32 96); page 2: class DS:0x0E8E, route_trace(A28E), scroll bar, grid mark
+4a2b:0780,diagram_redraw,window 8 full redraw: header if the vehicle changed, 5 column boxes (DS:0x533E), 14 rows from 5c31:0320
+4a2b:0860,diagram_header,window 8 header: BAHNOF/HALTESTALLE (DS:0x0DB2), ZUGTYP model name (DS:0x0A3C) + speed class (DS:0x038C), centred vehicle name
+4a2b:0ab2,diagram_scroll_setup,counts the stop rows at 5c31:DDBE; scroll bar 337a:000e(44 164 max(n 14) 14 13); first row 5c31:0320 = 0
+4a2b:0b04,diagram_event,window 8 event: scroll 0x3EB/0x3EC, vehicle grid 0x132-0x14F / 0x164-0x177 -> A28E; prints the event code (debug)
+4a2b:0f94,diagram_row,one timetable row: name, platform+1 RANG. (slot < 29), stop glyph by flags, HH:00 AN, 1ST ABFH. / HH:00, pass fillers
+4b7c:0774,grid_box_draw,filled box with vertical / horizontal lines every cell w / h (diagram columns)
+28ad:08a2,time_print,"number-font time HH:MM[:SS] right to left from x; negative field = blank cells, s < -1 omits seconds"
+1822:0cf8,fmt_hook_vehicle_grids,FMT hook of windows 3 and 8: vehicle number grids 1822:1ada + hit grids 1822:19ec kinds 0x3C / 0x6E
+1822:1ada,vehicle_grid_draw,5 x n grid of vehicle numbers (cells 20 x 16); ink 0xBB when AT flags bit 0 else 0x0F; bus cells > 20 as -- (0x0D)
+6a1a:a28e,diagram_vehicle,slot shown by Spielinfo Fahrplaene (0-29 trains 30-49 buses); saved: AV.DAT word 0x131E (load 55c5:247a)
+6a1a:a282,diagram_end_bar,-1 at a full redraw: the first empty row drawn gets the black end-of-list bar
+5c31:dda4,diagram_drawn_vehicle,slot whose header was drawn last (-1 forces a redraw)
