@@ -328,18 +328,18 @@ private:
                     }
                     continue;
                 }
-                for (; j < t_.size() && t_[j].kind == Kind::name; ++j) {
+                while (j < t_.size() && t_[j].kind == Kind::name) {  // local a, b <const>, c = ...
                     declare(t_[j].text);
                     if (blocks == 0) {
                         top_level_.emplace(t_[j].text);
                     }
-                    if (j + 1 < t_.size() && is_op(t_[j + 1], "<")) {  // attribs: local x <const> = ...
+                    if (j + 1 < t_.size() && is_op(t_[j + 1], "<")) {  // skip the attribute
                         j += 3;
                     }
                     if (j + 1 >= t_.size() || !is_op(t_[j + 1], ",")) {
                         break;
                     }
-                    ++j;
+                    j += 2;
                 }
             } else if (tok.text == "for") {
                 for (std::size_t j = i + 1; j < t_.size() && t_[j].kind == Kind::name && !is_name(t_[j], "in");
@@ -537,15 +537,16 @@ private:
                 if (blocks.empty()) {
                     continue;  // top-level locals: collect_declarations
                 }
-                for (std::size_t j = i + 1; j < t_.size() && t_[j].kind == Kind::name; ++j) {
-                    if (is_name(t_[j], "function")) {
-                        continue;
-                    }
+                std::size_t j = i + 1;
+                if (j < t_.size() && is_name(t_[j], "function")) {
+                    ++j;  // local function f: f is a local of this block
+                }
+                while (j < t_.size() && t_[j].kind == Kind::name) {
                     blocks.back().names.emplace(t_[j].text);
                     if (j + 1 >= t_.size() || !is_op(t_[j + 1], ",")) {
                         break;
                     }
-                    ++j;
+                    j += 2;
                 }
                 continue;
             }
