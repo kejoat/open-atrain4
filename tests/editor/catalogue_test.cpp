@@ -13,6 +13,7 @@
 #include "../sim/build_test_util.hpp"
 #include "../test_tmp.hpp"
 #include "oa4/editor/document.hpp"
+#include "oa4/editor/validator.hpp"
 #include "oa4/sim/city/buildings.hpp"
 
 using namespace oa4::editor;
@@ -161,7 +162,8 @@ TEST_CASE("catalogue: a full catalogue refuses with the counts and changes nothi
     // 511 distinct stacks in use (some rows may already be used by the template).
     int n = 0;
     for (int i = 0; catalogue_usage(doc->map()).db_used < kDbUsable; ++i) {
-        Stack s = stack_of(static_cast<std::uint8_t>(i & 0xFF), static_cast<std::uint8_t>(0x10 + (i >> 8)));
+        // The varying sprite on top: a tower sprite (0x96..0xA7) may have nothing above it (F-TOWER-STACK).
+        Stack s = stack_of(static_cast<std::uint8_t>(0x10 + (i >> 8)), static_cast<std::uint8_t>(i & 0xFF));
         const int x = i % 128;
         const int y = 2 + i / 128;
         REQUIRE(doc->execute(paint(s, x, y)).ok());
@@ -234,4 +236,28 @@ TEST_CASE("catalogue: brush commands and the crop variant", "[editor][catalogue]
     const auto pile = paint_commands(b, doc->map(), 7, 8, std::nullopt);
     REQUIRE(pile.size() == 1);
     CHECK(std::holds_alternative<SetMaterialPile>(pile[0]));
+}
+
+TEST_CASE("catalogue: painting keeps the tower format rules (F-TOWER-STACK, F-TOWER-RANGE)", "[editor][catalogue]") {
+    auto doc = Document::create_blank(building_tables(), 1, "TOWERS");
+    const std::string hash = doc->state_hash();
+    // A tower sprite with a sprite above it would be drawn 16 pixels too low in the original: refused.
+    const Result above = run(*doc, paint(stack_of(0x98, 0x01), 10, 10));
+    CHECK(above.refusal == Refusal::invalid_argument);
+    CHECK_THAT(above.message, ContainsSubstring("F-TOWER-STACK"));
+    CHECK(doc->state_hash() == hash);
+    // A tower at level 12 with the cell's 4 storeys (MA 0x33) would put the roof above level 15: refused.
+    REQUIRE(doc->execute(SetBuildingState{.x = 11, .y = 10, .value = 0x33}).ok());
+    Stack high{};
+    high.fill(tr::kNoSprite);
+    high[12] = 0x98;
+    const std::string before = doc->state_hash();
+    const Result roof = run(*doc, SetCellStack{.x = 11, .y = 10, .stack = stack_to_hex(high)});
+    CHECK(roof.refusal == Refusal::invalid_argument);
+    CHECK_THAT(roof.message, ContainsSubstring("F-TOWER-RANGE"));
+    CHECK(doc->state_hash() == before);
+    // The same tower on a cell with one storey fits; a tower with nothing above it paints as before.
+    CHECK(run(*doc, SetCellStack{.x = 12, .y = 10, .stack = stack_to_hex(high)}).ok());
+    CHECK(run(*doc, paint(stack_of(0x01, 0x98), 13, 10)).ok());
+    CHECK(count_severity(validate(*doc), Severity::error) == 0);
 }

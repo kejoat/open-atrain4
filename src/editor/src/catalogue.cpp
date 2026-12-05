@@ -4,6 +4,7 @@
 #include <format>
 
 #include "oa4/core/log.hpp"
+#include "oa4/editor/tower.hpp"
 #include "oa4/save/catalogue_ext.hpp"
 
 namespace oa4::editor {
@@ -379,6 +380,29 @@ Result run_catalogue(const SetCellStack& c, ct::City& city) {
     if (equal_row(map, 0, *stack) && map.cell_type(c.x, c.y) != 0) {
         return refuse(Refusal::invalid_argument,
                       std::format("set_cell_stack ({}, {}): the stack equals the void row 0", c.x, c.y));
+    }
+    // 4.4 format rules for a tower sprite in the stack (the tower tool keeps them too): nothing above it, and the
+    // storeys of the cell's MA byte with the roof stay within level 15.
+    for (std::size_t level = 0; level < stack->size(); ++level) {
+        if (!is_tower_sprite((*stack)[level])) {
+            continue;
+        }
+        for (std::size_t above = level + 1; above < stack->size(); ++above) {
+            if ((*stack)[above] != tr::kNoSprite) {
+                return refuse(Refusal::invalid_argument,
+                              std::format("set_cell_stack ({}, {}): sprite {:#04x} at level {} above the tower sprite "
+                                          "{:#04x} at level {} (F-TOWER-STACK)",
+                                          c.x, c.y, (*stack)[above], above, (*stack)[level], level));
+            }
+        }
+        const unsigned storeys = (map.ma[tr::MapLayers::index(c.x, c.y)] & 7U) + 1U;
+        if (level + storeys + 1 > 15) {
+            return refuse(Refusal::invalid_argument,
+                          std::format("set_cell_stack ({}, {}): a tower at level {} with the cell's {} storeys would "
+                                      "put the roof at level {} (F-TOWER-RANGE, max 15)",
+                                      c.x, c.y, level, storeys, level + storeys));
+        }
+        break;
     }
     if (!set_cell_stack(map, c.x, c.y, *stack)) {
         return refuse(
