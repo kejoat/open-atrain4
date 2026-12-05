@@ -235,6 +235,13 @@ writes the executed commands to the journal, which replays the run bit-exactly. 
 "term": 1}, ...]}`; fields left out keep their defaults, `"free": true` marks an editor command (no cost, no booking).
 CTest runs `cli.sim-commands` on `tests/cli/sim_commands.json` (synthetic economy, no game data).
 
+The construction commands (track drag, slope, station / bus-stop tool, station stage; `docs/spec/transport.md` 3.8)
+are compared with the original routines by a local oracle script that runs them in an emulator on the player's own
+maps. Its remake side is `openA4-cli construction-step`: it reads the tables (a DGROUP image) and, per command, a raw
+state image from stdin and writes the changed state plus a result log (messages, affordability tests, bookings,
+codes) to stdout; the binary format is described at the top of `src/cli/commands/construction_step.cpp`. It holds no
+game data and is not part of CI.
+
 The save module (`src/save`) is checked against real data with `openA4-cli save roundtrip <map-or-save-folder> [--out <dir>]` (keeps the source kind; `save to-save <map> --out <dir>` writes a map as a complete, loadable save, `save newgame` starts a new game) or with the unit test `real map and save folders round-trip`, which reads `A4_TEST_SAVES=<folder>;<folder>...`.
 
 The mod manifest parser (`src/mods`) has a libFuzzer target: configure with `-DOPENA4_BUILD_FUZZERS=ON` using clang (it needs `-fsanitize=fuzzer`; off by default), build `fuzz_manifest` and run it on `tests/mods/manifests/good` and `.../bad` as the seed corpus. `openA4-cli mod validate <folder>` checks a mod's `mod.json`; the samples under `tests/mods/manifests` are also checked against `data/schema/mod.schema.json` by `scripts/ci/check_mod_schema.py` (pip package `jsonschema`, version pinned in the CI workflow).
