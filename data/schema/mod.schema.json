@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:opena4:schema:mod-manifest:1",
+  "title": "OpenA4 mod manifest",
+  "$comment": "Format 1 of mod.json. The game's validator also checks rules JSON Schema cannot express (setting defaults against type, min/max and choices; unique setting ids; a mod naming itself in dependencies/conflicts/load hints; a conflict with a required dependency). See docs/modding/manifest.md.",
+  "type": "object",
+  "required": ["manifest", "id", "name", "version", "authors", "license", "game"],
+  "additionalProperties": false,
+  "patternProperties": { "^x-": {} },
+  "properties": {
+    "manifest": { "const": 1 },
+    "id": { "$ref": "#/$defs/modId" },
+    "name": { "$ref": "#/$defs/localizedName" },
+    "description": { "$ref": "#/$defs/localized" },
+    "version": { "$ref": "#/$defs/semver" },
+    "authors": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 64 }, "minItems": 1 },
+    "license": { "type": "string", "description": "SPDX license expression", "minLength": 1, "maxLength": 64 },
+    "homepage": { "type": "string", "format": "uri", "pattern": "^https?://[^\\s/]+\\S*$" },
+    "game": { "$ref": "#/$defs/range", "description": "supported OpenA4 releases" },
+    "api": {
+      "type": "string",
+      "pattern": "^[0-9]{1,9}\\.[0-9]{1,9}$",
+      "description": "Lua API MAJOR.REVISION; required with scripts"
+    },
+    "editions": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^(any|[a-z0-9]+(-[a-z0-9]+)*)$" },
+      "default": ["any"],
+      "description": "edition ids of data/editions (de-cd, us-cd-ceo, en-floppy-a, ...)"
+    },
+    "dependencies": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/modId" },
+      "additionalProperties": {
+        "oneOf": [
+          { "$ref": "#/$defs/range" },
+          {
+            "type": "object",
+            "required": ["version"],
+            "additionalProperties": false,
+            "properties": {
+              "version": { "$ref": "#/$defs/range" },
+              "optional": { "type": "boolean", "default": false }
+            }
+          }
+        ]
+      }
+    },
+    "conflicts": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/modId" },
+      "additionalProperties": { "$ref": "#/$defs/range" }
+    },
+    "load_after": { "type": "array", "items": { "$ref": "#/$defs/modId" }, "uniqueItems": true },
+    "load_before": { "type": "array", "items": { "$ref": "#/$defs/modId" }, "uniqueItems": true },
+    "contents": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "rules": { "type": "array", "items": { "$ref": "#/$defs/path" } },
+        "texts": { "$ref": "#/$defs/path" },
+        "assets": { "$ref": "#/$defs/path" },
+        "maps": { "type": "array", "items": { "$ref": "#/$defs/path" } },
+        "scripts": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "sim": { "$ref": "#/$defs/path" }, "ui": { "$ref": "#/$defs/path" } }
+        }
+      }
+    },
+    "settings": { "type": "array", "items": { "$ref": "#/$defs/setting" }, "maxItems": 64 },
+    "recommends_options": { "type": "array", "items": { "type": "string", "pattern": "^(tweak|fix)\\.[a-z0-9_.]+$" } },
+    "remake_only": {
+      "type": "boolean",
+      "default": false,
+      "description": "saves need data the original files cannot hold"
+    },
+    "tags": {
+      "type": "array",
+      "items": { "enum": ["rules", "graphics", "sound", "texts", "maps", "scripts", "fixes", "cheats"] }
+    }
+  },
+  "if": { "properties": { "contents": { "required": ["scripts"] } }, "required": ["contents"] },
+  "then": { "required": ["api"] },
+  "$defs": {
+    "modId": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{1,47}$",
+      "not": { "enum": ["opena4", "vanilla", "core", "game", "mods"] },
+      "description": "also a Lua identifier and the log module name mods.<id>"
+    },
+    "semver": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})(-[0-9A-Za-z.-]+)?$"
+    },
+    "range": {
+      "type": "string",
+      "description": "'*', 'X.Y.Z', '^X.Y.Z', '~X.Y.Z' or comparators (>=, >, <=, <, =) separated by single spaces",
+      "pattern": "^(\\*|[\\^~]?(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})|(>=|<=|>|<|=)(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})( (>=|<=|>|<|=)(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8})\\.(0|[1-9][0-9]{0,8}))*)$"
+    },
+    "localized": {
+      "oneOf": [
+        { "type": "string", "minLength": 1, "maxLength": 2000 },
+        {
+          "type": "object",
+          "propertyNames": { "pattern": "^[a-z]{2}$" },
+          "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 2000 },
+          "minProperties": 1
+        }
+      ]
+    },
+    "localizedName": {
+      "description": "like localized, at most 48 characters per language",
+      "oneOf": [
+        { "type": "string", "minLength": 1, "maxLength": 48 },
+        {
+          "type": "object",
+          "propertyNames": { "pattern": "^[a-z]{2}$" },
+          "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 48 },
+          "minProperties": 1
+        }
+      ]
+    },
+    "path": {
+      "type": "string",
+      "pattern": "^(?!.*(^|/)\\.\\.(/|$))[A-Za-z0-9_][A-Za-z0-9_./-]*$",
+      "maxLength": 200
+    },
+    "setting": {
+      "type": "object",
+      "required": ["id", "type", "default", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
+        "type": { "enum": ["bool", "int", "choice"] },
+        "default": { "type": ["boolean", "integer", "string"] },
+        "min": { "type": "integer" },
+        "max": { "type": "integer" },
+        "choices": { "type": "array", "items": { "type": "string" }, "minItems": 2 },
+        "name": { "$ref": "#/$defs/localized" },
+        "description": { "$ref": "#/$defs/localized" }
+      }
+    }
+  }
+}

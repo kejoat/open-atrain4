@@ -1,0 +1,534 @@
+{
+  "manifest": 1,
+  "id": "sample_mod",
+  "name": "Sample mod",
+  "version": "1.0.0",
+  "authors": [
+    "Test Author"
+  ],
+  "license": "MIT",
+  "game": "*",
+  "settings": [
+    {
+      "id": "s0",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s1",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s2",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s3",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s4",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s5",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s6",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s7",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s8",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s9",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s10",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s11",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s12",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s13",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s14",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s15",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s16",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s17",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s18",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s19",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s20",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s21",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s22",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s23",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s24",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s25",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s26",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s27",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s28",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s29",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s30",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s31",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s32",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s33",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s34",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s35",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s36",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s37",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s38",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s39",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s40",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s41",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s42",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s43",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s44",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s45",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s46",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s47",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s48",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s49",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s50",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s51",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s52",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s53",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s54",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s55",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s56",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s57",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s58",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s59",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s60",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s61",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s62",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s63",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    },
+    {
+      "id": "s64",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    }
+  ],
+  "x-expect": "/settings"
+}

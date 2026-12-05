@@ -1,0 +1,14 @@
+{
+  "manifest": 1,
+  "id": "sample_mod",
+  "name": {
+    "en": 1
+  },
+  "version": "1.0.0",
+  "authors": [
+    "Test Author"
+  ],
+  "license": "MIT",
+  "game": "*",
+  "x-expect": "/name/en"
+}

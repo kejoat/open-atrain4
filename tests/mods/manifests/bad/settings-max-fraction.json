@@ -1,0 +1,22 @@
+{
+  "manifest": 1,
+  "id": "sample_mod",
+  "name": "Sample mod",
+  "version": "1.0.0",
+  "authors": [
+    "Test Author"
+  ],
+  "license": "MIT",
+  "game": "*",
+  "settings": [
+    {
+      "id": "amount",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 1.5,
+      "name": "Amount"
+    }
+  ],
+  "x-expect": "/settings/0/max"
+}

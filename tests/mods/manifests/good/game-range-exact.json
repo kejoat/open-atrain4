@@ -1,0 +1,11 @@
+{
+  "manifest": 1,
+  "id": "sample_mod",
+  "name": "Sample mod",
+  "version": "1.0.0",
+  "authors": [
+    "Test Author"
+  ],
+  "license": "MIT",
+  "game": "0.3.1"
+}

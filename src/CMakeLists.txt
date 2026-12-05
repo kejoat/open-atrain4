@@ -4,6 +4,7 @@
 add_subdirectory(core)      # logging, crash handler, fixed-width math, version info
 add_subdirectory(formats)
 add_subdirectory(content)   # edition database, identification, importer
+add_subdirectory(mods)      # mod.json manifest parser and validator (mod system, M8)
 add_subdirectory(world)     # map model: map/save folders, cell/height accessors, sprite variant rules
 add_subdirectory(sim)       # deterministic simulation: clock, RNG, economy, bank (no SDL; depends on core only)
 add_subdirectory(save)      # original-format map/save folders: AV.DAT codec, 16-file set, new game, OPENA4.JSON sidecar

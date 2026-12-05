@@ -1,0 +1,78 @@
+{
+  "manifest": 1,
+  "id": "sample_mod",
+  "name": {
+    "de": "Beispiel",
+    "en": "Sample"
+  },
+  "version": "1.0.0",
+  "authors": [
+    "Test Author"
+  ],
+  "license": "MIT",
+  "game": "*",
+  "description": {
+    "de": "Beschreibung",
+    "en": "Description"
+  },
+  "homepage": "https://example.org/mods/sample",
+  "api": "1.0",
+  "editions": [
+    "de-cd",
+    "us-cd-ceo"
+  ],
+  "dependencies": {
+    "base_lib": ">=1.2.0 <2.0.0",
+    "extra_art": {
+      "version": "^0.3.0",
+      "optional": true
+    }
+  },
+  "conflicts": {
+    "old_sample": "*"
+  },
+  "load_after": [
+    "base_lib"
+  ],
+  "load_before": [
+    "zzz_last"
+  ],
+  "contents": {
+    "rules": [
+      "rules/a.json"
+    ],
+    "texts": "texts.json",
+    "assets": "assets",
+    "maps": [
+      "maps/m1"
+    ],
+    "scripts": {
+      "sim": "lua/sim.lua",
+      "ui": "lua/ui.lua"
+    }
+  },
+  "settings": [
+    {
+      "id": "amount",
+      "type": "int",
+      "default": 5,
+      "min": 0,
+      "max": 10,
+      "name": "Amount"
+    }
+  ],
+  "recommends_options": [
+    "tweak.faster_trains",
+    "fix.bank_hours"
+  ],
+  "remake_only": true,
+  "tags": [
+    "rules",
+    "scripts"
+  ],
+  "x-note": {
+    "any": [
+      "thing"
+    ]
+  }
+}

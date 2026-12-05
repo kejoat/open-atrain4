@@ -1,0 +1,18 @@
+{
+  "manifest": 1,
+  "id": "sample_mod",
+  "name": "Sample mod",
+  "version": "1.0.0",
+  "authors": [
+    "Test Author"
+  ],
+  "license": "MIT",
+  "game": "*",
+  "load_after": [
+    "aa",
+    "bb"
+  ],
+  "load_before": [
+    "cc"
+  ]
+}
