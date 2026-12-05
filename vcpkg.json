@@ -17,6 +17,12 @@
       "name": "libzip",
       "default-features": false
     },
+    {
+      "name": "curl",
+      "default-features": false,
+      "features": ["ssl"]
+    },
+    "libsodium",
     "oa4-lua",
     "sol2",
     "sdl3",

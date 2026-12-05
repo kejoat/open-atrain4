@@ -2,8 +2,8 @@
 // minisign signatures of the mod index (design docs/design/mod-index.md section 4): the public key and signature
 // file formats, and verification through a SignatureBackend (Ed25519 + BLAKE2b-512).
 //
-// No crypto library is linked yet (owner decision D12): default_signature_backend() returns nullptr and every
-// verification fails closed. Tests inject their own backend.
+// The backend of the game is libsodium (owner decision D12, sodium_backend.cpp); verification fails closed when it is
+// missing. Tests may inject their own backend.
 
 #include <array>
 #include <cstdint>
@@ -50,7 +50,7 @@ public:
                                               const Ed25519PublicKey& key) const = 0;
 };
 
-// The backend of this build, or nullptr when none is linked (today: D12 pending).
+// libsodium (D12); nullptr only when sodium_init() failed (then every index is refused).
 [[nodiscard]] const SignatureBackend* default_signature_backend() noexcept;
 
 // The trusted public keys built into the game (design 4.3). Empty: nothing is hosted (D4).

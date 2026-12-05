@@ -1,7 +1,6 @@
 // Online mod index (design docs/design/mod-index.md): index format, minisign files, URL rules, and the whole client
-// pipeline against a local file:// index in a temporary folder (no network). No Ed25519 library is linked yet (D12),
-// so the pipeline runs with a test-only SignatureBackend (a keyed hash standing in for Ed25519/BLAKE2b) and a key pair
-// generated in the test; the production default backend must refuse everything.
+// pipeline against a local file:// index in a temporary folder (no network), with real Ed25519 keys generated in the
+// test (libsodium, D12).
 #include "oa4/mods/mod_index.hpp"
 
 #include <array>
@@ -9,11 +8,10 @@
 #include <cstdint>
 #include <filesystem>
 #include <format>
-#include <fstream>
-#include <random>
 #include <string>
 #include <vector>
 
+#include "index_test_util.hpp"
 #include "mod_test_util.hpp"
 #include "oa4/core/sha256.hpp"
 #include "oa4/mods/index_client.hpp"
@@ -21,82 +19,18 @@
 
 namespace fs = std::filesystem;
 using namespace oa4::mods;
+using oa4::test::bytes_of;
+using oa4::test::generate_key;
+using oa4::test::LocalIndex;
 using oa4::test::mod_json;
 using oa4::test::ModTempDir;
+using oa4::test::read_file;
+using oa4::test::sign_text;
+using oa4::test::TestKey;
+using oa4::test::write_file;
 using oa4::test::ZipBuilder;
 
 namespace {
-
-std::span<const std::uint8_t> bytes_of(std::string_view s) {
-    return {reinterpret_cast<const std::uint8_t*>(s.data()), s.size()};
-}
-
-std::array<std::uint8_t, 64> two_hashes(std::span<const std::uint8_t> a, std::span<const std::uint8_t> b) {
-    oa4::Sha256 h;
-    h.update(a);
-    h.update(b);
-    const auto first = h.finish();
-    h.update(b);
-    h.update(a);
-    const auto second = h.finish();
-    std::array<std::uint8_t, 64> out{};
-    std::ranges::copy(first, out.begin());
-    std::ranges::copy(second, out.begin() + 32);
-    return out;
-}
-
-// Test double for Ed25519/BLAKE2b: "signature" = keyed hash of (public key, message). Not a signature scheme; it only
-// lets the tests drive every branch of the pipeline until the real backend exists (D12).
-class TestBackend final : public SignatureBackend {
-public:
-    [[nodiscard]] Blake2b512 blake2b512(std::span<const std::uint8_t> data) const override {
-        return two_hashes(bytes_of("blake2b"), data);
-    }
-    [[nodiscard]] bool ed25519_verify(const Ed25519Signature& signature, std::span<const std::uint8_t> message,
-                                      const Ed25519PublicKey& key) const override {
-        return signature == two_hashes(key, message);
-    }
-    [[nodiscard]] static Ed25519Signature sign(const Ed25519PublicKey& key, std::span<const std::uint8_t> message) {
-        return two_hashes(key, message);
-    }
-};
-
-MinisignPublicKey generate_key(std::uint32_t seed) {
-    std::mt19937 rng(seed);
-    MinisignPublicKey k;
-    for (auto& b : k.key_id) {
-        b = static_cast<std::uint8_t>(rng());
-    }
-    for (auto& b : k.key) {
-        b = static_cast<std::uint8_t>(rng());
-    }
-    return k;
-}
-
-std::string sign_text(const MinisignPublicKey& key, std::string_view data, std::string_view file = "index.json") {
-    const TestBackend backend;
-    MinisignSignature sig;
-    sig.key_id = key.key_id;
-    const auto digest = backend.blake2b512(bytes_of(data));
-    sig.signature = TestBackend::sign(key.key, digest);
-    sig.trusted_comment = std::format("timestamp:1767225600\tfile:{}\thashed", file);
-    std::vector<std::uint8_t> global(sig.signature.begin(), sig.signature.end());
-    global.insert(global.end(), sig.trusted_comment.begin(), sig.trusted_comment.end());
-    sig.global_signature = TestBackend::sign(key.key, global);
-    return format_minisign_signature(sig, "signature from the test key");
-}
-
-void write_file(const fs::path& path, std::string_view text) {
-    fs::create_directories(path.parent_path());
-    std::ofstream f(path, std::ios::binary | std::ios::trunc);
-    f << text;
-    REQUIRE(f.good());
-}
-
-std::string read_file(const fs::path& path) {
-    std::ifstream f(path, std::ios::binary);
-    return {std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
-}
 
 Semver v(std::string_view text) {
     return *parse_semver(text);
@@ -113,74 +47,6 @@ const char* const kValidIndex = R"({
     ]
   }]
 })";
-
-// A folder that serves as a local index: packages + index.json + signature, written by the test.
-struct LocalIndex {
-    ModTempDir tmp{"index"};
-    fs::path repo = tmp.path() / "repo";
-    fs::path mods = tmp.path() / "mods";
-    fs::path cache = tmp.path() / "cache";
-    MinisignPublicKey key = generate_key(42);
-    TestBackend backend;
-    FileFetcher fetcher;
-    ModIndex index{.format = 1, .name = "Local", .sequence = 1, .generated = 1000, .expires = {}, .mods = {}};
-
-    LocalIndex() {
-        fs::create_directories(repo);
-        fs::create_directories(mods);
-    }
-
-    // Writes a package zip into the repo and lists it in the index.
-    void add(std::string_view id, std::string_view version, std::string_view game = "*") {
-        const std::string file = std::format("{}-{}.zip", id, version);
-        ZipBuilder()
-            .add("mod.json", mod_json(id, version, std::format(R"("game":"{}")", game)))
-            .add("README", std::format("{} {}", id, version))
-            .write(repo / file);
-        const auto package = read_package(repo / file, {});
-        REQUIRE(package.ok());
-        const std::string data = read_file(repo / file);
-        IndexVersion iv{.version = v(version),
-                        .url = file,
-                        .sha256 = oa4::sha256_hex(std::string_view(data)),
-                        .size = data.size(),
-                        .game = *VersionRange::parse(game),
-                        .package_hash = package.hash};
-        IndexMod* mod = nullptr;
-        for (auto& m : index.mods) {
-            if (m.id == id) {
-                mod = &m;
-            }
-        }
-        if (mod == nullptr) {
-            index.mods.push_back({.id = std::string{id},
-                                  .name = {.texts = {{"de", "Name"}, {"en", "Name"}}},
-                                  .description = {.texts = {{"de", "Beschreibung"}, {"en", "Description"}}},
-                                  .authors = {"Test"},
-                                  .license = "MIT",
-                                  .homepage = {},
-                                  .versions = {}});
-            mod = &index.mods.back();
-        }
-        mod->versions.insert(mod->versions.begin(), iv);
-    }
-
-    // Writes index.json and its signature (signed with `signer`).
-    void publish(const MinisignPublicKey* signer = nullptr) {
-        const std::string text = write_mod_index(index);
-        write_file(repo / "index.json", text);
-        write_file(repo / "index.json.minisig", sign_text(signer != nullptr ? *signer : key, text));
-    }
-
-    [[nodiscard]] IndexClientConfig config(std::int64_t now = 2000) {
-        return {.url = path_to_file_url(repo / "index.json"),
-                .keys = {key},
-                .backend = &backend,
-                .fetcher = &fetcher,
-                .cache_dir = cache,
-                .now = now};
-    }
-};
 
 }  // namespace
 
@@ -276,13 +142,13 @@ TEST_CASE("file:// URLs map to local paths and back", "[mods][index]") {
 }
 
 TEST_CASE("minisign files are parsed and written", "[mods][index][signature]") {
-    const auto key = generate_key(7);
-    const std::string pub = format_minisign_public_key(key, "minisign public key");
+    const auto key = generate_key();
+    const std::string pub = format_minisign_public_key(key.pub, "minisign public key");
     std::string e;
     const auto parsed = parse_minisign_public_key(pub, e);
     REQUIRE(parsed.has_value());
-    CHECK(parsed->key_id == key.key_id);
-    CHECK(parsed->key == key.key);
+    CHECK(parsed->key_id == key.pub.key_id);
+    CHECK(parsed->key == key.pub.key);
     // The base64 line alone works too (configuration field), CRLF line ends as well.
     CHECK(parse_minisign_public_key(pub.substr(pub.find('\n') + 1), e).has_value());
     const std::string sig_text = sign_text(key, "data");
@@ -292,9 +158,9 @@ TEST_CASE("minisign files are parsed and written", "[mods][index][signature]") {
     }
     const auto sig = parse_minisign_signature(crlf, e);
     REQUIRE(sig.has_value());
-    CHECK(sig->key_id == key.key_id);
+    CHECK(sig->key_id == key.pub.key_id);
     CHECK(sig->trusted_comment == "timestamp:1767225600\tfile:index.json\thashed");
-    CHECK(key_id_text(key.key_id).size() == 16);
+    CHECK(key_id_text(key.pub.key_id).size() == 16);
 
     // Legacy "Ed" signatures, bad base64, wrong line counts and oversized files are refused.
     std::string legacy = sig_text;
@@ -314,36 +180,49 @@ TEST_CASE("minisign files are parsed and written", "[mods][index][signature]") {
 }
 
 TEST_CASE("signature verification fails closed", "[mods][index][signature][security]") {
-    const auto key = generate_key(1);
-    const auto other = generate_key(2);
-    const TestBackend backend;
-    const std::array keys{key};
+    const TestKey key = generate_key();
+    const TestKey other = generate_key();
+    const SignatureBackend* backend = default_signature_backend();
+    REQUIRE(backend != nullptr);  // libsodium (D12)
+    const std::array keys{key.pub};
     std::string e;
     const std::string data = "index bytes";
     const auto sig = *parse_minisign_signature(sign_text(key, data), e);
 
-    CHECK_FALSE(verify_minisign(bytes_of(data), sig, keys, &backend, "index.json").has_value());
-    // This build has no Ed25519 library: the production backend refuses everything (D12).
-    CHECK(default_signature_backend() == nullptr);
+    CHECK_FALSE(verify_minisign(bytes_of(data), sig, keys, backend, "index.json").has_value());
+    // Without a backend nothing is accepted; no key is built in (no hosting, D4).
+    CHECK(verify_minisign(bytes_of(data), sig, keys, nullptr, "index.json")->find("not available") !=
+          std::string::npos);
     CHECK(builtin_index_keys().empty());
-    CHECK(verify_minisign(bytes_of(data), sig, keys, default_signature_backend(), "index.json")->find("D12") !=
-          std::string::npos);
     // Unknown key, changed data, changed trusted comment, signature of another file.
-    const std::array others{other};
-    CHECK(verify_minisign(bytes_of(data), sig, others, &backend, "index.json")->find("unknown key") !=
+    const std::array others{other.pub};
+    CHECK(verify_minisign(bytes_of(data), sig, others, backend, "index.json")->find("unknown key") !=
           std::string::npos);
-    CHECK(verify_minisign(bytes_of("index bytez"), sig, keys, &backend, "index.json")->find("does not match") !=
+    CHECK(verify_minisign(bytes_of("index bytez"), sig, keys, backend, "index.json")->find("does not match") !=
           std::string::npos);
     auto changed = sig;
     changed.trusted_comment += " extra";
-    CHECK(verify_minisign(bytes_of(data), changed, keys, &backend, "index.json")->find("trusted comment") !=
+    CHECK(verify_minisign(bytes_of(data), changed, keys, backend, "index.json")->find("trusted comment") !=
           std::string::npos);
     const auto foreign = *parse_minisign_signature(sign_text(key, data, "other.json"), e);
-    CHECK(verify_minisign(bytes_of(data), foreign, keys, &backend, "index.json")->find("another file") !=
+    CHECK(verify_minisign(bytes_of(data), foreign, keys, backend, "index.json")->find("another file") !=
           std::string::npos);
     // "file:index.json.bak" is not "file:index.json".
     const auto prefix = *parse_minisign_signature(sign_text(key, data, "index.json.bak"), e);
-    CHECK(verify_minisign(bytes_of(data), prefix, keys, &backend, "index.json").has_value());
+    CHECK(verify_minisign(bytes_of(data), prefix, keys, backend, "index.json").has_value());
+    // The same key id with another public key (a forged key file): the Ed25519 check fails.
+    MinisignPublicKey forged = other.pub;
+    forged.key_id = key.pub.key_id;
+    const std::array forged_keys{forged};
+    CHECK(verify_minisign(bytes_of(data), sig, forged_keys, backend, "index.json")->find("does not match") !=
+          std::string::npos);
+    // A flipped bit anywhere in the signature or the global signature is refused.
+    auto flipped = sig;
+    flipped.signature[17] ^= 0x01;
+    CHECK(verify_minisign(bytes_of(data), flipped, keys, backend, "index.json").has_value());
+    flipped = sig;
+    flipped.global_signature[40] ^= 0x80;
+    CHECK(verify_minisign(bytes_of(data), flipped, keys, backend, "index.json").has_value());
 }
 
 TEST_CASE("a local file:// index is fetched, verified, cached and listed", "[mods][index][client]") {
@@ -372,17 +251,17 @@ TEST_CASE("a local file:// index is fetched, verified, cached and listed", "[mod
     CHECK(offers[1].state == OfferState::incompatible);
     CHECK(offers[1].version == nullptr);
 
-    // Without the backend (this build) or without the key, the same index is refused.
+    // Without the backend or without the key, the same index is refused.
     auto cfg = li.config();
     cfg.backend = nullptr;
-    CHECK(refresh_index(cfg).error.find("D12") != std::string::npos);
+    CHECK(refresh_index(cfg).error.find("not available") != std::string::npos);
     cfg = li.config();
-    cfg.keys = {generate_key(99)};
+    cfg.keys = {generate_key().pub};
     CHECK(refresh_index(cfg).error.find("unknown key") != std::string::npos);
-    // HTTPS is not available yet; the fetcher says why.
+    // The file fetcher reads only file:// URLs.
     cfg = li.config();
     cfg.url = "https://example.org/index.json";
-    CHECK(refresh_index(cfg).error.find("HTTPS") != std::string::npos);
+    CHECK(refresh_index(cfg).error.find("file://") != std::string::npos);
 }
 
 TEST_CASE("the index client refuses tampering, rollback and expiry", "[mods][index][client][security]") {
@@ -400,7 +279,7 @@ TEST_CASE("the index client refuses tampering, rollback and expiry", "[mods][ind
         CHECK(refresh_index(li.config()).error.find("does not match") != std::string::npos);
     }
     // Signed with another key.
-    const auto stranger = generate_key(1234);
+    const TestKey stranger = generate_key();
     li.publish(&stranger);
     CHECK(refresh_index(li.config()).error.find("unknown key") != std::string::npos);
     // Rollback: a validly signed older index after sequence 5 was seen.

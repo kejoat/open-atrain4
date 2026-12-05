@@ -464,7 +464,9 @@ All targets compile with warnings as errors; `.clang-format` and `.clang-tidy` d
 
 Third-party libraries come from vcpkg (`vcpkg.json`): spdlog, cpptrace, Catch2, libFLAC (BSD-3-Clause, with
 libogg; CD audio to FLAC in the importer, [`installer.md`](installer.md)), **libzip** (BSD-3-Clause, with zlib;
-reads mod packages in `src/mods`, built without its optional bzip2/lzma/zstd/crypto features), **zlib** (zlib licence;
+reads mod packages in `src/mods`, built without its optional bzip2/lzma/zstd/crypto features), **libcurl** (curl
+licence; HTTPS for the mod index in `src/mods`, built with only HTTP(S): schannel on Windows, OpenSSL (Apache-2.0) on
+Linux and macOS), **libsodium** (ISC; minisign/Ed25519 signature check of the mod index, D12), **zlib** (zlib licence;
 also used directly by the PNG reader for mod art in `src/content`), **Lua 5.4** and **sol2** (both MIT;
 the mod script sandbox in `src/scripting`, see below), **SDL3** (zlib; window, input, audio,
 presentation; used only by `src/platform`) and **Dear ImGui** (MIT; tool UIs) with its SDL3 platform and SDL_Renderer

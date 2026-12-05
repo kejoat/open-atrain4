@@ -4,6 +4,7 @@
 find_package(Catch2 3 CONFIG REQUIRED)
 find_package(libzip CONFIG REQUIRED)  # the mod package tests build their zip files in memory
 find_package(ZLIB REQUIRED)  # the local-only picture test reads the RGB captures of the original
+find_package(unofficial-sodium CONFIG REQUIRED)  # the mod index tests make real Ed25519 key pairs (D12)
 include(Catch)
 
 file(GLOB_RECURSE OA4_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*_test.cpp")
@@ -13,6 +14,11 @@ get_property(OA4_MODULES GLOBAL PROPERTY OA4_MODULE_TARGETS)
 # imgui: the editor shell test runs ImGui frames in a bare context (no window).
 find_package(imgui CONFIG REQUIRED)
 target_link_libraries(oa4_tests PRIVATE ${OA4_MODULES} Catch2::Catch2WithMain libzip::zip imgui::imgui ZLIB::ZLIB)
+target_link_libraries(oa4_tests PRIVATE unofficial-sodium::sodium)
+target_compile_definitions(oa4_tests PRIVATE SODIUM_STATIC=1)
+if(WIN32)
+    target_link_libraries(oa4_tests PRIVATE ws2_32)  # the loopback HTTP server of https_fetcher_test.cpp
+endif()
 openA4_configure_target(oa4_tests)
 catch_discover_tests(oa4_tests)
 
@@ -26,8 +32,8 @@ target_compile_definitions(oa4_tests PRIVATE OA4_SCRIPTING_MODS_DIR="${PROJECT_S
 target_compile_definitions(oa4_tests PRIVATE OA4_EXAMPLE_MODS_DIR="${PROJECT_SOURCE_DIR}/examples/mods")
 
 # libFuzzer targets for the inputs a mod or a foreign save controls (off by default; need clang with
-# -fsanitize=fuzzer): mod.json, zip packages, PNG and WAV assets, MUX videos, the save sidecar and mod storage (M8.4,
-# M8.13), FLI/FLC animations.
+# -fsanitize=fuzzer): mod.json, zip packages, PNG and WAV assets, MUX videos, the save sidecar, mod storage (M8.4,
+# M8.13), FLI/FLC animations and the mod index with its signature file (D4).
 option(OPENA4_BUILD_FUZZERS "Build the libFuzzer targets (needs a compiler that supports -fsanitize=fuzzer)" OFF)
 if(OPENA4_BUILD_FUZZERS)
     include(CheckCXXSourceCompiles)
@@ -55,6 +61,7 @@ if(OPENA4_BUILD_FUZZERS)
         oa4_add_fuzzer(fuzz_flic fuzz/flic_fuzz.cpp oa4::formats)
         oa4_add_fuzzer(fuzz_sidecar fuzz/sidecar_fuzz.cpp oa4::save)
         oa4_add_fuzzer(fuzz_storage fuzz/storage_fuzz.cpp oa4::scripting)
+        oa4_add_fuzzer(fuzz_mod_index mods/fuzz/mod_index_fuzz.cpp oa4::mods)
     else()
         message(WARNING "OPENA4_BUILD_FUZZERS is ON but the compiler does not support -fsanitize=fuzzer; skipping")
     endif()

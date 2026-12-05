@@ -4,9 +4,10 @@
 // installed or updated, and install a package into the mods folder.
 //
 // Everything here runs only on a player action (the Mods window or the CLI); nothing starts by itself. Fetching goes
-// through a Fetcher: FileFetcher reads file:// URLs (local tests, offline copies); HTTPS needs a library (D12) and is
-// refused until then. Every step logs in module "mods" (ADR 0003).
+// through a Fetcher: HttpsFetcher (libcurl, D12) for https:// and file://, FileFetcher for file:// only. Every step
+// logs in module "mods" (ADR 0003).
 
+#include <atomic>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -40,11 +41,40 @@ public:
                                                            const Sink& sink) = 0;
 };
 
-// file:// only; https:// is refused with a clear message until an HTTP library is decided (D12).
+// file:// only (local tests, offline copies); anything else is refused.
 class FileFetcher final : public Fetcher {
 public:
     [[nodiscard]] std::optional<std::string> fetch(std::string_view url, std::uint64_t max_bytes,
                                                    const Sink& sink) override;
+};
+
+// Limits of HttpsFetcher (design 5.2).
+struct HttpOptions {
+    long connect_timeout_s = 30;
+    long low_speed_bytes = 1024;  // a transfer slower than this many bytes per second ...
+    long low_speed_time_s = 60;   // ... for this long is aborted
+    long total_timeout_s = 3600;  // whole transfer, also for 512 MiB packages on slow lines
+    long max_redirects = 5;
+    // Tests only: also plain http:// to 127.0.0.1 (the loopback test server; redirects then stay on http). The game
+    // never sets it.
+    bool allow_loopback_http = false;
+    // Set from another thread to stop a running transfer within about a second (the Mods window closes).
+    const std::atomic<bool>* cancel = nullptr;
+};
+
+// https:// through libcurl (owner decision D12) and file:// through FileFetcher. HTTPS only: TLS 1.2 or newer,
+// certificate and host name verified against the system's certificates (Windows: schannel and the Windows store;
+// Linux/macOS: OpenSSL with the system CA bundle), redirects only to https:// (at most 5), no cookies, no compressed
+// transfer encodings, User-Agent "OpenA4", proxies from the usual environment variables. Only the 200 answer is
+// accepted; more than `max_bytes` stops the transfer.
+class HttpsFetcher final : public Fetcher {
+public:
+    explicit HttpsFetcher(HttpOptions options = {}) : options_(options) {}
+    [[nodiscard]] std::optional<std::string> fetch(std::string_view url, std::uint64_t max_bytes,
+                                                   const Sink& sink) override;
+
+private:
+    HttpOptions options_;
 };
 
 // NOLINTBEGIN(readability-redundant-member-init): GCC -Wmissing-field-initializers needs them for designated init

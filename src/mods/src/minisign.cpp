@@ -53,10 +53,6 @@ std::span<const std::uint8_t> as_bytes(std::string_view s) {
 
 }  // namespace
 
-const SignatureBackend* default_signature_backend() noexcept {
-    return nullptr;  // D12: no Ed25519 library linked yet
-}
-
 std::span<const MinisignPublicKey> builtin_index_keys() noexcept {
     return {};  // D4: no hosting, no key
 }
@@ -208,7 +204,7 @@ std::optional<std::string> verify_minisign(std::span<const std::uint8_t> data, c
                                            std::span<const MinisignPublicKey> keys, const SignatureBackend* backend,
                                            std::string_view file_name) {
     if (backend == nullptr) {
-        return "signature check not available in this build (no Ed25519 library, owner decision D12 pending)";
+        return "signature check not available (the crypto library could not be initialised)";
     }
     const auto key = std::ranges::find(keys, sig.key_id, &MinisignPublicKey::key_id);
     if (key == keys.end()) {

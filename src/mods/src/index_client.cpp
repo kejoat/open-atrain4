@@ -106,10 +106,6 @@ private:
 }  // namespace
 
 std::optional<std::string> FileFetcher::fetch(std::string_view url, std::uint64_t max_bytes, const Sink& sink) {
-    if (url.starts_with("https://") || url.starts_with("http://")) {
-        return "downloads over HTTPS are not available in this build (no HTTP library, owner decision D12 pending); "
-               "use a file:// URL";
-    }
     std::string error;
     const auto path = file_url_to_path(url, error);
     if (!path) {
