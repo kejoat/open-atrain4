@@ -213,11 +213,6 @@ jobs:
             vcpkg-${{ runner.os }}-${{ matrix.preset }}-
       - name: Build and test
         run: ./build.sh all ${{ matrix.preset }}
-      - name: DIAG launcher
-        if: always()
-        run: |
-          grep -h LAUNCHER local/build/*/CMakeCache.txt || true
-          ninja -C local/build/${{ matrix.preset }} -t commands | grep -m2 'oa4_core.dir/src/sha256' || true
       - name: sccache statistics
         if: always()
         run: sccache --show-stats
