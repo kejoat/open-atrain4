@@ -1,0 +1,377 @@
+// Package G2b: the station and bus-stop tools (windows 33, 38) and the station window 85 / 86 / 87 from a map click
+// (ui.md 16.2, 16.3, 16.6; transport.md 3.8.4, 3.8.4b) on synthetic data. Pixel tests at Classic 640 x 480 (the
+// window layout of the German A4.FMT, the marks of capture tools/04, the price field at x 104 / y 274 with a dash for
+// a refused position, the station window at (128, 198) or (128, 16) with its number fields), and the behaviour: the
+// commands issued equal the ones the sim tests run directly and change the same layers; refused positions issue
+// nothing, refused clicks show the original's message.
+#include <catch2/catch_test_macros.hpp>
+#include <memory>
+#include <string>
+#include <variant>
+#include <vector>
+
+#include "../../../src/app/src/tools/tool_session.hpp"
+#include "../../sim/build_test_util.hpp"
+#include "../../ui/ui_test_support.hpp"
+#include "oa4/app/windows/registry.hpp"
+#include "oa4/app/windows/window_manager.hpp"
+#include "oa4/render/camera.hpp"
+#include "oa4/render/picking.hpp"
+#include "oa4/world/map_data.hpp"
+
+namespace {
+
+using namespace oa4;
+using namespace oa4::ui::test;
+namespace cmd = sim::cmd;
+namespace tr = sim::transport;
+
+constexpr std::uint8_t kMapFill = 0x33;
+constexpr std::uint8_t kGrey = 0x0B;
+constexpr std::uint8_t kGreen = 0xCB;
+constexpr std::uint8_t kWhite = 0xBF;
+constexpr std::uint8_t kInk = 0x0A;
+constexpr std::uint8_t kNumberGrey = 0x0F;
+constexpr std::uint8_t kNumberInk = 8;
+const render::Rect kView{32, 16, 448, 432};
+
+std::vector<formats::FmtRecord> tool_window(const std::string& title) {
+    std::vector<formats::FmtRecord> r{rec('C', {6, 214, 99, 20}, "EINRICHTEN"), rec('C', {6, 234, 99, 20}, "ENTFERNEN"),
+                                      rec('D', {6, 254, 99, 20}, ""), rec('D', {6, 9, 99, 20}, title)};
+    for (int i = 0; i < 8; ++i) {
+        r.push_back(rec('I', {i % 2 == 0 ? 6 : 56, 32 + 43 * (i / 2) + (i >= 4 ? 1 : 0), 49, 42, 545 + i, 0, 0}));
+    }
+    return r;
+}
+
+formats::A4Fmt station_fmt() {
+    return make_fmt(
+        100,
+        {win(33, 112, 284, tool_window("BAHNHOF")), win(38, 112, 284, tool_window("HALTESTELLE")),
+         win(85, 256, 112,
+             {rec('D', {9, 11, 80, 20}, "BAHNHOF"), rec('B', {88, 11, 159, 20}), rec('0', {10, 37}, "PASSAGIERE/MONAT"),
+              rec('l', {10, 54, 245, 54, 0, 0}), rec('0', {10, 56}, "FRACHT/MONAT"), rec('l', {10, 73, 245, 73, 0, 0}),
+              rec('0', {10, 75}, "UMSATZRANG/MONAT"), rec('l', {10, 92, 245, 92, 0, 0})}),
+         win(86, 256, 160,
+             {rec('D', {9, 11, 80, 20}, "BAHNHOF"), rec('C', {88, 11, 159, 20}), rec('D', {9, 104, 64, 20}, "BAHNHOF"),
+              rec('C', {72, 104, 88, 20}, "VERKL"), rec('C', {160, 104, 88, 20}, "VERGR"),
+              rec('D', {9, 128, 64, 20}, " KOST"), rec('d', {72, 128, 88, 20}), rec('d', {159, 128, 88, 20}),
+              rec('0', {10, 37}, "PASSAGIERE/MONAT:"), rec('0', {10, 56}, "FRACHT/MONAT"),
+              rec('0', {10, 75}, "UMSATZRANG / MONAT")}),
+         win(87, 256, 88,
+             {rec('D', {9, 11, 80, 20}, "HALTEST"), rec('C', {88, 11, 159, 20}), rec('0', {10, 37}, "PASSAGIERE/MONAT"),
+              rec('0', {10, 56}, "UMSATZRANG/MONAT")})});
+}
+
+class StationContext final : public app::WindowContext {
+public:
+    StationContext()
+        : l16(make_font(16, "", "0123456789,-")), f8(make_font(8, "")), fmt(station_fmt()), fb({640, 480}, kMapFill) {
+        ui::UiResources res{.fmt = &fmt, .fonts = {&l16, &l16, &f8, &f8}};
+        desk = std::make_unique<ui::Desktop>(fb, res, test_cursor());
+        desk->hide_cursor();
+        world.state.cash = 100'000'000;
+    }
+
+    ui::Desktop& desktop() override { return *desk; }
+    app::GameSession* session() override { return nullptr; }
+    [[nodiscard]] app::Language language() const override { return app::Language::de; }
+    [[nodiscard]] int satellite_stage() const override { return 3; }
+    cmd::Result issue(const cmd::Command& c) override {
+        issued.push_back(c);
+        return cmd::apply(c, target());
+    }
+    cmd::Result check(const cmd::Command& c) override { return cmd::validate(c, target()); }
+    void message(int speaker, int dialog) override {
+        messages.push_back(std::to_string(speaker) + "/" + std::to_string(dialog));
+    }
+    void own_message(const std::string& text) override { messages.push_back(text); }
+    bool open_window(std::string_view /*name*/) override { return false; }
+    void open_legacy(app::LegacyWindow /*w*/) override {}
+    void redraw_map() override { ++map_redraws; }
+    void view_bounds_changed() override {}
+    void play_sound(std::string_view /*clip*/) override {}
+    void set_palette(std::optional<app::PaletteChoice> /*palette*/) override {}
+    std::optional<render::MapViewport> map_viewport() override {
+        return render::make_viewport(render::Camera{.cell_x = 30, .cell_y = 20}, kView);
+    }
+    void paint_map(render::Rect clip) override { paints.push_back(clip); }
+    const tr::Network* network() override { return &world.net; }
+
+    cmd::Target target() {
+        return {
+            .state = &world.state, .rules = &world.rules, .net = &world.net, .city = &world.c, .controls = &controls};
+    }
+
+    void run() {
+        for (int i = 0; i < 3; ++i) {
+            manager.update(*this);
+        }
+    }
+    void move(render::Point p) {
+        desk->input().mouse_move(p);
+        run();
+    }
+    void click(render::Point p, ui::Button b = ui::Button::left) {
+        desk->input().mouse_move(p);
+        desk->input().mouse_button(b, true);
+        run();
+        desk->input().mouse_button(b, false);
+        run();
+    }
+    bool open(std::string_view name) {
+        const app::WindowEntry* e = app::find_window(name);
+        REQUIRE(e != nullptr);
+        return manager.open(*this, *e);
+    }
+    // A left click on the map without a tool: the map screen opens the map-click entry with the mouse there.
+    bool map_click(render::Point p) {
+        desk->input().mouse_move(p);
+        const app::WindowEntry* e = app::find_window(app::Trigger::map_click, 0xA0);
+        REQUIRE(e != nullptr);
+        return manager.open(*this, *e);
+    }
+    [[nodiscard]] std::uint8_t at(std::int32_t x, std::int32_t y) const { return fb.at({x, y}); }
+
+    formats::BitmapFont l16;
+    formats::BitmapFont f8;
+    formats::A4Fmt fmt;
+    render::Framebuffer8 fb;
+    std::unique_ptr<ui::Desktop> desk;
+    sim::test::BuildWorld world;
+    cmd::Controls controls;
+    app::WindowManager manager;
+    std::vector<cmd::Command> issued;
+    std::vector<std::string> messages;
+    std::vector<render::Rect> paints;
+    int map_redraws = 0;
+};
+
+// The screen point of map cell `cell` at level 3 (the middle of its diamond).
+render::Point cell_point(tr::Cell cell) {
+    static const std::vector<std::uint8_t> mh(static_cast<std::size_t>(world::kMapCells), 0);
+    const render::MapViewport view = render::make_viewport(render::Camera{.cell_x = 30, .cell_y = 20}, kView);
+    const render::Diamond d = render::cell_diamond(view, mh, {cell.x, cell.y}, 3);
+    const render::Point p{d.corner[0].x, (d.corner[0].y + d.corner[3].y) / 2};
+    REQUIRE(p.x >= 128);
+    REQUIRE(p.x < kView.x + kView.w);
+    REQUIRE(p.y >= kView.y);
+    REQUIRE(p.y < kView.y + kView.h);
+    return p;
+}
+
+const render::Point kBuild{16 + 6 + 50, 16 + 214 + 10};
+const render::Point kRemove{16 + 6 + 50, 16 + 234 + 10};
+render::Point icon(int t) {
+    return {16 + (t % 2 == 0 ? 6 : 56) + 24, 16 + 32 + 43 * (t / 2) + 20};
+}
+// The last cell of the price field (3c1f:0ab8: x 104, y 274); a set pixel of the test font's left column.
+constexpr std::int32_t kPriceX = 104;
+constexpr std::int32_t kPriceY = 274;
+
+bool price_cell_inked(const StationContext& ctx) {
+    for (std::int32_t y = kPriceY; y < kPriceY + 14; ++y) {
+        if (ctx.at(kPriceX, y) == kInk) {
+            return true;
+        }
+    }
+    return false;
+}
+
+int map_changed(const StationContext& ctx) {
+    int n = 0;
+    for (std::int32_t y = kView.y; y < kView.y + kView.h; ++y) {
+        for (std::int32_t x = 128; x < kView.x + kView.w; ++x) {
+            n += ctx.at(x, y) != kMapFill ? 1 : 0;
+        }
+    }
+    return n;
+}
+
+// The cursor of a type-1 station site: the track row (cursor + c, c = 7) holds five straight rails along a = 5.
+const tr::Cell kSite{40, 44};
+void lay_station_track(sim::test::BuildWorld& w, tr::Cell cursor) {
+    w.lay(w.step(cursor, 7), 5, 5, 0x41);
+}
+
+void open_fresh(StationContext& ctx, std::string_view name, int type) {
+    REQUIRE(ctx.open(name));
+    ctx.click(kBuild);
+    ctx.click(icon(type));
+}
+
+}  // namespace
+
+TEST_CASE("station tool: window 33 with the marks of the capture and the dash of a refused position",
+          "[app][tools][g2b]") {
+    StationContext ctx;
+    open_fresh(ctx, "tool_station", 0);
+    REQUIRE(ctx.manager.names() == std::vector<std::string_view>{"tool_station"});
+    CHECK(ctx.at(16 + 6 + 2, 16 + 9 + 2) == kWhite);  // title box
+    CHECK(ctx.at(kBuild.x - 40, kBuild.y) == kGreen);
+    CHECK(ctx.at(kRemove.x - 40, kRemove.y) == kGrey);
+    CHECK(ctx.at(icon(0).x, icon(0).y) == kGreen);
+    for (int t = 1; t < 8; ++t) {
+        CHECK(ctx.at(icon(t).x, icon(t).y) == kGrey);
+    }
+    ctx.click(icon(5));
+    CHECK(ctx.at(icon(5).x, icon(5).y) == kGreen);
+    CHECK(ctx.at(icon(0).x, icon(0).y) == kGrey);
+    // Over bare ground the position is refused (code -1): footprint outline, the price box with a dash.
+    ctx.move(cell_point({38, 60}));
+    CHECK(map_changed(ctx) > 0);
+    CHECK(price_cell_inked(ctx));
+    CHECK(ctx.at(kPriceX - 8, kPriceY + 2) == kWhite);  // the other cells blank
+    ctx.click(cell_point({38, 60}));
+    CHECK(ctx.issued.empty());  // a click with a non-zero status code does nothing
+    CHECK(ctx.messages.empty());
+    ctx.click(kRemove);
+    CHECK(ctx.at(kRemove.x - 40, kRemove.y) == kGreen);
+    CHECK(app::tools::tool_mode(3) == 1);
+    ctx.click(kBuild);
+    ctx.click(cell_point({38, 60}), ui::Button::right);
+    CHECK(ctx.manager.empty());
+}
+
+TEST_CASE("station tool: a click on a valid site issues station_tool and builds what the command builds",
+          "[app][tools][g2b]") {
+    StationContext ctx;
+    lay_station_track(ctx.world, kSite);
+    open_fresh(ctx, "tool_station", 1);
+    ctx.move(cell_point(kSite));
+    // A valid position: the price (a units cell '0' last), no dash.
+    bool digits = false;
+    for (std::int32_t x = 24; x < kPriceX; x += 8) {
+        digits = digits || ctx.at(x, kPriceY + 2) == kInk;
+    }
+    CHECK(digits);
+    ctx.click(cell_point(kSite));
+    REQUIRE(ctx.issued.size() == 1);
+    const auto* st = std::get_if<cmd::StationTool>(&ctx.issued.front());
+    REQUIRE(st != nullptr);
+    CHECK(cmd::to_string(*st) ==
+          cmd::to_string(cmd::StationTool{.bus = 0, .type = 1, .remove = 0, .x = 40, .ys = 38, .view_level = 15}));
+    sim::test::BuildWorld direct;
+    direct.state.cash = 100'000'000;
+    lay_station_track(direct, kSite);
+    cmd::Controls controls;
+    const cmd::Result r = cmd::apply(
+        *st,
+        {.state = &direct.state, .rules = &direct.rules, .net = &direct.net, .city = &direct.c, .controls = &controls});
+    REQUIRE(r.ok());
+    CHECK(ctx.world.snapshot() == direct.snapshot());
+    CHECK(ctx.world.net.stations.active(0));
+    REQUIRE(ctx.paints.size() == 1);
+    CHECK(ctx.messages.empty());
+    // Remove mode on the same cursor removes it again.
+    ctx.click(kRemove);
+    ctx.click(cell_point(kSite));
+    REQUIRE(ctx.issued.size() == 2);
+    CHECK(std::get<cmd::StationTool>(ctx.issued.back()).remove == 1);
+    CHECK(!ctx.world.net.stations.active(0));
+    ctx.click(kBuild);
+}
+
+TEST_CASE("station tool: a click the cash refuses shows the original's message and changes nothing",
+          "[app][tools][g2b]") {
+    StationContext ctx;
+    lay_station_track(ctx.world, kSite);
+    ctx.world.state.cash = 10;
+    open_fresh(ctx, "tool_station", 1);
+    const auto before = ctx.world.snapshot();
+    ctx.click(cell_point(kSite));
+    REQUIRE(ctx.issued.size() == 1);
+    CHECK(ctx.messages.size() == 1);
+    CHECK(ctx.world.snapshot() == before);
+    CHECK(ctx.paints.empty());
+}
+
+TEST_CASE("bus-stop tool: window 38, one-cell footprint, station_tool with bus = 1", "[app][tools][g2b]") {
+    StationContext ctx;
+    // Type 3: c = 5, so the road cell is cursor + 5; the road runs along 3 / 7.
+    const tr::Cell road{36, 50};
+    ctx.world.lay(road, 3, 6, 0x8D);
+    const tr::Cell cursor = ctx.world.step(ctx.world.step(road, 3, 2), 1);
+    open_fresh(ctx, "tool_bus_stop", 3);
+    CHECK(ctx.at(icon(3).x, icon(3).y) == kGreen);
+    ctx.move(cell_point(cursor));
+    CHECK(map_changed(ctx) > 0);
+    ctx.click(cell_point(cursor));
+    REQUIRE(ctx.issued.size() == 1);
+    const auto& st = std::get<cmd::StationTool>(ctx.issued.front());
+    CHECK(st.bus == 1);
+    CHECK(st.type == 3);
+    CHECK(st.x == cursor.x);
+    CHECK(st.ys == cursor.y - 6);
+    CHECK(ctx.world.net.bus_stops.active(0));
+}
+
+TEST_CASE("station window: a map click on a large station opens window 86; VERGR issues station_stage",
+          "[app][windows][g2b]") {
+    StationContext ctx;
+    lay_station_track(ctx.world, kSite);
+    REQUIRE(cmd::apply(cmd::StationTool{.bus = 0, .type = 5, .remove = 0, .x = 40, .ys = 38, .view_level = 15},
+                       ctx.target())
+                .ok());
+    ctx.world.net.stations.set_stat(0, tr::kStatPassengers, 276);
+    const render::Point p = cell_point(kSite);
+    REQUIRE(ctx.map_click(p));
+    REQUIRE(ctx.manager.names() == std::vector<std::string_view>{"station_window"});
+    const std::int32_t y0 = p.y < 198 ? 198 : 16;
+    // The name in its grey box, the passengers (2760) in the grey number form, last cell at x + 0xE4.
+    CHECK(ctx.at(128 + 0x5A + 2, y0 + 0x0C + 2) == kGrey);
+    CHECK(ctx.at(128 + 0xE4, y0 + 0x26 + 2) == kNumberInk);
+    CHECK(ctx.at(128 + 0xE4 - 4 * 8, y0 + 0x26 + 2) == kNumberGrey);  // only four digits
+    // The prices of VERKL (0: nothing to reduce) and VERGR in the white boxes.
+    CHECK(ctx.at(128 + 0x95, y0 + 0x84 + 2) == kInk);
+    CHECK(ctx.at(128 + 0x95 - 8, y0 + 0x84 + 2) == kWhite);
+    CHECK(ctx.at(128 + 0xEC - 8 * 5, y0 + 0x84 + 2) == kInk);
+    // VERKL refused (stage -24): stays open, nothing booked.
+    const auto before = ctx.world.snapshot();
+    ctx.click({128 + 72 + 40, y0 + 104 + 10});
+    REQUIRE(ctx.issued.size() == 1);
+    CHECK(std::get<cmd::StationStage>(ctx.issued.back()).expand == 0);
+    CHECK(ctx.world.snapshot() == before);
+    CHECK(!ctx.manager.empty());
+    // VERGR: stage 3 applied, the window closes and the map is redrawn.
+    ctx.click({128 + 160 + 40, y0 + 104 + 10});
+    REQUIRE(ctx.issued.size() == 2);
+    CHECK(cmd::to_string(ctx.issued.back()) ==
+          cmd::to_string(cmd::Command{cmd::StationStage{.station = 0, .expand = 1, .view_level = 15}}));
+    CHECK(ctx.world.net.stations.byte(0, tr::kStationTrack) == 0x75);
+    CHECK(ctx.manager.empty());
+    CHECK(ctx.map_redraws == 1);
+}
+
+TEST_CASE("station window: window 85 for a small station, window 87 for a bus stop, nothing elsewhere",
+          "[app][windows][g2b]") {
+    StationContext ctx;
+    lay_station_track(ctx.world, kSite);
+    REQUIRE(cmd::apply(cmd::StationTool{.bus = 0, .type = 1, .remove = 0, .x = 40, .ys = 38, .view_level = 15},
+                       ctx.target())
+                .ok());
+    CHECK(!ctx.map_click(cell_point({38, 60})));  // bare ground
+    REQUIRE(ctx.map_click(cell_point(kSite)));
+    const render::Point p = cell_point(kSite);
+    const std::int32_t y0 = p.y < 198 ? 198 : 16;
+    // Window 85 has no buttons: a click where VERGR would be does nothing.
+    ctx.click({128 + 160 + 40, y0 + 104 + 10});
+    CHECK(ctx.issued.empty());
+    CHECK(!ctx.manager.empty());
+    ctx.click(p, ui::Button::right);
+    CHECK(ctx.manager.empty());
+
+    const tr::Cell road{36, 56};
+    ctx.world.lay(road, 3, 6, 0x8D);
+    const tr::Cell cursor = ctx.world.step(ctx.world.step(road, 3, 2), 1);
+    REQUIRE(cmd::apply(
+                cmd::StationTool{.bus = 1, .type = 3, .remove = 0, .x = cursor.x, .ys = cursor.y - 6, .view_level = 15},
+                ctx.target())
+                .ok());
+    REQUIRE(ctx.map_click(cell_point(cursor)));
+    // Window 87: the rank (1) in the second row.
+    const std::int32_t yb = cell_point(cursor).y < 198 ? 198 : 16;
+    CHECK(ctx.at(128 + 0xE4, yb + 0x39 + 2) == kNumberInk);
+    ctx.click(cell_point(cursor), ui::Button::right);
+    CHECK(ctx.manager.empty());
+}

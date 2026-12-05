@@ -1200,6 +1200,32 @@ passengers, rank). Values: transport.md 3.8.4 (passengers = AS/SB `+6` × 10, fr
 (`text_input` at (x + 16, y + 31), 17 characters, into the record's name field), 0x3E9 / 0x3EA = reduce / expand
 (`station_stage`), Esc closes.
 
+**Details** *(code: `1177:3902`, `1f6e:08a2` / `075a`, `3c1f:0f8a`, hooks `3c1f:0bf6` and `3c1f:0e26`, price `3c1f:0ab8`)*:
+
+- **Pick:** the screen cell (x, ys) under the mouse; level L = the highest l ≤ min(view level, 11) at which map cell
+  (x, ys + 2l) holds a track piece, a `DB` sprite or lies below its ground (`075a`); the click counts only when the
+  occupancy class of (x, ys + 2L, L) is 0xF0 or 0xF1 (`08a2`). Then the platform lookup at (x, ys + 2L, L) → station
+  window; else a shaft sprite 0x1E / 0x1F looks for a stair / stop sprite further down (same map row – quirk) and a
+  stop sprite 0xD8…0xDF opens the bus-stop window of the first SB record with that x, y (no level compare). Quirk:
+  without a matching SB record the original still opens it for record 40 when AS record 40 is in use (remake: nothing).
+- **Loop:** VERKL / VERGR first test `cash_check_afford(price / 4)`, then the stage check `3c1f:1232(st, k, 0)`; when
+  it passes, the loop ends, the window closes and only then the stage is applied and booked. A refused check keeps the
+  window open.
+- **Content** (relative to the window origin (X, Y)): name box (X + 0x5A, Y + 0x0C)…(X + 0xE5, Y + 0x1D) filled 0x0B,
+  name in colour 0xBB with the number font at (X + 0x60, Y + 0x0D); passengers (+6 × 10) at (X + 0xE4, Y + 0x26),
+  freight (+0xA × 2, stations) at Y + 0x39, rank at Y + 0x4C (bus stop: rank at Y + 0x39) – `number_print` mode 1
+  (counts: no units cell, no separators), grey 0x0F / 8, 10 cells (rank: 5). Window 86 only: REDUCE price / 4 at
+  (X + 0x95, Y + 0x84) and EXPAND price / 4 at (X + 0xEC, Y + 0x84), white box, signed, 10 cells (0 = button idle).
+  The bus-stop rank compares the SB revenue words as signed 16-bit values (`2142:1136`).
+- **Tool price** (tools 3 / 8, `3c1f:0ab8`): white box, signed, 10 cells, last cell at **(104, 274)** (not x 108 like
+  the track tools). While the position is refused the field shows a dash in its last cell (capture tools/04; the code
+  path that prints it is in the unread status hook `3c1f:095a`).
+
+Remake (G2b, `src/app/src/windows/station_window.cpp`, `src/app/src/tools/station_tools.cpp`): as above; the name
+button does nothing yet (no rename command), and the tool's type buttons do not write `5c31:DE6A` until a station is
+built (the sim sets `tool_variant` only when `station_tool` runs), so EXPAND's land area can differ from the
+original after picking a type without building.
+
 ## 17. System-menu windows in `A4.FMT` look **[new 2026-12-05]**
 
 Package G10 (2026-12-05): Optionen, Spieltakt, Pause Prog., Beenden, the text input and the BMP export window run on

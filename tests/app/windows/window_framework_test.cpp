@@ -209,6 +209,9 @@ TEST_CASE("window registry: every entry opens and closes (stub message, legacy w
         if (e.make == building_tools->make) {
             continue;  // G2c: building, land, airport and port tools (tests/app/tools/building_tools_test.cpp)
         }
+        if (e.name == "tool_station" || e.name == "tool_bus_stop") {
+            continue;  // G2b: real tool sessions (tests/app/tools/station_tools_test.cpp)
+        }
         FakeContext ctx;
         app::WindowManager wm;
         ctx.manager = &wm;
