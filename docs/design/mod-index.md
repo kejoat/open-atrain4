@@ -81,10 +81,10 @@ The client is given the URL of `index.json`; the signature is always `<that URL>
 | `expires` | optional Unix time; after it the index is refused (freeze protection, 5.2); must be > `generated` |
 | `mods` | array, at most 5,000 entries, ids unique |
 | `mods[].id` | mod id, same rule as `mod.json` (2–48 characters `a-z 0-9 _`, starting with a letter, not reserved) |
-| `mods[].name`, `description` | text or `{"de": …, "en": …}` (two-letter languages), name ≤ 64, description ≤ 1,000 characters; DE and EN are expected, others allowed |
-| `mods[].authors` | 1–16 texts of 1–64 characters |
+| `mods[].name`, `description` | text or `{"de": …, "en": …}` (two-letter languages), name ≤ 48, description ≤ 2,000 characters (the `mod.json` limits); `description` optional; DE and EN are expected, others allowed |
+| `mods[].authors` | 1–64 texts of 1–64 characters |
 | `mods[].license` | 1–64 characters (SPDX expression recommended); the moderation rule (section 8) requires a licence that allows redistribution |
-| `mods[].homepage` | optional `https://` URL, ≤ 2,048 characters (shown as text only, never opened automatically) |
+| `mods[].homepage` | optional `http(s)://` URL as in `mod.json`, ≤ 2,048 characters (shown as text only, never opened automatically) |
 | `mods[].versions` | 1–100 entries, versions unique |
 | `versions[].version` | semantic version as in `mod.json` |
 | `versions[].url` | package URL, ≤ 2,048 characters: a **relative** path (resolved against the index URL; segments follow the package path rules, no `..`), or an absolute `https://` URL. `file://` URLs are allowed only in an index that was itself loaded from `file://`, so a remote index can never make the game read local files |
