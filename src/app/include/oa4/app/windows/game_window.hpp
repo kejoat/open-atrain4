@@ -13,6 +13,7 @@
 // a package adds a window in its own file without touching game_app.cpp.
 #include <array>
 #include <cstdint>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -31,6 +32,9 @@ struct Network;
 namespace oa4::sim::city {
 struct City;
 }
+namespace oa4::world {
+struct GameTables;
+}  // namespace oa4::world
 
 namespace oa4::app {
 
@@ -49,7 +53,7 @@ struct PaletteChoice {
 
 // The remake's own windows (app_window.hpp) that still stand in for an original window until its package replaces
 // them (G5 report, G9 bank, G11 info).
-enum class LegacyWindow : std::uint8_t { bank, report, info };
+enum class LegacyWindow : std::uint8_t { bank, report, info, rules_fixes, rules_tweaks };
 
 // What a window may use of the game. Implemented by GameApp and by test fakes.
 class WindowContext {
@@ -112,6 +116,10 @@ public:
     // The city model of the running game (building tables, map layers) for read-only queries of the building and
     // land tools (footprints, land overview); null without a game or in a context without one.
     [[nodiscard]] virtual const sim::city::City* city_model() { return nullptr; }
+    // The executable's tables (satellite colours of the Spielinfo maps); null without them.
+    [[nodiscard]] virtual const world::GameTables* game_tables() const { return nullptr; }
+    // Folder for files the player exports (BMP of the Spielinfo maps); created on use.
+    [[nodiscard]] virtual std::filesystem::path export_dir() const { return std::filesystem::current_path(); }
 };
 
 enum class Step : std::uint8_t { keep, close };

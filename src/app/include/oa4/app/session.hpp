@@ -110,7 +110,8 @@ public:
     [[nodiscard]] bool has_transport() const noexcept { return net_ != nullptr; }
     // The city model the commands act on (statistics of the Wachstum window); null without the executable's tables.
     [[nodiscard]] const sim::city::City* city() const noexcept { return city_.get(); }
-    // The transport state for read-only views (vehicle panel); null without the transport model.
+    // The transport state for read-only views (vehicle panel, station window, Spielinfo); null without the transport
+    // model.
     [[nodiscard]] const sim::transport::Network* network() const noexcept { return net_.get(); }
     [[nodiscard]] std::uint64_t ticks() const noexcept { return ticks_; }
     [[nodiscard]] const std::string& name() const noexcept { return name_; }
