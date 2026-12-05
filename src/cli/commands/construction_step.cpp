@@ -23,9 +23,11 @@
 //   5 probe:   helper (1 cell_free, 2 land_price, 3 land_class_price), x, y, level or a, w | h << 8 or b, flags
 //   6 building ('C'): tool, variant, group, storeys, remove, x, ys     (transport.md 3.8.5)
 //   7 land ('C'):     sell, x0, ys0, x1, ys1
+//   8 schedule:  edit (0 = stop list only, 1 + StopEdit), slot, row, value, hour, sub-tick (transport.md 4.10)
 // Subsidiary image: u16 count[21], u8 x[512], u8 y[512], u16 counter[512], u16 last[512].
 // Log entries: 1 message (a, b), 2 affordability test (amount), 3 booking (category, amount), 4 status code (code),
-// 5 stage result (result), 6 probe value (value), 7 news (id), 8 effect (kind, x | y << 8 | (dir & 0xFF) << 16).
+// 5 stage result (result), 6 probe value (value), 7 news (id), 8 effect (kind, x | y << 8 | (dir & 0xFF) << 16),
+// 9 stop row (station | flags << 8 | hour << 16 | departure << 24, platform | dir << 8 | row << 16).
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -41,6 +43,7 @@
 #include "oa4/sim/game_state.hpp"
 #include "oa4/sim/transport/construction.hpp"
 #include "oa4/sim/transport/network.hpp"
+#include "oa4/sim/transport/schedule.hpp"
 
 #ifdef _WIN32
 #include <fcntl.h>
@@ -83,7 +86,16 @@ constexpr std::size_t state_bytes() {
 }
 constexpr std::size_t kStateBytes = state_bytes();
 
-enum class Op : std::uint8_t { drag = 1, station = 2, stage = 3, slope = 4, probe = 5, building = 6, land = 7 };
+enum class Op : std::uint8_t {
+    drag = 1,
+    station = 2,
+    stage = 3,
+    slope = 4,
+    probe = 5,
+    building = 6,
+    land = 7,
+    schedule = 8
+};
 enum class Entry : std::uint8_t {
     message = 1,
     afford = 2,
@@ -92,7 +104,8 @@ enum class Entry : std::uint8_t {
     stage = 5,
     probe = 6,
     news = 7,
-    effect = 8
+    effect = 8,
+    stop_row = 9
 };
 constexpr std::size_t kSubsidiaryBytes = 2 * 21 + 512 + 512 + 2 * 512 + 2 * 512;
 
@@ -329,6 +342,43 @@ void run_stage(tr::Network& net, oa4::sim::GameState& state, Reader& p, int view
     log.add(Entry::stage, r.refusal == tr::Refusal::none ? 1 : 0);
 }
 
+// Stop list (3a59:02ea) or one schedule-window edit followed by the redraw of the list (transport.md 4.10).
+void run_schedule(tr::Network& net, Reader& p, Log& log) {
+    const int edit = p.i16();
+    tr::StopEditRequest req;
+    req.slot = static_cast<unsigned>(p.i16());
+    req.row = p.i16();
+    req.value = p.i16();
+    req.hour = p.i16();
+    req.sub_tick = p.i16();
+    tr::StopList list;
+    if (edit == 0) {
+        list = tr::stop_list(net, req.slot, req.hour, req.sub_tick);
+        if (list.start_lost) {
+            net.vehicles[req.slot].diagram_id = 0xFF;
+        }
+    } else {
+        req.edit = static_cast<tr::StopEdit>(edit - 1);
+        const tr::StopEditResult r = tr::stop_edit(net, req);
+        if (r.refused) {
+            log.add(Entry::message, r.message_a, r.message_b);
+        }
+        list = r.list;
+    }
+    log.add(Entry::code, list.result, list.error);
+    for (std::size_t i = 0; i < list.rows.size(); ++i) {
+        const tr::StopRow& r = list.rows[i];
+        if (r.empty()) {
+            continue;
+        }
+        log.add(Entry::stop_row,
+                static_cast<std::int32_t>(
+                    static_cast<std::uint32_t>(r.station) | (static_cast<std::uint32_t>(r.flags) << 8U) |
+                    (static_cast<std::uint32_t>(r.hour) << 16U) | (static_cast<std::uint32_t>(r.departure) << 24U)),
+                r.platform | (r.dir << 8) | (static_cast<std::int32_t>(i) << 16));
+    }
+}
+
 void load_subsidiaries(oa4::sim::city::Subsidiaries& subs, Reader& r) {
     for (auto& c : subs.count) {
         c = static_cast<std::uint16_t>(r.i16());
@@ -543,6 +593,9 @@ int run(const oa4::cli::Context& /*ctx*/) {
                 break;
             case Op::probe:
                 run_probe(net, r, view, log);
+                break;
+            case Op::schedule:
+                run_schedule(net, r, log);
                 break;
             default:
                 OA4_LOG_ERROR("cli", "construction-step: unknown op {}", static_cast<int>(op));

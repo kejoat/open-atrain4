@@ -28,6 +28,26 @@ std::string name_text(const SetName& c) {
     return out;
 }
 
+NameText make_name_text(std::string_view text) {
+    NameText n;
+    const std::size_t len = std::min<std::size_t>(text.size(), static_cast<std::size_t>(NameText::kMaxLength));
+    n.length = static_cast<std::int32_t>(len);
+    for (std::size_t i = 0; i < len; ++i) {
+        n.text[i / 4] |=
+            static_cast<std::int32_t>(static_cast<std::uint32_t>(static_cast<std::uint8_t>(text[i])) << (8U * (i % 4)));
+    }
+    return n;
+}
+
+std::string name_text(const NameText& n) {
+    std::string out;
+    const auto len = static_cast<std::size_t>(std::clamp(n.length, 0, NameText::kMaxLength));
+    for (std::size_t i = 0; i < len; ++i) {
+        out.push_back(static_cast<char>((static_cast<std::uint32_t>(n.text[i / 4]) >> (8U * (i % 4))) & 0xFFU));
+    }
+    return out;
+}
+
 namespace {
 
 template <class T>

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <optional>
+#include <span>
 #include <string>
 #include <type_traits>
 
@@ -20,6 +21,7 @@
 #include "oa4/sim/transport/construction.hpp"
 #include "oa4/sim/transport/movement.hpp"
 #include "oa4/sim/transport/network.hpp"
+#include "oa4/sim/transport/schedule.hpp"
 
 namespace oa4::sim::cmd {
 namespace {
@@ -362,6 +364,99 @@ Result run(const ScheduleSet& c, const Target& t, bool /*free*/) {
     set_bit(table, rec, tr::kStopTurn, index, c.turn != 0);
     Result out;
     out.index = c.slot;
+    return out;
+}
+
+// Schedule window edits (transport.md 4.10): rebuilt list, the window's handler, router, redraw.
+Result run(const ScheduleStop& c, const Target& t, bool /*free*/) {
+    if ((!train_slot(c.slot) && !bus_slot(c.slot)) || c.edit < 0 || c.edit > 6 || c.row < 0 ||
+        c.row >= static_cast<std::int32_t>(tr::kStopRows)) {
+        return refuse(Reason::invalid_argument);
+    }
+    tr::Network& net = *t.net;
+    const tr::Vehicle& v = net.vehicles[static_cast<std::size_t>(c.slot)];
+    if (v.model == 0) {
+        return refuse(Reason::slot_empty);
+    }
+    tr::StopEditRequest req;
+    req.slot = static_cast<unsigned>(c.slot);
+    req.edit = static_cast<tr::StopEdit>(c.edit);
+    req.row = c.row;
+    req.value = c.value;
+    req.extend = static_cast<std::uint32_t>(c.extend);
+    req.hour = t.state->hour;
+    req.sub_tick = t.state->sub_tick;
+    const tr::StopEditResult r = tr::stop_edit(net, req);
+    if (r.refused) {
+        Result out = refuse(Reason::schedule_refused, r.message_a, r.message_b);
+        out.index = c.slot;
+        return out;
+    }
+    if (!r.done) {
+        return refuse(Reason::no_effect);
+    }
+    Result out;
+    out.index = c.slot;
+    return out;
+}
+
+// text_input (5560:000c) on a name field: the text padded with zeros to 17 bytes, then a zero byte.
+template <std::size_t N>
+bool write_name(std::span<std::uint8_t, N> field, const NameText& n) {
+    const std::string text = name_text(n);
+    if (n.length < 1 || n.length > NameText::kMaxLength) {
+        return false;
+    }
+    for (const char ch : text) {
+        if (static_cast<unsigned char>(ch) < 0x20 || static_cast<unsigned char>(ch) > 0x7A) {
+            return false;
+        }
+    }
+    for (std::size_t i = 0; i <= static_cast<std::size_t>(NameText::kMaxLength) && i < N; ++i) {
+        field[i] = i < text.size() ? static_cast<std::uint8_t>(text[i]) : 0;
+    }
+    return true;
+}
+
+Result run(const VehicleRename& c, const Target& t, bool /*free*/) {
+    if (!train_slot(c.slot) && !bus_slot(c.slot)) {
+        return refuse(Reason::invalid_argument);
+    }
+    tr::Vehicle& v = t.net->vehicles[static_cast<std::size_t>(c.slot)];
+    if (v.model == 0) {
+        return refuse(Reason::slot_empty);
+    }
+    if (!write_name(std::span<std::uint8_t, 18>(v.name), c.name)) {
+        return refuse(Reason::invalid_argument);
+    }
+    Result out;
+    out.index = c.slot;
+    return out;
+}
+
+Result run(const StationRename& c, const Target& t, bool /*free*/) {
+    if (!flag(c.bus)) {
+        return refuse(Reason::invalid_argument);
+    }
+    tr::StopTable& table = c.bus != 0 ? t.net->bus_stops : t.net->stations;
+    if (c.station < 0 || static_cast<std::size_t>(c.station) >= table.count() ||
+        !table.active(static_cast<std::size_t>(c.station))) {
+        return refuse(Reason::invalid_argument);
+    }
+    constexpr std::size_t kNameOffset = 0x10;
+    const auto rec = static_cast<std::size_t>(c.station);
+    std::array<std::uint8_t, 18> field{};
+    for (std::size_t i = 0; i < field.size(); ++i) {
+        field[i] = table.byte(rec, kNameOffset + i);
+    }
+    if (!write_name(std::span<std::uint8_t, 18>(field), c.name)) {
+        return refuse(Reason::invalid_argument);
+    }
+    for (std::size_t i = 0; i < field.size(); ++i) {
+        table.set_byte(rec, kNameOffset + i, field[i]);  // 0x10..0x20 and 0x21 (last-boarding hour) = 0
+    }
+    Result out;
+    out.index = c.station;
     return out;
 }
 
@@ -810,7 +905,8 @@ constexpr bool kNeedsNet =
     std::is_same_v<T, VehicleBuy> || std::is_same_v<T, VehicleSell> || std::is_same_v<T, VehiclePlace> ||
     std::is_same_v<T, VehicleRemove> || std::is_same_v<T, VehicleReverse> || std::is_same_v<T, ScheduleSet> ||
     std::is_same_v<T, ScheduleMonths> || std::is_same_v<T, TrackDrag> || std::is_same_v<T, StationTool> ||
-    std::is_same_v<T, StationStage> || std::is_same_v<T, TrackSlope>;
+    std::is_same_v<T, StationStage> || std::is_same_v<T, TrackSlope> || std::is_same_v<T, ScheduleStop> ||
+    std::is_same_v<T, VehicleRename> || std::is_same_v<T, StationRename>;
 template <class T>
 constexpr bool kNeedsCity =
     std::is_same_v<T, SharesBuy> || std::is_same_v<T, SharesSell> || std::is_same_v<T, SetViewLevel> ||
@@ -933,6 +1029,10 @@ std::string_view reason_name(Reason r) noexcept {
             return "sales_limit";
         case Reason::under_construction:
             return "under_construction";
+        case Reason::no_effect:
+            return "no_effect";
+        case Reason::schedule_refused:
+            return "schedule_refused";
         case Reason::no_ground:
             return "no_ground";
     }

@@ -33,6 +33,7 @@ openA4_add_module(sim
         src/transport/map_layers.cpp
         src/transport/movement.cpp
         src/transport/network.cpp
+        src/transport/schedule.cpp
         src/transport/station_build.cpp
         src/transport/tables.cpp
         src/transport/track_build.cpp

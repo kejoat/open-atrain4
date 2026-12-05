@@ -65,7 +65,10 @@ std::vector<Command> samples() {
         SuperProjectStart{.project = 1},
         make_set_name(true, "AB CD"),
         StockOpen{},
-        StockClose{.held_at_open = 6'000}};
+        StockClose{.held_at_open = 6'000},
+        ScheduleStop{.slot = 31, .edit = 6, .row = 3, .value = 12, .extend = 0x02FF},
+        VehicleRename{.slot = 4, .name = make_name_text("ICE EXPRESS")},
+        StationRename{.bus = 1, .station = 7, .name = make_name_text("RATHAUS")}};
 }
 
 }  // namespace

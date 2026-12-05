@@ -1153,7 +1153,7 @@ Event 0x100 + k (k = 0…26, from the sub-menus of section 9) runs one tool sess
 | 1 | 31 | INVENTAR | EINRICHTEN / ENTFERNEN; train number grid (`P` 0, 0x132…), `P` 6 / 7, fee box `E` | `vehicle_place`, `vehicle_remove`, `vehicle_reverse` |
 | 2 | 32 | ZUGAUSWAHL | KAUF / VERK; slot grid `P` 0; model tabs `P` 10 / 11 / 12 (0x1C8…); WAGENANZAHL 2…5; TECHNISCHE ANGABEN (KAPAZITÄT, GRUNDTARIF); OK | `vehicle_buy`, `vehicle_sell` |
 | 3 | 33 | BAHNHOF | EINRICHTEN / ENTFERNEN; 8 `I` icons = type T 0…7 (`DS:0x108A`) | `station_tool` |
-| 4 | 34 | ZUG-FAHRPLAN | train grid `P` 2, stop list, hour grid, DURCH / NACH / UMKEHR / AB, SETZEN / ALLE SET, SPEZIAL (window 28), VERLÄNGERN, LÖSCHEN, BAHNHOF statistics | `schedule_set`, `schedule_months` |
+| 4 | 34 | ZUG-FAHRPLAN | train grid `P` 2, stop list, hour grid, DURCH / NACH / UMKEHR / AB, SETZEN / ALLE SET, SPEZIAL (window 28), VERLÄNGERN, LÖSCHEN, BAHNHOF statistics | `schedule_stop`, `schedule_months`, `vehicle_rename` |
 | 5 | 35 | FAHRBAHN | as 0 for roads (`DS:0x107C`) | `track_drag` (tool 1), `track_slope` (road) |
 | 6 | 36 | FAHRZEUGE | as 1 for buses (`P` 1, ids 0x132…0x145) | as 1 |
 | 7 | 37 | BUSAUSWAHL | KAUF / VERK; bus grid `P` 1; models `P` 13; data | `vehicle_buy`, `vehicle_sell` |
@@ -1216,7 +1216,7 @@ The price box shows "-" for a refused cell (captures tools/12, 17, 21). Remake (
 the drags (press = start, release or next click = end). *Hypotheses:* a click on a row's figure selects the row and steps
 its storeys word up to the limit then back to 1; the row pictures and the I icons are drawn (2.10); the price of a purchase the cash cannot pay shows "-" because the check carries no amount for it.
 
-### 16.4 Vehicle tools (1, 2, 6, 7) and schedules (4, 9) *(code; data: transport.md 6.1, 6.2, 4.6)*
+### 16.4 Vehicle tools (1, 2, 6, 7) and schedules (4, 9) *(code; data: transport.md 6.1, 6.2, 4.6, 4.10)*
 
 Purchase (32 / 37): slot grid → slot, model grid / tabs → model, WAGENANZAHL 2…5, KAUF / VERK mode, OK → buy or sell
 (prices and messages: transport.md 6.1). Placement (31 / 36): slot grid → selected vehicle, EINRICHTEN / ENTFERNEN
@@ -1225,29 +1225,31 @@ mode, the fee box shows `vehicle_place_fee` / 4; a map click places or removes (
 
 **Button map** *(code; ids and boxes verified: oracle hit-table dump of windows 34 and 39)*. The first table entry is
 the vehicle grid of `P` 2 / 3, so the boxes start at 1001 (2.4). "Selected stop" = scroll top `DS:0x109C` + selected
-row `DS:0x10A2`; the stop list is the vehicle's 6-byte records ([`transport.md`](transport.md) 4.6), 0xFF ends it.
+row `DS:0x10A2`; the stop list is the 6-byte table `5c31:DDBE` that the route trace builds from a dry run of the
+vehicle ([`transport.md`](transport.md) 4.10), 0xFF marks an empty row.
 
 | Id | Box (window-relative) | Function |
 |---|---|---|
 | 0x132… | grid 10 × 3 at (8, 54) | choose the vehicle (marked, window content redrawn) |
 | 0x100…0x107 | stop list, 8 rows of 280 × 18 at (40, 205) (window hook, 2.8) | choose the row → `DS:0x10A2` |
-| 0x3E9 (1001) | name field (106, 106) 198 × 20 | rename the vehicle: `text_input` at (120, 143), 17 characters |
+| 0x3E9 (1001) | name field (106, 106) 198 × 20 | rename the vehicle: `text_input` at (120, 143), 17 characters into AT 0x2E (command `vehicle_rename`) |
 | 0x3EA (1002) | SPEZIAL (217, 36) | window 28 (`36bd:36a2`): 12 month toggles FÄHRT / NICHT → `schedule_months` |
 | 0x3EB (1003) | the labelled SPEZIAL box at the same place | never reported (1002 is hit first); its handler `36bd:0981` is dead code |
-| 0x3EC (1004) | VERLÄNGERN (217, 78) | insert an empty stop (byte 0 = 0xFF) at the selected row; the stops from there move down one record (only when the list has fewer than 27 stops, `DS:0x46F2`, and the selected row is not empty) |
-| 0x3ED (1005) | LÖSCHEN (217, 58) | delete the selected stop (the following ones move up; `DS:0x46F2` − 1) |
-| 0x3EE…0x3F1 (1006–1009) | DURCH, NACH (→), UMKEHR (↩), AB (★) at (164 / 187 / 206 / 231, 149) | set the selected stop's action 0…3 (`36bd:301a`) |
-| 0x3FA (1018) | 1 STUNDE (259, 133) | action 4 for the selected stop |
-| 0x3F2 (1010) | SETZEN (259, 157) | departure time for the selected stop: window 23 chooser (`36bd:0004`, returns 100 for cancel); writes record byte +3, sets flag bit 0 and clears bit 1 of byte +1 |
-| 0x3F3 (1011) | ALLE SET (259, 169) | the same time for every stop from the first visible row to the end of the list |
+| 0x3EC (1004) | VERLÄNGERN (217, 78) | insert an empty row (byte 0 = 0xFF, bytes 1..5 kept) at the selected row; the rows from there move down one (only while the last index `DS:0x46F2` is below 27 and the selected row is not empty); no sim change until the next edit |
+| 0x3ED (1005) | LÖSCHEN (217, 58) | delete the selected row (the following ones move up; `DS:0x46F2` − 1), then the router for the row (transport.md 4.10) |
+| 0x3EE…0x3F1 (1006–1009) | DURCH, NACH (→), UMKEHR (↩), AB (★) at (164 / 187 / 206 / 231, 149) | set the selected row's action 0…3 (`36bd:301a`, then `36bd:318a` writes the station's bits) |
+| 0x3FA (1018) | 1 STUNDE (259, 133) | action 4 for the selected row |
+| 0x3F2 (1010) | SETZEN (259, 157) | departure time for the selected row: window 23 chooser (`36bd:0004`, returns 100 for cancel); writes record byte +3, sets flag bit 0 and clears bit 1 of byte +1 |
+| 0x3F3 (1011) | ALLE SET (259, 169) | the same time for every row from the first visible row to the first empty row |
 | 0x3F4 (1012) / 0x3F6 (1014) | ▲ (8, 188) / ▼ (8, 320) | scroll the stop list (`337a:02b8` / `02d6`); 0x3F5 is shadowed by 0x3F4; the track between them is `P` 79 and can be dragged |
 | 0x3F7 (1015) | `M` box over the BAHNHOF name (391, 9) | no handler |
-| 0x3F8 / 0x3F9 (1016 / 1017) | + / − next to BSTG (139, 138 / 159) | platform number of the selected stop up / down (in window 39 without hover) |
+| 0x3F8 / 0x3F9 (1016 / 1017) | + / − next to BSTG (139, 138 / 159) | platform of the selected row up / down to the next platform with track (`34c3:1ab0`), then the router (in window 39 without hover; the remake ignores them for buses) |
+| — | route map (0x148, 0xEB) 255 × 121 | a click picks the nearest station (`36bd:28de`) for the selected row, then the router (remake: hit id 0x7E00) |
 | 0x1B | Esc / right click | close |
 
 The statistics part (BAHNHOF name, PASSAGIERE / FRACHT PRO MONAT, UMSATZRANG, chart) shows the selected stop's
-station. The meaning of the action codes and of record bytes +1 / +3 is in transport.md 4.6; the commands
-`schedule_set` / `schedule_months` cover them.
+station. The rows, the edits and the router are in transport.md 4.10; every button is the command `schedule_stop`
+(`schedule_months` for SPEZIAL), with the rows VERLÄNGERN inserted since the last rebuild in its `extend` field.
 
 **Remake (G3, 2026-12-05)** *(look: captures tools/02, 03, 05; behaviour: tests)*. `src/app/src/tools/vehicle_tools.cpp`,
 `schedule_tools.cpp`, `vehicle_ui.*`. Measured in the captures: the number grid of `P` 0–3 has a title box of
@@ -1255,11 +1257,11 @@ columns × 20 − 1 by 20 (0x0B outline, 0xBF fill, title centred), cells from y
 **screen** (40, 205) (window (24, 189)), pitch 19, cells name 112, platform 20, action 17, time 63, stop 64 px with
 one-pixel gaps; window 31's info labels at window x 7, TYP / KM/H / ST rows at y 179 + 19 i, load / KOST / ERTRAG
 from y 236, values at label x + 41 / + 49 / + 41 and the counts' last cell at + 89; the purchase price box prints its
-last cell at box x + 86 (capture: 1,398,600 for model 1 with 2 cars). Remake simplifications *(hypothesis /
-open)*: the stop list shows every station (bus stop) of the AS / SB table with the vehicle's nibble, PM and TURN
-bits, because the original's own list (diagram table `5c31:DDBE`, platforms, VERLÄNGERN, LÖSCHEN, renaming) has no
-sim command yet; DURCH = nibble 15, NACH = stop (15 → 14) without TURN, UMKEHR = stop with TURN, AB / SETZEN /
-ALLE SET = the chooser, 1 STUNDE = nibble 14. Window 23's content (24 hour buttons at (12 + 28 h, 40 / 68)) and the
+last cell at box x + 86 (capture: 1,398,600 for model 1 with 2 cars). The stop list is the route trace
+(`transport::stop_list`, 2026-12-05); the row cells show the station name, platform + 1, the action pictogram of
+`DS:0x4748` (DURCH rows: the pass marks in both time cells), the arrival hour (AB rows `--:--`) and the departure
+(one-hour rows `1ST`) like `36bd:12ac`; a click on the route map picks a station (`36bd:28de`). *Open:* the scroll
+bounds of `337a:02b8` (remake: top <= last index - 7, at most 20). Window 23's content (24 hour buttons at (12 + 28 h, 40 / 68)) and the
 positions of windows 23 (124, 166) and 28 (152, 166) are invented (no capture); the scroll track `P` 79 is open.
 The pictures follow 16.4.1 (the station picture without the original's rest delay). The click level of the placement tool is the highest level with a track piece at (x, ys + 2L), else the
 ground level.
@@ -1368,7 +1370,8 @@ passengers, rank). Values: transport.md 3.8.4 (passengers = AS/SB `+6` × 10, fr
   path that prints it is in the unread status hook `3c1f:095a`).
 
 Remake (G2b, `src/app/src/windows/station_window.cpp`, `src/app/src/tools/station_tools.cpp`): as above; the name
-button does nothing yet (no rename command), and the tool's type buttons do not write `5c31:DE6A` until a station is
+button opens the text input and issues `station_rename` (17 bytes into record 0x10, and 0x21 = 0, transport.md
+4.10), and the tool's type buttons do not write `5c31:DE6A` until a station is
 built (the sim sets `tool_variant` only when `station_tool` runs), so EXPAND's land area can differ from the
 original after picking a type without building.
 

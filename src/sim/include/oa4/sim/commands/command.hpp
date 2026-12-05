@@ -129,6 +129,70 @@ struct ScheduleMonths {  // SPECIAL schedule: AT 0x23 month mask (bit m - 1 set 
     }
 };
 
+// Schedule window edits on the vehicle's stop list (transport.md 4.10, ui.md 16.4): the list is rebuilt by the route
+// trace, the edit applied like the window's handler (router for the station, platform and delete edits).
+struct ScheduleStop {
+    static constexpr std::string_view kName = "schedule_stop";
+    std::int32_t slot = 0;  // 0..29 trains, 30..49 buses
+    std::int32_t edit =
+        0;  // transport::StopEdit: 0 action, 1 time, 2 time_all, 3 remove, 4/5 platform up/down, 6 station
+    std::int32_t row = 0;      // row of the list (time_all: the first visible row)
+    std::int32_t value = 0;    // action 0..4, hour 0..23 or AS / SB record
+    std::int32_t extend = -1;  // rows where VERLAENGERN inserted an empty row before the edit (bytes, 0xFF = none)
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("slot", s.slot);
+        f("edit", s.edit);
+        f("row", s.row);
+        f("value", s.value);
+        f("extend", s.extend);
+    }
+};
+
+// Name buttons of the schedule windows (AT 0x2E) and the station window (AS / SB 0x10): text_input writes 17 bytes
+// (the text padded with zeros) and a zero after them, which for a station is the last-boarding hour 0x21 (quirk).
+// Up to 20 characters packed four per field.
+struct NameText {
+    static constexpr std::int32_t kMaxLength = 17;
+    std::int32_t length = 0;
+    std::array<std::int32_t, 5> text{};
+};
+struct VehicleRename {
+    static constexpr std::string_view kName = "vehicle_rename";
+    std::int32_t slot = 0;
+    NameText name{};
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("slot", s.slot);
+        f("length", s.name.length);
+        f("t0", s.name.text[0]);
+        f("t1", s.name.text[1]);
+        f("t2", s.name.text[2]);
+        f("t3", s.name.text[3]);
+        f("t4", s.name.text[4]);
+    }
+};
+struct StationRename {
+    static constexpr std::string_view kName = "station_rename";
+    std::int32_t bus = 0;  // 1 = bus stop (SB)
+    std::int32_t station = 0;
+    NameText name{};
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("bus", s.bus);
+        f("station", s.station);
+        f("length", s.name.length);
+        f("t0", s.name.text[0]);
+        f("t1", s.name.text[1]);
+        f("t2", s.name.text[2]);
+        f("t3", s.name.text[3]);
+        f("t4", s.name.text[4]);
+    }
+};
+// Packs `text` (game encoding, at most 17 bytes; longer is cut) and reads it back.
+[[nodiscard]] NameText make_name_text(std::string_view text);
+[[nodiscard]] std::string name_text(const NameText& n);
+
 // --- construction (transport.md 3.8) ---
 struct TrackDrag {  // straight drag of a track tool (454e:0006), the inputs the original reads
     static constexpr std::string_view kName = "track_drag";
@@ -439,7 +503,7 @@ using Command =
                  ScheduleSet, ScheduleMonths, TrackDrag, StationTool, StationStage, LandBuy, LandSell, Demolish,
                  SharesBuy, SharesSell, SetSpeed, SetPause, SetFastForward, SetViewLevel, TrackSlope, BuildingPlace,
                  BuildingRemove, ReportOpen, SubsidiaryMarketOpen, GrowthOpen, SubsidiaryBuy, SubsidiarySell,
-                 SuperProjectStart, SetName, StockOpen, StockClose>;
+                 SuperProjectStart, SetName, StockOpen, StockClose, ScheduleStop, VehicleRename, StationRename>;
 
 [[nodiscard]] std::string_view name(const Command& c) noexcept;
 // "loan_take amount=1000 term=2" for logs and journals.
