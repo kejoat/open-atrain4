@@ -82,7 +82,7 @@ jobs:
           path: |
             local/cache/vcpkg-binary
             local/cache/vcpkg-downloads
-          key: vcpkg-${{ runner.os }}-${{ matrix.preset }}-${{ hashFiles('vcpkg.json') }}
+          key: vcpkg-${{ runner.os }}-${{ matrix.preset }}-${{ hashFiles('vcpkg.json', 'cmake/vcpkg-ports/**') }}
           restore-keys: |
             vcpkg-${{ runner.os }}-${{ matrix.preset }}-
       - name: Build and test
@@ -95,7 +95,7 @@ jobs:
           path: |
             local/cache/vcpkg-binary
             local/cache/vcpkg-downloads
-          key: vcpkg-${{ runner.os }}-${{ matrix.preset }}-${{ hashFiles('vcpkg.json') }}
+          key: vcpkg-${{ runner.os }}-${{ matrix.preset }}-${{ hashFiles('vcpkg.json', 'cmake/vcpkg-ports/**') }}
 
   linux:
     name: linux (${{ matrix.preset }})
@@ -127,7 +127,7 @@ jobs:
           path: |
             local/cache/vcpkg-binary-linux
             local/cache/vcpkg-downloads
-          key: vcpkg-${{ runner.os }}-${{ matrix.preset }}-${{ hashFiles('vcpkg.json') }}
+          key: vcpkg-${{ runner.os }}-${{ matrix.preset }}-${{ hashFiles('vcpkg.json', 'cmake/vcpkg-ports/**') }}
           restore-keys: |
             vcpkg-${{ runner.os }}-${{ matrix.preset }}-
       - name: Build and test
@@ -139,7 +139,7 @@ jobs:
           path: |
             local/cache/vcpkg-binary-linux
             local/cache/vcpkg-downloads
-          key: vcpkg-${{ runner.os }}-${{ matrix.preset }}-${{ hashFiles('vcpkg.json') }}
+          key: vcpkg-${{ runner.os }}-${{ matrix.preset }}-${{ hashFiles('vcpkg.json', 'cmake/vcpkg-ports/**') }}
 
   macos:
     name: macos (build + unit tests, may fail)
@@ -156,7 +156,7 @@ jobs:
           path: |
             local/cache/vcpkg-binary-linux
             local/cache/vcpkg-downloads
-          key: vcpkg-${{ runner.os }}-macos-clang-debug-${{ hashFiles('vcpkg.json') }}
+          key: vcpkg-${{ runner.os }}-macos-clang-debug-${{ hashFiles('vcpkg.json', 'cmake/vcpkg-ports/**') }}
           restore-keys: |
             vcpkg-${{ runner.os }}-macos-clang-debug-
       - name: Build and test
@@ -168,4 +168,4 @@ jobs:
           path: |
             local/cache/vcpkg-binary-linux
             local/cache/vcpkg-downloads
-          key: vcpkg-${{ runner.os }}-macos-clang-debug-${{ hashFiles('vcpkg.json') }}
+          key: vcpkg-${{ runner.os }}-macos-clang-debug-${{ hashFiles('vcpkg.json', 'cmake/vcpkg-ports/**') }}
