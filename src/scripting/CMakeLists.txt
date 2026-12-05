@@ -18,6 +18,7 @@ openA4_add_module(scripting
         src/lua_hooks.cpp
         src/mods_ui.cpp
         src/mod_errors.cpp
+        src/lua_lint.cpp
     DEPS oa4::core oa4::sim oa4::mods)
 target_link_libraries(oa4_scripting PUBLIC oa4-lua::lua sol2::sol2)
 # Public: every user of sol2 must see the same settings (oa4/scripting/sol.hpp).
