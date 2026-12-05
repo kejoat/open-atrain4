@@ -743,3 +743,94 @@ TEST_CASE("mod map: appears in the new-game list after the original maps and sta
     CHECK(a.session()->scenario() == 2);
     CHECK(a.session()->name() == "TESTSTADT");  // the AV.DAT name field of the map itself
 }
+
+namespace {
+
+// A started game on an 800x600 map screen.
+void start_map_game(app::GameApp& a) {
+    a.set_canvas({640, 480});
+    click(a, menu_item(0));
+    click(a, {240 + 70, 32 + 30});
+    REQUIRE(a.screen() == app::Screen::map);
+    a.set_canvas({800, 600});
+    a.frame(0);
+}
+
+std::vector<std::uint8_t> snapshot(app::GameApp& a) {
+    const auto p = a.framebuffer().pixels();
+    return {p.begin(), p.end()};
+}
+
+}  // namespace
+
+TEST_CASE("slider value maps the mouse x to even steps from 0 to the maximum", "[app][slider]") {
+    CHECK(app::slider_value(10, 17, 318, 80, 2) == 0);  // left of the track
+    CHECK(app::slider_value(17, 17, 318, 80, 2) == 0);
+    CHECK(app::slider_value(17 + 159, 17, 318, 80, 2) == 40);
+    CHECK(app::slider_value(17 + 318, 17, 318, 80, 2) == 80);
+    CHECK(app::slider_value(900, 17, 318, 80, 2) == 80);  // right of the track
+    CHECK(app::slider_value(17 + 100, 17, 318, 80, 2) % 2 == 0);
+}
+
+TEST_CASE("speed window: click the slider to jump, drag the knob, ignore moves after release", "[app][slider]") {
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_map_game(a);
+    alt_key(a, 's');
+    click(a, menu_item(5));
+    REQUIRE(a.window_name() == "speed");
+    const render::Point at = ui::system_menu_subwindow_position(ui::system_menu::speed);
+    const std::int32_t left = at.x + 17;
+    const std::int32_t y = at.y + 42;
+    REQUIRE(a.settings().speed == 40);
+
+    click(a, {left + 318 / 4, y});  // a quick click jumps (press and release between two frames)
+    CHECK(a.settings().speed == 20);
+    CHECK(a.window_name() == "speed");
+
+    a.input().mouse_move({left + 100, y});  // drag: press, move, move past the right end, release
+    a.input().mouse_button(ui::Button::left, true);
+    a.frame(0);
+    CHECK(a.settings().speed == 2 * ((100 * 40 + 159) / 318));
+    a.input().mouse_move({left + 400, y + 30});
+    a.frame(0);
+    CHECK(a.settings().speed == 80);
+    a.input().mouse_move({left + 10, y + 30});
+    a.frame(0);
+    CHECK(a.settings().speed == 4);
+    a.input().mouse_button(ui::Button::left, false);
+    a.frame(0);
+    a.input().mouse_move({left + 300, y});
+    a.frame(0);
+    CHECK(a.settings().speed == 4);  // released: moving does nothing
+
+    click(a, {left + 100, at.y + 4});  // outside the track: no change
+    CHECK(a.settings().speed == 4);
+}
+
+TEST_CASE("hover highlight of a bottom-bar/top-bar button is stable while the game ticks", "[app][hover]") {
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_map_game(a);
+    const auto before = snapshot(a);  // cursor away from the buttons
+
+    a.input().mouse_move({300, 8});  // over "System" (flags 11: index inversion)
+    a.frame(0);
+    const auto hovered = snapshot(a);
+    CHECK(hovered != before);
+    const auto ticks_before = a.session()->ticks();
+
+    // Frame N+1 runs simulation ticks and repaints the map view and the clock; the pixels must not change.
+    a.frame(1'000'000);
+    CHECK(a.session()->ticks() > ticks_before);
+    CHECK(snapshot(a) == hovered);
+    a.frame(0);
+    CHECK(snapshot(a) == hovered);
+
+    a.input().mouse_move({420, 300});  // leaving restores the plain button (a row of the bar, clear of the clock)
+    a.frame(0);
+    const auto left = snapshot(a);
+    for (std::size_t x = 250; x < 390; ++x) {
+        CHECK(left[8 * 800 + x] == before[8 * 800 + x]);
+    }
+}

@@ -23,6 +23,19 @@ struct WindowButton {
 
 enum class WindowAction : std::uint8_t { keep, redraw, close };
 
+// A horizontal slider the mouse can click (jump) and drag. `track` is window relative: the knob's travel is its full
+// width, value 0 at the left edge and `max` at the right edge, rounded to multiples of `step`.
+struct WindowSlider {
+    render::Rect track{};
+    int max = 0;
+    int step = 1;
+    std::function<WindowAction(int value)> on_change;
+};
+
+// Value for a mouse x (absolute) on a slider whose track starts at `track_left` (absolute) and is `width` px wide.
+[[nodiscard]] int slider_value(std::int32_t mouse_x, std::int32_t track_left, std::int32_t width, int max,
+                               int step) noexcept;
+
 struct ModalWindow {
     std::string name;  // for the log
     std::int32_t save_id = 0;
@@ -35,6 +48,7 @@ struct ModalWindow {
     std::function<WindowAction(std::int32_t id)> on_click;
     // Plain characters and backspace (event codes below 1000 other than Esc); empty = ignored.
     std::function<WindowAction(std::uint16_t code)> on_key;
+    std::optional<WindowSlider> slider;
     // Any key or click closes the window (pause).
     bool any_event_closes = false;
     std::function<void()> on_closed;
@@ -68,8 +82,10 @@ public:
 
 private:
     void draw(ui::Desktop& desktop);
+    void update_slider(ui::Desktop& desktop);
 
     std::optional<ModalWindow> window_;
+    bool dragging_ = false;  // the slider knob is held
     ui::HitTable hits_;
 };
 
