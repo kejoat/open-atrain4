@@ -86,6 +86,8 @@ const std::array kCatalogue{
             "a negative demand boards nobody: arithmetic halving for buses, signed portal caps"),
     OA4_FIX(drag_price_overflow, "fix.construction.drag_price_overflow", "transport.md 3.8.2, 8.13",
             "the track drag price multiplies the steps in 32 bits (no 16-bit wrap on very long drags)"),
+    OA4_FIX(slope_price, "fix.construction.slope_price", "transport.md 3.8.3, 8.12",
+            "the slope tool tests the full price for affordability, not a quarter of it"),
     OA4_FIX(station_price, "fix.construction.station_price", "transport.md 3.8.4b, 8.23",
             "the station / bus-stop tool tests the full price and refunds it when the record cannot be created"),
     // city-and-market.md 1.11

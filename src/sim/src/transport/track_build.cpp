@@ -1012,7 +1012,8 @@ SlopeResult slope_tool(Network& net, GameState& state, const SlopeRequest& req, 
         return out;
     }
     out.price = {.cost = slope_price(level, req.remove), .land = 0};
-    if (!free && !can_afford(state, slope_afford_amount(out.price.shown()))) {
+    const std::int32_t needed = net.rules.fix.slope_price ? out.price.shown() : slope_afford_amount(out.price.shown());
+    if (!free && !can_afford(state, needed)) {
         out.refused_cash = true;
         return out;
     }

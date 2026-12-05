@@ -398,6 +398,23 @@ TEST_CASE("fix.construction.drag_price_overflow: 32-bit steps", "[sim][rules]") 
           drag_price(TrackTool::rail, false, 10, 7, 3, false).cost);
 }
 
+TEST_CASE("fix.construction.slope_price: the full price is tested", "[sim][rules]") {
+    for (const bool on : {false, true}) {
+        test::BuildWorld w;
+        w.net.rules.fix.slope_price = on;
+        const Cell start{.x = 40, .y = 40};
+        REQUIRE(track_drag(w.net, w.state,
+                           {.tool = TrackTool::rail, .x = 40, .ys = 34, .view_level = 3, .dir = 1, .steps = 3}, false,
+                           true)
+                    .ok());
+        const Cell cursor = w.step(w.step(start, 1, 3), 1, 4);
+        const SlopeRequest req{
+            .road = false, .variant = 1, .remove = false, .x = cursor.x, .ys = cursor.y - 6, .view_level = 3};
+        w.state.cash = 5'000;  // price 10,000: a quarter fits, the full price does not
+        CHECK(slope_tool(w.net, w.state, req, false, false).refused_cash == on);
+    }
+}
+
 TEST_CASE("fix.construction.station_price: full price tested, failed record refunded", "[sim][rules]") {
     const Cell cursor{.x = 40, .y = 40};
     const StationRequest build{

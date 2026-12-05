@@ -44,6 +44,7 @@ struct FixOptions {
     bool signed_demand = false;           // negative demand boards nobody: arithmetic halving, signed caps (8.18)
     // --- construction (transport.md 8) ---
     bool drag_price_overflow = false;  // the drag price's step product is 32-bit (8.13)
+    bool slope_price = false;          // the slope tool tests the full price, not a quarter (8.12)
     bool station_price = false;        // the station tool tests the full price and refunds a failed record (8.23)
     // --- city-and-market.md 1.11 ---
     bool growth_period = false;            // the growth index runs over 100 slots, no idle slot (1)

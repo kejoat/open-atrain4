@@ -42,7 +42,6 @@ Quirks that are not options, and why:
 | transport.md 8.3 Super Project slots read past their records | the intended record layout for slots 50/51 is unknown |
 | transport.md 8.6 `last_hour` 0 at hour 0 | the saved byte cannot tell "hour 0" from "none"; a fix needs a new saved field |
 | transport.md 8.9 running cost, 8.12 flat monorail price, 8.13 land scaled by the level factor | balance values, not bugs: rule keys `transport.running_cost.*`, `construction.monorail.drag_value` |
-| transport.md 8.12 slope affordability | the slope tool is not built yet |
 | transport.md 8.14 big-endian day counters, 8.17 catalogue fill and release order | storage details without an effect on play |
 | transport.md 8.19 news 3 at most once per week | the original's rate limit, not a bug |
 | transport.md 8.20, 8.21, 8.22, 8.24 junction records, bridge combination, pillar spacing, rail left by a removed station | construction internals whose intended result the spec does not define |
@@ -178,6 +177,7 @@ rule catalogue version 1, 1478 keys
 | `fix.transport.station_stat_cap` | fix | transport.md 4.6, 8.16 | station statistics stop at 30,000 (no escape past 32,767, no creep) |
 | `fix.transport.signed_demand` | fix | transport.md 4.5, 4.6, 8.18 | a negative demand boards nobody: arithmetic halving for buses, signed portal caps |
 | `fix.construction.drag_price_overflow` | fix | transport.md 3.8.2, 8.13 | the track drag price multiplies the steps in 32 bits (no 16-bit wrap on very long drags) |
+| `fix.construction.slope_price` | fix | transport.md 3.8.3, 8.12 | the slope tool tests the full price for affordability, not a quarter of it |
 | `fix.construction.station_price` | fix | transport.md 3.8.4b, 8.23 | the station / bus-stop tool tests the full price and refunds it when the record cannot be created |
 | `fix.city.growth_period` | fix | city-and-market.md 1.2, 1.11.1 | the growth site index runs 0..99 without the idle slot 100 |
 | `fix.city.jitter_range_check` | fix | city-and-market.md 1.3, 1.11.2 | a growth candidate pushed off the map by the jitter is rejected |
