@@ -1,0 +1,69 @@
+---
+title: "Super-Projekte: HGV und Schwebebahn"
+description: "Was die beiden Super-Projekte kosten, wie die Strecke Block für Block an Werktagen wächst, was sie aufhält, was du am Ende bekommst und was über ihre Einnahmen noch unbekannt ist."
+sidebar:
+  order: 26
+---
+
+import Status from '../../../../components/Status.astro';
+
+Das Projekt-Menü bietet zwei Super-Projekte: eine Schnellfahrstrecke (**HGV**; in der englischen Fassung *Euro-TGV*,
+im Handbuch „Starlight“) und eine Magnetbahn (**Schwebebahn**, englisch *Mag-Lev*). Beide sind gerade Strecken von
+einem Punkt deiner Wahl bis zum Kartenrand, mit je einem Sonderzug. <Status kind="verified" /> <Status kind="code" />
+
+## So funktioniert es
+
+**Strecke wählen.** Du wählst einen Startpunkt auf der kleinen Karte und eine von zwei Richtungen. Der Fahrweg liegt auf
+Bodenhöhe (eine Ebene höher, wenn der Boden belegt ist) und trägt das Gleis eine Ebene darüber. Der Kostenvoranschlag
+ändert sich mit dem Mauszeiger; ANNEHMEN bucht den ganzen Preis auf einmal. Ein angenommenes Projekt lässt sich nicht
+mehr abbrechen. <Status kind="code" /> <Status kind="manual" />
+
+**Der Kostenvoranschlag** hat fünf Zeilen. Mit *n* = Blöcke bis zum Kartenrand, *T* = eine Geländesumme entlang der
+Strecke und *L* = eine Landpreissumme entlang der Strecke <Status kind="code" />:
+
+| Zeile | HGV (× 25.000 DM) | Schwebebahn (× 37.500 DM) |
+| --- | --- | --- |
+| WEGERECHTE | L + n | L + n |
+| FORSCHUNG/ENTW | 15 n | 30 n |
+| FUNDAMENTE | 50 T + 30 n | 50 T + 35 n |
+| INFRASTRUKTUR | L + 40 T + 50 n | L + 45 T + 50 n |
+| SONST. KOSTEN | ein Zehntel der drei Zeilen darüber | ebenso |
+
+Ein Block Strecke kostet also grob **2,6 Millionen DM** beim HGV und **4,8 Millionen DM** bei der Schwebebahn, dazu
+Gelände und Land. Beispiel aus unserem Testspiel (Como, Standardstart): HGV 154.950.000 DM, Schwebebahn
+290.250.000 DM. <Status kind="verified" />
+
+**Bau.** Die Strecke wächst um **einen Block je Werktag (Montag bis Freitag)**: HGV um 16:00, Schwebebahn um 15:00.
+Eine Strecke von 30 Blöcken braucht sechs Wochen. <Status kind="code" />
+
+**Hindernisse.** Ein Gebäude, ein Hochhaus, ein Bahnhof oder Gleis auf dem nächsten Block hält die Arbeit an. Im Code
+wird der Schritt einfach jeden Werktag neu versucht, die Arbeit geht also weiter, sobald der Block frei ist. (Laut
+Handbuch stoppt sie endgültig.) <Status kind="code" /> <Status kind="manual" />
+
+**Fertigstellung.** Erreicht die Strecke den Rand, werden beide Enden zu Portalen, und der Zug des Projekts erscheint
+auf einem eigenen Platz: 5 Wagen, immer dasselbe Modell. Er lässt sich weder verkaufen noch entfernen. Er fährt wie jeder
+Zug: durch Portale und mit Fahrgeld an Bahnhöfen. <Status kind="code" />
+
+## Was es beeinflusst
+
+- **Gewinn:** der ganze Preis ist eine Zugausgabe des Geschäftsjahres, senkt also die Einkommensteuer dieses Jahres;
+  er ist kein Vermögen und erhöht die Vermögenssteuer nicht. <Status kind="code" />
+- **Die Karte:** die Strecke ist aufgeständert (Pfeiler unter jedem zweiten Block über freiem Boden oder Wasser); ihre
+  Blöcke sind gegen anderen Bau geschützt. <Status kind="code" />
+
+## Tipps
+
+- **Kürzer ist viel billiger.** Der Preis wächst fast genau mit den Blöcken bis zum Rand: beginne nah am Rand.
+- **Halte die Strecke frei.** Ein belegter Block hält die Arbeit an, bis er frei ist. Räume eigene Gebäude und Gleise
+  vor dem Annehmen weg, und denk daran, dass die Stadt während des Baus auf der Strecke bauen kann.
+- **Nimm in einem Gewinnjahr an:** die Hälfte des Preises kommt über die niedrigere Einkommensteuer zurück. <Status kind="code" />
+- **Sieh es als Prestige.** Der Zug verdient nur, wenn er an Bahnhöfen hält (siehe unten).
+
+## Offene Fragen und Eigenheiten
+
+- **Die Einnahmen sind noch unklar.** Fahrgeld gibt es nur an Bahnhöfen; Fahrgäste, die der Zug ins Portal mitnimmt,
+  gehen ohne Bezahlung verloren. Ob sich auf der fertigen Strecke ein Bahnhof bauen lässt, ist noch nicht geprüft. Ohne
+  Bahnhof pendelt der Zug nur zwischen den beiden Portalen und verdient nichts. <Status kind="code" />
+- Die Projektzüge lesen ihre Halte-Einstellungen und ihren „hier wenden“-Merker aus den falschen Tabellen, ihr
+  Verhalten an Bahnhöfen ist daher schwer vorherzusagen. <Status kind="code" />
+- „Starlight“ steht nur im Handbuch; die deutsche Fassung sagt HGV, die englische Euro-TGV. <Status kind="verified" />

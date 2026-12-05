@@ -1,0 +1,111 @@
+---
+title: "Bahnhöfe & Haltestellen: Regeln und Wirkung"
+description: "Was ein Bahnhof im Bau, im Unterhalt und in der Bilanz kostet, wie er aufgebaut und erweitert wird, wann ein Zug hält und wie ein Bahnhof die Stadt ringsum wachsen oder verfallen lässt."
+sidebar:
+  order: 21
+---
+
+import Status from '../../../../components/Status.astro';
+
+Ein Bahnhof hat zwei Aufgaben: hier verdienen deine Fahrzeuge Geld, und von hier aus wächst die Stadt. Beides hängt an
+derselben Größe, den Fahrgästen, die dort ankommen. Preise und Bilder stehen im
+[Katalog](/open-atrain4/de/catalogue/stations/).
+
+## So funktioniert es
+
+**Kosten** (deutsche CD, D-Mark) <Status kind="code" />:
+
+| | Bau | Abriss | Unterhalt pro Tag | Buchwert |
+| --- | --- | --- | --- | --- |
+| kleiner Bahnhof | 1.200.000 + Land | 240.000 | 30 | 1.200.000 |
+| großer Bahnhof | 2.400.000 + Land | 480.000 | 50 | 2.400.000 |
+| … einmal erweitert | +2.000.000 | | 80 | 4.800.000 |
+| … zweimal erweitert | +2.000.000 | | 110 | 7.200.000 |
+| kleine Haltestelle | 5.000 + Land | 1.000 | 10 | 25.750 |
+| große Haltestelle | 25.000 + Land | 5.000 | 10 oder 20 | 25.750 |
+
+Der Landanteil ist winzig (ein paar hundert DM). Ein Nachrichtenereignis hebt alle Baupreise um 10 %, später kann es
+also teurer sein. Eine Erweiterung zurückzunehmen kostet 400.000 DM je Stufe. <Status kind="code" />
+
+**Aufbau.** Ein voll erweiterter Bahnhof besteht aus 8 nebeneinanderliegenden Reihen zu je 5 Blöcken <Status kind="code" />:
+
+| Reihe | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Inhalt | Gebäude | Gleis 1 | Gleis 2 | Bahnsteig | Gleis 3 | Gleis 4 | Bahnsteig | Gleis 5 |
+| gibt es ab | Neubau | Neubau | 1. Erweiterung | 1. | 1. | 2. | 2. | 2. |
+
+Die Reihen wachsen **vom Gebäude weg**, über das Gleis hinaus. Für einen neuen Bahnhof brauchst du 5 gerade Gleisblöcke
+in Reihe 1 und freien, bebaubaren Boden für die Gebäudereihe. Gleisreihen einer Erweiterung dürfen schon gerades Gleis
+parallel zum Bahnhof enthalten; Bahnsteigreihen müssen gleisfrei sein. <Status kind="code" />
+
+**Wo er stehen darf** <Status kind="code" /> <Status kind="manual" />:
+
+- kleine Bahnhöfe nur auf Bodenhöhe; große auch darüber oder darunter (ein unterirdischer braucht einen freien Schacht
+  bis zur Oberfläche),
+- nicht in einer Kurve, an einer Weiche, an einer Steigung oder auf Wasser; Haltestellen nur neben gerader Straße, nicht
+  an Steigungen oder auf erhöhter Straße,
+- höchstens **60 Bahnhöfe und 40 Haltestellen** je Karte.
+
+**Erweitern.** Klicke einen Bahnhof auf der Karte an. Nur **große** Bahnhöfe zeigen die Schaltflächen *VERGR*
+(erweitern) und *VERKL* (verkleinern); jede Erweiterung bringt zwei Gleise und einen Bahnsteig, höchstens zweimal.
+<Status kind="code" />
+
+**Wann ein Zug hält.** Ein Zug hält, wenn alle Wagen gerade im Bahnhof stehen und der mittlere Wagen auf einem der
+Bahnhofsgleise steht. Ein Bus hält, wenn seine Front den Haltestellenblock erreicht. Ob er dann wartet, entscheidet der
+[Fahrplan](/open-atrain4/de/guides/schedules/). <Status kind="code" />
+
+**Bahnhofsfenster.** Fahrgäste und Fracht des laufenden Monats (ab dem 1. gezählt) und der Umsatzrang unter deinen
+Bahnhöfen. <Status kind="code" />
+
+## Was es beeinflusst: Stadtwachstum
+
+Jeder Bahnhof und jede Haltestelle ist ein **Wachstumsort**. Das Spiel besucht einen nach dem anderen; jeder ist etwa
+alle **25 Stunden** an der Reihe. <Status kind="code" />
+
+1. **Ankommende Fahrgäste füllen das Wachstumsbudget:** 1 Punkt je 5 dort ausgestiegene Fahrgäste (1 je geladene oder
+   entladene Frachteinheit).
+2. Bei jedem Besuch verliert das Budget 1 Punkt und wird auf **500** begrenzt.
+3. Budget **ab 100**: die Stadt ändert einen Block nahe dem Bahnhof um eine Stufe (Feld, leeres Grundstück, kleine
+   Häuser, größeres Gebäude, dann Bürohochhaus oder Geschäftsgebäude), und das Budget zahlt 50 Punkte.
+4. Budget **1 bis 99**: nichts passiert.
+5. Budget **0**: die Gegend **verfällt**: Häuser werden wieder leere Grundstücke, Grundstücke Felder, von der Stadt
+   gebaute Hochhäuser werden abgerissen. (Die Namen der Stufen sind unsere Deutung der Grafiken.) <Status kind="hypothesis" />
+
+Je größer das Budget, desto größer die Gebäude; Straßen und vor allem Straßenkreuzungen in der Nähe heben die
+Landklasse und verstärken das. Jeder Schritt braucht mindestens eine Einheit Baumaterial im Umkreis von 16 Blöcken.
+Die Änderungen geschehen im Umkreis von etwa 15 Blöcken, nahe Blöcke zuerst. <Status kind="code" /> Unterirdische
+Bahnhöfe bauen zusätzlich etwas unter der Erde, vermutlich Einkaufspassagen. <Status kind="hypothesis" />
+
+Die Fahrgastnachfrage an einem Bahnhof stammt aus dem Stadtblock (8 × 8 Blöcke), in dem die Front des Zuges steht;
+seine Werte fassen die Bebauung in und knapp um diesen Block zusammen. <Status kind="code" />
+
+## Tipps
+
+- **Versorge einen neuen Bahnhof vor seinem ersten Besuch.** Ein neuer Bahnhof startet mit Budget 0; kommen nicht
+  binnen etwa eines Tages Fahrgäste an, lässt sein erster Besuch die Gegend verfallen. <Status kind="code" />
+- **2.500 ankommende Fahrgäste am Tag reichen.** Das Budget ist je Besuch auf 500 begrenzt; mehr Fahrgäste bringen
+  weiter Fahrgeld, lassen die Stadt aber nicht schneller wachsen.
+- **Haltestellen sind billige Wachstumsorte.** Eine kleine Haltestelle kostet 5.000 DM, ein Bahnhof 1.200.000 DM, und
+  beide zählen als ein Ort. Vierzig belebte Haltestellen können einen ganzen Stadtteil wachsen lassen.
+- **Plane die Erweiterungsreihen.** Halte die sechs Reihen jenseits des Gleises frei von Gebäuden und kreuzendem
+  Gleis, oder lege dort gleich parallele gerade Gleise.
+- **Erweitern hilft der Bilanz und schadet bei der Steuer.** 2.000.000 DM bringen 2.400.000 DM Buchwert (mehr
+  Kreditrahmen), aber auch 120.000 DM Vermögenssteuer im Jahr (5 %). Ein voll erweiterter großer Bahnhof kostet im Jahr
+  360.000 DM Vermögenssteuer und 40.150 DM Unterhalt. <Status kind="code" />
+- **Halte den vollen Preis in bar bereit.** Das Spiel lässt dich einen Bahnhof schon mit einem Viertel des Preises in
+  der Kasse bauen und bucht dann den ganzen Preis ab. Fällt die Kasse auf null oder darunter, bist du zur nächsten
+  vollen Stunde pleite. <Status kind="code" />
+- **Beim Abriss bleiben Land und Gleise:** die Gleisreihen werden wieder einfaches Gleis. <Status kind="code" /> <Status kind="manual" />
+
+## Eigenheiten
+
+- **Kleine Bahnhöfe lassen sich nicht erweitern,** obwohl das Handbuch sagt, ein Stadtbahnhof könne wachsen; nur große
+  Bahnhöfe haben die Schaltflächen. <Status kind="code" />
+- **Jede Haltestelle steht mit 25.750 DM in der Bilanz,** auch die kleine für 5.000 DM. <Status kind="code" />
+- Der Unterhalt einer Haltestelle (10 oder 20 DM) hängt von der Größe des *Bahnhofs* mit derselben Listennummer ab.
+  <Status kind="code" />
+- Der Landanteil des Erweiterungspreises wird mit der Form des zuletzt geöffneten Bauwerkzeugs gemessen. <Status kind="code" />
+- Scheitert der Bau nach dem Klick (selten), ist das Geld weg, und ein leerer Bahnhofseintrag kann übrig bleiben.
+  <Status kind="code" />
+- Der Umsatzwert hinter dem Rang zählt Zugfahrpreise vierfach und Fracht gar nicht, ein reiner Güterbahnhof steht also
+  immer am Ende. <Status kind="code" />

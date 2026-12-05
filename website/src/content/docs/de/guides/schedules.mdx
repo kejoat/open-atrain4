@@ -1,0 +1,90 @@
+---
+title: "Fahrpläne"
+description: "Wie Halte, Abfahrtszeiten, Durchfahrt, Wenden, der Monatsplan und die Wegwahl an Weichen wirklich funktionieren, wann ein Halt niemanden einsteigen lässt, und der Stau, der 5 Millionen DM kostet."
+sidebar:
+  order: 23
+---
+
+import Status from '../../../../components/Status.astro';
+
+Das Fenster *Fahrplan* (ZÜGE & BUSSE → Fahrplan) listet die Bahnhöfe, die ein Fahrzeug erreicht, und was es an jedem
+tut. Es sieht aus wie ein Kursbuch, dahinter stecken aber nur ein paar einfache Einstellungen.
+
+## So funktioniert es
+
+**Grundeinstellung.** Jedes Fahrzeug hält an jedem Bahnhof, den es erreicht, **eine Stunde**, und nimmt an jeder Weiche
+den direktesten Weg. <Status kind="code" /> <Status kind="manual" />
+
+**Wo die Einstellungen liegen.** Jeder Bahnhof führt einen Eintrag je Fahrzeug: durchfahren, eine Stunde halten oder
+bis zu einer Abfahrtsstunde halten, dazu ein Merker „hier wenden“. Die Halteliste im Fenster ist nirgends gespeichert:
+das Spiel ermittelt sie, indem es das Fahrzeug seine Strecke probehalber abfahren lässt. <Status kind="code" />
+
+**Die Schaltflächen** <Status kind="code" />:
+
+| Schaltfläche | Wirkung am gewählten Bahnhof |
+| --- | --- |
+| DURCH | durchfahren ohne Halt (kein Aus-, kein Einsteigen) |
+| 1 STUNDE | eine Stunde halten (Grundeinstellung) |
+| SETZEN | halten bis zu einer Abfahrtsstunde deiner Wahl (volle Stunden, 0 bis 23) |
+| ALLE SET | dieselbe Abfahrtsstunde für diesen und alle folgenden Bahnhöfe |
+| UMKEHR (↩) | an diesem Bahnhof wenden |
+| NACH (→), AB (★) | laut Handbuch „Fahrt“ (Zeitfelder benutzen) und „Start“ (ersten Bahnhof markieren) <Status kind="manual" /> |
+| BSTG + / − | Bahnsteig wählen (nur an erweiterten Bahnhöfen) |
+| VERLÄNGERN, LÖSCHEN | Halt einfügen oder löschen (bis zu 27 Halte) |
+| SPEZIAL | Monatsplan: die Monate wählen, in denen das Fahrzeug fährt |
+
+**Wegwahl.** Für jede Weiche speichert das Spiel je Zug eine Wahl (gerade oder abzweigen), für jede Straßenkreuzung je
+Bus eine Wahl für jedes Richtungspaar (geradeaus oder eine der beiden Abbiegungen). Bearbeitest du einen Fahrplan,
+schreibt eine Wegsuche diese Wahlen neu, damit das Fahrzeug die gewählten Bahnhöfe erreicht; Bahnhöfe, an denen es dabei
+vorbeikommt, werden zu DURCH. <Status kind="code" />
+
+**Ablauf eines Halts** (ein Takt = 10 Spielminuten) <Status kind="code" />:
+
+1. **Ankunft:** alle steigen aus, und das Fahrzeug wird für die Strecke seit dem letzten Halt bezahlt.
+2. **Einsteigen**, wenn vom Halt noch **3 Takte (30 Minuten)** übrig sind. Ein Halt unter 4 Takten (40 Minuten) lässt
+   niemanden einsteigen.
+3. **Abfahrt**, wenn die Haltezeit um ist.
+
+**Abfahrtsstunden.** Mit gesetzter Abfahrtsstunde wartet das Fahrzeug bis zu dieser Stunde. Kommt es *nach* dieser
+Stunde an, wartet es bis zur selben Stunde **am nächsten Tag**. <Status kind="code" /> <Status kind="manual" />
+
+**Wenden.** Außer mit UMKEHR wenden Züge von selbst an einem Gleisende und an einem Bahnhof, hinter dem das Gleis gleich
+endet. Eine einfache Strecke zwischen zwei Gleisenden braucht also keine Schleife. <Status kind="code" />
+
+**Monatsplan (SPEZIAL).** In nicht gewählten Monaten ist das Fahrzeug eingefroren: es bewegt sich gar nicht und bleibt
+stehen, wo es ist. <Status kind="code" />
+
+## Was es beeinflusst
+
+- **Einnahmen:** jeder Halt ist eine Auszahlung; die Haltedauer bestimmt, wie viele Halte ein Fahrzeug am Tag schafft.
+- **Fahrgäste:** je länger an einem Bahnhof niemand eingestiegen ist, desto mehr Leute warten dort (bis zu 12 Stunden
+  Nachfrage), siehe [Fahrgäste & Fracht](/open-atrain4/de/guides/passengers-and-freight/).
+- **Staus:** ein Fahrzeug, das auf ein anderes trifft, wartet. **Steckt ein Fahrzeug in der Stunde ab 8 Uhr fest,
+  kostet dich eine Nachricht 5.000.000 DM**, höchstens einmal pro Woche (der Zähler startet montags neu).
+  <Status kind="code" />
+
+## Tipps
+
+- **Bleib beim einstündigen Halt,** wenn sich Züge nicht treffen müssen. Er lässt immer einsteigen und lässt nie einen
+  Zug einen Tag warten.
+- **Setze Abfahrtsstunden mit Luft.** Ein Zug, der 10 Minuten zu spät kommt, wartet 23 Stunden 50 Minuten; einer, der
+  20 Minuten zu früh kommt, nimmt niemanden mit.
+- **Halte auf kurzen Strecken überall.** Jeder Halt zahlt aus und nimmt neue Leute mit; Strecken unter etwa 7 Blöcken
+  bringen alle nur den Grundtarif, Durchfahren lohnt dort also nicht.
+- **Mehr Züge, mehr Fahrgäste.** Ein Bahnhof gibt jedem einsteigenden Zug mindestens 2 Stunden Nachfrage mit, auch zwei
+  Zügen in derselben Stunde; dichter Takt an einem belebten Bahnhof bewegt insgesamt mehr Leute. <Status kind="code" />
+- **Lass Züge nie um 8 Uhr stauen.** Ein Zug, der hinter einem anderen wartet, das eine Stunde hält, gilt als
+  „festgefahren“. Gib belebten Bahnhöfen mehr Bahnsteige, baue zweigleisig oder verteile die Züge so, dass in der
+  Stunde ab 8 Uhr keiner wartet.
+- **Ein eingefrorenes Fahrzeug blockiert weiter das Gleis.** Stelle Monatsplan-Züge auf ein Abstellgleis.
+
+## Eigenheiten
+
+- **Einen Bahnhof umzubenennen setzt seine Einsteige-Uhr zurück.** Der nächste Zug bekommt dann die vollen 12 Stunden
+  wartender Fahrgäste, als wäre er der erste Zug des Tages. <Status kind="code" />
+- **Einsteigen in der Stunde nach Mitternacht zählt nicht** als Einsteigen, der nächste Zug bekommt also weiter die
+  vollen 12 Stunden. Wie viele Leute nachts warten, haben wir nicht gemessen. <Status kind="code" />
+- Die Züge der Super-Projekte lesen ihre Halte-Einstellungen an der falschen Stelle (außerhalb ihres Bahnhofseintrags),
+  ihr Verhalten an Bahnhöfen ist daher schwer vorherzusagen. <Status kind="code" />
+- Ein Zug kann sich selbst blockieren, etwa auf einer engen Schleife, wo seine Spitze den eigenen letzten Wagen trifft.
+  <Status kind="code" />

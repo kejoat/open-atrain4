@@ -1,0 +1,106 @@
+---
+title: "Passengers & freight"
+description: "Where passengers come from, how many board, how a fare is computed from base fare, load and distance, what the map edge does, and how freight trains move building material."
+sidebar:
+  order: 24
+---
+
+import Status from '../../../components/Status.astro';
+
+Passengers are not people with destinations. At each stop everybody gets off and the vehicle is paid for that one hop;
+then new passengers board, drawn from the city around the station. Freight trains do the same with units of
+building material.
+
+## How it works: passengers
+
+**Demand.** The number of people who want to travel at a stop depends on <Status kind="code" />:
+
+- the **city block** (8 × 8 blocks) where the vehicle's front stands, and what is built in and around it,
+- the **hour**: one profile peaks at 7–8 h, the other at 18–19 h, each weighting a different kind of building,
+- the **day**: working days use another mix than weekends and holidays,
+- the **economy index**: demand × (index ÷ 10 + 13) ÷ 20, so from about 0.65 in a deep slump to 1.75 in a boom.
+
+Which building kind belongs to which peak is still our guess (homes in the evening, workplaces in the morning).
+<Status kind="hypothesis" />
+
+**Boarding** <Status kind="code" />:
+
+```
+passengers = demand × waited ÷ 12
+waited     = hours since the last boarding at this station, at least 2, at most 12
+             (12 for the first boarding of the day)
+buses      = half the demand
+limit      = 2 × seats × cars, and never more than 2,500
+```
+
+**Paying.** On arrival everybody leaves and the vehicle earns <Status kind="code" />:
+
+| Vehicle | Income |
+| --- | --- |
+| train, monorail | Grundtarif × distance factor × passengers ÷ 100 DM |
+| bus | Grundtarif × distance factor × passengers ÷ 25 DM |
+
+There is **no time component**: a slow train is paid exactly like a fast one. <Status kind="code" />
+
+**Distance factor.** The hop is measured from the last stopping place to this station as Δx + Δy on the game's map
+grid; along straight track that is about 1.5 grid units per block. <Status kind="code" />
+
+| Hop (grid units) | About (blocks of straight track) | Distance factor |
+| --- | --- | --- |
+| 0 – 11 | up to 7 | × 1 |
+| 12 – 95 | 8 – 63 | between × 1 and × 12 (exact steps not decoded yet) |
+| 96 or more | 64 or more | × 12 (maximum) |
+
+**The map edge.** Tracks that lead off the map end in a **portal**. A train that drives in disappears and comes back
+after a wait that depends on the city's size class: about 42 hours in a tiny city, 25 hours 20 minutes in a big one.
+It returns with passengers (demand at the portal × city size × 2, plus one car's seats, within the usual limits), and
+its next hop is measured from the map edge. Passengers it carried into the portal are lost without pay.
+<Status kind="code" />
+
+## How it works: freight
+
+- **Load:** a freight train with *n* cars carries *n* − 1 units of material. <Status kind="code" />
+- **At a stop:** an empty train takes material from stock piles around the station; a loaded train drops its load
+  there. The game searches a spiral of up to 18 blocks around the station; each block holds at most 4 units.
+  <Status kind="code" />
+- **Where piles may lie:** drops only on your own cleared land; pick-ups from your land or from factory yards (our reading of the sprites).
+  <Status kind="code" />
+- **Money:** loading costs 20 DM for 4 units; a delivery pays fare × units × distance factor, computed in 16 bits (see
+  Quirks). Freight is about material, not profit. <Status kind="code" />
+- **The map edge:** a freight train that enters a portal empty comes back full (*n* − 1 units, free of charge); one
+  that enters loaded comes back empty. <Status kind="code" />
+
+**Who uses material** <Status kind="code" />:
+
+| Consumer | Needs |
+| --- | --- |
+| your buildings | their material within 32 blocks, or they cannot be built |
+| town growth | at least 1 unit within 16 blocks per step; a step uses 1 to 10 units |
+| office towers | 6 units within 32 blocks for every storey |
+
+## What it affects
+
+- Arriving passengers and freight fill the station's **growth budget** (see [Stations](/open-atrain4/guides/stations/)).
+- Material piles decide **where the town can grow** and where you can build. <Status kind="code" />
+
+## Tips
+
+- **Frequent trains carry more in total.** Each boarding gets at least 2 hours' worth of demand, even if the last
+  train left minutes ago.
+- **Make the first boarding of the day count.** It gets 12 hours' worth of the demand of that hour (boardings in the
+  midnight hour do not count as first), so a station whose first train comes at the morning peak fills it best.
+- **Big hubs, big blocks.** Put busy stations where the 8 × 8 block around the stopping train is densely built.
+- **Long lines only pay beyond about 8 blocks.** Shorter hops all pay the base fare; the full ×12 needs about 64
+  blocks of straight track between two stops.
+- **Use portals for cheap material.** A freight line from a map-edge portal to a station with free own land around it
+  brings *n* − 1 units per round trip for nothing but the running cost.
+- **Lay out warehouse land early,** within 18 blocks of the station and behind its building: the expansion rows grow
+  on the other side of the track. <Status kind="manual" />
+
+## Quirks
+
+- **Freight pay can overflow.** Fare × units × distance factor wraps at 65,536, so a long haul with 4 units can pay
+  far less than the same haul with 1 unit. Example: the EF-200 delivering 4 units over a maximum-distance hop earns
+  530 DM, 1 unit earns 680 DM. <Status kind="code" />
+- **Negative demand fills the train.** Demand is computed in 16 bits; if it ever turned negative, the game reads it as
+  a huge number and the train leaves full. We have not seen when that happens. <Status kind="code" />

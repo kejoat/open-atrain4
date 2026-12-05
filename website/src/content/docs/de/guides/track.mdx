@@ -1,0 +1,112 @@
+---
+title: "Gleise, Straßen, Tunnel & Brücken"
+description: "Was jeder Block Gleis, Straße, Steigung, Brücke, Tunnel und Einschienenbahn auf jeder Ebene kostet, wie Weichen, Kreuzungen und Bahnübergänge entstehen, und die Bau-Eigenheiten, die man kennen sollte."
+sidebar:
+  order: 22
+---
+
+import Status from '../../../../components/Status.astro';
+
+Gleis legst du, indem du einen Startblock anklickst, die Maus in gerader Linie bewegst und noch einmal klickst. Das
+Spiel geht die Linie dann Block für Block ab. Alle Preise auf dieser Seite stammen aus der Preisregel im Code, die wir
+an zehntausenden Zufallsfällen gegen die Originalroutine geprüft haben. <Status kind="code" /> Bilder und
+Werkzeugnamen stehen im [Katalog](/open-atrain4/de/catalogue/track-and-roads/).
+
+## So funktioniert es
+
+**Preis einer Strecke.** Eine gezogene Strecke kostet einen **Schritt** je Block nach dem ersten, dazu das Land
+darunter (nur ein paar DM je Block). Die Ebene vervielfacht beides <Status kind="code" />:
+
+| Bauteil | Je Schritt auf Bodenhöhe | Ebenenfaktor |
+| --- | --- | --- |
+| Gleis oder Straße | 2.500 DM | siehe unten |
+| Brücke (Gleis oder Straße) | 125.000 DM | siehe unten; Brücken beginnen eine Ebene über dem Boden |
+| Tunnel (Gleis oder Straße) | 3.375.000 DM | siehe unten |
+| Einschienenbahn (S-Bahn) | 1.250.000 DM **je Bauvorgang**, egal wie lang | nur Land |
+| Steigung (ein Stück = 4 Blöcke, eine Ebene) | 100.000 DM | eigene Tabelle unten |
+
+| Ebene | Faktor für Gleis, Brücke, Tunnel | Steigung, die hier beginnt |
+| --- | --- | --- |
+| 3. unter dem Boden | × 9 | 900.000 DM |
+| 2. unter dem Boden | × 6 | 600.000 DM |
+| 1. unter dem Boden | × 3 | 300.000 DM |
+| Boden | × 1 | 100.000 DM |
+| 1. über dem Boden | × 1 | 100.000 DM |
+| 2. über dem Boden | × 2 | 200.000 DM |
+| *n*-te über dem Boden | × *n* | *n* × 100.000 DM |
+
+**Abreißen** kostet ein Fünftel des Baupreises und erstattet nichts. Das Land bleibt dein. <Status kind="code" /> <Status kind="manual" />
+
+**Abrechnung.** Blöcke, die der Bau nicht ändern kann (etwa weil dort ein Fahrzeug steht), werden ausgelassen und
+nicht bezahlt. <Status kind="code" />
+
+**Richtungen.** Gleis verläuft in 8 Richtungen, Straßen nur entlang der 4 Rasterachsen (keine schrägen Straßen).
+Kurven entstehen aus kurzen geraden Stücken. <Status kind="code" /> <Status kind="manual" />
+
+**Weichen, Kreuzungen und Bahnübergänge** entstehen von selbst, wenn eine neue Strecke auf vorhandene trifft
+<Status kind="code" />:
+
+| Du ziehst … | über … | Ergebnis |
+| --- | --- | --- |
+| Gleis | Gleis, im 45°-Winkel | eine Weiche (gerade plus ein Bogenzweig) |
+| Straße | Straße | eine Kreuzung (T oder Kreuz) |
+| Gleis | Straße, im rechten Winkel | ein Bahnübergang (nur vom Boden aus) |
+| alles andere | alles andere | nichts: andere Kreuzungen gibt es nicht |
+
+Jede Weiche belegt einen Eintrag der **Weichentabelle (100 Einträge)** der Karte, jede Straßenkreuzung einen der
+**Kreuzungstabelle (150 Einträge)**. Ist eine Tabelle voll, verweigert das Spiel weitere. Entfernst du einen Zweig
+einer Weiche, bleibt der andere stehen. <Status kind="code" />
+
+**Bahnübergänge.** Züge schließen einen Übergang, sobald sie bis zu 4 Blöcke entfernt sind, und öffnen ihn hinter dem
+letzten Wagen wieder. Busse fahren nie in einen geschlossenen Übergang und warten. Einschienenbahnen benutzen keine
+Übergänge. <Status kind="code" />
+
+**Brücken** gibt es nur dort, wo der Boden tiefer liegt als normal (Wasser, Täler), mindestens eine Ebene über dem
+Boden. Brückenblöcke über normalem Boden werden ohne Meldung übersprungen. Pfeiler stehen unter zwei von drei
+Brückenblöcken. Normales Gleis und normale Straßen können solchen tiefen Boden nicht überqueren. <Status kind="code" />
+
+**Tunnel.** Klicke einen Block am Hang an und wähle eine Richtung: das Spiel verlängert den Tunnel nach beiden Seiten
+bis zum Ende des Hügels (bis zu 32 Blöcke je Seite). Tunnelstücke lassen sich nur mit dem Tunnelwerkzeug entfernen.
+<Status kind="code" />
+
+**Einschienenbahn**-Gleis beginnt am fünften Gleis eines zweimal erweiterten großen Hochbahnhofs, bleibt auf dessen
+Ebene, hat keine Weichen und muss an einem ebensolchen Bahnhof enden. <Status kind="manual" /> <Status kind="code" />
+
+## Was es beeinflusst
+
+- **Gewinn:** Gleisbau wird als Zugausgabe gebucht (Straßen als Busausgabe); er ist kein Vermögen. <Status kind="code" />
+- **Landwert:** Blöcke mit deinem Gleis auf Bodenhöhe zählen bei der monatlichen Landbewertung als dein Land (und damit
+  zur Vermögenssteuer). <Status kind="code" />
+- **Stadtwachstum:** Straßen und vor allem Straßenkreuzungen heben die Landklasse der Blöcke ringsum, dort baut die
+  Stadt dann größere Gebäude. Die Stadt baut nur auf ebenen Blöcken ohne Gleis. <Status kind="code" />
+- **Meilensteine:** Meldungen bei 200, 500, 1.000 und 2.000 Gleisblöcken. <Status kind="code" />
+
+## Tipps
+
+- **Die erste Ebene über dem Boden gibt es gratis dazu.** Gleis eine Ebene höher kostet so viel wie am Boden und hält
+  den Boden frei für Straßen und Gebäude.
+- **Tunnel sind das Teuerste, was du bauen kannst:** ein Tunnelblock kostet so viel wie 1.350 normale Blöcke auf
+  derselben Ebene. Nutze sie nur, um durch Hügel zu kommen, und vergleiche den angezeigten Preis mit einer Route über
+  Steigungen.
+- **Baue Einschienenbahn in langen Stücken:** ein Bauvorgang kostet 1.250.000 DM, ob 2 Blöcke oder 100.
+- **Denk an die Weichengrenze.** Die Weichentabelle hat 100 Einträge je Karte, die Kreuzungstabelle 150. Unnötige
+  Abzweige fressen sie auf.
+- **Bauen senkt die Einkommensteuer.** Weil Gleis eine Ausgabe ist, kommt in einem Gewinnjahr die Hälfte über die
+  niedrigere Einkommensteuer zurück. <Status kind="code" />
+- **Halte für Steigungen den vollen Preis in bar bereit.** Wie bei Bahnhöfen prüft das Spiel vor dem Bau nur ein Viertel
+  des Preises und bucht dann den ganzen; eine Kasse bei null oder darunter heißt Pleite zur nächsten vollen Stunde.
+  <Status kind="code" />
+
+## Eigenheiten
+
+- **Eine Steigung wird bezahlt, auch wenn nichts gebaut wird:** der volle Preis wird gebucht, sobald der Klick die
+  Prüfungen besteht. <Status kind="code" />
+- **Ein riesiger Tunnel kann dir Geld bringen.** Die Abrechnung multipliziert den Preis mit der Zahl der gebauten Blöcke
+  in 32 Bit; übersteigt Preis (in Zehn-DM-Einheiten) × Blöcke etwa 2,1 Milliarden, wird das Ergebnis negativ, und das
+  Spiel schreibt Geld gut, statt es abzuziehen. Den ganzen (riesigen) Preis musst du vorher in bar haben. <Status kind="code" />
+- **Eine Strecke, die am Boden beginnt, macht auch weiter hinten auf erhöhten Blöcken Bahnübergänge** (die Bodenprüfung
+  gilt nur für den ersten Block). <Status kind="code" />
+- Über einen Block, der schon einen Weicheneintrag hat, zu ziehen, ändert ihn nicht; eine Brückenstrecke über
+  vorhandene Brückenblöcke macht daraus normales Gleis. <Status kind="code" />
+- Laut Handbuch sind Brücken nur „auf Ebene 0 über Wasser“ möglich; im Code heißt das: über jedem Boden, der tiefer liegt
+  als die normale Bodenhöhe, ab der ersten Ebene darüber. <Status kind="code" /> <Status kind="manual" />

@@ -1,0 +1,107 @@
+---
+title: "Fahrgäste & Fracht"
+description: "Woher Fahrgäste kommen, wie viele einsteigen, wie sich ein Fahrpreis aus Grundtarif, Zahl und Entfernung ergibt, was der Kartenrand tut und wie Güterzüge Baumaterial bewegen."
+sidebar:
+  order: 24
+---
+
+import Status from '../../../../components/Status.astro';
+
+Fahrgäste sind keine Leute mit Reisezielen. Bei jedem Halt steigen alle aus, und das Fahrzeug wird für genau diese eine
+Strecke bezahlt; dann steigen neue Fahrgäste aus der Stadt um den Bahnhof ein. Güterzüge machen dasselbe mit Einheiten
+Baumaterial.
+
+## So funktioniert es: Fahrgäste
+
+**Nachfrage.** Wie viele Leute an einem Halt fahren wollen, hängt ab von <Status kind="code" />:
+
+- dem **Stadtblock** (8 × 8 Blöcke), in dem die Front des Fahrzeugs steht, und was in ihm und um ihn herum gebaut ist,
+- der **Uhrzeit**: ein Tagesprofil hat seine Spitze um 7–8 Uhr, das andere um 18–19 Uhr, jedes gewichtet eine andere Art
+  von Gebäuden,
+- dem **Tag**: Werktage nutzen eine andere Mischung als Wochenenden und Feiertage,
+- dem **Konjunkturindex**: Nachfrage × (Index ÷ 10 + 13) ÷ 20, also von etwa 0,65 in der tiefen Flaute bis 1,75 im Boom.
+
+Welche Gebäudeart zu welcher Spitze gehört, ist noch unsere Vermutung (Wohnungen am Abend, Arbeitsplätze am Morgen).
+<Status kind="hypothesis" />
+
+**Einsteigen** <Status kind="code" />:
+
+```
+Fahrgäste = Nachfrage × Wartezeit ÷ 12
+Wartezeit = Stunden seit dem letzten Einsteigen an diesem Bahnhof, mindestens 2, höchstens 12
+            (12 beim ersten Einsteigen des Tages)
+Busse     = die halbe Nachfrage
+Grenze    = 2 × Plätze × Wagen, und nie mehr als 2.500
+```
+
+**Bezahlung.** Bei der Ankunft steigen alle aus, und das Fahrzeug bekommt <Status kind="code" />:
+
+| Fahrzeug | Einnahme |
+| --- | --- |
+| Zug, Einschienenbahn | Grundtarif × Entfernungsfaktor × Fahrgäste ÷ 100 DM |
+| Bus | Grundtarif × Entfernungsfaktor × Fahrgäste ÷ 25 DM |
+
+Es gibt **keinen Zeitanteil**: ein langsamer Zug wird genauso bezahlt wie ein schneller. <Status kind="code" />
+
+**Entfernungsfaktor.** Die Strecke wird vom letzten Halteort bis zu diesem Bahnhof als Δx + Δy im Kartenraster des
+Spiels gemessen; entlang geraden Gleises sind das etwa 1,5 Rastereinheiten je Block. <Status kind="code" />
+
+| Strecke (Rastereinheiten) | etwa (Blöcke gerades Gleis) | Entfernungsfaktor |
+| --- | --- | --- |
+| 0 – 11 | bis 7 | × 1 |
+| 12 – 95 | 8 – 63 | zwischen × 1 und × 12 (genaue Stufen noch nicht entschlüsselt) |
+| ab 96 | ab 64 | × 12 (Höchstwert) |
+
+**Der Kartenrand.** Gleise, die aus der Karte führen, enden in einem **Portal**. Ein Zug, der hineinfährt,
+verschwindet und kommt nach einer Wartezeit zurück, die von der Größenklasse der Stadt abhängt: etwa 42 Stunden in
+einer winzigen Stadt, 25 Stunden 20 Minuten in einer großen. Er bringt Fahrgäste mit (Nachfrage am Portal ×
+Stadtgröße × 2, dazu die Plätze eines Wagens, im Rahmen der üblichen Grenzen), und seine nächste Strecke wird vom
+Kartenrand aus gemessen. Fahrgäste, die er ins Portal mitnimmt, gehen ohne Bezahlung verloren. <Status kind="code" />
+
+## So funktioniert es: Fracht
+
+- **Ladung:** ein Güterzug mit *n* Wagen fasst *n* − 1 Einheiten Material. <Status kind="code" />
+- **Am Halt:** ein leerer Zug nimmt Material von Lagerhaufen rund um den Bahnhof; ein beladener Zug lädt dort ab. Das
+  Spiel sucht in einer Spirale von bis zu 18 Blöcken um den Bahnhof; jeder Block fasst höchstens 4 Einheiten.
+  <Status kind="code" />
+- **Wo Haufen liegen dürfen:** abgeladen wird nur auf deinem eigenen geräumten Land; aufgeladen von deinem Land oder von
+  Fabrikhöfen (unsere Deutung der Grafiken). <Status kind="code" />
+- **Geld:** Aufladen kostet 20 DM für 4 Einheiten; eine Lieferung bringt Tarif × Einheiten × Entfernungsfaktor, in 16 Bit
+  gerechnet (siehe Eigenheiten). Bei Fracht geht es um Material, nicht um Gewinn. <Status kind="code" />
+- **Der Kartenrand:** ein Güterzug, der leer in ein Portal fährt, kommt voll zurück (*n* − 1 Einheiten, kostenlos); einer,
+  der beladen hineinfährt, kommt leer zurück. <Status kind="code" />
+
+**Wer Material verbraucht** <Status kind="code" />:
+
+| Verbraucher | Bedarf |
+| --- | --- |
+| deine Gebäude | ihr Material im Umkreis von 32 Blöcken, sonst lassen sie sich nicht bauen |
+| Stadtwachstum | mindestens 1 Einheit im Umkreis von 16 Blöcken je Schritt; ein Schritt verbraucht 1 bis 10 Einheiten |
+| Bürohochhäuser | 6 Einheiten im Umkreis von 32 Blöcken für jedes Stockwerk |
+
+## Was es beeinflusst
+
+- Ankommende Fahrgäste und Fracht füllen das **Wachstumsbudget** des Bahnhofs (siehe [Bahnhöfe](/open-atrain4/de/guides/stations/)).
+- Materialhaufen entscheiden, **wo die Stadt wachsen** und wo du bauen kannst. <Status kind="code" />
+
+## Tipps
+
+- **Dichter Takt bringt insgesamt mehr.** Jedes Einsteigen bekommt mindestens 2 Stunden Nachfrage, auch wenn der
+  letzte Zug erst vor Minuten abgefahren ist.
+- **Nutze das erste Einsteigen des Tages.** Es bekommt 12 Stunden der Nachfrage dieser Stunde (Einsteigen in der Stunde
+  nach Mitternacht zählt nicht als erstes); kommt der erste Zug zur Morgenspitze, wird er am vollsten.
+- **Große Knoten, dichte Blöcke.** Lege belebte Bahnhöfe dorthin, wo der 8 × 8-Block um den haltenden Zug dicht bebaut ist.
+- **Lange Strecken lohnen erst ab etwa 8 Blöcken.** Kürzere bringen alle den Grundtarif; das volle × 12 braucht etwa 64
+  Blöcke gerades Gleis zwischen zwei Halten.
+- **Nutze Portale für billiges Material.** Eine Güterlinie von einem Portal am Kartenrand zu einem Bahnhof mit freiem
+  eigenem Land ringsum bringt je Rundfahrt *n* − 1 Einheiten, nur für die Fahrtkosten.
+- **Lege früh Lagerflächen an,** höchstens 18 Blöcke vom Bahnhof entfernt und hinter seinem Gebäude: die
+  Erweiterungsreihen wachsen auf der anderen Seite des Gleises. <Status kind="manual" />
+
+## Eigenheiten
+
+- **Frachtlohn kann überlaufen.** Tarif × Einheiten × Entfernungsfaktor springt bei 65.536 wieder auf null, daher kann
+  eine lange Fahrt mit 4 Einheiten viel weniger bringen als dieselbe mit 1 Einheit. Beispiel: die EF-200 bringt für
+  4 Einheiten über die größte Entfernung 530 DM, für 1 Einheit 680 DM. <Status kind="code" />
+- **Negative Nachfrage füllt den Zug.** Die Nachfrage wird in 16 Bit gerechnet; würde sie je negativ, liest das Spiel
+  sie als riesige Zahl, und der Zug fährt voll ab. Wann das passiert, haben wir nicht gesehen. <Status kind="code" />
