@@ -11,6 +11,8 @@
 
 namespace oa4::mods {
 
+struct JsonMember;
+
 // NOLINTBEGIN(readability-redundant-member-init): GCC -Wmissing-field-initializers needs them for designated init
 struct JsonValue {
     enum class Type : std::uint8_t { null, boolean, integer, number, string, array, object };
@@ -20,8 +22,10 @@ struct JsonValue {
     std::int64_t integer = 0;  // Type::integer
     double number = 0.0;       // Type::number (fraction, exponent or beyond int64)
     std::string string{};
-    std::vector<JsonValue> items{};                            // Type::array
-    std::vector<std::pair<std::string, JsonValue>> members{};  // Type::object, in file order
+    std::vector<JsonValue> items{};  // Type::array
+    // A named struct, not std::pair (pair<string, JsonValue> needs the complete type, libstdc++ checks it); no {}
+    // initializer either: it would instantiate the vector destructor while JsonMember is still incomplete.
+    std::vector<JsonMember> members;  // Type::object, in file order
 
     [[nodiscard]] bool is_string() const noexcept { return type == Type::string; }
     [[nodiscard]] bool is_object() const noexcept { return type == Type::object; }
@@ -32,6 +36,11 @@ struct JsonValue {
     [[nodiscard]] std::int64_t as_integer() const noexcept;  // only if is_integer()
     // Member of an object or nullptr.
     [[nodiscard]] const JsonValue* find(std::string_view key) const noexcept;
+};
+
+struct JsonMember {
+    std::string key;
+    JsonValue value;
 };
 // NOLINTEND(readability-redundant-member-init)
 
