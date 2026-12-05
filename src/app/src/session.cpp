@@ -72,6 +72,8 @@ std::string apply_effective_rules(const world::GameTables* tables, const RulePat
 constexpr std::size_t kAvWindow0X = 0x3E;
 constexpr std::size_t kAvWindow0Y = 0x42;
 constexpr std::size_t kAvSatelliteStage0 = 0x6C;
+constexpr std::size_t kAvDiagramVehicle = 0x131E;
+constexpr int kDiagramVehicles = 50;  // trains 0..29, buses 30..49
 constexpr std::size_t kAvCitySizeClass = 0x0E7A;
 constexpr std::size_t kAvCompanyName = 0x0E3E;
 constexpr std::size_t kAvPopulationHistory = 0x0E52;
@@ -521,6 +523,23 @@ render::Camera GameSession::start_camera() const {
 int GameSession::satellite_stage() const {
     const int stage = av_.word(kAvSatelliteStage0);
     return stage >= 1 && stage <= 3 ? stage : 3;
+}
+
+int GameSession::diagram_vehicle() const {
+    const int slot = av_.word(kAvDiagramVehicle);
+    if (slot >= kDiagramVehicles) {
+        OA4_LOG_WARN("app", "AV 0x131E holds diagram vehicle {}, outside 0..49: train 1 is shown", slot);
+        return 0;
+    }
+    return slot;
+}
+
+void GameSession::set_diagram_vehicle(int slot) {
+    if (slot < 0 || slot >= kDiagramVehicles) {
+        OA4_LOG_ERROR("app", "set_diagram_vehicle: slot {} outside 0..49, not stored", slot);
+        return;
+    }
+    av_.set_word(kAvDiagramVehicle, static_cast<std::uint16_t>(slot));
 }
 
 }  // namespace oa4::app

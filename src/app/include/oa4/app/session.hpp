@@ -131,6 +131,10 @@ public:
     // View state stored in AV.DAT: window 0's top-left cell and satellite stage (saves.md 4.2).
     [[nodiscard]] render::Camera start_camera() const;
     [[nodiscard]] int satellite_stage() const;
+    // The vehicle of the Spielinfo timetable (AV 0x131E, DS:0xA28E; ui.md 17.3): 0..29 trains, 30..49 buses; a value
+    // outside that range reads as 0. Kept in the game so that the next open and the next save show the same vehicle.
+    [[nodiscard]] int diagram_vehicle() const;
+    void set_diagram_vehicle(int slot);
 
 private:
     GameSession();

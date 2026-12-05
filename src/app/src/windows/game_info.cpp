@@ -25,6 +25,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "diagram_text.hpp"
@@ -84,6 +85,7 @@ constexpr std::uint8_t kInk = 0xBB;
 constexpr std::uint8_t kYellow = 0xB7;
 constexpr std::uint8_t kEndRow = 0x90;   // the first empty timetable row (2965:3918 turns 0x0F into it)
 constexpr std::uint8_t kPassInk = 0xC1;  // "qq qq" of a stop the vehicle passes
+constexpr std::uint8_t kNoSpeed = 0x08;  // speed class box of an empty slot (capture system/14: magenta)
 constexpr std::uint8_t kBarFrame = 0x90;
 constexpr std::uint8_t kNoBus =
     0x0D;  // bar in the bus grid's cells 21-30  // frame of the bars of the line map and the 1/8 overview
@@ -312,6 +314,12 @@ private:
                                ui::HitEntry{}});
             }
         } else {
+            // 4a2b:0e5e: the chosen vehicle is part of the game (AV 0x131E); the list is traced again on every open.
+            if (const GameSession* session = ctx.session(); session != nullptr) {
+                vehicle_ = session->diagram_vehicle();
+            }
+            diagram_vehicle_ = -1;
+            first_row_ = 0;
             add_grid_hits();
         }
         draw_page_content(ctx);
@@ -357,13 +365,9 @@ private:
                     changed = next != first_row_;
                     first_row_ = next;
                 } else if (code >= kHitTrainFirst && code < kHitTrainFirst + kTrains) {
-                    changed = vehicle_ != code - kHitTrainFirst;
-                    vehicle_ = code - kHitTrainFirst;
-                    first_row_ = 0;
+                    changed = choose_vehicle(ctx, code - kHitTrainFirst);
                 } else if (code >= kHitBusFirst && code < kHitBusFirst + kBuses) {
-                    changed = vehicle_ != kTrains + (code - kHitBusFirst);
-                    vehicle_ = kTrains + (code - kHitBusFirst);
-                    first_row_ = 0;
+                    changed = choose_vehicle(ctx, kTrains + (code - kHitBusFirst));
                 }
                 break;
         }
@@ -373,7 +377,20 @@ private:
         return Step::keep;
     }
 
-    // 1/8, 1/4 and the scroll keys / bar of the 1/4 map.
+    // 4a2b:0b04: a grid click on another vehicle stores it in the game state (DS:0xA28E, 4a2b:0bc5 / 0bf9) and
+    // starts its list at the first row.
+    bool choose_vehicle(WindowContext& ctx, int slot) {
+        if (slot == vehicle_) {
+            return false;
+        }
+        vehicle_ = slot;
+        first_row_ = 0;
+        if (GameSession* session = ctx.session(); session != nullptr) {
+            session->set_diagram_vehicle(slot);
+        }
+        return true;
+    }
+
     // 1/8, 1/4 and the thumb of the 1/4 map (4a2b:063c drags it with the mouse; the remake also steps it with the
     // scroll keys, one map column each).
     bool overview_event(WindowContext& ctx, std::uint16_t code) {
@@ -629,16 +646,23 @@ private:
 
     // --- timetable (4a2b:0780, 0860, 0f94; ui.md 17.3) ------------------------------------------------------------
 
-    // The diagram of the chosen vehicle (3a59:02ea), computed when the page opens or the vehicle changes.
+    // The diagram of the chosen vehicle (3a59:02ea), computed when the page opens or the vehicle changes. An empty
+    // slot (error 6) leaves the rows of the vehicle before (5c31:DDBE is not cleared): they are drawn as empty rows
+    // but still size the scroll bar (quirk).
     const sim::transport::Diagram& diagram(WindowContext& ctx) {
         if (!diagram_ || diagram_vehicle_ != vehicle_) {
             diagram_vehicle_ = vehicle_;
             const GameSession* session = ctx.session();
             const sim::transport::Network* net = session != nullptr ? session->network() : nullptr;
-            diagram_ = net != nullptr
-                           ? sim::transport::schedule_diagram(*net, session->state().hour, session->state().sub_tick,
-                                                              static_cast<unsigned>(vehicle_))
-                           : sim::transport::Diagram{};
+            sim::transport::Diagram fresh;
+            if (net != nullptr) {
+                fresh = sim::transport::schedule_diagram(*net, session->state().hour, session->state().sub_tick,
+                                                         static_cast<unsigned>(vehicle_));
+            }
+            if (fresh.error == 6 && diagram_) {
+                fresh.rows = std::move(diagram_->rows);
+            }
+            diagram_ = std::move(fresh);
         }
         return *diagram_;
     }
@@ -671,11 +695,11 @@ private:
         }
     }
 
-    // Inverse cells of 28ad:000a / 08a2 / 0150: black glyphs on the grey field, 14 rows, the given characters.
+    // Inverse cells of 28ad:000a / 08a2 / 0150: black glyphs on the box colour (grey by default), 14 rows.
     static void cells(ui::Canvas& canvas, const formats::BitmapFont& font, std::string_view text, std::int32_t x,
-                      std::int32_t y) {
+                      std::int32_t y, std::uint8_t box = kBody) {
         for (const char ch : text) {
-            canvas.glyph_inverse(font, static_cast<std::uint8_t>(ch), x, y, kBody, 14, kBlack);
+            canvas.glyph_inverse(font, static_cast<std::uint8_t>(ch), x, y, box, 14, kBlack);
             x += 8;
         }
     }
@@ -708,6 +732,8 @@ private:
         if (model != 0) {
             const int cls = vehicle->speed_delay == 0 ? 0 : (vehicle->speed_delay == 1 ? 1 : 2);
             cells(canvas, big, texts.speed_name[static_cast<std::size_t>(cls)], ox + 392, oy + 16);
+        } else {
+            cells(canvas, big, "     -", ox + 392, oy + 16, kNoSpeed);  // empty slot (capture system/14)
         }
         canvas.box(ox + 195, oy + 49, ox + 433, oy + 66, kWhite);
         if (vehicle != nullptr && model != 0) {
@@ -919,7 +945,7 @@ private:
     Page page_ = Page::overview;
     int scale_ = 4;                                   // MASSSTAB: 8 = 1/8, 4 = 1/4 (the capture's default is 1/4)
     bool lines_buses_ = false;                        // ZUEGE / BUSSE of the line map
-    int vehicle_ = 0;                                 // chosen vehicle of the timetable: 0..29 trains, 30..49 buses
+    int vehicle_ = 0;                                 // chosen vehicle (DS:0xA28E): 0..29 trains, 30..49 buses
     int first_row_ = 0;                               // first visible timetable row (DS:0x0320)
     std::optional<sim::transport::Diagram> diagram_;  // rows of diagram_vehicle_ (5c31:DDBE)
     int diagram_vehicle_ = -1;

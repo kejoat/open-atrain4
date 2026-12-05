@@ -1502,6 +1502,10 @@ trains). 14 rows from `DS:0x0320` (`4a2b:0f94`), row r at y = 165 + 19 r:
   the text ending at x 543, glyphs from y + 4; cells 19 × 15 on a 20 × 16 pitch from (480, 166) and (480, 290): 0x0B,
   the number in ASC08L (0xBB on the map, 0x0F off it), the model colour (`DS:0x0042`) in rows 12–14 of a bought
   vehicle, the chosen cell 0xCB with white text; bus cells 21–30 hold a bar (x + 6…x + 13, y + 6) in 0x0D.
+- Chosen vehicle `DS:0xA28E` = AV `0x131E` (saved; PLAN COMO: 15 = TRAIN 16); a grid click writes it. An empty slot
+  shows `-------` and the speed class `     -` as cells on box colour 8, and leaves the previous rows (error 6), which
+  still size the scroll bar. Remake: implemented (`game_info.cpp`, `GameSession::diagram_vehicle`); the debug number
+  `4a2b:0b04` prints at (5, 5) after an event is left out (*hypothesis*, not in a capture).
 
 **Facts from the captures and a code re-check** *(code; verified: capture where noted)*:
 
