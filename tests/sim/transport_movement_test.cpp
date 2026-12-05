@@ -494,7 +494,8 @@ TEST_CASE("vehicle records round-trip and far reads cross records", "[transport]
     const Vehicle v = Vehicle::from_bytes(bytes);
     CHECK(v.to_bytes() == bytes);
     CHECK(v.cars_n == bytes[0x17]);
-    CHECK(v.income_today == (bytes[0x1F] | (bytes[0x20] << 8U)));
+    CHECK(v.income_today == ((bytes[0x1F] << 8U) | bytes[0x20]));  // day counters are big-endian
+    CHECK(v.cost_today == ((bytes[0x21] << 8U) | bytes[0x22]));
     Line l;
     l.net.vehicles[0] = v;
     CHECK(l.net.far_byte(kFarAs + 59 * 60 + 60) == bytes[0]);  // past the last AS record lies AT slot 0
@@ -516,5 +517,235 @@ TEST_CASE("track catalogue keeps DC counts", "[transport]") {
     REQUIRE(l.net.map.set_track_sprite(l.c[5].x, l.c[5].y, 3, test::kRail));
     CHECK(m.track_entry(l.c[5].x, l.c[5].y) == entry);
     CHECK(m.dc[kCellTypes + crossing] == 0);
-    CHECK(m.dr[crossing * 12U + 3U] == kNoSprite);  // freed entry reset
+    CHECK(m.dr[crossing * 12U + 3U] == 0xFE);  // a freed row is filled with 0xFE (3.6a)
+}
+
+TEST_CASE("track setter: free entry chosen before the release, entry 0 can be freed", "[transport]") {
+    MapLayers m;
+    m.recount();
+    // cell (5, 5): entry 0 -> a new row in entry 1 (lowest free)
+    REQUIRE(m.set_track_sprite(5, 5, 3, 0x40));
+    CHECK(m.track_entry(5, 5) == 1);
+    CHECK(m.dc[kCellTypes + 1] == 1);
+    // the pattern changes again: the free entry is taken before entry 1 is released, so entry 2 is used
+    REQUIRE(m.set_track_sprite(5, 5, 3, 0x41));
+    CHECK(m.track_entry(5, 5) == 2);
+    CHECK(m.dc[kCellTypes + 1] == 0);
+    CHECK(m.dr[1 * 12 + 3] == 0xFE);
+    CHECK(m.dr[1 * 12 + 0] == 0xFE);
+    // back to the first pattern: the released row 1 is no match, a free entry is searched again (lowest = 1)
+    REQUIRE(m.set_track_sprite(5, 5, 3, 0x40));
+    CHECK(m.track_entry(5, 5) == 1);
+    CHECK(m.dr[1 * 12 + 3] == 0x40);
+    CHECK(m.dr[1 * 12 + 0] == kNoSprite);
+    CHECK(m.dc[kCellTypes + 2] == 0);
+    // an existing match is reused: another cell gets the same entry
+    REQUIRE(m.set_track_sprite(6, 5, 3, 0x40));
+    CHECK(m.track_entry(6, 5) == 1);
+    CHECK(m.dc[kCellTypes + 1] == 2);
+    // entry 0 loses its last user: its row is filled with 0xFE as well
+    MapLayers z;
+    z.dc[kCellTypes] = 1;
+    REQUIRE(z.set_track_sprite(0, 0, 0, 0x50));
+    CHECK(z.dc[kCellTypes] == 0);
+    CHECK(z.dr[0] == 0xFE);
+    CHECK(z.dr[11] == 0xFE);
+    CHECK(z.set_track_sprite(0, 0, 0, 0x50));  // a sprite that is already there changes nothing
+    MapLayers w;
+    w.dc[kCellTypes] = 0;  // damaged count: the release wipes the row to 0xFF and does not decrement
+    REQUIRE(w.set_track_sprite(3, 3, 1, 0x44));
+    CHECK(w.dc[kCellTypes] == 0);
+    CHECK(w.dr[1] == kNoSprite);
+}
+
+TEST_CASE("track lookup addresses the cells linearly and never reads outside", "[transport]") {
+    MapLayers m;
+    m.recount();
+    REQUIRE(m.set_track_sprite(0, 1, 3, 0x40));
+    CHECK(m.track_sprite(128, 0, 3) == 0x40);  // x = 128 is the next row's x = 0 (1f6e:0536 has no x check)
+    REQUIRE(m.set_track_sprite(127, 0, 3, 0x41));
+    CHECK(m.track_sprite(-1, 1, 3) == 0x41);  // and x = -1 the previous row's x = 127
+    CHECK(m.track_sprite(0, 128, 3) == kNoSprite);
+    CHECK(m.track_sprite(5, -1, 3) == kNoSprite);
+    CHECK(m.track_sprite(0, 1, 12) == kNoSprite);
+    CHECK(m.track_sprite(0, 1, -1) == kNoSprite);
+}
+
+TEST_CASE("vehicle day counters are stored big-endian", "[transport]") {
+    Vehicle v;
+    v.income_today = 0x1234;
+    v.cost_today = 0xABCD;
+    const auto b = v.to_bytes();
+    CHECK(b[0x1F] == 0x12);
+    CHECK(b[0x20] == 0x34);
+    CHECK(b[0x21] == 0xAB);
+    CHECK(b[0x22] == 0xCD);
+    CHECK(Vehicle::from_bytes(b) == v);
+}
+
+TEST_CASE("station statistics: signed cap and creep above 32,767", "[transport]") {
+    StopTable t(1, kStationBytes);
+    t.add_stat(0, kStatRevenue, 29'000);
+    t.add_stat(0, kStatRevenue, 2'000);  // 31,000 is in 30,001..32,767: capped
+    CHECK(t.stat(0, kStatRevenue) == 30'000);
+    t.set_stat(0, kStatRevenue, 29'000);
+    t.add_stat(0, kStatRevenue, 4'096);  // 33,096 = 0x8148 escapes the cap; the high byte gains 1 (0x8248)
+    CHECK(t.stat(0, kStatRevenue) == 0x8248);
+    t.add_stat(0, kStatRevenue, 0);  // even += 0 creeps while the low byte is not 0
+    CHECK(t.stat(0, kStatRevenue) == 0x8348);
+    t.set_stat(0, kStatRevenue, 0x8200);
+    t.add_stat(0, kStatRevenue, 0);  // low byte 0: nothing
+    CHECK(t.stat(0, kStatRevenue) == 0x8200);
+    t.set_stat(0, kStatRevenue, 65'000);
+    t.add_stat(0, kStatRevenue, 1'000);  // wraps at 16 bits to 464
+    CHECK(t.stat(0, kStatRevenue) == 464);
+    t.set_stat(0, kStatRevenue, 100);
+    t.add_stat(0, kStatRevenue, 70'000);  // only the low 16 bits of the sum: 100 + 4,464
+    CHECK(t.stat(0, kStatRevenue) == 4'564);
+}
+
+TEST_CASE("freight stops always add 0 to the revenue statistic", "[transport]") {
+    Line l;
+    l.station(0, 1, 0x75, 0x1D);
+    l.net.map.mb[static_cast<std::size_t>(l.c[1].y) * 128 + static_cast<std::size_t>(l.c[1].x)] = 1;
+    l.net.map.db[1 * 16 + 3] = 1;
+    l.net.map.recount();
+    l.net.stations.set_stat(0, kStatRevenue, 0x8148);
+    Vehicle& v = l.vehicle(0, test::kFreightModel, {5, 4, 3, 2});
+    v.load = 0;  // nothing to take: the load does not change
+    v.last_x = static_cast<std::uint8_t>(l.c[1].x);
+    v.last_y = static_cast<std::uint8_t>(l.c[1].y);
+    l.step();
+    REQUIRE(l.net.counters.arrivals == 1);
+    CHECK(l.net.stations.stat(0, kStatFreight) == 0);
+    CHECK(l.net.stations.stat(0, kStatRevenue) == 0x8248);
+}
+
+TEST_CASE("reversal recomputes sprite codes from the unmasked level byte", "[transport]") {
+    Line l;
+    for (std::size_t i = 4; i <= 5; ++i) {
+        l.lay(i, test::kSlope);
+    }
+    Vehicle& v = l.vehicle(0, test::kTrainModel, {5, 4});
+    v.cars[0].level = 0x13;  // sub-step 1 on a slope cell
+    v.cars[1].level = 0x23;
+    v.sprite_codes = {0x55, 0x55, 0x55, 0x55, 0x99};
+    reverse(l.net, 0);
+    CHECK(v.sprite_codes[0] == 0);  // the level byte >= 16 finds no piece
+    CHECK(v.sprite_codes[1] == 0);
+    CHECK(v.sprite_codes[4] == 0x99);  // cars j >= n are not touched
+    // after a normal move the codes are masked and fixed up; code 12 = (0 & 0xF0) + (0x70 - 0x70) + 12
+    v.dirs.fill(5);
+    update_sprite_codes(l.net, 0);
+    CHECK(v.sprite_codes[0] == 12);
+    CHECK(v.sprite_codes[4] == 0x99);
+    // the fix-up also applies when route_next gave -1 (direction 3 does not connect to the slope piece)
+    v.dirs.fill(3);
+    update_sprite_codes(l.net, 0);
+    CHECK(v.sprite_codes[0] == 12);
+}
+
+TEST_CASE("news 3 is shown at most once per week", "[transport]") {
+    Line l;
+    l.vehicle(0, test::kTrainModel, {4});
+    l.vehicle(1, test::kTrainModel, {5});
+    l.state.hour = 8;
+    l.step();
+    l.step();
+    l.step();
+    CHECK(l.net.counters.blocked_turns == 3);
+    CHECK(l.net.news.size() == 1);  // later blocked turns raise it again, but the shown mark suppresses it
+    CHECK(l.net.news3_shown);
+    l.state.hour = 9;
+    l.net.news.clear();
+    l.step();
+    CHECK(l.net.news.empty());  // not at 8:00
+    news_weekly(l.net);         // the Monday countdown (1) runs out and clears the mark
+    CHECK_FALSE(l.net.news3_shown);
+    l.state.hour = 8;
+    l.step();
+    CHECK(l.net.news.size() == 1);
+}
+
+TEST_CASE("schedule nibbles 12 and 13 use the stale stop length", "[transport]") {
+    for (const std::uint8_t nibble : {std::uint8_t{0xEC}, std::uint8_t{0xED}}) {
+        Line l;
+        l.station(0, 8);
+        l.net.stations.set_byte(0, kStopNibbles, nibble);
+        Vehicle& v = l.vehicle(0, test::kTrainModel, {8});
+        l.step();  // flat track, no running cost in this move: stop length 0
+        REQUIRE(l.net.counters.arrivals == 1);
+        CHECK(v.countdown == 0);
+        CHECK(v.state == static_cast<std::uint8_t>(VehicleState::stop_short));
+        Line c;
+        c.station(0, 8);
+        c.net.stations.set_byte(0, kStopNibbles, nibble);
+        Vehicle& w = c.vehicle(0, test::kTrainModel, {8});
+        w.run_counter = 9;  // this move books the running cost: 231 turns, state 4
+        c.step();
+        REQUIRE(c.net.counters.arrivals == 1);
+        CHECK(w.countdown == 231);
+        CHECK(w.state == static_cast<std::uint8_t>(VehicleState::stop_long));
+    }
+}
+
+TEST_CASE("bus boarding halves the unsigned demand", "[transport]") {
+    Line l;
+    for (std::size_t i = 2; i <= 9; ++i) {
+        l.lay(i, test::kRoad);
+    }
+    StopTable& sb = l.net.bus_stops;
+    sb.set_byte(0, kStopX, static_cast<std::uint8_t>(l.c[4].x));
+    sb.set_byte(0, kStopY, static_cast<std::uint8_t>(l.c[4].y));
+    sb.set_byte(0, kStopLevel, 3);
+    sb.set_byte(0, kStopKind, 5);
+    sb.set_byte(0, kStopNibbles, 0xEE);
+    l.net.city.a.fill(0x23);
+    l.net.city.b.fill(0x12);
+    l.net.tables.set_u8(0x395E + 10, static_cast<std::uint8_t>(-10));  // demand -4 (see the demand test)
+    l.net.tables.set_u8(0x3976 + 10, 5);
+    Vehicle& bus = l.vehicle(30, test::kBusModel, {3});
+    l.step(30);
+    l.step(30);
+    REQUIRE(l.head_at(30, 5));
+    for (int i = 0; i < 3; ++i) {
+        l.step(30);
+    }
+    // u16(-4) >> 1 = 32,766 (an arithmetic shift would give 65,534): f = 12 -> 12 * 32,766 mod 65,536 / 12 = 5,459
+    // -> capped at 50 * 1 * 2 = 100 -> load 10
+    CHECK(bus.load == 10);
+}
+
+TEST_CASE("material stock: both levels of a cell share its quota", "[transport]") {
+    Line l;
+    for (int dy = -3; dy <= 3; ++dy) {
+        for (int dx = -3; dx <= 3; ++dx) {
+            l.net.map.mb[static_cast<std::size_t>(50 + dy) * 128 + static_cast<std::size_t>(50 + dx)] = 1;
+        }
+    }
+    l.net.map.db[1 * 16 + 1] = 1;
+    l.net.map.db[1 * 16 + 2] = 1;
+    l.net.map.recount();
+    const Cell first = neighbour(l.net.tables, 50, 50, 1);
+    REQUIRE(l.net.map.set_track_sprite(first.x, first.y, 1, 0xFD));  // 3 units on level 1
+    // quota 3: level 1 takes 1 (-> 4 units), level 2 gets the other 2
+    CHECK(material_exchange(l.net, 50, 50, 1, 3, false) == 0);
+    CHECK(l.net.map.track_sprite(first.x, first.y, 1) == 0xFE);
+    CHECK(l.net.map.track_sprite(first.x, first.y, 2) == 0xFC);
+    // taking: level 1 holds 4, quota 4 comes from it alone
+    CHECK(material_exchange(l.net, 50, 50, 1, 4, true) == 0);
+    CHECK(l.net.map.track_sprite(first.x, first.y, 1) == kNoSprite);
+    CHECK(l.net.map.track_sprite(first.x, first.y, 2) == 0xFC);
+
+    // a level that does not qualify leaves the quota untouched and does not stop the cell
+    Line m;
+    m.net.map.mb[static_cast<std::size_t>(50) * 128 + 50] = 1;
+    const Cell c1 = neighbour(m.net.tables, 50, 50, 1);
+    m.net.map.mb[static_cast<std::size_t>(c1.y) * 128 + static_cast<std::size_t>(c1.x)] = 1;
+    m.net.map.db[1 * 16 + 1] = 0;
+    m.net.map.db[1 * 16 + 2] = 1;
+    m.net.map.recount();
+    CHECK(material_exchange(m.net, 50, 50, 1, 3, false) == 0);
+    CHECK(m.net.map.track_sprite(c1.x, c1.y, 1) == kNoSprite);
+    CHECK(m.net.map.track_sprite(c1.x, c1.y, 2) == 0xFD);
 }

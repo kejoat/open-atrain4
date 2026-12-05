@@ -77,17 +77,22 @@ struct Position {
 void vehicle_step(Network& net, GameState& state, unsigned slot);
 // Reversal (1177:30e4) including the sprite-code update.
 void reverse(Network& net, unsigned slot);
-// Sprite code of car j (4.4 step 4) and the update of all cars of a vehicle.
-[[nodiscard]] std::uint8_t car_sprite_code(const Network& net, unsigned slot, unsigned j);
-void update_sprite_codes(Network& net, unsigned slot);
+// Sprite code of car j (4.4 step 4) and the update of all cars j < n of a vehicle (bytes of cars j >= n are left as
+// they are, the original leaves them undefined). `after_reversal` selects the reversal rule: the car's whole level
+// byte is the level and there is no slope fix-up, so cars on slope cells get code 0.
+[[nodiscard]] std::uint8_t car_sprite_code(const Network& net, unsigned slot, unsigned j, bool after_reversal = false);
+void update_sprite_codes(Network& net, unsigned slot, bool after_reversal = false);
 
 // vehicle_book_income/expense (economy.md 4): booking plus the vehicle's u16 day counter.
 void vehicle_book_income(Network& net, GameState& state, unsigned slot, Category cat, std::int32_t value);
 void vehicle_book_expense(Network& net, GameState& state, unsigned slot, Category cat, std::int32_t value);
 
 // Material stock spiral (5.3): moves up to `amount` units around (x, y) - take (load) or deliver; returns the units
-// not taken / not delivered.
+// not taken / not delivered. `level` is the head's level byte (both levels of a cell are offered the cell's quota).
 [[nodiscard]] int material_exchange(Network& net, int x, int y, int level, int amount, bool take);
+
+// Monday 0:00 (4d31:1318): runs down the countdown of news 3 and clears its shown mark when it reaches 0 (4.7).
+void news_weekly(Network& net);
 
 // 0:00 every day: vehicle day counters and the stations' last-boarding hour are cleared.
 void daily_reset(Network& net);

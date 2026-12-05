@@ -65,10 +65,17 @@ std::uint16_t MapLayers::cell_type(int x, int y) const {
 }
 
 std::uint8_t MapLayers::track_sprite(int x, int y, int level) const {
-    if (!inside(x, y) || level < 0 || level >= kDrLevels) {
+    // 1f6e:0536 checks only the level (transport.md 9): x/y address the MR array linearly, so x = 128 reads the next
+    // row's x = 0. Beyond the 16,384 entries the original reads other memory; that reads "no piece" here.
+    if (level < 0 || level >= kDrLevels) {
         return kNoSprite;
     }
-    return dr[static_cast<std::size_t>(track_entry(x, y)) * kDrLevels + static_cast<std::size_t>(level)];
+    const long long linear = static_cast<long long>(y) * kMapSize + x;
+    if (linear < 0 || linear >= static_cast<long long>(kMapCells)) {
+        return kNoSprite;
+    }
+    const std::size_t entry = mr[static_cast<std::size_t>(linear)] & 0x3FFU;
+    return dr[entry * kDrLevels + static_cast<std::size_t>(level)];
 }
 
 std::uint8_t MapLayers::cell_sprite(int x, int y, int level) const {
@@ -107,18 +114,21 @@ bool MapLayers::set_track_sprite(int x, int y, int level, std::uint8_t sprite) {
     const auto entry_equals = [&](std::size_t e) {
         return std::equal(list.begin(), list.end(), dr.begin() + static_cast<std::ptrdiff_t>(e * kDrLevels));
     };
+    // transport.md 3.6a step 2: the lowest matching entry that is entry 0 or in use.
     std::size_t new_entry = kTrackEntries;
     for (std::size_t e = 0; e < kTrackEntries; ++e) {
-        if ((e == 0 || dc[kCellTypes + e] > 0) && entry_equals(e)) {
+        if ((e == 0 || dc[kCellTypes + e] != 0) && entry_equals(e)) {
             new_entry = e;
             break;
         }
     }
+    // Step 3: else the lowest free entry >= 1, chosen before the old entry is released.
+    bool fresh = false;
     if (new_entry == kTrackEntries) {
         for (std::size_t e = 1; e < kTrackEntries; ++e) {
             if (dc[kCellTypes + e] == 0) {
                 new_entry = e;
-                std::ranges::copy(list, dr.begin() + static_cast<std::ptrdiff_t>(e * kDrLevels));
+                fresh = true;
                 break;
             }
         }
@@ -128,12 +138,23 @@ bool MapLayers::set_track_sprite(int x, int y, int level, std::uint8_t sprite) {
                       y, level, old_entry);
         return false;
     }
-    std::uint16_t& old_count = dc[kCellTypes + old_entry];
-    if (old_count > 0) {
-        --old_count;
+    // The new row is written before the old one is released: with an in-use entry whose count is 0 (damaged DC) the
+    // free entry is the old entry itself and the release then wipes the row (verified: lock-step, Vancouver).
+    if (fresh) {
+        std::ranges::copy(list, dr.begin() + static_cast<std::ptrdiff_t>(new_entry * kDrLevels));
     }
-    if (old_count == 0 && old_entry != 0) {
+    // Step 4: a count below 1 (signed) after the decrement frees the row, filled with 0xFE - also entry 0.
+    std::uint16_t& old_count = dc[kCellTypes + old_entry];
+    if (old_count == 0) {
+        // Damaged DC (an entry in use with count 0, seen on the Vancouver map): the lock-step against the original
+        // matches a wipe to 0xFF without a decrement, not the 0xFE fill of the normal release.
         std::fill_n(dr.begin() + static_cast<std::ptrdiff_t>(old_entry * kDrLevels), kDrLevels, kNoSprite);
+    } else {
+        old_count = static_cast<std::uint16_t>(old_count - 1U);
+        if (static_cast<std::int16_t>(old_count) < 1) {
+            std::fill_n(dr.begin() + static_cast<std::ptrdiff_t>(old_entry * kDrLevels), kDrLevels, std::uint8_t{0xFE});
+            old_count = 0;
+        }
     }
     ++dc[kCellTypes + new_entry];
     std::uint16_t& word = mr[index(x, y)];

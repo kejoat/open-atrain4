@@ -9,6 +9,11 @@ void TransportWorld::on_daily_start(GameState& state) {
     next_->on_daily_start(state);
 }
 
+void TransportWorld::on_weekly(GameState& state) {
+    news_weekly(*net_);
+    next_->on_weekly(state);
+}
+
 void TransportWorld::on_month_start(GameState& state) {
     monthly_reset(*net_);
     next_->on_month_start(state);

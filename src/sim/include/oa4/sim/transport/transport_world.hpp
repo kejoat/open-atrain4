@@ -18,7 +18,7 @@ public:
     std::uint16_t vehicle_price(std::uint8_t model) override { return net_->tables.price(model); }
     std::int32_t subsidiary_value_total() override { return next_->subsidiary_value_total(); }
     void subsidiary_month_results(std::vector<SubsidiaryMonth>& out) override { next_->subsidiary_month_results(out); }
-    void on_weekly(GameState& state) override { next_->on_weekly(state); }
+    void on_weekly(GameState& state) override;
     void on_new_month(GameState& state) override { next_->on_new_month(state); }
     void on_season_changed(GameState& state) override { next_->on_season_changed(state); }
     void on_hour(GameState& state) override { next_->on_hour(state); }
