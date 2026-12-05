@@ -8,6 +8,7 @@ openA4_add_module(formats
         src/iso9660.cpp
         src/indexed_image.cpp
         src/lbm.cpp
+        src/mux.cpp
         src/palette.cpp
         src/png.cpp
         src/sprites.cpp
