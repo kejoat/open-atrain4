@@ -228,7 +228,8 @@ private:
         std::int32_t& w = storeys_word(5 * tower_group() + row);
         if (w == 0) {
             const ct::City* city = ctx.city_model();
-            w = city != nullptr ? city->tables.u16(kStoreysDs + 2 * (0x98 + 5 * tower_group() + row)) : 1;
+            const auto ds = static_cast<std::uint32_t>(kStoreysDs + 2 * (0x98 + 5 * tower_group() + row));
+            w = city != nullptr ? city->tables.u16(ds) : 1;
             w = std::max(w, 1);
         }
         return w;
