@@ -143,6 +143,16 @@ shown as information). The validator reports F as error, B as warning (E3), R as
 - Derived data: landclass (MR bits 10–11) is recomputed by the original block by block every hour; the editor
   recomputes it for the whole map on save of an edited document (E8 (c)); unchanged documents are never rewritten, and original map folders are never overwritten ("Save as" only). City-block statistics are not stored (rebuilt on load).
 
+Implemented in M9.5 (`src/editor/catalogue`, `src/editor_ui/panels/catalogue_panel`): commands `set_cell_stack`
+(whole stack with the `1f6e:00aa` lookup: equal row among row 0 and the used rows, else the lowest free row ≥ 1, the
+row chosen before the old one is released; refuses the void stack and, when full, names the counts),
+`set_crop_stage`, `set_material_pile`, `place_factory` (sprite + category-0 entry), `add_subsidiary` /
+`remove_subsidiary` (alloc/free semantics); game buildings go through `building_place` in free mode (whole
+footprints, subsidiary entries), and its catalogue message (0x23, 0xD1) becomes a `catalogue_full` refusal with the
+counts. Every command checks its preconditions before writing, so a refusal changes nothing. `catalogue_problems()`
+checks the F rules of 4.2 (type < 512, DC = recount for DB and DR, no used row with count 0); the tests run it after
+every command. Not yet: DC repair on save (E7, with the writer M9.11).
+
 ### 4.4 Office towers and `MA.DAT` (maps.md "Office towers", saves.md 9, city-and-market.md 1.5/1.6)
 
 - Tower = DB sprite 0x96–0xA7 at the ground level L (normally 3) plus the MA byte: bit 7 = town building,

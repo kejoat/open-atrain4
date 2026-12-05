@@ -4,6 +4,7 @@
 openA4_add_module(editor
     SOURCES
         src/autosave.cpp
+        src/catalogue.cpp
         src/commands.cpp
         src/document.cpp
         src/history.cpp

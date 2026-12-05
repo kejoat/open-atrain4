@@ -219,6 +219,48 @@ void EditorShell::stroke_height(render::Point cell, int delta) {
     }
 }
 
+void EditorShell::paint(render::Point cell) {
+    if (!doc_ || (tool_ != Tool::ground && tool_ != Tool::building)) {
+        return;
+    }
+    const bool own = !stroke_open_;
+    if (own) {
+        begin_stroke(tool_ == Tool::ground ? "paint ground" : "place building");
+    }
+    const editor::Brush& b = tool_ == Tool::ground ? catalogue_.ground_brush() : catalogue_.building_brush();
+    const std::vector<render::Point> cells =
+        tool_ == Tool::ground ? brush_cells(cell, brush_) : std::vector<render::Point>{cell};
+    for (const render::Point c : cells) {
+        if (std::ranges::find(stroke_cells_, c) != stroke_cells_.end()) {
+            continue;  // one paint per cell and stroke
+        }
+        stroke_cells_.push_back(c);
+        for (const editor::Command& cmd : editor::paint_commands(b, doc_->map(), c.x, c.y, working_level_)) {
+            const editor::Result r = doc_->execute(cmd);
+            if (!r.ok()) {
+                OA4_LOG_WARN("editor.ui", "paint ({}, {}) refused: {}", c.x, c.y, r.message);
+                set_status(Str::status_refused, r.message);
+                break;
+            }
+        }
+    }
+    if (own) {
+        end_stroke();
+    }
+}
+
+void EditorShell::demolish(render::Point cell) {
+    if (!doc_) {
+        return;
+    }
+    const std::int32_t level = working_level_.value_or(doc_->map().ground_level(cell.x, cell.y));
+    const editor::Result r =
+        doc_->execute(editor::SimCommand{sim::cmd::Demolish{.x = cell.x, .y = cell.y, .level = level}});
+    if (!r.ok()) {
+        set_status(Str::status_refused, r.message);
+    }
+}
+
 void EditorShell::end_stroke() {
     if (!doc_ || !stroke_open_) {
         return;
@@ -757,39 +799,13 @@ void EditorShell::ui_inspector() {
 
 void EditorShell::ui_catalogue() {
     if (ImGui::Begin(title(t(Str::panel_catalogue), kCatalogueId).c_str()) && doc_) {
-        const auto& dc = doc_->map().dc;
-        const std::size_t types = sim::transport::kCellTypes;
-        const auto used = [&](std::size_t from, std::size_t count) {
-            return static_cast<int>(std::count_if(dc.begin() + static_cast<std::ptrdiff_t>(from),
-                                                  dc.begin() + static_cast<std::ptrdiff_t>(from + count),
-                                                  [](std::uint16_t n) { return n != 0; }));
-        };
-        const int db = used(0, types);
-        const int dr = used(types, dc.size() - types);
-        const auto meter = [](const char* label, int n, std::size_t cap) {
-            ImGui::TextUnformatted(label);
-            ImGui::ProgressBar(static_cast<float>(n) / static_cast<float>(cap), ImVec2(-1.0F, 0.0F),
-                               std::format("{} / {}", n, cap).c_str());
-        };
-        meter(t(Str::catalogue_db), db, types);
-        meter(t(Str::catalogue_dr), dr, dc.size() - types);
-        ImGui::Separator();
-        ImGui::TextDisabled("%s", t(Str::catalogue_rows));
-        if (ImGui::BeginTable("db", 2, ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg, ImVec2(0.0F, 0.0F))) {
-            ImGui::TableSetupColumn("DB");
-            ImGui::TableSetupColumn("DC");
-            ImGui::TableHeadersRow();
-            for (std::size_t i = 0; i < types; ++i) {
-                if (dc[i] == 0) {
-                    continue;
-                }
-                ImGui::TableNextRow();
-                ImGui::TableNextColumn();
-                ImGui::TextUnformatted(hex(static_cast<unsigned>(i), 3).c_str());
-                ImGui::TableNextColumn();
-                ImGui::Text("%u", static_cast<unsigned>(dc[i]));
+        if (auto found = catalogue_.draw(*doc_, res_.maps, lang_)) {
+            std::vector<Marker> marks;
+            for (const render::Point c : *found) {
+                marks.push_back({.cell = c, .text = std::format("({}, {})", c.x, c.y)});
             }
-            ImGui::EndTable();
+            status_ = std::format("{}: {}", lang_ == Lang::de ? "Zellen gefunden" : "cells found", marks.size());
+            set_markers(std::move(marks));
         }
     }
     ImGui::End();
@@ -1006,6 +1022,25 @@ void EditorShell::ui_map_input(const render::Presentation& where) {
     if (tool_ == Tool::select) {
         if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
             selection_ = cursor_;
+        }
+        return;
+    }
+    if ((tool_ == Tool::ground || tool_ == Tool::building) && cursor_) {
+        if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+            begin_stroke(tool_ == Tool::ground ? "paint ground" : "place building");
+        }
+        if (stroke_open_ && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            paint(*cursor_);
+        }
+        if (stroke_open_ && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+            end_stroke();
+        }
+        if (ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
+            if (tool_ == Tool::ground) {
+                catalogue_.pick(*doc_, cursor_->x, cursor_->y);
+            } else {
+                demolish(*cursor_);
+            }
         }
         return;
     }

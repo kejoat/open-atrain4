@@ -8,6 +8,7 @@
 #include "oa4/core/log.hpp"
 #include "oa4/core/sha256.hpp"
 #include "oa4/core/version.hpp"
+#include "oa4/editor/catalogue.hpp"
 #include "oa4/sim/city/growth.hpp"
 #include "oa4/sim/transport/movement.hpp"
 #include "oa4/world/game_tables.hpp"
@@ -96,6 +97,8 @@ std::string_view refusal_name(Refusal r) noexcept {
             return "not_in_editor";
         case Refusal::catalogue_full:
             return "catalogue_full";
+        case Refusal::table_full:
+            return "table_full";
         case Refusal::sim_refused:
             return "sim_refused";
     }
@@ -370,6 +373,10 @@ Result Document::run(const Command& c) {
                     r.message =
                         std::format("{}: refused ({}, message {:#x}/{:#x}, code {})", sim::cmd::to_string(s.command),
                                     sim::cmd::reason_name(r.sim.reason), r.sim.message_a, r.sim.message_b, r.sim.code);
+                    if (r.sim.message_a == 0x23 && r.sim.message_b == 0xD1) {  // the game's "catalogue full" message
+                        r.refusal = Refusal::catalogue_full;
+                        r.message = catalogue_full_message(m, sim::cmd::to_string(s.command));
+                    }
                 }
                 return r;
             },
@@ -421,6 +428,12 @@ Result Document::run(const Command& c) {
                 m.ma[tr::MapLayers::index(e.x, e.y)] = static_cast<std::uint8_t>(e.value);
                 return {};
             },
+            [&](const SetCellStack& e) { return detail::run_catalogue(e, *city_); },
+            [&](const SetCropStage& e) { return detail::run_catalogue(e, *city_); },
+            [&](const SetMaterialPile& e) { return detail::run_catalogue(e, *city_); },
+            [&](const PlaceFactory& e) { return detail::run_catalogue(e, *city_); },
+            [&](const AddSubsidiary& e) { return detail::run_catalogue(e, *city_); },
+            [&](const RemoveSubsidiary& e) { return detail::run_catalogue(e, *city_); },
             [&](const SetMapName& e) -> Result {
                 const bool printable = std::ranges::all_of(e.name, [](char ch) { return ch >= 0x20 && ch <= 0x7E; });
                 if (e.name.size() > save::av::name_size || !printable) {
