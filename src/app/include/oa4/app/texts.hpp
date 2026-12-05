@@ -39,6 +39,8 @@ enum class Text : std::uint8_t {
     wheel_zoom,
     wheel_scroll,
     drag_scrolling,
+    music_volume,
+    effects_volume,
     slow,
     fast,
     sales,

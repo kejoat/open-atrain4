@@ -6,7 +6,9 @@
 // day and night).
 #include <algorithm>
 #include <array>
+#include <cstdlib>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "factories.hpp"
@@ -31,9 +33,13 @@ constexpr std::int32_t kExtrasPitch = 37;
 constexpr std::int32_t kColumnW = 192;
 constexpr std::int32_t kExtrasBottom = 11;
 constexpr int kExtraSections = 6;
-// TODO: a row of the music and effects volume (Settings::music_volume / effects_volume, ui.md 18.3; settings_changed()
-// already hands them to the sound board) goes below the last row: two more sections of this kind (volume - / value /
-// +), the window grows by kExtrasPitch.
+// The last row holds the volumes (Settings::music_volume / effects_volume, 0..100, 0 = off; settings_changed() hands
+// them to the sound board and saves): a caption, then a - button, the value and a + button. Keys: - / + (music) and
+// , / . (effects); the mouse wheel over a volume's section turns it.
+constexpr int kVolumeSections = 2;
+constexpr int kVolumeStep = 10;
+constexpr std::int32_t kStepButtonW = 56;
+constexpr std::int32_t kValueH = 18;
 
 // Hit indexes of the original's buttons (record order of window 93).
 constexpr std::uint16_t kClock12 = 1000;
@@ -49,6 +55,7 @@ constexpr std::uint16_t kMessagesOn = 1012;
 constexpr std::uint16_t kDayNightOff = 1013;
 constexpr std::uint16_t kDayNightOn = 1014;
 constexpr std::uint16_t kExtraFirst = 1015;
+constexpr std::uint16_t kVolumeFirst = kExtraFirst + 2 * kExtraSections;  // music -, music +, effects -, effects +
 
 formats::FmtRecord rec(char type, std::vector<std::int32_t> numbers, std::string text = {}) {
     formats::FmtRecord r;
@@ -167,15 +174,32 @@ public:
                     }
                 } else if (code >= kExtraFirst && code < kExtraFirst + 2 * kExtraSections) {
                     set_extra(s, (code - kExtraFirst) / 2, (code - kExtraFirst) % 2 == 0);
+                } else if (const int delta = volume_delta(code); delta != 0) {
+                    step_volume(s, delta > 0 ? kVolumeStep : -kVolumeStep, std::abs(delta) == 1);
                 } else {
                     return Step::keep;
                 }
                 break;
         }
         OA4_LOG_INFO("app", "option button {} pressed", code);
-        sys_->settings_changed();
-        build(ctx);
-        draw(ctx, false);
+        changed(ctx);
+        return Step::keep;
+    }
+
+    // The wheel over a volume's section (caption, - / value / +) turns that volume; elsewhere it does nothing.
+    Step on_wheel(WindowContext& ctx, int notches, render::Point at) override {
+        const std::int32_t y = at.y - at_.y - volume_y();
+        const std::int32_t x = at.x - at_.x - 8;
+        if (notches == 0 || y < 0 || y >= 15 + kValueH || x < 0 || x >= 2 * kColumnW + 8) {
+            return Step::keep;
+        }
+        const bool music = x < kColumnW + 4;
+        Settings& s = sys_->settings();
+        const int before = music ? s.music_volume : s.effects_volume;
+        step_volume(s, notches * kVolumeStep, music);
+        if ((music ? s.music_volume : s.effects_volume) != before) {
+            changed(ctx);
+        }
         return Step::keep;
     }
 
@@ -188,6 +212,42 @@ public:
     }
 
 private:
+    void changed(WindowContext& ctx) {
+        sys_->settings_changed();
+        build(ctx);
+        draw(ctx, false);
+    }
+
+    static std::int32_t volume_y() { return kExtrasY + kExtrasPitch * ((kExtraSections + kVolumeSections) / 2 - 1); }
+
+    // +-1 = music, +-2 = effects (sign = direction) for the - / + buttons and the keys; 0 = not a volume event.
+    static int volume_delta(std::uint16_t code) {
+        if (code >= kVolumeFirst && code < kVolumeFirst + 2 * kVolumeSections) {
+            const int index = code - kVolumeFirst;
+            return (index / 2 + 1) * (index % 2 == 0 ? -1 : 1);
+        }
+        switch (code) {
+            case '-':
+                return -1;
+            case '+':
+            case '=':
+                return 1;
+            case ',':
+            case '<':
+                return -2;
+            case '.':
+            case '>':
+                return 2;
+            default:
+                return 0;
+        }
+    }
+
+    static void step_volume(Settings& s, int delta, bool music) {
+        int& v = music ? s.music_volume : s.effects_volume;
+        v = std::clamp(v + delta, 0, 100);
+    }
+
     [[nodiscard]] const formats::FmtWindow& window_() const { return layout_->windows().front(); }
 
     static void set_extra(Settings& s, int section, bool left) {
@@ -252,7 +312,26 @@ private:
             records.push_back(rec('B', {x, y + 15, kColumnW / 2 - 1, 18}, left));
             records.push_back(rec('B', {x + kColumnW / 2, y + 15, kColumnW / 2, 18}, right));
         }
-        const std::int32_t height = kExtrasY + kExtrasPitch * ((kExtraSections + 1) / 2 - 1) + 15 + 18 + kExtrasBottom;
+        // Volumes: caption, then - / value / + in one row (the value is a bar, not a button).
+        const std::array<std::pair<Text, int>, kVolumeSections> volumes{
+            {{Text::music_volume, s.music_volume}, {Text::effects_volume, s.effects_volume}}};
+        for (int k = 0; k < kVolumeSections; ++k) {
+            const auto& [label, value] = volumes[static_cast<std::size_t>(k)];
+            const std::int32_t x = 8 + k * (kColumnW + 8);
+            const std::int32_t y = volume_y();
+            const std::string caption = text(label, lang);
+            const std::string shown = value == 0 ? text(Text::off, lang) : std::to_string(value);
+            const std::int32_t mid_x = x + kStepButtonW + 1;
+            const std::int32_t mid_w = kColumnW - 2 * kStepButtonW - 2;
+            records.push_back(rec('D', {x, y, kColumnW, 13}));
+            records.push_back(rec('6', {x + std::max(4, (kColumnW - caption_width(caption)) / 2), y + 3}, caption));
+            records.push_back(rec('B', {x, y + 15, kStepButtonW, kValueH}, "-"));
+            records.push_back(rec('D', {mid_x, y + 15, mid_w, kValueH}));
+            records.push_back(rec('6', {mid_x + std::max(2, (mid_w - caption_width(shown)) / 2), y + 18}, shown));
+            records.push_back(rec('B', {x + kColumnW - kStepButtonW, y + 15, kStepButtonW, kValueH}, "+"));
+        }
+        const std::int32_t height =
+            kExtrasY + kExtrasPitch * ((kExtraSections + kVolumeSections) / 2 - 1) + 15 + 18 + kExtrasBottom;
         layout_ = std::make_unique<formats::A4Fmt>(
             std::vector<formats::FmtWindow>{formats::FmtWindow{.id = kOptionsWindow,
                                                                .width = static_cast<std::uint32_t>(kWidth),

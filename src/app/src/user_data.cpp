@@ -267,6 +267,8 @@ bool save_settings(const fs::path& file, const Settings& s, std::string* error) 
     j.set("hour12", save::Json::boolean(s.hour12));
     j.set("day_night", save::Json::boolean(s.day_night));
     j.set("speed", save::Json::number(s.speed));
+    j.set("music_volume", save::Json::number(s.music_volume));
+    j.set("effects_volume", save::Json::number(s.effects_volume));
     j.set("fullscreen", save::Json::boolean(s.fullscreen));
     j.set("zoom", save::Json::number(s.zoom));
     save::Json ed = save::Json::object();
