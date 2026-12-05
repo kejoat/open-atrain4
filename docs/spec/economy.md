@@ -153,13 +153,32 @@ The README memory table (AKTIVA `0x1174`, VERBINDLICH `0x13B0`, KAPITAL `0x13F0`
   *(code; total verified: snapshot, Berlin 33 stations = 152 units/day = the day's expense at 0:00)*.
 - **Monthly subsidiary result** (day 1, 0:00): for each of the 21 subsidiary categories and each object of the
   category (counts `DS:0x15FE + 2·cat`, first index via `1177:27b0`, coordinates `6a1a:0x5D98/0x5F9C`): a yearly
-  turnover figure T is computed (`1bba:135e` for categories 11 and 20, else `1bba:0a3a`; M7); if T ≥ 0:
+  turnover figure T is computed (`1bba:135e` for categories 11 and 20, else `1bba:0a3a`; 4.1); if T ≥ 0:
   m = T / 12, the object's counter `6a1a:0x9364` += m + 1, margin r = m × pct(cat) / 100 with pct from the byte table
   `DS:0x3E03 + 2·cat`; book_income(2, 100·m) and book_expense(2, 100·(m − r)), i.e. net +100·r *(code)*.
 - Other bookings (call sites of `book_income`/`book_expense`, meaning partly *guess*): `1b60:0046`, `3465:000e`,
   `3c1f:0f8a`, `41ce:06ee`, `454e:0b3c`, `4fa9:03ba`/`42b4`, `4fa9:0696`, `5051:003c`, `5051:0918` (stock orders at
   15:00/16:00), `2282:04d6` (construction), `5388:167a` (subsidiary trade). Land purchases/sales change
   `0x1180` directly (`2282:2f5e`), stock trades recompute `0x1190` (`518d:088c`).
+
+### 4.1 Turnover of the marina (11) and the large Bürohaus (20) `1bba:135e` *(verified: oracle `test_135e.py`, 3,000 random cases, categories 11/20 and 18/19, all MA states)*
+
+Block nibbles c0…c5 of the cell, w = `DS:0x1630[c]` (w[11] = 66, w[20] = 85), S = city size, I = economy index:
+
+```
+V = ((w·(c5 + 10)) / 4 + c5) · (S + 5)              # as 1bba:0a3a
+V = V / 6 · (I / 2) / 50
+c = 11:  V = V · c1 / 8;                                F = 100
+else:    V = (MA built == target) ? V · c2 / (2·(24 − c)) : 0      # c = 20: / 8
+         V = V · ((MA & 7) + 3) / 8;                    F = 492
+T = V · F / 100 / 4
+```
+
+Differences to `1bba:0a3a`: **no month dependence** (the marina earns the same all year), **no news-flag
+adjustments** (the flags 253D/253E/2545 that cut tower turnover do not apply), no size factor f; the large towers use /8
+instead of /3 in the storey term and 492 % instead of f (100…129 %): the factor after V is 2.5–2.8 x category 18 and
+1.8–2.0 x category 19, and V itself uses w[20] = 85 against w[18] = 13, w[19] = 21. Monthly booking as for all
+categories (m = T/12, net income 100·m·pct/100, pct `DS:0x3E03 + 2c`: c11 = 34 %, c20 = 42 %).
 
 ## 5. Daily balance sheet `balance_sheet_update` `1177:2a52`
 
@@ -196,8 +215,11 @@ buildings 7,320,000, vehicles 2,664,000, cash at 0:00 12,499,848 → AKTIVA 23,3
   the word at `+0x3A` is set, else ×2 if bit 6 is set; plus per active bus stop 2,575 units if the low 4 bits of
   `+3` are non-zero, else 575.
 - **vehicles** `0x1188` = Σ over vehicle slots 0…49 (`5c31:0x8A19 + 0x40·n` = model id, 0 = empty — note: 50 of the
-  52 slots) of `vehicle_book_value(model, b)` `1177:386e`, b = byte `+0x2F` of the record (meaning open):
-  v = price(model) × (b − 2) / f, f = 3 for model < 33 else 6; v = (v + price) × 333 / 4; if `DS:0x1084` ≠ 0,
+  52 slots) of `vehicle_book_value(model, n)` `1177:386e`, n = the number of cars, **record byte `+0x17`**
+  (`408a:0b64` reads `ES:[0x8A2F + 0x40·slot]`; the record base is `5c31:0x8A18`, so +0x17, not +0x2F; transport.md 4.1)
+  *(static-read; the price cross-checked with the catalogue)*: v = price(model) × (n − 2) / f, f = 3 for model < 33
+  else 6; v = (v + price) × 333 / 4, which is **exactly the current purchase price** of that model with n cars
+  (KIHA-40, p = 1680, 2 cars: 139,860 units = 1,398,600 DM). **Vehicles never depreciate.** If `DS:0x1084` ≠ 0,
   v = v × 6 / 10 (quirk: `DS:0x1084` is the train dialog's **sell mode** flag, so the asset value is 60 % while that dialog is in sell mode, see [`transport.md`](transport.md) 6.1). price(model) = u16 table at `DS:0x00EA + 2·model` *(verified: oracle 2000/2000)*.
 - **subsidiaries** `0x118C` = Σ over all subsidiary objects of 25 × V, V = `2142:11f4(cat, 5, N, P)` with N = the
   object's counter of this fiscal year `6a1a:0x9364` (negative → 1) and P = last year's counter `6a1a:0x9764`
@@ -306,6 +328,18 @@ month to day 24. Matches the manual's 0.1 %/month *(manual)*.
 For each company i with held[i] > 0 (field2 = last Saturday's price `+2`): rate r = clamp(((price − field2) mod 65536) / 20 + 18, 8, 28) (unsigned 16-bit
 difference: a price below field2 wraps to a huge value and gives the maximum 28); dividend = held × 50 × r / 100
 units. The sum is added to cash and `0x15E8`. Shares of the own company count like any other.
+
+### 9.7 Majority holdings (> 50 % of a company) *(static-read: every code reference to the flag words checked)*
+
+The majority flags `6a1a:61BE` bits 1…15 / `6a1a:61BC` bits 0…15 are read only by the buy routine `518d:0f24` (sets the
+bit, news 8 the first time, [`city-and-market.md`](city-and-market.md) 4.6) and the ending routine `4c42:0574`. So a
+majority has **no economic effect**: no dividend bonus (dividends are per share, 9.6), no control over the company's
+price, subsidiaries or land, no influence on economy, phase or takeover defence. Effects: (1) news 8 once per company
+1…31 (for 32…35 the bit is lost and news 8 repeats); (2) at the game end (win, bankruptcy, takeover, year 1000) the
+**number of flagged companies** is passed to `4c42:000c`, which composes a numeric **end code** from the count (0, 1,
+else 1 + count/4 up to 9), a year value (`DS:0x0FAC`), a money band of a profit figure, the lost flag and `DS:0x0FA6`
+*(hypothesis: a verification code on the ending screen; open, section 15)*. The flags are cleared at a new game and
+saved in AV (`0x0014` = 61BE, `0x0018` = 61BC).
 
 ## 10. Economy index and phase *(code; meaning partly guess)*
 
@@ -427,8 +461,8 @@ listed in [`../modding/rules.md`](../modding/rules.md).
 
 ## 15. Open questions
 
-- Meaning of vehicle byte `+0x2F` (age? condition?) and of the flag `DS:0x1084` (= train dialog sell mode, ×0.6 vehicle value); vehicle price
-  table units.
+- `4c42:000c` end code: meaning of `DS:0x0FA6` and of the profit argument; whether the code is printed or only spoken
+  (`4c42:043a` speaks numbers); see 9.7.
 - What `0x15E0`/`0x15E4` were meant for (shown in the report? never filled).
 - Whether land and share sales produce any income booking (sales gains in the manual) — only subsidiary sales write
   `0x15DC`.

@@ -1014,6 +1014,11 @@ A train heading into a portal drains into it (4.3 step 2). When the last car is 
 - `0x1A/0x1B` = head cell; countdown = 128 / (`DS:0x1674` + 1) + 127 (byte; Berlin: `0x1674` = 4 → 152 turns
   ≈ 25 h 20 min); set flag bit 3 (no boarding while waiting; the next move clears it).
 
+**Passengers carried into a portal are lost unpaid** *(static-read `4390:07f7…0931`, consistent with the Super Project
+run, 6.3)*: on the arrival the load is **overwritten** by the new outside passengers without any booking, for every
+passenger train at any map edge. The new passengers pay at the next station by the distance from the portal cell
+(5.2). Freight trains instead swap empty/loaded (n − 1 units).
+
 `DS:0x1674` is the **city size class** 0…4 = min(Σ c5 / 300, 4) over the 256 city blocks, recomputed after every
 full round of the hourly block update and at load ([`city-and-market.md`](city-and-market.md) 1.9) *(code)*. A
 bigger city sends more passengers through the portals and shortens the wait (0: 255 turns, 4: 152 turns).
@@ -1384,13 +1389,44 @@ other days:      s = (H1·C)/5 + (H1 + H2)·B + (H2·A)/5
 demand = i16( (econ/10 + 13) × i16(s / 4) ) / 20          (16-bit, signed)
 ```
 
-(*hypothesis*: A = homes, B = shops/leisure, C = offices/industry.)
+With the district nibbles of [`city-and-market.md`](city-and-market.md) 1.9: A = c0 (housing), B = c1 (tourism/shops),
+C = c2 + c3 (offices + industry) *(static-read)*. Hourly profiles *(static-read, values)*:
+
+| hour | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| H1 `395E` | 12 | 4 | 1 | 2 | 8 | 27 | 44 | **114** | 88 | 48 | 27 | 25 | 22 | 26 | 21 | 17 | 19 | 22 | 27 | 32 | 26 | 21 | 17 | 14 |
+| H2 `3976` | 14 | 4 | 2 | 1 | 5 | 9 | 15 | 40 | 23 | 22 | 18 | 27 | 23 | 35 | 29 | 24 | 41 | 49 | 99 | **102** | 74 | 55 | 36 | 23 |
+
+- **Night (01:00–04:59):** both profiles are 1…8, about 1/30 of the peak: practically no boarding (00:00 and 23:00
+  are still 12–23).
+- The morning peak 07–08 h is driven by H1 x workplaces (C); the evening peak 18–20 h by H2 x housing (A); shops and
+  tourism (B) count 1/5 on working days but fully on Saturdays, Sundays, holidays and New Year.
+- Boarding multiplies by f/12 (f = hours since the station's last boarding, 2…12, 12 for the first train of the day)
+  and caps at capacity x cars x 2 and 2,500 (4.6).
 
 ### 5.2 Fares and travel time
 
 There is **no time component** in the fare: revenue depends only on fare[model], the load and the cell distance
 between consecutive stopping places (capped at 96 cells → d = 24). Waiting time enters only through the boarding
 factor f (hours since the last boarding at that station, 2…12) *(code)*.
+
+**Distance table `DS:0x4B04`** *(static-read; the formula of 4.6 is verified: oracle)*: d = min(24, (|x_last − x_s| +
+|y_last − y_s|) / 4), T = `4B04[d]`, f = T / 5, q = max(1, f / 4) (the bytes after index 24 are unreachable):
+
+| d | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| T | 1 | 20 | 30 | 40 | 50 | 60 | 70 | 80 | 90 | 100 | 110 | 120 | 130 | 150 | 170 | 190 | 200 | 210 | 215 | 220 | 225 | 230 | 240 | 245 | 255 |
+| f | 0 | 4 | 6 | 8 | 10 | 12 | 14 | 16 | 18 | 20 | 22 | 24 | 26 | 30 | 34 | 38 | 40 | 42 | 43 | 44 | 45 | 46 | 48 | 49 | 51 |
+| q | 1 | 1 | 1 | 2 | 2 | 3 | 3 | 4 | 4 | 5 | 5 | 6 | 6 | 7 | 8 | 9 | 10 | 10 | 10 | 11 | 11 | 11 | 12 | 12 | 12 |
+
+- **Passengers** pay in steps of the cell distance |Δx| + |Δy|: x1 up to 11, x2 from 12, x3 from 20, then x4 28, x5 36,
+  x6 44, x7 52, x8 56, x9 60, x10 64, x11 76, x12 (maximum) from 88; nothing changes beyond 96. The steepest gain is
+  between d 12 and 16 (distance 48…64: q 6 to 10).
+- **Freight** uses **f**, not q (4.6): income is roughly proportional to the table value; d = 0 (f = 0), i.e. a delivery
+  less than 4 cells from the pick-up place, earns nothing.
+- The base (x_last, y_last) is the last stopping place, and a **map-edge portal counts as a stop** (4.5): passengers
+  who entered at a portal pay by the distance between the portal cell and the first station; a station far from the
+  portal earns most (cap 96 cells).
 
 ### 5.3 Freight: material stock around stations (`1b60:02ae` → `02ec` → `03aa` → `0438`) *(code)*
 
@@ -1510,6 +1546,21 @@ Two projects p = 0 (Starlight, state `DS:0x1C02`, data `DS:0x1C04…0x1C18`) and
   on the project level + 1; slot 50 (Starlight) / 51 (Mag-Lev) is set to flags 1, model 53 / 54, 5 cars
   all on the last cell, d[0…5] = the project direction. From then on the train runs like any vehicle (class 3:
   portals, stations, revenue); it cannot be sold or removed (6.2).
+- **Stations on a finished line** *(verified: oracle `test_sp_station.py`, Seattle)*: the project track at level L + 1
+  is ordinary straight rail 0x41/0x43 (tunnel mouths 0x45/0x47 do not qualify). The station tool accepts it, and the
+  station stamping writes through `set_piece` (`1f6e:037e`), not the piece writer, so the Super Project guard of
+  `454e:175a` (blocks the rail tools there) does not apply. It must be an **elevated type (T >= 4)** when L + 1 is above the
+  ground, and the building row beside the line must be free. Run: line at level 4, type 5 station at (95, 64): built,
+  240,075 units booked, five line cells became 0x80 station track. The Super Project train then **stops there and
+  earns fares** like any train (30,000 turns: a stop and a booking at every pass in both directions; 960 units per
+  arrival after the long run from the far portal, 80 after the 3-cell run from the near portal). Without a station
+  on the line it never earns anything (both ends are portals, 4.5).
+- **Stop length quirk** *(static-read, consistent with the run)*: the departure nibble of slots 50/51 is read at
+  `AS + 0x2A + slot/2` = `AS + 0x43`, beyond the 60-byte record: the low byte of the **next station record's**
+  "passengers this month" counter (low nibble slot 50, high nibble slot 51); the PM bit comes from the station's own
+  byte `+0x2C` (bit 2 / 3; the default 0xEE gives PM). If the station is the last record (next one empty) the nibble
+  is 0 and the train departs at 12:00, i.e. waits until noon (up to 24 h) at every stop. 12/13 give the undefined stop
+  length of 4.6, 14 one hour, 15 no stop.
 
 ## 7. Feeding the economy *(code)*
 
@@ -1629,6 +1680,8 @@ All `vehicle_book_*` calls also add to the vehicle's u16 daily counters and satu
   bridge cells (3.8.2b), the shaft entrance on the ground level, −2 winning in the stage checks and the pseudo tool
   from the template sprite (3.8.4a).
 - Slope edge cases (levels < 3 / tunnels) in the follower: decoded (4.3) but not exercised by the lock-step maps.
+- Super Project train stop length (nibble read beyond the record, 6.3): derived from the code and an oracle run, not yet
+  compared against a DOSBox run.
 - Lock-step gaps (4.9): PB choices at road junctions, bus stops (incl. nibbles 12/13 in `1f6e:12da`), news 3,
   Super Project trains, stock on two levels, a damaged DC count (3.6a) – need a save that contains them.
 
