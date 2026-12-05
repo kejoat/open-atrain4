@@ -146,14 +146,14 @@ void print_summary(const editor::Document& doc) {
     std::size_t vehicles = 0;
     std::size_t placed = 0;
     for (std::size_t i = 0; i < net.stations.count(); ++i) {
-        stations += net.stations.active(i) ? 1 : 0;
+        stations += net.stations.active(i) ? 1U : 0U;
     }
     for (std::size_t i = 0; i < net.bus_stops.count(); ++i) {
-        stops += net.bus_stops.active(i) ? 1 : 0;
+        stops += net.bus_stops.active(i) ? 1U : 0U;
     }
     for (const tr::Vehicle& v : net.vehicles) {
-        vehicles += v.model != 0 ? 1 : 0;
-        placed += v.on_map() ? 1 : 0;
+        vehicles += v.model != 0 ? 1U : 0U;
+        placed += v.on_map() ? 1U : 0U;
     }
     out(std::format("map '{}': {} station(s), {} bus stop(s), {} vehicle(s) bought, {} on the map; state {}\n",
                     doc.name(), stations, stops, vehicles, placed, doc.state_hash()));
