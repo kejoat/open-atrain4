@@ -468,7 +468,7 @@ void start_new_game(GameState& s, World& world, Events& events, const NewGameMap
     OA4_LOG_SCOPE("start_new_game", "stammkapital={} profit={} loans={} scenario={} weekday={}", map.stammkapital,
                   map.profit, map.loans, map.scenario, s.weekday);
     const std::int32_t divisor = rules.params.newgame_map_divisor;
-    s.cash = rules.params.newgame_cash;
+    s.cash = map.start_cash.value_or(rules.params.newgame_cash);
     s.stammkapital = map.stammkapital / divisor;
     s.profit = map.profit / divisor;
     s.loans = map.loans / divisor;
@@ -478,9 +478,10 @@ void start_new_game(GameState& s, World& world, Events& events, const NewGameMap
     s.sales_gain = 0;
     // Step 4 draws with the clock the loader left (the map's time, moved to the next full hour).
     world.on_new_game_list(s);
-    s.year = 1;
-    s.month = 4;
-    s.day = 1;
+    const std::array<unsigned, 3> start = map.start_date.value_or(std::array<unsigned, 3>{1, 4, 1});
+    s.year = static_cast<std::uint16_t>(start[0]);
+    s.month = static_cast<std::uint16_t>(start[1]);
+    s.day = static_cast<std::uint16_t>(start[2]);
     s.hour = 0;
     s.sub_tick = 0;
     s.season = 0;  // the weekday is not reset: it stays the map's value (12 step 5)

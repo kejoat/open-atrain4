@@ -20,6 +20,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "oa4/editor/commands.hpp"
 #include "oa4/editor/history.hpp"
@@ -67,6 +68,14 @@ struct Provenance {
     std::string base_name{};    // the source's map name
     // E5: such documents may be edited and saved locally, never packaged or shared.
     [[nodiscard]] bool derived_from_original() const noexcept { return origin != Origin::blank; }
+};
+
+// E7: one DC counter that did not equal the recount and was repaired on save. `index` is the DC.DAT word (rows 0..511
+// DB types, 512.. DR track entries).
+struct DcRepair {
+    std::size_t index = 0;
+    std::uint16_t stored = 0;
+    std::uint16_t recount = 0;
 };
 
 enum class Refusal : std::uint8_t {
@@ -155,6 +164,10 @@ public:
     // unchanged document over its own source folder writes nothing (E8). An edited document gets the land class (MR
     // bits 10-11) of the whole map recomputed first (E8 c); the document adopts the result.
     save::IoReport save(const std::filesystem::path& folder);
+    // E7: the counters the last save() repaired (empty when none or no save yet).
+    [[nodiscard]] const std::vector<DcRepair>& dc_repairs() const noexcept { return dc_repairs_; }
+    // The document as a SaveSet (the 16 files of the current state), e.g. for the new-game step (scenario.hpp).
+    [[nodiscard]] save::SaveSet to_save_set() const;
     // Same files without changing the document (autosave, export copies); the land class is recomputed in the written
     // copy only (E8).
     save::IoReport write_copy(const std::filesystem::path& folder);
@@ -175,6 +188,8 @@ private:
     Result run(const Command& c);
     // Recomputes the land class of all 256 blocks (E8). Returns true when MR changed; refresh_image() is the caller's.
     bool recompute_landclass();
+    // E7: sets every DC counter that differs from the recount of MB/MR/DR to the recount; returns what changed.
+    [[nodiscard]] static std::vector<DcRepair> repair_catalogue_counts(sim::transport::MapLayers& m);
 
     std::unique_ptr<sim::transport::Network> net_;
     std::unique_ptr<sim::city::City> city_;
@@ -184,6 +199,7 @@ private:
     Provenance provenance_{};
     save::Json map_info_ = save::Json::object();
     bool info_dirty_ = false;
+    std::vector<DcRepair> dc_repairs_{};
 
     FileImage image_{};             // the files of the current state
     std::string hash_;              // state_hash()

@@ -32,7 +32,7 @@ The table is generated; change the catalogue in `src/editor/src/validator.cpp` a
 | `F-TERRAIN-SPREAD` | format | error | map-editor.md 4.1; maps.md Terrain | the four corners of a cell differ by at most 4 quarter levels, otherwise the original draws no terrain |
 | `F-CELLTYPE-RANGE` | format | error | map-editor.md 4.2; saves.md 8 | cell type below 512 (MR bit 13 clear): DB has 512 rows, more would read into DC |
 | `F-CATALOGUE-UNCOUNTED` | format | error | map-editor.md 4.2 | a cell uses a DB or DR row whose DC count is 0 (the next setter call may overwrite the row) |
-| `F-DC-MISMATCH` | format | error | map-editor.md 4.2, E7; saves.md 8 | DC differs from the recount of MB/MR (detection only; Goteborg, Como and Vancouver have known differences) *(known oddity of shipped maps: info there)* |
+| `F-DC-MISMATCH` | format | error | map-editor.md 4.2, E7; saves.md 8 | DC differs from the recount of MB/MR (Goteborg, Como and Vancouver have known differences); stays while the document is unchanged, an edited document gets it repaired on save (E7) *(known oddity of shipped maps: info there)* |
 | `F-TRACK-KIND` | format | error | map-editor.md 4.5; transport.md 3.3 | a track piece of the map has a kind outside the known set (-99, -98, -8..13; -2..-8 are support pieces, not errors); needs the EXE tables *(needs `--exe`)* |
 | `F-TOWER-RANGE` | format | error | map-editor.md 4.4; maps.md Office towers | tower storeys and roof stay within levels 0 to 15 (L + n + 1 <= 15) |
 | `F-TOWER-STACK` | format | error | map-editor.md 4.4; maps.md Office towers | no other DB sprite above a tower in the same stack (drawn 16 pixels too low) |

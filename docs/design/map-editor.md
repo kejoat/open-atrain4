@@ -159,7 +159,8 @@ shown as information). The validator reports F as error, B as warning (E3), R as
   the track setter's quirks (a freed row is filled with 0xFE, entry 0 can be freed: quirk 17). Capacity 1,023 rows.
 - F: every piece's kind (`DS:0x1D32`) must make sense for its neighbours: the validator follows every piece in every
   direction with `route_next` (transport.md 3.3) and reports one-sided connections (a vehicle would block there) as
-  warnings, unknown kinds (−2…−8) as errors.
+  warnings. Kinds −2…−8 are valid (bridge and tunnel support pieces, transport.md 3.1); only kinds outside
+  −99, −98, −8…13 are errors (rule F-TRACK-KIND).
 - B (the game's build rules, from transport.md 3.8.2/3.8.3 and manual-rules.md 4.1): rail not on road/road slope/
   road tunnel/monorail and vice versa; tunnel pieces only where a corner is ≥ 4·L (inside the terrain); bridges and
   monorail only at L ≥ 4 and where `1f6e:0b48` allows; slopes 4 cells in an odd direction with sub-steps 0…3, L < 11,
@@ -287,7 +288,7 @@ editor-only edit (`set_height`, `set_cell_sprite` / `set_track_sprite` through t
 `Autosaver` (interval, only when dirty). The sidecar's `map` object carries `provenance` (`origin` blank / original /
 cleared_copy, `base_sha256`, `base_name`); a folder without it opens as `original` (E5: local only). The city
 statistics and block inputs are rebuilt after every change and never stored; the subsidiary table is kept in step
-with AV `0x0194…0x0E3D`. Not yet: package input (needs M8), provenance lookup in the edition database, E7/E8 on save.
+with AV `0x0194…0x0E3D`. Scenario settings (M9.9, `scenario.hpp`): commands `set_map_name`, `set_scenario_profile` (slot 1..10; `save::scenario_profile` lists outside holder, A-IV shares, volume divisor, news), `set_start_camera` (window, cell, zoom, level), `set_loan` (slot, start amount stored x 4, rate, due date; the sum in AV `0x182C` follows), `set_stammkapital` (x 4), `set_economy_index`. Remake-only start cash/date and the de/en description live in `map.json` (`remake_only`, `description`, each with `"dosbox_ignores": true`); `editor::new_game(doc, remake_only)` runs the saves.md 11 new game and honours them only when asked. E7 is implemented: `save()` of an edited document repairs DC counters that differ from the recount (`dc_repairs()`, a log warning per counter; F-DC-MISMATCH is a warning on edited documents, info on unchanged originals). Not yet: package input (needs M8), provenance lookup in the edition database.
 
 ## 7. Limits of the original format (what cannot be expressed)
 

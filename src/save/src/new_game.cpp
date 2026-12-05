@@ -1,5 +1,6 @@
 #include "oa4/save/new_game.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <format>
 
@@ -32,6 +33,28 @@ std::uint16_t scenario_outside_holder(unsigned scenario) {
     }
 }
 
+ScenarioProfile scenario_profile(unsigned slot) {
+    ScenarioProfile p;
+    p.slot = slot;
+    p.a4_shares = scenario_share_count(slot);  // throws for a slot outside 1..10
+    p.outside_holder = scenario_outside_holder(slot);
+    p.volume_divisor = slot == 2 || slot == 3 ? 2 : slot == 4 ? 3 : slot == 5 ? 7 : 5;
+    p.news_10_34_off = slot == 5;
+    return p;
+}
+
+std::vector<std::string> describe_profile(const ScenarioProfile& p) {
+    std::vector<std::string> out{
+        std::format("outside A-IV holder: {} shares", p.outside_holder),
+        std::format("A-IV shares held at the start: {}", p.a4_shares),
+        std::format("volume divisor: {}", p.volume_divisor),
+    };
+    if (p.news_10_34_off) {
+        out.emplace_back("news 10 and 34 are switched off");
+    }
+    return out;
+}
+
 unsigned scenario_from_folder_name(const std::string& name) {
     std::string leaf = name;
     while (!leaf.empty() && (leaf.back() == '/' || leaf.back() == '\\')) {
@@ -45,10 +68,20 @@ unsigned scenario_from_folder_name(const std::string& name) {
 }
 
 NewGameResult start_new_game(SaveSet& set, unsigned scenario, sim::World& world, const LoadHooks& hooks,
-                             const sim::RuleOptions& rules) {
+                             const sim::RuleOptions& rules, const StartOverrides& start) {
     OA4_LOG_SCOPE("start_new_game", "scenario={}", scenario);
     if (scenario < 1 || scenario > 10) {
         throw formats::FormatError(std::format("new game: scenario {} outside 1..10", scenario));
+    }
+    if (start.date) {
+        sim::GameState probe;
+        probe.year = static_cast<std::uint16_t>(std::min((*start.date)[0], 65535U));
+        probe.month = static_cast<std::uint16_t>(std::min((*start.date)[1], 65535U));
+        probe.day = static_cast<std::uint16_t>(std::min((*start.date)[2], 65535U));
+        if (auto bad = probe.validate()) {
+            throw formats::FormatError(std::format("new game: start date {}-{}-{}: {}", (*start.date)[0],
+                                                   (*start.date)[1], (*start.date)[2], *bad));
+        }
     }
     set.reset_events();  // saves.md 10/11: for a map nothing overwrites the reset tables
 
@@ -67,9 +100,14 @@ NewGameResult start_new_game(SaveSet& set, unsigned scenario, sim::World& world,
     av.set_word(av::flags_a, 0);
     av.set_word(av::flags_b, 0);
 
-    sim::economy::start_new_game(
-        s, world, result.events,
-        {.stammkapital = s.stammkapital, .profit = s.profit, .loans = s.loans, .scenario = scenario}, rules);
+    sim::economy::start_new_game(s, world, result.events,
+                                 {.stammkapital = s.stammkapital,
+                                  .profit = s.profit,
+                                  .loans = s.loans,
+                                  .scenario = scenario,
+                                  .start_cash = start.cash,
+                                  .start_date = start.date},
+                                 rules);
     s.day_type = sim::clock::calendar_day_type(s);
 
     set.set_save(true);

@@ -31,6 +31,8 @@ constexpr std::size_t kAvSubCell = 0x0994;  // y (lo), x (hi)
 constexpr std::size_t kAvCategoryCounts = 0x0E14;
 
 constexpr std::size_t kCrashJournalLines = 20;
+// Largest start value of a loan or the Stammkapital: stored x 4, and five loans together stay below 2^31.
+constexpr std::int32_t kMaxStartMoney = 100'000'000;
 
 std::vector<std::uint8_t> u16_le(const std::vector<std::uint16_t>& words) {
     std::vector<std::uint8_t> out(words.size() * 2);
@@ -428,6 +430,69 @@ Result Document::run(const Command& c) {
                 detail::write_av_name(av_.raw, e.name);
                 return {};
             },
+            [&](const SetScenarioProfile& e) -> Result {
+                if (e.slot < 1 || e.slot > 10) {
+                    return refuse(Refusal::invalid_argument,
+                                  std::format("set_scenario_profile {}: the slot is 1..10", e.slot));
+                }
+                av_.set_word(save::av::scenario, static_cast<std::uint16_t>(e.slot));
+                return {};
+            },
+            [&](const SetStartCamera& e) -> Result {
+                if (e.window < 0 || e.window > 1 || e.x < 0 || e.x > 127 || e.y < 0 || e.y > 127 || e.zoom < 1 ||
+                    e.zoom > 2 || e.level < 0 || e.level > 15) {
+                    return refuse(Refusal::invalid_argument,
+                                  std::format("set_start_camera window {} ({}, {}) zoom {} level {}: window 0..1, cell "
+                                              "0..127, zoom 1..2, level 0..15",
+                                              e.window, e.x, e.y, e.zoom, e.level));
+                }
+                const auto w = static_cast<std::size_t>(e.window);
+                av_.set_word(0x003E + 2 * w, static_cast<std::uint16_t>(e.x));
+                av_.set_word(0x0042 + 2 * w, static_cast<std::uint16_t>(e.y));
+                av_.set_word(0x0054 + 2 * w, static_cast<std::uint16_t>(e.zoom));
+                av_.set_word(0x005C + 2 * w, static_cast<std::uint16_t>(e.level));
+                return {};
+            },
+            [&](const SetLoan& e) -> Result {
+                if (e.slot < 0 || e.slot >= static_cast<int>(sim::kLoanSlots) || e.amount < 0 ||
+                    e.amount > kMaxStartMoney || e.rate < 0 || e.rate > 1000 || e.year < 1 || e.year > 999 ||
+                    e.month < 1 || e.month > 12 || e.day < 1 ||
+                    e.day > static_cast<int>(
+                                sim::days_in_month(static_cast<unsigned>(e.year), static_cast<unsigned>(e.month)))) {
+                    return refuse(Refusal::invalid_argument,
+                                  std::format("set_loan slot {} amount {} rate {} due {}-{}-{}: slot 0..4, amount "
+                                              "0..{}, rate 0..1000, a calendar date in years 1..999",
+                                              e.slot, e.amount, e.rate, e.year, e.month, e.day, kMaxStartMoney));
+                }
+                sim::Loan& l = av_.state.loan_slots[static_cast<std::size_t>(e.slot)];
+                l = e.amount == 0
+                        ? sim::Loan{}
+                        : sim::Loan{.amount = e.amount * 4,
+                                    .due = sim::pack_date(static_cast<unsigned>(e.year), static_cast<unsigned>(e.month),
+                                                          static_cast<unsigned>(e.day)),
+                                    .rate = static_cast<std::uint16_t>(e.rate)};
+                std::int64_t sum = 0;
+                for (const sim::Loan& slot : av_.state.loan_slots) {
+                    sum += slot.amount;
+                }
+                av_.state.loans = static_cast<std::int32_t>(sum);  // five slots of at most 4 x kMaxStartMoney
+                return {};
+            },
+            [&](const SetStammkapital& e) -> Result {
+                if (e.amount < 0 || e.amount > kMaxStartMoney) {
+                    return refuse(Refusal::invalid_argument,
+                                  std::format("set_stammkapital {}: 0..{}", e.amount, kMaxStartMoney));
+                }
+                av_.state.stammkapital = e.amount * 4;
+                return {};
+            },
+            [&](const SetEconomyIndex& e) -> Result {
+                if (e.value < 5 || e.value > 220) {
+                    return refuse(Refusal::invalid_argument, std::format("set_economy_index {}: 5..220", e.value));
+                }
+                av_.state.economy_index = static_cast<std::int16_t>(e.value);
+                return {};
+            },
         },
         c);
 }
@@ -582,6 +647,29 @@ void Document::sync_set() {
     sc.unknown.set("map", std::move(map));
 }
 
+std::vector<DcRepair> Document::repair_catalogue_counts(tr::MapLayers& m) {
+    tr::MapLayers recount = m;
+    recount.recount();
+    std::vector<DcRepair> out;
+    for (std::size_t k = 0; k < m.dc.size(); ++k) {
+        if (m.dc[k] != recount.dc[k]) {
+            out.push_back({.index = k, .stored = m.dc[k], .recount = recount.dc[k]});
+        }
+    }
+    if (!out.empty()) {
+        m.dc = std::move(recount.dc);
+    }
+    return out;
+}
+
+save::SaveSet Document::to_save_set() const {
+    save::SaveSet copy = set_;
+    for (std::size_t f = 0; f < image_.size(); ++f) {
+        copy.file(static_cast<SaveFile>(f)) = image_[f];
+    }
+    return copy;
+}
+
 bool Document::recompute_landclass() {
     const std::vector<std::uint16_t> before = net_->map.mr;
     for (int b = 0; b < 256; ++b) {
@@ -600,6 +688,11 @@ save::IoReport Document::write_copy(const std::filesystem::path& folder) {
         recompute_landclass();
         set_.file(SaveFile::mr) = u16_le(net_->map.mr);
         net_->map.mr = std::move(keep);
+        // E7: the same for the catalogue counters of the written copy.
+        tr::MapLayers counted = net_->map;
+        if (!repair_catalogue_counts(counted).empty()) {
+            set_.file(SaveFile::dc) = u16_le(counted.dc);
+        }
     }
     set_.write(folder, set_.is_save() ? save::WriteKind::save_folder : save::WriteKind::map_folder, report);
     if (!report.ok()) {
@@ -618,6 +711,19 @@ save::IoReport Document::save(const std::filesystem::path& folder) {
     if (edited() && recompute_landclass()) {
         refresh_image();
         OA4_LOG_INFO("editor.io", "land class recomputed (E8): hash {}", hash_);
+    }
+    dc_repairs_.clear();
+    if (edited()) {
+        // E7 (c): stored counters that equal the recount stay; wrong ones are repaired and reported.
+        dc_repairs_ = repair_catalogue_counts(net_->map);
+        if (!dc_repairs_.empty()) {
+            refresh_image();
+            for (const DcRepair& r : dc_repairs_) {
+                OA4_LOG_WARN("editor.io", "DC[{}] was {}, the recount gives {}: repaired on save (E7)", r.index,
+                             r.stored, r.recount);
+            }
+            OA4_LOG_INFO("editor.io", "{} catalogue counters repaired (E7): hash {}", dc_repairs_.size(), hash_);
+        }
     }
     save::IoReport report = write_copy(folder);
     if (report.ok()) {

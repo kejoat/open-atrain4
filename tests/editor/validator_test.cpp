@@ -399,7 +399,7 @@ TEST_CASE("known oddities of an unchanged original are info, edited copies get t
     findings = validate(*doc);
     const auto f2 = first(findings, "F-DC-MISMATCH");
     REQUIRE(f2.has_value());
-    CHECK(f2->severity == Severity::error);
+    CHECK(f2->severity == Severity::warning);  // E7: repaired on save
 }
 
 TEST_CASE("E8: unchanged documents save byte-identically and are never rewritten", "[editor][validator]") {
