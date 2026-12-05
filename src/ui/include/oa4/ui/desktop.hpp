@@ -35,6 +35,7 @@ struct UiResources {
     const formats::MessageTable* dial = nullptr;   // DIALH.TXT
     const formats::MessageTable* pname = nullptr;  // PNAME.TXT
     PictureSource* pictures = nullptr;
+    TilePictures* tile_pictures = nullptr;  // the I / J map pictures (ui.md 2.10); null: plain grey boxes
 };
 
 class Desktop {

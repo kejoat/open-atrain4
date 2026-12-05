@@ -274,33 +274,56 @@ c × r of w × h" means a kind-k grid (2.4) of c columns and r rows, cells w × 
 The model-list grids (n 10, 12, 13) get flags **0x1007** instead (XOR outline in colour 7 as hover, 2.6). All other n
 draw nothing. The content of the chart grids comes from the window hooks (2.8), not from the widget.
 
-### 2.10 `I` / `J` pictures (`2282:3422`) **[new 2026-12-05]** *(code; look verified: oracle renders of windows 30, 33, 41, 42, 44)*
+### 2.10 `I` / `J` pictures (`2282:3422`) **[new 2026-12-05]** *(code; look verified: oracle renders of windows 30, 33, 41, 42, 44; pixels verified against the captures of windows 30, 33, 35, 38, 40–54 and the office rows, 2026-12-05)*
 
 Record: `I,x,y,w,h,p0,p1,p2[,35 tile codes]`. `I` registers a hit box for (x, y, w, h) with flags 0 (2.4); then:
 
 1. **Work image.** The picture is composed **off screen** in the video memory below the visible screen (rows 480 and
    down) and then copied into the box. The work image is (columns + rows) × 16 pixels wide and (columns − 1) · sx +
-   (rows − 1) · sy + 32 high (192 × 112 for 7 × 5), filled with 0x0B first; sx = sy = 8 except for draw modes 1
-   (sy = 24) and 2 (sx = 24). Except for a single tile, the whole work image is then covered with ground tile 0x33
-   (0x34 in a triangular part for modes 9, 10 and 13).
-2. **Content.** p0 < 512: one tile p0 alone (1 × 1 grid, mode 0). p0 ≥ 512: k = p0 − 512 selects a draw mode
+   (rows − 1) · sy + 32 high (192 × 112 for 7 × 5, 32 × 32 for a single tile), filled with 0x0B first; sx = sy = 8
+   except for draw modes 1 (sy = 24) and 2 (sx = 24).
+2. **Ground cover** (not for a single tile). With xb = (columns − 1) · 16, box width w and height h: r0 = the
+   smallest n with 15 − 16 n < 0 (1), r1 = the number of n ≥ 0 with 16 n < h − 1, c0 = the smallest n with
+   xb + 31 − 32 n < 0 (4 for 7 columns), c1 = the number of n ≥ 0 with 32 n + xb < w − 1. Then (r0 + r1 + 2) · 2
+   rows × (c0 + c1) · 2 columns of ground tile 0x33 are drawn, row i, column j at x = (i & 1) · 16 + 32 j + xb − 32 c0,
+   y = 8 i − 16 r0, clipped to the work image. So the cover depends on the box, not on the work image: a tall work
+   image in a flat box keeps grey 0x0B rows at its bottom. Tile 0x34 replaces 0x33 for j < i / 2 + 1 in modes 9 and
+   10 and for j < (20 − i) / 2 (C division) in mode 13.
+3. **Content.** p0 < 512: one tile p0 alone (1 × 1 grid, mode 0). p0 ≥ 512: k = p0 − 512 selects a draw mode
    (k 6 → 2, 7 → 1, 8 → 13, 20 → 12, 21 / 26 → 3, 22 / 27 → 6, 23 / 28 → 5, 24 / 29 → 4, 30 → 9, 31 → 10,
-   32 → 11, else 0) and the grid is **7 columns × 5 rows** of tile codes: the 35 numbers after p2 for k < 60; for
-   k ≥ 60 all cells are empty except the last, which comes from the table at `DS:0x0215` (`2282:36e2`; only code
-   calls use it, the records' p0 are 512…568). 255 = empty cell.
-3. **Placement of a cell** (row r = 0…4, column c = 0…6): x = (r − c) · 16 + 96, y = r · sy + c · sx in the work
-   image (isometric, like the map). Codes < 700 are map sprites drawn with the map's sprite routine `152e:2066`;
-   700…799 mean sprite code − 450; ≥ 800 draw ground tile 0x0B and then sprite code − 550 on top. k ≥ 20 draws the
-   cells as buildings (`2282:3aaa`): the draw modes 3…6 give the four slope directions (the picture routine borrows one
-   map cell's height byte for this and restores it after every tile, so the map is unchanged); the other modes select
-   variants inside the building drawer (`2282:4072`, not traced further).
-4. **Copy.** The work image is centred in the box, (box w − work w) / 2 and (box h − work h) / 2 with division towards
-   zero, then shifted by (p1, p2), where a value ≥ 100 means −(value − 100): e.g. tool 0's first picture (w 99 × h 48,
-   p1 112, p2 4; box corner (22, 48) on screen): work image corner at (22 − 46 − 12, 48 − 32 + 4) = (−36, 20),
-   clipped to the box *(verified: oracle trace of the copy)*.
+   32 → 11, else 0) and the grid is **7 columns × 5 rows** of tile codes, index = row · 7 + column: the 35 numbers
+   after p2 for k < 60; for k ≥ 60 the built-in cells below. 255 = empty cell.
+4. **Cells**, row r = 0…4 outer, column c = 0…6 inner: position x = (r − c) · 16 + xb, y = r · sy + c · sx. All
+   sprites go through the map's sprite routine `152e:2066` (special ids, mirror table, the shifts of sprites
+   0x70–0x77 and 0x14C–0x18B by bits 6–7 of a height byte, the sprite's own y offset), clipped to the work image.
+   - **k < 20:** codes < 700 are sprites; 700…799 mean sprite code − 450; ≥ 800 draw sprite 0x0B and then sprite
+     code − 550 at the same position.
+   - **k ≥ 20 (buildings, `2282:3aaa` → `2282:4072`):** the code becomes a list of sprites at the cell position:
+     modes 3–6: the code alone; modes 9 / 10: sprites 0x73 − 6 · mode and 74 · mode − 599 (61 + 67, or 55 + 141)
+     16 px higher, the code is ignored; mode 11: 0x3F, 0x3F 16 px higher, the code 32 px higher; else code 0x46 /
+     0x7A: the code and code + 1 at the same position; 0x120: 0x120…0x124 stacked 16 px apart; 0x125: 0x125…0x127
+     stacked; 0x100…0x10F: the code three times stacked; 0x110…0x114: code…code + 3 stacked; any other code alone.
+     Before the list, sprite 4 is drawn at the cell position unless the mode is 12 or the first sprite is one of
+     0x37, 0x3D, 0x53, 0x57, 0x63, 0x121–0x124, 0x126, 0x127. For modes 3–6 the routine first writes (−1 − r) << 6
+     (mode 3), (c − 1) << 6 (6), r << 6 (5) or −c << 6 (4) into the height byte of the map cell the sprite routine
+     reads and restores it after the cell, so the elevated track sprites 0x70–0x77 show the four slope steps; other
+     modes leave the real byte (the remake uses 0 there, *hypothesis*: no code of the German file depends on it).
+5. **Copy.** The work image is copied opaque, centred in the box, (box w − work w) / 2 and (box h − work h) / 2 with
+   division towards zero, then shifted by (p1, p2), where a value ≥ 100 means −(value − 100): e.g. tool 0's first
+   picture (w 99 × h 48, p1 112, p2 4; box corner (22, 48) on screen): work image corner at (22 − 46 − 12,
+   48 − 32 + 4) = (−36, 20), clipped to the box *(verified: oracle trace of the copy)*.
+
+**Built-in cells** (`2282:36e2`, k ≥ 60; used by code only, the records' p0 are 512…571): every cell empty except,
+for e = k − 60 and the byte v = DS:0x0215 + 9 e (the tile code is 0x100 + v): e < 10: cell 34; e 10 and 12: cells 34
+and 33; e 11: 34 and 27; e 13: 34, 27 and 20; e 14: cell 26 = 0x100 + v, cells 33 and 27 = 0x100 + the next byte.
+The office tool's storey rows (`2282:361e`, window 48 at (16, 16)) are e = 5 G + i for group G and row i: box (x, y,
+w, h) from the words at DS:0x3E78 + 8 i, shifts (p1, p2) from DS:0x3EA0 + 4 e, drawn only when the group differs from
+`DS:0x382E` (the window hook of 48 resets it, so a fresh window draws them) and before the button marks, so the
+selected row's grey turns green like the variant icons.
 
 `J` is the same with a bevel (2.3) and no hit box; the German file has no `J` record. The remake draws these with its
-own sprite renderer into an off-screen image of the same size and uses the same centring and offsets.
+own sprite renderer into an off-screen image of the same size and uses the same rules and offsets
+(`src/ui/src/tile_picture.cpp`; cached per record).
 
 ### 2.11 Bar charts (`1822:26e0`, grid `1822:2568`, backdrop `1822:2b74`) **[new 2026-12-05]** *(verified: oracle, 3,600 random cases call for call; look verified: capture of the annual report)*
 
@@ -1189,8 +1212,7 @@ The price box shows "-" for a refused cell (captures tools/12, 17, 21). Remake (
 `land_tool.cpp`): footprint outline from the footprint byte (rows in direction 5, cells in direction 3; ski slope 3-5-7 /
 5-3-1; water projects 2 x 2, 4 x 4, 3 x 3), price from the command check, placement on the press, the land rectangle like
 the drags (press = start, release or next click = end). *Hypotheses:* a click on a row's figure selects the row and steps
-its storeys word up to the limit then back to 1; the row pictures and the I icons are not drawn yet (no tile pictures);
-the price of a purchase the cash cannot pay shows "-" because the check carries no amount for it.
+its storeys word up to the limit then back to 1; the row pictures and the I icons are drawn (2.10); the price of a purchase the cash cannot pay shows "-" because the check carries no amount for it.
 
 ### 16.4 Vehicle tools (1, 2, 6, 7) and schedules (4, 9) *(code; data: transport.md 6.1, 6.2, 4.6)*
 
@@ -1434,6 +1456,7 @@ in the original).
 | `1822:1e9c` / `1ee2` / `2dca` | `widget_name_field` / `widget_info_frame` / `widget_level_column` | `P` 6, 7, 9 / 20 |
 | `33d2:05a0` | `model_list_draw` | `P` 10–13 |
 | `2282:3422` / `3826` / `36e2` | `fmt_picture_draw` / `tile_picture_compose` / `picture_builtin_cells` | `I` / `J`, 2.10 |
+| `2282:4072` / `361e` | `picture_sprite_list` / `office_row_pictures` | 2.10 |
 | `1822:2568` / `2b74` / `2c1e` | `chart_grid_draw` / `chart_backdrop` / `chart_redraw_offscreen` | 2.11 |
 | `2965:3c49` | `draw_rect` | rectangle primitive (mode 0 line, 1 outline, 2 filled; colour, 0x0F) |
 | `2965:1386` | `cursor_hide_in_rect` | hides the mouse cursor when it is inside a rectangle |

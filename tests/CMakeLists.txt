@@ -3,6 +3,7 @@
 # A4_GAME_DIR is set.
 find_package(Catch2 3 CONFIG REQUIRED)
 find_package(libzip CONFIG REQUIRED)  # the mod package tests build their zip files in memory
+find_package(ZLIB REQUIRED)  # the local-only picture test reads the RGB captures of the original
 include(Catch)
 
 file(GLOB_RECURSE OA4_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*_test.cpp")
@@ -11,7 +12,7 @@ add_executable(oa4_tests ${OA4_TEST_SOURCES})
 get_property(OA4_MODULES GLOBAL PROPERTY OA4_MODULE_TARGETS)
 # imgui: the editor shell test runs ImGui frames in a bare context (no window).
 find_package(imgui CONFIG REQUIRED)
-target_link_libraries(oa4_tests PRIVATE ${OA4_MODULES} Catch2::Catch2WithMain libzip::zip imgui::imgui)
+target_link_libraries(oa4_tests PRIVATE ${OA4_MODULES} Catch2::Catch2WithMain libzip::zip imgui::imgui ZLIB::ZLIB)
 openA4_configure_target(oa4_tests)
 catch_discover_tests(oa4_tests)
 

@@ -140,6 +140,7 @@ Step MapToolWindow::open(WindowContext& ctx) {
     } else {
         OA4_LOG_WARN("app", "tool {}: no map view; only the window's buttons work", tool_);
     }
+    on_window_drawn(ctx);
     draw_state(ctx);
     cursor_ = cell_at(ctx, ctx.desktop().input().position());
     on_cursor(ctx, cursor_);

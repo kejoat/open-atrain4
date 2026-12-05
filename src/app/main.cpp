@@ -48,6 +48,7 @@
 #include "oa4/platform/window.hpp"
 #include "oa4/render/map_view.hpp"
 #include "oa4/render/scaling.hpp"
+#include "oa4/ui/tile_picture.hpp"
 #include "oa4/world/exe_tables.hpp"
 #include "src/audio/platform_sink.hpp"
 
@@ -334,6 +335,8 @@ public:
         }
     }
 
+    [[nodiscard]] oa4::render::MapRenderer& renderer() noexcept { return renderer_; }
+
 private:
     oa4::render::MapRenderer renderer_;
     oa4::render::MapViewState state_{};
@@ -362,6 +365,16 @@ struct LoadedData {
         }
         graphics = oa4::render::MapGraphics::load(game.game_dir);
         painter = std::make_unique<RendererPainter>(graphics, tables);
+        // The A4.FMT map pictures use the map's sprite routine (ui.md 2.10).
+        tile_pictures = std::make_unique<oa4::ui::TilePictures>(
+            [r = &painter->renderer()](oa4::render::Framebuffer8& fb, std::uint16_t id, oa4::render::Point at,
+                                       int frame, oa4::render::Rect clip) { r->draw_sprite(fb, id, at, frame, clip); });
+    }
+
+    [[nodiscard]] oa4::ui::UiResources ui_resources() {
+        oa4::ui::UiResources r = ui.resources(&dial, &pname);
+        r.tile_pictures = tile_pictures.get();
+        return r;
     }
 
     [[nodiscard]] const oa4::formats::Palette* palette(const std::string& file, int bank) const {
@@ -381,6 +394,7 @@ struct LoadedData {
     oa4::world::GameTables tables;
     oa4::render::MapGraphics graphics;
     std::unique_ptr<RendererPainter> painter;
+    std::unique_ptr<oa4::ui::TilePictures> tile_pictures;
 };
 
 // A plain error screen (ImGui; the game's fonts may be the missing part) until the window is closed.
@@ -510,7 +524,7 @@ public:
          std::shared_ptr<const oa4::app::GameMods> mods)
         : opts_(o),
           data_(data),
-          app_({.ui = data.ui.resources(&data.dial, &data.pname),
+          app_({.ui = data.ui_resources(),
                 .cursor = data.cursor,
                 .clock_names = data.clock_names,
                 .vehicle_texts = data.vehicle_texts,

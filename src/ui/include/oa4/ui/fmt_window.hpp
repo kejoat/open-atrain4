@@ -8,6 +8,7 @@
 #include "oa4/formats/texts.hpp"
 #include "oa4/ui/canvas.hpp"
 #include "oa4/ui/hit.hpp"
+#include "oa4/ui/tile_picture.hpp"
 
 namespace oa4::ui {
 
@@ -46,14 +47,16 @@ struct DrawnWindow {
     std::uint32_t id = 0;
     render::Rect rect{};  // x, y, w, h on the screen
     HitTable hits;        // kind-2 entries followed by an end entry (kind 0)
-    // Records that were skipped because the spec does not cover them yet (I/J pictures, P widgets).
+    // Records that were skipped: P widgets (drawn by the windows), I/J pictures when the renderer has no tile
+    // pictures (no sprites loaded).
     std::size_t skipped_records = 0;
 };
 
 class FmtRenderer {
 public:
-    // Both must outlive the renderer.
-    FmtRenderer(const formats::A4Fmt& fmt, FmtFonts fonts) : fmt_(&fmt), fonts_(fonts) {}
+    // `fmt` and `pictures` must outlive the renderer. Without `pictures` the I / J boxes stay plain grey.
+    FmtRenderer(const formats::A4Fmt& fmt, FmtFonts fonts, TilePictures* pictures = nullptr)
+        : fmt_(&fmt), fonts_(fonts), pictures_(pictures) {}
 
     // Draws window `id` (position index) with its top-left corner at (x, y). Throws formats::FormatError for an id
     // outside the file. An empty window (0 x 0) draws nothing. Restores the canvas clip before returning.
@@ -69,6 +72,7 @@ public:
 private:
     const formats::A4Fmt* fmt_;
     FmtFonts fonts_;
+    TilePictures* pictures_;
 };
 
 }  // namespace oa4::ui

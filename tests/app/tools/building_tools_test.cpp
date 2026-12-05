@@ -454,7 +454,7 @@ TEST_CASE("building tools: the office tool's group buttons, storey rows and towe
         *place,
         {.state = &direct.state, .rules = &direct.rules, .net = &direct.net, .city = &direct.c, .controls = &controls});
     CHECK(ctx.world.snapshot() == direct.snapshot());
-    // Another row: its own variant goes into the command (the row pictures are not drawn yet, so no pixel to check).
+    // Another row: its own variant goes into the command (no sprites in this test, so no row pictures).
     ctx.click(row(2));
     ctx.world.pile(42, 46);
     ctx.click(cell_point({40, 46}));

@@ -219,6 +219,13 @@ constexpr std::array<WindowRange, 13> kCityWindows{{
     {0x5420, 0x57C8},  // news tables
 }};
 
+// Office tool storey-row pictures (ui.md 2.10): built-in cell bytes (15 entries of 9 bytes from 0x0215, the last
+// one reads two bytes), row boxes and shifts.
+constexpr std::array<WindowRange, 2> kPictureWindows{{
+    {0x0215, 0x0215 + 9 * 15},
+    {0x3E78, 0x3EDC},
+}};
+
 std::vector<DgroupWindow> read_windows(std::span<const std::uint8_t> exe, std::span<const WindowRange> ranges) {
     std::vector<DgroupWindow> out;
     for (const WindowRange& r : ranges) {
@@ -271,7 +278,26 @@ GameTables read_exe_tables(std::span<const std::uint8_t> exe, const std::string&
     t.satellite = read_satellite_tables(exe, name);
     t.transport = read_transport_tables(exe);
     t.city_windows = read_windows(exe, kCityWindows);
+    t.picture_windows = read_windows(exe, kPictureWindows);
     return t;
+}
+
+std::optional<std::uint8_t> dgroup_u8(std::span<const DgroupWindow> windows, std::uint32_t ds) noexcept {
+    for (const DgroupWindow& w : windows) {
+        if (ds >= w.ds && ds - w.ds < w.bytes.size()) {
+            return w.bytes[ds - w.ds];
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<std::int16_t> dgroup_i16(std::span<const DgroupWindow> windows, std::uint32_t ds) noexcept {
+    const auto lo = dgroup_u8(windows, ds);
+    const auto hi = dgroup_u8(windows, ds + 1);
+    if (!lo || !hi) {
+        return std::nullopt;
+    }
+    return static_cast<std::int16_t>(static_cast<std::uint16_t>(*lo | (*hi << 8U)));
 }
 
 GameTables read_exe_tables(const formats::ByteSource& exe) {

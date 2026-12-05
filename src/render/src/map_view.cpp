@@ -270,15 +270,23 @@ class CellPainter {
 public:
     CellPainter(MapRenderer& r, Framebuffer8& fb, const world::MapData& map, const MapViewport& view,
                 const MapViewState& state)
+        : CellPainter(r, fb, map.files(), map.rotated(), view, state) {
+        for (const world::VehicleCar& car : map.vehicle_cars()) {
+            cars_[car_index(car.x, car.y, car.level)].push_back(car);
+        }
+    }
+    // Without a map: only lone_sprite() may be used (the cell accessors would read empty layers).
+    CellPainter(MapRenderer& r, Framebuffer8& fb, const world::MapFiles& files, bool map_rotated,
+                const MapViewport& view, const MapViewState& state)
         : r_(r),
           t_(r.view_tables_),
           fb_(fb),
-          files_(map.files()),
+          files_(files),
           view_(view),
           state_(state),
           d_(view.deepest_level),
           half_(view.zoom == 2),
-          rot_(view.rotated || map.rotated()) {
+          rot_(view.rotated || map_rotated) {
         clip_x0_ = std::max(view.redraw.x, 0);
         clip_y0_ = std::max(view.redraw.y, 0);
         clip_x1_ = std::min(view.redraw.x + view.redraw.w, fb.width());
@@ -291,9 +299,13 @@ public:
         // The per-cell clip tests run in virtual full-size coordinates (scaled about the view origin).
         vclip_y0_ = virtual_y(view.redraw.y);
         vclip_y1_ = virtual_y(view.redraw.y + view.redraw.h);
-        for (const world::VehicleCar& car : map.vehicle_cars()) {
-            cars_[car_index(car.x, car.y, car.level)].push_back(car);
-        }
+    }
+
+    // `152e:2066` for one sprite outside the cell loop (the A4.FMT tile pictures, ui.md 2.10): `frame` stands for
+    // bits 6-7 of the height byte the routine reads.
+    void lone_sprite(std::uint16_t id, int x, int y, int frame) {
+        f_ = frame & 3;
+        special(id, x, y);
     }
 
     void run() {
@@ -928,6 +940,14 @@ void MapRenderer::draw(Framebuffer8& fb, const world::MapData& map, const MapVie
     }
     CellPainter painter(*this, fb, map, view, state);
     painter.run();
+}
+
+void MapRenderer::draw_sprite(Framebuffer8& fb, std::uint16_t id, Point at, int frame, Rect clip,
+                              const MapViewState& state) {
+    static const world::MapFiles kNoMap{};
+    const MapViewport view{.origin = {0, 0}, .redraw = clip};
+    CellPainter painter(*this, fb, kNoMap, false, view, state);
+    painter.lone_sprite(id, at.x, at.y, frame);
 }
 
 }  // namespace oa4::render

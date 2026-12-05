@@ -7,7 +7,10 @@
 namespace oa4::ui {
 
 Desktop::Desktop(render::Framebuffer8& framebuffer, const UiResources& resources, CursorImage cursor_image)
-    : canvas_(framebuffer), cursor_(cursor_image), res_(resources), fmt_(*resources.fmt, resources.fonts) {
+    : canvas_(framebuffer),
+      cursor_(cursor_image),
+      res_(resources),
+      fmt_(*resources.fmt, resources.fonts, resources.tile_pictures) {
     cursor_.move(framebuffer, input_.position());
 }
 
