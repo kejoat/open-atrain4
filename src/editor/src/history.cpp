@@ -6,6 +6,11 @@
 
 namespace oa4::editor {
 
+std::string_view image_file_name(std::size_t slot) noexcept {
+    return slot < save::kMapFileCount ? save::file_spec(static_cast<save::SaveFile>(slot)).name
+                                      : std::string_view{"catalogue extension"};
+}
+
 std::vector<FileDiff> diff(const FileImage& a, const FileImage& b, std::size_t merge_gap) {
     std::vector<FileDiff> out;
     for (std::size_t f = 0; f < a.size(); ++f) {
@@ -13,8 +18,10 @@ std::vector<FileDiff> diff(const FileImage& a, const FileImage& b, std::size_t m
         const std::vector<std::uint8_t>& y = b[f];
         FileDiff fd{.file = static_cast<save::SaveFile>(f), .runs = {}};
         if (x.size() != y.size()) {
-            OA4_LOG_ERROR("editor", "diff: {} has {} bytes before and {} after; stored as one run",
-                          save::file_spec(fd.file).name, x.size(), y.size());
+            if (f != kCatalogueImageSlot) {
+                OA4_LOG_ERROR("editor", "diff: {} has {} bytes before and {} after; stored as one run",
+                              image_file_name(f), x.size(), y.size());
+            }
             fd.runs.push_back({.offset = 0, .before = x, .after = y});
             out.push_back(std::move(fd));
             continue;
@@ -63,15 +70,14 @@ bool apply(FileImage& image, const std::vector<FileDiff>& diffs, bool forward) {
             // A whole-file run (size change) replaces the file.
             if (r.offset == 0 && r.before.size() != r.after.size()) {
                 if (image[f] != from) {
-                    OA4_LOG_ERROR("editor", "undo data for {} does not match the current file",
-                                  save::file_spec(fd.file).name);
+                    OA4_LOG_ERROR("editor", "undo data for {} does not match the current file", image_file_name(f));
                     return false;
                 }
                 continue;
             }
             if (static_cast<std::size_t>(r.offset) + r.before.size() > image[f].size()) {
                 OA4_LOG_ERROR("editor", "undo run {}+{} lies outside {} ({} bytes)", r.offset, r.before.size(),
-                              save::file_spec(fd.file).name, image[f].size());
+                              image_file_name(f), image[f].size());
                 return false;
             }
         }

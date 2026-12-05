@@ -17,6 +17,7 @@
 #include "oa4/mods/mod_maps.hpp"
 #include "oa4/mods/package.hpp"
 #include "oa4/mods/zip_writer.hpp"
+#include "oa4/save/catalogue_ext.hpp"
 #include "oa4/save/new_game.hpp"
 #include "oa4/save/sidecar.hpp"
 
@@ -47,6 +48,20 @@ ExportResult refused(std::string message) {
 }
 
 // The validator's errors, or an empty list.
+// M9.16: a set that still needs the catalogue extension after compaction cannot go to the original.
+std::optional<ExportResult> refuse_unlimited(const save::SaveSet& set, std::string_view what) {
+    const auto ext = save::catalogue_extension(set);
+    if (!ext) {
+        return std::nullopt;
+    }
+    OA4_LOG_WARN("editor.export", "{} refused: catalogue extension with {} DB rows", what, ext->rows);
+    return refused(std::format(
+        "{} refused: the map uses the unlimited cell catalogue ({} DB rows; the original holds 512 incl. the void "
+        "row), so it is remake-only and the original would list it as an empty slot. Remove stacks until at most "
+        "511 are in use, or keep it as a remake map (Save)",
+        what, ext->rows));
+}
+
 std::vector<Finding> blocking_findings(const Document& doc, const ValidateOptions& options) {
     std::vector<Finding> out;
     for (Finding& f : validate(doc, options)) {
@@ -271,6 +286,9 @@ ExportResult export_map(Document& doc, const fs::path& folder, const ExportOptio
         return refused("MAPnn export refused: " + *bad);
     }
     save::SaveSet set = doc.written_set();
+    if (auto no = refuse_unlimited(set, "MAPnn export")) {
+        return *no;
+    }
     if (set.is_save()) {
         // A save written as a map: the 13 files only (CE/CI/CJ are running-game state), with a MAP marker.
         set.set_save(false);
@@ -333,6 +351,9 @@ ExportResult export_scenario_save(Document& doc, const fs::path& folder, const E
         return refused("scenario-as-save export refused: " + *bad);
     }
     save::SaveSet set = doc.written_set();
+    if (auto no = refuse_unlimited(set, "scenario-as-save export")) {
+        return *no;
+    }
     std::optional<save::NewGameResult> start;
     try {
         start.emplace(save::start_new_game(set, profile, sim::null_world(), {}, rules,
@@ -376,6 +397,12 @@ ExportResult copy_to_dosbox(const fs::path& map_folder, const fs::path& drive_c,
             std::format("copy to DOSBox refused: {} is not a DOSBox drive C with the installed game "
                         "(INFOGRAM\\A4 is missing)",
                         log::path_str(drive_c)));
+    }
+    if (const auto ext = save::catalogue_extension(map_folder)) {
+        return refused(std::format(
+            "copy to DOSBox refused: {} uses the remake-only unlimited cell catalogue ({} DB rows; the original "
+            "holds 512): the original would list it as an empty slot",
+            log::path_str(map_folder), ext->rows));
     }
     if (auto check = validate_folder(map_folder); count_severity(check, Severity::error) != 0) {
         ExportResult r = refused(std::format("copy to DOSBox refused: {} is not a complete map folder: {}",
@@ -466,6 +493,10 @@ ExportResult export_package(Document& doc, const fs::path& out, const PackageSet
     }
 
     const save::SaveSet set = doc.written_set();
+    // Packages hold the 13 files and map.json only; the extension has no place there yet.
+    if (auto no = refuse_unlimited(set, "mod package")) {
+        return *no;
+    }
     std::vector<mods::ZipFile> entries;
     const std::string base = "maps/" + s.folder + "/";
     for (std::size_t f = 0; f < save::kMapFileCount; ++f) {

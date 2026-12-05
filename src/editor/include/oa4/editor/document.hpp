@@ -136,15 +136,26 @@ public:
     [[nodiscard]] const Provenance& provenance() const noexcept { return provenance_; }
     [[nodiscard]] bool is_save() const noexcept { return set_.is_save(); }
     [[nodiscard]] std::string name() const { return av_.name(); }
-    // The 13 files as they would be written now.
+    // The 13 files as they would be written now, then the catalogue extension (history.hpp; empty in the original's
+    // format).
     [[nodiscard]] const FileImage& files() const noexcept { return image_; }
-    // SHA-256 (hex) of the 13 files: equal states have equal hashes.
+    // SHA-256 (hex) of the 13 files (and the catalogue extension, if any): equal states have equal hashes.
     [[nodiscard]] const std::string& state_hash() const noexcept { return hash_; }
 
     // The `map` object of OPENA4.JSON (name/description, author, license, remake-only options; design 5.3) without
     // `provenance` and `editor`, which save() writes. Not part of the undo history (scenario settings, M9.9).
     [[nodiscard]] const save::Json& map_info() const noexcept { return map_info_; }
     void set_map_info(save::Json info);
+
+    // --- unlimited catalogue (M9.16, E7: off by default) ---
+    // On: the cell catalogue grows beyond 511 stacks; a map that uses more is saved with the remake-only extension
+    // (save/catalogue_ext.hpp). A document opened from such a map has it on.
+    [[nodiscard]] bool unlimited_catalogue() const noexcept { return net_->map.unlimited_catalogue; }
+    // True while the map uses DB rows >= 512 (it is saved remake-only unless it can be compacted).
+    [[nodiscard]] bool remake_only_catalogue() const noexcept { return net_->map.extended(); }
+    // Switches the option. Off compacts the catalogue into DB.DAT's 512 rows first (one undo step "compact catalogue")
+    // and is refused (catalogue_full, nothing changes) while more than 511 stacks are in use.
+    Result set_unlimited_catalogue(bool on);
 
     // --- commands, transactions ---
     // Runs one command. Outside a transaction it is its own transaction (one undo step if it changed something).
@@ -182,7 +193,8 @@ public:
     // unchanged document over its own source folder writes nothing (E8). An edited document gets the land class (MR
     // bits 10-11) of the whole map recomputed first (E8 c); the document adopts the result.
     save::IoReport save(const std::filesystem::path& folder);
-    // E7: the counters the last save() repaired (empty when none or no save yet).
+    // E7: the counters the last save() repaired (empty when none or no save yet). A map with the catalogue extension
+    // is recounted silently instead (its counts are derived).
     [[nodiscard]] const std::vector<DcRepair>& dc_repairs() const noexcept { return dc_repairs_; }
     // The document as a SaveSet (the 16 files of the current state), e.g. for the new-game step (scenario.hpp).
     [[nodiscard]] save::SaveSet to_save_set() const;
@@ -192,7 +204,8 @@ public:
     // The set write_copy writes (game files with the E7/E8 adjustments of the copy, marker, OPENA4.JSON); the
     // exporters (export.hpp) start from it. The document does not change.
     [[nodiscard]] save::SaveSet written_set();
-    // SHA-256 (hex) of the 13 map files of `set`, the same hash state_hash() gives for a document in that state.
+    // SHA-256 (hex) of the 13 map files of `set` and its catalogue extension, the same hash state_hash() gives for a
+    // document in that state.
     [[nodiscard]] static std::string files_hash(const save::SaveSet& set);
 
     // Lines for the crash report (design 3): provenance, state hash, transaction, the last 20 journal entries.

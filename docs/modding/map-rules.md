@@ -64,4 +64,5 @@ The table is generated; change the catalogue in `src/editor/src/validator.cpp` a
 | `B-MA-NO-TOWER` | buildable | warning | map-editor.md 4.4; saves.md 9 | MA is 0 on cells without a tower sprite (town growth reads it) *(known oddity of shipped maps: info there)* |
 | `R-REMAKE-OPTIONS` | remake-only | info | map-editor.md 5.3, E6 | the map sets remake-only options (start cash, date): DOSBox ignores them |
 | `R-DERIVED-LOCAL` | remake-only | info | map-editor.md 5.3, E5 | the map is derived from an original map: it stays local and cannot be packaged |
+| `R-UNLIMITED-CATALOGUE` | remake-only | info | map-editor.md E7; saves.md 13; roadmap M9.16 | the map uses more than 511 cell stacks (unlimited catalogue): it is saved in the remake-only extension, the original lists it as an empty slot, and the DOSBox / package exports refuse it (an error for a folder) |
 <!-- end of generated part -->

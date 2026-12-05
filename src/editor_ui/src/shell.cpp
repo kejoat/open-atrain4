@@ -1097,8 +1097,7 @@ void EditorShell::ui_inspector() {
                 ImGui::TableSetupColumn(t(Str::stack_dr));
                 ImGui::TableHeadersRow();
                 for (int level = 15; level >= 0; --level) {
-                    const std::uint8_t db =
-                        type < sim::transport::kCellTypes ? m.db_sprite(type, level) : world::kNoSprite;
+                    const std::uint8_t db = type < m.cell_types() ? m.db_sprite(type, level) : world::kNoSprite;
                     const std::uint8_t dr = level < 12 ? m.dr_sprite(entry, level) : world::kNoSprite;
                     if (db == world::kNoSprite && dr == world::kNoSprite) {
                         continue;
@@ -1120,7 +1119,16 @@ void EditorShell::ui_inspector() {
 
 void EditorShell::ui_catalogue() {
     if (ImGui::Begin(title(t(Str::panel_catalogue), kCatalogueId).c_str()) && doc_) {
-        if (auto found = catalogue_.draw(*doc_, res_.maps, lang_)) {
+        auto found = catalogue_.draw(*doc_, res_.maps, lang_);
+        if (const auto on = catalogue_.take_unlimited_request()) {
+            const editor::Result r = doc_->set_unlimited_catalogue(*on);
+            status_ =
+                r.ok() ? std::string{*on ? (lang_ == Lang::de ? "Unbegrenzter Katalog an (nur Remake)"
+                                                              : "Unlimited catalogue on (remake-only)")
+                                         : (lang_ == Lang::de ? "Unbegrenzter Katalog aus" : "Unlimited catalogue off")}
+                       : r.message;
+        }
+        if (found) {
             std::vector<Marker> marks;
             for (const render::Point c : *found) {
                 marks.push_back({.cell = c, .text = std::format("({}, {})", c.x, c.y)});
