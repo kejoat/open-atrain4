@@ -16,10 +16,13 @@ function(openA4_configure_target target)
             -Wnon-virtual-dtor -Woverloaded-virtual -Wnull-dereference -Wimplicit-fallthrough)
         if(OPENA4_WARNINGS_AS_ERRORS)
             target_compile_options(${target} PRIVATE -Werror)
-            # GCC's -Wnull-dereference gives false positives inside libstdc++ (<streambuf>) once the optimiser
-            # inlines it (release builds); keep it as a warning there instead of failing the build.
+            # GCC 13's -Wnull-dereference and -Warray-bounds give false positives inside libstdc++ (<streambuf>,
+            # memmove in stl_algobase.h) once the optimiser inlines it (release builds); keep them as warnings
+            # there instead of failing the build. Debug builds still treat them as errors.
             if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-                target_compile_options(${target} PRIVATE $<$<NOT:$<CONFIG:Debug>>:-Wno-error=null-dereference>)
+                target_compile_options(${target} PRIVATE
+                    $<$<NOT:$<CONFIG:Debug>>:-Wno-error=null-dereference>
+                    $<$<NOT:$<CONFIG:Debug>>:-Wno-error=array-bounds>)
             endif()
         endif()
     endif()
