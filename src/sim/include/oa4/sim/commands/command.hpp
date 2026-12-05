@@ -200,29 +200,80 @@ struct StationStage {  // EXPAND / REDUCE of the station window (3c1f:1232)
         f("view_level", s.view_level);
     }
 };
-// Not specified yet (city-and-market.md 2 "open", transport.md 3.8.5): defined so the command list is complete;
-// they are refused with Reason::not_specified until the specs describe them.
-struct LandBuy {
-    static constexpr std::string_view kName = "land_buy";
-    std::int32_t x = 0;
-    std::int32_t y = 0;
+// Building tools 10..18, 22, 23 (transport.md 3.8.5): build or remove one building at the cursor cell.
+struct BuildingPlace {
+    static constexpr std::string_view kName = "building_place";
+    std::int32_t tool = 10;
+    std::int32_t variant = 0;
+    std::int32_t group = 0;    // tool 18: tower group 0..2 (DS:0x0FDC)
+    std::int32_t storeys = 0;  // tool 18: storeys 1..limit (0 = the table value)
+    std::int32_t x = 0;        // cursor screen cell; the map cell at level L is (x, ys + 2L)
+    std::int32_t ys = 0;
+    std::int32_t view_level = 3;
     template <class Self, class F>
     static void fields(Self& s, F&& f) {
+        f("tool", s.tool);
+        f("variant", s.variant);
+        f("group", s.group);
+        f("storeys", s.storeys);
         f("x", s.x);
-        f("y", s.y);
+        f("ys", s.ys);
+        f("view_level", s.view_level);
+    }
+};
+struct BuildingRemove {
+    static constexpr std::string_view kName = "building_remove";
+    std::int32_t tool = 10;
+    std::int32_t variant = 0;
+    std::int32_t group = 0;
+    std::int32_t x = 0;
+    std::int32_t ys = 0;
+    std::int32_t view_level = 3;
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("tool", s.tool);
+        f("variant", s.variant);
+        f("group", s.group);
+        f("x", s.x);
+        f("ys", s.ys);
+        f("view_level", s.view_level);
+    }
+};
+// Land tool 19 (transport.md 3.8.5f): the rectangle between the cursor at the button press and at the click.
+struct LandBuy {
+    static constexpr std::string_view kName = "land_buy";
+    std::int32_t x0 = 0;
+    std::int32_t ys0 = 0;
+    std::int32_t x1 = 0;
+    std::int32_t ys1 = 0;
+    std::int32_t view_level = 3;
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("x0", s.x0);
+        f("ys0", s.ys0);
+        f("x1", s.x1);
+        f("ys1", s.ys1);
+        f("view_level", s.view_level);
     }
 };
 struct LandSell {
     static constexpr std::string_view kName = "land_sell";
-    std::int32_t x = 0;
-    std::int32_t y = 0;
+    std::int32_t x0 = 0;
+    std::int32_t ys0 = 0;
+    std::int32_t x1 = 0;
+    std::int32_t ys1 = 0;
+    std::int32_t view_level = 3;
     template <class Self, class F>
     static void fields(Self& s, F&& f) {
-        f("x", s.x);
-        f("y", s.y);
+        f("x0", s.x0);
+        f("ys0", s.ys0);
+        f("x1", s.x1);
+        f("ys1", s.ys1);
+        f("view_level", s.view_level);
     }
 };
-struct Demolish {  // building tools in remove mode (2282:000a)
+// Remake convenience: building_remove with the tool and variant whose building stands at map cell (x, y, level).
+struct Demolish {
     static constexpr std::string_view kName = "demolish";
     std::int32_t x = 0;
     std::int32_t y = 0;
@@ -291,10 +342,10 @@ struct SetViewLevel {  // the active map window's level: town growth's cell_free
     }
 };
 
-using Command =
-    std::variant<BankOpen, LoanTake, LoanRepay, VehicleBuy, VehicleSell, VehiclePlace, VehicleRemove, VehicleReverse,
-                 ScheduleSet, ScheduleMonths, TrackDrag, StationTool, StationStage, LandBuy, LandSell, Demolish,
-                 SharesBuy, SharesSell, SetSpeed, SetPause, SetFastForward, SetViewLevel, TrackSlope>;
+using Command = std::variant<BankOpen, LoanTake, LoanRepay, VehicleBuy, VehicleSell, VehiclePlace, VehicleRemove,
+                             VehicleReverse, ScheduleSet, ScheduleMonths, TrackDrag, StationTool, StationStage, LandBuy,
+                             LandSell, Demolish, SharesBuy, SharesSell, SetSpeed, SetPause, SetFastForward,
+                             SetViewLevel, TrackSlope, BuildingPlace, BuildingRemove>;
 
 [[nodiscard]] std::string_view name(const Command& c) noexcept;
 // "loan_take amount=1000 term=2" for logs and journals.

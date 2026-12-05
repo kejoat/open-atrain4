@@ -150,7 +150,8 @@ void load_city_av(oa4::sim::city::City& city, oa4::sim::GameState& s, const std:
     s.milestone2_level = av16(av, 0x0038);
     s.economy_phase = static_cast<std::uint8_t>(av16(av, 0x0012));
     c.market.outside_holder = av16(av, 0x0016);
-    c.stats.word_16a0 = av16(av, 0x0E82);  // DS:0x16A0, AV 0x0E7E + 4
+    c.stats.airport = av16(av, 0x0E82);  // DS:0x16A0, AV 0x0E7E + 4
+    c.stats.ports = av16(av, 0x0E84);    // DS:0x16A2
     s.year = av16(av, 0x0006);
     s.month = av16(av, 0x0008);
     s.day = av16(av, 0x000A);

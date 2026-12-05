@@ -1,0 +1,1206 @@
+// The building tools and the land tool (docs/spec/transport.md 3.8.5).
+#include "oa4/sim/city/buildings.hpp"
+
+#include <algorithm>
+#include <array>
+#include <tuple>
+#include <utility>
+
+#include "detail.hpp"
+#include "oa4/core/log.hpp"
+#include "oa4/sim/economy.hpp"
+#include "oa4/sim/transport/commerce.hpp"
+#include "oa4/sim/transport/movement.hpp"
+
+namespace oa4::sim::city {
+namespace {
+
+using transport::Cell;
+using transport::kNoSprite;
+using transport::MapLayers;
+using transport::Message;
+
+// DGROUP tables of the building tools (3.8.5, city tables).
+constexpr std::uint32_t kDsStoreys = 0x0EB2;     // word per id 0x96..0xA6 (tool 16 constants, tool 18 start values)
+constexpr std::uint32_t kDsSmallWater = 0x359C;  // class 4: the 2 x 2 pieces of 0xAD
+constexpr std::uint32_t kDsLargeWater = 0x3C5A;  // class 5: four 4 x 4 templates
+constexpr std::uint32_t kDsPortWater = 0x3CDA;   // class 6: four 3 x 3 templates
+constexpr std::uint32_t kDsMaterials = 0x3D22;   // materials word per price index
+constexpr std::uint32_t kDsShore = 0x3E2C;       // 14 sprites that are not land for the shore side
+constexpr std::uint32_t kDsSkiDirs = 0x3E48;     // 2 x 4 walk directions of the ski slope
+constexpr std::uint32_t kDsSkiSprites = 0x3E58;  // 2 x 4 sprites of the ski slope
+constexpr std::uint32_t kDsTowerDirs = 0x3E68;   // directions to the extra tower cells
+constexpr int kShoreSprites = 14;
+constexpr std::uint8_t kWater = 0x34;
+constexpr std::uint8_t kOwnLand = 0x01;
+constexpr std::uint8_t kSoil = 0x36;
+constexpr int kMaterialRadius = 32;
+constexpr unsigned kMaxSubsidiaries = 512;
+constexpr int kMaxPorts = 5;
+
+// Status codes of 3.8.5b/d.
+constexpr int kNoWater = -1;
+constexpr int kFreeFailed = -3;
+constexpr int kNotBuildable = -4;
+constexpr int kNoLevel = -6;
+constexpr int kWrongBuilding = -7;
+constexpr int kNotFound = -9;
+constexpr int kNoSlope = -10;
+constexpr int kTableFull = -11;
+constexpr int kSkiWrong = -12;
+constexpr int kSkiBlocked = -13;
+constexpr int kAirportExists = -14;
+constexpr int kPortsFull = -15;
+constexpr int kNoAirport = -16;
+constexpr int kNoPort = -17;
+constexpr int kTooHigh = -20;
+constexpr int kOccupied = -80;
+
+constexpr Message kMsgMaterials{.a = 0x14, .b = 0x25};
+constexpr Message kMsgCatalogue{.a = 0x23, .b = 0xD1};
+constexpr Message kMsgNoGround{.a = 0x23, .b = 0x39};
+
+std::int16_t i16(const CityTables& t, std::uint32_t ds) {
+    return static_cast<std::int16_t>(t.u16(ds));
+}
+
+// Neighbour step (1e54:0466); direction -1 stays on the cell (the "extra" tower cell of ordinary towers).
+Cell step(const City& city, Cell c, int d) {
+    if (d < 0) {
+        return c;
+    }
+    return transport::neighbour(city.net->tables, c.x, c.y, d);
+}
+
+std::uint8_t sprite(const City& city, Cell c, int level) {
+    return sprite_at(city.net->map, c.x, c.y, level);
+}
+
+std::uint8_t track(const City& city, Cell c, int level) {
+    return track_at(city.net->map, c.x, c.y, level);
+}
+
+// Occupancy (1f6e:070e) through the aliased readers: the land class of the sprite, else 0xFE below the ground level
+// (corners clamped, 31c9:0008), else 0. Unlike transport::occupancy it also answers for cells just off the map.
+int occupancy_at(const City& city, Cell c, int level) {
+    const int cls = city.net->tables.land_class(sprite_at(city.net->map, c.x, c.y, level));
+    if (cls != 0) {
+        return cls;
+    }
+    return level < detail::ground_level(city.net->map, c.x, c.y) ? 0xFE : 0;
+}
+
+// 2142:077e: cell_free refused below level 3.
+int area_free(const City& city, Cell c, int level, int w, int h, unsigned flags, int view) {
+    if (level < 3) {
+        return 0;
+    }
+    return transport::cell_free(*city.net, c.x, c.y, level, w, h, flags, view);
+}
+
+// Footprint of id (152e:2aa6): rows (low nibble), cells per row (high nibble), first piece index.
+struct Footprint {
+    int rows = 0;
+    int cells = 0;
+    int first = 0;
+};
+
+std::pair<int, int> footprint_byte(const City& city, int k) {
+    const std::uint8_t b = city.tables.u8(static_cast<std::uint32_t>(static_cast<int>(kDsFootprints) + k));
+    const auto side = [](int v) { return v == 15 ? 16 : v; };
+    return {side(b & 0x0F), side(b >> 4)};
+}
+
+Footprint footprint(const City& city, int id) {
+    const int k = id - 0xA8;
+    Footprint f;
+    for (int i = 0; i < k; ++i) {
+        const auto [r, c] = footprint_byte(city, i);
+        f.first += r * c;
+    }
+    std::tie(f.rows, f.cells) = footprint_byte(city, k);
+    return f;
+}
+
+std::uint8_t piece(const City& city, int index) {
+    return static_cast<std::uint8_t>(city.tables.u16(kDsPieces + 2 * static_cast<std::uint32_t>(index)));
+}
+
+// The cells of a rows x cells area from (x, y): rows step in direction 5, cells in direction 3 (row-major order).
+template <class F>
+void walk_area(const City& city, Cell start, int rows, int cells, F&& f) {
+    Cell row = start;
+    int i = 0;
+    for (int r = 0; r < rows; ++r) {
+        if (r != 0) {
+            row = step(city, row, 5);
+        }
+        Cell c = row;
+        for (int k = 0; k < cells; ++k) {
+            if (k != 0) {
+                c = step(city, c, 3);
+            }
+            f(c, i++);
+        }
+    }
+}
+
+// The ground pick (1f6e:075a): the highest level l <= min(view, 11) whose map cell (x, ys + 2l), rows <= 127, has a
+// track piece, a DB sprite or lies inside the terrain.
+int ground_pick(const City& city, int x, int ys, int view) {
+    const MapLayers& map = city.net->map;
+    for (int l = std::min(view, 11); l >= 0; --l) {
+        const int y = ys + 2 * l;
+        if (y > 127) {
+            continue;
+        }
+        if (track_at(map, x, y, l) != kNoSprite || sprite_at(map, x, y, l) != kNoSprite ||
+            detail::ground_level(map, x, y) > l) {
+            return l;
+        }
+    }
+    return -1;
+}
+
+// 1f6e:07e8: the ground pick kept for the occupancies of the drag start (transport.md 3.8.2).
+int ground_pick_land(const City& city, int x, int ys, int view) {
+    const int l = ground_pick(city, x, ys, view);
+    if (l < 0) {
+        return -1;
+    }
+    const int occ = occupancy_at(city, {.x = x, .y = ys + 2 * l}, l);
+    const bool kept = occ == 0x80 || occ == 0x82 || occ == 0x83 || occ == 0x84 || occ == 0x85 || occ == 0xFE;
+    return kept ? l : -1;
+}
+
+// 1f6e:0852: the ground pick kept only on water.
+int ground_pick_water(const City& city, int x, int ys, int view) {
+    const int l = ground_pick(city, x, ys, view);
+    if (l < 0) {
+        return -1;
+    }
+    return occupancy_at(city, {.x = x, .y = ys + 2 * l}, l) == 0x81 ? l : -1;
+}
+
+// 1f6e:05ec: the top occupied level; "inside the terrain" compares with the ground of the screen cell (quirk).
+int top_level(const City& city, int x, int ys, int view) {
+    const MapLayers& map = city.net->map;
+    const int screen_ground = detail::ground_level(map, x, ys);
+    for (int l = std::min(view, 15); l >= 0; --l) {
+        const int y = ys + 2 * l;
+        if (y >= 128) {
+            continue;
+        }
+        if (track_at(map, x, y, l) != kNoSprite || sprite_at(map, x, y, l) != kNoSprite || screen_ground > l) {
+            return l;
+        }
+    }
+    return -1;
+}
+
+// 2004: n cells from c in direction d hold none of the shore sprites.
+bool land_line(const City& city, Cell c, int level, int d, int n) {
+    std::array<std::uint8_t, 16> seen{};
+    for (int i = 0; i < n; ++i) {
+        seen[static_cast<std::size_t>(i)] = sprite(city, c, level);
+        c = step(city, c, d);
+    }
+    for (int i = 0; i < n; ++i) {
+        for (int k = 0; k < kShoreSprites; ++k) {
+            if (seen[static_cast<std::size_t>(i)] == i16(city.tables, kDsShore + 2 * static_cast<std::uint32_t>(k))) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+// 1ca2: the water test and the shore side; -1 = refused.
+int water_side(const City& city, Cell c, int level, int w, int h) {
+    bool dry = false;
+    Cell row = c;
+    for (int r = 0; r < w && !dry; ++r) {
+        Cell p = row;
+        for (int k = 0; k < h; ++k) {
+            if (sprite(city, p, level) != kWater) {
+                dry = true;
+                break;
+            }
+            p = step(city, p, 3);
+        }
+        row = step(city, row, 5);
+    }
+    if (dry) {
+        return -1;
+    }
+    const auto walk = [&](Cell p, int d, int n) {
+        for (int i = 0; i < n; ++i) {
+            p = step(city, p, d);
+        }
+        return p;
+    };
+    if (land_line(city, step(city, c, 1), level, 3, w)) {
+        return 0;
+    }
+    if (land_line(city, step(city, c, 7), level, 5, h)) {
+        return 1;
+    }
+    if (land_line(city, walk(c, 3, h), level, 5, h)) {
+        return 2;
+    }
+    if (land_line(city, walk(c, 5, w), level, 3, w)) {
+        return 3;
+    }
+    return -1;
+}
+
+// Template base and size of a water project class.
+struct WaterTemplates {
+    std::uint32_t base = 0;
+    int n = 0;
+    int count = 0;
+};
+
+WaterTemplates water_templates(BuildingClass cls) {
+    switch (cls) {
+        case BuildingClass::water_small:
+            return {.base = kDsSmallWater, .n = 2, .count = 1};
+        case BuildingClass::water_large:
+            return {.base = kDsLargeWater, .n = 4, .count = 4};
+        default:
+            return {.base = kDsPortWater, .n = 3, .count = 4};
+    }
+}
+
+std::uint16_t template_word(const City& city, const WaterTemplates& t, int which, int i) {
+    return city.tables.u16(t.base + 2 * static_cast<std::uint32_t>(which * t.n * t.n + i));
+}
+
+// 214e: 1 + the first template that matches the sprites at the level (0xFF matches anything); 0 = none.
+int water_match(const City& city, BuildingClass cls, Cell c, int level) {
+    const WaterTemplates t = water_templates(cls);
+    for (int which = 0; which < t.count; ++which) {
+        bool match = true;
+        walk_area(city, c, t.n, t.n, [&](Cell p, int i) {
+            const std::uint16_t want = template_word(city, t, which, i);
+            if (want != 0xFF && want != sprite(city, p, level)) {
+                match = false;
+            }
+        });
+        if (match) {
+            return which + 1;
+        }
+    }
+    return 0;
+}
+
+// 20ae: every footprint cell holds the id (class 0) or its piece (class 7; 0xFF matches anything).
+bool footprint_match(const City& city, int id, bool pieces, Cell c, int level) {
+    const Footprint f = footprint(city, id);
+    bool match = true;
+    walk_area(city, c, f.rows, f.cells, [&](Cell p, int i) {
+        const int want = pieces ? piece(city, f.first + i) : id;
+        if (want != 0xFF && want != sprite(city, p, level)) {
+            match = false;
+        }
+    });
+    return match;
+}
+
+// 255c: three rows of three cells level across (corner 0), falling one level per step in direction d.
+bool ski_slope(const City& city, Cell c, int d) {
+    const MapLayers& map = city.net->map;
+    const int e = d == 3 ? 5 : 3;
+    Cell row = c;
+    for (int r = 0; r <= 2; ++r) {
+        std::array<int, 3> top{};
+        Cell p = row;
+        for (int k = 0; k <= 2; ++k) {
+            top[static_cast<std::size_t>(k)] = detail::corners(map, p.x, p.y)[0];
+            p = step(city, p, e);
+        }
+        if (top[1] != top[0] || top[2] != top[0]) {
+            return false;
+        }
+        row = step(city, row, d);
+    }
+    Cell p = c;
+    for (int r = 0; r < 2; ++r) {
+        const auto k = detail::corners(map, p.x, p.y);
+        if (k[static_cast<std::size_t>(d / 2)] + 4 != k[0]) {
+            return false;
+        }
+        p = step(city, p, d);
+    }
+    return true;
+}
+
+// 2742: the corner test and the four slope cells; returns 0, -12 (remove) or -13 (build); `write` puts the sprites.
+int ski_cells(City& city, Cell c, int level, int id, bool remove, bool write) {
+    const MapLayers& map = city.net->map;
+    const int d = id == 0 ? 5 : 3;
+    const Cell far = step(city, step(city, c, d), d);
+    const auto k = detail::corners(map, far.x, far.y);
+    bool ok = k[0] <= 4 * level && k[id == 0 ? 1 : 2] <= 4 * level;
+    const auto dir = [&](int i) {
+        return static_cast<int>(i16(city.tables, kDsSkiDirs + 2 * static_cast<std::uint32_t>(4 * id + i)));
+    };
+    const auto want = [&](int i) {
+        return static_cast<std::uint8_t>(city.tables.u16(kDsSkiSprites + 2 * static_cast<std::uint32_t>(4 * id + i)));
+    };
+    Cell p = c;
+    for (int i = 0; i < 4; ++i) {
+        const std::uint8_t s = sprite(city, p, (3 - i) / 2 + level);
+        if (remove) {
+            ok = ok && s == want(i);
+        } else if (s != 0 && s != kNoSprite && s != kWater) {
+            ok = false;
+        }
+        p = step(city, p, dir(i));
+    }
+    if (!ok) {
+        return remove ? kSkiWrong : kSkiBlocked;
+    }
+    if (write) {
+        p = c;
+        for (int i = 0; i < 4; ++i) {
+            set_sprite(city.net->map, p.x, p.y, (3 - i) / 2 + level, remove ? kNoSprite : want(i));
+            p = step(city, p, dir(i));
+        }
+    }
+    return 0;
+}
+
+// The extra cells of a tower (3212): ids 0xA2..0xA6 one or two cells by DS:0x3E68, every other id the cell itself.
+std::vector<Cell> tower_cells(const City& city, int id, Cell c) {
+    int j = 7;
+    int n = 1;
+    if (id >= 0xA2 && id <= 0xA6) {
+        j = id - 0xA2;
+        n = j > 2 ? 2 : 1;
+        if (j == 4) {
+            j = 5;
+        }
+    }
+    std::vector<Cell> out;
+    for (int i = 0; i < n; ++i) {
+        c = step(city, c, i16(city.tables, kDsTowerDirs + 2 * static_cast<std::uint32_t>(j + i)));
+        out.push_back(c);
+    }
+    return out;
+}
+
+int tower_limit(const City& city, int id) {
+    return city.tables.u8(kDsTowers + 9 * static_cast<std::uint32_t>(id - 0x96));
+}
+
+void set_ma(City& city, Cell c, std::uint8_t v) {
+    if (!MapLayers::inside(c.x, c.y)) {
+        OA4_LOG_WARN("city", "building tool: MA write at ({}, {}) outside the map skipped", c.x, c.y);
+        return;
+    }
+    city.net->map.ma[MapLayers::index(c.x, c.y)] = v;
+}
+
+// The cell writer (2282:19f4) as the building tools use it: the setter only where the sprite differs; tool 15
+// variants 4 and 5 also set MR bits 14-15.
+void write_cell(City& city, const BuildingRequest& req, Cell c, int level, std::uint8_t value) {
+    if (sprite(city, c, level) != value) {
+        set_sprite(city.net->map, c.x, c.y, level, value);
+    }
+    if (req.tool == 15 && (req.variant == 4 || req.variant == 5) && MapLayers::inside(c.x, c.y)) {
+        const int bits = req.remove ? 0 : 3 * (req.variant - 4);
+        auto& w = city.net->map.mr[MapLayers::index(c.x, c.y)];
+        w = static_cast<std::uint16_t>((w & 0x3FFFU) | (static_cast<unsigned>(bits) << 14U));
+    }
+}
+
+// 236c: the footprint cells get the id (pieces = false), the pieces, or sprite 1 (removing); then the news.
+void write_footprint(City& city, const BuildingRequest& req, int id, bool pieces, Cell c, int level,
+                     BuildingResult& out) {
+    const Footprint f = footprint(city, id);
+    walk_area(city, c, f.rows, f.cells, [&](Cell p, int i) {
+        const std::uint8_t v =
+            req.remove ? kOwnLand : (pieces ? piece(city, f.first + i) : static_cast<std::uint8_t>(id));
+        write_cell(city, req, p, level, v);
+    });
+    if (req.remove) {
+        return;
+    }
+    const auto& count = city.state.subs.count;
+    if (id == 0xBF) {
+        out.news.push_back(0x3D);
+    }
+    if (id == 0xB2 && count[14] == 1) {
+        out.news.push_back(0x66);
+    }
+    if (id >= 0xB4 && id <= 0xB7) {
+        out.news.push_back(0x62);
+    }
+    if (id == 0xAC && count[2] == 1) {
+        out.news.push_back(0x27);
+    }
+    if (id == 0xAD && count[3] == 1) {
+        out.news.push_back(0x83);
+    }
+    if ((id == 0xAA || id == 0xAB) && count[1] == 1) {
+        out.news.push_back(0x53);
+    }
+}
+
+// 1ea6: the template `side` of a large water project or port (cells with 0xFF skipped), then the news.
+void write_water(City& city, const BuildingRequest& req, BuildingClass cls, int side, Cell c, int level,
+                 BuildingResult& out) {
+    const WaterTemplates t = water_templates(cls);
+    walk_area(city, c, t.n, t.n, [&](Cell p, int i) {
+        const std::uint16_t v = template_word(city, t, side, i);
+        if (v != 0xFF) {
+            write_cell(city, req, p, level, static_cast<std::uint8_t>(v));
+        }
+    });
+    if (cls == BuildingClass::water_large && city.state.subs.count[11] == 1) {
+        out.news.push_back(0x45);
+    }
+    if (cls == BuildingClass::port && city.state.stats.ports == 1) {
+        out.news.push_back(0x84);
+    }
+}
+
+// 2296: every template cell that is not 0xFF becomes water again.
+void restore_water(City& city, BuildingClass cls, int which, Cell c, int level) {
+    const WaterTemplates t = water_templates(cls);
+    walk_area(city, c, t.n, t.n, [&](Cell p, int i) {
+        if (template_word(city, t, which, i) != 0xFF) {
+            set_sprite(city.net->map, p.x, p.y, level, kWater);
+        }
+    });
+}
+
+// 41ce:0e0a: the sprite at level 3 for the ship walk; the map border rows / columns and outside read as water, a
+// water cell with a track piece reads as the piece.
+std::uint8_t sea_sprite(const City& city, Cell c) {
+    if (c.x <= 0 || c.y <= 0 || c.x > 126 || c.y > 125) {
+        return kWater;
+    }
+    const std::uint8_t s = sprite(city, c, 3);
+    if (s == kWater && track(city, c, 3) != kNoSprite) {
+        return track(city, c, 3);
+    }
+    return s;
+}
+
+// 41ce:0342: water from c in direction d until the map is left.
+bool open_sea(const City& city, int d, Cell c) {
+    for (int n = 0;; ++n) {
+        if (sea_sprite(city, c) != kWater) {
+            return false;
+        }
+        c = step(city, c, d);
+        if (c.x < 0 || c.y < 0 || c.x > 127 || c.y > 127 || n + 1 > 127) {
+            return true;
+        }
+    }
+}
+
+// 41ce:0054: the direction of shore side s.
+int side_direction(int side) {
+    static constexpr std::array<int, 4> kDir{5, 3, 7, 1};
+    return kDir[static_cast<std::size_t>(side & 3)];
+}
+
+// 41ce:0254: the way out to the open sea of a port with shore side s (3.8.5e); -1 = none.
+int ship_direction(const City& city, Cell dock, int side) {
+    const int d = side_direction(side);
+    const int u = (d + 2) & 7;
+    const int w = (u + 4) & 7;
+    const Cell n1 = step(city, dock, d);
+    if (open_sea(city, u, n1)) {
+        return w + 16;
+    }
+    if (open_sea(city, w, n1)) {
+        return u + 16;
+    }
+    if (open_sea(city, u, dock)) {
+        return w;
+    }
+    if (open_sea(city, w, dock)) {
+        return u;
+    }
+    const Cell n2 = step(city, n1, d);
+    if (open_sea(city, u, n2)) {
+        return w + 32;
+    }
+    if (open_sea(city, w, n2)) {
+        return u + 32;
+    }
+    return -1;
+}
+
+// 138a: new subsidiary of the id's category (counter 2, last year 100); -1 when the table is full.
+int add_subsidiary(City& city, int id, Cell c) {
+    const int cat = building_category(id);
+    if (cat < 0) {
+        return 0;
+    }
+    const int i = city.state.subs.alloc(static_cast<unsigned>(cat), static_cast<std::uint8_t>(c.x & 0xFF),
+                                        static_cast<std::uint8_t>(c.y & 0xFF));
+    if (i < 0) {
+        return -1;
+    }
+    city.state.subs.counter[static_cast<std::size_t>(i)] = 2;
+    city.state.subs.last[static_cast<std::size_t>(i)] = 100;
+    return i;
+}
+
+// 13ea: removes the subsidiary of the id's category at exactly (x, y); 0, -9 none, -3 the free failed.
+int remove_subsidiary(City& city, int id, Cell c) {
+    const int cat = building_category(id);
+    if (cat < 0) {
+        return kNotFound;
+    }
+    Subsidiaries& s = city.state.subs;
+    const unsigned first = s.first(static_cast<unsigned>(cat));
+    for (unsigned k = 0; k < s.count[static_cast<std::size_t>(cat)]; ++k) {
+        const unsigned i = first + k;
+        if (s.x[i] == static_cast<std::uint8_t>(c.x & 0xFF) && s.y[i] == static_cast<std::uint8_t>(c.y & 0xFF)) {
+            return s.remove(static_cast<unsigned>(cat), k, city.net->map) ? 0 : kFreeFailed;
+        }
+    }
+    return kNotFound;
+}
+
+// Price index of the tool's variant (2142:0d58): tool 18 5 G + V, tools 10..19 V, others 0.
+int price_variant(const BuildingRequest& req) {
+    if (req.tool == 18) {
+        return 5 * req.group + req.variant;
+    }
+    return req.tool >= 10 && req.tool < 20 ? req.variant : 0;
+}
+
+int tower_index(const BuildingRequest& req) {
+    return 5 * req.group + req.variant;
+}
+
+// Storeys word of tool 18 (DS:0x0FE2 + 2 (5 G + V)): the request's value, 0 = the table's.
+int tower_storeys(const City& city, const BuildingRequest& req) {
+    if (req.storeys > 0) {
+        return req.storeys;
+    }
+    return i16(city.tables, kDsStoreys + 2 * static_cast<std::uint32_t>(0x98 + tower_index(req)));
+}
+
+// tool 18 scaling of the price and the materials: v x 4 S / (4 F), signed 32-bit.
+std::int32_t tower_scale(const City& city, const BuildingRequest& req, std::int32_t v) {
+    const std::int32_t f = 4 * tower_limit(city, 0x98 + tower_index(req));
+    if (f == 0) {
+        OA4_LOG_ERROR("city", "building tool: tower {} has height limit 0", tower_index(req));
+        return 0;
+    }
+    return static_cast<std::int32_t>(static_cast<std::int64_t>(4 * tower_storeys(city, req)) * v / f);
+}
+
+std::int32_t price_word(const City& city, int index) {
+    if (index < 0 || static_cast<std::size_t>(index) >= kBuildingPriceWords) {
+        OA4_LOG_ERROR("city", "building tool: price word {} outside 0..{}", index, kBuildingPriceWords - 1);
+        return 0;
+    }
+    const bool live = std::ranges::any_of(city.state.building_prices, [](std::int16_t w) { return w != 0; });
+    return live ? city.state.building_prices[static_cast<std::size_t>(index)]
+                : i16(city.tables, kDsBuildingPrices + 2 * static_cast<std::uint32_t>(index));
+}
+
+// 2142:135e: used cell types + w x h > 511.
+bool catalogue_nearly_full(const City& city, int w, int h) {
+    return static_cast<int>(city.net->map.used_cell_types()) + w * h > static_cast<int>(transport::kCellTypes) - 1;
+}
+
+bool in_variants(const City& city, int tool, int variant) {
+    if (tool == kAirportTool || tool == kPortTool) {
+        return variant == 0;
+    }
+    const int n = city.net->tables.i16(transport::kDsToolPriceCounts + 2 * static_cast<std::uint32_t>(tool));
+    return variant >= 0 && variant < n;
+}
+
+// Validation 3.8.5b (status code) for the map cell c at level l.
+int validate(City& city, const BuildingRequest& req, BuildingResult& out, int w, int h) {
+    const Cell c{.x = out.x, .y = out.y};
+    const int l = out.level;
+    const int id = out.id;
+    const BuildingClass cls = out.cls;
+    const int view = req.view_level;
+    const bool water =
+        cls == BuildingClass::water_small || cls == BuildingClass::water_large || cls == BuildingClass::port;
+    if (!req.remove) {
+        if (water) {
+            if (l < 0) {
+                return kNoWater;
+            }
+            out.side = water_side(city, c, l, w, h);
+            return out.side < 0 ? kNoWater : 0;
+        }
+        if (l < 0) {
+            return kNoLevel;
+        }
+        if (cls != BuildingClass::ski) {
+            const int r = area_free(city, c, l, w, h, 0x101, view);
+            if (r == 0) {
+                return kNotBuildable;
+            }
+            if (r < 0) {
+                return kOccupied;
+            }
+        }
+        if (cls == BuildingClass::ski) {
+            if (!ski_slope(city, c, 5 - 2 * id)) {
+                return kNoSlope;
+            }
+            return ski_cells(city, c, l, id, false, false);
+        }
+        if (cls == BuildingClass::tower) {
+            const int n = tower_limit(city, id) - 1;
+            for (const Cell t : tower_cells(city, id, c)) {
+                if (area_free(city, t, l, 1, 1, 0x101, view) == 0) {
+                    return kNotBuildable;
+                }
+                for (int v = l + 1; v < l + n; ++v) {
+                    if (area_free(city, t, v, 1, 1, 1, view) == 0) {
+                        return kTooHigh;
+                    }
+                }
+            }
+        }
+        return 0;
+    }
+    if (l < 0 && cls != BuildingClass::ski) {
+        return kWrongBuilding;  // remake: the original reads level -1 of the column (open question)
+    }
+    switch (cls) {
+        case BuildingClass::water_small:
+        case BuildingClass::water_large:
+        case BuildingClass::port:
+            out.side = water_match(city, cls, c, l) - 1;
+            return out.side < 0 ? kWrongBuilding : 0;
+        case BuildingClass::footprint:
+        case BuildingClass::pieces:
+            return footprint_match(city, id, cls == BuildingClass::pieces, c, l) ? 0 : kWrongBuilding;
+        case BuildingClass::single:
+            return occupancy_at(city, c, l) == 0x80 + req.tool ? 0 : kWrongBuilding;
+        case BuildingClass::tower:
+            for (const Cell t : tower_cells(city, id, c)) {
+                if (sprite(city, t, l) != id) {
+                    return kWrongBuilding;
+                }
+            }
+            return occupancy_at(city, c, l) == 0xFD ? 0 : kWrongBuilding;
+        case BuildingClass::ski:
+            if (!ski_slope(city, c, 5 - 2 * id)) {
+                return kNoSlope;
+            }
+            return ski_cells(city, c, l, id, true, false);
+        default:
+            return kWrongBuilding;
+    }
+}
+
+// The map changes of a build click (3.8.5d step 4), after the subsidiary of the classes that have one.
+void build_map(City& city, const BuildingRequest& req, BuildingResult& out) {
+    const Cell c{.x = out.x, .y = out.y};
+    const int l = out.level;
+    switch (out.cls) {
+        case BuildingClass::footprint:
+            write_footprint(city, req, out.id, false, c, l, out);
+            break;
+        case BuildingClass::pieces:
+        case BuildingClass::water_small:
+            write_footprint(city, req, out.id, true, c, l, out);
+            break;
+        case BuildingClass::water_large:
+        case BuildingClass::port:
+            write_water(city, req, out.cls, out.side, c, l, out);
+            break;
+        case BuildingClass::single:
+            set_sprite(city.net->map, c.x, c.y, l, static_cast<std::uint8_t>(out.id));
+            break;
+        case BuildingClass::tower: {
+            int a = i16(city.tables, kDsStoreys + 2 * static_cast<std::uint32_t>(out.id)) - 1;
+            if (req.tool == 18) {
+                a = std::min(tower_storeys(city, req) - 1, tower_limit(city, out.id) - 1);
+                set_ma(city, c, static_cast<std::uint8_t>((0x88 + 16 * a) & 0xFF));
+            } else {
+                set_ma(city, c, static_cast<std::uint8_t>((0x88 + 0x11 * a) & 0xFF));
+            }
+            set_sprite(city.net->map, c.x, c.y, l, static_cast<std::uint8_t>(out.id));
+            if (out.id >= 0xA2 && out.id <= 0xA6) {
+                for (const Cell t : tower_cells(city, out.id, c)) {
+                    set_ma(city, t, static_cast<std::uint8_t>(((a + 8) << 4) & 0xFF));
+                    set_sprite(city.net->map, t.x, t.y, l, static_cast<std::uint8_t>(out.id));
+                }
+            }
+            break;
+        }
+        case BuildingClass::ski:
+            ski_cells(city, c, l, out.id, false, true);
+            break;
+        default:
+            break;
+    }
+}
+
+void remove_map(City& city, const BuildingRequest& req, BuildingResult& out) {
+    const Cell c{.x = out.x, .y = out.y};
+    const int l = out.level;
+    switch (out.cls) {
+        case BuildingClass::footprint:
+        case BuildingClass::pieces:
+            write_footprint(city, req, out.id, out.cls == BuildingClass::pieces, c, l, out);
+            break;
+        case BuildingClass::single:
+            set_sprite(city.net->map, c.x, c.y, l, kOwnLand);
+            break;
+        case BuildingClass::tower:
+            set_ma(city, c, 0);
+            set_sprite(city.net->map, c.x, c.y, l, kOwnLand);
+            if (out.id >= 0xA2 && out.id <= 0xA6) {
+                for (const Cell t : tower_cells(city, out.id, c)) {
+                    set_ma(city, t, 0);
+                    set_sprite(city.net->map, t.x, t.y, l, kOwnLand);
+                }
+            }
+            break;
+        case BuildingClass::ski:
+            ski_cells(city, c, l, out.id, true, true);
+            break;
+        default:
+            break;
+    }
+}
+
+// The click (3.8.5d) after a valid validation.
+void click(City& city, GameState& state, const BuildingRequest& req, bool free, BuildingResult& out, int w, int h) {
+    const std::int32_t total = out.build + out.land;
+    if (!free && !transport::can_afford(state, total)) {
+        out.refused_cash = true;
+        return;
+    }
+    if (catalogue_nearly_full(city, h, w)) {
+        out.message = kMsgCatalogue;
+        return;
+    }
+    out.clicked = true;
+    const Cell c{.x = out.x, .y = out.y};
+    CityStats& stats = city.state.stats;
+    const auto fail = [&](int code) {
+        out.code = code;
+        out.message = building_message(code);
+    };
+    if (!req.remove) {
+        if (out.cls == BuildingClass::port) {
+            if (stats.ports >= kMaxPorts) {
+                fail(kPortsFull);
+                return;
+            }
+            ++stats.ports;
+        } else if (building_category(out.id) >= 0 && city.state.subs.total() >= kMaxSubsidiaries) {
+            fail(kTableFull);
+            return;
+        }
+        if (!free) {
+            if (detail::material_ring(city, c.x, c.y, out.level, -out.materials, true, kMaterialRadius, 0xFF) > 0) {
+                out.message = kMsgMaterials;
+                if (out.cls == BuildingClass::port) {
+                    --stats.ports;
+                }
+                return;
+            }
+            detail::material_ring(city, c.x, c.y, out.level, out.materials, true, kMaterialRadius, 0xFF);
+        }
+    }
+    if (!free) {
+        if (req.tool == 15) {
+            state.cash -= total;  // plain i32 (3.8.5d step 3)
+            if (!req.remove) {
+                state.expense_misc += total;
+            }
+        } else {
+            economy::book_expense(state, Category::subsidiaries, total);
+        }
+        out.booked = total;
+    }
+    const bool water = out.cls == BuildingClass::water_small || out.cls == BuildingClass::water_large ||
+                       out.cls == BuildingClass::port;
+    if (!req.remove) {
+        if (water) {
+            if (out.cls != BuildingClass::port) {
+                out.subsidiary = add_subsidiary(city, out.id, c);
+                if (out.subsidiary < 0) {
+                    fail(kTableFull);
+                    return;
+                }
+            }
+        } else if (req.tool == kAirportTool) {
+            if (stats.airport != 0) {
+                fail(kAirportExists);
+                return;
+            }
+            out.news.push_back(0x39);
+            stats.airport = 1;
+            out.effects.push_back({.kind = BuildingEffect::Kind::planes_place, .x = c.x, .y = c.y});
+        } else if (req.tool != 15) {
+            out.subsidiary = add_subsidiary(city, out.id, c);
+            if (out.subsidiary < 0) {
+                fail(kTableFull);
+                return;
+            }
+        }
+        build_map(city, req, out);
+        if (out.cls == BuildingClass::port) {
+            const Cell dock{.x = c.x, .y = c.y + 2};
+            // 41ce:0254 only decides whether a ship comes; the ship record gets the side's direction (41ce:0054).
+            if (ship_direction(city, dock, out.side) >= 0) {
+                out.effects.push_back({.kind = BuildingEffect::Kind::ship_add,
+                                       .x = dock.x,
+                                       .y = dock.y,
+                                       .dir = side_direction(out.side)});
+            }
+        }
+        if (out.id == 0x97 && city.state.subs.count[13] == 1) {
+            out.news.push_back(0x67);
+        }
+        return;
+    }
+    int r = 0;
+    if (water) {
+        if (out.cls == BuildingClass::port) {
+            if (stats.ports > 0) {
+                --stats.ports;
+            } else {
+                r = kNoPort;
+            }
+        } else {
+            r = remove_subsidiary(city, out.id, c);
+        }
+        if (r != 0) {
+            fail(r);
+            return;
+        }
+        const int which = water_match(city, out.cls, c, out.level);
+        if (which > 0) {
+            restore_water(city, out.cls, which - 1, c, out.level);
+        }
+        if (out.cls == BuildingClass::port) {
+            out.effects.push_back({.kind = BuildingEffect::Kind::ships_remove, .x = c.x, .y = c.y + 2});
+        }
+        return;
+    }
+    if (req.tool == kAirportTool) {
+        if (stats.airport == 1) {
+            stats.airport = 0;
+            out.effects.push_back({.kind = BuildingEffect::Kind::planes_remove, .x = c.x, .y = c.y});
+        } else {
+            fail(kNoAirport);
+            return;
+        }
+    } else if (req.tool != 15) {
+        r = remove_subsidiary(city, out.id, c);
+        if (r != 0) {
+            fail(r);
+            return;
+        }
+    }
+    remove_map(city, req, out);
+}
+
+}  // namespace
+
+int building_category(int id) noexcept {
+    struct Range {
+        int lo;
+        int hi;
+        int cat;
+    };
+    static constexpr std::array<Range, 21> kRanges{
+        {{0xA8, 0xA9, 0},  {0xAA, 0xAB, 1},  {0xAC, 0xAC, 2},  {0xAD, 0xAD, 3},  {0xF0, 0xF2, 4},  {0xEB, 0xED, 5},
+         {0xE0, 0xE2, 6},  {0xF3, 0xF5, 7},  {0xE8, 0xEA, 8},  {0xAE, 0xAF, 9},  {0x00, 0x01, 10}, {0x02, 0x02, 11},
+         {0x96, 0x96, 12}, {0x97, 0x97, 13}, {0xB2, 0xB2, 14}, {0xF8, 0xFA, 15}, {0x93, 0x95, 16}, {0xE3, 0xE5, 17},
+         {0x98, 0x9C, 18}, {0x9D, 0xA1, 19}, {0xA2, 0xA6, 20}}};
+    for (const Range& r : kRanges) {
+        if (id >= r.lo && id <= r.hi) {
+            return r.cat;
+        }
+    }
+    return -1;
+}
+
+Message building_message(int code) noexcept {
+    switch (code) {
+        case -1:
+            return {.a = 0x14, .b = 0x5C};
+        case -2:
+        case -5:
+        case -7:
+        case -12:
+            return {.a = 0x14, .b = 0x28};
+        case -3:
+            return {.a = 0x23, .b = 0x0E};
+        case -4:
+        case -6:
+        case -13:
+            return {.a = 0x14, .b = 0x39};
+        case -8:
+        case -9:
+            return {.a = 0x14, .b = 0x2E};
+        case -10:
+            return {.a = 0x14, .b = 0x5F};
+        case -11:
+            return {.a = 0x23, .b = 0x0F};
+        case -14:
+            return {.a = 0x23, .b = 0x75};
+        case -15:
+            return {.a = 0x23, .b = 0x76};
+        case -20:
+            return {.a = 0x14, .b = 0x77};
+        default:
+            return {};
+    }
+}
+
+BuildingKind building_kind(const City& city, int tool, int variant, int group) {
+    using C = BuildingClass;
+    if (!in_variants(city, tool, variant) || (tool == 18 && (group < 0 || group > 2 || variant > 4))) {
+        return {};
+    }
+    const int v = variant;
+    const auto triple = [v](std::array<int, 3> base) { return base[static_cast<std::size_t>(v / 3)] + v % 3; };
+    switch (tool) {
+        case 10:
+            return {.id = 0xA8 + v, .cls = C::pieces};
+        case 11:
+            return {.id = 0xAA + v, .cls = v == 3 ? C::water_small : C::footprint};
+        case 12:
+            return {.id = triple({0xF0, 0xEB, 0xE0}), .cls = C::single};
+        case 13:
+            return v < 6 ? BuildingKind{.id = triple({0xF3, 0xE8, 0}), .cls = C::single} : BuildingKind{};
+        case 14:
+            if (v == 2 || v == 3) {
+                return {.id = v - 2, .cls = C::ski};
+            }
+            if (v == 4) {
+                return {.id = 2, .cls = C::water_large};
+            }
+            return {.id = 0xAE + v, .cls = C::footprint};
+        case 15:
+            if (v < 4) {
+                return {.id = 0xB4 + v, .cls = C::pieces};
+            }
+            return {.id = v < 6 ? 0xB8 : 0xB8 + v, .cls = C::footprint};
+        case 16:
+            return v == 2 ? BuildingKind{.id = 0xB2, .cls = C::footprint}
+                          : BuildingKind{.id = 0x96 + v, .cls = C::tower};
+        case 17:
+            return {.id = triple({0xF8, 0x93, 0xE3}), .cls = C::single};
+        case 18:
+            return {.id = 0x98 + 5 * group + v, .cls = C::tower};
+        case kAirportTool:
+            return {.id = 0xBA, .cls = C::pieces};
+        case kPortTool:
+            return {.id = 1, .cls = C::port};
+        default:
+            return {};
+    }
+}
+
+BuildingResult building_tool(City& city, GameState& state, const BuildingRequest& req, bool free, bool apply) {
+    BuildingResult out;
+    const BuildingKind kind = building_kind(city, req.tool, req.variant, req.group);
+    out.id = kind.id;
+    out.cls = kind.cls;
+    if (kind.cls == BuildingClass::none) {
+        OA4_LOG_ERROR("city", "building tool: tool {} variant {} group {} has no building", req.tool, req.variant,
+                      req.group);
+        out.code = kWrongBuilding;
+        return out;
+    }
+    const bool water = kind.cls == BuildingClass::water_small || kind.cls == BuildingClass::water_large ||
+                       kind.cls == BuildingClass::port;
+    // 3.8.5b: the level.
+    if (!req.remove) {
+        out.level = water ? ground_pick_water(city, req.x, req.ys, req.view_level)
+                          : ground_pick_land(city, req.x, req.ys, req.view_level);
+    } else if (kind.cls == BuildingClass::ski) {
+        out.level = ground_pick_land(city, req.x, req.ys, req.view_level);
+    } else {
+        out.level = top_level(city, req.x, req.ys, req.view_level);
+    }
+    out.x = req.x;
+    out.y = req.ys + 2 * out.level;
+    // The tool area (6a1a:4B3C, 6a1a:5D96): set only past the build-mode level test; the remove mode of classes 0..3
+    // and 7 keeps the last one (state).
+    CityState& cs = city.state;
+    if (water && (req.remove || out.level >= 0)) {
+        const std::int16_t n = kind.cls == BuildingClass::water_small ? 2 : (kind.cls == BuildingClass::port ? 3 : 4);
+        cs.tool_area_w = cs.tool_area_h = n;
+    } else if (!water && !req.remove && out.level >= 0) {
+        if (kind.cls == BuildingClass::single || kind.cls == BuildingClass::tower) {
+            cs.tool_area_w = cs.tool_area_h = 1;
+        } else {
+            const auto [r, c] = footprint_byte(city, kind.id - 0xA8);
+            cs.tool_area_w = static_cast<std::int16_t>(r);
+            cs.tool_area_h = static_cast<std::int16_t>(c);
+        }
+    }
+    const int w = cs.tool_area_w;
+    const int h = cs.tool_area_h;
+    out.code = validate(city, req, out, w, h);
+    if (out.code != 0) {
+        out.message = building_message(out.code);
+        OA4_LOG_DEBUG("city", "building tool {} variant {} at ({}, {}) L{}: refused with {}", req.tool, req.variant,
+                      out.x, out.y, out.level, out.code);
+        return out;
+    }
+    out.valid = true;
+    // 3.8.5c: price and materials.
+    const int index = city.net->tables.tool_price_index(req.tool, price_variant(req));
+    // 2142:0c64 / 0cd8: the words, tool 18 scaled to the storeys (16-bit results), then x 1000.
+    std::int32_t word = price_word(city, index);
+    std::int32_t q = (index >= 0 && index < static_cast<int>(kBuildingPriceWords))
+                         ? i16(city.tables, kDsMaterials + 2 * static_cast<std::uint32_t>(index))
+                         : 0;
+    if (req.tool == 18) {
+        word = static_cast<std::int16_t>(tower_scale(city, req, word));
+        q = static_cast<std::int16_t>(tower_scale(city, req, q));
+    }
+    std::int32_t base = word * 1000;
+    if (q == 0) {
+        q = 1;
+    }
+    if (req.tool == kPortTool) {
+        base /= 10;
+    }
+    out.build = 2 * base;
+    out.land = req.remove ? 0 : 4 * transport::land_price(*city.net, out.x, out.y, h, w);
+    out.materials = q;
+    if (!apply) {
+        return out;
+    }
+    click(city, state, req, free, out, w, h);
+    OA4_LOG_DEBUG("city", "building tool {} variant {} {} id {:#04x} at ({}, {}) L{}: code {}, booked {}, news {}",
+                  req.tool, req.variant, req.remove ? "remove" : "build", out.id, out.x, out.y, out.level, out.code,
+                  out.booked, out.news.size());
+    return out;
+}
+
+bool building_at(const City& city, int x, int y, int level, BuildingRequest& out) {
+    const std::uint8_t s = sprite_at(city.net->map, x, y, level);
+    if (s == kNoSprite) {
+        return false;
+    }
+    static constexpr std::array<int, 9> kTools{10, 11, 12, 13, 14, 15, 16, 17, kAirportTool};
+    for (const int tool : kTools) {
+        for (int v = 0; v < 16; ++v) {
+            const BuildingKind k = building_kind(city, tool, v, 0);
+            if (k.cls == BuildingClass::none) {
+                continue;
+            }
+            int want = -1;
+            if (k.cls == BuildingClass::footprint || k.cls == BuildingClass::single || k.cls == BuildingClass::tower) {
+                want = k.id;
+            } else if (k.cls == BuildingClass::pieces) {
+                want = piece(city, footprint(city, k.id).first);
+            }
+            if (want == s) {
+                out.tool = tool;
+                out.variant = v;
+                out.group = 0;
+                return true;
+            }
+        }
+    }
+    if (s >= 0x98 && s <= 0xA6) {
+        out.tool = 18;
+        out.group = (s - 0x98) / 5;
+        out.variant = (s - 0x98) % 5;
+        return true;
+    }
+    return false;
+}
+
+LandResult land_tool(City& city, GameState& state, const LandRequest& req, bool free, bool apply) {
+    LandResult out;
+    out.level = ground_pick_land(city, req.x0, req.ys0, req.view_level);
+    if (out.level < 0) {
+        out.message = kMsgNoGround;
+        return out;
+    }
+    const int l = out.level;
+    const auto diag = [](int x, int y) { return std::pair{x + y - y / 2, y - (x + y - y / 2)}; };
+    const auto [u0, v0] = diag(req.x0, req.ys0 + 2 * l);
+    const auto [u1, v1] = diag(req.x1, req.ys1 + 2 * l);
+    const auto walk = [&](bool write) {
+        int n = 0;
+        std::int32_t sum = 0;
+        for (int u = std::min(u0, u1); u <= std::max(u0, u1); ++u) {
+            for (int v = std::min(v0, v1); v <= std::max(v0, v1); ++v) {
+                const int y = u + v;
+                const Cell c{.x = u - (y - y / 2), .y = y};
+                const std::uint8_t s = sprite(city, c, l);
+                if (!req.sell) {
+                    if (transport::cell_free(*city.net, c.x, c.y, l, 1, 1, 0U, req.view_level) == 0 || s == kNoSprite ||
+                        s == kOwnLand) {
+                        continue;
+                    }
+                    ++n;
+                    if (track(city, c, l) == kNoSprite) {
+                        sum += 2 * transport::land_price(*city.net, c.x, c.y, 1, 1);
+                    }
+                    if (write) {
+                        set_sprite(city.net->map, c.x, c.y, l, kOwnLand);
+                    }
+                } else {
+                    if (s != kOwnLand || track(city, c, l) != kNoSprite) {
+                        continue;
+                    }
+                    ++n;
+                    sum += 2 * transport::land_price(*city.net, c.x, c.y, 1, 1);
+                    if (write) {
+                        set_sprite(city.net->map, c.x, c.y, l, l < 3 ? kSoil : std::uint8_t{0});
+                    }
+                }
+            }
+        }
+        if (sum <= 0 && n > 0) {
+            sum = 100;
+        }
+        out.cells = n;
+        return static_cast<std::int32_t>(static_cast<std::int64_t>(sum) * 5 / 4);
+    };
+    out.price = walk(false);
+    if (!apply) {
+        return out;
+    }
+    if (!req.sell && !free && !transport::can_afford(state, out.price)) {
+        out.refused_cash = true;
+        return out;
+    }
+    if (!free) {
+        if (!req.sell) {
+            state.cash -= out.price;
+            state.land += out.price;
+            out.booked = -out.price;
+        } else {
+            state.cash += out.price;
+            if (out.price < state.land / 10 * 8) {
+                state.land -= out.price;
+            } else {
+                state.land /= 8;
+            }
+            out.booked = out.price;
+        }
+    }
+    walk(true);
+    OA4_LOG_DEBUG("city", "land tool {} ({}, {})-({}, {}) L{}: {} cells, price {}", req.sell ? "sell" : "buy", req.x0,
+                  req.ys0, req.x1, req.ys1, l, out.cells, out.price);
+    return out;
+}
+
+}  // namespace oa4::sim::city

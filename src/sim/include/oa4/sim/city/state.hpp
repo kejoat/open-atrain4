@@ -50,7 +50,8 @@ struct CityStats {
     std::uint16_t population_last = 0;            // DS:0x167A: last year's value, copied on 1 April (economy.md 7)
     std::uint16_t tunnels = 0;                    // DS:0x169C: track_stats sum a (kinds 5, 7)
     std::uint16_t bridges = 0;                    // DS:0x169E: track_stats sum b
-    std::uint16_t word_16a0 = 0;                  // DS:0x16A0: prerequisite of random news 0x04 (writer not specified)
+    std::uint16_t airport = 0;                    // DS:0x16A0: 1 while the airport stands (tool 22; random news 0x04)
+    std::uint16_t ports = 0;                      // DS:0x16A2: ports built (tool 23, at most 5)
     std::uint16_t stations = 0;                   // DS:0x16A4 (load only)
     std::uint16_t train_slots = 0;                // DS:0x16A6: used train slots 0..29 (load only)
     std::uint16_t bus_stops = 0;                  // DS:0x16AA (load only)
@@ -117,6 +118,8 @@ struct CityState {
     Market market{};
     News news{};
     std::array<std::int16_t, kBuildingPriceWords> building_prices{};  // DS:0x0F02 (news 0x40; not saved)
+    std::int16_t tool_area_w = 1;  // 6a1a:4B3C: area rows of the last building-tool validation (not saved)
+    std::int16_t tool_area_h = 1;  // 6a1a:5D96: area cells per row
     Counters counters{};
 };
 

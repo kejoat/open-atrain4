@@ -1,0 +1,117 @@
+#pragma once
+// The building tools (tools 10..18, 22, 23: buildings, subsidiaries, towers, ski slopes, water projects, airport, port)
+// and the land tool (tool 19), docs/spec/transport.md 3.8.5. One validation of the cursor cell plus the click, shared
+// by the game and the map editor (`free`: no affordability test, no booking, no materials; the same checks).
+
+#include <cstdint>
+#include <vector>
+
+#include "oa4/sim/city/state.hpp"
+#include "oa4/sim/game_state.hpp"
+#include "oa4/sim/transport/construction.hpp"
+
+namespace oa4::sim::city {
+
+inline constexpr int kLandTool = 19;
+inline constexpr int kAirportTool = 22;
+inline constexpr int kPortTool = 23;
+
+// Handling class of a building (3.8.5a).
+enum class BuildingClass : std::int8_t {
+    none = -1,
+    footprint = 0,    // multi-cell, every cell the id
+    single = 1,       // one cell
+    tower = 2,        // one cell with MA (and the extra cells of 0xA2..0xA6)
+    ski = 3,          // four cells on a slope
+    water_small = 4,  // 2 x 2 on water (id 0xAD)
+    water_large = 5,  // 4 x 4 on water (id 2)
+    port = 6,         // 3 x 3 on water (id 1)
+    pieces = 7,       // multi-cell from the piece table
+};
+
+struct BuildingRequest {
+    int tool = 10;    // 10..18, 22, 23
+    int variant = 0;  // DS:0x103C + 2 tool: 0 .. count - 1 (tools 22, 23: 0)
+    int group = 0;    // tool 18: tower group DS:0x0FDC (0..2)
+    int storeys = 0;  // tool 18: storeys word DS:0x0FE2 + 2 (5 group + variant), 1..limit; 0 = the table value
+    bool remove = false;
+    int x = 0;  // cursor screen cell; the map cell at level L is (x, ys + 2L)
+    int ys = 0;
+    int view_level = 3;
+};
+
+// Effects on state the remake does not model yet (port ships, airport planes): reported, not applied.
+struct BuildingEffect {
+    enum class Kind : std::uint8_t { ship_add, ships_remove, planes_place, planes_remove };
+    Kind kind = Kind::ship_add;
+    int x = 0;
+    int y = 0;
+    int dir = -1;  // ship direction (3.8.5e); -1 = none
+    bool operator==(const BuildingEffect&) const = default;
+};
+
+struct BuildingResult {
+    int code = 0;                  // status e of 3.8.5b/d: 0 ok, -1..-20, -80
+    transport::Message message{};  // shown: the message of the code, (0x14, 0x25) materials, (0x23, 0xD1) catalogue
+    bool refused_cash = false;     // cash_check_afford(build + land) refused (message 0x0C)
+    int id = -1;                   // building id (3.8.5a)
+    BuildingClass cls = BuildingClass::none;
+    int level = -1;
+    int x = 0;  // map cell
+    int y = 0;
+    int side = -1;           // water projects: shore side 0..3 (DS:0x3B8C)
+    std::int32_t build = 0;  // 5c31:D73C
+    std::int32_t land = 0;   // 5c31:DE6C
+    int materials = 0;       // units needed (taken unless free)
+    std::int32_t booked = 0;
+    int subsidiary = -1;      // index of the new entry
+    std::vector<int> news{};  // news ids raised by the click, in order (the caller fires them)
+    std::vector<BuildingEffect> effects{};
+    bool valid = false;    // the validation passed (the click tests the price)
+    bool clicked = false;  // the click went past the affordability and catalogue tests
+    [[nodiscard]] bool ok() const noexcept { return code == 0 && message.none() && !refused_cash; }
+};
+
+// Building id and class of tool / variant (3.8.5a); group selects the tower row of tool 18. {-1, none} for tools
+// without a building or variants outside the tool's range (the variant counts DS:0x3DC4).
+struct BuildingKind {
+    int id = -1;
+    BuildingClass cls = BuildingClass::none;
+};
+[[nodiscard]] BuildingKind building_kind(const City& city, int tool, int variant, int group);
+// Subsidiary category of a building id (2282:1472), -1 = none.
+[[nodiscard]] int building_category(int id) noexcept;
+// The message of a status code (2282:339a); none for 0, -16, -17, -80.
+[[nodiscard]] transport::Message building_message(int code) noexcept;
+
+// Validation (3.8.5b, c) and, with `apply`, the click (3.8.5d). Refusals before the booking change nothing; the
+// original's late refusals (-11, -14, -9 after the booking) keep the booking and materials (quirk).
+BuildingResult building_tool(City& city, GameState& state, const BuildingRequest& req, bool free, bool apply);
+
+// The tool / variant / group whose building id matches the sprite at map cell (x, y, level) (classes 0, 1, 2, 7; for
+// class 7 the anchor cell's first piece). False if none (the remake's demolish command).
+bool building_at(const City& city, int x, int y, int level, BuildingRequest& out);
+
+struct LandRequest {
+    bool sell = false;
+    int x0 = 0;  // start cursor (button press), screen cell
+    int ys0 = 0;
+    int x1 = 0;  // end cursor (click)
+    int ys1 = 0;
+    int view_level = 3;
+};
+
+struct LandResult {
+    transport::Message message{};  // (0x23, 0x39): no ground at the start cell
+    bool refused_cash = false;
+    int level = -1;
+    int cells = 0;            // counted cells
+    std::int32_t price = 0;   // (sum or 100) x 5 / 4
+    std::int32_t booked = 0;  // cash change (negative when buying)
+    [[nodiscard]] bool ok() const noexcept { return message.none() && !refused_cash; }
+};
+
+// The land tool (3.8.5f): price and, with `apply`, the purchase / sale and the map changes.
+LandResult land_tool(City& city, GameState& state, const LandRequest& req, bool free, bool apply);
+
+}  // namespace oa4::sim::city
