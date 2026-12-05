@@ -18,7 +18,9 @@
 #include "oa4/world/map_data.hpp"
 
 namespace oa4::cli {
-int run_map_render(const Context& ctx);  // map_render.cpp
+int run_map_render(const Context& ctx);    // map_render.cpp
+int run_map_validate(const Context& ctx);  // map_validate.cpp
+int run_map_rules(const Context& ctx);     // map_validate.cpp
 }  // namespace oa4::cli
 
 namespace {
@@ -27,6 +29,8 @@ using oa4::world::MapData;
 
 constexpr std::string_view kUsage =
     "usage: map info <folder> [--exe <_.EXE>] [--tv <TV.DAT>] [--cell x,y] [--rotate]\n"
+    "       map validate <folder> [--exe <_.EXE>] [--quiet]  (exit code 1 = format errors)\n"
+    "       map rules  (the validator rule catalogue as markdown)\n"
     "       map render <folder> --exe <_.EXE> --out <file.png> [options]  (see: map render --help)\n"
     "  --exe    the game's _.EXE (German CD build): enables variant resolution for --cell\n"
     "  --tv      TV.DAT for sprite mirroring (default: next to --exe, if present)\n"
@@ -57,6 +61,12 @@ std::string source_name(oa4::world::SpriteSource s) {
 int run(const oa4::cli::Context& ctx) {
     if (!ctx.args.empty() && ctx.args[0] == "render") {
         return oa4::cli::run_map_render(ctx);
+    }
+    if (!ctx.args.empty() && ctx.args[0] == "validate") {
+        return oa4::cli::run_map_validate(ctx);
+    }
+    if (!ctx.args.empty() && ctx.args[0] == "rules") {
+        return oa4::cli::run_map_rules(ctx);
     }
     std::string error;
     constexpr std::array<std::string_view, 3> kValues{"--exe", "--tv", "--cell"};
@@ -137,8 +147,8 @@ int run(const oa4::cli::Context& ctx) {
     return oa4::cli::kExitOk;
 }
 
-const oa4::cli::Registration kRegistration{{"map", "info|render <folder> [options]",
-                                            "map folder summary and sprites (info), full-size map view as PNG (render)",
-                                            &run}};
+const oa4::cli::Registration kRegistration{
+    {"map", "info|validate|rules|render [folder] [options]",
+     "map folder summary (info), validator (validate, rules), full-size map view as PNG (render)", &run}};
 
 }  // namespace

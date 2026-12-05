@@ -4,7 +4,7 @@
 file(GLOB OA4_CLI_COMMANDS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/commands/*.cpp")
 add_executable(openA4-cli main.cpp command.cpp args.cpp ${OA4_CLI_COMMANDS})
 target_include_directories(openA4-cli PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(openA4-cli PRIVATE oa4::core oa4::formats oa4::content oa4::mods oa4::world oa4::sim oa4::save oa4::render)
+target_link_libraries(openA4-cli PRIVATE oa4::core oa4::formats oa4::content oa4::mods oa4::world oa4::sim oa4::save oa4::editor oa4::render)
 openA4_configure_target(openA4-cli)
 
 # Crash handler end-to-end tests: run "openA4-cli selftest-crash <kind>" and check the written report.
@@ -34,6 +34,10 @@ if(OPENA4_BUILD_TESTS)
     add_test(NAME cli.rules-doc
              COMMAND ${CMAKE_COMMAND} "-DCLI=$<TARGET_FILE:openA4-cli>" "-DDOC=${PROJECT_SOURCE_DIR}/docs/modding/rules.md"
                      -P "${PROJECT_SOURCE_DIR}/tests/cli/check_rules_doc.cmake")
+    # The generated table of docs/modding/map-rules.md must match the validator's rule catalogue (M9.10).
+    add_test(NAME cli.map-rules-doc
+             COMMAND ${CMAKE_COMMAND} "-DCLI=$<TARGET_FILE:openA4-cli>" "-DDOC=${PROJECT_SOURCE_DIR}/docs/modding/map-rules.md"
+                     -P "${PROJECT_SOURCE_DIR}/tests/cli/check_map_rules_doc.cmake")
     # A rule option from the command line reaches the run (tweak.monthly_payment on 1 May).
     add_test(NAME cli.sim-option
              COMMAND openA4-cli sim run --days 31 --option tweak.monthly_payment --option tweak.monthly_payment.amount=777)

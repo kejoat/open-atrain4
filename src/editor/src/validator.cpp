@@ -1,0 +1,529 @@
+#include "oa4/editor/validator.hpp"
+
+#include <algorithm>
+#include <array>
+#include <format>
+#include <map>
+#include <system_error>
+#include <utility>
+
+#include "oa4/core/log.hpp"
+#include "oa4/save/save_set.hpp"
+#include "oa4/sim/city/state.hpp"
+
+namespace oa4::editor {
+namespace {
+
+namespace tr = sim::transport;
+using save::SaveFile;
+
+constexpr RuleTier F = RuleTier::format;
+constexpr RuleTier B = RuleTier::buildable;
+constexpr RuleTier R = RuleTier::remake_only;
+constexpr Severity kErr = Severity::error;
+constexpr Severity kWarn = Severity::warning;
+constexpr Severity kInfo = Severity::info;
+
+// id, tier, severity, spec, summary, oddity, needs_tables
+constexpr std::array<RuleInfo, 24> kRules{{
+    {"F-FOLDER-FILES", F, kErr, "map-editor.md 4.10; saves.md 1",
+     "all 13 files (16 for a save) are present with exactly their sizes", false, false},
+    {"F-TERRAIN-SPREAD", F, kErr, "map-editor.md 4.1; maps.md Terrain",
+     "the four corners of a cell differ by at most 4 quarter levels, otherwise the original draws no terrain", false,
+     false},
+    {"F-CELLTYPE-RANGE", F, kErr, "map-editor.md 4.2; saves.md 8",
+     "cell type below 512 (MR bit 13 clear): DB has 512 rows, more would read into DC", false, false},
+    {"F-CATALOGUE-UNCOUNTED", F, kErr, "map-editor.md 4.2",
+     "a cell uses a DB or DR row whose DC count is 0 (the next setter call may overwrite the row)", false, false},
+    {"F-DC-MISMATCH", F, kErr, "map-editor.md 4.2, E7; saves.md 8",
+     "DC differs from the recount of MB/MR (detection only; Goteborg, Como and Vancouver have known differences)", true,
+     false},
+    {"F-TRACK-KIND", F, kErr, "map-editor.md 4.5; transport.md 3.3",
+     "a track piece of the map has a kind outside the known set (-99, -98, -8..13; -2..-8 are support pieces, not "
+     "errors); needs the EXE tables",
+     false, true},
+    {"F-TOWER-RANGE", F, kErr, "map-editor.md 4.4; maps.md Office towers",
+     "tower storeys and roof stay within levels 0 to 15 (L + n + 1 <= 15)", false, false},
+    {"F-TOWER-STACK", F, kErr, "map-editor.md 4.4; maps.md Office towers",
+     "no other DB sprite above a tower in the same stack (drawn 16 pixels too low)", false, false},
+    {"F-STOP-DENSE", F, kErr, "map-editor.md 4.6; saves.md 6",
+     "AS and SB records in use come first: no record in use after a free one (no anchor at x = 0)", false, false},
+    {"F-STOP-POSITION", F, kErr, "map-editor.md 4.6; saves.md 6", "station and bus stop cells lie inside the map",
+     false, false},
+    {"F-STOP-NAME", F, kErr, "map-editor.md 4.6; saves.md 6", "station and stop names have no control characters",
+     false, false},
+    {"F-JUNCTION-TERMINATOR", F, kErr, "map-editor.md 4.7; saves.md 7",
+     "AP and PB end at the first record with byte 0 = 0: nothing may follow it", false, false},
+    {"F-JUNCTION-POSITION", F, kErr, "map-editor.md 4.7; saves.md 7", "junction record cells lie inside the map", false,
+     false},
+    {"F-VEHICLE-RECORD", F, kErr, "map-editor.md 4.8; saves.md 5",
+     "model matches the slot (trains 1..42, buses 43..52, Super Project 53..54), 1..5 cars, state 0..6, name ends "
+     "with NUL",
+     false, false},
+    {"F-VEHICLE-CELL", F, kErr, "map-editor.md 4.8; transport.md 4.1", "cars of a vehicle on the map stand inside it",
+     false, false},
+    {"F-VEHICLE-OVERLAP", F, kErr, "map-editor.md 4.8", "no two vehicles share a cell", false, false},
+    {"F-SUBSIDIARY-TABLE", F, kErr, "map-editor.md 4.3; saves.md 4.2",
+     "at most 512 subsidiaries; the entries counted by the categories lie inside the map", false, false},
+    {"F-AV-SCENARIO", F, kErr, "map-editor.md 4.9; saves.md 11", "scenario number 1..10 (0 marks an unused slot)",
+     false, false},
+    {"F-AV-NAME", F, kErr, "map-editor.md 4.9; saves.md 4.2", "map name without control characters", false, false},
+    {"F-AV-CHECK", F, kWarn, "map-editor.md 4.9; saves.md 4.5",
+     "check value equals the original's formula (never read by the game; Paris is off by 10)", true, false},
+    {"B-TOWER-GROWTH", B, kWarn, "map-editor.md 4.4; saves.md 9",
+     "storeys built <= target storeys (else the hourly scan never grows the tower)", true, false},
+    {"B-MA-NO-TOWER", B, kWarn, "map-editor.md 4.4; saves.md 9",
+     "MA is 0 on cells without a tower sprite (town growth reads it)", true, false},
+    {"R-REMAKE-OPTIONS", R, kInfo, "map-editor.md 5.3, E6",
+     "the map sets remake-only options (start cash, date): DOSBox ignores them", false, false},
+    {"R-DERIVED-LOCAL", R, kInfo, "map-editor.md 5.3, E5",
+     "the map is derived from an original map: it stays local and cannot be packaged", false, false},
+}};
+
+class Collector {
+public:
+    explicit Collector(bool downgrade) : downgrade_(downgrade) {}
+
+    void add(std::string_view id, int x, int y, std::string message) {
+        const RuleInfo* rule = find_rule(id);
+        if (rule == nullptr) {
+            OA4_LOG_ERROR("editor.validate", "unknown rule id '{}'", id);
+            return;
+        }
+        std::size_t& n = counts_[rule->id];
+        ++n;
+        if (n > kPerRuleCap) {
+            return;  // summarised by finish()
+        }
+        Severity s = rule->severity;
+        if (downgrade_ && rule->oddity) {
+            s = Severity::info;
+        }
+        out_.push_back({.rule = rule->id, .severity = s, .x = x, .y = y, .message = std::move(message)});
+    }
+
+    std::vector<Finding> finish() {
+        for (const auto& [id, n] : counts_) {
+            if (n > kPerRuleCap) {
+                const RuleInfo* rule = find_rule(id);
+                Severity s = rule->severity;
+                if (downgrade_ && rule->oddity) {
+                    s = Severity::info;
+                }
+                out_.push_back(
+                    {.rule = rule->id,
+                     .severity = s,
+                     .x = -1,
+                     .y = -1,
+                     .message = std::format("{} more findings of this rule are not listed", n - kPerRuleCap)});
+            }
+        }
+        // Catalogue order, then reading order of the cells; findings without a cell first within their rule.
+        const auto rank = [](std::string_view id) { return static_cast<std::size_t>(find_rule(id) - kRules.data()); };
+        std::ranges::stable_sort(out_, [&](const Finding& a, const Finding& b) {
+            const std::size_t ra = rank(a.rule);
+            const std::size_t rb = rank(b.rule);
+            if (ra != rb) {
+                return ra < rb;
+            }
+            return std::pair{a.y, a.x} < std::pair{b.y, b.x};
+        });
+        return std::move(out_);
+    }
+
+private:
+    static constexpr std::size_t kPerRuleCap = 200;
+    bool downgrade_;
+    std::map<std::string_view, std::size_t> counts_;
+    std::vector<Finding> out_;
+};
+
+bool in_map(int x, int y) noexcept {
+    return x >= 0 && x < tr::kMapSize && y >= 0 && y < tr::kMapSize;
+}
+
+int clamp_coord(int v) noexcept {
+    return std::clamp(v, 0, tr::kMapSize - 1);
+}
+
+bool is_tower_sprite(std::uint8_t s) noexcept {
+    return s >= 0x96 && s <= 0xA7;
+}
+
+void check_terrain(const tr::MapLayers& m, Collector& c) {
+    for (int y = 0; y < tr::kMapSize; ++y) {
+        for (int x = 0; x < tr::kMapSize; ++x) {
+            const int xo = x + (y & 1);
+            const std::array<int, 4> h{m.height_raw(clamp_coord(xo), clamp_coord(y - 1)) & 0x3F,
+                                       m.height_raw(x, y) & 0x3F, m.height_raw(clamp_coord(x + 1), y) & 0x3F,
+                                       m.height_raw(clamp_coord(xo), clamp_coord(y + 1)) & 0x3F};
+            const auto [lo, hi] = std::ranges::minmax(h);
+            if (hi - lo > 4) {
+                c.add("F-TERRAIN-SPREAD", x, y,
+                      std::format("corner heights {} {} {} {} (top, left, right, bottom) differ by {} quarters (max 4)",
+                                  h[0], h[1], h[2], h[3], hi - lo));
+            }
+        }
+    }
+}
+
+void check_catalogue(const tr::MapLayers& m, Collector& c) {
+    // Cells per catalogue row, first cell kept for the jump.
+    std::array<int, tr::kCellTypes> type_cell{};
+    std::array<int, tr::kTrackEntries> track_cell{};
+    type_cell.fill(-1);
+    track_cell.fill(-1);
+    for (int y = 0; y < tr::kMapSize; ++y) {
+        for (int x = 0; x < tr::kMapSize; ++x) {
+            const std::size_t i = tr::MapLayers::index(x, y);
+            if ((m.mr[i] & 0x2000U) != 0) {
+                c.add("F-CELLTYPE-RANGE", x, y,
+                      std::format("MR 0x{:04x} has bit 13 set: cell type {} is outside DB (0..511)", m.mr[i],
+                                  m.mb[i] + (((m.mr[i] >> 12U) & 3U) << 8U)));
+                continue;  // the type below is not a DB row
+            }
+            const std::size_t type = m.mb[i] + (static_cast<std::size_t>((m.mr[i] >> 12U) & 1U) << 8U);
+            const std::size_t track = m.mr[i] & 0x3FFU;
+            if (type_cell[type] < 0) {
+                type_cell[type] = static_cast<int>(i);
+            }
+            if (track_cell[track] < 0) {
+                track_cell[track] = static_cast<int>(i);
+            }
+        }
+    }
+    const auto at = [](int i) { return std::pair{i % tr::kMapSize, i / tr::kMapSize}; };
+    for (std::size_t t = 0; t < tr::kCellTypes; ++t) {
+        if (type_cell[t] >= 0 && m.dc[t] == 0) {
+            const auto [x, y] = at(type_cell[t]);
+            c.add("F-CATALOGUE-UNCOUNTED", x, y, std::format("cell type {} (DB row) is used but DC[{}] = 0", t, t));
+        }
+    }
+    for (std::size_t t = 0; t < tr::kTrackEntries; ++t) {
+        if (track_cell[t] >= 0 && m.dc[tr::kCellTypes + t] == 0) {
+            const auto [x, y] = at(track_cell[t]);
+            c.add("F-CATALOGUE-UNCOUNTED", x, y,
+                  std::format("track entry {} (DR row) is used but DC[{}] = 0", t, tr::kCellTypes + t));
+        }
+    }
+    // E7: detection only. The recount works on a copy.
+    tr::MapLayers recount = m;
+    recount.recount();
+    for (std::size_t k = 0; k < m.dc.size(); ++k) {
+        if (m.dc[k] == recount.dc[k]) {
+            continue;
+        }
+        const bool is_type = k < tr::kCellTypes;
+        const std::size_t row = is_type ? k : k - tr::kCellTypes;
+        const int cell = is_type ? type_cell[row] : track_cell[row];
+        const auto [x, y] = cell >= 0 ? at(cell) : std::pair{-1, -1};
+        c.add("F-DC-MISMATCH", x, y,
+              std::format("DC[{}] ({} {}) is {}, the recount gives {}", k, is_type ? "cell type" : "track entry", row,
+                          m.dc[k], recount.dc[k]));
+    }
+}
+
+void check_tracks(const Document& doc, Collector& c) {
+    const tr::MapLayers& m = doc.map();
+    for (int y = 0; y < tr::kMapSize; ++y) {
+        for (int x = 0; x < tr::kMapSize; ++x) {
+            for (int level = 0; level < tr::kDrLevels; ++level) {
+                const std::uint8_t t = m.track_sprite(x, y, level);
+                if (t == tr::kNoSprite) {
+                    continue;
+                }
+                const int kind = doc.network().tables.track_kind(t);
+                // transport.md 3.1: -2..-8 are not drivable but valid (bridge and tunnel supports).
+                const bool known = (kind >= -8 && kind <= 13) || kind == -98 || kind == -99;
+                if (!known) {
+                    c.add("F-TRACK-KIND", x, y,
+                          std::format("track sprite 0x{:02x} at level {} has kind {}", t, level, kind));
+                }
+            }
+        }
+    }
+}
+
+void check_towers(const tr::MapLayers& m, Collector& c) {
+    for (int y = 0; y < tr::kMapSize; ++y) {
+        for (int x = 0; x < tr::kMapSize; ++x) {
+            const std::uint8_t ma = m.ma[tr::MapLayers::index(x, y)];
+            int tower_level = -1;
+            for (int level = 0; level < tr::kDbLevels; ++level) {
+                if (is_tower_sprite(m.cell_sprite(x, y, level))) {
+                    tower_level = level;
+                    break;
+                }
+            }
+            if (tower_level < 0) {
+                if (ma != 0) {
+                    c.add("B-MA-NO-TOWER", x, y, std::format("MA 0x{:02x} on a cell without a tower sprite", ma));
+                }
+                continue;
+            }
+            const int built = ma & 7;
+            const int target = (ma >> 4) & 7;
+            const int storeys = built + 1;
+            if (tower_level + storeys + 1 > 15) {
+                c.add("F-TOWER-RANGE", x, y,
+                      std::format("tower at level {} with {} storeys: the roof would be at level {} (max 15)",
+                                  tower_level, storeys, tower_level + storeys));
+            }
+            for (int level = tower_level + 1; level < tr::kDbLevels; ++level) {
+                const std::uint8_t s = m.cell_sprite(x, y, level);
+                if (s != tr::kNoSprite) {
+                    c.add("F-TOWER-STACK", x, y,
+                          std::format("sprite 0x{:02x} at level {} above the tower (level {})", s, level, tower_level));
+                    break;
+                }
+            }
+            if (built > target) {
+                c.add("B-TOWER-GROWTH", x, y,
+                      std::format("MA 0x{:02x}: {} storeys built, target {}", ma, built, target));
+            }
+        }
+    }
+}
+
+void check_stops(const tr::StopTable& t, std::string_view what, Collector& c) {
+    bool free_seen = false;
+    for (std::size_t i = 0; i < t.count(); ++i) {
+        if (!t.active(i)) {
+            free_seen = true;
+            continue;
+        }
+        const int x = t.x(i);
+        const int y = t.y(i);
+        if (free_seen) {
+            c.add("F-STOP-DENSE", in_map(x, y) ? x : -1, in_map(x, y) ? y : -1,
+                  std::format("{} record {} is in use after a free record", what, i));
+        }
+        if (!in_map(x, y)) {
+            c.add("F-STOP-POSITION", -1, -1, std::format("{} record {} at ({}, {}) is outside the map", what, i, x, y));
+        }
+        for (std::size_t k = 0x10; k < 0x20; ++k) {
+            const std::uint8_t ch = t.byte(i, k);
+            if (ch != 0 && ch < 0x20) {
+                c.add(
+                    "F-STOP-NAME", in_map(x, y) ? x : -1, in_map(x, y) ? y : -1,
+                    std::format("{} record {}: control character 0x{:02x} at name position {}", what, i, ch, k - 0x10));
+                break;
+            }
+        }
+    }
+}
+
+void check_junctions(const std::vector<std::uint8_t>& bytes, std::size_t stride, std::string_view what, Collector& c) {
+    const std::size_t n = bytes.size() / stride;
+    bool ended = false;
+    for (std::size_t i = 0; i < n; ++i) {
+        const std::uint8_t* r = bytes.data() + i * stride;
+        if (ended) {
+            if (std::ranges::any_of(std::span(r, stride), [](std::uint8_t b) { return b != 0; })) {
+                c.add("F-JUNCTION-TERMINATOR", in_map(r[0], r[1]) ? r[0] : -1, in_map(r[0], r[1]) ? r[1] : -1,
+                      std::format("{} record {} follows the terminating record", what, i));
+            }
+            continue;
+        }
+        if (r[0] == 0) {
+            ended = true;
+            continue;
+        }
+        if (!in_map(r[0], r[1])) {
+            c.add("F-JUNCTION-POSITION", -1, -1,
+                  std::format("{} record {} at ({}, {}) is outside the map", what, i, r[0], r[1]));
+        }
+    }
+}
+
+void check_vehicles(const tr::Network& net, Collector& c) {
+    std::map<std::pair<int, int>, std::size_t> occupied;
+    for (std::size_t slot = 0; slot < net.vehicles.size(); ++slot) {
+        const tr::Vehicle& v = net.vehicles[slot];
+        if (v.model == 0) {
+            continue;
+        }
+        const bool train = slot < 30;
+        const bool bus = slot >= 30 && slot < 50;
+        const bool ok_model = train ? v.model <= 42
+                              : bus ? (v.model >= 43 && v.model <= 52)
+                                    : (v.model >= 53 && v.model <= 54);
+        if (!ok_model) {
+            c.add("F-VEHICLE-RECORD", -1, -1, std::format("slot {}: model {} does not fit the slot", slot, v.model));
+        }
+        if (v.cars_n < 1 || v.cars_n > tr::kCarsMax) {
+            c.add("F-VEHICLE-RECORD", -1, -1, std::format("slot {}: {} cars (1..{})", slot, v.cars_n, tr::kCarsMax));
+        }
+        if (v.state > 6) {
+            c.add("F-VEHICLE-RECORD", -1, -1, std::format("slot {}: state {} (0..6)", slot, v.state));
+        }
+        if (v.name.back() != 0) {
+            c.add("F-VEHICLE-RECORD", -1, -1, std::format("slot {}: the name is not NUL-terminated", slot));
+        }
+        if (!v.on_map() || (v.flags & tr::kFlagOutside) != 0) {
+            continue;
+        }
+        for (unsigned j = 0; j < v.n(); ++j) {
+            const tr::Car& car = v.cars[j];
+            if (!in_map(car.x, car.y)) {
+                c.add("F-VEHICLE-CELL", -1, -1,
+                      std::format("slot {}: car {} at ({}, {}) is outside the map", slot, j, car.x, car.y));
+                continue;
+            }
+            const auto [it, fresh] = occupied.try_emplace({car.x, car.y}, slot);
+            if (!fresh && it->second != slot) {
+                c.add("F-VEHICLE-OVERLAP", car.x, car.y,
+                      std::format("slots {} and {} share the cell ({}, {})", it->second, slot, car.x, car.y));
+            }
+        }
+    }
+}
+
+void check_subsidiaries(const sim::city::Subsidiaries& s, Collector& c) {
+    const unsigned total = s.total();
+    if (total > sim::city::kSubsidiaries) {
+        c.add("F-SUBSIDIARY-TABLE", -1, -1, std::format("the categories count {} subsidiaries (max 512)", total));
+        return;
+    }
+    for (unsigned i = 0; i < total; ++i) {
+        if (!in_map(s.x[i], s.y[i])) {
+            c.add("F-SUBSIDIARY-TABLE", -1, -1,
+                  std::format("subsidiary {} at ({}, {}) is outside the map", i, s.x[i], s.y[i]));
+        }
+    }
+}
+
+void check_scenario(const Document& doc, Collector& c) {
+    const save::AvImage& av = doc.av();
+    const unsigned scenario = av.scenario();
+    if (scenario < 1 || scenario > 10) {
+        c.add("F-AV-SCENARIO", -1, -1, std::format("scenario number {} (1..10)", scenario));
+    }
+    for (std::size_t i = 0; i < save::av::name_size; ++i) {
+        const std::uint8_t ch = av.raw[save::av::name + i];
+        if (ch != 0 && (ch < 0x20 || ch == 0x7F)) {
+            c.add("F-AV-NAME", -1, -1, std::format("control character 0x{:02x} at name position {}", ch, i));
+            break;
+        }
+    }
+    const auto stored =
+        static_cast<std::int16_t>(av.raw[save::av::check_value] | (av.raw[save::av::check_value + 1] << 8U));
+    const std::int16_t expected = save::av_check_value(av);
+    if (stored != expected) {
+        c.add("F-AV-CHECK", -1, -1, std::format("check value {} stored, {} computed", stored, expected));
+    }
+}
+
+}  // namespace
+
+std::string_view tier_name(RuleTier t) noexcept {
+    switch (t) {
+        case RuleTier::format:
+            return "format";
+        case RuleTier::buildable:
+            return "buildable";
+        case RuleTier::remake_only:
+            return "remake-only";
+    }
+    return "?";
+}
+
+std::string_view severity_name(Severity s) noexcept {
+    switch (s) {
+        case Severity::error:
+            return "error";
+        case Severity::warning:
+            return "warning";
+        case Severity::info:
+            return "info";
+    }
+    return "?";
+}
+
+std::span<const RuleInfo> rule_catalogue() noexcept {
+    return kRules;
+}
+
+const RuleInfo* find_rule(std::string_view id) noexcept {
+    const auto it = std::ranges::find(kRules, id, &RuleInfo::id);
+    return it == kRules.end() ? nullptr : &*it;
+}
+
+unsigned count_severity(std::span<const Finding> findings, Severity s) noexcept {
+    return static_cast<unsigned>(std::ranges::count(findings, s, &Finding::severity));
+}
+
+std::vector<Finding> validate(const Document& doc, const ValidateOptions& options) {
+    OA4_LOG_SCOPE("validate", "map={} hash={}", doc.name(), doc.state_hash());
+    // E8-style rule: an unchanged original keeps its known oddities as info.
+    Collector c(doc.provenance().origin == Origin::original && !doc.edited());
+    const tr::MapLayers& m = doc.map();
+    check_terrain(m, c);
+    check_catalogue(m, c);
+    if (options.track_kinds) {
+        check_tracks(doc, c);
+    }
+    check_towers(m, c);
+    check_stops(doc.network().stations, "AS", c);
+    check_stops(doc.network().bus_stops, "SB", c);
+    check_junctions(doc.network().ap, tr::kApBytes, "AP", c);
+    check_junctions(doc.network().pb, tr::kPbBytes, "PB", c);
+    check_vehicles(doc.network(), c);
+    check_subsidiaries(doc.city().state.subs, c);
+    check_scenario(doc, c);
+    if (doc.map_info().find("remake_only") != nullptr) {
+        c.add("R-REMAKE-OPTIONS", -1, -1, "map.json sets remake_only options");
+    }
+    if (doc.provenance().derived_from_original()) {
+        c.add("R-DERIVED-LOCAL", -1, -1,
+              std::format("derived from the original map '{}' (E5): local only", doc.provenance().base_name));
+    }
+    std::vector<Finding> out = c.finish();
+    OA4_LOG_DEBUG("editor.validate", "{} findings ({} errors, {} warnings)", out.size(),
+                  count_severity(out, Severity::error), count_severity(out, Severity::warning));
+    return out;
+}
+
+std::vector<Finding> validate_folder(const std::filesystem::path& folder) {
+    Collector c(false);
+    std::error_code ec;
+    if (!std::filesystem::is_directory(folder, ec)) {
+        c.add("F-FOLDER-FILES", -1, -1, std::format("{} is not a folder", folder.string()));
+        return c.finish();
+    }
+    const bool save_set = std::filesystem::exists(folder / "CI.DAT", ec) ||
+                          std::filesystem::exists(folder / "CE.DAT", ec) ||
+                          std::filesystem::exists(folder / "CJ.DAT", ec);
+    const std::size_t count = save_set ? save::kFileCount : save::kMapFileCount;
+    for (std::size_t i = 0; i < count; ++i) {
+        const save::FileSpec& spec = save::file_specs()[i];
+        const auto path = folder / std::string(spec.name);
+        if (!std::filesystem::is_regular_file(path, ec)) {
+            c.add("F-FOLDER-FILES", -1, -1, std::format("{} is missing", spec.name));
+            continue;
+        }
+        const auto size = std::filesystem::file_size(path, ec);
+        if (!ec && size != spec.size) {
+            c.add("F-FOLDER-FILES", -1, -1, std::format("{} has {} bytes, expected {}", spec.name, size, spec.size));
+        }
+    }
+    return c.finish();
+}
+
+std::string rules_markdown() {
+    std::string text = "| Id | Tier | Severity | Spec | Rule |\n|---|---|---|---|---|\n";
+    for (const RuleInfo& r : kRules) {
+        std::string note;
+        if (r.oddity) {
+            note += " *(known oddity of shipped maps: info there)*";
+        }
+        if (r.needs_tables) {
+            note += " *(needs `--exe`)*";
+        }
+        text += std::format("| `{}` | {} | {} | {} | {}{} |\n", r.id, tier_name(r.tier), severity_name(r.severity),
+                            r.spec, r.summary, note);
+    }
+    return text;
+}
+
+}  // namespace oa4::editor

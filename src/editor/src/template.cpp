@@ -93,6 +93,9 @@ std::vector<std::uint8_t> blank_av(unsigned profile, std::string_view name) {
     put16(av, kAvRefIndex, 100);
     put16(av, kAvEconomyIndex, 100);
     write_av_name(av, name);
+    // The check value of saves.md 4.5, so the template passes F-AV-CHECK.
+    const std::int16_t check = save::av_check_value(save::decode_av(av));
+    put16(av, save::av::check_value, static_cast<std::uint16_t>(check));
     return av;
 }
 
