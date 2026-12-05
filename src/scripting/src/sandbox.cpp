@@ -11,12 +11,14 @@
 #include <exception>
 #include <format>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
 
 #include "oa4/core/log.hpp"
+#include "oa4/scripting/mod_errors.hpp"
 #include "sandbox_impl.hpp"
 
 namespace oa4::scripting {
@@ -195,6 +197,20 @@ std::string_view to_string(Context context) noexcept {
     return "?";
 }
 
+std::string_view to_string(SuspendCause cause) noexcept {
+    switch (cause) {
+        case SuspendCause::errors:
+            return "script errors";
+        case SuspendCause::budget:
+            return "instruction budget exceeded";
+        case SuspendCause::memory:
+            return "memory cap exceeded";
+        case SuspendCause::saved:
+            return "suspended in the save";
+    }
+    return "?";
+}
+
 std::string_view to_string(Outcome outcome) noexcept {
     switch (outcome) {
         case Outcome::ok:
@@ -224,8 +240,8 @@ int throw_on_panic(lua_State* lua) {
     throw std::runtime_error("Lua panic (unprotected error): " + error_text(lua, -1));
 }
 
-// Ends a protected call: classifies the status, applies the error policy (D5) and logs.
-CallResult finish_call(Sandbox::Impl& impl, std::string_view hook, int status, int base) {
+// Ends a protected call: classifies the status, applies the error policy (D5) and logs the error record.
+CallResult finish_call(Sandbox::Impl& impl, std::string_view hook, int status, int base, const DescribeCall& describe) {
     CallResult result;
     result.instructions = impl.executed;
     if (impl.abort != Abort::none || status == LUA_ERRMEM) {
@@ -244,33 +260,72 @@ CallResult finish_call(Sandbox::Impl& impl, std::string_view hook, int status, i
     impl.abort = Abort::none;
     impl.memory_refusal_pending = false;
     lua_sethook(impl.lua, count_hook, LUA_MASKCOUNT, static_cast<int>(kHookInterval));
+    const std::string_view context = to_string(impl.config.context);
     if (result.ok()) {
+        OA4_LOG_TRACE("mods.lua", "mod '{}' ({}) hook '{}': ok, {} instructions, {} bytes", impl.config.mod_id, context,
+                      hook, result.instructions, impl.used);
         return result;
     }
 
-    const std::string_view context = to_string(impl.config.context);
-    OA4_LOG_ERROR("scripting", "mod '{}' ({}) hook '{}': {}: {} (after {} instructions, {} bytes in use)\n{}",
-                  impl.config.mod_id, context, hook, to_string(result.outcome), result.message, result.instructions,
-                  impl.used, result.traceback);
     if (result.outcome == Outcome::error) {
         ++impl.errors;
+    }
+    CallDetails details;
+    try {
+        details = describe();
+    } catch (const std::exception& e) {  // the record is still written, without the details
+        details.args = std::format("(cannot describe the call: {})", e.what());
+    }
+    OA4_LOG_TO(log::Level::error, *impl.mod_log, "{}",
+               format_mod_error({.mod = impl.config.mod_id,
+                                 .version = impl.config.version,
+                                 .context = impl.config.context,
+                                 .hook = hook,
+                                 .outcome = result.outcome,
+                                 .message = result.message,
+                                 .traceback = result.traceback,
+                                 .details = details,
+                                 .errors = impl.errors,
+                                 .max_errors = impl.config.limits.max_errors,
+                                 .instructions = result.instructions,
+                                 .budget = impl.config.limits.instruction_budget,
+                                 .memory = impl.used,
+                                 .memory_cap = impl.config.limits.memory_cap}));
+    SuspendCause cause = SuspendCause::errors;
+    if (result.outcome == Outcome::error) {
         if (impl.errors >= impl.config.limits.max_errors) {
             impl.suspend_reason = std::format("{} script errors; last in '{}': {}", impl.errors, hook, result.message);
         }
     } else {
+        cause = result.outcome == Outcome::budget_exceeded ? SuspendCause::budget : SuspendCause::memory;
         impl.suspend_reason = std::format("{} in '{}'", to_string(result.outcome), hook);
     }
     if (!impl.suspend_reason.empty()) {
         impl.suspended = true;
-        OA4_LOG_ERROR("scripting", "mod '{}' ({}) suspended: {}", impl.config.mod_id, context, impl.suspend_reason);
+        impl.new_suspension = ModSuspension{.mod = impl.config.mod_id,
+                                            .version = impl.config.version,
+                                            .context = impl.config.context,
+                                            .cause = cause,
+                                            .hook = std::string(hook),
+                                            .message = result.message,
+                                            .date = details.date,
+                                            .errors = impl.errors};
+        OA4_LOG_TO(log::Level::error, *impl.mod_log,
+                   "mod '{}' {} ({}) suspended for the rest of the game{}: {}; its hooks are skipped (D5)",
+                   impl.config.mod_id, impl.config.version, context,
+                   details.date.empty() ? std::string{} : " at " + details.date, impl.suspend_reason);
     }
     return result;
 }
 
-CallResult protected_run(Sandbox::Impl& impl, std::string_view hook, const HostBlock& block) {
+CallResult protected_run(Sandbox::Impl& impl, std::string_view hook, const HostBlock& block,
+                         const DescribeCall& describe = {}) {
     if (impl.suspended) {
         return {.outcome = Outcome::suspended, .message = impl.suspend_reason};
     }
+    // Breadcrumb: a crash inside the call names the mod and the hook in the crash report (ADR 0003).
+    OA4_LOG_SCOPE("mod_hook", "mod={} {} context={} hook={}", impl.config.mod_id, impl.config.version,
+                  to_string(impl.config.context), hook);
     lua_State* lua = impl.lua;
     impl.executed = 0;
     impl.abort = Abort::none;
@@ -281,7 +336,7 @@ CallResult protected_run(Sandbox::Impl& impl, std::string_view hook, const HostB
     lua_pushcfunction(lua, run_host_block);
     lua_pushlightuserdata(lua, const_cast<HostBlock*>(&block));  // NOLINT(*-const-cast): read back as const
     const int status = lua_pcall(lua, 1, 0, base + 1);
-    return finish_call(impl, hook, status, base);
+    return finish_call(impl, hook, status, base, describe);
 }
 
 }  // namespace
@@ -289,6 +344,7 @@ CallResult protected_run(Sandbox::Impl& impl, std::string_view hook, const HostB
 Sandbox::Sandbox(SandboxConfig config) : impl_(std::make_unique<Impl>()) {
     Impl& impl = *impl_;
     impl.config = std::move(config);
+    impl.mod_log = &mod_log(impl.config.mod_id);
     OA4_LOG_SCOPE("Sandbox::Sandbox", "mod={} context={}", impl.config.mod_id, to_string(impl.config.context));
     [[maybe_unused]] static const bool kStepsInstalled = [] {
         oa4_lua_set_step_function(match_steps);
@@ -315,7 +371,7 @@ Sandbox::Sandbox(SandboxConfig config) : impl_(std::make_unique<Impl>()) {
         throw std::runtime_error(std::format("mod '{}': cannot set up the Lua sandbox: {}: {}", impl.config.mod_id,
                                              to_string(result.outcome), result.message));
     }
-    OA4_LOG_DEBUG("scripting", "mod '{}' ({}): sandbox ready, {} bytes, budget {} instructions, cap {} bytes",
+    OA4_LOG_DEBUG("mods.lua", "mod '{}' ({}): sandbox ready, {} bytes, budget {} instructions, cap {} bytes",
                   impl.config.mod_id, to_string(impl.config.context), impl.used, impl.config.limits.instruction_budget,
                   impl.config.limits.memory_cap);
 }
@@ -350,8 +406,8 @@ CallResult Sandbox::call(std::string_view function, const PushArgs& args, const 
     return protected_run(*impl_, function, block);
 }
 
-CallResult Sandbox::protect(std::string_view hook, const HostBlock& block) {
-    return protected_run(*impl_, hook, block);
+CallResult Sandbox::protect(std::string_view hook, const HostBlock& block, DescribeCall describe) {
+    return protected_run(*impl_, hook, block, describe);
 }
 
 const std::string& Sandbox::mod_id() const noexcept {
@@ -372,11 +428,20 @@ const std::string& Sandbox::suspend_reason() const noexcept {
 void Sandbox::suspend(std::string reason) {
     impl_->suspend_reason = reason.empty() ? std::string{"suspended"} : std::move(reason);
     impl_->suspended = true;
-    OA4_LOG_INFO("scripting", "mod '{}' ({}) suspended: {}", impl_->config.mod_id, to_string(impl_->config.context),
-                 impl_->suspend_reason);
+    OA4_LOG_TO(log::Level::info, *impl_->mod_log, "mod '{}' {} ({}) stays suspended (recorded in the save): {}",
+               impl_->config.mod_id, impl_->config.version, to_string(impl_->config.context), impl_->suspend_reason);
+}
+std::optional<ModSuspension> Sandbox::take_suspension() {
+    return std::exchange(impl_->new_suspension, std::nullopt);
 }
 int Sandbox::error_count() const noexcept {
     return impl_->errors;
+}
+void Sandbox::set_error_count(int errors) noexcept {
+    impl_->errors = std::clamp(errors, 0, std::max(impl_->config.limits.max_errors, 0));
+}
+log::Module& Sandbox::log_module() const noexcept {
+    return *impl_->mod_log;
 }
 std::size_t Sandbox::memory_used() const noexcept {
     return impl_->used;

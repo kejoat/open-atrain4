@@ -88,6 +88,9 @@ public:
     bool activate_extras(int id);
     // Dialogs opened since the last call (the app shows them).
     [[nodiscard]] std::vector<UiDialog> take_dialogs() { return std::exchange(new_dialogs_, {}); }
+    // Mods whose ui sandbox was suspended since the last call (D5). A ui suspension lasts for the session only: the
+    // ui context never touches the simulation, so it is not saved and cannot change a game's course.
+    [[nodiscard]] std::vector<ModSuspension> take_suspensions();
     // The player closed dialog `id` with `button`: runs its on_close(button, values) with the number fields
     // (clamped to their ranges; missing ones keep their value). False for an unknown dialog or button.
     bool close_dialog(int id, std::string_view button,
@@ -102,6 +105,8 @@ public:
 
 private:
     Mod* find(std::string_view mod_id) const noexcept;
+    // Game date of the snapshot for error records ("" before the first refresh).
+    [[nodiscard]] std::string date() const;
 
     CommandSink sink_;
     Limits limits_;

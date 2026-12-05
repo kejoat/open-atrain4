@@ -54,23 +54,8 @@ int lua_log(lua_State* lua) {
         text += to_text(lua, i);
     }
     text = log::untrusted(text, 4096);  // one log line, no forged ones
-    switch (level) {
-        case log::Level::trace:
-            OA4_LOG_TRACE("mods", "mod '{}': {}", m.info.id, text);
-            break;
-        case log::Level::debug:
-            OA4_LOG_DEBUG("mods", "mod '{}': {}", m.info.id, text);
-            break;
-        case log::Level::info:
-            OA4_LOG_INFO("mods", "mod '{}': {}", m.info.id, text);
-            break;
-        case log::Level::warn:
-            OA4_LOG_WARN("mods", "mod '{}': {}", m.info.id, text);
-            break;
-        default:
-            OA4_LOG_ERROR("mods", "mod '{}': {}", m.info.id, text);
-            break;
-    }
+    // In the mod's own module "mods.<id>"; oa4.log.error is the mod's message, not a script error (not counted).
+    OA4_LOG_TO(level < log::Level::error ? level : log::Level::error, m.box->log_module(), "{}", text);
     return 0;
 }
 
@@ -94,9 +79,10 @@ int lua_deprecated(lua_State* lua) {
     const std::string old_name = lua_tostring(lua, lua_upvalueindex(3));
     if (m.warned.insert("deprecated:" + old_name).second) {
         ++m.deprecation_warnings;
-        OA4_LOG_WARN("mods", "mod '{}' (declares API {}.{}) uses '{}', deprecated in API {}.{}: use '{}'", m.info.id,
-                     kApiMajor, m.declared_revision, old_name, kApiMajor, lua_tointeger(lua, lua_upvalueindex(5)),
-                     lua_tostring(lua, lua_upvalueindex(4)));
+        OA4_LOG_TO(log::Level::warn, m.box->log_module(),
+                   "mod '{}' (declares API {}.{}) uses '{}', deprecated in API {}.{}: use '{}'", m.info.id, kApiMajor,
+                   m.declared_revision, old_name, kApiMajor, lua_tointeger(lua, lua_upvalueindex(5)),
+                   lua_tostring(lua, lua_upvalueindex(4)));
     }
     const int n = lua_gettop(lua);
     lua_pushvalue(lua, lua_upvalueindex(2));
@@ -478,8 +464,12 @@ CallResult bind_mod(ModState& m, Limits limits, const std::function<void(sol::ta
     }
     m.declared_revision = m.info.api ? m.info.api->revision : m.api.revision;
     try {
-        m.box = std::make_unique<Sandbox>(SandboxConfig{
-            .mod_id = m.info.id, .context = m.context, .limits = limits, .source = m.info.source, .print = {}});
+        m.box = std::make_unique<Sandbox>(SandboxConfig{.mod_id = m.info.id,
+                                                        .version = m.info.version,
+                                                        .context = m.context,
+                                                        .limits = limits,
+                                                        .source = m.info.source,
+                                                        .print = {}});
     } catch (const std::exception& e) {
         OA4_LOG_ERROR("mods", "mod '{}': {}", m.info.id, e.what());
         return {.outcome = Outcome::error, .message = e.what()};
@@ -607,8 +597,9 @@ std::string resolve_text(ModState& m, std::string_view key, const std::vector<st
     if (!text) {
         // One WARN per key, for a bounded number of keys (a loop over generated keys must not grow the set forever).
         if (m.warned.size() < kMaxWarned && m.warned.insert("text:" + std::string(shown)).second) {
-            OA4_LOG_WARN("mods", "mod '{}': no text '{}' in its texts/<lang>.json (\"mod\" member)", m.info.id,
-                         log::untrusted(shown));
+            OA4_LOG_TO(log::Level::warn, m.box->log_module(),
+                       "mod '{}': no text '{}' in its texts/<lang>.json (\"mod\" member)", m.info.id,
+                       log::untrusted(shown));
         }
         return std::format("[{}]", shown);
     }
