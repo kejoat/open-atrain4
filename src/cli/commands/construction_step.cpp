@@ -11,13 +11,14 @@
 //   response: u32 length, i16 tool variant, u16 drag cells, state image, u16 n, n x (u8 kind, i32 a, i32 b)
 //
 // State image: MB, MR, MH, MA, DB, DR, DC (the files' layouts), AP, PB, AS, SB, AT (the far-segment buffers), the city
-// block nibbles 6a1a:4818 and 6a1a:4A18 (256 bytes each). Ops and parameters:
+// block nibbles 6a1a:4818, 6a1a:4A18 and 6a1a:4918 (256 bytes each). Ops and parameters:
 //   1 drag:    tool (TrackTool), remove, x, ys, dir, steps
 //   2 station: bus, type, remove, x, ys
 //   3 stage:   station, expand
 //   4 slope:   road, variant (1..4), remove, x, ys
+//   5 probe:   helper (1 cell_free, 2 land_price, 3 land_class_price), x, y, level or a, w | h << 8 or b, flags
 // Log entries: 1 message (a, b), 2 affordability test (amount), 3 booking (category, amount), 4 status code (code),
-// 5 stage result (result).
+// 5 stage result (result), 6 probe value (value).
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -48,7 +49,7 @@ struct Part {
     const char* name;
     std::size_t size;
 };
-constexpr std::array<Part, 14> kParts{{{"MB", 16384},
+constexpr std::array<Part, 15> kParts{{{"MB", 16384},
                                        {"MR", 32768},
                                        {"MH", 16384},
                                        {"MA", 16384},
@@ -61,7 +62,8 @@ constexpr std::array<Part, 14> kParts{{{"MB", 16384},
                                        {"SB", 2080},
                                        {"AT", 3328},
                                        {"city A", 256},
-                                       {"city B", 256}}};
+                                       {"city B", 256},
+                                       {"city C", 256}}};
 
 constexpr std::size_t state_bytes() {
     std::size_t n = 0;
@@ -72,8 +74,8 @@ constexpr std::size_t state_bytes() {
 }
 constexpr std::size_t kStateBytes = state_bytes();
 
-enum class Op : std::uint8_t { drag = 1, station = 2, stage = 3, slope = 4 };
-enum class Entry : std::uint8_t { message = 1, afford = 2, booking = 3, code = 4, stage = 5 };
+enum class Op : std::uint8_t { drag = 1, station = 2, stage = 3, slope = 4, probe = 5 };
+enum class Entry : std::uint8_t { message = 1, afford = 2, booking = 3, code = 4, stage = 5, probe = 6 };
 
 bool read_exact(std::span<std::uint8_t> out) {
     return std::fread(out.data(), 1, out.size(), stdin) == out.size();
@@ -169,11 +171,13 @@ bool load_state(tr::Network& net, std::span<const std::uint8_t> image) {
     const auto at = r.take(kParts[11].size);
     const auto ca = r.take(kParts[12].size);
     const auto cb = r.take(kParts[13].size);
+    const auto cc = r.take(kParts[14].size);
     if (!net.map.load_raw(mb, mr, mh, ma, db, dr, dc) || !net.load_records(at, as, sb, ap, pb)) {
         return false;
     }
     std::ranges::copy(ca, net.city.a.begin());
     std::ranges::copy(cb, net.city.b.begin());
+    std::ranges::copy(cc, net.city.c.begin());
     return true;
 }
 
@@ -192,6 +196,7 @@ void save_state(const tr::Network& net, Writer& w) {
     w.bytes(net.at_bytes());
     w.bytes(net.city.a);
     w.bytes(net.city.b);
+    w.bytes(net.city.c);
 }
 
 void run_drag(tr::Network& net, oa4::sim::GameState& state, Reader& p, int view, int tunnel, Log& log) {
@@ -268,6 +273,25 @@ void run_slope(tr::Network& net, oa4::sim::GameState& state, Reader& p, int view
     if (!r.refused_cash) {
         log.add(Entry::booking, req.road ? 1 : 0, r.booked);
     }
+}
+
+// The land helpers alone (2142:079e, 2142:0b6c, 2142:0a06), for the map-edge cases of the oracle.
+void run_probe(const tr::Network& net, Reader& p, int view, Log& log) {
+    const int fn = p.i16();
+    const int x = p.i16();
+    const int y = p.i16();
+    const int a = p.i16();
+    const int b = p.i16();
+    const int flags = p.i16();
+    std::int32_t v = 0;
+    if (fn == 1) {
+        v = tr::cell_free(net, x, y, a, b & 0xFF, (b >> 8) & 0xFF, static_cast<unsigned>(flags), view);
+    } else if (fn == 2) {
+        v = tr::land_price(net, x, y, a, b);
+    } else {
+        v = tr::land_class_price(net, x, y);
+    }
+    log.add(Entry::probe, v);
 }
 
 void run_stage(tr::Network& net, oa4::sim::GameState& state, Reader& p, int view, Log& log) {
@@ -354,6 +378,9 @@ int run(const oa4::cli::Context& /*ctx*/) {
                 break;
             case Op::slope:
                 run_slope(net, state, r, view, log);
+                break;
+            case Op::probe:
+                run_probe(net, r, view, log);
                 break;
             default:
                 OA4_LOG_ERROR("cli", "construction-step: unknown op {}", static_cast<int>(op));

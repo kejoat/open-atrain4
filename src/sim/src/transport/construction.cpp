@@ -4,6 +4,8 @@
 
 #include "build_detail.hpp"
 #include "oa4/core/log.hpp"
+#include "oa4/sim/city/land.hpp"
+#include "oa4/sim/city/map_alias.hpp"
 #include "oa4/sim/economy.hpp"
 #include "oa4/sim/transport/movement.hpp"
 
@@ -28,8 +30,9 @@ bool storeys_reach(const Network& net, int x, int y, int level, unsigned flags) 
     if ((flags & 0x100U) != 0) {
         return true;
     }
-    const std::uint8_t s = net.map.cell_sprite(x, y, g);
-    const int storeys = (net.map.ma[MapLayers::index(x, y)] >> 4U) & 7;
+    const std::uint8_t s = city::sprite_at(net.map, x, y, g);
+    // MA of an off-map cell would be other memory of segment 5c31: read as 0 (no storeys), like the town growth.
+    const int storeys = MapLayers::inside(x, y) ? (net.map.ma[MapLayers::index(x, y)] >> 4U) & 7 : 0;
     return s >= 0x96 && s <= 0xA7 && level <= g + 1 + storeys;
 }
 
@@ -109,16 +112,7 @@ std::int32_t slope_price(int level, bool remove) noexcept {
 }
 
 int land_class_price(const Network& net, int x, int y) {
-    if (!MapLayers::inside(x, y)) {
-        return 0;
-    }
-    const auto blk = static_cast<std::size_t>((y / 8) * 16 + x / 8);
-    const int a = net.city.a[blk] & 15;
-    const int b = net.city.a[blk] >> 4;
-    const int clo = net.city.b[blk] & 15;
-    const int chi = net.city.b[blk] >> 4;
-    const int m = net.map.landclass(x, y);
-    return std::min(15, (2 * a + 3 * clo + chi + b + 9 * m) / 16 + 1);
+    return city::price_class(net, x, y);  // 2142:0a06, no range check (city-and-market.md 2, 1.12)
 }
 
 int cell_free(const Network& net, int x, int y, int level, int w, int h, unsigned flags, int view_level) {
@@ -129,11 +123,9 @@ int cell_free(const Network& net, int x, int y, int level, int w, int h, unsigne
         int cx = row_x;
         int cy = row_y;
         for (int i = 0; i < w; ++i) {
-            if (!MapLayers::inside(cx, cy)) {
-                return 0;
-            }
-            const std::uint8_t sprite = net.map.cell_sprite(cx, cy, level);
-            const std::uint8_t track = net.map.track_sprite(cx, cy, level);
+            // No range check (city-and-market.md 1.12): cells past the edge read the aliased layers.
+            const std::uint8_t sprite = city::sprite_at(net.map, cx, cy, level);
+            const std::uint8_t track = city::track_at(net.map, cx, cy, level);
             if (net.map.max_corner(cx, cy) > 4 * level && sprite != 0x36 && sprite != 0 && sprite != 1) {
                 return 0;
             }
@@ -163,25 +155,7 @@ int cell_free(const Network& net, int x, int y, int level, int w, int h, unsigne
 }
 
 std::int32_t land_price(const Network& net, int x, int y, int a, int b) {
-    int sum = 0;
-    int row_x = x;
-    int row_y = y;
-    for (int r = 0; r <= a && sum <= 3; ++r) {
-        int cx = row_x;
-        int cy = row_y;
-        for (int i = 0; i <= b && sum <= 3; ++i) {
-            if (MapLayers::inside(cx, cy) && net.map.cell_sprite(cx, cy, net.map.ground_level(cx, cy)) != 1) {
-                sum += land_class_price(net, cx, cy);
-            }
-            const Cell n = neighbour(net.tables, cx, cy, 5);
-            cx = n.x;
-            cy = n.y;
-        }
-        const Cell n = neighbour(net.tables, row_x, row_y, 3);
-        row_x = n.x;
-        row_y = n.y;
-    }
-    return std::min(sum, 3) * 100;
+    return city::land_price(net, x, y, a, b);  // 2142:0b6c, the same aliased reads past the map edge
 }
 
 std::int32_t station_build_price(std::int32_t tool_price, std::int32_t land, bool remove) noexcept {

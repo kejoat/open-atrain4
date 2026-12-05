@@ -63,6 +63,19 @@ TEST_CASE("drag booking: wrapping 32-bit product, signed truncating division", "
     CHECK(drag_booking(100, 1, 0) == 0);
 }
 
+TEST_CASE("land helpers read past the map edge through the aliased layers (city-and-market.md 1.12)",
+          "[transport][build]") {
+    BuildWorld w;
+    // Cell (0, 41) gets land class 3 (MR bits 10-11); x = 128 of row 40 reads it (row-major next cell).
+    w.net.map.mr[MapLayers::index(0, 41)] = static_cast<std::uint16_t>(w.net.map.mr[MapLayers::index(0, 41)] | 0x0C00U);
+    CHECK(land_class_price(w.net, 0, 41) == 9 * 3 / 16 + 1);
+    CHECK(land_class_price(w.net, 128, 40) == 9 * 3 / 16 + 1);
+    CHECK(land_class_price(w.net, 127, 40) == 1);
+    // cell_free over a row that crosses the right edge ((127, 41) -> (128, 42) = cell (0, 43)) reads the alias.
+    w.net.map.mr[MapLayers::index(0, 43)] = static_cast<std::uint16_t>(w.net.map.mr[MapLayers::index(0, 43)] | 0x0C00U);
+    CHECK(cell_free(w.net, 127, 41, 3, 2, 1, 0, 3) == 1 + 1 + (9 * 3 / 16 + 1));
+}
+
 TEST_CASE("tool_price: price words per tool through the count table, live words first", "[transport][build]") {
     BuildWorld w;
     CHECK(w.net.tables.tool_price_index(3, 5) == 5);

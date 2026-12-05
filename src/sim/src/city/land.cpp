@@ -36,17 +36,25 @@ std::uint8_t block_byte(const transport::CityInputs& in, int i) {
 }  // namespace
 
 int price_class(const City& city, int x, int y) {
+    return price_class(*city.net, x, y);
+}
+
+int price_class(const transport::Network& net, int x, int y) {
     // No range check (2): the block index (y / 8) * 16 + x / 8 (C division) and the land class read past the map.
     const int blk = (y / 8) * 16 + x / 8;
-    const std::uint8_t ab = block_byte(city.net->city, blk);
-    const std::uint8_t cd = block_byte(city.net->city, 512 + blk);
-    const int lc = detail::landclass_at(city.net->map, x, y);
+    const std::uint8_t ab = block_byte(net.city, blk);
+    const std::uint8_t cd = block_byte(net.city, 512 + blk);
+    const int lc = detail::landclass_at(net.map, x, y);
     return std::min(15, (9 * lc + 2 * (ab & 15) + (ab >> 4U) + 3 * (cd & 15) + (cd >> 4U)) / 16 + 1);
 }
 
 std::int32_t land_price(const City& city, int x, int y, int a, int b) {
-    const transport::MapLayers& map = city.net->map;
-    const transport::Tables& tt = city.net->tables;
+    return land_price(*city.net, x, y, a, b);
+}
+
+std::int32_t land_price(const transport::Network& net, int x, int y, int a, int b) {
+    const transport::MapLayers& map = net.map;
+    const transport::Tables& tt = net.tables;
     int sum = 0;
     int row_x = x;
     int row_y = y;
@@ -55,7 +63,7 @@ std::int32_t land_price(const City& city, int x, int y, int a, int b) {
         int cy = row_y;
         for (int i = 0; i <= b && sum <= 3; ++i) {
             if (detail::sprite_at(map, cx, cy, detail::ground_level(map, cx, cy)) != 1) {
-                sum += price_class(city, cx, cy);
+                sum += price_class(net, cx, cy);
             }
             const transport::Cell n = transport::neighbour(tt, cx, cy, 5);
             cx = n.x;
