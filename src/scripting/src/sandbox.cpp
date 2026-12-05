@@ -348,6 +348,12 @@ bool Sandbox::suspended() const noexcept {
 const std::string& Sandbox::suspend_reason() const noexcept {
     return impl_->suspend_reason;
 }
+void Sandbox::suspend(std::string reason) {
+    impl_->suspend_reason = reason.empty() ? std::string{"suspended"} : std::move(reason);
+    impl_->suspended = true;
+    OA4_LOG_INFO("scripting", "mod '{}' ({}) suspended: {}", impl_->config.mod_id, to_string(impl_->config.context),
+                 impl_->suspend_reason);
+}
 int Sandbox::error_count() const noexcept {
     return impl_->errors;
 }

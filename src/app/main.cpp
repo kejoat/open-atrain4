@@ -407,7 +407,8 @@ std::optional<std::size_t> find_map(const std::vector<oa4::app::MapEntry>& maps,
 
 class Game {
 public:
-    Game(const Options& o, LoadedData& data, const oa4::app::UserDirs& dirs, oa4::app::Settings settings)
+    Game(const Options& o, LoadedData& data, const oa4::app::UserDirs& dirs, oa4::app::Settings settings,
+         std::shared_ptr<const oa4::app::GameMods> mods)
         : opts_(o),
           data_(data),
           app_({.ui = data.ui.resources(&data.dial, &data.pname),
@@ -418,7 +419,8 @@ public:
                {.maps = data.game.maps,
                 .dirs = dirs,
                 .edition_language = data.game.language,
-                .persist_settings = !o.headless || !o.user_dir.empty()},
+                .persist_settings = !o.headless || !o.user_dir.empty(),
+                .mods = std::move(mods)},
                settings) {}
 
     // The title menu's "map editor" entry ended the game loop.
@@ -663,21 +665,22 @@ int run_editor_mode(const Options& o, const oa4::app::UserDirs& dirs, oa4::platf
         {.open = o.editor_folder, .save_as = o.save_as, .frames = o.frames, .fps = o.fps, .headless = o.headless});
 }
 
-// Mods (M8.5): the maps of every installed mod join the new-game list. Until the mod manager (M8.11) stores the
-// player's selection, all installed mods count as enabled. A broken mod never stops the game (logged, D5).
-void add_mods(LoadedData& data, const fs::path& data_root, const oa4::app::UserDirs& dirs) {
+// Mods (M8.5, M8.10): the maps of every installed mod join the new-game list; new games use the game-affecting mods,
+// loads compare with them. Until the mod manager (M8.11) stores the player's selection, all installed mods count as
+// enabled. A broken mod never stops the game (logged, D5).
+void add_mods(LoadedData& data, const fs::path& data_root, const oa4::app::GameMods& game_mods) {
+    const oa4::mods::LoadedMods* mods = game_mods.loaded();
+    if (mods == nullptr || mods->resolution().load_order.empty()) {
+        return;
+    }
     try {
-        const oa4::mods::LoadedMods mods(dirs.mods, {.edition = {}, .enabled = std::nullopt});
-        if (mods.resolution().load_order.empty()) {
-            return;
-        }
         oa4::content::Vfs vfs;
         vfs.mount(std::make_shared<oa4::content::DataLayer>(data_root));
-        mods.mount(vfs, oa4::content::kGameContent);
+        mods->mount(vfs, oa4::content::kGameContent);
         static_cast<void>(
-            oa4::app::add_mod_maps(data.game, oa4::mods::find_mod_maps(vfs, &mods.originals()), data.game.language));
+            oa4::app::add_mod_maps(data.game, oa4::mods::find_mod_maps(vfs, &mods->originals()), data.game.language));
     } catch (const std::exception& e) {
-        OA4_LOG_ERROR("mods", "mods in {} cannot be loaded: {}", dirs.mods.string(), e.what());
+        OA4_LOG_ERROR("mods", "the maps of the mods cannot be read: {}", e.what());
     }
 }
 
@@ -704,8 +707,6 @@ int run_game(const Options& o, const oa4::app::UserDirs& dirs, const std::string
         }
         return kExitError;
     }
-
-    add_mods(*data, o.data, dirs);
 
     bool found = false;
     oa4::app::Settings settings = oa4::app::load_settings(dirs.config_file(), found);
@@ -740,11 +741,14 @@ int run_game(const Options& o, const oa4::app::UserDirs& dirs, const std::string
         window.set_fullscreen(true);
     }
     const oa4::app::Language language = settings.language.value_or(data->game.language);
+    const auto game_mods =
+        std::make_shared<const oa4::app::GameMods>(dirs.mods, language == oa4::app::Language::de ? "de" : "en");
+    add_mods(*data, o.data, *game_mods);
     if (o.editor) {
         return run_editor_mode(o, dirs, window, data.get(), language);
     }
     window.set_title("OpenA4");
-    Game game(o, *data, dirs, settings);
+    Game game(o, *data, dirs, settings, game_mods);
     int result = game.run(window);
     window.set_system_cursor_visible(true);
     if (result == kExitOk && game.editor_requested()) {

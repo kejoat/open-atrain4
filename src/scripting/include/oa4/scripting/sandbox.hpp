@@ -108,6 +108,8 @@ public:
     [[nodiscard]] bool suspended() const noexcept;
     // Why the sandbox was suspended (empty while it is not).
     [[nodiscard]] const std::string& suspend_reason() const noexcept;
+    // Suspends the sandbox now (a save recorded the suspension, D5): every later call returns `suspended`.
+    void suspend(std::string reason);
     [[nodiscard]] int error_count() const noexcept;
     // Bytes currently allocated by this state (counted by the allocator).
     [[nodiscard]] std::size_t memory_used() const noexcept;

@@ -532,6 +532,14 @@ step from 1:
   calls `game.migrate`. The effective rules hash is recomputed; a mismatch is shown as a warning.
 - Saves made with no options and no mods keep `"vanilla": true` and an empty `mods` array, as today.
 
+**Built (M8.10):** as above, with these details: `package` is `"sha256:"` + the package hash; `storage` is the
+canonical storage text as a JSON string (the sidecar's JSON reader decodes `\u00XX` as Unicode, so an embedded object
+would not keep arbitrary Lua bytes); `rng` is 16 hex digits; `suspended` is `null` or `{"reason", "date"}`; hook
+events that wait for the next flush (a command run between two ticks with `execute_now`) are saved as
+`"pending_events": [{"hook", "args", "name", "depth"}]` and queued again on load; only game-affecting mods are
+recorded (D3 (c)); the top-level `"remake_only": true` is written when a recorded mod declares it. A load uses only
+the recorded mods: an installed game-affecting mod that the save does not list stays off for that game.
+
 ### 9.2 Determinism checks (tool and tests)
 
 `openA4-cli mod check <mod> --save <slot> --ticks N` runs the save with the mod twice and once with a save/load in the

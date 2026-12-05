@@ -285,8 +285,9 @@ bool GameApp::new_game(std::size_t map_index) {
     const MapEntry& m = config_.maps[map_index];
     std::unique_ptr<GameSession> s;
     try {
-        s = m.files ? GameSession::new_game(*m.files, m.folder.generic_string(), m.scenario, res_.tables, new_rules_)
-                    : GameSession::new_game(m.folder, m.scenario, res_.tables, new_rules_);
+        s = m.files ? GameSession::new_game(*m.files, m.folder.generic_string(), m.scenario, res_.tables, new_rules_,
+                                            {}, config_.mods.get())
+                    : GameSession::new_game(m.folder, m.scenario, res_.tables, new_rules_, {}, config_.mods.get());
     } catch (const std::exception& e) {
         OA4_LOG_ERROR("app", "new game on map {:02} '{}' failed: {}", m.scenario, m.name, e.what());
         notify(Text::load_failed);
@@ -309,7 +310,7 @@ bool GameApp::load_slot(unsigned slot) {
     }
     std::unique_ptr<GameSession> s;
     try {
-        s = GameSession::load(folder, res_.tables);
+        s = GameSession::load(folder, res_.tables, {}, {}, config_.mods.get());
     } catch (const std::exception& e) {
         OA4_LOG_ERROR("app", "loading slot {} failed: {}", slot, e.what());
         notify(Text::load_failed);
@@ -320,6 +321,7 @@ bool GameApp::load_slot(unsigned slot) {
     }
     session_ = std::move(s);
     enter_map_screen();
+    report_mod_changes();
     return true;
 }
 
@@ -600,6 +602,7 @@ void GameApp::run_ticks(std::int64_t elapsed_us) {
         if (!events.empty()) {
             handle_events(events);
         }
+        queue_mod_messages();
         if (outcome != sim::Outcome::running) {
             end_game(outcome == sim::Outcome::won);
             return;
@@ -629,6 +632,30 @@ void GameApp::handle_events(const sim::Events& events) {
                 break;  // no message text in the specs yet (news pictures, milestones, takeover offers)
         }
     }
+}
+
+void GameApp::queue_mod_messages() {
+    for (const scripting::UiMessage& m : session_->take_mod_messages()) {
+        OA4_LOG_INFO("mods", "message of mod '{}' ({}): {}", m.mod, m.key, m.text);
+        queue_message(1000 + kAdvisor, 0, to_game_text(m.text), true);
+    }
+}
+
+void GameApp::report_mod_changes() {
+    const save::ModComparison changes = session_->mod_changes();
+    if (changes.empty()) {
+        return;
+    }
+    std::string text = t(Text::mods_changed);
+    for (std::size_t i = 0; i < changes.differences.size(); ++i) {
+        if (i == 3) {
+            text += " ...";
+            break;
+        }
+        text += (i == 0 ? " " : ", ") + to_game_text(changes.differences[i].id);
+    }
+    OA4_LOG_INFO("app", "loaded game: {} mod difference(s) shown", changes.differences.size());
+    queue_message(1000 + kAdvisor, 0, text, true);
 }
 
 void GameApp::end_game(bool won) {

@@ -43,12 +43,14 @@ struct ModInfo {
 };
 
 // Per-mod data a save keeps (sidecar, M8.10): the mod version that wrote it, `oa4.storage` as canonical text
-// (storage.hpp) and the state of the mod's random generator.
+// (storage.hpp), the state of the mod's random generator and its suspension (D5; a reload stays suspended).
 struct ModRecord {
     std::string mod{};
     std::string version{};
     std::string storage = "{}";
     std::uint64_t rng = 0;
+    std::string suspended{};     // why the mod was suspended; "" = it runs
+    std::string suspended_at{};  // game date of the suspension, "YYY-MM-DD hh:00"
     bool operator==(const ModRecord&) const = default;
 };
 

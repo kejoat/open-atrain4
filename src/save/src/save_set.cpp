@@ -248,7 +248,7 @@ void SaveSet::read_into(const std::filesystem::path& folder, SetKind kind, IoRep
                     const std::string msg = std::format(
                         "written by sidecar version {} (this release knows {}); "
                         "loaded, may not work correctly",
-                        s.version, kSidecarVersion);
+                        s.read_version, kSidecarVersion);
                     report.issues.push_back(
                         {std::string(kSidecarFileName), IssueKind::newer_sidecar, data.size(), 0, msg});
                     OA4_LOG_WARN("save", "{}", msg);

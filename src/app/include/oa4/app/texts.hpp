@@ -97,6 +97,7 @@ enum class Text : std::uint8_t {
     rules_hint_keys,
     mods,
     mods_later,
+    mods_changed,
     count_,
 };
 

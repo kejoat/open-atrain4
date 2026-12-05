@@ -21,6 +21,7 @@ struct LuaModHooks::Mod : detail::ModState {
     bool random_allowed = false;  // event handlers and game.init
     ModRng rng;
     std::string last_storage = "{}";  // canonical text of the last good save / load / init
+    std::string suspended_at{};       // game date when the sandbox was suspended ("" = running)
 };
 
 namespace {
@@ -32,6 +33,13 @@ constexpr std::int64_t kMaxBooking = 999'999'999;
 constexpr std::size_t kMaxEventName = 128;
 constexpr std::size_t kMaxTextKey = 64;
 constexpr std::int64_t kMaxPayload = std::numeric_limits<std::int64_t>::max() / 2;
+
+// Notes the game date of a suspension the moment it happens (the sidecar keeps it, design 9.3).
+void note_suspension(Mod& m, const sim::GameState& state) {
+    if (m.box->suspended() && m.suspended_at.empty()) {
+        m.suspended_at = std::format("{:03}-{:02}-{:02} {:02}:00", state.year, state.month, state.day, state.hour);
+    }
+}
 
 std::uint64_t bit(sim::HookId id) noexcept {
     return std::uint64_t{1} << static_cast<unsigned>(id);
@@ -364,6 +372,7 @@ void LuaModHooks::init_one(Mod& m, const sim::GameState& state, std::uint64_t ga
     });
     m.random_allowed = false;
     m.state = nullptr;
+    note_suspension(m, state);
     if (!r.ok()) {
         OA4_LOG_ERROR("mods", "mod '{}': game.init failed: {}", m.info.id, r.message);
     }
@@ -381,9 +390,21 @@ std::vector<ModRecord> LuaModHooks::game_save(const sim::GameState& state) {
     std::vector<ModRecord> out;
     for (const auto& mp : mods_) {
         Mod& m = *mp;
-        m.state = &state;
-        (void)m.box->protect("game.save", [&m](lua_State* lua) { call_lifecycle(lua, m, "game.save"); });
-        m.state = nullptr;
+        if (!m.box->suspended()) {
+            m.state = &state;
+            (void)m.box->protect("game.save", [&m](lua_State* lua) { call_lifecycle(lua, m, "game.save"); });
+            m.state = nullptr;
+            note_suspension(m, state);
+        }
+        if (m.box->suspended()) {  // no calls any more: the last good storage stays
+            out.push_back({.mod = m.info.id,
+                           .version = m.info.version,
+                           .storage = m.last_storage,
+                           .rng = m.rng.state(),
+                           .suspended = m.box->suspend_reason(),
+                           .suspended_at = m.suspended_at});
+            continue;
+        }
         if (std::optional<std::string> text = serialize(m)) {
             m.last_storage = std::move(*text);
         } else {
@@ -449,6 +470,14 @@ void LuaModHooks::game_load(const sim::GameState& state, std::span<const ModReco
             OA4_LOG_INFO("mods", "mod '{}': storage migrated from version {} to {}", m.info.id, rec->version,
                          m.info.version);
         }
+        if (!rec->suspended.empty()) {
+            // Suspended when the game was saved: stays suspended, so the reload takes the same course (D5).
+            m.box->suspend(rec->suspended);
+            m.suspended_at = rec->suspended_at;
+            m.state = nullptr;
+            m.last_storage = rec->storage;
+            continue;
+        }
         const std::optional<std::string> before = serialize(m);
         (void)m.box->protect("game.load", [&m](lua_State* lua) { call_lifecycle(lua, m, "game.load"); });
         const std::optional<std::string> after = serialize(m);
@@ -461,6 +490,7 @@ void LuaModHooks::game_load(const sim::GameState& state, std::span<const ModReco
             });
         }
         m.state = nullptr;
+        note_suspension(m, state);
         m.last_storage = before.value_or("{}");
     }
 }
@@ -504,6 +534,7 @@ std::int64_t LuaModHooks::run_filter(sim::HookId id, std::int64_t value, std::sp
         });
         m.state = nullptr;
         m.in_filter = false;
+        note_suspension(m, state);
         if (result.ok()) {
             value = out;
         }  // else: logged by the sandbox; this mod's filter is skipped, the value goes on unchanged
@@ -537,6 +568,7 @@ void LuaModHooks::run_event(const sim::HookEvent& event, const sim::GameState& s
         m.state = nullptr;
         m.effects = nullptr;
         m.random_allowed = false;
+        note_suspension(m, state);
         if (!result.ok()) {
             if (!effects.empty()) {
                 OA4_LOG_WARN("mods", "mod '{}' handler '{}' failed: its {} effects are discarded", m.info.id, name,

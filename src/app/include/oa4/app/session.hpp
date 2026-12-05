@@ -5,6 +5,10 @@
 //
 // Without tables (unit tests with synthetic data) the session runs the economy alone on the null world and has no map
 // picture.
+//
+// Mods (M8.10, game_mods.hpp): with `mods` a new game uses every installed game-affecting mod (rule patches, sim
+// scripts, game.init); a save writes their records into OPENA4.JSON version 2; a load uses the recorded mods that are
+// installed and lists the missing or changed ones (mod_changes()).
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -12,7 +16,9 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
+#include "oa4/app/game_mods.hpp"
 #include "oa4/render/camera.hpp"
 #include "oa4/save/save_set.hpp"
 #include "oa4/sim/rule_set.hpp"
@@ -47,8 +53,10 @@ struct SlotInfo {
     std::uint16_t day = 0;
     std::uint16_t hour = 0;
     std::string name;
+    bool modded = false;       // OPENA4.JSON lists mods
+    bool remake_only = false;  // a mod of the game is marked remake_only (design 9.1)
 };
-// Reads only AV.DAT of `folder`; unused when the folder or AV.DAT is missing or the scenario word is 0.
+// Reads only AV.DAT and OPENA4.JSON of `folder`; unused when the folder or AV.DAT is missing or the scenario word is 0.
 [[nodiscard]] SlotInfo read_slot_info(const std::filesystem::path& folder);
 
 class GameSession {
@@ -64,19 +72,22 @@ public:
     [[nodiscard]] static std::unique_ptr<GameSession> new_game(const std::filesystem::path& folder, unsigned scenario,
                                                                const world::GameTables* tables,
                                                                const sim::RuleOptions& rules = {},
-                                                               const RulePatchHook& patch = {});
+                                                               const RulePatchHook& patch = {},
+                                                               const GameMods* mods = nullptr);
     // Same from map files already in memory (a mod map, M8.5); `origin` names the map in logs and errors.
     [[nodiscard]] static std::unique_ptr<GameSession> new_game(save::SaveSet files, const std::string& origin,
                                                                unsigned scenario, const world::GameTables* tables,
                                                                const sim::RuleOptions& rules = {},
-                                                               const RulePatchHook& patch = {});
+                                                               const RulePatchHook& patch = {},
+                                                               const GameMods* mods = nullptr);
     // Loads a save folder (SAVnn) with the original's load rules (saves.md 4.4). The rule options stored in its
     // OPENA4.JSON win over `rules` (options belong to the game); without a sidecar `rules` is used. Throws
     // SessionError.
     [[nodiscard]] static std::unique_ptr<GameSession> load(const std::filesystem::path& folder,
                                                            const world::GameTables* tables,
                                                            const sim::RuleOptions& rules = {},
-                                                           const RulePatchHook& patch = {});
+                                                           const RulePatchHook& patch = {},
+                                                           const GameMods* mods = nullptr);
 
     // Writes the running game as a complete save folder; the report lists every problem.
     [[nodiscard]] save::IoReport save(const std::filesystem::path& folder);
@@ -98,6 +109,13 @@ public:
     [[nodiscard]] const std::string& name() const noexcept { return name_; }
     [[nodiscard]] unsigned scenario() const noexcept { return scenario_; }
 
+    // The game's mods (nullptr when the session was made without GameMods).
+    [[nodiscard]] SessionMods* mods() noexcept { return mods_.get(); }
+    // Load: the save's mods that are missing or changed (the data of the load dialog; empty otherwise).
+    [[nodiscard]] save::ModComparison mod_changes() const;
+    // Message boxes the mods asked for since the last call (UTF-8).
+    [[nodiscard]] std::vector<scripting::UiMessage> take_mod_messages();
+
     // The map as it is now (layers and vehicles of the transport model, or the files as read); for the renderer.
     [[nodiscard]] world::MapData map_data() const;
     // View state stored in AV.DAT: window 0's top-left cell and satellite stage (saves.md 4.2).
@@ -107,10 +125,15 @@ public:
 private:
     GameSession();
     void setup_transport(const world::GameTables& tables);
+    void start_mods();
+    [[nodiscard]] std::uint64_t mod_seed() const noexcept;
     void sync_set();
 
     save::SaveSet set_{save::SetKind::save};
     save::AvImage av_{};
+    // Before the models and the simulation, which point into them (destroyed last).
+    std::unique_ptr<SessionMods> mods_;
+    std::optional<sim::RuleSet> rule_set_;  // the effective rules (oa4.rules.get of the mods)
     std::unique_ptr<sim::transport::Network> net_;
     std::unique_ptr<sim::transport::TransportWorld> world_;
     std::unique_ptr<sim::Simulation> sim_;
