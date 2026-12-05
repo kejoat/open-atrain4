@@ -213,6 +213,9 @@ void post_event(ModHooks& hooks, const Event& event) {
         case EventKind::transport_news:  // a = news id (3), b = slot
             queue_event(hooks, *id, {event.b});
             break;
+        case EventKind::news:  // a = news id; b = portrait flags for the message box, not part of the payload
+            queue_event(hooks, *id, {event.a});
+            break;
         default:
             queue_event(hooks, *id, {event.a, event.b});
             break;

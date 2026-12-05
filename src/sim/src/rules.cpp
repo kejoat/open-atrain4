@@ -55,6 +55,8 @@ const std::array kCatalogue{
             "unpaid tax or loan repayments leave the cash milestone level alone (no 0x10 / 0x11 marker)"),
     OA4_FIX(vehicle_value_sell_mode, "fix.economy.vehicle_value_sell_mode", "economy.md 6; transport.md 8.8",
             "the monthly vehicle valuation ignores the train dialog's sell mode (no x 6/10)"),
+    OA4_FIX(report_after_load, "fix.economy.report_after_load", "economy.md 7, 12",
+            "a game loaded before the first new game of the program run still gets its 1 April annual report"),
     OA4_FIX(land_valuation_xy, "fix.land.valuation_xy", "city-and-market.md 2; economy.md 6",
             "the land valuation prices a counted cell from the cell itself, not from (row, column) swapped"),
     OA4_FIX(land_last_row, "fix.land.last_row", "city-and-market.md 2; economy.md 6",

@@ -376,6 +376,15 @@ bool prerequisite(const City& c, unsigned ev) {
 
 }  // namespace
 
+std::uint32_t news_portrait_flags(const City& city) noexcept {
+    const News& nw = city.state.news;
+    std::uint32_t out = 0;
+    for (std::uint32_t i = 0; i < 4; ++i) {
+        out |= nw.flag[0x2556 - 0x253D + i] != 0 ? 1U << i : 0U;
+    }
+    return out;
+}
+
 bool news_disabled(unsigned n) noexcept {
     return n != 0 && std::ranges::find(kDisabled, n) != kDisabled.end();
 }
@@ -461,7 +470,9 @@ unsigned news_event(City& city, GameState& state, unsigned n) {
     price_op(state, nw.cj(n) & 0x60U, city.net->rules.fix.price_op_overflow);
     nw.ce(n) = nw.ce_init(n);
     ++city.state.counters.news;
-    hooks::post(city.events, city.net->rules, {EventKind::news, static_cast<std::int32_t>(n), 0});
+    // The picture show and the message come before the effect (step 4/5): b carries the portrait flags then.
+    hooks::post(city.events, city.net->rules,
+                {EventKind::news, static_cast<std::int32_t>(n), static_cast<std::int32_t>(news_portrait_flags(city))});
     OA4_LOG_DEBUG("city", "news {:#04x} ({}-{}-{} {}:00): phase {} A-IV price {} cash {}", n, state.year, state.month,
                   state.day, state.hour, state.economy_phase, state.share_price[0], state.cash);
     effect(city, state, n);

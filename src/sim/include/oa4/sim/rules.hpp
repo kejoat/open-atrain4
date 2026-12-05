@@ -30,6 +30,7 @@ struct FixOptions {
     bool keep_tax_on_load = false;        // a load clears the tax due only outside April..June (14.7)
     bool no_milestone_marker = false;     // unpaid tax / loans do not write 0x10 / 0x11 into the milestone level (14.9)
     bool vehicle_value_sell_mode = false;  // the vehicle valuation ignores the train dialog's sell mode (6)
+    bool report_after_load = false;  // a game loaded before the first new game of the run gets its annual report (7)
     // --- land valuation (city-and-market.md 2, economy.md 6) ---
     bool land_valuation_xy = false;  // the walk of a counted cell starts at the cell itself, not at (row, x)
     bool land_last_row = false;      // row 127 is valued too

@@ -36,6 +36,7 @@ constexpr std::array kLabels{
     Label{"fix.economy.keep_tax_on_load", "Steuer beim Laden", "Tax kept on load"},
     Label{"fix.economy.no_milestone_marker", "Kein Meilenstein-Marker", "No milestone marker"},
     Label{"fix.economy.vehicle_value_sell_mode", "Fahrzeugwert ohne Verkauf", "Vehicle value, no sell"},
+    Label{"fix.economy.report_after_load", "Jahresbericht nach Laden", "Report after a load"},
     Label{"fix.land.valuation_xy", "Grundstück: Zellenwert", "Land cell valuation"},
     Label{"fix.land.last_row", "Grundstück: letzte Reihe", "Land: last map row"},
     Label{"fix.transport.station_track_field", "Bahnhof: Gleisfeld", "Station track field"},
@@ -137,6 +138,13 @@ constexpr std::array kDetails{
            "BEHEBUNG: Der Dialogmodus wird ignoriert.",
            "ORIGINAL: The monthly vehicle valuation is multiplied by 6/10 while the train dialog is in sell mode.\n"
            "FIX: The dialog mode is ignored."},
+    Detail{"fix.economy.report_after_load",
+           "ORIGINAL: Wird nach dem Programmstart zuerst ein Spielstand geladen, fällt der Jahresbericht am 1. April "
+           "aus, bis einmal ein neues Spiel begonnen wurde.\n"
+           "BEHEBUNG: Auch ein so geladenes Spiel bekommt seinen Jahresbericht.",
+           "ORIGINAL: When a saved game is loaded first after the program start, the 1 April annual report does not "
+           "come until a new game has been started once.\n"
+           "FIX: A game loaded like this gets its annual report too."},
     Detail{"fix.land.valuation_xy",
            "ORIGINAL: Die Grundstücksbewertung bewertet eine gezählte Zelle mit vertauschter Zeile und Spalte.\n"
            "BEHEBUNG: Der Preis kommt aus der Zelle selbst.",
