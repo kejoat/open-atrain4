@@ -1,0 +1,68 @@
+# M9.13 DOSBox acceptance map: blank template, profile 4: portal line at the south edge with a station and a train near the portal, tunnel through a hill, slope and bridge, all 50 vehicle slots bought, longest names.
+# Apply: openA4-cli map edit <source> --script kantenfall.jsonl --out <folder> --exe <_.EXE> (docs/design/map-editor.md 9).
+{"cmd": "set_map_name", "name": "M913 KANTENFALL"}
+{"cmd": "set_start_camera", "window": 0, "x": 50, "y": 90, "zoom": 1, "level": 15}
+{"cmd": "terrain", "tool": "raise", "x": 95, "y": 60, "radius": 7, "strength": 8, "height": 12}
+{"cmd": "terrain", "tool": "raise", "x": 95, "y": 60, "radius": 5, "strength": 8, "height": 12}
+{"cmd": "terrain", "tool": "raise", "x": 95, "y": 60, "radius": 3, "strength": 8, "height": 12}
+{"cmd": "terrain", "tool": "water", "x": 24, "y": 60, "radius": 4, "strength": 4, "height": 8}
+{"tool": "rail", "from": [64, 95], "to": [79, 125], "level": 3}
+{"tool": "station", "bus": false, "type": 1, "at": [64, 96], "level": 3}
+{"cmd": "set_portal", "x": 80, "y": 126, "level": 3, "remove": 0}
+{"cmd": "vehicle_buy", "slot": 2, "model": 18, "cars": 4}
+{"tool": "place", "slot": 2, "at": [77, 120], "level": 3}
+{"tool": "tunnel_rail", "from": [95, 60], "to": [96, 62], "level": 3}
+{"tool": "rail", "from": [83, 36], "to": [90, 51], "level": 3}
+{"tool": "rail", "from": [99, 69], "to": [107, 84], "level": 3}
+{"tool": "rail", "from": [15, 38], "to": [18, 44], "level": 3}
+{"tool": "slope", "road": false, "variant": 3, "at": [18, 45], "level": 3}
+{"tool": "bridge_rail", "from": [20, 48], "to": [28, 65], "level": 4}
+{"cmd": "vehicle_buy", "slot": 3, "model": 4, "cars": 5}
+{"cmd": "vehicle_buy", "slot": 4, "model": 5, "cars": 2}
+{"cmd": "vehicle_buy", "slot": 5, "model": 6, "cars": 3}
+{"cmd": "vehicle_buy", "slot": 6, "model": 7, "cars": 4}
+{"cmd": "vehicle_buy", "slot": 7, "model": 8, "cars": 5}
+{"cmd": "vehicle_buy", "slot": 8, "model": 9, "cars": 2}
+{"cmd": "vehicle_buy", "slot": 9, "model": 10, "cars": 3}
+{"cmd": "vehicle_buy", "slot": 10, "model": 11, "cars": 4}
+{"cmd": "vehicle_buy", "slot": 11, "model": 12, "cars": 5}
+{"cmd": "vehicle_buy", "slot": 12, "model": 13, "cars": 2}
+{"cmd": "vehicle_buy", "slot": 13, "model": 14, "cars": 3}
+{"cmd": "vehicle_buy", "slot": 14, "model": 15, "cars": 4}
+{"cmd": "vehicle_buy", "slot": 15, "model": 16, "cars": 5}
+{"cmd": "vehicle_buy", "slot": 16, "model": 17, "cars": 2}
+{"cmd": "vehicle_buy", "slot": 17, "model": 18, "cars": 3}
+{"cmd": "vehicle_buy", "slot": 18, "model": 19, "cars": 4}
+{"cmd": "vehicle_buy", "slot": 19, "model": 20, "cars": 5}
+{"cmd": "vehicle_buy", "slot": 20, "model": 21, "cars": 2}
+{"cmd": "vehicle_buy", "slot": 21, "model": 22, "cars": 3}
+{"cmd": "vehicle_buy", "slot": 22, "model": 23, "cars": 4}
+{"cmd": "vehicle_buy", "slot": 23, "model": 24, "cars": 5}
+{"cmd": "vehicle_buy", "slot": 24, "model": 25, "cars": 2}
+{"cmd": "vehicle_buy", "slot": 25, "model": 26, "cars": 3}
+{"cmd": "vehicle_buy", "slot": 26, "model": 27, "cars": 4}
+{"cmd": "vehicle_buy", "slot": 27, "model": 28, "cars": 5}
+{"cmd": "vehicle_buy", "slot": 28, "model": 29, "cars": 2}
+{"cmd": "vehicle_buy", "slot": 29, "model": 30, "cars": 3}
+{"cmd": "vehicle_buy", "slot": 30, "model": 43, "cars": 1}
+{"cmd": "vehicle_buy", "slot": 31, "model": 44, "cars": 1}
+{"cmd": "vehicle_buy", "slot": 32, "model": 45, "cars": 1}
+{"cmd": "vehicle_buy", "slot": 33, "model": 46, "cars": 1}
+{"cmd": "vehicle_buy", "slot": 34, "model": 47, "cars": 1}
+{"cmd": "vehicle_buy", "slot": 35, "model": 48, "cars": 1}
+{"cmd": "vehicle_buy", "slot": 36, "model": 49, "cars": 1}
+{"cmd": "vehicle_buy", "slot": 37, "model": 50, "cars": 1}
+{"cmd": "vehicle_buy", "slot": 38, "model": 51, "cars": 1}
+{"cmd": "vehicle_buy", "slot": 39, "model": 52, "cars": 1}
+{"cmd": "vehicle_buy", "slot": 40, "model": 43, "cars": 1}
+{"cmd": "vehicle_buy", "slot": 41, "model": 44, "cars": 1}
+{"cmd": "vehicle_buy", "slot": 42, "model": 45, "cars": 1}
+{"cmd": "vehicle_buy", "slot": 43, "model": 46, "cars": 1}
+{"cmd": "vehicle_buy", "slot": 44, "model": 47, "cars": 1}
+{"cmd": "vehicle_buy", "slot": 45, "model": 48, "cars": 1}
+{"cmd": "vehicle_buy", "slot": 46, "model": 49, "cars": 1}
+{"cmd": "vehicle_buy", "slot": 47, "model": 50, "cars": 1}
+{"cmd": "vehicle_buy", "slot": 48, "model": 51, "cars": 1}
+{"cmd": "vehicle_buy", "slot": 49, "model": 52, "cars": 1}
+{"cmd": "set_vehicle_name", "slot": 2, "name": "PORTALZUG ABCDEFG"}
+{"cmd": "set_stop_name", "bus": 0, "record": 0, "name": "SUEDKANTE BAHNHF"}

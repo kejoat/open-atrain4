@@ -1,0 +1,34 @@
+# M9.13 DOSBox acceptance map: blank template, profile 3: hill, lake, double-track line with two stations (EXPAND) and two trains, road with two bus stops and a bus, schedules, four office towers, a factory, start camera.
+# Apply: openA4-cli map edit <source> --script neustadt.jsonl --out <folder> --exe <_.EXE> (docs/design/map-editor.md 9).
+{"cmd": "set_map_name", "name": "M913 NEUSTADT"}
+{"cmd": "set_start_camera", "window": 0, "x": 36, "y": 12, "zoom": 1, "level": 15}
+{"cmd": "terrain", "tool": "raise", "x": 95, "y": 95, "radius": 7, "strength": 8, "height": 12}
+{"cmd": "terrain", "tool": "raise", "x": 95, "y": 95, "radius": 5, "strength": 8, "height": 12}
+{"cmd": "terrain", "tool": "raise", "x": 95, "y": 95, "radius": 3, "strength": 8, "height": 12}
+{"cmd": "terrain", "tool": "water", "x": 20, "y": 100, "radius": 5, "strength": 4, "height": 8}
+{"tool": "rail", "from": [40, 29], "to": [60, 69], "level": 3}
+{"tool": "station", "bus": false, "type": 1, "at": [40, 30], "level": 3}
+{"tool": "station", "bus": false, "type": 1, "at": [58, 66], "level": 3}
+{"tool": "rail", "from": [41, 28], "to": [61, 68], "level": 3}
+{"tool": "stage", "at": [40, 30], "level": 3, "expand": true}
+{"tool": "stage", "at": [58, 66], "level": 3, "expand": true}
+{"cmd": "set_stop_name", "bus": 0, "record": 0, "name": "NORD"}
+{"cmd": "set_stop_name", "bus": 0, "record": 1, "name": "SUED"}
+{"cmd": "vehicle_buy", "slot": 0, "model": 18, "cars": 3}
+{"cmd": "set_vehicle_name", "slot": 0, "name": "ZUG EINS"}
+{"tool": "place", "slot": 0, "at": [46, 41], "level": 3}
+{"cmd": "vehicle_buy", "slot": 1, "model": 18, "cars": 2}
+{"tool": "place", "slot": 1, "at": [54, 54], "level": 3}
+{"cmd": "schedule_set", "slot": 0, "stop": 0, "departure": 9, "pm": 0, "turn": 0}
+{"cmd": "schedule_set", "slot": 1, "stop": 1, "departure": 3, "pm": 1, "turn": 0}
+{"tool": "road", "from": [76, 30], "to": [61, 60], "level": 3}
+{"tool": "station", "bus": true, "type": 3, "at": [74, 31], "level": 3}
+{"tool": "station", "bus": true, "type": 3, "at": [62, 55], "level": 3}
+{"cmd": "vehicle_buy", "slot": 30, "model": 43, "cars": 1}
+{"tool": "place", "slot": 30, "at": [70, 42], "level": 3}
+{"cmd": "schedule_set", "slot": 30, "stop": 0, "departure": 14, "pm": 0, "turn": 0}
+{"cmd": "set_tower", "x": 39, "y": 32, "sprite": 152, "built": 2, "target": 5, "growing": 1, "protect": 0}
+{"cmd": "set_tower", "x": 40, "y": 34, "sprite": 157, "built": 4, "target": 4, "growing": 0, "protect": 1}
+{"cmd": "set_tower", "x": 41, "y": 36, "sprite": 150, "built": 0, "target": 3, "growing": 1, "protect": 0}
+{"cmd": "set_tower", "x": 42, "y": 38, "sprite": 151, "built": 1, "target": 6, "growing": 1, "protect": 1}
+{"cmd": "place_factory", "x": 60, "y": 20, "large": 0}
