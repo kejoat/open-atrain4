@@ -1,11 +1,26 @@
 #include "oa4/app/windows/game_window.hpp"
 
+#include <cstdlib>
+
 #include "oa4/core/log.hpp"
 
 namespace oa4::app {
 
 Step GameWindow::on_event(WindowContext& /*ctx*/, std::uint16_t code) {
     OA4_LOG_TRACE("app", "window event {:#x} ignored", code);
+    return Step::keep;
+}
+
+Step GameWindow::on_wheel(WindowContext& ctx, int notches, render::Point /*at*/) {
+    if (!wheel_codes_ || notches == 0) {
+        return Step::keep;
+    }
+    const std::uint16_t code = (*wheel_codes_)[notches > 0 ? 0 : 1];
+    for (int i = 0; i < std::abs(notches); ++i) {
+        if (on_event(ctx, code) == Step::close) {
+            return Step::close;
+        }
+    }
     return Step::keep;
 }
 

@@ -223,7 +223,12 @@ Settings load_settings(const fs::path& file, bool& found) {
             s.extras.classic_canvas = get_bool(*e, "classic_canvas", false);
             s.extras.smooth_scrolling = get_bool(*e, "smooth_scrolling", false);
             s.extras.edge_scrolling = get_bool(*e, "edge_scrolling", false);
-            s.extras.mouse_wheel = get_bool(*e, "mouse_wheel", false);
+            // "wheel": "zoom" | "scroll"; the older "mouse_wheel": true meant scrolling.
+            if (const save::Json* w = e->find("wheel"); w != nullptr && w->kind() == save::Json::Kind::string) {
+                s.extras.wheel = w->as_string() == "scroll" ? WheelMode::scroll : WheelMode::zoom;
+            } else if (get_bool(*e, "mouse_wheel", false)) {
+                s.extras.wheel = WheelMode::scroll;
+            }
             s.extras.drag_scrolling = get_bool(*e, "drag_scrolling", false);
         }
         if (const save::Json* r = j.find("rules"); r != nullptr && r->is_object()) {
@@ -268,7 +273,7 @@ bool save_settings(const fs::path& file, const Settings& s, std::string* error) 
     e.set("classic_canvas", save::Json::boolean(s.extras.classic_canvas));
     e.set("smooth_scrolling", save::Json::boolean(s.extras.smooth_scrolling));
     e.set("edge_scrolling", save::Json::boolean(s.extras.edge_scrolling));
-    e.set("mouse_wheel", save::Json::boolean(s.extras.mouse_wheel));
+    e.set("wheel", save::Json::string(s.extras.wheel == WheelMode::scroll ? "scroll" : "zoom"));
     e.set("drag_scrolling", save::Json::boolean(s.extras.drag_scrolling));
     j.set("extras", std::move(e));
     // Options by id: a switch that is on as true, the number of a tweak that is on (like the save sidecar).

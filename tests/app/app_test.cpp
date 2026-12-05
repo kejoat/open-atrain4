@@ -24,6 +24,7 @@
 #include "oa4/mods/mod_setup.hpp"
 #include "oa4/save/save_set.hpp"
 #include "oa4/sim/simulation.hpp"
+#include "oa4/ui/map_scroll.hpp"
 
 namespace {
 
@@ -1273,4 +1274,81 @@ TEST_CASE("Beenden: the confirmation window quits only with OK", "[app][quit][ui
     REQUIRE(a.window_name() == "quit");
     click(a, {at.x + 100, at.y + 26 + 9});  // <OK>
     CHECK(a.quit_requested());
+}
+
+TEST_CASE("settings: the wheel mode defaults to zoom, persists and reads the old switch", "[app][settings][wheel]") {
+    const fs::path dir = temp_dir("wheel_settings");
+    bool found = false;
+    CHECK(app::Settings{}.extras.wheel == app::WheelMode::zoom);
+    app::Settings s;
+    s.extras.wheel = app::WheelMode::scroll;
+    REQUIRE(app::save_settings(dir / "openA4.json", s, nullptr));
+    CHECK(app::load_settings(dir / "openA4.json", found).extras.wheel == app::WheelMode::scroll);
+    s.extras.wheel = app::WheelMode::zoom;
+    REQUIRE(app::save_settings(dir / "openA4.json", s, nullptr));
+    CHECK(app::load_settings(dir / "openA4.json", found) == s);
+    // Files of earlier versions: "mouse_wheel": true was the scrolling wheel, false / missing the default.
+    const auto read = [&](const char* json) {
+        {
+            std::ofstream out(dir / "old.json");
+            out << json;
+        }
+        return app::load_settings(dir / "old.json", found).extras.wheel;
+    };
+    CHECK(read(R"({"extras":{"mouse_wheel":true}})") == app::WheelMode::scroll);
+    CHECK(read(R"({"extras":{"mouse_wheel":false}})") == app::WheelMode::zoom);
+    CHECK(read(R"({"extras":{"wheel":"scroll","mouse_wheel":false}})") == app::WheelMode::scroll);
+    CHECK(read(R"({"extras":{}})") == app::WheelMode::zoom);
+}
+
+TEST_CASE("map wheel: zooms between full and half size, scroll mode and the Classic canvas do not",
+          "[app][wheel][ui]") {
+    {
+        Fixture fx;
+        app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+        a.set_canvas({640, 480});
+        REQUIRE(a.new_game(0));
+        a.set_canvas({800, 600});
+        a.frame(0);
+        CHECK(a.map_zoom() == ui::kMapZoomFull);
+        a.wheel(0, 1, false, {300, 300});  // up at full size: nothing further in
+        CHECK(a.map_zoom() == ui::kMapZoomFull);
+        a.wheel(0, -0.5F, false, {300, 300});  // half a notch is not a step yet
+        CHECK(a.map_zoom() == ui::kMapZoomFull);
+        a.wheel(0, -0.5F, false, {300, 300});
+        CHECK(a.map_zoom() == ui::kMapZoomHalf);
+        a.frame(0);
+        a.wheel(0, 1, false, {300, 300});
+        CHECK(a.map_zoom() == ui::kMapZoomFull);
+    }
+    for (const bool classic : {false, true}) {
+        Fixture fx;
+        app::Settings settings;
+        settings.extras.wheel = classic ? app::WheelMode::zoom : app::WheelMode::scroll;
+        settings.extras.classic_canvas = classic;
+        app::GameApp a(fx.resources(), fx.config(), settings);
+        a.set_canvas({640, 480});
+        REQUIRE(a.new_game(0));
+        a.frame(0);
+        a.wheel(0, -1, false, {300, 300});
+        CHECK(a.map_zoom() == ui::kMapZoomFull);
+    }
+}
+
+TEST_CASE("rule pages: the mouse wheel scrolls the list like the arrows", "[app][rules][wheel][ui]") {
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    sim::RuleOptions options;
+    const app::RulePage page(options, a.language(), false, app::RuleMode::fixes);
+    REQUIRE(page.rows().size() > 10);
+    click(a, menu_item(4));
+    REQUIRE(a.window_name() == "rules");
+    CHECK(a.rules_first_row() == 0);
+    a.wheel(0, -1, false, {200, 200});  // down: 3 rows, like the down arrow
+    CHECK(a.rules_first_row() == 3);
+    a.wheel(0, 1, false, {200, 200});
+    CHECK(a.rules_first_row() == 0);
+    a.wheel(0, 1, false, {200, 200});  // already at the top
+    CHECK(a.rules_first_row() == 0);
 }

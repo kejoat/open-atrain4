@@ -705,8 +705,8 @@ std::vector<WindowButton> make_buttons(Ui& ui) {
                  .rect = {kDetailX + kDetailW + 2, kListY + kDetailH - kRowH, kArrowW, kRowH},
                  .arrow = ButtonArrow::down});
     b.push_back({.id = kIdToggle, .rect = {16, kButtonY, 96, 22}, .label = label({"EIN/AUS", "ON/OFF"})});
-    b.push_back({.id = kIdUp, .rect = {118, kButtonY, 40, 22}, .arrow = ButtonArrow::up});
-    b.push_back({.id = kIdDown, .rect = {164, kButtonY, 40, 22}, .arrow = ButtonArrow::down});
+    b.push_back({.id = kIdUp, .rect = {118, kButtonY, 40, 22}, .arrow = ButtonArrow::up, .scrolls = false});
+    b.push_back({.id = kIdDown, .rect = {164, kButtonY, 40, 22}, .arrow = ButtonArrow::down, .scrolls = false});
     b.push_back({.id = kIdSettings, .rect = {210, kButtonY, 136, 22}, .label = label({"EINSTELLUNGEN", "SETTINGS"})});
     b.push_back({.id = kIdFolder, .rect = {352, kButtonY, 160, 22}, .label = label({"ORDNER OEFFNEN", "OPEN FOLDER"})});
     b.push_back({.id = kIdOk, .rect = {518, kButtonY, 64, 22}, .label = label({"OK", "OK"})});

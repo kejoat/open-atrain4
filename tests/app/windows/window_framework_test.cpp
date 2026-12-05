@@ -334,3 +334,62 @@ TEST_CASE("table_reports: boxes, grids, disabled entries and the end entry", "[a
     CHECK_FALSE(app::table_reports(t, 0x10A));
     CHECK_FALSE(app::table_reports(t, 1002));  // after the end entry
 }
+
+namespace {
+
+// A window with scroll arrows (hit ids 1001 up, 1002 down), like a list window.
+class ListWindow final : public app::GameWindow {
+public:
+    explicit ListWindow(std::vector<std::uint16_t>& events, bool arrows) : events_(&events), arrows_(arrows) {}
+    Step open(app::WindowContext& ctx) override {
+        draw_fmt(ctx, 40, {100, 100});
+        if (arrows_) {
+            set_wheel_codes(1001, 1002);
+        }
+        return Step::keep;
+    }
+    Step on_event(app::WindowContext& /*ctx*/, std::uint16_t code) override {
+        events_->push_back(code);
+        return code == 1002 && events_->size() > 3 ? Step::close : Step::keep;
+    }
+
+private:
+    std::vector<std::uint16_t>* events_;
+    bool arrows_;
+};
+
+std::vector<std::uint16_t> g_list_events;
+bool g_list_arrows = true;
+std::unique_ptr<app::GameWindow> make_list(const app::WindowEntry& /*e*/) {
+    return std::make_unique<ListWindow>(g_list_events, g_list_arrows);
+}
+
+}  // namespace
+
+TEST_CASE("window framework: the mouse wheel clicks the scroll arrows of the top modal window",
+          "[app][windows][wheel]") {
+    FakeContext ctx;
+    app::WindowManager wm;
+    ctx.manager = &wm;
+    const app::WindowEntry list{.name = "test_list", .fmt_id = 40, .make = &make_list};
+    g_list_events.clear();
+
+    CHECK_FALSE(wm.wheel(ctx, 1, {120, 120}));  // nothing open
+    g_list_arrows = true;
+    REQUIRE(wm.open(ctx, list));
+    CHECK(wm.wheel(ctx, 2, {120, 120}));  // two notches up
+    CHECK(g_list_events == std::vector<std::uint16_t>{1001, 1001});
+    g_list_events.clear();
+    CHECK(wm.wheel(ctx, -1, {120, 120}));  // one down
+    CHECK(g_list_events == std::vector<std::uint16_t>{1002});
+    // The window closing itself (Step::close from the handler) is closed by the manager.
+    CHECK(wm.wheel(ctx, -3, {120, 120}));
+    CHECK(wm.empty());
+
+    g_list_arrows = false;  // a modal window without arrows ignores the wheel
+    g_list_events.clear();
+    REQUIRE(wm.open(ctx, list));
+    CHECK(wm.wheel(ctx, 1, {120, 120}));
+    CHECK(g_list_events.empty());
+    CHECK(wm.size() == 1);
+}

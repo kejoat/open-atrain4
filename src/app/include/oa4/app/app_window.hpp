@@ -23,6 +23,9 @@ struct WindowButton {
     render::Rect rect{};                    // window relative
     std::string label{};                    // game encoding; {} keeps -Wmissing-field-initializers quiet
     ButtonArrow arrow = ButtonArrow::none;  // drawn instead of the label (the fonts have no up/down arrow)
+    // An up/down arrow that scrolls a list: the mouse wheel clicks it (WindowHost::wheel). False for arrows that do
+    // something else (reordering).
+    bool scrolls = true;
 };
 
 enum class WindowAction : std::uint8_t { keep, redraw, close };
@@ -55,6 +58,9 @@ struct ModalWindow {
     std::function<WindowAction(std::int32_t id)> on_click;
     // Plain characters and backspace (event codes below 1000 other than Esc); empty = ignored.
     std::function<WindowAction(std::uint16_t code)> on_key;
+    // Mouse wheel (`notches` > 0 = up, mouse position window relative); empty = the default of WindowHost::wheel: the
+    // wheel clicks the scroll arrows of the list under the mouse.
+    std::function<WindowAction(int notches, render::Point at)> on_wheel;
     std::optional<WindowSlider> slider;
     // Any key or click closes the window (pause).
     bool any_event_closes = false;
@@ -81,6 +87,9 @@ public:
     void open(ui::Desktop& desktop, ModalWindow window);
     // Polls the input; returns false once the window is closed.
     bool update(ui::Desktop& desktop);
+    // The mouse wheel turned `notches` notches (> 0 = up) with the mouse at `at` (canvas pixels). Returns false when
+    // the window has no scroll arrows or handler (nothing happened).
+    bool wheel(ui::Desktop& desktop, int notches, render::Point at);
     // Draws frame, buttons and content again in place (after the values changed).
     void redraw(ui::Desktop& desktop);
     void close(ui::Desktop& desktop);
@@ -91,6 +100,7 @@ public:
 
 private:
     void draw(ui::Desktop& desktop);
+    void apply(ui::Desktop& desktop, WindowAction action);
     void update_slider(ui::Desktop& desktop);
 
     std::optional<ModalWindow> window_;

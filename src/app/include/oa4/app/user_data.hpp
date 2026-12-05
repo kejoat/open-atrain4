@@ -43,12 +43,15 @@ struct UserDirs {
 // Creates root, saves, logs, crash and mods. Returns false and sets `error` (folder and reason) on failure.
 bool ensure_user_dirs(const UserDirs& dirs, std::string* error);
 
-// Remake extras (ADR 0007/0008): all off = the original's behaviour.
+// What the mouse wheel does on the map screen (Optionen: MAUSRAD). Zoom is off in the Classic canvas.
+enum class WheelMode : std::uint8_t { zoom, scroll };
+
+// Remake extras (ADR 0007/0008): all off = the original's behaviour (the wheel mode only matters outside Classic).
 struct Extras {
     bool classic_canvas = false;  // the map screen in the fixed 640x480 canvas instead of the monitor's ratio
     bool smooth_scrolling = false;
     bool edge_scrolling = false;
-    bool mouse_wheel = false;
+    WheelMode wheel = WheelMode::zoom;
     bool drag_scrolling = false;
     friend bool operator==(const Extras&, const Extras&) = default;
 };

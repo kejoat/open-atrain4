@@ -71,7 +71,15 @@ used). Missing files are named in an error window and in the log; nothing is eve
 - **Optionen** in the style of the original's options window (`A4.FMT` window 93: a white bar with the caption per
   option, below it two buttons; the chosen one is drawn as a white box): the original's options first (Mitteilungen,
   Uhr 24/12 h, Tag und Nacht, Sprache DE/EN), a dividing rule, then the remake's (ADR 0008, all off by default):
-  Klassisch 640×480, Weiches Scrollen, Randscrollen, Mausrad, Ziehen (middle button). Right click or Esc closes it.
+  Klassisch 640×480, Weiches Scrollen, Randscrollen, Mausrad (ZOOM or SCROLLEN), Ziehen (middle button). Right click
+  or Esc closes it.
+- **Mouse** (game window): **wheel on the map zooms** around the pointer, up = zoom in (full size), down = zoom out
+  (the original's half size); Optionen → Mausrad → SCROLLEN makes it scroll instead (Shift + wheel: sideways). The
+  zoom is off in the Classic canvas, which keeps the original's view. **Wheel in a window** with a scrolling list
+  (Patches, Spielregeln, Mods) scrolls it like the arrows. The OS mouse cursor is hidden over the game canvas (the
+  game draws its own, as the original does) and shown again outside it (window borders, bars around the canvas), when
+  the window loses focus, and over the F1 overlay. Left click = left button, right click = Esc/cancel, middle button
+  drags the map when *Ziehen* is on.
 - **Patches and Gameplay tweaks** (System menu → *Patches* and *Spielregeln / Gameplay tweaks*, roadmap M8.2,
   decision D2): two separate pages. *Patches* lists all 41
   `fix.*` options by area (economy, land value, transport, construction, city growth, stock market, news; the areas

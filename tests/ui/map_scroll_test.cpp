@@ -193,3 +193,42 @@ TEST_CASE("map scroll: middle-button drag", "[ui][scroll]") {
         CHECK(c == Camera{.cell_x = 8, .cell_y = 10});
     }
 }
+
+TEST_CASE("map zoom: wheel steps between half and full size", "[ui][zoom]") {
+    CHECK(ui::step_map_zoom(ui::kMapZoomHalf, 1) == ui::kMapZoomFull);  // up = zoom in
+    CHECK(ui::step_map_zoom(ui::kMapZoomFull, -1) == ui::kMapZoomHalf);
+    CHECK(ui::step_map_zoom(ui::kMapZoomFull, 1) == ui::kMapZoomFull);  // clamped at both ends
+    CHECK(ui::step_map_zoom(ui::kMapZoomHalf, -4) == ui::kMapZoomHalf);
+    CHECK(ui::step_map_zoom(ui::kMapZoomHalf, 0) == ui::kMapZoomHalf);
+    CHECK(ui::step_map_zoom(7, 0) == ui::kMapZoomFull);  // unknown = full size
+
+    float rest = 0;  // touchpad fractions add up to a notch
+    CHECK(ui::take_wheel_notches(rest, 0.4F) == 0);
+    CHECK(ui::take_wheel_notches(rest, 0.4F) == 0);
+    CHECK(ui::take_wheel_notches(rest, 0.4F) == 1);
+    rest = 0;
+    CHECK(ui::take_wheel_notches(rest, -2.0F) == -2);
+}
+
+TEST_CASE("map zoom: the point under the mouse stays put", "[ui][zoom]") {
+    const render::CameraBounds half = render::camera_bounds({448, 432}, ui::kMapZoomHalf);
+    const render::CameraBounds full = render::camera_bounds({448, 432}, ui::kMapZoomFull);
+    const Camera at_full{.cell_x = 40, .cell_y = 20};
+    const Point anchor{224, 216};  // middle of the Classic view
+    // Zoom out: the view covers twice as much; horizontally the anchor's map point is unchanged. Vertically the half
+    // size view (108 rows) almost shows the whole map, so the limits (rows 0..7) win.
+    const Camera out = ui::zoom_camera(at_full, anchor, ui::kMapZoomFull, ui::kMapZoomHalf, half, true);
+    CHECK(out.pixel().x == 40 * 32 + 224 - 448);
+    CHECK(out.pixel().y >= 0);
+    CHECK(out.pixel().y <= 7 * 8);
+    const Camera back = ui::zoom_camera(out, anchor, ui::kMapZoomHalf, ui::kMapZoomFull, full, true);
+    CHECK(back.pixel().x == at_full.pixel().x);
+    // Without smooth scrolling the result is on whole cells with an even top row.
+    const Camera cells = ui::zoom_camera(at_full, {100, 77}, ui::kMapZoomFull, ui::kMapZoomHalf, half, false);
+    CHECK(cells.offset == Point{});
+    CHECK(cells.cell_y % 2 == 0);
+    // Clamped to the new limits.
+    const Camera edge =
+        ui::zoom_camera({.cell_x = 1, .cell_y = 0}, {0, 0}, ui::kMapZoomHalf, ui::kMapZoomFull, full, true);
+    CHECK(edge == Camera{.cell_x = 1, .cell_y = 0});
+}

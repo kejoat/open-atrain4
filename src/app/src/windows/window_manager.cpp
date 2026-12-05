@@ -135,6 +135,22 @@ void WindowManager::update(WindowContext& ctx) {
     }
 }
 
+bool WindowManager::wheel(WindowContext& ctx, int notches, render::Point at) {
+    for (std::size_t i = open_.size(); i-- > 0;) {
+        GameWindow* window = open_[i].window.get();
+        if (!window->modal()) {
+            continue;
+        }
+        if (window->on_wheel(ctx, notches, at) == Step::close) {
+            if (const std::size_t at_index = index_of(window); at_index < open_.size()) {
+                close_at(ctx, at_index);
+            }
+        }
+        return true;
+    }
+    return false;
+}
+
 void WindowManager::collect_tables(std::vector<const ui::HitTable*>& out) const {
     for (const Open& o : open_) {
         if (!o.window->modal()) {

@@ -36,6 +36,8 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
     {"WEICHES SCROLLEN", "SMOOTH SCROLLING"},
     {"RANDSCROLLEN", "EDGE SCROLLING"},
     {"MAUSRAD", "MOUSE WHEEL"},
+    {"ZOOM", "ZOOM"},
+    {"SCROLLEN", "SCROLL"},
     {"ZIEHEN (MITTL. TASTE)", "DRAG (MIDDLE BUTTON)"},
     {"LANGSAM", "SLOW"},
     {"SCHNELL", "FAST"},

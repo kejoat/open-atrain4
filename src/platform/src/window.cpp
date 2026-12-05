@@ -71,7 +71,8 @@ struct Window::Impl {
     bool imgui_renderer = false;
     ImGuiStyle base_style{};  // unscaled, for set_ui_scale
     float ui_scale = 1.0F;
-    bool imgui_frame = false;  // begin_ui_frame() called, ImGui::Render() pending
+    bool imgui_frame = false;    // begin_ui_frame() called, ImGui::Render() pending
+    bool cursor_hidden = false;  // set_system_cursor_visible(false): re-applied after the ImGui backend touched it
     RendererInfo info;
 
     Impl() = default;
@@ -321,6 +322,7 @@ bool Window::relative_mouse() const {
 }
 
 void Window::set_system_cursor_visible(bool visible) {
+    impl_->cursor_hidden = !visible;
     if (visible == SDL_CursorVisible()) {
         return;
     }
@@ -373,7 +375,10 @@ void Window::begin_ui_frame() {
         return;
     }
     ImGui_ImplSDLRenderer3_NewFrame();
-    ImGui_ImplSDL3_NewFrame();
+    ImGui_ImplSDL3_NewFrame();  // also shows the OS pointer again (cursor shape update)
+    if (impl_->cursor_hidden && SDL_CursorVisible() && !SDL_HideCursor()) {
+        detail::warn_sdl_error("SDL_HideCursor", "after the ImGui frame start");
+    }
     ImGui::NewFrame();
     impl_->imgui_frame = true;
 }

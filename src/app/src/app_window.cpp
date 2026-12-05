@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdlib>
 #include <utility>
 
 #include "oa4/core/log.hpp"
@@ -222,6 +223,50 @@ bool WindowHost::update(ui::Desktop& desktop) {
         draw(desktop);
     }
     return window_.has_value();
+}
+
+void WindowHost::apply(ui::Desktop& desktop, WindowAction action) {
+    if (!window_) {
+        return;
+    }
+    if (action == WindowAction::close) {
+        close(desktop);
+    } else if (action == WindowAction::redraw) {
+        draw(desktop);
+    }
+}
+
+bool WindowHost::wheel(ui::Desktop& desktop, int notches, render::Point at) {
+    if (!window_ || notches == 0 || window_->any_event_closes) {
+        return false;
+    }
+    if (window_->on_wheel) {
+        apply(desktop, window_->on_wheel(notches, {at.x - window_->rect.x, at.y - window_->rect.y}));
+        return true;
+    }
+    // A list's arrows sit at its right edge: the list under the mouse is the one whose arrow is the nearest to the
+    // right of the mouse (else the rightmost).
+    const ButtonArrow want = notches > 0 ? ButtonArrow::up : ButtonArrow::down;
+    const std::int32_t mouse_x = at.x - window_->rect.x;
+    const WindowButton* best = nullptr;
+    const auto key = [&](const WindowButton& b) {
+        const std::int32_t cx = b.rect.x + b.rect.w / 2;
+        return cx >= mouse_x ? cx - mouse_x : 100000 + (mouse_x - cx);
+    };
+    for (const WindowButton& b : window_->buttons) {
+        if (b.arrow == want && b.scrolls && (best == nullptr || key(b) < key(*best))) {
+            best = &b;
+        }
+    }
+    if (best == nullptr || !window_->on_click) {
+        return false;
+    }
+    const std::int32_t id = best->id;
+    for (int i = 0; i < std::abs(notches) && window_; ++i) {
+        OA4_LOG_DEBUG("app", "window '{}': wheel -> button {}", window_->name, id);
+        apply(desktop, window_->on_click(id));
+    }
+    return true;
 }
 
 }  // namespace oa4::app

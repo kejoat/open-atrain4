@@ -206,7 +206,7 @@ private:
                 x.edge_scrolling = left;
                 break;
             case 4:
-                x.mouse_wheel = left;
+                x.wheel = left ? WheelMode::zoom : WheelMode::scroll;
                 break;
             default:
                 x.drag_scrolling = left;
@@ -235,7 +235,7 @@ private:
             {Text::classic_canvas, e.classic_canvas, Text::on, Text::off},
             {Text::smooth_scrolling, e.smooth_scrolling, Text::on, Text::off},
             {Text::edge_scrolling, e.edge_scrolling, Text::on, Text::off},
-            {Text::mouse_wheel, e.mouse_wheel, Text::on, Text::off},
+            {Text::mouse_wheel, e.wheel == WheelMode::zoom, Text::wheel_zoom, Text::wheel_scroll},
             {Text::drag_scrolling, e.drag_scrolling, Text::on, Text::off},
         }};
         records.push_back(rec('L', {8, kRuleY, kWidth - 9, kRuleY, 0, 0}));
