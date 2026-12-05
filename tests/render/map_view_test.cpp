@@ -187,6 +187,45 @@ TEST_CASE("map view: the remake's pixel scroll moves the picture and visits one 
     CHECK(r.fb.at({31, 100}) == kOldPixel);  // the clip rectangle still holds
 }
 
+// The widescreen Filialen site preview (ui.md 13): window 78 moves with the centred bottom bar, so the map view's
+// origin and its rectangle move together. The picture must be the Classic one, shifted (it was empty: the cell
+// range was taken from the absolute rectangle).
+TEST_CASE("map view: a view moved with its origin draws the same picture, shifted", "[render][mapview]") {
+    world::MapFiles f = make_files();
+    for (std::size_t i = 0; i < 16; ++i) {
+        f.db[1 * 16 + i] = 0x21;  // every cell draws something on every level
+    }
+    set_db(f, 3, 0x20);
+    const render::Point shift{320, 60};  // a 1280 x 540 canvas: the bar origin of the widescreen layout
+    const render::Rect preview{456, 129, 128, 126};
+    const render::MapViewport classic{.cell_x = 0, .cell_y = 20, .redraw = preview};
+    const render::MapViewport moved{.cell_x = 0,
+                                    .cell_y = 20,
+                                    .origin = {32 + shift.x, 16 + shift.y},
+                                    .redraw = {preview.x + shift.x, preview.y + shift.y, preview.w, preview.h}};
+    CHECK(render::redraw_cells(moved) == render::redraw_cells(classic));
+
+    const render::MapGraphics graphics = make_graphics();
+    const world::GameTables tables = make_tables();
+    render::MapRenderer renderer(graphics, tables);
+    const world::MapData map = world::MapData::from_files(f, "synthetic");
+    render::Framebuffer8 a({1280, 540}, kOldPixel);
+    render::Framebuffer8 b({1280, 540}, kOldPixel);
+    renderer.draw(a, map, classic);
+    renderer.draw(b, map, moved);
+    std::size_t drawn = 0;
+    std::size_t different = 0;
+    for (std::int32_t y = preview.y; y < preview.y + preview.h; ++y) {
+        for (std::int32_t x = preview.x; x < preview.x + preview.w; ++x) {
+            drawn += a.at({x, y}) != kOldPixel ? 1U : 0U;
+            different += a.at({x, y}) != b.at({x + shift.x, y + shift.y}) ? 1U : 0U;
+        }
+    }
+    CHECK(drawn > 0);
+    CHECK(different == 0);
+    CHECK(b.at({preview.x + shift.x - 1, preview.y + shift.y + 50}) == kOldPixel);  // the clip moved too
+}
+
 TEST_CASE("map view: a level sprite lands at (X, Y - 16 - 16 L + offset), index 0 is transparent",
           "[render][mapview]") {
     world::MapFiles f = make_files();

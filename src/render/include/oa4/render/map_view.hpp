@@ -92,7 +92,9 @@ struct MapDrawCall {
 };
 
 // Cells the redraw of a rectangle visits (maps.md "Redraw of a screen rectangle", with view.zoom), half-open ranges.
-// Rows may start at -1 (the original reads outside the map there; the renderer skips negative rows and columns).
+// The rectangle counts from the view's origin as if that were the original's (32, 16), so a moved view (origin and
+// rectangle shifted together) visits the same cells. Rows may start at -1 (the original reads outside the map there;
+// the renderer skips negative rows and columns).
 // With a horizontal pixel scroll one more column is visited (it can reach into the clip rectangle).
 struct CellRange {
     std::int32_t x0 = 0, x1 = 0, y0 = 0, y1 = 0;
