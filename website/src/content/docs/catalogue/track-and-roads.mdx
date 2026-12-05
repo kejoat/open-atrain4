@@ -19,7 +19,7 @@ before you click already includes the land under the track and the extra cost fo
 
 <Screenshot shot="cat-road-tool" scale={2} alt="The road tool (FAHRBAHN) on the left: five road pieces with the Lay and Remove buttons." caption="The road tool has the same five pieces." />
 
-<ShotPlaceholder what="The Project menu with the tunnel, bridge, monorail, Starlight and Mag-Lev entries, and the cost estimate window of a Super Project." whatDe="Das Projekt-Menü mit Tunnel, Brücke, Einschienenbahn, Starlight und Mag-Lev, und das Fenster mit dem Kostenvoranschlag eines Super-Projekts." />
+<ShotPlaceholder what="The Project menu with the tunnel, bridge, monorail, Euro-TGV and Mag-Lev entries, and the cost estimate window of a Super Project." whatDe="Das Projekt-Menü mit Tunnel, Brücke, Einschienenbahn, Euro-TGV und Mag-Lev, und das Fenster mit dem Kostenvoranschlag eines Super-Projekts." />
 
 <p class="a4-pics-credit">Pictures of the game windows: Screenshot: A IV Network$ © Artdink 1995</p>
 
@@ -43,13 +43,13 @@ Each tool offers one flat piece and four slope pieces. A slope lifts the line on
 A line on pillars. The first level above the ground costs the same as flat track; every further level adds that price again. Use it to cross dry land where a bridge is not allowed. <Status kind="code" />
 </CatalogItem>
 <CatalogItem name="Underground track" kicker="Rail and road" facts={[["Cost per block", "3, 6 or 9 times the flat price on the three underground levels"], ["Levels", "3 below ground"]]} pros={["Keeps the surface free for buildings", "Three separate levels for lines"]} cons={["Very expensive on the deepest level", "Tunnel mouths needed at the surface"]}>
-Three underground levels can each carry rail or road, linked by slopes. The deeper the level, the dearer the block. A good choice below a dense city centre, where the land above is valuable. <Status kind="code" />
+Three underground levels can each carry rail or road, linked by slopes. The deeper the level, the dearer the block. A good choice below a dense city centre, where the land above is valuable. <Status kind="code" /> There is no window of its own: underground track is laid with the tunnel tool (see Tunnel below).
 </CatalogItem>
 <CatalogItem pics={["track-06_fahrbahn_1", "track-07_fahrbahn_2", "track-08_fahrbahn_3", "track-09_fahrbahn_4", "track-10_fahrbahn_5"]} name="Road" kicker="Road" facts={[["Cost per block", "2,500 DM + land"], ["Directions", "four axis directions, no diagonal roads"], ["Removal", "one fifth, no refund"]]} pros={["Same prices as rail", "Level crossings appear where a road meets a rail line"]} cons={["No diagonal roads", "Buses wait at a closed level crossing while a train passes"]}>
 Roads work like rail: five pieces (flat plus four slopes), with bridges and tunnels as for rail. Roads also appear on their own when a rail complex is finished, and land next to roads gets more valuable. <Status kind="manual" />
 </CatalogItem>
 <CatalogItem name="Level crossing" kicker="Rail and road" facts={[["Cost", "no extra tool; made by the track tools"], ["Effect", "closes ahead of a train, buses wait"]]} pros={["No separate fee", "The barrier opens again as soon as the last car has passed"]} cons={["A bus waits for every train", "Busy crossings slow bus lines"]}>
-Where rail and road meet, the game makes a level crossing. When a train is up to four blocks away the crossing closes; buses refuse to enter a closed crossing and wait. Plan bus lines so they cross rail lines rarely. <Status kind="code" />
+Where rail and road meet, the game makes a level crossing. When a train is up to four blocks away the crossing closes; buses refuse to enter a closed crossing and wait. Plan bus lines so they cross rail lines rarely. <Status kind="code" /> It has no window: a crossing appears by itself where a road meets a rail line.
 </CatalogItem>
 
 ## Tunnels and bridges
@@ -72,9 +72,9 @@ You start the line at a large elevated station that has been expanded twice; the
 Both are straight lines to the edge of the map with one special train each. Once begun they cannot be cancelled,
 and the work stops for good if something gets in the way. See also the two trains on the [Trains](/open-atrain4/catalogue/trains/) page.
 
-<CatalogItem pics={["projects-08_hgv_superprojekt"]} name="Starlight (Super Project)" kicker="Project menu" facts={[["Cost", "very high; grows with length and land value"], ["Builds", "one block per working day"], ["Route", "straight line, direction of your choice"]]} pros={["Fast train with a high fare", "Many positive effects on the city and the economy"]} cons={["Cannot be cancelled or removed once started", "Stops at once if anything is built in its path", "Slow payback"]}>
-A huge straight high-speed line from a start point you pick on the reduced map to the edge of the map. The game shows a cost estimate (right of way, research and development, foundations, infrastructure, miscellaneous), and ACCEPT starts the work. The line grows one block per working day at 16:00. When it reaches the edge, the game places the Starlight train. <Status kind="code" /> <Status kind="manual" />
+<CatalogItem pics={["projects-08_hgv_superprojekt"]} name="Euro-TGV (Super Project)" kicker="Project menu" facts={[["Cost", "very high; grows with length and land value"], ["Builds", "one block per working day"], ["Route", "straight line, direction of your choice"]]} pros={["Fast train with a high fare", "Many positive effects on the city and the economy"]} cons={["Cannot be cancelled or removed once started", "Stops at once if anything is built in its path", "Slow payback"]}>
+A huge straight high-speed line from a start point you pick on the reduced map to the edge of the map. The game shows a cost estimate (right of way, research and development, foundations, infrastructure, miscellaneous), and ACCEPT starts the work. The line grows one block per working day at 16:00. When it reaches the edge, the game places the Euro-TGV train. <Status kind="code" /> <Status kind="manual" /> The manual calls this project Starlight.
 </CatalogItem>
-<CatalogItem pics={["projects-09_schwebebahn_superprojekt"]} name="Mag-Lev (Super Project)" kicker="Project menu" facts={[["Cost", "much higher than Starlight"], ["Builds", "one block per working day"], ["Route", "straight line, direction of your choice"]]} pros={["The best-paid train of the game"]} cons={["Cannot be cancelled or removed once started", "The most expensive project of the game", "Slow payback"]}>
-The second Super Project works like Starlight but costs at least one and a half times as much by the same formula, and builds at 15:00. Its train earns more per stop, so it only pays back on a very busy line. <Status kind="code" />
+<CatalogItem pics={["projects-09_schwebebahn_superprojekt"]} name="Mag-Lev (Super Project)" kicker="Project menu" facts={[["Cost", "much higher than Euro-TGV"], ["Builds", "one block per working day"], ["Route", "straight line, direction of your choice"]]} pros={["The best-paid train of the game"]} cons={["Cannot be cancelled or removed once started", "The most expensive project of the game", "Slow payback"]}>
+The second Super Project works like Euro-TGV but costs at least one and a half times as much by the same formula, and builds at 15:00. Its train earns more per stop, so it only pays back on a very busy line. <Status kind="code" />
 </CatalogItem>

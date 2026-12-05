@@ -19,7 +19,7 @@ vor dem Klick anzeigt, enthält schon das Land unter dem Gleis und den Zuschlag 
 
 <Screenshot shot="cat-road-tool" scale={2} alt="Das Straßenwerkzeug (FAHRBAHN) links: fünf Straßenstücke mit den Schaltflächen Verlegen und Entfernen." caption="Das Straßenwerkzeug hat dieselben fünf Stücke." />
 
-<ShotPlaceholder what="The Project menu with the tunnel, bridge, monorail, Starlight and Mag-Lev entries, and the cost estimate window of a Super Project." whatDe="Das Projekt-Menü mit Tunnel, Brücke, Einschienenbahn, Starlight und Mag-Lev, und das Fenster mit dem Kostenvoranschlag eines Super-Projekts." />
+<ShotPlaceholder what="The Project menu with the tunnel, bridge, monorail, HGV and Schwebebahn entries, and the cost estimate window of a Super Project." whatDe="Das Projekt-Menü mit Tunnel, Brücke, Einschienenbahn, HGV und Schwebebahn, und das Fenster mit dem Kostenvoranschlag eines Super-Projekts." />
 
 <p class="a4-pics-credit">Bilder der Spielfenster: Screenshot: A IV Network$ © Artdink 1995</p>
 
@@ -43,13 +43,13 @@ Jedes Werkzeug bietet ein ebenes Stück und vier Steigungsstücke. Eine Steigung
 Eine Linie auf Pfeilern. Die erste Ebene über dem Boden kostet so viel wie ein ebenes Gleis; jede weitere Ebene kostet noch einmal so viel dazu. Nutze sie, um Land zu queren, wo keine Brücke erlaubt ist. <Status kind="code" />
 </CatalogItem>
 <CatalogItem name="Untergrundgleis" kicker="Schiene und Straße" facts={[["Kosten je Block", "das 3-, 6- oder 9-Fache des ebenen Preises auf den drei Untergrundebenen"], ["Ebenen", "3 unter dem Boden"]]} pros={["Hält die Oberfläche für Gebäude frei", "Drei getrennte Ebenen für Linien"]} cons={["Auf der tiefsten Ebene sehr teuer", "An der Oberfläche braucht es Tunnelportale"]}>
-Drei Untergrundebenen können je Schiene oder Straße tragen, durch Steigungen verbunden. Je tiefer die Ebene, desto teurer der Block. Eine gute Wahl unter einem dichten Stadtzentrum, wo das Land darüber wertvoll ist. <Status kind="code" />
+Drei Untergrundebenen können je Schiene oder Straße tragen, durch Steigungen verbunden. Je tiefer die Ebene, desto teurer der Block. Eine gute Wahl unter einem dichten Stadtzentrum, wo das Land darüber wertvoll ist. <Status kind="code" /> Es gibt kein eigenes Fenster: Untergrundgleis wird mit dem Tunnel-Werkzeug gebaut (siehe Tunnel unten).
 </CatalogItem>
 <CatalogItem pics={["track-06_fahrbahn_1", "track-07_fahrbahn_2", "track-08_fahrbahn_3", "track-09_fahrbahn_4", "track-10_fahrbahn_5"]} name="Straße" kicker="Straße" facts={[["Kosten je Block", "2.500 DM + Land"], ["Richtungen", "vier Achsrichtungen, keine Diagonalstraßen"], ["Abbau", "ein Fünftel, keine Erstattung"]]} pros={["Dieselben Preise wie die Schiene", "Bahnübergänge entstehen, wo eine Straße die Schiene trifft"]} cons={["Keine Diagonalstraßen", "Busse warten an einem geschlossenen Bahnübergang, bis der Zug durch ist"]}>
 Straßen funktionieren wie Schienen: fünf Stücke (eben plus vier Steigungen), Brücken und Tunnel wie bei der Schiene. Straßen entstehen auch von selbst, wenn ein Bahnkomplex fertig ist, und Land neben Straßen wird wertvoller. <Status kind="manual" />
 </CatalogItem>
 <CatalogItem name="Bahnübergang" kicker="Schiene und Straße" facts={[["Kosten", "kein eigenes Werkzeug; entsteht durch die Gleiswerkzeuge"], ["Wirkung", "schließt vor einem Zug, Busse warten"]]} pros={["Keine eigene Gebühr", "Die Schranke öffnet, sobald der letzte Wagen vorbei ist"]} cons={["Ein Bus wartet auf jeden Zug", "Stark befahrene Übergänge bremsen Buslinien"]}>
-Wo Schiene und Straße zusammentreffen, macht das Spiel einen Bahnübergang. Ist ein Zug bis zu vier Blöcke entfernt, schließt der Übergang; Busse fahren nicht in einen geschlossenen Übergang und warten. Plane Buslinien so, dass sie Bahnlinien selten kreuzen. <Status kind="code" />
+Wo Schiene und Straße zusammentreffen, macht das Spiel einen Bahnübergang. Ist ein Zug bis zu vier Blöcke entfernt, schließt der Übergang; Busse fahren nicht in einen geschlossenen Übergang und warten. Plane Buslinien so, dass sie Bahnlinien selten kreuzen. <Status kind="code" /> Es gibt kein Fenster dazu: ein Übergang entsteht von selbst, wo eine Straße auf eine Schiene trifft.
 </CatalogItem>
 
 ## Tunnel und Brücken
@@ -72,9 +72,9 @@ Du beginnst die Linie an einem großen Hochbahnhof, der zweimal erweitert wurde;
 Beide sind gerade Linien zum Kartenrand mit je einem Sonderzug. Einmal begonnen, lassen sie sich nicht abbrechen,
 und der Bau hält für immer an, wenn etwas im Weg steht. Siehe auch die beiden Züge auf der Seite [Züge](/open-atrain4/de/catalogue/trains/).
 
-<CatalogItem pics={["projects-08_hgv_superprojekt"]} name="Starlight (Super-Projekt)" kicker="Projekt-Menü" facts={[["Kosten", "sehr hoch; wächst mit Länge und Landwert"], ["Bauzeit", "ein Block je Werktag"], ["Strecke", "gerade Linie, Richtung nach Wahl"]]} pros={["Schneller Zug mit hohem Tarif", "Viele positive Effekte auf Stadt und Wirtschaft"]} cons={["Nach dem Start nicht abbrechbar oder abbaubar", "Hält sofort an, wenn etwas im Weg gebaut wird", "Langsame Amortisation"]}>
-Eine riesige, gerade Hochgeschwindigkeitsstrecke vom Startpunkt, den du auf der verkleinerten Karte wählst, bis zum Kartenrand. Das Spiel zeigt einen Kostenvoranschlag (Wegerecht, Forschung und Entwicklung, Fundamente, Infrastruktur, Sonstiges), und mit ACCEPT beginnt der Bau. Die Linie wächst jeden Werktag um 16:00 um einen Block. Erreicht sie den Rand, setzt das Spiel den Starlight-Zug ein. <Status kind="code" /> <Status kind="manual" />
+<CatalogItem pics={["projects-08_hgv_superprojekt"]} name="HGV (Super-Projekt)" kicker="Projekt-Menü" facts={[["Kosten", "sehr hoch; wächst mit Länge und Landwert"], ["Bauzeit", "ein Block je Werktag"], ["Strecke", "gerade Linie, Richtung nach Wahl"]]} pros={["Schneller Zug mit hohem Tarif", "Viele positive Effekte auf Stadt und Wirtschaft"]} cons={["Nach dem Start nicht abbrechbar oder abbaubar", "Hält sofort an, wenn etwas im Weg gebaut wird", "Langsame Amortisation"]}>
+Eine riesige, gerade Hochgeschwindigkeitsstrecke vom Startpunkt, den du auf der verkleinerten Karte wählst, bis zum Kartenrand. Das Spiel zeigt einen Kostenvoranschlag (Wegerecht, Forschung und Entwicklung, Fundamente, Infrastruktur, Sonstiges), und mit ACCEPT beginnt der Bau. Die Linie wächst jeden Werktag um 16:00 um einen Block. Erreicht sie den Rand, setzt das Spiel den HGV-Zug ein. <Status kind="code" /> <Status kind="manual" />
 </CatalogItem>
-<CatalogItem pics={["projects-09_schwebebahn_superprojekt"]} name="Mag-Lev (Super-Projekt)" kicker="Projekt-Menü" facts={[["Kosten", "viel höher als Starlight"], ["Bauzeit", "ein Block je Werktag"], ["Strecke", "gerade Linie, Richtung nach Wahl"]]} pros={["Der bestbezahlte Zug des Spiels"]} cons={["Nach dem Start nicht abbrechbar oder abbaubar", "Das teuerste Projekt des Spiels", "Langsame Amortisation"]}>
-Das zweite Super-Projekt arbeitet wie Starlight, kostet aber nach derselben Formel mindestens das Anderthalbfache und baut um 15:00. Sein Zug verdient mehr pro Halt, lohnt sich also nur auf einer sehr vollen Linie. <Status kind="code" />
+<CatalogItem pics={["projects-09_schwebebahn_superprojekt"]} name="Schwebebahn (Super-Projekt)" kicker="Projekt-Menü" facts={[["Kosten", "viel höher als HGV"], ["Bauzeit", "ein Block je Werktag"], ["Strecke", "gerade Linie, Richtung nach Wahl"]]} pros={["Der bestbezahlte Zug des Spiels"]} cons={["Nach dem Start nicht abbrechbar oder abbaubar", "Das teuerste Projekt des Spiels", "Langsame Amortisation"]}>
+Das zweite Super-Projekt arbeitet wie HGV, kostet aber nach derselben Formel mindestens das Anderthalbfache und baut um 15:00. Sein Zug verdient mehr pro Halt, lohnt sich also nur auf einer sehr vollen Linie. <Status kind="code" />
 </CatalogItem>
