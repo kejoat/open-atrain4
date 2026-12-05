@@ -210,6 +210,10 @@ Settings load_settings(const fs::path& file, bool& found) {
                 const auto v = static_cast<int>(std::clamp<std::int64_t>(scale->as_int(0), 0, 250));
                 s.editor_ui_scale = v == 0 ? 0 : std::max(v, 75);  // keep in step with editor_ui/ui_scale.hpp
             }
+            if (const save::Json* drive = ed->find("dosbox_drive_c");
+                drive != nullptr && drive->kind() == save::Json::Kind::string) {
+                s.editor_dosbox_drive_c = drive->as_string();
+            }
         }
         if (const save::Json* speed = j.find("speed")) {
             s.speed = static_cast<int>(std::clamp<std::int64_t>(speed->as_int(kDefaultSpeed), 0, kSpeedMax));
@@ -274,6 +278,7 @@ bool save_settings(const fs::path& file, const Settings& s, std::string* error) 
     j.set("zoom", save::Json::number(s.zoom));
     save::Json ed = save::Json::object();
     ed.set("ui_scale", save::Json::number(s.editor_ui_scale));
+    ed.set("dosbox_drive_c", save::Json::string(s.editor_dosbox_drive_c));
     j.set("editor", std::move(ed));
     save::Json e = save::Json::object();
     e.set("classic_canvas", save::Json::boolean(s.extras.classic_canvas));

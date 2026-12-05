@@ -13,8 +13,11 @@
 #include <iterator>
 #include <sstream>
 
+#include "oa4/content/edition.hpp"
 #include "oa4/core/log.hpp"
+#include "oa4/editor/scenario.hpp"
 #include "oa4/editor_ui/ui_scale.hpp"
+#include "oa4/mods/package.hpp"
 #include "oa4/save/sidecar.hpp"
 
 namespace oa4::editor_ui {
@@ -92,6 +95,7 @@ void EditorShell::replace_document(std::unique_ptr<editor::Document> doc, fs::pa
     picture_dirty_ = true;
     selection_.reset();
     markers_.clear();
+    blocking_.clear();
     marker_cells_.clear();
 }
 
@@ -114,6 +118,19 @@ bool EditorShell::new_cleared_copy() {
 bool EditorShell::open(const fs::path& folder) {
     OA4_LOG_SCOPE("EditorShell::open", "folder={}", log::path_str(folder));
     try {
+        if (editor::looks_like_package(folder)) {
+            // A map of a mod package (M9.11): read-only like an original; "Save as" copies it into the editor folder.
+            const auto maps = editor::package_maps(folder, originals());
+            if (maps.empty()) {
+                throw editor::EditorError(std::format("{} has no map (maps/<folder>/map.json)", log::path_str(folder)));
+            }
+            auto doc = editor::import_package_map(folder, maps.front().folder, res_.tables, originals());
+            replace_document(std::move(doc), {}, true);
+            OA4_LOG_INFO("editor.io", "opened '{}' from the package {} (maps/{}; {} map(s) in it)", doc_->name(),
+                         log::path_str(folder), maps.front().folder, maps.size());
+            set_status(Str::status_opened, std::format("{} (maps/{})", doc_->name(), maps.front().folder));
+            return true;
+        }
         save::IoReport report;
         auto doc = editor::Document::open(folder, res_.tables, report);
         const bool original = is_original_folder(folder);
@@ -175,6 +192,92 @@ bool EditorShell::save() {
         return false;
     }
     return save_as(folder_);
+}
+
+// --- export -----------------------------------------------------------------------------------------------------
+
+const mods::OriginalFiles& EditorShell::originals() {
+    if (!originals_) {
+        originals_ = std::make_unique<mods::OriginalFiles>(mods::OriginalFiles::from(content::EditionDb::builtin()));
+        OA4_LOG_DEBUG("editor.export", "original-file guard: {} known files", originals_->size());
+    }
+    return *originals_;
+}
+
+bool EditorShell::finish_export(editor::ExportResult r) {
+    blocking_ = std::move(r.blocking);
+    if (!blocking_.empty()) {
+        std::vector<Marker> marks;
+        for (const editor::Finding& f : blocking_) {
+            if (f.has_cell()) {
+                marks.push_back({.cell = {f.x, f.y}, .text = std::format("[{}] {}", f.rule, f.message)});
+            }
+        }
+        set_markers(std::move(marks));
+    }
+    std::string detail = r.message;
+    for (const std::string& n : r.notes) {
+        detail += " / " + n;
+    }
+    set_status(r.ok ? Str::status_exported : Str::status_export_refused, detail);
+    return r.ok;
+}
+
+bool EditorShell::export_map(const fs::path& folder, bool overwrite) {
+    if (!doc_) {
+        return false;
+    }
+    if (stroke_open_) {
+        end_stroke();
+    }
+    return finish_export(editor::export_map(*doc_, folder, {.validate = {}, .overwrite = overwrite}));
+}
+
+bool EditorShell::export_scenario_save(const fs::path& folder, bool overwrite) {
+    if (!doc_) {
+        return false;
+    }
+    if (stroke_open_) {
+        end_stroke();
+    }
+    return finish_export(editor::export_scenario_save(*doc_, folder, {.validate = {}, .overwrite = overwrite}));
+}
+
+bool EditorShell::export_package(const fs::path& out, const editor::PackageSettings& settings, bool overwrite) {
+    if (!doc_) {
+        return false;
+    }
+    if (stroke_open_) {
+        end_stroke();
+    }
+    return finish_export(
+        editor::export_package(*doc_, out, settings, originals(), {.validate = {}, .overwrite = overwrite}));
+}
+
+bool EditorShell::copy_to_dosbox(unsigned slot, bool overwrite) {
+    if (!doc_) {
+        return false;
+    }
+    if (config_.dosbox_drive_c.empty()) {
+        return finish_export({.ok = false, .message = "set the DOSBox drive C folder first"});
+    }
+    const fs::path root = config_.user_root.empty() ? fs::current_path() : config_.user_root;
+    const fs::path staging = root / "editor" / "dosbox" / editor::folder_name(doc_->name());
+    if (!export_map(staging, true)) {
+        return false;
+    }
+    return finish_export(editor::copy_to_dosbox(staging, config_.dosbox_drive_c, slot, overwrite));
+}
+
+void EditorShell::set_dosbox_drive_c(const fs::path& drive_c) {
+    if (drive_c == config_.dosbox_drive_c) {
+        return;
+    }
+    OA4_LOG_INFO("editor.ui", "DOSBox drive C: {}", log::path_str(drive_c));
+    config_.dosbox_drive_c = drive_c;
+    if (config_.on_dosbox_drive_c_changed) {
+        config_.on_dosbox_drive_c_changed(drive_c);
+    }
 }
 
 // --- edits ------------------------------------------------------------------------------------------------------
@@ -767,6 +870,20 @@ void EditorShell::ui_menu() {
         if (ImGui::MenuItem(t(Str::file_save_as), "Ctrl+Shift+S", false, has_doc)) {
             save_dialog_ = true;
         }
+        if (ImGui::BeginMenu(t(Str::menu_export), has_doc)) {
+            const std::array<Str, 4> items{Str::export_map, Str::export_save, Str::export_package, Str::export_dosbox};
+            for (std::size_t i = 0; i < items.size(); ++i) {
+                // E5: packaging is not offered for maps derived from an original map (the export refuses it too).
+                const bool enabled = items[i] != Str::export_package || !doc_->provenance().derived_from_original();
+                if (ImGui::MenuItem(t(items[i]), nullptr, false, enabled)) {
+                    export_dialog_ = static_cast<int>(i) + 1;
+                }
+                if (!enabled && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+                    ImGui::SetTooltip("%s", t(Str::export_local_only));
+                }
+            }
+            ImGui::EndMenu();
+        }
         ImGui::Separator();
         if (ImGui::MenuItem(t(Str::file_quit))) {
             quit_ = true;
@@ -963,7 +1080,20 @@ void EditorShell::ui_catalogue() {
 
 void EditorShell::ui_validation() {
     if (ImGui::Begin(title(t(Str::panel_validation), kValidationId).c_str())) {
-        if (markers_.empty()) {
+        if (!blocking_.empty()) {
+            ImGui::TextColored(ImVec4(1.0F, 0.35F, 0.3F, 1.0F), "%s %zu", t(Str::validation_blocking),
+                               blocking_.size());
+            for (std::size_t i = 0; i < blocking_.size(); ++i) {
+                const editor::Finding& f = blocking_[i];
+                const std::string where = f.has_cell() ? std::format("({}, {})  ", f.x, f.y) : std::string{};
+                const std::string row = std::format("{}[{}] {}##b{}", where, f.rule, f.message, i);
+                if (ImGui::Selectable(row.c_str()) && f.has_cell()) {
+                    selection_ = render::Point{f.x, f.y};
+                    view_.centre_on(*selection_);
+                }
+            }
+            ImGui::Separator();
+        } else if (markers_.empty()) {
             ImGui::TextDisabled("%s", t(Str::validation_pending));
             ImGui::TextDisabled("%s", t(Str::validation_none));
         }
@@ -1096,6 +1226,103 @@ void EditorShell::ui_dialogs() {
         }
         ImGui::EndPopup();
     }
+    ui_export_dialog();
+}
+
+void EditorShell::ui_export_dialog() {
+    if (export_dialog_ != 0 && doc_) {
+        const fs::path root = config_.user_root.empty() ? fs::current_path() : config_.user_root;
+        const fs::path out = root / "editor" / "export";
+        const std::string leaf = editor::folder_name(doc_->name());
+        switch (export_dialog_) {
+            case 1:
+                to_buffer(export_path_, log::path_str(out / std::format("MAP{:02}", doc_->av().scenario())));
+                break;
+            case 2:
+                to_buffer(export_path_, log::path_str(out / "SAV01"));
+                break;
+            case 3:
+                to_buffer(export_path_, log::path_str(out / "packages" / leaf));
+                {
+                    const save::Json* a = doc_->map_info().find("author");
+                    const save::Json* l = doc_->map_info().find("license");
+                    to_buffer(author_buf_, a != nullptr ? a->as_string() : std::string{});
+                    to_buffer(license_buf_, l != nullptr ? l->as_string() : std::string{});
+                }
+                break;
+            default:
+                to_buffer(dosbox_buf_, log::path_str(config_.dosbox_drive_c));
+                export_slot_ = static_cast<int>(std::clamp<unsigned>(doc_->av().scenario(), 1, 10));
+                break;
+        }
+        export_overwrite_ = false;
+        ImGui::OpenPopup("###export");
+        dialog_kind_ = export_dialog_;
+        export_dialog_ = 0;
+    }
+    const std::array<Str, 4> titles{Str::export_map, Str::export_save, Str::export_package, Str::export_dosbox};
+    const Str heading = titles[static_cast<std::size_t>(std::clamp(dialog_kind_, 1, 4) - 1)];
+    if (!ImGui::BeginPopupModal(title(t(heading), "###export").c_str(), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        return;
+    }
+    if (dialog_kind_ == 4) {
+        ImGui::SetNextItemWidth(480.0F);
+        ImGui::InputText(t(Str::export_drive_c), dosbox_buf_.data(), dosbox_buf_.size());
+        ImGui::SliderInt(t(Str::export_slot), &export_slot_, 1, 10, "MAP%02d");
+        ImGui::Text(
+            "-> %s",
+            log::path_str(editor::dosbox_slot_folder(dosbox_buf_.data(), static_cast<unsigned>(export_slot_))).c_str());
+    } else {
+        ImGui::SetNextItemWidth(480.0F);
+        ImGui::InputText(t(Str::export_target), export_path_.data(), export_path_.size());
+    }
+    if (dialog_kind_ == 3) {
+        ImGui::InputText(t(Str::export_author), author_buf_.data(), author_buf_.size());
+        ImGui::InputText(t(Str::export_license), license_buf_.data(), license_buf_.size());
+        ImGui::InputText(t(Str::export_mod_id), mod_id_buf_.data(), mod_id_buf_.size());
+        ImGui::Checkbox(t(Str::export_zip), &export_zip_);
+    }
+    if (dialog_kind_ == 1 || dialog_kind_ == 4) {
+        const editor::ScenarioOptions o = editor::scenario_options_from_json(doc_->map_info());
+        if (o.start_cash || o.start_date) {
+            ImGui::TextDisabled("%s", t(Str::export_save_hint));
+        }
+    }
+    ImGui::Checkbox(t(Str::export_overwrite), &export_overwrite_);
+    if (ImGui::Button(t(Str::ok))) {
+        ImGui::CloseCurrentPopup();
+        const fs::path target{std::string{export_path_.data()}};
+        switch (dialog_kind_) {
+            case 1:
+                export_map(target, export_overwrite_);
+                break;
+            case 2:
+                export_scenario_save(target, export_overwrite_);
+                break;
+            case 3: {
+                editor::PackageSettings s;
+                s.author = author_buf_.data();
+                s.license = license_buf_.data();
+                s.mod_id = mod_id_buf_.data();
+                s.zip = export_zip_;
+                fs::path out = target;
+                if (s.zip && out.extension() != ".zip") {
+                    out += ".zip";
+                }
+                export_package(out, s, export_overwrite_);
+                break;
+            }
+            default:
+                set_dosbox_drive_c(fs::path{std::string{dosbox_buf_.data()}});
+                copy_to_dosbox(static_cast<unsigned>(export_slot_), export_overwrite_);
+                break;
+        }
+    }
+    ImGui::SameLine();
+    if (ImGui::Button(t(Str::cancel))) {
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndPopup();
 }
 
 void EditorShell::ui_shortcuts() {

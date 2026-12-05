@@ -909,18 +909,34 @@ int run_editor_mode(const Options& o, const oa4::app::UserDirs& dirs, oa4::platf
         .ui_scale = o.ui_scale.value_or(stored.editor_ui_scale),
         // Stored right away (re-read first so nothing else in the file is overwritten); --ui-scale and a headless
         // run without --user-dir never write.
-        .on_ui_scale_changed = [&o, use_user_dir, config_file](int setting) {
-            if (!use_user_dir || o.ui_scale) {
-                return;
-            }
-            bool found = false;
-            oa4::app::Settings s = oa4::app::load_settings(config_file, found);
-            s.editor_ui_scale = setting;
-            std::string error;
-            if (!oa4::app::save_settings(config_file, s, &error)) {
-                OA4_LOG_WARN("app", "UI scale not stored: {}", error);
-            }
-        }};
+        .on_ui_scale_changed =
+            [&o, use_user_dir, config_file](int setting) {
+                if (!use_user_dir || o.ui_scale) {
+                    return;
+                }
+                bool found = false;
+                oa4::app::Settings s = oa4::app::load_settings(config_file, found);
+                s.editor_ui_scale = setting;
+                std::string error;
+                if (!oa4::app::save_settings(config_file, s, &error)) {
+                    OA4_LOG_WARN("app", "UI scale not stored: {}", error);
+                }
+            },
+        .dosbox_drive_c =
+            fs::path(std::u8string(stored.editor_dosbox_drive_c.begin(), stored.editor_dosbox_drive_c.end())),
+        .on_dosbox_drive_c_changed =
+            [use_user_dir, config_file](const fs::path& drive_c) {
+                if (!use_user_dir) {
+                    return;
+                }
+                bool found = false;
+                oa4::app::Settings s = oa4::app::load_settings(config_file, found);
+                s.editor_dosbox_drive_c = oa4::log::path_str(drive_c);
+                std::string error;
+                if (!oa4::app::save_settings(config_file, s, &error)) {
+                    OA4_LOG_WARN("app", "DOSBox drive C not stored: {}", error);
+                }
+            }};
     return oa4::editor_ui::run_editor(window, res, config,
                                       {.open = o.editor_folder,
                                        .save_as = o.save_as,

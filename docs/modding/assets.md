@@ -90,6 +90,15 @@ size) and a `map.json`:
 - `description`: optional.
 - `scenario`: 1 to 10 (default 1); the new game uses that original map's start rules (the outside shareholder and the
   number of A-IV shares).
+- `remake_only` (optional, written by the map editor): `{"start_cash": 5000000, "start_date": {"year": 3, "month": 1,
+  "day": 1}, "dosbox_ignores": true}`: start cash (units of 10 DM, 0 to 2,000,000,000) and start date (year 1 to 999)
+  that only the remake uses; DOSBox always starts with 12,500,000 and 1 April year 1.
+
+The map editor writes such a package for you: *Datei > Exportieren > Mod-Paket* or
+`openA4-cli map export <map folder> --as package --author <name> --license <id> [--zip]`. Maps made from an original
+map (opened from a `MAPnn` folder of the game, or a cleared copy of one) cannot be packaged; start from *Neue leere
+Karte*. Files that contain only zero bytes (for example `MA.DAT` of a map without office towers) are not treated as
+original files.
 
 The folder must not be called `MAP01` … `MAP99` (those names belong to the original maps), and no file may be a copy of
 an original map file. Mod maps appear in the list after the original maps. Maps change the game, so a game started on
