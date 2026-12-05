@@ -87,6 +87,8 @@ inline constexpr std::uint16_t stocks = 0x8D;
 inline constexpr std::uint16_t bank = 0x8E;
 inline constexpr std::uint16_t satellite = 0x94;  // Ctrl-S
 inline constexpr std::uint16_t map_view = 0xA0;
+inline constexpr std::uint16_t bug_fixes = 0x1F0;  // the Extras pages, for screenshots (--press)
+inline constexpr std::uint16_t gameplay_tweaks = 0x1F1;
 }  // namespace code
 
 class GameApp {
@@ -190,6 +192,7 @@ private:
     [[nodiscard]] ModalWindow rules_window();
     [[nodiscard]] std::vector<WindowButton> rules_buttons() const;
     bool rules_click(std::int32_t id);
+    void rules_remember();
     void rules_scroll(int rows);
     void open_pause(render::Point at);
     // Replaces caption and buttons of the open window with a freshly built one (labels follow the settings).

@@ -25,7 +25,7 @@ ADR 0008 (options off by default) and 0009 (clean room).
 fresh install and in every game unless chosen at a new game; off is the original's behaviour bit for bit. The Extras
 menu pages *Bug fixes* (every `fix.*` option on its own switch, with *Fix all* / *None*) and *Gameplay tweaks* (the
 `tweak.*` options; M8.2, [`../building.md`](../building.md) "Playing the game") choose them at a new game and show
-them read-only in a running game (owner decision D2). Mods get a separate entry later.
+them read-only in a running game (owner decision D2). Mods get a separate entry later. The choice is remembered in the settings file `openA4.json` (`"rules"`, by id) as the default of the next new game.
 
 - **Saves:** `OPENA4.JSON` stores the options by id under `"options"`: every switch that is on as `"<id>": true`, the
   number of a tweak that is on as `"<id>": <number>` (e.g. `"tweak.cash_floor.amount": 10000000`). `"vanilla"` is

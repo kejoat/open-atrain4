@@ -13,6 +13,7 @@
 #include <string>
 
 #include "oa4/app/texts.hpp"
+#include "oa4/sim/rules.hpp"
 
 namespace oa4::app {
 
@@ -61,6 +62,7 @@ struct Settings {
     bool fullscreen = false;
     int zoom = 0;  // whole-number zoom of the map screen canvas; 0 = automatic (render::auto_zoom)
     Extras extras{};
+    sim::RuleOptions rules{};  // bug fixes and tweaks chosen for the next new game (all off = original rules)
     friend bool operator==(const Settings&, const Settings&) = default;
 };
 
