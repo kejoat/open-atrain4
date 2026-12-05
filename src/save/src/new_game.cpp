@@ -1,6 +1,5 @@
 #include "oa4/save/new_game.hpp"
 
-#include <array>
 #include <cctype>
 #include <format>
 
@@ -10,12 +9,12 @@
 
 namespace oa4::save {
 
-namespace {
-constexpr std::array<std::uint16_t, 10> kShareCounts{6000, 5500, 5000, 4500, 4000, 3000, 2500, 2500, 1000, 500};
-}
-
 std::uint16_t scenario_share_count(unsigned scenario) {
-    return kShareCounts.at(scenario - 1);
+    const std::uint16_t n = sim::economy::scenario_share_count(scenario);
+    if (n == 0) {
+        throw formats::FormatError(std::format("scenario {} outside 1..10", scenario));
+    }
+    return n;
 }
 
 std::uint16_t scenario_outside_holder(unsigned scenario) {
@@ -47,7 +46,7 @@ unsigned scenario_from_folder_name(const std::string& name) {
 
 NewGameResult start_new_game(SaveSet& set, unsigned scenario, sim::World& world, const LoadHooks& hooks) {
     OA4_LOG_SCOPE("start_new_game", "scenario={}", scenario);
-    if (scenario < 1 || scenario > kShareCounts.size()) {
+    if (scenario < 1 || scenario > 10) {
         throw formats::FormatError(std::format("new game: scenario {} outside 1..10", scenario));
     }
     set.reset_events();  // saves.md 10/11: for a map nothing overwrites the reset tables
@@ -57,19 +56,19 @@ NewGameResult start_new_game(SaveSet& set, unsigned scenario, sim::World& world,
     set.read_network(av.state);
     apply_load_rules(av, hooks, true, world);
 
+    // events_reset (phase 1, A-IV price 500) runs before the files are read, so the map's AV values stand (economy.md
+    // 12 step 1); the scenario's A-IV holding is set after the daily run (step 7).
     sim::GameState& s = av.state;
     av.set_word(av::scenario, static_cast<std::uint16_t>(scenario));
     av.set_word(av::outside_holder, scenario_outside_holder(scenario));
-    s.shares_held[0] = scenario_share_count(scenario);
-    s.economy_phase = 1;  // events_reset
-    s.share_price[0] = 500;
     av.set_word(av::counter_15fc, 0);
     // The majority-holding flags and the year-overflow bit start cleared (economy.md 12, saves.md 11).
     av.set_word(av::flags_a, 0);
     av.set_word(av::flags_b, 0);
 
-    sim::economy::start_new_game(s, world, result.events,
-                                 {.stammkapital = s.stammkapital, .profit = s.profit, .loans = s.loans});
+    sim::economy::start_new_game(
+        s, world, result.events,
+        {.stammkapital = s.stammkapital, .profit = s.profit, .loans = s.loans, .scenario = scenario});
     s.day_type = sim::clock::calendar_day_type(s);
 
     set.set_save(true);

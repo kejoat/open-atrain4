@@ -36,6 +36,7 @@
 #include "oa4/sim/city/growth.hpp"
 #include "oa4/sim/city/market.hpp"
 #include "oa4/sim/city/news.hpp"
+#include "oa4/sim/clock.hpp"
 #include "oa4/sim/commands/execute.hpp"
 #include "oa4/sim/economy.hpp"
 #include "oa4/sim/simulation.hpp"
@@ -113,9 +114,12 @@ void load_base_prices(oa4::sim::city::BasePriceSource& bases, const std::filesys
     }
 }
 
-// The city/market state of the map's AV.DAT (saves.md 4.2) as a new game starts it (saves.md 11).
+// The city/market state of the map's AV.DAT (saves.md 4.2) as a new game reads it (economy.md 12 step 1): the
+// events reset first, then the AV values, which overwrite its phase and A-IV price; the clock as the loader leaves it
+// (the next full hour, saves.md 4.4) with the stored weekday.
 void load_city_av(oa4::sim::city::City& city, oa4::sim::GameState& s, const std::vector<std::uint8_t>& av,
                   unsigned scenario) {
+    oa4::sim::city::news_reset(city, s);
     oa4::sim::city::CityState& c = city.state;
     c.scenario = static_cast<std::uint16_t>(scenario);
     c.scan_index = av16(av, 0x0060);
@@ -142,10 +146,21 @@ void load_city_av(oa4::sim::city::City& city, oa4::sim::GameState& s, const std:
         s.shares_held[i] = av16(av, 0x1250 + 2 * i);
     }
     s.milestone2_level = av16(av, 0x0038);
-    // New game from a map (saves.md 11): events reset (phase 1, A-IV price 500), scenario values.
-    oa4::sim::city::news_reset(city, s);
-    c.market.outside_holder = oa4::save::scenario_outside_holder(scenario);
-    s.shares_held[0] = oa4::save::scenario_share_count(scenario);
+    s.economy_phase = static_cast<std::uint8_t>(av16(av, 0x0012));
+    c.market.outside_holder = av16(av, 0x0016);
+    c.stats.word_16a0 = av16(av, 0x0E82);  // DS:0x16A0, AV 0x0E7E + 4
+    s.year = av16(av, 0x0006);
+    s.month = av16(av, 0x0008);
+    s.day = av16(av, 0x000A);
+    s.hour = static_cast<std::uint16_t>(av16(av, 0x000C) + 1U);
+    s.sub_tick = 0;
+    s.weekday = static_cast<std::uint16_t>(av16(av, 0x0010) % 7U);
+    if (s.hour >= 24) {
+        // The loader's clock step rolls the day; only the weekday survives the new game's date reset.
+        s.hour = 0;
+        s.weekday = static_cast<std::uint16_t>((s.weekday + 1U) % 7U);
+    }
+    s.day_type = oa4::sim::clock::calendar_day_type(s);
 }
 
 // Player commands of --commands and the journal of --journal.
@@ -304,11 +319,13 @@ int run_map(std::int64_t days, std::int64_t years, const std::filesystem::path& 
     tr::sync_economy(net, state);
     oa4::sim::Rng setup_rng;
     cty.rng = &setup_rng;
-    world.new_game(state);  // stock prices once before the asset valuation (economy.md 12)
+    world.bind_state(state);
     oa4::sim::Events start_events;
-    oa4::sim::economy::start_new_game(
-        state, world, start_events,
-        {.stammkapital = av32(f.av, 0x183C), .profit = av32(f.av, 0x1840), .loans = av32(f.av, 0x182C)});
+    oa4::sim::economy::start_new_game(state, world, start_events,
+                                      {.stammkapital = av32(f.av, 0x183C),
+                                       .profit = av32(f.av, 0x1840),
+                                       .loans = av32(f.av, 0x182C),
+                                       .scenario = scenario});
     unsigned active = 0;
     for (const tr::Vehicle& v : net.vehicles) {
         active += v.on_map() && v.model != 0 ? 1U : 0U;

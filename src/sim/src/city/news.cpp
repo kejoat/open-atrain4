@@ -213,6 +213,27 @@ void add_price(GameState& s, unsigned company, int delta) {
     s.share_price[company] = static_cast<std::uint16_t>(s.share_price[company] + delta);
 }
 
+// Sector booms 0x85..0x95 (6.3): the companies whose price `+0` rises by 200, terminated by 0xFF.
+constexpr std::array<std::array<std::uint8_t, 7>, 17> kBooms{{
+    {1, 12, 22, 29, 32, 0xFF},      // 0x85
+    {4, 18, 19, 26, 33, 0xFF},      // 0x86
+    {8, 10, 28, 35, 0xFF},          // 0x87
+    {24, 29, 0xFF},                 // 0x88
+    {8, 10, 13, 24, 28, 35, 0xFF},  // 0x89
+    {8, 27, 32, 35, 0xFF},          // 0x8A
+    {12, 32, 0xFF},                 // 0x8B
+    {30, 34, 0xFF},                 // 0x8C
+    {3, 31, 34, 0xFF},              // 0x8D
+    {11, 14, 17, 21, 24, 0xFF},     // 0x8E
+    {7, 9, 27, 0xFF},               // 0x8F
+    {5, 23, 0xFF},                  // 0x90
+    {8, 14, 16, 20, 22, 35, 0xFF},  // 0x91
+    {14, 35, 0xFF},                 // 0x92
+    {15, 16, 20, 0xFF},             // 0x93
+    {2, 3, 21, 31, 0xFF},           // 0x94
+    {6, 15, 16, 20, 30, 0xFF},      // 0x95
+}};
+
 void effect(City& c, GameState& s, unsigned n) {
     News& nw = c.state.news;
     if (const std::uint32_t f = flag_of(n); f != 0) {
@@ -251,12 +272,17 @@ void effect(City& c, GameState& s, unsigned n) {
                 add_price(s, i, 100);
             }
             break;
-        case 0x40:
-            // 82 words at DS:0x0F02 +10 % (w + w / 10 in 16 bits; the exact form is not specified).
-            for (std::int16_t& w : c.state.building_prices) {
-                w = static_cast<std::int16_t>(w + w / 10);
+        case 0x40: {
+            // The 82 words DS:0x0F02..0x0FA5 each += word / 10 (signed 16-bit): 81 construction prices, and the 82nd
+            // word is the scenario number DS:0x0FA4 (quirk: 1..9 stay, 10 becomes 11).
+            const auto raise = [](std::int16_t w) { return static_cast<std::int16_t>(w + w / 10); };
+            for (std::size_t i = 0; i + 1 < c.state.building_prices.size(); ++i) {
+                c.state.building_prices[i] = raise(c.state.building_prices[i]);
             }
+            c.state.scenario = static_cast<std::uint16_t>(raise(static_cast<std::int16_t>(c.state.scenario)));
+            c.state.building_prices.back() = static_cast<std::int16_t>(c.state.scenario);
             break;
+        }
         case 0x49:
             s.share_price[23] = 30;
             s.share_price[27] = 60;
@@ -264,8 +290,12 @@ void effect(City& c, GameState& s, unsigned n) {
             break;
         default:
             if (n >= 0x85 && n <= 0x95) {
-                // TODO(spec): sector booms +200 on 2..6 fixed companies each; the companies are not specified.
-                OA4_LOG_DEBUG("city", "news {:#04x}: sector boom companies not specified; prices unchanged", n);
+                for (const std::uint8_t i : kBooms[n - 0x85]) {
+                    if (i == 0xFF) {
+                        break;
+                    }
+                    add_price(s, i, 200);
+                }
             }
             break;
     }
@@ -282,10 +312,15 @@ void effect_end(City& c, GameState& s, unsigned n) {
     }
 }
 
-// 4d31:045e while an effect runs: events 7 and 10 clear today's train income entry.
+// 4d31:045e while an effect runs: events 7 and 10 divide the day-history train income entry of age 0 by 5 thirty
+// times (signed 32-bit), which leaves 0. At Monday 0:00 that entry is the finished Sunday (the day roll comes later in
+// the tick), so only the day graph changes: no cash, month or year figure.
 void effect_running(GameState& s, unsigned n) {
     if (n == 7 || n == 10) {
-        s.income[static_cast<std::size_t>(Category::trains)][0][0] = 0;
+        std::int32_t& v = s.income[static_cast<std::size_t>(Category::trains)][0][0];
+        for (int k = 0; k < 30; ++k) {
+            v /= 5;
+        }
     }
 }
 
@@ -472,7 +507,6 @@ std::uint8_t news_mask(const GameState& state) noexcept {
 }
 
 bool news_pick(City& city, GameState& state, unsigned group, int percent) {
-    static constexpr std::array<int, 3> kMax{1, 6, 3};
     static constexpr std::array<std::uint8_t, 3> kCooldown{13, 26, 52};
     if (group < 1 || group > 3) {
         OA4_LOG_ERROR("city", "news_pick: group {} outside 1..3", group);
@@ -480,8 +514,13 @@ bool news_pick(City& city, GameState& state, unsigned group, int percent) {
     }
     News& nw = city.state.news;
     std::int8_t& counter = nw.group[group - 1];
-    if (counter >= kMax[group - 1]) {
-        return false;  // no draw
+    // Blocked without a draw: G1 while its counter is not 0 (also -1 after a reset, quirk: then until the next
+    // reset), G2 above 5, G3 above 2. A blocked G1 reports "done", G2/G3 "failed" (the chain goes on).
+    if (group == 1 && counter != 0) {
+        return true;
+    }
+    if ((group == 2 && counter > 5) || (group == 3 && counter > 2)) {
+        return false;
     }
     if (rr(city, state, 0, 100) > percent) {
         return false;
@@ -506,7 +545,9 @@ bool news_pick(City& city, GameState& state, unsigned group, int percent) {
         return false;
     }
     counter = static_cast<std::int8_t>(counter + 1);
-    list.push_back(0);  // terminator: one candidate picks list[1] = record 0 (quirk b)
+    // Candidates sit in ascending pool order from list[0], then a 0 terminator: k = rr(1, c) never picks the first
+    // candidate, and one candidate picks the terminator, pool record 0 (quirk b).
+    list.push_back(0);
     const int k = c < 2 ? 1 : rr(city, state, 1, c);
     const unsigned idx = list[static_cast<std::size_t>(std::clamp(k, 0, c))];
     nw.pool(idx, 2) = static_cast<std::uint8_t>(nw.pool(idx, 2) | kCooldown[group - 1]);

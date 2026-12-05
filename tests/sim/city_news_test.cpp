@@ -162,7 +162,7 @@ TEST_CASE("random news pick: candidates, terminator quirk, sign-extended mask", 
     CHECK(f.c.state.news.flag[0x2545 - 0x253D] == 1);
     CHECK((f.c.state.news.pool(5, 2) & 0x3F) == 13);
     CHECK(f.c.state.news.group[0] == 1);
-    CHECK_FALSE(news_pick(f.c, f.state, 1, 100));  // group 1 at its maximum: no draw
+    CHECK(news_pick(f.c, f.state, 1, 100));  // group 1 blocked (counter != 0): no draw, reports "done"
     CHECK(f.trace.size() == 2);
 
     // Exactly one candidate: list[1] is the terminator 0, so pool record 0 (event 1) fires (quirk b).

@@ -1,6 +1,7 @@
 #include "oa4/sim/economy.hpp"
 
 #include <algorithm>
+#include <array>
 
 #include "oa4/core/log.hpp"
 #include "oa4/sim/arith.hpp"
@@ -434,8 +435,14 @@ Outcome check_game_end(GameState& s, Events& events) {
     return Outcome::running;
 }
 
+std::uint16_t scenario_share_count(unsigned scenario) noexcept {
+    constexpr std::array<std::uint16_t, 10> kShares{6000, 5500, 5000, 4500, 4000, 3000, 2500, 2500, 1000, 500};
+    return scenario >= 1 && scenario <= kShares.size() ? kShares[scenario - 1] : 0;
+}
+
 void start_new_game(GameState& s, World& world, Events& events, const NewGameMapValues& map) {
-    OA4_LOG_SCOPE("start_new_game", "stammkapital={} profit={} loans={}", map.stammkapital, map.profit, map.loans);
+    OA4_LOG_SCOPE("start_new_game", "stammkapital={} profit={} loans={} scenario={} weekday={}", map.stammkapital,
+                  map.profit, map.loans, map.scenario, s.weekday);
     s.cash = 12'500'000;
     s.stammkapital = map.stammkapital / 4;
     s.profit = map.profit / 4;
@@ -444,20 +451,31 @@ void start_new_game(GameState& s, World& world, Events& events, const NewGameMap
         l.amount /= 4;
     }
     s.sales_gain = 0;
+    // Step 4 draws with the clock the loader left (the map's time, moved to the next full hour).
+    world.on_new_game_list(s);
     s.year = 1;
     s.month = 4;
     s.day = 1;
     s.hour = 0;
     s.sub_tick = 0;
-    s.weekday = 1;
-    s.season = 0;
-    s.milestone_level = 0;
-    s.year_overflow = false;
+    s.season = 0;  // the weekday is not reset: it stays the map's value (12 step 5)
+    world.on_new_game_prices(s);
+    assets_monthly_valuation(s, world);
     s.new_game_setup = true;
     daily(s, world, events);
     s.new_game_setup = false;
-    // The tax due of a new game in April comes from the freshly computed balance sheet.
-    s.tax_due = wrap_sub(s.liabilities[fiscal_column(s.month)], s.loans);
+    s.milestone_level = 0;
+    s.year_overflow = false;
+    s.takeover = false;
+    // After the valuation and the daily run, which still used the held shares of the map (step 7).
+    if (const std::uint16_t held = scenario_share_count(map.scenario); held != 0) {
+        s.shares_held[0] = held;
+    }
+    world.on_new_game_shares(s);
+    // Step 10: the April block of the daily run fixed the due amount from the stored column; recompute it.
+    s.tax_due = s.month >= 4 && s.month <= 5 ? wrap_sub(s.liabilities[fiscal_column(s.month)], s.loans) : 0;
+    OA4_LOG_DEBUG("sim", "new game: cash {} tax due {} weekday {} held A-IV {}", s.cash, s.tax_due, s.weekday,
+                  s.shares_held[0]);
 }
 
 }  // namespace oa4::sim::economy

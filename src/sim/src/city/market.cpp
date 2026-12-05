@@ -6,6 +6,7 @@
 #include "oa4/core/log.hpp"
 #include "oa4/sim/arith.hpp"
 #include "oa4/sim/city/news.hpp"
+#include "oa4/sim/city/subsidiaries.hpp"
 
 namespace oa4::sim::city {
 namespace {
@@ -292,6 +293,21 @@ void stock_broker_event(City& city, GameState& state) {
     OA4_LOG_DEBUG("city", "broker message {:#04x} (trend {})", text, city.state.market.trend);
 }
 
+std::uint16_t scenario_outside_holder(unsigned scenario) noexcept {
+    switch (scenario) {
+        case 1:
+            return 0;
+        case 2:
+            return 2000;
+        case 3:
+            return 3000;
+        case 4:
+            return 2000;
+        default:
+            return 4000;
+    }
+}
+
 void stock_on_load(City& city) {
     unsigned divisor = 5;
     switch (city.state.scenario) {
@@ -311,6 +327,55 @@ void stock_on_load(City& city) {
     for (std::uint16_t& v : city.state.market.volume) {
         v = static_cast<std::uint16_t>(v / divisor);
     }
+}
+
+unsigned subsidiary_market_list(City& city, GameState& state) {
+    OA4_LOG_SCOPE("subsidiary_market_list", "date={}-{}-{} {}:{}", state.year, state.month, state.day, state.hour,
+                  state.sub_tick);
+    constexpr int kListMax = 63;
+    const Subsidiaries& subs = city.state.subs;
+    std::array<int, kCategories> listed{};
+    const int ox = rr(city, state, 0, 127);
+    const int oy = rr(city, state, 0, 127);
+    unsigned entries = 0;
+    for (int a = 0; a < 16; ++a) {
+        for (int b = 0; b < 16; ++b) {
+            for (int k = 0; k < 8; ++k) {
+                const int x = (ox + a + 16 * k) % 128;
+                for (int m = 0; m < 8; ++m) {
+                    const int y = (oy + b + 16 * m) % 128;
+                    if (rr(city, state, 0, 60) <= 1) {
+                        continue;
+                    }
+                    int c = -1;
+                    const std::int32_t t = turnover(city, state, x, y, c);
+                    if (c < 0 || c >= static_cast<int>(kCategories) || t < 0 ||
+                        listed[static_cast<std::size_t>(c)] >= kListMax) {
+                        continue;
+                    }
+                    const unsigned first = subs.first(static_cast<unsigned>(c));
+                    bool owned = false;
+                    for (unsigned i = first; i < first + subs.count[static_cast<std::size_t>(c)]; ++i) {
+                        if (subs.x[i] == x && subs.y[i] == y) {
+                            owned = true;
+                            break;
+                        }
+                    }
+                    if (owned) {
+                        continue;
+                    }
+                    (void)rr(city, state, 45, 145);  // offer factor of the entry
+                    ++listed[static_cast<std::size_t>(c)];
+                    ++entries;
+                }
+            }
+        }
+    }
+    for (int i = 0; i < 21 * 64 + 512; ++i) {
+        (void)rr(city, state, 0, 20);  // the list's two tables of random bytes
+    }
+    OA4_LOG_DEBUG("city", "subsidiary market list: origin ({}, {}), {} entries", ox, oy, entries);
+    return entries;
 }
 
 void shares_value_update(GameState& state) {

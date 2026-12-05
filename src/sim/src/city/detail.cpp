@@ -19,10 +19,6 @@ using transport::MapLayers;
 constexpr std::uint32_t kFlagFirst = 0x253D;
 constexpr std::uint32_t kFlagLast = 0x2559;
 
-std::uint16_t cell_type_at(const MapLayers& map, std::size_t i) {
-    return static_cast<std::uint16_t>(map.mb[i] + (((map.mr[i] >> 12U) & 3U) << 8U));
-}
-
 }  // namespace
 
 std::int16_t rr(City& city, const GameState& state, int lo, int hi) {
@@ -47,28 +43,6 @@ std::optional<std::size_t> lin(int x, int y) noexcept {
     return static_cast<std::size_t>(i);
 }
 
-std::uint8_t sprite_at(const MapLayers& map, int x, int y, int level) {
-    const auto i = lin(x, y);
-    if (!i || level < 0 || level >= kDbLevels) {
-        return kNoSprite;
-    }
-    return map.db[static_cast<std::size_t>(cell_type_at(map, *i)) * kDbLevels + static_cast<std::size_t>(level)];
-}
-
-std::uint8_t track_at(const MapLayers& map, int x, int y, int level) {
-    const auto i = lin(x, y);
-    if (!i || level < 0 || level >= kDrLevels) {
-        return kNoSprite;
-    }
-    const std::size_t entry = map.mr[*i] & 0x3FFU;
-    return map.dr[entry * kDrLevels + static_cast<std::size_t>(level)];
-}
-
-int landclass_at(const MapLayers& map, int x, int y) {
-    const auto i = lin(x, y);
-    return i ? static_cast<int>((map.mr[*i] >> 10U) & 3U) : 0;
-}
-
 std::array<int, 4> corners(const MapLayers& map, int x, int y) {
     const auto h = [&](int cx, int cy) {
         return map.height_raw(std::clamp(cx, 0, kMapSize - 1), std::clamp(cy, 0, kMapSize - 1)) & 0x3F;
@@ -85,24 +59,6 @@ int ground_level(const MapLayers& map, int x, int y) {
 bool flat(const MapLayers& map, int x, int y) {
     const auto c = corners(map, x, y);
     return c[0] == c[1] && c[1] == c[2] && c[2] == c[3];
-}
-
-bool set_sprite(MapLayers& map, int x, int y, int level, std::uint8_t sprite) {
-    const auto i = lin(x, y);
-    if (!i || level < 0 || level >= kDbLevels) {
-        OA4_LOG_WARN("city", "set_sprite: cell ({}, {}) level {} is outside the map buffer; not changed", x, y, level);
-        return false;
-    }
-    return map.set_cell_sprite(static_cast<int>(*i % kMapSize), static_cast<int>(*i / kMapSize), level, sprite);
-}
-
-bool set_track(MapLayers& map, int x, int y, int level, std::uint8_t sprite) {
-    const auto i = lin(x, y);
-    if (!i) {
-        OA4_LOG_WARN("city", "set_track: cell ({}, {}) is outside the map buffer; not changed", x, y);
-        return false;
-    }
-    return map.set_track_sprite(static_cast<int>(*i % kMapSize), static_cast<int>(*i / kMapSize), level, sprite);
 }
 
 int material_cell(City& city, int x, int y, int level, int amount, bool take, std::uint8_t target, bool dry) {
@@ -183,3 +139,90 @@ void set_flag(City& city, GameState& state, std::uint32_t ds, bool on) {
 }
 
 }  // namespace oa4::sim::city::detail
+
+namespace oa4::sim::city {
+
+using transport::kCellTypes;
+using transport::kDbLevels;
+using transport::kDrLevels;
+using transport::kMapSize;
+using transport::kNoSprite;
+using transport::MapLayers;
+
+std::uint8_t frame_byte(const MapLayers& map, std::uint32_t offset) {
+    if (offset < 0x4000U) {
+        return map.mb[offset];
+    }
+    if (offset < 0xC000U) {
+        const std::uint16_t w = map.mr[(offset - 0x4000U) / 2U];
+        return static_cast<std::uint8_t>((offset & 1U) != 0 ? w >> 8U : w & 0xFFU);
+    }
+    if (offset < 0x10000U) {
+        return map.mh[offset - 0xC000U];
+    }
+    return kBeyondFrame;
+}
+
+std::uint8_t mb_read(const MapLayers& map, int x, int y) {
+    return frame_byte(map, static_cast<std::uint32_t>(y * kMapSize + x) & 0xFFFFU);
+}
+
+std::uint16_t mr_read(const MapLayers& map, int x, int y) {
+    const std::uint32_t o = (2U * static_cast<std::uint32_t>(y * kMapSize + x)) & 0xFFFFU;
+    return static_cast<std::uint16_t>(frame_byte(map, 0x4000U + o) | (frame_byte(map, 0x4000U + o + 1U) << 8U));
+}
+
+unsigned type_read(const MapLayers& map, int x, int y) {
+    return mb_read(map, x, y) | (((mr_read(map, x, y) >> 12U) & 3U) << 8U);
+}
+
+std::uint8_t db_read(const MapLayers& map, std::size_t i) {
+    constexpr std::size_t kDb = kCellTypes * static_cast<std::size_t>(kDbLevels);
+    constexpr std::size_t kDc = 2 * (kCellTypes + transport::kTrackEntries);
+    if (i < kDb) {
+        return map.db[i];
+    }
+    if (i < kDb + kDc) {
+        const std::uint16_t w = map.dc[(i - kDb) / 2];
+        return static_cast<std::uint8_t>(((i - kDb) & 1U) != 0 ? w >> 8U : w & 0xFFU);
+    }
+    return i - kDb - kDc < map.dr.size() ? map.dr[i - kDb - kDc] : kNoSprite;
+}
+
+std::uint8_t sprite_at(const MapLayers& map, int x, int y, int level) {
+    if (level < 0 || level >= kDbLevels) {
+        return kNoSprite;
+    }
+    return db_read(map, static_cast<std::size_t>(type_read(map, x, y)) * kDbLevels + static_cast<std::size_t>(level));
+}
+
+std::uint8_t track_at(const MapLayers& map, int x, int y, int level) {
+    if (level < 0 || level >= kDrLevels) {
+        return kNoSprite;
+    }
+    const std::size_t entry = mr_read(map, x, y) & 0x3FFU;
+    return map.dr[entry * kDrLevels + static_cast<std::size_t>(level)];
+}
+
+int landclass_at(const MapLayers& map, int x, int y) {
+    return static_cast<int>((mr_read(map, x, y) >> 10U) & 3U);
+}
+
+bool set_sprite(MapLayers& map, int x, int y, int level, std::uint8_t sprite) {
+    if (!MapLayers::inside(x, y) || level < 0 || level >= kDbLevels) {
+        OA4_LOG_DEBUG("city", "set_sprite: cell ({}, {}) level {} outside the map; refused like the original", x, y,
+                      level);
+        return false;
+    }
+    return map.set_cell_sprite(x, y, level, sprite);
+}
+
+bool set_track(MapLayers& map, int x, int y, int level, std::uint8_t sprite) {
+    if (!MapLayers::inside(x, y)) {
+        OA4_LOG_DEBUG("city", "set_track: cell ({}, {}) outside the map; refused like the original", x, y);
+        return false;
+    }
+    return map.set_track_sprite(x, y, level, sprite);
+}
+
+}  // namespace oa4::sim::city

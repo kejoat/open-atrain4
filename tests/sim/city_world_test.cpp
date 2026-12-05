@@ -7,6 +7,7 @@
 
 #include "city_test_util.hpp"
 #include "oa4/sim/city/growth.hpp"
+#include "oa4/sim/city/market.hpp"
 #include "oa4/sim/simulation.hpp"
 #include "oa4/sim/transport/transport_world.hpp"
 #include "sim_test_util.hpp"
@@ -30,7 +31,8 @@ struct Run {
         f.state.share_price.fill(300);
         f.state.share_price2.fill(300);
         f.state.shares_held[0] = 6000;  // scenario 1: the outside holder can never own more than half
-        world.new_game(f.state);
+        world.bind_state(f.state);
+        stock_prices_daily(f.c, f.state);
         sim = std::make_unique<Simulation>(f.state, world);
         f.rng.set_trace(nullptr);
         f.c.rng = &sim->rng();

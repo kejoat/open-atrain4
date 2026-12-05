@@ -72,6 +72,11 @@ public:
     virtual void on_fiscal_year_close(GameState& state);            // copy subsidiary counters, then clear
     virtual void on_vehicle_step(GameState& state, unsigned slot);  // every tick (M6)
     virtual void on_town_growth(GameState& state);                  // every 78 sub-ticks (M3)
+
+    // --- new game from a map (economy.md 12), called by economy::start_new_game ---
+    virtual void on_new_game_list(GameState& state);    // step 4: subsidiary market list (draws; clock = AV clock)
+    virtual void on_new_game_prices(GameState& state);  // step 6: first stock prices (1 April year 1, 0:00)
+    virtual void on_new_game_shares(GameState& state);  // steps 7-8: outside holder by scenario, volume step
 };
 
 // Shared do-nothing world for tests and as the default.

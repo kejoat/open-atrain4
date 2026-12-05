@@ -1,5 +1,8 @@
 #include "oa4/sim/clock.hpp"
 
+#include <array>
+#include <cstddef>
+
 #include "oa4/core/log.hpp"
 
 namespace oa4::sim::clock {
@@ -16,16 +19,34 @@ unsigned season_of_month(unsigned month) noexcept {
 }
 
 std::uint8_t calendar_day_type(const GameState& state) noexcept {
-    if ((state.month == 1 && state.day <= 3) || (state.month == 12 && state.day >= 26)) {
-        return 4;
+    // Rules in order, later ones overwrite (economy.md "Day type"). Fixed holidays: two signed day bytes per month
+    // (DS:0x3296; 0 never matches): 1 January, 25 and 26 December.
+    constexpr std::array<std::array<std::int8_t, 2>, 12> kHolidays{
+        {{1, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {0, 0}, {25, 26}}};
+    const int m = state.month;
+    const int d = state.day;
+    std::uint8_t type = 0;
+    if (m >= 1 && m <= 12) {
+        const auto& h = kHolidays[static_cast<std::size_t>(m - 1)];
+        if (d == h[0] || d == h[1]) {
+            type = 2;
+        }
     }
-    if (state.weekday == 5) {
-        return 6;
+    // Monday windows: Easter (14..20 April), May Day (1..7 May), Whit (24..30 May), August bank holiday (24..30
+    // August).
+    if (state.weekday == 0 && ((m == 4 && d >= 14 && d <= 20) || (m == 5 && d >= 1 && d <= 7) ||
+                               (m == 5 && d >= 24 && d <= 30) || (m == 8 && d >= 24 && d <= 30))) {
+        type = 2;
     }
     if (state.weekday == 6) {
-        return 1;
+        type = 1;
+    } else if (state.weekday == 5) {
+        type = 6;
     }
-    return 0;
+    if ((m == 1 && d <= 3) || (m == 12 && d >= 26)) {
+        type = 4;
+    }
+    return type;
 }
 
 bool advance(GameState& s, World& world, Events& events) {

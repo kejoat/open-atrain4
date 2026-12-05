@@ -3,8 +3,10 @@
 #include <algorithm>
 #include <optional>
 
+#include "../transport/build_detail.hpp"
 #include "detail.hpp"
 #include "oa4/core/log.hpp"
+#include "oa4/sim/city/land.hpp"
 #include "oa4/sim/economy.hpp"
 #include "oa4/sim/transport/construction.hpp"
 
@@ -222,7 +224,39 @@ std::array<unsigned, 6> nibbles(const transport::CityInputs& in, std::size_t b) 
 
 int growth_cell_free(const City& city, int x, int y, int level, unsigned flags) {
     const int view = city.rules.growth_ignores_view ? 3 : city.view_level;
-    return transport::cell_free(*city.net, x, y, level, 1, 1, flags, view);
+    if (MapLayers::inside(x, y)) {
+        return transport::cell_free(*city.net, x, y, level, 1, 1, flags, view);
+    }
+    // A jittered candidate off the map (1.3): cell_free has no range check, so the same tests run on the aliased
+    // reads (1.12); the corner heights are clamped like every corner read.
+    const MapLayers& map = city.net->map;
+    const std::uint8_t sprite = detail::sprite_at(map, x, y, level);
+    const std::uint8_t track = detail::track_at(map, x, y, level);
+    if (map.max_corner(x, y) > 4 * level && sprite != kSoil && sprite != 0 && sprite != 1) {
+        return 0;
+    }
+    if ((view < 3 && sprite == kNoSprite) || (level > 2 && sprite == kSoil)) {
+        return 0;
+    }
+    const int cls = transport::detail::buildable_class((flags & 2U) != 0 ? track : sprite);
+    if (cls == 0) {
+        return 0;
+    }
+    if (cls == 5) {
+        const int g = detail::ground_level(map, x, y);
+        const std::uint8_t below = detail::sprite_at(map, x, y, g);
+        const auto i = detail::lin(x, y);
+        const int storeys = i ? (map.ma[*i] >> 4U) & 7 : 0;
+        if (g < level && ((flags & 0x100U) != 0 || (below >= 0x96 && below <= 0xA7 && level <= g + 1 + storeys))) {
+            return 0;
+        }
+    }
+    if (((flags & 1U) != 0 && track != kNoSprite) || ((flags & 4U) != 0 && track == kNoSprite)) {
+        return 0;
+    }
+    OA4_LOG_TRACE("city", "growth cell_free: off-map cell ({}, {}) level {} read through the aliased layers", x, y,
+                  level);
+    return 1 + price_class(city, x, y);
 }
 
 void town_growth_tick(City& city, GameState& state) {
@@ -406,7 +440,8 @@ void factory_production(City& city, GameState& state) {
     city.state.factory_phase = static_cast<std::uint16_t>(phase);
     MapLayers& map = city.net->map;
     const transport::Tables& tt = city.net->tables;
-    constexpr std::uint8_t kYard = 0x0B;  // deposit target of factories (guess: the factory yard sprite)
+    constexpr std::uint8_t kYard =
+        0x0B;  // factories set the deposit flag 5c31:DE8C = 1: piles go onto 0x0B cells (1.8)
     for (unsigned i = 0; i < 32; ++i) {
         const unsigned j = 16 * i + phase;
         if (j >= subs.count[0]) {
@@ -414,7 +449,8 @@ void factory_production(City& city, GameState& state) {
         }
         const int fx = subs.x[j];
         const int fy = subs.y[j];
-        const int l = std::max(detail::ground_level(map, fx, fy), 3);
+        // The factory cell's own sprite at its ground level L0 (1.8 step 1; L0, not max(L0, 3)).
+        const int l = detail::ground_level(map, fx, fy);
         const std::uint8_t sp = detail::sprite_at(map, fx, fy, l);
         if (sp != 0x38 && sp != 0x3B) {
             continue;

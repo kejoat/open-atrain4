@@ -65,8 +65,9 @@ struct MapLayers {
     // never entry 0) - and keeps DC; a released row whose count drops below 1 is filled with 0xFE. Returns false
     // (nothing changed) outside the map/levels or when the catalogue is full.
     bool set_track_sprite(int x, int y, int level, std::uint8_t sprite);
-    // The cell-type setter (1f6e:00aa, saves.md 8) on DB / MB / MR bits 12-13 with the same catalogue rules (16
-    // levels, 512 entries). The release order of 3.6a is assumed for it (the spec decodes only the track setter).
+    // The cell-type setter (1f6e:00aa, city-and-market.md 1.12) on DB / MB / MR bits 12-13: the changed list is looked
+    // up among entry 0 and the used entries (also when the sprite is unchanged), else the first free entry >= 1 is
+    // taken; the old type is released (below 1: its first 12 sprites become 0xFF) before the new one is counted.
     bool set_cell_sprite(int x, int y, int level, std::uint8_t sprite);
     // Number of used cell types 1..511 (DC count != 0), the input of the catalogue test 2142:135e (3.8.4).
     [[nodiscard]] unsigned used_cell_types() const;
