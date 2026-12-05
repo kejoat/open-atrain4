@@ -17,6 +17,7 @@
 #include "oa4/app/windows/window_manager.hpp"
 #include "oa4/render/camera.hpp"
 #include "oa4/render/picking.hpp"
+#include "oa4/ui/number_print.hpp"
 #include "oa4/world/map_data.hpp"
 
 namespace {
@@ -30,9 +31,9 @@ constexpr std::uint8_t kMapFill = 0x33;
 constexpr std::uint8_t kGrey = 0x0B;
 constexpr std::uint8_t kGreen = 0xCB;
 constexpr std::uint8_t kWhite = 0xBF;
-constexpr std::uint8_t kInk = 0x0A;
-constexpr std::uint8_t kNumberGrey = 0x0F;
-constexpr std::uint8_t kNumberInk = 8;
+constexpr std::uint8_t kInk = ui::kNumberBoxForeground;  // digits of the shared number printer
+constexpr std::uint8_t kNumberGrey = ui::kNumberGreyBackground;
+constexpr std::uint8_t kNumberInk = ui::kNumberGreyForeground;
 const render::Rect kView{32, 16, 448, 432};
 
 std::vector<formats::FmtRecord> tool_window(const std::string& title) {
