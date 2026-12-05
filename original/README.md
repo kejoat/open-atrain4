@@ -184,7 +184,7 @@ cheat mode). The CD installer (`INSTALL.EXE`) does nothing but copy the CD's `\H
 All rules and UI facts from the US manual, the German booklet and the US README are in
 [`docs/spec/manual-rules.md`](../docs/spec/manual-rules.md) (own words, page references, each fact marked known /
 consistent / new / contradicting, plus 23 open questions for reverse engineering). Highlights: keyboard shortcuts
-(Alt-1…9, Alt-S menus, Ctrl-S satellite, Insert/Delete = mouse buttons, right Shift + arrows scroll); which windows
+(Alt-1…9, Alt-S menus, Ctrl-S satellite, Insert/Delete = mouse buttons, right Shift + arrows scroll); map view (spec `docs/spec/ui.md` 4.4, `formats/maps.md`): scroll step = movement index s (1..99) = +-s columns / +-2s rows (keys 1-9 or right Shift + pad), camera clamped per window; satellite map stages 48/96/160 px wide, 2 px per map column; half size = button "DISPLAY SET WIDE" (zoom 2); cut view = deepest level only (`1177:2650`); 180 degree view = own modal picture (`1177:0ea6`); which windows
 stop the clock; bank balance earns 0.1 %/month (code: 0.1 % of the lowest midnight cash, paid on day 24); hard limits (512 branches, 36 stocks, 30 passenger + 10 freight
 trains, 2 monorails, 10 buses, 1-5 cars, 5 ports, 1 airport); bankruptcy on negative cash or a missed loan payment.
 Contradictions resolved in code ([`economy.md`](../docs/spec/economy.md)): tax is fixed 1 April (manual: 1 March); loans are
@@ -212,7 +212,7 @@ has a win at cash ≥ 19 bn DM.
   column idx = 11 (hence AKTIVA `0x1174`). Short-term profit `0x1380` is computed by the same routine from the revenue
   and expense sums. VERBINDLICH = income tax + wealth tax + loans (confirmed).
 - **Loans**: DGROUP `0x13B4` (sum of 5 slots at `0x1B60/0x1BA0/0x1BE0`). Discount loans: interest = amount/100 × rate × years is paid up front (cash += amount − interest), the full amount is repaid at maturity (11:00, image `0x31CA7/0x31CB1`), no instalments, no early repayment. Limit 0.7 × AKTIVA − loans. Deposit interest 0.1 % of the lowest midnight cash on day 24.
-- **Settings** `DIP.DAT` (32 bytes, 8 UI option words: music, messages, grid, quick menu, 12/24 h clock, day/night): no economy rule.
+- **Settings** `DIP.DAT` (32 bytes, 8 UI option words: music, messages, grid, quick menu, 12/24 h clock, day/night): no economy rule. `DS:0x0EE2` = **Mesh option** (4th word, 0 or 4; with 4 ground sprites 0/1 become 4/5 = grid lines), not a season or ground offset.
 - New game: cash is fixed at 12,500,000 units (125 million DM; Como was seen at 125,442,650 DM after the first day's bookings), not taken from the map's `AV.DAT`; the map's share capital and loans are divided by 4.
 
 ## File formats
@@ -298,7 +298,7 @@ Full spec of all save files and the load/save procedure: [`docs/spec/formats/sav
   Voice clip of a message: `1%02i%i.CD` (*hypothesis* for the pairing). Message box `403b:00e6`, wrap at 32 chars.
 - Text encoding: upper case only; `f`/`g`/`h` = Ä/Ö/Ü, `SS` for ß; other lower-case letters and bytes ≥ 0x80 are
   pictograms; no placeholders (only some EXE strings use `%s`/`%ld`). `BRAND.DAT` = 36 brand names × 9 bytes;
-  `HENKOU.DAT`, `ENDING.DAT` binary tables. Spec: `docs/spec/formats/texts.md`.
+  `HENKOU.DAT` (only used by the BMP export, not the view), `ENDING.DAT` binary tables. Spec: `docs/spec/formats/texts.md`.
 
 ### Main loop, tick and random numbers (static analysis 2026-12-04, *hypothesis* until tested in DOSBox)
 
