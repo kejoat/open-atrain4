@@ -62,7 +62,7 @@ stated. "Ranges" lists `(lo, hi)` pairs seen in the arguments.
 | `4d31:1408`, `4d31:1472`, `4d31:14da` | 2 each | `0x3E72E 0x3E76B`; `0x3E79C 0x3E7D3`; `0x3E804 0x3E83B` | weekly (`4d31:1542`), depending on cash | pick wealth-dependent news events |
 | `stock_weekly_volume` `518d:00f6` | 1 | `0x419E7` | weekly | tradable volume per company `(4, 10)` % *(code)* |
 | `518d:0062` | 1 | `0x41952` | weekly, after `518d:00f6` | stock volume follow-up |
-| `5388:1002` | 6 | `0x449D0 0x449DF 0x44A37 0x44B96 0x44C11 0x44C37` | subsidiary market list builder (buy/sell windows), not a new-game set-up | scan origin `rr(0, 127)` twice, then `rr(0, 60) > 1` per cell ([`city-and-market.md`](city-and-market.md) 3.5) |
+| `5388:1002` | 6 | `0x449D0 0x449DF 0x44A37 0x44B96 0x44C11 0x44C37` | subsidiary market list builder; its only caller is the **new-game** branch of `4917:000c`, which runs it once before the first stock prices (verified 2026-12-05: new-game replay, [`economy.md`](economy.md) 12), so a new game's first draws are its own: **18,380 on Como, 18,549 on Berlin**, then 234 for the first stock prices and 37 for the volume step — this accounts for the ≈ 18,800 `rand()` steps measured after a new game (below) | scan origin `rr(0, 127)` twice, then `rr(0, 60) > 1` per cell ([`city-and-market.md`](city-and-market.md) 3.5) |
 | `5388:167a` | 1 | `0x44FB4` | no direct caller found | set-up helper |
 | `55c5:0000` | 3 | `0x45EEF 0x45F07 0x45F1F` | new game / load set-up (`4917:0890`) | initial values |
 

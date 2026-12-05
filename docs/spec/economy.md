@@ -42,6 +42,23 @@ economy-index drift (section 10). All economy jobs run at **sub-tick 0** of an h
 Correction to `main-loop.md`: the 10:00 market event runs on **weekday 1 = Tuesday** (weekday 0 is Monday, verified
 there), not Monday *(code)*.
 
+### Day type `calendar_day_type` `1177:244c` (0:00, stored in `5c31:DDB4`) **(verified 2026-12-05: lock-step run, section 12 / city-and-market.md 11)**
+
+Evaluated in this order, later rules overwrite earlier ones (m = month, d = day, w = weekday, 0 = Monday):
+
+1. type = 0 (working day).
+2. Fixed holidays: the two signed bytes per month at `DS:0x3296 + 2(m − 1)` (EXE data: January 1, 0; December 25,
+   26; all other months 0, 0, which never match a day) — d equal to either byte → 2.
+3. Mondays (w = 0) → 2 when m = 4 and 14 ≤ d ≤ 20, m = 5 and 1 ≤ d ≤ 7, m = 5 and 24 ≤ d ≤ 30, or m = 8 and
+   24 ≤ d ≤ 30 (Easter, May Day, Whit and August bank-holiday Mondays as date windows).
+4. w = 6 (Sunday) → 1; w = 5 (Saturday) → 6.
+5. m = 1 and d ≤ 3, or m = 12 and d ≥ 26 → 4 (New-Year period).
+6. If the result is 2, a music change is requested (`DS:0x2A86` = 8, CD audio; no simulation effect).
+
+Only type 0 is a working day (stock prices at 04:00, exchange and bank open, transport day tables). Rules 2 and 3 were
+missing from the remake: Como's lock-step run diverged on Monday 14 April year 1 (a type-2 holiday in the original).
+
+
 ## 2. Cash
 
 - **Cash** `DS:0x1178` (i32, units) *(verified: snapshot; README)*.
@@ -182,9 +199,11 @@ buildings 7,320,000, vehicles 2,664,000, cash at 0:00 12,499,848 → AKTIVA 23,3
   52 slots) of `vehicle_book_value(model, b)` `1177:386e`, b = byte `+0x2F` of the record (meaning open):
   v = price(model) × (b − 2) / f, f = 3 for model < 33 else 6; v = (v + price) × 333 / 4; if `DS:0x1084` ≠ 0,
   v = v × 6 / 10 (quirk: `DS:0x1084` is the train dialog's **sell mode** flag, so the asset value is 60 % while that dialog is in sell mode, see [`transport.md`](transport.md) 6.1). price(model) = u16 table at `DS:0x00EA + 2·model` *(verified: oracle 2000/2000)*.
-- **subsidiaries** `0x118C` = Σ over all subsidiary objects of 25 × V, V = `2142:11f4(cat, 5, last turnover,
-  previous counter)` adjusted by the economy phase `5c31:0xDE84`: phase < 2 → V − V/4, 2–3 → V − V/10, ≥ 4 → V + V/5
-  (M7 details).
+- **subsidiaries** `0x118C` = Σ over all subsidiary objects of 25 × V, V = `2142:11f4(cat, 5, N, P)` with N = the
+  object's counter of this fiscal year `6a1a:0x9364` (negative → 1) and P = last year's counter `6a1a:0x9764`
+  (negative → 0) — **not** a turnover — adjusted by the economy phase `5c31:0xDE84`: phase < 2 → V − V/4, 2–3 →
+  V − V/10, ≥ 4 → V + V/5 ([`city-and-market.md`](city-and-market.md) 3.4) **(verified 2026-12-05: Como start
+  120,865,375 recomputed exactly from the counters)**.
 
 ## 7. Fiscal year end: 1 April, 0:00 *(code)*
 
@@ -321,14 +340,42 @@ At sub-tick 0 of every hour (same tick as the hourly jobs):
 
 No other money-based loss exists; negative cash is impossible to keep for more than one hour.
 
-## 12. New game money *(code; verified: snapshot)*
+## 12. New game money **(verified 2026-12-05: the new-game branch of `4917:000c` replayed with the original routines in the oracle on Como and Berlin, see [`city-and-market.md`](city-and-market.md) 11)**
 
-`4917:000c` (new game branch) after loading the map: cash = **12,500,000 units (125 million DM)** for every map;
-Stammkapital `0x13F4`, profit `0x13F8`, loans `0x13B4` and each loan slot amount are **divided by 4** (map values;
-due dates and rates stay); `0x15DC` = 0; date 1 April year 1, 0:00; stock prices `2696:0040`; asset valuation; then one
-`sim_daily` with `0x255A` = 1 (no annual report, but the day-1 subsidiary result and upkeep are booked; *guess*: this
-is why Como was seen with 125,442,650 DM); `0x0FBC` = 0; the year-overflow flag is cleared. Finally the tax due is recomputed (new game
-in April). Berlin: Stammkapital 25,961,991 units after the division *(snapshot)*.
+`4917:000c` (new game, map slot) in this order (UI calls left out):
+
+1. `4d31:00aa` (news/event reset: phase 1, A-IV price `DS:0x16CE` = 500, …), **then** the 13 map files are read raw
+   (`4917:069e`; no CI/CE/CJ for maps) and `55c5:1604` unpacks AV.DAT (date, **weekday**, cash, stock records incl.
+   the A-IV price — so the 500 is overwritten: Como starts with its AV price 2000, Berlin with 493 —, held shares,
+   subsidiaries and their counters, …), `6a1a:9F88` = 0, `1bba:0182` rebuilds the city tables. (`saves.md` 11 says
+   the A-IV price stays 500 for a map; the replay shows the AV value.)
+2. `5051:000c` (super-project reset). (A branch for `DS:0x255A` ≠ 0 with message 0x87 and news 0x38 is not taken: the
+   flag is 0 after a map load.)
+3. Cash = **12,500,000 units** for every map; Stammkapital `0x13F4`, profit `0x13F8`, loans `0x13B4` and each loan
+   slot amount **divided by 4** (signed; due dates and rates stay); `0x15DC` = 0.
+4. **`5388:1002`** — the subsidiary market list builder — runs once here and **draws random numbers** (rng.md: origin
+   `rr(0, 127)` twice, then per cell `rr(0, 60)`): the first draws of a new game belong to it, before any stock price
+   (Como 18,380 draws, Berlin 18,549).
+5. Date = 1 April year 1, 0:00:00, `0x15FC` = 0. **The weekday is not reset**: it stays the AV.DAT value (offset 0x10;
+   Berlin 1 = Tuesday, **Como 4 = Friday**). Day type, the Monday jobs, the Tuesday broker and the Saturday shift
+   follow from it.
+6. `stock_prices_daily` `2696:0040` (draws), `assets_monthly_valuation`; then `sim_daily` with `0x255A` = 1 (no
+   annual report; day-1 subsidiary result, roll of the accounts, upkeep, balance sheet).
+7. Game-over bits `6a1a:61BE` / `61BC` = 0, `0x0FBC` = 0, scenario `DS:0x0FA4` = map slot + 1; outside A-IV holder
+   `D728` and **held A-IV shares `0x1A76`** by scenario ([`city-and-market.md`](city-and-market.md) 4.1). Because this
+   comes after step 6, the start valuation and balance sheet still use the **held shares stored in AV.DAT**.
+8. `stock_weekly_volume` `518d:00f6` (draws; moves D728 in phase 0…1), then every company's volume is divided by 5,
+   2, 3 or 7 by scenario (city-and-market 4.1).
+9. Season palette `1177:259a` + `1177:1f9a(1)` (stock base prices, city-and-market 4.2).
+10. Tax due `6a1a:0x64CA` = VERBINDLICH[col] − loans when the month is April/May (always for a new game), else 0.
+    This step matters: the April block of step 6 fixes the due amount from the VERBINDLICH column **stored in AV.DAT**
+    (before the day's balance sheet; Como ≈ 1.1 million), and only this step replaces it with the fresh value
+    (Como 6,204,193).
+
+**Start cash** = 12,500,000 + the day-1 result of step 6. Como: **12,539,156** (= the remake's value; the old figure
+12,544,265 = 125,442,650 DM was a reading a few days into the game: the original has 12,544,004 on 4 April 0:00),
+tax due 6,204,193 (wealth tax on 120,865,375 units of subsidiaries). Berlin: 12,499,848, Stammkapital 25,961,991
+*(snapshot)*.
 
 ## 13. Settings file DIP.DAT and rule options
 
