@@ -14,21 +14,25 @@ struct Overloaded : Ts... {
 };
 
 // Calls f.template operator()<T>() for the editor-only alternative named `n`; false when no alternative has the name.
+// Plain recursion instead of a pack-expanded template lambda: Clang 18 crashes on the latter (CI, Ubuntu 24.04).
+template <std::size_t I, class F>
+bool with_editor_type_from(std::string_view n, F& f) {
+    if constexpr (I >= std::variant_size_v<Command>) {
+        return false;
+    } else {
+        using T = std::variant_alternative_t<I, Command>;
+        if (T::kName == n) {
+            f.template operator()<T>();
+            return true;
+        }
+        return with_editor_type_from<I + 1>(n, f);
+    }
+}
+
 template <class F>
 bool with_editor_type(std::string_view n, F&& f) {
-    return [&]<std::size_t... I>(std::index_sequence<I...>) {
-        bool found = false;
-        // Alternative 0 is SimCommand (no kName); the editor-only commands follow.
-        (([&] {
-             using T = std::variant_alternative_t<I + 1, Command>;
-             if (!found && T::kName == n) {
-                 found = true;
-                 f.template operator()<T>();
-             }
-         }()),
-         ...);
-        return found;
-    }(std::make_index_sequence<std::variant_size_v<Command> - 1>{});
+    // Alternative 0 is SimCommand (no kName); the editor-only commands follow.
+    return with_editor_type_from<1>(n, f);
 }
 
 }  // namespace
