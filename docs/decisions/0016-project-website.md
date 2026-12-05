@@ -27,10 +27,10 @@ picker built in, allows custom CSS and component overrides, and Astro has an off
 - **Game data on the website:** screenshots of the running game (DOSBox captures, cropped or scaled, each with the
   credit "Screenshot: A IV Network$ © Artdink 1995") are allowed (owner decision 2026-12-04). Extracted assets stay
   out: no sprites, pictures or portraits as separate files, fonts, logos, sounds, maps or text dumps (project rule 1).
-- **Look:** the site imitates the game's map screen with own CSS and components: grey status bar with a SYSTEM menu
-  (search, day/night theme, language), side panel, page in a red-framed window with an inset title strip, a bottom
-  button bar for the five sections, bold wide upper-case labels in Archivo (SIL OFL), an own procedural isometric
-  town (SVG, `website/scripts/make-city.mjs`) as scenery, own advisor portraits for notes, and own diagrams (SVG).
+- **Look:** the owner chose mockup B3 ("magazine wiki") on 2026-12-05: warm paper and one red accent, Fraunces / Source
+  Serif 4 / Inter (SIL OFL, self-hosted), masthead with section tabs, EN/DE flag switch and light/dark toggle, article
+  banner with title card, call-out boxes, own advisor portraits and own SVG diagrams. This replaces the first look that
+  imitated the game's map screen (status bar, bevelled panels, Archivo, isometric town scenery).
 - **Deployment:** a GitHub Actions workflow (`.github/workflows/pages.yml`) builds `website/` on pushes to `main` that
   touch it and deploys to GitHub Pages (`https://kejoat.github.io/open-atrain4/`). Pages must be enabled once in the
   repository settings (source: GitHub Actions).

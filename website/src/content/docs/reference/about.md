@@ -37,7 +37,8 @@ may go unanswered.
 ## Credits
 
 - Built with [Astro](https://astro.build/) and [Starlight](https://starlight.astro.build/).
-- Labels and headings use the font **Archivo** by the Archivo Project Authors (Omnibus-Type), licensed under the SIL
-  Open Font License 1.1 ([license text](/open-atrain4/licenses/archivo-OFL.txt)), bundled via Fontsource.
+- Text uses the fonts **Fraunces** (headlines), **Source Serif 4** (body) and **Inter** (interface), each licensed under the
+  SIL Open Font License 1.1 ([Fraunces](/open-atrain4/licenses/fraunces-OFL.txt), [Source Serif 4](/open-atrain4/licenses/source-serif-4-OFL.txt),
+  [Inter](/open-atrain4/licenses/inter-OFL.txt)), bundled via Fontsource.
 - Flag icons, diagrams, the isometric town and the advisor portraits: own SVG drawings.
 - Screenshots: A IV Network$ © Artdink 1995.

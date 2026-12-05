@@ -1,66 +1,26 @@
 ---
 /*
- * Replaces Starlight's theme dropdown: three bevelled buttons, day (light), night (dark) and auto (follows the
- * system), like the game's day and night palettes. Uses Starlight's storage key so its early theme script
- * (ThemeProvider) picks the choice up on the next page load without a flash.
+ * Round light/dark toggle of the masthead. Uses Starlight's storage key so its early theme script
+ * (ThemeProvider) applies the choice on the next page load without a flash.
  */
 const de = Astro.locals.starlightRoute.lang === 'de';
-const OPTIONS = [
-	{ value: 'light', label: de ? 'Tag' : 'Day' },
-	{ value: 'dark', label: de ? 'Nacht' : 'Night' },
-	{ value: 'auto', label: 'Auto' },
-];
+const label = de ? 'Hell oder dunkel umschalten' : 'Toggle light or dark theme';
 ---
 
-<a4-theme-select class="a4-theme" role="group" aria-label={de ? 'Farbschema' : 'Colour theme'}>
-	{
-		OPTIONS.map(({ value, label }) => (
-			<button type="button" class="a4-menu-button" data-theme-value={value} aria-pressed="false">
-				{label}
-			</button>
-		))
-	}
-</a4-theme-select>
+<button class="b3-round" type="button" data-b3-theme aria-label={label} title={label}>
+	<svg class="b3-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path></svg>
+	<svg class="b3-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></svg>
+</button>
 
 <script>
-	type Theme = 'auto' | 'dark' | 'light';
-	const KEY = 'starlight-theme';
-
-	function load(): Theme {
+	document.addEventListener('click', (e) => {
+		if (!(e.target as HTMLElement).closest('[data-b3-theme]')) return;
+		const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+		document.documentElement.dataset.theme = next;
 		try {
-			const v = localStorage.getItem(KEY);
-			return v === 'light' || v === 'dark' ? v : 'auto';
+			localStorage.setItem('starlight-theme', next);
 		} catch {
-			return 'auto';
+			// storage blocked (private mode): the choice lasts for this page only
 		}
-	}
-	const system = (): 'dark' | 'light' => (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
-
-	function apply(theme: Theme) {
-		document.documentElement.dataset.theme = theme === 'auto' ? system() : theme;
-		for (const b of document.querySelectorAll<HTMLButtonElement>('[data-theme-value]')) {
-			b.setAttribute('aria-pressed', String(b.dataset.themeValue === theme));
-		}
-	}
-
-	class A4ThemeSelect extends HTMLElement {
-		connectedCallback() {
-			apply(load());
-			this.addEventListener('click', (e) => {
-				const button = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-theme-value]');
-				if (!button) return;
-				const theme = button.dataset.themeValue as Theme;
-				try {
-					localStorage.setItem(KEY, theme === 'auto' ? '' : theme);
-				} catch {
-					// storage blocked (private mode): the choice lasts for this page only
-				}
-				apply(theme);
-			});
-		}
-	}
-	if (!customElements.get('a4-theme-select')) customElements.define('a4-theme-select', A4ThemeSelect);
-	matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
-		if (load() === 'auto') apply('auto');
 	});
 </script>

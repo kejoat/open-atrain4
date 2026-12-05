@@ -1,7 +1,7 @@
 ---
 /*
- * Replaces Starlight's language dropdown (ADR 0016): one bevelled button per language with an own flag SVG,
- * each linking to the same page in that language. English lives at the site root, German under /de/.
+ * EN / DE switch with an own flag SVG per language (ADR 0016); each links to the same page in that language.
+ * English lives at the site root, German under /de/.
  */
 import { BASE, withoutBase } from '../lib/paths';
 
@@ -10,21 +10,15 @@ let rest = withoutBase(Astro.url.pathname).replace(/^\/de(?=\/|$)/, '') || '/';
 if (/^\/404(\/|\.html)?$/.test(rest)) rest = '/';
 const current = Astro.locals.starlightRoute.lang;
 const languages = [
-	{ lang: 'en', label: 'English', href: BASE + rest },
-	{ lang: 'de', label: 'Deutsch', href: `${BASE}/de${rest}` },
+	{ lang: 'en', code: 'EN', label: 'English', href: BASE + rest },
+	{ lang: 'de', code: 'DE', label: 'Deutsch', href: `${BASE}/de${rest}` },
 ];
 ---
 
-<nav class="a4-lang" aria-label={Astro.locals.t('languageSelect.accessibleLabel')}>
+<nav class="b3-seg" aria-label={Astro.locals.t('languageSelect.accessibleLabel')}>
 	{
-		languages.map(({ lang, label, href }) => (
-			<a
-				href={href}
-				hreflang={lang}
-				lang={lang}
-				aria-current={lang === current ? 'true' : undefined}
-				title={label}
-			>
+		languages.map(({ lang, code, label, href }) => (
+			<a href={href} hreflang={lang} lang={lang} aria-current={lang === current ? 'true' : undefined} title={label}>
 				{lang === 'en' ? (
 					<svg viewBox="0 0 60 30" aria-hidden="true">
 						<rect width="60" height="30" fill="#012169" />
@@ -40,54 +34,8 @@ const languages = [
 						<rect width="5" height="1" y="2" fill="#FFCE00" />
 					</svg>
 				)}
-				<span>{label}</span>
+				<span>{code}</span>
 			</a>
 		))
 	}
 </nav>
-
-<style>
-	.a4-lang {
-		display: flex;
-		gap: 0.25rem;
-	}
-	/* bevelled buttons like the game's menu buttons */
-	a {
-		flex: 1;
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: 0.45rem;
-		padding: 0.25rem 0.5rem;
-		font-family: var(--a4-font-label);
-		font-size: var(--sl-text-xs);
-		font-weight: 700;
-		font-stretch: 110%;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-		color: var(--a4-ink);
-		text-decoration: none;
-		background: var(--a4-pressed);
-		border: 1px solid var(--a4-edge);
-		box-shadow:
-			inset 1px 1px 0 var(--a4-hi),
-			inset -1px -1px 0 var(--a4-shadow);
-	}
-	a:hover {
-		background: var(--a4-face-hover);
-	}
-	/* the current language is the active choice, like an active tab in the game */
-	a[aria-current='true'] {
-		color: #ffffff;
-		background: var(--a4-green);
-		box-shadow:
-			inset 1px 1px 0 rgb(0 0 0 / 0.35),
-			inset -1px -1px 0 rgb(255 255 255 / 0.25);
-	}
-	svg {
-		width: 1.4rem;
-		height: 0.84rem;
-		flex: none;
-		outline: 1px solid rgb(0 0 0 / 0.45);
-	}
-</style>
