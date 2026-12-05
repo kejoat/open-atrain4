@@ -431,10 +431,9 @@ struct SetName {
 // The name a SetName carries.
 [[nodiscard]] std::string name_text(const SetName& c);
 
-// --- subsidiaries (city-and-market.md 3.5; ui.md 13) and Super Projects (transport.md 6.3; ui.md 16.5) ---
-// The trade commands act on the market list of the last subsidiary_market_open (or new game). super_project_start is
-// declared so journals and replays keep their meaning; refused with Reason::not_specified until the RE of the 5051
-// dialog (G2c) is done.
+// --- subsidiaries (city-and-market.md 3.5; ui.md 13) and Super Projects (super-projects.md 4; ui.md 16.5) ---
+// The trade commands act on the market list of the last subsidiary_market_open (or new game). The Super Project
+// commands are the input events of windows 55 / 56; a project not in state 0 ignores pick and ACCEPT (no message).
 struct SubsidiaryBuy {
     static constexpr std::string_view kName = "subsidiary_buy";
     std::int32_t category = 0;  // row 0..20 of the Filialen list
@@ -455,9 +454,35 @@ struct SubsidiarySell {
         f("entry", s.entry);
     }
 };
-struct SuperProjectStart {  // ANNEHMEN in window 55 / 56
+struct SuperProjectStart {  // ANNEHMEN (button 0x3EA) in window 55 / 56 (4.5)
     static constexpr std::string_view kName = "super_project_start";
     std::int32_t project = 0;  // 0 HGV (tool 25), 1 Schwebebahn (tool 26)
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("project", s.project);
+    }
+};
+// Direction button 1000 / 1001 (flag 0 / 1), then - when x >= 0 - a click on the reduced map whose 45 degree line
+// starts at P = (x, y) (4.2: (0..127, 0), or (127 / 0, 1..120) for flag 0 / 1; transport::reduced_pick turns a
+// cursor into P). Level rule, survey and cost lines as 4.3 / 4.4; a refused pick shows (0x16, 0x39).
+struct SuperProjectPick {
+    static constexpr std::string_view kName = "super_project_pick";
+    std::int32_t project = 0;
+    std::int32_t flag = 0;  // 0: d = 3, 1: d = 5
+    std::int32_t x = -1;    // P; -1 = direction button only
+    std::int32_t y = 0;
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("project", s.project);
+        f("flag", s.flag);
+        f("x", s.x);
+        f("y", s.y);
+    }
+};
+// Window 55 / 56 drawn (opening): the HGV window raises news 0x2D in state 1 and 0x55 in state 2 (4.6).
+struct SuperProjectOpen {
+    static constexpr std::string_view kName = "super_project_open";
+    std::int32_t project = 0;
     template <class Self, class F>
     static void fields(Self& s, F&& f) {
         f("project", s.project);
@@ -503,7 +528,8 @@ using Command =
                  ScheduleSet, ScheduleMonths, TrackDrag, StationTool, StationStage, LandBuy, LandSell, Demolish,
                  SharesBuy, SharesSell, SetSpeed, SetPause, SetFastForward, SetViewLevel, TrackSlope, BuildingPlace,
                  BuildingRemove, ReportOpen, SubsidiaryMarketOpen, GrowthOpen, SubsidiaryBuy, SubsidiarySell,
-                 SuperProjectStart, SetName, StockOpen, StockClose, ScheduleStop, VehicleRename, StationRename>;
+                 SuperProjectStart, SetName, StockOpen, StockClose, ScheduleStop, VehicleRename, StationRename,
+                 SuperProjectPick, SuperProjectOpen>;
 
 [[nodiscard]] std::string_view name(const Command& c) noexcept;
 // "loan_take amount=1000 term=2" for logs and journals.

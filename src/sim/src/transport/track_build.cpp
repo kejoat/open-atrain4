@@ -8,6 +8,7 @@
 #include "oa4/sim/economy.hpp"
 #include "oa4/sim/transport/construction.hpp"
 #include "oa4/sim/transport/movement.hpp"
+#include "oa4/sim/transport/super_project.hpp"
 
 namespace oa4::sim::transport {
 namespace {
@@ -433,6 +434,9 @@ bool pillar_free(const Network& net, Builder b, int x, int y, int level) {
     if (b == Builder::bridge_rail || b == Builder::bridge_road) {
         return s == 0x34 || s == kNoSprite;
     }
+    if (b == Builder::project && s == 0x34) {
+        return true;
+    }
     return buildable_class(s) != 0;
 }
 
@@ -659,8 +663,13 @@ bool junction_delete(Network& net, bool road, int x, int y, int level) {
 
 namespace {
 
-// write_piece(x, y, L, P) (454e:1570): 0 written, -1 refused (nothing written).
-int write_piece(Network& net, TrackTool tool, int x, int y, int level, std::uint8_t piece, int view_level) {
+// write_piece(x, y, L, P) (454e:1570): 0 written, -1 refused (nothing written). Step 1 is the Super Project line
+// guard 454e:175a (super-projects.md 7).
+int write_piece(Network& net, const GameState& state, TrackTool tool, int x, int y, int level, std::uint8_t piece,
+                int view_level) {
+    if (project_line_guard(net, state, x, y, level)) {
+        return -1;
+    }
     const bool remove = piece == kNoSprite;
     if (!remove && (tool == TrackTool::rail || tool == TrackTool::road || tool == TrackTool::monorail) &&
         cell_free(net, x, y, level, 1, 1, 0, view_level) == 0) {
@@ -882,8 +891,8 @@ DragResult track_drag(Network& net, GameState& state, const DragRequest& req, bo
                     }
                     const int below = level > 0 ? kind_at(net, c.x, c.y, level - 1) : 0;
                     if (below != kKindRailSlope && below != kKindRoadSlope &&
-                        write_piece(net, req.tool, c.x, c.y, level, static_cast<std::uint8_t>(p), req.view_level) ==
-                            0) {
+                        write_piece(net, state, req.tool, c.x, c.y, level, static_cast<std::uint8_t>(p),
+                                    req.view_level) == 0) {
                         ++out.built;
                     }
                 }
@@ -1036,7 +1045,7 @@ SlopeResult slope_tool(Network& net, GameState& state, const SlopeRequest& req, 
         std::uint8_t& mh = net.map.mh[MapLayers::index(c.x, c.y)];
         const std::uint8_t old = mh;
         mh = static_cast<std::uint8_t>((old & 0x3FU) | static_cast<unsigned>(sub & 0xFF));
-        if (write_piece(net, tool, c.x, c.y, level, static_cast<std::uint8_t>(piece), req.view_level) != 0) {
+        if (write_piece(net, state, tool, c.x, c.y, level, static_cast<std::uint8_t>(piece), req.view_level) != 0) {
             mh = old;
         } else {
             ++out.written;

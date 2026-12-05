@@ -71,7 +71,9 @@ public:
     virtual void on_month_start(GameState& state);                  // clear monthly station/stop counters
     virtual void on_fiscal_year_close(GameState& state);            // copy subsidiary counters, then clear
     virtual void on_vehicle_step(GameState& state, unsigned slot);  // every tick (M6)
-    virtual void on_town_growth(GameState& state);                  // every 78 sub-ticks (M3)
+    // Main-loop steps 14 / 15: the Super Project build ticks (super-projects.md 5.1), every tick after the vehicle.
+    virtual void on_super_projects(GameState& state);
+    virtual void on_town_growth(GameState& state);  // every 78 sub-ticks (M3)
 
     // --- new game from a map (economy.md 12), called by economy::start_new_game ---
     virtual void on_new_game_list(GameState& state);    // step 4: subsidiary market list (draws; clock = AV clock)

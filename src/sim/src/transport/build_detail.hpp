@@ -9,14 +9,15 @@
 namespace oa4::sim::transport::detail {
 
 // Tool classes of supports(): the real track tools and the station pseudo tools of the row stamping (3.8.4a; their
-// track rows use the rail tool).
-enum class Builder : std::uint8_t { rail, road, monorail, bridge_rail, bridge_road, tunnel, station };
+// track rows use the rail tool) and the Super Project pseudo tools 100 / 101 (super-projects.md 5.2 step 5).
+enum class Builder : std::uint8_t { rail, road, monorail, bridge_rail, bridge_road, tunnel, station, project };
 
 // Sprite class of cell_free (2142:09b2): sprite 0..6 -> 1, 0xB3 -> 2, 0xBC -> 3, 0xBD -> 4, 0xFF -> 5, 0x36 -> 6,
 // else 0 (not buildable).
 [[nodiscard]] int buildable_class(std::uint8_t sprite) noexcept;
 
-// Pillar-free level (2142:0dfe): no track piece and - bridge tools: DB sprite 0x34 or 0xFF; others: a buildable sprite.
+// Pillar-free level (2142:0dfe): no track piece and - bridge tools: DB sprite 0x34 or 0xFF; Super Projects: water 0x34
+// or a buildable sprite; others: a buildable sprite.
 [[nodiscard]] bool pillar_free(const Network& net, Builder b, int x, int y, int level);
 
 // supports(x, y, L, remove) (2142:0e7a) with support piece `piece` (-1 = none); `drag_cells` is the running count of

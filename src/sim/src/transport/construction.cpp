@@ -234,7 +234,7 @@ ProjectCost super_project_cost(int project, int n, int land, int terrain) noexce
     for (const std::int16_t l : c.lines) {
         sum += l;
     }
-    c.total = sum * (project == 0 ? 2500 : 3750);
+    c.total = static_cast<std::int32_t>(w16(sum)) * (project == 0 ? 2500 : 3750);  // i16 sum (overflow quirk 2)
     return c;
 }
 

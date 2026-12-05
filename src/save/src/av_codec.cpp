@@ -192,6 +192,22 @@ void visit(Fields& f, sim::GameState& s) {
         f.w(0x12AA + 2 * k, s.loan_slots[k].rate);
     }
     f.l(0x18D8, s.ytd_profit);
+    // Super Projects (super-projects.md 2): seven words, cost lines 2..5 at +0x0E, cost line 1 after both records.
+    for (std::size_t p = 0; p < sim::kSuperProjects; ++p) {
+        sim::SuperProject& r = s.super_projects[p];
+        const std::size_t base = 0x12CA + 0x16 * p;
+        f.w(base, r.state);
+        f.w(base + 0x02, r.flag);
+        f.w(base + 0x04, r.level);
+        f.w(base + 0x06, r.px);
+        f.w(base + 0x08, r.py);
+        f.w(base + 0x0A, r.hx);
+        f.w(base + 0x0C, r.hy);
+        for (std::size_t k = 1; k < r.lines.size(); ++k) {
+            f.w(base + 0x0E + 2 * (k - 1), r.lines[k]);
+        }
+        f.w(0x12F6 + 2 * p, r.lines[0]);
+    }
 }
 
 [[nodiscard]] std::int16_t check_of(std::span<const std::uint8_t> b) noexcept {

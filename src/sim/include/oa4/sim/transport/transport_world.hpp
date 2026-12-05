@@ -28,6 +28,7 @@ public:
     void on_month_start(GameState& state) override;
     void on_fiscal_year_close(GameState& state) override { next_->on_fiscal_year_close(state); }
     void on_vehicle_step(GameState& state, unsigned slot) override;
+    void on_super_projects(GameState& state) override;
     void on_town_growth(GameState& state) override { next_->on_town_growth(state); }
 
 private:

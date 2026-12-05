@@ -93,6 +93,8 @@ Contexts: **sim** runs inside the game's tick (deterministic, changes the game o
 | `schedule_stop` | `slot` (0), `edit` (0), `row` (0), `value` (0), `extend` (-1) |
 | `vehicle_rename` | `slot` (0), `length` (0), `t0` (0), `t1` (0), `t2` (0), `t3` (0), `t4` (0) |
 | `station_rename` | `bus` (0), `station` (0), `length` (0), `t0` (0), `t1` (0), `t2` (0), `t3` (0), `t4` (0) |
+| `super_project_pick` | `project` (0), `flag` (0), `x` (-1), `y` (0) |
+| `super_project_open` | `project` (0) |
 
 ## Hooks
 
