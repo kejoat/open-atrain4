@@ -141,7 +141,7 @@ shown as information). The validator reports F as error, B as warning (E3), R as
 - Material piles: DR sprites 0xFB–0xFE (1–4 units) only on cell levels whose DB sprite is 0x01 or 0x0B
   (city-and-market.md 1.8).
 - Derived data: landclass (MR bits 10–11) is recomputed by the original block by block every hour; the editor
-  recomputes it for edited blocks on save (E8). City-block statistics are not stored (rebuilt on load).
+  recomputes it for the whole map on save of an edited document (E8 (c)); unchanged documents are never rewritten, and original map folders are never overwritten ("Save as" only). City-block statistics are not stored (rebuilt on load).
 
 ### 4.4 Office towers and `MA.DAT` (maps.md "Office towers", saves.md 9, city-and-market.md 1.5/1.6)
 
@@ -191,7 +191,7 @@ shown as information). The validator reports F as error, B as warning (E3), R as
 ### 4.8 Vehicles and schedules (`AT` 52 × 64; transport.md 2, 4.1, 6.1, 6.2)
 
 - F: slot ranges: 0…29 trains (models 1…42), 30…49 buses (43…52), 50/51 only the Super Project trains (models 53/54,
-  created by the project state machine; E10: not editable). Model 0 = empty slot. Cars 1…5 (train dialog 2…5, buses
+  created by the project state machine; E10 (b): editable in a later package, [`super-project.md`](super-project.md); until then not editable). Model 0 = empty slot. Cars 1…5 (train dialog 2…5, buses
   1); flags 0x20 for freight models 33…42 plus `DS:0x00B2[slot] << 2`; speed delay from `DS:0x007A[model]`; name
   NUL-terminated (17 characters); state 1 (bought) or 2 (on the map).
 - F: an on-map vehicle's cars stand on consecutive cells along the path follower (transport.md 4.3), on pieces its
@@ -246,6 +246,7 @@ render cache is refreshed. Every command is appended to the journal (JSON lines)
 
 ### 5.3 Save and export
 
+- **Save rule (E8):** original map folders stay vanilla and read-only; every edit is saved under a new name or folder ("Save as"), each edited copy being a separate start point. Edited documents get the land class of the whole map recomputed on save; unchanged documents are never rewritten.
 - **Editor save** = `MAPnn`-style folder in the per-user data folder (`editor/maps/<name>/`, ADR 0012) + `OPENA4.JSON`
   with a `map` object: `name`/`description` (de, en), `author`, `license`, `profile` (slot 1…10), `remake_only`
   (start cash, start date), `provenance` (origin, base map hash), `editor` (release that wrote it). Autosave every
@@ -362,10 +363,10 @@ go here. A first smoke run with a terrain-and-buildings map happens as soon as t
 | E4 | Template for new maps | (a) blank template synthesized from the spec (zeros + documented defaults; open AV fields set to the value all 12 shipped maps share); (b) copy of one of the player's maps with the content cleared; (c) both | **(c) at first, (a) as the default once a DOSBox check confirms it**: (a) is needed for shareable maps (no original bytes inside), (b) is the safe fallback while AV fields are still open | **(c), then (a)** |
 | E5 | Sharing edits of original maps | (a) local only, packaging refused; (b) later: delta packages ("patch against the player's MAPnn with hash …", applied at load time); (c) allow | **(a) now, (b) as a later package**; (c) would publish game data (ADR 0009). Copy/paste of regions from an original map marks the document as derived; copying single stacks (16 sprite ids) does not | **(a)**; the owner: "we do not ship original maps, but players should be able to edit their favourite game map if they want to (we don't care if someone else publishes maps, but not in our repo)". Editing the player's own original maps locally is a supported use case; the project never ships or hosts original maps or packages derived from them; (b) delta packages stay a possible later feature |
 | E6 | Start cash and start date | (a) original behaviour only (fields ignored, shown as fixed); (b) remake-only options in `map.json`; (c) (b) plus the "scenario as save" `SAVnn` export so DOSBox honours them too | **(c)**: the player sees in the editor which variant DOSBox will use | **(c)** |
-| E7 | DC counts on save | (a) keep the stored values; (b) always recount; (c) keep them while they equal the recount, otherwise repair and report | **(c)**: unchanged original maps stay byte-identical (Göteborg, Como, Vancouver have small mismatches, saves.md 8), but an edited map never carries a count that could free a used row | open, explained to owner |
-| E8 | Landclass (MR bits 10–11) on save | (a) leave as is; (b) recompute the edited blocks; (c) recompute the whole map | **(b)**: matches what the game would reach after its hourly refresh, without changing untouched areas | open, explained to owner |
+| E7 | DC counts on save | (a) keep the stored values; (b) always recount; (c) keep them while they equal the recount, otherwise repair and report | **(c)**: unchanged original maps stay byte-identical (Göteborg, Como, Vancouver have small mismatches, saves.md 8), but an edited map never carries a count that could free a used row | **open**; the owner asks whether the counter matters and dislikes a building limit. Explanation given: the 511-type limit is a limit on distinct catalogue stacks (distinct DB rows), not on the number of buildings placed, and it comes from the original file format |
+| E8 | Landclass (MR bits 10–11) on save | (a) leave as is; (b) recompute the edited blocks; (c) recompute the whole map | **(c)** (changed from the recommendation by the owner's rule): the original map folders stay vanilla and read-only in the editor; edits are saved under a new name or folder ("Save as"), so each edited copy is a separate start point. In edited documents the land class of the whole map is recomputed on save; opened, unchanged documents are never rewritten | **(c)**, with the Save-as rule |
 | E9 | Stations before their RE is done | (a) wait for M9.0/M9.1; (b) offer "stamp a station from a template" earlier | **(a)**: a stamp cannot be checked against the build rules and would need throw-away code; terrain/ground/towers come first anyway | open, explained to owner |
-| E10 | Super Project state and slots 50/51 | (a) not editable (cleared on new maps, kept on opened ones); (b) editable | **(a)**: they are a state machine with construction progress the player starts in the game | open, explained to owner |
+| E10 | Super Project state and slots 50/51 | (a) not editable (cleared on new maps, kept on opened ones); (b) editable | **(a)**: they are a state machine with construction progress the player starts in the game | **(b)**: Super Project editable; becomes a future package, see [`super-project.md`](super-project.md) |
 
 ## 11. Sources
 
