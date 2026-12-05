@@ -19,6 +19,7 @@
 #include "oa4/formats/sprites.hpp"
 #include "oa4/render/framebuffer.hpp"
 #include "oa4/render/geometry.hpp"
+#include "oa4/render/hd_canvas.hpp"
 #include "oa4/world/game_tables.hpp"
 #include "oa4/world/map_data.hpp"
 #include "oa4/world/sprite_resolver.hpp"
@@ -144,6 +145,19 @@ struct HalfTerrain {
 // Pixel of a surface mask value (1 or 2) in a surface colour (maps.md "Terrain" step 7).
 [[nodiscard]] std::uint8_t terrain_surface_pixel(std::uint8_t value, int colour, int flag) noexcept;
 
+// HD sprites of one scale (D6 (b), docs/design/hd-art.md): index = sprite id, an empty image = no HD art for that id
+// (the original sprite is drawn as blocks).
+struct HdSpriteSet {
+    std::int32_t scale = 0;
+    std::vector<formats::HdImage> sprites;
+    // The palette true-colour sprites were anchored to (liveries keep their detail with it); may be null.
+    const formats::Palette* reference = nullptr;
+
+    [[nodiscard]] const formats::HdImage* find(std::uint16_t id) const noexcept {
+        return id < sprites.size() && !sprites[id].empty() ? &sprites[id] : nullptr;
+    }
+};
+
 class MapRenderer {
 public:
     // `graphics` must outlive the renderer. Throws formats::FormatError for inconsistent tables or graphics.
@@ -170,6 +184,15 @@ public:
     };
     [[nodiscard]] const std::vector<Pixel>& overflow() const noexcept { return overflow_; }
 
+    // HD target (nullptr = off, the default): every pixel the next draw()/draw_sprite() calls write into the 8-bit
+    // framebuffer is also written into `canvas` as a block, except sprites that `sprites` has at the canvas scale,
+    // which are drawn from their HD image (full size only; the half-size view draws the originals). Both must outlive
+    // the calls. The framebuffer's picture does not change.
+    void set_hd(HdCanvas* canvas, const HdSpriteSet* sprites = nullptr) noexcept {
+        hd_canvas_ = canvas;
+        hd_sprites_ = sprites;
+    }
+
     // Records every draw operation of the next draw() calls into `trace` (nullptr = off).
     void set_trace(std::vector<MapDrawCall>* trace) noexcept { trace_ = trace; }
 
@@ -180,6 +203,8 @@ private:
     world::ViewTables view_tables_;
     world::SpriteResolver resolver_;
     std::vector<MapDrawCall>* trace_ = nullptr;
+    HdCanvas* hd_canvas_ = nullptr;
+    const HdSpriteSet* hd_sprites_ = nullptr;
     std::vector<formats::Sprite> half_sprites_;  // shrink_half of every sprite with its WIDE.DAT parity (lazy)
     std::vector<Pixel> overflow_;
     // DS:0x74DA: while set, water ids 0x34/0x35 are skipped; global in the original, so it carries over between

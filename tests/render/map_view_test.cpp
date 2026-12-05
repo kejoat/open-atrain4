@@ -7,6 +7,8 @@
 #include <vector>
 
 #include "oa4/formats/error.hpp"
+#include "oa4/formats/hd_image.hpp"
+#include "oa4/render/hd_canvas.hpp"
 
 using namespace oa4;
 using render::MapDrawCall;
@@ -622,4 +624,65 @@ TEST_CASE("map view, rotated: corner heights come from the mirrored cell's right
     CHECK(calls[0] == sprite(3, 0x20, kCellX, level_y(3)));
     CHECK(calls[1].kind == MapDrawCall::Kind::terrain);
     CHECK(calls[1].corners == std::array{12, 16, 12, 12});
+}
+
+TEST_CASE("map view, HD: without HD art the HD picture is the 8-bit picture scaled up", "[render][mapview][hd]") {
+    world::MapFiles f = make_files();
+    for (std::size_t i = 0; i < 16; ++i) {
+        f.db[1 * 16 + i] = 0x21;  // every cell draws on every level
+    }
+    set_height(f, kTestX, kTestY - 1, 14);  // a slope: terrain from masks and walls
+    const Result plain = draw(f);
+
+    const render::MapGraphics graphics = make_graphics();
+    render::MapRenderer renderer(graphics, make_tables());
+    render::Framebuffer8 fb({640, 480}, kOldPixel);
+    render::HdCanvas hd;
+    hd.reset({0, 0, 640, 480}, 3, kOldPixel);
+    const render::HdSpriteSet none{.scale = 3, .sprites = {}};
+    renderer.set_hd(&hd, &none);
+    renderer.draw(fb, world::MapData::from_files(f, "synthetic"), {.cell_x = 8, .cell_y = 0});
+    CHECK(std::ranges::equal(fb.pixels(), plain.fb.pixels()));  // the 8-bit picture does not change
+
+    render::HdCanvas expected;
+    expected.reset({0, 0, 640, 480}, 3, kOldPixel);
+    expected.upscale(fb, {0, 0, 640, 480});
+    CHECK(std::ranges::equal(hd.indices(), expected.indices()));
+    CHECK(hd.colours().empty());
+}
+
+TEST_CASE("map view, HD: a sprite with HD art is drawn from it, the 8-bit picture keeps the original",
+          "[render][mapview][hd]") {
+    world::MapFiles f = make_files();
+    set_db(f, 3, 0x20);
+    const Result plain = draw(f);
+
+    // 0x20 at 2x: 64 x 4, index 0x99, the first four columns transparent.
+    formats::IndexedImage art{.width = 64, .height = 4, .pixels = std::vector<std::uint8_t>(256, 0x99)};
+    for (std::size_t row = 0; row < 4; ++row) {
+        std::fill_n(art.pixels.begin() + static_cast<std::ptrdiff_t>(row * 64), 4, std::uint8_t{0});
+    }
+    render::HdSpriteSet set{.scale = 2, .sprites = std::vector<formats::HdImage>(formats::kSpriteCount)};
+    set.sprites[0x20] = formats::make_hd_image(art, 2);
+
+    const render::MapGraphics graphics = make_graphics();
+    render::MapRenderer renderer(graphics, make_tables());
+    render::Framebuffer8 fb({640, 480}, kOldPixel);
+    render::HdCanvas hd;
+    hd.reset({0, 0, 640, 480}, 2, kOldPixel);
+    renderer.set_hd(&hd, &set);
+    renderer.draw(fb, world::MapData::from_files(f, "synthetic"), {.cell_x = 8, .cell_y = 0});
+    CHECK(std::ranges::equal(fb.pixels(), plain.fb.pixels()));
+    CHECK(hd.index_at({2 * kCellX + 4, 2 * level_y(3)}) == 0x99);
+    CHECK(hd.index_at({2 * kCellX + 63, 2 * level_y(3) + 3}) == 0x99);
+    CHECK(hd.index_at({2 * kCellX + 3, 2 * level_y(3)}) == kOldPixel);  // transparent in the HD art
+    CHECK(hd.index_at({2 * kCellX + 2, 2 * level_y(3) + 4}) == kOldPixel);
+
+    // Art of another scale is not used: the original is drawn as blocks.
+    render::Framebuffer8 fb3({640, 480}, kOldPixel);
+    render::HdCanvas hd3;
+    hd3.reset({0, 0, 640, 480}, 3, kOldPixel);
+    renderer.set_hd(&hd3, &set);
+    renderer.draw(fb3, world::MapData::from_files(f, "synthetic"), {.cell_x = 8, .cell_y = 0});
+    CHECK(hd3.index_at({3 * (kCellX + 1), 3 * level_y(3)}) == 0x20 + 20);
 }

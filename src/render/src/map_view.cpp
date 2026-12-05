@@ -287,6 +287,10 @@ public:
           d_(view.deepest_level),
           half_(view.zoom == 2),
           rot_(view.rotated || map_rotated) {
+        hd_ = r.hd_canvas_;
+        if (hd_ != nullptr && r.hd_sprites_ != nullptr && !half_ && r.hd_sprites_->scale == hd_->scale()) {
+            hd_set_ = r.hd_sprites_;
+        }
         clip_x0_ = std::max(view.redraw.x, 0);
         clip_y0_ = std::max(view.redraw.y, 0);
         clip_x1_ = std::min(view.redraw.x + view.redraw.w, fb.width());
@@ -403,6 +407,8 @@ private:
                                   .mirrored = mirrored});
         }
         const int width = static_cast<int>(s->image.width);
+        // HD art of this sprite (D6 (b)): drawn from its own image; the 8-bit framebuffer keeps the original.
+        const formats::HdImage* hd_image = hd_set_ != nullptr ? hd_set_->find(id) : nullptr;
         for (int row = 0; row < count; ++row) {
             const int sy = y + row;
             if (sy < clip_y0_ || sy >= clip_y1_) {
@@ -424,7 +430,31 @@ private:
                     v = recolour_vehicle_pixel(t_, car->model, v);
                 }
                 line[static_cast<std::size_t>(sx)] = v;
+                if (hd_image == nullptr) {
+                    hd_put(sx, sy, v);
+                }
             }
+        }
+        if (hd_image != nullptr) {
+            std::array<std::uint8_t, 256> livery{};
+            if (car != nullptr) {
+                for (std::size_t i = 0; i < livery.size(); ++i) {
+                    livery[i] = recolour_vehicle_pixel(t_, car->model, static_cast<std::uint8_t>(i));
+                }
+            }
+            hd_->blit(*hd_image, {x, y}, {clip_x0_, clip_y0_, clip_x1_ - clip_x0_, clip_y1_ - clip_y0_},
+                      {.mirrored = mirrored,
+                       .transparent_zero = true,
+                       .max_rows = rows < 0 ? -1 : count,
+                       .remap = car != nullptr ? &livery : nullptr,
+                       .reference = hd_set_->reference});
+        }
+    }
+
+    // The block of a pixel just written to the framebuffer, in the HD target (if any).
+    void hd_put(int x, int y, std::uint8_t v) noexcept {
+        if (hd_ != nullptr) {
+            hd_->put({x, y}, v);
         }
     }
 
@@ -619,7 +649,9 @@ private:
                         r_.graphics_
                             .masks[mask + static_cast<std::size_t>(row * kSlopeMaskSide + col + (right ? 16 : 0))];
                     if (v != 0) {
-                        line[static_cast<std::size_t>(hx + col)] = terrain_surface_pixel(v, surface_colour, flag);
+                        const std::uint8_t px = terrain_surface_pixel(v, surface_colour, flag);
+                        line[static_cast<std::size_t>(hx + col)] = px;
+                        hd_put(hx + col, y, px);
                     }
                 }
             }
@@ -635,6 +667,7 @@ private:
                 for (int col = 0; col < 16; ++col) {
                     if (terrain_column_visible(hx, col)) {
                         line[static_cast<std::size_t>(hx + col)] = colour;
+                        hd_put(hx + col, y, colour);
                     }
                 }
             }
@@ -647,6 +680,7 @@ private:
             return;
         }
         fb_.row(y)[static_cast<std::size_t>(x)] = v;
+        hd_put(x, y, v);
         if (y >= clip_y1_) {
             r_.overflow_.push_back({{x, y}, v});
         }
@@ -895,6 +929,8 @@ private:
     const int d_;
     const bool half_;
     const bool rot_;
+    HdCanvas* hd_ = nullptr;                                     // HD target (D6 (b)), null = off
+    const HdSpriteSet* hd_set_ = nullptr;                        // HD sprites at the target's scale (full size only)
     int clip_x0_ = 0, clip_y0_ = 0, clip_x1_ = 0, clip_y1_ = 0;  // real screen clip, exclusive x1/y1
     int terrain_x0_ = 0, terrain_x1_ = 0;
     int half_terrain_y1_ = 0;          // inclusive
