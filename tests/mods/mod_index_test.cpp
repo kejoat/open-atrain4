@@ -19,15 +19,15 @@
 
 namespace fs = std::filesystem;
 using namespace oa4::mods;
-using oa4::test::bytes_of;
+using oa4::test::span_of;
 using oa4::test::generate_key;
 using oa4::test::LocalIndex;
 using oa4::test::mod_json;
 using oa4::test::ModTempDir;
-using oa4::test::read_file;
+using oa4::test::read_text_file;
 using oa4::test::sign_text;
 using oa4::test::TestKey;
-using oa4::test::write_file;
+using oa4::test::write_text_file;
 using oa4::test::ZipBuilder;
 
 namespace {
@@ -167,7 +167,7 @@ TEST_CASE("minisign files are parsed and written", "[mods][index][signature]") {
     const auto line2 = legacy.find('\n') + 1;
     auto raw = *base64_decode(legacy.substr(line2, legacy.find('\n', line2) - line2));
     raw[1] = 'd';
-    legacy.replace(line2, legacy.find('\n', line2) - line2, base64_encode(bytes_of(raw)));
+    legacy.replace(line2, legacy.find('\n', line2) - line2, base64_encode(span_of(raw)));
     CHECK_FALSE(parse_minisign_signature(legacy, e));
     CHECK(e.find("legacy") != std::string::npos);
     CHECK_FALSE(parse_minisign_signature("untrusted comment: x\n!!!!\ntrusted comment: y\nAAAA\n", e));
@@ -189,40 +189,40 @@ TEST_CASE("signature verification fails closed", "[mods][index][signature][secur
     const std::string data = "index bytes";
     const auto sig = *parse_minisign_signature(sign_text(key, data), e);
 
-    CHECK_FALSE(verify_minisign(bytes_of(data), sig, keys, backend, "index.json").has_value());
+    CHECK_FALSE(verify_minisign(span_of(data), sig, keys, backend, "index.json").has_value());
     // Without a backend nothing is accepted; no key is built in (no hosting, D4).
-    CHECK(verify_minisign(bytes_of(data), sig, keys, nullptr, "index.json")->find("not available") !=
+    CHECK(verify_minisign(span_of(data), sig, keys, nullptr, "index.json")->find("not available") !=
           std::string::npos);
     CHECK(builtin_index_keys().empty());
     // Unknown key, changed data, changed trusted comment, signature of another file.
     const std::array others{other.pub};
-    CHECK(verify_minisign(bytes_of(data), sig, others, backend, "index.json")->find("unknown key") !=
+    CHECK(verify_minisign(span_of(data), sig, others, backend, "index.json")->find("unknown key") !=
           std::string::npos);
-    CHECK(verify_minisign(bytes_of("index bytez"), sig, keys, backend, "index.json")->find("does not match") !=
+    CHECK(verify_minisign(span_of("index bytez"), sig, keys, backend, "index.json")->find("does not match") !=
           std::string::npos);
     auto changed = sig;
     changed.trusted_comment += " extra";
-    CHECK(verify_minisign(bytes_of(data), changed, keys, backend, "index.json")->find("trusted comment") !=
+    CHECK(verify_minisign(span_of(data), changed, keys, backend, "index.json")->find("trusted comment") !=
           std::string::npos);
     const auto foreign = *parse_minisign_signature(sign_text(key, data, "other.json"), e);
-    CHECK(verify_minisign(bytes_of(data), foreign, keys, backend, "index.json")->find("another file") !=
+    CHECK(verify_minisign(span_of(data), foreign, keys, backend, "index.json")->find("another file") !=
           std::string::npos);
     // "file:index.json.bak" is not "file:index.json".
     const auto prefix = *parse_minisign_signature(sign_text(key, data, "index.json.bak"), e);
-    CHECK(verify_minisign(bytes_of(data), prefix, keys, backend, "index.json").has_value());
+    CHECK(verify_minisign(span_of(data), prefix, keys, backend, "index.json").has_value());
     // The same key id with another public key (a forged key file): the Ed25519 check fails.
     MinisignPublicKey forged = other.pub;
     forged.key_id = key.pub.key_id;
     const std::array forged_keys{forged};
-    CHECK(verify_minisign(bytes_of(data), sig, forged_keys, backend, "index.json")->find("does not match") !=
+    CHECK(verify_minisign(span_of(data), sig, forged_keys, backend, "index.json")->find("does not match") !=
           std::string::npos);
     // A flipped bit anywhere in the signature or the global signature is refused.
     auto flipped = sig;
     flipped.signature[17] ^= 0x01;
-    CHECK(verify_minisign(bytes_of(data), flipped, keys, backend, "index.json").has_value());
+    CHECK(verify_minisign(span_of(data), flipped, keys, backend, "index.json").has_value());
     flipped = sig;
     flipped.global_signature[40] ^= 0x80;
-    CHECK(verify_minisign(bytes_of(data), flipped, keys, backend, "index.json").has_value());
+    CHECK(verify_minisign(span_of(data), flipped, keys, backend, "index.json").has_value());
 }
 
 TEST_CASE("a local file:// index is fetched, verified, cached and listed", "[mods][index][client]") {
@@ -273,9 +273,9 @@ TEST_CASE("the index client refuses tampering, rollback and expiry", "[mods][ind
 
     // Tampered index (signature no longer matches).
     {
-        std::string text = read_file(li.repo / "index.json");
+        std::string text = read_text_file(li.repo / "index.json");
         text.replace(text.find("\"Local\""), 7, "\"Lokal\"");
-        write_file(li.repo / "index.json", text);
+        write_text_file(li.repo / "index.json", text);
         CHECK(refresh_index(li.config()).error.find("does not match") != std::string::npos);
     }
     // Signed with another key.
@@ -294,9 +294,9 @@ TEST_CASE("the index client refuses tampering, rollback and expiry", "[mods][ind
     // The cache still holds sequence 5 and is verified again on load: tampering with it is noticed.
     REQUIRE(load_cached_index(li.config()).index.has_value());
     {
-        std::string text = read_file(li.cache / "index.json");
+        std::string text = read_text_file(li.cache / "index.json");
         text.replace(text.find("\"Local\""), 7, "\"Lokal\"");
-        write_file(li.cache / "index.json", text);
+        write_text_file(li.cache / "index.json", text);
         CHECK(load_cached_index(li.config()).error.find("refused") != std::string::npos);
     }
     // Expired index: refused when fetched and when loaded from the cache.
@@ -310,7 +310,7 @@ TEST_CASE("the index client refuses tampering, rollback and expiry", "[mods][ind
     // Another URL starts without rollback state.
     auto cfg = li.config(2500);
     fs::copy_file(li.repo / "index.json", li.repo / "copy.json");
-    write_file(li.repo / "copy.json.minisig", sign_text(li.key, read_file(li.repo / "copy.json"), "copy.json"));
+    write_text_file(li.repo / "copy.json.minisig", sign_text(li.key, read_text_file(li.repo / "copy.json"), "copy.json"));
     cfg.url = path_to_file_url(li.repo / "copy.json");
     CHECK(load_cached_index(cfg).error == "no cached index for this URL");
     CHECK(refresh_index(cfg).index.has_value());
@@ -358,7 +358,7 @@ TEST_CASE("install and update from a local index", "[mods][index][client]") {
 
     // A folder package of the same id is the author's copy: shown as such, never removed.
     fs::create_directories(li.mods / "subsidy_dev");
-    write_file(li.mods / "subsidy_dev" / "mod.json", mod_json("subsidy", "0.1.0"));
+    write_text_file(li.mods / "subsidy_dev" / "mod.json", mod_json("subsidy", "0.1.0"));
     offers = list_offers(index.index->index, scan_mods_dir(li.mods, {}), v("1.0.0"));
     CHECK(offers[0].state == OfferState::folder);
     REQUIRE(install_from_index(*index.index, mod2, mod2.versions[0], li.fetcher, li.mods, {}).ok());
@@ -386,15 +386,15 @@ TEST_CASE("install refuses packages that do not match the index", "[mods][index]
     };
 
     // The file on the host was replaced after signing: wrong hash.
-    const std::string original = read_file(li.repo / "subsidy-1.0.0.zip");
+    const std::string original = read_text_file(li.repo / "subsidy-1.0.0.zip");
     std::string changed = original;
     changed.back() = static_cast<char>(changed.back() ^ 1);
-    write_file(li.repo / "subsidy-1.0.0.zip", changed);
+    write_text_file(li.repo / "subsidy-1.0.0.zip", changed);
     CHECK(install(good).error.find("SHA-256") != std::string::npos);
     // Larger than the index says: the transfer stops at the size.
-    write_file(li.repo / "subsidy-1.0.0.zip", original + "x");
+    write_text_file(li.repo / "subsidy-1.0.0.zip", original + "x");
     CHECK(install(good).error.find("larger") != std::string::npos);
-    write_file(li.repo / "subsidy-1.0.0.zip", original);
+    write_text_file(li.repo / "subsidy-1.0.0.zip", original);
     CHECK(mods_empty());
 
     // The index lists one mod but the package is another (a signed index with a wrong entry).
@@ -406,7 +406,7 @@ TEST_CASE("install refuses packages that do not match the index", "[mods][index]
     CHECK(install(wrong_hash).error.find("package hash") != std::string::npos);
     // A rejected package (unsafe zip) never reaches the mods folder, even with a matching hash.
     ZipBuilder().add("mod.json", mod_json("subsidy", "1.0.0")).add("evil.exe", "MZ").write(li.repo / "bad.zip");
-    const std::string bad = read_file(li.repo / "bad.zip");
+    const std::string bad = read_text_file(li.repo / "bad.zip");
     IndexVersion rejected = good;
     rejected.url = "bad.zip";
     rejected.sha256 = oa4::sha256_hex(std::string_view(bad));
@@ -416,7 +416,7 @@ TEST_CASE("install refuses packages that do not match the index", "[mods][index]
     CHECK(mods_empty());
 
     // A different file with the target name is never overwritten.
-    write_file(li.mods / "subsidy-1.0.0.zip", "not a zip");
+    write_text_file(li.mods / "subsidy-1.0.0.zip", "not a zip");
     CHECK(install(good).error.find("already exists") != std::string::npos);
-    CHECK(read_file(li.mods / "subsidy-1.0.0.zip") == "not a zip");
+    CHECK(read_text_file(li.mods / "subsidy-1.0.0.zip") == "not a zip");
 }

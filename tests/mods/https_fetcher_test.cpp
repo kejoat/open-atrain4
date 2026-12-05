@@ -24,11 +24,15 @@ constexpr Socket kNoSocket = INVALID_SOCKET;
 inline void close_socket(Socket s) {
     closesocket(s);
 }
+inline int poll_socket(pollfd* fds, unsigned n, int timeout_ms) {
+    return WSAPoll(fds, n, timeout_ms);
+}
+using IoLen = int;
 constexpr int kSendFlags = 0;
 #else
 #include <arpa/inet.h>
 #include <netinet/in.h>
-#include <sys/select.h>
+#include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
 using Socket = int;
@@ -36,6 +40,10 @@ constexpr Socket kNoSocket = -1;
 inline void close_socket(Socket s) {
     close(s);
 }
+inline int poll_socket(pollfd* fds, unsigned n, int timeout_ms) {
+    return poll(fds, n, timeout_ms);
+}
+using IoLen = std::size_t;
 constexpr int kSendFlags = MSG_NOSIGNAL;  // the client may have hung up (size cap, timeout): no SIGPIPE
 #endif
 
@@ -91,11 +99,10 @@ public:
 private:
     void serve() {
         while (!stop_) {
-            fd_set set;
-            FD_ZERO(&set);
-            FD_SET(listener_, &set);
-            timeval tv{0, 50'000};
-            if (select(static_cast<int>(listener_ + 1), &set, nullptr, nullptr, &tv) <= 0) {
+            pollfd p{};
+            p.fd = listener_;
+            p.events = POLLIN;
+            if (poll_socket(&p, 1, 50) <= 0) {
                 continue;
             }
             const Socket client = accept(listener_, nullptr, nullptr);
@@ -112,7 +119,7 @@ private:
         std::string request;
         char buffer[2048];
         while (request.find("\r\n\r\n") == std::string::npos && request.size() < 16384) {
-            const auto n = recv(client, buffer, sizeof buffer, 0);
+            const auto n = recv(client, buffer, static_cast<IoLen>(sizeof buffer), 0);
             if (n <= 0) {
                 return;
             }
@@ -139,7 +146,7 @@ private:
 
     static void send_all(Socket s, std::string_view data) {
         while (!data.empty()) {
-            const auto n = send(s, data.data(), static_cast<int>(data.size()), kSendFlags);
+            const auto n = send(s, data.data(), static_cast<IoLen>(data.size()), kSendFlags);
             if (n <= 0) {
                 return;
             }

@@ -24,7 +24,7 @@
 
 namespace oa4::test {
 
-inline std::span<const std::uint8_t> bytes_of(std::string_view s) {
+inline std::span<const std::uint8_t> span_of(std::string_view s) {
     return {reinterpret_cast<const std::uint8_t*>(s.data()), s.size()};
 }
 
@@ -51,7 +51,7 @@ inline mods::Ed25519Signature ed25519_sign(const TestKey& key, std::span<const s
 // The text of `minisign -S -m <file>` for `data` (prehashed "ED" mode, default trusted comment).
 inline std::string sign_text(const TestKey& key, std::string_view data, std::string_view file = "index.json") {
     mods::Blake2b512 digest{};
-    crypto_generichash(digest.data(), digest.size(), bytes_of(data).data(), data.size(), nullptr, 0);
+    crypto_generichash(digest.data(), digest.size(), span_of(data).data(), data.size(), nullptr, 0);
     mods::MinisignSignature sig;
     sig.key_id = key.pub.key_id;
     sig.signature = ed25519_sign(key, digest);
@@ -62,14 +62,14 @@ inline std::string sign_text(const TestKey& key, std::string_view data, std::str
     return mods::format_minisign_signature(sig, "signature from the test key");
 }
 
-inline void write_file(const std::filesystem::path& path, std::string_view text) {
+inline void write_text_file(const std::filesystem::path& path, std::string_view text) {
     std::filesystem::create_directories(path.parent_path());
     std::ofstream f(path, std::ios::binary | std::ios::trunc);
     f << text;
     REQUIRE(f.good());
 }
 
-inline std::string read_file(const std::filesystem::path& path) {
+inline std::string read_text_file(const std::filesystem::path& path) {
     std::ifstream f(path, std::ios::binary);
     return {std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
 }
@@ -98,7 +98,7 @@ struct LocalIndex {
             .write(repo / file);
         const auto package = mods::read_package(repo / file, {});
         REQUIRE(package.ok());
-        const std::string data = read_file(repo / file);
+        const std::string data = read_text_file(repo / file);
         const mods::IndexVersion iv{.version = *mods::parse_semver(version),
                                     .url = file,
                                     .sha256 = sha256_hex(std::string_view(data)),
@@ -127,8 +127,8 @@ struct LocalIndex {
     // Writes index.json and its signature (signed with `signer`, default the index's key).
     void publish(const TestKey* signer = nullptr) {
         const std::string text = mods::write_mod_index(index);
-        write_file(repo / "index.json", text);
-        write_file(repo / "index.json.minisig", sign_text(signer != nullptr ? *signer : key, text));
+        write_text_file(repo / "index.json", text);
+        write_text_file(repo / "index.json.minisig", sign_text(signer != nullptr ? *signer : key, text));
     }
 
     [[nodiscard]] std::string url() const { return mods::path_to_file_url(repo / "index.json"); }
