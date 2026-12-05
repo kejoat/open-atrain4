@@ -491,10 +491,9 @@ TEST_CASE("map screen: every bottom-bar, sub-menu and tool event reaches its reg
     std::vector<std::uint16_t> codes{app::code::subsidiaries, app::code::growth, app::code::stocks};
     // The track tools (G2a: k 0, 5, 20, 21, 24), the station tools (G2b: k 3, 8) and the building, land, airport and
     // port tools (G2c: k 10..19, 22, 23) are real tool sessions (tests/app/tools/*_tools_test.cpp), the vehicle tools
-    // and schedules (G3: k 1, 2, 4, 6, 7, 9) real windows (vehicle_tools_test.cpp, schedule_tools_test.cpp).
-    const auto track_tool = [](std::uint16_t k) {
-        return k <= 24;  // 25 and 26 are still stubs
-    };
+    // and schedules (G3: k 1, 2, 4, 6, 7, 9) real windows (vehicle_tools_test.cpp, schedule_tools_test.cpp), the Super
+    // Projects (SP.1: k 25, 26) their dialogs.
+    const auto track_tool = [](std::uint16_t k) { return k <= 26; };
     for (std::uint16_t k = 0; k <= 26; ++k) {
         if (!track_tool(k)) {
             codes.push_back(static_cast<std::uint16_t>(app::code::tool_first + k));
@@ -567,7 +566,8 @@ TEST_CASE("map screen: every bottom-bar, sub-menu and tool event reaches its reg
     for (const sim::cmd::Issued& i : a.session()->simulation().journal()) {
         journal.emplace_back(sim::cmd::name(i.command));
     }
-    CHECK(journal == std::vector<std::string>{"subsidiary_market_open", "growth_open", "stock_open", "report_open"});
+    CHECK(journal == std::vector<std::string>{"subsidiary_market_open", "growth_open", "stock_open",
+                                              "super_project_open", "super_project_open", "report_open"});
     // A map click without a tool reaches the station window, silent until package G2b.
     click(a, {300, 200});
     a.frame(0);
