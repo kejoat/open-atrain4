@@ -569,6 +569,28 @@ fields. Mod authors run it before publishing; the sample mods run it in CI (with
   because of a mod.
 - Messages to the player are short and translated (de/en); details go to the log and the browser's detail view.
 
+**Built (M8.12):** `oa4/scripting/mod_errors.hpp`. The log modules are as above; the per-mod handle is a log
+module named at run time (`OA4_LOG_TO`), so a level spec `info,mods.<id>=trace` (`--log-level`, `OPENA4_LOG`) works
+without a rebuild. Every call into a sandbox runs inside `OA4_LOG_SCOPE("mod_hook", "mod=<id> <version>
+context=<sim|ui> hook=<name>")`; `mods.lua` logs each call at TRACE. A failed call logs one ERROR record in `mods.<id>`
+(first line: mod, version, context, hook, game date and sub-tick, `error n of 3` or the abort, message; then
+`arguments:`, `counters:` instructions and bytes against their limits, the Lua traceback); the arguments and date
+are built only for a failed call (a non-owning `DescribeCall` callback), so successful calls format nothing. Errors
+are counted per sandbox, i.e. per context: the sim context's count is saved in the sidecar record (`"errors"`,
+written only when > 0, so saves without mod errors keep the M8.10 layout) together with the suspension, so a reload
+suspends at the same error; the ui context's count and suspension last for the session only (the ui context cannot
+change the simulation, so lock-step and replays are unaffected). Suspensions are reported once
+(`LuaModHooks::take_suspensions`, `ModsUi::take_suspensions`); the app (`SessionMods::take_notices`) adds the
+package file and shows a message box with the advisor in the original style (`MOD <id> <version> (<file>)
+ANGEHALTEN: 3 SKRIPTFEHLER, ZULETZT IN <hook>. DETAILS IM LOG.`; budget/memory: `RECHENZEIT` / `SPEICHERGRENZE
+ÜBERSCHRITTEN IN <hook>`; English alike), also with messages switched off. A sim script that cannot start and, once
+per mod set, every installed mod that cannot load (rejected package with its first error incl. JSON pointer, or a
+resolver exclusion other than *disabled*) get a message `KANN NICHT STARTEN` / `NICHT GELADEN: <reason>` when a game
+starts. The crash handler's app info (and the support bundle manifest, section `[app info]`) lists the game's mods:
+`mods.active[n]: <id> <version> <sha256:package> (running, n script error(s) | suspended: <reason> | data only |
+missing: record kept)`; the running hook is in the report's active scopes. Determinism: errors are deterministic
+in the sim context, logging never feeds back, and a game with no mods writes exactly what it wrote before.
+
 ## 10. Open decisions for the owner
 
 | # | Question | Options | Recommendation | Decision (owner, 2026-12-05) |

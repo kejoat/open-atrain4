@@ -21,7 +21,8 @@ openA4-cli mod list [--mods-dir <folder>] [--edition <id>] [--enable <id>]...
 with its status: `on` (with its place in the load order), `off` (not enabled), `excluded` (enabled but cannot load,
 with the reason), `error` (the package is rejected) or `shadowed` (another copy of the same mod is used). Without
 `--enable`, all installed mods count as enabled; with it, the given ids in that order are the player's selection.
-Every mod that cannot load is also written to the log as a warning with its id, version, file and the exact reason.
+Every mod that cannot load is also written to the log as a warning with its id, version, file and the exact reason;
+in the game, a message box names it (id, version, file, reason) when the first game starts (once per set of mods).
 
 ## The mod manager in the game
 
