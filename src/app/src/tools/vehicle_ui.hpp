@@ -105,8 +105,11 @@ struct ScheduleSelection {
     int bus_slot = 30;
     int first_row = 0;  // scroll top DS:0x109C
     int row = 0;        // selected row DS:0x10A2
-    // Target of the departure chooser: the stop indices it sets (SETZEN: one, ALLE SET: from the first visible row).
-    std::vector<int> stops;
+    // Target of the departure chooser: SETZEN (edit 1) for row `edit_row`, ALLE SET (edit 2) from `edit_row`.
+    int edit = 1;
+    int edit_row = 0;
+    // Rows where VERLAENGERN inserted an empty row since the list was last rebuilt (bytes, 0xFF = none).
+    std::uint32_t extend = 0xFFFFFFFFU;
     int target_slot = -1;
     bool changed = false;  // a child changed the schedule: the window redraws its rows
 };

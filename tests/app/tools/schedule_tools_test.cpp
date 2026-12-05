@@ -1,12 +1,13 @@
 // Package G3: the schedule windows 34 / 39 with the month window 28 and the departure-time chooser 23 (ui.md 16.4,
-// transport.md 4.6) at Classic 640 x 480 on synthetic data. Pixel tests: the selected vehicle and stop row green,
-// the month marks. Behaviour: DURCH / NACH / UMKEHR / 1 STUNDE / SETZEN / ALLE SET issue schedule_set with the
-// departure nibble, PM and TURN bits of the original's record, SPEZIAL issues schedule_months; the state equals the
-// same commands run directly.
+// transport.md 4.10) at Classic 640 x 480 on synthetic data. The stop list is the route trace of the simulation (a
+// shuttle on a straight line between two stations). Pixel tests: the selected vehicle and row green, the month marks.
+// Behaviour: the action, time, VERLÄNGERN, LÖSCHEN and platform buttons issue schedule_stop, the name button
+// vehicle_rename through the text input, SPEZIAL schedule_months; the state equals the same commands run directly.
 #include <catch2/catch_test_macros.hpp>
 
 #include "../../../src/app/src/tools/vehicle_ui.hpp"
 #include "oa4/sim/transport/commerce.hpp"
+#include "oa4/sim/transport/schedule.hpp"
 #include "vehicle_test_context.hpp"
 
 namespace {
@@ -15,36 +16,56 @@ using namespace oa4;
 using namespace oa4::g3test;
 namespace tr = sim::transport;
 
-// Three stations (AS 0, 1, 3; record 2 unused) with the maps' default schedule 0xEE, and train slot 0 bought.
-void setup_stations(sim::test::BuildWorld& w) {
-    const std::array<int, 3> records{0, 1, 3};
-    for (const int r : records) {
-        const auto i = static_cast<std::size_t>(r);
-        w.net.stations.set_byte(i, tr::kStopX, static_cast<std::uint8_t>(20 + r));
-        w.net.stations.set_byte(i, tr::kStopY, 20);
+constexpr tr::Cell kStart{.x = 40, .y = 40};
+
+void name_station(sim::test::BuildWorld& w, std::size_t i, const std::string& name) {
+    for (std::size_t k = 0; k < name.size(); ++k) {
+        w.net.stations.set_byte(i, 0x10 + k, static_cast<std::uint8_t>(name[k]));
+    }
+}
+
+// Rail along direction 5 from (40, 40), ten cells; station 0's platform on the first cell, station 1's on the last
+// (anchor one cell before, orientation 5); train slot 0 (one car) in the middle heading for station 1.
+void setup_line(sim::test::BuildWorld& w) {
+    w.lay(kStart, 5, 10, 0x41);
+    const std::array<tr::Cell, 2> anchors{w.step(kStart, 1), w.step(kStart, 5, 8)};
+    for (std::size_t i = 0; i < anchors.size(); ++i) {
+        w.net.stations.set_byte(i, tr::kStopX, static_cast<std::uint8_t>(anchors[i].x));
+        w.net.stations.set_byte(i, tr::kStopY, static_cast<std::uint8_t>(anchors[i].y));
         w.net.stations.set_byte(i, tr::kStopLevel, 3);
-        const std::string name = "STATION " + std::to_string(r);
-        for (std::size_t k = 0; k < name.size(); ++k) {
-            w.net.stations.set_byte(i, 0x10 + k, static_cast<std::uint8_t>(name[k]));
-        }
+        w.net.stations.set_byte(i, tr::kStopKind, 5);
+        w.net.stations.set_byte(i, tr::kStationTrack, 0x01);
         for (std::size_t k = tr::kStopNibbles; k < tr::kStopNibbles + 16; ++k) {
             w.net.stations.set_byte(i, k, 0xEE);
         }
+        name_station(w, i, "STATION " + std::to_string(i));
     }
-    w.net.stations.set_stat(3, tr::kStatPassengers, 12);
+    w.net.stations.set_stat(0, tr::kStatPassengers, 12);
     w.state.cash = 100'000'000;
     REQUIRE(tr::buy_train(w.net, w.state, 0, 18, 2).ok());
+    tr::Vehicle& v = w.net.vehicles[0];
+    const tr::Cell head = w.step(kStart, 5, 5);
+    v.flags = tr::kFlagOnMap;
+    v.cars_n = 1;
+    v.cars[0] = {.x = static_cast<std::uint8_t>(head.x), .y = static_cast<std::uint8_t>(head.y), .level = 3};
+    v.dirs.fill(5);
+    v.state = 2;
 }
 
 render::Point button(int x, int y, int w = 10, int h = 6) {
     return {16 + x + w, 16 + y + h};
 }
+const render::Point kName = button(106, 106, 40, 10);
 const render::Point kPass = button(164, 149, 9, 10);
 const render::Point kReverse = button(206, 149, 9, 10);
+const render::Point kDepart = button(231, 149, 9, 10);
 const render::Point kOneHour = button(259, 133, 20, 5);
 const render::Point kSet = button(259, 157, 20, 5);
 const render::Point kSetAll = button(259, 169, 20, 5);
 const render::Point kSpecial = button(217, 36, 40, 10);
+const render::Point kExtend = button(217, 78, 40, 10);
+const render::Point kDelete = button(217, 58, 40, 10);
+const render::Point kPlatformUp = button(139, 138, 8, 10);
 render::Point row(int r) {
     return {40 + 60, 205 + 19 * r + 9};
 }
@@ -58,26 +79,36 @@ void open_schedule(G3Context& ctx) {
     REQUIRE(ctx.open("tool_train_schedule"));
 }
 
+std::vector<std::string> issued_text(const G3Context& ctx) {
+    std::vector<std::string> out;
+    for (const cmd::Command& c : ctx.issued) {
+        out.push_back(cmd::to_string(c));
+    }
+    return out;
+}
+
 }  // namespace
 
-TEST_CASE("schedule window: vehicle and first stop marked, statistics of the stop", "[app][tools][g3]") {
+TEST_CASE("schedule window: the stop list is the route trace; row and vehicle marked", "[app][tools][g3]") {
     G3Context ctx;
-    setup_stations(ctx.world);
+    setup_line(ctx.world);
+    const tr::StopList trace = tr::stop_list(ctx.world.net, 0, ctx.world.state.hour, ctx.world.state.sub_tick);
+    REQUIRE(trace.result == 0);
+    REQUIRE(trace.count == 3);
+    REQUIRE(trace.rows[0].station == 1);
     open_schedule(ctx);
     REQUIRE(ctx.manager.names() == std::vector<std::string_view>{"tool_train_schedule"});
     // Train 1 green in the 10 x 3 grid at (8, 54); train 2 grey.
     CHECK(ctx.at(16 + 8 + 1, 16 + 54 + 1) == kGreen);
     CHECK(ctx.at(16 + 8 + 21, 16 + 54 + 1) == kGrey);
-    // Row 0 green, rows 1..2 grey (stations), row 3 grey (empty).
+    // Row 0 green, the others grey; the column gaps keep the window colour.
     CHECK(ctx.at(40 + 2, 205 + 2) == kGreen);
     CHECK(ctx.at(40 + 2, 224 + 2) == kGrey);
-    CHECK(ctx.at(40 + 2, 262 + 2) == kGrey);
-    // The column gaps keep the window colour.
     CHECK(ctx.at(40 + 112, 205 + 2) == 0x0F);
-    // Selecting row 2 (AS record 3): its passengers 12 x 10 = 120 are shown with the last cell at x 572.
-    ctx.click(row(2));
+    // Row 1 is station 0: its passengers 12 x 10 = 120 are shown with the last cell at x 572.
+    ctx.click(row(1));
     CHECK(ctx.at(40 + 2, 205 + 2) == kGrey);
-    CHECK(ctx.at(40 + 2, 243 + 2) == kGreen);
+    CHECK(ctx.at(40 + 2, 224 + 2) == kGreen);
     CHECK(ctx.at(16 + 556, 16 + 35 + 5) == 0x00);
     CHECK(ctx.issued.empty());
     ctx.click({300, 400}, ui::Button::right);
@@ -86,7 +117,7 @@ TEST_CASE("schedule window: vehicle and first stop marked, statistics of the sto
 
 TEST_CASE("schedule window: the mouse wheel scrolls the stop list like the arrows", "[app][tools][g3][wheel]") {
     G3Context ctx;
-    setup_stations(ctx.world);
+    setup_line(ctx.world);
     open_schedule(ctx);
     CHECK(ctx.manager.wheel(ctx, -1, {300, 300}));  // down
     CHECK(app::tools::schedule_selection().first_row == 1);
@@ -96,44 +127,75 @@ TEST_CASE("schedule window: the mouse wheel scrolls the stop list like the arrow
     CHECK(app::tools::schedule_selection().first_row == 0);
 }
 
-TEST_CASE("schedule window: the stop buttons issue schedule_set like the original's record", "[app][tools][g3]") {
+TEST_CASE("schedule window: action and time buttons issue schedule_stop", "[app][tools][g3]") {
     G3Context ctx;
-    setup_stations(ctx.world);
+    setup_line(ctx.world);
     open_schedule(ctx);
-    ctx.click(kPass);
-    ctx.click(kReverse);
+    ctx.click(kPass);     // row 0: DURCH
+    ctx.click(kReverse);  // row 0: UMKEHR
     ctx.click(row(1));
     ctx.click(kSet);
     REQUIRE(ctx.manager.names() == std::vector<std::string_view>{"tool_train_schedule", "schedule_hours"});
     ctx.click(hour(17));
     CHECK(ctx.manager.names() == std::vector<std::string_view>{"tool_train_schedule"});
     ctx.click(kOneHour);
+    ctx.click(kDepart);  // row 1: AB
     ctx.click(row(0));
     ctx.click(kSetAll);
     ctx.click(hour(6));
     const std::vector<std::string> expected{
-        cmd::to_string(cmd::ScheduleSet{.slot = 0, .stop = 0, .departure = 15, .pm = 0, .turn = 0}),
-        cmd::to_string(cmd::ScheduleSet{.slot = 0, .stop = 0, .departure = 14, .pm = 0, .turn = 1}),
-        cmd::to_string(cmd::ScheduleSet{.slot = 0, .stop = 1, .departure = 5, .pm = 1, .turn = 0}),
-        cmd::to_string(cmd::ScheduleSet{.slot = 0, .stop = 1, .departure = 14, .pm = 0, .turn = 0}),
-        cmd::to_string(cmd::ScheduleSet{.slot = 0, .stop = 0, .departure = 6, .pm = 0, .turn = 1}),
-        cmd::to_string(cmd::ScheduleSet{.slot = 0, .stop = 1, .departure = 6, .pm = 0, .turn = 0}),
-        cmd::to_string(cmd::ScheduleSet{.slot = 0, .stop = 3, .departure = 6, .pm = 0, .turn = 0})};
-    std::vector<std::string> got;
-    for (const cmd::Command& c : ctx.issued) {
-        got.push_back(cmd::to_string(c));
-    }
-    CHECK(got == expected);
-    // AS byte 0x2A (slot 0: low nibble) of record 0 = 6, TURN bit 0 set.
+        cmd::to_string(cmd::ScheduleStop{.slot = 0, .edit = 0, .row = 0, .value = 0}),
+        cmd::to_string(cmd::ScheduleStop{.slot = 0, .edit = 0, .row = 0, .value = 2}),
+        cmd::to_string(cmd::ScheduleStop{.slot = 0, .edit = 1, .row = 1, .value = 17}),
+        cmd::to_string(cmd::ScheduleStop{.slot = 0, .edit = 0, .row = 1, .value = 4}),
+        cmd::to_string(cmd::ScheduleStop{.slot = 0, .edit = 0, .row = 1, .value = 3}),
+        cmd::to_string(cmd::ScheduleStop{.slot = 0, .edit = 2, .row = 0, .value = 6})};
+    CHECK(issued_text(ctx) == expected);
+    CHECK(ctx.world.net.vehicles[0].diagram_id == 0);  // AB on station 0
     CHECK((ctx.world.net.stations.byte(0, tr::kStopNibbles) & 0x0F) == 6);
-    CHECK((ctx.world.net.stations.byte(0, tr::kStopTurn) & 1) == 1);
     CHECK(ctx.messages.empty());
-    CHECK(same_state_as_commands(ctx, ctx.issued, setup_stations));
+    CHECK(same_state_as_commands(ctx, ctx.issued, setup_line));
+}
+
+TEST_CASE("schedule window: VERLAENGERN rows travel with the next command; LOESCHEN, platform", "[app][tools][g3]") {
+    G3Context ctx;
+    setup_line(ctx.world);
+    open_schedule(ctx);
+    ctx.click(row(1));
+    ctx.click(kExtend);  // an empty row at 1: no command yet, the list shows it
+    CHECK(ctx.issued.empty());
+    CHECK(app::tools::schedule_selection().extend == 0xFFFFFF01U);
+    ctx.click(kDelete);      // LÖSCHEN of the empty row 1, with the VERLÄNGERN row in the command
+    ctx.click(kPlatformUp);  // station 0 has no second platform: the command does nothing
+    REQUIRE(ctx.issued.size() == 2);
+    CHECK(cmd::to_string(ctx.issued[0]) ==
+          cmd::to_string(cmd::ScheduleStop{
+              .slot = 0, .edit = 3, .row = 1, .value = 0, .extend = static_cast<std::int32_t>(0xFFFFFF01U)}));
+    CHECK(cmd::to_string(ctx.issued[1]) == cmd::to_string(cmd::ScheduleStop{.slot = 0, .edit = 4, .row = 1}));
+    CHECK(app::tools::schedule_selection().extend == 0xFFFFFFFFU);
+    CHECK(same_state_as_commands(ctx, ctx.issued, setup_line));
+}
+
+TEST_CASE("schedule window: the name button renames the vehicle through the text input", "[app][tools][g3]") {
+    G3Context ctx;
+    setup_line(ctx.world);
+    open_schedule(ctx);
+    ctx.click(kName);
+    REQUIRE(ctx.manager.names() == std::vector<std::string_view>{"tool_train_schedule", "text_input"});
+    const render::Point at{120, 143};
+    ctx.click({at.x + 10 + 13 * (23 % 13) + 6, at.y + 40 + 18 * (23 / 13) + 9});  // grid cell 23: X
+    ctx.click({at.x + 188 + 10, at.y + 40 + 5});                                  // OK
+    REQUIRE(ctx.manager.names() == std::vector<std::string_view>{"tool_train_schedule"});
+    REQUIRE(ctx.issued.size() == 1);
+    REQUIRE(std::holds_alternative<cmd::VehicleRename>(ctx.issued[0]));
+    const std::string name = cmd::name_text(std::get<cmd::VehicleRename>(ctx.issued[0]).name);
+    CHECK(name.find('X') != std::string::npos);
+    CHECK(app::tools::vehicle_name(ctx.world.net.vehicles[0]) == name);
 }
 
 TEST_CASE("schedule window: SPEZIAL toggles months with schedule_months", "[app][tools][g3]") {
     G3Context ctx;
-    setup_stations(ctx.world);
+    setup_line(ctx.world);
     open_schedule(ctx);
     ctx.click(kSpecial);
     REQUIRE(ctx.manager.names() == std::vector<std::string_view>{"tool_train_schedule", "schedule_months"});
@@ -146,12 +208,12 @@ TEST_CASE("schedule window: SPEZIAL toggles months with schedule_months", "[app]
     CHECK(ctx.at(152 + 8 + 24 * 2 + 2, 166 + 34 + 2) == kGrey);
     ctx.click({600, 400}, ui::Button::right);
     CHECK(ctx.manager.names() == std::vector<std::string_view>{"tool_train_schedule"});
-    CHECK(same_state_as_commands(ctx, ctx.issued, setup_stations));
+    CHECK(same_state_as_commands(ctx, ctx.issued, setup_line));
 }
 
 TEST_CASE("schedule window: the bus schedule opens nothing without buses", "[app][tools][g3]") {
     G3Context ctx;
-    setup_stations(ctx.world);
+    setup_line(ctx.world);
     app::tools::schedule_selection() = {};
     const std::vector<std::uint8_t> before(ctx.fb.pixels().begin(), ctx.fb.pixels().end());
     CHECK_FALSE(ctx.open("tool_bus_schedule"));

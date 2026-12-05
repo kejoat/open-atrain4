@@ -1,13 +1,13 @@
-// Schedules (package G3, docs/spec/ui.md 16.4, transport.md 4.6): tools 4 / 9 (windows 34 / 39, 36bd:0178 /
+// Schedules (package G3, docs/spec/ui.md 16.4, transport.md 4.10): tools 4 / 9 (windows 34 / 39, 36bd:0178 /
 // 36bd:1afe) with the month window 28 (SPEZIAL, 36bd:36a2) and the departure-time chooser 23 (36bd:0004).
 //
-// The simulation keeps a vehicle's schedule per station (departure nibble, PM and TURN bits of the AS / SB record),
-// so the remake's stop list shows every station (bus stop) of the table in record order with this vehicle's setting;
-// the original's own stop list (the 6-byte diagram table 5c31:DDBE with platforms, VERLÄNGERN and LÖSCHEN) is UI
-// data without a sim command and is not edited here (ui.md 16.4 remake note). Every change is a schedule_set or
-// schedule_months command.
+// The stop list is the original's: the route trace of the simulation (transport::stop_list, 3a59:02ea) drives a copy
+// of the vehicle through the network and lists the stations it stops at, with platform, arrival hour, departure and
+// action. Every button is a sim command: schedule_stop (actions, times, LÖSCHEN, platforms, a station picked on the
+// route map, with the rows VERLÄNGERN inserted since the last redraw), schedule_months and vehicle_rename.
 #include <algorithm>
 #include <array>
+#include <cstdlib>
 #include <format>
 #include <memory>
 #include <optional>
@@ -16,8 +16,10 @@
 
 #include "../windows/factories.hpp"
 #include "oa4/app/session.hpp"
+#include "oa4/app/windows/text_input.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/render/satellite.hpp"
+#include "oa4/sim/transport/schedule.hpp"
 #include "oa4/ui/desktop.hpp"
 #include "oa4/ui/fmt_window.hpp"
 #include "tool_session.hpp"
@@ -37,20 +39,20 @@ constexpr std::uint16_t kName = 0x3E9;
 constexpr std::uint16_t kSpecial = 0x3EA;
 constexpr std::uint16_t kExtend = 0x3EC;
 constexpr std::uint16_t kDelete = 0x3ED;
-constexpr std::uint16_t kPass = 0x3EE;     // DURCH
-constexpr std::uint16_t kTo = 0x3EF;       // NACH
-constexpr std::uint16_t kReverse = 0x3F0;  // UMKEHR
-constexpr std::uint16_t kDepart = 0x3F1;   // AB
-constexpr std::uint16_t kSet = 0x3F2;      // SETZEN
-constexpr std::uint16_t kSetAll = 0x3F3;   // ALLE SET
+constexpr std::uint16_t kPass = 0x3EE;    // DURCH, action 0
+constexpr std::uint16_t kDepart = 0x3F1;  // AB, action 3 (NACH 0x3EF = 1, UMKEHR 0x3F0 = 2)
+constexpr std::uint16_t kSet = 0x3F2;     // SETZEN
+constexpr std::uint16_t kSetAll = 0x3F3;  // ALLE SET
 constexpr std::uint16_t kUp = 0x3F4;
 constexpr std::uint16_t kDown = 0x3F6;
 constexpr std::uint16_t kPlatformUp = 0x3F8;
 constexpr std::uint16_t kPlatformDown = 0x3F9;
-constexpr std::uint16_t kOneHour = 0x3FA;  // 1 STUNDE
+constexpr std::uint16_t kOneHour = 0x3FA;  // 1 STUNDE, action 4
 constexpr std::uint16_t kFirstRow = 0x100;
+constexpr std::uint16_t kRouteMap = 0x7E00;  // remake id of the route-map box (the original reads the mouse, 36bd:28de)
 
 constexpr int kRows = 8;
+constexpr int kMaxTop = 0x14;  // 36bd:0390: the scroll top stays at most 20
 // The stop rows: 280 x 18 from (40, 205) on the screen, pitch 19 (capture tools/05); cells name, platform, action,
 // time, stop length with one-pixel gaps in the window colour.
 constexpr render::Point kRowsAt{40, 205};
@@ -59,6 +61,12 @@ struct Column {
     std::int32_t w;
 };
 constexpr std::array<Column, 5> kColumns{{{0, 112}, {113, 20}, {134, 17}, {152, 63}, {216, 64}}};
+// The route map of 36bd:28de / 2e6a: 255 x 121 pixels at (0x148, 0xEB), two pixels per map column, y + 6 = map row.
+constexpr render::Rect kRouteMapRect{0x148, 0xEB, 0xFF, 0x79};
+// Name button text_input position (36bd:0911).
+constexpr render::Point kNameInputAt{120, 143};
+// DS:0x4748: action pictogram of each row flag value (1 NACH, 2 UMKEHR, 3 AB; 0 = DURCH rows).
+constexpr std::array<int, 16> kFlagIcon{0, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3};
 
 // Pictures of the statistics part (ui.md 16.4): the station picture (36bd:1748, map view clip 328..583 x 114..226;
 // an empty row fills (328, 114)-(584, 227) with 0x0B) and the network map (3df6:0b4c at (328, 235)) with the yellow
@@ -74,46 +82,43 @@ constexpr std::uint8_t kCrossColour = 0xB7;
 constexpr int kCameraDx = 13;
 constexpr int kCameraDy = 25;
 
-constexpr std::int32_t kDefaultStop = 14;  // nibble 14: one-hour stop
-constexpr std::int32_t kPassNibble = 15;
-
-// One vehicle's setting at one station (transport.md 4.6 / 4.8).
-struct StopSetting {
-    std::int32_t departure = kDefaultStop;
-    std::int32_t pm = 0;
-    std::int32_t turn = 0;
-};
-
 [[nodiscard]] bool is_bus(int slot) noexcept {
     return slot >= static_cast<int>(net::kFirstBusSlot);
 }
 [[nodiscard]] const net::StopTable& table_of(const net::Network& n, int slot) {
     return is_bus(slot) ? n.bus_stops : n.stations;
 }
-[[nodiscard]] StopSetting setting(const net::Network& n, int slot, std::size_t stop) {
-    const net::StopTable& t = table_of(n, slot);
-    const auto index = static_cast<unsigned>(is_bus(slot) ? slot - static_cast<int>(net::kFirstBusSlot) : slot);
-    const std::uint8_t b = t.byte(stop, net::kStopNibbles + index / 2);
-    const auto bit = [&](std::size_t base) { return (t.byte(stop, base + index / 8) >> (index % 8)) & 1U; };
-    return {.departure = static_cast<std::int32_t>(index % 2 == 0 ? (b & 0x0FU) : (b >> 4U)),
-            .pm = static_cast<std::int32_t>(bit(net::kStopPm)),
-            .turn = static_cast<std::int32_t>(bit(net::kStopTurn))};
-}
-[[nodiscard]] std::vector<int> active_stops(const net::Network& n, int slot) {
-    const net::StopTable& t = table_of(n, slot);
-    std::vector<int> out;
-    for (std::size_t i = 0; i < t.count(); ++i) {
-        if (t.active(i)) {
-            out.push_back(static_cast<int>(i));
-        }
+
+[[nodiscard]] std::pair<int, int> game_time(WindowContext& ctx) {
+    const GameSession* s = ctx.session();
+    if (s == nullptr) {
+        return {0, 0};
     }
-    return out;
+    return {s->state().hour, s->state().sub_tick};
 }
 
-cmd::Result issue_setting(WindowContext& ctx, int slot, int stop, const StopSetting& s) {
-    const cmd::ScheduleSet c{.slot = slot, .stop = stop, .departure = s.departure, .pm = s.pm, .turn = s.turn};
+// The list as the window shows it: the trace plus the rows VERLÄNGERN inserted since.
+[[nodiscard]] net::StopList shown_list(WindowContext& ctx, const net::Network& n, int slot) {
+    const auto [hour, sub] = game_time(ctx);
+    net::StopList list = net::stop_list(n, static_cast<unsigned>(slot), hour, sub);
+    const std::uint32_t ext = schedule_selection().extend;
+    for (unsigned k = 0; k < 4; ++k) {
+        (void)net::stop_list_extend(list, static_cast<int>((ext >> (8 * k)) & 0xFFU));
+    }
+    return list;
+}
+
+// Issues a schedule_stop command (and shows the original's message when it is refused). The window's pending
+// VERLÄNGERN rows are part of the command, then the list is rebuilt and they are gone (36bd:3272).
+cmd::Result issue_stop(WindowContext& ctx, int slot, int edit, int row, int value) {
+    ScheduleSelection& sel = schedule_selection();
+    const cmd::ScheduleStop c{
+        .slot = slot, .edit = edit, .row = row, .value = value, .extend = static_cast<std::int32_t>(sel.extend)};
     const cmd::Result r = ctx.issue(c);
     OA4_LOG_INFO("app", "schedule: {} -> {}", cmd::to_string(cmd::Command{c}), cmd::reason_name(r.reason));
+    if (r.reason != cmd::Reason::no_effect) {
+        sel.extend = 0xFFFFFFFFU;
+    }
     if (r.message_a != 0 || r.message_b != 0) {
         ctx.message(r.message_a, r.message_b);
     }
@@ -145,6 +150,7 @@ public:
             OA4_LOG_ERROR("app", "schedule: A4.FMT window {} not drawn ({})", fmt_id_, e.what());
             return Step::close;
         }
+        schedule_selection().extend = 0xFFFFFFFFU;
         ui::HitEntry rows;
         rows.kind = 10;  // ids 0x100 + row
         rows.columns = 1;
@@ -155,7 +161,15 @@ public:
         rows.gap_y = 1;
         rows.x0 = kRowsAt.x;
         rows.y0 = kRowsAt.y;
-        add_hit_table({grid_.hit_entry(), rows, ui::HitEntry{}});
+        ui::HitEntry map;
+        map.kind = ui::kHitAbsolute;
+        map.id = kRouteMap;
+        map.x1 = kRouteMapRect.x;
+        map.y1 = kRouteMapRect.y;
+        map.x2 = kRouteMapRect.x + kRouteMapRect.w - 1;
+        map.y2 = kRouteMapRect.y + kRouteMapRect.h - 1;
+        add_hit_table({grid_.hit_entry(), rows, map, ui::HitEntry{}});
+        refresh(ctx);
         draw_all(ctx);
         return Step::keep;
     }
@@ -166,7 +180,6 @@ public:
             return Step::keep;
         }
         ScheduleSelection& sel = schedule_selection();
-        const std::vector<int> stops = active_stops(*n, slot());
         if (const std::optional<int> s = grid_.slot_of(code)) {
             if (n->vehicles[static_cast<std::size_t>(*s)].model == 0) {
                 return Step::keep;  // an empty slot has no schedule
@@ -174,67 +187,74 @@ public:
             slot() = *s;
             sel.first_row = 0;
             sel.row = 0;
+            sel.extend = 0xFFFFFFFFU;
+            refresh(ctx);
             draw_all(ctx);
             return Step::keep;
         }
         if (code >= kFirstRow && code < kFirstRow + kRows) {
-            const int row = code - kFirstRow;
-            if (sel.first_row + row < static_cast<int>(stops.size())) {
-                sel.row = row;
-                draw_rows(ctx);
-                draw_station(ctx);
-            }
+            sel.row = code - kFirstRow;
+            draw_rows(ctx);
+            draw_station(ctx);
             return Step::keep;
         }
-        const int index = sel.first_row + sel.row;
-        const std::optional<int> stop = index < static_cast<int>(stops.size())
-                                            ? std::optional<int>{stops[static_cast<std::size_t>(index)]}
-                                            : std::nullopt;
+        const int row = sel.first_row + sel.row;
         switch (code) {
+            case kName:
+                rename(ctx);
+                return Step::keep;
             case kSpecial:
-                schedule_selection().target_slot = slot();
+                sel.target_slot = slot();
                 ctx.open_window("schedule_months");
                 return Step::keep;
             case kSet:
-            case kDepart:
             case kSetAll:
-                if (stop) {
+                if (code == kSetAll || !list_.rows[static_cast<std::size_t>(row)].empty()) {
                     sel.target_slot = slot();
-                    sel.stops.clear();
-                    if (code == kSetAll) {
-                        sel.stops.assign(stops.begin() + sel.first_row, stops.end());
-                    } else {
-                        sel.stops.push_back(*stop);
-                    }
+                    sel.edit = code == kSet ? 1 : 2;
+                    sel.edit_row = code == kSet ? row : sel.first_row;
                     ctx.open_window("schedule_hours");
                 }
                 return Step::keep;
-            case kPass:
-            case kTo:
-            case kReverse:
             case kOneHour:
-                if (stop) {
-                    StopSetting s = setting(*n, slot(), static_cast<std::size_t>(*stop));
-                    apply_action(code, s);
-                    issue_setting(ctx, slot(), *stop, s);
+                (void)issue_stop(ctx, slot(), 0, row, 4);
+                changed(ctx);
+                return Step::keep;
+            case kExtend: {
+                net::StopList probe = list_;
+                if (net::stop_list_extend(probe, row)) {
+                    add_extend(row);
+                    refresh(ctx);
                     draw_rows(ctx);
+                }
+                return Step::keep;
+            }
+            case kDelete:
+                (void)issue_stop(ctx, slot(), 3, row, 0);
+                clamp_top();
+                changed(ctx);
+                return Step::keep;
+            case kPlatformUp:
+            case kPlatformDown:
+                if (!bus_) {
+                    (void)issue_stop(ctx, slot(), code == kPlatformUp ? 4 : 5, row, 0);
+                    changed(ctx);
                 }
                 return Step::keep;
             case kUp:
             case kDown:
-                scroll(code == kUp ? -1 : 1, static_cast<int>(stops.size()));
+                scroll(code == kUp ? -1 : 1);
                 draw_rows(ctx);
                 draw_station(ctx);
                 return Step::keep;
-            case kName:
-            case kExtend:
-            case kDelete:
-            case kPlatformUp:
-            case kPlatformDown:
-                // Renaming and the stop-list records (platform, insert, delete) have no sim command (ui.md 16.4).
-                OA4_LOG_INFO("app", "schedule: button {:#x} has no command in the remake yet", code);
+            case kRouteMap:
+                pick_station(ctx, *n, row);
                 return Step::keep;
             default:
+                if (code >= kPass && code <= kDepart) {
+                    (void)issue_stop(ctx, slot(), 0, row, code - kPass);
+                    changed(ctx);
+                }
                 return Step::keep;
         }
     }
@@ -243,8 +263,19 @@ public:
         ScheduleSelection& sel = schedule_selection();
         if (sel.changed) {
             sel.changed = false;
-            draw_rows(ctx);
+            changed(ctx);
         }
+    }
+
+    Step on_resume(WindowContext& ctx) override {
+        if (pending_name_) {
+            const cmd::VehicleRename c{.slot = slot(), .name = cmd::make_name_text(*pending_name_)};
+            pending_name_.reset();
+            const cmd::Result r = ctx.issue(c);
+            OA4_LOG_INFO("app", "schedule: {} -> {}", cmd::to_string(cmd::Command{c}), cmd::reason_name(r.reason));
+            draw_vehicle(ctx);
+        }
+        return Step::keep;
     }
 
 private:
@@ -268,37 +299,76 @@ private:
         return false;
     }
 
-    static void apply_action(std::uint16_t code, StopSetting& s) {
-        const auto stop_here = [&s] {
-            if (s.departure == kPassNibble) {
-                s.departure = kDefaultStop;
-                s.pm = 0;
-            }
-        };
-        switch (code) {
-            case kPass:  // action 0: no stop
-                s = {.departure = kPassNibble, .pm = 0, .turn = 0};
-                break;
-            case kTo:  // action 1: stop and go on
-                stop_here();
-                s.turn = 0;
-                break;
-            case kReverse:  // action 2: stop and reverse
-                stop_here();
-                s.turn = 1;
-                break;
-            default:  // 1 STUNDE (action 4): the default one-hour stop
-                s.departure = kDefaultStop;
-                s.pm = 0;
-                break;
+    void refresh(WindowContext& ctx) {
+        const net::Network* n = ctx.network();
+        if (n != nullptr) {
+            list_ = shown_list(ctx, *n, slot());
         }
     }
 
-    static void scroll(int delta, int count) {
+    // After a command: the list is rebuilt and redrawn (36bd:3272).
+    void changed(WindowContext& ctx) {
+        refresh(ctx);
+        draw_rows(ctx);
+        draw_station(ctx);
+    }
+
+    static void add_extend(int row) {
         ScheduleSelection& sel = schedule_selection();
-        const int top = std::clamp(sel.first_row + delta, 0, std::max(0, count - 1));
-        sel.first_row = top;
-        sel.row = std::clamp(sel.row, 0, std::max(0, std::min(kRows, count - top) - 1));
+        for (unsigned k = 0; k < 4; ++k) {
+            if (((sel.extend >> (8 * k)) & 0xFFU) == 0xFFU) {
+                sel.extend = (sel.extend & ~(0xFFU << (8 * k))) | (static_cast<std::uint32_t>(row) << (8 * k));
+                return;
+            }
+        }
+        OA4_LOG_WARN("app", "schedule: more than four VERLÄNGERN rows before an edit; row {} not kept", row);
+    }
+
+    void rename(WindowContext& ctx) {
+        const net::Vehicle* v = vehicle(ctx, slot());
+        if (v == nullptr || v->model == 0) {
+            return;
+        }
+        request_text_input({.at = kNameInputAt,
+                            .text = vehicle_name(*v),
+                            .max_length = static_cast<std::size_t>(cmd::NameText::kMaxLength),
+                            .on_accept = [this](const std::string& s) { pending_name_ = s; }});
+        ctx.open_window("text_input");
+    }
+
+    // 36bd:28de: the station nearest to the click (map column = pixel x / 2, map row = pixel y + 6) replaces the
+    // selected row's station; the router does the rest.
+    void pick_station(WindowContext& ctx, const net::Network& n, int row) {
+        const render::Point m = ctx.desktop().input().position();
+        const int px = (m.x - kRouteMapRect.x) / 2;
+        const int py = m.y - kRouteMapRect.y + 6;
+        const net::StopTable& t = table_of(n, slot());
+        int best = 0x7FFF;
+        int pick = -1;
+        for (std::size_t i = 0; i < t.count(); ++i) {
+            if (!t.active(i)) {
+                continue;
+            }
+            const int d = std::abs(py - t.y(i)) + std::abs(px - t.x(i));
+            if (d < best) {
+                best = d;
+                pick = static_cast<int>(i);
+            }
+        }
+        if (pick >= 0) {
+            (void)issue_stop(ctx, slot(), 6, row, pick);
+            changed(ctx);
+        }
+    }
+
+    void scroll(int delta) {
+        ScheduleSelection& sel = schedule_selection();
+        sel.first_row = std::clamp(sel.first_row + delta, 0, max_top());
+    }
+    [[nodiscard]] int max_top() const { return std::clamp(net::stop_list_last(list_) - kRows + 1, 0, kMaxTop); }
+    void clamp_top() const {
+        ScheduleSelection& sel = schedule_selection();
+        sel.first_row = std::clamp(sel.first_row, 0, max_top());
     }
 
     void draw_all(WindowContext& ctx) {
@@ -337,58 +407,58 @@ private:
         draw_vehicle_info(ctx, v, kToolWindowAt.x + 8, kToolWindowAt.y + 134, -1);
     }
 
+    // The rows of 36bd:12ac: name, platform + 1, action pictogram (DS:0x4748), arrival hour (AB rows "--:--"),
+    // departure (one-hour rows "1ST"); a DURCH row shows the pass marks in both time cells.
     void draw_rows(WindowContext& ctx) const {
-        const net::Network* n = ctx.network();
-        if (n == nullptr) {
-            return;
-        }
         ui::Desktop& desk = ctx.desktop();
         const ui::CursorPause pause(desk);
         const bool hovered = desk.hover().suspend(desk.canvas());
         ui::Canvas& canvas = desk.canvas();
         const formats::BitmapFont* f16 = desk.resources().fonts.asc16l;
+        const net::Network* n = ctx.network();
         const ScheduleSelection& sel = schedule_selection();
-        const std::vector<int> stops = active_stops(*n, slot());
-        const net::StopTable& table = table_of(*n, slot());
         for (int r = 0; r < kRows; ++r) {
             const std::int32_t y = kRowsAt.y + 19 * r;
             for (const Column& c : kColumns) {
                 canvas.box(kRowsAt.x + c.dx, y, kRowsAt.x + c.dx + c.w - 1, y + 17, vcolour::cell);
             }
             const int index = sel.first_row + r;
-            if (index >= static_cast<int>(stops.size()) || f16 == nullptr) {
+            if (index >= static_cast<int>(net::kStopRows) || f16 == nullptr || n == nullptr) {
                 continue;
             }
-            const auto stop = static_cast<std::size_t>(stops[static_cast<std::size_t>(index)]);
-            const StopSetting s = setting(*n, slot(), stop);
-            std::string name = stop_name(table, stop);
+            const net::StopRow& row = list_.rows[static_cast<std::size_t>(index)];
+            if (row.empty()) {
+                continue;
+            }
+            const net::StopTable& table = table_of(*n, slot());
+            std::string name = stop_name(table, row.station);
             if (name.empty()) {
-                name = std::format("{:02}", stop);
+                name = std::format("{:02}", row.station);
             }
             name.resize(std::min<std::size_t>(name.size(), 13));
-            ui::draw_text16(canvas, *f16, name, kRowsAt.x + 7, y + 2, ui::colour::black);
-            // Action icon (the pictogram pairs of the DURCH / NACH / UMKEHR / AB buttons).
-            const int action = s.departure == kPassNibble ? 0 : (s.turn != 0 ? 2 : (s.departure < 12 ? 3 : 1));
-            const std::string icon{static_cast<char>(0x80 + 2 * action), static_cast<char>(0x81 + 2 * action)};
-            ui::draw_text16(canvas, *f16, icon, kRowsAt.x + kColumns[2].dx, y + 2, ui::colour::black);
-            if (s.departure < 12) {
-                ui::draw_text16(canvas, *f16, std::format("{:02}:00", s.pm * 12 + s.departure),
-                                kRowsAt.x + kColumns[3].dx + 8, y + 2, ui::colour::black);
-                ui::draw_text16(canvas, *f16, ui_text(ctx, "AB", "DP"), kRowsAt.x + kColumns[4].dx + 8, y + 2,
-                                ui::colour::black);
-            } else if (s.departure == kDefaultStop) {
-                ui::draw_text16(canvas, *f16, ui_text(ctx, "1ST", "1HR"), kRowsAt.x + kColumns[4].dx + 8, y + 2,
-                                ui::colour::black);
+            const auto text = [&](const std::string& s, const Column& c, std::int32_t dx) {
+                ui::draw_text16(canvas, *f16, s, kRowsAt.x + c.dx + dx, y + 2, ui::colour::black);
+            };
+            text(name, kColumns[0], 7);
+            text(std::to_string(row.platform + 1), kColumns[1], 6);
+            const int action = row.flags == 0 ? 0 : kFlagIcon[row.flags & 15U];
+            text(std::string{static_cast<char>(0x80 + 2 * action), static_cast<char>(0x81 + 2 * action)}, kColumns[2],
+                 0);
+            if (row.flags == 0) {
+                text("qq qq", kColumns[3], 8);
+                text("qq qq", kColumns[4], 8);
+                continue;
             }
+            text(row.flags < net::kRowStart ? std::format("{:02}:00", row.hour) : std::string{"--:--"}, kColumns[3], 8);
+            text((row.flags & net::kRowHour) == 0 ? std::format("{:02}:00", row.departure) : ui_text(ctx, "1ST", "1HR"),
+                 kColumns[4], 8);
         }
-        if (sel.first_row + sel.row < static_cast<int>(stops.size())) {
-            mark_box(ctx, {kRowsAt.x, kRowsAt.y + 19 * sel.row, 280, 18}, true);
-        }
+        mark_box(ctx, {kRowsAt.x, kRowsAt.y + 19 * sel.row, 280, 18}, true);
         desk.hover().resume(desk.canvas(), hovered);
     }
 
-    // BAHNHOF / HALTESTELLE statistics of the selected stop (transport.md 4.6: passengers = stat 6 x 10, freight =
-    // stat 10 x 2, rank = 1 + stations with more revenue, stat 8).
+    // BAHNHOF / HALTESTELLE statistics of the selected row's station (36bd:1748; transport.md 4.6: passengers =
+    // stat 6 x 10, freight = stat 10 x 2, rank = 1 + stations with more revenue, stat 8).
     void draw_station(WindowContext& ctx) const {
         const net::Network* n = ctx.network();
         const formats::BitmapFont* f16 = ctx.desktop().resources().fonts.asc16l;
@@ -396,15 +466,16 @@ private:
             return;
         }
         const ScheduleSelection& sel = schedule_selection();
-        const std::vector<int> stops = active_stops(*n, slot());
         const net::StopTable& table = table_of(*n, slot());
         ui::Canvas& canvas = ctx.desktop().canvas();
         const std::int32_t name_x = kToolWindowAt.x + 392;
         const std::int32_t name_y = kToolWindowAt.y + 9;
         canvas.box(name_x, name_y + 1, kToolWindowAt.x + 312 + 254, name_y + 18, vcolour::white);
         const int index = sel.first_row + sel.row;
-        const bool has = index < static_cast<int>(stops.size());
-        const auto stop = has ? static_cast<std::size_t>(stops[static_cast<std::size_t>(index)]) : 0U;
+        const bool has = index < static_cast<int>(net::kStopRows) &&
+                         !list_.rows[static_cast<std::size_t>(index)].empty() &&
+                         list_.rows[static_cast<std::size_t>(index)].station < table.count();
+        const std::size_t stop = has ? list_.rows[static_cast<std::size_t>(index)].station : 0U;
         if (has) {
             ui::draw_text16(canvas, *f16, stop_name(table, stop), name_x, name_y + 4, ui::colour::black);
         }
@@ -468,6 +539,8 @@ private:
     bool bus_;
     std::uint32_t fmt_id_;
     VehicleGrid grid_;
+    net::StopList list_{};
+    std::optional<std::string> pending_name_;
 };
 
 // Window 28 SPEZIAL: twelve month buttons, green = FÄHRT (runs), grey = NICHT (AT 0x23 mask bit m - 1 set).
@@ -524,8 +597,8 @@ private:
 };
 
 // Window 23 FAHRPLAN: the departure-time chooser (36bd:0004). Its content is drawn by code that is not traced yet;
-// the remake shows 24 hour buttons in two rows (hypothesis). A choice sets departure = hour mod 12 and PM = hour / 12
-// for every target stop; Esc cancels (the original returns 100).
+// the remake shows 24 hour buttons in two rows (hypothesis). A choice is SETZEN (one row) or ALLE SET (from the first
+// visible row) as a schedule_stop command; Esc cancels (the original returns 100).
 constexpr render::Point kHoursAt{124, 166};
 constexpr std::int32_t kHourKind = 10;  // ids 0x100 + hour
 
@@ -570,14 +643,8 @@ public:
             return Step::keep;
         }
         ScheduleSelection& sel = schedule_selection();
-        const net::Network* n = ctx.network();
-        if (n != nullptr && sel.target_slot >= 0) {
-            for (const int stop : sel.stops) {
-                StopSetting s = setting(*n, sel.target_slot, static_cast<std::size_t>(stop));
-                s.departure = hour % 12;
-                s.pm = hour / 12;
-                issue_setting(ctx, sel.target_slot, stop, s);
-            }
+        if (sel.target_slot >= 0) {
+            (void)issue_stop(ctx, sel.target_slot, sel.edit, sel.edit_row, hour);
             sel.changed = true;
         }
         return Step::close;
