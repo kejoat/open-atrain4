@@ -157,8 +157,9 @@ std::unique_ptr<GameSession> GameSession::new_game(const fs::path& folder, unsig
 }
 
 std::unique_ptr<GameSession> GameSession::new_game(save::SaveSet files, const std::string& origin, unsigned scenario,
-                                                   const world::GameTables* tables, const sim::RuleOptions& rules,
+                                                   const world::GameTables* tables, const sim::RuleOptions& rules_in,
                                                    const RulePatchHook& patch) {
+    sim::RuleOptions rules = rules_in;
     const std::string& folder = origin;
     std::unique_ptr<GameSession> s(new GameSession());
     s->set_ = std::move(files);
