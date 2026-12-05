@@ -1,5 +1,6 @@
 #include "oa4/app/app_window.hpp"
 
+#include <algorithm>
 #include <array>
 #include <utility>
 
@@ -52,6 +53,39 @@ void draw_label_right(ui::Canvas& c, const ui::FmtFonts& fonts, std::int32_t rig
     draw_label(c, fonts, {right - 8 * static_cast<std::int32_t>(text.size()), y}, text);
 }
 
+int slider_value(std::int32_t mouse_x, std::int32_t track_left, std::int32_t width, int max, int step) noexcept {
+    if (width <= 0 || max <= 0 || step <= 0) {
+        return 0;
+    }
+    const std::int64_t dx = std::clamp<std::int64_t>(mouse_x - track_left, 0, width);
+    const std::int64_t raw = (dx * max + width / 2) / width;  // nearest
+    const std::int64_t stepped = (raw + step / 2) / step * step;
+    return static_cast<int>(std::min<std::int64_t>(stepped, max));
+}
+
+void WindowHost::update_slider(ui::Desktop& desktop) {
+    const WindowSlider& s = *window_->slider;
+    ui::InputRouter& in = desktop.input();
+    const render::Point p = in.position();
+    const render::Rect track{window_->rect.x + s.track.x, window_->rect.y + s.track.y, s.track.w, s.track.h};
+    const bool inside = p.x >= track.x && p.x < track.x + track.w && p.y >= track.y && p.y < track.y + track.h;
+    if (in.left_pressed_pending() && inside) {
+        dragging_ = true;  // a click jumps to the position, holding drags from there
+    }
+    if (!dragging_) {
+        return;
+    }
+    const int value = slider_value(p.x, track.x, track.w, s.max, s.step);
+    OA4_LOG_TRACE("app", "window '{}': slider {} at x={}", window_->name, value, p.x);
+    const WindowAction action = s.on_change ? s.on_change(value) : WindowAction::keep;
+    if (!in.left_down()) {
+        dragging_ = false;
+    }
+    if (action == WindowAction::redraw && window_) {
+        draw(desktop);
+    }
+}
+
 void WindowHost::draw(ui::Desktop& desktop) {
     const ModalWindow& w = *window_;
     const ui::CursorPause pause(desktop);
@@ -84,6 +118,7 @@ void WindowHost::open(ui::Desktop& desktop, ModalWindow window) {
                              window.rect.h);
     }
     window_ = std::move(window);
+    dragging_ = false;
     draw(desktop);
     OA4_LOG_DEBUG("app", "window '{}' opened", window_->name);
 }
@@ -123,6 +158,9 @@ bool WindowHost::update(ui::Desktop& desktop) {
             close(desktop);
         }
         return window_.has_value();
+    }
+    if (window_->slider) {
+        update_slider(desktop);
     }
     const std::array<const ui::HitTable*, 1> tables{&hits_};
     const ui::PollResult r = desktop.poll({.dx = window_->rect.x, .dy = window_->rect.y, .tables = tables});

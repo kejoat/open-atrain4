@@ -58,6 +58,19 @@ void HoverHighlight::update(Canvas& canvas, const std::optional<HitResult>& hit,
     }
 }
 
+bool HoverHighlight::suspend(Canvas& canvas) {
+    const bool was = active_;
+    clear(canvas);
+    return was;
+}
+
+void HoverHighlight::resume(Canvas& canvas, bool was_active) {
+    if (was_active && !active_) {
+        apply_hover(canvas, rect_, flags_, false);
+        active_ = true;
+    }
+}
+
 void HoverHighlight::clear(Canvas& canvas) {
     if (active_) {
         apply_hover(canvas, rect_, flags_, true);

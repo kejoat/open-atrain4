@@ -394,11 +394,12 @@ void GameApp::redraw_map_view() {
     map_dirty_ = false;
     drawn_ticks_ = session_ ? session_->ticks() : 0;
     const ui::CursorPause pause(*desk_);
-    desk_->hover().clear(desk_->canvas());
+    const bool hovered = desk_->hover().suspend(desk_->canvas());
     canvas_.fill_rect(layout_.map_view, 0);
     if (res_.painter != nullptr && session_) {
         res_.painter->draw(canvas_, session_->map_data(), render::make_viewport(camera_, layout_.map_view));
     }
+    desk_->hover().resume(desk_->canvas(), hovered);  // a resting cursor keeps its button highlighted
 }
 
 void GameApp::frame(std::int64_t elapsed_us, bool mouse_inside) {
@@ -466,8 +467,10 @@ void GameApp::update_map_screen(std::int64_t elapsed_us, bool mouse_inside) {
     }
     if (session_->state().hour != drawn_hour_ && res_.ui.fonts.asc16s != nullptr) {
         const ui::CursorPause pause(*desk_);
+        const bool hovered = desk_->hover().suspend(desk_->canvas());
         ui::draw_status_clock(desk_->canvas(), *res_.ui.fonts.asc16s, res_.clock_names, frame_state().time,
                               settings_.hour12, true);
+        desk_->hover().resume(desk_->canvas(), hovered);
         drawn_hour_ = session_->state().hour;
     }
     if (map_dirty_ || session_->ticks() != drawn_ticks_) {
@@ -969,6 +972,15 @@ ModalWindow GameApp::speed_window(render::Point at) {
         const std::string value = std::to_string(settings_.speed);
         draw_label(c, f, {o.x + 176 - 4 * static_cast<std::int32_t>(value.size()), o.y + 80}, value);
     };
+    // Remake convenience: click the track to jump, drag the knob (the original only has the keys/buttons here).
+    w.slider = WindowSlider{.track = {17, 34, 318, 16}, .max = kSpeedMax, .step = 2, .on_change = [this](int value) {
+                                if (value == settings_.speed) {
+                                    return WindowAction::keep;
+                                }
+                                set_speed(value);
+                                settings_changed();
+                                return WindowAction::redraw;
+                            }};
     w.on_click = [this](std::int32_t id) {
         // The original's slider sets (event - 0x100) * 2, i.e. even values 0..80 (main-loop.md "Game speed").
         constexpr std::array<int, 4> kSteps{-10, -2, 2, 10};

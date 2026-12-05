@@ -25,6 +25,11 @@ public:
     void update(Canvas& canvas, const std::optional<HitResult>& hit, bool cursor_visible);
     // Removes the highlight (before an event is reported and before any window is drawn).
     void clear(Canvas& canvas);
+    // For code that repaints under a resting cursor: suspend() removes the highlight and returns whether there was
+    // one; after repainting, resume(canvas, that) applies it again to the new pixels. Without this the highlight is
+    // missing from the frame until the next poll (flicker).
+    [[nodiscard]] bool suspend(Canvas& canvas);
+    void resume(Canvas& canvas, bool was_active);
     [[nodiscard]] bool active() const noexcept { return active_; }
     [[nodiscard]] render::Rect rect() const noexcept { return rect_; }
 
