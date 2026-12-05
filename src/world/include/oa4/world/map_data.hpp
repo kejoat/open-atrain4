@@ -27,6 +27,9 @@ inline constexpr std::size_t kVehicleCarsMax = 5;  // car positions per record
 struct MapFiles {
     std::vector<std::uint8_t> mb, mr, mh, ma, db, dr, dc, av;
     std::vector<std::uint8_t> at;  // AT.DAT (vehicles); optional: empty = no vehicles
+    // Remake-only unlimited catalogue (saves.md 13): with `mx` (16,384 bytes, cell type >> 9 per cell) DB may hold
+    // more than 512 rows (whole rows of 16). Empty = the original's catalogue.
+    std::vector<std::uint8_t> mx;
 };
 
 // Corner heights of a cell in quarter levels (MH & 0x3F of the four corner cells, maps.md "Heights").
@@ -91,8 +94,10 @@ public:
     [[nodiscard]] bool rotated() const noexcept { return rotated_; }
 
     // All accessors throw formats::FormatError for x or y outside 0..127.
-    [[nodiscard]] std::uint16_t mr_word(int x, int y) const;    // MR.DAT word of the cell
-    [[nodiscard]] std::uint16_t cell_type(int x, int y) const;  // 0..1023 as composed by the game (MB + MR bits 12-13)
+    [[nodiscard]] std::uint16_t mr_word(int x, int y) const;  // MR.DAT word of the cell
+    // 0..1023 as composed by the game (MB + MR bits 12-13), plus mx << 9 with the unlimited catalogue.
+    [[nodiscard]] std::uint16_t cell_type(int x, int y) const;
+    [[nodiscard]] std::size_t cell_types() const noexcept { return files_.db.size() / kDbLevels; }  // DB rows
     [[nodiscard]] std::uint16_t track_entry(int x, int y) const;  // MR bits 0-9: index into DR.DAT
     [[nodiscard]] std::uint8_t height_raw(int x, int y) const;    // MH.DAT value
     [[nodiscard]] int height_level(int x, int y) const { return (height_raw(x, y) >> 2) & 15; }
@@ -106,7 +111,7 @@ public:
     // sprite byte lies outside 0x140..0x19F are left out.
     [[nodiscard]] std::vector<VehicleCar> vehicle_cars() const;
 
-    // Catalogue lookups: sprite id at a level, kNoSprite = nothing. `type` 0..511 (see spec: 512 cell types in DB),
+    // Catalogue lookups: sprite id at a level, kNoSprite = nothing. `type` < cell_types() (512 cell types in DB.DAT),
     // `entry` 0..1023. Throw for indices out of range.
     [[nodiscard]] std::uint8_t db_sprite(std::size_t type, int level) const;
     [[nodiscard]] std::uint8_t dr_sprite(std::size_t entry, int level) const;
@@ -119,7 +124,7 @@ public:
                                                                       bool hide_underground = true) const;
 
     [[nodiscard]] MapInfo info() const;
-    // Number of cells per cell type (0..1023).
+    // Number of cells per cell type (0..1023, or 0..cell_types() - 1 when that is larger).
     [[nodiscard]] std::vector<std::size_t> type_histogram() const;
 
 private:

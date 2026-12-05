@@ -85,8 +85,18 @@ MapData MapData::load(const std::filesystem::path& folder) {
 }
 
 MapData MapData::from_files(MapFiles files, const std::string& origin) {
+    const bool extended = !files.mx.empty();
+    if (extended && files.mx.size() != kMapCells) {
+        fail(origin, ": the unlimited catalogue's type layer has ", files.mx.size(), " bytes, expected ", kMapCells);
+    }
     for (const FileSpec& spec : kFiles) {
         const std::size_t actual = (files.*(spec.member)).size();
+        if (extended && spec.member == &MapFiles::db) {
+            if (actual < spec.size || actual % kDbLevels != 0) {
+                fail(origin, "/", spec.name, ": ", actual, " bytes are not whole rows of at least 512 cell types");
+            }
+            continue;
+        }
         if (actual != spec.size) {
             fail(origin, "/", spec.name, ": expected ", spec.size, " bytes, found ", actual);
         }
@@ -115,7 +125,8 @@ std::uint16_t MapData::mr_word(int x, int y) const {
 std::uint16_t MapData::cell_type(int x, int y) const {
     const std::size_t i = index(x, y);
     const std::uint16_t high = static_cast<std::uint16_t>((le16(files_.mr, i * 2) >> 12U) & 3U);
-    return static_cast<std::uint16_t>(files_.mb[i] + (high << 8U));
+    const unsigned ext = files_.mx.empty() ? 0U : static_cast<unsigned>(files_.mx[i]) << 9U;
+    return static_cast<std::uint16_t>(static_cast<unsigned>(files_.mb[i]) + (static_cast<unsigned>(high) << 8U) + ext);
 }
 
 std::uint16_t MapData::track_entry(int x, int y) const {
@@ -178,8 +189,8 @@ std::uint8_t MapData::ma_raw(int x, int y) const {
 }
 
 std::uint8_t MapData::db_sprite(std::size_t type, int level) const {
-    if (type >= kCellTypes || level < 0 || level >= kDbLevels) {
-        fail("DB.DAT has ", kCellTypes, " cell types x ", kDbLevels, " levels, asked for type ", type, " level ",
+    if (type >= cell_types() || level < 0 || level >= kDbLevels) {
+        fail("DB.DAT has ", cell_types(), " cell types x ", kDbLevels, " levels, asked for type ", type, " level ",
              level);
     }
     return files_.db[type * kDbLevels + static_cast<std::size_t>(level)];
@@ -196,8 +207,8 @@ std::uint8_t MapData::dr_sprite(std::size_t entry, int level) const {
 std::vector<CellSprite> MapData::sprites_at(int x, int y, bool hide_underground) const {
     const std::uint16_t type = cell_type(x, y);
     const std::uint16_t entry = track_entry(x, y);
-    if (type >= kCellTypes) {
-        fail("cell (", x, ", ", y, ") has cell type ", type, " but DB.DAT only holds ", kCellTypes, " types");
+    if (type >= cell_types()) {
+        fail("cell (", x, ", ", y, ") has cell type ", type, " but DB.DAT only holds ", cell_types(), " types");
     }
     std::vector<CellSprite> out;
     const auto add = [&](int level, std::uint8_t id, SpriteSource source) {
@@ -240,7 +251,7 @@ MapInfo MapData::info() const {
 }
 
 std::vector<std::size_t> MapData::type_histogram() const {
-    std::vector<std::size_t> counts(kTrackEntries, 0);
+    std::vector<std::size_t> counts(std::max(kTrackEntries, cell_types()), 0);
     for (int y = 0; y < kMapSize; ++y) {
         for (int x = 0; x < kMapSize; ++x) {
             ++counts[cell_type(x, y)];

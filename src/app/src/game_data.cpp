@@ -97,7 +97,8 @@ std::size_t add_mod_maps(GameData& game, const mods::ModMapScan& scan, Language 
                                                               .dr = files->file(save::SaveFile::dr),
                                                               .dc = files->file(save::SaveFile::dc),
                                                               .av = files->file(save::SaveFile::av),
-                                                              .at = files->file(save::SaveFile::at)},
+                                                              .at = files->file(save::SaveFile::at),
+                                                              .mx = {}},
                                                              m.mod + "/maps/" + m.folder));
             } catch (const std::exception& e) {
                 problem = e.what();

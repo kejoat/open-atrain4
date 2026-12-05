@@ -36,6 +36,7 @@ void Simulation::attach(transport::Network* net, city::City* city) noexcept {
     city_ = city;
     if (net_ != nullptr) {
         net_->rules = rules_;  // the transport and city rules read the options there
+        net_->map.unlimited_catalogue = rules_.tweak.unlimited_catalogue;
     }
 }
 

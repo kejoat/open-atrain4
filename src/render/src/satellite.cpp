@@ -24,7 +24,6 @@ constexpr std::uint8_t kBarTrack = 0x0F;
 constexpr std::uint8_t kThumbOutline = 0x90;
 constexpr std::uint8_t kThumbInside = 0xBF;
 constexpr int kGroundLevel = 3;
-constexpr std::uint16_t kCellTypes = 512;
 
 struct Half {
     std::int32_t w = 0;  // z Wc
@@ -141,7 +140,7 @@ std::uint8_t SatelliteMap::cell_colour(const world::MapData& map, int x, int y) 
         }
     }
     const std::uint16_t type = map.cell_type(x, y);
-    if (type != 0 && type < kCellTypes) {
+    if (type != 0 && type < map.cell_types()) {
         const int level = std::max(kGroundLevel, map.corners(x, y).lowest_level());
         const std::uint8_t c = tables_.colour[map.db_sprite(type, std::min(level, world::kDbLevels - 1))];
         if (c != 0) {
@@ -178,7 +177,7 @@ std::uint8_t SatelliteMap::route_colour(const world::MapData& map, int x, int y,
         }
     }
     const std::uint16_t type = map.cell_type(x, y);
-    if (type == 0 || type >= kCellTypes) {
+    if (type == 0 || type >= map.cell_types()) {
         return kEmpty;
     }
     const int level = std::max(kGroundLevel, map.corners(x, y).lowest_level());

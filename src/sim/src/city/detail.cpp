@@ -193,6 +193,10 @@ std::uint8_t sprite_at(const MapLayers& map, int x, int y, int level) {
     if (level < 0 || level >= kDbLevels) {
         return kNoSprite;
     }
+    if (map.extended() && MapLayers::inside(x, y)) {
+        // Unlimited catalogue (M9.16): rows >= 512 have no place in the original's memory frame.
+        return map.cell_sprite(x, y, level);
+    }
     return db_read(map, static_cast<std::size_t>(type_read(map, x, y)) * kDbLevels + static_cast<std::size_t>(level));
 }
 

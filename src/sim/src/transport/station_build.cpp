@@ -384,9 +384,9 @@ int top_level(const Network& net, Cell screen, int view_level) {
     return -1;
 }
 
-// 2142:135e(w, h): used cell types 1..511 + w x h > 511 (w x h is always 5 here).
+// 2142:135e(w, h): used cell types 1..511 + w x h > 511 (w x h is always 5 here; never with the unlimited catalogue).
 bool catalogue_nearly_full(const Network& net, Area area) {
-    return net.map.used_cell_types() + static_cast<unsigned>(area.w * area.h) > kCellTypes - 1;
+    return net.map.catalogue_nearly_full(area.w, area.h);
 }
 
 }  // namespace
