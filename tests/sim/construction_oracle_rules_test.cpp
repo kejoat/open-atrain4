@@ -143,6 +143,38 @@ TEST_CASE("level crossings use the clearance of the clicked cell (454e:02ad)", "
     CHECK(w.piece(next.x, next.y, 5) == 0x85);  // the clicked cell's clearance (0) made it a crossing
 }
 
+TEST_CASE("monorail supports: the walk stops on water (2142:0e7a)", "[transport][build]") {
+    BuildWorld w;
+    w.valley(30, 60, 30, 60);  // ground level 1, water 0x34 on level 1
+    const Cell c{.x = 40, .y = 40};
+    REQUIRE(w.net.map.set_track_sprite(c.x, c.y, 4, 0x61));
+    REQUIRE(w.net.map.set_track_sprite(c.x, c.y, 2, 0x3C));
+    REQUIRE(w.net.map.set_track_sprite(c.x, c.y, 0, 0x3C));  // below the water level: not reached
+    const DragRequest rm{
+        .tool = TrackTool::monorail, .remove = true, .x = c.x, .ys = c.y - 8, .view_level = 4, .dir = -1, .steps = 0};
+    const DragResult r = track_drag(w.net, w.state, rm, false, true);
+    REQUIRE(r.ok());
+    CHECK(r.built == 1);
+    CHECK(w.piece(c.x, c.y, 4) == kNoSprite);
+    CHECK(w.piece(c.x, c.y, 2) == kNoSprite);
+    CHECK(w.piece(c.x, c.y, 0) == 0x3C);
+}
+
+TEST_CASE("bus stop removal: inside-terrain test of the unshifted screen cell (1f6e:05ec)", "[transport][build]") {
+    BuildWorld w;
+    w.valley(30, 60, 36, 60);  // the screen cell (40, 34) stays on level-3 ground, rows 36.. are a valley
+    // A stop record at (40, 36) level 1: the map cell of level 1 under the cursor (40, 34).
+    w.net.bus_stops.set_byte(0, kStopX, 40);
+    w.net.bus_stops.set_byte(0, kStopY, 36);
+    w.net.bus_stops.set_byte(0, kStopLevel, 1);
+    w.net.bus_stops.set_byte(0, kStopKind, 0x01);
+    const StationRequest rm{.bus = true, .type = 0, .remove = true, .x = 40, .ys = 34, .view_level = 2};
+    // Level 2 counts as inside the terrain because the screen cell's ground is 3 (not the valley's 1): no stop there.
+    const StationResult r = station_tool(w.net, w.state, rm, false, false);
+    CHECK(r.level == 2);
+    CHECK(r.code == -13);
+}
+
 TEST_CASE("tunnel: the clicked cell is tested first, no direction is refused", "[transport][build]") {
     BuildWorld w;
     w.state.cash = 1'000'000'000;

@@ -367,15 +367,17 @@ int track_level(const Network& net, Cell screen, int view_level) {
 }
 
 // The top occupied level of (x, ys + 2l) (1f6e:05ec): track, DB sprite or inside the terrain, from min(view level, 15)
-// down.
+// down. Quirk: "inside the terrain" compares with the ground level of the screen cell (x, ys) itself, not of the map
+// cell (x, ys + 2l) whose piece and sprite are tested (verified: oracle).
 int top_level(const Network& net, Cell screen, int view_level) {
+    const int screen_ground = net.map.ground_level(screen.x, screen.y);
     for (int l = std::min(view_level, kDbLevels - 1); l >= 0; --l) {
         const int y = screen.y + 2 * l;
         if (!MapLayers::inside(screen.x, y)) {
             continue;
         }
         if (net.map.track_sprite(screen.x, y, l) != kNoSprite || net.map.cell_sprite(screen.x, y, l) != kNoSprite ||
-            l < net.map.ground_level(screen.x, y)) {
+            l < screen_ground) {
             return l;
         }
     }
