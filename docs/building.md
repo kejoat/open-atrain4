@@ -54,8 +54,16 @@ silently. `--headless` needs no display at all.
 `openA4` (`local/build/<preset>/src/app/`) is the game itself, on your own original data:
 
 ```text
-openA4 --data <folder> [--user-dir <dir>] [--new-game <map> | --load <slot>] [--speed 0..80] [--fullscreen] [--classic]
+openA4 [--data <folder>] [--user-dir <dir>] [--new-game <map> | --load <slot>] [--speed 0..80] [--fullscreen] [--classic]
+openA4 --import <image|drive|folder> [--import ...] [--no-audio]
+openA4 --version
 ```
+
+Without `--data` the game uses the imported game in the player data folder (`<user dir>/data`); when there is none it
+first shows the import screen (ImGui, German/English: CD drives, image and folder dialogs, progress, result;
+[installer.md](installer.md#first-start-the-import-screen), ADR 0018). `--import` imports without a window and exits.
+The title screen shows the version (the CMake project version) in its bottom-right corner. On Windows `openA4.exe` is
+a GUI program; started from a console it prints `--help`/`--version` there.
 
 `--data` takes an imported data folder or your game folder (searched recursively for `A4.FMT`, the maps
 `MAP01`..`MAP10` and the **unpatched** German CD `_.EXE`; next to an a4patch-patched one, the backup `_.EXE.orig` is
@@ -439,6 +447,10 @@ The mod manifest parser and the zip package reader (`src/mods`) have libFuzzer t
 | `windows` | `build.ps1` with `windows-debug` and `windows-asan` |
 | `linux` | `build.sh` with `linux-gcc-debug` and `linux-clang-sanitize` (Ubuntu 24.04, with the SDL3 window-system packages) |
 | `macos` | `macos-clang-debug` (AppleClang), build + unit tests, allowed to fail (ADR 0005) |
+| `package-windows` | manual runs only: `windows-release`, Inno Setup installer, silent install/uninstall smoke test, CI artifact (7 days) |
+| `package-linux` | manual runs only: `linux-gcc-release`, AppImage, `--version` and first-start smoke test, CI artifact (7 days) |
+
+The package jobs run with `gh workflow run ci.yml --ref <branch>`; their artifacts are never published (ADR 0013).
 
 vcpkg binary packages and downloads are cached with `actions/cache` (key: OS, preset, hash of `vcpkg.json`, which
 contains the vcpkg baseline, and of the overlay ports in `cmake/vcpkg-ports`). Locally:
@@ -448,3 +460,36 @@ py -3 -I -m unittest discover scripts/ci          # guard unit tests
 py -3 -I scripts/ci/check_no_game_data.py --all    # every tracked file (or --base <rev> for a diff)
 py -3 -I scripts/ci/make_known_hashes.py           # regenerate/extend the hash list from the local game copies
 ```
+
+## Release packages
+
+ADR [0018](decisions/0018-installers.md). Both packages are built from the release layout of `cmake --install`
+(`cmake/OpenA4Install.cmake`: `bin/` with `openA4` and `openA4-cli` (+ the MSVC runtime DLLs on Windows),
+`share/doc/OpenA4/` with `LICENSE`, `COMMERCIAL.md`, `README.md`, `THIRD_PARTY_NOTICES.md` and `licenses/<port>.txt`, the
+licence of every vcpkg library of the build). No game data is ever part of it. The version is the
+`project(OpenA4 VERSION ...)` in `CMakeLists.txt`, the only place it is set; the scripts read it from
+`openA4 --version`. Output goes to `local/package/` (git-ignored); nothing is uploaded.
+
+**Windows installer** (Inno Setup 7.1.1; once: download `innosetup-7.1.1-x64.exe` from jrsoftware.org, SHA-256
+`8A5A6711C3766A6E5FB74F280BA0E3551E719CE94538D901FDBD1F8F9920B3F0`, signed by Pyrsys B.V., and install it per user
+into `local\tools\innosetup-7.1.1`: `/VERYSILENT /CURRENTUSER /PORTABLE=1 /DIR=<repo>\local\tools\innosetup-7.1.1`):
+
+```powershell
+.\build.ps1 configure -Preset windows-release -BuildDir local\build\windows-release
+.\build.ps1 build -Preset windows-release -BuildDir local\build\windows-release
+.\packaging\windows\build-installer.ps1 -BuildDir local\build\windows-release   # -> local\package\windows\OpenA4-<v>-setup-x64.exe
+```
+
+`build-installer.ps1` finds `ISCC.exe` in `-Iscc`, `$env:OPENA4_ISCC`, `local\tools\innosetup-*` (of the main working
+tree) or Program Files. The script `packaging/windows/openA4.iss` is UTF-8 with BOM (German texts).
+
+**Linux AppImage** (x86_64; `appimagetool` 1.9.1 and the type-2 runtime 20251108 are downloaded once into
+`local/tools/appimage` and checked against the SHA-256 hashes in the script):
+
+```bash
+./build.sh configure linux-gcc-release && ./build.sh build linux-gcc-release
+bash packaging/linux/build-appimage.sh local/build/linux-gcc-release local/package/linux   # -> OpenA4-<v>-x86_64.AppImage
+```
+
+The icon is drawn by `packaging/icon/make_icons.py` (standard library only; the website's favicon design) at packaging
+time, so the repository holds no binary icon files.

@@ -1,10 +1,47 @@
-# Importing the original game (installer)
+# Installing OpenA4 and importing the original game
 
 OpenA4 ships no original game data. Every player imports their own copy of the original once; afterwards the game runs
-from the imported copy only (no CD, no image). Decision: ADR [0004](decisions/0004-installer-and-data-import.md),
-editions: ADR [0011](decisions/0011-editions-and-content.md).
+from the imported copy only (no CD, no image). Decisions: ADR [0004](decisions/0004-installer-and-data-import.md)
+(import), [0011](decisions/0011-editions-and-content.md) (editions), [0018](decisions/0018-installers.md) (packages,
+first-run import).
 
-## For players
+## Installing
+
+There are no public packages before 1.0 (ADR 0013); test builds come from manual CI runs or a local build
+([building.md](building.md#release-packages)).
+
+- **Windows** (10/11, x64): run `OpenA4-<version>-setup-x64.exe`. It installs for the current user without
+  administrator rights (or for all users), adds a Start-menu entry and an uninstaller. The task *Portable mode* puts
+  `portable.txt` next to the game instead: saves, settings and the imported game then stay in `userdata\` in the
+  program folder (choose a writable folder, e.g. on a USB stick); no uninstaller, no Start-menu entry. The setup is
+  not code-signed yet, so Windows SmartScreen may warn about an unknown publisher. Unattended:
+  `OpenA4-<version>-setup-x64.exe /VERYSILENT /SUPPRESSMSGBOXES /CURRENTUSER [/DIR="..."] [/TASKS="portable"]`.
+  Uninstalling keeps saves, settings and the imported game (`%APPDATA%\OpenA4`).
+- **Linux** (x86_64, glibc 2.39 or newer: Ubuntu 24.04+, Debian 13, Fedora 40+, Arch):
+  `chmod +x OpenA4-<version>-x86_64.AppImage` and run it. `./OpenA4-<version>-x86_64.AppImage --cli <command>` runs
+  `openA4-cli`.
+
+Both packages contain the programs, `LICENSE`, `COMMERCIAL.md`, `THIRD_PARTY_NOTICES.md` and the licence texts of all
+linked libraries (`licenses/`), and nothing of the original game.
+
+## First start: the import screen
+
+When the data folder holds no imported game, OpenA4 shows the import screen before the title screen (German or
+English, following the system language; switchable at the top):
+
+1. Add one or more sources: a detected **CD drive**, **Choose a CD image ...**, **Choose a game folder ...** (e.g. an
+   installed game or a DOSBox drive C), or type a path. Sources can be combined, e.g. an installed copy plus the CD
+   image (an installed CD edition lacks the maps, videos and music of the CD).
+2. **Import**: the sources are identified and checked, the files copied and verified, the CD music converted to FLAC,
+   with a progress bar per stage. **Cancel** stops it; verified files are kept and the next import continues.
+3. The result: the imported editions, maps and music, or what is wrong (unknown source, missing or different files,
+   an edition known by its EXE only) and what to do. **Start the game** opens the title screen.
+
+The data folder is `<player data folder>/data`: `%APPDATA%\OpenA4\data` on Windows, `~/.local/share/OpenA4/data` on
+Linux, `userdata/data` next to the program in portable mode. `openA4 --data <folder>` uses another folder (an imported
+one or a plain game folder) and skips the import screen.
+
+## Sources and editions
 
 You need one supported edition of the original as a **source**:
 
@@ -21,13 +58,18 @@ Supported editions (recognised by the SHA-256 of the game program `_.EXE`):
 | `en-floppy-a` | A IV Network$, English floppy (build A) | yes |
 | `us-ceo-netplay`, `fr-cd`, `en-floppy-v1122` | US standalone install, French CD, English floppy v1.122 | recognised only (file list not recorded yet) |
 
-Import (today on the command line; the Windows setup wizard and the in-game dialog will call the same importer):
+Import without a window (scripts, sandbox tests; the import screen calls the same importer):
 
 ```
+openA4 --import D:\games\AIV.mds                                          # into the player data folder, JSON result
+openA4 --import cd.cue --import C:\FLOPPY\A4 [--no-audio] [--data <dir>]  # several editions at once
 openA4-cli import --source D:\games\AIV.mds --target "%APPDATA%\OpenA4\data"
 openA4-cli import --source cd.cue --source C:\FLOPPY\A4 --target data     # several editions at once
 openA4-cli identify <source>                                              # only check what a source is
 ```
+
+`openA4 --import` honours `--user-dir` and the portable mode and uses the exit codes of `openA4-cli import`
+(below).
 
 What happens: every source is identified and checked file by file first. If a source is unknown, incomplete or
 modified, **nothing is copied** and the message lists the missing or different files. An installed copy alone is not
@@ -150,4 +192,5 @@ A debug build needs about 6× longer (SHA-256 and FLAC without optimisation).
   imports everything except the music, with a warning.
 - Manifests for the French CD, the US standalone build, the English floppy v1.122 and the German floppy v1.06 are not
   recorded yet (the first three are recognised by their EXE).
-- The Windows setup wizard (Inno Setup) and the in-game import dialog will call this importer (M10).
+- The importer refuses a target inside a source folder, so the player data folder must not lie inside the game folder
+  being imported (choose another `--user-dir` then).

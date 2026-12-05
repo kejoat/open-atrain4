@@ -1,10 +1,29 @@
 # Third-party notices
 
-OpenA4 is licensed under the AGPL-3.0-only (see [LICENSE](LICENSE)). Builds include the following third-party
-libraries under their own permissive licences. Their copyright notices and licence texts are reproduced here as those
-licences require for binary distributions. The full list of libraries and what they are used for is in
-[docs/building.md](docs/building.md#presets); entries for the other libraries are added as release packaging (ADR 0013)
-is set up.
+OpenA4 is licensed under the AGPL-3.0-only (see [LICENSE](LICENSE)). Builds include the third-party libraries below
+under their own licences. **Every release package** (Windows installer, Linux AppImage; ADR 0018) carries the complete
+licence text of each library in the folder `licenses/` next to this file (`docs\licenses\` in the Windows install,
+`usr/share/doc/OpenA4/licenses/` in the AppImage), taken from the build itself, as the licences require for binary
+distributions. What each library is used for: [docs/building.md](docs/building.md#presets).
+
+| Component | Used for | Licence | In |
+|---|---|---|---|
+| SDL 3 | window, input, audio, file dialogs | zlib (some headers MIT, Apache-2.0, BSD-3-Clause) | all packages |
+| Dear ImGui | tool panels, import screen, map editor | MIT | all packages |
+| spdlog, {fmt} | logging | MIT | all packages |
+| cpptrace | stack traces in crash reports | MIT | all packages |
+| libdwarf | debug information for cpptrace (Linux) | LGPL-2.1 (static; the complete OpenA4 source is available under the AGPL, so it can be relinked) | Linux |
+| zstd | compressed debug sections (Linux, via libdwarf) | BSD-3-Clause | Linux |
+| libFLAC, libogg | CD music as FLAC (import and playback) | BSD-3-Clause | all packages |
+| libzip | mod packages | BSD-3-Clause (text below) | all packages |
+| zlib | deflate | zlib (text below) | all packages |
+| Lua | mod scripts | MIT (text below) | all packages |
+| sol2 | Lua binding | MIT (text below) | all packages |
+| Microsoft Visual C++ runtime (`vcruntime140*.dll`, `msvcp140*.dll`) | C++ runtime, installed next to the program | Microsoft Visual Studio redistributable code | Windows |
+| Inno Setup | the Windows setup and uninstaller program | Inno Setup License (permissive), © Jordan Russell and Martijn Laan, <https://jrsoftware.org/> | Windows installer |
+| AppImage type-2 runtime | the start code of the AppImage file | MIT, © AppImage project, <https://github.com/AppImage/type2-runtime> | Linux AppImage |
+
+The texts of the four libraries that were listed first are also reproduced here:
 
 ## libzip
 

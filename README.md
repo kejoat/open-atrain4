@@ -31,4 +31,6 @@ engineering also `scripts\setup-re-tools.ps1` (Ghidra toolchain, see [`docs/tool
 Everything generated or installed lands in the git-ignored `local\` folder.
 
 Building the remake (work in progress): [`docs/building.md`](docs/building.md).
-Play the slice: `openA4 --data <your imported data folder or game folder>`.
+Play the slice: `openA4` (on the first start it imports your own copy of the original from a CD drive, a CD
+image or the game folder; [`docs/installer.md`](docs/installer.md)) or `openA4 --data <imported data folder or game folder>`.
+Release packages (Windows installer, Linux AppImage) are built only as short-lived CI artifacts (never published) until 1.0.
