@@ -22,6 +22,7 @@
 #include "assets.hpp"
 #include "data_set.hpp"
 #include "game_ui.hpp"
+#include "oa4/app/display_fit.hpp"
 #include "oa4/app/game_app.hpp"
 #include "oa4/app/game_data.hpp"
 #include "oa4/app/user_data.hpp"
@@ -79,6 +80,7 @@ void print_usage(std::FILE* stream) {
           "  --fps <n>           frame rate limit (default 60, 0 = vsync only)\n"
           "  --window <w>x<h>    window size in points (default: automatic)\n"
           "  --fullscreen        borderless fullscreen\n"
+          "  --classic           the map screen in the fixed Classic 640x480 canvas (this run)\n"
           "  --headless          dummy video/audio drivers and software rendering (CI, no display); frames advance\n"
           "                      the game by a fixed 1/60 s\n"
           "  --log-level <spec>  log levels, e.g. \"info,app=debug,sim=trace\"\n"
@@ -99,6 +101,7 @@ struct Options {
     std::int32_t fps = 60;
     oa4::render::Size window{};
     bool fullscreen = false;
+    bool classic = false;
     bool headless = false;
     std::string log_level;
     fs::path log_file;
@@ -148,6 +151,8 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
         std::string error;
         if (arg == "--headless") {
             o.headless = true;
+        } else if (arg == "--classic") {
+            o.classic = true;
         } else if (arg == "--fullscreen") {
             o.fullscreen = true;
         } else if (take_option("--data", args, i, v, error)) {
@@ -392,6 +397,9 @@ public:
             oa4::render::ScalingSettings scaling;
             scaling.mode =
                 app_.wants_classic_canvas() ? oa4::render::AspectMode::fixed : oa4::render::AspectMode::native;
+            if (!app_.wants_classic_canvas()) {
+                scaling.zoom = app_.settings().zoom;
+            }
             where_ = oa4::render::compute_presentation(window.pixel_size(), scaling);
             app_.set_canvas(where_.logical);
             if (!started) {
@@ -610,6 +618,22 @@ int run_game(const Options& o, const oa4::app::UserDirs& dirs, const std::string
             settings.hour12 = dip->hour12;
             settings.day_night = dip->day_night;
         }
+        // Monitor best fit (ADR 0007): borderless fullscreen on the current display, widescreen canvas, whole-number
+        // zoom. Not with an explicit --window size, and never headless.
+        const auto& info = platform.info();
+        if (!o.headless && o.window.w == 0 && info.display_width > 0) {
+            settings.fullscreen = true;
+            settings.zoom = oa4::app::best_fit_zoom(info.display_width, info.display_height);
+            OA4_LOG_INFO("app", "first start: monitor {}x{} -> borderless fullscreen, zoom {}", info.display_width,
+                         info.display_height, settings.zoom);
+            std::string error;
+            if (!oa4::app::save_settings(dirs.config_file(), settings, &error)) {
+                OA4_LOG_WARN("app", "first-start settings not saved: {}", error);
+            }
+        }
+    }
+    if (o.classic) {
+        settings.extras.classic_canvas = true;
     }
     if (o.fullscreen) {
         settings.fullscreen = true;

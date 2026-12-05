@@ -54,7 +54,7 @@ silently. `--headless` needs no display at all.
 `openA4` (`local/build/<preset>/src/app/`) is the game itself, on your own original data:
 
 ```text
-openA4 --data <folder> [--user-dir <dir>] [--new-game <map> | --load <slot>] [--speed 0..80] [--fullscreen]
+openA4 --data <folder> [--user-dir <dir>] [--new-game <map> | --load <slot>] [--speed 0..80] [--fullscreen] [--classic]
 ```
 
 `--data` takes an imported data folder or your game folder (searched recursively for `A4.FMT`, the maps
@@ -84,6 +84,13 @@ used). Missing files are named in an error window and in the log; nothing is eve
   Bericht (balance sheet of the current fiscal month) work; Umsatz, Filialen, Wachstum, Börse and the left panels show
   a "not implemented yet" note. The bank and report windows use a remake layout in the original's window style (the
   spec does not say which `A4.FMT` records the original draws there).
+- **Display, first start** (ADR 0007): without an `openA4.json`, the game starts in borderless fullscreen on the
+  current monitor ("monitor best fit"): the canvas has the monitor's aspect ratio (widescreen where the screen is) and
+  a whole-number zoom `best_fit_zoom` keeps the UI at about the original's size (height / 540 rounded, at least 1,
+  canvas never below 640x480: 1920x1080 -> zoom 2 = canvas 960x540, 2560x1440 -> 3, 3840x2160 -> 4). The choice is
+  saved as `fullscreen` and `zoom` in `openA4.json`. Back to the original look: Extras -> Classic 640x480 (or
+  `--classic` for one run); F11 switches between fullscreen and window; `--window <w>x<h>` skips the best fit;
+  headless runs never use it.
 - Keys and mouse as in the original: right click = Esc, Alt-1..9 / Alt-S shortcuts, Right Shift + arrows scroll,
   arrows move the cursor; F1 diagnostics overlay, F11 fullscreen.
 - **Player data** (ADR 0012): `%APPDATA%\OpenA4` (Linux `~/.local/share/OpenA4`) with `saves/SAV01..SAV10`

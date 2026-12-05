@@ -57,6 +57,7 @@ struct Settings {
     bool day_night = true;             // DS:0x0EEC
     int speed = kDefaultSpeed;         // Spieltakt 0..80
     bool fullscreen = false;
+    int zoom = 0;  // whole-number zoom of the map screen canvas; 0 = automatic (render::auto_zoom)
     Extras extras{};
     friend bool operator==(const Settings&, const Settings&) = default;
 };

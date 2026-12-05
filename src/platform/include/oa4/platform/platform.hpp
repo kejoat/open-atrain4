@@ -47,6 +47,8 @@ struct SystemInfo {
     std::string platform{};      // "Windows", "Linux", ...
     std::string video_driver{};  // "windows", "x11", "wayland", "dummy", ...
     std::string display{};       // primary display: name, mode, refresh rate, content scale
+    int display_width = 0;       // primary display, current mode in pixels; 0 when unknown
+    int display_height = 0;
 };
 // NOLINTEND(readability-redundant-member-init)
 

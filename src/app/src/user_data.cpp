@@ -132,6 +132,9 @@ Settings load_settings(const fs::path& file, bool& found) {
         s.hour12 = get_bool(j, "hour12", s.hour12);
         s.day_night = get_bool(j, "day_night", s.day_night);
         s.fullscreen = get_bool(j, "fullscreen", s.fullscreen);
+        if (const save::Json* zoom = j.find("zoom")) {
+            s.zoom = static_cast<int>(std::clamp<std::int64_t>(zoom->as_int(0), 0, 16));
+        }
         if (const save::Json* speed = j.find("speed")) {
             s.speed = static_cast<int>(std::clamp<std::int64_t>(speed->as_int(kDefaultSpeed), 0, kSpeedMax));
         }
@@ -160,6 +163,7 @@ bool save_settings(const fs::path& file, const Settings& s, std::string* error) 
     j.set("day_night", save::Json::boolean(s.day_night));
     j.set("speed", save::Json::number(s.speed));
     j.set("fullscreen", save::Json::boolean(s.fullscreen));
+    j.set("zoom", save::Json::number(s.zoom));
     save::Json e = save::Json::object();
     e.set("classic_canvas", save::Json::boolean(s.extras.classic_canvas));
     e.set("smooth_scrolling", save::Json::boolean(s.extras.smooth_scrolling));

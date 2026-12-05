@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "../ui/ui_test_support.hpp"
+#include "oa4/app/display_fit.hpp"
 #include "oa4/app/game_app.hpp"
 #include "oa4/app/pacing.hpp"
 #include "oa4/app/rule_page.hpp"
@@ -144,6 +145,25 @@ TEST_CASE("menu texts in the game's encoding", "[app][texts]") {
     CHECK_FALSE(app::parse_language("fr").has_value());
 }
 
+TEST_CASE("monitor best fit: whole-number zoom keeps the UI at about the original's size", "[app][display]") {
+    CHECK(app::best_fit_zoom(1920, 1080) == 2);  // canvas 960x540
+    CHECK(app::best_fit_zoom(2560, 1440) == 3);  // canvas 853x480
+    CHECK(app::best_fit_zoom(3840, 2160) == 4);  // canvas 960x540
+    CHECK(app::best_fit_zoom(3440, 1440) == 3);  // ultrawide
+    CHECK(app::best_fit_zoom(1280, 1024) == 2);  // 4:3-ish: canvas 640x512
+    CHECK(app::best_fit_zoom(640, 480) == 1);
+    CHECK(app::best_fit_zoom(1366, 768) == 1);
+    CHECK(app::best_fit_zoom(1600, 900) == 1);  // 2 would give 450 lines
+    CHECK(app::best_fit_zoom(1280, 800) == 1);  // 2 would give 400 lines
+    CHECK(app::best_fit_zoom(0, 0) == 1);
+    CHECK(app::best_fit_zoom(-5, 1080) == 1);
+    for (int h = 480; h <= 4320; h += 7) {  // the canvas never drops below the UI minimum
+        const int k = app::best_fit_zoom(h * 16 / 9, h);
+        CHECK(k >= 1);
+        CHECK((k == 1 || h / k >= 480));
+    }
+}
+
 TEST_CASE("settings round trip, DIP.DAT defaults, user folders", "[app][settings]") {
     const fs::path dir = temp_dir("settings");
     bool found = true;
@@ -153,6 +173,7 @@ TEST_CASE("settings round trip, DIP.DAT defaults, user folders", "[app][settings
     s.language = app::Language::en;
     s.hour12 = true;
     s.speed = 62;
+    s.zoom = 3;
     s.extras.smooth_scrolling = true;
     REQUIRE(app::save_settings(dir / "openA4.json", s, nullptr));
     CHECK(app::load_settings(dir / "openA4.json", found) == s);
@@ -617,4 +638,21 @@ TEST_CASE("rule options: the info window of a game with original rules says so",
     a.frame(0);
     const render::Point iw{(640 - 352) / 2, (480 - 168) / 2};
     CHECK(a.framebuffer().at({iw.x + 122, iw.y + 88}) == ui::colour::white);
+}
+
+TEST_CASE("press(info) on the map screen without the System menu opens Spielinfo and returns",
+          "[app][info][regression]") {
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    REQUIRE_FALSE(a.menu_open());
+    a.press(ui::system_menu::info);
+    REQUIRE(a.window_name() == "info");
+    for (int i = 0; i < 20; ++i) {  // bounded: a frame must never spin
+        a.frame(0);
+    }
+    CHECK(a.window_name() == "info");
+    click(a, {(640 - 352) / 2 + 40, (480 - 168) / 2 + 140 + 0}, ui::Button::right);  // right click = Esc
+    CHECK_FALSE(a.window_open());
 }
