@@ -4,7 +4,9 @@
 #include <array>
 #include <exception>
 #include <format>
+#include <memory>
 #include <utility>
+#include <vector>
 
 #include "oa4/core/log.hpp"
 #include "oa4/render/map_palette.hpp"
@@ -26,13 +28,32 @@ constexpr std::int32_t kBankId = 2001;
 constexpr std::int32_t kReportId = 2002;
 constexpr std::int32_t kOptionsId = 2003;
 constexpr std::int32_t kSpeedId = 2004;
-constexpr std::int32_t kExtrasId = 2005;
 constexpr std::int32_t kPauseId = 2006;
 constexpr std::int32_t kRulesId = 2007;
 constexpr std::int32_t kRuleDetailId = 2009;
 constexpr std::int32_t kInfoId = 2008;
 
-// Rule pages (Bug fixes, Gameplay tweaks): visible rows, ids of the row value buttons (1001 + 2 slot), of the row info
+// Optionen (owner decision 2026-12-05): sections in the style of the original's options window (A4.FMT window 93:
+// a `D` bar with a `6` caption, below it two `B` buttons 18 high; sections 48 apart, 11 pixels margin at the bottom),
+// two columns of 192, the original's options first, a rule (`L`, colour 0 = 0x0B, mode 0 = line, as in the message
+// box) and then the remake's display and scrolling options.
+constexpr std::int32_t kOptionsW = 408;
+constexpr std::int32_t kOptionsH = 248;
+constexpr std::int32_t kOptionsCol = 192;
+constexpr std::int32_t kOptionsPitch = 48;
+constexpr std::int32_t kOptionsRuleY = 99;
+constexpr std::int32_t kOptionsExtrasY = 105;
+
+formats::FmtRecord fmt_record(char type, std::vector<std::int32_t> numbers, std::string text = {}) {
+    formats::FmtRecord r;
+    r.type = type;
+    r.kind = formats::fmt_kind_of(type);
+    r.numbers = std::move(numbers);
+    r.text = std::move(text);
+    return r;
+}
+
+// Rule pages (Patches, Gameplay tweaks): visible rows, ids of the row value buttons (1001 + 2 slot), of the row info
 // buttons (1002 + 2 slot) and tools.
 constexpr int kRuleSlots = 10;
 constexpr std::int32_t kRuleUp = 1020;
@@ -84,8 +105,27 @@ void GameApp::reset_flow() {
     flow_ = ui::TitleFlow{};
     flow_.on_item = [this](ui::TitleFlow&, ui::Desktop&, std::uint16_t c) { on_menu_item(c); };
     flow_.list_rows = [this](std::uint16_t item) { return list_rows(item); };
-    flow_.extras_label = t(Text::extras);
     flow_.has_game = screen_ == Screen::map && session_ != nullptr;
+    update_menu_items();
+}
+
+void GameApp::update_menu_items() {
+    namespace sm = ui::system_menu;
+    flow_.german_picture = config_.edition_language == Language::de;
+    flow_.extras = {{sm::bug_fixes, t(Text::bug_fixes)},
+                    {sm::gameplay_tweaks, t(Text::gameplay_tweaks)},
+                    {sm::mods, t(Text::mods)}};
+    if (screen_ == Screen::title) {
+        // Map editor entry (M9.3, owner decision E1): only on the title screen, no game is running there.
+        flow_.extras.push_back({sm::map_editor, t(Text::map_editor)});
+    }
+}
+
+render::Point GameApp::menu_window_position(std::uint16_t item, render::Size size) const {
+    const render::Point at = flow_.subwindow_position(item);
+    const render::Rect area = screen_ == Screen::map ? layout_.dialog_area : render::Rect{0, 0, 640, 480};
+    return {std::clamp(at.x, area.x, std::max(area.x, area.x + area.w - size.w)),
+            std::clamp(at.y, area.y, std::max(area.y, area.y + area.h - size.h))};
 }
 
 bool GameApp::wants_classic_canvas() const noexcept {
@@ -188,7 +228,7 @@ void GameApp::on_menu_item(std::uint16_t c) {
         }
         return;
     }
-    const render::Point at = ui::system_menu_subwindow_position(c);
+    const render::Point at = flow_.subwindow_position(c);
     const auto open_from_menu = [&](ModalWindow w) {
         flow_.close(*desk_);
         menu_return_ = screen_ == Screen::title;
@@ -196,13 +236,28 @@ void GameApp::on_menu_item(std::uint16_t c) {
     };
     switch (c) {
         case sm::options:
-            open_from_menu(options_window(at));
+            open_from_menu(options_window(menu_window_position(c, {kOptionsW, kOptionsH})));
             break;
         case sm::speed:
             open_from_menu(speed_window(at));
             break;
-        case sm::extras:
-            open_from_menu(extras_window(at));
+        case sm::bug_fixes:
+        case sm::gameplay_tweaks:
+            flow_.close(*desk_);
+            menu_return_ = screen_ == Screen::title;
+            open_rules(c == sm::bug_fixes ? RuleMode::fixes : RuleMode::tweaks);
+            break;
+        case sm::mods:
+            // Placeholder until the mod manager (M8.11): a notice over the menu, the menu stays open.
+            OA4_LOG_INFO("app", "Mods: the mod manager comes with M8.11");
+            notify(Text::mods_later);
+            break;
+        case sm::map_editor:
+            if (screen_ == Screen::title) {
+                OA4_LOG_INFO("app", "map editor requested from the title menu");
+                editor_requested_ = true;
+                quit_ = true;
+            }
             break;
         case sm::pause_program:
             flow_.close(*desk_);
@@ -301,14 +356,13 @@ void GameApp::press(std::uint16_t event_code) {
     if (screen_ == Screen::map && full_redraw_) {
         draw_full_map_screen();
     }
-    if (event_code == code::rule_info) {  // screenshots: the Bug fixes page with the info box of its first fix
-        open_rules(RuleMode::fixes, false, {});
+    if (event_code == code::rule_info) {  // screenshots: the Patches page with the info box of its first fix
+        open_rules(RuleMode::fixes);
         rules_sel_ = 1;
         open_window(rule_detail_window(1));
         rules_detail_return_ = true;
-    } else if (event_code == code::bug_fixes || event_code == code::gameplay_tweaks) {
-        open_rules(event_code == code::bug_fixes ? RuleMode::fixes : RuleMode::tweaks, false, {});
-    } else if (event_code > ui::system_menu::save_game && event_code <= ui::system_menu::extras) {
+    } else if (event_code > ui::system_menu::save_game && event_code <= ui::system_menu::map_editor &&
+               event_code != ui::system_menu::quit) {
         on_menu_item(event_code);
     } else if (screen_ == Screen::map && !modal_open()) {
         dispatch(event_code);
@@ -325,6 +379,7 @@ void GameApp::set_speed(int speed) {
 void GameApp::enter_map_screen() {
     screen_ = Screen::map;
     flow_.has_game = true;
+    update_menu_items();
     satellite_stage_ = session_->satellite_stage();
     camera_ = session_->start_camera();
     pacer_.reset();
@@ -369,11 +424,12 @@ std::vector<ui::HitTable> GameApp::map_tables() const {
     }
     bottom.push_back(ui::HitEntry{});
     t.push_back(std::move(bottom));
-    // Left panel (DS:0x3102); the lower panel reaches down to the bottom bar on taller canvases.
+    // Left panel (DS:0x3102); the lower panel is lengthened on taller canvases (map_layout.hpp).
     const render::Rect mv = layout_.map_view;
+    const std::int32_t panel_bottom = ui::kLowerPanelY + ui::kPanelHeight + layout_.lower_panel.extra.h - 1;
     t.push_back({make_box(abs, code::trains, 2, 16, 15, 230, kHoverInvert),
                  make_box(abs, code::build, 2, 232, 15, 335, kHoverInvert),
-                 make_box(abs, code::project, 2, 337, 15, mv.y + mv.h - 1, kHoverInvert), ui::HitEntry{}});
+                 make_box(abs, code::project, 2, 337, 15, panel_bottom, kHoverInvert), ui::HitEntry{}});
     // Map view (DS:0x2AA0).
     t.push_back({make_box(abs, code::map_view, mv.x, mv.y, mv.x + mv.w - 1, mv.y + mv.h - 1), ui::HitEntry{}});
     return t;
@@ -406,6 +462,9 @@ void GameApp::redraw_map_view() {
     canvas_.fill_rect(layout_.map_view, 0);
     if (res_.painter != nullptr && session_) {
         res_.painter->draw(canvas_, session_->map_data(), render::make_viewport(camera_, layout_.map_view));
+    }
+    if (layout_.map_view.y + layout_.map_view.h > layout_.bottom_row.y) {
+        ui::draw_bottom_bar(*desk_, layout_);  // widescreen: the view runs under the bar
     }
     desk_->hover().resume(desk_->canvas(), hovered);  // a resting cursor keeps its button highlighted
 }
@@ -685,12 +744,7 @@ void GameApp::window_closed() {
         return;
     }
     if (const Pending p = std::exchange(pending_, Pending::none); p != Pending::none && desk_) {
-        open_rules(pending_mode_, p == Pending::rules_from_extras, rules_extras_at_);
-        return;
-    }
-    if (rules_to_extras_ && desk_) {
-        rules_to_extras_ = false;
-        open_window(extras_window(rules_extras_at_));
+        open_rules(pending_mode_);
         return;
     }
     if (menu_return_ && desk_) {
@@ -703,6 +757,7 @@ void GameApp::refresh_window(const ModalWindow& fresh) {
     if (ModalWindow* w = windows_.mutable_window()) {
         w->caption = fresh.caption;
         w->buttons = fresh.buttons;
+        w->layout = fresh.layout;
     }
 }
 
@@ -927,38 +982,97 @@ ModalWindow GameApp::options_window(render::Point at) {
     ModalWindow w;
     w.name = "options";
     w.save_id = kOptionsId;
-    w.rect = {at.x, at.y, 352, 176};
-    w.caption = t(Text::options);
-    const auto onoff = [this](bool v) { return t(v ? Text::on : Text::off); };
-    w.buttons = {
-        {.id = 1000, .rect = {208, 34, 128, 20}, .label = onoff(settings_.messages)},
-        {.id = 1001, .rect = {208, 60, 128, 20}, .label = t(settings_.hour12 ? Text::clock_12 : Text::clock_24)},
-        {.id = 1002, .rect = {208, 86, 128, 20}, .label = onoff(settings_.day_night)},
-        {.id = 1003, .rect = {208, 112, 128, 20}, .label = text(Text::language_name, language())},
-        {.id = 1004, .rect = {128, 144, 96, 22}, .label = t(Text::ok)}};
-    const std::array<std::string, 4> labels{t(Text::messages), t(Text::clock), t(Text::day_night), t(Text::language)};
-    w.paint = [labels](ui::Canvas& c, const ui::FmtFonts& f, render::Point o) {
-        for (std::size_t i = 0; i < labels.size(); ++i) {
-            draw_label(c, f, {o.x + 16, o.y + 37 + 26 * static_cast<std::int32_t>(i)}, labels[i]);
-        }
+    w.rect = {at.x, at.y, kOptionsW, kOptionsH};
+    const Extras& e = settings_.extras;
+    struct Section {
+        Text caption;
+        std::string left;  // ON / 24 h / Deutsch
+        std::string right;
+        bool left_chosen;
     };
+    const std::string on = t(Text::on);
+    const std::string off = t(Text::off);
+    const std::array<Section, 9> sections{{
+        {Text::messages, on, off, settings_.messages},
+        {Text::clock, t(Text::clock_24), t(Text::clock_12), !settings_.hour12},
+        {Text::day_night, on, off, settings_.day_night},
+        {Text::language, text(Text::language_name, Language::de), text(Text::language_name, Language::en),
+         language() == Language::de},
+        {Text::classic_canvas, on, off, e.classic_canvas},
+        {Text::smooth_scrolling, on, off, e.smooth_scrolling},
+        {Text::edge_scrolling, on, off, e.edge_scrolling},
+        {Text::mouse_wheel, on, off, e.mouse_wheel},
+        {Text::drag_scrolling, on, off, e.drag_scrolling},
+    }};
+    std::vector<formats::FmtRecord> r;
+    for (std::size_t i = 0; i < sections.size(); ++i) {
+        const Section& s = sections[i];
+        const auto k = static_cast<std::int32_t>(i);
+        const std::int32_t x = 8 + (k % 2) * (kOptionsCol + 8);
+        const std::int32_t y = (k < 4 ? 9 : kOptionsExtrasY) + kOptionsPitch * ((k < 4 ? k : k - 4) / 2);
+        // Caption centred in the bar (ASC08L: 9 pixels per character, 4 for a space).
+        const std::string caption = t(s.caption);
+        std::int32_t cw = 0;
+        for (const char ch : caption) {
+            cw += ch == ' ' ? 4 : 9;
+        }
+        r.push_back(fmt_record('D', {x, y, kOptionsCol, 13}));
+        r.push_back(fmt_record('6', {x + std::max(4, (kOptionsCol - cw) / 2), y + 3}, caption));
+        // The chosen value: a white `E` box with an `M` hit box in its place, so the ids stay 1000 + 2 * section +
+        // side (how the original marks the chosen button is not in the spec: hypothesis).
+        const std::array<std::pair<std::int32_t, std::int32_t>, 2> cols{
+            {{x, kOptionsCol / 2 - 1}, {x + kOptionsCol / 2, kOptionsCol / 2}}};
+        for (std::size_t side = 0; side < 2; ++side) {
+            const bool chosen = (side == 0) == s.left_chosen;
+            const std::string& label = side == 0 ? s.left : s.right;
+            const auto [bx, bw] = cols[side];
+            if (chosen) {
+                r.push_back(fmt_record('E', {bx, y + 18, bw, 18}, label));
+                r.push_back(fmt_record('M', {bx, y + 18, bw, 18}));
+            } else {
+                r.push_back(fmt_record('B', {bx, y + 18, bw, 18}, label));
+            }
+        }
+    }
+    r.push_back(fmt_record('L', {8, kOptionsRuleY, kOptionsW - 9, kOptionsRuleY, 0, 0}));
+    w.layout = std::make_shared<const formats::A4Fmt>(std::vector<formats::FmtWindow>{
+        formats::FmtWindow{.id = 93, .width = kOptionsW, .height = kOptionsH, .offset = 0, .records = std::move(r)}});
     w.on_click = [this, at](std::int32_t id) {
-        switch (id) {
-            case 1000:
-                settings_.messages = !settings_.messages;
+        const int section = (id - 1000) / 2;
+        const bool left = (id - 1000) % 2 == 0;
+        Extras& x = settings_.extras;
+        switch (section) {
+            case 0:
+                settings_.messages = left;
                 break;
-            case 1001:
-                settings_.hour12 = !settings_.hour12;
+            case 1:
+                settings_.hour12 = !left;
                 break;
-            case 1002:
-                settings_.day_night = !settings_.day_night;
+            case 2:
+                settings_.day_night = left;
                 break;
-            case 1003:
-                settings_.language = language() == Language::de ? Language::en : Language::de;
+            case 3:
+                settings_.language = left ? Language::de : Language::en;
+                break;
+            case 4:
+                x.classic_canvas = left;
+                break;
+            case 5:
+                x.smooth_scrolling = left;
+                break;
+            case 6:
+                x.edge_scrolling = left;
+                break;
+            case 7:
+                x.mouse_wheel = left;
+                break;
+            case 8:
+                x.drag_scrolling = left;
                 break;
             default:
                 return WindowAction::close;
         }
+        OA4_LOG_INFO("app", "option {} set to the {} value", section, left ? "left" : "right");
         settings_changed();
         refresh_window(options_window(at));
         return WindowAction::redraw;
@@ -1012,80 +1126,9 @@ ModalWindow GameApp::speed_window(render::Point at) {
     return w;
 }
 
-ModalWindow GameApp::extras_window(render::Point at) {
-    ModalWindow w;
-    w.name = "extras";
-    w.save_id = kExtrasId;
-    w.rect = {at.x, at.y, 384, 256};
-    w.caption = t(Text::extras);
-    const auto onoff = [this](bool v) { return t(v ? Text::on : Text::off); };
-    const Extras& e = settings_.extras;
-    const std::array<bool, 5> values{e.classic_canvas, e.smooth_scrolling, e.edge_scrolling, e.mouse_wheel,
-                                     e.drag_scrolling};
-    for (std::size_t i = 0; i < values.size(); ++i) {
-        w.buttons.push_back({.id = 1000 + static_cast<std::int32_t>(i),
-                             .rect = {272, 34 + 26 * static_cast<std::int32_t>(i), 96, 20},
-                             .label = onoff(values[i])});
-    }
-    w.buttons.push_back({.id = 1005, .rect = {16, 164, 172, 20}, .label = t(Text::bug_fixes)});
-    w.buttons.push_back({.id = 1007, .rect = {196, 164, 172, 20}, .label = t(Text::gameplay_tweaks)});
-    w.buttons.push_back({.id = 1006, .rect = {144, 224, 96, 22}, .label = t(Text::ok)});
-    if (screen_ == Screen::title) {
-        // Map editor entry (M9.3, owner decision E1): only on the title screen, no game is running there.
-        w.buttons.push_back({.id = 1008, .rect = {16, 224, 112, 22}, .label = t(Text::map_editor)});
-    }
-    const std::array<std::string, 5> labels{t(Text::classic_canvas), t(Text::smooth_scrolling), t(Text::edge_scrolling),
-                                            t(Text::mouse_wheel), t(Text::drag_scrolling)};
-    const std::string hint = t(Text::extras_hint);
-    w.paint = [labels, hint](ui::Canvas& c, const ui::FmtFonts& f, render::Point o) {
-        for (std::size_t i = 0; i < labels.size(); ++i) {
-            draw_label(c, f, {o.x + 16, o.y + 37 + 26 * static_cast<std::int32_t>(i)}, labels[i]);
-        }
-        draw_label(c, f, {o.x + 16, o.y + 193}, hint);
-    };
-    w.on_click = [this, at](std::int32_t id) {
-        Extras& x = settings_.extras;
-        switch (id) {
-            case 1000:
-                x.classic_canvas = !x.classic_canvas;
-                break;
-            case 1001:
-                x.smooth_scrolling = !x.smooth_scrolling;
-                break;
-            case 1002:
-                x.edge_scrolling = !x.edge_scrolling;
-                break;
-            case 1003:
-                x.mouse_wheel = !x.mouse_wheel;
-                break;
-            case 1004:
-                x.drag_scrolling = !x.drag_scrolling;
-                break;
-            case 1005:
-            case 1007:
-                // The page opens when this window has closed (the handler cannot replace its own window).
-                pending_ = Pending::rules_from_extras;
-                pending_mode_ = id == 1005 ? RuleMode::fixes : RuleMode::tweaks;
-                rules_extras_at_ = at;
-                return WindowAction::close;
-            case 1008:
-                OA4_LOG_INFO("app", "map editor requested from the title menu");
-                editor_requested_ = true;
-                quit_ = true;
-                return WindowAction::close;
-            default:
-                return WindowAction::close;
-        }
-        settings_changed();
-        refresh_window(extras_window(at));
-        return WindowAction::redraw;
-    };
-    return w;
-}
-
 // --- rule options -----------------------------------------------------------------------------------------------
 
-void GameApp::open_rules(RuleMode mode, bool back_to_extras, render::Point extras_at) {
+void GameApp::open_rules(RuleMode mode) {
     const bool running = screen_ == Screen::map && session_ != nullptr;
     if (running) {
         rules_view_ = session_->rules();
@@ -1093,8 +1136,6 @@ void GameApp::open_rules(RuleMode mode, bool back_to_extras, render::Point extra
     rules_page_ = std::make_unique<RulePage>(running ? rules_view_ : new_rules_, language(), running, mode);
     rules_scroll_ = 0;
     rules_sel_ = 0;
-    rules_to_extras_ = back_to_extras;
-    rules_extras_at_ = extras_at;
     OA4_LOG_INFO("app", "{} page, {}", mode == RuleMode::fixes ? "bug fixes" : "gameplay tweaks",
                  running ? "read-only" : "editable");
     open_window(rules_window());
@@ -1374,7 +1415,7 @@ void GameApp::open_pause(render::Point at) {
 
 void GameApp::settings_changed() {
     apply_scroll_options();
-    flow_.extras_label = t(Text::extras);
+    update_menu_items();
     drawn_hour_ = 0xFFFF;  // clock format may have changed
     if (!config_.persist_settings) {
         return;

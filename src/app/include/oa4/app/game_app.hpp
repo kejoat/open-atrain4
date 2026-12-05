@@ -87,9 +87,7 @@ inline constexpr std::uint16_t stocks = 0x8D;
 inline constexpr std::uint16_t bank = 0x8E;
 inline constexpr std::uint16_t satellite = 0x94;  // Ctrl-S
 inline constexpr std::uint16_t map_view = 0xA0;
-inline constexpr std::uint16_t bug_fixes = 0x1F0;  // the Extras pages, for screenshots (--press)
-inline constexpr std::uint16_t gameplay_tweaks = 0x1F1;
-inline constexpr std::uint16_t rule_info = 0x1F2;  // the Bug fixes page with an info box open
+inline constexpr std::uint16_t rule_info = 0x1F2;  // the Patches page with an info box open (--press)
 }  // namespace code
 
 class GameApp {
@@ -124,7 +122,7 @@ public:
 
     [[nodiscard]] PaletteChoice palette() const;
     [[nodiscard]] bool quit_requested() const noexcept { return quit_; }
-    // The title screen's Extras window asked for the map editor (quit_requested() is set too; the executable starts
+    // The title screen's System menu asked for the map editor (quit_requested() is set too; the executable starts
     // the editor in the same window).
     [[nodiscard]] bool editor_requested() const noexcept { return editor_requested_; }
     [[nodiscard]] Screen screen() const noexcept { return screen_; }
@@ -150,12 +148,14 @@ public:
     bool load_slot(unsigned slot);
     bool save_slot(unsigned slot);
     void set_speed(int speed);
-    // Rule options (Extras > Rule options) for the next new game; all off after a fresh install. Not saved with the
-    // settings: a running game keeps the options it started with (sidecar), a loaded game uses its own.
+    // Rule options (System menu > Patches / Gameplay tweaks) for the next new game; all off after a fresh install.
+    // Not saved with the settings: a running game keeps the options it started with (sidecar), a loaded game uses its
+    // own.
     [[nodiscard]] const sim::RuleOptions& new_game_rules() const noexcept { return new_rules_; }
     void set_new_game_rules(const sim::RuleOptions& rules) { new_rules_ = rules; }
     // As if the button/item with this event code was clicked: map-screen codes (code::*) and the System menu items
-    // with a window of their own (options, speed, info, pause, extras). For screenshots and tests.
+    // with a window or action of their own (options, bug fixes, gameplay tweaks, mods, info, speed, pause, map
+    // editor). For screenshots and tests.
     void press(std::uint16_t event_code);
     [[nodiscard]] std::vector<std::string> list_rows(std::uint16_t item) const;
 
@@ -175,6 +175,10 @@ private:
     [[nodiscard]] std::vector<ui::HitTable> map_tables() const;
     // Menus and windows.
     void reset_flow();
+    // The remake items of the System menu for the current screen and language (owner decision 2026-12-05).
+    void update_menu_items();
+    // A sub-window position of the menu, moved inside the 640x480 dialog area when the window would stick out.
+    [[nodiscard]] render::Point menu_window_position(std::uint16_t item, render::Size size) const;
     void on_menu_item(std::uint16_t code);
     void open_window(ModalWindow window);
     void window_closed();
@@ -185,11 +189,10 @@ private:
     void open_report();
     [[nodiscard]] ModalWindow options_window(render::Point at);
     [[nodiscard]] ModalWindow speed_window(render::Point at);
-    [[nodiscard]] ModalWindow extras_window(render::Point at);
     void open_info();
     [[nodiscard]] ModalWindow info_window();
     // Rule options page: editable on the title screen, read-only in a running game.
-    void open_rules(RuleMode mode, bool back_to_extras, render::Point extras_at);
+    void open_rules(RuleMode mode);
     [[nodiscard]] ModalWindow rules_window();
     [[nodiscard]] std::vector<WindowButton> rules_buttons() const;
     bool rules_click(std::int32_t id);
@@ -244,7 +247,7 @@ private:
     std::uint64_t drawn_ticks_ = 0;      // session ticks of the last map picture
 
     // Rule options page state.
-    enum class Pending : std::uint8_t { none, rules_from_extras, rules_from_info };
+    enum class Pending : std::uint8_t { none, rules_from_info };
     sim::RuleOptions new_rules_{};   // chosen for the next new game
     sim::RuleOptions rules_view_{};  // copy of the running game's options for the read-only page
     std::unique_ptr<RulePage> rules_page_;
@@ -254,8 +257,6 @@ private:
     bool rules_detail_return_ = false;         // the info box is open: closing it reopens the rules page
     Pending pending_ = Pending::none;          // a window opened from a button handler, after it closed itself
     RuleMode pending_mode_ = RuleMode::fixes;  // which rule page the pending window opens
-    bool rules_to_extras_ = false;             // the rules page returns to the Extras window
-    render::Point rules_extras_at_{};
 
     // Bank window state (economy.md 9.2): amount in units, digit cursor (0 = leftmost of 9), term in years.
     std::int32_t bank_amount_ = 0;

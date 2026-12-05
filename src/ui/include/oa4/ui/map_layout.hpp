@@ -4,11 +4,14 @@
 // frame pictures keep their native size:
 //  - top bar (title, System, date) stays left-anchored; the date bar is lengthened to the right edge by repeating
 //    its last column;
-//  - left panels stay at the left; the lower panel (or the quick panel) is lengthened down to the bottom bar by
-//    repeating its third-last row (its last two rows are the bottom edge and stay at the end);
+//  - left panels stay at the left; the lower panel (or the quick panel) is lengthened down by repeating its
+//    third-last row (its last two rows are the bottom edge and stay at the end);
 //  - satellite and train panel are right-anchored; the train panel is lengthened down by repeating its last row;
-//  - the bottom bar picture is centred; the gaps repeat its plain columns 0 (left) and 637 (right), the right frame
-//    columns 638-639 move to the right edge;
+//  - the bottom bar picture is centred (owner decision 2026-12-05): where it leaves room beside it (bar x >= 32 on
+//    the left, bar right edge <= satellite x on the right), the panel on that side runs down to the screen bottom and
+//    the map view reaches the screen bottom too, so the map shows left and right of the bar (the bar is drawn over
+//    it). A side without room keeps the old fill: the left gap repeats the bar's column 0, the right gap its column
+//    637 with the frame columns 638-639 at the right edge. 640 wide: no gap, everything as in the original;
 //  - windows and dialogs get a centred 640x480 area; the message box keeps the original's rule x = screen width - 416
 //    and sits right above the bottom bar.
 // Pure functions: everything here is unit-tested without pictures.
@@ -55,9 +58,9 @@ struct MapScreenLayout {
     render::Point satellite_panel{};   // MENUSAT1/2/3
     Extension train_panel{};           // MENUSATA/B/C, lengthened down
     render::Rect bottom_row{};         // the whole bottom bar row (gaps included)
-    Extension bottom_bar{};            // MENURPT (centred) with the right-hand gap
-    render::Rect bottom_left_gap{};    // filled with MENURPT column 0
-    render::Rect map_view{};           // origin and clip of map window 0
+    Extension bottom_bar{};            // MENURPT (centred), with the right-hand gap fill where the map is not there
+    render::Rect bottom_left_gap{};    // filled with MENURPT column 0 (empty where the map shows instead)
+    render::Rect map_view{};           // origin and clip of map window 0 (may reach under the bottom bar)
     render::Rect dialog_area{};        // centred 640x480 area for windows and dialogs
     render::Point message_box{};       // top-left corner of the message box (window 24)
     friend bool operator==(const MapScreenLayout&, const MapScreenLayout&) = default;

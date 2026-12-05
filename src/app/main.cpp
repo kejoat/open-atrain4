@@ -83,7 +83,7 @@ void print_usage(std::FILE* stream) {
           "  --shot <file.png>   write the last frame's canvas to a PNG (game data: keep it out of git)\n"
           "  --press <name>      one frame before the end of --frames, act as if a button was clicked (screenshots):\n"
           "                      system, sales, report, subsidiaries, growth, stocks, bank, trains, build, project,\n"
-          "                      options, info, speed, pause, extras\n"
+          "                      options, bugfixes, tweaks, mods, info, speed, pause\n"
           "  --frames <n>        exit after n frames\n"
           "  --fps <n>           frame rate limit (default 60, 0 = vsync only)\n"
           "  --window <w>x<h>    window size in points (default: automatic)\n"
@@ -222,9 +222,9 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
                  {"info", sm::info},
                  {"speed", sm::speed},
                  {"pause", sm::pause_program},
-                 {"extras", sm::extras},
-                 {"bugfixes", c::bug_fixes},
-                 {"tweaks", c::gameplay_tweaks},
+                 {"mods", sm::mods},
+                 {"bugfixes", sm::bug_fixes},
+                 {"tweaks", sm::gameplay_tweaks},
                  {"bugfixes-info", c::rule_info}}};
             const auto it =
                 std::ranges::find(kNames, std::string_view{v}, &std::pair<std::string_view, std::uint16_t>::first);

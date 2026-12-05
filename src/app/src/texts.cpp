@@ -15,7 +15,6 @@ struct Entry {
 
 // In the order of the Text enum (UTF-8; converted to the game's encoding on use).
 constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
-    {"EXTRAS", "EXTRAS"},
     {"OPTIONEN", "OPTIONS"},
     {"SPIELTAKT", "GAME SPEED"},
     {"PAUSE", "PAUSE"},
@@ -38,7 +37,6 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
     {"RANDSCROLLEN", "EDGE SCROLLING"},
     {"MAUSRAD", "MOUSE WHEEL"},
     {"ZIEHEN (MITTL. TASTE)", "DRAG (MIDDLE BUTTON)"},
-    {"ALLES AUS = ORIGINAL", "ALL OFF = ORIGINAL"},
     {"LANGSAM", "SLOW"},
     {"SCHNELL", "FAST"},
     {"UMSATZ", "SALES"},
@@ -83,7 +81,7 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
     {"DAS SPIEL KONNTE NICHT GELADEN WERDEN.", "THE GAME COULD NOT BE LOADED."},
     {"DAS SPIEL KONNTE NICHT GESPEICHERT WERDEN.", "THE GAME COULD NOT BE SAVED."},
     {"DIESER SPEICHERPLATZ IST LEER.", "THIS SLOT IS EMPTY."},
-    {"FEHLERBEHEBUNGEN", "BUG FIXES"},
+    {"PATCHES", "PATCHES"},  // owner decision 2026-12-05: the same word in both languages
     {"SPIELREGELN", "GAMEPLAY TWEAKS"},
     {"ALLE BEHEBEN", "FIX ALL"},
     {"ALLE AUS", "NONE"},
@@ -97,6 +95,8 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
     {"REGELN", "RULES"},
     {"KARTENEDITOR", "MAP EDITOR"},
     {"I: INFO ZUR ZEILE   N / B: ZEILE WECHSELN", "I: INFO ON THE ROW   N / B: CHANGE ROW"},
+    {"MODS", "MODS"},
+    {"MODS KOMMEN MIT EINER SPÄTEREN VERSION.", "MODS WILL COME WITH A LATER VERSION."},
 }};
 
 }  // namespace

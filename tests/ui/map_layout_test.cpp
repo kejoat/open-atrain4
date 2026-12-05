@@ -47,24 +47,44 @@ TEST_CASE("map layout: a wider canvas grows the map view, the frame keeps its si
     CHECK(l.title == Point{0, 0});  // top bar left-anchored
     CHECK(l.date.at == Point{392, 0});
     CHECK(l.date.extra == Size{320, 0});  // lengthened to the right edge
-    CHECK(l.lower_panel.extra == Size{0, 60});
-    CHECK(l.quick_panel.extra == Size{0, 60});
+    // The bar fits between the panels: both panels and the map view reach the screen bottom, no gap fill.
+    CHECK(l.lower_panel.extra == Size{0, 92});
+    CHECK(l.quick_panel.extra == Size{0, 92});
     CHECK(l.satellite_x == 800);  // right-anchored
     CHECK(l.satellite_panel == Point{800, 16});
     CHECK(l.train_panel.at == Point{800, 232});
-    CHECK(l.train_panel.extra == Size{0, 60});
+    CHECK(l.train_panel.extra == Size{0, 92});
     CHECK(l.bottom_row == Rect{0, 508, 960, 32});
     CHECK(l.bottom_bar.at == Point{160, 508});  // centred
-    CHECK(l.bottom_bar.extra == Size{160, 0});
-    CHECK(l.bottom_left_gap == Rect{0, 508, 160, 32});
-    CHECK(l.map_view == Rect{32, 16, 768, 492});
+    CHECK(l.bottom_bar.extra == Size{0, 0});
+    CHECK(l.bottom_left_gap.w == 0);
+    CHECK(l.map_view == Rect{32, 16, 768, 524});
     CHECK(l.dialog_area == Rect{160, 30, 640, 480});
     CHECK(l.message_box == Point{544, 396});
-    // Odd sizes: the extra pixel of the centring goes to the right gap.
+    // Odd sizes: the extra pixel of the centring goes to the right.
     const MapScreenLayout odd = compute_map_screen_layout({1001, 600}, 1);
     CHECK(odd.bottom_bar.at.x == 180);
-    CHECK(odd.bottom_left_gap.w + 640 + odd.bottom_bar.extra.w == 1001);
-    CHECK(odd.map_view == Rect{32, 16, 1001 - 48 - 32, 600 - 48});
+    CHECK(odd.bottom_left_gap.w == 0);
+    CHECK(odd.bottom_bar.extra.w == 0);
+    CHECK(odd.map_view == Rect{32, 16, 1001 - 48 - 32, 600 - 16});
+}
+
+TEST_CASE("map layout: a canvas too narrow for the bar between the panels keeps the gap fill", "[ui][layout]") {
+    // 800 wide, stage 3: bar 80..719 overlaps the train panel (x 640): the right side keeps the old fill, the left
+    // side has room (80 >= 32), so the map view still reaches the bottom.
+    const MapScreenLayout l = compute_map_screen_layout({800, 600}, 3);
+    CHECK(l.bottom_bar.at == Point{80, 568});
+    CHECK(l.bottom_bar.extra == Size{80, 0});
+    CHECK(l.bottom_left_gap.w == 0);
+    CHECK(l.lower_panel.extra == Size{0, 152});
+    CHECK(l.train_panel.extra == Size{0, 120});
+    CHECK(l.map_view == Rect{32, 16, 608, 584});
+    // 660 wide: no room on either side, as before.
+    const MapScreenLayout n = compute_map_screen_layout({660, 480}, 1);
+    CHECK(n.bottom_left_gap == Rect{0, 448, 10, 32});
+    CHECK(n.bottom_bar.extra == Size{10, 0});
+    CHECK(n.lower_panel.extra == Size{0, 0});
+    CHECK(n.map_view == Rect{32, 16, 660 - 48 - 32, 432});
 }
 
 TEST_CASE("map layout: canvases below 640x480 are laid out as 640x480, stages are clamped", "[ui][layout]") {
@@ -156,14 +176,20 @@ TEST_CASE("map screen: widescreen frame keeps the pictures and fills the gaps", 
     CHECK(fb.at({959, 15}) == 3);  // date bar lengthened
     CHECK(fb.at({0, 16}) == 4);
     CHECK(fb.at({0, 232}) == 5);
-    CHECK(fb.at({31, 507}) == 5);  // lower panel lengthened
+    CHECK(fb.at({31, 539}) == 5);  // lower panel lengthened to the screen bottom
     CHECK(fb.at({32, 16}) == 0x55);
     CHECK(fb.at({799, 507}) == 0x55);
     CHECK(fb.at({800, 16}) == 6);
-    CHECK(fb.at({959, 507}) == 7);  // train panel lengthened
-    CHECK(fb.at({0, 508}) == 9);    // left gap of the bottom bar
-    CHECK(fb.at({159, 508}) == 9);
+    CHECK(fb.at({959, 539}) == 7);    // train panel lengthened to the screen bottom
+    CHECK(fb.at({32, 539}) == 0x55);  // the map view left of the bar (no grey fill)
+    CHECK(fb.at({159, 508}) == 0x55);
     CHECK(fb.at({160, 508}) == 9);  // the centred bar itself starts with column 0
     CHECK(fb.at({161, 508}) == 8);
-    CHECK(fb.at({959, 539}) == 8);
+    CHECK(fb.at({799, 539}) == 8);
+    CHECK(fb.at({800, 539}) == 7);
+    // The bar alone is drawn again over a redrawn map view.
+    fb.fill_rect(l.map_view, 0x55);
+    draw_bottom_bar(d, l);
+    CHECK(fb.at({161, 520}) == 8);
+    CHECK(fb.at({100, 520}) == 0x55);
 }

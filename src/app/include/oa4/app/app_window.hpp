@@ -1,11 +1,12 @@
 #pragma once
-// The remake's own modal windows (bank, report, options, speed, extras, pause, "not implemented yet" notes), drawn in
-// the style of the original's A4.FMT windows (docs/spec/ui.md 2.2/2.3: frame 0xBB with a 0x0F interior and 0x90
+// The remake's own modal windows (bank, report, options, speed, rule pages, pause, "not implemented yet" notes), drawn
+// in the style of the original's A4.FMT windows (docs/spec/ui.md 2.2/2.3: frame 0xBB with a 0x0F interior and 0x90
 // corner pixels, a white title bar with an ASC08L caption, grey buttons with centred ASC16L text, white value boxes),
 // with hit boxes and hover like the original's. Used where the spec does not say which A4.FMT record the original
 // draws or where it puts the values (see the report of the M4 app work package).
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -45,6 +46,9 @@ struct ModalWindow {
     render::Rect rect{};  // on the canvas
     std::string caption;  // game encoding
     std::vector<WindowButton> buttons;
+    // Optional: the window as A4.FMT records (one window, index 0), drawn by the original's renderer instead of
+    // caption and buttons; button ids are then 1000 + index of the hit-box records (ui.md 2.4).
+    std::shared_ptr<const formats::A4Fmt> layout;
     // Content (values) drawn after the frame and the buttons, with the window's top-left corner.
     std::function<void(ui::Canvas&, const ui::FmtFonts&, render::Point origin)> paint;
     // Button handler; empty = every button closes the window.
