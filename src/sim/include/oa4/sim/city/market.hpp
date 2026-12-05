@@ -19,7 +19,7 @@ inline constexpr std::array<std::uint8_t, kCompanyCount> kVolatility{30, 20, 20,
 // Palette bank of the map screen at `hour` in `season` (formats/palettes.md "Bank by hour").
 [[nodiscard]] unsigned palette_bank(unsigned season, unsigned hour) noexcept;
 // The 36 base prices the stock routines read (4.2): vanilla = far pointer + palette words; with the rule option
-// fixed_stock_bases = BASE.DAT.
+// fix.market.stock_base_prices = BASE.DAT.
 [[nodiscard]] std::array<std::uint16_t, kCompanyCount> effective_bases(const City& city, const GameState& state);
 
 struct Averages {
@@ -62,7 +62,7 @@ unsigned subsidiary_market_list(City& city, GameState& state);
 enum class TradeResult : std::uint8_t { ok, closed, invalid, over_volume, no_cash, over_held };
 
 // Buy / sell Q shares of company i (518d:0f24 / 518d:11ee, 4.6). The exchange is open like the bank (day type and
-// office hours, unless RuleOptions::bank_always_open).
+// office hours, unless tweak.bank_always_open).
 TradeResult buy_shares(City& city, GameState& state, unsigned company, std::uint16_t quantity);
 TradeResult sell_shares(City& city, GameState& state, unsigned company, std::uint16_t quantity);
 // 518d:088c: share value and total held after a trade.
