@@ -61,6 +61,7 @@ silently. `--headless` needs no display at all.
 
 ```text
 openA4 [--data <folder>] [--user-dir <dir>] [--new-game <map> | --load <slot>] [--speed 0..80] [--fullscreen] [--classic]
+       [--no-videos]
 openA4 --import <image|drive|folder> [--import ...] [--no-audio]
 openA4 --version
 ```
@@ -75,6 +76,12 @@ a GUI program; started from a console it prints `--help`/`--version` there.
 `MAP01`..`MAP10` and the **unpatched** German CD `_.EXE`; next to an a4patch-patched one, the backup `_.EXE.orig` is
 used). Missing files are named in an error window and in the log; nothing is ever written into the data folder.
 
+- **Videos** (CD editions; [spec](spec/formats/mux-video.md)): like the original's launcher, the intro (credits, logo,
+  then the host and the seven Dwight Owen Barnes videos) plays before the title screen and the win or lose video after
+  a game end, as 640x480 "Video On Line" desktop videos (320x200 ones stretched to the 4:3 screen). The menu
+  language picks the German dub or the English original voices. Esc (or right click) skips the rest of a list, Space,
+  Enter, S or a left click one video. The sound follows the effects volume. No intro with `--new-game`, `--load`,
+  `--frames` or `--headless`; `--no-videos` turns all videos off. Floppy editions have no videos.
 - **Title and System menu** like the original (owner decision 2026-12-05): Neues Spiel (the maps of the data folder),
   Spiel laden / Spiel sichern (ten slots), Optionen, then the remake's entries *Patches* (the same word in German and English),
   *Spielregeln / Gameplay tweaks* and *Mods*, then Spielinfo (map, date and the **modified rules** marker; its buttons
