@@ -10,9 +10,11 @@
 #include "oa4/sim/arith.hpp"
 #include "oa4/sim/bank.hpp"
 #include "oa4/sim/city/buildings.hpp"
+#include "oa4/sim/city/growth.hpp"
 #include "oa4/sim/city/market.hpp"
 #include "oa4/sim/city/news.hpp"
 #include "oa4/sim/city/state.hpp"
+#include "oa4/sim/economy.hpp"
 #include "oa4/sim/transport/commerce.hpp"
 #include "oa4/sim/transport/construction.hpp"
 #include "oa4/sim/transport/movement.hpp"
@@ -673,6 +675,31 @@ Result run(const SetViewLevel& c, const Target& t, bool /*free*/) {
     return {};
 }
 
+// Window openings (ui.md 8.4): pure simulation effects, no refusal.
+Result run(const ReportOpen& /*c*/, const Target& t, bool /*free*/) {
+    economy::balance_sheet_update(*t.state, *t.rules);
+    return {};
+}
+Result run(const SubsidiaryMarketOpen& /*c*/, const Target& t, bool /*free*/) {
+    Result out;
+    out.code = static_cast<std::int32_t>(city::subsidiary_market_list(*t.city, *t.state));
+    return out;
+}
+Result run(const GrowthOpen& /*c*/, const Target& t, bool /*free*/) {
+    city::rebuild_on_load(*t.city, *t.state);
+    return {};
+}
+// Declared only: the original's rules are not in the spec yet (packages G6, G2c).
+Result run(const SubsidiaryBuy& /*c*/, const Target& /*t*/, bool /*free*/) {
+    return refuse(Reason::not_specified);
+}
+Result run(const SubsidiarySell& /*c*/, const Target& /*t*/, bool /*free*/) {
+    return refuse(Reason::not_specified);
+}
+Result run(const SuperProjectStart& /*c*/, const Target& /*t*/, bool /*free*/) {
+    return refuse(Reason::not_specified);
+}
+
 // What each command needs besides the GameState.
 template <class T>
 constexpr bool kNeedsNet =
@@ -684,7 +711,8 @@ template <class T>
 constexpr bool kNeedsCity =
     std::is_same_v<T, SharesBuy> || std::is_same_v<T, SharesSell> || std::is_same_v<T, SetViewLevel> ||
     std::is_same_v<T, BuildingPlace> || std::is_same_v<T, BuildingRemove> || std::is_same_v<T, Demolish> ||
-    std::is_same_v<T, LandBuy> || std::is_same_v<T, LandSell>;
+    std::is_same_v<T, LandBuy> || std::is_same_v<T, LandSell> || std::is_same_v<T, SubsidiaryMarketOpen> ||
+    std::is_same_v<T, GrowthOpen>;
 template <class T>
 constexpr bool kNeedsControls = std::is_same_v<T, SetSpeed> || std::is_same_v<T, SetPause>;
 

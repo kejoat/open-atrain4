@@ -23,6 +23,7 @@
 #include "oa4/mods/mod_maps.hpp"
 #include "oa4/mods/mod_setup.hpp"
 #include "oa4/save/save_set.hpp"
+#include "oa4/sim/simulation.hpp"
 
 namespace {
 
@@ -354,10 +355,14 @@ TEST_CASE("screen flow: title, new game, map, save, load, windows, quit", "[app]
     click(a, {300, 200}, ui::Button::right);
     CHECK_FALSE(a.window_open());
 
-    // A button without a window yet: a note, logged.
+    // A button whose window is still a registry stub: a message box "not implemented yet", logged.
     alt_key(a, '4');  // Umsatz
-    CHECK(a.window_open());
+    a.frame(0);
+    CHECK(a.message_open());
+    CHECK_FALSE(a.window_open());
     click(a, {300, 200}, ui::Button::right);
+    a.frame(0);
+    CHECK_FALSE(a.modal_open());
 
     // Spieltakt from the menu changes the speed.
     alt_key(a, 's');
@@ -373,6 +378,46 @@ TEST_CASE("screen flow: title, new game, map, save, load, windows, quit", "[app]
     alt_key(a, 's');
     click(a, menu_item(kMapQuitRow));
     CHECK(a.quit_requested());
+}
+
+TEST_CASE("map screen: every bottom-bar, sub-menu and tool event reaches its registry window", "[app][windows]") {
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    a.frame(0);
+    // Stubs: a message box "<title>: not implemented yet"; a right click (Esc) closes it.
+    std::vector<std::uint16_t> codes{app::code::sales,  app::code::subsidiaries, app::code::growth, app::code::stocks,
+                                     app::code::trains, app::code::build,        app::code::project};
+    for (std::uint16_t k = 0; k <= 26; ++k) {
+        codes.push_back(static_cast<std::uint16_t>(app::code::tool_first + k));
+    }
+    for (const std::uint16_t c : codes) {
+        INFO("event " << c);
+        a.press(c);
+        a.frame(0);
+        CHECK(a.message_open());
+        CHECK(a.game_windows().empty());
+        click(a, {300, 200}, ui::Button::right);
+        a.frame(0);
+        CHECK_FALSE(a.modal_open());
+    }
+    // Bericht: the remake's balance sheet stands in until package G5.
+    a.press(app::code::report);
+    CHECK(a.window_name() == "report");
+    click(a, {300, 200}, ui::Button::right);
+    CHECK_FALSE(a.window_open());
+    // The opening commands of ui.md 8.4 are in the replay journal (without the city model the market list and
+    // growth commands are refused as unavailable, but journaled all the same).
+    std::vector<std::string> journal;
+    for (const sim::cmd::Issued& i : a.session()->simulation().journal()) {
+        journal.emplace_back(sim::cmd::name(i.command));
+    }
+    CHECK(journal == std::vector<std::string>{"subsidiary_market_open", "growth_open", "report_open"});
+    // A map click without a tool reaches the station window, silent until package G2b.
+    click(a, {300, 200});
+    a.frame(0);
+    CHECK_FALSE(a.modal_open());
 }
 
 TEST_CASE("bank window: digits, term and a loan during office hours", "[app][bank]") {

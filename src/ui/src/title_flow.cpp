@@ -177,7 +177,11 @@ void TitleFlow::update(Desktop& desktop) {
             open_list_window(desktop, r.code);
             return;
         case system_menu::quit:
-            quit_ = true;
+            if (on_quit) {
+                on_quit(*this, desktop);
+            } else {
+                quit_ = true;
+            }
             return;
         case event::escape:
         case event::system:

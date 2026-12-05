@@ -1,0 +1,139 @@
+#pragma once
+// The game-UI window framework (docs/roadmap/game-ui.md, package G0b): every in-game window, panel and tool of
+// docs/spec/ui.md 8.1 is a GameWindow, created through the window registry (registry.hpp) and run by the
+// WindowManager (window_manager.hpp) with the original's semantics (ui.md 2.5, 8, 12):
+//
+//  - a modal window runs its own event loop: the simulation stands still, only its hit tables get events, and only
+//    Esc or a right click closes it unless the window says otherwise (CloseRule);
+//  - windows close in reverse order of opening, each restoring its saved backgrounds, then the map is redrawn;
+//  - a non-modal window (the Umsatz bar) stays on the map screen while the game runs; its hit ids are routed with
+//    the map screen's tables and it gets a refresh once per game day / hour.
+//
+// A window talks to the game only through WindowContext (desktop, session, commands, messages, sounds, palette), so
+// a package adds a window in its own file without touching game_app.cpp.
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "oa4/app/texts.hpp"
+#include "oa4/sim/commands/command.hpp"
+#include "oa4/sim/commands/execute.hpp"
+#include "oa4/ui/desktop.hpp"
+
+namespace oa4::app {
+
+class GameSession;
+
+// Palette the presentation needs for the current screen.
+struct PaletteChoice {
+    std::string file;  // "PLTI.COL", "PLT1.COL", ...
+    int bank = 3;
+    friend bool operator==(const PaletteChoice&, const PaletteChoice&) = default;
+};
+
+// The remake's own windows (app_window.hpp) that still stand in for an original window until its package replaces
+// them (G5 report, G9 bank, G10 options / speed / pause / quit, G11 info).
+enum class LegacyWindow : std::uint8_t { bank, report, options, speed, pause_program, info, quit };
+
+// What a window may use of the game. Implemented by GameApp and by test fakes.
+class WindowContext {
+public:
+    WindowContext() = default;
+    WindowContext(const WindowContext&) = delete;
+    WindowContext& operator=(const WindowContext&) = delete;
+    WindowContext(WindowContext&&) = delete;
+    WindowContext& operator=(WindowContext&&) = delete;
+    virtual ~WindowContext() = default;
+
+    [[nodiscard]] virtual ui::Desktop& desktop() = 0;
+    // Null on the title screen.
+    [[nodiscard]] virtual GameSession* session() = 0;
+    [[nodiscard]] virtual Language language() const = 0;
+    // Satellite stage 1..3 of the map screen (corner pixels, right panel).
+    [[nodiscard]] virtual int satellite_stage() const = 0;
+    // Runs a player command at once (the simulation stands still while a modal window is open), journaled for
+    // replays. Without a session: Reason::unavailable.
+    virtual sim::cmd::Result issue(const sim::cmd::Command& command) = 0;
+    // Queues a message box: DIAL text `dialog` of speaker `speaker` (ui.md 3).
+    virtual void message(int speaker, int dialog) = 0;
+    // Queues a message box with an own text (game encoding), always shown.
+    virtual void own_message(const std::string& text) = 0;
+    // Opens a registered window on top of the current one (e.g. the text input from a name button). False when no
+    // window has that name or it closed at once.
+    virtual bool open_window(std::string_view name) = 0;
+    // Opens the remake's own window that stands in for an original one (LegacyWindow).
+    virtual void open_legacy(LegacyWindow window) = 0;
+    // The map view must be drawn again (after a window closed, or its content changed under a window).
+    virtual void redraw_map() = 0;
+    // A window that leaves the map view less room opened or closed (DS:0x1142, 0x15F2, 0x1646; ui.md 12-14).
+    virtual void view_bounds_changed() = 0;
+    // Digital sound clip by file name ("TURNPAGE.VOC", ui.md 18.1); played when sound is on.
+    virtual void play_sound(std::string_view clip) = 0;
+    // Palette override while a window shows its own picture (Börse: PLTJ.COL); nullopt = back to the screen's.
+    virtual void set_palette(std::optional<PaletteChoice> palette) = 0;
+};
+
+enum class Step : std::uint8_t { keep, close };
+
+// What closes a modal window besides its own buttons.
+enum class CloseRule : std::uint8_t {
+    escape_only,  // Esc or a right click (= Esc) only; other clicks do nothing (Bericht, ui.md 12)
+    any_event,    // any key or click (banners such as window 15)
+};
+
+class GameWindow {
+public:
+    GameWindow() = default;
+    GameWindow(const GameWindow&) = delete;
+    GameWindow& operator=(const GameWindow&) = delete;
+    GameWindow(GameWindow&&) = delete;
+    GameWindow& operator=(GameWindow&&) = delete;
+    virtual ~GameWindow() = default;
+
+    // Draws the window (and issues what opening it does). Step::close: nothing stays open (a stub that showed a
+    // message, a window handed to the remake's own implementation, a refused opening).
+    virtual Step open(WindowContext& ctx) = 0;
+    // An event of the window's poll: a hit id (1000 + record index, grid ids) or a key code. Esc and, for
+    // CloseRule::any_event, every event are handled by the manager and do not arrive here.
+    virtual Step on_event(WindowContext& ctx, std::uint16_t code);
+    // Refresh hooks of open windows (the Umsatz bar redraws once per game day, ui.md 11).
+    virtual void on_day(WindowContext& ctx);
+    virtual void on_hour(WindowContext& ctx);
+    // Restores what open() drew. Default: closes the A4.FMT windows drawn with draw_fmt in reverse order.
+    virtual void close(WindowContext& ctx);
+
+    [[nodiscard]] virtual bool modal() const noexcept { return true; }
+    [[nodiscard]] virtual CloseRule close_rule() const noexcept { return CloseRule::escape_only; }
+    // Poll mode: true = report on press (dialogs), false = report while held (map tools, ui.md 16.1).
+    [[nodiscard]] virtual bool report_on_press() const noexcept { return true; }
+    // The window leaves the map view less room while it is open (ui.md 12-14).
+    [[nodiscard]] virtual bool shrinks_map_view() const noexcept { return false; }
+
+    // Hit tables for the window's poll, with the offset of the original's event call (ui.md 2.4). Non-modal windows
+    // must keep the offset at (0, 0): their tables are polled together with the map screen's absolute tables.
+    [[nodiscard]] const std::vector<ui::HitTable>& hit_tables() const noexcept { return tables_; }
+    [[nodiscard]] render::Point hit_offset() const noexcept { return offset_; }
+
+protected:
+    // Draws A4.FMT window `id` at `at` with its background saved, its hit boxes relative to hit_offset() (so they
+    // match the poll), appends them as a hit table and remembers the window for close(). `hit_base`: index of the
+    // first box (ids 1000 + hit_base + i; window 78 continues window 79's numbering, ui.md 13).
+    ui::DrawnWindow draw_fmt(WindowContext& ctx, std::uint32_t id, render::Point at, std::int32_t hit_base = 0);
+    // Closes the windows of draw_fmt in reverse order of drawing and clears the hit tables.
+    void close_fmt_windows(WindowContext& ctx);
+    void set_hit_offset(render::Point offset) noexcept { offset_ = offset; }
+    void add_hit_table(ui::HitTable table) { tables_.push_back(std::move(table)); }
+
+private:
+    struct Drawn {
+        std::uint32_t id = 0;
+        render::Point at{};
+    };
+    std::vector<Drawn> drawn_;
+    std::vector<ui::HitTable> tables_;
+    render::Point offset_{};
+};
+
+}  // namespace oa4::app

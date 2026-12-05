@@ -84,7 +84,8 @@ void print_usage(std::FILE* stream) {
           "  --shot <file.png>   write the last frame's canvas to a PNG (game data: keep it out of git)\n"
           "  --press <name>      one frame before the end of --frames, act as if a button was clicked (screenshots):\n"
           "                      system, sales, report, subsidiaries, growth, stocks, bank, trains, build, project,\n"
-          "                      options, bugfixes, tweaks, mods, info, speed, pause\n"
+          "                      options, bugfixes, tweaks, mods, info, speed, pause, or a window of the window\n"
+          "                      registry by name (src/app/src/windows/registry.cpp, e.g. tool_rail)\n"
           "  --frames <n>        exit after n frames\n"
           "  --fps <n>           frame rate limit (default 60, 0 = vsync only)\n"
           "  --window <w>x<h>    window size in points (default: automatic)\n"
@@ -117,6 +118,7 @@ struct Options {
     std::optional<int> speed;
     fs::path shot;
     std::uint16_t press = 0;
+    std::string press_window;  // --press with a window registry name (windows/registry.hpp)
     std::uint64_t frames = 0;
     std::int32_t fps = 60;
     oa4::render::Size window{};
@@ -238,8 +240,10 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
                  {"bugfixes-info", c::rule_info}}};
             const auto it =
                 std::ranges::find(kNames, std::string_view{v}, &std::pair<std::string_view, std::uint16_t>::first);
-            if (error.empty() && it == kNames.end()) {
-                error = "--press: unknown button '" + v + "'";
+            if (error.empty() && it == kNames.end() && oa4::app::find_window(v) != nullptr) {
+                o.press_window = v;
+            } else if (error.empty() && it == kNames.end()) {
+                error = "--press: unknown button or window '" + v + "'";
             } else if (it != kNames.end()) {
                 o.press = it->second;
             }
@@ -468,6 +472,9 @@ public:
             }
             if (opts_.press != 0 && opts_.frames >= 2 && frame + 2 == opts_.frames) {
                 app_.press(opts_.press);
+            }
+            if (!opts_.press_window.empty() && opts_.frames >= 2 && frame + 2 == opts_.frames) {
+                app_.open_game_window(opts_.press_window);
             }
             app_.frame(elapsed, mouse_inside_);
             window.set_system_cursor_visible(window.ui_wants_mouse() || !mouse_inside_);

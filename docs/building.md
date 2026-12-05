@@ -115,7 +115,8 @@ used). Missing files are named in an error window and in the log; nothing is eve
 
 Smoke run without a display: `openA4 --headless --data <folder> --user-dir <tmp> --new-game 1 --speed 80 --frames 120
 --save-slot 1 --shot out.png` (headless frames advance the game by a fixed 1/60 s; `--press bank|report|system|...`
-clicks a button one frame before the end, for screenshots). The CTest `app.smoke-headless` runs this when
+clicks a button one frame before the end, for screenshots; a window registry name such as `--press tool_rail`
+opens that game window). The CTest `app.smoke-headless` runs this when
 `A4_TEST_DATA` points to a data folder and is skipped otherwise (CI has no game data); the screen flow itself is
 unit-tested on synthetic data (`tests/app`).
 

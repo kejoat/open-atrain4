@@ -24,6 +24,9 @@ public:
     // Called for menu items that have no window of their own here (everything except 0xA0 / 0xA1 / 0xA2 / 0xA7) and
     // for clicks in the list windows (ids 1000..1010; list_item() tells which menu item opened the list).
     std::function<void(TitleFlow&, Desktop&, std::uint16_t code)> on_item;
+    // Beenden (0xA7): empty hook = quit at once; otherwise the hook decides (the remake's window registry, which can
+    // show the original's confirmation window 13) and calls request_quit().
+    std::function<void(TitleFlow&, Desktop&)> on_quit;
     // Called when the user closes the System menu in a running game (Esc, right click, Alt-S or SYSTEM).
     std::function<void()> on_menu_closed;
     // Texts of the ten list rows for the list window of a menu item (0xA0 new game, 0xA1 load, 0xA2 save); empty
@@ -51,6 +54,7 @@ public:
     void refresh_list(Desktop& desktop);
 
     [[nodiscard]] bool quit_requested() const noexcept { return quit_; }
+    void request_quit() noexcept { quit_ = true; }
     [[nodiscard]] bool message_open() const noexcept { return state_ == State::message; }
     [[nodiscard]] bool menu_open() const noexcept { return menu_open_; }
     [[nodiscard]] bool list_window_open() const noexcept { return state_ == State::list_window; }

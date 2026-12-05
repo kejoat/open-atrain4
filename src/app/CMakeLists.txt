@@ -1,5 +1,8 @@
 # app: the game. The library (oa4::app) holds the screens, menus, windows, simulation loop and save slots without SDL,
 # so the state machine is unit-tested (tests/app); openA4 adds the platform layer (window, input, presentation).
+# Game windows, tools and audio (docs/roadmap/game-ui.md) are globbed: a package adds its file without editing this.
+file(GLOB OA4_APP_GAME_UI_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/windows/*.cpp"
+     "${CMAKE_CURRENT_SOURCE_DIR}/src/tools/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/src/audio/*.cpp")
 openA4_add_module(app
     SOURCES
         src/app_window.cpp
@@ -10,6 +13,7 @@ openA4_add_module(app
         src/session.cpp
         src/texts.cpp
         src/user_data.cpp
+        ${OA4_APP_GAME_UI_SOURCES}
     DEPS oa4::core oa4::formats oa4::content oa4::mods oa4::scripting oa4::world oa4::sim oa4::save oa4::render oa4::ui
          oa4::viewer_data)
 

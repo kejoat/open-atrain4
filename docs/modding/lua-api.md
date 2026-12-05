@@ -81,6 +81,12 @@ Contexts: **sim** runs inside the game's tick (deterministic, changes the game o
 | `track_slope` | `road` (0), `variant` (1), `remove` (0), `x` (0), `ys` (0), `view_level` (3) |
 | `building_place` | `tool` (10), `variant` (0), `group` (0), `storeys` (0), `x` (0), `ys` (0), `view_level` (3) |
 | `building_remove` | `tool` (10), `variant` (0), `group` (0), `x` (0), `ys` (0), `view_level` (3) |
+| `report_open` | - |
+| `subsidiary_market_open` | - |
+| `growth_open` | - |
+| `subsidiary_buy` | `category` (0), `entry` (0) |
+| `subsidiary_sell` | `category` (0), `entry` (0) |
+| `super_project_start` | `project` (0) |
 
 ## Hooks
 
