@@ -6,17 +6,19 @@
 // spec reference, then the fix.* / tweak.* rule options). Without --exe no vanilla values are printed (they come from
 // the player's EXE and are never committed); with --exe every key is listed with its value, plus the vanilla rules
 // hash. --markdown writes the tables of docs/modding/rules.md.
+// mod check <folder|zip> [--days N] [--strict]: the whole check of mod_check.hpp (docs/modding/mod-check.md);
+// mod lint-rules [--markdown] lists its lint rules (the generated table of that page).
 // mod api [--markdown] [--out <file>]: the Lua API reference from the API registry and the hook catalogue (M8.9);
 // --markdown is the text of docs/modding/lua-api.md, --out writes it to a file (LF line ends).
 #include <algorithm>
 #include <array>
 #include <cctype>
-#include <cstdlib>
+#include <charconv>
+#include <cstdint>
 #include <exception>
 #include <filesystem>
 #include <format>
 #include <fstream>
-#include <memory>
 #include <span>
 #include <string>
 #include <string_view>
@@ -26,7 +28,9 @@
 #include "args.hpp"
 #include "command.hpp"
 #include "edition_db.hpp"
+#include "mod_check.hpp"
 #include "mod_rules.hpp"
+#include "mods_folder.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/core/version.hpp"
 #include "oa4/formats/byte_source.hpp"
@@ -34,6 +38,7 @@
 #include "oa4/mods/package.hpp"
 #include "oa4/mods/resolver.hpp"
 #include "oa4/scripting/api.hpp"
+#include "oa4/scripting/lua_lint.hpp"
 #include "oa4/sim/city/tables.hpp"
 #include "oa4/sim/rule_set.hpp"
 #include "oa4/sim/rules.hpp"
@@ -43,39 +48,6 @@
 namespace fs = std::filesystem;
 
 namespace {
-
-std::string env(const char* name) {
-#ifdef _WIN32
-    char* value = nullptr;
-    std::size_t size = 0;
-    if (_dupenv_s(&value, &size, name) != 0 || value == nullptr) {
-        return {};
-    }
-    const std::unique_ptr<char, decltype(&std::free)> owner{value, &std::free};
-    return std::string{value};
-#else
-    const char* value = std::getenv(name);  // NOLINT(concurrency-mt-unsafe): read once at start
-    return value == nullptr ? std::string{} : std::string{value};
-#endif
-}
-
-// The mods folder of the per-user data folder (ADR 0012), as oa4::app::resolve_user_dirs finds it (the CLI does not
-// link the app, which pulls in SDL). Portable installs pass --mods-dir <exe dir>/userdata/mods.
-fs::path default_mods_dir() {
-#ifdef _WIN32
-    if (const auto appdata = env("APPDATA"); !appdata.empty()) {
-        return fs::path(appdata) / "OpenA4" / "mods";
-    }
-#else
-    if (const auto xdg = env("XDG_DATA_HOME"); !xdg.empty()) {
-        return fs::path(xdg) / "OpenA4" / "mods";
-    }
-    if (const auto home = env("HOME"); !home.empty()) {
-        return fs::path(home) / ".local" / "share" / "OpenA4" / "mods";
-    }
-#endif
-    return fs::path("userdata") / "mods";
-}
 
 int validate(const oa4::cli::ParsedArgs& args) {
     const fs::path path(args.positional.at(1));
@@ -110,7 +82,7 @@ int validate(const oa4::cli::ParsedArgs& args) {
 
 int list(const oa4::cli::ParsedArgs& args) {
     const fs::path dir =
-        args.value("--mods-dir").has_value() ? fs::path(*args.value("--mods-dir")) : default_mods_dir();
+        args.value("--mods-dir").has_value() ? fs::path(*args.value("--mods-dir")) : oa4::cli::default_mods_dir();
     const auto originals = oa4::mods::OriginalFiles::from(oa4::cli::load_edition_db(args));
     const auto catalog = oa4::mods::scan_mods_dir(dir, {.limits = {}, .originals = &originals});
     const auto available = catalog.available();
@@ -279,17 +251,98 @@ int api(std::span<const std::string_view> argv) {
     return oa4::cli::kExitOk;
 }
 
+// mod check <folder|zip> [--days N] [--strict] [--editions <dir>]: every stage of mod_check.hpp; findings one per line
+// (warnings, then errors), the notes of each stage, a summary. Exit 0 = no errors (with --strict: no warnings either),
+// 1 = errors, 2 = usage or the path does not exist.
+int check(std::span<const std::string_view> argv) {
+    std::string error;
+    constexpr std::array<std::string_view, 2> kValues{"--days", "--editions"};
+    constexpr std::array<std::string_view, 1> kFlags{"--strict"};
+    const auto args = oa4::cli::parse_args(argv, kValues, kFlags, error);
+    constexpr std::string_view kUsage = "usage: mod check <folder|zip> [--days N] [--strict] [--editions <dir>]";
+    if (!args || args->positional.size() != 1) {
+        OA4_LOG_ERROR("cli", "mod check: {} ({})", error.empty() ? "expected one mod folder or zip" : error, kUsage);
+        return oa4::cli::kExitUsage;
+    }
+    oa4::cli::CheckOptions options;
+    if (const auto days = args->value("--days")) {
+        std::uint32_t value = 0;
+        const auto [end, ec] = std::from_chars(days->data(), days->data() + days->size(), value);
+        if (ec != std::errc{} || end != days->data() + days->size() || value > 3650) {
+            OA4_LOG_ERROR("cli", "mod check: --days {} is not a number of days from 0 to 3650 ({})", *days, kUsage);
+            return oa4::cli::kExitUsage;
+        }
+        options.days = value;
+    }
+    const fs::path path(args->positional[0]);
+    std::error_code ec;
+    if (!fs::exists(path, ec)) {
+        OA4_LOG_ERROR("cli", "mod check: {} not found (expected a mod folder or .zip)", oa4::log::path_str(path));
+        return oa4::cli::kExitUsage;
+    }
+    const auto originals = oa4::mods::OriginalFiles::from(oa4::cli::load_edition_db(*args));
+    options.originals = &originals;
+    const oa4::cli::CheckReport report = oa4::cli::check_mod(path, options);
+
+    std::string text = std::format("mod check {}\n", report.label);
+    for (const std::string& note : report.notes) {
+        text += std::format("  info    {}\n", note);
+    }
+    for (const auto severity : {oa4::cli::CheckSeverity::warning, oa4::cli::CheckSeverity::error}) {
+        for (const oa4::cli::CheckFinding& f : report.findings) {
+            if (f.severity == severity) {
+                text += f.to_string() + "\n";
+            }
+        }
+    }
+    const std::size_t errors = report.count(oa4::cli::CheckSeverity::error);
+    const std::size_t warnings = report.count(oa4::cli::CheckSeverity::warning);
+    const bool failed = errors > 0 || (args->has("--strict") && warnings > 0);
+    text += std::format("{}: {}, {} error(s), {} warning(s){}\n", oa4::log::path_str(path), failed ? "FAILED" : "OK",
+                        errors, warnings, args->has("--strict") && errors == 0 && warnings > 0 ? " (--strict)" : "");
+    oa4::cli::out(text);
+    return failed ? oa4::cli::kExitError : oa4::cli::kExitOk;
+}
+
+// mod lint-rules [--markdown]: the lint rules of mod check (the table of docs/modding/mod-check.md).
+int lint_rules(std::span<const std::string_view> argv) {
+    std::string error;
+    constexpr std::array<std::string_view, 1> kFlags{"--markdown"};
+    const auto args = oa4::cli::parse_args(argv, {}, kFlags, error);
+    if (!args || !args->positional.empty()) {
+        OA4_LOG_ERROR("cli", "mod lint-rules: {} (usage: mod lint-rules [--markdown])",
+                      error.empty() ? "unexpected argument" : error);
+        return oa4::cli::kExitUsage;
+    }
+    if (args->has("--markdown")) {
+        oa4::cli::out(oa4::scripting::lint_rules_markdown());
+        return oa4::cli::kExitOk;
+    }
+    std::string text;
+    for (const oa4::scripting::LintRule& r : oa4::scripting::lint_rules()) {
+        text += std::format("{:<22} {:<8} {}\n", r.id, oa4::scripting::to_string(r.severity), r.summary);
+    }
+    oa4::cli::out(text);
+    return oa4::cli::kExitOk;
+}
+
 int run(const oa4::cli::Context& ctx) {
     if (!ctx.args.empty() && ctx.args[0] == "rules") {
         return rules(ctx.args.subspan(1));
+    }
+    if (!ctx.args.empty() && ctx.args[0] == "check") {
+        return check(ctx.args.subspan(1));
+    }
+    if (!ctx.args.empty() && ctx.args[0] == "lint-rules") {
+        return lint_rules(ctx.args.subspan(1));
     }
     if (!ctx.args.empty() && ctx.args[0] == "api") {
         return api(ctx.args.subspan(1));
     }
     constexpr std::string_view kUsage =
-        "mod: usage: mod validate <folder|zip> [--editions <dir>] | mod list [--mods-dir <dir>] [--edition <id>] "
-        "[--enable <id>]... [--editions <dir>] | mod rules [--markdown] [--exe <_.EXE>] | mod api [--markdown] "
-        "[--out <file>]";
+        "mod: usage: mod validate <folder|zip> [--editions <dir>] | mod check <folder|zip> [--days N] [--strict] "
+        "[--editions <dir>] | mod list [--mods-dir <dir>] [--edition <id>] [--enable <id>]... [--editions <dir>] | "
+        "mod rules [--markdown] [--exe <_.EXE>] | mod api [--markdown] [--out <file>] | mod lint-rules [--markdown]";
     constexpr std::string_view kValues[] = {"--mods-dir", "--edition", "--enable", "--editions"};
     std::string error;
     const auto args = oa4::cli::parse_args(ctx.args, kValues, {}, error);
@@ -310,9 +363,12 @@ int run(const oa4::cli::Context& ctx) {
 
 const oa4::cli::Registration kRegistration{
     {.name = "mod",
-     .arguments = "validate <folder|zip> | list [--mods-dir <dir>] [--edition <id>] [--enable <id>]... | rules "
-                  "[--markdown] [--exe <_.EXE>] | api [--markdown] [--out <file>]",
-     .summary = "validate a mod package (exit 1 on errors, one per line), list the mods folder with each mod's "
+     .arguments = "validate <folder|zip> | check <folder|zip> [--days N] [--strict] | list [--mods-dir <dir>] "
+                  "[--edition <id>] [--enable <id>]... | rules [--markdown] [--exe <_.EXE>] | api [--markdown] [--out "
+                  "<file>] | lint-rules [--markdown]",
+     .summary = "validate a mod package (exit 1 on errors, one per line), check a mod completely (package, rules, "
+                "texts, maps, script load, lint, determinism run; exit 1 on errors), list the mods folder with each "
+                "mod's "
                 "status, load order and reason, or print the rule catalogue and options (rules: vanilla values only "
                 "with --exe), or print the Lua API reference (api --markdown = docs/modding/lua-api.md)",
      .run = &run}};

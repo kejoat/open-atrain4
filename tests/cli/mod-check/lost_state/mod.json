@@ -1,0 +1,10 @@
+{
+  "manifest": 1,
+  "id": "lost_state",
+  "name": "Mod check fixture lost_state",
+  "version": "1.0.0",
+  "authors": ["OpenA4 tests"],
+  "license": "CC0-1.0",
+  "game": "*", "api": "1.0",
+  "contents": { "scripts": { "sim": "scripts/main.lua" } }
+}

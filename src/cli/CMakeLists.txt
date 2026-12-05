@@ -2,7 +2,7 @@
 # Subcommands live in commands/<name>.cpp and register themselves (see command.hpp); new files are picked up on the
 # next configure, so work packages can add commands without editing this file.
 file(GLOB OA4_CLI_COMMANDS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/commands/*.cpp")
-add_executable(openA4-cli main.cpp command.cpp args.cpp ${OA4_CLI_COMMANDS})
+add_executable(openA4-cli main.cpp command.cpp args.cpp mod_check.cpp mods_folder.cpp ${OA4_CLI_COMMANDS})
 target_include_directories(openA4-cli PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(openA4-cli PRIVATE oa4::core oa4::formats oa4::content oa4::mods oa4::world oa4::sim oa4::scripting oa4::save oa4::editor oa4::render)
 openA4_configure_target(openA4-cli)
@@ -53,6 +53,56 @@ if(OPENA4_BUILD_TESTS)
     add_test(NAME cli.lua-api-doc
              COMMAND ${CMAKE_COMMAND} "-DCLI=$<TARGET_FILE:openA4-cli>" "-DDOC=${PROJECT_SOURCE_DIR}/docs/modding/lua-api.md"
                      -P "${PROJECT_SOURCE_DIR}/tests/cli/check_lua_api_doc.cmake")
+    # The lint rule table of docs/modding/mod-check.md (M8.14) and the mod.json reference against the schema.
+    add_test(NAME cli.lint-rules-doc
+             COMMAND ${CMAKE_COMMAND} "-DCLI=$<TARGET_FILE:openA4-cli>" "-DDOC=${PROJECT_SOURCE_DIR}/docs/modding/mod-check.md"
+                     "-DCOMMAND=mod;lint-rules;--markdown"
+                     -P "${PROJECT_SOURCE_DIR}/tests/cli/check_generated_part.cmake")
+    add_test(NAME cli.manifest-doc
+             COMMAND ${CMAKE_COMMAND} "-DSCHEMA=${PROJECT_SOURCE_DIR}/data/schema/mod.schema.json"
+                     "-DDOC=${PROJECT_SOURCE_DIR}/docs/modding/manifest.md"
+                     -P "${PROJECT_SOURCE_DIR}/tests/cli/check_manifest_doc.cmake")
+    # mod check (M8.14): both sample mods pass (folder and zip), the fixtures of tests/cli/mod-check fail at the stage
+    # they are made for; warnings fail only with --strict.
+    set(mod_check_cases
+        "samples-data|examples/mods/cheap_stations|0|rules: 1 of 1 file.*OK, 0 error"
+        "samples-lua|examples/mods/loyalty_bonus|0|determinism: 92 day.*identical.*OK, 0 error"
+        "lost-state|tests/cli/mod-check/lost_state|1|state-outside-storage.*error   determinism.*saved and loaded at"
+        "broken-script|tests/cli/mod-check/broken_script|1|error   scripts +scripts/main.lua: the sim script cannot start.*main.lua:3:"
+        "bad-rules|tests/cli/mod-check/bad_rules|1|error   rules +rules/bad.json /set/economy.no_such_key"
+        "risky|tests/cli/mod-check/risky|0|float-division.*pairs-storage.*OK, 0 error\\(s\\), 2 warning"
+        "risky-strict|tests/cli/mod-check/risky|1|FAILED, 0 error\\(s\\), 2 warning\\(s\\) \\(--strict\\)")
+    foreach(case IN LISTS mod_check_cases)
+        string(REPLACE "|" ";" fields "${case}")
+        list(GET fields 0 name)
+        list(GET fields 1 mod)
+        list(GET fields 2 expected_rc)
+        list(GET fields 3 expected)
+        set(extra "--days;92")
+        if(name STREQUAL "risky-strict")
+            set(extra "--days;0;--strict")
+        endif()
+        add_test(NAME cli.mod-check.${name}
+                 COMMAND ${CMAKE_COMMAND} "-DCLI=$<TARGET_FILE:openA4-cli>" "-DMOD=${PROJECT_SOURCE_DIR}/${mod}"
+                         "-DEXPECT_RC=${expected_rc}" "-DEXPECT=${expected}" "-DEXTRA=${extra}"
+                         -P "${PROJECT_SOURCE_DIR}/tests/cli/check_mod_check.cmake")
+        set_tests_properties(cli.mod-check.${name} PROPERTIES TIMEOUT 300)
+    endforeach()
+    add_test(NAME cli.mod-check.zip
+             COMMAND ${CMAKE_COMMAND} "-DCLI=$<TARGET_FILE:openA4-cli>"
+                     "-DMOD=${PROJECT_SOURCE_DIR}/examples/mods/loyalty_bonus" "-DEXPECT_RC=0"
+                     "-DEXPECT=loyalty_bonus.zip.*identical.*OK, 0 error" "-DEXTRA=--days;40"
+                     "-DZIP_DIR=${CMAKE_CURRENT_BINARY_DIR}/mod-check-zip"
+                     -P "${PROJECT_SOURCE_DIR}/tests/cli/check_mod_check.cmake")
+    set_tests_properties(cli.mod-check.zip PROPERTIES TIMEOUT 300)
+    add_test(NAME cli.mod-check.missing COMMAND openA4-cli mod check "${CMAKE_CURRENT_BINARY_DIR}/no-such-mod")
+    set_tests_properties(cli.mod-check.missing PROPERTIES WILL_FAIL TRUE)
+    # The support bundle lists the installed mods (M8.12 follow-up): the sample mods as a mods folder.
+    add_test(NAME cli.support-bundle-mods
+             COMMAND ${CMAKE_COMMAND} "-DCLI=$<TARGET_FILE:openA4-cli>" "-DMODS=${PROJECT_SOURCE_DIR}/examples/mods"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/support-bundle-mods"
+                     "-DEXPECT=mods.folder: .*examples/mods;mods.installed\\[1\\]: cheap_stations 1.0.0 sha256:[0-9a-f]+ \\(cheap_stations.*on, load order 1\\);mods.installed\\[2\\]: loyalty_bonus 1.1.0"
+                     -P "${PROJECT_SOURCE_DIR}/tests/cli/check_support_bundle.cmake")
     # A rule option from the command line reaches the run (tweak.monthly_payment on 1 May).
     add_test(NAME cli.sim-option
              COMMAND openA4-cli sim run --days 31 --option tweak.monthly_payment --option tweak.monthly_payment.amount=777)

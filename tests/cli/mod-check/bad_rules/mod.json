@@ -1,0 +1,10 @@
+{
+  "manifest": 1,
+  "id": "bad_rules",
+  "name": "Mod check fixture bad_rules",
+  "version": "1.0.0",
+  "authors": ["OpenA4 tests"],
+  "license": "CC0-1.0",
+  "game": "*",
+  "contents": { "rules": ["rules/bad.json"] }
+}
