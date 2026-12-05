@@ -527,7 +527,9 @@ Part B (about 1,900 lines) is general PC memory-management help; no game facts.
 7. **Seattle/Tokyo**: German booklet describes Tokyo, the German CD contains Seattle; US manual describes Seattle
    (two areas) while README describes an almost empty map.
 8. **Chairman name**: manual spells "Dwight Owens Barnes"; orig-README writes "Dwight Owen Barnes".
-9. **Super project name**: text "Starlight", figure label "EURO-TGV / TGV EUROPE"; probably a rename between editions.
+9. **Super project name**: text "Starlight", figure label "EURO-TGV / TGV EUROPE"; the German build calls the two projects
+   HGV and SCHWEBEBAHN, the English floppy build EURO-TGV and MAG-LEV ([`super-projects.md`](super-projects.md) 1). The
+   "halt when a competitor builds on the path" is the build step's blocked-cell retry (super-projects.md 5.3).
 10. **Station size limit**: the manual says expansion at most twice; sizes and the "large vs small" rules apply to
     city stations only; country stations keep their size.
 

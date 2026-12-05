@@ -1,95 +1,105 @@
 # Super Project: editor support and placement in the game (design draft)
 
-Status 2026-12-05: **planned, later** (package M9.15 in [`../roadmap/m9.md`](../roadmap/m9.md)). Owner decision 2026-12-05:
-work on the Super Project, including its RE, waits until after 1.0. Owner decision E10 (b): the Super Project is editable
-in the map editor ([`map-editor.md`](map-editor.md) section 10). Binding: ADR 0008
-(Extras are off by default, Classic behaviour is the default), ADR 0009 (vanilla bit-exact). Everything here is derived
-from the specs; items without a spec confirmation are marked *hypothesis*.
+Status 2026-12-05: **RE done (SP.0)**, implementation packages SP.1–SP.5 open (package M9.15 in
+[`../roadmap/m9.md`](../roadmap/m9.md)). Owner decisions 2026-12-05: E10 (b), the Super Project is editable in the map
+editor ([`map-editor.md`](map-editor.md) section 10); the post-1.0 work, including this RE, may start now (this replaces
+the earlier "only after 1.0"). Binding: ADR 0008 (Extras are off by default, Classic behaviour is the default), ADR 0009
+(vanilla bit-exact). The behaviour is specified in [`../spec/super-projects.md`](../spec/super-projects.md) (cited as
+*SP n* below); this file only plans the remake side.
 
-## 1. What is known
+## 1. What is known (summary of the spec)
 
-| Topic | Fact | Source |
+| Topic | Fact | Spec |
 |---|---|---|
-| Projects | p = 0 Starlight (state `DS:0x1C02`, data `0x1C04…0x1C18`), p = 1 Mag-Lev (state `DS:0x1C1A`, data `0x1C1C…0x1C30`); state 0 none, 1 under construction, 2 finished | transport.md 6.3 |
-| Stored data | direction (3 or 5), project level, head cell (`0x1C0C/0E`, `0x1C24/26`), end cell (`0x1C08/0A`, `0x1C20/22`), cost lines | transport.md 6.3 |
-| Progress | one cell per working day (Starlight 16:00, Mag-Lev 15:00, main-loop steps 15/14); a blocked cell is retried the next working day | transport.md 6.3, main-loop.md |
-| Placement dialog | direction buttons, a point on the reduced map (`DS:0x5830/0x5832`) gives the start cell, level 3 or 4 by `5051:02be`/`0312`, survey `5051:0d38` | transport.md 6.3 *(code)* |
-| Costs | five lines (right of way, R&D, foundations, infrastructure, misc) times 2,500 (Starlight) / 3,750 (Mag-Lev); booked by `book_expense(0, total)` on ACCEPT | transport.md 6.3, 7 |
-| Vehicles | slots 50/51, models 53/54, 5 cars, created on completion at the last cell; cannot be sold or removed; state field 0 until the first stop | transport.md 2.1, 6.3, 6.2, AT layout |
-| Line protection | `454e:175a` refuses track changes on the project line; `4fa9:0600` / `5051:11b4` decide blocked cells and terrain class | transport.md 3.8.2, 6.3 |
-| Completion map edits | portal sprite 0x08 at start and last cell on level + 1; guideway pieces 0x64-0x67, marker 0x1C, supports 0x37/0x0F | transport.md 6.3 |
-| Reset | new game resets both projects (`5051:000c`) | economy.md 12 |
-| News / messages | message (0x16, 0x39) when no level is free; news and messages around the project are not yet listed | transport.md 6.3; manual-rules.md 3.3 |
+| Projects | p = 0 **HGV** (manual: Starlight; English build EURO-TGV), p = 1 **Schwebebahn** (Mag-Lev); 12 saved words each at `DS:0x1C02` / `0x1C1A` (AV `0x12CA…0x12F9`); state 0 none, 1 building, 2 finished | SP 1, 2 |
+| Placement in the original | **only in the dialog** (windows 55 / 56): two direction buttons (d = 3 or 5, the two diagonal axes; no other rotation) and a click on the reduced map (rows 6…126). The click picks the 45° diagonal through the cursor; the line always starts on the edge of the reduced map (row 6, or column 0 / 127) and runs to the opposite map edge: 248 start positions per direction. The main map offers nothing | SP 4.2 |
+| Stored point | P = start cell − (0, 6) (reduced-map row), not a line cell; head cell H = start at ACCEPT | SP 2, 4.2 |
+| Level | L = 3 if levels 3 and 4 are free along the line, else 4 if 4 and 5 are free, else refused (message 0x16/0x39); track at L + 1, guideway at L | SP 4.3 |
+| Costs | survey **from P** (a parallel diagonal three columns away, usually five cells longer: quirk), five i16 lines, total = i16 sum × 2,500 / 3,750; a sum above 32,767 gives a **negative total that ACCEPT credits** (quirk; one real pick on the Berlin start) | SP 4.4 |
+| ACCEPT | refused when the other project has the same direction and P (any state); `cash_check_afford`; L > 0; `book_expense(0, total)`; state 1 | SP 4.5 |
+| Construction | Mon–Fri, HGV 16:00, Schwebebahn 15:00: one cell per call; a blocked cell is retried silently every working day; no cancel; a blocked start cell stalls for good (quirk) | SP 5 |
+| Completion | portals 0x08 at start and last cell (L + 1), slot 50 / 51 with model 53 / 54, five cars at the last cell | SP 6 |
+| Effects | the train (earns only with a station on the line); HGV window news 0x2D (one-shot, at ACCEPT) and 0x55 (repeats weekly on opening the finished window: phase +1 and A-IV price rise, quirk); nothing else | SP 4.6, 7 |
+| Line guard | rail tools cannot change the guideway part; **tunnel parts are not protected** (quirk) | SP 7 |
 
-Verified: the construction step against the oracle (4,309 steps on three maps). Not verified: the dialog, ACCEPT, a
-competitor blocking the path, the run of a finished project train in a longer game (transport.md section 9 open list).
+Verified: dialog 6,000 oracle cases, 3,000 arithmetic cases, 1,004 complete lines on three maps, and a DOSBox run on
+Berlin (pick, cost lines, cash refusal, ACCEPT, one cell per working day, completion, trains, news) (SP 10).
 
-## 2. RE gaps (SP.0, before any code)
+## 2. RE gaps of the earlier draft – resolved
 
-1. **How the player places it in the original.** The owner believes it happens on the minimap; the spec only says a
-   point is picked on the reduced map (`DS:0x5830/0x5832`). *Hypothesis:* the cursor on the reduced map sets the start
-   cell and the survey is recomputed on every move (manual-rules.md 3.3 says the estimate recomputes when the cursor
-   moves). Needed: mapping from reduced-map pixels to the start cell, whether the main map offers any placement,
-   how the line is drawn as preview, how the direction button changes it.
-2. Whether rotation exists beyond the two directions (3 and 5, i.e. the two diagonal axes) and what happens at the
-   map edge.
-3. Exact fields of the save record (offsets of `0x1C02…0x1C30` in AV.DAT, which are saved, which are runtime only).
-4. Behaviour when a competitor or the player blocks the path mid-build (manual: work halts) and any news or message
-   text and ids tied to start, halt, completion.
-5. Effects after completion ("many positive effects": growth bonus, revenue, maintenance); which code applies them.
-6. Whether the ACCEPT refusal rules (same cell and direction) have more cases; cash-check failure message.
-7. Oracle runs: dialog and ACCEPT as DOSBox test, the whole line to completion, project train in service.
+1. Placement: the dialog's reduced map only (item above); pixel ↔ cell mapping, preview and direction in SP 4.2.
+2. Rotation: only d = 3 / 5; at the map edge the line ends (step returns 1) and the portal is set there (SP 4.2, 5.2).
+3. Save record: all 24 words are saved; offsets in SP 2 (saves.md corrected, it called them "stock orders").
+4. Blocking mid-build: silent retry, no message or news; there is no competitor in the simulation (SP 5.3). News ids:
+   0x2D and 0x55 (HGV only); messages 0x39 (unsuitable site / duplicate) and 0x0C (cash).
+5. Effects after completion: SP 7 (no hidden growth bonus or maintenance).
+6. ACCEPT rules: SP 4.5 (also the stale-words duplicate case and the negative total).
+7. Oracle and DOSBox runs: SP 10. Remaining small open points: SP 11.
 
 ## 3. (a) Editor part (Classic, E10 b)
 
 Tool "Super Project" in the editor (M9.3 shell), through editor commands with undo (E2):
 
-- **Set** a project p: direction, level, start cell; the editor either leaves it in state 0 (nothing built), in state 1
-  with progress (head cell; the line pieces written by the same step function as the game, run n times in free mode),
-  or in state 2 (finished: whole line, portals at both ends, slot 50/51 vehicle with 5 cars at the last cell).
-- **Clear**: remove the line pieces and reset state, vehicle slot and portals; state 0 is also the default on new maps.
-- **Stage and progress**: a slider 0..n cells (n from the survey); the editor shows cost lines and the booked cost is
-  not charged (free flag).
-- **Vehicles** (slots 50/51): only present in state 2; model 53/54 fixed, name and schedule editable like other
-  vehicles (M9.8 rules).
+- **Set** a project p: direction flag, start position (one of the 248 edge positions per direction; P = start − (0,
+  6)), level (computed by the SP 4.3 rule on the current map; refuse the tool action like the original when no level
+  is free), and a stage:
+  - state 0: only the words (L = −1 or the chosen level, cost lines from the survey);
+  - state 1 with k cells: replay the build step (SP 5.2) k times from H = start in free mode (no booking); a blocked
+    cell ends the replay and the project waits there, as in the game;
+  - state 2: replay to the edge, then the completion (SP 6: portals, slot record).
+- **Clear**: remove the replayed pieces (the extra track piece behind the start included), the supports, the portals,
+  the slot 50/51 record; state 0, L = −1. State 0 is also the default on new maps.
+- **Stage slider** 0..n cells (n = cells to the edge from the replay, not the survey n); cost lines shown, not booked.
+- **Vehicles** (slots 50/51): only in state 2; model 53/54 fixed; name and schedule editable like other vehicles (M9.8
+  rules).
 
-Validator rules (M9.10, format tier plus buildable tier) so that the original still loads and runs the map:
-state in {0,1,2}; both projects never share start cell and direction; head and end cells inside 0..127 and consistent
-with direction and progress; line cells free of buildings, stations and tracks at levels L and L+1 and terrain class
-not 4; pieces exactly as the step function writes them (replay check); slot 50/51 present iff state 2 and its cars,
-model and d[0..5] match the project; portals 0x08 present iff state 2; state 1 requires cost and level fields set;
-other vehicle in slots 50/51 is an error. Save as of an original map only (E8), so original folders stay vanilla.
+Validator rules (M9.10, format tier plus buildable tier) so that the original loads and continues the map: state ∈ {0,
+1, 2}; flag ∈ {0, 1}; start on an allowed edge position and P = start − (0, 6); L ∈ {3, 4} (−1 allowed in state 0); the
+level rule of SP 4.3 is applied when the tool creates a project, the validator does not re-check it (the original never
+does) but the replay must reproduce the stored pieces; H on the line and inside the map; the two projects differ in (flag, P) (else the
+second ACCEPT would have been refused); slot 50/51 holds the project train iff state 2 (model, five cars on the line,
+d values as SP 6 or a running state on the line); portals 0x08 iff state 2; warnings: negative total (SP quirk 2), a
+start cell that stalls for good (SP 5.3), cells ahead of H that are blocked now. Save as of an original map only (E8),
+so original folders stay vanilla.
 
 ## 4. (b) Remake extra: place the Super Project on the main map (Extras, off by default)
 
-Option in the Extras menu (ADR 0008), off by default; with it off the original reduced-map dialog is the only way.
+Option in the Extras menu (ADR 0008), off by default; with it off the original dialog is the only way.
 
-- **Ghost preview**: with the cursor on the main map, show the exact footprint of the line from the start cell in the
-  chosen direction to the map edge (or to the first blocked cell), the level L, supports, and the cells it occupies.
-- **Per-cell validity**: green when the cell passes the step rules (3. of transport.md 6.3: free at L and L+1, `MA` 0,
-  terrain class not 4), red for blocked cells with a tooltip naming the reason; the line is valid only if no cell is
-  red before the edge (the original halts, and level 3 / 4 selection as in `5051:02be`).
-- **Rotation**: only the two directions the original has (3, 5) *(hypothesis: no more)*; key to toggle.
-- **Cost display**: the five cost lines and the total from the survey, recomputed while the cursor moves, shown with the
-  current cash; ACCEPT disabled when `cash_check_afford` would fail.
-- **Command**: `super_project_place {project, start cell, direction}` in the command layer (M8.0), same function as the
-  dialog's ACCEPT (checks, `book_expense`, state 1), so it is replayable, scriptable by mods and testable headless.
-  Classic behaviour is the default: with the extra off the dialog path and its results stay bit-exact.
+- **Cursor → pick**: a cursor cell C determines the pick uniquely: walk back from C against d to the first allowed
+  start position (row 6, or column 0 for d = 5 / 127 for d = 3). Cells on rows 0…5 or 127 cannot be picked (the
+  original never offers them).
+- **Ghost preview**: the line from that start to the map edge, at level L + 1 (track) and L (guideway), with the
+  supports where SP 5.2 step 5 would put them.
+- **Per-cell validity**: red where SP 4.3 fails at L or L + 1 (with the reason: building/tower, track, sprite);
+  amber for the start-cell stall (SP 5.3) and for `MA` ≠ 0 cells that pass the level check but would stall the step;
+  green otherwise. Valid when the level rule gives a level.
+- **Rotation**: key toggles d = 3 / 5 (the original has no other axis).
+- **Cost display**: the five lines and the total exactly as the original computes them – from the survey from P
+  (quirk 1, not the ghost cells) with the i16 wraps (quirk 2) – next to the current cash; ACCEPT disabled when
+  `cash_check_afford` would fail.
+- **Command**: `super_project_pick {project, flag, start}` (new) and the already declared `super_project_start
+  {project}` (G0, [`../roadmap/game-ui.md`](../roadmap/game-ui.md); = ACCEPT) in the command layer (M8.0), the same
+  functions as the dialog path, so the result is replayable, scriptable by mods and testable
+  headless. Classic behaviour stays bit-exact with the extra off.
 - Preview code is a pure function over the map (no mutation), shared with the editor tool.
 
 ## 5. Package rows
 
 | # | Package | Needs | Done when |
 |---|---|---|---|
-| SP.0 | RE: section 2 gaps into transport.md / saves.md / `labels.csv`, DOSBox oracle for dialog and ACCEPT | Ghidra, oracle | spec sections marked *(verified: oracle)*; hypotheses resolved or listed |
-| SP.1 | `sim`: `super_project_place` command, survey and cost, state serialisation | SP.0, M8.0 | oracle comparison: cost lines, ACCEPT bookings and first N steps equal the original on the 12 maps |
-| SP.2 | Editor tool, free-mode step replay, vehicles 50/51 | SP.1, M9.3 | undo restores state hash; replay of the step function reproduces edited lines |
+| SP.0 | RE ([`../spec/super-projects.md`](../spec/super-projects.md)) | Ghidra, oracle, DOSBox | **done 2026-12-05** |
+| SP.1 | `sim`: pick (cursor geometry and start positions), level rule, survey and i16 cost lines, ACCEPT, build ticks, completion, news 0x2D/0x55 hooks, state serialisation | SP.0, M8.0 | oracle comparison on the 12 maps: every start position × direction × project gives the same words, messages and bookings; whole lines to completion equal the original (pieces, slot, portals) |
+| SP.2 | Editor tool, free-mode step replay, vehicles 50/51 | SP.1, M9.3 | undo restores the state hash; replayed lines equal the original step function |
 | SP.3 | Validator rules of section 3 | M9.10, SP.2 | a good and a bad fixture per rule; all original maps report no errors |
-| SP.4 | Main-map placement extra (ghost, colours, cost) | SP.1, M8.0, M9.3 | off by default; with it on, the resulting state equals the dialog path for the same input (test); render test of the ghost on synthetic data |
-| SP.5 | DOSBox acceptance | SP.3 | an editor map with a finished and a half-built project loads in the original, builds on, train runs |
+| SP.4 | Main-map placement extra (cursor → pick, ghost, colours, cost) | SP.1, M8.0, M9.3 | off by default; with it on, the resulting state equals the dialog path for the same pick (test); render test of the ghost on synthetic data |
+| SP.5 | DOSBox acceptance | SP.3 | an editor map with a finished and a half-built project loads in the original, builds on, the train runs |
 
 ## 6. Open questions
 
-- Which placement the original really uses (section 2.1) and whether the main-map extra needs the reduced map too.
-- Allow the extra while a project of the same kind already exists (state 1)? Original: only in state 0.
-- Should editor-made half-built projects keep a competitor-halt state? Needs SP.0 item 4.
+- Should the editor allow a half-built project that is stalled for good (blocked start cell, SP 5.3)? Proposal: allow
+  with a warning, the original produces it too.
+- Allow the main-map extra while the other project of the same kind is not in state 0? Original: each project only in
+  its own state 0; the two projects are independent.
+- Offer the negative-total quirk in Classic only (it is vanilla behaviour) and fix it under an option? Proposal: keep in
+  Classic, list in `docs/deviations.md` only if an option changes it.
