@@ -1250,3 +1250,38 @@ mobile-starlight-toc .dropdown {
 .a4-todo-box b {
 	color: var(--a4-ink);
 }
+
+/* ---------- Catalogue pictures (game windows) ---------- */
+
+.a4-pic {
+	margin: 0.9rem 0 0.4rem;
+}
+
+.a4-pic-more {
+	margin-top: 0.5rem;
+	font: 0.85rem/1.5 var(--a4-sans);
+	color: var(--a4-muted);
+}
+
+.a4-pic-more summary {
+	cursor: pointer;
+}
+
+.a4-pic-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem;
+	margin-top: 0.6rem;
+}
+
+.a4-pic-row img {
+	max-width: 100%;
+	height: auto;
+	border-radius: 3px;
+	image-rendering: pixelated;
+}
+
+.a4-pics-credit {
+	font: 0.85rem/1.5 var(--a4-sans);
+	color: var(--a4-muted);
+}

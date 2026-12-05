@@ -1,4 +1,5 @@
 ---
+import CatalogPics from './CatalogPics.astro';
 /*
  * One entry of the catalogue (a train, a building, a track type): name, a small fact box, a short text (the slot)
  * and strengths / weaknesses. Labels follow the page language; the facts are plain [label, value] pairs.
@@ -10,9 +11,13 @@ interface Props {
 	facts: [string, string][];
 	pros?: string[];
 	cons?: string[];
+	/** the game window for this entry: file stems in src/assets/catalogue/ (see CatalogPics) */
+	pics?: string[];
+	picAlt?: string;
+	picCaption?: string;
 }
 
-const { name, kicker, facts, pros = [], cons = [] } = Astro.props;
+const { name, kicker, facts, pros = [], cons = [], pics = [], picAlt, picCaption } = Astro.props;
 const de = Astro.locals.starlightRoute.lang === 'de';
 ---
 
@@ -21,6 +26,9 @@ const de = Astro.locals.starlightRoute.lang === 'de';
 		{kicker && <span class="kicker">{kicker}</span>}
 		<h3>{name}</h3>
 	</header>
+	{pics.length > 0 && (
+		<CatalogPics pics={pics} alt={picAlt ?? (de ? `${name}: Fenster wie im Spiel` : `${name}: the game window`)} caption={picCaption} />
+	)}
 	<dl class="a4-facts">
 		{facts.map(([k, v]) => (
 			<div>
