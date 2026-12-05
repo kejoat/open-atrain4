@@ -81,6 +81,23 @@ Each package has a SHA-256 identity over its files: the files sorted by path, ea
 `<path>` NUL `<SHA-256 of its content in lower-case hex>` newline. A folder and a zip with the same files have the same
 hash; saves record it so a game can tell whether a mod has changed.
 
+## Mod index (not active yet)
+
+A later OpenA4 version can install and update mods from a **signed index** (`index.json` + a minisign signature +
+the zips, on any static web host or a local folder; design [`../design/mod-index.md`](../design/mod-index.md)). The
+game contacts an index only when you switch the option on, enter its URL and press Check; no index is built in. The
+in-game page and HTTPS are not available yet. To prepare and test an index locally:
+
+```
+openA4-cli mod index build path/to/zips --out path/to/zips/index.json [--base-url https://...] [--expires-days 90]
+minisign -S -m path/to/zips/index.json
+openA4-cli mod index verify path/to/zips/index.json --pubkey minisign.pub
+```
+
+`build` refuses every zip that `mod validate` rejects and writes the SHA-256, size and package hash of each zip.
+`verify` checks the signature, the index and every local package it lists; until the signature check is available in
+OpenA4 (it needs a crypto library, not decided yet), use `--skip-signature` to check the index and the packages only.
+
 ## Several copies of the same mod
 
 When the mods folder holds more than one valid package with the same id, a **folder wins over a zip** (so you can
