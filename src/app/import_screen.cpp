@@ -159,6 +159,10 @@ private:
                                     "OpenA4 contains no data of the original game. Import your own copy of A IV "
                                     "Network$ / C.E.O. (CD or floppy) once: afterwards the game runs without the CD "
                                     "or an image. The source is only read; nothing is uploaded."));
+        ImGui::TextWrapped("%s", tr("Mehrere Quellen lassen sich kombinieren: die englische Diskettenversion bringt "
+                                    "z. B. die Karten Como und Vancouver mit, die den CDs fehlen.",
+                                    "Several sources can be combined: the English floppy release, for example, adds "
+                                    "the maps Como and Vancouver, which the CDs lack."));
         ImGui::Spacing();
         ImGui::TextUnformatted(tr("Quellen", "Sources"));
         if (sources_.empty()) {
