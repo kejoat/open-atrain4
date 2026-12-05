@@ -687,7 +687,7 @@ Each mouse move over the map revalidates the position (error code in `DS:0x47EA`
   (possible only when the row-1 check of 3.8.4a is stricter than the tool's, e.g. a track cell that `cell_free`
   rejects) the record stays with P = 0, no map change, money spent (quirk); for a stop: `DB` at (anchor, L) =
   `DS:0x47E2[T]` (0xD8…0xDF) and the shaft (3.8.4a). Remove: station: stage 2 (code 1) then delete the record; stop:
-  `DB` = 1, shaft removal, delete the record. A sound is played (UI).
+  `DB` = 1, shaft removal, delete the record. The sound hook called here is empty in the CD build ([`ui.md`](ui.md) 18.1).
 
 #### 3.8.4c Verification of 3.8.4a–b *(verified: oracle)*
 

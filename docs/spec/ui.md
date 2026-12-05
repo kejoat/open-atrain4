@@ -494,5 +494,413 @@ buffer, `6a1a:5D5A` prepared message text.
   moved by Right-Shift scrolling (both read from the code).
 - **[new 2026-12-05]** Right panel: what 0xDF and 0x99 do; the follow-vehicle centring (`1177:2f66`) and dual-mode
   split events 0xCF/0xD0 (`DS:0x0EA6` ± 32 within 320..448) are only read, not checked.
-- `I`/`J` picture data and the `P` widgets' look; windows 30–54 map redraw on close; the sales bar clip values
-  (`6a1a:4B24` changes when the bar opens, *hypothesis*).
+- `I`/`J` picture data and the `P` widgets' look; windows 30–54 map redraw on close.
+- **[new 2026-12-05]** Game windows, panels, tools, sound: the open points are listed in sections 8–18; the window
+  captures of the original (taken locally, one per window and state) are the reference for each of them.
+
+## 8. Game windows: inventory and common parts **[new 2026-12-05]**
+
+Sections 8–19 cover the in-game windows, panels and tools the remake does not have yet, plus sound and music (package
+plan: [`../roadmap/game-ui.md`](../roadmap/game-ui.md)). Source: static analysis (Ghidra + capstone on the Berlin
+snapshot); the number formatting was run in the Unicorn oracle. **Caller search:** Ghidra lists 32 calls of
+`fmt_draw_window`; a byte search for the far call in the whole EXE finds **45**. The other 13 lie in code Ghidra has
+not disassembled (the Bericht, Filialen, Wachstum and Bank routines and parts of `1177:0844`). A window without any of
+these 45 callers is marked *unused* below: no direct call reaches it (a call through a pointer table cannot be ruled
+out).
+
+### 8.1 Window list (`A4.FMT` index → purpose, opener, remake state)
+
+| Index | Size | Title / content | Opened by | Remake (2026-12-05) |
+|---|---|---|---|---|
+| 0, 1, 2 | 272×230, 272×225 | NEUES SPIEL, SPIEL LADEN, SPIEL SICHERN (drive box + 10 rows) | System menu (`4917:000c`, `4917:0890`), section 5 | drawn from `A4.FMT` |
+| 5 | 144×96 | INFORMATION: GESAMTPLAN, LINIEN, FAHRPLÄNE | System > Spielinfo (`4a2b:0002`) | own window (rule options) |
+| 6, 7, 8, 9 | 560×316, 560×316, 560×352, 560×36 | overview map (scale 1/8, 1/4); line map (ZÜGE, BUSSE, BMP-ABZUG); schedule diagram (ZUGTYP, KURSBUCH, widget 83); name bar (STADT, BAHN-NAME) | the buttons of window 5 (`4a2b:0c56`, window ids from `DS:0x4B2E` / `0x4B32`) | missing |
+| 10 | 240×64 | GESCHWINDIGKEIT (slider LANGSAM … SCHNELL) | System > Spieltakt (`586a:000a`) | own window |
+| 11 | 200×120 | PROGRAMMIERUNG PAUSE (AUS/EIN, T/M/J, + / −) | System > Pause Prog. (`586a:023e`) | own window |
+| 13 | 192×64 | BEENDEN, `<OK>` | System > Beenden (`586a:0736`) | missing (the remake quits at once) |
+| 15 | 448×40 | "ZEITGEBER-PAUSE AKTIVIERT; MIT MAUSKLICK WEITER" | `sim_hourly`, when the programmed pause fires | missing |
+| 19 | 240×136 | EDIT: on-screen keyboard (8.3) | name buttons (`5560:000c`) | missing |
+| 20, 21, 22, 27 | | ANZEIGE normal/breit, 180° view, EBENE, SCHNELLGANG banner | right panel (4.4) | map function only, windows missing |
+| 23 | 360×120 | FAHRPLAN (caption only, content drawn by code) | schedule tools (`36bd:0004`) | missing |
+| 24 | 368×112 | NACHRICHT | section 3 | done |
+| 28 | 304×64 | SPEZIAL: FÄHRT / NICHT × 12 months | schedule windows (`36bd:36a2`) | missing |
+| 29 | 153×80 | NAME, SICHER?, BESTÄT / ABBRECH | BMP export (`4ccc:0324`) | missing |
+| 30–54 | 112 × 180…412 | construction and vehicle tool windows: tool k → window k + 30 (section 16) | left sub-menus (section 9) | missing |
+| 55, 56 | 272×352 | Super Projects HGV / SCHWEBEBAHN (route plan, cost estimate, ANNEHMEN) | tools 25, 26 (`5051`) | missing |
+| 59, 92 | | disk write error, ".BMP FILE WRITE ERROR!" | BMP export (`4ccc`) | missing |
+| 70–72 | 560 × 32 / 96 / 144 | Umsatz sales bar, three stages (section 11) | bottom bar 0x89 | missing |
+| 73–77 | 280 × 100…232 | Bericht: AKTIVA, AUSLAGEN, VERBINDLICHKEITEN, KAPITAL, ERTRÄGE (section 12) | bottom bar 0x8A; annual report in `sim_daily` | own one-page window |
+| 78, 79 | 560×200, 560×168 | Filialen: detail and list (section 13) | bottom bar 0x8B | missing |
+| 80 | 560×176 | Wachstum: SZENE, GESELLSCHAFT, VERTEILUNG (section 14) | bottom bar 0x8C | missing |
+| 81, 82 | 272×192, 288×192 | Börse: company list, INFO / trade (section 15.1) | bottom bar 0x8D | missing |
+| 83, 84 | 288×176, 272×176 | Bank: due loans, new loan (section 15.2) | bottom bar 0x8E | logic done, own window instead of these |
+| 86, 87 | 256×160, 256×88 | station (VERKL / VERGR), bus stop | map click (section 16.6) | missing |
+| 93 | 408×200 | options: ZEITANZEIGE, MUSIK, RASTER, SYMBOLLEISTE, NACHRICHT, TAG/NACHT | System > Optionen (`270c:0000`) | own window |
+
+Empty records: 3, 4, 12, 25, 26, 61–69, 94, 95. *Unused:* 14 (the manual's share-price question, a copy check), 16–18
+(game-over banners; the game end runs news pictures instead, `1177:1b0e`), 57, 58, 60 (disk errors), 85 (a station
+window without the stage buttons), 88 (an empty 304×112 frame), 89 (BRAVO, one billion capital), 90, 91 (Super Project
+in service) *(code; 89–91 may be drawn by the news code through another path, open)*.
+
+Besides the windows, two panels are missing in the remake: the **open left sub-menus** (section 9) and the **vehicle
+number grid and vehicle info** of the right panel (section 10).
+
+### 8.2 Number fields `number_print` `28ad:0150` *(code; output verified: oracle)*
+
+Every money and count field of these windows and panels is drawn by one routine through five wrappers. Arguments:
+value (i32), x, y, field width w (cells), plus style words set by the wrapper. Each character is one 16-pixel cell
+(`28ad:000a`, cell code = character − 0x20), drawn **right to left**: the first cell at x, each further one 8 pixels to
+the left.
+
+- **Money is kept in units of 10 DM and shown in DM:** in mode 0 the printer writes a `0` cell first (the units digit),
+  then the digits of the value. 1234 units appear as `12,340`.
+- Mode 0 writes a `,` cell after every 3 digits (`DS:0x0EEA` = 3 in every observed state).
+- The field holds w − 1 cells for w > 1; digits beyond it are **cut off on the left without warning** (1,234,567 units
+  with w = 4 → `5,670`, with w = 10 → `12,345,670`). A minus sign is drawn only by the signed wrappers and only if a
+  cell is left for it.
+- Oracle results (Berlin snapshot, x = 300; empty cells as spaces, the field is right-aligned):
+
+| Wrapper | Style | 0 | −7 | 1234 (w 10) | 1,234,567 (w 10) | 2,147,483,647 (w 10) |
+|---|---|---|---|---|---|---|
+| `28ad:00a0` | grey, sign | `0` | `-70` | `12,340` | `12,345,670` | `74,836,470` |
+| `28ad:00c4` | grey, no sign | `0` | `70` | `12,340` | `12,345,670` | `74,836,470` |
+| `28ad:00e6` | grey, no sign, no separator | `0` | `70` | `12340` | `12345670` | `1474836470` |
+| `28ad:0108` | white box, sign | `0` | `-70` | `12,340` | `12,345,670` | `74,836,470` |
+| `28ad:012e` | white box, no sign | `0` | `70` | `12,340` | `12,345,670` | `74,836,470` |
+
+- Style *(code)*: the grey wrappers draw background 0x0F with foreground 8 in the inverse 16-pixel glyph mode
+  (`2965:42cf`, as the clock in section 1), the white-box wrappers background 0xBF with foreground 0x0A. Mode 0 uses the
+  font pointer `5c31:1B20` (8 px advance, 14 rows), mode 2 the one at `5c31:1B24` (9 px advance, 10 rows); mode 1 has
+  no units cell and no separators. The cursor is hidden only when it is within −24…+40 px of the row.
+- Callers with counts either use mode 1 or scale first (the vehicle info multiplies cost and income by 10 itself when
+  `DS:0x0EEA` = 3, section 10). *(open: compare every field with a capture.)*
+
+### 8.3 Text input `text_input` `5560:000c` (window 19) *(code)*
+
+Name buttons (station, city, company, BMP file) call `text_input(x, y, buffer, max)`, max ≤ 20 (clamped). It draws
+window 19 (an on-screen keyboard: a character grid widget, ⏎, BS, DEL) at (x, y), copies the old text into a work
+buffer and runs its own event loop: typed letters (either case) and digits are translated to the grid ids
+0x100…0x140, Backspace to button 0x3E9, Space to 0x11A; a grid click inserts its character, 0x3EC… move the text cursor,
+button 0x3E8 accepts, Esc cancels (the old text stays). On accept the work buffer replaces the name. Only characters
+0x20…0x5A exist (upper case, digits, some punctuation; umlauts are the font codes of
+[`formats/texts.md`](formats/texts.md)).
+
+### 8.4 Simulation effects of opening a window *(code)*
+
+Some windows change game state just by being opened. The remake must issue these as commands (so journals and replays
+stay identical) instead of treating the windows as pure views:
+
+| Window | Effect when opened |
+|---|---|
+| Bericht | `balance_sheet_update` (`1177:2a52`, [`economy.md`](economy.md) 5) runs once more: AKTIVA, taxes, profit and the minimum-cash tracker `0x117C` of the current column are recomputed mid-day. So the bank's loan limit (AKTIVA × 0.7) follows the current cash after the report was looked at *(quirk)* |
+| Filialen | the market list `5388:1002` is **rebuilt on every opening**: about 18,400 `random_range` draws ([`city-and-market.md`](city-and-market.md) 3.5), so opening Filialen shifts the RNG of everything that follows |
+| Wachstum | `city_blocks_rebuild` `1bba:0182` (city-and-market.md 1.9): block nibbles, city size and population index with sums starting at 0 (the hourly update starts at 1), city type, distribution percentages, station and vehicle counts. This answers the open point of city-and-market.md 1.9: the window does recompute them |
+| Bank | the opening check fixes the visit's interest rate (command `bank_open` exists) |
+| Börse | the same opening check as the bank; on closing, news 0x26 can run (`518d:0795`, condition not traced) |
+
+Proposed commands without fields: `report_open`, `subsidiary_market_open`, `growth_open`. *(To verify in the lock-step
+harness: open the window at a fixed tick in the original and compare the following days.)*
+
+## 9. Left panel and its sub-menus (events 0x80, 0x82, 0x83) **[new 2026-12-05]** *(code; tables: data, Berlin snapshot)*
+
+`command_button_dispatch` `1177:0580` handles the events 0x80…0x8E of the main loop (jump table at `1177:0798`):
+
+| Event | Button | Action |
+|---|---|---|
+| 0x80 | BUSSE & ZÜGE (2–15 × 16–230) | toggle the upper sub-menu `DS:0x0EF0` (and clear `0x0EF2`) |
+| 0x82 | BAUEN (2–15 × 232–335) | lower panel = `MENUC3*` (`0x0EEE` = 0), clear `0x0EF6`, toggle `0x0EF4` |
+| 0x83 | PROJEKT (2–15 × 337–447) | lower panel = `MENUC4*` (`0x0EEE` = 1), clear `0x0EF4`, toggle `0x0EF6` |
+| 0x81, 0x84…0x88 | – | nothing here (0x88 = System, section 5) |
+
+With the quick panel option (`DS:0x0EE4` ≠ 0) the events 0x80…0x83 are ignored. Opening or closing the lower menu also
+saves / restores the sales bar's hit table (`6a1a:9F88` ↔ `DS:0x1EBC`) and redraws the bar (`4e91:0000(2, …)`), because
+the bar's left edge moves to x 128 (section 11). After every toggle: cursor off, view bounds recomputed (`3df6:1ef0`),
+satellite markers of both map windows redrawn, left panels redrawn (`1177:1276`; pictures `MENUC1B`, `MENUC3B`,
+`MENUC4B`, 128 px wide), the map redrawn (`152e:0000`), event cleared, cursor on. The tool names are part of these
+pictures. Their grids (kinds of 2.4, flags 0x2000 = yellow hover):
+
+| Table | Panel | Grid | Events |
+|---|---|---|---|
+| `DS:0x30AC` | upper (`MENUC1B`) | kind 10: 1 × 10 cells of 101 × 18, gap 1, at (21, 26) | 0x100…0x109 = tools 0…9 |
+| `DS:0x30C2` | lower BAUEN (`MENUC3B`) | kind 20: 1 × 10 cells of 101 × 18, gap 1, at (21, 249) | 0x10A…0x113 = tools 10…19 |
+| `DS:0x30D8` | lower PROJEKT (`MENUC4B`) | kind 30: 1 × 5 cells of 101 × 18, gap 3, at (21, 249); kind 35: 1 × 2, gap 3, at (21, 376) | 0x114…0x118 = tools 20…24; 0x119, 0x11A = tools 25, 26 |
+| `DS:0x3140` | quick panel (`MENUQK`) | kinds 10 / 15 / 20 / 30: columns of 15 / 14 × 17 px cells at x 1 / 16, y 73 / 77 / 178 / 183 (5, 5, 10, 7 rows), flags 11 (inverted hover) | tools 0…4, 5…9, 10…19, 20…26 |
+
+Tool numbers and windows: section 16. The sub-menus stay open while a tool runs; the tool window lies over them.
+
+## 10. Right panel: vehicle number grid and vehicle info **[new 2026-12-05]** *(code)*
+
+At satellite stage ≥ 2 the lower right panel (`MENUSATB` / `MENUSATC`) holds the TRAIN / BUS choice (0xDC / 0xDD,
+4.4), the **vehicle number grid** and, at stage 3, the **info of the chosen vehicle** (a capture of Berlin shows
+TYP: KI21000, KM/H: HOCH, ST: IN BEWG, PASSAGIERE 10, KOST 120, ERTRAG 1,280).
+
+- Number grid `1822:1ada(x, y, columns, rows, kind, clip)`: for kinds < 2 a title box (0x0B outline, 0xBF fill, title
+  from the far-pointer table `DS:0x0BB8`); then per cell (pitch 20 × 16) the number 1…30 (or 1…20 for buses) in the
+  cell font `5c31:1B28`, colour **0xBB when the slot's record has bit 0 of byte +0x18 set, else 0x0F** (bit 0 is
+  set by placing and cleared by removing, transport.md 6.2: the vehicle is on the map), cells right of the clip x are skipped. Event ids 0x164… follow vehicle n
+  (`1177:2f66`, 4.4).
+- Vehicle info `1822:2026(kind, x, y, slot, …)`: labels from `DS:0x0BD4` (TYP:, KM/H:, ST:, PASSAGIERE:, GÜTER:,
+  KOST:, ERTRAG:) with row offsets `DS:0x3840`, x offsets `DS:0x3838`, widths `DS:0x3848`; values from the AT record
+  (`5c31:0x8A00 + 0x40 · slot`, [`transport.md`](transport.md) 4.1): model name (table `DS:0x0A3C` by model), speed class
+  (`DS:0x038C` by byte +0x35: 0 / 1 / 2), state (`DS:0x034E` by byte +0x34), passengers (+0x2F), freight (+0x30, × 10
+  and × 2), cost (+0x39/+0x3A, big-endian) and income (+0x37/+0x38), cost and income × 10 when `DS:0x0EEA` = 3; numbers
+  through `number_print` mode 1 (8.2), colours 0x0C (0x0F for kind 0x0D).
+- Open: when the info is redrawn (hourly with the clock, or per tick), which slot is shown before a number is chosen,
+  and the event 0xDF.
+
+## 11. Umsatz: the sales bar (event 0x89, windows 70–72) **[new 2026-12-05]** *(code)*
+
+- **Not modal:** the bar stays on the map screen while the game runs. Each click on UMSATZ plays `TURNPAGE.VOC` (so do
+  0x8A…0x8C) and steps `DS:0x10AC` 0 → 1 → 2 → 3 → 0. Stage s > 0 draws window 69 + s (70: 560 × 32, 71: 560 × 96,
+  72: 560 × 144) at **x 32, y = map view bottom** (`6a1a:4B24`, recomputed first so the map view ends above the bar)
+  with its hit boxes in `6a1a:9F88` (routed with the map screen tables, 4.3). Stage 0 closes it (`4e91:038a`: drop the
+  saved backgrounds of 70–72, redraw the right panel and the map, clear the table).
+- Clip: windows 70–72 are clipped horizontally to the map view(s) (`DS:0x0E86…0x0E8C`, 2.1); with a lower left
+  sub-menu open the left clip is 128, and the text clip starts at `5c31:DDBC` (128 or 0).
+- Buttons (record order): 70: BAR (1000); 71: BAR, ZÜGE − =, BUSSE − =, ANDER − = (1000…1009); 72: the same plus
+  GESAMT − = (1010…1012) and HEUTE, 1 MONAT, 1 JAHR (1013…1015). A click on 1000…1012 selects the chart series
+  `DS:0x10AE` (stage 1 accepts only 1000, stage 2 only up to 1009) and marks the button (colour 0 / 9 / 0x0C for stage
+  1 / 2 / 3); 1013…1015 select the period `DS:0x10B0` (today, one month, one year) and mark that button. Then the
+  content is redrawn: `4e91:0542` (cash, SOLL = loans `0x13B4`, STEU = tax due), at stage ≥ 2 `4e91:066a` (per
+  category: income, "−" costs, "=" result; *the meaning of − and = is a hypothesis*), at stage 3 `4e91:08ac` (totals for
+  the period) and the graph `4e91:1126`.
+- Refresh: the main loop calls `4e91:03c8` instead of `sim_daily`; it runs `sim_daily` and then redraws the bar's content
+  when the bar is open, so **once per game day**.
+- Open: exact field positions, number widths and the graph's scale (`4e91:1126`, `4e91:066a`, `4e91:08ac`).
+
+## 12. Bericht: the report (event 0x8A, windows 73–77) **[new 2026-12-05]** *(code)*
+
+`report_window` `52c6:0006` sets `DS:0x1142` = 1 (the view bounds leave the map less room), runs
+`balance_sheet_update` (8.4) and draws five windows (hit origin (32, 16)):
+
+| Window | At | Rows (records) | Values (DGROUP, units of 10 DM) |
+|---|---|---|---|
+| 73 AKTIVA | (32, 16) | BAR, LIEGENSCH., BAUTEN, FAHRZEUGE, FILIALEN, AKTIEN | total `0x1148[col]`; rows `0x1178`, `0x1180`, `0x1184`, `0x1188`, `0x118C`, `0x1190` (signed printer) |
+| 74 AUSLAGEN | (32, 216) | EISENBAHNEN, BUSSE, FILIALEN, INFRASTRUKTUR, PROVISIONEN, ZINSZAHLUNGEN, KURZFRISTIGE GEWINN | total `0x1194[col]`; rows `0x1224`, `0x12B4`, `0x1344`, `0x1374`, `0x1378`, `0x137C` (unsigned), `0x1380` (signed) |
+| 75 VERBINDLICHKEITEN | (312, 16) | KREDITE, ERTRAGSTEUER, VERMÖGENSSTEUER | total `0x1384[col]`; rows `0x13B4`, `0x13B8`, `0x13BC` |
+| 76 KAPITAL | (312, 156) | STAMMKAPITAL, GEWINN | total `0x13C4[col]`; rows from `0x13F4` |
+| 77 ERTRÄGE GST | (312, 256) | ZÜGE, BUSSE, FILIALEN, LIQUIDATIONEN, ZINSEN U. DIVIDENDEN | (same scheme; rows not yet listed) |
+
+col = fiscal column of the month `DS:0x0FAE` (`1177:2a26`). Each window has a content hook in `52c6` (presumably
+called through its `P` widget 73…77, `1822:2568`) that draws a **12-month bar chart** of the column array
+(`month_bar_chart` `1822:26e0` at (x + 228, y + 20), series 3, 4, 5, 6, …), the current total in the title line at
+(x + 200, y + 13) with a white-box printer and the rows right-aligned at x + 200 with a grey printer (8.2), width 14,
+at y offsets 0x23, 0x3F, 0x52, 0x65, 0x94, 0xA7 (73; the other windows by their record lines). Then the routine waits
+with `wait_any_event` (`2965:00cc`) until the event is **0x1B** (Esc or right click; other clicks do nothing), clears
+`0x1142`, closes the five windows in reverse order and redraws the map. The annual report on 1 April (`sim_daily`)
+draws the same five windows (`408a:0337…03af`). Remake: replace the own one-page window (`GameApp::open_report`) with
+these five. Open: the bar chart's pixels and scale.
+
+## 13. Filialen: subsidiaries (event 0x8B, windows 78, 79) **[new 2026-12-05]** *(code)*
+
+`subsidiary_window` `5388:0002` sets `DS:0x0ECA` = `DS:0x15F2` = 1 (map view shrinks), resets the sub-mode `0x15FA`
+2 → 0, **rebuilds the market list** (8.4), draws window 79 (list, 560 × 168) at (32, 280) and window 78 (detail,
+560 × 200) at (32, 80), hit origin (32, 80). Window 78's boxes follow window 79's (the hit base `DS:0x0E92` is set to
+79's box count, so 78's buttons are 1027…1033). Event loop (press mode):
+
+- 1000 VERK / 1001 KAUF: mode `DS:0x15F8` (0 sell, 1 buy); marks the button, redraws the list (`5388:04ec`) and the
+  detail (`5388:0d9c`).
+- 1002…1022: the 21 category rows (`b` records, "21 FILIALEN") → `DS:0x15F4`; in buy mode the rows 0x3F5 and 0x3FE
+  are refused with message (0x23, 0xCF) *(which categories: open)*.
+- 1023…1026 (`M` boxes) and 1027…1033 (window 78: offer box, LAGE, PUNKT, ZU STANDORT = show the site on the map):
+  traced only up to the dispatch; buy and sell bookings follow city-and-market.md 3.5.
+- Esc closes both windows.
+
+There are **no sim commands for subsidiary trading yet**; package G6 adds `subsidiary_buy` / `subsidiary_sell` after the
+remaining RE of `5388` (price, fee, the map placement of a bought business, the 21 × 64 and 512 byte tables).
+
+## 14. Wachstum: growth (event 0x8C, window 80) **[new 2026-12-05]** *(code)*
+
+`growth_window` `531f:000c`: `DS:0x1646` = 1 (view bounds), `city_blocks_rebuild` (8.4), window 80 (560 × 176) at
+(32, 272), hit origin (32, 192). Loop: 1000 NAME → `text_input` for the **city name** (`DS:0x1648`, 17 characters) at
+(104, 222), then the name is redrawn at (110, 283); 1001 → the **company name** (`DS:0x165E`, 16 characters) at
+(272, 241), redrawn at (278, 302); Esc closes. Content `531f:0132`: an 18-year graph (`1822:26e0`, "18 JAHRE"); four
+distribution bars outlined in 0xCB and filled in 0xCC from `DS:0x16B0…0x16B6` (VERTEILUNG: ROHSTOFFE, WOHNBAU,
+INDUSTRIE, DIENSTLEISTUNG); city size and type texts by `DS:0x1674` / `DS:0x1676` (`2965:1c7d`, colour 0xBB on 0x0F);
+the population index `DS:0x1678` times a factor; the counts `0x169C…0x16A4` (GESELLSCHAFT: BAHNHÖFE, ZÜGE, SCHIENEN,
+BUSSTATIONEN, BUSSE, ABSCHNITTE; SZENE: TUNNELS, BRÜCKEN, FLUGHAFEN, HÄFEN) with the grey printer, width 5. Open: the
+population factor and each field's position.
+
+## 15. Börse and Bank (events 0x8D, 0x8E) **[new 2026-12-05]** *(code)*
+
+### 15.1 Börse `stock_window` `518d:0278`
+
+1. Same opening check as the bank ([`economy.md`](economy.md) 9.1); refused → message, nothing else.
+2. `STOCK.VOC`; the whole screen (640 × 480) is saved (`winbg_save`, id 0x1800), palette `PLTJ.COL` loaded, picture
+   `STOCK.256` drawn opaque at (0, 0) over the whole screen, the palette faded in.
+3. Window 81 (company list, 272 × 192) at (32, 100) and window 82 (INFO / trade, 288 × 192) at (304, 100), hit origin
+   (32, 176).
+4. Events: 1000…1002 (window 81's company box and its two arrows: list paging), 1003…1008 the six visible rows, 1009
+   KAUF / 1010 VERK (mode), 1011…1014 the quantity digit cursor and digit up / down (like the bank's amount),
+   1015 `<OK>` ("TRANSAKTION OK?") → `stock_buy` `518d:0f24` / `stock_sell` `518d:11ee` (city-and-market.md 4.6;
+   the commands `shares_buy` / `shares_sell` exist); 0x40 and Esc close.
+5. Close: both windows and then the screen restored, the map palette reloaded (`1177:259a`, `1177:1f9a`), possibly
+   news 0x26.
+
+Open: the exact id → function map of 1000…1015 (the jumps at `518d:043b…0660`), the list paging, the INFO fields
+(13-week chart "13 WOCHEN", BAR, ANZ. AKTIEN, WERT, GEBÜHR, "36 AKTIEN AUF DEM MARKT").
+
+### 15.2 Bank `bank_window` `58ff:0002`
+
+Opening check and `ENTRBANK.VOC` (`58ff:0060`), then window 83 (FÄLLIGE KREDITE: the 5 loan slots with due date,
+interest, total; SUMME) at (32, 272) and window 84 (DIESER KREDIT: 1 / 2 / 3 JAHRE, digit cursor arrows, + / −,
+KREDIT, ZINSEN, FÄLLIG, MAX. = AKTIVA × 70 %, `<OK>`) at (320, 272), hit origin (32, 192). Button behaviour:
+[`economy.md`](economy.md) 9.2–9.3 (ids 0x3E8…0x3EF are window 84's records). Remake: the logic exists
+(`GameApp::open_bank`); only the look must change to these two windows.
+
+## 16. Construction and vehicle tools (events 0x100 + k) **[new 2026-12-05]**
+
+### 16.1 Tool session `tool_session` `2142:000a` *(code)*
+
+Event 0x100 + k (k = 0…26, from the sub-menus of section 9) runs one tool session:
+
+1. `DS:0x0E8E` = k; view bounds recomputed; cursor off.
+2. Tools 1 and 6 clear the reversal marks (`42b4:07c6`, transport.md 6.2).
+3. **Window k + 30** is drawn at **(16, 16)** with absolute hit boxes into `6a1a:777E`; cursor restored. All tools except
+   4 and 9 then draw their initial state (`2142:0a9c`).
+4. Loop: poll with the tables window (`6a1a:777E`), right panel (`DS:0x2B30`) and map view (`DS:0x2AA0`, in dual mode
+   `DS:0x2DEE`); the poll mode is **press** for the dialog tools 2, 4, 7, 9, 25, 26 and **held** for the map tools, so
+   a drag reports while the button is down.
+5. Map tools (all except 2, 4, 7, 9, 25, 26): the map cursor is erased and redrawn at the cell under the mouse (16.3);
+   the right-panel handler `3df6:13c4` keeps running (scrolling with the pad works during a tool).
+6. The tool's handler (table `2142:064a`, transport.md 3.8.1) gets the event: 0x3E8 / 0x3E9 set the mode byte
+   `DS:0x1002 + k` (0 build / place, 1 remove), other ids are the tool's own buttons, 0xA0 is a map click.
+7. Esc (0x1B, also a right click) ends the session: cursor erased, tools 1 / 6 apply the reversal marks (`42b4:07e2`),
+   window k + 30 closed (`1822:11fe`), the right panel redrawn (`3df6:04ee`), event cleared.
+
+### 16.2 Tool windows (layout from `A4.FMT`) *(data; behaviour: code, transport.md)*
+
+| k | Window | Title | Buttons / content | Commands (src/sim) |
+|---|---|---|---|---|
+| 0 | 30 | GLEIS | VERLEGEN / ENTFERNEN; 5 `I` icons = straight drag + 4 slope variants (`DS:0x107A`) | `track_drag` (tool 0), `track_slope` |
+| 1 | 31 | INVENTAR | EINRICHTEN / ENTFERNEN; train number grid (`P` 0, 0x132…), `P` 6 / 7, fee box `E` | `vehicle_place`, `vehicle_remove`, `vehicle_reverse` |
+| 2 | 32 | ZUGAUSWAHL | KAUF / VERK; slot grid `P` 0; model tabs `P` 10 / 11 / 12 (0x1C8…); WAGENANZAHL 2…5; TECHNISCHE ANGABEN (KAPAZITÄT, GRUNDTARIF); OK | `vehicle_buy`, `vehicle_sell` |
+| 3 | 33 | BAHNHOF | EINRICHTEN / ENTFERNEN; 8 `I` icons = type T 0…7 (`DS:0x108A`) | `station_tool` |
+| 4 | 34 | ZUG-FAHRPLAN | train grid `P` 2, stop list, hour grid, DURCH / NACH / UMKEHR / AB, SETZEN / ALLE SET, SPEZIAL (window 28), VERLÄNGERN, LÖSCHEN, BAHNHOF statistics | `schedule_set`, `schedule_months` |
+| 5 | 35 | FAHRBAHN | as 0 for roads (`DS:0x107C`) | `track_drag` (tool 1), `track_slope` (road) |
+| 6 | 36 | FAHRZEUGE | as 1 for buses (`P` 1, ids 0x132…0x145) | as 1 |
+| 7 | 37 | BUSAUSWAHL | KAUF / VERK; bus grid `P` 1; models `P` 13; data | `vehicle_buy`, `vehicle_sell` |
+| 8 | 38 | HALTESTELLE | EINRICHTEN / ENTFERNEN; 8 `I` icons (`DS:0x1092`) | `station_tool` (bus) |
+| 9 | 39 | BUS-FAHRPLAN | as 4 for buses (`P` 3) | as 4 |
+| 10–17 | 40–47 | FABRIK; VERGNÜGUNG / STADION / AQUARIUM; HOTEL / PENSION / MOTEL; KAUFHAUS / RESTAURANT; GOLFCLUB / SKIORT / JACHTHAFEN; STADTPARK / WALD / KIRCH-SCHUL; WAHRZEICHEN / MESSEHALLE; WOHNUNGEN / HÄUSER / VILLEN | BAUEN / ENTFERNEN; `I` icons = variants (`DS:0x103C + 2k`, buttons 0x3EA…) | `building_place`, `building_remove` |
+| 18 | 48 | BÜROHAUS | BAUEN / ENTFERNEN; five storey rows (`M` + `b` + rules), MITTEL / HOCH / GROSS (group `DS:0x0FDC`, buttons 0x3F4…0x3F6) | `building_place` (group, storeys) |
+| 19 | 49 | BAULAND | KAUF / VERK; legend EIGEN, OFFEN, HÜGEL, AGRAR | `land_buy`, `land_sell` |
+| 20, 21 | 50, 51 | TUNNEL, BRÜCKE | BAUEN / ENTFERNEN; rail / road icons (`DS:0x107E` / `0x1080`) | `track_drag` (tools 2–5) |
+| 22, 23 | 52, 53 | FLUGHAFEN, HAFEN | BAUEN / ENTFERNEN; one icon | `building_place` (tools 22, 23) |
+| 24 | 54 | S-BAHN | BAUEN / ENTFERNEN; one icon | `track_drag` (tool 6, monorail) |
+| 25, 26 | 55, 56 | HGV, SCHWEBEBAHN | ROUTENPLAN (direction buttons), KOSTENSCHÄTZUNG (rights of way, R&D, foundations, infrastructure, other, total), BUDGETPLAN, ANNEHMEN | none yet (transport.md 6.3; a `super_project` command is needed) |
+
+`I` records draw a small tile picture (the variant icons, `2282:3422`, not yet specified) and register a hit box; `P`
+widgets 0–13 and 20 are the number grids and tabs of 2.3. Both are prerequisites (package G0).
+
+### 16.3 Map cursor and preview *(code; pixels open)*
+
+During a map tool the cursor is a **footprint outline** on the map, drawn by `tool_cursor_draw` `1e54:0818` and erased by
+`1e54:0972`; it is redrawn only when the cell under the mouse changed (`6a1a:7B58/7B5A` against `6a1a:76CE/76D4`;
+`5c31:1B14` = moved). Footprint (w, h) and shape word per tool (`2142:01a8…0590`):
+
+- default 1 × 1, shape 0;
+- tools 0 / 5 with a slope variant v (`DS:0x107A` / `0x107C` ≠ 0): 1 × 4 or 4 × 1 by the variant's direction
+  (`5c31:DE6A` bit 0), shape v · 32 − 12;
+- tool 3 (station): 5 × 1 or 1 × 5 by the type (T mod 4 in {0, 3} → 5 × 1), shape `DS:0x3DFA[T mod 4] << 12`;
+  tool 8 (bus stop): 1 × 1 with the same shape + 0x100;
+- buildings 10…23: the footprint from the size table (`DS:0x3B8E`, per tool and variant); tool 14 variants 2 / 3
+  (ski slope, marina) shapes 0x18 / 0x78;
+- tools 0, 5, 18 and 3 pass an extra (1, 1) pair *(meaning open)*.
+
+A drag tool keeps the start cell while the button is held and the handler extends the line (transport.md 3.8.2). The
+tool window's `E` box shows the price; the station tool's status line shows its validation code (transport.md 3.8.4b).
+Open: the exact XOR outline of `1e54:0818` and the status texts per code.
+
+### 16.4 Vehicle tools (1, 2, 6, 7) and schedules (4, 9) *(code; data: transport.md 6.1, 6.2, 4.6)*
+
+Purchase (32 / 37): slot grid → slot, model grid / tabs → model, WAGENANZAHL 2…5, KAUF / VERK mode, OK → buy or sell
+(prices and messages: transport.md 6.1). Placement (31 / 36): slot grid → selected vehicle, EINRICHTEN / ENTFERNEN
+mode, the fee box shows `vehicle_place_fee` / 4; a map click places or removes (6.2). Schedules (34 / 39, `36bd:0178` /
+`36bd:1afe`): vehicle grid 0x132…0x150, stop rows, hour buttons (0x100…0x107); the button ids 0x3E9…0x3FA are traced
+to their handlers but not yet described (package G3 finishes the RE); SPEZIAL opens window 28 (12 month toggles →
+`schedule_months`); the name button uses `text_input`.
+
+### 16.5 Super Projects (25, 26)
+
+Windows 55 / 56 at (16, 16); dialog logic in transport.md 6.3. A sim command is needed before the UI (package G2c).
+
+### 16.6 Station window (map click, windows 86 / 87) *(code)*
+
+A left click on the map without a tool (`map_click` `1177:3902`) opens the station window when the cell holds a train
+station (platform lookup `1f6e:1a4e`) or a bus stop: `station_window` `3c1f:0f8a`, at **(128, 198)** when the cursor
+is above y 198, else at **(128, 16)**, so the window never covers the clicked cell. Window 86 (train station: name
+button, PASSAGIERE / FRACHT / UMSATZRANG per month, KOST, VERKL 0x3E9, VERGR 0x3EA) or 87 (bus stop: name,
+passengers, rank). Values: transport.md 3.8.4 (passengers = AS/SB `+6` × 10, freight `+0xA` × 2, rank). 0x3E8 = name
+(`text_input` at (x + 16, y + 31), 17 characters, into the record's name field), 0x3E9 / 0x3EA = reduce / expand
+(`station_stage`), Esc closes.
+
+## 17. System-menu windows in `A4.FMT` look **[new 2026-12-05]**
+
+The remake draws its own windows for Optionen, Spieltakt, Pause Prog., Spielinfo, Beenden and the bank
+(`app_window.hpp`). The original's are windows 93, 10, 11, 5–9, 13 and 83 / 84, at the positions of section 5 step 3
+(x 240, y by item). They are rebuilt from their records; the remake-only options (Extras, rule pages) keep their own
+windows but use the same renderer and look. Spielinfo (window 5) plays **music track 7** while open (`4a2b:002d`) and
+opens 6–9 from its buttons.
+
+## 18. Sound and music triggers **[new 2026-12-05]** *(code)*
+
+### 18.1 Digital sounds (`voice_play` `1000:0190`, only with digital sound on, `DS:0x255E`)
+
+| Trigger | File |
+|---|---|
+| UMSATZ, BERICHT, FILIALEN, WACHSTUM button | `TURNPAGE.VOC` (`1177:05c0`) |
+| Börse opened | `STOCK.VOC` (`518d:02c2`) |
+| Bank opened | `ENTRBANK.VOC` (`58ff:0060`) |
+| news picture show | `NEWS.VOC` (`2767:0424`, `2767:0b33`) |
+| message box | the speaker's clip `1nnd.CD` (section 3 step 8) |
+| a number spoken digit by digit (`speak_number` `4c42:043a`, called by `4c42:0574` from the game end) | `DIGIT0…9.VOC`; music paused meanwhile, Esc aborts |
+
+**There are no construction, purchase or placement sounds in the CD build:** the sound-effect routines
+`4820:02fa…043c` (called by the track, station, vehicle and building code) only call `4820:02f4`, which is an empty
+`retf`. "A sound is played" in transport.md refers to these silent hooks.
+
+### 18.2 Music (`music_play(n)` `4820:0196`, CD track n + 1)
+
+`DS:0x0E08` holds the current number (0 = off). `music_play(n)` does nothing when music is off and n = 0; otherwise it
+stops the CD; n = 0 leaves it off; at speed `DS:0x0FAA` > 61 the numbers 6, 8, 9 and 11 are **ignored** (the current
+track keeps playing); else `0x0E08` = n and track n + 1 starts (on failure `0x0E08` = 0). `music_loop_check`
+`4820:0214`, called from every event poll, restarts the track when the DOS clock passes its end time (endless loop).
+
+| n | When |
+|---|---|
+| 1…4 | season + 1: season change (`sim_clock_advance`), load, Monday 0:00 after weekend music, after windows that stopped the music |
+| 6 | Friday 19:00, weekend (`sim_hourly`) |
+| 7 | Spielinfo window |
+| 8 | holiday (day type 2, `calendar_day_type`) |
+| 10 | game end (`check_game_end`) |
+| 9, 11 | set from variables in the new-game and picture-show code *(open)* |
+| 0 | stop: list windows (new, load, save), news picture show, `speak_number` |
+
+The options window's MUSIK buttons set the `DIP.DAT` music value 0…4 ([`economy.md`](economy.md) 13.1). The remake
+plays the imported FLAC tracks (`audio/trackNN.flac`, [`../installer.md`](../installer.md)); floppy editions would map
+the same numbers to their synthesizer songs. The remake has no audio in the game app yet.
+
+## 19. Code addresses of sections 8–18 (proposed names)
+
+| Address | Name | What |
+|---|---|---|
+| `1177:0580` | `command_button_dispatch` | events 0x80…0x8E |
+| `1177:3902` | `map_click` | event 0xA0 without a tool: station window |
+| `28ad:0150` (+ `00a0`, `00c4`, `00e6`, `0108`, `012e`) | `number_print` (+ wrappers) | 8.2 |
+| `28ad:000a` | `number_cell_draw` | one cell |
+| `5560:000c` | `text_input` | window 19 |
+| `1822:1ada` / `2026` | `vehicle_grid_draw` / `vehicle_info_draw` | section 10 |
+| `1822:26e0` | `month_bar_chart` | 12-month bars of a far i32 array |
+| `4e91:0000` / `017a` / `0342` / `038a` / `03c8` | `sales_bar_draw` / `sales_bar_click` / `sales_bar_series_mark` / `sales_bar_close` / `daily_and_sales_refresh` | section 11 |
+| `52c6:0006` | `report_window` | section 12 |
+| `5388:0002` | `subsidiary_window` | section 13 |
+| `531f:000c` / `0132` | `growth_window` / `growth_window_draw` | section 14 |
+| `518d:0278` | `stock_window` | 15.1 |
+| `2142:000a` | `tool_session` | 16.1 |
+| `1e54:0818` / `0972` | `tool_cursor_draw` / `tool_cursor_erase` | 16.3 |
+| `36bd:0004` / `0178` / `1afe` / `36a2` | schedule windows | 16.4 |
+| `4a2b:0002` / `0c56` | `info_window` / `info_subwindow` | 17 |
+| `586a:000a` / `023e` / `0736` | speed / pause-program / quit windows | 17 |
+| `4820:0196` / `0214` / `02f4` | `music_play` / `music_loop_check` / `sound_effect_stub` | 18 |
+| `4c42:043a` | `speak_number` | 18.1 |
