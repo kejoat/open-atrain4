@@ -19,6 +19,8 @@ address,name,comment
 1bba:009a,city_block_update_hourly,image 0x0BC3A; one of 256 city blocks per hour; city stats after a round
 1bba:14a8,town_growth_tick,image 0x0D048; every 78 sub-ticks one development site
 1bba:14de,town_growth_site,image 0x0D07E; grows buildings around one station/site; RNG heavy
+2142:0c64,tool_price,image 0x12084; i16 price word DS:0x0F02[sum DS:0x3DC4[0..k-1] + variant] of tool k (via 2142:0d58; tool 0x12 extra factor); see docs/spec/transport.md 3.8.4
+2142:13b4,dr_catalogue_room,image 0x127D4; refuses (message 0x23/0xD1) when used DR track entries 1..1023 + w*h > 1023 (slope tool); see docs/spec/transport.md 3.8.3
 2696:0040,stock_prices_daily,image 0x169A0; 04:00 on working days; 36 stock prices; RNG heavy
 2965:27c2,ems_manager_init,image 0x1BE12; EMS bookkeeping; frame pointer DS:0x63D0
 3160:0006,ems_cur_pages,code-segment data: 4 x u16 current logical pages (also 000e previous; 0016 scratch; 001e count; 0020 handle)
@@ -28,6 +30,8 @@ address,name,comment
 3160:054f,ems_map4_restore_prev,image 0x21B4F; re-maps the previous mapping
 3160:05fe,ems_get_mapping,image 0x21BFE; copies the 4 current logical page numbers
 3160:0620,ems_free,image 0x21C20; EMS function 45h
+3c1f:0ab8,station_tool_price,image 0x2CCA8; station / bus-stop price: tool_price*1000/4 (/5 remove) -> 5c31:D730, land_price(6a1a:7532/7530, 7770, 760A)/4 -> 5c31:1AE0; see docs/spec/transport.md 3.8.4
+3c1f:0f8a,station_window,image 0x2D17A; station window: area w/h from 5c31:DE6A (quirk), EXPAND/REDUCE buttons, afford, 3c1f:1232 twice, booking; see docs/spec/transport.md 3.8.4
 408a:000e,date_sub_14_days,image 0x308AE; (year;month;day) minus 14 days with month/leap handling
 408a:0084,tax_payment_9h,image 0x30924; not a Ghidra function; 09:00 daily; June 1 pays tax due
 408a:0120,sim_daily,image 0x309C0; runs at 0:00; monthly/yearly rolls; April tax fix at image 0x30F04
@@ -41,8 +45,20 @@ address,name,comment
 59aa:0016,entry,MS C startup (image 0x49AB6)
 59aa:1f3e,crt_srand,image 0x4B9DE; never called
 59aa:1f50,crt_rand,image 0x4B9F0; MS C LCG 214013/2531011; state DS:0x60B8
+59aa:206c,crt_long_div,image 0x4BB0C; runtime helper: signed 32-bit divide (truncates)
+59aa:2106,crt_long_mul,image 0x4BBA6; runtime helper: 32-bit multiply (wraps)
 5c31:d738,bios_tick_base,u32 BIOS tick count at start-up; far data segment via DS:[0x6102] (not DGROUP; verified)
 5c31:ddb0,dos_time_last,4 bytes hour/min/sec/hundredths of a DOS time read (wall clock; reader guessed: CD audio module; differs between runs)
+5c31:de6a,tool_variant,far segment; variant of the construction tool opened last (station/bus-stop type, track slope variant 0..4); read by the station window (quirk); see docs/spec/transport.md 3.8.4
+5c31:de86,drag_cell_count,far segment; 0 at every track drag past its start checks (454e:02fe), +1 per build-mode cell (454e:075e); bridge pillars skip count%3==2; see docs/spec/transport.md 3.8.2b
+6a1a:4b3e,station_expand_price,far segment; i32 EXPAND price (3c1f:0e26); 6a1a:4B42 REDUCE price
+6a1a:5d56,station_tool_is_bus,far segment; 0 station tool, 1 bus-stop tool (3c1f:0024/0042); row index of the word table DS:0x47CA
+6a1a:7530,station_anchor_y,far segment; station tool anchor map row (+2L) / window station y
+6a1a:7532,station_anchor_x,far segment; station tool anchor x (cursor + 2a) / window station x
+6a1a:760a,station_area_h,far segment; h of land_price / 2142:135e for the station tools and window (1 or 5)
+6a1a:76c8,station_window_index,far segment; AS index of the station window
+6a1a:7770,station_area_w,far segment; w of land_price / 2142:135e for the station tools and window (5 or 1)
+6a1a:9f82,station_window_type,far segment; AS+3 >> 4 of the station in the window (base 400,000 if < 4)
 7448:0d7a,ui_event,DS:0x0DBA u16 event code of the current tick; 0xFE/0xFF leave main_loop
 7448:0e31,days_in_month,DS:0x0E71 byte table indexed by month
 7448:0e88,fast_forward_saved_speed,DS:0x0EC8 u16 speed+1 while fast-forward is active; 0 otherwise
@@ -220,9 +236,9 @@ address,name,comment
 55c5:1604,av_deserialize,reads AV.DAT field by field; sets the clock to the next full hour
 2e4e:026a,file_write_far,whole-file write from a far buffer
 7448:43d6,file_error,DS:0x4416 byte; set by file functions: 3 open; 4 write; 6 close
-1f6e:00aa,cell_type_set,sets the cell type (DC usage refcount adjusted)
+1f6e:00aa,cell_type_set,image 0x0F78A; cell-type catalogue setter: reuse equal used row (own -> no change), else lowest free entry; release fills the first 12 bytes 0xFF; see docs/spec/transport.md 3.8.2b
 1f6e:0c26,ap_find,image 0x10306; finds an AP.DAT junction route choice
-1f6e:0c92,pb_find,image 0x10372; finds a PB.DAT junction route choice
+1f6e:0c92,pb_find,image 0x10372; finds a PB.DAT junction route choice; stops at the table end 0x1A5E after 150 records (no 151st position)
 1f6e:0cfe,ap_choice,image 0x103DE; reads an AP.DAT route choice bit of a vehicle slot
 1f6e:0d58,pb_choice,image 0x10438; reads a PB.DAT route choice field of a bus slot
 1bba:0182,city_blocks_rebuild,rebuilds the city blocks; called after every load
@@ -300,7 +316,7 @@ address,name,comment
 2142:0a06,land_class_price,image 0x11E26; price class 1..15 of a cell from landclass and block nibbles
 2142:0b6c,land_price,image 0x11F8C; land price of a w x h area; at most 3 x 100 units
 2142:11f4,subsidiary_value,image 0x12614; value of a subsidiary from category turnover economy index and previous counter
-2142:079e,cell_free,image 0x11BBE; construction occupancy test of a cell column; quirk depends on underground view
+2142:079e,cell_free,image 0x11BBE; no range check: off-map cells read the aliased MB/MR/MH block (city-and-market.md 1.12); see docs/spec/transport.md 3.8.2
 1177:28da,subsidiary_free,image 0x0404A; removes a subsidiary entry and clears MA bit 3 for towers
 2696:0002,stock_history_shift,image 0x16962; Saturday 0:00 shifts the 13 weekly prices
 2696:0602,stock_broker_event,image 0x16F62; Tuesday 10:00 broker message or news 9; one draw in calm trends
@@ -338,7 +354,7 @@ address,name,comment
 42b4:07c6,reverse_mark_clear,image 0x33306; see docs/spec/transport.md
 454e:1262,track_tool,image 0x36742; see docs/spec/transport.md
 454e:0006,track_drag_build,image 0x354E6; see docs/spec/transport.md
-454e:0b3c,slope_build,image 0x3601C; see docs/spec/transport.md
+454e:0b3c,slope_build,image 0x3601C; slope tool: ends via 1f6e:0996 flags 4 (A) / 3 (B), 4 cells with MH sub-steps through 454e:1570, books the full price even if nothing was written; see docs/spec/transport.md 3.8.3
 454e:22f8,track_price_show,image 0x377D8; see docs/spec/transport.md
 454e:25ec,track_cost,image 0x37ACC; see docs/spec/transport.md
 3c1f:0e26,station_expansion_price,image 0x2D016; see docs/spec/transport.md
@@ -386,11 +402,11 @@ address,name,comment
 2142:0dfe,pillar_level_free,image 0x1221E; level free for a support pillar; see docs/spec/transport.md
 2142:135e,db_catalogue_room,image 0x1277E; refuses when used DB cell types + w*h > 511; see docs/spec/transport.md
 1f6e:070e,level_occupancy,image 0x0FDEE; land class of the DB sprite at a level, 0xFE inside terrain / 0 air; see docs/spec/transport.md
-1f6e:0b48,level_clearance,image 0x10228; levels from L down to the first occupied level (bridge/monorail start test); see docs/spec/transport.md
+1f6e:0b48,level_clearance,image 0x10228; L minus the highest occupied level of the same cell (bound y+2l<128); see docs/spec/transport.md 3.8.2
 1f6e:075a,cell_top_level,image 0x0FE3A; highest level with track / DB sprite / terrain under the cursor; see docs/spec/transport.md
 1f6e:07e8,cell_ground_pick,image 0x0FEC8; drag start level from the cell contents; see docs/spec/transport.md
 1f6e:08f8,track_top_level,image 0x0FFD8; highest level with a track piece (station tool); see docs/spec/transport.md
-1f6e:05ec,cell_top_any_level,image 0x0FCCC; top occupied level of a cell (bus stop removal); see docs/spec/transport.md
+1f6e:05ec,cell_top_any_level,image 0x0FCCC; top occupied level from min(view,15) down; 'inside the terrain' uses the ground of the unshifted screen cell (quirk); see docs/spec/transport.md 3.8.4b
 1f6e:0f3c,ap_insert,image 0x1061C; appends an AP junction record (0 new / 1 exists / 2 full); see docs/spec/transport.md
 1f6e:0fa2,pb_insert,image 0x10682; appends a PB junction record (0 new / 1 exists / 2 full); see docs/spec/transport.md
 1f6e:1006,ap_delete,image 0x106E6; deletes an AP record and shifts the rest down; see docs/spec/transport.md
