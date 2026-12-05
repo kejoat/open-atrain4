@@ -948,9 +948,9 @@ TEST_CASE("Optionen: original options, a rule, then the remake extras, in the A4
     REQUIRE(a.window_name() == "options");
     a.input().mouse_move({620, 470});
     a.frame(0);
-    // 408 x 248 at the Optionen row (240, 96), moved left to fit the screen.
+    // 408 x 248, centred on the 640 x 480 screen.
     const render::Framebuffer8& fb = a.framebuffer();
-    const render::Point o{232, 96};
+    const render::Point o{(640 - 408) / 2, (480 - 248) / 2};
     CHECK(fb.at({o.x, o.y}) == ui::colour::black);
     CHECK(fb.at({o.x + 1, o.y + 1}) == ui::colour::dark);
     CHECK(fb.at({o.x + 407, o.y + 247}) == ui::colour::black);
@@ -986,6 +986,89 @@ TEST_CASE("Optionen: original options, a rule, then the remake extras, in the A4
     click(a, {300, 300}, ui::Button::right);  // Esc / right click closes it, back to the menu
     CHECK_FALSE(a.window_open());
     CHECK(a.menu_open());
+}
+
+TEST_CASE("Optionen is centred on a widescreen canvas (owner bug 2026-12-05)", "[app][options][ui]") {
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    a.set_canvas({1280, 720});
+    a.frame(0);
+    a.press(ui::system_menu::options);
+    REQUIRE(a.window_name() == "options");
+    a.input().mouse_move({1270, 700});
+    a.frame(0);
+    const render::Framebuffer8& fb = a.framebuffer();
+    const render::Point o{(1280 - 408) / 2, (720 - 248) / 2};
+    CHECK(fb.at({o.x, o.y}) == ui::colour::black);
+    CHECK(fb.at({o.x + 1, o.y + 1}) == ui::colour::dark);
+    CHECK(fb.at({o.x + 407, o.y + 247}) == ui::colour::black);
+    CHECK(fb.at({o.x - 1, o.y + 100}) != ui::colour::black);
+}
+
+namespace {
+
+// Clicks the info button of every visible rule row and checks that the info box shows that row.
+void check_rule_info_buttons(app::GameApp& a, const std::vector<app::RuleRow>& rows) {
+    const render::Point w{80, 88};  // the rules page, centred
+    for (int slot = 0; slot < 10; ++slot) {
+        const auto idx = static_cast<std::size_t>(a.rules_first_row() + slot);
+        if (idx >= rows.size() || rows[idx].info == nullptr) {
+            continue;
+        }
+        INFO("slot " << slot << " row " << idx);
+        click(a, {w.x + 20, w.y + 30 + 20 * slot + 10});
+        REQUIRE(a.window_name() == "rule_detail");
+        CHECK(a.rule_detail_row() == static_cast<int>(idx));
+        a.input().key({.key = ui::Key::escape});
+        a.frame(0);
+        REQUIRE(a.window_name() == "rules");
+    }
+}
+
+}  // namespace
+
+TEST_CASE("rule pages: the info button and key I open the box of their own row, also scrolled (owner bug)",
+          "[app][rules][ui]") {
+    for (const app::RuleMode mode : {app::RuleMode::fixes, app::RuleMode::tweaks}) {
+        Fixture fx;
+        app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+        a.set_canvas({640, 480});
+        sim::RuleOptions options;
+        const app::RulePage page(options, a.language(), false, mode);
+        const std::vector<app::RuleRow> rows = page.rows();
+        click(a, menu_item(mode == app::RuleMode::fixes ? 4 : 5));
+        REQUIRE(a.window_name() == "rules");
+        check_rule_info_buttons(a, rows);
+        // Scrolled by 3 rows ('+').
+        a.input().key({.key = ui::Key::character, .ch = '+'});
+        a.frame(0);
+        if (rows.size() > 10) {
+            CHECK(a.rules_first_row() == 3);
+        }
+        check_rule_info_buttons(a, rows);
+        // Key I: the info box of the marked row; N moves the mark to the next row with an info button.
+        a.input().key({.key = ui::Key::character, .ch = 'i'});
+        a.frame(0);
+        REQUIRE(a.window_name() == "rule_detail");
+        const int marked = a.rule_detail_row();
+        REQUIRE(marked >= 0);
+        CHECK(rows[static_cast<std::size_t>(marked)].info != nullptr);
+        a.input().key({.key = ui::Key::escape});
+        a.frame(0);
+        a.input().key({.key = ui::Key::character, .ch = 'n'});
+        a.frame(0);
+        a.input().key({.key = ui::Key::character, .ch = 'i'});
+        a.frame(0);
+        REQUIRE(a.window_name() == "rule_detail");
+        int next = marked + 1;
+        while (static_cast<std::size_t>(next) < rows.size() &&
+               rows[static_cast<std::size_t>(next)].kind == app::RowKind::heading) {
+            ++next;
+        }
+        CHECK(a.rule_detail_row() == (static_cast<std::size_t>(next) < rows.size() ? next : marked));
+    }
 }
 
 TEST_CASE("System menu: Mods shows a notice, the map editor only on the title", "[app][ui]") {

@@ -56,6 +56,7 @@ formats::FmtRecord fmt_record(char type, std::vector<std::int32_t> numbers, std:
 // Rule pages (Patches, Gameplay tweaks): visible rows, ids of the row value buttons (1001 + 2 slot), of the row info
 // buttons (1002 + 2 slot) and tools.
 constexpr int kRuleSlots = 10;
+constexpr std::int32_t kRuleRowFirst = 1001;
 constexpr std::int32_t kRuleUp = 1020;
 constexpr std::int32_t kRuleDown = 1021;
 constexpr std::int32_t kRuleAllOff = 1022;
@@ -173,13 +174,6 @@ void GameApp::update_menu_items() {
         // Map editor entry (M9.3, owner decision E1): only on the title screen, no game is running there.
         flow_.extras.push_back({sm::map_editor, t(Text::map_editor)});
     }
-}
-
-render::Point GameApp::menu_window_position(std::uint16_t item, render::Size size) const {
-    const render::Point at = flow_.subwindow_position(item);
-    const render::Rect area = screen_ == Screen::map ? layout_.dialog_area : render::Rect{0, 0, 640, 480};
-    return {std::clamp(at.x, area.x, std::max(area.x, area.x + area.w - size.w)),
-            std::clamp(at.y, area.y, std::max(area.y, area.y + area.h - size.h))};
 }
 
 bool GameApp::wants_classic_canvas() const noexcept {
@@ -845,7 +839,9 @@ void GameApp::open_legacy_window(LegacyWindow window) {
             open_report();
             break;
         case LegacyWindow::options:
-            open_from_menu(options_window(menu_window_position(sm::options, {kOptionsW, kOptionsH})));
+            // Centred like the original's dialogs: the menu rule (x 240, ui.md 5.3) does not fit a 408-wide window,
+            // and next to the menu it would sit off-centre on a widescreen canvas (owner bug report 2026-12-05).
+            open_from_menu(options_window(window_position({kOptionsW, kOptionsH})));
             break;
         case LegacyWindow::speed:
             open_from_menu(speed_window(flow_.subwindow_position(sm::speed)));
@@ -1288,10 +1284,10 @@ std::vector<WindowButton> GameApp::rules_buttons() const {
         const RuleRow& r = rows[idx];
         const std::int32_t y = kRuleRowY + kRuleRowH * slot;
         if (r.editable) {
-            b.push_back({.id = 1001 + 2 * slot, .rect = {294, y, 144, 20}, .label = r.value});
+            b.push_back({.id = kRuleRowFirst + 2 * slot, .rect = {294, y, 144, 20}, .label = r.value});
         }
         if (r.kind != RowKind::heading) {
-            b.push_back({.id = 1002 + 2 * slot, .rect = {10, y, 22, 20}, .label = "I"});
+            b.push_back({.id = kRuleRowFirst + 1 + 2 * slot, .rect = {10, y, 22, 20}, .label = "I"});
         }
     }
     b.push_back({.id = kRuleUp, .rect = {448, kRuleRowY, 22, 20}, .arrow = ButtonArrow::up});
@@ -1385,6 +1381,7 @@ ModalWindow GameApp::rule_detail_window(std::size_t row) {
         lines.push_back(std::move(l));
     }
     OA4_LOG_DEBUG("app", "rule info box row={} lines={}", row, lines.size());
+    detail_shown_ = static_cast<int>(row);
     const auto n = static_cast<std::int32_t>(lines.size());
     const render::Size size{464, 24 + 16 * n + 76};
     ModalWindow w;
@@ -1450,9 +1447,10 @@ void GameApp::rules_remember() {
 
 bool GameApp::rules_click(std::int32_t id) {
     bool close = false;
-    if (id >= 1000 && id < 1000 + 2 * kRuleSlots) {
+    if (id >= kRuleRowFirst && id < kRuleRowFirst + 2 * kRuleSlots) {
+        // Value button 1001 + 2 slot (odd), info button 1002 + 2 slot (even): both belong to `slot`.
         const std::vector<RuleRow> rows = rules_page_->rows();
-        const auto idx = static_cast<std::size_t>(rules_scroll_ + (id - 1000) / 2);
+        const auto idx = static_cast<std::size_t>(rules_scroll_ + (id - kRuleRowFirst) / 2);
         if (idx < rows.size()) {
             rules_sel_ = static_cast<int>(idx);
             if ((id & 1) != 0) {

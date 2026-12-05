@@ -163,6 +163,9 @@ public:
     // Game windows of the registry (windows/registry.hpp): open by name (tests, screenshots) and the open ones.
     bool open_game_window(std::string_view name);
     [[nodiscard]] std::vector<std::string_view> game_windows() const { return game_windows_.names(); }
+    // Rule pages (tests): the row (index into RulePage::rows()) of the last info box and the first visible row.
+    [[nodiscard]] int rule_detail_row() const noexcept { return detail_shown_; }
+    [[nodiscard]] int rules_first_row() const noexcept { return rules_scroll_; }
 
 private:
     friend class AppWindowContext;
@@ -183,8 +186,6 @@ private:
     void reset_flow();
     // The remake items of the System menu for the current screen and language (owner decision 2026-12-05).
     void update_menu_items();
-    // A sub-window position of the menu, moved inside the 640x480 dialog area when the window would stick out.
-    [[nodiscard]] render::Point menu_window_position(std::uint16_t item, render::Size size) const;
     void on_menu_item(std::uint16_t code);
     void open_window(ModalWindow window);
     // A window of the registry; the remake's own windows that still stand in for original ones (LegacyWindow).
@@ -268,8 +269,10 @@ private:
     sim::RuleOptions rules_view_{};  // copy of the running game's options for the read-only page
     std::unique_ptr<RulePage> rules_page_;
     int rules_scroll_ = 0;
-    int rules_sel_ = 0;                        // row index the keyboard info command ('i') refers to
-    int detail_row_ = -1;                      // row whose info box opens when the rules page has closed
+    int rules_sel_ = 0;  // row index the keyboard info command ('i') refers to
+    int detail_row_ = -1;
+    int detail_shown_ = -1;  // row of the last info box (tests)                      // row whose info box opens when
+                             // the rules page has closed
     bool rules_detail_return_ = false;         // the info box is open: closing it reopens the rules page
     Pending pending_ = Pending::none;          // a window opened from a button handler, after it closed itself
     RuleMode pending_mode_ = RuleMode::fixes;  // which rule page the pending window opens
