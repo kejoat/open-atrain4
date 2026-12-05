@@ -19,6 +19,7 @@
 #include "oa4/render/picking.hpp"
 #include "oa4/sim/city/tables.hpp"
 #include "oa4/sim/transport/tables.hpp"
+#include "oa4/ui/number_print.hpp"
 #include "oa4/world/map_data.hpp"
 
 namespace {
@@ -33,9 +34,9 @@ constexpr std::uint8_t kMapFill = 0x33;
 constexpr std::uint8_t kGrey = 0x0B;
 constexpr std::uint8_t kGreen = 0xCB;
 constexpr std::uint8_t kWhite = 0xBF;
-constexpr std::uint8_t kInk = 0x0A;
-constexpr std::uint8_t kCountInk = 0x08;
-const render::Rect kView{32, 16, 448, 432};  // the Classic map view
+constexpr std::uint8_t kInk = ui::kNumberBoxForeground;        // digits of the shared number printer
+constexpr std::uint8_t kCountInk = ui::kNumberGreyForeground;  // the legend counts (grey fields)
+const render::Rect kView{32, 16, 448, 432};                    // the Classic map view
 constexpr std::int16_t kPrice = 100;
 
 // The construction fixture plus the building tables of the sim's own tests (price words, a tower record, a 2 x 2
