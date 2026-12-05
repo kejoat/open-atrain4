@@ -445,6 +445,38 @@ bool EditorShell::tower_click(render::Point cell, bool remove) {
     return run_tool_command({.command = c, .label = remove ? "remove tower" : "place tower", .refusal = {}});
 }
 
+bool EditorShell::super_project_click(render::Point cell, bool remove) {
+    if (!doc_ || tool_ != Tool::super_project) {
+        return false;
+    }
+    const std::vector<editor::Command> cmds = super_project_.click_commands(*doc_, cell, remove);
+    if (cmds.empty()) {
+        set_status(Str::status_refused, "no Super Project line through this cell (rows 0..5 and 127 cannot be picked)");
+        return false;
+    }
+    if (stroke_open_) {
+        end_stroke();
+    }
+    begin_stroke(remove ? "clear super project" : "set super project");
+    editor::Result r;
+    for (const editor::Command& c : cmds) {
+        r = doc_->execute(c);
+        if (!r.ok()) {
+            break;
+        }
+    }
+    if (!r.ok()) {
+        (void)doc_->rollback();
+        stroke_open_ = false;
+        stroke_cells_.clear();
+        set_status(Str::status_refused, r.message);
+        return false;
+    }
+    end_stroke();
+    status_ = editor::to_string(cmds.back());
+    return true;
+}
+
 bool EditorShell::vehicle_click(render::Point cell, bool remove) {
     if (!doc_ || tool_ != Tool::vehicle) {
         return false;
@@ -1067,6 +1099,11 @@ void EditorShell::ui_tools() {
                 run_panel_command(*c, std::string{editor::name(*c)});
             }
         }
+        if (tool_ == Tool::super_project) {
+            if (const auto c = super_project_.ui_panel(lang_, doc_.get())) {
+                run_panel_command(*c, std::string{editor::name(*c)});
+            }
+        }
     }
     ImGui::End();
 }
@@ -1493,6 +1530,17 @@ void EditorShell::ui_map_input(const render::Presentation& where) {
                  {std::pair{ImGuiMouseButton_Left, false}, std::pair{ImGuiMouseButton_Right, true}}) {
                 if (ImGui::IsMouseClicked(button)) {
                     vehicle_click(*cursor_, remove);
+                }
+            }
+        }
+        return;
+    }
+    if (tool_ == Tool::super_project) {
+        if (cursor_) {
+            for (const auto& [button, remove] :
+                 {std::pair{ImGuiMouseButton_Left, false}, std::pair{ImGuiMouseButton_Right, true}}) {
+                if (ImGui::IsMouseClicked(button)) {
+                    super_project_click(*cursor_, remove);
                 }
             }
         }

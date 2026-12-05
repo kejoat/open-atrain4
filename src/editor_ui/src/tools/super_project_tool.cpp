@@ -1,0 +1,100 @@
+#include "oa4/editor_ui/super_project_tool.hpp"
+
+#include <imgui.h>
+
+#include <format>
+#include <string>
+
+#include "oa4/editor/document.hpp"
+#include "oa4/editor/super_project_commands.hpp"
+#include "oa4/sim/transport/super_project.hpp"
+
+namespace oa4::editor_ui {
+namespace {
+
+namespace tr = sim::transport;
+
+struct Text {
+    const char* de;
+    const char* en;
+};
+constexpr Text kProject{"Projekt", "Project"};
+constexpr Text kDirection{"Richtung", "Direction"};
+constexpr Text kStage{"Stand (0 geplant, 1 im Bau, 2 fertig)", "Stage (0 picked, 1 building, 2 finished)"};
+constexpr Text kCells{"Gebaute Zellen", "Cells built"};
+constexpr Text kClear{"Projekt entfernen", "Remove project"};
+constexpr Text kToEdge{"Zellen bis zum Rand", "cells to the edge"};
+constexpr Text kBlocked{" (blockiert)", " (blocked)"};
+constexpr Text kHint{
+    "Linke Taste: das Projekt auf der Linie durch die Zelle setzen (Start am Rand des Dialog-Plans, wie im Spiel). "
+    "Rechte Taste: das Projekt entfernen. Die Strecke entsteht mit dem Bauschritt des Spiels.",
+    "Left button: set the project on the line through the cell (start on the edge of the dialog's plan, as in the "
+    "game). Right button: remove the project. The line is built with the game's build step."};
+
+const char* pick(const Text& t, Lang lang) noexcept {
+    return lang == Lang::de ? t.de : t.en;
+}
+
+}  // namespace
+
+std::vector<editor::Command> SuperProjectTool::click_commands(const editor::Document& doc, render::Point cell,
+                                                              bool remove) const {
+    std::vector<editor::Command> out;
+    const SuperProjectSettings& s = settings_;
+    if (remove) {
+        out.emplace_back(editor::ClearSuperProject{.project = s.project});
+        return out;
+    }
+    const auto p = tr::pick_through_cell(doc.network().tables, s.flag, cell.x, cell.y);
+    if (!p) {
+        return out;
+    }
+    if (doc.av().state.super_projects[static_cast<std::size_t>(s.project)].state != 0) {
+        out.emplace_back(editor::ClearSuperProject{.project = s.project});
+    }
+    out.emplace_back(editor::SetSuperProject{.project = s.project,
+                                             .flag = s.flag,
+                                             .x = p->x,
+                                             .y = p->y + tr::kReducedMapFirstRow,
+                                             .state = s.state,
+                                             .cells = s.cells});
+    return out;
+}
+
+std::optional<editor::Command> SuperProjectTool::ui_panel(Lang lang, const editor::Document* doc) {
+    SuperProjectSettings& s = settings_;
+    ImGui::TextWrapped("%s", pick(kHint, lang));
+    ImGui::TextUnformatted(pick(kProject, lang));
+    ImGui::RadioButton("HGV", &s.project, 0);
+    ImGui::SameLine();
+    ImGui::RadioButton(lang == Lang::de ? "Schwebebahn" : "Maglev", &s.project, 1);
+    ImGui::TextUnformatted(pick(kDirection, lang));
+    ImGui::RadioButton("d = 3", &s.flag, 0);
+    ImGui::SameLine();
+    ImGui::RadioButton("d = 5", &s.flag, 1);
+    ImGui::SliderInt(pick(kStage, lang), &s.state, 0, 2);
+    if (s.state == 1) {
+        ImGui::SliderInt(pick(kCells, lang), &s.cells, 0, 2 * tr::kMapSize);
+    }
+    if (doc == nullptr) {
+        return std::nullopt;
+    }
+    const sim::SuperProject& r = doc->av().state.super_projects[static_cast<std::size_t>(s.project)];
+    const tr::Cell start = tr::start_of(r.px, r.py);
+    ImGui::TextUnformatted(
+        std::format("state {}  L {}  S ({}, {})  H ({}, {})", r.state, r.level, start.x, start.y, r.hx, r.hy).c_str());
+    ImGui::TextUnformatted(std::format("{} {} DM", lang == Lang::de ? "GESAMT" : "TOTAL",
+                                       static_cast<std::int64_t>(tr::project_total(s.project, r)) * 10)
+                               .c_str());
+    if (r.level > 0) {
+        const tr::ReplayResult full = editor::project_line_cells(doc->network(), s.project, r.flag, start.x, start.y);
+        ImGui::TextUnformatted(
+            std::format("{} {}{}", full.built, pick(kToEdge, lang), full.blocked ? pick(kBlocked, lang) : "").c_str());
+    }
+    if (ImGui::Button(pick(kClear, lang))) {
+        return editor::Command{editor::ClearSuperProject{.project = s.project}};
+    }
+    return std::nullopt;
+}
+
+}  // namespace oa4::editor_ui
