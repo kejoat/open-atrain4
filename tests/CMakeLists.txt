@@ -22,8 +22,8 @@ target_compile_definitions(oa4_tests PRIVATE OA4_SCRIPTING_DATA_DIR="${PROJECT_S
 # Lua test mods (tests/scripting/mods), e.g. the D11 sample "monthly subsidy" (M8.9).
 target_compile_definitions(oa4_tests PRIVATE OA4_SCRIPTING_MODS_DIR="${PROJECT_SOURCE_DIR}/tests/scripting/mods")
 
-# libFuzzer targets for the mod.json parser and the zip package reader (off by default; need clang with
-# -fsanitize=fuzzer).
+# libFuzzer targets for the inputs a mod or a foreign save controls (off by default; need clang with
+# -fsanitize=fuzzer): mod.json, zip packages, PNG and WAV assets, the save sidecar and mod storage (M8.4, M8.13).
 option(OPENA4_BUILD_FUZZERS "Build the libFuzzer targets (needs a compiler that supports -fsanitize=fuzzer)" OFF)
 if(OPENA4_BUILD_FUZZERS)
     include(CheckCXXSourceCompiles)
@@ -31,16 +31,24 @@ if(OPENA4_BUILD_FUZZERS)
     check_cxx_source_compiles("#include <cstdint>\n#include <cstddef>\nextern \"C\" int LLVMFuzzerTestOneInput(const std::uint8_t*, std::size_t) { return 0; }" OA4_HAVE_LIBFUZZER)
     unset(CMAKE_REQUIRED_FLAGS)
     if(OA4_HAVE_LIBFUZZER)
-        add_executable(fuzz_manifest mods/fuzz/manifest_fuzz.cpp)
-        target_link_libraries(fuzz_manifest PRIVATE oa4::mods)
-        openA4_configure_target(fuzz_manifest)
-        target_compile_options(fuzz_manifest PRIVATE -fsanitize=fuzzer,address)
-        target_link_options(fuzz_manifest PRIVATE -fsanitize=fuzzer,address)
-        add_executable(fuzz_zip_package mods/fuzz/zip_fuzz.cpp)
-        target_link_libraries(fuzz_zip_package PRIVATE oa4::mods)
-        openA4_configure_target(fuzz_zip_package)
-        target_compile_options(fuzz_zip_package PRIVATE -fsanitize=fuzzer,address)
-        target_link_options(fuzz_zip_package PRIVATE -fsanitize=fuzzer,address)
+        # Coverage instrumentation in the modules too: without it libFuzzer only sees the target's own file and
+        # cannot steer into the parsers.
+        foreach(module IN LISTS OA4_MODULES)
+            target_compile_options(${module} PRIVATE -fsanitize=fuzzer-no-link)
+        endforeach()
+        function(oa4_add_fuzzer name source)
+            add_executable(${name} ${source})
+            target_link_libraries(${name} PRIVATE ${ARGN})
+            openA4_configure_target(${name})
+            target_compile_options(${name} PRIVATE -fsanitize=fuzzer,address,undefined)
+            target_link_options(${name} PRIVATE -fsanitize=fuzzer,address,undefined)
+        endfunction()
+        oa4_add_fuzzer(fuzz_manifest mods/fuzz/manifest_fuzz.cpp oa4::mods)
+        oa4_add_fuzzer(fuzz_zip_package mods/fuzz/zip_fuzz.cpp oa4::mods)
+        oa4_add_fuzzer(fuzz_png fuzz/png_fuzz.cpp oa4::content)
+        oa4_add_fuzzer(fuzz_wav fuzz/wav_fuzz.cpp oa4::formats)
+        oa4_add_fuzzer(fuzz_sidecar fuzz/sidecar_fuzz.cpp oa4::save)
+        oa4_add_fuzzer(fuzz_storage fuzz/storage_fuzz.cpp oa4::scripting)
     else()
         message(WARNING "OPENA4_BUILD_FUZZERS is ON but the compiler does not support -fsanitize=fuzzer; skipping")
     endif()
