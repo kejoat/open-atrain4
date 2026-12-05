@@ -469,7 +469,9 @@ original's four-step cycle is not modelled inside a frame). `NEWS.VOC` follows t
 original's digital sound off and runs the frames alone. Not copied: the tile wipe and the fade-in (as for the
 newspaper). `/NV` equivalent: `--no-news-anims` (this run) or `"news_videos": false` in `openA4.json` (not in the
 Optionen window yet). A missing or broken `.FLC` behaves like the original's error case (logged). The frame rate, the
-JSON-only switch and the missing transition effects were decided by Claude, pending owner review.
+JSON-only switch and the missing transition effects were decided by Claude, pending owner review. **Verified
+2026-12-06:** a save made in the original on 30 November 22:00 (Berlin) and loaded in the remake (headless, speed 40)
+ends on the same screen as the original's capture after news 6: all 640 × 480 pixels identical, palette included.
 
 ## 4. Mouse and keyboard
 
