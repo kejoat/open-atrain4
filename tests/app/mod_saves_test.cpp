@@ -339,3 +339,29 @@ TEST_CASE("mod saves: save and load in the middle of a run give the same result 
     CHECK(reloaded.records == straight.records);
     CHECK(reloaded.av == straight.av);
 }
+
+TEST_CASE("remake extras: a game marked with \"remake_extras\" stays remake-only through load and save",
+          "[app][saves][build_over]") {
+    const fs::path root = temp_dir("remake-extras");
+    const fs::path map = write_map(root);
+    auto s = app::GameSession::new_game(map, 1, nullptr);
+    REQUIRE(s->save(root / "SAV01").ok());
+    const save::Sidecar plain = read_sidecar(root / "SAV01");
+    CHECK(plain.vanilla);
+    CHECK_FALSE(plain.remake_only);
+    CHECK(plain.unknown.find("remake_extras") == nullptr);
+
+    // As a game in which building_replace replaced a building writes it (transport.md 3.8.5g).
+    const fs::path file = root / "SAV01" / std::string(save::kSidecarFileName);
+    replace_in(file, "{", R"({"remake_extras": ["build_over"], )");
+    auto loaded = app::GameSession::load(root / "SAV01", nullptr);
+    REQUIRE(loaded->save(root / "SAV02").ok());
+    const save::Sidecar marked = read_sidecar(root / "SAV02");
+    CHECK(marked.remake_only);
+    CHECK_FALSE(marked.vanilla);
+    const save::Json* extras = marked.unknown.find("remake_extras");
+    REQUIRE(extras != nullptr);
+    REQUIRE(extras->items().size() == 1);
+    CHECK(extras->items()[0].as_string() == "build_over");
+    CHECK(app::read_slot_info(root / "SAV02").remake_only);
+}

@@ -135,6 +135,9 @@ public:
     // The city model of the running game (building tables, map layers) for read-only queries of the building and
     // land tools (footprints, land overview); null without a game or in a context without one.
     [[nodiscard]] virtual const sim::city::City* city_model() { return nullptr; }
+    // The building tools may replace property the player does not own: the Optionen extra "build over" is on and Shift
+    // is held (transport.md 3.8.5g; the command building_replace instead of building_place).
+    [[nodiscard]] virtual bool build_over_held() { return false; }
     // The executable's tables (satellite colours of the Spielinfo maps); null without them.
     [[nodiscard]] virtual const world::GameTables* game_tables() const { return nullptr; }
     // The screen palette as shown now (the file and bank of the date and hour, or a window's own); null without game

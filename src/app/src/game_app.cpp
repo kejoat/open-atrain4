@@ -93,6 +93,10 @@ public:
         if (item == sm::options) {
             at.x = area.x + 136;  // the original's Optionen window sits at x 136, not at the menu's x 240 (capture)
         }
+        // A window made taller by the remake's sections (Optionen) moves up so that it stays on the screen.
+        if (at.y + size.h > area.y + area.h) {
+            at.y = std::max(0, area.y + area.h - size.h);
+        }
         return at;
     }
     void close_system_menu() override {
@@ -189,6 +193,7 @@ public:
     [[nodiscard]] const sim::city::City* city_model() override {
         return app_.session_ ? app_.session_->simulation().city() : nullptr;
     }
+    [[nodiscard]] bool build_over_held() override { return app_.settings_.extras.build_over && app_.shift_held_; }
     std::optional<render::MapViewport> map_viewport() override {
         if (app_.screen_ != Screen::map) {
             return std::nullopt;

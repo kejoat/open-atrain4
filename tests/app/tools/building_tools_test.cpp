@@ -135,6 +135,8 @@ public:
         return cmd::apply(c, target());
     }
     [[nodiscard]] const sim::city::City* city_model() override { return &world.c; }
+    [[nodiscard]] bool build_over_held() override { return build_over; }
+    bool build_over = false;  // the Optionen extra is on and Shift is held
     cmd::Result check(const cmd::Command& c) override {
         ++checks;
         return cmd::validate(c, target());
@@ -395,6 +397,38 @@ TEST_CASE("building tools: a refusal shows the original's message and changes no
     ctx.click(cell_point({40, 40}));
     CHECK(ctx.messages == std::vector<std::string>{"0/12"});
     CHECK(ctx.world.sprite(40, 40) != 0xF0);
+}
+
+TEST_CASE("building tools: with the build-over extra and Shift a click issues building_replace", "[app][tools][g2c]") {
+    ToolContext ctx;
+    open_hotel(ctx);
+    REQUIRE(ctx.world.net.map.set_cell_sprite(40, 40, 3, 0xF4));  // a city department store
+    ctx.world.pile(42, 40);
+    ctx.click(cell_point({40, 40}));  // vanilla: refused, nothing changes
+    REQUIRE(ctx.issued.size() == 1);
+    CHECK(std::holds_alternative<cmd::BuildingPlace>(ctx.issued.back()));
+    CHECK(ctx.world.sprite(40, 40) == 0xF4);
+    CHECK(ctx.messages == std::vector<std::string>{"20/57"});  // (0x14, 0x39)
+
+    ctx.build_over = true;
+    ctx.move(cell_point({41, 40}));
+    ctx.move(cell_point({40, 40}));
+    CHECK(price_ink_columns(ctx, kPriceRow) >= 3);  // the total price, not the dash
+    const std::int32_t cash = ctx.world.state.cash;
+    ctx.click(cell_point({40, 40}));
+    REQUIRE(ctx.issued.size() == 2);
+    const auto* over = std::get_if<cmd::BuildingReplace>(&ctx.issued.back());
+    REQUIRE(over != nullptr);
+    CHECK(over->tool == 12);
+    CHECK(over->x == 40);
+    CHECK(ctx.world.sprite(40, 40) == 0xF0);
+    CHECK(ctx.world.state.cash < cash);
+    CHECK(ctx.world.c.state.build_over_used);
+
+    // Remove mode ignores the extra.
+    ctx.click(kRemove);
+    ctx.click(cell_point({40, 40}));
+    CHECK(std::holds_alternative<cmd::BuildingRemove>(ctx.issued.back()));
 }
 
 TEST_CASE("building tools: the cursor shows the footprint of the building", "[app][tools][g2c]") {

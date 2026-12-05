@@ -608,6 +608,48 @@ Result from_building(const city::BuildingResult& r, city::City& c, GameState& st
     return out;
 }
 
+// A copy of everything a command can change (validate(), and the trial run of building_replace). The City copy points
+// at the Network copy and at a copy of the generator (no trace).
+class TargetCopy {
+public:
+    explicit TargetCopy(const Target& t) : state_(*t.state) {
+        if (t.net != nullptr) {
+            net_.emplace(*t.net);
+        }
+        if (t.city != nullptr) {
+            city_.emplace(*t.city);
+            city_->net = net_ ? &*net_ : t.city->net;
+            if (t.city->rng != nullptr) {
+                rng_ = *t.city->rng;
+                rng_.set_trace(nullptr);
+                city_->rng = &rng_;
+            }
+        }
+        if (t.controls != nullptr) {
+            controls_ = *t.controls;
+        }
+        target_ = Target{.state = &state_,
+                         .rules = t.rules,
+                         .net = net_ ? &*net_ : nullptr,
+                         .city = city_ ? &*city_ : nullptr,
+                         .controls = t.controls != nullptr ? &controls_ : nullptr};
+    }
+    TargetCopy(const TargetCopy&) = delete;
+    TargetCopy& operator=(const TargetCopy&) = delete;
+    TargetCopy(TargetCopy&&) = delete;
+    TargetCopy& operator=(TargetCopy&&) = delete;
+    ~TargetCopy() = default;
+    [[nodiscard]] const Target& target() const noexcept { return target_; }
+
+private:
+    GameState state_;
+    std::optional<tr::Network> net_;
+    std::optional<city::City> city_;
+    Rng rng_;
+    Controls controls_{};
+    Target target_{};
+};
+
 bool building_args(std::int32_t tool, std::int32_t group, std::int32_t x, std::int32_t ys, std::int32_t view) {
     return ((tool >= 10 && tool <= 18) || tool == city::kAirportTool || tool == city::kPortTool) && group >= 0 &&
            group <= 2 && x >= 0 && x <= 127 && ys >= -2 * 15 && ys <= 127 && view >= 0 && view <= 15;
@@ -648,6 +690,45 @@ Result run(const BuildingRemove& c, const Target& t, bool free) {
                          .ys = c.ys,
                          .view_level = c.view_level},
                         t, free);
+}
+
+Result replace_once(const city::BuildingRequest& req, const Target& t) {
+    const city::ReplaceResult r = city::building_replace(*t.city, *t.state, req);
+    Result out = from_building(r.build, *t.city, *t.state, false);
+    if (r.build.refused_cash || out.ok()) {
+        out.amount = r.build.refused_cash ? r.total : r.booked;  // the full price (the tools show it as the price)
+    }
+    if (r.build.code == city::kReplaceOwn || r.build.code == city::kReplaceTrack) {
+        out.reason = Reason::building_refused;
+    }
+    return out;
+}
+
+Result run(const BuildingReplace& c, const Target& t, bool free) {
+    // The map editor places with its own tools; the extra belongs to the game.
+    if (free || !building_args(c.tool, c.group, c.x, c.ys, c.view_level) || c.storeys < 0 || c.storeys > 16) {
+        return refuse(Reason::invalid_argument);
+    }
+    if (city::building_kind(*t.city, c.tool, c.variant, c.group).cls == city::BuildingClass::none) {
+        return refuse(Reason::invalid_argument);
+    }
+    const city::BuildingRequest req{.tool = c.tool,
+                                    .variant = c.variant,
+                                    .group = c.group,
+                                    .storeys = c.storeys,
+                                    .remove = false,
+                                    .x = c.x,
+                                    .ys = c.ys,
+                                    .view_level = c.view_level};
+    // All or nothing: a refusal after the cells were cleared (validation, cash, materials, a full table) must leave
+    // the game as it was, so the click runs on a copy first.
+    {
+        const TargetCopy trial(t);
+        if (Result r = replace_once(req, trial.target()); !r.ok()) {
+            return r;
+        }
+    }
+    return replace_once(req, t);
 }
 
 Result run(const Demolish& c, const Target& t, bool free) {
@@ -911,8 +992,9 @@ template <class T>
 constexpr bool kNeedsCity =
     std::is_same_v<T, SharesBuy> || std::is_same_v<T, SharesSell> || std::is_same_v<T, SetViewLevel> ||
     std::is_same_v<T, BuildingPlace> || std::is_same_v<T, BuildingRemove> || std::is_same_v<T, Demolish> ||
-    std::is_same_v<T, LandBuy> || std::is_same_v<T, LandSell> || std::is_same_v<T, SubsidiaryMarketOpen> ||
-    std::is_same_v<T, GrowthOpen> || std::is_same_v<T, SubsidiaryBuy> || std::is_same_v<T, SubsidiarySell>;
+    std::is_same_v<T, BuildingReplace> || std::is_same_v<T, LandBuy> || std::is_same_v<T, LandSell> ||
+    std::is_same_v<T, SubsidiaryMarketOpen> || std::is_same_v<T, GrowthOpen> || std::is_same_v<T, SubsidiaryBuy> ||
+    std::is_same_v<T, SubsidiarySell>;
 template <class T>
 constexpr bool kNeedsControls = std::is_same_v<T, SetSpeed> || std::is_same_v<T, SetPause>;
 
@@ -1047,29 +1129,8 @@ Result validate(const Command& c, const Target& t, bool free) {
     if (t.state == nullptr || t.rules == nullptr) {
         return refuse(Reason::unavailable);
     }
-    GameState state = *t.state;
-    std::optional<tr::Network> net;
-    if (t.net != nullptr) {
-        net.emplace(*t.net);
-    }
-    std::optional<city::City> cty;
-    Rng rng;
-    if (t.city != nullptr) {
-        cty.emplace(*t.city);
-        cty->net = net ? &*net : t.city->net;
-        if (t.city->rng != nullptr) {
-            rng = *t.city->rng;
-            rng.set_trace(nullptr);
-            cty->rng = &rng;
-        }
-    }
-    Controls controls = t.controls != nullptr ? *t.controls : Controls{};
-    const Target copy{.state = &state,
-                      .rules = t.rules,
-                      .net = net ? &*net : nullptr,
-                      .city = cty ? &*cty : nullptr,
-                      .controls = t.controls != nullptr ? &controls : nullptr};
-    return execute(c, copy, free, false);
+    const TargetCopy copy(t);
+    return execute(c, copy.target(), free, false);
 }
 
 }  // namespace oa4::sim::cmd

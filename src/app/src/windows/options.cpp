@@ -32,10 +32,10 @@ constexpr std::int32_t kExtrasY = 209;
 constexpr std::int32_t kExtrasPitch = 37;
 constexpr std::int32_t kColumnW = 192;
 constexpr std::int32_t kExtrasBottom = 11;
-constexpr int kExtraSections = 6;
-// The last row holds the volumes (Settings::music_volume / effects_volume, 0..100, 0 = off; settings_changed() hands
-// them to the sound board and saves): a caption, then a - button, the value and a + button. Keys: - / + (music) and
-// , / . (effects); the mouse wheel over a volume's section turns it.
+constexpr int kExtraSections = 7;  // the last one (build over) changes rules
+// The row after the extras holds the volumes (Settings::music_volume / effects_volume, 0..100, 0 = off;
+// settings_changed() hands them to the sound board and saves): a caption, then a - button, the value and a + button.
+// Keys: - / + (music) and , / . (effects); the mouse wheel over a volume's section turns it.
 constexpr int kVolumeSections = 2;
 constexpr int kVolumeStep = 10;
 constexpr std::int32_t kStepButtonW = 56;
@@ -218,7 +218,7 @@ private:
         draw(ctx, false);
     }
 
-    static std::int32_t volume_y() { return kExtrasY + kExtrasPitch * ((kExtraSections + kVolumeSections) / 2 - 1); }
+    static std::int32_t volume_y() { return kExtrasY + kExtrasPitch * ((kExtraSections + 1) / 2); }
 
     // +-1 = music, +-2 = effects (sign = direction) for the - / + buttons and the keys; 0 = not a volume event.
     static int volume_delta(std::uint16_t code) {
@@ -268,8 +268,11 @@ private:
             case 4:
                 x.wheel = left ? WheelMode::zoom : WheelMode::scroll;
                 break;
-            default:
+            case 5:
                 x.drag_scrolling = left;
+                break;
+            default:
+                x.build_over = left;
                 break;
         }
     }
@@ -297,6 +300,7 @@ private:
             {Text::edge_scrolling, e.edge_scrolling, Text::on, Text::off},
             {Text::mouse_wheel, e.wheel == WheelMode::zoom, Text::wheel_zoom, Text::wheel_scroll},
             {Text::drag_scrolling, e.drag_scrolling, Text::on, Text::off},
+            {Text::build_over, e.build_over, Text::on, Text::off},
         }};
         records.push_back(rec('L', {8, kRuleY, kWidth - 9, kRuleY, 0, 0}));
         for (int k = 0; k < kExtraSections; ++k) {
@@ -330,8 +334,7 @@ private:
             records.push_back(rec('6', {mid_x + std::max(2, (mid_w - caption_width(shown)) / 2), y + 18}, shown));
             records.push_back(rec('B', {x + kColumnW - kStepButtonW, y + 15, kStepButtonW, kValueH}, "+"));
         }
-        const std::int32_t height =
-            kExtrasY + kExtrasPitch * ((kExtraSections + kVolumeSections) / 2 - 1) + 15 + 18 + kExtrasBottom;
+        const std::int32_t height = volume_y() + 15 + 18 + kExtrasBottom;
         layout_ = std::make_unique<formats::A4Fmt>(
             std::vector<formats::FmtWindow>{formats::FmtWindow{.id = kOptionsWindow,
                                                                .width = static_cast<std::uint32_t>(kWidth),

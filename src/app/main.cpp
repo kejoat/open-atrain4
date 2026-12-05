@@ -778,6 +778,9 @@ private:
         } else if (const auto* we = std::get_if<WindowEvent>(&event)) {
             if (we->kind == WindowEvent::Kind::focus_lost) {
                 focused_ = false;
+                // The key-up of a Shift released in another window never arrives.
+                shift_left_ = shift_right_ = false;
+                app_.set_shift_held(false);
             } else if (we->kind == WindowEvent::Kind::focus_gained) {
                 focused_ = true;
             }
@@ -794,10 +797,12 @@ private:
         constexpr oa4::platform::Keycode kF1 = 0x4000003A;
         if (key.scancode == oa4::viewer::kScancodeLeftShift) {
             shift_left_ = key.down;
+            app_.set_shift_held(shift_left_ || shift_right_);
             return;
         }
         if (key.scancode == oa4::viewer::kScancodeRightShift) {
             shift_right_ = key.down;
+            app_.set_shift_held(shift_left_ || shift_right_);
             if (!key.down) {
                 app_.release_scroll_keys();
             }

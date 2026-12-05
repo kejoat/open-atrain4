@@ -25,6 +25,12 @@ while placing, the tool may also replace buildings and land the player does not 
   technical limits such as slopes, stacks, tunnels or vehicles in the way). Which objects the original protects on
   purpose needs an RE pass before the design is fixed.
 - Rule change, so saves made with it are remake-only.
+- **Done 2026-12-05** (branch `feat-build-over`): RE in [`../spec/transport.md`](../spec/transport.md) 3.8.5g (the
+  original has no ownership test when placing; ownership = the subsidiary table, tested only by the remove mode, after
+  the booking; what the market never offers). Extra *Überbauen (Shift)* in Optionen, command `building_replace`:
+  replaces single-cell market-category buildings the player does not own; purchase at the market valuation (value +
+  commission), removal at the remove price, land with the replaced cells as own land; own and multi-cell buildings,
+  stations, track and water refused; all or nothing; `OPENA4.JSON` `"remake_extras": ["build_over"]` + remake-only.
 
 ## P2 Ghost preview and removal highlight
 

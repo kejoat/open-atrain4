@@ -8,6 +8,7 @@
 
 #include "detail.hpp"
 #include "oa4/core/log.hpp"
+#include "oa4/sim/arith.hpp"
 #include "oa4/sim/city/trading.hpp"
 #include "oa4/sim/economy.hpp"
 #include "oa4/sim/transport/commerce.hpp"
@@ -1128,6 +1129,185 @@ bool building_at(const City& city, int x, int y, int level, BuildingRequest& out
         return true;
     }
     return false;
+}
+
+bool replaceable_sprite(int sprite) noexcept {
+    return (sprite >= 0x93 && sprite <= 0xA1) || (sprite >= 0xE0 && sprite <= 0xE5) ||
+           (sprite >= 0xE8 && sprite <= 0xED) || (sprite >= 0xF0 && sprite <= 0xF5) ||
+           (sprite >= 0xF8 && sprite <= 0xFA);
+}
+
+namespace {
+
+constexpr Message kMsgNotBuildable{.a = 0x14, .b = 0x39};
+constexpr std::uint8_t kTowerMark = 0x08;  // MA bit 3: a tower the player built or bought
+
+bool tower_sprite(int s) noexcept {
+    return s >= 0x96 && s <= 0xA1;
+}
+
+std::uint8_t ma_of(const City& city, Cell c) {
+    return MapLayers::inside(c.x, c.y) ? city.net->map.ma[MapLayers::index(c.x, c.y)] : std::uint8_t{0};
+}
+
+// The player owns the building on c: a subsidiary of its category at exactly (x, y), or a marked tower.
+bool owned_by_player(const City& city, Cell c, int s) {
+    if (tower_sprite(s) && (ma_of(city, c) & kTowerMark) != 0) {
+        return true;
+    }
+    const int cat = building_category(s);
+    if (cat < 0) {
+        return false;
+    }
+    const Subsidiaries& subs = city.state.subs;
+    const unsigned first = subs.first(static_cast<unsigned>(cat));
+    for (unsigned i = first; i < first + subs.count[static_cast<std::size_t>(cat)]; ++i) {
+        if (subs.x[i] == static_cast<std::uint8_t>(c.x & 0xFF) && subs.y[i] == static_cast<std::uint8_t>(c.y & 0xFF)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// The price of the remove click on the building s at c (3.8.5c): the build price of its tool and variant; a tool-18
+// tower scaled to its built storeys (the original scales by the tool's storey setting, which a replaced tower lacks).
+std::int32_t removal_price(const City& city, Cell c, int level) {
+    BuildingRequest r;
+    if (!building_at(city, c.x, c.y, level, r)) {
+        OA4_LOG_WARN("city", "build over: no tool builds the sprite at ({}, {}) L{}; removal priced 0", c.x, c.y,
+                     level);
+        return 0;
+    }
+    std::int32_t word = price_word(city, city.net->tables.tool_price_index(r.tool, price_variant(r)));
+    if (r.tool == 18) {
+        r.storeys = (ma_of(city, c) & 7) + 1;
+        word = static_cast<std::int16_t>(tower_scale(city, r, word));
+    }
+    return 2 * word * 1000;
+}
+
+// The area cells the building of `kind` covers from c (the cells cell_free tests, plus the extra tower cells).
+std::vector<Cell> area_cells(const City& city, const BuildingKind& kind, Cell c) {
+    std::vector<Cell> cells;
+    if (kind.cls == BuildingClass::footprint || kind.cls == BuildingClass::pieces) {
+        const auto [r, n] = footprint_byte(city, kind.id - 0xA8);
+        walk_area(city, c, r, n, [&](Cell p, int /*i*/) { cells.push_back(p); });
+    } else {
+        cells.push_back(c);
+    }
+    if (kind.cls == BuildingClass::tower) {
+        for (const Cell t : tower_cells(city, kind.id, c)) {
+            cells.push_back(t);
+        }
+    }
+    return cells;
+}
+
+}  // namespace
+
+ReplaceResult building_replace(City& city, GameState& state, const BuildingRequest& req) {
+    OA4_LOG_SCOPE("building_replace", "tool={} variant={} group={} at=({}, {}) view={} cash={}", req.tool, req.variant,
+                  req.group, req.x, req.ys, req.view_level, state.cash);
+    ReplaceResult out;
+    const BuildingKind kind = building_kind(city, req.tool, req.variant, req.group);
+    const bool land_class = kind.cls == BuildingClass::footprint || kind.cls == BuildingClass::single ||
+                            kind.cls == BuildingClass::tower || kind.cls == BuildingClass::pieces;
+    int level = -1;
+    if (!req.remove && land_class) {
+        level = ground_pick_land(city, req.x, req.ys, req.view_level);
+        if (level < 0) {
+            // The vanilla pick refuses a building under the cursor; the extra takes its level if it can replace it.
+            const int l0 = ground_pick(city, req.x, req.ys, req.view_level);
+            if (l0 >= 0 && replaceable_sprite(sprite(city, {.x = req.x, .y = req.ys + 2 * l0}, l0))) {
+                level = l0;
+            }
+        }
+    }
+    if (level >= 3) {
+        const Cell at{.x = req.x, .y = req.ys + 2 * level};
+        for (const Cell p : area_cells(city, kind, at)) {
+            if (!MapLayers::inside(p.x, p.y) || std::ranges::any_of(out.replaced, [&](const ReplacedBuilding& b) {
+                    return b.x == p.x && b.y == p.y;
+                })) {
+                continue;
+            }
+            const std::uint8_t s = sprite(city, p, level);
+            if (!replaceable_sprite(s)) {
+                continue;  // the vanilla validation decides
+            }
+            const int code = owned_by_player(city, p, s)          ? kReplaceOwn
+                             : track(city, p, level) != kNoSprite ? kReplaceTrack
+                                                                  : 0;
+            if (code != 0) {
+                out.build.code = code;
+                out.build.message = kMsgNotBuildable;
+                out.build.id = kind.id;
+                out.build.cls = kind.cls;
+                out.build.level = level;
+                out.build.x = p.x;
+                out.build.y = p.y;
+                OA4_LOG_DEBUG("city", "build over: ({}, {}) L{} sprite {:#04x} refused with {}", p.x, p.y, level, s,
+                              code);
+                return out;
+            }
+            const int cat = building_category(s);
+            const OfferFigures f = cell_offer_figures(city, state, p.x, p.y, static_cast<unsigned>(cat));
+            ReplacedBuilding b{.x = p.x,
+                               .y = p.y,
+                               .sprite = s,
+                               .category = cat,
+                               .purchase = wrap32(static_cast<std::int64_t>(f.value + f.commission) * 100),
+                               .commission = wrap32(static_cast<std::int64_t>(f.commission) * 100),
+                               .removal = removal_price(city, p, level)};
+            out.purchase = wrap_add(out.purchase, b.purchase);
+            out.removal = wrap_add(out.removal, b.removal);
+            out.replaced.push_back(b);
+        }
+    }
+    if (out.replaced.empty()) {
+        out.build = building_tool(city, state, req, false, true);
+        out.total = out.build.build + out.build.land;
+        out.booked = out.build.booked;
+        return out;
+    }
+    // As after buying and removing them: the cells are own land, a tower loses its storeys.
+    for (const ReplacedBuilding& b : out.replaced) {
+        const Cell p{.x = b.x, .y = b.y};
+        if (tower_sprite(b.sprite)) {
+            set_ma(city, p, 0);
+        }
+        set_sprite(city.net->map, p.x, p.y, level, kOwnLand);
+    }
+    const BuildingResult check = building_tool(city, state, req, false, false);
+    if (!check.valid) {
+        out.build = check;
+        return out;
+    }
+    out.total = wrap32(static_cast<std::int64_t>(check.build) + check.land + out.purchase + out.removal);
+    if (!transport::can_afford(state, out.total)) {
+        out.build = check;
+        out.build.refused_cash = true;
+        return out;
+    }
+    // Booked like the original's own steps: the purchase (commission to fees, the rest as subsidiary expense, like
+    // 5388:167a), the removal (book_expense(2), 3.8.5d), then the building click.
+    for (const ReplacedBuilding& b : out.replaced) {
+        state.expense_fees = wrap_add(state.expense_fees, b.commission);
+        state.cash = wrap_sub(state.cash, b.commission);
+        economy::book_expense(state, Category::subsidiaries, wrap_sub(b.purchase, b.commission));
+    }
+    economy::book_expense(state, Category::subsidiaries, out.removal);
+    out.build = building_tool(city, state, req, false, true);
+    out.booked = wrap32(static_cast<std::int64_t>(out.purchase) + out.removal + out.build.booked);
+    if (out.build.ok()) {
+        city.state.build_over_used = true;
+    }
+    OA4_LOG_INFO("city",
+                 "build over: tool {} variant {} at ({}, {}) L{} replaced {} building(s): purchase {}, removal {}, "
+                 "build {}, land {}, code {}",
+                 req.tool, req.variant, out.build.x, out.build.y, level, out.replaced.size(), out.purchase, out.removal,
+                 out.build.build, out.build.land, out.build.code);
+    return out;
 }
 
 LandResult land_tool(City& city, GameState& state, const LandRequest& req, bool free, bool apply) {

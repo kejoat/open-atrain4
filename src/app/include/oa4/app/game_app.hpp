@@ -135,6 +135,8 @@ public:
     // The mouse wheel at canvas pixel `at`: scrolls the list of an open window, else zooms the map or scrolls it
     // (Optionen: MAUSRAD; zoom is off in the Classic canvas).
     void wheel(float dx, float dy, bool shift, render::Point at = {});
+    // A Shift key is held (the building tools' build-over extra reads it at the click and the price preview).
+    void set_shift_held(bool held) noexcept { shift_held_ = held; }
     void drag_begin(render::Point canvas);
     void drag_move(render::Point canvas);
     void drag_end();
@@ -309,6 +311,7 @@ private:
     Screen screen_ = Screen::title;
     bool started_ = false;
     bool quit_ = false;
+    bool shift_held_ = false;
     bool editor_requested_ = false;
     bool full_redraw_ = false;
     bool map_dirty_ = false;

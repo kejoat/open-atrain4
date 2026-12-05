@@ -53,7 +53,7 @@ struct Sidecar {
     std::uint32_t read_version = kSidecarVersion;  // the version the file had ("version" of the text)
     std::string release;                           // release of the remake that wrote it ("" = unknown)
     bool vanilla = true;                           // false: options or mods are active
-    bool remake_only = false;                      // a mod of the game is marked remake_only (shown in the load list)
+    bool remake_only = false;                      // a remake_only mod or a remake extra ("remake_extras"); load list
     Json options = Json::object();                 // active rule options by id (options_to_json)
     std::string rules_hash;        // effective rules hash of the game (sim/rule_set.hpp; "" = not recorded)
     std::vector<SidecarMod> mods;  // game-affecting mods in load order, then the kept records of missing mods

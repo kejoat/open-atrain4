@@ -455,7 +455,27 @@ void GameSession::sync_set() {
     if (mods_) {
         mods_->write(sc, sim_->state());
     }
-    sc.vanilla = r.vanilla() && sc.mods.empty();
+    // Rule-changing remake extras used in this game (transport.md 3.8.5g): "remake_extras" lists them and marks the
+    // game remake-only. A loaded game keeps the list (the sidecar's unknown keys are written back).
+    if (city_ && city_->state.build_over_used) {
+        save::Json extras = save::Json::array();
+        if (const save::Json* old = sc.unknown.find("remake_extras"); old != nullptr && old->is_array()) {
+            extras = *old;
+        }
+        const bool listed = std::ranges::any_of(extras.items(), [](const save::Json& j) {
+            return j.kind() == save::Json::Kind::string && j.as_string() == "build_over";
+        });
+        if (!listed) {
+            extras.push_back(save::Json::string("build_over"));
+        }
+        sc.unknown.set("remake_extras", std::move(extras));
+    }
+    const save::Json* extras = sc.unknown.find("remake_extras");
+    const bool extras_used = extras != nullptr && extras->is_array() && !extras->items().empty();
+    if (extras_used) {
+        sc.remake_only = true;
+    }
+    sc.vanilla = r.vanilla() && sc.mods.empty() && !extras_used;
 }
 
 save::IoReport GameSession::save(const fs::path& folder) {

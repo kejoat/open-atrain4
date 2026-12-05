@@ -4,7 +4,9 @@
 // cell); a click builds or - in remove mode - removes the building through the sim commands building_place /
 // building_remove, refusals show the original's message. Variant icons (ids 1002...), the office tool's five storey
 // rows and its MITTEL / HOCH / GROSS group buttons (ids 0x3F4...0x3F6) keep their state for the run like the
-// original's DGROUP words (DS:0x103C + 2k, 0x0FDC, 0x0FE2).
+// original's DGROUP words (DS:0x103C + 2k, 0x0FDC, 0x0FE2). With the Optionen extra "build over" on and Shift held,
+// a build click and the price preview use building_replace (transport.md 3.8.5g): the price is the total of the
+// building, the bought and removed buildings and the land.
 #include "building_tools.hpp"
 
 #include <algorithm>
@@ -320,10 +322,20 @@ private:
                                             .ys = cell.ys,
                                             .view_level = level};
         }
+        const std::int32_t floors = tool() == kTowerTool ? storeys(ctx, variant_of(tool())) : 0;
+        if (ctx.build_over_held()) {  // remake extra (transport.md 3.8.5g): may replace buildings of others
+            return sim::cmd::BuildingReplace{.tool = tool(),
+                                             .variant = variant(),
+                                             .group = group(),
+                                             .storeys = floors,
+                                             .x = cell.x,
+                                             .ys = cell.ys,
+                                             .view_level = level};
+        }
         return sim::cmd::BuildingPlace{.tool = tool(),
                                        .variant = variant(),
                                        .group = group(),
-                                       .storeys = tool() == kTowerTool ? storeys(ctx, variant_of(tool())) : 0,
+                                       .storeys = floors,
                                        .x = cell.x,
                                        .ys = cell.ys,
                                        .view_level = level};
