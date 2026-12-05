@@ -165,6 +165,7 @@ rule catalogue version 1, 1478 keys
 | `fix.economy.keep_tax_on_load` | fix | economy.md 8, 14.7 | loading a game clears the tax due only outside April..June, so a save from 1 June before 9:00 still pays |
 | `fix.economy.no_milestone_marker` | fix | economy.md 8, 11, 14.9 | unpaid tax or loan repayments leave the cash milestone level alone (no 0x10 / 0x11 marker) |
 | `fix.economy.vehicle_value_sell_mode` | fix | economy.md 6; transport.md 8.8 | the monthly vehicle valuation ignores the train dialog's sell mode (no x 6/10) |
+| `fix.economy.report_after_load` | fix | economy.md 7, 12 | a game loaded before the first new game of the program run still gets its 1 April annual report |
 | `fix.land.valuation_xy` | fix | city-and-market.md 2; economy.md 6 | the land valuation prices a counted cell from the cell itself, not from (row, column) swapped |
 | `fix.land.last_row` | fix | city-and-market.md 2; economy.md 6 | the land valuation covers map row 127 too |
 | `fix.transport.station_track_field` | fix | transport.md 4.6, 8.1 | the station stop test reads the 2-bit track field of each cell (shift 2 x (j mod 4), masked) |

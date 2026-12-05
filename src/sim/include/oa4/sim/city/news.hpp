@@ -9,6 +9,8 @@
 
 namespace oa4::sim::city {
 
+// The message-box portrait flags DS:0x2556..0x2559 as bits 0..3 (ui.md 3 step 4; set and cleared by news effects).
+[[nodiscard]] std::uint32_t news_portrait_flags(const City& city) noexcept;
 // True for the ids news_event ignores at once (6.2 step 1).
 [[nodiscard]] bool news_disabled(unsigned n) noexcept;
 // news_variant (4d31:06ac): one draw rr(0, 10) for ids with variants; 0 = nothing.
