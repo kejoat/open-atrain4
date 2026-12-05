@@ -47,6 +47,7 @@ export default defineConfig({
 			},
 			sidebar: [
 				group('Catalogue', 'Katalog', 'catalogue'),
+				group('Guides', 'Spielmechanik', 'guides'),
 				group('How the game works', 'So funktioniert das Spiel', 'how-it-works'),
 				group('Tips & tricks', 'Tipps & Tricks', 'tips'),
 				group('Modding', 'Modding', 'modding'),

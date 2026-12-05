@@ -1,0 +1,106 @@
+---
+title: "Stations & bus stops: rules and effects"
+description: "What a station costs to build, keep and own, how it is laid out and expanded, when a train stops, and how a station makes the town around it grow or decline."
+sidebar:
+  order: 21
+---
+
+import Status from '../../../components/Status.astro';
+
+A station does two jobs: it is where your vehicles earn money, and it is the seed of town growth around it. Both
+depend on one thing, the passengers that arrive there. Prices and pictures are in the
+[catalogue](/open-atrain4/catalogue/stations/).
+
+## How it works
+
+**Costs** (German CD, Deutsche Mark) <Status kind="code" />:
+
+| | Build | Remove | Upkeep per day | Book value |
+| --- | --- | --- | --- | --- |
+| small station | 1,200,000 + land | 240,000 | 30 | 1,200,000 |
+| large station | 2,400,000 + land | 480,000 | 50 | 2,400,000 |
+| … expanded once | +2,000,000 | | 80 | 4,800,000 |
+| … expanded twice | +2,000,000 | | 110 | 7,200,000 |
+| small bus stop | 5,000 + land | 1,000 | 10 | 25,750 |
+| large bus stop | 25,000 + land | 5,000 | 10 or 20 | 25,750 |
+
+The land part is tiny (a few hundred DM). One news event raises all construction prices by 10 %, so later prices can
+be higher. Reducing an expanded station costs 400,000 DM per step. <Status kind="code" />
+
+**Layout.** A fully expanded train station is 8 rows of 5 blocks, side by side <Status kind="code" />:
+
+| Row | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| content | building | track 1 | track 2 | platform | track 3 | track 4 | platform | track 5 |
+| exists from | new | new | 1st expansion | 1st | 1st | 2nd | 2nd | 2nd |
+
+The rows grow **away from the building**, across the track. For a new station you need 5 straight rail blocks in row 1
+and free, buildable ground for the building row. Track rows of an expansion may already hold straight rail parallel to
+the station; platform rows must be free of track. <Status kind="code" />
+
+**Where it may stand** <Status kind="code" /> <Status kind="manual" />:
+
+- small stations only at ground level; large stations also above or below the ground (an underground one needs a free
+  shaft up to the surface),
+- not on a curve, a switch, a slope or water; bus stops only beside a straight road, not on slopes or elevated roads,
+- at most **60 train stations and 40 bus stops** per map.
+
+**Expanding.** Click a station on the map. Only **large** stations show the *VERGR* (expand) and *VERKL* (reduce)
+buttons; each expansion adds two tracks and a platform, at most twice. <Status kind="code" />
+
+**When a train stops.** A train stops when all its cars stand straight along the station and its middle car is on one
+of the station's tracks. A bus stops when its front reaches the stop block. Whether it then waits is up to the
+[schedule](/open-atrain4/guides/schedules/). <Status kind="code" />
+
+**Station window.** Passengers and freight of the current month (counted from the 1st) and the sales rank among your
+stations. <Status kind="code" />
+
+## What it affects: town growth
+
+Every station and every bus stop is a **growth site**. The game visits one site after the other; each one gets a turn
+about every **25 hours**. <Status kind="code" />
+
+1. **Arriving passengers fill the site's growth budget:** 1 point per 5 passengers unloaded there (1 per unit of
+   freight loaded or unloaded).
+2. At each visit the budget loses 1 point and is capped at **500**.
+3. Budget **100 or more**: the town changes one block near the station, one step up the ladder (field, empty lot,
+   small houses, bigger building, then office tower or business building), and the budget pays 50 points.
+4. Budget **1 to 99**: nothing happens.
+5. Budget **0**: the area **declines**: houses fall back to empty lots, lots to fields, towers the town built are torn
+   down. (The names of these building stages are our reading of the sprites.) <Status kind="hypothesis" />
+
+The more budget a site has, the bigger the buildings it picks; roads and road junctions nearby raise the land class
+and push it further. Each step needs at least one unit of building material within 16 blocks. Changes happen within
+about 15 blocks of the station, close ones first. <Status kind="code" /> Underground stations also build something
+below ground, probably shopping passages. <Status kind="hypothesis" />
+
+Passenger demand at a station comes from the 8 × 8-block city block where the train's front stands; that block's
+figures sum up the buildings in and slightly around it. <Status kind="code" />
+
+## Tips
+
+- **Feed a new station before its first visit.** A new station starts with budget 0, so if no passengers arrive within
+  about a day, its first visit makes the area decline. <Status kind="code" />
+- **2,500 arriving passengers a day are enough.** The budget is capped at 500 per visit; more passengers still pay
+  fares but do not grow the town faster.
+- **Bus stops are cheap growth sites.** A small stop costs 5,000 DM, a station 1,200,000 DM, and each counts as one
+  site. Forty busy stops can grow a whole district.
+- **Plan the expansion rows.** Keep the six rows beyond the track free of buildings and crossing track, or lay
+  parallel straight rails there right away.
+- **Expanding is good for the balance sheet, bad for tax.** 2,000,000 DM adds 2,400,000 DM of book value (a higher
+  loan limit) but also 120,000 DM a year of wealth tax (5 %). A fully expanded large station costs 360,000 DM a year
+  in wealth tax and 40,150 DM in upkeep. <Status kind="code" />
+- **Have the full price in cash.** The game lets you build a station with only a quarter of its price in cash, then
+  takes the whole price. If your cash drops to zero or below, you are bankrupt at the next full hour. <Status kind="code" />
+- **Removing keeps the land and the rails:** the track rows turn back into plain rail. <Status kind="code" /> <Status kind="manual" />
+
+## Quirks
+
+- **Small stations cannot be expanded,** although the manual says a city station can grow; only large stations get
+  the buttons. <Status kind="code" />
+- **Every bus stop is worth 25,750 DM** on the balance sheet, also the small one that cost 5,000 DM. <Status kind="code" />
+- A bus stop's upkeep (10 or 20 DM) depends on the size of the *train station* with the same list number. <Status kind="code" />
+- The land part of the expansion price is measured with the shape of the construction tool you opened last. <Status kind="code" />
+- If building fails after the click (rare), the money is gone and an empty station record may remain. <Status kind="code" />
+- The revenue figure behind the rank counts train fares four times and freight not at all, so a freight-only station
+  always ranks last. <Status kind="code" />

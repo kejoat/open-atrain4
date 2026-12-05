@@ -1,0 +1,86 @@
+---
+title: "Schedules (Fahrplan)"
+description: "How stops, departure times, pass-through, reversing, the month plan and route choices at switches really work, when a stop loads nobody, and the blockage that costs 5 million DM."
+sidebar:
+  order: 23
+---
+
+import Status from '../../../components/Status.astro';
+
+The *Fahrplan* window (ZÜGE & BUSSE → Fahrplan) lists the stations a vehicle reaches and what it does at each. It
+looks like a timetable, but underneath it is a handful of simple settings.
+
+## How it works
+
+**Defaults.** Every vehicle stops **one hour** at every station it reaches, and at every switch it takes the most
+direct line. <Status kind="code" /> <Status kind="manual" />
+
+**Where the settings live.** Each station keeps one entry per vehicle: pass, stop one hour, or stop until a departure
+hour, plus a "reverse here" flag. The stop list in the window is not stored anywhere: the game works it out by letting
+the vehicle drive its route in a dry run. <Status kind="code" />
+
+**The buttons** <Status kind="code" />:
+
+| Button | Effect at the selected station |
+| --- | --- |
+| DURCH | pass: run through without stopping (no unloading, no boarding) |
+| 1 STUNDE | stop for one hour (the default) |
+| SETZEN | stop until a departure hour you choose (full hours, 0 to 23) |
+| ALLE SET | the same departure hour for this and all following stations |
+| UMKEHR (↩) | reverse at this station |
+| NACH (→), AB (★) | per the manual: "go" (use the time boxes) and "start" (mark the first station) <Status kind="manual" /> |
+| BSTG + / − | choose the platform (only at expanded stations) |
+| VERLÄNGERN, LÖSCHEN | insert or delete a stop (up to 27 stops) |
+| SPEZIAL | month plan: pick the months in which the vehicle runs |
+
+**Route choices.** For every switch the game stores per train one choice (straight or branch), and for every road
+junction per bus one choice for each pair of directions (straight or one of the two turns). When you edit a schedule, a route
+finder rewrites these choices so the vehicle reaches the stations you picked; stations it passes on the way become
+DURCH. <Status kind="code" />
+
+**What a stop looks like** (one turn = 10 game minutes) <Status kind="code" />:
+
+1. **Arrival:** everybody gets off and the vehicle is paid for the hop since its last stop.
+2. **Boarding** happens when **3 turns (30 minutes)** of the stop remain. A stop shorter than 4 turns (40 minutes)
+   boards nobody.
+3. **Departure** when the stop time is over.
+
+**Departure hours.** With a departure hour set, the vehicle waits until that hour. If it arrives *after* that hour, it
+waits until the same hour **the next day**. <Status kind="code" /> <Status kind="manual" />
+
+**Reversing.** Besides UMKEHR, trains reverse by themselves at a dead end, and at a station whose track ends right
+behind it. So a simple line between two dead ends needs no loop. <Status kind="code" />
+
+**Month plan (SPEZIAL).** In months that are not selected the vehicle is frozen: it does not move at all and stays
+where it is. <Status kind="code" />
+
+## What it affects
+
+- **Income:** every stop is one payout; the stop length decides how many stops a vehicle makes per day.
+- **Passengers:** the longer a station had no boarding, the more people wait there (up to 12 hours' worth), see
+  [Passengers & freight](/open-atrain4/guides/passengers-and-freight/).
+- **Blockages:** a vehicle that runs into another one waits. **If a vehicle is blocked during the 8 o'clock hour, a
+  news message costs you 5,000,000 DM**, at most once a week (the count resets on Monday). <Status kind="code" />
+
+## Tips
+
+- **Keep the one-hour stop** unless you need trains to meet. It always boards and never makes a train wait a day.
+- **Set departure hours with slack.** A train that arrives 10 minutes late waits 23 hours 50 minutes; one that arrives
+  20 minutes early boards nobody.
+- **Stop everywhere on short lines.** Every stop pays out and boards new people; hops below roughly 7 blocks all pay the
+  base fare, so passing a short stop earns nothing extra.
+- **More trains, more passengers.** A station hands at least 2 hours' worth of demand to every boarding train, even to
+  two trains in the same hour, so frequent service at a busy station moves more people in total. <Status kind="code" />
+- **Never let trains queue at 8:00.** A train waiting behind another one that stops for an hour is "blocked". Give busy
+  stations more platforms, use double track, or space the trains so no one waits in the 8 o'clock hour.
+- **A frozen vehicle still blocks the track.** Park month-plan trains on a siding.
+
+## Quirks
+
+- **Renaming a station resets its boarding clock.** The next train then gets the full 12 hours of waiting passengers,
+  as if it were the first train of the day. <Status kind="code" />
+- **Boarding during the midnight hour does not count** as a boarding, so the next train still gets the full 12 hours.
+  How many people wait at night we have not measured. <Status kind="code" />
+- The Super Project trains read their stop settings from the wrong place (outside their station entry), so their
+  behaviour at stations is hard to predict. <Status kind="code" />
+- A train can block itself, for example on a tight loop where its head meets its own last car. <Status kind="code" />

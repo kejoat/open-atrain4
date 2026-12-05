@@ -1,0 +1,103 @@
+---
+title: "Züge & Busse: so funktionieren Fahrzeuge"
+description: "Kaufen, aufstellen und fahren lassen: was ein Wagen wirklich fasst, was ein Fahrzeug am Tag kostet, was es je Halt einbringt, und die Eigenheiten, die die Rechnung ändern."
+sidebar:
+  order: 20
+---
+
+import Status from '../../../../components/Status.astro';
+
+Ein Fahrzeug verdient nur, wenn es an einem Bahnhof hält: alle steigen aus, die Strecke seit dem letzten Halt wird
+bezahlt, und neue Fahrgäste steigen ein. Alles andere (fahren, warten, wenden) kostet fast nichts. Diese Seite erklärt
+die Regeln dahinter. Die Zahlen jedes Modells stehen im Katalog der [Züge](/open-atrain4/de/catalogue/trains/) und
+[Busse](/open-atrain4/de/catalogue/buses/).
+
+## So funktioniert es
+
+**Fuhrpark.** 30 Plätze für Züge (Personenzüge, Einschienenbahnen und Güterzüge teilen sie sich) und 20 für Busse.
+Zwei weitere Plätze gehören den Zügen der [Super-Projekte](/open-atrain4/de/guides/super-projects/). <Status kind="code" />
+
+**Kauf.** Du wählst Modell, freien Platz und 2 bis 5 Wagen. Der Preis wächst mit den Wagen <Status kind="code" />:
+
+| Wagen | Personenzug, Einschienenbahn | Güterzug |
+| --- | --- | --- |
+| 2 | angezeigter Preis für 2 Wagen | angezeigter Preis für 2 Wagen |
+| 3 | × 4/3 | × 7/6 |
+| 4 | × 5/3 | × 8/6 |
+| 5 | × 2 | × 1,5 |
+
+Busse haben keine Wagen. Ein gekauftes Fahrzeug wartet im Depot, bis du es aufstellst.
+
+**Aufstellen.** Wähle das Fahrzeug im Werkzeug *Anordnung* und klicke auf einen Block mit einfachem Gleis oder
+Bahnhofsgleis, nicht auf eine Steigung, eine Weiche oder eine Straßenkreuzung. Das Spiel stellt den Zug auf die Blöcke
+*vor* deinem Klick, dreht ihn zum geklickten Block und lässt ihn sofort losfahren. Die Gebühr ist klein (eine
+KIHA-40 mit 5 Wagen: etwa 410 DM); ein Fahrzeug vom Netz zu nehmen kostet das Doppelte. <Status kind="code" />
+
+**Tempo.** Jedes Fahrzeug ist alle 10 Spielminuten einmal an der Reihe. Schnelle Modelle fahren jedes Mal einen Block
+(6 Blöcke pro Stunde), mittlere jedes zweite Mal (3), langsame jedes dritte Mal (2). Das Tempo ändert den Fahrpreis
+nie. <Status kind="code" />
+
+**Fassungsvermögen.** Ein Zug nimmt bis zu **2 × Plätze × Wagen** Fahrgäste mit, aber nie mehr als **2.500** auf
+einmal. Ein Bus nimmt bis zu 2 × Plätze mit. <Status kind="code" />
+
+**Einnahme je Halt.** Bei jedem Halt steigen alle aus, und das Fahrzeug wird bezahlt <Status kind="code" />:
+
+| Fahrzeug | Einnahme je Halt |
+| --- | --- |
+| Zug, Einschienenbahn | Grundtarif × Entfernungsfaktor × Fahrgäste ÷ 100 DM |
+| Bus | Grundtarif × Entfernungsfaktor × Fahrgäste ÷ 25 DM |
+
+Der *Grundtarif* steht im Kauffenster. Der Entfernungsfaktor ist 1 für kurze Strecken und bis zu 12 für sehr lange,
+siehe [Fahrgäste & Fracht](/open-atrain4/de/guides/passengers-and-freight/). Beispiel: eine volle KIHA-40 mit 5 Wagen
+(2.000 Fahrgäste, Tarif 300) bringt auf kurzer Strecke 300 × 1 × 2.000 ÷ 100 = 6.000 DM.
+
+**Laufende Kosten** <Status kind="code" />:
+
+| Kosten | Züge, Einschienenbahnen, Güterzüge | Busse |
+| --- | --- | --- |
+| Fahren | 10 DM je Wagen für je 10 gefahrene Blöcke | 40 DM für je 10 gefahrene Blöcke |
+| Einsteigen | etwa 5 DM je 100 Fahrgäste (120 DM für 2.500) | ebenso |
+| Stehen, Warten, Wenden | nichts | nichts |
+
+**Alterung, Verschleiß oder Pannen** haben wir in den Fahrzeugdaten nicht gefunden: ein Zug wird nie schlechter oder
+teurer im Betrieb. <Status kind="code" />
+
+**Verkauf.** Das Fahrzeug muss erst vom Netz; du bekommst 60 % des aktuellen Kaufpreises zurück. <Status kind="code" />
+
+## Was es beeinflusst
+
+- **Kasse und Gewinn:** Fahrpreise sind Einnahmen, Käufe und laufende Kosten Ausgaben des Geschäftsjahres. <Status kind="code" />
+- **Bilanz:** Fahrzeuge zählen zum Vermögen (sie heben den Kreditrahmen der Bank), die Vermögenssteuer von 5 %
+  übergeht sie aber. <Status kind="code" />
+- **Die Stadt:** jeder Fahrgast, den ein Fahrzeug an einen Bahnhof bringt, füllt dessen Wachstumsbudget, siehe
+  [Bahnhöfe](/open-atrain4/de/guides/stations/). <Status kind="code" />
+
+## Tipps
+
+- **Fünf Wagen sind die billigsten Plätze.** Fünf Wagen kosten das Doppelte von zwei, bieten aber 2,5-mal so viel Platz.
+  Weniger Wagen lohnen nur, wo ein Bahnhof einen Zug nie füllt.
+- **Plätze über 2.500 Fahrgäste sind verschenkt.** 2 × Plätze × Wagen erreicht die Grenze mit 250 Plätzen und 5 Wagen
+  (AR-4). Größere oder mehr Wagen bringen nichts mehr.
+- **Busse bringen am meisten pro investierter Mark.** Der Grundtarif eines Busses zählt viermal so viel wie der eines
+  Zuges: ein voller W-D #3 (200 Fahrgäste, Tarif 130) bringt je kurzem Halt 1.040 DM bei 235.000 DM Kaufpreis, eine
+  volle KIHA-82 mit 5 Wagen 8.820 DM bei 3.330.000 DM. Das sind 0,44 % des Preises je Halt gegen 0,26 %. Busse sehen
+  aber nur die halbe Nachfrage, und du kannst nur 20 besitzen. <Status kind="code" />
+- **Kaufe Fahrzeuge in einem Gewinnjahr.** Ein Kauf wird als Ausgabe gebucht, senkt also den Jahresgewinn und damit die
+  Einkommensteuer (die Hälfte des Gewinns), während das Fahrzeug seinen Wert in der Bilanz behält. <Status kind="code" />
+- **Laufende Kosten spielen kaum eine Rolle.** Ein schneller Zug mit 5 Wagen kostet etwa 720 DM pro Tag Fahrt. Wähle
+  nach Tarif, Plätzen und Preis, dann nach Tempo.
+- **Güterzüge sind für Material da, nicht fürs Geld:** siehe [Fahrgäste & Fracht](/open-atrain4/de/guides/passengers-and-freight/).
+
+## Eigenheiten
+
+- Das Handbuch nennt 1 bis 5 Wagen; das Kauffenster bietet nur 2 bis 5. <Status kind="code" />
+- Laut Handbuch kann die ED-76 auch Fahrgäste befördern. Im Code fahren alle zehn Güterzugmodelle nur Material.
+  <Status kind="code" /> <Status kind="manual" />
+- Laut Handbuch sind Einschienenbahnen teuer im Unterhalt; im Code zahlen sie dieselben 10 DM je Wagen und 10 Blöcke
+  wie jeder Zug. <Status kind="code" />
+- **Ein Bus lässt sich nicht verkaufen, solange deine Kasse unter seinem Verkaufswert liegt.** <Status kind="code" />
+- **Die Gebühr fürs Entfernen richtet sich nach dem in der Liste gewählten Fahrzeug,** nicht nach dem angeklickten.
+  Wähle einen kurzen, billigen Zug aus, bevor du einen teuren vom Netz nimmst. <Status kind="code" />
+- Die Einsteigekosten von Bussen landen im Bericht bei den Zugausgaben. <Status kind="code" />
+- Laut Handbuch darf ein Zug nicht auf einen Bahnsteig gestellt werden; der Code erlaubt das Aufstellen auf Bahnhofsgleis.
+  <Status kind="code" />

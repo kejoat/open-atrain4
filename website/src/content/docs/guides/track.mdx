@@ -1,0 +1,109 @@
+---
+title: "Track, roads, tunnels & bridges"
+description: "What every block of rail, road, slope, bridge, tunnel and monorail costs on each level, how switches, junctions and level crossings form, and the construction quirks worth knowing."
+sidebar:
+  order: 22
+---
+
+import Status from '../../../components/Status.astro';
+
+You lay track by clicking a start block, moving the mouse in a straight line and clicking again. The game then walks
+the line block by block. All prices on this page come from the price rule in the code, which we checked against the
+original routine on tens of thousands of random cases. <Status kind="code" /> Pictures and tool names are in the
+[catalogue](/open-atrain4/catalogue/track-and-roads/).
+
+## How it works
+
+**Price of a drag.** A drag from the start block to the end block costs one **step** per block after the first, plus
+the land under it (only a few DM per block). The level multiplies both <Status kind="code" />:
+
+| Piece | Per step at ground level | Level factor |
+| --- | --- | --- |
+| rail or road | 2,500 DM | see below |
+| bridge (rail or road) | 125,000 DM | see below; bridges start one level above ground |
+| tunnel (rail or road) | 3,375,000 DM | see below |
+| monorail (S-Bahn) | 1,250,000 DM **per drag**, whatever its length | land only |
+| slope (one piece = 4 blocks, one level) | 100,000 DM | its own table below |
+
+| Level | Factor for track, bridges, tunnels | Slope piece starting here |
+| --- | --- | --- |
+| 3rd below ground | × 9 | 900,000 DM |
+| 2nd below ground | × 6 | 600,000 DM |
+| 1st below ground | × 3 | 300,000 DM |
+| ground | × 1 | 100,000 DM |
+| 1st above ground | × 1 | 100,000 DM |
+| 2nd above ground | × 2 | 200,000 DM |
+| *n*-th above ground | × *n* | *n* × 100,000 DM |
+
+**Removing** costs one fifth of the building price and refunds nothing. The land stays yours. <Status kind="code" /> <Status kind="manual" />
+
+**Booking.** Blocks the drag cannot change (for example because a vehicle stands there) are left out and not paid
+for. <Status kind="code" />
+
+**Directions.** Rail runs in 8 directions; roads only along the 4 grid axes (no diagonal roads). Curves are built
+from short straight pieces. <Status kind="code" /> <Status kind="manual" />
+
+**Switches, junctions and crossings** form by themselves when a drag meets existing track <Status kind="code" />:
+
+| You drag … | over … | Result |
+| --- | --- | --- |
+| rail | rail, at 45° | a switch (a straight plus one curve branch) |
+| road | road | a junction (T or cross) |
+| rail | road, at a right angle | a level crossing (only from the ground) |
+| anything else | anything else | nothing: no other crossings exist |
+
+Each switch takes one entry of the map's **switch table (100 entries)**, each road junction one of the **junction
+table (150 entries)**. When a table is full, the game refuses to build more. Removing one branch of a switch leaves
+the other branch. <Status kind="code" />
+
+**Level crossings.** Trains close a crossing when they are up to 4 blocks away and open it again behind their last
+car. Buses never enter a closed crossing and wait. Monorails do not use crossings. <Status kind="code" />
+
+**Bridges** exist only where the ground lies lower than normal (water, valleys), at least one level above the ground.
+Bridge blocks over ordinary ground are skipped without a message. Pillars stand under two of every three bridge
+blocks. Ordinary rail or road cannot cross such low ground. <Status kind="code" />
+
+**Tunnels.** Click a block on a hillside and pick a direction: the game extends the tunnel on both sides to where the
+hill ends (up to 32 blocks each way). Tunnel pieces can only be removed with the tunnel tool. <Status kind="code" />
+
+**Monorail** track starts at the fifth track of a twice-expanded large elevated station, stays on that level, has no
+switches and must end at another such station. <Status kind="manual" /> <Status kind="code" />
+
+## What it affects
+
+- **Profit:** track construction is booked as a train expense (roads as a bus expense); it is not an asset.
+  <Status kind="code" />
+- **Land value:** blocks with your ground-level track count as your land in the monthly land valuation (and so in the wealth tax).
+  <Status kind="code" />
+- **Town growth:** roads and especially road junctions raise the land class of the blocks around them, which lets the
+  town build bigger buildings there. Town growth only builds on flat blocks without track. <Status kind="code" />
+- **Milestones:** messages at 200, 500, 1,000 and 2,000 blocks of rail. <Status kind="code" />
+
+## Tips
+
+- **The first level above ground is free extra.** Elevated track one level up costs the same as track on the ground
+  and keeps the ground free for roads and buildings.
+- **Tunnels are the most expensive thing you can lay:** one tunnel block costs as much as 1,350 ordinary blocks on the
+  same level. Use them only to cut through hills, and compare the shown price with a slope route.
+- **Draw monorail in long drags:** one drag costs 1,250,000 DM, 2 blocks or 100.
+- **Mind the switch limit.** The switch table has 100 entries per map, the road junction table 150. Unneeded
+  branches eat into them.
+- **Construction lowers your income tax.** Since track is an expense, half of it comes back through a lower income tax
+  in a profitable year. <Status kind="code" />
+- **Keep the full price in cash for slopes.** As with stations, the game only checks a quarter of a slope's price
+  before building, then books the whole price; cash at zero or below means bankruptcy at the next full hour.
+  <Status kind="code" />
+
+## Quirks
+
+- **A slope is paid even if nothing gets built:** the full price is booked once the click passes its checks.
+  <Status kind="code" />
+- **A huge tunnel can pay you.** The booking multiplies the price by the number of built blocks in 32 bits; once
+  price (in tens of DM) × blocks passes about 2.1 billion, the result turns negative and the game adds money instead
+  of taking it. You need the whole (enormous) price in cash first. <Status kind="code" />
+- **A drag starting on the ground makes level crossings on elevated blocks further along** (the "on the ground" test
+  uses the first block only). <Status kind="code" />
+- Dragging over a block that already has a switch entry leaves it unchanged; a bridge drag over existing bridge blocks
+  turns them into ordinary rail. <Status kind="code" />
+- The manual says bridges are possible only "at level 0 over water"; in the code that means any ground lower than the
+  normal ground level, from the first level above it. <Status kind="code" /> <Status kind="manual" />

@@ -1,0 +1,102 @@
+---
+title: "Trains & buses: how vehicles work"
+description: "Buying, placing and running trains and buses: what a car really holds, what a vehicle costs per day, what it earns per stop, and the quirks that change the maths."
+sidebar:
+  order: 20
+---
+
+import Status from '../../../components/Status.astro';
+
+A vehicle earns money only when it stops at a station: it unloads everyone, gets paid for the hop since the last
+stop, and boards new passengers. Everything else (driving, waiting, reversing) is almost free. This page explains the
+rules behind that. The numbers of every model are in the [train](/open-atrain4/catalogue/trains/) and
+[bus](/open-atrain4/catalogue/buses/) catalogue.
+
+## How it works
+
+**Fleet limits.** 30 train slots (passenger trains, monorails and freight trains share them) and 20 bus slots. Two
+more slots are reserved for the [Super Project](/open-atrain4/guides/super-projects/) trains. <Status kind="code" />
+
+**Buying.** You pick a model, a free slot and 2 to 5 cars. The price grows with the cars <Status kind="code" />:
+
+| Cars | Passenger train or monorail | Freight train |
+| --- | --- | --- |
+| 2 | price shown for 2 cars | price shown for 2 cars |
+| 3 | × 4/3 | × 7/6 |
+| 4 | × 5/3 | × 8/6 |
+| 5 | × 2 | × 1.5 |
+
+Buses have no cars. A bought vehicle waits in the depot until you place it.
+
+**Placing.** Pick the vehicle with the placement tool (*Anordnung*) and click a block of plain track or station track,
+not a slope, a switch or a road junction. The game lays the train out on the blocks *ahead* of your click, turns it to
+face the clicked block and lets it move at once. The fee is small (a 5-car KIHA-40: about 410 DM); taking a vehicle
+off the map costs double. <Status kind="code" />
+
+**Speed.** Every vehicle gets one turn per 10 game minutes. Fast models move one block every turn (6 blocks per hour),
+medium ones every second turn (3), slow ones every third turn (2). Speed never changes the fare. <Status kind="code" />
+
+**Capacity.** A train carries up to **2 × seats × cars** passengers, and never more than **2,500** at once. A bus
+carries up to 2 × seats. <Status kind="code" />
+
+**Income per stop.** At every stop the whole load leaves and the vehicle is paid <Status kind="code" />:
+
+| Vehicle | Income per stop |
+| --- | --- |
+| train, monorail | Grundtarif × distance factor × passengers ÷ 100 DM |
+| bus | Grundtarif × distance factor × passengers ÷ 25 DM |
+
+*Grundtarif* is the base fare the purchase window shows. The distance factor is 1 for short hops and up to 12 for very
+long ones, see [Passengers & freight](/open-atrain4/guides/passengers-and-freight/). Example: a full 5-car KIHA-40
+(2,000 passengers, fare 300) on a short hop earns 300 × 1 × 2,000 ÷ 100 = 6,000 DM.
+
+**Costs while running** <Status kind="code" />:
+
+| Cost | Trains, monorails, freight | Buses |
+| --- | --- | --- |
+| driving | 10 DM per car for every 10 blocks moved | 40 DM for every 10 blocks moved |
+| boarding | about 5 DM per 100 passengers (120 DM for 2,500) | the same |
+| standing, waiting, reversing | nothing | nothing |
+
+We found **no ageing, wear or breakdowns** in the vehicle data: a train never gets worse or dearer to run.
+<Status kind="code" />
+
+**Selling.** A vehicle must be off the map first; you get back 60 % of the current purchase price. <Status kind="code" />
+
+## What it affects
+
+- **Cash and profit:** fares are income, purchases and running costs are expenses of the fiscal year. <Status kind="code" />
+- **Balance sheet:** your vehicles count as assets (they raise the bank's loan limit), but the 5 % wealth tax ignores
+  them. <Status kind="code" />
+- **The city:** every passenger a vehicle brings to a station feeds that station's growth budget, see
+  [Stations](/open-atrain4/guides/stations/). <Status kind="code" />
+
+## Tips
+
+- **Five cars are the cheapest seats.** Five cars cost twice the 2-car price for 2.5 times the room. Buy fewer cars
+  only where a station never fills a train.
+- **Seats beyond 2,500 passengers are wasted.** 2 × seats × cars reaches the cap with 250 seats and 5 cars (AR-4). A
+  train with bigger cars or more cars cannot carry more.
+- **Buses earn the most per Mark spent.** A bus's Grundtarif counts four times as much as a train's: a full W-D #3
+  (200 passengers, fare 130) earns 1,040 DM per short stop for a 235,000 DM bus; a full 5-car KIHA-82 earns 8,820 DM
+  for 3,330,000 DM. That is 0.44 % of the price per stop against 0.26 %. Buses see only half the demand, though, and you
+  can own only 20. <Status kind="code" />
+- **Buy vehicles in a profitable year.** A purchase is booked as an expense, so it lowers the year's profit and with it
+  the income tax (half the profit), while the vehicle keeps its value on the balance sheet. <Status kind="code" />
+- **Running costs hardly matter.** A fast 5-car train costs about 720 DM per day of driving. Choose models by fare,
+  seats and price, then speed.
+- **Freight trains are for material, not money:** see [Passengers & freight](/open-atrain4/guides/passengers-and-freight/).
+
+## Quirks
+
+- The manual says 1 to 5 cars; the purchase window offers only 2 to 5. <Status kind="code" />
+- The manual says the ED-76 can also carry passengers. In the code all ten freight models carry only material.
+  <Status kind="code" /> <Status kind="manual" />
+- The manual says monorails are expensive to maintain; in the code they pay the same 10 DM per car and 10 blocks as any
+  train. <Status kind="code" />
+- **A bus cannot be sold while your cash is below its sale value.** <Status kind="code" />
+- **The removal fee is that of the vehicle selected in the list,** not of the one you click. Select a short, cheap
+  train before you take an expensive one off the map. <Status kind="code" />
+- Bus boarding costs are booked as train expenses in the report. <Status kind="code" />
+- The manual says a train cannot be placed on a station platform; the code allows placing it on station track.
+  <Status kind="code" />
