@@ -1,7 +1,8 @@
 # Larger and true-colour replacement art (D6 (b))
 
-Status 2026-12-05: **design decided, engine support built** (package D6, post-1.0; owner decision 2026-12-05 that D6
-work may start). Binding: D6 in [`mod-api.md`](mod-api.md) section 10 (keep pixel-perfect presentation: whole-number
+Status 2026-12-05: **engine support built**; the choices below (true colour via anchor + residual, section 4; no new
+manifest keys and the layer rule, section 3) are **decided by Claude, pending owner review** (package D6, post-1.0;
+owner decision 2026-12-05 that D6 work may start). Binding: D6 in [`mod-api.md`](mod-api.md) section 10 (keep pixel-perfect presentation: whole-number
 scaling, exact output in the Classic mode), ADR 0007 (scaling), ADR 0009 (vanilla bit-exact). Player documentation:
 [`../modding/hd-art.md`](../modding/hd-art.md).
 
