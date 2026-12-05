@@ -6,11 +6,8 @@ set(OPENA4_SANITIZE "" CACHE STRING "Sanitizers to enable: empty, 'address', 'ad
 # CI only (env OPENA4_EMBED_DEBUG_INFO=1): embed debug info in the objects (/Z7) instead of a shared PDB (/Zi), which
 # lets sccache cache MSVC compiles. Local builds keep /Zi.
 if(MSVC AND "$ENV{OPENA4_EMBED_DEBUG_INFO}")
-    foreach(lang C CXX)
-        foreach(cfg DEBUG RELWITHDEBINFO)
-            string(REGEX REPLACE "[/-]Z[iI]" "/Z7" CMAKE_${lang}_FLAGS_${cfg} "${CMAKE_${lang}_FLAGS_${cfg}}")
-        endforeach()
-    endforeach()
+    # Read when a target is created (CMP0141), so this must come before add_subdirectory().
+    set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "$<$<CONFIG:Debug,RelWithDebInfo>:Embedded>")
 endif()
 
 # Applied to every OpenA4 target via openA4_configure_target().
