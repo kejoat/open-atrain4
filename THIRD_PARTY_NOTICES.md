@@ -46,7 +46,8 @@ IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## zlib
 
-Deflate decompression, used by libzip. <https://zlib.net/>, zlib licence.
+Deflate decompression, used by libzip and by the PNG reader for mod art (src/content). <https://zlib.net/>, zlib
+licence.
 
 ```
 (C) 1995-2026 Jean-loup Gailly and Mark Adler

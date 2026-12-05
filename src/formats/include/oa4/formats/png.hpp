@@ -17,6 +17,8 @@ namespace oa4::formats {
 
 // Colour type 3 (palette) with PLTE; throws FormatError if pixels.size() != width * height or the size is 0.
 [[nodiscard]] std::vector<std::uint8_t> encode_png_indexed(const IndexedImage& image, const Palette& palette);
+// Colour type 0 (greyscale) with bit depth 1: pixel != 0 -> 1 (white). For font sheets of mods (M8.5).
+[[nodiscard]] std::vector<std::uint8_t> encode_png_gray1(const IndexedImage& image);
 // Colour type 6 (RGBA, 8 bit); `rgba` holds width * height * 4 bytes.
 [[nodiscard]] std::vector<std::uint8_t> encode_png_rgba(std::uint32_t width, std::uint32_t height,
                                                         std::span<const std::uint8_t> rgba);

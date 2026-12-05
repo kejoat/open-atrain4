@@ -3,12 +3,15 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <exception>
 #include <format>
 #include <fstream>
 #include <map>
+#include <memory>
 
 #include "oa4/core/log.hpp"
 #include "oa4/save/new_game.hpp"
+#include "oa4/world/map_data.hpp"
 
 namespace oa4::app {
 
@@ -67,6 +70,58 @@ bool exists_in(const fs::path& dir, const std::string& name) {
 }
 
 }  // namespace
+
+std::size_t add_mod_maps(GameData& game, const mods::ModMapScan& scan, Language language) {
+    std::size_t added = 0;
+    for (const mods::ModMap& m : scan.maps) {
+        auto files = std::make_shared<save::SaveSet>(save::SetKind::map);
+        std::string problem;
+        for (std::size_t i = 0; i < save::kMapFileCount && problem.empty(); ++i) {
+            const save::FileSpec& spec = save::file_specs()[i];
+            const auto it = m.files.find(std::string(spec.name));
+            if (it == m.files.end()) {
+                problem = std::format("{} is missing", spec.name);
+            } else if (it->second.size() != spec.size) {
+                problem = std::format("{} has {} bytes, a map file has {}", spec.name, it->second.size(), spec.size);
+            } else {
+                files->file(spec.id) = it->second;
+            }
+        }
+        if (problem.empty()) {
+            try {
+                static_cast<void>(world::MapData::from_files({.mb = files->file(save::SaveFile::mb),
+                                                              .mr = files->file(save::SaveFile::mr),
+                                                              .mh = files->file(save::SaveFile::mh),
+                                                              .ma = files->file(save::SaveFile::ma),
+                                                              .db = files->file(save::SaveFile::db),
+                                                              .dr = files->file(save::SaveFile::dr),
+                                                              .dc = files->file(save::SaveFile::dc),
+                                                              .av = files->file(save::SaveFile::av),
+                                                              .at = files->file(save::SaveFile::at)},
+                                                             m.mod + "/maps/" + m.folder));
+            } catch (const std::exception& e) {
+                problem = e.what();
+            }
+        }
+        if (!problem.empty()) {
+            OA4_LOG_WARN("mods", "{}: map maps/{} rejected: {}", m.layer, m.folder, problem);
+            continue;
+        }
+        MapEntry entry{.scenario = m.scenario,
+                       .folder = fs::path(m.mod) / "maps" / m.folder,
+                       .name = m.name_in(language_code(language)),
+                       .mod = m.mod,
+                       .files = std::move(files)};
+        OA4_LOG_INFO("app", "mod map '{}' from {} (scenario {})", entry.name, m.layer, entry.scenario);
+        game.maps.push_back(std::move(entry));
+        ++added;
+    }
+    if (game.maps.size() > 10) {
+        OA4_LOG_WARN("app", "{} maps; the new-game list shows the first 10 (use --new-game <name> for the others)",
+                     game.maps.size());
+    }
+    return added;
+}
 
 GameData discover_game_data(const viewer::DataSet& data) {
     OA4_LOG_SCOPE("discover_game_data", "root={}", data.root().string());

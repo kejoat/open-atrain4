@@ -226,7 +226,8 @@ bool GameApp::new_game(std::size_t map_index) {
     const MapEntry& m = config_.maps[map_index];
     std::unique_ptr<GameSession> s;
     try {
-        s = GameSession::new_game(m.folder, m.scenario, res_.tables, new_rules_);
+        s = m.files ? GameSession::new_game(*m.files, m.folder.generic_string(), m.scenario, res_.tables, new_rules_)
+                    : GameSession::new_game(m.folder, m.scenario, res_.tables, new_rules_);
     } catch (const std::exception& e) {
         OA4_LOG_ERROR("app", "new game on map {:02} '{}' failed: {}", m.scenario, m.name, e.what());
         notify(Text::load_failed);

@@ -4,18 +4,23 @@
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "../ui/ui_test_support.hpp"
 #include "oa4/app/display_fit.hpp"
 #include "oa4/app/game_app.hpp"
+#include "oa4/app/game_data.hpp"
 #include "oa4/app/pacing.hpp"
 #include "oa4/app/rule_page.hpp"
 #include "oa4/app/session.hpp"
 #include "oa4/app/texts.hpp"
 #include "oa4/app/user_data.hpp"
+#include "oa4/content/vfs.hpp"
 #include "oa4/core/log.hpp"
+#include "oa4/mods/mod_maps.hpp"
+#include "oa4/mods/mod_setup.hpp"
 #include "oa4/save/save_set.hpp"
 
 namespace {
@@ -655,4 +660,60 @@ TEST_CASE("press(info) on the map screen without the System menu opens Spielinfo
     CHECK(a.window_name() == "info");
     click(a, {(640 - 352) / 2 + 40, (480 - 168) / 2 + 140 + 0}, ui::Button::right);  // right click = Esc
     CHECK_FALSE(a.window_open());
+}
+
+TEST_CASE("mod map: appears in the new-game list after the original maps and starts a game", "[app][mods]") {
+    Fixture fx;
+    // A mod "new_town" with one good map and one whose MB.DAT is too short (own synthetic files, no game data).
+    const fs::path mod = fx.root / "mods" / "new_town";
+    const fs::path good = write_map(mod / "maps" / "tmp");
+    fs::rename(good, mod / "maps" / "Neustadt");
+    fs::remove(mod / "maps" / "tmp");
+    // Zeroed layers equal some files of the original maps; the original-file guard would reject them.
+    for (const auto& e : fs::directory_iterator(mod / "maps" / "Neustadt")) {
+        if (e.path().filename() == "AV.DAT") {
+            continue;
+        }
+        std::string bytes(static_cast<std::size_t>(fs::file_size(e.path())), '\0');
+        for (std::size_t i = 0; i < bytes.size(); ++i) {
+            bytes[i] = static_cast<char>((i * 7 + bytes.size()) % 13);
+        }
+        std::ofstream(e.path(), std::ios::binary | std::ios::trunc) << bytes;
+    }
+    fs::copy(mod / "maps" / "Neustadt", mod / "maps" / "Broken");
+    {
+        std::ofstream(mod / "mod.json") << R"({"manifest":1,"id":"new_town","name":"New town","version":"1.0.0",)"
+                                           R"("authors":["Test"],"license":"MIT","game":"*"})";
+        std::ofstream(mod / "maps" / "Neustadt" / "map.json") << R"({"name":{"de":"NEUSTADT","en":"NEW TOWN"},)"
+                                                                 R"("scenario":2})";
+        std::ofstream(mod / "maps" / "Broken" / "map.json") << R"({"name":{"en":"BROKEN"}})";
+        std::ofstream(mod / "maps" / "Broken" / "MB.DAT", std::ios::binary | std::ios::trunc) << "short";
+    }
+    const mods::LoadedMods loaded(fx.root / "mods", {.edition = {}, .enabled = std::nullopt});
+    REQUIRE(loaded.resolution().load_order.size() == 1);
+    content::Vfs vfs;
+    vfs.mount(std::make_shared<content::DataLayer>(fx.root));
+    loaded.mount(vfs, content::kGameContent);
+    const mods::ModMapScan scan = mods::find_mod_maps(vfs, &loaded.originals());
+    REQUIRE(scan.maps.size() == 2);
+
+    app::GameData game;
+    game.maps = fx.config().maps;
+    CHECK(app::add_mod_maps(game, scan, app::Language::de) == 1);  // Broken: MB.DAT has 5 bytes
+    REQUIRE(game.maps.size() == 2);
+    CHECK(game.maps[1].mod == "new_town");
+    CHECK(game.maps[1].scenario == 2);
+
+    app::AppConfig config = fx.config();
+    config.maps = game.maps;
+    app::GameApp a(fx.resources(), config, app::Settings{});
+    a.set_canvas({640, 480});
+    const auto rows = a.list_rows(ui::system_menu::new_game);
+    CHECK(rows[0] == " TESTSTADT");
+    CHECK(rows[1] == " NEUSTADT");
+    REQUIRE(a.new_game(1));
+    CHECK(a.screen() == app::Screen::map);
+    REQUIRE(a.session() != nullptr);
+    CHECK(a.session()->scenario() == 2);
+    CHECK(a.session()->name() == "TESTSTADT");  // the AV.DAT name field of the map itself
 }

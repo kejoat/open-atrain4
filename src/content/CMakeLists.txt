@@ -1,6 +1,8 @@
 # content: edition database, sources (CD images, folders), identification and the importer (ADR 0004, 0011).
-# Depends on core and formats; libFLAC stays private (CD audio -> FLAC).
+# Also the virtual file system and asset replacements of mods (M8.5). Depends on core and formats; libFLAC (CD audio ->
+# FLAC) and zlib (PNG) stay private.
 find_package(FLAC CONFIG REQUIRED)
+find_package(ZLIB REQUIRED)  # PNG decoding of mod art (M8.5); already a libzip dependency
 
 # Embed data/editions/*.tsv as byte arrays (C++20 has no #embed; long string literals hit MSVC limits).
 file(GLOB OA4_EDITION_MANIFESTS CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/data/editions/*.tsv")
@@ -53,7 +55,10 @@ openA4_add_module(content
         src/flac.cpp
         src/importer.cpp
         src/json.cpp
+        src/vfs.cpp
+        src/png_decode.cpp
+        src/replacements.cpp
         ${CMAKE_CURRENT_BINARY_DIR}/builtin_manifests.cpp
     DEPS oa4::core oa4::formats)
 target_include_directories(oa4_content PRIVATE src)
-target_link_libraries(oa4_content PRIVATE FLAC::FLAC)
+target_link_libraries(oa4_content PRIVATE FLAC::FLAC ZLIB::ZLIB)

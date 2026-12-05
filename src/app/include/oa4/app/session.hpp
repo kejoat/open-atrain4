@@ -65,6 +65,11 @@ public:
                                                                const world::GameTables* tables,
                                                                const sim::RuleOptions& rules = {},
                                                                const RulePatchHook& patch = {});
+    // Same from map files already in memory (a mod map, M8.5); `origin` names the map in logs and errors.
+    [[nodiscard]] static std::unique_ptr<GameSession> new_game(save::SaveSet files, const std::string& origin,
+                                                               unsigned scenario, const world::GameTables* tables,
+                                                               const sim::RuleOptions& rules = {},
+                                                               const RulePatchHook& patch = {});
     // Loads a save folder (SAVnn) with the original's load rules (saves.md 4.4). The rule options stored in its
     // OPENA4.JSON win over `rules` (options belong to the game); without a sidecar `rules` is used. Throws
     // SessionError.

@@ -109,7 +109,8 @@ std::int32_t font_cell_height(const BitmapFont& font) {
 
 }  // namespace
 
-Browser::Browser(const DataSet& data, platform::AudioOutput* audio) : data_(data), cache_(data), audio_(audio) {
+Browser::Browser(const DataSet& data, platform::AudioOutput* audio, ModAssets* mods)
+    : data_(data), cache_(data, mods), audio_(audio) {
     static_assert(kDefaultTestText.size() < std::tuple_size_v<decltype(test_text_)>);
     std::ranges::copy(kDefaultTestText, test_text_.begin());  // the array is zero-filled: stays terminated
     for (const AssetFile& f : data.files()) {
@@ -151,6 +152,7 @@ void Browser::load_selected() {
             case AssetKind::image_256:
             case AssetKind::image_lbm: {
                 LoadedImage loaded = load_image(file);
+                cache_.replace_image(file, loaded);
                 image_ = std::move(loaded.image);
                 own_palette_ = loaded.own_palette;
                 info_ = loaded.info;
@@ -179,13 +181,14 @@ void Browser::load_selected() {
                 break;
             case AssetKind::font_m16:
             case AssetKind::font_m08:
-                font_ = std::make_unique<BitmapFont>(load_font(file));
+                font_ = std::make_unique<BitmapFont>(cache_.font_file(file));
                 info_ = std::format("{} glyphs, cell 8 x {}, {} variant", font_->glyph_count(), font_->cell_height(),
                                     font_->variant() == FontVariant::large ? "large" : "small");
                 view_ = View::font;
                 break;
             case AssetKind::layout_fmt:
                 fmt_ = load_fmt(file);
+                cache_.replace_texts(file, *fmt_);
                 info_ = std::format("{} windows, {} records", fmt_->windows().size(), fmt_->record_count());
                 fmt_window_ = 0;
                 view_ = View::layout;
@@ -193,11 +196,12 @@ void Browser::load_selected() {
             case AssetKind::messages_dial:
             case AssetKind::messages_pname:
                 messages_ = load_messages(file);
+                cache_.replace_texts(file, *messages_);
                 info_ = std::format("{} records of {} bytes", messages_->records().size(), messages_->record_size());
                 view_ = View::messages;
                 break;
             case AssetKind::sound_voc:
-                sound_ = load_sound(file);
+                sound_ = cache_.sound(file);
                 view_ = View::sound;
                 break;
             case AssetKind::sound_flac:
@@ -234,6 +238,7 @@ void Browser::load_sprites() {
         }
         try {
             sprites_[id].full = sheet->sprite(*dir, id);
+            cache_.replace_sprite(id, sprites_[id].full);
             sprites_[id].ok = true;
             ++loaded;
         } catch (const std::exception& e) {
@@ -264,7 +269,7 @@ void Browser::play_sound() {
     }
     try {
         if (!sound_) {
-            sound_ = load_sound(*selected_);
+            sound_ = cache_.sound(*selected_);
             const auto frames = sound_->samples.size() / sound_->channels;
             info_ = std::format("{} Hz, {} channel(s), {:.1f} s", sound_->sample_rate, sound_->channels,
                                 static_cast<double>(frames) / sound_->sample_rate);
@@ -807,7 +812,7 @@ bool Browser::export_current(const std::string& suffix) {
         std::filesystem::path out;
         if (view_ == View::sound) {
             if (!sound_) {
-                sound_ = load_sound(*selected_);
+                sound_ = cache_.sound(*selected_);
             }
             out = dir / (stem + ".wav");
             write_wav(out, *sound_);
