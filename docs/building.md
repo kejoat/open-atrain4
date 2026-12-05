@@ -65,7 +65,8 @@ used). Missing files are named in an error window and in the log; nothing is eve
   (ten slots), Optionen (messages, 12/24-hour clock, day and night, menu language DE/EN), Spielinfo (map, date and the
   **modified rules** marker; its button opens the rule options read-only),
   Spieltakt (speed 0..80), Pause Prog. (stops until a key or click), Beenden, and the remake's **Extras** entry below
-  the menu (ADR 0008: Classic 640×480, smooth/edge/wheel/drag scrolling; all off by default).
+  the menu (ADR 0008: Classic 640×480, smooth/edge/wheel/drag scrolling; all off by default; on the title screen
+  also the map editor).
 - **Rule options** (Extras → *Regeloptionen / Rule options*, roadmap M8.2): before a new game, the master switch
   *fix original bugs*, its expandable list of all `fix.*` options by area (economy, land value, transport, construction,
   city growth, stock market, news) and the `tweak.*` options with their number fields (click the number, type digits in
@@ -104,6 +105,40 @@ Smoke run without a display: `openA4 --headless --data <folder> --user-dir <tmp>
 clicks a button one frame before the end, for screenshots). The CTest `app.smoke-headless` runs this when
 `A4_TEST_DATA` points to a data folder and is skipped otherwise (CI has no game data); the screen flow itself is
 unit-tested on synthetic data (`tests/app`).
+
+## Map editor (M9.3 shell)
+
+```text
+openA4 --editor [folder] [--data <folder>] [--user-dir <dir>] [--headless --frames N --save-as <folder>]
+```
+
+The map editor is a mode of `openA4` (owner decision E1); it also starts from the title screen: System menu →
+Extras → **Map editor**. `folder` is a `MAPnn`/`SAVnn` folder; without it the editor starts with a new blank map.
+With `--data` the map is drawn by the game's renderer on your own data, exactly like the game (pixel-identical: the
+overlays are drawn on top with Dear ImGui, never into the game picture); without `--data` it uses made-up preview
+graphics (terrain diamonds only, no game data), which is what the smoke test and CI use.
+
+- **Panels** (dockable, ADR 0015): tool palette (with working level and brush size), inspector (cell type, track
+  entry, height and corners, MA, land class, DB/DR stacks), catalogue (DB/DR rows in use against 512/1024),
+  validation (filled by the validator, M9.10) and history (undo steps; click a step to go there). View → Reset panel
+  layout restores the default arrangement.
+- **Files**: new blank map, new cleared copy of the open map, open, save, save as. Original maps (a folder without
+  the editor's `OPENA4.JSON` provenance) open **read-only** (E8): you may edit, but only "Save as" writes, into
+  `<user dir>/editor/maps/<name>/`; the original folder is never written. Autosave every 3 minutes into
+  `<user dir>/editor/autosave/`.
+- **Tools** in this package: Select (inspector) and Height (raw), which raises (left click) or lowers (right click)
+  the corner point of every cell of the brush by one level, one undo step per stroke; the other tools are listed and
+  come with M9.4–M9.9.
+- **Keys**: Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) undo/redo, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+O open, Ctrl+N new;
+  tool keys S (select), H (height); F2 overlays on/off, Ctrl+G cell grid, F5 half size, F6 180° view, F7 the game's
+  mesh, F8/F9 deepest level (underground view), PgUp/PgDn or the mouse wheel the working level, `[` `]` brush size,
+  arrows scroll, middle drag pans, Esc cancels a stroke, F11 fullscreen.
+- Texts in German and English (View → Language; the default is the game's menu language). Logging modules
+  `editor.ui` and `editor.io`; crash reports add the current tool, view, provenance and the last journal entries.
+
+The CTest `app.editor-smoke-headless` (`tests/app/editor_smoke.cmake`) runs the editor headless on synthetic data:
+a new blank map, 30 frames, Save as; the saved folder opened again and saved under another name must give
+byte-identical map files; a missing folder must fail.
 
 ## Running the viewer
 

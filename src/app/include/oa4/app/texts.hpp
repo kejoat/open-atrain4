@@ -95,6 +95,7 @@ enum class Text : std::uint8_t {
     info_map,
     info_date,
     info_rules,
+    map_editor,
     count_,
 };
 

@@ -22,7 +22,7 @@
     "sdl3",
     {
       "name": "imgui",
-      "features": ["sdl3-binding", "sdl3-renderer-binding"]
+      "features": ["docking-experimental", "sdl3-binding", "sdl3-renderer-binding"]
     }
   ]
 }

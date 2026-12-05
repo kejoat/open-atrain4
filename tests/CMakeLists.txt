@@ -9,7 +9,9 @@ file(GLOB_RECURSE OA4_TEST_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR
 add_executable(oa4_tests ${OA4_TEST_SOURCES})
 # Link every oa4 module library that exists (modules register themselves in the global property).
 get_property(OA4_MODULES GLOBAL PROPERTY OA4_MODULE_TARGETS)
-target_link_libraries(oa4_tests PRIVATE ${OA4_MODULES} Catch2::Catch2WithMain libzip::zip)
+# imgui: the editor shell test runs ImGui frames in a bare context (no window).
+find_package(imgui CONFIG REQUIRED)
+target_link_libraries(oa4_tests PRIVATE ${OA4_MODULES} Catch2::Catch2WithMain libzip::zip imgui::imgui)
 openA4_configure_target(oa4_tests)
 catch_discover_tests(oa4_tests)
 

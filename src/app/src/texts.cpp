@@ -95,6 +95,7 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
     {"KARTE", "MAP"},
     {"DATUM", "DATE"},
     {"REGELN", "RULES"},
+    {"KARTENEDITOR", "MAP EDITOR"},
 }};
 
 }  // namespace

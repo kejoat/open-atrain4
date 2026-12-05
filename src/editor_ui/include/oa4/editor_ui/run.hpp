@@ -1,0 +1,33 @@
+#pragma once
+// The editor's main loop in an existing window (openA4 --editor, or the title menu's "map editor" entry): events,
+// the shell's ImGui frame, the map picture through the palette, presentation, autosave.
+#include <cstdint>
+#include <filesystem>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "oa4/editor_ui/shell.hpp"
+
+namespace oa4::platform {
+class Window;
+}
+
+namespace oa4::editor_ui {
+
+struct RunOptions {
+    std::filesystem::path open;     // map/save folder to open; empty = a new blank map
+    std::filesystem::path save_as;  // after the last frame: Save as into this folder (smoke tests)
+    std::uint64_t frames = 0;       // stop after n frames (0 = until closed)
+    std::int32_t fps = 60;
+    bool headless = false;  // no frame limit
+};
+
+// Exit code: 0, or 1 when the folder cannot be opened or the final Save as fails.
+[[nodiscard]] int run_editor(platform::Window& window, const EditorResources& resources, const EditorConfig& config,
+                             const RunOptions& options);
+
+// Crash-report lines of the running editor (empty when none runs).
+[[nodiscard]] std::vector<std::pair<std::string, std::string>> crash_info();
+
+}  // namespace oa4::editor_ui

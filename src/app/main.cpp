@@ -1,6 +1,7 @@
 // openA4: the game. Loads the player's own data (--data), then runs the title screen, System menu and map screen of
 // oa4::app::GameApp in an SDL window (oa4::platform). Headless mode (dummy video/audio, software renderer) for smoke
-// tests: openA4 --headless --data <folder> --new-game 1 --frames N.
+// tests: openA4 --headless --data <folder> --new-game 1 --frames N. `--editor [folder]` starts the map editor
+// (oa4::editor_ui) instead; without --data it draws with built-in preview graphics.
 #include <imgui.h>
 
 #include <algorithm>
@@ -29,6 +30,9 @@
 #include "oa4/core/crash.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/core/version.hpp"
+#include "oa4/editor/document.hpp"
+#include "oa4/editor_ui/preview.hpp"
+#include "oa4/editor_ui/run.hpp"
 #include "oa4/formats/byte_source.hpp"
 #include "oa4/formats/png.hpp"
 #include "oa4/platform/events.hpp"
@@ -56,6 +60,7 @@ void print(std::FILE* stream, std::string_view text) {
 void print_usage(std::FILE* stream) {
     print(stream,
           "usage: openA4 --data <folder> [options]\n"
+          "       openA4 --editor [folder] [--data <folder>] [options]\n"
           "       openA4 --version | --help\n"
           "\n"
           "The game on your own original data: title screen, System menu (Neues Spiel, Spiel laden/sichern, Optionen,\n"
@@ -85,11 +90,20 @@ void print_usage(std::FILE* stream) {
           "                      the game by a fixed 1/60 s\n"
           "  --log-level <spec>  log levels, e.g. \"info,app=debug,sim=trace\"\n"
           "  --log-file <path>   log file (default: <user dir>/logs/openA4.log, none in headless mode)\n"
-          "  --crash-dir <dir>   folder for crash reports (default: <user dir>/crash)\n");
+          "  --crash-dir <dir>   folder for crash reports (default: <user dir>/crash)\n"
+          "\n"
+          "map editor:\n"
+          "  --editor [folder]   open the map editor (also: title menu, Extras) on a MAPnn/SAVnn folder or a new\n"
+          "                      blank map; original maps open read-only (save changes with Save as). Without --data\n"
+          "                      the map is drawn with built-in preview graphics\n"
+          "  --save-as <folder>  editor: after --frames, save the map into this folder (smoke tests)\n");
 }
 
 struct Options {
     fs::path data;
+    bool editor = false;
+    fs::path editor_folder;
+    fs::path save_as;
     fs::path user_dir;
     std::string new_game;
     unsigned load_slot = 0;
@@ -155,6 +169,16 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
             o.classic = true;
         } else if (arg == "--fullscreen") {
             o.fullscreen = true;
+        } else if (arg == "--editor") {
+            o.editor = true;
+            if (i + 1 < args.size() && !args[i + 1].starts_with("--")) {
+                o.editor_folder = fs::path{std::string{args[++i]}};
+            }
+        } else if (take_option("--editor", args, i, v, error)) {
+            o.editor = true;
+            o.editor_folder = fs::path{v};
+        } else if (take_option("--save-as", args, i, v, error)) {
+            o.save_as = fs::path{v};
         } else if (take_option("--data", args, i, v, error)) {
             o.data = fs::path{v};
         } else if (take_option("--user-dir", args, i, v, error)) {
@@ -234,7 +258,11 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
             return kExitUsage;
         }
     }
-    if (o.data.empty()) {
+    if (!o.save_as.empty() && !o.editor) {
+        print(stderr, "openA4: --save-as is an editor option (use it with --editor)\n");
+        return kExitUsage;
+    }
+    if (o.data.empty() && !o.editor) {
         print(stderr, "openA4: --data <folder> is required (your imported data folder or game folder)\n");
         print_usage(stderr);
         return kExitUsage;
@@ -386,6 +414,9 @@ public:
                 .edition_language = data.game.language,
                 .persist_settings = !o.headless || !o.user_dir.empty()},
                settings) {}
+
+    // The title menu's "map editor" entry ended the game loop.
+    [[nodiscard]] bool editor_requested() const noexcept { return app_.editor_requested(); }
 
     int run(oa4::platform::Window& window) {
         oa4::platform::FramePacer pacer(opts_.headless ? 0 : opts_.fps);
@@ -590,12 +621,53 @@ private:
     bool shift_right_ = false;
 };
 
+// The map editor (M9.3) on the player's data, or on the built-in preview graphics without --data.
+int run_editor_mode(const Options& o, const oa4::app::UserDirs& dirs, oa4::platform::Window& window,
+                    const LoadedData* data, oa4::app::Language language) {
+    std::optional<oa4::editor_ui::PreviewSet> preview;
+    oa4::editor_ui::EditorResources res;
+    if (data != nullptr) {
+        const oa4::formats::Palette* pal = data->palette("PLT1.COL", 3);
+        if (pal == nullptr) {
+            OA4_LOG_FATAL("app", "palette PLT1.COL bank 3 is missing in {}", o.data.string());
+            return kExitError;
+        }
+        res.graphics = &data->graphics;
+        res.view_tables = data->tables;
+        res.tables = oa4::editor::tables_from_game(data->tables);
+        res.palette = *pal;
+        for (const oa4::app::MapEntry& m : data->game.maps) {
+            res.maps.push_back({.name = m.name, .folder = m.folder});
+        }
+    } else {
+        OA4_LOG_INFO("app", "editor without --data: built-in preview graphics");
+        preview = oa4::editor_ui::make_preview_set();
+        res.graphics = &preview->graphics;
+        res.view_tables = preview->tables;
+        res.palette = preview->palette;
+        res.preview = true;
+    }
+    const bool use_user_dir = !o.headless || !o.user_dir.empty();
+    const oa4::editor_ui::EditorConfig config{
+        .user_root = use_user_dir ? dirs.root : fs::path{},
+        .lang = language == oa4::app::Language::de ? oa4::editor_ui::Lang::de : oa4::editor_ui::Lang::en,
+        .autosave = use_user_dir};
+    return oa4::editor_ui::run_editor(
+        window, res, config,
+        {.open = o.editor_folder, .save_as = o.save_as, .frames = o.frames, .fps = o.fps, .headless = o.headless});
+}
+
 int run_game(const Options& o, const oa4::app::UserDirs& dirs, const std::string& command_line) {
     OA4_LOG_SCOPE("run_game", "data={} headless={} frames={}", o.data.string(), o.headless, o.frames);
     OA4_LOG_INFO("app", "{} starting: {}", oa4::version_string(), command_line);
     OA4_LOG_INFO("app", "player data folder {}{}", dirs.root.string(), dirs.portable ? " (portable)" : "");
     oa4::platform::Platform platform({.app_name = "openA4", .headless = o.headless});
     oa4::platform::Window window({.title = "OpenA4", .size = o.window, .fullscreen = o.fullscreen, .vsync = true});
+    if (o.editor && o.data.empty()) {
+        bool found = false;
+        const oa4::app::Settings settings = oa4::app::load_settings(dirs.config_file(), found);
+        return run_editor_mode(o, dirs, window, nullptr, settings.language.value_or(oa4::app::Language::de));
+    }
 
     std::unique_ptr<LoadedData> data;
     try {
@@ -641,10 +713,18 @@ int run_game(const Options& o, const oa4::app::UserDirs& dirs, const std::string
     if (settings.fullscreen && !o.headless) {
         window.set_fullscreen(true);
     }
+    const oa4::app::Language language = settings.language.value_or(data->game.language);
+    if (o.editor) {
+        return run_editor_mode(o, dirs, window, data.get(), language);
+    }
     window.set_title("OpenA4");
     Game game(o, *data, dirs, settings);
-    const int result = game.run(window);
+    int result = game.run(window);
     window.set_system_cursor_visible(true);
+    if (result == kExitOk && game.editor_requested()) {
+        OA4_LOG_INFO("app", "map editor from the title menu");
+        result = run_editor_mode(o, dirs, window, data.get(), language);
+    }
     return result;
 }
 
@@ -682,7 +762,11 @@ int run(std::span<const std::string_view> args, const fs::path& exe_dir) {
         crash_dir = use_user_dir ? dirs.crash : fs::temp_directory_path(ec) / "OpenA4" / "crash";
     }
     oa4::crash::install({.report_dir = crash_dir, .app_info = [command_line] {
-                             return oa4::crash::AppInfo{{"app", "openA4"}, {"command line", command_line}};
+                             oa4::crash::AppInfo info{{"app", "openA4"}, {"command line", command_line}};
+                             for (auto& line : oa4::editor_ui::crash_info()) {
+                                 info.push_back(std::move(line));
+                             }
+                             return info;
                          }});
     int result = kExitError;
     try {
