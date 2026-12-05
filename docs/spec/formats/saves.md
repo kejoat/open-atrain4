@@ -225,7 +225,8 @@ found, meaning not yet.
 | `0x12EE`–`0x12F5` | w[4] | `DS:1C2A` | open |
 | `0x12F6`, `0x12F8` | w | `DS:1C10`, `DS:1C28` | open |
 | `0x1314`–`0x1318` | w ×3 | `DS:1EAC/AE/B0` | open |
-| `0x131A`, `0x131C`, `0x131E` | w | `DS:1EA4`, `DS:0E0C`, `6a1a:A28E` | open |
+| `0x131A`, `0x131C` | w | `DS:1EA4`, `DS:0E0C` | open |
+| `0x131E` | w | `6a1a:A28E` | Spielinfo diagram vehicle: the slot chosen in window 8 (0–29 trains, 30–49 buses; [`../ui.md`](../ui.md) 17.3) |
 
 #### Accounts (all i32; see [`../economy.md`](../economy.md) section 3)
 
