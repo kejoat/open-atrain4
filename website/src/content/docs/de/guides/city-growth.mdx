@@ -7,6 +7,18 @@ sidebar:
 
 import Status from '../../../../components/Status.astro';
 import Advisor from '../../../../components/Advisor.astro';
+import AtAGlance from '../../../../components/AtAGlance.astro';
+
+<AtAGlance>
+- Die Stadt wächst **um Bahnhöfe und Haltestellen herum**, gespeist von **aussteigenden Fahrgästen** und von
+  **Baumaterial** in der Nähe.
+- Jeder Halt wird etwa **alle 25 Stunden** besucht und ändert pro Besuch höchstens ein Feld: Wachstum braucht ein
+  Potenzial von 100 oder mehr, bei 0 **verfällt** die Gegend.
+- **Ein neuer Bahnhof startet bei 0:** Kommen vor seinem ersten Besuch keine Fahrgäste an, beginnt seine Umgebung zu
+  verfallen.
+- Etwa 255 ankommende Fahrgäste pro Tag halten einen Halt im vollen Wachstum; 2.500 füllen ihn bis zur Grenze.
+- Kein Material im Umkreis von 16 Feldern heißt gar kein Wachstum.
+</AtAGlance>
 
 Die Stadt wächst **um deine Bahnhöfe und Haltestellen herum**, gespeist von den Fahrgästen und Gütern, die du
 bringst, und von Baumaterial. Alle Regeln hier sind aus dem Programm gelesen <Status kind="code" />; die
@@ -21,6 +33,8 @@ Remake geprüft.
   **Wachstumspotenzial**.
 - **Aussteigende Fahrgäste** bringen 2 Punkte pro 10 Fahrgäste; **Fracht** bringt 1 Punkt pro geladener oder
   abgeladener Einheit.
+- **Ein neuer Bahnhof und eine neue Haltestelle starten mit Potenzial 0**, und das Potenzial wird danach nie
+  zurückgesetzt. <Status kind="verified" />
 - Das Spiel besucht der Reihe nach 4 Orte pro Spielstunde, **jeden Ort also etwa alle 25 Stunden**. Ein Besuch zieht
   1 Punkt ab und hält das Potenzial bei höchstens 500. Dann:
 
@@ -52,14 +66,38 @@ Remake geprüft.
 
 **Verfall**
 
-Ist das Potenzial eines Ortes aufgebraucht (lange steigt niemand aus), senkt jeder Besuch ein Feld um eine Stufe:
-Grundstück → Ackerland, Häuser oder größere Gebäude → leeres Grundstück, **Bürohäuser der Stadt werden abgerissen**.
-Deine eigenen Hochhäuser sind geschützt, Betriebsgebäude bleiben stehen.
+Ist das Potenzial eines Ortes aufgebraucht (lange steigt niemand aus, oder bei einem neuen Bahnhof noch nie), senkt
+jeder Besuch ein Feld um eine Stufe: Grundstück → Ackerland, Häuser oder größere Gebäude → leeres Grundstück,
+**Bürohäuser der Stadt werden abgerissen**. Deine eigenen Hochhäuser sind geschützt, Betriebsgebäude und Filialen
+bleiben stehen. <Status kind="verified" />
+
+**Wie viel Verkehr es braucht.** Um bei jedem Besuch zu wachsen, braucht ein Ort beim Besuch mindestens 101 Punkte,
+also im Schnitt etwa **255 aussteigende Fahrgäste je 25 Stunden** (51 Punkte). 2.500 ankommende Fahrgäste füllen die
+Grenze von 500. Wird ein Bahnhof abgerissen, rücken die folgenden in der Besuchsreihenfolge nach; ihr Potenzial
+nehmen sie mit.
 
 **Stadtgröße**
 
 Das Spiel summiert die Entwicklung aller Viertel zu **fünf Größenstufen** und einem Stadttyp (im Fenster *Wachstum*).
 Die Größe multipliziert den Umsatz jeder Filiale: Die größte Stufe bringt 9/5 der kleinsten.
+
+## Stadtteilwerte
+
+Das Spiel bewertet jeden Stadtblock von 8 × 8 Feldern danach, was in ihm und um ihn herum steht (ein Fenster von etwa
+12 × 16 Feldern), mit sechs Zahlen von 0 bis 15. Sie steuern das Fahrgastaufkommen, den Umsatz deiner Filialen, die
+Preisklasse des Bodens und die Stadtgröße. <Status kind="code" />
+
+| Wert | Was zählt | Was er steuert |
+| --- | --- | --- |
+| **Wohnen** | Häuser, Wohnungen, kleine Stadthäuser | Fahrgäste am Abend; Umsatz der Wohnungen |
+| **Tourismus, Läden, Freizeit** | Hotels, Pensionen, Motels, Restaurants, Kaufhäuser, Vergnügungsparks, Stadion, Aquarium, Messehalle, Wahrzeichen, Golf, Skipisten, Parks, Kirchen und Schulen | Fahrgäste am Wochenende; Umsatz der meisten Betriebe |
+| **Büros und Verkehr** | Bürohäuser, größere Gebäude, Bahnhöfe und Haltestellen, Fabrikgebäude | Fahrgäste am Morgen; Umsatz der Bürohäuser |
+| **Industrie** | Fabrikhöfe und kleine Fabriken | Fahrgäste am Morgen |
+| **Landwirtschaft** | Felder und Saaten | der Rohstoff-Balken im Fenster *Wachstum* |
+| **Entwicklung** | die halbe Summe der ersten vier | die Stadtgröße |
+
+Das Fenster *Wachstum* benennt den Stadttyp nach der größten der ersten fünf Summen: Wohnstadt, Tourismus, Geschäfte,
+Industrie oder Landwirtschaft.
 
 ## Was das Wachstum beeinflusst
 
@@ -108,6 +146,4 @@ herumliegen.
 
 ## Offene Fragen
 
-- Mit welchem Potenzial ein neu gebauter Bahnhof startet.
-- Wofür die einzelnen Viertelwerte stehen (Wohnen, Läden, Industrie, Öffentliches): Bekannt sind nur die Zahlen.
 - Ob die unterirdischen Stücke wirklich Ladenpassagen sind.

@@ -7,6 +7,19 @@ sidebar:
 
 import Status from '../../../../components/Status.astro';
 import Advisor from '../../../../components/Advisor.astro';
+import AtAGlance from '../../../../components/AtAGlance.astro';
+
+<AtAGlance>
+- Eine Filiale bringt jeden Monat einen **Anteil ihres Jahresumsatzes** (ihre Marge, 10–42 %); der Umsatz wächst mit
+  dem Viertel, der Stadtgröße und der Konjunktur.
+- Die meisten Betriebe brauchen **Tourismus, Läden und Freizeit** in der Nähe; wo dieser Viertelwert 0 ist, verdienen
+  sie nichts.
+- **Bürohäuser kaufen, nicht bauen:** 2–3 Millionen DM im Filialen-Fenster gegen 14–22 Millionen für den Bau.
+- Die Werte gehen mit der Konjunktur: **+20 % im Aufschwung, −25 % in der Flaute**, und 5 % des Werts sind jedes Jahr
+  Vermögenssteuer.
+- Bauen braucht **Baumaterial** im Umkreis von 32 Feldern; ein Verkauf bringt 95 % des Werts, Abreißen kostet den vollen
+  Preis.
+</AtAGlance>
 
 Eine **Filiale** ist jeder Betrieb, den du mit dem Bau-Menü errichtest: 21 Kategorien von der Fabrik bis zum
 Wolkenkratzer, höchstens **512**. Spenden (Stadtpark, Wald, Kirche und Schule), der Flughafen und die Häfen sind keine
@@ -32,13 +45,14 @@ des Gebäudes (10 bis 42 %, siehe Katalog); der Rest wird als Betriebskosten geb
 | --- | --- |
 | Kategorie | ein festes Gewicht je Kategorie (Stadion, Golf, Jachthafen und Büros schwer, Pension und Motel leicht) |
 | Viertel | die Gebäude in einem Bereich von etwa 12 × 16 Feldern um den 8 × 8-Block des Gebäudes: je dichter bebaut, desto mehr Umsatz |
-| Mischung des Viertels | die meisten Kategorien multiplizieren mit **einem Viertelwert** (vermutlich Läden und Büros, *nicht geprüft*): wo er 0 ist, verdienen sie **nichts**; Wohnungen nutzen einen anderen Wert (vermutlich Wohnen), die Messehalle zwei, Häuser und Villen keinen |
+| Mischung des Viertels | die meisten Kategorien multiplizieren mit dem Wert **Tourismus, Läden, Freizeit**: wo er 0 ist, verdienen sie **nichts**; Wohnungen nutzen den Wert **Wohnen**, Bürohäuser den Wert **Büros**, die Messehalle zwei, Häuser und Villen keinen ([Stadtteilwerte](/open-atrain4/de/guides/city-growth/#stadtteilwerte)) |
 | Stadtgröße | fünf Stufen; die größte bringt 9/5 der kleinsten |
-| Konjunkturindex | direkt proportional ([Wirtschaft auf einen Blick](/open-atrain4/de/guides/economy/)) |
+| Konjunkturindex | direkt proportional ([Konjunktur](/open-atrain4/de/guides/economy/)) |
 | Variante | größere Varianten desselben Gebäudes setzen 4 bis 42 % mehr um |
-| Saison | Golfclub März–November, Skiort Januar–Februar (sonst etwa 1/20); Jachthafen 3× im Juni–August; Villen 2× im Juni–Juli |
+| Saison | Golfclub März–November, Skiort Januar–Februar (sonst etwa 1/20); Villen 2× im Juni–Juli; der **Jachthafen verdient das ganze Jahr gleich** <Status kind="verified" /> |
 | Nachrichten | manche Nachrichten senken eine Kategorie für einige Wochen auf 1/2 … 1/20 oder verdoppeln bzw. verdreifachen sie |
 | Bürohäuser | verdienen **erst, wenn sie fertig sind**, und mehr, je mehr Stockwerke stehen |
+| Jachthafen und Wolkenkratzer | nutzen eine zweite Formel ohne Saison und Nachrichten; ein Wolkenkratzer verdient ein Mehrfaches eines mittleren oder hohen Bürohauses am selben Ort <Status kind="verified" /> |
 
 **Fabriken** haben keinen Monatsertrag. Alle 2–3 Tage (zwischen 9:00 und 19:00) legt eine Fabrik bis zu 4 Einheiten
 Material auf ihren Hof und bekommt **250 DM pro Einheit**; jeder Durchgang kostet 20 DM (klein) oder 250 DM (groß),
@@ -140,8 +154,10 @@ bauen und kauf dann die besten Stücke.
 - **„Filialen haben keine laufenden Kosten“**: stimmt, abgesehen von der Vermögenssteuer auf ihren Wert und den
   Fabrikdurchgängen.
 - **„Spenden heben den Standard eines Viertels“** (Handbuch): Einen eigenen „Standard“-Wert haben wir nicht gefunden.
-  Parks, Wälder, Kirchen und Schulen zählen in den Viertelwerten wie jedes andere Gebäude. *Welchen* Wert sie heben,
-  ist noch nicht bekannt.
+  Parks, Kirchen und Schulen zählen im Wert Tourismus und Freizeit mit dem kleinsten Gewicht, Wälder als Landwirtschaft
+  ([Stadtteilwerte](/open-atrain4/de/guides/city-growth/#stadtteilwerte)).
+- **„Der Jachthafen verdient im Sommer am meisten“**: Eine Sommerregel steht im Programm, wird für den Jachthafen aber
+  nie benutzt; er verdient jeden Monat gleich viel. <Status kind="verified" />
 - **Der Wert ist nicht der Umsatz.** Der Wert einer Filiale kommt aus ihrer Kategorie, dem Geschäftszähler dieses
   Jahres und der Konjunktur, nicht aus dem, was sie tatsächlich verdient hat. Deshalb kann ein Bestand wie der
   Como-Start (366 Gebäude, 1,2 Milliarden DM) dich mit Steuern in den Konkurs treiben
@@ -149,8 +165,4 @@ bauen und kauf dann die besten Stücke.
 - **Die Kaufprüfung verlangt 105 %, der Kauf nimmt 100 %**: Die Provision wird als Gebühr verbucht, steckt aber schon
   im Wert.
 
-## Offene Fragen
-
-- Wofür die einzelnen Viertelwerte stehen (Wohnen, Läden, Industrie, Öffentliches): Bekannt sind nur die Zahlen.
-- Wie viel Material jedes Gebäude braucht.
-- Die genaue Formel für Jachthäfen und Wolkenkratzer (ihr Monatsumsatz nutzt eine zweite Routine).
+Wie viel Material jedes Gebäude braucht: [Material je Gebäude](/open-atrain4/de/guides/passengers-and-freight/#so-funktioniert-es-fracht).

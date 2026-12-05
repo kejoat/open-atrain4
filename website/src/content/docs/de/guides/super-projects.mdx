@@ -1,11 +1,22 @@
 ---
 title: "Super-Projekte: HGV und Schwebebahn"
-description: "Was die beiden Super-Projekte kosten, wie die Strecke Block für Block an Werktagen wächst, was sie aufhält, was du am Ende bekommst und was über ihre Einnahmen noch unbekannt ist."
+description: "Was die beiden Super-Projekte kosten, wie die Strecke Block für Block an Werktagen wächst, was sie anhält, was du am Ende bekommst und wie der Zug Geld verdient: mit einem Bahnhof an der Strecke."
 sidebar:
   order: 26
+  label: "Super-Projekte"
 ---
 
 import Status from '../../../../components/Status.astro';
+import AtAGlance from '../../../../components/AtAGlance.astro';
+
+<AtAGlance>
+- Zwei gerade Strecken von einem Punkt deiner Wahl bis zum Kartenrand: **HGV** (etwa 2,6 Millionen DM je Block) und
+  **Schwebebahn** (etwa 4,8 Millionen DM je Block), beim Annehmen voll bezahlt.
+- Die Strecke wächst **einen Block je Werktag**; ein Hindernis **unterbricht** die Arbeit nur, bis der Block frei ist.
+- Am Ende bekommst du einen Zug mit 5 Wagen, der sich nie verkaufen lässt.
+- **Bau einen Hochbahnhof an die fertige Strecke**, sonst verdient der Zug nie etwas: Beide Enden sind Portale am
+  Kartenrand.
+</AtAGlance>
 
 Das Projekt-Menü bietet zwei Super-Projekte: eine Schnellfahrstrecke (**HGV**; in der englischen Fassung *Euro-TGV*,
 im Handbuch „Starlight“) und eine Magnetbahn (**Schwebebahn**, englisch *Mag-Lev*). Beide sind gerade Strecken von
@@ -30,15 +41,16 @@ Strecke und *L* = eine Landpreissumme entlang der Strecke <Status kind="code" />
 | SONST. KOSTEN | ein Zehntel der drei Zeilen darüber | ebenso |
 
 Ein Block Strecke kostet also grob **2,6 Millionen DM** beim HGV und **4,8 Millionen DM** bei der Schwebebahn, dazu
-Gelände und Land. Beispiel aus unserem Testspiel (Como, Standardstart): HGV 154.950.000 DM, Schwebebahn
-290.250.000 DM. <Status kind="verified" />
+Gelände und Land. Beispiel aus unserem Testspiel (Como, Standardstart): HGV 154.950.000 DM; Schwebebahn
+290.850.000 DM, davon WEGERECHTE 3.037.500 DM und SONST. KOSTEN 26.137.500 DM. Beide Summen stimmen genau mit der Formel
+überein. <Status kind="verified" />
 
 **Bau.** Die Strecke wächst um **einen Block je Werktag (Montag bis Freitag)**: HGV um 16:00, Schwebebahn um 15:00.
 Eine Strecke von 30 Blöcken braucht sechs Wochen. <Status kind="code" />
 
-**Hindernisse.** Ein Gebäude, ein Hochhaus, ein Bahnhof oder Gleis auf dem nächsten Block hält die Arbeit an. Im Code
-wird der Schritt einfach jeden Werktag neu versucht, die Arbeit geht also weiter, sobald der Block frei ist. (Laut
-Handbuch stoppt sie endgültig.) <Status kind="code" /> <Status kind="manual" />
+**Hindernisse.** Ein Gebäude, ein Hochhaus, ein Bahnhof oder Gleis auf dem nächsten Block **unterbricht** die Arbeit.
+Der Schritt wird einfach jeden Werktag neu versucht, die Arbeit geht also weiter, sobald der Block frei ist. (Laut
+Handbuch stoppt sie endgültig; das Programm tut das nicht.) <Status kind="code" />
 
 **Fertigstellung.** Erreicht die Strecke den Rand, werden beide Enden zu Portalen, und der Zug des Projekts erscheint
 auf einem eigenen Platz: 5 Wagen, immer dasselbe Modell. Er lässt sich weder verkaufen noch entfernen. Er fährt wie jeder
@@ -57,13 +69,24 @@ Zug: durch Portale und mit Fahrgeld an Bahnhöfen. <Status kind="code" />
 - **Halte die Strecke frei.** Ein belegter Block hält die Arbeit an, bis er frei ist. Räume eigene Gebäude und Gleise
   vor dem Annehmen weg, und denk daran, dass die Stadt während des Baus auf der Strecke bauen kann.
 - **Nimm in einem Gewinnjahr an:** die Hälfte des Preises kommt über die niedrigere Einkommensteuer zurück. <Status kind="code" />
-- **Sieh es als Prestige.** Der Zug verdient nur, wenn er an Bahnhöfen hält (siehe unten).
+- **Leg den Bahnhof weit weg vom Rand.** Fahrgäste aus einem Portal zahlen nach der Entfernung bis zum ersten Bahnhof.
 
-## Offene Fragen und Eigenheiten
+## Damit der Zug verdient: ein Bahnhof an der Strecke
 
-- **Die Einnahmen sind noch unklar.** Fahrgeld gibt es nur an Bahnhöfen; Fahrgäste, die der Zug ins Portal mitnimmt,
-  gehen ohne Bezahlung verloren. Ob sich auf der fertigen Strecke ein Bahnhof bauen lässt, ist noch nicht geprüft. Ohne
-  Bahnhof pendelt der Zug nur zwischen den beiden Portalen und verdient nichts. <Status kind="code" />
-- Die Projektzüge lesen ihre Halte-Einstellungen und ihren „hier wenden“-Merker aus den falschen Tabellen, ihr
-  Verhalten an Bahnhöfen ist daher schwer vorherzusagen. <Status kind="code" />
+**Auf der fertigen Strecke lässt sich ein Bahnhof bauen**, und der Projektzug **hält dort und verdient Fahrgeld** wie
+jeder Zug. Ohne Bahnhof pendelt er nur zwischen den beiden Portalen und verdient nie etwas: Fahrgäste, die er in ein
+Portal mitnimmt, gehen unbezahlt verloren, und beide Enden sind Portale. <Status kind="verified" />
+
+- Nimm das normale Bahnhofswerkzeug auf einem geraden Stück der Strecke (nicht an einer Tunnelmündung). Die Strecke
+  liegt eine Ebene über dem Boden, der Bahnhof muss also ein **Hochbahnhof (großer Typ)** sein, und die Gebäudereihe
+  neben der Strecke muss frei sein.
+- In unserem Test (Seattle) hielt der Zug bei jeder Durchfahrt in beiden Richtungen und wurde jedes Mal bezahlt: etwa
+  9.600 DM nach der langen Fahrt vom fernen Portal, 800 DM nach einer kurzen vom nahen.
+
+## Eigenheiten
+
+- **Lange Halte:** Die Projektzüge lesen ihre Haltezeit an der falschen Stelle, im Datensatz des nächsten Bahnhofs.
+  Ist der Bahnhof an der Strecke der letzte in deiner Bahnhofsliste, wartet der Zug an jedem Halt bis **12:00** (bis
+  zu einem Tag); sonst ändert sich die Haltezeit mit der Fahrgastzahl dieses nächsten Bahnhofs. Aus dem Code gelesen,
+  im laufenden Spiel noch nicht ausprobiert. <Status kind="code" />
 - „Starlight“ steht nur im Handbuch; die deutsche Fassung sagt HGV, die englische Euro-TGV. <Status kind="verified" />

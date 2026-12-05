@@ -3,9 +3,21 @@ title: "Züge & Busse: so funktionieren Fahrzeuge"
 description: "Kaufen, aufstellen und fahren lassen: was ein Wagen wirklich fasst, was ein Fahrzeug am Tag kostet, was es je Halt einbringt, und die Eigenheiten, die die Rechnung ändern."
 sidebar:
   order: 20
+  label: "Züge & Busse"
 ---
 
 import Status from '../../../../components/Status.astro';
+import AtAGlance from '../../../../components/AtAGlance.astro';
+
+<AtAGlance>
+- **30 Zugplätze** (Personen-, Einschienen- und Güterzüge zusammen) und **20 Busplätze**; Züge haben 2 bis 5 Wagen.
+- Ein Fahrzeug verdient nur, **wenn es hält**: Grundtarif × Entfernungsfaktor × Fahrgäste (÷ 100 bei Zügen, ÷ 25 bei
+  Bussen).
+- **Fünf Wagen sind die billigsten Plätze**; mehr als 2.500 Fahrgäste passen nie in einen Zug.
+- Die Betriebskosten sind winzig, und Fahrzeuge **verschleißen nie und verlieren keinen Wert**: Ihr Buchwert ist immer
+  der heutige Preis.
+- Ein Verkauf bringt 60 % des Preises zurück; das Fahrzeug muss vorher vom Netz.
+</AtAGlance>
 
 Ein Fahrzeug verdient nur, wenn es an einem Bahnhof hält: alle steigen aus, die Strecke seit dem letzten Halt wird
 bezahlt, und neue Fahrgäste steigen ein. Alles andere (fahren, warten, wenden) kostet fast nichts. Diese Seite erklärt
@@ -67,8 +79,8 @@ teurer im Betrieb. <Status kind="code" />
 ## Was es beeinflusst
 
 - **Kasse und Gewinn:** Fahrpreise sind Einnahmen, Käufe und laufende Kosten Ausgaben des Geschäftsjahres. <Status kind="code" />
-- **Bilanz:** Fahrzeuge zählen zum Vermögen (sie heben den Kreditrahmen der Bank), die Vermögenssteuer von 5 %
-  übergeht sie aber. <Status kind="code" />
+- **Bilanz:** Fahrzeuge zählen zum Vermögen mit **genau ihrem aktuellen Kaufpreis** bei gleicher Wagenzahl: nie eine
+  Abschreibung. Sie heben den Kreditrahmen der Bank, die Vermögenssteuer von 5 % übergeht sie aber. <Status kind="code" />
 - **Die Stadt:** jeder Fahrgast, den ein Fahrzeug an einen Bahnhof bringt, füllt dessen Wachstumsbudget, siehe
   [Bahnhöfe](/open-atrain4/de/guides/stations/). <Status kind="code" />
 

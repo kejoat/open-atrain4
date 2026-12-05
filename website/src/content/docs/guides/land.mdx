@@ -3,13 +3,23 @@ title: Land and real estate
 description: What land costs and earns, what it is really good for, why it is no investment, and what the EIGEN, OFFEN, HÜGEL and AGRAR counters actually count.
 sidebar:
   order: 24
+  label: "Land"
 ---
 
 import Status from '../../../components/Status.astro';
 import Advisor from '../../../components/Advisor.astro';
+import AtAGlance from '../../../components/AtAGlance.astro';
 
-Land is the dark brown ground on the map. You trade it with the land tool (*BAULAND*) of the Build menu: drag a
-rectangle and click, in buy (*KAUF*) or sell (*VERK*) mode. The window is shown in the
+<AtAGlance>
+- A cell costs **7,500 DM** almost everywhere and never gets dearer: land is **no investment**.
+- Its real use is **storage for construction material**, which buildings and town growth need nearby.
+- Never buy land before building: a building adds at most **12,000 DM** for all its land.
+- Land under the map's own roads and railways can be bought at no extra price; land under track cannot be sold.
+- The counters **EIGEN / OFFEN / HÜGEL / AGRAR** count the whole map, not your property.
+</AtAGlance>
+
+Land is the dark brown ground on the map. You trade it with the land tool of the Build menu ("BAULAND" in the German game): drag a
+rectangle and click, in buy ("KAUF") or sell ("VERK") mode. The window is shown in the
 [land catalogue](/open-atrain4/catalogue/land-and-subsidiaries/). All rules here are read from the program
 <Status kind="code" />; prices and the land tool were also checked by running the game's own routines in an
 emulator.
@@ -24,7 +34,11 @@ emulator.
   already yours and the price class is low.
 - **Selling** uses the same rule, so a cell whose neighbours are yours fetches **nothing**. The interior of a large
   block of your land sells for 0; a whole selection that adds up to 0 still brings 1,250 DM.
-- Only free cells can be bought, and only your own cells without track or road can be sold.
+- Only cells that are not yours can be bought, and only your own cells **without track or road** can be sold: land
+  under any track stays yours for good.
+- **Land under the map's own roads and railways** (also under its station track) can be bought, but it adds **nothing**
+  to the price: a selection of only such cells costs the minimum of 1,250 DM. Track you built yourself already makes
+  the land under it yours. <Status kind="verified" />
 
 **Building on land**
 
@@ -48,13 +62,13 @@ within 16 cells, new buildings and tower storeys from within 32 cells. Without m
 
 ## What the counters really count
 
-The land window shows four counters, the Filialen window the same four under other names. Together they always add up
-to **16,384**, every cell of the 128 × 128 map. They are **not** what their labels suggest <Status kind="code" />:
+The land window shows four counters, the Subsidiaries window the same four under other names. Together they always add up
+to **16,384**, every cell of the 128 × 128 map. They are **not** what their labels suggest <Status kind="verified" />:
 
-| Counter (land / Filialen) | Manual | What the program counts |
+| Counter (land window / Subsidiaries window, German labels) | Manual | What the program counts |
 | --- | --- | --- |
-| **EIGEN** / STRAS/SCHI | your land | cells with **any** track or road at ground level (also the city's roads) and cells of your own land |
-| **OFFEN** / FREILAND | land for sale | open ground and fields |
+| **EIGEN** / STRAS/SCHI | your land | **roads, rails and cleared land**: every cell with track or road at ground level (also the city's) and every cleared cell, yours or not |
+| **OFFEN** / FREILAND | land for sale | **flat open lots** without anything on them |
 | **HÜGEL** / GEBIRGE | hill land for ski areas | sloped cells (corners at different heights); always 0 in the Vienna scenario |
 | **AGRAR** | farmland | fallow land: what a declining district leaves behind and what a growing one builds on |
 
@@ -84,7 +98,3 @@ Land is cheap shelf space, nothing more. Put it where trains unload material, an
 - **Selling a lot of land at once** can shrink the land value in your balance sheet to an eighth instead of
   subtracting the sale price, until the next monthly valuation corrects it.
 
-## Open questions
-
-- The exact sprite rules behind OFFEN (some building sprites fall into it).
-- Whether cells under existing track can be bought at all (the price rule would charge nothing for them).

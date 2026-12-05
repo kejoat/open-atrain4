@@ -1,43 +1,54 @@
 ---
 title: "Super Projects: Euro-TGV and Mag-Lev"
-description: "What the two Super Projects cost, how the line is built one block per working day, what stops it, what you get at the end, and what is still unknown about their earnings."
+description: "What the two Super Projects cost, how the line is built one block per working day, what pauses it, what you get at the end, and how to make the train earn money: a station on the line."
 sidebar:
   order: 26
+  label: "Super Projects"
 ---
 
 import Status from '../../../components/Status.astro';
+import AtAGlance from '../../../components/AtAGlance.astro';
 
-The Project menu offers two Super Projects: a high-speed line (**HGV** in the German game, *Euro-TGV* in the English
-one, "Starlight" in the manual) and a maglev line (**Schwebebahn**, *Mag-Lev*). Both are straight lines from a point
+<AtAGlance>
+- Two straight lines from a point you choose to the map edge: **Euro-TGV** (about 2.6 million DM per block) and
+  **Mag-Lev** (about 4.8 million DM per block), paid in full when you accept.
+- The line grows **one block per working day**; an obstacle only **pauses** the work until the block is free.
+- At the end you get one 5-car train that can never be sold.
+- **Build an elevated station on the finished line**, or the train never earns anything: both ends are map-edge
+  portals.
+</AtAGlance>
+
+The Project menu offers two Super Projects: a high-speed line (**Euro-TGV**; "HGV" in the German game, "Starlight" in
+the manual) and a maglev line (**Mag-Lev**; "Schwebebahn" in the German game). Both are straight lines from a point
 you choose to the edge of the map, with one special train. <Status kind="verified" /> <Status kind="code" />
 
 ## How it works
 
 **Choosing the line.** You pick a start point on the small map and one of two directions. The guideway runs at
 ground level (one level up if the ground is blocked) and carries the track one level higher. The cost estimate updates
-as you move the cursor; ANNEHMEN (accept) books the whole price at once. Once accepted, a project cannot be cancelled. <Status kind="code" /> <Status kind="manual" />
+as you move the cursor; ACCEPT ("ANNEHMEN" in the German game) books the whole price at once. Once accepted, a project cannot be cancelled. <Status kind="code" /> <Status kind="manual" />
 
 **The cost estimate** has five lines. With *n* = blocks to the map edge, *T* = a terrain sum along the line and
 *L* = a land-price sum along it <Status kind="code" />:
 
-| Line | HGV (× 25,000 DM) | Schwebebahn (× 37,500 DM) |
+| Line | Euro-TGV (× 25,000 DM) | Mag-Lev (× 37,500 DM) |
 | --- | --- | --- |
-| right of way (WEGERECHTE) | L + n | L + n |
-| research (FORSCHUNG/ENTW) | 15 n | 30 n |
-| foundations (FUNDAMENTE) | 50 T + 30 n | 50 T + 35 n |
+| right of way ("WEGERECHTE") | L + n | L + n |
+| research and development ("FORSCHUNG/ENTW") | 15 n | 30 n |
+| foundations ("FUNDAMENTE") | 50 T + 30 n | 50 T + 35 n |
 | infrastructure | L + 40 T + 50 n | L + 45 T + 50 n |
 | other costs | a tenth of the three lines above | the same |
 
-So a block of line costs roughly **2.6 million DM** for HGV and **4.8 million DM** for the Schwebebahn, plus terrain and
-land. Example from our test game (Como, default start): HGV 154,950,000 DM, Schwebebahn 290,250,000 DM.
-<Status kind="verified" />
+So a block of line costs roughly **2.6 million DM** for the Euro-TGV and **4.8 million DM** for the Mag-Lev, plus terrain
+and land. Example from our test game (Como, default start): Euro-TGV 154,950,000 DM; Mag-Lev 290,850,000 DM, of which
+right of way 3,037,500 DM and other costs 26,137,500 DM. Both totals match the formula exactly. <Status kind="verified" />
 
-**Construction.** The line grows by **one block per working day (Monday to Friday)**: HGV at 16:00, Schwebebahn at
+**Construction.** The line grows by **one block per working day (Monday to Friday)**: Euro-TGV at 16:00, Mag-Lev at
 15:00. A 30-block line takes six weeks. <Status kind="code" />
 
-**Obstacles.** A building, a tower, a station or track on the next block stops the work. In the code the step is
-simply tried again every working day, so the work goes on as soon as the block is free. (The manual says the work
-stops for good.) <Status kind="code" /> <Status kind="manual" />
+**Obstacles.** A building, a tower, a station or track on the next block **pauses** the work. The step is simply tried
+again every working day, so the work goes on as soon as the block is free. (The manual says the work stops for good;
+the program does not.) <Status kind="code" />
 
 **Completion.** When the line reaches the edge, both ends become map-edge portals and the project's train appears in
 its own slot: 5 cars, always the same model. It cannot be sold or removed. It runs like any train: through portals
@@ -56,13 +67,25 @@ and with fares at stations. <Status kind="code" />
 - **Keep the route clear.** A blocked block halts the work until it is free. Remove your own buildings and track in
   the way before you accept, and remember that the town may build on the route while the line grows.
 - **Accept in a profitable year:** half the price comes back through a lower income tax. <Status kind="code" />
-- **Think of it as prestige.** Its train only earns money when it stops at stations (see below).
+- **Put a station far from the edge.** Passengers coming in from a portal pay by the distance to the first station.
 
-## Unknowns and quirks
+## Making the train earn: a station on the line
 
-- **Earnings are not yet clear.** Fares are only paid at stations; passengers the train carries into a portal are lost
-  without pay. Whether you can build a station on the finished line has not been checked yet. Without one, the train
-  only shuttles between the two portals and earns nothing. <Status kind="code" />
-- The project trains read their stop settings and their "reverse here" flag from the wrong tables, so their behaviour
-  at stations is hard to predict. <Status kind="code" />
+**You can build a station on the finished line**, and the project train **stops there and earns fares** like any train.
+Without a station it only shuttles between the two portals and never earns anything: passengers it carries into a
+portal are lost without pay, and both ends are portals. <Status kind="verified" />
+
+- Use the ordinary station tool on a straight stretch of the line (not on a tunnel mouth). The line runs one level
+  above the ground, so the station must be an **elevated (large) type**, and the building row beside the line must be
+  free.
+- In our test (Seattle) the train stopped at the station on every pass in both directions and was paid each time:
+  about 9,600 DM after the long run from the far portal, 800 DM after a short run from the near one.
+
+## Quirks
+
+- **Long stops:** the project trains read their stop length from the wrong place, the next station's record. If the
+  station on the line is the last one in your station list, the train waits until **12:00** at every stop (up to a
+  day); otherwise the stop length changes with that next station's passenger count. Read from the code, not yet
+  tried in the running game.
+  <Status kind="code" />
 - "Starlight" appears only in the manual; the German game says HGV, the English one Euro-TGV. <Status kind="verified" />
