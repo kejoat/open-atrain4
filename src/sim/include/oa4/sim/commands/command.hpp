@@ -7,6 +7,7 @@
 // Every command has a stable name and named i32 fields (`fields()`), which makes them serialisable without a JSON
 // dependency in `sim` (CommandRecord; the JSON form lives in oa4::save, command_json.hpp).
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -325,6 +326,29 @@ struct GrowthOpen {  // Wachstum (531f:000c): city_blocks_rebuild 1bba:0182 (cit
     static void fields(Self& /*self*/, F&& /*f*/) {}
 };
 
+// Wachstum name fields (ui.md 14): the city name (AV 0x20, DS:0x1648) or the company name (AV 0x0E3E, DS:0x165E) in
+// the game's character set, up to 16 characters packed four per field so the record stays integer-only.
+struct SetName {
+    static constexpr std::string_view kName = "set_name";
+    static constexpr std::int32_t kMaxLength = 16;
+    std::int32_t company = 0;  // 0 city, 1 company
+    std::int32_t length = 0;   // characters, 1..16
+    std::array<std::int32_t, 4> text{};
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("company", s.company);
+        f("length", s.length);
+        f("t0", s.text[0]);
+        f("t1", s.text[1]);
+        f("t2", s.text[2]);
+        f("t3", s.text[3]);
+    }
+};
+// Packs `name` (game encoding, at most 16 bytes; longer is cut) into a SetName command.
+[[nodiscard]] SetName make_set_name(bool company, std::string_view name);
+// The name a SetName carries.
+[[nodiscard]] std::string name_text(const SetName& c);
+
 // --- subsidiaries (city-and-market.md 3.5; ui.md 13) and Super Projects (transport.md 6.3; ui.md 16.5) ---
 // Declared so journals and replays keep their meaning; refused with Reason::not_specified until the RE of 5388 (G6)
 // and of the 5051 dialog (G2c) is done.
@@ -395,7 +419,7 @@ using Command = std::variant<BankOpen, LoanTake, LoanRepay, VehicleBuy, VehicleS
                              VehicleReverse, ScheduleSet, ScheduleMonths, TrackDrag, StationTool, StationStage, LandBuy,
                              LandSell, Demolish, SharesBuy, SharesSell, SetSpeed, SetPause, SetFastForward,
                              SetViewLevel, TrackSlope, BuildingPlace, BuildingRemove, ReportOpen, SubsidiaryMarketOpen,
-                             GrowthOpen, SubsidiaryBuy, SubsidiarySell, SuperProjectStart>;
+                             GrowthOpen, SubsidiaryBuy, SubsidiarySell, SuperProjectStart, SetName>;
 
 [[nodiscard]] std::string_view name(const Command& c) noexcept;
 // "loan_take amount=1000 term=2" for logs and journals.

@@ -408,6 +408,11 @@ TEST_CASE("map screen: every bottom-bar, sub-menu and tool event reaches its reg
         INFO("event " << c);
         a.press(c);
         a.frame(0);
+        if (c == app::code::growth) {  // implemented (G7; the fixture's A4.FMT has no window 80): no stub message
+            CHECK_FALSE(a.message_open());
+            CHECK(a.game_windows().empty());
+            continue;
+        }
         CHECK(a.message_open());
         CHECK(a.game_windows().empty());
         click(a, {300, 200}, ui::Button::right);

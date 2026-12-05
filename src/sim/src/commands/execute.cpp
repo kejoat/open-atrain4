@@ -687,6 +687,23 @@ Result run(const SubsidiaryMarketOpen& /*c*/, const Target& t, bool /*free*/) {
 }
 Result run(const GrowthOpen& /*c*/, const Target& t, bool /*free*/) {
     city::rebuild_on_load(*t.city, *t.state);
+    t.state->population_history[0] = t.city->state.stats.population;
+    return {};
+}
+// Name edits of the Wachstum window: characters 0x20..0x7A of the game's font, 1..16 of them.
+Result run(const SetName& c, const Target& t, bool /*free*/) {
+    if ((c.company != 0 && c.company != 1) || c.length < 1 || c.length > SetName::kMaxLength) {
+        return refuse(Reason::invalid_argument);
+    }
+    const std::string text = name_text(c);
+    for (const char ch : text) {
+        if (static_cast<unsigned char>(ch) < 0x20 || static_cast<unsigned char>(ch) > 0x7A) {
+            return refuse(Reason::invalid_argument);
+        }
+    }
+    auto& field = c.company != 0 ? t.state->company_name : t.state->city_name;
+    field.fill(0);
+    std::copy(text.begin(), text.end(), field.begin());
     return {};
 }
 // Declared only: the original's rules are not in the spec yet (packages G6, G2c).

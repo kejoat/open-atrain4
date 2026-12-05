@@ -31,6 +31,9 @@ namespace oa4::sim::transport {
 struct Network;
 class TransportWorld;
 }  // namespace oa4::sim::transport
+namespace oa4::sim::city {
+struct City;
+}  // namespace oa4::sim::city
 
 namespace oa4::app {
 
@@ -105,6 +108,8 @@ public:
     // Effective rules hash of this game (sim/rule_set.hpp): the EXE's vanilla values and the rule options.
     [[nodiscard]] const std::string& rules_hash() const noexcept { return rules_hash_; }
     [[nodiscard]] bool has_transport() const noexcept { return net_ != nullptr; }
+    // The city model the commands act on (statistics of the Wachstum window); null without the executable's tables.
+    [[nodiscard]] const sim::city::City* city() const noexcept { return city_.get(); }
     [[nodiscard]] std::uint64_t ticks() const noexcept { return ticks_; }
     [[nodiscard]] const std::string& name() const noexcept { return name_; }
     [[nodiscard]] unsigned scenario() const noexcept { return scenario_; }
@@ -125,6 +130,8 @@ public:
 private:
     GameSession();
     void setup_transport(const world::GameTables& tables);
+    // Creates the city model of the executable's tables and attaches it with the transport model to the simulation.
+    void attach_models(const world::GameTables* tables);
     void start_mods();
     [[nodiscard]] std::uint64_t mod_seed() const noexcept;
     void sync_set();
@@ -136,6 +143,7 @@ private:
     std::optional<sim::RuleSet> rule_set_;  // the effective rules (oa4.rules.get of the mods)
     std::unique_ptr<sim::transport::Network> net_;
     std::unique_ptr<sim::transport::TransportWorld> world_;
+    std::unique_ptr<sim::city::City> city_;
     std::unique_ptr<sim::Simulation> sim_;
     sim::Events pending_;
     std::uint64_t ticks_ = 0;

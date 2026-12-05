@@ -117,6 +117,9 @@ public:
 
     [[nodiscard]] virtual bool modal() const noexcept { return true; }
     [[nodiscard]] virtual CloseRule close_rule() const noexcept { return CloseRule::escape_only; }
+    // The window edits text and wants Esc itself (cancels the edit) instead of being closed by the manager; Esc then
+    // arrives in on_event as ui::event::escape and the window returns Step::close when it is done.
+    [[nodiscard]] virtual bool captures_escape() const noexcept { return false; }
     // Poll mode: true = report on press (dialogs), false = report while held (map tools, ui.md 16.1).
     [[nodiscard]] virtual bool report_on_press() const noexcept { return true; }
     // The window leaves the map view less room while it is open (ui.md 12-14).

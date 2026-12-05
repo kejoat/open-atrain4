@@ -62,7 +62,8 @@ std::vector<Command> samples() {
         GrowthOpen{},
         SubsidiaryBuy{.category = 4, .entry = 17},
         SubsidiarySell{.category = 20, .entry = 3},
-        SuperProjectStart{.project = 1}};
+        SuperProjectStart{.project = 1},
+        make_set_name(true, "AB CD")};
 }
 
 }  // namespace

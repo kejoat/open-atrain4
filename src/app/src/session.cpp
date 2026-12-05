@@ -12,6 +12,7 @@
 #include "oa4/core/log.hpp"
 #include "oa4/core/version.hpp"
 #include "oa4/save/new_game.hpp"
+#include "oa4/sim/city/state.hpp"
 #include "oa4/sim/city/tables.hpp"
 #include "oa4/sim/rule_set.hpp"
 #include "oa4/sim/transport/movement.hpp"
@@ -71,6 +72,29 @@ constexpr std::size_t kAvWindow0X = 0x3E;
 constexpr std::size_t kAvWindow0Y = 0x42;
 constexpr std::size_t kAvSatelliteStage0 = 0x6C;
 constexpr std::size_t kAvCitySizeClass = 0x0E7A;
+constexpr std::size_t kAvCompanyName = 0x0E3E;
+constexpr std::size_t kAvPopulationHistory = 0x0E52;
+
+// The names and the 18-year statistics live in the state for the window commands; AV.DAT keeps the bytes.
+void load_names(save::AvImage& av) {
+    sim::GameState& s = av.state;
+    std::copy_n(av.raw.begin() + static_cast<std::ptrdiff_t>(save::av::name), s.city_name.size(), s.city_name.begin());
+    std::copy_n(av.raw.begin() + static_cast<std::ptrdiff_t>(kAvCompanyName), s.company_name.size(),
+                s.company_name.begin());
+    for (std::size_t k = 0; k < s.population_history.size(); ++k) {
+        s.population_history[k] = av.word(kAvPopulationHistory + 2 * k);
+    }
+}
+
+void store_names(save::AvImage& av) {
+    const sim::GameState& s = av.state;
+    std::copy(s.city_name.begin(), s.city_name.end(), av.raw.begin() + static_cast<std::ptrdiff_t>(save::av::name));
+    std::copy(s.company_name.begin(), s.company_name.end(),
+              av.raw.begin() + static_cast<std::ptrdiff_t>(kAvCompanyName));
+    for (std::size_t k = 0; k < s.population_history.size(); ++k) {
+        av.set_word(kAvPopulationHistory + 2 * k, s.population_history[k]);
+    }
+}
 
 std::vector<std::uint8_t> u16_le(const std::vector<std::uint16_t>& words) {
     std::vector<std::uint8_t> out(words.size() * 2);
@@ -205,12 +229,13 @@ std::unique_ptr<GameSession> GameSession::new_game(save::SaveSet files, const st
         throw SessionError(std::format("new game on {} (scenario {}) failed: {}", folder, scenario, e.what()));
     }
     s->av_ = result.av;
+    load_names(s->av_);
     if (s->net_) {
         s->net_->city.size_class = s->av_.word(kAvCitySizeClass);
         tr::sync_economy(*s->net_, s->av_.state);
     }
     s->sim_ = std::make_unique<sim::Simulation>(s->av_.state, world, sim::Rng{}, rules);
-    s->sim_->attach(s->net_.get(), nullptr);
+    s->attach_models(tables);
     s->pending_ = std::move(result.events);
     s->name_ = s->av_.name();
     s->scenario_ = scenario;
@@ -269,6 +294,7 @@ std::unique_ptr<GameSession> GameSession::load(const fs::path& folder, const wor
         s->av_ = s->set_.av();
         s->set_.read_network(s->av_.state);
         save::apply_load_rules(s->av_, hooks, true, world, game_rules);
+        load_names(s->av_);
     } catch (const std::exception& e) {
         throw SessionError(std::format("{} cannot be loaded: {}", folder.string(), e.what()));
     }
@@ -291,7 +317,7 @@ std::unique_ptr<GameSession> GameSession::load(const fs::path& folder, const wor
         }
     }
     s->sim_ = std::make_unique<sim::Simulation>(s->av_.state, world, rng, game_rules);
-    s->sim_->attach(s->net_.get(), nullptr);
+    s->attach_models(tables);
     s->start_mods();
     if (s->mods_) {
         s->mods_->game_load(s->state(), saved, s->mod_seed());
@@ -306,6 +332,17 @@ std::unique_ptr<GameSession> GameSession::load(const fs::path& folder, const wor
     OA4_LOG_INFO("app", "loaded '{}' (scenario {}) from {}: {:03}-{:02}-{:02} {:02}:00, cash {} units", s->name_,
                  s->scenario_, folder.string(), st.year, st.month, st.day, st.hour, st.cash);
     return s;
+}
+
+void GameSession::attach_models(const world::GameTables* tables) {
+    if (net_ && tables != nullptr) {
+        city_ = std::make_unique<sim::city::City>(*net_);
+        for (const world::DgroupWindow& w : tables->city_windows) {
+            city_->tables.load(w.ds, w.bytes);
+        }
+        city_->rng = &sim_->rng();
+    }
+    sim_->attach(net_.get(), city_.get());
 }
 
 void GameSession::start_mods() {
@@ -340,6 +377,7 @@ void GameSession::set_view(const render::Camera& camera) {
 
 void GameSession::sync_set() {
     av_.state = sim_->state();
+    store_names(av_);
     set_.set_av(av_, save::AvWriteMode::canonical);
     if (net_) {
         set_.write_network(*net_);

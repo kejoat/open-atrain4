@@ -123,7 +123,7 @@ void WindowManager::update(WindowContext& ctx) {
     if (r.code == 0) {
         return;
     }
-    if (r.code == ui::event::escape || window->close_rule() == CloseRule::any_event) {
+    if ((r.code == ui::event::escape && !window->captures_escape()) || window->close_rule() == CloseRule::any_event) {
         OA4_LOG_DEBUG("app", "window '{}': event {:#x} closes it", open_[top - 1].entry->name, r.code);
         close_at(ctx, top - 1);
         return;
