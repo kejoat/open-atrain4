@@ -402,7 +402,7 @@ private:
             if (now.sub_tick != 0) {
                 continue;
             }
-            for (const int other : {1, 2}) {
+            for (const std::size_t other : {std::size_t{1}, std::size_t{2}}) {
                 if (const auto difference = compare(*lanes[0], *lanes[other])) {
                     add(CheckSeverity::error, "determinism", scripts()->sim,
                         std::format("{} differs from the first run at {}: {}",
