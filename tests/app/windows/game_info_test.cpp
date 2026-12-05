@@ -34,6 +34,7 @@ constexpr std::uint8_t kBackground = 0x33;
 constexpr std::uint8_t kBody = 0x0F;
 constexpr std::uint8_t kLine = 0x0B;
 constexpr std::uint8_t kWhite = 0xBF;
+constexpr std::uint8_t kBlack = 0x00;
 constexpr std::uint8_t kInk = 0xBB;
 constexpr std::uint8_t kChosen = 0xCB;
 constexpr std::uint8_t kYellow = 0xB7;
