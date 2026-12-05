@@ -1,7 +1,7 @@
 # Dependency map and parallel tracks
 
 What can run at the same time. Milestones and their exit criteria: [`../plan.md`](../plan.md) section 7; packages:
-`m0-m1.md`, `m2.md`, `m3.md`, [`m8.md`](m8.md). Updated whenever a package starts or finishes.
+`m0-m1.md`, `m2.md`, `m3.md`, [`m8.md`](m8.md), [`m9.md`](m9.md). Updated whenever a package starts or finishes.
 
 ## Principle
 
@@ -59,6 +59,8 @@ flowchart LR
   C7 --> C8
   C3r --> C9
   C5 --> C9
+  C6 --> C9
+  C8 --> C9
   C8 --> C10
   C9 --> C10
 ```
@@ -76,5 +78,6 @@ flowchart LR
 | M6 C++ transport simulation | done (save wiring done); lock-step check vs the original running |
 | M7 C++ city/market | running |
 | M8 mods | **planned**: packages [`m8.md`](m8.md), design [`../design/mod-api.md`](../design/mod-api.md) (owner decisions D1–D11 open); M8.1 rule catalogue and M8.3 manifest validator can start in parallel with M7, hook dispatch (M8.8) waits for a stable M6/M7 tick |
-| M9 editor, M10 release | later |
+| M9 map editor | **planned**: packages [`m9.md`](m9.md), design [`../design/map-editor.md`](../design/map-editor.md) (owner decisions E1–E10 open); M9.0 construction RE and M9.2/M9.3 editor core + shell can start now; track/station/vehicle tools wait for the M9.1 construction commands (need M9.0 and the M8.0 command layer); mod package export needs M8.3/M8.5 |
+| M10 release | later |
 | Website | owner chooses among mockup variations B1–B4 (local) |

@@ -1,0 +1,378 @@
+# Map editor (design proposal, M9)
+
+Status: **proposal, 2026-12-05**. Owner decisions are collected in section 10 (E1–E10); once taken they become an
+ADR and this page is updated. Work packages: [`../roadmap/m9.md`](../roadmap/m9.md).
+
+Binding inputs: [`../plan.md`](../plan.md) 2 and 5b (editor = mode of the game executable, edits through commands,
+saves original-format map folders that load in the original), ADR 0003 (logging, crash reports), 0006 (original
+files + `OPENA4.JSON` sidecar), 0008 (mod packages), 0009 (vanilla bit-exact, clean room, no game data in the repo),
+0012 (de/en, per-user data folder), 0015 (SDL_Renderer + Dear ImGui backends; ImGui only for tools and the editor).
+Format and rule sources: [`../spec/formats/maps.md`](../spec/formats/maps.md),
+[`../spec/formats/saves.md`](../spec/formats/saves.md), [`../spec/transport.md`](../spec/transport.md),
+[`../spec/city-and-market.md`](../spec/city-and-market.md), [`../spec/manual-rules.md`](../spec/manual-rules.md),
+[`mod-api.md`](mod-api.md) section 7 (maps as data mods).
+
+## 1. Goals and non-goals
+
+Goals:
+
+1. **An editor map plays in the remake and in DOSBox** (plan.md M9). Everything the editor writes is a byte-valid
+   `MAPnn` folder of the original: 13 raw files, exact sizes, values in the ranges the original's code handles.
+2. **The editor changes the map with the game's own rules.** Track, road, station, vehicle and catalogue changes go
+   through the same `sim` functions the game's tools use (catalogue setters `1f6e:00aa` / `1f6e:037e`, construction
+   commands of M9.1), so the editor cannot create a state the game's code would not understand.
+3. **Undo/redo for every change**, including the hidden side effects (DC counts, catalogue rows, AP/PB shifts).
+4. **Validator** that answers "will this load and run in the original?" before saving or packaging, and tells what
+   is wrong, where (cell, level, record) and which spec rule it breaks.
+5. **Sharing without game data:** maps made from the blank template can be packaged as data mods (mod-api.md 7);
+   maps derived from the original maps stay local (E5).
+
+Non-goals for M9: new sprites or buildings (art replacement is a mod matter, mod-api.md D6), map sizes other than
+128 × 128, scenario goals or triggers beyond the original's (Lua mods, M8), random map generation (later, optional),
+editing a running game ("sandbox mode", later), multiplayer editing.
+
+## 2. How comparable projects do it
+
+| Project | What it offers | What we take |
+|---|---|---|
+| **OpenTTD scenario editor** | separate editor mode on the game's renderer; landscaping toolbar (raise, lower, level, clear, buy land, trees, signs), random or manual towns and industries, roads and waterways; **no railways or airports** because the editor has no company; a "generate map" step for size and climate; scenario start year as a setting | editor as a mode of the game; landscaping tools with the "base grows with the peak" propagation; scenario settings as a separate panel. Unlike OpenTTD we allow rails, stations and vehicles because the A IV map format stores them and the original maps contain them |
+| **OpenRCT2 scenario editor** | a **staged workflow**: object selection → landscape editor → inventions → options → objective → save; the object selection decides which objects the park may contain (capacity) | the **catalogue manager** plays the role of object selection: the map's DB/DR catalogue has fixed capacity (512 / 1024 stacks) and the player should see and manage it; a final "save" step that runs the validator first |
+| **Tiled** | layers, stamp brush, tile palette, custom properties, an undo stack built on Qt's `QUndoStack` | palette of cell stacks, stamps, a property inspector; Qt's undo model: commands with an id and `mergeWith()` for compression, macros (`beginMacro`/`endMacro`) for grouped edits |
+| **General undo practice** (Qt undo framework, command pattern literature) | command objects with do/undo; merge consecutive small commands (typing, drags); store minimal state, not whole snapshots | brush strokes and drags are one **transaction** = one undo step; undo data is a minimal byte diff (section 6) |
+
+Sources: section 11.
+
+## 3. Architecture
+
+```mermaid
+flowchart TB
+  App["app (openA4): title menu / --editor; ImGui panels, input, overlays"]
+  Editor["editor (new library, no SDL/ImGui): Document, commands, transactions, undo, journal, validator, exporters"]
+  Render["render: MapRenderer, camera, satellite; + pick_cell() (pure)"]
+  Sim["sim: MapLayers + catalogue setters, transport Network, city tables, construction commands (free flag)"]
+  Save["save: SaveSet, AV codec, sidecar, new game"]
+  Content["content: VFS, map packages (M8)"]
+  World["world: MapData, exe tables"]
+  Cli["cli: map new / validate / export / pack / rules"]
+  App --> Editor & Render
+  Cli --> Editor
+  Editor --> Sim & Save & Content & World
+  Render --> World
+```
+
+- **`editor`** is a library like `sim`: no SDL, no ImGui, fully testable headless. It links `sim`, `save`, `world`,
+  `content`, `core`; never `render`, `ui` or `platform`. The ImGui panels live in `app` (or a small `editor_ui`
+  library if `app` grows too large); `openA4-cli` uses the same library for validate/export.
+- **`Document`** = the editable state, the single source of truth while editing:
+  `sim::transport::Network` (MapLayers MB/MR/MH/MA/DB/DR/DC, vehicles AT, stations AS, stops SB, AP, PB),
+  the `save::AvImage` (scenario fields, subsidiaries, loans, stock records), the city tables the validator needs
+  (rebuilt, not stored), the map metadata (`map.json` content, section 5.3) and the **provenance** (blank template,
+  original map with its hash, imported package).
+- **Rendering:** after each command the document produces a `world::MapData` from the changed buffers
+  (`MapData::from_files`, ~124 KB copy) and the existing `MapRenderer` draws it, so the editor shows exactly what the
+  game shows (pixel-identical with overlays off). Overlays (cursor cell, brush footprint, grid, validation markers,
+  height numbers, landclass or catalogue heat maps) are drawn with the ImGui draw list on top, never into the 8-bit
+  framebuffer.
+- **Picking** `render::pick_cell(viewport, map, screen point, working level)`: inverse of the projection of
+  maps.md ("The isometric view": `X = (x − vx)·32 + (y & 1)·16 + ox − 16`, `Y = (y − vy − 1)·8 + oy`, level L drawn
+  16·L pixels higher); candidates are tested front to back against the cell's terrain diamond at its corner heights
+  (maps.md "Corner heights"); with a working level set (underground or elevated building) the diamond at that level
+  is used. In the 180° view the result is mirrored back to map coordinates (maps.md "180° view"). Pure function,
+  unit-tested.
+- **Shared rules:** the editor never writes MB/MR/DB/DR/DC directly. Cell-type changes use the `1f6e:00aa` setter
+  (today `city::detail::set_sprite`, to be promoted to a public `sim` API), track changes use
+  `MapLayers::set_track_sprite` (`1f6e:037e`, transport.md 3.6a), construction uses the M9.1 commands with the
+  *free* flag (no `cash_check_afford`, no booking, no RNG mix counter increment, transport.md 9). Only editor-only
+  operations (heights, raw AV fields, expert sprite edits) are implemented in `editor`, each with its validator rule.
+- **Logging (ADR 0003):** modules `editor`, `editor.cmd`, `editor.validate`, `editor.io`; every command logs at
+  DEBUG with its parameters and at WARN/ERROR with cell, level, record and values when refused; `LOG_SCOPE` around
+  every command and validator run; the crash report adds the current tool, document provenance and the last 20
+  journal entries.
+
+## 4. Validity rules per object type
+
+Tiers: **F** = format (the original loads it and its code works on it; breaking it means stale buffers, reads outside
+tables or corrupted catalogues), **B** = buildable (a player could have built it with the game's tools; the shipped
+maps break some of these on purpose, e.g. portals and pre-built towns), **R** = remake-only data (ignored by DOSBox,
+shown as information). The validator reports F as error, B as warning (E3), R as info.
+
+### 4.1 Terrain (`MH.DAT`; maps.md "Heights", "Corner heights", "Terrain")
+
+- F: one byte per corner point, `y × 128 + x`; bits 0–5 = height in quarter levels 0…63 (level = bits 2–5, level 3 =
+  normal ground = value 12, levels 0–2 underground); bits 6–7 = per-cell value (water/animation frame, slope sub-step
+  of slope track pieces, road check transport.md 3.6).
+- F: per cell the four corners (own point, right neighbour, and the top/bottom points at `x + (y & 1)`, y ∓ 1) must
+  differ by at most 4 quarters (one level); otherwise the original draws **no terrain** for the cell
+  (maps.md Terrain step 2). Raising a point therefore propagates to the neighbours until every affected cell is
+  within the spread (OpenTTD-style "the base grows with the peak").
+- B: cells with track, stations, buildings or towers keep their heights (cell_free, transport.md 3.8.2: a corner above
+  4·L makes a cell unbuildable); terrain tools refuse such cells unless they are cleared first. Slope pieces need MH
+  bits 6–7 = sub-step 0…3 along their 4 cells (transport.md 3.8.3); terrain tools keep bits 6–7.
+- Water: cells whose type has `DB(3) = 0x34` with all corners below 12 are drawn as water by the sprite, not the
+  terrain (maps.md Terrain step 1); ids 0x70–0x77 take their frame from MH bits 6–7. The water tool sets both the
+  cell type (from the catalogue) and the corner heights; exact stacks of shore cells are taken from M9.0 findings.
+
+### 4.2 Cell types and the DB catalogue (`MB`, `MR` bits 12–13, `DB`, `DC`; maps.md, saves.md 8)
+
+- F: cell type = `MB + ((MR >> 12) & 3) << 8` must be **< 512** (DB has 512 rows; 512…1023 would read past `DB.DAT`
+  into `DC` in the original's memory). MR bit 13 is therefore always 0.
+- F: a row is a stack of 16 sprite ids (`0xFF` = nothing). Rows are shared: the setter reuses the lowest row with the
+  same 16 sprites, else the lowest free row (count 0, never row 0), then adjusts DC. A row with count 0 that a cell
+  still uses is corruption (the next setter call may overwrite it). **DC must equal the recount** (E7).
+- F: cell type 0 draws no sprites and no terrain part in some branches (maps.md per-cell procedure: "cell type ≠ 0");
+  the editor never paints type 0 (it is the "void" row).
+- F: catalogue capacity: at most 511 distinct non-void stacks in use. A paint that would need a 512th refuses with
+  a message (counts shown in the catalogue panel).
+- B: sprite ids that are empty in the sprite sheets (e.g. 0x96–0xA7 outside the tower rule, maps.md) draw nothing;
+  allowed only in expert mode.
+
+### 4.3 Ground variants and buildings (maps.md "Sprite selection", city-and-market.md 1.5, 3.2)
+
+- Scatter ids 0x30–0x32 and mode-1 ids (0xB3, 0xB8, 0xBC, 0xBD) choose their picture from the coordinates: placing
+  the id is enough. Crops (0xB8) keep their stage in MR bits 14–15 (0…3, city-and-market.md 1.7); scatter kind 6
+  reads the same bits.
+- Multi-cell buildings (mode-2 ids 0xAA–0xAC, 0xAE, 0xAF, 0xB2, 0xBE, 0xBF) take the piece from
+  `(x, y − 2·level)` modulo the footprint w × h (`DS:0x3714`). B: the editor places the **whole footprint** aligned to
+  the pattern; a partial footprint is a warning (it draws, but the turnover check `152e:2b36` fails, so the building
+  earns nothing as a subsidiary, city-and-market.md 3.2).
+- Factories 0x38/0x3B, subsidiary buildings (categories of city-and-market.md 3.2): F for the subsidiary table in AV
+  (512 entries **sorted by category**, counts per category at AV `0x0E14`, x/y at AV `0x0994`); the editor inserts
+  and removes entries like `subsidiary_alloc`/`subsidiary_free` (`1177:27f4`/`28da`).
+- Material piles: DR sprites 0xFB–0xFE (1–4 units) only on cell levels whose DB sprite is 0x01 or 0x0B
+  (city-and-market.md 1.8).
+- Derived data: landclass (MR bits 10–11) is recomputed by the original block by block every hour; the editor
+  recomputes it for edited blocks on save (E8). City-block statistics are not stored (rebuilt on load).
+
+### 4.4 Office towers and `MA.DAT` (maps.md "Office towers", saves.md 9, city-and-market.md 1.5/1.6)
+
+- Tower = DB sprite 0x96–0xA7 at the ground level L (normally 3) plus the MA byte: bit 7 = town building,
+  bits 4–6 = target storeys, bits 0–2 = storeys built (drawn storeys n = built + 1), bit 3 = protected.
+- F: built ≤ 7; the storeys and roof must stay within levels 0…15 (L + n + 1 ≤ 15); no other DB sprites above the
+  tower in the same stack (quirk: they would be drawn 16 pixels too low).
+- B: built ≤ target (else the hourly scan never grows it but the roof rule shows "complete"); bit 3 only when a
+  subsidiary of categories 18–20 or a player building is on the cell; MA = 0 on cells without a tower sprite
+  (town growth reads it).
+
+### 4.5 Tracks and roads (`MR` bits 0–9, `DR`, `DC`; transport.md 3, 3.6a, 3.8)
+
+- F: track entry < 1024, DR rows of 12 levels (levels 0…11; nothing above level 11). Same catalogue rules as 4.2 with
+  the track setter's quirks (a freed row is filled with 0xFE, entry 0 can be freed: quirk 17). Capacity 1,023 rows.
+- F: every piece's kind (`DS:0x1D32`) must make sense for its neighbours: the validator follows every piece in every
+  direction with `route_next` (transport.md 3.3) and reports one-sided connections (a vehicle would block there) as
+  warnings, unknown kinds (−2…−8) as errors.
+- B (the game's build rules, from transport.md 3.8.2/3.8.3 and manual-rules.md 4.1): rail not on road/road slope/
+  road tunnel/monorail and vice versa; tunnel pieces only where a corner is ≥ 4·L (inside the terrain); bridges and
+  monorail only at L ≥ 4 and where `1f6e:0b48` allows; slopes 4 cells in an odd direction with sub-steps 0…3, L < 11,
+  nothing at L + 1, not on type 0x81 at level 3; no right-angle crossings, switches as the junction setters build
+  them, no diagonal roads; level crossings only as pieces 0x85/0x87 (open). The exact combination rules of the drag
+  (`454e:0536…09b6`) are open RE (M9.0); until then only straight pieces, slopes and the junctions found in the
+  shipped maps are offered.
+- Map-edge portals: piece 0x08 (kind −1) only on edge cells, where vehicles leave and re-enter (transport.md 4.5);
+  B-tier exception: allowed in the editor (the shipped maps use them).
+
+### 4.6 Stations and bus stops (`AS` 60 × 60, `SB` 40 × 52; saves.md 6, transport.md 3.8.4, 4.8)
+
+- F: tables dense (records in use first, a record is in use when byte 0 = x ≠ 0, so **no station anchor at x = 0**);
+  at most 60 stations and 40 stops; x, y, level (+0x02) match station track pieces (kinds 10/11, 0x80–0x83) or the
+  stop's road cell; size class (+0x03 bits 4–6) and platform bytes (+0x3A/0x3B) are one of the stage values of
+  `DS:0x4872`/`DS:0x4880` (stages 1, 3, 4); name 16 characters of the game font; schedule nibbles/PM bits only for
+  slots that exist (AS: 32 vehicles, SB: 20 buses).
+- B (manual-rules.md 4.2/4.3, build handler `3c1f:0000` open RE): next to at least 5 straight track cells parallel to
+  the platform, not on curves, switches, slopes or water, not directly in front of another station, no small elevated
+  or underground station; expansion adds the stage's map pieces (`3c1f:15ae`, open RE). Until M9.0 the editor offers
+  stations only through E9.
+
+### 4.7 Junction choices (`AP` 100 × 7, `PB` 150 × 23; saves.md 7, transport.md 3.5)
+
+- F: records sorted by the 3-byte key (x, y, level), the list ends at the first record with byte 0 = 0 (again: no key
+  with x = 0), capacity 100 / 150; a record only on a junction cell (`route_next` result marks a junction). Removing
+  a junction removes its record (shift down, like the game). Choices default to 0 ("most direct line").
+
+### 4.8 Vehicles and schedules (`AT` 52 × 64; transport.md 2, 4.1, 6.1, 6.2)
+
+- F: slot ranges: 0…29 trains (models 1…42), 30…49 buses (43…52), 50/51 only the Super Project trains (models 53/54,
+  created by the project state machine; E10: not editable). Model 0 = empty slot. Cars 1…5 (train dialog 2…5, buses
+  1); flags 0x20 for freight models 33…42 plus `DS:0x00B2[slot] << 2`; speed delay from `DS:0x007A[model]`; name
+  NUL-terminated (17 characters); state 1 (bought) or 2 (on the map).
+- F: an on-map vehicle's cars stand on consecutive cells along the path follower (transport.md 4.3), on pieces its
+  class may use (6.2: trains kinds 1, 10, 11; monorails 2; buses 6 and 2), not on slopes, 0x8E or switches
+  0x50–0x5F; no two vehicles share a cell; no car within look-ahead reach of an off-map cell near a portal
+  (transport.md 9).
+- Schedules: departure hour nibble + PM bit per vehicle in each AS/SB record (saves.md 6); 14/15 = special; default
+  0xEE. Month mask AT `0x23`. AP bits / PB fields per slot (4.7).
+
+### 4.9 Scenario fields (`AV.DAT`; saves.md 4, 11; economy.md 12)
+
+| Field | AV | What the original does with it at **new game** | Editor |
+|---|---|---|---|
+| scenario number | `0x0000` (≠ 0 marks a used slot) | **overwritten with the slot number** nn of `MAPnn`; nn selects the profile: outside A-IV holder `D728` (0/2000/3000/2000/4000 for 1/2/3/4/≥5), A-IV share count (6,000 … 500), news 10/34 off in 5, divisor of `DS:1B0A` | "scenario profile" = target slot; written as nn |
+| name | `0x0020`, 16 characters + 4 zero bytes | shown in the map list (18-byte head read) and kept | text field, game charset check |
+| date | `0x0006…0x0010` | **overwritten**: 1 April year 1, 0:00 | remake-only option (E6) |
+| cash | `0x13B4` | **overwritten**: 12,500,000 units | remake-only option (E6) |
+| Stammkapital, profit, loans | `0x183C`, `0x1840`, `0x182C`, `0x1858…` | divided by 4; due dates and rates (`0x12AA`) kept | entered as start values, stored ×4 |
+| economy phase, first stock price, CE/CI/CJ | `0x0012`, stock records | reset by `events_reset` | not editable for maps |
+| map windows, zoom, deepest level | `0x003E…0x0044`, `0x0054`, `0x005C` | kept | "start camera" |
+| subsidiaries, statistics, stock records, economy index | `0x0194…`, `0x0EA8…`, `0x12A6` | kept | subsidiaries via 4.3; others read-only until their meaning is known |
+| check value, random words, unused ranges | `0x0046…0x0053`, saves.md 4.3 | not read | check value computed (saves.md 4.5), unused bytes 0 |
+
+Fields marked "open" in saves.md 4.2 are copied from the template (E4) and never edited.
+
+### 4.10 The folder
+
+- F: all 13 files with exactly their sizes (saves.md 1). The original reports only the **last** file's error (AV);
+  a missing or short file silently keeps the previous map's bytes in memory, so the validator treats any size
+  difference as an error. The optional `MAP` marker is written as an empty file. `OPENA4.JSON` next to the files is
+  tolerated by the original for saves (verified 2026-12-05); for map folders it is assumed the same (to confirm in
+  M9.13).
+- F: the original finds maps as `X:MAP01…MAP10` relative to the current directory of the chosen drive; on drive C of
+  the installed game that is `C:\INFOGRAM\A4\MAPnn` (original/README.md: Como and Vancouver are installed that way).
+  So at most **10 maps per drive**, and the slot number is the scenario profile.
+
+## 5. Data flow
+
+### 5.1 Open
+
+`MAPnn`/`SAVnn` folder → `SaveSet::read` (every file issue reported) → `Network::load_records` +
+`MapLayers::load_raw` + AV codec → `Document`. Provenance: the 13 files are hashed and compared with the edition
+database (`data/editions/*.tsv`); a match marks the document "derived from original map *name*". A save opened in the
+editor drops CE/CI/CJ and the running-game fields on export as a map (saves.md 11). Packages open read-only from the
+VFS and are copied into the user's editor folder on first change.
+
+### 5.2 Edit
+
+Tool → command (parameters only) → `Document::execute` inside a transaction → `sim`/`editor` functions change the
+buffers → the undo memento records the byte diff → validator re-checks the touched cells/records incrementally → the
+render cache is refreshed. Every command is appended to the journal (JSON lines), which replays deterministically.
+
+### 5.3 Save and export
+
+- **Editor save** = `MAPnn`-style folder in the per-user data folder (`editor/maps/<name>/`, ADR 0012) + `OPENA4.JSON`
+  with a `map` object: `name`/`description` (de, en), `author`, `license`, `profile` (slot 1…10), `remake_only`
+  (start cash, start date), `provenance` (origin, base map hash), `editor` (release that wrote it). Autosave every
+  few minutes into `editor/autosave/`.
+- **Export to DOSBox**: validator without F errors → write the 13 files into a chosen `MAPnn` (the local helper copies
+  into the DOSBox drive C, `original/drive_c/INFOGRAM/A4/MAPnn`, after asking before overwriting).
+- **Scenario as save** (E6): the same state written as a `SAVnn` folder (16 files, CE/CI/CJ reset state, SAV marker,
+  saves.md 2.6) with the chosen start date and cash, so the original starts it with exactly these values ("load
+  game" instead of "new game").
+- **Mod package**: `maps/<folder>/` with the 13 files + `map.json` (= the `map` object) inside a mod (mod-api.md 7,
+  8.3); refused for documents derived from original maps (E5) and for files whose hash matches a known original map.
+  No preview pictures in packages (a preview rendered from the sprites is game data); the mod browser renders
+  previews at runtime.
+
+## 6. Commands, transactions, undo/redo
+
+- **Command** = plain struct (`kind`, parameters such as cell, level, sprite stack, model, slot) with `execute(Document&)
+  → Result` (ok / refused with reason). Commands never store undo data themselves.
+- **Undo by state diff (memento):** the editable state is small (MB 16 K, MR 32 K, MH 16 K, MA 16 K, DB 8 K, DR 12 K,
+  DC 3 K, AP/PB/AS/SB/AT ≈ 13 K, AV 7 K: ≈ 124 KB). Before a transaction the document marks its buffers; at commit
+  it compares old and new bytes and stores the changed runs (offset, old bytes, new bytes). Undo writes the old runs,
+  redo the new ones. This captures every side effect of the shared setters (catalogue reuse, DC, AP/PB shifts,
+  subsidiary sorting) without a hand-written inverse per command, which is where command-pattern undo usually breaks
+  (E2).
+- **Transactions** group a mouse-down … mouse-up stroke or a drag into one undo step (Qt `beginMacro`/`endMacro`
+  equivalent); the view updates live during the stroke. A refused step inside a stroke ends the stroke's effect at
+  that cell but keeps the earlier cells.
+- **Limits:** history bounded by memory (default 256 MB, at least 200 steps), shown in the History panel with the
+  command names; saving does not clear the history; the dirty flag compares with the saved state hash.
+- **Journal:** commands with parameters, for replay tests, bug reports (support bundle) and the crash report.
+
+## 7. Limits of the original format (what cannot be expressed)
+
+| Limit | Value | Source |
+|---|---|---|
+| map size | 128 × 128 cells, fixed | maps.md |
+| heights | 16 levels in quarter steps (0…63), at most one level difference inside a cell | maps.md Heights, Terrain |
+| track levels | 0…11 (DR has 12 levels) | maps.md, transport.md 3.1 |
+| distinct cell stacks / track stacks | 511 / 1,023 in use at the same time | saves.md 8 |
+| stations / bus stops | 60 / 40, none with x = 0 | saves.md 6 |
+| vehicles | 30 trains, 20 buses, 2 Super Project trains | transport.md 2.1 |
+| junction records | 100 rail (AP), 150 road (PB) | saves.md 7 |
+| subsidiaries | 512 | city-and-market.md 3.1 |
+| art | only the 512 sprite ids of the player's `TILE.DAT`/`T0n.X32`; new pictures only through mods (remake only) | sprites.md, mod-api.md 7 |
+| map list | 10 slots per drive; the slot number is the scenario profile | saves.md 1, 11 |
+| start values | cash and date fixed at new game; phase, events, A-IV shares reset | saves.md 11 |
+| texts | name 16 characters in the game charset; no description field; station names 16, vehicle names 17 | saves.md 4.2, 5, 6 |
+| goals | none per map: win at 19 billion DM, loss at cash ≤ 0, year 1000 or takeover | economy.md 11, city-and-market.md 7 |
+| rules | no per-map rule values; rule patches and scripts are mods (remake only) | mod-api.md |
+| derived data | city blocks not stored; landclass refreshed hourly by the game | city-and-market.md 1.9 |
+
+Everything beyond these limits is remake-only (`map.json`, mods) and marked as such in the editor.
+
+## 8. UI sketch
+
+ImGui panels docked around the game's map view (native resolution, ADR 0007; the game's frame is not shown in the
+editor). Left: tool palette; right: inspector and catalogue; bottom: validation, history, status.
+
+```
++--------------------------------------------------------------------------------------------------------+
+| File  Edit  View  Map  Validate  Help         [BERLIN-2 *]  profile MAP03   E:0 W:3   DOSBox: OK       |
++-------+------------------------------------------------------------------------+----------------------+
+| TOOLS |                                                                        | INSPECTOR  (41, 77)  |
+| [Sel] |                                                                        | type 0x01C  DC 214   |
+| [Hgt] |                                                                        | L15 ..  L4 FF        |
+|  ^ v  |                    game map view (MapRenderer)                         | L3 01  L2 36 ..      |
+|  = ~  |                   + ImGui overlays: cursor, brush,                     | track 0x07A  DC 9    |
+| [Gnd] |                     grid, markers, heat maps                           |  L3 4A (rail, k=1)   |
+| [Bld] |                                                                        | MH 0x0C  corners     |
+| [Twr] |                                                                        |  12 12 12 12         |
+| [Rail]|                                                                        | MA 0x00   lclass 2   |
+| [Road]|                                                                        +----------------------+
+| [Tun] |                                                                        | CATALOGUE            |
+| [Brg] |                                                                        | DB 287/511 ######--  |
+| [Mono]|                                                                        | DR 402/1023 ####---  |
+| [Stn] |                                                                        | [palette of stacks]  |
+| [Bus] |                                                                        | find usages  pick    |
+| [Veh] |                                                                        +----------------------+
+| [Sch] |                                                                        | SCENARIO             |
+| [Scn] |                                                                        | name  [BERLIN-2    ] |
+|       |                                                                        | slot  [3 v] effects  |
+| level |                                                                        | loans, camera ...    |
+| [ 3 ] |                                                                        | remake-only: cash,   |
+| brush |                                                                        |  date (DOSBox: no)   |
+| [3x3] |                                                                        |                      |
++-------+------------------------------------------------------------------------+----------------------+
+| VALIDATION: W 4.5 one-sided track (52,18) L3 | W 4.3 partial footprint (77,40) | HISTORY: 31 steps    |
+| cell (41,77) L3   view 180°:off  D=15   zoom full   strictness: game rules        Ctrl+Z / Ctrl+Y     |
++--------------------------------------------------------------------------------------------------------+
+```
+
+- Tool keys as in the game where a counterpart exists; Ctrl+Z/Ctrl+Y/Ctrl+S; Space + drag or middle drag pans; the
+  wheel changes the working level; F1 shows the rule behind a selected validation entry with its spec reference.
+- Strictness switch "game rules / format only" (E3) in the status bar; format-only edits get a marker in the
+  inspector.
+- Texts de + en through the remake's text system; ImGui font with the needed characters (umlauts).
+
+## 9. DOSBox acceptance (M9.13)
+
+In Windows Sandbox (`original/tools/sandbox/sandbox.ps1`, never on the owner's desktop): copy the exported map into
+`C:\INFOGRAM\A4\MAPnn`, start the game, *new game*, switch the drive selector to C:, pick the slot; take raw captures
+at 3 camera positions and compare with the remake's Classic render (M3.8 compare tool); run one game month at full
+speed; save into a `SAVnn`; load that save in the remake and check vehicles, stations and cash for plausibility; for
+the "scenario as save" export also check date and cash after loading. Results (counts and hashes only, no captures)
+go here. A first smoke run with a terrain-and-buildings map happens as soon as the `MAPnn` writer exists.
+
+## 10. Open decisions for the owner
+
+| # | Question | Options | Recommendation |
+|---|---|---|---|
+| E1 | Where the editor runs | (a) mode of `openA4` (`--editor`, title-menu entry; plan.md 5b); (b) separate `openA4-editor` executable; (c) inside `openA4-viewer` | **(a)**: one installation, same renderer and data; the `editor` library keeps (b) cheap if wanted later |
+| E2 | Undo mechanism | (a) inverse operation per command; (b) byte-diff mementos + command journal | **(b)**: the state is ~124 KB, diffs are tiny, and the shared setters' side effects (catalogue, DC, AP/PB shifts) are undone exactly without extra code |
+| E3 | How strict the tools are | (a) only the game's build rules; (b) format validity only; (c) both, switchable, default game rules | **(c)**: the shipped maps themselves contain things a player cannot build (portals, towns); format errors stay impossible in both modes |
+| E4 | Template for new maps | (a) blank template synthesized from the spec (zeros + documented defaults; open AV fields set to the value all 12 shipped maps share); (b) copy of one of the player's maps with the content cleared; (c) both | **(c) at first, (a) as the default once a DOSBox check confirms it**: (a) is needed for shareable maps (no original bytes inside), (b) is the safe fallback while AV fields are still open |
+| E5 | Sharing edits of original maps | (a) local only, packaging refused; (b) later: delta packages ("patch against the player's MAPnn with hash …", applied at load time); (c) allow | **(a) now, (b) as a later package**; (c) would publish game data (ADR 0009). Copy/paste of regions from an original map marks the document as derived; copying single stacks (16 sprite ids) does not |
+| E6 | Start cash and start date | (a) original behaviour only (fields ignored, shown as fixed); (b) remake-only options in `map.json`; (c) (b) plus the "scenario as save" `SAVnn` export so DOSBox honours them too | **(c)**: the player sees in the editor which variant DOSBox will use |
+| E7 | DC counts on save | (a) keep the stored values; (b) always recount; (c) keep them while they equal the recount, otherwise repair and report | **(c)**: unchanged original maps stay byte-identical (Göteborg, Como, Vancouver have small mismatches, saves.md 8), but an edited map never carries a count that could free a used row |
+| E8 | Landclass (MR bits 10–11) on save | (a) leave as is; (b) recompute the edited blocks; (c) recompute the whole map | **(b)**: matches what the game would reach after its hourly refresh, without changing untouched areas |
+| E9 | Stations before their RE is done | (a) wait for M9.0/M9.1; (b) offer "stamp a station from a template" earlier | **(a)**: a stamp cannot be checked against the build rules and would need throw-away code; terrain/ground/towers come first anyway |
+| E10 | Super Project state and slots 50/51 | (a) not editable (cleared on new maps, kept on opened ones); (b) editable | **(a)**: they are a state machine with construction progress the player starts in the game |
+
+## 11. Sources
+
+- OpenTTD scenario editor: <https://wiki.openttd.org/en/Manual/Scenario%20editor>; landscaping toolbar:
+  <https://wiki.openttd.org/en/Manual/Landscaping>
+- OpenRCT2 editor stages and objectives: <https://openrct2-docs.readthedocs.io/en/latest/playing/getting_started/index.html>,
+  <https://forums.openrct2.org/topic/695-ardes-guide-to-making-randomly-generated-scenarios/>
+- Qt undo framework (command ids, `mergeWith`, macros): <https://doc.qt.io/qt-6/qundocommand.html>,
+  <https://doc.qt.io/qt-5.15/qundo.html>
+- Command objects and undo (lecture notes): <https://www.cs.cmu.edu/~bam/uicourse/05631fall2022/SSUI-14-undo-command%20objects.pdf>
