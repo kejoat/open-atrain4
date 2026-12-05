@@ -110,6 +110,7 @@ UserDirs user_dirs_at(const fs::path& root, bool portable) {
             .logs = root / "logs",
             .crash = root / "crash",
             .mods = root / "mods",
+            .data = root / "data",
             .portable = portable};
 }
 
