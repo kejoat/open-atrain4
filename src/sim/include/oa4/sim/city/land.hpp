@@ -15,6 +15,10 @@ namespace oa4::sim::city {
 // Price 2142:0b6c(x, y, a, b): a + 1 rows of b + 1 cells, min(sum of classes, 3) x 100 units; the sprite test and
 // the class read off-map cells through the same aliasing (inside the map identical to transport::land_price).
 [[nodiscard]] std::int32_t land_price(const City& city, int x, int y, int a, int b);
+// The same two helpers on the transport network alone (the construction tools, transport.md 3.8.2: their land_price
+// and cell_free read the map and the city blocks the same way).
+[[nodiscard]] int price_class(const transport::Network& net, int x, int y);
+[[nodiscard]] std::int32_t land_price(const transport::Network& net, int x, int y, int a, int b);
 // Whether land_valuation_row counts cell (x, y): flat, a sprite at L0, and a track piece or sprite 0x01, 0x05,
 // 0xC8..0xD5, 0xD8..0xDF.
 [[nodiscard]] bool valued_cell(const City& city, int x, int y);
