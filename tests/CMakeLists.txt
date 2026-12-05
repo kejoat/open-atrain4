@@ -26,7 +26,8 @@ target_compile_definitions(oa4_tests PRIVATE OA4_SCRIPTING_MODS_DIR="${PROJECT_S
 target_compile_definitions(oa4_tests PRIVATE OA4_EXAMPLE_MODS_DIR="${PROJECT_SOURCE_DIR}/examples/mods")
 
 # libFuzzer targets for the inputs a mod or a foreign save controls (off by default; need clang with
-# -fsanitize=fuzzer): mod.json, zip packages, PNG and WAV assets, MUX videos, the save sidecar and mod storage (M8.4, M8.13).
+# -fsanitize=fuzzer): mod.json, zip packages, PNG and WAV assets, MUX videos, the save sidecar and mod storage (M8.4,
+# M8.13), FLI/FLC animations.
 option(OPENA4_BUILD_FUZZERS "Build the libFuzzer targets (needs a compiler that supports -fsanitize=fuzzer)" OFF)
 if(OPENA4_BUILD_FUZZERS)
     include(CheckCXXSourceCompiles)
@@ -51,6 +52,7 @@ if(OPENA4_BUILD_FUZZERS)
         oa4_add_fuzzer(fuzz_png fuzz/png_fuzz.cpp oa4::content)
         oa4_add_fuzzer(fuzz_wav fuzz/wav_fuzz.cpp oa4::formats)
         oa4_add_fuzzer(fuzz_mux fuzz/mux_fuzz.cpp oa4::formats)
+        oa4_add_fuzzer(fuzz_flic fuzz/flic_fuzz.cpp oa4::formats)
         oa4_add_fuzzer(fuzz_sidecar fuzz/sidecar_fuzz.cpp oa4::save)
         oa4_add_fuzzer(fuzz_storage fuzz/storage_fuzz.cpp oa4::scripting)
     else()
