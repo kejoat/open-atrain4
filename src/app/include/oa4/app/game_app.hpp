@@ -23,6 +23,7 @@
 #include "oa4/app/game_data.hpp"
 #include "oa4/app/game_mods.hpp"
 #include "oa4/app/mod_dialog.hpp"
+#include "oa4/app/hd_layers.hpp"
 #include "oa4/app/mods_page.hpp"
 #include "oa4/app/pacing.hpp"
 #include "oa4/app/rule_page.hpp"
@@ -35,6 +36,7 @@
 #include "oa4/app/windows/window_manager.hpp"
 #include "oa4/render/camera.hpp"
 #include "oa4/render/framebuffer.hpp"
+#include "oa4/render/hd_canvas.hpp"
 #include "oa4/render/magnify.hpp"
 #include "oa4/render/map_view.hpp"
 #include "oa4/sim/city/state.hpp"
@@ -42,6 +44,7 @@
 #include "oa4/ui/clock.hpp"
 #include "oa4/ui/cursor.hpp"
 #include "oa4/ui/desktop.hpp"
+#include "oa4/ui/layer_plane.hpp"
 #include "oa4/ui/map_frame.hpp"
 #include "oa4/ui/map_layout.hpp"
 #include "oa4/ui/map_scroll.hpp"
@@ -66,6 +69,8 @@ public:
                            const render::MapViewState& /*state*/) {
         draw(fb, map, view);
     }
+    // HD target of the following draw() calls (render::MapRenderer::set_hd; nullptr = off). Default: no HD.
+    virtual void set_hd(render::HdCanvas* /*canvas*/, const render::HdSpriteSet* /*sprites*/) {}
 };
 
 struct AppResources {
@@ -77,6 +82,9 @@ struct AppResources {
     MapPainter* painter = nullptr;              // null: the map view stays black
     audio::SoundLibrary sounds{};               // clips and CD tracks of the data folder (G12)
     audio::AudioSink* audio_out = nullptr;      // null: no sound (tests); must outlive the GameApp
+    // Cosmetic mod art (pictures, sprites, palettes) and HD art (D6 (b)); null: the originals, no HD layers. Must
+    // outlive the GameApp; `ui.pictures` and `palettes` should be the same art.
+    ArtSource* art = nullptr;
     // Palette of a .COL file and bank from the data folder (null: unknown); empty in tests.
     std::function<const formats::Palette*(const std::string& file, int bank)> palettes{};
     // A file of the data folder by name (the CD's MUXS*.CFG lists and *.MUX videos); empty: no videos.
@@ -157,6 +165,12 @@ public:
     void drag_begin(render::Point canvas);
     void drag_move(render::Point canvas);
     void drag_end();
+
+    // Whole-number factor the canvas is shown at (render::Presentation::scale; 0 = not a whole number). HD art
+    // (D6 (b)) is shown only at 2 and more, never with the Classic canvas extra. Call before set_canvas each frame.
+    void set_presentation_scale(std::int32_t scale);
+    // The HD layers of the current picture (app/hd_layers.hpp); plane null without HD art.
+    [[nodiscard]] HdFrame hd_frame();
 
     // One frame: UI, simulation ticks for `elapsed_us` of real time, redraw. `mouse_inside`: the pointer is over the
     // canvas (edge scrolling).
@@ -271,6 +285,17 @@ private:
     // Map screen.
     void enter_map_screen();
     void enter_title_screen();
+    // A new Desktop on canvas_ (menus and windows dropped); the title screen or the map screen is drawn again.
+    void rebuild_desktop();
+    // HD art (D6 (b)): whether layers are on, the map's art scale, the HD map drawn with the next map picture.
+    void update_hd_mode();
+    [[nodiscard]] std::int32_t map_art_scale() const noexcept;
+    bool begin_hd_map(render::Rect area);
+    void end_hd_map(const render::Framebuffer8& source, render::Rect area);
+    // Redraws `part` of the map view on the canvas (a window closed over it).
+    void paint_map_part(render::Rect part);
+    // The cosmetic mods changed (mod manager): art replaced, screen drawn again.
+    void art_changed();
     void draw_full_map_screen();
     void redraw_map_view();
     // Clears the map view of `fb` and draws the map into it (magnified through magnified_ when zoomed in).
@@ -431,6 +456,20 @@ private:
     ui::MapScroller scroller_;
     ui::MapZoom zoom_level_{};        // wheel zoom (remake extra): half, full, 2x, 3x; not saved
     render::Framebuffer8 magnified_;  // source picture of a magnified map view
+    // HD art (D6 (b)).
+    std::int32_t present_scale_ = 0;
+    bool hd_on_ = false;      // layer plane attached (HD art exists and the presentation can show it)
+    bool art_dirty_ = false;  // the cosmetic mods changed: redraw at the next frame
+    ui::LayerPlane layers_;
+    std::vector<std::int32_t> sprite_scales_;
+    std::vector<std::int32_t> picture_scales_;
+    std::uint64_t art_generation_ = 0;
+    render::HdCanvas hd_map_;
+    render::Framebuffer8 hd_snapshot_;  // 8-bit map picture of hd_map_'s area
+    render::Magnifier hd_magnifier_{};
+    std::int32_t hd_map_scale_ = 1;  // 1 = no HD map
+    std::int32_t hd_map_tried_ = 1;  // art scale of the last map drawing (a change asks for a new map picture)
+    std::uint64_t hd_map_version_ = 0;
     FrameTimes times_{};
     float zoom_rest_ = 0;   // wheel fractions of the map zoom
     float modal_rest_ = 0;  // wheel fractions of a window's list

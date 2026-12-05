@@ -32,7 +32,9 @@
 #include "oa4/app/display_fit.hpp"
 #include "oa4/app/first_run.hpp"
 #include "oa4/app/game_app.hpp"
+#include "oa4/app/game_art.hpp"
 #include "oa4/app/game_data.hpp"
+#include "oa4/app/hd_layers.hpp"
 #include "oa4/app/user_data.hpp"
 #include "oa4/content/edition.hpp"
 #include "oa4/content/importer.hpp"
@@ -381,6 +383,9 @@ public:
                    const oa4::render::MapViewState& state) override {
         renderer_.draw(fb, map, view, state);
     }
+    void set_hd(oa4::render::HdCanvas* canvas, const oa4::render::HdSpriteSet* sprites) override {
+        renderer_.set_hd(canvas, sprites);
+    }
     [[nodiscard]] oa4::render::MapRenderer& renderer() noexcept { return renderer_; }
 
 private:
@@ -422,19 +427,23 @@ struct LoadedData {
         tile_pictures = std::make_unique<oa4::ui::TilePictures>(
             [r = &painter->renderer()](oa4::render::Framebuffer8& fb, std::uint16_t id, oa4::render::Point at,
                                        int frame, oa4::render::Rect clip) { r->draw_sprite(fb, id, at, frame, clip); });
+        // Cosmetic mod art (pictures, sprites, palettes, HD art): applied with the mods (apply_mods).
+        art = std::make_unique<oa4::app::GameArt>(set, ui.cache, graphics.sprites);
+        art->on_sprites_changed([this] {
+            painter->renderer().graphics_changed();
+            tile_pictures->clear();
+        });
     }
 
     [[nodiscard]] oa4::ui::UiResources ui_resources() {
         oa4::ui::UiResources r = ui.resources(&dial, &pname);
+        r.pictures = art.get();
         r.tile_pictures = tile_pictures.get();
         return r;
     }
 
     [[nodiscard]] const oa4::formats::Palette* palette(const std::string& file, int bank) const {
-        // A .PAL file (news pictures) is one palette under its file name, the .COL banks are "<file> #<bank>".
-        const auto idx = ui.cache.find_palette(
-            bank == oa4::app::PaletteChoice::kPalFile ? file : file + " #" + std::to_string(bank));
-        return idx ? &ui.cache.palettes()[*idx].palette : nullptr;
+        return art->palette(file, bank);
     }
 
     oa4::viewer::DataSet set;
@@ -450,6 +459,7 @@ struct LoadedData {
     oa4::render::MapGraphics graphics;
     std::unique_ptr<RendererPainter> painter;
     std::unique_ptr<oa4::ui::TilePictures> tile_pictures;
+    std::unique_ptr<oa4::app::GameArt> art;
 };
 
 // A plain error screen (ImGui; the game's fonts may be the missing part) until the window is closed.
@@ -587,6 +597,7 @@ public:
                 .painter = data.painter.get(),
                 .sounds = oa4::app::audio::SoundLibrary::from_data_set(data.set),
                 .audio_out = &sink_,
+                .art = data.art.get(),
                 .palettes = [&data](const std::string& file, int bank) { return data.palette(file, bank); },
                 .find_media = [&data](std::string_view name) -> std::optional<fs::path> {
                     if (const oa4::viewer::AssetFile* f = data.set.find(name)) {
@@ -607,7 +618,8 @@ public:
                 .news_videos = !o.no_news_anims,
                 .clipboard_text = [] { return oa4::platform::clipboard_text(); },
                 .index_http = {}},
-               settings) {}
+               settings),
+          composer_(data.art.get()) {}
 
     // The title menu's "map editor" entry ended the game loop.
     [[nodiscard]] bool editor_requested() const noexcept { return app_.editor_requested(); }
@@ -623,6 +635,7 @@ public:
                 oa4::app::canvas_scaling(window.pixel_size(), app_.on_title_screen(),
                                          app_.settings().extras.classic_canvas, app_.settings().zoom);
             where_ = oa4::render::compute_presentation(window.pixel_size(), scaling);
+            app_.set_presentation_scale(where_.smooth ? 0 : where_.scale);
             app_.set_canvas(where_.logical);
             if (!started) {
                 started = true;
@@ -665,7 +678,12 @@ public:
             if (overlay_) {
                 draw_overlay(pacer);
             }
-            window.present(rgba, where_);
+            under_.clear();
+            for (const oa4::app::PresentedLayer& l : composer_.layers(where_)) {
+                under_.push_back(
+                    {.image = l.image, .version = l.version, .dest = l.dest, .clip = l.clip, .blend = l.blend});
+            }
+            window.present(rgba, where_, under_);
             if (opts_.bench_frames != 0) {
                 const auto end = std::chrono::steady_clock::now();
                 const oa4::app::GameApp::FrameTimes& t = app_.frame_times();
@@ -685,6 +703,9 @@ public:
         }
         if (opts_.bench_frames != 0) {
             print(stdout, bench_.report(where_, app_.settings().speed));
+            print(stdout, std::format("HD layers: map {}, pictures {}, {} canvas pixels from layers\n",
+                                      composer_.has_map() ? "on" : "off", composer_.has_pictures() ? "on" : "off",
+                                      composer_.hd_pixels()));
         }
         int result = kExitOk;
         if (opts_.save_slot != 0 && !app_.save_slot(opts_.save_slot)) {
@@ -735,7 +756,8 @@ private:
     }
 
     // Indexed canvas -> RGBA: the screen's palette, or a window's own palette inside its area with the rest of the
-    // screen dimmed (widescreen Börse). False when no palette can be found.
+    // screen dimmed (widescreen Börse); with HD art also the layers under the canvas (app/hd_layers.hpp). False when
+    // no palette can be found.
     bool convert_frame(oa4::render::Rgba32Image& rgba) {
         if (const oa4::formats::Palette* video = app_.video_palette()) {
             oa4::render::to_rgba32(app_.framebuffer(), *video, rgba);
@@ -746,8 +768,13 @@ private:
         if (screen == nullptr) {
             return false;
         }
+        const oa4::app::HdFrame hd = app_.hd_frame();
         if (!layers.window) {
-            oa4::render::to_rgba32(app_.framebuffer(), *screen, rgba);
+            if (hd.plane == nullptr) {
+                oa4::render::to_rgba32(app_.framebuffer(), *screen, rgba);
+            } else {
+                composer_.compose(app_.framebuffer(), hd, {.base = screen}, rgba);
+            }
             return true;
         }
         // The news animation's palette changes while it plays; other windows name a palette file.
@@ -757,12 +784,8 @@ private:
             return false;
         }
         const oa4::formats::Palette outside = oa4::render::dimmed_palette(*screen, layers.outside_percent);
-        std::vector<oa4::render::PaletteRegion> regions;
-        regions.reserve(layers.window_areas.size());
-        for (const oa4::render::Rect& r : layers.window_areas) {
-            regions.push_back({.rect = r, .palette = window});
-        }
-        oa4::render::to_rgba32(app_.framebuffer(), outside, regions, rgba);
+        composer_.compose(app_.framebuffer(), hd,
+                          {.base = &outside, .window = window, .window_areas = layers.window_areas}, rgba);
         return true;
     }
 
@@ -897,6 +920,8 @@ private:
     BenchLog bench_;
     oa4::app::audio::PlatformAudioSink sink_;  // before app_: the sound board plays to it until the end
     oa4::app::GameApp app_;
+    oa4::app::HdComposer composer_;  // HD art layers (D6 (b)); idle without HD art
+    std::vector<oa4::platform::UnderLayer> under_;
     oa4::render::Presentation where_{};
     bool running_ = true;
     bool overlay_ = false;
@@ -1096,6 +1121,7 @@ int run_game(const Options& given, const oa4::app::UserDirs& dirs, const std::st
     const auto game_mods = std::make_shared<const oa4::app::GameMods>(
         dirs.mods, language == oa4::app::Language::de ? "de" : "en", settings.mods);
     add_mods(*data, o.data, *game_mods);
+    data->art->apply_mods(game_mods.get());  // cosmetic content: the player's current selection (D3 (c))
     if (o.editor) {
         return run_editor_mode(o, dirs, window, data.get(), language);
     }
