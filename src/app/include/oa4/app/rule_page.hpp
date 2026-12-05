@@ -28,6 +28,13 @@ struct RuleGroup {
 // Short label of an option (switch or parameter) in the game's encoding; empty for an id without a label.
 [[nodiscard]] std::string rule_option_label(std::string_view id, Language language);
 
+// Longer explanation of an option for the info box: the quirk of the original and what the option changes, paragraphs
+// separated by '\n' (game encoding); empty for an id without one.
+[[nodiscard]] std::string rule_option_detail(std::string_view id, Language language);
+// Greedy word wrap into lines of at most `columns` characters (a longer word stays whole); '\n' starts a paragraph,
+// with a blank line between paragraphs.
+[[nodiscard]] std::vector<std::string> wrap_text(std::string_view text, std::size_t columns);
+
 enum class RuleMode : std::uint8_t { fixes, tweaks };
 enum class RowKind : std::uint8_t { option, number, heading };
 

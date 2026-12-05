@@ -81,6 +81,295 @@ constexpr std::array kLabels{
     Label{"tweak.real_time_rng", "Echtzeit-Zufall", "Real-time random"},
 };
 
+// One entry per option: the quirk of the original and what the option changes (ORIGINAL / FIX or TWEAK paragraphs).
+struct Detail {
+    std::string_view id;
+    std::string_view de;
+    std::string_view en;
+};
+
+constexpr std::array kDetails{
+    Detail{"fix.economy.saturating_cash",
+           "ORIGINAL: Guthabenzinsen, Dividenden, die Junisteuer und Kreditrückzahlungen addieren ohne die Begrenzung, "
+           "die andere Buchungen nutzen. Bei sehr hoher Kasse kann der Wert überlaufen.\n"
+           "BEHEBUNG: Diese Buchungen nutzen die begrenzte Addition wie alle anderen.",
+           "ORIGINAL: Deposit interest, dividends, the June tax and loan repayments add to the cash without the clamp "
+           "other bookings use. A huge balance can wrap around.\n"
+           "FIX: These bookings use the clamped cash add like all others."},
+    Detail{
+        "fix.economy.stop_upkeep_size",
+        "ORIGINAL: Der Unterhalt einer Bushaltestelle richtet sich nach der Größe des Bahnhofs mit gleichem Index. "
+        "Eine Haltestelle kann so wie ein großer Bahnhof kosten.\n"
+        "BEHEBUNG: Es zählt die Größe der Haltestelle selbst.",
+        "ORIGINAL: The upkeep of a bus stop uses the size class of the station with the same index, so a stop can be "
+        "charged like a large station.\n"
+        "FIX: The size of the stop itself counts."},
+    Detail{"fix.economy.dividend_signed_change",
+           "ORIGINAL: Die Dividendenrate wird aus dem Kursunterschied zum letzten Samstag berechnet, aber ohne "
+           "Vorzeichen. Ein gefallener Kurs senkt die Rate nicht.\n"
+           "BEHEBUNG: Ein Kurs unter dem Vorwochenwert senkt die Rate (Bereich 8 bis 28).",
+           "ORIGINAL: The dividend rate comes from the price change since last Saturday, computed without a sign. A "
+           "falling price does not lower the rate.\n"
+           "FIX: A price below last week's lowers the rate (range 8 to 28)."},
+    Detail{"fix.economy.leap_day_loans",
+           "ORIGINAL: Ein Kredit, der am 29. Februar fällig ist, wird in Jahren ohne diesen Tag nie angemahnt oder "
+           "zurückgezahlt.\n"
+           "BEHEBUNG: Er wird am 28. Februar angemahnt und zurückgezahlt.",
+           "ORIGINAL: A loan due on 29 February is never reminded or repaid in a year without that day.\n"
+           "FIX: It is reminded and repaid on 28 February."},
+    Detail{"fix.economy.keep_tax_on_load",
+           "ORIGINAL: Beim Laden wird die fällige Steuer immer gelöscht. Ein Spielstand vom 1. Juni vor 9 Uhr zahlt "
+           "die Steuer dann nicht mehr.\n"
+           "BEHEBUNG: Sie wird nur außerhalb von April bis Juni gelöscht.",
+           "ORIGINAL: Loading a game always clears the tax due. A save from 1 June before 9:00 then never pays the "
+           "tax.\n"
+           "FIX: The tax due is cleared only outside April to June."},
+    Detail{"fix.economy.no_milestone_marker",
+           "ORIGINAL: Unbezahlte Steuern oder Kreditraten setzen eine Markierung (0x10 / 0x11), die die Stufe der "
+           "Kassen-Meilensteine stört.\n"
+           "BEHEBUNG: Die Stufe bleibt unberührt.",
+           "ORIGINAL: Unpaid tax or loan repayments set a marker (0x10 / 0x11) that disturbs the cash milestone "
+           "level.\n"
+           "FIX: The milestone level is left alone."},
+    Detail{"fix.economy.vehicle_value_sell_mode",
+           "ORIGINAL: Die monatliche Fahrzeugbewertung wird mit 6/10 multipliziert, wenn der Zugdialog im "
+           "Verkaufsmodus steht.\n"
+           "BEHEBUNG: Der Dialogmodus wird ignoriert.",
+           "ORIGINAL: The monthly vehicle valuation is multiplied by 6/10 while the train dialog is in sell mode.\n"
+           "FIX: The dialog mode is ignored."},
+    Detail{"fix.land.valuation_xy",
+           "ORIGINAL: Die Grundstücksbewertung bewertet eine gezählte Zelle mit vertauschter Zeile und Spalte.\n"
+           "BEHEBUNG: Der Preis kommt aus der Zelle selbst.",
+           "ORIGINAL: The land valuation prices a counted cell with its row and column swapped.\n"
+           "FIX: The price comes from the cell itself."},
+    Detail{"fix.land.last_row",
+           "ORIGINAL: Die Grundstücksbewertung überspringt die letzte Kartenzeile (127).\n"
+           "BEHEBUNG: Auch Zeile 127 wird bewertet.",
+           "ORIGINAL: The land valuation skips the last map row (127).\n"
+           "FIX: Row 127 is valued too."},
+    Detail{"fix.transport.station_track_field",
+           "ORIGINAL: Der Halte-Test eines Bahnhofs liest bei manchen Zellen die falschen Bits des Gleisfeldes.\n"
+           "BEHEBUNG: Er liest das 2-Bit-Feld jeder Zelle.",
+           "ORIGINAL: The stop test of a station reads the wrong bits of the track field in some cells.\n"
+           "FIX: It reads the 2-bit field of each cell."},
+    Detail{"fix.transport.schedule_12_13",
+           "ORIGINAL: Die Fahrplaneinträge 12 und 13 verhalten sich anders als der Standardeintrag 14 (eine Stunde "
+           "Halt).\n"
+           "BEHEBUNG: Sie halten eine Stunde wie Eintrag 14.",
+           "ORIGINAL: Schedule entries 12 and 13 behave differently from the default entry 14 (stop one hour).\n"
+           "FIX: They stop one hour like entry 14."},
+    Detail{"fix.transport.station_revenue_stat",
+           "ORIGINAL: Bahnhöfe tragen den Betrag R statt R/4 in ihre Ertragsstatistik ein, also das Vierfache des "
+           "gebuchten Einkommens.\n"
+           "BEHEBUNG: Es wird das gebuchte Einkommen (R/4) eingetragen.",
+           "ORIGINAL: Train stations add R instead of R/4 to their revenue statistic, four times the booked "
+           "income.\n"
+           "FIX: The booked income (R/4) is added."},
+    Detail{"fix.transport.boarding_cost_category",
+           "ORIGINAL: Busse buchen ihre Einstiegskosten unter der falschen Ausgabenart.\n"
+           "BEHEBUNG: Die Kosten zählen als Busausgabe (Art 1).",
+           "ORIGINAL: Buses book their boarding cost under the wrong expense category.\n"
+           "FIX: The cost counts as bus expense (category 1)."},
+    Detail{"fix.transport.freight_income",
+           "ORIGINAL: Die Frachteinnahmen nutzen zwei 16-Bit-Produkte, die bei großen Werten überlaufen und zu wenig "
+           "Geld ergeben.\n"
+           "BEHEBUNG: Die Rechnung läuft ohne diese Überläufe.",
+           "ORIGINAL: Freight income uses two 16-bit products that overflow for large values and pay too little.\n"
+           "FIX: The sum is computed without these overflows."},
+    Detail{"fix.transport.no_self_block",
+           "ORIGINAL: Ein fahrendes Fahrzeug kann von den eigenen Wagen blockiert werden.\n"
+           "BEHEBUNG: Eigene Wagen blockieren nicht.",
+           "ORIGINAL: A moving vehicle can be blocked by its own cars.\n"
+           "FIX: A vehicle is never blocked by its own cars."},
+    Detail{"fix.transport.bus_sale",
+           "ORIGINAL: Zum Verkauf eines Busses muss Geld in der Kasse sein.\n"
+           "BEHEBUNG: Der Verkauf braucht keine Kasse.",
+           "ORIGINAL: Selling a bus needs cash in the till.\n"
+           "FIX: Selling a bus needs no cash."},
+    Detail{"fix.transport.removal_fee",
+           "ORIGINAL: Beim Entfernen eines Fahrzeugs wird die Gebühr des gewählten Fahrzeugs berechnet, teils "
+           "doppelt.\n"
+           "BEHEBUNG: Es zählt einmal die Gebühr des entfernten Fahrzeugs.",
+           "ORIGINAL: Removing a vehicle charges the fee of the selected vehicle, sometimes twice.\n"
+           "FIX: The placement fee of the removed vehicle is charged once."},
+    Detail{"fix.transport.bus_on_monorail",
+           "ORIGINAL: Busse lassen sich auf Monorail-Gleisen aufstellen.\n"
+           "BEHEBUNG: Busse gehen nur auf Straßenteile.",
+           "ORIGINAL: Buses can be placed on monorail track.\n"
+           "FIX: Buses can be placed on road pieces only."},
+    Detail{"fix.transport.reversal_sprites",
+           "ORIGINAL: Beim Wenden werden die Bilder der Wagen anders berechnet als bei einer Fahrt. Maske und "
+           "Hangkorrektur fehlen, am Hang erscheinen falsche Bilder.\n"
+           "BEHEBUNG: Das Wenden rechnet wie eine Fahrt.",
+           "ORIGINAL: On a reversal the car pictures are computed differently from a move. The level mask and slope "
+           "fix-up are missing, so slopes show wrong pictures.\n"
+           "FIX: A reversal computes the pictures like a move."},
+    Detail{"fix.transport.station_stat_cap",
+           "ORIGINAL: Die Bahnhofsstatistik kann über 32.767 hinauslaufen oder schleichend weiterzählen.\n"
+           "BEHEBUNG: Sie hält bei 30.000 an.",
+           "ORIGINAL: The station statistics can run past 32,767 or creep on.\n"
+           "FIX: They stop at 30,000."},
+    Detail{"fix.transport.signed_demand",
+           "ORIGINAL: Eine negative Nachfrage wird wie eine große Zahl behandelt (Halbierung bei Bussen, "
+           "Portalgrenzen) und lässt falsch zusteigen.\n"
+           "BEHEBUNG: Bei negativer Nachfrage steigt niemand zu.",
+           "ORIGINAL: A negative demand is treated like a large number (bus halving, portal caps), so boarding goes "
+           "wrong.\n"
+           "FIX: A negative demand boards nobody."},
+    Detail{"fix.construction.drag_price_overflow",
+           "ORIGINAL: Der Preis beim Ziehen von Gleisen rechnet in 16 Bit. Bei sehr langen Strecken läuft er über und "
+           "wird zu niedrig.\n"
+           "BEHEBUNG: Die Schritte werden in 32 Bit multipliziert.",
+           "ORIGINAL: The track drag price is computed in 16 bits. On very long drags it wraps and comes out too "
+           "low.\n"
+           "FIX: The steps are multiplied in 32 bits."},
+    Detail{"fix.construction.slope_price",
+           "ORIGINAL: Das Hangwerkzeug prüft nur ein Viertel des Preises gegen die Kasse.\n"
+           "BEHEBUNG: Der volle Preis wird geprüft.",
+           "ORIGINAL: The slope tool tests only a quarter of the price against your cash.\n"
+           "FIX: The full price is tested."},
+    Detail{"fix.construction.station_price",
+           "ORIGINAL: Das Bahnhofs- und Haltestellenwerkzeug prüft nur einen Teil des Preises und erstattet nichts, "
+           "wenn der Eintrag nicht angelegt werden kann.\n"
+           "BEHEBUNG: Der volle Preis wird geprüft und bei einem Fehler erstattet.",
+           "ORIGINAL: The station and bus-stop tool tests only part of the price and refunds nothing when the record "
+           "cannot be created.\n"
+           "FIX: The full price is tested and refunded on failure."},
+    Detail{"fix.city.growth_period",
+           "ORIGINAL: Der Wachstumsplatz-Index läuft von 0 bis 100. Platz 100 ist leer, ein Schritt von 101 verfällt.\n"
+           "BEHEBUNG: Der Index läuft von 0 bis 99.",
+           "ORIGINAL: The growth site index runs 0 to 100. Slot 100 is idle, so one step in 101 is wasted.\n"
+           "FIX: The index runs 0 to 99."},
+    Detail{"fix.city.jitter_range_check",
+           "ORIGINAL: Ein Wachstumskandidat, den die Zufallsverschiebung vom Kartenrand hinausschiebt, wird nicht "
+           "abgelehnt.\n"
+           "BEHEBUNG: Solche Kandidaten werden abgelehnt.",
+           "ORIGINAL: A growth candidate pushed off the map by the random offset is not rejected.\n"
+           "FIX: Such candidates are rejected."},
+    Detail{"fix.city.all_building_types",
+           "ORIGINAL: Das Wachstum zieht nie Typeintrag 7, nie die Geschäftshäuser 0xF8 und nie die +2-Varianten.\n"
+           "BEHEBUNG: Alle diese Gebäude können entstehen.",
+           "ORIGINAL: Growth never draws type entry 7, the 0xF8 business buildings or the +2 variants.\n"
+           "FIX: All of these buildings can appear."},
+    Detail{"fix.city.material_check",
+           "ORIGINAL: Die Materialprüfung des Wachstums fragt nur nach einer Einheit statt nach den vollen Kosten.\n"
+           "BEHEBUNG: Es werden die vollen Kosten verlangt.",
+           "ORIGINAL: The growth material test asks for 1 unit instead of the full cost.\n"
+           "FIX: The full cost is required."},
+    Detail{"fix.city.growth_view_independent",
+           "ORIGINAL: Die Platzprüfung des Stadtwachstums hängt von der Ansicht des Kartenfensters ab.\n"
+           "BEHEBUNG: Die Ansicht spielt keine Rolle.",
+           "ORIGINAL: The clearance test of town growth depends on the view mode of the map window.\n"
+           "FIX: The view mode is ignored."},
+    Detail{"fix.city.stats_start_at_zero",
+           "ORIGINAL: Die stündlichen Summen für Stadtgröße und Einwohner beginnen nicht bei 0, anders als beim "
+           "Laden.\n"
+           "BEHEBUNG: Sie beginnen bei 0.",
+           "ORIGINAL: The hourly city size and population sums do not start at 0, unlike the sums made at load.\n"
+           "FIX: They start at 0."},
+    Detail{"fix.market.stock_base_prices",
+           "ORIGINAL: Die Basiskurse der Aktien stammen aus Zeiger- und Palettenwörtern statt aus der Datei BASE.DAT.\n"
+           "BEHEBUNG: Sie werden aus BASE.DAT gelesen.",
+           "ORIGINAL: The stock base prices come from pointer and palette words instead of the file BASE.DAT.\n"
+           "FIX: They are read from BASE.DAT."},
+    Detail{"fix.market.percent_overflow",
+           "ORIGINAL: Kurs- und Volumenprozente werden in 16 Bit multipliziert und laufen über.\n"
+           "BEHEBUNG: Das Produkt hat 32 Bit, der Wert ist bei 65.535 gedeckelt.",
+           "ORIGINAL: Stock price and volume percentages are multiplied in 16 bits and overflow.\n"
+           "FIX: The product has 32 bits, capped at 65,535."},
+    Detail{"fix.market.takeover_check",
+           "ORIGINAL: Die wöchentliche Übernahmeprüfung entfällt, wenn das A-IV-Volumen 0 ist.\n"
+           "BEHEBUNG: Sie läuft auch dann.",
+           "ORIGINAL: The weekly takeover check is skipped when the A-IV volume is 0.\n"
+           "FIX: It runs in that case too."},
+    Detail{"fix.market.takeover_warning",
+           "ORIGINAL: Die Schwelle der Übernahmewarnung (Hälfte minus 2.405) läuft über, wenn weniger als 4.810 "
+           "Aktien existieren.\n"
+           "BEHEBUNG: Die Schwelle läuft nicht über.",
+           "ORIGINAL: The takeover warning threshold (half minus 2,405) wraps when fewer than 4,810 shares exist.\n"
+           "FIX: The threshold does not wrap."},
+    Detail{"fix.market.sell_fee",
+           "ORIGINAL: Beim Aktienverkauf werden 35 % statt der erhobenen 1 % Gebühr als Ausgabe gebucht.\n"
+           "BEHEBUNG: Es wird die tatsächliche Gebühr von 1 % gebucht.",
+           "ORIGINAL: A share sale books 35 % as expense, not the 1 % fee it charges.\n"
+           "FIX: The 1 % fee is booked."},
+    Detail{"fix.news.price_op_overflow",
+           "ORIGINAL: Die Kursänderungen von A IV durch Nachrichten rechnen in 16 Bit und laufen über.\n"
+           "BEHEBUNG: Das Produkt hat 32 Bit, der Wert ist bei 65.535 gedeckelt.",
+           "ORIGINAL: The A-IV price changes of news events are computed in 16 bits and overflow.\n"
+           "FIX: The product has 32 bits, capped at 65,535."},
+    Detail{"fix.news.keep_scenario",
+           "ORIGINAL: Nachricht 0x40 erhöht 81 Gebäudepreise und überschreibt dabei die Szenarionummer dahinter.\n"
+           "BEHEBUNG: Nur die 81 Preise ändern sich.",
+           "ORIGINAL: News 0x40 raises 81 building prices and also overwrites the scenario number after them.\n"
+           "FIX: Only the 81 prices change."},
+    Detail{"fix.news.group_counter_floor",
+           "ORIGINAL: Der Zähler einer Nachrichtengruppe kann unter 0 fallen und sperrt Gruppe 1 bis zum nächsten "
+           "Zurücksetzen.\n"
+           "BEHEBUNG: Der Zähler bleibt bei 0 stehen.",
+           "ORIGINAL: The counter of a news group can drop below 0 and blocks group 1 until the next reset.\n"
+           "FIX: The counter stops at 0."},
+    Detail{"fix.news.summer_mask",
+           "ORIGINAL: Die Jahreszeitenmaske wird mit Vorzeichenerweiterung verglichen. Sommer-Nachrichten kommen nie.\n"
+           "BEHEBUNG: Der Vergleich ist ohne Vorzeichen, Sommer-Nachrichten erscheinen.",
+           "ORIGINAL: The season mask is compared with sign extension, so summer news never fires.\n"
+           "FIX: The comparison is unsigned and summer news can fire."},
+    Detail{"fix.news.pick_any_candidate",
+           "ORIGINAL: Die Zufallsauswahl erreicht nicht alle Kandidaten und löst stattdessen manchmal Eintrag 0 aus.\n"
+           "BEHEBUNG: Alle Kandidaten sind wählbar, Eintrag 0 kommt nie.",
+           "ORIGINAL: The random pick does not reach every candidate and sometimes fires pool record 0 instead.\n"
+           "FIX: Every candidate can be picked and record 0 never fires."},
+    Detail{"fix.news.cooldown_replace",
+           "ORIGINAL: Die Pause eines ausgelösten Nachrichteneintrags wird zu einer laufenden Pause hinzugeodert und "
+           "wird so falsch.\n"
+           "BEHEBUNG: Die Pause wird neu gesetzt.",
+           "ORIGINAL: The cooldown of a fired news record is ORed into a running one and comes out wrong.\n"
+           "FIX: The cooldown is set anew."},
+    Detail{"tweak.bank_always_open",
+           "ORIGINAL: Bank und Börse sind nur zu bestimmten Stunden und Tagen geöffnet.\n"
+           "ÄNDERUNG: Sie sind jeden Tag zu jeder Stunde offen. Eine Nachricht kann sie weiterhin schließen.",
+           "ORIGINAL: The bank and stock exchange open only at certain hours and days.\n"
+           "TWEAK: They are open every day at every hour. A news closure still applies."},
+    Detail{"tweak.no_tax",
+           "ORIGINAL: Am 1. Juni wird die Steuer abgebucht.\n"
+           "ÄNDERUNG: Die Zahlung entfällt.",
+           "ORIGINAL: The tax is paid on 1 June.\n"
+           "TWEAK: The payment is skipped."},
+    Detail{"tweak.monthly_payment",
+           "ORIGINAL: Es gibt keine regelmäßige Zahlung.\n"
+           "ÄNDERUNG: Am 1. jedes Monats um 0 Uhr kommt ein fester Betrag in die Kasse. Er zählt nicht als Einkommen "
+           "und wird nicht versteuert.",
+           "ORIGINAL: There is no regular payment.\n"
+           "TWEAK: On day 1 of every month at 0:00 a fixed amount is added to the cash. It is no income booking and "
+           "is not taxed."},
+    Detail{"tweak.monthly_payment.amount",
+           "Der monatliche Betrag in DM. Tippen Sie Ziffern ein, die Rückschritt-Taste löscht. Gespeichert wird in "
+           "Einheiten zu 10 DM.",
+           "The monthly amount in DM. Type digits, backspace deletes. It is stored in units of 10 DM."},
+    Detail{"tweak.cash_floor",
+           "ORIGINAL: Die Kasse kann beliebig tief sinken, auch bis zum verlorenen Spiel.\n"
+           "ÄNDERUNG: Liegt die Kasse zu jeder vollen Stunde unter dem Mindestbetrag, wird sie vor der "
+           "Spielende-Prüfung darauf angehoben.",
+           "ORIGINAL: The cash can sink without limit, up to a lost game.\n"
+           "TWEAK: Cash below the floor is raised to it at every full hour, before the game-end check."},
+    Detail{"tweak.cash_floor.amount",
+           "Der Mindestbetrag der Kasse in DM. Tippen Sie Ziffern ein, die Rückschritt-Taste löscht.",
+           "The cash floor in DM. Type digits, backspace deletes."},
+    Detail{"tweak.higher_loan_limit",
+           "ORIGINAL: Der Kreditrahmen beträgt 7/10 der Aktiva abzüglich der Kredite.\n"
+           "ÄNDERUNG: Der Rahmen ergibt sich aus einem Prozentsatz der Aktiva abzüglich der Kredite.",
+           "ORIGINAL: The loan limit is 7/10 of the assets minus the loans.\n"
+           "TWEAK: The limit is a percentage of the assets minus the loans."},
+    Detail{"tweak.higher_loan_limit.percent",
+           "Prozent der Aktiva, die als Kreditrahmen gelten (1 bis 1000). Tippen Sie Ziffern ein.",
+           "Percent of the assets that count as the loan limit (1 to 1000). Type digits."},
+    Detail{"tweak.real_time_rng",
+           "ORIGINAL: Zufallszahlen folgen der Spieluhr. Gleiche Eingaben ergeben denselben Ablauf.\n"
+           "ÄNDERUNG: Zufallszahlen nutzen zusätzlich die echte Uhr des Rechners. Spiele sind nicht reproduzierbar.",
+           "ORIGINAL: Random numbers follow the game clock, so equal input gives the same run.\n"
+           "TWEAK: Random numbers use the real-time clock term (BIOS clock). Runs are not reproducible."},
+};
+
 bool ends_with(std::string_view s, std::string_view suffix) noexcept {
     return s.size() >= suffix.size() && s.substr(s.size() - suffix.size()) == suffix;
 }
@@ -112,6 +401,45 @@ std::string rule_option_label(std::string_view id, Language language) {
         }
     }
     return {};
+}
+
+std::string rule_option_detail(std::string_view id, Language language) {
+    for (const Detail& d : kDetails) {
+        if (d.id == id) {
+            return to_game_text(language == Language::de ? d.de : d.en);
+        }
+    }
+    return {};
+}
+
+std::vector<std::string> wrap_text(std::string_view text, std::size_t columns) {
+    std::vector<std::string> lines;
+    std::size_t start = 0;
+    while (start <= text.size()) {
+        std::size_t end = text.find('\n', start);
+        if (end == std::string_view::npos) {
+            end = text.size();
+        }
+        if (!lines.empty()) {
+            lines.emplace_back();  // a blank line between paragraphs
+        }
+        std::string line;
+        std::string_view para = text.substr(start, end - start);
+        while (!para.empty()) {
+            const std::size_t sp = para.find(' ');
+            const std::string_view word = para.substr(0, sp);
+            if (!line.empty() && line.size() + 1 + word.size() > columns) {
+                lines.push_back(std::move(line));
+                line.clear();
+            }
+            line += (line.empty() ? "" : " ");
+            line += word;
+            para = sp == std::string_view::npos ? std::string_view{} : para.substr(sp + 1);
+        }
+        lines.push_back(std::move(line));
+        start = end + 1;
+    }
+    return lines;
 }
 
 RulePage::RulePage(sim::RuleOptions& options, Language language, bool read_only, RuleMode mode)

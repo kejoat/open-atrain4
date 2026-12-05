@@ -15,10 +15,13 @@
 
 namespace oa4::app {
 
+enum class ButtonArrow : std::uint8_t { none, up, down };
+
 struct WindowButton {
     std::int32_t id = 0;
-    render::Rect rect{};  // window relative
-    std::string label;    // game encoding
+    render::Rect rect{};                    // window relative
+    std::string label;                      // game encoding
+    ButtonArrow arrow = ButtonArrow::none;  // drawn instead of the label (the fonts have no up/down arrow)
 };
 
 enum class WindowAction : std::uint8_t { keep, redraw, close };
@@ -58,6 +61,8 @@ struct ModalWindow {
 void draw_window_frame(ui::Canvas& canvas, const ui::FmtFonts& fonts, render::Rect rect, std::string_view caption);
 // A `C` button: grey fill, grey outline, text centred like the original's box text (ui.md 2.3).
 void draw_button(ui::Canvas& canvas, const ui::FmtFonts& fonts, render::Rect rect, std::string_view label);
+// A grey button with a solid black triangle (own art, procedural; the original's arrows are part of its panel bitmaps).
+void draw_arrow_button(ui::Canvas& canvas, render::Rect rect, ButtonArrow arrow);
 // An `E` value box: white fill, grey outline.
 void draw_value_box(ui::Canvas& canvas, render::Rect rect);
 // ASC16L text, black, glyph top-left at `at`.

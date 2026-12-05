@@ -467,6 +467,11 @@ TEST_CASE("rule page: every option has a label in both languages and a group", "
             const std::string label = app::rule_option_label(o.id, lang);
             CHECK_FALSE(label.empty());
             CHECK(label.size() <= 26);
+            const std::string detail = app::rule_option_detail(o.id, lang);
+            CHECK_FALSE(detail.empty());
+            for (const std::string& line : app::wrap_text(detail, 54)) {
+                CHECK(line.size() <= 54);
+            }
         }
         if (o.kind == sim::OptionKind::fix) {
             const std::string_view id = o.id;
@@ -560,6 +565,35 @@ TEST_CASE("rule page: bug fixes (fix all, none, single toggle) and gameplay twea
     CHECK(fixed.vanilla());
 }
 
+TEST_CASE("rule pages: info box by button and by key, back to the same page", "[app][rules][ui]") {
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    a.press(ui::system_menu::extras);
+    const render::Point ex = ui::system_menu_subwindow_position(ui::system_menu::extras);
+    click(a, {ex.x + 100, ex.y + 170});
+    REQUIRE(a.window_name() == "rules");
+    const render::Point w{80, 88};
+
+    click(a, {w.x + 20, w.y + 60});  // info button of the first fix
+    REQUIRE(a.window_name() == "rule_detail");
+    CHECK(a.new_game_rules().vanilla());  // the info button changes nothing
+    a.input().key({.key = ui::Key::escape});
+    a.frame(0);
+    CHECK(a.window_name() == "rules");
+    a.input().key({.key = ui::Key::character, .ch = 'i'});
+    a.frame(0);
+    CHECK(a.window_name() == "rule_detail");
+    a.input().key({.key = ui::Key::escape});
+    a.frame(0);
+    CHECK(a.window_name() == "rules");  // Esc returns to the rules page, not to the Extras window
+    a.input().key({.key = ui::Key::character, .ch = 'n'});
+    a.frame(0);
+    a.input().key({.key = ui::Key::character, .ch = 'i'});
+    a.frame(0);
+    CHECK(a.window_name() == "rule_detail");
+}
+
 TEST_CASE("rule pages: Extras entries at Classic 640x480, new game stores options by id", "[app][rules][ui]") {
     Fixture fx;
     app::GameApp a(fx.resources(), fx.config(), app::Settings{});
@@ -583,10 +617,19 @@ TEST_CASE("rule pages: Extras entries at Classic 640x480, new game stores option
     CHECK(fb.at({w.x + 20, w.y + 15}) == ui::colour::white);
     CHECK(fb.at({w.x + 300, w.y + 35}) == ui::colour::light_grey);  // heading: no value button
     CHECK(fb.at({w.x + 300, w.y + 60}) == ui::colour::grey);        // first fix
-    CHECK(fb.at({w.x + 300, w.y + 220}) == ui::colour::grey);       // tenth row
-    CHECK(fb.at({w.x + 40, w.y + 275}) == ui::colour::grey);        // "Fix all"
-    CHECK(fb.at({w.x + 210, w.y + 275}) == ui::colour::grey);       // "None"
-    CHECK(fb.at({w.x + 340, w.y + 275}) == ui::colour::grey);       // OK
+    CHECK(fb.at({w.x + 12, w.y + 60}) == ui::colour::grey);         // its info button
+    CHECK(fb.at({w.x + 12, w.y + 35}) == ui::colour::light_grey);   // heading: no info button
+    // Scroll arrows: grey buttons with a solid black triangle (tip up at the top, tip down at the bottom).
+    CHECK(fb.at({w.x + 459, w.y + 37}) == ui::colour::black);
+    CHECK(fb.at({w.x + 454, w.y + 42}) == ui::colour::black);
+    CHECK(fb.at({w.x + 452, w.y + 37}) == ui::colour::grey);
+    CHECK(fb.at({w.x + 459, w.y + 222}) == ui::colour::black);
+    CHECK(fb.at({w.x + 454, w.y + 217}) == ui::colour::black);
+    CHECK(fb.at({w.x + 452, w.y + 222}) == ui::colour::grey);
+    CHECK(fb.at({w.x + 300, w.y + 220}) == ui::colour::grey);  // tenth row
+    CHECK(fb.at({w.x + 40, w.y + 275}) == ui::colour::grey);   // "Fix all"
+    CHECK(fb.at({w.x + 210, w.y + 275}) == ui::colour::grey);  // "None"
+    CHECK(fb.at({w.x + 340, w.y + 275}) == ui::colour::grey);  // OK
 
     // Single toggle, Fix all, None, then a toggle by the keyboard-independent mouse path again.
     click(a, {w.x + 300, w.y + 60});
