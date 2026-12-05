@@ -549,8 +549,8 @@ int landclass_sum(const City& city, int x, int y) {
     int s = 0;
     for (int ny = y - 2; ny <= y + 2; ++ny) {
         for (int nx = x - 1; nx <= x + 1; ++nx) {
-            if (!detail::lin(nx, ny)) {
-                continue;  // outside the map buffer (not specified; contributes nothing)
+            if (!MapLayers::inside(nx, ny)) {
+                continue;  // 1bba:07fe skips neighbours with x or y outside 0..127 (1.9)
             }
             for (int lv = 0; lv <= l0; ++lv) {
                 const std::uint8_t sp = detail::sprite_at(map, nx, ny, lv);

@@ -224,7 +224,10 @@ and 1.6 ran them as original routines.
   `landclass_update(b)` for b = `0x395C`.
 - `landclass_update(b)` `1bba:075e` **(verified: 600)**: for the 64 cells of the block, `landclass = min(S / 16, 3)`
   stored in **MR bits 10–11** (`1f6e:007c`; saved with MR.DAT). S (`1bba:07fe`) sums over x−1…x+1, y−2…y+2 and levels
-  0…L0 **of the centre cell** (reading the neighbour's own L0 fails the check): sprite kind (signed byte
+  0…L0 **of the centre cell** (reading the neighbour's own L0 fails the check); **neighbours with x or y outside
+  0…127 are skipped** (the routine checks both, unlike the cell readers of 1.12; *code, verified: lock-step on Berlin,
+  2026-12-05 — without the check a cell in column 127 counted the next row's column 0 and got land class 1 instead of
+  0*): sprite kind (signed byte
   `DS:0x1C32[sprite]`) −16 → +5, else −15 → +4, else (−3 or sprite 0x30…0x32) → +3; independently for the track
   sprite t at that level: 0x8E → +4, else track kind (`DS:0x1D32[t]`) 6 → +2, else t = 0x30 → +3. *(guess: stations/roads/passages raise the class.)* **This is how
   transport drives growth**: the class feeds the growth level n (1.3) and the tower height (1.5).
@@ -807,6 +810,16 @@ follows the phase and the growing counters (100.8 M in May, 87.3 M from July in 
 202.1 M in April year 2 in phase 5), so the tax fixed on 1 April year 2 is **10,564,603** against 7,218,326 cash on
 1 June: the original goes bankrupt at 1 June year 2, 09:00, exactly like the remake. Nothing in the city/market rules
 needs changing for that; a player has to sell subsidiaries or borrow before June.
+
+**C++ remake in step without alignments (2026-12-05).** With every correction of this section implemented, the
+remake's `sim run --days 400 --map` was compared with the original's **true** new game (no lock-step mode, no
+alignment); the only harness inputs are the two values the original takes from outside the simulation: Day and Night =
+1 (the installed DIP.DAT) and the first prices' palette (4.2, set like the remake). Result on both maps over **400 game
+days (1 April year 1 … 5 May year 2)**: the set-up (`5388:1002`, first prices, volume step; Como 18,649 draws, Berlin
+18,822) and then every `random_range` call in order and arguments and every day's draw count, `rand()` state, cash,
+economy index and news identical (disabled news ids, which `news_event` drops at once, are not compared). One more rule
+came out of this run: the land-class sum of 1.9 skips neighbours outside 0…127 (Berlin, 19 February year 2: a cell in
+column 127 had counted the next row's column 0). Rows 5 and 6 of the table above need no alignment any more.
 
 **Answers to the questions of the C++ port** (each in its section):
 1. News 3 does cost 500,000 units per showing (at most once a week): 6.3 and [`transport.md`](transport.md) 4.7.

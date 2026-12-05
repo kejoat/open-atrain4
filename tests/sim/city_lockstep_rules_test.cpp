@@ -338,3 +338,12 @@ TEST_CASE("new game order: list, date reset keeping the weekday, prices, daily, 
     CHECK(s.shares_held[0] == 5500);
     CHECK(s.tax_due == s.liabilities[fiscal_column(4)] - s.loans);
 }
+
+TEST_CASE("land class sum skips neighbours outside 0..127 (1.9)", "[sim][city][m7ls]") {
+    CityFixture f;
+    f.c.tables.set_u8(kDsSpriteKind + 0x36, static_cast<std::uint8_t>(-16));  // soil: +5 per level 0..2
+    // Column 127: x - 1..127 only (2 columns x 5 rows x 3 levels x 5); x = 128 would alias to the next row's x = 0.
+    CHECK(landclass_sum(f.c, 127, 50) == 2 * 5 * 3 * 5);
+    // Row 0: rows 0..2 only.
+    CHECK(landclass_sum(f.c, 50, 0) == 3 * 3 * 3 * 5);
+}
