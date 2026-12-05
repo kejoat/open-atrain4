@@ -20,20 +20,18 @@ std::size_t idx(Category cat) {
     return static_cast<std::size_t>(cat);
 }
 
-// Cash milestone thresholds (11): index = current level.
+// Cash milestone thresholds (11): index = current level (economy.milestone.<n>.up / .down rule keys).
 struct Milestone {
     std::int32_t up_above;
     std::int32_t down_below;
     std::int32_t message;  // billions of DM on the way up from this level
 };
-constexpr std::array<Milestone, 6> kMilestones{{
-    {100'000'000, 0, 1},
-    {500'000'000, 90'000'000, 5},
-    {1'000'000'000, 450'000'000, 10},
-    {1'500'000'000, 900'000'000, 15},
-    {1'700'000'000, 1'400'000'000, 17},
-    {0, 1'600'000'000, 0},
-}};
+constexpr std::array<std::int32_t, 6> kMilestoneMessages{1, 5, 10, 15, 17, 0};
+
+Milestone milestone(const RuleParams& p, unsigned level) {
+    return {level < 5 ? p.milestone_up[level] : 0, level >= 1 ? p.milestone_down[level - 1] : 0,
+            kMilestoneMessages[level]};
+}
 
 }  // namespace
 
@@ -87,12 +85,13 @@ void station_upkeep(GameState& s, const RuleOptions& rules) {
         if (!st.active) {
             continue;
         }
-        std::int32_t cost = st.size_class() < 4 ? 3 : 5;
+        const RuleParams& p = rules.params;
+        std::int32_t cost = st.size_class() < 4 ? p.upkeep_station_small : p.upkeep_station_large;
         if (((st.word3a >> 4U) & 3U) == 3U) {
-            cost += 3;
+            cost += p.upkeep_station_extra;
         }
         if (((st.word3a >> 10U) & 3U) == 3U) {
-            cost += 3;
+            cost += p.upkeep_station_extra;
         }
         book_expense(s, Category::trains, cost);
         total_stations += cost;
@@ -104,7 +103,7 @@ void station_upkeep(GameState& s, const RuleOptions& rules) {
         // Quirk 3: the size class comes from the station table at the stop's index.
         const unsigned size =
             rules.fix.stop_upkeep_size ? (s.bus_stops[i].byte3 >> 4U) & 7U : s.stations[i].size_class();
-        const std::int32_t cost = size < 4 ? 1 : 2;
+        const std::int32_t cost = size < 4 ? rules.params.upkeep_stop_small : rules.params.upkeep_stop_large;
         book_expense(s, Category::buses, cost);
         total_stops += cost;
     }
@@ -139,7 +138,7 @@ void assets_monthly_valuation(GameState& s, World& world, const RuleOptions& rul
         if (!st.active) {
             continue;
         }
-        std::int64_t v = st.size_class() < 4 ? 120'000 : 240'000;
+        std::int64_t v = st.size_class() < 4 ? rules.params.value_station_small : rules.params.value_station_large;
         if ((st.word3a & (1U << 12U)) != 0) {
             v *= 3;
         } else if ((st.word3a & (1U << 6U)) != 0) {
@@ -149,7 +148,8 @@ void assets_monthly_valuation(GameState& s, World& world, const RuleOptions& rul
     }
     for (const BusStop& stop : s.bus_stops) {
         if (stop.active) {
-            buildings = sat_add(buildings, (stop.byte3 & 0x0FU) != 0 ? 2575 : 575);
+            buildings = sat_add(
+                buildings, (stop.byte3 & 0x0FU) != 0 ? rules.params.value_stop_built : rules.params.value_stop_plain);
         }
     }
     s.buildings = buildings;
@@ -167,7 +167,7 @@ void assets_monthly_valuation(GameState& s, World& world, const RuleOptions& rul
                   s.land, s.buildings, s.vehicles, s.subsidiaries, s.shares, s.loans, s.shares_total);
 }
 
-void balance_sheet_update(GameState& s) {
+void balance_sheet_update(GameState& s, const RuleOptions& rules) {
     OA4_LOG_SCOPE("balance_sheet_update", "date={}-{}-{} cash={}", s.year, s.month, s.day, s.cash);
     if (s.month < 1 || s.month > 12) {
         OA4_LOG_FATAL("sim", "balance_sheet_update: invalid month {} (year {} day {} cash {})", s.month, s.year, s.day,
@@ -192,8 +192,9 @@ void balance_sheet_update(GameState& s) {
         aktiva = wrap_add(aktiva, part);
     }
     s.aktiva[col] = aktiva;
-    s.income_tax = wrap_add(std::max(s.ytd_profit, 0) / 2, 10);
-    s.wealth_tax = wrap_sub(wrap_sub(wrap_sub(aktiva, s.shares), s.vehicles), s.cash) / 20;
+    s.income_tax =
+        wrap_add(std::max(s.ytd_profit, 0) / rules.params.tax_income_divisor, rules.params.tax_income_minimum);
+    s.wealth_tax = wrap_sub(wrap_sub(wrap_sub(aktiva, s.shares), s.vehicles), s.cash) / rules.params.tax_wealth_divisor;
     s.liabilities[col] = wrap_add(wrap_add(s.wealth_tax, s.income_tax), s.loans);
     s.profit = wrap_sub(wrap_sub(aktiva, s.liabilities[col]), s.stammkapital);
     s.capital[col] = wrap_add(s.profit, s.stammkapital);
@@ -263,7 +264,7 @@ void on_game_loaded(GameState& s, const RuleOptions& rules) {
 }
 
 void deposit_interest(GameState& s, Events& events, const RuleOptions& rules) {
-    const std::int32_t interest = s.min_cash / 1000;
+    const std::int32_t interest = s.min_cash / rules.params.interest_divisor;
     OA4_LOG_DEBUG("sim", "deposit interest: min_cash={} interest={} cash={}", s.min_cash, interest, s.cash);
     s.cash = rules.fix.saturating_cash ? sat_add(s.cash, interest) : wrap_add(s.cash, interest);
     s.interest_income = wrap_add(s.interest_income, interest);
@@ -282,8 +283,10 @@ void dividends(GameState& s, Events& events, const RuleOptions& rules) {
         const std::int32_t diff = rules.fix.dividend_signed_change
                                       ? static_cast<std::int32_t>(s.share_price[i]) - s.share_price2[i]
                                       : static_cast<std::uint16_t>(s.share_price[i] - s.share_price2[i]);
-        const std::int32_t r = std::clamp<std::int32_t>(diff / 20 + 18, 8, 28);
-        const std::int32_t dividend = held * 50 * r / 100;
+        const RuleParams& p = rules.params;
+        const std::int32_t r = std::clamp<std::int32_t>(diff / p.dividend_divisor + p.dividend_base,
+                                                        p.dividend_rate_min, p.dividend_rate_max);
+        const std::int32_t dividend = held * p.dividend_per_share * r / 100;
         OA4_LOG_TRACE("sim", "dividend company={} held={} price={} price2={} r={} -> {}", i, held, s.share_price[i],
                       s.share_price2[i], r, dividend);
         sum = wrap_add(sum, dividend);
@@ -294,10 +297,11 @@ void dividends(GameState& s, Events& events, const RuleOptions& rules) {
     events.push_back({EventKind::dividends_paid, sum, 0});
 }
 
-void economy_index_drift(GameState& s, Rng& rng) {
+void economy_index_drift(GameState& s, Rng& rng, const RuleOptions& rules) {
     const std::int32_t r = rng.random_range(1, 100, Rng::game_clock_term(s.hour, s.sub_tick));
     std::int32_t index = s.economy_index;
-    if (r > 90) {
+    const RuleParams& p = rules.params;
+    if (r > p.index_drift_threshold) {
         if (s.economy_phase < 2) {
             index += (r - 100) * 3;
         } else if (s.economy_phase < 4) {
@@ -305,7 +309,7 @@ void economy_index_drift(GameState& s, Rng& rng) {
         } else {
             index += (100 - r) * 2;
         }
-        index = std::clamp<std::int32_t>(index, 5, 220);
+        index = std::clamp<std::int32_t>(index, p.index_min, p.index_max);
     }
     OA4_LOG_DEBUG("sim", "economy index drift: r={} phase={} index {} -> {}", r, s.economy_phase, s.economy_index,
                   index);
@@ -336,7 +340,7 @@ void hourly(GameState& s, World& world, Rng& rng, Events& events, const RuleOpti
             bank::process_loans_11h(s, events, rules);
             break;
         case 22:
-            economy_index_drift(s, rng);
+            economy_index_drift(s, rng, rules);
             break;
         default:
             break;
@@ -367,7 +371,7 @@ void daily(GameState& s, World& world, Events& events, const RuleOptions& rules)
     }
     if (april_first && !s.new_game_setup) {
         // Close the fiscal year: column 11 now holds the finished year.
-        balance_sheet_update(s);
+        balance_sheet_update(s, rules);
         const std::int32_t profit = wrap_sub(s.revenue_col[11], s.expenses_col[11]);
         std::int32_t text = 0x6F;
         if (profit < 0) {
@@ -403,7 +407,7 @@ void daily(GameState& s, World& world, Events& events, const RuleOptions& rules)
         }
     }
     station_upkeep(s, rules);
-    balance_sheet_update(s);
+    balance_sheet_update(s, rules);
 }
 
 Outcome check_game_end(GameState& s, Events& events, const RuleOptions& rules) {
@@ -412,7 +416,7 @@ Outcome check_game_end(GameState& s, Events& events, const RuleOptions& rules) {
         s.cash = rules.tweak.cash_floor_amount;
     }
     OA4_LOG_SCOPE("check_game_end", "cash={} level={} year_overflow={}", s.cash, s.milestone_level, s.year_overflow);
-    if (s.cash >= 1'900'000'000) {
+    if (s.cash >= rules.params.win_cash) {
         OA4_LOG_INFO("sim", "game won: cash {} units", s.cash);
         events.push_back({EventKind::game_won, s.cash, 0});
         return Outcome::won;
@@ -433,7 +437,7 @@ Outcome check_game_end(GameState& s, Events& events, const RuleOptions& rules) {
         s.milestone_level = 5;
         --s.milestone_level;  // 0x10/0x11 markers fall back to level 4
     }
-    const Milestone& m = kMilestones[s.milestone_level];
+    const Milestone m = milestone(rules.params, s.milestone_level);
     if (s.milestone_level < 5 && s.cash > m.up_above) {
         OA4_LOG_DEBUG("sim", "milestone up: level {} -> {} (cash {}, {} billion)", s.milestone_level,
                       s.milestone_level + 1, s.cash, m.message);
@@ -446,8 +450,8 @@ Outcome check_game_end(GameState& s, Events& events, const RuleOptions& rules) {
     }
     // Second machine (DS:0x0FBE) on the track length DS:0x16A8. Only the thresholds are specified (economy.md 11):
     // provisional rule "up when the length exceeds the threshold of the current level", no way down.
-    constexpr std::array<std::uint16_t, 4> kTrackThresholds{200, 500, 1000, 2000};
-    if (s.milestone2_level < kTrackThresholds.size() && s.track_length > kTrackThresholds[s.milestone2_level]) {
+    const auto& thresholds = rules.params.milestone2_length;
+    if (s.milestone2_level < thresholds.size() && s.track_length > thresholds[s.milestone2_level]) {
         ++s.milestone2_level;
         OA4_LOG_DEBUG("sim", "track milestone: level {} (track length {})", s.milestone2_level, s.track_length);
         events.push_back({EventKind::milestone2, s.milestone2_level, s.track_length});
@@ -455,20 +459,21 @@ Outcome check_game_end(GameState& s, Events& events, const RuleOptions& rules) {
     return Outcome::running;
 }
 
-std::uint16_t scenario_share_count(unsigned scenario) noexcept {
-    constexpr std::array<std::uint16_t, 10> kShares{6000, 5500, 5000, 4500, 4000, 3000, 2500, 2500, 1000, 500};
-    return scenario >= 1 && scenario <= kShares.size() ? kShares[scenario - 1] : 0;
+std::uint16_t scenario_share_count(unsigned scenario, const RuleParams& params) noexcept {
+    const auto& shares = params.scenario_held_shares;
+    return scenario >= 1 && scenario <= shares.size() ? static_cast<std::uint16_t>(shares[scenario - 1]) : 0;
 }
 
 void start_new_game(GameState& s, World& world, Events& events, const NewGameMapValues& map, const RuleOptions& rules) {
     OA4_LOG_SCOPE("start_new_game", "stammkapital={} profit={} loans={} scenario={} weekday={}", map.stammkapital,
                   map.profit, map.loans, map.scenario, s.weekday);
-    s.cash = 12'500'000;
-    s.stammkapital = map.stammkapital / 4;
-    s.profit = map.profit / 4;
-    s.loans = map.loans / 4;
+    const std::int32_t divisor = rules.params.newgame_map_divisor;
+    s.cash = rules.params.newgame_cash;
+    s.stammkapital = map.stammkapital / divisor;
+    s.profit = map.profit / divisor;
+    s.loans = map.loans / divisor;
     for (Loan& l : s.loan_slots) {
-        l.amount /= 4;
+        l.amount /= divisor;
     }
     s.sales_gain = 0;
     // Step 4 draws with the clock the loader left (the map's time, moved to the next full hour).
@@ -488,7 +493,7 @@ void start_new_game(GameState& s, World& world, Events& events, const NewGameMap
     s.year_overflow = false;
     s.takeover = false;
     // After the valuation and the daily run, which still used the held shares of the map (step 7).
-    if (const std::uint16_t held = scenario_share_count(map.scenario); held != 0) {
+    if (const std::uint16_t held = scenario_share_count(map.scenario, rules.params); held != 0) {
         s.shares_held[0] = held;
     }
     world.on_new_game_shares(s);

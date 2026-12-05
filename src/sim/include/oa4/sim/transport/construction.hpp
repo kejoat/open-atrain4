@@ -28,7 +28,7 @@ struct DragPrice {
 // cells, `level` of the drag, `diagonal` = even direction.
 // `wide_steps` (fix.construction.drag_price_overflow): the step product is not cut to 16 bits.
 [[nodiscard]] DragPrice drag_price(TrackTool tool, bool remove, int steps, std::int32_t land, int level, bool diagonal,
-                                   bool wide_steps = false);
+                                   bool wide_steps = false, const RuleParams& params = {});
 // Booking category of a track tool: 0 rail/rail tunnel/rail bridge/monorail, 1 road family.
 [[nodiscard]] Category track_category(TrackTool tool) noexcept;
 // After a drag: book_expense(category, shown x built / visited) (visited >= 1).
@@ -37,7 +37,7 @@ void book_drag(GameState& state, TrackTool tool, std::int32_t shown, int built, 
 [[nodiscard]] std::int32_t drag_booking(std::int32_t shown, int built, int visited) noexcept;
 
 // Slope piece price (3.8.3) and the quirky affordability amount (cost / 4).
-[[nodiscard]] std::int32_t slope_price(int level, bool remove) noexcept;
+[[nodiscard]] std::int32_t slope_price(int level, bool remove, const RuleParams& params = {}) noexcept;
 [[nodiscard]] constexpr std::int32_t slope_afford_amount(std::int32_t cost) noexcept {
     return cost / 4;
 }
@@ -53,7 +53,8 @@ void book_drag(GameState& state, TrackTool tool, std::int32_t shown, int built, 
 [[nodiscard]] std::int32_t land_price(const Network& net, int x, int y, int a, int b);
 
 // Station build price shown by 3c1f:0ab8: tool price x 1000 / 4 (/5 removing) + land / 4 when building.
-[[nodiscard]] std::int32_t station_build_price(std::int32_t tool_price, std::int32_t land, bool remove) noexcept;
+[[nodiscard]] std::int32_t station_build_price(std::int32_t tool_price, std::int32_t land, bool remove,
+                                               const RuleParams& params = {}) noexcept;
 // EXPAND / REDUCE prices of station `st` (3c1f:0e26); 0 = button not available.
 [[nodiscard]] std::int32_t station_expand_price(const Network& net, std::size_t st, std::int32_t land);
 [[nodiscard]] std::int32_t station_reduce_price(const Network& net, std::size_t st);

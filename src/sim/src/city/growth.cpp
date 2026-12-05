@@ -71,7 +71,7 @@ void loop_passage(City& c, GameState& s, int x0, int y0, int lv, int& e) {
             continue;
         }
         std::uint8_t sp = detail::sprite_at(map, x, y, lv);
-        const int a = e >= 50 ? detail::landclass_at(map, x, y) : 0;
+        const int a = e >= c.net->rules.params.growth_step_cost ? detail::landclass_at(map, x, y) : 0;
         if (sp >= 0x30 && sp <= 0x32) {
             (void)detail::set_sprite(map, x, y, lv, kSoil);
             (void)detail::set_track(map, x, y, lv, kPassage);
@@ -84,7 +84,7 @@ void loop_passage(City& c, GameState& s, int x0, int y0, int lv, int& e) {
             ++c.state.counters.passages_filled;
         } else if (e > 0 && a > 0 && sp == kSoil && t == kNoSprite) {
             new_track = kPassage;
-            e -= 50;
+            e -= c.net->rules.params.growth_step_cost;
             ++c.state.counters.passages;
         }
         if (new_track >= 0) {
@@ -112,7 +112,7 @@ void loop_buildings(City& c, GameState& s, int x0, int y0, int& e, int tries, bo
             continue;
         }
         const std::uint8_t sp = detail::sprite_at(map, x, y, l);
-        const int a = e >= 50 ? detail::landclass_at(map, x, y) : 0;
+        const int a = e >= c.net->rules.params.growth_step_cost ? detail::landclass_at(map, x, y) : 0;
 
         if (e == 0) {  // decline
             if (sp == 0) {
@@ -156,7 +156,7 @@ void loop_buildings(City& c, GameState& s, int x0, int y0, int& e, int tries, bo
             default:
                 return;
         }
-        const int n = e / 50 - d / 5 + a + step;
+        const int n = e / c.net->rules.params.growth_step_cost - d / 5 + a + step;
         int nw = choose_type(c, s, n);
         if (nw == -1 || nw == sp) {
             return;
@@ -171,7 +171,7 @@ void loop_buildings(City& c, GameState& s, int x0, int y0, int& e, int tries, bo
                     continue;
                 }
                 (void)detail::set_sprite(map, x, y, l, static_cast<std::uint8_t>(nw));
-                e -= 50;
+                e -= c.net->rules.params.growth_step_cost;
                 ++c.state.counters.growth_steps;
                 OA4_LOG_DEBUG("city", "growth: ({}, {}) L{} {:#04x} -> {:#04x} (budget {})", x, y, l, sp, nw, e);
             }
@@ -183,7 +183,7 @@ void loop_buildings(City& c, GameState& s, int x0, int y0, int& e, int tries, bo
                 continue;
             }
             tower_start(c, s, x, y, l, a);
-            e -= 50;
+            e -= c.net->rules.params.growth_step_cost;
             return;
         }
         if (nw == 0xFE || nw == 0xFF) {
@@ -197,7 +197,7 @@ void loop_buildings(City& c, GameState& s, int x0, int y0, int& e, int tries, bo
                 continue;
             }
             (void)detail::set_sprite(map, x, y, l, static_cast<std::uint8_t>(nw));
-            e -= 50;
+            e -= c.net->rules.params.growth_step_cost;
             ++c.state.counters.business;
             OA4_LOG_DEBUG("city", "growth: business building {:#04x} at ({}, {}) L{} (budget {})", nw, x, y, l, e);
         }
@@ -289,7 +289,8 @@ void town_growth_site(City& city, GameState& state, int k) {
     const int x0 = tab.byte(idx, transport::kStopX);
     const int y0 = tab.byte(idx, transport::kStopY);
     const int lv = tab.byte(idx, transport::kStopLevel);
-    int e = std::clamp(static_cast<int>(tab.stat(idx, transport::kStatGrowth)) - 1, 0, 500);
+    int e = std::clamp(static_cast<int>(tab.stat(idx, transport::kStatGrowth)) - 1, 0,
+                       city.net->rules.params.growth_budget_max);
     tab.set_stat(idx, transport::kStatGrowth, static_cast<std::uint16_t>(e));
     if (e > 0 && e < 100) {
         return;
@@ -340,10 +341,11 @@ int material_cost(int type) noexcept {
 int material_check(City& city, int x, int y, int level, int type) {
     // Dry run for one unit only, then the full cost (the result of the second call is ignored, quirk 5).
     const int dry = city.net->rules.fix.material_check ? std::max(material_cost(type), 1) : 1;
-    if (detail::material_ring(city, x, y, level, -dry, true, 16, kTargetAny) > 0) {
+    if (detail::material_ring(city, x, y, level, -dry, true, city.net->rules.params.material_radius, kTargetAny) > 0) {
         return -1;
     }
-    (void)detail::material_ring(city, x, y, level, material_cost(type), true, 16, kTargetAny);
+    (void)detail::material_ring(city, x, y, level, material_cost(type), true, city.net->rules.params.material_radius,
+                                kTargetAny);
     return 0;
 }
 
@@ -406,10 +408,12 @@ void tower_storeys_hourly(City& city) {
         if (built >= target) {
             continue;
         }
-        if (detail::material_ring(city, cell.x, cell.y, l, -6, true, 32, kTargetAny) != 0) {
+        if (detail::material_ring(city, cell.x, cell.y, l, -city.net->rules.params.tower_storey_units, true,
+                                  city.net->rules.params.tower_storey_radius, kTargetAny) != 0) {
             continue;
         }
-        (void)detail::material_ring(city, cell.x, cell.y, l, 6, true, 32, kTargetAny);
+        (void)detail::material_ring(city, cell.x, cell.y, l, city.net->rules.params.tower_storey_units, true,
+                                    city.net->rules.params.tower_storey_radius, kTargetAny);
         a = static_cast<std::uint8_t>((a & 0x88U) | (target << 4U) | (built + 1U));
         ++city.state.counters.storeys;
         OA4_LOG_DEBUG("city", "tower storey: ({}, {}) {} of {}", cell.x, cell.y, built + 1, target);

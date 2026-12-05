@@ -9,10 +9,11 @@
 
 namespace oa4::sim::bank {
 
-std::int32_t loan_rate(const GameState& s) noexcept {
-    std::int32_t rate = std::clamp<std::int32_t>(s.economy_index * 7 / 100, 6, 14);
+std::int32_t loan_rate(const GameState& s, const RuleParams& p) noexcept {
+    std::int32_t rate =
+        std::clamp<std::int32_t>(s.economy_index * p.bank_rate_factor / 100, p.bank_rate_min, p.bank_rate_max);
     if (s.flag_loan_surcharge) {
-        rate += 5;
+        rate += p.bank_rate_surcharge;
     }
     return rate;
 }
@@ -33,7 +34,7 @@ Opening open(GameState& s, const RuleOptions& rules) {
         }
     }
     if (result.refusal == Refusal::none) {
-        result.rate = loan_rate(s);
+        result.rate = loan_rate(s, rules.params);
         s.bank_rate = result.rate;
     }
     OA4_LOG_DEBUG("sim", "bank::open refusal={} text={} rate={} (index {} surcharge {})",
@@ -57,17 +58,22 @@ std::int32_t loan_limit(const GameState& s, const RuleOptions& rules) noexcept {
         return static_cast<std::int32_t>(std::clamp<std::int64_t>(base, std::numeric_limits<std::int32_t>::min(),
                                                                   std::numeric_limits<std::int32_t>::max()));
     }
-    const std::int32_t base =
-        aktiva > 306'783'377 ? aktiva / 10 * 7 : wrap32(static_cast<std::int64_t>(aktiva) * 7) / 10;
+    const RuleParams& p = rules.params;
+    // The original divides first when aktiva x 7 would overflow i32 (above 306,783,377 = (2^31 - 1) / 7 - 1).
+    const std::int32_t threshold = std::numeric_limits<std::int32_t>::max() / std::max(p.bank_limit_numerator, 1) - 1;
+    const std::int32_t base = aktiva > threshold ? aktiva / p.bank_limit_denominator * p.bank_limit_numerator
+                                                 : wrap32(static_cast<std::int64_t>(aktiva) * p.bank_limit_numerator) /
+                                                       p.bank_limit_denominator;
     return wrap_sub(base, loans_total(s));
 }
 
-std::int32_t loan_interest(const GameState& s, std::int32_t amount, std::int32_t rate, unsigned term) noexcept {
-    if (s.cash > kRichCash) {
+std::int32_t loan_interest(const GameState& s, std::int32_t amount, std::int32_t rate, unsigned term,
+                           const RuleParams& p) noexcept {
+    if (s.cash > p.bank_rich_cash) {
         return 0;
     }
     const std::int64_t v = static_cast<std::int64_t>(amount / 100) * rate * static_cast<std::int64_t>(term);
-    return static_cast<std::int32_t>(std::min<std::int64_t>(v, 999'999'999));
+    return static_cast<std::int32_t>(std::min<std::int64_t>(v, p.bank_max_interest));
 }
 
 void compact_loans(GameState& s) noexcept {
@@ -87,7 +93,7 @@ void compact_loans(GameState& s) noexcept {
 LoanOutcome take_loan(GameState& s, std::int32_t amount, unsigned term, const RuleOptions& rules) {
     OA4_LOG_SCOPE("bank::take_loan", "amount={} term={} rate={} cash={}", amount, term, s.bank_rate, s.cash);
     LoanOutcome out;
-    if (s.cash > kRichCash) {
+    if (s.cash > rules.params.bank_rich_cash) {
         out.result = LoanResult::rich;
     } else if (amount == 0) {
         out.result = LoanResult::amount_zero;
@@ -100,8 +106,10 @@ LoanOutcome take_loan(GameState& s, std::int32_t amount, unsigned term, const Ru
         } else if (amount > limit) {
             out.result = LoanResult::over_limit;
         } else {
-            out.big_loan_news = static_cast<std::int64_t>(amount) > static_cast<std::int64_t>(limit) * 7 / 10;
-            out.interest = loan_interest(s, amount, s.bank_rate, term);
+            out.big_loan_news = static_cast<std::int64_t>(amount) > static_cast<std::int64_t>(limit) *
+                                                                        rules.params.bank_big_loan_numerator /
+                                                                        rules.params.bank_big_loan_denominator;
+            out.interest = loan_interest(s, amount, s.bank_rate, term, rules.params);
             free_slot->amount = amount;
             free_slot->due = pack_date(s.year + term, s.month, s.day);
             free_slot->rate = static_cast<std::uint16_t>(s.bank_rate);

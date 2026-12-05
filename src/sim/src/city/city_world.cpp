@@ -37,7 +37,7 @@ void CityWorld::on_new_game_prices(GameState& state) {
 void CityWorld::on_new_game_shares(GameState& state) {
     last_state_ = &state;
     City& c = *city_;
-    c.state.market.outside_holder = scenario_outside_holder(c.state.scenario);
+    c.state.market.outside_holder = scenario_outside_holder(c.state.scenario, c.net->rules.params);
     stock_weekly(c, state);  // already moves the outside holder in phase 0..1 (Como starts with 190)
     stock_on_load(c);
     OA4_LOG_DEBUG("city", "new game: outside holder {} A-IV volume {} (scenario {})", c.state.market.outside_holder,

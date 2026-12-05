@@ -569,7 +569,7 @@ StationResult station_tool(Network& net, GameState& state, const StationRequest&
     // 3c1f:0ab8: tool_price(3 / 8, T) x 1000 / 4 (/5 removing) and, building, land_price(anchor, w, h) / 4.
     out.price = net.tables.tool_price(req.bus ? kBusStopTool : kStationTool, type, req.prices) * 1000 / 4;
     if (req.remove) {
-        out.price /= 5;
+        out.price /= net.rules.params.remove_divisor;
     } else {
         out.land = land_price(net, anchor.x, anchor.y, area.w, area.h) / 4;
     }

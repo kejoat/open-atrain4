@@ -29,7 +29,7 @@ void assets_monthly_valuation(GameState& state, World& world, const RuleOptions&
                                               bool discount) noexcept;
 
 // balance_sheet_update (5): the nine steps, plain i32 arithmetic.
-void balance_sheet_update(GameState& state);
+void balance_sheet_update(GameState& state, const RuleOptions& rules = {});
 
 // Land valuation (6): start on day 20, one row per hour afterwards.
 void land_valuation_start(GameState& state);
@@ -45,7 +45,7 @@ void deposit_interest(GameState& state, Events& events, const RuleOptions& rules
 void dividends(GameState& state, Events& events, const RuleOptions& rules = {});
 
 // Economy index random walk (10, 22:00).
-void economy_index_drift(GameState& state, Rng& rng);
+void economy_index_drift(GameState& state, Rng& rng, const RuleOptions& rules = {});
 
 // Hour jobs of sim_hourly (hour-specific job, land row, world hook); the clock has already advanced.
 void hourly(GameState& state, World& world, Rng& rng, Events& events, const RuleOptions& rules);
@@ -69,7 +69,7 @@ struct NewGameMapValues {
     unsigned scenario = 0;
 };
 // A-IV shares held at the start of scenario 1..10 (DS:0x1A76, city-and-market.md 4.1); 0 outside 1..10.
-[[nodiscard]] std::uint16_t scenario_share_count(unsigned scenario) noexcept;
+[[nodiscard]] std::uint16_t scenario_share_count(unsigned scenario, const RuleParams& params = {}) noexcept;
 void start_new_game(GameState& state, World& world, Events& events, const NewGameMapValues& map,
                     const RuleOptions& rules = {});
 
