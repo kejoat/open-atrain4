@@ -86,6 +86,14 @@ in-game dialog, or the in-game dialog only.
 - The programs are shipped with debug information (RelWithDebInfo) for better crash reports; stripping or separate
   symbol packages can come later.
 
+## Owner decisions 2026-12-05
+
+- **Code signing:** via the **SignPath Foundation** (free for open-source projects); apply shortly before 1.0 (their conditions
+  must be checked then). Until then the pre-1.0 artifacts stay unsigned.
+- **Linux packaging for 1.0: AppImage only** (no .deb, no Flatpak).
+
+They settle open decisions 1 (Windows signing; AppImage GPG signing is not part of it) and 3 below.
+
 ## Open owner decisions
 
 1. **Code signing** for the Windows installer and programs: a certificate from a CA (roughly 100-400 EUR per year,

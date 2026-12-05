@@ -33,7 +33,7 @@ address,name,comment
 3c1f:0ab8,station_tool_price,image 0x2CCA8; station / bus-stop price: tool_price*1000/4 (/5 remove) -> 5c31:D730, land_price(6a1a:7532/7530, 7770, 760A)/4 -> 5c31:1AE0; see docs/spec/transport.md 3.8.4
 3c1f:0f8a,station_window,image 0x2D17A; station window: area w/h from 5c31:DE6A (quirk), EXPAND/REDUCE buttons, afford, 3c1f:1232 twice, booking; see docs/spec/transport.md 3.8.4
 408a:000e,date_sub_14_days,image 0x308AE; (year;month;day) minus 14 days with month/leap handling
-408a:0084,tax_payment_9h,image 0x30924; not a Ghidra function; 09:00 daily; June 1 pays tax due
+408a:0084,tax_payment_9h,"image 0x30924; acts only at sub-tick 0 (DS:0x0FB4 = 0); month <4 or >6: due 6a1a:0x64CA = 0; 1 June: calls fiscal_month_column and discards it, due > cash -> 0x0FBC = 0x10, cash -= due, due = 0; ends RETF 408a:011e; create as Ghidra function"
 408a:0120,sim_daily,image 0x309C0; runs at 0:00; monthly/yearly rolls; April tax fix at image 0x30F04
 4178:00a2,map_tiles_hourly_scan,image 0x31822; 50 of 16384 tiles per hour round robin
 4178:0100,economy_index_drift,image 0x31880; not a Ghidra function; 22:00; DS:0x1C00 random walk 5..220
@@ -233,7 +233,7 @@ address,name,comment
 4917:0cf8,save_slot_list,reads the AV head of each slot for the list
 4917:0fe0,save_drive_next,next drive for the save list
 55c5:0000,av_serialize,writes the game state field by field into AV.DAT
-55c5:1604,av_deserialize,reads AV.DAT field by field; sets the clock to the next full hour
+55c5:1604,av_deserialize,reads AV.DAT field by field; sets the clock to the next full hour (hypothesis: related to the verified 1 June reload tax skip, economy.md 8)
 2e4e:026a,file_write_far,whole-file write from a far buffer
 7448:43d6,file_error,DS:0x4416 byte; set by file functions: 3 open; 4 write; 6 close
 1f6e:00aa,cell_type_set,image 0x0F78A; cell-type catalogue setter: reuse equal used row (own -> no change), else lowest free entry; release fills the first 12 bytes 0xFF; see docs/spec/transport.md 3.8.2b
@@ -645,3 +645,9 @@ address,name,comment
 4c42:0574,game_ending,"image 0x3C994; ending sequence (win, bankruptcy, takeover, year 1000); counts majority flags 6a1a:61BE bits 1-15 + 61BC"
 518d:01c0,stock_majority_hint,image 0x41A90; Boerse window: advisor message 0x46B for each company where held <= outstanding/2 < held + weekly volume
 6a1a:61bc,majority_flags_hi,far segment; majority-holding flags of companies 16..31 (bit i-16); read only by 518d:0f24 and the ending 4c42:0574
+1177:185a,sim_hourly_call_tax,"image 0x2FCA; only call site of tax_payment_9h (hour-9 case of sim_hourly 1177:177e)"
+408a:00f0,tax_cmp_due_cash,"image 0x30990; jle after cmp due,cash; a4patch no-tax makes it jmp (no 0x10 marker)"
+408a:010a,tax_sub_cash,"image 0x309AA; sub dword es:[0x1178],eax (cash -= due); a4patch no-tax NOPs it, due is still cleared"
+4917:05ca,load_tax_due_clear,"image 0x3973A; load/new-game tail of 4917:000c: month <4 or >5 -> due 0; month 4/5 and new game -> due = DS:0x13B0 - DS:0x13B4"
+55c5:13d5,save_put_tax_due,"image 0x47025; save serialiser reads 6a1a:0x64CA (hypothesis: save writer)"
+55c5:2712,load_get_tax_due,"image 0x48362; load deserialiser writes 6a1a:0x64CA (hypothesis: save reader)"
