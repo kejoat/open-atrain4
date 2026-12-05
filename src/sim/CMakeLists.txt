@@ -26,6 +26,7 @@ openA4_add_module(sim
         src/city/state.cpp
         src/city/subsidiaries.cpp
         src/city/tables.cpp
+        src/city/trading.cpp
         src/transport/commerce.cpp
         src/transport/construction.cpp
         src/transport/map_layers.cpp

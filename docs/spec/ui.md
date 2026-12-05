@@ -654,7 +654,7 @@ out).
 | 59, 92 | | disk write error, ".BMP FILE WRITE ERROR!" | BMP export (`4ccc`) | banners done (G10; 92 on a failed write) |
 | 70–72 | 560 × 32 / 96 / 144 | Umsatz sales bar, three stages (section 11) | bottom bar 0x89 | missing |
 | 73–77 | 280 × 100…232 | Bericht: AKTIVA, AUSLAGEN, VERBINDLICHKEITEN, KAPITAL, ERTRÄGE (section 12) | bottom bar 0x8A; annual report in `sim_daily` | done (G5; the annual report's opening from `sim_daily` is not wired yet) |
-| 78, 79 | 560×200, 560×168 | Filialen: detail and list (section 13) | bottom bar 0x8B | missing |
+| 78, 79 | 560×200, 560×168 | Filialen: detail and list (section 13) | bottom bar 0x8B | **windows done (G6)**: `windows/subsidiaries.cpp` |
 | 80 | 560×176 | Wachstum: SZENE, GESELLSCHAFT, VERTEILUNG (section 14) | bottom bar 0x8C | missing |
 | 81, 82 | 272×192, 288×192 | Börse: company list, INFO / trade (section 15.1) | bottom bar 0x8D | drawn from `A4.FMT` (G8) |
 | 83, 84 | 288×176, 272×176 | Bank: due loans, new loan (section 15.2) | bottom bar 0x8E | logic done, own window instead of these |
@@ -906,23 +906,64 @@ of the title total cover the end of a long caption ("VERBINDLICHKEITEN" shows as
 *(verified: capture)*. Remake: `src/app/src/windows/report.cpp` (G5), the chart in `windows/month_chart.cpp`; the
 signedness of window 75's rows is not traced (*hypothesis*: signed).
 
-## 13. Filialen: subsidiaries (event 0x8B, windows 78, 79) **[new 2026-12-05]** *(code)*
+## 13. Filialen: subsidiaries (event 0x8B, windows 78, 79) **[new 2026-12-05]** *(code; look verified: capture and oracle renders)*
 
-`subsidiary_window` `5388:0002` sets `DS:0x0ECA` = `DS:0x15F2` = 1 (map view shrinks), resets the sub-mode `0x15FA`
+`subsidiary_window` `5388:0002` sets `DS:0x0ECA` = `DS:0x15F2` = 1 (map view shrinks), resets the site view `0x15FA`
 2 → 0, **rebuilds the market list** (8.4), draws window 79 (list, 560 × 168) at (32, 280) and window 78 (detail,
 560 × 200) at (32, 80), hit origin (32, 80). Window 78's boxes follow window 79's (the hit base `DS:0x0E92` is set to
-79's box count, so 78's buttons are 1027…1033). Event loop (press mode):
+79's box count 27, its four `M` records included, so 78's buttons are 1027…1033). The choices are DGROUP words that
+**persist between openings and are saved** (AV 0x017C…0x0182): category `0x15F4`, chosen row `0x15F6`, list
+`0x15F8` (0 VERK = owned, 1 KAUF = market), site view `0x15FA` (0 LAGE, 1 PUNKT, 2 ZU STANDORT); the first row shown
+`DS:0xAE52` starts at 0. Remake: `src/app/src/windows/subsidiaries.cpp` (GameState `subsidiary_*`).
 
-- 1000 VERK / 1001 KAUF: mode `DS:0x15F8` (0 sell, 1 buy); marks the button, redraws the list (`5388:04ec`) and the
-  detail (`5388:0d9c`).
-- 1002…1022: the 21 category rows (`b` records, "21 FILIALEN") → `DS:0x15F4`; in buy mode the rows 0x3F5 and 0x3FE
-  are refused with message (0x23, 0xCF) *(which categories: open)*.
-- 1023…1026 (`M` boxes) and 1027…1033 (window 78: offer box, LAGE, PUNKT, ZU STANDORT = show the site on the map):
-  traced only up to the dispatch; buy and sell bookings follow city-and-market.md 3.5.
+Event loop (press mode):
+
+- 1000 VERK / 1001 KAUF: a new list sets the first row and the chosen row to 0, marks the button (`1822:1326`) and
+  redraws title, OK label (`5388:04ec`), counts (`0d9c`) and rows.
+- 1002…1022: the 21 category rows (`b` records) → `0x15F4`, first and chosen row 0; **in KAUF the rows 11
+  (JACHTHAFEN) and 20 (WOLKENKRAT) are refused with message (0x23, 0xCF)** — the categories the market list never
+  holds (city-and-market.md 3.2); their counts show "-".
+- 1027 ▲ / 1029 ▼ (`337a:02b8` / `02d6`): first row ± 1 within 0…max(count, 7) − 7; 1028 (the `C` box under ▲)
+  is shadowed; the track `P` 78 between them (`337a:000e(40, 166, max(count, 7), 7, 8, first)`, 13 × 86 at
+  (40, 167)) is dragged through `337a:022a` (remake: a click sets the first row from the position).
+- Grid kind 60 (`1822:19ec(60, 24, 69, 1, 7, 392, 17)`, ids 306…312): the seven list rows → `0x15F6`.
+- 1030 LAGE / 1031 PUNKT / 1032 ZU STANDORT → `0x15FA`, button marked, site redrawn; ZU STANDORT on a filled row
+  **closes the window and moves window 0 to the site**: top-left cell (x − (W/32)/2, y − (H/8)/2 − 2L) with the view
+  size W × H in pixels and L = max(ground level, 3) (`5388:1b0a`, restored at the exit), then the map is redrawn.
+- 1033 OK (`B` record, label "VERK<OK>" / "KAUF<OK>" at (486, 257)): `5388:18ce` (sell) / `5388:167a` (buy) of
+  entry first row + chosen row (city-and-market.md 3.5, with their refusal messages); after a success the list,
+  counts and rows are drawn again (the first row is pulled back when the list got shorter).
 - Esc closes both windows.
 
-There are **no sim commands for subsidiary trading yet**; package G6 adds `subsidiary_buy` / `subsidiary_sell` after the
-remaining RE of `5388` (price, fee, the map placement of a bought business, the 21 × 64 and 512 byte tables).
+**Content** (screen coordinates; number cells are opaque 8 × 14 cells of the number font, 0x0B behind 0x90 digits,
+`28ad:0150` with the last cell at x; text by `2965:1c7d` in 0x90 with the glyph rows from y + 2):
+
+- Window 79 (`5388:0b78`): BAR = cash, white box, 14 cells at (432, 293) (`28ad:0108`); category names at
+  (48 + 136 col, 313 + 19 row) for c = 7 col + row, counts (owned `DS:0x15FE + 2c` or market count) in 3 count cells
+  at (160 + 136 col, 315 + 19 row); LAND names at (456, 313 + 19k), the counts of `1177:3630` in grey count cells
+  (0x0F, ink 0) of width 5 at (576, 315 + 19k): per cell STRAS/SCHI (a track piece at the ground level, or sprite
+  1 / 5), FREILAND (sprite 0, 4, 0xB8, or 0xE0…0xF8 with sprite % 8 > 5), GEBIRGE (corners not equal; 0 in scenario
+  5), AGRAR (0xB3); other buildings and missing sprites count in **the class of the cell before** (the class variable
+  is not reset: quirk). Como: 2171 / 6086 / 7423 / 704 (capture = remake).
+- Window 78 (`5388:04ec`, `06ca`): white boxes (48, 91)–(176, 106) "EIGENE       :" / "AUF DEM MARKT:" and
+  (192, 91)–(289, 106) the category name; seven rows at y 151 + 18k, columns GESAMT (last cell 136, 11 cells),
+  JAHRES GEWINN (216, 9, signed), WECHSEL (three digit cells ending at 243 and a '%' cell at 251, or "---%" from 227),
+  GESCHÄTZ. WERT (352, 12, signed), MAKLER (438, 10) — figures of `5388:13d2` (city-and-market.md 3.5); rows beyond
+  the list and the turnover columns of categories 16 / 17 show "-" in the last cell and "---%". The chosen row
+  (`09fe`) and category (`0aa2`) swap 0x0B ↔ 0xCB and 0x90 ↔ 0xBF in (56, 149 + 18 s)–(447, 165 + 18 s) and
+  (41 + 136 col, 312 + 19 row)–(175 + 136 col, 329 + 19 row). Track: grid of 0x0B lines (x every 4 px, y ≡ 2 mod 4)
+  on 0x0F, thumb 0xBF with a 0x90 outline, height 86 × 7 / total, top 167 + 86 × first / total, at the bottom
+  (253 − height) when the last row is shown.
+- Site (`5388:1b0a`, box (456, 129)–(583, 254)): an empty row fills it with 0x0F. Else the site (x, y) of the entry
+  and L = max(ground level, 3) (**quirk**: for KAUF the level is read at owned-table entry 64 c + k, mostly beyond the
+  table; the remake uses the offer's cell). LAGE: window 0's map view (origin (32, 16), full size) with top-left cell
+  (x − 15 in −12…108, y − 24 − 2L in −7…97), clipped to the box (`152e:0330`). PUNKT (`3df6:0e56`): the satellite
+  colours of map rows 6…126 and the 64 columns from e = ((x − 32)/4)·4 in 0…64, two pixels per column like the
+  satellite panel (the odd-row carry pixel is not reset between rows), then white lines at x = 456 + 2(x − e)
+  (y 129…248) and y = 123 + y (x 456…583); rows 250…254 0x0F.
+
+Remaining open: the exact drag behaviour of the track (`337a:022a`) and the stack word the first market row divides
+by.
 
 ## 14. Wachstum: growth (event 0x8C, window 80) **[new 2026-12-05]** *(code)*
 

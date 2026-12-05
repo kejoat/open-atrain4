@@ -123,6 +123,37 @@ save::SaveSet read_set(const fs::path& folder, save::SetKind kind) {
     }
 }
 
+constexpr std::size_t kAvSubCounter = 0x0194;
+constexpr std::size_t kAvSubLast = 0x0594;
+constexpr std::size_t kAvSubCell = 0x0994;
+constexpr std::size_t kAvSubCount = 0x0E14;
+
+// The subsidiary table of AV.DAT (saves.md 4.2: counters 0x0194 / 0x0594, cells 0x0994 as y, x bytes, counts per
+// category 0x0E14), which the Filialen window and the monthly results work on.
+void load_subsidiaries(const save::AvImage& av, sim::city::Subsidiaries& subs) {
+    for (std::size_t i = 0; i < sim::city::kSubsidiaries; ++i) {
+        subs.counter[i] = av.word(kAvSubCounter + 2 * i);
+        subs.last[i] = av.word(kAvSubLast + 2 * i);
+        subs.y[i] = av.raw[kAvSubCell + 2 * i];
+        subs.x[i] = av.raw[kAvSubCell + 2 * i + 1];
+    }
+    for (std::size_t c = 0; c < sim::city::kCategories; ++c) {
+        subs.count[c] = av.word(kAvSubCount + 2 * c);
+    }
+}
+
+void store_subsidiaries(const sim::city::Subsidiaries& subs, save::AvImage& av) {
+    for (std::size_t i = 0; i < sim::city::kSubsidiaries; ++i) {
+        av.set_word(kAvSubCounter + 2 * i, subs.counter[i]);
+        av.set_word(kAvSubLast + 2 * i, subs.last[i]);
+        av.raw[kAvSubCell + 2 * i] = subs.y[i];
+        av.raw[kAvSubCell + 2 * i + 1] = subs.x[i];
+    }
+    for (std::size_t c = 0; c < sim::city::kCategories; ++c) {
+        av.set_word(kAvSubCount + 2 * c, subs.count[c]);
+    }
+}
+
 }  // namespace
 
 SlotInfo read_slot_info(const fs::path& folder) {
@@ -341,6 +372,7 @@ void GameSession::attach_models(const world::GameTables* tables) {
             city_->tables.load(w.ds, w.bytes);
         }
         city_->rng = &sim_->rng();
+        load_subsidiaries(av_, city_->state.subs);
     }
     sim_->attach(net_.get(), city_.get());
 }
@@ -378,6 +410,9 @@ void GameSession::set_view(const render::Camera& camera) {
 void GameSession::sync_set() {
     av_.state = sim_->state();
     store_names(av_);
+    if (city_) {
+        store_subsidiaries(city_->state.subs, av_);
+    }
     set_.set_av(av_, save::AvWriteMode::canonical);
     if (net_) {
         set_.write_network(*net_);

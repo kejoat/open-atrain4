@@ -377,6 +377,23 @@ TEST_CASE("day 1: monthly subsidiary result is booked before the daily roll", "[
     CHECK(ev.empty());
 }
 
+TEST_CASE("day 1: the subsidiary sales counter DS:0x15FC drops by 3, not below 0", "[sim][economy]") {
+    test::CountingWorld world;
+    Events ev;
+    GameState s = state_on(5, 1);
+    s.subsidiary_sales = 5;
+    economy::daily(s, world, ev);
+    CHECK(s.subsidiary_sales == 2);
+    GameState t = state_on(6, 1);
+    t.subsidiary_sales = 2;
+    economy::daily(t, world, ev);
+    CHECK(t.subsidiary_sales == 0);
+    GameState u = state_on(6, 2);
+    u.subsidiary_sales = 2;
+    economy::daily(u, world, ev);
+    CHECK(u.subsidiary_sales == 2);
+}
+
 TEST_CASE("1 April: annual report, roll, tax due, cleared columns", "[sim][economy]") {
     test::CountingWorld world;
     GameState s = state_on(4, 1);

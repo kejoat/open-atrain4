@@ -133,6 +133,14 @@ public:
     [[nodiscard]] virtual const world::GameTables* game_tables() const { return nullptr; }
     // Folder for files the player exports (BMP of the Spielinfo maps); created on use.
     [[nodiscard]] virtual std::filesystem::path export_dir() const { return std::filesystem::current_path(); }
+    // Site preview of the Filialen window (ui.md 13, 5388:1b0a), clipped to `rect`: LAGE draws the map view of window
+    // 0 (origin (32, 16), full size) with top-left cell `camera`, only inside `rect` (152e:0330); PUNKT the satellite
+    // colours of the 64 map columns from `first_column`, rows 6..126, two pixels per column (3df6:0e56). Default (test
+    // fakes): nothing.
+    virtual void draw_map_preview(render::Rect /*rect*/, render::Point /*camera*/) {}
+    virtual void draw_overview(render::Rect /*rect*/, int /*first_column*/) {}
+    // ZU STANDORT: the main map view moves so that cell (x, y) at ground level `level` is in its middle (5388:1b0a).
+    virtual void centre_map(int /*x*/, int /*y*/, int /*level*/) {}
 };
 
 enum class Step : std::uint8_t { keep, close };

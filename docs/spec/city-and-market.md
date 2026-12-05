@@ -440,8 +440,8 @@ wealth tax of ≈ 6.2 million units every June — the original's own behaviour,
 
 ### 3.5 Trading
 
-Buy/sell windows `5388` (sell list, offer: total sales, quarter profit, growth, commission; sales gains to `DS:0x15DC`,
-fees to `DS:0x1378`, [`economy.md`](economy.md) 3.2). `5388:1002` builds the list of businesses for sale: scan origin
+The Filialen windows ([`ui.md`](ui.md) 13) list the owned subsidiaries (VERK) or the market list (KAUF) and buy or
+sell one row; remake: `sim/city/trading.hpp`, commands `subsidiary_buy` / `subsidiary_sell`. `5388:1002` builds the list of businesses for sale: scan origin
 `rr(0, 127)` twice, then per cell `rr(0, 60) > 1` decides whether to look at it (plus turnover). It runs at a new
 game ([`economy.md`](economy.md) 12 step 4) and again **every time the Filialen window opens** ([`ui.md`](ui.md) 8.4) and is by far the biggest RNG consumer of the set-up: **18,380 draws on
 Como, 18,549 on Berlin** (plus 234 for the first prices and 37 for the volume step) — this is where the ≈ 18,800
@@ -457,13 +457,59 @@ word and an offer word, plus a count) and fills it:
    mod 128 — every cell once. Per cell: `rr(0, 60)`; only a result > 1 looks at the cell: T = turnover(x, y) with its
    category c (`1bba:0a3a`, 3.3). The cell is listed when 0 ≤ c ≤ 20, T ≥ 0 (high word not negative), fewer than 63
    entries of c are listed and **no subsidiary of category c stands on (x, y)** (the table of 3.1, compared byte by
-   byte). A listed cell costs **one more draw `rr(45, 145)`** (the offer factor; the price word = T · f / 12 with
-   f = (m + 8) mod 12 + 1 of a month value — UI values, no draw).
-3. Then 21 × 64 draws `rr(0, 20)` and 512 draws `rr(0, 20)` fill two byte tables of the window (UI).
+   byte). A listed cell costs **one more draw `rr(45, 145)`** (the offer factor; the counter word = T · f / 12 with
+   f = (m + 8) mod 12 + 1, the fiscal month — no draw).
+3. Then 21 × 64 draws `rr(0, 20)` and 512 draws `rr(0, 20)` fill two byte tables of the window (rating bytes).
 
 So the set-up costs 2 + 16,384 + (listed cells) + 1,856 draws (Como: 138 cells listed). The draws use the clock the
 loader left: the map's hour + 1 at tick 0 (saves.md 4.4; Como 3:00, Berlin 6:00), which enters the `random_range`
-time term. Nothing of the list is simulation state; the trade window that shows it stays open (UI).
+time term. The list is not saved, but buying takes its offers (below): the remake keeps it in `CityState::offers`
+until the next rebuild.
+
+**The list** *(code, 2026-12-05)*: heap arrays behind far pointers `DS:0xAE58…0xAE70` (allocated in one block from
+`DS:0x0E7E`): count per category (`AE58`, 21 words); per offer k of category c (index 64 c + k, 63 used) the
+**counter** word `AE5C` = low word of (T × f) / 12 (32-bit, f = fiscal month 1…12, `1177:2a3e`), the **last** word
+`AE60` = low word of T × `rr(45, 145)`, x `AE64`, y `AE68` and a rating byte `AE6C` (the 1,344 `rr(0, 20)` draws);
+`AE70` holds 512 rating bytes of the owned table (the last 512 draws). The builder clears only the counts and the
+first 8 offers of each category. Nothing reads the rating bytes but the trade below (copied into `AE70`).
+
+**Row figures `5388:13d2(k, …)`** *(code; verified: oracle, the window render and the buy / sell runs below)*: owned
+list (mode `DS:0x15F8` = 0): i = first(c) + k, counter word N of `6a1a:9364[i]` — **0 is written back as 1** — and P of
+`6a1a:9764[i]`, both replaced by 1 when ≤ 0. Market list (mode 1): N from `AE5C[64 c + k]` (0 written back as 1, then
+≥ 1); P is an **uninitialised stack word** (`[bp − 4]`), forced to 1 when ≤ 0: 1 on every row but the first of a
+redraw (3160 seen there in the oracle) and in the buy below, where only P > 0 matters. Then
+
+- total = N / 4 (GESAMT-UMSATZ, printed × 100 as money);
+- profit = low word of (margin % `DS:0x3E03 + 2c` × counter word / 100) × 10 / 4 (JAHRES GEWINN, printed × 10;
+  `2142:1340`, the counter word after the 0 → 1 fix, negative values stay);
+- growth = (N × 100 as a 16-bit product) / P (16-bit signed division), 999 when N < 0 or P < 1, capped at 999; the
+  window prints "---%" above 998 and otherwise three digit cells without sign (−12,144 shows as 144 %);
+- v = value 3.4 of (c, N, P) adjusted by the phase like the monthly valuation (< 2: v − v/4; 2…3: v + v/(−10);
+  else v + v/5); **value V = v / 4** (GESCHÄTZ. WERT) and **commission C = v / 20 / 4** (MAKLER PROV.), both printed
+  × 100. Since P ≥ 1, the value always uses e = 17 (+ the index steps).
+
+**Buy `5388:167a(k)`** *(code; verified: oracle, Como new game)*: k ≥ count of c → nothing (−1). Figures as above,
+then cost = (V + C) × 100 (32-bit); **cost > cash (signed) → message (0x1F, 0x0C)**. `subsidiary_alloc(c)` (3.1)
+fails → (0x1F, 0x0F). Else the owned rating bytes `AE70[i…510]` move up one, **one draw `rr(0, 20)`** for `AE70[i]`,
+overwritten at once by the offer's rating byte; the entry gets counter = N word, last = the offer's P word, x, y;
+categories 18…20 set MA bit 3 of the cell and `6a1a:A280` = 1 (map redraw); offers k + 1…62 move down one, the count
+shrinks. Booking: fees `DS:0x1378` += C × 100, cash −= C × 100 (plain 32-bit), then `1177:2dc0(2, (V − C) × 100)` (=
+subsidiary expense, saturating, [`economy.md`](economy.md) 4): **paid V × 100** although the check used V + C.
+Oracle (Como, index 131, phase 1, hotel offer N 76): V 3,598, C 179; cash 377,699 refused, 377,700 → 17,900; fees
++17,900, expense +341,900; the categories 11 and 20 never have offers (the window refuses their rows, ui.md 13).
+
+**Sell `5388:18ce(k)`** *(code; verified: oracle)*: no subsidiary of c → (0x1F, 0x10); k ≥ count → nothing.
+**Sales limit**: economy index / 3 + 10 < `DS:0x15FC` → (0x23, 0x13) (index 131: the 54th sale is refused).
+**Construction check**: MA byte of the cell **of table entry k** — not first(c) + k (quirk, verified by forcing MA
+0x12 on that cell: refused) — with built bits (& 7) ≠ target bits (>> 4 & 7) → (0x23, 0xCE). Then `DS:0x15FC` += 1
+(it drops by 3 on day 1 of every month, min 0, and is 0 at a new game; AV 0x0184). Category 0 (factory): at the
+ground level L of that cell, sprite 0x38 → footprint row 0 of `DS:0x5966` (−1, 3, 3, 5, 7, 7), else row 1
+(−1, 3, 3, 5, 7, 7, 5, 3, 3): per step d > 0 move to the neighbour in direction d (−1 stays), then the cell sprite at
+L becomes 0 (`1f6e:00aa`) and the track piece 0xFF (`1f6e:037e`) — the factory is demolished *(code; Como has no
+factories, not run)*. Figures as above (N 0 → 1 written back), `subsidiary_free(c, k)`, rating bytes `AE70[i + 1…510]`
+move down; sales gains `DS:0x15DC` += V × 100, fees += C × 100, cash += (V − C) × 100 (saturating `1177:2e7e`),
+`6a1a:A280` = 1. No draw. Oracle: hotel N 105 → gains 366,000, fees 18,300, cash +347,700; store N 454 → 383,300 /
+19,100 / +364,200.
 
 ## 4. Stock market *(code unless marked)*
 

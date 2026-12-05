@@ -11,6 +11,7 @@
 
 #include "oa4/core/log.hpp"
 #include "oa4/render/map_palette.hpp"
+#include "oa4/render/satellite.hpp"
 #include "oa4/sim/bank.hpp"
 #include "oa4/sim/commands/execute.hpp"
 #include "oa4/sim/game_state.hpp"
@@ -217,6 +218,68 @@ public:
     }
     [[nodiscard]] const world::GameTables* game_tables() const override { return app_.res_.tables; }
     [[nodiscard]] std::filesystem::path export_dir() const override { return app_.config_.dirs.root / "export"; }
+
+    void draw_map_preview(render::Rect rect, render::Point camera) override {
+        if (app_.res_.painter == nullptr || !app_.session_) {
+            return;
+        }
+        render::MapViewport view;
+        view.cell_x = camera.x;
+        view.cell_y = camera.y;
+        view.redraw = rect;  // window 0's origin (32, 16): the camera puts the site into the rectangle (152e:0330)
+        OA4_LOG_DEBUG("app", "map preview: camera ({}, {}) into {}x{} at ({}, {})", camera.x, camera.y, rect.w, rect.h,
+                      rect.x, rect.y);
+        app_.canvas_.fill_rect(rect, 0);
+        app_.res_.painter->draw(app_.canvas_, app_.session_->map_data(), view);
+    }
+
+    // 3df6:0e56: like the satellite rows, but the colour carried into an odd row's first pixel is the last colour of
+    // the previous odd row (the variable is never reset) and there is no frame.
+    void draw_overview(render::Rect rect, int first_column) override {
+        if (app_.res_.tables == nullptr || !app_.session_) {
+            return;
+        }
+        const render::SatelliteMap sat(app_.res_.tables->satellite);
+        const world::MapData map = app_.session_->map_data();
+        std::uint8_t carried = 0;
+        const auto put = [&](std::int32_t x, std::int32_t y, std::uint8_t v) {
+            if (x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h) {
+                app_.canvas_.put({x, y}, v);
+            }
+        };
+        for (int r = render::kSatelliteFirstRow; r < render::kSatelliteRowEnd; ++r) {
+            const std::int32_t y = rect.y + r - render::kSatelliteFirstRow;
+            for (int g = 0; g < 64; g += 4) {
+                std::array<std::uint8_t, 4> c{};
+                for (std::size_t i = 0; i < c.size(); ++i) {
+                    const int column = first_column + g + static_cast<int>(i);
+                    c[i] = column < world::kMapSize ? sat.cell_colour(map, column, r) : render::kSatelliteNoColour;
+                }
+                const std::int32_t x = rect.x + 2 * g;
+                const bool odd = (r & 1) != 0;
+                const std::array<std::uint8_t, 8> px =
+                    odd ? std::array<std::uint8_t, 8>{carried, c[0], c[0], c[1], c[1], c[2], c[2], c[3]}
+                        : std::array<std::uint8_t, 8>{c[0], c[0], c[1], c[1], c[2], c[2], c[3], c[3]};
+                for (std::size_t i = 0; i < px.size(); ++i) {
+                    put(x + static_cast<std::int32_t>(i), y, px[i]);
+                }
+                if (odd) {
+                    carried = c[3];
+                }
+            }
+        }
+    }
+
+    void centre_map(int x, int y, int level) override {
+        const render::Rect view = app_.layout_.map_view;
+        app_.camera_.cell_x = x - (view.w / 32) / 2;
+        app_.camera_.cell_y = y - (view.h / 8) / 2 - 2 * level;
+        app_.camera_.offset = {};
+        app_.camera_ = render::clamp_camera(app_.camera_, app_.bounds());
+        app_.map_dirty_ = app_.screen_ == Screen::map;
+        OA4_LOG_INFO("app", "map view moved to the site ({}, {}) level {}: camera ({}, {})", x, y, level,
+                     app_.camera_.cell_x, app_.camera_.cell_y);
+    }
 
 private:
     GameApp& app_;

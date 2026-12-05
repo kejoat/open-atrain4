@@ -415,7 +415,8 @@ TEST_CASE("controls and missing models", "[sim][cmd]") {
     CHECK(apply(BankOpen{}, economy_only).ok());
 }
 
-TEST_CASE("window openings: report, market list and growth effects; declared-only commands (ui.md 8.4)", "[sim][cmd]") {
+TEST_CASE("window openings: report, market list and growth effects; trade and declared-only commands (ui.md 8.4)",
+          "[sim][cmd]") {
     Fixture f;
     // report_open: the balance sheet follows the current cash at once (the loan limit quirk).
     f.state.cash += 5000;
@@ -429,8 +430,14 @@ TEST_CASE("window openings: report, market list and growth effects; declared-onl
     CHECK(market.code >= 0);
     CHECK(f.rng.state() != rng_before);
     REQUIRE(f.run(GrowthOpen{}).ok());
-    CHECK(f.run(SubsidiaryBuy{}).reason == Reason::not_specified);
-    CHECK(f.run(SubsidiarySell{}).reason == Reason::not_specified);
+    // The trade commands: an empty category refuses (silent beyond the list, message when nothing is owned).
+    CHECK(f.run(SubsidiaryBuy{.category = 4, .entry = 63}).reason == Reason::slot_empty);
+    CHECK(f.run(SubsidiaryBuy{.category = 11}).reason == Reason::category_refused);
+    CHECK(f.run(SubsidiaryBuy{.category = 21}).reason == Reason::invalid_argument);
+    const Result none = f.run(SubsidiarySell{.category = 3});
+    CHECK(none.reason == Reason::none_owned);
+    CHECK(none.message_a == 0x1F);
+    CHECK(none.message_b == 0x10);
     CHECK(f.run(SuperProjectStart{}).reason == Reason::not_specified);
     Target economy_only{.state = &f.state, .rules = &f.rules};
     CHECK(apply(ReportOpen{}, economy_only).ok());
