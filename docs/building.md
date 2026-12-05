@@ -229,13 +229,15 @@ access violations itself. Log levels for any run can be set with the environment
 
 The save module (`src/save`) is checked against real data with `openA4-cli save roundtrip <map-or-save-folder> [--out <dir>]` (keeps the source kind; `save to-save <map> --out <dir>` writes a map as a complete, loadable save, `save newgame` starts a new game) or with the unit test `real map and save folders round-trip`, which reads `A4_TEST_SAVES=<folder>;<folder>...`.
 
+The mod manifest parser (`src/mods`) has a libFuzzer target: configure with `-DOPENA4_BUILD_FUZZERS=ON` using clang (it needs `-fsanitize=fuzzer`; off by default), build `fuzz_manifest` and run it on `tests/mods/manifests/good` and `.../bad` as the seed corpus. `openA4-cli mod validate <folder>` checks a mod's `mod.json`; the samples under `tests/mods/manifests` are also checked against `data/schema/mod.schema.json` by `scripts/ci/check_mod_schema.py` (pip package `jsonschema`, version pinned in the CI workflow).
+
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on every push/PR to `main` (and manually), with outdated runs cancelled:
 
 | Job | What |
 |---|---|
-| `guard` | `scripts/ci/check_no_game_data.py` on the changed files: rejects files over 1 MB, game/disc-image extensions, sha256 of known game files (`scripts/ci/known_game_file_hashes.txt`, hashes only) and mentions of where game copies come from; plus the guard's unit tests |
+| `guard` | `scripts/ci/check_mod_schema.py` (mod manifest samples against the JSON Schema), then `scripts/ci/check_no_game_data.py` on the changed files: rejects files over 1 MB, game/disc-image extensions, sha256 of known game files (`scripts/ci/known_game_file_hashes.txt`, hashes only) and mentions of where game copies come from; plus the guard's unit tests |
 | `format` | `clang-format --dry-run --Werror` over `src/` and `tests/` with a pinned **clang-format 21.1** (pip), same major as local development |
 | `windows` | `build.ps1` with `windows-debug` and `windows-asan` |
 | `linux` | `build.sh` with `linux-gcc-debug` and `linux-clang-sanitize` (Ubuntu 24.04, with the SDL3 window-system packages) |

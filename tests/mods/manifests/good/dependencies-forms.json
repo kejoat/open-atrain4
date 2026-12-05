@@ -1,0 +1,25 @@
+{
+  "manifest": 1,
+  "id": "sample_mod",
+  "name": "Sample mod",
+  "version": "1.0.0",
+  "authors": [
+    "Test Author"
+  ],
+  "license": "MIT",
+  "game": "*",
+  "dependencies": {
+    "aa": "*",
+    "bb": "1.2.3",
+    "cc": "^1.2.3",
+    "dd": "~1.2.3",
+    "ee": ">=1.0.0 <2.0.0",
+    "ff": {
+      "version": ">1.0.0"
+    },
+    "gg": {
+      "version": "*",
+      "optional": false
+    }
+  }
+}

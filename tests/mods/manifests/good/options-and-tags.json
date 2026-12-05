@@ -1,0 +1,25 @@
+{
+  "manifest": 1,
+  "id": "sample_mod",
+  "name": "Sample mod",
+  "version": "1.0.0",
+  "authors": [
+    "Test Author"
+  ],
+  "license": "MIT",
+  "game": "*",
+  "recommends_options": [
+    "tweak.a",
+    "fix.b_c.d"
+  ],
+  "tags": [
+    "rules",
+    "graphics",
+    "sound",
+    "texts",
+    "maps",
+    "scripts",
+    "fixes",
+    "cheats"
+  ]
+}
