@@ -653,7 +653,7 @@ out).
 | 55, 56 | 272×352 | Super Projects HGV / SCHWEBEBAHN (route plan, cost estimate, ANNEHMEN) | tools 25, 26 (`5051`) | missing |
 | 59, 92 | | disk write error, ".BMP FILE WRITE ERROR!" | BMP export (`4ccc`) | missing |
 | 70–72 | 560 × 32 / 96 / 144 | Umsatz sales bar, three stages (section 11) | bottom bar 0x89 | missing |
-| 73–77 | 280 × 100…232 | Bericht: AKTIVA, AUSLAGEN, VERBINDLICHKEITEN, KAPITAL, ERTRÄGE (section 12) | bottom bar 0x8A; annual report in `sim_daily` | own one-page window |
+| 73–77 | 280 × 100…232 | Bericht: AKTIVA, AUSLAGEN, VERBINDLICHKEITEN, KAPITAL, ERTRÄGE (section 12) | bottom bar 0x8A; annual report in `sim_daily` | done (G5; the annual report's opening from `sim_daily` is not wired yet) |
 | 78, 79 | 560×200, 560×168 | Filialen: detail and list (section 13) | bottom bar 0x8B | missing |
 | 80 | 560×176 | Wachstum: SZENE, GESELLSCHAFT, VERTEILUNG (section 14) | bottom bar 0x8C | missing |
 | 81, 82 | 272×192, 288×192 | Börse: company list, INFO / trade (section 15.1) | bottom bar 0x8D | missing |
@@ -703,8 +703,9 @@ the left.
 | `28ad:0108` | white box, sign | `0` | `-70` | `12,340` | `12,345,670` | `74,836,470` |
 | `28ad:012e` | white box, no sign | `0` | `70` | `12,340` | `12,345,670` | `74,836,470` |
 
-- Style *(code)*: the grey wrappers draw background 0x0F with foreground 8 in the inverse 16-pixel glyph mode
-  (`2965:42cf`, as the clock in section 1), the white-box wrappers background 0xBF with foreground 0x0A. Mode 0 uses the
+- Style *(code; colours verified: Bericht capture)*: the grey wrappers draw the cells in 0x0F, the white-box wrappers
+  in 0xBF, in the inverse 16-pixel glyph mode (`2965:42cf`, as the clock in section 1), so the digits are **black
+  (index 0)**; the style words 8 / 0x0A the wrappers pass do not change the text colour. Mode 0 uses the
   font pointer `5c31:1B20` (8 px advance, 14 rows), mode 2 the one at `5c31:1B24` (9 px advance, 10 rows); mode 1 has
   no units cell and no separators. The cursor is hidden only when it is within −24…+40 px of the row.
 - Callers with counts either use mode 1 or scale first (the vehicle info multiplies cost and income by 10 itself when
@@ -879,6 +880,13 @@ with `wait_any_event` (`2965:00cc`) until the event is **0x1B** (Esc or right cl
 draws the same five windows (`408a:0337…03af`). Remake: replace the own one-page window (`GameApp::open_report`) with
 these five. The oracle render of the five windows on the Berlin snapshot matches the layout of the annual-report
 capture (labels, values, chart frames) *(verified: oracle + capture)*.
+
+Row positions *(data: the records of 73–77)*: a value sits at the label's y + 2, or at the lower rule + 4 for a row
+whose rules step down at x 92 (two-line rows): 73: 0x23, 0x3F, 0x52, 0x65, 0x94, 0xA7; 74: 0x23, 0x36, 0x49, 0x6F,
+0x82, 0xA8, 0xCE; 75: 0x23, 0x49, 0x6F; 76: 0x36, 0x49; 77 as above. All fields are 14 cells wide, so the blank cells
+of the title total cover the end of a long caption ("VERBINDLICHKEITEN" shows as "VERBINDLICH" in the capture)
+*(verified: capture)*. Remake: `src/app/src/windows/report.cpp` (G5), the chart in `windows/month_chart.cpp`; the
+signedness of window 75's rows is not traced (*hypothesis*: signed).
 
 ## 13. Filialen: subsidiaries (event 0x8B, windows 78, 79) **[new 2026-12-05]** *(code)*
 

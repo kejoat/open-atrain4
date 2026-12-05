@@ -52,7 +52,7 @@ TEST_CASE("number printer draws right to left from x in the inverse glyph mode",
     fb.fill(0x55);
     ui::Canvas canvas(fb);
     ui::draw_number(canvas, font, 12, 100, 10, 4, nf::grey);  // "120" in a 4-cell field
-    // Units cell at x 100: solid glyph = foreground 8.
+    // Units cell at x 100: solid glyph = black text pixels.
     CHECK(fb.at({100, 10}) == ui::kNumberGreyForeground);
     CHECK(fb.at({107, 23}) == ui::kNumberGreyForeground);
     CHECK(fb.at({92, 10}) == ui::kNumberGreyForeground);  // '2'
