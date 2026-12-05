@@ -209,3 +209,8 @@ effects volume (0 = silent, like the original's `/C`); the music pauses meanwhil
 of the list, Space, Enter, S or a left click the current video. The intro plays when the game starts without
 `--new-game`/`--load` (not in `--headless` runs, `--no-videos` turns all videos off); the win/lose video after the
 game-end message, before the title screen. Editions without MUX files (floppy) skip all of this silently.
+
+Choices without an original equivalent (decided by Claude, pending owner review, 2026-12-05): the 640x480 lists only
+(the original's `/LOW` lists are not offered); German dub or English voices follow the menu language instead of the
+flag screen; the video sound uses the effects volume; 320x200 videos are stretched to the 4:3 640x480 picture; Space,
+Enter and the mouse buttons skip as well; no intro after returning from the map editor.
