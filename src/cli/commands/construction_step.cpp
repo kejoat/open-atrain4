@@ -19,7 +19,7 @@
 //   1 drag:    tool (TrackTool), remove, x, ys, dir, steps
 //   2 station: bus, type, remove, x, ys
 //   3 stage:   station, expand
-//   4 slope:   road, variant (1..4), remove, x, ys
+//   4 slope:   road, variant (1..4), remove, x, ys, connect (remake extra auto-connect, 3.8.3a; 0 = original)
 //   5 probe:   helper (1 cell_free, 2 land_price, 3 land_class_price), x, y, level or a, w | h << 8 or b, flags
 //   6 building ('C'): tool, variant, group, storeys, remove, x, ys     (transport.md 3.8.5)
 //   7 land ('C'):     sell, x0, ys0, x1, ys1
@@ -295,6 +295,7 @@ void run_slope(tr::Network& net, oa4::sim::GameState& state, Reader& p, int view
     req.remove = p.i16() != 0;
     req.x = p.i16();
     req.ys = p.i16();
+    req.connect = p.i16() != 0;  // remake extra (3.8.3a); the oracle sends 0 for the original's click
     req.view_level = view;
     const tr::SlopeResult r = tr::slope_tool(net, state, req, false, true);
     if (!r.refusal.none()) {

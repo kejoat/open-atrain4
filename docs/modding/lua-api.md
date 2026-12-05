@@ -78,7 +78,7 @@ Contexts: **sim** runs inside the game's tick (deterministic, changes the game o
 | `set_pause` | `paused` (1) |
 | `set_fast_forward` | `on` (1) |
 | `set_view_level` | `level` (3) |
-| `track_slope` | `road` (0), `variant` (1), `remove` (0), `x` (0), `ys` (0), `view_level` (3) |
+| `track_slope` | `road` (0), `variant` (1), `remove` (0), `x` (0), `ys` (0), `view_level` (3), `connect` (0) |
 | `building_place` | `tool` (10), `variant` (0), `group` (0), `storeys` (0), `x` (0), `ys` (0), `view_level` (3) |
 | `building_remove` | `tool` (10), `variant` (0), `group` (0), `x` (0), `ys` (0), `view_level` (3) |
 | `report_open` | - |

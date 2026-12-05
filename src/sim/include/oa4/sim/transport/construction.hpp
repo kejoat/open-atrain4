@@ -153,6 +153,9 @@ struct SlopeRequest {
     int x = 0;  // cursor screen cell (x, ys)
     int ys = 0;
     int view_level = 3;
+    // Remake extra P3, auto-connect (transport.md 3.8.3a): an end piece of the tool's own kind without a side toward
+    // the slope is opened first, by the one-step drag and the remove click a player would use. Off = the original.
+    bool connect = false;
 };
 
 struct SlopeResult {
@@ -162,15 +165,19 @@ struct SlopeResult {
     Message refusal{};
     bool refused_cash = false;  // cash_check_afford(price / 4) refused (quirk 12)
     int level = -1;
-    DragPrice price{};  // land is always 0
-    int written = 0;    // cells the piece writer changed (the booking does not depend on it)
-    std::int32_t booked = 0;
+    DragPrice price{};        // land is always 0
+    int written = 0;          // cells the piece writer changed (the booking does not depend on it)
+    std::int32_t booked = 0;  // with auto-connect: the slope's booking plus connect_cost
+    // Auto-connect (3.8.3a): the ends opened (bit 0 the low end B, bit 1 the top end A) and what their drags booked.
+    int connected = 0;
+    std::int32_t connect_cost = 0;
     [[nodiscard]] bool ok() const noexcept { return refusal.none() && !refused_cash; }
 };
 
 // The slope tool (3.8.3): checks, price and - with `apply` - the four cells with their MH sub-steps through the piece
 // writer, then book_expense(0 rail / 1 road, price) even if no cell was written. `free` (editor): no affordability
-// test, no booking.
+// test, no booking. With `req.connect` (3.8.3a) the end drags and the click run on a copy of the network and the
+// game state, which replaces both only when the slope is built: one change, never half of it.
 SlopeResult slope_tool(Network& net, GameState& state, const SlopeRequest& req, bool free, bool apply);
 
 // The station / bus-stop tool (3c1f:0000, tools 3 and 8): one validation of the cursor cell plus the click.

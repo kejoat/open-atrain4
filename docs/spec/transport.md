@@ -541,6 +541,58 @@ Verified by the M9.1 oracle comparison (3.8.2c) on the 12 maps: 18,074 slope cli
 2,177 building a slope; remove 6,493, 749 removing one), with every refusal message above reached except 0x64, 0x63 and
 (0x23, 0xD1), and drags continuing at the top or running into slopes.
 
+#### 3.8.3a How a slope joins track ends, and the remake extra auto-connect *(code; verified: oracle, P3)*
+
+**Which pieces join ends.** The slope is the only piece of the construction tools that must *join* existing track at
+an end. Stations lie on 5 cells of existing straight rail (3.8.4b, codes −4 / −5), bus stops on one road piece;
+tunnels and bridges are drags, which combine their end cells themselves (3.8.2a).
+
+**The rule of the original** (3.8.3 build step 1, in words): the end B before the low end must hold, at the level the
+search finds, a piece that takes a vehicle coming down off the slope (`route_next(class, piece, d + 4)` ≠ −1), or the
+end A past the top end the same one level higher (`route_next(class, piece, d)` ≠ −1). One such end is enough; with
+none the click shows (0x14, 0x48 + class). There is no fallback to the ground: a slope cannot be laid in open
+country. For the pieces the search accepts, `route_next` (German CD tables) is exactly the piece's direction set of
+3.8.2a for every rail piece 0x40…0x43, 0x48…0x5F and the road pieces 0x8C, 0x8D, 0x8F…0x92 (a vehicle enters through a
+side of the set); the road junction **0x8E** takes all four axis sides (its set {1, 3, 5} in `DS:0x4B4E` only serves
+the combine lookup); slopes, tunnel mouths, bridge pieces and station track only their own axis. A level crossing
+(kind 12 / 13) routes all four sides but ends the search (any foreign non-zero kind does). So **the end piece needs an
+open side toward the slope**: a corner, a road running across, a switch or straight without that side refuse the slope.
+
+**Deliberate and incidental refusals** *(assessment)*. Deliberate: no track at either end (the track is the slope's
+only level source), a piece of the other tool, a crossing, a monorail piece; slope tops, tunnel mouths, bridge and
+station pieces of the other axis (none of them can branch); rail geometry with no piece (a side 90° off the line, a
+three-way set that is no switch, a diagonal dead end that no switch links to the slope – `{0, 1, 5}` joins side 0 to
+5, not to 1); all checks of the four cells, money and catalogue. Incidental: an end piece of the tool's main kind
+(rail 0x40…0x5F, road 0x8C…0x92) whose side toward the slope is missing although a combined piece exists – the player
+gets the same result in the original by hand: a one-step drag from the end toward the slope (combine adds the side), a
+remove click on the cell it laid (uncombine empties it, the end keeps its side), then the slope.
+
+**Remake extra auto-connect** *(design decided by Claude, pending owner review: which ends, price, no remake-only mark)* (Optionen RAMPEN ANSCHLIESSEN / AUTO-CONNECT RAMPS, editor slope checkbox, command field
+`track_slope.connect`; off = the original). A build click:
+
+1. An end is *openable* when the original's search found a piece of the tool's main kind that the route test dropped.
+2. Original level L ≥ 0: the click keeps it; an openable end at that same level (the other end) is opened as well.
+   L < 0: an end that can be opened counts as joining; the higher level wins as in the original; ends at that level
+   are opened together (then each alone if together fails).
+3. Opening is the player's workaround, run by the remake's own construction code on a copy of the network and the
+   game state: drag (tool, end cell, side toward the slope, 1 step, window level = the end's level), remove click on
+   the cell it laid, then the original slope click. Taken only if both drags worked, the laid cell is empty again, the
+   slope is built at L and the new end piece leads a vehicle from the slope to a side the old piece was linked by (a
+   lone piece may simply turn). Then the copies replace network and state – one change (in the editor one command,
+   one undo step); otherwise the original click runs unchanged (if it refuses, the slope's own refusal at the opened
+   level or the missing money is reported).
+4. Cost: what the two drags book (3.8.2 price and booking) plus the slope; the price box shows the total and the
+   outline adds the opened end cell(s) (command result `index`: bit 0 low end, bit 1 top end).
+
+**Not remake-only.** The result is by construction the state the original produces from the same start with three
+ordinary clicks, so saves stay valid for DOSBox. Verified *(oracle, P3)*: a local script runs random end shapes laid
+with the original drag routine (4 German CD maps, 600 cases) through the original slope click and the original
+workaround in Unicorn and through `openA4-cli construction-step` with `connect`: the 600 plain clicks identical;
+156 auto-connected slopes byte-identical to the workaround (MB…AT and the money); the remake declines 27 cases the
+workaround builds (the switches that do not link the slope to the line, rule 3) and every case the workaround also
+refuses. The oracle's money stub does not lower the cash between the workaround's three clicks, so cases near the
+money limit are left out.
+
 #### 3.8.4 Stations *(code; price and map changes verified: oracle)*
 
 - Build price shown by `3c1f:0ab8` (called with 1 when the tool's status code is 0, else with 0 = price 0):
