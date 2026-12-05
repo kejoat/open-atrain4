@@ -516,7 +516,6 @@ std::uint8_t news_mask(const GameState& state) noexcept {
 }
 
 bool news_pick(City& city, GameState& state, unsigned group, int percent) {
-    static constexpr std::array<std::uint8_t, 3> kCooldown{13, 26, 52};
     if (group < 1 || group > 3) {
         OA4_LOG_ERROR("city", "news_pick: group {} outside 1..3", group);
         return false;
@@ -568,9 +567,10 @@ bool news_pick(City& city, GameState& state, unsigned group, int percent) {
     }
     const unsigned idx = list[static_cast<std::size_t>(std::clamp(k, 0, c))];
     const std::uint8_t b2 = nw.pool(idx, 2);
+    const auto cooldown = static_cast<std::uint8_t>(city.net->rules.params.news_cooldown[group - 1]);
     nw.pool(idx, 2) = city.net->rules.fix.cooldown_replace
-                          ? static_cast<std::uint8_t>((b2 & 0xC0U) | kCooldown[group - 1])
-                          : static_cast<std::uint8_t>(b2 | kCooldown[group - 1]);  // ORed (quirk d)
+                          ? static_cast<std::uint8_t>((b2 & 0xC0U) | cooldown)
+                          : static_cast<std::uint8_t>(b2 | cooldown);  // ORed (quirk d)
     OA4_LOG_DEBUG("city", "random news: group {} candidates {} -> pool record {} (event {:#04x})", group, c, idx,
                   nw.pool(idx, 1));
     (void)news_event(city, state, nw.pool(idx, 1));

@@ -178,7 +178,7 @@ Result run(const BankOpen& /*c*/, const Target& t, bool /*free*/) {
 }
 
 Result run(const LoanTake& c, const Target& t, bool free) {
-    if (c.term < 1 || c.term > 3 || c.amount < 0 || c.amount > 999'999'999) {
+    if (c.term < 1 || c.term > t.rules->params.bank_max_term || c.amount < 0 || c.amount > 999'999'999) {
         return refuse(Reason::invalid_argument);
     }
     if (auto r = bank_refusal(t)) {

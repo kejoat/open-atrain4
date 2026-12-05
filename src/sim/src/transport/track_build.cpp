@@ -750,7 +750,7 @@ DragResult track_drag(Network& net, GameState& state, const DragRequest& req, bo
         }
     }
     out.price = drag_price(req.tool, req.remove, steps, land, level, dir >= 0 && dir % 2 == 0,
-                           net.rules.fix.drag_price_overflow);
+                           net.rules.fix.drag_price_overflow, net.rules.params);
     if (!free && !can_afford(state, out.price.shown())) {
         out.refused_cash = true;
         OA4_LOG_DEBUG("transport", "drag refused: cash {} < price {}", state.cash, out.price.shown());
@@ -1011,7 +1011,7 @@ SlopeResult slope_tool(Network& net, GameState& state, const SlopeRequest& req, 
         OA4_LOG_DEBUG("transport", "slope refused: ({:#x}, {:#x}) level {}", out.refusal.a, out.refusal.b, level);
         return out;
     }
-    out.price = {.cost = slope_price(level, req.remove), .land = 0};
+    out.price = {.cost = slope_price(level, req.remove, net.rules.params), .land = 0};
     const std::int32_t needed = net.rules.fix.slope_price ? out.price.shown() : slope_afford_amount(out.price.shown());
     if (!free && !can_afford(state, needed)) {
         out.refused_cash = true;

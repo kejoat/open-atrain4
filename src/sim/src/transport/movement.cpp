@@ -33,8 +33,7 @@ constexpr std::uint32_t kProfile1 = 0x395E;
 constexpr std::uint32_t kProfile2 = 0x3976;
 
 constexpr int kStationCells = 7;
-constexpr int kDayTurns = 144;  // 24 h x 6 turns
-constexpr std::uint16_t kMaxPassengers = 2500;
+constexpr int kDayTurns = 144;               // 24 h x 6 turns
 constexpr std::uint8_t kNews3Countdown = 1;  // DS:0x556F[3], German build
 
 unsigned piece_sprite_code(const Network& net, unsigned slot, unsigned j, const Car& car, std::uint8_t t, int d, int r);
@@ -134,7 +133,8 @@ void portal_arrival(Network& net, GameState& state, unsigned slot) {
         // Kept in 16 bits and compared unsigned: a negative sum gives a full train (quirk 18).
         auto p = net.rules.fix.signed_demand ? static_cast<std::uint16_t>(std::max(sum, 0))
                                              : static_cast<std::uint16_t>(sum);
-        p = std::min({p, static_cast<std::uint16_t>(cap * n * 2), kMaxPassengers});
+        p = std::min(
+            {p, static_cast<std::uint16_t>(cap * n * 2), static_cast<std::uint16_t>(net.rules.params.max_passengers)});
         v.load = static_cast<std::uint8_t>(p / 10);
     } else {
         v.load = static_cast<std::uint8_t>(v.load != 0 ? 0 : n - 1);
@@ -325,7 +325,7 @@ void board_passengers(Network& net, GameState& state, unsigned slot) {
     auto p = static_cast<std::uint16_t>(static_cast<std::uint16_t>(f * d) / 12U);
     tab.set_byte(st, kStopLastHour, static_cast<std::uint8_t>(state.hour));
     const auto cap = static_cast<std::uint16_t>(net.tables.capacity(v.model) * v.n() * 2);
-    p = std::min({p, cap, kMaxPassengers});
+    p = std::min({p, cap, static_cast<std::uint16_t>(net.rules.params.max_passengers)});
     v.load = static_cast<std::uint8_t>(p / 10);
     // Category 0 also for buses (quirk 5).
     const Category cat = net.rules.fix.boarding_cost_category && is_bus_slot(slot) ? Category::buses : Category::trains;
@@ -339,14 +339,14 @@ void move_one_cell(Network& net, GameState& state, unsigned slot, const Position
     Vehicle& v = net.vehicles[slot];
     ++v.run_counter;
     bool booked_running_cost = false;
-    if (v.run_counter > 9) {
+    if (v.run_counter >= net.rules.params.running_cost_interval) {
         v.run_counter = 0;
         booked_running_cost = true;
         const auto n = static_cast<std::int32_t>(v.n());
         if (is_bus_slot(slot)) {
-            vehicle_book_expense(net, state, slot, Category::buses, 4 * n);
+            vehicle_book_expense(net, state, slot, Category::buses, net.rules.params.running_cost_bus * n);
         } else {
-            vehicle_book_expense(net, state, slot, Category::trains, n);
+            vehicle_book_expense(net, state, slot, Category::trains, net.rules.params.running_cost_train * n);
         }
     }
     const Car vacated = v.cars[v.n() - 1];

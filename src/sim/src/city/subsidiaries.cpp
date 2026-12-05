@@ -319,7 +319,7 @@ std::int32_t value_total(const City& city, const GameState& state) {
             } else {
                 v += v / 5;
             }
-            sum = sat_add(sum, 25 * static_cast<std::int64_t>(v));
+            sum = sat_add(sum, static_cast<std::int64_t>(city.net->rules.params.value_subsidiary_factor) * v);
         }
     }
     return sum;

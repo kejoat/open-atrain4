@@ -8,11 +8,13 @@
 //   repository never contains these values (ADR 0002, 0009); without tables they are unknown.
 // - "spec": a constant the code uses (an immediate of the original's code) as the spec names it.
 // Range = what the original's field can hold (u8, i8, u16, i16, i32, or the bits of a bit field), so values patched by
-// mods (M8.6) stay representable in the original's files. The values do not reach the simulation yet (M8.6).
+// mods (M8.6) stay representable in the original's files. Patched values reach the simulation in two ways: spec keys
+// through RuleParams (rule_params.hpp, RuleOptions::params), EXE keys through the tables (apply_to).
 //
 // Effective rules hash: SHA-256 of a canonical text of the catalogue version, every key = value and every active
 // rule option (rules.hpp). With vanilla values and no options it equals vanilla_rules_hash() of the same tables.
 
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -71,6 +73,14 @@ public:
     // Sets `key` after the range check; false (and `error` filled) for an unknown key, an out-of-range value or an
     // EXE key of a set without tables.
     bool set(std::string_view key, std::int64_t value, std::string* error = nullptr);
+
+    // The spec-constant keys as the numbers the simulation reads (rule_params.hpp). Vanilla set = RuleParams{}.
+    [[nodiscard]] RuleParams params() const;
+    // Writes every EXE key back into the tables the simulation reads (call before the world is built from them).
+    // Without loaded EXE values it does nothing. Keys that were never changed leave the table bytes as they are.
+    void apply_to(transport::Tables& transport, city::CityTables& city) const;
+    // Keys whose value differs from `vanilla` (same catalogue), in catalogue order.
+    [[nodiscard]] std::vector<std::string> changed_keys(const RuleSet& vanilla) const;
 
     // Canonical text: "openA4-rules <version>\n", then "exe=<0|1>\n", every "key=value\n" (EXE keys "key=?" without
     // tables), then "option.<id>=<value>\n" for every active option (rules.hpp active_options()).

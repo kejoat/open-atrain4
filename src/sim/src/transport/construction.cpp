@@ -39,15 +39,15 @@ bool storeys_reach(const Network& net, int x, int y, int level, unsigned flags) 
 }  // namespace
 
 DragPrice drag_price(TrackTool tool, bool remove, int steps, std::int32_t land, int level, bool diagonal,
-                     bool wide_steps) {
+                     bool wide_steps, const RuleParams& params) {
     int a = 1;
     int b = 1;
     const bool tunnel = tool == TrackTool::tunnel_rail || tool == TrackTool::tunnel_road;
     const bool bridge = tool == TrackTool::bridge_rail || tool == TrackTool::bridge_road;
     if (tunnel) {
-        b = 27;
+        b = params.tunnel_step_factor;
     } else if (bridge) {
-        a = 50;
+        a = params.bridge_step_factor;
     }
     if ((tunnel || tool == TrackTool::monorail) && diagonal) {
         steps = 0;
@@ -65,13 +65,13 @@ DragPrice drag_price(TrackTool tool, bool remove, int steps, std::int32_t land, 
     }
     std::int32_t v = u;
     if (tool == TrackTool::monorail) {
-        v = 500;
+        v = params.monorail_drag_value;
     } else if (tunnel) {
-        v *= 50;
+        v *= params.tunnel_value_factor;
     }
     std::int32_t cost = v * 1000 / 4;
     if (remove) {
-        cost /= 5;
+        cost /= params.remove_divisor;
     }
     return {.cost = cost, .land = land};
 }
@@ -100,7 +100,7 @@ std::int32_t drag_booking(std::int32_t shown, int built, int visited) noexcept {
     return product / visited;
 }
 
-std::int32_t slope_price(int level, bool remove) noexcept {
+std::int32_t slope_price(int level, bool remove, const RuleParams& params) noexcept {
     std::int32_t c = 40;
     if (level < 3) {
         c = 120 * (3 - level);
@@ -109,7 +109,7 @@ std::int32_t slope_price(int level, bool remove) noexcept {
     }
     std::int32_t v = c * 1000;
     if (remove) {
-        v /= 5;
+        v /= params.remove_divisor;
     }
     return v / 4;
 }
@@ -161,10 +161,11 @@ std::int32_t land_price(const Network& net, int x, int y, int a, int b) {
     return city::land_price(net, x, y, a, b);  // 2142:0b6c, the same aliased reads past the map edge
 }
 
-std::int32_t station_build_price(std::int32_t tool_price, std::int32_t land, bool remove) noexcept {
+std::int32_t station_build_price(std::int32_t tool_price, std::int32_t land, bool remove,
+                                 const RuleParams& params) noexcept {
     std::int32_t price = tool_price * 1000 / 4;
     if (remove) {
-        return price / 5;
+        return price / params.remove_divisor;
     }
     return price + land / 4;
 }
@@ -182,7 +183,7 @@ std::int32_t station_reduce_price(const Network& net, std::size_t st) {
         return 0;
     }
     const std::int32_t base = net.stations.size_class(st) < 4 ? 400'000 : 800'000;
-    return base / 5;
+    return base / net.rules.params.remove_divisor;
 }
 
 int station_rank(const Network& net, std::size_t st) {

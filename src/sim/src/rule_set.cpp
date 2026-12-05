@@ -761,6 +761,115 @@ bool RuleSet::set(std::string_view key, std::int64_t value, std::string* error) 
     return true;
 }
 
+namespace {
+
+// Where a spec key lands in RuleParams: the first element of its family and the family's size (1 = single key).
+struct ParamSlot {
+    std::int32_t* (*first)(RuleParams&);
+    std::size_t count;
+};
+
+const std::unordered_map<std::string_view, ParamSlot>& param_slots() {
+    static const std::unordered_map<std::string_view, ParamSlot> kSlots = [] {
+        std::unordered_map<std::string_view, ParamSlot> m;
+#define OA4_RULE_PARAM_SLOT(field, key, vanilla) m.emplace(key, ParamSlot{[](RuleParams& p) { return &p.field; }, 1});
+        OA4_RULE_PARAM_SINGLES(OA4_RULE_PARAM_SLOT)
+#undef OA4_RULE_PARAM_SLOT
+        const auto array = [&m](std::string_view family, std::int32_t* (*first)(RuleParams&), std::size_t count) {
+            m.emplace(family, ParamSlot{first, count});
+        };
+        array("economy.milestone.<n>.up", [](RuleParams& p) { return p.milestone_up.data(); }, 5);
+        array("economy.milestone.<n>.down", [](RuleParams& p) { return p.milestone_down.data(); }, 5);
+        array("economy.milestone2.<n>.length", [](RuleParams& p) { return p.milestone2_length.data(); }, 4);
+        array("construction.station.tool_price.<t>", [](RuleParams& p) { return p.station_tool_price.data(); }, 8);
+        array("market.company.<i>.volatility", [](RuleParams& p) { return p.volatility.data(); }, 36);
+        array("market.scenario.<s>.held_shares", [](RuleParams& p) { return p.scenario_held_shares.data(); }, 10);
+        array("market.scenario.<s>.outside_holder", [](RuleParams& p) { return p.scenario_outside_holder.data(); }, 10);
+        array("news.random.cooldown.<g>", [](RuleParams& p) { return p.news_cooldown.data(); }, 3);
+        return m;
+    }();
+    return kSlots;
+}
+
+template <class T>
+void write_exe(const RuleDef& d, std::int64_t value, T& tables) {
+    const auto v = static_cast<std::uint64_t>(value);
+    switch (d.type) {
+        case RuleType::u8:
+        case RuleType::i8:
+            tables.set_u8(d.ds, static_cast<std::uint8_t>(v & 0xFFU));
+            break;
+        case RuleType::u16:
+        case RuleType::i16:
+            tables.set_u16(d.ds, static_cast<std::uint16_t>(v & 0xFFFFU));
+            break;
+        case RuleType::i32:
+            tables.set_u16(d.ds, static_cast<std::uint16_t>(v & 0xFFFFU));
+            tables.set_u16(d.ds + 2, static_cast<std::uint16_t>((v >> 16U) & 0xFFFFU));
+            break;
+        case RuleType::bits: {
+            const unsigned shift = static_cast<unsigned>(std::countr_zero(d.mask));
+            const auto old = tables.u8(d.ds);
+            tables.set_u8(d.ds, static_cast<std::uint8_t>((old & ~d.mask) | ((v << shift) & d.mask)));
+            break;
+        }
+    }
+}
+
+}  // namespace
+
+RuleParams RuleSet::params() const {
+    RuleParams p;
+    const auto& cat = catalogue_vector();
+    std::string_view last_family;
+    std::size_t ordinal = 0;
+    for (std::size_t i = 0; i < cat.size() && i < values_.size(); ++i) {
+        const RuleDef& d = cat[i];
+        if (d.source != RuleSource::spec) {
+            continue;
+        }
+        ordinal = d.family == last_family ? ordinal + 1 : 0;
+        last_family = d.family;
+        const auto it = param_slots().find(d.family);
+        if (it == param_slots().end() || ordinal >= it->second.count) {
+            OA4_LOG_ERROR("sim", "rule set: spec key {} has no RuleParams slot (programming error)", d.key);
+            continue;
+        }
+        it->second.first(p)[ordinal] = static_cast<std::int32_t>(values_[i]);
+    }
+    return p;
+}
+
+void RuleSet::apply_to(transport::Tables& transport, city::CityTables& city) const {
+    if (!exe_loaded_) {
+        return;
+    }
+    const auto& cat = catalogue_vector();
+    for (std::size_t i = 0; i < cat.size() && i < values_.size(); ++i) {
+        const RuleDef& d = cat[i];
+        if (d.source == RuleSource::exe_transport) {
+            write_exe(d, values_[i], transport);
+        } else if (d.source == RuleSource::exe_city) {
+            write_exe(d, values_[i], city);
+            // The 82 price words are read by both models (transport tool prices, city news 0x40).
+            if (d.ds >= city::kDsBuildingPrices && d.ds < city::kDsBuildingPrices + 2 * city::kBuildingPriceWords) {
+                write_exe(d, values_[i], transport);
+            }
+        }
+    }
+}
+
+std::vector<std::string> RuleSet::changed_keys(const RuleSet& vanilla) const {
+    std::vector<std::string> keys;
+    const auto& cat = catalogue_vector();
+    for (std::size_t i = 0; i < cat.size() && i < values_.size() && i < vanilla.values_.size(); ++i) {
+        if (values_[i] != vanilla.values_[i]) {
+            keys.push_back(cat[i].key);
+        }
+    }
+    return keys;
+}
+
 std::string RuleSet::canonical(const RuleOptions& options) const {
     const auto& cat = catalogue_vector();
     std::string text = std::format("openA4-rules {}\nexe={}\n", kRulesCatalogueVersion, exe_loaded_ ? 1 : 0);

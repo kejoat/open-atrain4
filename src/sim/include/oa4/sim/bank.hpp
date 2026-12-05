@@ -20,7 +20,7 @@ struct Opening {
 };
 
 // Rate on opening: clamp(economy index * 7 / 100, 6, 14), +5 if the loan-surcharge event flag is set.
-[[nodiscard]] std::int32_t loan_rate(const GameState& state) noexcept;
+[[nodiscard]] std::int32_t loan_rate(const GameState& state, const RuleParams& params = {}) noexcept;
 
 // Opening check (9.1). When open, fixes state.bank_rate for this visit.
 [[nodiscard]] Opening open(GameState& state, const RuleOptions& rules = {});
@@ -33,8 +33,8 @@ struct Opening {
 [[nodiscard]] std::int32_t loan_limit(const GameState& state, const RuleOptions& rules = {}) noexcept;
 
 // Discount interest paid up front: amount / 100 * rate * term (0 if cash > 1e9; at most 999,999,999).
-[[nodiscard]] std::int32_t loan_interest(const GameState& state, std::int32_t amount, std::int32_t rate,
-                                         unsigned term) noexcept;
+[[nodiscard]] std::int32_t loan_interest(const GameState& state, std::int32_t amount, std::int32_t rate, unsigned term,
+                                         const RuleParams& params = {}) noexcept;
 
 enum class LoanResult : std::uint8_t { ok, amount_zero, rich, no_slot, over_limit };
 

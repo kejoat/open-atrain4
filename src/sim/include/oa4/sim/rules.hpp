@@ -15,6 +15,8 @@
 #include <string_view>
 #include <vector>
 
+#include "oa4/sim/rule_params.hpp"
+
 namespace oa4::sim {
 
 struct FixOptions {
@@ -87,6 +89,9 @@ struct TweakOptions {
 struct RuleOptions {
     FixOptions fix{};
     TweakOptions tweak{};
+    // Spec-constant rule values (RuleSet keys, M8.6): vanilla defaults; a mod patch changes them. Not an option: never
+    // listed by active_options(); the effective rules hash covers them through the RuleSet.
+    RuleParams params{};
 
     // True when every switch is off (parameters of tweaks that are off do not count).
     [[nodiscard]] bool vanilla() const noexcept;
