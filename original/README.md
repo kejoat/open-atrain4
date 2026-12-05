@@ -44,6 +44,10 @@ is the full reverse-engineering reference.
 | `a4lib.py` | shared helpers (REST access, DGROUP locator) used by the trainer and the snapshot tool |
 | `dosbox/memscan.py` | find variables in emulated RAM: `find <value>`, `dump`, `diff` two dumps (what changed after an in-game action) |
 | `sandbox/sandbox.ps1` (+ `agent.ps1`) | runs DOSBox and all key/mouse/screenshot helpers **inside Windows Sandbox**, isolated from the user's desktop (see "Automating") |
+| `headless/a4headless.py` (+ `headless.ps1`) | runs the game **headless in WSL** (Xvfb + DOSBox Staging for Linux): invisible, muted, several instances in parallel, each with its own unpatched copy of the game (see "Automating") |
+
+The REST tools (`a4trainer.py`, `dosbox/memscan.py`, `snapshot.py`, `tickgate.py`, `textscr.py [port]`) take
+`--port` (default 8086) to talk to another DOSBox, e.g. headless instance N on 8086+N.
 
 ## Versions and maps
 
@@ -392,6 +396,63 @@ GhidraMCP server (project `local/ghidra/projects/a4`); setup: [`docs/tooling.md`
 
 ## Automating DOSBox (how this was done)
 
+**Every automated start is muted** (owner's rule, 2026-12-05): the headless tool always runs DOSBox with `nosound`,
+`sandbox.ps1 a4` mutes unless `-Sound` is given. Only `A4.cmd` without extra settings (the owner's normal way to
+play) has sound; launchers mute it through the environment variable `A4_DOSBOX_ARGS=--set nosound=on`, which
+`A4.cmd` appends to the DOSBox command line (DOSBox Staging's `--set <setting>=<value>`).
+
+Which runner: **headless in WSL** for anything scripted (verification runs, parallel comparisons, vanilla EXE,
+REST-only work); **Windows Sandbox** when the Windows build of DOSBox itself matters, when the owner wants to watch,
+or for the owner's own (patched) installation and saves.
+
+### Headless in WSL (parallel, no desktop; verified 2026-12-05)
+
+`tools/headless/a4headless.py` (Python 3 stdlib, runs inside WSL; `headless.ps1` calls it from Windows via
+`wsl -d Ubuntu --exec python3 …`) starts the **DOSBox Staging 0.83.1 Linux release** (same version as on Windows,
+REST API included; unpacked to `local/tools/dosbox-staging-linux/`, see below) on an invisible **Xvfb** screen.
+Nothing appears on the Windows desktop (no WSLg window) and no audio device is opened.
+
+```powershell
+$h = '.\original\tools\headless\headless.ps1'
+& $h start --id 1                       # Xvfb :1, REST port 8087, local\headless\1\ (game copy, captures, logs)
+& $h a4 --id 1 fast                     # play = A4.BAT (flag screen, videos), fast = _.EXE, dos, test (dosbox-test.conf)
+& $h mouse --id 1 320 22                # System menu → Neues Spiel; "right" / "move" as 4th argument
+& $h keys --id 1 'cd \infogram\a4{ENTER}' # keys.ps1 syntax: {ENTER} {ESC} {F1} {CTRL+F5} {WAIT500}, US layout
+& $h snap --id 1 title                  # DOSBox Ctrl+F5, raw 640x480 → local\headless\1\capture\title.png
+& $h snap --id 1 now --screen           # grab of the X screen instead (also works without DOSBox)
+& $h rest --id 1 memory/0xB8000/160     # REST passthrough (hex dump / JSON); --put HEX, --put-file, --out
+py -3 -I .\original\tools\a4trainer.py --port 8087 status   # Windows tools reach WSL's 127.0.0.1 too
+& $h list; & $h stop --id 1             # or stop --all
+```
+
+- **Instance N** (1..99): X display `:N`, REST port `8086+N`, folder `local/headless/N/` with its own copy of
+  `original/drive_c` (first start or `--fresh`; saves stay per instance), `capture/`, `config/` (DOSBox's config
+  home), `dosbox.log`, `xvfb.log`, `headless.conf`, `state.json`. The CD image is shared read-only.
+- **Vanilla EXE by default:** every `start` copies `_.EXE.orig` over the instance's `_.EXE` (the installed one has
+  `bank-open` + `no-tax`); `start --patch bank-open,no-tax` (any `a4patch.py` names) applies patches. `start` and
+  `list` print the state (`vanilla` / `patched: …`).
+- Config: `original/dosbox-a4.conf` (or `dosbox-test.conf` for `test`) plus a generated overlay: 640x480 window,
+  `output = texture` with the software renderer (no GPU in Xvfb), `nosound = on`, `mididevice = none`, raw
+  captures into the instance folder, the instance's REST port. The emulated Sound Blaster stays (same hardware the
+  game detects on Windows); `SDL_AUDIODRIVER=dummy` on top.
+- **Keys and mouse go through XTEST as raw keycodes** (X keycode = Linux `KEY_*` + 8, which equals the PC set-1
+  scancode + 8 for the main block). `xdotool key ctrl+F5` does **not** work: on Xvfb's keymap F5 has a Ctrl+Alt
+  level (VT switch), xdotool then adds Alt and DOSBox's hotkeys (Ctrl+F5 screenshot, Ctrl+F1 mapper) never fire.
+  Mouse: relative XTEST motion reaches the game 1:1 (1 mickey = 1 px), same slam-to-(0,0) approach as
+  `mouse.ps1`, measured exact at (100,300). xdotool is only used to find and focus the window (no window manager).
+- Measured: `start` ≈ 12 s on first start (copying drive_c over `/mnt/c`), `a4` ≈ 1 s until the REST API answers;
+  new game in one instance + loading a save in another, snaps and cash reads from both: 36 s in total. **6
+  instances in parallel** ran fine (each ≈ 25 % of one core, 1.5 GB RAM for all); `stop` ends DOSBox with SIGTERM
+  (clean shutdown) and then Xvfb. Background instances never stall (unlike a minimized Windows DOSBox).
+- Pitfalls: WSLg mounts `/tmp/.X11-unix` read-only, so Xvfb only listens on its abstract socket (fine for Xlib and
+  the tool); `DISPLAY`/`WAYLAND_DISPLAY`/`PULSE_SERVER` from WSLg are replaced for the child processes (SDL would
+  otherwise open a WSLg window and use its PulseAudio). Call WSL with `--exec` (`wsl -d Ubuntu -- cmd` runs a shell
+  that expands `$x` and backslashes again). Git Bash rewrites `/mnt/c/...` arguments: `MSYS_NO_PATHCONV=1`.
+- Setup (once): WSL Ubuntu with `sudo apt install xvfb xdotool x11-utils libsdl2-2.0-0 libasound2t64 libpulse0`;
+  DOSBox: `gh release download v0.83.1 -R dosbox-staging/dosbox-staging -p 'dosbox-staging-linux-x86_64-v0.83.1.tar.xz'`
+  into `local/downloads/`, check SHA-256 `3c7c925e28a5c88ae9f9f1a315ad07d91176b135fbe5f6f240eeee148ed176b0`
+  (GitHub's asset digest), unpack with `tar -xJf … --strip-components=1` into `local/tools/dosbox-staging-linux/`.
+
 ### Isolated: Windows Sandbox (default for key/mouse tests, verified 2026-12-04)
 
 `tools\sandbox\sandbox.ps1` runs everything below on the **sandbox's own desktop**: keystrokes, mouse moves and
@@ -402,7 +463,7 @@ does not pause the game** (input, screenshots and game time keep working). Needs
 ```powershell
 $s = '.\original\tools\sandbox\sandbox.ps1'
 & $s start                                   # ~10 s until the agent reports ready
-& $s a4 dos                                  # or: & $s a4  (full start with flag screen and videos)
+& $s a4 dos                                  # or: & $s a4  (full start with flag screen and videos); muted, -Sound for audio
 & $s keys 'cd \infogram\a4{ENTER}_{ENTER}'   # tools\dosbox\keys.ps1 inside the sandbox
 & $s mouse 320 22                            # Neues Spiel; "right" / "move" as 3rd argument
 & $s snap                                    # prints the PNG path on the host (original\capture\)
@@ -424,6 +485,8 @@ limit), output to `outbox\`. Pitfalls found while building it:
   never end. Start long-running programs with `Start-Process` (`a4` does).
 - Right after DOSBox starts nothing has focus; the first keystroke can get lost (`snap.ps1` retries Ctrl+F5 once).
 - Screenshots come out at 1920×1440 (3× of 640×480); DOSBox writes them a few seconds after Ctrl+F5.
+- The sandbox shares the owner's `drive_c`, so it runs the **patched** `_.EXE` (Install.ps1's `bank-open` +
+  `no-tax`); `a4` prints the patch state. Unpatched runs: the headless tool (own copy per instance).
 
 ### Test configuration and snapshots (M1, verified 2026-12-04)
 
@@ -433,7 +496,7 @@ limit), output to `outbox\`. Pitfalls found while building it:
   palette (or read VRAM + DAC via the REST API).
 - The REST API serves the whole emulated memory: 0-0x10FFEF (incl. upper memory and HMA) and extended memory up to
   16 MB. EMS is active (`EMMXXXX0` device seen at 0xC889A); the page frame is *assumed* at 0xE0000 (not measured).
-- `snapshot.py save` inside the sandbox: `sandbox.ps1 py tools\dosbox\snapshot.py save C:4capture\<name>` (lands
+- `snapshot.py save` inside the sandbox: `sandbox.ps1 py tools\dosbox\snapshot.py save C:\a4capture\<name>` (lands
   in `original\capture\<name>` on the host). The sandbox copies `tools\` at start: restart it after tool changes.
 
 ### On the user's desktop (only after asking)
