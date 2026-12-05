@@ -13,6 +13,7 @@
 #include "oa4/app/windows/window_manager.hpp"
 #include "oa4/render/camera.hpp"
 #include "oa4/render/picking.hpp"
+#include "oa4/ui/number_print.hpp"
 #include "oa4/world/map_data.hpp"
 
 namespace oa4::g3test {
@@ -24,7 +25,7 @@ inline constexpr std::uint8_t kMapFill = 0x33;
 inline constexpr std::uint8_t kGrey = 0x0B;
 inline constexpr std::uint8_t kGreen = 0xCB;
 inline constexpr std::uint8_t kWhite = 0xBF;
-inline constexpr std::uint8_t kInk = 0x0A;
+inline constexpr std::uint8_t kInk = ui::kNumberBoxForeground;  // digits of the shared number printer
 inline const render::Rect kView{32, 16, 448, 432};
 
 inline std::vector<formats::FmtRecord> placement_records(const std::string& title) {
