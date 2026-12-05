@@ -25,7 +25,8 @@ state per context, so mods never see each other's variables:
 
 Changed behaviour:
 
-- **`print(...)`** writes to the game log, tagged with your mod's id.
+- **`print(...)`** writes to the game log at INFO in your mod's own log module `mods.<id>` (see
+  [Errors and the log](#errors-and-the-log)).
 - **`require("name")`** loads `scripts/name.lua` from **your own mod package** (`require("ai.routes")` loads
   `scripts/ai/routes.lua`). Names may contain letters, digits, `_` and `.` only. Each module runs once; later calls
   return the cached result. Compiled Lua (bytecode) is refused; ship source files.
@@ -45,8 +46,8 @@ Changed behaviour:
   freezing the game. Running out of budget aborts the call; `pcall` cannot catch this.
 - **Memory:** 64 MiB per mod and context. Exceeding it aborts the call, also when you wrap it in `pcall`.
 - **Errors:** a script error ends the current call and is logged with a traceback. After **3 errors**, or at once
-  after a budget or memory abort, the mod is **suspended** for the rest of the session: the game continues without it
-  and tells the player why.
+  after a budget or memory abort, the mod is **suspended** for the rest of the game: the game continues without it
+  and tells the player why (see [Errors and the log](#errors-and-the-log)).
 - Time never counts: limits are measured in instructions and bytes, so the same script behaves the same on a slow
   and a fast PC.
 - **Game-side limits** (a call that breaks one fails like any other error): one event handler call may produce at
@@ -56,6 +57,47 @@ Changed behaviour:
   button ids have at most 32 characters. Text keys have at most 64 characters; texts that reach a window (messages,
   dialogs, labels) are cut after 4096 bytes, control characters in values become `?`. Error messages and log output
   of a script are cut after 1024 (errors) or 4096 bytes (log), with control characters escaped.
+
+## Errors and the log
+
+The game never stops because of a mod (owner decision D5). What happens when your script fails:
+
+- **One call fails, nothing else.** A failing event handler applies none of its effects; a failing filter is skipped
+  and the value goes on unchanged to the next mod. The rest of the game is not affected.
+- **Error record.** Every failed call writes one ERROR record to the game log (`<user dir>/logs/openA4.log`) in your
+  mod's own log module `mods.<id>`: mod id and version, context, hook, game date and tick, which error it was
+  (`error 2 of 3`), the hook's arguments, the instruction and memory counters and the Lua traceback:
+
+  ```text
+  mod 'my_mod' 1.0.0 (sim) hook 'time.month' at 001-05-01 00:00 tick 0: error 1 of 3: scripts/main.lua:4: boom
+    arguments: year=1 month=5
+    counters: 2000 of 10000000 instructions, 61234 of 67108864 bytes
+    stack traceback:
+        [C]: in function 'error'
+        scripts/main.lua:4: in function <scripts/main.lua:3>
+  ```
+
+  A budget or memory abort says `instruction budget exceeded (suspended at once)` or `memory cap exceeded
+  (suspended at once)` instead of `error n of 3`.
+- **Suspension.** After the third error in a context, or at once after a budget or memory abort, the mod is
+  suspended: its hooks are skipped for the rest of the game, the log says why (`suspended for the rest of the game at
+  <date>: ...`) and a message box in the game's style tells the player, e.g. *MOD MY_MOD 1.0.0 (MY_MOD.ZIP)
+  ANGEHALTEN: 3 SKRIPTFEHLER, ZULETZT IN TIME.MONTH. DETAILS IM LOG.* (English: *... SUSPENDED: 3 SCRIPT ERRORS, LAST
+  IN TIME.MONTH. DETAILS IN THE LOG.*). A mod whose sim script cannot start (an error in the main script, a newer
+  API) and an installed mod that cannot load (package or `mod.json` error, missing dependency, ...) are shown the same
+  way when a game starts.
+- **Saves.** The sim context's error count and its suspension (reason and game date) are saved in `OPENA4.JSON`, so a
+  loaded game suspends your mod at the same error as the game that was never saved. Errors and suspension never
+  change the original's files: a save with no mods or without errors is written exactly as before. The ui context
+  counts its own errors; its suspension lasts until the game is closed and is not saved (the ui context cannot change
+  the game).
+- **Your own log lines.** `print` and `oa4.log.*` go to `mods.<id>` too (`oa4.log.error` does not count as an error).
+- **More or less detail without a rebuild:** start the game with `--log-level info,mods.my_mod=trace` (or set the
+  environment variable `OPENA4_LOG` to the same text). `mods.lua=trace` logs every hook call of every mod with its
+  instruction count; `mods` holds the loading of packages and the resolver.
+- **Crash reports.** If the game crashes while your hook runs, the crash report (`<user dir>/crash/`) lists the call
+  under "Active scopes" as `mod_hook ... mod=<id> <version> context=<sim|ui> hook=<name>`, and its app info lists the
+  game's mods with version, package hash and state (running, suspended). Support bundles list the same app info.
 
 ## Writing deterministic scripts (sim context)
 
