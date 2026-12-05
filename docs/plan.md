@@ -167,6 +167,8 @@ All planning decisions of 2026-12-04 are recorded in [`decisions/`](decisions/):
 | 0015 | Presentation | SDL_Renderer (software fallback for headless/CI) + ImGui SDL3/SDL_Renderer backends; own scaling math; CPU palette conversion |
 | 0016 | Website | Astro Starlight in `website/`, EN + DE with flag switch, GitHub Pages via Actions, no game data, own CSS look |
 | 0017 | License | AGPL-3.0-only + commercial licenses on request + simple CLA (replaces GPL-3.0 from 2026-12-04) |
+| 0018 | Release packages | Inno Setup 7 (Windows, per-user, portable task), AppImage (Linux); import screen in the game on first start; one version in CMake; CI artifacts only |
 
-Installer details (FLAC music, OPL synth for floppy music, Windows wizard + fully scriptable silent mode) are in 0004.
+Installer details (FLAC music, OPL synth for floppy music, fully scriptable silent mode) are in 0004, the package
+formats and the first-run import in 0018.
 No planning decisions are open; next is milestone M0.
