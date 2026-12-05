@@ -1,0 +1,190 @@
+// Package G3: vehicle placement (windows 31 / 36) and purchase (32 / 37) at Classic 640 x 480 on synthetic data
+// (ui.md 16.4, transport.md 6.1, 6.2). Pixel tests: the marks of the capture of window 31 (selected slot and
+// EINRICHTEN green, the fee in the box), the purchase window's KAUF / VERK, car and slot marks and the price box.
+// Behaviour: the windows issue vehicle_buy / vehicle_sell / vehicle_place / vehicle_remove / vehicle_reverse with the
+// original's inputs, refusals show the original's messages, and the state equals the same commands run directly.
+#include <catch2/catch_test_macros.hpp>
+#include <variant>
+
+#include "../../../src/app/src/tools/tool_session.hpp"
+#include "../../../src/app/src/tools/vehicle_ui.hpp"
+#include "oa4/sim/transport/commerce.hpp"
+#include "vehicle_test_context.hpp"
+
+namespace {
+
+using namespace oa4;
+using namespace oa4::g3test;
+namespace tr = sim::transport;
+
+constexpr unsigned kModel = 18;  // test tables: price 6000
+
+const tr::Cell kStart{40, 40};
+
+// A rail line of 8 cells from kStart in direction 5 and train slot 2 (model 18, 2 cars) bought, not placed.
+void setup_line(sim::test::BuildWorld& w) {
+    w.lay(kStart, 5, 8, 0x41);  // build tables: 0x41 = straight along 1 / 5
+    w.state.cash = 100'000'000;
+    REQUIRE(tr::buy_train(w.net, w.state, 2, kModel, 2).ok());
+}
+
+// Window 31 at (16, 16): grid cell i of P 0 (6, 33) + 22, EINRICHTEN / ENTFERNEN.
+render::Point place_cell(int i) {
+    return {16 + 6 + 20 * (i % 5) + 9, 16 + 33 + 22 + 16 * (i / 5) + 7};
+}
+const render::Point kPlace{16 + 6 + 50, 16 + 342 + 10};
+const render::Point kRemove{16 + 6 + 50, 16 + 362 + 10};
+
+void open_placement(G3Context& ctx, std::string_view name, int slot_cell) {
+    REQUIRE(ctx.open(name));
+    ctx.click(kPlace);
+    ctx.click(place_cell(slot_cell));
+    ctx.move({300, 40});
+}
+
+}  // namespace
+
+TEST_CASE("vehicle placement: window 31 with the marks of the capture", "[app][tools][g3]") {
+    G3Context ctx;
+    setup_line(ctx.world);
+    open_placement(ctx, "tool_train_placement", 2);
+    REQUIRE(ctx.manager.names() == std::vector<std::string_view>{"tool_train_placement"});
+    // Title box of P 0 white, the selected slot (train 3) green, the other cells grey.
+    CHECK(ctx.at(16 + 6 + 3, 16 + 33 + 3) == kWhite);
+    CHECK(ctx.at(16 + 6 + 40 + 1, 16 + 55 + 1) == kGreen);
+    CHECK(ctx.at(16 + 6 + 1, 16 + 55 + 1) == kGrey);
+    CHECK(ctx.at(16 + 6 + 20 + 1, 16 + 55 + 1) == kGrey);
+    // A bought vehicle gets the model colour underline (rows 12..14 of the cell).
+    CHECK(ctx.at(16 + 6 + 40 + 1, 16 + 55 + 13) == 0x40 + kModel);
+    // EINRICHTEN green, ENTFERNEN grey.
+    CHECK(ctx.at(kPlace.x - 40, kPlace.y) == kGreen);
+    CHECK(ctx.at(kRemove.x - 40, kRemove.y) == kGrey);
+    // Fee (6000 / 50) * 2 / 4 = 60 units: "600" with its last cell at x 108 in the box (6, 382).
+    CHECK(ctx.at(108, 16 + 382 + 2 + 5) == kInk);
+    CHECK(ctx.at(100, 16 + 382 + 2 + 5) == kInk);
+    CHECK(ctx.at(84, 16 + 382 + 2 + 5) == kWhite);
+    // Remove mode doubles the fee: 120 units.
+    ctx.click(kRemove);
+    CHECK(ctx.at(kRemove.x - 40, kRemove.y) == kGreen);
+    CHECK(ctx.at(kPlace.x - 40, kPlace.y) == kGrey);
+    CHECK(app::tools::tool_mode(1) == 1);
+    ctx.click(kPlace);
+    CHECK(ctx.issued.empty());
+}
+
+TEST_CASE("vehicle placement: a map click places, a second removes; the state equals the commands",
+          "[app][tools][g3]") {
+    G3Context ctx;
+    setup_line(ctx.world);
+    open_placement(ctx, "tool_train_placement", 2);
+    const tr::Cell click = ctx.world.step(kStart, 5, 5);
+    const std::int32_t cash = ctx.world.state.cash;
+    ctx.click(cell_point(click));
+    REQUIRE(ctx.issued.size() == 1);
+    CHECK(cmd::to_string(ctx.issued[0]) ==
+          cmd::to_string(cmd::VehiclePlace{.slot = 2, .x = click.x, .y = click.y, .level = 3}));
+    CAPTURE(ctx.messages);
+    CHECK(ctx.world.net.vehicles[2].on_map());
+    CHECK(ctx.world.state.cash == cash - 60);
+    CHECK(ctx.messages.empty());
+    // The grid shows the number of a vehicle on the map in black now (the cell is marked: black -> white).
+    const tr::Car car = ctx.world.net.vehicles[2].cars[1];
+    ctx.click(kRemove);
+    ctx.click(cell_point({car.x, car.y}));
+    REQUIRE(ctx.issued.size() == 2);
+    CHECK(cmd::to_string(ctx.issued[1]) ==
+          cmd::to_string(cmd::VehicleRemove{.x = car.x, .y = car.y, .level = 3, .bus_tool = 0, .selected = 2}));
+    CHECK_FALSE(ctx.world.net.vehicles[2].on_map());
+    CHECK(same_state_as_commands(ctx, ctx.issued, setup_line));
+    ctx.click({300, 300}, ui::Button::right);
+    CHECK(ctx.manager.empty());
+}
+
+TEST_CASE("vehicle placement: refusals show the original's messages and change nothing", "[app][tools][g3]") {
+    G3Context ctx;
+    setup_line(ctx.world);
+    open_placement(ctx, "tool_train_placement", 0);  // slot 0 is empty
+    const std::vector<std::uint8_t> before = ctx.world.snapshot();
+    ctx.click(cell_point(ctx.world.step(kStart, 5, 5)));
+    CHECK(ctx.messages == std::vector<std::string>{"0/61"});  // 0x3D: no vehicle in the slot
+    ctx.click(place_cell(2));
+    ctx.click(cell_point(ctx.world.step(kStart, 3, 2)));  // no track
+    CHECK(ctx.messages.back() == "0/57");                 // 0x39
+    CHECK(ctx.world.snapshot() == before);
+}
+
+TEST_CASE("vehicle placement: reversal marks are applied when the tool closes", "[app][tools][g3]") {
+    G3Context ctx;
+    setup_line(ctx.world);
+    open_placement(ctx, "tool_train_placement", 2);
+    ctx.click(cell_point(ctx.world.step(kStart, 5, 5)));
+    REQUIRE(ctx.world.net.vehicles[2].on_map());
+    const tr::Car head = ctx.world.net.vehicles[2].cars[0];
+    ctx.click(cell_point({head.x, head.y}));  // a car of the selected vehicle: mark, no command
+    REQUIRE(ctx.issued.size() == 1);
+    ctx.click({300, 300}, ui::Button::right);
+    CHECK(ctx.manager.empty());
+    REQUIRE(ctx.issued.size() == 2);
+    CHECK(cmd::to_string(ctx.issued[1]) == cmd::to_string(cmd::VehicleReverse{.slot = 2}));
+    CHECK(same_state_as_commands(ctx, ctx.issued, setup_line));
+}
+
+TEST_CASE("vehicle purchase: window 32 buys and sells with the original's inputs", "[app][tools][g3]") {
+    G3Context ctx;
+    REQUIRE(ctx.open("tool_train_purchase"));
+    // Model 18: column 2 of P 10 (models 11..20), row 7.
+    ctx.click({16 + 8 + 137 + 20, 16 + 34 + 19 * 7 + 9});
+    ctx.click({16 + 446 + 12, 16 + 173 + 10});         // WAGENANZAHL 3
+    ctx.click({16 + 421 + 80 + 9, 16 + 33 + 22 + 7});  // slot 4 (train 5)
+    // Marks: KAUF green, VERK grey, "3" green, slot 5 green.
+    CHECK(ctx.at(16 + 421 + 3, 16 + 9 + 3) == kGreen);
+    CHECK(ctx.at(16 + 471 + 3, 16 + 9 + 3) == kGrey);
+    CHECK(ctx.at(16 + 446 + 3, 16 + 173 + 3) == kGreen);
+    CHECK(ctx.at(16 + 421 + 3, 16 + 173 + 3) == kGrey);
+    CHECK(ctx.at(16 + 421 + 80 + 1, 16 + 55 + 1) == kGreen);
+    // Price ((6000 / 3 + 6000) * 333) / 4 = 666,000 units: the last cell at box x + 86.
+    CHECK(ctx.at(16 + 421 + 86, 16 + 196 + 2 + 5) == kInk);
+    ctx.click({16 + 421 + 50, 16 + 216 + 10});  // OK
+    REQUIRE(ctx.issued.size() == 1);
+    CHECK(cmd::to_string(ctx.issued[0]) == cmd::to_string(cmd::VehicleBuy{.slot = 4, .model = 18, .cars = 3}));
+    CHECK(ctx.world.net.vehicles[4].model == kModel);
+    // The same slot again: refused with (0x19, 0x3C).
+    ctx.click({16 + 421 + 50, 16 + 216 + 10});
+    CHECK(ctx.messages == std::vector<std::string>{"25/60"});
+    // VERK + OK sells it.
+    ctx.click({16 + 471 + 25, 16 + 9 + 10});
+    CHECK(ctx.at(16 + 471 + 3, 16 + 9 + 3) == kGreen);
+    ctx.click({16 + 421 + 50, 16 + 216 + 10});
+    REQUIRE(ctx.issued.size() == 3);
+    CHECK(cmd::to_string(ctx.issued[2]) == cmd::to_string(cmd::VehicleSell{.slot = 4}));
+    CHECK(ctx.world.net.vehicles[4].model == 0);
+    CHECK(same_state_as_commands(ctx, ctx.issued, [](sim::test::BuildWorld&) {}));
+    ctx.click({16 + 421 + 25, 16 + 9 + 10});  // back to KAUF for the next test run
+    ctx.click({300, 400}, ui::Button::right);
+    CHECK(ctx.manager.empty());
+}
+
+TEST_CASE("vehicle purchase: window 37 buys a bus", "[app][tools][g3]") {
+    G3Context ctx;
+    REQUIRE(ctx.open("tool_bus_purchase"));
+    ctx.click({16 + 9 + 20, 16 + 33 + 9});        // model 43 (first row of P 13)
+    ctx.click({16 + 117 + 9, 16 + 33 + 22 + 7});  // bus 1 (slot 30)
+    CHECK(ctx.at(16 + 117 + 1, 16 + 55 + 1) == kGreen);
+    ctx.click({16 + 117 + 50, 16 + 174 + 10});  // OK
+    REQUIRE(ctx.issued.size() == 1);
+    CHECK(cmd::to_string(ctx.issued[0]) == cmd::to_string(cmd::VehicleBuy{.slot = 30, .model = 43, .cars = 1}));
+    CHECK(ctx.world.net.vehicles[30].model == 43);
+    CHECK(same_state_as_commands(ctx, ctx.issued, [](sim::test::BuildWorld&) {}));
+}
+
+TEST_CASE("vehicle placement: the bus tool selects bus slots", "[app][tools][g3]") {
+    G3Context ctx;
+    REQUIRE(tr::buy_bus(ctx.world.net, ctx.world.state, 31, 43).ok());
+    open_placement(ctx, "tool_bus_placement", 1);
+    CHECK(app::tools::selections().place_bus == 31);
+    CHECK(ctx.at(16 + 6 + 20 + 1, 16 + 55 + 1) == kGreen);
+    // A bus on rail: refused with 0x39 (wrong piece), no booking.
+    ctx.click(cell_point(ctx.world.step(kStart, 3, 2)));
+    CHECK(ctx.messages == std::vector<std::string>{"0/57"});
+    CHECK(ctx.issued.size() == 1);
+}

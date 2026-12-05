@@ -1,10 +1,489 @@
-// Vehicle tools: placement 1 / 6 and purchase 2 / 7 (windows 31, 36, 32, 37; ui.md 16.4). Package G3.
+// Vehicle tools (package G3, docs/spec/ui.md 16.4, transport.md 6.1, 6.2):
+//  - placement, tools 1 / 6 (windows 31 / 36, 42b4:0000): a map tool with the vehicle grid, EINRICHTEN / ENTFERNEN,
+//    the vehicle info and the fee box; a map click issues vehicle_place / vehicle_remove, a click on a car of the
+//    selected vehicle toggles its reversal mark, closing the tool reverses the marked vehicles (vehicle_reverse);
+//  - purchase, tools 2 / 7 (windows 32 / 37, 33d2:0006 / 3465:000e): a dialog with the model list, KAUF / VERK, the
+//    slot grid, WAGENANZAHL, the price and the technical data; OK issues vehicle_buy / vehicle_sell.
+// Every state change goes through a sim command; the windows only read the transport state.
+#include <algorithm>
+#include <array>
+#include <memory>
+#include <string>
+
 #include "../windows/factories.hpp"
+#include "oa4/core/log.hpp"
+#include "oa4/sim/transport/commerce.hpp"
+#include "oa4/ui/desktop.hpp"
+#include "oa4/ui/fmt_window.hpp"
+#include "oa4/ui/number_print.hpp"
+#include "tool_session.hpp"
+#include "vehicle_ui.hpp"
+
+namespace oa4::app::tools {
+namespace {
+
+namespace net = sim::transport;
+namespace cmd = sim::cmd;
+
+// ---------------------------------------------------------------------------------------------------------------
+// Placement (windows 31 / 36)
+
+constexpr render::Point kPlaceGridAt{kToolWindowAt.x + 6, kToolWindowAt.y + 33};      // P 0 / 1 at (6, 33)
+constexpr render::Rect kLoadBox{kToolWindowAt.x + 6, kToolWindowAt.y + 157, 99, 20};  // E (6, 157): load label
+constexpr std::int32_t kInfoX = kToolWindowAt.x + 7;       // labels (capture tools/02: TYP at x 23)
+constexpr std::int32_t kInfoRow0 = kToolWindowAt.y + 179;  // TYP / KM/H / ST, pitch 19
+constexpr std::int32_t kInfoRow1 = kToolWindowAt.y + 236;  // load, KOST, ERTRAG
+constexpr std::int32_t kFeeBoxY = 382;                     // D (6, 382): the fee box
+constexpr std::int32_t kFeeCells = 10;
+
+// The level of a click: the highest level whose map cell (x, ys + 2L) holds a track piece, else the cell's ground
+// level (hypothesis: the original picks with the view level; the remake's map view has no level picking for tools).
+struct MapClick {
+    std::int32_t x = 0;
+    std::int32_t y = 0;
+    std::int32_t level = 0;
+};
+std::optional<MapClick> click_cell(const net::Network& n, ScreenCell c) {
+    for (int level = net::kDrLevels - 1; level >= 0; --level) {
+        const int y = c.ys + 2 * level;
+        if (!net::MapLayers::inside(c.x, y)) {
+            continue;
+        }
+        if (n.map.track_sprite(c.x, y, level) != net::kNoSprite || n.map.ground_level(c.x, y) == level) {
+            return MapClick{.x = c.x, .y = y, .level = level};
+        }
+    }
+    return std::nullopt;
+}
+
+class PlacementTool final : public MapToolWindow {
+public:
+    explicit PlacementTool(const WindowEntry& entry) : MapToolWindow(entry), bus_(tool() == 6) {
+        grid_.at = kPlaceGridAt;
+        grid_.columns = 5;
+        grid_.rows = 6;
+        grid_.buses = bus_;
+        set_price_box_y(kFeeBoxY);
+        // 16.1 step 2: opening tool 1 or 6 clears the reversal marks (42b4:07c6).
+        selections().reverse_marks.fill(false);
+    }
+
+    void close(WindowContext& ctx) override {
+        // 16.1 step 7: the marked vehicles are reversed (42b4:07e2), then the window closes.
+        auto& marks = selections().reverse_marks;
+        for (std::size_t slot = 0; slot < marks.size(); ++slot) {
+            if (marks[slot]) {
+                const cmd::Result r = ctx.issue(cmd::VehicleReverse{.slot = static_cast<std::int32_t>(slot)});
+                OA4_LOG_INFO("app", "tool {}: reversal mark of slot {} -> {}", tool(), slot,
+                             cmd::reason_name(r.reason));
+                marks[slot] = false;
+            }
+        }
+        MapToolWindow::close(ctx);
+    }
+
+protected:
+    void draw_state(WindowContext& ctx) override {
+        if (!grid_table_added_) {
+            add_hit_table({grid_.hit_entry(), ui::HitEntry{}});
+            grid_table_added_ = true;
+        }
+        const ui::CursorPause pause(ctx.desktop());
+        const bool hovered = ctx.desktop().hover().suspend(ctx.desktop().canvas());
+        mark_buttons(ctx, static_cast<std::uint16_t>(kBuildButton + (remove_mode() ? 1 : 0)), 0, 1);
+        const int slot = selected();
+        draw_vehicle_grid(ctx, grid_, slot);
+        const net::Vehicle* v = vehicle(ctx, slot);
+        draw_load_label(ctx, v);
+        draw_vehicle_info(ctx, v, kInfoX, kInfoRow0, kInfoRow1);
+        if (const net::Network* n = ctx.network()) {
+            // vehicle_place_fee (42b4:0890) of the selected slot, shown as c / 4.
+            show_price(ctx, net::place_fee(*n, static_cast<unsigned>(slot), remove_mode()) / 4, kFeeCells);
+        }
+        ctx.desktop().hover().resume(ctx.desktop().canvas(), hovered);
+    }
+
+    void on_button(WindowContext& ctx, std::uint16_t id) override {
+        if (const std::optional<int> slot = grid_.slot_of(id)) {
+            selected() = *slot;
+            OA4_LOG_DEBUG("app", "tool {}: vehicle slot {} selected", tool(), *slot);
+            draw_state(ctx);
+        }
+    }
+
+    void on_mode(WindowContext& /*ctx*/) override {}
+
+    void on_press(WindowContext& ctx, ScreenCell cell) override {
+        const net::Network* n = ctx.network();
+        if (n == nullptr) {
+            return;
+        }
+        const std::optional<MapClick> at = click_cell(*n, cell);
+        if (!at) {
+            OA4_LOG_DEBUG("app", "tool {}: click at screen cell ({}, {}) is off the map", tool(), cell.x, cell.ys);
+            return;
+        }
+        const int slot = selected();
+        if (remove_mode()) {
+            build(ctx, cmd::VehicleRemove{
+                           .x = at->x, .y = at->y, .level = at->level, .bus_tool = bus_ ? 1 : 0, .selected = slot});
+        } else {
+            const net::Vehicle& v = n->vehicles[static_cast<std::size_t>(slot)];
+            if (v.model != 0 && v.on_map()) {
+                toggle_mark(slot, v, *at);
+                return;
+            }
+            build(ctx, cmd::VehiclePlace{.slot = slot, .x = at->x, .y = at->y, .level = at->level});
+        }
+        draw_state(ctx);
+    }
+
+    void on_cursor(WindowContext& ctx, std::optional<ScreenCell> cell) override {
+        if (cell) {
+            show_outline(ctx, {*cell});
+        } else {
+            hide_outline(ctx);
+        }
+    }
+
+private:
+    [[nodiscard]] int& selected() noexcept { return bus_ ? selections().place_bus : selections().place_train; }
+
+    // 42b4:080a: a click on a car of the selected vehicle that is already on the map toggles its reversal mark.
+    void toggle_mark(int slot, const net::Vehicle& v, const MapClick& at) const {
+        for (unsigned j = 0; j < v.n(); ++j) {
+            const net::Car& car = v.cars[j];
+            if (car.x == at.x && car.y == at.y && static_cast<std::int32_t>(car.level & 0x0FU) == at.level) {
+                bool& mark = selections().reverse_marks[static_cast<std::size_t>(slot)];
+                mark = !mark;
+                OA4_LOG_INFO("app", "tool {}: reversal mark of slot {} {}", tool(), slot, mark ? "set" : "cleared");
+                return;
+            }
+        }
+        OA4_LOG_DEBUG("app", "tool {}: slot {} is on the map; the click is not on one of its cars", tool(), slot);
+    }
+
+    // The E box above the info: PASSAGIERE or GÜTER (label 3 / 4 of DS:0x0BD4) centred in grey (capture tools/02).
+    void draw_load_label(WindowContext& ctx, const net::Vehicle* v) const {
+        ui::Canvas& canvas = ctx.desktop().canvas();
+        const render::Rect b = kLoadBox;
+        canvas.box(b.x + 1, b.y + 1, b.x + b.w - 2, b.y + b.h - 2, vcolour::white);
+        const VehicleTexts& texts = ctx.vehicle_texts();
+        const formats::BitmapFont* f16 = ctx.desktop().resources().fonts.asc16l;
+        if (!texts.loaded() || f16 == nullptr) {
+            return;
+        }
+        const bool freight = v != nullptr && v->model >= 33 && v->model <= 42;
+        std::string s = texts.label[freight ? 4 : 3];
+        while (!s.empty() && (s.back() == ':' || s.back() == ' ')) {
+            s.pop_back();
+        }
+        const std::int32_t off = ui::FmtRenderer::centred_text_offset(b.w, s.size());
+        ui::draw_text16(canvas, *f16, s, b.x + off + 1, b.y + 4, vcolour::cell);
+    }
+
+    bool bus_;
+    VehicleGrid grid_;
+    bool grid_table_added_ = false;
+};
+
+// ---------------------------------------------------------------------------------------------------------------
+// Purchase (windows 32 / 37)
+
+constexpr std::int32_t kTrainWindow = 32;
+constexpr std::uint8_t kModelMark = 0xC1;  // hypothesis: the selected model's frame (capture tools/03: red)
+
+// Remake hit ids of the A4.FMT boxes (the P widgets have no entries in the remake's table, so the boxes start at
+// 1000; the original's ids in brackets, transport.md 6.1).
+constexpr std::uint16_t kBuy = 1000;      // KAUF (0x3EF)
+constexpr std::uint16_t kSell = 1001;     // VERK (0x3F0)
+constexpr std::uint16_t kCars2 = 1002;    // 2..5 (0x3F2..0x3F5), train window only
+constexpr std::uint16_t kTrainOk = 1006;  // OK (0x3F6)
+constexpr std::uint16_t kBusOk = 1002;
+
+constexpr std::uint16_t kFirstModelEvent = 0x1C8;     // kind 210: model 1
+constexpr std::uint16_t kFirstBusModelEvent = 0x1F2;  // kind 252: model 43
+
+struct ModelColumn {
+    std::int32_t kind = 0;
+    std::int32_t dx = 0;
+    std::int32_t dy = 0;
+    std::int32_t w = 0;
+    std::int32_t rows = 0;
+};
+
+class PurchaseWindow final : public GameWindow {
+public:
+    explicit PurchaseWindow(const WindowEntry& entry)
+        : bus_(entry.fmt_id != kTrainWindow), fmt_id_(static_cast<std::uint32_t>(entry.fmt_id)) {
+        grid_.buses = bus_;
+        grid_.columns = 5;
+        grid_.rows = 6;
+        grid_.at = bus_ ? render::Point{kToolWindowAt.x + 117, kToolWindowAt.y + 33}
+                        : render::Point{kToolWindowAt.x + 421, kToolWindowAt.y + 33};
+    }
+
+    Step open(WindowContext& ctx) override {
+        OA4_LOG_SCOPE("PurchaseWindow::open", "window={}", fmt_id_);
+        try {
+            draw_fmt(ctx, fmt_id_, kToolWindowAt);
+        } catch (const std::exception& e) {
+            OA4_LOG_ERROR("app", "vehicle purchase: A4.FMT window {} not drawn ({})", fmt_id_, e.what());
+            return Step::close;
+        }
+        ui::HitTable t{grid_.hit_entry()};
+        for (const ModelColumn& c : columns()) {
+            t.push_back(model_entry(c));
+        }
+        t.push_back(ui::HitEntry{});
+        add_hit_table(std::move(t));
+        if (sell_mode() && slot_model(ctx) != 0) {
+            model() = slot_model(ctx);
+        }
+        draw_state(ctx);
+        return Step::keep;
+    }
+
+    Step on_event(WindowContext& ctx, std::uint16_t code) override {
+        auto& sel = selections();
+        if (code == kBuy || code == kSell) {
+            sell_mode() = code == kSell;
+        } else if (!bus_ && code >= kCars2 && code < kCars2 + 4) {
+            sel.buy_cars = code - kCars2 + 2;
+        } else if (code == (bus_ ? kBusOk : kTrainOk)) {
+            confirm(ctx);
+        } else if (const std::optional<int> s = grid_.slot_of(code)) {
+            slot() = *s;
+        } else if (const std::optional<int> m = model_of(code)) {
+            model() = *m;
+        } else {
+            return Step::keep;
+        }
+        OA4_LOG_DEBUG("app", "vehicle purchase {:#x}: mode {} slot {} model {} cars {}", code,
+                      sell_mode() ? "sell" : "buy", slot(), model(), sel.buy_cars);
+        draw_state(ctx);
+        return Step::keep;
+    }
+
+private:
+    [[nodiscard]] bool& sell_mode() const noexcept {
+        return bus_ ? selections().bus_sell_mode : selections().sell_mode;
+    }
+    [[nodiscard]] int& slot() const noexcept { return bus_ ? selections().buy_bus_slot : selections().buy_slot; }
+    [[nodiscard]] int& model() const noexcept { return bus_ ? selections().buy_bus_model : selections().buy_model; }
+    [[nodiscard]] int slot_model(WindowContext& ctx) const {
+        const net::Vehicle* v = vehicle(ctx, slot());
+        return v != nullptr ? v->model : 0;
+    }
+
+    [[nodiscard]] std::vector<ModelColumn> columns() const {
+        if (bus_) {
+            return {{.kind = 252, .dx = 8 + 1, .dy = 33, .w = 102, .rows = 10}};  // P 13 at (8, 33)
+        }
+        // P 10 at (8, 34): three columns of ten passenger trains; P 12 at (8, 226): the monorails, then the freight
+        // trains in two columns of five from y + 21 (ui.md 2.9; widths of 242 / 247 hypothesis).
+        return {{.kind = 210, .dx = 8 + 1, .dy = 34, .w = 135, .rows = 10},
+                {.kind = 220, .dx = 8 + 137, .dy = 34, .w = 134, .rows = 10},
+                {.kind = 230, .dx = 8 + 273, .dy = 34, .w = 134, .rows = 10},
+                {.kind = 240, .dx = 8 + 1, .dy = 226, .w = 123, .rows = 1},
+                {.kind = 241, .dx = 8 + 125, .dy = 226, .w = 122, .rows = 1},
+                {.kind = 242, .dx = 8 + 1, .dy = 226 + 21, .w = 135, .rows = 5},
+                {.kind = 247, .dx = 8 + 137, .dy = 226 + 21, .w = 134, .rows = 5}};
+    }
+
+    [[nodiscard]] static ui::HitEntry model_entry(const ModelColumn& c) {
+        ui::HitEntry e;
+        e.kind = c.kind;
+        e.columns = 1;
+        e.cell_w = c.w;
+        e.gap_x = 1;
+        e.rows = c.rows;
+        e.cell_h = 18;
+        e.gap_y = 1;
+        e.x0 = kToolWindowAt.x + c.dx;
+        e.y0 = kToolWindowAt.y + c.dy;
+        e.flags = 0x1007;  // XOR outline in colour 7 as hover (ui.md 2.9)
+        return e;
+    }
+
+    [[nodiscard]] std::optional<int> model_of(std::uint16_t id) const {
+        const int first = bus_ ? kFirstBusModelEvent : kFirstModelEvent;
+        const int count = bus_ ? 10 : 42;
+        const int k = static_cast<int>(id) - first;
+        if (k < 0 || k >= count) {
+            return std::nullopt;
+        }
+        return (bus_ ? 43 : 1) + k;
+    }
+
+    // The grid cell of model m on the screen.
+    [[nodiscard]] std::optional<render::Rect> model_cell(int m) const {
+        const int first = bus_ ? kFirstBusModelEvent : kFirstModelEvent;
+        const int id = first + m - (bus_ ? 43 : 1);
+        for (const ModelColumn& c : columns()) {
+            const int k = id - (c.kind + 246);
+            if (k >= 0 && k < c.rows) {
+                return render::Rect{kToolWindowAt.x + c.dx, kToolWindowAt.y + c.dy + 19 * k, c.w, 18};
+            }
+        }
+        return std::nullopt;
+    }
+
+    // Box `index` of the window's A4.FMT table; empty when the file has fewer boxes (a different or modded file).
+    [[nodiscard]] render::Rect box(std::size_t index) const {
+        if (hit_tables().empty() || index >= hit_tables().front().size() ||
+            hit_tables().front()[index].kind == ui::kHitEnd) {
+            OA4_LOG_WARN("app", "vehicle purchase: window {} has no box {}", fmt_id_, index);
+            return {};
+        }
+        const ui::HitEntry& e = hit_tables().front()[index];
+        return {e.x1, e.y1, e.x2 - e.x1 + 1, e.y2 - e.y1 + 1};
+    }
+
+    void draw_state(WindowContext& ctx) {
+        ui::Desktop& desk = ctx.desktop();
+        const ui::CursorPause pause(desk);
+        const bool hovered = desk.hover().suspend(desk.canvas());
+        const auto& sel = selections();
+        mark_box(ctx, box(0), !sell_mode());
+        mark_box(ctx, box(1), sell_mode());
+        if (!bus_) {
+            for (int k = 0; k < 4; ++k) {
+                mark_box(ctx, box(static_cast<std::size_t>(2 + k)), sel.buy_cars == k + 2);
+            }
+        }
+        draw_vehicle_grid(ctx, grid_, slot());
+        draw_model_mark(ctx);
+        draw_price(ctx);
+        draw_ok(ctx);
+        draw_data(ctx);
+        desk.hover().resume(desk.canvas(), hovered);
+    }
+
+    void draw_model_mark(WindowContext& ctx) {
+        ui::Canvas& canvas = ctx.desktop().canvas();
+        if (marked_) {
+            canvas.outline(marked_->x, marked_->y, marked_->x + marked_->w - 1, marked_->y + marked_->h - 1,
+                           vcolour::interior);
+        }
+        marked_ = model_cell(model());
+        if (marked_) {
+            canvas.outline(marked_->x, marked_->y, marked_->x + marked_->w - 1, marked_->y + marked_->h - 1,
+                           kModelMark);
+        }
+    }
+
+    // The price box (D under WAGENANZAHL / the bus grid): the buy price of the chosen model and cars, in sell mode
+    // the sale value of the chosen slot's vehicle (transport.md 6.1).
+    [[nodiscard]] std::int32_t price(WindowContext& ctx) const {
+        const net::Network* n = ctx.network();
+        if (n == nullptr) {
+            return 0;
+        }
+        if (sell_mode()) {
+            const net::Vehicle& v = n->vehicles[static_cast<std::size_t>(slot())];
+            if (v.model == 0) {
+                return 0;
+            }
+            return bus_ ? net::bus_sale_value(n->tables, v.model)
+                        : net::train_price(n->tables, v.model, v.cars_n, true);
+        }
+        return bus_ ? net::bus_price(n->tables, static_cast<unsigned>(model()))
+                    : net::train_price(n->tables, static_cast<unsigned>(model()),
+                                       static_cast<unsigned>(selections().buy_cars), false);
+    }
+
+    void draw_price(WindowContext& ctx) const {
+        const formats::BitmapFont* f16 = ctx.desktop().resources().fonts.asc16l;
+        if (f16 == nullptr) {
+            return;
+        }
+        const render::Point b = bus_ ? render::Point{kToolWindowAt.x + 117, kToolWindowAt.y + 154}
+                                     : render::Point{kToolWindowAt.x + 421, kToolWindowAt.y + 196};
+        ui::draw_number(ctx.desktop().canvas(), *f16, price(ctx), b.x + 86, b.y + 2, 11, ui::number_format::box);
+    }
+
+    // KAUF<OK> / VERK<OK>: the text of the OK box is written by the display routine (the record's text is empty).
+    void draw_ok(WindowContext& ctx) const {
+        const render::Rect b = box(bus_ ? 2 : 6);
+        if (b.w <= 2 || b.h <= 2) {
+            return;
+        }
+        ui::Canvas& canvas = ctx.desktop().canvas();
+        canvas.box(b.x + 1, b.y + 1, b.x + b.w - 2, b.y + b.h - 2, vcolour::cell);
+        const formats::BitmapFont* f16 = ctx.desktop().resources().fonts.asc16l;
+        if (f16 == nullptr) {
+            return;
+        }
+        const std::string s = sell_mode() ? ui_text(ctx, "VERK<OK>", "SELL<OK>") : ui_text(ctx, "KAUF<OK>", "BUY<OK>");
+        const std::int32_t off = ui::FmtRenderer::centred_text_offset(b.w, s.size());
+        ui::draw_text16(canvas, *f16, s, b.x + off + 1, b.y + 4, ui::colour::black);
+    }
+
+    // TECHNISCHE ANGABEN: model name, KAPAZITÄT (passengers per car, "-" for freight), GRUNDTARIF (fare / 4).
+    void draw_data(WindowContext& ctx) const {
+        const net::Network* n = ctx.network();
+        const formats::BitmapFont* f16 = ctx.desktop().resources().fonts.asc16l;
+        if (n == nullptr || f16 == nullptr) {
+            return;
+        }
+        const std::int32_t x = kToolWindowAt.x + (bus_ ? 8 : 264);
+        const std::int32_t y = kToolWindowAt.y + 282;
+        const int m = std::clamp(model(), 0, static_cast<int>(net::kModelCount) - 1);
+        const VehicleTexts& texts = ctx.vehicle_texts();
+        if (texts.loaded() && m < static_cast<int>(VehicleTexts::kModels)) {
+            draw_cells(ctx, " " + texts.model_name[static_cast<std::size_t>(m)], x + 1, y + 2, vcolour::white);
+        }
+        const auto um = static_cast<std::uint32_t>(m);
+        const std::int32_t value_x = x + 142;
+        const bool freight = m >= 33 && m <= 42;
+        if (freight) {
+            draw_cells(ctx, "    -", value_x - 32, y + 19 + 2, vcolour::white);
+        } else {
+            draw_field(ctx, n->tables.u8(0x01C6 + um), value_x, y + 19 + 2);
+        }
+        draw_field(ctx, n->tables.u16(0x0158 + 2 * um) / 4, value_x, y + 38 + 2);
+    }
+
+    static void draw_field(WindowContext& ctx, std::int32_t value, std::int32_t x, std::int32_t y) {
+        const std::string cells = ui::number_cells(value, 5, ui::number_format::count);
+        std::string field(5, ' ');
+        for (std::size_t i = 0; i < cells.size() && i < field.size(); ++i) {
+            field[field.size() - 1 - i] = cells[cells.size() - 1 - i];
+        }
+        draw_cells(ctx, field, x - 32, y, vcolour::white);
+    }
+
+    void confirm(WindowContext& ctx) {
+        const cmd::Command c = sell_mode()
+                                   ? cmd::Command{cmd::VehicleSell{.slot = slot()}}
+                                   : cmd::Command{cmd::VehicleBuy{
+                                         .slot = slot(), .model = model(), .cars = bus_ ? 1 : selections().buy_cars}};
+        const cmd::Result r = ctx.issue(c);
+        OA4_LOG_INFO("app", "vehicle purchase: {} -> {} (amount {})", cmd::to_string(c), cmd::reason_name(r.reason),
+                     r.amount);
+        if (r.message_a != 0 || r.message_b != 0) {
+            ctx.message(r.message_a, r.message_b);
+        }
+    }
+
+    bool bus_;
+    std::uint32_t fmt_id_;
+    VehicleGrid grid_;
+    std::optional<render::Rect> marked_;
+};
+
+}  // namespace
+}  // namespace oa4::app::tools
 
 namespace oa4::app::factory {
 
 std::unique_ptr<GameWindow> vehicle_tools(const WindowEntry& entry) {
-    return factory::tool_session(entry);
+    const int k = static_cast<int>(entry.event) - 0x100;
+    if (k == 1 || k == 6) {
+        return std::make_unique<tools::PlacementTool>(entry);
+    }
+    return std::make_unique<tools::PurchaseWindow>(entry);
 }
 
 }  // namespace oa4::app::factory
