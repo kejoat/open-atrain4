@@ -26,15 +26,18 @@ export default defineConfig({
 			social: [{ icon: 'github', label: 'GitHub', href: REPO }],
 			editLink: { baseUrl: `${REPO}/edit/main/website/` },
 			customCss: [
-				// Archivo (SIL OFL 1.1) with its width axis: bold, slightly wide upper-case labels like the game's menus
-				'@fontsource-variable/archivo/wdth.css',
+				// self-hosted variable fonts (SIL OFL 1.1): Fraunces headlines, Source Serif 4 text, Inter interface
+				'@fontsource-variable/fraunces/opsz.css',
+				'@fontsource-variable/fraunces/opsz-italic.css',
+				'@fontsource-variable/source-serif-4/opsz.css',
+				'@fontsource-variable/source-serif-4/opsz-italic.css',
+				'@fontsource-variable/inter/index.css',
 				'./src/styles/a4.css',
 			],
 			components: {
-				// game-style chrome (ADR 0016): status bar, side panel, window title strip, bottom button bar
+				// magazine-wiki chrome (ADR 0016, mockup B3): masthead, article head, home cover
 				Header: './src/components/Header.astro',
 				PageFrame: './src/components/PageFrame.astro',
-				Sidebar: './src/components/Sidebar.astro',
 				PageTitle: './src/components/PageTitle.astro',
 				Hero: './src/components/Hero.astro',
 				ThemeSelect: './src/components/ThemeSelect.astro',

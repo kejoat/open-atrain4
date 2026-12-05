@@ -38,7 +38,8 @@ Requests bleiben eventuell unbeantwortet.
 ## Danksagungen
 
 - Gebaut mit [Astro](https://astro.build/) und [Starlight](https://starlight.astro.build/).
-- Beschriftungen und Überschriften nutzen die Schrift **Archivo** der Archivo Project Authors (Omnibus-Type) unter der
-  SIL Open Font License 1.1 ([Lizenztext](/open-atrain4/licenses/archivo-OFL.txt)), eingebunden über Fontsource.
+- Der Text nutzt die Schriften **Fraunces** (Überschriften), **Source Serif 4** (Fließtext) und **Inter** (Oberfläche), jeweils
+  unter der SIL Open Font License 1.1 ([Fraunces](/open-atrain4/licenses/fraunces-OFL.txt), [Source Serif 4](/open-atrain4/licenses/source-serif-4-OFL.txt),
+  [Inter](/open-atrain4/licenses/inter-OFL.txt)), eingebunden über Fontsource.
 - Flaggen, Diagramme, die isometrische Stadt und die Berater-Porträts: eigene SVG-Zeichnungen.
 - Screenshots: A IV Network$ © Artdink 1995.

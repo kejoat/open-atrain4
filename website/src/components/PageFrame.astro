@@ -1,7 +1,6 @@
 ---
-/* Starlight's page frame plus the game-style button bar at the bottom of the window (BottomBar.astro). */
+/* Starlight's page frame unchanged; kept as an override so the layout slots stay explicit (ADR 0016). */
 import Default from '@astrojs/starlight/components/PageFrame.astro';
-import BottomBar from './BottomBar.astro';
 ---
 
 <Default>
@@ -9,4 +8,3 @@ import BottomBar from './BottomBar.astro';
 	<slot name="sidebar" slot="sidebar" />
 	<slot />
 </Default>
-<BottomBar />

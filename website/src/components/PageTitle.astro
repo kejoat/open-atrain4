@@ -1,10 +1,49 @@
 ---
-/* Page title as the inset title strip of a game window, with the section name on the right. */
-const { entry, sidebar } = Astro.locals.starlightRoute;
-const group = sidebar.find((e) => e.type === 'group' && e.entries.some((x) => x.type === 'link' && x.isCurrent));
+/*
+ * Article head of the wiki (mockup B3): a wide screenshot banner of the running game with a title card on top
+ * (breadcrumbs, section kicker, title, one-sentence dek from the description, edit link).
+ */
+import mapScreen from '../assets/screenshots/map-screen.webp';
+import stockExchange from '../assets/screenshots/stock-exchange.webp';
+import titleSystem from '../assets/screenshots/title-system.webp';
+import newGame from '../assets/screenshots/new-game.webp';
+import messageWindow from '../assets/screenshots/message-window.webp';
+import { page } from '../lib/paths';
+
+const { entry, sidebar, lang, editUrl } = Astro.locals.starlightRoute;
+const de = lang === 'de';
+const group = sidebar.find((e) => e.type === 'group' && JSON.stringify(e.entries).includes('"isCurrent":true'));
+const section = (entry.id.replace(/^de\//, '').split('/')[0] ?? '') as string;
+const BANNERS: Record<string, typeof mapScreen> = {
+	'how-it-works': mapScreen,
+	tips: stockExchange,
+	modding: titleSystem,
+	remake: newGame,
+	reference: messageWindow,
+};
+const banner = BANNERS[section] ?? mapScreen;
+const home = page(lang, '/');
 ---
 
-<div class="a4-titlestrip">
-	<h1 id="_top">{entry.data.title}</h1>
-	{group && <span class="a4-titlestrip-section">{group.label}</span>}
+<div class="b3-feature">
+	<div class="b3-banner">
+		<img src={banner.src} width={banner.width} height={banner.height} alt="" loading="eager" decoding="async" />
+	</div>
+	<span class="a4-credit b3-banner-credit">Screenshot: A IV Network$ © Artdink 1995</span>
+	<header class="b3-titlecard">
+		<nav class="b3-crumbs" aria-label={de ? 'Pfad' : 'Breadcrumb'}>
+			<a href={home}>{de ? 'Startseite' : 'Front page'}</a>
+			{group && <> › <span>{group.label}</span></>}
+		</nav>
+		{group && <span class="kicker">{group.label}</span>}
+		<h1 id="_top">{entry.data.title}</h1>
+		{entry.data.description && <p class="b3-dek">{entry.data.description}</p>}
+		{
+			editUrl && (
+				<div class="b3-byline">
+					<a href={editUrl.href}>{de ? 'Seite auf GitHub bearbeiten' : 'Edit this page on GitHub'}</a>
+				</div>
+			)
+		}
+	</header>
 </div>

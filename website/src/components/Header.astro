@@ -1,68 +1,50 @@
 ---
 /*
- * Replaces Starlight's header with a status bar in the style of a 90s train/city simulation (ADR 0016):
- * site name on the left, a SYSTEM button in the middle that opens a menu (search, day/night theme, language,
- * GitHub), and a running date/clock line on the right. Own markup and CSS only.
+ * Masthead of the wiki (mockup B3, ADR 0016): article count, centred nameplate, search, EN/DE flag switch and
+ * theme toggle on the first row; the five sections as a tab row below. Own markup and CSS only.
  */
+import { getCollection } from 'astro:content';
 import Search from '@astrojs/starlight/components/Search.astro';
-import GameClock from './GameClock.astro';
 import LanguageSelect from './LanguageSelect.astro';
 import ThemeSelect from './ThemeSelect.astro';
 import { page } from '../lib/paths';
 
-const lang = Astro.locals.starlightRoute.lang === 'de' ? 'de' : 'en';
-const T =
-	lang === 'de'
-		? { home: 'Startseite', menu: 'Systemmenü', search: 'Suchen', theme: 'Farben', language: 'Sprache', source: 'Quellcode auf GitHub' }
-		: { home: 'Home page', menu: 'System menu', search: 'Search', theme: 'Colours', language: 'Language', source: 'Source code on GitHub' };
+const { lang: routeLang, sidebar } = Astro.locals.starlightRoute;
+const lang = routeLang === 'de' ? 'de' : 'en';
+const de = lang === 'de';
+
+const docs = await getCollection('docs');
+const count = docs.filter((d) => d.id.startsWith('de/') === de).length;
+
+type Entry = (typeof sidebar)[number];
+const firstLink = (e: Entry): string | undefined =>
+	e.type === 'link' ? e.href : e.entries.map(firstLink).find(Boolean);
+const hasCurrent = (e: Entry): boolean => (e.type === 'link' ? e.isCurrent : e.entries.some(hasCurrent));
+
+const sections = sidebar.flatMap((e) => {
+	const href = firstLink(e);
+	return href ? [{ label: e.label, href, current: hasCurrent(e) }] : [];
+});
+const home = page(lang, '/');
+const isHome = !sections.some((s) => s.current) && Astro.url.pathname === home;
 ---
 
-<div class="a4-statusbar">
-	<a class="a4-brand" href={page(lang, '/')} aria-label={`OpenA4 – ${T.home}`}>
-		<span class="a4-brand-main">OpenA4</span>
-		<span class="a4-brand-sub">A IV Network$</span>
-	</a>
-
-	<div class="a4-system">
-		<button class="a4-system-button" type="button" popovertarget="a4-system-menu" aria-haspopup="menu">
-			System
-		</button>
-		<div id="a4-system-menu" class="a4-system-menu" popover aria-label={T.menu}>
-			<button class="a4-menu-button" type="button" data-a4-search>
-				<span>{T.search}</span><kbd>Ctrl K</kbd>
-			</button>
-			<p class="a4-menu-label">{T.theme}</p>
-			<ThemeSelect />
-			<p class="a4-menu-label">{T.language}</p>
+<div class="b3-mast">
+	<div class="b3-top">
+		<span class="b3-date">{de ? `Fan-Wiki · ${count} Seiten` : `Fan wiki · ${count} pages`}</span>
+		<a class="b3-logo" href={home} aria-label={`A IV Network$ – ${de ? 'Startseite' : 'Home page'}`}>
+			<b>A IV Network<i>$</i></b>
+			<small>{de ? 'Das Wiki für Spieler' : "The player's wiki"}</small>
+		</a>
+		<div class="b3-tools">
+			<Search />
 			<LanguageSelect />
-			<a class="a4-menu-button" href="https://github.com/kejoat/open-atrain4">
-				<span>GitHub</span><span class="a4-menu-note">{T.source}</span>
-			</a>
-			<p class="a4-menu-footer" aria-hidden="true">System</p>
+			<ThemeSelect />
 		</div>
 	</div>
-
-	<div class="a4-statusbar-right">
-		<GameClock />
-	</div>
-
-	<!-- Starlight's search dialog, opened from the SYSTEM menu or with Ctrl+K -->
-	<div class="a4-search-host"><Search /></div>
+	<nav class="b3-sections" aria-label={de ? 'Bereiche' : 'Sections'}>
+		<a href={home} aria-current={isHome ? 'page' : undefined}>{de ? 'Startseite' : 'Front page'}</a>
+		{sections.map((s) => <a href={s.href} aria-current={s.current ? 'true' : undefined}>{s.label}</a>)}
+		<a href="https://github.com/kejoat/open-atrain4" class="b3-ext">GitHub</a>
+	</nav>
 </div>
-
-<script>
-	// The search button of Starlight lives off-screen; the SYSTEM menu entry opens its dialog.
-	const host = document.querySelector<HTMLElement>('.a4-search-host');
-	const searchButton = host?.querySelector<HTMLButtonElement>('button[data-open-modal]');
-	if (searchButton) {
-		searchButton.tabIndex = -1;
-		searchButton.setAttribute('aria-hidden', 'true');
-	}
-	document.querySelector('[data-a4-search]')?.addEventListener('click', (event) => {
-		// Starlight closes its dialog on any click that reaches window, so this click must stop here
-		event.stopPropagation();
-		document.querySelector<HTMLElement>('#a4-system-menu')?.hidePopover();
-		if (searchButton) searchButton.click();
-		else console.warn('OpenA4: search is not available in the dev server until the site is built.');
-	});
-</script>
