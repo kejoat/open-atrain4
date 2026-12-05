@@ -116,7 +116,7 @@ int sandbox_print(lua_State* lua) {
     if (impl.config.print) {
         impl.config.print(line);
     } else {
-        OA4_LOG_INFO("mods.script", "[{}] {}", impl.config.mod_id, log::untrusted(line, 4096));
+        OA4_LOG_TO(log::Level::info, *impl.mod_log, "print: {}", log::untrusted(line, 4096));
     }
     return 0;
 }

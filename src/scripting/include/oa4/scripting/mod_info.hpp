@@ -51,6 +51,7 @@ struct ModRecord {
     std::uint64_t rng = 0;
     std::string suspended{};     // why the mod was suspended; "" = it runs
     std::string suspended_at{};  // game date of the suspension, "YYY-MM-DD hh:00"
+    int errors = 0;              // script errors counted so far (D5: a reload suspends at the same error)
     bool operator==(const ModRecord&) const = default;
 };
 

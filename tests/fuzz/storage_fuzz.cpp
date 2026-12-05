@@ -17,8 +17,12 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
     using namespace oa4::scripting;
     static std::unique_ptr<Sandbox> box;
     if (box == nullptr || box->suspended()) {  // bad input is expected: errors must not suspend the shared state
-        box = std::make_unique<Sandbox>(SandboxConfig{
-            .mod_id = "fuzz", .context = Context::sim, .limits = {.max_errors = INT_MAX}, .source = {}, .print = {}});
+        box = std::make_unique<Sandbox>(SandboxConfig{.mod_id = "fuzz",
+                                                      .version = "0.0.0",
+                                                      .context = Context::sim,
+                                                      .limits = {.max_errors = INT_MAX},
+                                                      .source = {},
+                                                      .print = {}});
     }
     const std::string_view text(reinterpret_cast<const char*>(data), size);
     std::string first;

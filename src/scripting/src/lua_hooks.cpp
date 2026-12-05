@@ -9,6 +9,7 @@
 #include "api_bind.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/scripting/convert.hpp"
+#include "oa4/scripting/mod_errors.hpp"
 #include "oa4/scripting/sol.hpp"
 #include "oa4/scripting/storage.hpp"
 
@@ -39,6 +40,11 @@ void note_suspension(Mod& m, const sim::GameState& state) {
     if (m.box->suspended() && m.suspended_at.empty()) {
         m.suspended_at = std::format("{:03}-{:02}-{:02} {:02}:00", state.year, state.month, state.day, state.hour);
     }
+}
+
+// Error-record details of a lifecycle call (no arguments besides `args`).
+CallDetails lifecycle_details(const sim::GameState& state, std::string args = {}) {
+    return {.args = std::move(args), .date = game_date_text(state)};
 }
 
 std::uint64_t bit(sim::HookId id) noexcept {
@@ -370,16 +376,19 @@ void LuaModHooks::init_one(Mod& m, const sim::GameState& state, std::uint64_t ga
     m.rng.set_state(ModRng::seed_for(game_seed, m.info.id));
     m.state = &state;
     m.random_allowed = true;
-    const CallResult r = m.box->protect("game.init", [&m](lua_State* lua) {
-        lua_newtable(lua);
-        set_storage_field(lua, m);
-        call_lifecycle(lua, m, "game.init");
-    });
+    const CallResult r = m.box->protect(
+        "game.init",
+        [&m](lua_State* lua) {
+            lua_newtable(lua);
+            set_storage_field(lua, m);
+            call_lifecycle(lua, m, "game.init");
+        },
+        [&state, game_seed] { return lifecycle_details(state, std::format("seed={}", game_seed)); });
     m.random_allowed = false;
     m.state = nullptr;
     note_suspension(m, state);
     if (!r.ok()) {
-        OA4_LOG_ERROR("mods", "mod '{}': game.init failed: {}", m.info.id, r.message);
+        OA4_LOG_TO(log::Level::error, m.box->log_module(), "mod '{}': game.init failed: {}", m.info.id, r.message);
     }
     m.last_storage = serialize(m).value_or("{}");
 }
@@ -397,7 +406,9 @@ std::vector<ModRecord> LuaModHooks::game_save(const sim::GameState& state) {
         Mod& m = *mp;
         if (!m.box->suspended()) {
             m.state = &state;
-            (void)m.box->protect("game.save", [&m](lua_State* lua) { call_lifecycle(lua, m, "game.save"); });
+            (void)m.box->protect(
+                "game.save", [&m](lua_State* lua) { call_lifecycle(lua, m, "game.save"); },
+                [&state] { return lifecycle_details(state); });
             m.state = nullptr;
             note_suspension(m, state);
         }
@@ -407,16 +418,23 @@ std::vector<ModRecord> LuaModHooks::game_save(const sim::GameState& state) {
                            .storage = m.last_storage,
                            .rng = m.rng.state(),
                            .suspended = m.box->suspend_reason(),
-                           .suspended_at = m.suspended_at});
+                           .suspended_at = m.suspended_at,
+                           .errors = m.box->error_count()});
             continue;
         }
         if (std::optional<std::string> text = serialize(m)) {
             m.last_storage = std::move(*text);
         } else {
-            OA4_LOG_ERROR("mods", "mod '{}': oa4.storage cannot be saved; the save keeps its last good storage",
-                          m.info.id);
+            OA4_LOG_TO(log::Level::error, m.box->log_module(),
+                       "mod '{}': oa4.storage cannot be saved; the save keeps its last good storage", m.info.id);
         }
-        out.push_back({.mod = m.info.id, .version = m.info.version, .storage = m.last_storage, .rng = m.rng.state()});
+        out.push_back({.mod = m.info.id,
+                       .version = m.info.version,
+                       .storage = m.last_storage,
+                       .rng = m.rng.state(),
+                       .suspended = {},
+                       .suspended_at = {},
+                       .errors = m.box->error_count()});
     }
     return out;
 }
@@ -437,30 +455,39 @@ void LuaModHooks::game_load(const sim::GameState& state, std::span<const ModReco
             continue;
         }
         m.rng.set_state(rec->rng);
+        m.box->set_error_count(rec->errors);  // the count goes on where the saved game left it (D5)
         m.state = &state;
         const bool migrate = rec->version != m.info.version && detail::has_named(m, "game.migrate");
-        CallResult r = m.box->protect("game.migrate", [&m, rec, migrate](lua_State* lua) {
-            push_storage(lua, rec->storage);
-            if (migrate && push_list(lua, m.handlers_ref, "game.migrate")) {
-                const lua_Integer n = luaL_len(lua, -1);
-                for (lua_Integer i = 1; i <= n; ++i) {
-                    lua_rawgeti(lua, -1, i);
-                    push_ctx(lua, m);
-                    lua_pushlstring(lua, rec->version.data(), rec->version.size());
-                    lua_pushvalue(lua, -5);  // the storage table below the list
-                    lua_call(lua, 3, 1);
-                    if (lua_type(lua, -1) != LUA_TTABLE) {
-                        luaL_error(lua, "game.migrate must return the storage table, got %s", luaL_typename(lua, -1));
+        const auto migrate_details = [&state, rec] {
+            return lifecycle_details(state, std::format("from_version={}", log::untrusted(rec->version, 64)));
+        };
+        CallResult r = m.box->protect(
+            "game.migrate",
+            [&m, rec, migrate](lua_State* lua) {
+                push_storage(lua, rec->storage);
+                if (migrate && push_list(lua, m.handlers_ref, "game.migrate")) {
+                    const lua_Integer n = luaL_len(lua, -1);
+                    for (lua_Integer i = 1; i <= n; ++i) {
+                        lua_rawgeti(lua, -1, i);
+                        push_ctx(lua, m);
+                        lua_pushlstring(lua, rec->version.data(), rec->version.size());
+                        lua_pushvalue(lua, -5);  // the storage table below the list
+                        lua_call(lua, 3, 1);
+                        if (lua_type(lua, -1) != LUA_TTABLE) {
+                            luaL_error(lua, "game.migrate must return the storage table, got %s",
+                                       luaL_typename(lua, -1));
+                        }
+                        lua_replace(lua, -3);
                     }
-                    lua_replace(lua, -3);
+                    lua_pop(lua, 1);
                 }
-                lua_pop(lua, 1);
-            }
-            set_storage_field(lua, m);
-        });
+                set_storage_field(lua, m);
+            },
+            migrate_details);
         if (!r.ok()) {
-            OA4_LOG_ERROR("mods", "mod '{}': loading its storage (version {} -> {}) failed: {}; stored data kept as is",
-                          m.info.id, rec->version, m.info.version, r.message);
+            OA4_LOG_TO(log::Level::error, m.box->log_module(),
+                       "mod '{}': loading its storage (version {} -> {}) failed: {}; stored data kept as is", m.info.id,
+                       log::untrusted(rec->version, 64), m.info.version, r.message);
             r = m.box->protect("<storage>", [&m, rec](lua_State* lua) {
                 push_storage(lua, rec->storage);
                 set_storage_field(lua, m);
@@ -472,8 +499,8 @@ void LuaModHooks::game_load(const sim::GameState& state, std::span<const ModReco
                 });
             }
         } else if (migrate) {
-            OA4_LOG_INFO("mods", "mod '{}': storage migrated from version {} to {}", m.info.id, rec->version,
-                         m.info.version);
+            OA4_LOG_TO(log::Level::info, m.box->log_module(), "mod '{}': storage migrated from version {} to {}",
+                       m.info.id, log::untrusted(rec->version, 64), m.info.version);
         }
         if (!rec->suspended.empty()) {
             // Suspended when the game was saved: stays suspended, so the reload takes the same course (D5).
@@ -484,11 +511,13 @@ void LuaModHooks::game_load(const sim::GameState& state, std::span<const ModReco
             continue;
         }
         const std::optional<std::string> before = serialize(m);
-        (void)m.box->protect("game.load", [&m](lua_State* lua) { call_lifecycle(lua, m, "game.load"); });
+        (void)m.box->protect(
+            "game.load", [&m](lua_State* lua) { call_lifecycle(lua, m, "game.load"); },
+            [&state] { return lifecycle_details(state); });
         const std::optional<std::string> after = serialize(m);
         if (before && after != before) {
-            OA4_LOG_ERROR("mods", "mod '{}': game.load changed oa4.storage (not allowed); the change is undone",
-                          m.info.id);
+            OA4_LOG_TO(log::Level::error, m.box->log_module(),
+                       "mod '{}': game.load changed oa4.storage (not allowed); the change is undone", m.info.id);
             (void)m.box->protect("<storage>", [&m, &before](lua_State* lua) {
                 push_storage(lua, *before);
                 set_storage_field(lua, m);
@@ -513,30 +542,39 @@ std::int64_t LuaModHooks::run_filter(sim::HookId id, std::int64_t value, std::sp
         std::int64_t out = value;
         m.state = &state;
         m.in_filter = true;
-        const CallResult result = m.box->protect(info.name, [&m, &out, &info, args, boolean, verify](lua_State* lua) {
-            if (!push_list(lua, m.filters_ref, info.name)) {
-                return;
-            }
-            const std::string before = verify ? current_storage(lua, m) : std::string{};
-            const lua_Integer n = luaL_len(lua, -1);
-            for (lua_Integer i = 1; i <= n; ++i) {
-                lua_rawgeti(lua, -1, i);
-                if (boolean) {
-                    lua_pushboolean(lua, out != 0 ? 1 : 0);
-                } else {
-                    lua_pushinteger(lua, out);
+        const auto details = [&info, &state, value, args] {
+            const std::string named = hook_args_text(info, args);
+            return CallDetails{.args = std::format("value={}{}{}", value, named.empty() ? "" : " ", named),
+                               .date = game_date_text(state)};
+        };
+        const CallResult result = m.box->protect(
+            info.name,
+            [&m, &out, &info, args, boolean, verify](lua_State* lua) {
+                if (!push_list(lua, m.filters_ref, info.name)) {
+                    return;
                 }
-                push_named(lua, info, args);
-                lua_call(lua, 2, 1);
-                out = filter_result(lua, info, boolean);
-                lua_pop(lua, 1);
-            }
-            if (verify && current_storage(lua, m) != before) {
-                push_storage(lua, before);
-                set_storage_field(lua, m);
-                luaL_error(lua, "filter '%s' changed oa4.storage (filters are pure)", std::string(info.name).c_str());
-            }
-        });
+                const std::string before = verify ? current_storage(lua, m) : std::string{};
+                const lua_Integer n = luaL_len(lua, -1);
+                for (lua_Integer i = 1; i <= n; ++i) {
+                    lua_rawgeti(lua, -1, i);
+                    if (boolean) {
+                        lua_pushboolean(lua, out != 0 ? 1 : 0);
+                    } else {
+                        lua_pushinteger(lua, out);
+                    }
+                    push_named(lua, info, args);
+                    lua_call(lua, 2, 1);
+                    out = filter_result(lua, info, boolean);
+                    lua_pop(lua, 1);
+                }
+                if (verify && current_storage(lua, m) != before) {
+                    push_storage(lua, before);
+                    set_storage_field(lua, m);
+                    luaL_error(lua, "filter '%s' changed oa4.storage (filters are pure)",
+                               std::string(info.name).c_str());
+                }
+            },
+            details);
         m.state = nullptr;
         m.in_filter = false;
         note_suspension(m, state);
@@ -559,25 +597,32 @@ void LuaModHooks::run_event(const sim::HookEvent& event, const sim::GameState& s
         m.state = &state;
         m.effects = &effects;
         m.random_allowed = true;
-        const CallResult result = m.box->protect(name, [&m, &event, name](lua_State* lua) {
-            if (!push_list(lua, m.handlers_ref, name)) {
-                return;
-            }
-            const lua_Integer n = luaL_len(lua, -1);
-            for (lua_Integer i = 1; i <= n; ++i) {
-                lua_rawgeti(lua, -1, i);
-                push_event(lua, event);
-                lua_call(lua, 1, 0);
-            }
-        });
+        const auto details = [&event, &state] {
+            return CallDetails{.args = event_args_text(event), .date = game_date_text(state)};
+        };
+        const CallResult result = m.box->protect(
+            name,
+            [&m, &event, name](lua_State* lua) {
+                if (!push_list(lua, m.handlers_ref, name)) {
+                    return;
+                }
+                const lua_Integer n = luaL_len(lua, -1);
+                for (lua_Integer i = 1; i <= n; ++i) {
+                    lua_rawgeti(lua, -1, i);
+                    push_event(lua, event);
+                    lua_call(lua, 1, 0);
+                }
+            },
+            details);
         m.state = nullptr;
         m.effects = nullptr;
         m.random_allowed = false;
         note_suspension(m, state);
         if (!result.ok()) {
             if (!effects.empty()) {
-                OA4_LOG_WARN("mods", "mod '{}' handler '{}' failed: its {} effects are discarded", m.info.id, name,
-                             effects.size());
+                OA4_LOG_TO(log::Level::warn, m.box->log_module(),
+                           "mod '{}' handler '{}' failed: its {} effects are discarded", m.info.id, name,
+                           effects.size());
             }
             continue;
         }
@@ -587,10 +632,21 @@ void LuaModHooks::run_event(const sim::HookEvent& event, const sim::GameState& s
         std::string error;
         if (!sink.commit(m.info.id, effects, error)) {
             ++refused_;
-            OA4_LOG_ERROR("mods", "mod '{}' handler '{}' ({}-{}-{} {}:00): effects refused, none applied: {}",
-                          m.info.id, name, state.year, state.month, state.day, state.hour, error);
+            OA4_LOG_TO(log::Level::error, m.box->log_module(),
+                       "mod '{}' handler '{}' at {}: effects refused, none applied: {}\n  arguments: {}", m.info.id,
+                       name, game_date_text(state), error, event_args_text(event));
         }
     }
+}
+
+std::vector<ModSuspension> LuaModHooks::take_suspensions() {
+    std::vector<ModSuspension> out;
+    for (const auto& m : mods_) {
+        if (std::optional<ModSuspension> s = m->box->take_suspension()) {
+            out.push_back(std::move(*s));
+        }
+    }
+    return out;
 }
 
 std::vector<UiMessage> LuaModHooks::take_ui_messages() {

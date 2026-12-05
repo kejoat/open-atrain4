@@ -7,8 +7,10 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 
+#include "oa4/core/log.hpp"
 #include "oa4/scripting/sandbox.hpp"
 
 namespace oa4::scripting {
@@ -37,7 +39,9 @@ struct Sandbox::Impl {
     int errors = 0;
     bool suspended = false;
     std::string suspend_reason;
-    std::string traceback;  // filled by the message handler of the running call
+    std::optional<ModSuspension> new_suspension;  // happened in a call, not yet taken by the host
+    log::Module* mod_log = nullptr;               // "mods.<id>"
+    std::string traceback;                        // filled by the message handler of the running call
 };
 
 // The Impl of the state `lua` belongs to (any thread of it).

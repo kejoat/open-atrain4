@@ -4,7 +4,9 @@
 // One Sandbox = one lua_State for one mod in one context (sim or ui). It owns the allowed standard library, the
 // mod-local text-only require(), the per-call instruction budget and the memory cap. Every call into Lua goes through
 // call()/run(), which run protected, classify the outcome and apply the error policy: after `max_errors` errors, or
-// at once on a budget or memory abort, the sandbox is suspended and refuses further calls.
+// at once on a budget or memory abort, the sandbox is suspended and refuses further calls (D5). Every call runs inside
+// a breadcrumb scope "mod_hook" (mod, version, context, hook) for crash reports; every failed call is logged with its
+// error record (mod_errors.hpp) in the mod's own log module "mods.<id>".
 //
 //   oa4::scripting::Sandbox box({.mod_id = "demo", .context = Context::sim, .source = files});
 //   box.run("main.lua", text);                     // defines the mod's functions
@@ -17,8 +19,13 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <type_traits>
 
 struct lua_State;
+
+namespace oa4::log {
+class Module;
+}
 
 namespace oa4::scripting {
 
@@ -47,6 +54,7 @@ using PrintSink = std::function<void(std::string_view text)>;
 
 struct SandboxConfig {
     std::string mod_id{};
+    std::string version{};  // the mod's version, for logs and suspension notices
     Context context = Context::sim;
     Limits limits{};
     ScriptSource source{};  // for require(); empty = require() always fails
@@ -83,6 +91,57 @@ using ReadResults = std::function<void(lua_State* lua, int first, int count)>;
 // Runs arbitrary host code inside the protected call (see Sandbox::protect).
 using HostBlock = std::function<void(lua_State* lua)>;
 
+// NOLINTBEGIN(readability-redundant-member-init)
+// What an error record says about a call besides the error: its arguments and the game date ("" if none).
+struct CallDetails {
+    std::string args{};  // "year=1 month=5"
+    std::string date{};  // "001-05-01 00:00 tick 0"
+};
+// NOLINTEND(readability-redundant-member-init)
+
+// Non-owning callable that builds the CallDetails of a call; invoked only when the call fails, so calls that succeed
+// format nothing. Pass a lambda directly as the argument of protect(); never store a DescribeCall.
+class DescribeCall {
+public:
+    DescribeCall() noexcept = default;
+    template <class F>
+        requires(!std::is_same_v<std::remove_cvref_t<F>, DescribeCall> && std::is_invocable_r_v<CallDetails, const F&>)
+    DescribeCall(const F& describe) noexcept  // NOLINT(google-explicit-constructor): used like a function argument
+        : object_(&describe), call_([](const void* object) { return (*static_cast<const F*>(object))(); }) {}
+
+    [[nodiscard]] explicit operator bool() const noexcept { return call_ != nullptr; }
+    [[nodiscard]] CallDetails operator()() const { return call_ != nullptr ? call_(object_) : CallDetails{}; }
+
+private:
+    const void* object_ = nullptr;
+    CallDetails (*call_)(const void*) = nullptr;
+};
+
+// Why a sandbox was suspended (D5).
+enum class SuspendCause : std::uint8_t {
+    errors,  // Limits::max_errors script errors
+    budget,  // instruction budget exceeded (at once)
+    memory,  // memory cap exceeded (at once)
+    saved,   // restored from a save (Sandbox::suspend)
+};
+
+[[nodiscard]] std::string_view to_string(SuspendCause cause) noexcept;
+
+// NOLINTBEGIN(readability-redundant-member-init)
+// A suspension as the host reports it to the player (message box).
+struct ModSuspension {
+    std::string mod{};
+    std::string version{};
+    Context context = Context::sim;
+    SuspendCause cause = SuspendCause::errors;
+    std::string hook{};     // the call that caused it
+    std::string message{};  // its error message (budget/memory: which limit)
+    std::string date{};     // game date of that call ("" if the call had none)
+    int errors = 0;         // script errors counted until then
+    bool operator==(const ModSuspension&) const = default;
+};
+// NOLINTEND(readability-redundant-member-init)
+
 class Sandbox {
 public:
     // Creates the state and installs the sandboxed library. Throws std::runtime_error if the state cannot be set up
@@ -99,8 +158,9 @@ public:
     // Calls the global function `function`. `args` may push arguments, `results` reads all returned values.
     CallResult call(std::string_view function, const PushArgs& args = {}, const ReadResults& results = {});
     // Runs `block` protected and with a fresh budget, under the name `hook` in logs; for host code that touches the
-    // state after setup (Lua errors and std::exceptions inside become an `error` outcome).
-    CallResult protect(std::string_view hook, const HostBlock& block);
+    // state after setup (Lua errors and std::exceptions inside become an `error` outcome). `describe` gives the
+    // arguments and game date for the error record if the call fails.
+    CallResult protect(std::string_view hook, const HostBlock& block, DescribeCall describe = {});
 
     [[nodiscard]] const std::string& mod_id() const noexcept;
     [[nodiscard]] Context context() const noexcept;
@@ -108,9 +168,18 @@ public:
     [[nodiscard]] bool suspended() const noexcept;
     // Why the sandbox was suspended (empty while it is not).
     [[nodiscard]] const std::string& suspend_reason() const noexcept;
-    // Suspends the sandbox now (a save recorded the suspension, D5): every later call returns `suspended`.
+    // Suspends the sandbox now (a save recorded the suspension, D5): every later call returns `suspended`. Not
+    // reported by take_suspension() (the player was told when it happened).
     void suspend(std::string reason);
+    // The suspension that happened in a call since the last take (at most once per sandbox), for the message box.
+    [[nodiscard]] std::optional<ModSuspension> take_suspension();
+    // Script errors counted towards Limits::max_errors.
     [[nodiscard]] int error_count() const noexcept;
+    // Restores the count from a save, so a reloaded game suspends the mod at the same error as the uninterrupted
+    // run (D5). Clamped to 0..max_errors; it never suspends by itself (a full count suspends at the next error).
+    void set_error_count(int errors) noexcept;
+    // The mod's log module "mods.<id>" (its print/oa4.log output, its errors, its suspension).
+    [[nodiscard]] log::Module& log_module() const noexcept;
     // Bytes currently allocated by this state (counted by the allocator).
     [[nodiscard]] std::size_t memory_used() const noexcept;
 

@@ -3,12 +3,14 @@
 #include <algorithm>
 #include <format>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 #include <utility>
 
 #include "api_bind.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/scripting/convert.hpp"
+#include "oa4/scripting/mod_errors.hpp"
 #include "oa4/scripting/sol.hpp"
 
 namespace oa4::scripting {
@@ -296,20 +298,26 @@ void ModsUi::notify(UiEvent event, std::string_view name, std::int64_t id) {
         if (!detail::has_named(m, hook)) {
             continue;
         }
-        (void)m.box->protect(hook, [&m, hook, name, id](lua_State* lua) {
-            if (!detail::push_list(lua, m.handlers_ref, hook)) {
-                return;
-            }
-            const lua_Integer n = luaL_len(lua, -1);
-            for (lua_Integer i = 1; i <= n; ++i) {
-                lua_rawgeti(lua, -1, i);
-                lua_createtable(lua, 0, 3);
-                detail::set_string(lua, "hook", hook);
-                detail::set_string(lua, "name", name);
-                detail::set_integer(lua, "id", id);
-                lua_call(lua, 1, 0);
-            }
-        });
+        const auto details = [this, name, id] {
+            return CallDetails{.args = std::format("name={} id={}", log::untrusted(name, 128), id), .date = date()};
+        };
+        (void)m.box->protect(
+            hook,
+            [&m, hook, name, id](lua_State* lua) {
+                if (!detail::push_list(lua, m.handlers_ref, hook)) {
+                    return;
+                }
+                const lua_Integer n = luaL_len(lua, -1);
+                for (lua_Integer i = 1; i <= n; ++i) {
+                    lua_rawgeti(lua, -1, i);
+                    lua_createtable(lua, 0, 3);
+                    detail::set_string(lua, "hook", hook);
+                    detail::set_string(lua, "name", name);
+                    detail::set_integer(lua, "id", id);
+                    lua_call(lua, 1, 0);
+                }
+            },
+            details);
     }
 }
 
@@ -320,10 +328,13 @@ bool ModsUi::activate_extras(int id) {
         return false;
     }
     const auto [mod, ref] = found->second;
-    (void)mod->box->protect("extras_entry", [ref](lua_State* lua) {
-        lua_rawgeti(lua, LUA_REGISTRYINDEX, ref);
-        lua_call(lua, 0, 0);
-    });
+    (void)mod->box->protect(
+        "extras_entry",
+        [ref](lua_State* lua) {
+            lua_rawgeti(lua, LUA_REGISTRYINDEX, ref);
+            lua_call(lua, 0, 0);
+        },
+        [this, id] { return CallDetails{.args = std::format("entry={}", id), .date = date()}; });
     return true;
 }
 
@@ -352,17 +363,37 @@ bool ModsUi::close_dialog(int id, std::string_view button,
     if (closed->on_close == LUA_NOREF) {
         return true;
     }
-    (void)closed->mod->box->protect("dialog.on_close", [&closed, button](lua_State* lua) {
-        lua_rawgeti(lua, LUA_REGISTRYINDEX, closed->on_close);
-        luaL_unref(lua, LUA_REGISTRYINDEX, closed->on_close);
-        lua_pushlstring(lua, button.data(), button.size());
-        lua_createtable(lua, 0, static_cast<int>(closed->fields.size()));
-        for (const UiDialogField& f : closed->fields) {
-            detail::set_integer(lua, f.id, f.value);
-        }
-        lua_call(lua, 2, 0);
-    });
+    const auto details = [this, id, button] {
+        return CallDetails{.args = std::format("dialog={} button={}", id, log::untrusted(button, 64)), .date = date()};
+    };
+    (void)closed->mod->box->protect(
+        "dialog.on_close",
+        [&closed, button](lua_State* lua) {
+            lua_rawgeti(lua, LUA_REGISTRYINDEX, closed->on_close);
+            luaL_unref(lua, LUA_REGISTRYINDEX, closed->on_close);
+            lua_pushlstring(lua, button.data(), button.size());
+            lua_createtable(lua, 0, static_cast<int>(closed->fields.size()));
+            for (const UiDialogField& f : closed->fields) {
+                detail::set_integer(lua, f.id, f.value);
+            }
+            lua_call(lua, 2, 0);
+        },
+        details);
     return true;
+}
+
+std::string ModsUi::date() const {
+    return have_snapshot_ ? game_date_text(snapshot_) : std::string{};
+}
+
+std::vector<ModSuspension> ModsUi::take_suspensions() {
+    std::vector<ModSuspension> out;
+    for (const auto& m : mods_) {
+        if (std::optional<ModSuspension> s = m->box->take_suspension()) {
+            out.push_back(std::move(*s));
+        }
+    }
+    return out;
 }
 
 }  // namespace oa4::scripting

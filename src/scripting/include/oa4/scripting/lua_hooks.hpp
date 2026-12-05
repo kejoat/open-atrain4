@@ -66,6 +66,9 @@ public:
 
     // Message boxes the mods' effects asked for, with their texts resolved (the UI shows them).
     [[nodiscard]] std::vector<UiMessage> take_ui_messages();
+    // Mods suspended since the last call (D5: after Limits::max_errors script errors, or at once on a budget or
+    // memory abort), for the UI's message box; not the ones a save restored as suspended.
+    [[nodiscard]] std::vector<ModSuspension> take_suspensions();
 
     [[nodiscard]] std::size_t mod_count() const noexcept { return mods_.size(); }
     // The sandbox of a loaded mod (nullptr if there is none with that id).
