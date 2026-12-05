@@ -77,7 +77,10 @@ the **lowest corner level** = `min / 4` (C division).
   (32, 16)–(480, 448)): rows `vy + y0/8 − 3` up to (excluding) `min(127, vy + zoom × (y1/8) + 30)`, columns
   `vx + x0/32 − 1` up to (excluding) `min(127, vx + zoom × (x1/32) + 1)` (C division). So row/column 127 is never drawn
   and the first row can be −1 (the original then reads outside the map; a remake should skip negative rows). The clip
-  rectangle is x0..x1−1 (sprites), y0..y1−1. For the main view this is x 32..479, y 16..447 *(verified)*.
+  rectangle is x0..x1−1 (sprites), y0..y1−1. For the main view this is x 32..479, y 16..447 *(verified)*. The
+  original only ever uses the origin (32, 16), so its absolute x0, y0, x1, y1 are measured from that origin; the remake
+  takes them relative to (32, 16) − (ox, oy) so that a view moved with its origin (the widescreen Filialen preview,
+  ui.md 13) visits the cells under its rectangle. For the origin (32, 16) nothing changes.
 - **Mouse cursor** **[new]** *(code, emulated)*: the redraw does nothing while `DS:0x0EC8` ≠ 0. Otherwise it first
   hides the game's software mouse cursor (`2965:1107(0)`, only if the cursor is enabled, `DS:0x0DBC` ≠ 0: the
   driver at `2f8a` puts back the 16 × 16 background it saved under the cursor) and at the end restores the earlier

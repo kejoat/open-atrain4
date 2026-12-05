@@ -26,6 +26,7 @@ template <class... Parts>
 }
 
 constexpr int kLevels = 16;
+constexpr Point kWindowOrigin = MapViewport{}.origin;  // window 0 of the original, (32, 16)
 constexpr int kTrackLevels = 12;
 constexpr int kLevelPixels = 16;
 constexpr int kGroundLevel = 3;      // levels 0..2 lie below the normal ground
@@ -114,14 +115,18 @@ std::uint8_t recolour_vehicle_pixel(const world::ViewTables& tables, std::uint8_
 }
 
 CellRange redraw_cells(const MapViewport& view) {
-    const Rect& r = view.redraw;
+    // The original's formula takes screen coordinates for window 0's origin (32, 16), the only origin it uses. The
+    // rectangle is measured from that origin, so a view moved with its origin (the widescreen Filialen preview)
+    // visits the cells under its rectangle; for the origin (32, 16) nothing changes.
+    const std::int32_t rx = view.redraw.x - (view.origin.x - kWindowOrigin.x);
+    const std::int32_t ry = view.redraw.y - (view.origin.y - kWindowOrigin.y);
     const std::int32_t zoom = view.zoom;
-    const std::int32_t x1 = r.x + r.w;
-    const std::int32_t y1 = r.y + r.h;
+    const std::int32_t x1 = rx + view.redraw.w;
+    const std::int32_t y1 = ry + view.redraw.h;
     CellRange c;
-    c.y0 = view.cell_y + r.y / 8 - 3;  // the start is not scaled at half size
+    c.y0 = view.cell_y + ry / 8 - 3;  // the start is not scaled at half size
     c.y1 = std::min(world::kMapSize - 1, view.cell_y + zoom * (y1 / 8) + 30);
-    c.x0 = view.cell_x + r.x / 32 - 1;
+    c.x0 = view.cell_x + rx / 32 - 1;
     c.x1 = std::min(world::kMapSize - 1, view.cell_x + zoom * (x1 / 32) + 1 + (view.scroll.x != 0 ? 1 : 0));
     return c;
 }
