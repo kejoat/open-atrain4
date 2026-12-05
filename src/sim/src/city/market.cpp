@@ -339,9 +339,18 @@ void stock_on_load(City& city) {
 unsigned subsidiary_market_list(City& city, GameState& state) {
     OA4_LOG_SCOPE("subsidiary_market_list", "date={}-{}-{} {}:{}", state.year, state.month, state.day, state.hour,
                   state.sub_tick);
-    constexpr int kListMax = 63;
     const Subsidiaries& subs = city.state.subs;
-    std::array<int, kCategories> listed{};
+    SubsidiaryMarket& market = city.state.offers;
+    // The builder clears the counts and the first 8 offers of each category; the rest keeps its old contents.
+    market.count.fill(0);
+    for (auto& row : market.offers) {
+        for (std::size_t k = 0; k < 8; ++k) {
+            const std::uint8_t rating = row[k].rating;
+            row[k] = MarketOffer{};
+            row[k].rating = rating;
+        }
+    }
+    const std::int32_t fiscal_month = (state.month + 8) % 12 + 1;  // 1177:2a3e: April = 1
     const int ox = rr(city, state, 0, 127);
     const int oy = rr(city, state, 0, 127);
     unsigned entries = 0;
@@ -356,13 +365,16 @@ unsigned subsidiary_market_list(City& city, GameState& state) {
                     }
                     int c = -1;
                     const std::int32_t t = turnover(city, state, x, y, c);
-                    if (c < 0 || c >= static_cast<int>(kCategories) || t < 0 ||
-                        listed[static_cast<std::size_t>(c)] >= kListMax) {
+                    if (c < 0 || c >= static_cast<int>(kCategories) || t < 0) {
+                        continue;
+                    }
+                    const auto cat = static_cast<std::size_t>(c);
+                    if (market.count[cat] >= kMarketOffers) {
                         continue;
                     }
                     const unsigned first = subs.first(static_cast<unsigned>(c));
                     bool owned = false;
-                    for (unsigned i = first; i < first + subs.count[static_cast<std::size_t>(c)]; ++i) {
+                    for (unsigned i = first; i < first + subs.count[cat]; ++i) {
                         if (subs.x[i] == x && subs.y[i] == y) {
                             owned = true;
                             break;
@@ -371,15 +383,26 @@ unsigned subsidiary_market_list(City& city, GameState& state) {
                     if (owned) {
                         continue;
                     }
-                    (void)rr(city, state, 45, 145);  // offer factor of the entry
-                    ++listed[static_cast<std::size_t>(c)];
+                    MarketOffer& o = market.offers[cat][market.count[cat]];
+                    o.x = static_cast<std::uint8_t>(x);
+                    o.y = static_cast<std::uint8_t>(y);
+                    // Low words of 32-bit products: T x fiscal month / 12 and T x the offer factor.
+                    o.counter = static_cast<std::int16_t>(wrap32(static_cast<std::int64_t>(fiscal_month) * t) / 12);
+                    const int factor = rr(city, state, 45, 145);
+                    o.last = static_cast<std::int16_t>(wrap32(static_cast<std::int64_t>(factor) * t));
+                    ++market.count[cat];
                     ++entries;
                 }
             }
         }
     }
-    for (int i = 0; i < 21 * 64 + 512; ++i) {
-        (void)rr(city, state, 0, 20);  // the list's two tables of random bytes
+    for (auto& row : market.offers) {
+        for (MarketOffer& o : row) {
+            o.rating = static_cast<std::uint8_t>(rr(city, state, 0, 20));
+        }
+    }
+    for (std::uint8_t& r : market.owned_rating) {
+        r = static_cast<std::uint8_t>(rr(city, state, 0, 20));
     }
     OA4_LOG_DEBUG("city", "subsidiary market list: origin ({}, {}), {} entries", ox, oy, entries);
     return entries;

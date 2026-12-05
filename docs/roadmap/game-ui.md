@@ -68,7 +68,7 @@ event to a registry. After G0 no package edits `game_app.cpp`, `game_app.hpp`, `
 | `src/app/src/tools/<name>.cpp` (+ tests) | `tool_session` (G2a), `track_tools`, `station_tools`, `building_tools`, `super_project`, `vehicle_tools`, `schedule_tools` | G2a / G2b / G2c / G3 |
 | `src/app/src/audio/sound_board.cpp` | VOC clips, voice clips, music state machine (ui.md 18) | G12 |
 | `src/ui/src/fmt_widgets.cpp`, `fmt_pictures.cpp`, `number_print.cpp`, `bar_chart.cpp` | `P` widgets, `I`/`J` pictures, the number printer, the month bar chart | G0 |
-| `src/sim/...` | new commands: G0 **declares all of them** (`report_open`, `subsidiary_market_open`, `growth_open`, `subsidiary_buy`, `subsidiary_sell`, `super_project_start`) ; the three openings run their sim effect (ui.md 8.4), the trade and Super Project commands are refused with `not_specified` until G6 / G2c fill in their own sim files | G0, G6, G2c |
+| `src/sim/...` | new commands: G0 **declares all of them** (`report_open`, `subsidiary_market_open`, `growth_open`, `subsidiary_buy`, `subsidiary_sell`, `super_project_start`) ; the three openings run their sim effect (ui.md 8.4), the Super Project command is refused with `not_specified` until G2c fills in its sim file (G6 implemented the trade commands) | G0, G6, G2c |
 
 `src/app/src/{windows,tools,audio}/*.cpp` and `tests/**/*_test.cpp` are globbed, so new files need no CMake edit.
 Window texts come from `A4.FMT` and the EXE string tables of the edition; remake-only strings live in the window's own
@@ -128,6 +128,12 @@ state against the capture of the original, identical in every unmasked pixel.
 | G6 | **Filialen** (ui.md 13): RE of `5388` (prices, fees, buy placement, the byte tables), sim commands `subsidiary_market_open` (the list rebuild with its RNG draws), `subsidiary_buy`, `subsidiary_sell`, windows 78 / 79 | G0b | lock-step: opening the window and buying / selling give the original's state and RNG position; pixel tests of list and detail in both modes | L |
 | G11 | **Spielinfo** (ui.md 17): windows 5–9 (overview map at 1/8 and 1/4, line map, schedule diagram, name bar), music track 7, BMP export (29, 59, 92) | G0a (widget 83), G12 | pixel tests per sub-window; BMP export writes the same file as the original (oracle or DOSBox, requested) | L |
 
+G6 status (2026-12-05): done. Windows 78 / 79 match the Como capture pixel for pixel (VERK, empty FABRIK); buy and
+sell (`sim/city/trading.hpp`) reproduce the original's runs in the Unicorn oracle (bookings, refusals, the sales limit,
+the construction-check quirk, the one draw of a buy); the session now loads and saves the subsidiary table (AV) and the
+window's choices (AV 0x017C…0x0182). Open: the track drag, a lock-step run of the factory demolition (no factory
+owned on Como).
+
 G10 status (2026-12-05): done for 93, 10, 11 + 15, 13, the text input 19 and the BMP export window 29 / 59 / 92 (ui.md 17); the pixels were checked against the captures by eye (no PNG reader in the tests, the captures are local), the behaviour by unit and app tests. Open: the music / effects volume row of Optionen (needs the G12 settings fields), the MUSIK buttons calling `audio()->play_music`, windows 20 / 21 / 22 / 27 (right-panel buttons, not System-menu windows), captures of window 19, 29 and banner 15 for the hypotheses of ui.md 17.
 
 ## Parallel groups
@@ -151,7 +157,8 @@ Resolved by G0a (2026-12-05, ui.md 2.8–2.11, 8.1, 8.4, 10, 11, 15.1, 16.4, 18.
 (oracle). Still open:
 
 - The tool cursor outline `1e54:0818` and the per-mode details of the building pictures (`2282:4072`).
-- Filialen: refused rows 0x3F5 / 0x3FE, the `M` boxes, buy / sell bookings and map placement.
+- Filialen (G6, 2026-12-05, ui.md 13, city-and-market.md 3.5): resolved except the drag of the list track
+  (`337a:022a`) and the stack word the first market row's growth divides by.
 - The growth graph's data and the population factor of Wachstum.
 - The meaning of `DS:0x0FA4` (blocks the TRAIN / BUS toggle at stage ≤ 2) and of Börse event 0x40 (`DS:0x16C2` = 8,
   a market crash; the remake leaves it out).

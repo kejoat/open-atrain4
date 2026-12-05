@@ -75,6 +75,12 @@ enum class Reason : std::uint8_t {
     building_refused,  // status code (Result::code) with its message; refused after the booking keeps it (quirk)
     no_materials,      // message (0x14, 0x25): not enough material units within 32 rings
     no_ground,         // land tool: message (0x23, 0x39), no ground at the start cell
+    // subsidiary trading (city-and-market.md 3.5); no_cash and slot_empty (entry beyond the list) are shared
+    subsidiary_table_full,  // message (0x1F, 0x0F): 512 subsidiaries
+    category_refused,       // message (0x23, 0xCF): categories 11 and 20 are not on the market
+    none_owned,             // message (0x1F, 0x10): no subsidiary of the category to sell
+    sales_limit,            // message (0x23, 0x13): economy index / 3 + 10 < DS:0x15FC
+    under_construction,     // message (0x23, 0xCE): the checked cell is still being built
 };
 [[nodiscard]] std::string_view reason_name(Reason r) noexcept;
 

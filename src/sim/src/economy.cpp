@@ -400,6 +400,8 @@ void daily(GameState& s, World& world, Events& events, const RuleOptions& rules)
     }
     if (first_of_month) {
         world.on_month_start(s);
+        // DS:0x15FC, the subsidiary sales counter: -3, not below 0 (main-loop.md step 6).
+        s.subsidiary_sales = static_cast<std::int16_t>(std::max(0, s.subsidiary_sales - 3));
         accounts_roll(s, kMonth);
         if (april_first) {
             accounts_roll(s, kYear);

@@ -42,6 +42,26 @@ struct Subsidiaries {
     bool remove(unsigned c, unsigned k, transport::MapLayers& map);
 };
 
+// The Filialen market list (3.5, `5388:1002`): businesses on offer per category, rebuilt by every opening of the
+// window and by a new game; buying takes an offer from it. Heap memory of the window (not saved). The original clears
+// only the first 8 offers of each category; the rest keeps older contents and is never shown.
+inline constexpr unsigned kMarketSlots = 64;   // per category; 63 are filled at most
+inline constexpr unsigned kMarketOffers = 63;  // the builder's limit per category
+struct MarketOffer {
+    std::int16_t counter = 0;  // far DS:0xAE5C: T x fiscal month / 12, becomes the subsidiary's counter (6a1a:9364)
+    std::int16_t last = 0;     // far DS:0xAE60: T x rr(45, 145), low word; becomes last year's counter (6a1a:9764)
+    std::uint8_t x = 0;        // far DS:0xAE64
+    std::uint8_t y = 0;        // far DS:0xAE68
+    std::uint8_t rating = 0;   // far DS:0xAE6C: rr(0, 20) (UI byte, moved to the owned table on a buy)
+    friend bool operator==(const MarketOffer&, const MarketOffer&) = default;
+};
+struct SubsidiaryMarket {
+    std::array<std::uint16_t, kCategories> count{};                           // far DS:0xAE58
+    std::array<std::array<MarketOffer, kMarketSlots>, kCategories> offers{};  // [c][k]
+    std::array<std::uint8_t, kSubsidiaries> owned_rating{};                   // far DS:0xAE70: rr(0, 20)
+    friend bool operator==(const SubsidiaryMarket&, const SubsidiaryMarket&) = default;
+};
+
 // City statistics (1.9) besides the size class (transport::CityInputs::size_class, DS:0x1674) and the track length
 // (GameState::track_length, DS:0x16A8). AV 0x0E52 ff.
 struct CityStats {
@@ -115,6 +135,7 @@ struct CityState {
     std::uint16_t scenario = 1;       // DS:0x0FA4 (AV 0x0000)
     CityStats stats{};
     Subsidiaries subs{};
+    SubsidiaryMarket offers{};  // the Filialen market list (not saved)
     Market market{};
     News news{};
     std::array<std::int16_t, kBuildingPriceWords> building_prices{};  // DS:0x0F02 (news 0x40; not saved)

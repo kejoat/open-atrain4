@@ -189,7 +189,7 @@ found, meaning not yet.
 | `0x0170`, `0x0172` | w | `DS:1144/46` | open |
 | `0x0174` | w | `DS:15EC` | land valuation running flag |
 | `0x0176` | l | `DS:15EE` | land valuation running sum |
-| `0x017C`–`0x0184` | w ×5 | `DS:15F4…15FD` | `15F4` current subsidiary category (*guess*), `15FC` decays by 3 monthly, rest open |
+| `0x017C`–`0x0184` | w ×5 | `DS:15F4…15FD` | Filialen window (ui.md 13): `15F4` category, `15F6` chosen row, `15F8` list (0 owned / 1 market), `15FA` site view; `15FC` subsidiary sales counter (sales limit, −3 monthly; city-and-market.md 3.5) *(code)* |
 | `0x018C`–`0x0193` | w ×4 | `DS:1628…162F` | open |
 
 #### Subsidiaries (512 objects) and a 64-entry table

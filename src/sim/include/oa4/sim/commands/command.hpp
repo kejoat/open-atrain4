@@ -368,8 +368,9 @@ struct SetName {
 [[nodiscard]] std::string name_text(const SetName& c);
 
 // --- subsidiaries (city-and-market.md 3.5; ui.md 13) and Super Projects (transport.md 6.3; ui.md 16.5) ---
-// Declared so journals and replays keep their meaning; refused with Reason::not_specified until the RE of 5388 (G6)
-// and of the 5051 dialog (G2c) is done.
+// The trade commands act on the market list of the last subsidiary_market_open (or new game). super_project_start is
+// declared so journals and replays keep their meaning; refused with Reason::not_specified until the RE of the 5051
+// dialog (G2c) is done.
 struct SubsidiaryBuy {
     static constexpr std::string_view kName = "subsidiary_buy";
     std::int32_t category = 0;  // row 0..20 of the Filialen list
@@ -383,7 +384,7 @@ struct SubsidiaryBuy {
 struct SubsidiarySell {
     static constexpr std::string_view kName = "subsidiary_sell";
     std::int32_t category = 0;
-    std::int32_t entry = 0;  // owned subsidiary
+    std::int32_t entry = 0;  // owned subsidiary k of the category (row of the VERK list)
     template <class Self, class F>
     static void fields(Self& s, F&& f) {
         f("category", s.category);

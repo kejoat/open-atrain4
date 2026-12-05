@@ -239,7 +239,7 @@ TEST_CASE("window registry: every entry opens and closes (stub message, legacy w
         CHECK(ctx.issued.size() == (e.open_command ? 1U : 0U));
         const std::size_t effects = ctx.messages.size() + ctx.legacy.size();
         if (e.make == station->make || e.name == "sales_bar" || e.make == report->make || e.name == "growth" ||
-            e.name == "vehicle_panel" || e.name == "stock_market") {
+            e.name == "vehicle_panel" || e.name == "stock_market" || e.name == "subsidiaries") {
             CHECK(effects == 0);  // silent: no message on every map click; these windows need a game
         } else {
             CHECK(effects == 1);

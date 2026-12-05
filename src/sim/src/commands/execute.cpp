@@ -14,6 +14,7 @@
 #include "oa4/sim/city/market.hpp"
 #include "oa4/sim/city/news.hpp"
 #include "oa4/sim/city/state.hpp"
+#include "oa4/sim/city/trading.hpp"
 #include "oa4/sim/economy.hpp"
 #include "oa4/sim/transport/commerce.hpp"
 #include "oa4/sim/transport/construction.hpp"
@@ -746,13 +747,59 @@ Result run(const StockClose& c, const Target& t, bool /*free*/) {
     return out;
 }
 
-// Declared only: the original's rules are not in the spec yet (packages G6, G2c).
-Result run(const SubsidiaryBuy& /*c*/, const Target& /*t*/, bool /*free*/) {
-    return refuse(Reason::not_specified);
+Reason subsidiary_reason(city::TradeOutcome o) {
+    switch (o) {
+        case city::TradeOutcome::ok:
+            return Reason::none;
+        case city::TradeOutcome::no_entry:
+            return Reason::slot_empty;
+        case city::TradeOutcome::no_cash:
+            return Reason::no_cash;
+        case city::TradeOutcome::table_full:
+            return Reason::subsidiary_table_full;
+        case city::TradeOutcome::category_refused:
+            return Reason::category_refused;
+        case city::TradeOutcome::none_owned:
+            return Reason::none_owned;
+        case city::TradeOutcome::sales_limit:
+            return Reason::sales_limit;
+        case city::TradeOutcome::under_construction:
+            return Reason::under_construction;
+    }
+    return Reason::invalid_argument;
 }
-Result run(const SubsidiarySell& /*c*/, const Target& /*t*/, bool /*free*/) {
-    return refuse(Reason::not_specified);
+
+// Filialen KAUF<OK> / VERK<OK> (5388:167a / 5388:18ce, city-and-market.md 3.5). Free (editor) runs restore the money.
+template <bool kBuy, class C>
+Result subsidiary_trade(const C& c, const Target& t, bool free) {
+    if (c.category < 0 || c.category >= static_cast<std::int32_t>(city::kCategories) || c.entry < 0 ||
+        c.entry >= static_cast<std::int32_t>(city::kSubsidiaries)) {
+        return refuse(Reason::invalid_argument);
+    }
+    const auto cat = static_cast<unsigned>(c.category);
+    const auto entry = static_cast<unsigned>(c.entry);
+    const city::SubsidiaryDeal deal = with_money(*t.state, free, [&] {
+        return kBuy ? city::buy_subsidiary(*t.city, *t.state, cat, entry)
+                    : city::sell_subsidiary(*t.city, *t.state, cat, entry);
+    });
+    const Reason reason = subsidiary_reason(deal.outcome);
+    if (reason != Reason::none) {
+        const city::TradeMessage m = city::trade_message(deal.outcome);
+        return refuse(reason, m.a, m.b);
+    }
+    Result out;
+    out.amount = deal.amount;
+    out.index = deal.index;
+    return out;
 }
+
+Result run(const SubsidiaryBuy& c, const Target& t, bool free) {
+    return subsidiary_trade<true>(c, t, free);
+}
+Result run(const SubsidiarySell& c, const Target& t, bool free) {
+    return subsidiary_trade<false>(c, t, free);
+}
+// Declared only: the original's rule is not in the spec yet (package G2c).
 Result run(const SuperProjectStart& /*c*/, const Target& /*t*/, bool /*free*/) {
     return refuse(Reason::not_specified);
 }
@@ -769,7 +816,7 @@ constexpr bool kNeedsCity =
     std::is_same_v<T, SharesBuy> || std::is_same_v<T, SharesSell> || std::is_same_v<T, SetViewLevel> ||
     std::is_same_v<T, BuildingPlace> || std::is_same_v<T, BuildingRemove> || std::is_same_v<T, Demolish> ||
     std::is_same_v<T, LandBuy> || std::is_same_v<T, LandSell> || std::is_same_v<T, SubsidiaryMarketOpen> ||
-    std::is_same_v<T, GrowthOpen>;
+    std::is_same_v<T, GrowthOpen> || std::is_same_v<T, SubsidiaryBuy> || std::is_same_v<T, SubsidiarySell>;
 template <class T>
 constexpr bool kNeedsControls = std::is_same_v<T, SetSpeed> || std::is_same_v<T, SetPause>;
 
@@ -876,6 +923,16 @@ std::string_view reason_name(Reason r) noexcept {
             return "building_refused";
         case Reason::no_materials:
             return "no_materials";
+        case Reason::subsidiary_table_full:
+            return "subsidiary_table_full";
+        case Reason::category_refused:
+            return "category_refused";
+        case Reason::none_owned:
+            return "none_owned";
+        case Reason::sales_limit:
+            return "sales_limit";
+        case Reason::under_construction:
+            return "under_construction";
         case Reason::no_ground:
             return "no_ground";
     }

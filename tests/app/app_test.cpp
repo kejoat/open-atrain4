@@ -467,6 +467,11 @@ TEST_CASE("map screen: every bottom-bar, sub-menu and tool event reaches its reg
             CHECK_FALSE(a.modal_open());
             continue;
         }
+        if (c == app::code::subsidiaries) {  // implemented (G6): needs the city model, which this fixture has not
+            CHECK_FALSE(a.message_open());
+            CHECK(a.game_windows().empty());
+            continue;
+        }
         CHECK(a.message_open());
         CHECK(a.game_windows().empty());
         click(a, {300, 200}, ui::Button::right);

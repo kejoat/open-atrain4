@@ -84,6 +84,15 @@ struct GameState {
     std::int32_t expense_misc = 0;           // 0x1374 expense: construction ("various")
     std::int32_t expense_fees = 0;           // 0x1378 expense: fees and commissions
     std::int32_t expense_loan_interest = 0;  // 0x137C expense: loan interest
+    // DS:0x15FC: subsidiaries sold recently; a sale is refused when economy index / 3 + 10 < this (city-and-market.md
+    // 3.5); -3 on day 1 of every month (min 0), 0 at a new game.
+    std::int16_t subsidiary_sales = 0;
+    // The Filialen window's choices, kept and saved like the original (DS:0x15F4..0x15FA, ui.md 13): category 0..20,
+    // chosen list row 0..6, list 0 owned / 1 market, site view 0 LAGE / 1 PUNKT / 2 ZU STANDORT. UI only.
+    std::uint16_t subsidiary_category = 0;
+    std::uint16_t subsidiary_row = 0;
+    std::uint16_t subsidiary_list = 0;
+    std::uint16_t subsidiary_view = 0;
 
     // --- balance sheet columns by fiscal month (col 11 = April ... 0 = March) ---
     std::array<std::int32_t, 12> aktiva{};        // 0x1148

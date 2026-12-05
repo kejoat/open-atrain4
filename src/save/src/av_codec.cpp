@@ -131,6 +131,11 @@ void visit(Fields& f, sim::GameState& s) {
     // Land valuation.
     f.w(0x0174, s.land_valuation_active);
     f.l(0x0176, s.land_sum);
+    f.w(0x017C, s.subsidiary_category);
+    f.w(0x017E, s.subsidiary_row);
+    f.w(0x0180, s.subsidiary_list);
+    f.w(0x0182, s.subsidiary_view);
+    f.w(av::counter_15fc, s.subsidiary_sales);
 
     // Stock market: records of 26 bytes, price at +0 and second price at +2; shares held per company.
     for (std::size_t i = 0; i < sim::kCompanyCount; ++i) {
