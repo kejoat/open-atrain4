@@ -65,15 +65,22 @@ std::vector<formats::FmtRecord> list_window_records() {
     return r;
 }
 
+// Window 84 (bank, 2 terms and the digit / OK buttons of A4.FMT): the boxes decide the hit ids 1000...
+std::vector<formats::FmtRecord> bank_window_records() {
+    return {rec('C', {85, 33, 60, 20}, "1"),  rec('C', {145, 33, 60, 20}, "2"),      rec('C', {205, 33, 60, 20}, "3"),
+            rec('C', {216, 100, 19, 17}, ""), rec('C', {236, 100, 19, 17}, ""),      rec('C', {227, 79, 17, 20}, ""),
+            rec('C', {227, 118, 17, 20}, ""), rec('C', {161, 149, 105, 20}, " <OK>")};
+}
+
 struct Fixture {
     Fixture()
         : l16(make_font(16, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")),
           s16(make_font(16, "")),
           f8(make_font(8, "")),
-          fmt(make_fmt(
-              100, {win(0, 272, 230, list_window_records()), win(1, 272, 230, list_window_records()),
-                    win(24, 368, 112, {rec('D', {8, 9, 256, 13}, "")}), win(73, 280, 200, {}), win(74, 280, 232, {}),
-                    win(75, 280, 140, {}), win(76, 280, 100, {}), win(77, 280, 192, {})})),
+          fmt(make_fmt(100, {win(0, 272, 230, list_window_records()), win(1, 272, 230, list_window_records()),
+                             win(24, 368, 112, {rec('D', {8, 9, 256, 13}, "")}), win(73, 280, 200, {}),
+                             win(74, 280, 232, {}), win(75, 280, 140, {}), win(76, 280, 100, {}), win(77, 280, 192, {}),
+                             win(83, 288, 176, {}), win(84, 272, 176, bank_window_records())})),
           dial(82, std::vector<formats::MessageRecord>(120, {0, 0, "TEXT"})),
           pname(36, std::vector<formats::MessageRecord>(40, {2, 1, "SPRECHER:"})),
           root(temp_dir("flow")) {
@@ -458,21 +465,20 @@ TEST_CASE("bank window: digits, term and a loan during office hours", "[app][ban
     sim::GameState& st = a.session()->state();
     st.aktiva.fill(10'000'000);  // limit = 7 million units
     alt_key(a, '9');
-    REQUIRE(a.window_name() == "bank");
-    const render::Point o{(640 - 432) / 2, (480 - 300) / 2 + 0};
-    // Cursor starts on the last digit; "<" twice, "+" once: 100 units; term 2 years; OK.
+    REQUIRE(a.modal_open());  // windows 83 / 84 (package G9, tests/app/windows/bank_test.cpp has the pixels)
+    // Cursor starts on the last digit; "<" twice, "+" once: 100 units; term 2 years; OK. Window 84 is at (320, 272).
     const std::int32_t cash = st.cash;
-    click(a, {o.x + 335, o.y + 80});
-    click(a, {o.x + 335, o.y + 80});
-    click(a, {o.x + 383, o.y + 80});
-    click(a, {o.x + 240, o.y + 104});
-    click(a, {o.x + 150, o.y + 276});
+    click(a, {320 + 225, 272 + 108});
+    click(a, {320 + 225, 272 + 108});
+    click(a, {320 + 235, 272 + 89});
+    click(a, {320 + 175, 272 + 43});
+    click(a, {320 + 211, 272 + 159});
     CHECK(st.loan_slots[0].amount == 100);
     CHECK(st.loans == 100);
     CHECK(st.cash > cash);
     CHECK((st.loan_slots[0].due >> 16U) == 3);  // year 1 + 2
-    click(a, {o.x + 270, o.y + 276});           // ENDE
-    CHECK_FALSE(a.window_open());
+    click(a, {300, 100}, ui::Button::right);    // Esc
+    CHECK_FALSE(a.modal_open());
 }
 
 TEST_CASE("market events become broker message boxes; unknown text ids log and show nothing", "[app][messages]") {
