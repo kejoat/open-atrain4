@@ -80,6 +80,7 @@ constexpr std::array kLabels{
     Label{"tweak.higher_loan_limit", "Höherer Kreditrahmen", "Higher loan limit"},
     Label{"tweak.higher_loan_limit.percent", "Prozent der Aktiva", "Percent of assets"},
     Label{"tweak.real_time_rng", "Echtzeit-Zufall", "Real-time random"},
+    Label{"tweak.unlimited_catalogue", "Unbegrenzter Katalog", "Unlimited catalogue"},
 };
 
 // One entry per option: the quirk of the original and what the option changes (ORIGINAL / FIX or TWEAK paragraphs).
@@ -376,6 +377,15 @@ constexpr std::array kDetails{
            "ÄNDERUNG: Zufallszahlen nutzen zusätzlich die echte Uhr des Rechners. Spiele sind nicht reproduzierbar.",
            "ORIGINAL: Random numbers follow the game clock, so equal input gives the same run.\n"
            "TWEAK: Random numbers use the real-time clock term (BIOS clock). Runs are not reproducible."},
+    Detail{"tweak.unlimited_catalogue",
+           "ORIGINAL: Eine Karte kennt höchstens 511 verschiedene Zellstapel. Ist der Katalog fast voll, lehnt das "
+           "Spiel weitere Bauten ab.\n"
+           "ÄNDERUNG: Der Katalog wächst nach Bedarf. Karten und Spielstände mit mehr als 511 Stapeln sind nur für "
+           "das Remake: das Original zeigt den Platz als leer.",
+           "ORIGINAL: A map holds at most 511 different cell stacks. When the catalogue is nearly full, the game "
+           "refuses further building.\n"
+           "TWEAK: The catalogue grows as needed. Maps and saves with more than 511 stacks are remake-only: the "
+           "original shows the slot as empty."},
 };
 
 bool ends_with(std::string_view s, std::string_view suffix) noexcept {

@@ -16,7 +16,10 @@ namespace oa4::sim::transport {
 
 inline constexpr int kMapSize = 128;
 inline constexpr std::size_t kMapCells = 128U * 128U;
-inline constexpr std::size_t kCellTypes = 512;
+inline constexpr std::size_t kCellTypes = 512;  // DB.DAT rows (the original's catalogue)
+// Unlimited catalogue (tweak.unlimited_catalogue, M9.16): DB rows incl. row 0 at most. A map has 16,384 cells, so it
+// can never need more than 16,385 rows; the cap only bounds the high type byte (mx < 64).
+inline constexpr std::size_t kMaxCellTypes = 32768;
 inline constexpr std::size_t kTrackEntries = 1024;
 inline constexpr int kDbLevels = 16;
 inline constexpr int kDrLevels = 12;
@@ -31,14 +34,42 @@ struct MapLayers {
     std::vector<std::uint8_t> dr = std::vector<std::uint8_t>(kTrackEntries * kDrLevels, kNoSprite);
     std::vector<std::uint16_t> dc = std::vector<std::uint16_t>(kCellTypes + kTrackEntries, 0);
 
+    // Remake-only unlimited catalogue (M9.16, docs/spec/formats/saves.md 13). Off (vanilla): DB has exactly 512 rows,
+    // mx is all 0 and dcx is empty, so nothing below changes the original's behaviour. On: the cell-type setter appends
+    // DB rows when no row below the end is free; a cell's type is MB + MR bit 12 (bits 0..8) + mx << 9 (MR bit 13 stays
+    // clear) and the usage counts of rows >= 512 live in dcx. The 2142:135e "catalogue nearly full" tests are off.
+    bool unlimited_catalogue = false;
+    std::vector<std::uint8_t> mx = std::vector<std::uint8_t>(kMapCells, 0);  // cell type >> 9, y*128+x
+    std::vector<std::uint16_t> dcx;                                          // DC of DB rows 512..
+
     // Fills the layers from the raw file bytes (sizes as saves.md 1; MR and DC little-endian). Returns false and
     // logs which file is wrong if a size does not match.
     bool load_raw(std::span<const std::uint8_t> mb_file, std::span<const std::uint8_t> mr_file,
                   std::span<const std::uint8_t> mh_file, std::span<const std::uint8_t> ma_file,
                   std::span<const std::uint8_t> db_file, std::span<const std::uint8_t> dr_file,
                   std::span<const std::uint8_t> dc_file);
-    // Recomputes DC from MB/MR (every cell counted once per cell type and once per track entry).
+    // Recomputes DC (and dcx) from MB/MR/mx (every cell counted once per cell type and once per track entry).
     void recount();
+
+    // --- the catalogue beyond the original's 512 rows (all of these are trivial in vanilla) ---
+    [[nodiscard]] std::size_t cell_types() const noexcept { return db.size() / kDbLevels; }  // DB rows incl. row 0
+    [[nodiscard]] std::uint16_t type_count(std::size_t type) const;                          // DC of a DB row
+    // True when the map needs the remake-only extension: more DB rows than DB.DAT holds (rows >= 512).
+    [[nodiscard]] bool extended() const noexcept { return cell_types() > kCellTypes || !dcx.empty(); }
+    // Points the cell at DB row `type` (MB, MR bits 12-13, mx); counts are the caller's.
+    void store_cell_type(int x, int y, std::size_t type);
+    // Moves the used rows >= 512 into free rows below 512 (lowest first) and drops the rows >= 512 that are then free.
+    // Returns true when the catalogue fits DB.DAT afterwards (extended() is false). Cells keep their stacks.
+    bool compact_catalogue();
+    // Back to the original's 512 rows: mx = 0, dcx empty, DB cut to 512 rows (load_raw does this).
+    void reset_extension();
+    // The extension as bytes (the editor's undo image): empty when !extended(), else "OA4X", u32 rows, mx[16384],
+    // DB rows 512.. (16 bytes each) and dcx (u16 LE each). load_extension() reads it back (false + log on a bad blob;
+    // an empty blob resets the extension).
+    [[nodiscard]] std::vector<std::uint8_t> extension_bytes() const;
+    bool load_extension(std::span<const std::uint8_t> blob);
+    // Drops free rows >= 512 at the end of DB (the setters keep the last row in use).
+    void trim_rows();
 
     [[nodiscard]] static bool inside(int x, int y) noexcept { return x >= 0 && x < kMapSize && y >= 0 && y < kMapSize; }
     [[nodiscard]] static std::size_t index(int x, int y) noexcept {
@@ -69,8 +100,10 @@ struct MapLayers {
     // up among entry 0 and the used entries (also when the sprite is unchanged), else the first free entry >= 1 is
     // taken; the old type is released (below 1: its first 12 sprites become 0xFF) before the new one is counted.
     bool set_cell_sprite(int x, int y, int level, std::uint8_t sprite);
-    // Number of used cell types 1..511 (DC count != 0), the input of the catalogue test 2142:135e (3.8.4).
+    // Number of used cell types >= 1 (DC count != 0), the input of the catalogue test 2142:135e (3.8.4).
     [[nodiscard]] unsigned used_cell_types() const;
+    // 2142:135e (w x h cells about to change): used cell types + w x h > 511. Never true with the unlimited catalogue.
+    [[nodiscard]] bool catalogue_nearly_full(int w, int h) const;
 };
 
 // City-block inputs of passenger demand: 6a1a:4818 (c1 << 4 | c0), 6a1a:4A18 (c3 << 4 | c2), 6a1a:4918 (c5 << 4 |

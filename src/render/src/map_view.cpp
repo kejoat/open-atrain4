@@ -33,7 +33,6 @@ constexpr int kGroundLevel = 3;      // levels 0..2 lie below the normal ground
 constexpr int kGroundQuarters = 12;  // level 3 in quarter levels
 constexpr int kAboveGround = 15;     // D in the normal view
 constexpr std::uint16_t kNone = 0xFF;
-constexpr int kCellTypes = 512;
 
 // Sprite ids with a rule of their own.
 constexpr std::uint16_t kWater = 0x34;
@@ -345,7 +344,8 @@ private:
     }
     [[nodiscard]] int type_at(int x, int y) const noexcept {
         const std::size_t i = phys(x, y);
-        return static_cast<int>(files_.mb[i] + (((mr_at(i) >> 12U) & 3U) << 8U));
+        const int ext = files_.mx.empty() ? 0 : files_.mx[i] << 9;  // unlimited catalogue (saves.md 13)
+        return static_cast<int>(files_.mb[i] + (((mr_at(i) >> 12U) & 3U) << 8U)) + ext;
     }
     // Height accessor `1f6e:1c2e`: rotated, bits 0-5 come from the next linear cell after the mirrored one (its
     // right neighbour; the byte after the layer reads as 0 here), bits 6-7 from the mirrored cell.
@@ -887,9 +887,9 @@ private:
         x_ = x;
         y_ = y;
         type_ = type_at(x, y);
-        if (type_ >= kCellTypes) {
+        if (const int rows = static_cast<int>(files_.db.size() / world::kDbLevels); type_ >= rows) {
             OA4_LOG_WARN("render", "cell ({}, {}) has cell type {}, DB.DAT holds only {}; cell skipped", x, y, type_,
-                         kCellTypes);
+                         rows);
             return;
         }
         entry_ = static_cast<std::uint16_t>(mr_at(phys(x, y)) & 0x3FFU);

@@ -85,6 +85,9 @@ struct TweakOptions {
     bool higher_loan_limit = false;               // loan limit = AKTIVA x loan_limit_percent / 100 - loans (9.2)
     std::int32_t loan_limit_percent = 100;        // vanilla: 70
     bool real_time_rng = false;  // the original's real-time random term instead of the game clock (ADR 0014)
+    // More than 511 cell stacks (M9.16, saves.md 13): DB grows, its counts are derived; maps and saves that use more
+    // are written in the remake-only extension (the original lists them as empty slots).
+    bool unlimited_catalogue = false;
 
     bool operator==(const TweakOptions&) const = default;
 };

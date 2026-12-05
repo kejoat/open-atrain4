@@ -612,9 +612,9 @@ std::int32_t price_word(const City& city, int index) {
                 : i16(city.tables, kDsBuildingPrices + 2 * static_cast<std::uint32_t>(index));
 }
 
-// 2142:135e: used cell types + w x h > 511.
+// 2142:135e: used cell types + w x h > 511 (never with the unlimited catalogue).
 bool catalogue_nearly_full(const City& city, int w, int h) {
-    return static_cast<int>(city.net->map.used_cell_types()) + w * h > static_cast<int>(transport::kCellTypes) - 1;
+    return city.net->map.catalogue_nearly_full(w, h);
 }
 
 bool in_variants(const City& city, int tool, int variant) {

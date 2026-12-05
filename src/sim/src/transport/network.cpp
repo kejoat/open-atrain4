@@ -168,7 +168,7 @@ std::uint8_t Network::far_byte(std::uint32_t off) const {
     if (in(kFarPb, pb.size())) {
         return pb[off - kFarPb];
     }
-    if (in(kFarDb, map.db.size())) {
+    if (in(kFarDb, kCellTypes * kDbLevels)) {  // DB.DAT's 512 rows (the unlimited catalogue's are not in the frame)
         return map.db[off - kFarDb];
     }
     if (in(kFarDc, 2 * map.dc.size())) {
