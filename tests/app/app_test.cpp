@@ -1334,7 +1334,9 @@ TEST_CASE("map wheel: zooms between full and half size, scroll mode and the Clas
           "[app][wheel][ui]") {
     {
         Fixture fx;
-        app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+        app::Settings no_magnify;  // the magnified levels have their own test
+        no_magnify.extras.max_magnify = 1;
+        app::GameApp a(fx.resources(), fx.config(), no_magnify);
         a.set_canvas({640, 480});
         REQUIRE(a.new_game(0));
         a.set_canvas({800, 600});
@@ -1380,4 +1382,135 @@ TEST_CASE("rule pages: the mouse wheel scrolls the list like the arrows", "[app]
     CHECK(a.rules_first_row() == 0);
     a.wheel(0, 1, false, {200, 200});  // already at the top
     CHECK(a.rules_first_row() == 0);
+}
+
+namespace {
+
+// Paints each map-view pixel with a value from its position in the view, so the canvas shows where it came from.
+class PositionPainter final : public app::MapPainter {
+public:
+    void draw(render::Framebuffer8& fb, const world::MapData& /*map*/, const render::MapViewport& view) override {
+        last = view;
+        ++calls;
+        for (std::int32_t y = view.redraw.y; y < view.redraw.y + view.redraw.h; ++y) {
+            for (std::int32_t x = view.redraw.x; x < view.redraw.x + view.redraw.w; ++x) {
+                fb.put({x, y}, value({x - view.origin.x, y - view.origin.y}));
+            }
+        }
+    }
+    static std::uint8_t value(render::Point p) { return static_cast<std::uint8_t>(1 + ((p.x + 7 * p.y) % 200)); }
+    render::MapViewport last{};
+    int calls = 0;
+};
+
+}  // namespace
+
+TEST_CASE("map wheel: beyond full size the view is magnified 2x and 3x around the mouse", "[app][wheel][magnify]") {
+    Fixture fx;
+    PositionPainter painter;
+    app::AppResources res = fx.resources();
+    res.painter = &painter;
+    app::GameApp a(std::move(res), fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    a.set_canvas({960, 540});
+    a.frame(0);
+    const render::Rect view = a.magnifier().view;
+    REQUIRE(view.w > 0);
+    const render::Point mouse{400, 250};
+    // Down to half size, then up through full, 2x and 3x; one more notch stays at 3x.
+    a.wheel(0, -1, false, mouse);
+    CHECK(a.map_zoom() == ui::kMapZoomHalf);
+    std::vector<std::int32_t> magnify;
+    for (int i = 0; i < 4; ++i) {
+        a.wheel(0, 1, false, mouse);
+        CHECK(a.map_zoom() == ui::kMapZoomFull);
+        magnify.push_back(a.map_magnify());
+    }
+    CHECK(magnify == std::vector<std::int32_t>{1, 2, 3, 3});
+    a.frame(0);
+    // The renderer drew the source picture (view / 3) at native size; the canvas shows it 3x with nearest neighbour.
+    const render::Magnifier m = a.magnifier();
+    CHECK(m.factor == 3);
+    CHECK(painter.last.redraw == m.source_rect());
+    CHECK(painter.last.zoom == 1);
+    CHECK(a.map_viewport().redraw == m.source_rect());
+    for (const render::Point p : {render::Point{view.x, view.y}, mouse, render::Point{view.x + 100, view.y + 47}}) {
+        CHECK(a.framebuffer().at(p) == PositionPainter::value(m.to_source(p)));
+    }
+    // Picking maps through the magnification: the canvas point and its source point agree.
+    CHECK(m.to_canvas(m.to_source(mouse)).x <= mouse.x);
+    // Zoom out again: back to full size, the plain view.
+    a.wheel(0, -2, false, mouse);
+    CHECK(a.map_magnify() == 1);
+    a.frame(0);
+    CHECK(painter.last.redraw == view);
+    CHECK(a.framebuffer().at(mouse) == PositionPainter::value({mouse.x - view.x, mouse.y - view.y}));
+}
+
+TEST_CASE("map wheel: magnification setting, Classic canvas and scroll mode", "[app][wheel][magnify]") {
+    const auto run = [](app::Settings settings, int notches) {
+        Fixture fx;
+        app::GameApp a(fx.resources(), fx.config(), settings);
+        a.set_canvas({640, 480});
+        REQUIRE(a.new_game(0));
+        a.set_canvas({960, 540});
+        a.frame(0);
+        a.wheel(0, static_cast<float>(notches), false, {400, 250});
+        return a.map_magnify();
+    };
+    CHECK(run(app::Settings{}, 5) == 3);
+    app::Settings two;
+    two.extras.max_magnify = 2;
+    CHECK(run(two, 5) == 2);
+    app::Settings none;
+    none.extras.max_magnify = 1;
+    CHECK(run(none, 5) == 1);
+    app::Settings classic;
+    classic.extras.classic_canvas = true;
+    CHECK(run(classic, 5) == 1);
+    app::Settings scroll;
+    scroll.extras.wheel = app::WheelMode::scroll;
+    CHECK(run(scroll, 5) == 1);
+
+    // Stored in openA4.json ("extras": {"magnify": n}), clamped to 1..3; default 3. Never in a save.
+    const fs::path dir = temp_dir("magnify_settings");
+    bool found = false;
+    REQUIRE(app::save_settings(dir / "openA4.json", two, nullptr));
+    CHECK(app::load_settings(dir / "openA4.json", found).extras.max_magnify == 2);
+    {
+        std::ofstream out(dir / "old.json");
+        out << R"({"extras":{"magnify":9}})";
+    }
+    CHECK(app::load_settings(dir / "old.json", found).extras.max_magnify == 3);
+    {
+        std::ofstream out(dir / "old.json");
+        out << R"({"extras":{}})";
+    }
+    CHECK(app::load_settings(dir / "old.json", found).extras.max_magnify == 3);
+}
+
+TEST_CASE("report: the Bericht windows move with the centred bottom bar in widescreen", "[app][windows][layout]") {
+    for (const bool wide : {false, true}) {
+        INFO("wide " << wide);
+        Fixture fx;
+        app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+        a.set_canvas({640, 480});
+        REQUIRE(a.new_game(0));
+        if (wide) {
+            a.set_canvas({960, 540});
+        }
+        a.frame(0);
+        const std::uint8_t before = a.framebuffer().at({32 + 1, 16 + 1});
+        a.press(app::code::report);
+        a.frame(0);
+        REQUIRE(a.window_name() == "report");
+        // Window 73's frame at (32, 16) of the original screen, moved by (bar x, bar y - 448) = (160, 60).
+        const render::Point o = wide ? render::Point{160, 60} : render::Point{0, 0};
+        CHECK(a.framebuffer().at({o.x + 32, o.y + 16}) == ui::colour::black);
+        CHECK(a.framebuffer().at({o.x + 312 + 279, o.y + 256 + 191}) == ui::colour::black);
+        if (wide) {
+            CHECK(a.framebuffer().at({32 + 1, 16 + 1}) == before);
+        }
+    }
 }

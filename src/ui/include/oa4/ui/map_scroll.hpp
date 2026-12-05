@@ -10,6 +10,7 @@
 
 #include "oa4/render/camera.hpp"
 #include "oa4/render/geometry.hpp"
+#include "oa4/render/magnify.hpp"
 
 namespace oa4::ui {
 
@@ -38,6 +39,9 @@ public:
     explicit MapScroller(ScrollOptions options = ScrollOptions::classic()) : options_(options) {}
 
     [[nodiscard]] const ScrollOptions& options() const noexcept { return options_; }
+    // Magnification of the map view (1..3): smooth scrolling and dragging move by canvas pixels, so their distances in
+    // map pixels shrink by this factor (the picture keeps its speed on the screen).
+    void set_magnify(std::int32_t factor) noexcept;
     // Switching smooth off snaps the camera back to whole cells on the next update().
     void set_options(const ScrollOptions& options) noexcept;
 
@@ -86,7 +90,9 @@ private:
     float wheel_y_ = 0;
     bool dragging_ = false;
     render::Point drag_last_{};
-    render::Point drag_rest_{};        // step mode: pixels not yet turned into steps
+    render::Point drag_rest_{};  // step mode: pixels not yet turned into steps
+    render::Point drag_fine_{};  // magnified: canvas pixels not yet turned into map pixels
+    std::int32_t magnify_ = 1;
     std::int64_t edge_timer_ms_ = -1;  // step mode: time until the next edge step; -1 = not at the edge
     bool snap_ = false;
 };
@@ -96,20 +102,30 @@ private:
 namespace oa4::ui {
 
 // Map zoom by the mouse wheel (remake extra). The levels are the renderer's own: full size (1) and the original's half
-// size (2); magnified levels would need a scaling renderer and are not offered.
+// size (2); beyond full size the view is magnified by a whole factor (2x, 3x).
 inline constexpr std::int32_t kMapZoomFull = 1;
 inline constexpr std::int32_t kMapZoomHalf = 2;
 
-// Zoom after `notches` wheel notches (> 0 = zoom in = towards full size, < 0 = zoom out), clamped to the levels. An
-// unknown `zoom` counts as full size.
-[[nodiscard]] std::int32_t step_map_zoom(std::int32_t zoom, std::int32_t notches) noexcept;
+// One level of the zoom: half size, full size, 2x, 3x. Magnified levels use the renderer at full size and scale its
+// picture up by a whole factor (render/magnify.hpp).
+struct MapZoom {
+    std::int32_t zoom = kMapZoomFull;  // renderer zoom: 1 full size, 2 half size
+    std::int32_t magnify = 1;          // 1..render::kMaxMagnify, only at full size
+    friend bool operator==(const MapZoom&, const MapZoom&) = default;
+};
+
+// Level after `notches` wheel notches (> 0 = zoom in: half -> full -> 2x -> 3x, < 0 = zoom out), clamped to half size
+// and `max_magnify` (1 = no magnified levels; clamped to 1..render::kMaxMagnify). An unknown zoom counts as full size,
+// a magnification above `max_magnify` as `max_magnify`.
+[[nodiscard]] MapZoom step_map_zoom(MapZoom level, std::int32_t notches, std::int32_t max_magnify = 1) noexcept;
 
 // Adds `dy` to `rest` (touchpads send fractions) and returns the whole notches reached, keeping the fraction in `rest`.
 [[nodiscard]] std::int32_t take_wheel_notches(float& rest, float dy) noexcept;
 
 // The camera for a zoom change that keeps the map point under `anchor` (canvas pixel relative to the view's top-left)
-// fixed: a screen pixel covers `zoom` map pixels. Whole cells unless `smooth`; clamped with `bounds` (of the new zoom).
-[[nodiscard]] render::Camera zoom_camera(const render::Camera& camera, render::Point anchor, std::int32_t old_zoom,
-                                         std::int32_t new_zoom, const render::CameraBounds& bounds, bool smooth);
+// fixed: a canvas pixel covers zoom / magnify map pixels. Whole cells unless `smooth`; clamped with `bounds` (of the
+// new level).
+[[nodiscard]] render::Camera zoom_camera(const render::Camera& camera, render::Point anchor, MapZoom old_level,
+                                         MapZoom new_level, const render::CameraBounds& bounds, bool smooth);
 
 }  // namespace oa4::ui

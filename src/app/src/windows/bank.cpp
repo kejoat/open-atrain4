@@ -18,8 +18,8 @@
 namespace oa4::app::factory {
 namespace {
 
-constexpr render::Point kWindow83{32, 272};
-constexpr render::Point kWindow84{320, 272};
+constexpr render::Point kClassic83{32, 272};  // 640x480; moved with the bottom bar
+constexpr render::Point kClassic84{320, 272};
 constexpr render::Point kHitOrigin{32, 192};  // ui.md 15.2: the event call's offset
 
 // Hit ids of window 84's boxes (economy.md 9.2): terms, digit cursor, digit up / down, OK.
@@ -96,7 +96,10 @@ public:
         OA4_LOG_INFO("app", "bank open: rate {} %, limit {} units, loans {} units", opening.code,
                      sim::bank::loan_limit(session->state(), session->rules()), session->state().loans);
         ctx.play_sound("ENTRBANK.VOC");  // 58ff:0060; the sound board is package G12
-        set_hit_offset(kHitOrigin);
+        const render::Point o = ctx.bottom_bar_origin();
+        at83_ = {kClassic83.x + o.x, kClassic83.y + o.y};
+        at84_ = {kClassic84.x + o.x, kClassic84.y + o.y};
+        set_hit_offset({kHitOrigin.x + o.x, kHitOrigin.y + o.y});
         draw(ctx);
         return Step::keep;
     }
@@ -142,8 +145,8 @@ public:
 
 private:
     void draw(WindowContext& ctx) {
-        draw_fmt(ctx, 83, kWindow83);
-        draw_fmt(ctx, 84, kWindow84);
+        draw_fmt(ctx, 83, at83_);
+        draw_fmt(ctx, 84, at84_);
         draw_list(ctx);
         draw_loan(ctx);
     }
@@ -186,8 +189,8 @@ private:
         ui::Canvas& canvas = ctx.desktop().canvas();
         const ui::FmtFonts& fonts = ctx.desktop().resources().fonts;
         const formats::BitmapFont& font = *fonts.asc16l;
-        const std::int32_t x = kWindow83.x;
-        const std::int32_t y = kWindow83.y;
+        const std::int32_t x = at83_.x;
+        const std::int32_t y = at83_.y;
         number(canvas, font, s.cash, x + 264, y + 12, ui::number_format::grey);  // capture: the title bar's number
         std::int32_t row = 0;
         for (const sim::Loan& loan : s.loan_slots) {
@@ -214,8 +217,8 @@ private:
         ui::Canvas& canvas = ctx.desktop().canvas();
         const ui::FmtFonts& fonts = ctx.desktop().resources().fonts;
         const formats::BitmapFont& font = *fonts.asc16l;
-        const std::int32_t x = kWindow84.x;
-        const std::int32_t y = kWindow84.y;
+        const std::int32_t x = at84_.x;
+        const std::int32_t y = at84_.y;
 
         draw_rate(canvas, fonts, s.bank_rate, x + 240, y + 13);
 
@@ -311,6 +314,8 @@ private:
         }
     }
 
+    render::Point at83_ = kClassic83;  // windows 83 and 84 on the canvas
+    render::Point at84_ = kClassic84;
     int cursor_ = kDigits - 1;
     unsigned term_ = 1;
     std::int32_t amount_ = 0;

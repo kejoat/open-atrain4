@@ -4,6 +4,7 @@ openA4_add_module(render
     SOURCES
         src/camera.cpp
         src/framebuffer.cpp
+        src/magnify.cpp
         src/map_palette.cpp
         src/map_view.cpp
         src/picking.cpp

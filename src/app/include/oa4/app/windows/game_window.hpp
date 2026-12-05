@@ -69,6 +69,10 @@ public:
     // Null on the title screen.
     [[nodiscard]] virtual GameSession* session() = 0;
     [[nodiscard]] virtual Language language() const = 0;
+    // Where the original's 640x480 screen lies for the windows that sit on the bottom bar (Bericht, Wachstum, Bank):
+    // (bottom bar x, bottom bar y - 448), so they keep the original's place relative to the centred bottom bar and
+    // are centred horizontally in widescreen. (0, 0) in the Classic 640x480 canvas and in test fakes.
+    [[nodiscard]] virtual render::Point bottom_bar_origin() const { return {}; }
     // Satellite stage 1..3 of the map screen (corner pixels, right panel).
     [[nodiscard]] virtual int satellite_stage() const = 0;
     // Runs a player command at once (the simulation stands still while a modal window is open), journaled for

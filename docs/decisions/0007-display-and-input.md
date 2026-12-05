@@ -25,6 +25,16 @@
   around the pointer; Optionen: wheel = zoom or scroll); the Classic canvas keeps the original's view. In windows
   the wheel scrolls lists like their arrows. The OS cursor is hidden over the canvas only (the game draws its own),
   shown outside it, without focus and over ImGui overlays (`app/cursor_policy.hpp`).
+- Owner request 2026-12-05: beyond full size the wheel continues to **2× and 3× magnification** of the map view
+  (half → 1 → 2× → 3×). The map is drawn at native size into a source picture of view / factor and scaled up with
+  nearest neighbour into the map view (`render/magnify.hpp`); frame, panels, bars and windows keep their size.
+  Whole factors only (1.5× would give uneven pixels; not offered). Camera limits follow the smaller source, smooth
+  scrolling and dragging keep their speed on the screen, picking and tool cursors convert through
+  `GameApp::magnifier()` / `map_viewport()`. Off in the Classic canvas and in scroll mode, never saved; the highest
+  level is `openA4.json` `extras.magnify` (1..3, default 3).
+- The windows that sit on the bottom bar (Bericht 73–77, Wachstum 80, Bank 83/84) keep the original's place relative
+  to the centred bottom bar (`ui::bottom_bar_origin`), so in widescreen they are centred horizontally; at 640×480
+  they are exactly where the original draws them.
 
 ## Owner decision 2026-12-05: first-start default
 

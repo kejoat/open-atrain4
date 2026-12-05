@@ -2,6 +2,7 @@
 #include "oa4/ui/map_scroll.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <vector>
 
 #include "oa4/ui/input.hpp"
 
@@ -194,13 +195,32 @@ TEST_CASE("map scroll: middle-button drag", "[ui][scroll]") {
     }
 }
 
-TEST_CASE("map zoom: wheel steps between half and full size", "[ui][zoom]") {
-    CHECK(ui::step_map_zoom(ui::kMapZoomHalf, 1) == ui::kMapZoomFull);  // up = zoom in
-    CHECK(ui::step_map_zoom(ui::kMapZoomFull, -1) == ui::kMapZoomHalf);
-    CHECK(ui::step_map_zoom(ui::kMapZoomFull, 1) == ui::kMapZoomFull);  // clamped at both ends
-    CHECK(ui::step_map_zoom(ui::kMapZoomHalf, -4) == ui::kMapZoomHalf);
-    CHECK(ui::step_map_zoom(ui::kMapZoomHalf, 0) == ui::kMapZoomHalf);
-    CHECK(ui::step_map_zoom(7, 0) == ui::kMapZoomFull);  // unknown = full size
+TEST_CASE("map zoom: wheel steps half -> full -> 2x -> 3x and back", "[ui][zoom]") {
+    const ui::MapZoom half{.zoom = ui::kMapZoomHalf};
+    const ui::MapZoom full{};
+    const ui::MapZoom two{.magnify = 2};
+    const ui::MapZoom three{.magnify = 3};
+    // Without magnified levels (max 1): only half and full size.
+    CHECK(ui::step_map_zoom(half, 1) == full);  // up = zoom in
+    CHECK(ui::step_map_zoom(full, -1) == half);
+    CHECK(ui::step_map_zoom(full, 1) == full);  // clamped at both ends
+    CHECK(ui::step_map_zoom(half, -4) == half);
+    CHECK(ui::step_map_zoom(half, 0) == half);
+    CHECK(ui::step_map_zoom({.zoom = 7}, 0) == full);  // unknown = full size
+    // With magnification up to 3x: one notch per level, clamped.
+    ui::MapZoom z = half;
+    std::vector<ui::MapZoom> seen;
+    for (int i = 0; i < 4; ++i) {
+        z = ui::step_map_zoom(z, 1, 3);
+        seen.push_back(z);
+    }
+    CHECK(seen == std::vector<ui::MapZoom>{full, two, three, three});
+    CHECK(ui::step_map_zoom(three, -1, 3) == two);
+    CHECK(ui::step_map_zoom(three, -3, 3) == half);
+    CHECK(ui::step_map_zoom(half, 9, 3) == three);
+    CHECK(ui::step_map_zoom(full, 1, 2) == two);
+    CHECK(ui::step_map_zoom(three, 0, 2) == two);    // the setting went down: its highest level
+    CHECK(ui::step_map_zoom(full, 5, 99) == three);  // never above render::kMaxMagnify
 
     float rest = 0;  // touchpad fractions add up to a notch
     CHECK(ui::take_wheel_notches(rest, 0.4F) == 0);
@@ -211,24 +231,76 @@ TEST_CASE("map zoom: wheel steps between half and full size", "[ui][zoom]") {
 }
 
 TEST_CASE("map zoom: the point under the mouse stays put", "[ui][zoom]") {
+    constexpr ui::MapZoom kFull{};
+    constexpr ui::MapZoom kHalf{.zoom = ui::kMapZoomHalf};
     const render::CameraBounds half = render::camera_bounds({448, 432}, ui::kMapZoomHalf);
     const render::CameraBounds full = render::camera_bounds({448, 432}, ui::kMapZoomFull);
     const Camera at_full{.cell_x = 40, .cell_y = 20};
     const Point anchor{224, 216};  // middle of the Classic view
     // Zoom out: the view covers twice as much; horizontally the anchor's map point is unchanged. Vertically the half
     // size view (108 rows) almost shows the whole map, so the limits (rows 0..7) win.
-    const Camera out = ui::zoom_camera(at_full, anchor, ui::kMapZoomFull, ui::kMapZoomHalf, half, true);
+    const Camera out = ui::zoom_camera(at_full, anchor, kFull, kHalf, half, true);
     CHECK(out.pixel().x == 40 * 32 + 224 - 448);
     CHECK(out.pixel().y >= 0);
     CHECK(out.pixel().y <= 7 * 8);
-    const Camera back = ui::zoom_camera(out, anchor, ui::kMapZoomHalf, ui::kMapZoomFull, full, true);
+    const Camera back = ui::zoom_camera(out, anchor, kHalf, kFull, full, true);
     CHECK(back.pixel().x == at_full.pixel().x);
     // Without smooth scrolling the result is on whole cells with an even top row.
-    const Camera cells = ui::zoom_camera(at_full, {100, 77}, ui::kMapZoomFull, ui::kMapZoomHalf, half, false);
+    const Camera cells = ui::zoom_camera(at_full, {100, 77}, kFull, kHalf, half, false);
     CHECK(cells.offset == Point{});
     CHECK(cells.cell_y % 2 == 0);
     // Clamped to the new limits.
-    const Camera edge =
-        ui::zoom_camera({.cell_x = 1, .cell_y = 0}, {0, 0}, ui::kMapZoomHalf, ui::kMapZoomFull, full, true);
+    const Camera edge = ui::zoom_camera({.cell_x = 1, .cell_y = 0}, {0, 0}, kHalf, kFull, full, true);
     CHECK(edge == Camera{.cell_x = 1, .cell_y = 0});
+}
+
+TEST_CASE("map zoom: magnified levels keep the point under the mouse, limits follow the smaller source",
+          "[ui][zoom][magnify]") {
+    constexpr render::Rect kView{32, 16, 896, 524};
+    const ui::MapZoom full{};
+    const ui::MapZoom two{.magnify = 2};
+    const ui::MapZoom three{.magnify = 3};
+    const render::CameraBounds b1 = render::camera_bounds({kView.w, kView.h});
+    const render::CameraBounds b2 = render::camera_bounds(render::Magnifier{kView, 2}.source_size());
+    const render::CameraBounds b3 = render::camera_bounds(render::Magnifier{kView, 3}.source_size());
+    // A smaller source shows less of the map: the camera may go further right and down.
+    CHECK(b2.max.x > b1.max.x);
+    CHECK(b3.max.x > b2.max.x);
+    CHECK(b3.max.y > b2.max.y);
+    const Camera start{.cell_x = 40, .cell_y = 30};
+    const Point anchor{300, 210};  // canvas pixel relative to the view
+    const Camera in2 = ui::zoom_camera(start, anchor, full, two, b2, true);
+    // The map point under the anchor: camera + anchor * zoom / magnify, the same before and after.
+    CHECK(in2.pixel().x + anchor.x / 2 == start.pixel().x + anchor.x);
+    CHECK(in2.pixel().y + anchor.y / 2 == start.pixel().y + anchor.y);
+    const Camera in3 = ui::zoom_camera(in2, anchor, two, three, b3, true);
+    CHECK(in3.pixel().x + anchor.x / 3 == start.pixel().x + anchor.x);
+    CHECK(in3.pixel().y + anchor.y / 3 == start.pixel().y + anchor.y);
+    const Camera back = ui::zoom_camera(in3, anchor, three, full, b1, true);
+    CHECK(back == start);
+}
+
+TEST_CASE("map scroll: magnified, dragging and smooth scrolling move by canvas pixels", "[ui][scroll][magnify]") {
+    ui::ScrollOptions o = ui::ScrollOptions::extras();
+    o.edge = false;
+    ui::MapScroller s(o);
+    s.set_magnify(2);
+    Camera c{.cell_x = 20, .cell_y = 20};
+    const Point start = c.pixel();
+    s.drag_begin({100, 100});
+    CHECK(s.drag_move(c, {90, 96}, kBounds));  // 10 x 4 canvas pixels = 5 x 2 map pixels
+    CHECK(c.pixel() == Point{start.x + 5, start.y + 2});
+    CHECK_FALSE(s.drag_move(c, {89, 96}, kBounds));  // half a map pixel: kept for the next move
+    CHECK(s.drag_move(c, {88, 96}, kBounds));
+    CHECK(c.pixel() == Point{start.x + 6, start.y + 2});
+    s.drag_end();
+    // Smooth keys: half the map pixels per second at 2x (480 px/s -> 240; 200 ms -> 48 instead of 96).
+    Camera k{.cell_x = 20, .cell_y = 20};
+    s.set_key_held(render::ScrollDir::right, true);
+    CHECK(s.update(k, 200, {300, 300}, true, {640, 480}, kBounds));
+    CHECK(k.pixel().x == 20 * 32 + 48);
+    s.set_magnify(1);
+    Camera f{.cell_x = 20, .cell_y = 20};
+    CHECK(s.update(f, 200, {300, 300}, true, {640, 480}, kBounds));
+    CHECK(f.pixel().x == 20 * 32 + 96);
 }

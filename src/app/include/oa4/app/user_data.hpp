@@ -52,6 +52,9 @@ struct Extras {
     bool smooth_scrolling = false;
     bool edge_scrolling = false;
     WheelMode wheel = WheelMode::zoom;
+    // Highest magnification the wheel zooms to beyond full size (1 = none, 2 or 3 = 2x / 3x; render/magnify.hpp).
+    // Not in the Optionen window yet: openA4.json "extras": {"magnify": n}.
+    int max_magnify = 3;
     bool drag_scrolling = false;
     friend bool operator==(const Extras&, const Extras&) = default;
 };

@@ -74,6 +74,13 @@ struct MapScreenLayout {
 // `satellite_stage` 1..3 (clamped).
 [[nodiscard]] MapScreenLayout compute_map_screen_layout(render::Size canvas, int satellite_stage) noexcept;
 
+// Offset of the original's 640x480 screen for the windows that sit right above the bottom bar (Bericht 73-77,
+// Wachstum 80, Bank 83/84): (bar x, bar y - 448). They keep the original's place relative to the centred bottom bar,
+// so they are centred horizontally like the bar; (0, 0) at 640x480.
+[[nodiscard]] constexpr render::Point bottom_bar_origin(const MapScreenLayout& layout) noexcept {
+    return {layout.bottom_bar.at.x, layout.bottom_bar.at.y - (kClassicScreen.h - kBottomBarHeight)};
+}
+
 // Picture column (or row) shown at destination offset `d` (0-based from Extension::at) for a picture of `length`
 // pixels lengthened by `extra` at `split`, filled from `source`; -1 when `d` lies outside the lengthened picture.
 [[nodiscard]] std::int32_t extension_source(std::int32_t d, std::int32_t length, std::int32_t extra, std::int32_t split,
