@@ -181,14 +181,14 @@ TEST_CASE("editor: undo of N random commands restores the state hash; redo repla
             doc->begin("stroke " + std::to_string(i));
             const int n = r.in(2, 5);
             for (int k = 0; k < n; ++k) {
-                refused += doc->execute(random_command(r)).ok() ? 0 : 1;
+                refused += doc->execute(random_command(r)).ok() ? 0U : 1U;
             }
             REQUIRE(doc->commit());
         } else {
             const Command c = random_command(r);
             const Result res = doc->execute(c);
-            refused += res.ok() ? 0 : 1;
-            sim_ok += res.ok() && std::holds_alternative<SimCommand>(c) ? 1 : 0;
+            refused += res.ok() ? 0U : 1U;
+            sim_ok += res.ok() && std::holds_alternative<SimCommand>(c) ? 1U : 0U;
         }
         if (doc->history().cursor() != steps_before) {
             hashes.push_back(doc->state_hash());
