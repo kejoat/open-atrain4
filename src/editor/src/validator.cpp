@@ -8,8 +8,10 @@
 #include <utility>
 
 #include "oa4/core/log.hpp"
+#include "oa4/editor/transport_tools.hpp"
 #include "oa4/save/save_set.hpp"
 #include "oa4/sim/city/state.hpp"
+#include "oa4/sim/transport/movement.hpp"
 
 namespace oa4::editor {
 namespace {
@@ -25,7 +27,7 @@ constexpr Severity kWarn = Severity::warning;
 constexpr Severity kInfo = Severity::info;
 
 // id, tier, severity, spec, summary, oddity, needs_tables
-constexpr std::array<RuleInfo, 24> kRules{{
+constexpr std::array<RuleInfo, 31> kRules{{
     {"F-FOLDER-FILES", F, kErr, "map-editor.md 4.10; saves.md 1",
      "all 13 files (16 for a save) are present with exactly their sizes", false, false},
     {"F-TERRAIN-SPREAD", F, kErr, "map-editor.md 4.1; maps.md Terrain",
@@ -53,10 +55,34 @@ constexpr std::array<RuleInfo, 24> kRules{{
      false, false},
     {"F-STOP-NAME", F, kErr, "map-editor.md 4.6; saves.md 6", "station and stop names have no control characters",
      false, false},
+    {"F-STOP-DUPLICATE", F, kErr, "map-editor.md 4.6; transport.md 3.8.4a",
+     "no two AS (or SB) records with the same key (x, y, level): the record lookup finds only the first", false, false},
+    {"F-STOP-STAGE", F, kErr, "map-editor.md 4.6; transport.md 3.8.4a",
+     "the platform word of a station (AS +0x3A/+0x3B) is a stage value: 0x0001, 0x0075 or 0x1D75 (0 after a refused "
+     "build)",
+     false, false},
+    {"F-STOP-PIECE", F, kErr, "map-editor.md 4.6; transport.md 3.8.4a-b",
+     "a built station has its station track piece (0x80..0x83) at anchor + c, a bus stop its stop sprite (0xD8..0xDF) "
+     "at its cell and level; needs the EXE tables",
+     false, true},
     {"F-JUNCTION-TERMINATOR", F, kErr, "map-editor.md 4.7; saves.md 7",
      "AP and PB end at the first record with byte 0 = 0: nothing may follow it", false, false},
     {"F-JUNCTION-POSITION", F, kErr, "map-editor.md 4.7; saves.md 7", "junction record cells lie inside the map", false,
      false},
+    {"F-JUNCTION-DUPLICATE", F, kErr, "map-editor.md 4.7; transport.md 3.5",
+     "no two AP (or PB) records with the same key (x, y, level)", false, false},
+    {"F-JUNCTION-CELL", F, kErr, "map-editor.md 4.7; transport.md 3.8.2a",
+     "a junction record stands on a junction piece of its table: AP on a rail switch 0x50..0x5F, PB on the road "
+     "junction 0x8E, at the record's level",
+     true, false},
+    {"B-JUNCTION-RECORD", B, kWarn, "map-editor.md 4.7; transport.md 3.8.2a",
+     "every junction piece (x >= 1) has its record, as the game's tools create it (else vehicles always take the "
+     "default direction)",
+     true, false},
+    {"B-PORTAL-EDGE", B, kWarn, "map-editor.md 4.5; transport.md 4.5",
+     "map-edge portals (track piece 0x08) stand only in the edge band, the two outermost columns and rows (x or y 0, "
+     "1, 126, 127)",
+     true, false},
     {"F-VEHICLE-RECORD", F, kErr, "map-editor.md 4.8; saves.md 5",
      "model matches the slot (trains 1..42, buses 43..52, Super Project 53..54), 1..5 cars, state 0..6, name ends "
      "with NUL",
@@ -291,6 +317,53 @@ void check_towers(const tr::MapLayers& m, Collector& c) {
     }
 }
 
+// Stage values of the platform word (DS:0x4872 / 0x4880, transport.md 3.8.4a); 0 = the record of a refused build.
+constexpr std::array<std::uint16_t, 4> kPlatformWords{0x0000, 0x0001, 0x0075, 0x1D75};
+
+// The 4.6 rules that need the map: stage values and the pieces the records point at.
+void check_stop_pieces(const tr::Network& net, bool bus, bool with_tables, Collector& c) {
+    const tr::StopTable& t = bus ? net.bus_stops : net.stations;
+    const std::string_view what = bus ? "SB" : "AS";
+    std::vector<std::array<int, 3>> keys;
+    for (std::size_t i = 0; i < t.count() && t.active(i); ++i) {
+        const int x = t.x(i);
+        const int y = t.y(i);
+        const int level = t.level(i);
+        if (!in_map(x, y)) {
+            continue;
+        }
+        const std::array<int, 3> key{x, y, level};
+        if (std::ranges::find(keys, key) != keys.end()) {
+            c.add("F-STOP-DUPLICATE", x, y,
+                  std::format("{} record {}: key ({}, {}, L{}) is used twice", what, i, x, y, level));
+        }
+        keys.push_back(key);
+        const auto platform = static_cast<std::uint16_t>(t.byte(i, 0x3A) | (t.byte(i, 0x3B) << 8U));
+        if (!bus && std::ranges::find(kPlatformWords, platform) == kPlatformWords.end()) {
+            c.add("F-STOP-STAGE", x, y,
+                  std::format("AS record {}: platform word 0x{:04x} is no stage value", i, platform));
+        }
+        if (!with_tables) {
+            continue;
+        }
+        if (bus) {
+            const std::uint8_t s = net.map.cell_sprite(x, y, level);
+            if (s < 0xD8 || s > 0xDF) {
+                c.add("F-STOP-PIECE", x, y,
+                      std::format("SB record {}: sprite {:#04x} at L{} is no bus stop (0xD8..0xDF)", i, s, level));
+            }
+        } else if (platform != 0) {
+            const tr::Cell row = tr::neighbour(net.tables, x, y, t.byte(i, tr::kStopKind) & 0x0F);
+            const std::uint8_t p = net.map.track_sprite(row.x, row.y, level);
+            if (!in_map(row.x, row.y) || p < 0x80 || p > 0x83) {
+                c.add("F-STOP-PIECE", x, y,
+                      std::format("AS record {}: track piece {:#04x} at ({}, {}) L{} is no station track", i, p, row.x,
+                                  row.y, level));
+            }
+        }
+    }
+}
+
 void check_stops(const tr::StopTable& t, std::string_view what, Collector& c) {
     bool free_seen = false;
     for (std::size_t i = 0; i < t.count(); ++i) {
@@ -338,6 +411,62 @@ void check_junctions(const std::vector<std::uint8_t>& bytes, std::size_t stride,
         if (!in_map(r[0], r[1])) {
             c.add("F-JUNCTION-POSITION", -1, -1,
                   std::format("{} record {} at ({}, {}) is outside the map", what, i, r[0], r[1]));
+        }
+    }
+}
+
+// The 4.7 rules that need the map: duplicates, records on junction pieces, pieces with records; and the portals of
+// 4.5.
+void check_junction_cells(const tr::Network& net, Collector& c) {
+    const tr::MapLayers& m = net.map;
+    for (const JunctionTable table : {JunctionTable::ap, JunctionTable::pb}) {
+        const bool road = table == JunctionTable::pb;
+        const std::vector<std::uint8_t>& bytes = road ? net.pb : net.ap;
+        const std::size_t stride = road ? tr::kPbBytes : tr::kApBytes;
+        const std::string_view what = road ? "PB" : "AP";
+        std::vector<std::array<int, 3>> keys;
+        for (std::size_t i = 0; i < bytes.size() / stride; ++i) {
+            const std::uint8_t* r = bytes.data() + i * stride;
+            if (r[0] == 0) {
+                break;
+            }
+            const std::array<int, 3> key{r[0], r[1], r[2]};
+            if (!in_map(key[0], key[1])) {
+                continue;  // F-JUNCTION-POSITION
+            }
+            if (std::ranges::find(keys, key) != keys.end()) {
+                c.add("F-JUNCTION-DUPLICATE", key[0], key[1],
+                      std::format("{} record {}: key ({}, {}, L{}) is used twice", what, i, key[0], key[1], key[2]));
+            }
+            keys.push_back(key);
+            const std::uint8_t t = m.track_sprite(key[0], key[1], key[2]);
+            if (junction_table(t) != table) {
+                c.add("F-JUNCTION-CELL", key[0], key[1],
+                      std::format("{} record {} at L{}: piece {:#04x} is no {}", what, i, key[2], t,
+                                  road ? "road junction (0x8E)" : "rail switch (0x50..0x5F)"));
+            }
+        }
+        for (int y = 0; y < tr::kMapSize; ++y) {
+            for (int x = 1; x < tr::kMapSize; ++x) {
+                for (int level = 0; level < tr::kDrLevels; ++level) {
+                    const std::uint8_t t = m.track_sprite(x, y, level);
+                    if (junction_table(t) == table &&
+                        std::ranges::find(keys, std::array<int, 3>{x, y, level}) == keys.end()) {
+                        c.add("B-JUNCTION-RECORD", x, y,
+                              std::format("junction piece {:#04x} at L{} has no {} record", t, level, what));
+                    }
+                }
+            }
+        }
+    }
+    for (int y = 0; y < tr::kMapSize; ++y) {
+        for (int x = 0; x < tr::kMapSize; ++x) {
+            for (int level = 0; level < tr::kDrLevels; ++level) {
+                if (m.track_sprite(x, y, level) == 0x08 && !is_map_edge_cell(x, y)) {
+                    c.add("B-PORTAL-EDGE", x, y,
+                          std::format("portal (0x08) at L{} is not in the map-edge band", level));
+                }
+            }
         }
     }
 }
@@ -474,6 +603,9 @@ std::vector<Finding> validate(const Document& doc, const ValidateOptions& option
     check_stops(doc.network().bus_stops, "SB", c);
     check_junctions(doc.network().ap, tr::kApBytes, "AP", c);
     check_junctions(doc.network().pb, tr::kPbBytes, "PB", c);
+    check_stop_pieces(doc.network(), false, options.track_kinds, c);
+    check_stop_pieces(doc.network(), true, options.track_kinds, c);
+    check_junction_cells(doc.network(), c);
     check_vehicles(doc.network(), c);
     check_subsidiaries(doc.city().state.subs, c);
     check_scenario(doc, c);

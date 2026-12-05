@@ -299,6 +299,52 @@ TEST_CASE("junctions: F-JUNCTION-TERMINATOR, F-JUNCTION-POSITION", "[editor][val
     CHECK(count(fx.validate(), "F-JUNCTION-TERMINATOR") == 1);
 }
 
+TEST_CASE(
+    "stations and junctions on the map: F-STOP-DUPLICATE, F-STOP-STAGE, F-STOP-PIECE, F-JUNCTION-DUPLICATE, "
+    "F-JUNCTION-CELL, B-JUNCTION-RECORD, B-PORTAL-EDGE",
+    "[editor][validator]") {
+    constexpr std::size_t kAs = 60;
+    constexpr std::size_t kSb = 52;
+    const Fixture fx("stop-pieces");
+    const auto with_tables = [&] { return oa4::editor::validate(*fx.open(), {.track_kinds = true}); };
+    // A bus stop record on a cell without the stop sprite; a station record with P = 1 but no station track.
+    fx.patch(SaveFile::sb, 0, {7, 7, 3, 0x05});
+    fx.patch(SaveFile::as, 0, {9, 9, 3, 0x17});
+    fx.patch(SaveFile::as, 0x3A, {0x01, 0x00});
+    auto f = with_tables();
+    CHECK(count(f, "F-STOP-PIECE") == 2);
+    CHECK(count(f, "F-STOP-STAGE") == 0);
+    CHECK(count(fx.validate(), "F-STOP-PIECE") == 0);  // needs the tables
+    fx.patch(SaveFile::as, 0x3A, {0x05});
+    CHECK(count(fx.validate(), "F-STOP-STAGE") == 1);
+    fx.patch(SaveFile::as, 0x3A, {0x00});  // P = 0: a refused build, no pieces expected
+    fx.patch(SaveFile::as, kAs, {9, 9, 3, 0x17});
+    fx.patch(SaveFile::sb, kSb, {8, 7, 3, 0x05});
+    f = fx.validate();
+    CHECK(count(f, "F-STOP-DUPLICATE") == 1);
+    CHECK(count(f, "F-STOP-STAGE") == 0);
+
+    const Fixture jx("junction-pieces");
+    jx.patch(SaveFile::ap, 0, {5, 5, 3});
+    jx.patch(SaveFile::ap, 7, {5, 5, 3});
+    f = jx.validate();
+    CHECK(count(f, "F-JUNCTION-DUPLICATE") == 1);
+    CHECK(count(f, "F-JUNCTION-CELL") == 2);
+    // A switch, a road junction and portals through the document: records missing, one portal off the edge band.
+    auto doc = jx.open();
+    REQUIRE(doc->execute(SetTrackSprite{.x = 5, .y = 5, .level = 3, .sprite = 0x52}).ok());
+    REQUIRE(doc->execute(SetTrackSprite{.x = 20, .y = 20, .level = 3, .sprite = 0x8E}).ok());
+    REQUIRE(doc->execute(SetTrackSprite{.x = 1, .y = 40, .level = 3, .sprite = 0x08}).ok());
+    REQUIRE(doc->execute(SetTrackSprite{.x = 40, .y = 40, .level = 3, .sprite = 0x08}).ok());
+    f = oa4::editor::validate(*doc);
+    CHECK(count(f, "F-JUNCTION-CELL") == 0);
+    CHECK(count(f, "B-JUNCTION-RECORD") == 1);
+    const auto portal = first(f, "B-PORTAL-EDGE");
+    REQUIRE(portal.has_value());
+    CHECK((portal->x == 40 && portal->y == 40));
+    CHECK(count(f, "B-PORTAL-EDGE") == 1);
+}
+
 TEST_CASE("vehicles: F-VEHICLE-RECORD, F-VEHICLE-CELL, F-VEHICLE-OVERLAP", "[editor][validator]") {
     const Fixture fx("vehicles");
     constexpr std::size_t kRec = 64;

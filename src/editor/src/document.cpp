@@ -3,16 +3,19 @@
 #include <algorithm>
 #include <exception>
 #include <format>
+#include <type_traits>
 #include <utility>
 
 #include "oa4/core/log.hpp"
 #include "oa4/core/sha256.hpp"
 #include "oa4/core/version.hpp"
 #include "oa4/editor/catalogue.hpp"
+#include "oa4/editor/transport_tools.hpp"
 #include "oa4/sim/city/growth.hpp"
 #include "oa4/sim/transport/movement.hpp"
 #include "oa4/world/game_tables.hpp"
 #include "template.hpp"
+#include "transport_detail.hpp"
 
 namespace oa4::editor {
 namespace {
@@ -71,6 +74,27 @@ Result refuse(Refusal r, std::string message) {
 
 bool inside(std::int32_t x, std::int32_t y) noexcept {
     return tr::MapLayers::inside(x, y);
+}
+
+// A player command in free mode on the target (the document's model or a dry-run copy).
+Result run_sim(const SimCommand& s, const sim::cmd::Target& t) {
+    if (!allowed_in_editor(s.command)) {
+        return refuse(
+            Refusal::not_in_editor,
+            std::format("'{}' changes no map content and is not available in the editor", sim::cmd::name(s.command)));
+    }
+    Result r;
+    r.sim = sim::cmd::apply(s.command, t, true);
+    if (!r.sim.ok()) {
+        r.refusal = Refusal::sim_refused;
+        r.message = std::format("{}: refused ({}, message {:#x}/{:#x}, code {})", sim::cmd::to_string(s.command),
+                                sim::cmd::reason_name(r.sim.reason), r.sim.message_a, r.sim.message_b, r.sim.code);
+        if (r.sim.message_a == 0x23 && r.sim.message_b == 0xD1) {  // the game's "catalogue full" message
+            r.refusal = Refusal::catalogue_full;
+            r.message = catalogue_full_message(t.net->map, sim::cmd::to_string(s.command));
+        }
+    }
+    return r;
 }
 
 }  // namespace
@@ -363,27 +387,16 @@ Result Document::run(const Command& c) {
     return std::visit(
         Overloaded{
             [&](const SimCommand& s) -> Result {
-                if (!allowed_in_editor(s.command)) {
-                    return refuse(Refusal::not_in_editor,
-                                  std::format("'{}' changes no map content and is not available in the editor",
-                                              sim::cmd::name(s.command)));
-                }
-                const sim::cmd::Target t{
-                    .state = &av_.state, .rules = &rules_, .net = net_.get(), .city = city_.get(), .controls = nullptr};
-                Result r;
-                r.sim = sim::cmd::apply(s.command, t, true);
-                if (!r.sim.ok()) {
-                    r.refusal = Refusal::sim_refused;
-                    r.message =
-                        std::format("{}: refused ({}, message {:#x}/{:#x}, code {})", sim::cmd::to_string(s.command),
-                                    sim::cmd::reason_name(r.sim.reason), r.sim.message_a, r.sim.message_b, r.sim.code);
-                    if (r.sim.message_a == 0x23 && r.sim.message_b == 0xD1) {  // the game's "catalogue full" message
-                        r.refusal = Refusal::catalogue_full;
-                        r.message = catalogue_full_message(m, sim::cmd::to_string(s.command));
-                    }
-                }
-                return r;
+                return run_sim(s, {.state = &av_.state,
+                                   .rules = &rules_,
+                                   .net = net_.get(),
+                                   .city = city_.get(),
+                                   .controls = nullptr});
             },
+            [&](const SetPortal& e) { return detail::run_transport(e, *net_); },
+            [&](const SetTrackPiece& e) { return detail::run_transport(e, *net_); },
+            [&](const SetStopName& e) { return detail::run_transport(e, *net_); },
+            [&](const RepairJunctions& e) { return detail::run_transport(e, *net_); },
             [&](const SetHeight& e) -> Result {
                 if (!inside(e.x, e.y) || e.height < 0 || e.height > 63) {
                     return refuse(Refusal::invalid_argument,
@@ -567,6 +580,35 @@ Result Document::execute(const Command& c) {
         txn_base_ = {};
     }
     return r;
+}
+
+CommandPreview Document::try_command(const Command& c) const {
+    // Copies of the model the command may change; the city points to the copied network (sim::cmd::validate does the
+    // same).
+    tr::Network net = *net_;
+    sim::city::City city = *city_;
+    city.net = &net;
+    city.rng = nullptr;
+    sim::GameState state = av_.state;
+    const sim::RuleOptions rules = rules_;
+    CommandPreview out;
+    out.result = std::visit(
+        Overloaded{
+            [&](const SimCommand& s) {
+                return run_sim(s, {.state = &state, .rules = &rules, .net = &net, .city = &city, .controls = nullptr});
+            },
+            [&](const SetPortal& e) { return detail::run_transport(e, net); },
+            [&](const SetTrackPiece& e) { return detail::run_transport(e, net); },
+            [&](const SetStopName& e) { return detail::run_transport(e, net); },
+            [&](const RepairJunctions& e) { return detail::run_transport(e, net); },
+            [&](const auto& e) {
+                return refuse(Refusal::invalid_argument,
+                              std::format("{}: no dry run for this command", std::decay_t<decltype(e)>::kName));
+            },
+        },
+        c);
+    out.cells = changed_cells(net_->map, net.map);
+    return out;
 }
 
 void Document::begin(std::string label) {

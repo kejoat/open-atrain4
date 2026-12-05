@@ -6,15 +6,16 @@ namespace oa4::editor_ui {
 
 namespace {
 
-constexpr std::array<ToolInfo, 10> kTools{{
+constexpr std::array<ToolInfo, 11> kTools{{
     {.tool = Tool::select, .name = Str::tool_select, .key = 'S', .available = true},
     {.tool = Tool::height, .name = Str::tool_height, .key = 'H', .available = true},
     {.tool = Tool::ground, .name = Str::tool_ground, .key = 'G', .available = true},
     {.tool = Tool::building, .name = Str::tool_building, .key = 'B', .available = true},
     {.tool = Tool::tower, .name = Str::tool_tower, .key = 'T', .available = false},
-    {.tool = Tool::rail, .name = Str::tool_rail, .key = 'R', .available = false},
-    {.tool = Tool::road, .name = Str::tool_road, .key = 'W', .available = false},
-    {.tool = Tool::station, .name = Str::tool_station, .key = 'A', .available = false},
+    {.tool = Tool::rail, .name = Str::tool_rail, .key = 'R', .available = true},
+    {.tool = Tool::road, .name = Str::tool_road, .key = 'W', .available = true},
+    {.tool = Tool::station, .name = Str::tool_station, .key = 'A', .available = true},
+    {.tool = Tool::demolish, .name = Str::tool_demolish, .key = 'D', .available = true},
     {.tool = Tool::vehicle, .name = Str::tool_vehicle, .key = 'V', .available = false},
     {.tool = Tool::scenario, .name = Str::tool_scenario, .key = 'C', .available = false},
 }};

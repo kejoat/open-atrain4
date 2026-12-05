@@ -13,6 +13,7 @@ openA4_add_module(editor_ui
         src/texts.cpp
         src/tools.cpp
         src/tools/terrain_tool.cpp
+        src/tools/transport_tool.cpp
         src/view.cpp
     DEPS oa4::core oa4::world oa4::render oa4::editor oa4::platform)
 target_link_libraries(oa4_editor_ui PRIVATE imgui::imgui)

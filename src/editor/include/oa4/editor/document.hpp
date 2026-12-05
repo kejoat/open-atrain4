@@ -97,6 +97,12 @@ struct Result {
     [[nodiscard]] bool ok() const noexcept { return refusal == Refusal::none; }
 };
 
+// What a command would do (Document::try_command): its result and the cells whose map layers would change.
+struct CommandPreview {
+    Result result{};
+    std::vector<MapCell> cells{};
+};
+
 class Document {
 public:
     // Opens a MAPnn or SAVnn folder (kind detected). Every file issue is in `report`; throws EditorError when the
@@ -138,6 +144,10 @@ public:
     // --- commands, transactions ---
     // Runs one command. Outside a transaction it is its own transaction (one undo step if it changed something).
     Result execute(const Command& c);
+    // Dry run of a sim command or a track / station command of transport_commands.hpp on a copy of the model (cursor
+    // previews, demolish); the document does not change and nothing is journaled. Other commands are refused with
+    // invalid_argument.
+    [[nodiscard]] CommandPreview try_command(const Command& c) const;
     // Groups the following commands into one undo step (a stroke or drag). Nested begin/commit pairs join the
     // outermost transaction.
     void begin(std::string label);
