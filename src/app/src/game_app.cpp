@@ -188,6 +188,8 @@ public:
         }
         app_.desk_->hover().resume(app_.desk_->canvas(), hovered);
     }
+    [[nodiscard]] const world::GameTables* game_tables() const override { return app_.res_.tables; }
+    [[nodiscard]] std::filesystem::path export_dir() const override { return app_.config_.dirs.root / "export"; }
 
 private:
     GameApp& app_;
@@ -629,6 +631,10 @@ void GameApp::update_map_screen(std::int64_t elapsed_us, bool mouse_inside) {
         for (int i = 0; i < kPollsPerFrame && game_windows_.modal_open() && messages_.empty() && !flow_.active(); ++i) {
             game_windows_.update(*window_ctx_);
         }
+        if (!game_windows_.modal_open() && pending_ != Pending::none) {
+            window_closed();  // Spielinfo asked for a rule page: it opens now that the window has closed
+            return;
+        }
         if (!game_windows_.modal_open() && map_dirty_ && !modal_open()) {
             redraw_map_view();
         }
@@ -965,6 +971,13 @@ void GameApp::open_legacy_window(LegacyWindow window) {
             flow_.close(*desk_);
             menu_return_ = false;
             open_info();
+            break;
+        case LegacyWindow::rules_fixes:
+        case LegacyWindow::rules_tweaks:
+            // Spielinfo's PATCHES / SPIELREGELN: the page opens when the Spielinfo window has closed
+            // (update_map_screen).
+            pending_ = Pending::rules_from_info;
+            pending_mode_ = window == LegacyWindow::rules_fixes ? RuleMode::fixes : RuleMode::tweaks;
             break;
     }
 }

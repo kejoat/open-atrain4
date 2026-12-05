@@ -81,6 +81,10 @@ struct Fixture {
           fmt(make_fmt(
               100,
               {win(0, 272, 230, list_window_records()), win(1, 272, 230, list_window_records()),
+               win(5, 144, 96,
+                   {rec('D', {8, 9, 128, 13}, "INFO"), rec('B', {8, 28, 128, 18}, "GESAMTPLAN"),
+                    rec('B', {8, 47, 128, 18}, "LINIEN"), rec('B', {8, 66, 128, 18}, "FAHRPLAENE")}),
+               win(6, 560, 316, {}), win(7, 560, 316, {}), win(8, 560, 352, {}), win(9, 560, 36, {}),
                win(10, 240, 64,
                    {rec('D', {8, 9, 223, 13}, ""), rec('B', {8, 28, 27, 17}, ""), rec('B', {204, 28, 27, 17}, "")}),
                win(11, 200, 120,
@@ -839,15 +843,16 @@ TEST_CASE("rule pages: System menu entries at Classic 640x480, new game stores o
     CHECK(json.find("\"fix.transport.no_self_block\": true") != std::string::npos);
     CHECK(json.find("\"vanilla\": false") != std::string::npos);
 
-    // Running game: the info window shows the "modified rules" marker; the pages are read-only.
+    // Running game: Spielinfo (window 5 at (240, 176)) shows the "modified rules" marker in the strip under it; the
+    // pages are read-only.
     alt_key(a, 's');
     click(a, menu_item(kMapInfoRow));  // Spielinfo
     REQUIRE(a.window_name() == "info");
     a.input().mouse_move({620, 470});
     a.frame(0);
-    const render::Point iw{(640 - 464) / 2, (480 - 168) / 2};
-    CHECK(a.framebuffer().at({iw.x + 122, iw.y + 88}) == ui::colour::hover_yellow);
-    click(a, {iw.x + 40, iw.y + 140});  // "Patches"
+    CHECK(a.framebuffer().at({248, 272 + 8}) == ui::colour::hover_yellow);
+    click(a, {260, 272 + 28 + 5});  // "Patches"
+    a.frame(0);
     REQUIRE(a.window_name() == "rules");
     a.input().mouse_move({620, 470});
     a.frame(0);
@@ -868,8 +873,8 @@ TEST_CASE("rule options: the info window of a game with original rules says so",
     REQUIRE(a.window_name() == "info");
     a.input().mouse_move({620, 470});
     a.frame(0);
-    const render::Point iw{(640 - 464) / 2, (480 - 168) / 2};
-    CHECK(a.framebuffer().at({iw.x + 122, iw.y + 88}) == ui::colour::white);
+    CHECK(a.framebuffer().at({248, 272 + 8}) == ui::colour::grey);  // no marker colour
+    CHECK(a.framebuffer().at({248 + 2, 272 + 16}) == ui::colour::white);
 }
 
 TEST_CASE("press(info) on the map screen without the System menu opens Spielinfo and returns",
