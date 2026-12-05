@@ -160,7 +160,6 @@ render::Point row_at(int r) {
 }
 const render::Point kUp{32 + 8 + 6, 100 + 32 + 10};
 const render::Point kDown{32 + 8 + 6, 100 + 124 + 10};
-const render::Point kBuy{304 + 167 + 28, 100 + 9 + 10};
 const render::Point kSell{304 + 224 + 28, 100 + 9 + 10};
 const render::Point kLeft{304 + 241 + 9, 100 + 83 + 8};
 const render::Point kRight{304 + 261 + 9, 100 + 83 + 8};
