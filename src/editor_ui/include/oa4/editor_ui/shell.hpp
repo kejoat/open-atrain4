@@ -24,6 +24,7 @@
 #include "oa4/editor/document.hpp"
 #include "oa4/editor/export.hpp"
 #include "oa4/editor_ui/panels/catalogue_panel.hpp"
+#include "oa4/editor_ui/scenario_tool.hpp"
 #include "oa4/editor_ui/super_project_tool.hpp"
 #include "oa4/editor_ui/terrain_tool.hpp"
 #include "oa4/editor_ui/texts.hpp"
@@ -157,6 +158,12 @@ public:
     [[nodiscard]] std::int32_t vehicle_level(render::Point cell) const;
     [[nodiscard]] VehicleTool& vehicle_tool() noexcept { return vehicle_; }
 
+    // Scenario tool (key C, M9.9): applies the panel's edit, the AV commands as one undo step (all or none: a refusal
+    // rolls the step back and goes to the status line) and then the remake-only options into the map info (not in the
+    // undo history, like every map info change). Returns true when everything was applied.
+    bool apply_scenario(const ScenarioEdit& edit);
+    [[nodiscard]] ScenarioTool& scenario_tool() noexcept { return scenario_; }
+
     // A command of a tool panel (rename, EXPAND / REDUCE, junction repair, vehicle purchase and schedule) as one undo
     // step.
     bool run_panel_command(const editor::Command& c, const std::string& label);
@@ -268,6 +275,7 @@ private:
     TowerTool tower_{};
     VehicleTool vehicle_{};
     SuperProjectTool super_project_{};
+    ScenarioTool scenario_{};
     // The tower panel's storey preview and the inputs it was drawn for.
     std::vector<TowerPart> tower_parts_{};
     std::array<std::int32_t, 4> tower_key_{-1, -1, -1, -1};

@@ -18,7 +18,7 @@ constexpr std::array<ToolInfo, 12> kTools{{
     {.tool = Tool::demolish, .name = Str::tool_demolish, .key = 'D', .available = true},
     {.tool = Tool::vehicle, .name = Str::tool_vehicle, .key = 'V', .available = true},
     {.tool = Tool::super_project, .name = Str::tool_super_project, .key = 'P', .available = true},
-    {.tool = Tool::scenario, .name = Str::tool_scenario, .key = 'C', .available = false},
+    {.tool = Tool::scenario, .name = Str::tool_scenario, .key = 'C', .available = true},
 }};
 
 }  // namespace

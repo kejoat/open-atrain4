@@ -215,8 +215,13 @@ graphics (terrain diamonds only, no game data), which is what the smoke test and
   `<user dir>/editor/maps/<name>/`; the original folder is never written. Autosave every 3 minutes into
   `<user dir>/editor/autosave/`.
 - **Tools**: Select (inspector), Terrain (H, M9.4), Ground and Building (G, B, M9.5), Rail, Road, Stations and
-  Demolish (R, W, A, D, M9.7), Towers (T, M9.6), Vehicles and schedules (V, M9.8); the scenario tool is listed and
-  comes with M9.9 (its commands exist already).
+  Demolish (R, W, A, D, M9.7), Towers (T, M9.6), Vehicles and schedules (V, M9.8), Scenario (C, M9.9).
+- **Scenario tool** (C; `src/editor_ui/src/tools/scenario_tool.cpp`): map name, scenario profile (target slot, with its
+  effects listed), the start view of both map windows (top-left cell, zoom, deepest level; "use the current view"),
+  the five loan slots, Stammkapital and economy index, plus the remake-only start cash, start date and description
+  de / en (marked "DOSBox ignores this"). The panel edits a copy; **Apply** runs the changed fields' scenario commands
+  as one undo step (all or none: a refused value applies nothing and shows the reason) and writes the remake-only
+  options into `OPENA4.JSON` (not in the undo history). Undo or another tool's change reloads the panel.
 - **Terrain tool** (`src/editor/terrain.*`, `src/editor_ui/src/tools/terrain_tool.cpp`): raise, lower, level (to the
   height under the pointer where the stroke starts), smooth, set height and water, with a round brush (brush size
   1–9 = radius 0–8 cells) and a strength of 1–16 quarter levels. The left button uses the tool, the right button

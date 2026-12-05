@@ -495,6 +495,42 @@ bool EditorShell::run_panel_command(const editor::Command& c, const std::string&
     return run_tool_command({.command = c, .label = label, .refusal = {}});
 }
 
+bool EditorShell::apply_scenario(const ScenarioEdit& edit) {
+    if (!doc_ || edit.empty()) {
+        return false;
+    }
+    if (edit.options) {
+        if (const auto bad = editor::check_scenario_options(*edit.options)) {
+            set_status(Str::status_refused, *bad);
+            return false;
+        }
+    }
+    if (stroke_open_) {
+        end_stroke();
+    }
+    if (!edit.commands.empty()) {
+        begin_stroke("scenario");
+        for (const editor::Command& c : edit.commands) {
+            const editor::Result r = doc_->execute(c);
+            if (!r.ok()) {
+                // All or none: the panel's values belong together (e.g. a camera and its zoom).
+                (void)doc_->rollback();
+                stroke_open_ = false;
+                stroke_cells_.clear();
+                set_status(Str::status_refused, r.message);
+                return false;
+            }
+        }
+        end_stroke();
+    }
+    if (edit.options) {
+        doc_->set_map_info(editor::scenario_options_to_json(doc_->map_info(), *edit.options));
+    }
+    status_ =
+        std::format("scenario: {} change(s){}", edit.commands.size(), edit.options ? ", remake-only options" : "");
+    return true;
+}
+
 void EditorShell::end_stroke() {
     terrain_.finish();
     if (!doc_ || !stroke_open_) {
@@ -1102,6 +1138,12 @@ void EditorShell::ui_tools() {
         if (tool_ == Tool::super_project) {
             if (const auto c = super_project_.ui_panel(lang_, doc_.get())) {
                 run_panel_command(*c, std::string{editor::name(*c)});
+            }
+        }
+        if (tool_ == Tool::scenario) {
+            const render::Point view{view_.camera().cell_x, view_.camera().cell_y};
+            if (const auto e = scenario_.ui_panel(lang_, doc_.get(), view)) {
+                (void)apply_scenario(*e);
             }
         }
     }

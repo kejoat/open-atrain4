@@ -101,6 +101,7 @@ TEST_CASE("editor shortcuts: undo/redo, files, tool keys, view keys", "[editor_u
     CHECK(editor_ui::shortcut({.key = 'R'})->tool == editor_ui::Tool::rail);
     CHECK(editor_ui::shortcut({.key = 'D'})->tool == editor_ui::Tool::demolish);
     CHECK(editor_ui::shortcut({.key = 'V'})->tool == editor_ui::Tool::vehicle);
+    CHECK(editor_ui::shortcut({.key = 'C'})->tool == editor_ui::Tool::scenario);
     // Every tool key is unique.
     for (const auto& a : editor_ui::tools()) {
         CHECK(std::ranges::count_if(editor_ui::tools(), [&](const auto& b) { return b.key == a.key; }) == 1);
@@ -288,7 +289,9 @@ TEST_CASE("shell shortcuts change the view and the working level", "[editor_ui]"
     CHECK_FALSE(shell.working_level());
     shell.apply({.action = Action::select_tool, .tool = editor_ui::Tool::height});
     CHECK(shell.tool() == editor_ui::Tool::height);
-    shell.apply({.action = Action::select_tool, .tool = editor_ui::Tool::scenario});  // not available yet
+    shell.apply({.action = Action::select_tool, .tool = editor_ui::Tool::scenario});
+    CHECK(shell.tool() == editor_ui::Tool::scenario);
+    shell.apply({.action = Action::select_tool, .tool = editor_ui::Tool::height});
     CHECK(shell.tool() == editor_ui::Tool::height);
     shell.apply({.action = Action::toggle_overlays});
     CHECK_FALSE(shell.overlays().enabled);
