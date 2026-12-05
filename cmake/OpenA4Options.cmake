@@ -8,7 +8,7 @@ set(OPENA4_SANITIZE "" CACHE STRING "Sanitizers to enable: empty, 'address', 'ad
 if(MSVC AND "$ENV{OPENA4_EMBED_DEBUG_INFO}")
     foreach(lang C CXX)
         foreach(cfg DEBUG RELWITHDEBINFO)
-            string(REGEX REPLACE "/Z[iI]" "/Z7" CMAKE_${lang}_FLAGS_${cfg} "${CMAKE_${lang}_FLAGS_${cfg}}")
+            string(REGEX REPLACE "[/-]Z[iI]" "/Z7" CMAKE_${lang}_FLAGS_${cfg} "${CMAKE_${lang}_FLAGS_${cfg}}")
         endforeach()
     endforeach()
 endif()
