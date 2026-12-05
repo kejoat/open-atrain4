@@ -1151,7 +1151,7 @@ Event 0x100 + k (k = 0…26, from the sub-menus of section 9) runs one tool sess
 |---|---|---|---|---|
 | 0 | 30 | GLEIS | VERLEGEN / ENTFERNEN; 5 `I` icons = straight drag + 4 slope variants (`DS:0x107A`) | `track_drag` (tool 0), `track_slope` |
 | 1 | 31 | INVENTAR | EINRICHTEN / ENTFERNEN; train number grid (`P` 0, 0x132…), `P` 6 / 7, fee box `E` | `vehicle_place`, `vehicle_remove`, `vehicle_reverse` |
-| 2 | 32 | ZUGAUSWAHL | KAUF / VERK; slot grid `P` 0; model tabs `P` 10 / 11 / 12 (0x1C8…); WAGENANZAHL 2…5; TECHNISCHE ANGABEN (KAPAZITÄT, GRUNDTARIF); OK | `vehicle_buy`, `vehicle_sell` |
+| 2 | 32 | ZUGAUSWAHL | KAUF / VERK; slot grid `P` 0; model grid of **three passenger columns** (x 95 / 215 / 360 at 640x480; 42 entries, the third column = catalogue models 21-30 = entries 33-42, rows y 59 + 19 n; all available from the start, no year gating *(verified: capture, game years 1, 10, 40)*); model tabs `P` 10 / 11 / 12 (0x1C8…); WAGENANZAHL 2…5; TECHNISCHE ANGABEN (KAPAZITÄT, GRUNDTARIF); OK | `vehicle_buy`, `vehicle_sell` |
 | 3 | 33 | BAHNHOF | EINRICHTEN / ENTFERNEN; 8 `I` icons = type T 0…7 (`DS:0x108A`) | `station_tool` |
 | 4 | 34 | ZUG-FAHRPLAN | train grid `P` 2, stop list, hour grid, DURCH / NACH / UMKEHR / AB, SETZEN / ALLE SET, SPEZIAL (window 28), VERLÄNGERN, LÖSCHEN, BAHNHOF statistics | `schedule_stop`, `schedule_months`, `vehicle_rename` |
 | 5 | 35 | FAHRBAHN | as 0 for roads (`DS:0x107C`) | `track_drag` (tool 1), `track_slope` (road) |
@@ -1210,7 +1210,11 @@ beside each row), C 1012...1014 (MITTEL / HOCH / GROSS = 0x3F4 + group). Hook of
 limit byte x 4 (`DS:0x01FE + 9 (2 + 5 G + i) + 0`, y 0x89 + 0x2F i); `2282:361e` draws the row pictures when the group
 changed (`DS:0x382E`). Window 49 prints the four counts of `1177:3630` at x 0x70, y 0x37 + 19 i
 (EIGEN, OFFEN, HUEGEL, AGRAR; `sim::city::land_overview`, the category survives cells that fit no test, *quirk*).
-The price box shows "-" for a refused cell (captures tools/12, 17, 21). Remake (G2c, `src/app/src/tools/building_tools.cpp`,
+The price box shows "-" for a refused cell (captures tools/12, 17, 21). **Price display** *(verified: captures)*: a
+building tool's price box is filled only while the cursor is over a map tile where the item fits; "-" = refused there;
+empty = no price before placing (track, road, tunnel, bridge, S-Bahn show it only while laying). The vehicle buy windows
+(ZUGAUSWAHL, BUSAUSWAHL) show picture, name, class, KAPAZITÄT, GRUNDTARIF and the price for the chosen WAGENANZAHL, but
+**no speed and no running cost** (those appear only in the vehicle panel after purchase: TYP, KM/H, KOST). Remake (G2c, `src/app/src/tools/building_tools.cpp`,
 `land_tool.cpp`): footprint outline from the footprint byte (rows in direction 5, cells in direction 3; ski slope 3-5-7 /
 5-3-1; water projects 2 x 2, 4 x 4, 3 x 3), price from the command check, placement on the press, the land rectangle like
 the drags (press = start, release or next click = end). *Hypotheses:* a click on a row's figure selects the row and steps
@@ -1497,6 +1501,29 @@ trains). 14 rows from `DS:0x0320` (`4a2b:0f94`), row r at y = 165 + 19 r:
   the text ending at x 543, glyphs from y + 4; cells 19 × 15 on a 20 × 16 pitch from (480, 166) and (480, 290): 0x0B,
   the number in ASC08L (0xBB on the map, 0x0F off it), the model colour (`DS:0x0042`) in rows 12–14 of a bought
   vehicle, the chosen cell 0xCB with white text; bus cells 21–30 hold a bar (x + 6…x + 13, y + 6) in 0x0D.
+
+**Facts from the captures and a code re-check** *(code; verified: capture where noted)*:
+
+- The caption is "DIAGRAMM", but the window is the **timetable of one vehicle**, not a time/space graph: the rows are
+  the stop list of the dry run `3a59:02ea` (transport.md 4.10 / 4.11), so the first row is the vehicle's **next** stop and
+  the start station can reappear as the last row.
+- **Initial vehicle** = `6a1a:A28E` = AV.DAT word `0x131E` (formats/saves.md), written only by this window (`4a2b:0bc5`,
+  `0bf9`): the last chosen vehicle is remembered and saved. PLAN COMO holds 15 = TRAIN 16 *(verified: file + capture)*.
+- An empty slot (model 0, trace error 6) draws only empty rows; a vehicle not on the map (error 7) clears the rows first.
+  No message box (unlike windows 34 / 39). The 0x90 end-of-list bar exists only for a non-empty slot and marks the first
+  *visible* empty row; with model 0 there is no black bar, the speed box is colour 8 with `-`.
+- Quirks: slot 30 (the 30th train) is treated like a bus (`A28E < 29` test, platform `-`); a pass row that carries the AB
+  mark has flags 8 and shows "15:00"; `4a2b:0b04` prints the event code with `number_print` (a debug number; visible
+  effect *hypothesis*). Esc / right click returns to window 5.
+- **Remake gaps in `game_info.cpp` (page Fahrpläne; change of an existing window, no sim change), 10 items:**
+  1 rows from the stop list in travel order instead of station-table order; 2 platform + 1 and `RANG.` (`-` for buses);
+  3 arrival `HH:00 AN`, AB row `--:--`, departure `1ST ABFH.` / `HH:00` / pass fillers; 4 stop glyphs by flags (0x51,
+  0x62/63, 0x64/65, 0x66/67); 5 ZUGTYP model name + HOCH / MITTEL / NIEDER, empty slot `-------`; 6 keep the original
+  captions BAHNOF / HALTESTALLE (typos) or list a deviation; 7 initial vehicle and write-back through `0x131E`; 8 digit
+  ink by "on the map", bus cells 21-30 as red `--`; 9 the end-bar rule above; 10 optional debug number.
+- **Station click on the map:** the popup "BAHNHOF MINITALK" of the captures is the station window 85 (16.6) for the
+  station named MINITALK (record 2 of PLAN COMO); BAHNHOF is the fixed caption. Not a separate feature *(verified:
+  capture + map file)*.
 
 ### 17.4 BMP-ABZUG (`4ccc:0324`, `4ccc:0040`)
 

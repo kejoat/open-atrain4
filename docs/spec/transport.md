@@ -1295,7 +1295,8 @@ below. Time base `6a1a:A22E` = hour·6 + sub-tick / 52; the trace's own counter 
 
 **Names**: the name buttons call `text_input(x, y, field, 17)` (`5560:000c`): on OK it writes 17 bytes (the text,
 zero-padded) and a zero after them. Vehicles: AT 0x2E..0x3F. Stations and bus stops: record 0x10..0x20 **and 0x21 =
-0, the last-boarding hour** (quirk). Typed letters overwrite at the cursor, BS deletes at the cursor *(oracle;
+0, the last-boarding hour** (quirk: renaming a station clears its hour of the last boarding, AS/SB `+0x21`, so the next
+train that day sees f = 12 again; verified: oracle, `5560:000c` writes max bytes + a zero). Typed letters overwrite at the cursor, BS deletes at the cursor *(oracle;
 the remake's window 19 edits like a text field – only the result matters for the command)*.
 
 **Verification** *(oracle, 2026-12-05)*: `local/tmp/sched/cmp_sched.py` runs `3a59:02ea`, the window handlers
