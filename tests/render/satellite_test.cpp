@@ -1,150 +1,213 @@
-// Satellite approximation (render/satellite.hpp, a remake stand-in until M3.3): geometry and the colour rule on
-// synthetic sprites and maps; no game data.
+// Satellite map (render/satellite.hpp, maps.md "Satellite map", ui.md 4.4): geometry, marker, hover and click,
+// scroll bar, cell colours and the pixel pattern on synthetic tables and maps; no game data.
 #include "oa4/render/satellite.hpp"
 
+#include <array>
 #include <catch2/catch_test_macros.hpp>
-#include <string>
 
 #include "oa4/formats/error.hpp"
 
 using namespace oa4;
 using render::Point;
 using render::Rect;
+using render::SatelliteGeometry;
+using render::SatelliteRect;
 
 namespace {
 
 constexpr std::uint8_t kOld = 0xEE;
+const Rect kView{32, 16, 448, 432};
 
-// Sprite i: 2 x 2 pixels of index (i % 200) + 20 (column 0 transparent).
-render::MapGraphics make_graphics() {
-    render::MapGraphics g;
-    g.sprites.resize(formats::kSpriteCount);
-    for (std::size_t i = 0; i < g.sprites.size(); ++i) {
-        formats::Sprite& s = g.sprites[i];
-        s.image.width = 2;
-        s.image.height = 2;
-        s.image.pixels = {0, static_cast<std::uint8_t>(i % 200 + 20), 0, static_cast<std::uint8_t>(i % 200 + 20)};
+// The shipped per-stage values (maps.md); the colour table is synthetic.
+world::SatelliteTables make_tables() {
+    world::SatelliteTables t;
+    t.panel_width = {48, 96, 160};
+    t.thumb_step = {12, 4, 2};
+    t.thumb_left = {1, 7, 31};
+    t.thumb_right = {3, 7, 31};
+    for (std::size_t id = 1; id <= 128; ++id) {
+        t.colour[id] = static_cast<std::uint8_t>(id + 100);
     }
-    g.sprites[0x60].image = {};  // an empty sprite falls through to the level below
-    g.masks.assign(render::kSlopeMaskCount * render::kSlopeMaskBytes, 0);
-    g.tv.assign(world::kTotalSpriteIds, world::kNoMirror);
-    return g;
+    return t;
 }
 
+// Cell type x + 1 in every row; DB(type, 3) = type, so column x has colour x + 101.
 world::MapFiles make_files() {
     world::MapFiles f;
-    f.mb.assign(world::kMapCells, 1);
+    f.mb.resize(world::kMapCells);
+    for (std::size_t i = 0; i < world::kMapCells; ++i) {
+        f.mb[i] = static_cast<std::uint8_t>(i % 128 + 1);
+    }
     f.mr.assign(world::kMapCells * 2, 0);
     f.mh.assign(world::kMapCells, 12);
     f.ma.assign(world::kMapCells, 0);
     f.db.assign(512 * 16, 0xFF);
+    for (std::size_t type = 1; type <= 128; ++type) {
+        f.db[type * 16 + 3] = static_cast<std::uint8_t>(type);
+    }
     f.dr.assign(1024 * 12, 0xFF);
     f.dc.assign(3072, 0);
     f.av.assign(7168, 0);
     return f;
 }
 
-void set_type(world::MapFiles& f, int x, int y, std::uint8_t type) {
-    f.mb[static_cast<std::size_t>(y * 128 + x)] = type;
-}
-
-constexpr std::uint8_t colour_of(int id) {
-    return static_cast<std::uint8_t>(id % 200 + 20);
+constexpr std::uint8_t column_colour(int x) {
+    return static_cast<std::uint8_t>(x + 101);
 }
 
 }  // namespace
 
-TEST_CASE("satellite approximation: area and first cell", "[render][satellite]") {
-    CHECK(render::satellite_area({480, 16}, 160) == Rect{497, 23, 126, 121});
-    CHECK(render::satellite_area({592, 16}, 48) == Rect{609, 23, 14, 121});
-    const Rect area = render::satellite_area({480, 16}, 160);
-    CHECK(render::satellite_first_cell(area, {.cell_x = 8, .cell_y = 0}, {14, 54}) == Point{0, 0});
-    CHECK(render::satellite_first_cell(area, {.cell_x = 50, .cell_y = 3}, {14, 54}) == Point{26, 0});
-    CHECK(render::satellite_first_cell(area, {.cell_x = 100, .cell_y = 70}, {14, 54}) == Point{65, 7});
+TEST_CASE("satellite: geometry per stage", "[render][satellite]") {
+    const SatelliteGeometry s3 = render::satellite_geometry(3, {480, 16});
+    CHECK(s3 ==
+          SatelliteGeometry{
+              .stage = 3, .x1 = 498, .x2 = 618, .y1 = 23, .y2 = 143, .bar_y1 = 145, .bar_y2 = 152, .columns = 60});
+    const SatelliteGeometry s2 = render::satellite_geometry(2, {544, 16});
+    CHECK(s2.x1 == 562);
+    CHECK(s2.x2 == 619);
+    CHECK(s2.columns == 28);
+    const SatelliteGeometry s1 = render::satellite_geometry(1, {592, 16});
+    CHECK(s1.x1 == 610);
+    CHECK(s1.x2 == 627);
+    CHECK(s1.columns == 12);
+    CHECK(render::satellite_geometry(7, {480, 16}).stage == 3);
+    CHECK(render::satellite_in_box(s3, {498, 23}));
+    CHECK(render::satellite_in_box(s3, {618, 143}));
+    CHECK_FALSE(render::satellite_in_box(s3, {497, 50}));
+    CHECK_FALSE(render::satellite_in_box(s3, {500, 144}));
+    CHECK(render::satellite_in_bar(s3, {500, 145}));
+    CHECK_FALSE(render::satellite_in_bar(s3, {500, 153}));
 }
 
-TEST_CASE("satellite approximation: cells are 2 x 1 pixels, odd rows shifted by one", "[render][satellite]") {
-    const render::SatelliteView v{.area = {10, 10, 20, 8}, .first = {3, 4}};
-    CHECK(render::satellite_pixel(v, {3, 4}) == Point{10, 10});
-    CHECK(render::satellite_pixel(v, {3, 5}) == Point{11, 11});
-    CHECK(render::satellite_pixel(v, {5, 6}) == Point{14, 12});
-    CHECK(render::satellite_cell_at(v, {10, 10}) == Point{3, 4});
-    CHECK(render::satellite_cell_at(v, {11, 10}) == Point{3, 4});
-    CHECK(render::satellite_cell_at(v, {10, 11}) == Point{2, 5});  // right half of the shifted cell 2
-    CHECK(render::satellite_cell_at(v, {12, 11}) == Point{3, 5});
-    CHECK_FALSE(render::satellite_cell_at(v, {9, 10}).has_value());   // outside the area
-    CHECK_FALSE(render::satellite_cell_at(v, {10, 18}).has_value());  // below the area
-    const render::SatelliteView edge{.area = {0, 0, 20, 8}, .first = {0, 0}};
-    CHECK_FALSE(render::satellite_cell_at(edge, {0, 1}).has_value());  // left of cell 0 in an odd row
-    for (int y = 4; y < 12; ++y) {
-        for (int x = 3; x < 12; ++x) {
-            const Point p = render::satellite_pixel(v, {x, y});
-            if (v.area.contains(p)) {
-                CHECK(render::satellite_cell_at(v, p) == Point{x, y});
-            }
+TEST_CASE("satellite: view marker, hover rectangle and click", "[render][satellite]") {
+    const SatelliteGeometry g = render::satellite_geometry(3, {480, 16});
+    // Berlin start: x 514..542, y 23..77.
+    CHECK(render::satellite_marker(g, 0, {8, 0}, kView, 1) == SatelliteRect{514, 23, 542, 77});
+    CHECK(render::satellite_marker(g, 0, {8, 0}, kView, 2) == SatelliteRect{514, 23, 570, 131});
+    CHECK(render::satellite_marker(g, 4, {8, 10}, kView, 1) == SatelliteRect{506, 33, 534, 87});
+    // Hover: centred on the cursor, shifted to stay inside the box.
+    CHECK(render::satellite_hover(g, {560, 80}, kView, 1) == SatelliteRect{546, 53, 574, 107});
+    CHECK(render::satellite_hover(g, {500, 30}, kView, 1) == SatelliteRect{498, 23, 526, 77});
+    CHECK(render::satellite_hover(g, {618, 143}, kView, 1) == SatelliteRect{590, 89, 618, 143});
+    // Click: vx = (cx - X1 - z Wc) / 2 + e, vy = cy - 23 - z Hh.
+    CHECK(render::satellite_click_camera(g, 0, {600, 100}, kView, 1) == Point{44, 50});
+    CHECK(render::satellite_click_camera(g, 30, {600, 100}, kView, 1) == Point{74, 50});
+    CHECK(render::satellite_click_camera(g, 0, {600, 100}, kView, 1, 3) == Point{41, 50});
+    CHECK(render::satellite_click_camera(g, 0, {498, 23}, kView, 1) == Point{0, 0});
+    CHECK(render::satellite_click_camera(g, 0, {601, 100}, kView, 1) == Point{44, 50});  // C division by 2
+    // The marker of the clicked camera lies where the hover rectangle was.
+    const Point cam = render::satellite_click_camera(g, 0, {560, 80}, kView, 1);
+    CHECK(render::satellite_marker(g, 0, cam, kView, 1) == render::satellite_hover(g, {560, 80}, kView, 1));
+}
+
+TEST_CASE("satellite: scroll bar thumb and offsets", "[render][satellite]") {
+    const world::SatelliteTables t = make_tables();
+    const SatelliteGeometry g3 = render::satellite_geometry(3, {480, 16});
+    CHECK(render::satellite_thumb(g3, t, 0) == render::SatelliteThumb{498, 560, 0});
+    CHECK(render::satellite_thumb(g3, t, 100) == render::SatelliteThumb{556, 618, 58});  // at most 58
+    CHECK(render::satellite_thumb(g3, t, 31).scroll == 31);                              // k = 2: any value
+    const SatelliteGeometry g2 = render::satellite_geometry(2, {544, 16});
+    CHECK(render::satellite_thumb(g2, t, 500).scroll == 86);
+    CHECK(render::satellite_thumb(g2, t, 11).scroll == 10);  // multiples of 2 at stage 2 (k = 4)
+    const SatelliteGeometry g1 = render::satellite_geometry(1, {592, 16});
+    CHECK(render::satellite_thumb(g1, t, 7) == render::SatelliteThumb{611, 615, 6});  // multiples of 6
+    CHECK(render::satellite_thumb(g1, t, 500).scroll == 78);
+    CHECK(render::satellite_scroll_at(g3, t, 0) == 0);
+    CHECK(render::satellite_scroll_at(g3, t, 559) == 30);
+    CHECK(render::satellite_scroll_at(g3, t, 640) == 58);
+
+    world::SatelliteTables bad = t;
+    bad.thumb_step[1] = 0;
+    CHECK_THROWS_AS(render::SatelliteMap(bad), formats::FormatError);
+}
+
+TEST_CASE("satellite: cell colours", "[render][satellite]") {
+    world::MapFiles f = make_files();
+    const std::size_t i = 46 * 128 + 10;
+    f.mr[2 * i] = 1;          // track entry 1
+    f.dr[1 * 12 + 2] = 0x05;  // the higher level wins
+    f.dr[1 * 12 + 7] = 0x09;
+    f.dr[1 * 12 + 9] = 0x90;   // no colour: skipped
+    f.mb[47 * 128 + 10] = 0;   // type 0: no colour
+    f.mh[48 * 128 + 10] = 20;  // lowest corner level 5 (all four corners of (10, 48) are cells of rows 47..49)
+    f.mh[47 * 128 + 10] = 20;
+    f.mh[49 * 128 + 10] = 20;
+    f.mh[48 * 128 + 11] = 20;
+    f.db[11 * 16 + 5] = 0x30;
+    const world::MapData map = world::MapData::from_files(f, "synthetic");
+    const render::SatelliteMap sat(make_tables());
+    CHECK(sat.cell_colour(map, 3, 20) == column_colour(3));
+    CHECK(sat.cell_colour(map, 10, 46) == 0x09 + 100);
+    CHECK(sat.cell_colour(map, 10, 47) == render::kSatelliteNoColour);
+    CHECK(sat.cell_colour(map, 10, 48) == 0x30 + 100);  // DB at max(3, lowest corner level)
+}
+
+TEST_CASE("satellite: pixel pattern of the map rows", "[render][satellite]") {
+    const world::MapData map = world::MapData::from_files(make_files(), "synthetic");
+    const render::SatelliteMap sat(make_tables());
+    SECTION("stage 3, two pixels per column, odd rows one pixel right, frame pixels") {
+        const SatelliteGeometry g = render::satellite_geometry(3, {480, 16});
+        render::Framebuffer8 fb({640, 480}, kOld);
+        sat.draw_rows(fb, map, g, 4);
+        const int x = g.x1;
+        CHECK(fb.at({x, 23}) == 0xBF);  // row 6, even
+        CHECK(fb.at({x + 1, 23}) == 0xBB);
+        CHECK(fb.at({x + 2, 23}) == column_colour(5));
+        CHECK(fb.at({x + 3, 23}) == column_colour(5));
+        CHECK(fb.at({x + 6, 23}) == column_colour(7));
+        CHECK(fb.at({x + 8, 23}) == column_colour(8));
+        CHECK(fb.at({x + 119, 23}) == column_colour(4 + 59));
+        CHECK(fb.at({x + 120, 23}) == kOld);
+        CHECK(fb.at({x + 2, 24}) == column_colour(4));  // row 7, odd: p c0 c0 c1 c1 c2 c2 c3
+        CHECK(fb.at({x + 3, 24}) == column_colour(5));
+        CHECK(fb.at({x + 7, 24}) == column_colour(7));
+        CHECK(fb.at({x + 8, 24}) == column_colour(7));  // the previous group's last colour
+        CHECK(fb.at({x + 9, 24}) == column_colour(8));
+        CHECK(fb.at({x, 143}) == 0xBF);  // row 126
+        CHECK(fb.at({x + 5, 22}) == kOld);
+        CHECK(fb.at({x + 5, 144}) == kOld);
+    }
+    SECTION("stage 1 ends with the right frame") {
+        const SatelliteGeometry g = render::satellite_geometry(1, {592, 16});
+        render::Framebuffer8 fb({640, 480}, kOld);
+        sat.draw_rows(fb, map, g, 0, 6, 8);
+        const int x = g.x1;
+        CHECK(fb.at({x + 15, 23}) == column_colour(7));
+        CHECK(fb.at({x + 16, 23}) == column_colour(8));
+        CHECK(fb.at({x + 17, 23}) == column_colour(8));
+        CHECK(fb.at({x + 16, 24}) == column_colour(7));  // odd: p c0
+        CHECK(fb.at({x + 17, 24}) == column_colour(8));
+        const std::array<std::uint8_t, 6> frame{0xBB, 0xBF, 0xBF, 0xBF, 0xBB, 0xBB};
+        for (std::size_t i = 0; i < frame.size(); ++i) {
+            CHECK(fb.at({x + 18 + static_cast<int>(i), 23}) == frame[i]);
         }
+        CHECK(fb.at({x + 24, 23}) == kOld);
+        CHECK(fb.at({x + 5, 25}) == kOld);  // only rows 6 and 7 were asked for
     }
 }
 
-TEST_CASE("satellite approximation: colour of the top-most sprite, water, track, ground", "[render][satellite]") {
-    const render::MapGraphics g = make_graphics();
-    world::MapFiles f = make_files();
-    f.db[2 * 16 + 3] = 0x20;  // type 2: one sprite at the ground level
-    f.db[3 * 16 + 3] = 0x20;  // type 3: and a higher one
-    f.db[3 * 16 + 5] = 0x40;
-    f.db[4 * 16 + 3] = 0x34;  // type 4: water
-    f.db[5 * 16 + 3] = 0x20;  // type 5: an empty sprite on top falls through
-    f.db[5 * 16 + 4] = 0x60;
-    f.db[6 * 16 + 2] = 0x36;  // type 6: only soil below ground -> ground colour
-    set_type(f, 1, 0, 2);
-    set_type(f, 2, 0, 3);
-    set_type(f, 3, 0, 4);
-    set_type(f, 4, 0, 5);
-    set_type(f, 5, 0, 6);
-    set_type(f, 6, 0, 2);
-    f.dr[7 * 12 + 3] = 0x50;  // track entry 7 on cell (6, 0): drawn after the cell sprite, so it wins
-    f.mr[2 * 6] = 7;
-    const world::MapData map = world::MapData::from_files(f, "synthetic");
-    const render::SatelliteApprox sat(g, world::GameTables{});
-    CHECK(sat.cell_colour(map, 0, 0) == render::kSatelliteGround);
-    CHECK(sat.cell_colour(map, 1, 0) == colour_of(0x20));
-    CHECK(sat.cell_colour(map, 2, 0) == colour_of(0x40));
-    CHECK(sat.cell_colour(map, 3, 0) == colour_of(0x34));
-    CHECK(sat.cell_colour(map, 4, 0) == colour_of(0x20));
-    CHECK(sat.cell_colour(map, 5, 0) == render::kSatelliteGround);
-    CHECK(sat.cell_colour(map, 6, 0) == colour_of(0x50));
-}
+TEST_CASE("satellite: scroll bar and XOR rectangles", "[render][satellite]") {
+    const SatelliteGeometry g = render::satellite_geometry(3, {480, 16});
+    const render::SatelliteMap sat(make_tables());
+    render::Framebuffer8 fb({640, 480}, 0x10);
+    CHECK(sat.draw_bar(fb, g, 30) == 30);
+    // Thumb 528..590: outline 0x90, inside 0xBF; the rest of the track 0x0F.
+    CHECK(fb.at({g.x1, 148}) == 0x0F);
+    CHECK(fb.at({528, 148}) == 0x90);
+    CHECK(fb.at({529, 145}) == 0x90);
+    CHECK(fb.at({529, 148}) == 0xBF);
+    CHECK(fb.at({590, 148}) == 0x90);
+    CHECK(fb.at({g.x2, 152}) == 0x0F);
+    CHECK(fb.at({g.x2 + 1, 152}) == 0x10);
 
-TEST_CASE("satellite approximation: bare slopes take the main view's slope colour", "[render][satellite]") {
-    const render::MapGraphics g = make_graphics();
-    world::MapFiles f = make_files();
-    f.mh[10 * 128 + 10] = 14;  // raises the left corner of cell (10, 10)
-    world::GameTables t;
-    t.view.slope_colours.fill(0x80);
-    const render::SatelliteApprox sat(g, t);
-    const world::MapData map = world::MapData::from_files(f, "synthetic");
-    CHECK(sat.cell_colour(map, 10, 10) == 0x80);
-    CHECK(sat.cell_colour(map, 20, 20) == render::kSatelliteGround);  // flat
-    world::GameTables bad;
-    bad.view.slope_colour_index[3] = 17;
-    CHECK_THROWS_AS(render::SatelliteApprox(g, bad), formats::FormatError);
-}
-
-TEST_CASE("satellite approximation: drawing stays in the area and outlines the main view", "[render][satellite]") {
-    const render::MapGraphics g = make_graphics();
-    const world::MapData map = world::MapData::from_files(make_files(), "synthetic");
-    const render::SatelliteApprox sat(g, world::GameTables{});
-    render::Framebuffer8 fb({64, 40}, kOld);
-    const render::SatelliteView v{.area = {10, 10, 20, 8}, .first = {0, 0}};
-    sat.draw(fb, map, v, {.cell_x = 0, .cell_y = 0}, {2, 3});
-    // Outline x 10..14, y 10..12.
-    CHECK(fb.at({10, 10}) == render::kSatelliteOutline);
-    CHECK(fb.at({14, 12}) == render::kSatelliteOutline);
-    CHECK(fb.at({12, 11}) == render::kSatelliteGround);  // inside the outline
-    CHECK(fb.at({20, 14}) == render::kSatelliteGround);  // cell (5, 4)
-    CHECK(fb.at({10, 15}) == kOld);                      // odd row: cell 0 starts one pixel to the right
-    CHECK(fb.at({11, 15}) == render::kSatelliteGround);
-    CHECK(fb.at({9, 12}) == kOld);   // left of the area
-    CHECK(fb.at({30, 12}) == kOld);  // right of the area
-    CHECK(fb.at({12, 18}) == kOld);  // below the area
+    // XOR: edges flip, corners are hit twice, the part outside the box is clipped, not shifted.
+    render::SatelliteMap::xor_rect(fb, g, {490, 20, 520, 40});
+    CHECK(fb.at({520, 30}) == (0x10 ^ 0x0F));
+    CHECK(fb.at({505, 40}) == (0x10 ^ 0x0F));
+    CHECK(fb.at({520, 40}) == 0x10);                            // corner
+    CHECK(fb.at({505, 30}) == 0x10);                            // inside
+    CHECK(fb.at({490, 30}) == 0x10);                            // left edge outside the box
+    CHECK(fb.at({505, 20}) == 0x10);                            // top edge outside the box
+    render::SatelliteMap::xor_rect(fb, g, {490, 20, 520, 40});  // drawing it again erases it
+    CHECK(fb.at({520, 30}) == 0x10);
 }

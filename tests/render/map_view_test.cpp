@@ -1,4 +1,5 @@
-// Map view rules (docs/spec/formats/maps.md) on synthetic sprites, masks, tables and maps; no game data.
+// Map view rules (docs/spec/formats/maps.md) on synthetic sprites, masks, tables and maps; no game data. Covers the
+// full-size view, the cut level D < 15, the half-size view, the 180 degree view and the mesh option.
 #include "oa4/render/map_view.hpp"
 
 #include <algorithm>
@@ -40,6 +41,14 @@ render::MapGraphics make_graphics() {
         }
     }
     g.tv.assign(world::kTotalSpriteIds, world::kNoMirror);
+    // Half size: WIDE.DAT parity 1 (rows 0, 2, ...) and MT.X16 mask 4 = row 0 value 2, rows 1..15 value 1.
+    g.wide.assign(world::kTotalSpriteIds, 1);
+    g.masks16.assign(render::kSlopeMaskCount * render::kHalfMaskBytes, 0);
+    for (std::size_t row = 0; row < 16; ++row) {
+        for (std::size_t col = 0; col < 16; ++col) {
+            g.masks16[4 * render::kHalfMaskBytes + row * 16 + col] = row == 0 ? 2 : 1;
+        }
+    }
     return g;
 }
 
@@ -71,6 +80,9 @@ world::GameTables make_tables() {
     v.track_kind[0x60] = 1;
     v.track_kind[0x62] = 5;
     v.season_shift = 4;
+    for (std::size_t i = 0; i < v.rotate_remap.size(); ++i) {
+        v.rotate_remap[i] = static_cast<std::uint8_t>(i);  // identity unless a test changes it
+    }
     return t;
 }
 
@@ -108,12 +120,22 @@ struct Result {
 };
 
 Result draw(const world::MapFiles& files, const render::MapViewState& state = {},
-            const render::MapGraphics& graphics = make_graphics(), const world::GameTables& tables = make_tables()) {
+            const render::MapGraphics& graphics = make_graphics(), const world::GameTables& tables = make_tables(),
+            const render::MapViewport& view = {.cell_x = 8, .cell_y = 0}) {
     Result r{render::Framebuffer8({640, 480}, kOldPixel), {}};
     render::MapRenderer renderer(graphics, tables);
     renderer.set_trace(&r.trace);
-    renderer.draw(r.fb, world::MapData::from_files(files, "synthetic"), {.cell_x = 8, .cell_y = 0}, state);
+    renderer.draw(r.fb, world::MapData::from_files(files, "synthetic"), view, state);
     return r;
+}
+
+Result draw_view(const world::MapFiles& files, const render::MapViewport& view,
+                 const world::GameTables& tables = make_tables()) {
+    return draw(files, {}, make_graphics(), tables, view);
+}
+
+void set_height(world::MapFiles& f, int x, int y, std::uint8_t h) {
+    f.mh[static_cast<std::size_t>(y * 128 + x)] = h;
 }
 
 MapDrawCall sprite(int level, std::uint16_t id, int x, int y, bool mirrored = false) {
@@ -210,14 +232,14 @@ TEST_CASE("map view: sprite filter for soil, 0x0F and the deepest level", "[rend
     REQUIRE(r.cell() == std::vector{sprite(15, 9, kCellX, level_y(15) + 1)});
 }
 
-TEST_CASE("map view: season shift of ids 0 and 1, variants, special ids", "[render][mapview]") {
+TEST_CASE("map view: mesh shift of ids 0 and 1, variants, special ids", "[render][mapview]") {
     world::MapFiles f = make_files();
     set_db(f, 3, 1);
     set_db(f, 4, 0x30);  // scatter kind 0x1E: h(10, 46) = 3 * 10 / 3 + 838 / 7 = 129 -> 0x30 + 0
     set_db(f, 5, 0x38);  // -> 0x0C
     set_db(f, 6, 0xC7);  // -> DS:0x61B4
     render::MapViewState state;
-    state.season_shift = 6;
+    state.mesh = 6;
     state.sprite_c7 = 0x44;
     const Result r = draw(f, state);
     REQUIRE(r.cell() == std::vector{sprite(3, 7, kCellX, level_y(3) + 3), sprite(4, 0x30, kCellX, level_y(4) + 0),
@@ -329,21 +351,30 @@ TEST_CASE("map view: vehicle recolouring by model colour code", "[render][mapvie
     CHECK(r.fb.at({kCellX + 3, y}) == 0x50);
 }
 
-TEST_CASE("map view: flat empty ground gets terrain", "[render][mapview]") {
+TEST_CASE("map view: flat empty ground gets terrain only with a corner above level 3", "[render][mapview]") {
     world::MapFiles f = make_files();
-    set_db(f, 3, 0xFF);  // empty level 3 on flat ground: terrain with p7 = 0 (three equal corners)
+    set_db(f, 3, 0xFF);  // empty level 3 on flat ground at level 3: no terrain part, nothing drawn
+    CHECK(draw(f).cell().empty());
+
+    // The whole map one level higher (corners 16): the empty level 4 gets terrain with p7 = 0 (three equal corners).
+    f.mh.assign(world::kMapCells, 16);
     const Result r = draw(f);
     const auto calls = r.cell();
     REQUIRE(calls.size() == 1);
     CHECK(calls[0].kind == MapDrawCall::Kind::terrain);
-    CHECK(calls[0].level == 3);
-    CHECK(calls[0].corners == std::array{12, 12, 12, 12});
+    CHECK(calls[0].level == 4);
+    CHECK(calls[0].corners == std::array{16, 16, 16, 16});
     CHECK(calls[0].flags == std::array{0, 0, 2, 1, 0});
-    // Surface rows Y - 48 .. Y - 41 (row 0 value 2 -> 0x1E, others 0x1F), then 8 wall rows 0x1F.
-    CHECK(r.fb.at({kCellX, kCellY - 48}) == 0x1E);
-    CHECK(r.fb.at({kCellX + 31, kCellY - 47}) == 0x1F);
-    CHECK(r.fb.at({kCellX + 5, kCellY - 33}) == 0x1F);
-    CHECK(r.fb.at({kCellX + 5, kCellY - 32}) == kOldPixel);
+    // Surface rows Y - 64 .. Y - 57 (row 0 value 2 -> 0x1E with the mesh, others 0x1F), then 8 wall rows 0x1F; the
+    // cells below draw later and cover the wall's lower rows.
+    CHECK(r.fb.at({kCellX, kCellY - 64}) == 0x1E);
+    CHECK(r.fb.at({kCellX + 31, kCellY - 63}) == 0x1F);
+
+    // Mesh off (DS:0x0EE2 = 0): mask value 2 becomes 0x1F too.
+    render::MapViewState no_mesh;
+    no_mesh.mesh = 0;
+    const Result plain = draw(f, no_mesh);
+    CHECK(plain.fb.at({kCellX, kCellY - 64}) == 0x1F);
 }
 
 TEST_CASE("terrain shape: masks, walls and colours", "[render][mapview]") {
@@ -395,4 +426,165 @@ TEST_CASE("map view rejects bad input", "[render][mapview]") {
     render::MapViewport view{.cell_x = 8, .cell_y = 0};
     view.deepest_level = 16;
     CHECK_THROWS_AS(renderer.draw(fb, map, view), formats::FormatError);
+}
+
+// --- deepest level D < 15 (maps.md "Deepest level D < 15") ---------------------------------------------------------
+
+TEST_CASE("map view, cut: a cell above the cut becomes flat by capping and gets a terrain part", "[render][mapview]") {
+    world::MapFiles f = make_files();
+    f.mh.assign(world::kMapCells, 16);  // ground at level 4 everywhere
+    set_db(f, 3, 0xFF);
+    const Result r = draw_view(f, {.cell_x = 8, .cell_y = 0, .deepest_level = 3});
+    const auto calls = r.cell();
+    REQUIRE(calls.size() == 1);
+    // m = min(4, D) = 3; the corners capped to 12 are flat, the raw ones above 12 keep the terrain; the raw lowest
+    // level 4 > 3, so it is the slope call with the capped corners (p12 = 0, p11 = 0 below 15).
+    CHECK(calls[0].kind == MapDrawCall::Kind::terrain);
+    CHECK(calls[0].level == 3);
+    CHECK(calls[0].corners == std::array{12, 12, 12, 12});
+    CHECK(calls[0].flags == std::array{1, 0, 0, 0, 0});
+}
+
+TEST_CASE("map view, cut: soil only at L == D, nothing above D", "[render][mapview]") {
+    world::MapFiles f = make_files();
+    set_db(f, 1, 0x36);  // soil: only at L == D
+    set_db(f, 2, 0x0F);  // only at L >= D
+    set_db(f, 4, 0x20);  // above the cut
+    const Result r = draw_view(f, {.cell_x = 8, .cell_y = 0, .deepest_level = 2});
+    REQUIRE(r.cell() == std::vector{sprite(2, 0x0F, kCellX, level_y(2) + 3)});
+    const Result soil = draw_view(f, {.cell_x = 8, .cell_y = 0, .deepest_level = 1});
+    REQUIRE(soil.cell() == std::vector{sprite(1, 0x36, kCellX, level_y(1) + 2)});
+}
+
+TEST_CASE("map view, cut: a tower storey at the cut level on ground at D shows as sprite 2", "[render][mapview]") {
+    world::MapFiles f = make_files();
+    set_db(f, 3, 0x98);                  // k = 2, storey i = 0x101 + i
+    f.ma[kTestY * 128 + kTestX] = 0x08;  // 1 storey, roof 0x117 when allowed
+    const Result r = draw_view(f, {.cell_x = 8, .cell_y = 0, .deepest_level = 3});
+    // The roof is not drawn: D equals the cell's lowest corner level.
+    REQUIRE(r.cell() == std::vector{sprite(3, 0x0B, kCellX, level_y(3) + 3), sprite(3, 2, kCellX, level_y(3) + 2)});
+}
+
+TEST_CASE("map view, cut: the tower roof keeps the last storey's cut flag", "[render][mapview]") {
+    world::MapFiles f = make_files();
+    set_db(f, 3, 0x98);
+    f.ma[kTestY * 128 + kTestX] = 0x09;  // 2 storeys (levels 3, 4), done, bit 3: roof 0x117 at level 5
+    const Result r = draw_view(f, {.cell_x = 8, .cell_y = 0, .deepest_level = 4});
+    REQUIRE(r.cell() == std::vector{sprite(3, 0x0B, kCellX, level_y(3) + 3), sprite(3, 0x101, kCellX, level_y(3) + 1),
+                                    sprite(4, 0x102, kCellX, level_y(4) + 2),
+                                    sprite(5, 0x117, kCellX, level_y(5) + 3)});
+    // D = 3: the second storey lies above the cut and so does the roof's flag.
+    const Result low = draw_view(f, {.cell_x = 8, .cell_y = 0, .deepest_level = 3});
+    REQUIRE(low.cell() == std::vector{sprite(3, 0x0B, kCellX, level_y(3) + 3), sprite(3, 2, kCellX, level_y(3) + 2)});
+}
+
+// --- half size (maps.md "Half-size view") ----------------------------------------------------------------------------
+
+TEST_CASE("map view, half size: cell range, sprite position and half sprites", "[render][mapview]") {
+    CHECK(render::redraw_cells({.cell_x = 8, .cell_y = 0, .zoom = 2}) == render::CellRange{8, 39, -1, 127});
+    CHECK(render::redraw_cells({.cell_x = 8, .cell_y = 40, .zoom = 2}).y1 == 127);
+    CHECK(render::redraw_cells({.cell_x = 8, .cell_y = 0, .redraw = {32, 16, 448, 200}, .zoom = 2}).y1 ==
+          2 * (216 / 8) + 30);
+
+    world::MapFiles f = make_files();
+    set_db(f, 3, 0x20);
+    set_db(f, 4, 0x1F);  // composite: half sprite 1, half 0x1F four rows lower, half 0x1F
+    const Result r = draw_view(f, {.cell_x = 8, .cell_y = 0, .zoom = 2});
+    // Virtual X = 80, Yc - 16 = 312 (level 3) -> x = (80 - 32) / 2 + 32 = 56, y = (312 - 16) / 2 + 16 = 164; half
+    // offsets (offset + 1) / 2: 0x20 -> 0, 1 -> 1, 0x1F -> 2.
+    REQUIRE(r.cell() == std::vector{sprite(3, 0x20, 56, 164), sprite(4, 1, 56, 156 + 1),
+                                    sprite(4, 0x1F, 56, 156 + 2 + 4), sprite(4, 0x1F, 56, 156 + 2)});
+    CHECK(r.fb.at({57, 164}) == 0x20 + 20);  // 16 pixels wide, column 0 of the source pair (0, 1) is transparent
+    CHECK(r.fb.at({56, 164}) == kOldPixel);
+    CHECK(r.fb.at({72, 164}) == kOldPixel);  // nothing beyond 16 pixels
+}
+
+TEST_CASE("map view, half size: terrain halves", "[render][mapview]") {
+    const world::GameTables tables = make_tables();
+    world::ViewTables t = tables.view;
+    t.half_shape_y.fill(3);
+    const render::TerrainHalf full{.shape = 4, .top = 0, .rows = 8, .wall = 7, .surface_colour = 1, .wall_colour = 1};
+    // top = y - yoffH[s] - 2 c_top + 9, rows (H + 1) / 2, wall (e + 1) / 2; the right half is 8 pixels further.
+    CHECK(render::half_terrain(t, full, 12, 56, 187, false) == render::HalfTerrain{56, 187 - 3 - 24 + 9, 4, 4});
+    CHECK(render::half_terrain(t, full, 12, 56, 187, true).x == 64);
+    const render::TerrainHalf negative{.shape = 4, .rows = 0, .wall = -3};
+    CHECK(render::half_terrain(t, negative, 0, 0, 0, false).wall == -1);  // C division
+
+    // A flat map one level up: every cell draws terrain; the surface is drawn one row taller than its height and the
+    // wall one row longer, and the clip includes the row below the view (y 448), reported as overflow.
+    world::MapFiles f = make_files();
+    f.mh.assign(world::kMapCells, 16);
+    const render::MapGraphics g = make_graphics();
+    render::MapRenderer renderer(g, make_tables());
+    render::Framebuffer8 fb({640, 480}, kOldPixel);
+    renderer.draw(fb, world::MapData::from_files(f, "synthetic"), {.cell_x = 8, .cell_y = 0, .zoom = 2});
+    REQUIRE_FALSE(renderer.overflow().empty());
+    render::Framebuffer8 replay({640, 480}, kOldPixel);
+    for (const render::MapRenderer::Pixel& p : renderer.overflow()) {
+        CHECK(p.at.y == 448);
+        replay.put(p.at, p.index);
+    }
+    for (int x = 0; x < 640; ++x) {
+        CHECK(replay.at({x, 448}) == fb.at({x, 448}));
+    }
+    CHECK(fb.at({100, 448}) != kOldPixel);
+    CHECK(fb.at({100, 449}) == kOldPixel);
+    CHECK(fb.at({31, 200}) == kOldPixel);
+    CHECK(fb.at({480, 200}) == kOldPixel);
+    CHECK(fb.at({100, 15}) == kOldPixel);
+    // The full-size view of the same map never writes outside its rectangle.
+    render::Framebuffer8 full_fb({640, 480}, kOldPixel);
+    renderer.draw(full_fb, world::MapData::from_files(f, "synthetic"), {.cell_x = 8, .cell_y = 0});
+    CHECK(renderer.overflow().empty());
+    CHECK(full_fb.at({100, 448}) == kOldPixel);
+}
+
+TEST_CASE("map view, half size: needs WIDE.DAT and MT.X16", "[render][mapview]") {
+    render::MapGraphics g = make_graphics();
+    g.wide.clear();
+    render::MapRenderer renderer(g, make_tables());
+    render::Framebuffer8 fb({640, 480});
+    const world::MapData map = world::MapData::from_files(make_files(), "synthetic");
+    CHECK_THROWS_AS(renderer.draw(fb, map, {.cell_x = 8, .cell_y = 0, .zoom = 2}), formats::FormatError);
+    CHECK_THROWS_AS(renderer.draw(fb, map, {.cell_x = 8, .cell_y = 0, .zoom = 3}), formats::FormatError);
+    CHECK_NOTHROW(renderer.draw(fb, map, {.cell_x = 8, .cell_y = 0}));
+}
+
+// --- 180 degree view (maps.md "180 degree view") ------------------------------------------------------------------
+
+TEST_CASE("map view, rotated: mirrored cells, remap and drop list", "[render][mapview]") {
+    // The view cell (10, 46) shows the map cell (117, 81).
+    constexpr int kMx = 127 - kTestX;
+    constexpr int kMy = 127 - kTestY;
+    world::MapFiles f = make_files();
+    f.mb[kTestY * 128 + kTestX] = 1;
+    f.mb[kMy * 128 + kMx] = 2;
+    set_db(f, 3, 0x20);
+    set_db(f, 4, 0x13);  // dropped in the rotated view
+    set_db(f, 5, 0x22);
+    world::GameTables t = make_tables();
+    t.view.rotate_remap[0x20] = 0x24;
+    const Result r = draw_view(f, {.cell_x = 8, .cell_y = 0, .rotated = true}, t);
+    REQUIRE(r.cell() == std::vector{sprite(3, 0x24, kCellX, level_y(3) + 0), sprite(5, 0x22, kCellX, level_y(5) + 2)});
+    // Unrotated, the view cell is the plain type-1 cell.
+    CHECK(draw_view(f, {.cell_x = 8, .cell_y = 0}, t).cell().empty());
+}
+
+TEST_CASE("map view, rotated: corner heights come from the mirrored cell's right neighbour", "[render][mapview]") {
+    constexpr int kMx = 127 - kTestX;
+    constexpr int kMy = 127 - kTestY;
+    world::MapFiles f = make_files();
+    f.mb[kTestY * 128 + kTestX] = 1;
+    f.mb[kMy * 128 + kMx] = 2;
+    set_db(f, 3, 0x20);
+    // The view cell's left corner = MH & 0x3F of the linear cell after the mirrored one, (118, 81); bits 6-7 of the
+    // mirrored cell itself do not change the corner.
+    set_height(f, kMx + 1, kMy, 16);
+    set_height(f, kMx, kMy, 12 | 0xC0);
+    const Result r = draw_view(f, {.cell_x = 8, .cell_y = 0, .rotated = true});
+    const auto calls = r.cell();
+    REQUIRE(calls.size() == 2);
+    CHECK(calls[0] == sprite(3, 0x20, kCellX, level_y(3)));
+    CHECK(calls[1].kind == MapDrawCall::Kind::terrain);
+    CHECK(calls[1].corners == std::array{12, 16, 12, 12});
 }

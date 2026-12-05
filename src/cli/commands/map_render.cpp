@@ -1,5 +1,6 @@
-// map render <folder> --exe <_.EXE> --out <file.png> [...]: the full-size map view of a map/save folder as the
-// original draws it (docs/spec/formats/maps.md), written as a 640x480 PNG. With --from-snapshot the map layers,
+// map render <folder> --exe <_.EXE> --out <file.png> [...]: the main map view of a map/save folder as the original
+// draws it (docs/spec/formats/maps.md: full or half size, cut level, 180 degree view, mesh), written as a 640x480
+// PNG. With --from-snapshot the map layers,
 // office tower and vehicle tables, camera and view variables come from a memory snapshot of the running original
 // (local verification: compare the PNG with the raw DOSBox capture taken at the same moment).
 #include <array>
@@ -21,6 +22,7 @@
 #include "oa4/formats/error.hpp"
 #include "oa4/formats/palette.hpp"
 #include "oa4/formats/png.hpp"
+#include "oa4/render/camera.hpp"
 #include "oa4/render/framebuffer.hpp"
 #include "oa4/render/map_view.hpp"
 #include "oa4/render/scaling.hpp"
@@ -37,15 +39,21 @@ using oa4::formats::FormatError;
 
 constexpr std::string_view kUsage =
     "usage: map render <folder> --exe <_.EXE> --out <file.png> [--game <dir>] [--view x,y] [--from-snapshot <dir>]\n"
-    "                  [--palette <PLTn.COL>] [--bank n] [--level D] [--trace <file.txt>]\n"
+    "                  [--palette <PLTn.COL>] [--bank n] [--cut D] [--zoom 1|2] [--rotate] [--mesh 0|4]\n"
+    "                  [--trace <file.txt>]\n"
     "  --exe            the unpatched German CD _.EXE (tables of the map view)\n"
     "  --game           game folder with TILE.DAT, T01..T08.X32, MT.X32, TV.DAT, PLT1.COL (default: folder of --exe)\n"
     "  --view           top-left cell of the main map window (default 8,0, or the snapshot's camera)\n"
     "  --from-snapshot  memory snapshot folder (manifest.json, mem_00000.bin, mem_A0000.bin): take the runtime map\n"
-    "                   layers (EMS page frame), MA/AT, camera, deepest level and view variables from it\n"
+    "                   layers (EMS page frame), MA/AT, camera, deepest level, zoom, 180 degree flag and view\n"
+    "                   variables from it\n"
     "  --palette/--bank palette file and bank (default PLT1.COL bank 3 = daylight; with --from-snapshot the\n"
     "                   snapshot's current palette)\n"
-    "  --level          deepest visible level D (default 15)\n"
+    "  --cut, --level   deepest visible level D 0..15 (default 15 = no cut)\n"
+    "  --zoom           1 = full size (default), 2 = half size (DISPLAY SET: WIDE)\n"
+    "  --rotate         the 180 degree picture of the camera --view (the mirrored camera is computed and clamped\n"
+    "                   like the game does)\n"
+    "  --mesh           the mesh option DS:0x0EE2: 4 = grid lines (default), 0 = none\n"
     "  --trace          write every draw call as text (debugging, comparison with draw lists)\n";
 
 std::optional<std::pair<int, int>> parse_pair(const std::string& text) {
@@ -155,6 +163,7 @@ std::size_t count_differences(const std::vector<std::uint8_t>& a, const std::vec
 // EC00:0000 in the EMS page frame; MA, DB, DR, AT in segment 5c31, saves.md 1) and takes the view variables.
 oa4::world::MapData apply_snapshot(const oa4::world::MapData& map, const Snapshot& snap, oa4::render::MapViewport& view,
                                    oa4::render::MapViewState& state, bool keep_view) {
+    // The view variables of window 0 (maps.md "The isometric view").
     oa4::world::MapFiles files = map.files();
     const auto replace = [&](std::vector<std::uint8_t>& layer, std::size_t linear, const char* name) {
         std::vector<std::uint8_t> runtime = snap.bytes(linear, layer.size());
@@ -181,12 +190,11 @@ oa4::world::MapData apply_snapshot(const oa4::world::MapData& map, const Snapsho
     const auto origin = snap.bytes(origin_seg * 16 + 0xA0CA, 4);
     view.origin = {static_cast<std::int16_t>(origin[2] | (origin[3] << 8U)),
                    static_cast<std::int16_t>(origin[0] | (origin[1] << 8U))};
-    state.season_shift = snap.ds_word(0x0EE2);
+    state.mesh = snap.ds_word(0x0EE2);
     state.sprite_c7 = snap.ds_word(0x61B4);
-    if (snap.ds_word(0x0ECA) != 1 || snap.ds_word(0x0ED2) != 0) {
-        OA4_LOG_WARN("cli", "snapshot: zoom {} / rotation {}; only the full-size unrotated view is implemented",
-                     snap.ds_word(0x0ECA), snap.ds_word(0x0ED2));
-    }
+    view.zoom = snap.ds_word(0x0ECA) == 2 ? 2 : 1;
+    // DS:0x0ECE: the 180 degree window's value; the camera at DS:0x0E94 is the unrotated one.
+    view.rotated = snap.ds_word(0x0ECE) != 0;
     return oa4::world::MapData::from_files(std::move(files), "snapshot");
 }
 
@@ -206,9 +214,10 @@ namespace oa4::cli {
 
 int run_map_render(const Context& ctx) {
     std::string error;
-    constexpr std::array<std::string_view, 9> kValues{"--exe",     "--game", "--view",  "--out",  "--from-snapshot",
-                                                      "--palette", "--bank", "--level", "--trace"};
-    constexpr std::array<std::string_view, 1> kFlags{"--help"};
+    constexpr std::array<std::string_view, 12> kValues{"--exe",           "--game",    "--view", "--out",
+                                                       "--from-snapshot", "--palette", "--bank", "--level",
+                                                       "--cut",           "--zoom",    "--mesh", "--trace"};
+    constexpr std::array<std::string_view, 2> kFlags{"--help", "--rotate"};
     const auto args = parse_args(ctx.args, kValues, kFlags, error);
     if (args && args->has("--help")) {
         out(kUsage);
@@ -259,13 +268,44 @@ int run_map_render(const Context& ctx) {
                                                     *snap_dir + " DS:0x1F2A");
         }
     }
-    if (const auto text = args->value("--level")) {
+    for (const std::string_view name : {"--level", "--cut"}) {
+        if (const auto text = args->value(name)) {
+            const auto v = parse_int(*text);
+            if (!v || *v < 0 || *v > 15) {
+                OA4_LOG_ERROR("cli", "map render: {} expects 0..15 (got '{}')", name, *text);
+                return kExitUsage;
+            }
+            view.deepest_level = *v;
+        }
+    }
+    if (const auto text = args->value("--zoom")) {
         const auto v = parse_int(*text);
-        if (!v || *v < 0 || *v > 15) {
-            OA4_LOG_ERROR("cli", "map render: --level expects 0..15 (got '{}')", *text);
+        if (!v || (*v != 1 && *v != 2)) {
+            OA4_LOG_ERROR("cli", "map render: --zoom expects 1 or 2 (got '{}')", *text);
             return kExitUsage;
         }
-        view.deepest_level = *v;
+        view.zoom = *v;
+    }
+    if (const auto text = args->value("--mesh")) {
+        const auto v = parse_int(*text);
+        if (!v || (*v != 0 && *v != 4)) {
+            OA4_LOG_ERROR("cli", "map render: --mesh expects 0 or 4 (got '{}')", *text);
+            return kExitUsage;
+        }
+        state.mesh = static_cast<std::uint16_t>(*v);
+    }
+    if (args->has("--rotate")) {
+        view.rotated = true;
+    }
+    const int camera_x = view.cell_x;
+    const int camera_y = view.cell_y;
+    if (view.rotated) {
+        // `1177:0ea6`: the picture is drawn with the mirrored camera, clamped like every camera change.
+        const render::Camera mirrored =
+            render::rotated_camera({.cell_x = view.cell_x, .cell_y = view.cell_y}, view.redraw, view.zoom,
+                                   render::camera_limits(view.redraw, view.zoom));
+        view.cell_x = mirrored.cell_x;
+        view.cell_y = mirrored.cell_y;
     }
 
     const render::MapGraphics graphics = render::MapGraphics::load(game);
@@ -295,9 +335,11 @@ int run_map_render(const Context& ctx) {
         const std::vector<std::uint8_t> bytes(text.begin(), text.end());
         formats::write_file(*trace_path, bytes);
     }
-    out(std::format("{}: view cell ({}, {}), origin ({}, {}), D {}, written {} ({} draw calls traced)\n",
-                    folder.string(), view.cell_x, view.cell_y, view.origin.x, view.origin.y, view.deepest_level,
-                    out_path.string(), trace.size()));
+    out(std::format(
+        "{}: camera ({}, {}), drawn top-left cell ({}, {}){}, origin ({}, {}), D {}, zoom {}, mesh {}, "
+        "written {} ({} draw calls traced)\n",
+        folder.string(), camera_x, camera_y, view.cell_x, view.cell_y, view.rotated ? " rotated" : "", view.origin.x,
+        view.origin.y, view.deepest_level, view.zoom, state.mesh, out_path.string(), trace.size()));
     return kExitOk;
 }
 

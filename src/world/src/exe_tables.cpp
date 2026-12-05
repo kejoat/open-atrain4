@@ -57,6 +57,15 @@ constexpr std::size_t kSeasonShift = 0x0EE2;
 constexpr std::size_t kCarColour = 0x42;
 constexpr std::size_t kRecolourLow = 0x4680;
 constexpr std::size_t kRecolourHigh = 0x46B0;
+constexpr std::size_t kHalfShapeY = 0x4500;
+constexpr std::size_t kRotateRemap = 0x3454;  // ..0x3547
+
+// Satellite map tables (maps.md "Satellite map"); the per-stage bytes are indexed with the stage 1..3.
+constexpr std::size_t kSatColour = 0x499E;
+constexpr std::size_t kSatWidth = 0x489C;
+constexpr std::size_t kSatStep = 0x4898;
+constexpr std::size_t kSatLeft = 0x4890;
+constexpr std::size_t kSatRight = 0x4894;
 
 template <class T, std::size_t N>
 void read_words(std::span<const std::uint8_t> exe, std::size_t file_offset, std::array<T, N>& out) {
@@ -115,8 +124,28 @@ ViewTables read_view_tables(std::span<const std::uint8_t> exe, const std::string
     copy_bytes(kRecolourLow, v.recolour_low);
     copy_bytes(kRecolourHigh, v.recolour_high);
     v.season_shift = le16(exe, at(kSeasonShift));
+    read_words(exe, at(kHalfShapeY), v.half_shape_y);
+    copy_bytes(kRotateRemap, v.rotate_remap);
     check_view_tables(v, name);
     return v;
+}
+
+SatelliteTables read_satellite_tables(std::span<const std::uint8_t> exe, const std::string& name) {
+    const auto at = [](std::size_t ds) { return kDsToFile + ds; };
+    SatelliteTables s;
+    std::copy_n(exe.begin() + static_cast<std::ptrdiff_t>(at(kSatColour)), s.colour.size(), s.colour.begin());
+    for (std::size_t i = 0; i < 3; ++i) {
+        s.panel_width[i] = exe[at(kSatWidth + 1 + i)];
+        s.thumb_step[i] = exe[at(kSatStep + 1 + i)];
+        s.thumb_left[i] = exe[at(kSatLeft + 1 + i)];
+        s.thumb_right[i] = exe[at(kSatRight + 1 + i)];
+        // The scroll offset is computed as 2 e / k; the panel must hold its frame and map box.
+        if (s.thumb_step[i] == 0 || s.panel_width[i] < 48) {
+            fail(name, ": satellite stage ", i + 1, " has panel width ", static_cast<int>(s.panel_width[i]),
+                 " and thumb step ", static_cast<int>(s.thumb_step[i]), " (expected a width >= 48, a step > 0)");
+        }
+    }
+    return s;
 }
 
 // Transport tables (transport.md 2.3, 3.2-3.4, 3.8.4, 4.4, 4.6, 5.1; city-and-market.md 1.9). Keep in sync with
@@ -225,6 +254,7 @@ GameTables read_exe_tables(std::span<const std::uint8_t> exe, const std::string&
         t.pieces[i] = le16(exe, at(kPieces + 2 * i));
     }
     t.view = read_view_tables(exe, name);
+    t.satellite = read_satellite_tables(exe, name);
     t.transport = read_transport_tables(exe);
     t.city_windows = read_windows(exe, kCityWindows);
     return t;
