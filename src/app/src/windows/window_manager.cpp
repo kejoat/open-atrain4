@@ -204,6 +204,21 @@ void WindowManager::map_redrawn(WindowContext& ctx) {
     }
 }
 
+void WindowManager::screen_redrawn(WindowContext& ctx) {
+    for (std::size_t i = 0; i < open_.size(); ++i) {
+        open_[i].window->on_screen_redraw(ctx);
+    }
+}
+
+bool WindowManager::contains(std::string_view name) const noexcept {
+    for (const Open& o : open_) {
+        if (o.entry->name == name) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void WindowManager::close_top(WindowContext& ctx) {
     if (!open_.empty()) {
         close_at(ctx, open_.size() - 1);

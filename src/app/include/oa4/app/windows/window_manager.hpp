@@ -40,6 +40,9 @@ public:
     void hour(WindowContext& ctx);
     // The map view was redrawn: non-modal windows lying over it draw themselves again.
     void map_redrawn(WindowContext& ctx);
+    // The map screen was drawn as a whole: every open window may draw itself again (GameWindow::on_screen_redraw).
+    void screen_redrawn(WindowContext& ctx);
+    [[nodiscard]] bool contains(std::string_view name) const noexcept;
 
     // Closes the topmost window / all windows in reverse order.
     void close_top(WindowContext& ctx);

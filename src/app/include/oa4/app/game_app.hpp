@@ -61,6 +61,7 @@ struct AppResources {
     ui::UiResources ui{};
     ui::CursorImage cursor{};
     ui::ClockNames clock_names{};
+    VehicleTexts vehicle_texts{};               // right panel vehicle info (windows/vehicle_texts.hpp)
     const world::GameTables* tables = nullptr;  // null: sessions without the transport model
     MapPainter* painter = nullptr;              // null: the map view stays black
     audio::SoundLibrary sounds{};               // clips and CD tracks of the data folder (G12)

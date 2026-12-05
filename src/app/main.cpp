@@ -332,6 +332,7 @@ struct LoadedData {
         exe = src.read_vector(0, static_cast<std::size_t>(src.size()));
         cursor = oa4::ui::read_cursor_from_exe(exe);
         clock_names = oa4::ui::read_clock_names_from_exe(exe);
+        vehicle_texts = oa4::app::read_vehicle_texts_from_exe(exe);
         try {
             tables = oa4::world::read_exe_tables(exe, game.exe.string());
         } catch (const std::exception& e) {
@@ -357,6 +358,7 @@ struct LoadedData {
     std::vector<std::uint8_t> exe;
     oa4::ui::CursorImage cursor{};
     oa4::ui::ClockNames clock_names{};
+    oa4::app::VehicleTexts vehicle_texts{};
     oa4::world::GameTables tables;
     oa4::render::MapGraphics graphics;
     std::unique_ptr<RendererPainter> painter;
@@ -443,6 +445,7 @@ public:
           app_({.ui = data.ui.resources(&data.dial, &data.pname),
                 .cursor = data.cursor,
                 .clock_names = data.clock_names,
+                .vehicle_texts = data.vehicle_texts,
                 .tables = &data.tables,
                 .painter = data.painter.get(),
                 .sounds = oa4::app::audio::SoundLibrary::from_data_set(data.set),
