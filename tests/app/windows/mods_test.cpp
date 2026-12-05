@@ -471,6 +471,14 @@ TEST_CASE("mods window in a running game: game-changing mods stay fixed", "[app]
     app::GameApp a(fx.resources(), fx.config(), app::Settings{});
     a.set_canvas({640, 480});
     REQUIRE(a.new_game(0));
+    // The installed mods that cannot load (c_needs, d_future, e_broken) are named first, one message each (D5).
+    CHECK(a.pending_messages() == 3);
+    for (int i = 0; i < 8 && (a.pending_messages() > 0 || a.message_open()); ++i) {
+        a.frame(0);
+        click(a, {300, 200});
+    }
+    a.frame(0);
+    REQUIRE_FALSE(a.modal_open());
     a.press(ui::system_menu::mods);
     REQUIRE(a.window_name() == "mods");
     key(a, 'n');  // b_rules

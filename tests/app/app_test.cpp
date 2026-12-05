@@ -1346,6 +1346,52 @@ TEST_CASE("System menu: Mods opens the mod manager, the map editor only on the t
     CHECK_FALSE(g.editor_requested());
 }
 
+TEST_CASE("mod errors: the app names a mod that cannot start and one that is suspended (D5)", "[app][mods][ui]") {
+    Fixture fx;
+    // Own synthetic Lua mods: one whose main script does not compile, one that fails in every hourly handler.
+    const fs::path mods_dir = fx.root / "mods";
+    const auto lua_mod = [&mods_dir](const std::string& id, const std::string& script) {
+        fs::create_directories(mods_dir / id / "scripts");
+        std::ofstream(mods_dir / id / "mod.json")
+            << R"({"manifest":1,"id":")" << id << R"(","name":"Test","version":"1.0.0","authors":["Test"],)"
+            << R"("license":"MIT","game":"*","api":"1.0","contents":{"scripts":{"sim":"scripts/main.lua"}}})";
+        std::ofstream(mods_dir / id / "scripts" / "main.lua") << script;
+    };
+    lua_mod("broken", "this is not lua");
+    lua_mod("failing", R"(oa4.on("time.hour", function(ev) error("no " .. ev.hour) end))");
+    app::AppConfig config = fx.config();
+    REQUIRE(app::ensure_user_dirs(config.dirs, nullptr));
+    config.mods = std::make_shared<const app::GameMods>(mods_dir);
+    app::Settings settings;
+    settings.messages = false;  // mod notices are shown anyway
+    settings.language = app::Language::en;
+    app::GameApp a(fx.resources(), config, settings);
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    const auto text_of = [](const ui::ResolvedMessage& m) {
+        std::string text;
+        for (const std::string& line : m.lines) {
+            text += line + " ";
+        }
+        return text;
+    };
+    REQUIRE(a.pending_messages() == 1);
+    INFO(text_of(a.queued_messages().front()));
+    CHECK(text_of(a.queued_messages().front()).find("MOD BROKEN 1.0.0 (BROKEN) CANNOT START") != std::string::npos);
+    a.frame(0);
+    click(a, {300, 200});
+    a.frame(0);
+    REQUIRE_FALSE(a.modal_open());
+    // Three failing hours suspend it; the app takes the notice after the tick and stops there.
+    for (int i = 0; i < 200 && a.pending_messages() == 0; ++i) {
+        a.frame(100'000);
+    }
+    REQUIRE(a.pending_messages() == 1);
+    const std::string text = text_of(a.queued_messages().front());
+    INFO(text);
+    CHECK(text.find("MOD FAILING 1.0.0 (FAILING) SUSPENDED: 3 SCRIPT ERRORS") != std::string::npos);
+}
+
 TEST_CASE("load with a missing mod: the app says which mods are missing or changed", "[app][mods][ui]") {
     Fixture fx;
     // A data mod that patches the start cash (own synthetic content).

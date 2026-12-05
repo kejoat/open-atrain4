@@ -125,6 +125,8 @@ public:
     [[nodiscard]] save::ModComparison mod_changes() const;
     // Message boxes the mods asked for since the last call (UTF-8).
     [[nodiscard]] std::vector<scripting::UiMessage> take_mod_messages();
+    // Suspended mods and sim scripts that could not start since the last call (SessionMods::take_notices).
+    [[nodiscard]] std::vector<ModNotice> take_mod_notices();
 
     // The map as it is now (layers and vehicles of the transport model, or the files as read); for the renderer.
     [[nodiscard]] world::MapData map_data() const;

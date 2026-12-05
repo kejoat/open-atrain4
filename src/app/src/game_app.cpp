@@ -511,6 +511,8 @@ bool GameApp::new_game(std::size_t map_index) {
     }
     session_ = std::move(s);
     enter_map_screen();
+    report_mod_problems();
+    queue_mod_messages();  // scripts that could not start, a suspension in game.init
     return true;
 }
 
@@ -535,6 +537,8 @@ bool GameApp::load_slot(unsigned slot) {
     session_ = std::move(s);
     enter_map_screen();
     report_mod_changes();
+    report_mod_problems();
+    queue_mod_messages();
     return true;
 }
 
@@ -935,6 +939,24 @@ void GameApp::queue_mod_messages() {
     for (const scripting::UiMessage& m : session_->take_mod_messages()) {
         OA4_LOG_INFO("mods", "message of mod '{}' ({}): {}", m.mod, log::untrusted(m.key), log::untrusted(m.text));
         queue_message(1000 + kAdvisor, 0, to_game_text(m.text), true);
+    }
+    // Suspensions and scripts that could not start (D5): always shown, also with messages off.
+    for (const ModNotice& n : session_->take_mod_notices()) {
+        const std::string text = mod_notice_text(n, language());
+        OA4_LOG_INFO("mods", "mod notice shown: {}", log::untrusted(text));
+        queue_message(1000 + kAdvisor, 0, text, true);
+    }
+}
+
+void GameApp::report_mod_problems() {
+    if (!config_.mods || config_.mods.get() == reported_mods_) {
+        return;
+    }
+    reported_mods_ = config_.mods.get();
+    for (const ModNotice& n : config_.mods->load_problems()) {
+        const std::string text = mod_notice_text(n, language());
+        OA4_LOG_INFO("mods", "mod notice shown: {}", log::untrusted(text));
+        queue_message(1000 + kAdvisor, 0, text, true);
     }
 }
 

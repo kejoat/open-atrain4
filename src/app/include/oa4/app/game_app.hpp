@@ -286,6 +286,8 @@ private:
     // dialog comes with the mod manager, M8.11).
     void queue_mod_messages();
     void report_mod_changes();
+    // Installed mods that cannot load (GameMods::load_problems), once per mod set (D5).
+    void report_mod_problems();
     // A notice now (over the title / list windows) or queued (map screen).
     void notify(Text text_id);
 
@@ -335,9 +337,10 @@ private:
     float zoom_rest_ = 0;   // wheel fractions of the map zoom
     float modal_rest_ = 0;  // wheel fractions of a window's list
     int satellite_stage_ = 3;
-    std::uint16_t drawn_hour_ = 0xFFFF;  // hour of the clock in the date bar
-    std::uint64_t drawn_ticks_ = 0;      // session ticks of the last map picture
-    std::uint64_t saved_ticks_ = 0;      // session ticks at start, load or the last save (unsaved-game check)
+    std::uint16_t drawn_hour_ = 0xFFFF;        // hour of the clock in the date bar
+    std::uint64_t drawn_ticks_ = 0;            // session ticks of the last map picture
+    const GameMods* reported_mods_ = nullptr;  // mod set whose load problems were shown (report_mod_problems)
+    std::uint64_t saved_ticks_ = 0;            // session ticks at start, load or the last save (unsaved-game check)
 
     // Rule options page state.
     enum class Pending : std::uint8_t { none, rules_from_info };

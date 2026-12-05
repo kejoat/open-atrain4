@@ -1158,6 +1158,9 @@ int run(std::span<const std::string_view> args, const fs::path& exe_dir) {
                              for (auto& line : oa4::editor_ui::crash_info()) {
                                  info.push_back(std::move(line));
                              }
+                             for (auto& line : oa4::app::mods_crash_info()) {  // M8.12: the game's mods
+                                 info.push_back(std::move(line));
+                             }
                              return info;
                          }});
     int result = kExitError;

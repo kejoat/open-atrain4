@@ -104,6 +104,12 @@ enum class Text : std::uint8_t {
     mods_changed,
     main_menu,
     main_menu_unsaved,
+    mod_suspended,     // %1 = mod, %2 = cause
+    mod_cause_errors,  // %1 = count, %2 = hook
+    mod_cause_budget,  // %1 = hook
+    mod_cause_memory,  // %1 = hook
+    mod_cannot_start,  // %1 = mod, %2 = reason
+    mod_not_loaded,    // %1 = mod, %2 = reason
     count_,
 };
 

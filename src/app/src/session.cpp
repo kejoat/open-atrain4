@@ -413,6 +413,10 @@ std::vector<scripting::UiMessage> GameSession::take_mod_messages() {
     return mods_ ? mods_->take_messages() : std::vector<scripting::UiMessage>{};
 }
 
+std::vector<ModNotice> GameSession::take_mod_notices() {
+    return mods_ ? mods_->take_notices() : std::vector<ModNotice>{};
+}
+
 void GameSession::set_view(const render::Camera& camera) {
     av_.set_word(kAvWindow0X, static_cast<std::uint16_t>(camera.cell_x));
     av_.set_word(kAvWindow0Y, static_cast<std::uint16_t>(camera.cell_y));
