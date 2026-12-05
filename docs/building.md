@@ -124,7 +124,9 @@ used). Missing files are named in an error window and in the log; nothing is eve
   headless runs never use it. The title screen is always the 640x480 canvas, drawn at the map screen's zoom (capped
   by what fits), so the System menu has the same size on both screens (`app::canvas_scaling`).
 - Keys and mouse as in the original: right click = Esc, Alt-1..9 / Alt-S shortcuts, Right Shift + arrows scroll,
-  arrows move the cursor; F1 diagnostics overlay, F11 fullscreen.
+  arrows move the cursor; F1 diagnostics overlay, F11 fullscreen. The mouse wheel zooms the map (remake extra, not
+  in the Classic canvas): half size, full size, then 2x and 3x magnification (`openA4.json` `extras.magnify` = the
+  highest level, 1..3).
 - **Player data** (ADR 0012): `%APPDATA%\OpenA4` (Linux `~/.local/share/OpenA4`) with `saves/SAV01..SAV10`
   (complete original-format save folders + `OPENA4.JSON`), `openA4.json` (settings; the first defaults come from the
   edition's `DIP.DAT`), `logs/openA4.log` and `crash/`. A file `portable.txt` next to the executable switches to
@@ -137,6 +139,13 @@ clicks a button one frame before the end, for screenshots; a window registry nam
 opens that game window). The CTest `app.smoke-headless` runs this when
 `A4_TEST_DATA` points to a data folder and is skipped otherwise (CI has no game data); the screen flow itself is
 unit-tested on synthetic data (`tests/app`).
+
+Frame-time check: `openA4 --headless --data <folder> --user-dir <tmp> --window 3840x2160 --zoom 4 --new-game 1
+--speed 40 --bench-frames 600` prints average, 95th percentile and maximum milliseconds per frame for simulation, map
+drawing, UI, palette conversion and present (vsync off during the bench; `--zoom` sets the canvas zoom for one run).
+Headless uses SDL's software renderer, so its present is far slower than a GPU's; compare runs on the same machine
+and without parallel builds. Reference (release, 2026-12-05, 960x540 canvas at zoom 4, speed 40): about 6 ms per
+frame in total, of which map 2 ms, present 4 ms (software), simulation and UI below 0.2 ms.
 
 ## Map editor (M9.3 shell, M9.4 terrain, M9.5 catalogue, M9.7 tracks and stations)
 

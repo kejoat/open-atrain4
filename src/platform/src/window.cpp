@@ -120,6 +120,10 @@ struct Window::Impl {
                                         std::format("RGBA32 streaming {}x{} renderer={} max={}", size.w, size.h,
                                                     info.name, info.max_texture_size));
             }
+            // The canvas is always opaque (alpha 255): copying instead of blending gives the same pixels, cheaper.
+            if (!SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_NONE)) {
+                detail::warn_sdl_error("SDL_SetTextureBlendMode", "none");
+            }
             texture_size = size;
             texture_smooth = !smooth;  // force the scale mode below
             OA4_LOG_DEBUG("platform", "canvas texture {}x{} created", size.w, size.h);
@@ -393,7 +397,15 @@ bool Window::ui_wants_keyboard() const {
 
 void Window::present(const render::Rgba32Image& canvas, const render::Presentation& where) {
     SDL_Renderer* r = impl_->renderer;
-    if (!SDL_SetRenderDrawColor(r, 0, 0, 0, SDL_ALPHA_OPAQUE) || !SDL_RenderClear(r)) {
+    // The opaque canvas covers the whole output when there are no bars around it: clearing first only costs a
+    // full-screen fill (several ms at 4K on the software renderer) and changes no pixel.
+    int out_w = 0;
+    int out_h = 0;
+    const bool has_canvas = canvas.size.w > 0 && canvas.size.h > 0 && !where.dest.empty();
+    const bool covers = has_canvas && SDL_GetCurrentRenderOutputSize(r, &out_w, &out_h) && where.dest.x <= 0 &&
+                        where.dest.y <= 0 && where.dest.x + where.dest.w >= out_w &&
+                        where.dest.y + where.dest.h >= out_h;
+    if (!covers && (!SDL_SetRenderDrawColor(r, 0, 0, 0, SDL_ALPHA_OPAQUE) || !SDL_RenderClear(r))) {
         detail::warn_sdl_error("SDL_RenderClear", impl_->info.name);
     }
     if (canvas.size.w > 0 && canvas.size.h > 0 && !where.dest.empty()) {
