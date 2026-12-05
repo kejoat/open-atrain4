@@ -1,5 +1,8 @@
 # Map validator rules
 
+How to use the editor: [`map-editor.md`](map-editor.md) (German: [`map-editor.de.md`](map-editor.de.md)); why these
+rules exist: [`map-format.md`](map-format.md).
+
 The map editor and `openA4-cli map validate <folder> [--exe <_.EXE>] [--quiet]` check a `MAPnn` or `SAVnn` folder
 against the rules below ("will this load and run in the original game?"). The exit code is 0 without errors and 1 with
 errors; warnings and info never fail it. `--exe` adds the checks that need the transport tables of your own `_.EXE`.

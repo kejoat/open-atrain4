@@ -1,0 +1,204 @@
+# Karteneditor: Anleitung
+
+Eigene Karte bauen, prüfen und im OpenA4 oder im Original (DOSBox) spielen. English version:
+[`map-editor.md`](map-editor.md) (mit Hintergrund zum Dateiformat: [`map-format.md`](map-format.md), englisch). Alle
+Prüfregeln: [`map-rules.md`](map-rules.md) (englisch, Regel-IDs wie `F-AV-ZOOM`).
+
+Du brauchst OpenA4 (der Editor ist ein Modus davon) und, für die echte Grafik, deine eigene Kopie des Spiels
+(`--data <Ordner>`). Ohne Spieldaten zeigt der Editor einfache Vorschaugrafik; alles funktioniert trotzdem.
+
+## 1. Schnellstart: erste Karte in 10 Minuten
+
+1. Editor starten: `openA4 --editor` (neue leere Karte) oder im Spiel Titelbild, Menü System, **Karteneditor**.
+   Mit `--data <Spieleordner>` siehst du die echte Grafik.
+2. **H** (Gelände) drücken, linke Maustaste halten und ziehen: ein Hügel entsteht.
+3. **R** (Gleise): auf eine Zelle drücken, auf einer weit entfernten loslassen: Gleis gebaut. **A** (Bahnhöfe): am
+   Gleisende klicken, Bahnhof gebaut; am anderen Ende ebenso.
+4. **V** (Fahrzeuge): Zug wählen, kaufen, neben einem Bahnhof auf das Gleis klicken: der Zug steht.
+5. **Datei > Speichern unter ...**, Kartenname (höchstens 16 Zeichen).
+6. **Datei > Exportieren > In DOSBox kopieren ...** (Abschnitt 5).
+
+Rückgängig: Strg+Z, Wiederholen: Strg+Y. Nichts ist endgültig, bis du speicherst.
+
+## 2. Öffnen, neu, speichern
+
+| Menü | Wirkung |
+|---|---|
+| Datei > Neue leere Karte (Strg+N) | Flaches Land, nichts gebaut. Enthält keine Spieldaten, das Ergebnis darf geteilt werden (Abschnitt 6). |
+| Datei > Neu: geleerte Kopie dieser Karte | Die offene Karte ohne alles Gebaute. |
+| Datei > Öffnen ... (Strg+O) | Ordner `MAPnn` oder `SAVnn`, oder eine "bekannte Karte" aus der Liste. |
+| Datei > Speichern (Strg+S), Speichern unter ... (Strg+Umschalt+S) | Schreibt nach `<Benutzerdaten>/editor/maps/<Name>/`. |
+
+- **Originalkarten sind schreibgeschützt.** Du kannst sie öffnen und am Bildschirm ändern, geschrieben wird nur mit
+  *Speichern unter*; der Originalordner bleibt unberührt.
+- Eine aus einer Originalkarte entstandene Karte ist **abgeleitet** und bleibt auf deinem PC: Daraus gibt es kein
+  Mod-Paket (es enthielte Spieldaten). Karten aus **Neue leere Karte** haben diese Grenze nicht.
+- Autospeichern alle 3 Minuten nach `<Benutzerdaten>/editor/autosave/`.
+- `<Benutzerdaten>` ist unter Windows `%APPDATA%\OpenA4`, unter Linux `~/.local/share/OpenA4`, bei portabler
+  Installation `userdata` neben dem Programm.
+
+## 3. Der Bildschirm
+
+| Bereich | Zweck |
+|---|---|
+| Links: **Werkzeuge** | Werkzeuge, Arbeitsebene, Pinselgröße. |
+| Rechts: **Eigenschaften** | Alles zur Zelle unter dem Mauszeiger (Typ, Höhe, Ecken, Gleis, Gebäudezustand). |
+| Rechts: **Katalog** | Wie viele Zell- und Gleisstapel die Karte nutzt (Grenzen: Abschnitt 8). |
+| Unten: **Prüfung** | Meldungen der Regelprüfung (Fehler, Warnungen, Info). |
+| Unten: **Verlauf** | Die Rückgängig-Schritte; Klick springt dorthin. |
+
+| Taste | Wirkung | Taste | Wirkung |
+|---|---|---|---|
+| S, H, G, B, T | Auswählen, Gelände, Boden, Gebäude, Hochhäuser | R, W, A, D, V | Gleise, Straßen, Bahnhöfe, Abriss, Fahrzeuge |
+| Strg+Z / Strg+Y | Rückgängig / Wiederholen | Strg+S, Strg+Umschalt+S, Strg+O, Strg+N | Speichern, Speichern unter, Öffnen, Neu |
+| Bild auf/ab oder Mausrad | Arbeitsebene | `[` `]` | Pinsel kleiner / größer |
+| Pfeiltasten, mittlere Maustaste ziehen | Verschieben | Esc | Strich oder Ziehen abbrechen |
+| F2 | Hilfslinien an/aus | Strg+G | Zellraster |
+| F5 | Halbe Größe | F6 | 180°-Ansicht |
+| F7 | Gitter des Spiels | F8 / F9 | Tiefste Ebene (unter die Erde schauen) |
+| F11 | Vollbild | Strg+Plus / Minus / 0 | Oberflächengröße (0 = automatisch) |
+
+Die **Arbeitsebene** ist die Höhe, auf der Gleise, Brücken und Fahrzeuge gesetzt werden. Normales Land ist Ebene 3.
+Gleise nutzen Ebenen 0 bis 11; Brücken und Einschienenbahn brauchen Ebene 4 oder höher, Tunnel eine Ebene im Gelände.
+Sprache: Ansicht > Sprache.
+
+## 4. Die Werkzeuge
+
+Ein Mausstrich oder Zug ist **ein** Rückgängig-Schritt. Eine abgelehnte Aktion ändert nichts; die Statuszeile nennt den
+Grund.
+
+| Werkzeug | Bedienung | Wissenswert |
+|---|---|---|
+| **Gelände** (H) | Heben, Senken, Einebnen, Glätten, Höhe setzen, Wasser; runder Pinsel (`[` `]`); rechte Taste tauscht Heben/Senken | Höhe 0 bis 63 Viertelebenen; Nachbarecken folgen, damit keine Zelle steiler als eine Ebene wird. Zellen mit Gleis, Gebäude oder Hochhaus behalten ihre Höhe: erst räumen. Wasser setzt das Wasserbild und senkt die Ecken. |
+| **Boden** (G) | Bodenbild (Stapel) im Katalog wählen, mit dem Pinsel malen | Rechtsklick übernimmt den Stapel unter dem Zeiger. "Zellen mit diesem Eintrag finden" markiert Verwendungen. |
+| **Gebäude** (B) | Reiter: Spielgebäude, Fabriken, Materialhaufen, Filialeinträge; Rechtsklick reißt ab | Mehrzellige Gebäude werden immer ganz gesetzt. |
+| **Hochhäuser** (T) | Linksklick setzt, Rechtsklick entfernt. Stockwerke gebaut und Ziel (1 bis 8), "wächst", "geschützt" | Gebaut nie über Ziel; das Dach muss unter Ebene 15 bleiben. |
+| **Gleise** (R), **Straßen** (W) | Auf Startzelle drücken, auf Endzelle loslassen. Arten: Gleis, Tunnel, Brücke, Einschienenbahn (nur Schiene), Rampe. Rechte Taste entfernt | Es sind die Werkzeuge des Spiels ohne Kosten, sie bauen genau das, was das Spiel baut. Straßen, Straßenbrücken und Tunnel nur entlang der Zellachsen. |
+| **Bahnhöfe** (A) | Bahnhof (Typ 0 bis 7) am Ende von fünf geraden Gleisen; Bushaltestelle an einer Straße; Erweitern/Verkleinern; Umbenennen in der Liste (16 Zeichen) | Höchstens 60 Bahnhöfe und 40 Haltestellen. |
+| **Abriss** (D) | Ein Klick entfernt Bahnhof, eine Gleisverbindung, einen Tunnel, eine Rampe oder ein Gebäude | Für den Rest einer Weiche nochmals klicken. |
+| **Fahrzeuge** (V) | Platz wählen (Züge 0 bis 29, Busse 30 bis 49), Modell kaufen, auf Gleis klicken = setzen; Rechtsklick nimmt es von der Karte; *Umkehren* dreht es. Fahrplanteil: Monate, Haltefolge, Abfahrtszeiten | Züge haben 2 bis 5 Wagen. Auf freies, gerades Gleis setzen, nie auf Weiche oder Kreuzung. Plätze 50 und 51 (Super-Projekt) sind schreibgeschützt. |
+| **Szenario** (C) | Aufgelistet, aber noch nicht benutzbar. Name: *Speichern unter*. Zielplatz: Abschnitt 5. Kamera, Kredite u. a.: per Skript (Abschnitt 7) | |
+
+**Strenge** (im Werkzeugfeld von Gleisen, Straßen, Bahnhöfen): *Spielregeln* (Standard) erlaubt nur, was ein Spieler
+bauen kann. *Nur Format* erlaubt auch Portale am Kartenrand und rohe Gleisstücke, die es auf den Originalkarten gibt.
+In beiden Fällen kann der Editor nichts schreiben, was das Original nicht laden kann.
+
+## 5. Export ins Original
+
+Zuerst prüfen: Das Feld **Prüfung** darf keine Fehler zeigen. Mit Fehlern wird der Export abgelehnt; Warnungen sind ok.
+
+| Datei > Exportieren | Ergebnis |
+|---|---|
+| **In DOSBox kopieren ...** | Schreibt die Karte nach `INFOGRAM\A4\MAPnn` deines DOSBox-Laufwerks C. Laufwerk-C-Ordner und Platz wählen; der Ordner wird gemerkt. |
+| **Kartenordner MAPnn ...** | Ordner mit den 13 Kartendateien zum Selberkopieren. |
+| **Szenario als Spielstand SAVnn ...** | Spielstand von Tag 1 mit Startgeld und -datum der Karte (eine reine Karte kann sie nicht tragen: das Original startet immer mit eigenen Werten). |
+| **Mod-Paket ...** | Teilbarer Ordner oder `.zip` (Abschnitt 6). |
+
+Kommandozeile, gleiches Ergebnis:
+
+```
+openA4-cli map export <Ordner> --as map --out MAP03
+openA4-cli map dosbox <Kartenordner> --drive-c <DOSBox-Laufwerk-C-Ordner> --slot 3
+```
+
+**Plätze.** Das Original lädt Karten aus `MAP01` bis `MAP10`, mehr gibt es nicht. Die Platznummer ist zugleich das
+**Szenarioprofil**: Sie bestimmt, wer die äußeren A-IV-Aktien hält, wie viele es gibt, den Mengenteiler und einige
+Nachrichten (Platz 5 schaltet zwei Nachrichten ab). Der Editor nimmt die Nummer aus der Karte; wer in einen anderen
+Platz kopiert, bekommt das Profil *dieses* Platzes, und der Export gibt einen Hinweis aus. Kopieren in einen Platz
+**ersetzt** dessen `MAPnn`: vorher den Originalordner sichern.
+
+**Was das Original braucht.** Alle 13 Dateien in exakter Größe, Zellecken höchstens eine Ebene auseinander, höchstens
+511 verschiedene Zellstapel, Zoomwerte 1 oder 2 und eine vernünftige Kamera. Der Editor hält das ein, die Prüfung
+kontrolliert es vor jedem Export nochmals.
+
+**Der Absturz der leeren Vorlage (`F-AV-ZOOM`).** Eine Karte mit Zoomfeldern von 0 stoppt das Original beim ersten
+Zeichnen der Karte mit *"run-time error R6003 - integer divide by 0"* (das Spiel teilt durch den Zoom); Kameragrenzen
+von 0 lassen die obere Leiste ungezeichnet. Die leere Vorlage des Editors füllt diese Felder mit den Werten, die alle
+12 mitgelieferten Karten teilen, und die Regel `F-AV-ZOOM` lehnt einen Export mit Zoom außer 1 oder 2 ab. Den Fehler
+siehst du nur bei Karten anderer Werkzeuge.
+
+**Karte in DOSBox starten:** Spiel starten, **Neues Spiel**, im Kartendialog das Laufwerk auf **C:** stellen, Platz
+wählen, Vorspann abbrechen. Das Spiel beginnt am 1. April Jahr 1 mit dem Startgeld des Originals.
+
+## 6. Karte teilen
+
+Nur eine Karte aus **Neue leere Karte** darf geteilt werden. **Exportieren > Mod-Paket** schreibt einen Ordner oder
+eine `.zip` mit `mod.json` und `maps/<Ordner>/` (13 Dateien und `map.json` mit Name, Beschreibung, Szenario). Autor und
+Lizenz eintragen. Das Paket wird geprüft und abgelehnt, wenn die Karte von einer Originalkarte abstammt oder eine Datei
+einer Originalausgabe gleicht. Es kommt wie jeder Mod in den Ordner `mods` ([Pakete](packages.md)). Startgeld und
+-datum nimmt es nicht nach DOSBox mit. Spieler des Originals kopieren einen exportierten `MAPnn`-Ordner wie in
+Abschnitt 5 und brauchen keinen Mod.
+
+## 7. Skripte: Karte ohne Oberfläche bauen
+
+```
+openA4-cli map edit --blank --profile 3 --name "MEINE KARTE" --script meine.jsonl --out out/MEINE-KARTE --exe <_.EXE>
+openA4-cli map validate out/MEINE-KARTE --exe <_.EXE>
+openA4-cli map export out/MEINE-KARTE --as map --out MAP03
+```
+
+Ein JSON-Objekt je Zeile, jede Zeile ein Rückgängig-Schritt, `#` beginnt eine Kommentarzeile. Beispiel:
+
+```
+{"cmd": "set_map_name", "name": "MEINE KARTE"}
+{"cmd": "set_start_camera", "window": 0, "x": 36, "y": 12, "zoom": 1, "level": 15}
+{"cmd": "terrain", "tool": "raise", "x": 95, "y": 95, "radius": 7, "strength": 8, "height": 12}
+{"tool": "rail", "from": [40, 29], "to": [60, 69], "level": 3}
+{"tool": "station", "bus": false, "type": 1, "at": [40, 30], "level": 3}
+{"tool": "place", "slot": 0, "at": [42, 33], "level": 3}
+```
+
+Weitere Befehle: `set_scenario_profile` (`slot` 1 bis 10), `set_loan` (`slot`, `amount`, `rate`, `year`, `month`,
+`day`), `set_stammkapital` (`amount`), `set_economy_index` (`value` 5 bis 220). `--exe <_.EXE>` lässt die Bauwerkzeuge
+die Tabellen des Spiels benutzen. Wird eine Zeile abgelehnt, wird nichts gespeichert (außer mit `--keep-going`).
+Vollständiges Beispiel: `tests/acceptance/m913/neustadt.jsonl` im Quellbaum.
+
+## 8. Katalog und Grenzen
+
+| Grenze | Wert |
+|---|---|
+| Kartengröße | 128 x 128 Zellen, fest |
+| Verschiedene Zellstapel / Gleisstapel | 511 / 1.023 |
+| Bahnhöfe / Haltestellen | 60 / 40 |
+| Fahrzeuge | 30 Züge, 20 Busse |
+| Weichen- / Kreuzungseinträge | 100 / 150 |
+| Filialen | 512 |
+| Kartenname | 16 Zeichen |
+| Bilder | nur die 512 Sprites des Originals; neue Bilder nur über Mods (nur OpenA4) |
+
+Gleiche Stapel werden geteilt, Bodenvarianten kosten also wenig. Das Katalogfeld zeigt `belegt / 512`; ist es voll,
+lehnt der Editor das Malen ab ("511 of 511 stacks in use").
+
+**Unbegrenzter Katalog: geplant, nicht in dieser Version (Roadmap M9.16).** Eine Option (standardmäßig aus) hebt die
+511-Grenze für Karten nur für OpenA4 auf. Solche Karten sind als remake-only markiert: das Original kann sie nicht
+laden, der DOSBox-Export wird mit einer Meldung abgelehnt. Bei ausgeschalteter Option entsprechen Karten genau dem
+Format des Originals.
+
+## 9. Testen in DOSBox
+
+- Einmal `openA4-cli map validate <Ordner> --exe <_.EXE>` laufen lassen: das prüft zusätzlich mit den Tabellen des
+  Spiels.
+- Klein anfangen: eine Strecke, zwei Bahnhöfe, ein Zug. Einen Spielmonat laufen lassen, bevor mehr dazukommt.
+- Zwei Züge auf einem Gleis blockieren sich (Nachricht "blockiert", wöchentlich 5 Mio. DM Strafe). Zweigleisig bauen.
+- Einen Zug nicht direkt auf eine Weiche oder ein Portal setzen; wenige Zellen Abstand genügen.
+- Vom Platz des Kartenprofils aus testen: ein anderer Platz wendet *dessen* Profil an.
+- Im Editor gesetztes Startgeld und -datum ignoriert eine reine Karte; zum Testen den SAV-Export benutzen.
+
+## 10. Fehlersuche
+
+| Problem | Ursache und Abhilfe |
+|---|---|
+| Export abgelehnt, "blockiert durch Fehler" | Feld Prüfung lesen; jede Meldung nennt die Regel ([`map-rules.md`](map-rules.md)), die Zelle und was falsch ist. |
+| "run-time error R6003" beim ersten Kartenzeichnen | Zoomfeld 0 (`F-AV-ZOOM`). Eine Karte mit dem aktuellen Editor exportieren. |
+| Geländeänderung abgelehnt | Eine Pinselzelle hat Gleis, Gebäude oder Hochhaus: erst abreißen. |
+| Malen abgelehnt, "511 of 511 stacks in use" | Katalog voll: Stapel wiederverwenden. |
+| Bahnhof lässt sich nicht bauen | Er braucht fünf gerade Gleise und den Cursor an einem Ende der Gebäudereihe. |
+| Fahrzeug lässt sich nicht setzen | Falsche Gleisart für das Modell, Weiche, Kreuzung oder belegte Zelle; die Statuszeile nennt es. |
+| Mod-Paket abgelehnt: abgeleitet | Die Karte stammt von einer Originalkarte. Auf einer leeren Karte neu bauen. |
+| Mod-Paket abgelehnt: gleicht einer Originaldatei | Eine Datei ist mit der des Spiels identisch. Karte ändern. |
+| Seltsame Startwerte in DOSBox | Das Profil des Platzes galt; in den Platz des Profils kopieren. |
+| Nur graue Rauten auf dem Bild | Kein `--data`: Vorschaugrafik. `--data <Spieleordner>` angeben. |
+| Arbeit verloren | In `<Benutzerdaten>/editor/autosave/` nachsehen. |
+
+Für einen Fehlerbericht Log und, nach einem Absturz, den Absturzbericht beilegen (er nennt das aktuelle Werkzeug und
+die letzten Journaleinträge).
