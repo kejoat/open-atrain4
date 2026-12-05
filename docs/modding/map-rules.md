@@ -52,6 +52,10 @@ The table is generated; change the catalogue in `src/editor/src/validator.cpp` a
 | `F-VEHICLE-RECORD` | format | error | map-editor.md 4.8; saves.md 5 | model matches the slot (trains 1..42, buses 43..52, Super Project 53..54), 1..5 cars, state 0..6, name ends with NUL |
 | `F-VEHICLE-CELL` | format | error | map-editor.md 4.8; transport.md 4.1 | cars of a vehicle on the map stand inside it |
 | `F-VEHICLE-OVERLAP` | format | error | map-editor.md 4.8 | no two vehicles share a cell |
+| `F-VEHICLE-PIECE` | format | error | map-editor.md 4.8; transport.md 3.3, 6.2 | every car of a vehicle on the map stands on a track piece its class can drive (route_next has an exit, portals count) at the car's level; needs the EXE tables *(needs `--exe`)* |
+| `F-VEHICLE-CHAIN` | format | error | map-editor.md 4.8; transport.md 4.3, 4.5 | the cars of a vehicle on the map stand in order on neighbouring cells (car j + 1 next to car j, or on its cell while the train shrinks into a portal); needs the EXE tables *(needs `--exe`)* |
+| `B-VEHICLE-FLAGS` | buildable | warning | map-editor.md 4.8; transport.md 4.1, 6.1 | AT flag bit 5 (freight) is set exactly for the freight models 33..42, as the purchase writes it |
+| `B-SCHEDULE-DEPARTURE` | buildable | warning | map-editor.md 4.8; transport.md 4.6, 4.8 | the departure nibble of every vehicle at every station or stop is 0..11, 14 or 15 (12 and 13 have no UI path; their stop length is undefined) |
 | `F-SUBSIDIARY-TABLE` | format | error | map-editor.md 4.3; saves.md 4.2 | at most 512 subsidiaries; the entries counted by the categories lie inside the map |
 | `F-AV-SCENARIO` | format | error | map-editor.md 4.9; saves.md 11 | scenario number 1..10 (0 marks an unused slot) |
 | `F-AV-NAME` | format | error | map-editor.md 4.9; saves.md 4.2 | map name without control characters |
