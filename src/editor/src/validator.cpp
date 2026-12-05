@@ -27,7 +27,7 @@ constexpr Severity kWarn = Severity::warning;
 constexpr Severity kInfo = Severity::info;
 
 // id, tier, severity, spec, summary, oddity, needs_tables
-constexpr std::array<RuleInfo, 31> kRules{{
+constexpr std::array<RuleInfo, 35> kRules{{
     {"F-FOLDER-FILES", F, kErr, "map-editor.md 4.10; saves.md 1",
      "all 13 files (16 for a save) are present with exactly their sizes", false, false},
     {"F-TERRAIN-SPREAD", F, kErr, "map-editor.md 4.1; maps.md Terrain",
@@ -90,6 +90,20 @@ constexpr std::array<RuleInfo, 31> kRules{{
     {"F-VEHICLE-CELL", F, kErr, "map-editor.md 4.8; transport.md 4.1", "cars of a vehicle on the map stand inside it",
      false, false},
     {"F-VEHICLE-OVERLAP", F, kErr, "map-editor.md 4.8", "no two vehicles share a cell", false, false},
+    {"F-VEHICLE-PIECE", F, kErr, "map-editor.md 4.8; transport.md 3.3, 6.2",
+     "every car of a vehicle on the map stands on a track piece its class can drive (route_next has an exit, portals "
+     "count) at the car's level; needs the EXE tables",
+     false, true},
+    {"F-VEHICLE-CHAIN", F, kErr, "map-editor.md 4.8; transport.md 4.3, 4.5",
+     "the cars of a vehicle on the map stand in order on neighbouring cells (car j + 1 next to car j, or on its cell "
+     "while the train shrinks into a portal); needs the EXE tables",
+     false, true},
+    {"B-VEHICLE-FLAGS", B, kWarn, "map-editor.md 4.8; transport.md 4.1, 6.1",
+     "AT flag bit 5 (freight) is set exactly for the freight models 33..42, as the purchase writes it", false, false},
+    {"B-SCHEDULE-DEPARTURE", B, kWarn, "map-editor.md 4.8; transport.md 4.6, 4.8",
+     "the departure nibble of every vehicle at every station or stop is 0..11, 14 or 15 (12 and 13 have no UI path; "
+     "their stop length is undefined)",
+     false, false},
     {"F-SUBSIDIARY-TABLE", F, kErr, "map-editor.md 4.3; saves.md 4.2",
      "at most 512 subsidiaries; the entries counted by the categories lie inside the map", false, false},
     {"F-AV-SCENARIO", F, kErr, "map-editor.md 4.9; saves.md 11", "scenario number 1..10 (0 marks an unused slot)",
@@ -514,6 +528,81 @@ void check_vehicles(const tr::Network& net, Collector& c) {
     }
 }
 
+// The 4.8 rules that need the EXE tables: the pieces the cars stand on and the order of the cars.
+void check_vehicle_track(const tr::Network& net, Collector& c) {
+    for (std::size_t slot = 0; slot < net.vehicles.size(); ++slot) {
+        const tr::Vehicle& v = net.vehicles[slot];
+        if (v.model == 0 || !v.on_map() || (v.flags & tr::kFlagOutside) != 0) {
+            continue;
+        }
+        const int cls = tr::vehicle_class(v.model);
+        for (unsigned j = 0; j < v.n(); ++j) {
+            const tr::Car& car = v.cars[j];
+            if (!in_map(car.x, car.y)) {
+                continue;  // F-VEHICLE-CELL
+            }
+            const int level = car.level & 15;
+            const std::uint8_t t = net.map.track_sprite(car.x, car.y, level);
+            bool drivable = net.tables.track_kind(t) == tr::kKindPortal;
+            for (int d = 0; d < 8 && !drivable && t != tr::kNoSprite; ++d) {
+                drivable = tr::route_next(net.tables, cls, t, d) != -1;
+            }
+            if (!drivable) {
+                c.add("F-VEHICLE-PIECE", car.x, car.y,
+                      std::format("slot {} (model {}, class {}): car {} at L{} stands on piece {:#04x} (kind {})", slot,
+                                  v.model, cls, j, level, t, net.tables.track_kind(t)));
+            }
+            if (j == 0) {
+                continue;
+            }
+            const tr::Car& prev = v.cars[j - 1];
+            bool linked = prev.x == car.x && prev.y == car.y;
+            for (int d = 0; d < 8 && !linked; ++d) {
+                const tr::Cell n = tr::neighbour(net.tables, prev.x, prev.y, d);
+                linked = n.x == car.x && n.y == car.y;
+            }
+            if (!linked) {
+                c.add("F-VEHICLE-CHAIN", car.x, car.y,
+                      std::format("slot {}: car {} at ({}, {}) is no neighbour of car {} at ({}, {})", slot, j, car.x,
+                                  car.y, j - 1, prev.x, prev.y));
+            }
+        }
+    }
+}
+
+// Flags and departure nibbles of the vehicles that exist (slots 0..49; the Super Project trains have no nibbles of
+// their own).
+void check_vehicle_schedules(const tr::Network& net, Collector& c) {
+    for (std::size_t slot = 0; slot < net.vehicles.size(); ++slot) {
+        const tr::Vehicle& v = net.vehicles[slot];
+        if (v.model == 0) {
+            continue;
+        }
+        const bool freight_flag = (v.flags & tr::kFlagFreight) != 0;
+        if (freight_flag != tr::is_freight_model(v.model)) {
+            c.add("B-VEHICLE-FLAGS", -1, -1,
+                  std::format("slot {}: model {} with flags {:#04x} (bit 5 is the freight bit of models 33..42)", slot,
+                              v.model, v.flags));
+        }
+        if (slot >= tr::kFirstProjectSlot) {
+            continue;
+        }
+        const bool bus = slot >= tr::kFirstBusSlot;
+        const tr::StopTable& t = bus ? net.bus_stops : net.stations;
+        const std::size_t index = bus ? slot - tr::kFirstBusSlot : slot;
+        for (std::size_t rec = 0; rec < t.count() && t.active(rec); ++rec) {
+            const auto b = static_cast<unsigned>(t.byte(rec, tr::kStopNibbles + index / 2));
+            const unsigned nibble = index % 2 == 0 ? (b & 0x0FU) : (b >> 4U);
+            if (nibble == 12 || nibble == 13) {
+                c.add(
+                    "B-SCHEDULE-DEPARTURE", in_map(t.x(rec), t.y(rec)) ? t.x(rec) : -1,
+                    in_map(t.x(rec), t.y(rec)) ? t.y(rec) : -1,
+                    std::format("{} record {}: slot {} has departure nibble {}", bus ? "SB" : "AS", rec, slot, nibble));
+            }
+        }
+    }
+}
+
 void check_subsidiaries(const sim::city::Subsidiaries& s, Collector& c) {
     const unsigned total = s.total();
     if (total > sim::city::kSubsidiaries) {
@@ -607,6 +696,10 @@ std::vector<Finding> validate(const Document& doc, const ValidateOptions& option
     check_stop_pieces(doc.network(), true, options.track_kinds, c);
     check_junction_cells(doc.network(), c);
     check_vehicles(doc.network(), c);
+    if (options.track_kinds) {
+        check_vehicle_track(doc.network(), c);
+    }
+    check_vehicle_schedules(doc.network(), c);
     check_subsidiaries(doc.city().state.subs, c);
     check_scenario(doc, c);
     if (doc.map_info().find("remake_only") != nullptr) {
