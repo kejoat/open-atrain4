@@ -243,6 +243,33 @@ TEST_CASE("original maps open read-only and are saved with Save as only (E8)", "
     fs::remove_all(dir);
 }
 
+TEST_CASE("shell export: MAPnn, scenario save, package, DOSBox copy and package import (M9.11)", "[editor_ui]") {
+    const fs::path dir = temp_dir("export");
+    const auto res = resources();
+    fs::create_directories(dir / "drive_c" / "INFOGRAM" / "A4");
+    editor_ui::EditorShell shell(res,
+                                 {.user_root = dir / "user", .autosave = false, .dosbox_drive_c = dir / "drive_c"});
+    shell.new_blank(2);
+    CHECK(shell.export_map(dir / "MAP02"));
+    CHECK(shell.blocking().empty());
+    CHECK(shell.export_scenario_save(dir / "SAV01"));
+    CHECK_FALSE(shell.export_package(dir / "pkg", {}));  // no author / license yet
+    const bool packaged = shell.export_package(dir / "pkg", {.author = "Me", .license = "MIT"});
+    INFO(shell.status());
+    REQUIRE(packaged);
+    REQUIRE(shell.copy_to_dosbox(2));
+    CHECK(fs::is_regular_file(dir / "drive_c" / "INFOGRAM" / "A4" / "MAP02" / "AV.DAT"));
+    // A package map opens read-only; Save as copies it.
+    REQUIRE(shell.open(dir / "pkg"));
+    CHECK(shell.read_only());
+    // An original-derived document cannot be packaged.
+    fs::remove(dir / "MAP02" / std::string{save::kSidecarFileName});
+    REQUIRE(shell.open(dir / "MAP02"));
+    CHECK_FALSE(shell.export_package(dir / "pkg2", {.author = "Me", .license = "MIT"}));
+    CHECK_FALSE(fs::exists(dir / "pkg2"));
+    fs::remove_all(dir);
+}
+
 TEST_CASE("shell shortcuts change the view and the working level", "[editor_ui]") {
     const auto res = resources();
     editor_ui::EditorShell shell(res, {.autosave = false});

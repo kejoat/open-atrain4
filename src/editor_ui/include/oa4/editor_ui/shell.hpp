@@ -1,7 +1,8 @@
 #pragma once
 // The map editor shell (docs/design/map-editor.md 8, roadmap M9.3): Dear ImGui panels docked around the game's map
 // view (ADR 0015) - tool palette, inspector, catalogue, validation, history - with picking, overlays, shortcuts and
-// the file operations (new blank / cleared copy, open, save, save as). Original maps open read-only (E8): changes
+// the file operations (new blank / cleared copy, open a folder or a mod package, save, save as, export to MAPnn /
+// scenario save / mod package / DOSBox slot, M9.11). Original maps and package maps open read-only (E8): changes
 // are saved with "Save as" only. The editable state is an editor::Document; every change is a command in a
 // transaction (one undo step per stroke).
 //
@@ -21,6 +22,7 @@
 
 #include "oa4/editor/autosave.hpp"
 #include "oa4/editor/document.hpp"
+#include "oa4/editor/export.hpp"
 #include "oa4/editor_ui/panels/catalogue_panel.hpp"
 #include "oa4/editor_ui/terrain_tool.hpp"
 #include "oa4/editor_ui/texts.hpp"
@@ -57,6 +59,9 @@ struct EditorConfig {
     int ui_scale = 0;  // UI scale setting in percent, 0 = Auto (display content scale); see ui_scale.hpp
     // Called when the user changes the UI scale (menu, Ctrl+Plus/Minus/0) with the new setting; the app stores it.
     std::function<void(int)> on_ui_scale_changed{};
+    // DOSBox drive C for "Copy to DOSBox" (e.g. original/drive_c); the app stores changes made in the dialog.
+    std::filesystem::path dosbox_drive_c{};
+    std::function<void(const std::filesystem::path&)> on_dosbox_drive_c_changed{};
 };
 
 // A validation message with its cell (filled by the validator, M9.10).
@@ -92,6 +97,20 @@ public:
     [[nodiscard]] editor::Document* document() noexcept { return doc_.get(); }
     // Default Save-as target for the current document: <user root>/editor/maps/<folder_name(name)>.
     [[nodiscard]] std::filesystem::path default_save_folder() const;
+
+    // --- export (M9.11, editor/export.hpp); a refusal shows the validator's blocking findings in the Validation
+    // panel and the reason in the status line ---
+    bool export_map(const std::filesystem::path& folder, bool overwrite = false);
+    bool export_scenario_save(const std::filesystem::path& folder, bool overwrite = false);
+    bool export_package(const std::filesystem::path& out, const editor::PackageSettings& settings,
+                        bool overwrite = false);
+    // Writes the map into <user root>/editor/dosbox/<name> and copies it into slot `slot` of the DOSBox drive C
+    // (EditorConfig::dosbox_drive_c).
+    bool copy_to_dosbox(unsigned slot, bool overwrite = false);
+    void set_dosbox_drive_c(const std::filesystem::path& drive_c);
+    [[nodiscard]] const std::filesystem::path& dosbox_drive_c() const noexcept { return config_.dosbox_drive_c; }
+    // Findings of the last refused export (empty after a successful one).
+    [[nodiscard]] const std::vector<editor::Finding>& blocking() const noexcept { return blocking_; }
 
     // --- edits (the tools and tests use these) ---
     // Raises (delta > 0) or lowers the corner point of every cell of the brush around `cell` by `delta` quarter
@@ -182,6 +201,9 @@ private:
     void ui_validation();
     void ui_history();
     void ui_dialogs();
+    void ui_export_dialog();
+    bool finish_export(editor::ExportResult r);
+    const mods::OriginalFiles& originals();
     void ui_map_input(const render::Presentation& where);
     void ui_overlays(const render::Presentation& where);
     void ui_shortcuts();
@@ -235,6 +257,19 @@ private:
     bool save_dialog_ = false;
     std::array<char, 1024> path_buf_{};  // open dialog
     std::array<char, 64> name_buf_{};    // save-as dialog
+    // Export dialog: which export (0 = none, 1 map, 2 save, 3 package, 4 DOSBox) and its fields.
+    int export_dialog_ = 0;  // requested by the menu; opens the popup next frame
+    int dialog_kind_ = 1;    // the open popup's export
+    std::array<char, 1024> export_path_{};
+    std::array<char, 1024> dosbox_buf_{};
+    std::array<char, 64> author_buf_{};
+    std::array<char, 64> license_buf_{};
+    std::array<char, 64> mod_id_buf_{};
+    int export_slot_ = 1;
+    bool export_zip_ = false;
+    bool export_overwrite_ = false;
+    std::vector<editor::Finding> blocking_{};
+    std::unique_ptr<mods::OriginalFiles> originals_;  // the original-file guard (built-in edition database)
     std::string status_{};
     bool quit_ = false;
 };
