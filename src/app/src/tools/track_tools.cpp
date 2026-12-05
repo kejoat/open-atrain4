@@ -1,11 +1,274 @@
-// Track tools: rail 0, road 5, tunnel 20, bridge 21, monorail 24 (windows 30, 35, 50, 51, 54; ui.md 16.2, 16.3).
-// Package G2a.
+// Track tools: rail 0, road 5, tunnel 20, bridge 21, monorail 24 (windows 30, 35, 50, 51, 54; ui.md 16.2, 16.3,
+// transport.md 3.8.1-3.8.3). Package G2a.
+//
+// A straight drag (454e:0006): a press on the map fixes the start cell; the line follows the mouse (outline and price
+// preview) and ends where the button is released, or - when it was released on the start cell - at the next click
+// (the original follows the mouse until the next click, 454e:2120). The rail and road tools with a slope variant
+// (icons 2-5) build or remove one slope per click (454e:0b3c). Everything goes through the sim commands track_drag
+// and track_slope; refusals show the original's message.
+#include <algorithm>
+#include <array>
+#include <memory>
+#include <optional>
+#include <vector>
+
 #include "../windows/factories.hpp"
+#include "oa4/core/log.hpp"
+#include "oa4/sim/transport/construction.hpp"
+#include "tool_session.hpp"
+
+namespace oa4::app::tools {
+namespace {
+
+namespace tr = sim::transport;
+
+constexpr std::int32_t kDragPriceWidth = 11;   // 454e:22f8, straight drags
+constexpr std::int32_t kSlopePriceWidth = 10;  // slopes
+constexpr std::uint16_t kFirstIcon = 1002;     // 0x3EA: the first `I` picture of the window
+constexpr std::int32_t kGroundLevel = 3;
+
+// Variant words of the tools: DS:0x107A (rail: 0 straight, 1..4 slopes), 0x107C (road), 0x107E (tunnel: 0 rail,
+// 1 road), 0x1080 (bridge: 0 rail, 1 road). Kept for the run like the original's DGROUP words.
+std::int32_t& variant_of(int k) noexcept {
+    static std::array<std::int32_t, 4> variants{};
+    switch (k) {
+        case 5:
+            return variants[1];
+        case 20:
+            return variants[2];
+        case 21:
+            return variants[3];
+        default:
+            return variants[0];
+    }
+}
+
+// Window-relative y of the price box (the empty D record under the mode buttons).
+std::int32_t price_box_y(int k) noexcept {
+    switch (k) {
+        case 20:
+        case 21:
+            return 198;
+        case 24:
+            return 150;
+        default:
+            return 342;  // windows 30, 35
+    }
+}
+
+ScreenCell advance(ScreenCell c, int d, int n) noexcept {
+    return n >= 0 ? step(c, d, n) : step(c, d + 4, -n);
+}
+
+class TrackToolWindow final : public MapToolWindow {
+public:
+    explicit TrackToolWindow(const WindowEntry& entry) : MapToolWindow(entry) { set_price_box_y(price_box_y(tool())); }
+
+protected:
+    void draw_state(WindowContext& ctx) override {
+        // Hook 454e:21c2: mode buttons, variant icons, the slope price.
+        mark_buttons(ctx, static_cast<std::uint16_t>(kBuildButton + tool_mode(tool())), 0, 1);
+        if (tool() == 20 || tool() == 21) {
+            mark_buttons(ctx, static_cast<std::uint16_t>(kFirstIcon + variant_of(tool())), 2, 3);
+        }
+        if (slope_tool()) {
+            mark_buttons(ctx, static_cast<std::uint16_t>(kFirstIcon + variant_of(tool())), 2, 6);
+        }
+        if (slope_variant() != 0) {
+            // Hypothesis: the hook prints the slope price of the level of the last preview (DS:0x4BCC); the ground
+            // level stands in until a slope preview gives the real one.
+            show_price(ctx, tr::slope_price(kGroundLevel, remove_mode()), kSlopePriceWidth);
+        }
+    }
+
+    void on_button(WindowContext& ctx, std::uint16_t id) override {
+        const int icon = static_cast<int>(id) - kFirstIcon;
+        const int icons = slope_tool() ? 5 : (tool() == 20 || tool() == 21) ? 2 : 1;
+        if (icon < 0 || icon >= icons) {
+            OA4_LOG_TRACE("app", "track tool {}: button {:#x} ignored", tool(), id);
+            return;
+        }
+        cancel(ctx);
+        variant_of(tool()) = icon;
+        OA4_LOG_DEBUG("app", "track tool {}: variant {}", tool(), icon);
+        draw_state(ctx);
+        on_cursor(ctx, cursor_cell());
+    }
+
+    void on_mode(WindowContext& ctx) override {
+        cancel(ctx);
+        on_cursor(ctx, cursor_cell());
+    }
+
+    void on_press(WindowContext& ctx, ScreenCell cell) override {
+        view_ = view_level(ctx);
+        if (slope_variant() != 0) {
+            build(ctx, slope_command(cell));
+            on_cursor(ctx, cursor_cell());
+            return;
+        }
+        if (!start_) {
+            start_ = cell;
+            released_ = false;
+            preview(ctx, cell);
+            return;
+        }
+        if (released_) {
+            commit(ctx, cell);
+        }
+    }
+
+    void on_release(WindowContext& ctx, std::optional<ScreenCell> cell) override {
+        if (!start_ || released_) {
+            return;
+        }
+        if (cell && *cell != *start_) {
+            commit(ctx, *cell);  // a drag: the release ends the line
+        } else {
+            released_ = true;  // a click: the line follows the mouse until the next click
+        }
+    }
+
+    void on_cursor(WindowContext& ctx, std::optional<ScreenCell> cell) override {
+        view_ = view_level(ctx);
+        if (start_) {
+            if (cell) {
+                preview(ctx, *cell);
+            }
+            return;
+        }
+        if (slope_variant() == 0 || !cell) {
+            hide_outline(ctx);  // straight drags show no cursor before the press (capture tools/01)
+            return;
+        }
+        // Slope footprint (16.3: 1 x 4 / 4 x 1 by the variant's direction): the four cells B + d ... B + 4d of 3.8.3.
+        const int v = slope_variant();
+        const int d = 2 * v - 1;
+        const int n = (v == 1 || v == 4) ? 1 : 4;
+        std::vector<ScreenCell> cells;
+        for (int k = 1; k <= 4; ++k) {
+            cells.push_back(advance(*cell, d, n - 5 + k));
+        }
+        show_outline(ctx, cells);
+        const sim::cmd::Result r = ctx.check(slope_command(*cell));
+        if (r.ok()) {
+            show_price(ctx, r.amount, kSlopePriceWidth);
+        }
+    }
+
+private:
+    [[nodiscard]] bool slope_tool() const noexcept { return tool() == 0 || tool() == 5; }
+    [[nodiscard]] int slope_variant() const noexcept { return slope_tool() ? variant_of(tool()) : 0; }
+
+    [[nodiscard]] tr::TrackTool track_tool() const noexcept {
+        switch (tool()) {
+            case 5:
+                return tr::TrackTool::road;
+            case 20:
+                return variant_of(20) == 0 ? tr::TrackTool::tunnel_rail : tr::TrackTool::tunnel_road;
+            case 21:
+                return variant_of(21) == 0 ? tr::TrackTool::bridge_rail : tr::TrackTool::bridge_road;
+            case 24:
+                return tr::TrackTool::monorail;
+            default:
+                return tr::TrackTool::rail;
+        }
+    }
+    [[nodiscard]] bool axis_only() const noexcept {
+        const tr::TrackTool t = track_tool();
+        return t == tr::TrackTool::road || t == tr::TrackTool::bridge_road || t == tr::TrackTool::tunnel_rail ||
+               t == tr::TrackTool::tunnel_road;
+    }
+
+    [[nodiscard]] sim::cmd::TrackSlope slope_command(ScreenCell cell) const {
+        return {.road = tool() == 5 ? 1 : 0,
+                .variant = slope_variant(),
+                .remove = remove_mode() ? 1 : 0,
+                .x = cell.x,
+                .ys = cell.ys,
+                .view_level = view_};
+    }
+
+    [[nodiscard]] sim::cmd::TrackDrag drag_command(ScreenCell start, ScreenCell target) const {
+        const DragLine line = drag_line(start, target, axis_only());
+        return {.tool = static_cast<std::int32_t>(track_tool()),
+                .remove = remove_mode() ? 1 : 0,
+                .x = start.x,
+                .ys = start.ys,
+                .view_level = view_,
+                .tunnel_level = std::min(view_, 11),
+                .dir = line.dir,
+                .steps = line.steps};
+    }
+
+    void preview(WindowContext& ctx, ScreenCell target) {
+        view_ = view_level(ctx);
+        const sim::cmd::TrackDrag cmd = drag_command(*start_, target);
+        std::vector<ScreenCell> cells{*start_};
+        if (cmd.dir >= 0) {
+            for (int k = 1; k <= cmd.steps; ++k) {
+                cells.push_back(step(*start_, cmd.dir, k));
+            }
+        }
+        show_outline(ctx, cells);
+        if (cmd.dir < 0 && !remove_mode()) {
+            return;  // no line yet: nothing would be built
+        }
+        // 454e:184a -> 22f8: the price of the line (the check books what a complete drag books, = the shown price
+        // when every cell is built).
+        const sim::cmd::Result r = ctx.check(cmd);
+        if (r.ok()) {
+            show_price(ctx, r.amount, kDragPriceWidth);
+        }
+    }
+
+    void commit(WindowContext& ctx, ScreenCell target) {
+        view_ = view_level(ctx);
+        const ScreenCell start = *start_;
+        start_.reset();
+        released_ = false;
+        const sim::cmd::TrackDrag cmd = drag_command(start, target);
+        if (cmd.dir < 0 && !remove_mode()) {
+            OA4_LOG_DEBUG("app", "track tool {}: drag ended on its start cell; nothing to build", tool());
+        } else if ((track_tool() == tr::TrackTool::tunnel_rail || track_tool() == tr::TrackTool::tunnel_road) &&
+                   view_ > 11) {
+            // The tunnel works on the tunnel view's level; above ground it is outside 0..11: (0x14, 0x39) as the
+            // start check of 3.8.2 shows it (the command cannot carry a level above 11).
+            OA4_LOG_INFO("app", "tunnel tool: view level {} is above ground; refused", view_);
+            ctx.message(0x14, 0x39);
+        } else {
+            build(ctx, cmd);
+        }
+        on_cursor(ctx, cursor_cell());
+    }
+
+    void cancel(WindowContext& ctx) {
+        start_.reset();
+        released_ = false;
+        hide_outline(ctx);
+    }
+
+    std::optional<ScreenCell> start_{};
+    bool released_ = false;
+    std::int32_t view_ = 15;
+};
+
+}  // namespace
+}  // namespace oa4::app::tools
 
 namespace oa4::app::factory {
 
 std::unique_ptr<GameWindow> track_tools(const WindowEntry& entry) {
-    return factory::tool_session(entry);
+    switch (entry.event) {
+        case 0x100:  // rail
+        case 0x105:  // road
+        case 0x114:  // tunnel
+        case 0x115:  // bridge
+        case 0x118:  // monorail
+            return std::make_unique<tools::TrackToolWindow>(entry);
+        default:
+            return factory::tool_session(entry);
+    }
 }
 
 }  // namespace oa4::app::factory

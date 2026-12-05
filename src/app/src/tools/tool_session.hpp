@@ -1,0 +1,106 @@
+#pragma once
+// The tool session of the map tools (tool_session 2142:000a, docs/spec/ui.md 16.1-16.3): window k + 30 at (16, 16)
+// with absolute hit boxes, the map view as a second table (event 0xA0, held poll mode so a drag reports while the
+// button is down), the footprint outline on the map, the mode buttons 0x3E8 / 0x3E9 (mode byte DS:0x1002 + k), the
+// green button marks of 1822:1362, the price field and the refusal messages. Esc / a right click ends the session
+// (WindowManager). The tools themselves (track_tools.cpp, later station and building tools) derive from
+// MapToolWindow and get the cell under the mouse as a *screen cell* (x, ys): the map cell at level L is (x, ys + 2L)
+// (transport.md 3.8.2).
+#include <cstdint>
+#include <optional>
+#include <vector>
+
+#include "oa4/app/windows/registry.hpp"
+#include "oa4/render/geometry.hpp"
+#include "oa4/sim/commands/execute.hpp"
+
+namespace oa4::app::tools {
+
+inline constexpr render::Point kToolWindowAt{16, 16};
+inline constexpr std::uint16_t kMapEvent = 0xA0;
+inline constexpr std::uint16_t kBuildButton = 0x3E8;   // 1000: VERLEGEN / BAUEN / EINRICHTEN
+inline constexpr std::uint16_t kRemoveButton = 0x3E9;  // 1001: ENTFERNEN
+inline constexpr int kToolCount = 27;
+
+// A screen cell of the tool cursor (the map cell at level L is (x, ys + 2L)).
+struct ScreenCell {
+    std::int32_t x = 0;
+    std::int32_t ys = 0;
+    friend bool operator==(const ScreenCell&, const ScreenCell&) = default;
+};
+
+// Neighbour of a screen cell in direction d (transport.md 3.2, 1e54:0466; a step of two rows keeps the row parity, so
+// the same tables hold on every level plane).
+[[nodiscard]] ScreenCell step(ScreenCell c, int d, int n = 1) noexcept;
+
+// The straight line of a drag (454e:2120): direction d and steps k whose cell start + k d comes closest to `target` on
+// the screen; `axis_only` allows only 1, 3, 5, 7. start = target: d = -1, k = 0.
+struct DragLine {
+    int dir = -1;
+    int steps = 0;
+};
+[[nodiscard]] DragLine drag_line(ScreenCell start, ScreenCell target, bool axis_only) noexcept;
+
+// The mode byte DS:0x1002 + k of every tool (0 build / place, 1 remove); kept for the whole run like the original's
+// DGROUP byte.
+[[nodiscard]] std::uint8_t& tool_mode(int k) noexcept;
+
+class MapToolWindow : public GameWindow {
+public:
+    explicit MapToolWindow(const WindowEntry& entry) noexcept;
+
+    Step open(WindowContext& ctx) final;
+    Step on_event(WindowContext& ctx, std::uint16_t code) final;
+    void on_poll(WindowContext& ctx) final;
+    void close(WindowContext& ctx) override;
+    [[nodiscard]] bool report_on_press() const noexcept override { return false; }  // held: map tools (16.1 step 4)
+
+    [[nodiscard]] int tool() const noexcept { return tool_; }
+    [[nodiscard]] bool remove_mode() const noexcept { return tool_mode(tool_) == 1; }
+
+protected:
+    // The window hook (2.8): marks and price of the tool's current state.
+    virtual void draw_state(WindowContext& ctx) = 0;
+    // A button of the tool window other than the two mode buttons (ids 1002...).
+    virtual void on_button(WindowContext& ctx, std::uint16_t id) = 0;
+    // The mode changed (button 0x3E8 / 0x3E9); draw_state runs afterwards.
+    virtual void on_mode(WindowContext& /*ctx*/) {}
+    // The left button went down over the map (once per press) at `cell`.
+    virtual void on_press(WindowContext& ctx, ScreenCell cell) = 0;
+    // The left button went up again after a press (`cell` = nullopt off the map).
+    virtual void on_release(WindowContext& /*ctx*/, std::optional<ScreenCell> /*cell*/) {}
+    // The cell under the mouse changed (nullopt: the mouse left the map view).
+    virtual void on_cursor(WindowContext& ctx, std::optional<ScreenCell> cell) = 0;
+
+    // Footprint outline on the map (XOR, ui.md 16.3): replaces the current one; an empty list erases it.
+    void show_outline(WindowContext& ctx, const std::vector<ScreenCell>& cells);
+    void hide_outline(WindowContext& ctx) { show_outline(ctx, {}); }
+    // 1822:1362: entries first..last of the window's hit table, the one with id `selected` green (0x0B -> 0xCB, text
+    // 0xBB -> 0xBF), the others back to grey.
+    void mark_buttons(WindowContext& ctx, std::uint16_t selected, std::size_t first, std::size_t last);
+    // The price field (number_print, white box): last cell at x 108, `width` cells (454e:22f8).
+    void show_price(WindowContext& ctx, std::int32_t value, std::int32_t width);
+    // Window-relative y of the tool window's price box (the empty D record under the mode buttons).
+    void set_price_box_y(std::int32_t y) noexcept { price_box_y_ = y; }
+    // Issues a construction command: the original's message for a refusal, the map repainted after a change.
+    sim::cmd::Result build(WindowContext& ctx, const sim::cmd::Command& command);
+    // The level the window's view shows (DS:0x0ED4 + offset; 15 = above ground).
+    [[nodiscard]] std::int32_t view_level(WindowContext& ctx) const;
+    [[nodiscard]] std::optional<ScreenCell> cursor_cell() const noexcept { return cursor_; }
+
+private:
+    [[nodiscard]] std::optional<ScreenCell> cell_at(WindowContext& ctx, render::Point p) const;
+    [[nodiscard]] render::Rect map_clip(WindowContext& ctx) const;
+    void xor_outline(WindowContext& ctx);
+
+    int tool_;
+    std::uint32_t window_id_;
+    render::Rect window_rect_{};
+    std::int32_t price_box_y_ = -1;
+    std::optional<ScreenCell> cursor_{};
+    bool pressed_ = false;      // a press on the map was reported and the button is still down
+    bool button_held_ = false;  // the same for a button of the window
+    std::vector<render::Point> outline_;
+};
+
+}  // namespace oa4::app::tools

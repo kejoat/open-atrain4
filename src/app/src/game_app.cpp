@@ -148,6 +148,43 @@ public:
     void set_palette(std::optional<PaletteChoice> palette) override { app_.palette_override_ = std::move(palette); }
     SystemServices* system() override { return &system_; }
     [[nodiscard]] const VehicleTexts& vehicle_texts() const override { return app_.res_.vehicle_texts; }
+    sim::cmd::Result check(const sim::cmd::Command& command) override {
+        if (!app_.session_) {
+            return sim::cmd::Result{.reason = sim::cmd::Reason::unavailable};
+        }
+        return app_.session_->simulation().check(command);
+    }
+    std::optional<render::MapViewport> map_viewport() override {
+        if (app_.screen_ != Screen::map) {
+            return std::nullopt;
+        }
+        return render::make_viewport(app_.camera_, app_.layout_.map_view);
+    }
+    void paint_map(render::Rect clip) override {
+        if (!app_.desk_ || app_.screen_ != Screen::map) {
+            return;
+        }
+        render::MapViewport view = render::make_viewport(app_.camera_, app_.layout_.map_view);
+        const render::Rect& v = view.redraw;
+        const std::int32_t x1 = std::max(v.x, clip.x);
+        const std::int32_t y1 = std::max(v.y, clip.y);
+        const std::int32_t x2 = std::min(v.x + v.w, clip.x + clip.w);
+        const std::int32_t y2 = std::min(v.y + v.h, clip.y + clip.h);
+        if (x2 <= x1 || y2 <= y1) {
+            return;
+        }
+        view.redraw = {x1, y1, x2 - x1, y2 - y1};
+        const ui::CursorPause pause(*app_.desk_);
+        const bool hovered = app_.desk_->hover().suspend(app_.desk_->canvas());
+        app_.canvas_.fill_rect(view.redraw, 0);
+        if (app_.res_.painter != nullptr && app_.session_) {
+            app_.res_.painter->draw(app_.canvas_, app_.session_->map_data(), view);
+        }
+        if (y2 > app_.layout_.bottom_row.y) {
+            ui::draw_bottom_bar(*app_.desk_, app_.layout_);  // widescreen: the view runs under the bar
+        }
+        app_.desk_->hover().resume(app_.desk_->canvas(), hovered);
+    }
 
 private:
     GameApp& app_;

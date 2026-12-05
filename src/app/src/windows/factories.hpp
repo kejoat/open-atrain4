@@ -34,7 +34,8 @@ std::unique_ptr<GameWindow> schedule_tools(const WindowEntry& entry);  // G3
 std::unique_ptr<GameWindow> building_tools(const WindowEntry& entry);  // G2c
 std::unique_ptr<GameWindow> super_project(const WindowEntry& entry);   // G2c
 
-// tools/tool_session.cpp (G2a): the shared tool session loop (ui.md 16.1); until then a stub.
+// tools/tool_session.cpp (G2a): the stub for tools without a window of their own yet; the shared session loop is
+// tools::MapToolWindow (tools/tool_session.hpp).
 std::unique_ptr<GameWindow> tool_session(const WindowEntry& entry);
 
 }  // namespace oa4::app::factory
