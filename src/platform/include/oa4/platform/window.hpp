@@ -78,6 +78,9 @@ public:
     void set_text_input(bool enabled);
 
     [[nodiscard]] const RendererInfo& renderer_info() const noexcept;
+    // The SDL_Window behind this window, untyped (the headers expose no SDL types): for other platform code only,
+    // e.g. the parent of a file dialog (dialogs.hpp).
+    [[nodiscard]] void* native_handle() const noexcept;
 
     // Starts the ImGui frame; call once per frame before any ImGui:: call (only with WindowOptions::imgui).
     void begin_ui_frame();
