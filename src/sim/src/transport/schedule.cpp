@@ -1043,8 +1043,8 @@ private:
         }
         if (free < 0x31) {
             int best = 9999;
-            const int tx = net_.bus_stops.x(static_cast<std::size_t>(target_st_ % kBusStopCount));
-            const int ty = net_.bus_stops.y(static_cast<std::size_t>(target_st_ % kBusStopCount));
+            const int tx = net_.bus_stops.x(static_cast<std::size_t>(target_st_) % kBusStopCount);
+            const int ty = net_.bus_stops.y(static_cast<std::size_t>(target_st_) % kBusStopCount);
             for (int b = 0; b < 0x3F; ++b) {
                 if (count(b) == 0) {
                     continue;
