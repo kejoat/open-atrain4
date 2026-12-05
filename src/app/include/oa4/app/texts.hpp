@@ -100,6 +100,8 @@ enum class Text : std::uint8_t {
     mods,
     mods_later,
     mods_changed,
+    main_menu,
+    main_menu_unsaved,
     count_,
 };
 

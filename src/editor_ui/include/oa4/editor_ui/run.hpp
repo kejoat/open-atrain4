@@ -21,6 +21,9 @@ struct RunOptions {
     std::uint64_t frames = 0;         // stop after n frames (0 = until closed)
     std::int32_t fps = 60;
     bool headless = false;  // no frame limit
+    // Set to true when the editor's own Close/Quit ended the loop (not the window's close button and not --frames):
+    // a caller that started the editor from the title screen returns there then.
+    bool* closed_by_user = nullptr;
 };
 
 // Exit code: 0, or 1 when the folder cannot be opened or the final Save as fails.

@@ -100,6 +100,8 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
     {"MODS", "MODS"},
     {"MODS KOMMEN MIT EINER SPÄTEREN VERSION.", "MODS WILL COME WITH A LATER VERSION."},
     {"MODS DIESES SPIELS FEHLEN ODER SIND GEÄNDERT:", "MODS OF THIS GAME ARE MISSING OR CHANGED:"},
+    {"HAUPTMENÜ", "MAIN MENU"},
+    {"UNGESPEICHERT! KLICK", "UNSAVED! CLICK AGAIN"},
 }};
 
 }  // namespace
