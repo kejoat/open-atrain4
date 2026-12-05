@@ -63,23 +63,23 @@ struct FakeSink final : AudioSink {
     };
     void play(Channel c, std::span<const std::int16_t> s, std::uint32_t rate, std::uint16_t ch) override {
         calls.push_back({c, "play", s.size(), rate, ch});
-        queued[static_cast<int>(c)] = s.size();
+        queued[static_cast<std::size_t>(c)] = s.size();
     }
     void queue(Channel c, std::span<const std::int16_t> s) override {
-        calls.push_back({c, "queue", s.size()});
-        queued[static_cast<int>(c)] += s.size();
+        calls.push_back({c, "queue", s.size(), 0, 0});
+        queued[static_cast<std::size_t>(c)] += s.size();
     }
     void stop(Channel c) override {
-        calls.push_back({c, "stop"});
-        queued[static_cast<int>(c)] = 0;
+        calls.push_back({c, "stop", 0, 0, 0});
+        queued[static_cast<std::size_t>(c)] = 0;
     }
-    [[nodiscard]] std::size_t queued_samples(Channel c) const override { return queued[static_cast<int>(c)]; }
-    void set_volume(Channel c, float g) override { gain[static_cast<int>(c)] = g; }
+    [[nodiscard]] std::size_t queued_samples(Channel c) const override { return queued[static_cast<std::size_t>(c)]; }
+    void set_volume(Channel c, float g) override { gain[static_cast<std::size_t>(c)] = g; }
 
     [[nodiscard]] std::size_t count(Channel c, const std::string& what) const {
         std::size_t n = 0;
         for (const Call& call : calls) {
-            n += call.channel == c && call.what == what ? 1 : 0;
+            n += call.channel == c && call.what == what ? 1U : 0U;
         }
         return n;
     }
