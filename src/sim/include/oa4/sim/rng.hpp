@@ -8,12 +8,21 @@
 
 #include <chrono>
 #include <cstdint>
+#include <vector>
 
 namespace oa4::sim {
 
 enum class TermSource : std::uint8_t {
     game_clock,  // default: reproducible, identical to the original patched with rng-gameclock
     real_time,   // 18.2 Hz tick count since construction, like the BIOS counter (not reproducible)
+};
+
+// One random_range call as recorded by Rng::set_trace (tests and diagnostics check the call order with it).
+struct RngDraw {
+    std::int16_t lo = 0;
+    std::int16_t hi = 0;
+    std::int16_t result = 0;
+    bool operator==(const RngDraw&) const = default;
 };
 
 class Rng {
@@ -43,6 +52,8 @@ public:
     void set_action_counter(std::int16_t value) noexcept { action_counter_ = value; }
     [[nodiscard]] TermSource source() const noexcept { return source_; }
     void set_source(TermSource source) noexcept { source_ = source; }
+    // Appends every later random_range call to `trace` (nullptr stops recording). Not part of the game state.
+    void set_trace(std::vector<RngDraw>* trace) noexcept { trace_ = trace; }
 
 private:
     [[nodiscard]] std::uint16_t real_time_term() const noexcept;
@@ -51,6 +62,7 @@ private:
     std::int16_t action_counter_ = 0;
     TermSource source_;
     std::chrono::steady_clock::time_point start_;
+    std::vector<RngDraw>* trace_ = nullptr;
 };
 
 }  // namespace oa4::sim

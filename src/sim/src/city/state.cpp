@@ -1,0 +1,82 @@
+#include "oa4/sim/city/state.hpp"
+
+#include <algorithm>
+#include <utility>
+
+#include "oa4/core/log.hpp"
+
+namespace oa4::sim::city {
+
+unsigned Subsidiaries::total() const noexcept {
+    unsigned n = 0;
+    for (const std::uint16_t c : count) {
+        n += c;
+    }
+    return n;
+}
+
+unsigned Subsidiaries::first(unsigned c) const noexcept {
+    unsigned n = 0;
+    for (unsigned i = 0; i < c && i < kCategories; ++i) {
+        n += count[i];
+    }
+    return n;
+}
+
+int Subsidiaries::alloc(unsigned c, std::uint8_t x_cell, std::uint8_t y_cell) {
+    const unsigned n = total();
+    if (c >= kCategories || n >= kSubsidiaries) {
+        OA4_LOG_WARN("city", "subsidiary_alloc: category {} refused ({} entries in use)", c, n);
+        return -1;
+    }
+    const unsigned at = first(c) + count[c];
+    for (unsigned i = n; i > at; --i) {
+        x[i] = x[i - 1];
+        y[i] = y[i - 1];
+        counter[i] = counter[i - 1];
+        last[i] = last[i - 1];
+    }
+    x[at] = x_cell;
+    y[at] = y_cell;
+    counter[at] = 0;
+    last[at] = 0;
+    ++count[c];
+    OA4_LOG_DEBUG("city", "subsidiary_alloc: category {} at ({}, {}) -> entry {}", c, x_cell, y_cell, at);
+    return static_cast<int>(at);
+}
+
+bool Subsidiaries::remove(unsigned c, unsigned k, transport::MapLayers& map) {
+    if (c >= kCategories || k >= count[c]) {
+        OA4_LOG_ERROR("city", "subsidiary_free: category {} has no entry {} ({} entries)", c, k,
+                      c < kCategories ? count[c] : 0);
+        return false;
+    }
+    const unsigned n = total();
+    const unsigned at = first(c) + k;
+    if (c >= 18 && c <= 20) {
+        map.ma[transport::MapLayers::index(x[at] & 127, y[at] & 127)] &= static_cast<std::uint8_t>(~0x08U);
+    }
+    for (unsigned i = at; i + 1 < n; ++i) {
+        x[i] = x[i + 1];
+        y[i] = y[i + 1];
+        counter[i] = counter[i + 1];
+        last[i] = last[i + 1];
+    }
+    x[n - 1] = y[n - 1] = 0;
+    counter[n - 1] = last[n - 1] = 0;
+    --count[c];
+    return true;
+}
+
+void City::init_from_tables() {
+    state.news.mem = tables.bytes(kDsNewsBegin, kDsNewsEnd);
+    for (std::uint32_t i = 0; i < kBuildingPriceWords; ++i) {
+        state.building_prices[i] = static_cast<std::int16_t>(tables.u16(kDsBuildingPrices + 2 * i));
+    }
+}
+
+Events City::take_events() {
+    return std::exchange(events, {});
+}
+
+}  // namespace oa4::sim::city

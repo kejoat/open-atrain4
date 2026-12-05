@@ -67,7 +67,7 @@ struct MapLayers {
 };
 
 // City-block inputs of passenger demand: 6a1a:4818 (c1 << 4 | c0), 6a1a:4A18 (c3 << 4 | c2), 6a1a:4918 (c5 << 4 |
-// c4) and the city size class DS:0x1674. Owned by the city model of M7; until then filled once from the map.
+// c4) and the city size class DS:0x1674. Owned by the city model (oa4/sim/city/growth.hpp).
 struct CityInputs {
     std::array<std::uint8_t, 256> a{};
     std::array<std::uint8_t, 256> b{};
@@ -75,7 +75,8 @@ struct CityInputs {
     std::uint16_t size_class = 0;
 };
 
-// Load-time block rebuild (city-and-market.md 1.9, 1bba:0182, sums starting at 0) - provisional until M7 owns it.
+// Block nibbles and size class of the load-time rebuild (city-and-market.md 1.9, sums from 0), implemented by the
+// city module (city::block_sums); the full rebuild with the city statistics is city::rebuild_on_load.
 [[nodiscard]] CityInputs rebuild_city_blocks(const MapLayers& map, const Tables& tables);
 
 }  // namespace oa4::sim::transport

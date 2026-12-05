@@ -120,8 +120,10 @@ struct GameState {
     // --- shares (M7 stock market) ---
     std::array<std::uint16_t, kCompanyCount> shares_held{};   // 0x1A76
     std::array<std::uint16_t, kCompanyCount> share_price{};   // 0x16CE + 0x1A i
-    std::array<std::uint16_t, kCompanyCount> share_price2{};  // 0x16D0 + 0x1A i (reference price for dividends)
-    std::uint16_t shares_total = 0;                           // 0x1ABE
+    std::array<std::uint16_t, kCompanyCount> share_price2{};  // 0x16D0 + 0x1A i: last Saturday's price
+    // 0x16D2 + 0x1A i + 2 k: the prices of the 11 Saturdays before that (+4 .. +0x18 of the stock record).
+    std::array<std::array<std::uint16_t, 11>, kCompanyCount> share_history{};
+    std::uint16_t shares_total = 0;  // 0x1ABE
 
     // --- bank ---
     std::array<Loan, kLoanSlots> loan_slots{};
@@ -132,8 +134,11 @@ struct GameState {
     bool flag_loan_surcharge = false;  // 0x2547: loan rate +5 points
 
     // --- flags and levels ---
-    std::uint16_t milestone_level = 0;  // 0x0FBC, 0..5 (0x10/0x11 = unpaid tax/loan marker)
-    bool new_game_setup = false;        // 0x255A: no annual report during new-game initialisation
+    std::uint16_t milestone_level = 0;   // 0x0FBC, 0..5 (0x10/0x11 = unpaid tax/loan marker)
+    std::uint16_t milestone2_level = 0;  // 0x0FBE, second milestone machine (track length), 0..4
+    std::uint16_t track_length = 0;      // 0x16A8, written by the city's track_stats (city-and-market.md 1.9)
+    bool takeover = false;               // news 0x17 set the game-over bit: hostile takeover (city-and-market.md 7)
+    bool new_game_setup = false;         // 0x255A: no annual report during new-game initialisation
 
     // Returns a description of the first violated invariant (date ranges, array indices), nullopt if consistent.
     [[nodiscard]] std::optional<std::string> validate() const;

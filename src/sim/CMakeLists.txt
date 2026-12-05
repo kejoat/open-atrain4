@@ -1,6 +1,7 @@
-# sim: the deterministic game simulation (clock, RNG, economy, bank, transport). Depends on core only: no SDL, no
-# rendering, no file formats. Map/city/vehicle models plug in through oa4/sim/world.hpp; the transport model of M6
-# (src/transport) brings its own copy of the map layers and EXE tables, filled by the caller.
+# sim: the deterministic game simulation (clock, RNG, economy, bank, transport, city/market). Depends on core only:
+# no SDL, no rendering, no file formats. Map/city/vehicle models plug in through oa4/sim/world.hpp; the transport
+# model of M6 (src/transport) and the city/market model of M7 (src/city) bring their own copies of the map layers and
+# EXE tables, filled by the caller.
 openA4_add_module(sim
     SOURCES
         src/bank.cpp
@@ -10,6 +11,15 @@ openA4_add_module(sim
         src/rng.cpp
         src/simulation.cpp
         src/world.cpp
+        src/city/city_world.cpp
+        src/city/detail.cpp
+        src/city/growth.cpp
+        src/city/land.cpp
+        src/city/market.cpp
+        src/city/news.cpp
+        src/city/state.cpp
+        src/city/subsidiaries.cpp
+        src/city/tables.cpp
         src/transport/commerce.cpp
         src/transport/construction.cpp
         src/transport/map_layers.cpp

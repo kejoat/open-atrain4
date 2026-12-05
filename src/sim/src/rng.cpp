@@ -41,6 +41,9 @@ std::int16_t Rng::random_range(std::int16_t lo, std::int16_t hi, std::uint16_t g
     }
     OA4_LOG_TRACE("sim", "random_range({}, {}) r={} counter={} term={} v={} -> {}", lo, hi, r, action_counter_, term, v,
                   result);
+    if (trace_ != nullptr) {
+        trace_->push_back({.lo = lo, .hi = hi, .result = result});
+    }
     return result;
 }
 
