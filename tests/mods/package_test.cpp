@@ -83,12 +83,12 @@ TEST_CASE("zip entries with unsafe paths are rejected with a clear message", "[m
         CHECK(has_error(with_entry("C:/evil.json"), "C:/evil.json", "drive letter"));
     }
     SECTION("backslash") {
-        CHECK(has_error(with_entry("texts\\de.json"), "texts\\de.json", "backslash"));
+        CHECK(has_error(with_entry("texts\\de.json"), "texts\\x5cde.json", "backslash"));  // shown escaped
     }
     SECTION("device name, control and non-ASCII characters, '.' components") {
         CHECK(has_error(with_entry("nul.json"), "nul.json", "device name"));
-        CHECK(has_error(with_entry("a\tb.json"), "a\tb.json", "control character"));
-        CHECK(has_error(with_entry("\xC3\xA4.json"), "\xC3\xA4.json", "non-ASCII"));
+        CHECK(has_error(with_entry("a\tb.json"), "a\\x09b.json", "control character"));
+        CHECK(has_error(with_entry("\xC3\xA4.json"), "\\xc3\\xa4.json", "non-ASCII"));
         CHECK(has_error(with_entry("./a.json"), "./a.json", "'.' path component"));
         CHECK(has_error(with_entry("a//b.json"), "a//b.json", "empty path component"));
     }

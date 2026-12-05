@@ -14,4 +14,10 @@ void oa4_lua_disable_weak_tables(lua_State *L);
    propagates (message handlers, coroutines). */
 void oa4_lua_allow_hooks(lua_State *L);
 
+/* Work of the pattern matcher (string.find, match, gmatch, gsub) that the count hook cannot see: every match step,
+   scanned character and compared byte is reported to this function (one for the process; NULL = none). It may raise
+   a Lua error (e.g. an exhausted instruction budget); the matcher holds no resources that would leak. */
+typedef void (*oa4_lua_StepFunction)(lua_State *L, size_t steps);
+void oa4_lua_set_step_function(oa4_lua_StepFunction function);
+
 #endif

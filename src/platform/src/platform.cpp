@@ -6,6 +6,7 @@
 #include <cctype>
 #include <format>
 #include <string>
+#include <system_error>
 
 // Only for SDL_SetMainReady(): our main() stays a plain main().
 #define SDL_MAIN_HANDLED
@@ -165,6 +166,13 @@ Platform::~Platform() {
 }
 
 bool open_folder(const std::filesystem::path& folder) {
+    // Only ever a folder: the system opens a file:// URL of a file with its associated program (an .exe would run).
+    std::error_code ec;
+    std::filesystem::create_directories(folder, ec);  // a fresh install has no mods folder yet
+    if (!std::filesystem::is_directory(folder, ec)) {
+        OA4_LOG_WARN("platform", "cannot open folder {}: not a folder", folder.string());
+        return false;
+    }
     // file:// URL with the path in UTF-8, characters outside the URL-safe set percent-encoded.
     std::string url = "file://";
     const auto u8 = folder.generic_u8string();

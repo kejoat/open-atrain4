@@ -293,3 +293,55 @@ TEST_CASE("command events after execution; check() queues nothing", "[sim][hooks
     REQUIRE(count(h.seen, HookId::economy_loan_taken) == 1);
     CHECK(h.seen.front().args[1] == 100'000);
 }
+
+// Security review M8.13: a mod must not flood the game through effects (the instruction budget is per call).
+TEST_CASE("effects: per-call limits on effects, emits and messages", "[sim][hooks][security]") {
+    GameState s;
+    RuleOptions rules;
+    std::vector<HookEvent> emitted;
+    std::vector<ModMessage> outbox;
+    std::string error;
+    const EffectTargets targets{.net = nullptr, .city = nullptr, .messages = &outbox};
+    const std::int64_t start = s.cash;
+    std::vector<Effect> many(kMaxEffectsPerCall + 1, book_income(1));
+    CHECK_FALSE(hooks::apply_effects(s, rules, "m", many, 0, emitted, error, targets));
+    CHECK(error.find("effects in one handler call") != std::string::npos);
+    CHECK(s.cash == start);
+    many.pop_back();
+    CHECK(hooks::apply_effects(s, rules, "m", many, 0, emitted, error, targets));
+
+    const std::vector<Effect> emits(kMaxEmitsPerCall + 1, {.kind = EffectKind::emit, .name = "m.ping"});
+    CHECK_FALSE(hooks::apply_effects(s, rules, "m", emits, 0, emitted, error, targets));
+    CHECK(error.find("emits") != std::string::npos);
+
+    const std::vector<Effect> messages(kMaxMessagesPerCall + 1, {.kind = EffectKind::message, .name = "hello"});
+    CHECK_FALSE(hooks::apply_effects(s, rules, "m", messages, 0, emitted, error, targets));
+    CHECK(error.find("messages") != std::string::npos);
+    CHECK(outbox.empty());
+
+    // The outbox holds at most kMaxPendingMessages; later ones are dropped, the transaction still applies.
+    const std::vector<Effect> one{{.kind = EffectKind::message, .name = "hello"}, book_income(1)};
+    const std::int64_t cash = s.cash;
+    for (std::size_t i = 0; i < kMaxPendingMessages + 5; ++i) {
+        CHECK(hooks::apply_effects(s, rules, "m", one, 0, emitted, error, targets));
+    }
+    CHECK(outbox.size() == kMaxPendingMessages);
+    CHECK(s.cash == cash + static_cast<std::int64_t>(kMaxPendingMessages) + 5);
+}
+
+TEST_CASE("flush: an emit fan-out stops at kMaxFlushEvents instead of k^8 handler calls", "[sim][hooks][security]") {
+    TestHooks h;
+    h.on(HookId::mod_event);
+    std::size_t calls = 0;
+    h.handlers[HookId::mod_event] = [&calls](const HookEvent& e, const GameState&) {
+        ++calls;
+        return std::vector<Effect>(kMaxEmitsPerCall, {.kind = EffectKind::emit, .name = e.name});
+    };
+    h.queue({.id = HookId::mod_event, .args = {}, .name = "test.mod.bomb", .depth = 0});
+    GameState s;
+    RuleOptions rules;
+    const std::size_t done = hooks::flush(h, s, rules);
+    CHECK(done == kMaxFlushEvents);
+    CHECK(calls == kMaxFlushEvents);
+    CHECK_FALSE(h.pending());
+}

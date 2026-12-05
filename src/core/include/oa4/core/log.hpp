@@ -118,6 +118,11 @@ struct ScopeInfo {
 // UTF-8 text of a path for log messages (std::format cannot format paths in C++20).
 [[nodiscard]] std::string path_str(const std::filesystem::path& path);
 
+// Text from an untrusted source (mod scripts, mod files, foreign saves) made safe for one log line: control
+// characters (except tab) as \xNN, so it cannot forge further lines or terminal escapes; cut after `max_bytes` (at a
+// UTF-8 boundary) with "...(<n> bytes)".
+[[nodiscard]] std::string untrusted(std::string_view text, std::size_t max_bytes = 1024);
+
 namespace detail {
 
 void emit(Module& mod, Level lvl, const std::source_location& loc, std::string_view fmt,

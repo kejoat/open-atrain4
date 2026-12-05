@@ -26,4 +26,8 @@ int oa4_lua_number2str(char *buff, size_t size, double n);
    sprintf, whose output differs between MSVC and glibc. */
 #undef lua_number2strx
 
+/* Pattern matching work (lstrlib.c, patched by lstrlib-match-steps.patch): forwarded to the host's step function
+   (oa4_lua_set_step_function in oa4_lua.h), which may raise an error. */
+void oa4_lua_match_steps(lua_State *L, size_t steps);
+
 #endif

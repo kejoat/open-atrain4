@@ -31,6 +31,8 @@ struct Assignment {
 
 }  // namespace
 
+constexpr std::size_t kMaxProblemsPerFile = 50;
+
 std::string RulePatchProblem::to_string() const {
     return std::format("mod {}: {}{}: {}", mod, file, pointer.empty() ? std::string() : " " + pointer, message);
 }
@@ -50,7 +52,12 @@ void RulePatcher::reject(std::string_view mod, std::string_view file, std::strin
 
 bool RulePatcher::apply_file(std::string_view mod, std::string_view file, std::string_view json_text) {
     std::vector<RulePatchProblem> problems;
+    std::size_t suppressed = 0;  // problems beyond kMaxProblemsPerFile: counted, not listed (no log flood)
     const auto problem = [&](std::string pointer, std::string message) {
+        if (problems.size() >= kMaxProblemsPerFile) {
+            ++suppressed;
+            return;
+        }
         problems.push_back({.mod = std::string(mod),
                             .file = std::string(file),
                             .pointer = std::move(pointer),
@@ -58,8 +65,10 @@ bool RulePatcher::apply_file(std::string_view mod, std::string_view file, std::s
     };
     std::vector<Assignment> assignments;
 
-    const JsonParseResult parsed = parse_json(json_text);
-    if (!parsed.value) {
+    const JsonParseResult parsed = json_text.size() > kMaxDataFileBytes ? JsonParseResult{} : parse_json(json_text);
+    if (json_text.size() > kMaxDataFileBytes) {
+        problem("", std::format("{} bytes, more than the limit of {}", json_text.size(), kMaxDataFileBytes));
+    } else if (!parsed.value) {
         problem("", std::format("not valid JSON ({})", parsed.error));
     } else if (!parsed.value->is_object()) {
         problem("", "must be a JSON object {\"set\": {...}}");
@@ -104,6 +113,12 @@ bool RulePatcher::apply_file(std::string_view mod, std::string_view file, std::s
         }
     }
 
+    if (suppressed != 0) {
+        problems.push_back({.mod = std::string(mod),
+                            .file = std::string(file),
+                            .pointer = "",
+                            .message = std::format("and {} more problems", suppressed)});
+    }
     if (!problems.empty()) {
         for (const RulePatchProblem& p : problems) {
             OA4_LOG_WARN("mods", "rule patch rejected: {}", p.to_string());

@@ -71,6 +71,23 @@ std::string libzip_error(zip_error_t& error) {
 
 }  // namespace
 
+std::string printable_path(std::string_view path) {
+    std::string out;
+    for (const char c : path) {
+        if (out.size() >= kMaxPathLength) {
+            out += "...";
+            break;
+        }
+        const auto u = static_cast<unsigned char>(c);
+        if (u < 0x20 || u >= 0x7f || c == '\\') {
+            out += std::format("\\x{:02x}", u);
+        } else {
+            out += c;
+        }
+    }
+    return out;
+}
+
 std::string PackageError::to_string() const {
     return file.empty() ? message : std::format("{}: {}", file, message);
 }
@@ -261,9 +278,10 @@ ZipArchive ZipArchive::open_checked(::zip* archive, std::uint64_t archive_size, 
             fail(std::format("entry #{}", i), "cannot read the entry header");
             continue;
         }
-        const std::string raw = st.name;
-        const bool directory = !raw.empty() && raw.back() == '/';
-        const std::string path = directory ? raw.substr(0, raw.size() - 1) : raw;
+        const std::string name = st.name;
+        const std::string raw = printable_path(name);  // for messages only
+        const bool directory = !name.empty() && name.back() == '/';
+        const std::string path = directory ? name.substr(0, name.size() - 1) : name;
         if (auto why = check_package_path(path)) {
             fail(raw, *why);
             continue;

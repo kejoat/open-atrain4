@@ -19,6 +19,15 @@ function(openA4_configure_target target)
         endif()
     endif()
 
+    # 8 MiB main-thread stack on Windows too (its default is 1 MiB; Linux and macOS have 8 MiB): mod scripts run on the
+    # game thread, and Lua allows 200 nested C calls (pcall, metamethods, gsub callbacks), which in debug and ASan
+    # builds needs more than 1 MiB. Without it, `local function f() return select(2, pcall(f)) end f()` overflowed
+    # the stack instead of ending in Lua's "C stack overflow" error (security review M8.13).
+    get_target_property(oa4_target_type ${target} TYPE)
+    if(MSVC AND oa4_target_type STREQUAL "EXECUTABLE")
+        target_link_options(${target} PRIVATE /STACK:8388608)
+    endif()
+
     # Bounds-checked standard containers in debug builds.
     if(NOT MSVC)
         target_compile_definitions(${target} PRIVATE $<$<CONFIG:Debug>:_GLIBCXX_ASSERTIONS>)

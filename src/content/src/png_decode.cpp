@@ -117,6 +117,12 @@ DecodedPng decode_png(std::span<const std::uint8_t> bytes, const std::string& wh
         } else if (!have_header) {
             throw FormatError(std::format("{}: first chunk is {}, expected IHDR", what, type));
         } else if (type == "PLTE") {
+            // One PLTE before the image data (PNG spec 11.2.3): a second one would grow the palette past 256 entries.
+            if (!png.palette.empty() || !zdata.empty()) {
+                throw FormatError(
+                    std::format("{}: PLTE at offset {} {}", what, at,
+                                zdata.empty() ? "is the second PLTE chunk" : "comes after the image data"));
+            }
             if (length % 3 != 0 || length == 0 || length > 256 * 3) {
                 throw FormatError(
                     std::format("{}: PLTE has {} bytes, expected 3..768 and a multiple of 3", what, length));
@@ -126,6 +132,12 @@ DecodedPng decode_png(std::span<const std::uint8_t> bytes, const std::string& wh
             }
         } else if (type == "tRNS") {
             if (png.color_type == 3) {
+                if (png.palette.empty() || length > png.palette.size()) {
+                    throw FormatError(
+                        std::format("{}: tRNS has {} entries, the palette {} (tRNS must follow PLTE and "
+                                    "may not be longer)",
+                                    what, length, png.palette.size()));
+                }
                 png.alpha.assign(body.begin(), body.end());
             }
         } else if (type == "IDAT") {

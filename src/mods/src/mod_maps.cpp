@@ -55,6 +55,9 @@ std::optional<std::string> read_texts(const JsonValue& v, std::string_view membe
 }
 
 std::optional<std::string> parse_map_json(std::span<const std::uint8_t> bytes, ModMap& map) {
+    if (bytes.size() > kMaxDataFileBytes) {
+        return std::format("map.json: {} bytes, more than the limit of {}", bytes.size(), kMaxDataFileBytes);
+    }
     const JsonParseResult parsed =
         parse_json(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
     if (!parsed.value) {

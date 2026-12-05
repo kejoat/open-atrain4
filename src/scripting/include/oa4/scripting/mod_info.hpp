@@ -93,7 +93,12 @@ private:
     std::uint64_t state_;
 };
 
-// Replaces %1..%9 (%% = %) in `text` by args[0..8] (missing ones by ""); everything else is copied.
+// Longest text a mod can put into a window (message, dialog, Extras label): the original's boxes show far less, and
+// without a cap "%1%1%1..." with a long argument would build gigabytes outside the Lua memory cap (M8.13).
+inline constexpr std::size_t kMaxTextBytes = 4096;
+
+// Replaces %1..%9 (%% = %) in `text` by args[0..8] (missing ones by ""); everything else is copied. The result is cut
+// after kMaxTextBytes.
 [[nodiscard]] std::string format_text(std::string_view text, const std::vector<std::string>& args);
 
 }  // namespace oa4::scripting

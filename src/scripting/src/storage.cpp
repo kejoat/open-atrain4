@@ -72,9 +72,19 @@ void write_table(lua_State* lua, int index, std::string& out, int depth, const s
     lua_pushnil(lua);
     while (lua_next(lua, index) != 0) {
         lua_pop(lua, 1);
+        // Every entry takes at least 7 bytes of text ("s:":0,): more keys cannot fit, so stop before copying them all.
+        if (keys.size() > kStorageMaxBytes / 7) {
+            lua_pop(lua, 1);
+            throw std::runtime_error(std::format("{}: storage is larger than {} bytes", path, kStorageMaxBytes));
+        }
         if (lua_type(lua, -1) == LUA_TSTRING) {
             std::size_t n = 0;
             const char* s = lua_tolstring(lua, -1, &n);
+            // Checked before the copy: a key is written before the size check runs, escaped up to 6 times longer.
+            if (n > kStorageMaxString) {
+                throw std::runtime_error(
+                    std::format("{}: key of {} bytes is longer than {}", path, n, kStorageMaxString));
+            }
             keys.push_back({.integer = false, .number = 0, .text = std::string(s, n)});
         } else if (lua_isinteger(lua, -1) != 0) {
             keys.push_back({.integer = true, .number = lua_tointeger(lua, -1), .text = {}});

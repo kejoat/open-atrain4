@@ -60,6 +60,7 @@ FLAC__StreamEncoderTellStatus tell_cb(const FLAC__StreamEncoder* /*enc*/, FLAC__
 struct DecodeState {
     std::span<const std::uint8_t> in{};
     std::size_t pos = 0;
+    std::uint64_t max_frames = 0;
     std::vector<std::uint8_t> pcm{};
     std::string error{};
 };
@@ -85,6 +86,10 @@ FLAC__StreamDecoderWriteStatus frame_cb(const FLAC__StreamDecoder* /*dec*/, cons
         return FLAC__STREAM_DECODER_WRITE_STATUS_ABORT;
     }
     const std::size_t start = st.pcm.size();
+    if (start / 4U + h.blocksize > st.max_frames) {
+        st.error = "stream is longer than the limit of " + std::to_string(st.max_frames) + " sample frames";
+        return FLAC__STREAM_DECODER_WRITE_STATUS_ABORT;
+    }
     st.pcm.resize(start + std::size_t{h.blocksize} * 4U);
     std::uint8_t* p = st.pcm.data() + start;  // NOLINT(misc-const-correctness): written through
     const std::span<const FLAC__int32* const> channels(buffer, kChannels);
@@ -155,14 +160,14 @@ std::vector<std::uint8_t> encode_flac(std::span<const std::uint8_t> pcm, std::ui
     return std::move(out.bytes);
 }
 
-std::vector<std::uint8_t> decode_flac(std::span<const std::uint8_t> flac) {
-    OA4_LOG_SCOPE("DecodeFlac", "flac_bytes={}", flac.size());
+std::vector<std::uint8_t> decode_flac(std::span<const std::uint8_t> flac, std::uint64_t max_frames) {
+    OA4_LOG_SCOPE("DecodeFlac", "flac_bytes={} max_frames={}", flac.size(), max_frames);
     const std::unique_ptr<FLAC__StreamDecoder, DecoderDeleter> dec(FLAC__stream_decoder_new());
     if (!dec) {
         throw ContentError("FLAC decode: cannot create decoder (out of memory)");
     }
     FLAC__stream_decoder_set_md5_checking(dec.get(), 1);
-    DecodeState st{.in = flac};
+    DecodeState st{.in = flac, .max_frames = max_frames};
     if (FLAC__stream_decoder_init_stream(dec.get(), &read_cb, nullptr, nullptr, nullptr, nullptr, &frame_cb, nullptr,
                                          &error_cb, &st) != FLAC__STREAM_DECODER_INIT_STATUS_OK) {
         throw ContentError("FLAC decode: init failed");
