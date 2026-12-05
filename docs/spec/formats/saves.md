@@ -385,19 +385,26 @@ unprotected one. Typical map values `0x91`, `0xA2`, `0xB3` (complete buildings o
 ## 11. Map at its start vs. a save *(code, data)*
 
 A map folder is a save made by the designers (no CE/CI/CJ). Starting a new game from `MAPnn` (`4917:000c`, map branch)
-after the normal load and `1bba:0182`:
+after the normal load and `1bba:0182` (the full step list with the RNG consumers is [`../economy.md`](../economy.md)
+12; *verified 2026-12-05 by replaying the branch in the oracle*):
 
-- scenario number `DS:0FA4` = nn (1…10); per scenario `5c31:D728` (see 4.2) and the A-IV share count `DS:1A76`
-  (6,000 / 5,500 / 5,000 / 4,500 / 4,000 / 3,000 / 2,500 / 2,500 / 1,000 / 500 for scenarios 1…10);
-- events reset as for every load (section 10), and for a map nothing overwrites it: economy phase `5c31:DE84` = 1,
-  first stock price `DS:16CE` = 500, CE/CI empty;
+- events reset as for every load (section 10), **before** the files are read, so the map's AV overwrites what it
+  sets: the economy phase `5c31:DE84` and the first stock price `DS:16CE` keep the **map's values** (Como 1 and
+  2,000, Berlin 1 and 493), not 1 and 500; for a map only CE/CI/CJ stay reset (it has no such files);
 - money: cash = 12,500,000 units; Stammkapital, profit, loans and the 5 loan amounts ÷ 4; sales gains = 0;
-- date = 1 April, year 1, 0:00 (hour, tick, `DS:15FC` = 0); stock prices `2696:0040`; asset valuation `408a:0b64`;
-  one `sim_daily` with `DS:255A` = 1; then `6a1a:61BE`, `6a1a:61BC`, `DS:0FBC`, tick = 0;
-- tax due = liabilities − loans (April).
+- the subsidiary market list `5388:1002` (random draws only, city-and-market.md 3.5);
+- date = 1 April, year 1, 0:00 (hour, tick, `DS:15FC` = 0); **the weekday is not reset** — it stays the map's AV
+  value (offset `0x0010`; Como Friday, Berlin Tuesday); stock prices `2696:0040`; asset valuation `408a:0b64`; one
+  `sim_daily` with `DS:255A` = 1; then `6a1a:61BE`, `6a1a:61BC`, `DS:0FBC`, tick = 0;
+- scenario number `DS:0FA4` = nn (1…10); per scenario `5c31:D728` (see 4.2) and the A-IV share count `DS:1A76`
+  (6,000 / 5,500 / 5,000 / 4,500 / 4,000 / 3,000 / 2,500 / 2,500 / 1,000 / 500 for scenarios 1…10) — set **after**
+  the valuation and the daily run, which therefore still see the map's holding;
+- one weekly volume step (`518d:00f6`, may already move `D728`) and the volumes ÷ the scenario divisor (as in 2.6);
+- tax due = liabilities − loans (April), replacing the amount the daily run fixed from the stored column.
 
-So the stored date, cash, AV byte 0, `D728` and the A-IV share count of a map are overwritten, while everything else
-(layers, catalogue, stations, vehicles, junctions, stock records, statistics, window positions) starts as stored. A
+So the stored date (not the weekday), cash, AV byte 0, `D728` and the A-IV share count of a map are overwritten,
+while everything else (layers, catalogue, stations, vehicles, junctions, stock records incl. the A-IV price, economy
+phase, statistics, window positions) starts as stored. A
 save of the same game additionally contains the then-current values of all AV fields and the CE/CI/CJ tables; the
 loader treats both identically except for steps 4 and 6 of section 2.6.
 

@@ -354,8 +354,9 @@ No other money-based loss exists; negative cash is impossible to keep for more t
 3. Cash = **12,500,000 units** for every map; Stammkapital `0x13F4`, profit `0x13F8`, loans `0x13B4` and each loan
    slot amount **divided by 4** (signed; due dates and rates stay); `0x15DC` = 0.
 4. **`5388:1002`** — the subsidiary market list builder — runs once here and **draws random numbers** (rng.md: origin
-   `rr(0, 127)` twice, then per cell `rr(0, 60)`): the first draws of a new game belong to it, before any stock price
-   (Como 18,380 draws, Berlin 18,549).
+   `rr(0, 127)` twice, then per cell `rr(0, 60)`, city-and-market.md 3.5): the first draws of a new game belong to it,
+   before any stock price (Como 18,380 draws, Berlin 18,549). The clock is still the one the loader left (the map's
+   hour + 1, tick 0), which enters the time term of `random_range`.
 5. Date = 1 April year 1, 0:00:00, `0x15FC` = 0. **The weekday is not reset**: it stays the AV.DAT value (offset 0x10;
    Berlin 1 = Tuesday, **Como 4 = Friday**). Day type, the Monday jobs, the Tuesday broker and the Saturday shift
    follow from it.
