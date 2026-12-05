@@ -27,7 +27,7 @@ void town_growth_site(City& city, GameState& state, int k);
 void tower_start(City& city, GameState& state, int x, int y, int level, int landclass);
 void tower_remove(City& city, int x, int y, int level);
 // cell_free (transport.md 3.8.2) as town growth calls it: w = h = 1, with the view-mode quirk unless the rule
-// option growth_ignores_view is set.
+// option fix.city.growth_view_independent is set.
 [[nodiscard]] int growth_cell_free(const City& city, int x, int y, int level, unsigned flags);
 
 // Index -> cell of the scrambled scans (4178:024c): a permutation of all 16,384 cells.
