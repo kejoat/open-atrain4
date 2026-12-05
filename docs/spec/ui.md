@@ -1470,7 +1470,7 @@ track and road network on black land, not the vehicles' routes.
 
 ### 17.3 Fahrpläne (window 8)
 
-**Rows** come from the schedule diagram of the chosen vehicle (`DS:0xA28E`, transport.md 4.10), computed when the
+**Rows** come from the schedule diagram of the chosen vehicle (`DS:0xA28E`, transport.md 4.11), computed when the
 page opens and when another vehicle is chosen (`4a2b:0b04`: grid ids 0x132 + train, 0x164 + bus, `DS:0x0E8E` = 4 for
 trains). 14 rows from `DS:0x0320` (`4a2b:0f94`), row r at y = 165 + 19 r:
 
