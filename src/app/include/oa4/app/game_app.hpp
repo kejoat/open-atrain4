@@ -20,11 +20,13 @@
 #include "oa4/app/app_window.hpp"
 #include "oa4/app/game_data.hpp"
 #include "oa4/app/pacing.hpp"
+#include "oa4/app/rule_page.hpp"
 #include "oa4/app/session.hpp"
 #include "oa4/app/user_data.hpp"
 #include "oa4/render/camera.hpp"
 #include "oa4/render/framebuffer.hpp"
 #include "oa4/render/map_view.hpp"
+#include "oa4/sim/rules.hpp"
 #include "oa4/ui/clock.hpp"
 #include "oa4/ui/cursor.hpp"
 #include "oa4/ui/desktop.hpp"
@@ -142,6 +144,10 @@ public:
     bool load_slot(unsigned slot);
     bool save_slot(unsigned slot);
     void set_speed(int speed);
+    // Rule options (Extras > Rule options) for the next new game; all off after a fresh install. Not saved with the
+    // settings: a running game keeps the options it started with (sidecar), a loaded game uses its own.
+    [[nodiscard]] const sim::RuleOptions& new_game_rules() const noexcept { return new_rules_; }
+    void set_new_game_rules(const sim::RuleOptions& rules) { new_rules_ = rules; }
     // As if the button/item with this event code was clicked: map-screen codes (code::*) and the System menu items
     // with a window of their own (options, speed, info, pause, extras). For screenshots and tests.
     void press(std::uint16_t event_code);
@@ -174,6 +180,14 @@ private:
     [[nodiscard]] ModalWindow options_window(render::Point at);
     [[nodiscard]] ModalWindow speed_window(render::Point at);
     [[nodiscard]] ModalWindow extras_window(render::Point at);
+    void open_info();
+    [[nodiscard]] ModalWindow info_window();
+    // Rule options page: editable on the title screen, read-only in a running game.
+    void open_rules(bool back_to_extras, render::Point extras_at);
+    [[nodiscard]] ModalWindow rules_window();
+    [[nodiscard]] std::vector<WindowButton> rules_buttons() const;
+    bool rules_click(std::int32_t id);
+    void rules_scroll(int rows);
     void open_pause(render::Point at);
     // Replaces caption and buttons of the open window with a freshly built one (labels follow the settings).
     void refresh_window(const ModalWindow& fresh);
@@ -217,6 +231,16 @@ private:
     int satellite_stage_ = 3;
     std::uint16_t drawn_hour_ = 0xFFFF;  // hour of the clock in the date bar
     std::uint64_t drawn_ticks_ = 0;      // session ticks of the last map picture
+
+    // Rule options page state.
+    enum class Pending : std::uint8_t { none, rules_from_extras, rules_from_info };
+    sim::RuleOptions new_rules_{};   // chosen for the next new game
+    sim::RuleOptions rules_view_{};  // copy of the running game's options for the read-only page
+    std::unique_ptr<RulePage> rules_page_;
+    int rules_scroll_ = 0;
+    Pending pending_ = Pending::none;  // a window opened from a button handler, after it closed itself
+    bool rules_to_extras_ = false;     // the rules page returns to the Extras window
+    render::Point rules_extras_at_{};
 
     // Bank window state (economy.md 9.2): amount in units, digit cursor (0 = leftmost of 9), term in years.
     std::int32_t bank_amount_ = 0;

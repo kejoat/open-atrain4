@@ -28,6 +28,17 @@ constexpr std::int32_t kOptionsId = 2003;
 constexpr std::int32_t kSpeedId = 2004;
 constexpr std::int32_t kExtrasId = 2005;
 constexpr std::int32_t kPauseId = 2006;
+constexpr std::int32_t kRulesId = 2007;
+constexpr std::int32_t kInfoId = 2008;
+
+// Rule options window: visible rows, ids of the row buttons (expander 1000 + 2 slot, value 1001 + 2 slot) and tools.
+constexpr int kRuleSlots = 10;
+constexpr std::int32_t kRuleUp = 1020;
+constexpr std::int32_t kRuleDown = 1021;
+constexpr std::int32_t kRuleAllOff = 1022;
+constexpr std::int32_t kRuleOk = 1023;
+constexpr std::int32_t kRuleRowY = 30;
+constexpr std::int32_t kRuleRowH = 20;
 
 // Bank window buttons (economy.md 9.2/9.3: 0x3E8..0x3EF, plus a close button of the remake).
 constexpr std::int32_t kBankTerm1 = 1000;
@@ -197,7 +208,7 @@ void GameApp::on_menu_item(std::uint16_t c) {
         case sm::info:
             flow_.close(*desk_);
             menu_return_ = false;
-            open_note(Text::info);
+            open_info();
             break;
         default:
             OA4_LOG_DEBUG("app", "menu event {:#x} ignored", c);
@@ -215,7 +226,7 @@ bool GameApp::new_game(std::size_t map_index) {
     const MapEntry& m = config_.maps[map_index];
     std::unique_ptr<GameSession> s;
     try {
-        s = GameSession::new_game(m.folder, m.scenario, res_.tables);
+        s = GameSession::new_game(m.folder, m.scenario, res_.tables, new_rules_);
     } catch (const std::exception& e) {
         OA4_LOG_ERROR("app", "new game on map {:02} '{}' failed: {}", m.scenario, m.name, e.what());
         notify(Text::load_failed);
@@ -646,6 +657,15 @@ void GameApp::open_window(ModalWindow window) {
 }
 
 void GameApp::window_closed() {
+    if (const Pending p = std::exchange(pending_, Pending::none); p != Pending::none && desk_) {
+        open_rules(p == Pending::rules_from_extras, rules_extras_at_);
+        return;
+    }
+    if (rules_to_extras_ && desk_) {
+        rules_to_extras_ = false;
+        open_window(extras_window(rules_extras_at_));
+        return;
+    }
     if (menu_return_ && desk_) {
         menu_return_ = false;
         flow_.open_menu(*desk_);
@@ -958,7 +978,7 @@ ModalWindow GameApp::extras_window(render::Point at) {
     ModalWindow w;
     w.name = "extras";
     w.save_id = kExtrasId;
-    w.rect = {at.x, at.y, 384, 224};
+    w.rect = {at.x, at.y, 384, 256};
     w.caption = t(Text::extras);
     const auto onoff = [this](bool v) { return t(v ? Text::on : Text::off); };
     const Extras& e = settings_.extras;
@@ -969,13 +989,16 @@ ModalWindow GameApp::extras_window(render::Point at) {
                              .rect = {272, 34 + 26 * static_cast<std::int32_t>(i), 96, 20},
                              .label = onoff(values[i])});
     }
-    w.buttons.push_back({.id = 1005, .rect = {144, 194, 96, 22}, .label = t(Text::ok)});
-    const std::array<std::string, 6> labels{t(Text::classic_canvas), t(Text::smooth_scrolling), t(Text::edge_scrolling),
-                                            t(Text::mouse_wheel),    t(Text::drag_scrolling),   t(Text::extras_hint)};
-    w.paint = [labels](ui::Canvas& c, const ui::FmtFonts& f, render::Point o) {
+    w.buttons.push_back({.id = 1005, .rect = {232, 164, 136, 20}, .label = t(Text::rule_options)});
+    w.buttons.push_back({.id = 1006, .rect = {144, 224, 96, 22}, .label = t(Text::ok)});
+    const std::array<std::string, 5> labels{t(Text::classic_canvas), t(Text::smooth_scrolling), t(Text::edge_scrolling),
+                                            t(Text::mouse_wheel), t(Text::drag_scrolling)};
+    const std::string hint = t(Text::extras_hint);
+    w.paint = [labels, hint](ui::Canvas& c, const ui::FmtFonts& f, render::Point o) {
         for (std::size_t i = 0; i < labels.size(); ++i) {
             draw_label(c, f, {o.x + 16, o.y + 37 + 26 * static_cast<std::int32_t>(i)}, labels[i]);
         }
+        draw_label(c, f, {o.x + 16, o.y + 193}, hint);
     };
     w.on_click = [this, at](std::int32_t id) {
         Extras& x = settings_.extras;
@@ -995,12 +1018,185 @@ ModalWindow GameApp::extras_window(render::Point at) {
             case 1004:
                 x.drag_scrolling = !x.drag_scrolling;
                 break;
+            case 1005:
+                // The page opens when this window has closed (the handler cannot replace its own window).
+                pending_ = Pending::rules_from_extras;
+                rules_extras_at_ = at;
+                return WindowAction::close;
             default:
                 return WindowAction::close;
         }
         settings_changed();
         refresh_window(extras_window(at));
         return WindowAction::redraw;
+    };
+    return w;
+}
+
+// --- rule options -----------------------------------------------------------------------------------------------
+
+void GameApp::open_rules(bool back_to_extras, render::Point extras_at) {
+    const bool running = screen_ == Screen::map && session_ != nullptr;
+    if (running) {
+        rules_view_ = session_->rules();
+    }
+    rules_page_ = std::make_unique<RulePage>(running ? rules_view_ : new_rules_, language(), running);
+    rules_scroll_ = 0;
+    rules_to_extras_ = back_to_extras;
+    rules_extras_at_ = extras_at;
+    OA4_LOG_INFO("app", "rule options page, {}", running ? "read-only" : "editable");
+    open_window(rules_window());
+}
+
+std::vector<WindowButton> GameApp::rules_buttons() const {
+    std::vector<WindowButton> b;
+    const std::vector<RuleRow> rows = rules_page_->rows();
+    for (int slot = 0; slot < kRuleSlots; ++slot) {
+        const auto idx = static_cast<std::size_t>(rules_scroll_ + slot);
+        if (idx >= rows.size()) {
+            break;
+        }
+        const RuleRow& r = rows[idx];
+        const std::int32_t y = kRuleRowY + kRuleRowH * slot;
+        if (r.expandable) {
+            b.push_back({.id = 1000 + 2 * slot, .rect = {12, y, 22, 20}, .label = r.expanded ? "-" : "+"});
+        }
+        if (r.editable) {
+            b.push_back({.id = 1001 + 2 * slot, .rect = {294, y, 144, 20}, .label = r.value});
+        }
+    }
+    b.push_back({.id = kRuleUp, .rect = {448, kRuleRowY, 22, 20}, .label = "^"});
+    b.push_back({.id = kRuleDown, .rect = {448, kRuleRowY + kRuleRowH * (kRuleSlots - 1), 22, 20}, .label = "V"});
+    if (rules_page_->read_only()) {
+        b.push_back({.id = kRuleOk, .rect = {192, 270, 96, 22}, .label = t(Text::ok)});
+    } else {
+        b.push_back({.id = kRuleAllOff, .rect = {96, 270, 144, 22}, .label = t(Text::all_off)});
+        b.push_back({.id = kRuleOk, .rect = {256, 270, 128, 22}, .label = t(Text::ok)});
+    }
+    return b;
+}
+
+ModalWindow GameApp::rules_window() {
+    const render::Size size{480, 304};
+    ModalWindow w;
+    w.name = "rules";
+    w.save_id = kRulesId;
+    const render::Point at = window_position(size);
+    w.rect = {at.x, at.y, size.w, size.h};
+    w.caption = t(Text::rule_options);
+    w.buttons = rules_buttons();
+    const std::string hint = t(rules_page_->read_only() ? Text::rules_hint_running : Text::rules_hint_new);
+    w.paint = [this, hint](ui::Canvas& c, const ui::FmtFonts& f, render::Point o) {
+        const std::vector<RuleRow> rows = rules_page_->rows();
+        for (int slot = 0; slot < kRuleSlots; ++slot) {
+            const auto idx = static_cast<std::size_t>(rules_scroll_ + slot);
+            if (idx >= rows.size()) {
+                break;
+            }
+            const RuleRow& r = rows[idx];
+            const std::int32_t y = o.y + kRuleRowY + kRuleRowH * slot;
+            draw_label(c, f, {o.x + 40 + 12 * r.indent, y + 3}, r.label);
+            if (!r.editable && r.kind != RowKind::heading) {
+                draw_label_right(c, f, o.x + 438, y + 3, r.value);
+            }
+        }
+        draw_label(c, f, {o.x + 16, o.y + 240}, hint);
+    };
+    w.on_click = [this](std::int32_t id) { return rules_click(id) ? WindowAction::close : WindowAction::redraw; };
+    w.on_key = [this](std::uint16_t code) {
+        if (code == '-') {
+            rules_scroll(-3);
+        } else if (code == '+' || code == '=') {
+            rules_scroll(3);
+        } else if (!rules_page_->key(static_cast<char>(code))) {
+            return WindowAction::keep;
+        }
+        refresh_window(rules_window());
+        return WindowAction::redraw;
+    };
+    return w;
+}
+
+void GameApp::rules_scroll(int rows) {
+    const int total = static_cast<int>(rules_page_->rows().size());
+    rules_scroll_ = std::clamp(rules_scroll_ + rows, 0, std::max(0, total - kRuleSlots));
+}
+
+bool GameApp::rules_click(std::int32_t id) {
+    bool close = false;
+    if (id >= 1000 && id < 1000 + 2 * kRuleSlots) {
+        const std::vector<RuleRow> rows = rules_page_->rows();
+        const auto idx = static_cast<std::size_t>(rules_scroll_ + (id - 1000) / 2);
+        if (idx < rows.size()) {
+            if ((id & 1) == 0) {
+                rules_page_->toggle_expand(rows[idx]);
+            } else {
+                rules_page_->activate(rows[idx]);
+            }
+        }
+    } else if (id == kRuleUp) {
+        rules_page_->finish_edit();
+        rules_scroll(-3);
+    } else if (id == kRuleDown) {
+        rules_page_->finish_edit();
+        rules_scroll(3);
+    } else if (id == kRuleAllOff) {
+        rules_page_->clear_all();
+    } else {
+        close = true;
+    }
+    if (!close) {
+        rules_scroll(0);  // the list may have become shorter
+        refresh_window(rules_window());
+    }
+    return close;
+}
+
+// --- info -------------------------------------------------------------------------------------------------------
+
+void GameApp::open_info() {
+    if (screen_ != Screen::map || !session_) {
+        open_note(Text::info);
+        return;
+    }
+    open_window(info_window());
+}
+
+ModalWindow GameApp::info_window() {
+    const render::Size size{352, 168};
+    ModalWindow w;
+    w.name = "info";
+    w.save_id = kInfoId;
+    const render::Point at = window_position(size);
+    w.rect = {at.x, at.y, size.w, size.h};
+    w.caption = t(Text::info);
+    w.buttons = {{.id = 1000, .rect = {24, 134, 144, 22}, .label = t(Text::rule_options)},
+                 {.id = 1001, .rect = {200, 134, 128, 22}, .label = t(Text::ok)}};
+    const sim::GameState& s = session_->state();
+    const std::string month = s.month >= 1 && s.month <= 12 ? res_.clock_names.month[s.month - 1U] : "???";
+    const std::string date = std::format("Y {:03} {} {:02}", s.year, month, s.day);
+    const std::string name = to_game_text(session_->name());
+    // The marker: shown whenever any rule option is on (a game with original rules says so too).
+    const bool modified = !session_->rules().vanilla();
+    const std::string rules = t(modified ? Text::modified_rules : Text::original_rules);
+    const std::array<std::string, 3> labels{t(Text::info_map), t(Text::info_date), t(Text::info_rules)};
+    w.paint = [labels, name, date, rules, modified](ui::Canvas& c, const ui::FmtFonts& f, render::Point o) {
+        draw_label(c, f, {o.x + 16, o.y + 38}, labels[0]);
+        draw_label(c, f, {o.x + 120, o.y + 38}, name);
+        draw_label(c, f, {o.x + 16, o.y + 64}, labels[1]);
+        draw_label(c, f, {o.x + 120, o.y + 64}, date);
+        draw_label(c, f, {o.x + 16, o.y + 90}, labels[2]);
+        draw_value_box(c, {o.x + 120, o.y + 86, 216, 22});
+        if (modified) {
+            c.box(o.x + 121, o.y + 87, o.x + 334, o.y + 106, ui::colour::hover_yellow);
+        }
+        draw_label(c, f, {o.x + 128, o.y + 89}, rules);
+    };
+    w.on_click = [this](std::int32_t id) {
+        if (id == 1000) {
+            pending_ = Pending::rules_from_info;
+        }
+        return WindowAction::close;
     };
     return w;
 }

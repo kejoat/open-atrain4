@@ -62,9 +62,19 @@ openA4 --data <folder> [--user-dir <dir>] [--new-game <map> | --load <slot>] [--
 used). Missing files are named in an error window and in the log; nothing is ever written into the data folder.
 
 - **Title and System menu** like the original: Neues Spiel (the maps of the data folder), Spiel laden / Spiel sichern
-  (ten slots), Optionen (messages, 12/24-hour clock, day and night, menu language DE/EN), Spielinfo (not yet),
+  (ten slots), Optionen (messages, 12/24-hour clock, day and night, menu language DE/EN), Spielinfo (map, date and the
+  **modified rules** marker; its button opens the rule options read-only),
   Spieltakt (speed 0..80), Pause Prog. (stops until a key or click), Beenden, and the remake's **Extras** entry below
   the menu (ADR 0008: Classic 640×480, smooth/edge/wheel/drag scrolling; all off by default).
+- **Rule options** (Extras → *Regeloptionen / Rule options*, roadmap M8.2): before a new game, the master switch
+  *fix original bugs*, its expandable list of all `fix.*` options by area (economy, land value, transport, construction,
+  city growth, stock market, news) and the `tweak.*` options with their number fields (click the number, type digits in
+  DM or percent, Backspace; `-` / `+` scroll the list; arrows + Enter work as in the whole game). *All off* resets. The
+  choice applies to the next new game only and is not remembered between runs: after a fresh install and at every
+  start everything is off (= the original's rules). A running game shows its options read-only (Extras or Spielinfo)
+  and Spielinfo marks it *modified rules* when any option is on. Saves store the options by id in `OPENA4.JSON`
+  ([`modding/rules.md`](modding/rules.md)). Which groups appear is the owner's call (decision D2): every group has a
+  `visible` flag in `rule_groups()` (`src/app/src/rule_page.cpp`), today all are visible.
 - **Map screen**: frame, map view with the original's renderer (widescreen: the canvas follows the window, ADR 0007),
   season/hour palette, clock. The simulation (economy + transport) runs at the pace of the game speed (speed 0 =
   44 ticks/s, 40 = 88 ticks/s, 80 = 4,545 ticks/s, the pace of the original in the DOSBox reference setup) and
