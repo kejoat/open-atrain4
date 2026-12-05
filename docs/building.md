@@ -478,6 +478,8 @@ The mod manifest parser and the zip package reader (`src/mods`) have libFuzzer t
 
 | Job | What |
 |---|---|
+| `changes` | decides what runs: a change set of only `docs/**`, `website/**`, issue templates and `*.md` outside `src/ tests/ cmake/ scripts/ packaging/ installer/` skips `format`, `windows`, `linux`, `macos` and the package jobs (skipped jobs do not fail the run). Everything else (also unknown paths, `CMakeLists.txt`, presets, `vcpkg*.json`, `build.*`, `.github/workflows/**`) counts as code. Pushes to `main` always run everything; PRs and manual runs diff against the PR base / the merge base with `origin/main` |
+| `website` | `npm ci`, `npm run check`, `npm run build` (npm cache), only when `website/**` changed |
 | `guard` | `scripts/ci/check_mod_schema.py` (mod manifest samples against the JSON Schema), then `scripts/ci/check_no_game_data.py` on the changed files: rejects files over 1 MB, game/disc-image extensions, sha256 of known game files (`scripts/ci/known_game_file_hashes.txt`, hashes only) and mentions of where game copies come from; plus the guard's unit tests |
 | `format` | `clang-format --dry-run --Werror` over `src/` and `tests/` with a pinned **clang-format 21.1** (pip), same major as local development |
 | `windows` | `build.ps1` with `windows-debug` and `windows-asan` |
@@ -488,7 +490,7 @@ The mod manifest parser and the zip package reader (`src/mods`) have libFuzzer t
 
 The package jobs run with `gh workflow run ci.yml --ref <branch>`; their artifacts are never published (ADR 0013).
 
-vcpkg binary packages and downloads are cached with `actions/cache` (key: OS, preset, hash of `vcpkg.json`, which
+Compiles are cached with **sccache** (`mozilla-actions/sccache-action`, GitHub Actions cache backend) on Windows (both presets, ASan included), Linux and macOS: the jobs set `CMAKE_C/CXX_COMPILER_LAUNCHER=sccache`, so local builds are unaffected. MSVC needs debug info embedded in the objects instead of a shared PDB, which the CI jobs request with `OPENA4_EMBED_DEBUG_INFO=1` (`CMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded`, see `cmake/OpenA4Options.cmake`; local builds keep `/Zi`). The package jobs do not use sccache. vcpkg binary packages and downloads are cached with `actions/cache` (key: OS, preset, hash of `vcpkg.json`, which
 contains the vcpkg baseline, and of the overlay ports in `cmake/vcpkg-ports`). Locally:
 
 ```bash
