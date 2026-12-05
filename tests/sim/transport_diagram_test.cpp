@@ -1,4 +1,4 @@
-// Schedule diagram (transport.md 4.10, 3a59:02ea): the dry run of a vehicle along its line and the rows it lists.
+// Schedule diagram (transport.md 4.11, 3a59:02ea): the dry run of a vehicle along its line and the rows it lists.
 // Synthetic cases on the straight test line; a real-data case compares with rows the original computed in the Unicorn
 // oracle (local files, see the second test case).
 #include <catch2/catch_test_macros.hpp>

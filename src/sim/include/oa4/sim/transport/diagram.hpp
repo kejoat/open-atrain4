@@ -1,5 +1,5 @@
 #pragma once
-// The schedule diagram (KURSBUCH) of one vehicle (docs/spec/transport.md 4.10, docs/spec/ui.md 17.3): the original
+// The schedule diagram (KURSBUCH) of one vehicle (docs/spec/transport.md 4.11, docs/spec/ui.md 17.3): the original
 // runs a copy of the vehicle along its route on its own simplified movement rules, ignoring every other vehicle, and
 // lists the stops it reaches with their arrival hour, departure hour and platform. Pure function of the network and
 // the clock; the network is not changed.

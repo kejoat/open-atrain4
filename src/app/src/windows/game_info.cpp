@@ -7,7 +7,7 @@
 //
 //  - Gesamtplan (6): the map view drawn off screen in bands and shrunk to 1/8 or 1/4 (4b7c:015e, ui.md 17.2).
 //  - Linien (7): the satellite drawer with 4 x 2 cells, track and road colours on black land (3df6:0b4c).
-//  - Fahrplaene (8): the schedule diagram of the chosen vehicle (3a59:02ea, transport.md 4.10), 14 rows, the row
+//  - Fahrplaene (8): the schedule diagram of the chosen vehicle (3a59:02ea, transport.md 4.11), 14 rows, the row
 //    scroll bar and the number grids (4a2b:0780, 0f94, 0860; ui.md 17.3).
 //  - BMP-ABZUG: the whole page as the original's BMP (4ccc:0040, ui.md 17.4).
 //
