@@ -1,23 +1,35 @@
 ---
-title: "Finances: taxes, loans, bankruptcy"
-description: The money calendar, how taxes and loans really work, what bankrupts you, how you win, and the tax tricks that follow from the rules.
+title: "Money: taxes, loans, bankruptcy"
+description: The money calendar, how taxes and loans really work, what bankrupts you, how you win, the balance sheet, and the tax tricks that follow from the rules.
 sidebar:
-  order: 21
+  order: 2
+  label: Money, taxes & loans
 ---
 
 import Status from '../../../components/Status.astro';
 import Advisor from '../../../components/Advisor.astro';
+import AtAGlance from '../../../components/AtAGlance.astro';
+import YearTimeline from '../../../components/YearTimeline.astro';
 
-The formulas behind this page are on [taxes and the bank](/open-atrain4/how-it-works/taxes-and-bank/) and
-[money and accounting](/open-atrain4/how-it-works/money/). Here: what they mean for your play. All rules are
-read from the program <Status kind="code" />; the tax and loan arithmetic was also checked by running the game's own
-routines in an emulator.
+<AtAGlance>
+- **1 April:** the year's tax is fixed. **1 June, 9:00:** it is taken from your cash in one go.
+- **Income tax** = half the fiscal year's profit; **wealth tax** = 5 % of land, stations and subsidiaries. Cash,
+  vehicles and shares are not taxed.
+- **Loans:** 1–3 years, 6–14 %, interest taken **up front**, the **full amount** back on the due date. Max. 5 loans,
+  70 % of your assets.
+- **Bank and stock exchange:** Monday to Friday, 9:00–16:59, working days only.
+- **Bankrupt** when cash is 0 or less at any full hour. **Won** at 19 billion DM of **cash**.
+- Every new game starts with **125 million DM** cash.
+</AtAGlance>
+
+All rules here are read from the program <Status kind="code" />; the tax and loan arithmetic was also checked by
+running the game's own routines in an emulator, and the dates were checked in the running game where marked.
 
 ## The money calendar
 
 | When | What happens to your money |
 | --- | --- |
-| every day 0:00 | station upkeep: 30–110 DM per station, 10–20 DM per bus stop |
+| every day 0:00 | station upkeep: 30–110 DM per station, 10–20 DM per bus stop; the balance sheet is recomputed |
 | day 1, 0:00 | monthly income of your subsidiaries; all assets valued again |
 | day 20–25 | land valued again (one map row per hour) |
 | day 24, 11:00 | interest on your cash: 0.1 % of your **lowest** midnight cash since the last payment |
@@ -28,7 +40,10 @@ routines in an emulator.
 | **1 June, 9:00** | **tax taken from cash** |
 | **1 July, 10:00** | **dividends** for your shares |
 
-New game: every map starts with **125 million DM** cash; the map's loans and share capital are divided by 4.
+<YearTimeline />
+
+The fiscal year runs from **1 April to 31 March**. New game: every map starts with **125 million DM** cash
+(12,500,000 units; the first day's bookings come on top), and the map's loans and share capital are divided by 4.
 <Status kind="code" />
 
 ## Taxes
@@ -42,9 +57,10 @@ New game: every map starts with **125 million DM** cash; the map's loans and sha
 
 - The sum is fixed on 1 April at 0:00 and taken on **1 June at 9:00**. The *Sales* window shows it only between those
   dates.
-- Cash, vehicles and shares are **free of wealth tax**.
+- Cash, vehicles and shares are **free of wealth tax**. <Status kind="verified" />
 - Land and share **sales are not income**: their gains are tax-free (the manual says 50 %; the code books nothing).
   A subsidiary sale is income for its whole price.
+- The tax is subtracted without any check. If it is larger than your cash, you are **bankrupt** within the same hour.
 
 **What the wealth tax costs per year**
 
@@ -54,14 +70,15 @@ New game: every map starts with **125 million DM** cash; the map's loans and sha
 | large station | 2.4 million DM (×2 or ×3) | 120,000 DM (up to 360,000) |
 | bus stop | 5,750 / 25,750 DM | 290 / 1,290 DM |
 | a cell of land | at most 3,000 DM | at most 150 DM |
-| a subsidiary | its *estimated value* in the Filialen window | 5 % of it |
+| a subsidiary | its *estimated value* in the Subsidiaries window | 5 % of it |
 
 **Tips**
 
 - **Spend in March, not in April.** Construction, vehicles, loan interest and fees all lower this year's profit. In a
   profitable year every DM spent before 31 March saves 50 Pfennig of income tax.
 - **Keep wealth in cash, vehicles or shares** when you do not need it as buildings: they are not taxed.
-- **Have the tax in cash before 1 June.** If it is larger than your cash, you are bankrupt at 9:00 the same day.
+- **Have the tax in cash before 1 June.** Since the amount is fixed on 1 April, what you earn or spend in April and
+  May does not change it any more.
 - **Large subsidiary portfolios are dangerous.** On Como you start with 366 subsidiaries worth 1.2 billion DM: the
   first June costs 62 million DM, the second 106 million, more than the cash you will have. Without selling
   subsidiaries or borrowing before June, the original goes bankrupt on 1 June of year 2. <Status kind="code" />
@@ -69,17 +86,24 @@ New game: every map starts with **125 million DM** cash; the map's loans and sha
 ## The bank
 
 Open **Monday to Friday, 9:00 to 16:59, on working days** (not on 1 January, 25/26 December, the New-Year days
-26 December – 3 January, Easter/May/Whit/August bank-holiday Mondays). A news event can close it for a while.
+26 December – 3 January, Easter/May/Whit/August bank-holiday Mondays). The stock exchange keeps the same hours. A news
+event can close the bank for a while. (The manual says 9 to 17.) <Status kind="code" />
 
 **How loans work**
 
-- **Rate:** economy index × 7 %, clamped to 6–14 %, +5 points while a surcharge news runs. Fixed for the loan's life.
-- **Term:** 1, 2 or 3 years. **Up to 5 loans** at a time.
-- **Limit:** 70 % of your assets (*AKTIVA*, cash included) minus the loans you already have. No loans at all once
-  your cash is above 10 billion DM.
-- **Interest is paid up front:** you receive amount − amount × rate × years. On the due date at 11:00 the **full
-  amount** is taken back in one go. No instalments, no early repayment.
-- The whole interest is an expense of the year you borrow in, even for a 3-year loan.
+| Rule | Value |
+| --- | --- |
+| terms | 1, 2 or 3 years <Status kind="verified" /> |
+| interest rate | economy index × 7 / 100, clamped to 6–14 % (+5 points while a surcharge news runs); fixed for the loan's life |
+| interest payment | the whole interest (amount × rate × years) is deducted **up front**: you receive amount − interest |
+| maximum | 70 % of your assets (*AKTIVA*, cash included) minus the loans you already have <Status kind="verified" /> |
+| rich companies | no loans at all while your cash is above 10 billion DM |
+| number of loans | at most 5 at the same time (CD versions) |
+| repayment | the **full amount in one go** on the due date at 11:00 (reminder 14 days before); no instalments, no early repayment <Status kind="verified" /> |
+| missed repayment | the amount is subtracted anyway; at zero or below you are bankrupt |
+| minimum | 10.00 (in the units the window shows) <Status kind="manual" /> |
+
+The whole interest is an expense of the year you borrow in, even for a 3-year loan.
 
 | Example: 10 million DM | You receive | You repay | Expense this year |
 | --- | --- | --- | --- |
@@ -87,10 +111,14 @@ Open **Monday to Friday, 9:00 to 16:59, on working days** (not on 1 January, 25/
 | 3 years at 6 % | 8.2 million | 10 million after 3 years | 1.8 million |
 | 1 year at 14 % | 8.6 million | 10 million after 1 year | 1.4 million |
 
+**Interest on cash:** money in the bank earns **0.1 % per month**: on day 24 at 11:00 your cash grows by one
+thousandth of the **lowest cash seen at midnight** since the last payment, so a large balance that you spend early in
+the month earns little. <Status kind="verified" />
+
 **Tips**
 
 - **Borrow when the rate is low.** The rate is fixed at the start, so a 3-year loan at 6 % beats three 1-year loans
-  in a rising economy.
+  in a rising economy. The rate also tells you the hidden [economy index](/open-atrain4/guides/economy/).
 - **Borrow in a profitable year:** the up-front interest lowers that year's income tax.
 - **Borrowed cash raises the limit.** Cash counts in your assets, so the next day's limit is higher. With all five
   slots you can borrow about 1.5 times your assets in total. Each loan comes back in full on its due date: a missed
@@ -103,12 +131,13 @@ At every full hour the game checks <Status kind="code" />:
 
 | Condition | Result |
 | --- | --- |
-| cash ≥ **19 billion DM** | **won** |
+| cash ≥ **19 billion DM** | **won** (in the CD version: the win video) |
 | cash **≤ 0** | bankrupt, game over |
 | year 999 ends | game over |
 | an outside investor holds more than half of your shares (checked Mondays) | taken over, game over ([stock market](/open-atrain4/guides/stock-market/)) |
 
 - Only **cash** counts for the win, not assets. For the final step sell shares and subsidiaries.
+- Cash can never go above 20 billion DM (bookings stop there), but you win at 19 billion first.
 - Messages congratulate you when cash passes 1, 5, 10, 15 and 17 billion DM, and when your track reaches 200, 500,
   1,000 and 2,000 pieces.
 - The scenario descriptions set goals in words only. The code has **no scenario goals**: the scenario number only
@@ -128,18 +157,63 @@ The bank never asks for monthly payments, whatever the manual says. It wants the
 that day down.
 </Advisor>
 
+## The balance sheet (Report window)
+
+The *Report* window (German: *Bericht*) shows the company's balance sheet. The game recomputes it every night at
+0:00; the window shows the values of the last recompute and **does not refresh while it is open**: close it and open
+it again to see current numbers. <Status kind="verified" />
+
+| Group | German | What it contains |
+| --- | --- | --- |
+| Assets | AKTIVA | cash + land + buildings + vehicles + subsidiaries + shares |
+| Liabilities | VERBINDLICH | loans + income tax + wealth tax |
+| Equity | KAPITAL | assets − liabilities; split into initial capital (*Stammkapital*) and profit |
+
+"Buildings" means the book value of stations, track and other structures you built; "subsidiaries" (*Filialen*) are
+the businesses you run; "shares" is the book value of the stock you hold. The manual's other groups are **expenses**
+(running costs, subsidiaries, public buildings, fees, loan interest) and **income** (rail, bus, subsidiaries, sales,
+interest and dividends). <Status kind="manual" />
+
+**Where money counts for tax:**
+
+| | Counts as income/expense (taxed) | Only moves between cash and assets (not taxed) |
+| --- | --- | --- |
+| **In** | train and bus fares, freight, subsidiary income, sale of a subsidiary, vehicle sales, interest, dividends | sale of land, sale of shares |
+| **Out** | running costs, station upkeep, **every construction**, vehicle purchases, loan interest, fees | purchase of land, purchase of shares (only the 1 % fee is an expense) |
+
 ## Myths and quirks
 
 - **"Loans are paid back monthly"** (manual): no, discount loans repaid in full at the end. <Status kind="code" />
 - **"The tax estimate appears on 1 March"** (manual): the amount is fixed on 1 April. <Status kind="code" />
-- **"The cash cap is 20 billion"**: true for bookings, but you win at 19 billion first.
 - **The 29 February loan:** a loan taken on 29 February gets a due date of 29 February in a year that has none, so it
-  is **never repaid** (it stays in your liabilities). Leap years are the years divisible by 4. Read from the code,
-  not yet tried in the game. <Status kind="code" />
-- **Saving on 1 June:** loading a save whose date is outside April and May sets the tax still due to 0. A game saved on 1 June before 9:00 and loaded again skips that year's tax. Read from the code, not yet tried in the
-  game. <Status kind="code" />
+  is **never repaid** (it stays in your liabilities). Leap years are the years divisible by 4 (no century rule). Read
+  from the code, not yet tried in the game. <Status kind="code" />
+- **Saving on 1 June:** loading a save whose date is outside April and May sets the tax still due to 0. A game saved
+  on 1 June before 9:00 and loaded again skips that year's tax. Read from the code, not yet tried in the game.
+  <Status kind="code" />
 - **Share sales lower your taxes:** selling shares books 35 % of the sale value as a fee expense although you only
   pay 1 %. See [stock market](/open-atrain4/guides/stock-market/). <Status kind="code" />
 
 If you prefer a clean switch over quirks: the [EXE patches](/open-atrain4/modding/exe-patches/) include a no-tax and
 an always-open-bank patch.
+
+## The exact formulas
+
+For players who want to compute it themselves. The game counts all money in **units of 10 DM**; the screen shows the
+value × 10, so every amount ends in 0. <Status kind="verified" />
+
+```
+income tax = max(profit of the fiscal year, 0) / 2 + 10 units        (10 units = 100 DM)
+wealth tax = (assets − shares − vehicles − cash) / 20
+loan rate  = clamp(economy index × 7 / 100, 6, 14)  (+5 during a surcharge news)
+loan limit = assets × 70 % − existing loans
+interest   = lowest midnight cash since the last payment / 1000   (day 24, 11:00)
+```
+
+Both tax formulas were checked by running the game's own tax routine in an emulator on 10,000 random inputs, including
+negative values: identical every time (divisions round toward zero, values wrap like 32-bit integers).
+<Status kind="verified" />
+
+The US (*C.E.O.*, dollars), French (francs) and English floppy (pounds) versions use the same code with **scaled money
+constants**: prices and limits are roughly ×2/3, ×4 and ×0.4 of the German values. See
+[editions](/open-atrain4/reference/editions/).

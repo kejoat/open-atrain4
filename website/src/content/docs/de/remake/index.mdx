@@ -1,13 +1,47 @@
 ---
-title: OpenA4 - Ziele und Fahrplan
-description: Was das Remake OpenA4 erreichen will, für welche Plattformen, die Meilensteine mit Stand und wie man es baut.
+title: OpenA4, das Remake
+description: Was OpenA4 ist, was die spielbare Vorschau heute kann - Breitbild, Regeln und Aussehen des Originals, wahlweise Fehlerkorrekturen und Mods - und wohin es geht.
 sidebar:
   order: 1
-  label: Ziele und Fahrplan
+  label: Überblick und Funktionen
 ---
 
+import { LinkCard, CardGrid } from '@astrojs/starlight/components';
+import AtAGlance from '../../../../components/AtAGlance.astro';
+
 **OpenA4** ist das Remake, das dieses Projekt baut: ein neues Programm, das *A IV Network$* genau wie das Original
-spielt, auf heutigen Systemen. Es ist **noch nicht spielbar**.
+spielt, auf heutigen Systemen, mit deiner eigenen Kopie des Spiels.
+
+<AtAGlance>
+- **Stand:** eine spielbare Vorschau. Kartenbildschirm, Simulation, Speichern und Laden und viele Fenster
+  funktionieren; die übrigen Fenster und Werkzeuge kommen nach und nach dazu.
+- **Noch kein Download:** Du baust es unter Windows oder Linux aus dem Quellcode und importierst deine eigene Kopie
+  des Spiels ([Installieren und importieren](/open-atrain4/de/remake/install/)).
+- **Originalgetreu:** Jeder Teil wird mit dem Original verglichen, Pixel für Pixel und Takt für Takt
+  ([so wird geprüft](/open-atrain4/de/remake/verification/)).
+- **Extras nur auf Wunsch:** Fehlerkorrekturen, Regel-Anpassungen und Mods sind ab Werk aus; ein normales Spiel ist
+  das Original.
+</AtAGlance>
+
+## Was die Vorschau kann
+
+- **Bildschirme und Regeln des Originals.** Titelbild und *System*-Menü wie im Original: neues Spiel auf den Karten
+  deiner Kopie, zehn Speicherplätze, Optionen, Spieltakt, Pause Prog., Beenden. Die Karte zeichnet ein Renderer, der
+  dieselben Pixel wie das Original erzeugt, und die Wirtschafts- und Verkehrssimulation läuft im Gleichschritt mit ihm.
+- **Spielstände im Originalformat.** Spielstände des Remakes laden auch im Originalspiel, und umgekehrt.
+- **Breitbild ohne Unschärfe.** Beim ersten Start füllt das Spiel deinen Monitor mit einem scharfen, ganzzahligen Zoom,
+  der Menüs und Fenster etwa in Originalgröße hält (zum Beispiel 2× auf 1080p, 4× auf 4K); auf breiten Bildschirmen
+  zeigt die Karte mehr. *Optionen → Klassisch 640×480* holt das Originalbild zurück; F11 wechselt zwischen Vollbild und
+  Fenster.
+- **Kleine Annehmlichkeiten, alle abschaltbar:** Mausrad-Zoom auf der Karte (halbe Größe, volle Größe, 2× und 3×),
+  weiches Scrollen, Randscrollen und Ziehen der Karte mit der mittleren Taste. Maus und Tasten funktionieren sonst wie
+  im Original.
+- **Patches und Spielregeln.** Zwei Seiten im *System*-Menü: *Patches* listet 41 Korrekturen für Fehler und
+  Eigenheiten des Originals, jede mit eigenem Schalter; *Spielregeln* ändert Zahlen der Regeln. Sie gelten ab dem
+  nächsten neuen Spiel, und die Spielinfo kennzeichnet ein Spiel mit **geänderten Regeln**.
+- **Mods.** Ein Mod-Manager im *System*-Menü schaltet installierte Mods ein und aus, zeigt, was jeder ändert, und
+  bewahrt die Mods eines Spiels mit seinem Spielstand ([Mods im Remake](/open-atrain4/de/modding/remake-mods/)).
+- **Deutsche und englische** Menüs, in den Optionen umschaltbar.
 
 ## Ziele
 
@@ -15,53 +49,16 @@ spielt, auf heutigen Systemen. Es ist **noch nicht spielbar**.
   Mods) soll die Simulation bitgenau sein; jede bewusste Abweichung wird aufgelistet und ist nur über eine Option aktiv.
 - **Läuft mit deiner eigenen Kopie.** Ein Importer liest einmal deine CD, dein CD-Abbild oder dein installiertes Spiel
   und prüft jede Datei; OpenA4 liefert nie Spieldaten mit.
-- **Moderne Bildschirme.** Das Original hat 640 × 480. OpenA4 nutzt Auflösung und Seitenverhältnis deines Monitors mit
-  einem scharfen, ganzzahligen Zoom (zum Beispiel 2× bei 1080p und 1440p, 4× bei 4K); auf breiten Bildschirmen zeigt
-  die Karte mehr, während Menüs und Fenster ihre Originalgröße behalten. Ein klassischer 640 × 480-Modus bleibt.
-- **Moddbar**: Regeloptionen, Daten-Mods und Lua-Skripte ([Plan](/open-atrain4/de/modding/remake-mods/)).
 - **Ein Karteneditor**, dessen Karten auch im Originalspiel laufen.
-- **Deutsche und englische** Menüs, im Spiel umschaltbar.
+- **Windows** (10/11) und **Linux**; macOS wird mitkompiliert, solange es wenig kostet.
 
-## Plattformen und Technik
+Das Remake ist C++20 mit SDL3 und ohne Spiel-Engine: Wie das Original zeichnet es in ein 8-Bit-Bild mit
+256-Farben-Palette, nur die abschließende Skalierung übernimmt die Grafikkarte. Mod-Skripte nutzen Lua 5.4.
 
-- Ziele sind **Windows** (10/11) und **Linux**; macOS wird mitkompiliert, solange es wenig kostet.
-- C++20 mit SDL3 (Fenster, Eingabe, Ton), keine Spiel-Engine: das Spiel zeichnet wie das Original in ein 8-Bit-Bild mit
-  256-Farben-Palette, nur die abschließende Skalierung übernimmt die Grafikkarte.
-- Lua 5.4 für Mod-Skripte; ein strenges Sicherheitsnetz (Warnungen als Fehler, Sanitizer in jedem Testlauf) gegen
-  stille Speicher- oder Rechenfehler.
+<CardGrid>
+	<LinkCard title="Installieren und importieren" href="/open-atrain4/de/remake/install/" description="OpenA4 bauen, deine Kopie des Spiels importieren und losspielen." />
+	<LinkCard title="Fahrplan" href="/open-atrain4/de/remake/roadmap/" description="Die Meilensteine, was fertig ist und was als Nächstes kommt." />
+</CardGrid>
 
-## Fahrplan
-
-| # | Meilenstein | Stand |
-| --- | --- | --- |
-| M0 | Projektgerüst, automatische Builds und Tests, Logging und Absturzberichte, Importer für CD, Abbild und Ordner | fertig |
-| M1 | Vergleichswerkzeuge: Original Takt für Takt laufen lassen, Speicherabzüge, Originalroutinen im Emulator ausführen | fertig |
-| M2 | Asset-Viewer: Bilder, Paletten, Schriften, Sprites, Texte, Klänge; pixelgenau gegen das Original | fertig |
-| M3 | Kartenansicht: Karte laden, isometrisch zeichnen, Kamera, Breitbild, Minikarte | als Nächstes |
-| M4 | Uhr, Tempo, Bilanz, Steuern, Bank und Kredite, Fenster, Nachrichten, Regeloptionen: **erstes spielbares Stück** | geplant |
-| M5 | vollständiges Speichern und Laden im Originalformat | geplant |
-| M6 | Verkehr: Schienen, Straßen, Bahnhöfe, Züge, Busse, Fahrpläne, Fahrgäste und Fracht | geplant |
-| M7 | Stadtwachstum, Land, Filialen, Börse, Nachrichten, Sieg und Niederlage | geplant |
-| M8 | Mod-System: Daten-Mods, Lua-Skripte, Mod-Browser | geplant |
-| M9 | Karteneditor | geplant |
-| M10 | Ton und Video vollständig, Installer für Windows und Linux, Feinschliff: Version 1.0 | geplant |
-
-Das Reverse Engineering ist der Engpass: das Original hat rund 1.000 Funktionen, und die großen Blöcke
-(Fahrzeugbewegung, Nachfrage, Stadtwachstum, die Zeichenreihenfolge der isometrischen Ansicht) liegen noch vor uns.
-Es wird ein langes Projekt.
-
-## Was es schon gibt
-
-Heute kannst du den Importer und den Asset-Viewer bauen; der zeigt jedes Bild, jede Palette, Schrift, jedes
-Sprite-Blatt, jeden Text und Klang deiner importierten Kopie.
-
-- Bauen unter Windows oder Linux: [Bauanleitung](https://github.com/kejoat/open-atrain4/blob/main/docs/building.md)
-  (auf Englisch)
-- Deine Kopie des Spiels importieren: [Installer-Anleitung](https://github.com/kejoat/open-atrain4/blob/main/docs/installer.md)
-  (auf Englisch)
-
-Das ist ein privates Projekt: jede und jeder darf es unter der AGPL-3.0 nutzen (kommerzielle Lizenz auf Anfrage), aber Issues und Pull Requests bleiben
-eventuell unbeantwortet.
-
-Details: [Plan des Remakes](https://github.com/kejoat/open-atrain4/blob/main/docs/plan.md),
-[Entscheidungen](https://github.com/kejoat/open-atrain4/tree/main/docs/decisions).
+Dies ist ein privates Projekt: Jeder darf es unter der AGPL-3.0 nutzen (kommerzielle Lizenz auf Anfrage), aber Issues
+und Pull Requests bleiben eventuell unbeantwortet.

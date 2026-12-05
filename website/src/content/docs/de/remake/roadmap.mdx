@@ -1,0 +1,32 @@
+---
+title: Fahrplan
+description: Die Meilensteine von OpenA4 vom Importer bis zur Version 1.0, was fertig ist, was gerade entsteht und was später kommt.
+sidebar:
+  order: 3
+---
+
+Jeder Meilenstein hat eine Abschlussprüfung gegen das Originalspiel: pixelgleiche Bilder, taktgleiche
+Simulationsläufe oder bytegleiche Dateien ([so wird das Remake geprüft](/open-atrain4/de/remake/verification/)). Stand
+Dezember 2026:
+
+| # | Meilenstein | Stand |
+| --- | --- | --- |
+| M0 | Projektgerüst, automatische Builds und Tests, Logging und Absturzberichte, Importer für CD, Abbild und Ordner | fertig |
+| M1 | Vergleichswerkzeuge: Original Takt für Takt laufen lassen, Speicherabzüge, Originalroutinen im Emulator ausführen | fertig |
+| M2 | Asset-Viewer: Bilder, Paletten, Schriften, Sprites, Texte, Klänge; pixelgenau gegen das Original | fertig |
+| M3 | Kartenansicht: Karte laden, isometrisch zeichnen, Kamera, Breitbild, Minikarte | fertig: 3 Karten × 5 Ansichten, jedes Pixel gleich wie im Original |
+| M4 | Uhr, Tempo, Bilanz, Steuern, Bank und Kredite, Fenster, Meldungen, Regeloptionen | fertig |
+| M5 | Speichern und Laden im Originalformat | fertig: alle Karten bytegleich im Rundlauf; Remake-Spielstände laden im Original |
+| M6 | Verkehr: Gleise, Straßen, Bahnhöfe, Züge, Busse, Fahrpläne, Fahrgäste und Fracht | fertig: 30 Tage auf 7 Karten gleich wie im Original |
+| M7 | Stadtwachstum, Grundstücke, Filialen, Börse, Nachrichten, Sieg und Niederlage | fertig; Feinschliff hin zu 400 gleichen Tagen |
+| — | die Fenster, Leisten, Bauwerkzeuge und der Ton des Spiels | in Arbeit |
+| M8 | Mod-System: Daten-Mods, Lua-Skripte, Mod-Manager | in Arbeit: Mod-Manager und Mods in Spielständen funktionieren |
+| M9 | Karteneditor | entworfen, erste Teile in Arbeit |
+| M10 | Vollständiger Ton und Videos, Installer für Windows und Linux, Feinschliff: **Version 1.0** | geplant |
+
+Die Analyse des Originals war der Engpass: Es hat rund 1.000 Funktionen. Die großen Blöcke (Fahrzeugbewegung,
+Nachfrage, Stadtwachstum, die isometrische Zeichenreihenfolge) sind inzwischen als Verhaltensbeschreibungen
+festgehalten, und das Remake entsteht Routine für Routine daraus, jede mit einem Vergleichstest.
+
+Details: [Remake-Plan](https://github.com/kejoat/open-atrain4/blob/main/docs/plan.md),
+[Entscheidungen](https://github.com/kejoat/open-atrain4/tree/main/docs/decisions) (englisch).

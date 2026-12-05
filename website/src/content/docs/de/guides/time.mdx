@@ -1,0 +1,135 @@
+---
+title: Zeit, Spieltempo und die Uhr
+description: Was das Spieltempo wirklich tut, welche Fenster die Uhr anhalten, was alle 10 Minuten, jede Stunde, jeden Tag, Monat und jedes Jahr passiert, und wie das Spiel die Zeit in Takten zählt.
+sidebar:
+  order: 30
+  label: Zeit & Spieltempo
+---
+
+import Status from '../../../../components/Status.astro';
+import AtAGlance from '../../../../components/AtAGlance.astro';
+import TickHour from '../../../../components/TickHour.astro';
+
+<AtAGlance>
+- **Das Spieltempo ändert nie die Ergebnisse**, nur wie schnell das Spiel auf deinem PC läuft: Spiel mit vollem Tempo,
+  wenn du nur wartest.
+- **Meldungen und die meisten Fenster halten die Uhr an**, bis du sie schließt; das Fenster *Umsatz* nicht.
+- Jedes Fahrzeug ist **alle 10 Spielminuten einmal dran**; schnelle Modelle fahren 6 Blöcke pro Stunde, langsame 2.
+- **8:00–8:59** ist die einzige Stunde, in der ein festgefahrenes Fahrzeug Geld kostet (5 Millionen DM, höchstens
+  einmal pro Woche).
+- **1. April** schließt das Geschäftsjahr, am **1. Juni** wird die Steuer abgebucht, am **1. Juli** gibt es Dividenden.
+</AtAGlance>
+
+## Die Spielgeschwindigkeit ändert das Spiel nicht
+
+Der Regler *System → Spieltakt* setzt einen Wert von 0 bis 80. Er lässt die Hauptschleife in jedem Takt nur
+**warten**: `(80 − Tempo) × 1000` leere Prozessorschleifen, die übersprungen werden, solange du klickst oder tippst.
+Bei Höchstgeschwindigkeit wird gar nicht gewartet. <Status kind="code" />
+
+Das Tempo ändert also nur, **wie viele Takte pro echter Sekunde vergehen**, nicht was in einem Takt passiert. Ein Spiel
+auf voller Geschwindigkeit hat genau dieselbe Simulation wie ein langsam gespieltes. (Weil die Wartezeit in
+Prozessorbefehlen gezählt wird, hängt das echte Tempo auch davon ab, wie schnell der PC oder die DOSBox-Emulation ist.)
+In unserem Testaufbau lief das Spiel bei Tempo 0 mit etwa 44 Takten pro Sekunde, bei Tempo 40 mit etwa 88.
+<Status kind="verified" />
+
+Der **Schnelllauf** (Sanduhr-Symbol) stellt das Tempo auf das Maximum, bis du ihn beendest; währenddessen kannst du
+keine Befehle geben. Laut Handbuch beendet ihn ein Rechtsklick; der Code reagiert auch auf Esc.
+<Status kind="manual" /> <Status kind="code" />
+
+## Fenster, die die Uhr anhalten
+
+Solange ein Fenster wie eine Nachricht, das *System*-Menü oder das *Focus*-Titelblatt offen ist, läuft dessen eigene
+Eingabeschleife **innerhalb eines einzigen Takts**: die Simulation steht, bis du es schließt. <Status kind="verified" />
+
+Laut Handbuch halten diese die Uhr an: das *System*-Menü, die zehn Untermenüs des Menüs für Züge und Busse,
+*Bericht*, *Filialen*, *Wachstum*, *Börse* und *Bank*. Das Fenster *Umsatz* und die Menüleiste für Züge und Busse
+selbst halten sie **nicht** an; so kannst du dein Geld beobachten, während das Spiel läuft. <Status kind="manual" />
+
+:::tip
+Nachrichten erscheinen oft und halten das Spiel an, bis du sie wegklickst. Wenn die Uhr „hängt“, such nach einer
+offenen Nachricht.
+:::
+
+## Was wann passiert
+
+| Wann | Was das Spiel tut |
+| --- | --- |
+| jeder Fahrzeugtakt (10 Spielminuten) | jedes Fahrzeug fährt, hält, lädt aus (sofort bezahlt) oder lässt einsteigen |
+| alle 10 gefahrenen Blöcke | Fahrtkosten: 10 DM je Zugwagen, 40 DM je Bus |
+| 30 Minuten nach Beginn eines einstündigen Halts | Einsteigen |
+| 4-mal pro Stunde | ein Schritt Stadtwachstum (mit Zufallszahlen) |
+| jede volle Stunde | Uhr in der Statusleiste, Tag-und-Nacht-Palette, Bodenbewertung (ab dem 20.), einige Kartenfelder und Stadtblöcke werden aktualisiert; **Prüfung auf Sieg oder Niederlage** |
+| etwa alle 25 Stunden | jeder Bahnhof und jede Haltestelle bekommt ihren Wachstumsbesuch |
+| täglich 0:00 | Tageswechsel; Bahnhöfe vergessen ihr letztes Einsteigen (der erste Zug des Tages bekommt 12 Stunden Nachfrage); der Bahnhofsunterhalt wird gezahlt; die Bilanz wird neu berechnet |
+| 4:00 an Werktagen | neue Aktienkurse |
+| 7–8 Uhr und 18–20 Uhr | die beiden Fahrgastspitzen (morgens: Arbeitsplätze, abends: Wohnungen); 1:00–4:59 fährt fast niemand |
+| 8:00 – 8:59 | ein festgefahrenes Fahrzeug löst die Nachricht über 5.000.000 DM aus, höchstens einmal pro Woche |
+| 9:00 – 16:59, Werktage | Bank und Börse haben geöffnet |
+| Montag 0:00 | Wochenaufgaben: Handelsmengen, Nachrichten, Übernahmeprüfung; die Stau-Strafe kann wieder kommen |
+| Montag 10:00 | eventuell ein zufälliges Börsenereignis |
+| Mo–Fr 15:00 / 16:00 | das Super-Projekt Schwebebahn / HGV wächst um einen Block |
+| 22:00 | der Konjunkturindex kann sich verschieben |
+| Monatserster | Filialerträge; Bahnhofswerte beginnen neu; Fahrzeuge und Bahnhöfe werden bewertet |
+| 1. April | neues Geschäftsjahr: Jahresbericht, Steuern festgelegt (gezahlt am 1. Juni) |
+
+Alle Zeilen sind <Status kind="code" />, sofern nicht anders markiert. Die Geldtermine im Detail:
+[Geld, Steuern & Kredite](/open-atrain4/de/guides/finances/).
+
+## Fahrzeugtakte
+
+Das Spiel bewegt je Takt einen Fahrzeugplatz und hat 52 Plätze, also ist jedes Fahrzeug **alle 10 Spielminuten**
+einmal an der Reihe, 6-mal pro Stunde. Haltezeiten, Wartezeiten und Tempo zählen in diesen Takten. <Status kind="code" />
+
+| Ein Fahrzeug … | je Takt |
+| --- | --- |
+| schnelles Modell | fährt 1 Block (6 Blöcke pro Stunde) |
+| mittleres Modell | fährt jeden 2. Takt (3 Blöcke pro Stunde) |
+| langsames Modell | fährt jeden 3. Takt (2 Blöcke pro Stunde) |
+| am Halt stehend | zählt seine Haltezeit um einen Takt herunter |
+
+**Tagesarten.** Werktage, Wochenenden und Feiertage nutzen unterschiedliche Nachfragemischungen (siehe
+[Fahrgäste & Fracht](/open-atrain4/de/guides/passengers-and-freight/)). <Status kind="code" />
+
+## Der Kalender
+
+- Die Woche läuft von Montag bis Sonntag. <Status kind="verified" />
+- Die Monate haben ihre übliche Länge; der Februar hat 29 Tage, wenn die Jahreszahl durch 4 teilbar ist (ohne
+  Jahrhundertregel). Die Jahre zählen ab „J 001“. Wenn der Jahreszähler über 999 hinausginge, endet das Spiel.
+  <Status kind="code" />
+- An Feiertagen und Wochenenden bleiben Bank und Börse geschlossen. Die deutsche, die US- und die französische
+  CD-Fassung haben unterschiedliche Feiertagsregeln.
+
+## Tipps
+
+- **Prüfe dein Netz um 7:50.** Die Stunde ab 8 Uhr ist die einzige, in der ein Stau Geld kostet; behalte belebte
+  Knoten dann im Blick.
+- **Spule vor, wenn du wartest,** auf Geld oder auf ein Super-Projekt: Es ändert nichts außer deiner Geduld.
+- **Nutze *Pause Prog.*** (System-Menü), damit das Spiel an einem Datum von selbst anhält, etwa ein paar Tage vor dem
+  1. Juni.
+- **Die Wachstumsbesuche siehst du nicht.** Ihre Reihenfolge ist fest, wird aber nicht angezeigt; sorge also binnen
+  eines Tages nach dem Bau für Fahrgäste an einem neuen Bahnhof ([Stadtwachstum](/open-atrain4/de/guides/city-growth/)).
+- **Kaufe und baue vor dem 1. April** in einem Gewinnjahr: Käufe und Bauten sind Ausgaben des Jahres, das am 31. März
+  endet. <Status kind="code" />
+
+## Unter der Haube: 312 Takte sind eine Stunde
+
+Das Spiel hat keinen Zeitgeber, der sagt „eine Sekunde ist vergangen“. Stattdessen wiederholt es eine große Schleife,
+so schnell der Rechner kann. **Ein Durchlauf dieser Schleife ist ein Takt.** Ein Zähler läuft von 0 bis 311; wenn er
+überläuft, rückt die Uhr eine Stunde vor. Also **312 Takte = 1 Spielstunde** und **7.488 Takte = 1 Spieltag**.
+<Status kind="verified" /> Geprüft haben wir das mit einem kleinen Test-Patch, mit dem ein Skript das Spiel Takt für
+Takt weiterlaufen lässt.
+
+<TickHour />
+
+In jedem Takt erledigt das Spiel seine Arbeit in fester Reihenfolge <Status kind="code" />:
+
+1. ein Maus- oder Tastaturereignis lesen und die Kartenansicht bedienen,
+2. kurz warten (das ist die Spielgeschwindigkeit),
+3. den angeklickten Befehl ausführen (Menüs, Bauwerkzeuge, Knöpfe unten),
+4. die Uhr um einen Takt weiterstellen; bei einer neuen Stunde: die Tag-und-Nacht-Farben setzen und die
+   **Stundenaufgaben** erledigen,
+5. **ein Fahrzeug** bewegen (52 Plätze reihum, also jedes Fahrzeug 6-mal pro Spielstunde),
+6. alle 78 Takte: die **Stadt wachsen** lassen, rund um einen Entwicklungsort,
+7. zu Beginn jeder Stunde: auf **Sieg oder Niederlage** prüfen.
+
+Technische Details: [Spezifikation der Hauptschleife](https://github.com/kejoat/open-atrain4/blob/main/docs/spec/main-loop.md).

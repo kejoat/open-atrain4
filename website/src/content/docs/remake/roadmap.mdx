@@ -1,0 +1,31 @@
+---
+title: Roadmap
+description: The milestones of OpenA4 from the importer to version 1.0, what is done, what is being built, and what comes later.
+sidebar:
+  order: 3
+---
+
+Each milestone has an exit test against the original game: pixel-identical pictures, tick-identical simulation runs or
+byte-identical files ([how the remake is checked](/open-atrain4/remake/verification/)). State of December 2026:
+
+| # | Milestone | State |
+| --- | --- | --- |
+| M0 | project skeleton, automated builds and tests, logging and crash reports, importer for CD, image and folder | done |
+| M1 | comparison tooling: run the original tick by tick, memory snapshots, run original routines in an emulator | done |
+| M2 | asset viewer: pictures, palettes, fonts, sprites, texts, sounds; pixel-exact against the original | done |
+| M3 | map view: load a map, isometric drawing, camera, widescreen, minimap | done: 3 maps × 5 views, every pixel identical to the original |
+| M4 | clock, speed, balance sheet, taxes, bank and loans, windows, messages, rule options | done |
+| M5 | save and load in the original format | done: all maps round-trip byte for byte; remake saves load in the original |
+| M6 | transport: rails, roads, stations, trains, buses, timetables, passengers and freight | done: 30 days on 7 maps identical to the original |
+| M7 | town growth, land, subsidiaries, stock market, news, winning and losing | done; fine-tuning toward 400 identical days |
+| — | the game's windows, panels, building tools and sound | in progress |
+| M8 | mod system: data mods, Lua scripts, mod manager | in progress: mod manager and mods in saves work |
+| M9 | map editor | designed, first parts in progress |
+| M10 | sound and video completeness, installers for Windows and Linux, polish: **version 1.0** | planned |
+
+Reverse engineering was the bottleneck: the original has about 1,000 functions. The big blocks (vehicle movement,
+demand, town growth, the isometric drawing order) are now written down as behaviour specifications, and the remake is
+built routine by routine from them, each with a comparison test.
+
+Details: [remake plan](https://github.com/kejoat/open-atrain4/blob/main/docs/plan.md),
+[decision records](https://github.com/kejoat/open-atrain4/tree/main/docs/decisions).

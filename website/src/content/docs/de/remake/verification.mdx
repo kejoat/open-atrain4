@@ -2,7 +2,7 @@
 title: Wie das Remake geprüft wird
 description: Wie OpenA4 mit dem Original verglichen wird - Format-Rundläufe, Routinentests im Emulator, Takt-für-Takt-Läufe und Pixelvergleiche.
 sidebar:
-  order: 2
+  order: 4
 ---
 
 „Sieht ungefähr richtig aus“ reicht für ein originalgetreues Remake nicht. Jeder Teil von OpenA4 wird mit dem
@@ -24,7 +24,7 @@ Originalspiel selbst verglichen. Fünf Arten von Belegen:
 
 ## Das Zufallsproblem
 
-Das Original mischt die Echtzeituhr des PCs in seine [Zufallszahlen](/open-atrain4/de/how-it-works/random-numbers/),
+Das Original mischt die Echtzeituhr des PCs in seine [Zufallszahlen](/open-atrain4/de/reference/random-numbers/),
 deshalb unterscheiden sich sogar zwei Läufe des Originals selbst. Für Vergleiche ersetzt ein zweiter Test-Patch
 (`rng-gameclock`) die Uhr durch die Spielzeit. Mit beiden Test-Patches ergaben drei Läufe des Originals nach einem
 ganzen Spieltag identischen Speicher-, Bildschirm- und EMS-Inhalt; das Remake nutzt dieselbe Regel standardmäßig.

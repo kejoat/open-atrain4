@@ -1,34 +1,31 @@
 ---
-title: Economy at a glance
-description: How money moves in A IV Network$, the hidden economy index that drives almost everything, and the best min-max tips from the code in one list.
+title: The economy and the business cycle
+description: The hidden economy index that multiplies almost everything, the news-driven boom and slump phases, the yearly cycle with its Christmas boom, how each map starts, and how to read it all from the bank's rate.
 sidebar:
   order: 20
+  label: Economy & business cycle
 ---
 
 import Status from '../../../components/Status.astro';
 import Advisor from '../../../components/Advisor.astro';
+import AtAGlance from '../../../components/AtAGlance.astro';
 
-This guide group explains the **business side** of the game: money, taxes and loans, the stock exchange, your
-subsidiaries, land and city growth. Every rule comes from our analysis of the original program
-<Status kind="code" />; where something has only been read from the code and not yet tried in the running game, the
-page says so. Amounts are in DM of the German CD; the game counts in units of 10 DM
-([money and accounting](/open-atrain4/how-it-works/money/)).
+<AtAGlance>
+- One hidden number, the **economy index** (5–220), multiplies fares, subsidiary income, share prices and loan rates.
+- An **economic phase** (0–5, set only by news) decides whether the index can rise (boom, 4–5) or only fall (0–3).
+- **Every year:** 1 October and 1 December push the economy down, **25 December starts a boom**, 1 January adds more.
+- **Read it from the bank:** the rate it offers is the index × 7 / 100 (6–14 %); a rising rate means a boom.
+- Subsidiaries are worth **+20 % in a boom** and **−25 % in a slump**: buy low, sell high.
+</AtAGlance>
 
-## Where the money comes from and goes
-
-| | Counts as income/expense (taxed) | Only moves between cash and assets (not taxed) |
-| --- | --- | --- |
-| **In** | train and bus fares, freight, subsidiary income, sale of a subsidiary, vehicle sales, interest, dividends | sale of land, sale of shares |
-| **Out** | running costs, station upkeep, **every construction** (track, stations, buildings), vehicle purchases, loan interest, fees | purchase of land, purchase of shares (only the 1 % fee is an expense) |
-
-The left column decides your **income tax** (half of the year's profit). The right column is invisible to it.
-<Status kind="code" />
+All rules here are read from the program <Status kind="code" />; where the start values of the maps were also checked
+in memory snapshots of the running game, it says so.
 
 ## The hidden economy index
 
 The game keeps one number, the **economy index** (5 to 220), that is never shown directly. It moves at 22:00 on
-about one day in ten, and a news-driven **economic phase** (0 to 5) decides the direction: in phases 0 to 3 it can
-only fall, in phases 4 and 5 it can only rise. <Status kind="code" />
+about one day in eleven, and the **economic phase** decides the direction and the step: in a slump (phases 0–1) it
+falls by 3 to 27, in a weak phase (2–3) by 1 to 9, in a boom (4–5) it rises by 2 to 18. <Status kind="code" />
 
 | The index changes … | Effect |
 | --- | --- |
@@ -39,9 +36,6 @@ only fall, in phases 4 and 5 it can only rise. <Status kind="code" />
 | value of houses and villas | in direct proportion |
 | how many subsidiaries you may sell in a row | index / 3 + 10 |
 
-The phase itself also moves the **value of all subsidiaries**: −25 % in phases 0–1, −10 % in phases 2–3, +20 % in
-phases 4–5. <Status kind="code" />
-
 **How to read the index:** open the bank. The rate it offers is the index × 7 / 100 (plus 5 points while a
 "loan surcharge" news is running):
 
@@ -51,40 +45,75 @@ phases 4–5. <Status kind="code" />
 
 A rate that **rises** from one visit to the next means a boom phase (4–5): the index only rises there. <Status kind="code" />
 
-## The best tips in one list
+## Boom and slump: the economic phase
 
-1. **Spend before 31 March.** Every construction and vehicle purchase is an expense of the running fiscal year.
-   In a profitable year half of it comes back as lower income tax. [Finances](/open-atrain4/guides/finances/)
-2. **Keep cash for 1 June.** The tax is taken in one go; cash at zero or below at any full hour is bankruptcy.
-   [Finances](/open-atrain4/guides/finances/)
-3. **Defend your company:** hold at least **9,250** of your own 18,500 shares and no one can take you over.
-   [Stock market](/open-atrain4/guides/stock-market/)
-4. **Dividends ignore the share price:** every share pays 90 to 140 DM on 1 July, so cheap shares pay best.
-   [Stock market](/open-atrain4/guides/stock-market/)
-5. **Buy office towers, don't build them.** A city-grown office tower costs 2 to 3 million DM in the Filialen
-   window; building one costs 14 to 22 million. [Subsidiaries](/open-atrain4/guides/subsidiaries/)
-6. **Trade subsidiaries with the cycle:** their price is 60 % higher in a boom than in a recession.
-   [Subsidiaries](/open-atrain4/guides/subsidiaries/)
-7. **Land is not an investment.** A cell costs at most 7,500 DM and never gets dearer; inside a block of your own
-   land it sells for nothing. Buy it only as storage space for material. [Land](/open-atrain4/guides/land/)
-8. **Growth is per station.** Each station or bus stop changes at most about one cell per game day, and only with
-   construction material nearby. More busy stops and a steady material supply grow a city faster than one big
-   station. [City growth](/open-atrain4/guides/city-growth/)
-9. **Never let a train get stuck at 8:00.** The "blocked vehicle" news costs 5 million DM each time (at most once a
-   week). [Finances](/open-atrain4/guides/finances/)
-10. **Only cash wins.** The game is won at 19 billion DM of **cash**, not assets: sell shares and subsidiaries for
-    the final step. [Finances](/open-atrain4/guides/finances/)
+The phase (0 to 5) changes **only through news**. Each news item may set it or move it up or down. <Status kind="code" />
+
+| Phase | Name | Index | Value of all subsidiaries | Outside investor in your company |
+| --- | --- | --- | --- | --- |
+| 0–1 | slump | falls fast | −25 % | buys your shares |
+| 2–3 | weak | falls slowly | −10 % | buys a little |
+| 4–5 | boom | rises | +20 % | sells; the loan surcharge news ends |
+
+**What moves the phase**
+
+| News | Phase |
+| --- | --- |
+| a market crash | set to 0 |
+| **Christmas (25 December, every year)**, a share boom that lifts all prices | set to 5 |
+| **1 October** and **1 December** (every year), building prices +10 % and other bad news | −2 |
+| a few minor bad news | −1 |
+| broker news and some good news | +1 |
+| **New Year (1 January, every year)**, the airport is built, and other big good news | +2 |
+
+**The yearly cycle.** The calendar news make a fixed pattern: October −2, December −2, then **Christmas sets the
+boom** (5) and New Year keeps it there. So every game has a boom over the turn of the year, and the following months
+decide how long it lasts. In **summer (July to September) no random news fire at all**, so the phase stays where
+it is. The random weekly news that can still fire depend on the phase: in a weak or slump phase (0–3) there are more
+bad ones, including the crash, but also the share boom that sets phase 5. <Status kind="code" />
+
+## How each map starts
+
+The start phase and index come from the map file; a new game does not change them. A save keeps the current values.
+<Status kind="code" />
+
+| Map | Phase | Index | Bank rate at the start |
+| --- | --- | --- | --- |
+| Berlin | 1 (slump) | 131 <Status kind="verified" /> | 9 % |
+| **Göteborg** | **0 (deep slump)** | **85** | 6 % |
+| Seattle | 1 | 143 <Status kind="verified" /> | 10 % |
+| Barcelona | 1 | 121 | 8 % |
+| Vienna (*Wien*) | 1 | 132 <Status kind="verified" /> | 9 % |
+| Moscow (*Moskau*) | 1 | 121 | 8 % |
+| **Paris** | **2 (weak)** | **90** | 6 % |
+| London | 1 | 131 | 9 % |
+| Cayman Islands | 1 | 121 | 8 % |
+| Washington D.C. | 1 | 121 | 8 % |
+| Como (floppy) | 1 | 131 | 9 % |
+| Vancouver (floppy) | 1 | 92 | 6 % |
+
+Almost every map starts in a slump: the index falls until the first boom news, at the latest at Christmas.
+
+## Tips
+
+- **Buy in the autumn, sell after Christmas.** Subsidiary values drop with the October and December news and jump by
+  60 % from slump to boom; Christmas brings the boom every year.
+- **Borrow when the rate is low,** and lock it in for three years before a boom raises it.
+- **Watch the rate in the bank.** Two visits a week apart tell you whether the index is rising (boom) or falling.
+- **Do not wait for the index in summer.** With no random news from July to September, a slump that starts the summer
+  lasts until at least October.
 
 <Advisor who="banker" title="A word from your banker">
 Most of the economy is multiplied by the economy index. When the bank offers 13 or 14 %, your businesses earn twice as
 much as at 6 %. Build and buy in a recession, sell in a boom.
 </Advisor>
 
-## What we do not know yet
+## Quirks
 
-- What the majority holding in another company does besides a news message (see
-  [stock market](/open-atrain4/guides/stock-market/)).
-- Which news sets which economic phase, and the start phase and index of each map.
-- How much construction material each building uses.
+- **Summer is news-free:** none of the random news records match July to September, a quirk of the original's masks.
+  <Status kind="code" />
+- **Some news never fire:** a part of the news pool has masks that match no phase. <Status kind="code" />
+- **The drift is rare:** the index moves only on about 9 % of the days (a random roll at 22:00), so a phase change shows
+  in the bank's rate only after a few weeks.
 
-These are open questions of the reverse engineering, not guesses we left out by accident.
+Money flows, taxes and loans: [money, taxes & loans](/open-atrain4/guides/finances/).

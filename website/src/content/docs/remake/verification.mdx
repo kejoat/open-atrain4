@@ -2,7 +2,7 @@
 title: How the remake is checked
 description: How OpenA4 is compared with the original - format round trips, routine tests in an emulator, tick-by-tick runs and pixel comparisons.
 sidebar:
-  order: 2
+  order: 4
 ---
 
 "Looks about right" is not enough for a faithful remake. Every part of OpenA4 is compared with the original game
@@ -24,7 +24,7 @@ itself. Five kinds of evidence:
 
 ## The randomness problem
 
-The original mixes the PC's real-time clock into its [random numbers](/open-atrain4/how-it-works/random-numbers/), so
+The original mixes the PC's real-time clock into its [random numbers](/open-atrain4/reference/random-numbers/), so
 even two runs of the original itself differ. For comparisons, a second test patch (`rng-gameclock`) replaces the clock
 with the game's own time. With both test patches, three runs of the original gave identical memory, screen and EMS
 contents after a full game day; the remake uses the same rule by default.

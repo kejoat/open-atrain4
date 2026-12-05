@@ -93,7 +93,7 @@ Goal: take out a loan or trade shares at 22:00.
 ## How it works
 
 At every full hour the game sets an "office hours" flag: 0 between 9:00 and 16:59, 1 from 17:00, 2 before 9:00
-(see [taxes and the bank](/open-atrain4/how-it-works/taxes-and-bank/)). Bank and stock exchange only open when it is 0.
+(see [taxes and the bank](/open-atrain4/guides/finances/)). Bank and stock exchange only open when it is 0.
 `bank-open` changes the two places that write 1 and 2 so that they write 0 as well. Nothing else in the game changes. <Status kind="verified" />
 
 `no-tax` skips the line that subtracts the tax from your cash on 1 June and the check that would end the game when
