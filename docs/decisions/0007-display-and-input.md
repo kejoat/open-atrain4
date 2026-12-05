@@ -11,7 +11,8 @@
   widescreen and the map view shows more in both directions; on 4:3 it equals the original layout.
 - **Settings:** aspect ratio (auto, 4:3 classic with side bars, any other ratio), window or fullscreen, any resolution,
   UI zoom (whole-number steps; optional smooth scaling like a DOSBox window).
-- **UI is never stretched:** top bar left-anchored, **bottom button bar centred** (owner OK; adjustable later), windows
+- **UI is never stretched:** top bar with the title left, the System button centred and the date at the right
+  (owner decision 2026-12-05), **bottom button bar centred** (owner OK; adjustable later), windows
   and dialogs in a centred 640×480 area, gaps filled with the original bar background. Classic 640×480 is the
   reference mode for comparison tests.
 
@@ -51,6 +52,15 @@ How the map screen applies this (`ui::compute_map_screen_layout`, `render/camera
   the bottom bar; more cells are drawn with the same projection. Frame pictures are never scaled: the date bar, the
   lower left panel, the train panel and the gaps beside the centred bottom bar are lengthened by repeating one plain
   column or row of the picture. At 640×480 every position equals the original's.
+- Top bar (owner decision 2026-12-05): the System button (and the System menu under it) is centred; the date bar sits
+  so that the clock text ends as far from the right edge (65 px) as the white title lettering starts from the left
+  edge; the title is lengthened up to the button, the gap before the date bar repeats a plain date-bar column.
+- Windows above the bottom bar (Bericht, Filialen, Wachstum, Bank) move with the centred bar; full-screen windows of
+  the original (the Börse) are drawn into the centred 640×480 area. A window with its own palette (Börse:
+  `PLTJ.COL`) gets it only inside that area and its message box; the map screen around it keeps the game's palette,
+  dimmed to 50 % (the presentation converts the indexed canvas per region). No background art is invented.
+- The pointer's hotspot can reach every canvas pixel (range 0..w−1, 0..h−1; the original's driver range stopped at
+  y 462); the cursor picture is clipped at the canvas edge.
 - The message box keeps the original's rule x = screen width − 416 and sits directly above the bottom bar (layout
   value `message_box`; `ui::MessageBox` still uses y = 336 until the game screen uses the layout); other windows use
   the centred 640×480 area.

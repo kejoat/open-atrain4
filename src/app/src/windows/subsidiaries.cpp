@@ -124,7 +124,10 @@ public:
         top_ = 0;
         OA4_LOG_SCOPE("SubsidiariesWindow::open", "market={} category={} row={} view={} offers={}", r_.market,
                       r_.category, r_.row, r_.view, session->city()->state.offers.count[r_.category]);
-        set_hit_offset(kHitOrigin);
+        // The windows sit above the bottom bar: in widescreen they move with the centred bar like Bericht, Wachstum
+        // and Bank (WindowContext::bottom_bar_origin); every position below is the original's plus o_.
+        o_ = ctx.bottom_bar_origin();
+        set_hit_offset(at(kHitOrigin));
         try {
             draw(ctx);
         } catch (const std::exception& e) {  // A4.FMT without windows 78 / 79: close() restores what was drawn
@@ -174,7 +177,7 @@ private:
             }
             top_ = top;
         } else if (code == kTrack) {
-            const std::int32_t y = ctx.desktop().input().position().y - kTrackRect.y;
+            const std::int32_t y = ctx.desktop().input().position().y - at(kTrackRect).y;
             const auto total = static_cast<std::int32_t>(std::max(count(ctx), kRows));
             top_ = std::min(static_cast<unsigned>(std::clamp(y, 0, kTrackRect.h - 1) * total / kTrackRect.h),
                             max_top(ctx));
@@ -273,8 +276,8 @@ private:
     void draw(WindowContext& ctx) {
         ui::Desktop& desk = ctx.desktop();
         const ui::CursorPause pause(desk);
-        draw_fmt(ctx, 79, kAt79);
-        draw_fmt(ctx, 78, kAt78, kHitBase78);
+        draw_fmt(ctx, 79, at(kAt79));
+        draw_fmt(ctx, 78, at(kAt78), kHitBase78);
         ui::HitTable extra{ui::HitEntry{.kind = 60,
                                         .flags = ui::kFlagHoverGrey,
                                         .columns = 1,
@@ -333,15 +336,16 @@ private:
         const city::City& cty = city_of(ctx);
         const Choice& r = r_;
         const bool de = ctx.language() == Language::de;
-        ui::draw_number(c, font, ctx.session()->state().cash, kAt79.x + 400, kAt79.y + 13, 14,
+        const render::Point a79 = at(kAt79);
+        ui::draw_number(c, font, ctx.session()->state().cash, a79.x + 400, a79.y + 13, 14,
                         ui::number_format::box_signed);
-        mark(c, font, desk.resources().fmt->window(79), kAt79, r.market ? 1 : 0);
+        mark(c, font, desk.resources().fmt->window(79), a79, r.market ? 1 : 0);
         for (unsigned cat = 0; cat < city::kCategories; ++cat) {
             const std::int32_t col = static_cast<std::int32_t>(cat / 7);
             const std::int32_t row = static_cast<std::int32_t>(cat % 7);
-            const std::int32_t y = kAt79.y + 0x21 + 19 * row;
-            text(c, font, (de ? kNamesDe : kNamesEn)[cat], kAt79.x + 16 + 136 * col, y);
-            const std::int32_t nx = kAt79.x + 128 + 136 * col;
+            const std::int32_t y = a79.y + 0x21 + 19 * row;
+            text(c, font, (de ? kNamesDe : kNamesEn)[cat], a79.x + 16 + 136 * col, y);
+            const std::int32_t nx = a79.x + 128 + 136 * col;
             if (r.market && (cat == 11 || cat == 20)) {
                 cells(c, font, "-", nx, y + 2, 3);
             } else {
@@ -352,12 +356,12 @@ private:
         // Chosen category (5388:0aa2): grey -> green, ink -> white inside the row.
         const std::int32_t cx = static_cast<std::int32_t>(r.category / 7) * 136 + 41;
         const std::int32_t cy = static_cast<std::int32_t>(r.category % 7) * 19 + 312;
-        swap_colours(c, {cx, cy, 135, 18});
+        swap_colours(c, {o_.x + cx, o_.y + cy, 135, 18});
         const std::array<std::int32_t, 4> land = city::land_counts(cty);
         for (std::size_t k = 0; k < land.size(); ++k) {
-            const std::int32_t y = kAt79.y + 0x21 + 19 * static_cast<std::int32_t>(k);
-            text(c, font, (de ? kLandDe : kLandEn)[k], kAt79.x + 0x1A8, y);
-            ui::draw_number(c, font, land[k], kAt79.x + 0x220, y + 2, 5, ui::number_format::count);
+            const std::int32_t y = a79.y + 0x21 + 19 * static_cast<std::int32_t>(k);
+            text(c, font, (de ? kLandDe : kLandEn)[k], a79.x + 0x1A8, y);
+            ui::draw_number(c, font, land[k], a79.x + 0x220, y + 2, 5, ui::number_format::count);
         }
     }
 
@@ -369,50 +373,58 @@ private:
         const sim::GameState& state = ctx.session()->state();
         const Choice& r = r_;
         const bool de = ctx.language() == Language::de;
-        c.box(kAt78.x + 16, kAt78.y + 11, kAt78.x + 144, kAt78.y + 26, kWhite);
+        const render::Point a78 = at(kAt78);
+        // The list columns moved with the window.
+        const auto shift = [this](const Column& k) { return Column{o_.x + k.x, k.width}; };
+        const Column turnover = shift(kTurnover);
+        const Column profit = shift(kProfit);
+        const Column value = shift(kValue);
+        const Column commission = shift(kCommission);
+        const std::int32_t growth_x = o_.x + kGrowth.x + 8;  // the "%" cell
+        c.box(a78.x + 16, a78.y + 11, a78.x + 144, a78.y + 26, kWhite);
         text(c, font,
              r.market ? (de ? "AUF DEM MARKT:" : "ON THE MARKET:") : (de ? "EIGENE       :" : "OWN          :"),
-             kAt78.x + 16, kAt78.y + 11);
-        c.box(kAt78.x + 0xA0, kAt78.y + 11, kAt78.x + 0x101, kAt78.y + 26, kWhite);
-        text(c, font, (de ? kNamesDe : kNamesEn)[r.category], kAt78.x + 0xA0, kAt78.y + 11);
-        c.box(kAt78.x + 0x1C6, kAt78.y + 0xB1, kAt78.x + 0x1FD, kAt78.y + 0xC0, kCell);
-        text(c, font, r.market ? (de ? "KAUF<OK>" : "BUY<OK>") : (de ? "VERK<OK>" : "SELL<OK>"), kAt78.x + 0x1C6,
-             kAt78.y + 0xB1);
-        mark(c, font, desk.resources().fmt->window(78), kAt78, 3 + r.view);
+             a78.x + 16, a78.y + 11);
+        c.box(a78.x + 0xA0, a78.y + 11, a78.x + 0x101, a78.y + 26, kWhite);
+        text(c, font, (de ? kNamesDe : kNamesEn)[r.category], a78.x + 0xA0, a78.y + 11);
+        c.box(a78.x + 0x1C6, a78.y + 0xB1, a78.x + 0x1FD, a78.y + 0xC0, kCell);
+        text(c, font, r.market ? (de ? "KAUF<OK>" : "BUY<OK>") : (de ? "VERK<OK>" : "SELL<OK>"), a78.x + 0x1C6,
+             a78.y + 0xB1);
+        mark(c, font, desk.resources().fmt->window(78), a78, 3 + r.view);
 
         const unsigned n = count(ctx);
         const city::TradeList list = r.market ? city::TradeList::market : city::TradeList::owned;
         for (unsigned k = 0; k < kRows; ++k) {
-            const std::int32_t y = kRowY + kRowPitch * static_cast<std::int32_t>(k);
+            const std::int32_t y = o_.y + kRowY + kRowPitch * static_cast<std::int32_t>(k);
             if (top_ + k >= n) {
-                dash(c, font, kTurnover, y);
-                dash(c, font, kProfit, y);
-                cells(c, font, "---%", kGrowth.x + 8, y, 4);
-                dash(c, font, kValue, y);
-                dash(c, font, kCommission, y);
+                dash(c, font, turnover, y);
+                dash(c, font, profit, y);
+                cells(c, font, "---%", growth_x, y, 4);
+                dash(c, font, value, y);
+                dash(c, font, commission, y);
                 continue;
             }
             const city::OfferFigures f = city::offer_figures(cty, state, list, r.category, top_ + k);
             // Houses and villas (16, 17) have no turnover figures (5388:06ca).
             if (r.category == 16 || r.category == 17) {
-                dash(c, font, kTurnover, y);
-                dash(c, font, kProfit, y);
-                cells(c, font, "---%", kGrowth.x + 8, y, 4);
+                dash(c, font, turnover, y);
+                dash(c, font, profit, y);
+                cells(c, font, "---%", growth_x, y, 4);
             } else {
-                money(c, font, f.turnover * 100, kTurnover, y, true);
-                money(c, font, f.profit * 10, kProfit, y, true);
+                money(c, font, f.turnover * 100, turnover, y, true);
+                money(c, font, f.profit * 10, profit, y, true);
                 if (f.growth > 998) {
-                    cells(c, font, "---%", kGrowth.x + 8, y, 4);
+                    cells(c, font, "---%", growth_x, y, 4);
                 } else {
                     const ui::NumberFormat plain{.units_cell = false, .separators = false};
-                    cells(c, font, ui::number_cells(f.growth, kGrowth.width, plain) + "%", kGrowth.x + 8, y, 4);
+                    cells(c, font, ui::number_cells(f.growth, kGrowth.width, plain) + "%", growth_x, y, 4);
                 }
             }
-            money(c, font, f.value * 100, kValue, y, true);
-            money(c, font, f.commission * 100, kCommission, y, false);
+            money(c, font, f.value * 100, value, y, true);
+            money(c, font, f.commission * 100, commission, y, false);
         }
         // Chosen row (5388:09fe).
-        swap_colours(c, {56, 149 + kRowPitch * static_cast<std::int32_t>(r.row), 392, 17});
+        swap_colours(c, {o_.x + 56, o_.y + 149 + kRowPitch * static_cast<std::int32_t>(r.row), 392, 17});
     }
 
     // 1822:1326 marks button `index` (hit order) of `window`: the box green, its text white, 1 px lower than the
@@ -456,7 +468,7 @@ private:
     // when the last row is shown.
     void draw_track(WindowContext& ctx) const {
         render::Framebuffer8& fb = ctx.desktop().canvas().framebuffer();
-        const render::Rect t = kTrackRect;
+        const render::Rect t = at(kTrackRect);
         for (std::int32_t y = t.y; y < t.y + t.h; ++y) {
             for (std::int32_t x = t.x; x < t.x + t.w; ++x) {
                 const bool line = (x - t.x) % 4 == 0 || (y - t.y) % 4 == 3;
@@ -479,23 +491,24 @@ private:
     // 5388:1b0a: LAGE (map view) or PUNKT (satellite strip with a cross) of the chosen row; empty rows: interior.
     void draw_preview(WindowContext& ctx) const {
         render::Framebuffer8& fb = ctx.desktop().canvas().framebuffer();
+        const render::Rect preview = at(kPreview);
         int x = 0;
         int y = 0;
         int level = 0;
         if (!site(ctx, x, y, level)) {
-            fb.fill_rect(kPreview, kInterior);
+            fb.fill_rect(preview, kInterior);
             return;
         }
         if (r_.view == 1) {
             const int first = std::clamp((x - 32) / 4 * 4, 0, 64);
-            fb.fill_rect(kPreview, kInterior);
-            ctx.draw_overview({kPreview.x, kPreview.y, kPreview.w, 121}, first);
-            const std::int32_t lx = kPreview.x + 2 * (x - first);
-            for (std::int32_t py = kPreview.y; py <= kPreview.y + 0x77; ++py) {
+            fb.fill_rect(preview, kInterior);
+            ctx.draw_overview({preview.x, preview.y, preview.w, 121}, first);
+            const std::int32_t lx = preview.x + 2 * (x - first);
+            for (std::int32_t py = preview.y; py <= preview.y + 0x77; ++py) {
                 fb.put({lx, py}, kWhite);
             }
-            const std::int32_t ly = kPreview.y + y - 6;
-            for (std::int32_t px = kPreview.x; px <= kPreview.x + 0x7F; ++px) {
+            const std::int32_t ly = preview.y + y - 6;
+            for (std::int32_t px = preview.x; px <= preview.x + 0x7F; ++px) {
                 fb.put({px, ly}, kWhite);
             }
             return;
@@ -503,11 +516,16 @@ private:
         // The view origin of 1b0a: x - 15 in -12..108, y - 24 - 2 L in -7..97.
         const int vx = std::clamp(x - 15, -12, 108);
         const int vy = std::clamp(y - 24 - 2 * level, -7, 97);
-        ctx.draw_map_preview(kPreview, {vx, vy});
+        ctx.draw_map_preview(preview, {vx, vy}, o_);
     }
 
+    // A position of the original's screen on the canvas.
+    [[nodiscard]] render::Point at(render::Point p) const noexcept { return {o_.x + p.x, o_.y + p.y}; }
+    [[nodiscard]] render::Rect at(render::Rect r) const noexcept { return {o_.x + r.x, o_.y + r.y, r.w, r.h}; }
+
     Choice r_;
-    unsigned top_ = 0;  // DS:0xAE52, first row shown
+    unsigned top_ = 0;   // DS:0xAE52, first row shown
+    render::Point o_{};  // bottom_bar_origin() at opening
 };
 
 }  // namespace

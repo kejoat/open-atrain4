@@ -18,10 +18,13 @@ TEST_CASE("map layout: Classic 640x480 is the original's screen", "[ui][layout]"
         const MapScreenLayout l = compute_map_screen_layout({640, 480}, stage);
         INFO("stage " << stage);
         CHECK(l.screen == Size{640, 480});
-        CHECK(l.title == Point{0, 0});
+        CHECK(l.title.at == Point{0, 0});
+        CHECK(l.title.extra == Size{0, 0});
         CHECK(l.system == Point{248, 0});
         CHECK(l.date.at == Point{392, 0});
         CHECK(l.date.extra == Size{0, 0});
+        CHECK(l.date_gap.w == 0);
+        CHECK(l.clock_dx == 0);
         CHECK(l.upper_panel == Point{0, 16});
         CHECK(l.lower_panel.at == Point{0, 232});
         CHECK(l.lower_panel.extra == Size{0, 0});
@@ -44,9 +47,14 @@ TEST_CASE("map layout: Classic 640x480 is the original's screen", "[ui][layout]"
 TEST_CASE("map layout: a wider canvas grows the map view, the frame keeps its size", "[ui][layout]") {
     const MapScreenLayout l = compute_map_screen_layout({960, 540}, 3);  // 1080p at zoom 2
     CHECK(l.screen == Size{960, 540});
-    CHECK(l.title == Point{0, 0});  // top bar left-anchored
-    CHECK(l.date.at == Point{392, 0});
-    CHECK(l.date.extra == Size{320, 0});  // lengthened to the right edge
+    // Top bar: System centred, the clock text ends 65 px from the right edge (the title lettering's left margin).
+    CHECK(l.title.at == Point{0, 0});
+    CHECK(l.system == Point{408, 0});
+    CHECK(l.title.extra == Size{160, 0});
+    CHECK(l.date.at == Point{659, 0});  // 960 - 65 - 236
+    CHECK(l.date.extra == Size{53, 0});
+    CHECK(l.date_gap == Rect{552, 0, 107, 16});
+    CHECK(l.clock_dx == 267);  // clock text end 628 + 267 = 895 = 960 - 65
     // The bar fits between the panels: both panels and the map view reach the screen bottom, no gap fill.
     CHECK(l.lower_panel.extra == Size{0, 92});
     CHECK(l.quick_panel.extra == Size{0, 92});
@@ -107,6 +115,48 @@ TEST_CASE("map layout: widescreen bottom bar frame and Umsatz bar position", "[u
     CHECK(compute_map_screen_layout({708, 480}, 1).bottom_left_frame == Rect{32, 448, 2, 32});
     CHECK(compute_map_screen_layout({660, 480}, 1).bottom_left_frame.w == 0);
     CHECK(compute_map_screen_layout({660, 480}, 1).sales_bar_x == 42);
+}
+
+TEST_CASE("map layout: widescreen top bar at 1920x1080 and 3840x2160 (owner report 2026-12-05)", "[ui][layout]") {
+    for (const Size canvas : {Size{1920, 1080}, Size{3840, 2160}, Size{1275, 540}}) {
+        const MapScreenLayout l = compute_map_screen_layout(canvas, 3);
+        INFO(canvas.w << "x" << canvas.h);
+        // System button centred (the odd pixel goes to the right).
+        CHECK(l.system.x == (canvas.w - 144) / 2);
+        CHECK(l.system.x + 144 + l.system.x <= canvas.w);
+        CHECK(canvas.w - (l.system.x + 144) - l.system.x <= 1);
+        // The title reaches the button; the date bar and its gap fill the rest without overlap or holes.
+        CHECK(l.title.at.x + 248 + l.title.extra.w == l.system.x);
+        CHECK(l.date_gap.x == l.system.x + 144);
+        CHECK(l.date_gap.x + l.date_gap.w == l.date.at.x);
+        CHECK(l.date.at.x + 248 + l.date.extra.w == canvas.w);
+        // Clock text (originally ending at x 628) ends 65 px from the right edge, like the title lettering at x 65.
+        CHECK(canvas.w - (628 + l.clock_dx) == 65);
+    }
+    // Narrow canvases: the date bar never moves left of the System button, and fills the width.
+    for (std::int32_t w = 640; w <= 760; ++w) {
+        const MapScreenLayout l = compute_map_screen_layout({w, 480}, 1);
+        INFO(w);
+        CHECK(l.date.at.x >= l.system.x + 144);
+        CHECK(l.date_gap.w >= 0);
+        CHECK(l.date.extra.w >= 0);
+        CHECK(l.title.extra.w >= 0);
+        CHECK(l.date.at.x + 248 + l.date.extra.w == w);
+    }
+}
+
+TEST_CASE("map layout: Filialen and Boerse anchors in widescreen", "[ui][layout]") {
+    // Classic: both at the original's (0, 0).
+    const MapScreenLayout c = compute_map_screen_layout({640, 480}, 3);
+    CHECK(bottom_bar_origin(c) == Point{0, 0});
+    CHECK(c.dialog_area == Rect{0, 0, 640, 480});
+    // 1920x1080: the windows above the bottom bar move with the centred bar, the 640x480 Börse is centred.
+    const MapScreenLayout w = compute_map_screen_layout({1920, 1080}, 3);
+    CHECK(bottom_bar_origin(w) == Point{640, 600});
+    CHECK(w.dialog_area == Rect{640, 300, 640, 480});
+    const MapScreenLayout k = compute_map_screen_layout({3840, 2160}, 3);
+    CHECK(bottom_bar_origin(k) == Point{1600, 1680});
+    CHECK(k.dialog_area == Rect{1600, 840, 640, 480});
 }
 
 TEST_CASE("map layout: canvases below 640x480 are laid out as 640x480, stages are clamped", "[ui][layout]") {
@@ -198,7 +248,12 @@ TEST_CASE("map screen: widescreen frame keeps the pictures and fills the gaps", 
         [&](Canvas&) { satellite_called = true; });
     CHECK(satellite_called);
     CHECK(fb.at({0, 0}) == 1);
-    CHECK(fb.at({392, 0}) == 3);
+    CHECK(fb.at({247, 0}) == 1);
+    CHECK(fb.at({407, 0}) == 1);  // title lengthened up to the centred System button
+    CHECK(fb.at({408, 0}) == 2);
+    CHECK(fb.at({551, 15}) == 2);
+    CHECK(fb.at({552, 0}) == 3);  // gap filled from the date bar
+    CHECK(fb.at({659, 0}) == 3);
     CHECK(fb.at({959, 15}) == 3);  // date bar lengthened
     CHECK(fb.at({0, 16}) == 4);
     CHECK(fb.at({0, 232}) == 5);

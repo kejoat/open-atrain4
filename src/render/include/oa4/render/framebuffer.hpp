@@ -54,4 +54,17 @@ struct Rgba32Image {
 // Converts every index through the palette; alpha is 255. dst is resized to src's size.
 void to_rgba32(const Framebuffer8& src, const formats::Palette& palette, Rgba32Image& dst);
 
+// A rectangle of the framebuffer converted with its own palette (a modal screen with its own colours, such as the
+// Börse in widescreen, over the map screen in the game's palette).
+struct PaletteRegion {
+    Rect rect{};
+    const formats::Palette* palette = nullptr;  // null: the region is skipped
+};
+// Like to_rgba32 with `base` everywhere except inside the regions (clipped to the framebuffer; a later region wins
+// where they overlap).
+void to_rgba32(const Framebuffer8& src, const formats::Palette& base, std::span<const PaletteRegion> regions,
+               Rgba32Image& dst);
+// `palette` with every channel scaled to `percent` (0..100, clamped; rounded down).
+[[nodiscard]] formats::Palette dimmed_palette(const formats::Palette& palette, int percent) noexcept;
+
 }  // namespace oa4::render

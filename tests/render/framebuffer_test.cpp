@@ -79,3 +79,50 @@ TEST_CASE("rect helpers", "[render][framebuffer]") {
     CHECK_FALSE(r.contains(Point{9, 20}));
     CHECK(Rect{0, 0, 0, 5}.empty());
 }
+
+TEST_CASE("palette regions: one palette inside a rectangle, the dimmed base outside", "[render][framebuffer]") {
+    // Synthetic 6x4 canvas of index 1 everywhere; base palette red, region palette green.
+    Framebuffer8 fb({6, 4}, 1);
+    oa4::formats::Palette base;
+    base.colors[1] = {200, 100, 51};
+    oa4::formats::Palette inside;
+    inside.colors[1] = {0, 255, 0};
+    const oa4::formats::Palette dim = oa4::render::dimmed_palette(base, 50);
+    CHECK(dim.colors[1] == oa4::formats::Rgb{100, 50, 25});
+    CHECK(oa4::render::dimmed_palette(base, 100) == base);
+    CHECK(oa4::render::dimmed_palette(base, 150) == base);
+    CHECK(oa4::render::dimmed_palette(base, -3).colors[1] == oa4::formats::Rgb{0, 0, 0});
+
+    const std::array<oa4::render::PaletteRegion, 2> regions{
+        oa4::render::PaletteRegion{.rect = {2, 1, 3, 2}, .palette = &inside},
+        oa4::render::PaletteRegion{.rect = {5, 3, 10, 10}, .palette = &inside}};  // clipped to the last pixel
+    oa4::render::Rgba32Image img;
+    oa4::render::to_rgba32(fb, dim, regions, img);
+    REQUIRE(img.size == Size{6, 4});
+    const auto px = [&](int x, int y) {
+        const std::size_t i = (static_cast<std::size_t>(y) * 6 + static_cast<std::size_t>(x)) * 4;
+        return std::array<std::uint8_t, 4>{img.bytes[i], img.bytes[i + 1], img.bytes[i + 2], img.bytes[i + 3]};
+    };
+    using Px = std::array<std::uint8_t, 4>;
+    CHECK(px(0, 0) == Px{100, 50, 25, 255});
+    CHECK(px(1, 1) == Px{100, 50, 25, 255});
+    CHECK(px(2, 1) == Px{0, 255, 0, 255});
+    CHECK(px(4, 2) == Px{0, 255, 0, 255});
+    CHECK(px(5, 2) == Px{100, 50, 25, 255});
+    CHECK(px(2, 3) == Px{100, 50, 25, 255});
+    CHECK(px(5, 3) == Px{0, 255, 0, 255});
+
+    // A region over the whole canvas (Classic Börse) gives exactly the single-palette conversion.
+    const std::array<oa4::render::PaletteRegion, 1> all{
+        oa4::render::PaletteRegion{.rect = {0, 0, 6, 4}, .palette = &inside}};
+    oa4::render::Rgba32Image a;
+    oa4::render::Rgba32Image b;
+    oa4::render::to_rgba32(fb, dim, all, a);
+    oa4::render::to_rgba32(fb, inside, b);
+    CHECK(a.bytes == b.bytes);
+    // No regions or a null palette: the base everywhere.
+    const std::array<oa4::render::PaletteRegion, 1> none{oa4::render::PaletteRegion{.rect = {0, 0, 6, 4}}};
+    oa4::render::to_rgba32(fb, base, none, a);
+    oa4::render::to_rgba32(fb, base, b);
+    CHECK(a.bytes == b.bytes);
+}

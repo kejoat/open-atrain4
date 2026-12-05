@@ -74,15 +74,18 @@ public:
 
 class StockContext final : public app::WindowContext {
 public:
-    explicit StockContext(std::unique_ptr<app::GameSession> game)
-        : l16(make_font(16, "0123456789,jk")),
+    explicit StockContext(std::unique_ptr<app::GameSession> game, render::Size size = {640, 480},
+                          render::Point dialog = {})
+        : origin(dialog),
+          l16(make_font(16, "0123456789,jk")),
           s16(make_font(16, "")),
           f8(make_font(8, "")),
           fmt(make_fmt(100, {window81(), window82()})),
-          fb({640, 480}, kScreen),
+          fb(size, kScreen),
           session_(std::move(game)) {
         ui::UiResources res{.fmt = &fmt, .fonts = {&l16, &s16, &f8, &f8}, .pictures = &pictures};
         desk = std::make_unique<ui::Desktop>(fb, res, test_cursor());
+        desk->input().set_range(ui::mouse_range(size));
         desk->hide_cursor();
     }
 
@@ -90,6 +93,7 @@ public:
     app::GameSession* session() override { return session_.get(); }
     [[nodiscard]] app::Language language() const override { return app::Language::de; }
     [[nodiscard]] int satellite_stage() const override { return 3; }
+    [[nodiscard]] render::Point dialog_origin() const override { return origin; }
     sim::cmd::Result issue(const sim::cmd::Command& c) override {
         issued.push_back(sim::cmd::to_string(c));
         return session_->simulation().execute_now(c);
@@ -112,6 +116,7 @@ public:
     }
     [[nodiscard]] std::uint8_t at(std::int32_t x, std::int32_t y) const { return fb.at({x, y}); }
 
+    render::Point origin;
     formats::BitmapFont l16;
     formats::BitmapFont s16;
     formats::BitmapFont f8;
@@ -168,7 +173,8 @@ const render::Point kDigitDown{304 + 252 + 8, 100 + 101 + 10};
 const render::Point kOk{304 + 225 + 28, 100 + 130 + 10};
 
 struct Visit {
-    explicit Visit(int hour) : ctx(make_game(hour)) {}
+    explicit Visit(int hour, render::Size size = {640, 480}, render::Point dialog = {})
+        : ctx(make_game(hour), size, dialog) {}
     bool open() { return wm.open(ctx, *app::find_window("stock_market")); }
     void press(render::Point p) {
         ctx.click(p);
@@ -255,6 +261,35 @@ TEST_CASE("Boerse: the screen, both windows, list, marks, scroll bar and digit c
     CHECK_FALSE(v.ctx.palette.has_value());
     CHECK(v.ctx.issued.back() == "stock_close held_at_open=0");
     CHECK(v.ctx.bounds_changes == 2);
+}
+
+TEST_CASE("Boerse: widescreen centres the 640x480 screen in the dialog area", "[app][windows][stock]") {
+    const render::Point o{640, 300};  // 1920x1080: dialog area (640, 300) 640 x 480
+    const auto at = [&](render::Point p) { return render::Point{p.x + o.x, p.y + o.y}; };
+    Visit v(10, {1920, 1080}, o);
+    REQUIRE(v.open());
+    // The picture fills exactly the dialog area; the map screen around it stays.
+    CHECK(v.ctx.at(o.x, o.y) == kPicture);
+    CHECK(v.ctx.at(o.x + 639, o.y + 479) == kPicture);
+    CHECK(v.ctx.at(o.x - 1, o.y) == kScreen);
+    CHECK(v.ctx.at(o.x + 640, o.y + 479) == kScreen);
+    CHECK(v.ctx.at(o.x, o.y + 480) == kScreen);
+    CHECK(v.ctx.at(0, 0) == kScreen);
+    // Row 0 and KAUF marked, the scroll thumb and digit cursor at the original's positions plus the origin.
+    CHECK(v.ctx.at(o.x + 58, o.y + 134) == kGreen);
+    CHECK(v.ctx.at(o.x + 473, o.y + 111) == kGreen);
+    CHECK(v.ctx.at(o.x + 40, o.y + 153) == kDark);
+    CHECK(v.ctx.at(o.x + 522, o.y + 164) == kYellow);
+    // Clicks hit the moved boxes: VERK, then the second row.
+    v.state().shares_held[0] = 50;
+    v.press(at(kSell));
+    CHECK(v.ctx.at(o.x + 530, o.y + 111) == kGreen);
+    v.press(at(row_at(1)));
+    CHECK(v.ctx.at(o.x + 58, o.y + 153) == kGreen);
+    v.escape();
+    CHECK(v.ctx.at(o.x, o.y) == kScreen);
+    CHECK(v.ctx.at(o.x + 320, o.y + 240) == kScreen);
+    CHECK_FALSE(v.ctx.palette.has_value());
 }
 
 TEST_CASE("Boerse: paging, choosing a row, the digit editor and buying", "[app][windows][stock]") {

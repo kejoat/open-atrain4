@@ -65,16 +65,18 @@ const formats::IndexedImage* TitleFlow::menu_picture(Desktop& desktop) {
 
 render::Point TitleFlow::subwindow_position(std::uint16_t id) const {
     const std::int32_t slot = system_menu_slot(id, menu_open_ ? menu_extras_ : extras);
-    return slot < 0 ? system_menu_subwindow_position(id) : system_menu_slot_position(slot);
+    const std::int32_t x = menu_open_ ? open_menu_x_ : menu_x;
+    return slot < 0 ? system_menu_subwindow_position(id, x) : system_menu_slot_position(slot, x);
 }
 
 void TitleFlow::open_menu(Desktop& desktop) {
     OA4_LOG_DEBUG("ui", "System menu opened (game {}, {} remake items)", has_game, extras.size());
     if (const formats::IndexedImage* picture = menu_picture(desktop)) {
-        desktop.draw_image(*picture, system_menu::x, system_menu::y, system_menu::background_id);
+        desktop.draw_image(*picture, menu_x, system_menu::y, system_menu::background_id);
     } else {
         OA4_LOG_ERROR("ui", "picture MENUSYS2.256 is not available (System menu)");
     }
+    open_menu_x_ = menu_x;
     menu_extras_ = extras;
     menu_table_ = system_menu_table(has_game, menu_extras_);
     menu_open_ = true;
@@ -85,7 +87,7 @@ void TitleFlow::close_menu(Desktop& desktop) {
     {
         const CursorPause pause(desktop);
         desktop.hover().clear(desktop.canvas());
-        desktop.stack().restore(desktop.canvas(), system_menu::background_id, system_menu::x, system_menu::y);
+        desktop.stack().restore(desktop.canvas(), system_menu::background_id, open_menu_x_, system_menu::y);
     }
     menu_open_ = false;
     state_ = State::closed;
@@ -167,7 +169,7 @@ void TitleFlow::update(Desktop& desktop) {
             break;
     }
     const std::array<const HitTable*, 1> tables{&menu_table_};
-    const PollResult r = desktop.poll({.dx = system_menu::x, .dy = system_menu::y, .tables = tables});
+    const PollResult r = desktop.poll({.dx = open_menu_x_, .dy = system_menu::y, .tables = tables});
     switch (r.code) {
         case 0:
             return;

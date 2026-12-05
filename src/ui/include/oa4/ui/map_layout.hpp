@@ -2,8 +2,10 @@
 // Layout of the map screen for any canvas size (ADR 0007 "UI is never stretched"). At the Classic 640x480 canvas
 // every position equals the original's (docs/spec/ui.md section 1); on larger canvases the map view grows and the
 // frame pictures keep their native size:
-//  - top bar (title, System, date) stays left-anchored; the date bar is lengthened to the right edge by repeating
-//    its last column;
+//  - top bar (owner decision 2026-12-05): the title stays at the left and is lengthened before its right frame up to
+//    the System button, which is centred; the date bar sits so that the clock text ends as far from the right edge
+//    as the title lettering starts from the left edge (65 px), lengthened before its right frame to the edge; the
+//    gap between the System button and the date bar repeats the date bar's plain column 1;
 //  - left panels stay at the left; the lower panel (or the quick panel) is lengthened down by repeating its
 //    third-last row (its last two rows are the bottom edge and stay at the end);
 //  - satellite and train panel are right-anchored; the train panel is lengthened down by repeating its last row;
@@ -33,6 +35,7 @@ inline constexpr std::int32_t kBottomBarWidth = 640;
 inline constexpr std::int32_t kLeftPanelWidth = 32;
 inline constexpr std::int32_t kPanelHeight = 216;  // each half of the left and right panels
 inline constexpr std::int32_t kLowerPanelY = 232;
+inline constexpr std::int32_t kSystemButtonWidth = 144;  // MENUSYS1
 
 // Width of the satellite/train panel by stage 1..3 (48 / 96 / 160; stage clamped).
 [[nodiscard]] constexpr std::int32_t satellite_panel_width(int stage) noexcept {
@@ -51,9 +54,11 @@ struct Extension {
 
 struct MapScreenLayout {
     render::Size screen{};             // canvas (at least 640x480; smaller canvases are laid out as 640x480)
-    render::Point title{0, 0};         // MENUTTL1
-    render::Point system{248, 0};      // MENUSYS1
+    Extension title{};                 // MENUTTL1, lengthened up to the System button
+    render::Point system{248, 0};      // MENUSYS1 (centred)
     Extension date{};                  // MENUDAY, lengthened to the right edge
+    render::Rect date_gap{};           // between System and MENUDAY: MENUDAY column 0 once, then column 1
+    std::int32_t clock_dx = 0;         // x offset of the date and time text against the original's (date x - 392)
     render::Point upper_panel{0, 16};  // MENUC1A/B (not lengthened)
     Extension lower_panel{};           // MENUC3*/C4*, lengthened down
     Extension quick_panel{};           // MENUQK instead of both left panels, lengthened down
