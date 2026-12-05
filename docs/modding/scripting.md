@@ -40,14 +40,22 @@ Changed behaviour:
 
 - **Instruction budget:** each call into your script (a hook, the main chunk) may run about 10 million Lua
   instructions. Library functions that do a lot of work at once (`string.rep`, `table.concat`, `table.move`,
-  `table.sort`, `table.insert`/`remove`, pattern functions) count by the amount of work. Running out of budget aborts
-  the call; `pcall` cannot catch this.
+  `table.sort`, `table.insert`/`remove`) count by the amount of work; the pattern functions (`string.find`, `match`,
+  `gmatch`, `gsub`) count every matching step, so a pattern that backtracks a lot uses up the budget instead of
+  freezing the game. Running out of budget aborts the call; `pcall` cannot catch this.
 - **Memory:** 64 MiB per mod and context. Exceeding it aborts the call, also when you wrap it in `pcall`.
 - **Errors:** a script error ends the current call and is logged with a traceback. After **3 errors**, or at once
   after a budget or memory abort, the mod is **suspended** for the rest of the session: the game continues without it
   and tells the player why.
 - Time never counts: limits are measured in instructions and bytes, so the same script behaves the same on a slow
   and a fast PC.
+- **Game-side limits** (a call that breaks one fails like any other error): one event handler call may produce at
+  most 256 effects, of them at most 16 `oa4.events.emit` and 4 `oa4.messages.show`; one flush dispatches at most 4096
+  events (later emits are dropped and logged); at most 32 message boxes wait for the player (later ones are dropped).
+  In the ui context at most 32 messages wait, a mod has at most 16 Extras entries and 4 open dialogs, field and
+  button ids have at most 32 characters. Text keys have at most 64 characters; texts that reach a window (messages,
+  dialogs, labels) are cut after 4096 bytes, control characters in values become `?`. Error messages and log output
+  of a script are cut after 1024 (errors) or 4096 bytes (log), with control characters escaped.
 
 ## Writing deterministic scripts (sim context)
 

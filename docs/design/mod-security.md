@@ -1,0 +1,207 @@
+# Mod system security review (M8.13)
+
+Status: review of 2026-12-05 against `main` after M8.11 (`e2e5ee4`), fixes on branch `feat-mod-security`. Scope:
+everything a mod package or a foreign save can feed into OpenA4 (design [`mod-api.md`](mod-api.md) sections 4, 8 and
+9, roadmap [`../roadmap/m8.md`](../roadmap/m8.md) row M8.13). The roadmap asks for a second review by an independent
+review agent before the M8 exit; this document is its input.
+
+## 1. Threat model
+
+### 1.1 Assets
+
+| Asset | Why it matters |
+|---|---|
+| The player's PC: files, processes, credentials | a mod must never read, write or run anything outside its sandbox |
+| The game process: memory safety, availability | a crash or hang loses the running game; memory corruption could become code execution |
+| The original game files (`data/editions`) and the player's installation | read-only for the game; mods must not ship copies (copyright, ADR 0009) |
+| Saves (original files + `OPENA4.JSON`) | must stay loadable in DOSBox and in OpenA4; a mod must not break them for other mods |
+| Determinism of the simulation | replays, `mod check`, save/load equality (design 9.2) |
+| The log and the support bundle | must say truthfully what happened (ADR 0003); a mod must not forge lines in it |
+| The player's attention | message boxes, windows and dialogs must stay usable |
+
+### 1.2 Attackers
+
+1. **Malicious mod author** (main threat): ships a zip or folder with hand-crafted files and Lua scripts, distributed
+   outside any official channel (no online index, D4). Controls every byte of the package.
+2. **Careless mod author**: same input surface, no intent; produces huge files, catastrophic patterns, endless loops.
+3. **Foreign save**: a player loads a save made by someone else (shared on a forum). Controls the original save files
+   and `OPENA4.JSON`, including each mod's `storage`, settings, generator state, suspension record and the pending
+   hook events, but no code.
+4. Out of scope: an attacker who can already write to the player's user folder or game folder (can replace the
+   executable anyway), and the original's own files (the player's installation is trusted).
+
+### 1.3 Trust boundaries
+
+```text
+ mods/<pkg>.zip|folder ──(package reader: zip_reader, package)──> Package record (paths, sizes, hashes, manifest)
+        │                                                               │
+        │                     mod.json ──(json_value, manifest)────────>│ ModManifest ──> resolver ──> load order
+        │                                                               │
+        └─(read_package_file, hash re-checked)──> VFS layer ──┬─ rules/*.json ──(rule_patch)──> RuleSet ──> sim
+                                                              ├─ texts/<lang>.json ──(mod_texts)──> A4.FMT, DIAL*, mod texts
+                                                              ├─ maps/<f>/map.json + map files ──(mod_maps, map loader)──> new-game list
+                                                              ├─ pictures, sprites, palettes, fonts ──(png_decode, replacements)──> renderer
+                                                              ├─ sounds ──(wav, flac, replacements)──> audio
+                                                              └─ scripts/*.lua ──(Sandbox: Lua 5.4 + sol2)──> LuaModHooks (sim), ModsUi (ui)
+                                                                     │ effects (transactional) ──> GameState
+                                                                     │ messages, Extras entries, dialogs ──> windows (original font)
+                                                                     │ player commands (ui) ──> command layer ──> sim
+                                                                     │ oa4.storage ──(storage)──> OPENA4.JSON
+                                                                     └ print / oa4.log / errors ──> log file
+ foreign save folder ──(save_set, Json, sidecar)──> mod records (storage, settings, rng, suspension), pending events
+                                                     ──> LuaModHooks::game_load (push_storage), hook queue
+ mod manager window ──> "open mods folder" ──> platform::open_folder (SDL_OpenURL file://)
+```
+
+Every arrow that starts at a mod file or a save crosses a trust boundary; the reader on its right side is the
+component under review.
+
+### 1.4 Input paths and their guards
+
+| # | Input | Reader | Guards (after this review) |
+|---|---|---|---|
+| P1 | zip directory and entries | `mods/zip_reader.cpp` (libzip) | entry count before any work, per-file / total / ratio limits, stored+deflate only, no encryption, no symlinks or special files, path rules, case collisions, streamed reads that stop at the declared size, never extracted; entry names escaped in messages |
+| P2 | folder packages | `mods/package.cpp` | same path rules, symlinks/junctions/special files rejected, size caps while hashing, hash re-checked on every later read |
+| P3 | `mod.json` | `mods/json_value.cpp`, `mods/manifest.cpp` | 1 MiB, strict RFC 8259 parser (UTF-8 validated, depth 64, 500,000 values, duplicate keys rejected in linear time), hand-written schema validator with length limits |
+| P4 | rule patches | `mods/rule_patch.cpp` | 4 MiB, same parser, every key/range checked, file all-or-nothing, at most 50 listed problems |
+| P5 | texts | `mods/mod_texts.cpp` | 4 MiB, same parser, game-font round trip (rejects control characters), record length checks, at most 50 rejections per file |
+| P6 | mod maps | `mods/mod_maps.cpp`, `app/game_data.cpp` | `map.json` 4 MiB, names through the font round trip and 24 characters, reserved `MAPnn`, exact file sizes, `MapData::from_files` validation, original-file guard |
+| P7 | PNG art | `content/png_decode.cpp`, `content/replacements.cpp` | signature, CRC per chunk, IHDR first, sides ≤ 4096, colour types 0/3 only, exactly one PLTE before IDAT, tRNS ≤ palette, exact inflate size, policy checks (size, palette, index range) |
+| P8 | WAV / FLAC sounds | `formats/wav.cpp`, `content/flac.cpp` | chunk bounds, PCM 8/16 bit, 1–2 channels; FLAC: CD format, frame CRCs + MD5, decoding stops at 10 minutes + 1 s |
+| P9 | Lua scripts | `scripting/sandbox.cpp`, `library.cpp`, `api_bind.cpp`, `lua_hooks.cpp`, `mods_ui.cpp` | one state per mod and context, allowlisted library, text chunks only, mod-local `require`, instruction budget (also charged for C functions and every pattern-matching step), 64 MiB memory cap, error policy D5, transactional effects with per-call and per-flush limits, bounded ui queues, window texts cut and cleaned |
+| P10 | effects into the sim | `sim/mod_hooks.cpp` | every effect range-checked, transaction all-or-nothing, ≤ 256 effects / 16 emits / 4 messages per call, ≤ 4096 events per flush, ≤ 32 waiting messages, emit depth 8 |
+| P11 | texts into the original-font windows | `app/texts.cpp`, `ui/canvas.cpp`, `ui/message.cpp`, `app/windows/mods.cpp` | mod texts pass the font round trip; script strings have control characters replaced and are cut at 4096 bytes; the glyph drawers stop at a control code and at the clip; message boxes wrap to their line count; list names are truncated |
+| P12 | `oa4.storage` (both directions) | `scripting/storage.cpp` | write: 64 KiB strings and keys, 1 MiB total, depth 16, no metatables, key count checked before copying; read: size, parser limits, types, depth |
+| P13 | `OPENA4.JSON` of a foreign save | `save/save_set.cpp`, `save/json.cpp`, `save/sidecar.cpp` | ≤ 64 MiB or not read, linear-time object parsing, depth 64, ≤ 256 mod records, ≤ 1024 pending events (known event hooks only, names ≤ 128), ≤ 256 unknown keys per object, dropped records quoted short; storage text goes through P12; settings through the manifest's types and ranges |
+| P14 | "open mods folder" | `platform/platform.cpp` | path from the game's own configuration, percent-encoded `file://` URL, created if missing, refused unless it is a folder |
+| P15 | log output of mods | `core/log.cpp` (`log::untrusted`), sandbox print/log/errors, package and JSON errors | control characters escaped, lines cut (1024 / 4096 bytes) |
+
+## 2. Review
+
+Each path of 1.4 was read line by line against the checklist below, then attacked with regression tests (section 4)
+and fuzzers (section 5).
+
+Checklist per reader: bounds of every index and length; integer overflow in size arithmetic; work and memory per
+input byte (amplification) and per call (C functions the count hook cannot see); recursion depth (C stack); data that
+leaves the reader (messages, logs, windows, saves) and what it may contain; what an error leaves behind (partial
+state); whether a limit is deterministic (sim context).
+
+### 2.1 Findings
+
+Severity: **High** = memory safety or a hang/crash that a single crafted file or script causes reliably; **Medium** =
+resource exhaustion or a guard bypass with noticeable impact; **Low** = hardening, integrity of logs, cosmetic.
+
+| # | Sev. | Path | Finding | Fix |
+|---|---|---|---|---|
+| F1 | High | P7 | A PNG with two `PLTE` chunks grew the palette past 256 entries; `check_indexed` then indexed the 256-entry original palette with entries 256..511 (out-of-bounds read, triggered by a cosmetic replacement file). | `decode_png` accepts exactly one PLTE before the image data and a tRNS no longer than the palette; `check_indexed` keeps a guard. Tests: `content_security_test.cpp`. |
+| F2 | High | P9 | Lua pattern matching (`string.find/match/gmatch/gsub`) runs inside one C call: backtracking (`string.rep('a*', 30)..'b'`), `%b` scans, back-references and plain `find` with a long needle did work far beyond the instruction budget, so one line froze the game indefinitely. The wrapper only charged the subject length (the old code said so). | `lstrlib.c` patch in the Lua port (`cmake/vcpkg-ports/oa4-lua/lstrlib-match-steps.patch`, port-version 1): every match step, scanned character and compared byte is reported through `oa4_lua_set_step_function`; the sandbox charges them like instructions (deterministic: the counts depend only on pattern and subject). Tests: escape suite "pattern matching is charged". |
+| F14 | High | P9 | C stack: Lua allows 200 nested C calls, but on Windows the main thread has a 1 MiB stack. `local function f() return select(2, pcall(f)) end f()` (each `pcall` level costs eight C++ frames with a `try` block) overflowed it in debug and ASan builds and killed the game instead of raising "C stack overflow". Found by the new escape test. | All executables link with an 8 MiB main-thread stack on Windows (`cmake/OpenA4Options.cmake`, as Linux and macOS already have); the escape suite runs every recursion path through C. |
+| F3 | High | P10 | Emit fan-out: the budget is per handler call, so a handler emitting k events at each of the 8 allowed depths ran k^8 handler calls in one flush (game hang, reproduced on every load). | ≤ 16 emits and ≤ 256 effects per call, ≤ 4096 events per flush (later emits dropped deterministically, one ERROR per flush). Test: `mod_hooks_test.cpp` "emit fan-out". |
+| F4 | Medium | P8 | FLAC "bomb": constant subframes describe minutes of samples in a few bytes; the decoder appended without a limit before the 10-minute check (gigabytes from a small file). | `decode_flac(bytes, max_frames)` aborts at the cap; replacements pass 601 s. Test: `content_security_test.cpp`. |
+| F5 | Medium | P3–P6, P12 | JSON parser: duplicate-key check was linear per key (quadratic objects: 100,000 keys = minutes) and there was no value cap (≈ 100 bytes per value: a 128 MiB rule file of `[0,0,...]` = gigabytes). Rule, text and map files had only the 128 MiB per-file limit. | Hash-set duplicate check from 16 keys on, ≤ 500,000 values per document, data files ≤ 4 MiB. Tests: `mods_security_test.cpp`. |
+| F6 | Medium | P13 | Foreign save: `Json::set` searched keys linearly (quadratic sidecar objects), the file size was unbounded, and mod records, pending events and unknown keys were unbounded (each pending event runs every subscribed handler at the next flush). | Linear-time object parsing, ≤ 64 MiB file, ≤ 256 records, ≤ 1024 events, names ≤ 128, ≤ 256 unknown keys, short quotes in problems. Tests: `sidecar_security_test.cpp`. |
+| F7 | Medium | P9, P11 | Host-side queues outside the Lua memory cap: `oa4.ui.message`, `extras_entry`, `dialog` and the effect list had no count limits; `format_text("%1%1...", long)` and `arg_text` copied unbounded strings (gigabytes of C++ memory from a 64 MiB state); dialog lists were walked before their size was checked; message effects could fill the player's screen with boxes. | ≤ 32 waiting ui messages, 16 Extras entries and 4 open dialogs per mod, list sizes checked first, ids ≤ 32, texts ≤ 4096 bytes (`kMaxTextBytes`), effects refused at the 257th push, ≤ 4 message effects per call and ≤ 32 waiting. Tests: `scripting_security_test.cpp`, `mod_hooks_test.cpp`. |
+| F8 | Medium | P9 | Missing-text fallback `"[key]"` used the whole key (any length) and remembered every key in a set for one WARN each (unbounded growth with generated keys). | Keys ≤ 64 characters (as `oa4.messages.show`), ≤ 256 remembered warnings. |
+| F9 | Low | P12 | Storage writer copied string keys (up to 64 MiB) and all keys of a table before its size check, then escaped them up to 6 times longer. | Key length checked first, key count checked during the walk. Test: `scripting_security_test.cpp`. |
+| F10 | Low | P1, P2, P3, P9, P15 | Log and message injection: zip entry names, folder names, JSON error excerpts, Lua error messages, `print` and `oa4.log` text reached the log (and the mods window) with raw control characters (forged log lines, terminal escapes) and without length limits (`error(string.rep('x', 1e8))`). | `printable_path` for package paths, escaped bytes in JSON errors, `log::untrusted` (control characters as `\xNN`, cut at a UTF-8 boundary) for script errors (1024 bytes), print/log (4096) and mod messages. Tests: `mods_security_test.cpp`, escape suite, `scripting_security_test.cpp`. |
+| F11 | Low | P4, P5 | A rule or texts file with thousands of bad entries wrote thousands of WARN lines. | ≤ 50 problems listed per file, then one summary line. |
+| F12 | Low | P11 | Glyph drawers walked the whole string even past the clip (pen position `int32` could overflow for strings beyond 268 M characters). | `draw_text16/8` stop at the text clip. |
+| F13 | Low | P14 | "Open mods folder" passed the configured path to `SDL_OpenURL` without checking it; had it been a file, the system would have opened it with its program. The path is not mod-controlled. | Creates the folder if missing and opens only a folder. |
+
+Checked and found sound (no change): zip path rules and case collisions, ratio checks, lying headers (read stops
+at the declared size), symlink and special-file detection (zip and folder), original-file guard by content hash
+(renamed copies too, also in mod maps), hash re-check on every VFS read (time-of-check/time-of-use between scan and
+read cannot change content), manifest validator limits, semver parsing (≤ 9 digits), resolver (cycles are errors,
+deterministic order), `require` (mod-local, text only, name allowlist, cycle detection), binary chunks refused,
+`load`/`dofile`/`string.dump`/`debug`/`io`/`os`/`package` absent, hidden string and userdata metatables, `__gc` and
+weak tables refused or inert, budget re-armed on every instruction after an abort (pcall, xpcall handlers, coroutines),
+memory cap with emergency-GC retry, error objects turned into text without metamethods, sol2 bindings with range-checked
+conversions, storage reader (types, depth, prefixes), WAV chunk bounds, PNG CRC/inflate exactness, message box wrap
+limits, mod texts (control characters fail the font round trip), the mods window (names truncated, details wrapped).
+The original font drawers treat every byte below 0x20 as the end of the string, so control characters can cut a text
+but never select glyphs, colours or positions.
+
+### 2.2 Lua escape suite
+
+`tests/scripting/sandbox_escape_test.cpp` was re-run on Windows (MSVC debug, ASan) and extended with:
+
+- pattern backtracking, `%b` and back-reference scans and plain `find`, also inside `pcall` loops (F2);
+- `string.format` with `%n`, three-digit widths and precisions, length modifiers (Lua 5.4 refuses all of them);
+- error objects with endless `__tostring`, `__index` and `__concat` (never called by the host), a 1 MB error message
+  and one with a newline (cut and escaped, F10);
+- deep recursion: plain Lua, through `tostring`/`__tostring`, `__index`, `gsub` callbacks, `pcall`, coroutines and
+  nested `table.sort`: always a Lua error ("stack overflow" / "C stack overflow"), no crash, also with the 1 MiB main
+  thread stack of Windows debug builds;
+- a walk over every table reachable from `_G` for `load`, `loadstring`, `dofile`, `debug`, `io`, `os`, `package`,
+  `collectgarbage`, `dump`; `_ENV` replacement; a required module's environment;
+- a coroutine created in one call and resumed in a later one stays budgeted.
+
+## 3. Fixes (summary)
+
+Code: `content/png_decode.cpp`, `content/flac.{hpp,cpp}`, `content/replacements.cpp`, `mods/json_value.{hpp,cpp}`,
+`mods/rule_patch.cpp`, `mods/mod_texts.cpp`, `mods/mod_maps.cpp`, `mods/zip_reader.{hpp,cpp}`, `mods/package.cpp`,
+`sim/mod_hooks.{hpp,cpp}`, `scripting/{sandbox,library,api_bind,mods_ui,mod_info,lua_hooks,storage}.cpp`,
+`save/json.{hpp,cpp}`, `save/sidecar.{hpp,cpp}`, `save/save_set.cpp`, `core/log.{hpp,cpp}` (`log::untrusted`),
+`ui/canvas.cpp`, `platform/platform.cpp`, `app/game_app.cpp` (mod message log line), the Lua port
+(`lstrlib-match-steps.patch`, `oa4_lua.h`, `oa4_lua_user.h`, `oa4_lua_det.c`). Player-facing limits are documented in
+[`../modding/scripting.md`](../modding/scripting.md), [`../modding/packages.md`](../modding/packages.md) and
+[`../modding/assets.md`](../modding/assets.md).
+
+Regression tests: `tests/content/content_security_test.cpp`, `tests/mods/mods_security_test.cpp`,
+`tests/scripting/scripting_security_test.cpp`, `tests/save/sidecar_security_test.cpp`, new cases in
+`tests/scripting/sandbox_escape_test.cpp` and `tests/sim/mod_hooks_test.cpp` (all tagged `[security]` or
+`[escape]`).
+
+## 4. Fuzzing
+
+Targets (`tests/CMakeLists.txt`, `-DOPENA4_BUILD_FUZZERS=ON`, clang with `-fsanitize=fuzzer,address,undefined`):
+
+| Target | Input | Invariants |
+|---|---|---|
+| `fuzz_manifest` (M8.4) | `mod.json` text | a manifest exists exactly when there are no errors |
+| `fuzz_zip_package` (M8.4) | zip bytes | accepted packages respect every limit and path rule and have a hash |
+| `fuzz_png` (new) | PNG bytes | accepted: pixels = width × height, palette ≤ 256, alpha ≤ palette |
+| `fuzz_wav` (new) | WAV bytes | accepted: 1–2 channels, a sample rate, whole frames |
+| `fuzz_sidecar` (new) | `OPENA4.JSON` text | accepted: list bounds hold; what it writes reads back to the same mod records |
+| `fuzz_storage` (new) | storage text | accepted text comes back canonical and stable on a second round trip |
+
+Local runs (WSL Ubuntu, clang 21.1.8, RelWithDebInfo + ASan/UBSan, 2026-12-05): section 4.1. The full project needs
+SDL3 and ImGui; for the runs only the modules the targets use were built (same sources and flags).
+
+### 4.1 Runs
+
+Six targets in parallel, 300 s each, seeded with small synthetic inputs (the manifest samples of
+`tests/mods/manifests`, two zips, three PNGs, two WAVs, one sidecar, two storage texts), `-max_len=65536 -timeout=10
+-rss_limit_mb=2560`, the modules instrumented with `-fsanitize=fuzzer-no-link` (a first 240 s run without it reached
+only the targets' own files and is not counted):
+
+| Target | Executions | exec/s | Coverage (edges / features) | Corpus | Peak RSS | Result |
+|---|---|---|---|---|---|---|
+| `fuzz_manifest` | 1,164,674 | 3,869 | 1767 / 6562 | 1108 inputs | 457 MB | no finding |
+| `fuzz_zip_package` | 13,006,999 | 43,212 | 1353 / 2803 | 80 inputs | 406 MB | no finding |
+| `fuzz_png` | 9,840,911 | 32,694 | 299 / 565 | 83 inputs | 565 MB | no finding |
+| `fuzz_wav` | 8,832,463 | 29,343 | 128 / 241 | 75 inputs | 495 MB | no finding |
+| `fuzz_sidecar` | 1,059,188 | 3,518 | 1270 / 5184 | 647 inputs | 475 MB | no finding |
+| `fuzz_storage` | 1,062,101 | 3,528 | 1064 / 3983 | 844 inputs | 480 MB | no finding |
+
+No crash, leak, sanitizer report, timeout or invariant violation. The PNG fix (F1) was found by review, not by
+`fuzz_png`: the out-of-bounds read sat in the replacement check, which the target does not call; its invariant
+(palette ≤ 256) now guards the decoder. Corpora and artifacts stay local (`local/tmp`), as they are generated data.
+CI runs no fuzzer yet (M8.16: fuzz smoke runs).
+
+## 5. Residual risks
+
+| Risk | Why it stays | Mitigation / follow-up |
+|---|---|---|
+| CPU per tick: the budget is per call (10 M instructions), not per tick; a mod with handlers or filters on frequent hooks can make every tick slow (up to budget × calls), without ever being suspended. | A per-tick aggregate budget needs a design decision (what to suspend, determinism across save/load). | "Slow mod" timing in the log (ADR 0003); owner decision for a per-tick budget before 1.0. |
+| Single VM instructions that touch long strings (concatenation, comparison, hashing of strings up to the 64 MiB cap) cost O(length) but count as one instruction: a loop over two equal 32 MiB strings can run for minutes. | Counting bytes would need changes inside the Lua VM (beyond the matcher patch). | Option: charge long-string allocations in the allocator (deterministic only with the string header size from the port) or a maximum string length; owner decision. |
+| Pointer-based values: `tostring` of tables/functions and `string.format('%p')` show addresses (ASLR information to scripts) and `pairs` over table keys runs in address order. | Upstream Lua behaviour; documented for authors (scripting.md "Writing deterministic scripts"). | Scripts cannot use addresses for anything; a mod that relies on them only desyncs itself. |
+| Lua and libzip, zlib and libFLAC are C code parsing untrusted input. | Third-party; pinned versions through vcpkg. | Fuzzers above cover our use; update the ports with upstream security releases. |
+| A mod can still show up to 32 message boxes and 4 dialogs at a time, emit 4096 events per flush and write WARN/ERROR lines on every failing call until it is suspended (3 errors, D5). | Legitimate mods need these channels. | The limits keep it bounded; suspension stops a failing mod; the player can disable it in the mod manager. |
+| Mod maps: a package may have many map folders; each map file is read whole (≤ 128 MiB per file, 512 MiB per package) and every read of a zip file re-opens and re-checks the zip directory (O(entries) per read). | Map files are validated by exact size only after reading. | Bounded by the package limits; a cap on map folders per mod and a cached zip directory are possible follow-ups. |
+| Foreign saves: mod `settings` and `storage` of a save are applied to the installed mod (types and ranges checked). A save can make a mod behave as any of its valid states allow. | By design (the save is the game). | The load dialog lists missing and changed mods. |
+
+## 6. Re-review
+
+Before the M8 exit (M8.16) an independent review agent repeats sections 1.4 and 2 against the then-current code and
+records its result here.
