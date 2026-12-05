@@ -165,6 +165,17 @@ bytes (one per level), the DC counts of track entries are the u16 at `5c31:0x414
    for e = 0.
 5. New row (step 3): list is copied into row e'. count[e'] += 1; the cell's MR entry bits (0…9) = e' (`1f6e:05a6`).
 
+The order is fixed: release (step 4) **before** the copy (step 5) *(code: `1f6e:04a3…0514`)*. It only matters for a
+**damaged count**, an entry e still used by cells but with count[e] = 0. The setter has no special case for it: step 2
+ignores row e (count 0), step 3 may return e itself as the lowest free entry, step 4 decrements to 0xFFFF (−1 < 1),
+fills row e with 0xFE and sets count 0, step 5 copies list. Result: with e' = e row e = list and count[e] = 1; with
+e' ≠ e row e = 0xFE × 12, count 0 (other cells still pointing at e then show 0xFE pieces). Never a 0xFF wipe, never a
+skipped decrement; writing the new row before the release (which turns e' = e into a wiped row) is a deviation
+*(code; verified: lock-step model, which applies exactly this order)*. No shipped map tested starts with a damaged
+count (MR usage against DC: only surplus counts, e.g. Vancouver entry 0 with 13,799 for 13,798 cells, Como entry 0
+15,280 / 15,247 and entry 8 63 / 61), and no setter call in the 30-day runs of Vancouver and Como released an entry
+with count 0, so the case is decoded but not exercised.
+
 ### 3.7 Level crossings *(code)*
 
 - Closing: before moving, rail vehicles of models 1…30 and 33…42 (not monorails, not buses) look up to 4 cells ahead
@@ -202,29 +213,88 @@ rail (k 0, k 21 rail) 1/4/5/9, class 0; road (k 5, k 21 road) 6/8/7/−9, class 
 road −4/−9/7/−9 (so the tunnel pieces are kind 5 = sprites 0x45/0x47 and kind 7 = 0x79/0x7B); monorail 2/−9/−9/−9,
 class 2.
 
-#### 3.8.2 Straight drag: rails, roads, tunnels, bridges, monorail (`454e:0006`) *(code; partly open)*
+#### 3.8.2 Straight drag: rails, roads, tunnels, bridges, monorail (`454e:0006`) *(code; verified: oracle)*
 
-The start cell under the cursor gives the level: tunnel → the view's current level `DS:0x0ED4 + 2·view`; otherwise
-the top occupied level of the cell (`1f6e:07e8`) or, if higher, the level of a matching track piece found from the
-view level downwards (`1f6e:0996`). Start checks (messages are `show_message(0x14, id)`):
+One click on the map (event 0xA0 in the handler `454e:1262`, straight variant) runs `454e:0006`: it picks the start
+cell and level, checks them, lets the player choose the end cell (the mouse is followed until the next click), then
+walks the cells from start to end and changes each one. Messages are `show_message(a, b)` (`403b:00e6`), written
+here as (a, b). Tool parameters: main / slope / second / third kind and route class as in 3.8.1; the **variant** is
+0 for rail, rail bridge (tool 21 with `DS:0x1080` = 0) and tunnel, 1 for road and road bridge, 2 for monorail (which
+also sets the flag `5c31:1D42` = 1).
 
-- **Remove mode:** rail/road tool: the piece must be of the tool's main, second or third kind or a level crossing
-  (12, 13), not a tunnel piece (5/7) – else 0x28; tunnel tool: only kinds 5/7.
-- **Build mode:** level 0…11 (else 0x39); rail must not start on a road, road slope, tunnel-road or monorail piece
-  (kinds 6, 8, 7, 2 → 0x4F); road not on rail, rail slope, rail tunnel or monorail (1, 4, 5, 2 → 0x4F); monorail
-  must start on monorail track (kind 2) or on a station track piece (kind 11) that `1f6e:1a4e` reports as platform
-  index 4 = the **fifth platform** (else message (0x17, 0x61)), other pieces → 0x4F / 0x4E *(manual agrees)*;
-  tunnel: at least one corner height must be ≥ 4 × level (the level lies inside the terrain), else 0x39.
-- **Bridge and monorail:** the start level must be ≥ 4 (above ground) and `1f6e:0b48` > 0, else 0x4E (build) / 0x28
-  (remove).
+**Start cell and level.** The cursor gives a screen cell (x, ys); a map cell at level L is (x, ys + 2L) (each level
+shifts the picture by two rows). With V = min(view level, 11) (`DS:0x0ED4 + 2·5c31:0326`):
 
-The drag follows one of the 8 directions (`1e54:070a`); per cell (`454e:0536…09b6`) a cell with a vehicle on it is
-skipped; the new piece comes from per-direction tables (`DS:0x4B2E` rail, `0x4B36` bridge rail, `0x4B3E` road and
-bridge road, `0x4B46` monorail; tunnel: `0x45 + 0x34·DS:0x107E + (d & 2)`); existing pieces are combined into
-switches/crossings by the junction setters `1f6e:0f3c/0fa2/1006/1094` and written with `454e:1570` (track setter
-`1f6e:037e`, DC counts). The detailed combination rules of `454e:0536…09b6` and `454e:1570` are **not decoded**
-(open); the manual's rules (no right-angle crossings, crossings need two switch points, no diagonal roads) are the
-reference *(manual)*.
+1. Tunnel: L0 = the level of the tunnel view (`DS:0x0ED4 + 2·5c31:1AE4`). Other tools: L0 = the highest level
+   l ≤ V whose cell (row ys + 2l ≤ 127) has a track piece, a `DB` sprite, or lies inside the terrain (l < ground
+   level) (`1f6e:075a`); L0 is kept only if the occupancy of that level (3.8.2b) is 0x80, 0x82, 0x83, 0x84, 0x85 or
+   0xFE and its `DB` sprite is not 0xFF, else L0 = −1 (`1f6e:07e8`).
+2. L1 = the highest level l ≤ V (rows ≤ 127) where the piece at l is of the tool's main, second or third kind or a
+   station track (10, 11), or the slope kind with `MH` bits 6–7 = 0, or where the piece at l − 1 is the slope kind with
+   `MH` bits 6–7 = 3 (the top end of a slope); the search stops with −1 at the first level holding any other track
+   piece (`1f6e:0996`).
+3. If L1 ≥ L0: L = L1 and the **start kind** k0 = kind of the piece found; else L = L0 and k0 = "none".
+
+**Start checks** (in this order; the first failing one shows its message and ends the click):
+
+- Remove mode: rail and road tool: refused when k0 is 5 or 7 (tunnel pieces) or none of main/second/third – a level
+  crossing (12, 13) is always accepted; tunnel tool: k0 must be 5 or 7; bridge and monorail tool: k0 must be main,
+  second or third. Message (0x14, 0x28).
+- Both modes: L in 0…11, else (0x14, 0x39).
+- Tunnel: at least one corner height of the start cell ≥ 4L (the level lies inside the terrain), else (0x14, 0x39).
+- Other tools by variant: 0: k0 not 6, 8, 7 or 2 (road, road slope, road tunnel, monorail); 1: k0 not 1, 4, 5 or 2;
+  message (0x14, 0x4F). 2 (monorail): k0 must be 2 or 11 (else (0x14, 0x4F)); if the cell is a station track cell of
+  the fifth track (platform lookup `1f6e:1a4e` returns 2 with track index 4, 3.8.4a) it is accepted, any other station
+  cell → (0x17, 0x61); a cell that is no station track cell must hold monorail (kind 2), else (0x14, 0x4E).
+- Bridge and monorail: the **clearance** C = `1f6e:0b48`(x, y, L) must be > 0 and L ≥ 4, else (0x14, 0x4E) in build
+  mode, (0x14, 0x28) in remove mode. C = L − (the highest level l ≤ L whose occupancy (3.8.2b) is not 0; levels with
+  y + 2l > 127 count as empty; −1 if none). So C > 0 means "level L itself is free air". C is also used below for
+  level crossings (only where C = 0, i.e. on the ground).
+
+**Direction and end cell** (`454e:2120`, UI): the direction d is the screen direction from the start to the cursor
+cell (`1e54:070a`, 8 sectors; road, road bridge and tunnel allow only the four axis directions 1, 3, 5, 7); the end is
+the cell of the line start + k·d that comes closest to the cursor. Start = cursor → d = −1: in build mode nothing
+happens; in remove mode the start cell alone is processed with d = −1.
+
+**Tunnel extent** (`454e:184a`, tunnel tool only): from the clicked cell the line is extended in d and in d + 4 to the
+first cell on each side whose four corners are all ≤ 4L (outside the terrain), at most 32 steps, and it fails if a step
+leaves the area 8…120 in x or y. The drag then runs from the end found in direction d to the end found in direction
+d + 4 (inclusive). No valid extent, or both ends equal → (0x14, 0x28) *(code, verified: oracle)*. Quirk: in build mode
+`454e:0006` reads an uninitialised local as the tunnel's "already refused" flag; the caller `454e:1262` leaves 0 there
+(the argument slot of its preceding `22f8(0, …)` call), so the tunnel proceeds – a remake simply proceeds.
+
+**Per cell** (`454e:0536…09b6`), from the start to the end cell; n = index of the cell (0 = start). First the whole
+price (cost + land, 3.8.2 price) is offered to `cash_check_afford` – refused → stop at once, nothing booked (since
+nothing is booked during the loop, this happens on the first cell or never). A cell with a car of any vehicle at level
+L (`1f6e:0b88`) is skipped. Directions used for combining: a = d and b = d + 4 for inner cells; a = d, b = none for
+the start cell; a = d + 4, b = none for the end cell (the start rule wins for a one-cell drag).
+
+- **Build mode.** t = piece at (x, y, L), k = its kind. New piece P (none by default):
+  1. Monorail only: if the `DB` sprite at L is not 0xFF, no new piece; if k is 10 or 11 and the cell is a fifth-track
+     cell of a station (as above), P = 0x61 for t = 0x80, else 0x63, and step 2 is skipped.
+  2. k = 0 (no track): P from the tool's table by d: rail `DS:0x4B2E` (0x40…0x43: d & 3 → 0x40 + (d & 3)), rail
+     bridge `DS:0x4B36` (odd d: bridge pieces 0x7D / 0x7F, even d: 0x40 / 0x42), road and road bridge `DS:0x4B3E`
+     (odd d only: 0x8C for d = 1, 5; 0x8D for d = 3, 7), monorail `DS:0x4B46` (0x60 + (d & 3)), tunnel
+     `0x45 + 0x34·DS:0x107E + (d & 2)` (rail 0x45 / 0x47, road 0x79 / 0x7B).
+  3. k = main or third kind: tunnel → no piece; otherwise P = **combine**(t, a, b) (3.8.2a).
+  4. k ≠ 0, not main/third, and C = 0 (**level crossing**): rail tool over road 0x8C with d = 3 or 7 → 0x87, over
+     0x8D with d = 1 or 5 → 0x85; road tool over rail 0x41 with d = 3 or 7 → 0x85, over 0x43 with d = 1 or 5 →
+     0x87. Any other combination leaves the cell alone (no right-angle crossing of other pieces, *(manual)*).
+- **Remove mode.** P = **uncombine**(t, a, b) (3.8.2a) if k is (not for the tunnel tool) the main kind, or the second
+  or third kind, or a tunnel piece of the other road/rail kind (second 5 with k = 7 or second 7 with k = 5); then for
+  crossings (k = 12, 13): rail tool: 0x87/0x8B with d = 3 or 7 → road 0x8C, 0x85/0x89 with d = 1 or 5 → road 0x8D;
+  road tool: 0x85/0x89 with d = 3 or 7 → rail 0x41, 0x87/0x8B with d = 1 or 5 → rail 0x43; finally k = 5 or 7 →
+  P = 0xFF (tunnel pieces always go).
+- If P is set: a **switch** P = 0x50…0x5F needs an `AP` record, the road junction P = 0x8E a `PB` record (3.8.2a);
+  if the record table is full, message (0x17, 0x33 + route class) and the cell stays as it is; if a record for the
+  cell already existed, the cell also stays as it is (no change, not counted). Otherwise the record of the old piece
+  is deleted (old t = 0x50…0x5F → `AP`, t = 0x8E → `PB`) – note this happens even if P is again a switch, so a
+  record just inserted for a cell whose old switch had no record is deleted at once (quirk) – and, unless the piece
+  at L − 1 is a slope (kind 4 or 8; such cells are the top ends of slopes), P is written by the piece writer
+  (3.8.2b); a successful write counts the cell as **built**. Record changes stay even when the writer refuses (quirk).
+- Stop after the end cell (or after the start cell when d = −1); otherwise step to the neighbour in d.
+
+**Booking** see below (built / visited cells).
 
 **Price** (`454e:22f8` → `454e:25ec`) *(verified: oracle, 1,494 + 1,500 random cases with the per-cell helpers
 stubbed, plus the land helpers below)*:
@@ -245,11 +315,14 @@ So each step of flat ground rail or road costs 250 units (2,500 DM) plus land, a
 1,350× (×3/×6/×9 on the underground levels 2/1/0), elevated levels L > 3 × (L − 3); removing costs one fifth and
 refunds nothing.
 
-**Booking** (`454e:09d6…0b2f`): `cash_check_afford(cost + land)` once before the first cell; if refused nothing
-is built. After the drag `book_expense(c, (cost + land) × built / visited)` with `built` = cells actually changed
-and `visited` = cells walked (+1); c = **0** for rail, rail tunnel, rail bridge and monorail, **1** for road, road
-tunnel and road bridge *(code)*. Track construction therefore books like a vehicle expense of its category (no
-`DS:0x1374` construction sum, unlike the building tools of 3.8.5).
+**Booking** (`454e:09d6…0b2f`) *(verified: oracle, see 3.8.2c)*: `cash_check_afford(cost + land)` at the top of
+every cell (the same value each time, so in effect once before the first cell); if refused nothing is built and
+nothing booked. After the drag, if built ≠ 0: `book_expense(c, (cost + land) × built / visited)` (i32, truncating)
+with `built` = cells written successfully (3.8.2b) and `visited` = cells walked including skipped ones (s + 1 for a
+complete drag); c = **0** for rail, rail tunnel, rail bridge and monorail, **1** for road, road tunnel and road
+bridge. Track construction therefore books like a vehicle expense of its category (no `DS:0x1374` construction
+sum, unlike the building tools of 3.8.5). The price was computed by the preview (`454e:184a` → `22f8`) for the
+same start and end before the click.
 
 **Land helpers** *(verified: oracle)*:
 
@@ -271,6 +344,112 @@ tunnel and road bridge *(code)*. Track construction therefore books like a vehic
   Σ p(x, y) for cells whose ground-level sprite is **not 1** (own/cleared land); the scan stops once the sum
   exceeds 3; result = min(sum, 3) × 100 units.
 
+#### 3.8.2a Combining pieces: switches, curves, junctions (`454e:1c34` build, `454e:1e2e` remove) *(code; verified: oracle)*
+
+Every combinable piece has a **direction set** of up to three directions in which it connects: the table
+`DS:0x4B4E`, 39 entries of 3 signed bytes (−1 = unused), sorted ascending. Entries 0…31 belong to the rail pieces
+0x40…0x5F, entries 32…38 to the road pieces 0x8C…0x92 (values from the user's EXE; e.g. 0x40 = {0, 4}, 0x41 = {1, 5},
+curve 0x48 = {0, 5}, switch 0x50 = {0, 4, 5}, road 0x8C = {1, 5}, 0x8E = {1, 3, 5}, 0x8F = {3, 5}). Straight pieces
+connect opposite directions, curves directions three apart, switches a straight plus one curve branch; roads have only
+axis directions. The index of a piece t: rail and tunnel tools t − 0x40; road tool t − 0x6C; monorail t − 0x60 (the
+monorail pieces 0x60…0x6F use the rail sets); bridge tool rail: t − 0x40 for t < 0x7C, else t − 0x7C (bridge pieces
+0x7C…0x7F use the four straight sets), road bridge t − 0x6C. (The rail tool also "combines" pieces of its third kind
+9 = 0x7C…0x7F with index t − 0x40 = 60…63, which reads past the table: 3 bytes from DGROUP after it; reproduce by
+reading the user's EXE the same way.)
+
+**Connected directions** (`454e:1f18`): the list starts as the piece's set (3 entries) plus two empty slots. Each
+direction e of the three is kept only if the neighbour cell N in direction e has, at level L, a piece of the tool's
+main, slope or third kind with `route_next(route class, piece, e)` ≠ −1, or has at level L − 1 a piece of the slope
+kind with `route_next` ≠ −1 and `MH(N)` bits 6–7 = 3 (the upper end of a slope); otherwise it becomes −1. So branches
+that lead nowhere are dropped whenever a cell is changed.
+
+**combine(t, a, b)** (build):
+
+1. Connected list of t; add a, then b (if ≥ 0 and not already among the first three entries) into the first empty
+   slot of the five. n = number of entries ≠ −1.
+2. Monorail: n > 2 → t unchanged. Road and road bridge: n > 2 → **0x8E** (the road junction, T or cross). Rail and
+   rail bridge: n > 3 → t unchanged.
+3. Sort the first three entries ascending (signed). If entry 0 is −1 (at most two directions): if entry 1 is also −1
+   (one direction e) it becomes (a + 4) & 7 (a straight through piece); otherwise, for the rail and rail-bridge tools
+   only, if the two directions are adjacent (differ by 1 mod 8) entry 0 = (a + 4) & 7 (this makes a three-way set).
+   Sort again.
+4. Look the three entries up in `DS:0x4B4E` (rail-type tools: entries 0…31, first match; road-type tools: 32…38). No
+   match → t unchanged. Match i → rail and tunnel tools and the rail bridge 0x40 + i (so a bridge piece combined in a
+   bridge drag becomes an ordinary rail piece 0x40…0x43), road tools 0x8C + (i − 32), monorail 0x60 + i.
+
+**uncombine(t, a, b)** (remove): connected list of t; remove a and b (first occurrence among the five); sort the
+first three; look up as above; no match → **0xFF** (the cell becomes empty), else the piece of the remaining set.
+Removing one branch of a switch therefore leaves the straight or curve that remains; removing a straight leaves
+nothing.
+
+**Junction records** (`1f6e:0f3c` / `0fa2` insert, `1006` / `1094` delete; tables of 3.5): a key (x, y, L) is looked
+up from the first record until a record with byte 0 = 0 (end of the list); found → "exists"; not found → the new
+record is **appended** at that end (not sorted) with its choice bytes zeroed (`AP` 4 bytes, `PB` 20 bytes); no free
+record → "full" (`AP`: 100 records; `PB`: the scan also looks at a 151st record position after the table – quirk).
+Delete: find the key, shift the following records down by one up to the first empty record, zero the last one.
+
+#### 3.8.2b Piece writer (`454e:1570`) and supports (`2142:0e7a`) *(code; verified: oracle)*
+
+`write_piece(x, y, L, P)` (P = 0xFF removes) returns 0 on success, −1 if refused (nothing written):
+
+1. **Super Project line** (`454e:175a`): refused if L = (project level + 1) of Starlight or Mag-Lev (`DS:0x1C06`,
+   `DS:0x1C1E`) and either the piece at L − 1 is the project guideway (kind 3), or the piece at L is 0x45 (d = 1) /
+   0x47 (d = 7) and walking from the cell in that direction (until x < 1, y < 1, x > 126 or 128 steps) ends on the
+   project's end cell (`DS:0x1C08/0A`, `0x1C20/22`).
+2. Build (P ≠ 0xFF) with the rail, road or monorail tool: `cell_free(x, y, L, 1, 1, 0)` must be ≠ 0.
+3. Bridge and monorail tools: every corner height must be ≤ 4L (the terrain stays below L); bridge tool also: ground
+   level (`31c9:0008`) < 3 – **bridge cells exist only over ground lower than the normal level 3** (water, valleys);
+   bridge cells over ordinary ground are skipped silently. The manual's "bridges only at level 0, only over water"
+   *(manual)* matches this with "level 0" = the first level above ground (L ≥ 4 from the start check) and "water" =
+   any ground below level 3.
+4. **Supports** `supports(x, y, L, remove)` (below); its refusal (−1) refuses the cell except for the tunnel tool,
+   which ignores it.
+5. Levels L ≤ 2: a slope piece P (0x70…0x77) clears the `DB` sprite at L + 1 (0xFF); removing (P = 0xFF) a slope
+   piece puts back soil: `DB` at L + 1 = 0 for L = 2, else 0x36.
+6. The `DB` sprite at L becomes 1 (cleared land) unless it is 0xFF or 0xB3; a 0xB3 also becomes 1 when removing.
+   (`DB` changes go through the cell-type catalogue setter `1f6e:00aa`, saves.md 8.)
+7. `set_piece(x, y, L, P)` (3.6a); redraw.
+
+**Occupancy** of a level (`1f6e:070e`, used by supports, clearance and the start level): the land class
+`DS:0x1C32[DB sprite at l]` if not 0 (0x80 ground surface sprites 0…3, 0x81 water 0x34/0x35, 0x82 soil 0x36, 0x83 =
+0xB3, 0x84 = 0xBC, 0x85 = 0xBD, 0xFD towers 0x96…0xA7, 0xF0 station sprites 0xC8…0xD5 and the shaft sprites
+0x1E/0x1F, 0xF1 bus-stop sprites 0xD8…0xDF, further classes for other buildings); else 0xFE if l is below the
+cell's ground level (inside the terrain), else 0 (air).
+
+**supports(x, y, L, remove)** with the current tool T (stations use pseudo tools, 3.8.4a):
+
+- L = 0: nothing. Rail or road tool, ground level < 3 and L > 2 → −1 (ordinary track cannot cross low ground: use a
+  bridge).
+- Build: if any level l from the ground level up to L − 1 is not **pillar-free** → return 0 without supports.
+  Pillar-free (`2142:0dfe`): no track piece at l and – bridge tool: `DB` sprite 0x34 (water) or 0xFF; Super Project
+  pseudo tools 100/101: 0x34 or a buildable sprite; others: buildable sprite class of `cell_free` (0…6, 0xB3, 0xBC,
+  0xBD, 0x36, 0xFF).
+- Walk down from L − 1: a track piece of positive kind → stop, no supports (return 0); empty air → continue. At the
+  first occupied level: bridge tool stops there on soil/inside terrain (0x82, 0xFE) and passes everything else
+  (water); tunnel tool stops on 0x82/0xFE and returns −1 on anything else; other tools that are not rail/road/
+  monorail/station pseudo tools pass everything; rail, road, monorail and station tools: tower (0xFD) → stop without
+  supports, water (0x81) → −1 (monorail passes), ground surface (0x80) → continue down, anything else → stop.
+- Build: every level m from the stop level (≥ 0) up to L − 1 gets: soil (0x82) → piece **0x0F**; inside terrain
+  (0xFE) → nothing; else the tool's **support piece**: rail 0x3F, road 0x3E, monorail 0x3C, rail bridge 0x3D, road
+  bridge 0x37, Super Project 0x37, station pseudo tools 0x28…0x2D (3.8.4a). Bridge tool: no supports on cells whose
+  running cell count (`5c31:DE86`, +1 per build-mode cell, also for skipped cells, before the write) is ≡ 2 mod 3 –
+  pillars stand under two of every three bridge cells.
+- Remove: every level m from the stop level up to L − 1 whose piece has kind −2 or −3 (the support pieces 0x28…0x3F
+  and 0x0F) is cleared (0xFF).
+
+#### 3.8.2c Verification of 3.8.2–3.8.2b *(verified: oracle)*
+
+`local/tmp/m9-re/cmp_drag.py` runs the original click handler `454e:0006` in Unicorn (UI, sound, message, cursor and
+money routines stubbed and recorded; the cursor routine returns the chosen start and end; for tunnels the real preview
+`454e:184a` runs) on random scenarios – random start cells (low ground, hills, existing track), 1…8 successive drags
+of the rail, road, bridge (both), monorail and tunnel (both) tools in build and remove mode, partly on seeded elevated
+pieces – and compares every byte of MB, MR, MH, MA, DB, DR, DC, AP, PB, AS, AT plus all messages, affordability tests
+and bookings with a Python model of these sections (`model.py`): **19,700 drags on Berlin, Wien and Seattle, all
+identical**, about 3,100 of them changing the map (switches 0x50…0x5F with `AP` records, road junctions 0x8E with
+`PB` records, level crossings, supports 0x0F/0x3C…0x3F, bridges 0x7D/0x7F, monorail 0x60…0x63, tunnels
+0x45/0x47/0x79/0x7B, removals). Not exercised: the monorail start on a station's fifth track, the Super Project line
+protection (no project on these maps), full `AP`/`PB` tables.
+
 #### 3.8.3 Slopes (`454e:0b3c`, rail/road variant 1…4) *(code; price verified: oracle)*
 
 A slope is 4 cells long in direction 1, 3, 5, 7 for variant 1, 2, 3, 4, with the pieces `0x70 + 4·class + {0, 3, 1,
@@ -285,11 +464,11 @@ Price (`454e:22f8` second branch, no land part): `c = 120·(3 − L)` for L < 3,
 cost = c × 1000 (/5 when removing) / 4. Booking `book_expense(0 rail / 1 road, cost)`; **quirk:** the affordability
 test uses cost / 4.
 
-#### 3.8.4 Stations *(code; price verified: oracle)*
+#### 3.8.4 Stations *(code; price and map changes verified: oracle)*
 
 - Build price shown by `3c1f:0ab8`: `tool_price(3/8) × 1000 / 4` (/5 when removing) plus, when building,
-  `land_price(anchor, w, h) / 4`; stored in `5c31:D730` / `5c31:1AE0`. The build handler `3c1f:0000` and its
-  validity checks are **not decoded** (open; manual rules in [`manual-rules.md`](manual-rules.md) 4.2).
+  `land_price(anchor, w, h) / 4`; stored in `5c31:D730` / `5c31:1AE0`. Building, removing and the stage changes are
+  specified in 3.8.4a–c.
 - **Station window** (`3c1f:0f8a`, from a click on a station): passengers today = AS/SB `+6` × 10, freight = AS `+0xA`
   × 2, rank = 1 + number of records with a larger `+8` (revenue) (`2142:1136`), name (button 1000).
 - **Expand / reduce** (train stations; the price hook reads AS records only, so bus stops presumably have no such
@@ -303,8 +482,114 @@ test uses cost / 4.
     refused with −24); a refused stage books nothing. The platform bytes become `AS+0x3A = DS:0x4872[2·stage]`, `AS+0x3B = DS:0x4880[2·stage]`
     (stage 3: 0x75/0x00 = fields 1, 1, 3, 1; stage 4: 0x75/0x1D = 1, 1, 3, 1, 1, 3, 1; stage 1 = initial: 0x01) and
     `3c1f:15ae` rebuilds the map; on success `book_expense(0, price / 4)` (`6a1a:4B3A + 4·k`, k = 1 expand, 2 reduce).
-  - `3c1f:1232` refuses while `2142:135e(w, h)` ≠ 0 (meaning open).
+  - `3c1f:1232` refuses (result 0, nothing booked, message (0x23, 0xD1)) when the **cell-type catalogue is nearly
+    full** (`2142:135e(w, h)`): number of used `DB` entries 1…511 (`DC` count ≠ 0) + w·h > 511. The same test guards
+    the station tool (3.8.4b). The map rebuild of a stage is 3.8.4a.
 - Monthly station value and daily upkeep: [`economy.md`](economy.md) sections 4 and 6.
+
+#### 3.8.4a Station geometry, records and the map rebuild of a stage (`3c1f:1a36`, `3c1f:15ae`) *(code; verified: oracle)*
+
+**Types.** The tool's station type T = 0…7 (`DS:0x108A`, bus stops `DS:0x1092`; stored as AS/SB `+3` bits 4–7):
+T & 3 = orientation, T ≥ 4 = the large kind that may stand above or below the ground (price 960 instead of 480 in the
+tool price table; the manual's "elevated / underground station"). Per orientation o = T & 3 the tables give the
+**row direction** a = `DS:0x47C6[o]` (3, 5, 5, 3; also `DS:0x482A[T]`) and the **track direction** c =
+`DS:0x47C2[o]` (1, 7, 3, 5); c is stored as AS/SB `+3` bits 0–3.
+
+**Footprint.** A train station is 8 rows of 5 cells: row r (0…7) is centred on anchor + r·c and runs along a (cells
+anchor + r·c + j·a, j = −2…2). Row 0 is the station building, rows 1, 2, 4, 5, 7 are the track rows of tracks 0…4,
+rows 3 and 6 are platforms; the platform word P = AS `+0x3A` | `+0x3B` << 8 holds one 2-bit field per row 1…7 (field
+r − 1: 0 = row absent, 1 = track, 3 = platform). Stages (`DS:0x4872/0x4880[2·stage]`): stage 1 (new) P = 0x0001 (rows
+0–1), stage 3 P = 0x0075 (rows 0–4), stage 4 P = 0x1D75 (rows 0–7), stage 2 (station removed) P = 0, stage 5 = stage
+3's value, stage 6 = stage 1's. So trains run along a; a station's track cells for stops (4.6) are the row centres
+anchor + (j+1)·c. *(The 4.6 text "dir = AS+3 & 7" is this c.)*
+
+**Platform lookup** `1f6e:1a4e(x, y, L)` (used by the monorail tool): for every AS record (all 60, unused ones
+included) with level L, it walks the rows from anchor − 2·(c + 2) in direction c + 2, row starts stepping by c, rows
+present: 2, or 5 if `+0x3A` & 0x30, plus 3 if `+0x3B` & 0x30; result for a cell found in row r: 0 = building row,
+1 = platform row (index r / 3), 2 = track row (track index 0…4 = (r / 3)·2 + (r % 3 = 2)); −1 not found.
+
+**Record creation** (`1f6e:16bc` AS, `1f6e:1802` SB): key (anchor x, y, L) must not exist (−2) and the table must
+have room (−1; 60 AS / 40 SB records, appended after the last used one). Bytes 0…3 = x, y, L, (T << 4) + c; `+4…+0xF`
+= 0; name = the template at far pointer `DS:0x02FE` (AS, German build `BAHNHOF  00`) / `DS:0x0302` (SB, `BUSSTAT.
+00`) with (n / 10, n % 10) added to characters 9 and 10, n = 1, 2, … the first number whose name no existing record
+uses; TURN and PM bits (`+0x22…+0x29`) = 0; departure nibbles = 0xEE (all slots one hour). `+0x21` and the platform
+word are not written (0 in a fresh slot). Delete (`1f6e:194a` / `19cc`): shift the following records down, zero the
+last.
+
+**Stage apply** `1a36(x, y, L, station, code, apply)`: code 0 → stage 1, 1 → stage 2 (remove), 2 → expand (stage 3 if
+`+0x3A` & 0x30 = 0, else −23 if `+0x3B` & 0x0C ≠ 0 (full), else stage 4), 3 → reduce (stage 5 if `+0x3B` & 0x0C,
+else stage 6 if `+0x3A` & 0x30, else −24). With apply: the **removal mask** R = the bits of `DS:0x486A[stage]` (stage
+2: 0xFF, 5: 0xE0, 6: 0x1C, others 0) for rows that exist (row 0 always, row r ≥ 1 if its field ≠ 0) (`3c1f:1bd2`);
+P := the stage's value; then the map rebuild; if it fails, P is restored and the result is −21 (rows not free) or −22
+(level). Without apply the rebuild is called with mask 1 and only reports success (no test – see 3.8.4b).
+
+**Map rebuild** `3c1f:15ae(x, y, L, station, mask, apply)`: rows as above from the anchor (x, y); the templates are
+5-sprite rows `DS:0x47EE + 5·i`: building row i = T (rows 0…7 of the table: 0xD2/0xD3 with 0xC8…0xCF in the middle),
+track row i = `DS:0x484A[T]` (0x82 ×5 for orientations 0, 3, 0x80 ×5 for 1, 2), platform row i = `DS:0x483A[T]`
+(0xD2 or 0xD3 ×5).
+
+1. Checks, only when mask = 0 (building, expanding): the newly covered rows – rows 5…7 if P has row 6 (P & 0xC00,
+   stage 4), else rows 2…4 if it has row 3 (P & 0x30, stage 3), else rows 0…1: `cell_free(row start, L, w, h, r % 3 = 0 ? 1 : 0)`
+   over the row ((w, h) = (1, 5) for orientations 0 and 3, (5, 1) for 1 and 2; flag 1 = no track allowed in building
+   and platform rows) must be ≠ 0; in track rows every cell's piece must be 0xFF or the straight rail along a (0x43
+   for orientations 0, 3, else 0x41) – row 7 also accepts the monorail straight (0x63 / 0x61); and for T < 4 the
+   ground level of the row-0 start cell must equal L (−2). Failure → −1 / −2, nothing changed.
+2. With apply: row 0 with the building template (removed if mask bit 0), row 1 with the track template (removed if
+   bit 1), then rows 2…7 in order: mask bit set → the row is removed (platform template for rows 3, 6, else track
+   template); else by its field: 0 → stop (no further rows), 1 → track row (row 7: cells holding monorail are left
+   alone), 3 → platform row, 2 → skipped.
+
+**Row stamping** `3c1f:14f4`: for cell j = 0…4 a flag f: f = 1 for the **entrance cell** j = `DS:0x485A[T]`·F − 1
+(j = 1 for orientations 0, 3, j = 3 for 1, 2; F = 1 for rows 0…3 if P has row 3 (stage 3 or 4), for rows 4…6 if
+it has row 6 (stage 4), never for row 7; F = 0 → no entrance cell); otherwise f = 2 for the end cells j = 0, 4 if
+L < 3 or a sprite 0xC0…0xD8 exists on a level above L in that cell. Cell stamping `3c1f:12a6` with the tool number
+temporarily replaced by a **pseudo tool** (track sprites 0; sprites 0xCC…0xCF → 1000…1003; other even sprites
+0x3ED, odd 0x3EC) that selects the support piece (3.8.2b: 0x28…0x2B, 0x2D, 0x2C; track rows 0x3F):
+
+- Track sprite s (< 0xC0), build: piece s + (f & 1) at L (0x80/0x82, entrance 0x81/0x83); remove: piece s − 0x3F
+  (0x41/0x43, **plain rail stays**); then `DB` at L = 1 if the ground level ≥ L, else 0xFF.
+- Building/platform sprite s, build: s − 2 if f & 1, + 2 if f & 2; if the `DB` sprite at L already is s nothing
+  happens (no supports); else `DB` at L = s. Remove: `DB` at L = 1 (ground) or 0xFF (above ground).
+- Then supports (build or remove, except the "already there" case and track removal) and always the **shaft**
+  (`3c1f:1c3e`, only for L ≤ 2, below ground): build, if the sprite at L is a stair sprite 0xCC…0xCF or 0xDC…0xDF:
+  levels L … ground − 1 that are 0xFF or soil 0x36 get 0x1F, the ground level gets 0x1E (entrance); remove: 0x1F
+  levels become 0x36 (below 3) / 0xFF, a 0x1E on the ground level becomes 1.
+
+#### 3.8.4b Station and bus-stop tool (`3c1f:0000`; tools 3, 8) *(code; verified: oracle)*
+
+Each mouse move over the map revalidates the position (error code in `DS:0x47EA`, 0 = valid; the status line
+`3c1f:095a` shows it); a click builds or removes when the code is 0. Cursor screen cell (cx, cys):
+
+- Train station: anchor = cursor + 2a (the cursor marks one end of the building row); bus stop: anchor = cursor.
+  Level L: bus stop in remove mode: the top occupied level of the anchor cell (`1f6e:05ec`: track, `DB` sprite or
+  inside the terrain, from level 15 down); otherwise the highest level holding a track piece at the cell anchor + c
+  (`1f6e:08f8`, must be of positive kind, else −1). Rows are shifted by 2L as in 3.8.2.
+- **Build checks** (first failure gives the code): L < 0 → −1; g = ground level of the cursor cell: bus stop with
+  L > g, or T < 4 with L > g → −2; T < 4 with L < g → −3; L < g: the anchor cell must be `cell_free(…, l, 1, 1, 1)`
+  at every level l = L…g (no track, buildable) → else −30; the n cells (5 for a station, 1 for a stop) from
+  cursor + c along a: station: each piece must have positive kind ≠ 2 (else −4) and be the straight rail along a
+  (`DS:0x47CA[o]`: 0x43 for o = 0, 3, 0x41 for 1, 2; the alternative monorail check `DS:0x47DA` is never reached
+  because kind 2 was already refused) (else −5); stop: each piece kind 6 (any road piece) (else −4); the n cells from
+  the cursor along a (the building row) must hold no track at L (else −6) and be `cell_free(…, g, 1, 1, 1)` at the
+  **ground level** g (else −6). Station: the stage-1 test of 3.8.4a always passes (−7 unreachable).
+- **Remove checks:** L < 0 → −11; the station / stop record (anchor, L) must exist → else −12 / −13.
+- **Click** (code 0): `cash_check_afford((D730 + 1AE0) / 4)` – **quirk: a quarter of the price**, like slopes;
+  the catalogue test `2142:135e` (3.8.4; w·h = 5); then `book_expense(0 station / 1 stop, D730 + 1AE0)` (the full
+  shown price) **before** anything is built. Build: create the record (failure → message (0x14, 0x26), the money is
+  gone – quirk) and, for a station, apply stage 1 (code 0) – its result is **not checked**: if the rebuild refuses
+  (possible only when the row-1 check of 3.8.4a is stricter than the tool's, e.g. a track cell that `cell_free`
+  rejects) the record stays with P = 0, no map change, money spent (quirk); for a stop: `DB` at (anchor, L) =
+  `DS:0x47E2[T]` (0xD8…0xDF) and the shaft (3.8.4a). Remove: station: stage 2 (code 1) then delete the record; stop:
+  `DB` = 1, shaft removal, delete the record. A sound is played (UI).
+
+#### 3.8.4c Verification of 3.8.4a–b *(verified: oracle)*
+
+`local/tmp/m9-re/cmp_station.py`: the original tool handler `3c1f:0000` (one validation + click per call) and the
+window's stage call `3c1f:1232` in Unicorn against a Python model of 3.8.4a–b (`smodel.py`), on random sites in
+Seattle, Wien and Berlin (straight track rows laid by the drag tool or seeded at levels 2…5, all eight types, bus
+stops, repeated build / expand / reduce / remove sequences): **3,803 operations, all bytes of the map layers, DC,
+AS, SB, AP, PB, AT and all codes, tests and bookings identical** – 548 stations built, 113 expansions (incl. stage 4)
+and 82 reductions applied, bus stops built and removed, and every refusal code above except −7.
 
 #### 3.8.5 Building tools (`2282:000a`; tools 10…19, 22, 23) *(code)*
 
@@ -452,8 +737,12 @@ bigger city sends more passengers through the portals and shortens the wait (0: 
   straight along the station axis); station = `station_at(car m)` (`1f6e:1444`): the first AS record s (in table
   order, ending at the first record with byte 0 = 0) such that the car's (x, y, level byte) equals one of the
   station's track cells `anchor + (j+1)·dir` (j = 0…6, dir = `AS+3 & 7`, level = `AS+2`) whose track byte
-  test passes: `(AS[0x3A + j/4] >> (j % 4))` must be ≠ 0 (else stop scanning this station) and ≠ 3 (quirk: shift by
-  j % 4 instead of 2·(j % 4); the platform index returned is j minus 1 for j > 2 and minus 1 again for j > 5).
+  test passes: v = the **whole byte** `AS[0x3A + j/4]` shifted right by j % 4 (quirk: j % 4 instead of 2·(j % 4)),
+  as an 8-bit value **without masking to 2 bits** (quirk), must be ≠ 0 (else stop scanning this station) and ≠ 3.
+  So the higher bits of the byte take part: with byte 0x1D at j = 6 the 2-bit field would read 3 ("skip"), but
+  v = 7 and the cell counts as a platform *(code: `1f6e:14cd…14ff`, the shifted byte is tested for 0 and compared
+  with 3 directly; verified: lock-step, Vancouver station 7 with `AS+0x3A/0x3B` = 0x75/0x1D, monorail slot 20 on
+  day 1 at 19:00)*. The platform index returned is j minus 1 for j > 2 and minus 1 again for j > 5.
 - Buses (`1f6e:12da`): d[0] must be odd; stop = the first SB record whose cell `anchor + 1·dir(SB+3 & 7)` with
   `SB+2` equals the head (x, y, level byte).
 - **Schedule nibble** h of this vehicle: AS byte `0x2A + slot/2` (buses: SB byte `0x2A + (slot−30)/2`), low nibble
@@ -594,9 +883,12 @@ Seattle, Wien, Paris, London, Washington – incl. freight, portals, slopes, a b
 blocked trains; about 19,400 events and 66,700 moves) and for 6 days from the Berlin 10:00 snapshot; (2) a byte model of this text (`remake_model.py`)
 against the original after **every tick**: AT, AS, SB, MR, DR, DC and the four booking sums identical for the same
 30 days × 7 maps once the rules marked *(verified: lock-step)* in 3.6a, 4.1, 4.4 and 4.6 were applied (big-endian
-day counters, 0xFE catalogue fill, reversal sprite codes, signed statistics cap, freight `stat(8) += 0`). Not covered
-by these maps: PB choices at road junctions, bus stops, news at 8:00, monorails, Super Project trains, stock on two
-levels.
+day counters, 0xFE catalogue fill, reversal sprite codes, signed statistics cap, freight `stat(8) += 0`). The two
+floppy maps installed as `C:MAP01` (Como) and `C:MAP02` (Vancouver, incl. a monorail) were added later: the byte model
+is identical after every tick for 30 days on both (Como 20,129 moves / 704 arrivals, Vancouver 51,228 / 374) once
+the unmasked station track test of 4.6 was applied; before, Vancouver diverged on day 1 at 19:00 (monorail slot 20
+passed station 7 instead of stopping). Not covered by these maps: PB choices at road junctions, bus stops, news at
+8:00, Super Project trains, stock on two levels.
 
 Follow-up (same day): `local/tmp/m6-transport/oracle_build.py` – `land_class_price` 2,000/2,000, track step/land
 cost `454e:25ec` 1,494/1,494 (cell helper replaced by a data-driven stub), drag price `454e:22f8` 1,500/1,500 (all
@@ -723,9 +1015,25 @@ Two projects p = 0 (Starlight, state `DS:0x1C02`, data `DS:0x1C04…0x1C18`) and
 - **ACCEPT** (0x3EA): refused when both projects would start at the same cell with the same direction; then
   `cash_check_afford(total)`, `book_expense(0, total)`, state 1.
 - **Construction:** working days only (day type ≠ 5, 6) at 16:00 sub-tick 55 (Starlight, `5051:0dee`) / 15:00 sub-tick
-  21 (Mag-Lev, `5051:0e66`), main-loop steps 15/14: `5051:0ede` builds one cell (pieces in the 0x41…0x47 / 0x64…0x67
-  ranges plus a sprite 0x1C above; exact choice open); it stops (returns −1, retried next day) when the next cell is
-  occupied or not free; it returns 1 when the next cell would leave the map.
+  21 (Mag-Lev, `5051:0e66`), main-loop steps 15/14: `5051:0ede`(p, dir flag, &head, level L) advances the line by
+  one cell *(code; verified: oracle, 4,309 steps on Seattle, Wien and Berlin against a model of this text, all map
+  bytes and results identical)*. The head cell H is kept in `DS:0x1C0C/0E` (Starlight) / `0x1C24/26` (Mag-Lev); d = 3
+  (flag 0) or 5 (flag 1); "above terrain at l" = all four corners ≤ 4l.
+  1. The cell behind (H − d) gets at level L + 1 the track piece 0x43 (d = 3) / 0x41 (d = 5), or the tunnel-mouth
+     piece 0x47 / 0x45 if it is not above terrain at L + 1 – every call, even when the step then fails.
+  2. Next cell N = H + d; N.x < 0 (d = 3), N.x > 127 (d = 5) or N.y > 127 → return **1** (edge reached).
+  3. Both H and N must be free: no `DB` sprite and no track at L (`4fa9:0600`; also refused when the `MA` byte is
+     ≠ 0 and ground level + (`MA` & 8) > L), no track at L + 1, `MA` = 0, and terrain class (`5051:11b4`, from the land
+     class of the `DB` sprite at the ground level) ≠ 4 (buildings, stations, towers); else return **−1** (retried the
+     next working day, nothing else changed).
+  4. Head := N. If the old head is above terrain at L + 1: its piece at L = the guideway 0x65 (d = 3) / 0x64 (d = 5)
+     if the piece at L − 1 is a pillar 0x37, else 0x67 / 0x66; its piece at L + 1 = **0x1C** (construction marker,
+     replaced by step 1 on the next call).
+  5. If N's terrain class < 2 (water 0, open ground 1) and N.y is even: supports under N at L with the pseudo tool
+     100 (Starlight) / 101 (Mag-Lev): piece 0x37 on every level from the bottom found by 3.8.2b (these tools pass all
+     occupied levels down to a track piece or level 0) up to L − 1, 0x0F on soil levels; skipped entirely when a
+     level between the ground and L − 1 holds track or a sprite that is neither water 0x34 nor buildable.
+  Return 0.
 - **Completion** (`5051:1250`): state 2; track sprite 0x08 (map-edge portal) at the start cell and at the last cell,
   on the project level + 1; slot 50 (Starlight) / 51 (Mag-Lev) is set to flags 1, model 53 / 54, 5 cars
   all on the last cell, d[0…5] = the project direction. From then on the train runs like any vehicle (class 3:
@@ -754,7 +1062,8 @@ All `vehicle_book_*` calls also add to the vehicle's u16 daily counters and satu
 
 ## 8. Quirks to reproduce in vanilla mode
 
-1. Station track test shifts by j % 4 instead of 2·(j % 4) (4.6).
+1. Station track test shifts by j % 4 instead of 2·(j % 4) and tests the whole shifted byte, not a 2-bit field
+   (4.6).
 2. Schedule nibbles 12/13 leave the stop length to a stale stack word: 0 on flat track, 231 when the arrival move
    also booked running cost (trains, 4.6).
 3. Super Project slots 50/51: TURN bit from the SB table, schedule nibbles/PM bits outside their AS record (index
@@ -775,10 +1084,22 @@ All `vehicle_book_*` calls also add to the vehicle's u16 daily counters and satu
 15. Reversal recomputes sprite codes with the unmasked level byte: cars on slope cells get code 0 (4.4).
 16. Station statistics: signed 16-bit cap, so sums past 32,767 escape the 30,000 cap and then creep (+1 in the high
     byte per update, also for the freight `+= 0`) (4.6).
-17. The catalogue setter fills a freed DR row with 0xFE and may free entry 0 (3.6a).
+17. The catalogue setter fills a freed DR row with 0xFE and may free entry 0; it releases the old row before it
+    copies the new one, also for a damaged count 0 (3.6a).
 18. Bus boarding halves the demand with a logical shift of the u16 (negative demand → large value); portal loads
     compare unsigned (negative demand → full train) (4.5, 4.6).
 19. News 3 (blocked at 8:00) at most once per week (4.7).
+20. Track drag (3.8.2): `AP`/`PB` records are inserted/deleted before the piece writer runs and stay when it refuses;
+    a cell whose old switch had no record loses the record inserted for its new switch at once; a cell that already
+    has a record is not changed by a drag that would make it a switch again; new records are appended, not sorted.
+21. The rail tool combines bridge pieces 0x7C…0x7F (third kind) with an index past the direction-set table (3.8.2a);
+    a bridge drag over its own bridge pieces turns them into ordinary rail pieces 0x40…0x43.
+22. Bridge pillars are left out under every third bridge cell (`5c31:DE86` ≡ 2 mod 3, counting skipped cells too)
+    (3.8.2b).
+23. Station / stop tool: affordability tests a quarter of the price, the full price is booked before the record is
+    created; a failed record creation or map rebuild keeps the money (and leaves a station record without platforms)
+    (3.8.4b).
+24. Removing a station leaves plain rail (0x41/0x43) in its track rows (3.8.4a).
 
 ## 9. RNG and determinism (for bit-exact runs)
 
@@ -804,14 +1125,16 @@ All `vehicle_book_*` calls also add to the vehicle's u16 daily counters and satu
 
 ## 10. Open questions
 
-- Per-cell rules of the track drag (`454e:0536…09b6`, piece setter `454e:1570`, junction setters
-  `1f6e:0f3c/0fa2/1006/1094`): how existing pieces combine into switches and crossings, which cells are skipped.
-- Station building `3c1f:0000` (validity, booking) and the map rebuild of a stage `3c1f:15ae`; `2142:135e`.
-- Super Project build step `5051:0ede`: exact pieces and the blocking tests; meaning of `DS:0x5830/0x5832`.
-- `1f6e:0b48` (bridge/monorail height test) and `1f6e:1a4e` (station platform lookup) in detail.
+- Closed 2026-12-05 (M9.0): track drag per cell, combination, junction records, piece writer and supports (3.8.2–
+  3.8.2c), station / stop tool, records and stage map rebuild, `2142:135e` (3.8.4a–c), Super Project build step
+  (6.3), `1f6e:0b48` = clearance (3.8.2), `1f6e:1a4e` = platform lookup (3.8.4a), tool 21 = bridge (3.8.2b).
+- Still open: `DS:0x5830/0x5832` (Super Project dialog point); the slope tool `454e:0b3c` map changes (only its
+  checks and price are decoded, 3.8.3; it writes through the same piece writer); the monorail start on a station's
+  fifth track and the project-line protection were not exercised by the oracle runs (3.8.2c); the UI parts of the
+  drag (`454e:184a` preview, cursor picking) are described only as far as they choose the cells.
 - Slope edge cases (levels < 3 / tunnels) in the follower: decoded (4.3) but not exercised by the lock-step maps.
 - Lock-step gaps (4.9): PB choices at road junctions, bus stops (incl. nibbles 12/13 in `1f6e:12da`), news 3,
-  monorails, Super Project trains, stock on two levels – need a save that contains them.
+  Super Project trains, stock on two levels, a damaged DC count (3.6a) – need a save that contains them.
 
 ## 11. Requested in-game checks (DOSBox)
 
@@ -831,3 +1154,7 @@ All `vehicle_book_*` calls also add to the vehicle's u16 daily counters and satu
     count after each step.
 11. Order Starlight: compare the five cost lines with 6.3; watch one cell per working day at 16:00 and the train
     appearing in slot 50 when the edge is reached.
+12. Construction (3.8.2–3.8.4): drag rail across a straight rail at a shallow angle (switch appears, `AP` record), a
+    road across a road (junction 0x8E), rail across a road at a right angle (level crossing); remove one branch of a
+    switch; build a rail bridge over the river (pillars under two of three cells); build a small station next to five
+    straight rails, expand it twice and reduce it; remove it (plain rail stays).
