@@ -19,6 +19,8 @@ public:
     bool open(WindowContext& ctx, const WindowEntry& entry);
     // One poll of the topmost modal window: Esc / right click close it, other events go to on_event.
     void update(WindowContext& ctx);
+    // The mouse wheel over the topmost modal window (GameWindow::on_wheel). False when no modal window is open.
+    bool wheel(WindowContext& ctx, int notches, render::Point at);
     [[nodiscard]] bool modal_open() const noexcept;
     [[nodiscard]] bool empty() const noexcept { return open_.empty(); }
     [[nodiscard]] std::size_t size() const noexcept { return open_.size(); }

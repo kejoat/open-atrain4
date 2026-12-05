@@ -65,7 +65,9 @@ public:
     // (ADR 0007). Returns false (logged) if the platform refuses.
     bool set_relative_mouse(bool enabled);
     [[nodiscard]] bool relative_mouse() const;
-    // Shows or hides the system mouse pointer (games that draw their own cursor hide it over the canvas).
+    // Shows or hides the system mouse pointer (games that draw their own cursor hide it over the canvas). Hidden stays
+    // hidden: the ImGui backend shows the pointer again on every begin_ui_frame(), which is undone there. Visible
+    // leaves the shape to ImGui (resize arrows, text caret).
     void set_system_cursor_visible(bool visible);
     // Returns false (logged as a warning) if vsync is unsupported, e.g. by the software renderer.
     bool set_vsync(bool enabled);

@@ -71,8 +71,8 @@ struct CameraLimitOptions {
 // x 1 .. (l - r) / (32 / z) + 125, y 0 .. ((t - b) / 8) z - ((b - t) mod 8 != 0) + 115; l = 128 in a single window
 // moves the x range by -3z. Classic main view: x 1..111, y 0..61 (60 after clearing bit 0) at full size.
 [[nodiscard]] CameraBounds camera_limits(Rect view, std::int32_t zoom = 1, const CameraLimitOptions& options = {});
-// camera_limits() of a full-size view of `view` pixels at the Classic origin (32, 16).
-[[nodiscard]] CameraBounds camera_bounds(Size view) noexcept;
+// camera_limits() of a view of `view` pixels at the Classic origin (32, 16); zoom 1 = full size, 2 = half size.
+[[nodiscard]] CameraBounds camera_bounds(Size view, std::int32_t zoom = 1) noexcept;
 
 // Clamped in pixel space (the farthest position has offset 0); with bounds.even_rows bit 0 of the row is cleared.
 [[nodiscard]] Camera clamp_camera(Camera camera, const CameraBounds& bounds) noexcept;

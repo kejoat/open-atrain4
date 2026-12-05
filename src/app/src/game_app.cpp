@@ -34,11 +34,12 @@ constexpr std::int32_t kInfoId = 2008;
 // buttons (1002 + 2 slot) and tools.
 constexpr int kRuleSlots = 10;
 constexpr std::int32_t kRuleRowFirst = 1001;
-constexpr std::int32_t kRuleUp = 1020;
-constexpr std::int32_t kRuleDown = 1021;
-constexpr std::int32_t kRuleAllOff = 1022;
-constexpr std::int32_t kRuleOk = 1023;
-constexpr std::int32_t kRuleFixAll = 1024;
+// Tool ids start above the row buttons (1001..1020): 1020 was the info button of row 10 and the up arrow at once.
+constexpr std::int32_t kRuleUp = 1030;
+constexpr std::int32_t kRuleDown = 1031;
+constexpr std::int32_t kRuleAllOff = 1032;
+constexpr std::int32_t kRuleOk = 1033;
+constexpr std::int32_t kRuleFixAll = 1034;
 constexpr std::int32_t kRuleRowY = 30;
 constexpr std::int32_t kRuleRowH = 20;
 constexpr std::int32_t kRuleLabelX = 36;  // label column, right of the info buttons
@@ -439,6 +440,7 @@ void GameApp::enter_map_screen() {
     update_menu_items();
     satellite_stage_ = session_->satellite_stage();
     camera_ = session_->start_camera();
+    map_zoom_ = ui::kMapZoomFull;
     pacer_.reset();
     full_redraw_ = true;
     return_to_title_ = false;
@@ -454,7 +456,7 @@ void GameApp::enter_map_screen() {
 }
 
 render::CameraBounds GameApp::bounds() const noexcept {
-    return render::camera_bounds({layout_.map_view.w, layout_.map_view.h});
+    return render::camera_bounds({layout_.map_view.w, layout_.map_view.h}, map_zoom_);
 }
 
 ui::MapFrameState GameApp::frame_state() const {
@@ -504,7 +506,8 @@ void GameApp::draw_full_map_screen() {
     ui::draw_map_screen(*desk_, layout_, frame_state(), res_.clock_names, [&](ui::Canvas& c) {
         c.framebuffer().fill_rect(layout_.map_view, 0);
         if (res_.painter != nullptr && session_) {
-            res_.painter->draw(c.framebuffer(), session_->map_data(), render::make_viewport(camera_, layout_.map_view));
+            res_.painter->draw(c.framebuffer(), session_->map_data(),
+                               render::make_viewport(camera_, layout_.map_view, 15, map_zoom_));
         }
     });
     if (!desk_->cursor().visible()) {
@@ -522,7 +525,8 @@ void GameApp::redraw_map_view() {
     const bool hovered = desk_->hover().suspend(desk_->canvas());
     canvas_.fill_rect(layout_.map_view, 0);
     if (res_.painter != nullptr && session_) {
-        res_.painter->draw(canvas_, session_->map_data(), render::make_viewport(camera_, layout_.map_view));
+        res_.painter->draw(canvas_, session_->map_data(),
+                           render::make_viewport(camera_, layout_.map_view, 15, map_zoom_));
     }
     if (layout_.map_view.y + layout_.map_view.h > layout_.bottom_row.y) {
         ui::draw_bottom_bar(*desk_, layout_);  // widescreen: the view runs under the bar
@@ -786,7 +790,12 @@ void GameApp::apply_scroll_options() {
     ui::ScrollOptions o = ui::ScrollOptions::classic();
     o.smooth = settings_.extras.smooth_scrolling;
     o.edge = settings_.extras.edge_scrolling;
-    o.wheel = settings_.extras.mouse_wheel;
+    o.wheel = settings_.extras.wheel == WheelMode::scroll;
+    if (settings_.extras.classic_canvas && map_zoom_ != ui::kMapZoomFull) {
+        map_zoom_ = ui::kMapZoomFull;  // the Classic canvas is the original's view
+        camera_ = render::clamp_camera(camera_, bounds());
+        map_dirty_ = true;
+    }
     o.drag = settings_.extras.drag_scrolling;
     scroller_.set_options(o);
 }
@@ -799,10 +808,43 @@ void GameApp::release_scroll_keys() {
     scroller_.release_keys();
 }
 
-void GameApp::wheel(float dx, float dy, bool shift) {
-    if (screen_ == Screen::map && !modal_open()) {
-        map_dirty_ = scroller_.wheel(camera_, dx, dy, shift, bounds()) || map_dirty_;
+void GameApp::wheel(float dx, float dy, bool shift, render::Point at) {
+    if (!desk_) {
+        return;
     }
+    // A window with a scrolling list takes the wheel first (also on the title screen: Patches, Mods).
+    if (windows_.is_open() || game_windows_.modal_open()) {
+        const int notches = ui::take_wheel_notches(modal_rest_, dy);
+        if (notches == 0) {
+            return;
+        }
+        if (windows_.is_open()) {
+            windows_.wheel(*desk_, notches, at);
+        } else {
+            game_windows_.wheel(*window_ctx_, notches, at);
+        }
+        return;
+    }
+    if (screen_ != Screen::map || modal_open()) {
+        return;
+    }
+    if (settings_.extras.wheel == WheelMode::zoom && !settings_.extras.classic_canvas) {
+        const int notches = ui::take_wheel_notches(zoom_rest_, dy);
+        const std::int32_t zoom = ui::step_map_zoom(map_zoom_, notches);
+        if (zoom != map_zoom_) {
+            const render::Rect view = layout_.map_view;
+            const bool inside = at.x >= view.x && at.y >= view.y && at.x < view.x + view.w && at.y < view.y + view.h;
+            // Around the mouse over the map, else around the middle of the view.
+            const render::Point anchor =
+                inside ? render::Point{at.x - view.x, at.y - view.y} : render::Point{view.w / 2, view.h / 2};
+            OA4_LOG_DEBUG("app", "map zoom {} -> {} around ({}, {})", map_zoom_, zoom, anchor.x, anchor.y);
+            const std::int32_t old_zoom = std::exchange(map_zoom_, zoom);
+            camera_ = ui::zoom_camera(camera_, anchor, old_zoom, zoom, bounds(), settings_.extras.smooth_scrolling);
+            map_dirty_ = true;
+        }
+        return;
+    }
+    map_dirty_ = scroller_.wheel(camera_, dx, dy, shift, bounds()) || map_dirty_;
 }
 
 void GameApp::drag_begin(render::Point canvas) {

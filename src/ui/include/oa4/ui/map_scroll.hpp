@@ -92,3 +92,24 @@ private:
 };
 
 }  // namespace oa4::ui
+
+namespace oa4::ui {
+
+// Map zoom by the mouse wheel (remake extra). The levels are the renderer's own: full size (1) and the original's half
+// size (2); magnified levels would need a scaling renderer and are not offered.
+inline constexpr std::int32_t kMapZoomFull = 1;
+inline constexpr std::int32_t kMapZoomHalf = 2;
+
+// Zoom after `notches` wheel notches (> 0 = zoom in = towards full size, < 0 = zoom out), clamped to the levels. An
+// unknown `zoom` counts as full size.
+[[nodiscard]] std::int32_t step_map_zoom(std::int32_t zoom, std::int32_t notches) noexcept;
+
+// Adds `dy` to `rest` (touchpads send fractions) and returns the whole notches reached, keeping the fraction in `rest`.
+[[nodiscard]] std::int32_t take_wheel_notches(float& rest, float dy) noexcept;
+
+// The camera for a zoom change that keeps the map point under `anchor` (canvas pixel relative to the view's top-left)
+// fixed: a screen pixel covers `zoom` map pixels. Whole cells unless `smooth`; clamped with `bounds` (of the new zoom).
+[[nodiscard]] render::Camera zoom_camera(const render::Camera& camera, render::Point anchor, std::int32_t old_zoom,
+                                         std::int32_t new_zoom, const render::CameraBounds& bounds, bool smooth);
+
+}  // namespace oa4::ui

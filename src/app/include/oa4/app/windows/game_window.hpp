@@ -11,6 +11,7 @@
 //
 // A window talks to the game only through WindowContext (desktop, session, commands, messages, sounds, palette), so
 // a package adds a window in its own file without touching game_app.cpp.
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -107,6 +108,9 @@ public:
     // An event of the window's poll: a hit id (1000 + record index, grid ids) or a key code. Esc and, for
     // CloseRule::any_event, every event are handled by the manager and do not arrive here.
     virtual Step on_event(WindowContext& ctx, std::uint16_t code);
+    // The mouse wheel turned `notches` (> 0 = up) over the topmost modal window, mouse at `at` (canvas pixels). The
+    // default clicks the window's scroll arrows (set_wheel_codes) once per notch; a window without them ignores it.
+    virtual Step on_wheel(WindowContext& ctx, int notches, render::Point at);
     // Refresh hooks of open windows (the Umsatz bar redraws once per game day, ui.md 11).
     virtual void on_day(WindowContext& ctx);
     virtual void on_hour(WindowContext& ctx);
@@ -145,6 +149,8 @@ protected:
     void close_fmt_windows(WindowContext& ctx);
     void set_hit_offset(render::Point offset) noexcept { offset_ = offset; }
     void add_hit_table(ui::HitTable table) { tables_.push_back(std::move(table)); }
+    // The hit ids of the window's scroll arrows (up, down): the default on_wheel() sends them to on_event().
+    void set_wheel_codes(std::uint16_t up, std::uint16_t down) noexcept { wheel_codes_ = {{up, down}}; }
 
 private:
     struct Drawn {
@@ -154,6 +160,7 @@ private:
     std::vector<Drawn> drawn_;
     std::vector<ui::HitTable> tables_;
     render::Point offset_{};
+    std::optional<std::array<std::uint16_t, 2>> wheel_codes_;
 };
 
 }  // namespace oa4::app

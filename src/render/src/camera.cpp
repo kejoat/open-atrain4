@@ -113,8 +113,8 @@ CameraBounds camera_limits(Rect view, std::int32_t zoom, const CameraLimitOption
     return out;
 }
 
-CameraBounds camera_bounds(Size view) noexcept {
-    return camera_limits({kColumnPixels, kViewTop, view.w, view.h});
+CameraBounds camera_bounds(Size view, std::int32_t zoom) noexcept {
+    return camera_limits({kColumnPixels, kViewTop, view.w, view.h}, zoom);
 }
 
 Camera clamp_camera(Camera camera, const CameraBounds& bounds) noexcept {

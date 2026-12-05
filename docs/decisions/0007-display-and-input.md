@@ -21,6 +21,10 @@
   relative mode with system scaling off), a sensitivity setting. The cursor is drawn by the game in logical pixels.
 - Comfort extras are options: mouse-wheel zoom/scroll, edge scrolling, faster game speeds, key rebinding. The
   "Classic" preset turns them off; vanilla rules are never affected by them.
+- Owner decision 2026-12-05: the mouse wheel on the map **zooms** by default (full size / the original's half size,
+  around the pointer; Optionen: wheel = zoom or scroll); the Classic canvas keeps the original's view. In windows
+  the wheel scrolls lists like their arrows. The OS cursor is hidden over the canvas only (the game draws its own),
+  shown outside it, without focus and over ImGui overlays (`app/cursor_policy.hpp`).
 
 ## Owner decision 2026-12-05: first-start default
 

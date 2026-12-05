@@ -36,6 +36,8 @@ enum class Text : std::uint8_t {
     smooth_scrolling,
     edge_scrolling,
     mouse_wheel,
+    wheel_zoom,
+    wheel_scroll,
     drag_scrolling,
     slow,
     fast,

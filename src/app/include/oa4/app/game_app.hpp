@@ -123,7 +123,9 @@ public:
     // Remake scroll extras (all off by default): forwarded to the map scroller.
     void scroll_key_held(render::ScrollDir dir, bool held);
     void release_scroll_keys();
-    void wheel(float dx, float dy, bool shift);
+    // The mouse wheel at canvas pixel `at`: scrolls the list of an open window, else zooms the map or scrolls it
+    // (Optionen: MAUSRAD; zoom is off in the Classic canvas).
+    void wheel(float dx, float dy, bool shift, render::Point at = {});
     void drag_begin(render::Point canvas);
     void drag_move(render::Point canvas);
     void drag_end();
@@ -145,6 +147,8 @@ public:
     [[nodiscard]] audio::SoundBoard& audio() noexcept { return *audio_; }
     [[nodiscard]] Language language() const noexcept;
     [[nodiscard]] const render::Camera& camera() const noexcept { return camera_; }
+    // Zoom of the map view: ui::kMapZoomFull (1) or ui::kMapZoomHalf (2, the original's half size).
+    [[nodiscard]] std::int32_t map_zoom() const noexcept { return map_zoom_; }
     // A menu, list window, message or window is open (the simulation stands still).
     [[nodiscard]] bool modal_open() const noexcept;
     [[nodiscard]] bool window_open() const noexcept { return windows_.is_open() || game_windows_.modal_open(); }
@@ -281,6 +285,9 @@ private:
     std::vector<ui::HitTable> map_hits_;
     render::Camera camera_{};
     ui::MapScroller scroller_;
+    std::int32_t map_zoom_ = ui::kMapZoomFull;
+    float zoom_rest_ = 0;   // wheel fractions of the map zoom
+    float modal_rest_ = 0;  // wheel fractions of a window's list
     int satellite_stage_ = 3;
     std::uint16_t drawn_hour_ = 0xFFFF;  // hour of the clock in the date bar
     std::uint64_t drawn_ticks_ = 0;      // session ticks of the last map picture

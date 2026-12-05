@@ -23,6 +23,7 @@
 #include "assets.hpp"
 #include "data_set.hpp"
 #include "game_ui.hpp"
+#include "oa4/app/cursor_policy.hpp"
 #include "oa4/app/display_fit.hpp"
 #include "oa4/app/game_app.hpp"
 #include "oa4/app/game_data.hpp"
@@ -298,7 +299,20 @@ public:
         : renderer_(graphics, tables) {}
     void draw(oa4::render::Framebuffer8& fb, const oa4::world::MapData& map,
               const oa4::render::MapViewport& view) override {
+        // Half size spills one terrain row below the view (the original draws the bottom bar over it afterwards).
+        const std::int32_t below = view.redraw.y + view.redraw.h;
+        std::vector<std::uint8_t> kept;
+        const bool spills = view.zoom == 2 && below >= 0 && below < fb.height() && view.redraw.x >= 0 &&
+                            view.redraw.x + view.redraw.w <= fb.width();
+        if (spills) {
+            const auto row =
+                fb.row(below).subspan(static_cast<std::size_t>(view.redraw.x), static_cast<std::size_t>(view.redraw.w));
+            kept.assign(row.begin(), row.end());
+        }
         renderer_.draw(fb, map, view, state_);
+        if (spills) {
+            std::ranges::copy(kept, fb.row(below).begin() + view.redraw.x);
+        }
     }
 
 private:
@@ -478,7 +492,12 @@ public:
                 app_.open_game_window(opts_.press_window);
             }
             app_.frame(elapsed, mouse_inside_);
-            window.set_system_cursor_visible(window.ui_wants_mouse() || !mouse_inside_);
+            window.set_system_cursor_visible(oa4::app::system_cursor_visible({.focused = focused_,
+                                                                              .in_window = mouse_inside_,
+                                                                              .pointer = pointer_,
+                                                                              .canvas = where_.dest,
+                                                                              .over_overlay = window.ui_wants_mouse(),
+                                                                              .relative = window.relative_mouse()}));
             const oa4::app::PaletteChoice pc = app_.palette();
             const oa4::formats::Palette* pal = data_.palette(pc.file, pc.bank);
             if (pal == nullptr) {
@@ -552,6 +571,7 @@ private:
             handle_key(*key, window);
         } else if (const auto* m = std::get_if<MouseMotionEvent>(&event)) {
             mouse_inside_ = true;
+            pointer_ = {static_cast<std::int32_t>(std::floor(m->x)), static_cast<std::int32_t>(std::floor(m->y))};
             const Point p = to_canvas(m->x, m->y);
             app_.input().mouse_move(p);
             app_.drag_move(p);
@@ -573,9 +593,14 @@ private:
             }
         } else if (const auto* w = std::get_if<MouseWheelEvent>(&event)) {
             if (!window.ui_wants_mouse()) {
-                app_.wheel(w->dx, w->dy, shift_left_ || shift_right_);
+                app_.wheel(w->dx, w->dy, shift_left_ || shift_right_, to_canvas(w->x, w->y));
             }
         } else if (const auto* we = std::get_if<WindowEvent>(&event)) {
+            if (we->kind == WindowEvent::Kind::focus_lost) {
+                focused_ = false;
+            } else if (we->kind == WindowEvent::Kind::focus_gained) {
+                focused_ = true;
+            }
             if (we->kind == WindowEvent::Kind::mouse_left || we->kind == WindowEvent::Kind::focus_lost) {
                 mouse_inside_ = false;
                 app_.release_scroll_keys();
@@ -644,6 +669,8 @@ private:
     bool running_ = true;
     bool overlay_ = false;
     bool mouse_inside_ = false;
+    bool focused_ = true;
+    oa4::render::Point pointer_{};  // last pointer position, window pixels
     bool shift_left_ = false;
     bool shift_right_ = false;
 };

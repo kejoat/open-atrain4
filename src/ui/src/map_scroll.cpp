@@ -221,3 +221,31 @@ bool MapScroller::update(Camera& camera, std::int64_t elapsed_ms, Point mouse, b
 }
 
 }  // namespace oa4::ui
+
+namespace oa4::ui {
+
+std::int32_t step_map_zoom(std::int32_t zoom, std::int32_t notches) noexcept {
+    const std::int32_t current = zoom == kMapZoomHalf ? kMapZoomHalf : kMapZoomFull;
+    // Zoom in = fewer map pixels per screen pixel.
+    return std::clamp(current - notches, kMapZoomFull, kMapZoomHalf);
+}
+
+std::int32_t take_wheel_notches(float& rest, float dy) noexcept {
+    rest += dy;
+    const float whole = std::trunc(rest);
+    rest -= whole;
+    return static_cast<std::int32_t>(whole);
+}
+
+render::Camera zoom_camera(const render::Camera& camera, render::Point anchor, std::int32_t old_zoom,
+                           std::int32_t new_zoom, const render::CameraBounds& bounds, bool smooth) {
+    const Point cam = camera.pixel();
+    const Point map{cam.x + anchor.x * old_zoom, cam.y + anchor.y * old_zoom};
+    Camera moved = Camera::from_pixel({map.x - anchor.x * new_zoom, map.y - anchor.y * new_zoom});
+    if (!smooth) {
+        moved = render::snap_to_cells(moved);
+    }
+    return render::clamp_camera(moved, effective(bounds, smooth));
+}
+
+}  // namespace oa4::ui
