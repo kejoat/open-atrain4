@@ -16,7 +16,7 @@ constexpr std::array<ToolInfo, 11> kTools{{
     {.tool = Tool::road, .name = Str::tool_road, .key = 'W', .available = true},
     {.tool = Tool::station, .name = Str::tool_station, .key = 'A', .available = true},
     {.tool = Tool::demolish, .name = Str::tool_demolish, .key = 'D', .available = true},
-    {.tool = Tool::vehicle, .name = Str::tool_vehicle, .key = 'V', .available = false},
+    {.tool = Tool::vehicle, .name = Str::tool_vehicle, .key = 'V', .available = true},
     {.tool = Tool::scenario, .name = Str::tool_scenario, .key = 'C', .available = false},
 }};
 
