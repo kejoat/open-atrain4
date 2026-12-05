@@ -11,8 +11,9 @@
 // EXPAND / REDUCE issue station_stage; the original closes the window when the stage check passed and then applies
 // it, so a successful command closes the window here too, a refused one keeps it open.
 //
-// Remake extra P2 (docs/design/ghost-preview.md): while the mouse rests on VERGR / VERKL the map shows the platforms the
-// stage would add (semi-transparent, red with the reason when refused) or take away (highlighted), outside the window.
+// Remake extra P2 (docs/design/ghost-preview.md): while the mouse rests on VERGR / VERKL the map shows the platforms
+// the stage would add (semi-transparent, red with the reason when refused) or take away (highlighted), outside the
+// window.
 #include <algorithm>
 #include <cstdint>
 #include <exception>
@@ -26,10 +27,10 @@
 #include "oa4/app/windows/text_input.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/render/picking.hpp"
-#include "oa4/ui/hit.hpp"
 #include "oa4/sim/transport/construction.hpp"
 #include "oa4/sim/transport/network.hpp"
 #include "oa4/ui/desktop.hpp"
+#include "oa4/ui/hit.hpp"
 #include "oa4/ui/number_print.hpp"
 #include "oa4/world/map_data.hpp"
 
@@ -266,7 +267,8 @@ public:
         // The reason box goes below the window (above it when the window sits low).
         const render::Point anchor = origin_.y == kTopY ? render::Point{rect_.x - 16, rect_.y + rect_.h}
                                                         : render::Point{rect_.x - 16, rect_.y - 160};
-        std::optional<tools::GhostPlan> plan = tools::plan_ghost(ctx, command, button == kReduceButton, {}, anchor, clip);
+        std::optional<tools::GhostPlan> plan =
+            tools::plan_ghost(ctx, command, button == kReduceButton, {}, anchor, clip);
         if (plan) {
             plan->exclude = rect_;
         }
@@ -294,8 +296,7 @@ private:
         for (const ui::HitTable& t : hit_tables()) {
             tables.push_back(&t);
         }
-        const std::optional<ui::HitResult> hit =
-            ui::hit_test(tables, ctx.desktop().input().position(), hit_offset());
+        const std::optional<ui::HitResult> hit = ui::hit_test(tables, ctx.desktop().input().position(), hit_offset());
         if (hit && (hit->id == kReduceButton || hit->id == kExpandButton)) {
             return static_cast<std::uint16_t>(hit->id);
         }
