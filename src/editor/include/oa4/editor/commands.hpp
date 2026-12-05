@@ -96,7 +96,79 @@ struct SetMapName {
     }
 };
 
-using Command = std::variant<SimCommand, SetHeight, SetCellSprite, SetTrackSprite, SetBuildingState, SetMapName>;
+// AV 0x0000: the scenario number = target slot nn of MAPnn (1..10), the scenario profile (save::scenario_profile lists
+// its effects: outside holder, A-IV shares, volume divisor, news).
+struct SetScenarioProfile {
+    static constexpr std::string_view kName = "set_scenario_profile";
+    std::int32_t slot = 1;
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("slot", s.slot);
+    }
+};
+
+// Start camera of map window 0 or 1 (AV 0x003E.., 0x0054.., 0x005C..; the original keeps them at a new game): top-left
+// cell, zoom (1 normal, 2 wide) and the deepest visible level.
+struct SetStartCamera {
+    static constexpr std::string_view kName = "set_start_camera";
+    std::int32_t window = 0;  // 0..1
+    std::int32_t x = 0;       // 0..127
+    std::int32_t y = 0;       // 0..127
+    std::int32_t zoom = 1;    // 1..2
+    std::int32_t level = 15;  // 0..15
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("window", s.window);
+        f("x", s.x);
+        f("y", s.y);
+        f("zoom", s.zoom);
+        f("level", s.level);
+    }
+};
+
+// Loan slot 0..4 as the player starts with it. The file stores the amount x 4 (the new game divides by 4), the sum
+// of the slots is kept in AV 0x182C. amount 0 empties the slot (rate and due date are cleared).
+struct SetLoan {
+    static constexpr std::string_view kName = "set_loan";
+    std::int32_t slot = 0;
+    std::int32_t amount = 0;  // units of 10 DM at the start, 0..500,000,000
+    std::int32_t rate = 0;    // AV 0x12AA + 2 slot, 0..1000 (as the bank writes it)
+    std::int32_t year = 1;    // due date, years 1..999
+    std::int32_t month = 4;
+    std::int32_t day = 1;
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("slot", s.slot);
+        f("amount", s.amount);
+        f("rate", s.rate);
+        f("year", s.year);
+        f("month", s.month);
+        f("day", s.day);
+    }
+};
+
+// Stammkapital (AV 0x183C) as the player starts with it; stored x 4.
+struct SetStammkapital {
+    static constexpr std::string_view kName = "set_stammkapital";
+    std::int32_t amount = 0;  // units of 10 DM, 0..500,000,000
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("amount", s.amount);
+    }
+};
+
+// Economy index (AV 0x12A6), 5..220; the bank rate follows it.
+struct SetEconomyIndex {
+    static constexpr std::string_view kName = "set_economy_index";
+    std::int32_t value = 100;
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("value", s.value);
+    }
+};
+
+using Command = std::variant<SimCommand, SetHeight, SetCellSprite, SetTrackSprite, SetBuildingState, SetMapName,
+                             SetScenarioProfile, SetStartCamera, SetLoan, SetStammkapital, SetEconomyIndex>;
 
 [[nodiscard]] std::string_view name(const Command& c) noexcept;
 // "set_height x=3 y=4 height=16" for logs, the History panel and crash reports.

@@ -8,6 +8,7 @@ openA4_add_module(editor
         src/document.cpp
         src/history.cpp
         src/journal.cpp
+        src/scenario.cpp
         src/template.cpp
         src/validator.cpp
     DEPS oa4::core oa4::formats oa4::world oa4::sim oa4::save)

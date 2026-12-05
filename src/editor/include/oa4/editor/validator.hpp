@@ -9,7 +9,8 @@
 // their findings are reported as info, so "the 12 original maps report no format errors" stays true and edited copies
 // still get the full severity.
 //
-// E7 (DC counters) is open: F-DC-MISMATCH only detects and reports, nothing is repaired.
+// E7 (DC counters): F-DC-MISMATCH is info on an unchanged original (kept byte-identical), a warning on an edited
+// document, whose save() repairs the counters (Document::dc_repairs lists them).
 
 #include <cstdint>
 #include <filesystem>

@@ -2,7 +2,9 @@
 // Money, balance sheet, taxes, fiscal year, deposit interest, dividends, economy index and game end
 // (docs/spec/economy.md). All functions work on a GameState; world-dependent inputs come through World.
 
+#include <array>
 #include <cstdint>
+#include <optional>
 
 #include "oa4/sim/game_state.hpp"
 #include "oa4/sim/rng.hpp"
@@ -67,6 +69,9 @@ struct NewGameMapValues {
     std::int32_t profit = 0;
     std::int32_t loans = 0;
     unsigned scenario = 0;
+    // Remake-only start values (map-editor.md E6); unset = the original's: cash 12.5 million units, 1 April year 1.
+    std::optional<std::int32_t> start_cash{};
+    std::optional<std::array<unsigned, 3>> start_date{};  // year, month, day
 };
 // A-IV shares held at the start of scenario 1..10 (DS:0x1A76, city-and-market.md 4.1); 0 outside 1..10.
 [[nodiscard]] std::uint16_t scenario_share_count(unsigned scenario, const RuleParams& params = {}) noexcept;

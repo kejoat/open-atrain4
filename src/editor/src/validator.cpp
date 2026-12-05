@@ -36,8 +36,9 @@ constexpr std::array<RuleInfo, 24> kRules{{
     {"F-CATALOGUE-UNCOUNTED", F, kErr, "map-editor.md 4.2",
      "a cell uses a DB or DR row whose DC count is 0 (the next setter call may overwrite the row)", false, false},
     {"F-DC-MISMATCH", F, kErr, "map-editor.md 4.2, E7; saves.md 8",
-     "DC differs from the recount of MB/MR (detection only; Goteborg, Como and Vancouver have known differences)", true,
-     false},
+     "DC differs from the recount of MB/MR (Goteborg, Como and Vancouver have known differences); stays while the "
+     "document is unchanged, an edited document gets it repaired on save (E7)",
+     true, false},
     {"F-TRACK-KIND", F, kErr, "map-editor.md 4.5; transport.md 3.3",
      "a track piece of the map has a kind outside the known set (-99, -98, -8..13; -2..-8 are support pieces, not "
      "errors); needs the EXE tables",
@@ -84,7 +85,7 @@ class Collector {
 public:
     explicit Collector(bool downgrade) : downgrade_(downgrade) {}
 
-    void add(std::string_view id, int x, int y, std::string message) {
+    void add(std::string_view id, int x, int y, std::string message, std::optional<Severity> force = std::nullopt) {
         const RuleInfo* rule = find_rule(id);
         if (rule == nullptr) {
             OA4_LOG_ERROR("editor.validate", "unknown rule id '{}'", id);
@@ -98,6 +99,9 @@ public:
         Severity s = rule->severity;
         if (downgrade_ && rule->oddity) {
             s = Severity::info;
+        }
+        if (force) {
+            s = *force;
         }
         out_.push_back({.rule = rule->id, .severity = s, .x = x, .y = y, .message = std::move(message)});
     }
@@ -167,7 +171,8 @@ void check_terrain(const tr::MapLayers& m, Collector& c) {
     }
 }
 
-void check_catalogue(const tr::MapLayers& m, Collector& c) {
+// `repaired_on_save`: the document is edited, so save() repairs wrong counters (E7): a warning, not an error.
+void check_catalogue(const tr::MapLayers& m, Collector& c, bool repaired_on_save) {
     // Cells per catalogue row, first cell kept for the jump.
     std::array<int, tr::kCellTypes> type_cell{};
     std::array<int, tr::kTrackEntries> track_cell{};
@@ -206,7 +211,7 @@ void check_catalogue(const tr::MapLayers& m, Collector& c) {
                   std::format("track entry {} (DR row) is used but DC[{}] = 0", t, tr::kCellTypes + t));
         }
     }
-    // E7: detection only. The recount works on a copy.
+    // E7: the recount works on a copy; Document::save repairs what differs.
     tr::MapLayers recount = m;
     recount.recount();
     for (std::size_t k = 0; k < m.dc.size(); ++k) {
@@ -218,8 +223,9 @@ void check_catalogue(const tr::MapLayers& m, Collector& c) {
         const int cell = is_type ? type_cell[row] : track_cell[row];
         const auto [x, y] = cell >= 0 ? at(cell) : std::pair{-1, -1};
         c.add("F-DC-MISMATCH", x, y,
-              std::format("DC[{}] ({} {}) is {}, the recount gives {}", k, is_type ? "cell type" : "track entry", row,
-                          m.dc[k], recount.dc[k]));
+              std::format("DC[{}] ({} {}) is {}, the recount gives {}{}", k, is_type ? "cell type" : "track entry", row,
+                          m.dc[k], recount.dc[k], repaired_on_save ? "; repaired on save (E7)" : ""),
+              repaired_on_save ? std::optional{Severity::warning} : std::nullopt);
     }
 }
 
@@ -459,7 +465,7 @@ std::vector<Finding> validate(const Document& doc, const ValidateOptions& option
     Collector c(doc.provenance().origin == Origin::original && !doc.edited());
     const tr::MapLayers& m = doc.map();
     check_terrain(m, c);
-    check_catalogue(m, c);
+    check_catalogue(m, c, doc.edited());
     if (options.track_kinds) {
         check_tracks(doc, c);
     }
