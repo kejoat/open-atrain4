@@ -26,32 +26,9 @@ constexpr std::uint16_t kHoverInvert = 11;  // bars and panels: index inversion 
 constexpr std::int32_t kNoteId = 2000;
 constexpr std::int32_t kBankId = 2001;
 constexpr std::int32_t kReportId = 2002;
-constexpr std::int32_t kOptionsId = 2003;
-constexpr std::int32_t kSpeedId = 2004;
-constexpr std::int32_t kPauseId = 2006;
 constexpr std::int32_t kRulesId = 2007;
 constexpr std::int32_t kRuleDetailId = 2009;
 constexpr std::int32_t kInfoId = 2008;
-
-// Optionen (owner decision 2026-12-05): sections in the style of the original's options window (A4.FMT window 93:
-// a `D` bar with a `6` caption, below it two `B` buttons 18 high; sections 48 apart, 11 pixels margin at the bottom),
-// two columns of 192, the original's options first, a rule (`L`, colour 0 = 0x0B, mode 0 = line, as in the message
-// box) and then the remake's display and scrolling options.
-constexpr std::int32_t kOptionsW = 408;
-constexpr std::int32_t kOptionsH = 248;
-constexpr std::int32_t kOptionsCol = 192;
-constexpr std::int32_t kOptionsPitch = 48;
-constexpr std::int32_t kOptionsRuleY = 99;
-constexpr std::int32_t kOptionsExtrasY = 105;
-
-formats::FmtRecord fmt_record(char type, std::vector<std::int32_t> numbers, std::string text = {}) {
-    formats::FmtRecord r;
-    r.type = type;
-    r.kind = formats::fmt_kind_of(type);
-    r.numbers = std::move(numbers);
-    r.text = std::move(text);
-    return r;
-}
 
 // Rule pages (Patches, Gameplay tweaks): visible rows, ids of the row value buttons (1001 + 2 slot), of the row info
 // buttons (1002 + 2 slot) and tools.
@@ -91,9 +68,44 @@ std::int64_t dm(std::int32_t units) noexcept {
 }  // namespace
 
 // The game windows' view of the app (windows/game_window.hpp).
+// The System-menu windows' view of the app (windows/system_services.hpp).
+class AppSystemServices final : public SystemServices {
+public:
+    explicit AppSystemServices(GameApp& app) : app_(app) {}
+
+    Settings& settings() override { return app_.settings_; }
+    void settings_changed() override { app_.settings_changed(); }
+    void set_speed(int speed) override { app_.set_speed(speed); }
+    SystemUiState& ui_state() override { return app_.system_state_; }
+    [[nodiscard]] render::Point menu_window_position(std::uint16_t item, render::Size size) const override {
+        namespace sm = ui::system_menu;
+        const render::Rect area = app_.screen_ == Screen::map
+                                      ? app_.layout_.dialog_area
+                                      : render::Rect{0, 0, ui::kClassicScreen.w, ui::kClassicScreen.h};
+        if (item == 0) {
+            return app_.window_position(size);  // banners and small dialogs: centred
+        }
+        render::Point at = app_.flow_.subwindow_position(item);
+        if (item == sm::options) {
+            at.x = area.x + 136;  // the original's Optionen window sits at x 136, not at the menu's x 240 (capture)
+        }
+        return at;
+    }
+    void close_system_menu() override {
+        if (app_.desk_) {
+            app_.flow_.close(*app_.desk_);
+        }
+        app_.menu_return_ = app_.screen_ == Screen::title;  // the title screen shows the menu again afterwards
+    }
+    void request_quit() override { app_.flow_.request_quit(); }
+
+private:
+    GameApp& app_;
+};
+
 class AppWindowContext final : public WindowContext {
 public:
-    explicit AppWindowContext(GameApp& app) : app_(app) {}
+    explicit AppWindowContext(GameApp& app) : app_(app), system_(app) {}
 
     ui::Desktop& desktop() override { return *app_.desk_; }
     GameSession* session() override { return app_.session_.get(); }
@@ -133,9 +145,11 @@ public:
     void play_sound(std::string_view clip) override { static_cast<void>(app_.audio_->play_clip(clip)); }
     audio::AudioService* audio() override { return app_.audio_.get(); }
     void set_palette(std::optional<PaletteChoice> palette) override { app_.palette_override_ = std::move(palette); }
+    SystemServices* system() override { return &system_; }
 
 private:
     GameApp& app_;
+    AppSystemServices system_;
 };
 
 GameApp::GameApp(AppResources resources, AppConfig config, Settings settings)
@@ -191,7 +205,10 @@ bool GameApp::modal_open() const noexcept {
 }
 
 std::string_view GameApp::window_name() const noexcept {
-    return windows_.window() != nullptr ? std::string_view{windows_.window()->name} : std::string_view{};
+    if (windows_.window() != nullptr) {
+        return windows_.window()->name;
+    }
+    return game_windows_.top_name();
 }
 
 void GameApp::set_canvas(render::Size size) {
@@ -665,6 +682,13 @@ void GameApp::run_ticks(std::int64_t elapsed_us) {
             end_game(outcome == sim::Outcome::won);
             return;
         }
+        if (const sim::GameState& now = session_->state(); system_state_.pause.due(now.year, now.month, now.day)) {
+            // Programmed pause (Pause Prog.): the game stops until a click (banner 15, ui.md 8.1).
+            OA4_LOG_INFO("app", "programmed pause reached at {:03}-{:02}-{:02}", now.year, now.month, now.day);
+            system_state_.pause.on = false;
+            open_game_window("pause_banner");
+            return;
+        }
         if (!messages_.empty()) {
             return;  // the original's message box stops the game inside the tick
         }
@@ -839,14 +863,6 @@ bool GameApp::open_game_window(std::string_view name) {
 }
 
 void GameApp::open_legacy_window(LegacyWindow window) {
-    namespace sm = ui::system_menu;
-    // From the System menu: the window opens at its item's row (ui.md 5.3), the menu closes; on the title screen
-    // it opens again when the window closes.
-    const auto open_from_menu = [&](ModalWindow w) {
-        flow_.close(*desk_);
-        menu_return_ = screen_ == Screen::title;
-        open_window(std::move(w));
-    };
     switch (window) {
         case LegacyWindow::bank:
             open_bank();
@@ -854,28 +870,10 @@ void GameApp::open_legacy_window(LegacyWindow window) {
         case LegacyWindow::report:
             open_report();
             break;
-        case LegacyWindow::options:
-            // Centred like the original's dialogs: the menu rule (x 240, ui.md 5.3) does not fit a 408-wide window,
-            // and next to the menu it would sit off-centre on a widescreen canvas (owner bug report 2026-12-05).
-            open_from_menu(options_window(window_position({kOptionsW, kOptionsH})));
-            break;
-        case LegacyWindow::speed:
-            open_from_menu(speed_window(flow_.subwindow_position(sm::speed)));
-            break;
-        case LegacyWindow::pause_program: {
-            const render::Point at = flow_.subwindow_position(sm::pause_program);
-            flow_.close(*desk_);
-            menu_return_ = false;
-            open_pause(at);
-            break;
-        }
         case LegacyWindow::info:
             flow_.close(*desk_);
             menu_return_ = false;
             open_info();
-            break;
-        case LegacyWindow::quit:
-            flow_.request_quit();
             break;
     }
 }
@@ -1128,154 +1126,6 @@ bool GameApp::bank_click(std::int32_t id) {
             break;
     }
     return false;
-}
-
-ModalWindow GameApp::options_window(render::Point at) {
-    ModalWindow w;
-    w.name = "options";
-    w.save_id = kOptionsId;
-    w.rect = {at.x, at.y, kOptionsW, kOptionsH};
-    const Extras& e = settings_.extras;
-    struct Section {
-        Text caption;
-        std::string left;  // ON / 24 h / Deutsch
-        std::string right;
-        bool left_chosen;
-    };
-    const std::string on = t(Text::on);
-    const std::string off = t(Text::off);
-    const std::array<Section, 9> sections{{
-        {Text::messages, on, off, settings_.messages},
-        {Text::clock, t(Text::clock_24), t(Text::clock_12), !settings_.hour12},
-        {Text::day_night, on, off, settings_.day_night},
-        {Text::language, text(Text::language_name, Language::de), text(Text::language_name, Language::en),
-         language() == Language::de},
-        {Text::classic_canvas, on, off, e.classic_canvas},
-        {Text::smooth_scrolling, on, off, e.smooth_scrolling},
-        {Text::edge_scrolling, on, off, e.edge_scrolling},
-        {Text::mouse_wheel, on, off, e.mouse_wheel},
-        {Text::drag_scrolling, on, off, e.drag_scrolling},
-    }};
-    std::vector<formats::FmtRecord> r;
-    for (std::size_t i = 0; i < sections.size(); ++i) {
-        const Section& s = sections[i];
-        const auto k = static_cast<std::int32_t>(i);
-        const std::int32_t x = 8 + (k % 2) * (kOptionsCol + 8);
-        const std::int32_t y = (k < 4 ? 9 : kOptionsExtrasY) + kOptionsPitch * ((k < 4 ? k : k - 4) / 2);
-        // Caption centred in the bar (ASC08L: 9 pixels per character, 4 for a space).
-        const std::string caption = t(s.caption);
-        std::int32_t cw = 0;
-        for (const char ch : caption) {
-            cw += ch == ' ' ? 4 : 9;
-        }
-        r.push_back(fmt_record('D', {x, y, kOptionsCol, 13}));
-        r.push_back(fmt_record('6', {x + std::max(4, (kOptionsCol - cw) / 2), y + 3}, caption));
-        // The chosen value: a white `E` box with an `M` hit box in its place, so the ids stay 1000 + 2 * section +
-        // side (how the original marks the chosen button is not in the spec: hypothesis).
-        const std::array<std::pair<std::int32_t, std::int32_t>, 2> cols{
-            {{x, kOptionsCol / 2 - 1}, {x + kOptionsCol / 2, kOptionsCol / 2}}};
-        for (std::size_t side = 0; side < 2; ++side) {
-            const bool chosen = (side == 0) == s.left_chosen;
-            const std::string& label = side == 0 ? s.left : s.right;
-            const auto [bx, bw] = cols[side];
-            if (chosen) {
-                r.push_back(fmt_record('E', {bx, y + 18, bw, 18}, label));
-                r.push_back(fmt_record('M', {bx, y + 18, bw, 18}));
-            } else {
-                r.push_back(fmt_record('B', {bx, y + 18, bw, 18}, label));
-            }
-        }
-    }
-    r.push_back(fmt_record('L', {8, kOptionsRuleY, kOptionsW - 9, kOptionsRuleY, 0, 0}));
-    w.layout = std::make_shared<const formats::A4Fmt>(std::vector<formats::FmtWindow>{
-        formats::FmtWindow{.id = 93, .width = kOptionsW, .height = kOptionsH, .offset = 0, .records = std::move(r)}});
-    w.on_click = [this, at](std::int32_t id) {
-        const int section = (id - 1000) / 2;
-        const bool left = (id - 1000) % 2 == 0;
-        Extras& x = settings_.extras;
-        switch (section) {
-            case 0:
-                settings_.messages = left;
-                break;
-            case 1:
-                settings_.hour12 = !left;
-                break;
-            case 2:
-                settings_.day_night = left;
-                break;
-            case 3:
-                settings_.language = left ? Language::de : Language::en;
-                break;
-            case 4:
-                x.classic_canvas = left;
-                break;
-            case 5:
-                x.smooth_scrolling = left;
-                break;
-            case 6:
-                x.edge_scrolling = left;
-                break;
-            case 7:
-                x.mouse_wheel = left;
-                break;
-            case 8:
-                x.drag_scrolling = left;
-                break;
-            default:
-                return WindowAction::close;
-        }
-        OA4_LOG_INFO("app", "option {} set to the {} value", section, left ? "left" : "right");
-        settings_changed();
-        refresh_window(options_window(at));
-        return WindowAction::redraw;
-    };
-    return w;
-}
-
-ModalWindow GameApp::speed_window(render::Point at) {
-    ModalWindow w;
-    w.name = "speed";
-    w.save_id = kSpeedId;
-    w.rect = {at.x, at.y, 352, 132};
-    w.caption = t(Text::speed);
-    w.buttons = {{.id = 1000, .rect = {16, 78, 48, 20}, .label = "<<"},
-                 {.id = 1001, .rect = {68, 78, 40, 20}, .label = "<"},
-                 {.id = 1002, .rect = {244, 78, 40, 20}, .label = ">"},
-                 {.id = 1003, .rect = {288, 78, 48, 20}, .label = ">>"},
-                 {.id = 1004, .rect = {128, 102, 96, 22}, .label = t(Text::ok)}};
-    const std::string slow = t(Text::slow);
-    const std::string fast = t(Text::fast);
-    w.paint = [this, slow, fast](ui::Canvas& c, const ui::FmtFonts& f, render::Point o) {
-        draw_value_box(c, {o.x + 16, o.y + 34, 320, 16});
-        const std::int32_t fill = settings_.speed * 318 / kSpeedMax;
-        if (fill > 0) {
-            c.box(o.x + 17, o.y + 35, o.x + 16 + fill, o.y + 48, ui::colour::black);
-        }
-        draw_label(c, f, {o.x + 16, o.y + 56}, slow);
-        draw_label_right(c, f, o.x + 336, o.y + 56, fast);
-        const std::string value = std::to_string(settings_.speed);
-        draw_label(c, f, {o.x + 176 - 4 * static_cast<std::int32_t>(value.size()), o.y + 80}, value);
-    };
-    // Remake convenience: click the track to jump, drag the knob (the original only has the keys/buttons here).
-    w.slider = WindowSlider{.track = {17, 34, 318, 16}, .max = kSpeedMax, .step = 2, .on_change = [this](int value) {
-                                if (value == settings_.speed) {
-                                    return WindowAction::keep;
-                                }
-                                set_speed(value);
-                                settings_changed();
-                                return WindowAction::redraw;
-                            }};
-    w.on_click = [this](std::int32_t id) {
-        // The original's slider sets (event - 0x100) * 2, i.e. even values 0..80 (main-loop.md "Game speed").
-        constexpr std::array<int, 4> kSteps{-10, -2, 2, 10};
-        if (id < 1000 || id > 1003) {
-            return WindowAction::close;
-        }
-        set_speed(settings_.speed + kSteps.at(static_cast<std::size_t>(id - 1000)));
-        settings_changed();
-        return WindowAction::redraw;
-    };
-    return w;
 }
 
 // --- rule options -----------------------------------------------------------------------------------------------
@@ -1599,21 +1449,6 @@ ModalWindow GameApp::info_window() {
         return WindowAction::close;
     };
     return w;
-}
-
-void GameApp::open_pause(render::Point at) {
-    OA4_LOG_INFO("app", "pause");
-    ModalWindow w;
-    w.name = "pause";
-    w.save_id = kPauseId;
-    w.rect = {at.x, at.y, 240, 72};
-    w.caption = t(Text::pause);
-    w.any_event_closes = true;
-    const std::string hint = t(Text::pause_hint);
-    w.paint = [hint](ui::Canvas& c, const ui::FmtFonts& f, render::Point o) {
-        draw_label(c, f, {o.x + 16, o.y + 40}, hint);
-    };
-    open_window(std::move(w));
 }
 
 void GameApp::settings_changed() {

@@ -111,6 +111,8 @@ state against the capture of the original, identical in every unmasked pixel.
 | G6 | **Filialen** (ui.md 13): RE of `5388` (prices, fees, buy placement, the byte tables), sim commands `subsidiary_market_open` (the list rebuild with its RNG draws), `subsidiary_buy`, `subsidiary_sell`, windows 78 / 79 | G0b | lock-step: opening the window and buying / selling give the original's state and RNG position; pixel tests of list and detail in both modes | L |
 | G11 | **Spielinfo** (ui.md 17): windows 5–9 (overview map at 1/8 and 1/4, line map, schedule diagram, name bar), music track 7, BMP export (29, 59, 92) | G0a (widget 83), G12 | pixel tests per sub-window; BMP export writes the same file as the original (oracle or DOSBox, requested) | L |
 
+G10 status (2026-12-05): done for 93, 10, 11 + 15, 13, the text input 19 and the BMP export window 29 / 59 / 92 (ui.md 17); the pixels were checked against the captures by eye (no PNG reader in the tests, the captures are local), the behaviour by unit and app tests. Open: the music / effects volume row of Optionen (needs the G12 settings fields), the MUSIK buttons calling `audio()->play_music`, windows 20 / 21 / 22 / 27 (right-panel buttons, not System-menu windows), captures of window 19, 29 and banner 15 for the hypotheses of ui.md 17.
+
 ## Parallel groups
 
 At most 5 packages at a time, each in its own worktree and files (table above):

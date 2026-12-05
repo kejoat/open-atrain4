@@ -77,10 +77,20 @@ struct Fixture {
         : l16(make_font(16, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")),
           s16(make_font(16, "")),
           f8(make_font(8, "")),
-          fmt(make_fmt(100, {win(0, 272, 230, list_window_records()), win(1, 272, 230, list_window_records()),
-                             win(24, 368, 112, {rec('D', {8, 9, 256, 13}, "")}), win(73, 280, 200, {}),
-                             win(74, 280, 232, {}), win(75, 280, 140, {}), win(76, 280, 100, {}), win(77, 280, 192, {}),
-                             win(83, 288, 176, {}), win(84, 272, 176, bank_window_records())})),
+          fmt(make_fmt(
+              100,
+              {win(0, 272, 230, list_window_records()), win(1, 272, 230, list_window_records()),
+               win(10, 240, 64,
+                   {rec('D', {8, 9, 223, 13}, ""), rec('B', {8, 28, 27, 17}, ""), rec('B', {204, 28, 27, 17}, "")}),
+               win(11, 200, 120,
+                   {rec('D', {8, 9, 184, 13}, ""), rec('B', {8, 49, 59, 18}, "AUS"), rec('B', {67, 49, 60, 18}, "EIN"),
+                    rec('C', {135, 70, 19, 17}, ""), rec('C', {155, 70, 19, 17}, ""), rec('C', {146, 49, 17, 20}, ""),
+                    rec('C', {146, 88, 17, 20}, "")}),
+               win(13, 192, 64, {rec('D', {8, 9, 175, 13}, ""), rec('B', {8, 26, 175, 18}, " <OK>")}),
+               win(15, 448, 40, {rec('D', {24, 10, 400, 20}, " PAUSE")}),
+               win(24, 368, 112, {rec('D', {8, 9, 256, 13}, "")}), win(73, 280, 200, {}), win(74, 280, 232, {}),
+               win(75, 280, 140, {}), win(76, 280, 100, {}), win(77, 280, 192, {}), win(83, 288, 176, {}),
+               win(84, 272, 176, bank_window_records())})),
           dial(82, std::vector<formats::MessageRecord>(120, {0, 0, "TEXT"})),
           pname(36, std::vector<formats::MessageRecord>(40, {2, 1, "SPRECHER:"})),
           root(temp_dir("flow")) {
@@ -382,14 +392,18 @@ TEST_CASE("screen flow: title, new game, map, save, load, windows, quit", "[app]
     click(a, menu_item(kMapSpeedRow));
     REQUIRE(a.window_name() == "speed");
     const render::Point at = ui::system_menu_slot_position(kMapSpeedRow);
-    click(a, {at.x + 300, at.y + 85});  // ">>"
-    CHECK(a.settings().speed == 50);
+    click(a, {at.x + 215, at.y + 36});  // the right arrow: one cell faster
+    CHECK(a.settings().speed == 42);
     click(a, {300, 300}, ui::Button::right);
     CHECK_FALSE(a.window_open());
 
     // Beenden.
     alt_key(a, 's');
     click(a, menu_item(kMapQuitRow));
+    REQUIRE(a.window_name() == "quit");  // the confirmation window (ui.md 17)
+    CHECK_FALSE(a.quit_requested());
+    const render::Point quit_at = ui::system_menu_slot_position(kMapQuitRow);
+    click(a, {quit_at.x + 100, quit_at.y + 26 + 9});  // <OK>
     CHECK(a.quit_requested());
 }
 
@@ -911,7 +925,7 @@ TEST_CASE("slider value maps the mouse x to even steps from 0 to the maximum", "
     CHECK(app::slider_value(17 + 100, 17, 318, 80, 2) % 2 == 0);
 }
 
-TEST_CASE("speed window: click the slider to jump, drag the knob, ignore moves after release", "[app][slider]") {
+TEST_CASE("speed window: a click on a slider cell sets the speed, the arrows step by one cell", "[app][slider]") {
     Fixture fx;
     app::GameApp a(fx.resources(), fx.config(), app::Settings{});
     start_map_game(a);
@@ -919,32 +933,26 @@ TEST_CASE("speed window: click the slider to jump, drag the knob, ignore moves a
     click(a, menu_item(kMapSpeedRow));
     REQUIRE(a.window_name() == "speed");
     const render::Point at = ui::system_menu_slot_position(kMapSpeedRow);
-    const std::int32_t left = at.x + 17;
-    const std::int32_t y = at.y + 42;
+    const auto cell = [&](int c) { return render::Point{at.x + 38 + 4 * c + 1, at.y + 36}; };
     REQUIRE(a.settings().speed == 40);
 
-    click(a, {left + 318 / 4, y});  // a quick click jumps (press and release between two frames)
+    click(a, cell(10));
     CHECK(a.settings().speed == 20);
-    CHECK(a.window_name() == "speed");
-
-    a.input().mouse_move({left + 100, y});  // drag: press, move, move past the right end, release
-    a.input().mouse_button(ui::Button::left, true);
-    a.frame(0);
-    CHECK(a.settings().speed == 2 * ((100 * 40 + 159) / 318));
-    a.input().mouse_move({left + 400, y + 30});
-    a.frame(0);
+    click(a, cell(40));
     CHECK(a.settings().speed == 80);
-    a.input().mouse_move({left + 10, y + 30});
-    a.frame(0);
-    CHECK(a.settings().speed == 4);
-    a.input().mouse_button(ui::Button::left, false);
-    a.frame(0);
-    a.input().mouse_move({left + 300, y});
-    a.frame(0);
-    CHECK(a.settings().speed == 4);  // released: moving does nothing
-
-    click(a, {left + 100, at.y + 4});  // outside the track: no change
-    CHECK(a.settings().speed == 4);
+    click(a, cell(0));
+    CHECK(a.settings().speed == 0);
+    click(a, {at.x + 215, at.y + 36});  // faster
+    CHECK(a.settings().speed == 2);
+    click(a, {at.x + 20, at.y + 36});  // slower
+    CHECK(a.settings().speed == 0);
+    click(a, {at.x + 20, at.y + 36});  // stays at the lower end
+    CHECK(a.settings().speed == 0);
+    click(a, {at.x + 100, at.y + 4});  // outside the controls: no change, the window stays
+    CHECK(a.settings().speed == 0);
+    CHECK(a.window_name() == "speed");
+    click(a, {300, 300}, ui::Button::right);
+    CHECK_FALSE(a.window_open());
 }
 
 TEST_CASE("hover highlight of a bottom-bar/top-bar button is stable while the game ticks", "[app][hover]") {
@@ -974,7 +982,8 @@ TEST_CASE("hover highlight of a bottom-bar/top-bar button is stable while the ga
     }
 }
 
-TEST_CASE("Optionen: original options, a rule, then the remake extras, in the A4.FMT style", "[app][options][ui]") {
+TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake extras, chosen = green",
+          "[app][options][ui]") {
     Fixture fx;
     app::Settings settings;
     settings.messages = true;
@@ -984,47 +993,56 @@ TEST_CASE("Optionen: original options, a rule, then the remake extras, in the A4
     REQUIRE(a.window_name() == "options");
     a.input().mouse_move({620, 470});
     a.frame(0);
-    // 408 x 248, centred on the 640 x 480 screen.
     const render::Framebuffer8& fb = a.framebuffer();
-    const render::Point o{(640 - 408) / 2, (480 - 248) / 2};
+    const render::Point o{136, ui::system_menu_slot_position(3).y};  // capture: x 136, y of the menu item rule
     CHECK(fb.at({o.x, o.y}) == ui::colour::black);
     CHECK(fb.at({o.x + 1, o.y + 1}) == ui::colour::dark);
-    CHECK(fb.at({o.x + 407, o.y + 247}) == ui::colour::black);
     CHECK(fb.at({o.x + 3, o.y + 3}) == ui::colour::light_grey);
-    // Section bar (`D`): grey outline, white inside; buttons 18 high below it.
+    CHECK(fb.at({o.x + 407, o.y + 326}) == ui::colour::black);  // 408 x 327 with the remake section
+    // Section bar (`D`): grey outline, white inside.
     CHECK(fb.at({o.x + 8, o.y + 9}) == ui::colour::grey);
     CHECK(fb.at({o.x + 9, o.y + 10}) == ui::colour::white);
-    CHECK(fb.at({o.x + 20, o.y + 30}) == ui::colour::white);       // messages ON: chosen
-    CHECK(fb.at({o.x + 8 + 100, o.y + 30}) == ui::colour::grey);   // OFF: a button
-    CHECK(fb.at({o.x + 20, o.y + 23}) == ui::colour::light_grey);  // between bar and buttons
+    CHECK(fb.at({o.x + 272 + 2, o.y + 123 + 2}) == 0xCB);  // NACHRICHT: EIN chosen (green)
+    CHECK(fb.at({o.x + 336 + 2, o.y + 123 + 2}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 8 + 2, o.y + 75 + 2}) == 0xCB);  // MUSIK: the first season (the shipped value)
+    CHECK(fb.at({o.x + 136 + 2, o.y + 75 + 2}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 8 + 2, o.y + 27 + 2}) == 0xCB);  // 24 ST. chosen (the 12-hour clock is off)
+    CHECK(fb.at({o.x + 136 + 2, o.y + 27 + 2}) == ui::colour::grey);
     // The rule between the original's options and the remake's.
-    CHECK(fb.at({o.x + 8, o.y + 99}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 300, o.y + 99}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 300, o.y + 98}) == ui::colour::light_grey);
-    // Remake extras below the rule, all off: OFF chosen.
-    CHECK(fb.at({o.x + 20, o.y + 105 + 22}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 8 + 100, o.y + 105 + 22}) == ui::colour::white);
+    CHECK(fb.at({o.x + 8, o.y + 200}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 300, o.y + 199}) == ui::colour::light_grey);
+    // Remake extras: language Deutsch chosen, the canvas option off = right button chosen.
+    CHECK(fb.at({o.x + 8 + 2, o.y + 224 + 2}) == 0xCB);
+    CHECK(fb.at({o.x + 8 + 96 + 2, o.y + 224 + 2}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 208 + 2, o.y + 224 + 2}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 208 + 96 + 2, o.y + 224 + 2}) == 0xCB);
 
-    click(a, {o.x + 8 + 120, o.y + 32});  // messages OFF
+    click(a, {o.x + 336 + 20, o.y + 123 + 5});  // NACHRICHT AUS
     CHECK_FALSE(a.settings().messages);
-    click(a, {o.x + 208 + 120, o.y + 32});  // clock: 12 hours
+    click(a, {o.x + 136 + 20, o.y + 27 + 5});  // 12 ST. (id 1000)
     CHECK(a.settings().hour12);
-    click(a, {o.x + 208 + 20, o.y + 57 + 22});  // language: Deutsch
-    CHECK(a.language() == app::Language::de);
-    click(a, {o.x + 208 + 20, o.y + 105 + 22});  // smooth scrolling ON
+    CHECK(fb.at({o.x + 136 + 2, o.y + 27 + 2}) == 0xCB);
+    click(a, {o.x + 8 + 96 + 20, o.y + 224 + 5});  // language: English
+    CHECK(a.language() == app::Language::en);
+    click(a, {o.x + 8 + 20, o.y + 246 + 15 + 5});  // smooth scrolling ON (section 2, left button)
     CHECK(a.settings().extras.smooth_scrolling);
-    click(a, {o.x + 20, o.y + 201 + 22});  // drag ON
+    click(a, {o.x + 208 + 20, o.y + 283 + 15 + 5});  // drag scrolling ON (section 5, left button)
     CHECK(a.settings().extras.drag_scrolling);
+    click(a, {o.x + 20, o.y + 160});  // MUSIK: OHNE is the long button below the seasons (y 153..188)
     a.input().mouse_move({620, 470});
     a.frame(0);
-    CHECK(fb.at({o.x + 8 + 100, o.y + 30}) == ui::colour::white);
-    CHECK(fb.at({o.x + 20, o.y + 30}) == ui::colour::grey);
-    click(a, {300, 300}, ui::Button::right);  // Esc / right click closes it, back to the menu
+    CHECK(fb.at({o.x + 8 + 2, o.y + 153 + 2}) == 0xCB);
+    CHECK(fb.at({o.x + 8 + 2, o.y + 75 + 2}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 272 + 2, o.y + 123 + 2}) == ui::colour::grey);  // NACHRICHT: EIN no longer chosen
+    CHECK(fb.at({o.x + 336 + 2, o.y + 123 + 2}) == 0xCB);
+    click(a, {300, 300}, ui::Button::right);  // Esc / right click closes it, the title shows its menu again
     CHECK_FALSE(a.window_open());
+    a.frame(0);
     CHECK(a.menu_open());
 }
 
-TEST_CASE("Optionen is centred on a widescreen canvas (owner bug 2026-12-05)", "[app][options][ui]") {
+TEST_CASE("Optionen sits at the capture's place inside the centred 640x480 area on a widescreen canvas",
+          "[app][options][ui]") {
     Fixture fx;
     app::GameApp a(fx.resources(), fx.config(), app::Settings{});
     a.set_canvas({640, 480});
@@ -1036,10 +1054,10 @@ TEST_CASE("Optionen is centred on a widescreen canvas (owner bug 2026-12-05)", "
     a.input().mouse_move({1270, 700});
     a.frame(0);
     const render::Framebuffer8& fb = a.framebuffer();
-    const render::Point o{(1280 - 408) / 2, (720 - 248) / 2};
+    const render::Point o{(1280 - 640) / 2 + 136, ui::system_menu_slot_position(3).y};
     CHECK(fb.at({o.x, o.y}) == ui::colour::black);
     CHECK(fb.at({o.x + 1, o.y + 1}) == ui::colour::dark);
-    CHECK(fb.at({o.x + 407, o.y + 247}) == ui::colour::black);
+    CHECK(fb.at({o.x + 407, o.y + 326}) == ui::colour::black);
     CHECK(fb.at({o.x - 1, o.y + 100}) != ui::colour::black);
 }
 
@@ -1166,4 +1184,70 @@ TEST_CASE("load with a missing mod: the app says which mods are missing or chang
     }
     CHECK(text.find("RICH_START") != std::string::npos);
     CHECK(a.session()->mods()->kept().size() == 1);
+}
+
+TEST_CASE("Pause Prog.: window 11 programs a date, banner 15 stops the game when the clock reaches it",
+          "[app][pause][ui]") {
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_map_game(a);
+    alt_key(a, 's');
+    click(a, menu_item(9));  // Pause Prog.
+    REQUIRE(a.window_name() == "pause_program");
+    const render::Point at = ui::system_menu_slot_position(9);
+    const render::Framebuffer8& fb = a.framebuffer();
+    a.input().mouse_move({620, 470});
+    a.frame(0);
+    CHECK(fb.at({at.x, at.y}) == ui::colour::black);
+    CHECK(fb.at({at.x + 8 + 2, at.y + 49 + 2}) == 0xCB);  // AUS is chosen first
+    click(a, {at.x + 67 + 20, at.y + 49 + 9});            // EIN
+    CHECK(fb.at({at.x + 67 + 2, at.y + 49 + 2}) == 0xCB);
+    CHECK(fb.at({at.x + 8 + 2, at.y + 49 + 2}) != 0xCB);
+    CHECK(a.system_state().pause.on);
+    // The date starts with the game's: 1 April, year 1. Year + 1 (up arrow), month - 1 with the left arrow choosing it.
+    CHECK(a.system_state().pause.year == 1);
+    click(a, {at.x + 146 + 8, at.y + 49 + 10});  // up: the year is chosen first
+    CHECK(a.system_state().pause.year == 2);
+    click(a, {at.x + 135 + 8, at.y + 70 + 8});   // left: month
+    click(a, {at.x + 146 + 8, at.y + 88 + 10});  // down
+    CHECK(a.system_state().pause.month == 3);
+    click(a, {at.x + 135 + 8, at.y + 70 + 8});   // left: day
+    click(a, {at.x + 146 + 8, at.y + 88 + 10});  // down: wraps to the last day of March
+    CHECK(a.system_state().pause.day == 31);
+    click(a, {at.x + 155 + 8, at.y + 70 + 8});   // right: month
+    click(a, {at.x + 155 + 8, at.y + 70 + 8});   // right: year
+    click(a, {at.x + 146 + 8, at.y + 88 + 10});  // down: year 1 again, March 31 of year 1 is before the game date
+    CHECK(a.system_state().pause.year == 1);
+    click(a, {300, 300}, ui::Button::right);
+    CHECK_FALSE(a.window_open());
+    // The programmed date (31 March, year 1) is in the past: the next tick fires the banner once.
+    a.frame(100'000);
+    REQUIRE(a.window_name() == "pause_banner");
+    CHECK_FALSE(a.system_state().pause.on);
+    const std::uint64_t ticks = a.session()->ticks();
+    a.frame(1'000'000);
+    CHECK(a.session()->ticks() == ticks);  // the game stands still under the banner
+    click(a, {300, 300});
+    CHECK_FALSE(a.window_open());
+    a.frame(100'000);
+    CHECK(a.session()->ticks() > ticks);
+    CHECK(a.window_name().empty());
+}
+
+TEST_CASE("Beenden: the confirmation window quits only with OK", "[app][quit][ui]") {
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    click(a, menu_item(11));  // Beenden on the title screen (after Patches, Tweaks, Mods, Karteneditor, Spielinfo, ...)
+    REQUIRE(a.window_name() == "quit");
+    CHECK_FALSE(a.quit_requested());
+    const render::Point at = ui::system_menu_slot_position(11);
+    click(a, {300, 300}, ui::Button::right);  // cancel
+    CHECK_FALSE(a.quit_requested());
+    a.frame(0);
+    CHECK(a.menu_open());
+    click(a, menu_item(11));
+    REQUIRE(a.window_name() == "quit");
+    click(a, {at.x + 100, at.y + 26 + 9});  // <OK>
+    CHECK(a.quit_requested());
 }

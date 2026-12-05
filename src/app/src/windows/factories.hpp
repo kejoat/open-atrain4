@@ -23,6 +23,7 @@ std::unique_ptr<GameWindow> pause_program(const WindowEntry& entry);       // G1
 std::unique_ptr<GameWindow> quit(const WindowEntry& entry);                // G10
 std::unique_ptr<GameWindow> map_window_options(const WindowEntry& entry);  // G10
 std::unique_ptr<GameWindow> info(const WindowEntry& entry);                // G11
+std::unique_ptr<GameWindow> bmp_export(const WindowEntry& entry);          // G10, called by info() for 29 / 59 / 92
 std::unique_ptr<GameWindow> station_window(const WindowEntry& entry);      // G2b
 
 // tools/<name>.cpp

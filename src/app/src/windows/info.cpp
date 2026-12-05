@@ -8,6 +8,9 @@ std::unique_ptr<GameWindow> info(const WindowEntry& entry) {
     if (entry.fmt_id == 5) {
         return make_legacy_window(entry, LegacyWindow::info);
     }
+    if (entry.fmt_id == 29 || entry.fmt_id == 59 || entry.fmt_id == 92) {
+        return bmp_export(entry);  // G10: the export window and its error banners (bmp_export.cpp)
+    }
     return make_stub_window(entry);
 }
 

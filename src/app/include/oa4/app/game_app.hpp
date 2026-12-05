@@ -29,6 +29,7 @@
 #include "oa4/app/user_data.hpp"
 #include "oa4/app/windows/game_window.hpp"
 #include "oa4/app/windows/registry.hpp"
+#include "oa4/app/windows/system_services.hpp"
 #include "oa4/app/windows/window_manager.hpp"
 #include "oa4/render/camera.hpp"
 #include "oa4/render/framebuffer.hpp"
@@ -98,6 +99,7 @@ inline constexpr std::uint16_t rule_info = 0x1F2;   // the Patches page with an 
 }  // namespace code
 
 class AppWindowContext;
+class AppSystemServices;
 
 class GameApp {
 public:
@@ -144,7 +146,7 @@ public:
     [[nodiscard]] const render::Camera& camera() const noexcept { return camera_; }
     // A menu, list window, message or window is open (the simulation stands still).
     [[nodiscard]] bool modal_open() const noexcept;
-    [[nodiscard]] bool window_open() const noexcept { return windows_.is_open(); }
+    [[nodiscard]] bool window_open() const noexcept { return windows_.is_open() || game_windows_.modal_open(); }
     [[nodiscard]] std::string_view window_name() const noexcept;
     [[nodiscard]] bool menu_open() const noexcept { return flow_.menu_open(); }
     [[nodiscard]] bool list_open() const noexcept { return flow_.list_window_open(); }
@@ -173,12 +175,15 @@ public:
     // Game windows of the registry (windows/registry.hpp): open by name (tests, screenshots) and the open ones.
     bool open_game_window(std::string_view name);
     [[nodiscard]] std::vector<std::string_view> game_windows() const { return game_windows_.names(); }
+    // The programmed pause and the options of the System-menu windows without a remake feature yet.
+    [[nodiscard]] const SystemUiState& system_state() const noexcept { return system_state_; }
     // Rule pages (tests): the row (index into RulePage::rows()) of the last info box and the first visible row.
     [[nodiscard]] int rule_detail_row() const noexcept { return detail_shown_; }
     [[nodiscard]] int rules_first_row() const noexcept { return rules_scroll_; }
 
 private:
     friend class AppWindowContext;
+    friend class AppSystemServices;
     // Map screen.
     void enter_map_screen();
     void enter_title_screen();
@@ -207,8 +212,6 @@ private:
     [[nodiscard]] ModalWindow bank_window();
     bool bank_click(std::int32_t id);
     void open_report();
-    [[nodiscard]] ModalWindow options_window(render::Point at);
-    [[nodiscard]] ModalWindow speed_window(render::Point at);
     void open_info();
     [[nodiscard]] ModalWindow info_window();
     // System > Mods (M8.11): the mod manager; the selection is stored at once (openA4.json), the installed set
@@ -227,7 +230,6 @@ private:
     // Info box of the rule row `row` (index into RulePage::rows()); opens after the rules page closed itself.
     [[nodiscard]] ModalWindow rule_detail_window(std::size_t row);
     void rules_select(int step);
-    void open_pause(render::Point at);
     // Replaces caption and buttons of the open window with a freshly built one (labels follow the settings).
     void refresh_window(const ModalWindow& fresh);
     void queue_message(int speaker, int dialog, const std::string& own_text = {}, bool force = false);
@@ -267,6 +269,7 @@ private:
     std::unique_ptr<ModsPage> mods_page_;
     WindowHost windows_;
     WindowManager game_windows_;
+    SystemUiState system_state_;  // options of the System-menu windows without a remake feature yet, the pause program
     std::unique_ptr<AppWindowContext> window_ctx_;
     std::optional<PaletteChoice> palette_override_;  // a window's own palette (Börse)
     std::deque<ui::ResolvedMessage> messages_;

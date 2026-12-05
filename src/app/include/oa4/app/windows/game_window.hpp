@@ -28,6 +28,7 @@ class GameSession;
 namespace audio {
 class AudioService;
 }
+class SystemServices;
 
 // Palette the presentation needs for the current screen.
 struct PaletteChoice {
@@ -37,8 +38,8 @@ struct PaletteChoice {
 };
 
 // The remake's own windows (app_window.hpp) that still stand in for an original window until its package replaces
-// them (G5 report, G9 bank, G10 options / speed / pause / quit, G11 info).
-enum class LegacyWindow : std::uint8_t { bank, report, options, speed, pause_program, info, quit };
+// them (G5 report, G9 bank, G11 info).
+enum class LegacyWindow : std::uint8_t { bank, report, info };
 
 // What a window may use of the game. Implemented by GameApp and by test fakes.
 class WindowContext {
@@ -79,6 +80,8 @@ public:
     [[nodiscard]] virtual audio::AudioService* audio() { return nullptr; }
     // Palette override while a window shows its own picture (Börse: PLTJ.COL); nullopt = back to the screen's.
     virtual void set_palette(std::optional<PaletteChoice> palette) = 0;
+    // Settings and System menu of the System-menu windows (system_services.hpp); null in test fakes.
+    [[nodiscard]] virtual SystemServices* system() { return nullptr; }
 };
 
 enum class Step : std::uint8_t { keep, close };
@@ -112,6 +115,9 @@ public:
     // The window's opener was triggered again while the window is open (UMSATZ steps its stage, ui.md 11).
     // Step::close closes it. Only non-modal windows get this.
     virtual Step retrigger(WindowContext& ctx);
+    // The window above this one closed (a child such as the text input): its area is restored, redraw changed content.
+    // Step::close closes this window too.
+    virtual Step on_resume(WindowContext& ctx);
     // Restores what open() drew. Default: closes the A4.FMT windows drawn with draw_fmt in reverse order.
     virtual void close(WindowContext& ctx);
 

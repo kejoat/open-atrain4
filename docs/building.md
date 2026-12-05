@@ -64,8 +64,8 @@ used). Missing files are named in an error window and in the log; nothing is eve
 - **Title and System menu** like the original (owner decision 2026-12-05): Neues Spiel (the maps of the data folder),
   Spiel laden / Spiel sichern (ten slots), Optionen, then the remake's entries *Patches* (the same word in German and English),
   *Spielregeln / Gameplay tweaks* and *Mods*, then Spielinfo (map, date and the **modified rules** marker; its buttons
-  open the Patches and Gameplay tweaks pages read-only), Spieltakt (speed 0..80), Pause Prog. (stops until a key or
-  click), Beenden. On the title screen *Karteneditor / Map editor* follows *Mods*. *Mods* opens the mod manager (below). The remake's entries are cut into the original menu picture `MENUSYS2.256`: each
+  open the Patches and Gameplay tweaks pages read-only), Spieltakt (speed 0..80), Pause Prog. (a programmed date at which
+  the game stops until a key or click), Beenden (asks for confirmation). On the title screen *Karteneditor / Map editor* follows *Mods*. *Mods* opens the mod manager (below). The remake's entries are cut into the original menu picture `MENUSYS2.256`: each
   is a copy of the Optionen button with the label written in the picture's own letters (a letter the picture lacks,
   such as the M of MODS, uses the date bar's `ASC16S` font, and so does a label too wide for the button).
 - **Optionen** in the style of the original's options window (`A4.FMT` window 93: a white bar with the caption per

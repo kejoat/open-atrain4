@@ -1,10 +1,299 @@
-// Optionen in A4.FMT form, window 93 (ui.md 17). Package G10. Until then the remake's options window stands in.
+// Optionen, window 93 (ui.md 17): the original's 408 x 200 window verbatim (ZEITANZEIGE, MUSIK, RASTER, SYMBOLLEISTE,
+// NACHRICHT, TAG/NACHT; chosen button green with white text), then a rule and the remake's own options in the same
+// look (language, canvas, scrolling). The records come from the player's A4.FMT; without window 93 there (tests) the
+// built-in copy of the German file below is used. Hit ids are 1000 + record index, so the original's buttons keep the
+// ids of the original (economy.md 13.1: 0x3E8 / 0x3E9 clock, 0x3EA..0x3EE music, 0x3EF.. grid, quick menu, message,
+// day and night).
+#include <algorithm>
+#include <array>
+#include <string>
+#include <vector>
+
 #include "factories.hpp"
+#include "oa4/app/windows/system_services.hpp"
+#include "oa4/core/log.hpp"
+#include "system_widgets.hpp"
 
 namespace oa4::app::factory {
+namespace {
 
-std::unique_ptr<GameWindow> options(const WindowEntry& entry) {
-    return make_legacy_window(entry, LegacyWindow::options);
+constexpr std::uint32_t kOptionsWindow = 93;
+constexpr std::int32_t kOptionsSaveId = 2003;
+constexpr std::int32_t kWidth = 408;
+constexpr std::int32_t kOriginalHeight = 200;
+constexpr std::uint16_t kMenuItem = 0xA3;
+
+// The remake's section: two columns of 192 below a rule, 37 apart (bar 13 + 2 + buttons 18 + 4).
+constexpr std::int32_t kRuleY = 200;
+constexpr std::int32_t kExtrasY = 209;
+constexpr std::int32_t kExtrasPitch = 37;
+constexpr std::int32_t kColumnW = 192;
+constexpr std::int32_t kExtrasBottom = 11;
+constexpr int kExtraSections = 6;
+// TODO(G12): a row of the music and effects volume (Settings::music_volume / effects_volume, ui.md 18.3) goes below
+// the last row: two more sections of this kind (volume - / value / +), the window grows by kExtrasPitch. Not on main
+// yet, so the controls are missing.
+
+// Hit indexes of the original's buttons (record order of window 93).
+constexpr std::uint16_t kClock12 = 1000;
+constexpr std::uint16_t kClock24 = 1001;
+constexpr std::uint16_t kMusicFirst = 1002;  // OHNE, FRUEHLING, SOMMER, HERBST, WINTER = 0..4
+constexpr std::uint16_t kMusicLast = 1006;
+constexpr std::uint16_t kGridOff = 1007;
+constexpr std::uint16_t kGridOn = 1008;
+constexpr std::uint16_t kQuickOff = 1009;
+constexpr std::uint16_t kQuickOn = 1010;
+constexpr std::uint16_t kMessagesOff = 1011;
+constexpr std::uint16_t kMessagesOn = 1012;
+constexpr std::uint16_t kDayNightOff = 1013;
+constexpr std::uint16_t kDayNightOn = 1014;
+constexpr std::uint16_t kExtraFirst = 1015;
+
+formats::FmtRecord rec(char type, std::vector<std::int32_t> numbers, std::string text = {}) {
+    formats::FmtRecord r;
+    r.type = type;
+    r.kind = formats::fmt_kind_of(type);
+    r.numbers = std::move(numbers);
+    r.text = std::move(text);
+    return r;
+}
+
+// Window 93 of the German CD's A4.FMT (ui.md 17); glyph letters: f = Ae, h = Ue.
+std::vector<formats::FmtRecord> builtin_original() {
+    return {
+        rec('D', {8, 9, 256, 13}),
+        rec('6', {24, 12}, "ZEITANZEIGE"),
+        rec('B', {136, 27, 128, 18}, "12 ST."),
+        rec('B', {8, 27, 127, 18}, "24 ST."),
+        rec('D', {8, 57, 256, 13}),
+        rec('6', {24, 60}, "MUSIK"),
+        rec('B', {8, 153, 255, 36}),
+        rec('4', {113, 164}, "OHNE"),
+        rec('B', {8, 75, 127, 38}),
+        rec('4', {47, 86}, "FRhHLING"),
+        rec('B', {8, 114, 127, 38}),
+        rec('4', {47, 125}, "SOMMER"),
+        rec('B', {136, 75, 127, 38}),
+        rec('4', {175, 86}, "HERBST"),
+        rec('B', {136, 114, 127, 38}),
+        rec('4', {175, 125}, "WINTER"),
+        rec('D', {272, 9, 128, 13}),
+        rec('6', {288, 12}, "RASTER"),
+        rec('B', {336, 27, 64, 18}, "AUS"),
+        rec('B', {272, 27, 63, 18}, "EIN"),
+        rec('D', {272, 57, 128, 13}),
+        rec('6', {277, 60}, "SYMBOLLEISTE"),
+        rec('B', {336, 75, 64, 18}, "AUS"),
+        rec('B', {272, 75, 63, 18}, "EIN"),
+        rec('D', {272, 105, 128, 13}),
+        rec('6', {288, 108}, "NACHRICHT"),
+        rec('B', {336, 123, 64, 18}, "AUS"),
+        rec('B', {272, 123, 63, 18}, "EIN"),
+        rec('D', {272, 153, 128, 13}),
+        rec('6', {288, 156}, "TAG/NACHT"),
+        rec('B', {336, 171, 64, 18}, "AUS"),
+        rec('B', {272, 171, 63, 18}, "EIN"),
+    };
+}
+
+std::int32_t caption_width(const std::string& s) {
+    std::int32_t w = 0;
+    for (const char ch : s) {
+        w += ch == ' ' ? 4 : 9;  // ASC08L advance (ui.md 2.3)
+    }
+    return w;
+}
+
+struct ExtraSection {
+    Text caption;
+    bool on;  // chosen = left (EIN / DEUTSCH)
+    Text left;
+    Text right;
+};
+
+class OptionsWindow final : public GameWindow {
+public:
+    Step open(WindowContext& ctx) override {
+        sys_ = ctx.system();
+        if (sys_ == nullptr) {
+            OA4_LOG_ERROR("app", "options window: the app offers no System services");
+            return Step::close;
+        }
+        build(ctx);
+        height_ = static_cast<std::int32_t>(window_().height);
+        at_ = sys_->menu_window_position(kMenuItem, {kWidth, height_});
+        sys_->close_system_menu();
+        set_hit_offset(at_);
+        ui::Desktop& desk = ctx.desktop();
+        {
+            const ui::CursorPause pause(desk);
+            desk.hover().clear(desk.canvas());
+            desk.stack().save(desk.canvas(), kOptionsSaveId, at_.x, at_.y, kWidth, height_);
+        }
+        draw(ctx, true);
+        return Step::keep;
+    }
+
+    Step on_event(WindowContext& ctx, std::uint16_t code) override {
+        Settings& s = sys_->settings();
+        SystemUiState& u = sys_->ui_state();
+        switch (code) {
+            case kClock12:
+            case kClock24:
+                s.hour12 = code == kClock12;
+                break;
+            case kGridOff:
+            case kGridOn:
+                u.grid = code == kGridOn;
+                break;
+            case kQuickOff:
+            case kQuickOn:
+                u.quick_menu = code == kQuickOn;
+                break;
+            case kMessagesOff:
+            case kMessagesOn:
+                s.messages = code == kMessagesOn;
+                break;
+            case kDayNightOff:
+            case kDayNightOn:
+                s.day_night = code == kDayNightOn;
+                break;
+            default:
+                if (code >= kMusicFirst && code <= kMusicLast) {
+                    // TODO(G12): start the track through WindowContext::audio()->play_music(n) (ui.md 18.3).
+                    u.music_mode = code - kMusicFirst;
+                } else if (code >= kExtraFirst && code < kExtraFirst + 2 * kExtraSections) {
+                    set_extra(s, (code - kExtraFirst) / 2, (code - kExtraFirst) % 2 == 0);
+                } else {
+                    return Step::keep;
+                }
+                break;
+        }
+        OA4_LOG_INFO("app", "option button {} pressed", code);
+        sys_->settings_changed();
+        build(ctx);
+        draw(ctx, false);
+        return Step::keep;
+    }
+
+    void close(WindowContext& ctx) override {
+        ui::Desktop& desk = ctx.desktop();
+        const ui::CursorPause pause(desk);
+        desk.hover().clear(desk.canvas());
+        desk.stack().restore(desk.canvas(), kOptionsSaveId, at_.x, at_.y);
+        close_fmt_windows(ctx);  // forgets the hit tables (nothing was drawn with draw_fmt)
+    }
+
+private:
+    [[nodiscard]] const formats::FmtWindow& window_() const { return layout_->windows().front(); }
+
+    static void set_extra(Settings& s, int section, bool left) {
+        Extras& x = s.extras;
+        switch (section) {
+            case 0:
+                s.language = left ? Language::de : Language::en;
+                break;
+            case 1:
+                x.classic_canvas = left;
+                break;
+            case 2:
+                x.smooth_scrolling = left;
+                break;
+            case 3:
+                x.edge_scrolling = left;
+                break;
+            case 4:
+                x.mouse_wheel = left;
+                break;
+            default:
+                x.drag_scrolling = left;
+                break;
+        }
+    }
+
+    // The records: the original's window, a rule and the remake's sections (language of the player's choice).
+    void build(WindowContext& ctx) {
+        const formats::A4Fmt* fmt = ctx.desktop().resources().fmt;
+        std::vector<formats::FmtRecord> records;
+        if (fmt != nullptr && fmt->windows().size() > kOptionsWindow) {
+            const formats::FmtWindow& w = fmt->window(kOptionsWindow);
+            if (w.width == kWidth && w.height == kOriginalHeight) {
+                records = w.records;
+            }
+        }
+        if (records.empty()) {
+            records = builtin_original();
+        }
+        const Language lang = ctx.language();
+        const Settings& s = sys_->settings();
+        const Extras& e = s.extras;
+        const std::array<ExtraSection, kExtraSections> sections{{
+            {Text::language, lang == Language::de, Text::language_name, Text::language_name},
+            {Text::classic_canvas, e.classic_canvas, Text::on, Text::off},
+            {Text::smooth_scrolling, e.smooth_scrolling, Text::on, Text::off},
+            {Text::edge_scrolling, e.edge_scrolling, Text::on, Text::off},
+            {Text::mouse_wheel, e.mouse_wheel, Text::on, Text::off},
+            {Text::drag_scrolling, e.drag_scrolling, Text::on, Text::off},
+        }};
+        records.push_back(rec('L', {8, kRuleY, kWidth - 9, kRuleY, 0, 0}));
+        for (int k = 0; k < kExtraSections; ++k) {
+            const ExtraSection& sec = sections[static_cast<std::size_t>(k)];
+            const std::int32_t x = 8 + (k % 2) * (kColumnW + 8);
+            const std::int32_t y = kExtrasY + kExtrasPitch * (k / 2);
+            const std::string caption = text(sec.caption, lang);
+            records.push_back(rec('D', {x, y, kColumnW, 13}));
+            records.push_back(rec('6', {x + std::max(4, (kColumnW - caption_width(caption)) / 2), y + 3}, caption));
+            // The language buttons carry the two language names; the others EIN / AUS.
+            const std::string left = k == 0 ? text(Text::language_name, Language::de) : text(sec.left, lang);
+            const std::string right = k == 0 ? text(Text::language_name, Language::en) : text(sec.right, lang);
+            records.push_back(rec('B', {x, y + 15, kColumnW / 2 - 1, 18}, left));
+            records.push_back(rec('B', {x + kColumnW / 2, y + 15, kColumnW / 2, 18}, right));
+        }
+        const std::int32_t height = kExtrasY + kExtrasPitch * ((kExtraSections + 1) / 2 - 1) + 15 + 18 + kExtrasBottom;
+        layout_ = std::make_unique<formats::A4Fmt>(
+            std::vector<formats::FmtWindow>{formats::FmtWindow{.id = kOptionsWindow,
+                                                               .width = static_cast<std::uint32_t>(kWidth),
+                                                               .height = static_cast<std::uint32_t>(height),
+                                                               .offset = 0,
+                                                               .records = std::move(records)}});
+        // Chosen buttons by hit index.
+        chosen_ = {static_cast<std::size_t>(s.hour12 ? kClock12 : kClock24) - 1000,
+                   static_cast<std::size_t>(kMusicFirst + sys_->ui_state().music_mode) - 1000,
+                   static_cast<std::size_t>(sys_->ui_state().grid ? kGridOn : kGridOff) - 1000,
+                   static_cast<std::size_t>(sys_->ui_state().quick_menu ? kQuickOn : kQuickOff) - 1000,
+                   static_cast<std::size_t>(s.messages ? kMessagesOn : kMessagesOff) - 1000,
+                   static_cast<std::size_t>(s.day_night ? kDayNightOn : kDayNightOff) - 1000};
+        for (int k = 0; k < kExtraSections; ++k) {
+            const bool on = sections[static_cast<std::size_t>(k)].on;
+            chosen_.push_back(static_cast<std::size_t>(kExtraFirst - 1000 + 2 * k + (on ? 0 : 1)));
+        }
+    }
+
+    void draw(WindowContext& ctx, bool first) {
+        ui::Desktop& desk = ctx.desktop();
+        const ui::CursorPause pause(desk);
+        desk.hover().clear(desk.canvas());
+        const ui::FmtRenderer renderer(*layout_, desk.resources().fonts);
+        ui::DrawnWindow drawn = renderer.draw(desk.canvas(), 0, at_.x, at_.y, sysui::window_options(ctx));
+        if (first) {
+            add_hit_table(std::move(drawn.hits));
+        }
+        for (const std::size_t index : chosen_) {
+            sysui::paint_chosen(desk.canvas(), desk.resources().fonts, window_(), at_, index);
+        }
+    }
+
+    SystemServices* sys_ = nullptr;
+    render::Point at_{};
+    std::int32_t height_ = kOriginalHeight;
+    std::unique_ptr<formats::A4Fmt> layout_;
+    std::vector<std::size_t> chosen_;
+};
+
+}  // namespace
+
+std::unique_ptr<GameWindow> options(const WindowEntry& /*entry*/) {
+    return std::make_unique<OptionsWindow>();
 }
 
 }  // namespace oa4::app::factory

@@ -639,19 +639,19 @@ out).
 | 0, 1, 2 | 272×230, 272×225 | NEUES SPIEL, SPIEL LADEN, SPIEL SICHERN (drive box + 10 rows) | System menu (`4917:000c`, `4917:0890`), section 5 | drawn from `A4.FMT` |
 | 5 | 144×96 | INFORMATION: GESAMTPLAN, LINIEN, FAHRPLÄNE | System > Spielinfo (`4a2b:0002`) | own window (rule options) |
 | 6, 7, 8, 9 | 560×316, 560×316, 560×352, 560×36 | overview map (scale 1/8, 1/4); line map (ZÜGE, BUSSE, BMP-ABZUG); schedule diagram (ZUGTYP, KURSBUCH, widget 83); name bar (STADT, BAHN-NAME) | the buttons of window 5 (`4a2b:0c56`, window ids from `DS:0x4B2E` / `0x4B32`) | missing |
-| 10 | 240×64 | GESCHWINDIGKEIT (slider LANGSAM … SCHNELL) | System > Spieltakt (`586a:000a`) | own window |
-| 11 | 200×120 | PROGRAMMIERUNG PAUSE (AUS/EIN, T/M/J, + / −) | System > Pause Prog. (`586a:023e`) | own window |
-| 13 | 192×64 | BEENDEN, `<OK>` | System > Beenden (`586a:0736`) | missing (the remake quits at once) |
-| 15 | 448×40 | "ZEITGEBER-PAUSE AKTIVIERT; MIT MAUSKLICK WEITER" | `sim_hourly`, when the programmed pause fires | missing |
-| 19 | 240×136 | EDIT: on-screen keyboard (8.3) | name buttons (`5560:000c`) | missing |
+| 10 | 240×64 | GESCHWINDIGKEIT (slider LANGSAM … SCHNELL) | System > Spieltakt (`586a:000a`) | **done (G10)**: `windows/speed.cpp` |
+| 11 | 200×120 | PROGRAMMIERUNG PAUSE (AUS/EIN, T/M/J, + / −) | System > Pause Prog. (`586a:023e`) | **done (G10)**: `windows/pause_program.cpp` |
+| 13 | 192×64 | BEENDEN, `<OK>` | System > Beenden (`586a:0736`) | **done (G10)**: `windows/quit.cpp` |
+| 15 | 448×40 | "ZEITGEBER-PAUSE AKTIVIERT; MIT MAUSKLICK WEITER" | `sim_hourly`, when the programmed pause fires | **done (G10)**: fires in `GameApp::run_ticks` |
+| 19 | 240×136 | EDIT: on-screen keyboard (8.3) | name buttons (`5560:000c`) | **done (G10)**: `windows/text_input.cpp`, API `windows/text_input.hpp`; grid layout hypothesis |
 | 20, 21, 22, 27 | | ANZEIGE normal/breit, 180° view, EBENE, SCHNELLGANG banner | right panel (4.4) | map function only, windows missing |
 | 23 | 360×120 | FAHRPLAN (caption only, content drawn by code): the departure-time chooser of SETZEN / ALLE SET; returns the chosen value or 100 for cancel (16.4) | schedule tools (`36bd:0004`) | missing |
 | 24 | 368×112 | NACHRICHT | section 3 | done |
 | 28 | 304×64 | SPEZIAL: FÄHRT / NICHT × 12 months | schedule windows (`36bd:36a2`) | missing |
-| 29 | 153×80 | NAME, SICHER?, BESTÄT / ABBRECH | BMP export (`4ccc:0324`) | missing |
+| 29 | 153×80 | NAME, SICHER?, BESTÄT / ABBRECH | BMP export (`4ccc:0324`) | **window done (G10)**: `windows/bmp_export.cpp` (the file writer is G11's) |
 | 30–54 | 112 × 180…412 | construction and vehicle tool windows: tool k → window k + 30 (section 16) | left sub-menus (section 9) | missing |
 | 55, 56 | 272×352 | Super Projects HGV / SCHWEBEBAHN (route plan, cost estimate, ANNEHMEN) | tools 25, 26 (`5051`) | missing |
-| 59, 92 | | disk write error, ".BMP FILE WRITE ERROR!" | BMP export (`4ccc`) | missing |
+| 59, 92 | | disk write error, ".BMP FILE WRITE ERROR!" | BMP export (`4ccc`) | banners done (G10; 92 on a failed write) |
 | 70–72 | 560 × 32 / 96 / 144 | Umsatz sales bar, three stages (section 11) | bottom bar 0x89 | missing |
 | 73–77 | 280 × 100…232 | Bericht: AKTIVA, AUSLAGEN, VERBINDLICHKEITEN, KAPITAL, ERTRÄGE (section 12) | bottom bar 0x8A; annual report in `sim_daily` | done (G5; the annual report's opening from `sim_daily` is not wired yet) |
 | 78, 79 | 560×200, 560×168 | Filialen: detail and list (section 13) | bottom bar 0x8B | missing |
@@ -659,7 +659,7 @@ out).
 | 81, 82 | 272×192, 288×192 | Börse: company list, INFO / trade (section 15.1) | bottom bar 0x8D | missing |
 | 83, 84 | 288×176, 272×176 | Bank: due loans, new loan (section 15.2) | bottom bar 0x8E | logic done, own window instead of these |
 | 85, 86, 87 | 256×112, 256×160, 256×88 | station without / with VERKL / VERGR (by station type), bus stop | map click (section 16.6) | missing |
-| 93 | 408×200 | options: ZEITANZEIGE, MUSIK, RASTER, SYMBOLLEISTE, NACHRICHT, TAG/NACHT | System > Optionen (`270c:0000`) | own window |
+| 93 | 408×200 | options: ZEITANZEIGE, MUSIK, RASTER, SYMBOLLEISTE, NACHRICHT, TAG/NACHT | System > Optionen (`270c:0000`) | **done (G10)**: `windows/options.cpp` |
 
 Empty records: 3, 4, 12, 25, 26, 61–69, 94, 95. *Unused:* 14 (the manual's share-price question, a copy check), 16–18
 (game-over banners; the game end runs news pictures instead, `1177:1b0e`), 57, 58, 60 (disk errors), 88 (an empty
@@ -1095,11 +1095,51 @@ passengers, rank). Values: transport.md 3.8.4 (passengers = AS/SB `+6` × 10, fr
 
 ## 17. System-menu windows in `A4.FMT` look **[new 2026-12-05]**
 
-The remake draws its own windows for Optionen, Spieltakt, Pause Prog., Spielinfo, Beenden and the bank
-(`app_window.hpp`). The original's are windows 93, 10, 11, 5–9, 13 and 83 / 84, at the positions of section 5 step 3
-(x 240, y by item). They are rebuilt from their records; the remake-only options (Extras, rule pages) keep their own
-windows but use the same renderer and look. Spielinfo (window 5) plays **music track 7** while open (`4a2b:002d`) and
-opens 6–9 from its buttons.
+Package G10 (2026-12-05): Optionen, Spieltakt, Pause Prog., Beenden, the text input and the BMP export window run on
+the window framework (`src/app/src/windows/{options,speed,pause_program,quit,text_input,bmp_export}.cpp`); Spielinfo
+(5-9) and the bank (83 / 84) are G11 / G9. The windows use the `SystemServices` of the app
+(`windows/system_services.hpp`: settings, the System menu, quit, the programmed pause).
+
+**Positions** *(verified: captures `system/05`, `07`, `08`, `09`)*: Spieltakt (240 x 64), Pause Prog. (200 x 120) and
+Beenden (192 x 64) at x 240, y by item (section 5 step 3: 144, 160, 176); the System menu stays open under them in the
+original, the remake closes it first. **Optionen (408 x 200) is at x 136, y 96**, not at x 240 (the capture shows
+136 / 96 at Classic; the y is the item's rule). Chosen buttons are filled **0xCB** (green) with white text 0xBF
+(PLT1 bank 3: 65, 130, 81), the others are the grey `B` buttons.
+
+**Optionen (93)**: the ids of the records are the original's (economy.md 13.1): 1000 `12 ST.`, 1001 `24 ST.`, 1002 OHNE,
+1003 FRUEHLING, 1004 SOMMER, 1005 HERBST, 1006 WINTER (music 0..4), 1007 / 1008 RASTER AUS / EIN, 1009 / 1010
+SYMBOLLEISTE AUS / EIN, 1011 / 1012 NACHRICHT AUS / EIN, 1013 / 1014 TAG/NACHT AUS / EIN. The remake has no grid, quick
+panel or music buttons yet: RASTER, SYMBOLLEISTE and MUSIK are kept for the session (`SystemUiState`); music will call
+`WindowContext::audio()->play_music(n)` when G12 is merged. Below a rule (y 200) follow the remake's sections in two
+columns of 192, 37 apart from y 209: language, classic canvas, smooth / edge / wheel / drag scrolling (ids 1015 +
+2 x section + 0 left / 1 right). TODO (G12): music and effects volume (`Settings::music_volume` / `effects_volume`) as
+a row below (18.3).
+
+**Spieltakt (10)** *(verified for the pixels: captures `system/07`, `title/08`, `title/09`)*: the records draw title,
+the two arrow buttons (ids 1000 left / 1001 right) and the labels; the slider is code: **41 cells of 3 x 17 at
+x 38 + 4 c, y 28** (grey 0x0B on the light interior), grid ids 0x100 + c (kind 10, 41 x 1 of 3 x 17 with 1-pixel
+gaps), speed = 2 c; the chosen cell is black (0xBB; **0xCC at speed 0** in the capture: hypothesis for the rule);
+below each cell a tick at x 39 + 4 c, rows 47-48, row 49 as well for every fifth cell; the chosen cell's tick is drawn
+in the knob colour. The arrows step by one cell (hypothesis: the spec only has the slider event).
+
+**Pause Prog. (11)** *(verified for the pixels: capture `system/08`)*: records 1000 AUS, 1001 EIN, 1002 left, 1003
+right, 1004 up, 1005 down (the cross of four `C` buttons), `T/M/J` label. Code draws the date field at (24, 92)
+96 x 14 in 0x0C with the text `TT MMM J JJJ` (ASC16L, 0x90, glyph top y 90); the start value is the game date
+("01 APR J 001"); a yellow (0xB7) cursor mark 7 wide sits at the last glyph of the chosen part (x 112..118, rows 90-91
+above and row 106 below the field, for the year). **Hypothesis (not in the spec):** left / right choose day, month or
+year, up / down change it by one with wrap; EIN turns the programmed pause on. When the game date reaches it
+(`PauseProgram::due`) the game stops and banner 15 (448 x 40, centred; the original's position is unknown) waits for a
+key or click, then the program is off. The original keeps the date in `DS:0x0FD2..0x0FD8` and in the saves
+([`formats/saves.md`](formats/saves.md)); the remake keeps it for the session only.
+
+**Beenden (13)**: `<OK>` quits; Esc or a right click cancels. **Text input (19)**: see 8.3; the grid of 65 cells is
+13 x 5 of 13 x 18 at (10, 40) *(hypothesis, no capture)*, cells in the order A-Z, space, 0-9, the punctuation of
+0x21..0x40, the umlaut letters f g h (the last three cells are empty), field at (62, 10) 168 x 20, buttons 1000 OK,
+1001 BS, 1002 DEL; callers use `request_text_input()` + `open_window("text_input")`. **BMP export (29)**: 1000 name
+field (opens the text input), 1001 BESTAET writes through the caller's callback, 1002 ABBRECH; a failed write shows
+banner 92 (`request_bmp_export()` + `open_window("bmp_export")`; the file writer and the trigger are G11's).
+
+Spielinfo (window 5) plays **music track 7** while open (`4a2b:002d`) and opens 6-9 from its buttons.
 
 ## 18. Sound and music triggers **[new 2026-12-05]** *(code)*
 
