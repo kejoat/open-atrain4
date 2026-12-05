@@ -7,8 +7,10 @@
 // Every state change goes through a sim command; the windows only read the transport state.
 #include <algorithm>
 #include <array>
+#include <format>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "../windows/factories.hpp"
 #include "oa4/core/log.hpp"
@@ -191,7 +193,69 @@ private:
 // Purchase (windows 32 / 37)
 
 constexpr std::int32_t kTrainWindow = 32;
-constexpr std::uint8_t kModelMark = 0xC1;  // hypothesis: the selected model's frame (capture tools/03: red)
+constexpr std::uint8_t kModelFrame = 0x0F;  // 33d2:0752 / 3465:0538: every model cell's frame
+constexpr std::uint8_t kModelMark = 0xCC;   // the chosen model's frame
+constexpr std::int32_t kFirstBusModel = 43;
+constexpr std::int32_t kLastModel = 52;
+// TECHNISCHE ANGABEN picture TCARD<model - 1>.256 (33d2:05e0), window relative: trains (264, 240), buses (8, 240).
+constexpr render::Point kTrainCardAt{kToolWindowAt.x + 264, kToolWindowAt.y + 240};
+constexpr render::Point kBusCardAt{kToolWindowAt.x + 8, kToolWindowAt.y + 240};
+
+// One model frame (inclusive corners, screen coordinates).
+struct ModelFrame {
+    std::int32_t x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+};
+
+// The frames of 33d2:0752 (trains) and 3465:0538 (buses), ui.md 16.4: 20 pixels high, so neighbouring frames share
+// a line. Trains: 3 columns x 10 rows of models 1..30, then two columns of one monorail row (31, 32) and five
+// freight rows (33..42, column-wise); buses: one column of ten (43..52).
+std::vector<ModelFrame> model_frames(bool bus) {
+    const std::int32_t ox = kToolWindowAt.x;
+    const std::int32_t oy = kToolWindowAt.y;
+    std::vector<ModelFrame> out;
+    if (bus) {
+        for (std::int32_t r = 0; r < 10; ++r) {
+            out.push_back({ox + 8, oy + 32 + 19 * r, ox + 111, oy + 51 + 19 * r});
+        }
+        return out;
+    }
+    for (std::int32_t c = 0; c < 3; ++c) {
+        for (std::int32_t r = 0; r < 10; ++r) {
+            out.push_back({ox + 8 + 136 * c, oy + 33 + 19 * r, ox + 8 + 136 * (c + 1) - c / 2, oy + 52 + 19 * r});
+        }
+    }
+    const auto lower = [&](std::int32_t c, std::int32_t i) {
+        const std::int32_t y = oy + (i == 0 ? 225 : 227 + 19 * i);
+        return ModelFrame{ox + 8 + 124 * c, y, ox + 132 + 123 * c, y + 19};
+    };
+    for (std::int32_t c = 0; c < 2; ++c) {
+        out.push_back(lower(c, 0));
+    }
+    for (std::int32_t c = 0; c < 2; ++c) {
+        for (std::int32_t i = 1; i <= 5; ++i) {
+            out.push_back(lower(c, i));
+        }
+    }
+    return out;  // index = model - 1
+}
+
+// P widgets 10..13 of the window (33d2:05a0): the whole picture SYARYO<n - 9>.256, opaque, at the record's position.
+void draw_model_pictures(WindowContext& ctx, std::uint32_t fmt_id, render::Point at) {
+    ui::Desktop& desk = ctx.desktop();
+    const formats::A4Fmt* fmt = desk.resources().fmt;
+    if (fmt == nullptr) {
+        return;
+    }
+    for (const formats::FmtRecord& r : fmt->window(fmt_id).records) {
+        if (r.type != 'P' || r.numbers.size() < 3 || r.numbers[2] < 10 || r.numbers[2] > 13) {
+            continue;
+        }
+        const std::string name = std::format("SYARYO{}.256", r.numbers[2] - 9);
+        if (!desk.draw_picture(name, at.x + r.numbers[0], at.y + r.numbers[1])) {
+            OA4_LOG_WARN("app", "vehicle purchase: model picture {} of window {} not drawn", name, fmt_id);
+        }
+    }
+}
 
 // Remake hit ids of the A4.FMT boxes (the P widgets have no entries in the remake's table, so the boxes start at
 // 1000; the original's ids in brackets, transport.md 6.1).
@@ -227,6 +291,7 @@ public:
         OA4_LOG_SCOPE("PurchaseWindow::open", "window={}", fmt_id_);
         try {
             draw_fmt(ctx, fmt_id_, kToolWindowAt);
+            draw_model_pictures(ctx, fmt_id_, kToolWindowAt);
         } catch (const std::exception& e) {
             OA4_LOG_ERROR("app", "vehicle purchase: A4.FMT window {} not drawn ({})", fmt_id_, e.what());
             return Step::close;
@@ -316,19 +381,6 @@ private:
         return (bus_ ? 43 : 1) + k;
     }
 
-    // The grid cell of model m on the screen.
-    [[nodiscard]] std::optional<render::Rect> model_cell(int m) const {
-        const int first = bus_ ? kFirstBusModelEvent : kFirstModelEvent;
-        const int id = first + m - (bus_ ? 43 : 1);
-        for (const ModelColumn& c : columns()) {
-            const int k = id - (c.kind + 246);
-            if (k >= 0 && k < c.rows) {
-                return render::Rect{kToolWindowAt.x + c.dx, kToolWindowAt.y + c.dy + 19 * k, c.w, 18};
-            }
-        }
-        return std::nullopt;
-    }
-
     // Box `index` of the window's A4.FMT table; empty when the file has fewer boxes (a different or modded file).
     [[nodiscard]] render::Rect box(std::size_t index) const {
         if (hit_tables().empty() || index >= hit_tables().front().size() ||
@@ -353,23 +405,38 @@ private:
             }
         }
         draw_vehicle_grid(ctx, grid_, slot());
-        draw_model_mark(ctx);
+        draw_model_frames(ctx);
+        draw_card(ctx);
         draw_price(ctx);
         draw_ok(ctx);
         draw_data(ctx);
         desk.hover().resume(desk.canvas(), hovered);
     }
 
-    void draw_model_mark(WindowContext& ctx) {
+    // 33d2:0752 / 3465:0538: all frames in 0x0F, then the chosen model's frame in 0xCC.
+    void draw_model_frames(WindowContext& ctx) const {
         ui::Canvas& canvas = ctx.desktop().canvas();
-        if (marked_) {
-            canvas.outline(marked_->x, marked_->y, marked_->x + marked_->w - 1, marked_->y + marked_->h - 1,
-                           vcolour::interior);
+        const std::vector<ModelFrame> frames = model_frames(bus_);
+        for (const ModelFrame& f : frames) {
+            canvas.outline(f.x0, f.y0, f.x1, f.y1, kModelFrame);
         }
-        marked_ = model_cell(model());
-        if (marked_) {
-            canvas.outline(marked_->x, marked_->y, marked_->x + marked_->w - 1, marked_->y + marked_->h - 1,
-                           kModelMark);
+        const int k = model() - (bus_ ? kFirstBusModel : 1);
+        if (k >= 0 && k < static_cast<int>(frames.size())) {
+            const ModelFrame& f = frames[static_cast<std::size_t>(k)];
+            canvas.outline(f.x0, f.y0, f.x1, f.y1, kModelMark);
+        }
+    }
+
+    // TECHNISCHE ANGABEN picture (33d2:05e0): TCARD<model - 1>.256 for models 1..52, in sell mode the chosen slot's
+    // model; nothing for an empty slot (the previous picture stays, like the original).
+    void draw_card(WindowContext& ctx) const {
+        const int m = sell_mode() ? slot_model(ctx) : model();
+        if (m < 1 || m > kLastModel) {
+            return;
+        }
+        const render::Point at = bus_ ? kBusCardAt : kTrainCardAt;
+        if (!ctx.desktop().draw_picture(std::format("TCARD{:02}.256", m - 1), at.x, at.y)) {
+            OA4_LOG_WARN("app", "vehicle purchase: TCARD picture of model {} not drawn", m);
         }
     }
 
@@ -470,7 +537,6 @@ private:
     bool bus_;
     std::uint32_t fmt_id_;
     VehicleGrid grid_;
-    std::optional<render::Rect> marked_;
 };
 
 }  // namespace
