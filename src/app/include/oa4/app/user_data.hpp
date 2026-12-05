@@ -9,8 +9,11 @@
 // the game speed (Spieltakt) and the remake extras of ADR 0008 (all off = vanilla). Stored in openA4.json.
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <string>
+#include <variant>
+#include <vector>
 
 #include "oa4/app/texts.hpp"
 #include "oa4/sim/rules.hpp"
@@ -53,6 +56,17 @@ struct Extras {
 inline constexpr int kSpeedMax = 80;
 inline constexpr int kDefaultSpeed = 40;  // not in the spec: the original's start value of DS:0x0FAA is unknown
 
+// The player's mod selection (M8.11, design 8.2 / D3 (c)): which installed mods are on, in which order, and the
+// default values of their settings for the next new game. Same variant as scripting::SettingValue.
+using ModSettingValue = std::variant<bool, std::int64_t, std::string>;
+struct ModChoices {
+    // The enabled mods in load-order preference; nullopt = nothing chosen yet, every installed mod is on.
+    std::optional<std::vector<std::string>> enabled;
+    // Per mod id and setting id: the default for a new game (a setting not listed keeps the manifest's default).
+    std::map<std::string, std::map<std::string, ModSettingValue>> defaults;
+    friend bool operator==(const ModChoices&, const ModChoices&) = default;
+};
+
 struct Settings {
     std::optional<Language> language;  // menu language; unset = the edition's language
     bool messages = true;              // DS:0x0EE0
@@ -63,6 +77,7 @@ struct Settings {
     int editor_ui_scale = 0;  // map editor panels in percent (75..250); 0 = automatic (display content scale)
     int zoom = 0;             // whole-number zoom of the map screen canvas; 0 = automatic (render::auto_zoom)
     Extras extras{};
+    ModChoices mods{};         // System > Mods
     sim::RuleOptions rules{};  // bug fixes and tweaks chosen for the next new game (all off = original rules)
     friend bool operator==(const Settings&, const Settings&) = default;
 };

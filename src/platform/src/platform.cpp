@@ -3,6 +3,7 @@
 #include <SDL3/SDL.h>
 
 #include <atomic>
+#include <cctype>
 #include <format>
 #include <string>
 
@@ -161,6 +162,30 @@ Platform::~Platform() {
     SDL_Quit();
     SDL_SetLogOutputFunction(SDL_GetDefaultLogOutputFunction(), nullptr);
     g_alive = false;
+}
+
+bool open_folder(const std::filesystem::path& folder) {
+    // file:// URL with the path in UTF-8, characters outside the URL-safe set percent-encoded.
+    std::string url = "file://";
+    const auto u8 = folder.generic_u8string();
+    const std::string path(u8.begin(), u8.end());
+    if (path.empty() || path.front() != '/') {
+        url += '/';  // "C:/..." -> "file:///C:/..."
+    }
+    for (const char ch : path) {
+        const auto c = static_cast<unsigned char>(ch);
+        if (std::isalnum(c) != 0 || c == '/' || c == '-' || c == '_' || c == '.' || c == '~' || c == ':') {
+            url += ch;
+        } else {
+            url += std::format("%{:02X}", c);
+        }
+    }
+    if (!SDL_OpenURL(url.c_str())) {
+        OA4_LOG_WARN("platform", "cannot open folder {} ({}): {}", folder.string(), url, SDL_GetError());
+        return false;
+    }
+    OA4_LOG_INFO("platform", "opened folder {}", folder.string());
+    return true;
 }
 
 }  // namespace oa4::platform

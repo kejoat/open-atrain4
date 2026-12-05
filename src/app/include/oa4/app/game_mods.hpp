@@ -9,13 +9,15 @@
 //   load       the recorded mods that are installed, in load order, with their saved settings; game.migrate for
 //              another version, then game.load; missing or changed mods are listed for a dialog (comparison())
 //
-// Until the mod manager (M8.11) stores the player's selection, every installed mod counts as enabled.
+// The player's selection (mod manager, M8.11; ModChoices in user_data.hpp) decides which installed mods are enabled,
+// their order and the default settings of a new game; without a stored choice every installed mod counts as enabled.
 #include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <string>
 #include <vector>
 
+#include "oa4/app/user_data.hpp"
 #include "oa4/mods/manifest.hpp"
 #include "oa4/mods/mod_setup.hpp"
 #include "oa4/mods/mod_texts.hpp"
@@ -41,7 +43,7 @@ public:
     GameMods() = default;  // no mods
     // Never throws: a folder that cannot be read leaves the set empty (ERROR in module "mods"). `language` picks the
     // mods' texts ("de", "en").
-    explicit GameMods(const std::filesystem::path& mods_dir, std::string language = "en");
+    explicit GameMods(const std::filesystem::path& mods_dir, std::string language = "en", ModChoices choices = {});
     GameMods(const GameMods&) = delete;
     GameMods& operator=(const GameMods&) = delete;
     GameMods(GameMods&&) = delete;
@@ -53,8 +55,11 @@ public:
     // The loaded game-affecting mods in load order (copies; the session keeps them for the whole game).
     [[nodiscard]] std::vector<mods::Package> game_affecting() const;
     [[nodiscard]] const std::string& language() const noexcept { return language_; }
+    // The selection this set was loaded with.
+    [[nodiscard]] const ModChoices& choices() const noexcept { return choices_; }
 
 private:
+    ModChoices choices_;
     std::unique_ptr<mods::LoadedMods> loaded_;
     std::string language_ = "en";
 };
@@ -109,7 +114,7 @@ private:
     };
 
     SessionMods();
-    void add(mods::Package package, const save::SidecarMod* saved);
+    void add(mods::Package package, const save::SidecarMod* saved, const ModChoices* choices = nullptr);
 
     std::vector<Active> active_;
     std::vector<save::SidecarMod> kept_;

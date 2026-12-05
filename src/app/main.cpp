@@ -434,7 +434,8 @@ public:
                 .dirs = dirs,
                 .edition_language = data.game.language,
                 .persist_settings = !o.headless || !o.user_dir.empty(),
-                .mods = std::move(mods)},
+                .mods = std::move(mods),
+                .open_folder = [](const fs::path& folder) { return oa4::platform::open_folder(folder); }},
                settings) {}
 
     // The title menu's "map editor" entry ended the game loop.
@@ -701,8 +702,8 @@ int run_editor_mode(const Options& o, const oa4::app::UserDirs& dirs, oa4::platf
 }
 
 // Mods (M8.5, M8.10): the maps of every installed mod join the new-game list; new games use the game-affecting mods,
-// loads compare with them. Until the mod manager (M8.11) stores the player's selection, all installed mods count as
-// enabled. A broken mod never stops the game (logged, D5).
+// loads compare with them. The player's selection (System > Mods, M8.11) decides; without one all installed mods
+// count as enabled. A broken mod never stops the game (logged, D5).
 void add_mods(LoadedData& data, const fs::path& data_root, const oa4::app::GameMods& game_mods) {
     const oa4::mods::LoadedMods* mods = game_mods.loaded();
     if (mods == nullptr || mods->resolution().load_order.empty()) {
@@ -776,8 +777,8 @@ int run_game(const Options& o, const oa4::app::UserDirs& dirs, const std::string
         window.set_fullscreen(true);
     }
     const oa4::app::Language language = settings.language.value_or(data->game.language);
-    const auto game_mods =
-        std::make_shared<const oa4::app::GameMods>(dirs.mods, language == oa4::app::Language::de ? "de" : "en");
+    const auto game_mods = std::make_shared<const oa4::app::GameMods>(
+        dirs.mods, language == oa4::app::Language::de ? "de" : "en", settings.mods);
     add_mods(*data, o.data, *game_mods);
     if (o.editor) {
         return run_editor_mode(o, dirs, window, data.get(), language);

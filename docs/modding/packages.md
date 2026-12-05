@@ -23,6 +23,33 @@ with the reason), `error` (the package is rejected) or `shadowed` (another copy 
 `--enable`, all installed mods count as enabled; with it, the given ids in that order are the player's selection.
 Every mod that cannot load is also written to the log as a warning with its id, version, file and the exact reason.
 
+## The mod manager in the game
+
+System menu → **Mods** (title screen or running game) lists every package of the `mods` folder:
+
+| Status | Meaning |
+|---|---|
+| ON | loads, in the order shown (the enabled mods come first, in load order) |
+| OFF | installed, not enabled |
+| ERROR | rejected package (the validation errors are in the details), conflict, load-order cycle, or enabled but not installed |
+| INCOMPATIBLE | wrong game version, Lua API or edition |
+| MISSING (dependency) | a required mod is missing, disabled, not loadable or has the wrong version |
+
+The box on the right shows the author, licence, the exact reason for every state other than ON/OFF, what the mod changes
+(rule keys, asset folder, maps, scripts, texts), its dependencies and conflicts, and rule keys that another enabled mod
+sets too. **ON/OFF** switches the selected mod, the arrow buttons move it in the load order (later mods win), **Settings**
+shows the mod's settings (click a value to change it; they are the defaults of the next new game), **Open folder**
+shows the mods folder in your file manager (restart the game after adding mods). Keys: `B`/`N` previous / next mod,
+`E` or Space on/off, `U`/`D` order, `S` settings, `O` folder, `+`/`-` scroll the details.
+
+Your choice is stored in `openA4.json` (`"mods"`: `"enabled"` in load order, `"defaults"` per mod and setting). Until you
+change something, every installed mod is on; after that, a mod you install later is off until you switch it on.
+
+**What applies when.** A mod that changes the game itself (rule patches, maps, sim scripts) applies to the *next new
+game*: a game is played with the mods it started with, and a running game shows those mods locked. Cosmetic mods (texts,
+pictures, sounds, UI scripts) can be switched at any time. Maps of a newly enabled mod appear in the new-game list after a
+restart; a disabled mod's maps leave it at once.
+
 ## What a package may contain
 
 - File types: `json lua png wav flac ogg txt md`, licence and readme files without extension (`LICENSE`, `LICENCE`,
