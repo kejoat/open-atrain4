@@ -30,6 +30,15 @@ if(OPENA4_BUILD_TESTS)
                      --journal "${CMAKE_CURRENT_BINARY_DIR}/sim-commands-journal.json")
     set_tests_properties(cli.sim-commands PROPERTIES TIMEOUT 120
         PASS_REGULAR_EXPRESSION "cmd tick 2818 [^;]*loan_take amount=100000 term=1 -> ok.*loan_repay slot=0 -> no_early_repayment")
+    # The generated tables of docs/modding/rules.md must match the rule catalogue (M8.1).
+    add_test(NAME cli.rules-doc
+             COMMAND ${CMAKE_COMMAND} "-DCLI=$<TARGET_FILE:openA4-cli>" "-DDOC=${PROJECT_SOURCE_DIR}/docs/modding/rules.md"
+                     -P "${PROJECT_SOURCE_DIR}/tests/cli/check_rules_doc.cmake")
+    # A rule option from the command line reaches the run (tweak.monthly_payment on 1 May).
+    add_test(NAME cli.sim-option
+             COMMAND openA4-cli sim run --days 31 --option tweak.monthly_payment --option tweak.monthly_payment.amount=777)
+    set_tests_properties(cli.sim-option PROPERTIES TIMEOUT 120
+        PASS_REGULAR_EXPRESSION "rule option tweak.monthly_payment.amount=777")
     # The root enables testing only after add_subdirectory(src), so src/ gets no CTestTestfile that would list this
     # folder; let the root test file include ours directly.
     set_property(DIRECTORY "${PROJECT_SOURCE_DIR}" APPEND PROPERTY TEST_INCLUDE_FILES

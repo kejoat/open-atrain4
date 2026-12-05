@@ -32,6 +32,14 @@ struct Averages {
 [[nodiscard]] constexpr std::uint16_t percent16(std::uint32_t price, std::uint32_t k) noexcept {
     return static_cast<std::uint16_t>(((k * price) & 0xFFFFU) / 100U);
 }
+// percent16, or with `wide` (fix.market.percent_overflow) k x P / 100 from the 32-bit product, capped at 65,535.
+[[nodiscard]] constexpr std::uint16_t percent(std::uint32_t price, std::uint32_t k, bool wide) noexcept {
+    if (!wide) {
+        return percent16(price, k);
+    }
+    const std::uint64_t v = static_cast<std::uint64_t>(k) * price / 100U;
+    return static_cast<std::uint16_t>(v > 0xFFFFU ? 0xFFFFU : v);
+}
 
 // stock_prices_daily (2696:0040): 04:00 on working days and once at new game.
 void stock_prices_daily(City& city, GameState& state);

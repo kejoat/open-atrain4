@@ -1,17 +1,128 @@
 #pragma once
-// Rule options of the remake (plan.md section 4; economy.md 13.3). Vanilla = all defaults.
+// Rule options of the remake (ADR 0008, design docs/design/mod-api.md section 7, roadmap M8.1). Vanilla = all off.
+//
+// Two kinds, each with a stable id that saves (OPENA4.JSON "options") and the Extras menu use:
+// - fix.<area>.<name>: switches off one quirk from the specs' quirk lists (economy.md 14, transport.md 8,
+//   city-and-market.md 1.11 / 2 / 4 / 6). Off = the original's behaviour, bit for bit.
+// - tweak.<name>: the owner's comfort options (plan.md section 4); tweaks with a number carry it as a parameter
+//   option "tweak.<name>.<param>" that only counts while its tweak is on.
+// The catalogue (option_catalogue()) lists every option with its spec reference; docs/modding/rules.md is generated
+// from it by `openA4-cli mod rules --markdown`.
+
+#include <cstdint>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
 
 namespace oa4::sim {
 
-struct RuleOptions {
-    bool bank_always_open = false;  // skip the day-type and office-hours refusals of the bank (9.1)
-    bool no_tax = false;            // skip the 1 June tax payment (8)
-    // Town growth's clearance test ignores the view mode (city-and-market.md 1.11 quirk 6). Vanilla (false): an
-    // underground view of the active map window makes cell_free refuse empty cells, so growth depends on the view.
-    bool growth_ignores_view = false;
-    // Stock base prices from BASE.DAT (city-and-market.md 4.2). Vanilla (false): the original reads the far pointer
-    // and the palette words at DS:0x1F26 instead (the base-price bug).
-    bool fixed_stock_bases = false;
+struct FixOptions {
+    // --- economy.md 14 (and 6) ---
+    bool saturating_cash = false;         // interest, dividends, tax, loan repayment use the clamped add (14.1)
+    bool stop_upkeep_size = false;        // bus-stop upkeep reads the stop's own size class (14.3)
+    bool dividend_signed_change = false;  // a falling price lowers the dividend rate (14.5)
+    bool leap_day_loans = false;          // a loan due on 29 February of a non-leap year is due on 28 February (14.6)
+    bool keep_tax_on_load = false;        // a load clears the tax due only outside April..June (14.7)
+    bool no_milestone_marker = false;     // unpaid tax / loans do not write 0x10 / 0x11 into the milestone level (14.9)
+    bool vehicle_value_sell_mode = false;  // the vehicle valuation ignores the train dialog's sell mode (6)
+    // --- land valuation (city-and-market.md 2, economy.md 6) ---
+    bool land_valuation_xy = false;  // the walk of a counted cell starts at the cell itself, not at (row, x)
+    bool land_last_row = false;      // row 127 is valued too
+    // --- transport.md 8 ---
+    bool station_track_field = false;     // station track test reads the 2-bit field of the cell (8.1)
+    bool schedule_12_13 = false;          // schedule nibbles 12 / 13 stop one hour like 14 (8.2)
+    bool station_revenue_stat = false;    // train stations count the booked income R / 4 (8.4)
+    bool boarding_cost_category = false;  // buses book the boarding cost as bus expense (8.5)
+    bool freight_income = false;          // freight income with a 32-bit product (8.5)
+    bool no_self_block = false;           // the collision test skips the vehicle's own cars (8.7)
+    bool bus_sale = false;                // selling a bus needs no cash (8.8)
+    bool removal_fee = false;             // removal fee of the removed vehicle at the placement rate (8.10)
+    bool bus_on_monorail = false;         // buses can only be placed on road pieces (8.11)
+    bool reversal_sprites = false;        // a reversal computes the car sprite codes like a move (8.15)
+    bool station_stat_cap = false;        // station statistics stop at 30,000 (8.16)
+    bool signed_demand = false;           // negative demand boards nobody: arithmetic halving, signed caps (8.18)
+    // --- construction (transport.md 8) ---
+    bool drag_price_overflow = false;  // the drag price's step product is 32-bit (8.13)
+    bool station_price = false;        // the station tool tests the full price and refunds a failed record (8.23)
+    // --- city-and-market.md 1.11 ---
+    bool growth_period = false;            // the growth index runs over 100 slots, no idle slot (1)
+    bool jitter_range_check = false;       // a candidate cell pushed off the map by the jitter is rejected (2)
+    bool all_building_types = false;       // growth type 7, business base 0xF8 and variant +2 can be drawn (4)
+    bool material_check = false;           // the material dry run asks for the full cost (5)
+    bool growth_view_independent = false;  // the clearance test of growth ignores the map view (6)
+    bool stats_start_at_zero = false;      // the hourly city statistics sums start at 0 like the load-time ones (7)
+    // --- city-and-market.md 4 ---
+    bool stock_base_prices = false;  // stock base prices from BASE.DAT (4.2)
+    bool percent_overflow = false;   // market percentages with a 32-bit product, capped at 65,535 (4.3, 4.5)
+    bool takeover_check = false;     // the weekly takeover check also runs when the A-IV volume is 0 (4.5)
+    bool takeover_warning = false;   // the takeover warning threshold does not wrap below 4,810 shares (4.5)
+    bool sell_fee = false;           // a share sale books the 1 % fee it charges, not 35 % (4.6)
+    // --- city-and-market.md 6 ---
+    bool price_op_overflow = false;    // the news A-IV price changes use a 32-bit product, capped at 65,535 (6.2)
+    bool keep_scenario = false;        // news 0x40 raises the 81 building prices only, not the scenario number (6.3)
+    bool group_counter_floor = false;  // random-news group counters do not drop below 0 (6.5)
+    bool summer_mask = false;          // the season mask is not sign-extended: summer news can fire (6.5 a)
+    bool pick_any_candidate = false;   // the random pick covers every candidate and never pool record 0 (6.5 b)
+    bool cooldown_replace = false;     // a new cooldown replaces the running one instead of an OR (6.5 d)
+
+    bool operator==(const FixOptions&) const = default;
 };
+
+struct TweakOptions {
+    bool bank_always_open = false;  // bank and stock exchange skip the day-type and office-hours refusals (9.1)
+    bool no_tax = false;            // skip the 1 June tax payment (8)
+    bool monthly_payment = false;   // pay monthly_payment_amount on day 1 at 0:00 (cash only, no income booking)
+    std::int32_t monthly_payment_amount = 5'000'000;  // units (50 million DM)
+    bool cash_floor = false;                      // cash below cash_floor_amount is raised before the game-end check
+    std::int32_t cash_floor_amount = 10'000'000;  // units (100 million DM)
+    bool higher_loan_limit = false;               // loan limit = AKTIVA x loan_limit_percent / 100 - loans (9.2)
+    std::int32_t loan_limit_percent = 100;        // vanilla: 70
+    bool real_time_rng = false;  // the original's real-time random term instead of the game clock (ADR 0014)
+
+    bool operator==(const TweakOptions&) const = default;
+};
+
+struct RuleOptions {
+    FixOptions fix{};
+    TweakOptions tweak{};
+
+    // True when every switch is off (parameters of tweaks that are off do not count).
+    [[nodiscard]] bool vanilla() const noexcept;
+    bool operator==(const RuleOptions&) const = default;
+};
+
+// --- catalogue ---
+
+enum class OptionKind : std::uint8_t { fix, tweak };
+
+struct OptionInfo {
+    std::string_view id;  // stable id, e.g. "fix.economy.saturating_cash", "tweak.monthly_payment.amount"
+    OptionKind kind = OptionKind::fix;
+    std::string_view parent;                // integer parameters: id of the switch they belong to; "" for switches
+    std::string_view spec;                  // spec reference, e.g. "economy.md 14.1"
+    std::string_view summary;               // what "on" does (switches) or what the number means (parameters)
+    bool& (*flag)(RuleOptions&) = nullptr;  // switches
+    std::int32_t& (*number)(RuleOptions&) = nullptr;  // parameters
+    std::int32_t min = 0;                             // parameters: allowed range
+    std::int32_t max = 0;
+
+    [[nodiscard]] bool is_switch() const noexcept { return flag != nullptr; }
+};
+
+// Every option in a fixed order (fixes by area, then tweaks; a parameter right after its switch).
+[[nodiscard]] std::span<const OptionInfo> option_catalogue() noexcept;
+[[nodiscard]] const OptionInfo* find_option(std::string_view id) noexcept;
+
+[[nodiscard]] bool option_flag(const RuleOptions& options, const OptionInfo& info);
+[[nodiscard]] std::int32_t option_number(const RuleOptions& options, const OptionInfo& info);
+// Sets option `id`; false (and `error` filled) for an unknown id, a wrong kind of value or a number out of range.
+bool set_option(RuleOptions& options, std::string_view id, bool on, std::string* error = nullptr);
+bool set_option_number(RuleOptions& options, std::string_view id, std::int64_t value, std::string* error = nullptr);
+// Parses "id" (switch on), "id=on|off|true|false|1|0" or "id=<number>" (parameter); false + error otherwise.
+bool parse_option(RuleOptions& options, std::string_view text, std::string* error = nullptr);
+
+// Ids of the switches that are on, in catalogue order, each followed by its parameters ("id=value").
+[[nodiscard]] std::vector<std::string> active_options(const RuleOptions& options);
 
 }  // namespace oa4::sim

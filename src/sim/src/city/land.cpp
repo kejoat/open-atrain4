@@ -99,7 +99,8 @@ std::int32_t land_row_value(const City& city, unsigned row) {
     std::int32_t sum = 0;
     for (int x = 0; x < 128; ++x) {
         if (valued_cell(city, x, r)) {
-            sum += land_price(city, r, x, 1, 1);  // x and y swapped like the original (quirk)
+            // x and y swapped like the original (quirk)
+            sum += city.net->rules.fix.land_valuation_xy ? land_price(city, x, r, 1, 1) : land_price(city, r, x, 1, 1);
         }
     }
     OA4_LOG_TRACE("city", "land row {}: {}", row, sum);

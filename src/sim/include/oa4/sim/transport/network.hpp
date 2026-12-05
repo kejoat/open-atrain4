@@ -13,6 +13,7 @@
 #include <span>
 #include <vector>
 
+#include "oa4/sim/rules.hpp"
 #include "oa4/sim/transport/map_layers.hpp"
 #include "oa4/sim/transport/tables.hpp"
 #include "oa4/sim/world.hpp"
@@ -128,7 +129,8 @@ public:
     // 30,000 and the creep above 32,767 (transport.md 4.6).
     [[nodiscard]] std::uint16_t stat(std::size_t i, std::size_t k) const;
     void set_stat(std::size_t i, std::size_t k, std::uint16_t v);
-    void add_stat(std::size_t i, std::size_t k, std::uint32_t v);
+    // exact_cap (fix.transport.station_stat_cap): the sum saturates at 30,000.
+    void add_stat(std::size_t i, std::size_t k, std::uint32_t v, bool exact_cap = false);
 
 private:
     std::size_t count_;
@@ -149,6 +151,8 @@ struct Counters {
 
 struct Network {
     Tables tables{};
+    // Rule options of the running game (rules.hpp); Simulation::attach copies its own here, the city reads them here.
+    RuleOptions rules{};
     MapLayers map{};
     CityInputs city{};
     std::array<Vehicle, kSlots> vehicles{};

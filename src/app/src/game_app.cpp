@@ -747,8 +747,8 @@ void GameApp::open_bank() {
         return;
     }
     const sim::GameState& st = session_->state();
-    OA4_LOG_INFO("app", "bank open: rate {} %, limit {} units, loans {} units", opening.code, sim::bank::loan_limit(st),
-                 st.loans);
+    OA4_LOG_INFO("app", "bank open: rate {} %, limit {} units, loans {} units", opening.code,
+                 sim::bank::loan_limit(st, session_->rules()), st.loans);
     open_window(bank_window());
 }
 
@@ -776,7 +776,7 @@ ModalWindow GameApp::bank_window() {
         draw_label(c, f, {o.x + 16, o.y + 34}, t(Text::rate));
         draw_label(c, f, {o.x + 200, o.y + 34}, std::format("{} %", s.bank_rate));
         // Limit as the window shows it (economy.md 9.2): clamped to 0..999,999,999, 0 when cash > 1e9 units.
-        std::int32_t limit = std::clamp(sim::bank::loan_limit(s), 0, 999'999'999);
+        std::int32_t limit = std::clamp(sim::bank::loan_limit(s, session_->rules()), 0, 999'999'999);
         if (s.cash > sim::bank::kRichCash) {
             limit = 0;
         }

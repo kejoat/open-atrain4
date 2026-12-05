@@ -273,7 +273,7 @@ TEST_CASE("cell_free in town growth depends on the view mode (quirk 6, rule opti
     f.c.view_level = 2;                              // the active window shows the underground
     CHECK(growth_cell_free(f.c, 31, 31, 3, 1) > 0);
     CHECK(growth_cell_free(f.c, 31, 31, 4, 1) == 0);
-    f.c.rules.growth_ignores_view = true;
+    f.c.net->rules.fix.growth_view_independent = true;
     CHECK(growth_cell_free(f.c, 31, 31, 4, 1) > 0);
 }
 

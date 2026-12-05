@@ -71,9 +71,9 @@ TEST_CASE("rule option bank_always_open skips hours and day type but not the new
     GameState s = bank_state();
     s.office_hours = 1;
     s.day_type = 1;
-    CHECK(bank::open(s, {.bank_always_open = true}).refusal == bank::Refusal::none);
+    CHECK(bank::open(s, {.tweak = {.bank_always_open = true}}).refusal == bank::Refusal::none);
     s.flag_bank_closed = true;
-    CHECK(bank::open(s, {.bank_always_open = true}).refusal == bank::Refusal::event_closed);
+    CHECK(bank::open(s, {.tweak = {.bank_always_open = true}}).refusal == bank::Refusal::event_closed);
 }
 
 TEST_CASE("loan limit: 0.7 x assets - loans, overflow-safe above 306,783,377", "[sim][bank]") {

@@ -749,7 +749,8 @@ DragResult track_drag(Network& net, GameState& state, const DragRequest& req, bo
             c = neighbour(net.tables, c.x, c.y, dir);
         }
     }
-    out.price = drag_price(req.tool, req.remove, steps, land, level, dir >= 0 && dir % 2 == 0);
+    out.price = drag_price(req.tool, req.remove, steps, land, level, dir >= 0 && dir % 2 == 0,
+                           net.rules.fix.drag_price_overflow);
     if (!free && !can_afford(state, out.price.shown())) {
         out.refused_cash = true;
         OA4_LOG_DEBUG("transport", "drag refused: cash {} < price {}", state.cash, out.price.shown());

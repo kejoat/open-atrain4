@@ -29,7 +29,8 @@ struct Opening {
 [[nodiscard]] std::int32_t loans_total(const GameState& state) noexcept;
 
 // Loan limit: AKTIVA[current column] * 7 / 10 - loans (AKTIVA / 10 * 7 above 306,783,377). May be negative.
-[[nodiscard]] std::int32_t loan_limit(const GameState& state) noexcept;
+// tweak.higher_loan_limit: AKTIVA * percent / 100 - loans (64-bit product, clamped to i32).
+[[nodiscard]] std::int32_t loan_limit(const GameState& state, const RuleOptions& rules = {}) noexcept;
 
 // Discount interest paid up front: amount / 100 * rate * term (0 if cash > 1e9; at most 999,999,999).
 [[nodiscard]] std::int32_t loan_interest(const GameState& state, std::int32_t amount, std::int32_t rate,
@@ -45,7 +46,8 @@ struct LoanOutcome {
 };
 
 // Takes a loan of `amount` units for `term` years (1..3) at state.bank_rate. Call open() first.
-[[nodiscard]] LoanOutcome take_loan(GameState& state, std::int32_t amount, unsigned term);
+[[nodiscard]] LoanOutcome take_loan(GameState& state, std::int32_t amount, unsigned term,
+                                    const RuleOptions& rules = {});
 
 // Moves later slots up over empty ones and recomputes state.loans (the window redraw 58ff:031c).
 void compact_loans(GameState& state) noexcept;
@@ -54,6 +56,10 @@ void compact_loans(GameState& state) noexcept;
 [[nodiscard]] std::uint32_t date_sub_14_days(std::uint32_t packed) noexcept;
 
 // Daily 11:00 job (the loan part of 4178:039e): reminder 14 days before maturity, repayment on the due date.
-void process_loans_11h(GameState& state, Events& events);
+// fix.economy.leap_day_loans treats a due date 29 February of a non-leap year as 28 February; fix.economy.
+// saturating_cash and fix.economy.no_milestone_marker change the repayment as in economy::tax_payment_9h.
+void process_loans_11h(GameState& state, Events& events, const RuleOptions& rules = {});
+// The due date the 11:00 job compares with (the stored one unless fix.economy.leap_day_loans moves 29 February).
+[[nodiscard]] std::uint32_t effective_due(std::uint32_t due, const RuleOptions& rules = {}) noexcept;
 
 }  // namespace oa4::sim::bank

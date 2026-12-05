@@ -11,6 +11,8 @@ openA4_add_module(sim
         src/economy.cpp
         src/game_state.cpp
         src/rng.cpp
+        src/rule_set.cpp
+        src/rules.cpp
         src/simulation.cpp
         src/world.cpp
         src/city/city_world.cpp

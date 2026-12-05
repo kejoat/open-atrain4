@@ -80,7 +80,7 @@ void accounts_roll(GameState& s, unsigned period) {
     }
 }
 
-void station_upkeep(GameState& s) {
+void station_upkeep(GameState& s, const RuleOptions& rules) {
     std::int64_t total_stations = 0;
     std::int64_t total_stops = 0;
     for (const Station& st : s.stations) {
@@ -102,7 +102,9 @@ void station_upkeep(GameState& s) {
             continue;
         }
         // Quirk 3: the size class comes from the station table at the stop's index.
-        const std::int32_t cost = s.stations[i].size_class() < 4 ? 1 : 2;
+        const unsigned size =
+            rules.fix.stop_upkeep_size ? (s.bus_stops[i].byte3 >> 4U) & 7U : s.stations[i].size_class();
+        const std::int32_t cost = size < 4 ? 1 : 2;
         book_expense(s, Category::buses, cost);
         total_stops += cost;
     }
@@ -119,7 +121,7 @@ std::int32_t vehicle_book_value(std::uint16_t price, std::uint8_t model, std::ui
     return wrap32(v);
 }
 
-void assets_monthly_valuation(GameState& s, World& world) {
+void assets_monthly_valuation(GameState& s, World& world, const RuleOptions& rules) {
     OA4_LOG_SCOPE("assets_monthly_valuation", "date={}-{}-{} cash={}", s.year, s.month, s.day, s.cash);
     std::int32_t shares = 0;
     std::uint32_t held_total = 0;
@@ -153,10 +155,10 @@ void assets_monthly_valuation(GameState& s, World& world) {
     s.buildings = buildings;
 
     std::int32_t vehicles = 0;
+    const bool discount = s.vehicle_value_discount && !rules.fix.vehicle_value_sell_mode;
     for (const VehicleSlot& v : s.vehicle_records) {
         if (v.model != 0) {
-            vehicles = sat_add(
-                vehicles, vehicle_book_value(world.vehicle_price(v.model), v.model, v.b, s.vehicle_value_discount));
+            vehicles = sat_add(vehicles, vehicle_book_value(world.vehicle_price(v.model), v.model, v.b, discount));
         }
     }
     s.vehicles = vehicles;
@@ -212,7 +214,7 @@ void land_valuation_start(GameState& s) {
     s.land_row = 0;
 }
 
-void land_valuation_row(GameState& s, World& world) {
+void land_valuation_row(GameState& s, World& world, const RuleOptions& rules) {
     if (!s.land_valuation_active) {
         return;
     }
@@ -220,7 +222,8 @@ void land_valuation_row(GameState& s, World& world) {
     s.land_sum = sat_add(s.land_sum, v);
     OA4_LOG_TRACE("sim", "land row {} value {} sum {}", s.land_row, v, s.land_sum);
     // DS:0x15EC counts 1..127 and ends when it exceeds 127: rows 0..126 only, row 127 is never valued (quirk).
-    if (++s.land_row >= kLandRows - 1) {
+    const unsigned rows = rules.fix.land_last_row ? kLandRows : kLandRows - 1;
+    if (++s.land_row >= rows) {
         s.land = s.land_sum;
         s.land_valuation_active = false;
         OA4_LOG_DEBUG("sim", "land valuation done: land={} ({}-{}-{} {}:00)", s.land, s.year, s.month, s.day, s.hour);
@@ -234,44 +237,51 @@ void tax_payment_9h(GameState& s, Events& events, const RuleOptions& rules) {
     }
     if (s.month == 6 && s.day == 1) {
         const std::int32_t due = s.tax_due;
-        if (rules.no_tax) {
-            OA4_LOG_DEBUG("sim", "tax: rule no_tax, due {} not paid", due);
+        if (rules.tweak.no_tax) {
+            OA4_LOG_DEBUG("sim", "tax: tweak.no_tax, due {} not paid", due);
         } else {
-            if (due > s.cash) {
+            if (due > s.cash && !rules.fix.no_milestone_marker) {
                 s.milestone_level = 0x10;  // quirk 9: only makes the milestone machine fall back
             }
-            OA4_LOG_DEBUG("sim", "tax paid: due={} cash {} -> {}", due, s.cash, wrap_sub(s.cash, due));
-            s.cash = wrap_sub(s.cash, due);  // plain subtraction, no clamping
+            const std::int32_t before = s.cash;
+            // Plain subtraction, no clamping (fix.economy.saturating_cash: the clamped add of the bookings).
+            s.cash =
+                rules.fix.saturating_cash ? sat_add(s.cash, -static_cast<std::int64_t>(due)) : wrap_sub(s.cash, due);
+            OA4_LOG_DEBUG("sim", "tax paid: due={} cash {} -> {}", due, before, s.cash);
             events.push_back({EventKind::tax_paid, due, 0});
         }
         s.tax_due = 0;
     }
 }
 
-void on_game_loaded(GameState& s) {
-    if (s.month < 4 || s.month > 5) {
+void on_game_loaded(GameState& s, const RuleOptions& rules) {
+    const unsigned last = rules.fix.keep_tax_on_load ? 6 : 5;
+    if (s.month < 4 || s.month > last) {
         OA4_LOG_DEBUG("sim", "game loaded in month {}: tax due {} cleared (quirk 7)", s.month, s.tax_due);
         s.tax_due = 0;
     }
 }
 
-void deposit_interest(GameState& s, Events& events) {
+void deposit_interest(GameState& s, Events& events, const RuleOptions& rules) {
     const std::int32_t interest = s.min_cash / 1000;
     OA4_LOG_DEBUG("sim", "deposit interest: min_cash={} interest={} cash={}", s.min_cash, interest, s.cash);
-    s.cash = wrap_add(s.cash, interest);
+    s.cash = rules.fix.saturating_cash ? sat_add(s.cash, interest) : wrap_add(s.cash, interest);
     s.interest_income = wrap_add(s.interest_income, interest);
     s.min_cash = 0;
     events.push_back({EventKind::interest_paid, interest, 0});
 }
 
-void dividends(GameState& s, Events& events) {
+void dividends(GameState& s, Events& events, const RuleOptions& rules) {
     std::int32_t sum = 0;
     for (std::size_t i = 0; i < kCompanyCount; ++i) {
         const std::int32_t held = s.shares_held[i];
         if (held == 0) {
             continue;
         }
-        const auto diff = static_cast<std::uint16_t>(s.share_price[i] - s.share_price2[i]);  // wraps (quirk 5)
+        // Unsigned 16-bit difference: a falling price wraps to the maximum rate (quirk 5).
+        const std::int32_t diff = rules.fix.dividend_signed_change
+                                      ? static_cast<std::int32_t>(s.share_price[i]) - s.share_price2[i]
+                                      : static_cast<std::uint16_t>(s.share_price[i] - s.share_price2[i]);
         const std::int32_t r = std::clamp<std::int32_t>(diff / 20 + 18, 8, 28);
         const std::int32_t dividend = held * 50 * r / 100;
         OA4_LOG_TRACE("sim", "dividend company={} held={} price={} price2={} r={} -> {}", i, held, s.share_price[i],
@@ -279,7 +289,7 @@ void dividends(GameState& s, Events& events) {
         sum = wrap_add(sum, dividend);
     }
     OA4_LOG_DEBUG("sim", "dividends total={} cash={}", sum, s.cash);
-    s.cash = wrap_add(s.cash, sum);
+    s.cash = rules.fix.saturating_cash ? sat_add(s.cash, sum) : wrap_add(s.cash, sum);
     s.interest_income = wrap_add(s.interest_income, sum);
     events.push_back({EventKind::dividends_paid, sum, 0});
 }
@@ -316,14 +326,14 @@ void hourly(GameState& s, World& world, Rng& rng, Events& events, const RuleOpti
                 world.on_market_event(s);
             }
             if (s.month == 7 && s.day == 1) {
-                dividends(s, events);
+                dividends(s, events, rules);
             }
             break;
         case 11:
             if (s.day == 24) {
-                deposit_interest(s, events);
+                deposit_interest(s, events, rules);
             }
-            bank::process_loans_11h(s, events);
+            bank::process_loans_11h(s, events, rules);
             break;
         case 22:
             economy_index_drift(s, rng);
@@ -331,15 +341,21 @@ void hourly(GameState& s, World& world, Rng& rng, Events& events, const RuleOpti
         default:
             break;
     }
-    land_valuation_row(s, world);
+    land_valuation_row(s, world, rules);
     world.on_hour(s);
 }
 
-void daily(GameState& s, World& world, Events& events) {
+void daily(GameState& s, World& world, Events& events, const RuleOptions& rules) {
     OA4_LOG_SCOPE("sim_daily", "date={}-{}-{} cash={}", s.year, s.month, s.day, s.cash);
     const bool first_of_month = s.day == 1;
     const bool april_first = first_of_month && s.month == 4;
 
+    if (first_of_month && rules.tweak.monthly_payment && !s.new_game_setup) {
+        // Comfort option: plain cash, not booked as income (so not taxed).
+        const std::int32_t before = s.cash;
+        s.cash = sat_add(s.cash, rules.tweak.monthly_payment_amount);
+        OA4_LOG_DEBUG("sim", "tweak.monthly_payment: cash {} -> {}", before, s.cash);
+    }
     if (first_of_month) {
         std::vector<SubsidiaryMonth> results;
         world.subsidiary_month_results(results);
@@ -347,7 +363,7 @@ void daily(GameState& s, World& world, Events& events) {
             book_income(s, Category::subsidiaries, wrap32(100 * static_cast<std::int64_t>(r.m)));
             book_expense(s, Category::subsidiaries, wrap32(100 * (static_cast<std::int64_t>(r.m) - r.r)));
         }
-        assets_monthly_valuation(s, world);
+        assets_monthly_valuation(s, world, rules);
     }
     if (april_first && !s.new_game_setup) {
         // Close the fiscal year: column 11 now holds the finished year.
@@ -386,11 +402,15 @@ void daily(GameState& s, World& world, Events& events) {
             s.expense_misc = s.expense_fees = s.expense_loan_interest = 0;
         }
     }
-    station_upkeep(s);
+    station_upkeep(s, rules);
     balance_sheet_update(s);
 }
 
-Outcome check_game_end(GameState& s, Events& events) {
+Outcome check_game_end(GameState& s, Events& events, const RuleOptions& rules) {
+    if (rules.tweak.cash_floor && s.cash < rules.tweak.cash_floor_amount) {
+        OA4_LOG_DEBUG("sim", "tweak.cash_floor: cash {} raised to {}", s.cash, rules.tweak.cash_floor_amount);
+        s.cash = rules.tweak.cash_floor_amount;
+    }
     OA4_LOG_SCOPE("check_game_end", "cash={} level={} year_overflow={}", s.cash, s.milestone_level, s.year_overflow);
     if (s.cash >= 1'900'000'000) {
         OA4_LOG_INFO("sim", "game won: cash {} units", s.cash);
@@ -440,7 +460,7 @@ std::uint16_t scenario_share_count(unsigned scenario) noexcept {
     return scenario >= 1 && scenario <= kShares.size() ? kShares[scenario - 1] : 0;
 }
 
-void start_new_game(GameState& s, World& world, Events& events, const NewGameMapValues& map) {
+void start_new_game(GameState& s, World& world, Events& events, const NewGameMapValues& map, const RuleOptions& rules) {
     OA4_LOG_SCOPE("start_new_game", "stammkapital={} profit={} loans={} scenario={} weekday={}", map.stammkapital,
                   map.profit, map.loans, map.scenario, s.weekday);
     s.cash = 12'500'000;
@@ -460,9 +480,9 @@ void start_new_game(GameState& s, World& world, Events& events, const NewGameMap
     s.sub_tick = 0;
     s.season = 0;  // the weekday is not reset: it stays the map's value (12 step 5)
     world.on_new_game_prices(s);
-    assets_monthly_valuation(s, world);
+    assets_monthly_valuation(s, world, rules);
     s.new_game_setup = true;
-    daily(s, world, events);
+    daily(s, world, events, rules);
     s.new_game_setup = false;
     s.milestone_level = 0;
     s.year_overflow = false;

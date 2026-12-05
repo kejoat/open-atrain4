@@ -129,7 +129,7 @@ struct BasePriceSource {
     // First 68 bytes of each bank of PLT1/PLT2/PLT3.COL: [file][bank][byte]. Filled from the player's data.
     std::array<std::array<std::array<std::uint8_t, 68>, 8>, 3> palette{};
     bool day_night = false;                               // DS:0x0EEC (DIP.DAT offset 0x0E; the shipped file has 0)
-    std::array<std::uint16_t, kCompanyCount> base_dat{};  // BASE.DAT, used by RuleOptions::fixed_stock_bases
+    std::array<std::uint16_t, kCompanyCount> base_dat{};  // BASE.DAT, used by the option fix.market.stock_base_prices
 };
 
 // Everything the M7 rules read and write besides GameState.
@@ -140,7 +140,6 @@ struct City {
     CityTables tables{};
     CityState state{};
     BasePriceSource bases{};
-    RuleOptions rules{};
     int view_level = 3;  // deepest visible level of the active map window, DS:0x0ED4 + 5c31:0326 (UI)
     Rng* rng = nullptr;  // the simulation's generator (Simulation::rng()); random jobs log an error without it
     Events events{};     // news, broker messages and warnings for the UI

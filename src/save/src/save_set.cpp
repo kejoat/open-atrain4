@@ -414,7 +414,8 @@ void SaveSet::write_network(const sim::transport::Network& network) {
     put(SaveFile::pb, network.pb);
 }
 
-void apply_load_rules(AvImage& image, const LoadHooks& hooks, bool vanilla_quirks, sim::World& world) {
+void apply_load_rules(AvImage& image, const LoadHooks& hooks, bool vanilla_quirks, sim::World& world,
+                      const sim::RuleOptions& rules) {
     OA4_LOG_SCOPE("apply_load_rules", "date={}-{:02}-{:02} {:02}:{:03} vanilla={}", image.state.year, image.state.month,
                   image.state.day, image.state.hour, image.state.sub_tick, vanilla_quirks);
     sim::GameState& s = image.state;
@@ -434,7 +435,7 @@ void apply_load_rules(AvImage& image, const LoadHooks& hooks, bool vanilla_quirk
     s.fast_forward = false;
     s.flag_bank_closed = false;  // news flags are not saved (saves.md 10)
     s.flag_loan_surcharge = false;
-    sim::economy::on_game_loaded(s);
+    sim::economy::on_game_loaded(s, rules);
     if (hooks.rebuild_city_blocks) {
         hooks.rebuild_city_blocks();
     }

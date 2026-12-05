@@ -50,6 +50,9 @@ std::optional<Candidate> candidate(City& c, GameState& s, int x0, int y0, int d)
     }
     y += rr(c, s, 8, 12) - 10;  // jitter: no new range check (quirk 2)
     x += rr(c, s, 8, 12) - 10;
+    if (c.net->rules.fix.jitter_range_check && !MapLayers::inside(x, y)) {
+        return std::nullopt;
+    }
     return Candidate{.x = x, .y = y};
 }
 
@@ -185,8 +188,10 @@ void loop_buildings(City& c, GameState& s, int x0, int y0, int& e, int tries, bo
         }
         if (nw == 0xFE || nw == 0xFF) {
             static constexpr std::array<int, 5> kBase{0xE8, 0xEB, 0xF0, 0xF3, 0xF8};  // 0xF8 unreachable (quirk 4)
-            const int r = rr(c, s, 0, 4);
-            nw = kBase[static_cast<std::size_t>(std::clamp(r, 0, 4))] + rr(c, s, 0, 2);
+            // r = 4 (base 0xF8) and the variant +2 are never drawn (quirk 4).
+            const bool all = c.net->rules.fix.all_building_types;
+            const int r = rr(c, s, 0, all ? 5 : 4);
+            nw = kBase[static_cast<std::size_t>(std::clamp(r, 0, 4))] + rr(c, s, 0, all ? 3 : 2);
             if (material_check(c, x, y, l, nw) != 0) {
                 ++c.state.counters.material_failures;
                 continue;
@@ -223,7 +228,7 @@ std::array<unsigned, 6> nibbles(const transport::CityInputs& in, std::size_t b) 
 }  // namespace
 
 int growth_cell_free(const City& city, int x, int y, int level, unsigned flags) {
-    const int view = city.rules.growth_ignores_view ? 3 : city.view_level;
+    const int view = city.net->rules.fix.growth_view_independent ? 3 : city.view_level;
     if (MapLayers::inside(x, y)) {
         return transport::cell_free(*city.net, x, y, level, 1, 1, flags, view);
     }
@@ -261,7 +266,8 @@ int growth_cell_free(const City& city, int x, int y, int level, unsigned flags) 
 
 void town_growth_tick(City& city, GameState& state) {
     int g = city.state.growth_index + 1;
-    if (g < 0 || g > 100) {
+    // Index 100 is an idle slot (quirk 1); fix.city.growth_period wraps after 99.
+    if (g < 0 || g > (city.net->rules.fix.growth_period ? 99 : 100)) {
         g = 0;
     }
     city.state.growth_index = static_cast<std::int16_t>(g);
@@ -302,7 +308,7 @@ void town_growth_site(City& city, GameState& state, int k) {
 int choose_type(City& city, GameState& state, int n) {
     n = std::clamp(n, 0, 7);
     for (int round = 0; round < 10; ++round) {
-        const int j = rr(city, state, 0, 7);
+        const int j = rr(city, state, 0, city.net->rules.fix.all_building_types ? 8 : 7);  // entry 7 (quirk 4)
         const int r = rr(city, state, 0, 99);
         const auto uj = static_cast<unsigned>(std::clamp(j, 0, 7));
         if (r / 10 < city.tables.growth_prob(static_cast<unsigned>(n), uj)) {
@@ -333,7 +339,8 @@ int material_cost(int type) noexcept {
 
 int material_check(City& city, int x, int y, int level, int type) {
     // Dry run for one unit only, then the full cost (the result of the second call is ignored, quirk 5).
-    if (detail::material_ring(city, x, y, level, -1, true, 16, kTargetAny) > 0) {
+    const int dry = city.net->rules.fix.material_check ? std::max(material_cost(type), 1) : 1;
+    if (detail::material_ring(city, x, y, level, -dry, true, 16, kTargetAny) > 0) {
         return -1;
     }
     (void)detail::material_ring(city, x, y, level, material_cost(type), true, 16, kTargetAny);
@@ -598,7 +605,8 @@ void city_block_update_hourly(City& city, GameState& state) {
         b = 0;
         track_stats(city, state);
         // Statistics over all blocks; every sum starts at 1 here (0 at load, quirk 7).
-        std::array<unsigned, 6> sum{1, 1, 1, 1, 1, 1};
+        const unsigned start = city.net->rules.fix.stats_start_at_zero ? 0 : 1;
+        std::array<unsigned, 6> sum{start, start, start, start, start, start};
         for (std::size_t k = 0; k < 256; ++k) {
             const auto n = nibbles(city.net->city, k);
             for (std::size_t i = 0; i < 6; ++i) {

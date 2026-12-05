@@ -45,7 +45,7 @@ TEST_CASE("base prices: far pointer, then the palette words of the current bank"
     CHECK(palette_bank(0, 21) == 5);
     CHECK(palette_bank(2, 21) == 4);
     CHECK(palette_bank(3, 6) == 0);
-    f.c.rules.fixed_stock_bases = true;
+    f.c.net->rules.fix.stock_base_prices = true;
     f.c.bases.base_dat.fill(220);
     CHECK(effective_bases(f.c, f.state)[0] == 220);
 }
@@ -218,7 +218,7 @@ TEST_CASE("buying and selling shares: fees, majority news 8, the 35 % sale fee",
     CHECK(f.c.state.counters.news == 3);
     f.state.office_hours = 1;
     CHECK(buy_shares(f.c, f.state, 33, 1) == TradeResult::closed);
-    f.c.rules.bank_always_open = true;
+    f.c.net->rules.tweak.bank_always_open = true;
     CHECK(buy_shares(f.c, f.state, 33, 1) == TradeResult::ok);
 }
 

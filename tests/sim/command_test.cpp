@@ -124,7 +124,7 @@ TEST_CASE("bank commands: opening refusals with the banker's texts (economy.md 9
     CHECK(f.run(BankOpen{}).message_b == 8);
     f.state.office_hours = 1;
     CHECK(f.run(BankOpen{}).message_b == 7);
-    f.rules.bank_always_open = true;
+    f.rules.tweak.bank_always_open = true;
     CHECK(f.run(BankOpen{}).ok());
     f.state.flag_bank_closed = true;
     r = f.run(BankOpen{});

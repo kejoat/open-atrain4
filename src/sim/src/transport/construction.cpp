@@ -38,7 +38,8 @@ bool storeys_reach(const Network& net, int x, int y, int level, unsigned flags) 
 
 }  // namespace
 
-DragPrice drag_price(TrackTool tool, bool remove, int steps, std::int32_t land, int level, bool diagonal) {
+DragPrice drag_price(TrackTool tool, bool remove, int steps, std::int32_t land, int level, bool diagonal,
+                     bool wide_steps) {
     int a = 1;
     int b = 1;
     const bool tunnel = tool == TrackTool::tunnel_rail || tool == TrackTool::tunnel_road;
@@ -52,12 +53,14 @@ DragPrice drag_price(TrackTool tool, bool remove, int steps, std::int32_t land, 
         steps = 0;
         land = 0;
     }
-    std::int16_t u = w16(a * b * steps);
+    // The original keeps the step product in 16 bits (quirk 13).
+    const auto cut = [wide_steps](std::int32_t x) { return wide_steps ? x : static_cast<std::int32_t>(w16(x)); };
+    std::int32_t u = cut(a * b * steps);
     if (level > 3) {
-        u = w16(u * (level - 3));
+        u = cut(u * (level - 3));
         land *= level - 3;
     } else if (level < 3) {
-        u = w16(u * 3 * (3 - level));
+        u = cut(u * 3 * (3 - level));
         land *= 3 * (3 - level);
     }
     std::int32_t v = u;

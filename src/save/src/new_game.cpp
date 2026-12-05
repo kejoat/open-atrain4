@@ -44,7 +44,8 @@ unsigned scenario_from_folder_name(const std::string& name) {
     return static_cast<unsigned>((leaf[leaf.size() - 2] - '0') * 10 + (leaf[leaf.size() - 1] - '0'));
 }
 
-NewGameResult start_new_game(SaveSet& set, unsigned scenario, sim::World& world, const LoadHooks& hooks) {
+NewGameResult start_new_game(SaveSet& set, unsigned scenario, sim::World& world, const LoadHooks& hooks,
+                             const sim::RuleOptions& rules) {
     OA4_LOG_SCOPE("start_new_game", "scenario={}", scenario);
     if (scenario < 1 || scenario > 10) {
         throw formats::FormatError(std::format("new game: scenario {} outside 1..10", scenario));
@@ -54,7 +55,7 @@ NewGameResult start_new_game(SaveSet& set, unsigned scenario, sim::World& world,
     NewGameResult result{set.av(), {}};
     AvImage& av = result.av;
     set.read_network(av.state);
-    apply_load_rules(av, hooks, true, world);
+    apply_load_rules(av, hooks, true, world, rules);
 
     // events_reset (phase 1, A-IV price 500) runs before the files are read, so the map's AV values stand (economy.md
     // 12 step 1); the scenario's A-IV holding is set after the daily run (step 7).
@@ -68,7 +69,7 @@ NewGameResult start_new_game(SaveSet& set, unsigned scenario, sim::World& world,
 
     sim::economy::start_new_game(
         s, world, result.events,
-        {.stammkapital = s.stammkapital, .profit = s.profit, .loans = s.loans, .scenario = scenario});
+        {.stammkapital = s.stammkapital, .profit = s.profit, .loans = s.loans, .scenario = scenario}, rules);
     s.day_type = sim::clock::calendar_day_type(s);
 
     set.set_save(true);

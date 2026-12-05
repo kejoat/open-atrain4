@@ -191,8 +191,9 @@ void phase_op(GameState& s, unsigned op) {
     s.economy_phase = static_cast<std::uint8_t>(std::clamp(p, 0, 5));
 }
 
-// A-IV price op (4d31:0004) with the current phase; ((P k) mod 65,536) / d (quirk).
-void price_op(GameState& s, unsigned op) {
+// A-IV price op (4d31:0004) with the current phase; ((P k) mod 65,536) / d (quirk), or with `wide`
+// (fix.news.price_op_overflow) P k / d from the 32-bit product, capped at 65,535.
+void price_op(GameState& s, unsigned op, bool wide) {
     if (op == 0) {
         return;
     }
@@ -206,7 +207,11 @@ void price_op(GameState& s, unsigned op) {
         k = ph < 2 ? 21 : (ph < 4 ? 6 : 7);
         d = ph < 2 ? 20 : 5;
     }
-    s.share_price[0] = static_cast<std::uint16_t>(((s.share_price[0] * k) & 0xFFFFU) / d);
+    if (wide) {
+        s.share_price[0] = static_cast<std::uint16_t>(std::min<std::uint32_t>(s.share_price[0] * k / d, 0xFFFFU));
+    } else {
+        s.share_price[0] = static_cast<std::uint16_t>(((s.share_price[0] * k) & 0xFFFFU) / d);
+    }
 }
 
 void add_price(GameState& s, unsigned company, int delta) {
@@ -256,7 +261,7 @@ void effect(City& c, GameState& s, unsigned n) {
             nw.june_year = static_cast<std::uint16_t>(s.year + 1);
             break;
         case 0x29:
-            price_op(s, 0x20);
+            price_op(s, 0x20, c.net->rules.fix.price_op_overflow);
             break;
         case 0x30:
             for (const unsigned i : {9U, 23U, 27U}) {
@@ -279,8 +284,10 @@ void effect(City& c, GameState& s, unsigned n) {
             for (std::size_t i = 0; i + 1 < c.state.building_prices.size(); ++i) {
                 c.state.building_prices[i] = raise(c.state.building_prices[i]);
             }
-            c.state.scenario = static_cast<std::uint16_t>(raise(static_cast<std::int16_t>(c.state.scenario)));
-            c.state.building_prices.back() = static_cast<std::int16_t>(c.state.scenario);
+            if (!c.net->rules.fix.keep_scenario) {
+                c.state.scenario = static_cast<std::uint16_t>(raise(static_cast<std::int16_t>(c.state.scenario)));
+                c.state.building_prices.back() = static_cast<std::int16_t>(c.state.scenario);
+            }
             break;
         }
         case 0x49:
@@ -435,7 +442,7 @@ unsigned news_event(City& city, GameState& state, unsigned n) {
         nw.cj(n) = static_cast<std::uint8_t>(nw.cj(n) | 0x80U);
     }
     phase_op(state, nw.cj(n) & 7U);
-    price_op(state, nw.cj(n) & 0x60U);
+    price_op(state, nw.cj(n) & 0x60U, city.net->rules.fix.price_op_overflow);
     nw.ce(n) = nw.ce_init(n);
     ++city.state.counters.news;
     city.events.push_back({EventKind::news, static_cast<std::int32_t>(n), 0});
@@ -476,7 +483,9 @@ void news_countdown(City& city, GameState& state) {
         const unsigned g = b2 >> 6U;
         if (g >= 1) {
             std::int8_t& counter = nw.group[g - 1];
-            counter = static_cast<std::int8_t>(counter - 1);  // byte, wraps below 0
+            if (!city.net->rules.fix.group_counter_floor || counter > 0) {
+                counter = static_cast<std::int8_t>(counter - 1);  // byte, wraps below 0
+            }
         }
         const unsigned ev = nw.pool(k, 1);
         if (ev >= 1 && ev <= kNewsIds && (nw.a(ev) & 0x40U) == 0) {
@@ -526,7 +535,10 @@ bool news_pick(City& city, GameState& state, unsigned group, int percent) {
         return false;
     }
     // The mask byte is sign-extended before the 16-bit compare: with the summer bit nothing matches (quirk a).
-    const auto mask = static_cast<std::uint16_t>(static_cast<std::int16_t>(static_cast<std::int8_t>(news_mask(state))));
+    const auto mask =
+        city.net->rules.fix.summer_mask
+            ? static_cast<std::uint16_t>(news_mask(state))
+            : static_cast<std::uint16_t>(static_cast<std::int16_t>(static_cast<std::int8_t>(news_mask(state))));
     std::vector<unsigned> list;
     for (unsigned k = 0; k < kPoolRecords; ++k) {
         const unsigned ev = nw.pool(k, 1);
@@ -548,9 +560,17 @@ bool news_pick(City& city, GameState& state, unsigned group, int percent) {
     // Candidates sit in ascending pool order from list[0], then a 0 terminator: k = rr(1, c) never picks the first
     // candidate, and one candidate picks the terminator, pool record 0 (quirk b).
     list.push_back(0);
-    const int k = c < 2 ? 1 : rr(city, state, 1, c);
+    int k = 0;
+    if (city.net->rules.fix.pick_any_candidate) {
+        k = c < 2 ? 0 : rr(city, state, 0, c);  // any of list[0..c-1]
+    } else {
+        k = c < 2 ? 1 : rr(city, state, 1, c);
+    }
     const unsigned idx = list[static_cast<std::size_t>(std::clamp(k, 0, c))];
-    nw.pool(idx, 2) = static_cast<std::uint8_t>(nw.pool(idx, 2) | kCooldown[group - 1]);
+    const std::uint8_t b2 = nw.pool(idx, 2);
+    nw.pool(idx, 2) = city.net->rules.fix.cooldown_replace
+                          ? static_cast<std::uint8_t>((b2 & 0xC0U) | kCooldown[group - 1])
+                          : static_cast<std::uint8_t>(b2 | kCooldown[group - 1]);  // ORed (quirk d)
     OA4_LOG_DEBUG("city", "random news: group {} candidates {} -> pool record {} (event {:#04x})", group, c, idx,
                   nw.pool(idx, 1));
     (void)news_event(city, state, nw.pool(idx, 1));

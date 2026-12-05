@@ -10,6 +10,8 @@
 #include "oa4/core/log.hpp"
 #include "oa4/core/version.hpp"
 #include "oa4/save/new_game.hpp"
+#include "oa4/sim/city/tables.hpp"
+#include "oa4/sim/rule_set.hpp"
 #include "oa4/sim/transport/movement.hpp"
 #include "oa4/sim/transport/network.hpp"
 #include "oa4/sim/transport/transport_world.hpp"
@@ -21,6 +23,22 @@ namespace tr = sim::transport;
 using save::SaveFile;
 
 namespace {
+
+// The effective rules hash: vanilla values from the EXE tables (unknown without tables) plus the options.
+std::string rules_hash_of(const world::GameTables* tables, const sim::RuleOptions& rules) {
+    if (tables == nullptr) {
+        return sim::RuleSet::vanilla(nullptr, nullptr).hash(rules);
+    }
+    tr::Tables tt;
+    for (const world::DgroupWindow& w : tables->transport.windows) {
+        tt.load(w.ds, w.bytes);
+    }
+    sim::city::CityTables ct;
+    for (const world::DgroupWindow& w : tables->city_windows) {
+        ct.load(w.ds, w.bytes);
+    }
+    return sim::RuleSet::vanilla(&tt, &ct).hash(rules);
+}
 
 // AV.DAT words the session reads or writes besides the codec's state (saves.md 4.2).
 constexpr std::size_t kAvWindow0X = 0x3E;
@@ -130,7 +148,7 @@ std::unique_ptr<GameSession> GameSession::new_game(const fs::path& folder, unsig
     }
     save::NewGameResult result;
     try {
-        result = save::start_new_game(s->set_, scenario, world, hooks);
+        result = save::start_new_game(s->set_, scenario, world, hooks, rules);
     } catch (const std::exception& e) {
         throw SessionError(std::format("new game on {} (scenario {}) failed: {}", folder.string(), scenario, e.what()));
     }
@@ -141,6 +159,7 @@ std::unique_ptr<GameSession> GameSession::new_game(const fs::path& folder, unsig
     }
     s->sim_ = std::make_unique<sim::Simulation>(s->av_.state, world, sim::Rng{}, rules);
     s->sim_->attach(s->net_.get(), nullptr);
+    s->rules_hash_ = rules_hash_of(tables, rules);
     s->pending_ = std::move(result.events);
     s->name_ = s->av_.name();
     s->scenario_ = scenario;
@@ -158,8 +177,23 @@ std::unique_ptr<GameSession> GameSession::load(const fs::path& folder, const wor
         OA4_LOG_WARN("app", "{} was saved by a newer release ({}, save version {}); it may not work correctly",
                      folder.string(), sc->release, sc->version);
     }
+    sim::RuleOptions game_rules = rules;
+    if (const auto& sc = s->set_.sidecar_opt()) {
+        game_rules = save::options_from_json(sc->options);
+        if (game_rules != rules) {
+            std::string list;
+            for (const std::string& o : sim::active_options(game_rules)) {
+                list += (list.empty() ? "" : ", ") + o;
+            }
+            OA4_LOG_INFO("app", "{}: using the rule options stored with the game: {}", folder.string(),
+                         list.empty() ? std::string("none (vanilla)") : list);
+        }
+    }
     if (tables != nullptr) {
         s->setup_transport(*tables);
+    }
+    if (s->net_) {
+        s->net_->rules = game_rules;
     }
     sim::World& world = s->world_ ? static_cast<sim::World&>(*s->world_) : sim::null_world();
     save::LoadHooks hooks;
@@ -170,7 +204,7 @@ std::unique_ptr<GameSession> GameSession::load(const fs::path& folder, const wor
     try {
         s->av_ = s->set_.av();
         s->set_.read_network(s->av_.state);
-        save::apply_load_rules(s->av_, hooks, true, world);
+        save::apply_load_rules(s->av_, hooks, true, world, game_rules);
     } catch (const std::exception& e) {
         throw SessionError(std::format("{} cannot be loaded: {}", folder.string(), e.what()));
     }
@@ -192,8 +226,13 @@ std::unique_ptr<GameSession> GameSession::load(const fs::path& folder, const wor
             }
         }
     }
-    s->sim_ = std::make_unique<sim::Simulation>(s->av_.state, world, rng, rules);
+    s->sim_ = std::make_unique<sim::Simulation>(s->av_.state, world, rng, game_rules);
     s->sim_->attach(s->net_.get(), nullptr);
+    s->rules_hash_ = rules_hash_of(tables, game_rules);
+    if (const auto& sc = s->set_.sidecar_opt(); sc && !sc->rules_hash.empty() && sc->rules_hash != s->rules_hash_) {
+        OA4_LOG_WARN("app", "{}: the rules differ from those the game was saved with (hash {} now, {} then)",
+                     folder.string(), s->rules_hash_, sc->rules_hash);
+    }
     s->name_ = s->av_.name();
     s->scenario_ = s->av_.scenario();
     const sim::GameState& st = s->state();
@@ -225,11 +264,9 @@ void GameSession::sync_set() {
     save::Sidecar& sc = set_.sidecar();
     sc.release = std::string{version_string()};
     const sim::RuleOptions& r = sim_->rules();
-    sc.vanilla = !r.bank_always_open && !r.no_tax;
-    save::Json options = save::Json::object();
-    options.set("bank_always_open", save::Json::boolean(r.bank_always_open));
-    options.set("no_tax", save::Json::boolean(r.no_tax));
-    sc.options = std::move(options);
+    sc.vanilla = r.vanilla();
+    sc.options = save::options_to_json(r);
+    sc.rules_hash = rules_hash_;
     // The random generator's state (ADR 0006: kept in the sidecar because AV.DAT has no place for it).
     save::Json rng = save::Json::object();
     rng.set("state", save::Json::number(sim_->rng().state()));

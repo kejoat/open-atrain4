@@ -146,8 +146,9 @@ private:
 // What a load does besides copying bytes (saves.md 4.4, 2.6): the six unrestored bytes (vanilla only), the clock moves
 // to the next full hour at tick 0 without running that hour's jobs, the day type and office-hours flag are
 // recomputed, derived state is reset (land valuation row, new-game flag, news flags), the tax due is cleared outside
-// April/May, and `hooks` run. `world` receives the clock's day/month hooks (default: none).
+// April/May (April..June with fix.economy.keep_tax_on_load), and `hooks` run. `world` receives the clock's day/month
+// hooks (default: none).
 void apply_load_rules(AvImage& image, const LoadHooks& hooks = {}, bool vanilla_quirks = true,
-                      sim::World& world = sim::null_world());
+                      sim::World& world = sim::null_world(), const sim::RuleOptions& rules = {});
 
 }  // namespace oa4::save
