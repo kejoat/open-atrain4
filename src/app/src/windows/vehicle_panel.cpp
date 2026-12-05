@@ -219,7 +219,9 @@ private:
         desk.hover().resume(desk.canvas(), hovered);
     }
 
-    [[nodiscard]] int slot_of(int number) const noexcept { return (buses_ ? net::kFirstBusSlot : 0U) + number - 1; }
+    [[nodiscard]] int slot_of(int number) const noexcept {
+        return (buses_ ? static_cast<int>(net::kFirstBusSlot) : 0) + number - 1;
+    }
 
     // 1822:1ada: one 19 x 15 cell per slot with its number and, for a bought vehicle, the model colour underlined.
     void draw_grid(ui::Desktop& desk, const Geometry& g, const net::Network* network, const VehicleTexts& texts) const {
