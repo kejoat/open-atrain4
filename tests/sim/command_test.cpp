@@ -54,7 +54,7 @@ std::vector<Command> samples() {
         SetPause{.paused = 0},
         SetFastForward{.on = 0},
         SetViewLevel{.level = 1},
-        TrackSlope{.road = 1, .variant = 3, .remove = 1, .x = 40, .ys = 30, .view_level = 11},
+        TrackSlope{.road = 1, .variant = 3, .remove = 1, .x = 40, .ys = 30, .view_level = 11, .connect = 1},
         BuildingPlace{.tool = 18, .variant = 4, .group = 2, .storeys = 3, .x = 9, .ys = -4, .view_level = 6},
         BuildingRemove{.tool = 23, .variant = 0, .group = 0, .x = 100, .ys = 90, .view_level = 4},
         ReportOpen{},

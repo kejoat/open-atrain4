@@ -2,6 +2,8 @@
 // combining pieces with the direction sets, junction records, the piece writer and the supports.
 #include <algorithm>
 #include <array>
+#include <optional>
+#include <vector>
 
 #include "build_detail.hpp"
 #include "oa4/core/log.hpp"
@@ -905,23 +907,53 @@ DragResult track_drag(Network& net, GameState& state, const DragRequest& req, bo
     return out;
 }
 
-SlopeResult slope_tool(Network& net, GameState& state, const SlopeRequest& req, bool free, bool apply) {
-    OA4_LOG_SCOPE("slope_tool", "road={} variant={} remove={} cursor=({}, {}) view={} free={} apply={}", req.road,
-                  req.variant, req.remove, req.x, req.ys, req.view_level, free, apply);
-    SlopeResult out;
-    if (req.variant < 1 || req.variant > 4) {
-        OA4_LOG_ERROR("transport", "slope_tool: variant {} outside 1..4", req.variant);
-        out.refusal = {.a = 0x14, .b = 0x39};
-        return out;
+namespace {
+
+// Per variant (454e:0b5b): rising direction, steps from the cursor to the cell past the top end, piece offset.
+constexpr std::array<int, 4> kSlopeDir{1, 3, 5, 7};
+constexpr std::array<int, 4> kSlopeAhead{1, 4, 4, 1};
+constexpr std::array<int, 4> kSlopePiece{0, 3, 1, 2};
+
+// The two ends a slope joins (3.8.3 build step 1): A past the top end (its piece one level up), B before the low end.
+// Cells are screen cells: the map cell at slope level L is (x, y + 2L).
+struct SlopeEnds {
+    int d = 1;
+    Cell a{};
+    Cell b{};
+    std::uint8_t piece_a = kNoSprite;  // the piece each search read last (route-tested by the original)
+    std::uint8_t piece_b = kNoSprite;
+    int la_found = -1;  // search results before the route test
+    int lb_found = -1;
+    int la = -1;  // after it: the original's levels, L = max(la, lb)
+    int lb = -1;
+};
+
+SlopeEnds slope_ends(const Network& net, const ToolKinds& k, const SlopeRequest& req) {
+    SlopeEnds e;
+    const auto v = static_cast<std::size_t>(req.variant - 1);
+    e.d = kSlopeDir[v];
+    e.a = {.x = req.x, .y = req.ys};
+    for (int i = 0; i < kSlopeAhead[v]; ++i) {
+        e.a = neighbour(net.tables, e.a.x, e.a.y, e.d);
     }
+    e.b = e.a;
+    for (int i = 0; i < 5; ++i) {
+        e.b = neighbour(net.tables, e.b.x, e.b.y, (e.d + 4) & 7);
+    }
+    e.la_found = track_search(net, k, e.a.x, e.a.y, req.view_level, kSearchAbove, e.piece_a);
+    e.lb_found = track_search(net, k, e.b.x, e.b.y, req.view_level, kSearchHere | kSearchBelow, e.piece_b);
+    e.lb = e.lb_found >= 0 && route_next(net.tables, k.cls, e.piece_b, (e.d + 4) & 7) != -1 ? e.lb_found : -1;
+    e.la = e.la_found >= 0 && route_next(net.tables, k.cls, e.piece_a, e.d) != -1 ? e.la_found : -1;
+    return e;
+}
+
+// The original's click (454e:0b3c).
+SlopeResult slope_click(Network& net, GameState& state, const SlopeRequest& req, bool free, bool apply) {
+    SlopeResult out;
     const TrackTool tool = req.road ? TrackTool::road : TrackTool::rail;
     const ToolKinds k = tool_kinds(tool);
     const auto v = static_cast<std::size_t>(req.variant - 1);
-    // Per variant (454e:0b5b): rising direction, steps from the cursor to the cell past the top end, piece offset.
-    static constexpr std::array<int, 4> kDir{1, 3, 5, 7};
-    static constexpr std::array<int, 4> kAhead{1, 4, 4, 1};
-    static constexpr std::array<int, 4> kPiece{0, 3, 1, 2};
-    const int d = kDir[v];
+    const int d = kSlopeDir[v];
     if (apply) {
         net.tool_variant = static_cast<std::int16_t>(req.variant);  // the variant buttons (454e:21c2)
     }
@@ -930,28 +962,12 @@ SlopeResult slope_tool(Network& net, GameState& state, const SlopeRequest& req, 
     Cell before_first{};  // the cell before the first of the four (the loop steps first)
     int write_dir = d;
     int sub_step = 0x40;
-    int piece = 0x70 + 4 * k.cls + kPiece[v];
+    int piece = 0x70 + 4 * k.cls + kSlopePiece[v];
     if (!req.remove) {
         // The top end (A, past the fourth cell) must connect at L + 1, the low end (B, before the first) at L.
-        Cell a{.x = req.x, .y = req.ys};
-        for (int i = 0; i < kAhead[v]; ++i) {
-            a = step(a, d);
-        }
-        Cell b = a;
-        for (int i = 0; i < 5; ++i) {
-            b = step(b, (d + 4) & 7);
-        }
-        std::uint8_t piece_a = kNoSprite;
-        std::uint8_t piece_b = kNoSprite;
-        int la = track_search(net, k, a.x, a.y, req.view_level, kSearchAbove, piece_a);
-        int lb = track_search(net, k, b.x, b.y, req.view_level, kSearchHere | kSearchBelow, piece_b);
-        if (lb >= 0 && route_next(net.tables, k.cls, piece_b, (d + 4) & 7) == -1) {
-            lb = -1;
-        }
-        if (la >= 0 && route_next(net.tables, k.cls, piece_a, d) == -1) {
-            la = -1;
-        }
-        level = std::max(la, lb);
+        const SlopeEnds ends = slope_ends(net, k, req);
+        const Cell b = ends.b;
+        level = std::max(ends.la, ends.lb);
         out.level = level;
         if (level < 0) {
             out.refusal = {.a = 0x14, .b = static_cast<std::uint8_t>(0x48 + k.cls)};
@@ -1050,6 +1066,198 @@ SlopeResult slope_tool(Network& net, GameState& state, const SlopeRequest& req, 
     OA4_LOG_DEBUG("transport", "slope {} variant {} at L{}: {} cells written, price {}, booked {}",
                   req.remove ? "remove" : "build", req.variant, level, out.written, out.price.cost, out.booked);
     return out;
+}
+
+// --- auto-connect (remake extra P3, transport.md 3.8.3a) ---------------------------------------------------------
+
+// An end whose piece is of the tool's main kind (combinable) but has no side toward the slope.
+struct OpenableEnd {
+    bool top = false;  // A (piece at L + 1) instead of B (piece at L)
+    int level = -1;    // the slope level L this end gives
+};
+
+// Sides through which a vehicle that enters piece p in direction `travel` can leave: route_next and, at a junction,
+// the other choice (3.5: rail r + 1 below sprite 0x58 else r - 1; road r + 2 and r - 2). Empty = no connection.
+std::vector<int> exit_sides(const Network& net, int cls, std::uint8_t p, int travel) {
+    const int r = route_next(net.tables, cls, p, travel);
+    if (r == -1) {
+        return {};
+    }
+    std::vector<int> out{r & 7};
+    if (r / 16 == 2) {
+        if (cls == 1) {
+            out.push_back((r + 2) & 7);
+            out.push_back((r - 2) & 7);
+        } else {
+            out.push_back((p < 0x58 ? r + 1 : r - 1) & 7);
+        }
+    }
+    return out;
+}
+
+// Opens one end on (net, state) as a player would: a one-step drag of the tool from the end cell toward the slope
+// (combining the end piece with that side), then a remove click on the cell it laid. False when anything differs from
+// "the end now routes toward the slope, the laid cell is empty again, the slope reaches the end's line"; the caller
+// then drops its copies. `booked` adds what the two drags booked.
+bool open_end(Network& net, GameState& state, TrackTool tool, const SlopeEnds& e, const OpenableEnd& end, bool free,
+              std::int32_t& booked, bool& cash) {
+    const ToolKinds k = tool_kinds(tool);
+    const int lp = end.top ? end.level + 1 : end.level;  // level of the end piece
+    const Cell sc = end.top ? e.a : e.b;
+    const int side = end.top ? (e.d + 4) & 7 : e.d;      // the end's side toward the slope
+    const int travel = (side + 4) & 7;                   // a vehicle coming off the slope
+    const int ys = sc.y + 2 * end.level - 2 * lp;        // screen row whose level lp is the end's map cell
+    const Cell m{.x = sc.x, .y = sc.y + 2 * end.level};  // the end's map cell
+    if (!MapLayers::inside(m.x, m.y)) {
+        return false;
+    }
+    const std::uint8_t before = piece_at(net, m.x, m.y, lp);
+    const DirList linked = connected(net, tool, before, m.x, m.y, lp);
+    const Cell next = neighbour(net.tables, m.x, m.y, side);
+    // The window shows level lp while the player drags (the start search then finds the end piece itself).
+    const DragRequest drag{
+        .tool = tool, .remove = false, .x = m.x, .ys = ys, .view_level = lp, .dir = side, .steps = 1};
+    const DragResult laid = track_drag(net, state, drag, free, true);
+    if (!laid.ok() || laid.built == 0 || laid.level != lp ||
+        net.tables.track_kind(piece_at(net, next.x, next.y, lp)) != k.main) {
+        cash = cash || laid.refused_cash;
+        return false;
+    }
+    const DragRequest click{.tool = tool, .remove = true, .x = next.x, .ys = next.y - 2 * lp, .view_level = lp};
+    const DragResult cleared = track_drag(net, state, click, free, true);
+    if (!cleared.ok() || cleared.level != lp || piece_at(net, next.x, next.y, lp) != kNoSprite) {
+        cash = cash || cleared.refused_cash;
+        return false;
+    }
+    booked += laid.booked + cleared.booked;
+    // The new piece must take a vehicle from the slope on to a side the old piece was linked by (a lone piece has
+    // none: it is simply turned).
+    const std::vector<int> exits = exit_sides(net, k.cls, piece_at(net, m.x, m.y, lp), travel);
+    if (exits.empty()) {
+        return false;
+    }
+    const bool lone = std::all_of(linked.begin(), linked.end(), [](int s) { return s < 0; });
+    return lone || std::any_of(exits.begin(), exits.end(),
+                               [&linked](int s) { return std::find(linked.begin(), linked.end(), s) != linked.end(); });
+}
+
+}  // namespace
+
+SlopeResult slope_tool(Network& net, GameState& state, const SlopeRequest& req, bool free, bool apply) {
+    OA4_LOG_SCOPE("slope_tool", "road={} variant={} remove={} cursor=({}, {}) view={} connect={} free={} apply={}",
+                  req.road, req.variant, req.remove, req.x, req.ys, req.view_level, req.connect, free, apply);
+    if (req.variant < 1 || req.variant > 4) {
+        OA4_LOG_ERROR("transport", "slope_tool: variant {} outside 1..4", req.variant);
+        SlopeResult out;
+        out.refusal = {.a = 0x14, .b = 0x39};
+        return out;
+    }
+    if (!req.connect || req.remove) {
+        return slope_click(net, state, req, free, apply);
+    }
+    const TrackTool tool = req.road ? TrackTool::road : TrackTool::rail;
+    const ToolKinds k = tool_kinds(tool);
+    const SlopeEnds e = slope_ends(net, k, req);
+    // Openable ends: the search found a piece of the main kind (a plain rail / road piece, not a slope top, station,
+    // tunnel mouth, bridge or crossing) but the route test dropped it.
+    std::vector<OpenableEnd> ends;
+    if (e.lb_found >= 0 && e.lb < 0 && net.tables.track_kind(e.piece_b) == k.main) {
+        ends.push_back({.top = false, .level = e.lb_found});
+    }
+    if (e.la_found >= 0 && e.la < 0 && net.tables.track_kind(e.piece_a) == k.main) {
+        ends.push_back({.top = true, .level = e.la_found});
+    }
+    const int vanilla = std::max(e.la, e.lb);
+    bool cash = false;
+    Message refused{};
+    // Tries a set of ends on copies; the result when the slope is built at `level`.
+    const auto attempt = [&](const std::vector<OpenableEnd>& set, int level) -> std::optional<SlopeResult> {
+        Network work = net;
+        GameState ws = state;
+        std::int32_t booked = 0;
+        int mask = 0;
+        for (const OpenableEnd& end : set) {
+            if (!open_end(work, ws, tool, e, end, free, booked, cash)) {
+                OA4_LOG_DEBUG("transport", "auto-connect: the {} end at L{} cannot be opened", end.top ? "top" : "low",
+                              end.level);
+                return std::nullopt;
+            }
+            mask |= end.top ? 2 : 1;
+        }
+        SlopeRequest plain = req;
+        plain.connect = false;
+        SlopeResult r = slope_click(work, ws, plain, free, true);
+        cash = cash || r.refused_cash;
+        if (!r.ok() || r.level != level) {
+            OA4_LOG_DEBUG("transport", "auto-connect: slope refused after opening ({:#x}, {:#x}) L{}", r.refusal.a,
+                          r.refusal.b, r.level);
+            if (!r.refusal.none() && r.level == level) {
+                refused = r.refusal;  // e.g. a cell of the slope is not free: more telling than "no connection"
+            }
+            return std::nullopt;
+        }
+        r.connected = mask;
+        r.connect_cost = booked;
+        r.booked += booked;
+        if (apply) {
+            net = std::move(work);
+            state = std::move(ws);
+        }
+        return r;
+    };
+    std::vector<std::vector<OpenableEnd>> tries;
+    int level = vanilla;
+    if (vanilla >= 0) {
+        // The click works in the original: same level; only the other end, if it lies at that level, is opened too.
+        for (const OpenableEnd& end : ends) {
+            if (end.level == vanilla) {
+                tries.push_back({end});
+            }
+        }
+    } else {
+        // Refused (0x48 + class): an end that can be opened counts as connecting; the higher one wins as in the
+        // original, both when they lie at the same level.
+        std::vector<OpenableEnd> openable;
+        for (const OpenableEnd& end : ends) {
+            Network work = net;
+            GameState ws = state;
+            std::int32_t ignored = 0;
+            if (open_end(work, ws, tool, e, end, free, ignored, cash)) {
+                openable.push_back(end);
+                level = std::max(level, end.level);
+            }
+        }
+        std::vector<OpenableEnd> at_level;
+        for (const OpenableEnd& end : openable) {
+            if (end.level == level) {
+                at_level.push_back(end);
+            }
+        }
+        if (!at_level.empty()) {
+            tries.push_back(at_level);
+        }
+        if (at_level.size() > 1) {
+            for (const OpenableEnd& end : at_level) {
+                tries.push_back({end});
+            }
+        }
+    }
+    for (const auto& set : tries) {
+        if (std::optional<SlopeResult> r = attempt(set, level)) {
+            OA4_LOG_INFO("transport", "auto-connect: slope at L{} with ends {:#x} opened, connect cost {}", r->level,
+                         r->connected, r->connect_cost);
+            return *r;
+        }
+    }
+    if (vanilla < 0 && (!refused.none() || cash)) {
+        // Nothing changed; the refusal of the slope at the level the opened end gave, else the money.
+        SlopeResult out;
+        out.level = level;
+        out.refusal = refused;
+        out.refused_cash = refused.none();
+        return out;
+    }
+    return slope_click(net, state, req, free, apply);
 }
 
 }  // namespace oa4::sim::transport
