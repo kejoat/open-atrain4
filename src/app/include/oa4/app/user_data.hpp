@@ -2,7 +2,8 @@
 // Where the game keeps player data (ADR 0012) and the player's settings. Per-user folder: Windows %APPDATA%\OpenA4,
 // Linux $XDG_DATA_HOME/OpenA4 (default ~/.local/share/OpenA4); portable mode (marker file `portable.txt` next to the
 // executable): everything in <exe dir>/userdata. Inside: saves/SAV01..SAV10, logs/, crash/, mods/ (mod packages,
-// docs/design/mod-api.md 8.1), openA4.json.
+// docs/design/mod-api.md 8.1), data/ (the imported original game, docs/installer.md; default for --data),
+// openA4.json.
 //
 // Settings: the vanilla options of the original's System > Optionen dialog (messages, 12/24-hour clock, day and
 // night; first defaults from the edition's DIP.DAT, economy.md 13.1, which the remake never writes), the menu language,
@@ -29,6 +30,7 @@ struct UserDirs {
     std::filesystem::path logs;
     std::filesystem::path crash;
     std::filesystem::path mods;
+    std::filesystem::path data;  // imported game data (created by the importer, not by ensure_user_dirs)
     bool portable = false;
 
     [[nodiscard]] std::filesystem::path config_file() const { return root / "openA4.json"; }

@@ -1,7 +1,9 @@
-// openA4: the game. Loads the player's own data (--data), then runs the title screen, System menu and map screen of
-// oa4::app::GameApp in an SDL window (oa4::platform). Headless mode (dummy video/audio, software renderer) for smoke
-// tests: openA4 --headless --data <folder> --new-game 1 --frames N. `--editor [folder]` starts the map editor
-// (oa4::editor_ui) instead; without --data it draws with built-in preview graphics.
+// openA4: the game. Loads the player's own data (--data, default: the imported game in the player data folder), then
+// runs the title screen, System menu and map screen of oa4::app::GameApp in an SDL window (oa4::platform). Without
+// imported data it first shows the import screen (import_screen.cpp, ADR 0018); --import <source> imports without a
+// window. Headless mode (dummy video/audio, software renderer) for smoke tests: openA4 --headless --data <folder>
+// --new-game 1 --frames N. `--editor [folder]` starts the map editor (oa4::editor_ui) instead; without data it draws
+// with built-in preview graphics.
 #include <imgui.h>
 
 #include <algorithm>
@@ -25,11 +27,15 @@
 #include "assets.hpp"
 #include "data_set.hpp"
 #include "game_ui.hpp"
+#include "import_screen.hpp"
 #include "oa4/app/cursor_policy.hpp"
 #include "oa4/app/display_fit.hpp"
+#include "oa4/app/first_run.hpp"
 #include "oa4/app/game_app.hpp"
 #include "oa4/app/game_data.hpp"
 #include "oa4/app/user_data.hpp"
+#include "oa4/content/edition.hpp"
+#include "oa4/content/importer.hpp"
 #include "oa4/content/vfs.hpp"
 #include "oa4/core/crash.hpp"
 #include "oa4/core/log.hpp"
@@ -52,6 +58,16 @@
 #include "oa4/world/exe_tables.hpp"
 #include "src/audio/platform_sink.hpp"
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
 namespace {
 
 namespace fs = std::filesystem;
@@ -60,6 +76,7 @@ using oa4::render::Point;
 constexpr int kExitOk = 0;
 constexpr int kExitError = 1;
 constexpr int kExitUsage = 2;
+constexpr int kExitSource = 3;                     // --import: a source is not recognised, incomplete or modified
 constexpr std::int64_t kHeadlessFrameUs = 16'667;  // fixed step: headless runs are reproducible
 
 void print(std::FILE* stream, std::string_view text) {
@@ -67,55 +84,65 @@ void print(std::FILE* stream, std::string_view text) {
 }
 
 void print_usage(std::FILE* stream) {
-    print(stream,
-          "usage: openA4 --data <folder> [options]\n"
-          "       openA4 --editor [folder] [--data <folder>] [options]\n"
-          "       openA4 --version | --help\n"
-          "\n"
-          "The game on your own original data: title screen, System menu (Neues Spiel, Spiel laden/sichern, Optionen,\n"
-          "Spieltakt, Pause, Beenden, Extras), map screen with the simulation, bank and balance-sheet windows.\n"
-          "Mouse and keys like the original (right click = Esc, Right Shift + arrows scroll, Alt-1..9 / Alt-S);\n"
-          "F1 diagnostics overlay, F11 fullscreen.\n"
-          "\n"
-          "options:\n"
-          "  --data <folder>     imported data folder (<folder>/editions/<id>/files) or your game folder (with the\n"
-          "                      maps MAP01..MAP10 below it and the unpatched _.EXE or the a4patch backup _.EXE.orig)\n"
-          "  --user-dir <dir>    player data folder (saves, settings, logs; default %APPDATA%\\OpenA4 or\n"
-          "                      ~/.local/share/OpenA4, or <exe dir>/userdata with a portable.txt next to the exe)\n"
-          "  --new-game <map>    start a new game at once: map number 1..10 or a part of its name\n"
-          "  --load <slot>       load save slot 1..10 at once\n"
-          "  --speed <0..80>     game speed (Spieltakt) for this run\n"
-          "  --save-slot <slot>  after --frames: save into slot 1..10 (smoke tests)\n"
-          "  --shot <file.png>   write the last frame's canvas to a PNG (game data: keep it out of git)\n"
-          "  --press <name>      one frame before the end of --frames, act as if a button was clicked (screenshots):\n"
-          "                      system, sales, report, subsidiaries, growth, stocks, bank, trains, build, project,\n"
-          "                      options, bugfixes, tweaks, mods, info, speed, pause, or a window of the window\n"
-          "                      registry by name (src/app/src/windows/registry.cpp, e.g. tool_rail)\n"
-          "  --frames <n>        exit after n frames\n"
-          "  --bench-frames <n>  run n frames (like --frames) and print the time per frame: average, 95th percentile\n"
-          "                      and maximum of simulation, map drawing, UI, palette conversion and present\n"
-          "                      (without vsync, so present is the work and not the wait)\n"
-          "  --zoom <n>          whole-number zoom of the map screen canvas for this run (1..16)\n"
-          "  --fps <n>           frame rate limit (default 60, 0 = vsync only)\n"
-          "  --window <w>x<h>    window size in points (default: automatic)\n"
-          "  --fullscreen        borderless fullscreen\n"
-          "  --classic           the map screen in the fixed Classic 640x480 canvas (this run)\n"
-          "  --headless          dummy video/audio drivers and software rendering (CI, no display); frames advance\n"
-          "                      the game by a fixed 1/60 s\n"
-          "  --log-level <spec>  log levels, e.g. \"info,app=debug,sim=trace\"\n"
-          "  --log-file <path>   log file (default: <user dir>/logs/openA4.log, none in headless mode)\n"
-          "  --crash-dir <dir>   folder for crash reports (default: <user dir>/crash)\n"
-          "\n"
-          "map editor:\n"
-          "  --editor [folder]   open the map editor (also: title menu, Extras) on a MAPnn/SAVnn folder or a new\n"
-          "                      blank map; original maps open read-only (save changes with Save as). Without --data\n"
-          "                      the map is drawn with built-in preview graphics\n"
-          "  --save-as <folder>  editor: after --frames, save the map into this folder (smoke tests)\n"
-          "  --ui-scale <p>      editor: panel scale of this run, auto or 75..250 percent (not stored)\n");
+    print(
+        stream,
+        "usage: openA4 [--data <folder>] [options]\n"
+        "       openA4 --import <source> [--import <source> ...] [--data <folder>] [--no-audio]\n"
+        "       openA4 --editor [folder] [--data <folder>] [options]\n"
+        "       openA4 --version | --help\n"
+        "\n"
+        "The game on your own original data: title screen, System menu (Neues Spiel, Spiel laden/sichern, Optionen,\n"
+        "Spieltakt, Pause, Beenden, Extras), map screen with the simulation, bank and balance-sheet windows.\n"
+        "Mouse and keys like the original (right click = Esc, Right Shift + arrows scroll, Alt-1..9 / Alt-S);\n"
+        "F1 diagnostics overlay, F11 fullscreen.\n"
+        "\n"
+        "options:\n"
+        "  --data <folder>     imported data folder (<folder>/editions/<id>/files) or your game folder (with the\n"
+        "                      maps MAP01..MAP10 below it and the unpatched _.EXE or the a4patch backup _.EXE.orig).\n"
+        "                      Default: <user dir>/data; when it holds no imported game, the game first offers to\n"
+        "                      import your own copy (CD drive, CD image or game folder)\n"
+        "  --import <source>   import your own copy (CD image, CD drive or game folder; repeatable) into the data\n"
+        "                      folder without a window, print the result as JSON and exit (exit codes 0 ok, 1 error,\n"
+        "                      2 usage, 3 source not recognised/incomplete/modified; docs/installer.md)\n"
+        "  --no-audio          with --import: do not convert the CD music to FLAC\n"
+        "  --user-dir <dir>    player data folder (saves, settings, logs; default %APPDATA%\\OpenA4 or\n"
+        "                      ~/.local/share/OpenA4, or <exe dir>/userdata with a portable.txt next to the exe)\n"
+        "  --new-game <map>    start a new game at once: map number 1..10 or a part of its name\n"
+        "  --load <slot>       load save slot 1..10 at once\n"
+        "  --speed <0..80>     game speed (Spieltakt) for this run\n"
+        "  --save-slot <slot>  after --frames: save into slot 1..10 (smoke tests)\n"
+        "  --shot <file.png>   write the last frame's canvas to a PNG (game data: keep it out of git)\n"
+        "  --press <name>      one frame before the end of --frames, act as if a button was clicked (screenshots):\n"
+        "                      system, sales, report, subsidiaries, growth, stocks, bank, trains, build, project,\n"
+        "                      options, bugfixes, tweaks, mods, info, speed, pause, or a window of the window\n"
+        "                      registry by name (src/app/src/windows/registry.cpp, e.g. tool_rail)\n"
+        "  --frames <n>        exit after n frames\n"
+        "  --bench-frames <n>  run n frames (like --frames) and print the time per frame: average, 95th percentile\n"
+        "                      and maximum of simulation, map drawing, UI, palette conversion and present\n"
+        "                      (without vsync, so present is the work and not the wait)\n"
+        "  --zoom <n>          whole-number zoom of the map screen canvas for this run (1..16)\n"
+        "  --fps <n>           frame rate limit (default 60, 0 = vsync only)\n"
+        "  --window <w>x<h>    window size in points (default: automatic)\n"
+        "  --fullscreen        borderless fullscreen\n"
+        "  --classic           the map screen in the fixed Classic 640x480 canvas (this run)\n"
+        "  --headless          dummy video/audio drivers and software rendering (CI, no display); frames advance\n"
+        "                      the game by a fixed 1/60 s\n"
+        "  --log-level <spec>  log levels, e.g. \"info,app=debug,sim=trace\"\n"
+        "  --log-file <path>   log file (default: <user dir>/logs/openA4.log, none in headless mode)\n"
+        "  --crash-dir <dir>   folder for crash reports (default: <user dir>/crash)\n"
+        "\n"
+        "map editor:\n"
+        "  --editor [folder]   open the map editor (also: title menu, Extras) on a MAPnn/SAVnn folder or a new\n"
+        "                      blank map; original maps open read-only (save changes with Save as). Without --data\n"
+        "                      the map is drawn with built-in preview graphics\n"
+        "  --save-as <folder>  editor: after --frames, save the map into this folder (smoke tests)\n"
+        "  --ui-scale <p>      editor: panel scale of this run, auto or 75..250 percent (not stored)\n");
 }
 
 struct Options {
     fs::path data;
+    std::vector<fs::path> import_sources;  // --import: unattended import, then exit
+    bool no_audio = false;
     bool editor = false;
     fs::path editor_folder;
     fs::path save_as;
@@ -184,6 +211,8 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
         std::string error;
         if (arg == "--headless") {
             o.headless = true;
+        } else if (arg == "--no-audio") {
+            o.no_audio = true;
         } else if (arg == "--classic") {
             o.classic = true;
         } else if (arg == "--fullscreen") {
@@ -207,6 +236,8 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
             o.save_as = fs::path{v};
         } else if (take_option("--data", args, i, v, error)) {
             o.data = fs::path{v};
+        } else if (take_option("--import", args, i, v, error)) {
+            o.import_sources.emplace_back(v);
         } else if (take_option("--user-dir", args, i, v, error)) {
             o.user_dir = fs::path{v};
         } else if (take_option("--new-game", args, i, v, error)) {
@@ -304,8 +335,13 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
         print(stderr, "openA4: --save-as is an editor option (use it with --editor)\n");
         return kExitUsage;
     }
-    if (o.data.empty() && !o.editor) {
-        print(stderr, "openA4: --data <folder> is required (your imported data folder or game folder)\n");
+    if (o.no_audio && o.import_sources.empty()) {
+        print(stderr, "openA4: --no-audio is an --import option\n");
+        return kExitUsage;
+    }
+    // Headless runs without --user-dir never touch the per-user folder, so they cannot find imported data there.
+    if (o.data.empty() && !o.editor && o.headless && o.user_dir.empty() && o.import_sources.empty()) {
+        print(stderr, "openA4: --headless needs --data <folder> or --user-dir <dir>\n");
         print_usage(stderr);
         return kExitUsage;
     }
@@ -590,6 +626,9 @@ public:
             }
             const auto after_convert = std::chrono::steady_clock::now();
             window.begin_ui_frame();
+            if (app_.on_title_screen()) {
+                draw_version_corner();
+            }
             if (overlay_) {
                 draw_overlay(pacer);
             }
@@ -775,6 +814,17 @@ private:
         }
     }
 
+    // The version in the bottom-right corner of the title screen (ADR 0013), drawn over the canvas rather than into
+    // it, so canvas screenshots stay comparable with the original.
+    static void draw_version_corner() {
+        const std::string text{oa4::version_string()};
+        const ImVec2 size = ImGui::CalcTextSize(text.c_str());
+        const ImVec2 display = ImGui::GetIO().DisplaySize;
+        const float pad = ImGui::GetFontSize() * 0.5F;
+        ImGui::GetForegroundDrawList()->AddText(ImVec2(display.x - size.x - pad, display.y - size.y - pad),
+                                                IM_COL32(210, 210, 210, 170), text.c_str());
+    }
+
     void draw_overlay(const oa4::platform::FramePacer& pacer) {
         ImGui::SetNextWindowPos(ImVec2(8, 8), ImGuiCond_FirstUseEver);
         ImGui::Begin("OpenA4 (F1)", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
@@ -890,7 +940,18 @@ void add_mods(LoadedData& data, const fs::path& data_root, const oa4::app::GameM
     }
 }
 
-int run_game(const Options& o, const oa4::app::UserDirs& dirs, const std::string& command_line) {
+// Menu language of the import screen: the stored setting, else the system's preferred language (ADR 0012).
+oa4::app::Language first_run_language(const oa4::app::UserDirs& dirs) {
+    bool found = false;
+    const oa4::app::Settings settings = oa4::app::load_settings(dirs.config_file(), found);
+    if (settings.language) {
+        return *settings.language;
+    }
+    return oa4::platform::preferred_language() == "de" ? oa4::app::Language::de : oa4::app::Language::en;
+}
+
+int run_game(const Options& given, const oa4::app::UserDirs& dirs, const std::string& command_line) {
+    Options o = given;
     OA4_LOG_SCOPE("run_game", "data={} headless={} frames={}", o.data.string(), o.headless, o.frames);
     OA4_LOG_INFO("app", "{} starting: {}", oa4::version_string(), command_line);
     OA4_LOG_INFO("app", "player data folder {}{}", dirs.root.string(), dirs.portable ? " (portable)" : "");
@@ -898,10 +959,29 @@ int run_game(const Options& o, const oa4::app::UserDirs& dirs, const std::string
     // --bench-frames: no vsync, so present measures the work, not the wait for the display.
     oa4::platform::Window window(
         {.title = "OpenA4", .size = o.window, .fullscreen = o.fullscreen, .vsync = o.bench_frames == 0});
+    const bool use_user_dir = !o.headless || !o.user_dir.empty();
+    if (o.data.empty() && use_user_dir && oa4::app::has_imported_data(dirs.data)) {
+        o.data = dirs.data;
+        OA4_LOG_INFO("app", "imported game data in {}", o.data.string());
+    }
     if (o.editor && o.data.empty()) {
         bool found = false;
         const oa4::app::Settings settings = oa4::app::load_settings(dirs.config_file(), found);
         return run_editor_mode(o, dirs, window, nullptr, settings.language.value_or(oa4::app::Language::de));
+    }
+
+    if (o.data.empty()) {
+        // First run (ADR 0018): no imported game yet; a headless run without --frames would wait forever.
+        if (o.headless && o.frames == 0) {
+            print(stderr, "openA4: no imported game in " + dirs.data.string() + " (use --data or --import)\n");
+            return kExitError;
+        }
+        const oa4::app::ImportScreenResult r = oa4::app::run_import_screen(
+            window, {.target = dirs.data, .language = first_run_language(dirs), .max_frames = o.frames});
+        if (r != oa4::app::ImportScreenResult::imported) {
+            return kExitOk;
+        }
+        o.data = dirs.data;
     }
 
     std::unique_ptr<LoadedData> data;
@@ -994,6 +1074,27 @@ int run_game(const Options& o, const oa4::app::UserDirs& dirs, const std::string
     return result;
 }
 
+// --import: the importer without a window (scripts, installers, tests); exit codes as openA4-cli import.
+int run_unattended_import(const Options& o, const oa4::app::UserDirs& dirs) {
+    const fs::path target = o.data.empty() ? dirs.data : o.data;
+    OA4_LOG_INFO("app", "{}: import of {} source(s) into {}", oa4::version_string(), o.import_sources.size(),
+                 target.string());
+    const oa4::content::ImportResult result = oa4::content::run_import(
+        {.sources = o.import_sources, .target = target, .audio = !o.no_audio}, oa4::content::EditionDb::builtin());
+    print(stdout, result.to_json() + "\n");
+    switch (result.status) {
+        case oa4::content::ImportStatus::ok:
+            return kExitOk;
+        case oa4::content::ImportStatus::invalid_arguments:
+            return kExitUsage;
+        case oa4::content::ImportStatus::source_problem:
+            return kExitSource;
+        case oa4::content::ImportStatus::failed:
+            break;
+    }
+    return kExitError;
+}
+
 int run(std::span<const std::string_view> args, const fs::path& exe_dir) {
     Options o;
     if (const auto stop = parse(args, o)) {
@@ -1036,7 +1137,7 @@ int run(std::span<const std::string_view> args, const fs::path& exe_dir) {
                          }});
     int result = kExitError;
     try {
-        result = run_game(o, dirs, command_line);
+        result = o.import_sources.empty() ? run_game(o, dirs, command_line) : run_unattended_import(o, dirs);
     } catch (const std::exception& e) {
         OA4_LOG_FATAL("app", "openA4 failed: {}", e.what());
         print(stderr, std::string{"openA4: "} + e.what() + "\n");
@@ -1045,9 +1146,35 @@ int run(std::span<const std::string_view> args, const fs::path& exe_dir) {
     return result;
 }
 
+#ifdef _WIN32
+// openA4.exe is a GUI program on Windows (no console window from the Start menu). Started from a console, --help,
+// --version and the log still print there; redirected output (pipes, files, tests) works as it is.
+void attach_parent_console() {
+    const auto valid = [](DWORD id) {
+        HANDLE h = GetStdHandle(id);
+        return h != nullptr && h != INVALID_HANDLE_VALUE;
+    };
+    const bool out = valid(STD_OUTPUT_HANDLE);
+    const bool err = valid(STD_ERROR_HANDLE);
+    if ((out && err) || AttachConsole(ATTACH_PARENT_PROCESS) == 0) {
+        return;
+    }
+    std::FILE* f = nullptr;
+    if (!out) {
+        static_cast<void>(freopen_s(&f, "CONOUT$", "w", stdout));
+    }
+    if (!err) {
+        static_cast<void>(freopen_s(&f, "CONOUT$", "w", stderr));
+    }
+}
+#endif
+
 }  // namespace
 
 int main(int argc, char** argv) {
+#ifdef _WIN32
+    attach_parent_console();
+#endif
     const std::vector<std::string_view> args(argv + 1, argv + argc);
     std::error_code ec;
     const fs::path exe = argc > 0 ? fs::absolute(fs::path(argv[0]), ec) : fs::path{};
