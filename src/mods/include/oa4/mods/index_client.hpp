@@ -1,0 +1,127 @@
+#pragma once
+// Client side of the online mod index (design docs/design/mod-index.md sections 5 and 6): fetch index.json and its
+// minisign signature, verify them, keep a verified copy in the cache with the rollback state, list what can be
+// installed or updated, and install a package into the mods folder.
+//
+// Everything here runs only on a player action (the Mods window or the CLI); nothing starts by itself. Fetching goes
+// through a Fetcher: FileFetcher reads file:// URLs (local tests, offline copies); HTTPS needs a library (D12) and is
+// refused until then. Every step logs in module "mods" (ADR 0003).
+
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "oa4/mods/minisign.hpp"
+#include "oa4/mods/mod_index.hpp"
+#include "oa4/mods/package.hpp"
+
+namespace oa4::mods {
+
+class Fetcher {
+public:
+    // Receives the data in chunks; returning false aborts the transfer.
+    using Sink = std::function<bool(std::span<const std::uint8_t>)>;
+
+    Fetcher() = default;
+    Fetcher(const Fetcher&) = delete;
+    Fetcher& operator=(const Fetcher&) = delete;
+    Fetcher(Fetcher&&) = delete;
+    Fetcher& operator=(Fetcher&&) = delete;
+    virtual ~Fetcher() = default;
+
+    // Streams the resource at `url` into `sink`. More than `max_bytes` is an error (the transfer stops there).
+    // Returns the reason on failure.
+    [[nodiscard]] virtual std::optional<std::string> fetch(std::string_view url, std::uint64_t max_bytes,
+                                                           const Sink& sink) = 0;
+};
+
+// file:// only; https:// is refused with a clear message until an HTTP library is decided (D12).
+class FileFetcher final : public Fetcher {
+public:
+    [[nodiscard]] std::optional<std::string> fetch(std::string_view url, std::uint64_t max_bytes,
+                                                   const Sink& sink) override;
+};
+
+// NOLINTBEGIN(readability-redundant-member-init): GCC -Wmissing-field-initializers needs them for designated init
+struct IndexClientConfig {
+    std::string url{};                          // index.json; the signature is url + ".minisig"
+    std::vector<MinisignPublicKey> keys{};      // trusted keys (built-in plus the player's own)
+    const SignatureBackend* backend = nullptr;  // nullptr = every index is refused (fail-closed)
+    Fetcher* fetcher = nullptr;
+    std::filesystem::path cache_dir{};  // <user data>/cache/mod-index
+    std::int64_t now = 0;               // Unix time, seconds (expiry check, cache time)
+};
+
+struct VerifiedIndex {
+    ModIndex index{};
+    std::string url{};
+    std::int64_t checked = 0;  // when it was fetched (Unix time)
+    bool from_cache = false;
+};
+
+struct IndexResult {
+    std::optional<VerifiedIndex> index{};
+    std::string error{};  // set when index is empty
+};
+// NOLINTEND(readability-redundant-member-init)
+
+// Verifies index bytes against their signature text and parses them (design 4.1: the parser never sees unverified
+// bytes). Also refuses an expired index. Returns the reason on failure.
+[[nodiscard]] std::optional<std::string> verify_index(std::span<const std::uint8_t> index_bytes,
+                                                      std::string_view signature_text,
+                                                      std::span<const MinisignPublicKey> keys,
+                                                      const SignatureBackend* backend, std::string_view file_name,
+                                                      std::int64_t now, ModIndex& out);
+
+// "Check": fetches index and signature, verifies them, applies the rollback rule against the cached index of the
+// same URL (lower sequence refused; equal sequence must be the same bytes) and replaces the cache. Never throws.
+[[nodiscard]] IndexResult refresh_index(const IndexClientConfig& config);
+// The cached index of config.url, verified again (and checked for expiry); an error when there is none.
+[[nodiscard]] IndexResult load_cached_index(const IndexClientConfig& config);
+
+enum class OfferState : std::uint8_t {
+    available,     // not installed
+    update,        // an older version is installed (as a zip)
+    installed,     // same or newer version installed
+    folder,        // installed as a folder (development copy): never touched
+    incompatible,  // no version for this OpenA4 version
+};
+
+// NOLINTBEGIN(readability-redundant-member-init)
+struct Offer {
+    const IndexMod* mod = nullptr;
+    const IndexVersion* version = nullptr;  // newest compatible, nullptr when incompatible
+    OfferState state = OfferState::available;
+    std::string installed_version{};  // empty when not installed
+};
+// NOLINTEND(readability-redundant-member-init)
+
+[[nodiscard]] std::string_view to_string(OfferState state) noexcept;
+
+// What the Mods window shows for each mod of the index, in index order.
+[[nodiscard]] std::vector<Offer> list_offers(const ModIndex& index, const Catalog& installed,
+                                             const Semver& game_version);
+
+// NOLINTBEGIN(readability-redundant-member-init)
+struct InstallResult {
+    std::filesystem::path installed{};             // <mods>/<id>-<version>.zip
+    std::vector<std::filesystem::path> removed{};  // older zips of the same id
+    std::string error{};
+    [[nodiscard]] bool ok() const noexcept { return error.empty(); }
+};
+// NOLINTEND(readability-redundant-member-init)
+
+// Downloads one version of a mod of a verified index into the mods folder (design 5.3): download into
+// <mods>/.download, size + SHA-256 check, read_package with `options` (zip rules, limits, original-file guard,
+// manifest), id/version/package_hash check, atomic rename to <mods>/<id>-<version>.zip, then the other zips of the
+// same id are deleted. Folder packages are never touched. Never throws.
+[[nodiscard]] InstallResult install_from_index(const VerifiedIndex& index, const IndexMod& mod,
+                                               const IndexVersion& version, Fetcher& fetcher,
+                                               const std::filesystem::path& mods_dir, const PackageOptions& options);
+
+}  // namespace oa4::mods
