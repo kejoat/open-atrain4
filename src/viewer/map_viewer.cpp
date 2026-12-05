@@ -268,7 +268,8 @@ private:
             OA4_LOG_INFO("viewer", "map screen canvas {}x{} (scale {}, {})", where_.logical.w, where_.logical.h,
                          where_.scale, classic_ ? "Classic" : "native");
             canvas_.resize(where_.logical);
-            desk_.reset();
+            // emplace destroys the old desktop first; a separate reset() made GCC release builds report a false
+            // -Wmaybe-uninitialized for the destroyed Desktop's members.
             desk_.emplace(canvas_, ui_data_.resources(), cursor_image_);
             // The original's mouse range is x 1..638, y 1..462 (ui.md 4.1); wider canvases keep the same margins.
             desk_->input().set_range(ui::mouse_range(canvas_.size()));
