@@ -10,7 +10,7 @@ Everything here waits until 1.0 is released. Vanilla stays bit- and pixel-exact;
 | D6 Larger art | replacement art in larger sizes, true-colour/limited-palette PNG. **Engine support built** (started early, owner 2026-12-05): loading, checks, map renderer, `map render --scale`; open: showing it in the game window (needs cosmetic mods in the game + a second texture) | [`m8.md`](m8.md), [`../design/hd-art.md`](../design/hd-art.md) |
 | D4 Online mod index | signed static index, client on the Online page of the Mods window: **built** (libcurl + libsodium, D12); **no hosting for now**, no URL or key built in | owner decisions D4, D12, [`../design/mod-index.md`](../design/mod-index.md) |
 | P1 Build over others' property | see below | owner idea 2026-12-05 |
-| P2 Ghost preview and removal highlight | see below | owner idea 2026-12-05 |
+| P2 Ghost preview and removal highlight | **done** (built early, owner decision 2026-12-05): [`../design/ghost-preview.md`](../design/ghost-preview.md) | owner idea 2026-12-05 |
 | P3 Auto-connect slopes | **done** (built early, owner 2026-12-05): see below | owner idea 2026-12-05 |
 
 ## P1 Build over property the player does not own
@@ -38,6 +38,9 @@ while placing, the tool may also replace buildings and land the player does not 
 - While removing, the object under the cursor is **highlighted** (semi-transparent or tinted) so it is clear what will
   be removed.
 - Display only, no rule change; vanilla mode keeps the original cursor.
+- Owner addition 2026-12-05: growing and shrinking too (station VERGR / VERKL, track extensions, tower storeys).
+- **Done:** Optionen → BAUVORSCHAU (on in the remake, off with the Classic canvas); design and implementation in
+  [`../design/ghost-preview.md`](../design/ghost-preview.md). Open: the super projects once their tool exists (M9.15).
 
 ## P3 Auto-connect slopes and road / track ends
 
