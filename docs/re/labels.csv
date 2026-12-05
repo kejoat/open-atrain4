@@ -651,3 +651,13 @@ address,name,comment
 4917:05ca,load_tax_due_clear,"image 0x3973A; load/new-game tail of 4917:000c: month <4 or >5 -> due 0; month 4/5 and new game -> due = DS:0x13B0 - DS:0x13B4"
 55c5:13d5,save_put_tax_due,"image 0x47025; save serialiser reads 6a1a:0x64CA (hypothesis: save writer)"
 55c5:2712,load_get_tax_due,"image 0x48362; load deserialiser writes 6a1a:0x64CA (hypothesis: save reader)"
+2767:0002,flc_line_blit,"image 0x17672; one decoded BYTE_RUN line (5c31:0x62 image, 266x1) to (270, 90 + line)"
+2767:001e,flc_frame,"image 0x1768E; reads one FLIC frame into the EMS buffer DS:0xDE72; applies COLOR_256/COLOR_64 (palette buffer) and BYTE_RUN only; 1 = past the header frame count, 0x9a = Esc or right button"
+2767:024e,flc_open,"image 0x178BE; opens the FLIC, 128-byte header at +0x35, FLC seeks to oframe1, decodes frame 0; 6 = no file, 3 = bad magic, 4 = short read"
+2767:0346,flc_close,image 0x179B6; frees the name copy and closes the FLIC
+2767:036a,wait_answer,image 0x179DA; wait_any_event 2965:006d + wait_release 2965:00fd
+2767:0376,flc_voice_tick,"image 0x179E6; called per voice_play loop turn: DS:0x3F18 cycle 0 palette (2962:000a, 224 entries), 1 next frame, 2 and 3 idle"
+2767:03b6,news_flc_play,"image 0x17A26; animated news: RE_<n>.FLC with NEWS.VOC (voice_play(..., 1)) or alone when DS:0x255E = 0; see docs/spec/ui.md 3.2"
+2767:045e,picture_tile_wipe,image 0x17ACE; 16x12 tiles of 40 px shrink/grow before a full-screen picture (arg 1 / 2)
+2823:000a,flc_byte_run_lines,"image 0x1823A; BYTE_RUN decoder: packet-count lines into a one-line buffer, fixed 196 lines of 266 px, each line passed to 2767:0002"
+2823:01d6,flc_color_chunk,"image 0x18406; FLIC palette packets (skip, count 0 = 256) into a 768-byte 8-bit buffer"

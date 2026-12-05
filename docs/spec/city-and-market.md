@@ -899,10 +899,11 @@ answers):
    button release; then the screen and the season/hour palette come back and the music resumes. Every enabled id has
    its picture on the German CD (125 pictures; `NEWS0150` and `NEWS0030` are never shown). **Esc / a right click
    during the clip stops it and skips the wait** (`DS:0x2561` = 1). `voice_play` clears that flag only when it plays,
-   so with digital sound off the flag of the last stopped clip still decides (*quirk*). **Animated variant:** when
-   `%c:RE_%03i.256` opens, the video option `DS:0x255F` is on (default; the command-line switch `/NV` clears it) and
-   n ≠ 3, the show draws `RE_<nnn>.256` and plays `RE_<nnn>.FLC` instead (36 ids on the German CD); this path is not
-   specified further yet. A missing `.256` or `.PAL` ends the original with a file error.
+   so with digital sound off the flag of the last stopped clip still decides (*quirk*). **Animated variant**
+   (*verified in DOSBox*, [`ui.md`](ui.md) 3.2): when `%c:RE_%03i.256` opens, the video option `DS:0x255F` is on
+   (default; the command-line switch `/NV` clears it) and n ≠ 3, the show draws `RE_<nnn>.256` and plays
+   `RE_<nnn>.FLC` inside it while `NEWS.VOC` runs (35 ids on the German CD), then waits **twice**. A missing `.256` or
+   `.PAL` of the newspaper ends the original with a file error.
 2. **The secretary's message** `show_message(0x23, record)` (PNAME 0x23 = private secretary, portrait 30), unless the
    record is 0 (no call). Record **0xA0 is never shown**: `show_message` returns at once for that number (ui.md 3), so
    those ids show the picture only (*quirk*; the record holds a real text). The message obeys the NACHRICHT option and
@@ -983,8 +984,6 @@ the scenario number only changes the start values (`D728`, A-IV share count) and
 - Land tool hover price: one capture shows 12,000 for a single cell, while 2 x land_price x 5/4 gives at most 750 units;
   the window's preview formula was not checked.
 - Off-map reads beyond the EMS page frame (1.12): configuration-dependent; needs a fixed vanilla substitute.
-- The animated news path of 6.8 (`RE_<nnn>.256` + `RE_<nnn>.FLC`, `2767:03b6`, the second wait after it): frame
-  timing, palette chunks and sound are not specified; the remake shows the newspaper still (as with `/NV`).
 
 ## 10. Requested checks
 

@@ -421,8 +421,55 @@ stopped (`4820:0196(0)`), `NEWS.VOC` played to the end (`voice_play`; Esc / righ
 click above y 400) and `2965:00fd` (buttons released); afterwards black, the season palette and hour bank again, the
 cursor on and the music restored. **Remake:** the picture fills the centred 640 × 480 area of a wider screen with its
 palette there (like the Börse, ADR 0007), the rest of the screen is dimmed; the screen under it is restored from the
-saved background; the cursor position is not changed. The `RE_<nnn>.FLC` animations are not played: the remake shows
-the newspaper as the original does with `/NV` (decided by Claude, pending owner review).
+saved background; the cursor position is not changed. With video on, most news ids show the animated variant
+(3.2) instead.
+
+### 3.2 Animated news (`2767:08ae` video path, `2767:03b6`) **[new 2026-12-06]** *(code; verified in DOSBox: order, two waits, Esc, timing, pixel-exact last frames of `RE_006`, `RE_013` (FLI, sound off) and `RE_132` (270 × 200))*
+
+**When:** `RE_<nnn>.256` (nnn = n in decimal, three digits, `%c:RE_%03i.256` on the CD drive) opens, the video flag
+`DS:0x255F` is set (default; the launcher switch `/NV` clears it) and **n ≠ 3**. 35 news ids qualify on the German
+CD (list in [`formats/flic.md`](formats/flic.md); `RE_003` exists but is never used). Otherwise the newspaper (3.1).
+
+**Order** (the steps before the picture are the same as in 3.1: cursor off, the tile wipe `2767:045e(2)`, `PLTJ.COL`
+loaded, music stopped):
+
+1. `RE_<nnn>.256` opaque at (0, 0) over the whole screen, **no `.PAL`**: the screen fades in to `PLTJ.COL` bank 3
+   (`2965:1ea0`).
+2. The first frame of `RE_<nnn>.FLC` is read and drawn (266 × 196 at (270, 90), the "Video On Line" window of the
+   picture), still with `PLTJ.COL` bank 3.
+3. **Digital sound on** (`DS:0x255E`): `voice_play("NEWS.VOC", 1)`; each turn of its play loop calls `2767:0376`, a
+   four-step cycle (`DS:0x3F18`, kept between shows): apply the palette if the last frame had a palette chunk, decode
+   the next frame, two idle turns. The frames stop after the header's count; **the show lasts as long as `NEWS.VOC`**
+   (7.9 s), the last frame staying up. Esc / right click stop the clip and the frames and set `DS:0x2561`.
+   **Sound off:** a loop of "apply the palette if the last frame changed it, then decode the next frame" until the
+   frames end, Esc is read or the right button is held (`2965:1219(0x52, 1)`); no clip, `DS:0x2561` untouched.
+4. The palette: the FLC's palette buffer (8-bit values, written as v >> 2) goes to **DAC entries 0…223 only**
+   (`2962:000a(buffer, 0, 224)`); 224…255 keep `PLTJ.COL` bank 3. The pictures are drawn for this: the last frame and
+   the whole `RE_` picture match the capture pixel for pixel with that palette.
+5. Unless `DS:0x2561` is set: `wait_any_event` + `wait_release`, **and then the common wait of 3.1 again** — the
+   player has to answer **twice** (*quirk*; verified with sound on and off). An Esc during the clip skips both
+   (*verified*).
+6. The rest as in 3.1 (palette, music, the secretary's message of the news id).
+
+**Timing** *(measured: BIOS ticks in DOSBox Staging, 25,000 cycles, the reference set-up of `original/`)*: the
+original decodes as fast as the machine allows, there is no frame clock; 50 frames took 16–17 ticks with sound and 16
+ticks for 48 frames without, **≈ 18 ms per frame**, so an animation lasts about 0.9 s and its last frame then stays
+up until `NEWS.VOC` ends (7.8 s after the first frame). The tile wipe, the load and the fade-in take about 1.4 s
+before the first frame. On a 1995 PC the CD read (about 50 KB per frame) would have been the limit.
+
+**Errors** *(code)*: a missing or unreadable `.FLC` (or a first frame that cannot be read) leaves the picture still,
+**without** `NEWS.VOC`, followed by the two waits; too little EMS for the 64 KB frame buffer stops the game
+(`MEMORY-01`).
+
+**Remake** (`PictureShow` with `Options::animation`, `GameApp::queue_news`): the same order, waits, Esc rules and
+palette split (the FLC palette is passed to the presentation as a live window palette), the original's chunk rules
+([`formats/flic.md`](formats/flic.md), `FlicChunkSet::artdink`), **one frame every 18 ms** (`kFrameUs`; at most four
+frames are caught up after a stall). The palette of a frame applies one step later, before the next frame (the
+original's four-step cycle is not modelled inside a frame). `NEWS.VOC` follows the effects volume; volume 0 is the
+original's digital sound off and runs the frames alone. Not copied: the tile wipe and the fade-in (as for the
+newspaper). `/NV` equivalent: `--no-news-anims` (this run) or `"news_videos": false` in `openA4.json` (not in the
+Optionen window yet). A missing or broken `.FLC` behaves like the original's error case (logged). The frame rate, the
+JSON-only switch and the missing transition effects were decided by Claude, pending owner review.
 
 ## 4. Mouse and keyboard
 
@@ -610,6 +657,16 @@ manual's "arrows next to the word" are 0x93/0x95; the stages are 48, 96 and 160 
 | `2965:115d` / `11da` / `1219` | `mouse_get_pos` / `mouse_set_pos` / `mouse_button_info` | INT 33h 3 / 4 / 5–6 |
 | `2965:12e4` / `1323` | `mouse_set_ratio` / `mouse_set_range` | INT 33h 0Fh / 7+8 |
 | `2965:1407` | `text_clip_x_set` | `DS:0x1F08`, `DS:0x1F0A` |
+| `2767:0002` | `flc_line_blit` | one decoded line to (270, 90 + line) |
+| `2767:001e` | `flc_frame` | reads one frame, applies palette and BYTE_RUN chunks; Esc / right button = stop |
+| `2767:024e` | `flc_open` | header, `oframe1`, first frame |
+| `2767:0346` | `flc_close` | frees the name, closes the file |
+| `2767:036a` | `wait_answer` | `wait_any_event` + `wait_release` |
+| `2767:0376` | `flc_voice_tick` | four-step cycle inside `voice_play` (palette, frame, idle, idle) |
+| `2767:03b6` | `news_flc_play` | the animated news (3.2) |
+| `2767:045e` | `picture_tile_wipe` | 16 × 12 tiles of 40 pixels shrink/grow before the picture |
+| `2823:000a` | `flc_byte_run_lines` | BYTE_RUN, fixed 196 lines of 266 pixels |
+| `2823:01d6` | `flc_color_chunk` | palette packets into the 768-byte buffer |
 | `2965:1427` / `1457` | `winbg_init` / `winbg_restore_all` | background stack |
 | `2965:14b7` / `154f` / `15c1` | `winbg_save` / `winbg_restore` / `winbg_discard` | background stack |
 | `2965:1c7d` | `text16_draw_clipped` | transparent 16-px string, glyph y + 2 |
@@ -1637,7 +1694,7 @@ in the original).
   (except after the game end).
 - For later packages (`WindowContext::audio()` → `AudioService`): `play_clip(clip::stock)` when the Börse opens (G8),
   `NEWS.VOC` (through the voice hooks, so its end and an Esc are seen) + `interrupt_music(0)` / `restore_music()`
-  around the news picture show (done 2026-12-05, section 3.1), `interrupt_music(music::spielinfo)` / `restore_music()` for Spielinfo (G11), `speak_number(n)` for the game-end
+  around the news picture show and its animated variant (done 2026-12-05 / 2026-12-06, sections 3.1 and 3.2), `interrupt_music(music::spielinfo)` / `restore_music()` for Spielinfo (G11), `speak_number(n)` for the game-end
   number, `play_music(n)` for the MUSIK buttons (G10). A clip asked for twice in one frame plays once, so a window
   and the game flow may both call it.
 - Not copied: the stop (0) under the list windows and the options window; the remake keeps the music there.
