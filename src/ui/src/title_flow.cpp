@@ -1,8 +1,11 @@
 #include "oa4/ui/title_flow.hpp"
 
+#include <algorithm>
 #include <array>
+#include <cstdint>
 #include <span>
 #include <string_view>
+#include <tuple>
 
 #include "oa4/core/log.hpp"
 
@@ -33,6 +36,52 @@ void draw_list_rows(Desktop& desktop, const DrawnWindow& window, render::Point a
             draw_text16(desktop.canvas(), *font, rows[i], x1 + 1, y1 + 3, colour::black);
         }
     }
+}
+
+void draw_list_scroll(Desktop& desktop, render::Point at, std::size_t top, std::size_t count) {
+    // Colours of the original's list scroll parts (ui.md 2.3 `C` boxes, 2.9 tracks 78 / 81).
+    constexpr std::uint8_t kTrackLine = colour::grey;
+    constexpr std::uint8_t kTrackGround = colour::light_grey;
+    constexpr std::uint8_t kThumb = colour::white;
+    constexpr std::uint8_t kThumbEdge = colour::dark;
+    const CursorPause pause(desktop);
+    desktop.hover().clear(desktop.canvas());
+    Canvas& canvas = desktop.canvas();
+    const formats::BitmapFont* font = desktop.resources().fonts.asc16l;
+    // The two `C` boxes: bevel 1, so filled and outlined in grey; the glyphs at (x - 1, y + 2) and (x - 1, y + 3).
+    for (const auto& [box, glyphs, dy] :
+         {std::tuple{list_scroll::up, "vw", 2}, std::tuple{list_scroll::down, "xy", 3}}) {
+        const std::int32_t x = at.x + box.x;
+        const std::int32_t y = at.y + box.y;
+        canvas.box(x, y, x + box.w - 1, y + box.h - 1, colour::grey);
+        if (font != nullptr) {
+            draw_text16(canvas, *font, glyphs, x - 1, y + dy, colour::black);
+        }
+    }
+    // Track: grid lines every 4 px; thumb 10 / count of the track, at the bottom when the last entry is shown.
+    const render::Rect t{at.x + list_scroll::track.x, at.y + list_scroll::track.y, list_scroll::track.w,
+                         list_scroll::track.h};
+    for (std::int32_t y = t.y; y < t.y + t.h; ++y) {
+        for (std::int32_t x = t.x; x < t.x + t.w; ++x) {
+            canvas.pixel(x, y, (x - t.x) % 4 == 0 || (y - t.y) % 4 == 3 ? kTrackLine : kTrackGround);
+        }
+    }
+    const auto total = static_cast<std::int32_t>(std::max(count, system_menu::list_rows));
+    const auto first = static_cast<std::int32_t>(top);
+    const std::int32_t h = std::max<std::int32_t>(3, t.h * static_cast<std::int32_t>(system_menu::list_rows) / total);
+    const std::int32_t y0 = total - first <= static_cast<std::int32_t>(system_menu::list_rows)
+                                ? t.y + t.h - h
+                                : std::min(t.y + (t.h * first / total), t.y + t.h - h);
+    canvas.box(t.x, y0, t.x + t.w - 1, y0 + h - 1, kThumb);
+    canvas.outline(t.x, y0, t.x + t.w - 1, y0 + h - 1, kThumbEdge);
+}
+
+void add_list_scroll_hits(HitTable& hits) {
+    const auto entry = [](std::uint16_t id, const render::Rect& r) {
+        return make_box(kHitOffset, id, r.x, r.y, r.x + r.w - 1, r.y + r.h - 1, kFlagHoverGrey);
+    };
+    const auto end = !hits.empty() && hits.back().kind == kHitEnd ? hits.end() - 1 : hits.end();
+    hits.insert(end, {entry(system_menu::list_up, list_scroll::up), entry(system_menu::list_down, list_scroll::down)});
 }
 
 void TitleFlow::start(Desktop& desktop) {
@@ -96,6 +145,9 @@ void TitleFlow::close_menu(Desktop& desktop) {
 void TitleFlow::close_list(Desktop& desktop) {
     desktop.close_window(list_window_id_, list_pos_.x, list_pos_.y);
     list_item_ = 0;
+    list_top_ = 0;
+    list_scrolls_ = false;
+    list_entries_.clear();
 }
 
 void TitleFlow::close(Desktop& desktop) {
@@ -118,6 +170,8 @@ void TitleFlow::open_list_window(Desktop& desktop, std::uint16_t id) {
     list_item_ = id;
     list_pos_ = subwindow_position(id);
     list_ = desktop.open_window(list_window_id_, list_pos_.x, list_pos_.y);
+    list_top_ = 0;
+    list_scrolls_ = false;
     state_ = State::list_window;
     refresh_list(desktop);
 }
@@ -126,8 +180,40 @@ void TitleFlow::refresh_list(Desktop& desktop) {
     if (state_ != State::list_window || !list_rows) {
         return;
     }
-    const std::vector<std::string> rows = list_rows(list_item_);
-    draw_list_rows(desktop, list_, list_pos_, rows);
+    list_entries_ = list_rows(list_item_);
+    const std::size_t count = list_entries_.size();
+    if (count > system_menu::list_rows && !list_scrolls_) {
+        // Only a list longer than the original's ten rows gets the column: vanilla lists stay pixel-identical.
+        OA4_LOG_DEBUG("ui", "list window {}: {} entries, scroll column added", list_.id, count);
+        add_list_scroll_hits(list_.hits);
+        list_scrolls_ = true;
+    }
+    list_top_ = std::min(list_top_, count > system_menu::list_rows ? count - system_menu::list_rows : 0);
+    const CursorPause pause(desktop);
+    draw_list_rows(desktop, list_, list_pos_, std::span<const std::string>(list_entries_).subspan(list_top_));
+    if (list_scrolls_) {
+        draw_list_scroll(desktop, list_pos_, list_top_, count);
+    }
+}
+
+bool TitleFlow::scroll_list(Desktop& desktop, int rows) {
+    if (state_ != State::list_window || !list_scrolls_ || rows == 0) {
+        return false;
+    }
+    const auto last = static_cast<std::int64_t>(
+        list_entries_.size() > system_menu::list_rows ? list_entries_.size() - system_menu::list_rows : 0);
+    const std::int64_t top = std::clamp(static_cast<std::int64_t>(list_top_) + rows, std::int64_t{0}, last);
+    if (top == static_cast<std::int64_t>(list_top_)) {
+        return false;
+    }
+    OA4_LOG_DEBUG("ui", "list window {}: first row {} -> {} of {}", list_.id, list_top_, top, list_entries_.size());
+    list_top_ = static_cast<std::size_t>(top);
+    const CursorPause pause(desktop);
+    const bool hovered = desktop.hover().suspend(desktop.canvas());
+    draw_list_rows(desktop, list_, list_pos_, std::span<const std::string>(list_entries_).subspan(list_top_));
+    draw_list_scroll(desktop, list_pos_, list_top_, list_entries_.size());
+    desktop.hover().resume(desktop.canvas(), hovered);
+    return true;
 }
 
 void TitleFlow::show_message(Desktop& desktop, const ResolvedMessage& message) {
@@ -160,6 +246,8 @@ void TitleFlow::update(Desktop& desktop) {
             if (r.code == event::escape) {
                 close_list(desktop);
                 state_ = State::menu;
+            } else if (list_scrolls_ && (r.code == system_menu::list_up || r.code == system_menu::list_down)) {
+                static_cast<void>(scroll_list(desktop, r.code == system_menu::list_up ? -1 : 1));
             } else if (r.code != 0 && on_item) {
                 on_item(*this, desktop, r.code);
             }

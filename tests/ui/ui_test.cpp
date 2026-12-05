@@ -846,3 +846,146 @@ TEST_CASE("message box voice hook: only Esc stops a playing clip", "[ui][message
     CHECK(box.update(d));
     CHECK_FALSE(box.is_open());
 }
+
+namespace {
+
+// Window 0 / 1 as in A4.FMT (ui.md 5.4): title bar, drive box, ten rows 64,26 + 19 i, 199 x 18.
+oa4::formats::FmtWindow list_window(std::uint32_t id) {
+    std::vector<oa4::formats::FmtRecord> r{rec('D', {8, 9, 256, 13}, ""), rec('B', {8, 26, 48, 41}, ""),
+                                           rec('L', {8, 26, 56, 66, 10, 1})};
+    for (std::int32_t i = 0; i < 10; ++i) {
+        r.push_back(rec('b', {64, 26 + 19 * i, 199, 18}, " PLAN"));
+    }
+    return win(id, 272, 230, std::move(r));
+}
+
+std::vector<std::string> numbered_rows(std::size_t n) {
+    std::vector<std::string> rows;
+    for (std::size_t i = 0; i < n; ++i) {
+        rows.push_back(std::string(i + 1, 'A'));  // row i: i + 1 solid glyphs
+    }
+    return rows;
+}
+
+// Pixels of the window rectangle (240,32) 272 x 230.
+std::vector<std::uint8_t> window_pixels(const Framebuffer8& fb) {
+    std::vector<std::uint8_t> out;
+    for (std::int32_t y = 32; y < 32 + 230; ++y) {
+        for (std::int32_t x = 240; x < 240 + 272; ++x) {
+            out.push_back(fb.at({x, y}));
+        }
+    }
+    return out;
+}
+
+}  // namespace
+
+TEST_CASE("title flow: more than ten list entries scroll, ten stay the original's window", "[ui][title][scroll]") {
+    const auto l16 = make_font(16, "APvwxy");
+    const auto s16 = make_font(16, "");
+    const auto f8 = make_font(8, "");
+    const auto fmt = make_fmt(25, {list_window(0), list_window(1)});
+    FakePictures pics;
+    pics.add("OVER05.256", 640, 480, 20);
+    pics.add("MENUSYS2.256", 144, 192, 21);
+    const oa4::formats::MessageTable none(36, std::vector<oa4::formats::MessageRecord>{});
+    const UiResources res{
+        .fmt = &fmt, .fonts = fonts_of(l16, s16, f8, f8), .dial = &none, .pname = &none, .pictures = &pics};
+    const auto open_new_game = [](Desktop& d, TitleFlow& flow) {
+        flow.start(d);
+        d.input().mouse_move({300, 13 + 5});
+        d.input().mouse_button(Button::left, true);
+        d.input().mouse_button(Button::left, false);
+        flow.update(d);
+        REQUIRE(flow.list_window_open());
+    };
+    const auto click_at = [](Desktop& d, TitleFlow& flow, Point p) {
+        d.input().mouse_move(p);
+        d.input().mouse_button(Button::left, true);
+        d.input().mouse_button(Button::left, false);
+        flow.update(d);
+    };
+
+    // Reference: the original's window with ten rows drawn by the row hook alone.
+    Framebuffer8 ref_fb({640, 480}, 0);
+    Desktop ref(ref_fb, res, test_cursor());
+    const DrawnWindow ref_win = ref.open_window(0, 240, 32);
+    const std::vector<std::string> ten = numbered_rows(10);
+    draw_list_rows(ref, ref_win, {240, 32}, ten);
+
+    SECTION("ten entries: pixel-identical to the original, no scroll boxes") {
+        Framebuffer8 fb({640, 480}, 0);
+        Desktop d(fb, res, test_cursor());
+        TitleFlow flow;
+        flow.list_rows = [&](std::uint16_t) { return ten; };
+        open_new_game(d, flow);
+        CHECK_FALSE(flow.list_scrolls());
+        CHECK(window_pixels(fb) == window_pixels(ref_fb));
+        CHECK_FALSE(flow.scroll_list(d, 1));
+        std::vector<std::uint16_t> items;
+        flow.on_item = [&](TitleFlow&, Desktop&, std::uint16_t code) { items.push_back(code); };
+        click_at(d, flow, {240 + 48 + 6, 32 + 194 + 10});  // where the down arrow would be: the window interior
+        CHECK(items.empty());
+    }
+
+    SECTION("twelve entries: arrows, track and thumb; arrows, wheel and rows follow the first shown entry") {
+        Framebuffer8 fb({640, 480}, 0);
+        Desktop d(fb, res, test_cursor());
+        TitleFlow flow;
+        const std::vector<std::string> twelve = numbered_rows(12);
+        flow.list_rows = [&](std::uint16_t) { return twelve; };
+        std::vector<std::uint16_t> items;
+        flow.on_item = [&](TitleFlow&, Desktop&, std::uint16_t code) { items.push_back(code); };
+        open_new_game(d, flow);
+        REQUIRE(flow.list_scrolls());
+        CHECK(flow.list_top() == 0);
+        const auto px = [&](std::int32_t x, std::int32_t y) { return fb.at({240 + x, 32 + y}); };
+        // Up arrow box grey with the glyphs from (47, 72), down arrow glyphs from (47, 197).
+        CHECK(px(48, 70) == colour::grey);
+        CHECK(px(60, 90) == colour::grey);
+        CHECK(px(48, 72) == colour::black);  // 'v' (solid in the test font) covers x 47..54
+        CHECK(px(48, 197) == colour::black);
+        CHECK(px(48, 196) == colour::grey);
+        // Track: grid lines every 4 px; thumb (10 of 12 = 85 px) white with a dark edge at the top.
+        CHECK(px(48, 91) == colour::dark);
+        CHECK(px(50, 92) == colour::white);
+        CHECK(px(50, 91 + 84) == colour::dark);
+        CHECK(px(50, 91 + 86) == colour::light_grey);
+        CHECK(px(52, 91 + 90) == colour::grey);
+        // Outside the column and the rows the window is the original's.
+        CHECK(px(30, 120) == ref_fb.at({240 + 30, 32 + 120}));
+        CHECK(px(47, 120) == colour::light_grey);
+        CHECK(px(61, 120) == colour::light_grey);
+
+        // Down arrow: entries 1..10 shown; the first row reports 1001 and the caller adds list_top().
+        click_at(d, flow, {240 + 48 + 6, 32 + 194 + 10});
+        CHECK(flow.list_top() == 1);
+        CHECK(items.empty());
+        CHECK(px(50, 91 + 8) == colour::dark);  // thumb top at 91 + 103 x 1 / 12
+        // Row 0 shows "AA" (2 glyphs): x 64 + 1 .. 64 + 16 solid, the 3rd cell not.
+        CHECK(px(64 + 1 + 9, 26 + 3) == colour::black);
+        CHECK(px(64 + 1 + 17, 26 + 3) == colour::grey);
+        click_at(d, flow, {240 + 100, 32 + 30});
+        REQUIRE(items.size() == 1);
+        CHECK(items[0] == oa4::ui::system_menu::list_first_row);
+
+        // Further down stops at the last ten; wheel up (negative rows) goes back to the top.
+        CHECK(flow.scroll_list(d, 5));
+        CHECK(flow.list_top() == 2);
+        CHECK(px(50, 91 + 103 - 85) == colour::dark);  // the last ten shown: thumb at the bottom
+        CHECK_FALSE(flow.scroll_list(d, 1));
+        CHECK(flow.scroll_list(d, -10));
+        CHECK(flow.list_top() == 0);
+        click_at(d, flow, {240 + 48 + 6, 32 + 70 + 10});  // up at the top: nothing
+        CHECK(flow.list_top() == 0);
+        CHECK(px(64 + 1 + 9, 26 + 3) == colour::grey);  // row 0 is "A" again
+
+        // Closing and opening again starts at the top; the window background is restored.
+        d.input().mouse_button(Button::right, true);
+        d.input().mouse_button(Button::right, false);
+        flow.update(d);
+        CHECK_FALSE(flow.list_window_open());
+        CHECK_FALSE(flow.list_scrolls());
+        CHECK(fb.at({450, 150}) == 20);
+    }
+}

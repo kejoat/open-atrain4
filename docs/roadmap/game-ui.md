@@ -136,6 +136,11 @@ owned on Como).
 
 G10 status (2026-12-05): done for 93, 10, 11 + 15, 13, the text input 19 and the BMP export window 29 / 59 / 92 (ui.md 17); the pixels were checked against the captures by eye (no PNG reader in the tests, the captures are local), the behaviour by unit and app tests. Open: the music / effects volume row of Optionen (needs the G12 settings fields), the MUSIK buttons calling `audio()->play_music`, windows 20 / 21 / 22 / 27 (right-panel buttons, not System-menu windows), captures of window 19, 29 and banner 15 for the hypotheses of ui.md 17.
 
+New-game list (owner report 2026-12-05, branch `feat-map-list-import`): *Neues Spiel* lists the maps of every imported
+edition (German CD + English floppy: 12, the floppy's Como and Vancouver after the CD's ten, shared maps once) and mod
+maps; a list longer than ten rows gets the original-style scroll column (ui.md 5.4, remake extra; mouse wheel too).
+This also closes the "more than ten mod maps" limit. Ten or fewer entries stay pixel-identical.
+
 ## Parallel groups
 
 At most 5 packages at a time, each in its own worktree and files (table above):

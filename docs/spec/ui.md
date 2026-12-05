@@ -560,6 +560,18 @@ manual's "arrows next to the word" are 0x93/0x95; the stages are 48, 96 and 160 
    `6a1a:777E`. Id 1000 = the drive box (cycles the drive; new game starts at the drive in `DS:0x255C`, load at C:),
    ids 1001–1010 = the ten list rows; the entry names are drawn by the window hook (`4917:0fe0`, `4917:0cf8`).
    Choosing an entry loads the map/save; Esc or right click closes the window.
+
+   **Remake extra: lists longer than ten rows** (`ui::TitleFlow`, `src/ui/src/title_flow.cpp`). The original shows
+   the ten maps of one drive and needs no scrolling; the remake lists the maps of every imported edition plus mod
+   maps (e.g. German CD + English floppy = 12). With at most ten entries the window is unchanged (pixel test). With
+   more, the free strip left of the rows below the drive box gets a scroll column in the look of the original's list
+   arrows (window 81: `C` boxes 13 × 21 with the arrow glyphs `vw` / `xy` at (x − 1, y + 2) / (x − 1, y + 3), the
+   dotted track of `P` 78 / 81 with the white thumb edged 0x90), window relative: ▲ `C` (48, 70, 13, 21), track
+   (48, 91) 13 × 103 (0x0B lines every 4 px on 0x0F), ▼ `C` (48, 194, 13, 21), its bottom on the last row's (214).
+   The arrows are the next box ids, 1011 ▲ and 1012 ▼ (hover style 2 like `C` boxes); each click moves one entry,
+   the mouse wheel one entry per notch. Thumb: 10 / count of the track (at least 3 px), top at 91 + 103 × first /
+   count, at the bottom when the last entry is shown. Row 1001 + i is entry first + i; every new opening starts at
+   the top. The Spiel laden / Sichern lists keep their ten slots.
 5. After a new game: fade to black, all saved backgrounds dropped, optional intro picture and the secretary message
    + newspaper (section 3); the System menu then gets event 0xFE/0xFD, draws the map screen (`ui_draw_frame(1)`), the
    map windows and the hourly palette.
