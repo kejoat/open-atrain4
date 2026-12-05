@@ -1,0 +1,99 @@
+#pragma once
+// The remake's own menu texts in German and English (ADR 0012). The original game texts (A4.FMT, DIAL, PNAME) always
+// come from the player's edition; these are only the windows and notes the remake adds. Texts are returned in the
+// game's encoding (upper case, umlauts as the font's glyph letters f/g/h, see docs/spec/formats/texts.md).
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+
+namespace oa4::app {
+
+enum class Language : std::uint8_t { de, en };
+
+[[nodiscard]] std::string_view language_code(Language language) noexcept;  // "de", "en"
+[[nodiscard]] std::optional<Language> parse_language(std::string_view code) noexcept;
+
+enum class Text : std::uint8_t {
+    extras,
+    options,
+    speed,
+    pause,
+    pause_hint,
+    info,
+    not_implemented,
+    ok,
+    close,
+    on,
+    off,
+    messages,
+    clock,
+    clock_24,
+    clock_12,
+    day_night,
+    language,
+    language_name,  // the name of the language itself
+    classic_canvas,
+    smooth_scrolling,
+    edge_scrolling,
+    mouse_wheel,
+    drag_scrolling,
+    extras_hint,
+    slow,
+    fast,
+    sales,
+    report,
+    subsidiaries,
+    growth,
+    stocks,
+    bank,
+    trains_buses,
+    build,
+    project,
+    rate,
+    credit_limit,
+    amount,
+    term,
+    year_one,
+    years,
+    interest,
+    loans,
+    due,
+    balance_sheet,
+    cash,
+    land,
+    buildings,
+    vehicles,
+    shares,
+    total_assets,
+    income_tax,
+    wealth_tax,
+    liabilities,
+    share_capital,
+    retained_profit,
+    equity,
+    revenue_ytd,
+    expenses_ytd,
+    profit_ytd,
+    tax_due,
+    bank_closed,
+    no_loan_slot,
+    game_won,
+    game_lost,
+    load_failed,
+    save_failed,
+    slot_empty,
+    count_,
+};
+
+// The text in the game's encoding.
+[[nodiscard]] std::string text(Text id, Language language);
+
+// UTF-8 to the game's encoding: ASCII letters upper case, Ae/Oe/Ue (either case) -> 'f'/'g'/'h', sharp s -> "SS";
+// other non-ASCII characters become '?'.
+[[nodiscard]] std::string to_game_text(std::string_view utf8);
+
+// Whole DM with thousands separators ("1.234.567 DM" / "1,234,567 DM").
+[[nodiscard]] std::string format_dm(std::int64_t dm, Language language);
+
+}  // namespace oa4::app

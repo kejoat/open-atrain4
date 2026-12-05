@@ -1,0 +1,225 @@
+#pragma once
+// The game's screens and their flow, without SDL (the executable feeds input and presents the framebuffer):
+//
+//   title (OVER05, System menu)  --Neues Spiel / Spiel laden-->  map screen  --System menu--> save / load / options ...
+//
+// Map screen (docs/spec/ui.md 1, 4.3): the frame pictures, the map view (camera, widescreen layout, season/hour
+// palette), the clock in the date bar, the bottom-bar and left-panel buttons, Right Shift + arrows scrolling. The
+// simulation runs at the pace of the game speed (pacing.hpp) whenever no window, menu or message is open (the
+// original runs modal windows inside a tick, so the game stands still: main-loop.md "What a tick is"). Simulation
+// events become message boxes (DIAL/PNAME texts and portraits) where the specs name the text.
+#include <cstdint>
+#include <deque>
+#include <filesystem>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "oa4/app/app_window.hpp"
+#include "oa4/app/game_data.hpp"
+#include "oa4/app/pacing.hpp"
+#include "oa4/app/session.hpp"
+#include "oa4/app/user_data.hpp"
+#include "oa4/render/camera.hpp"
+#include "oa4/render/framebuffer.hpp"
+#include "oa4/render/map_view.hpp"
+#include "oa4/ui/clock.hpp"
+#include "oa4/ui/cursor.hpp"
+#include "oa4/ui/desktop.hpp"
+#include "oa4/ui/map_frame.hpp"
+#include "oa4/ui/map_layout.hpp"
+#include "oa4/ui/map_scroll.hpp"
+#include "oa4/ui/title_flow.hpp"
+
+namespace oa4::app {
+
+// Draws the map view (the executable's MapRenderer; tests use none).
+class MapPainter {
+public:
+    MapPainter() = default;
+    MapPainter(const MapPainter&) = delete;
+    MapPainter& operator=(const MapPainter&) = delete;
+    MapPainter(MapPainter&&) = delete;
+    MapPainter& operator=(MapPainter&&) = delete;
+    virtual ~MapPainter() = default;
+    virtual void draw(render::Framebuffer8& fb, const world::MapData& map, const render::MapViewport& view) = 0;
+};
+
+struct AppResources {
+    ui::UiResources ui{};
+    ui::CursorImage cursor{};
+    ui::ClockNames clock_names{};
+    const world::GameTables* tables = nullptr;  // null: sessions without the transport model
+    MapPainter* painter = nullptr;              // null: the map view stays black
+};
+
+struct AppConfig {
+    std::vector<MapEntry> maps;
+    UserDirs dirs;
+    Language edition_language = Language::de;
+    bool persist_settings = true;  // write openA4.json when a setting changes
+};
+
+enum class Screen : std::uint8_t { title, map };
+
+// Palette the presentation needs for the current screen.
+struct PaletteChoice {
+    std::string file;  // "PLTI.COL", "PLT1.COL", ...
+    int bank = 3;
+    friend bool operator==(const PaletteChoice&, const PaletteChoice&) = default;
+};
+
+// Map-screen event codes (ui.md 1, 4.3).
+namespace code {
+inline constexpr std::uint16_t trains = 0x80;
+inline constexpr std::uint16_t build = 0x82;
+inline constexpr std::uint16_t project = 0x83;
+inline constexpr std::uint16_t system = 0x88;
+inline constexpr std::uint16_t sales = 0x89;
+inline constexpr std::uint16_t report = 0x8A;
+inline constexpr std::uint16_t subsidiaries = 0x8B;
+inline constexpr std::uint16_t growth = 0x8C;
+inline constexpr std::uint16_t stocks = 0x8D;
+inline constexpr std::uint16_t bank = 0x8E;
+inline constexpr std::uint16_t satellite = 0x94;  // Ctrl-S
+inline constexpr std::uint16_t map_view = 0xA0;
+}  // namespace code
+
+class GameApp {
+public:
+    GameApp(AppResources resources, AppConfig config, Settings settings);
+    GameApp(const GameApp&) = delete;
+    GameApp& operator=(const GameApp&) = delete;
+    GameApp(GameApp&&) = delete;
+    GameApp& operator=(GameApp&&) = delete;
+    ~GameApp();
+
+    // The title screen is always the Classic 640x480 canvas; the map screen too with the Classic extra.
+    [[nodiscard]] bool wants_classic_canvas() const noexcept;
+    // Sets the canvas size (at least 640x480). The first call shows the title screen; a change rebuilds the screen
+    // (open menus and windows are closed).
+    void set_canvas(render::Size size);
+    [[nodiscard]] render::Framebuffer8& framebuffer() noexcept { return canvas_; }
+    // Input of the current screen (keys, mouse position and buttons in canvas pixels).
+    [[nodiscard]] ui::InputRouter& input();
+
+    // Remake scroll extras (all off by default): forwarded to the map scroller.
+    void scroll_key_held(render::ScrollDir dir, bool held);
+    void release_scroll_keys();
+    void wheel(float dx, float dy, bool shift);
+    void drag_begin(render::Point canvas);
+    void drag_move(render::Point canvas);
+    void drag_end();
+
+    // One frame: UI, simulation ticks for `elapsed_us` of real time, redraw. `mouse_inside`: the pointer is over the
+    // canvas (edge scrolling).
+    void frame(std::int64_t elapsed_us, bool mouse_inside = true);
+
+    [[nodiscard]] PaletteChoice palette() const;
+    [[nodiscard]] bool quit_requested() const noexcept { return quit_; }
+    [[nodiscard]] Screen screen() const noexcept { return screen_; }
+    [[nodiscard]] GameSession* session() noexcept { return session_.get(); }
+    [[nodiscard]] const Settings& settings() const noexcept { return settings_; }
+    [[nodiscard]] Language language() const noexcept;
+    [[nodiscard]] const render::Camera& camera() const noexcept { return camera_; }
+    // A menu, list window, message or window is open (the simulation stands still).
+    [[nodiscard]] bool modal_open() const noexcept;
+    [[nodiscard]] bool window_open() const noexcept { return windows_.is_open(); }
+    [[nodiscard]] std::string_view window_name() const noexcept;
+    [[nodiscard]] bool menu_open() const noexcept { return flow_.menu_open(); }
+    [[nodiscard]] bool list_open() const noexcept { return flow_.list_window_open(); }
+    [[nodiscard]] bool message_open() const noexcept { return flow_.message_open(); }
+    [[nodiscard]] std::size_t pending_messages() const noexcept { return messages_.size(); }
+
+    // Direct commands (headless mode and tests); the same paths the menus use. Return false (logged, message box)
+    // on failure.
+    bool new_game(std::size_t map_index);
+    bool load_slot(unsigned slot);
+    bool save_slot(unsigned slot);
+    void set_speed(int speed);
+    // As if the button/item with this event code was clicked: map-screen codes (code::*) and the System menu items
+    // with a window of their own (options, speed, info, pause, extras). For screenshots and tests.
+    void press(std::uint16_t event_code);
+    [[nodiscard]] std::vector<std::string> list_rows(std::uint16_t item) const;
+
+private:
+    // Map screen.
+    void enter_map_screen();
+    void enter_title_screen();
+    void draw_full_map_screen();
+    void redraw_map_view();
+    void update_map_screen(std::int64_t elapsed_us, bool mouse_inside);
+    void dispatch(std::uint16_t code);
+    void run_ticks(std::int64_t elapsed_us);
+    void handle_events(const sim::Events& events);
+    void show_next_message();
+    void end_game(bool won);
+    [[nodiscard]] render::CameraBounds bounds() const noexcept;
+    [[nodiscard]] ui::MapFrameState frame_state() const;
+    [[nodiscard]] std::vector<ui::HitTable> map_tables() const;
+    // Menus and windows.
+    void reset_flow();
+    void on_menu_item(std::uint16_t code);
+    void open_window(ModalWindow window);
+    void window_closed();
+    void open_note(Text caption);
+    void open_bank();
+    [[nodiscard]] ModalWindow bank_window();
+    bool bank_click(std::int32_t id);
+    void open_report();
+    [[nodiscard]] ModalWindow options_window(render::Point at);
+    [[nodiscard]] ModalWindow speed_window(render::Point at);
+    [[nodiscard]] ModalWindow extras_window(render::Point at);
+    void open_pause(render::Point at);
+    // Replaces caption and buttons of the open window with a freshly built one (labels follow the settings).
+    void refresh_window(const ModalWindow& fresh);
+    void queue_message(int speaker, int dialog, const std::string& own_text = {}, bool force = false);
+    void queue_own_text(Text text_id, bool force = true, int speaker = kAdvisor);
+    // A notice now (over the title / list windows) or queued (map screen).
+    void notify(Text text_id);
+
+    static constexpr int kAdvisor = 0x21;  // speaker of loan reminders and annual reports (economy.md 7, 9.4)
+    static constexpr int kBanker = 0x1C;   // banker portrait (economy.md 9.1, 9.3)
+    void settings_changed();
+    void apply_scroll_options();
+    [[nodiscard]] render::Point window_position(render::Size size) const;
+    [[nodiscard]] std::string t(Text id) const { return text(id, language()); }
+
+    AppResources res_;
+    AppConfig config_;
+    Settings settings_;
+
+    render::Framebuffer8 canvas_;
+    std::unique_ptr<ui::Desktop> desk_;
+    ui::InputRouter idle_input_;  // used before the first set_canvas
+    Screen screen_ = Screen::title;
+    bool started_ = false;
+    bool quit_ = false;
+    bool full_redraw_ = false;
+    bool map_dirty_ = false;
+    bool return_to_title_ = false;
+    bool menu_return_ = false;  // reopen the System menu when the current window closes (title screen)
+
+    ui::TitleFlow flow_;
+    WindowHost windows_;
+    std::deque<ui::ResolvedMessage> messages_;
+
+    std::unique_ptr<GameSession> session_;
+    TickPacer pacer_;
+    ui::MapScreenLayout layout_{};
+    std::vector<ui::HitTable> map_hits_;
+    render::Camera camera_{};
+    ui::MapScroller scroller_;
+    int satellite_stage_ = 3;
+    std::uint16_t drawn_hour_ = 0xFFFF;  // hour of the clock in the date bar
+    std::uint64_t drawn_ticks_ = 0;      // session ticks of the last map picture
+
+    // Bank window state (economy.md 9.2): amount in units, digit cursor (0 = leftmost of 9), term in years.
+    std::int32_t bank_amount_ = 0;
+    int bank_cursor_ = 8;
+    unsigned bank_term_ = 1;
+};
+
+}  // namespace oa4::app

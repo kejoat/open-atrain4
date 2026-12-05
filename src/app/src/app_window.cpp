@@ -1,0 +1,152 @@
+#include "oa4/app/app_window.hpp"
+
+#include <array>
+#include <utility>
+
+#include "oa4/core/log.hpp"
+#include "oa4/ui/fmt_window.hpp"
+
+namespace oa4::app {
+
+namespace col = ui::colour;
+
+void draw_window_frame(ui::Canvas& c, const ui::FmtFonts& fonts, render::Rect r, std::string_view caption) {
+    const std::int32_t x2 = r.x + r.w - 1;
+    const std::int32_t y2 = r.y + r.h - 1;
+    c.box(r.x + 1, r.y + 1, x2 - 1, y2 - 1, col::light_grey);
+    c.outline(r.x, r.y, x2, y2, col::black);
+    for (const auto& [px, py] : std::array<std::pair<std::int32_t, std::int32_t>, 4>{
+             {{r.x + 1, r.y + 1}, {x2 - 1, r.y + 1}, {r.x + 1, y2 - 1}, {x2 - 1, y2 - 1}}}) {
+        c.pixel(px, py, col::dark);
+    }
+    // Title bar like `D,008,009,w-16,013` and the caption like `6,024,012,...` (ASC08L).
+    c.box(r.x + 9, r.y + 10, x2 - 9, r.y + 20, col::white);
+    c.outline(r.x + 8, r.y + 9, x2 - 8, r.y + 21, col::grey);
+    if (fonts.asc08l != nullptr) {
+        ui::draw_text8(c, *fonts.asc08l, caption, r.x + 24, r.y + 12, col::black);
+    }
+}
+
+void draw_button(ui::Canvas& c, const ui::FmtFonts& fonts, render::Rect r, std::string_view label) {
+    c.box(r.x + 1, r.y + 1, r.x + r.w - 2, r.y + r.h - 2, col::grey);
+    c.outline(r.x, r.y, r.x + r.w - 1, r.y + r.h - 1, col::grey);
+    if (fonts.asc16l != nullptr) {
+        const std::int32_t offset = ui::FmtRenderer::centred_text_offset(r.w, label.size());
+        ui::draw_text16(c, *fonts.asc16l, label, r.x + offset + 1, r.y + 1 + 3, col::black);
+    }
+}
+
+void draw_value_box(ui::Canvas& c, render::Rect r) {
+    c.box(r.x + 1, r.y + 1, r.x + r.w - 2, r.y + r.h - 2, col::white);
+    c.outline(r.x, r.y, r.x + r.w - 1, r.y + r.h - 1, col::grey);
+}
+
+void draw_label(ui::Canvas& c, const ui::FmtFonts& fonts, render::Point at, std::string_view text) {
+    if (fonts.asc16l != nullptr) {
+        ui::draw_text16(c, *fonts.asc16l, text, at.x, at.y, col::black);
+    }
+}
+
+void draw_label_right(ui::Canvas& c, const ui::FmtFonts& fonts, std::int32_t right, std::int32_t y,
+                      std::string_view text) {
+    draw_label(c, fonts, {right - 8 * static_cast<std::int32_t>(text.size()), y}, text);
+}
+
+void WindowHost::draw(ui::Desktop& desktop) {
+    const ModalWindow& w = *window_;
+    const ui::CursorPause pause(desktop);
+    desktop.hover().clear(desktop.canvas());
+    ui::Canvas& c = desktop.canvas();
+    const ui::FmtFonts& fonts = desktop.resources().fonts;
+    draw_window_frame(c, fonts, w.rect, w.caption);
+    hits_.clear();
+    for (const WindowButton& b : w.buttons) {
+        draw_button(c, fonts, {w.rect.x + b.rect.x, w.rect.y + b.rect.y, b.rect.w, b.rect.h}, b.label);
+        hits_.push_back(ui::make_box(ui::kHitOffset, b.id, b.rect.x, b.rect.y, b.rect.x + b.rect.w - 1,
+                                     b.rect.y + b.rect.h - 1, ui::kFlagHoverGrey));
+    }
+    hits_.push_back(ui::HitEntry{});
+    if (w.paint) {
+        w.paint(c, fonts, {w.rect.x, w.rect.y});
+    }
+}
+
+void WindowHost::open(ui::Desktop& desktop, ModalWindow window) {
+    OA4_LOG_SCOPE("WindowHost::open", "name={} at={},{} size={}x{}", window.name, window.rect.x, window.rect.y,
+                  window.rect.w, window.rect.h);
+    if (window_) {
+        close(desktop);
+    }
+    {
+        const ui::CursorPause pause(desktop);
+        desktop.hover().clear(desktop.canvas());
+        desktop.stack().save(desktop.canvas(), window.save_id, window.rect.x, window.rect.y, window.rect.w,
+                             window.rect.h);
+    }
+    window_ = std::move(window);
+    draw(desktop);
+    OA4_LOG_DEBUG("app", "window '{}' opened", window_->name);
+}
+
+void WindowHost::redraw(ui::Desktop& desktop) {
+    if (window_) {
+        draw(desktop);
+    }
+}
+
+void WindowHost::close(ui::Desktop& desktop) {
+    if (!window_) {
+        return;
+    }
+    {
+        const ui::CursorPause pause(desktop);
+        desktop.hover().clear(desktop.canvas());
+        desktop.stack().restore(desktop.canvas(), window_->save_id, window_->rect.x, window_->rect.y);
+    }
+    OA4_LOG_DEBUG("app", "window '{}' closed", window_->name);
+    auto on_closed = std::move(window_->on_closed);
+    window_.reset();
+    if (on_closed) {
+        on_closed();
+    }
+}
+
+bool WindowHost::update(ui::Desktop& desktop) {
+    if (!window_) {
+        return false;
+    }
+    if (window_->any_event_closes) {
+        const render::Size s = desktop.canvas().framebuffer().size();
+        const ui::HitTable all{ui::make_box(ui::kHitAbsolute, 32, 0, 0, s.w - 1, s.h - 1), ui::HitEntry{}};
+        const std::array<const ui::HitTable*, 1> tables{&all};
+        if (desktop.poll({.tables = tables}).code != 0) {
+            close(desktop);
+        }
+        return window_.has_value();
+    }
+    const std::array<const ui::HitTable*, 1> tables{&hits_};
+    const ui::PollResult r = desktop.poll({.dx = window_->rect.x, .dy = window_->rect.y, .tables = tables});
+    if (r.code == 0) {
+        return true;
+    }
+    if (r.code == ui::event::escape) {
+        close(desktop);
+        return false;
+    }
+    if (r.code < 1000) {
+        return true;  // keys and shortcuts do nothing in a window
+    }
+    OA4_LOG_DEBUG("app", "window '{}': button {}", window_->name, r.code);
+    const WindowAction action = window_->on_click ? window_->on_click(r.code) : WindowAction::close;
+    if (!window_) {
+        return false;  // the handler closed it (e.g. opened another window)
+    }
+    if (action == WindowAction::close) {
+        close(desktop);
+    } else if (action == WindowAction::redraw) {
+        draw(desktop);
+    }
+    return window_.has_value();
+}
+
+}  // namespace oa4::app

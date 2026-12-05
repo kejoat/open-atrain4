@@ -1,0 +1,77 @@
+#pragma once
+// Where the game keeps player data (ADR 0012) and the player's settings. Per-user folder: Windows %APPDATA%\OpenA4,
+// Linux $XDG_DATA_HOME/OpenA4 (default ~/.local/share/OpenA4); portable mode (marker file `portable.txt` next to the
+// executable): everything in <exe dir>/userdata. Inside: saves/SAV01..SAV10, logs/, crash/, openA4.json.
+//
+// Settings: the vanilla options of the original's System > Optionen dialog (messages, 12/24-hour clock, day and
+// night; first defaults from the edition's DIP.DAT, economy.md 13.1, which the remake never writes), the menu language,
+// the game speed (Spieltakt) and the remake extras of ADR 0008 (all off = vanilla). Stored in openA4.json.
+#include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <string>
+
+#include "oa4/app/texts.hpp"
+
+namespace oa4::app {
+
+inline constexpr unsigned kSaveSlots = 10;
+inline constexpr std::string_view kPortableMarker = "portable.txt";
+
+struct UserDirs {
+    std::filesystem::path root;
+    std::filesystem::path saves;
+    std::filesystem::path logs;
+    std::filesystem::path crash;
+    bool portable = false;
+
+    [[nodiscard]] std::filesystem::path config_file() const { return root / "openA4.json"; }
+    // Slot folder SAV01..SAV10 (slot 1..10).
+    [[nodiscard]] std::filesystem::path slot_folder(unsigned slot) const;
+};
+
+// `override_dir` (command line) wins; then portable mode; then the per-user folder of the platform. Nothing is created.
+[[nodiscard]] UserDirs resolve_user_dirs(const std::filesystem::path& override_dir,
+                                         const std::filesystem::path& exe_dir);
+[[nodiscard]] UserDirs user_dirs_at(const std::filesystem::path& root, bool portable = false);
+// Creates root, saves, logs and crash. Returns false and sets `error` (folder and reason) on failure.
+bool ensure_user_dirs(const UserDirs& dirs, std::string* error);
+
+// Remake extras (ADR 0007/0008): all off = the original's behaviour.
+struct Extras {
+    bool classic_canvas = false;  // the map screen in the fixed 640x480 canvas instead of the monitor's ratio
+    bool smooth_scrolling = false;
+    bool edge_scrolling = false;
+    bool mouse_wheel = false;
+    bool drag_scrolling = false;
+    friend bool operator==(const Extras&, const Extras&) = default;
+};
+
+inline constexpr int kSpeedMax = 80;
+inline constexpr int kDefaultSpeed = 40;  // not in the spec: the original's start value of DS:0x0FAA is unknown
+
+struct Settings {
+    std::optional<Language> language;  // menu language; unset = the edition's language
+    bool messages = true;              // DS:0x0EE0
+    bool hour12 = false;               // DS:0x0EE8 = 12
+    bool day_night = true;             // DS:0x0EEC
+    int speed = kDefaultSpeed;         // Spieltakt 0..80
+    bool fullscreen = false;
+    Extras extras{};
+    friend bool operator==(const Settings&, const Settings&) = default;
+};
+
+// The vanilla options stored in DIP.DAT (economy.md 13.1): word 0x04 messages, 0x0C clock 12/24, 0x0E day/night.
+struct DipOptions {
+    bool messages = true;
+    bool hour12 = false;
+    bool day_night = true;
+};
+// nullopt (logged) when the file is missing or shorter than 16 bytes (the original then uses its defaults).
+[[nodiscard]] std::optional<DipOptions> read_dip_dat(const std::filesystem::path& file);
+
+// Reads openA4.json; a missing file gives the defaults (found = false), a malformed one the defaults with a warning.
+[[nodiscard]] Settings load_settings(const std::filesystem::path& file, bool& found);
+bool save_settings(const std::filesystem::path& file, const Settings& settings, std::string* error);
+
+}  // namespace oa4::app

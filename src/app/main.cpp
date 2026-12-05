@@ -1,0 +1,681 @@
+// openA4: the game. Loads the player's own data (--data), then runs the title screen, System menu and map screen of
+// oa4::app::GameApp in an SDL window (oa4::platform). Headless mode (dummy video/audio, software renderer) for smoke
+// tests: openA4 --headless --data <folder> --new-game 1 --frames N.
+#include <imgui.h>
+
+#include <algorithm>
+#include <cctype>
+#include <charconv>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <exception>
+#include <filesystem>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <variant>
+#include <vector>
+
+#include "assets.hpp"
+#include "data_set.hpp"
+#include "game_ui.hpp"
+#include "oa4/app/game_app.hpp"
+#include "oa4/app/game_data.hpp"
+#include "oa4/app/user_data.hpp"
+#include "oa4/core/crash.hpp"
+#include "oa4/core/log.hpp"
+#include "oa4/core/version.hpp"
+#include "oa4/formats/byte_source.hpp"
+#include "oa4/formats/png.hpp"
+#include "oa4/platform/events.hpp"
+#include "oa4/platform/frame_pacer.hpp"
+#include "oa4/platform/platform.hpp"
+#include "oa4/platform/window.hpp"
+#include "oa4/render/map_view.hpp"
+#include "oa4/render/scaling.hpp"
+#include "oa4/world/exe_tables.hpp"
+
+namespace {
+
+namespace fs = std::filesystem;
+using oa4::render::Point;
+
+constexpr int kExitOk = 0;
+constexpr int kExitError = 1;
+constexpr int kExitUsage = 2;
+constexpr std::int64_t kHeadlessFrameUs = 16'667;  // fixed step: headless runs are reproducible
+
+void print(std::FILE* stream, std::string_view text) {
+    static_cast<void>(std::fwrite(text.data(), 1, text.size(), stream));
+}
+
+void print_usage(std::FILE* stream) {
+    print(stream,
+          "usage: openA4 --data <folder> [options]\n"
+          "       openA4 --version | --help\n"
+          "\n"
+          "The game on your own original data: title screen, System menu (Neues Spiel, Spiel laden/sichern, Optionen,\n"
+          "Spieltakt, Pause, Beenden, Extras), map screen with the simulation, bank and balance-sheet windows.\n"
+          "Mouse and keys like the original (right click = Esc, Right Shift + arrows scroll, Alt-1..9 / Alt-S);\n"
+          "F1 diagnostics overlay, F11 fullscreen.\n"
+          "\n"
+          "options:\n"
+          "  --data <folder>     imported data folder (<folder>/editions/<id>/files) or your game folder (with the\n"
+          "                      maps MAP01..MAP10 below it and the unpatched _.EXE or the a4patch backup _.EXE.orig)\n"
+          "  --user-dir <dir>    player data folder (saves, settings, logs; default %APPDATA%\\OpenA4 or\n"
+          "                      ~/.local/share/OpenA4, or <exe dir>/userdata with a portable.txt next to the exe)\n"
+          "  --new-game <map>    start a new game at once: map number 1..10 or a part of its name\n"
+          "  --load <slot>       load save slot 1..10 at once\n"
+          "  --speed <0..80>     game speed (Spieltakt) for this run\n"
+          "  --save-slot <slot>  after --frames: save into slot 1..10 (smoke tests)\n"
+          "  --shot <file.png>   write the last frame's canvas to a PNG (game data: keep it out of git)\n"
+          "  --press <name>      one frame before the end of --frames, act as if a button was clicked (screenshots):\n"
+          "                      system, sales, report, subsidiaries, growth, stocks, bank, trains, build, project,\n"
+          "                      options, info, speed, pause, extras\n"
+          "  --frames <n>        exit after n frames\n"
+          "  --fps <n>           frame rate limit (default 60, 0 = vsync only)\n"
+          "  --window <w>x<h>    window size in points (default: automatic)\n"
+          "  --fullscreen        borderless fullscreen\n"
+          "  --headless          dummy video/audio drivers and software rendering (CI, no display); frames advance\n"
+          "                      the game by a fixed 1/60 s\n"
+          "  --log-level <spec>  log levels, e.g. \"info,app=debug,sim=trace\"\n"
+          "  --log-file <path>   log file (default: <user dir>/logs/openA4.log, none in headless mode)\n"
+          "  --crash-dir <dir>   folder for crash reports (default: <user dir>/crash)\n");
+}
+
+struct Options {
+    fs::path data;
+    fs::path user_dir;
+    std::string new_game;
+    unsigned load_slot = 0;
+    unsigned save_slot = 0;
+    std::optional<int> speed;
+    fs::path shot;
+    std::uint16_t press = 0;
+    std::uint64_t frames = 0;
+    std::int32_t fps = 60;
+    oa4::render::Size window{};
+    bool fullscreen = false;
+    bool headless = false;
+    std::string log_level;
+    fs::path log_file;
+    fs::path crash_dir;
+};
+
+bool take_option(std::string_view name, std::span<const std::string_view> args, std::size_t& index, std::string& value,
+                 std::string& error) {
+    const std::string_view arg = args[index];
+    if (!arg.starts_with(name)) {
+        return false;
+    }
+    if (arg.size() == name.size()) {
+        if (index + 1 >= args.size()) {
+            error = "option " + std::string{name} + " needs a value";
+            return true;
+        }
+        value = std::string{args[++index]};
+        return true;
+    }
+    if (arg[name.size()] == '=') {
+        value = std::string{arg.substr(name.size() + 1)};
+        return true;
+    }
+    return false;
+}
+
+template <class T>
+bool parse_number(std::string_view text, T& out) {
+    const auto* end = text.data() + text.size();
+    const auto [ptr, ec] = std::from_chars(text.data(), end, out);
+    return ec == std::errc{} && ptr == end;
+}
+
+std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
+    for (std::size_t i = 0; i < args.size(); ++i) {
+        const std::string_view arg = args[i];
+        if (arg == "--version") {
+            print(stdout, std::string{oa4::version_string()} + "\n");
+            return kExitOk;
+        }
+        if (arg == "--help" || arg == "-h") {
+            print_usage(stdout);
+            return kExitOk;
+        }
+        std::string v;
+        std::string error;
+        if (arg == "--headless") {
+            o.headless = true;
+        } else if (arg == "--fullscreen") {
+            o.fullscreen = true;
+        } else if (take_option("--data", args, i, v, error)) {
+            o.data = fs::path{v};
+        } else if (take_option("--user-dir", args, i, v, error)) {
+            o.user_dir = fs::path{v};
+        } else if (take_option("--new-game", args, i, v, error)) {
+            o.new_game = v;
+        } else if (take_option("--load", args, i, v, error)) {
+            if (error.empty() && (!parse_number(v, o.load_slot) || o.load_slot < 1 || o.load_slot > 10)) {
+                error = "--load needs a slot 1..10, got '" + v + "'";
+            }
+        } else if (take_option("--save-slot", args, i, v, error)) {
+            if (error.empty() && (!parse_number(v, o.save_slot) || o.save_slot < 1 || o.save_slot > 10)) {
+                error = "--save-slot needs a slot 1..10, got '" + v + "'";
+            }
+        } else if (take_option("--speed", args, i, v, error)) {
+            int s = 0;
+            if (error.empty() && (!parse_number(v, s) || s < 0 || s > 80)) {
+                error = "--speed needs a number 0..80, got '" + v + "'";
+            }
+            o.speed = s;
+        } else if (take_option("--shot", args, i, v, error)) {
+            o.shot = fs::path{v};
+        } else if (take_option("--press", args, i, v, error)) {
+            namespace c = oa4::app::code;
+            namespace sm = oa4::ui::system_menu;
+            constexpr std::array<std::pair<std::string_view, std::uint16_t>, 15> kNames{
+                {{"system", c::system},
+                 {"sales", c::sales},
+                 {"report", c::report},
+                 {"subsidiaries", c::subsidiaries},
+                 {"growth", c::growth},
+                 {"stocks", c::stocks},
+                 {"bank", c::bank},
+                 {"trains", c::trains},
+                 {"build", c::build},
+                 {"project", c::project},
+                 {"options", sm::options},
+                 {"info", sm::info},
+                 {"speed", sm::speed},
+                 {"pause", sm::pause_program},
+                 {"extras", sm::extras}}};
+            const auto it =
+                std::ranges::find(kNames, std::string_view{v}, &std::pair<std::string_view, std::uint16_t>::first);
+            if (error.empty() && it == kNames.end()) {
+                error = "--press: unknown button '" + v + "'";
+            } else if (it != kNames.end()) {
+                o.press = it->second;
+            }
+        } else if (take_option("--frames", args, i, v, error)) {
+            if (error.empty() && !parse_number(v, o.frames)) {
+                error = "--frames needs a non-negative number, got '" + v + "'";
+            }
+        } else if (take_option("--fps", args, i, v, error)) {
+            if (error.empty() && (!parse_number(v, o.fps) || o.fps < 0 || o.fps > 1000)) {
+                error = "--fps needs a number 0..1000, got '" + v + "'";
+            }
+        } else if (take_option("--window", args, i, v, error)) {
+            const auto x = v.find('x');
+            if (error.empty() &&
+                (x == std::string::npos || !parse_number(std::string_view{v}.substr(0, x), o.window.w) ||
+                 !parse_number(std::string_view{v}.substr(x + 1), o.window.h) || o.window.w < 64 || o.window.h < 64 ||
+                 o.window.w > 16384 || o.window.h > 16384)) {
+                error = "--window needs a size like 1280x720 (64..16384), got '" + v + "'";
+            }
+        } else if (take_option("--log-level", args, i, v, error)) {
+            o.log_level = v;
+        } else if (take_option("--log-file", args, i, v, error)) {
+            o.log_file = fs::path{v};
+        } else if (take_option("--crash-dir", args, i, v, error)) {
+            o.crash_dir = fs::path{v};
+        } else {
+            error = "unknown option '" + std::string{arg} + "'";
+        }
+        if (!error.empty()) {
+            print(stderr, "openA4: " + error + "\n");
+            print_usage(stderr);
+            return kExitUsage;
+        }
+    }
+    if (o.data.empty()) {
+        print(stderr, "openA4: --data <folder> is required (your imported data folder or game folder)\n");
+        print_usage(stderr);
+        return kExitUsage;
+    }
+    return std::nullopt;
+}
+
+// The executable's map view tables through the renderer.
+class RendererPainter final : public oa4::app::MapPainter {
+public:
+    RendererPainter(const oa4::render::MapGraphics& graphics, const oa4::world::GameTables& tables)
+        : renderer_(graphics, tables) {}
+    void draw(oa4::render::Framebuffer8& fb, const oa4::world::MapData& map,
+              const oa4::render::MapViewport& view) override {
+        renderer_.draw(fb, map, view, state_);
+    }
+
+private:
+    oa4::render::MapRenderer renderer_;
+    oa4::render::MapViewState state_{};
+};
+
+// Everything loaded from the data folder.
+struct LoadedData {
+    explicit LoadedData(const fs::path& root)
+        : set(oa4::viewer::DataSet::scan(root)),
+          game(oa4::app::discover_game_data(set)),
+          ui(set),
+          dial(oa4::viewer::load_messages(oa4::viewer::need_file(set, "DIALH.TXT"))),
+          pname(oa4::viewer::load_messages(oa4::viewer::need_file(set, "PNAME.TXT"))) {
+        const oa4::formats::FileSource src(game.exe);
+        exe = src.read_vector(0, static_cast<std::size_t>(src.size()));
+        cursor = oa4::ui::read_cursor_from_exe(exe);
+        clock_names = oa4::ui::read_clock_names_from_exe(exe);
+        try {
+            tables = oa4::world::read_exe_tables(exe, game.exe.string());
+        } catch (const std::exception& e) {
+            throw oa4::app::DataError(
+                std::string{e.what()} +
+                "\nThe game needs the unpatched executable of the German CD (_.EXE, or the backup _.EXE.orig that "
+                "the patcher leaves next to a patched one).");
+        }
+        graphics = oa4::render::MapGraphics::load(game.game_dir);
+        painter = std::make_unique<RendererPainter>(graphics, tables);
+    }
+
+    [[nodiscard]] const oa4::formats::Palette* palette(const std::string& file, int bank) const {
+        const auto idx = ui.cache.find_palette(file + " #" + std::to_string(bank));
+        return idx ? &ui.cache.palettes()[*idx].palette : nullptr;
+    }
+
+    oa4::viewer::DataSet set;
+    oa4::app::GameData game;
+    oa4::viewer::GameUiData ui;
+    oa4::formats::MessageTable dial;
+    oa4::formats::MessageTable pname;
+    std::vector<std::uint8_t> exe;
+    oa4::ui::CursorImage cursor{};
+    oa4::ui::ClockNames clock_names{};
+    oa4::world::GameTables tables;
+    oa4::render::MapGraphics graphics;
+    std::unique_ptr<RendererPainter> painter;
+};
+
+// A plain error screen (ImGui; the game's fonts may be the missing part) until the window is closed.
+void show_error_screen(oa4::platform::Window& window, const std::string& message, std::uint64_t max_frames) {
+    oa4::platform::FramePacer pacer(30);
+    oa4::render::Rgba32Image empty{{1, 1}, {0, 0, 0, 255}};
+    for (std::uint64_t frame = 0; max_frames == 0 || frame < max_frames; ++frame) {
+        while (auto e = window.poll_event()) {
+            if (std::holds_alternative<oa4::platform::QuitEvent>(*e)) {
+                return;
+            }
+            if (const auto* k = std::get_if<oa4::platform::KeyEvent>(&*e);
+                k != nullptr && k->down && k->keycode == oa4::platform::keys::escape) {
+                return;
+            }
+        }
+        window.begin_ui_frame();
+        const oa4::render::Size px = window.pixel_size();
+        ImGui::SetNextWindowPos(ImVec2(20, 20));
+        ImGui::SetNextWindowSize(ImVec2(static_cast<float>(std::max(200, px.w - 40)), 0));
+        ImGui::Begin("OpenA4 cannot start", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoMove);
+        ImGui::TextWrapped("%s", message.c_str());
+        ImGui::Separator();
+        ImGui::TextWrapped("Details are in the log. Press Esc or close the window to quit.");
+        ImGui::End();
+        window.present(empty, {.logical = {1, 1}, .dest = {0, 0, 0, 0}, .scale = 1, .smooth = false});
+        pacer.wait();
+    }
+}
+
+std::optional<oa4::render::ScrollDir> arrow_direction(oa4::ui::Key key) {
+    using oa4::render::ScrollDir;
+    switch (key) {
+        case oa4::ui::Key::up:
+            return ScrollDir::up;
+        case oa4::ui::Key::down:
+            return ScrollDir::down;
+        case oa4::ui::Key::left:
+            return ScrollDir::left;
+        case oa4::ui::Key::right:
+            return ScrollDir::right;
+        case oa4::ui::Key::home:
+            return ScrollDir::up_left;
+        case oa4::ui::Key::page_up:
+            return ScrollDir::up_right;
+        case oa4::ui::Key::end:
+            return ScrollDir::down_left;
+        case oa4::ui::Key::page_down:
+            return ScrollDir::down_right;
+        default:
+            return std::nullopt;
+    }
+}
+
+std::optional<std::size_t> find_map(const std::vector<oa4::app::MapEntry>& maps, const std::string& wanted) {
+    unsigned number = 0;
+    if (parse_number(wanted, number)) {
+        for (std::size_t i = 0; i < maps.size(); ++i) {
+            if (maps[i].scenario == number) {
+                return i;
+            }
+        }
+        return std::nullopt;
+    }
+    std::string w = wanted;
+    std::ranges::transform(w, w.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+    for (std::size_t i = 0; i < maps.size(); ++i) {
+        if (maps[i].name.find(w) != std::string::npos) {
+            return i;
+        }
+    }
+    return std::nullopt;
+}
+
+class Game {
+public:
+    Game(const Options& o, LoadedData& data, const oa4::app::UserDirs& dirs, oa4::app::Settings settings)
+        : opts_(o),
+          data_(data),
+          app_({.ui = data.ui.resources(&data.dial, &data.pname),
+                .cursor = data.cursor,
+                .clock_names = data.clock_names,
+                .tables = &data.tables,
+                .painter = data.painter.get()},
+               {.maps = data.game.maps,
+                .dirs = dirs,
+                .edition_language = data.game.language,
+                .persist_settings = !o.headless || !o.user_dir.empty()},
+               settings) {}
+
+    int run(oa4::platform::Window& window) {
+        oa4::platform::FramePacer pacer(opts_.headless ? 0 : opts_.fps);
+        oa4::render::Rgba32Image rgba;
+        std::uint64_t frame = 0;
+        auto last = std::chrono::steady_clock::now();
+        bool started = false;
+        while (running_ && !app_.quit_requested()) {
+            oa4::render::ScalingSettings scaling;
+            scaling.mode =
+                app_.wants_classic_canvas() ? oa4::render::AspectMode::fixed : oa4::render::AspectMode::native;
+            where_ = oa4::render::compute_presentation(window.pixel_size(), scaling);
+            app_.set_canvas(where_.logical);
+            if (!started) {
+                started = true;
+                if (!start_requested()) {
+                    return kExitError;
+                }
+            }
+            while (auto e = window.poll_event()) {
+                handle(*e, window);
+            }
+            const auto now = std::chrono::steady_clock::now();
+            std::int64_t elapsed = std::chrono::duration_cast<std::chrono::microseconds>(now - last).count();
+            last = now;
+            if (opts_.headless) {
+                elapsed = kHeadlessFrameUs;
+            }
+            if (opts_.press != 0 && opts_.frames >= 2 && frame + 2 == opts_.frames) {
+                app_.press(opts_.press);
+            }
+            app_.frame(elapsed, mouse_inside_);
+            window.set_system_cursor_visible(window.ui_wants_mouse() || !mouse_inside_);
+            const oa4::app::PaletteChoice pc = app_.palette();
+            const oa4::formats::Palette* pal = data_.palette(pc.file, pc.bank);
+            if (pal == nullptr) {
+                pal = data_.palette("PLT1.COL", 3);
+            }
+            if (pal == nullptr) {
+                OA4_LOG_FATAL("app", "palette {} bank {} and PLT1.COL bank 3 are missing", pc.file, pc.bank);
+                return kExitError;
+            }
+            oa4::render::to_rgba32(app_.framebuffer(), *pal, rgba);
+            window.begin_ui_frame();
+            if (overlay_) {
+                draw_overlay(pacer);
+            }
+            window.present(rgba, where_);
+            ++frame;
+            if (opts_.frames != 0 && frame >= opts_.frames) {
+                OA4_LOG_INFO("app", "stopping after {} frames (--frames)", frame);
+                break;
+            }
+            pacer.wait();
+        }
+        int result = kExitOk;
+        if (opts_.save_slot != 0 && !app_.save_slot(opts_.save_slot)) {
+            result = kExitError;
+        }
+        if (!opts_.shot.empty()) {
+            oa4::formats::write_png_rgba(opts_.shot, static_cast<std::uint32_t>(rgba.size.w),
+                                         static_cast<std::uint32_t>(rgba.size.h), rgba.bytes);
+            OA4_LOG_INFO("app", "last frame {}x{} written to {}", rgba.size.w, rgba.size.h, opts_.shot.string());
+        }
+        if (const oa4::app::GameSession* s = app_.session()) {
+            const auto& st = s->state();
+            OA4_LOG_INFO("app", "end: '{}' {:03}-{:02}-{:02} {:02}:{:03}, {} ticks, cash {} units", s->name(), st.year,
+                         st.month, st.day, st.hour, st.sub_tick, s->ticks(), st.cash);
+        }
+        return result;
+    }
+
+private:
+    bool start_requested() {
+        if (opts_.speed) {
+            app_.set_speed(*opts_.speed);
+        }
+        if (!opts_.new_game.empty()) {
+            const auto idx = find_map(data_.game.maps, opts_.new_game);
+            if (!idx) {
+                OA4_LOG_ERROR("app", "--new-game {}: no such map in the data folder", opts_.new_game);
+                return false;
+            }
+            return app_.new_game(*idx);
+        }
+        if (opts_.load_slot != 0) {
+            return app_.load_slot(opts_.load_slot);
+        }
+        return true;
+    }
+
+    Point to_canvas(float x, float y) const {
+        const Point p = oa4::render::window_to_logical(
+            where_, {static_cast<std::int32_t>(std::floor(x)), static_cast<std::int32_t>(std::floor(y))});
+        return oa4::render::clamp_to_logical(where_, p);
+    }
+
+    void handle(const oa4::platform::Event& event, oa4::platform::Window& window) {
+        using namespace oa4::platform;
+        if (std::holds_alternative<QuitEvent>(event)) {
+            OA4_LOG_INFO("app", "window closed");
+            running_ = false;
+        } else if (const auto* key = std::get_if<KeyEvent>(&event)) {
+            handle_key(*key, window);
+        } else if (const auto* m = std::get_if<MouseMotionEvent>(&event)) {
+            mouse_inside_ = true;
+            const Point p = to_canvas(m->x, m->y);
+            app_.input().mouse_move(p);
+            app_.drag_move(p);
+        } else if (const auto* b = std::get_if<MouseButtonEvent>(&event)) {
+            if (window.ui_wants_mouse() && b->down) {
+                return;
+            }
+            const Point p = to_canvas(b->x, b->y);
+            if (b->button == MouseButton::middle) {
+                if (b->down) {
+                    app_.drag_begin(p);
+                } else {
+                    app_.drag_end();
+                }
+            } else if (b->button == MouseButton::left || b->button == MouseButton::right) {
+                app_.input().mouse_move(p);
+                app_.input().mouse_button(
+                    b->button == MouseButton::left ? oa4::ui::Button::left : oa4::ui::Button::right, b->down);
+            }
+        } else if (const auto* w = std::get_if<MouseWheelEvent>(&event)) {
+            if (!window.ui_wants_mouse()) {
+                app_.wheel(w->dx, w->dy, shift_left_ || shift_right_);
+            }
+        } else if (const auto* we = std::get_if<WindowEvent>(&event)) {
+            if (we->kind == WindowEvent::Kind::mouse_left || we->kind == WindowEvent::Kind::focus_lost) {
+                mouse_inside_ = false;
+                app_.release_scroll_keys();
+            } else if (we->kind == WindowEvent::Kind::mouse_entered) {
+                mouse_inside_ = true;
+            }
+        }
+    }
+
+    void handle_key(const oa4::platform::KeyEvent& key, oa4::platform::Window& window) {
+        constexpr oa4::platform::Keycode kF1 = 0x4000003A;
+        if (key.scancode == oa4::viewer::kScancodeLeftShift) {
+            shift_left_ = key.down;
+            return;
+        }
+        if (key.scancode == oa4::viewer::kScancodeRightShift) {
+            shift_right_ = key.down;
+            if (!key.down) {
+                app_.release_scroll_keys();
+            }
+            return;
+        }
+        const oa4::ui::KeyInput input = oa4::viewer::translate_key(key, shift_left_, shift_right_);
+        if (const auto dir = arrow_direction(input.key); dir && !key.repeat) {
+            app_.scroll_key_held(*dir, key.down && shift_right_);
+        }
+        if (!key.down) {
+            return;
+        }
+        if (key.keycode == oa4::platform::keys::f11) {
+            window.set_fullscreen(!window.fullscreen());
+            return;
+        }
+        if (key.keycode == kF1) {
+            overlay_ = !overlay_;
+            return;
+        }
+        if (!window.ui_wants_keyboard()) {
+            app_.input().key(input);
+        }
+    }
+
+    void draw_overlay(const oa4::platform::FramePacer& pacer) {
+        ImGui::SetNextWindowPos(ImVec2(8, 8), ImGuiCond_FirstUseEver);
+        ImGui::Begin("OpenA4 (F1)", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+        ImGui::Text("%s", std::string{oa4::version_string()}.c_str());
+        ImGui::Text("%.1f fps, canvas %d x %d, scale %d", pacer.fps(), where_.logical.w, where_.logical.h,
+                    where_.scale);
+        ImGui::Text("speed %d", app_.settings().speed);
+        if (const oa4::app::GameSession* s = app_.session()) {
+            const auto& st = s->state();
+            ImGui::Text("%s: %03u-%02u-%02u %02u:%03u", s->name().c_str(), st.year, st.month, st.day, st.hour,
+                        st.sub_tick);
+            ImGui::Text("cash %lld DM, ticks %llu", static_cast<long long>(st.cash) * 10,
+                        static_cast<unsigned long long>(s->ticks()));
+            ImGui::Text("camera %d, %d", app_.camera().cell_x, app_.camera().cell_y);
+        }
+        ImGui::End();
+    }
+
+    const Options& opts_;
+    LoadedData& data_;
+    oa4::app::GameApp app_;
+    oa4::render::Presentation where_{};
+    bool running_ = true;
+    bool overlay_ = false;
+    bool mouse_inside_ = false;
+    bool shift_left_ = false;
+    bool shift_right_ = false;
+};
+
+int run_game(const Options& o, const oa4::app::UserDirs& dirs, const std::string& command_line) {
+    OA4_LOG_SCOPE("run_game", "data={} headless={} frames={}", o.data.string(), o.headless, o.frames);
+    OA4_LOG_INFO("app", "{} starting: {}", oa4::version_string(), command_line);
+    OA4_LOG_INFO("app", "player data folder {}{}", dirs.root.string(), dirs.portable ? " (portable)" : "");
+    oa4::platform::Platform platform({.app_name = "openA4", .headless = o.headless});
+    oa4::platform::Window window({.title = "OpenA4", .size = o.window, .fullscreen = o.fullscreen, .vsync = true});
+
+    std::unique_ptr<LoadedData> data;
+    try {
+        data = std::make_unique<LoadedData>(o.data);
+    } catch (const std::exception& e) {
+        OA4_LOG_FATAL("app", "game data in {} cannot be used: {}", o.data.string(), e.what());
+        print(stderr, std::string{"openA4: "} + e.what() + "\n");
+        if (!o.headless) {
+            show_error_screen(window, e.what(), o.frames);
+        }
+        return kExitError;
+    }
+
+    bool found = false;
+    oa4::app::Settings settings = oa4::app::load_settings(dirs.config_file(), found);
+    if (!found) {
+        // First start: the vanilla options of the edition's DIP.DAT (economy.md 13.1).
+        if (const auto dip = oa4::app::read_dip_dat(data->game.dip_dat)) {
+            settings.messages = dip->messages;
+            settings.hour12 = dip->hour12;
+            settings.day_night = dip->day_night;
+        }
+    }
+    if (o.fullscreen) {
+        settings.fullscreen = true;
+    }
+    if (settings.fullscreen && !o.headless) {
+        window.set_fullscreen(true);
+    }
+    window.set_title("OpenA4");
+    Game game(o, *data, dirs, settings);
+    const int result = game.run(window);
+    window.set_system_cursor_visible(true);
+    return result;
+}
+
+int run(std::span<const std::string_view> args, const fs::path& exe_dir) {
+    Options o;
+    if (const auto stop = parse(args, o)) {
+        return *stop;
+    }
+    const oa4::app::UserDirs dirs = oa4::app::resolve_user_dirs(o.user_dir, exe_dir);
+    const bool use_user_dir = !o.headless || !o.user_dir.empty();
+    std::string error;
+    if (use_user_dir && !oa4::app::ensure_user_dirs(dirs, &error)) {
+        print(stderr, "openA4: " + error + "\n");
+        return kExitError;
+    }
+    if (!oa4::log::parse_level_spec(o.log_level, &error)) {
+        print(stderr, "openA4: --log-level: " + error + "\n");
+        return kExitUsage;
+    }
+    fs::path log_file = o.log_file;
+    if (log_file.empty() && use_user_dir) {
+        log_file = dirs.logs / "openA4.log";
+    }
+    if (!oa4::log::init({.levels = o.log_level, .file = log_file, .console = true}, &error)) {
+        print(stderr, "openA4: " + error + "\n");
+        return kExitError;
+    }
+    std::string command_line = "openA4";
+    for (const auto arg : args) {
+        command_line += " " + std::string{arg};
+    }
+    fs::path crash_dir = o.crash_dir;
+    if (crash_dir.empty()) {
+        std::error_code ec;
+        crash_dir = use_user_dir ? dirs.crash : fs::temp_directory_path(ec) / "OpenA4" / "crash";
+    }
+    oa4::crash::install({.report_dir = crash_dir, .app_info = [command_line] {
+                             return oa4::crash::AppInfo{{"app", "openA4"}, {"command line", command_line}};
+                         }});
+    int result = kExitError;
+    try {
+        result = run_game(o, dirs, command_line);
+    } catch (const std::exception& e) {
+        OA4_LOG_FATAL("app", "openA4 failed: {}", e.what());
+        print(stderr, std::string{"openA4: "} + e.what() + "\n");
+    }
+    oa4::log::shutdown();
+    return result;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    const std::vector<std::string_view> args(argv + 1, argv + argc);
+    std::error_code ec;
+    const fs::path exe = argc > 0 ? fs::absolute(fs::path(argv[0]), ec) : fs::path{};
+    return run(args, exe.parent_path());
+}

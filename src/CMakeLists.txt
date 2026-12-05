@@ -12,3 +12,4 @@ add_subdirectory(ui)        # window system: A4.FMT windows, input routing, curs
 add_subdirectory(platform)  # the only SDL3 user: window, events, audio device, frame pacing, ImGui backends
 add_subdirectory(cli)       # openA4-cli: import, identify, self-tests (headless)
 add_subdirectory(viewer)    # openA4-viewer: asset viewer / platform diagnostics
+add_subdirectory(app)       # openA4: the game (title, System menu, map screen, simulation loop, bank/report windows)
