@@ -186,7 +186,7 @@ private:
     void open_info();
     [[nodiscard]] ModalWindow info_window();
     // Rule options page: editable on the title screen, read-only in a running game.
-    void open_rules(bool back_to_extras, render::Point extras_at);
+    void open_rules(RuleMode mode, bool back_to_extras, render::Point extras_at);
     [[nodiscard]] ModalWindow rules_window();
     [[nodiscard]] std::vector<WindowButton> rules_buttons() const;
     bool rules_click(std::int32_t id);
@@ -242,8 +242,9 @@ private:
     sim::RuleOptions rules_view_{};  // copy of the running game's options for the read-only page
     std::unique_ptr<RulePage> rules_page_;
     int rules_scroll_ = 0;
-    Pending pending_ = Pending::none;  // a window opened from a button handler, after it closed itself
-    bool rules_to_extras_ = false;     // the rules page returns to the Extras window
+    Pending pending_ = Pending::none;          // a window opened from a button handler, after it closed itself
+    RuleMode pending_mode_ = RuleMode::fixes;  // which rule page the pending window opens
+    bool rules_to_extras_ = false;             // the rules page returns to the Extras window
     render::Point rules_extras_at_{};
 
     // Bank window state (economy.md 9.2): amount in units, digit cursor (0 = leftmost of 9), term in years.

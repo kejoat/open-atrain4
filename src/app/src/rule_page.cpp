@@ -114,51 +114,8 @@ std::string rule_option_label(std::string_view id, Language language) {
     return {};
 }
 
-RulePage::RulePage(sim::RuleOptions& options, Language language, bool read_only, std::span<const RuleGroup> groups)
-    : options_(&options), language_(language), read_only_(read_only), groups_(groups) {
-    group_expanded_.assign(groups_.size(), false);
-}
-
-std::size_t RulePage::group_of(const sim::OptionInfo& info) const noexcept {
-    const std::string_view area = area_of(info.id);
-    for (std::size_t g = 0; g < groups_.size(); ++g) {
-        if (groups_[g].area == area) {
-            return g;
-        }
-    }
-    return groups_.size();
-}
-
-RulePage::Tally RulePage::tally_group(std::size_t group) const {
-    Tally t;
-    if (group >= groups_.size() || !groups_[group].visible) {
-        return t;
-    }
-    for (const sim::OptionInfo& info : sim::option_catalogue()) {
-        if (info.kind == sim::OptionKind::fix && group_of(info) == group) {
-            ++t.total;
-            t.on += sim::option_flag(*options_, info) ? 1U : 0U;
-        }
-    }
-    return t;
-}
-
-RulePage::Tally RulePage::tally_all() const {
-    Tally t;
-    for (std::size_t g = 0; g < groups_.size(); ++g) {
-        const Tally gt = tally_group(g);
-        t.on += gt.on;
-        t.total += gt.total;
-    }
-    return t;
-}
-
-std::string RulePage::tri_state(Tally t) const {
-    if (t.on == 0) {
-        return text(Text::off, language_);
-    }
-    return text(t.on == t.total ? Text::on : Text::partly, language_);
-}
+RulePage::RulePage(sim::RuleOptions& options, Language language, bool read_only, RuleMode mode)
+    : options_(&options), language_(language), read_only_(read_only), mode_(mode) {}
 
 std::string RulePage::number_text(const sim::OptionInfo& info) const {
     const std::int32_t units = sim::option_number(*options_, info);
@@ -177,68 +134,38 @@ std::vector<RuleRow> RulePage::rows() const {
         }
         return label;
     };
+    const auto switch_row = [&](const sim::OptionInfo& info, int indent) {
+        RuleRow r;
+        r.kind = RowKind::option;
+        r.label = label_of(info);
+        r.value = text(sim::option_flag(*options_, info) ? Text::on : Text::off, language_);
+        r.indent = indent;
+        r.editable = !read_only_;
+        r.info = &info;
+        return r;
+    };
 
-    RuleRow master;
-    master.kind = RowKind::master;
-    master.label = text(Text::fix_bugs, language_);
-    master.value = tri_state(tally_all());
-    master.expandable = true;
-    master.expanded = master_expanded_;
-    master.editable = !read_only_;
-    out.push_back(std::move(master));
-
-    if (master_expanded_) {
-        for (std::size_t g = 0; g < groups_.size(); ++g) {
-            if (!groups_[g].visible) {
-                continue;
-            }
-            RuleRow row;
-            row.kind = RowKind::group;
-            row.label = to_game_text(language_ == Language::de ? groups_[g].de : groups_[g].en);
-            row.value = tri_state(tally_group(g));
-            row.indent = 1;
-            row.expandable = true;
-            row.expanded = group_expanded_[g];
-            row.editable = !read_only_;
-            row.group = g;
-            out.push_back(std::move(row));
-            if (!group_expanded_[g]) {
-                continue;
-            }
+    if (mode_ == RuleMode::fixes) {
+        for (const RuleGroup& g : kGroups) {
+            RuleRow heading;
+            heading.kind = RowKind::heading;
+            heading.label = to_game_text(language_ == Language::de ? g.de : g.en);
+            out.push_back(std::move(heading));
             for (const sim::OptionInfo& info : sim::option_catalogue()) {
-                if (info.kind != sim::OptionKind::fix || group_of(info) != g) {
-                    continue;
+                if (info.kind == sim::OptionKind::fix && area_of(info.id) == g.area) {
+                    out.push_back(switch_row(info, 1));
                 }
-                RuleRow o;
-                o.kind = RowKind::option;
-                o.label = label_of(info);
-                o.value = text(sim::option_flag(*options_, info) ? Text::on : Text::off, language_);
-                o.indent = 2;
-                o.editable = !read_only_;
-                o.group = g;
-                o.info = &info;
-                out.push_back(std::move(o));
             }
         }
+        return out;
     }
 
-    RuleRow heading;
-    heading.kind = RowKind::heading;
-    heading.label = text(Text::tweaks, language_);
-    out.push_back(std::move(heading));
     for (const sim::OptionInfo& info : sim::option_catalogue()) {
         if (info.kind != sim::OptionKind::tweak) {
             continue;
         }
-        RuleRow r;
-        r.info = &info;
-        r.label = label_of(info);
         if (info.is_switch()) {
-            r.kind = RowKind::option;
-            r.value = text(sim::option_flag(*options_, info) ? Text::on : Text::off, language_);
-            r.indent = 1;
-            r.editable = !read_only_;
-            out.push_back(std::move(r));
+            out.push_back(switch_row(info, 0));
             continue;
         }
         // A number belongs to its switch and counts only while that switch is on.
@@ -246,57 +173,26 @@ std::vector<RuleRow> RulePage::rows() const {
         if (parent == nullptr || !sim::option_flag(*options_, *parent)) {
             continue;
         }
+        RuleRow r;
         r.kind = RowKind::number;
-        r.indent = 2;
+        r.label = label_of(info);
+        r.indent = 1;
         r.editable = !read_only_;
+        r.info = &info;
         r.value = edit_ == &info ? typed_ + "_" : number_text(info);
         out.push_back(std::move(r));
     }
     return out;
 }
 
-void RulePage::toggle_expand(const RuleRow& row) {
-    finish_edit();
-    if (row.kind == RowKind::master) {
-        master_expanded_ = !master_expanded_;
-    } else if (row.kind == RowKind::group && row.group < group_expanded_.size()) {
-        group_expanded_[row.group] = !group_expanded_[row.group];
-    }
-}
-
-void RulePage::set_group(std::size_t group, bool on) {
-    for (const sim::OptionInfo& info : sim::option_catalogue()) {
-        if (info.kind == sim::OptionKind::fix && group_of(info) == group) {
-            sim::set_option(*options_, info.id, on);
-        }
-    }
-}
-
 void RulePage::activate(const RuleRow& row) {
     finish_edit();
-    if (read_only_) {
+    if (read_only_ || row.info == nullptr) {
         return;
     }
     switch (row.kind) {
-        case RowKind::master: {
-            const Tally t = tally_all();
-            const bool on = t.on != t.total;
-            for (std::size_t g = 0; g < groups_.size(); ++g) {
-                if (groups_[g].visible) {
-                    set_group(g, on);
-                }
-            }
-            break;
-        }
-        case RowKind::group: {
-            const Tally t = tally_group(row.group);
-            set_group(row.group, t.on != t.total);
-            break;
-        }
         case RowKind::option:
-            if (row.info != nullptr) {
-                sim::set_option(*options_, row.info->id, !sim::option_flag(*options_, *row.info));
-            }
+            sim::set_option(*options_, row.info->id, !sim::option_flag(*options_, *row.info));
             break;
         case RowKind::number:
             edit_ = row.info;
@@ -342,10 +238,32 @@ void RulePage::finish_edit() noexcept {
     typed_.clear();
 }
 
+void RulePage::set_all(bool on) {
+    const sim::OptionKind kind = mode_ == RuleMode::fixes ? sim::OptionKind::fix : sim::OptionKind::tweak;
+    const sim::RuleOptions defaults;
+    for (const sim::OptionInfo& info : sim::option_catalogue()) {
+        if (info.kind != kind) {
+            continue;
+        }
+        if (info.is_switch()) {
+            sim::set_option(*options_, info.id, on);
+        } else if (!on) {
+            sim::set_option_number(*options_, info.id, sim::option_number(defaults, info));
+        }
+    }
+}
+
+void RulePage::fix_all() {
+    finish_edit();
+    if (!read_only_ && mode_ == RuleMode::fixes) {
+        set_all(true);
+    }
+}
+
 void RulePage::clear_all() {
     finish_edit();
     if (!read_only_) {
-        *options_ = sim::RuleOptions{};
+        set_all(false);
     }
 }
 
