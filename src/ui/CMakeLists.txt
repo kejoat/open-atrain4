@@ -16,6 +16,7 @@ openA4_add_module(ui
         src/map_layout.cpp
         src/map_scroll.cpp
         src/message.cpp
+        src/picture_show.cpp
         src/number_print.cpp
         src/system_menu.cpp
         src/tile_picture.cpp
