@@ -161,6 +161,33 @@ TransportTables read_transport_tables(std::span<const std::uint8_t> exe) {
     return t;
 }
 
+// City and market tables (city-and-market.md 1.4, 1.5, 1.9, 3.2-3.4, 4.1, 6.1). Keep in sync with
+// oa4::sim::city::kCityDsRanges, which documents what each range holds.
+constexpr std::array<WindowRange, 10> kCityWindows{{
+    {0x01FE, 0x0290},  // tower records
+    {0x0F02, 0x0FA6},  // building price words
+    {0x1630, 0x1646},  // turnover weight per category
+    {0x1AC2, 0x1B0A},  // shares outstanding
+    {0x1C32, 0x1E32},  // sprite kind, track kind
+    {0x355C, 0x372C},  // building pieces, footprints
+    {0x385C, 0x395C},  // block weights
+    {0x3990, 0x39D8},  // growth types and probabilities
+    {0x3E02, 0x3E2C},  // category value / margin percent
+    {0x5420, 0x57C8},  // news tables
+}};
+
+std::vector<DgroupWindow> read_windows(std::span<const std::uint8_t> exe, std::span<const WindowRange> ranges) {
+    std::vector<DgroupWindow> out;
+    for (const WindowRange& r : ranges) {
+        DgroupWindow w;
+        w.ds = static_cast<std::uint16_t>(r.begin);
+        w.bytes.assign(exe.begin() + static_cast<std::ptrdiff_t>(kDsToFile + r.begin),
+                       exe.begin() + static_cast<std::ptrdiff_t>(kDsToFile + r.end));
+        out.push_back(std::move(w));
+    }
+    return out;
+}
+
 int nibble_size(unsigned v) noexcept {
     return v == 15 ? 16 : static_cast<int>(v);
 }
@@ -199,6 +226,7 @@ GameTables read_exe_tables(std::span<const std::uint8_t> exe, const std::string&
     }
     t.view = read_view_tables(exe, name);
     t.transport = read_transport_tables(exe);
+    t.city_windows = read_windows(exe, kCityWindows);
     return t;
 }
 

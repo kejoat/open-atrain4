@@ -22,7 +22,11 @@ enum class EventKind : std::uint8_t {
     season_changed,  // a = new season
     game_won,
     game_lost,
-    transport_news,  // a = news id (3 = blocked vehicle at 8:00, transport.md 4.7), b = vehicle slot
+    transport_news,    // a = news id (3 = blocked vehicle at 8:00, transport.md 4.7), b = vehicle slot
+    news,              // a = news id fired by news_event (city-and-market.md 6.2)
+    market_message,    // a = broker text id (city-and-market.md 4.7), b = portrait
+    takeover_warning,  // a = outside holder's A-IV shares, b = half of the A-IV shares (4.5)
+    milestone2,        // a = new level of the track-length milestone machine (economy.md 11)
 };
 
 struct Event {

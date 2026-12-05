@@ -1,0 +1,390 @@
+#include "oa4/sim/city/market.hpp"
+
+#include <algorithm>
+
+#include "detail.hpp"
+#include "oa4/core/log.hpp"
+#include "oa4/sim/arith.hpp"
+#include "oa4/sim/city/news.hpp"
+
+namespace oa4::sim::city {
+namespace {
+
+using detail::rr;
+
+// Bank by hour 0..23 for season 0/1, 2 and 3 (formats/palettes.md).
+constexpr std::array<std::array<std::uint8_t, 24>, 3> kBankByHour{{
+    {7, 0, 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 5, 6, 6},
+    {7, 0, 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 5, 6},
+    {7, 0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 3, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7},
+}};
+
+bool exchange_open(const City& city, const GameState& state) {
+    return city.rules.bank_always_open || (state.day_type == 0 && state.office_hours == 0);
+}
+
+bool crash_zone(const Averages& av) {
+    return static_cast<std::uint64_t>(av.price) * 120 / 100 > 4ULL * av.base;
+}
+
+void trend_step(City& city, GameState& state, const Averages& av) {
+    std::uint16_t& t = city.state.market.trend;
+    const int index = state.economy_index;
+    const int ref = city.state.market.ref_index;
+    switch (t) {
+        case 4:
+        case 8:
+            if (rr(city, state, 0, 100) < 75) {
+                ++t;
+            }
+            return;
+        case 5:
+        case 9:
+            ++t;
+            return;
+        case 6:
+        case 10:
+            if (rr(city, state, 0, 100) < 75) {
+                t = 0;
+            }
+            return;
+        default:
+            break;
+    }
+    if (crash_zone(av)) {
+        if (rr(city, state, 0, 20) == 1) {
+            t = 8;
+            return;
+        }
+    } else if (index - ref > 15) {
+        if (rr(city, state, 0, 4) == 1) {
+            t = 4;
+            return;
+        }
+    }
+    if (static_cast<std::uint64_t>(av.base) + av.base / 2 > static_cast<std::uint64_t>(av.price) * 80 / 100) {
+        if (rr(city, state, 0, 20) == 1) {
+            t = 4;
+        }
+    } else if (ref - index > 15) {
+        if (rr(city, state, 0, 4) == 1) {
+            t = 8;
+        }
+    }
+}
+
+std::uint16_t move_company(City& city, GameState& state, unsigned i, std::uint16_t p, std::uint16_t b) {
+    const int v = kVolatility[i];
+    const auto b4 = static_cast<std::uint16_t>(4U * b);
+    const auto b15 = static_cast<std::uint16_t>(b + b / 2U);
+    const auto pct = [&](int lo, int hi) { return percent16(p, static_cast<std::uint32_t>(rr(city, state, lo, hi))); };
+    switch (city.state.market.trend) {
+        case 4:
+            p = pct(100, 110);
+            break;
+        case 5:
+            if (rr(city, state, 0, 100) < v + 30 && p < b4) {
+                p = pct(120, 140);
+            } else {
+                p = pct(100, 110);
+            }
+            break;
+        case 6:
+            if (rr(city, state, 0, 100) < v + 30 && p < b4) {
+                p = pct(105, 130);
+            }
+            break;
+        case 8:
+            p = pct(90, 100);
+            break;
+        case 9:
+            if (rr(city, state, 0, 100) < v + 30 && p > (b & 0x7FFFU)) {
+                p = pct(60, 80);
+            } else {
+                p = pct(90, 100);
+            }
+            break;
+        case 10:
+            if (rr(city, state, 0, 100) < v + 30 && p > (b & 0x7FFFU)) {
+                p = pct(70, 95);
+            }
+            break;
+        default:
+            break;
+    }
+    // Mean reversion (4 B and 1.5 B are 16-bit values).
+    if (p > b4) {
+        p = pct(85, 99);
+    } else if (p < b15) {
+        p = pct(101, 115);
+    }
+    const int index = state.economy_index;
+    int d = rr(city, state, 0, 100) > v ? (index - 120) >> 4 : (index - 120) >> 3;
+    d = std::min(d, 30);
+    const int noise = rr(city, state, 0, b / 10);
+    p = static_cast<std::uint16_t>(p + noise - b / 20 + d);
+    // Clamps (32-bit compares against last week's price W).
+    const std::int32_t w = state.share_price2[i];
+    if (p < 25) {
+        p = static_cast<std::uint16_t>(25 - rr(city, state, 0, 20));
+    }
+    if (p > 1525) {
+        p = static_cast<std::uint16_t>(1525 + rr(city, state, 0, 125));
+    }
+    if (p > w + 250) {
+        p = static_cast<std::uint16_t>(w + 250 + rr(city, state, 0, 25));
+    }
+    if (p + 200 < w) {
+        p = static_cast<std::uint16_t>(w - 200 + rr(city, state, 0, 25));
+    }
+    if (p < 25) {
+        p = static_cast<std::uint16_t>(25 - rr(city, state, 0, 20));
+    }
+    if (p > 1525) {
+        p = static_cast<std::uint16_t>(1525 + rr(city, state, 0, 125));
+    }
+    return p;
+}
+
+}  // namespace
+
+unsigned palette_bank(unsigned season, unsigned hour) noexcept {
+    const std::size_t row = season <= 1 ? 0 : (season == 2 ? 1 : 2);
+    return kBankByHour[row][hour % 24];
+}
+
+std::array<std::uint16_t, kCompanyCount> effective_bases(const City& city, const GameState& state) {
+    const BasePriceSource& src = city.bases;
+    if (city.rules.fixed_stock_bases) {
+        return src.base_dat;
+    }
+    std::array<std::uint16_t, kCompanyCount> b{};
+    b[0] = src.pointer_offset;
+    b[1] = src.pointer_segment;
+    const std::size_t file = state.season <= 1 ? 0 : (state.season == 2 ? 1 : 2);
+    const unsigned bank = src.day_night ? palette_bank(state.season, state.hour) : 3U;
+    const auto& pal = src.palette[file][bank];
+    for (std::size_t i = 2; i < kCompanyCount; ++i) {
+        b[i] = static_cast<std::uint16_t>(pal[2 * (i - 2)] | (pal[2 * (i - 2) + 1] << 8U));
+    }
+    return b;
+}
+
+Averages averages(const GameState& state, const std::array<std::uint16_t, kCompanyCount>& bases) {
+    std::uint32_t sp = 0;
+    std::uint32_t sb = 0;
+    for (std::size_t i = 0; i < kCompanyCount; ++i) {
+        sp += state.share_price[i];
+        sb += bases[i];
+    }
+    return {.price = sp / kCompanyCount, .base = sb / kCompanyCount};
+}
+
+void stock_prices_daily(City& city, GameState& state) {
+    const auto bases = effective_bases(city, state);
+    const Averages av = averages(state, bases);
+    const std::uint16_t before = city.state.market.trend;
+    trend_step(city, state, av);
+    for (unsigned i = 0; i < kCompanyCount; ++i) {
+        state.share_price[i] = move_company(city, state, i, state.share_price[i], bases[i]);
+    }
+    OA4_LOG_DEBUG("city", "stock prices {}-{}-{}: trend {} -> {}, S {} Bavg {}, A-IV {}", state.year, state.month,
+                  state.day, before, city.state.market.trend, av.price, av.base, state.share_price[0]);
+}
+
+void stock_history_shift(GameState& state) {
+    for (std::size_t i = 0; i < kCompanyCount; ++i) {
+        auto& h = state.share_history[i];
+        for (std::size_t k = h.size() - 1; k >= 1; --k) {
+            h[k] = h[k - 1];
+        }
+        h[0] = state.share_price2[i];
+        state.share_price2[i] = state.share_price[i];
+    }
+}
+
+void stock_weekly(City& city, GameState& state) {
+    Market& m = city.state.market;
+    for (unsigned i = 0; i < kCompanyCount; ++i) {
+        const std::uint16_t out = city.tables.outstanding(i);
+        auto free = static_cast<std::uint16_t>(out - state.shares_held[i]);
+        if (i == 0) {
+            if (m.outside_holder >= free) {
+                m.outside_holder = free;
+                free = 0;
+            } else {
+                free = static_cast<std::uint16_t>(free - m.outside_holder);
+            }
+        }
+        if (free == 0) {
+            m.volume[i] = 0;
+        } else {
+            const auto k = static_cast<std::uint32_t>(rr(city, state, 4, 10));
+            m.volume[i] = std::min(percent16(out, k), free);
+        }
+    }
+    std::uint16_t& vol0 = m.volume[0];
+    if (vol0 == 0) {
+        return;  // 518d:0062 returns at once; the takeover check is skipped too (quirk)
+    }
+    const auto phase = static_cast<std::int8_t>(state.economy_phase);
+    if (phase >= 0 && phase <= 3) {
+        const int k = phase <= 1 ? rr(city, state, 30, 55) : rr(city, state, 0, 30);
+        const std::uint16_t moved = percent16(vol0, static_cast<std::uint32_t>(k));
+        vol0 = static_cast<std::uint16_t>(vol0 - moved);
+        m.outside_holder = static_cast<std::uint16_t>(m.outside_holder + moved);
+    } else if (phase == 4 || phase == 5) {
+        const auto moved = static_cast<std::uint16_t>(((5U * m.outside_holder) & 0xFFFFU) / 100U);
+        vol0 = static_cast<std::uint16_t>(vol0 + moved);
+        m.outside_holder = static_cast<std::uint16_t>(m.outside_holder - moved);
+    }
+    const auto half = static_cast<std::uint16_t>(city.tables.outstanding(0) / 2U);
+    OA4_LOG_DEBUG("city", "weekly stock volume: A-IV volume {} outside holder {} (half {})", vol0, m.outside_holder,
+                  half);
+    if (m.outside_holder > half) {
+        OA4_LOG_INFO("city", "takeover: outside holder {} > half of the A-IV shares {}", m.outside_holder, half);
+        (void)news_event(city, state, 0x17);
+    } else if (state.shares_held[0] < half && m.outside_holder > static_cast<std::uint16_t>(half - 2405U)) {
+        city.events.push_back({EventKind::takeover_warning, m.outside_holder, half});
+    }
+}
+
+void stock_broker_event(City& city, GameState& state) {
+    int text = 0;
+    switch (city.state.market.trend) {
+        case 4:
+            text = 0x15;
+            break;
+        case 5:
+            text = 0x1B;
+            break;
+        case 6:
+            text = 0x17;
+            break;
+        case 8:
+            text = 0x18;
+            break;
+        case 9:
+            text = 0x1D;
+            break;
+        case 10:
+            text = 0x1A;
+            break;
+        default:
+            break;
+    }
+    if (text == 0) {
+        if (rr(city, state, 0, 3) != 1) {
+            return;
+        }
+        if (state.economy_index < 70) {
+            text = 0x19;
+        } else if (crash_zone(averages(state, effective_bases(city, state)))) {
+            text = 0x1C;
+        } else if (state.economy_index > 130) {
+            (void)news_event(city, state, 9);
+            return;
+        } else {
+            return;
+        }
+    }
+    city.events.push_back({EventKind::market_message, text, 0x1F});
+    OA4_LOG_DEBUG("city", "broker message {:#04x} (trend {})", text, city.state.market.trend);
+}
+
+void stock_on_load(City& city) {
+    unsigned divisor = 5;
+    switch (city.state.scenario) {
+        case 2:
+        case 3:
+            divisor = 2;
+            break;
+        case 4:
+            divisor = 3;
+            break;
+        case 5:
+            divisor = 7;
+            break;
+        default:
+            break;
+    }
+    for (std::uint16_t& v : city.state.market.volume) {
+        v = static_cast<std::uint16_t>(v / divisor);
+    }
+}
+
+void shares_value_update(GameState& state) {
+    std::int32_t value = 0;
+    std::uint32_t held = 0;
+    for (std::size_t i = 0; i < kCompanyCount; ++i) {
+        value = sat_add(value, static_cast<std::int64_t>(state.shares_held[i]) * state.share_price[i]);
+        held += state.shares_held[i];
+    }
+    state.shares = value;
+    state.shares_total = static_cast<std::uint16_t>(held);
+}
+
+TradeResult buy_shares(City& city, GameState& state, unsigned company, std::uint16_t quantity) {
+    OA4_LOG_SCOPE("buy_shares", "company={} quantity={} cash={}", company, quantity, state.cash);
+    if (!exchange_open(city, state)) {
+        return TradeResult::closed;
+    }
+    if (company >= kCompanyCount || quantity == 0) {
+        OA4_LOG_ERROR("city", "buy_shares: company {} / quantity {} invalid", company, quantity);
+        return TradeResult::invalid;
+    }
+    Market& m = city.state.market;
+    if (quantity > m.volume[company]) {
+        return TradeResult::over_volume;
+    }
+    const std::uint32_t pq = static_cast<std::uint32_t>(state.share_price[company]) * quantity;
+    const std::uint32_t cost = pq + pq / 100;
+    if (cost > static_cast<std::uint32_t>(state.cash)) {  // unsigned compare like the original
+        return TradeResult::no_cash;
+    }
+    state.cash = wrap_sub(state.cash, static_cast<std::int32_t>(cost));
+    state.expense_fees = wrap_add(state.expense_fees, static_cast<std::int32_t>(pq / 100));
+    state.shares_held[company] = static_cast<std::uint16_t>(state.shares_held[company] + quantity);
+    m.volume[company] = static_cast<std::uint16_t>(m.volume[company] - quantity);
+    if (company != 0 && state.shares_held[company] > city.tables.outstanding(company) / 2U) {
+        bool already = false;
+        if (company < 16) {
+            already = (m.majority_a & (1U << company)) != 0;
+            m.majority_a = static_cast<std::uint16_t>(m.majority_a | (1U << company));
+        } else if (company < 32) {
+            already = (m.majority_b & (1U << (company - 16))) != 0;
+            m.majority_b = static_cast<std::uint16_t>(m.majority_b | (1U << (company - 16)));
+        }  // companies 32..35: the bit is lost, so the news repeats (quirk)
+        if (!already) {
+            (void)news_event(city, state, 8);
+        }
+    }
+    shares_value_update(state);
+    OA4_LOG_DEBUG("city", "bought {} shares of company {} for {} (held {})", quantity, company, cost,
+                  state.shares_held[company]);
+    return TradeResult::ok;
+}
+
+TradeResult sell_shares(City& city, GameState& state, unsigned company, std::uint16_t quantity) {
+    OA4_LOG_SCOPE("sell_shares", "company={} quantity={} cash={}", company, quantity, state.cash);
+    if (!exchange_open(city, state)) {
+        return TradeResult::closed;
+    }
+    if (company >= kCompanyCount || quantity == 0) {
+        OA4_LOG_ERROR("city", "sell_shares: company {} / quantity {} invalid", company, quantity);
+        return TradeResult::invalid;
+    }
+    if (quantity > state.shares_held[company]) {
+        return TradeResult::over_held;
+    }
+    const std::uint32_t pq = static_cast<std::uint32_t>(state.share_price[company]) * quantity;
+    state.cash = wrap_add(state.cash, static_cast<std::int32_t>(pq - pq / 100));
+    state.expense_fees = wrap_add(state.expense_fees, static_cast<std::int32_t>(7ULL * pq / 20));  // 35 % (quirk)
+    state.shares_held[company] = static_cast<std::uint16_t>(state.shares_held[company] - quantity);
+    shares_value_update(state);
+    OA4_LOG_DEBUG("city", "sold {} shares of company {} for {} (held {})", quantity, company, pq - pq / 100,
+                  state.shares_held[company]);
+    return TradeResult::ok;
+}
+
+}  // namespace oa4::sim::city

@@ -7,8 +7,6 @@
 namespace oa4::sim::transport {
 namespace {
 
-constexpr std::uint32_t kBlockWeights = 0x385C;  // DS: byte weight per sprite (city-and-market.md 1.9)
-
 bool check_size(const char* name, std::size_t actual, std::size_t expected) {
     if (actual != expected) {
         OA4_LOG_ERROR("transport", "MapLayers: {} has {} bytes, expected {}", name, actual, expected);
@@ -143,54 +141,6 @@ bool MapLayers::set_track_sprite(int x, int y, int level, std::uint8_t sprite) {
     OA4_LOG_TRACE("transport", "set_track_sprite ({}, {}) L{} = {:#04x}: entry {} -> {}", x, y, level, sprite,
                   old_entry, new_entry);
     return true;
-}
-
-CityInputs rebuild_city_blocks(const MapLayers& map, const Tables& tables) {
-    CityInputs out;
-    unsigned sum_c5 = 0;
-    for (int b = 0; b < 256; ++b) {
-        const int bx = b % 16;
-        const int by = b / 16;
-        std::array<unsigned, 5> c{};
-        for (int y = 8 * by - 4; y <= 8 * by + 11 && y < kMapSize; ++y) {
-            for (int x = 8 * bx - 2; x <= 8 * bx + 9 && x < kMapSize; ++x) {
-                if (x < 0 || y < 0) {
-                    continue;  // not specified for the map's first rows/columns; skipped
-                }
-                const int l0 = map.ground_level(x, y);
-                std::uint8_t v = map.track_sprite(x, y, l0);
-                if (v != 0x30) {
-                    v = map.cell_sprite(x, y, l0);
-                }
-                if (v == kNoSprite) {
-                    continue;
-                }
-                const unsigned w = tables.u8(kBlockWeights + v);
-                if (w >= 80) {
-                    c[4] += w - 80;
-                } else if (w >= 60) {
-                    c[3] += w - 60;
-                } else if (w >= 40) {
-                    c[2] += w - 40;
-                } else if (w >= 20) {
-                    c[1] += w - 20;
-                } else if (w >= 1) {
-                    c[0] += w;
-                }
-            }
-        }
-        for (unsigned& ci : c) {
-            ci = std::min(ci / 6, 15U);
-        }
-        const unsigned c5 = std::min((c[0] + c[1] + c[2] + c[3]) / 2, 15U);
-        sum_c5 += c5;
-        const auto ub = static_cast<std::size_t>(b);
-        out.a[ub] = static_cast<std::uint8_t>((c[1] << 4U) | c[0]);
-        out.b[ub] = static_cast<std::uint8_t>((c[3] << 4U) | c[2]);
-        out.c[ub] = static_cast<std::uint8_t>((c5 << 4U) | c[4]);
-    }
-    out.size_class = static_cast<std::uint16_t>(std::min(sum_c5 / 300, 4U));
-    return out;
 }
 
 }  // namespace oa4::sim::transport

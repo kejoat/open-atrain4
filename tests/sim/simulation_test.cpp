@@ -62,18 +62,18 @@ TEST_CASE("start state of a new game", "[sim][simulation]") {
 
 TEST_CASE("April: deposit interest on day 24, land valuation days 20-25", "[sim][simulation]") {
     Fixture f;
-    f.world.row_value = 1;  // so the finished valuation (128) differs from the start value
+    f.world.row_value = 1;  // so the finished valuation (127 rows) differs from the start value
     Simulation sim{f.state, f.world};
 
     REQUIRE(test::run_to(sim, 4, 20, 1));  // first row at day 20, 1:00
     CHECK(sim.state().land_valuation_active);
     CHECK(sim.state().land == kLandTotal);
-    REQUIRE(test::run_to(sim, 4, 25, 7));  // row 126 done: 127 rows after 7:00 on day 25
+    REQUIRE(test::run_to(sim, 4, 25, 6));  // rows 0..125 done after 6:00 on day 25
     CHECK(sim.state().land_valuation_active);
     CHECK(sim.state().land == kLandTotal);
-    REQUIRE(test::run_to(sim, 4, 25, 8));  // row 127 at 8:00 completes the valuation
+    REQUIRE(test::run_to(sim, 4, 25, 7));  // row 126 at 7:00 completes the valuation (row 127 never)
     CHECK_FALSE(sim.state().land_valuation_active);
-    CHECK(sim.state().land == 128);
+    CHECK(sim.state().land == 127);
 
     // Day 24, 11:00: 0.1 % of the lowest midnight cash (12,500,000) -> 12,500. Rerun to check just before/after.
     Fixture g;
@@ -182,7 +182,8 @@ TEST_CASE("a full fiscal year: annual report, tax due from the closed year, paym
     CHECK(s.income[0][2][1] == 4000);  // closed year moved to age 1
     CHECK(s.interest_income == 0);
     CHECK(s.ytd_profit == 0);
-    CHECK(s.tax_due == report / 2 + 10 + kLandTotal / 20);
+    // The land value now comes from the monthly valuations: 127 rows (row 127 is never valued).
+    CHECK(s.tax_due == report / 2 + 10 + (kLandTotal - kRowValue) / 20);
     for (std::size_t c = 0; c < 11; ++c) {
         CHECK(s.revenue_col[c] == 0);
     }

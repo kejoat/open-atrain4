@@ -338,7 +338,7 @@ TEST_CASE("economy index drift", "[sim][economy]") {
     CHECK(drift(0, 100, 0) == 100);  // value 42: no move
 }
 
-TEST_CASE("land valuation: one row per hour, value replaced after the last row", "[sim][economy]") {
+TEST_CASE("land valuation: one row per hour, rows 0..126, value replaced after row 126", "[sim][economy]") {
     test::CountingWorld world;
     world.row_value = 1;
     GameState s;
@@ -346,16 +346,16 @@ TEST_CASE("land valuation: one row per hour, value replaced after the last row",
     economy::land_valuation_row(s, world);  // not started: nothing happens
     CHECK(s.land_row == 0);
     economy::land_valuation_start(s);
-    for (unsigned i = 0; i < kLandRows - 1; ++i) {
+    for (unsigned i = 0; i < kLandRows - 2; ++i) {
         economy::land_valuation_row(s, world);
     }
     CHECK(s.land == 777);
     CHECK(s.land_valuation_active);
-    economy::land_valuation_row(s, world);
-    CHECK(s.land == 128);
+    economy::land_valuation_row(s, world);  // row 126 ends the valuation; row 127 is never valued
+    CHECK(s.land == 127);
     CHECK_FALSE(s.land_valuation_active);
     economy::land_valuation_row(s, world);  // finished: no more rows
-    CHECK(s.land == 128);
+    CHECK(s.land == 127);
 }
 
 TEST_CASE("day 1: monthly subsidiary result is booked before the daily roll", "[sim][economy]") {

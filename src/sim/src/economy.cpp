@@ -218,7 +218,8 @@ void land_valuation_row(GameState& s, World& world) {
     const std::int32_t v = world.land_row_value(s.land_row);
     s.land_sum = sat_add(s.land_sum, v);
     OA4_LOG_TRACE("sim", "land row {} value {} sum {}", s.land_row, v, s.land_sum);
-    if (++s.land_row >= kLandRows) {
+    // DS:0x15EC counts 1..127 and ends when it exceeds 127: rows 0..126 only, row 127 is never valued (quirk).
+    if (++s.land_row >= kLandRows - 1) {
         s.land = s.land_sum;
         s.land_valuation_active = false;
         OA4_LOG_DEBUG("sim", "land valuation done: land={} ({}-{}-{} {}:00)", s.land, s.year, s.month, s.day, s.hour);
@@ -397,8 +398,11 @@ Outcome check_game_end(GameState& s, Events& events) {
     }
     if (s.cash <= 0 || s.year_overflow) {
         s.fast_forward = false;
-        OA4_LOG_INFO("sim", "game lost: cash {} units, year_overflow {}", s.cash, s.year_overflow);
-        events.push_back({EventKind::game_lost, s.cash, s.year_overflow ? 1 : 0});
+        // The takeover (news 0x17) sets the same game-over bit as the year overflow (city-and-market.md 7).
+        const std::int32_t reason = s.takeover ? 2 : (s.year_overflow ? 1 : 0);
+        OA4_LOG_INFO("sim", "game lost: cash {} units, year_overflow {} takeover {}", s.cash, s.year_overflow,
+                     s.takeover);
+        events.push_back({EventKind::game_lost, s.cash, reason});
         return Outcome::lost;
     }
     if (s.fast_forward) {
@@ -418,6 +422,14 @@ Outcome check_game_end(GameState& s, Events& events) {
         OA4_LOG_DEBUG("sim", "milestone down: level {} -> {} (cash {})", s.milestone_level, s.milestone_level - 1,
                       s.cash);
         --s.milestone_level;
+    }
+    // Second machine (DS:0x0FBE) on the track length DS:0x16A8. Only the thresholds are specified (economy.md 11):
+    // provisional rule "up when the length exceeds the threshold of the current level", no way down.
+    constexpr std::array<std::uint16_t, 4> kTrackThresholds{200, 500, 1000, 2000};
+    if (s.milestone2_level < kTrackThresholds.size() && s.track_length > kTrackThresholds[s.milestone2_level]) {
+        ++s.milestone2_level;
+        OA4_LOG_DEBUG("sim", "track milestone: level {} (track length {})", s.milestone2_level, s.track_length);
+        events.push_back({EventKind::milestone2, s.milestone2_level, s.track_length});
     }
     return Outcome::running;
 }

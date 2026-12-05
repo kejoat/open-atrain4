@@ -75,6 +75,9 @@ struct GameTables {
     std::vector<std::uint16_t> pieces{};
     ViewTables view{};
     TransportTables transport{};
+    // DGROUP windows of the city, land, subsidiary, stock-market and news rules (city-and-market.md; the sim module
+    // interprets them, see oa4/sim/city/tables.hpp kCityDsRanges).
+    std::vector<DgroupWindow> city_windows{};
 };
 
 }  // namespace oa4::world

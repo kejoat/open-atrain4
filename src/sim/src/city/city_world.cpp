@@ -1,0 +1,127 @@
+#include "oa4/sim/city/city_world.hpp"
+
+#include <utility>
+
+#include "oa4/core/log.hpp"
+#include "oa4/sim/arith.hpp"
+#include "oa4/sim/city/growth.hpp"
+#include "oa4/sim/city/land.hpp"
+#include "oa4/sim/city/market.hpp"
+#include "oa4/sim/city/news.hpp"
+#include "oa4/sim/city/subsidiaries.hpp"
+
+namespace oa4::sim::city {
+namespace {
+
+const GameState& bound(const GameState* state) {
+    if (state == nullptr) {
+        static const GameState fallback{};
+        OA4_LOG_ERROR("city", "CityWorld: a valuation hook ran before any GameState was bound; using defaults");
+        return fallback;
+    }
+    return *state;
+}
+
+}  // namespace
+
+void CityWorld::new_game(GameState& state) {
+    last_state_ = &state;
+    stock_prices_daily(*city_, state);
+}
+
+std::int32_t CityWorld::land_row_value(unsigned row) {
+    return city::land_row_value(*city_, row);
+}
+
+std::int32_t CityWorld::subsidiary_value_total() {
+    return value_total(*city_, bound(last_state_));
+}
+
+void CityWorld::subsidiary_month_results(std::vector<SubsidiaryMonth>& out) {
+    month_results(*city_, bound(last_state_), out);
+}
+
+void CityWorld::on_weekly(GameState& state) {
+    last_state_ = &state;
+    OA4_LOG_SCOPE("city_weekly", "date={}-{}-{}", state.year, state.month, state.day);
+    inner_->on_weekly(state);  // transport's weekly part (e.g. the repeat mark of news 3, transport.md 4.7)
+    stock_weekly(*city_, state);
+    news_countdown(*city_, state);
+    news_random(*city_, state);
+}
+
+void CityWorld::on_new_month(GameState& state) {
+    last_state_ = &state;
+    news_new_month(*city_, state);
+}
+
+void CityWorld::on_season_changed(GameState& state) {
+    last_state_ = &state;  // the palette (stock bases) follows the season through BasePriceSource
+}
+
+void CityWorld::on_hour(GameState& state) {
+    last_state_ = &state;
+    City& c = *city_;
+    if (state.hour == 4 && state.day_type == 0) {
+        stock_prices_daily(c, state);
+    }
+    tower_storeys_hourly(c);
+    const bool odd = (state.hour & 1U) != 0;
+    if (odd) {
+        stage_odd_hour(c);
+    }
+    city_block_update_hourly(c, state);
+    if (odd && state.hour >= 9 && state.hour <= 19) {
+        factory_production(c, state);
+    }
+    news_hourly(c, state);
+}
+
+void CityWorld::on_market_event(GameState& state) {
+    last_state_ = &state;
+    stock_broker_event(*city_, state);
+}
+
+void CityWorld::on_weekday5(GameState& state) {
+    last_state_ = &state;
+    stock_history_shift(state);
+}
+
+void CityWorld::on_fiscal_year_close(GameState& state) {
+    last_state_ = &state;
+    City& c = *city_;
+    fiscal_year_close(c);
+    c.state.stats.population_last = c.state.stats.population;
+    // Annual report news (economy.md 7): loss -> 0x74, profit >= expenses / 10 -> 0x36.
+    const std::int32_t profit = wrap_sub(state.revenue_col[11], state.expenses_col[11]);
+    if (profit < 0) {
+        (void)news_event(c, state, 0x74);
+    } else if (profit >= state.expenses_col[11] / 10) {
+        (void)news_event(c, state, 0x36);
+    }
+    inner_->on_fiscal_year_close(state);
+}
+
+void CityWorld::on_vehicle_step(GameState& state, unsigned slot) {
+    last_state_ = &state;
+    inner_->on_vehicle_step(state, slot);
+    // News raised by vehicles (transport.md 4.7) run through news_event right away, like the original's call.
+    Events& raised = city_->net->news;
+    if (raised.empty()) {
+        return;
+    }
+    const Events pending = std::exchange(raised, {});
+    for (const Event& e : pending) {
+        city_->events.push_back(e);
+        if (e.kind == EventKind::transport_news && e.a > 0) {
+            (void)news_event(*city_, state, static_cast<unsigned>(e.a));
+        }
+    }
+}
+
+void CityWorld::on_town_growth(GameState& state) {
+    last_state_ = &state;
+    town_growth_tick(*city_, state);
+}
+
+}  // namespace oa4::sim::city
