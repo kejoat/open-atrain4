@@ -1,10 +1,10 @@
-// Remake approximation of the satellite map; see satellite.hpp for what is approximated (TODO(M3.3)).
+// Satellite map, written from docs/spec/formats/maps.md "Satellite map" and ui.md 4.4 (clean room, ADR 0009).
 #include "oa4/render/satellite.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <format>
-#include <utility>
 
 #include "oa4/core/log.hpp"
 #include "oa4/formats/error.hpp"
@@ -12,180 +12,211 @@
 namespace oa4::render {
 namespace {
 
-constexpr Point kAreaInset{17, 7};  // from the panel picture's corner (observed on a capture)
-constexpr std::int32_t kAreaHeight = 121;
-constexpr std::int32_t kAreaRightMargin = 17;
-
-constexpr std::uint16_t kNone = 0xFF;
-constexpr std::uint16_t kSoil = 0x36;
-constexpr std::uint16_t kWater = 0x34;
-constexpr std::uint16_t kWaterB = 0x35;
-constexpr std::uint16_t kTowerFirst = 0x96;
-constexpr std::uint16_t kTowerLast = 0xA7;
-constexpr int kLevels = 16;
+// Right end of the map box per stage, relative to x_sat (the per-stage hit-table patch, ui.md 4.4).
+constexpr std::array<std::int32_t, 3> kBoxRight{35, 75, 138};
+constexpr std::int32_t kBoxLeft = 18;
+constexpr std::int32_t kRowToY = 1;    // map row r at y = r + 17 = panel y + 1 + r
+constexpr std::int32_t kBarTop = 129;  // y 145..152 for the panel at y 16
+constexpr std::int32_t kBarBottom = 136;
+constexpr std::uint8_t kFrameLight = 0xBF;
+constexpr std::uint8_t kFrameDark = 0xBB;
+constexpr std::uint8_t kBarTrack = 0x0F;
+constexpr std::uint8_t kThumbOutline = 0x90;
+constexpr std::uint8_t kThumbInside = 0xBF;
 constexpr int kGroundLevel = 3;
-constexpr int kCellTypes = 512;
+constexpr std::uint16_t kCellTypes = 512;
 
-std::uint8_t most_frequent_index(const formats::Sprite& sprite) {
-    std::array<std::uint32_t, 256> counts{};
-    for (const std::uint8_t v : sprite.image.pixels) {
-        ++counts[v];
-    }
-    counts[0] = 0;  // transparent
-    const auto it = std::ranges::max_element(counts);
-    return *it == 0 ? std::uint8_t{0} : static_cast<std::uint8_t>(it - counts.begin());
+struct Half {
+    std::int32_t w = 0;  // z Wc
+    std::int32_t h = 0;  // z Hh
+};
+
+Half marker_half(Rect view, int zoom) noexcept {
+    const int z = zoom == 2 ? 2 : 1;
+    return {z * (view.w / 32), z * ((view.h / 8) / 2)};
+}
+
+int stage_index(int stage) noexcept {
+    return std::clamp(stage, 1, 3) - 1;
+}
+
+void put(Framebuffer8& fb, std::int32_t x, std::int32_t y, std::uint8_t v) noexcept {
+    fb.put({x, y}, v);
 }
 
 }  // namespace
 
-Rect satellite_area(Point panel, std::int32_t panel_width) noexcept {
-    return {panel.x + kAreaInset.x, panel.y + kAreaInset.y, std::max(0, panel_width - kAreaInset.x - kAreaRightMargin),
-            kAreaHeight};
+SatelliteGeometry satellite_geometry(int stage, Point panel) noexcept {
+    const int s = stage_index(stage);
+    SatelliteGeometry g;
+    g.stage = s + 1;
+    g.x1 = panel.x + kBoxLeft;
+    g.x2 = panel.x + kBoxRight[static_cast<std::size_t>(s)];
+    g.y1 = panel.y + kRowToY + kSatelliteFirstRow;
+    g.y2 = panel.y + kRowToY + kSatelliteRowEnd - 1;
+    g.bar_y1 = panel.y + kBarTop;
+    g.bar_y2 = panel.y + kBarBottom;
+    g.columns = (kBoxRight[static_cast<std::size_t>(s)] - kBoxLeft) / 2 + (s == 0 ? 4 : 0);
+    return g;
 }
 
-Point satellite_first_cell(Rect area, const Camera& camera, Size view_cells) noexcept {
-    const std::int32_t cols = area.w / kSatelliteCellWidth;
-    const std::int32_t rows = area.h;
-    const std::int32_t x = camera.cell_x + view_cells.w / 2 - cols / 2;
-    const std::int32_t y = camera.cell_y + view_cells.h / 2 - rows / 2;
-    return {std::clamp(x, 0, std::max(0, world::kMapSize - cols)),
-            std::clamp(y, 0, std::max(0, world::kMapSize - rows))};
+SatelliteRect satellite_marker(const SatelliteGeometry& g, int scroll, Point camera, Rect view, int zoom) noexcept {
+    const int z = zoom == 2 ? 2 : 1;
+    const Half half = marker_half(view, zoom);
+    const std::int32_t cx = g.x1 + 2 * (camera.x - scroll) + half.w + 2 * z * (view.x / 32 - 1);
+    const std::int32_t cy = camera.y + g.y1 + half.h;
+    return {cx - half.w, cy - half.h, cx + half.w, cy + half.h};
 }
 
-Point satellite_pixel(const SatelliteView& view, Point cell) noexcept {
-    return {view.area.x + kSatelliteCellWidth * (cell.x - view.first.x) + (cell.y & 1),
-            view.area.y + cell.y - view.first.y};
+SatelliteRect satellite_hover(const SatelliteGeometry& g, Point cursor, Rect view, int zoom) noexcept {
+    const Half half = marker_half(view, zoom);
+    // Shifted to stay inside: first against the right/bottom edge, then the left/top edge wins.
+    const std::int32_t cx = std::max(std::min(cursor.x, g.x2 - half.w), g.x1 + half.w);
+    const std::int32_t cy = std::max(std::min(cursor.y, g.y2 - half.h), g.y1 + half.h);
+    return {cx - half.w, cy - half.h, cx + half.w, cy + half.h};
 }
 
-std::optional<Point> satellite_cell_at(const SatelliteView& view, Point pixel) noexcept {
-    if (!view.area.contains(pixel)) {
-        return std::nullopt;
+Point satellite_click_camera(const SatelliteGeometry& g, int scroll, Point cursor, Rect view, int zoom,
+                             int column_adjust) noexcept {
+    const Half half = marker_half(view, zoom);
+    const SatelliteRect r = satellite_hover(g, cursor, view, zoom);
+    const std::int32_t cx = r.x0 + half.w;
+    const std::int32_t cy = r.y0 + half.h;
+    return {(cx - g.x1 - half.w) / 2 + scroll - column_adjust, cy - g.y1 - half.h};
+}
+
+bool satellite_in_box(const SatelliteGeometry& g, Point p) noexcept {
+    return p.x >= g.x1 && p.x <= g.x2 && p.y >= g.y1 && p.y <= g.y2;
+}
+
+bool satellite_in_bar(const SatelliteGeometry& g, Point p) noexcept {
+    return p.x >= g.x1 && p.x <= g.x2 && p.y >= g.bar_y1 && p.y <= g.bar_y2;
+}
+
+namespace {
+
+SatelliteThumb thumb_at(const SatelliteGeometry& g, const world::SatelliteTables& t, std::int32_t c) noexcept {
+    const auto s = static_cast<std::size_t>(stage_index(g.stage));
+    const int k = std::max<int>(t.thumb_step[s], 1);
+    const int a = t.thumb_left[s];
+    const int b = t.thumb_right[s];
+    if (c + b > g.x2) {
+        c = g.x2 - b;
     }
-    const std::int32_t y = view.first.y + pixel.y - view.area.y;
-    const std::int32_t dx = pixel.x - view.area.x - (y & 1);
-    const std::int32_t x = view.first.x + (dx < 0 ? -1 : dx / kSatelliteCellWidth);
-    if (x < 0 || y < 0 || x >= world::kMapSize || y >= world::kMapSize) {
-        return std::nullopt;
+    if (c - a < g.x1) {
+        c = g.x1 + a;
     }
-    return Point{x, y};
+    return {c - a, c + b, ((c - a - g.x1) * k) / 2};
 }
 
-SatelliteApprox::SatelliteApprox(const MapGraphics& graphics, world::GameTables tables)
-    : graphics_(graphics), tables_(std::move(tables)), resolver_(tables_, graphics.tv) {
-    // The terrain colour lookups index these tables; reject what MapRenderer rejects.
-    const world::ViewTables& v = tables_.view;
-    for (std::size_t i = 0; i < v.slope_shape.size(); ++i) {
-        if (v.slope_shape[i] >= v.shape_y.size()) {
+}  // namespace
+
+SatelliteThumb satellite_thumb(const SatelliteGeometry& g, const world::SatelliteTables& t, int scroll) noexcept {
+    const auto s = static_cast<std::size_t>(stage_index(g.stage));
+    const int k = std::max<int>(t.thumb_step[s], 1);
+    return thumb_at(g, t, 2 * scroll / k + t.thumb_left[s] + g.x1);
+}
+
+int satellite_scroll_at(const SatelliteGeometry& g, const world::SatelliteTables& t, std::int32_t x) noexcept {
+    return thumb_at(g, t, x).scroll;
+}
+
+SatelliteMap::SatelliteMap(world::SatelliteTables tables) : tables_(tables) {
+    for (std::size_t i = 0; i < tables_.thumb_step.size(); ++i) {
+        if (tables_.thumb_step[i] == 0) {
             throw formats::FormatError(
-                std::format("slope shape entry {} is {}, expected 0..{}", i, v.slope_shape[i], v.shape_y.size() - 1));
+                std::format("satellite stage {}: thumb step is 0 (DS:0x{:04X})", i + 1, 0x4898 + i + 1));
         }
     }
-    for (std::size_t i = 0; i < v.slope_colour_index.size(); ++i) {
-        if (v.slope_colour_index[i] < 0 || v.slope_colour_index[i] >= 17) {
-            throw formats::FormatError(
-                std::format("slope colour index entry {} is {}, expected 0..16", i, v.slope_colour_index[i]));
-        }
-    }
-    const std::size_t n = std::min(graphics_.sprites.size(), colours_.size());
-    for (std::size_t i = 0; i < n; ++i) {
-        colours_[i] = most_frequent_index(graphics_.sprites[i]);
-    }
 }
 
-std::uint8_t SatelliteApprox::cell_colour(const world::MapData& map, int x, int y) const {
-    const std::uint16_t type = map.cell_type(x, y);
-    if (type >= kCellTypes) {
-        return kSatelliteGround;
-    }
+std::uint8_t SatelliteMap::cell_colour(const world::MapData& map, int x, int y) const {
     const std::uint16_t entry = map.track_entry(x, y);
-    const std::uint16_t mr = map.mr_word(x, y);
-    const auto colour_of = [&](std::uint16_t id, int level) -> std::uint8_t {
-        if (id == kNone || id == kSoil) {
-            return 0;
-        }
-        if (id == kWater || id == kWaterB) {
-            return colours_[kWater];
-        }
-        if (id >= kTowerFirst && id <= kTowerLast) {  // towers are built from storey sprites 0x100 + n
-            id = static_cast<std::uint16_t>(0x100 +
-                                            tables_.view.towers[static_cast<std::size_t>(id - kTowerFirst)].storey[0]);
-        } else if (id < 2) {
-            id = static_cast<std::uint16_t>(id + tables_.view.season_shift);
-        }
-        const std::uint16_t drawn = resolver_.resolve(id, x, y, level, mr).id;
-        return drawn < colours_.size() ? colours_[drawn] : std::uint8_t{0};
-    };
-    for (int level = kLevels - 1; level >= 0; --level) {
-        if (entry != 0 && level < world::kDrLevels) {  // the track piece is drawn after the cell sprite
-            if (const std::uint8_t c = colour_of(map.dr_sprite(entry, level), level); c != 0) {
-                return c;
+    if (entry != 0) {
+        for (int level = world::kDrLevels - 1; level >= 0; --level) {
+            const std::uint8_t id = map.dr_sprite(entry, level);
+            if (id != world::kNoSprite && tables_.colour[id] != 0) {
+                return tables_.colour[id];
             }
         }
-        if (const std::uint8_t c = colour_of(map.db_sprite(type, level), level); c != 0) {
+    }
+    const std::uint16_t type = map.cell_type(x, y);
+    if (type != 0 && type < kCellTypes) {
+        const int level = std::max(kGroundLevel, map.corners(x, y).lowest_level());
+        const std::uint8_t c = tables_.colour[map.db_sprite(type, std::min(level, world::kDbLevels - 1))];
+        if (c != 0) {
             return c;
         }
-        if (level == kGroundLevel) {
-            break;  // below the ground only soil and tunnels
-        }
     }
-    // Bare ground: the colour of the cell's left terrain surface as the main view computes it for a slope call
-    // (maps.md "Terrain"), so hills look like in the main view; flat ground gives kSatelliteGround.
-    const world::CornerHeights corners = map.corners(x, y);
-    if (corners.min() == corners.max()) {
-        return kSatelliteGround;
-    }
-    const TerrainShape shape =
-        terrain_shape(tables_.view, corners.c, TerrainFlags{.p7 = 1}, false, tables_.view.season_shift, 0);
-    if (!shape.visible || shape.halves[0].surface_colour == 0) {
-        return kSatelliteGround;
-    }
-    const int colour = shape.halves[0].surface_colour == 7 ? 0x78 : shape.halves[0].surface_colour;
-    return terrain_surface_pixel(1, colour, shape.flag);
+    return kSatelliteNoColour;
 }
 
-void SatelliteApprox::draw(Framebuffer8& fb, const world::MapData& map, const SatelliteView& view, const Camera& camera,
-                           Size view_cells) const {
-    const Rect clip{std::max(view.area.x, 0), std::max(view.area.y, 0),
-                    std::min(view.area.x + view.area.w, fb.width()) - std::max(view.area.x, 0),
-                    std::min(view.area.y + view.area.h, fb.height()) - std::max(view.area.y, 0)};
-    if (clip.empty()) {
-        return;
-    }
-    const auto put = [&](Point p, std::uint8_t c) {
-        if (clip.contains(p)) {
-            fb.row(p.y)[static_cast<std::size_t>(p.x)] = c;
-        }
-    };
-    for (std::int32_t row = 0; row < view.area.h; ++row) {
-        const std::int32_t y = view.first.y + row;
-        if (y < 0 || y >= world::kMapSize) {
-            continue;
-        }
-        for (std::int32_t x = std::max(view.first.x, 0); x < world::kMapSize; ++x) {
-            const Point p = satellite_pixel(view, {x, y});
-            if (p.x >= clip.x + clip.w) {
-                break;
+void SatelliteMap::draw_rows(Framebuffer8& fb, const world::MapData& map, const SatelliteGeometry& g, int scroll,
+                             int row_begin, int row_end) const {
+    const int first = std::max(row_begin, kSatelliteFirstRow);
+    const int end = std::min(row_end, kSatelliteRowEnd);
+    const int groups = (g.columns + 3) / 4;
+    const bool stage1 = g.stage == 1;
+    std::array<std::uint8_t, 4> c{};
+    for (int r = first; r < end; ++r) {
+        const std::int32_t y = g.y1 + (r - kSatelliteFirstRow);
+        const bool odd = (r & 1) != 0;
+        std::uint8_t previous = 0;  // last colour of the previous group (hidden under the frame for group 0)
+        for (int gi = 0; gi < groups; ++gi) {
+            for (std::size_t i = 0; i < 4; ++i) {
+                const int column = scroll + 4 * gi + static_cast<int>(i);
+                c[i] = column >= 0 && column < world::kMapSize ? cell_colour(map, column, r) : kSatelliteNoColour;
             }
-            const std::uint8_t c = cell_colour(map, x, y);
-            put(p, c);
-            put({p.x + 1, p.y}, c);
+            const std::array<std::uint8_t, 8> even_px{c[0], c[0], c[1], c[1], c[2], c[2], c[3], c[3]};
+            const std::array<std::uint8_t, 8> odd_px{previous, c[0], c[0], c[1], c[1], c[2], c[2], c[3]};
+            const std::array<std::uint8_t, 8>& px = odd ? odd_px : even_px;
+            const std::int32_t x = g.x1 + 8 * gi;
+            if (stage1 && gi == groups - 1) {
+                // Stage 1: the last group shows two pixels, then the right frame.
+                static constexpr std::array<std::uint8_t, 6> kRightFrame{kFrameDark,  kFrameLight, kFrameLight,
+                                                                         kFrameLight, kFrameDark,  kFrameDark};
+                put(fb, x, y, px[0]);
+                put(fb, x + 1, y, px[1]);
+                for (std::size_t i = 0; i < kRightFrame.size(); ++i) {
+                    put(fb, x + 2 + static_cast<std::int32_t>(i), y, kRightFrame[i]);
+                }
+            } else {
+                for (std::size_t i = 0; i < px.size(); ++i) {
+                    put(fb, x + static_cast<std::int32_t>(i), y, px[i]);
+                }
+            }
+            previous = c[3];
         }
+        put(fb, g.x1, y, kFrameLight);  // the first two pixels of every row are the left frame
+        put(fb, g.x1 + 1, y, kFrameDark);
     }
-    // Outline of the main view.
-    const Point a = satellite_pixel(view, {camera.cell_x, camera.cell_y});
-    const std::int32_t x1 = a.x - (camera.cell_y & 1) + kSatelliteCellWidth * view_cells.w;
-    const std::int32_t y1 = a.y + view_cells.h - 1;
-    const std::int32_t x0 = a.x - (camera.cell_y & 1);
-    for (std::int32_t x = x0; x <= x1; ++x) {
-        put({x, a.y}, kSatelliteOutline);
-        put({x, y1}, kSatelliteOutline);
+}
+
+int SatelliteMap::draw_bar(Framebuffer8& fb, const SatelliteGeometry& g, int scroll) const {
+    fb.fill_rect({g.x1, g.bar_y1, g.x2 - g.x1 + 1, g.bar_y2 - g.bar_y1 + 1}, kBarTrack);
+    const SatelliteThumb t = satellite_thumb(g, tables_, scroll);
+    fb.fill_rect({t.x0, g.bar_y1, t.x1 - t.x0 + 1, g.bar_y2 - g.bar_y1 + 1}, kThumbOutline);
+    fb.fill_rect({t.x0 + 1, g.bar_y1 + 1, t.x1 - t.x0 - 1, g.bar_y2 - g.bar_y1 - 1}, kThumbInside);
+    OA4_LOG_TRACE("render", "satellite stage {}: thumb {}..{}, scroll {} -> {}", g.stage, t.x0, t.x1, scroll, t.scroll);
+    return t.scroll;
+}
+
+void SatelliteMap::xor_rect(Framebuffer8& fb, const SatelliteGeometry& g, const SatelliteRect& r) noexcept {
+    const auto flip = [&](std::int32_t x, std::int32_t y) {
+        if (x < g.x1 || x > g.x2 || y < g.y1 || y > g.y2 || x < 0 || y < 0 || x >= fb.width() || y >= fb.height()) {
+            return;
+        }
+        std::uint8_t& p = fb.row(y)[static_cast<std::size_t>(x)];
+        p = static_cast<std::uint8_t>(p ^ kSatelliteXor);
+    };
+    for (std::int32_t x = r.x0; x <= r.x1; ++x) {
+        flip(x, r.y0);
+        flip(x, r.y1);
     }
-    for (std::int32_t y = a.y; y <= y1; ++y) {
-        put({x0, y}, kSatelliteOutline);
-        put({x1, y}, kSatelliteOutline);
+    for (std::int32_t y = r.y0; y <= r.y1; ++y) {
+        flip(r.x0, y);
+        flip(r.x1, y);
     }
-    OA4_LOG_TRACE("render", "satellite approximation: area {},{} {}x{}, first cell ({}, {})", view.area.x, view.area.y,
-                  view.area.w, view.area.h, view.first.x, view.first.y);
 }
 
 }  // namespace oa4::render

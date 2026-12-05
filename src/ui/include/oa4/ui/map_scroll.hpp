@@ -1,9 +1,10 @@
 #pragma once
 // Scrolling the map view from input. Vanilla (ScrollOptions::classic(), the default) does only what the original
-// does: one step per Right Shift + arrow key event (ui.md 4.2; auto-repeat of a held key repeats the step), step size
-// and edge clamp as in render/camera.hpp. The remake extras (ADR 0007 "comfort extras are options", all off by
-// default) add smooth pixel scrolling, dragging with the middle mouse button, edge scrolling and the mouse wheel.
-// No SDL: the caller passes canvas coordinates and elapsed milliseconds.
+// does (ui.md 4.4): one step per scroll event - Right Shift + arrows (0xD3..0xDB), the digit keys and the pad
+// buttons (0x31..0x39); auto-repeat of a held key repeats the step, no speed-up - with the movement index as step
+// size and the original's clamp (render/camera.hpp). The remake extras (ADR 0007 "comfort extras are options", all off
+// by default) add smooth pixel scrolling, dragging with the middle mouse button, edge scrolling and the mouse wheel. No
+// SDL: the caller passes canvas coordinates and elapsed milliseconds.
 #include <array>
 #include <cstdint>
 
@@ -17,7 +18,7 @@ struct ScrollOptions {
     bool drag = false;             // the middle mouse button drags the map
     bool edge = false;             // the map scrolls while the mouse touches the canvas edge
     bool wheel = false;            // wheel: up/down; horizontal wheel or Shift + wheel: left/right
-    std::int32_t step = 1;         // cells per step: the satellite panel's movement index (1..99, default 1)
+    std::int32_t step = 1;         // movement index s (DS:0x1F0C + 2w, 1..99): s columns or 2 s rows per step
     std::int32_t speed = 480;      // smooth: pixels per second horizontally (vertically half: one cell is 32x16)
     std::int32_t repeat_ms = 125;  // step mode: interval of edge-scroll steps
     std::int32_t edge_margin = 2;  // canvas pixels from the edge that start edge scrolling
@@ -40,9 +41,15 @@ public:
     // Switching smooth off snaps the camera back to whole cells on the next update().
     void set_options(const ScrollOptions& options) noexcept;
 
-    // Right Shift + arrow event code (0xD3..0xDB, from InputRouter). Step mode: one step. Smooth mode: ignored (the
-    // held keys of set_key_held() scroll instead). Returns true if the camera moved.
+    // Scroll event code: 0xD3..0xDB (Right Shift + arrows, from InputRouter) or 0x31..0x39 (digit keys, pad).
+    // Step mode: one step; the centre codes 0x35 / 0xD7 only clamp (returns true: the original redraws). Smooth
+    // mode: the Right Shift codes are ignored (the held keys of set_key_held() scroll instead), the digit codes still
+    // step. Returns true if the view must be redrawn.
     bool scroll_code(render::Camera& camera, std::uint16_t code, const render::CameraBounds& bounds) const;
+
+    // Movement index buttons (ui.md 4.4): 0xE6 (+) / 0xE7 (-) for window 0, 0xE8 / 0xE9 for window 1 change the
+    // step by one within 1..99. Returns true if the code was one of them for `window`.
+    bool movement_index_code(std::uint16_t code, int window = 0) noexcept;
 
     // Smooth mode: a Right Shift + arrow key was pressed or released (auto-repeat events are not needed).
     void set_key_held(render::ScrollDir dir, bool held) noexcept;

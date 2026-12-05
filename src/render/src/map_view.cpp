@@ -86,6 +86,10 @@ MapGraphics MapGraphics::load(const std::filesystem::path& game_dir) {
     g.masks.resize(kSlopeMaskCount * kSlopeMaskBytes);
     g.tv = read_file(game_dir / "TV.DAT", world::kTotalSpriteIds);
     g.tv.resize(world::kTotalSpriteIds);
+    g.masks16 = read_file(game_dir / "MT.X16", kSlopeMaskCount * kHalfMaskBytes);
+    g.masks16.resize(kSlopeMaskCount * kHalfMaskBytes);
+    g.wide = read_file(game_dir / "WIDE.DAT", world::kTotalSpriteIds);
+    g.wide.resize(world::kTotalSpriteIds);
     OA4_LOG_DEBUG("render", "map graphics loaded from {}: {} sprites, {} mask bytes", game_dir.string(),
                   g.sprites.size(), g.masks.size());
     return g;
@@ -109,12 +113,13 @@ std::uint8_t recolour_vehicle_pixel(const world::ViewTables& tables, std::uint8_
     return low ? tables.recolour_low[4 * cls + (pixel - 0x10U)] : tables.recolour_high[4 * cls + (pixel - 0xECU)];
 }
 
-CellRange redraw_cells(const MapViewport& view, std::int32_t zoom) {
+CellRange redraw_cells(const MapViewport& view) {
     const Rect& r = view.redraw;
+    const std::int32_t zoom = view.zoom;
     const std::int32_t x1 = r.x + r.w;
     const std::int32_t y1 = r.y + r.h;
     CellRange c;
-    c.y0 = view.cell_y + r.y / 8 - 3;
+    c.y0 = view.cell_y + r.y / 8 - 3;  // the start is not scaled at half size
     c.y1 = std::min(world::kMapSize - 1, view.cell_y + zoom * (y1 / 8) + 30);
     c.x0 = view.cell_x + r.x / 32 - 1;
     c.x1 = std::min(world::kMapSize - 1, view.cell_x + zoom * (x1 / 32) + 1 + (view.scroll.x != 0 ? 1 : 0));
@@ -140,7 +145,7 @@ std::uint8_t terrain_surface_pixel(std::uint8_t value, int colour, int flag) noe
 }
 
 TerrainShape terrain_shape(const world::ViewTables& t, const std::array<int, 4>& c, const TerrainFlags& f, bool water3,
-                           int season_shift, int cell_y) {
+                           int mesh, int cell_y) {
     TerrainShape out;
     if (water3 && std::ranges::all_of(c, [](int v) { return v < kGroundQuarters; })) {
         return out;
@@ -225,9 +230,18 @@ TerrainShape terrain_shape(const world::ViewTables& t, const std::array<int, 4>&
     out.halves[1].surface_colour = colour[1];
     out.halves[0].wall_colour = colour[2];
     out.halves[1].wall_colour = colour[3];
-    out.flag = std::ranges::find(colour, kSoilColour) != colour.end() ? 1 : season_shift;
+    out.flag = std::ranges::find(colour, kSoilColour) != colour.end() ? 1 : mesh;
     out.visible = true;
     return out;
+}
+
+HalfTerrain half_terrain(const world::ViewTables& t, const TerrainHalf& full, int top_corner, int half_x, int half_y,
+                         bool right) noexcept {
+    const std::size_t s = std::min<std::size_t>(full.shape, t.half_shape_y.size() - 1);
+    return {.x = half_x + (right ? 8 : 0),
+            .top = half_y - t.half_shape_y[s] - 2 * top_corner + 9,
+            .rows = (full.rows + 1) / 2,
+            .wall = (full.wall + 1) / 2};
 }
 
 MapRenderer::MapRenderer(const MapGraphics& graphics, world::GameTables tables)
@@ -256,7 +270,15 @@ class CellPainter {
 public:
     CellPainter(MapRenderer& r, Framebuffer8& fb, const world::MapData& map, const MapViewport& view,
                 const MapViewState& state)
-        : r_(r), t_(r.view_tables_), fb_(fb), map_(map), view_(view), state_(state), d_(view.deepest_level) {
+        : r_(r),
+          t_(r.view_tables_),
+          fb_(fb),
+          files_(map.files()),
+          view_(view),
+          state_(state),
+          d_(view.deepest_level),
+          half_(view.zoom == 2),
+          rot_(view.rotated || map.rotated()) {
         clip_x0_ = std::max(view.redraw.x, 0);
         clip_y0_ = std::max(view.redraw.y, 0);
         clip_x1_ = std::min(view.redraw.x + view.redraw.w, fb.width());
@@ -264,15 +286,20 @@ public:
         // Terrain clips in 8-pixel columns: x0 and (x1 + 1) rounded down to multiples of 8 (step 6 of "Terrain").
         terrain_x0_ = std::max(floor8(view.redraw.x), 0);
         terrain_x1_ = std::min(floor8(view.redraw.x + view.redraw.w), fb.width());  // exclusive
+        // Half size: the terrain's bottom limit B is the row below the view, inclusive (maps.md, B = 448).
+        half_terrain_y1_ = std::min(view.redraw.y + view.redraw.h, fb.height() - 1);
+        // The per-cell clip tests run in virtual full-size coordinates (scaled about the view origin).
+        vclip_y0_ = virtual_y(view.redraw.y);
+        vclip_y1_ = virtual_y(view.redraw.y + view.redraw.h);
         for (const world::VehicleCar& car : map.vehicle_cars()) {
-            cars_[key(car.x, car.y, car.level)].push_back(car);
+            cars_[car_index(car.x, car.y, car.level)].push_back(car);
         }
     }
 
     void run() {
         const CellRange cells = redraw_cells(view_);
-        OA4_LOG_TRACE("render", "map view: cells x {}..{} y {}..{}, D {}", cells.x0, cells.x1 - 1, cells.y0,
-                      cells.y1 - 1, d_);
+        OA4_LOG_TRACE("render", "map view: cells x {}..{} y {}..{}, D {}, zoom {}, rotated {}", cells.x0, cells.x1 - 1,
+                      cells.y0, cells.y1 - 1, d_, view_.zoom, rot_);
         for (int y = std::max(cells.y0, 0); y < cells.y1; ++y) {
             for (int x = std::max(cells.x0, 0); x < cells.x1; ++x) {
                 cell(x, y);
@@ -283,20 +310,73 @@ public:
 private:
     enum class Next : std::uint8_t { level, stop_cell };
 
-    static int key(int x, int y, int level) noexcept { return (y * world::kMapSize + x) * kLevels + level; }
+    static int car_index(int x, int y, int level) noexcept { return (y * world::kMapSize + x) * kLevels + level; }
+
+    // --- layers (the accessors of maps.md; the 180 degree view reads the mirrored cell) ---------------------------
+
+    [[nodiscard]] std::size_t phys(int x, int y) const noexcept {
+        const int px = rot_ ? world::kMapSize - 1 - x : x;
+        const int py = rot_ ? world::kMapSize - 1 - y : y;
+        return static_cast<std::size_t>(py) * world::kMapSize + static_cast<std::size_t>(px);
+    }
+    [[nodiscard]] std::uint16_t mr_at(std::size_t i) const noexcept {
+        return static_cast<std::uint16_t>(files_.mr[2 * i] | (files_.mr[2 * i + 1] << 8U));
+    }
+    [[nodiscard]] int type_at(int x, int y) const noexcept {
+        const std::size_t i = phys(x, y);
+        return static_cast<int>(files_.mb[i] + (((mr_at(i) >> 12U) & 3U) << 8U));
+    }
+    // Height accessor `1f6e:1c2e`: rotated, bits 0-5 come from the next linear cell after the mirrored one (its
+    // right neighbour; the byte after the layer reads as 0 here), bits 6-7 from the mirrored cell.
+    [[nodiscard]] int height_at(int x, int y) const noexcept {
+        const std::size_t i = phys(x, y);
+        if (!rot_) {
+            return files_.mh[i];
+        }
+        const int corner = i + 1 < files_.mh.size() ? (files_.mh[i + 1] & 0x3F) : 0;
+        return corner | (files_.mh[i] & 0xC0);
+    }
+    [[nodiscard]] world::CornerHeights corners_at(int x, int y) const noexcept {
+        const auto clamp = [](int v) { return std::clamp(v, 0, world::kMapSize - 1); };
+        const auto h = [&](int cx, int cy) { return height_at(clamp(cx), clamp(cy)) & 0x3F; };
+        const int xs = x + (y & 1);
+        return world::CornerHeights{{h(xs, y - 1), h(x, y), h(x + 1, y), h(xs, y + 1)}};
+    }
+    [[nodiscard]] std::uint16_t db(int level) const {
+        return files_.db[static_cast<std::size_t>(type_) * world::kDbLevels + static_cast<std::size_t>(level)];
+    }
+    [[nodiscard]] std::uint16_t dr(int level) const {
+        return files_.dr[static_cast<std::size_t>(entry_) * world::kDrLevels + static_cast<std::size_t>(level)];
+    }
+
+    // --- coordinates ---------------------------------------------------------------------------------------------
+
+    [[nodiscard]] int virtual_y(int y) const noexcept { return half_ ? 2 * (y - view_.origin.y) + view_.origin.y : y; }
+    // Screen position of a sprite at virtual position (x, y) (`152e:1cfe` maps it back at half size; C division).
+    [[nodiscard]] Point to_screen(int x, int y) const noexcept {
+        if (!half_) {
+            return {x, y};
+        }
+        return {(x - view_.origin.x) / 2 + view_.origin.x, (y - view_.origin.y) / 2 + view_.origin.y};
+    }
 
     // --- primitives -------------------------------------------------------------------------------------------
 
-    // Copies `rows` rows of sprite `id` (all if negative) with its top-left corner at (x, y), clipped, index 0
-    // transparent.
+    [[nodiscard]] const formats::Sprite* sprite_of(std::uint16_t id) const {
+        const std::vector<formats::Sprite>& set = half_ ? r_.half_sprites_ : r_.graphics_.sprites;
+        return id < set.size() ? &set[id] : nullptr;
+    }
+
+    // Copies `rows` rows of sprite `id` (all if negative; the half sprite at half size) with its top-left corner at
+    // (x, y), clipped, index 0 transparent.
     void blit(std::uint16_t id, int x, int y, bool mirrored, int rows = -1, const world::VehicleCar* car = nullptr) {
-        if (id >= r_.graphics_.sprites.size()) {
+        const formats::Sprite* s = sprite_of(id);
+        if (s == nullptr) {
             OA4_LOG_WARN("render", "cell ({}, {}) level {}: sprite id {:#x} does not exist; skipped", x_, y_, level_,
                          id);
             return;
         }
-        const formats::Sprite& s = r_.graphics_.sprites[id];
-        const int height = static_cast<int>(s.image.height);
+        const int height = static_cast<int>(s->image.height);
         const int count = rows < 0 ? height : std::min(rows, height);
         if (count <= 0) {
             return;  // empty sprite: nothing drawn, nothing traced
@@ -310,21 +390,21 @@ private:
                                   .at = {x, y},
                                   .mirrored = mirrored});
         }
-        const int width = static_cast<int>(s.image.width);
+        const int width = static_cast<int>(s->image.width);
         for (int row = 0; row < count; ++row) {
             const int sy = y + row;
             if (sy < clip_y0_ || sy >= clip_y1_) {
                 continue;
             }
             const std::span<std::uint8_t> line = fb_.row(sy);
-            const std::size_t src_row = static_cast<std::size_t>(row) * s.image.width;
+            const std::size_t src_row = static_cast<std::size_t>(row) * s->image.width;
             for (int col = 0; col < width; ++col) {
                 const int sx = x + col;
                 if (sx < clip_x0_ || sx >= clip_x1_) {
                     continue;
                 }
                 const int src_col = mirrored ? width - 1 - col : col;
-                std::uint8_t v = s.image.pixels[src_row + static_cast<std::size_t>(src_col)];
+                std::uint8_t v = s->image.pixels[src_row + static_cast<std::size_t>(src_col)];
                 if (v == 0) {
                     continue;
                 }
@@ -336,32 +416,67 @@ private:
         }
     }
 
+    // The sprite's own y offset ((offset + 1) / 2 at half size).
     [[nodiscard]] int offset_of(std::uint16_t id) const {
-        return id < r_.graphics_.sprites.size() ? static_cast<int>(r_.graphics_.sprites[id].y_offset) : 0;
+        const formats::Sprite* s = sprite_of(id);
+        return s != nullptr ? static_cast<int>(s->y_offset) : 0;
     }
 
-    // `152e:2066`: special ids and mirroring; (sx, sy) = sprite position before its own y offset.
+    // 180 degree view (maps.md "180 degree view"): ids that are not drawn, and the remap of the rest.
+    [[nodiscard]] static bool rotation_drops(std::uint16_t id) noexcept {
+        return (id >= 0x12 && id <= 0x1B) || id == 0x1D || id == 0xC6 || (id >= 0x140 && id <= 0x18B) ||
+               (id >= 0x190 && id <= 0x196) || id == 0x1A5;
+    }
+    [[nodiscard]] std::uint16_t rotation_remap(std::uint16_t id) const noexcept {
+        const auto& m = t_.rotate_remap;
+        if (id < 0xE0) {
+            return m[id];
+        }
+        if (id >= 0x128 && id <= 0x133) {
+            return static_cast<std::uint16_t>(0x100 + m[id - 0x48U]);
+        }
+        if (id >= 0x1D0 && id <= 0x1D3) {
+            return static_cast<std::uint16_t>(0x100 + m[id - 0xE4U]);
+        }
+        if (id >= 0x1EC && id <= 0x1EF) {
+            return static_cast<std::uint16_t>(0x100 + m[id - 0xFCU]);
+        }
+        return id;
+    }
+
+    // `152e:2066`: special ids and mirroring; (sx, sy) = screen position of the sprite before its own y offset.
     void special(std::uint16_t id, int sx, int sy, const world::VehicleCar* car = nullptr) {
         if (id == 0x38 || id == 0x3B) {
             id = 0x0C;
         } else if (id == 0xC7) {
             id = state_.sprite_c7;
         }
+        if (rot_) {
+            if (rotation_drops(id)) {
+                return;
+            }
+            id = rotation_remap(id);
+        }
+        const int unit = half_ ? 2 : 4;  // pixels per step of the MH-driven shifts
         int dy = 0;
         if (id >= 0x14C && id <= 0x18B && id % 16 >= 12) {
-            dy += (id % 16 - f_ - 12) * 4;
+            dy += (id % 16 - f_ - 12) * unit;
         }
         if (id >= 0x70 && id <= 0x77) {
-            const int r = t_.water_rows[static_cast<std::size_t>(4 * (id - 0x70) + f_)];
-            const int rows = static_cast<int>(r_.graphics_.sprites[kWaterOverlay].image.height) - r;
+            int r = t_.water_rows[static_cast<std::size_t>(4 * (id - 0x70) + f_)];
+            if (half_) {
+                r /= 2;  // partial drawer: height[0x3F] / 2 (the half sprite's height), frame offset r / 2
+            }
+            const formats::Sprite* overlay = sprite_of(kWaterOverlay);
+            const int rows = (overlay != nullptr ? static_cast<int>(overlay->image.height) : 0) - r;
             if (rows > 0) {
                 blit(kWaterOverlay, sx, sy + offset_of(kWaterOverlay) + r, false, rows);
             }
-            dy -= 4 * f_;
+            dy -= unit * f_;
         }
         if (id == kComposite) {
             blit(1, sx, sy + offset_of(1), false);
-            blit(kComposite, sx, sy + offset_of(kComposite) + 8, false);
+            blit(kComposite, sx, sy + offset_of(kComposite) + (half_ ? 4 : 8), false);
             blit(kComposite, sx, sy + offset_of(kComposite), false);
             return;
         }
@@ -369,37 +484,42 @@ private:
         blit(m.id, sx, sy + dy + offset_of(m.id), m.mirrored, -1, car);
     }
 
-    // `152e:1cfe`: the sprite filter, then the variant, then special() at Yc - 16.
-    void level_sprite(std::uint16_t id, int level, int yc) {
-        if (level > d_ || (level != d_ && id == kSoil) || ((id == kWater || id == kWaterB) && r_.water_skip_) ||
+    // `152e:1cfe`: the sprite filter, then the variant, then special() at Yc - 16. `flag_level` = the level the
+    // "above the cut" flag DS:0x5D58 was last set for (differs from `level` only for the tower roof).
+    void level_sprite(std::uint16_t id, int level, int yc, int flag_level) {
+        if ((id == kSoil && level != d_) || d_ < flag_level || ((id == kWater || id == kWaterB) && r_.water_skip_) ||
             (id == 0x0F && level < d_)) {
             return;
         }
         if (level == d_) {
-            // TODO(spec): ids 0x101..0x110 become 2 at the deepest level under a corner condition (open in maps.md).
             if (id == 0xBD) {
                 id = 9;
             } else if (id == 0xBC) {
                 id = 6;
             } else if (id == 0xB3) {
                 id = 0xA;
+            } else if (id >= 0x101 && id <= 0x110 && raw_low_ == d_) {
+                id = 2;  // a tower storey on ground at the cut level shows as ground (no mesh offset)
             }
         }
         const int saved = level_;
         level_ = level;
-        special(r_.resolver_.variant(id, x_, y_, level, mr_), sx_, yc - kLevelPixels);
+        // Variants use the view coordinates and the unmirrored MR word (maps.md, also in the 180 degree view).
+        const Point p = to_screen(sx_, yc - kLevelPixels);
+        special(r_.resolver_.variant(id, x_, y_, level, mr_view_), p.x, p.y);
         level_ = saved;
     }
+    void level_sprite(std::uint16_t id, int level, int yc) { level_sprite(id, level, yc, level); }
 
-    [[nodiscard]] std::uint16_t season_id(std::uint16_t id) const noexcept {
-        return id < 2 ? static_cast<std::uint16_t>(id + state_.season_shift) : id;
+    [[nodiscard]] std::uint16_t mesh_id(std::uint16_t id) const noexcept {
+        return id < 2 ? static_cast<std::uint16_t>(id + state_.mesh) : id;
     }
 
     [[nodiscard]] bool terrain_id(std::uint16_t id) const noexcept {
         return std::ranges::find(t_.terrain_ids, id) != t_.terrain_ids.end();
     }
 
-    // --- terrain ("Terrain") ---------------------------------------------------------------------------------------
+    // --- terrain ("Terrain", "Half-size view" steps 5-6) ---------------------------------------------------------
 
     void terrain(int p7, int p8, int p11) {
         std::array<int, 4> c = raw_.c;
@@ -419,12 +539,34 @@ private:
                                   .corners = c,
                                   .flags = {f.p7, f.p8, f.p11, f.p12, f.p13}});
         }
-        const TerrainShape shape = terrain_shape(t_, c, f, water3_, state_.season_shift, sy_);
+        const TerrainShape shape = terrain_shape(t_, c, f, water3_, state_.mesh, sy_);
         if (!shape.visible) {
             return;
         }
-        for (std::size_t i = 0; i < shape.halves.size(); ++i) {
-            half(shape.halves[i], i == 1, sx_ + 16 * static_cast<int>(i), shape.flag);
+        if (!half_) {
+            for (std::size_t i = 0; i < shape.halves.size(); ++i) {
+                full_half(shape.halves[i], i == 1, sx_ + 16 * static_cast<int>(i), shape.flag);
+            }
+            return;
+        }
+        // Half size: whole 8-pixel halves are clipped horizontally.
+        const int hx = (sx_ - view_.origin.x) / 2 + view_.origin.x;
+        const int hy = (sy_ - 17 - view_.origin.y) / 2 + view_.origin.y;
+        const int left = clip_x0_;
+        const int right = clip_x1_ - 1;
+        bool draw_left = true;
+        bool draw_right = true;
+        if (hx < left) {
+            draw_left = false;
+            draw_right = hx + 15 >= left;
+        } else if (right < hx + 15) {
+            draw_right = false;
+            draw_left = right >= hx;
+        }
+        for (std::size_t i = 0; i < 2; ++i) {
+            if ((i == 0 && draw_left) || (i == 1 && draw_right)) {
+                half_half(half_terrain(t_, shape.halves[i], c[0], hx, hy, i == 1), shape.halves[i], i == 1, shape.flag);
+            }
         }
     }
 
@@ -439,10 +581,16 @@ private:
         return cx >= terrain_x0_ && cx + 8 <= terrain_x1_;
     }
 
+    [[nodiscard]] static int wall_index(int colour) noexcept {
+        if (colour == 7) {
+            return 0x78;
+        }
+        return colour == 1 ? 0x1F : (colour == 0x11 ? kSoilColour : colour);
+    }
+
     // `2f1f:0002`: one half (16 pixels) = surface rows from the mask, then a wall rectangle below them.
-    void half(const TerrainHalf& h, bool right, int hx, int flag) {
+    void full_half(const TerrainHalf& h, bool right, int hx, int flag) {
         const int surface_colour = h.surface_colour == 7 ? 0x78 : h.surface_colour;
-        const int wall_colour = h.wall_colour == 7 ? 0x78 : h.wall_colour;
         if (h.rows >= 1 && surface_colour != 0) {
             const std::size_t mask = static_cast<std::size_t>(h.shape) * kSlopeMaskBytes;
             for (int row = 0; row < h.rows && row < kSlopeMaskSide; ++row) {
@@ -464,8 +612,8 @@ private:
                 }
             }
         }
-        if (h.wall >= 1 && wall_colour != 0) {
-            const int colour = wall_colour == 1 ? 0x1F : (wall_colour == 0x11 ? kSoilColour : wall_colour);
+        if (h.wall >= 1 && h.wall_colour != 0) {
+            const auto colour = static_cast<std::uint8_t>(wall_index(h.wall_colour));
             for (int row = 0; row < h.wall; ++row) {
                 const int y = h.top + h.rows + row;
                 if (y < clip_y0_ || y >= clip_y1_) {
@@ -474,8 +622,47 @@ private:
                 const std::span<std::uint8_t> line = fb_.row(y);
                 for (int col = 0; col < 16; ++col) {
                     if (terrain_column_visible(hx, col)) {
-                        line[static_cast<std::size_t>(hx + col)] = static_cast<std::uint8_t>(colour);
+                        line[static_cast<std::size_t>(hx + col)] = colour;
                     }
+                }
+            }
+        }
+    }
+
+    // Half-size terrain pixel: rows T..B inclusive (B is the row below the view, listed in overflow()).
+    void put_half(int x, int y, std::uint8_t v) {
+        if (y < clip_y0_ || y > half_terrain_y1_ || x < 0 || x >= fb_.width()) {
+            return;
+        }
+        fb_.row(y)[static_cast<std::size_t>(x)] = v;
+        if (y >= clip_y1_) {
+            r_.overflow_.push_back({{x, y}, v});
+        }
+    }
+
+    // `2f1f:0002` in half mode: the 16 x 16 mask drawn into an 8-pixel column, rows top..top + rows inclusive (one
+    // more than the surface height), then the wall rows top + rows .. top + rows + wall inclusive.
+    void half_half(const HalfTerrain& h, const TerrainHalf& full, bool right, int flag) {
+        const int surface_colour = full.surface_colour == 7 ? 0x78 : full.surface_colour;
+        const std::vector<std::uint8_t>& masks = r_.graphics_.masks16;
+        if (h.rows >= 1 && surface_colour != 0) {
+            const std::size_t mask = static_cast<std::size_t>(full.shape) * kHalfMaskBytes;
+            for (int row = 0; row <= h.rows; ++row) {
+                for (int col = 0; col < 8; ++col) {
+                    // A row past 15 reads on into the next mask, as the original's copy does.
+                    const std::size_t at = mask + static_cast<std::size_t>(row * kHalfMaskSide + col + (right ? 8 : 0));
+                    const std::uint8_t v = at < masks.size() ? masks[at] : std::uint8_t{0};
+                    if (v != 0) {
+                        put_half(h.x + col, h.top + row, terrain_surface_pixel(v, surface_colour, flag));
+                    }
+                }
+            }
+        }
+        if (h.wall >= 1 && full.wall_colour != 0) {
+            const auto colour = static_cast<std::uint8_t>(wall_index(full.wall_colour));
+            for (int y = h.top + h.rows; y <= h.top + h.rows + h.wall; ++y) {
+                for (int col = 0; col < 8; ++col) {
+                    put_half(h.x + col, y, colour);
                 }
             }
         }
@@ -485,11 +672,15 @@ private:
 
     // Step 3: the terrain part of a level. Returns whether the sprite part (step 4) follows.
     bool terrain_part(std::uint16_t id, int k, int yc) {
-        const std::array<int, 4>& c = raw_.c;
+        // The tests use the corners capped to 4 D; the raw values are named as such.
+        std::array<int, 4> c = raw_.c;
+        for (int& v : c) {
+            v = std::min(v, 4 * d_);
+        }
         const bool flat = c[0] == c[1] && c[1] == c[2] && c[2] == c[3] && (c[0] & 3) == 0;
         const bool k57 = k == 5 || k == 7;
         if (flat) {
-            const bool keep = (id == kNone && level_ >= kGroundLevel && raw_.max() <= kGroundQuarters) ||
+            const bool keep = (id == kNone && level_ >= kGroundLevel && raw_.max() > kGroundQuarters) ||
                               (id == kNone && level_ < kGroundLevel) || terrain_id(id);
             if (!keep) {
                 return true;
@@ -514,7 +705,7 @@ private:
                     terrain(0, 0, 1);
                     return k57;
                 }
-                level_sprite(season_id(id), level_, yc);
+                level_sprite(mesh_id(id), level_, yc);
             }
             terrain(0, 0, p11);
             return k57;
@@ -534,7 +725,9 @@ private:
     }
 
     void vehicles(int yc, std::uint16_t track) {
-        const auto it = cars_.find(key(x_, y_, level_));
+        const int px = rot_ ? world::kMapSize - 1 - x_ : x_;  // records hold map coordinates
+        const int py = rot_ ? world::kMapSize - 1 - y_ : y_;
+        const auto it = cars_.find(car_index(px, py, level_));
         if (it == cars_.end()) {
             return;
         }
@@ -543,23 +736,24 @@ private:
             if (car.sprite < 0x18C && car.sprite % 16 >= 12) {
                 raise = (track % 4) * 4;
             }
-            special(car.sprite, sx_, yc - kLevelPixels - raise, &car);
+            const Point p = to_screen(sx_, yc - kLevelPixels - raise);
+            special(car.sprite, p.x, p.y, &car);
         }
     }
 
     // Step 4 for an office tower ("Office towers"). Advances `level` / `yc` past the tower.
     Next tower(std::uint16_t id, int& level, int& yc) {
         const std::size_t k = static_cast<std::size_t>(id - kTowerFirst);
-        const int a = map_.ma_raw(x_, y_);
+        const int a = files_.ma[phys(x_, y_)];
         const int n = (a & 7) + 1;
         const world::TowerEntry& entry = t_.towers[k];
         const int base = level;
         for (int i = 0; i < n; ++i) {
             const int yi = yc - kLevelPixels * i;
-            if (yi < clip_y0_ - kLevelPixels) {
+            if (yi < vclip_y0_ - kLevelPixels) {
                 return Next::stop_cell;
             }
-            if (yi >= clip_y1_ + kLevelPixels) {
+            if (yi >= vclip_y1_ + kLevelPixels) {
                 continue;
             }
             if (i == 0) {
@@ -567,7 +761,7 @@ private:
             }
             level_sprite(static_cast<std::uint16_t>(0x100 + entry.storey[static_cast<std::size_t>(i)]), base + i, yi);
         }
-        if (d_ != m_ && d_ > n + 1) {
+        if (d_ != raw_low_ && d_ > n + 1) {
             const int lo = a & 7;
             const int hi = (a >> 4) & 7;
             std::uint16_t roof = kNone;
@@ -585,11 +779,12 @@ private:
             const int roof_level = base + n - ((k == 5 && entry.variant == 7) ? 1 : 0);
             const int yr = yc - kLevelPixels * (roof_level - base);
             if (roof != kNone) {
-                if (yr < clip_y0_ - kLevelPixels) {
+                if (yr < vclip_y0_ - kLevelPixels) {
                     return Next::stop_cell;
                 }
-                if (yr < clip_y1_ + kLevelPixels) {
-                    level_sprite(roof, roof_level, yr);
+                if (yr < vclip_y1_ + kLevelPixels) {
+                    // The cut flag is not set again for the roof: it keeps the last storey's.
+                    level_sprite(roof, roof_level, yr, base + n - 1);
                 }
             }
         }
@@ -605,14 +800,14 @@ private:
         if (d_ >= kGroundLevel && id >= kTowerFirst && id <= kTowerLast) {
             return tower(id, level, yc);
         }
-        if (yc < clip_y0_ - kLevelPixels) {
+        if (yc < vclip_y0_ - kLevelPixels) {
             return Next::stop_cell;
         }
-        if (yc >= clip_y1_ + kLevelPixels) {
+        if (yc >= vclip_y1_ + kLevelPixels) {
             return Next::level;
         }
         if (type_ != 0 && id < kNone) {
-            level_sprite(season_id(id), level, yc);
+            level_sprite(mesh_id(id), level, yc);
         }
         if (level >= kTrackLevels || entry_ == 0 || k == 0) {
             return Next::level;
@@ -637,21 +832,19 @@ private:
         return Next::level;
     }
 
-    [[nodiscard]] std::uint16_t db(int level) const { return map_.db_sprite(static_cast<std::size_t>(type_), level); }
-
     void cell(int x, int y) {
         x_ = x;
         y_ = y;
-        type_ = map_.cell_type(x, y);
+        type_ = type_at(x, y);
         if (type_ >= kCellTypes) {
             OA4_LOG_WARN("render", "cell ({}, {}) has cell type {}, DB.DAT holds only {}; cell skipped", x, y, type_,
                          kCellTypes);
             return;
         }
-        entry_ = map_.track_entry(x, y);
-        mr_ = map_.mr_word(x, y);
-        f_ = map_.height_flags(x, y);
-        raw_ = map_.corners(x, y);
+        entry_ = static_cast<std::uint16_t>(mr_at(phys(x, y)) & 0x3FFU);
+        mr_view_ = mr_at(static_cast<std::size_t>(y) * world::kMapSize + static_cast<std::size_t>(x));
+        f_ = height_at(x, y) >> 6;
+        raw_ = corners_at(x, y);
         raw_low_ = raw_.lowest_level();
         m_ = std::min(raw_low_, d_);
         water3_ = db(kGroundLevel) == kWater && d_ == kAboveGround;
@@ -666,7 +859,7 @@ private:
                 r_.water_skip_ = false;
             }
             const std::uint16_t id = db(level);
-            const std::uint16_t track = level < kTrackLevels ? map_.dr_sprite(entry_, level) : kNone;
+            const std::uint16_t track = level < kTrackLevels ? dr(level) : kNone;
             const int k = (entry_ != 0 && level < kTrackLevels) ? t_.track_kind[track] : -1;
             const bool may_terrain =
                 (k != -3 && id != kSoil && m_ <= level && (d_ >= kGroundLevel || flat_corners || d_ >= m_)) ||
@@ -684,36 +877,54 @@ private:
     MapRenderer& r_;
     const world::ViewTables& t_;
     Framebuffer8& fb_;
-    const world::MapData& map_;
+    const world::MapFiles& files_;
     const MapViewport& view_;
     const MapViewState& state_;
     const int d_;
-    int clip_x0_ = 0, clip_y0_ = 0, clip_x1_ = 0, clip_y1_ = 0;
+    const bool half_;
+    const bool rot_;
+    int clip_x0_ = 0, clip_y0_ = 0, clip_x1_ = 0, clip_y1_ = 0;  // real screen clip, exclusive x1/y1
     int terrain_x0_ = 0, terrain_x1_ = 0;
+    int half_terrain_y1_ = 0;          // inclusive
+    int vclip_y0_ = 0, vclip_y1_ = 0;  // per-cell tests, virtual coordinates
     std::unordered_map<int, std::vector<world::VehicleCar>> cars_;
 
     // Current cell and level.
     int x_ = 0, y_ = 0, level_ = 0;
     int type_ = 0;
     std::uint16_t entry_ = 0;
-    std::uint16_t mr_ = 0;
-    int f_ = 0;  // MH bits 6-7
+    std::uint16_t mr_view_ = 0;  // MR word at the view coordinates (variants)
+    int f_ = 0;                  // MH bits 6-7
     world::CornerHeights raw_{};
     int raw_low_ = 0;
     int m_ = 0;  // lowest corner level capped to D
     bool water3_ = false;
-    int sx_ = 0, sy_ = 0;  // cell screen position (X, Y)
+    int sx_ = 0, sy_ = 0;  // cell screen position (X, Y), virtual at half size
 };
 
 void MapRenderer::draw(Framebuffer8& fb, const world::MapData& map, const MapViewport& view,
                        const MapViewState& state) {
-    OA4_LOG_SCOPE("MapRenderer::draw", "cell=({}, {}) origin=({}, {}) D={}", view.cell_x, view.cell_y, view.origin.x,
-                  view.origin.y, view.deepest_level);
+    OA4_LOG_SCOPE("MapRenderer::draw", "cell=({}, {}) origin=({}, {}) D={} zoom={} rotated={}", view.cell_x,
+                  view.cell_y, view.origin.x, view.origin.y, view.deepest_level, view.zoom, view.rotated);
     if (view.deepest_level < 0 || view.deepest_level >= kLevels) {
         fail("map view: deepest level ", view.deepest_level, " is outside 0..15");
     }
-    if (map.rotated()) {
-        OA4_LOG_WARN("render", "the 180 degree view is not specified completely yet; drawn without its id remaps");
+    if (view.zoom != 1 && view.zoom != 2) {
+        fail("map view: zoom ", view.zoom, " is not 1 (full size) or 2 (half size)");
+    }
+    overflow_.clear();
+    if (view.zoom == 2 && half_sprites_.empty()) {
+        if (graphics_.wide.size() < world::kTotalSpriteIds ||
+            graphics_.masks16.size() < kSlopeMaskCount * kHalfMaskBytes) {
+            fail("map view: the half-size view needs WIDE.DAT (", world::kTotalSpriteIds, " bytes, have ",
+                 graphics_.wide.size(), ") and MT.X16 (", kSlopeMaskCount * kHalfMaskBytes, " bytes, have ",
+                 graphics_.masks16.size(), ")");
+        }
+        half_sprites_.reserve(graphics_.sprites.size());
+        for (std::size_t id = 0; id < graphics_.sprites.size(); ++id) {
+            half_sprites_.push_back(formats::shrink_half(graphics_.sprites[id], graphics_.wide[id] & 1U));
+        }
+        OA4_LOG_DEBUG("render", "half-size sprites made for {} ids", half_sprites_.size());
     }
     CellPainter painter(*this, fb, map, view, state);
     painter.run();

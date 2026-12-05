@@ -14,7 +14,7 @@ using ui::ScrollOptions;
 
 namespace {
 
-const render::CameraBounds kBounds = render::camera_bounds({448, 432});  // Classic view: 0..113, 0..67
+const render::CameraBounds kBounds = render::camera_bounds({448, 432});  // Classic view: x 1..111, y 0..60
 const render::Size kCanvas{640, 480};
 
 }  // namespace
@@ -34,7 +34,7 @@ TEST_CASE("map scroll: vanilla, one step per Right Shift + arrow event", "[ui][s
     CHECK(s.scroll_code(c, ui::event::scroll_page_down, kBounds));
     CHECK(c == Camera{.cell_x = 10, .cell_y = 2});
     CHECK_FALSE(s.scroll_code(c, ui::event::system, kBounds));  // not a scroll code
-    c = {.cell_x = 0, .cell_y = 0};
+    c = {.cell_x = 1, .cell_y = 0};
     CHECK_FALSE(s.scroll_code(c, ui::event::scroll_home, kBounds));  // at the corner
     // No extra does anything in vanilla.
     CHECK_FALSE(s.wheel(c, 0, -1, false, kBounds));
@@ -43,7 +43,46 @@ TEST_CASE("map scroll: vanilla, one step per Right Shift + arrow event", "[ui][s
     s.set_key_held(ScrollDir::right, true);
     CHECK(s.held_direction() == Point{});
     CHECK_FALSE(s.update(c, 1000, {0, 0}, true, kCanvas, kBounds));  // mouse in the corner: no edge scrolling
-    CHECK(c == Camera{});
+    CHECK(c == Camera{.cell_x = 1, .cell_y = 0});
+}
+
+TEST_CASE("map scroll: digit keys and pad codes step like Right Shift + arrows", "[ui][scroll]") {
+    MapScroller s(ScrollOptions{.step = 3});
+    Camera c{.cell_x = 8, .cell_y = 0};
+    CHECK(s.scroll_code(c, '3', kBounds));  // down-right: +s columns, +2s rows
+    CHECK(c == Camera{.cell_x = 11, .cell_y = 6});
+    CHECK(s.scroll_code(c, '7', kBounds));
+    CHECK(c == Camera{.cell_x = 8, .cell_y = 0});
+    CHECK(s.scroll_code(c, '4', kBounds));
+    CHECK(c == Camera{.cell_x = 5, .cell_y = 0});
+    // The centre codes only clamp, but the view is redrawn.
+    Camera odd{.cell_x = 0, .cell_y = 5};
+    CHECK(s.scroll_code(odd, '5', kBounds));
+    CHECK(odd == Camera{.cell_x = 1, .cell_y = 4});
+    CHECK(s.scroll_code(odd, 0xD7, kBounds));
+    CHECK_FALSE(s.scroll_code(odd, '0', kBounds));
+    // Smooth mode ignores the Right Shift codes (held keys scroll) but the digit keys still step.
+    MapScroller smooth(ScrollOptions{.smooth = true});
+    Camera d{.cell_x = 8, .cell_y = 10};
+    CHECK_FALSE(smooth.scroll_code(d, ui::event::scroll_down, kBounds));
+    CHECK(smooth.scroll_code(d, '2', kBounds));
+    CHECK(d == Camera{.cell_x = 8, .cell_y = 12});
+}
+
+TEST_CASE("map scroll: movement index buttons", "[ui][scroll]") {
+    MapScroller s;
+    CHECK(s.movement_index_code(0xE6));
+    CHECK(s.options().step == 2);
+    CHECK(s.movement_index_code(0xE7));
+    CHECK(s.movement_index_code(0xE7));
+    CHECK(s.options().step == 1);              // never below 1
+    CHECK_FALSE(s.movement_index_code(0xE8));  // window 1's buttons
+    CHECK(s.movement_index_code(0xE8, 1));
+    CHECK(s.options().step == 2);
+    s.set_options({.step = 99});
+    CHECK(s.movement_index_code(0xE6));
+    CHECK(s.options().step == 99);  // never above 99
+    CHECK_FALSE(s.movement_index_code(0x31));
 }
 
 TEST_CASE("map scroll: the step size is the movement index", "[ui][scroll]") {
@@ -69,10 +108,10 @@ TEST_CASE("map scroll: smooth keys move by pixels while held", "[ui][scroll]") {
     CHECK(c == Camera{.cell_x = 8, .cell_y = 9, .offset = {14, 6}});
     s.release_keys();
     CHECK_FALSE(s.update(c, 100, {320, 240}, true, kCanvas, kBounds));
-    // Switching smooth off snaps back to whole cells.
+    // Switching smooth off snaps back to whole cells and an even top row.
     s.set_options(ScrollOptions::classic());
     CHECK(s.update(c, 0, {320, 240}, true, kCanvas, kBounds));
-    CHECK(c == Camera{.cell_x = 8, .cell_y = 9});
+    CHECK(c == Camera{.cell_x = 8, .cell_y = 8});
 }
 
 TEST_CASE("map scroll: sub-pixel rest is kept between frames", "[ui][scroll]") {

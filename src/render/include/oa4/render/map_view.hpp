@@ -7,8 +7,9 @@
 //   MapRenderer renderer(gfx, world::read_exe_tables(exe));
 //   renderer.draw(canvas, map, {.cell_x = 8, .cell_y = 0});
 //
-// Not covered yet (open in the spec): half-size zoom, the partial/underground view beyond the documented rules, the
-// 180 degree view remaps, the overlay clip rectangle.
+// Covered: full and half size (zoom 2), the cut/underground view (D < 15), the 180 degree view and the mesh option.
+// Not covered (open or not needed, see maps.md): the overlay clip rectangle of the left sub-menus, partial level
+// ranges (`152e:1002`, single-cell repaints) and row -1 (skipped).
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -27,13 +28,19 @@ namespace oa4::render {
 inline constexpr std::int32_t kSlopeMaskSide = 32;  // MT.X32: 32 x 32 masks
 inline constexpr std::size_t kSlopeMaskCount = 18;
 inline constexpr std::size_t kSlopeMaskBytes = 32 * 32;
+inline constexpr std::int32_t kHalfMaskSide = 16;  // MT.X16: 16 x 16 masks
+inline constexpr std::size_t kHalfMaskBytes = 16 * 16;
 
 // Graphics of the map view from the game folder: the 512 sprites (TILE.DAT + T01..T08.X32), the slope masks
-// (MT.X32) and the mirror table (TV.DAT).
+// (MT.X32, MT.X16), the mirror table (TV.DAT) and the half-size row parity (WIDE.DAT).
 struct MapGraphics {
     std::vector<formats::Sprite> sprites;  // index = sprite id; empty sprites have height 0
     std::vector<std::uint8_t> masks;       // kSlopeMaskCount * kSlopeMaskBytes, values 0 (transparent), 1, 2
     std::vector<std::uint8_t> tv;          // world::kTotalSpriteIds bytes
+    // Half size only (may be empty when zoom 2 is never drawn): MT.X16 (kSlopeMaskCount * kHalfMaskBytes) and
+    // WIDE.DAT (world::kTotalSpriteIds bytes, bit 0 = row parity of the shrink).
+    std::vector<std::uint8_t> masks16;
+    std::vector<std::uint8_t> wide;
 
     // Throws formats::FormatError naming the file for a missing or malformed file.
     [[nodiscard]] static MapGraphics load(const std::filesystem::path& game_dir);
@@ -45,7 +52,11 @@ struct MapViewport {
     std::int32_t cell_y = 0;
     Point origin{32, 16};             // screen origin (ox, oy) of the window
     Rect redraw{32, 16, 448, 432};    // rectangle to redraw; also the clip rectangle (main view: 32..479, 16..447)
-    std::int32_t deepest_level = 15;  // D: 15 = above ground; smaller values are the underground view
+    std::int32_t deepest_level = 15;  // D: 15 = above ground; smaller values cut the view (DS:0x0ED4 + 2w)
+    std::int32_t zoom = 1;            // 1 = full size, 2 = half size (DS:0x0ECA + 2w)
+    // The 180 degree picture (DS:0x0ED2 = 1 while it is drawn): cells are read mirrored. cell_x/cell_y must already
+    // be the mirrored camera (render/camera.hpp rotated_camera).
+    bool rotated = false;
     // Remake extra (smooth scrolling, render/camera.hpp): the picture moves left/up by this many pixels
     // (0 <= x < 32, 0 <= y < 8). (0, 0) = the original's view.
     Point scroll{};
@@ -53,8 +64,10 @@ struct MapViewport {
 
 // Game variables the view reads (DGROUP), with their values at the Berlin start.
 struct MapViewState {
-    std::uint16_t season_shift = 4;  // DS:0x0EE2: added to sprite ids 0 and 1, terrain colour flag
-    std::uint16_t sprite_c7 = 0;     // DS:0x61B4: what sprite 0xC7 shows
+    // DS:0x0EE2, the mesh (grid) option of the Options window: 4 = mesh (default, DIP.DAT), 0 = none. Added to
+    // the ground sprite ids 0 and 1, and the terrain's colour flag.
+    std::uint16_t mesh = 4;
+    std::uint16_t sprite_c7 = 0;  // DS:0x61B4: what sprite 0xC7 shows
 };
 
 // Livery of a car pixel (maps.md "Vehicle recolouring"): colour code of `model` -> class -> replacement of the pixel
@@ -78,16 +91,16 @@ struct MapDrawCall {
     bool operator==(const MapDrawCall&) const = default;
 };
 
-// Cells the redraw of a rectangle visits (maps.md "Redraw of a screen rectangle"), half-open ranges. Rows may start
-// at -1 (the original reads outside the map there; the renderer skips negative rows and columns). With a horizontal
-// pixel scroll one more column is visited (it can reach into the clip rectangle).
+// Cells the redraw of a rectangle visits (maps.md "Redraw of a screen rectangle", with view.zoom), half-open ranges.
+// Rows may start at -1 (the original reads outside the map there; the renderer skips negative rows and columns).
+// With a horizontal pixel scroll one more column is visited (it can reach into the clip rectangle).
 struct CellRange {
     std::int32_t x0 = 0, x1 = 0, y0 = 0, y1 = 0;
     bool operator==(const CellRange&) const = default;
 };
-[[nodiscard]] CellRange redraw_cells(const MapViewport& view, std::int32_t zoom = 1);
+[[nodiscard]] CellRange redraw_cells(const MapViewport& view);
 // Screen position (X, Y) of cell (x, y): X = (x - vx) * 32 + (y & 1) * 16 + ox - 16, Y = (y - vy - 1) * 8 + oy
-// (minus the pixel scroll).
+// (minus the pixel scroll). At half size these are the virtual full-size coordinates the per-cell procedure uses.
 [[nodiscard]] Point cell_screen_position(const MapViewport& view, std::int32_t x, std::int32_t y);
 
 // Terrain of one cell (maps.md "Terrain", steps 1-5): the two halves with mask number, top y, surface rows, wall
@@ -113,9 +126,21 @@ struct TerrainShape {
     std::array<TerrainHalf, 2> halves{};  // left, right
     int flag = 0;                         // "season" flag of the surface colours (DS:0x0EE2, 1 with soil)
 };
-// `c` = corners (top, left, right, bottom) in quarter levels, already capped to 4 D; cell_y = the cell's Y.
+// `c` = corners (top, left, right, bottom) in quarter levels, already capped to 4 D; cell_y = the cell's Y;
+// `mesh` = DS:0x0EE2.
 [[nodiscard]] TerrainShape terrain_shape(const world::ViewTables& tables, const std::array<int, 4>& c,
-                                         const TerrainFlags& flags, bool water3, int season_shift, int cell_y);
+                                         const TerrainFlags& flags, bool water3, int mesh, int cell_y);
+// The half-size version of one terrain half (maps.md "Half-size view" step 5): x and top y on the screen, surface
+// rows (H + 1) / 2 and wall rows (e + 1) / 2; `half_x` = (X - ox) / 2 + ox, `half_y` = (Y - 17 - oy) / 2 + oy.
+struct HalfTerrain {
+    int x = 0;
+    int top = 0;
+    int rows = 0;
+    int wall = 0;
+    bool operator==(const HalfTerrain&) const = default;
+};
+[[nodiscard]] HalfTerrain half_terrain(const world::ViewTables& tables, const TerrainHalf& full, int top_corner,
+                                       int half_x, int half_y, bool right) noexcept;
 // Pixel of a surface mask value (1 or 2) in a surface colour (maps.md "Terrain" step 7).
 [[nodiscard]] std::uint8_t terrain_surface_pixel(std::uint8_t value, int colour, int flag) noexcept;
 
@@ -124,8 +149,19 @@ public:
     // `graphics` must outlive the renderer. Throws formats::FormatError for inconsistent tables or graphics.
     MapRenderer(const MapGraphics& graphics, world::GameTables tables);
 
-    // Redraws view.redraw of `fb` (pixels outside the clip rectangle are never touched).
+    // Redraws view.redraw of `fb`. Pixels outside the clip rectangle are never touched, with one exception of the
+    // original kept on purpose: at half size the terrain clip includes the row just below the view (maps.md
+    // "Half-size view" step 5, B = 448 for the main view). Those pixels are also listed in overflow().
+    // Throws formats::FormatError for D outside 0..15, a zoom other than 1/2 or missing half-size graphics.
     void draw(Framebuffer8& fb, const world::MapData& map, const MapViewport& view, const MapViewState& state = {});
+
+    // Pixels the last draw() wrote below view.redraw (half size only): a caller that draws the bottom bar after the
+    // map puts them back on top to show what the original shows.
+    struct Pixel {
+        Point at{};
+        std::uint8_t index = 0;
+    };
+    [[nodiscard]] const std::vector<Pixel>& overflow() const noexcept { return overflow_; }
 
     // Records every draw operation of the next draw() calls into `trace` (nullptr = off).
     void set_trace(std::vector<MapDrawCall>* trace) noexcept { trace_ = trace; }
@@ -137,6 +173,8 @@ private:
     world::ViewTables view_tables_;
     world::SpriteResolver resolver_;
     std::vector<MapDrawCall>* trace_ = nullptr;
+    std::vector<formats::Sprite> half_sprites_;  // shrink_half of every sprite with its WIDE.DAT parity (lazy)
+    std::vector<Pixel> overflow_;
     // DS:0x74DA: while set, water ids 0x34/0x35 are skipped; global in the original, so it carries over between
     // cells and frames.
     bool water_skip_ = true;

@@ -1,9 +1,11 @@
 #pragma once
-// Map screen of openA4-viewer (M3.6/M3.7): the original's frame (ui::draw_map_screen) around the full-size map view,
-// with the camera, scrolling and the season/hour palette. The canvas follows the window (ADR 0007 native mode: a
-// wider window shows more map, the frame keeps its size); Classic switches to the fixed 640x480 reference canvas.
-// Remake extras (smooth scrolling, middle-button drag, edge scrolling, wheel, satellite approximation) are off by
-// default. An ImGui overlay shows camera, canvas and frame rate and changes the settings live.
+// Map screen of openA4-viewer (M3): the original's frame (ui::draw_map_screen) around the map view, with the camera
+// and its clamp, scrolling (Right Shift + arrows, digit keys, the panel's pad and movement index), the satellite map
+// (click, scroll bar, stage arrows), the view options of the train panel (half size, cut level, 180 degree view) and
+// the mesh option, and the season/hour palette. The canvas follows the window (ADR 0007 native mode: a wider window
+// shows more map, the frame keeps its size); Classic switches to the fixed 640x480 reference canvas. Remake extras
+// (smooth scrolling, middle-button drag, edge scrolling, wheel) are off by default. An ImGui overlay shows camera,
+// canvas and frame rate and changes the settings live.
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -22,6 +24,10 @@ struct MapViewerOptions {
     std::optional<int> hour;            // palette hour 0..23; default: the map's hour
     bool classic = false;               // start in the Classic 640x480 canvas
     bool extras = false;                // start with all remake extras on
+    int zoom = 1;                       // 1 = full size, 2 = half size
+    int cut = 15;                       // deepest visible level D 0..15
+    bool rotated = false;               // the 180 degree view
+    int mesh = 4;                       // mesh option DS:0x0EE2: 4 = grid (default), 0 = none
     std::filesystem::path shot;         // non-empty: write the first frame's canvas to this PNG (game data!)
 };
 

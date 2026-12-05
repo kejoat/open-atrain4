@@ -51,7 +51,22 @@ struct ViewTables {
     std::array<std::uint8_t, 54> car_colour{};     // DS:0x42 + model
     std::array<std::uint8_t, 48> recolour_low{};   // DS:0x4680 + 4 class + (v - 0x10)
     std::array<std::uint8_t, 48> recolour_high{};  // DS:0x46B0 + 4 class + (v - 0xEC)
-    std::uint16_t season_shift = 0;                // DS:0x0EE2 as stored in the EXE (start value)
+    std::uint16_t season_shift = 0;                // DS:0x0EE2 as stored in the EXE: the mesh option (0 or 4)
+    // Half-size view (maps.md "Half-size view"): y offset per mask number of the MT.X16 terrain halves.
+    std::array<std::int16_t, 9> half_shape_y{};  // DS:0x4500
+    // 180 degree view (maps.md "180 degree view"): the four remap tables DS:0x3454..0x3547 as one block. Entry [id] for
+    // ids < 0xE0, [id - 0x48] for 0x128..0x133, [id - 0xE4] for 0x1D0..0x1D3, [id - 0xFC] for 0x1EC..0x1EF (the
+    // last three add 0x100).
+    std::array<std::uint8_t, 0xF4> rotate_remap{};
+};
+
+// Satellite map (maps.md "Satellite map"); index 0 of the per-stage arrays is stage 1.
+struct SatelliteTables {
+    std::array<std::uint8_t, 256> colour{};     // DS:0x499E: sprite id -> palette index, 0 = none
+    std::array<std::uint8_t, 3> panel_width{};  // DS:0x489C + s: 48, 96, 160
+    std::array<std::uint8_t, 3> thumb_step{};   // DS:0x4898 + s (k): 12, 4, 2
+    std::array<std::uint8_t, 3> thumb_left{};   // DS:0x4890 + s (A): 1, 7, 31
+    std::array<std::uint8_t, 3> thumb_right{};  // DS:0x4894 + s (B): 3, 7, 31
 };
 
 // A copy of DGROUP bytes [ds, ds + bytes.size()) (used for the transport tables, transport.md; the sim module
@@ -74,6 +89,7 @@ struct GameTables {
     // Sprite ids of all pieces, building after building, each row by row (width x height words).
     std::vector<std::uint16_t> pieces{};
     ViewTables view{};
+    SatelliteTables satellite{};
     TransportTables transport{};
     // DGROUP windows of the city, land, subsidiary, stock-market and news rules (city-and-market.md; the sim module
     // interprets them, see oa4/sim/city/tables.hpp kCityDsRanges).

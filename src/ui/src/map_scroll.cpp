@@ -16,6 +16,13 @@ using render::Point;
 
 constexpr std::int32_t kMilli = 1000;
 
+// Smooth scrolling keeps any row as the top row; vanilla clamps to even rows.
+CameraBounds effective(const CameraBounds& bounds, bool smooth) noexcept {
+    CameraBounds b = bounds;
+    b.even_rows = bounds.even_rows && !smooth;
+    return b;
+}
+
 bool apply(Camera& camera, const Camera& moved) {
     if (moved == camera) {
         return false;
@@ -41,14 +48,30 @@ void MapScroller::set_options(const ScrollOptions& options) noexcept {
 }
 
 bool MapScroller::scroll_code(Camera& camera, std::uint16_t code, const CameraBounds& bounds) const {
+    const bool digit = code >= 0x31 && code <= 0x39;
+    if (render::is_scroll_centre_code(code)) {
+        apply(camera, render::clamp_camera(camera, effective(bounds, options_.smooth)));
+        return true;
+    }
     const auto dir = render::scroll_dir_from_code(code);
-    if (!dir || options_.smooth) {
+    if (!dir || (options_.smooth && !digit)) {
         return false;
     }
-    const bool moved = apply(camera, render::scroll_cells(camera, *dir, options_.step, bounds));
+    const bool moved =
+        apply(camera, render::scroll_cells(camera, *dir, options_.step, effective(bounds, options_.smooth)));
     OA4_LOG_DEBUG("ui", "map scroll code {:#x}: top-left cell ({}, {}){}", code, camera.cell_x, camera.cell_y,
                   moved ? "" : " (at the edge)");
     return moved;
+}
+
+bool MapScroller::movement_index_code(std::uint16_t code, int window) noexcept {
+    const std::uint16_t plus = window == 0 ? 0xE6 : 0xE8;
+    if (code != plus && code != plus + 1) {
+        return false;
+    }
+    options_.step = std::clamp(options_.step + (code == plus ? 1 : -1), 1, render::kMaxScrollStep);
+    OA4_LOG_DEBUG("ui", "movement index of window {}: {}", window, options_.step);
+    return true;
 }
 
 void MapScroller::set_key_held(render::ScrollDir dir, bool held) noexcept {
@@ -85,7 +108,7 @@ bool MapScroller::move_smooth(Camera& camera, Point dir, std::int64_t elapsed_ms
     const auto px = static_cast<std::int32_t>(mx / kMilli);
     const auto py = static_cast<std::int32_t>(my / kMilli);
     remainder_ = {static_cast<std::int32_t>(mx % kMilli), static_cast<std::int32_t>(my % kMilli)};
-    return apply(camera, render::scroll_pixels(camera, {px, py}, bounds));
+    return apply(camera, render::scroll_pixels(camera, {px, py}, effective(bounds, true)));
 }
 
 bool MapScroller::wheel(Camera& camera, float dx, float dy, bool shift, const CameraBounds& bounds) {
@@ -102,7 +125,7 @@ bool MapScroller::wheel(Camera& camera, float dx, float dy, bool shift, const Ca
         const auto px = static_cast<std::int32_t>(std::lround(wheel_x_ * static_cast<float>(32 * options_.step)));
         const auto py = static_cast<std::int32_t>(std::lround(wheel_y_ * static_cast<float>(16 * options_.step)));
         wheel_x_ = wheel_y_ = 0;
-        return apply(camera, render::scroll_pixels(camera, {px, py}, bounds));
+        return apply(camera, render::scroll_pixels(camera, {px, py}, effective(bounds, true)));
     }
     wheel_x_ -= notch_x;
     wheel_y_ -= notch_y;
@@ -112,12 +135,12 @@ bool MapScroller::wheel(Camera& camera, float dx, float dy, bool shift, const Ca
     for (std::int32_t i = 0; i < std::abs(steps_x); ++i) {
         moved |=
             apply(camera, render::scroll_cells(camera, steps_x < 0 ? render::ScrollDir::left : render::ScrollDir::right,
-                                               options_.step, bounds));
+                                               options_.step, effective(bounds, false)));
     }
     for (std::int32_t i = 0; i < std::abs(steps_y); ++i) {
         moved |=
             apply(camera, render::scroll_cells(camera, steps_y < 0 ? render::ScrollDir::up : render::ScrollDir::down,
-                                               options_.step, bounds));
+                                               options_.step, effective(bounds, false)));
     }
     return moved;
 }
@@ -139,7 +162,7 @@ bool MapScroller::drag_move(Camera& camera, Point canvas, const CameraBounds& bo
     const Point delta{drag_last_.x - canvas.x, drag_last_.y - canvas.y};
     drag_last_ = canvas;
     if (options_.smooth) {
-        return apply(camera, render::scroll_pixels(camera, delta, bounds));
+        return apply(camera, render::scroll_pixels(camera, delta, effective(bounds, true)));
     }
     drag_rest_.x += delta.x;
     drag_rest_.y += delta.y;
@@ -149,7 +172,7 @@ bool MapScroller::drag_move(Camera& camera, Point canvas, const CameraBounds& bo
     const std::int32_t sy = drag_rest_.y / step_y;
     drag_rest_.x -= sx * step_x;
     drag_rest_.y -= sy * step_y;
-    return apply(camera, render::scroll_pixels(camera, {sx * step_x, sy * step_y}, bounds));
+    return apply(camera, render::scroll_pixels(camera, {sx * step_x, sy * step_y}, effective(bounds, false)));
 }
 
 Point MapScroller::edge_direction(Point mouse, render::Size canvas, std::int32_t margin) noexcept {
@@ -173,7 +196,7 @@ bool MapScroller::update(Camera& camera, std::int64_t elapsed_ms, Point mouse, b
     bool moved = false;
     if (snap_) {
         snap_ = false;
-        moved |= apply(camera, render::clamp_camera(render::snap_to_cells(camera), bounds));
+        moved |= apply(camera, render::clamp_camera(render::snap_to_cells(camera), effective(bounds, false)));
     }
     const Point edge =
         (options_.edge && mouse_inside && !dragging_) ? edge_direction(mouse, canvas, options_.edge_margin) : Point{};
@@ -190,7 +213,7 @@ bool MapScroller::update(Camera& camera, std::int64_t elapsed_ms, Point mouse, b
     edge_timer_ms_ = edge_timer_ms_ < 0 ? 0 : edge_timer_ms_ - std::clamp<std::int64_t>(elapsed_ms, 0, 250);
     while (edge_timer_ms_ <= 0) {
         if (const auto dir = render::scroll_dir_from_vector(edge)) {
-            moved |= apply(camera, render::scroll_cells(camera, *dir, options_.step, bounds));
+            moved |= apply(camera, render::scroll_cells(camera, *dir, options_.step, effective(bounds, false)));
         }
         edge_timer_ms_ += std::max(options_.repeat_ms, 1);
     }

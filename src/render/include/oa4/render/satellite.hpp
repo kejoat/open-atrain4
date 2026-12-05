@@ -1,67 +1,97 @@
 #pragma once
-// REMAKE APPROXIMATION of the satellite panel's small map. The original's satellite drawer is not specified yet
-// (docs/spec/formats/maps.md "Open"; TODO(M3.3): replace this with the spec'd routine once it is reverse engineered).
-// It is shown only with the remake extras switched on.
+// The satellite map (minimap) of the right panel, as the original draws it (docs/spec/formats/maps.md "Satellite
+// map", docs/spec/ui.md 4.4): one pixel row per map row, two pixels per column in groups of four (odd rows shifted
+// one pixel right), a colour per cell from the table DS:0x499E, the scroll bar with its thumb, and the view marker and
+// hover rectangle drawn by XOR-ing 0x0F. Pure geometry functions plus a drawer; no SDL.
 //
-// What is approximated and where it comes from:
-//  - geometry, observed on a raw capture of the original (Berlin start, satellite stage 3), not read from the code:
-//    every cell is 2 x 1 pixels, staggered like the main view, i.e. cell (x, y) lies at
-//    (area.x + 2 (x - first.x) + (y & 1), area.y + y - first.y); the area starts 17 pixels right of and 7 pixels
-//    below the panel picture's corner; the visible part of the main view is outlined in white (index 0xFF);
-//  - colours: our own rule, not the original's: the most frequent pixel index of the top-most sprite of the cell
-//    (after the variant rules), the water sprite for water cells, otherwise the cell's terrain colour (flat ground
-//    0x1F, slopes their slope colour from the terrain rules). Being palette indices, the colours follow the
-//    season/hour palette like the main view.
-#include <array>
+//   const SatelliteGeometry g = satellite_geometry(stage, layout.satellite_panel);
+//   SatelliteMap sat(tables.satellite);
+//   const int e = sat.draw_bar(fb, g, scroll);       // normalises the scroll offset
+//   sat.draw_rows(fb, map, g, e);
+//   SatelliteMap::xor_rect(fb, g, satellite_marker(g, e, {vx, vy}, view, zoom));
 #include <cstdint>
-#include <optional>
 
-#include "oa4/render/camera.hpp"
 #include "oa4/render/framebuffer.hpp"
 #include "oa4/render/geometry.hpp"
-#include "oa4/render/map_view.hpp"
 #include "oa4/world/game_tables.hpp"
 #include "oa4/world/map_data.hpp"
-#include "oa4/world/sprite_resolver.hpp"
 
 namespace oa4::render {
 
-inline constexpr std::int32_t kSatelliteCellWidth = 2;
-inline constexpr std::uint8_t kSatelliteOutline = 0xFF;  // white in the map palettes
-inline constexpr std::uint8_t kSatelliteGround = 0x1F;   // flat ground (maps.md "Terrain" step 7, colour 1)
+inline constexpr std::int32_t kSatelliteFirstRow = 6;     // map rows 6..126 are shown
+inline constexpr std::int32_t kSatelliteRowEnd = 127;     // exclusive
+inline constexpr std::uint8_t kSatelliteXor = 0x0F;       // marker and hover rectangles XOR the screen with this
+inline constexpr std::uint8_t kSatelliteNoColour = 0xC3;  // cell without a coloured sprite
 
-struct SatelliteView {
-    Rect area{};    // pixels of the small map on the canvas
-    Point first{};  // cell at the area's top-left
-    friend bool operator==(const SatelliteView&, const SatelliteView&) = default;
+// Positions of one stage's satellite panel (all inclusive). Classic window 0 at stage 3: panel (480, 16), map box
+// x 498..618, y 23..143, bar y 145..152.
+struct SatelliteGeometry {
+    int stage = 3;
+    std::int32_t x1 = 0, x2 = 0;          // map box X1 = x_sat + 18, X2 = x_sat + 35 / 75 / 138
+    std::int32_t y1 = 0, y2 = 0;          // map box rows (map row r at y = r + 17 for the panel at y 16)
+    std::int32_t bar_y1 = 0, bar_y2 = 0;  // scroll bar
+    std::int32_t columns = 0;             // n: 12 / 28 / 60 map columns per row
+    friend bool operator==(const SatelliteGeometry&, const SatelliteGeometry&) = default;
+};
+// `stage` 1..3 (clamped), `panel` = top-left corner of the MENUSAT picture (x_sat, 16).
+[[nodiscard]] SatelliteGeometry satellite_geometry(int stage, Point panel) noexcept;
+
+// An XOR rectangle (inclusive edges).
+struct SatelliteRect {
+    std::int32_t x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+    friend bool operator==(const SatelliteRect&, const SatelliteRect&) = default;
 };
 
-// Area of the small map inside a satellite panel picture placed at `panel` with `panel_width` (48, 96 or 160).
-[[nodiscard]] Rect satellite_area(Point panel, std::int32_t panel_width) noexcept;
-// First cell so that the main view (top-left `camera`, `view_cells` cells) sits in the middle, clamped to the map.
-[[nodiscard]] Point satellite_first_cell(Rect area, const Camera& camera, Size view_cells) noexcept;
-// Canvas pixel of the left half of a cell.
-[[nodiscard]] Point satellite_pixel(const SatelliteView& view, Point cell) noexcept;
-// Cell under a canvas pixel; nullopt outside the area or the map.
-[[nodiscard]] std::optional<Point> satellite_cell_at(const SatelliteView& view, Point pixel) noexcept;
+// The view marker `3df6:1092` for the map window `view` (l = x, r = x + w, t = y, b = y + h) with top-left cell
+// `camera` and zoom z: centre cx = X1 + 2 (vx - e) + z Wc + 2z (l/32 - 1), cy = vy + y1 + z Hh with Wc = (r - l)/32,
+// Hh = ((b - t)/8)/2; rectangle cx +- z Wc, cy +- z Hh. Not shifted (xor_rect clips it to the box).
+[[nodiscard]] SatelliteRect satellite_marker(const SatelliteGeometry& g, int scroll, Point camera, Rect view,
+                                             int zoom) noexcept;
+// The hover rectangle of the same size centred on the cursor, shifted to stay inside the map box.
+[[nodiscard]] SatelliteRect satellite_hover(const SatelliteGeometry& g, Point cursor, Rect view, int zoom) noexcept;
+// Click on the map box (event 0x9D): the top-left cell vx = (cx - X1 - z Wc)/2 + e - column_adjust,
+// vy = cy - y1 - z Hh from the hover rectangle's centre (C division). `column_adjust`: 3z with both left sub-menus
+// open in single-window mode, z (DS:0x9B72 / 32) for window 0 in dual mode, else 0. The caller clamps the camera.
+[[nodiscard]] Point satellite_click_camera(const SatelliteGeometry& g, int scroll, Point cursor, Rect view, int zoom,
+                                           int column_adjust = 0) noexcept;
+// True if `p` lies in the map box / the scroll bar (the hit boxes 0x9D / 0x9E).
+[[nodiscard]] bool satellite_in_box(const SatelliteGeometry& g, Point p) noexcept;
+[[nodiscard]] bool satellite_in_bar(const SatelliteGeometry& g, Point p) noexcept;
 
-class SatelliteApprox {
+// Thumb of the scroll bar for scroll offset e: centre c = 2e/k + A + X1, box c - A .. c + B shifted into X1..X2, and
+// the offset recomputed from it, ((c - A - X1) k) / 2 (so e is always a multiple of k/2 and in range).
+struct SatelliteThumb {
+    std::int32_t x0 = 0, x1 = 0;
+    int scroll = 0;
+    friend bool operator==(const SatelliteThumb&, const SatelliteThumb&) = default;
+};
+[[nodiscard]] SatelliteThumb satellite_thumb(const SatelliteGeometry& g, const world::SatelliteTables& t,
+                                             int scroll) noexcept;
+// Scroll offset for a click on the bar at x (the thumb centred there, shifted into the bar).
+[[nodiscard]] int satellite_scroll_at(const SatelliteGeometry& g, const world::SatelliteTables& t,
+                                      std::int32_t x) noexcept;
+
+class SatelliteMap {
 public:
-    // `graphics` must outlive this object. Throws formats::FormatError for inconsistent tables (like MapRenderer).
-    SatelliteApprox(const MapGraphics& graphics, world::GameTables tables);
+    // Throws formats::FormatError for a zero thumb step (the scroll formula divides by it).
+    explicit SatelliteMap(world::SatelliteTables tables);
 
-    // Palette index of a cell (rules at the top of this file).
+    // Colour of a cell (`3df6:0fa0`): the first track level from 11 down to 0 whose DR sprite has a colour, else the
+    // DB sprite at max(3, lowest corner level) if the cell type is not 0 and it has a colour, else 0xC3.
     [[nodiscard]] std::uint8_t cell_colour(const world::MapData& map, int x, int y) const;
-    // Draws the cells into view.area (clipped to it and the framebuffer) and outlines the main view
-    // (top-left `camera`, `view_cells` cells).
-    void draw(Framebuffer8& fb, const world::MapData& map, const SatelliteView& view, const Camera& camera,
-              Size view_cells) const;
+    // Map rows [row_begin, row_end) (clamped to 6..126) at scroll offset e (`3df6:05a6`).
+    void draw_rows(Framebuffer8& fb, const world::MapData& map, const SatelliteGeometry& g, int scroll,
+                   int row_begin = kSatelliteFirstRow, int row_end = kSatelliteRowEnd) const;
+    // The scroll bar with its thumb; returns the normalised scroll offset (satellite_thumb).
+    int draw_bar(Framebuffer8& fb, const SatelliteGeometry& g, int scroll) const;
+    // XOR-s the four edges of `r` with 0x0F, clipped (not shifted) to the map box; the corners are hit twice and keep
+    // their colour. Drawing the same rectangle again erases it.
+    static void xor_rect(Framebuffer8& fb, const SatelliteGeometry& g, const SatelliteRect& r) noexcept;
+
+    [[nodiscard]] const world::SatelliteTables& tables() const noexcept { return tables_; }
 
 private:
-    const MapGraphics& graphics_;
-    world::GameTables tables_;
-    world::SpriteResolver resolver_;
-    std::array<std::uint8_t, formats::kSpriteCount> colours_{};  // most frequent index per sprite; 0 = empty sprite
+    world::SatelliteTables tables_;
 };
 
 }  // namespace oa4::render

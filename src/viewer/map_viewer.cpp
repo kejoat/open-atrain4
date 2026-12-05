@@ -3,6 +3,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <optional>
@@ -42,6 +43,11 @@ using render::Point;
 constexpr platform::Keycode kF1 = 0x4000003A;
 constexpr platform::Keycode kF2 = 0x4000003B;
 constexpr platform::Keycode kF3 = 0x4000003C;
+constexpr platform::Keycode kF5 = 0x4000003E;
+constexpr platform::Keycode kF6 = 0x4000003F;
+constexpr platform::Keycode kF7 = 0x40000040;
+constexpr platform::Keycode kF8 = 0x40000041;
+constexpr platform::Keycode kF9 = 0x40000042;
 constexpr int kPollsPerFrame = 8;  // the UI poll consumes one key per call
 
 // AV.DAT fields (docs/spec/formats/saves.md section 4).
@@ -49,6 +55,29 @@ constexpr std::size_t kAvWeekday = 0x10;
 constexpr std::size_t kAvWindow0X = 0x3E;
 constexpr std::size_t kAvWindow0Y = 0x42;
 constexpr std::size_t kAvSatelliteStage0 = 0x6C;
+
+// Right panel boxes (ui.md 4.4, inclusive, y absolute): x relative to x_sat, or to the right 48-pixel column (pad).
+struct PanelBox {
+    std::int32_t x0, x1, y0, y1;
+    std::uint16_t code;
+    bool right_column;  // origin 592 in the Classic screen = canvas width - 48
+};
+constexpr std::array<PanelBox, 13> kPanelBoxes{{
+    {2, 16, 22, 44, 0x93, false},    // satellite smaller
+    {2, 16, 45, 130, 0x94, false},   // "SATELLIT" label: stage 1 <-> last stage
+    {2, 16, 131, 153, 0x95, false},  // satellite larger
+    {7, 16, 184, 206, 0x37, true},   // pad: up-left, up, up-right
+    {19, 28, 184, 206, 0x38, true},
+    {32, 41, 184, 206, 0x39, true},
+    {7, 16, 209, 230, 0x34, true},  // left, right (the centre has no box)
+    {32, 41, 209, 230, 0x36, true},
+    {7, 16, 233, 253, 0x31, true},  // down-left, down, down-right
+    {19, 28, 233, 253, 0x32, true},
+    {32, 41, 233, 253, 0x33, true},
+    {6, 21, 280, 294, 0xE6, true},   // movement index +
+    {25, 40, 280, 294, 0xE7, true},  // movement index -
+}};
+constexpr std::int32_t kRightColumn = 48;
 
 std::optional<std::uint16_t> av_word(const world::MapData& map, std::size_t offset) {
     const auto& av = map.files().av;
@@ -94,7 +123,7 @@ public:
           graphics_(render::MapGraphics::load(game_dir_)),
           tables_(world::read_exe_tables(formats::FileSource(options.exe))),
           renderer_(graphics_, tables_),
-          satellite_(graphics_, tables_),
+          satellite_(tables_.satellite),
           data_(DataSet::scan(game_dir_)),
           ui_data_(data_) {
         const std::vector<std::uint8_t> exe = read_all(options.exe);
@@ -116,6 +145,11 @@ public:
             camera_ = {.cell_x = av_word(map_, kAvWindow0X).value_or(0),
                        .cell_y = av_word(map_, kAvWindow0Y).value_or(0)};
         }
+        marker_camera_ = camera_;
+        zoom_ = options.zoom == 2 ? 2 : 1;
+        cut_ = std::clamp(options.cut, 0, 15);
+        rotated_ = options.rotated;
+        view_state_.mesh = options.mesh == 0 ? 0 : 4;
         classic_ = options.classic;
         shot_ = options.shot;
         set_extras(options.extras);
@@ -140,7 +174,11 @@ public:
             for (int i = 0; i < kPollsPerFrame; ++i) {
                 const ui::PollResult r = desk_->poll({});
                 if (r.map_scroll) {
+                    // Keyboard path (ui.md 4.2 step 5): the satellite marker is not moved.
                     dirty_ |= scroller_.scroll_code(camera_, *r.map_scroll, bounds());
+                }
+                if (r.code >= 0x31 && r.code <= 0x39) {
+                    panel_event(r.code);  // the digit keys go through the panel handler like the pad
                 }
             }
             const auto now = std::chrono::steady_clock::now();
@@ -172,17 +210,55 @@ public:
     }
 
 private:
-    [[nodiscard]] render::CameraBounds bounds() const noexcept {
-        return render::camera_bounds({layout_.map_view.w, layout_.map_view.h});
+    [[nodiscard]] render::CameraBounds bounds() const { return render::camera_limits(layout_.map_view, zoom_); }
+
+    [[nodiscard]] render::SatelliteGeometry satellite_geometry() const noexcept {
+        return render::satellite_geometry(frame_.satellite_stage, layout_.satellite_panel);
     }
 
     void set_extras(bool on) {
         scroller_.set_options(on ? ui::ScrollOptions::extras() : ui::ScrollOptions::classic());
-        satellite_approx_ = on;
         dirty_ = true;
     }
 
-    // (Re)creates the canvas, desktop and layout when the presentation's canvas size changed.
+    // `1e19:0104` with code 0x35 after a view option changed: clamp and redraw; `marker` also moves the marker.
+    void view_changed(bool marker) {
+        camera_ = render::clamp_camera(camera_, bounds());
+        if (marker) {
+            marker_camera_ = camera_;
+        }
+        dirty_ = true;
+    }
+
+    // Events of the right panel (ui.md 4.4) and the digit keys.
+    void panel_event(std::uint16_t code) {
+        if (code >= 0x31 && code <= 0x39) {
+            dirty_ |= scroller_.scroll_code(camera_, code, bounds());
+            marker_camera_ = camera_;  // the pad path redraws the marker
+            dirty_ = true;
+            return;
+        }
+        if (scroller_.movement_index_code(code)) {
+            dirty_ = true;
+            return;
+        }
+        int stage = frame_.satellite_stage;
+        if (code == 0x93) {
+            stage = std::max(1, stage - 1);
+            last_arrow_stage_ = stage;
+        } else if (code == 0x95) {
+            stage = std::min(3, stage + 1);
+            last_arrow_stage_ = stage;
+        } else if (code == 0x94) {
+            stage = stage == 1 ? (last_arrow_stage_ == 1 ? 3 : last_arrow_stage_) : 1;
+        }
+        if (stage != frame_.satellite_stage) {
+            OA4_LOG_DEBUG("viewer", "satellite stage {} -> {}", frame_.satellite_stage, stage);
+            frame_.satellite_stage = stage;  // ensure_canvas() recomputes the layout and clamps
+        }
+    }
+
+    // (Re)creates the canvas, desktop and layout when the presentation's canvas size or the satellite stage changed.
     void ensure_canvas() {
         if (desk_ && canvas_.size() == where_.logical && layout_stage_ == frame_.satellite_stage) {
             return;
@@ -200,20 +276,19 @@ private:
         }
         layout_ = ui::compute_map_screen_layout(canvas_.size(), frame_.satellite_stage);
         layout_stage_ = frame_.satellite_stage;
-        camera_ = render::clamp_camera(camera_, bounds());
-        dirty_ = true;
+        hover_.reset();
+        view_changed(true);
     }
 
     void redraw() {
         dirty_ = false;
-        sat_view_.reset();
-        if (satellite_approx_) {
-            const render::Rect area =
-                render::satellite_area(layout_.satellite_panel, ui::satellite_panel_width(frame_.satellite_stage));
-            sat_view_ =
-                render::SatelliteView{.area = area, .first = render::satellite_first_cell(area, camera_, view_cells())};
+        if (scroller_.options().any_extra()) {
+            marker_camera_ = camera_;  // extras: the marker always follows
         }
-        const render::MapViewport viewport = render::make_viewport(camera_, layout_.map_view);
+        const render::Rect view = layout_.map_view;
+        const render::Camera drawn = rotated_ ? render::rotated_camera(camera_, view, zoom_, bounds()) : camera_;
+        const render::MapViewport viewport = render::make_viewport(drawn, view, cut_, zoom_, rotated_);
+        const render::SatelliteGeometry g = satellite_geometry();
         ui::draw_map_screen(
             *desk_, layout_, frame_, clock_names_,
             [&](ui::Canvas& c) {
@@ -222,10 +297,24 @@ private:
                 renderer_.draw(c.framebuffer(), map_, viewport, view_state_);
             },
             [&](ui::Canvas& c) {
-                if (sat_view_) {
-                    satellite_.draw(c.framebuffer(), map_, *sat_view_, camera_, view_cells());
+                render::Framebuffer8& fb = c.framebuffer();
+                sat_scroll_ = satellite_.draw_bar(fb, g, sat_scroll_);
+                satellite_.draw_rows(fb, map_, g, sat_scroll_);
+                render::SatelliteMap::xor_rect(
+                    fb, g,
+                    render::satellite_marker(g, sat_scroll_, {marker_camera_.cell_x, marker_camera_.cell_y}, view,
+                                             zoom_));
+                if (hover_) {
+                    render::SatelliteMap::xor_rect(fb, g, render::satellite_hover(g, *hover_, view, zoom_));
                 }
             });
+        if (!renderer_.overflow().empty()) {
+            // Half size: the original's terrain also writes the row below the view, over the bottom bar.
+            const ui::CursorPause pause(*desk_);
+            for (const render::MapRenderer::Pixel& p : renderer_.overflow()) {
+                canvas_.put(p.at, p.index);
+            }
+        }
         if (!desk_->cursor().visible()) {
             desk_->show_cursor();
         }
@@ -284,6 +373,7 @@ private:
             mouse_inside_ = true;
             const Point p = to_canvas(motion->x, motion->y);
             desk_->input().mouse_move(p);
+            update_hover(desk_->input().position());
             if (scroller_.dragging()) {
                 dirty_ |= scroller_.drag_move(camera_, p, bounds());
             }
@@ -301,6 +391,27 @@ private:
                 mouse_inside_ = true;
             }
         }
+    }
+
+    // While the cursor is over the satellite map an XOR rectangle of the view's size follows it.
+    void update_hover(Point cursor) {
+        const bool inside = render::satellite_in_box(satellite_geometry(), cursor);
+        if (inside && hover_ != cursor) {
+            hover_ = cursor;
+            dirty_ = true;
+        } else if (!inside && hover_) {
+            hover_.reset();
+            dirty_ = true;
+        }
+    }
+
+    void set_zoom(int zoom) {
+        zoom_ = zoom;
+        view_changed(true);
+    }
+    void set_cut(int cut) {
+        cut_ = std::clamp(cut, 0, 15);
+        view_changed(false);
     }
 
     void handle_key(const platform::KeyEvent& key, platform::Window& window) {
@@ -338,11 +449,52 @@ private:
             case kF3:
                 set_extras(!scroller_.options().any_extra());
                 return;
+            case kF5:
+                set_zoom(zoom_ == 1 ? 2 : 1);
+                return;
+            case kF6:
+                rotated_ = !rotated_;
+                dirty_ = true;
+                return;
+            case kF7:
+                view_state_.mesh = view_state_.mesh == 0 ? 4 : 0;
+                dirty_ = true;
+                return;
+            case kF8:
+                set_cut(cut_ - 1);
+                return;
+            case kF9:
+                set_cut(cut_ + 1);
+                return;
             default:
                 break;
         }
         if (!window.ui_wants_keyboard()) {
             desk_->input().key(input);
+        }
+    }
+
+    // Left press on the right panel: satellite map and bar, stage arrows, pad and movement index.
+    void panel_click(Point p) {
+        const render::SatelliteGeometry g = satellite_geometry();
+        if (render::satellite_in_box(g, p)) {
+            const Point cell = render::satellite_click_camera(g, sat_scroll_, p, layout_.map_view, zoom_);
+            camera_ = render::clamp_camera({.cell_x = cell.x, .cell_y = cell.y}, bounds());
+            marker_camera_ = camera_;
+            dirty_ = true;
+            return;
+        }
+        if (render::satellite_in_bar(g, p)) {
+            sat_scroll_ = render::satellite_scroll_at(g, tables_.satellite, p.x);
+            dirty_ = true;
+            return;
+        }
+        for (const PanelBox& b : kPanelBoxes) {
+            const std::int32_t ox = b.right_column ? canvas_.width() - kRightColumn : layout_.satellite_x;
+            if (p.x >= ox + b.x0 && p.x <= ox + b.x1 && p.y >= b.y0 && p.y <= b.y1) {
+                panel_event(b.code);
+                return;
+            }
         }
     }
 
@@ -364,12 +516,8 @@ private:
             desk_->input().mouse_button(
                 button.button == platform::MouseButton::left ? ui::Button::left : ui::Button::right, button.down);
         }
-        // Satellite approximation: a click moves the view there (the manual's behaviour; geometry approximated).
-        if (button.button == platform::MouseButton::left && button.down && sat_view_) {
-            if (const auto cell = render::satellite_cell_at(*sat_view_, p)) {
-                camera_ = render::centre_on(*cell, {layout_.map_view.w, layout_.map_view.h}, bounds());
-                dirty_ = true;
-            }
+        if (button.button == platform::MouseButton::left && button.down && p.x >= layout_.satellite_x) {
+            panel_click(desk_->input().position());
         }
     }
 
@@ -386,6 +534,8 @@ private:
         const render::CameraBounds b = bounds();
         ImGui::Text("camera cell %d, %d + %d, %d px (range %d..%d, %d..%d)", camera_.cell_x, camera_.cell_y,
                     camera_.offset.x, camera_.offset.y, b.min.x, b.max.x, b.min.y, b.max.y);
+        ImGui::Text("satellite marker at %d, %d, scroll offset %d", marker_camera_.cell_x, marker_camera_.cell_y,
+                    sat_scroll_);
         const Point cursor = desk_->input().position();
         ImGui::Text("cursor %d, %d", cursor.x, cursor.y);
         ImGui::Separator();
@@ -394,12 +544,30 @@ private:
             classic_ = classic;
         }
         if (!classic_) {
-            ImGui::SliderInt("zoom (0 = auto)", &settings_.zoom, 0, 8);
+            ImGui::SliderInt("UI zoom (0 = auto)", &settings_.zoom, 0, 8);
         }
         int stage = frame_.satellite_stage;
         if (ImGui::SliderInt("satellite stage", &stage, 1, 3)) {
             frame_.satellite_stage = stage;
         }
+        ImGui::Separator();
+        ImGui::TextUnformatted("view (the original's options)");
+        bool half = zoom_ == 2;
+        if (ImGui::Checkbox("half size / WIDE (F5)", &half)) {
+            set_zoom(half ? 2 : 1);
+        }
+        int cut = cut_;
+        if (ImGui::SliderInt("deepest level D (F8/F9)", &cut, 0, 15)) {
+            set_cut(cut);
+        }
+        dirty_ |= ImGui::Checkbox("180 degree view (F6)", &rotated_);
+        bool mesh = view_state_.mesh != 0;
+        if (ImGui::Checkbox("mesh (F7)", &mesh)) {
+            view_state_.mesh = mesh ? 4 : 0;
+            dirty_ = true;
+        }
+        ui::ScrollOptions o = scroller_.options();
+        bool changed = ImGui::SliderInt("movement index", &o.step, 1, render::kMaxScrollStep);
         ImGui::Separator();
         ImGui::TextUnformatted("palette");
         dirty_ |= ImGui::SliderInt("month", &frame_.time.month, 1, 12);
@@ -409,17 +577,15 @@ private:
         ImGui::Text("%s (season %d)", palette_label_.c_str(), render::season_of_month(frame_.time.month));
         ImGui::Separator();
         ImGui::TextUnformatted("remake extras (F3 toggles all)");
-        ui::ScrollOptions o = scroller_.options();
-        bool changed = ImGui::Checkbox("smooth scrolling", &o.smooth);
+        changed |= ImGui::Checkbox("smooth scrolling", &o.smooth);
         changed |= ImGui::Checkbox("drag (middle button)", &o.drag);
         changed |= ImGui::Checkbox("edge scrolling", &o.edge);
         changed |= ImGui::Checkbox("wheel", &o.wheel);
-        changed |= ImGui::SliderInt("step (cells)", &o.step, 1, render::kMaxScrollStep);
         if (changed) {
             scroller_.set_options(o);
+            dirty_ = true;
         }
-        dirty_ |= ImGui::Checkbox("satellite approximation", &satellite_approx_);
-        ImGui::TextUnformatted("Right Shift + arrows: scroll; arrows: cursor; Esc: quit");
+        ImGui::TextUnformatted("Right Shift + arrows or 1-9: scroll; arrows: cursor; Esc: quit");
         ImGui::End();
     }
 
@@ -428,7 +594,7 @@ private:
     render::MapGraphics graphics_;
     world::GameTables tables_;
     render::MapRenderer renderer_;
-    render::SatelliteApprox satellite_;
+    render::SatelliteMap satellite_;
     DataSet data_;
     GameUiData ui_data_;
     ui::CursorImage cursor_image_{};
@@ -442,15 +608,20 @@ private:
     ui::MapFrameState frame_{};
     render::MapViewState view_state_{};
     render::Camera camera_{};
+    render::Camera marker_camera_{};  // where the satellite marker was last drawn (not moved by Right Shift scrolling)
     ui::MapScroller scroller_;
-    std::optional<render::SatelliteView> sat_view_;
+    int zoom_ = 1;
+    int cut_ = 15;
+    bool rotated_ = false;
+    int sat_scroll_ = 0;        // DS:0x0EB4: first satellite column
+    int last_arrow_stage_ = 3;  // DS:0x0EB0: last stage set with the arrows
+    std::optional<Point> hover_;
     std::string palette_label_;
     std::filesystem::path shot_;
 
     render::ScalingSettings settings_{};
     render::Presentation where_{};
     bool classic_ = false;
-    bool satellite_approx_ = false;
     bool day_night_ = true;  // DS:0x0EEC is 1 when there is no settings file (palettes.md)
     bool overlay_ = true;
     bool dirty_ = true;
