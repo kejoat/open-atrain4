@@ -1,0 +1,34 @@
+---
+title: Katalog
+description: "Jeder Zug, Bus, Gleistyp, Bahnhof und jedes Gebäude von A IV Network$ mit Preisen, Wirkung, Stärken und Schwächen."
+sidebar:
+  order: 1
+---
+
+import { LinkCard, CardGrid } from '@astrojs/starlight/components';
+import Screenshot from '../../../../components/Screenshot.astro';
+
+Das ist der Katalog für Spieler: **alles, was du kaufen oder bauen kannst**, was es kostet, was es für deine Firma und deine
+Städte bewirkt und wann es sich lohnt. Jeder Eintrag hat einen kleinen Datenkasten, einen kurzen Text und eine Liste von Stärken und
+Schwächen, und jede Seite hat eine Auswahlhilfe.
+
+<Screenshot shot="cat-vehicle-menu" scale={2} alt="Das linke Menü des Spiels geöffnet auf Züge und Busse: Schienenbau, Anordnung, Kauf, Bahnhof und Fahrplan für die Bahn und dieselben fünf Einträge für die Straße." caption="Das Menü Züge & Busse im Spiel: die Katalogseiten folgen seinen Einträgen." />
+
+<CardGrid>
+	<LinkCard title="Züge" href="/open-atrain4/de/catalogue/trains/" description="30 Personenzüge, 2 Einschienenbahnen, 10 Güterzüge und die 2 Züge der Super-Projekte." />
+	<LinkCard title="Busse" href="/open-atrain4/de/catalogue/buses/" description="Die 10 Busmodelle, vom billigen TYPE-S bis zum W-DECK 3." />
+	<LinkCard title="Gleise & Straßen" href="/open-atrain4/de/catalogue/track-and-roads/" description="Schiene, Straße, Steigungen, Tunnel, Brücken, Einschienenbahn und die Super-Projekte." />
+	<LinkCard title="Bahnhöfe & Haltestellen" href="/open-atrain4/de/catalogue/stations/" description="Klein und groß, Ausbaustufen, Unterhalt und was sie für das Wachstum tun." />
+	<LinkCard title="Gebäude" href="/open-atrain4/de/catalogue/buildings/" description="Jedes Bauwerkzeug: Fabriken, Hotels, Läden, Büros, Wohnbauten, Parks, Flughafen, Hafen." />
+	<LinkCard title="Land & Filialen" href="/open-atrain4/de/catalogue/land-and-subsidiaries/" description="Land kaufen und verkaufen, und das Filialen-Fenster für deine Betriebe." />
+</CardGrid>
+
+## Zu den Zahlen
+
+- **Geld** wird in der Deutschen Mark der deutschen CD angezeigt. Andere Ausgaben haben skalierte Preise, siehe [Ausgaben](/open-atrain4/de/how-it-works/editions/).
+  Alle Beträge sind Vielfache von 10 DM, siehe [Geld und Buchhaltung](/open-atrain4/de/how-it-works/money/).
+- Die Werte stammen aus dem Programm des Originalspiels (wo das Kauffenster sie zeigt, haben wir sie damit verglichen), nicht aus dem
+  Handbuch, das nur wenige Beispiele aus einer früheren Ausgabe nennt.
+- *Laut Handbuch* heißt: sinngemäß aus dem Handbuch des Spiels; *aus dem Code gelesen* heißt: wir haben es im Programm gefunden.
+  Wir geben weder den Text des Handbuchs noch die Tabellen des Spiels wieder; die Karten nennen die wichtigsten Zahlen und unsere eigene Einschätzung.
+- Die Bilder sind Screenshots des laufenden Spiels. Wo noch eines fehlt, zeigt die Seite einen gekennzeichneten Platzhalter.

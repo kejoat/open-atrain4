@@ -1,0 +1,49 @@
+---
+/*
+ * One entry of the catalogue (a train, a building, a track type): name, a small fact box, a short text (the slot)
+ * and strengths / weaknesses. Labels follow the page language; the facts are plain [label, value] pairs.
+ */
+interface Props {
+	name: string;
+	/** small line above the name, e.g. "Passenger train - model 5" */
+	kicker?: string;
+	facts: [string, string][];
+	pros?: string[];
+	cons?: string[];
+}
+
+const { name, kicker, facts, pros = [], cons = [] } = Astro.props;
+const de = Astro.locals.starlightRoute.lang === 'de';
+---
+
+<article class="a4-item">
+	<header>
+		{kicker && <span class="kicker">{kicker}</span>}
+		<h3>{name}</h3>
+	</header>
+	<dl class="a4-facts">
+		{facts.map(([k, v]) => (
+			<div>
+				<dt>{k}</dt>
+				<dd>{v}</dd>
+			</div>
+		))}
+	</dl>
+	<div class="a4-item-text"><slot /></div>
+	{(pros.length > 0 || cons.length > 0) && (
+		<div class="a4-procon">
+			{pros.length > 0 && (
+				<div class="a4-pro">
+					<b>{de ? 'Vorteile' : 'Strengths'}</b>
+					<ul>{pros.map((p) => <li>{p}</li>)}</ul>
+				</div>
+			)}
+			{cons.length > 0 && (
+				<div class="a4-con">
+					<b>{de ? 'Nachteile' : 'Weaknesses'}</b>
+					<ul>{cons.map((c) => <li>{c}</li>)}</ul>
+				</div>
+			)}
+		</div>
+	)}
+</article>

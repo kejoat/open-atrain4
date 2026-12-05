@@ -1,0 +1,23 @@
+---
+/*
+ * Marks a spot where a screenshot of the running game still has to be added to a catalogue page. Visible on
+ * purpose, so nobody mistakes a missing picture for a finished page; replace it with <Screenshot> when the capture
+ * exists. Text follows the page language.
+ */
+interface Props {
+	/** what the picture will show, in English */
+	what: string;
+	/** the same in German */
+	whatDe: string;
+}
+
+const { what, whatDe } = Astro.props;
+const de = Astro.locals.starlightRoute.lang === 'de';
+---
+
+<figure class="a4-shot a4-shot--todo">
+	<div class="a4-todo-box" role="img" aria-label={de ? 'Bild folgt' : 'Picture pending'}>
+		<b>{de ? 'Bild folgt' : 'Picture pending'}</b>
+		<span>{de ? whatDe : what}</span>
+	</div>
+</figure>

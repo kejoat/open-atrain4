@@ -1,0 +1,150 @@
+---
+title: "Gebäude"
+description: "Jedes Bauwerkzeug des Bau-Menüs: Fabriken, Vergnügung, Unterkunft, Geschäfte, Freizeit, Kultur, Wohnbauten, Büros, Parks, Flughafen und Hafen mit Preis, Marge und Einsatz."
+sidebar:
+  order: 6
+---
+
+import CatalogItem from '../../../../components/CatalogItem.astro';
+import Screenshot from '../../../../components/Screenshot.astro';
+import ShotPlaceholder from '../../../../components/ShotPlaceholder.astro';
+import Status from '../../../../components/Status.astro';
+
+
+Alles, was du mit dem Menü **Bauen** errichtest, außer den Spenden, ist eine **Filiale** deiner Firma. Eine Filiale hat keine laufenden Kosten, kein Personal und
+keinen Fahrplan: sie verdient einfach einen Anteil am Geschäft des Stadtteils ringsum und zählt zu deinem Vermögen. <Status kind="code" />
+
+Wie ein Gebäude dein Spiel beeinflusst:
+
+- **Einnahmen.** Am Ersten jedes Monats berechnet das Spiel aus Stadtteil, Stadtgröße, Jahreszeit und Wirtschaftslage den Jahresumsatz jedes Gebäudes und bucht ein Zwölftel davon. Deine Ergebnisrechnung zeigt den ganzen Umsatz als Ertrag und den Rest als Aufwand, bei dir bleibt also die **Marge** des Gebäudes: von 10 % bei einer Fabrik oder einem Haus bis zu 42 % bei einem Wolkenkratzer. <Status kind="code" />
+- **Unterhalt.** Es gibt keinen, außer Steuern: der Buchwert eines Gebäudes gehört zur Grundlage der Vermögenssteuer, 5 % im Jahr, und sein Gewinn wird mit 50 % besteuert. <Status kind="code" />
+- **Kosten.** Der Preis auf der Karte ist der Listenpreis der deutschen CD; das Land unter dem Gebäude kostet höchstens etwa 12.000 DM dazu. Das Spiel verbraucht außerdem **Baumaterial** aus dem Vorrat im Umkreis von 32 Blöcken und lehnt den Bau ab, wenn nicht genug da ist. **Der Abbau eines Gebäudes kostet so viel wie sein Bau.** <Status kind="code" />
+- **Die Stadt.** Wohnbauten und die Spenden (Parks, Wälder, Kirchen, Schulen) helfen einer Stadt beim Wachsen und heben das Mietniveau ihrer Stadtteile; Läden, Hotels und Büros folgen den Menschen, die du mit deinen Bahnhöfen bringst. <Status kind="manual" />
+- **Grenze.** Höchstens **512 Filialen** gleichzeitig. <Status kind="manual" />
+
+<Screenshot shot="cat-subsidiaries" scale={2} alt="Das Filialen-Fenster im Kaufmodus: die Liste der Betriebe auf dem Markt und darunter die 21 Gebäudekategorien (Fabrik, Vergnügung, Stadion, Aquarium, Hotel und so weiter) mit der Anzahl je Kategorie." caption="Das Filialen-Fenster listet die 21 Geschäftskategorien, die diese Seite beschreibt." />
+
+<ShotPlaceholder what="The Build menu of the left panel and the tool windows of the building groups (factory, amusement, lodging, shops, leisure, culture, residence, offices, various), each with its size and price buttons." whatDe="Das Bau-Menü im linken Feld und die Werkzeugfenster der Gebäudegruppen (Fabrik, Vergnügung, Unterkunft, Geschäfte, Freizeit, Kultur, Wohnen, Büros, Verschiedenes) mit ihren Größen- und Preisschaltflächen." />
+
+## So liest du die Karten
+
+- **Preis:** der Listenpreis der Varianten des Gebäudes, in DM der deutschen CD; größere Varianten kosten mehr. Bürotürme werden nach der gewählten Stockwerkszahl bepreist, die Karte zeigt den Preis in voller Höhe. <Status kind="code" />
+- **Marge:** der Anteil des Umsatzes, den du behältst. Der Umsatz selbst hängt davon ab, wo du baust; die Marge sagt dir also, wie gut das Gebäude ist, nicht, wie viel es bringt.
+- **Saison:** manche Gebäude verdienen nur in einem Teil des Jahres.
+- Die Gruppen folgen dem Bau-Menü des Spiels. Welche Größe oder Variante welcher Knopf ist, haben wir im laufenden Spiel noch nicht geprüft. <Status kind="hypothesis" />
+
+## So wählst du
+
+- **Zuerst Wohnbauten.** Wohnungen sind die bestbezahlten Wohnformen (36 %), und das Handbuch nennt Wohnbauten entscheidend für das Wachstum der Stadt: investiere früh. <Status kind="manual" />
+- **Dann ergänze, was der Stadtteil braucht:** Unterkünfte und Läden in Tourismus- und Geschäftsgebieten, Büros, wo die Stadt schon groß ist. Büros haben die besten Margen, bringen aber erst nach der Fertigstellung Miete.
+- **Beachte die Saison.** Ein Golfclub verdient von März bis November, eine Skistation im Januar und Februar, ein Jachthafen von Juni bis August. Mische sie oder halte Bargeld für die schwachen Monate bereit.
+- **Sorge zuerst für Material.** Baue eine Fabrik (oder lass Güterzüge fahren) nahe deinen Bahnhöfen, sonst wird nichts anderes gebaut.
+- **Teuer ist nicht immer besser.** Der Golfclub für 40 Millionen DM hat 33 % Marge, kaum mehr als ein viel billigeres Hotel mit 27 %, braucht aber viel mehr Umsatz, um sich zu rechnen.
+- **Spenden heben den Standard** eines Stadtteils, ohne etwas zu kosten: ein paar Parks und eine Schule nahe Wohnungen erlauben Luxuswohnungen und höhere Mieten. <Status kind="manual" />
+
+## Geschäftsgebäude
+
+### Fabrik
+
+<CatalogItem name="Fabrik" kicker="Fabrik" facts={[["Preis", "16.000.000 – 21.600.000 DM"], ["Marge", "10 %"], ["Standort", "Freies Land mit Platz für einen Hof"], ["Varianten", "2 Größen"]]} pros={["Liefert das Material, das jedes andere Gebäude braucht"]} cons={["Sehr niedrige Marge und keine Miete; der Gewinn ist klein"]}>
+Erzeugt Baumaterial: alle paar Tage legt die Fabrik bis zu 4 Einheiten in ihren Hof, und das Spiel zahlt dir 250 DM für jede abgelegte Einheit (ein Durchlauf kostet 20 DM, bei der großen Fabrik 250 DM). Beide Größen leisten dasselbe; die große hat nur einen größeren Hof für den Vorrat. Material verbrauchen alle anderen Gebäude und eine wachsende Stadt, eine Fabrik nahe deinen Bahnhöfen hält die Gegend also am Bauen.
+</CatalogItem>
+### Vergnügen
+
+<CatalogItem name="Vergnügungspark" kicker="Vergnügung" facts={[["Preis", "16.000.000 – 20.000.000 DM"], ["Marge", "36 %"], ["Standort", "Freies Land"], ["Varianten", "2 Größen"]]} pros={["Hohe Marge (36 %) bei mittlerem Preis"]} cons={["Braucht viel freie Fläche; der Umsatz hängt vom Stadtteil ringsum ab"]}>
+Eine große Attraktion, die Besucher aus der ganzen Gegend anzieht und einen hohen Teil des Umsatzes als Gewinn abwirft. Die größere Version bringt deutlich mehr Geschäft als die kleine, für einen kleinen Aufpreis.
+</CatalogItem>
+<CatalogItem name="Stadion" kicker="Vergnügung" facts={[["Preis", "38.400.000 DM"], ["Marge", "34 %"], ["Standort", "Freies Land"], ["Varianten", "1 Größe"]]} pros={["Großes Umsatzgewicht und 34 % Marge"]} cons={["Kostet fast 40 Millionen DM, ehe es etwas einbringt"]}>
+Das teuerste Vergnügungsgebäude. Es hat eines der größten Umsatzgewichte aller Kategorien und eine Marge von 34 %.
+</CatalogItem>
+<CatalogItem name="Aquarium" kicker="Vergnügung" facts={[["Preis", "30.000.000 DM"], ["Marge", "33 %"], ["Standort", "Auf Wasser am Ufer (ein 2 x 2 Wasserprojekt)"], ["Varianten", "1 Größe"]]} pros={["Nutzt Wasser, konkurriert also nicht um Land"]} cons={["Nur auf Wasser am Ufer möglich"]}>
+Ein Wasserprojekt: du baust es auf offenem Wasser nahe dem Ufer. Es nutzt Platz, den kein anderes Gebäude brauchen könnte, und bringt ein hohes Umsatzgewicht bei 33 % Marge.
+</CatalogItem>
+### Unterkunft
+
+<CatalogItem name="Hotel" kicker="Unterkunft" facts={[["Preis", "4.400.000 – 5.200.000 DM"], ["Marge", "27 %"], ["Standort", "Freies Land"], ["Varianten", "3 Größen"]]} pros={["27 % Marge, die beste der drei Unterkunftsarten"]} cons={["Braucht ein entwickeltes Gebiet, um die Zimmer zu füllen"]}>
+Das große Unterkunftsgebäude, für große Gebiete und Tourismusgegenden. Nach dem Handbuch richtet sich die Wahl der Unterkunft nach der Entwicklungsstufe des Gebiets: Hotels passen in große, entwickelte Gegenden.
+</CatalogItem>
+<CatalogItem name="Pension" kicker="Unterkunft" facts={[["Preis", "2.400.000 – 2.800.000 DM"], ["Marge", "24 %"], ["Standort", "Freies Land"], ["Varianten", "3 Größen"]]} pros={["Billig, eine gute erste Unterkunft in einer Kleinstadt"]} cons={["Sehr kleines Umsatzgewicht: in absoluten Zahlen bringt sie wenig"]}>
+Die billigste Unterkunft: kleine Zimmer für kleine und ländliche Gegenden. Sie kostet etwa die Hälfte eines Hotels und bringt trotzdem 24 % Marge, ihr Umsatzgewicht ist aber winzig.
+</CatalogItem>
+<CatalogItem name="Motel" kicker="Unterkunft" facts={[["Preis", "3.600.000 – 4.400.000 DM"], ["Marge", "24 %"], ["Standort", "Freies Land, am besten an Straßen"], ["Varianten", "3 Größen"]]} pros={["Mittlerer Preis, 24 % Marge"]} cons={["Kleines Umsatzgewicht wie die Pension"]}>
+Unterkunft an der Straße, preislich zwischen Pension und Hotel. Wie die Pension hat es ein sehr kleines Umsatzgewicht und lohnt sich vor allem, um ein Gebiet mit Unterkünften zu füllen.
+</CatalogItem>
+### Geschäfte
+
+<CatalogItem name="Kaufhaus" kicker="Geschäfte" facts={[["Preis", "4.400.000 – 4.800.000 DM"], ["Marge", "19 %"], ["Standort", "Freies Land in einem entwickelten Gebiet"], ["Varianten", "3 Größen"]]} pros={["Hoher Umsatz, bildet ein Geschäftsviertel"]} cons={["19 % Marge sind wenig; der Umsatz sinkt in einem armen Gebiet"]}>
+Das Einkaufszentrum. Es hat eines der größeren Umsatzgewichte und eine niedrige Marge (19 %), verdient also über die Menge.
+</CatalogItem>
+<CatalogItem name="Restaurant" kicker="Geschäfte" facts={[["Preis", "4.100.000 – 4.400.000 DM"], ["Marge", "21 %"], ["Standort", "Freies Land in einem Geschäftsgebiet"], ["Varianten", "3 Größen"]]} pros={["Billig, stützt ein Geschäftsviertel"]} cons={["Kleiner Umsatz"]}>
+Restaurants sind für Geschäftsgebiete wichtig: sie stützen die Läden ringsum. Kleines Umsatzgewicht, 21 % Marge und ein niedriger Preis machen es eher zum Lückenfüller als zum Geldbringer.
+</CatalogItem>
+### Freizeit
+
+<CatalogItem name="Golfclub" kicker="Freizeit" facts={[["Preis", "40.200.000 DM"], ["Marge", "33 %"], ["Standort", "Freies Land"], ["Varianten", "2 Anordnungen"], ["Saison", "Saison März bis November; im Rest des Jahres bringt er etwa ein Zwanzigstel"]]} pros={["Hohe Marge in der Saison"]} cons={["Teuerster Gebäudetyp; im Winter fast untätig"]}>
+Zielt auf zahlungskräftige Besucher. Großes Umsatzgewicht und 33 % Marge, kostet aber rund 40 Millionen DM und verdient außerhalb der Saison fast nichts.
+</CatalogItem>
+<CatalogItem name="Skistation" kicker="Freizeit" facts={[["Preis", "21.600.000 DM"], ["Marge", "28 %"], ["Standort", "Ein Hang mit der im Werkzeug gezeigten Neigung; braucht Hügelland (Relief)"], ["Varianten", "2 Hangrichtungen"], ["Saison", "Saison Januar und Februar; im Rest des Jahres etwa ein Zwanzigstel"]]} pros={["Nutzt Land, das sonst nichts nutzen kann"]} cons={["Nur zwei gute Monate im Jahr; braucht einen passenden Hang"]}>
+Das einzige Gebäude für Relief-Land: es steht an einem Hang, und mehrere lassen sich zu einem großen Skigebiet verbinden. Großes Umsatzgewicht, aber nur zwei Monate echtes Geschäft.
+</CatalogItem>
+<CatalogItem name="Jachthafen" kicker="Freizeit" facts={[["Preis", "39.600.000 DM"], ["Marge", "34 %"], ["Standort", "Auf Wasser am Ufer (ein 4 x 4 Wasserprojekt)"], ["Varianten", "1 Größe"], ["Saison", "Höhepunkt im Juni bis August (das Dreifache des restlichen Jahres)"]]} pros={["34 % Marge; im Sommer stark ausgelastet"]} cons={["Nahe 40 Millionen DM; geht nur auf Wasser"]}>
+Ein Wasserprojekt für zahlungskräftige Segler. Gute Marge, aber teuer und saisonal.
+</CatalogItem>
+### Kultur
+
+<CatalogItem name="Turm" kicker="Kultur" facts={[["Preis", "17.600.000 DM"], ["Marge", "11 %"], ["Standort", "Freies Land"], ["Varianten", "1 Größe"]]} pros={["Sofort fertig, kein Warten auf Miete"]} cons={["Niedrige Marge für ein 18-Millionen-DM-Gebäude"]}>
+Ein Denkmal, das sofort fertig ist. Mittleres Umsatzgewicht und 11 % Marge: eher ein Prestigestück als ein Gewinn.
+</CatalogItem>
+<CatalogItem name="Wahrzeichen" kicker="Kultur" facts={[["Preis", "18.000.000 DM"], ["Marge", "12 %"], ["Standort", "Freies Land"], ["Varianten", "1 Größe"]]} pros={["Sofort fertig"]} cons={["Niedrige Marge"]}>
+Das zweite Denkmal der Kulturgruppe. Dieselbe Wirtschaftlichkeit wie der Turm: sofort fertig, 12 % Marge, eine reine Prestigeanlage.
+</CatalogItem>
+<CatalogItem name="Messehalle (Handel)" kicker="Kultur" facts={[["Preis", "20.000.000 DM"], ["Marge", "38 %"], ["Standort", "Freies Land"], ["Varianten", "1 Größe"]]} pros={["38 % Marge bei 20 Millionen DM: einer der besseren Posten"]} cons={["Die Nachfrage hängt vom Gebiet ringsum ab"]}>
+Eine große Halle für Messen. Sie ist der beste Verdiener der Kulturgruppe mit 38 % Marge und braucht nur ein entwickeltes Gebiet, um gefüllt zu werden.
+</CatalogItem>
+### Wohnen
+
+<CatalogItem name="Wohnungen" kicker="Wohnen" facts={[["Preis", "6.800.000 – 7.000.000 DM"], ["Marge", "36 %"], ["Standort", "Freies Land nahe Bahnhof oder Straße"], ["Varianten", "3 Größen"]]} pros={["36 % Marge; hilft dem Wachstum; recht billig"]} cons={["Das Umsatzgewicht ist klein, die Menge zählt"]}>
+Mietwohnungen. Das Handbuch nennt Wohngebäude entscheidend für das Wachstum der Stadt und rät, früh zu investieren. Sie haben 36 % Marge, die beste der drei Wohnformen, und kosten viel weniger als Gewerbebauten.
+</CatalogItem>
+<CatalogItem name="Häuser" kicker="Wohnen" facts={[["Preis", "1.400.000 – 1.800.000 DM"], ["Marge", "10 %"], ["Standort", "Freies Land"], ["Varianten", "3 Größen"]]} pros={["Sehr billig; stößt ein Gebiet an"]} cons={["10 % Marge; winziger Umsatz"]}>
+Einfamilienhäuser. Die billigsten Gebäude des Spiels und ein guter Weg, ein neues Entwicklungsgebiet anzustoßen, mit 10 % Marge aber kaum rentabel.
+</CatalogItem>
+<CatalogItem name="Villen" kicker="Wohnen" facts={[["Preis", "2.000.000 – 2.400.000 DM"], ["Marge", "10 %"], ["Standort", "Freies Land in einem Gebiet mit hohem Standard"], ["Varianten", "3 Größen"], ["Saison", "Doppelter Umsatz im Juni und Juli"]]} pros={["Billig; Sommerbonus"]} cons={["10 % Marge"]}>
+Luxuswohnungen: laut Handbuch ermöglichen Parks, Kirchen und Schulen Luxuswohnungen und höhere Mieten. Die Marge ist nur 10 %, dafür gibt es einen Sommerbonus.
+</CatalogItem>
+### Mietgebäude (Büros)
+
+<CatalogItem name="Bürohaus (mittel)" kicker="Mietgebäude" facts={[["Preis", "14.000.000 – 15.600.000 DM"], ["Marge", "38 %"], ["Standort", "Freies Land; ein hohes Gebäude braucht freien Raum darüber"], ["Varianten", "5 Größen, 24 Stockwerke"]]} pros={["38 % Marge; wächst mit der gewählten Größe"]} cons={["Kein Einkommen bis zur Fertigstellung; der Preis wächst mit der Stockwerkszahl"]}>
+Mittlere Bürotürme (laut Handbuch 24 Stockwerke). Ein Turm wächst in Stufen zu 4 Stockwerken, ein Kran zeigt den Fortschritt, und Miete gibt es erst, wenn er fertig ist. 38 % Marge gehören zu den besten.
+</CatalogItem>
+<CatalogItem name="Hochhaus (hoch)" kicker="Mietgebäude" facts={[["Preis", "20.000.000 – 21.600.000 DM"], ["Marge", "41 %"], ["Standort", "Freies Land mit freiem Raum darüber"], ["Varianten", "5 Größen, 28 Stockwerke"]]} pros={["41 % Marge"]} cons={["Dauert länger; Miete erst wenn fertig"]}>
+Die hohe Version (laut Handbuch 28 Stockwerke) mit 41 % Marge. Sie braucht länger bis zur Fertigstellung und der Listenpreis liegt bei rund 20 Millionen DM in voller Höhe.
+</CatalogItem>
+<CatalogItem name="Wolkenkratzer (groß)" kicker="Mietgebäude" facts={[["Preis", "30.000.000 – 31.600.000 DM"], ["Marge", "42 %"], ["Standort", "Freies Land mit freiem Raum darüber"], ["Varianten", "5 Größen, 32 Stockwerke"]]} pros={["42 % Marge, riesiges Umsatzgewicht"]} cons={["Braucht eine große Stadt zum Füllen; das teuerste Mietgebäude"]}>
+Der größte Turm (laut Handbuch 32 Stockwerke) und die beste Marge von allen, 42 %. Ein sehr großes Umsatzgewicht macht ihn zum besten Geldbringer in einer großen Stadt, bei einem Listenpreis von rund 30 Millionen DM in voller Höhe.
+</CatalogItem>
+
+## Spenden (Verschiedenes)
+
+Das sind die Spenden deiner Gruppe: kein Einkommen, kein Besitz, und sie zählen nicht zu den 512 Filialen. Sie heben den Standard des Stadtteils, erlauben Luxuswohnungen und höhere Mieten und regen das Wachstum an. <Status kind="manual" /> Die genauen Größen- und Variantenknöpfe haben wir im laufenden Spiel nicht geprüft. <Status kind="hypothesis" />
+
+<CatalogItem name="Stadtpark" kicker="Verschiedenes" facts={[["Preis", "1.200.000 DM"], ["Einkommen", "keines"], ["Besitz", "nein (Spende)"]]} pros={["Hebt den Standard des Gebiets, erlaubt höhere Mieten"]} cons={["Bringt selbst kein Geld"]}>
+Vier Anordnungen. Eine Spende: kein Einkommen, kein Besitz, aber es hebt den Standard des Gebiets.
+</CatalogItem>
+<CatalogItem name="Wald" kicker="Verschiedenes" facts={[["Preis", "200.000 – 800.000 DM"], ["Einkommen", "keines"], ["Besitz", "nein (Spende)"]]} pros={["Hebt den Standard des Gebiets, erlaubt höhere Mieten"]} cons={["Bringt selbst kein Geld"]}>
+Zwei Größen, die billigsten Gebäude des Spiels. Er verbessert das Gebiet ringsum und kostet fast nichts.
+</CatalogItem>
+<CatalogItem name="Kirche und Schule" kicker="Verschiedenes" facts={[["Preis", "21.600.000 DM"], ["Einkommen", "keines"], ["Besitz", "nein (Spende)"]]} pros={["Hebt den Standard des Gebiets, erlaubt höhere Mieten"]} cons={["Bringt selbst kein Geld"]}>
+Zwei Gebäude. Auch sie sind Spenden: kein Einkommen, aber sie ermöglichen Luxuswohnungen und höhere Mieten und regen das Wachstum an.
+</CatalogItem>
+
+## Großprojekte
+
+Zwei Bauwerke sind keine Filialen und bringen keine Miete. Sie entstehen über das Projekt-Menü. Laut Handbuch sind beide teuer und bringen einer Stadt viel; die genauen Preise sind im Spiel noch nicht geprüft. <Status kind="hypothesis" />
+
+<CatalogItem name="Flughafen" kicker="Großprojekt" facts={[["Preis", "der höchste Gebäudepreis des Spiels"], ["Grenze", "einer pro Karte"], ["Braucht", "mindestens 128 freie Blöcke"]]} pros={["Das größte Gebäude des Spiels", "Ein bleibendes Wahrzeichen"]} cons={["Nur einer pro Karte; nach dem Abbau nicht wieder kaufbar oder verkäuflich", "Braucht eine sehr große freie Fläche und eine Menge Bargeld"]}>
+Das größte Gebäude: es braucht mindestens 128 freie Blöcke und existiert nur einmal pro Karte. Es zählt in der Zeile Flughäfen des Wachstumsfensters. <Status kind="manual" /> <Status kind="code" />
+</CatalogItem>
+<CatalogItem name="Hafen" kicker="Großprojekt" facts={[["Preis", "ein Zehntel des Flughafenpreises"], ["Grenze", "5 pro Karte"], ["Braucht", "Wasser am Ufer (3 x 3)"]]} pros={["Schafft Arbeitsplätze und belebt die örtliche Wirtschaft", "Empfängt Rohmaterial, das von außerhalb der Karte angeliefert wird"]} cons={["Nicht verkäuflich", "Nur auf Wasser am Ufer", "Höchstens 5"]}>
+Ein Hafen, der Rohmaterial von Produktionszentren außerhalb der Karte empfängt und so die Lagerflächen ringsum versorgt. Das Spiel setzt beim Bau ein Hafenschiff ein. <Status kind="manual" /> <Status kind="code" />
+</CatalogItem>

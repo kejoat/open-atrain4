@@ -1142,3 +1142,111 @@ mobile-starlight-toc .dropdown {
 :root[data-has-hero] .sl-markdown-content h2::before {
 	display: none;
 }
+
+/* ---------- Catalogue (CatalogItem.astro, ShotPlaceholder.astro) ---------- */
+
+.a4-item {
+	margin: 1.25rem 0;
+	padding: 1rem 1.15rem 1.1rem;
+	background: var(--a4-paper);
+	border: 1px solid var(--a4-line);
+	border-radius: 4px;
+}
+
+.a4-item header {
+	display: flex;
+	flex-direction: column;
+	gap: 0.15rem;
+}
+
+.a4-item h3 {
+	margin: 0 !important;
+	font-size: 1.25rem;
+}
+
+.a4-facts {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+	gap: 0.5rem 1rem;
+	margin: 0.75rem 0;
+	padding: 0.6rem 0.75rem;
+	background: var(--a4-tint);
+	border-radius: 3px;
+}
+
+.a4-facts dt {
+	font: 700 0.68rem/1.3 var(--a4-sans);
+	text-transform: uppercase;
+	letter-spacing: 0.1em;
+	color: var(--a4-muted);
+}
+
+.a4-facts dd {
+	margin: 0;
+	font: 600 0.95rem/1.35 var(--a4-sans);
+	color: var(--a4-ink);
+}
+
+.a4-item-text > :first-child {
+	margin-top: 0;
+}
+
+.a4-item-text > :last-child {
+	margin-bottom: 0;
+}
+
+.a4-procon {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+	gap: 0.75rem;
+	margin-top: 0.75rem;
+	font-size: 0.92rem;
+}
+
+.a4-procon > div {
+	padding: 0.5rem 0.75rem;
+	border-radius: 3px;
+}
+
+.a4-pro {
+	background: var(--a4-green-soft);
+}
+
+.a4-con {
+	background: var(--a4-red-soft);
+}
+
+.a4-procon b {
+	font: 700 0.72rem/1.3 var(--a4-sans);
+	text-transform: uppercase;
+	letter-spacing: 0.1em;
+}
+
+.a4-procon ul {
+	margin: 0.25rem 0 0;
+	padding-left: 1.1rem;
+}
+
+.a4-procon li {
+	margin: 0.15rem 0;
+}
+
+.a4-shot--todo {
+	width: 100%;
+}
+
+.a4-todo-box {
+	display: flex;
+	flex-direction: column;
+	gap: 0.3rem;
+	padding: 1.25rem 1.5rem;
+	font: 0.9rem/1.5 var(--a4-sans);
+	color: var(--a4-muted);
+	background: var(--a4-amber-soft);
+	border: 2px dashed var(--a4-line-2);
+	border-radius: 4px;
+}
+
+.a4-todo-box b {
+	color: var(--a4-ink);
+}
