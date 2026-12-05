@@ -154,10 +154,12 @@ struct WindowRange {
     std::size_t begin;
     std::size_t end;
 };
-constexpr std::array<WindowRange, 4> kTransportWindows{{
+constexpr std::array<WindowRange, 6> kTransportWindows{{
     {0x0070, 0x0310},  // model tables, slot flags, direction steps, name template pointers
+    {0x0F02, 0x0FA6},  // tool price words (station / bus-stop prices, 3.8.4)
     {0x1C32, 0x1E32},  // land class and track kind per sprite
     {0x3800, 0x3BD0},  // block weights, demand profiles, route tables, car sprite tables
+    {0x3DC4, 0x3E00},  // price-word count per tool
     {0x47C0, 0x4C10},  // station geometry/templates/stages, distance factors, slope signs, drag pieces, direction sets
 }};
 constexpr std::size_t kNameTemplatePtr = 0x0306;     // far pointer (offset, image paragraph): trains

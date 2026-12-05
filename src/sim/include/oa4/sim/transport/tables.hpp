@@ -26,19 +26,28 @@ struct DsRange {
 // DGROUP ranges read by the transport code. Keep in sync with oa4::world (exe_tables.cpp, kTransportWindows).
 //   0x0070..0x0310: speed delay 0x007A, slot flag 0x00B2, price 0x00EA, fare 0x0158, capacity 0x01C6, DX 0x02A2,
 //                   DY 0x02C6, name template far pointer 0x0306
+//   0x0F02..0x0FA6: tool price words (start values; the game raises them with news 0x40, the live copy is the city
+//                   state's building_prices; transport.md 3.8.4, 3.8.5)
 //   0x1C32..0x1E32: land class per DB sprite 0x1C32 (occupancy, transport.md 3.8.2b), track kind per sprite 0x1D32
 //   0x3800..0x3BD0: block weights 0x385C, profiles 0x395E/0x3976, route tables 0x35F8..0x3B40 (used part from
 //                   0x39D8), car sprite tables 0x3AC4..0x3B84
+//   0x3DC4..0x3E00: price-word count per tool (i16), the group offsets of tool_price
 //   0x47C0..0x4C10: station geometry and templates 0x47C2..0x4869 (3.8.4a), removal masks 0x486A, station stages
 //                   0x4872/0x4880, distance factors 0x4B04, slope signs 0x494E/0x495E (used part 0x4B1E..0x4B2E),
 //                   drag pieces 0x4B2E..0x4B4E, direction sets 0x4B4E (39 x 3 bytes, read up to index 63 by the
 //                   rail tool's quirk, 3.8.2a)
-inline constexpr std::array<DsRange, 4> kDsRanges{{
+inline constexpr std::array<DsRange, 6> kDsRanges{{
     {.begin = 0x0070, .end = 0x0310},
+    {.begin = 0x0F02, .end = 0x0FA6},
     {.begin = 0x1C32, .end = 0x1E32},
     {.begin = 0x3800, .end = 0x3BD0},
+    {.begin = 0x3DC4, .end = 0x3E00},
     {.begin = 0x47C0, .end = 0x4C10},
 }};
+
+inline constexpr std::uint32_t kDsToolPrices = 0x0F02;
+inline constexpr std::uint32_t kDsToolPriceCounts = 0x3DC4;
+inline constexpr unsigned kToolPriceWords = 82;  // 0x0F02..0x0FA6
 
 // Track kinds (transport.md 3.1).
 inline constexpr int kKindNone = 0;
@@ -95,11 +104,12 @@ public:
     // build "BAHNHOF  00" / "BUSSTAT. 00"): the number is added to characters 9 and 10.
     std::string station_name_template = "BAHNHOF  00";
     std::string stop_name_template = "BUSSTAT. 00";
-    // tool_price(3 / 8) of the station and bus-stop tools per type T = 0..7 (3.8.4: the shown price is
-    // tool_price x 1000 / 4). The spec names 480 (T < 4) and 960 (T >= 4) for stations; where the table lives and
-    // the bus-stop values are open (transport.md 10), so bus stops cost 0 until they are specified.
-    std::array<std::int16_t, 8> station_tool_price{480, 480, 480, 480, 960, 960, 960, 960};
-    std::array<std::int16_t, 8> stop_tool_price{};
+    // Index of tool k's price word with variant v (2142:0d58): sum of the counts DS:0x3DC4[0..k-1] + v.
+    [[nodiscard]] int tool_price_index(int tool, int variant) const;
+    // tool_price(k, v) (2142:0c64 -> 0d58): the i16 price word at that index of `prices` (the live DS:0x0F02 words,
+    // city::CityState::building_prices), or of the start values in this table when `prices` is empty. An index
+    // outside the 82 words logs an error and gives 0. (Tool 0x12 has an extra factor, 3.8.5; not handled here.)
+    [[nodiscard]] std::int32_t tool_price(int tool, int variant, std::span<const std::int16_t> prices = {}) const;
 
 private:
     std::array<std::vector<std::uint8_t>, kDsRanges.size()> windows_;

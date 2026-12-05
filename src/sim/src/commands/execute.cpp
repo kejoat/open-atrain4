@@ -1,5 +1,6 @@
 #include "oa4/sim/commands/execute.hpp"
 
+#include <algorithm>
 #include <array>
 #include <optional>
 #include <string>
@@ -410,13 +411,43 @@ Result run(const TrackDrag& c, const Target& t, bool free) {
     return out;
 }
 
+Result run(const TrackSlope& c, const Target& t, bool free) {
+    if (!flag(c.road) || !flag(c.remove) || c.variant < 1 || c.variant > 4 || c.view_level < 0 || c.view_level > 15 ||
+        c.x < 0 || c.x > 127 || c.ys < -2 * 15 || c.ys > 127) {
+        return refuse(Reason::invalid_argument);
+    }
+    const tr::SlopeRequest req{.road = c.road != 0,
+                               .variant = c.variant,
+                               .remove = c.remove != 0,
+                               .x = c.x,
+                               .ys = c.ys,
+                               .view_level = c.view_level};
+    const tr::SlopeResult r = tr::slope_tool(*t.net, *t.state, req, free, true);
+    if (!r.refusal.none()) {
+        return refuse(r.refusal == tr::Message{.a = 0x23, .b = 0xD1} ? Reason::catalogue_full : Reason::start_refused,
+                      r.refusal.a, r.refusal.b);
+    }
+    if (r.refused_cash) {
+        return refuse(Reason::cannot_afford, 0, kMsgCash);
+    }
+    Result out;
+    out.amount = r.booked;
+    out.code = r.written;
+    return out;
+}
+
 Result run(const StationTool& c, const Target& t, bool free) {
     if (!flag(c.bus) || !flag(c.remove) || c.type < 0 || c.type > 7 || c.view_level < 0 || c.view_level > 15 ||
         c.x < 0 || c.x > 127 || c.ys < -2 * 15 || c.ys > 127) {
         return refuse(Reason::invalid_argument);
     }
-    const tr::StationRequest req{
+    tr::StationRequest req{
         .bus = c.bus != 0, .type = c.type, .remove = c.remove != 0, .x = c.x, .ys = c.ys, .view_level = c.view_level};
+    // The live price words, once the city copied them from its tables (all 0 = not initialised: the table values).
+    if (t.city != nullptr &&
+        std::ranges::any_of(t.city->state.building_prices, [](std::int16_t w) { return w != 0; })) {
+        req.prices = t.city->state.building_prices;
+    }
     const tr::StationResult r = tr::station_tool(*t.net, *t.state, req, free, true);
     if (r.code != 0) {
         Result out = refuse(Reason::position_refused);
@@ -545,7 +576,7 @@ constexpr bool kNeedsNet =
     std::is_same_v<T, VehicleBuy> || std::is_same_v<T, VehicleSell> || std::is_same_v<T, VehiclePlace> ||
     std::is_same_v<T, VehicleRemove> || std::is_same_v<T, VehicleReverse> || std::is_same_v<T, ScheduleSet> ||
     std::is_same_v<T, ScheduleMonths> || std::is_same_v<T, TrackDrag> || std::is_same_v<T, StationTool> ||
-    std::is_same_v<T, StationStage>;
+    std::is_same_v<T, StationStage> || std::is_same_v<T, TrackSlope>;
 template <class T>
 constexpr bool kNeedsCity =
     std::is_same_v<T, SharesBuy> || std::is_same_v<T, SharesSell> || std::is_same_v<T, SetViewLevel>;

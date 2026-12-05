@@ -13,22 +13,42 @@
 namespace oa4::sim::transport {
 namespace {
 
-// Station tables (3.8.4a). Indexed [o] / [T] / [stage] as bytes; the stage values [2 x stage].
-constexpr std::uint32_t kTrackDir = 0x47C2;      // c per orientation (1, 7, 3, 5)
-constexpr std::uint32_t kRowDir = 0x47C6;        // a per orientation (3, 5, 5, 3)
-constexpr std::uint32_t kStraight = 0x47CA;      // straight rail along a per orientation (0x43 / 0x41)
-constexpr std::uint32_t kMonoStraight = 0x47DA;  // straight monorail along a per orientation (0x63 / 0x61)
-constexpr std::uint32_t kStopSprite = 0x47E2;    // bus-stop sprite per type (0xD8..0xDF)
+// Station tables (3.8.4a, verified: oracle). Byte arrays: 0x47C2 / 0x47C6 [o], 0x47E2 [T], 0x486A [stage]. Word
+// arrays (the code reads 16 bits at base + 2 i): 0x47CA [0..7] (rail straights [o], road straights [4 + o]; the tool
+// indexes it with 6a1a:5D56 x 4 + o, 5D56 = 0 for tool 3), 0x47DA [o], 0x482A / 0x483A / 0x484A / 0x485A [T],
+// 0x4872 / 0x4880 [stage] (low byte used).
+constexpr std::uint32_t kTrackDir = 0x47C2;      // c per orientation (1, 7, 3, 5), bytes
+constexpr std::uint32_t kRowDir = 0x47C6;        // a per orientation (3, 5, 5, 3), bytes
+constexpr std::uint32_t kStraight = 0x47CA;      // straight rail along a per orientation (0x43 / 0x41), words
+constexpr std::uint32_t kMonoStraight = 0x47DA;  // straight monorail along a per orientation (0x63 / 0x61), words
+constexpr std::uint32_t kStopSprite = 0x47E2;    // bus-stop sprite per type (0xD8..0xDF), bytes
 constexpr std::uint32_t kTemplates = 0x47EE;     // 5-sprite rows
-constexpr std::uint32_t kPlatformRow = 0x483A;   // platform template index per type
-constexpr std::uint32_t kTrackRow = 0x484A;      // track template index per type
-constexpr std::uint32_t kEntrance = 0x485A;      // entrance cell + 1 per type
-constexpr std::uint32_t kRemoveMask = 0x486A;    // rows removed per stage
-constexpr std::uint32_t kStageA = 0x4872;        // AS+0x3A per stage
-constexpr std::uint32_t kStageB = 0x4880;        // AS+0x3B per stage
+constexpr std::uint32_t kRowDirByType = 0x482A;  // a per type, words
+constexpr std::uint32_t kPlatformRow = 0x483A;   // platform template index per type, words
+constexpr std::uint32_t kTrackRow = 0x484A;      // track template index per type, words
+constexpr std::uint32_t kEntrance = 0x485A;      // entrance cell + 1 per type, words
+constexpr std::uint32_t kRemoveMask = 0x486A;    // rows removed per stage, bytes
+constexpr std::uint32_t kStageA = 0x4872;        // AS+0x3A per stage, words
+constexpr std::uint32_t kStageB = 0x4880;        // AS+0x3B per stage, words
 constexpr std::size_t kNameOffset = 0x10;
 constexpr std::size_t kNameBytes = 16;
-constexpr unsigned kStationCells = 5;  // w x h of the catalogue test 2142:135e
+constexpr int kStationTool = 3;
+constexpr int kBusStopTool = 8;
+
+std::uint32_t word_at(std::uint32_t base, int i) {
+    return base + 2U * static_cast<std::uint32_t>(i);
+}
+
+// The area (w, h) the station / bus-stop tool and the station window use for land_price and the catalogue test
+// (3c1f:0295, 3c1f:0f8a): (5, 1) when ((variant mod 4) + 1) & 2 is 0, i.e. orientations 0 and 3, else (1, 5).
+struct Area {
+    int w;
+    int h;
+};
+Area tool_area(int variant) noexcept {
+    const int o = variant % 4;  // C remainder: a negative variant keeps its sign, as the original's idiv
+    return ((o + 1) & 2) == 0 ? Area{.w = 5, .h = 1} : Area{.w = 1, .h = 5};
+}
 
 struct Geometry {
     int type = 0;
@@ -53,7 +73,7 @@ Geometry station_geometry(const Network& net, std::size_t st) {
     g.type = kind >> 4U;
     g.o = g.type & 3;
     g.c = kind & 0x0F;
-    g.a = net.tables.u8(kRowDir + static_cast<std::uint32_t>(g.o));
+    g.a = net.tables.i16(word_at(kRowDirByType, g.type));
     g.level = net.stations.level(st);
     g.anchor = {.x = net.stations.x(st), .y = net.stations.y(st)};
     return g;
@@ -80,15 +100,13 @@ void set_db(Network& net, int x, int y, int level, std::uint8_t sprite) {
     (void)net.map.set_cell_sprite(x, y, level, sprite);
 }
 
-// The shaft of a station below ground (3c1f:1c3e), only for L <= 2 below the ground level.
+// The shaft of a station below ground (3c1f:1c3e), only for L <= 2. The ground level gets the entrance 0x1E even when
+// it is L itself (a stair sprite at the ground level is replaced; verified: oracle).
 void shaft(Network& net, int x, int y, int level, bool remove) {
     if (level > 2 || !MapLayers::inside(x, y)) {
         return;
     }
     const int g = net.map.ground_level(x, y);
-    if (level >= g) {
-        return;
-    }
     if (!remove) {
         const std::uint8_t s = net.map.cell_sprite(x, y, level);
         if (!((s >= 0xCC && s <= 0xCF) || (s >= 0xDC && s <= 0xDF))) {
@@ -145,8 +163,8 @@ void stamp_cell(Network& net, Cell cell, int level, std::uint8_t s, int f, bool 
         const auto sprite = static_cast<std::uint8_t>(s2);
         if (net.map.cell_sprite(cell.x, cell.y, level) != sprite) {
             set_db(net, cell.x, cell.y, level, sprite);
-            (void)detail::supports(net, detail::Builder::station, station_support(sprite), cell.x, cell.y, level, false,
-                                   0);
+            // The pseudo tool comes from the template sprite, before the entrance / end adjustment.
+            (void)detail::supports(net, detail::Builder::station, station_support(s), cell.x, cell.y, level, false, 0);
         }
     } else {
         set_db(net, cell.x, cell.y, level, ground_db);
@@ -163,7 +181,7 @@ void stamp_row(Network& net, const Geometry& g, int r, int tpl, bool remove, std
     } else if (r >= 4 && r <= 6 && (p & 0xC00U) != 0) {
         f_row = 1;
     }
-    const int entrance = f_row != 0 ? net.tables.u8(kEntrance + static_cast<std::uint32_t>(g.type)) * f_row - 1 : -1;
+    const int entrance = net.tables.i16(word_at(kEntrance, g.type)) * f_row - 1;
     for (int j = 0; j < 5; ++j) {
         const Cell cell = row_cell(net, g, r, j);
         if (r == 7 && !remove &&
@@ -175,7 +193,7 @@ void stamp_row(Network& net, const Geometry& g, int r, int tpl, bool remove, std
             f = 1;
         } else if (j == 0 || j == 4) {
             bool high = g.level < 3;
-            for (int l = g.level + 1; l < kDbLevels && !high; ++l) {
+            for (int l = g.level + 1; l < kDrLevels && !high; ++l) {  // levels L + 1 .. 11
                 const std::uint8_t s = net.map.cell_sprite(cell.x, cell.y, l);
                 high = s >= 0xC0 && s <= 0xD8;
             }
@@ -193,9 +211,11 @@ int rebuild(Network& net, std::size_t st, unsigned mask, int view_level) {
     const bool long_rows = g.o == 0 || g.o == 3;
     const int w = long_rows ? 1 : 5;
     const int h = long_rows ? 5 : 1;
-    const auto straight = net.tables.u8(kStraight + static_cast<std::uint32_t>(g.o));
-    const auto mono = net.tables.u8(kMonoStraight + static_cast<std::uint32_t>(g.o));
+    const auto straight = net.tables.u16(word_at(kStraight, g.o));
+    const auto mono = net.tables.u16(word_at(kMonoStraight, g.o));
     if (mask == 0) {
+        // All rows are tested (no early exit); the level test runs last and its -2 wins over a row's -1.
+        int result = 0;
         int first = 0;
         int last = 1;
         if ((p & 0xC00U) != 0) {
@@ -208,25 +228,28 @@ int rebuild(Network& net, std::size_t st, unsigned mask, int view_level) {
         for (int r = first; r <= last; ++r) {
             const Cell start = row_cell(net, g, r, 0);
             if (cell_free(net, start.x, start.y, g.level, w, h, r % 3 == 0 ? 1U : 0U, view_level) == 0) {
-                return -1;
+                result = -1;
             }
             if (r % 3 != 0) {
                 for (int j = 0; j < 5; ++j) {
                     const Cell c = row_cell(net, g, r, j);
                     const std::uint8_t t = net.map.track_sprite(c.x, c.y, g.level);
                     if (t != kNoSprite && t != straight && !(r == 7 && t == mono)) {
-                        return -1;
+                        result = -1;
                     }
                 }
             }
         }
         const Cell row0 = row_cell(net, g, 0, 0);
         if (g.type < 4 && net.map.ground_level(row0.x, row0.y) != g.level) {
-            return -2;
+            result = -2;
+        }
+        if (result != 0) {
+            return result;
         }
     }
-    const int track_tpl = net.tables.u8(kTrackRow + static_cast<std::uint32_t>(g.type));
-    const int platform_tpl = net.tables.u8(kPlatformRow + static_cast<std::uint32_t>(g.type));
+    const int track_tpl = net.tables.i16(word_at(kTrackRow, g.type));
+    const int platform_tpl = net.tables.i16(word_at(kPlatformRow, g.type));
     stamp_row(net, g, 0, g.type, (mask & 1U) != 0, p);
     stamp_row(net, g, 1, track_tpl, (mask & 2U) != 0, p);
     for (int r = 2; r <= 7; ++r) {
@@ -339,24 +362,14 @@ void delete_record(Network& net, bool bus, std::size_t i) {
     std::fill_n(raw.begin() + static_cast<std::ptrdiff_t>(last * stride), stride, std::uint8_t{0});
 }
 
-// The highest level holding a track piece at (x, ys + 2l) (1f6e:08f8): -1 if none or not of positive kind.
-int track_level(const Network& net, Cell screen) {
-    for (int l = kDrLevels - 1; l >= 0; --l) {
-        const int y = screen.y + 2 * l;
-        if (!MapLayers::inside(screen.x, y)) {
-            continue;
-        }
-        const std::uint8_t t = net.map.track_sprite(screen.x, y, l);
-        if (t != kNoSprite) {
-            return net.tables.track_kind(t) > 0 ? l : -1;
-        }
-    }
-    return -1;
+int track_level(const Network& net, Cell screen, int view_level) {
+    return detail::top_track_level(net, screen.x, screen.y, view_level);
 }
 
-// The top occupied level of (x, ys + 2l) (1f6e:05ec): track, DB sprite or inside the terrain, from level 15 down.
-int top_level(const Network& net, Cell screen) {
-    for (int l = kDbLevels - 1; l >= 0; --l) {
+// The top occupied level of (x, ys + 2l) (1f6e:05ec): track, DB sprite or inside the terrain, from min(view level, 15)
+// down.
+int top_level(const Network& net, Cell screen, int view_level) {
+    for (int l = std::min(view_level, kDbLevels - 1); l >= 0; --l) {
         const int y = screen.y + 2 * l;
         if (!MapLayers::inside(screen.x, y)) {
             continue;
@@ -369,16 +382,31 @@ int top_level(const Network& net, Cell screen) {
     return -1;
 }
 
-bool catalogue_nearly_full(const Network& net) {
-    return net.map.used_cell_types() + kStationCells > kCellTypes - 1;
+// 2142:135e(w, h): used cell types 1..511 + w x h > 511 (w x h is always 5 here).
+bool catalogue_nearly_full(const Network& net, Area area) {
+    return net.map.used_cell_types() + static_cast<unsigned>(area.w * area.h) > kCellTypes - 1;
 }
 
 }  // namespace
 
+int detail::top_track_level(const Network& net, int x, int ys, int view_level) {
+    for (int l = std::min(view_level, kDrLevels - 1); l >= 0; --l) {
+        const int y = ys + 2 * l;
+        if (!MapLayers::inside(x, y)) {
+            continue;
+        }
+        const std::uint8_t t = net.map.track_sprite(x, y, l);
+        if (t != kNoSprite) {
+            return net.tables.track_kind(t) > 0 ? l : -1;
+        }
+    }
+    return -1;
+}
+
 std::int32_t station_land(const Network& net, std::size_t st) {
-    const Geometry g = station_geometry(net, st);
-    const bool long_rows = g.o == 0 || g.o == 3;
-    return land_price(net, g.anchor.x, g.anchor.y, long_rows ? 1 : 5, long_rows ? 5 : 1);
+    // 3c1f:0f8a: the area comes from the variant of the tool opened last (5c31:DE6A), not from the station (quirk).
+    const Area area = tool_area(net.tool_variant);
+    return land_price(net, net.stations.x(st), net.stations.y(st), area.w, area.h);
 }
 
 int station_stage(Network& net, std::size_t st, int code, int view_level) {
@@ -434,15 +462,13 @@ ActionResult apply_station_stage(Network& net, GameState& state, std::size_t st,
         OA4_LOG_ERROR("transport", "apply_station_stage: station {} is not in use", st);
         return {.refusal = Refusal::invalid_argument, .amount = 0, .slot = -1};
     }
+    // 3c1f:0f8a: a button whose price is 0 still runs the click (afford 0, catalogue test, stage refused -23 / -24).
     const std::int32_t price =
         expand ? station_expand_price(net, st, station_land(net, st)) : station_reduce_price(net, st);
-    if (price == 0) {
-        return {.refusal = Refusal::stage_refused, .amount = 0, .slot = -1};
-    }
     if (!free && !can_afford(state, price / 4)) {
         return {.refusal = Refusal::cannot_afford, .amount = 0, .slot = -1};
     }
-    if (catalogue_nearly_full(net)) {
+    if (catalogue_nearly_full(net, tool_area(net.tool_variant))) {
         OA4_LOG_DEBUG("transport", "station {} stage: cell catalogue nearly full ({} used)", st,
                       net.map.used_cell_types());
         return {.refusal = Refusal::catalogue_full, .amount = 0, .slot = -1};
@@ -469,12 +495,15 @@ StationResult station_tool(Network& net, GameState& state, const StationRequest&
     StationResult out;
     const int type = req.type & 7;
     const int o = type & 3;
+    if (apply) {
+        net.tool_variant = static_cast<std::int16_t>(type);  // the type buttons write 5c31:DE6A (3c1f:00cf)
+    }
     const int a = net.tables.u8(kRowDir + static_cast<std::uint32_t>(o));
     const int c = net.tables.u8(kTrackDir + static_cast<std::uint32_t>(o));
     const Cell cursor_screen{.x = req.x, .y = req.ys};
     const Cell anchor_screen = req.bus ? cursor_screen : step(net, cursor_screen, a, 2);
-    const int level =
-        (req.bus && req.remove) ? top_level(net, anchor_screen) : track_level(net, step(net, anchor_screen, c, 1));
+    const int level = (req.bus && req.remove) ? top_level(net, anchor_screen, req.view_level)
+                                              : track_level(net, step(net, anchor_screen, c, 1), req.view_level);
     out.level = level;
     const Cell anchor{.x = anchor_screen.x, .y = anchor_screen.y + 2 * level};
     out.anchor_x = anchor.x;
@@ -494,7 +523,8 @@ StationResult station_tool(Network& net, GameState& state, const StationRequest&
     } else {
         const Cell cursor{.x = req.x, .y = req.ys + 2 * level};
         const int g = MapLayers::inside(cursor.x, cursor.y) ? net.map.ground_level(cursor.x, cursor.y) : 0;
-        const auto straight = net.tables.u8(kStraight + static_cast<std::uint32_t>(o));
+        const auto straight = net.tables.u16(word_at(kStraight, o));  // 6a1a:5D56 = 0 for the station tool
+        const auto mono = net.tables.u16(word_at(kMonoStraight, o));
         const int n = req.bus ? 1 : 5;
         if ((req.bus || type < 4) && level > g) {
             out.code = -2;
@@ -516,43 +546,37 @@ StationResult station_tool(Network& net, GameState& state, const StationRequest&
                 }
             } else if (k <= 0 || k == kKindMonorail) {
                 out.code = -4;
-            } else if (piece != straight) {
+            } else if (piece != straight && piece != mono) {
                 out.code = -5;
             }
         }
         for (int i = 0; out.code == 0 && i < n; ++i) {
             const Cell b = step(net, cursor, a, i);
-            if (net.map.track_sprite(b.x, b.y, level) != kNoSprite ||
+            if (net.tables.track_kind(net.map.track_sprite(b.x, b.y, level)) != 0 ||
                 cell_free(net, b.x, b.y, g, 1, 1, 1, req.view_level) == 0) {
                 out.code = -6;
             }
         }
     }
-    const std::array<std::int16_t, 8>& prices = req.bus ? net.tables.stop_tool_price : net.tables.station_tool_price;
-    if (req.bus && prices[static_cast<std::size_t>(type)] == 0) {
-        OA4_LOG_WARN("transport", "bus-stop tool price of type {} is not specified (transport.md 3.8.4); using 0",
-                     type);
-    }
-    out.price = static_cast<std::int32_t>(prices[static_cast<std::size_t>(type)]) * 1000 / 4;
-    if (req.remove) {
-        out.price /= 5;
-    } else if (level >= 0) {
-        const bool long_rows = o == 0 || o == 3;
-        const std::int32_t land = req.bus ? land_price(net, anchor.x, anchor.y, 0, 0)
-                                          : land_price(net, anchor.x, anchor.y, long_rows ? 1 : 5, long_rows ? 5 : 1);
-        out.land = land / 4;
-    }
+    const Area area = tool_area(type);
     if (out.code != 0) {
         OA4_LOG_DEBUG("transport", "{} tool: cursor ({}, {}) refused with code {} (level {})",
                       req.bus ? "bus-stop" : "station", req.x, req.ys, out.code, level);
-        return out;
+        return out;  // 3c1f:0ab8(0): no price
+    }
+    // 3c1f:0ab8: tool_price(3 / 8, T) x 1000 / 4 (/5 removing) and, building, land_price(anchor, w, h) / 4.
+    out.price = net.tables.tool_price(req.bus ? kBusStopTool : kStationTool, type, req.prices) * 1000 / 4;
+    if (req.remove) {
+        out.price /= 5;
+    } else {
+        out.land = land_price(net, anchor.x, anchor.y, area.w, area.h) / 4;
     }
     const std::int32_t total = out.price + out.land;
     if (!free && !can_afford(state, total / 4)) {
         out.refused_cash = true;  // quirk 23: a quarter of the price is tested
         return out;
     }
-    if (catalogue_nearly_full(net)) {
+    if (catalogue_nearly_full(net, area)) {
         out.message = {.a = 0x23, .b = 0xD1};
         return out;
     }

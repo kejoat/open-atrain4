@@ -81,8 +81,17 @@ void book_drag(GameState& state, TrackTool tool, std::int32_t shown, int built, 
         OA4_LOG_ERROR("transport", "book_drag: visited {} < 1 (built {}, shown {})", visited, built, shown);
         return;
     }
-    const auto amount = static_cast<std::int32_t>(static_cast<std::int64_t>(shown) * built / visited);
-    economy::book_expense(state, track_category(tool), amount);
+    economy::book_expense(state, track_category(tool), drag_booking(shown, built, visited));
+}
+
+std::int32_t drag_booking(std::int32_t shown, int built, int visited) noexcept {
+    if (visited < 1) {
+        return 0;
+    }
+    // 59aa:2106 / 206c: a 32-bit product (a long expensive tunnel books a negative amount), then a signed division.
+    const auto product =
+        static_cast<std::int32_t>(static_cast<std::uint32_t>(shown) * static_cast<std::uint32_t>(built));
+    return product / visited;
 }
 
 std::int32_t slope_price(int level, bool remove) noexcept {

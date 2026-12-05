@@ -126,8 +126,10 @@ inline tr::Tables make_build_tables() {
         const bool long_rows = o == 0 || o == 3;
         t.set_u8(0x47C2 + o, c[o]);
         t.set_u8(0x47C6 + o, a[o]);
-        t.set_u8(0x47CA + o, long_rows ? 0x43 : 0x41);
-        t.set_u8(0x47DA + o, long_rows ? 0x63 : 0x61);
+        // Word tables (transport.md 3.8.4a): rail straights [o], road straights [4 + o], monorail straights [o].
+        t.set_u16(0x47CA + 2 * o, long_rows ? 0x43 : 0x41);
+        t.set_u16(0x47CA + 2 * (4 + o), long_rows ? 0x8D : 0x8C);
+        t.set_u16(0x47DA + 2 * o, long_rows ? 0x63 : 0x61);
     }
     for (unsigned type = 0; type < 8; ++type) {
         const bool long_rows = (type & 3) == 0 || (type & 3) == 3;
@@ -136,9 +138,17 @@ inline tr::Tables make_build_tables() {
         for (unsigned j = 0; j < 5; ++j) {
             t.set_u8(0x47EE + 5 * type + j, building[j]);
         }
-        t.set_u8(0x483A + type, 10);
-        t.set_u8(0x484A + type, long_rows ? 8 : 9);
-        t.set_u8(0x485A + type, long_rows ? 2 : 4);
+        t.set_u16(0x482A + 2 * type, a[type & 3]);
+        t.set_u16(0x483A + 2 * type, 10);
+        t.set_u16(0x484A + 2 * type, long_rows ? 8 : 9);
+        t.set_u16(0x485A + 2 * type, long_rows ? 2 : 4);
+    }
+    // Tool prices (3.8.4): 8 words for tool 3 (stations 480 / 960), then 8 for tool 8 (bus stops 2 / 10).
+    t.set_u16(tr::kDsToolPriceCounts + 2 * 3, 8);
+    t.set_u16(tr::kDsToolPriceCounts + 2 * 8, 8);
+    for (unsigned type = 0; type < 8; ++type) {
+        t.set_u16(tr::kDsToolPrices + 2 * type, type < 4 ? 480 : 960);
+        t.set_u16(tr::kDsToolPrices + 2 * (8 + type), type < 4 ? 2 : 10);
     }
     for (unsigned j = 0; j < 5; ++j) {
         t.set_u8(0x47EE + 5 * 8 + j, 0x82);

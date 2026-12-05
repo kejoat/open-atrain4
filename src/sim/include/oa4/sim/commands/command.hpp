@@ -152,6 +152,24 @@ struct TrackDrag {  // straight drag of a track tool (454e:0006), the inputs the
         f("steps", s.steps);
     }
 };
+struct TrackSlope {  // rail / road tool with a slope variant (454e:0b3c, 3.8.3): build or remove one slope
+    static constexpr std::string_view kName = "track_slope";
+    std::int32_t road = 0;
+    std::int32_t variant = 1;  // 1..4: rising in direction 1, 3, 5, 7
+    std::int32_t remove = 0;
+    std::int32_t x = 0;  // cursor screen cell
+    std::int32_t ys = 0;
+    std::int32_t view_level = 3;
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("road", s.road);
+        f("variant", s.variant);
+        f("remove", s.remove);
+        f("x", s.x);
+        f("ys", s.ys);
+        f("view_level", s.view_level);
+    }
+};
 struct StationTool {  // station (tool 3) or bus stop (tool 8): build or remove (3.8.4b)
     static constexpr std::string_view kName = "station_tool";
     std::int32_t bus = 0;
@@ -276,7 +294,7 @@ struct SetViewLevel {  // the active map window's level: town growth's cell_free
 using Command =
     std::variant<BankOpen, LoanTake, LoanRepay, VehicleBuy, VehicleSell, VehiclePlace, VehicleRemove, VehicleReverse,
                  ScheduleSet, ScheduleMonths, TrackDrag, StationTool, StationStage, LandBuy, LandSell, Demolish,
-                 SharesBuy, SharesSell, SetSpeed, SetPause, SetFastForward, SetViewLevel>;
+                 SharesBuy, SharesSell, SetSpeed, SetPause, SetFastForward, SetViewLevel, TrackSlope>;
 
 [[nodiscard]] std::string_view name(const Command& c) noexcept;
 // "loan_take amount=1000 term=2" for logs and journals.

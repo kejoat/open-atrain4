@@ -162,9 +162,14 @@ struct Network {
     // (DS:0x5731 + 3); the mark is cleared by the Monday 0:00 job when the countdown runs out (news_weekly()).
     bool news3_shown = false;
     std::uint8_t news3_countdown = 0;
-    // Running cell count of the drag tools (5c31:DE86, +1 per build-mode cell; bridge pillars are left out where it is
-    // 2 mod 3, transport.md 3.8.2b). Not saved by the original.
+    // Running cell count of the drag tools (5c31:DE86): 0 at the start of every drag that passes the start checks,
+    // +1 per build-mode cell before its write; bridge pillars are left out where it is 2 mod 3 (transport.md 3.8.2b).
+    // Not saved by the original.
     std::uint16_t drag_cells = 0;
+    // Variant of the construction tool opened last (5c31:DE6A): the station / bus-stop type of tools 3 and 8, the
+    // track variant (0 = straight drag, 1..4 slopes) of the track tools. The station window takes the orientation of
+    // its EXPAND land area from it (quirk, transport.md 3.8.4). Not saved by the original.
+    std::int16_t tool_variant = 0;
 
     // Fills the records from the raw files AT/AS/SB/AP/PB (sizes as saves.md 1). Returns false and logs the
     // offending file if a size is wrong (nothing is changed then).
