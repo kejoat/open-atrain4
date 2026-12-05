@@ -234,8 +234,8 @@ and 1.6 ran them as original routines.
 - Load-time rebuild `1bba:0182` additionally sets: `DS:0x1676` city **type** = index of the largest of Σc0…Σc4 (4 if
   all 0), `DS:0x16B0…0x16B6` = distribution percentages (Σc4·6/128, Σc3·6/64, (Σc2+Σc1)·3/128, Σc0·6/128, each ≤ 100),
   `DS:0x16A4` stations, `DS:0x16A6` used train slots 0…29, `DS:0x16AA` bus stops, `DS:0x16AC` used bus slots 30…49,
-  `DS:0x16AE` of those with bit 0 of byte 0. These are **only** computed at load *(code; quirk if the Growth window
-  does not recompute them — open)*.
+  `DS:0x16AE` of those with bit 0 of byte 0. They are computed at load and **each time the Wachstum window opens** (it calls `1bba:0182`,
+  [`ui.md`](ui.md) 8.4) *(code)*.
 - `track_stats` `1bba:0452` (load and every full block round) **(verified: 200 incl. the snapshot values 0 / 25 / 875)**:
   for each of the 1024 DR entries whose DC count n (`5c31:4146 + 2k`, signed) is > 0, count over its 12 levels by
   track kind (`DS:0x1D32[sprite]`): kinds 5, 7 → a; kinds 1, 2, 4, 9…13 → c, and if the level is > 3 and the entry's
@@ -442,8 +442,8 @@ wealth tax of ≈ 6.2 million units every June — the original's own behaviour,
 
 Buy/sell windows `5388` (sell list, offer: total sales, quarter profit, growth, commission; sales gains to `DS:0x15DC`,
 fees to `DS:0x1378`, [`economy.md`](economy.md) 3.2). `5388:1002` builds the list of businesses for sale: scan origin
-`rr(0, 127)` twice, then per cell `rr(0, 60) > 1` decides whether to look at it (plus turnover). It runs once at a new
-game ([`economy.md`](economy.md) 12 step 4) and is by far the biggest RNG consumer of the set-up: **18,380 draws on
+`rr(0, 127)` twice, then per cell `rr(0, 60) > 1` decides whether to look at it (plus turnover). It runs at a new
+game ([`economy.md`](economy.md) 12 step 4) and again **every time the Filialen window opens** ([`ui.md`](ui.md) 8.4) and is by far the biggest RNG consumer of the set-up: **18,380 draws on
 Como, 18,549 on Berlin** (plus 234 for the first prices and 37 for the volume step) — this is where the ≈ 18,800
 `rand()` steps after a new game seen in DOSBox (rng.md) come from. The remake must run it there to keep the RNG in
 step.
