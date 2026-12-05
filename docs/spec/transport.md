@@ -45,7 +45,7 @@ product – such overflows are part of the rule. Map cells (x, y) and the stagge
 |---|---|---|---|
 | 0…29 | trains: passenger (models 1…30), **monorail (31, 32)** and freight (33…42), all bought in the train dialog (6.1) | AS (60 records) | AP bit per slot |
 | 30…49 | buses (`BUS 01…20`) | SB (40 records) | PB 2-bit field per slot |
-| 50, 51 | the two **Super Project** trains: slot 50 = Starlight (model 53), slot 51 = Mag-Lev (model 54), created by the project code when the line reaches the map edge (6.3); class 3 | AS, but see quirks 4.6 | AP bit per slot |
+| 50, 51 | the two **Super Project** trains: slot 50 = HGV (manual: Starlight, model 53), slot 51 = Schwebebahn (Mag-Lev, model 54), created by the project code when the line reaches the map edge ([`super-projects.md`](super-projects.md) 6); class 3 | AS, but see quirks 4.6 | AP bit per slot |
 
 Monorails are ordinary train slots; there is no separate monorail slot range *(code: `33d2:0006`, `5051:1250`)*.
 
@@ -206,7 +206,7 @@ byte `DS:0x1002 + k`: **0 = build, 1 = remove** (buttons 0x3E8/0x3E9; the drag t
 | 20 | `454e:1262` | **tunnel** (Project menu), rail or road by `DS:0x107E` |
 | 21 | `454e:1262` | **bridge** (Project menu), rail or road by `DS:0x1080` |
 | 24 | `454e:1262` | **monorail track** (Project menu) |
-| 25, 26 | `5051:003c`, `5051:0918` | Super Projects Starlight / Mag-Lev (6.3) |
+| 25, 26 | `5051:003c`, `5051:0918` | Super Projects HGV / Schwebebahn ([`super-projects.md`](super-projects.md)) |
 
 The track tools set the piece kinds they work with (`454e:1262`): main kind `5c31:032E`, slope kind `5c31:04C2`,
 second kind `5c31:1A6E`, third kind `5c31:1ADE` (−9 = none) and the route class `5c31:DE7A`:
@@ -412,10 +412,11 @@ first empty record, zero the last one.
 
 `write_piece(x, y, L, P)` (P = 0xFF removes) returns 0 on success, −1 if refused (nothing written):
 
-1. **Super Project line** (`454e:175a`): refused if L = (project level + 1) of Starlight or Mag-Lev (`DS:0x1C06`,
+1. **Super Project line** (`454e:175a`): refused if L = (project level + 1) of the HGV or the Schwebebahn (`DS:0x1C06`,
    `DS:0x1C1E`) and either the piece at L − 1 is the project guideway (kind 3), or the piece at L is 0x45 (d = 1) /
    0x47 (d = 7) and walking from the cell in that direction (until x < 1, y < 1, x > 126 or 128 steps) ends on the
-   project's end cell (`DS:0x1C08/0A`, `0x1C20/22`).
+   project's picked point P (`DS:0x1C08/0A`, `0x1C20/22`). P lies six rows above the line, so the second case never
+   matches: tunnel parts of a project line are not protected (quirk; *verified: oracle*, [`super-projects.md`](super-projects.md) 7).
 2. Build (P ≠ 0xFF) with the rail, road or monorail tool: `cell_free(x, y, L, 1, 1, 0)` must be ≠ 0.
 3. Bridge and monorail tools: every corner height must be ≤ 4L (the terrain stays below L); bridge tool also: ground
    level (`31c9:0008`) < 3 – **bridge cells exist only over ground lower than the normal level 3** (water, valleys);
@@ -478,8 +479,8 @@ pieces – and compares every byte of MB, MR, MH, MA, DB, DR, DC, AP, PB, AS, AT
 and bookings with a Python model of these sections (`model.py`): **19,700 drags on Berlin, Wien and Seattle, all
 identical**, about 3,100 of them changing the map (switches 0x50…0x5F with `AP` records, road junctions 0x8E with
 `PB` records, level crossings, supports 0x0F/0x3C…0x3F, bridges 0x7D/0x7F, monorail 0x60…0x63, tunnels
-0x45/0x47/0x79/0x7B, removals). Not exercised: the monorail start on a station's fifth track, the Super Project line
-protection (no project on these maps), full `AP`/`PB` tables.
+0x45/0x47/0x79/0x7B, removals). Not exercised: the monorail start on a station's fifth track, full `AP`/`PB` tables (the Super
+Project line protection was run in SP.0, [`super-projects.md`](super-projects.md) 7).
 
 **Remake against the original (M9.1).** A local script (`local/tmp/m91/cmp_construction.py`, not committed: it needs
 the player's files) runs the original routines in Unicorn – the drag `454e:0006` with the real preview `454e:184a`,
@@ -1506,46 +1507,15 @@ refused (0x54). Then flags &= 0x24 (bits 2, 5 kept), state 1, bytes 0x02…0x16,
 n, speed delay and name stay), redraw, `book_expense(v / 30, c / 4)` with v = the clicked vehicle. **Quirk:** c is
 the fee of the vehicle **selected in the list**, not of the one removed.
 
-### 6.3 Super Projects: Starlight and Mag-Lev (tools 25, 26; `5051`) *(code; manual: [`manual-rules.md`](manual-rules.md) 3.3)*
+### 6.3 Super Projects HGV and Schwebebahn (tools 25, 26; `5051`)
 
-Two projects p = 0 (Starlight, state `DS:0x1C02`, data `DS:0x1C04…0x1C18`) and p = 1 (Mag-Lev, `DS:0x1C1A`,
-`DS:0x1C1C…0x1C30`); state 0 = none, 1 = under construction, 2 = finished.
+The whole Super Project behaviour (dialog, reduced-map pick, level choice, survey and cost lines, ACCEPT, the build
+step `5051:0ede`, halts, completion `5051:1250`, the line guard, news, save words, quirks, editor contract) is in
+[`super-projects.md`](super-projects.md) (SP.0, *verified: oracle and DOSBox*). Short form: project p = 0 is the HGV
+(manual: Starlight; state `DS:0x1C02`), p = 1 the Schwebebahn (Mag-Lev; `DS:0x1C1A`); the line runs straight from an
+edge of the reduced map to the opposite map edge, one cell per working day; on completion slot 50 / 51 gets the
+project train (model 53 / 54, five cars at the last cell, map-edge portals 0x08 at both ends). Train-related details:
 
-- **Dialog** (`5051:003c` / `5051:0918`, only in state 0): buttons 1000/1001 choose the direction (0 → 3, 1 → 5,
-  stored in `0x1C04`/`0x1C1C`); a point picked on the reduced map (`DS:0x5830/0x5832`) gives the start cell; `5051:02be`
-  picks the project level: 3, or 4 if level 3 is blocked (the straight line to the map edge is tested at levels 3,
-  4 and 5 by `5051:0312`; none free → message (0x16, 0x39)); the survey
-  `5051:0d38` walks to the edge and returns the cell count n, the land sum `6a1a:753A` = Σ land_class_price and the
-  terrain sum `5c31:1A5E` = Σ `DS:0x587A[terrain class]` (class from `5051:11b4`, 0…4). Cost lines (i16):
-  Starlight: right of way `land + n`, R&D `15n`, foundations `50T + 30n`, infrastructure `land + 40T + 50n`,
-  miscellaneous = infrastructure/10 + foundations/10 + R&D/10; total = Σ of the five × **2,500**. Mag-Lev: `land + n`, `30n`,
-  `50T + 35n`, `land + 45T + 50n`, misc; total = Σ × **3,750**.
-- **ACCEPT** (0x3EA): refused when both projects would start at the same cell with the same direction; then
-  `cash_check_afford(total)`, `book_expense(0, total)`, state 1.
-- **Construction:** working days only (day type ≠ 5, 6) at 16:00 sub-tick 55 (Starlight, `5051:0dee`) / 15:00 sub-tick
-  21 (Mag-Lev, `5051:0e66`), main-loop steps 15/14: `5051:0ede`(p, dir flag, &head, level L) advances the line by
-  one cell *(code; verified: oracle, 4,309 steps on Seattle, Wien and Berlin against a model of this text, all map
-  bytes and results identical)*. The head cell H is kept in `DS:0x1C0C/0E` (Starlight) / `0x1C24/26` (Mag-Lev); d = 3
-  (flag 0) or 5 (flag 1); "above terrain at l" = all four corners ≤ 4l.
-  1. The cell behind (H − d) gets at level L + 1 the track piece 0x43 (d = 3) / 0x41 (d = 5), or the tunnel-mouth
-     piece 0x47 / 0x45 if it is not above terrain at L + 1 – every call, even when the step then fails.
-  2. Next cell N = H + d; N.x < 0 (d = 3), N.x > 127 (d = 5) or N.y > 127 → return **1** (edge reached).
-  3. Both H and N must be free: no `DB` sprite and no track at L (`4fa9:0600`; also refused when the `MA` byte is
-     ≠ 0 and ground level + (`MA` & 8) > L), no track at L + 1, `MA` = 0, and terrain class (`5051:11b4`, from the land
-     class of the `DB` sprite at the ground level) ≠ 4 (buildings, stations, towers); else return **−1** (retried the
-     next working day, nothing else changed).
-  4. Head := N. If the old head is above terrain at L + 1: its piece at L = the guideway 0x65 (d = 3) / 0x64 (d = 5)
-     if the piece at L − 1 is a pillar 0x37, else 0x67 / 0x66; its piece at L + 1 = **0x1C** (construction marker,
-     replaced by step 1 on the next call).
-  5. If N's terrain class < 2 (water 0, open ground 1) and N.y is even: supports under N at L with the pseudo tool
-     100 (Starlight) / 101 (Mag-Lev): piece 0x37 on every level from the bottom found by 3.8.2b (these tools pass all
-     occupied levels down to a track piece or level 0) up to L − 1, 0x0F on soil levels; skipped entirely when a
-     level between the ground and L − 1 holds track or a sprite that is neither water 0x34 nor buildable.
-  Return 0.
-- **Completion** (`5051:1250`): state 2; track sprite 0x08 (map-edge portal) at the start cell and at the last cell,
-  on the project level + 1; slot 50 (Starlight) / 51 (Mag-Lev) is set to flags 1, model 53 / 54, 5 cars
-  all on the last cell, d[0…5] = the project direction. From then on the train runs like any vehicle (class 3:
-  portals, stations, revenue); it cannot be sold or removed (6.2).
 - **Stations on a finished line** *(verified: oracle `test_sp_station.py`, Seattle)*: the project track at level L + 1
   is ordinary straight rail 0x41/0x43 (tunnel mouths 0x45/0x47 do not qualify). The station tool accepts it, and the
   station stamping writes through `set_piece` (`1f6e:037e`), not the piece writer, so the Super Project guard of
@@ -1655,8 +1625,10 @@ All `vehicle_book_*` calls also add to the vehicle's u16 daily counters and satu
   booking).
 - Closed 2026-12-05 (M9.1): the building tools and demolition (their remove mode) and the land tool (3.8.5;
   `DS:0x16A0` is the airport flag set by building tool 22, cleared by its removal; `DS:0x16A2` the port count).
-- Still open: `DS:0x5830/0x5832` (Super Project dialog point); the monorail start on a
-  station's fifth track, the project-line protection and full `AP` / `PB` tables were not exercised by the oracle runs
+- Closed 2026-12-05 (SP.0): `DS:0x5830/0x5832` (reduced-map start point of the Super Project pick) and the
+  project-line protection ([`super-projects.md`](super-projects.md) 4.2, 7).
+- Still open: the monorail start on a
+  station's fifth track and full `AP` / `PB` tables were not exercised by the oracle runs
   (3.8.2c); the UI parts of the drag (`454e:184a` preview, cursor picking) are described only as far as they choose
   the cells; off-map reads (cursor rows above the map, walks leaving the map) are left out of the oracle cases.
 - Building tools (3.8.5), open: the ski-slope check reads an uninitialised local (−5 when it is 0; the remake and the
@@ -1701,8 +1673,8 @@ All `vehicle_book_*` calls also add to the vehicle's u16 daily counters and satu
    (elevated), a tunnel (underground view) and a bridge; remove a stretch (one fifth).
 10. Station window: EXPAND price = (400,000 + land) / 4 for a small station, REDUCE = 80,000 / 4; check the platform
     count after each step.
-11. Order Starlight: compare the five cost lines with 6.3; watch one cell per working day at 16:00 and the train
-    appearing in slot 50 when the edge is reached.
+11. Done 2026-12-05 (SP.0, [`super-projects.md`](super-projects.md) 10): Super Project cost lines, ACCEPT, one cell per
+    working day, completion and the train in slot 50/51.
 12. Construction (3.8.2–3.8.4): drag rail across a straight rail at a shallow angle (switch appears, `AP` record), a
     road across a road (junction 0x8E), rail across a road at a right angle (level crossing); remove one branch of a
     switch; build a rail bridge over the river (pillars under two of three cells); build a small station next to five

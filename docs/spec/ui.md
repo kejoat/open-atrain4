@@ -1339,7 +1339,10 @@ cells that differ between the two game states), station picture 98.93 % (only a 
 
 ### 16.5 Super Projects (25, 26)
 
-Windows 55 / 56 at (16, 16); dialog logic in transport.md 6.3. A sim command is needed before the UI (package G2c).
+Windows 55 / 56 at (16, 16) (HGV / SCHWEBEBAHN, opened by `5051:03c0` / `5051:0ba4`); the full dialog logic (direction
+buttons 1000/1001, reduced map at (25, 70) with rows 6…126, hover and pick lines, state labels GEPLANTE / FERTIGE
+STRECKE and DERZEIT IN BAU / PROJEKT FERTIG, ANNEHMEN 0x3EA, news of the HGV window, simulation halted while open) is in
+[`super-projects.md`](super-projects.md) 4. A sim command is needed before the UI (package G2c).
 
 ### 16.6 Station window (map click, windows 85 / 86 / 87) *(code)*
 

@@ -57,8 +57,8 @@ are very likely right; items marked *(guess)* are interpretations of what a rout
 | 11 | `0x1C69` | `vehicle_step(DS:0x0FA8)` `4390:00e4` | move/load/unload the vehicle in the current round-robin slot; revenue and costs booked here |
 | 12 | `0x1C7A` | `4fa9:0360` | countdown 11→0 for a blinking UI element *(guess)* |
 | 13 | `0x1C7F` | `41ce:04ba` | at sub-tick 7 of each hour: a 6-state event state machine (`DS:0x6420`), started at 14:00 *(purpose unknown)* |
-| 14 | `0x1C84` | `5051:0e66` | Mon–Fri 15:00, sub-tick 21: executes the pending **super project** of kind 1 (Mag-Lev cost estimate / construction, state `DS:0x1C1A`) *(code, [`city-and-market.md`](city-and-market.md) 0)* |
-| 15 | `0x1C89` | `5051:0dee` | Mon–Fri 16:00, sub-tick 55: same for kind 0, the Starlight super project (`DS:0x1C02`) |
+| 14 | `0x1C84` | `5051:0e66` | Mon–Fri 15:00, sub-tick 21: build step of the **Schwebebahn** Super Project (state `DS:0x1C1A` = 1: one cell, [`super-projects.md`](super-projects.md) 5) *(code; verified: DOSBox)* |
+| 15 | `0x1C89` | `5051:0dee` | Mon–Fri 16:00, sub-tick 55: same for the **HGV** Super Project (manual: Starlight, `DS:0x1C02`) |
 | 16 | `0x1C8E` | `town_growth_tick` `1bba:14a8` | every 78 sub-ticks (0, 78, 156, 234): advance the growth index `DS:0x398E` (0…100) and grow the town around one development site (uses the RNG) |
 | 17 | `0x1C94` | `check_game_end` `1177:1b0e` | at the start of each hour: win/lose checks and cash cap; nonzero → event 0xFF (leave loop) |
 | 18 | `0x1CAE` | inline | `DS:0x0FA8` += 1, wraps at 52 |

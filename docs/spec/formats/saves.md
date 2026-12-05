@@ -220,10 +220,11 @@ found, meaning not yet.
 | `0x12A4` | w | `6a1a:619C` | office-hours flag (recomputed on load) |
 | `0x12A6` | w | `DS:1C00` | economy index 5…220 |
 | `0x12AA`–`0x12C9` | w[16] | `DS:1BE0` | loan interest rate per loan slot (5 used) + open |
-| `0x12CA`–`0x12D7` | w[7] | `DS:1C02` | pending stock order, kind 0 |
-| `0x12D8`–`0x12ED` | w[11] | `DS:1C12` | pending stock order, kind 1 (`1C1A` = state) |
-| `0x12EE`–`0x12F5` | w[4] | `DS:1C2A` | open |
-| `0x12F6`, `0x12F8` | w | `DS:1C10`, `DS:1C28` | open |
+| `0x12CA`–`0x12D7` | w[7] | `DS:1C02…1C0E` | **HGV Super Project**: state, direction flag, level, picked point x/y, head cell x/y ([`../super-projects.md`](../super-projects.md) 2) |
+| `0x12D8`–`0x12DF` | w[4] | `DS:1C12…1C18` | HGV cost lines 2–5 |
+| `0x12E0`–`0x12ED` | w[7] | `DS:1C1A…1C26` | **Schwebebahn Super Project**: same seven words |
+| `0x12EE`–`0x12F5` | w[4] | `DS:1C2A…1C30` | Schwebebahn cost lines 2–5 |
+| `0x12F6`, `0x12F8` | w | `DS:1C10`, `DS:1C28` | cost line 1 (right of way) of HGV / Schwebebahn *(code; verified: DOSBox, Berlin map file vs. memory after a new game)* |
 | `0x1314`–`0x1318` | w ×3 | `DS:1EAC/AE/B0` | open |
 | `0x131A`, `0x131C` | w | `DS:1EA4`, `DS:0E0C` | open |
 | `0x131E` | w | `6a1a:A28E` | Spielinfo diagram vehicle: the slot chosen in window 8 (0–29 trains, 30–49 buses; [`../ui.md`](../ui.md) 17.3) |
