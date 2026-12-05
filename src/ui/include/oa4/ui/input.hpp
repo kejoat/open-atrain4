@@ -76,10 +76,14 @@ struct PollResult {
     bool entry_report_inverted = false;       // the reported entry had flag bit 6
 };
 
-// Mouse range of the remake for a canvas: every pixel, so the pointer's tip (its hotspot) reaches the last row and
-// column (owner report 2026-12-05; the original's driver range x 1..638, y 1..462 left the bottom rows out). The
-// cursor picture is clipped at the canvas edge (SoftwareCursor). Rect fields are min x, min y, max x, max y.
+// Mouse range for a canvas. Classic 640x480 keeps the original driver range (x 1..638, y 1..462, spec 4.1); larger
+// canvases (widescreen) let the pointer's tip reach every pixel up to the last row and column (owner decisions
+// 2026-12-05). The cursor picture is clipped at the canvas edge (SoftwareCursor). Rect fields: min x, min y, max x, max
+// y.
 [[nodiscard]] constexpr render::Rect mouse_range(render::Size canvas) noexcept {
+    if (canvas.w <= 640 && canvas.h <= 480) {
+        return {1, 1, 638, 462};
+    }
     return {0, 0, canvas.w > 0 ? canvas.w - 1 : 0, canvas.h > 0 ? canvas.h - 1 : 0};
 }
 

@@ -365,7 +365,7 @@ void GameApp::set_canvas(render::Size size) {
     const render::Point cursor = desk_ ? desk_->input().position() : render::Point{420, 300};
     canvas_.resize(size);
     desk_ = std::make_unique<ui::Desktop>(canvas_, res_.ui, res_.cursor);
-    // The original's driver range is x 1..638, y 1..462 (ui.md 4.1); the remake lets the pointer reach every pixel.
+    // Classic keeps the original driver range (x 1..638, y 1..462, ui.md 4.1); widescreen reaches every pixel.
     desk_->input().set_range(ui::mouse_range(size));
     desk_->input().set_position(cursor);
     // Saved backgrounds belong to the old canvas: menus and windows are dropped, the screen is drawn again.
