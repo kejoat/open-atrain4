@@ -254,6 +254,13 @@ private:
 };
 
 }  // namespace
+
+void reset_track_tool_memory() noexcept {
+    for (const int k : {0, 5, 20, 21}) {
+        variant_of(k) = 0;
+    }
+}
+
 }  // namespace oa4::app::tools
 
 namespace oa4::app::factory {

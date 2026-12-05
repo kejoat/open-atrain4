@@ -225,4 +225,9 @@ ScheduleSelection& schedule_selection() noexcept {
     return s;
 }
 
+void reset_vehicle_ui_memory() {
+    selections() = VehicleSelections{};
+    schedule_selection() = ScheduleSelection{};
+}
+
 }  // namespace oa4::app::tools

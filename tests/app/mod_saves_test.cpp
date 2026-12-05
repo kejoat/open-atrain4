@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "../sim/sim_test_util.hpp"
+#include "../test_tmp.hpp"
 #include "oa4/app/game_mods.hpp"
 #include "oa4/app/session.hpp"
 #include "oa4/save/save_set.hpp"
@@ -24,7 +25,7 @@ namespace fs = std::filesystem;
 using namespace oa4;
 
 fs::path temp_dir(const char* name) {
-    const fs::path dir = fs::temp_directory_path() / "oa4-mod-saves-test" / name;
+    const fs::path dir = oa4::test::unique_root("oa4-mod-saves-test") / name;
     fs::remove_all(dir);
     fs::create_directories(dir);
     return dir;

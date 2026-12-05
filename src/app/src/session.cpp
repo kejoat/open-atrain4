@@ -1,6 +1,7 @@
 #include "oa4/app/session.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <exception>
 #include <format>
 #include <fstream>
@@ -195,7 +196,10 @@ SlotInfo read_slot_info(const fs::path& folder) {
     return info;
 }
 
-GameSession::GameSession() = default;
+GameSession::GameSession() {
+    static std::atomic<std::uint64_t> next_id{1};
+    id_ = next_id.fetch_add(1);
+}
 GameSession::~GameSession() = default;
 
 void GameSession::setup_transport(const world::GameTables& tables) {
