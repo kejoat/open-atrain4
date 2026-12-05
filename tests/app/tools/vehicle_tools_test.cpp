@@ -164,6 +164,27 @@ TEST_CASE("vehicle purchase: window 32 buys and sells with the original's inputs
     CHECK(ctx.manager.empty());
 }
 
+TEST_CASE("vehicle purchase: TECHNISCHE ANGABEN text and numbers sit where the capture has them", "[app][tools][g3]") {
+    // Capture tools/01 (window 32 at (16, 16)): model name from x 288, type text from x 360, the last cell of the
+    // KAPAZITAET and GRUNDTARIF numbers at x 424. Test glyphs of the digits have only their left column set.
+    G3Context ctx;
+    ctx.texts.model_name[18] = "7777777";
+    ctx.texts.type_name[18] = "8888";
+    REQUIRE(ctx.open("tool_train_purchase"));
+    ctx.click({16 + 8 + 137 + 20, 16 + 34 + 19 * 7 + 9});  // model 18
+    namespace vc = app::tools::vcolour;
+    const int row = 16 + 282 + 2 + 5;
+    CHECK(ctx.at(288, row) == vc::ink);
+    CHECK(ctx.at(287, row) != vc::ink);
+    CHECK(ctx.at(296, row) == vc::ink);
+    CHECK(ctx.at(360, row) == vc::ink);  // type text
+    CHECK(ctx.at(359, row) == vc::white);
+    for (const int dy : {19 + 2, 38 + 2}) {  // value 0 prints one digit, in the last cell
+        CHECK(ctx.at(424, 16 + 282 + dy + 5) == vc::ink);
+        CHECK(ctx.at(422, 16 + 282 + dy + 5) == vc::white);
+    }
+}
+
 TEST_CASE("vehicle purchase: window 37 buys a bus", "[app][tools][g3]") {
     G3Context ctx;
     REQUIRE(ctx.open("tool_bus_purchase"));

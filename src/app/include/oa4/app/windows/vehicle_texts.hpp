@@ -13,6 +13,7 @@ namespace oa4::app {
 struct VehicleTexts {
     static constexpr std::size_t kModels = 53;  // model 0 ("-------") and 1..52
     std::array<std::string, kModels> model_name{};
+    std::array<std::string, kModels> type_name{};  // DS:0x07C0: PERSONENZUG, STADTBUS, ... (TECHNISCHE ANGABEN)
     std::array<std::string, 8> state_name{};
     std::array<std::string, 3> speed_name{};
     std::array<std::string, 7> label{};  // TYP:, KM/H:, ST:, PASSAGIERE:, GÜTER:, KOST:, ERTRAG:

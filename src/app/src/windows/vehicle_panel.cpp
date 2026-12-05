@@ -49,6 +49,7 @@ VehicleTexts read_vehicle_texts_from_exe(std::span<const std::uint8_t> exe) {
     };
     VehicleTexts t;
     strings(0x0A3C, [&](std::size_t i, std::string s) { t.model_name[i] = std::move(s); }, t.model_name.size());
+    strings(0x07C0, [&](std::size_t i, std::string s) { t.type_name[i] = std::move(s); }, t.type_name.size());
     strings(0x034E, [&](std::size_t i, std::string s) { t.state_name[i] = std::move(s); }, t.state_name.size());
     strings(0x038C, [&](std::size_t i, std::string s) { t.speed_name[i] = std::move(s); }, t.speed_name.size());
     strings(0x0BD4, [&](std::size_t i, std::string s) { t.label[i] = std::move(s); }, t.label.size());
