@@ -378,8 +378,8 @@ void esc(app::GameApp& a) {
     a.frame(0);
 }
 
-// The window at Classic 640x480: 600x336 centred on the canvas.
-constexpr render::Point kWin{20, 72};
+// The window at Classic 640x480: 600x362 centred on the canvas.
+constexpr render::Point kWin{20, 59};
 render::Point at(std::int32_t x, std::int32_t y) {
     return {kWin.x + x, kWin.y + y};
 }
