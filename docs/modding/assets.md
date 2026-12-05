@@ -42,7 +42,8 @@ original's size and colours. Larger or true-colour art is planned for after vers
   original font (8 for `.M08`, 16 for `.M16`), in the original order (the first glyph is the space). White (or
   palette entry 1) is a set pixel. The sheet must have exactly 128 pixels × (rows × glyph height).
 - **Sounds:** WAV with uncompressed PCM, 8 or 16 bit, mono or stereo, 4000 to 48000 Hz, at most 10 minutes; or FLAC in
-  CD format (16 bit, stereo, 44100 Hz). If the same mod has both, the WAV is used.
+  CD format (16 bit, stereo, 44100 Hz); decoding stops after 10 minutes. If the same mod has both, the WAV is used.
+- **PNG files** have exactly one `PLTE` chunk (before the image data) and a `tRNS` chunk no longer than the palette.
 
 A file that breaks a rule is **not used**: the log names the mod, the file and the values (for example
 `sprites/T01.X32/1.png rejected: size 32 x 6, the original is 32 x 8`), and the game takes the same file from the

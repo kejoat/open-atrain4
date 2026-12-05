@@ -82,7 +82,8 @@ flowchart TB
 
 - **Lua 5.4.x** (ADR 0002; current upstream 5.4.8; Lua 5.5 exists since Dec 2025, see D9), built **as C++** so Lua
   errors unwind C++ destructors (`SOL_EXCEPTIONS_SAFE_PROPAGATION` is then valid), through a vcpkg overlay port with
-  these compile definitions (no edits to Lua's sources):
+  these compile definitions (and one small source patch since M8.13: the pattern matcher in `lstrlib.c` reports its
+  steps, see 4.4 and [`mod-security.md`](mod-security.md)):
   - `luai_makeseed(L)` = a constant: Lua 5.4 otherwise seeds the string hash from `time(NULL)` and three addresses
     (`lstate.c`), so `pairs()` order over string keys could differ between runs.
   - `luai_numpow` = deterministic power: exact for integer exponents (square-and-multiply), error for others.
@@ -127,7 +128,10 @@ The ui context gets the same list plus the full `math` library (floats are harml
   swallow the abort; the call unwinds to C++.
 - **Memory cap** per state through a counting `lua_Alloc` (default 64 MiB per mod). Exceeding it fails the
   allocation (`LUA_ERRMEM`), handled like any mod error. Note: a host function counts as one instruction, so host
-  functions that can be expensive (string building, table copies) check sizes themselves.
+  functions that can be expensive (string building, table copies) check sizes themselves, and host-side queues
+  (effects, ui messages, Extras entries, dialogs) have their own count limits (M8.13).
+- **Pattern matching** (`string.find/match/gmatch/gsub`) is charged per matching step, scanned character and compared
+  byte (patched `lstrlib.c`, M8.13), so backtracking cannot freeze the game.
 - **Never wall-clock limits:** aborting on time would make results depend on the PC. Hook timing is measured only for
   the log and the diagnostics overlay ("slow mod" warning).
 - Recursion depth: Lua's own C-stack limit (`LUAI_MAXCCALLS`) turns deep recursion into a normal error.

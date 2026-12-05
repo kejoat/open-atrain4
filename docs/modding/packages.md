@@ -64,6 +64,9 @@ restart; a disabled mod's maps leave it at once.
   512 MiB in total, and a compression ratio of at most 100:1 for every file of 64 KiB or more and for the whole zip.
   The game never unpacks a zip to disk; it reads the files directly and stops as soon as a file produces more data
   than its header says.
+- JSON data files (rule patches, `texts/<lang>.json`, `maps/<folder>/map.json`): at most 4 MiB and 500,000 values
+  each, nesting at most 64 levels, no duplicate keys; `mod.json` at most 1 MiB. Only the first 50 problems of a file
+  are listed.
 - **No files of the original game.** A mod must not contain any file of A IV Network$ / A-Train IV / C.E.O., renamed
   or not: every file is compared with the sizes and SHA-256 hashes of all known editions (`data/editions/*.tsv`), and
   a match rejects the package with the name of the original file. The game reads original data from the player's
