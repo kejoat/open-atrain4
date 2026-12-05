@@ -1,8 +1,8 @@
 ---
 /*
- * The game's own window for a catalogue entry (a buy window, a tool window), cropped from a screenshot of the running
- * game and scaled by a whole factor, so the pixels stay hard. The first picture is shown, further variants sit in a
- * fold-out. No credit line here: every catalogue page carries it once (owner decision 2026-12-05).
+ * The framed picture panel of the game's own window for a catalogue entry (a buy window, a tool window), cropped from a
+ * screenshot of the running game (scripts/make-catalogue-pics.mjs) and scaled by a whole factor, so the pixels stay hard.
+ * Only the first stem is used (further variants are visible in the panel itself). No credit line here: every catalogue page carries it once (owner decision 2026-12-05).
  * Files: src/assets/catalogue/<group>-<capture name>.webp
  */
 interface Props {
@@ -15,26 +15,15 @@ interface Props {
 
 const files = import.meta.glob<{ default: ImageMetadata }>('../assets/catalogue/*.webp', { eager: true });
 const { pics, alt, caption } = Astro.props;
-const de = Astro.locals.starlightRoute.lang === 'de';
 const find = (stem: string) => {
 	const m = files[`../assets/catalogue/${stem}.webp`];
 	if (!m) throw new Error(`CatalogPics: no picture ${stem}`);
 	return m.default;
 };
-const [first, ...rest] = pics.map(find);
+const first = find(pics[0]);
 ---
 
 <figure class="a4-shot a4-pic">
 	<img src={first.src} width={first.width} height={first.height} alt={alt} loading="lazy" decoding="async" />
 	{caption && <figcaption><span>{caption}</span></figcaption>}
-	{rest.length > 0 && (
-		<details class="a4-pic-more">
-			<summary>{de ? `Weitere Varianten (${rest.length})` : `More variants (${rest.length})`}</summary>
-			<div class="a4-pic-row">
-				{rest.map((m, i) => (
-					<img src={m.src} width={m.width} height={m.height} alt={`${alt} (${i + 2})`} loading="lazy" decoding="async" />
-				))}
-			</div>
-		</details>
-	)}
 </figure>
