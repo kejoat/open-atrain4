@@ -445,6 +445,20 @@ bool EditorShell::tower_click(render::Point cell, bool remove) {
     return run_tool_command({.command = c, .label = remove ? "remove tower" : "place tower", .refusal = {}});
 }
 
+bool EditorShell::vehicle_click(render::Point cell, bool remove) {
+    if (!doc_ || tool_ != Tool::vehicle) {
+        return false;
+    }
+    return run_tool_command(vehicle_.command(*doc_, cell, vehicle_level(cell), remove));
+}
+
+std::int32_t EditorShell::vehicle_level(render::Point cell) const {
+    if (!doc_) {
+        return 3;
+    }
+    return editor::vehicle_level(doc_->map(), {cell.x, cell.y}, working_level_);
+}
+
 bool EditorShell::run_panel_command(const editor::Command& c, const std::string& label) {
     return run_tool_command({.command = c, .label = label, .refusal = {}});
 }
@@ -684,6 +698,17 @@ std::vector<OverlayShape> EditorShell::overlay_shapes() const {
         }
         if (!p.ok || p.cells.empty()) {
             out.push_back({.kind = p.ok ? OverlayKind::selection : OverlayKind::marker, .diamond = diamond(start)});
+        }
+    }
+    if (tool_ == Tool::vehicle && cursor_ && overlays_.enabled && overlays_.brush) {
+        // The dry run of the click: the clicked cell (brush colour, or the marker colour when refused) and the selected
+        // vehicle's cars (selection colour).
+        const TransportPreview& p = vehicle_.preview(*doc_, *cursor_, vehicle_level(*cursor_), false);
+        for (std::size_t i = 0; i < p.cells.size(); ++i) {
+            const OverlayKind kind = i > 0 ? OverlayKind::selection : (p.ok ? OverlayKind::brush : OverlayKind::marker);
+            out.push_back(
+                {.kind = kind,
+                 .diamond = render::cell_diamond(view_.viewport(), doc_->map().mh, p.cells[i], working_level_)});
         }
     }
     return out;
@@ -1034,6 +1059,11 @@ void EditorShell::ui_tools() {
         }
         if (is_transport_tool()) {
             if (const auto c = transport_.ui_panel(tool_, lang_, doc_.get())) {
+                run_panel_command(*c, std::string{editor::name(*c)});
+            }
+        }
+        if (tool_ == Tool::vehicle) {
+            if (const auto c = vehicle_.ui_panel(lang_, doc_.get())) {
                 run_panel_command(*c, std::string{editor::name(*c)});
             }
         }
@@ -1445,6 +1475,17 @@ void EditorShell::ui_map_input(const render::Presentation& where) {
                 catalogue_.pick(*doc_, cursor_->x, cursor_->y);
             } else {
                 demolish(*cursor_);
+            }
+        }
+        return;
+    }
+    if (tool_ == Tool::vehicle) {
+        if (cursor_) {
+            for (const auto& [button, remove] :
+                 {std::pair{ImGuiMouseButton_Left, false}, std::pair{ImGuiMouseButton_Right, true}}) {
+                if (ImGui::IsMouseClicked(button)) {
+                    vehicle_click(*cursor_, remove);
+                }
             }
         }
         return;
