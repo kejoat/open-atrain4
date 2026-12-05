@@ -90,15 +90,15 @@ DecodedPng decode_png(std::span<const std::uint8_t> bytes, const std::string& wh
             height = be32(body, 4);
             png.bit_depth = body[8];
             png.color_type = body[9];
-            if (png.color_type != 0 && png.color_type != 3) {
+            if (png.color_type != 0 && png.color_type != 2 && png.color_type != 3 && png.color_type != 6) {
                 throw FormatError(std::format(
-                    "{}: colour type {} ({}); replacement art must be an indexed PNG (colour type 3) or 1-bit to "
-                    "8-bit greyscale",
-                    what, png.color_type,
-                    png.color_type == 2   ? "RGB"
-                    : png.color_type == 6 ? "RGBA"
-                    : png.color_type == 4 ? "grey + alpha"
-                                          : "unknown"));
+                    "{}: colour type {} ({}); mod art must be indexed (colour type 3), 1-bit to 8-bit greyscale, or "
+                    "8-bit RGB / RGBA (HD art only)",
+                    what, png.color_type, png.color_type == 4 ? "grey + alpha" : "unknown"));
+            }
+            if (png.true_colour() && png.bit_depth != 8) {
+                throw FormatError(std::format("{}: {} with {} bits per channel, expected 8", what,
+                                              png.color_type == 2 ? "RGB" : "RGBA", png.bit_depth));
             }
             if (png.bit_depth != 1 && png.bit_depth != 2 && png.bit_depth != 4 && png.bit_depth != 8) {
                 throw FormatError(std::format("{}: bit depth {}, expected 1, 2, 4 or 8", what, png.bit_depth));
@@ -139,6 +139,8 @@ DecodedPng decode_png(std::span<const std::uint8_t> bytes, const std::string& wh
                                     what, length, png.palette.size()));
                 }
                 png.alpha.assign(body.begin(), body.end());
+            } else {
+                png.colour_key = true;
             }
         } else if (type == "IDAT") {
             zdata.insert(zdata.end(), body.begin(), body.end());
@@ -157,12 +159,18 @@ DecodedPng decode_png(std::span<const std::uint8_t> bytes, const std::string& wh
         throw FormatError(std::format("{}: indexed PNG without a PLTE chunk", what));
     }
 
-    const std::size_t row_bytes = (std::size_t{width} * png.bit_depth + 7) / 8;
+    const std::size_t channels = png.color_type == 2 ? 3 : (png.color_type == 6 ? 4 : 1);
+    const std::size_t row_bytes = (std::size_t{width} * channels * png.bit_depth + 7) / 8;
+    const std::size_t unit = std::max<std::size_t>(1, channels * png.bit_depth / 8);  // filter unit (bytes per pixel)
     std::vector<std::uint8_t> raw = inflate_exact(zdata, (row_bytes + 1) * height, what);
     std::vector<std::uint8_t> prev(row_bytes, 0);
     png.image.width = width;
     png.image.height = height;
-    png.image.pixels.resize(std::size_t{width} * height);
+    if (png.true_colour()) {
+        png.rgba.resize(std::size_t{width} * height * 4);
+    } else {
+        png.image.pixels.resize(std::size_t{width} * height);
+    }
     const unsigned per_byte = 8U / png.bit_depth;
     const auto mask = static_cast<std::uint8_t>((1U << png.bit_depth) - 1U);
     for (std::uint32_t y = 0; y < height; ++y) {
@@ -170,9 +178,9 @@ DecodedPng decode_png(std::span<const std::uint8_t> bytes, const std::string& wh
         const std::uint8_t filter = row[0];
         std::uint8_t* cur = row + 1;
         for (std::size_t x = 0; x < row_bytes; ++x) {
-            const std::uint8_t a = x > 0 ? cur[x - 1] : 0;  // filter unit is one byte for these bit depths
+            const std::uint8_t a = x >= unit ? cur[x - unit] : 0;
             const std::uint8_t b = prev[x];
-            const std::uint8_t c = x > 0 ? prev[x - 1] : 0;
+            const std::uint8_t c = x >= unit ? prev[x - unit] : 0;
             switch (filter) {
                 case 0:
                     break;
@@ -191,6 +199,18 @@ DecodedPng decode_png(std::span<const std::uint8_t> bytes, const std::string& wh
                 default:
                     throw FormatError(std::format("{}: row {} has filter type {}, expected 0..4", what, y, filter));
             }
+        }
+        if (png.true_colour()) {
+            std::uint8_t* out = png.rgba.data() + std::size_t{y} * width * 4;
+            for (std::uint32_t x = 0; x < width; ++x) {
+                const std::uint8_t* in = cur + std::size_t{x} * channels;
+                out[std::size_t{x} * 4] = in[0];
+                out[std::size_t{x} * 4 + 1] = in[1];
+                out[std::size_t{x} * 4 + 2] = in[2];
+                out[std::size_t{x} * 4 + 3] = channels == 4 ? in[3] : std::uint8_t{0xFF};
+            }
+            std::copy(cur, cur + row_bytes, prev.begin());
+            continue;
         }
         for (std::uint32_t x = 0; x < width; ++x) {
             const std::uint8_t byte = cur[x / per_byte];

@@ -125,8 +125,14 @@ TEST_CASE("PNG reader: indexed and 1-bit round trips, unsupported files rejected
     CHECK(gray.bit_depth == 1);
     CHECK(gray.image.pixels == bits.pixels);
 
-    const Bytes rgba = formats::encode_png_rgba(1, 1, Bytes{1, 2, 3, 4});
-    CHECK_THROWS_AS(content::decode_png(rgba, "rgba.png"), formats::FormatError);
+    // RGBA (HD art, D6 (b)) is read as RGBA bytes; only the size is set on the indexed image.
+    const Bytes rgba_bytes{1,  2,  3,  4,  250, 251, 252, 0,  9,  8,   7,   255,
+                           10, 20, 30, 40, 50,  60,  70,  80, 90, 100, 110, 120};
+    const auto rgba = content::decode_png(formats::encode_png_rgba(3, 2, rgba_bytes), "rgba.png");
+    CHECK(rgba.true_colour());
+    CHECK(rgba.rgba == rgba_bytes);
+    CHECK(rgba.image.width == 3);
+    CHECK(rgba.image.pixels.empty());
     Bytes broken = formats::encode_png_indexed(img, test_palette());
     broken[20] ^= 0xFFU;  // inside IHDR: CRC mismatch
     CHECK_THROWS_AS(content::decode_png(broken, "b.png"), formats::FormatError);
