@@ -11,7 +11,7 @@ constexpr std::array<ToolInfo, 11> kTools{{
     {.tool = Tool::height, .name = Str::tool_height, .key = 'H', .available = true},
     {.tool = Tool::ground, .name = Str::tool_ground, .key = 'G', .available = true},
     {.tool = Tool::building, .name = Str::tool_building, .key = 'B', .available = true},
-    {.tool = Tool::tower, .name = Str::tool_tower, .key = 'T', .available = false},
+    {.tool = Tool::tower, .name = Str::tool_tower, .key = 'T', .available = true},
     {.tool = Tool::rail, .name = Str::tool_rail, .key = 'R', .available = true},
     {.tool = Tool::road, .name = Str::tool_road, .key = 'W', .available = true},
     {.tool = Tool::station, .name = Str::tool_station, .key = 'A', .available = true},

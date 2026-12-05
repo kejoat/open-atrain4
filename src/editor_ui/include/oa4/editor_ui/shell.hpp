@@ -27,6 +27,7 @@
 #include "oa4/editor_ui/terrain_tool.hpp"
 #include "oa4/editor_ui/texts.hpp"
 #include "oa4/editor_ui/tools.hpp"
+#include "oa4/editor_ui/tower_tool.hpp"
 #include "oa4/editor_ui/transport_tool.hpp"
 #include "oa4/editor_ui/view.hpp"
 #include "oa4/formats/palette.hpp"
@@ -138,6 +139,11 @@ public:
     // line. Returns true when the command ran without a refusal.
     bool transport_click(render::Point cell, bool remove = false);
     bool transport_drag(render::Point start, render::Point end, bool remove = false);
+    // Tower tool (M9.6): places the tower of the tool's settings at `cell` (or removes the tower there) as one undo
+    // step. Refusals go to the status line. Returns true when the command ran without a refusal.
+    bool tower_click(render::Point cell, bool remove = false);
+    [[nodiscard]] TowerTool& tower_tool() noexcept { return tower_; }
+
     // A command of a tool panel (rename, EXPAND / REDUCE, junction repair) as one undo step.
     bool run_panel_command(const editor::Command& c, const std::string& label);
     // The level the transport tools use at `cell`: the working level (0..11; demolish 0..15) or the cell's ground
@@ -245,6 +251,10 @@ private:
     bool stroke_open_ = false;
     CataloguePanel catalogue_{};
     TransportTool transport_{};
+    TowerTool tower_{};
+    // The tower panel's storey preview and the inputs it was drawn for.
+    std::vector<TowerPart> tower_parts_{};
+    std::array<std::int32_t, 4> tower_key_{-1, -1, -1, -1};
     std::optional<render::Point> drag_start_{};  // press cell of a transport drag or click
     bool drag_remove_ = false;
 

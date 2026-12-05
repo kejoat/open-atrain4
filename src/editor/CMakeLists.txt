@@ -12,6 +12,7 @@ openA4_add_module(editor
         src/journal.cpp
         src/scenario.cpp
         src/template.cpp
+        src/tower.cpp
         src/terrain.cpp
         src/transport.cpp
         src/validator.cpp

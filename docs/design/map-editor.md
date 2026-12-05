@@ -168,6 +168,11 @@ every command. Not yet: DC repair on save (E7, with the writer M9.11).
 - B: built ≤ target (else the hourly scan never grows it but the roof rule shows "complete"); bit 3 only when a
   subsidiary of categories 18–20 or a player building is on the cell; MA = 0 on cells without a tower sprite
   (town growth reads it).
+- Tool (M9.6, `SetTower` / `RemoveTower`, `src/editor/tower.*`): sprites 0x96–0xA1 and 0xA7 only (0xA2–0xA6 have extra
+  cells: building tool); refuses built > target, a roof above level 15 (also at the target height), anything else on
+  the cell, and track. A protected tower owns the subsidiary entry of `building_category(sprite)` (12, 13, 18, 19;
+  counter 2, last year 100 like the building tool); an unprotected tower and a removed tower have none. The test
+  `tower_problems()` checks this link; the random-edit test keeps rules 4.4 green.
 
 ### 4.5 Tracks and roads (`MR` bits 0–9, `DR`, `DC`; transport.md 3, 3.6a, 3.8)
 

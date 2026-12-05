@@ -10,6 +10,7 @@
 #include "oa4/core/sha256.hpp"
 #include "oa4/core/version.hpp"
 #include "oa4/editor/catalogue.hpp"
+#include "oa4/editor/tower.hpp"
 #include "oa4/editor/transport_tools.hpp"
 #include "oa4/sim/city/growth.hpp"
 #include "oa4/sim/transport/movement.hpp"
@@ -474,6 +475,8 @@ Result Document::run(const Command& c) {
             [&](const PlaceFactory& e) { return detail::run_catalogue(e, *city_); },
             [&](const AddSubsidiary& e) { return detail::run_catalogue(e, *city_); },
             [&](const RemoveSubsidiary& e) { return detail::run_catalogue(e, *city_); },
+            [&](const SetTower& e) { return detail::run_tower(e, *city_); },
+            [&](const RemoveTower& e) { return detail::run_tower(e, *city_); },
             [&](const SetMapName& e) -> Result {
                 const bool printable = std::ranges::all_of(e.name, [](char ch) { return ch >= 0x20 && ch <= 0x7E; });
                 if (e.name.size() > save::av::name_size || !printable) {
@@ -624,6 +627,8 @@ CommandPreview Document::try_command(const Command& c) const {
             [&](const SetTrackPiece& e) { return detail::run_transport(e, net); },
             [&](const SetStopName& e) { return detail::run_transport(e, net); },
             [&](const RepairJunctions& e) { return detail::run_transport(e, net); },
+            [&](const SetTower& e) { return detail::run_tower(e, city); },
+            [&](const RemoveTower& e) { return detail::run_tower(e, city); },
             [&](const auto& e) {
                 return refuse(Refusal::invalid_argument,
                               std::format("{}: no dry run for this command", std::decay_t<decltype(e)>::kName));

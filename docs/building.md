@@ -155,7 +155,7 @@ Headless uses SDL's software renderer, so its present is far slower than a GPU's
 and without parallel builds. Reference (release, 2026-12-05, 960x540 canvas at zoom 4, speed 40): about 6 ms per
 frame in total, of which map 2 ms, present 4 ms (software), simulation and UI below 0.2 ms.
 
-## Map editor (M9.3 shell, M9.4 terrain, M9.5 catalogue, M9.7 tracks and stations)
+## Map editor (M9.3 shell, M9.4 terrain, M9.5 catalogue, M9.6 towers, M9.7 tracks and stations)
 
 ```text
 openA4 --editor [folder] [--data <folder>] [--user-dir <dir>] [--headless --frames N --save-as <folder>]
@@ -182,7 +182,7 @@ graphics (terrain diamonds only, no game data), which is what the smoke test and
   `<user dir>/editor/maps/<name>/`; the original folder is never written. Autosave every 3 minutes into
   `<user dir>/editor/autosave/`.
 - **Tools**: Select (inspector), Terrain (H, M9.4), Ground and Building (G, B, M9.5), Rail, Road, Stations and
-  Demolish (R, W, A, D, M9.7); the other tools are listed and come with M9.6, M9.8 and M9.9.
+  Demolish (R, W, A, D, M9.7), Towers (T, M9.6); the other tools are listed and come with M9.8 and M9.9.
 - **Terrain tool** (`src/editor/terrain.*`, `src/editor_ui/src/tools/terrain_tool.cpp`): raise, lower, level (to the
   height under the pointer where the stroke starts), smooth, set height and water, with a round brush (brush size
   1–9 = radius 0–8 cells) and a strength of 1–16 quarter levels. The left button uses the tool, the right button
@@ -208,6 +208,16 @@ graphics (terrain diamonds only, no game data), which is what the smoke test and
   Every paint goes through the game's setter rules (`1f6e:00aa`: equal rows are shared, DC stays equal to the
   recount); when the catalogue is full the edit is refused and the status line names the counts
   (`511 of 511 stacks in use`). The remake-only "unlimited catalogue" option is M9.16.
+- **Tower tool** (M9.6; `src/editor/tower.*`, `src/editor_ui/src/tools/tower_tool.cpp`): the left button places an
+  office tower (sprites 0x96–0xA1 and 0xA7 at the cell's ground level; 0xA2–0xA6 have extra cells and stay with the
+  building tool), the right button removes it. The panel sets the storeys built and the target (1–8, built never above
+  the target), the *growing* bit (MA bit 7) and the *protected* bit (MA bit 3), and shows a storey preview: the
+  sprites the game's map renderer draws for that MA byte (ground, one sprite per storey, growing or finished roof, as
+  they would look on the cell under the pointer). The tower and the subsidiary table stay consistent: a protected
+  tower has the entry of its category (0x96: 12, 0x97: 13, 0x98–0x9C: 18, 0x9D–0xA1: 19), an unprotected one none,
+  changing the sprite moves the entry, removing the tower removes it. Refused (status line, nothing changes): a roof
+  above level 15, anything else in the way (a building, track, a sprite above the tower), a full subsidiary table.
+  Every click is one undo step; journal commands `set_tower` and `remove_tower`.
 - **Rail, road and station tools** (M9.7; `src/editor/transport.*`, `src/editor_ui/src/tools/transport_tool.cpp`):
   they are the game's own construction tools (the M9.1 commands `track_drag`, `track_slope`, `station_tool`,
   `station_stage` in free mode: no cost, no booking, the same rules), so a tool builds exactly what the game's tool
