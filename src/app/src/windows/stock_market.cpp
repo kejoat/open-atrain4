@@ -169,7 +169,10 @@ public:
         load_names(ctx);
         ctx.play_sound("STOCK.VOC");  // 518d:02c2, before the screen is saved
         ui::Desktop& desk = ctx.desktop();
-        picture_drawn_ = desk.draw_picture("STOCK.256", 0, 0, kScreenSave);
+        // The 640x480 screen sits in the centred dialog area (widescreen; (0, 0) in Classic), every position below is
+        // the original's plus that origin.
+        o_ = ctx.dialog_origin();
+        picture_drawn_ = desk.draw_picture("STOCK.256", o_.x, o_.y, kScreenSave);
         ctx.set_palette(PaletteChoice{.file = "PLTJ.COL", .bank = 2});
         offer_messages(ctx);
         if (g_remembered.session != session) {
@@ -177,10 +180,10 @@ public:
         }
         mem_ = g_remembered;
         cursor_ = 0;
-        set_hit_offset(kHitOrigin);
-        draw_fmt(ctx, 81, kList);
+        set_hit_offset(at(kHitOrigin));
+        draw_fmt(ctx, 81, at(kList));
         draw_list(ctx);  // window 81's hook 518d:079e
-        draw_fmt(ctx, 82, kInfo, kInfoHitBase);
+        draw_fmt(ctx, 82, at(kInfo), kInfoHitBase);
         draw_info(ctx);  // window 82's hook 518d:0b5e
         draw_scroll_bar(ctx);
         opened_ = true;
@@ -211,7 +214,7 @@ public:
         g_remembered = mem_;
         close_fmt_windows(ctx);
         if (picture_drawn_) {
-            ctx.desktop().close_window(kScreenSave, 0, 0);
+            ctx.desktop().close_window(kScreenSave, o_.x, o_.y);
         }
         ctx.set_palette(std::nullopt);
         const sim::cmd::Result r = ctx.issue(sim::cmd::StockClose{.held_at_open = held_at_open_});
@@ -321,8 +324,8 @@ private:
     void redraw_rows(WindowContext& ctx) {
         ui::Canvas& canvas = ctx.desktop().canvas();
         for (std::int32_t r = 0; r < kRows; ++r) {
-            const std::int32_t y = kList.y + 32 + (kRowPitch * r);
-            canvas.box(kList.x + 24, y, kList.x + 103, y + 17, kGrey);
+            const std::int32_t y = at(kList).y + 32 + (kRowPitch * r);
+            canvas.box(at(kList).x + 24, y, at(kList).x + 103, y + 17, kGrey);
         }
         draw_list(ctx);
     }
@@ -336,10 +339,11 @@ private:
         if (font == nullptr) {
             return;
         }
-        const std::int32_t x = kList.x;
+        const render::Point list = at(kList);
+        const std::int32_t x = list.x;
         for (std::int32_t r = 0; r < kRows; ++r) {
             const auto c = static_cast<std::size_t>(mem_.top + r);
-            const std::int32_t y = kList.y + 35 + (kRowPitch * r);
+            const std::int32_t y = list.y + 35 + (kRowPitch * r);
             ui::draw_text16(canvas, *font, names_.at(c), x + 32, y, kInk);
             const std::int32_t price = s.share_price.at(c);
             const std::int32_t change = price - static_cast<std::int32_t>(s.share_price2.at(c));
@@ -359,19 +363,19 @@ private:
                 ui::draw_text16(canvas, *font, "K", x + 256, y, kInk);
             }
         }
-        number(canvas, *font, s.shares_total, x + 256, kList.y + 152, 12, ui::number_format::grey_signed);
-        number(canvas, *font, s.shares, x + 256, kList.y + 171, 14, ui::number_format::grey_signed);
+        number(canvas, *font, s.shares_total, x + 256, list.y + 152, 12, ui::number_format::grey_signed);
+        number(canvas, *font, s.shares, x + 256, list.y + 171, 14, ui::number_format::grey_signed);
         mark(ctx, kFirstRow + mem_.row, kFirstRow, kFirstRow + kRows - 1);
     }
 
     // 337a:02fa: the track (P 81, series 11) at (40, 152) with the white thumb; 6 of 36 rows visible.
     void draw_scroll_bar(WindowContext& ctx) const {
         ui::Canvas& canvas = ctx.desktop().canvas();
-        constexpr std::int32_t x1 = 40;
-        constexpr std::int32_t y1 = 153;
-        constexpr std::int32_t x2 = x1 + (4 * 3);  // series 11: 3 columns, 18 rows of 4 px
-        constexpr std::int32_t y2 = y1 + (4 * 18) - 2;
-        constexpr std::int32_t thumb = (y2 - y1) * kRows / kCompanies;
+        const std::int32_t x1 = o_.x + 40;
+        const std::int32_t y1 = o_.y + 153;
+        const std::int32_t x2 = x1 + (4 * 3);  // series 11: 3 columns, 18 rows of 4 px
+        const std::int32_t y2 = y1 + (4 * 18) - 2;
+        const std::int32_t thumb = (y2 - y1) * kRows / kCompanies;
         canvas.box(x1, y1 - 1, x2, y2, kInterior);
         chart::draw_grid(canvas, x1, y1 - 1, kTrackSeries);
         canvas.line(x1, y1 - 1, x2, y1 - 1, kGrey);
@@ -392,8 +396,9 @@ private:
             return;
         }
         const auto c = static_cast<std::size_t>(mem_.company);
-        canvas.box(kInfo.x + 80, kInfo.y + 11, kInfo.x + 160, kInfo.y + 26, kWhite);
-        ui::draw_text16(canvas, *fonts.asc16l, names_.at(c), kInfo.x + 88, kInfo.y + 13, kInk);
+        const render::Point info = at(kInfo);
+        canvas.box(info.x + 80, info.y + 11, info.x + 160, info.y + 26, kWhite);
+        ui::draw_text16(canvas, *fonts.asc16l, names_.at(c), info.x + 88, info.y + 13, kInk);
         draw_cash(ctx);
         if (mem_.mode == 0) {
             buy_part(ctx);
@@ -407,13 +412,13 @@ private:
         for (std::size_t k = 0; k < 11; ++k) {
             weeks.at(k + 2) = s.share_history.at(c).at(k);
         }
-        chart::redraw_chart(canvas, fonts.asc08s, kInfo.x + 12, kInfo.y + 34, kWeekSeries, weeks);
+        chart::redraw_chart(canvas, fonts.asc08s, info.x + 12, info.y + 34, kWeekSeries, weeks);
     }
 
     void draw_cash(WindowContext& ctx) const {
         const formats::BitmapFont* font = ctx.desktop().resources().fonts.asc16l;
         if (font != nullptr) {
-            number(ctx.desktop().canvas(), *font, ctx.session()->state().cash, 568, 138, 14,
+            number(ctx.desktop().canvas(), *font, ctx.session()->state().cash, o_.x + 568, o_.y + 138, 14,
                    ui::number_format::box_signed);
         }
     }
@@ -463,8 +468,8 @@ private:
         if (font == nullptr) {
             return;
         }
-        number(ctx.desktop().canvas(), *font, static_cast<std::int32_t>(mem_.quantity), kFieldX, kFieldY, field_width_,
-               ui::number_format::box_signed);
+        number(ctx.desktop().canvas(), *font, static_cast<std::int32_t>(mem_.quantity), field_x(), field_y(),
+               field_width_, ui::number_format::box_signed);
         cursor_colour(ctx, ui::kNumberBoxBackground, kYellow);
     }
 
@@ -476,14 +481,14 @@ private:
         }
         const std::uint32_t price = ctx.session()->state().share_price.at(static_cast<std::size_t>(mem_.company));
         const auto value = static_cast<std::int32_t>(price * static_cast<std::uint32_t>(mem_.quantity));
-        number(ctx.desktop().canvas(), *font, value, kFieldX, 185, 12, ui::number_format::box_signed);
-        number(ctx.desktop().canvas(), *font, value / 100, kFieldX, 204, 12, ui::number_format::box_signed);
+        number(ctx.desktop().canvas(), *font, value, field_x(), o_.y + 185, 12, ui::number_format::box_signed);
+        number(ctx.desktop().canvas(), *font, value / 100, field_x(), o_.y + 204, 12, ui::number_format::box_signed);
     }
 
     // 1822:32f6 / 336c: the cursor cell of digit `cursor_` (separators skipped) from 3 px above to 1 px below.
     void cursor_colour(WindowContext& ctx, std::uint8_t from, std::uint8_t to) const {
-        const std::int32_t cx = kFieldX + (8 * (-((cursor_ + 1) / 3) - cursor_ - 1));
-        replace_colour(ctx.desktop().canvas(), cx, kFieldY - 3, cx + 6, kFieldY + 14, from, to);
+        const std::int32_t cx = field_x() + (8 * (-((cursor_ + 1) / 3) - cursor_ - 1));
+        replace_colour(ctx.desktop().canvas(), cx, field_y() - 3, cx + 6, field_y() + 14, from, to);
     }
     void erase_cursor(WindowContext& ctx) const { cursor_colour(ctx, kYellow, ui::kNumberBoxBackground); }
 
@@ -618,6 +623,12 @@ private:
     static constexpr std::int32_t kFieldX = 528;  // last cell of ANZ. AKTIEN, WERT, GEBÜHR
     static constexpr std::int32_t kFieldY = 166;
 
+    // A position of the original's screen on the canvas.
+    [[nodiscard]] render::Point at(render::Point p) const noexcept { return {o_.x + p.x, o_.y + p.y}; }
+    [[nodiscard]] std::int32_t field_x() const noexcept { return o_.x + kFieldX; }
+    [[nodiscard]] std::int32_t field_y() const noexcept { return o_.y + kFieldY; }
+
+    render::Point o_{};  // dialog_origin() at opening
     std::array<std::string, sim::kCompanyCount> names_{};
     Remembered mem_{};
     std::int32_t held_at_open_ = 0;

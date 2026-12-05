@@ -83,13 +83,60 @@ std::uint8_t Framebuffer8::at(Point p) const {
     return pixels_[static_cast<std::size_t>(p.y) * static_cast<std::size_t>(size_.w) + static_cast<std::size_t>(p.x)];
 }
 
-void to_rgba32(const Framebuffer8& src, const formats::Palette& palette, Rgba32Image& dst) {
-    // One 4-byte entry per index, copied with memcpy: endian-independent and fast enough for 8K canvases.
-    std::array<std::array<std::uint8_t, 4>, formats::Palette::kColors> lut{};
+namespace {
+
+// One 4-byte entry per index, copied with memcpy: endian-independent and fast enough for 8K canvases.
+using Lut = std::array<std::array<std::uint8_t, 4>, formats::Palette::kColors>;
+
+Lut make_lut(const formats::Palette& palette) noexcept {
+    Lut lut{};
     for (std::size_t i = 0; i < lut.size(); ++i) {
         const formats::Rgb c = palette.colors[i];
         lut[i] = {c.r, c.g, c.b, 0xFF};
     }
+    return lut;
+}
+
+}  // namespace
+
+void to_rgba32(const Framebuffer8& src, const formats::Palette& base, std::span<const PaletteRegion> regions,
+               Rgba32Image& dst) {
+    to_rgba32(src, base, dst);
+    const auto w = static_cast<std::size_t>(src.width());
+    for (const PaletteRegion& r : regions) {
+        const auto x0 = std::max<std::int64_t>(r.rect.x, 0);
+        const auto y0 = std::max<std::int64_t>(r.rect.y, 0);
+        const auto x1 = std::min<std::int64_t>(std::int64_t{r.rect.x} + r.rect.w, src.width());
+        const auto y1 = std::min<std::int64_t>(std::int64_t{r.rect.y} + r.rect.h, src.height());
+        if (r.palette == nullptr || x0 >= x1 || y0 >= y1) {
+            continue;
+        }
+        const Lut lut = make_lut(*r.palette);
+        const auto in = src.pixels();
+        for (auto y = y0; y < y1; ++y) {
+            const std::size_t first = static_cast<std::size_t>(y) * w + static_cast<std::size_t>(x0);
+            std::uint8_t* out = dst.bytes.data() + first * 4;
+            for (std::size_t i = first; i < first + static_cast<std::size_t>(x1 - x0); ++i) {
+                std::memcpy(out, lut[in[i]].data(), 4);
+                out += 4;
+            }
+        }
+    }
+}
+
+formats::Palette dimmed_palette(const formats::Palette& palette, int percent) noexcept {
+    const auto p = static_cast<unsigned>(std::clamp(percent, 0, 100));
+    formats::Palette out;
+    for (std::size_t i = 0; i < out.colors.size(); ++i) {
+        const formats::Rgb c = palette.colors[i];
+        out.colors[i] = {static_cast<std::uint8_t>(c.r * p / 100U), static_cast<std::uint8_t>(c.g * p / 100U),
+                         static_cast<std::uint8_t>(c.b * p / 100U)};
+    }
+    return out;
+}
+
+void to_rgba32(const Framebuffer8& src, const formats::Palette& palette, Rgba32Image& dst) {
+    const Lut lut = make_lut(palette);
     dst.size = src.size();
     const auto in = src.pixels();
     dst.bytes.resize(in.size() * 4);

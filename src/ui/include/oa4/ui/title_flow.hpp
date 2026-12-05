@@ -39,6 +39,9 @@ public:
     // The menu picture carries the German CD's labels (its letters write the remake items); false = other labels,
     // the remake items are written with ASC16S.
     bool german_picture = true;
+    // Left edge of the System menu: the original's x 248, or the centred System button of a wide map screen
+    // (MapScreenLayout::system). Read when the menu opens.
+    std::int32_t menu_x = system_menu::x;
 
     // Draws OVER05.256, the cursor to (420,20) and opens the System menu.
     void start(Desktop& desktop);
@@ -56,6 +59,8 @@ public:
     [[nodiscard]] bool quit_requested() const noexcept { return quit_; }
     void request_quit() noexcept { quit_ = true; }
     [[nodiscard]] bool message_open() const noexcept { return state_ == State::message; }
+    // Top-left corner of the open message box (meaningful while message_open()).
+    [[nodiscard]] render::Point message_origin() const noexcept { return message_.origin(); }
     [[nodiscard]] bool menu_open() const noexcept { return menu_open_; }
     [[nodiscard]] bool list_window_open() const noexcept { return state_ == State::list_window; }
     // True while anything of the flow is on the screen (menu, list window, message).
@@ -85,7 +90,8 @@ private:
     formats::IndexedImage composed_;
     std::vector<MenuItem> composed_for_;
     const formats::IndexedImage* composed_from_ = nullptr;
-    std::vector<MenuItem> menu_extras_;  // the items of the open menu
+    std::vector<MenuItem> menu_extras_;          // the items of the open menu
+    std::int32_t open_menu_x_ = system_menu::x;  // menu_x of the open menu
     MessageBox message_;
 };
 

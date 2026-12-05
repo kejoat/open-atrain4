@@ -370,6 +370,35 @@ TEST_CASE("software cursor draws at mouse - 1 and restores", "[ui][cursor]") {
     CHECK(fb.at({1, 1}) == 4);
 }
 
+TEST_CASE("mouse range: the pointer's hotspot reaches every canvas pixel", "[ui][cursor][input]") {
+    // Owner report 2026-12-05: the old range (canvas - 2, canvas - 18) kept the tip off the bottom rows.
+    for (const oa4::render::Size canvas :
+         {oa4::render::Size{640, 480}, oa4::render::Size{1920, 1080}, oa4::render::Size{3840, 2160}}) {
+        INFO(canvas.w << "x" << canvas.h);
+        CHECK(mouse_range(canvas) == Rect{0, 0, canvas.w - 1, canvas.h - 1});
+        InputRouter in;
+        in.set_range(mouse_range(canvas));
+        in.mouse_move({canvas.w + 50, canvas.h + 50});
+        CHECK(in.position() == Point{canvas.w - 1, canvas.h - 1});
+        in.mouse_move({-5, -5});
+        CHECK(in.position() == Point{0, 0});
+        in.mouse_move({canvas.w - 1, canvas.h - 1});
+        CHECK(in.position() == Point{canvas.w - 1, canvas.h - 1});
+    }
+    // The cursor at the last pixel: the hotspot (image (1, 1)) is drawn there, the rest is clipped, and hiding it
+    // restores what was below.
+    Framebuffer8 fb({40, 30}, 4);
+    SoftwareCursor cur(test_cursor());
+    cur.move(fb, {39, 29});
+    cur.show(fb);
+    CHECK(fb.at({39, 29}) == 0xFF);
+    CHECK(fb.at({38, 28}) == 0xFF);
+    CHECK(fb.at({37, 27}) == 4);
+    cur.hide(fb);
+    CHECK(fb.at({39, 29}) == 4);
+    CHECK(fb.at({38, 28}) == 4);
+}
+
 TEST_CASE("cursor image from the executable", "[ui][cursor]") {
     std::vector<std::uint8_t> exe(kCursorExeOffset + 600, 0xFF);
     for (std::size_t i = 0; i < 256; ++i) {

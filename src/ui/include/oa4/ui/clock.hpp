@@ -29,7 +29,9 @@ struct ClockNames {
 
 // Draws the changed fields (or all with `full`). `y_origin` = 0 on the map screen. Black on index 12, top 10 glyph
 // rows. `hour12` selects the 12-hour display with AM/PM.
+// `x_offset` moves every field (the widescreen date bar, MapScreenLayout::clock_dx).
 void draw_status_clock(Canvas& canvas, const formats::BitmapFont& asc16s, const ClockNames& names,
-                       const ClockTime& time, bool hour12, bool full, std::int32_t y_origin = 0);
+                       const ClockTime& time, bool hour12, bool full, std::int32_t y_origin = 0,
+                       std::int32_t x_offset = 0);
 
 }  // namespace oa4::ui

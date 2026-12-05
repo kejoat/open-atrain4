@@ -57,7 +57,8 @@ The original is 640×480 with square pixels, so no aspect correction is needed.
   whole-number zoom `k = max(1, floor(screen height / 540))` (1080p → 2, 1440p → 2, 2160p → 4), logical canvas =
   screen / k. Pixels stay sharp; on 16:9 and wider the map shows more in both directions. Aspect ratio (e.g. 4:3),
   resolution and zoom are adjustable.
-- **UI is never stretched:** the top bar stays left, the bottom button bar is centred (to be confirmed on a mock-up),
+- **UI is never stretched:** the top bar keeps the title left, centres the System button and puts the date right, the bottom
+  button bar is centred,
   windows and dialogs open in a centred 640×480 area, gaps are filled by repeating the original bar background.
 - **Classic** (exactly 640×480, used by the comparison tests) and **Fit** (smooth scaling like a DOSBox window) are options.
 - Must be checked early: whether the original simulates or animates only what is visible. If so, widescreen would

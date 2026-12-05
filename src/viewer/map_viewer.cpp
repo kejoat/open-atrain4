@@ -271,7 +271,7 @@ private:
             desk_.reset();
             desk_.emplace(canvas_, ui_data_.resources(), cursor_image_);
             // The original's mouse range is x 1..638, y 1..462 (ui.md 4.1); wider canvases keep the same margins.
-            desk_->input().set_range({1, 1, canvas_.width() - 2, canvas_.height() - 18});
+            desk_->input().set_range(ui::mouse_range(canvas_.size()));
             desk_->input().set_position(cursor);
         }
         layout_ = ui::compute_map_screen_layout(canvas_.size(), frame_.satellite_stage);

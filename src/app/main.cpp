@@ -585,16 +585,9 @@ public:
                                                                               .canvas = where_.dest,
                                                                               .over_overlay = window.ui_wants_mouse(),
                                                                               .relative = window.relative_mouse()}));
-            const oa4::app::PaletteChoice pc = app_.palette();
-            const oa4::formats::Palette* pal = data_.palette(pc.file, pc.bank);
-            if (pal == nullptr) {
-                pal = data_.palette("PLT1.COL", 3);
-            }
-            if (pal == nullptr) {
-                OA4_LOG_FATAL("app", "palette {} bank {} and PLT1.COL bank 3 are missing", pc.file, pc.bank);
+            if (!convert_frame(rgba)) {
                 return kExitError;
             }
-            oa4::render::to_rgba32(app_.framebuffer(), *pal, rgba);
             const auto after_convert = std::chrono::steady_clock::now();
             window.begin_ui_frame();
             if (overlay_) {
@@ -654,6 +647,44 @@ private:
         if (opts_.load_slot != 0) {
             return app_.load_slot(opts_.load_slot);
         }
+        return true;
+    }
+
+    // A palette by choice, PLT1.COL bank 3 when it is missing; null (logged) when both are.
+    const oa4::formats::Palette* find_palette(const oa4::app::PaletteChoice& pc) const {
+        const oa4::formats::Palette* pal = data_.palette(pc.file, pc.bank);
+        if (pal == nullptr) {
+            pal = data_.palette("PLT1.COL", 3);
+        }
+        if (pal == nullptr) {
+            OA4_LOG_FATAL("app", "palette {} bank {} and PLT1.COL bank 3 are missing", pc.file, pc.bank);
+        }
+        return pal;
+    }
+
+    // Indexed canvas -> RGBA: the screen's palette, or a window's own palette inside its area with the rest of the
+    // screen dimmed (widescreen Börse). False when no palette can be found.
+    bool convert_frame(oa4::render::Rgba32Image& rgba) {
+        const oa4::app::GameApp::PaletteLayers layers = app_.palette_layers();
+        const oa4::formats::Palette* screen = find_palette(layers.screen);
+        if (screen == nullptr) {
+            return false;
+        }
+        if (!layers.window) {
+            oa4::render::to_rgba32(app_.framebuffer(), *screen, rgba);
+            return true;
+        }
+        const oa4::formats::Palette* window = find_palette(*layers.window);
+        if (window == nullptr) {
+            return false;
+        }
+        const oa4::formats::Palette outside = oa4::render::dimmed_palette(*screen, layers.outside_percent);
+        std::vector<oa4::render::PaletteRegion> regions;
+        regions.reserve(layers.window_areas.size());
+        for (const oa4::render::Rect& r : layers.window_areas) {
+            regions.push_back({.rect = r, .palette = window});
+        }
+        oa4::render::to_rgba32(app_.framebuffer(), outside, regions, rgba);
         return true;
     }
 

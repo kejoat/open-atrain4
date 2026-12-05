@@ -151,11 +151,13 @@ void alt_key(app::GameApp& a, char c) {
     a.frame(0);
 }
 
-// System menu row n (0 = Neues Spiel) at x 248 + 20, y 13 + 20 n. The remake items sit in rows 4.. after Optionen:
+// System menu row n (0 = Neues Spiel) at x menu x + 20, y 13 + 20 n. The remake items sit in rows 4.. after Optionen:
 // on the map screen Patches, Gameplay tweaks, Mods (Spielinfo = row 7), on the title also Karteneditor (row 7).
-render::Point menu_item(int n) {
-    return {268, 13 + 20 * n + 5};
+// The menu opens under the System button: x 248 on the title and the Classic map screen, centred on wider ones.
+render::Point menu_item(int n, int menu_x = 248) {
+    return {menu_x + 20, 13 + 20 * n + 5};
 }
+constexpr int kMenuX800 = (800 - 144) / 2;  // the System button of an 800 wide map screen
 constexpr int kMapInfoRow = 7;
 constexpr int kMapSpeedRow = 8;
 constexpr int kMapQuitRow = 10;
@@ -393,9 +395,9 @@ TEST_CASE("screen flow: title, new game, map, save, load, windows, quit", "[app]
     CHECK(a.session()->ticks() == 87);
 
     // Spiel sichern -> list window 1 at (240,80) -> slot 1.
-    click(a, menu_item(2));
+    click(a, menu_item(2, kMenuX800));
     REQUIRE(a.list_open());
-    click(a, {240 + 70, 80 + 30});
+    click(a, {ui::system_menu_slot_position(0, kMenuX800).x + 70, 80 + 30});
     CHECK_FALSE(a.modal_open());
     const fs::path slot1 = fx.root / "user" / "saves" / "SAV01";
     CHECK(fs::exists(slot1 / "AV.DAT"));
@@ -410,9 +412,9 @@ TEST_CASE("screen flow: title, new game, map, save, load, windows, quit", "[app]
 
     // Spiel laden -> list window 1 at (240,64) -> slot 1: back at the saved game (next full hour).
     alt_key(a, 's');
-    click(a, menu_item(1));
+    click(a, menu_item(1, kMenuX800));
     REQUIRE(a.list_open());
-    click(a, {240 + 70, 64 + 30});
+    click(a, {ui::system_menu_slot_position(0, kMenuX800).x + 70, 64 + 30});
     REQUIRE(a.screen() == app::Screen::map);
     CHECK(a.session()->ticks() == 0);
     CHECK(a.session()->state().hour <= hour_before);
@@ -420,8 +422,8 @@ TEST_CASE("screen flow: title, new game, map, save, load, windows, quit", "[app]
 
     // An empty slot shows a notice and keeps the list open.
     alt_key(a, 's');
-    click(a, menu_item(1));
-    click(a, {240 + 70, 64 + 30 + 20});
+    click(a, menu_item(1, kMenuX800));
+    click(a, {ui::system_menu_slot_position(0, kMenuX800).x + 70, 64 + 30 + 20});
     CHECK(a.message_open());
     click(a, {300, 200});
     a.frame(0);
@@ -461,9 +463,9 @@ TEST_CASE("screen flow: title, new game, map, save, load, windows, quit", "[app]
 
     // Spieltakt from the menu changes the speed.
     alt_key(a, 's');
-    click(a, menu_item(kMapSpeedRow));
+    click(a, menu_item(kMapSpeedRow, kMenuX800));
     REQUIRE(a.window_name() == "speed");
-    const render::Point at = ui::system_menu_slot_position(kMapSpeedRow);
+    const render::Point at = ui::system_menu_slot_position(kMapSpeedRow, kMenuX800);
     click(a, {at.x + 215, at.y + 36});  // the right arrow: one cell faster
     CHECK(a.settings().speed == 42);
     click(a, {300, 300}, ui::Button::right);
@@ -471,10 +473,10 @@ TEST_CASE("screen flow: title, new game, map, save, load, windows, quit", "[app]
 
     // Beenden.
     alt_key(a, 's');
-    click(a, menu_item(kMapQuitRow));
+    click(a, menu_item(kMapQuitRow, kMenuX800));
     REQUIRE(a.window_name() == "quit");  // the confirmation window (ui.md 17)
     CHECK_FALSE(a.quit_requested());
-    const render::Point quit_at = ui::system_menu_slot_position(kMapQuitRow);
+    const render::Point quit_at = ui::system_menu_slot_position(kMapQuitRow, kMenuX800);
     click(a, {quit_at.x + 100, quit_at.y + 26 + 9});  // <OK>
     CHECK(a.quit_requested());
 }
@@ -1032,9 +1034,9 @@ TEST_CASE("speed window: a click on a slider cell sets the speed, the arrows ste
     app::GameApp a(fx.resources(), fx.config(), app::Settings{});
     start_map_game(a);
     alt_key(a, 's');
-    click(a, menu_item(kMapSpeedRow));
+    click(a, menu_item(kMapSpeedRow, kMenuX800));
     REQUIRE(a.window_name() == "speed");
-    const render::Point at = ui::system_menu_slot_position(kMapSpeedRow);
+    const render::Point at = ui::system_menu_slot_position(kMapSpeedRow, kMenuX800);
     const auto cell = [&](int c) { return render::Point{at.x + 38 + 4 * c + 1, at.y + 36}; };
     REQUIRE(a.settings().speed == 40);
 
@@ -1383,9 +1385,9 @@ TEST_CASE("Pause Prog.: window 11 programs a date, banner 15 stops the game when
     app::GameApp a(fx.resources(), fx.config(), app::Settings{});
     start_map_game(a);
     alt_key(a, 's');
-    click(a, menu_item(9));  // Pause Prog.
+    click(a, menu_item(9, kMenuX800));  // Pause Prog.
     REQUIRE(a.window_name() == "pause_program");
-    const render::Point at = ui::system_menu_slot_position(9);
+    const render::Point at = ui::system_menu_slot_position(9, kMenuX800);
     const render::Framebuffer8& fb = a.framebuffer();
     a.input().mouse_move({620, 470});
     a.frame(0);
@@ -1707,4 +1709,31 @@ TEST_CASE("report: the Bericht windows move with the centred bottom bar in wides
             CHECK(a.framebuffer().at({32 + 1, 16 + 1}) == before);
         }
     }
+}
+
+TEST_CASE("Boerse in widescreen: its palette inside the centred 640x480 area, the dimmed map palette outside",
+          "[app][stock][palette]") {
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_map_game(a);
+    a.set_canvas({1920, 1080});
+    a.frame(0);
+    while (a.session()->state().hour < 10) {  // office hours on a working day
+        REQUIRE(a.session()->tick() == sim::Outcome::running);
+    }
+    const app::GameApp::PaletteLayers before = a.palette_layers();
+    CHECK_FALSE(before.window.has_value());
+    CHECK(before.outside_percent == 100);
+    REQUIRE(a.open_game_window("stock_market"));
+    const app::GameApp::PaletteLayers l = a.palette_layers();
+    REQUIRE(l.window.has_value());
+    CHECK(*l.window == app::PaletteChoice{"PLTJ.COL", 2});
+    CHECK(l.screen == before.screen);  // the map keeps its own palette outside
+    REQUIRE(!l.window_areas.empty());
+    CHECK(l.window_areas.front() == render::Rect{640, 300, 640, 480});
+    CHECK(l.outside_percent == 50);
+    CHECK(a.palette() == app::PaletteChoice{"PLTJ.COL", 2});
+    click(a, {960, 540}, ui::Button::right);  // Esc closes the Börse: one palette again
+    CHECK_FALSE(a.palette_layers().window.has_value());
+    CHECK(a.palette() == before.screen);
 }

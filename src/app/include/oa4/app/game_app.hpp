@@ -136,7 +136,18 @@ public:
     // canvas (edge scrolling).
     void frame(std::int64_t elapsed_us, bool mouse_inside = true);
 
+    // The palette of the whole screen: a window's own palette while one is set (Börse), else the screen's.
     [[nodiscard]] PaletteChoice palette() const;
+    // How the presentation converts the canvas: `screen` everywhere, `window` (a window's own palette) inside
+    // `window_areas` only. Outside them the screen is shown at `outside_percent` brightness so the modal screen
+    // stands out (widescreen Börse); in Classic the area is the whole canvas.
+    struct PaletteLayers {
+        PaletteChoice screen;
+        std::optional<PaletteChoice> window;
+        std::vector<render::Rect> window_areas;
+        int outside_percent = 100;
+    };
+    [[nodiscard]] PaletteLayers palette_layers() const;
     [[nodiscard]] bool quit_requested() const noexcept { return quit_; }
     // The title screen's System menu asked for the map editor (quit_requested() is set too; the executable starts
     // the editor in the same window).
@@ -301,6 +312,7 @@ private:
     WindowManager game_windows_;
     SystemUiState system_state_;  // options of the System-menu windows without a remake feature yet, the pause program
     std::unique_ptr<AppWindowContext> window_ctx_;
+    [[nodiscard]] PaletteChoice screen_palette() const;
     std::optional<PaletteChoice> palette_override_;  // a window's own palette (Börse)
     std::deque<ui::ResolvedMessage> messages_;
 

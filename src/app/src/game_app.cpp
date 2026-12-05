@@ -23,6 +23,7 @@ namespace {
 constexpr std::uint32_t kMaxTicksPerFrame = 2000;
 constexpr int kPollsPerFrame = 8;           // the UI poll consumes one key per call
 constexpr std::uint16_t kHoverInvert = 11;  // bars and panels: index inversion (ui.md 2.6 style 0)
+constexpr int kOutsideBrightness = 50;      // % of the map screen around a modal screen with its own palette (Börse)
 
 // Background ids of the remake windows (the original's ids stay below 2000).
 constexpr std::int32_t kNoteId = 2000;
@@ -121,6 +122,12 @@ public:
             return {};
         }
         return ui::bottom_bar_origin(app_.layout_);
+    }
+    [[nodiscard]] render::Point dialog_origin() const override {
+        if (app_.screen_ != Screen::map) {
+            return {};
+        }
+        return {app_.layout_.dialog_area.x, app_.layout_.dialog_area.y};
     }
     sim::cmd::Result issue(const sim::cmd::Command& command) override {
         if (!app_.session_) {
@@ -221,13 +228,14 @@ public:
     [[nodiscard]] const world::GameTables* game_tables() const override { return app_.res_.tables; }
     [[nodiscard]] std::filesystem::path export_dir() const override { return app_.config_.dirs.root / "export"; }
 
-    void draw_map_preview(render::Rect rect, render::Point camera) override {
+    void draw_map_preview(render::Rect rect, render::Point camera, render::Point shift) override {
         if (app_.res_.painter == nullptr || !app_.session_) {
             return;
         }
         render::MapViewport view;
         view.cell_x = camera.x;
         view.cell_y = camera.y;
+        view.origin = {view.origin.x + shift.x, view.origin.y + shift.y};
         view.redraw = rect;  // window 0's origin (32, 16): the camera puts the site into the rectangle (152e:0330)
         OA4_LOG_DEBUG("app", "map preview: camera ({}, {}) into {}x{} at ({}, {})", camera.x, camera.y, rect.w, rect.h,
                       rect.x, rect.y);
@@ -357,8 +365,8 @@ void GameApp::set_canvas(render::Size size) {
     const render::Point cursor = desk_ ? desk_->input().position() : render::Point{420, 300};
     canvas_.resize(size);
     desk_ = std::make_unique<ui::Desktop>(canvas_, res_.ui, res_.cursor);
-    // The original's mouse range is x 1..638, y 1..462 (ui.md 4.1); larger canvases keep the same margins.
-    desk_->input().set_range({1, 1, size.w - 2, size.h - 18});
+    // The original's driver range is x 1..638, y 1..462 (ui.md 4.1); the remake lets the pointer reach every pixel.
+    desk_->input().set_range(ui::mouse_range(size));
     desk_->input().set_position(cursor);
     // Saved backgrounds belong to the old canvas: menus and windows are dropped, the screen is drawn again.
     windows_ = WindowHost{};
@@ -383,6 +391,7 @@ void GameApp::enter_title_screen() {
     windows_ = WindowHost{};
     game_windows_.drop();
     palette_override_.reset();
+    flow_.menu_x = ui::system_menu::x;
     audio_->title_screen();
     reset_flow();
     canvas_.fill(0);
@@ -642,7 +651,8 @@ std::vector<ui::HitTable> GameApp::map_tables() const {
     const auto abs = ui::kHitAbsolute;
     std::vector<ui::HitTable> t;
     // Top bar (DS:0x2A8A): the System button.
-    t.push_back({make_box(abs, code::system, 250, 4, 389, 12, kHoverInvert), ui::HitEntry{}});
+    t.push_back({make_box(abs, code::system, layout_.system.x + 2, 4, layout_.system.x + 141, 12, kHoverInvert),
+                 ui::HitEntry{}});
     // Bottom bar (DS:0x2AB6), centred: Umsatz .. Bank.
     const render::Point bar = layout_.bottom_bar.at;
     constexpr std::array<std::pair<std::int32_t, std::int32_t>, 6> kBottom{
@@ -668,6 +678,7 @@ std::vector<ui::HitTable> GameApp::map_tables() const {
 void GameApp::draw_full_map_screen() {
     full_redraw_ = false;
     layout_ = ui::compute_map_screen_layout(canvas_.size(), satellite_stage_);
+    flow_.menu_x = layout_.system.x;  // the System menu opens under the (centred) System button
     camera_ = render::clamp_camera(camera_, bounds());
     map_hits_ = map_tables();
     ui::draw_map_screen(*desk_, layout_, frame_state(), res_.clock_names,
@@ -798,7 +809,7 @@ void GameApp::update_map_screen(std::int64_t elapsed_us, bool mouse_inside) {
         const ui::CursorPause pause(*desk_);
         const bool hovered = desk_->hover().suspend(desk_->canvas());
         ui::draw_status_clock(desk_->canvas(), *res_.ui.fonts.asc16s, res_.clock_names, frame_state().time,
-                              settings_.hour12, true);
+                              settings_.hour12, true, 0, layout_.clock_dx);
         desk_->hover().resume(desk_->canvas(), hovered);
         drawn_hour_ = session_->state().hour;
     }
@@ -1082,6 +1093,34 @@ PaletteChoice GameApp::palette() const {
     if (palette_override_) {
         return *palette_override_;
     }
+    return palette_layers().screen;
+}
+
+GameApp::PaletteLayers GameApp::palette_layers() const {
+    PaletteLayers out;
+    out.screen = screen_palette();
+    if (!palette_override_) {
+        return out;
+    }
+    out.window = palette_override_;
+    // The Börse picture fills the centred 640x480 area (WindowContext::dialog_origin); its broker messages open at
+    // the original's x = screen width - 416 and belong to it too.
+    out.window_areas.push_back(screen_ == Screen::map ? layout_.dialog_area : render::Rect{0, 0, 640, 480});
+    if (flow_.message_open() && desk_ && desk_->resources().fmt != nullptr) {
+        try {
+            const formats::FmtWindow& box = desk_->resources().fmt->window(ui::MessageBox::kWindowId);
+            const render::Point o = flow_.message_origin();
+            out.window_areas.push_back(
+                {o.x, o.y, static_cast<std::int32_t>(box.width), static_cast<std::int32_t>(box.height)});
+        } catch (const std::exception& e) {
+            OA4_LOG_DEBUG("app", "message box size unknown ({}): its area keeps the screen palette", e.what());
+        }
+    }
+    out.outside_percent = kOutsideBrightness;
+    return out;
+}
+
+PaletteChoice GameApp::screen_palette() const {
     if (screen_ == Screen::title || !session_) {
         return {"PLTI.COL", 3};
     }

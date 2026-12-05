@@ -305,8 +305,8 @@ read from it at run time; a patched EXE is refused, use the backup `_.EXE.orig`)
 from `AV.DAT`; `--view` and `--hour` override them.
 
 - **Canvas:** by default the canvas follows the window (ADR 0007: whole-number zoom from the window height). A wider
-  or taller window shows more map with the same projection; the frame keeps its native size: top bar left, panels
-  left and right, bottom bar centred, gaps filled by repeating plain columns/rows of the frame pictures
+  or taller window shows more map with the same projection; the frame keeps its native size: top bar with the title left, the System
+  button centred and the date right, panels left and right, bottom bar centred, gaps filled by repeating plain columns/rows of the frame pictures
   (`ui::compute_map_screen_layout`). Classic (`--classic`, F2) is the fixed 640×480 reference canvas, identical to
   the original's layout.
 - **Keys and mouse like the original** ([`ui.md`](spec/ui.md) 4.4, [`maps.md`](spec/formats/maps.md) *Camera

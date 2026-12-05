@@ -1026,7 +1026,9 @@ population factor and each field's position.
    ≠ 0 → message (0x20, flag + 6), i.e. 7 from 17:00 and 8 before 9:00; nothing else happens *(code)*. The shares
    total `DS:0x1ABE` is read here, before the list recomputes it (the news rule of step 5 compares against it).
 2. `STOCK.VOC`; the whole screen (640 × 480) is saved (`winbg_save`, id 0x1800), palette `PLTJ.COL` loaded, picture
-   `STOCK.256` drawn opaque at (0, 0) over the whole screen, the palette faded in.
+   `STOCK.256` drawn opaque at (0, 0) over the whole screen, the palette faded in. *(Remake, wider canvases: the
+   640 × 480 screen is drawn in the centred dialog area; `PLTJ.COL` applies only there and to the message box, the
+   map screen around it keeps its palette at 50 % brightness, ADR 0007.)*
 3. Window 81 (company list, 272 × 192) at (32, 100) and window 82 (INFO / trade, 288 × 192) at (304, 100), hit origin
    (32, 176).
 4. Event loop (press mode, tables: both windows, base of 82 = 9): each round the scroll bar (`337a:00b4`, `337a:022a`,

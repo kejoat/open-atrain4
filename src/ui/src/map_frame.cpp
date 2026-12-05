@@ -30,9 +30,17 @@ void draw_map_screen(Desktop& desktop, const MapScreenLayout& l, const MapFrameS
                      const std::function<void(Canvas&)>& draw_satellite) {
     const CursorPause pause(desktop);
     desktop.hover().clear(desktop.canvas());
-    desktop.draw_picture("MENUTTL1.256", l.title.x, l.title.y);
+    draw_extended(desktop, "MENUTTL1.256", l.title);
     desktop.draw_picture("MENUSYS1.256", l.system.x, l.system.y);
     draw_extended(desktop, "MENUDAY.256", l.date);
+    if (l.date_gap.w > 0) {
+        if (const formats::IndexedImage* day = find_picture(desktop, "MENUDAY.256")) {
+            // The bar's left highlight (column 0) opens the gap; the picture's own column 0 becomes plain column 1.
+            const render::Rect& g = l.date_gap;
+            fill_from_column(desktop.canvas(), *day, 0, {g.x, g.y, 1, g.h});
+            fill_from_column(desktop.canvas(), *day, 1, {g.x + 1, g.y, g.w, g.h});
+        }
+    }
     if (s.quick_panel) {
         draw_extended(desktop, "MENUQK.256", l.quick_panel);
     } else {
@@ -52,7 +60,8 @@ void draw_map_screen(Desktop& desktop, const MapScreenLayout& l, const MapFrameS
     }
     draw_bottom_bar(desktop, l);
     if (desktop.resources().fonts.asc16s != nullptr) {
-        draw_status_clock(desktop.canvas(), *desktop.resources().fonts.asc16s, names, s.time, s.hour12, true);
+        draw_status_clock(desktop.canvas(), *desktop.resources().fonts.asc16s, names, s.time, s.hour12, true, 0,
+                          l.clock_dx);
     }
 }
 

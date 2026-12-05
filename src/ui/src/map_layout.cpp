@@ -8,14 +8,21 @@ namespace oa4::ui {
 namespace {
 
 // Rows/columns of the frame pictures used for lengthening (chosen on the German CD pictures: plain background).
-constexpr std::int32_t kDateSplit = 248;             // after the last column of MENUDAY
-constexpr std::int32_t kLowerPanelSplit = 214;       // MENUC3*/C4*: before the 2-row bottom edge
-constexpr std::int32_t kQuickPanelSplit = 430;       // MENUQK: same edge
-constexpr std::int32_t kBottomBarSplit = 638;        // MENURPT: before the 2-column right frame
-constexpr std::int32_t kBottomBarFrame = 2;          // width of that frame (mirrored on the left in widescreen)
-constexpr std::int32_t kSalesBarX = 32;              // ui.md 11: windows 70-72 at x 32 of the 640 layout
-constexpr std::int32_t kMessageBoxFromRight = 416;   // ui.md 3: X = screen width - 416
-constexpr std::int32_t kMessageBoxFromBottom = 144;  // Y = 336 at 480
+constexpr std::int32_t kTopPictureWidth = 248;  // MENUTTL1 and MENUDAY
+constexpr std::int32_t kTitleSplit = 245;       // MENUTTL1: before its 3-column right frame
+constexpr std::int32_t kDateSplit = 246;        // MENUDAY: before its 2-column right frame
+constexpr std::int32_t kClassicDateX = 392;
+// Widescreen top bar (owner decision 2026-12-05): the clock text ends this far from the right edge, the same distance
+// as the white title lettering of MENUTTL1 has from the left edge (its first column is x 65).
+constexpr std::int32_t kTitleTextLeft = 65;
+constexpr std::int32_t kClockTextEnd = 628 - kClassicDateX;  // the clock's last pixel + 1 in MENUDAY (ui.md 1)
+constexpr std::int32_t kLowerPanelSplit = 214;               // MENUC3*/C4*: before the 2-row bottom edge
+constexpr std::int32_t kQuickPanelSplit = 430;               // MENUQK: same edge
+constexpr std::int32_t kBottomBarSplit = 638;                // MENURPT: before the 2-column right frame
+constexpr std::int32_t kBottomBarFrame = 2;                  // width of that frame (mirrored on the left in widescreen)
+constexpr std::int32_t kSalesBarX = 32;                      // ui.md 11: windows 70-72 at x 32 of the 640 layout
+constexpr std::int32_t kMessageBoxFromRight = 416;           // ui.md 3: X = screen width - 416
+constexpr std::int32_t kMessageBoxFromBottom = 144;          // Y = 336 at 480
 
 }  // namespace
 
@@ -26,7 +33,24 @@ MapScreenLayout compute_map_screen_layout(render::Size canvas, int satellite_sta
     const int stage = std::clamp(satellite_stage, 1, 3);
     MapScreenLayout l;
     l.screen = {w, h};
-    l.date = {.at = {392, 0}, .extra = {extra.w, 0}, .split = {kDateSplit, 0}, .source = {kDateSplit - 1, 0}};
+    // Top bar: title left, System button centred, the date bar placed so that the clock text ends kTitleTextLeft
+    // from the right edge (never left of the System button). The title is lengthened before its right frame up to
+    // the button; between the button and the date bar the date bar's plain column 1 is repeated (date_gap); right of
+    // it the date bar is lengthened before its frame. At 640 every piece sits where the original has it.
+    l.system = {(w - kSystemButtonWidth) / 2, 0};
+    const std::int32_t system_end = l.system.x + kSystemButtonWidth;
+    const std::int32_t date_x =
+        std::clamp(w - kTitleTextLeft - kClockTextEnd, system_end, std::max(system_end, w - kTopPictureWidth));
+    l.title = {.at = {0, 0},
+               .extra = {l.system.x - kTopPictureWidth, 0},
+               .split = {kTitleSplit, 0},
+               .source = {kTitleSplit - 1, 0}};
+    l.date = {.at = {date_x, 0},
+              .extra = {w - date_x - kTopPictureWidth, 0},
+              .split = {kDateSplit, 0},
+              .source = {kDateSplit - 1, 0}};
+    l.date_gap = {system_end, 0, date_x - system_end, kTopBarHeight};
+    l.clock_dx = date_x - kClassicDateX;
     const std::int32_t bar_y = h - kBottomBarHeight;
     const std::int32_t bar_x = (w - kBottomBarWidth) / 2;
     l.satellite_x = w - satellite_panel_width(stage);

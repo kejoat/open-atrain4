@@ -63,31 +63,32 @@ ClockNames read_clock_names_from_exe(std::span<const std::uint8_t> exe) {
 }
 
 void draw_status_clock(Canvas& canvas, const formats::BitmapFont& font, const ClockNames& names, const ClockTime& t,
-                       bool hour12, bool full, std::int32_t y_origin) {
+                       bool hour12, bool full, std::int32_t y_origin, std::int32_t x_offset) {
     const std::int32_t y = y_origin + 2;
+    const std::int32_t d = x_offset;
     if (full || t.hour == 0) {
-        put_text(canvas, font, names.weekday.at(static_cast<std::size_t>(t.weekday)), 402, y);
+        put_text(canvas, font, names.weekday.at(static_cast<std::size_t>(t.weekday)), d + 402, y);
     }
-    put_number(canvas, font, t.day, 2, 446, y);
+    put_number(canvas, font, t.day, 2, d + 446, y);
     if (full || t.day == 1) {
-        put_text(canvas, font, names.month.at(static_cast<std::size_t>(t.month - 1)), 464, y);
+        put_text(canvas, font, names.month.at(static_cast<std::size_t>(t.month - 1)), d + 464, y);
     }
     if (full || (t.month == 1 && t.day == 1)) {
-        put_number(canvas, font, t.year, 3, 570, y);
+        put_number(canvas, font, t.year, 3, d + 570, y);
     }
     // Suffix first: the hour's last digit cell overlaps the suffix cell by one column and stays on top (verified).
     if (hour12) {
         if (full) {
-            put_text(canvas, font, " ", 604, y);
+            put_text(canvas, font, " ", d + 604, y);
         }
-        put_text(canvas, font, t.hour < 12 ? "A" : "P", 612, y);
+        put_text(canvas, font, t.hour < 12 ? "A" : "P", d + 612, y);
         if (full) {
-            put_text(canvas, font, "M", 620, y);
+            put_text(canvas, font, "M", d + 620, y);
         }
     } else if (full) {
-        put_text(canvas, font, ":00", 604, y);
+        put_text(canvas, font, ":00", d + 604, y);
     }
-    put_number(canvas, font, t.hour % (hour12 ? 12 : 24), 2, 597, y);
+    put_number(canvas, font, t.hour % (hour12 ? 12 : 24), 2, d + 597, y);
 }
 
 }  // namespace oa4::ui

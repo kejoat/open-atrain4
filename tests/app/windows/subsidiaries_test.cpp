@@ -61,11 +61,12 @@ std::unique_ptr<app::GameSession> make_session(const world::GameTables& tables) 
 
 class Context final : public app::WindowContext {
 public:
-    explicit Context(app::GameSession* s)
-        : font(make_font(16, "0123456789,-%<>:ABCDEFGHIJKLMNOPQRSTUVWXYZ")),
+    explicit Context(app::GameSession* s, render::Size size = {640, 480}, render::Point bar_origin = {})
+        : origin(bar_origin),
+          font(make_font(16, "0123456789,-%<>:ABCDEFGHIJKLMNOPQRSTUVWXYZ")),
           small(make_font(8, "0123456789", "", formats::FontVariant::small)),
           fmt(make_fmt(100, {window79(), window78()})),
-          fb({640, 480}, 0x33),
+          fb(size, 0x33),
           game(s) {
         const ui::UiResources res{.fmt = &fmt, .fonts = {&font, &font, &small, &small}};
         desk = std::make_unique<ui::Desktop>(fb, res, test_cursor());
@@ -88,6 +89,7 @@ public:
     }
     ui::Desktop& desktop() override { return *desk; }
     app::GameSession* session() override { return game; }
+    [[nodiscard]] render::Point bottom_bar_origin() const override { return origin; }
     [[nodiscard]] app::Language language() const override { return app::Language::de; }
     [[nodiscard]] int satellite_stage() const override { return 3; }
     sim::cmd::Result issue(const sim::cmd::Command& c) override {
@@ -102,14 +104,17 @@ public:
     void view_bounds_changed() override {}
     void play_sound(std::string_view /*clip*/) override {}
     void set_palette(std::optional<app::PaletteChoice> /*palette*/) override {}
-    void draw_map_preview(render::Rect rect, render::Point camera) override {
+    void draw_map_preview(render::Rect rect, render::Point camera, render::Point shift) override {
         previews.push_back(rect);
+        preview_shift = shift;
         preview_camera = camera;
     }
     void centre_map(int x, int y, int level) override { centred = {x, y, level}; }
 
     [[nodiscard]] std::uint8_t at(std::int32_t x, std::int32_t y) const { return fb.at({x, y}); }
 
+    render::Point origin;
+    render::Point preview_shift{};
     formats::BitmapFont font;
     formats::BitmapFont small;
     formats::A4Fmt fmt;
@@ -190,6 +195,37 @@ TEST_CASE("Filialen: owned hotels at Classic 640x480 (windows 78 / 79)", "[app][
     CHECK(ctx.previews.back().w == 128);
     CHECK(ctx.preview_camera.x == 45);
     CHECK(ctx.preview_camera.y == 30);
+}
+
+TEST_CASE("Filialen: widescreen moves both windows with the centred bottom bar", "[app][ui][g6]") {
+    // 1920x1080: bottom_bar_origin (640, 600), like Bericht, Wachstum and Bank.
+    const render::Point o{640, 600};
+    const world::GameTables tables = zero_tables();
+    auto session = make_session(tables);
+    Context ctx(session.get(), {1920, 1080}, o);
+    auto w = make_window();
+    REQUIRE(w->open(ctx) == app::Step::keep);
+    CHECK(w->hit_offset() == render::Point{32 + o.x, 80 + o.y});
+    std::vector<const ui::HitTable*> tabs;
+    for (const ui::HitTable& t : w->hit_tables()) {
+        tabs.push_back(&t);
+    }
+    const auto row6 = ui::hit_test(tabs, {o.x + 100, o.y + 149 + 18 * 6 + 3}, w->hit_offset());
+    REQUIRE(row6.has_value());
+    CHECK(row6->id == 312);
+    // The same pixels as the Classic test, moved by the origin; nothing at the original's place.
+    CHECK(ctx.at(o.x + 32 + 104 + 2, o.y + 280 + 9 + 1) == kChosen);
+    CHECK(ctx.at(o.x + 41 + 2, o.y + 312 + 19 * 4 + 1) == kChosen);
+    CHECK(ctx.at(o.x + 160 + 3, o.y + 315 + 19 * 4 + 5) == kWhite);
+    CHECK(ctx.at(o.x + 136 + 3, o.y + 151 + 5) == kWhite);
+    CHECK(ctx.at(o.x + 136 + 3, o.y + 169 + 5) == kInk);
+    CHECK(ctx.at(o.x + 40, o.y + 170) == kInk);
+    CHECK(ctx.at(32 + 104 + 2, 280 + 9 + 1) == 0x33);
+    CHECK(ctx.at(136 + 3, 151 + 5) == 0x33);
+    REQUIRE(!ctx.previews.empty());
+    CHECK(ctx.previews.back().x == o.x + 456);
+    CHECK(ctx.previews.back().y == o.y + 129);
+    CHECK(ctx.preview_shift == o);
 }
 
 TEST_CASE("Filialen: rows, KAUF refusals, buying and selling through the commands", "[app][ui][g6]") {

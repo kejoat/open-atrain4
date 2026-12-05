@@ -74,6 +74,9 @@ public:
     // (bottom bar x, bottom bar y - 448), so they keep the original's place relative to the centred bottom bar and
     // are centred horizontally in widescreen. (0, 0) in the Classic 640x480 canvas and in test fakes.
     [[nodiscard]] virtual render::Point bottom_bar_origin() const { return {}; }
+    // Where a window that fills the original's whole 640x480 screen draws it (the Börse): the centred dialog area of
+    // the map screen. (0, 0) in the Classic canvas, off the map screen and in test fakes.
+    [[nodiscard]] virtual render::Point dialog_origin() const { return {}; }
     // Satellite stage 1..3 of the map screen (corner pixels, right panel).
     [[nodiscard]] virtual int satellite_stage() const = 0;
     // Runs a player command at once (the simulation stands still while a modal window is open), journaled for
@@ -97,7 +100,9 @@ public:
     // Music and clip control (audio/sound_board.hpp: Spielinfo music, news picture show, spoken numbers); null when
     // the context has no sound board (test fakes).
     [[nodiscard]] virtual audio::AudioService* audio() { return nullptr; }
-    // Palette override while a window shows its own picture (Börse: PLTJ.COL); nullopt = back to the screen's.
+    // Palette override while a window shows its own picture (Börse: PLTJ.COL); nullopt = back to the screen's. It
+    // applies inside the dialog area (dialog_origin, 640x480) and the message box; outside, a wider screen keeps its
+    // own palette, dimmed.
     virtual void set_palette(std::optional<PaletteChoice> palette) = 0;
     // Settings and System menu of the System-menu windows (system_services.hpp); null in test fakes.
     [[nodiscard]] virtual SystemServices* system() { return nullptr; }
@@ -134,10 +139,11 @@ public:
     // Folder for files the player exports (BMP of the Spielinfo maps); created on use.
     [[nodiscard]] virtual std::filesystem::path export_dir() const { return std::filesystem::current_path(); }
     // Site preview of the Filialen window (ui.md 13, 5388:1b0a), clipped to `rect`: LAGE draws the map view of window
-    // 0 (origin (32, 16), full size) with top-left cell `camera`, only inside `rect` (152e:0330); PUNKT the satellite
+    // 0 (origin (32, 16) + `shift`, full size; `shift` = the window's bottom_bar_origin) with top-left cell `camera`,
+    // only inside `rect` (152e:0330); PUNKT the satellite
     // colours of the 64 map columns from `first_column`, rows 6..126, two pixels per column (3df6:0e56). Default (test
     // fakes): nothing.
-    virtual void draw_map_preview(render::Rect /*rect*/, render::Point /*camera*/) {}
+    virtual void draw_map_preview(render::Rect /*rect*/, render::Point /*camera*/, render::Point /*shift*/) {}
     virtual void draw_overview(render::Rect /*rect*/, int /*first_column*/) {}
     // ZU STANDORT: the main map view moves so that cell (x, y) at ground level `level` is in its middle (5388:1b0a).
     virtual void centre_map(int /*x*/, int /*y*/, int /*level*/) {}
