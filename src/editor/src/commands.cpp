@@ -165,7 +165,9 @@ bool allowed_in_editor(const sim::cmd::Command& c) noexcept {
     return !(std::holds_alternative<BankOpen>(c) || std::holds_alternative<SharesBuy>(c) ||
              std::holds_alternative<SharesSell>(c) || std::holds_alternative<SetSpeed>(c) ||
              std::holds_alternative<SetPause>(c) || std::holds_alternative<SetFastForward>(c) ||
-             std::holds_alternative<SetViewLevel>(c));
+             std::holds_alternative<SetViewLevel>(c) || std::holds_alternative<ReportOpen>(c) ||
+             std::holds_alternative<SubsidiaryMarketOpen>(c) || std::holds_alternative<GrowthOpen>(c) ||
+             std::holds_alternative<SubsidiaryBuy>(c) || std::holds_alternative<SubsidiarySell>(c));
 }
 
 }  // namespace oa4::editor

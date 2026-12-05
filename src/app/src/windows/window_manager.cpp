@@ -1,0 +1,199 @@
+#include "oa4/app/windows/window_manager.hpp"
+
+#include <utility>
+
+#include "oa4/core/log.hpp"
+#include "oa4/ui/input.hpp"
+
+namespace oa4::app {
+
+bool table_reports(const ui::HitTable& table, std::uint16_t code) noexcept {
+    for (const ui::HitEntry& e : table) {
+        if (e.kind == ui::kHitEnd) {
+            break;
+        }
+        if (e.kind == ui::kHitAbsolute || e.kind == ui::kHitOffset) {
+            if (e.id == code) {
+                return true;
+            }
+        } else if (e.kind >= ui::kHitGridMin) {
+            const std::int32_t first = e.kind + 246;
+            if (code >= first && code < first + e.rows * e.columns) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+bool WindowManager::open(WindowContext& ctx, const WindowEntry& entry) {
+    OA4_LOG_SCOPE("WindowManager::open", "name={} event={:#x} fmt={} open={}", entry.name, entry.event, entry.fmt_id,
+                  open_.size());
+    if (entry.open_command) {
+        // ui.md 8.4: opening the window changes the game state; a command keeps journals and replays identical.
+        const sim::cmd::Result r = ctx.issue(*entry.open_command);
+        if (!r.ok()) {
+            OA4_LOG_WARN("app", "window '{}': opening command {} -> {}", entry.name,
+                         sim::cmd::name(*entry.open_command), sim::cmd::reason_name(r.reason));
+        }
+    }
+    if (entry.make == nullptr) {
+        OA4_LOG_ERROR("app", "window '{}' has no factory; not opened", entry.name);
+        return false;
+    }
+    std::unique_ptr<GameWindow> made = entry.make(entry);
+    if (!made) {
+        OA4_LOG_ERROR("app", "window '{}': the factory returned nothing; not opened", entry.name);
+        return false;
+    }
+    GameWindow* window = made.get();
+    open_.push_back({.entry = &entry, .window = std::move(made)});
+    if (window->open(ctx) == Step::close) {
+        // Closed at once: restore what it drew (usually nothing); the map was not covered.
+        const std::size_t i = index_of(window);
+        if (i < open_.size()) {
+            Open gone = std::move(open_[i]);
+            open_.erase(open_.begin() + static_cast<std::ptrdiff_t>(i));
+            gone.window->close(ctx);
+        }
+        OA4_LOG_DEBUG("app", "window '{}' closed at once", entry.name);
+        return false;
+    }
+    if (window->shrinks_map_view()) {
+        ctx.view_bounds_changed();
+    }
+    OA4_LOG_INFO("app", "window '{}' open ({} {}, {} open)", entry.name, window->modal() ? "modal" : "non-modal",
+                 entry.fmt_id, open_.size());
+    return true;
+}
+
+bool WindowManager::modal_open() const noexcept {
+    for (const Open& o : open_) {
+        if (o.window->modal()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+std::vector<std::string_view> WindowManager::names() const {
+    std::vector<std::string_view> out;
+    out.reserve(open_.size());
+    for (const Open& o : open_) {
+        out.push_back(o.entry->name);
+    }
+    return out;
+}
+
+std::size_t WindowManager::index_of(const GameWindow* window) const noexcept {
+    for (std::size_t i = 0; i < open_.size(); ++i) {
+        if (open_[i].window.get() == window) {
+            return i;
+        }
+    }
+    return open_.size();
+}
+
+void WindowManager::update(WindowContext& ctx) {
+    std::size_t top = open_.size();
+    while (top > 0 && !open_[top - 1].window->modal()) {
+        --top;
+    }
+    if (top == 0) {
+        return;
+    }
+    GameWindow* window = open_[top - 1].window.get();
+    std::vector<const ui::HitTable*> tables;
+    for (const ui::HitTable& t : window->hit_tables()) {
+        tables.push_back(&t);
+    }
+    const render::Point offset = window->hit_offset();
+    const ui::PollResult r = ctx.desktop().poll(
+        {.dx = offset.x, .dy = offset.y, .report_on_press = window->report_on_press(), .tables = tables});
+    if (r.code == 0) {
+        return;
+    }
+    if (r.code == ui::event::escape || window->close_rule() == CloseRule::any_event) {
+        OA4_LOG_DEBUG("app", "window '{}': event {:#x} closes it", open_[top - 1].entry->name, r.code);
+        close_at(ctx, top - 1);
+        return;
+    }
+    if (window->on_event(ctx, r.code) == Step::close) {
+        if (const std::size_t i = index_of(window); i < open_.size()) {
+            close_at(ctx, i);
+        }
+    }
+}
+
+void WindowManager::collect_tables(std::vector<const ui::HitTable*>& out) const {
+    for (const Open& o : open_) {
+        if (!o.window->modal()) {
+            for (const ui::HitTable& t : o.window->hit_tables()) {
+                out.push_back(&t);
+            }
+        }
+    }
+}
+
+bool WindowManager::offer(WindowContext& ctx, std::uint16_t code) {
+    for (std::size_t i = open_.size(); i-- > 0;) {
+        GameWindow* window = open_[i].window.get();
+        if (window->modal()) {
+            continue;
+        }
+        bool reports = false;
+        for (const ui::HitTable& t : window->hit_tables()) {
+            reports = reports || table_reports(t, code);
+        }
+        if (!reports) {
+            continue;
+        }
+        if (window->on_event(ctx, code) == Step::close) {
+            if (const std::size_t at = index_of(window); at < open_.size()) {
+                close_at(ctx, at);
+            }
+        }
+        return true;
+    }
+    return false;
+}
+
+void WindowManager::day(WindowContext& ctx) {
+    for (std::size_t i = 0; i < open_.size(); ++i) {
+        open_[i].window->on_day(ctx);
+    }
+}
+
+void WindowManager::hour(WindowContext& ctx) {
+    for (std::size_t i = 0; i < open_.size(); ++i) {
+        open_[i].window->on_hour(ctx);
+    }
+}
+
+void WindowManager::close_top(WindowContext& ctx) {
+    if (!open_.empty()) {
+        close_at(ctx, open_.size() - 1);
+    }
+}
+
+void WindowManager::close_all(WindowContext& ctx) {
+    if (!open_.empty()) {
+        close_at(ctx, 0);
+    }
+}
+
+void WindowManager::close_at(WindowContext& ctx, std::size_t index) {
+    // Windows above `index` close first: the original closes in reverse order of opening (ui.md 2.5).
+    while (open_.size() > index) {
+        Open top = std::move(open_.back());
+        open_.pop_back();
+        top.window->close(ctx);
+        if (top.window->shrinks_map_view()) {
+            ctx.view_bounds_changed();
+        }
+        OA4_LOG_INFO("app", "window '{}' closed ({} open)", top.entry->name, open_.size());
+    }
+    ctx.redraw_map();
+}
+
+}  // namespace oa4::app

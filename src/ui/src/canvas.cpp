@@ -168,7 +168,7 @@ bool Canvas::glyph_transparent(const formats::BitmapFont& font, std::uint8_t cod
 }
 
 void Canvas::glyph_inverse(const formats::BitmapFont& font, std::uint8_t code, std::int32_t x, std::int32_t y,
-                           std::uint8_t background, std::uint32_t rows) noexcept {
+                           std::uint8_t background, std::uint32_t rows, std::uint8_t foreground) noexcept {
     std::span<const std::uint8_t> bits;
     if (code >= formats::BitmapFont::kFirstCode &&
         static_cast<std::size_t>(code) - formats::BitmapFont::kFirstCode < font.glyph_count()) {
@@ -179,7 +179,7 @@ void Canvas::glyph_inverse(const formats::BitmapFont& font, std::uint8_t code, s
         const std::uint8_t row_bits = r < bits.size() ? bits[r] : std::uint8_t{0};
         for (std::int32_t c = 0; c < 8; ++c) {
             const bool set = (row_bits & (0x80U >> static_cast<unsigned>(c))) != 0;
-            pixel(x + c, y + static_cast<std::int32_t>(r), set ? std::uint8_t{0} : background);
+            pixel(x + c, y + static_cast<std::int32_t>(r), set ? foreground : background);
         }
     }
 }

@@ -308,6 +308,55 @@ struct SharesSell {
     }
 };
 
+// --- windows with a simulation effect when opened (ui.md 8.4) ---
+struct ReportOpen {  // Bericht (52c6:0006): balance_sheet_update runs once more, mid-day (economy.md 5)
+    static constexpr std::string_view kName = "report_open";
+    template <class Self, class F>
+    static void fields(Self& /*self*/, F&& /*f*/) {}
+};
+struct SubsidiaryMarketOpen {  // Filialen (5388:0002): the market list 5388:1002 is rebuilt, with its RNG draws
+    static constexpr std::string_view kName = "subsidiary_market_open";
+    template <class Self, class F>
+    static void fields(Self& /*self*/, F&& /*f*/) {}
+};
+struct GrowthOpen {  // Wachstum (531f:000c): city_blocks_rebuild 1bba:0182 (city-and-market.md 1.9)
+    static constexpr std::string_view kName = "growth_open";
+    template <class Self, class F>
+    static void fields(Self& /*self*/, F&& /*f*/) {}
+};
+
+// --- subsidiaries (city-and-market.md 3.5; ui.md 13) and Super Projects (transport.md 6.3; ui.md 16.5) ---
+// Declared so journals and replays keep their meaning; refused with Reason::not_specified until the RE of 5388 (G6)
+// and of the 5051 dialog (G2c) is done.
+struct SubsidiaryBuy {
+    static constexpr std::string_view kName = "subsidiary_buy";
+    std::int32_t category = 0;  // row 0..20 of the Filialen list
+    std::int32_t entry = 0;     // offer in the market list
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("category", s.category);
+        f("entry", s.entry);
+    }
+};
+struct SubsidiarySell {
+    static constexpr std::string_view kName = "subsidiary_sell";
+    std::int32_t category = 0;
+    std::int32_t entry = 0;  // owned subsidiary
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("category", s.category);
+        f("entry", s.entry);
+    }
+};
+struct SuperProjectStart {  // ANNEHMEN in window 55 / 56
+    static constexpr std::string_view kName = "super_project_start";
+    std::int32_t project = 0;  // 0 HGV (tool 25), 1 Schwebebahn (tool 26)
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("project", s.project);
+    }
+};
+
 // --- game controls ---
 struct SetSpeed {  // game speed 0..80 (DS:0x0FAA): pace only, never simulation results (main-loop.md "Game speed")
     static constexpr std::string_view kName = "set_speed";
@@ -345,7 +394,8 @@ struct SetViewLevel {  // the active map window's level: town growth's cell_free
 using Command = std::variant<BankOpen, LoanTake, LoanRepay, VehicleBuy, VehicleSell, VehiclePlace, VehicleRemove,
                              VehicleReverse, ScheduleSet, ScheduleMonths, TrackDrag, StationTool, StationStage, LandBuy,
                              LandSell, Demolish, SharesBuy, SharesSell, SetSpeed, SetPause, SetFastForward,
-                             SetViewLevel, TrackSlope, BuildingPlace, BuildingRemove>;
+                             SetViewLevel, TrackSlope, BuildingPlace, BuildingRemove, ReportOpen, SubsidiaryMarketOpen,
+                             GrowthOpen, SubsidiaryBuy, SubsidiarySell, SuperProjectStart>;
 
 [[nodiscard]] std::string_view name(const Command& c) noexcept;
 // "loan_take amount=1000 term=2" for logs and journals.

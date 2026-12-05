@@ -56,7 +56,13 @@ std::vector<Command> samples() {
         SetViewLevel{.level = 1},
         TrackSlope{.road = 1, .variant = 3, .remove = 1, .x = 40, .ys = 30, .view_level = 11},
         BuildingPlace{.tool = 18, .variant = 4, .group = 2, .storeys = 3, .x = 9, .ys = -4, .view_level = 6},
-        BuildingRemove{.tool = 23, .variant = 0, .group = 0, .x = 100, .ys = 90, .view_level = 4}};
+        BuildingRemove{.tool = 23, .variant = 0, .group = 0, .x = 100, .ys = 90, .view_level = 4},
+        ReportOpen{},
+        SubsidiaryMarketOpen{},
+        GrowthOpen{},
+        SubsidiaryBuy{.category = 4, .entry = 17},
+        SubsidiarySell{.category = 20, .entry = 3},
+        SuperProjectStart{.project = 1}};
 }
 
 }  // namespace
@@ -366,6 +372,29 @@ TEST_CASE("controls and missing models", "[sim][cmd]") {
     CHECK(apply(SharesBuy{.company = 0, .quantity = 1}, economy_only).reason == Reason::unavailable);
     CHECK(apply(SetSpeed{.speed = 1}, economy_only).reason == Reason::unavailable);
     CHECK(apply(BankOpen{}, economy_only).ok());
+}
+
+TEST_CASE("window openings: report, market list and growth effects; declared-only commands (ui.md 8.4)", "[sim][cmd]") {
+    Fixture f;
+    // report_open: the balance sheet follows the current cash at once (the loan limit quirk).
+    f.state.cash += 5000;
+    const std::int32_t before = f.state.aktiva[fiscal_column(f.state.month)];
+    REQUIRE(f.run(ReportOpen{}).ok());
+    CHECK(f.state.aktiva[fiscal_column(f.state.month)] != before);
+    // subsidiary_market_open: the list rebuild draws from the game's RNG.
+    const auto rng_before = f.rng.state();
+    const Result market = f.run(SubsidiaryMarketOpen{});
+    REQUIRE(market.ok());
+    CHECK(market.code >= 0);
+    CHECK(f.rng.state() != rng_before);
+    REQUIRE(f.run(GrowthOpen{}).ok());
+    CHECK(f.run(SubsidiaryBuy{}).reason == Reason::not_specified);
+    CHECK(f.run(SubsidiarySell{}).reason == Reason::not_specified);
+    CHECK(f.run(SuperProjectStart{}).reason == Reason::not_specified);
+    Target economy_only{.state = &f.state, .rules = &f.rules};
+    CHECK(apply(ReportOpen{}, economy_only).ok());
+    CHECK(apply(GrowthOpen{}, economy_only).reason == Reason::unavailable);
+    CHECK(apply(SubsidiaryMarketOpen{}, economy_only).reason == Reason::unavailable);
 }
 
 namespace {

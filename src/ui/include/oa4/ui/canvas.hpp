@@ -58,9 +58,10 @@ public:
     // does not fit the text clip or the code has no glyph. Returns true when something was drawn.
     bool glyph_transparent(const formats::BitmapFont& font, std::uint8_t code, std::int32_t x, std::int32_t y,
                            std::uint8_t index, std::uint32_t rows) noexcept;
-    // One glyph as an opaque cell, black (0) on `background`: the original's inverse drawer used by the status clock.
+    // One glyph as an opaque cell, `foreground` (default black 0) on `background`: the original's inverse drawer used
+    // by the status clock and the number fields (ui.md 8.2).
     void glyph_inverse(const formats::BitmapFont& font, std::uint8_t code, std::int32_t x, std::int32_t y,
-                       std::uint8_t background, std::uint32_t rows) noexcept;
+                       std::uint8_t background, std::uint32_t rows, std::uint8_t foreground = 0) noexcept;
 
 private:
     render::Framebuffer8* fb_;

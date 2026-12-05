@@ -24,6 +24,9 @@
 #include "oa4/app/rule_page.hpp"
 #include "oa4/app/session.hpp"
 #include "oa4/app/user_data.hpp"
+#include "oa4/app/windows/game_window.hpp"
+#include "oa4/app/windows/registry.hpp"
+#include "oa4/app/windows/window_manager.hpp"
 #include "oa4/render/camera.hpp"
 #include "oa4/render/framebuffer.hpp"
 #include "oa4/render/map_view.hpp"
@@ -69,13 +72,6 @@ struct AppConfig {
 
 enum class Screen : std::uint8_t { title, map };
 
-// Palette the presentation needs for the current screen.
-struct PaletteChoice {
-    std::string file;  // "PLTI.COL", "PLT1.COL", ...
-    int bank = 3;
-    friend bool operator==(const PaletteChoice&, const PaletteChoice&) = default;
-};
-
 // Map-screen event codes (ui.md 1, 4.3).
 namespace code {
 inline constexpr std::uint16_t trains = 0x80;
@@ -90,8 +86,11 @@ inline constexpr std::uint16_t stocks = 0x8D;
 inline constexpr std::uint16_t bank = 0x8E;
 inline constexpr std::uint16_t satellite = 0x94;  // Ctrl-S
 inline constexpr std::uint16_t map_view = 0xA0;
-inline constexpr std::uint16_t rule_info = 0x1F2;  // the Patches page with an info box open (--press)
+inline constexpr std::uint16_t tool_first = 0x100;  // + k: tool k of the left sub-menus (ui.md 9, 16)
+inline constexpr std::uint16_t rule_info = 0x1F2;   // the Patches page with an info box open (--press)
 }  // namespace code
+
+class AppWindowContext;
 
 class GameApp {
 public:
@@ -161,8 +160,12 @@ public:
     // editor). For screenshots and tests.
     void press(std::uint16_t event_code);
     [[nodiscard]] std::vector<std::string> list_rows(std::uint16_t item) const;
+    // Game windows of the registry (windows/registry.hpp): open by name (tests, screenshots) and the open ones.
+    bool open_game_window(std::string_view name);
+    [[nodiscard]] std::vector<std::string_view> game_windows() const { return game_windows_.names(); }
 
 private:
+    friend class AppWindowContext;
     // Map screen.
     void enter_map_screen();
     void enter_title_screen();
@@ -184,6 +187,9 @@ private:
     [[nodiscard]] render::Point menu_window_position(std::uint16_t item, render::Size size) const;
     void on_menu_item(std::uint16_t code);
     void open_window(ModalWindow window);
+    // A window of the registry; the remake's own windows that still stand in for original ones (LegacyWindow).
+    bool open_registered(const WindowEntry& entry);
+    void open_legacy_window(LegacyWindow window);
     void window_closed();
     void open_note(Text caption);
     void open_bank();
@@ -241,6 +247,9 @@ private:
 
     ui::TitleFlow flow_;
     WindowHost windows_;
+    WindowManager game_windows_;
+    std::unique_ptr<AppWindowContext> window_ctx_;
+    std::optional<PaletteChoice> palette_override_;  // a window's own palette (Börse)
     std::deque<ui::ResolvedMessage> messages_;
 
     std::unique_ptr<GameSession> session_;

@@ -687,9 +687,12 @@ the left.
 - **Money is kept in units of 10 DM and shown in DM:** in mode 0 the printer writes a `0` cell first (the units digit),
   then the digits of the value. 1234 units appear as `12,340`.
 - Mode 0 writes a `,` cell after every 3 digits (`DS:0x0EEA` = 3 in every observed state).
-- The field holds w − 1 cells for w > 1; digits beyond it are **cut off on the left without warning** (1,234,567 units
-  with w = 4 → `5,670`, with w = 10 → `12,345,670`). A minus sign is drawn only by the signed wrappers and only if a
-  cell is left for it.
+- Digits beyond the field are **cut off on the left without warning** (1,234,567 units with w = 4 → `5,670`, with
+  w = 10 → `12,345,670`). The loop that reproduces every oracle vector: after each digit the printer stops when the
+  value is used up or w cells are written; a `,` after a third digit is written without that check, so a narrow field
+  can end one cell wider than w (`5,670` for w = 4). A minus sign is drawn only by the signed wrappers and only if
+  fewer than w cells are written. Remake: `oa4::ui::number_cells` / `draw_number` (`ui/number_print.hpp`), the
+  table below is its unit test.
 - Oracle results (Berlin snapshot, x = 300; empty cells as spaces, the field is right-aligned):
 
 | Wrapper | Style | 0 | −7 | 1234 (w 10) | 1,234,567 (w 10) | 2,147,483,647 (w 10) |
@@ -744,9 +747,11 @@ was run in the Unicorn oracle from the window routine up to its first event poll
 - Wachstum: one `city_blocks_rebuild` call; on this snapshot the population index `0x1678` changes 157,616,485 →
   157,616,484 (the sum starting at 0 instead of 1) and `0x1646` = 1.
 
-Proposed commands without fields: `report_open`, `subsidiary_market_open`, `growth_open`. A remake-against-original
-lock-step over the following days needs these commands first (packages G5, G6, G7); the oracle run fixes the expected
-state right after opening.
+Commands without fields (remake, `sim/commands/command.hpp`, package G0b): `report_open` (runs
+`balance_sheet_update`), `subsidiary_market_open` (runs the list builder `subsidiary_market_list`), `growth_open` (runs
+`city_blocks_rebuild`). The window registry issues them before the window opens, already while the windows are stubs.
+A remake-against-original lock-step over the following days (packages G5, G6, G7) compares against the oracle state
+right after opening.
 
 ## 9. Left panel and its sub-menus (events 0x80, 0x82, 0x83) **[new 2026-12-05]** *(code; tables: data, Berlin snapshot)*
 

@@ -1,0 +1,55 @@
+#pragma once
+// Runs the open GameWindows (game_window.hpp): a stack in opening order, modal windows on top get the events, closing
+// goes in reverse order. Non-blocking like the rest of the app: update() is one poll per call.
+#include <cstdint>
+#include <memory>
+#include <string_view>
+#include <vector>
+
+#include "oa4/app/windows/game_window.hpp"
+#include "oa4/app/windows/registry.hpp"
+
+namespace oa4::app {
+
+class WindowManager {
+public:
+    // Issues the entry's opening command, creates the window and opens it on top. Returns false when
+    // it closed at once (stub, legacy hand-over, refused).
+    bool open(WindowContext& ctx, const WindowEntry& entry);
+    // One poll of the topmost modal window: Esc / right click close it, other events go to on_event.
+    void update(WindowContext& ctx);
+    [[nodiscard]] bool modal_open() const noexcept;
+    [[nodiscard]] bool empty() const noexcept { return open_.empty(); }
+    [[nodiscard]] std::size_t size() const noexcept { return open_.size(); }
+    // Names in opening order (tests, logs).
+    [[nodiscard]] std::vector<std::string_view> names() const;
+
+    // Non-modal windows: their hit tables, polled with the map screen's (offset 0) ...
+    void collect_tables(std::vector<const ui::HitTable*>& out) const;
+    // ... and a code of that poll: true when a non-modal window's table reports it (then it got the event).
+    bool offer(WindowContext& ctx, std::uint16_t code);
+    // Refresh of every open window.
+    void day(WindowContext& ctx);
+    void hour(WindowContext& ctx);
+
+    // Closes the topmost window / all windows in reverse order.
+    void close_top(WindowContext& ctx);
+    void close_all(WindowContext& ctx);
+    // Forgets every window without drawing (the canvas was rebuilt, its saved backgrounds are gone).
+    void drop() noexcept { open_.clear(); }
+
+private:
+    struct Open {
+        const WindowEntry* entry = nullptr;
+        std::unique_ptr<GameWindow> window;
+    };
+    void close_at(WindowContext& ctx, std::size_t index);
+    [[nodiscard]] std::size_t index_of(const GameWindow* window) const noexcept;
+
+    std::vector<Open> open_;
+};
+
+// True when a poll of `table` can report `code` (box ids and grid cell ids; ui.md 2.4).
+[[nodiscard]] bool table_reports(const ui::HitTable& table, std::uint16_t code) noexcept;
+
+}  // namespace oa4::app

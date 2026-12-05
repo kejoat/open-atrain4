@@ -89,8 +89,61 @@ std::int64_t dm(std::int32_t units) noexcept {
 
 }  // namespace
 
+// The game windows' view of the app (windows/game_window.hpp).
+class AppWindowContext final : public WindowContext {
+public:
+    explicit AppWindowContext(GameApp& app) : app_(app) {}
+
+    ui::Desktop& desktop() override { return *app_.desk_; }
+    GameSession* session() override { return app_.session_.get(); }
+    [[nodiscard]] Language language() const override { return app_.language(); }
+    [[nodiscard]] int satellite_stage() const override { return app_.satellite_stage_; }
+    sim::cmd::Result issue(const sim::cmd::Command& command) override {
+        if (!app_.session_) {
+            OA4_LOG_WARN("app", "command {} without a game; refused", sim::cmd::to_string(command));
+            return sim::cmd::Result{.reason = sim::cmd::Reason::unavailable};
+        }
+        return app_.session_->simulation().execute_now(command);
+    }
+    void message(int speaker, int dialog) override { app_.queue_message(speaker, dialog); }
+    void own_message(const std::string& text) override {
+        app_.queue_message(1000 + GameApp::kAdvisor, 0, text, true);
+        if (app_.desk_ && app_.screen_ == Screen::title && !app_.messages_.empty()) {
+            app_.flow_.show_message(*app_.desk_, app_.messages_.back());  // the title has no message queue loop
+            app_.messages_.pop_back();
+        }
+    }
+    bool open_window(std::string_view name) override {
+        const WindowEntry* e = find_window(name);
+        if (e == nullptr) {
+            OA4_LOG_ERROR("app", "window '{}' is not registered", name);
+            return false;
+        }
+        return app_.open_registered(*e);
+    }
+    void open_legacy(LegacyWindow window) override { app_.open_legacy_window(window); }
+    void redraw_map() override { app_.map_dirty_ = app_.screen_ == Screen::map; }
+    void view_bounds_changed() override {
+        // The remake's map view does not shrink under a window yet (the original recomputes the camera bounds,
+        // 3df6:1ef0); the view is drawn again.
+        OA4_LOG_DEBUG("app", "view bounds changed by a window");
+        app_.map_dirty_ = app_.screen_ == Screen::map;
+    }
+    void play_sound(std::string_view clip) override {
+        OA4_LOG_DEBUG("app", "sound {} (no sound board yet, package G12)", clip);
+    }
+    void set_palette(std::optional<PaletteChoice> palette) override { app_.palette_override_ = std::move(palette); }
+
+private:
+    GameApp& app_;
+};
+
 GameApp::GameApp(AppResources resources, AppConfig config, Settings settings)
-    : res_(resources), config_(std::move(config)), settings_(settings), new_rules_(settings.rules) {
+    : res_(resources),
+      config_(std::move(config)),
+      settings_(settings),
+      window_ctx_(std::make_unique<AppWindowContext>(*this)),
+      new_rules_(settings.rules) {
     reset_flow();
     apply_scroll_options();
 }
@@ -105,6 +158,7 @@ void GameApp::reset_flow() {
     flow_ = ui::TitleFlow{};
     flow_.on_item = [this](ui::TitleFlow&, ui::Desktop&, std::uint16_t c) { on_menu_item(c); };
     flow_.list_rows = [this](std::uint16_t item) { return list_rows(item); };
+    flow_.on_quit = [this](ui::TitleFlow&, ui::Desktop&) { on_menu_item(ui::system_menu::quit); };
     flow_.has_game = screen_ == Screen::map && session_ != nullptr;
     update_menu_items();
 }
@@ -137,7 +191,7 @@ ui::InputRouter& GameApp::input() {
 }
 
 bool GameApp::modal_open() const noexcept {
-    return flow_.active() || windows_.is_open() || !messages_.empty();
+    return flow_.active() || windows_.is_open() || game_windows_.modal_open() || !messages_.empty();
 }
 
 std::string_view GameApp::window_name() const noexcept {
@@ -159,6 +213,7 @@ void GameApp::set_canvas(render::Size size) {
     desk_->input().set_position(cursor);
     // Saved backgrounds belong to the old canvas: menus and windows are dropped, the screen is drawn again.
     windows_ = WindowHost{};
+    game_windows_.drop();
     reset_flow();
     if (!started_ || screen_ == Screen::title) {
         started_ = true;
@@ -177,6 +232,8 @@ void GameApp::enter_title_screen() {
         return;
     }
     windows_ = WindowHost{};
+    game_windows_.drop();
+    palette_override_.reset();
     reset_flow();
     canvas_.fill(0);
     flow_.start(*desk_);
@@ -228,19 +285,12 @@ void GameApp::on_menu_item(std::uint16_t c) {
         }
         return;
     }
-    const render::Point at = flow_.subwindow_position(c);
-    const auto open_from_menu = [&](ModalWindow w) {
-        flow_.close(*desk_);
-        menu_return_ = screen_ == Screen::title;
-        open_window(std::move(w));
-    };
+    // The original's System-menu windows go through the registry (ui.md 17); the remake's own items follow.
+    if (const WindowEntry* e = find_window(Trigger::system_menu, c)) {
+        open_registered(*e);
+        return;
+    }
     switch (c) {
-        case sm::options:
-            open_from_menu(options_window(menu_window_position(c, {kOptionsW, kOptionsH})));
-            break;
-        case sm::speed:
-            open_from_menu(speed_window(at));
-            break;
         case sm::bug_fixes:
         case sm::gameplay_tweaks:
             flow_.close(*desk_);
@@ -258,16 +308,6 @@ void GameApp::on_menu_item(std::uint16_t c) {
                 editor_requested_ = true;
                 quit_ = true;
             }
-            break;
-        case sm::pause_program:
-            flow_.close(*desk_);
-            menu_return_ = false;
-            open_pause(at);
-            break;
-        case sm::info:
-            flow_.close(*desk_);
-            menu_return_ = false;
-            open_info();
             break;
         default:
             OA4_LOG_DEBUG("app", "menu event {:#x} ignored", c);
@@ -388,6 +428,8 @@ void GameApp::enter_map_screen() {
     full_redraw_ = true;
     return_to_title_ = false;
     messages_.clear();
+    game_windows_.drop();  // the screen is drawn anew: saved backgrounds of open windows are void
+    palette_override_.reset();
     handle_events(session_->take_events());
     const sim::GameState& st = session_->state();
     OA4_LOG_INFO("app", "map screen: '{}' {:03}-{:02}-{:02} {:02}:00, cash {} DM, view at cell ({}, {})",
@@ -480,6 +522,8 @@ void GameApp::frame(std::int64_t elapsed_us, bool mouse_inside) {
             flow_.update(*desk_);
         } else if (windows_.is_open()) {
             windows_.update(*desk_);
+        } else if (game_windows_.modal_open()) {
+            game_windows_.update(*window_ctx_);
         } else {
             flow_.open_menu(*desk_);  // the title always shows the menu
         }
@@ -505,22 +549,34 @@ void GameApp::update_map_screen(std::int64_t elapsed_us, bool mouse_inside) {
         windows_.update(*desk_);
         return;
     }
+    if (game_windows_.modal_open()) {
+        // The window's own event loop (ui.md 2.5): the game stands still; a message it queues is shown next frame.
+        for (int i = 0; i < kPollsPerFrame && game_windows_.modal_open() && messages_.empty() && !flow_.active(); ++i) {
+            game_windows_.update(*window_ctx_);
+        }
+        if (!game_windows_.modal_open() && map_dirty_ && !modal_open()) {
+            redraw_map_view();
+        }
+        return;
+    }
     if (return_to_title_) {
         return_to_title_ = false;
         session_.reset();
         enter_title_screen();
         return;
     }
-    std::vector<const ui::HitTable*> tables;
-    for (const ui::HitTable& h : map_hits_) {
-        tables.push_back(&h);
-    }
     for (int i = 0; i < kPollsPerFrame && !modal_open(); ++i) {
+        // Non-modal windows (the Umsatz bar) first: they lie over the map view (ui.md 11).
+        std::vector<const ui::HitTable*> tables;
+        game_windows_.collect_tables(tables);
+        for (const ui::HitTable& h : map_hits_) {
+            tables.push_back(&h);
+        }
         const ui::PollResult r = desk_->poll({.tables = tables});
         if (r.map_scroll) {
             map_dirty_ = scroller_.scroll_code(camera_, *r.map_scroll, bounds()) || map_dirty_;
         }
-        if (r.code != 0) {
+        if (r.code != 0 && !game_windows_.offer(*window_ctx_, r.code)) {
             dispatch(r.code);
         }
     }
@@ -551,44 +607,27 @@ void GameApp::dispatch(std::uint16_t c) {
     switch (c) {
         case code::system:
             flow_.open_menu(*desk_);
-            break;
-        case code::bank:
-            open_bank();
-            break;
-        case code::report:
-            open_report();
-            break;
-        case code::sales:
-            open_note(Text::sales);
-            break;
-        case code::subsidiaries:
-            open_note(Text::subsidiaries);
-            break;
-        case code::growth:
-            open_note(Text::growth);
-            break;
-        case code::stocks:
-            open_note(Text::stocks);
-            break;
-        case code::trains:
-            open_note(Text::trains_buses);
-            break;
-        case code::build:
-            open_note(Text::build);
-            break;
-        case code::project:
-            open_note(Text::project);
-            break;
+            return;
         case code::satellite:
             OA4_LOG_WARN("app", "satellite panel (Ctrl-S) is not implemented yet");
-            break;
+            return;
         case code::map_view:
             OA4_LOG_TRACE("app", "map click at {},{}", desk_->input().position().x, desk_->input().position().y);
-            break;
+            if (const WindowEntry* e = find_window(Trigger::map_click, c)) {
+                open_registered(*e);
+            }
+            return;
         default:
-            OA4_LOG_TRACE("app", "map screen event {:#x} ignored", c);
             break;
     }
+    // Bottom bar, left sub-menus and tools: the window registry (windows/registry.hpp).
+    for (const Trigger trigger : {Trigger::bottom_bar, Trigger::left_panel, Trigger::tool}) {
+        if (const WindowEntry* e = find_window(trigger, c)) {
+            open_registered(*e);
+            return;
+        }
+    }
+    OA4_LOG_TRACE("app", "map screen event {:#x} ignored", c);
 }
 
 void GameApp::run_ticks(std::int64_t elapsed_us) {
@@ -597,7 +636,17 @@ void GameApp::run_ticks(std::int64_t elapsed_us) {
     }
     const std::uint32_t due = pacer_.advance(elapsed_us, settings_.speed, kMaxTicksPerFrame);
     for (std::uint32_t i = 0; i < due; ++i) {
+        const std::uint16_t day = session_->state().day;
+        const std::uint16_t hour = session_->state().hour;
         const sim::Outcome outcome = session_->tick();
+        if (!game_windows_.empty() && desk_) {  // refresh of non-modal windows (the Umsatz bar, ui.md 11)
+            if (session_->state().hour != hour) {
+                game_windows_.hour(*window_ctx_);
+            }
+            if (session_->state().day != day) {
+                game_windows_.day(*window_ctx_);
+            }
+        }
         sim::Events events = session_->take_events();
         if (!events.empty()) {
             handle_events(events);
@@ -739,6 +788,9 @@ void GameApp::drag_end() {
 }
 
 PaletteChoice GameApp::palette() const {
+    if (palette_override_) {
+        return *palette_override_;
+    }
     if (screen_ == Screen::title || !session_) {
         return {"PLTI.COL", 3};
     }
@@ -757,6 +809,63 @@ render::Point GameApp::window_position(render::Size size) const {
 void GameApp::open_window(ModalWindow window) {
     window.on_closed = [this] { window_closed(); };
     windows_.open(*desk_, std::move(window));
+}
+
+bool GameApp::open_registered(const WindowEntry& entry) {
+    if (!desk_) {
+        return false;
+    }
+    return game_windows_.open(*window_ctx_, entry);
+}
+
+bool GameApp::open_game_window(std::string_view name) {
+    if (!desk_) {
+        return false;
+    }
+    if (screen_ == Screen::map && full_redraw_) {
+        draw_full_map_screen();
+    }
+    return window_ctx_->open_window(name);
+}
+
+void GameApp::open_legacy_window(LegacyWindow window) {
+    namespace sm = ui::system_menu;
+    // From the System menu: the window opens at its item's row (ui.md 5.3), the menu closes; on the title screen
+    // it opens again when the window closes.
+    const auto open_from_menu = [&](ModalWindow w) {
+        flow_.close(*desk_);
+        menu_return_ = screen_ == Screen::title;
+        open_window(std::move(w));
+    };
+    switch (window) {
+        case LegacyWindow::bank:
+            open_bank();
+            break;
+        case LegacyWindow::report:
+            open_report();
+            break;
+        case LegacyWindow::options:
+            open_from_menu(options_window(menu_window_position(sm::options, {kOptionsW, kOptionsH})));
+            break;
+        case LegacyWindow::speed:
+            open_from_menu(speed_window(flow_.subwindow_position(sm::speed)));
+            break;
+        case LegacyWindow::pause_program: {
+            const render::Point at = flow_.subwindow_position(sm::pause_program);
+            flow_.close(*desk_);
+            menu_return_ = false;
+            open_pause(at);
+            break;
+        }
+        case LegacyWindow::info:
+            flow_.close(*desk_);
+            menu_return_ = false;
+            open_info();
+            break;
+        case LegacyWindow::quit:
+            flow_.request_quit();
+            break;
+    }
 }
 
 void GameApp::window_closed() {

@@ -15,7 +15,10 @@ the same commands, messages and sounds; a scripted game on Berlin (build a line 
 train, set a schedule, open every bottom-bar window, take a loan, buy shares, buy a subsidiary) gives the same
 simulation state hash as the same command journal run headless.
 
-Status 2026-12-05: **planned.** Already there: `ui::FmtRenderer` (frame, boxes, lines, texts, hit boxes; no `I`/`J`
+Status 2026-12-05: **G0b done** (window framework, registry with a stub per window, number printer, the new sim
+commands); still open from G0b: the renderer parts G0a has now specified (`P` widgets, `I`/`J` pictures, bar chart)
+and the text input window 19, which needs the grid widget (registry entry `text_input` is a stub). Already there
+before: `ui::FmtRenderer` (frame, boxes, lines, texts, hit boxes; no `I`/`J`
 pictures, no `P` widgets), the desktop with background stack, hover, cursor and event poll, the map screen frame, the
 message box, the System menu with the list windows, the remake's own windows (`app_window.hpp`: bank, report, options,
 speed, pause, extras, info), the command layer with every construction, vehicle, schedule, share and bank command, the
@@ -39,17 +42,39 @@ event to a registry. After G0 no package edits `game_app.cpp`, `game_app.hpp`, `
 | Path | Content | Owner |
 |---|---|---|
 | `src/app/include/oa4/app/windows/game_window.hpp` | `GameWindow` interface (open, update → keep / close, daily / hourly refresh, modal or not), `WindowContext` (desktop, session, `FmtRenderer`, fonts, palette switch, sound board, `issue(command)`, message queue) | G0 |
-| `src/app/src/windows/registry.cpp` | table event code → factory, **pre-filled by G0 with one entry per window of ui.md 8.1**, each pointing to a stub in its own file | G0 (later packages do not edit it) |
-| `src/app/src/windows/<name>.cpp` (+ `tests/app/windows/<name>_test.cpp`) | one window or panel each: `sales_bar`, `report`, `subsidiaries`, `growth`, `stock_market`, `bank`, `left_panel`, `vehicle_panel`, `text_input`, `options`, `speed`, `pause_program`, `quit`, `info` | the package of that window |
+| `src/app/src/windows/registry.cpp` (+ `window_manager.cpp`, `stubs.cpp`, `factories.hpp`) | table event code → factory, **pre-filled by G0 with one entry per window of ui.md 8.1**, each pointing to a stub in its own file | G0 (later packages do not edit it) |
+| `src/app/src/windows/<name>.cpp` (+ `tests/app/windows/<name>_test.cpp`) | one window or panel each: `sales_bar`, `report`, `subsidiaries`, `growth`, `stock_market`, `bank`, `left_panel`, `vehicle_panel`, `text_input`, `options`, `speed`, `pause_program`, `quit`, `info`, `map_window_options` (20–22, 27), `station_window` (86 / 87, map click) | the package of that window |
 | `src/app/src/tools/<name>.cpp` (+ tests) | `tool_session` (G2a), `track_tools`, `station_tools`, `building_tools`, `super_project`, `vehicle_tools`, `schedule_tools` | G2a / G2b / G2c / G3 |
 | `src/app/src/audio/sound_board.cpp` | VOC clips, voice clips, music state machine (ui.md 18) | G12 |
 | `src/ui/src/fmt_widgets.cpp`, `fmt_pictures.cpp`, `number_print.cpp`, `bar_chart.cpp` | `P` widgets, `I`/`J` pictures, the number printer, the month bar chart | G0 |
-| `src/sim/...` | new commands: G0 **declares all of them** (`report_open`, `subsidiary_market_open`, `growth_open`, `subsidiary_buy`, `subsidiary_sell`, `super_project_start`) with a "not implemented" result, so G6 and G2c only fill in their own sim files | G0, G6, G2c |
+| `src/sim/...` | new commands: G0 **declares all of them** (`report_open`, `subsidiary_market_open`, `growth_open`, `subsidiary_buy`, `subsidiary_sell`, `super_project_start`) ; the three openings run their sim effect (ui.md 8.4), the trade and Super Project commands are refused with `not_specified` until G6 / G2c fill in their own sim files | G0, G6, G2c |
 
-G0 also adds every planned source and test file to the `CMakeLists.txt` files as compiling stubs. Window texts come
-from `A4.FMT` and the EXE string tables of the edition; remake-only strings live in the window's own file (de + en),
-not in `texts.cpp`. The integrating session merges package branches; a package that needs a shared file changed asks
+`src/app/src/{windows,tools,audio}/*.cpp` and `tests/**/*_test.cpp` are globbed, so new files need no CMake edit.
+Window texts come from `A4.FMT` and the EXE string tables of the edition; remake-only strings live in the window's own
+file (de + en), not in `texts.cpp`. The integrating session merges package branches; a package that needs a shared file changed asks
 for it in its report instead of editing it.
+
+## How to add a window (after G0b)
+
+1. Find the window's entry in `src/app/src/windows/registry.cpp` (name, trigger event, first `A4.FMT` id, opening
+   command). Do not edit the table; if an entry is missing, ask the integrating session.
+2. Replace the body of the entry's factory in its own file (`src/app/src/windows/<name>.cpp` or
+   `src/app/src/tools/<name>.cpp`, declared in `windows/factories.hpp`): return your `GameWindow` subclass
+   (`oa4/app/windows/game_window.hpp`) instead of `make_stub_window` / `make_legacy_window`. Helper classes stay in
+   the same file (anonymous namespace); a second file in the same folder is picked up by the CMake glob.
+3. `open()` draws the `A4.FMT` records with `draw_fmt(ctx, id, at)` after `set_hit_offset(origin)` (the hit origin of
+   the spec, e.g. (32, 192) for the bank) and returns `Step::keep`; `on_event()` gets the hit ids (1000 + record
+   index, grid ids) and returns `Step::close` to close. Esc and a right click close a modal window without reaching
+   `on_event`; `close_rule()` = `any_event` for banners. The default `close()` restores the drawn windows in reverse
+   order; the manager then redraws the map.
+4. Everything else goes through `WindowContext`: `issue(command)` for every state change (never write the
+   `GameState` directly, so replays stay identical), `message` / `own_message`, `play_sound`, `set_palette`,
+   `open_window(name)` for a child window (e.g. `text_input`), `session()` for reading values.
+5. Non-modal windows (`modal()` = false, the Umsatz bar) keep the hit offset at (0, 0); their ids are polled with the
+   map screen's tables and `on_day` / `on_hour` refresh them. Numbers use `ui::draw_number` with the wrapper of the
+   spec (`ui/number_print.hpp`).
+6. Remake-only strings live in the window's file (de + en); tests go to `tests/app/windows/<name>_test.cpp` (globbed).
+   The registry test (`tests/app/windows/window_framework_test.cpp`) checks that every entry still opens and closes.
 
 ## Packages
 
