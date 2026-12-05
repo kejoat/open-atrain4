@@ -487,7 +487,8 @@ private:
         ui::draw_text16(canvas, *f16, s, b.x + off + 1, b.y + 4, ui::colour::black);
     }
 
-    // TECHNISCHE ANGABEN: model name, KAPAZITÄT (passengers per car, "-" for freight), GRUNDTARIF (fare / 4).
+    // TECHNISCHE ANGABEN: model name, type text (DS:0x07C0), KAPAZITÄT (passengers per car, "-" for freight),
+    // GRUNDTARIF (fare / 4).
     void draw_data(WindowContext& ctx) const {
         const net::Network* n = ctx.network();
         const formats::BitmapFont* f16 = ctx.desktop().resources().fonts.asc16l;
@@ -499,10 +500,11 @@ private:
         const int m = std::clamp(model(), 0, static_cast<int>(net::kModelCount) - 1);
         const VehicleTexts& texts = ctx.vehicle_texts();
         if (texts.loaded() && m < static_cast<int>(VehicleTexts::kModels)) {
-            draw_cells(ctx, " " + texts.model_name[static_cast<std::size_t>(m)], x + 1, y + 2, vcolour::white);
+            draw_cells(ctx, texts.model_name[static_cast<std::size_t>(m)], x + 8, y + 2, vcolour::white);
+            draw_cells(ctx, texts.type_name[static_cast<std::size_t>(m)], x + 80, y + 2, vcolour::white);
         }
         const auto um = static_cast<std::uint32_t>(m);
-        const std::int32_t value_x = x + 142;
+        const std::int32_t value_x = x + 144;  // last cell of the number (capture tools/01)
         const bool freight = m >= 33 && m <= 42;
         if (freight) {
             draw_cells(ctx, "    -", value_x - 32, y + 19 + 2, vcolour::white);
