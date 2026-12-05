@@ -20,7 +20,7 @@ enum class ButtonArrow : std::uint8_t { none, up, down };
 struct WindowButton {
     std::int32_t id = 0;
     render::Rect rect{};                    // window relative
-    std::string label;                      // game encoding
+    std::string label{};                    // game encoding; {} keeps -Wmissing-field-initializers quiet
     ButtonArrow arrow = ButtonArrow::none;  // drawn instead of the label (the fonts have no up/down arrow)
 };
 
