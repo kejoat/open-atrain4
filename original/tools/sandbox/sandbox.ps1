@@ -129,8 +129,9 @@ switch ($Command) {
     'run' { Invoke-Guest ($Rest -join ' ') }
     'a4' {
         # Start-Process: DOSBox must not inherit the job's output pipe, or the job never finishes
-        $arg = if ($Rest -and $Rest[0] -in 'dos', 'test') { "'$($Rest[0])'" } else { "''" }
-        Invoke-Guest ("Start-Process cmd -ArgumentList '/c', 'A4.cmd', $arg -WorkingDirectory C:\a4\original " +
+        # no mode: omit the argument (Start-Process rejects an empty string in -ArgumentList)
+        $arg = if ($Rest -and $Rest[0] -in 'dos', 'test') { ", '$($Rest[0])'" } else { '' }
+        Invoke-Guest ("Start-Process cmd -ArgumentList '/c', 'A4.cmd'$arg -WorkingDirectory C:\a4\original " +
             "-WindowStyle Hidden; Start-Sleep 6; (Get-Process dosbox* | Select-Object -First 1).MainWindowTitle")
     }
     'keys' { Invoke-Guest "& tools\dosbox\keys.ps1 $(ConvertTo-PsLiteral ($Rest -join ' '))" }
