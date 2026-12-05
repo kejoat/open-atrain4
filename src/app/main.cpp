@@ -5,6 +5,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <charconv>
 #include <chrono>
@@ -12,6 +13,7 @@
 #include <cstdio>
 #include <exception>
 #include <filesystem>
+#include <format>
 #include <memory>
 #include <optional>
 #include <span>
@@ -89,6 +91,10 @@ void print_usage(std::FILE* stream) {
           "                      options, bugfixes, tweaks, mods, info, speed, pause, or a window of the window\n"
           "                      registry by name (src/app/src/windows/registry.cpp, e.g. tool_rail)\n"
           "  --frames <n>        exit after n frames\n"
+          "  --bench-frames <n>  run n frames (like --frames) and print the time per frame: average, 95th percentile\n"
+          "                      and maximum of simulation, map drawing, UI, palette conversion and present\n"
+          "                      (without vsync, so present is the work and not the wait)\n"
+          "  --zoom <n>          whole-number zoom of the map screen canvas for this run (1..16)\n"
           "  --fps <n>           frame rate limit (default 60, 0 = vsync only)\n"
           "  --window <w>x<h>    window size in points (default: automatic)\n"
           "  --fullscreen        borderless fullscreen\n"
@@ -122,6 +128,8 @@ struct Options {
     std::uint16_t press = 0;
     std::string press_window;  // --press with a window registry name (windows/registry.hpp)
     std::uint64_t frames = 0;
+    std::uint64_t bench_frames = 0;
+    int zoom = 0;  // 0 = the setting
     std::int32_t fps = 60;
     oa4::render::Size window{};
     bool fullscreen = false;
@@ -253,6 +261,14 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
             if (error.empty() && !parse_number(v, o.frames)) {
                 error = "--frames needs a non-negative number, got '" + v + "'";
             }
+        } else if (take_option("--bench-frames", args, i, v, error)) {
+            if (error.empty() && (!parse_number(v, o.bench_frames) || o.bench_frames == 0)) {
+                error = "--bench-frames needs a positive number, got '" + v + "'";
+            }
+        } else if (take_option("--zoom", args, i, v, error)) {
+            if (error.empty() && (!parse_number(v, o.zoom) || o.zoom < 1 || o.zoom > 16)) {
+                error = "--zoom needs a number 1..16, got '" + v + "'";
+            }
         } else if (take_option("--fps", args, i, v, error)) {
             if (error.empty() && (!parse_number(v, o.fps) || o.fps < 0 || o.fps > 1000)) {
                 error = "--fps needs a number 0..1000, got '" + v + "'";
@@ -279,6 +295,9 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
             print_usage(stderr);
             return kExitUsage;
         }
+    }
+    if (o.bench_frames != 0 && o.frames == 0) {
+        o.frames = o.bench_frames;
     }
     if (!o.save_as.empty() && !o.editor) {
         print(stderr, "openA4: --save-as is an editor option (use it with --editor)\n");
@@ -436,6 +455,55 @@ std::optional<std::size_t> find_map(const std::vector<oa4::app::MapEntry>& maps,
     return std::nullopt;
 }
 
+// --bench-frames: milliseconds per frame by part, summarised as average, 95th percentile and maximum.
+class BenchLog {
+public:
+    struct Frame {
+        double sim = 0;      // simulation ticks
+        double map = 0;      // map view drawing (with magnification)
+        double ui = 0;       // the rest of GameApp::frame: input, windows, frame pictures, cursor
+        double convert = 0;  // 8-bit canvas -> RGBA
+        double present = 0;  // ImGui frame, texture upload, scaling, presenting
+        double total = 0;    // the whole frame without the pacer's wait
+    };
+    void add(const Frame& f) { frames_.push_back(f); }
+
+    [[nodiscard]] std::string report(const oa4::render::Presentation& where, int speed) const {
+        std::string out =
+            std::format("bench: {} frames, canvas {}x{} at zoom {} -> {}x{} pixels, game speed {}\n", frames_.size(),
+                        where.logical.w, where.logical.h, where.scale, where.dest.w, where.dest.h, speed);
+        out += "part         avg ms    p95 ms    max ms\n";
+        const std::array<std::pair<const char*, double Frame::*>, 6> parts{{{"sim", &Frame::sim},
+                                                                            {"map", &Frame::map},
+                                                                            {"ui", &Frame::ui},
+                                                                            {"convert", &Frame::convert},
+                                                                            {"present", &Frame::present},
+                                                                            {"total", &Frame::total}}};
+        for (const auto& [name, member] : parts) {
+            std::vector<double> v;
+            v.reserve(frames_.size());
+            for (const Frame& f : frames_) {
+                v.push_back(f.*member);
+            }
+            if (v.empty()) {
+                continue;
+            }
+            std::ranges::sort(v);
+            double sum = 0;
+            for (const double x : v) {
+                sum += x;
+            }
+            const std::size_t p95 = std::min(v.size() - 1, (v.size() * 95 + 99) / 100 - 1);
+            out += std::format("{:<10} {:>8.3f}  {:>8.3f}  {:>8.3f}\n", name, sum / static_cast<double>(v.size()),
+                               v[p95], v.back());
+        }
+        return out;
+    }
+
+private:
+    std::vector<Frame> frames_;
+};
+
 class Game {
 public:
     Game(const Options& o, LoadedData& data, const oa4::app::UserDirs& dirs, oa4::app::Settings settings,
@@ -488,6 +556,7 @@ public:
             if (opts_.headless) {
                 elapsed = kHeadlessFrameUs;
             }
+            const auto frame_start = now;
             if (opts_.press != 0 && opts_.frames >= 2 && frame + 2 == opts_.frames) {
                 app_.press(opts_.press);
             }
@@ -495,6 +564,7 @@ public:
                 app_.open_game_window(opts_.press_window);
             }
             app_.frame(elapsed, mouse_inside_);
+            const auto after_frame = std::chrono::steady_clock::now();
             window.set_system_cursor_visible(oa4::app::system_cursor_visible({.focused = focused_,
                                                                               .in_window = mouse_inside_,
                                                                               .pointer = pointer_,
@@ -511,17 +581,31 @@ public:
                 return kExitError;
             }
             oa4::render::to_rgba32(app_.framebuffer(), *pal, rgba);
+            const auto after_convert = std::chrono::steady_clock::now();
             window.begin_ui_frame();
             if (overlay_) {
                 draw_overlay(pacer);
             }
             window.present(rgba, where_);
+            if (opts_.bench_frames != 0) {
+                const auto end = std::chrono::steady_clock::now();
+                const oa4::app::GameApp::FrameTimes& t = app_.frame_times();
+                bench_.add({.sim = ms(t.sim_ns),
+                            .map = ms(t.map_ns),
+                            .ui = ms(t.total_ns - t.sim_ns - t.map_ns),
+                            .convert = ms(after_convert - after_frame),
+                            .present = ms(end - after_convert),
+                            .total = ms(end - frame_start)});
+            }
             ++frame;
             if (opts_.frames != 0 && frame >= opts_.frames) {
                 OA4_LOG_INFO("app", "stopping after {} frames (--frames)", frame);
                 break;
             }
             pacer.wait();
+        }
+        if (opts_.bench_frames != 0) {
+            print(stdout, bench_.report(where_, app_.settings().speed));
         }
         int result = kExitOk;
         if (opts_.save_slot != 0 && !app_.save_slot(opts_.save_slot)) {
@@ -664,8 +748,14 @@ private:
         ImGui::End();
     }
 
+    static double ms(std::int64_t ns) { return static_cast<double>(ns) / 1e6; }
+    static double ms(std::chrono::steady_clock::duration d) {
+        return std::chrono::duration<double, std::milli>(d).count();
+    }
+
     const Options& opts_;
     LoadedData& data_;
+    BenchLog bench_;
     oa4::app::audio::PlatformAudioSink sink_;  // before app_: the sound board plays to it until the end
     oa4::app::GameApp app_;
     oa4::render::Presentation where_{};
@@ -756,7 +846,9 @@ int run_game(const Options& o, const oa4::app::UserDirs& dirs, const std::string
     OA4_LOG_INFO("app", "{} starting: {}", oa4::version_string(), command_line);
     OA4_LOG_INFO("app", "player data folder {}{}", dirs.root.string(), dirs.portable ? " (portable)" : "");
     oa4::platform::Platform platform({.app_name = "openA4", .headless = o.headless});
-    oa4::platform::Window window({.title = "OpenA4", .size = o.window, .fullscreen = o.fullscreen, .vsync = true});
+    // --bench-frames: no vsync, so present measures the work, not the wait for the display.
+    oa4::platform::Window window(
+        {.title = "OpenA4", .size = o.window, .fullscreen = o.fullscreen, .vsync = o.bench_frames == 0});
     if (o.editor && o.data.empty()) {
         bool found = false;
         const oa4::app::Settings settings = oa4::app::load_settings(dirs.config_file(), found);
@@ -800,6 +892,9 @@ int run_game(const Options& o, const oa4::app::UserDirs& dirs, const std::string
     }
     if (o.classic) {
         settings.extras.classic_canvas = true;
+    }
+    if (o.zoom != 0) {
+        settings.zoom = o.zoom;
     }
     if (o.fullscreen) {
         settings.fullscreen = true;
