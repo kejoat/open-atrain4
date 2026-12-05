@@ -440,7 +440,7 @@ private:
             sx = table.x(*stop);
             sy = table.y(*stop);
             const std::int32_t level = table.level(*stop);
-            ctx.draw_map_preview(kStationPicture, {sx - kCameraDx, sy - level - kCameraDy});
+            ctx.draw_map_preview(kStationPicture, {sx - kCameraDx, sy - level - kCameraDy}, {0, 0});
         } else {
             fb.fill_rect(kStationPictureEmpty, kStationPictureFill);
         }
