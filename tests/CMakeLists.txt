@@ -33,9 +33,9 @@ target_compile_definitions(oa4_tests PRIVATE OA4_EXAMPLE_MODS_DIR="${PROJECT_SOU
 
 # libFuzzer targets for the inputs a mod or a foreign save controls (off by default; need clang with
 # -fsanitize=fuzzer): mod.json, zip packages, PNG and WAV assets, MUX videos, FLI/FLC animations, the save sidecar,
-# mod storage, the mod index with its signature file and the Lua lint (M8.4, M8.13, M8.16, D4). Each target is also
-# a ctest "fuzz-smoke.<name>" (label fuzz-smoke): a short run with a fixed seed from the seed files of the repository;
-# the linux-clang-sanitize preset (CI) builds and runs them.
+# mod storage, the mod index with its signature file, the Lua lint (M8.4, M8.13, M8.16, D4) and editor command
+# sequences (M9.12). Each target is also a ctest "fuzz-smoke.<name>" (label fuzz-smoke): a short run with a fixed
+# seed from the seed files of the repository; the linux-clang-sanitize preset (CI) builds and runs them.
 option(OPENA4_BUILD_FUZZERS "Build the libFuzzer targets (needs a compiler that supports -fsanitize=fuzzer)" OFF)
 option(OPENA4_FUZZERS_REQUIRED "Stop the configure step when OPENA4_BUILD_FUZZERS cannot build them (CI)" OFF)
 # full: -fsanitize=fuzzer-no-link in every module (long fuzzing campaigns; slows the other tests of the build down),
@@ -96,6 +96,8 @@ if(OPENA4_BUILD_FUZZERS)
         oa4_add_fuzzer(fuzz_mod_index mods/fuzz/mod_index_fuzz.cpp LIBS oa4::mods)
         oa4_add_fuzzer(fuzz_lua_lint fuzz/lua_lint_fuzz.cpp LIBS oa4::scripting
                        SEEDS examples/mods/loyalty_bonus/scripts tests/scripting/mods tests/cli/mod-check)
+        # Editor command sequences (M9.12); the synthetic tables come from a test helper that includes Catch2.
+        oa4_add_fuzzer(fuzz_editor_commands fuzz/editor_commands_fuzz.cpp LIBS oa4::editor Catch2::Catch2)
     elseif(OPENA4_FUZZERS_REQUIRED)
         message(FATAL_ERROR "OPENA4_FUZZERS_REQUIRED: the compiler does not support -fsanitize=fuzzer (libFuzzer missing?)")
     else()
