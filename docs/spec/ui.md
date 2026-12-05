@@ -1184,6 +1184,22 @@ The statistics part (BAHNHOF name, PASSAGIERE / FRACHT PRO MONAT, UMSATZRANG, ch
 station. The meaning of the action codes and of record bytes +1 / +3 is in transport.md 4.6; the commands
 `schedule_set` / `schedule_months` cover them.
 
+**Remake (G3, 2026-12-05)** *(look: captures tools/02, 03, 05; behaviour: tests)*. `src/app/src/tools/vehicle_tools.cpp`,
+`schedule_tools.cpp`, `vehicle_ui.*`. Measured in the captures: the number grid of `P` 0–3 has a title box of
+columns × 20 − 1 by 20 (0x0B outline, 0xBF fill, title centred), cells from y + 22; the stop rows of 34 / 39 start at
+**screen** (40, 205) (window (24, 189)), pitch 19, cells name 112, platform 20, action 17, time 63, stop 64 px with
+one-pixel gaps; window 31's info labels at window x 7, TYP / KM/H / ST rows at y 179 + 19 i, load / KOST / ERTRAG
+from y 236, values at label x + 41 / + 49 / + 41 and the counts' last cell at + 89; the purchase price box prints its
+last cell at box x + 86 (capture: 1,398,600 for model 1 with 2 cars). Remake simplifications *(hypothesis /
+open)*: the stop list shows every station (bus stop) of the AS / SB table with the vehicle's nibble, PM and TURN
+bits, because the original's own list (diagram table `5c31:DDBE`, platforms, VERLÄNGERN, LÖSCHEN, renaming) has no
+sim command yet; DURCH = nibble 15, NACH = stop (15 → 14) without TURN, UMKEHR = stop with TURN, AB / SETZEN /
+ALLE SET = the chooser, 1 STUNDE = nibble 14. Window 23's content (24 hour buttons at (12 + 28 h, 40 / 68)) and the
+positions of windows 23 (124, 166) and 28 (152, 166) are invented (no capture); the model pictures (`P` 10–13), the
+station picture and route map of 34 / 39, the scroll track `P` 79 and the selected-model frame colour (0xC1) are
+open. The click level of the placement tool is the highest level with a track piece at (x, ys + 2L), else the
+ground level.
+
 ### 16.5 Super Projects (25, 26)
 
 Windows 55 / 56 at (16, 16); dialog logic in transport.md 6.3. A sim command is needed before the UI (package G2c).

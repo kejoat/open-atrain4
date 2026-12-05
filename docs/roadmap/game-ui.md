@@ -39,6 +39,11 @@ type icons 0x3EA + T, footprint, price at (104, 274) with the dash of a refused 
 `src/app/src/windows/station_window.cpp` (map click → window 85 / 86 / 87, `station_stage`). Framework addition:
 `WindowContext::network()` (read-only transport model, default from `GameSession::network()`). Open: the `I` pictures
 of the tool windows (renderer), the station rename (needs a command), the status texts of `3c1f:095a`.
+G3 (vehicles and schedules) status 2026-12-05: **implemented on the G2a branch** (`feat-ui-g3`): purchase 32 / 37,
+placement 31 / 36 with reversal marks, schedules 34 / 39 with windows 28 and 23, pixel and behaviour tests on
+synthetic data; framework additions identical to G13's (`WindowContext::network()` / `vehicle_texts()`,
+`GameSession::network()`, `vehicle_texts.hpp`). Open: model pictures, stop-list editing (no sim command), renaming
+(no command), the exact look of window 23 (ui.md 16.4 remake note).
 
 ## Reference material
 
