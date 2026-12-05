@@ -447,6 +447,9 @@ void apply_load_rules(AvImage& image, const LoadHooks& hooks, bool vanilla_quirk
     if (hooks.rebuild_city_blocks) {
         hooks.rebuild_city_blocks();
     }
+    if (hooks.after_load) {
+        hooks.after_load(s);
+    }
 }
 
 }  // namespace oa4::save

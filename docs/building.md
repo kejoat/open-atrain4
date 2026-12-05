@@ -121,7 +121,9 @@ used). Missing files are named in an error window and in the log; nothing is eve
   kept for when it comes back.
 - **Map screen**: frame, map view with the original's renderer (widescreen: the canvas follows the window, ADR 0007;
   the bottom bar stays 640 wide and centred, the map shows left and right of it down to the screen bottom),
-  season/hour palette, clock. The simulation (economy + transport) runs at the pace of the game speed (speed 0 =
+  season/hour palette, clock. The simulation (economy, transport and the city/market/news model, set up like the
+  lock-step reference `openA4-cli sim run`: the new game's subsidiary list, first stock prices and share volumes, the
+  stock base prices from `PLT1..3.COL` / `BASE.DAT` with the TAG/NACHT option) runs at the pace of the game speed (speed 0 =
   44 ticks/s, 40 = 88 ticks/s, 80 = 4,545 ticks/s, the pace of the original in the DOSBox reference setup) and
   stands still while a menu, window or message is open. Messages with a known text (loan reminders, annual report,
   broker news, bank answers) appear as the original's message box with portrait.

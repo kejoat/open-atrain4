@@ -13,6 +13,10 @@
 #include "oa4/core/log.hpp"
 #include "oa4/core/version.hpp"
 #include "oa4/save/new_game.hpp"
+#include "oa4/sim/city/city_world.hpp"
+#include "oa4/sim/city/growth.hpp"
+#include "oa4/sim/city/market.hpp"
+#include "oa4/sim/city/news.hpp"
 #include "oa4/sim/city/state.hpp"
 #include "oa4/sim/city/tables.hpp"
 #include "oa4/sim/rule_set.hpp"
@@ -130,31 +134,77 @@ constexpr std::size_t kAvSubCounter = 0x0194;
 constexpr std::size_t kAvSubLast = 0x0594;
 constexpr std::size_t kAvSubCell = 0x0994;
 constexpr std::size_t kAvSubCount = 0x0E14;
+constexpr std::size_t kAvScanIndex = 0x0060;
+constexpr std::size_t kAvStageIndex = 0x00B0;
+constexpr std::size_t kAvFactoryPhase = 0x0126;
+constexpr std::size_t kAvAirport = 0x0E82;
+constexpr std::size_t kAvPorts = 0x0E84;
+constexpr std::size_t kAvMarketTrend = 0x0EA4;
+constexpr std::size_t kAvMarketRefIndex = 0x0EA6;
+constexpr std::uint16_t kYearOverflowBit = 1U;  // bit 0 of AV 0x0014 belongs to GameState::year_overflow
 
-// The subsidiary table of AV.DAT (saves.md 4.2: counters 0x0194 / 0x0594, cells 0x0994 as y, x bytes, counts per
-// category 0x0E14), which the Filialen window and the monthly results work on.
-void load_subsidiaries(const save::AvImage& av, sim::city::Subsidiaries& subs) {
+// The city and market variables of AV.DAT outside the codec's GameState (saves.md 4.2, city-and-market.md 4.1), as
+// the sim run reads them: the subsidiary table (counters 0x0194 / 0x0594, cells 0x0994 as y, x bytes, counts per
+// category 0x0E14), the scan indexes, the factory phase, airport and ports, the market trend and reference index, the
+// outside A-IV holder and the majority flags. The weekly volumes are not saved (they start at 0).
+void load_city_av(const save::AvImage& av, sim::city::City& city) {
+    sim::city::CityState& c = city.state;
+    sim::city::Subsidiaries& subs = c.subs;
     for (std::size_t i = 0; i < sim::city::kSubsidiaries; ++i) {
         subs.counter[i] = av.word(kAvSubCounter + 2 * i);
         subs.last[i] = av.word(kAvSubLast + 2 * i);
         subs.y[i] = av.raw[kAvSubCell + 2 * i];
         subs.x[i] = av.raw[kAvSubCell + 2 * i + 1];
     }
-    for (std::size_t c = 0; c < sim::city::kCategories; ++c) {
-        subs.count[c] = av.word(kAvSubCount + 2 * c);
+    for (std::size_t k = 0; k < sim::city::kCategories; ++k) {
+        subs.count[k] = av.word(kAvSubCount + 2 * k);
     }
+    c.scenario = av.scenario();
+    c.scan_index = av.word(kAvScanIndex);
+    c.stage_index = av.word(kAvStageIndex);
+    c.factory_phase = av.word(kAvFactoryPhase);
+    c.stats.airport = av.word(kAvAirport);
+    c.stats.ports = av.word(kAvPorts);
+    c.market.trend = av.word(kAvMarketTrend);
+    c.market.ref_index = static_cast<std::int16_t>(av.word(kAvMarketRefIndex));
+    c.market.outside_holder = av.word(save::av::outside_holder);
+    c.market.majority_a = static_cast<std::uint16_t>(av.word(save::av::flags_a) & ~kYearOverflowBit);
+    c.market.majority_b = av.word(save::av::flags_b);
 }
 
-void store_subsidiaries(const sim::city::Subsidiaries& subs, save::AvImage& av) {
+void store_city_av(const sim::city::City& city, save::AvImage& av) {
+    const sim::city::CityState& c = city.state;
+    const sim::city::Subsidiaries& subs = c.subs;
     for (std::size_t i = 0; i < sim::city::kSubsidiaries; ++i) {
         av.set_word(kAvSubCounter + 2 * i, subs.counter[i]);
         av.set_word(kAvSubLast + 2 * i, subs.last[i]);
         av.raw[kAvSubCell + 2 * i] = subs.y[i];
         av.raw[kAvSubCell + 2 * i + 1] = subs.x[i];
     }
-    for (std::size_t c = 0; c < sim::city::kCategories; ++c) {
-        av.set_word(kAvSubCount + 2 * c, subs.count[c]);
+    for (std::size_t k = 0; k < sim::city::kCategories; ++k) {
+        av.set_word(kAvSubCount + 2 * k, subs.count[k]);
     }
+    av.set_word(kAvScanIndex, c.scan_index);
+    av.set_word(kAvStageIndex, c.stage_index);
+    av.set_word(kAvFactoryPhase, c.factory_phase);
+    av.set_word(kAvAirport, c.stats.airport);
+    av.set_word(kAvPorts, c.stats.ports);
+    av.set_word(kAvMarketTrend, c.market.trend);
+    av.set_word(kAvMarketRefIndex, static_cast<std::uint16_t>(c.market.ref_index));
+    av.set_word(save::av::outside_holder, c.market.outside_holder);
+    // Bit 0 is written by the codec from GameState::year_overflow.
+    av.set_word(save::av::flags_a, static_cast<std::uint16_t>((c.market.majority_a & ~kYearOverflowBit) |
+                                                              (av.word(save::av::flags_a) & kYearOverflowBit)));
+    av.set_word(save::av::flags_b, c.market.majority_b);
+}
+
+// The stock base-price inputs of the player's data, or zeros (prices then move against zero bases) without them.
+sim::city::BasePriceSource base_inputs(const sim::city::BasePriceSource* bases) {
+    if (bases != nullptr) {
+        return *bases;
+    }
+    OA4_LOG_INFO("app", "no stock base-price inputs (PLT1..3.COL, BASE.DAT); the market moves against zero bases");
+    return {};
 }
 
 }  // namespace
@@ -232,16 +282,19 @@ void GameSession::setup_transport(const world::GameTables& tables) {
 
 std::unique_ptr<GameSession> GameSession::new_game(const fs::path& folder, unsigned scenario,
                                                    const world::GameTables* tables, const sim::RuleOptions& rules_in,
-                                                   const RulePatchHook& patch, const GameMods* mods) {
+                                                   const RulePatchHook& patch, const GameMods* mods,
+                                                   const sim::city::BasePriceSource* bases) {
     sim::RuleOptions rules = rules_in;
     OA4_LOG_SCOPE("GameSession::new_game", "folder={} scenario={} transport={}", folder.string(), scenario,
                   tables != nullptr);
-    return new_game(read_set(folder, save::SetKind::map), folder.string(), scenario, tables, rules, patch, mods);
+    return new_game(read_set(folder, save::SetKind::map), folder.string(), scenario, tables, rules, patch, mods,
+                    bases);
 }
 
 std::unique_ptr<GameSession> GameSession::new_game(save::SaveSet files, const std::string& origin, unsigned scenario,
                                                    const world::GameTables* tables, const sim::RuleOptions& rules_in,
-                                                   const RulePatchHook& patch, const GameMods* mods) {
+                                                   const RulePatchHook& patch, const GameMods* mods,
+                                                   const sim::city::BasePriceSource* bases) {
     sim::RuleOptions rules = rules_in;
     const std::string& folder = origin;
     std::unique_ptr<GameSession> s(new GameSession());
@@ -253,26 +306,42 @@ std::unique_ptr<GameSession> GameSession::new_game(save::SaveSet files, const st
         s->setup_transport(*tables);
     }
     s->rules_hash_ = apply_effective_rules(tables, patch, s->mods_.get(), s->net_.get(), rules, s->rule_set_);
-    sim::World& world = s->world_ ? static_cast<sim::World&>(*s->world_) : sim::null_world();
-    save::LoadHooks hooks;
-    if (s->net_) {
-        tr::Network* net = s->net_.get();
-        hooks.rebuild_city_blocks = [net] { net->city = tr::rebuild_city_blocks(net->map, net->tables); };
+    // The new game's random draws (subsidiary list, first prices, volume step; economy.md 12) come from the generator
+    // the simulation then continues with.
+    sim::Rng rng;
+    if (s->net_ && tables != nullptr) {
+        s->net_->rules = rules;  // the city rules read the options and parameters there
+        save::AvImage map_av;
+        try {
+            map_av = s->set_.av();
+        } catch (const std::exception& e) {
+            throw SessionError(std::format("new game on {} (scenario {}) failed: {}", folder, scenario, e.what()));
+        }
+        s->setup_city(*tables, map_av, bases, rng);
+        // A new game reads the map after events_reset (economy.md 12 step 1): the news memory starts cleared; the
+        // scenario's outside holder and the cleared majority flags follow in the set-up.
+        sim::GameState scratch;
+        sim::city::news_reset(*s->city_, scratch);
+        s->city_->state.scenario = static_cast<std::uint16_t>(scenario);
+        s->city_->state.market.majority_a = 0;
+        s->city_->state.market.majority_b = 0;
     }
     save::NewGameResult result;
     try {
-        result = save::start_new_game(s->set_, scenario, world, hooks, rules);
+        result = save::start_new_game(s->set_, scenario, s->world(), s->load_hooks(), rules);
     } catch (const std::exception& e) {
         throw SessionError(std::format("new game on {} (scenario {}) failed: {}", folder, scenario, e.what()));
     }
     s->av_ = result.av;
     load_names(s->av_);
     if (s->net_) {
-        s->net_->city.size_class = s->av_.word(kAvCitySizeClass);
+        if (!s->city_) {
+            s->net_->city.size_class = s->av_.word(kAvCitySizeClass);
+        }
         tr::sync_economy(*s->net_, s->av_.state);
     }
-    s->sim_ = std::make_unique<sim::Simulation>(s->av_.state, world, sim::Rng{}, rules);
-    s->attach_models(tables);
+    s->sim_ = std::make_unique<sim::Simulation>(s->av_.state, s->world(), rng, rules);
+    s->attach_models();
     s->pending_ = std::move(result.events);
     s->name_ = s->av_.name();
     s->scenario_ = scenario;
@@ -287,7 +356,7 @@ std::unique_ptr<GameSession> GameSession::new_game(save::SaveSet files, const st
 
 std::unique_ptr<GameSession> GameSession::load(const fs::path& folder, const world::GameTables* tables,
                                                const sim::RuleOptions& rules, const RulePatchHook& patch,
-                                               const GameMods* mods) {
+                                               const GameMods* mods, const sim::city::BasePriceSource* bases) {
     OA4_LOG_SCOPE("GameSession::load", "folder={} transport={}", folder.string(), tables != nullptr);
     std::unique_ptr<GameSession> s(new GameSession());
     s->set_ = read_set(folder, save::SetKind::save);
@@ -321,27 +390,6 @@ std::unique_ptr<GameSession> GameSession::load(const fs::path& folder, const wor
     if (s->net_) {
         s->net_->rules = game_rules;
     }
-    sim::World& world = s->world_ ? static_cast<sim::World&>(*s->world_) : sim::null_world();
-    save::LoadHooks hooks;
-    if (s->net_) {
-        tr::Network* net = s->net_.get();
-        hooks.rebuild_city_blocks = [net] { net->city = tr::rebuild_city_blocks(net->map, net->tables); };
-    }
-    try {
-        s->av_ = s->set_.av();
-        s->set_.read_network(s->av_.state);
-        save::apply_load_rules(s->av_, hooks, true, world, game_rules);
-        load_names(s->av_);
-    } catch (const std::exception& e) {
-        throw SessionError(std::format("{} cannot be loaded: {}", folder.string(), e.what()));
-    }
-    if (const auto problem = s->av_.state.validate()) {
-        throw SessionError(std::format("{} holds an invalid game state: {}", folder.string(), *problem));
-    }
-    if (s->net_) {
-        s->net_->city.size_class = s->av_.word(kAvCitySizeClass);
-        tr::sync_economy(*s->net_, s->av_.state);
-    }
     sim::Rng rng;
     if (const auto& sc = s->set_.sidecar_opt()) {
         if (const save::Json* r = sc->unknown.find("rng"); r != nullptr && r->is_object()) {
@@ -353,8 +401,33 @@ std::unique_ptr<GameSession> GameSession::load(const fs::path& folder, const wor
             }
         }
     }
-    s->sim_ = std::make_unique<sim::Simulation>(s->av_.state, world, rng, game_rules);
-    s->attach_models(tables);
+    try {
+        s->av_ = s->set_.av();
+        if (s->net_ && tables != nullptr) {
+            s->setup_city(*tables, s->av_, bases, rng);
+        }
+        s->set_.read_network(s->av_.state);
+        save::apply_load_rules(s->av_, s->load_hooks(), true, s->world(), game_rules);
+        load_names(s->av_);
+    } catch (const SessionError&) {
+        throw;
+    } catch (const std::exception& e) {
+        throw SessionError(std::format("{} cannot be loaded: {}", folder.string(), e.what()));
+    }
+    if (const auto problem = s->av_.state.validate()) {
+        throw SessionError(std::format("{} holds an invalid game state: {}", folder.string(), *problem));
+    }
+    if (s->net_) {
+        if (!s->city_) {
+            s->net_->city.size_class = s->av_.word(kAvCitySizeClass);
+        }
+        tr::sync_economy(*s->net_, s->av_.state);
+    }
+    if (s->city_) {
+        sim::city::stock_on_load(*s->city_);  // saves.md 2.6: the (unsaved) weekly volumes / scenario divisor
+    }
+    s->sim_ = std::make_unique<sim::Simulation>(s->av_.state, s->world(), rng, game_rules);
+    s->attach_models();
     s->start_mods();
     if (s->mods_) {
         s->mods_->game_load(s->state(), saved, s->mod_seed());
@@ -371,21 +444,61 @@ std::unique_ptr<GameSession> GameSession::load(const fs::path& folder, const wor
     return s;
 }
 
-void GameSession::attach_models(const world::GameTables* tables) {
-    if (net_ && tables != nullptr) {
-        city_ = std::make_unique<sim::city::City>(*net_);
-        for (const world::DgroupWindow& w : tables->city_windows) {
-            city_->tables.load(w.ds, w.bytes);
-        }
-        // Like the sim run: patched EXE rules into the city tables, then the news memory and building prices.
-        if (rule_set_) {
-            rule_set_->apply_to(net_->tables, city_->tables);
-        }
-        city_->init_from_tables();
+void GameSession::setup_city(const world::GameTables& tables, const save::AvImage& av,
+                              const sim::city::BasePriceSource* bases, sim::Rng& rng) {
+    city_ = std::make_unique<sim::city::City>(*net_);
+    for (const world::DgroupWindow& w : tables.city_windows) {
+        city_->tables.load(w.ds, w.bytes);
+    }
+    // Like the sim run: patched EXE rules into the city tables, then the news memory and building prices.
+    if (rule_set_) {
+        rule_set_->apply_to(net_->tables, city_->tables);
+    }
+    city_->init_from_tables();
+    city_->bases = base_inputs(bases);
+    city_->rng = &rng;
+    load_city_av(av, *city_);
+    city_world_ = std::make_unique<sim::city::CityWorld>(*city_, *world_);
+}
+
+sim::World& GameSession::world() noexcept {
+    if (city_world_) {
+        return *city_world_;
+    }
+    return world_ ? static_cast<sim::World&>(*world_) : sim::null_world();
+}
+
+save::LoadHooks GameSession::load_hooks() {
+    save::LoadHooks hooks;
+    if (!net_) {
+        return hooks;
+    }
+    tr::Network* net = net_.get();
+    hooks.rebuild_city_blocks = [net] { net->city = tr::rebuild_city_blocks(net->map, net->tables); };
+    if (city_) {
+        // The original's load rebuilds the city statistics and track length from the map (city-and-market.md 1.9);
+        // the new game's daily run already sees them and the stations, like the sim run's set-up.
+        sim::city::City* city = city_.get();
+        hooks.after_load = [net, city](sim::GameState& state) {
+            sim::city::rebuild_on_load(*city, state);
+            tr::sync_economy(*net, state);
+        };
+    }
+    return hooks;
+}
+
+void GameSession::attach_models() {
+    if (city_) {
         city_->rng = &sim_->rng();
-        load_subsidiaries(av_, city_->state.subs);
+        city_world_->bind_state(sim_->state());  // the valuation hooks read the running state from now on
     }
     sim_->attach(net_.get(), city_.get());
+}
+
+void GameSession::set_day_night(bool on) noexcept {
+    if (city_) {
+        city_->bases.day_night = on;
+    }
 }
 
 void GameSession::start_mods() {
@@ -426,7 +539,8 @@ void GameSession::sync_set() {
     av_.state = sim_->state();
     store_names(av_);
     if (city_) {
-        store_subsidiaries(city_->state.subs, av_);
+        store_city_av(*city_, av_);
+        av_.set_word(kAvCitySizeClass, net_->city.size_class);
     }
     set_.set_av(av_, save::AvWriteMode::canonical);
     if (net_) {
@@ -485,6 +599,11 @@ sim::Events GameSession::take_events() {
     pending_.clear();
     for (const sim::Event& e : sim_->take_events()) {
         out.push_back(e);
+    }
+    if (city_) {  // news, broker messages, takeover warnings (and the transport news CityWorld passes on)
+        for (const sim::Event& e : city_->take_events()) {
+            out.push_back(e);
+        }
     }
     if (net_) {
         for (const sim::Event& e : net_->news) {

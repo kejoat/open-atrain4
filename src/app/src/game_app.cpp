@@ -13,6 +13,7 @@
 #include "oa4/render/map_palette.hpp"
 #include "oa4/render/satellite.hpp"
 #include "oa4/sim/bank.hpp"
+#include "oa4/sim/city/market.hpp"
 #include "oa4/sim/commands/execute.hpp"
 #include "oa4/sim/game_state.hpp"
 
@@ -498,9 +499,11 @@ bool GameApp::new_game(std::size_t map_index) {
     const MapEntry& m = config_.maps[map_index];
     std::unique_ptr<GameSession> s;
     try {
+        const sim::city::BasePriceSource bases = stock_bases();
         s = m.files ? GameSession::new_game(*m.files, m.folder.generic_string(), m.scenario, res_.tables, new_rules_,
-                                            {}, config_.mods.get())
-                    : GameSession::new_game(m.folder, m.scenario, res_.tables, new_rules_, {}, config_.mods.get());
+                                            {}, config_.mods.get(), &bases)
+                    : GameSession::new_game(m.folder, m.scenario, res_.tables, new_rules_, {}, config_.mods.get(),
+                                            &bases);
     } catch (const std::exception& e) {
         OA4_LOG_ERROR("app", "new game on map {:02} '{}' failed: {}", m.scenario, m.name, e.what());
         notify(Text::load_failed);
@@ -525,7 +528,8 @@ bool GameApp::load_slot(unsigned slot) {
     }
     std::unique_ptr<GameSession> s;
     try {
-        s = GameSession::load(folder, res_.tables, {}, {}, config_.mods.get());
+        const sim::city::BasePriceSource bases = stock_bases();
+        s = GameSession::load(folder, res_.tables, {}, {}, config_.mods.get(), &bases);
     } catch (const std::exception& e) {
         OA4_LOG_ERROR("app", "loading slot {} failed: {}", slot, e.what());
         notify(Text::load_failed);
@@ -1791,7 +1795,28 @@ ModalWindow GameApp::info_window() {
     return w;
 }
 
+sim::city::BasePriceSource GameApp::stock_bases() const {
+    sim::city::BasePriceSource bases;
+    bases.day_night = settings_.day_night;
+    ui::PictureSource* files = res_.ui.pictures;
+    if (files == nullptr) {
+        return bases;
+    }
+    const std::array<std::vector<std::uint8_t>, 3> palettes{files->data_file("PLT1.COL"), files->data_file("PLT2.COL"),
+                                                           files->data_file("PLT3.COL")};
+    const std::vector<std::uint8_t> base_dat = files->data_file("BASE.DAT");
+    const unsigned used = sim::city::set_base_inputs(bases, {palettes[0], palettes[1], palettes[2]}, base_dat);
+    if (used != palettes.size() || base_dat.size() < 2 * sim::kCompanyCount) {
+        OA4_LOG_WARN("app", "stock base prices: {} of 3 palette files and {} bytes of BASE.DAT (72 expected); the rest "
+                     "stays 0", used, base_dat.size());
+    }
+    return bases;
+}
+
 void GameApp::settings_changed() {
+    if (session_) {
+        session_->set_day_night(settings_.day_night);
+    }
     apply_scroll_options();
     audio_->set_volumes(settings_.music_volume, settings_.effects_volume);
     update_menu_items();
