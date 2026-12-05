@@ -22,6 +22,7 @@ import urllib.error
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # python -I drops the script dir
+import a4lib  # noqa: E402
 from a4lib import get, locate, put  # noqa: E402
 
 CASH_MAX = 2_000_000_000          # stored units (x10 DM); the game clamps cash to this (20 billion DM)
@@ -115,6 +116,7 @@ def cmd_stipend(base, a):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('--port', type=int, default=a4lib.DEFAULT_PORT, help='REST API port (8086; headless N: 8086+N)')
     sub = p.add_subparsers(dest='cmd', required=True)
     sub.add_parser('status')
     c = sub.add_parser('cash')
@@ -128,10 +130,11 @@ def main():
     s.add_argument('amount', type=int, help='DM added at every change of the in-game month (0 = none)')
     s.add_argument('--floor', type=int, metavar='DM', help='keep cash at least at this amount')
     a = p.parse_args()
+    a4lib.set_port(a.port)
     try:
         base = locate()
     except urllib.error.URLError:
-        sys.exit('DOSBox API not reachable (http://127.0.0.1:8086) - start the game with A4.cmd')
+        sys.exit(f'DOSBox API not reachable ({a4lib.API}) - start the game with A4.cmd')
     try:
         {'status': cmd_status, 'cash': cmd_cash, 'clock': cmd_clock, 'stipend': cmd_stipend}[a.cmd](base, a)
     except KeyboardInterrupt:

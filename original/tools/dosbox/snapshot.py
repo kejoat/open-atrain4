@@ -162,6 +162,7 @@ def cmd_info(a):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('-v', '--verbose', action='store_true')
+    ap.add_argument('--port', type=int, default=a4lib.DEFAULT_PORT, help='REST API port (8086; headless N: 8086+N)')
     sub = ap.add_subparsers(dest='cmd', required=True)
     s = sub.add_parser('save')
     s.add_argument('outdir', nargs='?', help=f'target folder (default {DEFAULT_DIR}\\<name>)')
@@ -171,6 +172,7 @@ def main():
     i.add_argument('dir')
     a = ap.parse_args()
     logging.basicConfig(level=logging.DEBUG if a.verbose else logging.WARNING, format='%(name)s: %(message)s')
+    a4lib.set_port(a.port)
     {'save': cmd_save, 'info': cmd_info}[a.cmd](a)
 
 

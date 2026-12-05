@@ -16,7 +16,7 @@ import sys
 import urllib.error
 import urllib.request
 
-API = "http://127.0.0.1:8086/api/v1/memory"
+API = "http://127.0.0.1:8086/api/v1/memory"   # --port changes it
 CHUNK = 0x100000  # the API serves at most this much per request
 log = logging.getLogger("memscan")
 
@@ -72,6 +72,7 @@ def diff(a: bytes, b: bytes, width: int, base: int, limit: int = 200) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("-v", "--verbose", action="store_true")
+    ap.add_argument("--port", type=int, default=8086, help="REST API port (8086; headless N: 8086+N)")
     sub = ap.add_subparsers(dest="cmd", required=True)
     for name in ("find", "dump"):
         p = sub.add_parser(name)
@@ -88,6 +89,8 @@ def main() -> None:
     p.add_argument("--base", type=lambda x: int(x, 0), default=0, help="address the dumps start at")
     args = ap.parse_args()
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.WARNING, format="%(name)s: %(message)s")
+    global API
+    API = f"http://127.0.0.1:{args.port}/api/v1/memory"
 
     if args.cmd == "diff":
         try:
