@@ -50,6 +50,7 @@ constexpr std::array<Entry, static_cast<std::size_t>(Str::count_)> kTexts{{
     {"Gleise", "Rail"},
     {"Straßen", "Roads"},
     {"Bahnhöfe", "Stations"},
+    {"Abriss", "Demolish"},
     {"Fahrzeuge", "Vehicles"},
     {"Szenario", "Scenario"},
     {"Folgt mit einem späteren Paket (M9.4 bis M9.9).", "Comes with a later package (M9.4 to M9.9)."},

@@ -173,37 +173,44 @@ every command. Not yet: DC repair on save (E7, with the writer M9.11).
 
 - F: track entry < 1024, DR rows of 12 levels (levels 0…11; nothing above level 11). Same catalogue rules as 4.2 with
   the track setter's quirks (a freed row is filled with 0xFE, entry 0 can be freed: quirk 17). Capacity 1,023 rows.
-- F: every piece's kind (`DS:0x1D32`) must make sense for its neighbours: the validator follows every piece in every
-  direction with `route_next` (transport.md 3.3) and reports one-sided connections (a vehicle would block there) as
-  warnings. Kinds −2…−8 are valid (bridge and tunnel support pieces, transport.md 3.1); only kinds outside
-  −99, −98, −8…13 are errors (rule F-TRACK-KIND).
-- B (the game's build rules, from transport.md 3.8.2/3.8.3 and manual-rules.md 4.1): rail not on road/road slope/
-  road tunnel/monorail and vice versa; tunnel pieces only where a corner is ≥ 4·L (inside the terrain); bridges and
-  monorail only at L ≥ 4 and where `1f6e:0b48` allows; slopes 4 cells in an odd direction with sub-steps 0…3, L < 11,
-  nothing at L + 1, not on type 0x81 at level 3; no right-angle crossings, switches as the junction setters build
-  them, no diagonal roads; level crossings only as pieces 0x85/0x87 (open). The exact combination rules of the drag
-  (`454e:0536…09b6`) are open RE (M9.0); until then only straight pieces, slopes and the junctions found in the
-  shipped maps are offered.
-- Map-edge portals: piece 0x08 (kind −1) only on edge cells, where vehicles leave and re-enter (transport.md 4.5);
-  B-tier exception: allowed in the editor (the shipped maps use them).
+- F: every piece's kind (`DS:0x1D32`) is one of −99, −98, −8…13 (rule F-TRACK-KIND; −2…−8 are bridge and tunnel
+  support pieces, transport.md 3.1). *Planned, not in the catalogue yet:* following every piece with `route_next`
+  (transport.md 3.3) and warning about one-sided connections (a vehicle would block there).
+- B (the game's build rules, transport.md 3.8.2/3.8.3, verified against the original in M9.1): the editor's rail,
+  road, tunnel, bridge, monorail and slope tools *are* the game's tools (`track_drag`, `slope_tool` in free mode), so
+  everything they build is buildable by definition, combining, switches, level crossings and supports included.
+- Map-edge portals: piece 0x08 (kind −1), where vehicles leave and re-enter (transport.md 4.5). Not buildable by a
+  player; the editor places them only in the **format tier** (E3) and only in the edge band, the two outermost
+  columns and rows (x or y 0, 1, 126, 127): the shipped maps have portals there, also at x = 126 one cell inside
+  (an English floppy map, level 4). Rule B-PORTAL-EDGE warns about portals elsewhere.
+- Format tier also offers a raw track piece (`set_track_piece`: any piece of a known kind through the track setter,
+  with the AP/PB records kept in step, never on a station's cells, no junction at x = 0).
 
 ### 4.6 Stations and bus stops (`AS` 60 × 60, `SB` 40 × 52; saves.md 6, transport.md 3.8.4, 4.8)
 
 - F: tables dense (records in use first, a record is in use when byte 0 = x ≠ 0, so **no station anchor at x = 0**);
-  at most 60 stations and 40 stops; x, y, level (+0x02) match station track pieces (kinds 10/11, 0x80–0x83) or the
-  stop's road cell; size class (+0x03 bits 4–6) and platform bytes (+0x3A/0x3B) are one of the stage values of
-  `DS:0x4872`/`DS:0x4880` (stages 1, 3, 4); name 16 characters of the game font; schedule nibbles/PM bits only for
-  slots that exist (AS: 32 vehicles, SB: 20 buses).
-- B (manual-rules.md 4.2/4.3, build handler `3c1f:0000` open RE): next to at least 5 straight track cells parallel to
-  the platform, not on curves, switches, slopes or water, not directly in front of another station, no small elevated
-  or underground station; expansion adds the stage's map pieces (`3c1f:15ae`, open RE). Until M9.0 the editor offers
-  stations only through E9.
+  at most 60 stations and 40 stops; no two records of a table with the same key (F-STOP-DUPLICATE); a built station
+  (platform word ≠ 0) has its station track piece 0x80…0x83 at anchor + c, a bus stop its sprite 0xD8…0xDF at its
+  cell and level (F-STOP-PIECE, needs the EXE tables); the platform word (+0x3A/0x3B) is 0x0001, 0x0075 or 0x1D75
+  (stages 1, 3, 4 of `DS:0x4872`/`DS:0x4880`) or 0 after a refused build (F-STOP-STAGE); name 16 characters of the
+  game font (`set_stop_name` converts UTF-8 with the font's umlaut codes and refuses what the font cannot show);
+  schedule nibbles/PM bits only for slots that exist (AS: 32 vehicles, SB: 20 buses; M9.8).
+- B (manual-rules.md 4.2/4.3, transport.md 3.8.4a–b, verified in M9.1): the station / bus-stop tool and EXPAND /
+  REDUCE are the game's (`station_tool`, `apply_station_stage` in free mode), so their stations are buildable by
+  definition. Raw pieces and portals (format tier) never touch a station's cells.
 
 ### 4.7 Junction choices (`AP` 100 × 7, `PB` 150 × 23; saves.md 7, transport.md 3.5)
 
-- F: records sorted by the 3-byte key (x, y, level), the list ends at the first record with byte 0 = 0 (again: no key
-  with x = 0), capacity 100 / 150; a record only on a junction cell (`route_next` result marks a junction). Removing
-  a junction removes its record (shift down, like the game). Choices default to 0 ("most direct line").
+- F: records in the order the game created them (it appends at the first free record, `1f6e:0f3c`/`0fa2`); the list
+  ends at the first record with byte 0 = 0 (again: no key with x = 0), capacity 100 / 150; no key twice
+  (F-JUNCTION-DUPLICATE); a record only on a junction piece of its table at its level: AP on a rail switch 0x50…0x5F,
+  PB on the road junction 0x8E (F-JUNCTION-CELL; known oddity: two German CD maps have one such PB record each,
+  one English floppy map seven PB and two AP records). Removing a junction removes its record (shift down,
+  like the game). Choices default to 0 ("most direct line").
+- B: every junction piece at x ≥ 1 has its record, as the game's tools create it (B-JUNCTION-RECORD; known oddity:
+  one English floppy map has eleven road junctions without a PB record). The editor keeps the records in step:
+  through the game's tools, through `set_track_piece`, and with `repair_junctions` (removes records off junction
+  pieces and duplicates, adds missing ones with choices 0, keeps the others with their choices).
 
 ### 4.8 Vehicles and schedules (`AT` 52 × 64; transport.md 2, 4.1, 6.1, 6.2)
 
@@ -306,6 +313,17 @@ cleared_copy, `base_sha256`, `base_name`); a folder without it opens as `origina
 statistics and block inputs are rebuilt after every change and never stored; the subsidiary table is kept in step
 with AV `0x0194…0x0E3D`. Scenario settings (M9.9, `scenario.hpp`): commands `set_map_name`, `set_scenario_profile` (slot 1..10; `save::scenario_profile` lists outside holder, A-IV shares, volume divisor, news), `set_start_camera` (window, cell, zoom, level), `set_loan` (slot, start amount stored x 4, rate, due date; the sum in AV `0x182C` follows), `set_stammkapital` (x 4), `set_economy_index`. Remake-only start cash/date and the de/en description live in `map.json` (`remake_only`, `description`, each with `"dosbox_ignores": true`); `editor::new_game(doc, remake_only)` runs the saves.md 11 new game and honours them only when asked. E7 is implemented: `save()` of an edited document repairs DC counters that differ from the recount (`dc_repairs()`, a log warning per counter; F-DC-MISMATCH is a warning on edited documents, info on unchanged originals). Not yet: package input (needs M8), provenance lookup in the edition database.
 
+Tracks, roads and stations (M9.7, `transport_commands.hpp`, `transport_tools.hpp`; shell `editor_ui/transport_tool.hpp`):
+the rail, road, tunnel, bridge, monorail, slope, station / bus-stop, EXPAND / REDUCE and demolish tools send the game's
+own commands (`track_drag`, `track_slope`, `station_tool`, `station_stage`) in free mode, built from a map cell and a
+level (V = L, ys = y − 2L, so level L of the game's start search is the picked cell); a drag is the line start + k·d
+nearest to the release cell. Demolish tries, in order, the station or stop there, a portal (format tier), slopes, the
+tools of the piece's kind as one-cell remove drags (one connection per click, the neighbours stay; tunnels as a whole)
+and a building, and takes the first that changes the map (`Document::try_command`, a dry run on a copy, also used for
+the cursor preview). Editor-only commands: `set_portal`, `set_track_piece` (format tier, E3), `set_stop_name`,
+`repair_junctions`. The strictness (E3 (c)) is switched in the tool panel, not the status bar; there is no inspector
+marker for format-only edits yet.
+
 ## 7. Limits of the original format (what cannot be expressed)
 
 | Limit | Value | Source |
@@ -393,7 +411,7 @@ go here. A first smoke run with a terrain-and-buildings map happens as soon as t
 | E6 | Start cash and start date | (a) original behaviour only (fields ignored, shown as fixed); (b) remake-only options in `map.json`; (c) (b) plus the "scenario as save" `SAVnn` export so DOSBox honours them too | **(c)**: the player sees in the editor which variant DOSBox will use | **(c)** |
 | E7 | DC counts on save | (a) keep the stored values; (b) always recount; (c) keep them while they equal the recount, otherwise repair and report | **(c)**: unchanged original maps stay byte-identical (Göteborg, Como, Vancouver have small mismatches, saves.md 8), but an edited map never carries a count that could free a used row | **(c)**, owner decision 2026-12-05: vanilla keeps the original rules, the 511 catalogue stacks and the DC counters (repair and report when wrong). Remake-only option, off by default, to switch to a **limitless catalogue**; maps saved with it are marked remake-only and do not load in DOSBox (M9.16). Explanation given earlier: the 511-type limit is a limit on distinct catalogue stacks (distinct DB rows), not on the number of buildings placed, and it comes from the original file format |
 | E8 | Landclass (MR bits 10–11) on save | (a) leave as is; (b) recompute the edited blocks; (c) recompute the whole map | **(c)** (changed from the recommendation by the owner's rule): the original map folders stay vanilla and read-only in the editor; edits are saved under a new name or folder ("Save as"), so each edited copy is a separate start point. In edited documents the land class of the whole map is recomputed on save; opened, unchanged documents are never rewritten | **(c)**, with the Save-as rule |
-| E9 | Stations before their RE is done | (a) wait for M9.0/M9.1; (b) offer "stamp a station from a template" earlier | **(a)**: a stamp cannot be checked against the build rules and would need throw-away code; terrain/ground/towers come first anyway | open, explained to owner |
+| E9 | Stations before their RE is done | (a) wait for M9.0/M9.1; (b) offer "stamp a station from a template" earlier | **(a)**: a stamp cannot be checked against the build rules and would need throw-away code; terrain/ground/towers come first anyway | moot: M9.0/M9.1 were done before M9.7, stations use the game's tool |
 | E10 | Super Project state and slots 50/51 | (a) not editable (cleared on new maps, kept on opened ones); (b) editable | **(a)**: they are a state machine with construction progress the player starts in the game | **(b)**: Super Project editable; becomes a future package, see [`super-project.md`](super-project.md) |
 
 ## 11. Sources

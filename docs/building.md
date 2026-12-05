@@ -114,7 +114,7 @@ clicks a button one frame before the end, for screenshots). The CTest `app.smoke
 `A4_TEST_DATA` points to a data folder and is skipped otherwise (CI has no game data); the screen flow itself is
 unit-tested on synthetic data (`tests/app`).
 
-## Map editor (M9.3 shell, M9.4 terrain, M9.5 catalogue)
+## Map editor (M9.3 shell, M9.4 terrain, M9.5 catalogue, M9.7 tracks and stations)
 
 ```text
 openA4 --editor [folder] [--data <folder>] [--user-dir <dir>] [--headless --frames N --save-as <folder>]
@@ -134,8 +134,8 @@ graphics (terrain diamonds only, no game data), which is what the smoke test and
   the editor's `OPENA4.JSON` provenance) open **read-only** (E8): you may edit, but only "Save as" writes, into
   `<user dir>/editor/maps/<name>/`; the original folder is never written. Autosave every 3 minutes into
   `<user dir>/editor/autosave/`.
-- **Tools**: Select (inspector), Terrain (H, M9.4), Ground and Building (G, B, M9.5); the other tools are listed
-  and come with M9.6–M9.9.
+- **Tools**: Select (inspector), Terrain (H, M9.4), Ground and Building (G, B, M9.5), Rail, Road, Stations and
+  Demolish (R, W, A, D, M9.7); the other tools are listed and come with M9.6, M9.8 and M9.9.
 - **Terrain tool** (`src/editor/terrain.*`, `src/editor_ui/src/tools/terrain_tool.cpp`): raise, lower, level (to the
   height under the pointer where the stroke starts), smooth, set height and water, with a round brush (brush size
   1–9 = radius 0–8 cells) and a strength of 1–16 quarter levels. The left button uses the tool, the right button
@@ -161,10 +161,37 @@ graphics (terrain diamonds only, no game data), which is what the smoke test and
   Every paint goes through the game's setter rules (`1f6e:00aa`: equal rows are shared, DC stays equal to the
   recount); when the catalogue is full the edit is refused and the status line names the counts
   (`511 of 511 stacks in use`). The remake-only "unlimited catalogue" option is M9.16.
+- **Rail, road and station tools** (M9.7; `src/editor/transport.*`, `src/editor_ui/src/tools/transport_tool.cpp`):
+  they are the game's own construction tools (the M9.1 commands `track_drag`, `track_slope`, `station_tool`,
+  `station_stage` in free mode: no cost, no booking, the same rules), so a tool builds exactly what the game's tool
+  builds on the same input. Rail (R): track, tunnel, bridge, monorail, slope (variant 1–4 = rising towards
+  direction 1, 3, 5, 7); Road (W): road, tunnel, bridge, slope. Press on the start cell and release on the end cell to
+  drag a line (the line through the start that comes closest to the release cell; roads, road bridges and tunnels only
+  along the cell axes); slopes and the other modes act on a click. The **right button** is the game's remove mode.
+  The level is the working level (tracks 0–11; bridges and monorail need 4 or higher, tunnels a level inside the
+  terrain) or, on the surface, the cell's ground level. Stations (A): train station (type 0–7: orientation, 4–7 the
+  elevated/underground kind) with the cursor on one end of the building row, next to five straight rails; bus stop
+  (type 0–7) next to a road; *Expand* / *Reduce* on a station cell (right button: the other one). The panel lists the
+  stations and stops: rename (16 characters of the game font; umlauts are converted, characters the font lacks are
+  refused) and EXPAND / REDUCE the selected one. **Demolish** (D): one click removes what is under the pointer with
+  the matching game tool: a station or stop, one connection of a track or road piece (the neighbours stay; click
+  again for the rest of a switch), a whole tunnel, a slope, a portal (format tier) or a building. Every drag or click
+  is one undo step; the preview shows the cells the command will change (marker colour: refused, with the reason in
+  the status line).
+- **Strictness** (E3, tool panel of these tools): *Game rules* (default) offers only what a player can build.
+  *Format only* adds what the shipped maps contain but a player cannot build: map-edge **portals** (track piece 0x08,
+  only in the two outermost columns and rows; right click removes) and **raw track pieces** (any piece of a known kind,
+  hex, through the game's track setter; not on station cells). Format errors stay impossible in both tiers. The AP
+  (rail switches) and PB (road junctions) records follow every change; *Repair AP/PB records* removes records off
+  junction pieces and adds missing ones (choices 0). Journal commands: the sim commands plus `set_portal`,
+  `set_track_piece`, `set_stop_name`, `repair_junctions`. Validator rules of this package: F-STOP-DUPLICATE,
+  F-STOP-STAGE, F-STOP-PIECE (with `--exe`), F-JUNCTION-DUPLICATE, F-JUNCTION-CELL, B-JUNCTION-RECORD, B-PORTAL-EDGE
+  ([`modding/map-rules.md`](modding/map-rules.md)).
 - **Keys**: Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) undo/redo, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+O open, Ctrl+N new;
-  tool keys S (select), H (terrain), G (ground), B (building); F2 overlays on/off, Ctrl+G cell grid, F5 half size, F6 180° view, F7 the game's
-  mesh, F8/F9 deepest level (underground view), PgUp/PgDn or the mouse wheel the working level, `[` `]` brush size,
-  arrows scroll, middle drag pans, Esc cancels a stroke, F11 fullscreen.
+  tool keys S (select), H (terrain), G (ground), B (building), R (rail), W (road), A (stations), D (demolish); F2
+  overlays on/off, Ctrl+G cell grid, F5 half size, F6 180° view, F7 the game's mesh, F8/F9 deepest level (underground
+  view), PgUp/PgDn or the mouse wheel the working level, `[` `]` brush size, arrows scroll, middle drag pans, Esc
+  cancels a stroke or drag, F11 fullscreen.
 - Texts in German and English (View → Language; the default is the game's menu language). Logging modules
   `editor.ui` and `editor.io`; crash reports add the current tool, view, provenance and the last journal entries.
 

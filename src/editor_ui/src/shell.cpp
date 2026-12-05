@@ -283,6 +283,59 @@ void EditorShell::demolish(render::Point cell) {
     }
 }
 
+bool EditorShell::is_transport_tool() const noexcept {
+    return tool_ == Tool::rail || tool_ == Tool::road || tool_ == Tool::station || tool_ == Tool::demolish;
+}
+
+std::int32_t EditorShell::transport_level(render::Point cell) const {
+    const int ground = doc_ ? doc_->map().ground_level(std::clamp(cell.x, 0, world::kMapSize - 1),
+                                                       std::clamp(cell.y, 0, world::kMapSize - 1))
+                            : 3;
+    // Tracks, stations and stops exist on levels 0..11 (DR); buildings up to 15.
+    return std::clamp(working_level_.value_or(ground), 0, tool_ == Tool::demolish ? 15 : sim::transport::kDrLevels - 1);
+}
+
+bool EditorShell::run_tool_command(const ToolCommand& c) {
+    if (!doc_) {
+        return false;
+    }
+    if (!c.command) {
+        OA4_LOG_WARN("editor.ui", "{}: no command ({})", c.label.empty() ? "tool" : c.label, c.refusal);
+        set_status(Str::status_refused, c.refusal);
+        return false;
+    }
+    if (stroke_open_) {
+        end_stroke();
+    }
+    begin_stroke(c.label.empty() ? std::string{editor::name(*c.command)}.c_str() : c.label.c_str());
+    const editor::Result r = doc_->execute(*c.command);
+    end_stroke();
+    if (!r.ok()) {
+        set_status(Str::status_refused, r.message);
+        return false;
+    }
+    status_ = r.message.empty() ? editor::to_string(*c.command) : r.message;
+    return true;
+}
+
+bool EditorShell::transport_click(render::Point cell, bool remove) {
+    if (!doc_ || !is_transport_tool()) {
+        return false;
+    }
+    return run_tool_command(transport_.command(*doc_, tool_, cell, cell, transport_level(cell), remove));
+}
+
+bool EditorShell::transport_drag(render::Point start, render::Point end, bool remove) {
+    if (!doc_ || !is_transport_tool()) {
+        return false;
+    }
+    return run_tool_command(transport_.command(*doc_, tool_, start, end, transport_level(start), remove));
+}
+
+bool EditorShell::run_panel_command(const editor::Command& c, const std::string& label) {
+    return run_tool_command({.command = c, .label = label, .refusal = {}});
+}
+
 void EditorShell::end_stroke() {
     terrain_.finish();
     if (!doc_ || !stroke_open_) {
@@ -321,6 +374,7 @@ void EditorShell::set_tool(Tool tool) {
     if (stroke_open_) {
         end_stroke();
     }
+    drag_start_.reset();
     tool_ = tool;
     OA4_LOG_DEBUG("editor.ui", "tool {}", tr(tool_info(tool).name, Lang::en));
 }
@@ -429,6 +483,7 @@ void EditorShell::run_action(Action action) {
                 terrain_.finish();
                 OA4_LOG_DEBUG("editor.ui", "stroke cancelled");
             }
+            drag_start_.reset();
             selection_.reset();
             break;
         case Action::select_tool:
@@ -501,6 +556,23 @@ std::vector<OverlayShape> EditorShell::overlay_shapes() const {
         add(OverlayKind::grid, p.follow);
         add(OverlayKind::marker, p.blocked);
     }
+    if (is_transport_tool() && cursor_ && overlays_.enabled && overlays_.brush) {
+        // The dry run of the tool: the cells it changes (brush colour), or the start cell in the marker colour when
+        // the game's rules refuse it.
+        const render::Point start = drag_start_.value_or(*cursor_);
+        const render::Point end = transport_.drags(tool_) ? *cursor_ : start;
+        const TransportPreview& p =
+            transport_.preview(*doc_, tool_, start, end, transport_level(start), drag_start_ ? drag_remove_ : false);
+        const auto diamond = [&](render::Point c) {
+            return render::cell_diamond(view_.viewport(), doc_->map().mh, c, working_level_);
+        };
+        for (const render::Point c : p.cells) {
+            out.push_back({.kind = p.ok ? OverlayKind::brush : OverlayKind::marker, .diamond = diamond(c)});
+        }
+        if (!p.ok || p.cells.empty()) {
+            out.push_back({.kind = p.ok ? OverlayKind::selection : OverlayKind::marker, .diamond = diamond(start)});
+        }
+    }
     return out;
 }
 
@@ -513,6 +585,7 @@ void EditorShell::autosave_tick(std::chrono::steady_clock::time_point now) {
 std::vector<std::pair<std::string, std::string>> EditorShell::crash_info() const {
     std::vector<std::pair<std::string, std::string>> out{
         {"editor.tool", tr(tool_info(tool_).name, Lang::en)},
+        {"editor.strictness", std::string{editor::strictness_name(transport_.settings().strictness)}},
         {"editor.folder", folder_.empty() ? std::string{"(new)"} : log::path_str(folder_)},
         {"editor.read_only", read_only_ ? "yes" : "no"},
         {"editor.view", std::format("camera ({}, {}) zoom {} D {} rotated {} level {}", view_.camera().cell_x,
@@ -785,6 +858,11 @@ void EditorShell::ui_tools() {
             ImGui::TextWrapped("%s", t(Str::tool_height_hint));
             terrain_.ui_panel(lang_);
         }
+        if (is_transport_tool()) {
+            if (const auto c = transport_.ui_panel(tool_, lang_, doc_.get())) {
+                run_panel_command(*c, std::string{editor::name(*c)});
+            }
+        }
     }
     ImGui::End();
 }
@@ -1037,9 +1115,13 @@ void EditorShell::ui_map_input(const render::Presentation& where) {
     const ImGuiIO& io = ImGui::GetIO();
     const bool over_map = !io.WantCaptureMouse && ImGui::IsMousePosValid();
     cursor_.reset();
+    const bool buttons_up = !ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ImGui::IsMouseDown(ImGuiMouseButton_Right);
     if (!doc_ || !over_map) {
-        if (stroke_open_ && !ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ImGui::IsMouseDown(ImGuiMouseButton_Right)) {
+        if (stroke_open_ && buttons_up) {
             end_stroke();
+        }
+        if (buttons_up) {
+            drag_start_.reset();  // released outside the map: the drag is dropped
         }
         return;
     }
@@ -1080,6 +1162,31 @@ void EditorShell::ui_map_input(const render::Presentation& where) {
             } else {
                 demolish(*cursor_);
             }
+        }
+        return;
+    }
+    if (is_transport_tool()) {
+        // The game's construction tools: the press cell starts, the release cell ends a drag (or the click); the
+        // right button is the remove mode. One undo step per drag or click.
+        for (const auto& [button, remove] :
+             {std::pair{ImGuiMouseButton_Left, false}, std::pair{ImGuiMouseButton_Right, true}}) {
+            if (cursor_ && ImGui::IsMouseClicked(button) && !drag_start_) {
+                drag_start_ = cursor_;
+                drag_remove_ = remove;
+            }
+            if (drag_start_ && drag_remove_ == remove && ImGui::IsMouseReleased(button)) {
+                if (cursor_) {
+                    if (transport_.drags(tool_)) {
+                        transport_drag(*drag_start_, *cursor_, remove);
+                    } else {
+                        transport_click(*drag_start_, remove);
+                    }
+                }
+                drag_start_.reset();
+            }
+        }
+        if (buttons_up) {
+            drag_start_.reset();
         }
         return;
     }

@@ -19,7 +19,8 @@ are shown as info, so the original maps report no errors. An edited copy gets th
 
 Original map folders stay read-only. In an edited document the land class of the whole map (MR bits 10 and 11) is
 recomputed on save; a document that was not changed is never rewritten and saves byte-identically. DC counts that
-differ from the recount are only reported (`F-DC-MISMATCH`), not repaired.
+differ from the recount are repaired when an edited document is saved (E7; `F-DC-MISMATCH` is a warning there and
+info on an unchanged original, which keeps its counters).
 
 ## Rules
 
@@ -39,8 +40,15 @@ The table is generated; change the catalogue in `src/editor/src/validator.cpp` a
 | `F-STOP-DENSE` | format | error | map-editor.md 4.6; saves.md 6 | AS and SB records in use come first: no record in use after a free one (no anchor at x = 0) |
 | `F-STOP-POSITION` | format | error | map-editor.md 4.6; saves.md 6 | station and bus stop cells lie inside the map |
 | `F-STOP-NAME` | format | error | map-editor.md 4.6; saves.md 6 | station and stop names have no control characters |
+| `F-STOP-DUPLICATE` | format | error | map-editor.md 4.6; transport.md 3.8.4a | no two AS (or SB) records with the same key (x, y, level): the record lookup finds only the first |
+| `F-STOP-STAGE` | format | error | map-editor.md 4.6; transport.md 3.8.4a | the platform word of a station (AS +0x3A/+0x3B) is a stage value: 0x0001, 0x0075 or 0x1D75 (0 after a refused build) |
+| `F-STOP-PIECE` | format | error | map-editor.md 4.6; transport.md 3.8.4a-b | a built station has its station track piece (0x80..0x83) at anchor + c, a bus stop its stop sprite (0xD8..0xDF) at its cell and level; needs the EXE tables *(needs `--exe`)* |
 | `F-JUNCTION-TERMINATOR` | format | error | map-editor.md 4.7; saves.md 7 | AP and PB end at the first record with byte 0 = 0: nothing may follow it |
 | `F-JUNCTION-POSITION` | format | error | map-editor.md 4.7; saves.md 7 | junction record cells lie inside the map |
+| `F-JUNCTION-DUPLICATE` | format | error | map-editor.md 4.7; transport.md 3.5 | no two AP (or PB) records with the same key (x, y, level) |
+| `F-JUNCTION-CELL` | format | error | map-editor.md 4.7; transport.md 3.8.2a | a junction record stands on a junction piece of its table: AP on a rail switch 0x50..0x5F, PB on the road junction 0x8E, at the record's level *(known oddity of shipped maps: info there)* |
+| `B-JUNCTION-RECORD` | buildable | warning | map-editor.md 4.7; transport.md 3.8.2a | every junction piece (x >= 1) has its record, as the game's tools create it (else vehicles always take the default direction) *(known oddity of shipped maps: info there)* |
+| `B-PORTAL-EDGE` | buildable | warning | map-editor.md 4.5; transport.md 4.5 | map-edge portals (track piece 0x08) stand only in the edge band, the two outermost columns and rows (x or y 0, 1, 126, 127) *(known oddity of shipped maps: info there)* |
 | `F-VEHICLE-RECORD` | format | error | map-editor.md 4.8; saves.md 5 | model matches the slot (trains 1..42, buses 43..52, Super Project 53..54), 1..5 cars, state 0..6, name ends with NUL |
 | `F-VEHICLE-CELL` | format | error | map-editor.md 4.8; transport.md 4.1 | cars of a vehicle on the map stand inside it |
 | `F-VEHICLE-OVERLAP` | format | error | map-editor.md 4.8 | no two vehicles share a cell |

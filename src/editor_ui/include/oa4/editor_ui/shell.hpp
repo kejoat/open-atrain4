@@ -24,6 +24,7 @@
 #include "oa4/editor_ui/terrain_tool.hpp"
 #include "oa4/editor_ui/texts.hpp"
 #include "oa4/editor_ui/tools.hpp"
+#include "oa4/editor_ui/transport_tool.hpp"
 #include "oa4/editor_ui/view.hpp"
 #include "oa4/formats/palette.hpp"
 #include "oa4/render/map_view.hpp"
@@ -109,6 +110,18 @@ public:
     void demolish(render::Point cell);
     [[nodiscard]] CataloguePanel& catalogue() noexcept { return catalogue_; }
 
+    // Rail, road, station and demolish tools (M9.7): one click or one drag of the current tool between map cells,
+    // executed as one undo step; `remove` = right button (the game tools' remove mode). Refusals go to the status
+    // line. Returns true when the command ran without a refusal.
+    bool transport_click(render::Point cell, bool remove = false);
+    bool transport_drag(render::Point start, render::Point end, bool remove = false);
+    // A command of a tool panel (rename, EXPAND / REDUCE, junction repair) as one undo step.
+    bool run_panel_command(const editor::Command& c, const std::string& label);
+    // The level the transport tools use at `cell`: the working level (0..11; demolish 0..15) or the cell's ground
+    // level (surface).
+    [[nodiscard]] std::int32_t transport_level(render::Point cell) const;
+    [[nodiscard]] TransportTool& transport_tool() noexcept { return transport_; }
+
     // --- view ---
     [[nodiscard]] MapView& view() noexcept { return view_; }
     [[nodiscard]] OverlayOptions& overlays() noexcept { return overlays_; }
@@ -164,6 +177,8 @@ private:
     void ui_shortcuts();
     void request(Action action);  // with the "discard changes?" question where needed
     void run_action(Action action);
+    bool run_tool_command(const ToolCommand& c);
+    [[nodiscard]] bool is_transport_tool() const noexcept;
 
     const EditorResources& res_;
     EditorConfig config_;
@@ -195,6 +210,9 @@ private:
     TerrainTool terrain_{};
     bool stroke_open_ = false;
     CataloguePanel catalogue_{};
+    TransportTool transport_{};
+    std::optional<render::Point> drag_start_{};  // press cell of a transport drag or click
+    bool drag_remove_ = false;
 
     // UI state.
     std::uint32_t dock_id_ = 0;

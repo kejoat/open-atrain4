@@ -9,7 +9,19 @@
 
 namespace oa4::editor_ui {
 
-enum class Tool : std::uint8_t { select, height, ground, building, tower, rail, road, station, vehicle, scenario };
+enum class Tool : std::uint8_t {
+    select,
+    height,
+    ground,
+    building,
+    tower,
+    rail,
+    road,
+    station,
+    demolish,
+    vehicle,
+    scenario
+};
 
 struct ToolInfo {
     Tool tool = Tool::select;
