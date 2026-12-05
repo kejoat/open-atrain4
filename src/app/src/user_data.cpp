@@ -149,6 +149,19 @@ Settings load_settings(const fs::path& file, bool& found) {
             s.extras.mouse_wheel = get_bool(*e, "mouse_wheel", false);
             s.extras.drag_scrolling = get_bool(*e, "drag_scrolling", false);
         }
+        if (const save::Json* r = j.find("rules"); r != nullptr && r->is_object()) {
+            for (const sim::OptionInfo& info : sim::option_catalogue()) {
+                const save::Json* v = r->find(info.id);
+                if (v == nullptr) {
+                    continue;
+                }
+                if (info.is_switch()) {
+                    sim::set_option(s.rules, info.id, get_bool(*r, info.id, false));
+                } else if (std::string err; !sim::set_option_number(s.rules, info.id, v->as_int(info.min), &err)) {
+                    OA4_LOG_WARN("app", "settings: option {}: {}", info.id, err);
+                }
+            }
+        }
         OA4_LOG_INFO("app", "settings read from {}", file.string());
     } catch (const std::exception& e) {
         OA4_LOG_WARN("app", "settings file {} is malformed ({}); using defaults", file.string(), e.what());
@@ -175,6 +188,21 @@ bool save_settings(const fs::path& file, const Settings& s, std::string* error) 
     e.set("mouse_wheel", save::Json::boolean(s.extras.mouse_wheel));
     e.set("drag_scrolling", save::Json::boolean(s.extras.drag_scrolling));
     j.set("extras", std::move(e));
+    // Options by id: a switch that is on as true, the number of a tweak that is on (like the save sidecar).
+    save::Json r = save::Json::object();
+    for (const sim::OptionInfo& info : sim::option_catalogue()) {
+        if (info.is_switch()) {
+            if (sim::option_flag(s.rules, info)) {
+                r.set(std::string{info.id}, save::Json::boolean(true));
+            }
+            continue;
+        }
+        const sim::OptionInfo* parent = sim::find_option(info.parent);
+        if (parent != nullptr && sim::option_flag(s.rules, *parent)) {
+            r.set(std::string{info.id}, save::Json::number(sim::option_number(s.rules, info)));
+        }
+    }
+    j.set("rules", std::move(r));
     std::error_code ec;
     if (file.has_parent_path()) {
         fs::create_directories(file.parent_path(), ec);

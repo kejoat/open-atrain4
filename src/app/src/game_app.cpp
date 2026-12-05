@@ -66,7 +66,7 @@ std::int64_t dm(std::int32_t units) noexcept {
 }  // namespace
 
 GameApp::GameApp(AppResources resources, AppConfig config, Settings settings)
-    : res_(resources), config_(std::move(config)), settings_(settings) {
+    : res_(resources), config_(std::move(config)), settings_(settings), new_rules_(settings.rules) {
     reset_flow();
     apply_scroll_options();
 }
@@ -298,7 +298,9 @@ void GameApp::press(std::uint16_t event_code) {
     if (screen_ == Screen::map && full_redraw_) {
         draw_full_map_screen();
     }
-    if (event_code > ui::system_menu::save_game && event_code <= ui::system_menu::extras) {
+    if (event_code == code::bug_fixes || event_code == code::gameplay_tweaks) {
+        open_rules(event_code == code::bug_fixes ? RuleMode::fixes : RuleMode::tweaks, false, {});
+    } else if (event_code > ui::system_menu::save_game && event_code <= ui::system_menu::extras) {
         on_menu_item(event_code);
     } else if (screen_ == Screen::map && !modal_open()) {
         dispatch(event_code);
@@ -1130,6 +1132,8 @@ ModalWindow GameApp::rules_window() {
             rules_scroll(3);
         } else if (!rules_page_->key(static_cast<char>(code))) {
             return WindowAction::keep;
+        } else {
+            rules_remember();
         }
         refresh_window(rules_window());
         return WindowAction::redraw;
@@ -1140,6 +1144,15 @@ ModalWindow GameApp::rules_window() {
 void GameApp::rules_scroll(int rows) {
     const int total = static_cast<int>(rules_page_->rows().size());
     rules_scroll_ = std::clamp(rules_scroll_ + rows, 0, std::max(0, total - kRuleSlots));
+}
+
+// The choice becomes the default of the next run (openA4.json), not part of any save.
+void GameApp::rules_remember() {
+    if (rules_page_->read_only()) {
+        return;
+    }
+    settings_.rules = new_rules_;
+    settings_changed();
 }
 
 bool GameApp::rules_click(std::int32_t id) {
@@ -1163,6 +1176,7 @@ bool GameApp::rules_click(std::int32_t id) {
     } else {
         close = true;
     }
+    rules_remember();
     if (!close) {
         rules_scroll(0);  // the list may have become shorter
         refresh_window(rules_window());

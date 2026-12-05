@@ -180,6 +180,10 @@ TEST_CASE("settings round trip, DIP.DAT defaults, user folders", "[app][settings
     s.speed = 62;
     s.zoom = 3;
     s.extras.smooth_scrolling = true;
+    CHECK(s.rules.vanilla());  // a fresh install: every fix and tweak off
+    s.rules.fix.no_self_block = true;
+    s.rules.tweak.cash_floor = true;
+    s.rules.tweak.cash_floor_amount = 1234;
     REQUIRE(app::save_settings(dir / "openA4.json", s, nullptr));
     CHECK(app::load_settings(dir / "openA4.json", found) == s);
     CHECK(found);
@@ -588,6 +592,11 @@ TEST_CASE("rule pages: Extras entries at Classic 640x480, new game stores option
     click(a, {w.x + 300, w.y + 60});
     CHECK(fixes_on(a.new_game_rules()) == 1);
     CHECK(a.new_game_rules().fix.saturating_cash);
+    CHECK(a.settings().rules == a.new_game_rules());  // remembered as the default of the next run
+    {
+        app::GameApp again(fx.resources(), fx.config(), a.settings());
+        CHECK(again.new_game_rules().fix.saturating_cash);
+    }
     click(a, {w.x + 40, w.y + 278});
     CHECK(fixes_on(a.new_game_rules()) == fix_option_count());
     click(a, {w.x + 210, w.y + 278});

@@ -73,9 +73,9 @@ used). Missing files are named in an error window and in the log; nothing is eve
   are only headings), each with its own switch; *Fix all* turns every fix on at once, *None* turns them all off.
   *Gameplay tweaks* lists the `tweak.*` options with their number fields (click the number, type digits in DM or
   percent, Backspace; *All off* resets); `-` / `+` scroll the list, arrows + Enter work as in the whole game. The
-  choice applies to the next new game only and is not remembered between runs: after a fresh install and at every
-  start everything is off (= the original's rules). A running game shows its options read-only (Extras or Spielinfo)
-  and Spielinfo marks it *modified rules* when any option is on. Saves store the options by id in `OPENA4.JSON`
+  choice applies to the next new game; it is remembered between runs in `openA4.json` (`"rules"`, by id), not per
+  save (saves record what their game used). On a fresh install everything is off (= the original's rules).
+  A running game shows its options read-only (Extras or Spielinfo) and Spielinfo marks it *modified rules* when any option is on. Saves store the options by id in `OPENA4.JSON`
   ([`modding/rules.md`](modding/rules.md)).
 - **Map screen**: frame, map view with the original's renderer (widescreen: the canvas follows the window, ADR 0007),
   season/hour palette, clock. The simulation (economy + transport) runs at the pace of the game speed (speed 0 =
