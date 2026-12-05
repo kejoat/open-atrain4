@@ -147,10 +147,16 @@ public:
     // --- saving ---
     // True when the files or the map info differ from the last save/open (the history is kept across saves).
     [[nodiscard]] bool dirty() const noexcept { return hash_ != saved_hash_ || info_dirty_; }
+    // E8: true when the game files differ from the folder the document was opened from (new documents count as
+    // edited). Only edited documents get the land class recomputed on save; an unchanged one is never rewritten.
+    [[nodiscard]] bool edited() const noexcept { return opened_hash_.empty() || hash_ != opened_hash_; }
     // Writes the folder (MAPnn style for a map, SAVnn for a save: the kind it was opened as) with OPENA4.JSON and
-    // marks the document clean on success. A no-op save reproduces the source's game files byte for byte.
+    // marks the document clean on success. A no-op save reproduces the source's game files byte for byte, and saving an
+    // unchanged document over its own source folder writes nothing (E8). An edited document gets the land class (MR
+    // bits 10-11) of the whole map recomputed first (E8 c); the document adopts the result.
     save::IoReport save(const std::filesystem::path& folder);
-    // Same files without changing the dirty state (autosave, export copies).
+    // Same files without changing the document (autosave, export copies); the land class is recomputed in the written
+    // copy only (E8).
     save::IoReport write_copy(const std::filesystem::path& folder);
 
     // Lines for the crash report (design 3): provenance, state hash, transaction, the last 20 journal entries.
@@ -167,6 +173,8 @@ private:
     void rebuild_derived();                // city-block inputs and statistics (not stored)
     void sync_set();                       // model + map info + provenance -> set_
     Result run(const Command& c);
+    // Recomputes the land class of all 256 blocks (E8). Returns true when MR changed; refresh_image() is the caller's.
+    bool recompute_landclass();
 
     std::unique_ptr<sim::transport::Network> net_;
     std::unique_ptr<sim::city::City> city_;
@@ -177,10 +185,12 @@ private:
     save::Json map_info_ = save::Json::object();
     bool info_dirty_ = false;
 
-    FileImage image_{};       // the files of the current state
-    std::string hash_;        // state_hash()
-    std::string saved_hash_;  // hash at the last save/open
-    FileImage txn_base_{};    // image_ at the outermost begin()
+    FileImage image_{};             // the files of the current state
+    std::string hash_;              // state_hash()
+    std::string saved_hash_;        // hash at the last save/open
+    std::string opened_hash_;       // hash when opened from a folder ("" for new documents)
+    std::filesystem::path source_;  // the folder it was opened from
+    FileImage txn_base_{};          // image_ at the outermost begin()
     int depth_ = 0;
     Step txn_{};
 

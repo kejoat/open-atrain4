@@ -178,6 +178,8 @@ std::unique_ptr<Document> Document::open(const std::filesystem::path& folder, co
         }
     }
     doc->saved_hash_ = doc->hash_;
+    doc->opened_hash_ = doc->hash_;
+    doc->source_ = folder;
     doc->journal_.set_base(doc->hash_);
     OA4_LOG_INFO("editor.io", "opened {} '{}' from {} ({}, {}): hash {}", doc->is_save() ? "save" : "map", doc->name(),
                  log::path_str(folder), origin_name(doc->provenance_.origin),
@@ -580,10 +582,25 @@ void Document::sync_set() {
     sc.unknown.set("map", std::move(map));
 }
 
+bool Document::recompute_landclass() {
+    const std::vector<std::uint16_t> before = net_->map.mr;
+    for (int b = 0; b < 256; ++b) {
+        sim::city::landclass_update(*city_, b);
+    }
+    return net_->map.mr != before;
+}
+
 save::IoReport Document::write_copy(const std::filesystem::path& folder) {
     OA4_LOG_SCOPE("Document::write_copy", "folder={} save={}", log::path_str(folder), is_save());
     save::IoReport report;
     sync_set();
+    if (edited()) {
+        // E8: only the written files carry the recomputed land class; the document stays as it is.
+        std::vector<std::uint16_t> keep = net_->map.mr;
+        recompute_landclass();
+        set_.file(SaveFile::mr) = u16_le(net_->map.mr);
+        net_->map.mr = std::move(keep);
+    }
     set_.write(folder, set_.is_save() ? save::WriteKind::save_folder : save::WriteKind::map_folder, report);
     if (!report.ok()) {
         OA4_LOG_ERROR("editor.io", "writing '{}' to {} failed: {}", name(), log::path_str(folder), report.summary());
@@ -592,6 +609,16 @@ save::IoReport Document::write_copy(const std::filesystem::path& folder) {
 }
 
 save::IoReport Document::save(const std::filesystem::path& folder) {
+    OA4_LOG_SCOPE("Document::save", "folder={} edited={}", log::path_str(folder), edited());
+    std::error_code ec;
+    if (!edited() && !info_dirty_ && !source_.empty() && std::filesystem::equivalent(folder, source_, ec)) {
+        OA4_LOG_INFO("editor.io", "'{}' is unchanged: {} is not rewritten (E8)", name(), log::path_str(folder));
+        return {};
+    }
+    if (edited() && recompute_landclass()) {
+        refresh_image();
+        OA4_LOG_INFO("editor.io", "land class recomputed (E8): hash {}", hash_);
+    }
     save::IoReport report = write_copy(folder);
     if (report.ok()) {
         saved_hash_ = hash_;
