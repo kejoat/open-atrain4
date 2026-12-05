@@ -9,5 +9,6 @@ openA4_add_module(mods
         src/zip_reader.cpp
         src/package.cpp
         src/resolver.cpp
-    DEPS oa4::core oa4::content)
+        src/rule_patch.cpp
+    DEPS oa4::core oa4::content oa4::sim)
 target_link_libraries(oa4_mods PRIVATE libzip::zip)
