@@ -16,6 +16,7 @@ openA4_add_module(ui
         src/map_layout.cpp
         src/map_scroll.cpp
         src/message.cpp
+        src/system_menu.cpp
         src/title_flow.cpp
         src/window_stack.cpp
     DEPS oa4::core oa4::formats oa4::render)

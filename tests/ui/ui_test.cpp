@@ -618,6 +618,78 @@ TEST_CASE("system menu geometry", "[ui][title]") {
     CHECK(no_game[1].y1 == 33);
 }
 
+TEST_CASE("system menu: remake items after Optionen, rows, hit boxes and sub-window positions", "[ui][title]") {
+    const std::vector<MenuItem> map_items{{0xA8, "B"}, {0xA9, "T"}, {0xAA, "M"}};
+    const std::vector<MenuItem> title_items{{0xA8, "B"}, {0xA9, "T"}, {0xAA, "M"}, {0xAB, "K"}};
+    CHECK(system_menu_order(map_items) ==
+          std::vector<std::uint16_t>{0xA0, 0xA1, 0xA2, 0xA3, 0xA8, 0xA9, 0xAA, 0xA4, 0xA5, 0xA6, 0xA7});
+    CHECK(system_menu_slot(0xA4, map_items) == 7);
+    CHECK(system_menu_slot(0xAB, map_items) == -1);
+    CHECK(system_menu_slot(0xAB, title_items) == 7);
+    CHECK(system_menu_height(4) == 272);
+    CHECK(system_menu_slot_position(3) == system_menu_subwindow_position(0xA3));
+    CHECK(system_menu_slot_position(7) == Point{240, 176});
+    // No game: A0, A1, A3, A5, A7 and every remake item.
+    const HitTable title = system_menu_table(false, title_items);
+    CHECK(title.size() == 10);
+    CHECK(title[3].id == 0xA8);
+    CHECK(title[3].y1 == 13 + 20 * 4);
+    CHECK(title[7].id == 0xA5);
+    CHECK(title[7].y1 == 13 + 20 * 9);
+    // With a game: the SYSTEM box moves down with the extra rows.
+    const HitTable game = system_menu_table(true, map_items);
+    CHECK(game.size() == 13);  // SYSTEM box, 11 items, end
+    CHECK(game[0].id == 0x88);
+    CHECK(game[0].y1 == 172 + 60);
+    CHECK(game[0].y2 == 191 + 60);
+}
+
+TEST_CASE("system menu: letters taken from the picture write the remake items", "[ui][title]") {
+    // A plain 144 x 192 picture (button grey 11) with two letters in the first button: "A" = columns 20..22,
+    // "B" = 25..26, ink rows 18..20 (index 10); markers in column 0 show where the rows end up.
+    oa4::formats::IndexedImage pic{144, 192, std::vector<std::uint8_t>(144 * 192, 11)};
+    const auto put = [&](std::int32_t x, std::int32_t y, std::uint8_t v) {
+        pic.pixels[static_cast<std::size_t>(y * 144 + x)] = v;
+    };
+    for (std::int32_t y = 18; y <= 20; ++y) {
+        for (const std::int32_t x : {20, 21, 22, 25, 26}) {
+            put(x, y, 10);
+        }
+    }
+    put(0, 80, 66);   // inside the Optionen button (the template of the new rows)
+    put(50, 80, 10);  // Optionen's "label": erased in the copies
+    put(0, 100, 77);  // inside the Spielinfo button: moves down
+    const std::array<std::string_view, 1> labels{"AB"};
+    MenuLetters letters(pic, labels);
+    CHECK(letters.letter_count() == 2);
+    CHECK(letters.text_index() == 10);
+    CHECK(letters.width("BA") == 2 + 2 + 3);  // the picture's gap is 2 columns
+    CHECK(letters.can_write("BA"));
+    CHECK_FALSE(letters.can_write("BX"));  // no X and no fallback font
+    CHECK_FALSE(letters.can_write(""));
+
+    const std::vector<MenuItem> items{{0xA8, "BA"}};
+    const oa4::formats::IndexedImage out = compose_system_menu(pic, items, letters, nullptr);
+    REQUIRE(out.width == 144);
+    REQUIRE(out.height == 212);
+    const auto at = [&](std::int32_t x, std::int32_t y) { return out.pixels[static_cast<std::size_t>(y * 144 + x)]; };
+    CHECK(at(0, 80) == 66);
+    CHECK(at(50, 80) == 10);
+    CHECK(at(0, 100) == 66);   // the new row is a copy of Optionen
+    CHECK(at(50, 100) == 11);  // without its label
+    CHECK(at(0, 120) == 77);   // Spielinfo one row further down
+    // "BA" centred in the button (x 8 + (128 - 7) / 2 = 68), letter rows 98..100.
+    CHECK(at(68, 98) == 10);
+    CHECK(at(69, 100) == 10);
+    CHECK(at(70, 99) == 11);
+    CHECK(at(72, 98) == 10);
+    CHECK(at(74, 100) == 10);
+    CHECK(at(75, 99) == 11);
+    CHECK(at(68, 97) == 11);
+    // Without remake items the picture stays as it is.
+    CHECK(compose_system_menu(pic, {}, letters, nullptr).pixels == pic.pixels);
+}
+
 TEST_CASE("title flow: menu, list window, message box", "[ui][title]") {
     const auto l16 = make_font(16, "P");
     const auto s16 = make_font(16, "");

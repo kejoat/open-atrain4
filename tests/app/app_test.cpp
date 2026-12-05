@@ -119,10 +119,14 @@ void alt_key(app::GameApp& a, char c) {
     a.frame(0);
 }
 
-// System menu item n (0 = Neues Spiel) at x 248 + 20, y 13 + 20 n.
+// System menu row n (0 = Neues Spiel) at x 248 + 20, y 13 + 20 n. The remake items sit in rows 4.. after Optionen:
+// on the map screen Patches, Gameplay tweaks, Mods (Spielinfo = row 7), on the title also Karteneditor (row 7).
 render::Point menu_item(int n) {
     return {268, 13 + 20 * n + 5};
 }
+constexpr int kMapInfoRow = 7;
+constexpr int kMapSpeedRow = 8;
+constexpr int kMapQuitRow = 10;
 
 }  // namespace
 
@@ -143,6 +147,8 @@ TEST_CASE("menu texts in the game's encoding", "[app][texts]") {
     CHECK(app::to_game_text("Züge & Fähre, Straße") == "ZhGE & FfHRE, STRASSE");
     CHECK(app::text(app::Text::stocks, app::Language::de) == "BgRSE");
     CHECK(app::text(app::Text::stocks, app::Language::en) == "STOCKS");
+    CHECK(app::text(app::Text::bug_fixes, app::Language::de) == "PATCHES");  // owner decision 2026-12-05
+    CHECK(app::text(app::Text::bug_fixes, app::Language::en) == "PATCHES");
     CHECK(app::format_dm(1'234'567, app::Language::de) == "1.234.567 DM");
     CHECK(app::format_dm(-1000, app::Language::en) == "-1,000 DM");
     CHECK(app::format_dm(0, app::Language::de) == "0 DM");
@@ -341,9 +347,9 @@ TEST_CASE("screen flow: title, new game, map, save, load, windows, quit", "[app]
 
     // Spieltakt from the menu changes the speed.
     alt_key(a, 's');
-    click(a, menu_item(5));
+    click(a, menu_item(kMapSpeedRow));
     REQUIRE(a.window_name() == "speed");
-    const render::Point at = ui::system_menu_subwindow_position(ui::system_menu::speed);
+    const render::Point at = ui::system_menu_slot_position(kMapSpeedRow);
     click(a, {at.x + 300, at.y + 85});  // ">>"
     CHECK(a.settings().speed == 50);
     click(a, {300, 300}, ui::Button::right);
@@ -351,7 +357,7 @@ TEST_CASE("screen flow: title, new game, map, save, load, windows, quit", "[app]
 
     // Beenden.
     alt_key(a, 's');
-    click(a, menu_item(7));
+    click(a, menu_item(kMapQuitRow));
     CHECK(a.quit_requested());
 }
 
@@ -569,9 +575,7 @@ TEST_CASE("rule pages: info box by button and by key, back to the same page", "[
     Fixture fx;
     app::GameApp a(fx.resources(), fx.config(), app::Settings{});
     a.set_canvas({640, 480});
-    a.press(ui::system_menu::extras);
-    const render::Point ex = ui::system_menu_subwindow_position(ui::system_menu::extras);
-    click(a, {ex.x + 100, ex.y + 170});
+    click(a, menu_item(4));  // Patches
     REQUIRE(a.window_name() == "rules");
     const render::Point w{80, 88};
 
@@ -586,7 +590,7 @@ TEST_CASE("rule pages: info box by button and by key, back to the same page", "[
     CHECK(a.window_name() == "rule_detail");
     a.input().key({.key = ui::Key::escape});
     a.frame(0);
-    CHECK(a.window_name() == "rules");  // Esc returns to the rules page, not to the Extras window
+    CHECK(a.window_name() == "rules");  // Esc returns to the rules page, not to the System menu
     a.input().key({.key = ui::Key::character, .ch = 'n'});
     a.frame(0);
     a.input().key({.key = ui::Key::character, .ch = 'i'});
@@ -594,16 +598,13 @@ TEST_CASE("rule pages: info box by button and by key, back to the same page", "[
     CHECK(a.window_name() == "rule_detail");
 }
 
-TEST_CASE("rule pages: Extras entries at Classic 640x480, new game stores options by id", "[app][rules][ui]") {
+TEST_CASE("rule pages: System menu entries at Classic 640x480, new game stores options by id", "[app][rules][ui]") {
     Fixture fx;
     app::GameApp a(fx.resources(), fx.config(), app::Settings{});
     a.set_canvas({640, 480});
     CHECK(a.new_game_rules().vanilla());  // a fresh install: everything off
 
-    a.press(ui::system_menu::extras);
-    REQUIRE(a.window_name() == "extras");
-    const render::Point ex = ui::system_menu_subwindow_position(ui::system_menu::extras);
-    click(a, {ex.x + 100, ex.y + 170});  // "Bug fixes" button
+    click(a, menu_item(4));  // Patches
     REQUIRE(a.window_name() == "rules");
     a.input().mouse_move({620, 470});
     a.frame(0);
@@ -649,12 +650,13 @@ TEST_CASE("rule pages: Extras entries at Classic 640x480, new game stores option
     a.frame(0);
     a.input().key({.key = ui::Key::character, .ch = '-'});
     a.frame(0);
-    click(a, {w.x + 40, w.y + 278});  // Fix all; OK returns to the Extras window
+    click(a, {w.x + 40, w.y + 278});  // Fix all; OK returns to the System menu
     click(a, {w.x + 340, w.y + 278});
-    CHECK(a.window_name() == "extras");
+    CHECK_FALSE(a.window_open());
+    CHECK(a.menu_open());
 
     // The tweaks page: the first switch toggles, "All off" resets it.
-    click(a, {ex.x + 280, ex.y + 170});
+    click(a, menu_item(5));  // Spielregeln
     REQUIRE(a.window_name() == "rules");
     a.input().mouse_move({620, 470});
     a.frame(0);
@@ -665,9 +667,8 @@ TEST_CASE("rule pages: Extras entries at Classic 640x480, new game stores option
     CHECK_FALSE(a.new_game_rules().tweak.bank_always_open);
     CHECK(fixes_on(a.new_game_rules()) == fix_option_count());  // the fixes stay
     click(a, {w.x + 260, w.y + 278});
-    CHECK(a.window_name() == "extras");
-    click(a, {300, 300}, ui::Button::right);
     CHECK_FALSE(a.window_open());
+    CHECK(a.menu_open());
 
     // New game with the chosen options: the session and the sidecar carry them by id.
     CHECK(a.new_game(0));
@@ -683,13 +684,13 @@ TEST_CASE("rule pages: Extras entries at Classic 640x480, new game stores option
 
     // Running game: the info window shows the "modified rules" marker; the pages are read-only.
     alt_key(a, 's');
-    click(a, menu_item(4));  // Spielinfo
+    click(a, menu_item(kMapInfoRow));  // Spielinfo
     REQUIRE(a.window_name() == "info");
     a.input().mouse_move({620, 470});
     a.frame(0);
     const render::Point iw{(640 - 464) / 2, (480 - 168) / 2};
     CHECK(a.framebuffer().at({iw.x + 122, iw.y + 88}) == ui::colour::hover_yellow);
-    click(a, {iw.x + 40, iw.y + 140});  // "Bug fixes"
+    click(a, {iw.x + 40, iw.y + 140});  // "Patches"
     REQUIRE(a.window_name() == "rules");
     a.input().mouse_move({620, 470});
     a.frame(0);
@@ -706,7 +707,7 @@ TEST_CASE("rule options: the info window of a game with original rules says so",
     a.set_canvas({640, 480});
     REQUIRE(a.new_game(0));
     alt_key(a, 's');
-    click(a, menu_item(4));  // Spielinfo
+    click(a, menu_item(kMapInfoRow));  // Spielinfo
     REQUIRE(a.window_name() == "info");
     a.input().mouse_move({620, 470});
     a.frame(0);
@@ -820,9 +821,9 @@ TEST_CASE("speed window: click the slider to jump, drag the knob, ignore moves a
     app::GameApp a(fx.resources(), fx.config(), app::Settings{});
     start_map_game(a);
     alt_key(a, 's');
-    click(a, menu_item(5));
+    click(a, menu_item(kMapSpeedRow));
     REQUIRE(a.window_name() == "speed");
-    const render::Point at = ui::system_menu_subwindow_position(ui::system_menu::speed);
+    const render::Point at = ui::system_menu_slot_position(kMapSpeedRow);
     const std::int32_t left = at.x + 17;
     const std::int32_t y = at.y + 42;
     REQUIRE(a.settings().speed == 40);
@@ -876,4 +877,81 @@ TEST_CASE("hover highlight of a bottom-bar/top-bar button is stable while the ga
     for (std::size_t x = 250; x < 390; ++x) {
         CHECK(left[8 * 800 + x] == before[8 * 800 + x]);
     }
+}
+
+TEST_CASE("Optionen: original options, a rule, then the remake extras, in the A4.FMT style", "[app][options][ui]") {
+    Fixture fx;
+    app::Settings settings;
+    settings.messages = true;
+    app::GameApp a(fx.resources(), fx.config(), settings);
+    a.set_canvas({640, 480});
+    click(a, menu_item(3));  // Optionen
+    REQUIRE(a.window_name() == "options");
+    a.input().mouse_move({620, 470});
+    a.frame(0);
+    // 408 x 248 at the Optionen row (240, 96), moved left to fit the screen.
+    const render::Framebuffer8& fb = a.framebuffer();
+    const render::Point o{232, 96};
+    CHECK(fb.at({o.x, o.y}) == ui::colour::black);
+    CHECK(fb.at({o.x + 1, o.y + 1}) == ui::colour::dark);
+    CHECK(fb.at({o.x + 407, o.y + 247}) == ui::colour::black);
+    CHECK(fb.at({o.x + 3, o.y + 3}) == ui::colour::light_grey);
+    // Section bar (`D`): grey outline, white inside; buttons 18 high below it.
+    CHECK(fb.at({o.x + 8, o.y + 9}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 9, o.y + 10}) == ui::colour::white);
+    CHECK(fb.at({o.x + 20, o.y + 30}) == ui::colour::white);       // messages ON: chosen
+    CHECK(fb.at({o.x + 8 + 100, o.y + 30}) == ui::colour::grey);   // OFF: a button
+    CHECK(fb.at({o.x + 20, o.y + 23}) == ui::colour::light_grey);  // between bar and buttons
+    // The rule between the original's options and the remake's.
+    CHECK(fb.at({o.x + 8, o.y + 99}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 300, o.y + 99}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 300, o.y + 98}) == ui::colour::light_grey);
+    // Remake extras below the rule, all off: OFF chosen.
+    CHECK(fb.at({o.x + 20, o.y + 105 + 22}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 8 + 100, o.y + 105 + 22}) == ui::colour::white);
+
+    click(a, {o.x + 8 + 120, o.y + 32});  // messages OFF
+    CHECK_FALSE(a.settings().messages);
+    click(a, {o.x + 208 + 120, o.y + 32});  // clock: 12 hours
+    CHECK(a.settings().hour12);
+    click(a, {o.x + 208 + 20, o.y + 57 + 22});  // language: Deutsch
+    CHECK(a.language() == app::Language::de);
+    click(a, {o.x + 208 + 20, o.y + 105 + 22});  // smooth scrolling ON
+    CHECK(a.settings().extras.smooth_scrolling);
+    click(a, {o.x + 20, o.y + 201 + 22});  // drag ON
+    CHECK(a.settings().extras.drag_scrolling);
+    a.input().mouse_move({620, 470});
+    a.frame(0);
+    CHECK(fb.at({o.x + 8 + 100, o.y + 30}) == ui::colour::white);
+    CHECK(fb.at({o.x + 20, o.y + 30}) == ui::colour::grey);
+    click(a, {300, 300}, ui::Button::right);  // Esc / right click closes it, back to the menu
+    CHECK_FALSE(a.window_open());
+    CHECK(a.menu_open());
+}
+
+TEST_CASE("System menu: Mods shows a notice, the map editor only on the title", "[app][ui]") {
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    click(a, menu_item(6));  // Mods
+    CHECK(a.message_open());
+    CHECK(a.menu_open());
+    click(a, {300, 200});
+    a.frame(0);
+    CHECK_FALSE(a.message_open());
+    click(a, menu_item(7));  // Karteneditor
+    CHECK(a.editor_requested());
+    CHECK(a.quit_requested());
+
+    app::GameApp g(fx.resources(), fx.config(), app::Settings{});
+    g.set_canvas({640, 480});
+    REQUIRE(g.new_game(0));
+    g.frame(0);
+    while (g.message_open()) {
+        click(g, {300, 200});
+    }
+    alt_key(g, 's');
+    click(g, menu_item(7));  // on the map screen row 7 is Spielinfo
+    CHECK(g.window_name() == "info");
+    CHECK_FALSE(g.editor_requested());
 }

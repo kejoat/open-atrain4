@@ -15,7 +15,6 @@ enum class Language : std::uint8_t { de, en };
 [[nodiscard]] std::optional<Language> parse_language(std::string_view code) noexcept;
 
 enum class Text : std::uint8_t {
-    extras,
     options,
     speed,
     pause,
@@ -38,7 +37,6 @@ enum class Text : std::uint8_t {
     edge_scrolling,
     mouse_wheel,
     drag_scrolling,
-    extras_hint,
     slow,
     fast,
     sales,
@@ -97,6 +95,8 @@ enum class Text : std::uint8_t {
     info_rules,
     map_editor,
     rules_hint_keys,
+    mods,
+    mods_later,
     count_,
 };
 

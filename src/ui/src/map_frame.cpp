@@ -50,12 +50,17 @@ void draw_map_screen(Desktop& desktop, const MapScreenLayout& l, const MapFrameS
     if (draw_satellite) {
         draw_satellite(desktop.canvas());
     }
-    if (const formats::IndexedImage* bar = find_picture(desktop, "MENURPT.256")) {
-        fill_from_column(desktop.canvas(), *bar, 0, l.bottom_left_gap);
-        draw_picture_extended(desktop.canvas(), *bar, l.bottom_bar);
-    }
+    draw_bottom_bar(desktop, l);
     if (desktop.resources().fonts.asc16s != nullptr) {
         draw_status_clock(desktop.canvas(), *desktop.resources().fonts.asc16s, names, s.time, s.hour12, true);
+    }
+}
+
+void draw_bottom_bar(Desktop& desktop, const MapScreenLayout& l) {
+    if (const formats::IndexedImage* bar = find_picture(desktop, "MENURPT.256")) {
+        const CursorPause pause(desktop);
+        fill_from_column(desktop.canvas(), *bar, 0, l.bottom_left_gap);
+        draw_picture_extended(desktop.canvas(), *bar, l.bottom_bar);
     }
 }
 

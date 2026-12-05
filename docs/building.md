@@ -61,23 +61,30 @@ openA4 --data <folder> [--user-dir <dir>] [--new-game <map> | --load <slot>] [--
 `MAP01`..`MAP10` and the **unpatched** German CD `_.EXE`; next to an a4patch-patched one, the backup `_.EXE.orig` is
 used). Missing files are named in an error window and in the log; nothing is ever written into the data folder.
 
-- **Title and System menu** like the original: Neues Spiel (the maps of the data folder), Spiel laden / Spiel sichern
-  (ten slots), Optionen (messages, 12/24-hour clock, day and night, menu language DE/EN), Spielinfo (map, date and the
-  **modified rules** marker; its buttons open the Bug fixes and Gameplay tweaks pages read-only),
-  Spieltakt (speed 0..80), Pause Prog. (stops until a key or click), Beenden, and the remake's **Extras** entry below
-  the menu (ADR 0008: Classic 640×480, smooth/edge/wheel/drag scrolling; all off by default; on the title screen
-  also the map editor).
-- **Bug fixes and Gameplay tweaks** (Extras → *Fehlerbehebungen / Bug fixes* and *Spielregeln / Gameplay tweaks*,
-  roadmap M8.2, decision D2): two separate pages (a later *Mods* entry is planned, M8.11). *Bug fixes* lists all 41
+- **Title and System menu** like the original (owner decision 2026-12-05): Neues Spiel (the maps of the data folder),
+  Spiel laden / Spiel sichern (ten slots), Optionen, then the remake's entries *Patches* (the same word in German and English),
+  *Spielregeln / Gameplay tweaks* and *Mods*, then Spielinfo (map, date and the **modified rules** marker; its buttons
+  open the Patches and Gameplay tweaks pages read-only), Spieltakt (speed 0..80), Pause Prog. (stops until a key or
+  click), Beenden. On the title screen *Karteneditor / Map editor* follows *Mods*. *Mods* is a placeholder until the mod
+  manager (M8.11) and shows a notice. The remake's entries are cut into the original menu picture `MENUSYS2.256`: each
+  is a copy of the Optionen button with the label written in the picture's own letters (a letter the picture lacks,
+  such as the M of MODS, uses the date bar's `ASC16S` font, and so does a label too wide for the button).
+- **Optionen** in the style of the original's options window (`A4.FMT` window 93: a white bar with the caption per
+  option, below it two buttons; the chosen one is drawn as a white box): the original's options first (Mitteilungen,
+  Uhr 24/12 h, Tag und Nacht, Sprache DE/EN), a dividing rule, then the remake's (ADR 0008, all off by default):
+  Klassisch 640×480, Weiches Scrollen, Randscrollen, Mausrad, Ziehen (middle button). Right click or Esc closes it.
+- **Patches and Gameplay tweaks** (System menu → *Patches* and *Spielregeln / Gameplay tweaks*, roadmap M8.2,
+  decision D2): two separate pages. *Patches* lists all 41
   `fix.*` options by area (economy, land value, transport, construction, city growth, stock market, news; the areas
   are only headings), each with its own switch; *Fix all* turns every fix on at once, *None* turns them all off.
   *Gameplay tweaks* lists the `tweak.*` options with their number fields (click the number, type digits in DM or
   percent, Backspace; *All off* resets); `-` / `+` scroll the list, arrows + Enter work as in the whole game. The
   choice applies to the next new game; it is remembered between runs in `openA4.json` (`"rules"`, by id), not per
   save (saves record what their game used). On a fresh install everything is off (= the original's rules).
-  A running game shows its options read-only (Extras or Spielinfo) and Spielinfo marks it *modified rules* when any option is on. Saves store the options by id in `OPENA4.JSON`
+  A running game shows its options read-only (System menu or Spielinfo) and Spielinfo marks it *modified rules* when any option is on. Saves store the options by id in `OPENA4.JSON`
   ([`modding/rules.md`](modding/rules.md)).
-- **Map screen**: frame, map view with the original's renderer (widescreen: the canvas follows the window, ADR 0007),
+- **Map screen**: frame, map view with the original's renderer (widescreen: the canvas follows the window, ADR 0007;
+  the bottom bar stays 640 wide and centred, the map shows left and right of it down to the screen bottom),
   season/hour palette, clock. The simulation (economy + transport) runs at the pace of the game speed (speed 0 =
   44 ticks/s, 40 = 88 ticks/s, 80 = 4,545 ticks/s, the pace of the original in the DOSBox reference setup) and
   stands still while a menu, window or message is open. Messages with a known text (loan reminders, annual report,
@@ -90,7 +97,7 @@ used). Missing files are named in an error window and in the log; nothing is eve
   current monitor ("monitor best fit"): the canvas has the monitor's aspect ratio (widescreen where the screen is) and
   a whole-number zoom `best_fit_zoom` keeps the UI at about the original's size (height / 540 rounded, at least 1,
   canvas never below 640x480: 1920x1080 -> zoom 2 = canvas 960x540, 2560x1440 -> 3, 3840x2160 -> 4). The choice is
-  saved as `fullscreen` and `zoom` in `openA4.json`. Back to the original look: Extras -> Classic 640x480 (or
+  saved as `fullscreen` and `zoom` in `openA4.json`. Back to the original look: Optionen -> Klassisch 640x480 (or
   `--classic` for one run); F11 switches between fullscreen and window; `--window <w>x<h>` skips the best fit;
   headless runs never use it.
 - Keys and mouse as in the original: right click = Esc, Alt-1..9 / Alt-S shortcuts, Right Shift + arrows scroll,
@@ -114,7 +121,7 @@ openA4 --editor [folder] [--data <folder>] [--user-dir <dir>] [--headless --fram
 ```
 
 The map editor is a mode of `openA4` (owner decision E1); it also starts from the title screen: System menu →
-Extras → **Map editor**. `folder` is a `MAPnn`/`SAVnn` folder; without it the editor starts with a new blank map.
+**Karteneditor / Map editor**. `folder` is a `MAPnn`/`SAVnn` folder; without it the editor starts with a new blank map.
 With `--data` the map is drawn by the game's renderer on your own data, exactly like the game (pixel-identical: the
 overlays are drawn on top with Dear ImGui, never into the game picture); without `--data` it uses made-up preview
 graphics (terrain diamonds only, no game data), which is what the smoke test and CI use.

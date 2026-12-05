@@ -22,8 +22,8 @@ ADR 0008 (options off by default) and 0009 (clean room).
 
 `fix.*` options switch off one quirk of the original (the quirk lists in `docs/spec/economy.md` 14,
 `transport.md` 8, `city-and-market.md` 1.11, 2, 4, 6). `tweak.*` options are comfort changes. All are **off** after a
-fresh install and in every game unless chosen at a new game; off is the original's behaviour bit for bit. The Extras
-menu pages *Bug fixes* (every `fix.*` option on its own switch, with *Fix all* / *None*) and *Gameplay tweaks* (the
+fresh install and in every game unless chosen at a new game; off is the original's behaviour bit for bit. The System
+menu pages *Patches* (every `fix.*` option on its own switch, with *Fix all* / *None*) and *Gameplay tweaks* (the
 `tweak.*` options; M8.2, [`../building.md`](../building.md) "Playing the game") choose them at a new game and show
 them read-only in a running game (owner decision D2). Each row has an info button "I" on its left (keyboard: "N" / "B" pick the row, "I" opens it) with a longer explanation in German or English: what the original does and what the option changes (texts in `src/app/src/rule_page.cpp`; a test requires one per option and language). Mods get a separate entry later. The choice is remembered in the settings file `openA4.json` (`"rules"`, by id) as the default of the next new game.
 

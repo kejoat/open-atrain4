@@ -105,6 +105,14 @@ void WindowHost::draw(ui::Desktop& desktop) {
     desktop.hover().clear(desktop.canvas());
     ui::Canvas& c = desktop.canvas();
     const ui::FmtFonts& fonts = desktop.resources().fonts;
+    if (w.layout) {
+        const ui::FmtRenderer renderer(*w.layout, fonts);
+        hits_ = renderer.draw(c, 0, w.rect.x, w.rect.y, desktop.window_defaults).hits;
+        if (w.paint) {
+            w.paint(c, fonts, {w.rect.x, w.rect.y});
+        }
+        return;
+    }
     draw_window_frame(c, fonts, w.rect, w.caption);
     hits_.clear();
     for (const WindowButton& b : w.buttons) {

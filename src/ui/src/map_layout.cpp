@@ -25,29 +25,36 @@ MapScreenLayout compute_map_screen_layout(render::Size canvas, int satellite_sta
     MapScreenLayout l;
     l.screen = {w, h};
     l.date = {.at = {392, 0}, .extra = {extra.w, 0}, .split = {kDateSplit, 0}, .source = {kDateSplit - 1, 0}};
+    const std::int32_t bar_y = h - kBottomBarHeight;
+    const std::int32_t bar_x = (w - kBottomBarWidth) / 2;
+    l.satellite_x = w - satellite_panel_width(stage);
+    // Widescreen: where the centred bar leaves room beside it, the panels run down to the screen bottom and the map
+    // view shows under the bar's sides; where it does not (narrow canvases), the old gap fill stays.
+    const bool left_open = bar_x >= kLeftPanelWidth;
+    const bool right_open = bar_x > 0 && bar_x + kBottomBarWidth <= l.satellite_x;
+    const std::int32_t left_extra = extra.h + (left_open ? kBottomBarHeight : 0);
+    const std::int32_t right_extra = extra.h + (right_open ? kBottomBarHeight : 0);
     l.lower_panel = {.at = {0, kLowerPanelY},
-                     .extra = {0, extra.h},
+                     .extra = {0, left_extra},
                      .split = {0, kLowerPanelSplit},
                      .source = {0, kLowerPanelSplit - 1}};
     l.quick_panel = {.at = {0, kTopBarHeight},
-                     .extra = {0, extra.h},
+                     .extra = {0, left_extra},
                      .split = {0, kQuickPanelSplit},
                      .source = {0, kQuickPanelSplit - 1}};
-    l.satellite_x = w - satellite_panel_width(stage);
     l.satellite_panel = {l.satellite_x, kTopBarHeight};
     l.train_panel = {.at = {l.satellite_x, kLowerPanelY},
-                     .extra = {0, extra.h},
+                     .extra = {0, right_extra},
                      .split = {0, kPanelHeight},
                      .source = {0, kPanelHeight - 1}};
-    const std::int32_t bar_y = h - kBottomBarHeight;
-    const std::int32_t bar_x = (w - kBottomBarWidth) / 2;
     l.bottom_row = {0, bar_y, w, kBottomBarHeight};
     l.bottom_bar = {.at = {bar_x, bar_y},
-                    .extra = {w - bar_x - kBottomBarWidth, 0},
+                    .extra = {right_open ? 0 : w - bar_x - kBottomBarWidth, 0},
                     .split = {kBottomBarSplit, 0},
                     .source = {kBottomBarSplit - 1, 0}};
-    l.bottom_left_gap = {0, bar_y, bar_x, kBottomBarHeight};
-    l.map_view = {kLeftPanelWidth, kTopBarHeight, l.satellite_x - kLeftPanelWidth, bar_y - kTopBarHeight};
+    l.bottom_left_gap = {0, bar_y, left_open ? 0 : bar_x, kBottomBarHeight};
+    const std::int32_t map_bottom = left_open || right_open ? h : bar_y;
+    l.map_view = {kLeftPanelWidth, kTopBarHeight, l.satellite_x - kLeftPanelWidth, map_bottom - kTopBarHeight};
     l.dialog_area = {(w - kClassicScreen.w) / 2, (h - kClassicScreen.h) / 2, kClassicScreen.w, kClassicScreen.h};
     l.message_box = {w - kMessageBoxFromRight, h - kMessageBoxFromBottom};
     return l;

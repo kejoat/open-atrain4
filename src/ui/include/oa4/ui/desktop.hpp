@@ -55,6 +55,8 @@ public:
     void close_window(std::uint32_t id, std::int32_t x, std::int32_t y);
     // Opaque picture by file name; false (logged) when it is missing. Optionally saves the background under `save_id`.
     bool draw_picture(std::string_view file_name, std::int32_t x, std::int32_t y, std::int32_t save_id = -1);
+    // The same for a picture in memory (e.g. the composed System menu).
+    void draw_image(const formats::IndexedImage& image, std::int32_t x, std::int32_t y, std::int32_t save_id = -1);
 
     // Polls the input router, moves the software cursor to the mouse position and updates the hover highlight.
     PollResult poll(const PollArgs& args);

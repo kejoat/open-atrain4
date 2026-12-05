@@ -37,14 +37,18 @@ bool Desktop::draw_picture(std::string_view file_name, std::int32_t x, std::int3
         OA4_LOG_ERROR("ui", "picture {} is not available (draw at {},{})", std::string{file_name}, x, y);
         return false;
     }
+    draw_image(*image, x, y, save_id);
+    return true;
+}
+
+void Desktop::draw_image(const formats::IndexedImage& image, std::int32_t x, std::int32_t y, std::int32_t save_id) {
     const CursorPause pause(*this);
     hover_.clear(canvas_);
     if (save_id >= 0) {
-        stack_.save(canvas_, save_id, x, y, static_cast<std::int32_t>(image->width),
-                    static_cast<std::int32_t>(image->height));
+        stack_.save(canvas_, save_id, x, y, static_cast<std::int32_t>(image.width),
+                    static_cast<std::int32_t>(image.height));
     }
-    canvas_.picture(*image, x, y);
-    return true;
+    canvas_.picture(image, x, y);
 }
 
 PollResult Desktop::poll(const PollArgs& args) {

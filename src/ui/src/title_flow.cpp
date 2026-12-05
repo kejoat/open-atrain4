@@ -1,41 +1,12 @@
 #include "oa4/ui/title_flow.hpp"
 
 #include <array>
+#include <span>
+#include <string_view>
 
 #include "oa4/core/log.hpp"
 
 namespace oa4::ui {
-
-namespace {
-// Remake Extras item below the menu picture: a 144 x 22 strip with one item box in the menu's 20-pixel rhythm.
-constexpr std::int32_t kExtrasStripH = 22;
-constexpr std::int32_t kExtrasItemY1 = system_menu::height + 1;
-constexpr std::int32_t kExtrasItemY2 = kExtrasItemY1 + 17;
-}  // namespace
-
-HitTable system_menu_table(bool has_game, bool extras) {
-    HitTable t;
-    if (has_game) {
-        t.push_back(make_box(kHitOffset, 0x88, 8, 172, 135, 191, kFlagHoverGrey));
-    }
-    for (std::int32_t i = 0; i < 8; ++i) {
-        const auto id = static_cast<std::int32_t>(system_menu::new_game) + i;
-        const bool always = id == system_menu::new_game || id == system_menu::load_game || id == system_menu::options ||
-                            id == system_menu::speed || id == system_menu::quit;
-        if (always || has_game) {
-            t.push_back(make_box(kHitOffset, id, 8, 13 + 20 * i, 135, 13 + 20 * i + 17, kFlagHoverGrey));
-        }
-    }
-    if (extras) {
-        t.push_back(make_box(kHitOffset, system_menu::extras, 8, kExtrasItemY1, 135, kExtrasItemY2, kFlagHoverGrey));
-    }
-    t.push_back(HitEntry{});
-    return t;
-}
-
-render::Point system_menu_subwindow_position(std::uint16_t id, std::int32_t menu_x, std::int32_t menu_y) {
-    return {((menu_x - 1) / 16) * 16, ((static_cast<std::int32_t>(id) * 20 + menu_y - 3156) / 16) * 16};
-}
 
 void draw_list_rows(Desktop& desktop, const DrawnWindow& window, render::Point at, std::span<const std::string> rows) {
     const CursorPause pause(desktop);
@@ -76,29 +47,36 @@ void TitleFlow::start(Desktop& desktop) {
     open_menu(desktop);
 }
 
-void TitleFlow::draw_extras_item(Desktop& desktop) {
-    const CursorPause pause(desktop);
-    Canvas& c = desktop.canvas();
-    const std::int32_t x = system_menu::x;
-    const std::int32_t y = system_menu::y + system_menu::height;
-    desktop.stack().save(c, system_menu::extras_background_id, x, y, 144, kExtrasStripH);
-    c.box(x, y, x + 143, y + kExtrasStripH - 1, colour::light_grey);
-    c.outline(x, y, x + 143, y + kExtrasStripH - 1, colour::black);
-    c.box(x + 8, system_menu::y + kExtrasItemY1, x + 135, system_menu::y + kExtrasItemY2, colour::grey);
-    if (const formats::BitmapFont* font = desktop.resources().fonts.asc16l) {
-        const std::int32_t offset = FmtRenderer::centred_text_offset(128, extras_label.size());
-        draw_text16(c, *font, extras_label, x + 8 + offset + 1, system_menu::y + kExtrasItemY1 + 1, colour::black);
+const formats::IndexedImage* TitleFlow::menu_picture(Desktop& desktop) {
+    PictureSource* pictures = desktop.resources().pictures;
+    const formats::IndexedImage* base = pictures != nullptr ? pictures->picture("MENUSYS2.256") : nullptr;
+    if (base == nullptr || extras.empty()) {
+        return base;
     }
-    extras_open_ = true;
+    if (composed_from_ != base || composed_for_ != extras) {
+        MenuLetters letters(*base, german_picture ? german_menu_labels() : std::span<const std::string_view>{});
+        letters.set_fallback(desktop.resources().fonts.asc16s);
+        composed_ = compose_system_menu(*base, extras, letters, desktop.resources().fonts.asc16s);
+        composed_from_ = base;
+        composed_for_ = extras;
+    }
+    return &composed_;
+}
+
+render::Point TitleFlow::subwindow_position(std::uint16_t id) const {
+    const std::int32_t slot = system_menu_slot(id, menu_open_ ? menu_extras_ : extras);
+    return slot < 0 ? system_menu_subwindow_position(id) : system_menu_slot_position(slot);
 }
 
 void TitleFlow::open_menu(Desktop& desktop) {
-    OA4_LOG_DEBUG("ui", "System menu opened (game {}, extras '{}')", has_game, extras_label);
-    desktop.draw_picture("MENUSYS2.256", system_menu::x, system_menu::y, system_menu::background_id);
-    if (!extras_label.empty()) {
-        draw_extras_item(desktop);
+    OA4_LOG_DEBUG("ui", "System menu opened (game {}, {} remake items)", has_game, extras.size());
+    if (const formats::IndexedImage* picture = menu_picture(desktop)) {
+        desktop.draw_image(*picture, system_menu::x, system_menu::y, system_menu::background_id);
+    } else {
+        OA4_LOG_ERROR("ui", "picture MENUSYS2.256 is not available (System menu)");
     }
-    menu_table_ = system_menu_table(has_game, !extras_label.empty());
+    menu_extras_ = extras;
+    menu_table_ = system_menu_table(has_game, menu_extras_);
     menu_open_ = true;
     state_ = State::menu;
 }
@@ -107,11 +85,6 @@ void TitleFlow::close_menu(Desktop& desktop) {
     {
         const CursorPause pause(desktop);
         desktop.hover().clear(desktop.canvas());
-        if (extras_open_) {
-            desktop.stack().restore(desktop.canvas(), system_menu::extras_background_id, system_menu::x,
-                                    system_menu::y + system_menu::height);
-            extras_open_ = false;
-        }
         desktop.stack().restore(desktop.canvas(), system_menu::background_id, system_menu::x, system_menu::y);
     }
     menu_open_ = false;
@@ -141,7 +114,7 @@ void TitleFlow::close(Desktop& desktop) {
 void TitleFlow::open_list_window(Desktop& desktop, std::uint16_t id) {
     list_window_id_ = id == system_menu::new_game ? 0U : 1U;
     list_item_ = id;
-    list_pos_ = system_menu_subwindow_position(id);
+    list_pos_ = subwindow_position(id);
     list_ = desktop.open_window(list_window_id_, list_pos_.x, list_pos_.y);
     state_ = State::list_window;
     refresh_list(desktop);

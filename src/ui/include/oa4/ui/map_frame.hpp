@@ -32,6 +32,10 @@ void draw_map_screen(Desktop& desktop, const MapScreenLayout& layout, const MapF
                      const ClockNames& names, const std::function<void(Canvas&)>& draw_map_view = {},
                      const std::function<void(Canvas&)>& draw_satellite = {});
 
+// MENURPT and its gap fill as `layout` says. Drawn again after the map view was redrawn when the view reaches under
+// the bar (widescreen, map_layout.hpp).
+void draw_bottom_bar(Desktop& desktop, const MapScreenLayout& layout);
+
 // draw_map_screen() with the Classic 640x480 layout.
 void draw_map_frame(Desktop& desktop, const MapFrameState& state, const ClockNames& names,
                     const std::function<void(Canvas&)>& draw_map_view = {});
