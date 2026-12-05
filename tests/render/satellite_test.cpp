@@ -142,6 +142,42 @@ TEST_CASE("satellite: cell colours", "[render][satellite]") {
     CHECK(sat.cell_colour(map, 10, 48) == 0x30 + 100);  // DB at max(3, lowest corner level)
 }
 
+TEST_CASE("satellite: network map colours and pixels (3df6:0d06 / 0b4c)", "[render][satellite]") {
+    world::MapFiles f = make_files();
+    const std::size_t i = 46 * 128 + 10;
+    f.mr[2 * i] = 1;
+    f.dr[1 * 12 + 4] = 0x05;
+    f.mb[47 * 128 + 10] = 0;   // type 0
+    f.db[20 * 16 + 3] = 0x7F;  // type 20 (column 19) shows water: 0x7F + 100 = 0xE3
+    world::SatelliteTables t = make_tables();
+    t.colour[0x7F] = 0xD3;
+    t.colour[0x05] = 0xD4;
+    const world::MapData map = world::MapData::from_files(f, "synthetic");
+    const render::SatelliteMap sat(t);
+    CHECK(sat.route_colour(map, 10, 46) == 0xD4);  // track colour
+    CHECK(sat.route_colour(map, 10, 46, true) == 0xD5);
+    CHECK(sat.route_colour(map, 10, 47) == 0xB2);  // empty cell
+    CHECK(sat.route_colour(map, 19, 20) == 0xD3);  // water stays
+    CHECK(sat.route_colour(map, 3, 20) == 0);      // any other ground is black
+
+    render::Framebuffer8 fb({640, 480}, kOld);
+    sat.draw_route_map(fb, map, {328, 235});
+    CHECK(fb.at({328 + 2 * 19, 235}) == 0xD3);  // row 6, even: c0 c0 c1 c1 ...
+    CHECK(fb.at({328 + 2 * 19 + 1, 235}) == 0xD3);
+    CHECK(fb.at({328 + 2 * 18, 235}) == 0);
+    CHECK(fb.at({328 + 255, 235}) == 0);
+    CHECK(fb.at({328 + 256, 235}) == kOld);
+    CHECK(fb.at({328 + 2 * 19 + 1, 236}) == 0xD3);  // row 7, odd: shifted one pixel right
+    CHECK(fb.at({328 + 2 * 19 + 3, 236}) == 0);
+    CHECK(fb.at({328, 236}) == 0);                       // carried colour starts at 0
+    CHECK(fb.at({328 + 2 * 20, 236}) == 0xD3);           // carried from the previous group (column 19)
+    CHECK(fb.at({328 + 2 * 10 + 1, 235 + 40}) == 0xD4);  // the track cell (10, 46)
+    CHECK(fb.at({328 + 2 * 10 + 1, 235 + 41}) == 0xB2);  // (10, 47), odd row: c0 at x + 1
+    CHECK(fb.at({328, 355}) == 0);                       // row 126
+    CHECK(fb.at({328, 356}) == kOld);
+    CHECK(fb.at({328, 234}) == kOld);
+}
+
 TEST_CASE("satellite: pixel pattern of the map rows", "[render][satellite]") {
     const world::MapData map = world::MapData::from_files(make_files(), "synthetic");
     const render::SatelliteMap sat(make_tables());
