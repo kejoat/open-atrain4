@@ -22,6 +22,7 @@
 #include "args.hpp"
 #include "command.hpp"
 #include "edition_db.hpp"
+#include "mod_rules.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/core/version.hpp"
 #include "oa4/formats/byte_source.hpp"
@@ -70,14 +71,6 @@ fs::path default_mods_dir() {
     return fs::path("userdata") / "mods";
 }
 
-oa4::mods::Semver game_version() {
-    const auto v = oa4::version();
-    return {.major = static_cast<std::uint32_t>(v.major),
-            .minor = static_cast<std::uint32_t>(v.minor),
-            .patch = static_cast<std::uint32_t>(v.patch),
-            .prerelease = {}};
-}
-
 int validate(const oa4::cli::ParsedArgs& args) {
     const fs::path path(args.positional.at(1));
     std::error_code ec;
@@ -110,7 +103,7 @@ int list(const oa4::cli::ParsedArgs& args) {
     const auto originals = oa4::mods::OriginalFiles::from(oa4::cli::load_edition_db(args));
     const auto catalog = oa4::mods::scan_mods_dir(dir, {.limits = {}, .originals = &originals});
     const auto available = catalog.available();
-    oa4::mods::ResolveRequest request{.game_version = game_version(),
+    oa4::mods::ResolveRequest request{.game_version = oa4::cli::game_semver(),
                                       .api = oa4::mods::kSupportedApi,
                                       .edition = args.value("--edition").value_or(""),
                                       .enabled = {}};

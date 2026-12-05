@@ -24,20 +24,36 @@ using save::SaveFile;
 
 namespace {
 
-// The effective rules hash: vanilla values from the EXE tables (unknown without tables) plus the options.
-std::string rules_hash_of(const world::GameTables* tables, const sim::RuleOptions& rules) {
+// The effective rules (M8.6): the vanilla RuleSet of the EXE tables (spec keys only without tables), patched by the
+// hook (mods). The EXE keys are written back into the network's tables, the spec keys go to `rules.params`; the
+// result is the effective rules hash (with the options). `net` is null without tables.
+std::string apply_effective_rules(const world::GameTables* tables, const RulePatchHook& patch, tr::Network* net,
+                                  sim::RuleOptions& rules) {
     if (tables == nullptr) {
-        return sim::RuleSet::vanilla(nullptr, nullptr).hash(rules);
-    }
-    tr::Tables tt;
-    for (const world::DgroupWindow& w : tables->transport.windows) {
-        tt.load(w.ds, w.bytes);
+        auto rule_set = sim::RuleSet::vanilla(nullptr, nullptr);
+        if (patch) {
+            patch(rule_set);
+        }
+        rules.params = rule_set.params();
+        return rule_set.hash(rules);
     }
     sim::city::CityTables ct;
     for (const world::DgroupWindow& w : tables->city_windows) {
         ct.load(w.ds, w.bytes);
     }
-    return sim::RuleSet::vanilla(&tt, &ct).hash(rules);
+    tr::Tables tt;
+    for (const world::DgroupWindow& w : tables->transport.windows) {
+        tt.load(w.ds, w.bytes);
+    }
+    auto rule_set = sim::RuleSet::vanilla(&tt, &ct);
+    if (patch) {
+        patch(rule_set);
+    }
+    if (net != nullptr) {
+        rule_set.apply_to(net->tables, ct);
+    }
+    rules.params = rule_set.params();
+    return rule_set.hash(rules);
 }
 
 // AV.DAT words the session reads or writes besides the codec's state (saves.md 4.2).
@@ -132,7 +148,9 @@ void GameSession::setup_transport(const world::GameTables& tables) {
 }
 
 std::unique_ptr<GameSession> GameSession::new_game(const fs::path& folder, unsigned scenario,
-                                                   const world::GameTables* tables, const sim::RuleOptions& rules) {
+                                                   const world::GameTables* tables, const sim::RuleOptions& rules_in,
+                                                   const RulePatchHook& patch) {
+    sim::RuleOptions rules = rules_in;
     OA4_LOG_SCOPE("GameSession::new_game", "folder={} scenario={} transport={}", folder.string(), scenario,
                   tables != nullptr);
     std::unique_ptr<GameSession> s(new GameSession());
@@ -140,6 +158,7 @@ std::unique_ptr<GameSession> GameSession::new_game(const fs::path& folder, unsig
     if (tables != nullptr) {
         s->setup_transport(*tables);
     }
+    s->rules_hash_ = apply_effective_rules(tables, patch, s->net_.get(), rules);
     sim::World& world = s->world_ ? static_cast<sim::World&>(*s->world_) : sim::null_world();
     save::LoadHooks hooks;
     if (s->net_) {
@@ -159,7 +178,6 @@ std::unique_ptr<GameSession> GameSession::new_game(const fs::path& folder, unsig
     }
     s->sim_ = std::make_unique<sim::Simulation>(s->av_.state, world, sim::Rng{}, rules);
     s->sim_->attach(s->net_.get(), nullptr);
-    s->rules_hash_ = rules_hash_of(tables, rules);
     s->pending_ = std::move(result.events);
     s->name_ = s->av_.name();
     s->scenario_ = scenario;
@@ -169,7 +187,7 @@ std::unique_ptr<GameSession> GameSession::new_game(const fs::path& folder, unsig
 }
 
 std::unique_ptr<GameSession> GameSession::load(const fs::path& folder, const world::GameTables* tables,
-                                               const sim::RuleOptions& rules) {
+                                               const sim::RuleOptions& rules, const RulePatchHook& patch) {
     OA4_LOG_SCOPE("GameSession::load", "folder={} transport={}", folder.string(), tables != nullptr);
     std::unique_ptr<GameSession> s(new GameSession());
     s->set_ = read_set(folder, save::SetKind::save);
@@ -192,6 +210,7 @@ std::unique_ptr<GameSession> GameSession::load(const fs::path& folder, const wor
     if (tables != nullptr) {
         s->setup_transport(*tables);
     }
+    s->rules_hash_ = apply_effective_rules(tables, patch, s->net_.get(), game_rules);
     if (s->net_) {
         s->net_->rules = game_rules;
     }
@@ -228,7 +247,6 @@ std::unique_ptr<GameSession> GameSession::load(const fs::path& folder, const wor
     }
     s->sim_ = std::make_unique<sim::Simulation>(s->av_.state, world, rng, game_rules);
     s->sim_->attach(s->net_.get(), nullptr);
-    s->rules_hash_ = rules_hash_of(tables, game_rules);
     if (const auto& sc = s->set_.sidecar_opt(); sc && !sc->rules_hash.empty() && sc->rules_hash != s->rules_hash_) {
         OA4_LOG_WARN("app", "{}: the rules differ from those the game was saved with (hash {} now, {} then)",
                      folder.string(), s->rules_hash_, sc->rules_hash);

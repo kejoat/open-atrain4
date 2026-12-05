@@ -799,7 +799,7 @@ ModalWindow GameApp::bank_window() {
         draw_label(c, f, {o.x + 200, o.y + 34}, std::format("{} %", s.bank_rate));
         // Limit as the window shows it (economy.md 9.2): clamped to 0..999,999,999, 0 when cash > 1e9 units.
         std::int32_t limit = std::clamp(sim::bank::loan_limit(s, session_->rules()), 0, 999'999'999);
-        if (s.cash > sim::bank::kRichCash) {
+        if (s.cash > session_->rules().params.bank_rich_cash) {
             limit = 0;
         }
         draw_label(c, f, {o.x + 16, o.y + 54}, t(Text::credit_limit));
@@ -815,8 +815,10 @@ ModalWindow GameApp::bank_window() {
                    bank_term_ == 1 ? t(Text::year_one) : std::format("{} {}", bank_term_, t(Text::years)));
         draw_label(c, f, {o.x + 16, o.y + 126}, t(Text::interest));
         draw_value_box(c, {o.x + 200, o.y + 122, 216, 20});
-        draw_label_right(c, f, o.x + 412, o.y + 124,
-                         format_dm(dm(sim::bank::loan_interest(s, bank_amount_, s.bank_rate, bank_term_)), lang));
+        draw_label_right(
+            c, f, o.x + 412, o.y + 124,
+            format_dm(dm(sim::bank::loan_interest(s, bank_amount_, s.bank_rate, bank_term_, session_->rules().params)),
+                      lang));
         draw_label(c, f, {o.x + 16, o.y + 152}, t(Text::loans));
         for (std::size_t k = 0; k < s.loan_slots.size(); ++k) {
             const sim::Loan& l = s.loan_slots[k];
@@ -839,7 +841,7 @@ bool GameApp::bank_click(std::int32_t id) {
     if (id == kBankClose) {
         return true;
     }
-    if (s.cash > sim::bank::kRichCash) {
+    if (s.cash > session_->rules().params.bank_rich_cash) {
         queue_message(kBanker, 0x5A);  // no loans for rich companies (economy.md 9.2)
         return false;
     }

@@ -43,6 +43,15 @@ if(OPENA4_BUILD_TESTS)
              COMMAND openA4-cli sim run --days 31 --option tweak.monthly_payment --option tweak.monthly_payment.amount=777)
     set_tests_properties(cli.sim-option PROPERTIES TIMEOUT 120
         PASS_REGULAR_EXPRESSION "rule option tweak.monthly_payment.amount=777")
+    # Rule patches of a mod (M8.6): the fixture mod patches one key; the run reports the changed rules hash. Without
+    # --mods-dir the run is vanilla.
+    add_test(NAME cli.sim-rule-patch
+             COMMAND openA4-cli sim run --days 1 --mods-dir "${PROJECT_SOURCE_DIR}/tests/cli/mods-rules")
+    set_tests_properties(cli.sim-rule-patch PROPERTIES TIMEOUT 120
+        PASS_REGULAR_EXPRESSION "rules hash sha256:[0-9a-f]+ \\(1 key\\(s\\) patched by mods\\)")
+    add_test(NAME cli.sim-vanilla-rules COMMAND openA4-cli sim run --days 1)
+    set_tests_properties(cli.sim-vanilla-rules PROPERTIES TIMEOUT 120
+        PASS_REGULAR_EXPRESSION "rules hash sha256:[0-9a-f]+ \\(0 key\\(s\\) patched by mods\\)")
     # The root enables testing only after add_subdirectory(src), so src/ gets no CTestTestfile that would list this
     # folder; let the root test file include ours directly.
     set_property(DIRECTORY "${PROJECT_SOURCE_DIR}" APPEND PROPERTY TEST_INCLUDE_FILES

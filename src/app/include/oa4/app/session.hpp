@@ -7,6 +7,7 @@
 // picture.
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <stdexcept>
@@ -14,6 +15,7 @@
 
 #include "oa4/render/camera.hpp"
 #include "oa4/save/save_set.hpp"
+#include "oa4/sim/rule_set.hpp"
 #include "oa4/sim/rules.hpp"
 #include "oa4/sim/simulation.hpp"
 #include "oa4/world/game_tables.hpp"
@@ -31,6 +33,10 @@ class SessionError : public std::runtime_error {
 public:
     using std::runtime_error::runtime_error;
 };
+
+// Patches the effective RuleSet of a new or loaded game before the simulation is built (rule patches of mods, M8.6;
+// mods::apply_rule_patches fits in a lambda). Empty = vanilla.
+using RulePatchHook = std::function<void(sim::RuleSet&)>;
 
 // What a save slot holds, for the list rows (manual 7.4: "MAPn Y 001 MON DD hh:mm").
 struct SlotInfo {
@@ -57,13 +63,15 @@ public:
     // Throws SessionError.
     [[nodiscard]] static std::unique_ptr<GameSession> new_game(const std::filesystem::path& folder, unsigned scenario,
                                                                const world::GameTables* tables,
-                                                               const sim::RuleOptions& rules = {});
+                                                               const sim::RuleOptions& rules = {},
+                                                               const RulePatchHook& patch = {});
     // Loads a save folder (SAVnn) with the original's load rules (saves.md 4.4). The rule options stored in its
     // OPENA4.JSON win over `rules` (options belong to the game); without a sidecar `rules` is used. Throws
     // SessionError.
     [[nodiscard]] static std::unique_ptr<GameSession> load(const std::filesystem::path& folder,
                                                            const world::GameTables* tables,
-                                                           const sim::RuleOptions& rules = {});
+                                                           const sim::RuleOptions& rules = {},
+                                                           const RulePatchHook& patch = {});
 
     // Writes the running game as a complete save folder; the report lists every problem.
     [[nodiscard]] save::IoReport save(const std::filesystem::path& folder);

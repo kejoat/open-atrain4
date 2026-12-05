@@ -1,0 +1,10 @@
+{
+  "manifest": 1,
+  "id": "cheaper_buses",
+  "name": "Cheaper buses",
+  "version": "1.0.0",
+  "authors": ["OpenA4 project"],
+  "license": "MIT",
+  "game": "*",
+  "contents": { "rules": ["rules/buses.json"] }
+}

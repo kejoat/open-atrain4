@@ -28,6 +28,7 @@
 
 #include "args.hpp"
 #include "command.hpp"
+#include "mod_rules.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/formats/byte_source.hpp"
 #include "oa4/save/command_json.hpp"
@@ -41,6 +42,7 @@
 #include "oa4/sim/clock.hpp"
 #include "oa4/sim/commands/execute.hpp"
 #include "oa4/sim/economy.hpp"
+#include "oa4/sim/rule_set.hpp"
 #include "oa4/sim/simulation.hpp"
 #include "oa4/sim/transport/movement.hpp"
 #include "oa4/sim/transport/transport_world.hpp"
@@ -166,6 +168,20 @@ void load_city_av(oa4::sim::city::City& city, oa4::sim::GameState& s, const std:
     s.day_type = oa4::sim::clock::calendar_day_type(s);
 }
 
+// Rule patches of the mods (--mods-dir) over the vanilla RuleSet; reports the effective rules hash. `rules.params`
+// receives the spec keys; the EXE keys are written into the tables by the caller (set.apply_to).
+void report_rules(const oa4::cli::ParsedArgs& args, oa4::sim::RuleSet& set, oa4::sim::RuleOptions& rules) {
+    const oa4::sim::RuleSet vanilla = set;
+    const oa4::mods::RulePatchReport patches = oa4::cli::patch_rules_from_mods(args, set);
+    rules.params = set.params();
+    const auto changed = set.changed_keys(vanilla);
+    if (args.value("--mods-dir")) {
+        OA4_LOG_INFO("cli", "sim run: {}, {} key(s) differ from vanilla", oa4::cli::rule_patch_summary(patches),
+                     changed.size());
+    }
+    oa4::cli::out(std::format("rules hash {} ({} key(s) patched by mods)\n", set.hash(rules), changed.size()));
+}
+
 // Player commands of --commands and the journal of --journal.
 struct CommandFiles {
     std::vector<oa4::sim::cmd::Issued> commands;
@@ -255,7 +271,8 @@ void print_year(const oa4::sim::GameState& s, const oa4::sim::city::City& city, 
 // the AV values of the map). `days` > 0 prints a daily transport line; `years` > 0 a line per game year.
 int run_map(std::int64_t days, std::int64_t years, const std::filesystem::path& folder,
             const std::filesystem::path& exe_path, const std::filesystem::path& game,
-            const oa4::sim::RuleOptions& rules, const CommandFiles& files) {
+            const oa4::sim::RuleOptions& rules_in, const CommandFiles& files, const oa4::cli::ParsedArgs& args) {
+    oa4::sim::RuleOptions rules = rules_in;
     namespace tr = oa4::sim::transport;
     namespace city = oa4::sim::city;
     OA4_LOG_SCOPE("SimRunMap", "days={} years={} map={} exe={}", days, years, oa4::log::path_str(folder),
@@ -280,6 +297,11 @@ int run_map(std::int64_t days, std::int64_t years, const std::filesystem::path& 
     if (!net.tables.fully_loaded() || !cty.tables.fully_loaded()) {
         OA4_LOG_ERROR("cli", "sim run: the EXE reader did not cover all transport/city table ranges");
         return oa4::cli::kExitError;
+    }
+    {
+        auto set = oa4::sim::RuleSet::vanilla(&net.tables, &cty.tables);
+        report_rules(args, set, rules);
+        set.apply_to(net.tables, cty.tables);
     }
     cty.init_from_tables();
     net.rules = rules;
@@ -405,11 +427,11 @@ int run(const oa4::cli::Context& ctx) {
         "[--journal <file>] [--trace]\n"
         "       sim run (--days N | --years N) --map <folder> --exe <_.EXE> [--data <game folder>] [--no-tax] "
         "[--commands <file>] [--journal <file>] [--trace]\n"
-        "       both: [--option <id>[=value]]...";
+        "       both: [--option <id>[=value]]... [--mods-dir <dir> [--enable <id>]... [--edition <id>]]";
     std::string error;
-    constexpr std::array<std::string_view, 12> kValues{"--days", "--cash",     "--income",  "--loan",
-                                                       "--term", "--map",      "--exe",     "--years",
-                                                       "--data", "--commands", "--journal", "--option"};
+    constexpr std::array<std::string_view, 16> kValues{
+        "--days", "--cash",     "--income",  "--loan",   "--term",     "--map",    "--exe",     "--years",
+        "--data", "--commands", "--journal", "--option", "--mods-dir", "--enable", "--edition", "--editions"};
     constexpr std::array<std::string_view, 2> kFlags{"--trace", "--no-tax"};
     const auto args = oa4::cli::parse_args(ctx.args, kValues, kFlags, error);
     if (!args || args->positional.size() != 1 || args->positional[0] != "run") {
@@ -470,9 +492,13 @@ int run(const oa4::cli::Context& ctx) {
         const std::filesystem::path folder(*args->value("--map"));
         const std::filesystem::path game =
             args->value("--data") ? std::filesystem::path(*args->value("--data")) : folder.parent_path();
-        return run_map(*days, *years, folder, std::filesystem::path(*args->value("--exe")), game, rules, files);
+        return run_map(*days, *years, folder, std::filesystem::path(*args->value("--exe")), game, rules, files, *args);
     }
     OA4_LOG_SCOPE("SimRun", "days={} cash={} income={} loan={} term={}", *days, *cash, *income, *loan, *term);
+    {
+        auto set = oa4::sim::RuleSet::vanilla(nullptr, nullptr);  // no EXE here: only the spec keys can be patched
+        report_rules(*args, set, rules);
+    }
 
     constexpr std::int32_t kLand = 847'700;  // Berlin start values (economy.md section 5), synthetic here
     SyntheticWorld world{kLand};
@@ -530,7 +556,7 @@ const oa4::cli::Registration kRegistration{
     {.name = "sim",
      .arguments = "run --days N [--cash X] [--income X] [--loan X --term 1..3] | (--days N | --years N) --map "
                   "<folder> --exe <_.EXE> [--data <game folder>] [--no-tax]; both: [--commands <file>] "
-                  "[--journal <file>] [--option <id>[=value]]... [--trace]",
+                  "[--journal <file>] [--option <id>[=value]]... [--mods-dir <dir> [--enable <id>]...] [--trace]",
      .summary = "run the simulation (synthetic economy, or a real map with vehicles, city growth, stock market and "
                 "news) and print a daily or yearly summary",
      .run = &run}};
