@@ -1,10 +1,13 @@
 #pragma once
-// Construction prices and the land helpers (docs/spec/transport.md 3.8, 6.3) as pure functions, plus the station
-// expand/reduce stages. Editing the map for track drags, slopes and new stations is not specified yet (transport.md
-// 10) and is not implemented here.
+// Construction (docs/spec/transport.md 3.8, 6.3): prices and land helpers as pure functions, and the map editing of
+// the track tools (straight drag with combining, junction records, piece writer and supports, 3.8.2-3.8.2b) and of
+// the station / bus-stop tool with its records and the stage map rebuild (3.8.4-3.8.4b). Slopes (3.8.3) have only
+// their price here: their map changes are still open (transport.md 10). The Super Project line protection of the
+// piece writer (3.8.2b step 1) needs the project state, which the sim does not model yet.
 
 #include <array>
 #include <cstdint>
+#include <vector>
 
 #include "oa4/sim/game_state.hpp"
 #include "oa4/sim/transport/commerce.hpp"
@@ -49,11 +52,117 @@ void book_drag(GameState& state, TrackTool tool, std::int32_t shown, int built, 
 // EXPAND / REDUCE prices of station `st` (3c1f:0e26); 0 = button not available.
 [[nodiscard]] std::int32_t station_expand_price(const Network& net, std::size_t st, std::int32_t land);
 [[nodiscard]] std::int32_t station_reduce_price(const Network& net, std::size_t st);
-// Applies an expand (stage 3/4) or reduce (5/6) stage with its booking. The map rebuild of the stage (3c1f:15ae) is
-// not specified yet and not done (TODO), only the platform bytes change.
-ActionResult apply_station_stage(Network& net, GameState& state, std::size_t st, bool expand, std::int32_t land);
+// Land part of the EXPAND price: land_price(anchor, w, h) with (w, h) = (1, 5) for orientations 0 and 3, else (5, 1).
+[[nodiscard]] std::int32_t station_land(const Network& net, std::size_t st);
+// EXPAND / REDUCE click of the station window (3c1f:1232): price (0 = refused), cash_check_afford(price / 4), the
+// catalogue test (0x23, 0xD1), the stage (3c1f:1a36) with its map rebuild, then book_expense(0, price / 4). A refused
+// stage books nothing. `free` (editor): no affordability test and no booking. `view_level` is the active window's
+// level (cell_free of the rebuild checks).
+ActionResult apply_station_stage(Network& net, GameState& state, std::size_t st, bool expand, int view_level,
+                                 bool free = false);
 // Station window rank: 1 + number of stations with a larger revenue statistic.
 [[nodiscard]] int station_rank(const Network& net, std::size_t st);
+
+// --- map editing (3.8.2-3.8.4b) ---
+
+// show_message(a, b) of the construction tools (403b:00e6); a = 0: no message.
+struct Message {
+    std::uint8_t a = 0;
+    std::uint8_t b = 0;
+    [[nodiscard]] bool none() const noexcept { return a == 0; }
+    bool operator==(const Message&) const = default;
+};
+
+// Occupancy of level `level` of map cell (x, y) (1f6e:070e): the land class of the DB sprite if not 0, else 0xFE
+// below the cell's ground level (inside the terrain), else 0 (air).
+[[nodiscard]] int occupancy(const Network& net, int x, int y, int level);
+// Clearance of map cell (x, y) at level L (1f6e:0b48): L - the highest level l <= L whose occupancy is not 0, read
+// down the cell's screen column (cell (x, y - 2L + 2l); rows outside the map count as empty), L + 1 if there is none.
+// C > 0 means level L of the cell is free air.
+[[nodiscard]] int clearance(const Network& net, int x, int y, int level);
+
+// Platform lookup (1f6e:1a4e): the first station record (all 60, unused ones included) with level L whose rows hold
+// (x, y). kind 0 = building row, 1 = platform row (index r / 3), 2 = track row (track index 0..4); -1 = none.
+struct PlatformCell {
+    int station = -1;
+    int kind = -1;
+    int index = 0;
+};
+[[nodiscard]] PlatformCell platform_lookup(const Network& net, int x, int y, int level);
+
+// Junction records (1f6e:0f3c / 0fa2 insert, 1006 / 1094 delete) in AP (net.ap, 7-byte records) or PB (23 bytes): the
+// key (x, y, L) is searched up to the first record with byte 0 = 0; a new record is appended there with zeroed
+// choices.
+enum class RecordInsert : std::uint8_t { inserted, exists, full };
+RecordInsert junction_insert(Network& net, bool road, int x, int y, int level);
+// Deletes the record of (x, y, L) (shifts the following ones down, zeroes the last); false if there is none.
+bool junction_delete(Network& net, bool road, int x, int y, int level);
+
+// One click of a track tool with the straight variant (454e:0006): the inputs the original reads.
+struct DragRequest {
+    TrackTool tool = TrackTool::rail;
+    bool remove = false;
+    int x = 0;  // cursor screen cell (x, ys): the map cell at level L is (x, ys + 2L)
+    int ys = 0;
+    int view_level = 3;    // the window's level (DS:0x0ED4 + 2 x 5c31:0326); the start search uses min(it, 11)
+    int tunnel_level = 0;  // the tunnel view's level (DS:0x0ED4 + 2 x 5c31:1AE4), tunnel tool only
+    int dir = -1;          // drag direction 0..7 (road, road bridge, tunnel: 1, 3, 5, 7); -1 = end on the start
+    int steps = 0;         // cells from the start to the end along dir, 0..127 (tunnel: ignored, the extent decides)
+};
+
+struct DragResult {
+    Message refusal{};                // start checks (0x14 / 0x17 messages); nothing changed
+    bool refused_cash = false;        // cash_check_afford(cost + land) refused (message 0x0C); nothing changed
+    std::vector<Message> messages{};  // shown during the walk: (0x17, 0x33 + class) for a full AP / PB table
+    int level = -1;
+    int start_x = 0;
+    int start_y = 0;
+    int dir = -1;
+    int steps = 0;
+    DragPrice price{};
+    int built = 0;    // cells the piece writer changed
+    int visited = 0;  // cells walked, skipped ones included
+    std::int32_t booked = 0;
+    [[nodiscard]] bool ok() const noexcept { return refusal.none() && !refused_cash; }
+};
+
+// The drag (3.8.2 with 3.8.2a/b): start level and checks, tunnel extent, price, then - with `apply` - the per-cell
+// build or remove with junction records, the piece writer and supports, and the booking (category 0 rail family, 1
+// road family). `free` (editor): no affordability test, no booking; validity is the same. Without `apply` only the
+// checks and the price run and nothing changes.
+DragResult track_drag(Network& net, GameState& state, const DragRequest& req, bool free, bool apply);
+
+// The station / bus-stop tool (3c1f:0000, tools 3 and 8): one validation of the cursor cell plus the click.
+struct StationRequest {
+    bool bus = false;  // tool 8 (bus stop) instead of tool 3 (train station)
+    int type = 0;      // station type T 0..7 (DS:0x108A / DS:0x1092): T & 3 orientation, T >= 4 large
+    bool remove = false;
+    int x = 0;  // cursor screen cell (cx, cys)
+    int ys = 0;
+    int view_level = 3;  // the window's level (cell_free)
+};
+
+struct StationResult {
+    int code = 0;               // status code (DS:0x47EA): 0 valid, -1..-6, -11..-13, -30
+    Message message{};          // click refusal: (0x23, 0xD1) catalogue nearly full; (0x14, 0x26) record failed
+    bool refused_cash = false;  // cash_check_afford((price + land) / 4) refused (message 0x0C)
+    int level = -1;
+    int anchor_x = 0;
+    int anchor_y = 0;
+    int record = -1;          // AS / SB index built or removed
+    std::int32_t price = 0;   // 5c31:D730: tool price x 1000 / 4 (/5 removing)
+    std::int32_t land = 0;    // 5c31:1AE0: land_price / 4 (building)
+    std::int32_t booked = 0;  // booked before anything is built (quirk 23)
+    int stage = 0;            // station: result of the stage call (not checked by the original)
+    [[nodiscard]] bool ok() const noexcept { return code == 0 && message.none() && !refused_cash; }
+};
+
+// Validation and (with `apply`) the click (3.8.4b). `free` (editor): no affordability test and no booking.
+StationResult station_tool(Network& net, GameState& state, const StationRequest& req, bool free, bool apply);
+// Stage apply 3c1f:1a36 with apply: code 0 new (stage 1), 1 remove (2), 2 expand (3 / 4, -23 full), 3 reduce (5 / 6,
+// -24); the map rebuild failing gives -21 (rows not free) or -22 (level) with the platform word restored. Returns the
+// stage applied (1..6) or the negative result.
+int station_stage(Network& net, std::size_t st, int code, int view_level);
 
 // Super Project cost lines (6.3): right of way, R&D, foundations, infrastructure, miscellaneous (i16) and total.
 struct ProjectCost {

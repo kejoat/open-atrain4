@@ -162,6 +162,9 @@ struct Network {
     // (DS:0x5731 + 3); the mark is cleared by the Monday 0:00 job when the countdown runs out (news_weekly()).
     bool news3_shown = false;
     std::uint8_t news3_countdown = 0;
+    // Running cell count of the drag tools (5c31:DE86, +1 per build-mode cell; bridge pillars are left out where it is
+    // 2 mod 3, transport.md 3.8.2b). Not saved by the original.
+    std::uint16_t drag_cells = 0;
 
     // Fills the records from the raw files AT/AS/SB/AP/PB (sizes as saves.md 1). Returns false and logs the
     // offending file if a size is wrong (nothing is changed then).

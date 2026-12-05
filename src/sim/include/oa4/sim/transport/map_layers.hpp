@@ -60,10 +60,16 @@ struct MapLayers {
     [[nodiscard]] int ground_level(int x, int y) const;
     [[nodiscard]] int max_corner(int x, int y) const;  // highest corner in quarter levels
 
-    // The track setter (1f6e:037e, saves.md 8): changes the sprite at one level of a cell's track entry through the
-    // catalogue - reuse an entry with the same 12 sprites, else take the first free one (count 0, never entry 0) -
-    // and keeps DC. Returns false (nothing changed) outside the map/levels or when the catalogue is full.
+    // The track setter set_piece (1f6e:037e, transport.md 3.6a): changes the sprite at one level of a cell's track
+    // entry through the catalogue - reuse an entry with the same 12 sprites, else take the lowest free one (count 0,
+    // never entry 0) - and keeps DC; a released row whose count drops below 1 is filled with 0xFE. Returns false
+    // (nothing changed) outside the map/levels or when the catalogue is full.
     bool set_track_sprite(int x, int y, int level, std::uint8_t sprite);
+    // The cell-type setter (1f6e:00aa, saves.md 8) on DB / MB / MR bits 12-13 with the same catalogue rules (16
+    // levels, 512 entries). The release order of 3.6a is assumed for it (the spec decodes only the track setter).
+    bool set_cell_sprite(int x, int y, int level, std::uint8_t sprite);
+    // Number of used cell types 1..511 (DC count != 0), the input of the catalogue test 2142:135e (3.8.4).
+    [[nodiscard]] unsigned used_cell_types() const;
 };
 
 // City-block inputs of passenger demand: 6a1a:4818 (c1 << 4 | c0), 6a1a:4A18 (c3 << 4 | c2), 6a1a:4918 (c5 << 4 |

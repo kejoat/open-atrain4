@@ -1,0 +1,357 @@
+// Map editing of the construction tools (transport.md 3.8.2-3.8.4b) on the synthetic build fixture.
+#include <catch2/catch_test_macros.hpp>
+
+#include "build_test_util.hpp"
+#include "oa4/sim/transport/construction.hpp"
+
+using namespace oa4::sim;
+using namespace oa4::sim::transport;
+using oa4::sim::test::BuildWorld;
+
+namespace {
+
+// Drag request with the cursor on map cell `c` at level 3 (screen row = y - 6).
+DragRequest drag(TrackTool tool, Cell c, int dir, int steps, bool remove = false, int view = 3) {
+    return {.tool = tool,
+            .remove = remove,
+            .x = c.x,
+            .ys = c.y - 2 * view,
+            .view_level = view,
+            .tunnel_level = 0,
+            .dir = dir,
+            .steps = steps};
+}
+
+}  // namespace
+
+TEST_CASE("rail drag on flat ground: pieces, cleared land, foundations, price and booking (3.8.2)",
+          "[transport][build]") {
+    BuildWorld w;
+    const Cell start{.x = 40, .y = 40};
+    const DragResult r = track_drag(w.net, w.state, drag(TrackTool::rail, start, 5, 4), false, true);
+    REQUIRE(r.ok());
+    CHECK(r.level == 3);
+    CHECK(r.built == 5);
+    CHECK(r.visited == 5);
+    CHECK(r.price.cost == 1'000);  // 4 steps x 250
+    CHECK(r.price.land == 10);     // 5 cells x (1 + class 1)
+    CHECK(r.booked == 1'010);
+    CHECK(w.state.cash == 10'000'000 - 1'010);
+    CHECK(w.state.expense[0][0][0] == 1'010);
+    Cell c = start;
+    for (int k = 0; k < 5; ++k) {
+        CHECK(w.piece(c.x, c.y) == 0x41);
+        CHECK(w.sprite(c.x, c.y) == 1);       // the ground sprite becomes cleared land
+        CHECK(w.piece(c.x, c.y, 2) == 0x0F);  // soil below gets the foundation piece
+        c = w.step(c, 5);
+    }
+    // DC stays consistent with the layers.
+    std::vector<std::uint16_t> dc = w.net.map.dc;
+    w.net.map.recount();
+    CHECK(dc == w.net.map.dc);
+}
+
+TEST_CASE("drag without cash, in free mode and as a dry run", "[transport][build]") {
+    BuildWorld w;
+    w.state.cash = 1'000;
+    const auto before = w.snapshot();
+    const DragResult refused = track_drag(w.net, w.state, drag(TrackTool::rail, {40, 40}, 5, 4), false, true);
+    CHECK(refused.refused_cash);
+    CHECK(w.snapshot() == before);
+    const DragResult dry = track_drag(w.net, w.state, drag(TrackTool::rail, {40, 40}, 5, 4), true, false);
+    CHECK(dry.ok());
+    CHECK(w.snapshot() == before);
+    const DragResult free = track_drag(w.net, w.state, drag(TrackTool::rail, {40, 40}, 5, 4), true, true);
+    REQUIRE(free.ok());
+    CHECK(free.built == 5);
+    CHECK(free.booked == 0);
+    CHECK(w.state.cash == 1'000);
+    CHECK(w.piece(40, 40) == 0x41);
+}
+
+TEST_CASE("start checks of the drag", "[transport][build]") {
+    BuildWorld w;
+    const auto before = w.snapshot();
+    // Remove mode on empty ground: k0 none -> (0x14, 0x28).
+    DragResult r = track_drag(w.net, w.state, drag(TrackTool::rail, {40, 40}, 5, 2, true), false, true);
+    CHECK(r.refusal == Message{.a = 0x14, .b = 0x28});
+    // Bridge on ordinary ground: level 3 < 4 -> (0x14, 0x4E).
+    r = track_drag(w.net, w.state, drag(TrackTool::bridge_rail, {40, 40}, 5, 2), false, true);
+    CHECK(r.refusal == Message{.a = 0x14, .b = 0x4E});
+    // Monorail must start on monorail or a station's fifth track -> (0x14, 0x4F).
+    r = track_drag(w.net, w.state, drag(TrackTool::monorail, {40, 40}, 5, 2), false, true);
+    CHECK(r.refusal == Message{.a = 0x14, .b = 0x4F});
+    // Tunnel through flat ground: no cell outside the terrain within 32 steps -> (0x14, 0x28).
+    DragRequest tunnel = drag(TrackTool::tunnel_rail, {40, 40}, 5, 0);
+    tunnel.tunnel_level = 2;
+    r = track_drag(w.net, w.state, tunnel, false, true);
+    CHECK(r.level == 2);
+    CHECK(r.refusal == Message{.a = 0x14, .b = 0x28});
+    // Build mode with the end on the start cell: nothing happens.
+    r = track_drag(w.net, w.state, drag(TrackTool::rail, {40, 40}, -1, 0), false, true);
+    CHECK(r.ok());
+    CHECK(r.built == 0);
+    CHECK(w.snapshot() == before);
+}
+
+TEST_CASE("tunnel through a ridge between two valleys: extent and pieces (3.8.2)", "[transport][build]") {
+    BuildWorld w;
+    w.valley(20, 45, 20, 80);
+    w.valley(55, 80, 20, 80);
+    w.state.cash = 1'500'000'000;
+    DragRequest req = drag(TrackTool::tunnel_rail, {50, 50}, 5, 0);
+    req.tunnel_level = 2;
+    req.ys = 50 - 2 * 2;
+    const DragResult r = track_drag(w.net, w.state, req, false, true);
+    REQUIRE(r.ok());
+    CHECK(r.level == 2);
+    CHECK(r.dir == 1);  // from the end found in direction 5 back in direction 1
+    CHECK(r.steps > 2);
+    CHECK(r.built == r.steps + 1);
+    Cell c{.x = r.start_x, .y = r.start_y};
+    CHECK(w.net.map.max_corner(c.x, c.y) <= 8);  // the ends lie outside the terrain
+    for (int k = 0; k <= r.steps; ++k) {
+        CHECK(w.piece(c.x, c.y, 2) == 0x45);
+        c = w.step(c, r.dir);
+    }
+    CHECK(w.piece(c.x, c.y, 2) == kNoSprite);
+    CHECK(r.booked == r.price.shown());
+}
+
+TEST_CASE("road across rail makes a level crossing, removing the road restores the rail (3.8.2)",
+          "[transport][build]") {
+    BuildWorld w;
+    const Cell r0{.x = 40, .y = 40};
+    REQUIRE(track_drag(w.net, w.state, drag(TrackTool::rail, r0, 5, 4), false, true).ok());
+    const Cell rail = w.step(r0, 5, 2);
+    const Cell road_start = w.step(rail, 7);
+    const DragResult road = track_drag(w.net, w.state, drag(TrackTool::road, road_start, 3, 2), false, true);
+    REQUIRE(road.ok());
+    CHECK(road.built == 3);
+    CHECK(w.piece(road_start.x, road_start.y) == 0x8D);
+    CHECK(w.piece(rail.x, rail.y) == 0x85);
+    const Cell road_end = w.step(rail, 3);
+    CHECK(w.piece(road_end.x, road_end.y) == 0x8D);
+    CHECK(road.booked > 0);
+    CHECK(w.state.expense[1][0][0] == road.booked);  // road family books category 1
+    // Remove the road with the road tool: the crossing (d = 3) becomes rail 0x41 again.
+    const DragResult removed = track_drag(w.net, w.state, drag(TrackTool::road, road_start, 3, 2, true), false, true);
+    REQUIRE(removed.ok());
+    CHECK(w.piece(rail.x, rail.y) == 0x41);
+    CHECK(w.piece(road_start.x, road_start.y) == kNoSprite);
+    CHECK(removed.price.cost == 500 / 5);  // removing costs a fifth
+}
+
+TEST_CASE("a branch makes a switch with an AP record; removing it deletes the record (3.8.2a)", "[transport][build]") {
+    BuildWorld w;
+    const Cell r0{.x = 40, .y = 40};
+    REQUIRE(track_drag(w.net, w.state, drag(TrackTool::rail, r0, 5, 4), false, true).ok());
+    const Cell mid = w.step(r0, 5, 2);
+    const DragResult branch = track_drag(w.net, w.state, drag(TrackTool::rail, mid, 0, 1), false, true);
+    REQUIRE(branch.ok());
+    // {1, 5} + branch 0 = switch {0, 1, 5}: index 23 of the synthetic table -> 0x57.
+    CHECK(w.piece(mid.x, mid.y) == 0x57);
+    const Cell end = w.step(mid, 0);
+    CHECK(w.piece(end.x, end.y) == 0x40);
+    CHECK(w.net.ap[0] == mid.x);
+    CHECK(w.net.ap[1] == mid.y);
+    CHECK(w.net.ap[2] == 3);
+    CHECK(w.net.ap[7] == 0);
+    CHECK(branch.price.cost == 250);
+    CHECK(branch.booked == 254);
+    // A second drag over the switch does not change the cell (its record exists, quirk 20).
+    const DragResult again = track_drag(w.net, w.state, drag(TrackTool::rail, mid, 0, 1), false, true);
+    REQUIRE(again.ok());
+    CHECK(w.piece(mid.x, mid.y) == 0x57);
+    // Remove the branch: the switch falls back to the straight, the record goes, the end cell is cleared.
+    const DragResult removed = track_drag(w.net, w.state, drag(TrackTool::rail, mid, 0, 1, true), false, true);
+    REQUIRE(removed.ok());
+    CHECK(w.piece(mid.x, mid.y) == 0x41);
+    CHECK(w.piece(end.x, end.y) == kNoSprite);
+    CHECK(w.piece(end.x, end.y, 2) == kNoSprite);  // foundation removed with the piece
+    CHECK(w.net.ap[0] == 0);
+}
+
+TEST_CASE("junction records: append, exists, full, delete shifts", "[transport][build]") {
+    BuildWorld w;
+    CHECK(junction_insert(w.net, false, 10, 11, 3) == RecordInsert::inserted);
+    CHECK(junction_insert(w.net, false, 12, 13, 3) == RecordInsert::inserted);
+    CHECK(junction_insert(w.net, false, 10, 11, 3) == RecordInsert::exists);
+    CHECK(junction_delete(w.net, false, 10, 11, 3));
+    CHECK(w.net.ap[0] == 12);
+    CHECK(w.net.ap[7] == 0);
+    CHECK_FALSE(junction_delete(w.net, false, 10, 11, 3));
+    for (int i = 0; i < 149; ++i) {
+        REQUIRE(junction_insert(w.net, true, 1 + i % 120, 1 + i / 120, 3) == RecordInsert::inserted);
+    }
+    CHECK(junction_insert(w.net, true, 100, 100, 3) == RecordInsert::inserted);
+    CHECK(junction_insert(w.net, true, 101, 100, 3) == RecordInsert::full);
+}
+
+TEST_CASE("bridge over a valley: elevated start, pillars under two of three cells (3.8.2b)", "[transport][build]") {
+    BuildWorld w;
+    w.valley(30, 90, 30, 90);
+    const Cell start{.x = 50, .y = 50};
+    REQUIRE(w.net.map.set_track_sprite(start.x, start.y, 4, 0x41));  // seeded elevated piece
+    const DragResult r = track_drag(w.net, w.state, drag(TrackTool::bridge_rail, start, 5, 5, false, 4), false, true);
+    REQUIRE(r.ok());
+    CHECK(r.level == 4);
+    CHECK(r.built == 6);
+    CHECK(r.price.cost == 5 * 12'500);
+    Cell c = start;
+    for (int k = 0; k <= 5; ++k) {
+        CHECK(w.piece(c.x, c.y, 4) == (k == 0 ? 0x41 : 0x7D));
+        const bool pillar = (k + 1) % 3 != 2;  // running count k + 1
+        CHECK((w.piece(c.x, c.y, 3) == 0x3D) == pillar);
+        CHECK((w.piece(c.x, c.y, 0) == 0x0F) == pillar);
+        c = w.step(c, 5);
+    }
+}
+
+TEST_CASE("station tool: checks, build, expand, reduce, remove (3.8.4a-b)", "[transport][build]") {
+    BuildWorld w;
+    const int type = 1;  // orientation 1: rows along a = 5, tracks along c = 7
+    const Cell cursor{.x = 40, .y = 40};
+    const StationRequest build{
+        .bus = false, .type = type, .remove = false, .x = cursor.x, .ys = cursor.y - 6, .view_level = 3};
+    // No track at the cursor + c: level -1.
+    CHECK(station_tool(w.net, w.state, build, false, false).code == -1);
+    w.lay(w.step(cursor, 7), 5, 5, 0x41);
+    // A wrong straight (0x43) in the track row -> -5.
+    REQUIRE(w.net.map.set_track_sprite(w.step(w.step(cursor, 7), 5, 2).x, w.step(w.step(cursor, 7), 5, 2).y, 3, 0x43));
+    CHECK(station_tool(w.net, w.state, build, false, false).code == -5);
+    w.lay(w.step(cursor, 7), 5, 5, 0x41);
+    // Track in the building row -> -6.
+    REQUIRE(w.net.map.set_track_sprite(w.step(cursor, 5, 4).x, w.step(cursor, 5, 4).y, 3, 0x41));
+    CHECK(station_tool(w.net, w.state, build, false, false).code == -6);
+    REQUIRE(w.net.map.set_track_sprite(w.step(cursor, 5, 4).x, w.step(cursor, 5, 4).y, 3, kNoSprite));
+
+    const StationResult r = station_tool(w.net, w.state, build, false, true);
+    REQUIRE(r.ok());
+    CHECK(r.level == 3);
+    CHECK(r.price == 120'000);
+    CHECK(r.land == 300 / 4);
+    CHECK(r.booked == 120'075);
+    CHECK(w.state.expense[0][0][0] == 120'075);
+    CHECK(r.stage == 1);
+    REQUIRE(r.record == 0);
+    const Cell anchor = w.step(cursor, 5, 2);
+    CHECK(w.net.stations.x(0) == anchor.x);
+    CHECK(w.net.stations.y(0) == anchor.y);
+    CHECK(w.net.stations.level(0) == 3);
+    CHECK(w.net.stations.byte(0, kStopKind) == 0x17);
+    CHECK(w.net.stations.byte(0, kStationTrack) == 0x01);
+    CHECK(w.net.stations.byte(0, kStopNibbles) == 0xEE);
+    CHECK(w.net.stations.byte(0, 0x10 + 9) == '0');
+    CHECK(w.net.stations.byte(0, 0x10 + 10) == '1');
+    CHECK(w.state.stations[0].active);
+    // Row 0: building template; row 1: station track 0x80 over the old rails.
+    CHECK(w.sprite(cursor.x, cursor.y) == 0xD2);
+    CHECK(w.sprite(w.step(cursor, 5, 2).x, w.step(cursor, 5, 2).y) == 0xC8);
+    for (int j = 0; j < 5; ++j) {
+        const Cell t = w.step(w.step(cursor, 7), 5, j);
+        CHECK(w.piece(t.x, t.y) == 0x80);
+    }
+
+    // EXPAND: stage 3 (rows 2..4), entrance cells j = 3 in rows 0..3.
+    const std::int32_t land = station_land(w.net, 0);
+    const ActionResult ex = apply_station_stage(w.net, w.state, 0, true, 3);
+    REQUIRE(ex.ok());
+    CHECK(ex.amount == (400'000 + land) / 4);
+    CHECK(w.net.stations.byte(0, kStationTrack) == 0x75);
+    const Cell row1_j3 = w.step(w.step(cursor, 7), 5, 3);
+    CHECK(w.piece(row1_j3.x, row1_j3.y) == 0x81);
+    CHECK(w.sprite(w.step(cursor, 5, 3).x, w.step(cursor, 5, 3).y) == 0xCB - 2);
+    const Cell row3_j0 = w.step(cursor, 7, 3);
+    CHECK(w.sprite(row3_j0.x, row3_j0.y) == 0xD3);
+    const Cell row4_j0 = w.step(cursor, 7, 4);
+    CHECK(w.piece(row4_j0.x, row4_j0.y) == 0x80);
+
+    // REDUCE: stage 6 (4 -> 1): rows 2..4 removed, their track becomes plain rail 0x41.
+    const ActionResult red = apply_station_stage(w.net, w.state, 0, false, 3);
+    REQUIRE(red.ok());
+    CHECK(red.amount == 80'000 / 4);
+    CHECK(w.net.stations.byte(0, kStationTrack) == 0x01);
+    CHECK(w.piece(row4_j0.x, row4_j0.y) == 0x41);
+    CHECK(w.sprite(row3_j0.x, row3_j0.y) == 1);
+    CHECK(w.piece(row1_j3.x, row1_j3.y) == 0x80);  // no entrance any more
+
+    // Remove: stage 2, the record goes, plain rail stays (quirk 24).
+    StationRequest rm = build;
+    rm.remove = true;
+    const StationResult removed = station_tool(w.net, w.state, rm, false, true);
+    REQUIRE(removed.ok());
+    CHECK(removed.booked == 120'000 / 5);
+    CHECK_FALSE(w.net.stations.active(0));
+    CHECK(w.piece(row1_j3.x, row1_j3.y) == 0x41);
+    CHECK(w.sprite(cursor.x, cursor.y) == 1);
+    // Removing again: no record -> -12.
+    CHECK(station_tool(w.net, w.state, rm, false, false).code == -12);
+}
+
+TEST_CASE("station stage refusals: full, nothing to reduce, catalogue nearly full", "[transport][build]") {
+    BuildWorld w;
+    const Cell cursor{.x = 40, .y = 40};
+    w.lay(w.step(cursor, 7), 5, 5, 0x41);
+    const StationRequest build{.bus = false, .type = 1, .remove = false, .x = 40, .ys = 34, .view_level = 3};
+    REQUIRE(station_tool(w.net, w.state, build, false, true).ok());
+    CHECK(station_stage(w.net, 0, 3, 3) == -24);  // stage 1 cannot be reduced
+    CHECK(apply_station_stage(w.net, w.state, 0, false, 3).refusal == Refusal::stage_refused);
+    REQUIRE(apply_station_stage(w.net, w.state, 0, true, 3).ok());
+    REQUIRE(apply_station_stage(w.net, w.state, 0, true, 3).ok());  // stage 4
+    CHECK(w.net.stations.byte(0, kStationTrack + 1) == 0x1D);
+    CHECK(station_stage(w.net, 0, 2, 3) == -23);
+    w.state.cash = 0;
+    CHECK(apply_station_stage(w.net, w.state, 0, false, 3).refusal == Refusal::cannot_afford);
+    w.state.cash = 10'000'000;
+    for (std::size_t e = 1; e < 509; ++e) {
+        if (w.net.map.dc[e] == 0) {
+            w.net.map.dc[e] = 1;
+        }
+    }
+    CHECK(apply_station_stage(w.net, w.state, 0, false, 3).refusal == Refusal::catalogue_full);
+}
+
+TEST_CASE("bus stop tool: build and remove", "[transport][build]") {
+    BuildWorld w;
+    const Cell cursor{.x = 40, .y = 40};
+    const Cell road = w.step(cursor, 7);
+    REQUIRE(w.net.map.set_track_sprite(road.x, road.y, 3, 0x8C));
+    const StationRequest build{.bus = true, .type = 1, .remove = false, .x = 40, .ys = 34, .view_level = 3};
+    const StationResult r = station_tool(w.net, w.state, build, false, true);
+    REQUIRE(r.ok());
+    CHECK(r.record == 0);
+    CHECK(w.sprite(cursor.x, cursor.y) == 0xD9);
+    CHECK(w.net.bus_stops.byte(0, kStopKind) == 0x17);
+    CHECK(w.net.bus_stops.byte(0, 0x10 + 10) == '1');
+    CHECK(w.state.expense[1][0][0] == r.booked);
+    StationRequest rm = build;
+    rm.remove = true;
+    REQUIRE(station_tool(w.net, w.state, rm, false, true).ok());
+    CHECK_FALSE(w.net.bus_stops.active(0));
+    CHECK(w.sprite(cursor.x, cursor.y) == 1);
+    // A rail piece instead of road -> -4.
+    REQUIRE(w.net.map.set_track_sprite(road.x, road.y, 3, 0x41));
+    CHECK(station_tool(w.net, w.state, build, false, false).code == -4);
+}
+
+TEST_CASE("occupancy, clearance and platform lookup", "[transport][build]") {
+    BuildWorld w;
+    CHECK(occupancy(w.net, 40, 40, 3) == 0x80);
+    CHECK(occupancy(w.net, 40, 40, 2) == 0x82);
+    CHECK(occupancy(w.net, 40, 40, 4) == 0);
+    CHECK(clearance(w.net, 40, 40, 3) == 0);
+    CHECK(clearance(w.net, 40, 40, 5) > 0);
+    const Cell cursor{.x = 40, .y = 40};
+    w.lay(w.step(cursor, 7), 5, 5, 0x41);
+    const StationRequest build{.bus = false, .type = 1, .remove = false, .x = 40, .ys = 34, .view_level = 3};
+    REQUIRE(station_tool(w.net, w.state, build, false, true).ok());
+    const PlatformCell building = platform_lookup(w.net, cursor.x, cursor.y, 3);
+    CHECK(building.station == 0);
+    CHECK(building.kind == 0);
+    const Cell track = w.step(w.step(cursor, 7), 5, 2);
+    const PlatformCell t = platform_lookup(w.net, track.x, track.y, 3);
+    CHECK(t.kind == 2);
+    CHECK(t.index == 0);
+    CHECK(platform_lookup(w.net, 10, 10, 3).station == -1);
+}

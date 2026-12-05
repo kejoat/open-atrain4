@@ -168,26 +168,18 @@ TEST_CASE("land helpers", "[transport]") {
     CHECK(cell_free(l.net, l.c[3].x, l.c[3].y, 3, 1, 1, 1, 3) == 0);  // flag 1: occupied track entry
 }
 
-TEST_CASE("station expansion stages", "[transport]") {
+TEST_CASE("station expansion prices and rank", "[transport]") {
     Line l;
     l.station(0, 1);
     CHECK(station_expand_price(l.net, 0, 300) == 400'300);
     CHECK(station_reduce_price(l.net, 0) == 0);
-    CHECK(apply_station_stage(l.net, l.state, 0, false, 0).refusal == Refusal::stage_refused);
-    const ActionResult expanded = apply_station_stage(l.net, l.state, 0, true, 300);
-    REQUIRE(expanded.ok());
-    CHECK(expanded.amount == 100'075);
-    CHECK(l.net.stations.byte(0, kStationTrack) == 0x75);
-    CHECK(l.net.stations.byte(0, kStationTrack + 1) == 0x00);
-    CHECK(l.state.stations[0].word3a == 0x0075);
+    CHECK(apply_station_stage(l.net, l.state, 0, false, 3).refusal == Refusal::stage_refused);  // REDUCE: price 0
+    l.net.stations.set_byte(0, kStationTrack, 0x75);  // stage 3: 4 platform cells
     CHECK(station_reduce_price(l.net, 0) == 80'000);
-    REQUIRE(apply_station_stage(l.net, l.state, 0, true, 0).ok());  // stage 4: 7 cells
-    CHECK(l.net.stations.byte(0, kStationTrack + 1) == 0x1D);
+    l.net.stations.set_byte(0, kStationTrack + 1, 0x1D);  // stage 4: 7 cells, EXPAND no longer offered
     CHECK(station_expand_price(l.net, 0, 0) == 0);
-    REQUIRE(apply_station_stage(l.net, l.state, 0, false, 0).ok());  // stage 5
-    CHECK(l.net.stations.byte(0, kStationTrack + 1) == 0x00);
-    REQUIRE(apply_station_stage(l.net, l.state, 0, false, 0).ok());  // stage 6
-    CHECK(l.net.stations.byte(0, kStationTrack) == 0x01);
+    l.net.stations.set_byte(0, kStationTrack, 0x01);
+    l.net.stations.set_byte(0, kStationTrack + 1, 0x00);
     l.net.stations.set_byte(0, kStopKind, 0x45);  // size class 4
     CHECK(station_expand_price(l.net, 0, 0) == 800'000);
     CHECK(station_build_price(10, 400, false) == 2'600);

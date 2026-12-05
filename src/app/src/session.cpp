@@ -98,6 +98,12 @@ void GameSession::setup_transport(const world::GameTables& tables) {
     if (!tables.transport.train_name_template.empty()) {
         net_->tables.train_name_template = tables.transport.train_name_template;
     }
+    if (!tables.transport.station_name_template.empty()) {
+        net_->tables.station_name_template = tables.transport.station_name_template;
+    }
+    if (!tables.transport.stop_name_template.empty()) {
+        net_->tables.stop_name_template = tables.transport.stop_name_template;
+    }
     if (!net_->map.load_raw(set_.file(SaveFile::mb), set_.file(SaveFile::mr), set_.file(SaveFile::mh),
                             set_.file(SaveFile::ma), set_.file(SaveFile::db), set_.file(SaveFile::dr),
                             set_.file(SaveFile::dc)) ||
@@ -134,6 +140,7 @@ std::unique_ptr<GameSession> GameSession::new_game(const fs::path& folder, unsig
         tr::sync_economy(*s->net_, s->av_.state);
     }
     s->sim_ = std::make_unique<sim::Simulation>(s->av_.state, world, sim::Rng{}, rules);
+    s->sim_->attach(s->net_.get(), nullptr);
     s->pending_ = std::move(result.events);
     s->name_ = s->av_.name();
     s->scenario_ = scenario;
@@ -186,6 +193,7 @@ std::unique_ptr<GameSession> GameSession::load(const fs::path& folder, const wor
         }
     }
     s->sim_ = std::make_unique<sim::Simulation>(s->av_.state, world, rng, rules);
+    s->sim_->attach(s->net_.get(), nullptr);
     s->name_ = s->av_.name();
     s->scenario_ = s->av_.scenario();
     const sim::GameState& st = s->state();
@@ -250,6 +258,8 @@ sim::Outcome GameSession::tick() {
 }
 
 sim::Events GameSession::take_events() {
+    // The windows show the results of the commands they issue directly (execute_now); the rest is only logged.
+    (void)sim_->take_results();
     sim::Events out = std::move(pending_);
     pending_.clear();
     for (const sim::Event& e : sim_->take_events()) {

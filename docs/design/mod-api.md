@@ -156,6 +156,10 @@ Tick positions (step numbers of [`../spec/main-loop.md`](../spec/main-loop.md) "
 | **16b (new) flush point** | queued events are dispatched in order, each handler as one transaction (section 7); mod-to-mod events emitted here are dispatched in the same flush, up to a fixed depth (8), then dropped with an error |
 | 17 `check_game_end` | filter `game.end_check` (e.g. a "cash floor" mod), then events `game.won` / `game.lost` (dispatched at once, the game ends after them) |
 
+Player commands are implemented (M8.0): `oa4/sim/commands/command.hpp` lists them (stable names, i32 fields,
+`CommandRecord` for serialisation), `execute.hpp` applies or validates them, `Simulation::submit/schedule/execute_now`
+runs them at step 6 and keeps the journal that replays a run; `oa4.commands.<name>(...)` (6.4) will map onto them.
+
 The flush point lies **before** the game-end check on purpose: a June-1 tax payment that empties the cash is booked
 at step 9 and the game-end check at step 17 declares bankruptcy in the same tick (economy.md section 8), so an
 `economy.tax_paid` handler must run before step 17 to be able to react.

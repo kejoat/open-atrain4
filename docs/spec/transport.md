@@ -1132,6 +1132,13 @@ All `vehicle_book_*` calls also add to the vehicle's u16 daily counters and satu
   checks and price are decoded, 3.8.3; it writes through the same piece writer); the monorail start on a station's
   fifth track and the project-line protection were not exercised by the oracle runs (3.8.2c); the UI parts of the
   drag (`454e:184a` preview, cursor picking) are described only as far as they choose the cells.
+- Found while implementing 3.8.2-3.8.4b (M8.0): where `tool_price(3/8)` of the station and bus-stop tools lives
+  and the bus-stop values (the remake uses 480 / 960 for stations and 0 for bus stops until known); whether the
+  station tables `DS:0x47CA`, `0x47DA`, `0x482A…0x485A` are byte or word arrays (the text indexes them [o] / [T]; the
+  remake reads bytes); when the running cell count `5c31:DE86` is reset and whether every build-mode drag counts
+  (the remake: never reset, all track tools count); the area arguments of `land_price` in the station prices (the
+  remake: (1, 5) / (5, 1) by orientation, bus stops (0, 0)); the catalogue test's w·h for the stage button (the
+  remake: 5); the level range of `1f6e:08f8` (the remake: 11 down to 0).
 - Slope edge cases (levels < 3 / tunnels) in the follower: decoded (4.3) but not exercised by the lock-step maps.
 - Lock-step gaps (4.9): PB choices at road junctions, bus stops (incl. nibbles 12/13 in `1f6e:12da`), news 3,
   Super Project trains, stock on two levels, a damaged DC count (3.6a) – need a save that contains them.

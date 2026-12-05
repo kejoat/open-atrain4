@@ -99,63 +99,109 @@ int MapLayers::max_corner(int x, int y) const {
     return *std::ranges::max_element(c);
 }
 
+namespace {
+
+// The catalogue setter of transport.md 3.6a for one catalogue (DR rows of 12 levels / DB rows of 16): the row of the
+// cell's entry with `level` replaced is looked up among the used rows (entry 0 always counts), else the lowest free
+// entry >= 1 is taken - chosen before the old entry is released. Then the old entry's count drops without a guard; a
+// count below 1 fills its row with 0xFE and sets 0 (quirk 17, also entry 0); only then is a new row copied. Returns
+// the new entry, or -1 when the catalogue is full (nothing changed).
+int catalogue_set(std::vector<std::uint8_t>& rows, std::uint16_t* counts, std::size_t entries, std::size_t width,
+                  std::size_t old_entry, int level, std::uint8_t sprite) {
+    std::array<std::uint8_t, kDbLevels> list{};
+    std::copy_n(rows.begin() + static_cast<std::ptrdiff_t>(old_entry * width), width, list.begin());
+    if (list[static_cast<std::size_t>(level)] == sprite) {
+        return static_cast<int>(old_entry);
+    }
+    list[static_cast<std::size_t>(level)] = sprite;
+    const auto equals = [&](std::size_t e) {
+        return std::equal(list.begin(), list.begin() + static_cast<std::ptrdiff_t>(width),
+                          rows.begin() + static_cast<std::ptrdiff_t>(e * width));
+    };
+    std::size_t found = entries;
+    for (std::size_t e = 0; e < entries; ++e) {
+        if ((e == 0 || counts[e] != 0) && equals(e)) {
+            found = e;
+            break;
+        }
+    }
+    bool fresh = false;
+    if (found == entries) {
+        for (std::size_t e = 1; e < entries; ++e) {
+            if (counts[e] == 0) {
+                found = e;
+                fresh = true;
+                break;
+            }
+        }
+    }
+    if (found == entries) {
+        return -1;
+    }
+    counts[old_entry] = static_cast<std::uint16_t>(counts[old_entry] - 1U);
+    if (static_cast<std::int16_t>(counts[old_entry]) < 1) {
+        std::fill_n(rows.begin() + static_cast<std::ptrdiff_t>(old_entry * width), width, std::uint8_t{0xFE});
+        counts[old_entry] = 0;
+    }
+    if (fresh) {
+        std::copy_n(list.begin(), width, rows.begin() + static_cast<std::ptrdiff_t>(found * width));
+    }
+    ++counts[found];
+    return static_cast<int>(found);
+}
+
+}  // namespace
+
 bool MapLayers::set_track_sprite(int x, int y, int level, std::uint8_t sprite) {
     if (!inside(x, y) || level < 0 || level >= kDrLevels) {
         OA4_LOG_ERROR("transport", "set_track_sprite: cell ({}, {}) level {} outside the map", x, y, level);
         return false;
     }
     const std::size_t old_entry = track_entry(x, y);
-    std::array<std::uint8_t, kDrLevels> list{};
-    std::copy_n(dr.begin() + static_cast<std::ptrdiff_t>(old_entry * kDrLevels), kDrLevels, list.begin());
-    if (list[static_cast<std::size_t>(level)] == sprite) {
-        return true;
-    }
-    list[static_cast<std::size_t>(level)] = sprite;
-    const auto entry_equals = [&](std::size_t e) {
-        return std::equal(list.begin(), list.end(), dr.begin() + static_cast<std::ptrdiff_t>(e * kDrLevels));
-    };
-    // transport.md 3.6a step 2: the lowest matching entry that is entry 0 or in use.
-    std::size_t new_entry = kTrackEntries;
-    for (std::size_t e = 0; e < kTrackEntries; ++e) {
-        if ((e == 0 || dc[kCellTypes + e] != 0) && entry_equals(e)) {
-            new_entry = e;
-            break;
-        }
-    }
-    // Step 3: else the lowest free entry >= 1, chosen before the old entry is released.
-    bool fresh = false;
-    if (new_entry == kTrackEntries) {
-        for (std::size_t e = 1; e < kTrackEntries; ++e) {
-            if (dc[kCellTypes + e] == 0) {
-                new_entry = e;
-                fresh = true;
-                break;
-            }
-        }
-    }
-    if (new_entry == kTrackEntries) {
+    const int entry = catalogue_set(dr, dc.data() + kCellTypes, kTrackEntries, kDrLevels, old_entry, level, sprite);
+    if (entry < 0) {
         OA4_LOG_ERROR("transport", "set_track_sprite: track catalogue full, cell ({}, {}) level {} keeps entry {}", x,
                       y, level, old_entry);
         return false;
     }
-    // transport.md 3.6a steps 4/5: release first, then copy the new row. A damaged entry (in use, count 0) needs no
-    // special case: the decrement wraps to 0xFFFF (< 1), the row is filled with 0xFE, count 0, and only then the new
-    // row is copied (verified: lock-step).
-    std::uint16_t& old_count = dc[kCellTypes + old_entry];
-    old_count = static_cast<std::uint16_t>(old_count - 1U);
-    if (static_cast<std::int16_t>(old_count) < 1) {
-        std::fill_n(dr.begin() + static_cast<std::ptrdiff_t>(old_entry * kDrLevels), kDrLevels, std::uint8_t{0xFE});
-        old_count = 0;
-    }
-    if (fresh) {
-        std::ranges::copy(list, dr.begin() + static_cast<std::ptrdiff_t>(new_entry * kDrLevels));
-    }
-    ++dc[kCellTypes + new_entry];
     std::uint16_t& word = mr[index(x, y)];
-    word = static_cast<std::uint16_t>((word & ~0x3FFU) | new_entry);
+    word = static_cast<std::uint16_t>((word & ~0x3FFU) | static_cast<unsigned>(entry));
     OA4_LOG_TRACE("transport", "set_track_sprite ({}, {}) L{} = {:#04x}: entry {} -> {}", x, y, level, sprite,
-                  old_entry, new_entry);
+                  old_entry, entry);
     return true;
+}
+
+bool MapLayers::set_cell_sprite(int x, int y, int level, std::uint8_t sprite) {
+    if (!inside(x, y) || level < 0 || level >= kDbLevels) {
+        OA4_LOG_ERROR("transport", "set_cell_sprite: cell ({}, {}) level {} outside the map", x, y, level);
+        return false;
+    }
+    const std::size_t old_type = cell_type(x, y);
+    if (old_type >= kCellTypes) {
+        OA4_LOG_ERROR("transport", "set_cell_sprite: cell ({}, {}) has type {} outside the catalogue", x, y, old_type);
+        return false;
+    }
+    const int type = catalogue_set(db, dc.data(), kCellTypes, kDbLevels, old_type, level, sprite);
+    if (type < 0) {
+        OA4_LOG_ERROR("transport", "set_cell_sprite: cell catalogue full, cell ({}, {}) level {} keeps type {}", x, y,
+                      level, old_type);
+        return false;
+    }
+    const std::size_t i = index(x, y);
+    const auto t = static_cast<unsigned>(type);
+    mb[i] = static_cast<std::uint8_t>(t & 0xFFU);
+    mr[i] = static_cast<std::uint16_t>((mr[i] & ~0x3000U) | (((t >> 8U) & 3U) << 12U));
+    OA4_LOG_TRACE("transport", "set_cell_sprite ({}, {}) L{} = {:#04x}: type {} -> {}", x, y, level, sprite, old_type,
+                  type);
+    return true;
+}
+
+unsigned MapLayers::used_cell_types() const {
+    unsigned used = 0;
+    for (std::size_t e = 1; e < kCellTypes; ++e) {
+        used += dc[e] != 0 ? 1U : 0U;
+    }
+    return used;
 }
 
 }  // namespace oa4::sim::transport

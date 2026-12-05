@@ -77,7 +77,7 @@ flowchart LR
 | M5 save/load (all maps round-trip byte-identical) | done; remake saves load in the original (DOSBox, verified) |
 | M6 C++ transport simulation | done (save wiring done); lock-step check vs the original running |
 | M7 C++ city/market | running |
-| M8 mods | **planned**: packages [`m8.md`](m8.md), design [`../design/mod-api.md`](../design/mod-api.md) (owner decisions D1–D11 open); M8.1 rule catalogue and M8.3 manifest validator can start in parallel with M7, hook dispatch (M8.8) waits for a stable M6/M7 tick |
-| M9 map editor | **planned**: packages [`m9.md`](m9.md), design [`../design/map-editor.md`](../design/map-editor.md) (owner decisions E1–E10 open); M9.0 construction RE and M9.2/M9.3 editor core + shell can start now; track/station/vehicle tools wait for the M9.1 construction commands (need M9.0 and the M8.0 command layer); mod package export needs M8.3/M8.5 |
+| M8 mods | **planned**, M8.0 command layer done: packages [`m8.md`](m8.md), design [`../design/mod-api.md`](../design/mod-api.md) (owner decisions D1–D11 open); M8.1 rule catalogue and M8.3 manifest validator can start in parallel with M7, hook dispatch (M8.8) waits for a stable M6/M7 tick |
+| M9 map editor | **planned**: packages [`m9.md`](m9.md), design [`../design/map-editor.md`](../design/map-editor.md) (owner decisions E1–E10 open); M9.0 construction RE and M9.2/M9.3 editor core + shell can start now; track/station/vehicle tools build on the construction commands (drag and station tool with map editing exist since M8.0; M9.1 adds slopes, buildings and the oracle comparison); mod package export needs M8.3/M8.5 |
 | M10 release | later |
 | Website | owner chooses among mockup variations B1–B4 (local) |

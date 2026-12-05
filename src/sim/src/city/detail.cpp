@@ -93,51 +93,7 @@ bool set_sprite(MapLayers& map, int x, int y, int level, std::uint8_t sprite) {
         OA4_LOG_WARN("city", "set_sprite: cell ({}, {}) level {} is outside the map buffer; not changed", x, y, level);
         return false;
     }
-    const std::size_t old_type = cell_type_at(map, *i);
-    std::array<std::uint8_t, kDbLevels> list{};
-    std::copy_n(map.db.begin() + static_cast<std::ptrdiff_t>(old_type * kDbLevels), kDbLevels, list.begin());
-    if (list[static_cast<std::size_t>(level)] == sprite) {
-        return true;
-    }
-    list[static_cast<std::size_t>(level)] = sprite;
-    const auto equals = [&](std::size_t e) {
-        return std::equal(list.begin(), list.end(), map.db.begin() + static_cast<std::ptrdiff_t>(e * kDbLevels));
-    };
-    std::size_t new_type = kCellTypes;
-    for (std::size_t e = 0; e < kCellTypes; ++e) {
-        if ((e == 0 || map.dc[e] != 0) && equals(e)) {
-            new_type = e;
-            break;
-        }
-    }
-    if (new_type == kCellTypes) {
-        for (std::size_t e = 1; e < kCellTypes; ++e) {
-            if (map.dc[e] == 0) {
-                new_type = e;
-                std::ranges::copy(list, map.db.begin() + static_cast<std::ptrdiff_t>(e * kDbLevels));
-                break;
-            }
-        }
-    }
-    if (new_type == kCellTypes) {
-        OA4_LOG_ERROR("city", "set_sprite: cell catalogue full, cell ({}, {}) level {} keeps type {}", x, y, level,
-                      old_type);
-        return false;
-    }
-    // Release like the verified track setter (transport.md 3.6a): no guard, a row whose count drops below 1 is
-    // filled with 0xFE and its count set to 0, also entry 0. (saves.md 8 says "0xFF in the first 12 levels" for both
-    // catalogues; the cell setter 1f6e:00aa itself is not specified, assumption.)
-    std::uint16_t& old_count = map.dc[old_type];
-    old_count = static_cast<std::uint16_t>(old_count - 1U);
-    if (static_cast<std::int16_t>(old_count) < 1) {
-        std::fill_n(map.db.begin() + static_cast<std::ptrdiff_t>(old_type * kDbLevels), kDbLevels, std::uint8_t{0xFE});
-        old_count = 0;
-    }
-    ++map.dc[new_type];
-    map.mb[*i] = static_cast<std::uint8_t>(new_type & 0xFFU);
-    map.mr[*i] = static_cast<std::uint16_t>((map.mr[*i] & ~0x3000U) | (((new_type >> 8U) & 3U) << 12U));
-    OA4_LOG_TRACE("city", "set_sprite ({}, {}) L{} = {:#04x}: type {} -> {}", x, y, level, sprite, old_type, new_type);
-    return true;
+    return map.set_cell_sprite(static_cast<int>(*i % kMapSize), static_cast<int>(*i / kMapSize), level, sprite);
 }
 
 bool set_track(MapLayers& map, int x, int y, int level, std::uint8_t sprite) {

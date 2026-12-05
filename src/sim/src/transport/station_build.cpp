@@ -1,0 +1,595 @@
+// The station / bus-stop tool, station records and the map rebuild of a station stage (docs/spec/transport.md
+// 3.8.4-3.8.4b).
+#include <algorithm>
+#include <array>
+#include <string>
+
+#include "build_detail.hpp"
+#include "oa4/core/log.hpp"
+#include "oa4/sim/economy.hpp"
+#include "oa4/sim/transport/construction.hpp"
+#include "oa4/sim/transport/movement.hpp"
+
+namespace oa4::sim::transport {
+namespace {
+
+// Station tables (3.8.4a). Indexed [o] / [T] / [stage] as bytes; the stage values [2 x stage].
+constexpr std::uint32_t kTrackDir = 0x47C2;      // c per orientation (1, 7, 3, 5)
+constexpr std::uint32_t kRowDir = 0x47C6;        // a per orientation (3, 5, 5, 3)
+constexpr std::uint32_t kStraight = 0x47CA;      // straight rail along a per orientation (0x43 / 0x41)
+constexpr std::uint32_t kMonoStraight = 0x47DA;  // straight monorail along a per orientation (0x63 / 0x61)
+constexpr std::uint32_t kStopSprite = 0x47E2;    // bus-stop sprite per type (0xD8..0xDF)
+constexpr std::uint32_t kTemplates = 0x47EE;     // 5-sprite rows
+constexpr std::uint32_t kPlatformRow = 0x483A;   // platform template index per type
+constexpr std::uint32_t kTrackRow = 0x484A;      // track template index per type
+constexpr std::uint32_t kEntrance = 0x485A;      // entrance cell + 1 per type
+constexpr std::uint32_t kRemoveMask = 0x486A;    // rows removed per stage
+constexpr std::uint32_t kStageA = 0x4872;        // AS+0x3A per stage
+constexpr std::uint32_t kStageB = 0x4880;        // AS+0x3B per stage
+constexpr std::size_t kNameOffset = 0x10;
+constexpr std::size_t kNameBytes = 16;
+constexpr unsigned kStationCells = 5;  // w x h of the catalogue test 2142:135e
+
+struct Geometry {
+    int type = 0;
+    int o = 0;
+    int a = 0;  // row direction
+    int c = 0;  // track direction
+    int level = 0;
+    Cell anchor{};
+};
+
+Cell step(const Network& net, Cell p, int d, int count) {
+    const int dir = count < 0 ? (d + 4) & 7 : d & 7;
+    for (int k = 0; k < (count < 0 ? -count : count); ++k) {
+        p = neighbour(net.tables, p.x, p.y, dir);
+    }
+    return p;
+}
+
+Geometry station_geometry(const Network& net, std::size_t st) {
+    Geometry g;
+    const std::uint8_t kind = net.stations.byte(st, kStopKind);
+    g.type = kind >> 4U;
+    g.o = g.type & 3;
+    g.c = kind & 0x0F;
+    g.a = net.tables.u8(kRowDir + static_cast<std::uint32_t>(g.o));
+    g.level = net.stations.level(st);
+    g.anchor = {.x = net.stations.x(st), .y = net.stations.y(st)};
+    return g;
+}
+
+// Cell j (0..4) of row r (0..7): anchor + r c + (j - 2) a.
+Cell row_cell(const Network& net, const Geometry& g, int r, int j) {
+    return step(net, step(net, g.anchor, g.c, r), g.a, j - 2);
+}
+
+std::uint16_t platform_word(const Network& net, std::size_t st) {
+    return static_cast<std::uint16_t>(net.stations.byte(st, kStationTrack) |
+                                      (net.stations.byte(st, kStationTrack + 1) << 8U));
+}
+void set_platform_word(Network& net, std::size_t st, std::uint16_t p) {
+    net.stations.set_byte(st, kStationTrack, static_cast<std::uint8_t>(p & 0xFFU));
+    net.stations.set_byte(st, kStationTrack + 1, static_cast<std::uint8_t>(p >> 8U));
+}
+int field(std::uint16_t p, int r) {
+    return r < 1 ? 1 : (p >> (2U * static_cast<unsigned>(r - 1))) & 3;
+}
+
+void set_db(Network& net, int x, int y, int level, std::uint8_t sprite) {
+    (void)net.map.set_cell_sprite(x, y, level, sprite);
+}
+
+// The shaft of a station below ground (3c1f:1c3e), only for L <= 2 below the ground level.
+void shaft(Network& net, int x, int y, int level, bool remove) {
+    if (level > 2 || !MapLayers::inside(x, y)) {
+        return;
+    }
+    const int g = net.map.ground_level(x, y);
+    if (level >= g) {
+        return;
+    }
+    if (!remove) {
+        const std::uint8_t s = net.map.cell_sprite(x, y, level);
+        if (!((s >= 0xCC && s <= 0xCF) || (s >= 0xDC && s <= 0xDF))) {
+            return;
+        }
+        for (int l = level; l < g; ++l) {
+            const std::uint8_t here = net.map.cell_sprite(x, y, l);
+            if (here == kNoSprite || here == 0x36) {
+                set_db(net, x, y, l, 0x1F);
+            }
+        }
+        set_db(net, x, y, g, 0x1E);
+        return;
+    }
+    for (int l = level; l < g; ++l) {
+        if (net.map.cell_sprite(x, y, l) == 0x1F) {
+            set_db(net, x, y, l, l < 3 ? 0x36 : kNoSprite);
+        }
+    }
+    if (net.map.cell_sprite(x, y, g) == 0x1E) {
+        set_db(net, x, y, g, 1);
+    }
+}
+
+// Support piece of a building / platform sprite through the pseudo tool (3.8.4a).
+int station_support(std::uint8_t s) noexcept {
+    if (s >= 0xCC && s <= 0xCF) {
+        return 0x28 + (s - 0xCC);
+    }
+    return (s & 1U) != 0 ? 0x2C : 0x2D;
+}
+
+// Cell stamping 3c1f:12a6.
+void stamp_cell(Network& net, Cell cell, int level, std::uint8_t s, int f, bool remove) {
+    if (!MapLayers::inside(cell.x, cell.y)) {
+        OA4_LOG_WARN("transport", "station stamp: cell ({}, {}) outside the map; skipped", cell.x, cell.y);
+        return;
+    }
+    const std::uint8_t ground_db = net.map.ground_level(cell.x, cell.y) >= level ? 1 : kNoSprite;
+    if (s < 0xC0) {
+        const auto piece = static_cast<std::uint8_t>(remove ? s - 0x3F : s + (f & 1));
+        (void)net.map.set_track_sprite(cell.x, cell.y, level, piece);
+        set_db(net, cell.x, cell.y, level, ground_db);
+        if (!remove) {
+            (void)detail::supports(net, detail::Builder::rail, 0x3F, cell.x, cell.y, level, false, 0);
+        }
+    } else if (!remove) {
+        int s2 = s;
+        if ((f & 1) != 0) {
+            s2 -= 2;
+        } else if ((f & 2) != 0) {
+            s2 += 2;
+        }
+        const auto sprite = static_cast<std::uint8_t>(s2);
+        if (net.map.cell_sprite(cell.x, cell.y, level) != sprite) {
+            set_db(net, cell.x, cell.y, level, sprite);
+            (void)detail::supports(net, detail::Builder::station, station_support(sprite), cell.x, cell.y, level, false,
+                                   0);
+        }
+    } else {
+        set_db(net, cell.x, cell.y, level, ground_db);
+        (void)detail::supports(net, detail::Builder::station, station_support(s), cell.x, cell.y, level, true, 0);
+    }
+    shaft(net, cell.x, cell.y, level, remove);
+}
+
+// Row stamping 3c1f:14f4 with template `tpl`; `p` is the platform word after the stage.
+void stamp_row(Network& net, const Geometry& g, int r, int tpl, bool remove, std::uint16_t p) {
+    int f_row = 0;
+    if (r <= 3 && (p & 0x30U) != 0) {
+        f_row = 1;
+    } else if (r >= 4 && r <= 6 && (p & 0xC00U) != 0) {
+        f_row = 1;
+    }
+    const int entrance = f_row != 0 ? net.tables.u8(kEntrance + static_cast<std::uint32_t>(g.type)) * f_row - 1 : -1;
+    for (int j = 0; j < 5; ++j) {
+        const Cell cell = row_cell(net, g, r, j);
+        if (r == 7 && !remove &&
+            net.tables.track_kind(net.map.track_sprite(cell.x, cell.y, g.level)) == kKindMonorail) {
+            continue;  // row 7 leaves monorail cells alone
+        }
+        int f = 0;
+        if (j == entrance) {
+            f = 1;
+        } else if (j == 0 || j == 4) {
+            bool high = g.level < 3;
+            for (int l = g.level + 1; l < kDbLevels && !high; ++l) {
+                const std::uint8_t s = net.map.cell_sprite(cell.x, cell.y, l);
+                high = s >= 0xC0 && s <= 0xD8;
+            }
+            f = high ? 2 : 0;
+        }
+        const std::uint8_t s = net.tables.u8(kTemplates + static_cast<std::uint32_t>(5 * tpl + j));
+        stamp_cell(net, cell, g.level, s, f, remove);
+    }
+}
+
+// Map rebuild 3c1f:15ae with apply: 0 done, -1 rows not free, -2 level.
+int rebuild(Network& net, std::size_t st, unsigned mask, int view_level) {
+    const Geometry g = station_geometry(net, st);
+    const std::uint16_t p = platform_word(net, st);
+    const bool long_rows = g.o == 0 || g.o == 3;
+    const int w = long_rows ? 1 : 5;
+    const int h = long_rows ? 5 : 1;
+    const auto straight = net.tables.u8(kStraight + static_cast<std::uint32_t>(g.o));
+    const auto mono = net.tables.u8(kMonoStraight + static_cast<std::uint32_t>(g.o));
+    if (mask == 0) {
+        int first = 0;
+        int last = 1;
+        if ((p & 0xC00U) != 0) {
+            first = 5;
+            last = 7;
+        } else if ((p & 0x30U) != 0) {
+            first = 2;
+            last = 4;
+        }
+        for (int r = first; r <= last; ++r) {
+            const Cell start = row_cell(net, g, r, 0);
+            if (cell_free(net, start.x, start.y, g.level, w, h, r % 3 == 0 ? 1U : 0U, view_level) == 0) {
+                return -1;
+            }
+            if (r % 3 != 0) {
+                for (int j = 0; j < 5; ++j) {
+                    const Cell c = row_cell(net, g, r, j);
+                    const std::uint8_t t = net.map.track_sprite(c.x, c.y, g.level);
+                    if (t != kNoSprite && t != straight && !(r == 7 && t == mono)) {
+                        return -1;
+                    }
+                }
+            }
+        }
+        const Cell row0 = row_cell(net, g, 0, 0);
+        if (g.type < 4 && net.map.ground_level(row0.x, row0.y) != g.level) {
+            return -2;
+        }
+    }
+    const int track_tpl = net.tables.u8(kTrackRow + static_cast<std::uint32_t>(g.type));
+    const int platform_tpl = net.tables.u8(kPlatformRow + static_cast<std::uint32_t>(g.type));
+    stamp_row(net, g, 0, g.type, (mask & 1U) != 0, p);
+    stamp_row(net, g, 1, track_tpl, (mask & 2U) != 0, p);
+    for (int r = 2; r <= 7; ++r) {
+        const bool platform_row = r == 3 || r == 6;
+        if ((mask & (1U << static_cast<unsigned>(r))) != 0) {
+            stamp_row(net, g, r, platform_row ? platform_tpl : track_tpl, true, p);
+            continue;
+        }
+        const int fr = field(p, r);
+        if (fr == 0) {
+            break;
+        }
+        if (fr == 1) {
+            stamp_row(net, g, r, track_tpl, false, p);
+        } else if (fr == 3) {
+            stamp_row(net, g, r, platform_tpl, false, p);
+        }
+    }
+    return 0;
+}
+
+StopTable& table_of(Network& net, bool bus) {
+    return bus ? net.bus_stops : net.stations;
+}
+
+int find_record(const StopTable& t, int x, int y, int level) {
+    for (std::size_t i = 0; i < t.count() && t.active(i); ++i) {
+        if (t.x(i) == x && t.y(i) == y && t.level(i) == level) {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
+}
+
+std::string record_name(const StopTable& t, std::size_t i) {
+    std::string name;
+    for (std::size_t k = 0; k < kNameBytes; ++k) {
+        const std::uint8_t ch = t.byte(i, kNameOffset + k);
+        if (ch == 0) {
+            break;
+        }
+        name.push_back(static_cast<char>(ch));
+    }
+    return name;
+}
+
+// Record creation (1f6e:16bc AS, 1f6e:1802 SB): index, -2 key exists, -1 table full.
+int create_record(Network& net, bool bus, Cell anchor, int level, int type, int c) {
+    StopTable& t = table_of(net, bus);
+    if (find_record(t, anchor.x, anchor.y, level) >= 0) {
+        return -2;
+    }
+    std::size_t i = 0;
+    while (i < t.count() && t.active(i)) {
+        ++i;
+    }
+    if (i == t.count()) {
+        return -1;
+    }
+    const std::string& tpl = bus ? net.tables.stop_name_template : net.tables.station_name_template;
+    std::string name;
+    for (int n = 1; n < 100; ++n) {
+        name = tpl;
+        if (name.size() >= 11) {
+            name[9] = static_cast<char>(name[9] + n / 10);
+            name[10] = static_cast<char>(name[10] + n % 10);
+        }
+        bool used = false;
+        for (std::size_t k = 0; k < t.count() && t.active(k) && !used; ++k) {
+            used = record_name(t, k) == name;
+        }
+        if (!used) {
+            break;
+        }
+    }
+    t.set_byte(i, kStopX, static_cast<std::uint8_t>(anchor.x));
+    t.set_byte(i, kStopY, static_cast<std::uint8_t>(anchor.y));
+    t.set_byte(i, kStopLevel, static_cast<std::uint8_t>(level));
+    t.set_byte(i, kStopKind, static_cast<std::uint8_t>((type << 4) + c));
+    for (std::size_t off = 0x04; off <= 0x0F; ++off) {
+        t.set_byte(i, off, 0);
+    }
+    const std::size_t len = std::min(name.size(), kNameBytes - 1);
+    for (std::size_t k = 0; k < len; ++k) {
+        t.set_byte(i, kNameOffset + k, static_cast<std::uint8_t>(name[k]));
+    }
+    t.set_byte(i, kNameOffset + len, 0);
+    for (std::size_t off = 0x22; off <= 0x29; ++off) {
+        t.set_byte(i, off, 0);
+    }
+    const std::size_t nibbles = bus ? 10 : 16;
+    for (std::size_t k = 0; k < nibbles; ++k) {
+        t.set_byte(i, kStopNibbles + k, 0xEE);
+    }
+    return static_cast<int>(i);
+}
+
+// Record delete (1f6e:194a AS, 1f6e:19cc SB): shift the following records down, zero the last one.
+void delete_record(Network& net, bool bus, std::size_t i) {
+    StopTable& t = table_of(net, bus);
+    std::size_t last = i;
+    while (last + 1 < t.count() && t.active(last + 1)) {
+        ++last;
+    }
+    auto raw = t.raw();
+    const std::size_t stride = t.stride();
+    std::copy(raw.begin() + static_cast<std::ptrdiff_t>((i + 1) * stride),
+              raw.begin() + static_cast<std::ptrdiff_t>((last + 1) * stride),
+              raw.begin() + static_cast<std::ptrdiff_t>(i * stride));
+    std::fill_n(raw.begin() + static_cast<std::ptrdiff_t>(last * stride), stride, std::uint8_t{0});
+}
+
+// The highest level holding a track piece at (x, ys + 2l) (1f6e:08f8): -1 if none or not of positive kind.
+int track_level(const Network& net, Cell screen) {
+    for (int l = kDrLevels - 1; l >= 0; --l) {
+        const int y = screen.y + 2 * l;
+        if (!MapLayers::inside(screen.x, y)) {
+            continue;
+        }
+        const std::uint8_t t = net.map.track_sprite(screen.x, y, l);
+        if (t != kNoSprite) {
+            return net.tables.track_kind(t) > 0 ? l : -1;
+        }
+    }
+    return -1;
+}
+
+// The top occupied level of (x, ys + 2l) (1f6e:05ec): track, DB sprite or inside the terrain, from level 15 down.
+int top_level(const Network& net, Cell screen) {
+    for (int l = kDbLevels - 1; l >= 0; --l) {
+        const int y = screen.y + 2 * l;
+        if (!MapLayers::inside(screen.x, y)) {
+            continue;
+        }
+        if (net.map.track_sprite(screen.x, y, l) != kNoSprite || net.map.cell_sprite(screen.x, y, l) != kNoSprite ||
+            l < net.map.ground_level(screen.x, y)) {
+            return l;
+        }
+    }
+    return -1;
+}
+
+bool catalogue_nearly_full(const Network& net) {
+    return net.map.used_cell_types() + kStationCells > kCellTypes - 1;
+}
+
+}  // namespace
+
+std::int32_t station_land(const Network& net, std::size_t st) {
+    const Geometry g = station_geometry(net, st);
+    const bool long_rows = g.o == 0 || g.o == 3;
+    return land_price(net, g.anchor.x, g.anchor.y, long_rows ? 1 : 5, long_rows ? 5 : 1);
+}
+
+int station_stage(Network& net, std::size_t st, int code, int view_level) {
+    const std::uint8_t pa = net.stations.byte(st, kStationTrack);
+    const std::uint8_t pb = net.stations.byte(st, kStationTrack + 1);
+    int stage = 0;
+    switch (code) {
+        case 0:
+            stage = 1;
+            break;
+        case 1:
+            stage = 2;
+            break;
+        case 2:
+            stage = (pa & 0x30U) == 0 ? 3 : ((pb & 0x0CU) != 0 ? -23 : 4);
+            break;
+        default:
+            stage = (pb & 0x0CU) != 0 ? 5 : ((pa & 0x30U) != 0 ? 6 : -24);
+            break;
+    }
+    if (stage < 0) {
+        OA4_LOG_DEBUG("transport", "station {} stage code {} refused: {} (platform word {:#06x})", st, code, stage,
+                      platform_word(net, st));
+        return stage;
+    }
+    const std::uint16_t old = platform_word(net, st);
+    unsigned exists = 1;
+    for (int r = 1; r <= 7; ++r) {
+        if (field(old, r) != 0) {
+            exists |= 1U << static_cast<unsigned>(r);
+        }
+    }
+    const unsigned mask = net.tables.u8(kRemoveMask + static_cast<std::uint32_t>(stage)) & exists;
+    const auto p = static_cast<std::uint16_t>(net.tables.u8(kStageA + 2U * static_cast<std::uint32_t>(stage)) |
+                                              (net.tables.u8(kStageB + 2U * static_cast<std::uint32_t>(stage)) << 8U));
+    set_platform_word(net, st, p);
+    const int r = rebuild(net, st, mask, view_level);
+    if (r < 0) {
+        set_platform_word(net, st, old);
+        OA4_LOG_DEBUG("transport", "station {} stage {}: map rebuild refused ({})", st, stage, r);
+        return r == -1 ? -21 : -22;
+    }
+    OA4_LOG_DEBUG("transport", "station {} stage {}: platform word {:#06x} -> {:#06x}, removal mask {:#04x}", st, stage,
+                  old, p, mask);
+    return stage;
+}
+
+ActionResult apply_station_stage(Network& net, GameState& state, std::size_t st, bool expand, int view_level,
+                                 bool free) {
+    OA4_LOG_SCOPE("apply_station_stage", "station={} expand={} view={} free={} cash={}", st, expand, view_level, free,
+                  state.cash);
+    if (st >= net.stations.count() || !net.stations.active(st)) {
+        OA4_LOG_ERROR("transport", "apply_station_stage: station {} is not in use", st);
+        return {.refusal = Refusal::invalid_argument, .amount = 0, .slot = -1};
+    }
+    const std::int32_t price =
+        expand ? station_expand_price(net, st, station_land(net, st)) : station_reduce_price(net, st);
+    if (price == 0) {
+        return {.refusal = Refusal::stage_refused, .amount = 0, .slot = -1};
+    }
+    if (!free && !can_afford(state, price / 4)) {
+        return {.refusal = Refusal::cannot_afford, .amount = 0, .slot = -1};
+    }
+    if (catalogue_nearly_full(net)) {
+        OA4_LOG_DEBUG("transport", "station {} stage: cell catalogue nearly full ({} used)", st,
+                      net.map.used_cell_types());
+        return {.refusal = Refusal::catalogue_full, .amount = 0, .slot = -1};
+    }
+    const int r = station_stage(net, st, expand ? 2 : 3, view_level);
+    if (r == -23 || r == -24) {
+        return {.refusal = Refusal::stage_refused, .amount = 0, .slot = -1};
+    }
+    if (r < 0) {
+        return {.refusal = Refusal::rebuild_failed, .amount = 0, .slot = -1};
+    }
+    const std::int32_t booked = free ? 0 : price / 4;
+    if (!free) {
+        economy::book_expense(state, Category::trains, booked);
+    }
+    sync_economy(net, state);
+    OA4_LOG_DEBUG("transport", "station {} stage {}: price {} booked {}", st, r, price, booked);
+    return {.refusal = Refusal::none, .amount = booked, .slot = -1};
+}
+
+StationResult station_tool(Network& net, GameState& state, const StationRequest& req, bool free, bool apply) {
+    OA4_LOG_SCOPE("station_tool", "bus={} type={} remove={} cursor=({}, {}) view={} free={} apply={}", req.bus,
+                  req.type, req.remove, req.x, req.ys, req.view_level, free, apply);
+    StationResult out;
+    const int type = req.type & 7;
+    const int o = type & 3;
+    const int a = net.tables.u8(kRowDir + static_cast<std::uint32_t>(o));
+    const int c = net.tables.u8(kTrackDir + static_cast<std::uint32_t>(o));
+    const Cell cursor_screen{.x = req.x, .y = req.ys};
+    const Cell anchor_screen = req.bus ? cursor_screen : step(net, cursor_screen, a, 2);
+    const int level =
+        (req.bus && req.remove) ? top_level(net, anchor_screen) : track_level(net, step(net, anchor_screen, c, 1));
+    out.level = level;
+    const Cell anchor{.x = anchor_screen.x, .y = anchor_screen.y + 2 * level};
+    out.anchor_x = anchor.x;
+    out.anchor_y = anchor.y;
+    StopTable& table = table_of(net, req.bus);
+    if (req.remove) {
+        if (level < 0) {
+            out.code = -11;
+        } else {
+            out.record = find_record(table, anchor.x, anchor.y, level);
+            if (out.record < 0) {
+                out.code = req.bus ? -13 : -12;
+            }
+        }
+    } else if (level < 0) {
+        out.code = -1;
+    } else {
+        const Cell cursor{.x = req.x, .y = req.ys + 2 * level};
+        const int g = MapLayers::inside(cursor.x, cursor.y) ? net.map.ground_level(cursor.x, cursor.y) : 0;
+        const auto straight = net.tables.u8(kStraight + static_cast<std::uint32_t>(o));
+        const int n = req.bus ? 1 : 5;
+        if ((req.bus || type < 4) && level > g) {
+            out.code = -2;
+        } else if (type < 4 && level < g) {
+            out.code = -3;
+        }
+        for (int l = level; out.code == 0 && level < g && l <= g; ++l) {
+            if (cell_free(net, anchor.x, anchor.y, l, 1, 1, 1, req.view_level) == 0) {
+                out.code = -30;
+            }
+        }
+        for (int i = 0; out.code == 0 && i < n; ++i) {
+            const Cell t = step(net, step(net, cursor, c, 1), a, i);
+            const std::uint8_t piece = net.map.track_sprite(t.x, t.y, level);
+            const int k = net.tables.track_kind(piece);
+            if (req.bus) {
+                if (k != kKindRoad) {
+                    out.code = -4;
+                }
+            } else if (k <= 0 || k == kKindMonorail) {
+                out.code = -4;
+            } else if (piece != straight) {
+                out.code = -5;
+            }
+        }
+        for (int i = 0; out.code == 0 && i < n; ++i) {
+            const Cell b = step(net, cursor, a, i);
+            if (net.map.track_sprite(b.x, b.y, level) != kNoSprite ||
+                cell_free(net, b.x, b.y, g, 1, 1, 1, req.view_level) == 0) {
+                out.code = -6;
+            }
+        }
+    }
+    const std::array<std::int16_t, 8>& prices = req.bus ? net.tables.stop_tool_price : net.tables.station_tool_price;
+    if (req.bus && prices[static_cast<std::size_t>(type)] == 0) {
+        OA4_LOG_WARN("transport", "bus-stop tool price of type {} is not specified (transport.md 3.8.4); using 0",
+                     type);
+    }
+    out.price = static_cast<std::int32_t>(prices[static_cast<std::size_t>(type)]) * 1000 / 4;
+    if (req.remove) {
+        out.price /= 5;
+    } else if (level >= 0) {
+        const bool long_rows = o == 0 || o == 3;
+        const std::int32_t land = req.bus ? land_price(net, anchor.x, anchor.y, 0, 0)
+                                          : land_price(net, anchor.x, anchor.y, long_rows ? 1 : 5, long_rows ? 5 : 1);
+        out.land = land / 4;
+    }
+    if (out.code != 0) {
+        OA4_LOG_DEBUG("transport", "{} tool: cursor ({}, {}) refused with code {} (level {})",
+                      req.bus ? "bus-stop" : "station", req.x, req.ys, out.code, level);
+        return out;
+    }
+    const std::int32_t total = out.price + out.land;
+    if (!free && !can_afford(state, total / 4)) {
+        out.refused_cash = true;  // quirk 23: a quarter of the price is tested
+        return out;
+    }
+    if (catalogue_nearly_full(net)) {
+        out.message = {.a = 0x23, .b = 0xD1};
+        return out;
+    }
+    if (!apply) {
+        return out;
+    }
+    if (!free) {
+        economy::book_expense(state, req.bus ? Category::buses : Category::trains, total);
+        out.booked = total;
+    }
+    if (!req.remove) {
+        out.record = create_record(net, req.bus, anchor, level, type, c);
+        if (out.record < 0) {
+            out.message = {.a = 0x14, .b = 0x26};  // the money is gone (quirk 23)
+            OA4_LOG_DEBUG("transport", "{} record for ({}, {}) L{} not created: {}", req.bus ? "SB" : "AS", anchor.x,
+                          anchor.y, level, out.record);
+        } else if (!req.bus) {
+            out.stage = station_stage(net, static_cast<std::size_t>(out.record), 0, req.view_level);
+        } else {
+            set_db(net, anchor.x, anchor.y, level, net.tables.u8(kStopSprite + static_cast<std::uint32_t>(type)));
+            shaft(net, anchor.x, anchor.y, level, false);
+        }
+    } else {
+        const auto idx = static_cast<std::size_t>(out.record);
+        if (!req.bus) {
+            out.stage = station_stage(net, idx, 1, req.view_level);
+        } else {
+            set_db(net, anchor.x, anchor.y, level, 1);
+            shaft(net, anchor.x, anchor.y, level, true);
+        }
+        delete_record(net, req.bus, idx);
+    }
+    sync_economy(net, state);
+    OA4_LOG_DEBUG("transport", "{} tool {} at ({}, {}) L{} type {}: record {}, stage {}, price {} + {}, booked {}",
+                  req.bus ? "bus-stop" : "station", req.remove ? "remove" : "build", anchor.x, anchor.y, level, type,
+                  out.record, out.stage, out.price, out.land, out.booked);
+    return out;
+}
+
+}  // namespace oa4::sim::transport

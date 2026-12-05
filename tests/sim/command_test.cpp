@@ -1,0 +1,467 @@
+// Player commands (oa4/sim/commands): validation and refusal codes, effects, free mode, serialisation, the tick
+// dispatch and replay determinism.
+#include "oa4/sim/commands/command.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "build_test_util.hpp"
+#include "oa4/save/command_json.hpp"
+#include "oa4/sim/bank.hpp"
+#include "oa4/sim/commands/execute.hpp"
+#include "oa4/sim/simulation.hpp"
+#include "oa4/sim/transport/commerce.hpp"
+#include "oa4/sim/transport/transport_world.hpp"
+
+using namespace oa4::sim;
+using namespace oa4::sim::cmd;
+using oa4::sim::test::BuildWorld;
+namespace tr = oa4::sim::transport;
+
+namespace {
+
+struct Fixture : BuildWorld {
+    Controls controls;
+    Target target() { return {.state = &state, .rules = &rules, .net = &net, .city = &c, .controls = &controls}; }
+    Result run(const Command& cmd, bool free = false) { return apply(cmd, target(), free); }
+    Fixture() { state.aktiva[fiscal_column(state.month)] = 1'000'000; }  // loan limit 700,000
+};
+
+// Every command type with non-default values (serialisation round trip).
+std::vector<Command> samples() {
+    return {
+        BankOpen{},
+        LoanTake{.amount = 12'345, .term = 3},
+        LoanRepay{.slot = 2},
+        VehicleBuy{.slot = 31, .model = 44, .cars = 1},
+        VehicleSell{.slot = 7},
+        VehiclePlace{.slot = 3, .x = 10, .y = 20, .level = 4},
+        VehicleRemove{.x = 11, .y = 21, .level = 3, .bus_tool = 1, .selected = 33},
+        VehicleReverse{.slot = 9},
+        ScheduleSet{.slot = 5, .stop = 2, .departure = 9, .pm = 1, .turn = 1},
+        ScheduleMonths{.slot = 6, .mask = 0x0A5},
+        TrackDrag{.tool = 4, .remove = 1, .x = 50, .ys = -6, .view_level = 6, .tunnel_level = 2, .dir = 3, .steps = 17},
+        StationTool{.bus = 1, .type = 6, .remove = 1, .x = 7, .ys = 8, .view_level = 2},
+        StationStage{.station = 12, .expand = 0, .view_level = 5},
+        LandBuy{.x = 1, .y = 2},
+        LandSell{.x = 3, .y = 4},
+        Demolish{.x = 5, .y = 6, .level = 7},
+        SharesBuy{.company = 35, .quantity = 999},
+        SharesSell{.company = 1, .quantity = 2},
+        SetSpeed{.speed = 80},
+        SetPause{.paused = 0},
+        SetFastForward{.on = 0},
+        SetViewLevel{.level = 1}};
+}
+
+}  // namespace
+
+TEST_CASE("command records: names, fields and round trip", "[sim][cmd]") {
+    const auto names = command_names();
+    CHECK(names.size() == std::variant_size_v<Command>);
+    CHECK(std::set<std::string_view>(names.begin(), names.end()).size() == names.size());
+    const auto all = samples();
+    REQUIRE(all.size() == names.size());
+    for (const Command& c : all) {
+        const CommandRecord r = to_record(c);
+        CHECK(r.name == name(c));
+        std::string error;
+        const auto back = from_record(r, error);
+        REQUIRE(back.has_value());
+        CHECK(error.empty());
+        CHECK(to_record(*back) == r);
+        CHECK(back->index() == c.index());
+    }
+    CHECK(to_string(LoanTake{.amount = 5, .term = 2}) == "loan_take amount=5 term=2");
+    std::string error;
+    CHECK_FALSE(from_record({.name = "fly", .fields = {}}, error).has_value());
+    CHECK(error.find("unknown command") != std::string::npos);
+    CHECK_FALSE(from_record({.name = "loan_take", .fields = {{"amount", 1}, {"rate", 5}}}, error).has_value());
+    CHECK(error.find("rate") != std::string::npos);
+    CHECK_FALSE(from_record({.name = "loan_take", .fields = {{"amount", 1LL << 40}}}, error).has_value());
+    const auto partial = from_record({.name = "loan_take", .fields = {{"amount", 7}}}, error);
+    REQUIRE(partial.has_value());
+    CHECK(std::get<LoanTake>(*partial).term == 1);  // missing fields keep the defaults
+}
+
+TEST_CASE("command lists in JSON: round trip and errors", "[sim][cmd][save]") {
+    std::vector<Issued> list;
+    std::uint64_t tick = 0;
+    for (const Command& c : samples()) {
+        list.push_back({.tick = tick, .free = tick % 3 == 0, .command = c});
+        tick += 5;
+    }
+    const oa4::save::Json json = oa4::save::commands_to_json(list);
+    const std::vector<Issued> back = oa4::save::parse_commands(json.dump());
+    REQUIRE(back.size() == list.size());
+    for (std::size_t i = 0; i < list.size(); ++i) {
+        CHECK(back[i].tick == list[i].tick);
+        CHECK(back[i].free == list[i].free);
+        CHECK(to_record(back[i].command) == to_record(list[i].command));
+    }
+    const auto bare = oa4::save::parse_commands(R"([{"tick": 3, "cmd": "set_pause", "paused": true}])");
+    REQUIRE(bare.size() == 1);
+    CHECK(std::get<SetPause>(bare[0].command).paused == 1);
+    CHECK_THROWS(oa4::save::parse_commands(R"([{"cmd": "bank_open"}])"));
+    CHECK_THROWS(oa4::save::parse_commands(R"([{"tick": 4, "cmd": "bank_open"}, {"tick": 2, "cmd": "bank_open"}])"));
+    CHECK_THROWS(oa4::save::parse_commands(R"([{"tick": 1, "cmd": "loan_take", "amount": "lots"}])"));
+    CHECK_THROWS(oa4::save::parse_commands(R"({"format": "other", "commands": []})"));
+}
+
+TEST_CASE("bank commands: opening refusals with the banker's texts (economy.md 9.1)", "[sim][cmd]") {
+    Fixture f;
+    CHECK(f.run(BankOpen{}).code == 7);  // rate clamp(100 x 7 / 100, 6, 14)
+    f.state.day_type = 6;
+    Result r = f.run(LoanTake{.amount = 1'000, .term = 1});
+    CHECK(r.reason == Reason::bank_closed);
+    CHECK(r.message_a == 0x1C);
+    CHECK(r.message_b == 6);
+    f.state.day_type = 0;
+    f.state.office_hours = 2;
+    CHECK(f.run(BankOpen{}).message_b == 8);
+    f.state.office_hours = 1;
+    CHECK(f.run(BankOpen{}).message_b == 7);
+    f.rules.bank_always_open = true;
+    CHECK(f.run(BankOpen{}).ok());
+    f.state.flag_bank_closed = true;
+    r = f.run(BankOpen{});
+    CHECK(r.reason == Reason::bank_closed);
+    CHECK(r.message_a == 0);
+    CHECK(r.message_b == 0x404);
+}
+
+TEST_CASE("loan_take: booking, slot, refusals (economy.md 9.3)", "[sim][cmd]") {
+    Fixture f;
+    const Result ok = f.run(LoanTake{.amount = 100'000, .term = 2});
+    REQUIRE(ok.ok());
+    CHECK(ok.amount == 14'000);  // 100,000 / 100 x 7 % x 2 years
+    CHECK(ok.index == 0);
+    CHECK_FALSE(ok.news);
+    CHECK(f.state.cash == 10'000'000 + 100'000 - 14'000);
+    CHECK(f.state.expense_loan_interest == 14'000);
+    CHECK(f.state.loans == 100'000);
+    CHECK(f.state.loan_slots[0].due == pack_date(f.state.year + 2U, f.state.month, f.state.day));
+    // Refusals with the speaker's size class (digits of loans + amount).
+    Result r = f.run(LoanTake{.amount = 0, .term = 1});
+    CHECK(r.reason == Reason::amount_zero);
+    CHECK(r.message_a == 0x1D);  // 100,000: 6 digits -> class 1
+    CHECK(r.message_b == 0x59);
+    r = f.run(LoanTake{.amount = 900'000, .term = 1});
+    CHECK(r.reason == Reason::over_limit);
+    CHECK(r.message_a == 0x1D);
+    CHECK(r.message_b == 0x58);
+    CHECK(f.run(LoanTake{.amount = 1, .term = 4}).reason == Reason::invalid_argument);
+    // A big loan (> 70 % of the limit) raises news 0x32 without refusal.
+    const Result big = f.run(LoanTake{.amount = 500'000, .term = 1});
+    REQUIRE(big.ok());
+    CHECK(big.news);
+    for (int k = 0; k < 3; ++k) {
+        REQUIRE(f.run(LoanTake{.amount = 1'000, .term = 1}).ok());
+    }
+    r = f.run(LoanTake{.amount = 1'000, .term = 1});
+    CHECK(r.reason == Reason::no_loan_slot);
+    CHECK(r.message_b == 0x404);
+    f.state.cash = 1'500'000'000;
+    r = f.run(LoanTake{.amount = 1'000, .term = 1});
+    CHECK(r.reason == Reason::rich);
+    CHECK(r.message_b == 0x5A);
+}
+
+TEST_CASE("loans cannot be repaid early; the editor clears a slot (economy.md 9.4)", "[sim][cmd]") {
+    Fixture f;
+    REQUIRE(f.run(LoanTake{.amount = 50'000, .term = 1}).ok());
+    REQUIRE(f.run(LoanTake{.amount = 20'000, .term = 1}).ok());
+    const std::int32_t cash = f.state.cash;
+    CHECK(f.run(LoanRepay{.slot = 0}).reason == Reason::no_early_repayment);
+    CHECK(f.run(LoanRepay{.slot = 7}, true).reason == Reason::invalid_argument);
+    REQUIRE(f.run(LoanRepay{.slot = 0}, true).ok());
+    CHECK(f.state.loan_slots[0].amount == 20'000);  // compacted
+    CHECK(f.state.loans == 20'000);
+    CHECK(f.state.cash == cash);
+    // A free loan: slot set, no money.
+    const Result free = f.run(LoanTake{.amount = 30'000, .term = 3}, true);
+    REQUIRE(free.ok());
+    CHECK(free.amount == 0);
+    CHECK(f.state.cash == cash);
+    CHECK(f.state.loans == 50'000);
+}
+
+TEST_CASE("vehicle commands: buy, sell, refusals with messages, free mode (transport.md 6.1)", "[sim][cmd]") {
+    Fixture f;
+    const std::int32_t price = tr::train_price(f.net.tables, test::kTrainModel, 2, false);
+    Result r = f.run(VehicleBuy{.slot = 0, .model = static_cast<std::int32_t>(test::kTrainModel), .cars = 2});
+    REQUIRE(r.ok());
+    CHECK(r.amount == price);
+    CHECK(f.net.vehicles[0].model == test::kTrainModel);
+    CHECK(f.state.cash == 10'000'000 - price);
+    r = f.run(VehicleBuy{.slot = 0, .model = static_cast<std::int32_t>(test::kTrainModel), .cars = 2});
+    CHECK(r.reason == Reason::slot_occupied);
+    CHECK(r.message_a == 0x19);
+    CHECK(r.message_b == 0x3C);
+    CHECK(f.run(VehicleBuy{.slot = 0, .model = 50, .cars = 2}).reason == Reason::invalid_argument);  // not a train
+    CHECK(f.run(VehicleBuy{.slot = 1, .model = 50, .cars = 2}).reason == Reason::invalid_argument);
+    CHECK(f.run(VehicleBuy{.slot = 52, .model = 1, .cars = 2}).reason == Reason::invalid_argument);
+    CHECK(f.run(VehicleSell{.slot = 2}).message_b == 0x3D);
+    const std::int32_t cash = f.state.cash;
+    f.state.cash = 100;
+    r = f.run(VehicleBuy{.slot = 1, .model = static_cast<std::int32_t>(test::kTrainModel), .cars = 3});
+    CHECK(r.reason == Reason::cannot_afford);
+    CHECK(r.message_b == 0x0C);
+    // Free: bought without paying.
+    r = f.run(VehicleBuy{.slot = 1, .model = static_cast<std::int32_t>(test::kTrainModel), .cars = 3}, true);
+    REQUIRE(r.ok());
+    CHECK(r.amount == 0);
+    CHECK(f.state.cash == 100);
+    CHECK(f.net.vehicles[1].cars_n == 3);
+    f.state.cash = cash;
+    const std::int32_t value = tr::train_price(f.net.tables, test::kTrainModel, 2, true);
+    r = f.run(VehicleSell{.slot = 0});
+    REQUIRE(r.ok());
+    CHECK(r.amount == value);
+    CHECK(f.state.cash == cash + value);
+    CHECK(f.net.vehicles[0].model == 0);
+    // Buses: slot 30..49.
+    r = f.run(VehicleBuy{.slot = 30, .model = static_cast<std::int32_t>(test::kBusModel), .cars = 0});
+    REQUIRE(r.ok());
+    CHECK(r.amount == tr::bus_price(f.net.tables, test::kBusModel));
+    CHECK(f.state.expense[1][0][0] == r.amount);
+}
+
+TEST_CASE("vehicle placement and removal through commands (transport.md 6.2)", "[sim][cmd]") {
+    Fixture f;
+    const tr::Cell start{.x = 40, .y = 40};
+    f.lay(start, 5, 8, 0x41);
+    REQUIRE(f.run(VehicleBuy{.slot = 0, .model = static_cast<std::int32_t>(test::kTrainModel), .cars = 2}).ok());
+    const tr::Cell click = f.step(start, 5, 2);
+    // A slope/switch cell is refused with 0x37, an empty cell with 0x39.
+    Result r = f.run(VehiclePlace{.slot = 0, .x = 10, .y = 10, .level = 3});
+    CHECK(r.reason == Reason::wrong_piece);
+    CHECK(r.message_b == 0x39);
+    const std::int32_t cash = f.state.cash;
+    r = f.run(VehiclePlace{.slot = 0, .x = click.x, .y = click.y, .level = 3});
+    REQUIRE(r.ok());
+    CHECK(f.net.vehicles[0].on_map());
+    CHECK(r.amount == tr::place_fee(f.net, 0, false) / 4);
+    CHECK(f.state.cash <= cash - r.amount);                  // the first step may book running cost as well
+    CHECK(f.run(VehicleSell{.slot = 0}).message_a == 0x16);  // on the map
+    const tr::Car head = f.net.vehicles[0].cars[0];
+    r = f.run(VehicleRemove{.x = head.x, .y = head.y, .level = 3, .bus_tool = 1, .selected = 0});
+    CHECK(r.reason == Reason::train_in_bus_tool);
+    CHECK(r.message_b == 0x42);
+    r = f.run(VehicleRemove{.x = head.x, .y = head.y, .level = 3, .bus_tool = 0, .selected = 0});
+    REQUIRE(r.ok());
+    CHECK_FALSE(f.net.vehicles[0].on_map());
+    CHECK(f.run(VehicleReverse{.slot = 0}).reason == Reason::invalid_argument);  // not on the map
+    r = f.run(VehicleRemove{.x = head.x, .y = head.y, .level = 3, .bus_tool = 0, .selected = 0});
+    CHECK(r.reason == Reason::no_vehicle);
+    CHECK(r.message_a == 0x23);
+    CHECK(r.message_b == 0x46);
+}
+
+TEST_CASE("schedule commands write nibble, PM and TURN bits and the month mask (transport.md 4.6, 4.8)", "[sim][cmd]") {
+    Fixture f;
+    f.net.stations.set_byte(0, tr::kStopX, 10);
+    f.net.bus_stops.set_byte(0, tr::kStopX, 12);
+    CHECK(f.run(ScheduleSet{.slot = 3, .stop = 0, .departure = 9, .pm = 1, .turn = 1}).reason == Reason::slot_empty);
+    REQUIRE(f.run(VehicleBuy{.slot = 3, .model = static_cast<std::int32_t>(test::kTrainModel), .cars = 2}).ok());
+    REQUIRE(f.run(ScheduleSet{.slot = 3, .stop = 0, .departure = 9, .pm = 1, .turn = 1}).ok());
+    CHECK(f.net.stations.byte(0, tr::kStopNibbles + 1) == 0x90);  // odd index: high nibble
+    CHECK(f.net.stations.byte(0, tr::kStopPm) == 0x08);
+    CHECK(f.net.stations.byte(0, tr::kStopTurn) == 0x08);
+    REQUIRE(f.run(ScheduleSet{.slot = 3, .stop = 0, .departure = 15, .pm = 0, .turn = 0}).ok());
+    CHECK(f.net.stations.byte(0, tr::kStopNibbles + 1) == 0xF0);
+    CHECK(f.net.stations.byte(0, tr::kStopPm) == 0);
+    CHECK(f.run(ScheduleSet{.slot = 3, .stop = 0, .departure = 12}).reason == Reason::invalid_argument);
+    CHECK(f.run(ScheduleSet{.slot = 3, .stop = 1}).reason == Reason::invalid_argument);  // no record
+    REQUIRE(f.run(VehicleBuy{.slot = 32, .model = static_cast<std::int32_t>(test::kBusModel)}).ok());
+    REQUIRE(f.run(ScheduleSet{.slot = 32, .stop = 0, .departure = 4, .pm = 0, .turn = 1}).ok());
+    CHECK(f.net.bus_stops.byte(0, tr::kStopNibbles + 1) == 0x04);  // bus index 2: low nibble of byte 1
+    CHECK(f.net.bus_stops.byte(0, tr::kStopTurn) == 0x04);
+    REQUIRE(f.run(ScheduleMonths{.slot = 3, .mask = 0x801}).ok());
+    CHECK(f.net.vehicles[3].month_mask == 0x801);
+    CHECK(f.run(ScheduleMonths{.slot = 3, .mask = 0x1000}).reason == Reason::invalid_argument);
+}
+
+TEST_CASE("construction commands: drag, station, stage; validate changes nothing", "[sim][cmd]") {
+    Fixture f;
+    const Command drag = TrackDrag{.tool = 0, .remove = 0, .x = 40, .ys = 34, .view_level = 3, .dir = 5, .steps = 4};
+    const auto before = f.snapshot();
+    const Result check = validate(drag, f.target());
+    CHECK(check.ok());
+    CHECK(check.amount == 1'010);
+    CHECK(f.snapshot() == before);
+    const Result r = f.run(drag);
+    REQUIRE(r.ok());
+    CHECK(r.amount == 1'010);
+    CHECK(r.code == 5);
+    CHECK(f.piece(40, 40) == 0x41);
+    Result bad = f.run(TrackDrag{.tool = 0, .remove = 1, .x = 60, .ys = 54, .view_level = 3, .dir = 5, .steps = 1});
+    CHECK(bad.reason == Reason::start_refused);
+    CHECK(bad.message_a == 0x14);
+    CHECK(bad.message_b == 0x28);
+    CHECK(f.run(TrackDrag{.tool = 1, .x = 60, .ys = 54, .dir = 4, .steps = 1}).reason == Reason::invalid_argument);
+    CHECK(f.run(TrackDrag{.tool = 9}).reason == Reason::invalid_argument);
+    // Station of type 1 on straight rails along the track row (cursor + c, c = 7).
+    f.lay(f.step({70, 70}, 7), 5, 5, 0x41);
+    const StationTool station{.bus = 0, .type = 1, .remove = 0, .x = 70, .ys = 64, .view_level = 3};
+    const Result st = f.run(station);
+    REQUIRE(st.ok());
+    CHECK(st.index == 0);
+    CHECK(st.code == 1);
+    CHECK(st.amount == 120'075);
+    const Result pos = f.run(StationTool{.bus = 0, .type = 1, .remove = 0, .x = 100, .ys = 94, .view_level = 3});
+    CHECK(pos.reason == Reason::position_refused);
+    CHECK(pos.code == -1);
+    const Result ex = f.run(StationStage{.station = 0, .expand = 1, .view_level = 3});
+    REQUIRE(ex.ok());
+    CHECK(f.net.stations.byte(0, tr::kStationTrack) == 0x75);
+    CHECK(f.run(StationStage{.station = 5, .expand = 1}).reason == Reason::invalid_argument);
+    // Free mode: no booking.
+    const std::int32_t cash = f.state.cash;
+    REQUIRE(f.run(StationStage{.station = 0, .expand = 0, .view_level = 3}, true).ok());
+    CHECK(f.state.cash == cash);
+    CHECK(f.run(LandBuy{.x = 1, .y = 1}).reason == Reason::not_specified);
+    CHECK(f.run(LandSell{.x = 1, .y = 1}).reason == Reason::not_specified);
+    CHECK(f.run(Demolish{.x = 1, .y = 1}).reason == Reason::not_specified);
+}
+
+TEST_CASE("share commands: trade, fees, closed market, free (city-and-market.md 4.6)", "[sim][cmd]") {
+    Fixture f;
+    f.state.share_price[3] = 500;
+    f.c.state.market.volume[3] = 1'000;
+    Result r = f.run(SharesBuy{.company = 3, .quantity = 10});
+    REQUIRE(r.ok());
+    CHECK(r.amount == 5'050);
+    CHECK(f.state.shares_held[3] == 10);
+    CHECK(f.state.expense_fees == 50);
+    r = f.run(SharesSell{.company = 3, .quantity = 5});
+    REQUIRE(r.ok());
+    CHECK(r.amount == -2'475);
+    CHECK(f.state.expense_fees == 50 + 875);
+    CHECK(f.run(SharesBuy{.company = 3, .quantity = 2'000}).reason == Reason::over_volume);
+    CHECK(f.run(SharesBuy{.company = 36, .quantity = 1}).reason == Reason::invalid_argument);
+    const std::int32_t cash = f.state.cash;
+    REQUIRE(f.run(SharesBuy{.company = 3, .quantity = 10}, true).ok());
+    CHECK(f.state.cash == cash);
+    CHECK(f.state.shares_held[3] == 15);
+    f.state.office_hours = 1;
+    CHECK(f.run(SharesBuy{.company = 3, .quantity = 1}).reason == Reason::market_closed);
+}
+
+TEST_CASE("controls and missing models", "[sim][cmd]") {
+    Fixture f;
+    REQUIRE(f.run(SetSpeed{.speed = 80}).ok());
+    CHECK(f.controls.speed == 80);
+    CHECK(f.run(SetSpeed{.speed = 81}).reason == Reason::invalid_argument);
+    REQUIRE(f.run(SetPause{.paused = 1}).ok());
+    CHECK(f.controls.paused);
+    REQUIRE(f.run(SetViewLevel{.level = 2}).ok());
+    CHECK(f.c.view_level == 2);
+    REQUIRE(f.run(SetFastForward{.on = 1}).ok());
+    CHECK(f.state.fast_forward);
+    Target economy_only{.state = &f.state, .rules = &f.rules};
+    CHECK(apply(VehicleBuy{.slot = 0, .model = 1, .cars = 2}, economy_only).reason == Reason::unavailable);
+    CHECK(apply(SharesBuy{.company = 0, .quantity = 1}, economy_only).reason == Reason::unavailable);
+    CHECK(apply(SetSpeed{.speed = 1}, economy_only).reason == Reason::unavailable);
+    CHECK(apply(BankOpen{}, economy_only).ok());
+}
+
+namespace {
+
+// A run of `ticks` ticks on a fresh fixture with the transport world, the commands scheduled up front.
+struct Run {
+    Fixture f;
+    tr::TransportWorld world{f.net};
+    Simulation sim{f.state, world, Rng{}, f.rules};
+    Run() {
+        sim.attach(&f.net, &f.c);
+        f.c.rng = &sim.rng();
+    }
+    [[nodiscard]] std::vector<std::uint8_t> bytes() {
+        f.state = sim.state();
+        auto out = f.snapshot();
+        out.push_back(static_cast<std::uint8_t>(sim.rng().action_counter()));
+        const std::uint32_t rng = sim.rng().state();
+        for (int k = 0; k < 4; ++k) {
+            out.push_back(static_cast<std::uint8_t>((rng >> (8 * k)) & 0xFFU));
+        }
+        return out;
+    }
+};
+
+std::vector<Issued> scenario() {
+    const auto train = static_cast<std::int32_t>(test::kTrainModel);
+    return {{.tick = 0, .free = false, .command = LoanTake{.amount = 200'000, .term = 1}},
+            {.tick = 0, .free = false, .command = TrackDrag{.x = 40, .ys = 34, .view_level = 3, .dir = 5, .steps = 9}},
+            {.tick = 3, .free = false, .command = VehicleBuy{.slot = 0, .model = train, .cars = 2}},
+            {.tick = 5, .free = false, .command = VehiclePlace{.slot = 0, .x = 42, .y = 44, .level = 3}},
+            {.tick = 900, .free = false, .command = SetFastForward{.on = 1}},
+            {.tick = 2'000, .free = true, .command = VehicleBuy{.slot = 30, .model = 43}},
+            {.tick = 2'500, .free = false, .command = SetFastForward{.on = 0}}};
+}
+
+}  // namespace
+
+TEST_CASE("simulation: commands run at step 6 of their tick, journal and results", "[sim][cmd]") {
+    Run run;
+    run.sim.submit(LoanTake{.amount = 1'000, .term = 1});
+    CHECK(run.sim.take_results().empty());
+    CHECK(run.sim.pending_commands() == 1);
+    (void)run.sim.tick();
+    auto results = run.sim.take_results();
+    REQUIRE(results.size() == 1);
+    CHECK(results[0].issued.tick == 0);
+    CHECK(results[0].result.ok());
+    const Result now = run.sim.execute_now(BankOpen{});
+    CHECK(now.ok());
+    REQUIRE(run.sim.journal().size() == 2);
+    CHECK(run.sim.journal()[1].tick == 1);
+    CHECK_FALSE(run.sim.schedule({.tick = 0, .free = false, .command = BankOpen{}}));
+    CHECK(run.sim.check(LoanTake{.amount = 0, .term = 1}).reason == Reason::amount_zero);
+    CHECK(run.sim.journal().size() == 2);  // check() records nothing
+    // Fast forward: the action counter grows on every later tick (rng.md).
+    const std::int16_t counter = run.sim.rng().action_counter();
+    run.sim.submit(SetFastForward{.on = 1});
+    (void)run.sim.run_ticks(3);
+    CHECK(run.sim.rng().action_counter() == counter + 2);
+}
+
+TEST_CASE("determinism: the same command list gives the same state; the journal replays it", "[sim][cmd]") {
+    constexpr std::uint64_t kTicks = 3'000;
+    Run a;
+    Run b;
+    for (const Issued& i : scenario()) {
+        REQUIRE(a.sim.schedule(i));
+        REQUIRE(b.sim.schedule(i));
+    }
+    (void)a.sim.run_ticks(kTicks);
+    (void)b.sim.run_ticks(kTicks);
+    CHECK(a.bytes() == b.bytes());
+    CHECK(a.sim.journal().size() == scenario().size());
+    CHECK(a.f.net.vehicles[0].on_map());
+    // Live submissions at the same ticks, recorded and replayed through JSON.
+    Run live;
+    const auto list = scenario();
+    std::size_t next = 0;
+    for (std::uint64_t t = 0; t < kTicks; ++t) {
+        while (next < list.size() && list[next].tick == t) {
+            if (t % 2 == 0) {
+                (void)live.sim.execute_now(list[next].command, list[next].free);
+            } else {
+                live.sim.submit(list[next].command, list[next].free);
+            }
+            ++next;
+        }
+        (void)live.sim.tick();
+    }
+    CHECK(live.bytes() == a.bytes());
+    const auto replayed = oa4::save::parse_commands(oa4::save::commands_to_json(live.sim.journal()).dump());
+    Run replay;
+    for (const Issued& i : replayed) {
+        REQUIRE(replay.sim.schedule(i));
+    }
+    (void)replay.sim.run_ticks(kTicks);
+    CHECK(replay.bytes() == a.bytes());
+}

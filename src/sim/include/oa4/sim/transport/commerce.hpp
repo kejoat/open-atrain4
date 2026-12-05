@@ -25,6 +25,8 @@ enum class Refusal : std::uint8_t {
     train_in_bus_tool,  // 0x42
     project_train,      // 0x54
     stage_refused,      // station stage -23 / -24 or price 0
+    catalogue_full,     // (0x23, 0xD1): the cell-type catalogue is nearly full (2142:135e)
+    rebuild_failed,     // station stage -21 (rows not free) / -22 (level)
 };
 
 struct ActionResult {

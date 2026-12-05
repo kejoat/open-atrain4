@@ -1,0 +1,12 @@
+{
+  "format": "openA4-commands",
+  "version": 1,
+  "commands": [
+    {"tick": 0, "cmd": "loan_take", "amount": 100000, "term": 1},
+    {"tick": 0, "cmd": "vehicle_buy", "slot": 0, "model": 18, "cars": 2},
+    {"tick": 1, "cmd": "set_speed", "speed": 80},
+    {"tick": 2818, "cmd": "bank_open"},
+    {"tick": 2818, "cmd": "loan_take", "amount": 100000, "term": 1},
+    {"tick": 2900, "cmd": "loan_repay", "slot": 0}
+  ]
+}

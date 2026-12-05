@@ -1,0 +1,97 @@
+#pragma once
+// Validation and execution of player commands (command.hpp) on the simulation state. apply() is the only place that
+// changes state; validate() runs apply() on a copy, so both always agree ("same validity").
+
+#include <cstdint>
+#include <string_view>
+
+#include "oa4/sim/commands/command.hpp"
+#include "oa4/sim/game_state.hpp"
+#include "oa4/sim/rules.hpp"
+
+namespace oa4::sim::transport {
+struct Network;
+}
+namespace oa4::sim::city {
+struct City;
+}
+
+namespace oa4::sim::cmd {
+
+// Player controls that change only the pace, not the results; kept with the simulation so replays carry them.
+struct Controls {
+    std::int32_t speed = 40;  // 0..80
+    bool paused = false;
+    bool operator==(const Controls&) const = default;
+};
+
+// What a command acts on. `net` and `city` may be null (economy-only runs); commands that need them are refused with
+// Reason::unavailable.
+struct Target {
+    GameState* state = nullptr;
+    const RuleOptions* rules = nullptr;
+    transport::Network* net = nullptr;
+    city::City* city = nullptr;
+    Controls* controls = nullptr;
+};
+
+enum class Reason : std::uint8_t {
+    none,
+    invalid_argument,  // outside what the original's dialogs allow (no message in the original)
+    unavailable,       // the model the command needs (transport, city) is not attached
+    not_specified,     // the original's rule is not in docs/spec yet
+    no_early_repayment,
+    // bank (economy.md 9)
+    bank_closed,   // message (speaker, text): day type, 8 before 9:00, 7 from 17:00; 0x404 closed by a news event
+    rich,          // text 0x5A
+    amount_zero,   // text 0x59
+    no_loan_slot,  // message 0x404
+    over_limit,    // text 0x58
+    // vehicles and construction (transport.md 3.8, 6)
+    cannot_afford,  // message 0x0C (cash_check_afford)
+    slot_occupied,
+    slot_empty,
+    on_map,
+    slope_or_switch,
+    wrong_piece,
+    cell_occupied,
+    layout_failed,
+    no_vehicle,
+    bus_in_train_tool,
+    train_in_bus_tool,
+    project_train,
+    stage_refused,
+    catalogue_full,
+    rebuild_failed,
+    start_refused,     // track drag start check (message pair)
+    position_refused,  // station tool status code (Result::code)
+    record_failed,     // (0x14, 0x26): station / stop record not created (the money is booked, quirk 23)
+    // stock market (city-and-market.md 4.6)
+    market_closed,
+    over_volume,
+    no_cash,
+    over_held,
+};
+[[nodiscard]] std::string_view reason_name(Reason r) noexcept;
+
+struct Result {
+    Reason reason = Reason::none;
+    // The original's message for the refusal, as the specs write it: show_message(a, b), or a = 0 and b = a single
+    // message id; for the banker a = speaker portrait (0x1C + size class) and b = text id. 0/0 = no message.
+    std::int32_t message_a = 0;
+    std::int32_t message_b = 0;
+    std::int32_t code = 0;    // station tool status code (DS:0x47EA) or stage result
+    std::int32_t amount = 0;  // money booked (expense, income, interest, fee)
+    std::int32_t index = -1;  // slot, record or station concerned
+    bool news = false;        // the command raised a news (big loan 0x32, majority 8)
+    [[nodiscard]] bool ok() const noexcept { return reason == Reason::none; }
+    bool operator==(const Result&) const = default;
+};
+
+// Executes `c` (step 6 of the tick). Refusals change nothing unless the original changes something on that path
+// (documented quirks: a station whose record fails keeps the booking). Logs the command and result at DEBUG.
+Result apply(const Command& c, const Target& t, bool free = false);
+// The result apply() would give, computed on a copy of the state (nothing changes).
+[[nodiscard]] Result validate(const Command& c, const Target& t, bool free = false);
+
+}  // namespace oa4::sim::cmd
