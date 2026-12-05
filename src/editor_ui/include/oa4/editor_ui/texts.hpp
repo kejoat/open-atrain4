@@ -31,6 +31,8 @@ enum class Str : std::uint16_t {
     view_markers,
     view_reset_layout,
     language,
+    view_ui_scale,
+    view_ui_scale_auto,
     panel_tools,
     panel_inspector,
     panel_catalogue,

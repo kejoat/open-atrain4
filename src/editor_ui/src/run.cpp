@@ -7,6 +7,7 @@
 #include <variant>
 
 #include "oa4/core/log.hpp"
+#include "oa4/editor_ui/ui_scale.hpp"
 #include "oa4/platform/events.hpp"
 #include "oa4/platform/frame_pacer.hpp"
 #include "oa4/platform/window.hpp"
@@ -47,6 +48,7 @@ int run_editor(platform::Window& window, const EditorResources& resources, const
         return 1;
     }
     window.set_title(tr(Str::app_title, config.lang) + std::string{" - OpenA4"});
+    shell.set_display_scale(window.display_scale());
 
     platform::FramePacer pacer(o.headless ? 0 : o.fps);
     render::Rgba32Image rgba;
@@ -56,10 +58,25 @@ int run_editor(platform::Window& window, const EditorResources& resources, const
         while (auto e = window.poll_event()) {
             if (std::holds_alternative<platform::QuitEvent>(*e)) {
                 running = false;
-            } else if (const auto* k = std::get_if<platform::KeyEvent>(&*e);
-                       k != nullptr && k->down && k->keycode == platform::keys::f11) {
-                window.set_fullscreen(!window.fullscreen());
+            } else if (const auto* k = std::get_if<platform::KeyEvent>(&*e); k != nullptr && k->down) {
+                if (k->keycode == platform::keys::f11) {
+                    window.set_fullscreen(!window.fullscreen());
+                } else if ((k->mods & platform::mods::ctrl) != 0) {
+                    namespace pk = platform::keys;
+                    if (k->keycode == pk::plus || k->keycode == pk::equals || k->keycode == pk::keypad_plus) {
+                        shell.step_ui_scale(+1);
+                    } else if (k->keycode == pk::minus || k->keycode == pk::keypad_minus) {
+                        shell.step_ui_scale(-1);
+                    } else if (k->keycode == pk::ascii('0') || k->keycode == pk::keypad_0) {
+                        shell.set_ui_scale(kUiScaleAuto);
+                    }
+                }
             }
+        }
+        // The display can change (window moved to another monitor); Auto follows it.
+        shell.set_display_scale(window.display_scale());
+        if (const float want = static_cast<float>(shell.ui_scale_percent()) / 100.0F; want != window.ui_scale()) {
+            window.set_ui_scale(want);
         }
         render::ScalingSettings scaling;
         scaling.mode = render::AspectMode::native;

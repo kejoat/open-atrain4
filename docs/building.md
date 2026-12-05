@@ -135,6 +135,12 @@ graphics (terrain diamonds only, no game data), which is what the smoke test and
   entry, height and corners, MA, land class, DB/DR stacks), catalogue (DB/DR rows in use against 512/1024),
   validation (filled by the validator, M9.10) and history (undo steps; click a step to go there). View → Reset panel
   layout restores the default arrangement.
+- **UI scale** (`src/editor_ui/src/ui_scale.cpp`): only the ImGui panels scale, the map view keeps its own zoom
+  (the map picture stays pixel-exact). Default is Auto = the display's content scale (Windows "150 %" gives 150 %,
+  rounded to 5 %, 75–250 %). View → UI scale offers Auto and 75, 100, 125, 150, 175, 200, 250 %; Ctrl+Plus / Ctrl+Minus
+  step through the presets, Ctrl+0 returns to Auto. A change applies live (fresh copy of the base style with
+  `ScaleAllSizes`, font re-rasterised at the scaled size) and is stored in `openA4.json` under `"editor": {"ui_scale":
+  n}` (0 = Auto). `--ui-scale <auto|percent>` overrides it for one run without storing it.
 - **Files**: new blank map, new cleared copy of the open map, open, save, save as. Original maps (a folder without
   the editor's `OPENA4.JSON` provenance) open **read-only** (E8): you may edit, but only "Save as" writes, into
   `<user dir>/editor/maps/<name>/`; the original folder is never written. Autosave every 3 minutes into

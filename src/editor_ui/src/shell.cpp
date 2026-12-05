@@ -14,6 +14,7 @@
 #include <sstream>
 
 #include "oa4/core/log.hpp"
+#include "oa4/editor_ui/ui_scale.hpp"
 #include "oa4/save/sidecar.hpp"
 
 namespace oa4::editor_ui {
@@ -62,7 +63,7 @@ bool is_original_folder(const fs::path& folder) {
 }
 
 EditorShell::EditorShell(const EditorResources& resources, EditorConfig config)
-    : res_(resources), config_(std::move(config)), lang_(config_.lang) {
+    : res_(resources), config_(std::move(config)), lang_(config_.lang), ui_scale_(clamp_ui_scale(config_.ui_scale)) {
     if (res_.graphics == nullptr) {
         throw editor::EditorError("editor shell: no map graphics");
     }
@@ -677,6 +678,27 @@ std::optional<std::uint16_t> chord_key(ImGuiKey key) {
 
 }  // namespace
 
+void EditorShell::set_ui_scale(int setting) {
+    const int clamped = clamp_ui_scale(setting);
+    if (clamped == ui_scale_) {
+        return;
+    }
+    OA4_LOG_INFO("editor.ui", "UI scale {} -> {} (applied {} %)", ui_scale_, clamped,
+                 resolve_ui_scale(clamped, display_scale_));
+    ui_scale_ = clamped;
+    if (config_.on_ui_scale_changed) {
+        config_.on_ui_scale_changed(ui_scale_);
+    }
+}
+
+void EditorShell::step_ui_scale(int direction) {
+    set_ui_scale(oa4::editor_ui::step_ui_scale(ui_scale_percent(), direction));
+}
+
+int EditorShell::ui_scale_percent() const noexcept {
+    return resolve_ui_scale(ui_scale_, display_scale_);
+}
+
 void EditorShell::frame(const render::Presentation& where) {
     set_canvas(where.logical);
     ui_menu();
@@ -783,6 +805,17 @@ void EditorShell::ui_menu() {
         ImGui::Separator();
         if (ImGui::MenuItem(t(Str::view_reset_layout))) {
             reset_layout_ = true;
+        }
+        if (ImGui::BeginMenu(t(Str::view_ui_scale))) {
+            if (ImGui::MenuItem(t(Str::view_ui_scale_auto), "Ctrl+0", ui_scale_ == kUiScaleAuto)) {
+                set_ui_scale(kUiScaleAuto);
+            }
+            for (const int p : kUiScalePresets) {
+                if (ImGui::MenuItem(std::format("{} %", p).c_str(), nullptr, ui_scale_ == p)) {
+                    set_ui_scale(p);
+                }
+            }
+            ImGui::EndMenu();
         }
         if (ImGui::BeginMenu(t(Str::language))) {
             if (ImGui::MenuItem("Deutsch", nullptr, lang_ == Lang::de)) {

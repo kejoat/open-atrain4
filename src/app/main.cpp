@@ -34,6 +34,7 @@
 #include "oa4/editor/document.hpp"
 #include "oa4/editor_ui/preview.hpp"
 #include "oa4/editor_ui/run.hpp"
+#include "oa4/editor_ui/ui_scale.hpp"
 #include "oa4/formats/byte_source.hpp"
 #include "oa4/formats/png.hpp"
 #include "oa4/mods/mod_maps.hpp"
@@ -99,7 +100,8 @@ void print_usage(std::FILE* stream) {
           "  --editor [folder]   open the map editor (also: title menu, Extras) on a MAPnn/SAVnn folder or a new\n"
           "                      blank map; original maps open read-only (save changes with Save as). Without --data\n"
           "                      the map is drawn with built-in preview graphics\n"
-          "  --save-as <folder>  editor: after --frames, save the map into this folder (smoke tests)\n");
+          "  --save-as <folder>  editor: after --frames, save the map into this folder (smoke tests)\n"
+          "  --ui-scale <p>      editor: panel scale of this run, auto or 75..250 percent (not stored)\n");
 }
 
 struct Options {
@@ -107,6 +109,7 @@ struct Options {
     bool editor = false;
     fs::path editor_folder;
     fs::path save_as;
+    std::optional<int> ui_scale;  // editor panel scale of this run (percent, 0 = auto); overrides the setting
     fs::path user_dir;
     std::string new_game;
     unsigned load_slot = 0;
@@ -180,6 +183,13 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
         } else if (take_option("--editor", args, i, v, error)) {
             o.editor = true;
             o.editor_folder = fs::path{v};
+        } else if (take_option("--ui-scale", args, i, v, error)) {
+            if (error.empty()) {
+                o.ui_scale = oa4::editor_ui::parse_ui_scale(v);
+                if (!o.ui_scale) {
+                    error = "--ui-scale needs auto or a percentage like 150, got '" + v + "'";
+                }
+            }
         } else if (take_option("--save-as", args, i, v, error)) {
             o.save_as = fs::path{v};
         } else if (take_option("--data", args, i, v, error)) {
@@ -656,10 +666,28 @@ int run_editor_mode(const Options& o, const oa4::app::UserDirs& dirs, oa4::platf
         res.preview = true;
     }
     const bool use_user_dir = !o.headless || !o.user_dir.empty();
+    bool settings_found = false;
+    const oa4::app::Settings stored = oa4::app::load_settings(dirs.config_file(), settings_found);
+    const fs::path config_file = dirs.config_file();
     const oa4::editor_ui::EditorConfig config{
         .user_root = use_user_dir ? dirs.root : fs::path{},
         .lang = language == oa4::app::Language::de ? oa4::editor_ui::Lang::de : oa4::editor_ui::Lang::en,
-        .autosave = use_user_dir};
+        .autosave = use_user_dir,
+        .ui_scale = o.ui_scale.value_or(stored.editor_ui_scale),
+        // Stored right away (re-read first so nothing else in the file is overwritten); --ui-scale and a headless
+        // run without --user-dir never write.
+        .on_ui_scale_changed = [&o, use_user_dir, config_file](int setting) {
+            if (!use_user_dir || o.ui_scale) {
+                return;
+            }
+            bool found = false;
+            oa4::app::Settings s = oa4::app::load_settings(config_file, found);
+            s.editor_ui_scale = setting;
+            std::string error;
+            if (!oa4::app::save_settings(config_file, s, &error)) {
+                OA4_LOG_WARN("app", "UI scale not stored: {}", error);
+            }
+        }};
     return oa4::editor_ui::run_editor(
         window, res, config,
         {.open = o.editor_folder, .save_as = o.save_as, .frames = o.frames, .fps = o.fps, .headless = o.headless});

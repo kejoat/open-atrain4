@@ -186,6 +186,7 @@ TEST_CASE("settings round trip, DIP.DAT defaults, user folders", "[app][settings
     s.hour12 = true;
     s.speed = 62;
     s.zoom = 3;
+    s.editor_ui_scale = 150;
     s.extras.smooth_scrolling = true;
     CHECK(s.rules.vanilla());  // a fresh install: every fix and tweak off
     s.rules.fix.no_self_block = true;
@@ -199,6 +200,18 @@ TEST_CASE("settings round trip, DIP.DAT defaults, user folders", "[app][settings
         bad << "{ nope";
     }
     CHECK(app::load_settings(dir / "bad.json", found) == app::Settings{});
+    {
+        // The editor's UI scale: a damaged value is clamped (0 = automatic, else 75..250).
+        std::ofstream odd(dir / "odd.json");
+        odd << R"({"editor": {"ui_scale": 9000}})";
+    }
+    CHECK(app::load_settings(dir / "odd.json", found).editor_ui_scale == 250);
+    {
+        std::ofstream odd(dir / "odd2.json");
+        odd << R"({"editor": {"ui_scale": 20}})";
+    }
+    CHECK(app::load_settings(dir / "odd2.json", found).editor_ui_scale == 75);
+    CHECK(app::load_settings(dir / "missing.json", found).editor_ui_scale == 0);
 
     std::vector<std::uint8_t> dip(32, 0);
     dip[0x04] = 1;

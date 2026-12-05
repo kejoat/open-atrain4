@@ -60,7 +60,8 @@ struct Settings {
     bool day_night = true;             // DS:0x0EEC
     int speed = kDefaultSpeed;         // Spieltakt 0..80
     bool fullscreen = false;
-    int zoom = 0;  // whole-number zoom of the map screen canvas; 0 = automatic (render::auto_zoom)
+    int editor_ui_scale = 0;  // map editor panels in percent (75..250); 0 = automatic (display content scale)
+    int zoom = 0;             // whole-number zoom of the map screen canvas; 0 = automatic (render::auto_zoom)
     Extras extras{};
     sim::RuleOptions rules{};  // bug fixes and tweaks chosen for the next new game (all off = original rules)
     friend bool operator==(const Settings&, const Settings&) = default;

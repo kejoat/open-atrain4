@@ -69,6 +69,8 @@ struct Window::Impl {
     bool imgui_context = false;  // partial set-up, for cleanup after a failed init
     bool imgui_platform = false;
     bool imgui_renderer = false;
+    ImGuiStyle base_style{};  // unscaled, for set_ui_scale
+    float ui_scale = 1.0F;
     bool imgui_frame = false;  // begin_ui_frame() called, ImGui::Render() pending
     RendererInfo info;
 
@@ -172,9 +174,8 @@ Window::Window(const WindowOptions& options) : impl_(std::make_unique<Impl>()) {
         io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
         const float scale = display_scale();
         ImGui::StyleColorsDark();
-        ImGuiStyle& style = ImGui::GetStyle();
-        style.ScaleAllSizes(scale);
-        style.FontScaleDpi = scale;
+        impl_->base_style = ImGui::GetStyle();
+        set_ui_scale(scale);
         impl_->imgui_platform = ImGui_ImplSDL3_InitForSDLRenderer(impl_->window, impl_->renderer);
         if (!impl_->imgui_platform) {
             detail::throw_sdl_error("ImGui_ImplSDL3_InitForSDLRenderer", std::format("renderer={}", impl_->info.name));
@@ -282,6 +283,23 @@ render::Size Window::size() const {
 
 float Window::pixel_density() const {
     return impl_->density();
+}
+
+void Window::set_ui_scale(float scale) {
+    if (!impl_->imgui_context) {
+        return;
+    }
+    scale = std::clamp(scale, 0.5F, 4.0F);
+    ImGuiStyle& style = ImGui::GetStyle();
+    style = impl_->base_style;
+    style.ScaleAllSizes(scale);
+    style.FontScaleDpi = scale;
+    impl_->ui_scale = scale;
+    OA4_LOG_DEBUG("platform", "ImGui scale {:.2f}", scale);
+}
+
+float Window::ui_scale() const {
+    return impl_->ui_scale;
 }
 
 float Window::display_scale() const {

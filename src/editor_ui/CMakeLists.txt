@@ -12,6 +12,7 @@ openA4_add_module(editor_ui
         src/shell.cpp
         src/texts.cpp
         src/tools.cpp
+        src/ui_scale.cpp
         src/tools/terrain_tool.cpp
         src/tools/transport_tool.cpp
         src/view.cpp

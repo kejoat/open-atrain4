@@ -33,6 +33,30 @@ foreach(f ${map_files})
     endif()
 endforeach()
 
+# UI scale 200 %: the panels run at twice the size (the map view is unaffected); the scale is logged and, being a
+# command-line override, never written to the settings.
+execute_process(
+    COMMAND "${APP}" --editor --headless --frames 10 --user-dir "${WORK_DIR}/user200" --ui-scale 200
+            --log-level debug
+    RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err)
+if(NOT result EQUAL 0)
+    message(FATAL_ERROR "openA4 --editor --ui-scale 200 failed with exit code ${result}")
+endif()
+if(NOT "${out}${err}" MATCHES "ImGui scale 2[.]00")
+    message(FATAL_ERROR "the editor did not apply the 200 % UI scale:\n${out}${err}")
+endif()
+if(EXISTS "${WORK_DIR}/user200/openA4.json")
+    file(READ "${WORK_DIR}/user200/openA4.json" settings_text)
+    if(settings_text MATCHES "\"ui_scale\": *200")
+        message(FATAL_ERROR "--ui-scale must not be stored in the settings")
+    endif()
+endif()
+execute_process(COMMAND "${APP}" --editor --headless --frames 2 --ui-scale abc RESULT_VARIABLE result
+                OUTPUT_QUIET ERROR_QUIET)
+if(result EQUAL 0)
+    message(FATAL_ERROR "openA4 --ui-scale abc must fail")
+endif()
+
 execute_process(
     COMMAND "${APP}" --editor "${WORK_DIR}/no-such-map" --headless --frames 2 --user-dir "${WORK_DIR}/user"
     RESULT_VARIABLE result OUTPUT_QUIET ERROR_QUIET)

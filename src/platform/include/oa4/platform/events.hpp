@@ -17,6 +17,12 @@ inline constexpr Keycode escape = 0x1B;
 inline constexpr Keycode enter = 0x0D;
 inline constexpr Keycode space = 0x20;
 inline constexpr Keycode f11 = 0x40000044;
+inline constexpr Keycode plus = 0x2B;    // '+' (own key on e.g. German layouts)
+inline constexpr Keycode equals = 0x3D;  // '=' (Ctrl+'=' is Ctrl+Plus on US layouts)
+inline constexpr Keycode minus = 0x2D;
+inline constexpr Keycode keypad_plus = 0x40000057;
+inline constexpr Keycode keypad_minus = 0x40000056;
+inline constexpr Keycode keypad_0 = 0x40000062;
 // Letters and digits are their lower-case ASCII code.
 [[nodiscard]] constexpr Keycode ascii(char c) noexcept {
     return static_cast<Keycode>(static_cast<unsigned char>(c));

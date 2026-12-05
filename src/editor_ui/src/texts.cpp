@@ -37,6 +37,8 @@ constexpr std::array<Entry, static_cast<std::size_t>(Str::count_)> kTexts{{
     {"Markierungen", "Markers"},
     {"Fensteranordnung zurücksetzen", "Reset panel layout"},
     {"Sprache", "Language"},
+    {"Oberflächengröße", "UI scale"},
+    {"Automatisch (Bildschirm)", "Automatic (display)"},
     {"Werkzeuge", "Tools"},
     {"Eigenschaften", "Inspector"},
     {"Katalog", "Catalogue"},
