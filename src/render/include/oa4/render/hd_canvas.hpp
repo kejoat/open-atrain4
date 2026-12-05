@@ -54,34 +54,8 @@ public:
     // Empty until the first true-colour pixel; then per pixel 0 or formats::pack_true_colour.
     [[nodiscard]] std::span<const std::uint32_t> colours() const noexcept { return colours_; }
 
-    // The scale x scale block of logical pixel `p` (ignored outside area()). Inline: the map renderer calls it for
-    // every pixel it writes while HD is on.
-    void put(Point p, std::uint8_t index) noexcept {
-        const std::int32_t lx = p.x - area_.x;
-        const std::int32_t ly = p.y - area_.y;
-        if (lx < 0 || ly < 0 || lx >= area_.w || ly >= area_.h) {
-            return;
-        }
-        const auto w = static_cast<std::size_t>(size_.w);
-        const std::size_t first = offset(lx * scale_, ly * scale_);
-        std::uint8_t* d = indices_.data() + first;
-        if (scale_ == 2) {
-            d[0] = index;
-            d[1] = index;
-            d[w] = index;
-            d[w + 1] = index;
-        } else {
-            for (std::int32_t y = 0; y < scale_; ++y, d += w) {
-                std::fill_n(d, scale_, index);
-            }
-        }
-        if (!colours_.empty()) {
-            std::uint32_t* c = colours_.data() + first;
-            for (std::int32_t y = 0; y < scale_; ++y, c += w) {
-                std::fill_n(c, scale_, 0U);
-            }
-        }
-    }
+    // The scale x scale block of logical pixel `p` (ignored outside area()).
+    void put(Point p, std::uint8_t index) noexcept;
     // Logical rectangle `rect` (clipped to area()) set to `index`, true colours removed.
     void fill(Rect rect, std::uint8_t index) noexcept;
     // The pixels of `fb` inside `rect` (logical, clipped to fb and area()) as blocks.

@@ -148,6 +148,33 @@ void HdCanvas::reset(Rect area, std::int32_t scale, std::uint8_t fill) {
     colours_.clear();
 }
 
+void HdCanvas::put(Point p, std::uint8_t index) noexcept {
+    const std::int32_t lx = p.x - area_.x;
+    const std::int32_t ly = p.y - area_.y;
+    if (lx < 0 || ly < 0 || lx >= area_.w || ly >= area_.h) {
+        return;
+    }
+    const auto w = static_cast<std::size_t>(size_.w);
+    const std::size_t first = offset(lx * scale_, ly * scale_);
+    std::uint8_t* d = indices_.data() + first;
+    if (scale_ == 2) {
+        d[0] = index;
+        d[1] = index;
+        d[w] = index;
+        d[w + 1] = index;
+    } else {
+        for (std::int32_t y = 0; y < scale_; ++y, d += w) {
+            std::fill_n(d, scale_, index);
+        }
+    }
+    if (!colours_.empty()) {
+        std::uint32_t* c = colours_.data() + first;
+        for (std::int32_t y = 0; y < scale_; ++y, c += w) {
+            std::fill_n(c, scale_, 0U);
+        }
+    }
+}
+
 void HdCanvas::fill(Rect rect, std::uint8_t index) noexcept {
     const std::int32_t x0 = (std::max(rect.x, area_.x) - area_.x) * scale_;
     const std::int32_t y0 = (std::max(rect.y, area_.y) - area_.y) * scale_;
