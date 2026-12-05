@@ -21,7 +21,6 @@
 #include <fstream>
 #include <memory>
 #include <optional>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -100,8 +99,8 @@ std::optional<Command> line_command(const editor::Document& doc, const save::Jso
                 error = std::format("tool {} needs \"from\": [x, y], \"to\": [x, y] and \"level\"", tool);
                 return std::nullopt;
             }
-            return SimCommand{editor::track_drag_command(doc.network().tables, kind, bool_field(j, "remove"), *from,
-                                                         *to, *level)};
+            return SimCommand{
+                editor::track_drag_command(doc.network().tables, kind, bool_field(j, "remove"), *from, *to, *level)};
         }
     }
     if (!at) {
