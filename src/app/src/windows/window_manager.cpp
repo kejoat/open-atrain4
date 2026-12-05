@@ -29,6 +29,16 @@ bool table_reports(const ui::HitTable& table, std::uint16_t code) noexcept {
 bool WindowManager::open(WindowContext& ctx, const WindowEntry& entry) {
     OA4_LOG_SCOPE("WindowManager::open", "name={} event={:#x} fmt={} open={}", entry.name, entry.event, entry.fmt_id,
                   open_.size());
+    for (std::size_t i = 0; i < open_.size(); ++i) {
+        if (open_[i].entry == &entry && !open_[i].window->modal()) {
+            GameWindow* window = open_[i].window.get();
+            if (window->retrigger(ctx) == Step::close) {
+                close_at(ctx, i);
+                return false;
+            }
+            return true;
+        }
+    }
     if (entry.open_command) {
         // ui.md 8.4: opening the window changes the game state; a command keeps journals and replays identical.
         const sim::cmd::Result r = ctx.issue(*entry.open_command);
@@ -167,6 +177,14 @@ void WindowManager::day(WindowContext& ctx) {
 void WindowManager::hour(WindowContext& ctx) {
     for (std::size_t i = 0; i < open_.size(); ++i) {
         open_[i].window->on_hour(ctx);
+    }
+}
+
+void WindowManager::map_redrawn(WindowContext& ctx) {
+    for (std::size_t i = 0; i < open_.size(); ++i) {
+        if (!open_[i].window->modal()) {
+            open_[i].window->on_map_redrawn(ctx);
+        }
     }
 }
 

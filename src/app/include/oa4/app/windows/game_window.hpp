@@ -101,6 +101,11 @@ public:
     // Refresh hooks of open windows (the Umsatz bar redraws once per game day, ui.md 11).
     virtual void on_day(WindowContext& ctx);
     virtual void on_hour(WindowContext& ctx);
+    // The map view was drawn again under a non-modal window (it covered the window's pixels): draw it anew.
+    virtual void on_map_redrawn(WindowContext& ctx);
+    // The window's opener was triggered again while the window is open (UMSATZ steps its stage, ui.md 11).
+    // Step::close closes it. Only non-modal windows get this.
+    virtual Step retrigger(WindowContext& ctx);
     // Restores what open() drew. Default: closes the A4.FMT windows drawn with draw_fmt in reverse order.
     virtual void close(WindowContext& ctx);
 
