@@ -1,0 +1,56 @@
+#pragma once
+// The remake-only catalogue extension (roadmap M9.16, docs/spec/formats/saves.md 13, ADR 0006, map-editor.md E7).
+//
+// With tweak.unlimited_catalogue the cell catalogue (DB) may grow beyond the 512 rows of DB.DAT. A map or save that
+// needs more rows keeps the original's files for everything that fits (MB, MR bit 12, the first 512 DB rows, DC of
+// them) and stores the rest in OPENA4.JSON under "catalogue": the rows 512.. and the high part of every cell's type.
+// Such a set is clearly remake-only: SaveSet::write stores AV.DAT with the scenario word 0, so the original lists the
+// slot as empty (saves.md 2.5) instead of misreading the map, and the sidecar keeps the real number; SaveSet::read puts
+// it back. A map that fits 511 stacks is always written as plain original files (compacted first if needed).
+//
+//   save::store_map_layers(net.map, set);                   // vanilla files, or vanilla files + extension
+//   if (auto why = save::load_map_layers(set, net.map, rules.tweak.unlimited_catalogue)) throw Error(*why);
+
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <string_view>
+
+#include "oa4/save/json.hpp"
+#include "oa4/save/save_set.hpp"
+#include "oa4/sim/transport/map_layers.hpp"
+
+namespace oa4::save {
+
+inline constexpr std::string_view kCatalogueKey = "catalogue";  // OPENA4.JSON top-level key
+inline constexpr std::int64_t kCatalogueFormat = 1;             // bump when the object's layout changes
+
+struct CatalogueExtensionInfo {
+    std::size_t rows = 0;   // DB rows incl. the 512 of DB.DAT
+    unsigned scenario = 0;  // the scenario number AV.DAT hides (0 = not recorded yet)
+};
+// The extension a set carries (from its sidecar), or nullopt for a set of the original's format.
+[[nodiscard]] std::optional<CatalogueExtensionInfo> catalogue_extension(const SaveSet& set);
+// Same for a folder (reads only OPENA4.JSON; for slot lists and the DOSBox copy guard).
+[[nodiscard]] std::optional<CatalogueExtensionInfo> catalogue_extension(const std::filesystem::path& folder);
+
+// The "catalogue" object of `map` (needs map.extended()): format, rows, db (hex rows 512..) and mx (128 hex lines).
+[[nodiscard]] Json catalogue_to_json(const sim::transport::MapLayers& map);
+
+// Writes the seven layer files (MB, MR, MH, MA, DB, DR, DC) of `map` into `set`. An extended map is compacted on a copy
+// first; when it still needs more than 512 rows, the extension goes into the sidecar (remake_only), DC.DAT gets the
+// recount and true is returned. Otherwise any old extension is removed from the sidecar and false is returned.
+bool store_map_layers(const sim::transport::MapLayers& map, SaveSet& set);
+
+// Reads the seven layer files and the extension of `set` into `map`. nullopt on success; else why (the file sizes are
+// wrong, the extension is malformed or newer, or the set needs the unlimited catalogue and `allow_unlimited` is false:
+// "remake-only map ..."). An extended set is recounted (its counts are derived) and turns map.unlimited_catalogue on.
+[[nodiscard]] std::optional<std::string> load_map_layers(const SaveSet& set, sim::transport::MapLayers& map,
+                                                         bool allow_unlimited);
+
+// "<what> uses the unlimited cell catalogue (N stacks; the original holds 511) ...": the refusal text for vanilla mode.
+[[nodiscard]] std::string unlimited_refusal(std::string_view what, const CatalogueExtensionInfo& info);
+
+}  // namespace oa4::save

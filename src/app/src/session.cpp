@@ -12,6 +12,7 @@
 
 #include "oa4/core/log.hpp"
 #include "oa4/core/version.hpp"
+#include "oa4/save/catalogue_ext.hpp"
 #include "oa4/save/new_game.hpp"
 #include "oa4/sim/city/state.hpp"
 #include "oa4/sim/city/tables.hpp"
@@ -191,6 +192,13 @@ SlotInfo read_slot_info(const fs::path& folder) {
             const save::Sidecar sc = save::Sidecar::from_json_text(text);
             info.modded = !sc.mods.empty();
             info.remake_only = sc.remake_only;
+            // M9.16: a remake-only catalogue hides the scenario number from the original (AV word 0 = 0).
+            if (const save::Json* ext = sc.unknown.find(save::kCatalogueKey); ext != nullptr && !info.used) {
+                if (const save::Json* n = ext->find("scenario")) {
+                    info.scenario = static_cast<unsigned>(n->as_int(0));
+                    info.used = info.scenario != 0;
+                }
+            }
         } catch (const std::exception& e) {
             OA4_LOG_DEBUG("app", "{}: OPENA4.JSON not readable for the slot list: {}", folder.string(), e.what());
         }
@@ -204,7 +212,8 @@ GameSession::GameSession() {
 }
 GameSession::~GameSession() = default;
 
-void GameSession::setup_transport(const world::GameTables& tables) {
+void GameSession::setup_transport(const world::GameTables& tables, const std::string& origin,
+                                  bool unlimited_catalogue) {
     net_ = std::make_unique<tr::Network>();
     for (const world::DgroupWindow& w : tables.transport.windows) {
         net_->tables.load(w.ds, w.bytes);
@@ -221,11 +230,12 @@ void GameSession::setup_transport(const world::GameTables& tables) {
     if (!tables.transport.stop_name_template.empty()) {
         net_->tables.stop_name_template = tables.transport.stop_name_template;
     }
-    if (!net_->map.load_raw(set_.file(SaveFile::mb), set_.file(SaveFile::mr), set_.file(SaveFile::mh),
-                            set_.file(SaveFile::ma), set_.file(SaveFile::db), set_.file(SaveFile::dr),
-                            set_.file(SaveFile::dc)) ||
-        !set_.read_network(*net_)) {
-        throw SessionError("the map layers or transport records have the wrong size (see the log)");
+    // M9.16: a set with the remake-only catalogue extension needs tweak.unlimited_catalogue.
+    if (const auto problem = save::load_map_layers(set_, net_->map, unlimited_catalogue)) {
+        throw SessionError(std::format("{}: {}", origin, *problem));
+    }
+    if (!set_.read_network(*net_)) {
+        throw SessionError("the transport records have the wrong size (see the log)");
     }
     world_ = std::make_unique<tr::TransportWorld>(*net_);
 }
@@ -250,7 +260,7 @@ std::unique_ptr<GameSession> GameSession::new_game(save::SaveSet files, const st
         s->mods_ = SessionMods::for_new_game(*mods);
     }
     if (tables != nullptr) {
-        s->setup_transport(*tables);
+        s->setup_transport(*tables, folder, rules.tweak.unlimited_catalogue);
     }
     s->rules_hash_ = apply_effective_rules(tables, patch, s->mods_.get(), s->net_.get(), rules, s->rule_set_);
     sim::World& world = s->world_ ? static_cast<sim::World&>(*s->world_) : sim::null_world();
@@ -315,7 +325,7 @@ std::unique_ptr<GameSession> GameSession::load(const fs::path& folder, const wor
         }
     }
     if (tables != nullptr) {
-        s->setup_transport(*tables);
+        s->setup_transport(*tables, folder.string(), game_rules.tweak.unlimited_catalogue);
     }
     s->rules_hash_ = apply_effective_rules(tables, patch, s->mods_.get(), s->net_.get(), game_rules, s->rule_set_);
     if (s->net_) {
@@ -431,13 +441,6 @@ void GameSession::sync_set() {
     set_.set_av(av_, save::AvWriteMode::canonical);
     if (net_) {
         set_.write_network(*net_);
-        set_.file(SaveFile::mb) = net_->map.mb;
-        set_.file(SaveFile::mr) = u16_le(net_->map.mr);
-        set_.file(SaveFile::mh) = net_->map.mh;
-        set_.file(SaveFile::ma) = net_->map.ma;
-        set_.file(SaveFile::db) = net_->map.db;
-        set_.file(SaveFile::dr) = net_->map.dr;
-        set_.file(SaveFile::dc) = u16_le(net_->map.dc);
     } else {
         set_.write_network(sim_->state());
     }
@@ -456,6 +459,10 @@ void GameSession::sync_set() {
         mods_->write(sc, sim_->state());
     }
     sc.vanilla = r.vanilla() && sc.mods.empty();
+    if (net_) {
+        // The layers last: a map beyond 511 stacks marks the sidecar remake-only (catalogue_ext.hpp, M9.16).
+        save::store_map_layers(net_->map, set_);
+    }
 }
 
 save::IoReport GameSession::save(const fs::path& folder) {
@@ -506,6 +513,9 @@ world::MapData GameSession::map_data() const {
         f.dr = net_->map.dr;
         f.dc = u16_le(net_->map.dc);
         f.at = net_->at_bytes();
+        if (net_->map.extended()) {
+            f.mx = net_->map.mx;  // DB above holds the rows >= 512 too
+        }
     } else {
         f.mb = set_.file(SaveFile::mb);
         f.mr = set_.file(SaveFile::mr);

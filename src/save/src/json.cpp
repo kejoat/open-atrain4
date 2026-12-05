@@ -403,6 +403,17 @@ void Json::set(std::string key, Json value) {
     items_.push_back(std::move(value));
 }
 
+bool Json::erase(std::string_view key) {
+    for (std::size_t i = 0; kind_ == Kind::object && i < keys_.size(); ++i) {
+        if (keys_[i] == key) {
+            keys_.erase(keys_.begin() + static_cast<std::ptrdiff_t>(i));
+            items_.erase(items_.begin() + static_cast<std::ptrdiff_t>(i));
+            return true;
+        }
+    }
+    return false;
+}
+
 void Json::push_back(Json value) {
     if (kind_ != Kind::array) {
         *this = array();

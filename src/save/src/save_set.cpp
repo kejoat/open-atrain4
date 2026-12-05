@@ -8,6 +8,7 @@
 
 #include "oa4/core/log.hpp"
 #include "oa4/formats/error.hpp"
+#include "oa4/save/catalogue_ext.hpp"
 #include "oa4/sim/clock.hpp"
 #include "oa4/sim/economy.hpp"
 
@@ -269,6 +270,16 @@ void SaveSet::read_into(const std::filesystem::path& folder, SetKind kind, IoRep
             }
         }
     }
+    // A remake-only catalogue extension (saves.md 13): AV.DAT hides the scenario number, the sidecar keeps it.
+    if (const auto ext = catalogue_extension(*this); ext && ext->scenario != 0) {
+        auto& av = file(SaveFile::av);
+        if (av.size() >= 2 && av[0] == 0 && av[1] == 0) {
+            av[0] = static_cast<std::uint8_t>(ext->scenario & 0xFFU);
+            av[1] = static_cast<std::uint8_t>(ext->scenario >> 8U);
+            OA4_LOG_DEBUG("save", "'{}': remake-only catalogue ({} rows), scenario {} from the sidecar",
+                          folder.string(), ext->rows, ext->scenario);
+        }
+    }
     OA4_LOG_DEBUG("save", "read '{}' as {}: {} issue(s)", folder.string(), is_save_ ? "save" : "map",
                   report.issues.size());
 }
@@ -288,6 +299,28 @@ void SaveSet::write(const std::filesystem::path& folder, WriteKind kind, IoRepor
     }
     const bool to_save = kind == WriteKind::save_folder;
     const std::size_t count = to_save ? kFileCount : kMapFileCount;
+    // Remake-only catalogue extension (saves.md 13): scenario word 0 in AV.DAT, so the original lists the slot as
+    // empty; the number goes into the sidecar's "catalogue" object.
+    std::optional<Sidecar> sidecar = sidecar_;
+    std::vector<std::uint8_t> hidden_av;
+    if (sidecar) {
+        if (const Json* ext = sidecar->unknown.find(kCatalogueKey); ext != nullptr && ext->is_object()) {
+            hidden_av = file(SaveFile::av);
+            if (hidden_av.size() >= 2) {
+                const unsigned scenario = hidden_av[0] | (hidden_av[1] << 8U);
+                hidden_av[0] = 0;
+                hidden_av[1] = 0;
+                Json patched = *ext;
+                if (scenario != 0) {
+                    patched.set("scenario", Json::number(scenario));
+                }
+                sidecar->unknown.set(std::string{kCatalogueKey}, std::move(patched));
+                sidecar->remake_only = true;
+                OA4_LOG_INFO("save", "'{}': remake-only catalogue extension, AV.DAT written with scenario 0 (was {})",
+                             folder.string(), scenario);
+            }
+        }
+    }
     for (std::size_t i = 0; i < count; ++i) {
         const FileSpec& spec = kSpecs[i];
         // A map has no event files: its save is the state events_reset leaves (saves.md 10).
@@ -302,7 +335,9 @@ void SaveSet::write(const std::filesystem::path& folder, WriteKind kind, IoRepor
                 std::ranges::fill(reset, std::uint8_t{0});
             }
         }
-        const auto& data = reset.empty() ? file(spec.id) : reset;
+        const auto& data = !reset.empty()                                    ? reset
+                           : (spec.id == SaveFile::av && !hidden_av.empty()) ? hidden_av
+                                                                             : file(spec.id);
         if (data.size() != spec.size) {
             report.issues.push_back({std::string(spec.name), IssueKind::unreadable, data.size(), spec.size,
                                      std::format("buffer has {} bytes, expected {}", data.size(), spec.size)});
@@ -330,8 +365,8 @@ void SaveSet::write(const std::filesystem::path& folder, WriteKind kind, IoRepor
     if (marker && !write_bytes(folder / *marker, marker_bytes)) {
         report.issues.push_back({*marker, IssueKind::unreadable, 0, 0, "cannot write marker file"});
     }
-    if (sidecar_) {
-        const std::string text = sidecar_->to_json_text();
+    if (sidecar) {
+        const std::string text = sidecar->to_json_text();
         const auto* begin = reinterpret_cast<const std::uint8_t*>(text.data());
         if (!write_bytes(folder / std::string(kSidecarFileName), std::span(begin, text.size()))) {
             report.issues.push_back(
