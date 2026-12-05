@@ -2176,6 +2176,29 @@ TEST_CASE("settings: the wheel mode defaults to zoom, persists and reads the old
     CHECK(read(R"({"extras":{}})") == app::WheelMode::zoom);
 }
 
+TEST_CASE("settings: the ghost preview (P2) is on in the remake, off in the Classic reference, and persists",
+          "[app][settings][ghost]") {
+    const fs::path dir = temp_dir("ghost_settings");
+    bool found = false;
+    CHECK(app::Settings{}.extras.ghost_preview);
+    app::Settings s;
+    s.extras.ghost_preview = false;
+    REQUIRE(app::save_settings(dir / "openA4.json", s, nullptr));
+    CHECK(app::load_settings(dir / "openA4.json", found) == s);
+    // Files without the key: on, unless the player chose the Classic canvas.
+    const auto read = [&](const char* json) {
+        {
+            std::ofstream out(dir / "old.json");
+            out << json;
+        }
+        return app::load_settings(dir / "old.json", found).extras.ghost_preview;
+    };
+    CHECK(read(R"({"extras":{}})"));
+    CHECK_FALSE(read(R"({"extras":{"classic_canvas":true}})"));
+    CHECK(read(R"({"extras":{"classic_canvas":true,"ghost_preview":true}})"));
+    CHECK_FALSE(read(R"({"extras":{"ghost_preview":false}})"));
+}
+
 TEST_CASE("map wheel: zooms between full and half size, scroll mode and the Classic canvas do not",
           "[app][wheel][ui]") {
     {

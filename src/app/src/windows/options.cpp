@@ -1,6 +1,6 @@
 // Optionen, window 93 (ui.md 17): the original's 408 x 200 window verbatim (ZEITANZEIGE, MUSIK, RASTER, SYMBOLLEISTE,
 // NACHRICHT, TAG/NACHT; chosen button green with white text), then a rule and the remake's own options in the same
-// look (language, canvas, scrolling, build over, auto-connect of slopes). The records come from the player's A4.FMT;
+// look (language, canvas, scrolling, build over, auto-connect of slopes, build preview). The records come from the player's A4.FMT;
 // without window 93 there (tests) the built-in copy of the German file below is used. Hit ids are 1000 + record index,
 // so the original's buttons keep the ids of the original (economy.md 13.1: 0x3E8 / 0x3E9 clock, 0x3EA..0x3EE music,
 // 0x3EF.. grid, quick menu, message, day and night).
@@ -32,7 +32,7 @@ constexpr std::int32_t kExtrasY = 209;
 constexpr std::int32_t kExtrasPitch = 37;
 constexpr std::int32_t kColumnW = 192;
 constexpr std::int32_t kExtrasBottom = 11;
-constexpr int kExtraSections = 8;  // section 6 (build over) changes rules
+constexpr int kExtraSections = 9;  // section 6 (build over) changes rules
 // Row of the volumes: the first one below the last extra section.
 constexpr int kVolumeRow = (kExtraSections + 1) / 2;
 // The last row holds the volumes (Settings::music_volume / effects_volume, 0..100, 0 = off; settings_changed() hands
@@ -132,6 +132,9 @@ public:
         build(ctx);
         height_ = static_cast<std::int32_t>(window_().height);
         at_ = sys_->menu_window_position(kMenuItem, {kWidth, height_});
+        // The remake rows make the window taller than the original's: it moves up as far as it must to end inside the
+        // 640 x 480 dialog area (on a taller canvas it stays at the menu row).
+        at_.y = std::min(at_.y, ctx.dialog_origin().y + kDialogHeight - height_);
         sys_->close_system_menu();
         set_hit_offset(at_);
         ui::Desktop& desk = ctx.desktop();
@@ -259,7 +262,9 @@ private:
                 s.language = left ? Language::de : Language::en;
                 break;
             case 1:
+                // The Classic canvas is the vanilla reference: choosing it turns the ghost preview off, leaving it on.
                 x.classic_canvas = left;
+                x.ghost_preview = !left;
                 break;
             case 2:
                 x.smooth_scrolling = left;
@@ -276,8 +281,11 @@ private:
             case 6:
                 x.build_over = left;
                 break;
-            default:
+            case 7:
                 x.auto_connect = left;
+                break;
+            default:
+                x.ghost_preview = left;
                 break;
         }
     }
@@ -307,6 +315,7 @@ private:
             {Text::drag_scrolling, e.drag_scrolling, Text::on, Text::off},
             {Text::build_over, e.build_over, Text::on, Text::off},
             {Text::auto_connect, e.auto_connect, Text::on, Text::off},
+            {Text::ghost_preview, e.ghost_preview, Text::on, Text::off},
         }};
         records.push_back(rec('L', {8, kRuleY, kWidth - 9, kRuleY, 0, 0}));
         for (int k = 0; k < kExtraSections; ++k) {

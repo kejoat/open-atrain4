@@ -1082,6 +1082,7 @@ int run_game(const Options& given, const oa4::app::UserDirs& dirs, const std::st
     }
     if (o.classic) {
         settings.extras.classic_canvas = true;
+        settings.extras.ghost_preview = false;  // the vanilla reference keeps the original cursor
     }
     if (o.zoom != 0) {
         settings.zoom = o.zoom;
@@ -1122,6 +1123,7 @@ int run_game(const Options& given, const oa4::app::UserDirs& dirs, const std::st
         OA4_LOG_INFO("app", "map editor closed: back to the title screen");
         settings = oa4::app::load_settings(dirs.config_file(), found);  // the editor stores its UI scale there
         settings.extras.classic_canvas = settings.extras.classic_canvas || o.classic;
+        settings.extras.ghost_preview = settings.extras.ghost_preview && !o.classic;
         settings.fullscreen = window.fullscreen();
         title_opts.new_game.clear();
         title_opts.no_intro = true;
