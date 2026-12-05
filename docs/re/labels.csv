@@ -93,7 +93,7 @@ address,name,comment
 2965:46ad,glyph8_draw,image 0x1DCFD; 8x8 glyph (sequential layout), text colour on index 11, opaque
 28ad:046c,text16_draw,image 0x18F3C; draws a string with the 16-pixel font, 8 px advance, ends below 0x20 or at 'p'
 28ad:0560,text8_draw,image 0x19030; draws a string with the 8-pixel font, advance 9 (L) / 6 (S), space 4 / 3
-28ad:0150,number_draw,image 0x18C20; right-aligned number with the 16-pixel fonts
+28ad:0150,number_draw,"right-aligned number cells, value in units of 10 DM gets a trailing 0, ',' every DS:0x0EEA digits; see docs/spec/ui.md 8.2"
 2f8a:1bcb,image_blit,copies an image with a .256-style header to the screen (opaque)
 2965:4b3d,blit_sprite_clipped,image 0x1E18D; map sprite id from T0n.X32 via TILE.DAT at y + offset[id]; index 0 transparent
 2965:4ceb,sprite_draw_half,image 0x1E33B; half-size map sprite
@@ -429,7 +429,7 @@ address,name,comment
 5051:1178,inside_terrain,image 0x41688; 1 if a corner of the cell is above 4*level; see docs/spec/transport.md
 5051:11b4,terrain_class,image 0x416C4; Super Project terrain class 0-4 of a cell; see docs/spec/transport.md
 5051:1220,ground_land_class,image 0x41730; land class of the DB sprite at the ground level; see docs/spec/transport.md
-5388:1002,market_list_build,subsidiary market list builder; only caller is the new-game branch of 4917:000c (about 18.4k draws; order: rr(0,127) x2, per cell rr(0,60) and rr(45,145) per listed cell, then 1856 x rr(0,20)); see docs/spec/city-and-market.md 3.5 and economy.md 12
+5388:1002,market_list_build,"subsidiary market list builder; called by the new-game branch of 4917:000c AND (near) by subsidiary_window 5388:0002 on every opening of the Filialen window (about 18.4k draws; order: rr(0,127) x2, per cell rr(0,60) and rr(45,145) per listed cell, then 1856 x rr(0,20)); see docs/spec/city-and-market.md 3.5, ui.md 8.4"
 7448:3256,holiday_table,DS:0x3296 two signed day bytes per month (Jan 1 0; Dec 25 26); fixed holidays of calendar_day_type; see docs/spec/economy.md
 6a1a:9364,subsidiary_counter,far segment 6a1a; i16 per subsidiary; counter of this fiscal year (N of subsidiary_value); see docs/spec/city-and-market.md 3.4
 6a1a:9764,subsidiary_counter_prev,far segment 6a1a; i16 per subsidiary; last year's counter (P of subsidiary_value); see docs/spec/city-and-market.md 3.4
@@ -490,3 +490,80 @@ address,name,comment
 7448:3d84,tool_price_counts,DS:0x3DC4 i16 number of price words per tool (group offsets of tool_price)
 7448:478a,station_straights,DS:0x47CA word[8]: rail straights along a [o] (0x43/0x41)
 7448:47ea,station_row_dir,DS:0x482A word[8] row direction a per type T (also bytes DS:0x47C6[o]); 0x483A / 0x484A / 0x485A: platform / track template
+1177:0580,command_button_dispatch,"events 0x80..0x8E: left sub-menu toggles (0x80 upper, 0x82 Bauen, 0x83 Projekt), 0x89 sales bar stage, 0x8A..0x8E bottom-bar windows; TURNPAGE.VOC for 0x89..0x8C; see docs/spec/ui.md 9"
+4e91:017a,sales_bar_click,sales bar buttons 0x3E8..0x3F4 (series DS:0x10AE) and 0x3F5..0x3F7 (range DS:0x10B0); see docs/spec/ui.md 10
+4e91:038a,sales_bar_close,"drops windows 70..72, redraws the right panel and the map; clears the bar hit table 6a1a:9F88"
+4e91:0342,sales_bar_series_mark,marks the selected series button (colour 0 / 9 / 0x0C by stage)
+52c6:0006,report_window,"Bericht: balance_sheet_update, windows 73..77, waits for Esc; not a Ghidra function; see docs/spec/ui.md 11"
+5388:0002,subsidiary_window,Filialen event loop (windows 79 / 78); ui.md 13
+531f:000c,growth_window,"Wachstum: city statistics 1bba:0182, window 80, NAME buttons edit city / company name; see docs/spec/ui.md 13"
+531f:0132,growth_window_draw,"window 80 content: graph, distribution bars (colours 0xCB / 0xCC), counts"
+518d:0278,stock_window,"Börse: hours check, STOCK.VOC, STOCK.256 on PLTJ.COL, windows 81 + 82; see docs/spec/ui.md 14"
+5560:000c,text_input,"on-screen keyboard window 19 (EDIT), max 20 chars, A-Z/0-9/space/BS mapped to its grid; returns on OK, Esc cancels"
+28ad:00a0,number_print_signed,"number_print: grey style, minus sign, separators"
+28ad:00c4,number_print_unsigned,"number_print: grey style, no sign, separators"
+28ad:00e6,number_print_plain,"number_print: grey style, no sign, no separators"
+28ad:0108,number_print_signed_white,"number_print: white-box style (0xBF), minus sign, separators"
+28ad:012e,number_print_unsigned_white,"number_print: white-box style (0xBF), no sign, separators"
+28ad:000a,number_cell_draw,"one 16-px cell (code + 0x20) at x, y in the printer's font and colours"
+1822:26e0,month_bar_chart,"correction of the comment: generic bar chart of n i32 values (series table DS:0x1E32), index 0 rightmost, auto scale 1/2/10/20/..., hollow 3-px bars; see ui.md 2.11"
+1822:1340,fmt_button_mark,redraws one A4.FMT button of the current window in a given colour (selected state)
+1822:1326,fmt_button_mark2,variant of 1822:1340 used by the Filialen and Börse windows (hypothesis)
+1e54:0818,tool_cursor_draw,XOR map cursor of a tool: footprint w x h and a shape word; see docs/spec/ui.md 15.3
+1e54:0972,tool_cursor_erase,erases the tool cursor
+4820:0196,music_play,CD track n+1 (n = 0 stops); DS:0x0E08 = n; tracks 6/8/9/11 skipped at speed > 61; see docs/spec/ui.md 17
+4820:0214,music_loop_check,called from the event poll: restarts the track when its end time (DOS clock) has passed
+4820:02f4,sound_effect_stub,empty (retf): every construction / purchase sound effect of the CD build is silent
+4c42:043a,speak_number,"speaks a number digit by digit with DIGITn.VOC, music paused; Esc aborts"
+36bd:0004,schedule_time_window,"correction of schedule_info_window: window 23 is the departure-time chooser of SETZEN / ALLE SET, returns 100 on cancel"
+36bd:36a2,schedule_months_window,window 28 SPEZIAL: month mask of a schedule
+4a2b:0002,info_window,"System > Spielinfo: window 5, music track 7; sub-windows 6..9 via 4a2b:0c56"
+586a:000a,speed_window,window 10 Geschwindigkeit
+586a:023e,pause_program_window,window 11 Programmierung Pause
+586a:0736,quit_window,window 13 Beenden
+1177:3902,map_click,event 0xA0 without a tool: opens the station / bus-stop window (3c1f:0f8a) at a station cell
+1822:1e9c,widget_name_field,P 6: one framed name field
+1822:1ee2,widget_info_frame,P 7: frame lines of the vehicle info block
+1822:2dca,widget_level_column,P 9 / 20: column of n cells (EBENE level slider)
+1822:2568,chart_grid_draw,"chart / scroll-track grid of series s (DS:0x1E32 table): 0x0B lines, every 5th row and g-th column 0xCB; see ui.md 2.11"
+1822:2b74,chart_backdrop,filled 0x0F box behind a chart incl. label margin by label mode
+1822:2c1e,chart_redraw_offscreen,backdrop + grid + bars drawn at y+480 and copied back (flicker-free chart refresh)
+2282:3422,fmt_picture_draw,"A4.FMT I/J picture: p0<512 single tile, else 7x5 tile grid with draw mode from p0-512; see ui.md 2.10"
+2282:3826,tile_picture_compose,"composes an isometric tile picture off screen at (0,480), centres it in the box with offsets p1/p2 (>=100 = negative) and copies it clipped"
+2282:36e2,picture_builtin_cells,fills the 35 picture cells with 0xFF and one code from the table DS:0x0215 (p0-512 >= 60)
+2965:1386,cursor_hide_in_rect,hides the software mouse cursor if it lies within the given rectangle
+33d2:05a0,model_list_draw,P 10..13: vehicle model pictures of the purchase windows
+4e91:09ac,sales_graph_draw,"sales bar graph: series button DS:0x10AE -> array, period DS:0x10B0, series table row stage-1; skipped while the left clip > 32"
+4e91:04b2,sales_cash_hook,window hook 70..72: cash row with clip set-up
+4e91:05d2,sales_rows_hook,window hook 71/72: category rows
+4e91:07fa,sales_totals_hook,window hook 72: totals row and period button mark
+4e91:066a,sales_rows_draw,"per category: income, expenses ('-'), result ('=') of the chosen period"
+4e91:08ac,sales_totals_draw,"GESAMT row: summed income, expenses, result"
+4e91:1126,sales_cursor_protect,correction: not a graph; hides the mouse cursor over the bar content before the daily refresh
+518d:088c,stock_list_draw,Boerse company list; also recomputes shares held DS:0x1ABE and their value DS:0x1190 (AKTIVA row AKTIEN)
+518d:0b5e,stock_info_draw,Boerse INFO / trade part incl. 13-week chart (series 12)
+58e8:0008,milestone_message,"capital / track-length milestone message (show_message), used instead of windows 89..91"
+58e8:0054,milestone_window_stub,empty (retf): content hook of windows 88..91
+3df6:1884,vehicle_panel_info_redraw,"right panel: redraws vehicle info of the chosen train/bus; only on panel events, not on a timer"
+3df6:23b8,vehicle_panel_redraw,right panel: vehicle grid + info redraw (caller not found)
+36bd:301a,schedule_stop_action_set,"sets the selected stop's action 0..4 (DURCH, NACH, UMKEHR, AB, 1 STUNDE)"
+5388:04bc,subsidiary_detail_hook,window 78 content hook: 04ec + 05dc + rows from 0
+5388:04ec,subsidiary_title_draw,"EIGENE / AUF DEM MARKT title, VERK<OK> / KAUF<OK> label"
+5388:05dc,subsidiary_rows_setup,row grid kind 60 (1822:19ec) and the site-view button mark
+5388:06ca,subsidiary_rows_draw,the seven list rows from the first row; figures of 13d2
+5388:09fe,subsidiary_row_mark,swap 0x0B/0xCB and 0x90/0xBF in the chosen row
+5388:0aa2,subsidiary_category_mark,swap colours in the chosen category row
+5388:0b78,subsidiary_categories_draw,"window 79 content: BAR, names, counts, LAND (1177:3630)"
+5388:0d9c,subsidiary_counts_draw,the 21 counts of the current list
+5388:0e8e,subsidiary_count_draw,BAR and the count of the chosen category
+5388:0fa0,subsidiary_track_draw,P 78 scroll track (337a:000e)
+5388:13d2,subsidiary_offer_figures,"total, profit, growth, value / 4, commission of one row"
+5388:167a,subsidiary_buy,buy an offer of the market list
+5388:18ce,subsidiary_sell,sell an owned subsidiary (entry-k construction-check quirk)
+5388:1b0a,subsidiary_site_view,"LAGE / PUNKT preview, ZU STANDORT camera"
+1177:3630,land_counts,"STRAS/SCHI, FREILAND, GEBIRGE, AGRAR cell counts into DS:0x1628"
+2142:1340,subsidiary_profit,margin % x counter / 100
+28ad:066e,number_print_suffix,suffix glyph ('%' -> cell 0x45) then number_print
+337a:000e,scroll_track_init,P track widget: position from total / visible / first
+337a:02fa,scroll_track_draw,track picture and thumb
+3df6:0e56,overview_strip_draw,64-column satellite strip with a cross (PUNKT)
