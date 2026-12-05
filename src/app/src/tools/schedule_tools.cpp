@@ -10,11 +10,14 @@
 #include <array>
 #include <format>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "../windows/factories.hpp"
+#include "oa4/app/session.hpp"
 #include "oa4/core/log.hpp"
+#include "oa4/render/satellite.hpp"
 #include "oa4/ui/desktop.hpp"
 #include "oa4/ui/fmt_window.hpp"
 #include "tool_session.hpp"
@@ -56,6 +59,20 @@ struct Column {
     std::int32_t w;
 };
 constexpr std::array<Column, 5> kColumns{{{0, 112}, {113, 20}, {134, 17}, {152, 63}, {216, 64}}};
+
+// Pictures of the statistics part (ui.md 16.4): the station picture (36bd:1748, map view clip 328..583 x 114..226;
+// an empty row fills (328, 114)-(584, 227) with 0x0B) and the network map (3df6:0b4c at (328, 235)) with the yellow
+// cross of the selected stop's station (36bd:2e6a).
+constexpr render::Rect kStationPicture{328, 114, 256, 113};
+constexpr render::Rect kStationPictureEmpty{328, 114, 257, 114};
+constexpr std::uint8_t kStationPictureFill = 0x0B;
+constexpr render::Point kNetworkMapAt{328, 235};
+constexpr std::int32_t kCrossRight = 582;   // horizontal line x 328..582
+constexpr std::int32_t kCrossBottom = 355;  // vertical line y 235..355
+constexpr std::uint8_t kCrossColour = 0xB7;
+// The camera of the station picture: top-left cell (x - 13, y - level - 25) of the station's anchor.
+constexpr int kCameraDx = 13;
+constexpr int kCameraDy = 25;
 
 constexpr std::int32_t kDefaultStop = 14;  // nibble 14: one-hour stop
 constexpr std::int32_t kPassNibble = 15;
@@ -407,6 +424,44 @@ private:
             draw_count(ctx, stat(net::kStatFreight) * 2, value_x, kToolWindowAt.y + 54, 6, !has);
             draw_count(ctx, rank, value_x, kToolWindowAt.y + 73, 6, !has);
         }
+        draw_pictures(ctx, table, has ? std::optional<std::size_t>{stop} : std::nullopt);
+    }
+
+    // Station picture, network map and cross (ui.md 16.4). The original draws the station picture only after the
+    // mouse has rested for 500 polls of its loop; the remake draws it at once.
+    static void draw_pictures(WindowContext& ctx, const net::StopTable& table, std::optional<std::size_t> stop) {
+        ui::Desktop& desk = ctx.desktop();
+        const ui::CursorPause pause(desk);
+        const bool hovered = desk.hover().suspend(desk.canvas());
+        render::Framebuffer8& fb = desk.canvas().framebuffer();
+        std::int32_t sx = 0;
+        std::int32_t sy = 0;
+        if (stop) {
+            sx = table.x(*stop);
+            sy = table.y(*stop);
+            const std::int32_t level = table.level(*stop);
+            ctx.draw_map_preview(kStationPicture, {sx - kCameraDx, sy - level - kCameraDy});
+        } else {
+            fb.fill_rect(kStationPictureEmpty, kStationPictureFill);
+        }
+        const world::GameTables* tables = ctx.game_tables();
+        const GameSession* session = ctx.session();
+        if (tables != nullptr && session != nullptr) {
+            try {
+                const render::SatelliteMap sat(tables->satellite);
+                sat.draw_route_map(fb, session->map_data(), kNetworkMapAt);
+                if (stop) {
+                    // 36bd:2e6a: x = 328 + 2 x; y = 235 + y - 6 for y > 6, else 235 + y.
+                    const std::int32_t cx = kNetworkMapAt.x + 2 * sx;
+                    const std::int32_t cy = kNetworkMapAt.y + (sy > 6 ? sy - 6 : sy);
+                    fb.fill_rect({kNetworkMapAt.x, cy, kCrossRight - kNetworkMapAt.x + 1, 1}, kCrossColour);
+                    fb.fill_rect({cx, kNetworkMapAt.y, 1, kCrossBottom - kNetworkMapAt.y + 1}, kCrossColour);
+                }
+            } catch (const std::exception& e) {
+                OA4_LOG_WARN("app", "schedule: network map not drawn ({})", e.what());
+            }
+        }
+        desk.hover().resume(desk.canvas(), hovered);
     }
 
     bool bus_;

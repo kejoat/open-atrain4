@@ -237,7 +237,7 @@ caller does not draw the dynamic content itself. Every drawing of a window, also
 |---|---|
 | 0; 1, 2; 3, 8 | `1822:0cca`; `1822:0ce8`; `1822:0cf8` (not traced) |
 | 30, 35, 50, 51, 54 (track tools) | `454e:21c2` (button state of the track tool) |
-| 31, 36; 33, 38; 32, 37, 34, 39 | `42b4:0890`; `3c1f:0a0a`; `1822:0d64`, `0d6c`, `0d74`, `0d7c` (34 and 39 add the stop-list grid, kind 10: 1 × 8 rows of 280 × 18 at (40, 205) → ids 0x100…0x107) |
+| 31, 36; 33, 38; 32, 37, 34, 39 | `42b4:0890`; `3c1f:0a0a`; `1822:0d64` → `33d2:03ac`, `0d6c` → `3465:033e`, `0d74` → `36bd:10d2`, `0d7c` → `36bd:27ee` (pictures: 16.4.1; 34 and 39 add the stop-list grid, kind 10: 1 × 8 rows of 280 × 18 at (40, 205) → ids 0x100…0x107) |
 | 40–49, 52, 53 (buildings, land) | `1822:0d9a`: variant and storey state of the tool (`2282:1618`, `2282:166e`); window 49 first `2282:1916`; tools 11–17 also a 0xCB frame (`2965:3918`); 48 first resets `DS:0x382E` |
 | 55, 56 | Super Project dialogs `5051:03c0`, `5051:0ba4` |
 | 70 / 71 / 72 | sales bar: graph `4e91:09ac(stage − 1)`, cash row `4e91:04b2`; from 71 the category rows `4e91:05d2`; 72 also the totals `4e91:07fa` (section 11) |
@@ -264,8 +264,8 @@ c × r of w × h" means a kind-k grid (2.4) of c columns and r rows, cells w × 
 | 6 | 31, 34, 36, 39 | `1822:1e9c`: one framed name field (dashed placeholder) | none |
 | 7 | 31, 36 | `1822:1ee2`: the frame lines of the vehicle info block (TYP … ERTRAG) | none |
 | 9 | 22 (EBENE) | `1822:2dca(x, y, 16)`: the 16-cell level column (filled 0x0B, x … x + 24); the labels are record texts | kind 310 at (x, y + 1): 1 × 16 of 25 × 7 → 0x22C + level row |
-| 10 / 11 / 12 | 32 | `33d2:05a0(n − 10, x, y)`: the train model pictures of a column group | 10: kinds 210, 220, 230 at x + 1, x + 137, x + 273: 1 × 10 of 135 (134) × 18; 11: none; 12: kinds 240 / 241 (1 × 1 of 123 / 122 × 18 at x + 1 / x + 125) and 242 / 247 (1 × 5 at y + 21) |
-| 13 | 37 | the bus model pictures | kind 252 at (x + 1, y): 1 × 10 of 102 × 18 |
+| 10 / 11 / 12 | 32 | `33d2:05a0(n − 10, x, y)`: the picture `SYARYO<n − 9>.256` (16.4.1) | 10: kinds 210, 220, 230 at x + 1, x + 137, x + 273: 1 × 10 of 135 (134) × 18; 11: none; 12: kinds 240 / 241 (1 × 1 of 123 / 122 × 18 at x + 1 / x + 125) and 242 / 247 (1 × 5 at y + 21) |
+| 13 | 37 | the same: `SYARYO4.256` | kind 252 at (x + 1, y): 1 × 10 of 102 × 18 |
 | 20 | not used in the German file | `1822:2dca(x, y, 12)` (12 cells) | kind 310: 1 × 12 of 25 × 7 |
 | 73–77 | 73–77 | chart grid `1822:2568(x + 8, y, n − 70, 0)` (2.11) | none |
 | 78–82 | 78, 34 / 39, 80, 81, 82 | the same at (x, y), series n − 70: 78, 79 and 81 are the dotted scroll-bar tracks between the ▲ / ▼ buttons, 80 and 82 the Wachstum and Börse charts | none |
@@ -1258,10 +1258,75 @@ open)*: the stop list shows every station (bus stop) of the AS / SB table with t
 bits, because the original's own list (diagram table `5c31:DDBE`, platforms, VERLÄNGERN, LÖSCHEN, renaming) has no
 sim command yet; DURCH = nibble 15, NACH = stop (15 → 14) without TURN, UMKEHR = stop with TURN, AB / SETZEN /
 ALLE SET = the chooser, 1 STUNDE = nibble 14. Window 23's content (24 hour buttons at (12 + 28 h, 40 / 68)) and the
-positions of windows 23 (124, 166) and 28 (152, 166) are invented (no capture); the model pictures (`P` 10–13), the
-station picture and route map of 34 / 39, the scroll track `P` 79 and the selected-model frame colour (0xC1) are
-open. The click level of the placement tool is the highest level with a track piece at (x, ys + 2L), else the
+positions of windows 23 (124, 166) and 28 (152, 166) are invented (no capture); the scroll track `P` 79 is open.
+The pictures follow 16.4.1 (the station picture without the original's rest delay). The click level of the placement tool is the highest level with a track piece at (x, ys + 2L), else the
 ground level.
+
+#### 16.4.1 Pictures of the vehicle and schedule windows **[new 2026-12-05]** *(code; pixels verified against the captures tools/03, 05, 08)*
+
+All positions on the screen, with the window at (16, 16).
+
+**Model pictures (`P` 10–13, `33d2:05a0(k, x, y)`).** The widget puts the digit k + 1 into the name template
+`SYARYO?` (DS:0x46E0; the loader adds the extension), loads that picture and draws it whole and opaque at
+(X + x, Y + y), the `P` record's position. The four sheets are the model lists themselves, backgrounds included:
+
+| `P` | Picture | Size | Record in 32 / 37 | Shows |
+|---|---|---|---|---|
+| 10 | `SYARYO1.256` | 408 × 96 | (8, 34) | passenger trains, three columns, rows 1–5 |
+| 11 | `SYARYO2.256` | 408 × 95 | (8, 129) | the same columns, rows 6–10 |
+| 12 | `SYARYO3.256` | 248 × 115 | (8, 226) | monorails 31, 32 and freight trains 33–42 |
+| 13 | `SYARYO4.256` | 104 × 190 | 37: (8, 33) | buses 43–52 |
+
+**Model frames** (window hooks: `33d2:0752` for 32, `3465:0538` for 37), drawn after the pictures on every window
+draw: outlines (mode 1) in **0x0F** around every model cell, then the chosen model's outline in **0xCC**. The frames
+are 20 pixels high, so neighbours share a line (the light grid of the captures). Window 32, model m (DS:0x1088,
+raised to 1 when below):
+
+- m 1–30, column c = (m − 1) / 10, row r = (m − 1) % 10: (24 + 136 c, 49 + 19 r) – (24 + 136 (c + 1) − c / 2,
+  68 + 19 r);
+- m 31, 32, column c = m − 31: (24 + 124 c, 241) – (148 + 123 c, 260);
+- m 33–42, i = (m − 33) % 5, c = (m − 33) / 5: (24 + 124 c, 262 + 19 i) – (148 + 123 c, 281 + 19 i).
+
+The 0x0F pass draws all 30 upper frames and 2 × 6 lower ones (row 0 at y 241, rows 1–5 at y 243 + 19 i). Window 37
+(model DS:0x1090, raised to 43 when below): (24, 48 + 19 i) – (127, 67 + 19 i) with i = m − 43, ten frames.
+
+**TECHNISCHE ANGABEN picture** (`33d2:05e0(m, x, y)`, called by the KAUF / VERK state routines `33d2:03f2` and
+`3465:036a`): for 0 < m < 53 the template `TCARD??` (DS:0x46E8) gets the two digits of m − 1 and `TCARDnn.256`
+(256 × 40 for trains, 208 × 40 for buses: front and side view) is drawn opaque at (280, 256) in window 32 and
+(24, 256) in window 37. m is the chosen model in KAUF mode and the chosen slot's model in VERK mode; an empty slot
+draws nothing (the last picture stays). The same routine then prints the model name at (x + 8, y + 46), the type
+text (far string table DS:0x07C0 + 4 m, e.g. PERSONENZUG) at (x + 80, y + 46), and KAPAZITÄT (byte DS:0x01C6 + m)
+and GRUNDTARIF (word DS:0x0158 + 2 m, divided by 4) as numbers whose first cell is at x + 144, y + 65 / y + 84.
+
+**Station picture of the schedule windows** (`36bd:1748`, and the schedule loop at `36bd:0740…07fe`): window 0's map
+view (`152e:0330`) at full size with the camera set for the call to the top-left cell (sx − 13, sy − L − 25), from the
+station's anchor bytes +0, +1, +2 (AS record for 34, SB record for 39), redrawn into (328, 114)–(584, 227), so
+clipped to x 328…583, y 114…226. The station is the selected stop's (or the one under the cursor on the network map,
+`36bd:28de`); without one the box (328, 114)–(584, 227) is filled with 0x0B (mode 2). Timing quirk: the loop draws
+the picture only after the mouse has rested for 500 polls (`DS:0x46F6`) and only when the station differs from the
+one drawn last (`DS:0x46FC`); the window hook draws it at once for the stale index `DS:0x46FA`, which the loop then
+corrects. The statistics (name, passengers, freight, rank) change at once.
+
+**Network map** (`3df6:0b4c(328, 235, 0)`, drawn by the loop once after each window draw, `DS:0x46F0` = 1): map rows
+6…126 at y = 235 + r − 6, all 128 columns two pixels wide from x 328, in groups of four like the satellite panel
+(even row `c0 c0 c1 c1 c2 c2 c3 c3`, odd row `p c0 c0 c1 c1 c2 c2 c3`, p = the last colour of the previous odd row's
+group; p starts at 0 for the whole map and is never reset). Cell colour (`3df6:0d06`): 0xB2 by default; for a
+track/road cell the first level from 11 down to 0 whose `DR` sprite is not 0xFF and has a colour T ≠ 0 gives T (with
+a third argument ≠ 0: T 0xFF → 0xE2, 0xD4 → 0xD5, 0xD5 → 0xEB); otherwise a cell of type ≠ 0 takes
+T[`DB(type, max(3, lowest corner level))`] if that is ≠ 0 and then becomes **0 unless it is 0xD3** (water). So land
+is black, water blue, the network in its satellite colours, and 0xB2 is left only for type-0 cells. With
+`DS:0x1EB6` ≠ 0 the routine draws every cell 4 × 2 pixels (`3df6:0c74`); the Spielinfo line map (`4a2b:072e`) calls
+it at (56, 144) with the third argument `DS:0x1EAC + 2 · DS:0x0FDA` *(code; that large mode and the line overlay of
+the Spielinfo window are not traced yet)*.
+
+**Cross** (`36bd:2e6a`, when the selected row's station changes, `DS:0x46F8`): the old cross is restored from a saved
+copy (`36bd:3830` / `3908`), then two lines in 0xB7: horizontal at y = 235 + (sy − 6 if sy > 6, else sy) from x 328
+to 582, vertical at x = 328 + 2 sx from y 235 to 355. An empty row only removes the old cross.
+
+**Verification (2026-12-05).** Remake screenshots against the DOSBox captures (Como): window 32: the three `SYARYO`
+pictures with all frames and the TCARD picture match 100 % (39,168 + 38,760 + 28,520 + 10,240 pixels); window 37:
+`SYARYO4` with its frames and TCARD 100 %; window 34 with the station CHEMICAL: network map 99.97 % (8 pixels, track
+cells that differ between the two game states), station picture 98.93 % (only a train standing elsewhere).
 
 ### 16.5 Super Projects (25, 26)
 
@@ -1454,7 +1519,12 @@ in the original).
 | `1822:0d80…1088` | (part of `fmt_draw_window`) | window content hooks, 2.8 |
 | `1822:16e8` / `19ec` | `fmt_widget_draw` / `fmt_grid_entry_add` | `P` widgets, 2.9 |
 | `1822:1e9c` / `1ee2` / `2dca` | `widget_name_field` / `widget_info_frame` / `widget_level_column` | `P` 6, 7, 9 / 20 |
-| `33d2:05a0` | `model_list_draw` | `P` 10–13 |
+| `33d2:05a0` | `model_list_draw` | `P` 10–13: `SYARYO<k + 1>.256` |
+| `33d2:03ac` / `0752` / `03f2` / `05e0` | `train_buy_hook` / `train_model_frames` / `train_buy_state` / `model_card_draw` | 16.4.1 |
+| `3465:033e` / `0538` / `036a` | `bus_buy_hook` / `bus_model_frames` / `bus_buy_state` | 16.4.1 |
+| `36bd:10d2` / `27ee` / `1748` / `2e6a` | `schedule_hook` / `bus_schedule_hook` / `schedule_station_draw` / `schedule_cross_draw` | 16.4.1 |
+| `36bd:3830` / `3908` | `cross_save` / `cross_restore` | 16.4.1 |
+| `3df6:0b4c` / `0c74` / `0d06` | `network_map_draw` / `network_group_large` / `network_cell_colour` | 16.4.1 |
 | `2282:3422` / `3826` / `36e2` | `fmt_picture_draw` / `tile_picture_compose` / `picture_builtin_cells` | `I` / `J`, 2.10 |
 | `2282:4072` / `361e` | `picture_sprite_list` / `office_row_pictures` | 2.10 |
 | `1822:2568` / `2b74` / `2c1e` | `chart_grid_draw` / `chart_backdrop` / `chart_redraw_offscreen` | 2.11 |
