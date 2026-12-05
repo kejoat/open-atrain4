@@ -175,6 +175,25 @@ void write_synthetic_mod(const std::filesystem::path& folder) {
     const IndexedImage wrong{.width = 32, .height = 6, .pixels = Bytes(32 * 6, 5)};
     write(folder / "sprites/T01.X32/1.png", formats::encode_png_indexed(wrong, map_palette));
 
+    // HD art (D6 (b)): sprite 0 and TEST.256 at 2x in true colour (gradients), sprite 0 at 3x with a wrong height.
+    const auto gradient = [](std::uint32_t w, std::uint32_t h, bool holes) {
+        Bytes px;
+        for (std::uint32_t y = 0; y < h; ++y) {
+            for (std::uint32_t x = 0; x < w; ++x) {
+                const bool clear = holes && (x < w / 4 || x >= w * 3 / 4 || y < h / 4 || y >= h * 3 / 4);
+                px.insert(px.end(), {static_cast<std::uint8_t>(x * 255 / w), static_cast<std::uint8_t>(y * 255 / h),
+                                     160, static_cast<std::uint8_t>(clear ? 0 : 255)});
+            }
+        }
+        return formats::encode_png_rgba(w, h, px);
+    };
+    fs::create_directories(folder / "hd/2x/sprites/T01.X32");
+    fs::create_directories(folder / "hd/3x/sprites/T01.X32");
+    fs::create_directories(folder / "hd/2x/pictures");
+    write(folder / "hd/2x/sprites/T01.X32/0.png", gradient(64, 16, true));
+    write(folder / "hd/3x/sprites/T01.X32/0.png", gradient(96, 21, true));  // 3 x 8 = 24 rows expected
+    write(folder / "hd/2x/pictures/TEST.256.png", gradient(128, 64, false));
+
     // ASC08L.M08: 544 bytes = 68 glyphs of 8 rows -> 5 rows of 16 glyphs.
     IndexedImage font{.width = 128, .height = 40, .pixels = Bytes(128 * 40, 0)};
     for (std::size_t y = 0; y < font.height; ++y) {

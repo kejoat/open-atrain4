@@ -12,6 +12,7 @@
 #include "oa4/core/log.hpp"
 #include "oa4/formats/byte_source.hpp"
 #include "oa4/formats/error.hpp"
+#include "oa4/formats/hd_image.hpp"
 
 namespace oa4::viewer {
 
@@ -217,9 +218,17 @@ void AssetCache::replace_image(const AssetFile& file, LoadedImage& image) {
         return;
     }
     const Palette& palette = image.own_palette ? *image.own_palette : palettes_[default_palette_for(file)].palette;
+    std::size_t owner = 0;
     if (auto r = mods_->replacements().picture(file.key, image.image, palette)) {
+        owner = r->source.layer_index;
         image.image = std::move(r->image);
         image.info += " [replaced by " + r->source.to_string() + "]";
+    }
+    // HD art (D6 (b)) is checked against the original here (logged, counted in the self test); the viewer shows 1x.
+    for (std::int32_t k = formats::kMinArtScale; k <= formats::kMaxArtScale; ++k) {
+        if (auto r = mods_->replacements().hd_picture(file.key, image.image, palette, k, owner)) {
+            image.info += std::format(" [{}x art by {}]", k, r->source.to_string());
+        }
     }
 }
 
@@ -227,8 +236,14 @@ void AssetCache::replace_sprite(std::size_t sprite_id, Sprite& sprite) {
     if (mods_ == nullptr || sprite.image.pixels.empty()) {
         return;
     }
-    if (auto r = mods_->replacements().sprite(sprite_id, sprite, palettes_[default_map_palette()].palette)) {
+    const Palette& palette = palettes_[default_map_palette()].palette;
+    std::size_t owner = 0;
+    if (auto r = mods_->replacements().sprite(sprite_id, sprite, palette)) {
+        owner = r->source.layer_index;
         sprite.image = std::move(r->image);
+    }
+    for (std::int32_t k = formats::kMinArtScale; k <= formats::kMaxArtScale; ++k) {
+        static_cast<void>(mods_->replacements().hd_sprite(sprite_id, sprite, palette, k, owner));  // checked, logged
     }
 }
 
