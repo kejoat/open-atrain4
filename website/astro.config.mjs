@@ -46,6 +46,7 @@ export default defineConfig({
 				Footer: './src/components/Footer.astro',
 			},
 			sidebar: [
+				group('Catalogue', 'Katalog', 'catalogue'),
 				group('How the game works', 'So funktioniert das Spiel', 'how-it-works'),
 				group('Tips & tricks', 'Tipps & Tricks', 'tips'),
 				group('Modding', 'Modding', 'modding'),

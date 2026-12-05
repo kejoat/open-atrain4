@@ -1,0 +1,34 @@
+---
+title: Catalogue
+description: "Every train, bus, track type, station and building of A IV Network$ with prices, effects, strengths and weaknesses."
+sidebar:
+  order: 1
+---
+
+import { LinkCard, CardGrid } from '@astrojs/starlight/components';
+import Screenshot from '../../../components/Screenshot.astro';
+
+This is the player's catalogue: **everything you can buy or build**, what it costs, what it does for your company and
+your cities, and when it is worth it. Every entry has a small fact box, a short text and a list of strengths and
+weaknesses, and every page has a guide to choosing.
+
+<Screenshot shot="cat-vehicle-menu" scale={2} alt="The left menu of the game opened on Trains and Buses: track building, placement, purchase, station and schedule for rail, and the same five entries for road." caption="The Trains & Buses menu of the game: the catalogue pages follow its entries." />
+
+<CardGrid>
+	<LinkCard title="Trains" href="/open-atrain4/catalogue/trains/" description="30 passenger trains, 2 monorails, 10 freight trains and the 2 Super Project trains." />
+	<LinkCard title="Buses" href="/open-atrain4/catalogue/buses/" description="The 10 bus models, from the cheap TYPE-S to the W-DECK 3." />
+	<LinkCard title="Track & roads" href="/open-atrain4/catalogue/track-and-roads/" description="Rail, road, slopes, tunnels, bridges, monorail and the Super Projects." />
+	<LinkCard title="Stations & bus stops" href="/open-atrain4/catalogue/stations/" description="Small and large, expansion stages, upkeep and what they do for growth." />
+	<LinkCard title="Buildings" href="/open-atrain4/catalogue/buildings/" description="Every building tool: factories, hotels, shops, offices, residences, parks, airport, port." />
+	<LinkCard title="Land & subsidiaries" href="/open-atrain4/catalogue/land-and-subsidiaries/" description="Buying and selling land, and the Filialen window for your businesses." />
+</CardGrid>
+
+## About the numbers
+
+- **Money** is shown in the Deutsche Mark of the German CD. Prices in other editions are scaled, see [editions](/open-atrain4/how-it-works/editions/).
+  All amounts are multiples of 10 DM, see [money and accounting](/open-atrain4/how-it-works/money/).
+- The values come from the program of the original game (checked against the game's own purchase window where it shows them), not from
+  the manual, which gives only a few examples from an earlier edition.
+- *From the manual* marks a paraphrase of the game's manual; *read from the code* means we found it in the program.
+  We do not repeat the manual's text or the game's tables; the cards give the key figures and our own assessment.
+- Pictures are screenshots of the running game. Where one is still missing, the page shows a marked placeholder.
