@@ -89,6 +89,7 @@ inline constexpr std::uint16_t satellite = 0x94;  // Ctrl-S
 inline constexpr std::uint16_t map_view = 0xA0;
 inline constexpr std::uint16_t bug_fixes = 0x1F0;  // the Extras pages, for screenshots (--press)
 inline constexpr std::uint16_t gameplay_tweaks = 0x1F1;
+inline constexpr std::uint16_t rule_info = 0x1F2;  // the Bug fixes page with an info box open
 }  // namespace code
 
 class GameApp {
@@ -194,6 +195,9 @@ private:
     bool rules_click(std::int32_t id);
     void rules_remember();
     void rules_scroll(int rows);
+    // Info box of the rule row `row` (index into RulePage::rows()); opens after the rules page closed itself.
+    [[nodiscard]] ModalWindow rule_detail_window(std::size_t row);
+    void rules_select(int step);
     void open_pause(render::Point at);
     // Replaces caption and buttons of the open window with a freshly built one (labels follow the settings).
     void refresh_window(const ModalWindow& fresh);
@@ -245,6 +249,9 @@ private:
     sim::RuleOptions rules_view_{};  // copy of the running game's options for the read-only page
     std::unique_ptr<RulePage> rules_page_;
     int rules_scroll_ = 0;
+    int rules_sel_ = 0;                        // row index the keyboard info command ('i') refers to
+    int detail_row_ = -1;                      // row whose info box opens when the rules page has closed
+    bool rules_detail_return_ = false;         // the info box is open: closing it reopens the rules page
     Pending pending_ = Pending::none;          // a window opened from a button handler, after it closed itself
     RuleMode pending_mode_ = RuleMode::fixes;  // which rule page the pending window opens
     bool rules_to_extras_ = false;             // the rules page returns to the Extras window

@@ -37,6 +37,19 @@ void draw_button(ui::Canvas& c, const ui::FmtFonts& fonts, render::Rect r, std::
     }
 }
 
+void draw_arrow_button(ui::Canvas& c, render::Rect r, ButtonArrow arrow) {
+    c.box(r.x + 1, r.y + 1, r.x + r.w - 2, r.y + r.h - 2, col::grey);
+    c.outline(r.x, r.y, r.x + r.w - 1, r.y + r.h - 1, col::grey);
+    // Triangle 11 wide and 6 high, centred; the tip row is one pixel.
+    constexpr std::int32_t kRows = 6;
+    const std::int32_t cx = r.x + r.w / 2;
+    const std::int32_t top = r.y + (r.h - kRows) / 2;
+    for (std::int32_t i = 0; i < kRows; ++i) {
+        const std::int32_t half = arrow == ButtonArrow::up ? i : kRows - 1 - i;
+        c.box(cx - half, top + i, cx + half, top + i, col::black);
+    }
+}
+
 void draw_value_box(ui::Canvas& c, render::Rect r) {
     c.box(r.x + 1, r.y + 1, r.x + r.w - 2, r.y + r.h - 2, col::white);
     c.outline(r.x, r.y, r.x + r.w - 1, r.y + r.h - 1, col::grey);
@@ -95,7 +108,12 @@ void WindowHost::draw(ui::Desktop& desktop) {
     draw_window_frame(c, fonts, w.rect, w.caption);
     hits_.clear();
     for (const WindowButton& b : w.buttons) {
-        draw_button(c, fonts, {w.rect.x + b.rect.x, w.rect.y + b.rect.y, b.rect.w, b.rect.h}, b.label);
+        const render::Rect abs{w.rect.x + b.rect.x, w.rect.y + b.rect.y, b.rect.w, b.rect.h};
+        if (b.arrow != ButtonArrow::none) {
+            draw_arrow_button(c, abs, b.arrow);
+        } else {
+            draw_button(c, fonts, abs, b.label);
+        }
         hits_.push_back(ui::make_box(ui::kHitOffset, b.id, b.rect.x, b.rect.y, b.rect.x + b.rect.w - 1,
                                      b.rect.y + b.rect.h - 1, ui::kFlagHoverGrey));
     }

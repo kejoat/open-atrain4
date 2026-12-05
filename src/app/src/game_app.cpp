@@ -29,9 +29,11 @@ constexpr std::int32_t kSpeedId = 2004;
 constexpr std::int32_t kExtrasId = 2005;
 constexpr std::int32_t kPauseId = 2006;
 constexpr std::int32_t kRulesId = 2007;
+constexpr std::int32_t kRuleDetailId = 2009;
 constexpr std::int32_t kInfoId = 2008;
 
-// Rule pages (Bug fixes, Gameplay tweaks): visible rows, ids of the row value buttons (1001 + 2 slot) and tools.
+// Rule pages (Bug fixes, Gameplay tweaks): visible rows, ids of the row value buttons (1001 + 2 slot), of the row info
+// buttons (1002 + 2 slot) and tools.
 constexpr int kRuleSlots = 10;
 constexpr std::int32_t kRuleUp = 1020;
 constexpr std::int32_t kRuleDown = 1021;
@@ -40,6 +42,7 @@ constexpr std::int32_t kRuleOk = 1023;
 constexpr std::int32_t kRuleFixAll = 1024;
 constexpr std::int32_t kRuleRowY = 30;
 constexpr std::int32_t kRuleRowH = 20;
+constexpr std::int32_t kRuleLabelX = 36;  // label column, right of the info buttons
 
 // Bank window buttons (economy.md 9.2/9.3: 0x3E8..0x3EF, plus a close button of the remake).
 constexpr std::int32_t kBankTerm1 = 1000;
@@ -298,7 +301,12 @@ void GameApp::press(std::uint16_t event_code) {
     if (screen_ == Screen::map && full_redraw_) {
         draw_full_map_screen();
     }
-    if (event_code == code::bug_fixes || event_code == code::gameplay_tweaks) {
+    if (event_code == code::rule_info) {  // screenshots: the Bug fixes page with the info box of its first fix
+        open_rules(RuleMode::fixes, false, {});
+        rules_sel_ = 1;
+        open_window(rule_detail_window(1));
+        rules_detail_return_ = true;
+    } else if (event_code == code::bug_fixes || event_code == code::gameplay_tweaks) {
         open_rules(event_code == code::bug_fixes ? RuleMode::fixes : RuleMode::tweaks, false, {});
     } else if (event_code > ui::system_menu::save_game && event_code <= ui::system_menu::extras) {
         on_menu_item(event_code);
@@ -666,6 +674,16 @@ void GameApp::open_window(ModalWindow window) {
 }
 
 void GameApp::window_closed() {
+    if (const int row = std::exchange(detail_row_, -1); row >= 0 && desk_ && rules_page_) {
+        rules_detail_return_ = true;
+        open_window(rule_detail_window(static_cast<std::size_t>(row)));
+        return;
+    }
+    if (rules_detail_return_ && desk_) {  // back from the info box to the rules page
+        rules_detail_return_ = false;
+        open_window(rules_window());
+        return;
+    }
     if (const Pending p = std::exchange(pending_, Pending::none); p != Pending::none && desk_) {
         open_rules(pending_mode_, p == Pending::rules_from_extras, rules_extras_at_);
         return;
@@ -1074,6 +1092,7 @@ void GameApp::open_rules(RuleMode mode, bool back_to_extras, render::Point extra
     }
     rules_page_ = std::make_unique<RulePage>(running ? rules_view_ : new_rules_, language(), running, mode);
     rules_scroll_ = 0;
+    rules_sel_ = 0;
     rules_to_extras_ = back_to_extras;
     rules_extras_at_ = extras_at;
     OA4_LOG_INFO("app", "{} page, {}", mode == RuleMode::fixes ? "bug fixes" : "gameplay tweaks",
@@ -1094,9 +1113,13 @@ std::vector<WindowButton> GameApp::rules_buttons() const {
         if (r.editable) {
             b.push_back({.id = 1001 + 2 * slot, .rect = {294, y, 144, 20}, .label = r.value});
         }
+        if (r.kind != RowKind::heading) {
+            b.push_back({.id = 1002 + 2 * slot, .rect = {10, y, 22, 20}, .label = "I"});
+        }
     }
-    b.push_back({.id = kRuleUp, .rect = {448, kRuleRowY, 22, 20}, .label = "^"});
-    b.push_back({.id = kRuleDown, .rect = {448, kRuleRowY + kRuleRowH * (kRuleSlots - 1), 22, 20}, .label = "V"});
+    b.push_back({.id = kRuleUp, .rect = {448, kRuleRowY, 22, 20}, .arrow = ButtonArrow::up});
+    b.push_back(
+        {.id = kRuleDown, .rect = {448, kRuleRowY + kRuleRowH * (kRuleSlots - 1), 22, 20}, .arrow = ButtonArrow::down});
     if (rules_page_->read_only()) {
         b.push_back({.id = kRuleOk, .rect = {192, 270, 96, 22}, .label = t(Text::ok)});
     } else if (rules_page_->mode() == RuleMode::fixes) {
@@ -1120,7 +1143,8 @@ ModalWindow GameApp::rules_window() {
     w.caption = t(rules_page_->mode() == RuleMode::fixes ? Text::bug_fixes : Text::gameplay_tweaks);
     w.buttons = rules_buttons();
     const std::string hint = t(rules_page_->read_only() ? Text::rules_hint_running : Text::rules_hint_new);
-    w.paint = [this, hint](ui::Canvas& c, const ui::FmtFonts& f, render::Point o) {
+    const std::string keys = t(Text::rules_hint_keys);
+    w.paint = [this, hint, keys](ui::Canvas& c, const ui::FmtFonts& f, render::Point o) {
         const std::vector<RuleRow> rows = rules_page_->rows();
         for (int slot = 0; slot < kRuleSlots; ++slot) {
             const auto idx = static_cast<std::size_t>(rules_scroll_ + slot);
@@ -1129,12 +1153,18 @@ ModalWindow GameApp::rules_window() {
             }
             const RuleRow& r = rows[idx];
             const std::int32_t y = o.y + kRuleRowY + kRuleRowH * slot;
-            draw_label(c, f, {o.x + 16 + 16 * r.indent, y + 3}, r.label);
+            draw_label(c, f, {o.x + kRuleLabelX + 16 * r.indent, y + 3}, r.label);
+            if (static_cast<int>(idx) == rules_sel_ && r.kind != RowKind::heading) {  // keyboard row marker
+                for (std::int32_t i = 0; i < 4; ++i) {
+                    c.box(o.x + 2 + i, y + 6 + i, o.x + 2 + i, y + 13 - i, ui::colour::black);
+                }
+            }
             if (!r.editable && r.kind != RowKind::heading) {
                 draw_label_right(c, f, o.x + 438, y + 3, r.value);
             }
         }
         draw_label(c, f, {o.x + 16, o.y + 240}, hint);
+        draw_label(c, f, {o.x + 16, o.y + 254}, keys);
     };
     w.on_click = [this](std::int32_t id) { return rules_click(id) ? WindowAction::close : WindowAction::redraw; };
     w.on_key = [this](std::uint16_t code) {
@@ -1142,6 +1172,16 @@ ModalWindow GameApp::rules_window() {
             rules_scroll(-3);
         } else if (code == '+' || code == '=') {
             rules_scroll(3);
+        } else if (!rules_page_->editing() && (code == 'i' || code == 'I')) {
+            const std::vector<RuleRow> rows = rules_page_->rows();
+            rules_select(0);
+            if (static_cast<std::size_t>(rules_sel_) < rows.size() && rows[static_cast<std::size_t>(rules_sel_)].info) {
+                detail_row_ = rules_sel_;
+                return WindowAction::close;
+            }
+            return WindowAction::keep;
+        } else if (!rules_page_->editing() && (code == 'b' || code == 'n' || code == 'B' || code == 'N')) {
+            rules_select(code == 'b' || code == 'B' ? -1 : 1);
         } else if (!rules_page_->key(static_cast<char>(code))) {
             return WindowAction::keep;
         } else {
@@ -1151,6 +1191,70 @@ ModalWindow GameApp::rules_window() {
         return WindowAction::redraw;
     };
     return w;
+}
+
+// Info box of one option: its label as the first line, then the quirk of the original and what the option changes.
+ModalWindow GameApp::rule_detail_window(std::size_t row) {
+    const std::vector<RuleRow> rows = rules_page_->rows();
+    std::string label;
+    std::string body;
+    if (row < rows.size() && rows[row].info != nullptr) {
+        label = rows[row].label;
+        body = rule_option_detail(rows[row].info->id, language());
+    }
+    std::vector<std::string> lines{label,
+                                   std::string{}};  // the caption font has no umlauts, so the name is the first line
+    for (std::string& l : wrap_text(body, 54)) {
+        lines.push_back(std::move(l));
+    }
+    OA4_LOG_DEBUG("app", "rule info box row={} lines={}", row, lines.size());
+    const auto n = static_cast<std::int32_t>(lines.size());
+    const render::Size size{464, 24 + 16 * n + 76};
+    ModalWindow w;
+    w.name = "rule_detail";
+    w.save_id = kRuleDetailId;
+    const render::Point at = window_position(size);
+    w.rect = {at.x, at.y, size.w, size.h};
+    w.caption = t(Text::info);
+    w.buttons = {{.id = 1000, .rect = {184, size.h - 34, 96, 22}, .label = t(Text::ok)}};
+    w.paint = [lines = std::move(lines)](ui::Canvas& c, const ui::FmtFonts& f, render::Point o) {
+        for (std::size_t i = 0; i < lines.size(); ++i) {
+            draw_label(c, f, {o.x + 16, o.y + 38 + 16 * static_cast<std::int32_t>(i)}, lines[i]);
+        }
+    };
+    return w;
+}
+
+// Moves the keyboard row by one step over the rows that have an info button (step 0: just move off a heading) and
+// keeps it in view.
+void GameApp::rules_select(int step) {
+    const std::vector<RuleRow> rows = rules_page_->rows();
+    const int total = static_cast<int>(rows.size());
+    if (total == 0) {
+        return;
+    }
+    const auto heading = [&](int k) { return rows[static_cast<std::size_t>(k)].kind == RowKind::heading; };
+    int i = std::clamp(rules_sel_, 0, total - 1);
+    if (step == 0) {
+        while (i + 1 < total && heading(i)) {
+            ++i;
+        }
+    } else {
+        int j = i + step;
+        while (j >= 0 && j < total && heading(j)) {
+            j += step;
+        }
+        if (j >= 0 && j < total) {
+            i = j;
+        }
+    }
+    rules_sel_ = i;
+    if (rules_sel_ < rules_scroll_) {
+        rules_scroll_ = rules_sel_;
+    } else if (rules_sel_ >= rules_scroll_ + kRuleSlots) {
+        rules_scroll_ = rules_sel_ - kRuleSlots + 1;
+    }
+    rules_scroll(0);
 }
 
 void GameApp::rules_scroll(int rows) {
@@ -1172,8 +1276,14 @@ bool GameApp::rules_click(std::int32_t id) {
     if (id >= 1000 && id < 1000 + 2 * kRuleSlots) {
         const std::vector<RuleRow> rows = rules_page_->rows();
         const auto idx = static_cast<std::size_t>(rules_scroll_ + (id - 1000) / 2);
-        if (idx < rows.size() && (id & 1) != 0) {
-            rules_page_->activate(rows[idx]);
+        if (idx < rows.size()) {
+            rules_sel_ = static_cast<int>(idx);
+            if ((id & 1) != 0) {
+                rules_page_->activate(rows[idx]);
+            } else if (rows[idx].info != nullptr) {
+                detail_row_ = rules_sel_;
+                close = true;
+            }
         }
     } else if (id == kRuleFixAll) {
         rules_page_->fix_all();
