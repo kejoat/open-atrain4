@@ -1098,11 +1098,13 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     a.input().mouse_move({620, 470});
     a.frame(0);
     const render::Framebuffer8& fb = a.framebuffer();
-    const render::Point o{136, ui::system_menu_slot_position(3).y};  // capture: x 136, y of the menu item rule
+    // Capture: x 136, y of the menu item rule (96); with the remake rows the window moves up to end at line 479.
+    const render::Point o{136, 480 - 401};
+    CHECK(ui::system_menu_slot_position(3).y > o.y);
     CHECK(fb.at({o.x, o.y}) == ui::colour::black);
     CHECK(fb.at({o.x + 1, o.y + 1}) == ui::colour::dark);
     CHECK(fb.at({o.x + 3, o.y + 3}) == ui::colour::light_grey);
-    CHECK(fb.at({o.x + 407, o.y + 363}) == ui::colour::black);  // 408 x 364 with the remake section
+    CHECK(fb.at({o.x + 407, o.y + 400}) == ui::colour::black);  // 408 x 401 with the remake section
     // Section bar (`D`): grey outline, white inside.
     CHECK(fb.at({o.x + 8, o.y + 9}) == ui::colour::grey);
     CHECK(fb.at({o.x + 9, o.y + 10}) == ui::colour::white);
@@ -1120,14 +1122,18 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK(fb.at({o.x + 8 + 96 + 2, o.y + 224 + 2}) == ui::colour::grey);
     CHECK(fb.at({o.x + 208 + 2, o.y + 224 + 2}) == ui::colour::grey);
     CHECK(fb.at({o.x + 208 + 96 + 2, o.y + 224 + 2}) == 0xCB);
-    // Volume row (y 320): caption bars, - and + buttons (56 wide), the value bar between them; none chosen.
-    CHECK(fb.at({o.x + 8, o.y + 320}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 9, o.y + 321}) == ui::colour::white);
-    CHECK(fb.at({o.x + 208, o.y + 320}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 8 + 2, o.y + 335 + 2}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 8 + 192 - 56 + 2, o.y + 335 + 2}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 8 + 57, o.y + 335}) == ui::colour::grey);  // the value bar's outline
-    CHECK(fb.at({o.x + 8 + 57 + 1, o.y + 335 + 1}) == ui::colour::white);
+    // BAUVORSCHAU (row 4, left; on by default): EIN chosen; nothing beside it.
+    CHECK(fb.at({o.x + 8 + 2, o.y + 320 + 15 + 2}) == 0xCB);
+    CHECK(fb.at({o.x + 8 + 96 + 2, o.y + 320 + 15 + 2}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 208 + 2, o.y + 320 + 15 + 2}) == ui::colour::light_grey);
+    // Volume row (y 357): caption bars, - and + buttons (56 wide), the value bar between them; none chosen.
+    CHECK(fb.at({o.x + 8, o.y + 357}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 9, o.y + 358}) == ui::colour::white);
+    CHECK(fb.at({o.x + 208, o.y + 357}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 8 + 2, o.y + 372 + 2}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 8 + 192 - 56 + 2, o.y + 372 + 2}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 8 + 57, o.y + 372}) == ui::colour::grey);  // the value bar's outline
+    CHECK(fb.at({o.x + 8 + 57 + 1, o.y + 372 + 1}) == ui::colour::white);
 
     click(a, {o.x + 336 + 20, o.y + 123 + 5});  // NACHRICHT AUS
     CHECK_FALSE(a.settings().messages);
@@ -1140,6 +1146,14 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK(a.settings().extras.smooth_scrolling);
     click(a, {o.x + 208 + 20, o.y + 283 + 15 + 5});  // drag scrolling ON (section 5, left button)
     CHECK(a.settings().extras.drag_scrolling);
+    click(a, {o.x + 8 + 96 + 20, o.y + 320 + 15 + 5});  // BAUVORSCHAU AUS (section 6, right button)
+    CHECK_FALSE(a.settings().extras.ghost_preview);
+    click(a, {o.x + 208 + 20, o.y + 209 + 15 + 5});  // Classic canvas ON: the vanilla reference, preview stays off
+    CHECK(a.settings().extras.classic_canvas);
+    CHECK_FALSE(a.settings().extras.ghost_preview);
+    click(a, {o.x + 208 + 96 + 20, o.y + 209 + 15 + 5});  // Classic canvas OFF turns the preview back on
+    CHECK_FALSE(a.settings().extras.classic_canvas);
+    CHECK(a.settings().extras.ghost_preview);
     click(a, {o.x + 20, o.y + 160});  // MUSIK: OHNE is the long button below the seasons (y 153..188)
     a.input().mouse_move({620, 470});
     a.frame(0);
@@ -1185,8 +1199,8 @@ TEST_CASE("Optionen: the volume rows change, play, wheel and save the music and 
     a.set_canvas({640, 480});
     click(a, menu_item(3));  // Optionen
     REQUIRE(a.window_name() == "options");
-    const render::Point o{136, ui::system_menu_slot_position(3).y};
-    const int row = o.y + 335 + 5;
+    const render::Point o{136, 480 - 401};  // moved up to fit (see the test above)
+    const int row = o.y + 372 + 5;
     CHECK(a.settings().music_volume == 100);
     click(a, {o.x + 8 + 20, row});  // music -
     CHECK(a.settings().music_volume == 90);
@@ -1217,9 +1231,9 @@ TEST_CASE("Optionen: the volume rows change, play, wheel and save the music and 
     }
     CHECK(a.settings().effects_volume == 100);
     // The wheel over the music section turns the music volume, elsewhere in the window it does nothing.
-    a.wheel(0, 2, false, {o.x + 50, o.y + 330});
+    a.wheel(0, 2, false, {o.x + 50, o.y + 367});
     CHECK(a.settings().music_volume == 30);
-    a.wheel(0, -1, false, {o.x + 50, o.y + 330});
+    a.wheel(0, -1, false, {o.x + 50, o.y + 367});
     CHECK(a.settings().music_volume == 20);
     a.wheel(0, 5, false, {o.x + 50, o.y + 100});
     CHECK(a.settings().music_volume == 20);
@@ -1250,7 +1264,7 @@ TEST_CASE("Optionen sits at the capture's place inside the centred 640x480 area 
     const render::Point o{(1280 - 640) / 2 + 136, ui::system_menu_slot_position(3).y};
     CHECK(fb.at({o.x, o.y}) == ui::colour::black);
     CHECK(fb.at({o.x + 1, o.y + 1}) == ui::colour::dark);
-    CHECK(fb.at({o.x + 407, o.y + 363}) == ui::colour::black);
+    CHECK(fb.at({o.x + 407, o.y + 400}) == ui::colour::black);  // 401 rows fit below the menu row here
     CHECK(fb.at({o.x - 1, o.y + 100}) != ui::colour::black);
 }
 
@@ -1570,6 +1584,29 @@ TEST_CASE("settings: the wheel mode defaults to zoom, persists and reads the old
     CHECK(read(R"({"extras":{"mouse_wheel":false}})") == app::WheelMode::zoom);
     CHECK(read(R"({"extras":{"wheel":"scroll","mouse_wheel":false}})") == app::WheelMode::scroll);
     CHECK(read(R"({"extras":{}})") == app::WheelMode::zoom);
+}
+
+TEST_CASE("settings: the ghost preview (P2) is on in the remake, off in the Classic reference, and persists",
+          "[app][settings][ghost]") {
+    const fs::path dir = temp_dir("ghost_settings");
+    bool found = false;
+    CHECK(app::Settings{}.extras.ghost_preview);
+    app::Settings s;
+    s.extras.ghost_preview = false;
+    REQUIRE(app::save_settings(dir / "openA4.json", s, nullptr));
+    CHECK(app::load_settings(dir / "openA4.json", found) == s);
+    // Files without the key: on, unless the player chose the Classic canvas.
+    const auto read = [&](const char* json) {
+        {
+            std::ofstream out(dir / "old.json");
+            out << json;
+        }
+        return app::load_settings(dir / "old.json", found).extras.ghost_preview;
+    };
+    CHECK(read(R"({"extras":{}})"));
+    CHECK_FALSE(read(R"({"extras":{"classic_canvas":true}})"));
+    CHECK(read(R"({"extras":{"classic_canvas":true,"ghost_preview":true}})"));
+    CHECK_FALSE(read(R"({"extras":{"ghost_preview":false}})"));
 }
 
 TEST_CASE("map wheel: zooms between full and half size, scroll mode and the Classic canvas do not",

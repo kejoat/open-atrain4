@@ -1,7 +1,8 @@
 // Optionen, window 93 (ui.md 17): the original's 408 x 200 window verbatim (ZEITANZEIGE, MUSIK, RASTER, SYMBOLLEISTE,
 // NACHRICHT, TAG/NACHT; chosen button green with white text), then a rule and the remake's own options in the same
-// look (language, canvas, scrolling). The records come from the player's A4.FMT; without window 93 there (tests) the
-// built-in copy of the German file below is used. Hit ids are 1000 + record index, so the original's buttons keep the
+// look (language, canvas, scrolling, build preview; the window moves up so that it stays inside the 480 lines). The
+// records come from the player's A4.FMT; without window 93 there (tests) the built-in copy of the German file below is
+// used. Hit ids are 1000 + record index, so the original's buttons keep the
 // ids of the original (economy.md 13.1: 0x3E8 / 0x3E9 clock, 0x3EA..0x3EE music, 0x3EF.. grid, quick menu, message,
 // day and night).
 #include <algorithm>
@@ -32,7 +33,8 @@ constexpr std::int32_t kExtrasY = 209;
 constexpr std::int32_t kExtrasPitch = 37;
 constexpr std::int32_t kColumnW = 192;
 constexpr std::int32_t kExtrasBottom = 11;
-constexpr int kExtraSections = 6;
+constexpr std::int32_t kDialogHeight = 480;  // the centred dialog area (ADR 0007)
+constexpr int kExtraSections = 7;  // the last one (ghost preview, P2) alone in its row
 // The last row holds the volumes (Settings::music_volume / effects_volume, 0..100, 0 = off; settings_changed() hands
 // them to the sound board and saves): a caption, then a - button, the value and a + button. Keys: - / + (music) and
 // , / . (effects); the mouse wheel over a volume's section turns it.
@@ -130,6 +132,9 @@ public:
         build(ctx);
         height_ = static_cast<std::int32_t>(window_().height);
         at_ = sys_->menu_window_position(kMenuItem, {kWidth, height_});
+        // The remake rows make the window taller than the original's: it moves up as far as it must to end inside the
+        // 640 x 480 dialog area (on a taller canvas it stays at the menu row).
+        at_.y = std::min(at_.y, ctx.dialog_origin().y + kDialogHeight - height_);
         sys_->close_system_menu();
         set_hit_offset(at_);
         ui::Desktop& desk = ctx.desktop();
@@ -218,7 +223,7 @@ private:
         draw(ctx, false);
     }
 
-    static std::int32_t volume_y() { return kExtrasY + kExtrasPitch * ((kExtraSections + kVolumeSections) / 2 - 1); }
+    static std::int32_t volume_y() { return kExtrasY + kExtrasPitch * ((kExtraSections + 1) / 2); }
 
     // +-1 = music, +-2 = effects (sign = direction) for the - / + buttons and the keys; 0 = not a volume event.
     static int volume_delta(std::uint16_t code) {
@@ -257,7 +262,9 @@ private:
                 s.language = left ? Language::de : Language::en;
                 break;
             case 1:
+                // The Classic canvas is the vanilla reference: choosing it turns the ghost preview off, leaving it on.
                 x.classic_canvas = left;
+                x.ghost_preview = !left;
                 break;
             case 2:
                 x.smooth_scrolling = left;
@@ -268,8 +275,11 @@ private:
             case 4:
                 x.wheel = left ? WheelMode::zoom : WheelMode::scroll;
                 break;
-            default:
+            case 5:
                 x.drag_scrolling = left;
+                break;
+            default:
+                x.ghost_preview = left;
                 break;
         }
     }
@@ -297,6 +307,7 @@ private:
             {Text::edge_scrolling, e.edge_scrolling, Text::on, Text::off},
             {Text::mouse_wheel, e.wheel == WheelMode::zoom, Text::wheel_zoom, Text::wheel_scroll},
             {Text::drag_scrolling, e.drag_scrolling, Text::on, Text::off},
+            {Text::ghost_preview, e.ghost_preview, Text::on, Text::off},
         }};
         records.push_back(rec('L', {8, kRuleY, kWidth - 9, kRuleY, 0, 0}));
         for (int k = 0; k < kExtraSections; ++k) {
@@ -330,8 +341,7 @@ private:
             records.push_back(rec('6', {mid_x + std::max(2, (mid_w - caption_width(shown)) / 2), y + 18}, shown));
             records.push_back(rec('B', {x + kColumnW - kStepButtonW, y + 15, kStepButtonW, kValueH}, "+"));
         }
-        const std::int32_t height =
-            kExtrasY + kExtrasPitch * ((kExtraSections + kVolumeSections) / 2 - 1) + 15 + 18 + kExtrasBottom;
+        const std::int32_t height = volume_y() + 15 + kValueH + kExtrasBottom;
         layout_ = std::make_unique<formats::A4Fmt>(
             std::vector<formats::FmtWindow>{formats::FmtWindow{.id = kOptionsWindow,
                                                                .width = static_cast<std::uint32_t>(kWidth),

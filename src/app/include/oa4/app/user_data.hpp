@@ -58,6 +58,11 @@ struct Extras {
     // Not in the Optionen window yet: openA4.json "extras": {"magnify": n}.
     int max_magnify = 3;
     bool drag_scrolling = false;
+    // P2 ghost preview (docs/design/ghost-preview.md): the tools show the object semi-transparent at the cursor (red
+    // when refused, with the reason) and highlight what a removal takes away. Display only. On by default; choosing
+    // the Classic canvas (the vanilla reference) in Optionen turns it off, and a stored setting without the key
+    // reads it as !classic_canvas.
+    bool ghost_preview = true;
     friend bool operator==(const Extras&, const Extras&) = default;
 };
 

@@ -110,6 +110,8 @@ enum class Text : std::uint8_t {
     mod_cause_memory,  // %1 = hook
     mod_cannot_start,  // %1 = mod, %2 = reason
     mod_not_loaded,    // %1 = mod, %2 = reason
+    ghost_preview,     // P2: Optionen caption
+    ghost_refused,     // P2: reason box when the refusal has no message of the original
     count_,
 };
 

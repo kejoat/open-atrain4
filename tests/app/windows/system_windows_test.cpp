@@ -202,8 +202,9 @@ TEST_CASE("speed window: cells set 2 c, arrows step one cell, both clamp", "[app
 TEST_CASE("options window: original buttons keep their ids, extras follow, chosen = green", "[app][windows][system]") {
     Rig r;
     REQUIRE(r.ctx.open("options"));
-    // Without window 93 in the file the built-in copy is used; window at (136?, ...) = the fake's (240, 100).
-    const render::Point o{240, 100};
+    // Without window 93 in the file the built-in copy is used; window at the fake's (240, 100), moved up so that the
+    // 401 rows end inside the 480-line dialog area.
+    const render::Point o{240, 480 - 401};
     CHECK(r.ctx.fb.at(o) == ui::colour::black);
     r.ctx.click({o.x + 136 + 20, o.y + 27 + 5});  // 12 ST.
     CHECK(r.ctx.services.settings_.hour12);
@@ -228,9 +229,13 @@ TEST_CASE("options window: original buttons keep their ids, extras follow, chose
     r.ctx.click({o.x + 8 + 96 + 20, o.y + 209 + 15 + 5});  // language: the second name = English
     REQUIRE(r.ctx.services.settings_.language.has_value());
     CHECK(*r.ctx.services.settings_.language == app::Language::en);
-    CHECK(r.ctx.services.changed == 11);
+    r.ctx.click({o.x + 8 + 96 + 20, o.y + 320 + 15 + 5});  // BAUVORSCHAU AUS (section 6)
+    CHECK_FALSE(r.ctx.services.settings_.extras.ghost_preview);
+    r.ctx.click({o.x + 8 + 20, o.y + 320 + 15 + 5});  // EIN
+    CHECK(r.ctx.services.settings_.extras.ghost_preview);
+    CHECK(r.ctx.services.changed == 13);
     r.ctx.click({o.x + 100, o.y + 5}, ui::Button::left);  // a bar: nothing
-    CHECK(r.ctx.services.changed == 11);
+    CHECK(r.ctx.services.changed == 13);
     r.ctx.click({10, 10}, ui::Button::right);
     CHECK(r.wm.empty());
     CHECK(r.ctx.fb.at(o) == 0x33);

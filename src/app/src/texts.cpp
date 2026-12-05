@@ -110,6 +110,8 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
     {"SPEICHERGRENZE ÜBERSCHRITTEN IN %1", "MEMORY CAP EXCEEDED IN %1"},
     {"MOD %1 KANN NICHT STARTEN: %2", "MOD %1 CANNOT START: %2"},
     {"MOD %1 NICHT GELADEN: %2", "MOD %1 NOT LOADED: %2"},
+    {"BAUVORSCHAU", "BUILD PREVIEW"},
+    {"HIER NICHT MÖGLICH.", "NOT POSSIBLE HERE."},
 }};
 
 }  // namespace
