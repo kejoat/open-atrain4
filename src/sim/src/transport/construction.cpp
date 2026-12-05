@@ -7,9 +7,34 @@
 #include "oa4/sim/city/land.hpp"
 #include "oa4/sim/city/map_alias.hpp"
 #include "oa4/sim/economy.hpp"
+#include "oa4/sim/mod_hooks.hpp"
 #include "oa4/sim/transport/movement.hpp"
 
 namespace oa4::sim::transport {
+
+int original_tool(TrackTool tool) noexcept {
+    switch (tool) {
+        case TrackTool::rail:
+            return 0;
+        case TrackTool::road:
+            return 5;
+        case TrackTool::tunnel_rail:
+        case TrackTool::tunnel_road:
+            return 20;
+        case TrackTool::bridge_rail:
+        case TrackTool::bridge_road:
+            return 21;
+        case TrackTool::monorail:
+            return 24;
+    }
+    return 0;
+}
+
+std::int32_t filtered_price(const Network& net, const GameState& state, int tool, int cells, int level, bool remove,
+                            std::int32_t price) {
+    return hooks::filter(net.rules, HookId::construction_price, price, {tool, cells, level, remove ? 1 : 0}, state);
+}
+
 namespace {
 
 std::int16_t w16(std::int32_t v) noexcept {

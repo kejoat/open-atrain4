@@ -7,7 +7,7 @@ add_subdirectory(content)   # edition database, identification, importer
 add_subdirectory(mods)      # mod.json manifest parser and validator (mod system, M8)
 add_subdirectory(world)     # map model: map/save folders, cell/height accessors, sprite variant rules
 add_subdirectory(sim)       # deterministic simulation: clock, RNG, economy, bank (no SDL; depends on core only)
-add_subdirectory(scripting) # Lua 5.4 sandbox for mod scripts (M8.7) and the Lua side of the sim hooks (M8.8)
+add_subdirectory(scripting) # Lua 5.4 sandbox (M8.7), Lua side of the sim hooks (M8.8), Lua API v1 sim + ui (M8.9)
 add_subdirectory(save)      # original-format map/save folders: AV.DAT codec, 16-file set, new game, OPENA4.JSON sidecar
 add_subdirectory(editor)    # map editor core: Document, commands, transactions, undo, journal, autosave (no SDL/ImGui)
 add_subdirectory(render)   # indexed framebuffer, palette conversion, scaling rules, isometric map view (no SDL)

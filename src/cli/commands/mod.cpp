@@ -5,6 +5,8 @@
 // spec reference, then the fix.* / tweak.* rule options). Without --exe no vanilla values are printed (they come from
 // the player's EXE and are never committed); with --exe every key is listed with its value, plus the vanilla rules
 // hash. --markdown writes the tables of docs/modding/rules.md.
+// mod api [--markdown] [--out <file>]: the Lua API reference from the API registry and the hook catalogue (M8.9);
+// --markdown is the text of docs/modding/lua-api.md, --out writes it to a file (LF line ends).
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -12,6 +14,7 @@
 #include <exception>
 #include <filesystem>
 #include <format>
+#include <fstream>
 #include <memory>
 #include <span>
 #include <string>
@@ -28,6 +31,7 @@
 #include "oa4/formats/byte_source.hpp"
 #include "oa4/mods/package.hpp"
 #include "oa4/mods/resolver.hpp"
+#include "oa4/scripting/api.hpp"
 #include "oa4/sim/city/tables.hpp"
 #include "oa4/sim/rule_set.hpp"
 #include "oa4/sim/rules.hpp"
@@ -242,13 +246,43 @@ int rules(std::span<const std::string_view> argv) {
     return oa4::cli::kExitOk;
 }
 
+int api(std::span<const std::string_view> argv) {
+    std::string error;
+    constexpr std::array<std::string_view, 1> kValues{"--out"};
+    constexpr std::array<std::string_view, 1> kFlags{"--markdown"};
+    const auto args = oa4::cli::parse_args(argv, kValues, kFlags, error);
+    if (!args || !args->positional.empty()) {
+        OA4_LOG_ERROR("cli", "mod api: {} (usage: mod api [--markdown] [--out <file>])",
+                      error.empty() ? "unexpected argument" : error);
+        return oa4::cli::kExitUsage;
+    }
+    const std::string text = args->has("--markdown") ? oa4::scripting::api_markdown() : oa4::scripting::api_text();
+    const auto out = args->value("--out");
+    if (!out) {
+        oa4::cli::out(text);
+        return oa4::cli::kExitOk;
+    }
+    std::ofstream file(fs::path(std::string(*out)), std::ios::binary);
+    file << text;
+    if (!file.flush()) {
+        OA4_LOG_ERROR("cli", "mod api: cannot write {}", *out);
+        return oa4::cli::kExitError;
+    }
+    OA4_LOG_INFO("cli", "mod api: wrote {} ({} bytes)", *out, text.size());
+    return oa4::cli::kExitOk;
+}
+
 int run(const oa4::cli::Context& ctx) {
     if (!ctx.args.empty() && ctx.args[0] == "rules") {
         return rules(ctx.args.subspan(1));
     }
+    if (!ctx.args.empty() && ctx.args[0] == "api") {
+        return api(ctx.args.subspan(1));
+    }
     constexpr std::string_view kUsage =
         "mod: usage: mod validate <folder|zip> [--editions <dir>] | mod list [--mods-dir <dir>] [--edition <id>] "
-        "[--enable <id>]... [--editions <dir>] | mod rules [--markdown] [--exe <_.EXE>]";
+        "[--enable <id>]... [--editions <dir>] | mod rules [--markdown] [--exe <_.EXE>] | mod api [--markdown] "
+        "[--out <file>]";
     constexpr std::string_view kValues[] = {"--mods-dir", "--edition", "--enable", "--editions"};
     std::string error;
     const auto args = oa4::cli::parse_args(ctx.args, kValues, {}, error);
@@ -270,10 +304,10 @@ int run(const oa4::cli::Context& ctx) {
 const oa4::cli::Registration kRegistration{
     {.name = "mod",
      .arguments = "validate <folder|zip> | list [--mods-dir <dir>] [--edition <id>] [--enable <id>]... | rules "
-                  "[--markdown] [--exe <_.EXE>]",
+                  "[--markdown] [--exe <_.EXE>] | api [--markdown] [--out <file>]",
      .summary = "validate a mod package (exit 1 on errors, one per line), list the mods folder with each mod's "
                 "status, load order and reason, or print the rule catalogue and options (rules: vanilla values only "
-                "with --exe)",
+                "with --exe), or print the Lua API reference (api --markdown = docs/modding/lua-api.md)",
      .run = &run}};
 
 }  // namespace

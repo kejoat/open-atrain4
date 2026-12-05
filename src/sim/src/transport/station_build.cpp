@@ -466,7 +466,8 @@ ActionResult apply_station_stage(Network& net, GameState& state, std::size_t st,
     }
     // 3c1f:0f8a: a button whose price is 0 still runs the click (afford 0, catalogue test, stage refused -23 / -24).
     const std::int32_t price =
-        expand ? station_expand_price(net, st, station_land(net, st)) : station_reduce_price(net, st);
+        filtered_price(net, state, kStationTool, 1, net.stations.level(st), !expand,
+                       expand ? station_expand_price(net, st, station_land(net, st)) : station_reduce_price(net, st));
     if (!free && !can_afford(state, price / 4)) {
         return {.refusal = Refusal::cannot_afford, .amount = 0, .slot = -1};
     }
@@ -573,6 +574,9 @@ StationResult station_tool(Network& net, GameState& state, const StationRequest&
     } else {
         out.land = land_price(net, anchor.x, anchor.y, area.w, area.h) / 4;
     }
+    out.price = filtered_price(net, state, req.bus ? kBusStopTool : kStationTool, area.w * area.h, level, req.remove,
+                               out.price + out.land) -
+                out.land;
     const std::int32_t total = out.price + out.land;
     if (!free && !can_afford(state, net.rules.fix.station_price ? total : total / 4)) {
         out.refused_cash = true;  // quirk 23: a quarter of the price is tested

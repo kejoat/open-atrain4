@@ -29,6 +29,13 @@ struct DragPrice {
 // `wide_steps` (fix.construction.drag_price_overflow): the step product is not cut to 16 bits.
 [[nodiscard]] DragPrice drag_price(TrackTool tool, bool remove, int steps, std::int32_t land, int level, bool diagonal,
                                    bool wide_steps = false, const RuleParams& params = {});
+// The original's tool number k (3.8.1) of a track tool: 0 rail, 5 road, 20 tunnel, 21 bridge, 24 monorail.
+[[nodiscard]] int original_tool(TrackTool tool) noexcept;
+// The construction.price filter (mod hook, mod-api.md 6.6): the price of tool k over `cells` cells at `level` as the
+// mods set it; `price` unchanged (one bit test) when no mod subscribed. Every tool calls it once per price, before
+// its affordability test.
+[[nodiscard]] std::int32_t filtered_price(const Network& net, const GameState& state, int tool, int cells, int level,
+                                          bool remove, std::int32_t price);
 // Booking category of a track tool: 0 rail/rail tunnel/rail bridge/monorail, 1 road family.
 [[nodiscard]] Category track_category(TrackTool tool) noexcept;
 // After a drag: book_expense(category, shown x built / visited) (visited >= 1).

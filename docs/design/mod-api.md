@@ -193,14 +193,34 @@ API v1 is M8.9). Decisions taken there:
 - `game.end_check` runs after the vanilla `check_game_end` (whose milestone bookkeeping stays untouched) and may
   replace its outcome; the `game_won`/`game_lost` event of the UI list follows the filtered outcome (`kLostByMod` = 3
   as the reason when a mod ends the game).
-- `news.fire` may only cancel (return 0): another id would skip that news' own variant draw.
-- Not wired yet: `construction.price` (the price functions are pure functions without the rules; it needs the tool
-  refactor of M8.9) and the lifecycle hooks `game.*` of 6.1 (M8.9/M8.10).
+- `news.fire` may only cancel (return 0): another id would skip that news' own variant draw. A mod that wants
+  another news fires it with the effect `oa4.news.fire(id)` (M8.9).
+- `construction.price` (M8.9) runs once per price in every construction tool (`transport::filtered_price`: drag,
+  slope, station / bus stop, station stage, building tools, land tool) with the original's tool number k (3.8.1),
+  the cells, the level and the remove flag; the result replaces the total the tool tests and books (land included).
+- The lifecycle hooks `game.*` of 6.1 run outside the tick through `LuaModHooks::game_init/game_save/game_load`
+  (M8.9); the sidecar that stores their `ModRecord`s is M8.10.
 - Events are dispatched every tick at 16b, so the queue is empty between ticks and needs no place in the save. A
   command run with `execute_now` between ticks queues its event for the next tick's flush; a save taken right then
   would lose it (M8.10 must flush or store it).
 
-## 6. API surface (v1, first draft)
+## 6. API surface (v1)
+
+**Implemented in M8.9** (`src/scripting`; reference generated from the registry: [`../modding/lua-api.md`](../modding/lua-api.md)).
+Differences to the draft below, decided while building it:
+
+- The read function `oa4.economy()` is `oa4.economy.status()`: `oa4.economy` is also the table of the effects.
+- Text placeholders are `%1`..`%9` (`%%` = `%`): the game font has no braces, so `{1}` could not pass the mod-text
+  check.
+- `mods_ui` is not a separate library: the ui context produces plain data (messages, Extras entries, dialog
+  descriptions) and issues commands through a callback, so it needs no `ui`/`render` types and lives in `scripting`
+  (`oa4/scripting/mods_ui.hpp`). sol2 stays inside `src/scripting`.
+- Effects added to the M8.8 records: `message` (queued in `ModHooks::message_outbox()`, the host resolves the text),
+  `news_fire` (needs the city), `growth_budget` (needs the network); `flush` gets the models through `EffectTargets`.
+- `oa4.storage` is a field of `oa4`; storage writes in filters are refused when filters are verified
+  (`set_verify_filters`), random draws in filters always. `game.load` may not change storage (the change is undone).
+- A deprecated name is bound only for mods that declare a revision older than the deprecation; it warns once per
+  mod and session. API 1.0 has no deprecations; the path is tested with a fake revision.
 
 ### 6.1 Lifecycle (sim context)
 
