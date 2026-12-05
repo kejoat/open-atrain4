@@ -189,6 +189,9 @@ TEST_CASE("window registry: every entry opens and closes (stub message, legacy w
         if (e.make == left_panel->make) {
             continue;  // G1: a real non-modal window (tests/app/windows/left_panel_test.cpp)
         }
+        if (e.name == "bank") {
+            continue;  // implemented (G9): needs a game; tests/app/windows/bank_test.cpp
+        }
         FakeContext ctx;
         app::WindowManager wm;
         ctx.manager = &wm;
