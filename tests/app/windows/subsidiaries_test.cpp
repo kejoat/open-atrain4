@@ -286,6 +286,26 @@ TEST_CASE("Filialen: rows, KAUF refusals, buying and selling through the command
     CHECK(m.count[4] == 1);
 }
 
+TEST_CASE("Filialen: the mouse wheel scrolls the list like the arrows", "[app][ui][g6][wheel]") {
+    const world::GameTables tables = zero_tables();
+    auto session = make_session(tables);
+    sim::city::Subsidiaries& subs = city_of(*session).state.subs;
+    for (int k = 0; k < 7; ++k) {
+        REQUIRE(subs.alloc(4, static_cast<std::uint8_t>(20 + k), 40) >= 0);
+    }
+    Context ctx(session.get());
+    auto w = make_window();
+    REQUIRE(w->open(ctx) == app::Step::keep);
+    REQUIRE(w->on_wheel(ctx, 1, {100, 200}) == app::Step::keep);  // up at the top: nothing
+    CHECK(ctx.at(45, 167 + 30) == kWhite);
+    REQUIRE(w->on_wheel(ctx, -1, {100, 200}) == app::Step::keep);  // one step down, as on_event(1029)
+    CHECK(ctx.at(40 + 5, 167 + 8) == kInk);
+    CHECK(ctx.at(136 - 8 * 6 + 3, 151 + 5) == kWhite);
+    REQUIRE(w->on_wheel(ctx, 1, {100, 200}) == app::Step::keep);  // and back up
+    CHECK(ctx.at(45, 167 + 30) == kWhite);
+    CHECK(ctx.at(45, 167 + 75) != kWhite);
+}
+
 TEST_CASE("Filialen: PUNKT, scrolling and ZU STANDORT", "[app][ui][g6]") {
     const world::GameTables tables = zero_tables();
     auto session = make_session(tables);

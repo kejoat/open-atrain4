@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <cstdlib>
 #include <exception>
 #include <filesystem>
 #include <fstream>
@@ -218,6 +219,19 @@ public:
             OA4_LOG_ERROR("app", "Spielinfo event {:#x} failed: {}", code, e.what());
             return Step::close;
         }
+    }
+
+    // The wheel scrolls the timetable of the diagram page like its up / down arrows (1001 / 1002).
+    Step on_wheel(WindowContext& ctx, int notches, render::Point /*at*/) override {
+        if (!page_open_ || page_ != Page::diagram) {
+            return Step::keep;
+        }
+        for (int i = 0; i < std::abs(notches); ++i) {
+            if (on_event(ctx, notches > 0 ? 1001 : 1002) == Step::close) {
+                return Step::close;
+            }
+        }
+        return Step::keep;
     }
 
     Step on_resume(WindowContext& ctx) override {

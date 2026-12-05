@@ -110,6 +110,8 @@ void store(sim::GameState& s, const Choice& c) {
 
 class SubsidiariesWindow final : public GameWindow {
 public:
+    SubsidiariesWindow() { set_wheel_codes(kUp, kDown); }
+
     Step open(WindowContext& ctx) override {
         GameSession* session = ctx.session();
         if (session == nullptr || session->city() == nullptr) {

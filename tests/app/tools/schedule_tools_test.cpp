@@ -84,6 +84,18 @@ TEST_CASE("schedule window: vehicle and first stop marked, statistics of the sto
     CHECK(ctx.manager.empty());
 }
 
+TEST_CASE("schedule window: the mouse wheel scrolls the stop list like the arrows", "[app][tools][g3][wheel]") {
+    G3Context ctx;
+    setup_stations(ctx.world);
+    open_schedule(ctx);
+    CHECK(ctx.manager.wheel(ctx, -1, {300, 300}));  // down
+    CHECK(app::tools::schedule_selection().first_row == 1);
+    CHECK(ctx.manager.wheel(ctx, 1, {300, 300}));  // up
+    CHECK(app::tools::schedule_selection().first_row == 0);
+    CHECK(ctx.manager.wheel(ctx, 1, {300, 300}));  // already at the top
+    CHECK(app::tools::schedule_selection().first_row == 0);
+}
+
 TEST_CASE("schedule window: the stop buttons issue schedule_set like the original's record", "[app][tools][g3]") {
     G3Context ctx;
     setup_stations(ctx.world);

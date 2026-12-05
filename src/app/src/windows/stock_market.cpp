@@ -151,6 +151,8 @@ constexpr ui::NumberFormat kChange{.units_cell = false, .separators = false};
 
 class StockWindow final : public GameWindow {
 public:
+    StockWindow() { set_wheel_codes(kUp, kDown); }
+
     Step open(WindowContext& ctx) override {
         GameSession* session = ctx.session();
         if (session == nullptr) {

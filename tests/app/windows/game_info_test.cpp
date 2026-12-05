@@ -329,6 +329,19 @@ TEST_CASE("Spielinfo: Fahrplaene page, vehicle grid and timetable rows", "[app][
     CHECK(ctx.at(480 + 80 + 1, 166 + 14) == kLine);
 }
 
+TEST_CASE("Spielinfo: the wheel is taken by the Fahrplaene page only", "[app][ui][g11][wheel]") {
+    Rig rig("wheel");
+    Context& ctx = *rig.ctx;
+    REQUIRE(rig.open_info());
+    CHECK(rig.wm.wheel(ctx, -1, {300, 200}));  // the menu: nothing to scroll, stays open
+    CHECK(rig.wm.modal_open());
+    rig.choose(2);
+    CHECK(rig.wm.wheel(ctx, -3, {300, 200}));  // timetable down (no vehicle bought: stays on row 0)
+    CHECK(rig.wm.wheel(ctx, 3, {300, 200}));
+    CHECK(rig.wm.modal_open());
+    CHECK(ctx.at(281 + 8, 165 + 3) == kYellow);
+}
+
 TEST_CASE("Spielinfo: Esc on a page returns to window 5, Esc there closes and restores the music", "[app][ui][g11]") {
     Rig rig("escape");
     Context& ctx = *rig.ctx;
