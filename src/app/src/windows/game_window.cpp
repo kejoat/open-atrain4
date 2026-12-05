@@ -50,6 +50,7 @@ const VehicleTexts& WindowContext::vehicle_texts() const {
     static const VehicleTexts none;
     return none;
 }
+
 void GameWindow::on_poll(WindowContext& /*ctx*/) {}
 
 void GameWindow::close(WindowContext& ctx) {

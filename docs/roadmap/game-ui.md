@@ -34,6 +34,12 @@ the event to open windows first like the poll. Open: the quick-panel option (`DS
 sub-menus do not ignore 0x80..0x83 while it is on; the map view does not clip at x 128 (the picture covers it); after
 closing PROJEKT the lower panel shows `MENUC4A` until the next full redraw.
 
+G2b (stations and bus stops) status 2026-12-05: **done** in `src/app/src/tools/station_tools.cpp` (tool windows 33 / 38:
+type icons 0x3EA + T, footprint, price at (104, 274) with the dash of a refused position, `station_tool`) and
+`src/app/src/windows/station_window.cpp` (map click → window 85 / 86 / 87, `station_stage`). Framework addition:
+`WindowContext::network()` (read-only transport model, default from `GameSession::network()`). Open: the `I` pictures
+of the tool windows (renderer), the station rename (needs a command), the status texts of `3c1f:095a`.
+
 ## Reference material
 
 - **Captures of the original:** one per window and state, taken in Windows Sandbox (DOSBox, raw 640×480) and kept

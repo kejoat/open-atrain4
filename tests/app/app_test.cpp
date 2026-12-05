@@ -439,10 +439,11 @@ TEST_CASE("map screen: every bottom-bar, sub-menu and tool event reaches its reg
     a.frame(0);
     // Stubs: a message box "<title>: not implemented yet"; a right click (Esc) closes it.
     std::vector<std::uint16_t> codes{app::code::subsidiaries, app::code::growth, app::code::stocks};
-    // The track tools (G2a: k 0, 5, 20, 21, 24) and the building, land, airport and port tools (G2c: k 10..19, 22, 23)
-    // are real tool sessions (tests/app/tools/*_tools_test.cpp).
+    // The track tools (G2a: k 0, 5, 20, 21, 24), the station tools (G2b: k 3, 8) and the building, land, airport and
+    // port tools (G2c: k 10..19, 22, 23) are real tool sessions (tests/app/tools/*_tools_test.cpp).
     const auto track_tool = [](std::uint16_t k) {
-        return k == 0 || k == 5 || k == 20 || k == 21 || k == 24 || (k >= 10 && k <= 19) || k == 22 || k == 23;
+        return k == 0 || k == 3 || k == 5 || k == 8 || k == 20 || k == 21 || k == 24 || (k >= 10 && k <= 19) ||
+               k == 22 || k == 23;
     };
     for (std::uint16_t k = 0; k <= 26; ++k) {
         if (!track_tool(k)) {
