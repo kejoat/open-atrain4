@@ -203,9 +203,20 @@ TEST_CASE("bridge over a valley: elevated start, pillars under two of three cell
         CHECK(w.piece(c.x, c.y, 4) == (k == 0 ? 0x41 : 0x7D));
         const bool pillar = (k + 1) % 3 != 2;  // running count k + 1
         CHECK((w.piece(c.x, c.y, 3) == 0x3D) == pillar);
-        CHECK((w.piece(c.x, c.y, 0) == 0x0F) == pillar);
+        CHECK(w.piece(c.x, c.y, 0) == 0x0F);  // soil levels get 0x0F under every cell, pillar or not
         c = w.step(c, 5);
     }
+    CHECK(w.net.drag_cells == 6);
+    // The running count restarts with every drag (454e:02fe): a second bridge has the same pillar pattern.
+    const Cell start2{.x = 50, .y = 60};
+    REQUIRE(w.net.map.set_track_sprite(start2.x, start2.y, 4, 0x41));
+    REQUIRE(track_drag(w.net, w.state, drag(TrackTool::bridge_rail, start2, 5, 5, false, 4), false, true).ok());
+    c = start2;
+    for (int k = 0; k <= 5; ++k) {
+        CHECK((w.piece(c.x, c.y, 3) == 0x3D) == ((k + 1) % 3 != 2));
+        c = w.step(c, 5);
+    }
+    CHECK(w.net.drag_cells == 6);
 }
 
 TEST_CASE("station tool: checks, build, expand, reduce, remove (3.8.4a-b)", "[transport][build]") {

@@ -53,7 +53,8 @@ std::vector<Command> samples() {
         SetSpeed{.speed = 80},
         SetPause{.paused = 0},
         SetFastForward{.on = 0},
-        SetViewLevel{.level = 1}};
+        SetViewLevel{.level = 1},
+        TrackSlope{.road = 1, .variant = 3, .remove = 1, .x = 40, .ys = 30, .view_level = 11}};
 }
 
 }  // namespace

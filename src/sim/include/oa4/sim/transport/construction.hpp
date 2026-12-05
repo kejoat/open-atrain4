@@ -7,6 +7,7 @@
 
 #include <array>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 #include "oa4/sim/game_state.hpp"
@@ -30,6 +31,8 @@ struct DragPrice {
 [[nodiscard]] Category track_category(TrackTool tool) noexcept;
 // After a drag: book_expense(category, shown x built / visited) (visited >= 1).
 void book_drag(GameState& state, TrackTool tool, std::int32_t shown, int built, int visited);
+// The booked amount: shown x built as a wrapping 32-bit product, divided by visited (signed, truncating; quirk).
+[[nodiscard]] std::int32_t drag_booking(std::int32_t shown, int built, int visited) noexcept;
 
 // Slope piece price (3.8.3) and the quirky affordability amount (cost / 4).
 [[nodiscard]] std::int32_t slope_price(int level, bool remove) noexcept;
@@ -52,7 +55,8 @@ void book_drag(GameState& state, TrackTool tool, std::int32_t shown, int built, 
 // EXPAND / REDUCE prices of station `st` (3c1f:0e26); 0 = button not available.
 [[nodiscard]] std::int32_t station_expand_price(const Network& net, std::size_t st, std::int32_t land);
 [[nodiscard]] std::int32_t station_reduce_price(const Network& net, std::size_t st);
-// Land part of the EXPAND price: land_price(anchor, w, h) with (w, h) = (1, 5) for orientations 0 and 3, else (5, 1).
+// Land part of the EXPAND price: land_price(anchor, w, h) with (w, h) = (5, 1) when ((tool_variant mod 4) + 1) & 2 = 0,
+// else (1, 5); tool_variant is the variant of the construction tool opened last (5c31:DE6A, quirk), not the station's.
 [[nodiscard]] std::int32_t station_land(const Network& net, std::size_t st);
 // EXPAND / REDUCE click of the station window (3c1f:1232): price (0 = refused), cash_check_afford(price / 4), the
 // catalogue test (0x23, 0xD1), the stage (3c1f:1a36) with its map rebuild, then book_expense(0, price / 4). A refused
@@ -76,9 +80,8 @@ struct Message {
 // Occupancy of level `level` of map cell (x, y) (1f6e:070e): the land class of the DB sprite if not 0, else 0xFE
 // below the cell's ground level (inside the terrain), else 0 (air).
 [[nodiscard]] int occupancy(const Network& net, int x, int y, int level);
-// Clearance of map cell (x, y) at level L (1f6e:0b48): L - the highest level l <= L whose occupancy is not 0, read
-// down the cell's screen column (cell (x, y - 2L + 2l); rows outside the map count as empty), L + 1 if there is none.
-// C > 0 means level L of the cell is free air.
+// Clearance of map cell (x, y) at level L (1f6e:0b48): L - the highest level l <= L whose occupancy of the same cell
+// is not 0 (levels with y + 2l > 127 count as empty), L + 1 if there is none. C > 0 means level L is free air.
 [[nodiscard]] int clearance(const Network& net, int x, int y, int level);
 
 // Platform lookup (1f6e:1a4e): the first station record (all 60, unused ones included) with level L whose rows hold
@@ -132,6 +135,34 @@ struct DragResult {
 // checks and the price run and nothing changes.
 DragResult track_drag(Network& net, GameState& state, const DragRequest& req, bool free, bool apply);
 
+// One click of the rail or road tool with a slope variant (454e:0b3c, 3.8.3).
+struct SlopeRequest {
+    bool road = false;  // tool 5 instead of tool 0
+    int variant = 1;    // 1..4 (DS:0x107A / DS:0x107C): slope rising in direction 1, 3, 5, 7
+    bool remove = false;
+    int x = 0;  // cursor screen cell (x, ys)
+    int ys = 0;
+    int view_level = 3;
+};
+
+struct SlopeResult {
+    // (0x14, 0x48 + class) no connecting track, (0x14, 0x64) level, (0x14, 0x4A) already a slope, (0x14, 0x4B) a
+    // piece above, (0x14, 0x7C) not buildable, (0x14, 0x60) water, (0x23, 0xD1) track catalogue nearly full; remove:
+    // (0x14, 0x39) no track, (0x14, 0x4C + class) not a slope, (0x14, 0x63) a vehicle on it. Nothing changed then.
+    Message refusal{};
+    bool refused_cash = false;  // cash_check_afford(price / 4) refused (quirk 12)
+    int level = -1;
+    DragPrice price{};  // land is always 0
+    int written = 0;    // cells the piece writer changed (the booking does not depend on it)
+    std::int32_t booked = 0;
+    [[nodiscard]] bool ok() const noexcept { return refusal.none() && !refused_cash; }
+};
+
+// The slope tool (3.8.3): checks, price and - with `apply` - the four cells with their MH sub-steps through the piece
+// writer, then book_expense(0 rail / 1 road, price) even if no cell was written. `free` (editor): no affordability
+// test, no booking.
+SlopeResult slope_tool(Network& net, GameState& state, const SlopeRequest& req, bool free, bool apply);
+
 // The station / bus-stop tool (3c1f:0000, tools 3 and 8): one validation of the cursor cell plus the click.
 struct StationRequest {
     bool bus = false;  // tool 8 (bus stop) instead of tool 3 (train station)
@@ -139,7 +170,10 @@ struct StationRequest {
     bool remove = false;
     int x = 0;  // cursor screen cell (cx, cys)
     int ys = 0;
-    int view_level = 3;  // the window's level (cell_free)
+    int view_level = 3;  // the window's level (start level searches, cell_free)
+    // The live price words DS:0x0F02 (city::CityState::building_prices, raised by news 0x40); empty = the start values
+    // of Tables. The station costs word T, the bus stop word 8 + T (tool_price, 3.8.4).
+    std::span<const std::int16_t> prices{};
 };
 
 struct StationResult {

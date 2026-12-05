@@ -5,6 +5,7 @@
 
 #include "build_detail.hpp"
 #include "oa4/core/log.hpp"
+#include "oa4/sim/economy.hpp"
 #include "oa4/sim/transport/construction.hpp"
 #include "oa4/sim/transport/movement.hpp"
 
@@ -250,6 +251,52 @@ bool screen_row_inside(int x, int ys, int l) {
     return MapLayers::inside(x, ys + 2 * l);
 }
 
+// Search flags of 1f6e:0996.
+constexpr unsigned kSearchBelow = 1;  // a slope piece of the tool at l - 1 with MH bits 6-7 = 3 (a slope top)
+constexpr unsigned kSearchHere = 2;   // a piece of the tool's kinds at l; any other non-zero kind ends with -1
+constexpr unsigned kSearchAbove = 4;  // a piece of the tool's kinds at l + 1 (the same map cell)
+
+// 1f6e:0996: from level min(view, 11) down to 0 on the map cells (x, ys + 2l), rows past 127 skipped, the first level
+// that matches by `flags`; -1 if none. `last` = the last piece read (0xFF if none): the start kind of the drag and
+// the piece the slope tool tests with route_next.
+int track_search(const Network& net, const ToolKinds& k, int x, int ys, int view_level, unsigned flags,
+                 std::uint8_t& last) {
+    const auto matches = [&](std::uint8_t t, int y, bool station) {
+        const int kt = net.tables.track_kind(t);
+        return kt == k.main || kt == k.second || kt == k.third ||
+               (station && (kt == kKindStation || kt == kKindStation2)) || (kt == k.slope && mh_flags(net, x, y) == 0);
+    };
+    last = kNoSprite;
+    for (int l = std::min(view_level, 11); l >= 0; --l) {
+        const int y = ys + 2 * l;
+        if (!screen_row_inside(x, ys, l)) {
+            continue;
+        }
+        if ((flags & kSearchHere) != 0) {
+            last = piece_at(net, x, y, l);
+            if (matches(last, y, true)) {
+                return l;
+            }
+            if (net.tables.track_kind(last) != 0) {
+                return -1;
+            }
+        }
+        if ((flags & kSearchBelow) != 0 && l > 0) {
+            last = piece_at(net, x, y, l - 1);
+            if (net.tables.track_kind(last) == k.slope && mh_flags(net, x, y) == 3) {
+                return l;
+            }
+        }
+        if ((flags & kSearchAbove) != 0) {
+            last = piece_at(net, x, y, l + 1);
+            if (matches(last, y, true)) {
+                return l;
+            }
+        }
+    }
+    return -1;
+}
+
 // Start cell level and kind (3.8.2 "Start cell and level").
 StartLevel start_level(const Network& net, const DragRequest& req) {
     const ToolKinds k = tool_kinds(req.tool);
@@ -278,31 +325,10 @@ StartLevel start_level(const Network& net, const DragRequest& req) {
             }
         }
     }
-    int l1 = -1;
-    int k1 = kNone;
-    for (int l = v; l >= 0; --l) {
-        if (!screen_row_inside(req.x, req.ys, l)) {
-            continue;
-        }
-        const int y = req.ys + 2 * l;
-        const std::uint8_t t = piece_at(net, req.x, y, l);
-        const int kt = net.tables.track_kind(t);
-        bool match = kt == k.main || kt == k.second || kt == k.third || kt == kKindStation || kt == kKindStation2 ||
-                     (kt == k.slope && mh_flags(net, req.x, y) == 0);
-        if (!match && l > 0) {
-            match = kind_at(net, req.x, y, l - 1) == k.slope && mh_flags(net, req.x, y) == 3;
-        }
-        if (match) {
-            l1 = l;
-            k1 = kt;
-            break;
-        }
-        if (t != kNoSprite) {
-            break;  // any other track piece ends the search with -1
-        }
-    }
+    std::uint8_t last = kNoSprite;
+    const int l1 = track_search(net, k, req.x, req.ys, req.view_level, kSearchHere | kSearchBelow, last);
     if (l1 >= l0) {
-        return {.level = l1, .kind = l1 >= 0 ? k1 : kNone};
+        return {.level = l1, .kind = net.tables.track_kind(last)};
     }
     return {.level = l0, .kind = kNone};
 }
@@ -362,7 +388,8 @@ Message start_checks(const Network& net, const DragRequest& req, const StartLeve
     return {};
 }
 
-// Tunnel extent (454e:184a): the first cell outside the terrain on each side of the clicked cell.
+// Tunnel extent (454e:184a): the first cell outside the terrain (all corners <= 4L) on each side, testing the clicked
+// cell itself first, then stepping (at most 32 tests per side; a step leaving 8..120 fails).
 bool tunnel_extent(const Network& net, Cell start, int level, int d, Cell& from, int& steps) {
     std::array<Cell, 2> ends{};
     std::array<int, 2> count{};
@@ -370,15 +397,16 @@ bool tunnel_extent(const Network& net, Cell start, int level, int d, Cell& from,
         const int dir = side == 0 ? d : (d + 4) & 7;
         Cell c = start;
         bool found = false;
-        for (int k = 1; k <= 32 && !found; ++k) {
-            c = neighbour(net.tables, c.x, c.y, dir);
-            if (c.x < 8 || c.x > 120 || c.y < 8 || c.y > 120) {
-                return false;
-            }
+        for (int k = 0; k < 32 && !found; ++k) {
             if (net.map.max_corner(c.x, c.y) <= 4 * level) {
                 found = true;
                 ends[static_cast<std::size_t>(side)] = c;
                 count[static_cast<std::size_t>(side)] = k;
+                break;
+            }
+            c = neighbour(net.tables, c.x, c.y, dir);
+            if (c.x < 8 || c.x > 120 || c.y < 8 || c.y > 120) {
+                return false;
             }
         }
         if (!found) {
@@ -476,18 +504,26 @@ int supports(Network& net, Builder b, int piece, int x, int y, int level, bool r
         }
         return 0;
     }
-    if (bridge && drag_cells % 3 == 2) {
-        return 0;  // pillars under two of every three bridge cells (quirk 22)
-    }
     for (int m = stop; m < level; ++m) {
         const int occ = occupancy(net, x, y, m);
         if (occ == 0x82) {
-            (void)net.map.set_track_sprite(x, y, m, 0x0F);
-        } else if (occ != 0xFE && piece >= 0) {
+            (void)net.map.set_track_sprite(x, y, m, 0x0F);  // soil levels get 0x0F also under pillar-less cells
+        } else if (occ != 0xFE && piece >= 0 && !(bridge && drag_cells % 3 == 2)) {
+            // Bridge pillars stand under two of every three bridge cells (quirk 22).
             (void)net.map.set_track_sprite(x, y, m, static_cast<std::uint8_t>(piece));
         }
     }
     return 0;
+}
+
+bool track_catalogue_nearly_full(const Network& net, int cells) {
+    int used = 0;
+    for (std::size_t e = 1; e < kTrackEntries; ++e) {
+        if (net.map.dc[kCellTypes + e] != 0) {
+            ++used;
+        }
+    }
+    return used + cells > static_cast<int>(kTrackEntries) - 1;
 }
 
 int buildable_class(std::uint8_t s) noexcept {
@@ -525,13 +561,13 @@ int occupancy(const Network& net, int x, int y, int level) {
 }
 
 int clearance(const Network& net, int x, int y, int level) {
-    const int ys = y - 2 * level;
+    // 1f6e:0b48 reads the occupancy of the cell itself at every level; only the row bound y + 2l < 128 comes from the
+    // screen-column walk it was written for.
     for (int l = level; l >= 0; --l) {
-        const int cy = ys + 2 * l;
-        if (!MapLayers::inside(x, cy)) {
+        if (y + 2 * l >= kMapSize || !MapLayers::inside(x, y)) {
             continue;
         }
-        if (occupancy(net, x, cy, l) != 0) {
+        if (occupancy(net, x, y, l) != 0) {
             return level - l;
         }
     }
@@ -666,6 +702,9 @@ DragResult track_drag(Network& net, GameState& state, const DragRequest& req, bo
                   static_cast<int>(req.tool), req.remove, req.x, req.ys, req.view_level, req.dir, req.steps, free,
                   apply);
     DragResult out;
+    if (apply) {
+        net.tool_variant = 0;  // opening a track tool with the straight variant (454e:21c2)
+    }
     const ToolKinds k = tool_kinds(req.tool);
     const StartLevel start = start_level(net, req);
     out.level = start.level;
@@ -675,12 +714,15 @@ DragResult track_drag(Network& net, GameState& state, const DragRequest& req, bo
                       out.refusal.b, start.level, start.kind);
         return out;
     }
+    if (apply) {
+        net.drag_cells = 0;  // 454e:02fe, once the start checks passed
+    }
     const int level = start.level;
     Cell from{.x = req.x, .y = req.ys + 2 * level};
     int dir = req.dir;
     int steps = dir < 0 ? 0 : req.steps;
-    if (dir < 0 && !req.remove) {
-        return out;  // start = cursor in build mode: nothing happens
+    if (dir < 0 && !req.remove && !is_tunnel(req.tool)) {
+        return out;  // start = cursor in build mode: nothing happens (the tunnel tool refuses below)
     }
     if (is_tunnel(req.tool)) {
         int extent = 0;
@@ -733,20 +775,22 @@ DragResult track_drag(Network& net, GameState& state, const DragRequest& req, bo
             int p = -1;
             const int clear = clearance(net, c.x, c.y, level);
             if (!req.remove) {
-                bool done = false;
+                // Monorail: a DB sprite at L or a station track cell suppresses only the new piece of step 2; the
+                // combining of step 3 still runs.
+                bool no_new = false;
                 if (req.tool == TrackTool::monorail) {
                     if (net.map.cell_sprite(c.x, c.y, level) != kNoSprite) {
-                        done = true;
+                        no_new = true;
                     } else if (kt == kKindStation || kt == kKindStation2) {
+                        no_new = true;
                         const PlatformCell hit = platform_lookup(net, c.x, c.y, level);
                         if (hit.station >= 0 && hit.kind == 2 && hit.index == 4) {
                             p = t == 0x80 ? 0x61 : 0x63;
-                            done = true;
                         }
                     }
                 }
-                if (!done) {
-                    if (kt == 0) {
+                if (kt == 0) {
+                    if (!no_new) {
                         const int d7 = dir & 7;
                         if (is_tunnel(req.tool)) {
                             p = 0x45 + 0x34 * (req.tool == TrackTool::tunnel_road ? 1 : 0) + (d7 & 2);
@@ -762,26 +806,26 @@ DragResult track_drag(Network& net, GameState& state, const DragRequest& req, bo
                             const std::uint8_t tp = net.tables.u8(base + static_cast<std::uint32_t>(d7));
                             p = tp == kNoSprite ? -1 : tp;
                         }
-                    } else if (kt == k.main || kt == k.third) {
-                        if (!is_tunnel(req.tool)) {
-                            p = combine(net, req.tool, t, c.x, c.y, level, ca, cb);
+                    }
+                } else if (kt == k.main || kt == k.third) {
+                    if (!is_tunnel(req.tool)) {
+                        p = combine(net, req.tool, t, c.x, c.y, level, ca, cb);
+                    }
+                } else if (clear == 0) {
+                    const int d7 = dir & 7;
+                    const bool axis37 = d7 == 3 || d7 == 7;
+                    const bool axis15 = d7 == 1 || d7 == 5;
+                    if (k.main == kKindRail) {  // rail tool and rail bridge
+                        if (t == 0x8C && axis37) {
+                            p = 0x87;
+                        } else if (t == 0x8D && axis15) {
+                            p = 0x85;
                         }
-                    } else if (clear == 0) {
-                        const int d7 = dir & 7;
-                        const bool axis37 = d7 == 3 || d7 == 7;
-                        const bool axis15 = d7 == 1 || d7 == 5;
-                        if (req.tool == TrackTool::rail || req.tool == TrackTool::bridge_rail) {
-                            if (t == 0x8C && axis37) {
-                                p = 0x87;
-                            } else if (t == 0x8D && axis15) {
-                                p = 0x85;
-                            }
-                        } else if (req.tool == TrackTool::road || req.tool == TrackTool::bridge_road) {
-                            if (t == 0x41 && axis37) {
-                                p = 0x85;
-                            } else if (t == 0x43 && axis15) {
-                                p = 0x87;
-                            }
+                    } else if (k.main == kKindRoad) {  // road tool and road bridge
+                        if (t == 0x41 && axis37) {
+                            p = 0x85;
+                        } else if (t == 0x43 && axis15) {
+                            p = 0x87;
                         }
                     }
                 }
@@ -794,13 +838,13 @@ DragResult track_drag(Network& net, GameState& state, const DragRequest& req, bo
                     const int d7 = dir < 0 ? -1 : dir & 7;
                     const bool axis37 = d7 == 3 || d7 == 7;
                     const bool axis15 = d7 == 1 || d7 == 5;
-                    if (req.tool == TrackTool::rail) {
+                    if (k.main == kKindRail) {  // rail tool and rail bridge
                         if ((t == 0x87 || t == 0x8B) && axis37) {
                             p = 0x8C;
                         } else if ((t == 0x85 || t == 0x89) && axis15) {
                             p = 0x8D;
                         }
-                    } else if (req.tool == TrackTool::road) {
+                    } else if (k.main == kKindRoad) {  // road tool and road bridge
                         if ((t == 0x85 || t == 0x89) && axis37) {
                             p = 0x41;
                         } else if ((t == 0x87 || t == 0x8B) && axis15) {
@@ -844,7 +888,7 @@ DragResult track_drag(Network& net, GameState& state, const DragRequest& req, bo
         }
     }
     if (out.built != 0 && !free) {
-        out.booked = static_cast<std::int32_t>(static_cast<std::int64_t>(out.price.shown()) * out.built / out.visited);
+        out.booked = drag_booking(out.price.shown(), out.built, out.visited);
         book_drag(state, req.tool, out.price.shown(), out.built, out.visited);
     }
     OA4_LOG_DEBUG("transport",
@@ -852,6 +896,150 @@ DragResult track_drag(Network& net, GameState& state, const DragRequest& req, bo
                   "booked {}",
                   static_cast<int>(req.tool), req.remove ? "remove" : "build", from.x, from.y, level, dir, steps,
                   out.built, out.visited, out.price.cost, out.price.land, out.booked);
+    return out;
+}
+
+SlopeResult slope_tool(Network& net, GameState& state, const SlopeRequest& req, bool free, bool apply) {
+    OA4_LOG_SCOPE("slope_tool", "road={} variant={} remove={} cursor=({}, {}) view={} free={} apply={}", req.road,
+                  req.variant, req.remove, req.x, req.ys, req.view_level, free, apply);
+    SlopeResult out;
+    if (req.variant < 1 || req.variant > 4) {
+        OA4_LOG_ERROR("transport", "slope_tool: variant {} outside 1..4", req.variant);
+        out.refusal = {.a = 0x14, .b = 0x39};
+        return out;
+    }
+    const TrackTool tool = req.road ? TrackTool::road : TrackTool::rail;
+    const ToolKinds k = tool_kinds(tool);
+    const auto v = static_cast<std::size_t>(req.variant - 1);
+    // Per variant (454e:0b5b): rising direction, steps from the cursor to the cell past the top end, piece offset.
+    static constexpr std::array<int, 4> kDir{1, 3, 5, 7};
+    static constexpr std::array<int, 4> kAhead{1, 4, 4, 1};
+    static constexpr std::array<int, 4> kPiece{0, 3, 1, 2};
+    const int d = kDir[v];
+    if (apply) {
+        net.tool_variant = static_cast<std::int16_t>(req.variant);  // the variant buttons (454e:21c2)
+    }
+    const auto step = [&net](Cell c, int dir) { return neighbour(net.tables, c.x, c.y, dir); };
+    int level = -1;
+    Cell before_first{};  // the cell before the first of the four (the loop steps first)
+    int write_dir = d;
+    int sub_step = 0x40;
+    int piece = 0x70 + 4 * k.cls + kPiece[v];
+    if (!req.remove) {
+        // The top end (A, past the fourth cell) must connect at L + 1, the low end (B, before the first) at L.
+        Cell a{.x = req.x, .y = req.ys};
+        for (int i = 0; i < kAhead[v]; ++i) {
+            a = step(a, d);
+        }
+        Cell b = a;
+        for (int i = 0; i < 5; ++i) {
+            b = step(b, (d + 4) & 7);
+        }
+        std::uint8_t piece_a = kNoSprite;
+        std::uint8_t piece_b = kNoSprite;
+        int la = track_search(net, k, a.x, a.y, req.view_level, kSearchAbove, piece_a);
+        int lb = track_search(net, k, b.x, b.y, req.view_level, kSearchHere | kSearchBelow, piece_b);
+        if (lb >= 0 && route_next(net.tables, k.cls, piece_b, (d + 4) & 7) == -1) {
+            lb = -1;
+        }
+        if (la >= 0 && route_next(net.tables, k.cls, piece_a, d) == -1) {
+            la = -1;
+        }
+        level = std::max(la, lb);
+        out.level = level;
+        if (level < 0) {
+            out.refusal = {.a = 0x14, .b = static_cast<std::uint8_t>(0x48 + k.cls)};
+        } else if (level >= 11) {
+            out.refusal = {.a = 0x14, .b = 0x64};
+        } else {
+            before_first = {.x = b.x, .y = b.y + 2 * level};
+            Cell c = before_first;
+            for (int i = 0; i < 4 && out.refusal.none(); ++i) {
+                c = step(c, d);
+                if (apply && detail::track_catalogue_nearly_full(net, 4)) {
+                    out.refusal = {.a = 0x23, .b = 0xD1};  // 2142:13b4(4, 1)
+                } else if (mh_flags(net, c.x, c.y) != 0) {
+                    out.refusal = {.a = 0x14, .b = 0x4A};
+                } else if (kind_at(net, c.x, c.y, level + 1) != 0) {
+                    out.refusal = {.a = 0x14, .b = 0x4B};
+                } else if (cell_free(net, c.x, c.y, level, 1, 1, 1, req.view_level) == 0 ||
+                           cell_free(net, c.x, c.y, level + 1, 1, 1, 1, req.view_level) == 0) {
+                    out.refusal = {.a = 0x14, .b = 0x7C};
+                } else if (occupancy(net, c.x, c.y, 3) == 0x81) {
+                    out.refusal = {.a = 0x14, .b = 0x60};
+                }
+            }
+        }
+    } else {
+        level = detail::top_track_level(net, req.x, req.ys, req.view_level);
+        out.level = level;
+        const Cell clicked{.x = req.x, .y = req.ys + 2 * level};
+        const std::uint8_t t = level >= 0 ? piece_at(net, clicked.x, clicked.y, level) : kNoSprite;
+        if (level < 0) {
+            out.refusal = {.a = 0x14, .b = 0x39};
+        } else if (net.tables.track_kind(t) != 4 * (k.cls + 1)) {
+            out.refusal = {.a = 0x14, .b = static_cast<std::uint8_t>(0x4C + k.cls)};
+        } else {
+            // Vehicles on the four cells from the clicked one in the variant's direction (not the slope's).
+            Cell c = clicked;
+            for (int i = 0; i < 4 && out.refusal.none(); ++i) {
+                if (vehicle_at(net, c.x, c.y, level) >= 0) {
+                    out.refusal = {.a = 0x14, .b = 0x63};
+                }
+                c = step(c, d);
+            }
+            // The slope's own direction from its piece, then back to the cell before its bottom (MH sub-step 0).
+            static constexpr std::array<int, 4> kPieceDir{1, 5, 7, 3};
+            write_dir = kPieceDir[t % 4U];
+            c = clicked;
+            for (int i = 0; i < 4; ++i) {
+                const bool bottom = mh_flags(net, c.x, c.y) == 0;
+                c = step(c, (write_dir + 4) & 7);
+                if (bottom) {
+                    break;
+                }
+            }
+            before_first = c;
+            sub_step = 0;
+            piece = kNoSprite;
+        }
+    }
+    if (!out.refusal.none()) {
+        OA4_LOG_DEBUG("transport", "slope refused: ({:#x}, {:#x}) level {}", out.refusal.a, out.refusal.b, level);
+        return out;
+    }
+    out.price = {.cost = slope_price(level, req.remove), .land = 0};
+    if (!free && !can_afford(state, slope_afford_amount(out.price.shown()))) {
+        out.refused_cash = true;
+        return out;
+    }
+    if (!apply) {
+        return out;
+    }
+    Cell c = before_first;
+    int sub = 0;
+    for (int i = 0; i < 4; ++i) {
+        c = step(c, write_dir);
+        if (!MapLayers::inside(c.x, c.y)) {
+            OA4_LOG_WARN("transport", "slope cell ({}, {}) outside the map; skipped", c.x, c.y);
+            continue;
+        }
+        std::uint8_t& mh = net.map.mh[MapLayers::index(c.x, c.y)];
+        const std::uint8_t old = mh;
+        mh = static_cast<std::uint8_t>((old & 0x3FU) | static_cast<unsigned>(sub & 0xFF));
+        if (write_piece(net, tool, c.x, c.y, level, static_cast<std::uint8_t>(piece), req.view_level) != 0) {
+            mh = old;
+        } else {
+            ++out.written;
+        }
+        sub = (sub + sub_step) & 0xFF;
+    }
+    if (!free) {
+        out.booked = out.price.shown();  // the full price, whatever was written (afford tested a quarter)
+        economy::book_expense(state, track_category(tool), out.booked);
+    }
+    OA4_LOG_DEBUG("transport", "slope {} variant {} at L{}: {} cells written, price {}, booked {}",
+                  req.remove ? "remove" : "build", req.variant, level, out.written, out.price.cost, out.booked);
     return out;
 }
 

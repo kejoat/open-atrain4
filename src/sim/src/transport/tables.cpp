@@ -60,4 +60,26 @@ void Tables::set_u16(std::uint32_t ds, std::uint16_t v) {
     set_u8(ds + 1, static_cast<std::uint8_t>(v >> 8U));
 }
 
+int Tables::tool_price_index(int tool, int variant) const {
+    constexpr int kTools = (0x3E00 - static_cast<int>(kDsToolPriceCounts)) / 2;
+    int index = 0;
+    for (int k = 0; k < std::min(tool, kTools); ++k) {
+        index += i16(kDsToolPriceCounts + 2U * static_cast<std::uint32_t>(k));
+    }
+    return index + variant;
+}
+
+std::int32_t Tables::tool_price(int tool, int variant, std::span<const std::int16_t> prices) const {
+    const int index = tool_price_index(tool, variant);
+    if (index < 0 || index >= static_cast<int>(kToolPriceWords)) {
+        OA4_LOG_ERROR("transport", "tool_price: tool {} variant {} gives price word {}, outside 0..{}; using 0", tool,
+                      variant, index, kToolPriceWords - 1);
+        return 0;
+    }
+    if (static_cast<std::size_t>(index) < prices.size()) {
+        return prices[static_cast<std::size_t>(index)];
+    }
+    return i16(kDsToolPrices + 2U * static_cast<std::uint32_t>(index));
+}
+
 }  // namespace oa4::sim::transport
