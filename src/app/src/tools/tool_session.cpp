@@ -339,6 +339,12 @@ sim::cmd::Result MapToolWindow::build(WindowContext& ctx, const sim::cmd::Comman
     return r;
 }
 
+void reset_tool_modes() noexcept {
+    for (int k = 0; k < kToolCount; ++k) {
+        tool_mode(k) = 0;
+    }
+}
+
 }  // namespace oa4::app::tools
 
 namespace oa4::app::factory {

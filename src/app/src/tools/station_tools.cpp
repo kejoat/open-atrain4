@@ -128,6 +128,12 @@ private:
 };
 
 }  // namespace
+
+void reset_station_tool_memory() noexcept {
+    type_of(false) = 0;
+    type_of(true) = 0;
+}
+
 }  // namespace oa4::app::tools
 
 namespace oa4::app::factory {

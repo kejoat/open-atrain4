@@ -107,6 +107,8 @@ public:
     [[nodiscard]] const sim::RuleOptions& rules() const noexcept { return sim_->rules(); }
     // Effective rules hash of this game (sim/rule_set.hpp): the EXE's vanilla values and the rule options.
     [[nodiscard]] const std::string& rules_hash() const noexcept { return rules_hash_; }
+    // Unique per session object for the whole process (an address can be reused after a session is destroyed).
+    [[nodiscard]] std::uint64_t id() const noexcept { return id_; }
     [[nodiscard]] bool has_transport() const noexcept { return net_ != nullptr; }
     // The city model the commands act on (statistics of the Wachstum window); null without the executable's tables.
     [[nodiscard]] const sim::city::City* city() const noexcept { return city_.get(); }
@@ -153,6 +155,7 @@ private:
     std::string name_;
     unsigned scenario_ = 0;
     std::string rules_hash_;
+    std::uint64_t id_ = 0;
 };
 
 }  // namespace oa4::app

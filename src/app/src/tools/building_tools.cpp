@@ -331,6 +331,17 @@ private:
 };
 
 }  // namespace
+
+void reset_building_tool_memory() noexcept {
+    for (int tool = 10; tool <= 19; ++tool) {
+        variant_of(tool) = 0;
+    }
+    tower_group() = 0;
+    for (int i = 0; i < 15; ++i) {
+        storeys_word(i) = 0;
+    }
+}
+
 }  // namespace oa4::app::tools
 
 namespace oa4::app::factory {

@@ -85,7 +85,7 @@ std::string volume_text(Language language, std::int32_t shown) {
 
 // The window's globals that outlive a visit (DS:0x16BA..0x16CA, 0xAE44): per game, like the original's data segment.
 struct Remembered {
-    const GameSession* session = nullptr;
+    std::uint64_t session = 0;  // GameSession::id()
     std::int32_t top = 0;       // DS:0x16C0, first list row
     std::int32_t row = 0;       // DS:0x16BA, chosen row 0..5
     std::int32_t mode = 0;      // DS:0x16BC, 0 buy, 1 sell
@@ -175,8 +175,8 @@ public:
         picture_drawn_ = desk.draw_picture("STOCK.256", o_.x, o_.y, kScreenSave);
         ctx.set_palette(PaletteChoice{.file = "PLTJ.COL", .bank = 2});
         offer_messages(ctx);
-        if (g_remembered.session != session) {
-            g_remembered = Remembered{.session = session};
+        if (g_remembered.session != session->id()) {
+            g_remembered = Remembered{.session = session->id()};
         }
         mem_ = g_remembered;
         cursor_ = 0;
@@ -641,6 +641,10 @@ private:
 };
 
 }  // namespace
+
+void reset_stock_memory() noexcept {
+    g_remembered = Remembered{};
+}
 
 std::unique_ptr<GameWindow> stock_market(const WindowEntry& /*entry*/) {
     return std::make_unique<StockWindow>();

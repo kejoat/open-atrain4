@@ -16,6 +16,7 @@
 #include <system_error>
 #include <vector>
 
+#include "../test_tmp.hpp"
 #include "oa4/mods/manifest.hpp"
 #include "oa4/mods/package.hpp"
 
@@ -113,7 +114,8 @@ class ModTempDir {
 public:
     explicit ModTempDir(std::string_view name) {
         static std::atomic<int> counter{0};
-        path_ = fs::current_path() / "mods-test-tmp" / std::format("{}-{}", name, counter++);
+        // Per process: ctest runs the cases in parallel as separate processes, and `counter` alone would collide.
+        path_ = unique_root("mods-test-tmp", fs::current_path()) / std::format("{}-{}", name, counter++);
         fs::remove_all(path_);
         fs::create_directories(path_);
     }
