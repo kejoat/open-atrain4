@@ -1,0 +1,9 @@
+#!/bin/sh
+# Entry point of the OpenA4 AppImage (ADR 0018): starts the game; "--cli <command> ..." runs openA4-cli instead,
+# e.g. ./OpenA4-x86_64.AppImage --cli import --source cd.cue --target ~/.local/share/OpenA4/data
+here="$(dirname "$(readlink -f "$0")")"
+if [ "$1" = "--cli" ]; then
+    shift
+    exec "$here/usr/bin/openA4-cli" "$@"
+fi
+exec "$here/usr/bin/openA4" "$@"
