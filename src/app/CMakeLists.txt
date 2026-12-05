@@ -10,6 +10,7 @@ openA4_add_module(app
         src/game_app.cpp
         src/game_data.cpp
         src/game_mods.cpp
+        src/news_notices.cpp
         src/rule_page.cpp
         src/session.cpp
         src/texts.cpp

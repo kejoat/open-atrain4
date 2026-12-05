@@ -198,6 +198,49 @@ void store_city_av(const sim::city::City& city, save::AvImage& av) {
     av.set_word(save::av::flags_b, c.market.majority_b);
 }
 
+// The news memory of a save (saves.md 10): events_reset clears it at the start of every load (countdowns, CJ bit 7,
+// pool cooldowns, group counters, flags; the phase and A-IV price it sets are overwritten by AV.DAT), then CI, CE and
+// CJ (byte k = event k + 1, CJ including its bits 0..6) overwrite their tables. The pool cooldowns, group counters and
+// flags are not saved and stay cleared (quirk: a news bank closure or loan surcharge ends with a save and load). The
+// transport model's mirror of news 3 (shown mark = CJ[3] bit 7, its countdown = CE[3]) follows.
+void load_news_tables(const save::SaveSet& set, sim::city::City& city, tr::Network* net) {
+    sim::GameState scratch;
+    sim::city::news_reset(city, scratch);
+    sim::city::News& nw = city.state.news;
+    const std::vector<std::uint8_t>& ci = set.file(SaveFile::ci);
+    const std::vector<std::uint8_t>& ce = set.file(SaveFile::ce);
+    const std::vector<std::uint8_t>& cj = set.file(SaveFile::cj);
+    const std::size_t n_max = std::min({ci.size(), ce.size(), cj.size(), std::size_t{sim::city::kNewsIds}});
+    for (unsigned n = 1; n <= n_max; ++n) {
+        nw.ci(n) = ci[n - 1];
+        nw.ce(n) = ce[n - 1];
+        nw.cj(n) = cj[n - 1];
+    }
+    if (net != nullptr) {
+        net->news3_shown = (nw.cj(3) & 0x80U) != 0;
+        net->news3_countdown = nw.ce(3);
+    }
+    unsigned running = 0;
+    for (unsigned n = 1; n <= sim::city::kNewsIds; ++n) {
+        running += nw.ci(n) != 0 || nw.ce(n) != 0 ? 1U : 0U;
+    }
+    OA4_LOG_DEBUG("app", "news memory restored: {} event(s) with a running countdown", running);
+}
+
+// The news memory into the save's CI, CE and CJ buffers (saves.md 10).
+void store_news_tables(sim::city::City& city, save::SaveSet& set) {
+    sim::city::News& nw = city.state.news;
+    std::vector<std::uint8_t>& ci = set.file(SaveFile::ci);
+    std::vector<std::uint8_t>& ce = set.file(SaveFile::ce);
+    std::vector<std::uint8_t>& cj = set.file(SaveFile::cj);
+    const std::size_t n_max = std::min({ci.size(), ce.size(), cj.size(), std::size_t{sim::city::kNewsIds}});
+    for (unsigned n = 1; n <= n_max; ++n) {
+        ci[n - 1] = nw.ci(n);
+        ce[n - 1] = nw.ce(n);
+        cj[n - 1] = nw.cj(n);
+    }
+}
+
 // The stock base-price inputs of the player's data, or zeros (prices then move against zero bases) without them.
 sim::city::BasePriceSource base_inputs(const sim::city::BasePriceSource* bases) {
     if (bases != nullptr) {
@@ -283,17 +326,18 @@ void GameSession::setup_transport(const world::GameTables& tables) {
 std::unique_ptr<GameSession> GameSession::new_game(const fs::path& folder, unsigned scenario,
                                                    const world::GameTables* tables, const sim::RuleOptions& rules_in,
                                                    const RulePatchHook& patch, const GameMods* mods,
-                                                   const sim::city::BasePriceSource* bases) {
+                                                   const sim::city::BasePriceSource* bases, bool first_of_run) {
     sim::RuleOptions rules = rules_in;
     OA4_LOG_SCOPE("GameSession::new_game", "folder={} scenario={} transport={}", folder.string(), scenario,
                   tables != nullptr);
-    return new_game(read_set(folder, save::SetKind::map), folder.string(), scenario, tables, rules, patch, mods, bases);
+    return new_game(read_set(folder, save::SetKind::map), folder.string(), scenario, tables, rules, patch, mods,
+                    bases, first_of_run);
 }
 
 std::unique_ptr<GameSession> GameSession::new_game(save::SaveSet files, const std::string& origin, unsigned scenario,
                                                    const world::GameTables* tables, const sim::RuleOptions& rules_in,
                                                    const RulePatchHook& patch, const GameMods* mods,
-                                                   const sim::city::BasePriceSource* bases) {
+                                                   const sim::city::BasePriceSource* bases, bool first_of_run) {
     sim::RuleOptions rules = rules_in;
     const std::string& folder = origin;
     std::unique_ptr<GameSession> s(new GameSession());
@@ -325,9 +369,23 @@ std::unique_ptr<GameSession> GameSession::new_game(save::SaveSet files, const st
         s->city_->state.market.majority_a = 0;
         s->city_->state.market.majority_b = 0;
     }
+    save::LoadHooks hooks = s->load_hooks();
+    if (first_of_run && s->city_) {
+        // DS:0x255A = 1 (the first new game after the program start): news 0x38 after the map is read and the city
+        // rebuilt, before the start values and the first prices (economy.md 12 step 2; verified in DOSBox). Its
+        // effect sets the A-IV price to 2000 and the economy phase to 1.
+        sim::city::City* city = s->city_.get();
+        hooks.after_load = [after = hooks.after_load, city](sim::GameState& state) {
+            if (after) {
+                after(state);
+            }
+            const unsigned fired = sim::city::news_event(*city, state, 0x38);
+            OA4_LOG_INFO("app", "first new game after the start: news 0x38 {}", fired != 0 ? "fired" : "cancelled");
+        };
+    }
     save::NewGameResult result;
     try {
-        result = save::start_new_game(s->set_, scenario, s->world(), s->load_hooks(), rules);
+        result = save::start_new_game(s->set_, scenario, s->world(), hooks, rules);
     } catch (const std::exception& e) {
         throw SessionError(std::format("new game on {} (scenario {}) failed: {}", folder, scenario, e.what()));
     }
@@ -404,6 +462,7 @@ std::unique_ptr<GameSession> GameSession::load(const fs::path& folder, const wor
         s->av_ = s->set_.av();
         if (s->net_ && tables != nullptr) {
             s->setup_city(*tables, s->av_, bases, rng);
+            load_news_tables(s->set_, *s->city_, s->net_.get());
         }
         s->set_.read_network(s->av_.state);
         save::apply_load_rules(s->av_, s->load_hooks(), true, s->world(), game_rules);
@@ -542,6 +601,9 @@ void GameSession::sync_set() {
         av_.set_word(kAvCitySizeClass, net_->city.size_class);
     }
     set_.set_av(av_, save::AvWriteMode::canonical);
+    if (city_) {
+        store_news_tables(*city_, set_);
+    }
     if (net_) {
         set_.write_network(*net_);
         set_.file(SaveFile::mb) = net_->map.mb;

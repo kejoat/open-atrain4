@@ -48,8 +48,9 @@ class SystemServices;
 
 // Palette the presentation needs for the current screen.
 struct PaletteChoice {
-    std::string file;  // "PLTI.COL", "PLT1.COL", ...
+    std::string file;  // "PLTI.COL", "PLT1.COL", ...; a .PAL file (one 8-bit palette) with bank kPalFile
     int bank = 3;
+    static constexpr int kPalFile = -1;
     friend bool operator==(const PaletteChoice&, const PaletteChoice&) = default;
 };
 

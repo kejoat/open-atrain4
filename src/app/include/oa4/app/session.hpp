@@ -76,20 +76,23 @@ public:
 
     // New game from map folder `folder` as scenario `scenario` (1..10). `tables` may be null (no transport model).
     // `bases` are the stock base-price inputs of the player's data with the day/night option (DS:0x0EEC); null =
-    // zeros. Throws SessionError.
+    // zeros. `first_of_run`: the first new game after the program start (DS:0x255A = 1), which fires news 0x38 after
+    // the map is read (economy.md 12 step 2). Throws SessionError.
     [[nodiscard]] static std::unique_ptr<GameSession> new_game(const std::filesystem::path& folder, unsigned scenario,
                                                                const world::GameTables* tables,
                                                                const sim::RuleOptions& rules = {},
                                                                const RulePatchHook& patch = {},
                                                                const GameMods* mods = nullptr,
-                                                               const sim::city::BasePriceSource* bases = nullptr);
+                                                               const sim::city::BasePriceSource* bases = nullptr,
+                                                               bool first_of_run = false);
     // Same from map files already in memory (a mod map, M8.5); `origin` names the map in logs and errors.
     [[nodiscard]] static std::unique_ptr<GameSession> new_game(save::SaveSet files, const std::string& origin,
                                                                unsigned scenario, const world::GameTables* tables,
                                                                const sim::RuleOptions& rules = {},
                                                                const RulePatchHook& patch = {},
                                                                const GameMods* mods = nullptr,
-                                                               const sim::city::BasePriceSource* bases = nullptr);
+                                                               const sim::city::BasePriceSource* bases = nullptr,
+                                                               bool first_of_run = false);
     // Loads a save folder (SAVnn) with the original's load rules (saves.md 4.4). The rule options stored in its
     // OPENA4.JSON win over `rules` (options belong to the game); without a sidecar `rules` is used. Throws
     // SessionError.
