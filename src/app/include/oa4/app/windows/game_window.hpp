@@ -25,6 +25,9 @@
 namespace oa4::app {
 
 class GameSession;
+namespace audio {
+class AudioService;
+}
 
 // Palette the presentation needs for the current screen.
 struct PaletteChoice {
@@ -71,6 +74,9 @@ public:
     virtual void view_bounds_changed() = 0;
     // Digital sound clip by file name ("TURNPAGE.VOC", ui.md 18.1); played when sound is on.
     virtual void play_sound(std::string_view clip) = 0;
+    // Music and clip control (audio/sound_board.hpp: Spielinfo music, news picture show, spoken numbers); null when
+    // the context has no sound board (test fakes).
+    [[nodiscard]] virtual audio::AudioService* audio() { return nullptr; }
     // Palette override while a window shows its own picture (Börse: PLTJ.COL); nullopt = back to the screen's.
     virtual void set_palette(std::optional<PaletteChoice> palette) = 0;
 };

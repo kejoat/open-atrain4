@@ -130,9 +130,8 @@ public:
         OA4_LOG_DEBUG("app", "view bounds changed by a window");
         app_.map_dirty_ = app_.screen_ == Screen::map;
     }
-    void play_sound(std::string_view clip) override {
-        OA4_LOG_DEBUG("app", "sound {} (no sound board yet, package G12)", clip);
-    }
+    void play_sound(std::string_view clip) override { static_cast<void>(app_.audio_->play_clip(clip)); }
+    audio::AudioService* audio() override { return app_.audio_.get(); }
     void set_palette(std::optional<PaletteChoice> palette) override { app_.palette_override_ = std::move(palette); }
 
 private:
@@ -143,8 +142,10 @@ GameApp::GameApp(AppResources resources, AppConfig config, Settings settings)
     : res_(resources),
       config_(std::move(config)),
       settings_(settings),
+      audio_(std::make_unique<audio::SoundBoard>(res_.sounds, res_.audio_out)),
       window_ctx_(std::make_unique<AppWindowContext>(*this)),
       new_rules_(settings.rules) {
+    audio_->set_volumes(settings_.music_volume, settings_.effects_volume);
     reset_flow();
     apply_scroll_options();
 }
@@ -161,6 +162,7 @@ void GameApp::reset_flow() {
     flow_.list_rows = [this](std::uint16_t item) { return list_rows(item); };
     flow_.on_quit = [this](ui::TitleFlow&, ui::Desktop&) { on_menu_item(ui::system_menu::quit); };
     flow_.has_game = screen_ == Screen::map && session_ != nullptr;
+    flow_.voice = audio_->voice_hooks();
     update_menu_items();
 }
 
@@ -228,6 +230,7 @@ void GameApp::enter_title_screen() {
     windows_ = WindowHost{};
     game_windows_.drop();
     palette_override_.reset();
+    audio_->title_screen();
     reset_flow();
     canvas_.fill(0);
     flow_.start(*desk_);
@@ -427,6 +430,8 @@ void GameApp::enter_map_screen() {
     palette_override_.reset();
     handle_events(session_->take_events());
     const sim::GameState& st = session_->state();
+    audio_->set_speed(settings_.speed);
+    audio_->game_started(st);
     OA4_LOG_INFO("app", "map screen: '{}' {:03}-{:02}-{:02} {:02}:00, cash {} DM, view at cell ({}, {})",
                  session_->name(), st.year, st.month, st.day, st.hour, dm(st.cash), camera_.cell_x, camera_.cell_y);
 }
@@ -512,6 +517,8 @@ void GameApp::redraw_map_view() {
 }
 
 void GameApp::frame(std::int64_t elapsed_us, bool mouse_inside) {
+    audio_->set_speed(settings_.speed);
+    audio_->update(elapsed_us);
     if (!desk_) {
         return;
     }
@@ -618,6 +625,9 @@ void GameApp::dispatch(std::uint16_t c) {
         default:
             break;
     }
+    if (c >= code::sales && c <= code::growth) {
+        static_cast<void>(audio_->play_clip(audio::clip::turn_page));  // command_button_dispatch 1177:05c0
+    }
     // Bottom bar, left sub-menus and tools: the window registry (windows/registry.hpp).
     for (const Trigger trigger : {Trigger::bottom_bar, Trigger::left_panel, Trigger::tool}) {
         if (const WindowEntry* e = find_window(trigger, c)) {
@@ -637,6 +647,7 @@ void GameApp::run_ticks(std::int64_t elapsed_us) {
         const std::uint16_t day = session_->state().day;
         const std::uint16_t hour = session_->state().hour;
         const sim::Outcome outcome = session_->tick();
+        audio_->on_tick(session_->state());
         if (!game_windows_.empty() && desk_) {  // refresh of non-modal windows (the Umsatz bar, ui.md 11)
             if (session_->state().hour != hour) {
                 game_windows_.hour(*window_ctx_);
@@ -707,6 +718,7 @@ void GameApp::report_mod_changes() {
 
 void GameApp::end_game(bool won) {
     OA4_LOG_INFO("app", "game {}: '{}' cash {} DM", won ? "won" : "lost", session_->name(), dm(session_->state().cash));
+    audio_->game_end();
     queue_own_text(won ? Text::game_won : Text::game_lost);
     return_to_title_ = true;
 }
@@ -990,6 +1002,7 @@ void GameApp::open_bank() {
     const sim::GameState& st = session_->state();
     OA4_LOG_INFO("app", "bank open: rate {} %, limit {} units, loans {} units", opening.code,
                  sim::bank::loan_limit(st, session_->rules()), st.loans);
+    static_cast<void>(audio_->play_clip(audio::clip::enter_bank));  // 58ff:0060 (G9: into windows/bank.cpp)
     open_window(bank_window());
 }
 
@@ -1605,6 +1618,7 @@ void GameApp::open_pause(render::Point at) {
 
 void GameApp::settings_changed() {
     apply_scroll_options();
+    audio_->set_volumes(settings_.music_volume, settings_.effects_volume);
     update_menu_items();
     drawn_hour_ = 0xFFFF;  // clock format may have changed
     if (!config_.persist_settings) {

@@ -79,6 +79,10 @@ struct Settings {
     Extras extras{};
     ModChoices mods{};         // System > Mods
     sim::RuleOptions rules{};  // bug fixes and tweaks chosen for the next new game (all off = original rules)
+    // Sound (package G12, ui.md 18), remake section of the Optionen window: 0..100, 0 = off (effects 0 is the
+    // original's digital sound off, DS:0x255E). Music plays the imported CD tracks (audio/trackNN.flac).
+    int music_volume = 100;
+    int effects_volume = 100;
     friend bool operator==(const Settings&, const Settings&) = default;
 };
 

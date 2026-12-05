@@ -213,6 +213,12 @@ Settings load_settings(const fs::path& file, bool& found) {
         if (const save::Json* speed = j.find("speed")) {
             s.speed = static_cast<int>(std::clamp<std::int64_t>(speed->as_int(kDefaultSpeed), 0, kSpeedMax));
         }
+        if (const save::Json* v = j.find("music_volume")) {
+            s.music_volume = static_cast<int>(std::clamp<std::int64_t>(v->as_int(100), 0, 100));
+        }
+        if (const save::Json* v = j.find("effects_volume")) {
+            s.effects_volume = static_cast<int>(std::clamp<std::int64_t>(v->as_int(100), 0, 100));
+        }
         if (const save::Json* e = j.find("extras"); e != nullptr && e->is_object()) {
             s.extras.classic_canvas = get_bool(*e, "classic_canvas", false);
             s.extras.smooth_scrolling = get_bool(*e, "smooth_scrolling", false);

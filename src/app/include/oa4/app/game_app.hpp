@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "oa4/app/app_window.hpp"
+#include "oa4/app/audio/sound_board.hpp"
 #include "oa4/app/game_data.hpp"
 #include "oa4/app/game_mods.hpp"
 #include "oa4/app/mods_page.hpp"
@@ -61,6 +62,8 @@ struct AppResources {
     ui::ClockNames clock_names{};
     const world::GameTables* tables = nullptr;  // null: sessions without the transport model
     MapPainter* painter = nullptr;              // null: the map view stays black
+    audio::SoundLibrary sounds{};               // clips and CD tracks of the data folder (G12)
+    audio::AudioSink* audio_out = nullptr;      // null: no sound (tests); must outlive the GameApp
 };
 
 struct AppConfig {
@@ -136,6 +139,7 @@ public:
     [[nodiscard]] const Settings& settings() const noexcept { return settings_; }
     // The installed mods new games and loads use; replaced when the mod manager closes with a changed selection.
     [[nodiscard]] const std::shared_ptr<const GameMods>& mods() const noexcept { return config_.mods; }
+    [[nodiscard]] audio::SoundBoard& audio() noexcept { return *audio_; }
     [[nodiscard]] Language language() const noexcept;
     [[nodiscard]] const render::Camera& camera() const noexcept { return camera_; }
     // A menu, list window, message or window is open (the simulation stands still).
@@ -245,6 +249,7 @@ private:
     AppResources res_;
     AppConfig config_;
     Settings settings_;
+    std::unique_ptr<audio::SoundBoard> audio_;  // sound and music (ui.md 18)
 
     render::Framebuffer8 canvas_;
     std::unique_ptr<ui::Desktop> desk_;

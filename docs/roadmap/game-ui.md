@@ -22,7 +22,9 @@ before: `ui::FmtRenderer` (frame, boxes, lines, texts, hit boxes; no `I`/`J`
 pictures, no `P` widgets), the desktop with background stack, hover, cursor and event poll, the map screen frame, the
 message box, the System menu with the list windows, the remake's own windows (`app_window.hpp`: bank, report, options,
 speed, pause, extras, info), the command layer with every construction, vehicle, schedule, share and bank command, the
-VOC reader and the platform audio output (not used by the game app).
+VOC reader and the platform audio output. **G12 (sound and music):** `audio/sound_board.hpp` (clips, voices, music
+rules, `music_volume` / `effects_volume` settings; the hooks still open for G8, G10, G11 and the news show are listed
+in ui.md 18.3).
 
 G1 (left sub-menus) status 2026-12-05: **done** in `src/app/src/windows/left_panel.cpp`: BUSSE & ZÜGE, BAUEN / PROJEKT
 and the quick panel are non-modal windows (pictures `MENUC1B` / `MENUC3B` / `MENUC4B` / `MENUQK`, grids of ui.md 9, cells send
