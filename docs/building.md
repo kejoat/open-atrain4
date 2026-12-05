@@ -184,6 +184,11 @@ Checks without a window (they never need a display or sound card):
 - `openA4-viewer --export-all <folder> --data <data>` renders every picture, sprite sheet, font and layout window like
   the browser and writes one PNG each (for comparisons; the result is game data).
 - `openA4-viewer --write-synthetic-data <folder>` writes a tiny made-up data folder; the CTest smoke tests use it.
+- `openA4-viewer --data <data> --mods-dir <mods> [--enable <id>]...` (browser, `--selftest-load-all` or
+  `--export-all`) loads the mods of `<mods>` over the data and shows their replaced pictures, sprites, palettes,
+  fonts, sounds and texts; the self test then also prints how many replacements were used and rejected (rejections
+  are logged with mod, file and values). `--write-synthetic-mod <folder>` writes a made-up mod for the synthetic data
+  folder. See [`modding/assets.md`](modding/assets.md).
 
 **Map screen** (M3.5–M3.7): `--map` shows the map screen of a map or save folder (`MAPnn`/`SAVnn` with `MB.DAT`,
 `MR.DAT`, …): the original's frame pictures around the full-size map view drawn by `render::MapRenderer` from
@@ -262,7 +267,8 @@ All targets compile with warnings as errors; `.clang-format` and `.clang-tidy` d
 
 Third-party libraries come from vcpkg (`vcpkg.json`): spdlog, cpptrace, Catch2, libFLAC (BSD-3-Clause, with
 libogg; CD audio to FLAC in the importer, [`installer.md`](installer.md)), **libzip** (BSD-3-Clause, with zlib;
-reads mod packages in `src/mods`, built without its optional bzip2/lzma/zstd/crypto features), **Lua 5.4** and **sol2** (both MIT;
+reads mod packages in `src/mods`, built without its optional bzip2/lzma/zstd/crypto features), **zlib** (zlib licence;
+also used directly by the PNG reader for mod art in `src/content`), **Lua 5.4** and **sol2** (both MIT;
 the mod script sandbox in `src/scripting`, see below), **SDL3** (zlib; window, input, audio,
 presentation; used only by `src/platform`) and **Dear ImGui** (MIT; tool UIs) with its SDL3 platform and SDL_Renderer
 backends (ADR [0015](decisions/0015-presentation-sdl-renderer.md)). On Linux, SDL3 is built with its default features (X11, Wayland,
@@ -275,7 +281,8 @@ Besides the unit tests, CTest runs `viewer.smoke-headless` (`openA4-viewer --hea
 dummy video and audio drivers with the software renderer, so it needs no display or sound card; LeakSanitizer
 suppressions for system libraries in `tests/viewer/lsan.supp`), `viewer.smoke-browser` and `viewer.selftest-synthetic`
 (the browser and the load-all check on a tiny made-up data folder that `viewer.make-synthetic-data` writes; never game
-files) and `cli.selftest-crash.{segv,abort,exception}`: `openA4-cli selftest-crash <kind>`
+files), `viewer.smoke-browser-mod` and `viewer.selftest-mod` (the same with the synthetic mod of
+`viewer.make-synthetic-mod`: 7 replacements used, 1 rejected) and `cli.selftest-crash.{segv,abort,exception}`: `openA4-cli selftest-crash <kind>`
 crashes on purpose and `tests/cli/check_crash_report.cmake` checks the crash report (scopes with values, last log
 lines, stack trace; minidump on Windows). The `segv` variant is skipped under MSVC AddressSanitizer, which handles
 access violations itself. Log levels for any run can be set with the environment variable `OPENA4_LOG`

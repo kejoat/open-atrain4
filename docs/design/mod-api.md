@@ -274,6 +274,13 @@ the imported game data, in load order; the last layer wins per item.
 | Sounds, music | VOC by name, CD tracks | WAV/FLAC (OGG if the audio module gains a decoder) | length, sample format |
 | Maps | new map folders (original 16-file set + `map.json` with name/description de/en) | `maps/<folder>/` | the original map validator (M5); file hashes must **not** match any known original map |
 
+**Built (M8.5):** `src/content` `vfs.hpp` (layers, D3 content classes: maps/rules/scripts are game content, the rest
+cosmetic), `png_decode.hpp`, `replacements.hpp` (paths, D6 (a) checks, `ArtPolicy` as the extension point for larger
+or true-colour art); `src/mods` `vfs_layer.hpp`, `mod_setup.hpp`, `mod_texts.hpp` (`texts/<lang>.json` with `fmt`,
+`messages`, `mod`), `mod_maps.hpp` (`maps/<folder>/map.json`; MAPnn names reserved; original map files rejected); the
+game checks mod maps with the map file sizes and `world::MapData` and lists them after the original maps. A rejected
+file falls back to the next lower layer. Player rules: [`docs/modding/assets.md`](../modding/assets.md).
+
 Rules: rule patches are merged in load order; two mods setting the same key is a **conflict warning** in the browser
 (the later mod wins). The final `RuleSet` is serialized canonically and hashed (SHA-256) = **effective rules hash**;
 with no options and no mods it must equal the vanilla hash (test). Mods may not switch rule options (player choice);

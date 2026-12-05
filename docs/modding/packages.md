@@ -66,9 +66,9 @@ The rules are applied in this order; the result is always the same for the same 
    edition.
 3. **Dependencies** (repeated until nothing changes): a required dependency must be loaded and its version inside the
    range. An optional dependency may be missing, disabled or excluded; but when it loads, its version must be inside
-   the range. A mod whose dependency cannot load is excluded with that dependency's reason.
+   the range (confirmed by the owner, 2026-12-05). A mod whose dependency cannot load is excluded with that dependency's reason.
 4. **Conflicts:** a mod that declares a conflict with a loaded mod whose version is inside the conflict range is
-   excluded; the other mod stays. Conflicts with mods that are excluded anyway do not count. Then step 3 runs again.
+   excluded; the other mod stays (confirmed by the owner, 2026-12-05: a conflict excludes only the declaring mod). Conflicts with mods that are excluded anyway do not count. Then step 3 runs again.
 5. **Order:** every dependency (required, or optional and loaded) loads before the mod that needs it; `load_after`
    and `load_before` add more "before" rules (names of mods that do not load are ignored). Where these rules leave a
    choice, the player's order decides, then the id (alphabetical). Mods on a cycle of such rules (for example `a`
@@ -77,6 +77,11 @@ The rules are applied in this order; the result is always the same for the same 
 
 Version ranges compare MAJOR.MINOR.PATCH only: `>=1.2.0 <2.0.0` accepts `1.2.0` and `1.9.9` but not `2.0.0` or
 `2.0.0-rc.1`; see [Version ranges](manifest.md#version-ranges).
+
+## What a mod's files do
+
+Mods that load are stacked over the game data in load order; the last mod wins per file. How pictures, sprites,
+palettes, fonts, sounds, texts and new maps are replaced or added: [Replacing assets](assets.md).
 
 ## Reasons shown for mods that do not load
 
