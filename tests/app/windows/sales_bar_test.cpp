@@ -14,6 +14,7 @@
 #include "oa4/app/windows/registry.hpp"
 #include "oa4/app/windows/window_manager.hpp"
 #include "oa4/save/save_set.hpp"
+#include "oa4/ui/number_print.hpp"
 
 namespace {
 
@@ -119,9 +120,9 @@ private:
     std::unique_ptr<app::GameSession> session_;
 };
 
-// A cell of the number printer: the solid test glyph draws foreground 8 on 0x0F.
-constexpr std::uint8_t kInk = 8;
-constexpr std::uint8_t kPaper = 0x0F;
+// A cell of the number printer: the solid test glyph draws the shared printer's colours (black digits on 0x0F).
+constexpr std::uint8_t kInk = ui::kNumberGreyForeground;
+constexpr std::uint8_t kPaper = ui::kNumberGreyBackground;
 
 }  // namespace
 

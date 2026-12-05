@@ -50,7 +50,8 @@ std::int32_t value_at(std::span<const std::int32_t> values, std::int32_t i) noex
 }
 
 Call rect(std::int32_t x1, std::int32_t y1, std::int32_t x2, std::int32_t y2, std::uint8_t colour, ui::DrawMode mode) {
-    return {.kind = Call::Kind::rect, .x1 = x1, .y1 = y1, .x2 = x2, .y2 = y2, .colour = colour, .mode = mode};
+    return {
+        .kind = Call::Kind::rect, .x1 = x1, .y1 = y1, .x2 = x2, .y2 = y2, .colour = colour, .mode = mode, .text = {}};
 }
 
 }  // namespace
