@@ -3,9 +3,21 @@ title: "Bahnhöfe & Haltestellen: Regeln und Wirkung"
 description: "Was ein Bahnhof im Bau, im Unterhalt und in der Bilanz kostet, wie er aufgebaut und erweitert wird, wann ein Zug hält und wie ein Bahnhof die Stadt ringsum wachsen oder verfallen lässt."
 sidebar:
   order: 21
+  label: "Bahnhöfe & Haltestellen"
 ---
 
 import Status from '../../../../components/Status.astro';
+import AtAGlance from '../../../../components/AtAGlance.astro';
+
+<AtAGlance>
+- **Kleiner Bahnhof** 1,2 Millionen DM, **großer** 2,4 Millionen DM; eine Haltestelle 5.000 oder 25.000 DM. Bis zu
+  60 Bahnhöfe und 40 Haltestellen pro Karte.
+- Ein Bahnhof braucht **5 gerade Gleisblöcke**; nur **große** Bahnhöfe gehen über oder unter der Erde und lassen sich
+  **erweitern** (zweimal, je +2 Gleise und ein Bahnsteig).
+- Jeder Halt ist ein **Wachstumsort**: Ankommende Fahrgäste lassen die Stadt ringsum wachsen, keine Fahrgäste lassen
+  sie verfallen.
+- **Versorge einen neuen Bahnhof sofort:** Er startet mit einem Wachstumsbudget von 0.
+</AtAGlance>
 
 Ein Bahnhof hat zwei Aufgaben: hier verdienen deine Fahrzeuge Geld, und von hier aus wächst die Stadt. Beides hängt an
 derselben Größe, den Fahrgästen, die dort ankommen. Preise und Bilder stehen im
@@ -82,7 +94,7 @@ seine Werte fassen die Bebauung in und knapp um diesen Block zusammen. <Status k
 ## Tipps
 
 - **Versorge einen neuen Bahnhof vor seinem ersten Besuch.** Ein neuer Bahnhof startet mit Budget 0; kommen nicht
-  binnen etwa eines Tages Fahrgäste an, lässt sein erster Besuch die Gegend verfallen. <Status kind="code" />
+  binnen etwa eines Tages Fahrgäste an, lässt sein erster Besuch die Gegend verfallen. <Status kind="verified" />
 - **2.500 ankommende Fahrgäste am Tag reichen.** Das Budget ist je Besuch auf 500 begrenzt; mehr Fahrgäste bringen
   weiter Fahrgeld, lassen die Stadt aber nicht schneller wachsen.
 - **Haltestellen sind billige Wachstumsorte.** Eine kleine Haltestelle kostet 5.000 DM, ein Bahnhof 1.200.000 DM, und

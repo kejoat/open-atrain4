@@ -7,6 +7,17 @@ sidebar:
 
 import Status from '../../../components/Status.astro';
 import Advisor from '../../../components/Advisor.astro';
+import AtAGlance from '../../../components/AtAGlance.astro';
+
+<AtAGlance>
+- The town grows **around stations and bus stops**, fed by **passengers getting off** and by **construction material**
+  lying nearby.
+- Each stop is visited about **every 25 hours** and changes at most one cell per visit: growth needs a potential of
+  100 or more, at 0 the area **declines**.
+- **A new station starts at 0:** if no passengers arrive before its first visit, its surroundings start to decay.
+- About 255 arriving passengers a day keep one stop growing at full pace; 2,500 fill it to the cap.
+- No material within 16 cells means no growth at all.
+</AtAGlance>
 
 The city grows **around your stations and bus stops**, fed by the passengers and goods you bring and by construction
 material. All rules here are read from the program <Status kind="code" />; the growth routine was also checked by
@@ -18,6 +29,8 @@ running the game's own code in an emulator and against our remake over a full ga
 
 - Every station (up to 60) and every bus stop (up to 40) is a **growth site** with a **growth potential**.
 - **Passengers getting off** add 2 per 10 passengers; **freight** adds 1 per unit loaded or unloaded.
+- **A new station or bus stop starts with potential 0**, and the potential is never reset afterwards.
+  <Status kind="verified" />
 - The game visits 4 sites per game hour in turn, so **each site about every 25 hours**. A visit takes 1 point off
   the potential and keeps it at most 500. Then:
 
@@ -48,14 +61,37 @@ running the game's own code in an emulator and against our remake over a full ga
 
 **Decline**
 
-When a site's potential is used up (no passengers arrive for a long time), each visit takes one cell a step down:
-lot → farmland, houses or larger buildings → empty lot, **city-owned office towers are torn down**. Your own towers
-are protected, and business buildings are left alone.
+When a site's potential is used up (no passengers arrive for a long time, or never did at a new station), each visit
+takes one cell a step down: lot → farmland, houses or larger buildings → empty lot, **city-owned office towers are
+torn down**. Your own towers are protected, and business buildings and subsidiaries are left alone.
+<Status kind="verified" />
+
+**How much traffic it takes.** To grow at every visit, a site needs a potential of at least 101 at the visit, which
+means about **255 passengers getting off per 25 hours** on average (51 points). 2,500 arriving passengers fill the
+cap of 500. Removing a station shifts the stations after it in the visit order; their potential moves with them.
 
 **City size**
 
-The game sums the development of all districts into **five size levels** and a city type (shown in the *Wachstum*
+The game sums the development of all districts into **five size levels** and a city type (shown in the *Growth*
 window). The size multiplies the turnover of every subsidiary: the biggest level gives 9/5 of the smallest.
+
+## District scores
+
+The game scores every 8 × 8-cell city block by what stands in and around it (a window of about 12 × 16 cells), in
+six numbers from 0 to 15. They drive passenger demand, the turnover of your subsidiaries, the land price class and
+the city size. <Status kind="code" />
+
+| Score | What counts | What it drives |
+| --- | --- | --- |
+| **housing** | houses, apartments, small town houses | evening passengers; turnover of apartments |
+| **tourism, shops, leisure** | hotels, pensions, motels, restaurants, department stores, amusement parks, stadium, aquarium, exhibition hall, landmarks, golf, ski slopes, parks, churches and schools | weekend passengers; turnover of most businesses |
+| **offices and transport** | office towers, larger buildings, stations and bus stops, factory buildings | morning passengers; turnover of office towers |
+| **industry** | factory yards and small factories | morning passengers |
+| **agriculture** | fields and crops | the raw-materials bar of the *Growth* window |
+| **development** | half the sum of the first four | the city size |
+
+The *Growth* window names the city type after the biggest of the first five sums: residential, tourism, business,
+industry or farming town.
 
 ## What growth affects
 
@@ -63,7 +99,7 @@ window). The size multiplies the turnover of every subsidiary: the biggest level
 | --- | --- |
 | passenger demand | more buildings in a district → more passengers → more fares and more potential (a feedback loop) |
 | your subsidiaries | district scores and city size raise their turnover ([subsidiaries](/open-atrain4/guides/subsidiaries/)) |
-| the Filialen market | city-grown hotels, shops and offices can be bought |
+| the Subsidiaries market | city-grown hotels, shops and offices can be bought |
 | land | the price class rises, but the land price is capped anyway ([land](/open-atrain4/guides/land/)) |
 
 ## Tips
@@ -100,6 +136,4 @@ there are bricks lying around.
 
 ## Open questions
 
-- What potential a newly built station starts with.
-- What each district score counts (housing, shops, industry, public): only the numbers are known.
 - Whether the underground pieces are really shopping arcades.

@@ -3,10 +3,21 @@ title: Bauland und Immobilien
 description: Was Bauland kostet und einbringt, wofür es wirklich gut ist, warum es keine Geldanlage ist und was die Zähler EIGEN, OFFEN, HÜGEL und AGRAR tatsächlich zählen.
 sidebar:
   order: 24
+  label: "Bauland"
 ---
 
 import Status from '../../../../components/Status.astro';
 import Advisor from '../../../../components/Advisor.astro';
+import AtAGlance from '../../../../components/AtAGlance.astro';
+
+<AtAGlance>
+- Ein Feld kostet fast überall **7.500 DM** und wird nie teurer: Bauland ist **keine Geldanlage**.
+- Sein eigentlicher Nutzen ist **Lagerfläche für Baumaterial**, das Gebäude und Stadtwachstum in der Nähe brauchen.
+- Kauf nie Land vor dem Bau: Ein Gebäude schlägt für sein ganzes Land höchstens **12.000 DM** auf.
+- Land unter den Straßen und Gleisen der Karte lässt sich ohne Aufpreis kaufen; Land unter Gleisen lässt sich nicht
+  verkaufen.
+- Die Zähler **EIGEN / OFFEN / HÜGEL / AGRAR** zählen die ganze Karte, nicht deinen Besitz.
+</AtAGlance>
 
 Bauland ist der dunkelbraune Boden auf der Karte. Du handelst es mit dem Werkzeug *BAULAND* im Bau-Menü: Rechteck
 ziehen und klicken, im Kauf- (*KAUF*) oder Verkaufsmodus (*VERK*). Das Fenster zeigt der
@@ -25,7 +36,11 @@ einem Emulator nachgeprüft.
   schon dir gehören und die Preisklasse niedrig ist.
 - **Verkaufen** folgt derselben Regel, ein Feld, dessen Nachbarn dir gehören, bringt also **nichts**. Das Innere eines
   großen Blocks deines Landes verkauft sich für 0; eine Auswahl, die insgesamt 0 ergibt, bringt trotzdem 1.250 DM.
-- Kaufen kannst du nur freie Felder, verkaufen nur eigene Felder ohne Gleis oder Straße.
+- Kaufen kannst du nur Felder, die dir nicht gehören, verkaufen nur eigene Felder **ohne Gleis oder Straße**: Land
+  unter einem Gleis bleibt für immer deins.
+- **Land unter den Straßen und Gleisen der Karte** (auch unter ihren Bahnhofsgleisen) lässt sich kaufen, kostet aber
+  **nichts** extra: eine Auswahl nur aus solchen Feldern kostet das Minimum von 1.250 DM. Gleise, die du selbst baust,
+  machen das Land darunter ohnehin zu deinem. <Status kind="verified" />
 
 **Bauen auf dem Land**
 
@@ -51,12 +66,12 @@ Material aus 16 Feldern Umkreis, neue Gebäude und Bürostockwerke aus 32 Felder
 
 Das Bauland-Fenster zeigt vier Zähler, das Filialen-Fenster dieselben vier unter anderen Namen. Zusammen ergeben sie
 immer **16.384**, jedes Feld der Karte mit 128 × 128 Feldern. Sie sind **nicht** das, was ihre Beschriftung
-verspricht <Status kind="code" />:
+verspricht <Status kind="verified" />:
 
 | Zähler (Bauland / Filialen) | Handbuch | Was das Programm zählt |
 | --- | --- | --- |
-| **EIGEN** / STRAS/SCHI | dein Land | Felder mit **irgendeinem** Gleis oder einer Straße auf Bodenhöhe (auch die Straßen der Stadt) und Felder deines eigenen Landes |
-| **OFFEN** / FREILAND | Land zum Verkauf | offener Boden und Felder |
+| **EIGEN** / STRAS/SCHI | dein Land | **Straßen, Gleise und geräumtes Land**: jedes Feld mit Gleis oder Straße auf Bodenhöhe (auch denen der Stadt) und jedes geräumte Feld, ob deins oder nicht |
+| **OFFEN** / FREILAND | Land zum Verkauf | **flache, freie Grundstücke** ohne etwas darauf |
 | **HÜGEL** / GEBIRGE | Hügelland für Skigebiete | Felder mit Gefälle (Ecken auf verschiedener Höhe); im Szenario Wien immer 0 |
 | **AGRAR** | Ackerland | Brachland: was ein schrumpfendes Viertel zurücklässt und worauf ein wachsendes baut |
 
@@ -89,7 +104,3 @@ machen.
 - **Wer viel Land auf einmal verkauft**, kann den Landwert in der Bilanz auf ein Achtel schrumpfen lassen, statt den
   Verkaufspreis abzuziehen, bis die nächste Monatsbewertung das korrigiert.
 
-## Offene Fragen
-
-- Die genauen Regeln hinter OFFEN (einige Gebäudebilder fallen hinein).
-- Ob Felder unter vorhandenen Gleisen überhaupt gekauft werden können (die Preisregel würde für sie nichts berechnen).

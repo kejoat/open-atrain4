@@ -1,14 +1,25 @@
 ---
-title: The stock market (Börse)
+title: The stock market
 description: What happens when you buy and sell shares, how prices and dividends are made, how you can lose your company to a take-over, and what a majority holding does.
 sidebar:
   order: 22
+  label: "Stock market"
 ---
 
 import Status from '../../../components/Status.astro';
 import Advisor from '../../../components/Advisor.astro';
+import AtAGlance from '../../../components/AtAGlance.astro';
 
-The *Börse* button opens the stock exchange: 36 listed companies, number 0 is **your own group, A-IV**. Everything on
+<AtAGlance>
+- Open **Monday to Friday, 9:00–16:59**; prices change only at **4:00** on working days. Every trade costs **1 %**.
+- **Dividends on 1 July:** 90 to 140 DM per share, whatever the share costs, so cheap shares pay best.
+- **Take-over:** an outside investor with more than 9,250 of your 18,500 shares ends the game. Hold **9,250 yourself**
+  and you are safe.
+- A **majority in another company** brings a news message and nothing else: no income, no control.
+- Share sales are tax-free; shares pay no wealth tax but raise your loan limit.
+</AtAGlance>
+
+The *Stock exchange* button (German: *Börse*) opens the stock exchange: 36 listed companies, number 0 is **your own group, A-IV**. Everything on
 this page is read from the program <Status kind="code" />; the price, dividend and take-over rules were also checked by
 running the game's own routines in an emulator.
 
@@ -82,10 +93,20 @@ takes his part first.
 
 ## Can I take over other companies?
 
-You can **buy more than half** of any other company. The game then shows a news message and remembers the majority.
-**We found no further effect** in the code: no control, no extra income, no change on the map. The scenario texts
-(Barcelona: majority holdings) are hints, not checked goals. Because only 4–9 % of a company is released each week,
-a majority takes 6 to 13 weeks. <Status kind="code" />
+You can **buy more than half** of any other company, but a majority **has no economic effect**. Every place in the
+program that reads the majority marks has been checked <Status kind="code" />; they do only three things:
+
+1. **A news message** the first time you pass 50 % in a company.
+2. **A hint in the stock exchange:** when you open the exchange, the advisor names every company where this week's free volume
+   would be enough to take the majority.
+3. **The end of the game:** the number of companies you control enters a numeric code that the ending composes from
+   the year, your profit and the result. What that code was for is not known (possibly a contest or check code).
+   <Status kind="hypothesis" />
+
+No control over the company, no extra dividend (dividends are per share), no income from its business, no change on
+the map, in the economy or in your take-over defence. The marks are kept in the save. The scenario texts (Barcelona:
+majority holdings) are hints, not checked goals. Because only 4–9 % of a company is released each week, a majority
+takes 6 to 13 weeks.
 
 ## Tips
 
@@ -119,5 +140,5 @@ Your own share is the cheapest insurance in the game. Half of it, and nobody can
 
 ## Open questions
 
-- Does a majority holding do anything besides the news message? No other reader of the majority flags is known yet.
+- What the end code that counts your majorities was used for.
 - The 35 % fee booking on sales has not been tried in the running game.

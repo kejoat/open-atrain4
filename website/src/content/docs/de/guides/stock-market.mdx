@@ -7,6 +7,17 @@ sidebar:
 
 import Status from '../../../../components/Status.astro';
 import Advisor from '../../../../components/Advisor.astro';
+import AtAGlance from '../../../../components/AtAGlance.astro';
+
+<AtAGlance>
+- Geöffnet **Montag bis Freitag, 9:00–16:59**; die Kurse ändern sich nur um **4:00** an Werktagen. Jeder Handel kostet
+  **1 %**.
+- **Dividenden am 1. Juli:** 90 bis 140 DM je Aktie, egal was sie kostet; billige Aktien rentieren also am besten.
+- **Übernahme:** Ein fremder Investor mit mehr als 9.250 deiner 18.500 Aktien beendet das Spiel. Halte **selbst 9.250**,
+  dann bist du sicher.
+- Eine **Mehrheit an einer anderen Firma** bringt eine Nachricht und sonst nichts: keinen Ertrag, keine Kontrolle.
+- Aktienverkäufe sind steuerfrei; Aktien zahlen keine Vermögenssteuer, erhöhen aber deinen Kreditrahmen.
+</AtAGlance>
 
 Der Knopf *Börse* öffnet die Aktienbörse: 36 Firmen, Nummer 0 ist **dein eigener Konzern, A-IV**. Alles auf dieser
 Seite ist aus dem Programm gelesen <Status kind="code" />; die Regeln für Kurse, Dividenden und Übernahme haben wir
@@ -86,10 +97,21 @@ Investor nimmt sich seinen Teil zuerst.
 
 ## Kann ich andere Firmen übernehmen?
 
-Du kannst von jeder anderen Firma **mehr als die Hälfte** kaufen. Das Spiel zeigt dann eine Nachricht und merkt sich
-die Mehrheit. **Eine weitere Wirkung haben wir im Code nicht gefunden**: keine Kontrolle, kein zusätzlicher Ertrag,
-keine Änderung auf der Karte. Die Szenariotexte (Barcelona: Mehrheitsbeteiligungen) sind Hinweise, keine geprüften
-Ziele. Weil pro Woche nur 4–9 % einer Firma frei werden, dauert eine Mehrheit 6 bis 13 Wochen. <Status kind="code" />
+Du kannst von jeder anderen Firma **mehr als die Hälfte** kaufen, aber eine Mehrheit **hat keine wirtschaftliche
+Wirkung**. Jede Stelle im Programm, die die Mehrheitsmarken liest, ist geprüft <Status kind="code" />; sie tun nur
+dreierlei:
+
+1. **Eine Nachricht**, wenn du in einer Firma zum ersten Mal 50 % überschreitest.
+2. **Ein Hinweis in der Börse:** Beim Öffnen nennt der Berater jede Firma, bei der die freie Menge dieser Woche für
+   die Mehrheit reichen würde.
+3. **Das Spielende:** Die Zahl der Firmen, die du kontrollierst, geht in einen Zahlencode ein, den das Spielende aus
+   Jahr, Gewinn und Ergebnis bildet. Wozu dieser Code diente, ist unbekannt (vielleicht ein Wettbewerbs- oder
+   Prüfcode). <Status kind="hypothesis" />
+
+Keine Kontrolle über die Firma, keine höhere Dividende (Dividenden gibt es je Aktie), kein Ertrag aus ihrem Geschäft,
+keine Änderung auf der Karte, in der Konjunktur oder bei deinem Übernahmeschutz. Die Marken werden im Spielstand
+gespeichert. Die Szenariotexte (Barcelona: Mehrheitsbeteiligungen) sind Hinweise, keine geprüften Ziele. Weil pro
+Woche nur 4–9 % einer Firma frei werden, dauert eine Mehrheit 6 bis 13 Wochen.
 
 ## Tipps
 
@@ -125,6 +147,5 @@ Deine eigene Aktie ist die billigste Versicherung im Spiel. Die Hälfte davon, u
 
 ## Offene Fragen
 
-- Bewirkt eine Mehrheitsbeteiligung außer der Nachricht noch etwas? Weitere Leser der Mehrheitsmarken sind nicht
-  bekannt.
+- Wozu der Code am Spielende diente, in den deine Mehrheiten eingehen.
 - Die Buchung von 35 % Gebühr beim Verkauf ist im laufenden Spiel noch nicht ausprobiert.

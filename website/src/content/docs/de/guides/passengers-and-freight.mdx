@@ -6,6 +6,18 @@ sidebar:
 ---
 
 import Status from '../../../../components/Status.astro';
+import AtAGlance from '../../../../components/AtAGlance.astro';
+
+<AtAGlance>
+- Bei jedem Halt **steigen alle aus**, und das Fahrzeug wird für genau diese Strecke bezahlt: Grundtarif ×
+  Entfernungsfaktor × Fahrgäste.
+- Der **Entfernungsfaktor** ist ×1 bis 11 Kartenfelder zwischen zwei Halten und steigt dann stufenweise bis **×12 ab
+  88 Feldern**.
+- **Spitzen um 7:00 und 18–20 Uhr**; nachts (1:00–4:59) fahren nur etwa 3 % der Spitze.
+- Güterzüge bewegen **Baumaterial**: *n* − 1 Einheiten je Zug, für Strecken unter 4 Feldern gibt es nichts.
+- Fahrgäste, die **in ein Portal am Kartenrand** fahren, gehen unbezahlt verloren; wer herauskommt, zahlt nach der
+  Entfernung vom Rand.
+</AtAGlance>
 
 Fahrgäste sind keine Leute mit Reisezielen. Bei jedem Halt steigen alle aus, und das Fahrzeug wird für genau diese eine
 Strecke bezahlt; dann steigen neue Fahrgäste aus der Stadt um den Bahnhof ein. Güterzüge machen dasselbe mit Einheiten
@@ -16,13 +28,15 @@ Baumaterial.
 **Nachfrage.** Wie viele Leute an einem Halt fahren wollen, hängt ab von <Status kind="code" />:
 
 - dem **Stadtblock** (8 × 8 Blöcke), in dem die Front des Fahrzeugs steht, und was in ihm und um ihn herum gebaut ist,
-- der **Uhrzeit**: ein Tagesprofil hat seine Spitze um 7–8 Uhr, das andere um 18–19 Uhr, jedes gewichtet eine andere Art
-  von Gebäuden,
-- dem **Tag**: Werktage nutzen eine andere Mischung als Wochenenden und Feiertage,
+- der **Uhrzeit**: ein Morgenprofil hat seine Spitze um **7:00** und gewichtet **Arbeitsplätze** (Büros und Industrie);
+  ein Abendprofil hat seine Spitze um **18–20 Uhr** und gewichtet **Wohnungen**. Von 1:00 bis 4:59 liegen beide bei etwa
+  1/30 ihrer Spitze: nachts steigt praktisch niemand ein, 23:00 und 0:00 sind noch schwach belebt,
+- dem **Tag**: an Werktagen zählen Läden, Hotels und Freizeit nur ein Fünftel; samstags, sonntags und an Feiertagen
+  zählen sie voll,
 - dem **Konjunkturindex**: Nachfrage × (Index ÷ 10 + 13) ÷ 20, also von etwa 0,65 in der tiefen Flaute bis 1,75 im Boom.
 
-Welche Gebäudeart zu welcher Spitze gehört, ist noch unsere Vermutung (Wohnungen am Abend, Arbeitsplätze am Morgen).
-<Status kind="hypothesis" />
+Welche Gebäude als Wohnungen, Arbeitsplätze oder Läden zählen, steht unter
+[Stadtteilwerte](/open-atrain4/de/guides/city-growth/#stadtteilwerte).
 
 **Einsteigen** <Status kind="code" />:
 
@@ -43,20 +57,23 @@ Grenze    = 2 × Plätze × Wagen, und nie mehr als 2.500
 
 Es gibt **keinen Zeitanteil**: ein langsamer Zug wird genauso bezahlt wie ein schneller. <Status kind="code" />
 
-**Entfernungsfaktor.** Die Strecke wird vom letzten Halteort bis zu diesem Bahnhof als Δx + Δy im Kartenraster des
-Spiels gemessen; entlang geraden Gleises sind das etwa 1,5 Rastereinheiten je Block. <Status kind="code" />
+**Entfernungsfaktor.** Die Strecke wird in Kartenfeldern vom letzten Halteort (Bahnhof oder Portal am Kartenrand) bis
+zu diesem Bahnhof gemessen, als Δx + Δy: quer und längs über die Karte zusammengezählt, eine diagonale Strecke zählt
+also beides. Die Formel ist gegen die Originalroutine geprüft; die Tabelle ist aus dem Programm gelesen.
+<Status kind="code" />
 
-| Strecke (Rastereinheiten) | etwa (Blöcke gerades Gleis) | Entfernungsfaktor |
-| --- | --- | --- |
-| 0 – 11 | bis 7 | × 1 |
-| 12 – 95 | 8 – 63 | zwischen × 1 und × 12 (genaue Stufen noch nicht entschlüsselt) |
-| ab 96 | ab 64 | × 12 (Höchstwert) |
+| Strecke (Felder, Δx + Δy) | 0–11 | 12–19 | 20–27 | 28–35 | 36–43 | 44–51 | 52–55 | 56–59 | 60–63 | 64–75 | 76–87 | ab 88 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Entfernungsfaktor | ×1 | ×2 | ×3 | ×4 | ×5 | ×6 | ×7 | ×8 | ×9 | ×10 | ×11 | ×12 |
+
+Am steilsten steigt er zwischen 48 und 64 Feldern (×6 bis ×10); über 96 Felder hinaus ändert sich nichts.
 
 **Der Kartenrand.** Gleise, die aus der Karte führen, enden in einem **Portal**. Ein Zug, der hineinfährt,
 verschwindet und kommt nach einer Wartezeit zurück, die von der Größenklasse der Stadt abhängt: etwa 42 Stunden in
 einer winzigen Stadt, 25 Stunden 20 Minuten in einer großen. Er bringt Fahrgäste mit (Nachfrage am Portal ×
-Stadtgröße × 2, dazu die Plätze eines Wagens, im Rahmen der üblichen Grenzen), und seine nächste Strecke wird vom
-Kartenrand aus gemessen. Fahrgäste, die er ins Portal mitnimmt, gehen ohne Bezahlung verloren. <Status kind="code" />
+Stadtgröße × 2, dazu die Plätze eines Wagens, im Rahmen der üblichen Grenzen), und sie zahlen am nächsten Bahnhof nach
+der Entfernung vom Portalfeld. Fahrgäste, die er ins Portal mitnimmt, gehen ohne Bezahlung verloren.
+<Status kind="verified" />
 
 ## So funktioniert es: Fracht
 
@@ -66,8 +83,10 @@ Kartenrand aus gemessen. Fahrgäste, die er ins Portal mitnimmt, gehen ohne Beza
   <Status kind="code" />
 - **Wo Haufen liegen dürfen:** abgeladen wird nur auf deinem eigenen geräumten Land; aufgeladen von deinem Land oder von
   Fabrikhöfen (unsere Deutung der Grafiken). <Status kind="code" />
-- **Geld:** Aufladen kostet 20 DM für 4 Einheiten; eine Lieferung bringt Tarif × Einheiten × Entfernungsfaktor, in 16 Bit
-  gerechnet (siehe Eigenheiten). Bei Fracht geht es um Material, nicht um Gewinn. <Status kind="code" />
+- **Geld:** Aufladen kostet 20 DM für 4 Einheiten; eine Lieferung bringt Tarif × Einheiten × einen
+  Fracht-Entfernungsfaktor, in 16 Bit gerechnet (siehe Eigenheiten). Der Frachtfaktor folgt der Entfernung gleichmäßiger
+  als der für Fahrgäste und ist **0 für eine Lieferung unter 4 Feldern** vom letzten Halt. Bei Fracht geht es um
+  Material, nicht um Gewinn. <Status kind="code" />
 - **Der Kartenrand:** ein Güterzug, der leer in ein Portal fährt, kommt voll zurück (*n* − 1 Einheiten, kostenlos); einer,
   der beladen hineinfährt, kommt leer zurück. <Status kind="code" />
 
@@ -75,9 +94,25 @@ Kartenrand aus gemessen. Fahrgäste, die er ins Portal mitnimmt, gehen ohne Beza
 
 | Verbraucher | Bedarf |
 | --- | --- |
-| deine Gebäude | ihr Material im Umkreis von 32 Blöcken, sonst lassen sie sich nicht bauen |
-| Stadtwachstum | mindestens 1 Einheit im Umkreis von 16 Blöcken je Schritt; ein Schritt verbraucht 1 bis 10 Einheiten |
-| Bürohochhäuser | 6 Einheiten im Umkreis von 32 Blöcken für jedes Stockwerk |
+| deine Gebäude | ihr Material im Umkreis von 32 Feldern, sonst lassen sie sich nicht bauen (Tabelle unten) |
+| Stadtwachstum | mindestens 1 Einheit im Umkreis von 16 Feldern je Schritt; ein Schritt verbraucht 1 bis 10 Einheiten |
+| Bürohochhäuser | 6 weitere Einheiten im Umkreis von 32 Feldern für jedes Stockwerk, das sie nach dem ersten wachsen |
+
+**Material je Gebäude** (Einheiten, die beim Klick genommen werden; fehlen sie, wird nichts gebaut und nichts bezahlt)
+<Status kind="code" />:
+
+| Gebäude | Einheiten | Gebäude | Einheiten |
+| --- | --- | --- | --- |
+| Fabrik (klein / groß) | 12 / 16 | Häuser / Villen / Wohnungen | 2 / 3 / 8 |
+| Vergnügungspark (klein / groß) | 18 / 32 | Pension / Motel / Hotel | 4 / 5 / 8 |
+| Stadion / Aquarium | 18 / 20 | Restaurant / Kaufhaus | 4 / 9 |
+| Golfclub / Skiort / Jachthafen | 16 / 8 / 16 | Stadtpark / Wald / Kirche oder Schule | 2 / 1 / 8 |
+| Turm / Wahrzeichen / Messehalle | 12 / 16 / 18 | Bürohaus mittel / hoch / groß | 8 / 11 / 36 bei Standardhöhe, bis 12 / 16 / 48 |
+| Flughafen | 64 | Hafen | 16 |
+
+Bahnhöfe, Haltestellen, Gleise und Grundstücke brauchen kein Material. Ein Bürohaus wächst danach etwa alle zwei
+Wochen um ein Stockwerk, solange 6 weitere Einheiten im Umkreis von 32 Feldern liegen: ein mittleres Bürohaus in
+Standardhöhe braucht insgesamt 26 Einheiten und etwa 41 Spieltage.
 
 ## Was es beeinflusst
 
@@ -91,8 +126,12 @@ Kartenrand aus gemessen. Fahrgäste, die er ins Portal mitnimmt, gehen ohne Beza
 - **Nutze das erste Einsteigen des Tages.** Es bekommt 12 Stunden der Nachfrage dieser Stunde (Einsteigen in der Stunde
   nach Mitternacht zählt nicht als erstes); kommt der erste Zug zur Morgenspitze, wird er am vollsten.
 - **Große Knoten, dichte Blöcke.** Lege belebte Bahnhöfe dorthin, wo der 8 × 8-Block um den haltenden Zug dicht bebaut ist.
-- **Lange Strecken lohnen erst ab etwa 8 Blöcken.** Kürzere bringen alle den Grundtarif; das volle × 12 braucht etwa 64
-  Blöcke gerades Gleis zwischen zwei Halten.
+- **Halte Abstand zwischen den Halten.** Strecken unter 12 Feldern bringen alle den Grundtarif. Halte 64 Felder
+  auseinander bringen schon ×10, das volle ×12 braucht 88 Felder; ein Zwischenhalt halbiert den Faktor je Strecke.
+- **Lass die Nacht aus.** Von 1:00 bis 4:59 steigt fast niemand ein; lass den ersten Zug des Tages zur Spitze um 7:00
+  an einem belebten Bahnhof sein, dann bekommt er auch 12 Stunden Nachfrage.
+- **Bahnhöfe weit weg vom Portal verdienen am meisten daran:** Züge vom Kartenrand zahlen nach der Entfernung vom Rand,
+  der erste Halt sollte also weit im Karteninneren liegen.
 - **Nutze Portale für billiges Material.** Eine Güterlinie von einem Portal am Kartenrand zu einem Bahnhof mit freiem
   eigenem Land ringsum bringt je Rundfahrt *n* − 1 Einheiten, nur für die Fahrtkosten.
 - **Lege früh Lagerflächen an,** höchstens 18 Blöcke vom Bahnhof entfernt und hinter seinem Gebäude: die

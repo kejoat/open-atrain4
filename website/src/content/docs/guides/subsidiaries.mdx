@@ -1,12 +1,24 @@
 ---
-title: Subsidiaries (Filialen)
-description: What a building earns and costs, what drives its income, what it is worth, how buying and selling in the Filialen window works, and whether to build or buy.
+title: Subsidiaries
+description: What a building earns and costs, what drives its income, what it is worth, how buying and selling in the Subsidiaries window works, and whether to build or buy.
 sidebar:
   order: 23
+  label: "Subsidiaries"
 ---
 
 import Status from '../../../components/Status.astro';
 import Advisor from '../../../components/Advisor.astro';
+import AtAGlance from '../../../components/AtAGlance.astro';
+
+<AtAGlance>
+- A subsidiary earns a **share of its yearly turnover** every month (its margin, 10–42 %); the turnover grows with the
+  district, the city size and the economy.
+- Most businesses need **tourism, shops and leisure** nearby; where that district score is 0 they earn nothing.
+- **Buy, don't build, office towers:** 2–3 million DM in the Subsidiaries window against 14–22 million to build.
+- Values move with the cycle: **+20 % in a boom, −25 % in a slump**, and 5 % of the value is wealth tax every year.
+- Building needs **construction material** within 32 cells; selling brings 95 % of the value, removing costs the full
+  price.
+</AtAGlance>
 
 A **subsidiary** (*Filiale*) is every business you build with the Build menu: 21 categories from factory to
 skyscraper, at most **512**. Donations (park, woods, church and school), the airport and the ports are not
@@ -32,13 +44,14 @@ The game computes a **yearly turnover** for each building and books a twelfth of
 | --- | --- |
 | category | a fixed weight per category (stadium, golf, marina and offices are heavy, pension and motel light) |
 | district | the buildings in an area of about 12 × 16 cells around the building's 8 × 8 block: the more developed, the more turnover |
-| district mix | most categories multiply by **one district score** (probably shops and offices, *unverified*): where it is 0 they earn **nothing**; apartments use another score (probably housing), the exhibition hall two, houses and villas none |
+| district mix | most categories multiply by the **tourism, shops and leisure** score: where it is 0 they earn **nothing**; apartments use the **housing** score, office towers the **offices** score, the exhibition hall two, houses and villas none ([district scores](/open-atrain4/guides/city-growth/#district-scores)) |
 | city size | five levels; the biggest city gives 9/5 of the smallest |
-| economy index | in direct proportion ([economy at a glance](/open-atrain4/guides/economy/)) |
+| economy index | in direct proportion ([economy](/open-atrain4/guides/economy/)) |
 | variant | larger variants of the same building earn 4 to 42 % more |
-| season | golf club March–November, ski station January–February (about 1/20 otherwise); marina 3× in June–August; villas 2× in June–July |
+| season | golf club March–November, ski station January–February (about 1/20 otherwise); villas 2× in June–July; the **marina earns the same all year** <Status kind="verified" /> |
 | news | some news cut a category to 1/2 … 1/20 or double or triple it for a few weeks |
 | office towers | earn **only when complete**, and more the more storeys are built |
+| marina and skyscraper | use a second formula without season and news effects; a skyscraper earns several times what a medium or high office earns on the same spot <Status kind="verified" /> |
 
 **Factories** have no monthly income. Every 2–3 days (between 9:00 and 19:00) a factory puts up to 4 units of
 material on its yard and earns **250 DM per unit**; each run costs 20 DM (small) or 250 DM (large) even when the
@@ -49,7 +62,7 @@ yard is full. That is at most about 130,000 DM a year: a factory is infrastructu
 Every month the game values each subsidiary. The value is a **base value per category** that rises a little with
 this fiscal year's business and falls back on 1 April. The **economic phase** moves all values: −25 % in a
 recession, −10 % in middle times, +20 % in a boom. Houses and villas are different: their value is in direct
-proportion to the economy index. The Filialen window shows the value as *GESCHÄTZ. WERT*. It counts in your assets and
+proportion to the economy index. The Subsidiaries window shows the value as the estimated value ("GESCHÄTZ. WERT" in the German game). It counts in your assets and
 **5 % of it is wealth tax every year**.
 
 Value of a **new** building, economy index 131 (computed from the code's formula, in million DM):
@@ -75,14 +88,14 @@ Value of a **new** building, economy index 131 (computed from the code's formula
 | marina | 39.6 | 17.4 | 20.9 | 27.9 |
 | golf club | 40.2 | 17.5 | 21.0 | 28.1 |
 
-## Buying and selling (Filialen window)
+## Buying and selling (Subsidiaries window)
 
-- **Buy (KAUF):** the market lists business buildings on the map that are **not yours**: the ones the city has grown
+- **Buy ("KAUF" in the German game):** the market lists business buildings on the map that are **not yours**: the ones the city has grown
   and the ones you sold. Up to 63 per category, drawn anew each time you open the window. Marinas and skyscrapers are
   never offered.
 - **Price = the estimated value.** You need value + 5 % in cash, but only the value is taken (5 % is booked as a
   fee). No material, no land, no waiting.
-- **Sell (VERK):** you receive **95 %** of the value. The full value counts as income (the 5 % as a fee), so a sale
+- **Sell ("VERK"):** you receive **95 %** of the value. The full value counts as income (the 5 % as a fee), so a sale
   is taxed like profit.
 - A sold **factory is torn down**; every other building stays on the map, belongs to nobody and may be offered to you
   again later.
@@ -92,7 +105,7 @@ Value of a **new** building, economy index 131 (computed from the code's formula
 
 ## Build, buy, or let the city grow?
 
-| | Build it yourself | Buy it in the Filialen window | Let the city build it |
+| | Build it yourself | Buy it in the Subsidiaries window | Let the city build it |
 | --- | --- | --- | --- |
 | cost | list price, material, land | its value (offices: a fraction of the list price) | nothing |
 | income for you | yes | yes | **none** |
@@ -106,7 +119,7 @@ and the passenger demand.
 ## Tips
 
 - **Buy office towers instead of building them.** A city-grown medium or high office costs about 2 to 3 million DM in the
-  Filialen window; building one costs 14 to 22 million. It earns once complete; the city keeps adding storeys while
+  Subsidiaries window; building one costs 14 to 22 million. It earns once complete; the city keeps adding storeys while
   material is near.
 - **Build what the city never builds:** amusement, stadium, aquarium, golf, ski, marina, monuments, exhibition hall,
   residences, motels, skyscrapers, factories.
@@ -136,17 +149,15 @@ stations, then buy the best pieces.
 ## Myths and quirks
 
 - **"Subsidiaries have no running costs"**: true, apart from the wealth tax on their value and the factory runs.
-- **"Donations raise the standard of a district"** (manual): we found no separate "standard" value. Parks, woods,
-  churches and schools count in the district scores like any other building. *Which* score they raise is not yet
-  known.
+- **"Donations raise the standard of a district"** (manual): we found no separate "standard" value. Parks, churches
+  and schools count in the tourism and leisure score with the lowest weight, woods as farmland
+  ([district scores](/open-atrain4/guides/city-growth/#district-scores)).
+- **"The marina earns most in summer"**: a summer rule exists in the program but is never used for the marina; it
+  earns the same every month. <Status kind="verified" />
 - **The value is not the turnover.** A subsidiary's value comes from its category, this year's business counter and
   the economy, not from what it actually earned. That is why a portfolio like Como's start (366 buildings,
   1.2 billion DM) can tax you into bankruptcy ([finances](/open-atrain4/guides/finances/#taxes)).
 - **The buy check asks for 105 %, the buy takes 100 %**: the commission is booked as a fee but already part of the
   value.
 
-## Open questions
-
-- What each district score stands for (housing, shops, industry, public): only the numbers are known.
-- How much material each building needs.
-- The exact formula for marinas and skyscrapers (their monthly turnover uses a second routine).
+How much material each building needs: [material per building](/open-atrain4/guides/passengers-and-freight/#how-it-works-freight).

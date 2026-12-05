@@ -3,9 +3,20 @@ title: "Stations & bus stops: rules and effects"
 description: "What a station costs to build, keep and own, how it is laid out and expanded, when a train stops, and how a station makes the town around it grow or decline."
 sidebar:
   order: 21
+  label: "Stations & bus stops"
 ---
 
 import Status from '../../../components/Status.astro';
+import AtAGlance from '../../../components/AtAGlance.astro';
+
+<AtAGlance>
+- **Small station** 1.2 million DM, **large** 2.4 million DM; a bus stop 5,000 or 25,000 DM. Up to 60 stations and
+  40 bus stops per map.
+- A station needs **5 straight rail blocks**; only **large** stations can be built above or below ground and
+  **expanded** (twice, +2 tracks and a platform each).
+- Every stop is a **growth site**: arriving passengers make the town grow around it, no passengers make it decline.
+- **Feed a new station at once:** it starts with a growth budget of 0.
+</AtAGlance>
 
 A station does two jobs: it is where your vehicles earn money, and it is the seed of town growth around it. Both
 depend on one thing, the passengers that arrive there. Prices and pictures are in the
@@ -45,7 +56,7 @@ the station; platform rows must be free of track. <Status kind="code" />
 - not on a curve, a switch, a slope or water; bus stops only beside a straight road, not on slopes or elevated roads,
 - at most **60 train stations and 40 bus stops** per map.
 
-**Expanding.** Click a station on the map. Only **large** stations show the *VERGR* (expand) and *VERKL* (reduce)
+**Expanding.** Click a station on the map. Only **large** stations show the EXPAND and REDUCE buttons ("VERGR" and "VERKL" in the German game)
 buttons; each expansion adds two tracks and a platform, at most twice. <Status kind="code" />
 
 **When a train stops.** A train stops when all its cars stand straight along the station and its middle car is on one
@@ -80,7 +91,7 @@ figures sum up the buildings in and slightly around it. <Status kind="code" />
 ## Tips
 
 - **Feed a new station before its first visit.** A new station starts with budget 0, so if no passengers arrive within
-  about a day, its first visit makes the area decline. <Status kind="code" />
+  about a day, its first visit makes the area decline. <Status kind="verified" />
 - **2,500 arriving passengers a day are enough.** The budget is capped at 500 per visit; more passengers still pay
   fares but do not grow the town faster.
 - **Bus stops are cheap growth sites.** A small stop costs 5,000 DM, a station 1,200,000 DM, and each counts as one
