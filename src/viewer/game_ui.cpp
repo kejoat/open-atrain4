@@ -6,6 +6,7 @@
 #include <stdexcept>
 
 #include "oa4/core/log.hpp"
+#include "oa4/formats/byte_source.hpp"
 
 namespace oa4::viewer {
 
@@ -23,6 +24,21 @@ const formats::IndexedImage* GamePictures::picture(std::string_view name) {
     } catch (const std::exception& e) {
         OA4_LOG_ERROR("viewer", "picture {} failed to load: {}", key, e.what());
         return nullptr;
+    }
+}
+
+std::vector<std::uint8_t> GamePictures::data_file(std::string_view name) {
+    const AssetFile* file = data_.find(to_upper(name));
+    if (file == nullptr) {
+        OA4_LOG_WARN("viewer", "data file {} is not in the data folder", name);
+        return {};
+    }
+    try {
+        const formats::FileSource src(file->path);
+        return src.read_vector(0, static_cast<std::size_t>(src.size()));
+    } catch (const std::exception& e) {
+        OA4_LOG_ERROR("viewer", "data file {} failed to load: {}", file->path.string(), e.what());
+        return {};
     }
 }
 

@@ -656,7 +656,7 @@ out).
 | 73–77 | 280 × 100…232 | Bericht: AKTIVA, AUSLAGEN, VERBINDLICHKEITEN, KAPITAL, ERTRÄGE (section 12) | bottom bar 0x8A; annual report in `sim_daily` | done (G5; the annual report's opening from `sim_daily` is not wired yet) |
 | 78, 79 | 560×200, 560×168 | Filialen: detail and list (section 13) | bottom bar 0x8B | missing |
 | 80 | 560×176 | Wachstum: SZENE, GESELLSCHAFT, VERTEILUNG (section 14) | bottom bar 0x8C | missing |
-| 81, 82 | 272×192, 288×192 | Börse: company list, INFO / trade (section 15.1) | bottom bar 0x8D | missing |
+| 81, 82 | 272×192, 288×192 | Börse: company list, INFO / trade (section 15.1) | bottom bar 0x8D | drawn from `A4.FMT` (G8) |
 | 83, 84 | 288×176, 272×176 | Bank: due loans, new loan (section 15.2) | bottom bar 0x8E | logic done, own window instead of these |
 | 85, 86, 87 | 256×112, 256×160, 256×88 | station without / with VERKL / VERGR (by station type), bus stop | map click (section 16.6) | missing |
 | 93 | 408×200 | options: ZEITANZEIGE, MUSIK, RASTER, SYMBOLLEISTE, NACHRICHT, TAG/NACHT | System > Optionen (`270c:0000`) | **done (G10)**: `windows/options.cpp` |
@@ -958,7 +958,9 @@ population factor and each field's position.
 
 ### 15.1 Börse `stock_window` `518d:0278`
 
-1. Same opening check as the bank ([`economy.md`](economy.md) 9.1); refused → message, nothing else.
+1. Day type and office hours only (no bank rate, no event flag): day type ≠ 0 → message (0x20, day type); hour flag
+   ≠ 0 → message (0x20, flag + 6), i.e. 7 from 17:00 and 8 before 9:00; nothing else happens *(code)*. The shares
+   total `DS:0x1ABE` is read here, before the list recomputes it (the news rule of step 5 compares against it).
 2. `STOCK.VOC`; the whole screen (640 × 480) is saved (`winbg_save`, id 0x1800), palette `PLTJ.COL` loaded, picture
    `STOCK.256` drawn opaque at (0, 0) over the whole screen, the palette faded in.
 3. Window 81 (company list, 272 × 192) at (32, 100) and window 82 (INFO / trade, 288 × 192) at (304, 100), hit origin
@@ -986,7 +988,66 @@ population factor and each field's position.
    restored, the map palette reloaded (`1177:259a`, `1177:1f9a`), then news 0x26 under the condition of 8.4.
 
 The INFO part shows the 13-week chart of the chosen company with series 12 (2.11, 13 bars, labels mode 2) at the
-place of `P` 82, BAR (cash), ANZ. AKTIEN (the quantity being edited), WERT, GEBÜHR. The oracle render of windows 81 and 82 (Berlin
+place of `P` 82, BAR (cash), ANZ. AKTIEN (the quantity being edited), WERT, GEBÜHR.
+
+**Content in detail** **[new 2026-12-05, package G8]** *(code; layout checked against the captures)*. Window X, Y =
+(32, 100) / (304, 100); "cell" = one 8 × 14 cell of the number font (`28ad:000a` → `2965:42cf`: set glyph pixels are
+written as **index 0** whatever foreground the wrapper passes, unset ones in the ground colour; cell code = character
+− 0x20; only cell 0x4A is drawn upside down). Every number field is padded with blank cells to its width.
+
+- **Before the windows** (`518d:01c0`): for every company 1…35 with volume ≠ 0, held < outstanding / 2 + 1 and
+  outstanding / 2 < volume + held (16-bit sum), an own-text message of the broker (speaker 0x46B = portrait 0x1F,
+  variant 1): "EINMALIGE GELEGENHEIT FÜR EIN ÖFFENTLICHES KAUFANGEBOT DER %s -AKTIEN !" (`DS:0x58BB`).
+- **Company names**: far pointers `DS:0x762E` + 4 i to the 36 names of `BRAND.DAT` (8 characters each).
+- **List** (`518d:088c(X, Y, top)`, rows r = 0…5, row y = Y + 35 + 19 r): name at (X + 32, y) (`2965:1c7d`, 0xBB,
+  transparent); ZULET = price `+0` at last cell X + 144, count printer without separators, width 5; VAR. = price −
+  last Saturday's price: a blank cell (code 0x45) at X + 200, then for a change ≠ 0 the triangle at (X + 168, y − 2)
+  (cell 0x4B rising, 0x4A = the same drawn upside down, falling), then |change| at X + 200, width 4; AKTIEN = holding
+  with the grey signed printer (× 10) at X + 256, width 6, or for more than 100 shares holding / 100 the same way, the
+  units cell cleared to 0x0F (X + 256…263, y − 2…y + 13) and "K" (`DS:0x5920`) drawn there. Then the recompute of
+  `DS:0x1ABE` (32-bit sum of the holdings) and `DS:0x1190` (Σ holding × price), printed grey signed at X + 256,
+  Y + 152, width 12 (AKTIEN GESAMT) and at X + 256, Y + 171, width 14 (AKTUELLER WERT); finally the row mark.
+  `518d:07b0` (scrolling) first fills the six name boxes (X + 24…X + 103, Y + 32 + 19 r…+ 17) with 0x0B.
+- **Marks** `1822:1326(id, ox, oy, table, first, last)` → `1822:1362`: for the table entries first…last (rows 3…8,
+  KAUF / VERK 9…10) the chosen box gets 0x0B → 0xCB and text 0xBB → 0xBF, the others 0xCB → 0x0B and 0xBF → 0xBB
+  (colour replacement `2965:3918` in the box rectangle; text replacement skipped for flags 0x2001). The left edge is
+  raised to the sales-bar clip `DS:0x0E88` / `0x0E86` when that lies inside the box (not reproduced; it never cuts
+  these boxes in the captures).
+- **Scroll bar** `337a:000e(40, 152, 36, 6, s 11, top)`, drawn by `337a:02fa`: x1 = 40, y1 = 153, x2 = 52, y2 = 223,
+  thumb height (y2 − y1) × 6 / 36 = 11; box 0x0F (x1, y1 − 1)…(x2, y2), track grid of series 11 at (40, 152), 0x0B
+  lines at y 152 and 224, thumb top t = (y2 − y1) × top / 36 + y1 (at the last page y2 − 11) as a 0xBF box with a 0x90
+  outline (x1, t)…(x2, t + 11). The ▲ / ▼ buttons move by one row (`337a:02b8` / `02d6`, no change at the ends);
+  holding the button on the track drags the thumb (`337a:00b4`, the top row follows the thumb).
+- **INFO** (`518d:0b5e(X, Y)`): name box (X + 80, Y + 11)…(X + 160, Y + 26) filled 0xBF, the name at (X + 88, Y + 13);
+  cash `DS:0x1178` white signed at (568, 138), width 14; the buy or sell part; the KAUF / VERK mark; backdrop, grid and
+  chart (series 12) of the 13 weekly prices at (X + 12, Y + 34).
+- **Buy part** (`518d:0cd6`): when coming from sell mode the sell quantity is stored and the buy one taken back; then
+  the quantity **is always set to the company's volume on offer** (`DS:0x1B0A`). **Sell part** (`518d:0dc0(reset)`):
+  when coming from buy mode the buy quantity is stored and the sell one taken back; when it is 0 or `reset` it becomes
+  the whole holding. Both draw the digit field (`1822:300e`) at last cell (528, 166) with the white signed printer,
+  width 7 (buy, maximum 9,999) or 8 (sell, maximum = holding), then WERT = price × quantity at (528, 185) and GEBÜHR =
+  WERT / 100 at (528, 204), both width 12 (`518d:0ec2` redraws these two after a digit change). The quantity is a
+  share count shown × 10 like money (35 shares = "350").
+- **Digit field** (`1822:300e`…`336c`): the cursor index c (0 = units of the share count) may reach the number of
+  digits of the maximum − 1 (at most 8); ◄ c + 1, ► c − 1; ▲ / ▼ turn digit c (9 → 0, 0 → 9, no carry, no limit
+  check). The cursor is the cell at x = 528 + 8 × (−((c + 1) div 3) − c − 1) (separators skipped), its rectangle
+  (x, 163)…(x + 6, 180) with 0xBF replaced by 0xB7 (erased the other way round). Choosing a row or scrolling resets
+  all quantities to 0 and redraws INFO (`518d:0278` also erases a cursor at x 504, a harmless slip).
+- **Buy** (`518d:0f24`): quantity 0 → message (0x1F + s, 0x59), s = 0 when the share value `DS:0x1190` < 10,000,
+  else 1 (`518d:1372`); quantity > volume → "ACHTUNG : UNS WERDEN NUR %ld AKTIEN ANGEBOTEN" (`DS:0x5922`, the volume
+  × 10; own text, speaker 0x407 = portrait 0x1F) or, when (volume × 10) mod 65,536 = 0, message (0x1F, 0x0D); cost >
+  cash → (0x21, 0x0C); else the trade of [`city-and-market.md`](city-and-market.md) 4.6, the list and the cash
+  redrawn (the quantity and WERT stay). **Sell** (`518d:11ee`): quantity 0 → (0x1F + s, 0x59); quantity (low 16 bits)
+  > holding → (0x1F, 0x5B); else the trade, the quantity set to the remaining holding, list, cash and sell part
+  redrawn.
+- The globals kept between visits: top row `0x16C0`, row `0x16BA`, mode `0x16BC`, company `0x16BE`, the sell and buy
+  quantities `0x16CA` / `0x16C6` (written back on Esc) and the edited quantity `0xAE44`.
+
+Remake (G8, `src/app/src/windows/stock_market.cpp`): commands `stock_open` (step 1 and the recompute) and
+`stock_close` (field `held_at_open`, the news rule) keep replays identical; the trades are `shares_buy` /
+`shares_sell`. Not reproduced: the palette fade, dragging the scroll thumb, the debug event 0x40 (it would set the
+market trend to a crash), the 16-bit compare of a sell quantity above 65,535; the broker's own texts use the
+remake's own-text message box (advisor portrait). The oracle render of windows 81 and 82 (Berlin
 snapshot) has the same layout as a capture of the original's Börse (list, scroll track, 13-week chart, INFO fields)
 *(verified: oracle + capture)*.
 

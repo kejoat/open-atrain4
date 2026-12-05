@@ -309,6 +309,24 @@ struct SharesSell {
     }
 };
 
+// Börse window (stock_window 518d:0278, ui.md 15.1, 8.4). Opening: the day-type and office-hours checks (no bank
+// rate, no event flag), then the company list's recompute of the shares held and their value (518d:088c). Later
+// redraws of the list during the visit recompute the same values: the game stands still and every trade recomputes.
+struct StockOpen {
+    static constexpr std::string_view kName = "stock_open";
+    template <class Self, class F>
+    static void fields(Self& /*self*/, F&& /*f*/) {}
+};
+// Closing: news 0x26 when the shares held are more than 5,000 below `held_at_open` (DS:0x1ABE read on opening).
+struct StockClose {
+    static constexpr std::string_view kName = "stock_close";
+    std::int32_t held_at_open = 0;
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("held_at_open", s.held_at_open);
+    }
+};
+
 // --- windows with a simulation effect when opened (ui.md 8.4) ---
 struct ReportOpen {  // Bericht (52c6:0006): balance_sheet_update runs once more, mid-day (economy.md 5)
     static constexpr std::string_view kName = "report_open";
@@ -415,11 +433,12 @@ struct SetViewLevel {  // the active map window's level: town growth's cell_free
     }
 };
 
-using Command = std::variant<BankOpen, LoanTake, LoanRepay, VehicleBuy, VehicleSell, VehiclePlace, VehicleRemove,
-                             VehicleReverse, ScheduleSet, ScheduleMonths, TrackDrag, StationTool, StationStage, LandBuy,
-                             LandSell, Demolish, SharesBuy, SharesSell, SetSpeed, SetPause, SetFastForward,
-                             SetViewLevel, TrackSlope, BuildingPlace, BuildingRemove, ReportOpen, SubsidiaryMarketOpen,
-                             GrowthOpen, SubsidiaryBuy, SubsidiarySell, SuperProjectStart, SetName>;
+using Command =
+    std::variant<BankOpen, LoanTake, LoanRepay, VehicleBuy, VehicleSell, VehiclePlace, VehicleRemove, VehicleReverse,
+                 ScheduleSet, ScheduleMonths, TrackDrag, StationTool, StationStage, LandBuy, LandSell, Demolish,
+                 SharesBuy, SharesSell, SetSpeed, SetPause, SetFastForward, SetViewLevel, TrackSlope, BuildingPlace,
+                 BuildingRemove, ReportOpen, SubsidiaryMarketOpen, GrowthOpen, SubsidiaryBuy, SubsidiarySell,
+                 SuperProjectStart, SetName, StockOpen, StockClose>;
 
 [[nodiscard]] std::string_view name(const Command& c) noexcept;
 // "loan_take amount=1000 term=2" for logs and journals.

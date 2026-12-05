@@ -3,6 +3,7 @@
 // router and the A4.FMT renderer. Every drawing call hides the cursor first and restores it afterwards.
 #include <cstdint>
 #include <string_view>
+#include <vector>
 
 #include "oa4/formats/indexed_image.hpp"
 #include "oa4/formats/texts.hpp"
@@ -23,6 +24,9 @@ public:
     PictureSource& operator=(const PictureSource&) = delete;
     virtual ~PictureSource() = default;
     [[nodiscard]] virtual const formats::IndexedImage* picture(std::string_view file_name) = 0;
+    // The bytes of a small data file of the game folder (e.g. BRAND.DAT, the company names of the Börse); empty when
+    // the file is missing or the source has no files.
+    [[nodiscard]] virtual std::vector<std::uint8_t> data_file(std::string_view /*file_name*/) { return {}; }
 };
 
 struct UiResources {

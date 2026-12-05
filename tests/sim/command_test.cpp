@@ -63,7 +63,9 @@ std::vector<Command> samples() {
         SubsidiaryBuy{.category = 4, .entry = 17},
         SubsidiarySell{.category = 20, .entry = 3},
         SuperProjectStart{.project = 1},
-        make_set_name(true, "AB CD")};
+        make_set_name(true, "AB CD"),
+        StockOpen{},
+        StockClose{.held_at_open = 6'000}};
 }
 
 }  // namespace
@@ -355,6 +357,44 @@ TEST_CASE("share commands: trade, fees, closed market, free (city-and-market.md 
     CHECK(f.state.shares_held[3] == 15);
     f.state.office_hours = 1;
     CHECK(f.run(SharesBuy{.company = 3, .quantity = 1}).reason == Reason::market_closed);
+}
+
+TEST_CASE("stock window: opening check, share value recompute, news 0x26 on closing (ui.md 15.1, 8.4)", "[sim][cmd]") {
+    Fixture f;
+    f.state.day_type = 6;  // Saturday
+    Result r = f.run(StockOpen{});
+    CHECK(r.reason == Reason::market_closed);
+    CHECK(r.message_a == 0x20);
+    CHECK(r.message_b == 6);
+    f.state.day_type = 0;
+    f.state.office_hours = 2;  // before 9:00 -> text 8
+    CHECK(f.run(StockOpen{}).message_b == 8);
+    f.state.office_hours = 1;  // from 17:00 -> text 7
+    CHECK(f.run(StockOpen{}).message_b == 7);
+    f.state.office_hours = 0;
+    f.state.shares_held[0] = 6'000;
+    f.state.share_price[0] = 290;
+    f.state.shares_held[4] = 100;
+    f.state.share_price[4] = 10;
+    r = f.run(StockOpen{});
+    REQUIRE(r.ok());
+    CHECK(f.state.shares_total == 6'100);
+    CHECK(f.state.shares == (6'000 * 290) + 1'000);
+    CHECK(r.code == f.state.shares);
+    // Closing: a drop of exactly 5,000 gives no news, one more share does.
+    f.state.shares_held[0] = 1'100;
+    r = f.run(StockClose{.held_at_open = 6'200});
+    REQUIRE(r.ok());
+    CHECK(r.code == 1'200);
+    CHECK_FALSE(r.news);
+    f.state.shares_held[0] = 1'099;
+    r = f.run(StockClose{.held_at_open = 6'200});
+    REQUIRE(r.ok());
+    CHECK(r.news);
+    // The rule needs the city only when the news fires.
+    const Target economy_only{.state = &f.state, .rules = &f.rules};
+    CHECK(apply(StockClose{.held_at_open = 0}, economy_only).ok());
+    CHECK(apply(StockClose{.held_at_open = 99'999}, economy_only).reason == Reason::unavailable);
 }
 
 TEST_CASE("controls and missing models", "[sim][cmd]") {
