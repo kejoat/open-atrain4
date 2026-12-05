@@ -311,7 +311,24 @@ editor-only edit (`set_height`, `set_cell_sprite` / `set_track_sprite` through t
 `Autosaver` (interval, only when dirty). The sidecar's `map` object carries `provenance` (`origin` blank / original /
 cleared_copy, `base_sha256`, `base_name`); a folder without it opens as `original` (E5: local only). The city
 statistics and block inputs are rebuilt after every change and never stored; the subsidiary table is kept in step
-with AV `0x0194…0x0E3D`. Scenario settings (M9.9, `scenario.hpp`): commands `set_map_name`, `set_scenario_profile` (slot 1..10; `save::scenario_profile` lists outside holder, A-IV shares, volume divisor, news), `set_start_camera` (window, cell, zoom, level), `set_loan` (slot, start amount stored x 4, rate, due date; the sum in AV `0x182C` follows), `set_stammkapital` (x 4), `set_economy_index`. Remake-only start cash/date and the de/en description live in `map.json` (`remake_only`, `description`, each with `"dosbox_ignores": true`); `editor::new_game(doc, remake_only)` runs the saves.md 11 new game and honours them only when asked. E7 is implemented: `save()` of an edited document repairs DC counters that differ from the recount (`dc_repairs()`, a log warning per counter; F-DC-MISMATCH is a warning on edited documents, info on unchanged originals). Not yet: package input (needs M8), provenance lookup in the edition database.
+with AV `0x0194…0x0E3D`. Scenario settings (M9.9, `scenario.hpp`): commands `set_map_name`, `set_scenario_profile` (slot 1..10; `save::scenario_profile` lists outside holder, A-IV shares, volume divisor, news), `set_start_camera` (window, cell, zoom, level), `set_loan` (slot, start amount stored x 4, rate, due date; the sum in AV `0x182C` follows), `set_stammkapital` (x 4), `set_economy_index`. Remake-only start cash/date and the de/en description live in `map.json` (`remake_only`, `description`, each with `"dosbox_ignores": true`); `editor::new_game(doc, remake_only)` runs the saves.md 11 new game and honours them only when asked. E7 is implemented: `save()` of an edited document repairs DC counters that differ from the recount (`dc_repairs()`, a log warning per counter; F-DC-MISMATCH is a warning on edited documents, info on unchanged originals). Not yet: provenance lookup in the edition database (a folder without editor provenance counts as an original).
+
+Writers and export (M9.11, `export.hpp`; CLI `openA4-cli map export <folder|package> --as map|save|package [--out]`
+and `map dosbox <folder> --drive-c <dir> --slot n`; shell *Datei > Exportieren*): every export runs the validator first
+and is refused while it reports errors (the findings go to the Validation panel). `export_map` writes the `MAPnn` folder
+(13 files, `MAP` marker, `OPENA4.JSON`; a save document is written as a map without CE/CI/CJ) and checks it with
+`validate_folder`; a folder name other than the profile's `MAPnn` is a note. `export_scenario_save` runs the saves.md 11
+new game with the remake-only start cash and date and writes the result as a `SAVnn` folder, so DOSBox starts with those
+values through "load game" (E6 (c)). `copy_to_dosbox` copies a written map folder into `<drive C>/INFOGRAM/A4/MAPnn`
+(slot 1..10; the shell writes the map into `<user>/editor/dosbox/<name>` first; the drive-C folder is a stored setting).
+`export_package` writes `mod.json` + `maps/<folder>/` (13 files + `map.json` with name, description, scenario and
+`remake_only`) as a folder or a zip (libzip, `mods/zip_writer.hpp`) and checks the result with the package reader and the
+original-file guard (`mod validate`); it is refused for documents derived from an original map (E5) and for any file
+equal to a known original file. Files of zero bytes only (up to 64 KiB) are not counted as original files: an original
+map without towers has an all-zero `MA.DAT`, and every own map without towers would otherwise be rejected.
+`import_package_map` opens a package map read-only (provenance blank, Save as copies it). Targets are protected: never
+below `original/cd` or `original/floppy`, a folder with a map the editor did not write is never overwritten, an
+existing editor folder only with `--force` / the overwrite checkbox.
 
 Tracks, roads and stations (M9.7, `transport_commands.hpp`, `transport_tools.hpp`; shell `editor_ui/transport_tool.hpp`):
 the rail, road, tunnel, bridge, monorail, slope, station / bus-stop, EXPAND / REDUCE and demolish tools send the game's

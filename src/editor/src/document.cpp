@@ -220,6 +220,29 @@ std::unique_ptr<Document> Document::open(const std::filesystem::path& folder, co
     return doc;
 }
 
+std::unique_ptr<Document> Document::open_set(save::SaveSet set, const Tables& tables, std::string_view label,
+                                             save::Json map_info) {
+    OA4_LOG_SCOPE("Document::open_set", "source={}", label);
+    for (std::size_t f = 0; f < save::kMapFileCount; ++f) {
+        const auto& spec = save::file_spec(static_cast<SaveFile>(f));
+        if (set.file(spec.id).size() != spec.size) {
+            throw EditorError(std::format("{}: {} has {} bytes, the game needs exactly {}", label, spec.name,
+                                          set.file(spec.id).size(), spec.size));
+        }
+    }
+    set.clear_sidecar();  // provenance and map info come from the caller, never from the source's files
+    std::unique_ptr<Document> doc(new Document(tables, std::move(set)));
+    doc->provenance_ = {.origin = Origin::blank, .base_sha256 = {}, .base_name = {}};
+    if (map_info.is_object()) {
+        doc->map_info_ = std::move(map_info);
+    }
+    doc->saved_hash_ = doc->hash_;
+    doc->opened_hash_ = doc->hash_;
+    doc->journal_.set_base(doc->hash_);
+    OA4_LOG_INFO("editor.io", "opened '{}' from {}: hash {}", doc->name(), label, doc->hash_);
+    return doc;
+}
+
 std::unique_ptr<Document> Document::create_blank(const Tables& tables, unsigned profile, std::string_view name) {
     OA4_LOG_SCOPE("Document::create_blank", "profile={} name={}", profile, name);
     if (profile < 1 || profile > 10) {
@@ -753,23 +776,37 @@ bool Document::recompute_landclass() {
     return net_->map.mr != before;
 }
 
-save::IoReport Document::write_copy(const std::filesystem::path& folder) {
-    OA4_LOG_SCOPE("Document::write_copy", "folder={} save={}", log::path_str(folder), is_save());
-    save::IoReport report;
+save::SaveSet Document::written_set() {
     sync_set();
+    save::SaveSet out = set_;
     if (edited()) {
         // E8: only the written files carry the recomputed land class; the document stays as it is.
         std::vector<std::uint16_t> keep = net_->map.mr;
         recompute_landclass();
-        set_.file(SaveFile::mr) = u16_le(net_->map.mr);
+        out.file(SaveFile::mr) = u16_le(net_->map.mr);
         net_->map.mr = std::move(keep);
         // E7: the same for the catalogue counters of the written copy.
         tr::MapLayers counted = net_->map;
         if (!repair_catalogue_counts(counted).empty()) {
-            set_.file(SaveFile::dc) = u16_le(counted.dc);
+            out.file(SaveFile::dc) = u16_le(counted.dc);
         }
     }
-    set_.write(folder, set_.is_save() ? save::WriteKind::save_folder : save::WriteKind::map_folder, report);
+    return out;
+}
+
+std::string Document::files_hash(const save::SaveSet& set) {
+    FileImage image;
+    for (std::size_t f = 0; f < image.size(); ++f) {
+        image[f] = set.file(static_cast<SaveFile>(f));
+    }
+    return hash_of(image);
+}
+
+save::IoReport Document::write_copy(const std::filesystem::path& folder) {
+    OA4_LOG_SCOPE("Document::write_copy", "folder={} save={}", log::path_str(folder), is_save());
+    save::IoReport report;
+    const save::SaveSet out = written_set();
+    out.write(folder, out.is_save() ? save::WriteKind::save_folder : save::WriteKind::map_folder, report);
     if (!report.ok()) {
         OA4_LOG_ERROR("editor.io", "writing '{}' to {} failed: {}", name(), log::path_str(folder), report.summary());
     }
