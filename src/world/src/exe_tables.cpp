@@ -226,6 +226,12 @@ constexpr std::array<WindowRange, 2> kPictureWindows{{
     {0x3E78, 0x3EDC},
 }};
 
+// Message texts the code hands to show_message (texts.md "Strings inside _.EXE").
+constexpr std::array<WindowRange, 2> kTextWindows{{
+    {0x52C8, 0x5330},  // intro picture name and the secretary's greeting after the first new game
+    {0x5808, 0x5C70},  // stock-market, loan and bank messages
+}};
+
 std::vector<DgroupWindow> read_windows(std::span<const std::uint8_t> exe, std::span<const WindowRange> ranges) {
     std::vector<DgroupWindow> out;
     for (const WindowRange& r : ranges) {
@@ -279,6 +285,7 @@ GameTables read_exe_tables(std::span<const std::uint8_t> exe, const std::string&
     t.transport = read_transport_tables(exe);
     t.city_windows = read_windows(exe, kCityWindows);
     t.picture_windows = read_windows(exe, kPictureWindows);
+    t.text_windows = read_windows(exe, kTextWindows);
     return t;
 }
 
@@ -298,6 +305,24 @@ std::optional<std::int16_t> dgroup_i16(std::span<const DgroupWindow> windows, st
         return std::nullopt;
     }
     return static_cast<std::int16_t>(static_cast<std::uint16_t>(*lo | (*hi << 8U)));
+}
+
+std::optional<std::string> dgroup_text(std::span<const DgroupWindow> windows, std::uint32_t ds) {
+    constexpr std::size_t kMaxText = 256;
+    for (const DgroupWindow& w : windows) {
+        if (ds < w.ds || ds - w.ds >= w.bytes.size()) {
+            continue;
+        }
+        std::string text;
+        for (std::size_t i = ds - w.ds; i < w.bytes.size() && text.size() < kMaxText; ++i) {
+            if (w.bytes[i] == 0) {
+                return text;
+            }
+            text.push_back(static_cast<char>(w.bytes[i]));
+        }
+        return std::nullopt;
+    }
+    return std::nullopt;
 }
 
 GameTables read_exe_tables(const formats::ByteSource& exe) {
