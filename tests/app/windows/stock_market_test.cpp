@@ -290,78 +290,79 @@ TEST_CASE("Boerse: widescreen centres the 640x480 screen in the dialog area", "[
     CHECK(v.ctx.at(o.x, o.y) == kScreen);
     CHECK(v.ctx.at(o.x + 320, o.y + 240) == kScreen);
     CHECK_FALSE(v.ctx.palette.has_value());
+}
 
-    TEST_CASE("Boerse: the mouse wheel pages the company list like the arrows", "[app][windows][stock][wheel]") {
-        Visit v(10);
-        REQUIRE(v.open());
-        CHECK(v.wm.wheel(v.ctx, 1, {100, 200}));  // up at the top: nothing, the thumb stays
-        CHECK(v.ctx.at(46, 158) == kWhite);
-        CHECK(v.wm.wheel(v.ctx, -2, {100, 200}));  // two notches down = two clicks on the down arrow
-        CHECK(v.ctx.at(40, 156) == kDark);
-        CHECK(v.wm.wheel(v.ctx, 2, {100, 200}));
-        CHECK(v.ctx.at(46, 158) == kWhite);
-    }
+TEST_CASE("Boerse: the mouse wheel pages the company list like the arrows", "[app][windows][stock][wheel]") {
+    Visit v(10);
+    REQUIRE(v.open());
+    CHECK(v.wm.wheel(v.ctx, 1, {100, 200}));  // up at the top: nothing, the thumb stays
+    CHECK(v.ctx.at(46, 158) == kWhite);
+    CHECK(v.wm.wheel(v.ctx, -2, {100, 200}));  // two notches down = two clicks on the down arrow
+    CHECK(v.ctx.at(40, 156) == kDark);
+    CHECK(v.wm.wheel(v.ctx, 2, {100, 200}));
+    CHECK(v.ctx.at(46, 158) == kWhite);
+}
 
-    TEST_CASE("Boerse: paging, choosing a row, the digit editor and buying", "[app][windows][stock]") {
-        Visit v(10);
-        REQUIRE(v.open());
-        v.press(kUp);  // already at the top: nothing
-        CHECK(v.ctx.at(46, 158) == kWhite);
-        v.press(kDown);
-        v.press(kDown);
-        // Thumb at 70 * 2 / 36 + 153 = 156; row 0 is now company 2.
-        CHECK(v.ctx.at(40, 156) == kDark);
-        CHECK(v.ctx.at(58, 134) == kGreen);
-        v.press(row_at(1));
-        CHECK(v.ctx.at(58, 134) == kButton);
-        CHECK(v.ctx.at(58, 153) == kGreen);
-        // Buy mode: no volume on offer without the city model, so the quantity is 0; OK -> broker message, no command.
-        v.press(kOk);
-        CHECK(v.ctx.messages.back() == "31/89");
-        CHECK_FALSE(has(v.ctx.issued, "shares_buy company=3 quantity=0"));
-        // Cursor one digit left (tens), up twice, back right, up once: 21 shares.
-        v.press(kLeft);
-        CHECK(v.ctx.at(514, 164) == kYellow);
-        CHECK(v.ctx.at(522, 164) == kWhite);
-        v.press(kDigitUp);
-        v.press(kDigitUp);
-        v.press(kRight);
-        v.press(kDigitUp);
-        v.press(kDigitDown);
-        v.press(kDigitDown);  // 1 -> 0 -> 9
-        CHECK(v.ctx.at(522, 164) == kYellow);
-        v.press(kOk);
-        CHECK(v.ctx.issued.back() == "shares_buy company=3 quantity=29");
-    }
+TEST_CASE("Boerse: paging, choosing a row, the digit editor and buying", "[app][windows][stock]") {
+    Visit v(10);
+    REQUIRE(v.open());
+    v.press(kUp);  // already at the top: nothing
+    CHECK(v.ctx.at(46, 158) == kWhite);
+    v.press(kDown);
+    v.press(kDown);
+    // Thumb at 70 * 2 / 36 + 153 = 156; row 0 is now company 2.
+    CHECK(v.ctx.at(40, 156) == kDark);
+    CHECK(v.ctx.at(58, 134) == kGreen);
+    v.press(row_at(1));
+    CHECK(v.ctx.at(58, 134) == kButton);
+    CHECK(v.ctx.at(58, 153) == kGreen);
+    // Buy mode: no volume on offer without the city model, so the quantity is 0; OK -> broker message, no command.
+    v.press(kOk);
+    CHECK(v.ctx.messages.back() == "31/89");
+    CHECK_FALSE(has(v.ctx.issued, "shares_buy company=3 quantity=0"));
+    // Cursor one digit left (tens), up twice, back right, up once: 21 shares.
+    v.press(kLeft);
+    CHECK(v.ctx.at(514, 164) == kYellow);
+    CHECK(v.ctx.at(522, 164) == kWhite);
+    v.press(kDigitUp);
+    v.press(kDigitUp);
+    v.press(kRight);
+    v.press(kDigitUp);
+    v.press(kDigitDown);
+    v.press(kDigitDown);  // 1 -> 0 -> 9
+    CHECK(v.ctx.at(522, 164) == kYellow);
+    v.press(kOk);
+    CHECK(v.ctx.issued.back() == "shares_buy company=3 quantity=29");
+}
 
-    TEST_CASE("Boerse: sell mode, refusals, selling, remembered state and news 0x26", "[app][windows][stock]") {
-        Visit v(10);
-        v.state().shares_held[0] = 6'000;
-        REQUIRE(v.open());
-        v.press(kSell);
-        CHECK(v.ctx.at(530, 111) == kGreen);
-        CHECK(v.ctx.at(473, 111) == kButton);
-        // The whole holding is offered; OK issues the sale (refused here: no city model, no message).
-        v.press(kOk);
-        CHECK(v.ctx.issued.back() == "shares_sell company=0 quantity=6000");
-        // A company without shares: the digit buttons are refused.
-        v.press(row_at(1));
-        v.press(kDigitUp);
-        CHECK(v.ctx.messages.back() == "31/11");
-        v.press(kLeft);
-        CHECK(v.ctx.messages.back() == "31/11");
-        v.press(kOk);  // quantity 0
-        CHECK(v.ctx.messages.back() == "31/89");
-        v.escape();
-        // DS:0x1ABE is read before the list recomputes it: the holding set by the test was not counted yet.
-        CHECK(v.ctx.issued.back() == "stock_close held_at_open=0");
-        // The next visit keeps row, company and mode.
-        v.ctx.issued.clear();
-        REQUIRE(v.open());
-        CHECK(v.ctx.at(58, 153) == kGreen);
-        CHECK(v.ctx.at(530, 111) == kGreen);
-        // Shares gone during the visit (a test shortcut for a sale): the closing command carries the opening total.
-        v.state().shares_held[0] = 999;
-        v.escape();
-        CHECK(v.ctx.issued.back() == "stock_close held_at_open=6000");
-    }
+TEST_CASE("Boerse: sell mode, refusals, selling, remembered state and news 0x26", "[app][windows][stock]") {
+    Visit v(10);
+    v.state().shares_held[0] = 6'000;
+    REQUIRE(v.open());
+    v.press(kSell);
+    CHECK(v.ctx.at(530, 111) == kGreen);
+    CHECK(v.ctx.at(473, 111) == kButton);
+    // The whole holding is offered; OK issues the sale (refused here: no city model, no message).
+    v.press(kOk);
+    CHECK(v.ctx.issued.back() == "shares_sell company=0 quantity=6000");
+    // A company without shares: the digit buttons are refused.
+    v.press(row_at(1));
+    v.press(kDigitUp);
+    CHECK(v.ctx.messages.back() == "31/11");
+    v.press(kLeft);
+    CHECK(v.ctx.messages.back() == "31/11");
+    v.press(kOk);  // quantity 0
+    CHECK(v.ctx.messages.back() == "31/89");
+    v.escape();
+    // DS:0x1ABE is read before the list recomputes it: the holding set by the test was not counted yet.
+    CHECK(v.ctx.issued.back() == "stock_close held_at_open=0");
+    // The next visit keeps row, company and mode.
+    v.ctx.issued.clear();
+    REQUIRE(v.open());
+    CHECK(v.ctx.at(58, 153) == kGreen);
+    CHECK(v.ctx.at(530, 111) == kGreen);
+    // Shares gone during the visit (a test shortcut for a sale): the closing command carries the opening total.
+    v.state().shares_held[0] = 999;
+    v.escape();
+    CHECK(v.ctx.issued.back() == "stock_close held_at_open=6000");
+}
