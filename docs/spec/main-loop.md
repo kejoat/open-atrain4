@@ -118,7 +118,7 @@ Runs once per game hour, in this order:
 
    | Hour | Call | What |
    |---|---|---|
-   | 0 | `calendar_day_type` `1177:244c` → `DS:0xDDB4` | 0 = working day, 1 = Sunday-type, 6 = Saturday-type, 2 = holiday (fixed dates table `DS:0x3296` + some Mondays in Apr/May/Aug), 4 = New Year (Jan 1–3, Dec 26–31) *(code; names guessed)* |
+   | 0 | `calendar_day_type` `1177:244c` → `5c31:DDB4` | 0 = working day, 1 = Sunday, 6 = Saturday, 2 = holiday (1 January, 25/26 December from the table `DS:0x3296`; Mondays 14–20 April, 1–7 May, 24–30 May and 24–30 August), 4 = New Year (Jan 1–3, Dec 26–31); the rules and their order are in [`economy.md`](economy.md) *Day type* **(verified: lock-step, 2026-12-05)** |
    | 4 | `stock_prices_daily` `2696:0040` | only on working days: new prices for 36 stocks, driven by the market trend state `DS:0x16C2` and the economy index `DS:0x1C00`; uses the RNG heavily |
    | 9 | `408a:0084` (image `0x30924`) | tax due is cleared outside April–June; **on June 1 the tax due is paid** (see README); then on working days a stock-trend news message |
    | 10 | `finance_10h_dividends` `4178:02c2` | Tuesdays (weekday 1): `2696:0602` (random market event); **July 1: dividends** for held shares are added to cash |

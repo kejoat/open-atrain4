@@ -301,7 +301,7 @@ nothing faults. Writes are safe: the setter refuses off-map cells (−2). Growth
 step that reaches such a cell changes nothing on the map but still subtracts 50 from e *(code reading; this path was
 not hit in the oracle runs)*. **Remake:** emulate the reads through the same aliasing (MB, MR, MH as one 64 KB block
 in this order); the bytes beyond the frame depend on the DOS configuration, so vanilla mode needs a fixed substitute
-(proposal 0xFF) recorded as a deviation. Loop A uses the station's own level (no L0) and reads the aliased lists
+(the remake reads 0xFF) recorded as a deviation. Loop A uses the station's own level (no L0) and reads the aliased lists
 directly.
 
 ## 2. Land *(code)*
@@ -326,7 +326,9 @@ directly.
   256 + x/8, so the nibbles are read from `6a1a:0x4818 + 256` = **the c4/c5 array `0x4918`** (as c0/c1) and from
   `6a1a:0x4A18 + 256` = `0x4B18…` (as c2/c3), and the land class from MR "row 128" = the start of MH (1.12). On Como
   those cells have class 6, so the cell is priced 300 instead of 100. The sprite tests of the walk use the same
-  aliased MB/MR reads (1.12).
+  aliased MB/MR reads (1.12). The 16 bytes `6a1a:0x4B18…0x4B27` hold UI values (window rectangles); in the reference
+  set-up they are `00 00 6A 02 F2 01 8F 00 17 00 00 00 C0 01 E0 01` on both maps, before and after a new game
+  *(snapshot, oracle 2026-12-05)* — the remake uses these bytes as the fixed vanilla substitute.
 - Buying/selling land and the YOURS/OPEN counters live in the construction / real-estate code (`2282`, `3c1f`): open.
 
 ## 3. Subsidiaries ("Filialen") *(code unless marked)*
@@ -436,7 +438,24 @@ fees to `DS:0x1378`, [`economy.md`](economy.md) 3.2). `5388:1002` builds the lis
 game ([`economy.md`](economy.md) 12 step 4) and is by far the biggest RNG consumer of the set-up: **18,380 draws on
 Como, 18,549 on Berlin** (plus 234 for the first prices and 37 for the volume step) — this is where the ≈ 18,800
 `rand()` steps after a new game seen in DOSBox (rng.md) come from. The remake must run it there to keep the RNG in
-step. Details of the list itself open (UI).
+step.
+
+**Draw order of `5388:1002`** *(code, 2026-12-05; verified: lock-step, section 11 — every draw of the Como and Berlin
+set-up in order and arguments)*. The routine allocates the list (per category 0…20: up to 63 entries of x, y, a price
+word and an offer word, plus a count) and fills it:
+
+1. `ox = rr(0, 127)`, then `oy = rr(0, 127)`.
+2. For a = 0…15, b = 0…15, k = 0…7, m = 0…7 (in this nesting): x = (ox + a + 16k) mod 128, y = (oy + b + 16m)
+   mod 128 — every cell once. Per cell: `rr(0, 60)`; only a result > 1 looks at the cell: T = turnover(x, y) with its
+   category c (`1bba:0a3a`, 3.3). The cell is listed when 0 ≤ c ≤ 20, T ≥ 0 (high word not negative), fewer than 63
+   entries of c are listed and **no subsidiary of category c stands on (x, y)** (the table of 3.1, compared byte by
+   byte). A listed cell costs **one more draw `rr(45, 145)`** (the offer factor; the price word = T · f / 12 with
+   f = (m + 8) mod 12 + 1 of a month value — UI values, no draw).
+3. Then 21 × 64 draws `rr(0, 20)` and 512 draws `rr(0, 20)` fill two byte tables of the window (UI).
+
+So the set-up costs 2 + 16,384 + (listed cells) + 1,856 draws (Como: 138 cells listed). The draws use the clock the
+loader left: the map's hour + 1 at tick 0 (saves.md 4.4; Como 3:00, Berlin 6:00), which enters the `random_range`
+time term. Nothing of the list is simulation state; the trade window that shows it stays open (UI).
 
 ## 4. Stock market *(code unless marked)*
 
@@ -451,7 +470,8 @@ writes it and it is not in AV.DAT (the AV loader's share loop ends at `0x1ABE`) 
 holder of A-IV shares `5c31:D728` (new game: 0/2000/3000/2000/4000 by scenario; *guess: a raider*). New game
 (`4917:000c`, [`economy.md`](economy.md) 12): held[0] = 6000, 5500, 5000, 4500, 4000, 3000, 2500, 2500, 1000, 500 for
 scenarios 1…10 — set **after** the start valuation and the first `sim_daily` — then one `stock_weekly_volume` (4.5;
-in phase 0…1 it already moves D728: Como starts with D728 = 186) and every volume is divided by 5 (scenario 1 and
+in phase 0…1 it already moves D728: Como starts with D728 = 190 when the first prices use the season palette, 186
+with the snapshot palette of the first replay) and every volume is divided by 5 (scenario 1 and
 ≥ 6), 2 (2, 3), 3 (4) or 7 (5) **(verified: new-game replay, section 11)**. The A-IV price `+0` keeps its **AV.DAT
 value** (Como 2000): the event reset that sets it to 500 runs before the AV load, not after it.
 
@@ -478,7 +498,9 @@ before the 04:00 prices); `259a` + a refresh at a month change that changes the 
 `2767:08ae` and the stock window `518d:0278` call `259a` + `1f9a` again when they close, so the bases are back to the
 season/band values before the simulation continues. **At a new game** the first `2696:0040` runs **before** the
 closing `259a` + `1f9a(1)` of `4917:000c` (economy.md 12): its bases are whatever palette the start/map-selection
-screens left in the buffer *(code; the value was not captured — the replay used the snapshot's in-game palette)*. B depends on the heap layout (B[1]) and the palette state; vanilla
+screens left in the buffer *(code; the value was not captured — the replay used the snapshot's in-game palette)*.
+**Remake:** the first prices use the season palette of 1 April 0:00 (the same rule as every later hour), recorded as a
+deviation; the lock-step harness sets the original's buffer the same way. B depends on the heap layout (B[1]) and the palette state; vanilla
 mode must reproduce it (record the pointer segment and palette words as inputs); a "fixed" mode would use `BASE.DAT`.
 
 Consequences with these values *(oracle runs, 4 × 365 chained days)*: S·120/100 > 4·Bavg (35,200) and
