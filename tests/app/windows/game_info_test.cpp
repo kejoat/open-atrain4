@@ -5,19 +5,23 @@
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <vector>
 
+#include "../../../src/app/src/windows/diagram_text.hpp"
 #include "../../test_tmp.hpp"
 #include "../../ui/ui_test_support.hpp"
 #include "oa4/app/audio/sound_board.hpp"
 #include "oa4/app/session.hpp"
+#include "oa4/app/windows/bmp_export.hpp"
 #include "oa4/app/windows/registry.hpp"
 #include "oa4/app/windows/system_services.hpp"
 #include "oa4/app/windows/window_manager.hpp"
 #include "oa4/save/av_codec.hpp"
 #include "oa4/save/save_set.hpp"
+#include "oa4/sim/transport/diagram.hpp"
 #include "oa4/world/game_tables.hpp"
 
 namespace {
@@ -35,6 +39,7 @@ constexpr std::uint8_t kInk = 0xBB;
 constexpr std::uint8_t kChosen = 0xCB;
 constexpr std::uint8_t kYellow = 0xB7;
 constexpr std::uint8_t kNoColour = 0xC3;
+constexpr std::uint8_t kDark = 0x90;
 
 fs::path write_map(const fs::path& root, bool name_it) {
     save::SaveSet set(save::SetKind::map);
@@ -149,6 +154,20 @@ public:
     app::audio::AudioService* audio() override { return &sound; }
     [[nodiscard]] const world::GameTables* game_tables() const override { return with_tables ? &tables : nullptr; }
     [[nodiscard]] fs::path export_dir() const override { return export_folder_; }
+    const formats::Palette* screen_palette() override { return with_palette ? &palette : nullptr; }
+    // The overview's off-screen bands: every pixel of the redraw rectangle gets (x / 4 + y / 4) mod 256, so the
+    // shrunk picture shows where each destination pixel was taken from.
+    bool render_map(render::Framebuffer8& out, const render::MapViewport& view,
+                    const render::MapViewState& state) override {
+        views.push_back(view);
+        meshes.push_back(state.mesh);
+        for (std::int32_t y = view.redraw.y; y < view.redraw.y + view.redraw.h; ++y) {
+            for (std::int32_t x = view.redraw.x; x < view.redraw.x + view.redraw.w; ++x) {
+                out.put({x, y}, static_cast<std::uint8_t>((x / 4 + y / 4) & 0xFF));
+            }
+        }
+        return true;
+    }
 
     [[nodiscard]] std::uint8_t at(std::int32_t x, std::int32_t y) const { return fb.at({x, y}); }
     void click(render::Point p, ui::Button b = ui::Button::left) {
@@ -173,6 +192,10 @@ public:
     FakeAudio sound;
     world::GameTables tables;
     bool with_tables = true;
+    bool with_palette = false;
+    formats::Palette palette{};
+    std::vector<render::MapViewport> views;
+    std::vector<int> meshes;
     std::vector<app::LegacyWindow> legacy;
 
 private:
@@ -250,55 +273,93 @@ TEST_CASE("Spielinfo: PATCHES and SPIELREGELN close it and ask for the rule page
     CHECK(tweaks.ctx->legacy[0] == app::LegacyWindow::rules_tweaks);
 }
 
-TEST_CASE("Spielinfo: Gesamtplan frame, scale buttons, bar and the plan map", "[app][ui][g11]") {
+TEST_CASE("Spielinfo: Gesamtplan frame, scale buttons, thumb and the shrunk map bands (4b7c:015e)", "[app][ui][g11]") {
     Rig rig("overview");
     Context& ctx = *rig.ctx;
     REQUIRE(rig.open_info());
     rig.choose(0);
-    // Hatch: lines every 4 px from (40, 136) on the light grey body.
+    // Hatch 544 x 256 from (40, 136), 0x0B lines every 4 px, frames to y 392 and 403.
     CHECK(ctx.at(40, 136) == kLine);
     CHECK(ctx.at(41, 137) == kBody);
     CHECK(ctx.at(44, 137) == kLine);
     CHECK(ctx.at(45, 140) == kLine);
     CHECK(ctx.at(583, 300) == kLine);
     CHECK(ctx.at(300, 403) == kLine);
-    // Scale 1/4 is chosen at first (green button); the thumb of the bar is about half the track.
+    // 1/4 first: the thumb, 284 wide, at the left end of the bar (0xBF framed 0x90), the rest of the bar 0x0F.
     CHECK(ctx.at(32 + 384 + 5, 96 + 12 + 10) == kChosen);
-    CHECK(ctx.at(41, 393) == kBlack);
+    CHECK(ctx.at(41, 393) == kDark);
     CHECK(ctx.at(60, 397) == kWhite);
-    CHECK(ctx.at(41 + 300, 397) == kBody);
-    // Cell (0, 0) is the 8 x 4 block at the view's corner.
-    CHECK(ctx.at(48 + 1, 144 + 1) == kNoColour);
-    // 1/8: the whole map fits, the bar is one white thumb, the green mark moves.
+    CHECK(ctx.at(324, 397) == kDark);
+    CHECK(ctx.at(325, 397) == kBody);
+    // The bands as the oracle traced them: 4 x 6 full-size redraws of (0, 480) 640 x 176 (the last 192 wide), camera
+    // (1 + 20 k, -59 + 22 j), origin (32, 16), no mesh; shrunk to (48 + 160 k, 144 + 44 j), clip from y 146.
+    REQUIRE(ctx.views.size() == 24);
+    CHECK(ctx.views[0].cell_x == 1);
+    CHECK(ctx.views[0].cell_y == -59);
+    CHECK(ctx.views[0].zoom == 1);
+    CHECK(ctx.views[0].origin == render::Point{32, 16});
+    CHECK(ctx.views[0].redraw == render::Rect{0, 480, 640, 176});
+    CHECK(ctx.views[5].cell_y == 51);
+    CHECK(ctx.views[23].cell_x == 61);
+    CHECK(ctx.views[23].redraw == render::Rect{0, 480, 192, 176});
+    CHECK(ctx.meshes[0] == 0);
+    // Destination (48 + c, 146 + r) of band 0 strip 0 = source (4 c, 480 + 4 (r + 2)).
+    CHECK(ctx.at(48, 146) == static_cast<std::uint8_t>(0 + (480 + 8) / 4));
+    CHECK(ctx.at(48 + 10, 146 + 3) == static_cast<std::uint8_t>(10 + (480 + 20) / 4));
+    CHECK(ctx.at(48, 145) == kLine);  // clipped: the hatch stays
+    // 1/8: half size, 8 x 6 bands of (32, 480) 256 x 88, camera (1 + 16 k, -119 + 22 j), into (64 + 64 k, 204 + 22 j).
+    ctx.views.clear();
     ctx.click({32 + 315 + 5, 96 + 12 + 10});
     CHECK(ctx.at(32 + 315 + 5, 96 + 12 + 10) == kChosen);
     CHECK(ctx.at(32 + 384 + 5, 96 + 12 + 10) == kLine);
-    CHECK(ctx.at(41 + 300, 397) == kWhite);
-    CHECK(ctx.at(48 + 8 + 1, 144 + 1) == kNoColour);  // centred: 8 px padding, 4 x 2 blocks
-    CHECK(ctx.at(48 + 1, 144 + 1) != kNoColour);
+    CHECK(ctx.at(41, 393) == kDark);
+    CHECK(ctx.at(41 + 300, 397) == kWhite);  // the whole bar is white
+    REQUIRE(ctx.views.size() == 48);
+    CHECK(ctx.views[0].zoom == 2);
+    CHECK(ctx.views[0].cell_y == -119);
+    CHECK(ctx.views[0].redraw == render::Rect{32, 480, 256, 88});
+    CHECK(ctx.views[47].cell_x == 113);
+    CHECK(ctx.views[47].redraw == render::Rect{32, 480, 224, 88});
+    CHECK(ctx.at(64 + 5, 204 + 2) == static_cast<std::uint8_t>((32 + 20) / 4 + (480 + 8) / 4));
+    CHECK(ctx.at(63, 210) != ctx.at(64, 210));  // left of the clip
+    // A click on the bar moves the thumb (centre at the click) and the first column follows: (x - 183) * 100 / 431.
+    ctx.click({32 + 384 + 5, 96 + 12 + 10});
+    ctx.views.clear();
+    ctx.click({400, 397});
+    REQUIRE_FALSE(ctx.views.empty());
+    CHECK(ctx.views[0].cell_x == 1 + (400 - 183) * 100 / 431);
+    CHECK(ctx.at(400 - 142, 397) == kDark);  // thumb from x 258
 }
 
 TEST_CASE("Spielinfo: the name bar shows the city and the company", "[app][ui][g11]") {
     Rig rig("namebar");
     REQUIRE(rig.open_info());
     rig.choose(0);
-    // 'C' and 'A' are solid in the synthetic font: city at x 32 + 117, company at x 32 + 408, row 412 + 13 + 2.
-    CHECK(rig.ctx->at(32 + 117, 412 + 13 + 4) == kInk);
-    CHECK(rig.ctx->at(32 + 408, 412 + 13 + 4) == kInk);
-    CHECK(rig.ctx->at(32 + 117 + 4 * 8, 412 + 13 + 4) != kInk);  // after "COMO"
+    // 'C' and 'A' are solid in the synthetic font: city at (150, 424), company at (441, 424), glyphs from y + 2.
+    CHECK(rig.ctx->at(150, 426 + 2) == kInk);
+    CHECK(rig.ctx->at(441, 426 + 2) == kInk);
+    CHECK(rig.ctx->at(149, 426 + 2) != kInk);
+    CHECK(rig.ctx->at(150 + 4 * 8, 426 + 2) != kInk);  // after "COMO"
 }
 
-TEST_CASE("Spielinfo: Linien page, ZUEGE / BUSSE and the black map", "[app][ui][g11]") {
+TEST_CASE("Spielinfo: Linien page, ZUEGE / BUSSE and the large satellite cells (3df6:0b4c)", "[app][ui][g11]") {
     Rig rig("lines");
     Context& ctx = *rig.ctx;
     REQUIRE(rig.open_info());
     rig.choose(1);
-    CHECK(ctx.at(56, 144) == kBlack);
-    CHECK(ctx.at(567, 385) == kBlack);
-    CHECK(ctx.at(55, 144) == kLine);  // hatch left of the black area
+    // An empty map: every cell has type 0 -> 0xB2, 4 x 2 pixels from (56, 144) for rows 6..126.
+    CHECK(ctx.at(56, 144) == 0xB2);
+    CHECK(ctx.at(567, 385) == 0xB2);
+    // Odd rows start with 2 pixels of the colour carried from the previous odd row (0 before the first).
+    CHECK(ctx.at(56, 146) == 0);
+    CHECK(ctx.at(57, 147) == 0);
+    CHECK(ctx.at(58, 146) == 0xB2);
+    CHECK(ctx.at(56, 150) == 0xB2);   // row 9: carried from row 7's last group
+    CHECK(ctx.at(55, 144) == kLine);  // hatch left of the map
     CHECK(ctx.at(56, 386) == kLine);
     CHECK(ctx.at(32 + 315 + 5, 96 + 12 + 10) == kChosen);  // ZUEGE first
-    CHECK(ctx.at(41 + 100, 397) == kWhite);                // the whole map fits: one white thumb
+    CHECK(ctx.at(41 + 100, 397) == kWhite);                // white bar framed 0x90
+    CHECK(ctx.at(41, 393) == kDark);
     ctx.click({32 + 384 + 5, 96 + 12 + 10});
     CHECK(ctx.at(32 + 384 + 5, 96 + 12 + 10) == kChosen);
     CHECK(ctx.at(32 + 315 + 5, 96 + 12 + 10) == kLine);
@@ -347,7 +408,7 @@ TEST_CASE("Spielinfo: Esc on a page returns to window 5, Esc there closes and re
     Context& ctx = *rig.ctx;
     REQUIRE(rig.open_info());
     rig.choose(1);
-    CHECK(ctx.at(56, 144) == kBlack);
+    CHECK(ctx.at(56, 144) == 0xB2);
     ctx.escape();
     CHECK(rig.wm.modal_open());
     CHECK(ctx.at(56, 144) == kBackground);                               // page gone
@@ -359,21 +420,30 @@ TEST_CASE("Spielinfo: Esc on a page returns to window 5, Esc there closes and re
     CHECK(ctx.at(248 + 2, 100 + 28 + 2) == kBackground);
 }
 
-TEST_CASE("Spielinfo: BMP-ABZUG writes the map area as an 8-bit BMP", "[app][ui][g11]") {
+TEST_CASE("Spielinfo: BMP-ABZUG writes the whole page as the original's BMP (4ccc:0324)", "[app][ui][g11]") {
     Rig rig("bmp");
     Context& ctx = *rig.ctx;
+    ctx.with_palette = true;
+    ctx.palette.colors[0xB2] = {formats::expand_6bit(10), formats::expand_6bit(20), formats::expand_6bit(30)};
     REQUIRE(rig.open_info());
     rig.choose(1);
-    ctx.click({32 + 460 + 5, 96 + 12 + 10});  // BMP-ABZUG: opens window 29 (name field, OK, NO)
+    ctx.click({32 + 460 + 5, 96 + 12 + 10});  // BMP-ABZUG: window 29 at (440, 16)
     REQUIRE(rig.wm.names().size() == 2);
-    ctx.click({243 + 8 + 3, 200 + 34 + 3});  // OK
+    CHECK(ctx.at(440 + 1, 16 + 1) != kBackground);  // drawn there
+    ctx.click({440 + 8 + 3, 16 + 34 + 3});          // OK
     const fs::path file = rig.root / "export" / "A4.BMP";
     REQUIRE(fs::exists(file));
-    CHECK(fs::file_size(file) == 14 + 40 + 1024 + 512 * 242);
+    CHECK(fs::file_size(file) == 0x436 + 560 * 352);
     std::ifstream in(file, std::ios::binary);
-    std::string head(2, '\0');
-    in.read(head.data(), 2);
-    CHECK(head == "BM");
+    const std::vector<char> raw((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const auto u8 = [&raw](std::size_t i) { return static_cast<std::uint8_t>(raw.at(i)); };
+    CHECK(u8(0) == 'B');
+    CHECK(u8(14 + 4) == 0x30);                 // width 560 = 0x230
+    CHECK(u8(0x36 + 4 * 0xB2) == 30 * 4 + 2);  // blue, green, red of entry 0xB2 as 4 v + 2
+    CHECK(u8(0x36 + 4 * 0xB2 + 2) == 10 * 4 + 2);
+    // The last file row is the page's top row (96); the first is its bottom row (447).
+    CHECK(u8(0x436 + 351 * 560 + (56 - 32)) == ctx.at(56, 96));
+    CHECK(u8(0x436 + (447 - 144) * 560 + (56 - 32)) == ctx.at(56, 144));
     CHECK(rig.wm.names().size() == 1);  // back on the page
 }
 
@@ -387,4 +457,67 @@ TEST_CASE("Spielinfo: without the tables or a game the pages draw their frames o
     rig.ctx->escape();
     rig.ctx->escape();
     CHECK_FALSE(rig.wm.modal_open());
+}
+
+TEST_CASE("BMP export: header, palette and rows as 4ccc:0040 writes them", "[app][ui][g11]") {
+    render::Framebuffer8 fb({8, 4}, 0);
+    for (std::int32_t y = 0; y < 4; ++y) {
+        for (std::int32_t x = 0; x < 8; ++x) {
+            fb.put({x, y}, static_cast<std::uint8_t>(16 * y + x));
+        }
+    }
+    formats::Palette pal{};
+    pal.colors[1] = {formats::expand_6bit(63), formats::expand_6bit(0), formats::expand_6bit(1)};
+    pal.colors[2] = {0x81, 0x40, 0x07};  // not a widened 6-bit value: taken >> 2
+    const std::vector<std::uint8_t> b = app::encode_bmp(fb, {1, 1, 3, 2}, pal);  // odd width: no row padding
+    REQUIRE(b.size() == 0x436 + 6);
+    const auto u32 = [&b](std::size_t i) {
+        return static_cast<std::uint32_t>(b[i] | (b[i + 1] << 8U) | (b[i + 2] << 16U) | (b[i + 3] << 24U));
+    };
+    CHECK(b[0] == 'B');
+    CHECK(b[1] == 'M');
+    CHECK(u32(2) == 0x436 + 6);
+    CHECK(u32(6) == 0);
+    CHECK(u32(10) == 0x436);
+    CHECK(u32(14) == 40);
+    CHECK(u32(18) == 3);
+    CHECK(u32(22) == 2);
+    CHECK((b[26] | (b[27] << 8U)) == 1);
+    CHECK((b[28] | (b[29] << 8U)) == 8);
+    CHECK(u32(30) == 0);
+    CHECK(u32(34) == 6);
+    CHECK(u32(38) == 0);
+    CHECK(u32(42) == 0);
+    CHECK(u32(46) == 0);
+    CHECK(u32(50) == 0);
+    // Entry 0 black: 2, 2, 2, 0; entry 1: B = 1*4+2, G = 2, R = 63*4+2; entry 2: (7>>2)*4+2, (0x40>>2)*4+2,
+    // (0x81>>2)*4+2.
+    CHECK(std::vector<std::uint8_t>(b.begin() + 54, b.begin() + 66) ==
+          std::vector<std::uint8_t>{2, 2, 2, 0, 6, 2, 254, 0, 6, 66, 130, 0});
+    // Bottom row first: (1..3, 2) then (1..3, 1).
+    CHECK(std::vector<std::uint8_t>(b.begin() + 0x436, b.end()) == std::vector<std::uint8_t>{33, 34, 35, 17, 18, 19});
+}
+
+TEST_CASE("BMP export: the file name of 4ccc:05fc", "[app][ui][g11]") {
+    CHECK(app::bmp_file_stem("A4") == "A4");
+    CHECK(app::bmp_file_stem("MY MAP.X") == "MY@MAP@X");
+    CHECK(app::bmp_file_stem("A/B") == "A@B");
+    CHECK(app::bmp_file_stem("ABCDEFGHIJK") == "ABCDEFGHI");
+}
+
+// Formatting of the timetable as the oracle drew it (ui.md 17.3; Berlin, train 1: "KI21000 HOCH", "10:00",
+// one-hour arrows).
+TEST_CASE("Spielinfo: timetable texts (4a2b:0860, 0f94, 28ad:08a2)", "[app][ui][g11]") {
+    namespace dt = app::diagram_text;
+    CHECK(dt::model_type("KI 21000") == "KI21000");
+    CHECK(dt::model_type("ABpCD") == "AB     ");
+    CHECK(dt::model_type("A B C D E F") == "ABCD   ");  // only 8 characters are read
+    CHECK(dt::hour_cells(0) == "00:00");
+    CHECK(dt::hour_cells(23) == "23:00");
+    CHECK(dt::arrow_kind(0) == 1);
+    CHECK(dt::arrow_kind(sim::transport::kDiagramFixedTime) == 2);
+    CHECK(dt::arrow_kind(sim::transport::kDiagramOneHour) == 2);
+    CHECK(dt::arrow_kind(sim::transport::kDiagramOneHour | sim::transport::kDiagramTurn) == 3);
+    CHECK(dt::arrow_kind(sim::transport::kDiagramFirst | sim::transport::kDiagramOneHour) == 4);
+    CHECK(dt::name_x(7) == 194 + 23 * 4);  // "TRAIN 1" centred over the 238-pixel box
 }

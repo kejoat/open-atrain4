@@ -1190,6 +1190,67 @@ track tools, both modes, slope branch), `land_price` 800/800, station expansion 
 caches translated code, so a routine patched after it has run once keeps the old code – stubs must read their return
 value from memory or the emulator must be reloaded.
 
+### 4.10 Schedule diagram (KURSBUCH) `diagram(slot)` (`3a59:02ea`) **[new 2026-12-05]** *(code; rows verified: oracle)*
+
+The Spielinfo timetable (ui.md 17.3) does not read a stored timetable: it runs the vehicle along its line with a
+simplified copy of the movement rules and lists the stops it reaches. The original runs the real AT record and puts
+the saved copy back afterwards (`5c31:61C0`); nothing else of the game changes. A remake runs a copy.
+
+**Clock.** start = hour × 6 + tick / 52 (`DS:0xA22E`); the step counter s (`5c31:D77C`, u16) counts turns.
+
+**One turn of the copy** (`3a59:1188`): station hit := none; junction flag := 0. A running stop countdown (AT `0x19`)
+or speed countdown (`0x1E`) is decremented and the turn ends; else the speed countdown is reloaded from `0x1D` and the
+follower below runs from the head. On −1 the copy reverses (`1177:30e4`, sprite codes do not matter). On 0 or −2 the
+cars and directions shift as in 4.4 step 2 (no money, no state byte); on −2 the copy reverses, waits **12** turns and
+sets flag bit 3. Otherwise bit 3 is cleared and the stop test runs: trains (slots < 30 and > 49) `1f6e:1118`, buses
+`1f6e:12da` (4.6; the stop length uses the copy's clock; nibble 15 gives 0 but **still counts as a stop**; for 12 and
+13 the original's stop length is an unset word – the remake uses 0, *hypothesis*). The station and, for trains, the
+platform index of `station_at` (track cell j, minus 1 for j > 2 and again for j > 5) are remembered. With a stop: the
+terminus look-ahead of 4.6 – **for every vehicle, also buses and also with TURN** – from the head (2 cells for 2 cars,
+1 for 3 or 4) with the follower below; −1 reverses the copy and marks "turned at a terminus"; the junction flag is
+cleared and the countdown := stop length.
+
+**Follower** (`3a59:1650`): like 4.3 but without vehicles, crossings, the bus crossing block and the slope pair check;
+the descent at the next cell needs only "no piece at this level and level > 0" (no height or slope test). It sets the
+junction flag when the entered piece is a switch 0x50…0x5F (train diagrams) or 0x8E (bus diagrams), and at a junction
+(r / 16 = 2) notes the offered directions instead of choosing: trains a0 = r, a1 = r ± 1 (+ for t < 0x58); buses a0 =
+r, a1 = r + 2, a2 = r − 2, each only if `road_can_enter` passes. The new direction is r.
+
+**Junction choice** after a move with the junction flag (`3a59:0e88`): trains – if a0 exists, d[0] := a[AP choice bit]
+(no AP record: the original reads the word before its list; the remake keeps a0); buses – the PB field f of the head
+cell for the direction r (no record: nothing happens), then the first of a[f], a[f+1], a[f+2] (mod 3) that exists
+(none: error 3). Then the pass is noted in the route list (below).
+
+**Route list** (64 entries of 4 bytes, list 0x3F of `5c31:D72C`): stops (station, platform·16 + direction, s) and
+junction passes (base + AP/PB record index, direction, pass count; base 60 for trains, 40 for buses). A stop entry is
+always appended; it "repeats" when an earlier entry has the same station and platform and – unless the copy just
+turned at a terminus – the same direction. A junction pass increments the count of every equal earlier pass and is
+appended too; a count wrapping to 0 ends the run. The 64th entry is an error (2).
+
+**Run** (`3a59:0402`, `0528`, `0b46`):
+
+1. Empty slot: error 6, no rows. Not on the map: error 7, no rows.
+2. To the first stop (clock standing at start): a moving vehicle takes turns (s + 1 each, more than 5,000: error 1)
+   until a stop is hit – then a TURN bit reverses the copy – or until it is back on its head cell and direction after
+   having left it (−1: no rows); a junction pass may end it as above. A stopped vehicle (countdown > 0) runs the stop
+   test where it stands (trains: if nothing, reversed, tested and reversed back; nothing again: error 3).
+3. The first stop is appended (platform 0 for buses) and remembered with its direction.
+4. The round: before each turn the clock is set to (start + s); s + 1; more than 20,000: error 1. Each stop: a TURN
+   bit reverses the copy unless it just turned at a terminus; the stop is appended; it ends the round when it is the
+   first stop (station, platform for trains, direction) after another stop came in between, or when it repeats.
+5. The rows (`3a59:0748`, at most 28 of 6 bytes at `5c31:DDBE`): from the entry the vehicle's link names (AT `0x26`
+   station, `0x25` direction; 0xFF = from the first entry; a link that names no entry is set to 0xFF – in the original
+   also in the game state – and the whole run is repeated from where the copy stands), junction entries skipped. Per
+   stop: arrival = ((start + s + o) / 6) mod 24 (u16 division); nibble 14 → departure = arrival + 1, flags 2; 15 →
+   departure 15, flags 0; else (also 12 and 13) departure = (PM·12 + nibble) mod 24, flags 1 and o := 0; TURN → flags
+   | 4 (0 becomes 2 first); the first row of a linked list | 8. Row = (station, flags, arrival, departure, platform,
+   direction). With a link the list wraps: after its end it continues behind the first entry equal to the last row's
+   entry, o = s(last) − s(that entry).
+
+Verified: the rows of 18 vehicle slots of four snapshots (Berlin twice, Seattle, Vienna) equal the original's (oracle
+`3a59:02ea`, including platforms, wrap-free lists, the "not on the map" and "no stop" cases); bus diagrams and junction
+passes are *code* only. Remake: `oa4::sim::transport::schedule_diagram` (`sim/transport/diagram.hpp`).
+
 ## 5. Passengers, freight and the city interface
 
 ### 5.1 Passenger demand `demand(x, y)` (`1bba:0926`) *(verified: oracle 3000/3000)*

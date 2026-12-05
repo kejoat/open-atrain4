@@ -163,6 +163,21 @@ public:
     void play_sound(std::string_view clip) override { static_cast<void>(app_.audio_->play_clip(clip)); }
     audio::AudioService* audio() override { return app_.audio_.get(); }
     void set_palette(std::optional<PaletteChoice> palette) override { app_.palette_override_ = std::move(palette); }
+    const formats::Palette* screen_palette() override {
+        if (!app_.res_.palettes) {
+            return nullptr;
+        }
+        const PaletteChoice pc = app_.palette();
+        return app_.res_.palettes(pc.file, pc.bank);
+    }
+    bool render_map(render::Framebuffer8& fb, const render::MapViewport& view,
+                    const render::MapViewState& state) override {
+        if (app_.res_.painter == nullptr || !app_.session_) {
+            return false;
+        }
+        app_.res_.painter->draw_with(fb, app_.session_->map_data(), view, state);
+        return true;
+    }
     SystemServices* system() override { return &system_; }
     [[nodiscard]] const VehicleTexts& vehicle_texts() const override { return app_.res_.vehicle_texts; }
     sim::cmd::Result check(const sim::cmd::Command& command) override {

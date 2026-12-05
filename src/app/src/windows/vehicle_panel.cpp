@@ -53,6 +53,7 @@ VehicleTexts read_vehicle_texts_from_exe(std::span<const std::uint8_t> exe) {
     strings(0x034E, [&](std::size_t i, std::string s) { t.state_name[i] = std::move(s); }, t.state_name.size());
     strings(0x038C, [&](std::size_t i, std::string s) { t.speed_name[i] = std::move(s); }, t.speed_name.size());
     strings(0x0BD4, [&](std::size_t i, std::string s) { t.label[i] = std::move(s); }, t.label.size());
+    strings(0x0DB2, [&](std::size_t i, std::string s) { t.stop_title[i] = std::move(s); }, t.stop_title.size());
     if (kDsToFile + 0x42 + t.model_colour.size() > exe.size()) {
         throw formats::FormatError("vehicle texts: model colour table is outside the file");
     }
