@@ -12,6 +12,7 @@ Everything here waits until 1.0 is released. Vanilla stays bit- and pixel-exact;
 | MUX videos | playback of the CD's MUX videos | ADR 0010, [`m2.md`](m2.md) |
 | P1 Build over others' property | see below | owner idea 2026-12-05 |
 | P2 Ghost preview and removal highlight | see below | owner idea 2026-12-05 |
+| P3 Auto-connect ramps and road/track ends | see below | owner idea 2026-12-05 |
 
 ## P1 Build over property the player does not own
 
@@ -32,3 +33,11 @@ while placing, the tool may also replace buildings and land the player does not 
 - While removing, the object under the cursor is **highlighted** (semi-transparent or tinted) so it is clear what will
   be removed.
 - Display only, no rule change; vanilla mode keeps the original cursor.
+
+## P3 Auto-connect ramps and road/track ends
+
+Placing a 4×1 piece such as a ramp is refused when the road or track it joins does not end there (for example a corner
+or edge piece without an open side). Remake option: the tool replaces that piece automatically with the matching
+open-ended piece (and shows it in the placement preview and cost), as long as nothing else blocks the placement.
+Rule change for vanilla behaviour, so it is off in vanilla mode; which joins the original refuses on purpose needs a
+short RE check first.
