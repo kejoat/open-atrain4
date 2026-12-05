@@ -15,7 +15,8 @@ ADR 0008 (options off by default) and 0009 (clean room).
   `spec constant` = a constant of the original's code as the spec names it. **This page lists no values**: they are
   data of the original game. To see them, run `openA4-cli mod rules --exe <your _.EXE>` (prints every key with its
   value and the vanilla rules hash; nothing is stored).
-- Until M8.6 the values are a catalogue only: rule patches from mods do not reach the simulation yet.
+- **Patching:** a data mod changes keys with `rules/*.json` ([`rule-patches.md`](rule-patches.md)); the patched values
+  reach the simulation and change the rules hash.
 
 ## Rule options
 
