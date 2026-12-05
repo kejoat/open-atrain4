@@ -2,10 +2,13 @@
 // title -> new game -> map screen -> save -> load -> windows -> quit.
 #include <array>
 #include <catch2/catch_test_macros.hpp>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <memory>
 #include <span>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -22,14 +25,18 @@
 #include "oa4/app/user_data.hpp"
 #include "oa4/content/vfs.hpp"
 #include "oa4/core/log.hpp"
+#include "oa4/formats/byte_source.hpp"
 #include "oa4/mods/mod_maps.hpp"
 #include "oa4/mods/mod_setup.hpp"
+#include "oa4/save/new_game.hpp"
 #include "oa4/save/save_set.hpp"
+#include "oa4/sim/city/market.hpp"
 #include "oa4/sim/city/state.hpp"
 #include "oa4/sim/city/tables.hpp"
 #include "oa4/sim/simulation.hpp"
 #include "oa4/sim/transport/tables.hpp"
 #include "oa4/ui/map_scroll.hpp"
+#include "oa4/world/exe_tables.hpp"
 #include "oa4/world/game_tables.hpp"
 
 namespace {
@@ -360,6 +367,156 @@ TEST_CASE("session: the city model starts from the tables in a new and a loaded 
     REQUIRE(loaded->city() != nullptr);
     CHECK(loaded->city()->state.news.mem.at(3) == 0x5A);
     CHECK(loaded->city()->state.building_prices[0] == 1234);
+}
+
+// Shares outstanding of company i in market_tables() (DS:0x1AC2, city-and-market.md 4.1); small enough that the
+// volume step's 16-bit percentage (outstanding x 10 < 65,536) does not wrap.
+std::uint16_t outstanding_of(unsigned company) {
+    return static_cast<std::uint16_t>(2'000 + (100 * company));
+}
+
+// synthetic_model_tables() with shares outstanding for every company.
+world::GameTables market_tables() {
+    world::GameTables t = synthetic_model_tables();
+    for (world::DgroupWindow& w : t.city_windows) {
+        for (unsigned i = 0; i < sim::kCompanyCount; ++i) {
+            const std::uint32_t ds = sim::city::kDsOutstanding + (2 * i);
+            if (w.ds <= ds && ds + 1 < w.ds + w.bytes.size()) {
+                w.bytes[ds - w.ds] = static_cast<std::uint8_t>(outstanding_of(i) & 0xFFU);
+                w.bytes[ds + 1 - w.ds] = static_cast<std::uint8_t>(outstanding_of(i) >> 8U);
+            }
+        }
+    }
+    return t;
+}
+
+// Owner report 2026-12-05: the Börse of a new game offered no shares of any company. The session ran the transport
+// world alone, so the city/market model (new-game set-up, weekly volumes, daily prices, news) never ran in the game.
+TEST_CASE("session: a new game runs the market set-up, so shares of every company are on offer",
+          "[app][session][stock]") {
+    const fs::path root = temp_dir("session-market");
+    const fs::path map = write_map(root);
+    const world::GameTables tables = market_tables();
+    auto s = app::GameSession::new_game(map, 1, &tables);
+    REQUIRE(s->city() != nullptr);
+    CHECK(s->state().shares_held[0] == 6'000);  // scenario 1 (economy.md 12 step 7)
+    const auto& volume = s->city()->state.market.volume;
+    // Step 8: min(outstanding x rr(4, 10) / 100, free) divided by 5 for scenario 1; nobody holds other shares yet.
+    for (unsigned i = 1; i < sim::kCompanyCount; ++i) {
+        INFO("company " << i);
+        CHECK(volume[i] >= outstanding_of(i) * 4U / 100U / 5U);
+        CHECK(volume[i] <= outstanding_of(i) * 10U / 100U / 5U);
+    }
+    // The set-up's draws (subsidiary list, first prices, volume step) came from the game's own generator.
+    CHECK(s->simulation().rng().state() != sim::Rng{}.state());
+
+    // Monday 0:00 (the map starts on a Tuesday) draws the week's volumes again, now without the divisor.
+    while (s->state().weekday != 0 || s->state().hour < 1) {
+        REQUIRE(s->tick() == sim::Outcome::running);
+    }
+    for (unsigned i = 1; i < sim::kCompanyCount; ++i) {
+        INFO("company " << i);
+        CHECK(volume[i] >= outstanding_of(i) * 4U / 100U);
+        CHECK(volume[i] <= outstanding_of(i) * 10U / 100U);
+    }
+}
+
+TEST_CASE("session: the market state survives save and load; the weekly volumes are not saved",
+          "[app][session][stock]") {
+    const fs::path root = temp_dir("session-market-save");
+    const fs::path map = write_map(root);
+    const world::GameTables tables = market_tables();
+    auto s = app::GameSession::new_game(map, 1, &tables);
+    REQUIRE(s->city() != nullptr);
+    for (int i = 0; i < 312 * 30; ++i) {  // past 4:00: the day's prices have moved
+        REQUIRE(s->tick() == sim::Outcome::running);
+    }
+    auto& market = const_cast<sim::city::City*>(s->city())->state.market;  // NOLINT(*-const-cast): test set-up
+    market.majority_a = 0x0006;  // companies 1 and 2 (news 8 shown)
+    market.majority_b = 0x0001;  // company 16
+    s->state().share_history[3][10] = 777;
+    s->state().milestone2_level = 2;
+    REQUIRE(s->save(root / "SAV01").ok());
+
+    auto loaded = app::GameSession::load(root / "SAV01", &tables);
+    REQUIRE(loaded->city() != nullptr);
+    const sim::city::Market& m = loaded->city()->state.market;
+    CHECK(m.trend == market.trend);
+    CHECK(m.ref_index == market.ref_index);
+    CHECK(m.outside_holder == market.outside_holder);
+    CHECK(m.majority_a == 0x0006);
+    CHECK(m.majority_b == 0x0001);
+    CHECK(loaded->state().share_price == s->state().share_price);
+    CHECK(loaded->state().share_history[3][10] == 777);
+    CHECK(loaded->state().milestone2_level == 2);
+    for (const std::uint16_t v : m.volume) {
+        CHECK(v == 0);  // DS:0x1B0A is not in AV.DAT: a fresh start has nothing on offer until Monday
+    }
+}
+
+std::string env_value(const char* name) {
+    std::string value;
+#ifdef _WIN32
+    char* raw = nullptr;
+    std::size_t len = 0;
+    if (_dupenv_s(&raw, &len, name) == 0 && raw != nullptr) {
+        value = raw;
+        std::free(raw);  // NOLINT(cppcoreguidelines-no-malloc)
+    }
+#else
+    if (const char* v = std::getenv(name)) {  // NOLINT(concurrency-mt-unsafe)
+        value = v;
+    }
+#endif
+    return value;
+}
+
+std::vector<std::uint8_t> read_bytes(const fs::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+
+// The session's new game against the sim run (`openA4-cli sim run`), which is in step with the original's true new game
+// (city-and-market.md 11): A4_TEST_EXE = the unpatched _.EXE (its folder holds PLT1..3.COL, BASE.DAT, DIP.DAT),
+// A4_TEST_MAPS = map folders MAPnn separated by ';'. Berlin's start cash is the original's (economy.md 12).
+TEST_CASE("session: a new game on the original maps starts like the sim run (A4_TEST_EXE, A4_TEST_MAPS)",
+          "[app][session][stock][real]") {
+    const std::string exe = env_value("A4_TEST_EXE");
+    const std::string maps = env_value("A4_TEST_MAPS");
+    if (exe.empty() || maps.empty()) {
+        SKIP("A4_TEST_EXE or A4_TEST_MAPS not set");
+    }
+    const world::GameTables tables = world::read_exe_tables(formats::FileSource(exe));
+    const fs::path game = fs::path(exe).parent_path();
+    sim::city::BasePriceSource bases;
+    const std::array<std::vector<std::uint8_t>, 3> plt{read_bytes(game / "PLT1.COL"), read_bytes(game / "PLT2.COL"),
+                                                       read_bytes(game / "PLT3.COL")};
+    REQUIRE(sim::city::set_base_inputs(bases, {plt[0], plt[1], plt[2]}, read_bytes(game / "BASE.DAT")) == 3);
+    const std::vector<std::uint8_t> dip = read_bytes(game / "DIP.DAT");
+    bases.day_night = dip.size() < 0x10 || (dip[0x0E] | dip[0x0F]) != 0;  // like the sim run
+    std::istringstream list(maps);
+    std::string folder;
+    while (std::getline(list, folder, ';')) {
+        if (folder.empty()) {
+            continue;
+        }
+        INFO(folder);
+        const unsigned scenario = save::scenario_from_folder_name(folder);
+        REQUIRE(scenario >= 1);
+        auto s = app::GameSession::new_game(folder, scenario, &tables, {}, {}, nullptr, &bases);
+        REQUIRE(s->city() != nullptr);
+        const sim::city::Market& m = s->city()->state.market;
+        unsigned offered = 0;
+        for (unsigned i = 1; i < sim::kCompanyCount; ++i) {
+            offered += m.volume[i] != 0 ? 1U : 0U;
+        }
+        CHECK(offered == sim::kCompanyCount - 1);
+        if (s->name() == "BERLIN") {
+            CHECK(s->state().cash == 12'499'848);
+            CHECK(m.outside_holder == 91);
+            CHECK(m.volume[0] == 35);
+        }
+    }
 }
 
 TEST_CASE("screen flow: title, new game, map, save, load, windows, quit", "[app][flow]") {

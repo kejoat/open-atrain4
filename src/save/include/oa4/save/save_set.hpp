@@ -80,6 +80,9 @@ struct IoReport {
 struct LoadHooks {
     // Rebuild the 256 city-block statistics from the map (derived data, not stored).
     std::function<void()> rebuild_city_blocks;
+    // Last step of the load rules, with the loaded state: derived model data that needs it (the city statistics and
+    // track length of city::rebuild_on_load, the station records of transport::sync_economy).
+    std::function<void(sim::GameState&)> after_load;
 };
 
 class SaveSet {

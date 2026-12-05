@@ -1,6 +1,7 @@
 #include "oa4/sim/city/market.hpp"
 
 #include <algorithm>
+#include <cstddef>
 
 #include "detail.hpp"
 #include "oa4/core/log.hpp"
@@ -155,6 +156,32 @@ std::uint16_t move_company(City& city, GameState& state, unsigned i, std::uint16
 unsigned palette_bank(unsigned season, unsigned hour) noexcept {
     const std::size_t row = season <= 1 ? 0 : (season == 2 ? 1 : 2);
     return kBankByHour[row][hour % 24];
+}
+
+unsigned set_base_inputs(BasePriceSource& bases, const std::array<std::span<const std::uint8_t>, 3>& palettes,
+                         std::span<const std::uint8_t> base_dat) noexcept {
+    constexpr std::size_t kBankBytes = 768;
+    unsigned used = 0;
+    for (std::size_t file = 0; file < palettes.size(); ++file) {
+        const std::span<const std::uint8_t> bytes = palettes[file];
+        auto& banks = bases.palette[file];
+        if (bytes.size() != banks.size() * kBankBytes) {
+            for (auto& bank : banks) {
+                bank.fill(0);
+            }
+            continue;
+        }
+        for (std::size_t bank = 0; bank < banks.size(); ++bank) {
+            std::copy_n(bytes.begin() + static_cast<std::ptrdiff_t>(bank * kBankBytes), banks[bank].size(),
+                        banks[bank].begin());
+        }
+        ++used;
+    }
+    bases.base_dat.fill(0);
+    for (std::size_t i = 0; i < kCompanyCount && 2 * i + 1 < base_dat.size(); ++i) {
+        bases.base_dat[i] = static_cast<std::uint16_t>(base_dat[2 * i] | (base_dat[2 * i + 1] << 8U));
+    }
+    return used;
 }
 
 std::array<std::uint16_t, kCompanyCount> effective_bases(const City& city, const GameState& state) {

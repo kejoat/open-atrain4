@@ -1,7 +1,9 @@
 #pragma once
 // One running game: the original-format file set (SaveSet), the simulation (economy core, docs/spec/economy.md) and,
-// when the executable's tables are available, the transport model of M6 (docs/spec/transport.md) as its World. New
-// games start from a MAPnn folder (formats/saves.md 11), saves are complete SAVnn folders + OPENA4.JSON (ADR 0006).
+// when the executable's tables are available, the transport model of M6 (docs/spec/transport.md) inside the city,
+// market and news model of M7 (docs/spec/city-and-market.md) as its World, set up like the sim run's lock-step
+// reference (`openA4-cli sim run`). New games start from a MAPnn folder (formats/saves.md 11), saves are complete
+// SAVnn folders + OPENA4.JSON (ADR 0006).
 //
 // Without tables (unit tests with synthetic data) the session runs the economy alone on the null world and has no map
 // picture.
@@ -33,6 +35,8 @@ class TransportWorld;
 }  // namespace oa4::sim::transport
 namespace oa4::sim::city {
 struct City;
+struct BasePriceSource;
+class CityWorld;
 }  // namespace oa4::sim::city
 
 namespace oa4::app {
@@ -71,18 +75,21 @@ public:
     ~GameSession();
 
     // New game from map folder `folder` as scenario `scenario` (1..10). `tables` may be null (no transport model).
-    // Throws SessionError.
+    // `bases` are the stock base-price inputs of the player's data with the day/night option (DS:0x0EEC); null =
+    // zeros. Throws SessionError.
     [[nodiscard]] static std::unique_ptr<GameSession> new_game(const std::filesystem::path& folder, unsigned scenario,
                                                                const world::GameTables* tables,
                                                                const sim::RuleOptions& rules = {},
                                                                const RulePatchHook& patch = {},
-                                                               const GameMods* mods = nullptr);
+                                                               const GameMods* mods = nullptr,
+                                                               const sim::city::BasePriceSource* bases = nullptr);
     // Same from map files already in memory (a mod map, M8.5); `origin` names the map in logs and errors.
     [[nodiscard]] static std::unique_ptr<GameSession> new_game(save::SaveSet files, const std::string& origin,
                                                                unsigned scenario, const world::GameTables* tables,
                                                                const sim::RuleOptions& rules = {},
                                                                const RulePatchHook& patch = {},
-                                                               const GameMods* mods = nullptr);
+                                                               const GameMods* mods = nullptr,
+                                                               const sim::city::BasePriceSource* bases = nullptr);
     // Loads a save folder (SAVnn) with the original's load rules (saves.md 4.4). The rule options stored in its
     // OPENA4.JSON win over `rules` (options belong to the game); without a sidecar `rules` is used. Throws
     // SessionError.
@@ -90,12 +97,16 @@ public:
                                                            const world::GameTables* tables,
                                                            const sim::RuleOptions& rules = {},
                                                            const RulePatchHook& patch = {},
-                                                           const GameMods* mods = nullptr);
+                                                           const GameMods* mods = nullptr,
+                                                           const sim::city::BasePriceSource* bases = nullptr);
 
     // Writes the running game as a complete save folder; the report lists every problem.
     [[nodiscard]] save::IoReport save(const std::filesystem::path& folder);
     // Stores the map view's top-left cell in AV.DAT (window 0) for the next save.
     void set_view(const render::Camera& camera);
+    // The day/night option (Optionen TAG/NACHT, DS:0x0EEC): it chooses the palette bank the stock base prices are read
+    // from (city-and-market.md 4.2). No effect without the city model.
+    void set_day_night(bool on) noexcept;
 
     sim::Outcome tick();
     // Events of the simulation and of the transport model since the last call (new game: those of the start).
@@ -141,8 +152,16 @@ public:
 private:
     GameSession();
     void setup_transport(const world::GameTables& tables);
-    // Creates the city model of the executable's tables and attaches it with the transport model to the simulation.
-    void attach_models(const world::GameTables* tables);
+    // Creates the city model (tables, effective rules, base prices, the city variables of `av`) around the transport
+    // world; its random draws go to `rng` until attach_models().
+    void setup_city(const world::GameTables& tables, const save::AvImage& av, const sim::city::BasePriceSource* bases,
+                    sim::Rng& rng);
+    // The outermost world: city (with transport inside), transport alone, or the null world.
+    [[nodiscard]] sim::World& world() noexcept;
+    // The load rules' model rebuilds (city blocks; with the city model its statistics and the station records).
+    [[nodiscard]] save::LoadHooks load_hooks();
+    // Attaches the models to the simulation; the city draws from the simulation's generator from now on.
+    void attach_models();
     void start_mods();
     [[nodiscard]] std::uint64_t mod_seed() const noexcept;
     void sync_set();
@@ -155,6 +174,7 @@ private:
     std::unique_ptr<sim::transport::Network> net_;
     std::unique_ptr<sim::transport::TransportWorld> world_;
     std::unique_ptr<sim::city::City> city_;
+    std::unique_ptr<sim::city::CityWorld> city_world_;  // wraps world_
     std::unique_ptr<sim::Simulation> sim_;
     sim::Events pending_;
     std::uint64_t ticks_ = 0;
