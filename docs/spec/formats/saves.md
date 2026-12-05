@@ -383,6 +383,11 @@ unprotected one. Typical map values `0x91`, `0xA2`, `0xB3` (complete buildings o
   So a bank closure or surcharge from a news event **ends when the game is saved and loaded** *(code, quirk; this
   corrects the remark "saved with the game" in economy.md 13.2)*. The same routine sets `5c31:DE84` = 1 and
   `DS:16CE` = 500, which the AV of a save then overwrites.
+- The remake (2026-12-05) does the same: a load clears the news memory and copies the three files byte for byte into
+  CI/CE/CJ (byte k = event k + 1, CJ with its bits 0–6), the transport model's mirror of news 3 follows CJ[3] bit 7 and
+  CE[3]; a save writes the three tables from the running game. *Verified:* a remake save round-trips the three files
+  byte-identically, and the original's loader (oracle) puts the files' bytes unchanged into `DS:569C`/`5732`/`5606` while
+  clearing the pool cooldowns, the group counters and the flags.
 
 ## 11. Map at its start vs. a save *(code, data)*
 

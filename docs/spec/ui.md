@@ -406,10 +406,23 @@ it with speaker + 1000 and dialog + 10. *(code; layout verified on two captures)
 10. Window closed (background restored), event `DS:0x0DBA` = 0, cursor state restored.
 
 There is **no timer**: the box (and with it the simulation, see [`main-loop.md`](main-loop.md)) waits for the player.
-The newspaper after *Neues Spiel* is not opened by a right click: the new-game routine always shows the secretary's
-message "HABEN SIE DIE HEUTIGE PRESSE GELESEN ?" (speaker 135, text from the EXE) and then news event 0x38
-(`4d31:0852`), which first runs the picture show with `NEWS0056` and then its own message *(code)*. News events
-put the cursor at (320,200) before the picture.
+The newspaper after *Neues Spiel* is not opened by a right click: the **first** new game after the program start
+shows the plain title picture with the secretary's greeting (own text `DS:0x52D3`, speaker 135 = secretary variant 1)
+and then news event 0x38 (`4d31:0852`), which runs the picture show with `NEWS0056` (no message of its own); later
+new games of the same run show neither (`DS:0x255A`, [`economy.md`](economy.md) 12 step 2; *verified in DOSBox*).
+News events put the cursor at (320,200) before the picture.
+
+### 3.1 Picture show (`2767:08ae`) *(code; first-game newspaper verified in DOSBox)*
+
+The news picture show of [`city-and-market.md`](city-and-market.md) 6.8: cursor off, a fade to `PLTJ.COL` bank 3,
+then `NEWS<nnnn>.256` opaque at (0,0) over the whole 640 × 480 screen with `NEWS<nnnn>.PAL` (8-bit, v >> 2), the music
+stopped (`4820:0196(0)`), `NEWS.VOC` played to the end (`voice_play`; Esc / right click stop it and **skip the wait**,
+`DS:0x2561`), then `wait_any_event` (`2965:006d`, the same table as the message box: any key, a right click or a left
+click above y 400) and `2965:00fd` (buttons released); afterwards black, the season palette and hour bank again, the
+cursor on and the music restored. **Remake:** the picture fills the centred 640 × 480 area of a wider screen with its
+palette there (like the Börse, ADR 0007), the rest of the screen is dimmed; the screen under it is restored from the
+saved background; the cursor position is not changed. The `RE_<nnn>.FLC` animations are not played: the remake shows
+the newspaper as the original does with `/NV` (decided by Claude, pending owner review).
 
 ## 4. Mouse and keyboard
 
@@ -707,7 +720,9 @@ draws it instead of 86 for a train station whose type nibble (AS record byte +3,
 stations get the window without VERKL / VERGR *(code)*. The
 milestones those windows were made for are shown as **message boxes** instead: `58e8:0008(kind, value)`, called nine
 times from `1177:1cc9…1f56`, formats "GLÜCKWUNSCH: IHR KAPITAL BETRÄGT ÜBER %ld MILLIARDEN …" (kind 1) or "DIE LÄNGE
-DER EISENBAHNSTRECKE BETRÄGT %ld EINHEITEN …" (kind 2) and shows it with `show_message` (section 3).
+DER EISENBAHNSTRECKE BETRÄGT %ld EINHEITEN …" (kind 2; formats `DS:0x5B86` / `DS:0x5BBC`, the value is the billions
+1/5/10/15/17 or the track threshold 200/500/1000/2000 just passed) into `6a1a:5D5A` and shows it with
+`show_message(0x46F, 1)` (own text, secretary variant 1; section 3). *(code; remake: done 2026-12-05)*
 
 Besides the windows, two panels are missing in the remake: the **open left sub-menus** (section 9) and the **vehicle
 number grid and vehicle info** of the right panel (section 10).
@@ -1621,8 +1636,8 @@ in the original).
   tick, season music when a game is started or loaded, track 10 at the game end, music off on the title screen
   (except after the game end).
 - For later packages (`WindowContext::audio()` → `AudioService`): `play_clip(clip::stock)` when the Börse opens (G8),
-  `play_clip(clip::news)` + `interrupt_music(0)` / `restore_music()` around the news picture show,
-  `interrupt_music(music::spielinfo)` / `restore_music()` for Spielinfo (G11), `speak_number(n)` for the game-end
+  `NEWS.VOC` (through the voice hooks, so its end and an Esc are seen) + `interrupt_music(0)` / `restore_music()`
+  around the news picture show (done 2026-12-05, section 3.1), `interrupt_music(music::spielinfo)` / `restore_music()` for Spielinfo (G11), `speak_number(n)` for the game-end
   number, `play_music(n)` for the MUSIK buttons (G10). A clip asked for twice in one frame plays once, so a window
   and the game flow may both call it.
 - Not copied: the stop (0) under the list windows and the options window; the remake keeps the music there.

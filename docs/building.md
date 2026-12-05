@@ -138,7 +138,10 @@ used). Missing files are named in an error window and in the log; nothing is eve
   stock base prices from `PLT1..3.COL` / `BASE.DAT` with the TAG/NACHT option) runs at the pace of the game speed (speed 0 =
   44 ticks/s, 40 = 88 ticks/s, 80 = 4,545 ticks/s, the pace of the original in the DOSBox reference setup) and
   stands still while a menu, window or message is open. Messages with a known text (loan reminders, annual report,
-  broker news, bank answers) appear as the original's message box with portrait.
+  broker news, bank answers, the takeover warning) appear as the original's message box with portrait. Every news event
+  shows its newspaper picture (`NEWS<n>.256` with its palette and `NEWS.VOC`) and then the secretary's message, the
+  first new game of a run the secretary's greeting and the newspaper of news 0x38 (city-and-market.md 6.8). Saves keep
+  the news memory (CI/CE/CJ.DAT).
 - **Bottom bar**: Bank (opening hours and refusals, rate, limit, amount digit by digit, term, loans; economy.md 9) and
   Bericht (balance sheet of the current fiscal month) work; Umsatz, Filialen, Wachstum, Börse and the left panels show
   a "not implemented yet" note. The bank and report windows use a remake layout in the original's window style (the

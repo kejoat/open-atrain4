@@ -792,7 +792,8 @@ event id, group (bits 6–7) | cooldown (bits 0–5).
    then the A-IV price op `4d31:0004(CJ & 0x60)` with the **new** phase: 0x20 → P·4/5 (phase < 2), P·47/50 (2…3),
    P·24/25 (≥ 4); 0x40/0x60 → P·21/20, P·6/5, P·7/5; each `((P·k) mod 65,536) / d` (*quirk*: wraps above P ≈ 1,394
    for ·47 or P ≈ 9,362 for ·7).
-5. `CE[n] = CEinit[n]`; advisor message (kind 0x23, text from a per-event table, some events none).
+5. `CE[n] = CEinit[n]`; the secretary's message `show_message(0x23, record)` with the record of the final id from
+   the jump table at `4d31:09d6` (6.8; none for some ids).
 6. Event effect (6.3).
 
 ### 6.3 Event effects *(code)*
@@ -881,7 +882,71 @@ message display `403b:00e6`; 254E, 2555: no reader found.
 
 Calendar news (main-loop: Dec 25 0x37, Jan 1 0x73, Oct 0x58/0x63, Dec 6, June 0x64/0x28), annual report 0x74/0x36,
 game end 0x3A/0x1F, big loan 0x32, majority holding 8, takeover 0x17, broker 9, construction (`2282:04d6`, `1ea6`,
-`236c`), `vehicle_step`, super projects (`5051:03d8`).
+`236c`), `vehicle_step`, super projects (`5051:03d8`), and **news 0x38 in the first new game after the program start**
+(`4917:000c` step 2 of [`economy.md`](economy.md) 12: `DS:0x255A` is 1 in the EXE's data until the first new game
+clears it; **verified in DOSBox 2026-12-05**: a fresh start's first new game shows the newspaper `NEWS0056` and leaves
+CJ[0x38] bit 7 set, the second new game of the same run shows nothing and CJ[0x38] stays 0).
+
+### 6.8 What the player sees: picture show and message **(table verified in the oracle for every id, 2026-12-05)**
+
+Every news event that passes step 3 shows, in this order and inside the tick (the game stands still until the player
+answers):
+
+1. **The picture show** `2767:08ae(n)` (the second argument, A[n] bit 7, is not read): cursor off, the picture
+   `NEWS<nnnn>.256` from the CD drive (`%c:\NEWS%04i.256`, n in decimal, e.g. `NEWS0056` for 0x38) over the whole
+   screen with its own palette `NEWS<nnnn>.PAL` (8-bit values, written as v >> 2), the music stopped, the clip
+   `NEWS.VOC` played to the end, then `wait_any_event` (any key, a right click, a left click above y 400) and the
+   button release; then the screen and the season/hour palette come back and the music resumes. Every enabled id has
+   its picture on the German CD (125 pictures; `NEWS0150` and `NEWS0030` are never shown). **Esc / a right click
+   during the clip stops it and skips the wait** (`DS:0x2561` = 1). `voice_play` clears that flag only when it plays,
+   so with digital sound off the flag of the last stopped clip still decides (*quirk*). **Animated variant:** when
+   `%c:RE_%03i.256` opens, the video option `DS:0x255F` is on (default; the command-line switch `/NV` clears it) and
+   n ≠ 3, the show draws `RE_<nnn>.256` and plays `RE_<nnn>.FLC` instead (36 ids on the German CD); this path is not
+   specified further yet. A missing `.256` or `.PAL` ends the original with a file error.
+2. **The secretary's message** `show_message(0x23, record)` (PNAME 0x23 = private secretary, portrait 30), unless the
+   record is 0 (no call). Record **0xA0 is never shown**: `show_message` returns at once for that number (ui.md 3), so
+   those ids show the picture only (*quirk*; the record holds a real text). The message obeys the NACHRICHT option and
+   the portrait flags `DS:0x2556…0x2559` as they are **before** the event's own effect (step 6).
+
+Record per final id (after the variant picker; disabled ids left out):
+
+| record | ids |
+|---|---|
+| none | 0x06, 0x08, 0x14–0x17, 0x2C, 0x30, 0x37, 0x38, 0x3A, 0x3C, 0x3E, 0x3F, 0x41, 0x47, 0x49, 0x59, 0x60, 0x63, 0x73, 0x75, 0x7A, 0x86–0x95 |
+| 0x8D | 0x03, 0x04, 0x43, 0x57 |
+| 0x8E | 0x2E, 0x46, 0x54, 0x79 |
+| 0x8F | 0x29, 0x4F, 0x77, 0x78 |
+| 0x90 | 0x0A, 0x0B |
+| 0x92 | 0x0D |
+| 0x93 | 0x27, 0x39, 0x3D, 0x45, 0x53, 0x62, 0x83, 0x84 |
+| 0x94 | 0x50, 0x51, 0x5B, 0x5C |
+| 0x95 | 0x01, 0x02 |
+| 0x96 | 0x40 |
+| 0x97 | 0x05, 0x4D, 0x61 |
+| 0x98 | 0x2A |
+| 0x99 | 0x4C, 0x5D, 0x5F |
+| 0x9A | 0x28, 0x42 |
+| 0x9B | 0x44 |
+| 0x9C | 0x33 |
+| 0x9D | 0x18, 0x1A, 0x2D, 0x52, 0x55, 0x5A, 0x5E, 0x64, 0x66, 0x67 |
+| 0x9E | 0x11, 0x12, 0x13, 0x1B, 0x1C, 0x22, 0x48, 0x7F, 0x80 |
+| 0x9F | 0x07, 0x58 |
+| 0xA0 (not shown) | 0x0E, 0x0F, 0x10, 0x19, 0x1D, 0x20, 0x21, 0x2B, 0x32, 0x71, 0x72, 0x74 |
+| 0xA1 | 0x09, 0x85 |
+| 0xA2 | 0x26 |
+| 0xA3 | 0x31 |
+| 0xA4 | 0x36 |
+| 0xA6 | 0x69, 0x7C |
+| 0xA7 | 0x6A, 0x7D |
+| 0xA8 | 0x1F |
+
+The disabled ids also have records in the table (0x0C 0x91, 0x1E 0xA8, 0x23–0x25 0x93, …); they never fire.
+
+**Other messages around the news** *(code)*: the weekly takeover warning (4.5) is the own text `DS:0x5884` with
+`403b:04d6(0x23, 4, …)` (secretary, variant 0); the first new game's greeting is the own text `DS:0x52D3` with
+`403b:04d6(0x87, 1, …)` (secretary, variant 1) over the plain title picture `OVER05.256` (palette `PLTI.COL` bank 3),
+shown before news 0x38. The broker messages (4.7), the Börse majority hint (4.6) and the banker and accountant
+messages ([`economy.md`](economy.md) 7, 9) use `show_message` the same way.
 
 ## 7. Win, lose, goals *(code)*
 
@@ -918,6 +983,8 @@ the scenario number only changes the start values (`D728`, A-IV share count) and
 - Land tool hover price: one capture shows 12,000 for a single cell, while 2 x land_price x 5/4 gives at most 750 units;
   the window's preview formula was not checked.
 - Off-map reads beyond the EMS page frame (1.12): configuration-dependent; needs a fixed vanilla substitute.
+- The animated news path of 6.8 (`RE_<nnn>.256` + `RE_<nnn>.FLC`, `2767:03b6`, the second wait after it): frame
+  timing, palette chunks and sound are not specified; the remake shows the newspaper still (as with `/NV`).
 
 ## 10. Requested checks
 
