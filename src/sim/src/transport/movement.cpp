@@ -35,6 +35,10 @@ constexpr std::uint32_t kProfile2 = 0x3976;
 constexpr int kStationCells = 7;
 constexpr int kDayTurns = 144;  // 24 h x 6 turns
 constexpr std::uint16_t kMaxPassengers = 2500;
+constexpr std::uint8_t kNews3Countdown = 1;  // DS:0x556F[3], German build
+
+unsigned piece_sprite_code(const Network& net, unsigned slot, unsigned j, const Car& car, std::uint8_t t, int d, int r);
+int stock_level(Network& net, int x, int y, int level, int q, bool take);
 
 bool is_slope(int kind) noexcept {
     return kind == kKindRailSlope || kind == kKindRoadSlope;
@@ -144,7 +148,7 @@ void portal_arrival(Network& net, GameState& state, unsigned slot) {
 void freight_exchange(Network& net, GameState& state, unsigned slot, std::size_t st, int f) {
     Vehicle& v = net.vehicles[slot];
     const Cell c = neighbour(net.tables, net.stations.x(st), net.stations.y(st), net.stations.orientation(st));
-    const int level = net.stations.level(st);
+    const int level = v.cars[0].level;  // the head's level byte after the move (4390:0b9b)
     const int n = static_cast<int>(v.n());
     const int old = v.load;
     if (old == 0) {
@@ -168,6 +172,8 @@ void freight_exchange(Network& net, GameState& state, unsigned slot, std::size_t
         net.stations.add_stat(st, kStatGrowth, static_cast<std::uint32_t>(delta));
         ++net.counters.freight_transfers;
     }
+    // Every freight stop does stat(8) += 0: not a no-op once the value is >= 32,768 (4.6 creep).
+    net.stations.add_stat(st, kStatRevenue, 0);
 }
 
 void unload_passengers(Network& net, GameState& state, unsigned slot, std::size_t st, int f) {
@@ -188,7 +194,7 @@ void unload_passengers(Network& net, GameState& state, unsigned slot, std::size_
     v.load = 0;
 }
 
-void station_stop(Network& net, GameState& state, unsigned slot) {
+void station_stop(Network& net, GameState& state, unsigned slot, bool booked_running_cost) {
     Vehicle& v = net.vehicles[slot];
     const bool bus = is_bus_slot(slot);
     int st = -1;
@@ -232,9 +238,11 @@ void station_stop(Network& net, GameState& state, unsigned slot) {
         const int now = state.hour * 6 + state.sub_tick / 52;
         wait = now < departure ? departure - now : departure - now + kDayTurns;
     } else if (h != 14) {
-        // 12/13: the original leaves the stop length undefined (quirk 2); one hour here.
-        OA4_LOG_WARN("transport", "slot {} at stop {}: schedule nibble {} has no defined stop length, using 6 turns",
-                     slot, st, h);
+        // 12/13 (quirk 2): the original uses a stale stack word - the head's slope sub-step (0 on flat track), or 231
+        // when this very move booked the running cost. Tested for trains only; buses use the same rule here.
+        wait = booked_running_cost ? 231 : v.cars[0].level >> 4U;
+        OA4_LOG_DEBUG("transport", "slot {} at stop {}: schedule nibble {} leaves the stop length open, stale value {}",
+                      slot, st, h, wait);
     }
     StopTable& tab = stop_table(net, slot);
     const std::size_t sti = ust;
@@ -286,16 +294,17 @@ void board_passengers(Network& net, GameState& state, unsigned slot) {
                       tab.count());
         return;
     }
-    std::int16_t d = demand(net, state, v.cars[0].x, v.cars[0].y);
+    // D is the u16 of the demand; buses halve it with a logical shift (4390:022f), so a negative demand stays large.
+    auto d = static_cast<std::uint16_t>(demand(net, state, v.cars[0].x, v.cars[0].y));
     if (is_bus_slot(slot)) {
-        d = static_cast<std::int16_t>(d >> 1);
+        d = static_cast<std::uint16_t>(d >> 1U);
     }
     const unsigned last = tab.byte(st, kStopLastHour);
     unsigned f = 12;
     if (last != 0) {
         f = std::clamp<unsigned>(static_cast<std::uint16_t>(state.hour - last), 2U, 12U);
     }
-    auto p = static_cast<std::uint16_t>(static_cast<std::uint16_t>(static_cast<int>(f) * d) / 12U);
+    auto p = static_cast<std::uint16_t>(static_cast<std::uint16_t>(f * d) / 12U);
     tab.set_byte(st, kStopLastHour, static_cast<std::uint8_t>(state.hour));
     const auto cap = static_cast<std::uint16_t>(net.tables.capacity(v.model) * v.n() * 2);
     p = std::min({p, cap, kMaxPassengers});
@@ -309,8 +318,10 @@ void board_passengers(Network& net, GameState& state, unsigned slot) {
 void move_one_cell(Network& net, GameState& state, unsigned slot, const Position& p, int r) {
     Vehicle& v = net.vehicles[slot];
     ++v.run_counter;
+    bool booked_running_cost = false;
     if (v.run_counter > 9) {
         v.run_counter = 0;
+        booked_running_cost = true;
         const auto n = static_cast<std::int32_t>(v.n());
         if (is_bus_slot(slot)) {
             vehicle_book_expense(net, state, slot, Category::buses, 4 * n);
@@ -325,7 +336,7 @@ void move_one_cell(Network& net, GameState& state, unsigned slot, const Position
         portal_arrival(net, state, slot);
     } else {
         v.flags = static_cast<std::uint8_t>(v.flags & ~kFlagOutside);
-        station_stop(net, state, slot);
+        station_stop(net, state, slot, booked_running_cost);
     }
     update_sprite_codes(net, slot);
     if (uses_crossings(net.vehicles[slot].model)) {
@@ -340,8 +351,11 @@ void move_one_cell(Network& net, GameState& state, unsigned slot, const Position
 
 void blocked(Network& net, GameState& state, unsigned slot, int r) {
     Vehicle& v = net.vehicles[slot];
-    if (state.hour == 8) {
+    // The original raises news 3 on every blocked turn at 8:00 but shows it only while its mark is clear (4.7).
+    if (state.hour == 8 && !net.news3_shown) {
         net.news.push_back({.kind = EventKind::transport_news, .a = 3, .b = static_cast<std::int32_t>(slot)});
+        net.news3_shown = true;
+        net.news3_countdown = kNews3Countdown;
     }
     v.state = static_cast<std::uint8_t>(VehicleState::blocked);
     ++net.counters.blocked_turns;
@@ -663,21 +677,47 @@ void reverse(Network& net, unsigned slot) {
         d = static_cast<std::uint8_t>((d + 4U) & 7U);
     }
     v.flags = static_cast<std::uint8_t>(v.flags ^ kFlagReversed);
-    update_sprite_codes(net, slot);
+    update_sprite_codes(net, slot, true);
     ++net.counters.reversals;
 }
 
-std::uint8_t car_sprite_code(const Network& net, unsigned slot, unsigned j) {
+std::uint8_t car_sprite_code(const Network& net, unsigned slot, unsigned j, bool after_reversal) {
     const Vehicle& v = net.vehicles[slot];
     const Tables& tb = net.tables;
     const Car& car = v.cars[j];
     const int cls = vehicle_class(v.model);
-    const std::uint8_t t = net.map.track_sprite(car.x, car.y, car.level & 15);
+    // After a reversal the whole level byte is the level (no masking): a car on a slope cell finds no piece (4.4).
+    const int lookup_level = after_reversal ? car.level : car.level & 15;
+    const std::uint8_t t = net.map.track_sprite(car.x, car.y, lookup_level);
     const int d = v.dirs[j + 1] & 7;
     const int r = route_next(tb, cls, t, d);
-    if (r == -1) {
-        return 0;
+    unsigned code = 0;
+    if (r != -1) {
+        code = piece_sprite_code(net, slot, j, car, t, d, r);
     }
+    if (!after_reversal && (car.level >> 4U) != 0) {
+        // Slope fix-up, applied after the 0xFF -> 0 step and so also when route_next gave -1.
+        const unsigned base = slot < kFirstBusSlot ? 0x70U : 0x74U;
+        code = ((code & 0xF0U) + (static_cast<unsigned>(t) - base) + 12U) & 0xFFU;
+    }
+    return static_cast<std::uint8_t>(code);
+}
+
+void update_sprite_codes(Network& net, unsigned slot, bool after_reversal) {
+    Vehicle& v = net.vehicles[slot];
+    for (unsigned j = 0; j < v.n(); ++j) {
+        v.sprite_codes[j] = car_sprite_code(net, slot, j, after_reversal);
+    }
+}
+
+namespace {
+
+// The piece-dependent part of the sprite code (4.4 step 4) up to the freight and 0xFF -> 0 steps; r != -1.
+unsigned piece_sprite_code(const Network& net, unsigned slot, unsigned j, const Car& car, std::uint8_t t, int d,
+                           int r) {
+    const Vehicle& v = net.vehicles[slot];
+    const Tables& tb = net.tables;
+    const int cls = vehicle_class(v.model);
     const auto c16 = static_cast<unsigned>(16 * cls);
     const auto sw = [&](unsigned idx) { return tb.u8((t >= 0x58 ? kT7C : kT74) + idx); };
     unsigned code = 0;
@@ -735,20 +775,53 @@ std::uint8_t car_sprite_code(const Network& net, unsigned slot, unsigned j) {
             code = (code & 0x0FU) | ((jj <= v.load ? 3U : 2U) << 4U);
         }
     }
-    if (code == 0xFF) {
-        code = 0;
-    }
-    if ((car.level >> 4U) != 0) {
-        const unsigned base = slot < kFirstBusSlot ? 0x70U : 0x74U;
-        code = ((code & 0xF0U) + (static_cast<unsigned>(t) - base) + 12U) & 0xFFU;
-    }
-    return static_cast<std::uint8_t>(code);
+    return code == 0xFF ? 0 : code;
 }
 
-void update_sprite_codes(Network& net, unsigned slot) {
-    Vehicle& v = net.vehicles[slot];
-    for (unsigned j = 0; j < v.n(); ++j) {
-        v.sprite_codes[j] = car_sprite_code(net, slot, j);
+// One level of a material cell (1b60:0438): offers q (1..4) units, returns what is left of it. Nothing happens (q
+// returned) outside the map, for another q, when the DB sprite is not 1 (deliver) / 1 or 0xB (take), or for a track
+// piece. Stock is DR 0xFB..0xFE = 1..4 units, 0xFF = 0.
+int stock_level(Network& net, int x, int y, int level, int q, bool take) {
+    if (!MapLayers::inside(x, y) || q < 1 || q > 4) {
+        return q;
+    }
+    const std::uint8_t ground = net.map.cell_sprite(x, y, level);
+    if (!(ground == 1 || (take && ground == 0x0B))) {
+        return q;
+    }
+    const int piece = net.map.track_sprite(x, y, level);
+    int now = 0;
+    int left = 0;
+    if (take) {
+        if (piece < 0xFB || piece > 0xFE) {
+            return q;
+        }
+        now = piece - q;
+        if (now < 0xFB) {
+            left = 0xFA - now;
+            now = kNoSprite;
+        }
+    } else {
+        if (piece != kNoSprite && (piece < 0xFB || piece > 0xFE)) {
+            return q;
+        }
+        now = (piece == kNoSprite ? 0xFA : piece) + q;
+        if (now > 0xFE) {
+            left = now - 0xFE;
+            now = 0xFE;
+        }
+    }
+    if (now != piece && !net.map.set_track_sprite(x, y, level, static_cast<std::uint8_t>(now))) {
+        return q;
+    }
+    return left;
+}
+
+}  // namespace
+
+void news_weekly(Network& net) {
+    if (net.news3_shown && net.news3_countdown > 0 && --net.news3_countdown == 0) {
+        net.news3_shown = false;
     }
 }
 
@@ -764,31 +837,16 @@ int material_exchange(Network& net, int x, int y, int level, int amount, bool ta
                 if (!MapLayers::inside(x, y)) {
                     continue;
                 }
-                // 1b60:03aa: level L then L + 1 below level 3, else the ground level then level 2 (first usable).
+                // 1b60:03aa: the cell's quota q is offered to level L then L + 1 below level 3, else to the ground
+                // level then level 2; the second level gets what the first left, a non-qualifying level stops nothing.
+                const int quota = std::min(remaining, 4);
                 const std::array<int, 2> levels = level < 3 ? std::array<int, 2>{level, level + 1}
                                                             : std::array<int, 2>{net.map.ground_level(x, y), 2};
-                for (const int lv : levels) {
-                    const std::uint8_t ground = net.map.cell_sprite(x, y, lv);
-                    if (!(ground == 1 || (take && ground == 0x0B))) {
-                        continue;
-                    }
-                    const std::uint8_t pile = net.map.track_sprite(x, y, lv);
-                    int stock = 0;
-                    if (pile >= 0xFB && pile <= 0xFE) {
-                        stock = pile - 0xFA;
-                    } else if (pile != kNoSprite) {
-                        break;  // a track piece occupies the level
-                    }
-                    const int moved = take ? std::min({remaining, 4, stock}) : std::min({remaining, 4, 4 - stock});
-                    if (moved > 0) {
-                        const int now = take ? stock - moved : stock + moved;
-                        const auto sprite = static_cast<std::uint8_t>(now == 0 ? kNoSprite : 0xFA + now);
-                        if (net.map.set_track_sprite(x, y, lv, sprite)) {
-                            remaining -= moved;
-                        }
-                    }
-                    break;
+                int left = stock_level(net, x, y, levels[0], quota, take);
+                if (left > 0) {
+                    left = stock_level(net, x, y, levels[1], left, take);
                 }
+                remaining -= quota - left;
             }
             d = (d + 2) & 7;
         }

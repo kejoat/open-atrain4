@@ -71,8 +71,8 @@ struct Vehicle {
     std::uint8_t state = 0;                             // 0x1C (VehicleState)
     std::uint8_t speed_delay = 0;                       // 0x1D
     std::uint8_t speed_countdown = 0;                   // 0x1E
-    std::uint16_t income_today = 0;                     // 0x1F (u16 LE)
-    std::uint16_t cost_today = 0;                       // 0x21
+    std::uint16_t income_today = 0;                     // 0x1F (u16, big-endian in the record)
+    std::uint16_t cost_today = 0;                       // 0x21 (same)
     std::uint16_t month_mask = 0;                       // 0x23: no run in month m if bit m-1 is set
     std::uint8_t diagram_link = 0;                      // 0x25 (schedule-diagram UI)
     std::uint8_t diagram_id = 0;                        // 0x26 (0xFF = none)
@@ -124,7 +124,8 @@ public:
     [[nodiscard]] std::uint8_t level(std::size_t i) const { return byte(i, kStopLevel); }
     [[nodiscard]] int orientation(std::size_t i) const { return byte(i, kStopKind) & 7; }
     [[nodiscard]] unsigned size_class(std::size_t i) const { return (byte(i, kStopKind) >> 4U) & 7U; }
-    // Statistic k (4, 6, 8, 10): big-endian u16; add_stat saturates at 30,000 (4390:000c).
+    // Statistic k (4, 6, 8, 10): big-endian u16; add_stat is the 16-bit update of 4390:000c with its signed cap at
+    // 30,000 and the creep above 32,767 (transport.md 4.6).
     [[nodiscard]] std::uint16_t stat(std::size_t i, std::size_t k) const;
     void set_stat(std::size_t i, std::size_t k, std::uint16_t v);
     void add_stat(std::size_t i, std::size_t k, std::uint32_t v);
@@ -157,6 +158,10 @@ struct Network {
     std::vector<std::uint8_t> pb = std::vector<std::uint8_t>(kPbRecords * kPbBytes, 0);
     Counters counters{};
     Events news{};  // news raised by vehicles (EventKind::transport_news), taken by the UI
+    // News 3 (blocked vehicle at 8:00, 4.7): shown mark (bit 7 of DS:0x5605 + 3) and its weekly countdown
+    // (DS:0x5731 + 3); the mark is cleared by the Monday 0:00 job when the countdown runs out (news_weekly()).
+    bool news3_shown = false;
+    std::uint8_t news3_countdown = 0;
 
     // Fills the records from the raw files AT/AS/SB/AP/PB (sizes as saves.md 1). Returns false and logs the
     // offending file if a size is wrong (nothing is changed then).

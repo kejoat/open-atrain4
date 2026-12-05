@@ -19,9 +19,18 @@ std::uint16_t le16(std::span<const std::uint8_t> b, std::size_t at) {
     return static_cast<std::uint16_t>(b[at] | (b[at + 1] << 8U));
 }
 
+std::uint16_t be16(std::span<const std::uint8_t> b, std::size_t at) {
+    return static_cast<std::uint16_t>((b[at] << 8U) | b[at + 1]);
+}
+
 void put16(std::span<std::uint8_t> b, std::size_t at, std::uint16_t v) {
     b[at] = static_cast<std::uint8_t>(v & 0xFFU);
     b[at + 1] = static_cast<std::uint8_t>(v >> 8U);
+}
+
+void put16be(std::span<std::uint8_t> b, std::size_t at, std::uint16_t v) {
+    b[at] = static_cast<std::uint8_t>(v >> 8U);
+    b[at + 1] = static_cast<std::uint8_t>(v & 0xFFU);
 }
 
 }  // namespace
@@ -42,8 +51,8 @@ Vehicle Vehicle::from_bytes(std::span<const std::uint8_t, kVehicleBytes> b) {
     v.state = b[0x1C];
     v.speed_delay = b[0x1D];
     v.speed_countdown = b[0x1E];
-    v.income_today = le16(b, 0x1F);
-    v.cost_today = le16(b, 0x21);
+    v.income_today = be16(b, 0x1F);  // day counters are big-endian (4.1)
+    v.cost_today = be16(b, 0x21);
     v.month_mask = le16(b, 0x23);
     v.diagram_link = b[0x25];
     v.diagram_id = b[0x26];
@@ -72,8 +81,8 @@ std::array<std::uint8_t, kVehicleBytes> Vehicle::to_bytes() const {
     b[0x1C] = state;
     b[0x1D] = speed_delay;
     b[0x1E] = speed_countdown;
-    put16(b, 0x1F, income_today);
-    put16(b, 0x21, cost_today);
+    put16be(b, 0x1F, income_today);
+    put16be(b, 0x21, cost_today);
     put16(b, 0x23, month_mask);
     b[0x25] = diagram_link;
     b[0x26] = diagram_id;
@@ -106,8 +115,15 @@ void StopTable::set_stat(std::size_t i, std::size_t k, std::uint16_t v) {
 }
 
 void StopTable::add_stat(std::size_t i, std::size_t k, std::uint32_t v) {
-    const std::uint32_t sum = stat(i, k) + v;
-    set_stat(i, k, static_cast<std::uint16_t>(std::min<std::uint32_t>(sum, kStatMax)));
+    // 4390:000c, 16-bit with a signed cap (transport.md 4.6): sums that jump past 32,767 escape the cap, and values
+    // >= 32,768 gain 1 in the high byte per update when the low byte is not 0 (signed /256 and %256).
+    auto s = static_cast<std::uint16_t>(stat(i, k) + v);
+    if (s > kStatMax && s < 0x8000U) {
+        s = kStatMax;
+    }
+    const auto high = static_cast<std::uint8_t>((s >= 0x8000U ? static_cast<std::uint16_t>(s + 255U) : s) >> 8U);
+    set_byte(i, k, high);
+    set_byte(i, k + 1, static_cast<std::uint8_t>(s & 0xFFU));
 }
 
 bool Network::load_records(std::span<const std::uint8_t> at, std::span<const std::uint8_t> as,
