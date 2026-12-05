@@ -19,7 +19,7 @@ const c = (left, top, width, height) => ({ left, top, width, height });
 /** banners: page slug (guides/<slug> or start/<slug>) -> capture + crop (about 2.9 : 1 like the banner box; keep the subject in the upper 70 %, the title card covers the rest) */
 const BANNERS = {
 	'guides/track': ['../scenes/track-rail-bridge-train-berlin.png', c(34, 200, 444, 153)],
-	'guides/stations': ['../scenes/stations-berlin-terminal.png', c(100, 120, 300, 103)],
+	'guides/stations': ['../scenes/stations-london-busy-platforms.png', c(34, 40, 444, 153)],
 	'guides/vehicles': ['panels/19_vehicle_2_follow.png', c(130, 170, 350, 121)],
 	'guides/schedules': ['tools/05_zug_fahrplan.png', c(0, 16, 640, 221)],
 	'guides/passengers-and-freight': ['panels/01_main_screen_night.png', c(30, 190, 450, 155)],
@@ -50,6 +50,10 @@ const SHOTS = {
 	'g-report-window': ['bottombar/02_bericht.png', c(32, 16, 560, 432)],
 	'g-bank-window': ['bottombar/06_bank.png', c(32, 272, 560, 176)],
 	'g-land-panel': ['tools/26_bauen_grundstueck.png', c(16, 16, 300, 200)],
+	'g-london-platforms': ['../scenes/stations-london-busy-platforms.png', c(32, 16, 448, 432)],
+	'g-train-at-platform': ['../scenes/closeup-train-at-platform-london.png', c(32, 16, 608, 432)],
+	'g-news-message': ['../scenes/news-message-netshell-berlin.png', c(0, 0, 640, 480)],
+	'g-growth-berlin-year10': ['../scenes/wachstum-window-berlin-year10.png', c(32, 272, 560, 176)],
 	'g-clock-bar': ['../scenes/clock-bar-speed-box.png', c(396, 0, 244, 16)],
 	'g-speed-window': ['system/07_spieltakt.png', c(240, 108, 240, 100)],
 };
