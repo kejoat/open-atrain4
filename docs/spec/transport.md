@@ -847,7 +847,11 @@ its countdown `DS:0x5731 + 3` = `DS:0x556F[3]` (= 1 in the German build); the we
 appears **at most once per week** (the first blocked turn in an 8 o'clock hour, then not again before the next
 Monday 0:00) *(code)*. The remake should raise the event once and suppress repeats the same way. For −4 (and not −3): if the head cell is visible on screen and the
 countdown is 0, `DS:0x0E02` = 3 (*hypothesis*: crash/jam sound or animation flag, UI). The vehicle retries on its
-next turn. No money is booked.
+next turn. The vehicle step itself books no money, **but showing news 3 does**: its effect in `4d31:0852` is
+sched 0x50 and **cash −500,000 units** (5 million DM, plain subtract), plus the A-IV share-price drop of its CJ bits
+([`city-and-market.md`](city-and-market.md) 6.3) **(verified 2026-12-05: original news routine in the oracle; a second
+call in the same week costs nothing, after the Monday countdown it costs 500,000 again)**. So a vehicle that is
+blocked during some 8 o'clock hour every week costs 500,000 units per week.
 
 ### 4.8 Station records (complements saves.md 6) *(code)*
 

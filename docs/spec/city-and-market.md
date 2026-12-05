@@ -11,6 +11,8 @@ original routine was run in the Unicorn oracle (`original/tools/oracle`) on the 
 `m3ref-berlin-1…3` with the `rng-gameclock` tick substitute, over N random inputs (or chained runs), and matched a Python
 model written from this text bit for bit (return values, all written memory, `rand()` state and the order of the
 `random_range` calls), 2026-12-04. Map accessors in those models follow [`formats/maps.md`](formats/maps.md).
+**(verified: lock-step)** = the whole simulation of the original (new game + main-loop jobs) ran in step with the
+remake over a game year, see section 11 (2026-12-05).
 **Nothing here was checked in DOSBox yet** (see *Requested checks*); unmarked formulas are still disassembly readings.
 
 Conventions as in [`economy.md`](economy.md): Ghidra `SSSS:OOOO`; `DS:X` = DGROUP; `5c31:X` / `6a1a:X` = the two far
@@ -41,8 +43,9 @@ All jobs below run inside the tick order of [`main-loop.md`](main-loop.md). RNG 
 | any news event (any caller) | **`news_variant` `4d31:06ac`** (one draw for ids with variants) | 6.2 |
 
 Corrections to [`rng.md`](rng.md): the nine draws listed under `4d31:04c8` belong to `4d31:06ac` (variant picker,
-`04c8` is the countdown-end handler and draws nothing); `5388:1002` is the subsidiary market list builder (3.7), not
-a new-game set-up. The action counter that `random_range` adds is **`6a1a:762C`** (read through the segment table
+`04c8` is the countdown-end handler and draws nothing); `5388:1002` is the subsidiary market list builder (3.5),
+and its only caller is the **new-game** branch of `4917:000c` (run once, before the first stock prices; the earlier
+"not a new-game set-up" was wrong, *verified 2026-12-05*). The action counter that `random_range` adds is **`6a1a:762C`** (read through the segment table
 entry `DS:[0x6160]`), not `DS:0x762C`; with that, the `random_range` description of rng.md is exact
 **(verified: 5,000 calls on two snapshots, random `rand()` state, counter, clock and ranges incl. hi ≤ lo and
 negative bounds)**. Correction to [`main-loop.md`](main-loop.md) steps 14/15: `5051:0e66` / `5051:0dee` execute the
@@ -95,7 +98,7 @@ x += rr(8, 12) − 10
 
 So a rejected try costs 1 draw (x off the map) or 2 draws (y off the map), an accepted candidate 4 draws
 *(verified; the first reading "2 draws for an off-map coordinate" was wrong)*. The search window grows with i (y twice as wide
-as x: the staggered grid). The jitter can push x/y to −2…129 *(quirk: accessors then read outside the map, see 1.11)*.
+as x: the staggered grid). The jitter (−2…+1) can push x/y to −2…128 *(quirk: accessors then read outside the map, see 1.12)*.
 
 **Loop A** (lv < 3, i = 0…30): level L = lv. Track sprite t at (x, y, L) must be 0xFF (none) or 0x30, else next try.
 s = sprite at L; `A = (e ≥ 50) ? landclass(x, y) : 0` (MR bits 10–11, 1.9). If s ∈ 0x30…0x32: set sprite 0x36 (soil)
@@ -110,7 +113,10 @@ loop A; else next try. *(guess: track sprite 0x30 = underground shopping passage
 - **Decline (e = 0):** s = 0 → set 0xB3; s ∈ {0xBC, 0xBD} → set 0 (each with redraw). Then: s ∈ 0xE8…0xED, 0xF0…0xF5,
   0xF8…0xFA (business buildings) → **next try** (a category/coordinate lookup is made but never changes the outcome,
   *quirk*); s ∈ 0x98…0xA1 → `tower_remove` (1.5); **end**. Any other s → end.
-- **Growth (e ≥ 100):**
+- **Growth (e ≠ 0):** the routine tests only `e = 0` here, not `e ≥ 100` *(code, 2026-12-05)*. Normally e ≥ 100, but
+  on an underground site loop B runs **right after loop A without a new budget test**: a passage built by loop A
+  (e −= 50) leaves 50 ≤ e < 100 when e was 100…149, and loop B then still runs in growth mode with `e/50` = 1 and A
+  computed (e ≥ 50). (Loop A cannot bring e to 0: it builds only with e ≥ 100 and only fills with e = 0.) Steps:
   1. Loop C only: for each level v = L…15 call `cell_free(x, y, v, 1, 1, v < 12 ? 1 : 0)` (`2142:079e`, the
      construction occupancy test, spec with construction); stop at the first 0. If a level failed → **end**.
   2. `n = e/50 − d/5 + A + {s=0: 1, s=0xB3: 0, s=0xBD: 2, s=0xBC: 3}`; other s → end.
@@ -170,18 +176,33 @@ and 1.6 ran them as original routines.
   exist on cells whose sprite at that level is 0x01 (player land / warehouse area, *guess*) or 0x0B (factory yard,
   *guess*).
 - `material_ring(x, y, L, amount)` `1b60:02ec` with mode globals (**`6a1a:4B22`** 0 deposit / 1 take, **`6a1a:9F86`**
-  radius, **`5c31:DE8C`** deposit target 0x01 or 0x0B (0xFFFF in take mode), **`6a1a:9B6A`** sound; the segments are
+  radius, **`5c31:DE8C`** deposit-target flag (0 → cells with sprite 0x01, ≠ 0 → 0x0B; see below), **`6a1a:9B6A`** sound; the segments are
   *verified*: the earlier `DS:` addresses were wrong). The wrapper `1b60:02ae(−1, x, y, L, amount, mode, radius,
   target, sound, 0x20)` sets the globals and calls `material_ring` (first and last arguments unused). Square spiral around (x, y) — for ring r = 1…radius,
   two legs of r steps, direction d starting at 1 and advancing by 2 (mod 8) after each leg (`1e54:0466` neighbour
   step); the centre cell is never used. At each step up to 4 units are moved via `1b60:03aa`; returns the amount not
   placed / not found. Negative amount = dry run (nothing written). `1b60:03aa`: L < 3 → level L then L+1; L ≥ 3 →
   ground level then level 2.
+- **`5c31:DE8C` is a flag, not a sprite id** (2026-12-05, *code* `1b60:0438`): in deposit mode a cell accepts a pile
+  only if its sprite at the level is **0x01 when DE8C = 0** and **0x0B when DE8C ≠ 0**; in take mode both 0x01 and 0x0B
+  qualify and DE8C is not read. Pile step per cell (`1b60:0438(x, y, L, n)`, |n| = 1…4, off-map → returns n): deposit
+  adds n to the pile (0xFF counts as 0xFA, capped at 0xFE, the overflow is returned); take removes up to n (a pile that
+  drops below 0xFB becomes 0xFF, the shortfall is returned); n < 0 = dry run (nothing written); a change writes the
+  track sprite (`1f6e:037e`) and redraws.
 - **Factory production** `1b60:0002` (odd hours 9…19, only if there is at least one category-0 subsidiary):
   phase `DS:0x1078` += 1 (wrap after 15); for i = 0…31 handle factory j = 16 i + phase if j < count[0]
-  (`1b60:0046`): two steps in direction 3 from the factory cell; sprite 0x38 (small factory) → deposit 4 units there,
-  rest one step further (dir 5), `book_expense(2, 2)`; sprite 0x3B (large) → deposit chain over dirs 5, 5, 7, 7,
-  `book_expense(2, 25)`. Placed units d (1…4) → `book_income(2, 25·d)` and the subsidiary counter `6a1a:9364[j]` += d/4.
+  (`1b60:0046`) *(code, re-read 2026-12-05; Como and Berlin have no factories, so the lock-step runs of section 11 did
+  not reach it)*:
+  1. (x, y) = subsidiary j; L = ground level L0 of (x, y) (`31c9:0008`); **s = sprite of the factory cell itself at
+     L** (read before moving). Mode: deposit (`6a1a:4B22` = 0), no sound, **DE8C = 1 → piles go onto 0x0B cells**.
+  2. Move two steps in direction 3 (`1e54:0466`); the sprite read at the new cell after the steps is discarded (dead
+     read). All deposits below pass the level L of the factory cell (`1b60:03aa` only asks whether L ≥ 3).
+  3. left = 4. s = 0x38 (small factory): left = deposit(4) at the current cell; if left > 0: one step in dir 5,
+     left = deposit(left) there; then `book_expense(2, 2)` (also when nothing was placed).
+     s = 0x3B (large factory): left = deposit(4); then, while left > 0, step dir 5 → deposit, step dir 5 → deposit,
+     step dir 7 → deposit, step dir 7 → deposit (each step from the previous cell, at most 5 cells); then
+     `book_expense(2, 25)` in every case. Other s: nothing (left stays 4).
+  4. d = 4 − left; if d > 0: `book_income(2, 25·d)` and `6a1a:9364[j]` += d/4 (so +1 only when all 4 were placed).
 - Vehicles load/unload materials through the same helpers (`1b60:02ae` from `vehicle_step`, M6); the 14:00 state
   machine `41ce:04ba` also deposits (*guess*: ships / port deliveries; open).
 
@@ -242,6 +263,47 @@ an empty sprite when the **current map window shows the underground view**: deep
 **(verified: 300 cells; 270 empty-sprite cells free at level 15, all of them refused at level 2)**. 7. City size/population sums start at 1 hourly but 0
 at load.
 
+### 1.12 Cell setter and off-map reads (answers for the C++ port, 2026-12-05)
+
+**Cell-type setter `1f6e:00aa(x, y, level, sprite)`** **(verified: 1,500 random calls on the Como map incl. off-map
+x; compared return value, MB, MR, DB and DC bit for bit)**. Used by growth, towers, construction and the loader.
+
+1. x or y outside 0…127 → return −2 (nothing written).
+2. t = cell type of (x, y) (MB + MR bits 12–13, [`formats/maps.md`](formats/maps.md)); new list = the 16 bytes of
+   `DB[t]` with byte `level` replaced by `sprite`.
+3. Search the catalogue k = 0…511 in order for an entry whose 16 bytes equal the new list; entry 0 is always
+   eligible, any other entry only while its count `DC[k]` ≠ 0. Found k = t → return t (no change at all).
+4. Not found: k = first entry 1…511 with `DC[k]` = 0; none → return −1 (no change).
+5. Release t: `DC[t]` −= 1; if it is then < 1 (signed): the **first 12** bytes of `DB[t]` become 0xFF (bytes 12…15
+   keep their old values, *quirk*) and `DC[t]` = 0. Then for a found entry `DC[k]` += 1; for a new entry copy the 16
+   bytes into `DB[k]` and set `DC[k]` = 1. (A new entry is chosen before t is released, so t is never reused in the
+   same call.)
+6. Write k into the cell: MB = k & 0xFF, MR bits 12–13 = k >> 8 (`1f6e:031e`); return k.
+
+All accessors mirror (x, y) to (127 − x, 127 − y) while `DS:0x0ED2` ≠ 0 (only during the 180° drawing, maps.md).
+
+**Off-map candidate cells** (1.3 jitter: x, y ∈ −2…128) *(code)*. The sprite/track/type readers (`1f6e:02b4`, `0294`,
+`0536`, `0566`) and `cell_free` (`2142:079e`) have **no range check**: they add `y·128 + x` (MB, MH) or
+`2·(y·128 + x)` (MR) to the 16-bit offset of the buffer's far pointer, wrapping inside its segment. The ground-level
+reader `31c9:0008` instead **clamps** each corner coordinate to 0…127, so L0 and the flatness test come from the
+nearest edge cells while the sprite list comes from the unchecked address. With the buffers of the reference set-up
+(MB `E000:0000`, MR `E400:0000`, MH `EC00:0000`: one 64 KB EMS page frame, MB/MR/MH back to back; *snapshot*):
+
+| Candidate | MB byte read (type bits 0–7) | MR word read (type bits 8–9, track entry, land class) |
+|---|---|---|
+| 0 ≤ y ≤ 127, x = −1/−2 | last cells of row y − 1 (row 0: MB offsets 0xFFFF/0xFFFE = **last bytes of MH**) | last cells of row y − 1 (row 0: offsets 0xFFFE/0xFFFC of segment E400 = **beyond the page frame**) |
+| x = 128 | first cell of row y + 1 | same |
+| y = 128 (x ≥ 0) | MB offset 0x4000 + x = **MR** bytes | MR offset 0x8000 + 2x = **MH** bytes |
+| y = −1/−2 (x ≥ 0) | MB offset 0xFF80/0xFF00 + x = **MH** bytes near its end | E400 offset 0xFF00/0xFE00 + 2x = beyond the frame |
+
+The type from such a read is any 0…1023, and `DB[type·16 + L]` / `DR[entry·12 + L]` stay inside segment `5c31`, so
+nothing faults. Writes are safe: the setter refuses off-map cells (−2). Growth does not test the setter's result, so a
+step that reaches such a cell changes nothing on the map but still subtracts 50 from e *(code reading; this path was
+not hit in the oracle runs)*. **Remake:** emulate the reads through the same aliasing (MB, MR, MH as one 64 KB block
+in this order); the bytes beyond the frame depend on the DOS configuration, so vanilla mode needs a fixed substitute
+(proposal 0xFF) recorded as a deviation. Loop A uses the station's own level (no L0) and reads the aliased lists
+directly.
+
 ## 2. Land *(code)*
 
 - **Cell price class** `2142:0a06(x, y)` = min(15, (9·landclass + 2·c0 + c1 + 3·c2 + c3) / 16 + 1) with the block
@@ -257,6 +319,14 @@ at load.
   to the u32 `DS:0x15EE` — **with x and y swapped** *(quirk)*. Then `DS:0x15EC` += 1; when it exceeds 127 it becomes 0
   and `DS:0x1180` = `DS:0x15EE` ([`economy.md`](economy.md) 6). So only **rows 0…126** are valued; **row 127 never
   is** *(quirk; economy.md's "after row 127" means after the 127th row)*.
+- **Off-map cells in the price walk** **(verified 2026-12-05: lock-step to 26 April on Como; the original's row 52 is
+  5,100, the remake's 4,900, all other rows equal)**: because of the swap, the walk of a
+  counted cell in column x = 126/127 starts at (r, 126/127) and reaches **y = 128 / 129**. Neither the class
+  `2142:0a06` nor the land-class reader `1f6e:0056` checks the range: the block index (y/8)·16 + x/8 becomes
+  256 + x/8, so the nibbles are read from `6a1a:0x4818 + 256` = **the c4/c5 array `0x4918`** (as c0/c1) and from
+  `6a1a:0x4A18 + 256` = `0x4B18…` (as c2/c3), and the land class from MR "row 128" = the start of MH (1.12). On Como
+  those cells have class 6, so the cell is priced 300 instead of 100. The sprite tests of the walk use the same
+  aliased MB/MR reads (1.12).
 - Buying/selling land and the YOURS/OPEN counters live in the construction / real-estate code (`2282`, `3c1f`): open.
 
 ## 3. Subsidiaries ("Filialen") *(code unless marked)*
@@ -336,18 +406,37 @@ Finally `V = V · f / 100`, **T = V / 4**. The monthly booking (m = T/12, margin
 [`economy.md`](economy.md) 4. `1bba:135e` (categories 11, 20 in the monthly result) uses the same base and a
 fixed factor (100 for 11, 492 for 20) with the tower-complete term; exact form open *(decompiler only)*.
 
-### 3.4 Value `2142:11f4(c, …, turnover, previous counter)` *(code, decompiler reading)*
+### 3.4 Value `2142:11f4(c, 5, N, P)` **(verified: 3,000 random calls incl. every category 0…20, c > 20, negative and huge N, index edges 39/40/79/80/120/121/160/161; and the whole Como start valuation, section 11)**
 
-c > 20 → 14. u = byte `DS:0x3E02[2c]` · 11 / 5. Categories 16, 17: V = u·10·I/4. Others: base = 500·u, cap = 130·base,
-g = 30·turnover, e = 16 (17 if previous counter > 0), +1 if I > 120, +2 if I > 160, −1 if I < 80, −2 if I < 40;
-V = min(base + e·(g + 15)/16, cap). Result V/3. The monthly asset value is 25 × that adjusted by the phase
-([`economy.md`](economy.md) 6).
+Arguments as passed by the monthly valuation `408a:0b64` (the only other caller, `5388:13d2`, belongs to the
+subsidiary trade window): c = category; a constant 5 (unused); **N = the subsidiary's counter of the current fiscal
+year `6a1a:9364[i]`**, read as a signed 16-bit value and replaced by **1** when negative; **P = last year's counter
+`6a1a:9764[i]`**, signed, replaced by 0 when negative. **Not the turnover T of 3.3**: T reaches the value only through
+the counter (`N += T/12 + 1` in the monthly result, [`economy.md`](economy.md) 4), and a map's AV.DAT brings its own
+counters (Como: e.g. 120, 136, 105 for its first category-4 entries; no last-year counters).
+
+- c > 20 → c = 14 (signed test; the valuation loop only passes 0…20, so this guards the trade window).
+- u = byte `DS:0x3E02 + 2c` · 11 / 5 (16-bit unsigned).
+- c = 16 or 17: V = u·10·I / 4 (32-bit, I = economy index `DS:0x1C00`, signed division).
+- Other c: base = 500·u, cap = 130·base, g = 30·N; e = 17 if P > 0 else 16; then **one** step up — e += 2 if
+  I > 160, **else** e += 1 if I > 120 — and **one** step down — e −= 2 if I < 40, else e −= 1 if I < 80 (alternatives,
+  not cumulative: I = 200 gives +2, not +3). V = min(base + e·(g + 15)/16, cap) (32-bit, signed division).
+- Result **V / 3** (signed).
+
+Monthly asset value per subsidiary = 25 × (result adjusted by the phase: < 2 → v − v/4, 2…3 → v − v/10, ≥ 4 →
+v + v/5), summed with the saturating add ([`economy.md`](economy.md) 6). The base term dominates: Como's 366
+subsidiaries are worth **120,865,375 units** at the start (*verified, section 11*; 1.2 billion DM), which makes a
+wealth tax of ≈ 6.2 million units every June — the original's own behaviour, not a remake error.
 
 ### 3.5 Trading
 
 Buy/sell windows `5388` (sell list, offer: total sales, quarter profit, growth, commission; sales gains to `DS:0x15DC`,
 fees to `DS:0x1378`, [`economy.md`](economy.md) 3.2). `5388:1002` builds the list of businesses for sale: scan origin
-`rr(0, 127)` twice, then per cell `rr(0, 60) > 1` decides whether to look at it (plus turnover). Details open (UI).
+`rr(0, 127)` twice, then per cell `rr(0, 60) > 1` decides whether to look at it (plus turnover). It runs once at a new
+game ([`economy.md`](economy.md) 12 step 4) and is by far the biggest RNG consumer of the set-up: **18,380 draws on
+Como, 18,549 on Berlin** (plus 234 for the first prices and 37 for the volume step) — this is where the ≈ 18,800
+`rand()` steps after a new game seen in DOSBox (rng.md) come from. The remake must run it there to keep the RNG in
+step. Details of the list itself open (UI).
 
 ## 4. Stock market *(code unless marked)*
 
@@ -355,9 +444,16 @@ fees to `DS:0x1378`, [`economy.md`](economy.md) 3.2). `5388:1002` builds the lis
 
 36 companies (company 0 = the player's own A-IV). Record `DS:0x16CE + 0x1A·i`: `+0` price P (u16 units),
 `+2 … +0x18` = **prices of the last 12 Saturdays** (`+2` = last week; the 13-week graph). Shares outstanding
-`DS:0x1AC2[i]`, held by the player `DS:0x1A76[i]`, tradable volume this week `DS:0x1B0A[i]` (not saved), trend
+`DS:0x1AC2[i]` — **a constant from the EXE's initialised data** (18,500, 15,000, 60,000, 30,000, …): no instruction
+writes it and it is not in AV.DAT (the AV loader's share loop ends at `0x1ABE`) *(code; snapshot = EXE bytes,
+2026-12-05)*; held by the player `DS:0x1A76[i]`, tradable volume this week `DS:0x1B0A[i]` (not saved), trend
 `DS:0x16C2`, reference index `DS:0x16C4` (written only by the loader: fixed per game, Berlin 100 *snapshot*), outside
-holder of A-IV shares `5c31:D728` (new game: 0/2000/3000/2000/4000 by scenario; *guess: a raider*).
+holder of A-IV shares `5c31:D728` (new game: 0/2000/3000/2000/4000 by scenario; *guess: a raider*). New game
+(`4917:000c`, [`economy.md`](economy.md) 12): held[0] = 6000, 5500, 5000, 4500, 4000, 3000, 2500, 2500, 1000, 500 for
+scenarios 1…10 — set **after** the start valuation and the first `sim_daily` — then one `stock_weekly_volume` (4.5;
+in phase 0…1 it already moves D728: Como starts with D728 = 186) and every volume is divided by 5 (scenario 1 and
+≥ 6), 2 (2, 3), 3 (4) or 7 (5) **(verified: new-game replay, section 11)**. The A-IV price `+0` keeps its **AV.DAT
+value** (Como 2000): the event reset that sets it to 500 runs before the AV load, not after it.
 
 ### 4.2 Base prices: original bug **(verified: snapshot bytes and the oracle runs of 4.3)**
 
@@ -370,8 +466,19 @@ and at 7629:0000 lie exactly the 36 words of `BASE.DAT` (200 ×10, 220 ×11, 260
 game never reads there. `DS:0x1F2A…0x1F6D` hold 6-bit RGB bytes (all ≤ 0x3F; the VGA palette buffer, colours 0…22).
 So the effective bases are B[0] = 0 (pointer offset), B[1] = 0x7629 = 30,249 (pointer segment), B[2…35] = palette
 words, e.g. B[2…7] = 0x0000, 0x3F00, 0x013F, 0x003F, 0x1F3F, 0x1F1F; ΣB = 316,805, **Bavg = 8,800** (instead of
-≈ 242 from BASE.DAT). The palette bytes were the same at 0:00 and 10:00 and in March/April (season 0); whether they
-change with season or daylight is still open. B depends on the heap layout (B[1]) and the palette state; vanilla
+≈ 242 from BASE.DAT). **Which palette** **(verified 2026-12-05: the original `1177:259a` + `1177:1f9a` run in the oracle for every season
+and hour, with both settings of the Day-and-Night option)**: `DS:0x1F2A…0x1F6D` hold bytes 0…67 of one 768-byte band
+of a `PLTn.COL` file (8 bands): file by season `DS:0x0FC2` — 2 → `PLT2.COL`, 3 → `PLT3.COL`, else `PLT1.COL`
+(spring and summer share it); band = `DS:0x0FC0`, which is **3 whenever Day and Night is off** (`DS:0x0EEC` = 0 from
+DIP.DAT) and otherwise follows the hour (`1f9a`). So B[2+i] = u16 at `PLTn.COL[768·band + 2i]`. With Day and Night off
+the bases change only with the season file: ΣB = 316,805 (spring, summer, autumn) and 318,343 (winter); with it on,
+the night bands give ΣB ≈ 287,000 and the day bands 309,586…320,894 (the user's installed DIP.DAT has it **on**, the
+DOSBox snapshots were taken with it off). Writers: `1f9a(0)` at sub-tick 0 of every hour (before `sim_hourly`, so
+before the 04:00 prices); `259a` + a refresh at a month change that changes the season; the newspaper picture
+`2767:08ae` and the stock window `518d:0278` call `259a` + `1f9a` again when they close, so the bases are back to the
+season/band values before the simulation continues. **At a new game** the first `2696:0040` runs **before** the
+closing `259a` + `1f9a(1)` of `4917:000c` (economy.md 12): its bases are whatever palette the start/map-selection
+screens left in the buffer *(code; the value was not captured — the replay used the snapshot's in-game palette)*. B depends on the heap layout (B[1]) and the palette state; vanilla
 mode must reproduce it (record the pointer segment and palette words as inputs); a "fixed" mode would use `BASE.DAT`.
 
 Consequences with these values *(oracle runs, 4 × 365 chained days)*: S·120/100 > 4·Bavg (35,200) and
@@ -504,10 +611,10 @@ event id, group (bits 6–7) | cooldown (bits 0–5).
 | n | effect |
 |---|---|
 | 1 / 2 | cash −500,000 / −1,000,000 |
-| 3 | sched 0x50, cash −500,000 |
+| 3 | sched 0x50, then cash −500,000 (plain subtract) **(verified 2026-12-05)**. Event 3 is the *blocked vehicle at 8:00* news of [`transport.md`](transport.md) 4.7: each time it is shown it costs 500,000 units (5 million DM), and its CJ bits (0xA0) also apply the A-IV price drop of step 4. CEinit = 1, so after the next Monday countdown it can come again: **at most once per week, 500,000 units each time** |
 | 4 | cash −500,000, sched 0x51 |
 | 5 | cash −375,000, sched 0x69 |
-| 7 / 10 | while CE runs, weekly: today's train income entry (`DS:0x142C`) is divided down to 0; 7: sched 0x7A |
+| 7 / 10 | 7: sched 0x7A. While CE runs, the Monday countdown (6.4) calls `4d31:045e`, which divides the **day-history entry** `DS:0x142C` (train income, day period, age 0) by 5 thirty times (signed 32-bit), i.e. sets it to 0 **(verified)**. At Monday 0:00 that entry is the finished Sunday (the day roll comes later in the same tick), so only the day graph shows 0: cash, the month and year income and the balance sheet are **not** changed |
 | 0x0B, 0x0D, 0x22 | flag 253D, 253E, 2540 |
 | 0x0E, 0x0F, 0x10, 0x11, 0x14, 0x1B, 0x1C, 0x1D | sched 0x10, 0x19, 0x16, 0x20, 0x1C, 0x11, 0x13, 0x0F |
 | 0x17 | **takeover: ending `4c42:0574` and game-over bit (`6a1a:61BE` bit 0) → lost at the next hour** |
@@ -521,13 +628,13 @@ event id, group (bits 6–7) | cooldown (bits 0–5).
 | 0x33, 0x3D, 0x41, 0x42, 0x44, 0x4C, 0x59, 0x5A, 0x5D, 0x5E, 0x5F, 0x60 | flag 2545, 2546, **2547 (loan +5)**, 2548, 254A, 254C, 254E, 254F, 2552, 2553, 2554, 2555 |
 | 0x38 | A-IV price = 2000, phase = 1 |
 | 0x3F | all prices +100 (A-IV verified) |
-| 0x40 | 82 words at `DS:0x0F02` +10 % (*guess: a price table*) |
+| 0x40 | each of the 82 words `DS:0x0F02…0x0FA5` += word/10 (signed 16-bit) **(verified)**. `DS:0x0F02` is the construction price table read by `2142:0a9c` (480, 480, 480, 480, 960, …), so building gets 10 % dearer each time; the 82nd word is the **scenario number `DS:0x0FA4`** (quirk: unchanged for 1…9, 10 → 11) |
 | 0x43 / 0x57 / 0x5B / 0x5C | flag 2549 + sched 0x5B / 254D + sched 0x5C / sched 0x46 + 2550 / sched 0x54 + 2551 |
 | 0x48 | cash −250,000, flag 254B |
 | 0x49 | prices of companies 23, 27, 9 = 30, 60, 20 |
 | 0x63 / 0x64 | cash +2,500 + sched 0x7C / cash +12,500 |
 | 0x78 / 0x4F, 0x7A | cash −125,000 / −50,000 |
-| 0x85…0x95 | +200 on the prices of 2…6 fixed companies each (sector booms) |
+| 0x85…0x95 | sector booms: +200 (16-bit add) on the price `+0` of these companies **(verified: every id run in the oracle, 2026-12-05)**: 0x85: 1, 12, 22, 29, 32 · 0x86: 4, 18, 19, 26, 33 · 0x87: 8, 10, 28, 35 · 0x88: 24, 29 · 0x89: 8, 10, 13, 24, 28, 35 · 0x8A: 8, 27, 32, 35 · 0x8B: 12, 32 · 0x8C: 30, 34 · 0x8D: 3, 31, 34 · 0x8E: 11, 14, 17, 21, 24 · 0x8F: 7, 9, 27 · 0x90: 5, 23 · 0x91: 8, 14, 16, 20, 22, 35 · 0x92: 14, 35 · 0x93: 15, 16, 20 · 0x94: 2, 3, 21, 31 · 0x95: 6, 15, 16, 20, 30 |
 
 Cash changes here are plain 32-bit adds (no saturation). All other ids: picture/message only.
 
@@ -537,7 +644,9 @@ For n = 1…149, in this order per id: CI[n] ≠ 0 → −1, at 0 fire `news_eve
 `4d31:04c8(n)` clears the flag the event set (and CJ bit 7 unless one-shot); still running → `4d31:045e(n)` (called
 for every running id; it acts for events 7 and 10 only, *code*). Then the 63 pool cooldowns (byte 2 bits 0–5) that are
 ≠ 0: −1; at 0 decrement the group counter (byte, `6a1a:4B48` / `4B47` / `4B46` for group 1 / 2 / 3, wrapping below 0)
-and clear CJ bit 7 of the pool's event unless one-shot (A bit 6). `2547` has no CE-end handler: it ends only by the weekly phase rule or a load.
+and clear CJ bit 7 of the pool's event unless one-shot (A bit 6). Records of **group 0** (bits 6–7 = 0) are never
+picked by 6.5, but a non-zero cooldown (initial data or a save) still counts down; at 0 **no group counter is
+decremented**, only the CJ bit is cleared *(code, 2026-12-05)*. `2547` has no CE-end handler: it ends only by the weekly phase rule or a load.
 
 ### 6.5 Random news `4d31:1542` (Monday 0:00, after the countdown) **(verified: 4,000 random states on two snapshots; 971 firings, 122 of them the record-0 quirk)**
 
@@ -545,18 +654,29 @@ Wealth level by cash (signed): ≤ 100,000,000 → 1; ≤ 1,000,000,000 → 2; e
 Level 1: `pick1(30)`. Level 2: `pick3(2)`, else `pick2(5)`, else `pick3(30)`. Level 3: `pick3(5)`, else `pick2(10)`,
 else `pick1(30)`. Then if phase > 3: flag 2547 = 0, and if also cash > 100,000,000 and no category-9 subsidiary
 (`DS:0x1610` = 0): news 0x47.
-`pickG(p)` (`4d31:1408` G=1 max 1 active, `1472` G=2 max 6, `14da` G=3 max 3): if the group counter (signed byte) is
-already at its maximum → **no draw, result "failed"**, so the next picker in the chain runs; else `rr(0,100) ≤ p`
+`pickG(p)` (`4d31:1408` G=1, `1472` G=2, `14da` G=3): G1 is blocked when its counter `6a1a:4B48` is **≠ 0**, G2 when
+`4B47` > 5, G3 when `4B46` > 2 (signed bytes). **Quirk** **(verified: lock-step, section 11)**: the counters are
+cleared on 1 July and 1 January, but a cooldown that ends later still decrements them (6.4), so they go to −1. A G2/G3
+counter of −1 just allows one more event, but **G1 at −1 is "≠ 0" and stays blocked until the next reset** (Como: the
+0x8D picked on 20 April ends its 13-week cooldown on 21 July, after the July reset → no group-1 news until 1 January).
+When blocked → **no draw**; G2/G3 then return "failed", so the next picker in the chain runs (G1 returns
+"done", but it is always the last picker of its chain, so this changes nothing); else `rr(0,100) ≤ p`
 required; mask (`4d31:020a`) = (phase < 2: 3, < 4: 5, else 9) | season bit by `DS:0x0FC2` (0 spring 0x40, 1 summer
 0x80, 2 autumn 0x10, 3 winter 0x20, other: none). Candidates (`4d31:0278`, list built from index 0 at `DS:0x57C8`):
 pool records k = 0…62 whose event's CJ bit 7 is clear (the cooldown bits are **not** checked), whose group bits 6–7
 equal G, with `(mask_rec & mask) == mask` (compared as 16 bit after sign-extending the mask byte), and whose event
-passes its prerequisite: a non-zero word at `DS:0x16A0` for event 0x04, else the subsidiary count of a category
+passes its prerequisite: a non-zero word at `DS:0x16A0` for event 0x04 (`DS:0x16A0` = 1 while the player owns the
+building of construction item 0x16: set by `2282:04d6` when it is built, together with news 0x39; cleared when it is
+demolished; loaded from AV.DAT by `55c5:1604`; *code*), else the subsidiary count of a category
 (`DS:0x15FE + 2c`): 0x57 → c 1; 0x2C, 0x44 → c 2; 0x43, 0x5A → c 3; 0x5D → c 6; 0x5E → c 9; 0x42, 0x5F → c 10;
 0x52 → c 11; 0x67 → c 13; 0x66 → c 14. Count c; none → fail. Counter += 1; k = 1 if c < 2 else `rr(1, c)`; pool
 index = list[k]; `4d31:12b6` **ORs** the cooldown (G1 13, G2 26, G3 52 weeks) into byte 2 and fires the event.
+**List order** *(code, 2026-12-05)*: candidates are stored in ascending pool order from **list[0]** (`DS:0x57C8`,
+bytes), followed by a 0 terminator at list[c]. So k = `rr(1, c)` (1…c−1) picks one of candidates 2…c and **never the
+first candidate (list[0])**; the last one can be picked. With c = 1, k = 1 reads the terminator: pool record 0.
 **Quirks** *(verified)*: (a) the mask is sign-extended, so with the summer bit **no record matches**; (b) `rr(1, c)`
-never picks the last candidate and list[0] is never used; with exactly one candidate list[1] is the terminator 0, so
+never picks the **first** candidate (list[0]; the earlier wording "never the last" was wrong); with exactly one
+candidate list[1] is the terminator 0, so
 **pool record 0 (event 1, cash −500,000)** fires instead; (c) records whose mask has only bit 0 of the phase bits never
 match; (d) a record whose event was re-enabled while its cooldown still runs gets the new cooldown ORed into the old.
 
@@ -589,6 +709,10 @@ the scenario number only changes the start values (`D728`, A-IV share count) and
 - `economy.md` 6 / `main-loop.md` 4: the land valuation covers rows 0…126 only (2).
 - `transport.md` 3.8: `land_price(x, y, a, b)` walks a + 1 rows of b + 1 cells (2); `cell_free`'s view test reads the
   window offset `5c31:0326` and the level `DS:0x0ED4 + offset` (1.11.6).
+- 2026-12-05 (section 11): `saves.md` 11 — for a map the A-IV price is the AV.DAT value (the event reset with 500 runs
+  before the load) and the weekday is the AV.DAT value; `main-loop.md` hour 0 — the day-type rules are in
+  [`economy.md`](economy.md) *Day type*; `economy.md` 13.1 — the installed DIP.DAT has Day and Night = 1, which
+  changes the stock base prices (4.2).
 
 ## 9. Open questions
 
@@ -596,16 +720,17 @@ the scenario number only changes the start values (`D728`, A-IV share count) and
 - Sprite meanings (0x00/0xB3/0xBD/0xBC, 0x01/0x05/0x0B), category names, `152e:2b36` footprint test.
 - `1bba:135e` exact form; `5388` trading formulas; land purchase area pricing.
 - Whether the Growth window refreshes `0x1676`, `0x16A4…`; persistence of `DS:0x398E` and `DS:0x1078`.
-- What writes the palette words used as base prices at 04:00 (season/daylight banks); five spring snapshots at 0:00
-  and 10:00 showed identical words.
-- Not yet run in the oracle: `material_ring` / `material_check` as a model (1.5, 1.8), factory production (1.8),
-  load-time rebuild `1bba:0182`, demand hook `1bba:0926` (verified in M6), `1bba:135e`, value `2142:11f4`, buy/sell
-  (4.6), the event effects of 6.3 other than 0x29 / 0x3F, the takeover ending.
+- The palette in the buffer when a new game's first stock prices run (left by the start/map-selection screens, 4.2).
+- Not yet run in the oracle: `material_ring` / `material_check` as a model (1.5, 1.8), factory production (1.8; no
+  factory on Como or Berlin), demand hook `1bba:0926` (verified in M6), `1bba:135e`, buy/sell (4.6), the event effects
+  of 6.3 other than 0x03, 0x07/0x0A, 0x29, 0x30, 0x3F, 0x40, 0x85…0x95, the takeover ending.
+- Off-map reads beyond the EMS page frame (1.12): configuration-dependent; needs a fixed vanilla substitute.
 
 ## 10. Requested checks
 
-Oracle: done 2026-12-04 for sections 1.2–1.7, 1.9, 1.11.6, 2, 3.2–3.3, 4.2–4.7, 5, 6.2 (steps 1–4), 6.4, 6.5 (see the
-**verified** markers). Remaining oracle work: see the last item of 9.
+Oracle: done 2026-12-04 for sections 1.2–1.7, 1.9, 1.11.6, 2, 3.2–3.3, 4.2–4.7, 5, 6.2 (steps 1–4), 6.4, 6.5, and
+2026-12-05 for 1.12, 3.4, 4.2 (palette), 6.3 (listed ids) and the whole-year lock-step of section 11 (see the
+**verified** markers). Remaining oracle work: see the last items of 9.
 In-game (DOSBox, when the Sandbox is free):
 1. Watch a station's G (`+4/+5`) rise with traffic and the cells around it change every ~25 h; set G = 0 and watch decline.
 2. Tower storeys appear only with material piles (track sprites 0xFB–0xFE) within 32 cells.
@@ -614,3 +739,67 @@ In-game (DOSBox, when the Sandbox is free):
 5. Buy > 50 % of a company: news 8; set `D728` above half of A-IV's shares: takeover at the next Monday.
 6. Sell shares: report fees jump by 35 % of the sale value.
 7. Compare B[1] (= BASE.DAT buffer segment) between two DOSBox configurations.
+
+## 11. Lock-step against the original (2026-12-05)
+
+**Harness** (scratch, `local/tmp/m7-lockstep/`, not published): the original EXE runs in Unicorn on the snapshot
+`m3-berlin-start` (code and heap only; the snapshot's bank-open/no-tax patch bytes are restored to the original,
+`rng-gameclock` tick substitute). The map files are read by the original loader `4917:069e` through a small INT 21h
+file emulation, the new-game branch of `4917:000c` is replayed step by step ([`economy.md`](economy.md) 12; UI left
+out), and every tick replays main-loop steps 7–18 ([`main-loop.md`](main-loop.md)) with the original routines:
+`sim_clock_advance`, `daylight_palette_update`, `sim_hourly` (with `sim_daily`), `vehicle_step`, `41ce:04ba`, the
+super projects, `town_growth_tick`, `check_game_end`. Only UI, sound, picture and window routines are stubbed (RETF).
+The remake runs `sim run --days N --map <folder> --exe _.EXE.orig` with `sim=trace,city=trace`; compared are
+**every `random_range` call in order (arguments)**, the `rand()` state, cash, economy index and news **per day**.
+Because the remake's start is not the original's (see the first row), a **lock-step mode** starts the original the way
+the remake does (rand = 1 before the first prices, weekday 1, A-IV price 500, held shares 6000, Day and Night on, no
+`5388:1002` / volume step); each divergence found later is reproduced in the original ("alignment") so that the search
+can continue past it. Maps: Como (MAP01 of the installed game) and Berlin (CD MAP01).
+
+**Divergences found** (remake → original; all fixed in this file or [`economy.md`](economy.md)):
+
+| # | First seen | Cause | Spec |
+|---|---|---|---|
+| 1 | new game | set-up order: `5388:1002` (18,380 draws), weekday kept from AV.DAT (Como Friday), A-IV price kept from AV.DAT (event reset runs before the load), held shares / D728 set after the valuation, volume step + scenario divisor, palette of the first prices | economy.md 12, 4.1, 4.2 |
+| 2 | Como, Mon 14 April | day type: fixed holidays (1 Jan, 25/26 Dec) and the Monday windows in April/May/August were missing (no 04:00 prices) | economy.md *Day type* |
+| 3 | Como, 21 April | sector booms 0x85…0x95 change prices (+200 on fixed companies) | 6.3 |
+| 4 | Como, 21 July | group-1 random news is blocked by a counter ≠ 0, and the counter can be −1 after the July/January reset | 6.5 |
+| 5 | Como, 1 June (tax) | subsidiary value takes the fiscal-year counter, not the turnover (start value 120,865,375 vs 121,353,350; tax due 24,399 lower) | 3.4, economy.md 6 |
+| 6 | Como, land valuation day 25 | price walk reads off-map cells (y = 128/129) through aliased memory: row 52 = 5,100, not 4,900 | 2 |
+| 7 | Berlin, 5 May year 2, 22:00 | loop A candidate jittered to x = 128 (128, 83): the remake built a passage there; the original reads the aliased cell (row-major next cell, (0, 84)), finds no 0x36/0xFF match and goes on to the next try | 1.12 |
+
+**Agreement after these alignments** (rows 2–4 reproduced in the original; rows 5/6 change no draw and show only as a
+cash offset and a land value 200 higher): **every `random_range` call of the first fiscal year identical in order and
+arguments — Como 66,889 calls, Berlin 264,178** — and over **400 game days (1 April year 1 … 5 May year 2)** the daily
+`rand()` state, draw count, economy index, news ids and the daily cash change identical on both maps; the only cash
+differences are Como's tax offset of row 5 (−24,399 on 1 June) and its echo in the monthly deposit interest (−24 per
+month). Berlin's first difference after that is row 7 (5 May year 2, after 326,119 identical calls).
+**(verified: lock-step)** therefore covers town growth (1.2–1.7, 1.9), land (2), the monthly subsidiary result and
+value (3), the whole stock market (4.3–4.7), the index drift (5), news (6.2–6.5) and the money schedule of
+[`economy.md`](economy.md) (bookings, upkeep, taxes, interest, dividends, balance sheet) on these two maps.
+
+**Como's bankruptcy is genuine** **(verified: original run without alignments, 1 April year 1 → 1 June year 2)**.
+The original new game on Como starts with 12,539,156 units and a tax due of 6,204,193 (wealth tax on 120.9 million
+units of subsidiaries, 3.4) and pays it on 1 June year 1 (cash 12,645,906 → 6,442,448). The subsidiary value then
+follows the phase and the growing counters (100.8 M in May, 87.3 M from July in phase 0, 140.1 M in January and
+202.1 M in April year 2 in phase 5), so the tax fixed on 1 April year 2 is **10,564,603** against 7,218,326 cash on
+1 June: the original goes bankrupt at 1 June year 2, 09:00, exactly like the remake. Nothing in the city/market rules
+needs changing for that; a player has to sell subsidiaries or borrow before June.
+
+**Answers to the questions of the C++ port** (each in its section):
+1. News 3 does cost 500,000 units per showing (at most once a week): 6.3 and [`transport.md`](transport.md) 4.7.
+2. Subsidiary value: the counters, not the turnover; one index step up and one down (alternatives); c > 20 → 14 only
+   guards the trade window: 3.4.
+3. Factory production: DE8C = 1 selects **0x0B** cells; the sprite is read on the factory cell at its L0; the 0x3B
+   chain is 5, 5, 7, 7 from the previous cell: 1.8.
+4. Cell setter `1f6e:00aa`: 1.12 (verified).
+5. Off-map jittered cells: 1.12 (and the land-price edge, 2).
+6. Loop B runs after loop A without a new budget test; 50 ≤ e < 100 is growth mode: 1.3.
+7. Random-news list order (first candidate never picked) and group-0 cooldowns: 6.4, 6.5; plus the group-1 quirk.
+8. `DS:0x1AC2` is a constant (EXE data, never written, not saved); `DS:0x16A0` is the construction item 0x16 flag
+   (`2282:04d6`): 4.1, 6.5.
+9. Base-price palette: season file and band (3 without Day and Night), refreshed every hour; at a new game the
+   first prices use the menu screens' palette: 4.2.
+10. Events 7/10 zero only the finished Sunday's train-income history entry (no money); news 0x40 raises the
+    construction prices (and the scenario word): 6.3.
+11. Start cash: the remake's 12,539,156 is right ([`economy.md`](economy.md) 12).
