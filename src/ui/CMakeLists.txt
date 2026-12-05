@@ -18,6 +18,7 @@ openA4_add_module(ui
         src/message.cpp
         src/number_print.cpp
         src/system_menu.cpp
+        src/tile_picture.cpp
         src/title_flow.cpp
         src/window_stack.cpp
     DEPS oa4::core oa4::formats oa4::render)

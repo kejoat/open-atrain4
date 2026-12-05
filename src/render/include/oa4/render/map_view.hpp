@@ -155,6 +155,13 @@ public:
     // Throws formats::FormatError for D outside 0..15, a zoom other than 1/2 or missing half-size graphics.
     void draw(Framebuffer8& fb, const world::MapData& map, const MapViewport& view, const MapViewState& state = {});
 
+    // The map's sprite routine `152e:2066` for one sprite at full size in the normal view: sprite `id` with the
+    // special ids, the MH-driven shifts (`frame` = bits 6-7 of the height byte the routine reads, 0..3) and the
+    // mirror table, its own y offset added to at.y, index 0 transparent, clipped to `clip`. Used by the A4.FMT tile
+    // pictures (ui.md 2.10). An id without a sprite is logged and skipped.
+    void draw_sprite(Framebuffer8& fb, std::uint16_t id, Point at, int frame, Rect clip,
+                     const MapViewState& state = {});
+
     // Pixels the last draw() wrote below view.redraw (half size only): a caller that draws the bottom bar after the
     // map puts them back on top to show what the original shows.
     struct Pixel {

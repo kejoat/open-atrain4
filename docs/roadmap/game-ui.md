@@ -37,8 +37,8 @@ closing PROJEKT the lower panel shows `MENUC4A` until the next full redraw.
 G2b (stations and bus stops) status 2026-12-05: **done** in `src/app/src/tools/station_tools.cpp` (tool windows 33 / 38:
 type icons 0x3EA + T, footprint, price at (104, 274) with the dash of a refused position, `station_tool`) and
 `src/app/src/windows/station_window.cpp` (map click → window 85 / 86 / 87, `station_stage`). Framework addition:
-`WindowContext::network()` (read-only transport model, default from `GameSession::network()`). Open: the `I` pictures
-of the tool windows (renderer), the station rename (needs a command), the status texts of `3c1f:095a`.
+`WindowContext::network()` (read-only transport model, default from `GameSession::network()`). The `I` pictures of the tool
+windows and the office rows are drawn since 2026-12-05 (ui.md 2.10, `src/ui/src/tile_picture.cpp`). Open: the station rename (needs a command), the status texts of `3c1f:095a`.
 G3 (vehicles and schedules) status 2026-12-05: **implemented on the G2a branch** (`feat-ui-g3`): purchase 32 / 37,
 placement 31 / 36 with reversal marks, schedules 34 / 39 with windows 28 and 23, pixel and behaviour tests on
 synthetic data; framework additions identical to G13's (`WindowContext::network()` / `vehicle_texts()`,

@@ -3,6 +3,8 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -96,6 +98,14 @@ struct GameTables {
     // DGROUP windows of the city, land, subsidiary, stock-market and news rules (city-and-market.md; the sim module
     // interprets them, see oa4/sim/city/tables.hpp kCityDsRanges).
     std::vector<DgroupWindow> city_windows{};
+    // DGROUP windows of the office tool's storey-row pictures (ui.md 2.10, 16.3): the cell bytes of the built-in
+    // pictures (DS:0x0215, 9 bytes per entry), the row boxes (DS:0x3E78, 5 x x/y/w/h words) and their shifts
+    // (DS:0x3EA0, 15 x p1/p2 words).
+    std::vector<DgroupWindow> picture_windows{};
 };
+
+// Byte / little-endian word at DGROUP offset `ds` in `windows`; nullopt when no window holds it.
+[[nodiscard]] std::optional<std::uint8_t> dgroup_u8(std::span<const DgroupWindow> windows, std::uint32_t ds) noexcept;
+[[nodiscard]] std::optional<std::int16_t> dgroup_i16(std::span<const DgroupWindow> windows, std::uint32_t ds) noexcept;
 
 }  // namespace oa4::world

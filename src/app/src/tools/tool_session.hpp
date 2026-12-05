@@ -59,6 +59,8 @@ public:
     [[nodiscard]] bool remove_mode() const noexcept { return tool_mode(tool_) == 1; }
 
 protected:
+    // The tool window was just drawn (open), before its first draw_state.
+    virtual void on_window_drawn(WindowContext& /*ctx*/) {}
     // The window hook (2.8): marks and price of the tool's current state.
     virtual void draw_state(WindowContext& ctx) = 0;
     // A button of the tool window other than the two mode buttons (ids 1002...).

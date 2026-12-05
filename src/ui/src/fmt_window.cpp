@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <vector>
 
 #include "oa4/core/log.hpp"
 
@@ -123,7 +124,16 @@ DrawnWindow FmtRenderer::draw(Canvas& canvas, std::uint32_t id, std::int32_t x, 
                     canvas.outline(x + bx, y + by, x + bx + bw - 1, y + by + bh - 1, colour::grey);
                 }
                 if (upper == 'I' || upper == 'J') {
-                    ++out.skipped_records;  // small tile picture: format not decoded yet (spec 2.3)
+                    if (pictures_ != nullptr && r.numbers.size() >= 7) {
+                        // 2.10: p0, p1, p2, then the 35 cell codes (missing ones count as empty).
+                        std::vector<std::uint16_t> cells;
+                        for (std::size_t i = 7; i < r.numbers.size(); ++i) {
+                            cells.push_back(static_cast<std::uint16_t>(r.numbers[i]));
+                        }
+                        pictures_->draw(canvas, &r, num(r, 4), num(r, 5), num(r, 6), cells, {x + bx, y + by, bw, bh});
+                    } else {
+                        ++out.skipped_records;
+                    }
                 } else if (fonts_.asc16l != nullptr) {
                     const std::int32_t offset = left ? 0 : centred_text_offset(bw, r.text.size());
                     draw_text16(canvas, *fonts_.asc16l, r.text, x + bx + offset + 1, y + by + bevel + 3, colour::black);

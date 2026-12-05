@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -18,6 +19,8 @@
 #include "oa4/sim/city/tables.hpp"
 #include "oa4/ui/desktop.hpp"
 #include "oa4/ui/number_print.hpp"
+#include "oa4/ui/tile_picture.hpp"
+#include "oa4/world/game_tables.hpp"
 
 namespace oa4::app::tools {
 
@@ -162,6 +165,10 @@ protected:
         mark_buttons(ctx, static_cast<std::uint16_t>(kBuildButton + tool_mode(tool())), 0, 1);
         const int count = variant_count(tool());
         if (tool() == kTowerTool) {
+            if (rows_group_ != tower_group()) {  // 2282:361e: only when the group changed (DS:0x382E)
+                draw_row_pictures(ctx);
+                rows_group_ = tower_group();
+            }
             mark_buttons(ctx, static_cast<std::uint16_t>(kGroupButton + tower_group()), 12, 14);
             mark_buttons(ctx, static_cast<std::uint16_t>(kFirstIcon + variant_of(tool())), 2, 6);
             draw_storeys(ctx);
@@ -202,6 +209,9 @@ protected:
 
     void on_mode(WindowContext& ctx) override { on_cursor(ctx, cursor_cell()); }
 
+    // Window 48's hook first resets DS:0x382E, so a fresh window gets its row pictures.
+    void on_window_drawn(WindowContext& /*ctx*/) override { rows_group_ = -1; }
+
     void on_press(WindowContext& ctx, ScreenCell cell) override {
         build(ctx, command(ctx, cell));
         on_cursor(ctx, cursor_cell());
@@ -220,6 +230,38 @@ protected:
     }
 
 private:
+    std::int32_t rows_group_ = -1;  // group whose row pictures are on screen
+
+    // 2282:361e: the five storey-row pictures of the group, built-in pictures k = 60 + 5 G + row (ui.md 2.10) in the
+    // row boxes of DS:0x3E78 with the shifts of DS:0x3EA0, window at (16, 16).
+    void draw_row_pictures(WindowContext& ctx) const {
+        ui::TilePictures* pictures = ctx.desktop().resources().tile_pictures;
+        const world::GameTables* tables = ctx.game_tables();
+        if (pictures == nullptr || tables == nullptr || tables->picture_windows.empty()) {
+            OA4_LOG_DEBUG("app", "office tool: no sprites or tables; row pictures not drawn");
+            return;
+        }
+        static constexpr std::array<char, 15> kRowKeys{};  // cache keys of the 15 built-in pictures
+        const std::span<const world::DgroupWindow> win = tables->picture_windows;
+        const auto word = [&](std::uint32_t ds) {
+            return static_cast<std::int32_t>(world::dgroup_i16(win, ds).value_or(0));
+        };
+        const ui::CursorPause pause(ctx.desktop());
+        for (int row = 0; row < kTowerRows; ++row) {
+            const auto box_ds = static_cast<std::uint32_t>(0x3E78 + 8 * row);
+            const int entry = 5 * tower_group() + row;
+            const auto shift_ds = static_cast<std::uint32_t>(0x3EA0 + 4 * entry);
+            const std::array<std::uint16_t, ui::kPictureCells> cells =
+                ui::builtin_picture_cells(60 + entry, [&](std::size_t i) {
+                    return world::dgroup_u8(win, 0x0215 + static_cast<std::uint32_t>(i)).value_or(0);
+                });
+            const render::Rect box{kToolWindowAt.x + word(box_ds), kToolWindowAt.y + word(box_ds + 2), word(box_ds + 4),
+                                   word(box_ds + 6)};
+            pictures->draw(ctx.desktop().canvas(), &kRowKeys.at(static_cast<std::size_t>(entry)),
+                           ui::kGridPictureBase + 60 + entry, word(shift_ds), word(shift_ds + 2), cells, box);
+        }
+    }
+
     [[nodiscard]] std::int32_t variant() const noexcept { return variant_count(tool()) > 0 ? variant_of(tool()) : 0; }
     [[nodiscard]] std::int32_t group() const noexcept { return tool() == kTowerTool ? tower_group() : 0; }
 
