@@ -7,6 +7,7 @@ sidebar:
 ---
 
 import Status from '../../../components/Status.astro';
+import Screenshot from '../../../components/Screenshot.astro';
 
 The *Fahrplan* window (ZÜGE & BUSSE → Fahrplan) lists the stations a vehicle reaches and what it does at each. It
 looks like a timetable, but underneath it is a handful of simple settings.
@@ -54,6 +55,8 @@ behind it. So a simple line between two dead ends needs no loop. <Status kind="c
 
 **Month plan (SPEZIAL).** In months that are not selected the vehicle is frozen: it does not move at all and stays
 where it is. <Status kind="code" />
+
+<Screenshot shot="g-schedule-window" scale={1} alt="The ZUG-FAHRPLAN window: train grid, train type, a list of five timetable stops with platform, direction arrow, departure time and 1ST, and a station picture with route map at the right." caption="The timetable window of one train (R-R DIAGRAM DISPLAY in the English edition): stops in order, each with platform, direction, departure time and the first-departure marker; at the right the selected station with its monthly figures (German edition)." />
 
 ## What it affects
 

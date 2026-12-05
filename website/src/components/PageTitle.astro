@@ -21,7 +21,11 @@ const BANNERS: Record<string, typeof mapScreen> = {
 	modding: messageWindow,
 	reference: messageWindow,
 };
-const banner = BANNERS[section] ?? mapScreen;
+// per-page banner (src/assets/banners/<section>/<page>.webp, made by scripts/make-guide-pics.mjs), else the section's
+const pageBanners = import.meta.glob<{ default: ImageMetadata }>('../assets/banners/**/*.webp', { eager: true });
+const slug = entry.id.replace(/^de\//, '').replace(/\.mdx?$/, '');
+const own = pageBanners[`../assets/banners/${slug}.webp`]?.default;
+const banner = own ?? BANNERS[section] ?? mapScreen;
 const home = page(lang, '/');
 ---
 

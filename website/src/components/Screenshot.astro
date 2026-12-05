@@ -3,36 +3,14 @@
  * A screenshot of the running game in a game-style window, scaled up with hard pixels, always with the credit
  * line (owner decision 2026-12-04, ADR 0016). Files: src/assets/screenshots/, made by scripts/make-screenshots.mjs.
  */
-import mapScreen from '../assets/screenshots/map-screen.webp';
-import mapMessage from '../assets/screenshots/map-message.webp';
-import messageWindow from '../assets/screenshots/message-window.webp';
-import titleSystem from '../assets/screenshots/title-system.webp';
-import newGame from '../assets/screenshots/new-game.webp';
-import stockExchange from '../assets/screenshots/stock-exchange.webp';
-import catTrainBuy from '../assets/screenshots/cat-train-buy.webp';
-import catRailTool from '../assets/screenshots/cat-rail-tool.webp';
-import catRoadTool from '../assets/screenshots/cat-road-tool.webp';
-import catStationTool from '../assets/screenshots/cat-station-tool.webp';
-import catVehicleMenu from '../assets/screenshots/cat-vehicle-menu.webp';
-import catSubsidiaries from '../assets/screenshots/cat-subsidiaries.webp';
-
-const SHOTS = {
-	'map-screen': mapScreen,
-	'map-message': mapMessage,
-	'message-window': messageWindow,
-	'title-system': titleSystem,
-	'new-game': newGame,
-	'stock-exchange': stockExchange,
-	'cat-train-buy': catTrainBuy,
-	'cat-rail-tool': catRailTool,
-	'cat-road-tool': catRoadTool,
-	'cat-station-tool': catStationTool,
-	'cat-vehicle-menu': catVehicleMenu,
-	'cat-subsidiaries': catSubsidiaries,
-};
+const modules = import.meta.glob<{ default: ImageMetadata }>('../assets/screenshots/*.webp', { eager: true });
+// file name (without .webp) -> image; scripts/make-screenshots.mjs and make-guide-pics.mjs write the files
+const SHOTS: Record<string, ImageMetadata> = Object.fromEntries(
+	Object.entries(modules).map(([file, m]) => [file.replace(/^.*\/|\.webp$/g, ''), m.default]),
+);
 
 interface Props {
-	shot: keyof typeof SHOTS;
+	shot: string;
 	alt: string;
 	caption?: string;
 	/** integer zoom of the 640 x 480 game pixels on wide screens (the picture still shrinks on small screens) */
@@ -44,6 +22,7 @@ interface Props {
 
 const { shot, alt, caption, scale = 1, class: className, eager = false } = Astro.props;
 const img = SHOTS[shot];
+if (!img) throw new Error(`Screenshot: unknown shot "${shot}"`);
 ---
 
 <figure class:list={['a4-shot', className]}>

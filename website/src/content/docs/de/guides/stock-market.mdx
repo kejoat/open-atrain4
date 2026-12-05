@@ -8,6 +8,7 @@ sidebar:
 import Status from '../../../../components/Status.astro';
 import Advisor from '../../../../components/Advisor.astro';
 import AtAGlance from '../../../../components/AtAGlance.astro';
+import Screenshot from '../../../../components/Screenshot.astro';
 
 <AtAGlance>
 - Geöffnet **Montag bis Freitag, 9:00–16:59**; die Kurse ändern sich nur um **4:00** an Werktagen. Jeder Handel kostet
@@ -63,6 +64,8 @@ zusätzlich mit den Original-Routinen des Spiels in einem Emulator nachgeprüft.
 - Pro Aktie: **5 × r DM**, mit r = 18 + (heutiger Kurs − Kurs vom letzten Samstag in DM) / 200, höchstens 28.
 - Ein Kurs **unter** dem vom letzten Samstag ergibt das **Maximum** (ein Überlauf im Original).
 - Jede Aktie zahlt also **90 bis 140 DM**, egal was sie kostet. Dividenden sind Ertrag und werden mit 50 % versteuert.
+
+<Screenshot shot="stock-exchange" scale={2} alt="Das Börsenfenster vor einem Kursticker: Firmenliste, Aktienzahlen, ein 13-Wochen-Diagramm und der Kauf-Reiter mit Stückzahl, Wert und Gebühr." caption="Die Börse: deine Firma A IV und die anderen in der Liste, ein 13-Wochen-Kursdiagramm und darunter der Reiter KAUF mit Stückzahl, Wert und Gebühr." />
 
 ## Was die Börse beeinflusst
 
