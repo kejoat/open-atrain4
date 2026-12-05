@@ -14,6 +14,7 @@ openA4_add_module(app
         src/session.cpp
         src/texts.cpp
         src/user_data.cpp
+        src/video_player.cpp
         ${OA4_APP_GAME_UI_SOURCES}
     DEPS oa4::core oa4::formats oa4::content oa4::mods oa4::scripting oa4::world oa4::sim oa4::save oa4::render oa4::ui
          oa4::viewer_data)
