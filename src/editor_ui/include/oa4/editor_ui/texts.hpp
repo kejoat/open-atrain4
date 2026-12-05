@@ -48,6 +48,7 @@ enum class Str : std::uint16_t {
     tool_station,
     tool_demolish,
     tool_vehicle,
+    tool_super_project,
     tool_scenario,
     tool_later,
     tool_height_hint,

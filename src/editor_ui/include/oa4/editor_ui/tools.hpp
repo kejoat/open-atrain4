@@ -20,6 +20,7 @@ enum class Tool : std::uint8_t {
     station,
     demolish,
     vehicle,
+    super_project,
     scenario
 };
 

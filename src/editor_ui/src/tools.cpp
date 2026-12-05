@@ -6,7 +6,7 @@ namespace oa4::editor_ui {
 
 namespace {
 
-constexpr std::array<ToolInfo, 11> kTools{{
+constexpr std::array<ToolInfo, 12> kTools{{
     {.tool = Tool::select, .name = Str::tool_select, .key = 'S', .available = true},
     {.tool = Tool::height, .name = Str::tool_height, .key = 'H', .available = true},
     {.tool = Tool::ground, .name = Str::tool_ground, .key = 'G', .available = true},
@@ -17,6 +17,7 @@ constexpr std::array<ToolInfo, 11> kTools{{
     {.tool = Tool::station, .name = Str::tool_station, .key = 'A', .available = true},
     {.tool = Tool::demolish, .name = Str::tool_demolish, .key = 'D', .available = true},
     {.tool = Tool::vehicle, .name = Str::tool_vehicle, .key = 'V', .available = true},
+    {.tool = Tool::super_project, .name = Str::tool_super_project, .key = 'P', .available = true},
     {.tool = Tool::scenario, .name = Str::tool_scenario, .key = 'C', .available = false},
 }};
 

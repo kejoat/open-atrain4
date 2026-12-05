@@ -24,6 +24,7 @@
 #include "oa4/editor/document.hpp"
 #include "oa4/editor/export.hpp"
 #include "oa4/editor_ui/panels/catalogue_panel.hpp"
+#include "oa4/editor_ui/super_project_tool.hpp"
 #include "oa4/editor_ui/terrain_tool.hpp"
 #include "oa4/editor_ui/texts.hpp"
 #include "oa4/editor_ui/tools.hpp"
@@ -149,6 +150,9 @@ public:
     // `remove` = right button takes it off the map) as one undo step at vehicle_level(cell). Refusals go to the status
     // line. Returns true when the command ran without a refusal.
     bool vehicle_click(render::Point cell, bool remove = false);
+    // Super Project tool: set (left) or clear (right) the chosen project through the line of `cell`; one undo step.
+    bool super_project_click(render::Point cell, bool remove = false);
+    [[nodiscard]] SuperProjectTool& super_project_tool() noexcept { return super_project_; }
     // The level of a vehicle click: the working level (0..11), else the highest track level at the cell, else ground.
     [[nodiscard]] std::int32_t vehicle_level(render::Point cell) const;
     [[nodiscard]] VehicleTool& vehicle_tool() noexcept { return vehicle_; }
@@ -263,6 +267,7 @@ private:
     TransportTool transport_{};
     TowerTool tower_{};
     VehicleTool vehicle_{};
+    SuperProjectTool super_project_{};
     // The tower panel's storey preview and the inputs it was drawn for.
     std::vector<TowerPart> tower_parts_{};
     std::array<std::int32_t, 4> tower_key_{-1, -1, -1, -1};
