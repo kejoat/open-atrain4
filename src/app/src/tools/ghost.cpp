@@ -35,8 +35,8 @@ std::vector<std::string> reason_lines(WindowContext& ctx, const sim::cmd::Result
     const ui::UiResources& res = ctx.desktop().resources();
     if ((r.message_a != 0 || r.message_b != 0) && res.dial != nullptr && res.pname != nullptr) {
         try {
-            const auto m = ui::resolve_message({.speaker = r.message_a, .dialog = r.message_b, .own_text = {}}, *res.dial, *res.pname,
-                                               true, {});
+            const auto m = ui::resolve_message({.speaker = r.message_a, .dialog = r.message_b, .own_text = {}},
+                                               *res.dial, *res.pname, true, {});
             if (m && !m->lines.empty()) {
                 return m->lines;
             }
@@ -291,8 +291,8 @@ void GhostOverlay::paint_box(WindowContext& ctx) {
         return;
     }
     const ui::CursorPause pause(ctx.desktop());
-    box_rect_ = draw_reason_box(ctx.desktop().canvas(), *font, plan_->reason, plan_->anchor, plan_->clip, plan_->exclude,
-                                box_);
+    box_rect_ =
+        draw_reason_box(ctx.desktop().canvas(), *font, plan_->reason, plan_->anchor, plan_->clip, plan_->exclude, box_);
 }
 
 void GhostOverlay::lift_box(WindowContext& ctx) {

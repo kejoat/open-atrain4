@@ -10,9 +10,9 @@
 #include <optional>
 #include <vector>
 
+#include "ghost.hpp"
 #include "oa4/app/windows/registry.hpp"
 #include "oa4/render/geometry.hpp"
-#include "ghost.hpp"
 #include "oa4/sim/commands/execute.hpp"
 
 namespace oa4::app::tools {
@@ -79,8 +79,8 @@ protected:
     // takes the ghost preview away (show_ghost draws the new one).
     void show_outline(WindowContext& ctx, const std::vector<ScreenCell>& cells);
     void hide_outline(WindowContext& ctx) { show_outline(ctx, {}); }
-    // Remake extra P2 (ghost.hpp): command as it would come out, semi-transparent under the outline (emove: the
-    // part it takes away highlighted), red with the reason when refused; ootprint is tinted red when not even the
+    // Remake extra P2 (ghost.hpp): `command` as it would come out, semi-transparent under the outline (`remove`: the
+    // part it takes away highlighted), red with the reason when refused; `footprint` is tinted red when not even the
     // free run gives a picture. Does nothing while the option is off (vanilla).
     void show_ghost(WindowContext& ctx, const sim::cmd::Command& command, bool remove,
                     const std::vector<ScreenCell>& footprint);
@@ -101,7 +101,7 @@ private:
     [[nodiscard]] std::optional<ScreenCell> cell_at(WindowContext& ctx, render::Point p) const;
     [[nodiscard]] render::Rect map_clip(WindowContext& ctx) const;
     void xor_outline(WindowContext& ctx);
-    // Canvas pixels of the cells' diamonds on the picking plane (ill: the inside, else the edges), clipped to the
+    // Canvas pixels of the cells' diamonds on the picking plane (`fill`: the inside, else the edges), clipped to the
     // tool's part of the map view, sorted and unique.
     [[nodiscard]] std::vector<render::Point> cell_pixels(WindowContext& ctx, const std::vector<ScreenCell>& cells,
                                                          bool fill) const;

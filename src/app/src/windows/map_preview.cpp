@@ -18,7 +18,8 @@ constexpr std::size_t kDrRow = world::kDrLevels;  // DR.DAT: 12 sprite ids per t
 constexpr std::int32_t kSideMargin = 32;          // sprites reach at most about one cell beside their diamond
 
 // Rows (`row` bytes each) of `a` and `b` that differ; empty when the layers have other sizes than expected.
-std::vector<bool> changed_rows(const std::vector<std::uint8_t>& a, const std::vector<std::uint8_t>& b, std::size_t row) {
+std::vector<bool> changed_rows(const std::vector<std::uint8_t>& a, const std::vector<std::uint8_t>& b,
+                               std::size_t row) {
     if (a.size() != b.size() || a.size() % row != 0) {
         return {};
     }
@@ -64,13 +65,14 @@ std::vector<render::Point> changed_cells(const world::MapData& before, const wor
         const std::uint16_t mr = mr_word(b.mr, i);
         bool changed = a.mb[i] != b.mb[i] || mr_word(a.mr, i) != mr || differs(a.mh, b.mh, i) || differs(a.ma, b.ma, i);
         if (!changed) {
-            const std::size_t type = static_cast<std::size_t>(b.mb[i]) + ((static_cast<std::size_t>(mr) >> 12U & 3U) << 8U);
+            const std::size_t type =
+                static_cast<std::size_t>(b.mb[i]) + ((static_cast<std::size_t>(mr) >> 12U & 3U) << 8U);
             const std::size_t track = static_cast<std::size_t>(mr) & 0x3FFU;
             changed = (type < types.size() && types[type]) || (track < tracks.size() && tracks[track]);
         }
         if (changed) {
-            cells.push_back({static_cast<std::int32_t>(i % world::kMapSize),
-                             static_cast<std::int32_t>(i / world::kMapSize)});
+            cells.push_back(
+                {static_cast<std::int32_t>(i % world::kMapSize), static_cast<std::int32_t>(i / world::kMapSize)});
         }
     }
     return cells;

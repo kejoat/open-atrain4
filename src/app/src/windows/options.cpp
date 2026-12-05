@@ -34,7 +34,7 @@ constexpr std::int32_t kExtrasPitch = 37;
 constexpr std::int32_t kColumnW = 192;
 constexpr std::int32_t kExtrasBottom = 11;
 constexpr std::int32_t kDialogHeight = 480;  // the centred dialog area (ADR 0007)
-constexpr int kExtraSections = 7;  // the last one (ghost preview, P2) alone in its row
+constexpr int kExtraSections = 7;            // the last one (ghost preview, P2) alone in its row
 // The last row holds the volumes (Settings::music_volume / effects_volume, 0..100, 0 = off; settings_changed() hands
 // them to the sound board and saves): a caption, then a - button, the value and a + button. Keys: - / + (music) and
 // , / . (effects); the mouse wheel over a volume's section turns it.

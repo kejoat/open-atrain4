@@ -1,9 +1,10 @@
 // Remake extra P2: ghost preview and removal highlight (docs/design/ghost-preview.md) on synthetic data. The context
 // previews commands like the game (cmd::preview on a copy, the map of the copy through app::network_map_data and
-// app::render_preview) with a test painter that colours every cell's diamond by its layers, and a test palette. Checked:
-// the palette mixes, the ghost styles and their exact restore, the cells a command changes, the station tool's valid /
-// refused / removal ghosts with the reason box, a rail drag (a track extension), the station window's VERGR / VERKL
-// stage preview, and that with the option off the tool screens are pixel-identical to a context without the extra.
+// app::render_preview) with a test painter that colours every cell's diamond by its layers, and a test palette.
+// Checked: the palette mixes, the ghost styles and their exact restore, the cells a command changes, the station tool's
+// valid / refused / removal ghosts with the reason box, a rail drag (a track extension), the station window's VERGR /
+// VERKL stage preview, and that with the option off the tool screens are pixel-identical to a context without the
+// extra.
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <memory>
@@ -91,11 +92,11 @@ formats::A4Fmt ghost_fmt() {
                    rec('I', {6, 32, 99, 48, 532, 112, 4})}),
               win(33, 112, 284, station_tool_window("BAHNHOF")),
               win(86, 256, 160,
-                  {rec('D', {9, 11, 80, 20}, "BAHNHOF"), rec('C', {88, 11, 159, 20}), rec('D', {9, 104, 64, 20}, "BAHNHOF"),
-                   rec('C', {72, 104, 88, 20}, "VERKL"), rec('C', {160, 104, 88, 20}, "VERGR"),
-                   rec('D', {9, 128, 64, 20}, " KOST"), rec('d', {72, 128, 88, 20}), rec('d', {159, 128, 88, 20}),
-                   rec('0', {10, 37}, "PASSAGIERE/MONAT:"), rec('0', {10, 56}, "FRACHT/MONAT"),
-                   rec('0', {10, 75}, "UMSATZRANG / MONAT")})});
+                  {rec('D', {9, 11, 80, 20}, "BAHNHOF"), rec('C', {88, 11, 159, 20}),
+                   rec('D', {9, 104, 64, 20}, "BAHNHOF"), rec('C', {72, 104, 88, 20}, "VERKL"),
+                   rec('C', {160, 104, 88, 20}, "VERGR"), rec('D', {9, 128, 64, 20}, " KOST"),
+                   rec('d', {72, 128, 88, 20}), rec('d', {159, 128, 88, 20}), rec('0', {10, 37}, "PASSAGIERE/MONAT:"),
+                   rec('0', {10, 56}, "FRACHT/MONAT"), rec('0', {10, 75}, "UMSATZRANG / MONAT")})});
 }
 
 // A context like the game's for the map tools, without the extra (what the other tool tests use).
@@ -182,9 +183,7 @@ public:
         REQUIRE(e != nullptr);
         return manager.open(*this, *e);
     }
-    [[nodiscard]] std::vector<std::uint8_t> pixels() const {
-        return {fb.pixels().begin(), fb.pixels().end()};
-    }
+    [[nodiscard]] std::vector<std::uint8_t> pixels() const { return {fb.pixels().begin(), fb.pixels().end()}; }
     // The part of the map view right of the tool windows (x 128..479), row by row.
     [[nodiscard]] std::vector<std::uint8_t> map_area() const {
         std::vector<std::uint8_t> out;
@@ -217,9 +216,8 @@ public:
         ++previews;
         app::MapPreview p;
         std::optional<world::MapData> after;
-        p.result = cmd::preview(c, target(), free, [&](const cmd::Target& t) {
-            after = app::network_map_data(*t.net, av, "test");
-        });
+        p.result = cmd::preview(c, target(), free,
+                                [&](const cmd::Target& t) { after = app::network_map_data(*t.net, av, "test"); });
         if (after) {
             const world::MapData before = app::network_map_data(world.net, av, "test");
             app::render_preview(p, before, *after, *map_viewport(), map_magnifier(), clip, paint_cells);
@@ -388,11 +386,9 @@ TEST_CASE("ghost preview: changed cells and the before / after pictures of a com
     cmd::Controls controls;
     const cmd::Target t{.state = &w.state, .rules = &w.rules, .net = &w.net, .city = &w.c, .controls = &controls};
     std::optional<world::MapData> after;
-    const cmd::Result r = cmd::preview(cmd::StationTool{.bus = 0, .type = 1, .remove = 0, .x = 40, .ys = 38,
-                                                        .view_level = 15},
-                                       t, false, [&](const cmd::Target& copy) {
-                                           after = app::network_map_data(*copy.net, av, "test");
-                                       });
+    const cmd::Result r =
+        cmd::preview(cmd::StationTool{.bus = 0, .type = 1, .remove = 0, .x = 40, .ys = 38, .view_level = 15}, t, false,
+                     [&](const cmd::Target& copy) { after = app::network_map_data(*copy.net, av, "test"); });
     REQUIRE(r.ok());
     REQUIRE(after.has_value());
     CHECK_FALSE(w.net.stations.active(0));  // the real network is untouched
