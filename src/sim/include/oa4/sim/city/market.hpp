@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cstdint>
+#include <span>
 
 #include "oa4/sim/city/state.hpp"
 #include "oa4/sim/game_state.hpp"
@@ -19,6 +20,11 @@ inline constexpr std::array<std::uint8_t, kCompanyCount> kVolatility{30, 20, 20,
 
 // Palette bank of the map screen at `hour` in `season` (formats/palettes.md "Bank by hour").
 [[nodiscard]] unsigned palette_bank(unsigned season, unsigned hour) noexcept;
+// The base-price inputs of 4.2 from the player's files: the first 68 bytes of each of the 8 banks of PLT1/PLT2/PLT3.COL
+// (`palettes`, 6,144 bytes each; a file of another size leaves its words 0) and BASE.DAT (up to 36 words). Returns the
+// number of palette files used. The day/night option (DS:0x0EEC) is left as it is.
+unsigned set_base_inputs(BasePriceSource& bases, const std::array<std::span<const std::uint8_t>, 3>& palettes,
+                         std::span<const std::uint8_t> base_dat) noexcept;
 // The 36 base prices the stock routines read (4.2): vanilla = far pointer + palette words; with the rule option
 // fix.market.stock_base_prices = BASE.DAT.
 [[nodiscard]] std::array<std::uint16_t, kCompanyCount> effective_bases(const City& city, const GameState& state);

@@ -35,6 +35,7 @@
 #include "oa4/render/framebuffer.hpp"
 #include "oa4/render/magnify.hpp"
 #include "oa4/render/map_view.hpp"
+#include "oa4/sim/city/state.hpp"
 #include "oa4/sim/rules.hpp"
 #include "oa4/ui/clock.hpp"
 #include "oa4/ui/cursor.hpp"
@@ -294,6 +295,8 @@ private:
     static constexpr int kAdvisor = 0x21;  // speaker of loan reminders and annual reports (economy.md 7, 9.4)
     static constexpr int kBanker = 0x1C;   // banker portrait (economy.md 9.1, 9.3)
     void settings_changed();
+    // The stock base-price inputs of the player's data (PLT1..3.COL, BASE.DAT) and the day/night option.
+    [[nodiscard]] sim::city::BasePriceSource stock_bases() const;
     void apply_scroll_options();
     [[nodiscard]] render::Point window_position(render::Size size) const;
     [[nodiscard]] std::string t(Text id) const { return text(id, language()); }

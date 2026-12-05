@@ -99,23 +99,18 @@ std::vector<std::uint8_t> read_optional(const std::filesystem::path& path) {
 // Inputs of the stock base prices (city-and-market.md 4.2) from the player's game folder: the first 68 bytes of
 // every bank of PLT1..3.COL, the day/night option of DIP.DAT and BASE.DAT for the fixed-bases rule option.
 void load_base_prices(oa4::sim::city::BasePriceSource& bases, const std::filesystem::path& game) {
-    for (std::size_t file = 0; file < 3; ++file) {
-        const auto bytes = read_optional(game / std::format("PLT{}.COL", file + 1));
-        if (bytes.size() != 6144) {
+    std::array<std::vector<std::uint8_t>, 3> files;
+    for (std::size_t file = 0; file < files.size(); ++file) {
+        files[file] = read_optional(game / std::format("PLT{}.COL", file + 1));
+        if (files[file].size() != 6144) {
             OA4_LOG_WARN("cli", "sim run: {} missing or not 6144 bytes; its palette words stay 0",
                          oa4::log::path_str(game / std::format("PLT{}.COL", file + 1)));
-            continue;
-        }
-        for (std::size_t bank = 0; bank < 8; ++bank) {
-            std::copy_n(bytes.begin() + static_cast<std::ptrdiff_t>(bank * 768), 68, bases.palette[file][bank].begin());
         }
     }
+    const auto base = read_optional(game / "BASE.DAT");
+    (void)oa4::sim::city::set_base_inputs(bases, {files[0], files[1], files[2]}, base);
     const auto dip = read_optional(game / "DIP.DAT");
     bases.day_night = dip.size() >= 0x10 ? (dip[0x0E] | (dip[0x0F] << 8U)) != 0 : true;  // no file: default 1
-    const auto base = read_optional(game / "BASE.DAT");
-    for (std::size_t i = 0; i < oa4::sim::kCompanyCount && 2 * i + 1 < base.size(); ++i) {
-        bases.base_dat[i] = static_cast<std::uint16_t>(base[2 * i] | (base[2 * i + 1] << 8U));
-    }
 }
 
 // The city/market state of the map's AV.DAT (saves.md 4.2) as a new game reads it (economy.md 12 step 1): the
