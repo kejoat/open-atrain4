@@ -188,3 +188,20 @@ TEST_CASE("vehicle placement: the bus tool selects bus slots", "[app][tools][g3]
     CHECK(ctx.messages == std::vector<std::string>{"0/57"});
     CHECK(ctx.issued.size() == 1);
 }
+
+TEST_CASE("vehicle placement: on a map magnified 2x a click hits the cell under the mouse",
+          "[app][tools][g3][magnify]") {
+    G3Context ctx;
+    ctx.magnify = 2;
+    // The line of setup_line, moved into the part of the map the 2x view shows.
+    const tr::Cell start = ctx.world.step({36, 30}, 1, 5);  // the click cell (36, 30) is 5 steps along the line
+    ctx.world.lay(start, 5, 8, 0x41);
+    ctx.world.state.cash = 100'000'000;
+    REQUIRE(tr::buy_train(ctx.world.net, ctx.world.state, 2, kModel, 2).ok());
+    open_placement(ctx, "tool_train_placement", 2);
+    const tr::Cell click = ctx.world.step(start, 5, 5);
+    ctx.click(cell_point_2x(click));
+    REQUIRE(ctx.issued.size() == 1);
+    CHECK(cmd::to_string(ctx.issued[0]) ==
+          cmd::to_string(cmd::VehiclePlace{.slot = 2, .x = click.x, .y = click.y, .level = 3}));
+}

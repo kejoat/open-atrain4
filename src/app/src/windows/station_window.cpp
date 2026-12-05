@@ -154,7 +154,8 @@ public:
             return Step::close;
         }
         const render::Point mouse = ctx.desktop().input().position();
-        const std::optional<render::Pick> pick = render::pick_cell(*view, flat_heights(), mouse, kPlaneLevel);
+        const std::optional<render::Pick> pick =
+            render::pick_cell(*view, flat_heights(), ctx.map_point(mouse), kPlaneLevel);
         if (!pick) {
             return Step::close;
         }

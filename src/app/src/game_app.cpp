@@ -168,14 +168,14 @@ public:
         if (app_.screen_ != Screen::map) {
             return std::nullopt;
         }
-        return render::make_viewport(app_.camera_, app_.layout_.map_view);
+        return app_.map_viewport();  // zoom and magnification as drawn
     }
+    render::Magnifier map_magnifier() override { return app_.magnifier(); }
     void paint_map(render::Rect clip) override {
         if (!app_.desk_ || app_.screen_ != Screen::map) {
             return;
         }
-        render::MapViewport view = render::make_viewport(app_.camera_, app_.layout_.map_view);
-        const render::Rect& v = view.redraw;
+        const render::Rect& v = app_.layout_.map_view;  // canvas pixels, also when magnified
         const std::int32_t x1 = std::max(v.x, clip.x);
         const std::int32_t y1 = std::max(v.y, clip.y);
         const std::int32_t x2 = std::min(v.x + v.w, clip.x + clip.w);
@@ -183,12 +183,32 @@ public:
         if (x2 <= x1 || y2 <= y1) {
             return;
         }
-        view.redraw = {x1, y1, x2 - x1, y2 - y1};
+        const render::Rect part{x1, y1, x2 - x1, y2 - y1};
         const ui::CursorPause pause(*app_.desk_);
         const bool hovered = app_.desk_->hover().suspend(app_.desk_->canvas());
-        app_.canvas_.fill_rect(view.redraw, 0);
+        app_.canvas_.fill_rect(part, 0);
         if (app_.res_.painter != nullptr && app_.session_) {
-            app_.res_.painter->draw(app_.canvas_, app_.session_->map_data(), view);
+            const render::Magnifier m = app_.magnifier();
+            if (m.scale() > 1) {
+                // The whole source picture, then only the canvas pixels of `part` scaled up from it.
+                if (app_.magnified_.size() != m.source_size()) {
+                    app_.magnified_.resize(m.source_size());
+                }
+                app_.magnified_.fill(0);
+                app_.res_.painter->draw(app_.magnified_, app_.session_->map_data(), app_.map_viewport());
+                for (std::int32_t y = y1; y < y2; ++y) {
+                    for (std::int32_t x = x1; x < x2; ++x) {
+                        const render::Point s = m.to_source({x, y});
+                        if (s.x >= 0 && s.y >= 0 && s.x < app_.magnified_.width() && s.y < app_.magnified_.height()) {
+                            app_.canvas_.put({x, y}, app_.magnified_.at(s));
+                        }
+                    }
+                }
+            } else {
+                render::MapViewport view = app_.map_viewport();
+                view.redraw = part;
+                app_.res_.painter->draw(app_.canvas_, app_.session_->map_data(), view);
+            }
         }
         if (y2 > app_.layout_.bottom_row.y) {
             ui::draw_bottom_bar(*app_.desk_, app_.layout_);  // widescreen: the view runs under the bar

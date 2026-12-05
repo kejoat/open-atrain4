@@ -94,8 +94,12 @@ public:
     void play_sound(std::string_view /*clip*/) override {}
     void set_palette(std::optional<app::PaletteChoice> /*palette*/) override {}
     std::optional<render::MapViewport> map_viewport() override {
-        return render::make_viewport(render::Camera{.cell_x = 30, .cell_y = 20}, kView);
+        const render::Magnifier m = map_magnifier();
+        return render::make_viewport(render::Camera{.cell_x = 30, .cell_y = 20},
+                                     m.scale() > 1 ? m.source_rect() : kView);
     }
+    render::Magnifier map_magnifier() override { return {kView, magnify}; }
+    std::int32_t magnify = 1;  // 2: the map view magnified 2x (render/magnify.hpp)
     void paint_map(render::Rect clip) override { paints.push_back(clip); }
     const tr::Network* network() override { return &world.net; }
 
@@ -154,6 +158,20 @@ render::Point cell_point(tr::Cell cell) {
     const render::MapViewport view = render::make_viewport(render::Camera{.cell_x = 30, .cell_y = 20}, kView);
     const render::Diamond d = render::cell_diamond(view, mh, {cell.x, cell.y}, 3);
     const render::Point p{d.corner[0].x, (d.corner[0].y + d.corner[3].y) / 2};
+    REQUIRE(p.x >= 128);
+    REQUIRE(p.x < kView.x + kView.w);
+    REQUIRE(p.y >= kView.y);
+    REQUIRE(p.y < kView.y + kView.h);
+    return p;
+}
+
+// The canvas point of a cell on the map magnified 2x: the cell is picked in the source picture (render/magnify.hpp).
+render::Point cell_point_2x(tr::Cell cell) {
+    static const std::vector<std::uint8_t> mh(static_cast<std::size_t>(world::kMapCells), 0);
+    const render::Magnifier m{kView, 2};
+    const render::MapViewport view = render::make_viewport(render::Camera{.cell_x = 30, .cell_y = 20}, m.source_rect());
+    const render::Diamond d = render::cell_diamond(view, mh, {cell.x, cell.y}, 3);
+    const render::Point p = m.to_canvas(render::Point{d.corner[0].x, (d.corner[0].y + d.corner[3].y) / 2});
     REQUIRE(p.x >= 128);
     REQUIRE(p.x < kView.x + kView.w);
     REQUIRE(p.y >= kView.y);
@@ -375,4 +393,19 @@ TEST_CASE("station window: window 85 for a small station, window 87 for a bus st
     CHECK(ctx.at(128 + 0xE4, yb + 0x39 + 2) == kNumberInk);
     ctx.click(cell_point(cursor), ui::Button::right);
     CHECK(ctx.manager.empty());
+}
+
+TEST_CASE("station tool: on a map magnified 2x a click hits the cell under the mouse", "[app][tools][g2b][magnify]") {
+    StationContext ctx;
+    ctx.magnify = 2;
+    const tr::Cell site{36, 30};
+    lay_station_track(ctx.world, site);
+    open_fresh(ctx, "tool_station", 1);
+    ctx.move(cell_point_2x(site));
+    ctx.click(cell_point_2x(site));
+    REQUIRE(ctx.issued.size() == 1);
+    const auto* st = std::get_if<cmd::StationTool>(&ctx.issued.front());
+    REQUIRE(st != nullptr);
+    CHECK(st->x == site.x);
+    CHECK(st->ys == site.y - 6);
 }

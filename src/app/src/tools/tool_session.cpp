@@ -206,8 +206,9 @@ render::Rect MapToolWindow::map_clip(WindowContext& ctx) const {
         return {};
     }
     // The original recomputes the view bounds with the window's right edge as the left one (16.1 step 1): the map
-    // part under the tool window is neither picked nor drawn.
-    const render::Rect v = view->redraw;
+    // part under the tool window is neither picked nor drawn. In canvas pixels, also on a magnified map.
+    const render::Magnifier m = ctx.map_magnifier();
+    const render::Rect v = m.scale() > 1 ? m.view : view->redraw;
     const std::int32_t left = std::max(v.x, window_rect_.x + window_rect_.w);
     return {left, v.y, v.x + v.w - left, v.h};
 }
@@ -217,7 +218,7 @@ std::optional<ScreenCell> MapToolWindow::cell_at(WindowContext& ctx, render::Poi
     if (!view || !map_clip(ctx).contains(p)) {
         return std::nullopt;
     }
-    const std::optional<render::Pick> pick = render::pick_cell(*view, flat_heights(), p, kPlaneLevel);
+    const std::optional<render::Pick> pick = render::pick_cell(*view, flat_heights(), ctx.map_point(p), kPlaneLevel);
     if (!pick) {
         return std::nullopt;
     }
@@ -255,6 +256,21 @@ void MapToolWindow::show_outline(WindowContext& ctx, const std::vector<ScreenCel
         line_points(top, r, points);
         line_points(r, b, points);
         line_points(b, left, points);
+    }
+    const render::Magnifier m = ctx.map_magnifier();
+    if (const std::int32_t f = m.scale(); f > 1) {
+        // The outline was computed in the magnified source picture: each of its pixels covers f x f canvas pixels.
+        std::vector<render::Point> canvas_points;
+        canvas_points.reserve(points.size() * static_cast<std::size_t>(f * f));
+        for (const render::Point p : points) {
+            const render::Point c = m.to_canvas(p);
+            for (std::int32_t dy = 0; dy < f; ++dy) {
+                for (std::int32_t dx = 0; dx < f; ++dx) {
+                    canvas_points.push_back({c.x + dx, c.y + dy});
+                }
+            }
+        }
+        points = std::move(canvas_points);
     }
     std::erase_if(points, [&clip](render::Point p) { return !clip.contains(p); });
     std::sort(points.begin(), points.end(),
