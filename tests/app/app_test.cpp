@@ -284,6 +284,12 @@ TEST_CASE("settings round trip, DIP.DAT defaults, user folders", "[app][settings
     }
     CHECK(app::load_settings(dir / "odd2.json", found).editor_ui_scale == 75);
     CHECK(app::load_settings(dir / "missing.json", found).editor_ui_scale == 0);
+    // The mod index is off by default, has no URL built in, and round-trips when the player sets one (D4).
+    CHECK_FALSE(app::Settings{}.mod_index.enabled);
+    CHECK(app::Settings{}.mod_index.url.empty());
+    s.mod_index = {.enabled = true, .url = "file:///C:/mods/index.json", .public_key = "RWQ="};
+    REQUIRE(app::save_settings(dir / "index.json", s, nullptr));
+    CHECK(app::load_settings(dir / "index.json", found).mod_index == s.mod_index);
 
     std::vector<std::uint8_t> dip(32, 0);
     dip[0x04] = 1;

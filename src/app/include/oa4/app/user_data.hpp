@@ -34,6 +34,8 @@ struct UserDirs {
     bool portable = false;
 
     [[nodiscard]] std::filesystem::path config_file() const { return root / "openA4.json"; }
+    // Verified copy of the mod index and its rollback state (design docs/design/mod-index.md 5.2).
+    [[nodiscard]] std::filesystem::path mod_index_cache() const { return root / "cache" / "mod-index"; }
     // Slot folder SAV01..SAV10 (slot 1..10).
     [[nodiscard]] std::filesystem::path slot_folder(unsigned slot) const;
 };
@@ -78,6 +80,15 @@ struct ModChoices {
     friend bool operator==(const ModChoices&, const ModChoices&) = default;
 };
 
+// The online mod index (design docs/design/mod-index.md): off by default and no URL built in (D4: no hosting). The
+// game contacts the URL only when the player asks for it.
+struct ModIndexSettings {
+    bool enabled = false;
+    std::string url{};         // index.json, https:// or file://
+    std::string public_key{};  // an extra trusted key: the base64 line of a minisign .pub file
+    friend bool operator==(const ModIndexSettings&, const ModIndexSettings&) = default;
+};
+
 struct Settings {
     std::optional<Language> language;  // menu language; unset = the edition's language
     bool messages = true;              // DS:0x0EE0
@@ -89,8 +100,9 @@ struct Settings {
     std::string editor_dosbox_drive_c{};  // map editor "Copy to DOSBox" target (a DOSBox drive C folder, UTF-8)
     int zoom = 0;  // whole-number zoom of the map screen canvas; 0 = automatic (render::auto_zoom)
     Extras extras{};
-    ModChoices mods{};         // System > Mods
-    sim::RuleOptions rules{};  // bug fixes and tweaks chosen for the next new game (all off = original rules)
+    ModChoices mods{};             // System > Mods
+    ModIndexSettings mod_index{};  // "mod_index" in openA4.json
+    sim::RuleOptions rules{};      // bug fixes and tweaks chosen for the next new game (all off = original rules)
     // Sound (package G12, ui.md 18), remake section of the Optionen window: 0..100, 0 = off (effects 0 is the
     // original's digital sound off, DS:0x255E). Music plays the imported CD tracks (audio/trackNN.flac).
     int music_volume = 100;
