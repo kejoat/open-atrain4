@@ -23,8 +23,9 @@ ADR 0008 (options off by default) and 0009 (clean room).
 `fix.*` options switch off one quirk of the original (the quirk lists in `docs/spec/economy.md` 14,
 `transport.md` 8, `city-and-market.md` 1.11, 2, 4, 6). `tweak.*` options are comfort changes. All are **off** after a
 fresh install and in every game unless chosen at a new game; off is the original's behaviour bit for bit. The Extras
-menu page *Rule options* (M8.2, [`../building.md`](../building.md) "Playing the game") chooses them at a new game and
-shows them read-only in a running game; the owner decides which groups it shows (D2, flag `RuleGroup::visible`).
+menu pages *Bug fixes* (every `fix.*` option on its own switch, with *Fix all* / *None*) and *Gameplay tweaks* (the
+`tweak.*` options; M8.2, [`../building.md`](../building.md) "Playing the game") choose them at a new game and show
+them read-only in a running game (owner decision D2). Mods get a separate entry later.
 
 - **Saves:** `OPENA4.JSON` stores the options by id under `"options"`: every switch that is on as `"<id>": true`, the
   number of a tweak that is on as `"<id>": <number>` (e.g. `"tweak.cash_floor.amount": 10000000`). `"vanilla"` is

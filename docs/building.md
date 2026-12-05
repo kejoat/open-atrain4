@@ -63,19 +63,20 @@ used). Missing files are named in an error window and in the log; nothing is eve
 
 - **Title and System menu** like the original: Neues Spiel (the maps of the data folder), Spiel laden / Spiel sichern
   (ten slots), Optionen (messages, 12/24-hour clock, day and night, menu language DE/EN), Spielinfo (map, date and the
-  **modified rules** marker; its button opens the rule options read-only),
+  **modified rules** marker; its buttons open the Bug fixes and Gameplay tweaks pages read-only),
   Spieltakt (speed 0..80), Pause Prog. (stops until a key or click), Beenden, and the remake's **Extras** entry below
   the menu (ADR 0008: Classic 640×480, smooth/edge/wheel/drag scrolling; all off by default; on the title screen
   also the map editor).
-- **Rule options** (Extras → *Regeloptionen / Rule options*, roadmap M8.2): before a new game, the master switch
-  *fix original bugs*, its expandable list of all `fix.*` options by area (economy, land value, transport, construction,
-  city growth, stock market, news) and the `tweak.*` options with their number fields (click the number, type digits in
-  DM or percent, Backspace; `-` / `+` scroll the list; arrows + Enter work as in the whole game). *All off* resets. The
+- **Bug fixes and Gameplay tweaks** (Extras → *Fehlerbehebungen / Bug fixes* and *Spielregeln / Gameplay tweaks*,
+  roadmap M8.2, decision D2): two separate pages (a later *Mods* entry is planned, M8.11). *Bug fixes* lists all 41
+  `fix.*` options by area (economy, land value, transport, construction, city growth, stock market, news; the areas
+  are only headings), each with its own switch; *Fix all* turns every fix on at once, *None* turns them all off.
+  *Gameplay tweaks* lists the `tweak.*` options with their number fields (click the number, type digits in DM or
+  percent, Backspace; *All off* resets); `-` / `+` scroll the list, arrows + Enter work as in the whole game. The
   choice applies to the next new game only and is not remembered between runs: after a fresh install and at every
   start everything is off (= the original's rules). A running game shows its options read-only (Extras or Spielinfo)
   and Spielinfo marks it *modified rules* when any option is on. Saves store the options by id in `OPENA4.JSON`
-  ([`modding/rules.md`](modding/rules.md)). Which groups appear is the owner's call (decision D2): every group has a
-  `visible` flag in `rule_groups()` (`src/app/src/rule_page.cpp`), today all are visible.
+  ([`modding/rules.md`](modding/rules.md)).
 - **Map screen**: frame, map view with the original's renderer (widescreen: the canvas follows the window, ADR 0007),
   season/hour palette, clock. The simulation (economy + transport) runs at the pace of the game speed (speed 0 =
   44 ticks/s, 40 = 88 ticks/s, 80 = 4,545 ticks/s, the pace of the original in the DOSBox reference setup) and
