@@ -111,6 +111,9 @@ struct ManifestResult {
 };
 // NOLINTEND(readability-redundant-member-init)
 
+// A mod id: 2 to 48 characters a-z, 0-9 and _, starting with a letter, not a reserved name.
+[[nodiscard]] bool is_valid_mod_id(std::string_view id) noexcept;
+
 // Parses and validates the text of a mod.json. Never throws for bad input.
 [[nodiscard]] ManifestResult parse_manifest(std::string_view text);
 

@@ -793,6 +793,10 @@ std::string ManifestError::to_string() const {
     return value.empty() ? std::format("{}: {}", where, message) : std::format("{}: {} {}", where, value, message);
 }
 
+bool is_valid_mod_id(std::string_view id) noexcept {
+    return is_identifier(id, 2, 48) && std::ranges::find(kReservedIds, id) == kReservedIds.end();
+}
+
 ManifestResult parse_manifest(std::string_view text) {
     OA4_LOG_SCOPE("parse_manifest", "bytes={}", text.size());
     ManifestResult failed;
