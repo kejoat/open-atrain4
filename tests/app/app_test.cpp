@@ -1,5 +1,6 @@
 // The game's app layer on synthetic data (no game files): pacing, texts, settings, sessions and the screen flow
 // title -> new game -> map screen -> save -> load -> windows -> quit.
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <fstream>
@@ -9,6 +10,7 @@
 #include "../ui/ui_test_support.hpp"
 #include "oa4/app/game_app.hpp"
 #include "oa4/app/pacing.hpp"
+#include "oa4/app/rule_page.hpp"
 #include "oa4/app/session.hpp"
 #include "oa4/app/texts.hpp"
 #include "oa4/app/user_data.hpp"
@@ -396,4 +398,223 @@ TEST_CASE("market events become broker message boxes; unknown text ids log and s
             logged || (line.find("dialog 30583") != std::string::npos && line.find("not shown") != std::string::npos);
     }
     CHECK(logged);
+}
+
+namespace {
+
+std::size_t fix_option_count() {
+    std::size_t n = 0;
+    for (const sim::OptionInfo& o : sim::option_catalogue()) {
+        n += o.kind == sim::OptionKind::fix ? 1U : 0U;
+    }
+    return n;
+}
+
+std::size_t fixes_on(const sim::RuleOptions& r) {
+    std::size_t n = 0;
+    for (const sim::OptionInfo& o : sim::option_catalogue()) {
+        n += o.kind == sim::OptionKind::fix && sim::option_flag(r, o) ? 1U : 0U;
+    }
+    return n;
+}
+
+const app::RuleRow* find_row(const std::vector<app::RuleRow>& rows, std::string_view id) {
+    for (const app::RuleRow& r : rows) {
+        if (r.info != nullptr && r.info->id == id) {
+            return &r;
+        }
+    }
+    return nullptr;
+}
+
+}  // namespace
+
+TEST_CASE("rule page: every option has a label in both languages and a group", "[app][rules]") {
+    std::size_t fixes = 0;
+    for (const sim::OptionInfo& o : sim::option_catalogue()) {
+        INFO(o.id);
+        for (const app::Language lang : {app::Language::de, app::Language::en}) {
+            const std::string label = app::rule_option_label(o.id, lang);
+            CHECK_FALSE(label.empty());
+            CHECK(label.size() <= 26);
+        }
+        if (o.kind == sim::OptionKind::fix) {
+            const std::string_view id = o.id;
+            const std::string_view area = id.substr(4, id.find('.', 4) - 4);
+            bool found = false;
+            for (const app::RuleGroup& g : app::rule_groups()) {
+                found = found || g.area == area;
+            }
+            CHECK(found);
+            ++fixes;
+        }
+    }
+    CHECK(fixes == fix_option_count());
+    for (const app::RuleGroup& g : app::rule_groups()) {
+        CHECK(g.visible);  // owner decision D2: visible until a group is hidden on purpose
+    }
+}
+
+TEST_CASE("rule page: master switch, groups, tweak numbers, hidden groups", "[app][rules]") {
+    sim::RuleOptions opts;
+    app::RulePage page(opts, app::Language::en, false);
+    auto rows = page.rows();
+    REQUIRE(rows[0].kind == app::RowKind::master);
+    CHECK(rows[0].value == "OFF");
+    page.activate(rows[0]);
+    CHECK(fixes_on(opts) == fix_option_count());
+    CHECK(page.rows()[0].value == "ON");
+    page.toggle_expand(page.rows()[0]);
+    rows = page.rows();
+    REQUIRE(rows[1].kind == app::RowKind::group);
+    page.toggle_expand(rows[1]);  // expand the first group
+    rows = page.rows();
+    REQUIRE(rows[2].kind == app::RowKind::option);
+    page.activate(rows[2]);  // one option off: the group and the master are "PART"
+    rows = page.rows();
+    CHECK(rows[0].value == "PART");
+    CHECK(rows[1].value == "PART");
+    CHECK(rows[2].value == "OFF");
+    page.activate(rows[1]);  // not all on: group on
+    CHECK(page.rows()[1].value == "ON");
+    page.clear_all();
+    CHECK(opts.vanilla());
+
+    // A tweak's number appears with its switch and is typed in DM (a unit is 10 DM); the range is enforced.
+    CHECK(find_row(page.rows(), "tweak.monthly_payment.amount") == nullptr);
+    page.activate(*find_row(page.rows(), "tweak.monthly_payment"));
+    CHECK(opts.tweak.monthly_payment);
+    const auto amount_rows = page.rows();
+    const app::RuleRow* amount = find_row(amount_rows, "tweak.monthly_payment.amount");
+    REQUIRE(amount != nullptr);
+    CHECK(amount->value == "50,000,000 DM");
+    page.activate(*amount);
+    for (const char c : std::string_view{"2500"}) {
+        CHECK(page.key(c));
+    }
+    CHECK(opts.tweak.monthly_payment_amount == 250);
+    CHECK(find_row(page.rows(), "tweak.monthly_payment.amount")->value == "2500_");
+    CHECK(page.key(8));
+    CHECK(opts.tweak.monthly_payment_amount == 25);
+    CHECK_FALSE(page.key('x'));
+    page.finish_edit();
+    CHECK(find_row(page.rows(), "tweak.monthly_payment.amount")->value == "250 DM");
+    page.activate(*find_row(page.rows(), "tweak.higher_loan_limit"));
+    page.activate(*find_row(page.rows(), "tweak.higher_loan_limit.percent"));
+    for (const char c : std::string_view{"99999"}) {
+        page.key(c);
+    }
+    CHECK(opts.tweak.loan_limit_percent == 1000);  // clamped to the catalogue's range
+
+    // Read-only: nothing changes.
+    sim::RuleOptions fixed;
+    app::RulePage ro(fixed, app::Language::de, true);
+    ro.activate(ro.rows()[0]);
+    CHECK(fixed.vanilla());
+
+    // A hidden group is not listed and the master switch leaves its options alone.
+    const std::array<app::RuleGroup, 2> groups{
+        {{"economy", "Wirtschaft", "Economy", true}, {"transport", "Verkehr", "Transport", false}}};
+    sim::RuleOptions o2;
+    app::RulePage partial(o2, app::Language::en, false, groups);
+    partial.activate(partial.rows()[0]);
+    CHECK(o2.fix.saturating_cash);
+    CHECK_FALSE(o2.fix.no_self_block);
+    CHECK(partial.tally_all().total == partial.tally_group(0).total);
+}
+
+TEST_CASE("rule options window: Extras page at Classic 640x480, new game stores options by id", "[app][rules][ui]") {
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    CHECK(a.new_game_rules().vanilla());  // a fresh install: everything off
+
+    a.press(ui::system_menu::extras);
+    REQUIRE(a.window_name() == "extras");
+    const render::Point ex = ui::system_menu_subwindow_position(ui::system_menu::extras);
+    click(a, {ex.x + 240, ex.y + 170});  // "Rule options" button
+    REQUIRE(a.window_name() == "rules");
+    a.input().mouse_move({620, 470});
+    a.frame(0);
+
+    // Window at (80,88), 480x304: frame, title bar, row buttons and the first label.
+    const render::Framebuffer8& fb = a.framebuffer();
+    const render::Point w{80, 88};
+    CHECK(fb.at({w.x, w.y}) == ui::colour::black);
+    CHECK(fb.at({w.x + 1, w.y + 1}) == ui::colour::dark);
+    CHECK(fb.at({w.x + 3, w.y + 100}) == ui::colour::light_grey);
+    CHECK(fb.at({w.x + 20, w.y + 15}) == ui::colour::white);
+    CHECK(fb.at({w.x + 20, w.y + 35}) == ui::colour::grey);          // expander of the master row
+    CHECK(fb.at({w.x + 300, w.y + 35}) == ui::colour::grey);         // value button of the master row
+    CHECK(fb.at({w.x + 300, w.y + 195}) == ui::colour::light_grey);  // eight rows only
+    CHECK(fb.at({w.x + 100, w.y + 275}) == ui::colour::grey);        // "all off"
+    CHECK(fb.at({w.x + 260, w.y + 275}) == ui::colour::grey);        // OK
+
+    // Master switch on: every fix is chosen for the next new game.
+    click(a, {w.x + 300, w.y + 40});
+    CHECK(fixes_on(a.new_game_rules()) == fix_option_count());
+    // Expand the list; the first group row appears and toggles off again.
+    click(a, {w.x + 22, w.y + 40});
+    click(a, {w.x + 300, w.y + 60});
+    CHECK(fixes_on(a.new_game_rules()) < fix_option_count());
+    CHECK_FALSE(a.new_game_rules().fix.saturating_cash);
+    // Keyboard: '+' and '-' scroll the list.
+    a.input().key({.key = ui::Key::character, .ch = '+'});
+    a.frame(0);
+    a.input().key({.key = ui::Key::character, .ch = '-'});
+    a.frame(0);
+    // "All off", then the master switch twice (on, off), then on again; OK returns to the Extras window.
+    click(a, {w.x + 100, w.y + 278});
+    CHECK(a.new_game_rules().vanilla());
+    click(a, {w.x + 300, w.y + 40});
+    click(a, {w.x + 300, w.y + 40});
+    CHECK(a.new_game_rules().vanilla());
+    click(a, {w.x + 300, w.y + 40});
+    click(a, {w.x + 260, w.y + 278});
+    CHECK(a.window_name() == "extras");
+    click(a, {300, 300}, ui::Button::right);
+    CHECK_FALSE(a.window_open());
+
+    // New game with the chosen options: the session and the sidecar carry them by id.
+    CHECK(a.new_game(0));
+    REQUIRE(a.session() != nullptr);
+    CHECK(a.session()->rules().fix.saturating_cash);
+    CHECK_FALSE(a.session()->rules().vanilla());
+    CHECK(a.save_slot(1));
+    std::ifstream in(fx.root / "user" / "saves" / "SAV01" / "OPENA4.JSON");
+    const std::string json((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    CHECK(json.find("\"fix.economy.saturating_cash\": true") != std::string::npos);
+    CHECK(json.find("\"vanilla\": false") != std::string::npos);
+
+    // Running game: the info window shows the "modified rules" marker; the page is read-only.
+    alt_key(a, 's');
+    click(a, menu_item(4));  // Spielinfo
+    REQUIRE(a.window_name() == "info");
+    a.input().mouse_move({620, 470});
+    a.frame(0);
+    const render::Point iw{(640 - 352) / 2, (480 - 168) / 2};
+    CHECK(a.framebuffer().at({iw.x + 122, iw.y + 88}) == ui::colour::hover_yellow);
+    click(a, {iw.x + 40, iw.y + 140});  // "Rule options"
+    REQUIRE(a.window_name() == "rules");
+    a.input().mouse_move({620, 470});
+    a.frame(0);
+    CHECK(a.framebuffer().at({w.x + 300, w.y + 35}) == ui::colour::light_grey);  // no value button
+    click(a, {w.x + 300, w.y + 40});
+    CHECK(a.session()->rules().fix.saturating_cash);  // unchanged
+    click(a, {w.x + 240, w.y + 278});                 // OK
+    CHECK_FALSE(a.window_open());
+}
+
+TEST_CASE("rule options: the info window of a game with original rules says so", "[app][rules][ui]") {
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    alt_key(a, 's');
+    click(a, menu_item(4));  // Spielinfo
+    REQUIRE(a.window_name() == "info");
+    a.input().mouse_move({620, 470});
+    a.frame(0);
+    const render::Point iw{(640 - 352) / 2, (480 - 168) / 2};
+    CHECK(a.framebuffer().at({iw.x + 122, iw.y + 88}) == ui::colour::white);
 }

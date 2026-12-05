@@ -134,7 +134,18 @@ bool WindowHost::update(ui::Desktop& desktop) {
         return false;
     }
     if (r.code < 1000) {
-        return true;  // keys and shortcuts do nothing in a window
+        if (window_->on_key && r.code != 0) {
+            const WindowAction action = window_->on_key(r.code);
+            if (!window_) {
+                return false;
+            }
+            if (action == WindowAction::close) {
+                close(desktop);
+            } else if (action == WindowAction::redraw) {
+                draw(desktop);
+            }
+        }
+        return window_.has_value();  // other keys and shortcuts do nothing in a window
     }
     OA4_LOG_DEBUG("app", "window '{}': button {}", window_->name, r.code);
     const WindowAction action = window_->on_click ? window_->on_click(r.code) : WindowAction::close;

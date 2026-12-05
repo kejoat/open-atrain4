@@ -5,6 +5,7 @@ openA4_add_module(app
         src/app_window.cpp
         src/game_app.cpp
         src/game_data.cpp
+        src/rule_page.cpp
         src/session.cpp
         src/texts.cpp
         src/user_data.cpp

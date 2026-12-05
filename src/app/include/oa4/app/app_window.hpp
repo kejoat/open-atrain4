@@ -33,6 +33,8 @@ struct ModalWindow {
     std::function<void(ui::Canvas&, const ui::FmtFonts&, render::Point origin)> paint;
     // Button handler; empty = every button closes the window.
     std::function<WindowAction(std::int32_t id)> on_click;
+    // Plain characters and backspace (event codes below 1000 other than Esc); empty = ignored.
+    std::function<WindowAction(std::uint16_t code)> on_key;
     // Any key or click closes the window (pause).
     bool any_event_closes = false;
     std::function<void()> on_closed;

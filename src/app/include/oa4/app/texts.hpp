@@ -83,6 +83,18 @@ enum class Text : std::uint8_t {
     load_failed,
     save_failed,
     slot_empty,
+    rule_options,
+    fix_bugs,
+    tweaks,
+    partly,
+    rules_hint_new,
+    rules_hint_running,
+    all_off,
+    modified_rules,
+    original_rules,
+    info_map,
+    info_date,
+    info_rules,
     count_,
 };
 
