@@ -1343,3 +1343,211 @@ mobile-starlight-toc .dropdown {
 	font: 0.85rem/1.5 var(--a4-sans);
 	color: var(--a4-muted);
 }
+
+/* ---------- Width (owner's brief 2026-12-05): wider column on big screens, prose keeps a readable measure ---------- */
+
+@media (min-width: 90rem) {
+	:root {
+		--sl-content-width: 56rem;
+		--sl-sidebar-width: 17rem;
+	}
+}
+
+@media (min-width: 120rem) {
+	:root {
+		--sl-content-width: 66rem;
+		--sl-sidebar-width: 18rem;
+	}
+	:root[data-has-hero] .sl-container {
+		max-width: 84rem;
+	}
+}
+
+@media (min-width: 160rem) {
+	:root {
+		--sl-content-width: 76rem;
+	}
+}
+
+/* running text stays at about 75 characters; tables, figures, boxes and catalogue entries use the full width */
+.sl-markdown-content > :is(p, ul, ol, blockquote, h2, h3, h4) {
+	max-width: 48rem;
+}
+
+/* ---------- Sidebar sub-groups (Play better → Trains & stations, City & business) ---------- */
+
+.sidebar-content ul ul details > summary .group-label .large,
+.sidebar-content ul ul .group-label .large {
+	font: 600 0.78rem var(--a4-sans);
+	letter-spacing: 0.02em;
+	text-transform: none;
+	color: var(--a4-ink-2);
+}
+
+.sidebar-content ul ul ul {
+	margin-inline-start: 0.6rem;
+}
+
+/* ---------- "At a glance" box (AtAGlance.astro) ---------- */
+
+.a4-glance {
+	margin: 0 0 2rem;
+	padding: 1.1rem 1.4rem 1.2rem;
+	font: 0.97rem/1.55 var(--a4-sans);
+	color: var(--a4-ink-2);
+	background: var(--a4-paper);
+	border: 1px solid var(--a4-line);
+	border-top: 3px solid var(--a4-red);
+	border-radius: 4px;
+}
+
+.a4-glance-title {
+	margin: 0 0 0.5rem !important;
+	font: 700 0.75rem var(--a4-sans);
+	text-transform: uppercase;
+	letter-spacing: 0.14em;
+	color: var(--a4-red);
+}
+
+.a4-glance-body ul {
+	margin: 0;
+	padding-inline-start: 1.1rem;
+	columns: 2 22rem;
+	column-gap: 2.5rem;
+}
+
+.a4-glance-body li {
+	margin: 0 0 0.4rem;
+	break-inside: avoid;
+}
+
+.a4-glance-body li::marker {
+	color: var(--a4-red);
+}
+
+/* the first paragraph after the box still gets the article's lead style */
+.sl-markdown-content > .a4-glance + p::first-letter {
+	float: left;
+	margin: 0.5rem 0.7rem 0 0;
+	font: 600 4.6rem/0.8 var(--a4-display);
+	color: var(--a4-red);
+}
+
+/* ---------- Front page doors (HomeEntries.astro) ---------- */
+
+.a4-doors {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+	gap: 1rem;
+	margin-top: 2rem;
+}
+
+.a4-door {
+	display: flex;
+	flex-direction: column;
+	padding: 1.25rem 1.3rem 1.1rem;
+	background: var(--a4-paper);
+	border: 1px solid var(--a4-line);
+	border-top: 3px solid var(--a4-ink);
+	border-radius: 4px;
+	font-family: var(--a4-sans);
+}
+
+.a4-door:hover {
+	border-top-color: var(--a4-red);
+}
+
+.a4-door h2 {
+	margin: 0.4rem 0 0.4rem;
+	font: 600 1.55rem/1.15 var(--a4-display);
+	letter-spacing: -0.01em;
+}
+
+.a4-door h2 a {
+	color: var(--a4-ink);
+	text-decoration: none;
+}
+
+.a4-door h2 a:hover {
+	color: var(--a4-red);
+}
+
+.a4-door p {
+	margin: 0 0 0.9rem;
+	font-size: 0.92rem;
+	line-height: 1.5;
+	color: var(--a4-muted);
+}
+
+.a4-door ul {
+	margin: auto 0 0;
+	padding: 0.7rem 0 0;
+	list-style: none;
+	border-top: 1px solid var(--a4-line);
+}
+
+.a4-door li {
+	margin: 0.15rem 0;
+}
+
+.a4-door li a {
+	font-size: 0.9rem;
+	color: var(--a4-link);
+	text-decoration: none;
+}
+
+.a4-door li a::before {
+	content: '→ ';
+	color: var(--a4-muted);
+}
+
+.a4-door li a:hover {
+	text-decoration: underline;
+}
+
+.a4-popular {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem;
+	margin-top: 1.25rem;
+	font-family: var(--a4-sans);
+}
+
+.a4-popular .kicker {
+	margin-inline-end: 0.4rem;
+}
+
+.a4-popular a {
+	padding: 0.3rem 0.8rem;
+	font-size: 0.85rem;
+	color: var(--a4-ink-2);
+	text-decoration: none;
+	background: var(--a4-paper);
+	border: 1px solid var(--a4-line-2);
+	border-radius: 999px;
+}
+
+.a4-popular a:hover {
+	color: var(--a4-ink);
+	border-color: var(--a4-ink);
+}
+
+/* the doors' titles are not article sections: no section rule, no heavy top border */
+:root[data-has-hero] .sl-markdown-content .a4-door h2 {
+	margin: 0.4rem 0;
+	padding: 0;
+	border: 0;
+	font-size: 1.55rem;
+}
+
+.sl-markdown-content .a4-door h2::before {
+	display: none;
+}
+
+/* front page on phones and small tablets: the cover stays edge to edge, everything below keeps a 16 px gutter */
+@media (max-width: 77rem) {
+	:root[data-has-hero] .content-panel:has(.b3-cover) .sl-markdown-content {
+		padding-inline: 1rem;
+	}
+}

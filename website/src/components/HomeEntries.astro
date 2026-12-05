@@ -1,0 +1,151 @@
+---
+/*
+ * Front page entry points (owner's brief 2026-12-05): four big doors into the most read sections, each with its
+ * most wanted pages, then a row of popular pages. Ordered by player interest; no wall of text.
+ */
+import { page } from '../lib/paths';
+
+const de = Astro.locals.starlightRoute.lang === 'de';
+const lang = de ? 'de' : 'en';
+const p = (path: string) => page(lang, path);
+
+type Door = { kicker: string; title: string; text: string; href: string; links: [string, string][] };
+const DOORS: Door[] = de
+	? [
+			{
+				kicker: 'Besser spielen',
+				title: 'Ratgeber',
+				text: 'Wie das Spiel wirklich rechnet, mit Tipps aus dem Programmcode.',
+				href: p('/guides/tips/'),
+				links: [
+					['Die wichtigsten Tipps', p('/guides/tips/')],
+					['Geld, Steuern & Kredite', p('/guides/finances/')],
+					['Stadtwachstum', p('/guides/city-growth/')],
+				],
+			},
+			{
+				kicker: 'Nachschlagen',
+				title: 'Katalog',
+				text: 'Jeder Zug, Bus, Bahnhof und jedes Gebäude mit Preis, Stärken und Schwächen.',
+				href: p('/catalogue/'),
+				links: [
+					['Züge', p('/catalogue/trains/')],
+					['Gebäude', p('/catalogue/buildings/')],
+					['Bahnhöfe & Haltestellen', p('/catalogue/stations/')],
+				],
+			},
+			{
+				kicker: 'Neu spielen',
+				title: 'Das Remake OpenA4',
+				text: 'Das Original auf heutigen Systemen: Breitbild, scharfer Zoom, deine eigene Kopie.',
+				href: p('/remake/'),
+				links: [
+					['Überblick und Funktionen', p('/remake/')],
+					['Installieren und importieren', p('/remake/install/')],
+					['Fahrplan', p('/remake/roadmap/')],
+				],
+			},
+			{
+				kicker: 'Verändern',
+				title: 'Modding',
+				text: 'Trainer, Spielstand-Editor und EXE-Patches für das Original, Mods für das Remake.',
+				href: p('/modding/'),
+				links: [
+					['Live-Trainer', p('/modding/live-trainer/')],
+					['Spielstand-Editor', p('/modding/save-editor/')],
+					['EXE-Patches', p('/modding/exe-patches/')],
+				],
+			},
+		]
+	: [
+			{
+				kicker: 'Play better',
+				title: 'Guides',
+				text: 'How the game really works, with tips taken from its program code.',
+				href: p('/guides/tips/'),
+				links: [
+					['Essential tips', p('/guides/tips/')],
+					['Money, taxes & loans', p('/guides/finances/')],
+					['City growth', p('/guides/city-growth/')],
+				],
+			},
+			{
+				kicker: 'Look it up',
+				title: 'Catalogue',
+				text: 'Every train, bus, station and building with price, strengths and weaknesses.',
+				href: p('/catalogue/'),
+				links: [
+					['Trains', p('/catalogue/trains/')],
+					['Buildings', p('/catalogue/buildings/')],
+					['Stations & bus stops', p('/catalogue/stations/')],
+				],
+			},
+			{
+				kicker: 'Play it new',
+				title: 'The OpenA4 remake',
+				text: 'The original on current systems: widescreen, sharp zoom, your own copy.',
+				href: p('/remake/'),
+				links: [
+					['Overview and features', p('/remake/')],
+					['Install and import', p('/remake/install/')],
+					['Roadmap', p('/remake/roadmap/')],
+				],
+			},
+			{
+				kicker: 'Change it',
+				title: 'Modding',
+				text: 'Trainer, save editor and EXE patches for the original, mods for the remake.',
+				href: p('/modding/'),
+				links: [
+					['Live trainer', p('/modding/live-trainer/')],
+					['Save editor', p('/modding/save-editor/')],
+					['EXE patches', p('/modding/exe-patches/')],
+				],
+			},
+		];
+
+const POPULAR: [string, string][] = de
+	? [
+			['Einstieg', p('/start/')],
+			['Die Szenarien', p('/start/scenarios/')],
+			['Bahnhöfe & Haltestellen', p('/guides/stations/')],
+			['Fahrgäste & Fracht', p('/guides/passengers-and-freight/')],
+			['Börse', p('/guides/stock-market/')],
+			['Konjunktur', p('/guides/economy/')],
+			['Steuerung', p('/start/controls/')],
+		]
+	: [
+			['Getting started', p('/start/')],
+			['The scenarios', p('/start/scenarios/')],
+			['Stations & bus stops', p('/guides/stations/')],
+			['Passengers & freight', p('/guides/passengers-and-freight/')],
+			['Stock market', p('/guides/stock-market/')],
+			['Economy', p('/guides/economy/')],
+			['Controls', p('/start/controls/')],
+		];
+---
+
+<div class="a4-doors not-content">
+	{
+		DOORS.map((d) => (
+			<section class="a4-door">
+				<span class="kicker">{d.kicker}</span>
+				<h2>
+					<a href={d.href}>{d.title}</a>
+				</h2>
+				<p>{d.text}</p>
+				<ul>
+					{d.links.map(([label, href]) => (
+						<li>
+							<a href={href}>{label}</a>
+						</li>
+					))}
+				</ul>
+			</section>
+		))
+	}
+</div>
+<nav class="a4-popular not-content" aria-label={de ? 'Oft gelesen' : 'Popular pages'}>
+	<span class="kicker">{de ? 'Oft gelesen' : 'Popular'}</span>
+	{POPULAR.map(([label, href]) => <a href={href}>{label}</a>)}
+</nav>
