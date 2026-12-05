@@ -1,7 +1,8 @@
 #pragma once
 // The files of a data folder, classified by type. Two layouts are understood:
 //  - an imported folder (docs/installer.md): <root>/editions/<id>/files/** (game files) and
-//    <root>/editions/<id>/audio/*.flac (CD tracks); import.json marks it but is not needed to find the files;
+//    <root>/editions/<id>/audio/*.flac (CD tracks); import.json marks it but is not needed to find the files; the
+//    editions are ordered like the importer orders them (manifest `priority`), so the preferred edition comes first;
 //  - a plain game folder (e.g. a DOSBox install): every file below <root>.
 #include <cstdint>
 #include <filesystem>
@@ -57,13 +58,18 @@ public:
     [[nodiscard]] const std::filesystem::path& root() const noexcept { return root_; }
     [[nodiscard]] bool imported() const noexcept { return imported_; }
     [[nodiscard]] const std::vector<AssetFile>& files() const noexcept { return files_; }
-    // First file with this name (any case), nullptr if absent.
+    // Edition ids of an import, preferred first (manifest `priority`, then id); empty for a plain folder.
+    [[nodiscard]] const std::vector<std::string>& editions() const noexcept { return editions_; }
+    // Position of `edition` in editions() (editions().size() for an unknown id or a plain folder's empty id).
+    [[nodiscard]] std::size_t edition_rank(std::string_view edition) const noexcept;
+    // First file with this name (any case) in the preferred edition, nullptr if absent.
     [[nodiscard]] const AssetFile* find(std::string_view name) const;
     [[nodiscard]] std::size_t count(AssetKind kind) const noexcept;
 
 private:
     std::filesystem::path root_;
     bool imported_ = false;
+    std::vector<std::string> editions_;
     std::vector<AssetFile> files_;
 };
 

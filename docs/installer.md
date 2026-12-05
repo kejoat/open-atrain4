@@ -78,7 +78,15 @@ Sources are only read, never changed. Everything runs offline.
 
 Running the import again is safe: files that are already there and correct are kept (it only re-checks them), damaged
 or missing ones are copied again, and an interrupted import continues where it stopped. Importing a second edition
-adds its content: for example the English floppy brings the maps Como and Vancouver, which the CD editions lack.
+adds its content: for example the English floppy brings the maps Como and Vancouver, which the CD editions lack. Add
+it as a second source on the import screen (or a second `--import`), or import it later into the same data folder.
+
+**In the game**, *Neues Spiel* lists the maps of every imported edition: those of the preferred edition (`primary`,
+below) first, then the maps only the other editions have, each under the name in its own `AV.DAT` (German CD +
+English floppy: the CD's ten, then COME and VANCOUVER). A map that another edition has too (the floppy's GOTEBORG,
+CLEVELAND, CAYMAN ISLANDS) appears once, in the preferred edition's form. A map keeps the scenario number of its folder
+in its own edition (Como 1, Vancouver 4, as the floppy release plays them); texts, rules and pictures come from the
+preferred edition. More than ten entries make the list scroll (arrows and mouse wheel, [ui.md 5.4](spec/ui.md)).
 
 ## Command line reference
 
@@ -165,6 +173,9 @@ edition, played through OPL emulation). Maps of all editions are listed; a map w
 equal those of a map of a preferred edition is marked `duplicate_of` it (same map under another name or with other
 company data: the floppy's Göteborg, Cleveland and Cayman Islands are the CD's Göteborg, Seattle and Kaiman Inseln;
 Como and Vancouver are new). The map name comes from `AV.DAT` offset `0x20` (16 bytes; the game's font draws `g` as Ö).
+The game applies the same rules when it reads the data folder (`discover_game_data`, `src/app/src/game_data.cpp`;
+`viewer::DataSet` orders the editions by the manifest `priority` in `editions/<id>/manifest.tsv`, so every game file
+is taken from the preferred edition); it does not need `import.json` for that.
 
 **Making a manifest** (developers, from an own copy; never commit anything but the manifest):
 

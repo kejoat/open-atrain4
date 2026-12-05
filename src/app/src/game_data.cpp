@@ -6,8 +6,14 @@
 #include <exception>
 #include <format>
 #include <fstream>
+#include <iterator>
 #include <map>
 #include <memory>
+#include <optional>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
 
 #include "oa4/core/log.hpp"
 #include "oa4/save/new_game.hpp"
@@ -69,6 +75,28 @@ bool exists_in(const fs::path& dir, const std::string& name) {
     return fs::exists(dir / lower, ec);
 }
 
+// The four 128x128 grids MA/MB/MH/MR.DAT of a map folder, concatenated; nullopt when one is missing (such a map is
+// never treated as a duplicate).
+std::optional<std::string> map_grids(const fs::path& folder) {
+    std::string out;
+    for (const char* name : {"MA.DAT", "MB.DAT", "MH.DAT", "MR.DAT"}) {
+        std::ifstream in(folder / name, std::ios::binary);
+        if (!in) {
+            std::string lower = name;
+            for (char& c : lower) {
+                c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            }
+            in.open(folder / lower, std::ios::binary);
+        }
+        if (!in) {
+            return std::nullopt;
+        }
+        out.append(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        out.push_back('\n');  // keeps the files apart
+    }
+    return out;
+}
+
 }  // namespace
 
 std::size_t add_mod_maps(GameData& game, const mods::ModMapScan& scan, Language language) {
@@ -116,10 +144,6 @@ std::size_t add_mod_maps(GameData& game, const mods::ModMapScan& scan, Language 
         game.maps.push_back(std::move(entry));
         ++added;
     }
-    if (game.maps.size() > 10) {
-        OA4_LOG_WARN("app", "{} maps; the new-game list shows the first 10 (use --new-game <name> for the others)",
-                     game.maps.size());
-    }
     return added;
 }
 
@@ -161,8 +185,17 @@ GameData discover_game_data(const viewer::DataSet& data) {
     }
     g.dip_dat = g.game_dir / "DIP.DAT";
 
-    // Maps: every AV.DAT in a folder named MAPnn; the first one found per number wins (one edition).
-    std::map<unsigned, MapEntry> maps;
+    // Maps: every AV.DAT in a folder named MAPnn, the preferred edition first. An import of several editions lists
+    // the maps of all of them (e.g. the English floppy's Como and Vancouver after the CD's ten); a map whose four
+    // grids equal those of a map listed before is the same map under another name and is skipped (the importer's
+    // duplicate rule, docs/installer.md).
+    struct Found {
+        std::size_t rank;
+        unsigned number;
+        fs::path folder;
+        std::string edition;
+    };
+    std::vector<Found> found;
     for (const viewer::AssetFile& f : data.files()) {
         if (f.key != "AV.DAT") {
             continue;
@@ -173,13 +206,27 @@ GameData discover_game_data(const viewer::DataSet& data) {
             continue;
         }
         const unsigned number = save::scenario_from_folder_name(leaf);
-        if (number < 1 || number > 10 || maps.contains(number)) {
-            continue;
+        if (number >= 1 && number <= 10) {
+            found.push_back({data.edition_rank(f.edition), number, folder, f.edition});
         }
-        maps[number] = {.scenario = number, .folder = folder, .name = read_map_name(folder)};
     }
-    for (auto& [number, entry] : maps) {
-        OA4_LOG_INFO("app", "map {:02}: '{}' in {}", number, entry.name, entry.folder.string());
+    std::ranges::sort(found, [](const Found& a, const Found& b) {
+        return std::tie(a.rank, a.number, a.folder) < std::tie(b.rank, b.number, b.folder);
+    });
+    std::map<std::string, std::string> first_by_grids;  // the four grid files -> folder of the map listed first
+    for (Found& f : found) {
+        if (const std::optional<std::string> grids = map_grids(f.folder)) {
+            const auto [it, inserted] = first_by_grids.emplace(*grids, f.folder.string());
+            if (!inserted) {
+                OA4_LOG_INFO("app", "map {} is the same map as {}; listed once", f.folder.string(), it->second);
+                continue;
+            }
+        }
+        MapEntry entry{
+            .scenario = f.number, .folder = f.folder, .name = read_map_name(f.folder), .edition = std::move(f.edition)};
+        OA4_LOG_INFO("app", "map {:02}{}: '{}' in {}", entry.scenario,
+                     entry.edition.empty() ? std::string{} : " [" + entry.edition + "]", entry.name,
+                     entry.folder.string());
         g.maps.push_back(std::move(entry));
     }
     if (g.maps.empty()) {
