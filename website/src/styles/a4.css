@@ -1862,11 +1862,7 @@ mobile-starlight-toc .dropdown {
 	}
 }
 
-@media (min-width: 160rem) {
-	:root {
-		--sl-content-width: 76rem;
-	}
-}
+/* owner decision 2026-12-05: content stays at 66rem (1,056 px) on ultrawide screens, same as at 1920 */
 
 /* ---------- Sidebar sub-groups (Play better → Trains & stations, City & business) ---------- */
 
