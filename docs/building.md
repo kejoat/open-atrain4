@@ -226,7 +226,8 @@ named `tests/<module>/*_test.cpp` are found automatically. UI demo (M4): `openA4
 All targets compile with warnings as errors; `.clang-format` and `.clang-tidy` define formatting and static analysis.
 
 Third-party libraries come from vcpkg (`vcpkg.json`): spdlog, cpptrace, Catch2, libFLAC (BSD-3-Clause, with
-libogg; CD audio to FLAC in the importer, [`installer.md`](installer.md)), **SDL3** (zlib; window, input, audio,
+libogg; CD audio to FLAC in the importer, [`installer.md`](installer.md)), **libzip** (BSD-3-Clause, with zlib;
+reads mod packages in `src/mods`, built without its optional bzip2/lzma/zstd/crypto features), **SDL3** (zlib; window, input, audio,
 presentation; used only by `src/platform`) and **Dear ImGui** (MIT; tool UIs) with its SDL3 platform and SDL_Renderer
 backends (ADR [0015](decisions/0015-presentation-sdl-renderer.md)). On Linux, SDL3 is built with its default features (X11, Wayland,
 ALSA, PulseAudio, PipeWire, D-Bus, udev); the first build compiles PulseAudio's dependencies (glib, JACK, ...) and
@@ -262,8 +263,7 @@ game data and is not part of CI.
 The save module (`src/save`) is checked against real data with `openA4-cli save roundtrip <map-or-save-folder> [--out <dir>]` (keeps the source kind; `save to-save <map> --out <dir>` writes a map as a complete, loadable save, `save newgame` starts a new game) or with the unit test `real map and save folders round-trip`, which reads `A4_TEST_SAVES=<folder>;<folder>...`.
 
 The map editor core (`src/editor`, M9.2; no SDL/ImGui) holds the editable `Document` (opened from a `MAPnn`/`SAVnn` folder, a blank template or a cleared copy), runs editor commands and the sim's player commands in free mode inside transactions, keeps undo/redo as byte diffs of the 13 map files, journals every operation as JSON lines (`JOURNAL.JSONL`, replayable with `editor::replay`) and autosaves into `<user data>/editor/autosave/<name>/`. Its tests (`tests/editor`, tag `[editor]`) use synthetic data only.
-
-The mod manifest parser (`src/mods`) has a libFuzzer target: configure with `-DOPENA4_BUILD_FUZZERS=ON` using clang (it needs `-fsanitize=fuzzer`; off by default), build `fuzz_manifest` and run it on `tests/mods/manifests/good` and `.../bad` as the seed corpus. `openA4-cli mod validate <folder>` checks a mod's `mod.json`; the samples under `tests/mods/manifests` are also checked against `data/schema/mod.schema.json` by `scripts/ci/check_mod_schema.py` (pip package `jsonschema`, version pinned in the CI workflow).
+The mod manifest parser and the zip package reader (`src/mods`) have libFuzzer targets: configure with `-DOPENA4_BUILD_FUZZERS=ON` using clang (it needs `-fsanitize=fuzzer`; off by default), build `fuzz_manifest` and run it on `tests/mods/manifests/good` and `.../bad` as the seed corpus, and `fuzz_zip_package` on a folder of small zip files. `openA4-cli mod validate <folder|zip>` checks a mod package and `openA4-cli mod list [--mods-dir <dir>]` shows the mods folder with each mod's status and load order ([`modding/packages.md`](modding/packages.md)); the samples under `tests/mods/manifests` are also checked against `data/schema/mod.schema.json` by `scripts/ci/check_mod_schema.py` (pip package `jsonschema`, version pinned in the CI workflow).
 
 ## Continuous integration
 

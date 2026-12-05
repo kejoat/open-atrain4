@@ -21,7 +21,8 @@ unanswered.
 [AGPL-3.0-only](LICENSE) for this project's own code and documentation. A commercial license under other terms
 is available on request, see [COMMERCIAL.md](COMMERCIAL.md). Contributions: [CONTRIBUTING.md](CONTRIBUTING.md).
 Versions published before 2026-12-04 remain available under the GPL-3.0. The original game and its data remain the
-property of their owners and are not covered.
+property of their owners and are not covered. Third-party libraries and their notices:
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Setup
 
