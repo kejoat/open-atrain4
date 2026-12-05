@@ -56,7 +56,7 @@ if [[ "$action" == all || "$action" == configure ]]; then
         cc -O2 -shared -fPIC -o "$dir/rename-retry.so" "$repo/scripts/wsl/rename-retry.c" -ldl
         preload=(env "LD_PRELOAD=$dir/rename-retry.so")
     fi
-    "${preload[@]}" cmake --preset "$preset" -B "$dir" "-DVCPKG_INSTALL_OPTIONS=$vcpkg_opts"
+    ${preload[@]+"${preload[@]}"} cmake --preset "$preset" -B "$dir" "-DVCPKG_INSTALL_OPTIONS=$vcpkg_opts"
 fi
 if [[ "$action" == all || "$action" == build ]]; then cmake --build "$dir"; fi
 if [[ "$action" == all || "$action" == test ]]; then ctest --test-dir "$dir" --output-on-failure --no-tests=error; fi
