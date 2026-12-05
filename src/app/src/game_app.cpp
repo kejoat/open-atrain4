@@ -701,6 +701,7 @@ void GameApp::enter_map_screen() {
     audio_->game_started(st);
     OA4_LOG_INFO("app", "map screen: '{}' {:03}-{:02}-{:02} {:02}:00, cash {} DM, view at cell ({}, {})",
                  session_->name(), st.year, st.month, st.day, st.hour, dm(st.cash), camera_.cell_x, camera_.cell_y);
+    session_->notify_mod_ui(scripting::UiEvent::screen_opened, "map");  // its messages follow queue_mod_messages
 }
 
 render::CameraBounds GameApp::bounds() const noexcept {
@@ -1567,7 +1568,14 @@ bool GameApp::open_game_window(std::string_view name) {
     if (screen_ == Screen::map && full_redraw_) {
         draw_full_map_screen();
     }
-    return window_ctx_->open_window(name);
+    if (!window_ctx_->open_window(name)) {
+        return false;
+    }
+    if (session_) {
+        session_->notify_mod_ui(scripting::UiEvent::window_opened, name);
+        queue_mod_messages();
+    }
+    return true;
 }
 
 void GameApp::open_legacy_window(LegacyWindow window) {

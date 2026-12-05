@@ -146,6 +146,70 @@ oa4.on("time.hour", function(ev) if ev.hour >= 2 then error("broken at " .. ev.h
     CHECK(app::mods_crash_info().empty());
 }
 
+TEST_CASE("mod notices: the game runs the ui scripts; their messages, commands and suspensions reach the player",
+          "[app][mods][errors][ui]") {
+    const fs::path root = temp_dir("ui");
+    const fs::path map = write_map(root);
+    const fs::path mods_dir = root / "mods";
+    const auto write_ui_mod = [&mods_dir](const std::string& id, const std::string& script) {
+        write_text(mods_dir / id / "mod.json",
+                   R"({"manifest": 1, "id": ")" + id +
+                       R"(", "name": "Test", "version": "1.0.0", "authors": ["Test"], "license": "CC0-1.0",)"
+                       R"( "game": "*", "api": "1.0", "contents": {"scripts": {"ui": "scripts/ui.lua"}}})");
+        write_text(mods_dir / id / "scripts" / "ui.lua", script);
+        write_text(mods_dir / id / "texts" / "en.json", R"({"mod": {"opened": "OPENED %1"}})");
+    };
+    write_ui_mod("greeter", R"(
+oa4.on("ui.screen_opened", function(ev)
+  oa4.ui.message("opened", ev.name)
+  oa4.commands.set_speed{speed = 20}
+end)
+)");
+    write_ui_mod("grumpy", R"(oa4.on("ui.window_opened", function(ev) error("no " .. ev.name) end))");
+    write_ui_mod("broken_ui", "this is not lua");
+    const app::GameMods mods(mods_dir);
+    auto s = app::GameSession::new_game(map, 1, nullptr, {}, {}, &mods);
+    REQUIRE(s->mods() != nullptr);
+    REQUIRE(s->mods()->ui() != nullptr);
+    CHECK(s->mods()->ui()->mod_count() == 2);
+
+    std::vector<ModNotice> notices = s->take_mod_notices();
+    REQUIRE(notices.size() == 1);
+    CHECK(notices[0].kind == ModNoticeKind::cannot_start);
+    CHECK(notices[0].id == "broken_ui");
+    CHECK(notices[0].file == "broken_ui");
+
+    // The map screen opens: the message box text and the player command (run at the next tick's step 6).
+    s->notify_mod_ui(scripting::UiEvent::screen_opened, "map");
+    const std::vector<scripting::UiMessage> messages = s->take_mod_messages();
+    REQUIRE(messages.size() == 1);
+    CHECK(messages[0].mod == "greeter");
+    CHECK(messages[0].text == "OPENED map");
+    CHECK(s->simulation().pending_commands() == 1);
+
+    // Three errors suspend the ui script for the session, with one notice that names it.
+    for (int i = 0; i < 3; ++i) {
+        s->notify_mod_ui(scripting::UiEvent::window_opened, "bank");
+    }
+    notices = s->take_mod_notices();
+    REQUIRE(notices.size() == 1);
+    CHECK(notices[0].kind == ModNoticeKind::suspended);
+    CHECK(notices[0].id == "grumpy");
+    CHECK(notices[0].file == "grumpy");
+    CHECK(notices[0].hook == "ui.window_opened");
+    CHECK(notices[0].errors == 3);
+    CHECK(app::mod_notice_text(notices[0], Language::en).find("GRUMPY") != std::string::npos);
+    s->notify_mod_ui(scripting::UiEvent::window_opened, "bank");
+    CHECK(s->take_mod_notices().empty());
+
+    // The crash report lists the ui scripts with their state.
+    bool listed = false;
+    for (const auto& [key, value] : app::mods_crash_info()) {
+        listed = listed || (key.starts_with("mods.ui[") && value.starts_with("grumpy 1.0.0 (suspended"));
+    }
+    CHECK(listed);
+}
+
 TEST_CASE("mod notices: installed mods that cannot load", "[app][mods][errors]") {
     const fs::path mods_dir = temp_dir("problems") / "mods";
     write_lua_mod(mods_dir, "fine", "");

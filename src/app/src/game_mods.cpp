@@ -87,6 +87,28 @@ std::string fill(std::string_view text, const std::vector<std::string>& args) {
     return out;
 }
 
+// The files of `package` for require() and the main script (the package must outlive the source).
+scripting::ScriptSource package_source(const mods::Package* package) {
+    return [package](std::string_view path) -> std::optional<std::string> {
+        std::vector<std::uint8_t> bytes;
+        if (mods::read_package_file(*package, path, bytes)) {
+            return std::nullopt;
+        }
+        return std::string(bytes.begin(), bytes.end());
+    };
+}
+
+// The mod's own text `key` in the menu language, else English (both tables must outlive the lookup).
+scripting::TextLookup mod_text_lookup(const mods::ModTexts* texts, const mods::ModTexts* fallback, std::string id) {
+    return [texts, fallback, id = std::move(id)](std::string_view key) -> std::optional<std::string> {
+        const mods::ModText* t = texts->mod_text(id, key);
+        if (t == nullptr) {
+            t = fallback->mod_text(id, key);
+        }
+        return t == nullptr ? std::nullopt : std::optional<std::string>(t->utf8);
+    };
+}
+
 scripting::ModRecord script_record(const save::SidecarMod& m) {
     return {.mod = m.id,
             .version = m.version,
@@ -201,6 +223,20 @@ std::vector<mods::Package> GameMods::game_affecting() const {
     return out;
 }
 
+std::vector<mods::Package> GameMods::with_ui_scripts() const {
+    std::vector<mods::Package> out;
+    if (!loaded_) {
+        return out;
+    }
+    for (const mods::LoadedMod& m : loaded_->resolution().load_order) {
+        if (m.package != nullptr && m.package->manifest && m.package->manifest->contents.scripts &&
+            !m.package->manifest->contents.scripts->ui.empty()) {
+            out.push_back(*m.package);
+        }
+    }
+    return out;
+}
+
 save::SidecarMod mod_record(const mods::Package& package, const scripting::ModInfo& info) {
     save::SidecarMod r;
     r.id = info.id;
@@ -251,6 +287,8 @@ void SessionMods::add(mods::Package package, const save::SidecarMod* saved, cons
 std::unique_ptr<SessionMods> SessionMods::for_new_game(const GameMods& mods) {
     std::unique_ptr<SessionMods> s(new SessionMods());
     s->language_ = mods.language();
+    s->ui_packages_ = mods.with_ui_scripts();
+    s->choices_ = mods.choices();
     for (mods::Package& p : mods.game_affecting()) {
         s->add(std::move(p), nullptr, &mods.choices());
     }
@@ -263,6 +301,8 @@ std::unique_ptr<SessionMods> SessionMods::for_new_game(const GameMods& mods) {
 std::unique_ptr<SessionMods> SessionMods::for_load(const GameMods& mods, const save::Sidecar* sidecar) {
     std::unique_ptr<SessionMods> s(new SessionMods());
     s->language_ = mods.language();
+    s->ui_packages_ = mods.with_ui_scripts();
+    s->choices_ = mods.choices();
     const std::span<const save::SidecarMod> saved =
         sidecar != nullptr ? std::span<const save::SidecarMod>(sidecar->mods) : std::span<const save::SidecarMod>{};
     std::vector<mods::Package> installed = mods.game_affecting();
@@ -332,24 +372,8 @@ sim::ModHooks* SessionMods::start_scripts(const scripting::WorldView& world) {
             continue;
         }
         scripting::ModInfo info = a.info;
-        const mods::Package* pkg = &a.package;
-        info.source = [pkg](std::string_view path) -> std::optional<std::string> {
-            std::vector<std::uint8_t> bytes;
-            if (mods::read_package_file(*pkg, path, bytes)) {
-                return std::nullopt;
-            }
-            return std::string(bytes.begin(), bytes.end());
-        };
-        const mods::ModTexts* texts = &texts_;
-        const mods::ModTexts* fallback = &texts_en_;
-        const std::string id = manifest.id;
-        info.text = [texts, fallback, id](std::string_view key) -> std::optional<std::string> {
-            const mods::ModText* t = texts->mod_text(id, key);
-            if (t == nullptr) {
-                t = fallback->mod_text(id, key);
-            }
-            return t == nullptr ? std::nullopt : std::optional<std::string>(t->utf8);
-        };
+        info.source = package_source(&a.package);
+        info.text = mod_text_lookup(&texts_, &texts_en_, manifest.id);
         const scripting::CallResult r = lua_->add_mod(std::move(info), manifest.contents.scripts->sim);
         if (!r.ok()) {
             OA4_LOG_ERROR("mods", "mod '{}' {} ({}): its sim script cannot start: {}: {}", manifest.id, a.info.version,
@@ -370,6 +394,54 @@ sim::ModHooks* SessionMods::start_scripts(const scripting::WorldView& world) {
     }
     lua_->attach(world);
     return lua_.get();
+}
+
+void SessionMods::start_ui(scripting::CommandSink sink, const scripting::WorldView& world) {
+    if (ui_packages_.empty() || ui_) {
+        return;
+    }
+    content::Vfs vfs;
+    for (const mods::Package& p : ui_packages_) {
+        vfs.mount(std::make_shared<mods::PackageLayer>(p));
+    }
+    ui_texts_ = mods::ModTexts::load(vfs, language_);
+    if (language_ != "en") {
+        ui_texts_en_ = mods::ModTexts::load(vfs, "en");
+    }
+    ui_world_ = world;
+    ui_ = std::make_unique<scripting::ModsUi>(std::move(sink));
+    for (const mods::Package& p : ui_packages_) {
+        const mods::ModManifest& manifest = *p.manifest;
+        std::vector<std::pair<std::string, scripting::SettingValue>> overrides;
+        if (const auto it = choices_.defaults.find(manifest.id); it != choices_.defaults.end()) {
+            overrides.assign(it->second.begin(), it->second.end());
+        }
+        scripting::ModInfo info = scripting::make_mod_info(
+            manifest, package_source(&p), mod_text_lookup(&ui_texts_, &ui_texts_en_, manifest.id), overrides);
+        const std::string version = info.version;
+        const scripting::CallResult r = ui_->add_mod(std::move(info), manifest.contents.scripts->ui);
+        if (!r.ok()) {
+            OA4_LOG_ERROR("mods", "mod '{}' {} ({}): its ui script cannot start: {}: {}", manifest.id, version,
+                          log::path_str(p.location), scripting::to_string(r.outcome), r.message);
+            notices_.push_back({.kind = ModNoticeKind::cannot_start,
+                                .id = manifest.id,
+                                .version = version,
+                                .file = file_name(p.location),
+                                .cause = scripting::SuspendCause::errors,
+                                .hook = {},
+                                .reason = r.message,
+                                .errors = 0});
+        }
+    }
+    OA4_LOG_INFO("mods", "ui scripts: {} of {} started", ui_->mod_count(), ui_packages_.size());
+}
+
+void SessionMods::notify_ui(scripting::UiEvent event, std::string_view name, const sim::GameState& state) {
+    if (!ui_ || ui_->mod_count() == 0) {
+        return;
+    }
+    ui_->refresh(state, ui_world_);
+    ui_->notify(event, name);
 }
 
 void SessionMods::game_init(const sim::GameState& state, std::uint64_t seed) {
@@ -439,25 +511,41 @@ bool SessionMods::remake_only() const noexcept {
 }
 
 std::vector<scripting::UiMessage> SessionMods::take_messages() {
-    return lua_ ? lua_->take_ui_messages() : std::vector<scripting::UiMessage>{};
+    std::vector<scripting::UiMessage> out = lua_ ? lua_->take_ui_messages() : std::vector<scripting::UiMessage>{};
+    if (ui_) {
+        for (scripting::UiMessage& m : ui_->take_messages()) {
+            out.push_back(std::move(m));
+        }
+    }
+    return out;
 }
 
 std::vector<ModNotice> SessionMods::take_notices() {
     std::vector<ModNotice> out = std::exchange(notices_, {});
-    if (!lua_) {
-        return out;
-    }
-    for (scripting::ModSuspension& s : lua_->take_suspensions()) {
-        const auto it =
-            std::ranges::find(active_, s.mod, [](const Active& a) -> const std::string& { return a.info.id; });
+    const auto add = [&out](scripting::ModSuspension& s, const std::filesystem::path& location) {
         out.push_back({.kind = ModNoticeKind::suspended,
                        .id = s.mod,
                        .version = s.version,
-                       .file = it != active_.end() ? file_name(it->package.location) : std::string{},
+                       .file = file_name(location),
                        .cause = s.cause,
                        .hook = std::move(s.hook),
                        .reason = std::move(s.message),
                        .errors = s.errors});
+    };
+    if (lua_) {
+        for (scripting::ModSuspension& s : lua_->take_suspensions()) {
+            const auto it =
+                std::ranges::find(active_, s.mod, [](const Active& a) -> const std::string& { return a.info.id; });
+            add(s, it != active_.end() ? it->package.location : std::filesystem::path{});
+        }
+    }
+    if (ui_) {
+        // A ui suspension lasts for the session only (mods_ui.hpp); the box tells the player all the same (D5).
+        for (scripting::ModSuspension& s : ui_->take_suspensions()) {
+            const auto it = std::ranges::find(
+                ui_packages_, s.mod, [](const mods::Package& p) -> const std::string& { return p.manifest->id; });
+            add(s, it != ui_packages_.end() ? it->location : std::filesystem::path{});
+        }
     }
     return out;
 }
@@ -483,6 +571,18 @@ std::vector<std::pair<std::string, std::string>> SessionMods::crash_info() const
     }
     if (out.empty()) {
         out.emplace_back("mods.active", "(none)");
+    }
+    if (ui_) {
+        std::size_t k = 0;
+        for (const mods::Package& p : ui_packages_) {
+            const scripting::Sandbox* box = ui_->sandbox(p.manifest->id);
+            const std::string state = box == nullptr ? std::string{"not started"}
+                                      : box->suspended()
+                                          ? "suspended: " + box->suspend_reason()
+                                          : std::format("running, {} script error(s)", box->error_count());
+            out.emplace_back(std::format("mods.ui[{}]", ++k),
+                             std::format("{} {} ({})", p.manifest->id, p.manifest->version.to_string(), state));
+        }
     }
     return out;
 }

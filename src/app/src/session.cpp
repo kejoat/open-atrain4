@@ -7,6 +7,7 @@
 #include <fstream>
 #include <iterator>
 #include <optional>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -577,6 +578,19 @@ void GameSession::start_mods() {
         .net = net_.get(), .city = nullptr, .options = &sim_->rules(), .rules = rule_set_ ? &*rule_set_ : nullptr};
     if (sim::ModHooks* hooks = mods_->start_scripts(world)) {
         sim_->set_hooks(hooks);
+    }
+    // ui scripts change the game only through player commands, run at step 6 of the next tick like a click.
+    mods_->start_ui(
+        [this](std::string_view mod, const sim::cmd::Command& command) {
+            OA4_LOG_INFO("mods", "player command of mod '{}' (ui): {}", mod, sim::cmd::to_string(command));
+            sim_->submit(command);
+        },
+        world);
+}
+
+void GameSession::notify_mod_ui(scripting::UiEvent event, std::string_view name) {
+    if (mods_) {
+        mods_->notify_ui(event, name, sim_->state());
     }
 }
 

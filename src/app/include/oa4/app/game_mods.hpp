@@ -15,6 +15,7 @@
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -26,6 +27,7 @@
 #include "oa4/mods/package.hpp"
 #include "oa4/save/sidecar.hpp"
 #include "oa4/scripting/mod_info.hpp"
+#include "oa4/scripting/mods_ui.hpp"
 #include "oa4/scripting/sandbox.hpp"
 #include "oa4/sim/game_state.hpp"
 #include "oa4/sim/mod_hooks.hpp"
@@ -83,6 +85,8 @@ public:
     [[nodiscard]] const mods::LoadedMods* loaded() const noexcept { return loaded_.get(); }
     // The loaded game-affecting mods in load order (copies; the session keeps them for the whole game).
     [[nodiscard]] std::vector<mods::Package> game_affecting() const;
+    // The loaded mods with a ui script, in load order (cosmetic, D3 (c): they follow the installed mods, not the save).
+    [[nodiscard]] std::vector<mods::Package> with_ui_scripts() const;
     [[nodiscard]] const std::string& language() const noexcept { return language_; }
     // The selection this set was loaded with.
     [[nodiscard]] const ModChoices& choices() const noexcept { return choices_; }
@@ -117,6 +121,15 @@ public:
     // Starts the sim scripts of the active mods; returns the hooks for Simulation::set_hooks, nullptr when no active
     // mod has a sim script. A script that cannot start is logged and left out; its record stays as loaded.
     [[nodiscard]] sim::ModHooks* start_scripts(const scripting::WorldView& world);
+    // Starts the ui scripts of the installed mods (scripting/mods_ui.hpp) with their default settings (the player's
+    // stored defaults first); `sink` receives the player commands they issue. A script that cannot start becomes a
+    // cannot_start notice. Without mods that have a ui script nothing is created.
+    void start_ui(scripting::CommandSink sink, const scripting::WorldView& world);
+    // Runs the ui scripts' handlers of `event` (ui.screen_opened / ui.window_opened / ui.message_shown) after
+    // refreshing their snapshot of `state`. Their messages and suspensions come with take_messages / take_notices.
+    void notify_ui(scripting::UiEvent event, std::string_view name, const sim::GameState& state);
+    // The ui context (nullptr without ui scripts); for tests and diagnostics.
+    [[nodiscard]] scripting::ModsUi* ui() noexcept { return ui_.get(); }
     // Lifecycle (scripting/lua_hooks.hpp): new game after set-up / loaded game after the load rules. game_load also
     // queues the saved pending events again.
     void game_init(const sim::GameState& state, std::uint64_t seed);
@@ -133,13 +146,13 @@ public:
     // A mod of the game (active or kept) is marked remake_only.
     [[nodiscard]] bool remake_only() const noexcept;
     [[nodiscard]] bool empty() const noexcept { return active_.empty() && kept_.empty(); }
-    // Message boxes the mods asked for since the last call (texts resolved, UTF-8).
+    // Message boxes the mods asked for since the last call, sim context first (texts resolved, UTF-8).
     [[nodiscard]] std::vector<scripting::UiMessage> take_messages();
-    // Mods suspended and sim scripts that could not start since the last call (D5).
+    // Mods suspended (sim or ui context) and scripts that could not start since the last call (D5).
     [[nodiscard]] std::vector<ModNotice> take_notices();
     // Lines for crash reports and support bundles: one "mods.active[n]" per mod of the game (id, version, package
-    // hash, running / suspended / missing) or "mods.active: (none)". The running hook is in the report's scopes
-    // ("mod_hook").
+    // hash, running / suspended / missing) or "mods.active: (none)", then one "mods.ui[n]" per ui script (id,
+    // version, running / suspended). The running hook is in the report's scopes ("mod_hook").
     [[nodiscard]] std::vector<std::pair<std::string, std::string>> crash_info() const;
     // The Lua sim context (nullptr before start_scripts or without sim scripts); for tests and diagnostics.
     [[nodiscard]] scripting::LuaModHooks* scripts() noexcept { return lua_.get(); }
@@ -161,7 +174,13 @@ private:
     mods::ModTexts texts_;     // the mods' texts in the menu language
     mods::ModTexts texts_en_;  // English fallback (empty when the language is English)
     std::unique_ptr<scripting::LuaModHooks> lua_;
-    std::vector<ModNotice> notices_;  // cannot_start notices of start_scripts, until taken
+    std::vector<ModNotice> notices_;          // cannot_start notices of start_scripts / start_ui, until taken
+    std::vector<mods::Package> ui_packages_;  // installed mods with a ui script (start_ui)
+    ModChoices choices_;                      // the player's default settings for the ui scripts
+    mods::ModTexts ui_texts_;                 // the ui mods' texts in the menu language
+    mods::ModTexts ui_texts_en_;              // English fallback
+    scripting::WorldView ui_world_{};
+    std::unique_ptr<scripting::ModsUi> ui_;
 };
 
 // crash_info() of the newest SessionMods that is still alive (empty without one), for the crash handler's app info.
