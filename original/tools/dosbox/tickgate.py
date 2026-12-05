@@ -194,6 +194,7 @@ def cmd_step_dump(gt, a):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('-v', '--verbose', action='count', default=0, help='-v info, -vv debug')
+    ap.add_argument('--port', type=int, default=a4lib.DEFAULT_PORT, help='REST API port (8086; headless N: 8086+N)')
     ap.add_argument('--timeout', type=float, default=15, help='seconds without progress before giving up (15)')
     sub = ap.add_subparsers(dest='cmd', required=True)
     sub.add_parser('status')
@@ -211,6 +212,7 @@ def main():
     logging.basicConfig(level=[logging.WARNING, logging.INFO, logging.DEBUG][min(a.verbose, 2)],
                         format='%(name)s: %(message)s')
     a.no_wait = getattr(a, 'no_wait', False)
+    a4lib.set_port(a.port)
     gt = Gate()
     {'status': cmd_status, 'stop': cmd_stop, 'run': cmd_run, 'free': cmd_free, 'step-dump': cmd_step_dump}[a.cmd](gt, a)
 

@@ -6,7 +6,14 @@ import time
 import urllib.error
 import urllib.request
 
-API = 'http://127.0.0.1:8086/api/v1'
+DEFAULT_PORT = 8086
+API = f'http://127.0.0.1:{DEFAULT_PORT}/api/v1'
+
+
+def set_port(port):
+    """Talk to another DOSBox instance (headless instance N listens on 8086+N, tools/headless)."""
+    global API
+    API = f'http://127.0.0.1:{port}/api/v1'
 
 
 def get(addr, n):
