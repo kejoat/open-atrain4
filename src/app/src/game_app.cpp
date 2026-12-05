@@ -236,8 +236,9 @@ void GameApp::enter_title_screen() {
 std::vector<std::string> GameApp::list_rows(std::uint16_t item) const {
     std::vector<std::string> rows(ui::system_menu::list_rows);
     if (item == ui::system_menu::new_game) {
-        for (std::size_t i = 0; i < rows.size() && i < config_.maps.size(); ++i) {
-            const MapEntry& m = config_.maps[i];
+        const std::vector<std::size_t> maps = new_game_maps();
+        for (std::size_t i = 0; i < rows.size() && i < maps.size(); ++i) {
+            const MapEntry& m = config_.maps[maps[i]];
             rows[i] = " " + (m.name.empty() ? std::format("MAP{:02}", m.scenario) : m.name);
         }
         return rows;
@@ -269,8 +270,8 @@ void GameApp::on_menu_item(std::uint16_t c) {
         }
         const std::size_t row = c - sm::list_first_row;
         if (item == sm::new_game) {
-            if (row < config_.maps.size()) {
-                static_cast<void>(new_game(row));
+            if (const std::vector<std::size_t> maps = new_game_maps(); row < maps.size()) {
+                static_cast<void>(new_game(maps[row]));
             }
         } else if (item == sm::load_game) {
             static_cast<void>(load_slot(static_cast<unsigned>(row + 1)));
@@ -292,9 +293,7 @@ void GameApp::on_menu_item(std::uint16_t c) {
             open_rules(c == sm::bug_fixes ? RuleMode::fixes : RuleMode::tweaks);
             break;
         case sm::mods:
-            // Placeholder until the mod manager (M8.11): a notice over the menu, the menu stays open.
-            OA4_LOG_INFO("app", "Mods: the mod manager comes with M8.11");
-            notify(Text::mods_later);
+            open_mods();
             break;
         case sm::map_editor:
             if (screen_ == Screen::title) {
@@ -866,6 +865,9 @@ void GameApp::open_legacy_window(LegacyWindow window) {
 }
 
 void GameApp::window_closed() {
+    if (mods_page_) {
+        close_mods();
+    }
     if (const int row = std::exchange(detail_row_, -1); row >= 0 && desk_ && rules_page_) {
         rules_detail_return_ = true;
         open_window(rule_detail_window(static_cast<std::size_t>(row)));
@@ -1480,6 +1482,55 @@ bool GameApp::rules_click(std::int32_t id) {
         refresh_window(rules_window());
     }
     return close;
+}
+
+// --- mods -------------------------------------------------------------------------------------------------------
+
+std::vector<std::size_t> GameApp::new_game_maps() const {
+    std::vector<std::string> loaded;
+    const bool know_mods = config_.mods && config_.mods->loaded() != nullptr;
+    if (know_mods) {
+        loaded = config_.mods->loaded()->resolution().load_order_ids();
+    }
+    std::vector<std::size_t> out;
+    for (std::size_t i = 0; i < config_.maps.size(); ++i) {
+        const std::string& mod = config_.maps[i].mod;
+        if (mod.empty() || !know_mods || std::ranges::find(loaded, mod) != loaded.end()) {
+            out.push_back(i);
+        }
+    }
+    return out;
+}
+
+void GameApp::open_mods() {
+    if (!desk_) {
+        return;
+    }
+    flow_.close(*desk_);
+    menu_return_ = screen_ == Screen::title;
+    mods_page_ =
+        std::make_unique<ModsPage>(config_.mods, settings_.mods, language(), screen_ == Screen::map && session_);
+    OA4_LOG_INFO("app", "mod manager opened: {} entries{}", mods_page_->rows().size(),
+                 mods_page_->running() ? " (running game: game-changing mods locked)" : "");
+    ModsHooks hooks;
+    hooks.changed = [this](const ModChoices& choices) {
+        settings_.mods = choices;
+        settings_changed();
+    };
+    hooks.open_folder = [this] { return config_.open_folder && config_.open_folder(config_.dirs.mods); };
+    hooks.refresh = [this](const ModalWindow& fresh) { refresh_window(fresh); };
+    open_window(build_mods_window(*mods_page_, hooks, window_position(kModsWindowSize)));
+}
+
+// The selection is stored while the page changes it; new games and loads use the rebuilt set (D3 (c): a running game
+// keeps its own copies of the mods).
+void GameApp::close_mods() {
+    mods_page_.reset();
+    if (!config_.mods || config_.mods->choices() == settings_.mods) {
+        return;
+    }
+    OA4_LOG_INFO("app", "mod selection changed: loading the installed mods again");
+    config_.mods = std::make_shared<const GameMods>(config_.dirs.mods, config_.mods->language(), settings_.mods);
 }
 
 // --- info -------------------------------------------------------------------------------------------------------

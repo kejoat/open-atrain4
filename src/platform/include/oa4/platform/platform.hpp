@@ -7,6 +7,7 @@
 //
 // Errors: every failed SDL call logs an ERROR with the call, the values passed and SDL_GetError(), then throws
 // PlatformError.
+#include <filesystem>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -70,5 +71,8 @@ private:
     SystemInfo info_;
     bool headless_ = false;
 };
+
+// Shows a folder in the system's file manager (mods folder of the mod manager). False (logged) when it cannot.
+bool open_folder(const std::filesystem::path& folder);
 
 }  // namespace oa4::platform

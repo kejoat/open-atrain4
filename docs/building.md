@@ -65,8 +65,7 @@ used). Missing files are named in an error window and in the log; nothing is eve
   Spiel laden / Spiel sichern (ten slots), Optionen, then the remake's entries *Patches* (the same word in German and English),
   *Spielregeln / Gameplay tweaks* and *Mods*, then Spielinfo (map, date and the **modified rules** marker; its buttons
   open the Patches and Gameplay tweaks pages read-only), Spieltakt (speed 0..80), Pause Prog. (stops until a key or
-  click), Beenden. On the title screen *Karteneditor / Map editor* follows *Mods*. *Mods* is a placeholder until the mod
-  manager (M8.11) and shows a notice. The remake's entries are cut into the original menu picture `MENUSYS2.256`: each
+  click), Beenden. On the title screen *Karteneditor / Map editor* follows *Mods*. *Mods* opens the mod manager (below). The remake's entries are cut into the original menu picture `MENUSYS2.256`: each
   is a copy of the Optionen button with the label written in the picture's own letters (a letter the picture lacks,
   such as the M of MODS, uses the date bar's `ASC16S` font, and so does a label too wide for the button).
 - **Optionen** in the style of the original's options window (`A4.FMT` window 93: a white bar with the caption per
@@ -83,8 +82,18 @@ used). Missing files are named in an error window and in the log; nothing is eve
   save (saves record what their game used). On a fresh install everything is off (= the original's rules).
   A running game shows its options read-only (System menu or Spielinfo) and Spielinfo marks it *modified rules* when any option is on. Saves store the options by id in `OPENA4.JSON`
   ([`modding/rules.md`](modding/rules.md)).
-- **Mods in saves** (M8.10): every mod in the player's `mods` folder is used (the mod manager that picks them comes
-  with M8.11). A new game uses the mods that change the game (rule patches, maps, sim scripts); the save records them
+- **Mod manager** (System menu → *Mods*, M8.11; player guide: [`modding/packages.md`](modding/packages.md)): a window in
+  the style of the other pages. The left list shows every mod of the `mods` folder with its status (on, off, error,
+  incompatible, missing dependency); the right box shows author, licence, status with the exact reason, what the mod
+  changes (rule keys, assets, maps, scripts, texts), dependencies, conflicts and validation errors. Buttons: ON/OFF, order
+  up / down, mod settings (per-mod defaults for the next new game), open mods folder, OK. Keys: `B`/`N` previous / next
+  mod, `E` or Space on/off, `U`/`D` order, `S` settings, `O` folder, `+`/`-` scroll the details. The choice (enabled
+  list in load order, per-mod defaults) is stored at once in `openA4.json` under `"mods"`; without it every installed
+  mod is on. Mods that change the game itself (rule patches, maps, sim scripts) apply to the **next new game** only: a
+  running game shows them locked (D3 (c)); cosmetic mods (texts, pictures, sounds, UI scripts) can be changed any time.
+  Maps of a newly enabled mod appear after a restart; the maps of a disabled mod leave the new-game list at once.
+- **Mods in saves** (M8.10): a new game uses the enabled mods that change the game (rule patches, maps, sim scripts)
+  with the defaults chosen in the mod manager; the save records them
   with version, package hash, settings and script data in `OPENA4.JSON` (version 2; version-1 files still load). A
   loaded game keeps its own mods: missing or changed ones are named in a message, and the data of a missing mod is
   kept for when it comes back.

@@ -77,9 +77,11 @@ bool is_game_affecting(const mods::ModManifest& manifest) noexcept {
     return !c.rules.empty() || !c.maps.empty() || (c.scripts && !c.scripts->sim.empty());
 }
 
-GameMods::GameMods(const std::filesystem::path& mods_dir, std::string language) : language_(std::move(language)) {
+GameMods::GameMods(const std::filesystem::path& mods_dir, std::string language, ModChoices choices)
+    : choices_(std::move(choices)), language_(std::move(language)) {
     try {
-        loaded_ = std::make_unique<mods::LoadedMods>(mods_dir, mods::ModLoadOptions{.edition = {}, .enabled = {}});
+        loaded_ = std::make_unique<mods::LoadedMods>(mods_dir,
+                                                     mods::ModLoadOptions{.edition = {}, .enabled = choices_.enabled});
     } catch (const std::exception& e) {
         OA4_LOG_ERROR("mods", "mods in {} cannot be loaded: {}", mods_dir.string(), e.what());
     }
@@ -118,11 +120,15 @@ save::SidecarMod mod_record(const mods::Package& package, const scripting::ModIn
 SessionMods::SessionMods() = default;
 SessionMods::~SessionMods() = default;
 
-void SessionMods::add(mods::Package package, const save::SidecarMod* saved) {
+void SessionMods::add(mods::Package package, const save::SidecarMod* saved, const ModChoices* choices) {
     const mods::ModManifest& manifest = *package.manifest;
     std::vector<std::pair<std::string, scripting::SettingValue>> overrides;
     if (saved != nullptr) {
         overrides = setting_overrides(saved->settings);
+    } else if (choices != nullptr) {
+        if (const auto it = choices->defaults.find(manifest.id); it != choices->defaults.end()) {
+            overrides.assign(it->second.begin(), it->second.end());
+        }
     }
     scripting::ModInfo info = scripting::make_mod_info(manifest, {}, {}, overrides);
     save::SidecarMod record = mod_record(package, info);
@@ -140,7 +146,7 @@ std::unique_ptr<SessionMods> SessionMods::for_new_game(const GameMods& mods) {
     std::unique_ptr<SessionMods> s(new SessionMods());
     s->language_ = mods.language();
     for (mods::Package& p : mods.game_affecting()) {
-        s->add(std::move(p), nullptr);
+        s->add(std::move(p), nullptr, &mods.choices());
     }
     if (!s->active_.empty()) {
         OA4_LOG_INFO("mods", "new game with mods: {}", join(s->active_ids()));

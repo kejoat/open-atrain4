@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <deque>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -20,6 +21,7 @@
 #include "oa4/app/app_window.hpp"
 #include "oa4/app/game_data.hpp"
 #include "oa4/app/game_mods.hpp"
+#include "oa4/app/mods_page.hpp"
 #include "oa4/app/pacing.hpp"
 #include "oa4/app/rule_page.hpp"
 #include "oa4/app/session.hpp"
@@ -68,6 +70,8 @@ struct AppConfig {
     bool persist_settings = true;  // write openA4.json when a setting changes
     // Installed mods (M8.10): new games use them, loads compare with them. nullptr = no mods.
     std::shared_ptr<const GameMods> mods{};
+    // "Open mods folder" of the mod manager (the executable passes platform::open_folder); empty = not available.
+    std::function<bool(const std::filesystem::path&)> open_folder{};
 };
 
 enum class Screen : std::uint8_t { title, map };
@@ -130,6 +134,8 @@ public:
     [[nodiscard]] Screen screen() const noexcept { return screen_; }
     [[nodiscard]] GameSession* session() noexcept { return session_.get(); }
     [[nodiscard]] const Settings& settings() const noexcept { return settings_; }
+    // The installed mods new games and loads use; replaced when the mod manager closes with a changed selection.
+    [[nodiscard]] const std::shared_ptr<const GameMods>& mods() const noexcept { return config_.mods; }
     [[nodiscard]] Language language() const noexcept;
     [[nodiscard]] const render::Camera& camera() const noexcept { return camera_; }
     // A menu, list window, message or window is open (the simulation stands still).
@@ -201,6 +207,12 @@ private:
     [[nodiscard]] ModalWindow speed_window(render::Point at);
     void open_info();
     [[nodiscard]] ModalWindow info_window();
+    // System > Mods (M8.11): the mod manager; the selection is stored at once (openA4.json), the installed set
+    // is rebuilt when the window closes.
+    void open_mods();
+    void close_mods();
+    // The maps of the new-game list: the original's and those of mods that are loaded.
+    [[nodiscard]] std::vector<std::size_t> new_game_maps() const;
     // Rule options page: editable on the title screen, read-only in a running game.
     void open_rules(RuleMode mode);
     [[nodiscard]] ModalWindow rules_window();
@@ -247,6 +259,7 @@ private:
     bool menu_return_ = false;  // reopen the System menu when the current window closes (title screen)
 
     ui::TitleFlow flow_;
+    std::unique_ptr<ModsPage> mods_page_;
     WindowHost windows_;
     WindowManager game_windows_;
     std::unique_ptr<AppWindowContext> window_ctx_;

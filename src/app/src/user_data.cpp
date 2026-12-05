@@ -33,6 +33,71 @@ std::string env(const char* name) {
 #endif
 }
 
+// "mods": {"enabled": ["id", ...], "defaults": {"id": {"setting": value}}}; wrong types are skipped with a warning.
+ModChoices read_mod_choices(const save::Json& j) {
+    ModChoices out;
+    if (const save::Json* en = j.find("enabled"); en != nullptr && en->is_array()) {
+        std::vector<std::string> ids;
+        for (const save::Json& v : en->items()) {
+            if (v.kind() == save::Json::Kind::string && std::ranges::find(ids, v.as_string()) == ids.end()) {
+                ids.push_back(v.as_string());
+            } else {
+                OA4_LOG_WARN("app", "settings: mods.enabled entry {} ignored", v.dump(false));
+            }
+        }
+        out.enabled = std::move(ids);
+    }
+    if (const save::Json* d = j.find("defaults"); d != nullptr && d->is_object()) {
+        for (std::size_t i = 0; i < d->keys().size(); ++i) {
+            const save::Json& values = d->items()[i];
+            if (!values.is_object()) {
+                continue;
+            }
+            for (std::size_t k = 0; k < values.keys().size(); ++k) {
+                const save::Json& v = values.items()[k];
+                const std::string& key = values.keys()[k];
+                if (v.kind() == save::Json::Kind::boolean) {
+                    out.defaults[d->keys()[i]][key] = v.as_bool();
+                } else if (v.kind() == save::Json::Kind::number) {
+                    out.defaults[d->keys()[i]][key] = v.as_int();
+                } else if (v.kind() == save::Json::Kind::string) {
+                    out.defaults[d->keys()[i]][key] = v.as_string();
+                } else {
+                    OA4_LOG_WARN("app", "settings: mods.defaults.{}.{} = {} ignored", d->keys()[i], key, v.dump(false));
+                }
+            }
+        }
+    }
+    return out;
+}
+
+save::Json write_mod_choices(const ModChoices& m) {
+    save::Json j = save::Json::object();
+    if (m.enabled) {
+        save::Json a = save::Json::array();
+        for (const std::string& id : *m.enabled) {
+            a.push_back(save::Json::string(id));
+        }
+        j.set("enabled", std::move(a));
+    }
+    save::Json d = save::Json::object();
+    for (const auto& [id, values] : m.defaults) {
+        save::Json o = save::Json::object();
+        for (const auto& [key, v] : values) {
+            if (const bool* b = std::get_if<bool>(&v)) {
+                o.set(key, save::Json::boolean(*b));
+            } else if (const std::int64_t* n = std::get_if<std::int64_t>(&v)) {
+                o.set(key, save::Json::number(*n));
+            } else {
+                o.set(key, save::Json::string(std::get<std::string>(v)));
+            }
+        }
+        d.set(id, std::move(o));
+    }
+    j.set("defaults", std::move(d));
+    return j;
+}
+
 }  // namespace
 
 fs::path UserDirs::slot_folder(unsigned slot) const {
@@ -168,6 +233,9 @@ Settings load_settings(const fs::path& file, bool& found) {
                 }
             }
         }
+        if (const save::Json* m = j.find("mods"); m != nullptr && m->is_object()) {
+            s.mods = read_mod_choices(*m);
+        }
         OA4_LOG_INFO("app", "settings read from {}", file.string());
     } catch (const std::exception& e) {
         OA4_LOG_WARN("app", "settings file {} is malformed ({}); using defaults", file.string(), e.what());
@@ -212,6 +280,7 @@ bool save_settings(const fs::path& file, const Settings& s, std::string* error) 
         }
     }
     j.set("rules", std::move(r));
+    j.set("mods", write_mod_choices(s.mods));
     std::error_code ec;
     if (file.has_parent_path()) {
         fs::create_directories(file.parent_path(), ec);

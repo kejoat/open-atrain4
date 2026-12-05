@@ -1075,16 +1075,17 @@ TEST_CASE("rule pages: the info button and key I open the box of their own row, 
     }
 }
 
-TEST_CASE("System menu: Mods shows a notice, the map editor only on the title", "[app][ui]") {
+TEST_CASE("System menu: Mods opens the mod manager, the map editor only on the title", "[app][ui]") {
     Fixture fx;
     app::GameApp a(fx.resources(), fx.config(), app::Settings{});
     a.set_canvas({640, 480});
     click(a, menu_item(6));  // Mods
-    CHECK(a.message_open());
-    CHECK(a.menu_open());
-    click(a, {300, 200});
+    CHECK(a.window_name() == "mods");
+    CHECK_FALSE(a.menu_open());
+    a.input().key({.key = ui::Key::escape});
     a.frame(0);
-    CHECK_FALSE(a.message_open());
+    CHECK(a.window_name().empty());
+    CHECK(a.menu_open());    // back to the System menu on the title screen
     click(a, menu_item(7));  // Karteneditor
     CHECK(a.editor_requested());
     CHECK(a.quit_requested());
