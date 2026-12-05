@@ -1,0 +1,9 @@
+# M9.13 DOSBox acceptance map: the player's map C:MAP01 (Como, floppy edition) edited and saved under a new name (E8): two towers, a hill, a train and a bus bought.
+# Apply: openA4-cli map edit <source> --script como-2.jsonl --out <folder> --exe <_.EXE> (docs/design/map-editor.md 9).
+{"cmd":"set_map_name","name":"M913 COMO-2"}
+{"cmd":"vehicle_buy","slot":20,"model":20,"cars":3}
+{"cmd":"set_vehicle_name","slot":20,"name":"NEUER ZUG"}
+{"cmd":"vehicle_buy","slot":45,"model":44,"cars":1}
+{"cmd":"set_tower","x":20,"y":20,"sprite":152,"built":1,"target":5,"growing":1,"protect":0}
+{"cmd":"set_tower","x":24,"y":20,"sprite":157,"built":3,"target":3,"growing":0,"protect":1}
+{"cmd":"terrain","tool":"raise","x":12,"y":110,"radius":3,"strength":4,"height":12}

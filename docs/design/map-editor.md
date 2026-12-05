@@ -437,12 +437,48 @@ editor). Left: tool palette; right: inspector and catalogue; bottom: validation,
 
 ## 9. DOSBox acceptance (M9.13)
 
-In Windows Sandbox (`original/tools/sandbox/sandbox.ps1`, never on the owner's desktop): copy the exported map into
-`C:\INFOGRAM\A4\MAPnn`, start the game, *new game*, switch the drive selector to C:, pick the slot; take raw captures
-at 3 camera positions and compare with the remake's Classic render (M3.8 compare tool); run one game month at full
-speed; save into a `SAVnn`; load that save in the remake and check vehicles, stations and cash for plausibility; for
-the "scenario as save" export also check date and cash after loading. Results (counts and hashes only, no captures)
-go here. A first smoke run with a terrain-and-buildings map happens as soon as the `MAPnn` writer exists.
+**Procedure** (headless first, vanilla `_.EXE`, never on the owner's desktop): build the test maps with the editor's
+command layer (`openA4-cli map edit`, scripts in `tests/acceptance/m913/`, building.md "Editor scripts"), `map
+validate` and `map export --as map` (M9.11), copy each folder into a headless instance's drive C
+(`original/tools/headless/headless.ps1 start --id N`; `map dosbox --drive-c local/headless/N/drive_c --slot n`; slot
+n = the scenario profile the original applies), `a4 --id N dos`, *Neues Spiel*, drive selector to C:, pick the slot,
+dismiss the intro; let it run (a right click every 10 s closes news covers), read date, cash, the vehicle table and
+the station statistics through the REST API (`AT`/`AS`/`SB` buffers of saves.md 1); *Spiel sichern* into a `SAVnn`;
+load that save in the remake (`map validate`, `save roundtrip`, `openA4 --headless --load n --frames 1800
+--save-slot m`). To locate a crash, point INT 0 at a `JMP $` at `0000:04F0` through the REST API before picking the
+slot: a divide error then stops there and the stack holds the faulting CS:IP (Ghidra segment = runtime + 0xE5D in this
+build). Captures, snapshots and saves stay in `local/` (game data); only counts and hashes are recorded here.
+
+**Result 2026-12-05 (branch `test-m913`): passed after one fix**, with the open points below.
+
+| Map (script) | Export hash (13 files) | Original (DOSBox) | Remake |
+|---|---|---|---|
+| M913 NEUSTADT (`neustadt.jsonl`, blank, slot 3): hill, lake, double-track line, 2 stations (EXPAND), 2 trains, road with 2 bus stops and a bus, schedules, 4 towers, factory | `2b344ea6…` | new game, 6.5 months: no error, both trains and the bus shuttle, stations board (99 tens/month), cash 125.0 → 124.98 M DM (one blocked-train news −5 M in an earlier run with both trains on one track) | new game: 1 year, outcome running, 2,462 arrivals; the original's save (19 Oct, year 1) loads, round trip identical, validator clean, runs 18 days and saves |
+| M913 KANTENFALL (`kantenfall.jsonl`, blank, slot 4): portal line with a station and a train 5 cells before the portal, tunnel, slope + bridge, all 50 slots bought, 16/17-character names | `f70fa936…` | 1 year 4 months: no error, the train drains into the portal and comes back, station revenue 5,445–8,712/month, cash 125 → 127.4 M DM | 1 year, outcome running; the original's save (5 Aug, year 2) loads, round trip identical, runs and saves |
+| M913 COMO-2 (`como-2.jsonl`, the player's Como edited and saved as new, E8; slot 1 of the instance's own drive C, copied by hand because `map dosbox` never overwrites an original map) | `611b7211…` | new game, 2.3 months: no error, the 8 original trains run, stations board (revenue up to the 30,000 cap), cash 125.0 → 126.7 M DM by 26 May, 64.9 M after the June taxes | 1 year, outcome running, cash like the unedited Como (6.9 vs 7.0 M units); the original's save (8 Jun) loads, round trip identical, runs and saves |
+
+Checks: no crash or error dialog (after the fix), vehicles move along their schedules (head cells change, stops and
+reversals at the termini, portal round trip), stations board passengers, cash and books plausible, original saves
+load in the remake. The "scenario as save" export of NEUSTADT (`SAV09`) loads in the original with 1 April year 1 and 125.0 M DM, the vehicles running. With the fix, the blank template (E4 a) is confirmed
+in DOSBox, the condition E4 set for making it the default.
+
+**Bug found and fixed:** the blank template (E4 a) had 0 in AV words the original needs: zoom `0x0054/0x0056` = 0
+made the first map draw stop with **"run-time error R6003 – integer divide by 0"** (`map_camera_clamp` `1e19:025e`,
+`32 / zoom`); the camera limits `0x00A0…0x00AE` = 0 left the top bar undrawn, palette bank `0x003A` = 0 and economy
+phase `0x0012` = 0 gave wrong colours and a crisis news. The template now writes the value all 12 CD maps share (or the
+most common one) for 27 words (`template.cpp` `kAvMapDefaults`), and the new validator rule **F-AV-ZOOM** refuses an
+export with a zoom outside 1..2.
+
+**Observations (game behaviour, not export bugs):** two trains on one track, or a train placed into a busy original
+network, get blocked at 8:00 and raise news 3 (−5 M DM a week, transport.md 4.7); a map started from a slot other
+than its profile gets that slot's profile (MAP05 → profile 5: the outside A-IV holder takes over within a year in both
+the original and the remake), which the export already notes.
+
+**Open:** the pixel comparison at 3 camera positions was not done: the original cannot be frozen without the
+tick-gate patch (not vanilla), news covers and the clock (palette bank) change within a second, and `map render
+--from-snapshot` drew a wrong picture from a snapshot of this run (to be checked in the M3.8 tooling). The blank
+template's ground is sprite 0, which both the original and the remake draw as bare brown land; whether a greener
+default is wanted is open.
 
 ## 10. Open decisions for the owner
 
