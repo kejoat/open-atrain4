@@ -1,11 +1,12 @@
 # render: 8-bit indexed framebuffer, palette conversion, scaling rules (ADR 0007), the isometric map view, its camera,
-# the season/hour palette choice and the satellite map. No SDL (that is platform's job).
+# the season/hour palette choice, the satellite map and screen -> cell picking (map editor). No SDL (platform's job).
 openA4_add_module(render
     SOURCES
         src/camera.cpp
         src/framebuffer.cpp
         src/map_palette.cpp
         src/map_view.cpp
+        src/picking.cpp
         src/satellite.cpp
         src/scaling.cpp
     DEPS oa4::core oa4::formats oa4::world)
