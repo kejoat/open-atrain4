@@ -15,6 +15,7 @@ openA4_add_module(sim
         src/rules.cpp
         src/simulation.cpp
         src/world.cpp
+        src/city/buildings.cpp
         src/city/city_world.cpp
         src/city/detail.cpp
         src/city/growth.cpp

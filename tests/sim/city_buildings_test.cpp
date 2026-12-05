@@ -1,0 +1,267 @@
+// Building tools and land tool (docs/spec/transport.md 3.8.5) on the synthetic construction fixture: ids and classes,
+// validation codes, price, materials, booking, subsidiaries, map changes, free mode and the commands.
+#include <catch2/catch_test_macros.hpp>
+
+#include "build_test_util.hpp"
+#include "oa4/sim/city/buildings.hpp"
+#include "oa4/sim/commands/execute.hpp"
+
+using namespace oa4::sim;
+using oa4::sim::test::BuildWorld;
+namespace ct = oa4::sim::city;
+namespace tr = oa4::sim::transport;
+
+namespace {
+
+constexpr std::int16_t kPrice = 100;  // price word of every building tool variant
+constexpr int kLevel = 3;
+
+// BuildWorld plus the building tables: one price word per variant of tools 10..23 (counts as in the original),
+// 1x1 footprints with the id as piece for 0xBA (airport), a tower record, the storeys words and one material unit.
+struct BuildingWorld : BuildWorld {
+    BuildingWorld() {
+        static constexpr std::array<int, 14> kCounts{2, 4, 9, 6, 5, 8, 3, 9, 15, 0, 1, 1, 1, 1};
+        int index = 16;  // after the 8 + 8 words of tools 3 and 8 (build_test_util)
+        for (int tool = 10; tool <= 23; ++tool) {
+            net.tables.set_u16(tr::kDsToolPriceCounts + 2 * static_cast<std::uint32_t>(tool),
+                               static_cast<std::uint16_t>(kCounts[static_cast<std::size_t>(tool - 10)]));
+        }
+        for (; index < 82; ++index) {
+            c.tables.set_u16(ct::kDsBuildingPrices + 2 * static_cast<std::uint32_t>(index), kPrice);
+            net.tables.set_u16(tr::kDsToolPrices + 2 * static_cast<std::uint32_t>(index), kPrice);
+        }
+        c.tables.set_u8(ct::kDsFootprints + (0xBA - 0xA8), 0x11);  // airport: 1 x 1 here
+        c.tables.set_u16(ct::kDsPieces, 0xBA);
+        c.tables.set_u8(ct::kDsTowers + 9 * 2, 6);    // tower 0x98: height limit 6
+        c.tables.set_u16(0x0EB2 + 2 * 0x98, 4);       // its storeys word
+        c.tables.set_u16(0x3E68 + 2 * 7, 0xFFFF);     // ordinary towers: the "extra" cell is the cell itself
+        net.tables.set_u8(0x1C32 + 0xF0, 0x80 + 12);  // occupancy class of the tool-12 building
+        net.tables.set_u8(0x1C32 + 0x98, 0xFD);
+        c.init_from_tables();
+    }
+    // One pile of 4 units at (x, y) on own land at the ground level.
+    void pile(int x, int y) {
+        REQUIRE(net.map.set_cell_sprite(x, y, kLevel, 1));
+        REQUIRE(net.map.set_track_sprite(x, y, kLevel, 0xFE));
+    }
+    ct::BuildingResult place(int tool, int variant, int x, int y, bool free = false, int group = 0, int storeys = 0) {
+        return ct::building_tool(c, state,
+                                 {.tool = tool,
+                                  .variant = variant,
+                                  .group = group,
+                                  .storeys = storeys,
+                                  .remove = false,
+                                  .x = x,
+                                  .ys = y - 2 * kLevel,
+                                  .view_level = 15},
+                                 free, true);
+    }
+    ct::BuildingResult remove(int tool, int variant, int x, int y, bool free = false) {
+        return ct::building_tool(
+            c, state,
+            {.tool = tool, .variant = variant, .remove = true, .x = x, .ys = y - 2 * kLevel, .view_level = kLevel},
+            free, true);
+    }
+};
+
+}  // namespace
+
+TEST_CASE("building ids, classes, categories and messages (3.8.5a, d)", "[sim][city][buildings]") {
+    BuildingWorld w;
+    using C = ct::BuildingClass;
+    CHECK(ct::building_kind(w.c, 12, 4, 0).id == 0xEC);
+    CHECK(ct::building_kind(w.c, 12, 4, 0).cls == C::single);
+    CHECK(ct::building_kind(w.c, 11, 3, 0).cls == C::water_small);
+    CHECK(ct::building_kind(w.c, 14, 3, 0).id == 1);
+    CHECK(ct::building_kind(w.c, 14, 3, 0).cls == C::ski);
+    CHECK(ct::building_kind(w.c, 14, 4, 0).cls == C::water_large);
+    CHECK(ct::building_kind(w.c, 15, 5, 0).id == 0xB8);
+    CHECK(ct::building_kind(w.c, 15, 7, 0).id == 0xBF);
+    CHECK(ct::building_kind(w.c, 16, 2, 0).cls == C::footprint);
+    CHECK(ct::building_kind(w.c, 18, 4, 2).id == 0xA6);
+    CHECK(ct::building_kind(w.c, 23, 0, 0).cls == C::port);
+    CHECK(ct::building_kind(w.c, 12, 9, 0).cls == C::none);  // 9 variants only
+    CHECK(ct::building_kind(w.c, 18, 5, 0).cls == C::none);
+    CHECK(ct::building_category(0xAD) == 3);
+    CHECK(ct::building_category(1) == 10);
+    CHECK(ct::building_category(0xA6) == 20);
+    CHECK(ct::building_category(0xB4) == -1);
+    CHECK(ct::building_message(-4) == tr::Message{.a = 0x14, .b = 0x39});
+    CHECK(ct::building_message(-11) == tr::Message{.a = 0x23, .b = 0x0F});
+    CHECK(ct::building_message(-16).none());
+}
+
+TEST_CASE("single-cell building: price, materials, booking, subsidiary, removal", "[sim][city][buildings]") {
+    BuildingWorld w;
+    w.pile(42, 40);
+    const std::int32_t cash = w.state.cash;
+    const ct::BuildingResult r = w.place(12, 0, 40, 40);
+    REQUIRE(r.ok());
+    CHECK(r.id == 0xF0);
+    CHECK(r.level == kLevel);
+    CHECK(r.build == 2 * kPrice * 1000);
+    CHECK(r.land == 4 * tr::land_price(w.net, 40, 40, 1, 1));
+    CHECK(r.materials == 1);
+    CHECK(r.booked == r.build + r.land);
+    CHECK(w.state.cash == cash - r.booked);
+    CHECK(w.sprite(40, 40) == 0xF0);
+    CHECK(w.piece(42, 40) == 0xFD);  // one unit taken
+    REQUIRE(w.c.state.subs.count[4] == 1);
+    CHECK(w.c.state.subs.x[0] == 40);
+    CHECK(w.c.state.subs.y[0] == 40);
+    CHECK(w.c.state.subs.counter[0] == 2);
+    CHECK(w.c.state.subs.last[0] == 100);
+
+    // Removing costs the build price again and leaves own land (sprite 1).
+    const std::int32_t before = w.state.cash;
+    const ct::BuildingResult rm = w.remove(12, 0, 40, 40);
+    REQUIRE(rm.ok());
+    CHECK(rm.land == 0);
+    CHECK(w.state.cash == before - rm.build);
+    CHECK(w.sprite(40, 40) == 1);
+    CHECK(w.c.state.subs.count[4] == 0);
+    // Nothing there any more: wrong building.
+    const ct::BuildingResult again = w.remove(12, 0, 40, 40);
+    CHECK(again.code == -7);
+    CHECK(again.message == tr::Message{.a = 0x14, .b = 0x28});
+}
+
+TEST_CASE("building refusals: occupied cell, no materials, money", "[sim][city][buildings]") {
+    BuildingWorld w;
+    w.lay({50, 50}, 5, 1, 0x41);  // a rail piece: cell_free refuses
+    const ct::BuildingResult occ = w.place(12, 0, 50, 50);
+    CHECK(occ.code == -4);
+    CHECK(occ.message == tr::Message{.a = 0x14, .b = 0x39});
+    CHECK_FALSE(occ.valid);
+
+    const auto snap = w.snapshot();
+    const ct::BuildingResult none = w.place(12, 0, 60, 60);  // no material pile anywhere
+    CHECK(none.valid);
+    CHECK(none.message == tr::Message{.a = 0x14, .b = 0x25});
+    CHECK(w.snapshot() == snap);
+    CHECK(w.c.state.subs.total() == 0);
+
+    w.pile(62, 60);
+    w.state.cash = 10;
+    const ct::BuildingResult poor = w.place(12, 0, 60, 60);
+    CHECK(poor.refused_cash);
+    CHECK(w.sprite(60, 60) == 0x00);
+}
+
+TEST_CASE("free building (editor): same checks, no money, no materials", "[sim][city][buildings]") {
+    BuildingWorld w;
+    const std::int32_t cash = w.state.cash;
+    const ct::BuildingResult r = w.place(12, 1, 30, 30, true);  // no pile needed
+    REQUIRE(r.ok());
+    CHECK(r.booked == 0);
+    CHECK(w.state.cash == cash);
+    CHECK(w.sprite(30, 30) == 0xF1);
+    w.lay({20, 20}, 5, 1, 0x41);
+    CHECK(w.place(12, 1, 20, 20, true).code == -4);
+}
+
+TEST_CASE("tower: MA target and protection, removal clears it", "[sim][city][buildings]") {
+    BuildingWorld w;
+    const ct::BuildingResult r = w.place(18, 0, 44, 44, true, 0, 4);
+    REQUIRE(r.ok());
+    CHECK(r.id == 0x98);
+    CHECK(w.sprite(44, 44) == 0x98);
+    CHECK(w.net.map.ma[tr::MapLayers::index(44, 44)] == (0x88 | (3 << 4)));
+    REQUIRE(w.c.state.subs.count[18] == 1);
+    const ct::BuildingResult rm = w.remove(18, 0, 44, 44, true);
+    REQUIRE(rm.ok());
+    CHECK(w.net.map.ma[tr::MapLayers::index(44, 44)] == 0);
+    CHECK(w.sprite(44, 44) == 1);
+}
+
+TEST_CASE("airport: flag DS:0x16A0, news 0x39, the second one refused after the booking", "[sim][city][buildings]") {
+    BuildingWorld w;
+    w.pile(70, 72);
+    w.pile(80, 82);
+    const ct::BuildingResult a = w.place(ct::kAirportTool, 0, 70, 70);
+    REQUIRE(a.ok());
+    CHECK(w.c.state.stats.airport == 1);
+    REQUIRE(a.news.size() == 1);
+    CHECK(a.news[0] == 0x39);
+    REQUIRE(a.effects.size() == 1);
+    CHECK(a.effects[0].kind == ct::BuildingEffect::Kind::planes_place);
+    CHECK(w.sprite(70, 70) == 0xBA);
+    const std::int32_t cash = w.state.cash;
+    const ct::BuildingResult b = w.place(ct::kAirportTool, 0, 80, 80);
+    CHECK(b.code == -14);
+    CHECK(b.message == tr::Message{.a = 0x23, .b = 0x75});
+    CHECK(b.booked > 0);
+    CHECK(w.state.cash == cash - b.booked);  // quirk: the money is gone
+    CHECK(w.sprite(80, 80) == 0x00);
+    const ct::BuildingResult rm = w.remove(ct::kAirportTool, 0, 70, 70);
+    REQUIRE(rm.ok());
+    CHECK(w.c.state.stats.airport == 0);
+    CHECK(w.sprite(70, 70) == 1);
+}
+
+TEST_CASE("land tool: buy and sell a rectangle (3.8.5f)", "[sim][city][buildings]") {
+    BuildingWorld w;
+    const std::int32_t cash = w.state.cash;
+    const ct::LandResult buy = ct::land_tool(
+        w.c, w.state, {.sell = false, .x0 = 30, .ys0 = 24, .x1 = 31, .ys1 = 26, .view_level = 15}, false, true);
+    REQUIRE(buy.ok());
+    CHECK(buy.level == kLevel);
+    CHECK(buy.cells > 0);
+    CHECK(buy.price > 0);
+    CHECK(w.state.cash == cash - buy.price);
+    CHECK(w.state.land == buy.price);
+    CHECK(w.sprite(30, 30) == 1);
+    const ct::LandResult sell = ct::land_tool(
+        w.c, w.state, {.sell = true, .x0 = 30, .ys0 = 24, .x1 = 31, .ys1 = 26, .view_level = 15}, false, true);
+    REQUIRE(sell.ok());
+    CHECK(sell.cells == buy.cells);
+    CHECK(sell.price > 0);  // own land (sprite 1) no longer counts in land_price: cheaper than the purchase
+    CHECK(w.state.cash == cash - buy.price + sell.price);
+    if (sell.price < buy.price / 10 * 8) {
+        CHECK(w.state.land == buy.price - sell.price);
+    } else {
+        CHECK(w.state.land == buy.price / 8);  // quirk: assets / 8
+    }
+    CHECK(w.sprite(30, 30) == 0x00);
+    // Water at the start cell is not ground: message (0x23, 0x39).
+    BuildingWorld v;
+    v.valley(10, 12, 10, 12);
+    const ct::LandResult none = ct::land_tool(
+        v.c, v.state, {.sell = false, .x0 = 11, .ys0 = 9, .x1 = 12, .ys1 = 9, .view_level = 1}, false, true);
+    CHECK(none.message == tr::Message{.a = 0x23, .b = 0x39});
+}
+
+TEST_CASE("building and land commands, demolish", "[sim][city][buildings][cmd]") {
+    BuildingWorld w;
+    cmd::Controls controls;
+    const cmd::Target t{.state = &w.state, .rules = &w.rules, .net = &w.net, .city = &w.c, .controls = &controls};
+    w.pile(42, 40);
+    const cmd::Result r =
+        cmd::apply(cmd::BuildingPlace{.tool = 12, .variant = 0, .x = 40, .ys = 40 - 2 * kLevel, .view_level = 15}, t);
+    REQUIRE(r.ok());
+    CHECK(r.amount > 0);
+    CHECK(r.index == 0);
+    const cmd::Result none =
+        cmd::apply(cmd::BuildingPlace{.tool = 12, .variant = 0, .x = 60, .ys = 60 - 2 * kLevel, .view_level = 15}, t);
+    CHECK(none.reason == cmd::Reason::no_materials);
+    CHECK(cmd::apply(cmd::BuildingPlace{.tool = 19}, t).reason == cmd::Reason::invalid_argument);
+    CHECK(cmd::apply(cmd::BuildingPlace{.tool = 12, .variant = 9}, t).reason == cmd::Reason::invalid_argument);
+    const cmd::Result occ =
+        cmd::apply(cmd::BuildingPlace{.tool = 12, .variant = 0, .x = 40, .ys = 40 - 2 * kLevel, .view_level = 15}, t);
+    CHECK(occ.reason == cmd::Reason::building_refused);
+    CHECK(occ.code == -6);  // the ground pick does not accept a building cell
+    // Demolish finds tool 12 variant 0 from the sprite.
+    const cmd::Result d = cmd::apply(cmd::Demolish{.x = 40, .y = 40, .level = kLevel}, t);
+    REQUIRE(d.ok());
+    CHECK(w.sprite(40, 40) == 1);
+    CHECK(cmd::apply(cmd::Demolish{.x = 40, .y = 40, .level = kLevel}, t).code == -7);
+    // Land: buy, then the validate() copy changes nothing.
+    const cmd::Result buy = cmd::apply(cmd::LandBuy{.x0 = 30, .ys0 = 24, .x1 = 31, .ys1 = 26, .view_level = 15}, t);
+    REQUIRE(buy.ok());
+    CHECK(buy.amount < 0);
+    const auto snap = w.snapshot();
+    CHECK(cmd::validate(cmd::LandSell{.x0 = 30, .ys0 = 24, .x1 = 31, .ys1 = 26, .view_level = 15}, t).ok());
+    CHECK(w.snapshot() == snap);
+    CHECK(cmd::apply(cmd::LandSell{.x0 = 30, .ys0 = 24, .x1 = 31, .ys1 = 26, .view_level = 15}, t, true).ok());
+    CHECK(cmd::apply(cmd::LandSell{.x0 = 300}, t).reason == cmd::Reason::invalid_argument);
+}

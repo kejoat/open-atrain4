@@ -45,8 +45,8 @@ std::vector<Command> samples() {
         TrackDrag{.tool = 4, .remove = 1, .x = 50, .ys = -6, .view_level = 6, .tunnel_level = 2, .dir = 3, .steps = 17},
         StationTool{.bus = 1, .type = 6, .remove = 1, .x = 7, .ys = 8, .view_level = 2},
         StationStage{.station = 12, .expand = 0, .view_level = 5},
-        LandBuy{.x = 1, .y = 2},
-        LandSell{.x = 3, .y = 4},
+        LandBuy{.x0 = 1, .ys0 = 2, .x1 = 3, .ys1 = 4, .view_level = 5},
+        LandSell{.x0 = 3, .ys0 = 4, .x1 = 5, .ys1 = -6, .view_level = 2},
         Demolish{.x = 5, .y = 6, .level = 7},
         SharesBuy{.company = 35, .quantity = 999},
         SharesSell{.company = 1, .quantity = 2},
@@ -54,7 +54,9 @@ std::vector<Command> samples() {
         SetPause{.paused = 0},
         SetFastForward{.on = 0},
         SetViewLevel{.level = 1},
-        TrackSlope{.road = 1, .variant = 3, .remove = 1, .x = 40, .ys = 30, .view_level = 11}};
+        TrackSlope{.road = 1, .variant = 3, .remove = 1, .x = 40, .ys = 30, .view_level = 11},
+        BuildingPlace{.tool = 18, .variant = 4, .group = 2, .storeys = 3, .x = 9, .ys = -4, .view_level = 6},
+        BuildingRemove{.tool = 23, .variant = 0, .group = 0, .x = 100, .ys = 90, .view_level = 4}};
 }
 
 }  // namespace
@@ -323,9 +325,6 @@ TEST_CASE("construction commands: drag, station, stage; validate changes nothing
     const std::int32_t cash = f.state.cash;
     REQUIRE(f.run(StationStage{.station = 0, .expand = 0, .view_level = 3}, true).ok());
     CHECK(f.state.cash == cash);
-    CHECK(f.run(LandBuy{.x = 1, .y = 1}).reason == Reason::not_specified);
-    CHECK(f.run(LandSell{.x = 1, .y = 1}).reason == Reason::not_specified);
-    CHECK(f.run(Demolish{.x = 1, .y = 1}).reason == Reason::not_specified);
 }
 
 TEST_CASE("share commands: trade, fees, closed market, free (city-and-market.md 4.6)", "[sim][cmd]") {

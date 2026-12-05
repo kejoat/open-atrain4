@@ -203,16 +203,19 @@ TransportTables read_transport_tables(std::span<const std::uint8_t> exe) {
 
 // City and market tables (city-and-market.md 1.4, 1.5, 1.9, 3.2-3.4, 4.1, 6.1). Keep in sync with
 // oa4::sim::city::kCityDsRanges, which documents what each range holds.
-constexpr std::array<WindowRange, 10> kCityWindows{{
+constexpr std::array<WindowRange, 13> kCityWindows{{
     {0x01FE, 0x0290},  // tower records
     {0x0F02, 0x0FA6},  // building price words
+    {0x0FDE, 0x1000},  // storeys words of the building tools
     {0x1630, 0x1646},  // turnover weight per category
     {0x1AC2, 0x1B0A},  // shares outstanding
     {0x1C32, 0x1E32},  // sprite kind, track kind
     {0x355C, 0x372C},  // building pieces, footprints
     {0x385C, 0x395C},  // block weights
     {0x3990, 0x39D8},  // growth types and probabilities
+    {0x3C5A, 0x3DC4},  // water project templates, building materials
     {0x3E02, 0x3E2C},  // category value / margin percent
+    {0x3E2C, 0x3E78},  // shore sprites, ski slope and tower directions
     {0x5420, 0x57C8},  // news tables
 }};
 

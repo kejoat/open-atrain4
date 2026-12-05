@@ -9,6 +9,7 @@
 #include "oa4/core/log.hpp"
 #include "oa4/sim/arith.hpp"
 #include "oa4/sim/bank.hpp"
+#include "oa4/sim/city/buildings.hpp"
 #include "oa4/sim/city/market.hpp"
 #include "oa4/sim/city/news.hpp"
 #include "oa4/sim/city/state.hpp"
@@ -483,14 +484,116 @@ Result run(const StationStage& c, const Target& t, bool free) {
     return out;
 }
 
-Result run(const LandBuy& /*c*/, const Target& /*t*/, bool /*free*/) {
-    return refuse(Reason::not_specified);  // city-and-market.md 2: buying land is open
+Result from_building(const city::BuildingResult& r, city::City& c, GameState& state, bool free) {
+    Result out;
+    out.code = r.code;
+    out.amount = r.booked;
+    out.index = r.subsidiary;
+    out.message_a = r.message.a;
+    out.message_b = r.message.b;
+    if (r.refused_cash) {
+        out.reason = Reason::cannot_afford;
+        out.message_b = kMsgCash;
+    } else if (r.message == tr::Message{.a = 0x23, .b = 0xD1}) {
+        out.reason = Reason::catalogue_full;
+    } else if (r.message == tr::Message{.a = 0x14, .b = 0x25}) {
+        out.reason = Reason::no_materials;
+    } else if (r.code != 0) {
+        out.reason = Reason::building_refused;  // after the booking the money stays spent (quirk, 3.8.5d)
+    }
+    // The news of the click (the editor's free commands raise none).
+    if (!free) {
+        for (const int n : r.news) {
+            out.news = city::news_event(c, state, static_cast<unsigned>(n)) != 0 || out.news;
+        }
+    }
+    return out;
 }
-Result run(const LandSell& /*c*/, const Target& /*t*/, bool /*free*/) {
-    return refuse(Reason::not_specified);
+
+bool building_args(std::int32_t tool, std::int32_t group, std::int32_t x, std::int32_t ys, std::int32_t view) {
+    return ((tool >= 10 && tool <= 18) || tool == city::kAirportTool || tool == city::kPortTool) && group >= 0 &&
+           group <= 2 && x >= 0 && x <= 127 && ys >= -2 * 15 && ys <= 127 && view >= 0 && view <= 15;
 }
-Result run(const Demolish& /*c*/, const Target& /*t*/, bool /*free*/) {
-    return refuse(Reason::not_specified);  // transport.md 3.8.5: the building tools' map changes are open
+
+Result run_building(const city::BuildingRequest& req, const Target& t, bool free) {
+    if (city::building_kind(*t.city, req.tool, req.variant, req.group).cls == city::BuildingClass::none) {
+        return refuse(Reason::invalid_argument);
+    }
+    const city::BuildingResult r = city::building_tool(*t.city, *t.state, req, free, true);
+    return from_building(r, *t.city, *t.state, free);
+}
+
+Result run(const BuildingPlace& c, const Target& t, bool free) {
+    if (!building_args(c.tool, c.group, c.x, c.ys, c.view_level) || c.storeys < 0 || c.storeys > 16) {
+        return refuse(Reason::invalid_argument);
+    }
+    return run_building({.tool = c.tool,
+                         .variant = c.variant,
+                         .group = c.group,
+                         .storeys = c.storeys,
+                         .remove = false,
+                         .x = c.x,
+                         .ys = c.ys,
+                         .view_level = c.view_level},
+                        t, free);
+}
+
+Result run(const BuildingRemove& c, const Target& t, bool free) {
+    if (!building_args(c.tool, c.group, c.x, c.ys, c.view_level)) {
+        return refuse(Reason::invalid_argument);
+    }
+    return run_building({.tool = c.tool,
+                         .variant = c.variant,
+                         .group = c.group,
+                         .remove = true,
+                         .x = c.x,
+                         .ys = c.ys,
+                         .view_level = c.view_level},
+                        t, free);
+}
+
+Result run(const Demolish& c, const Target& t, bool free) {
+    if (c.x < 0 || c.x > 127 || c.y < 0 || c.y > 127 || c.level < 0 || c.level > 15) {
+        return refuse(Reason::invalid_argument);
+    }
+    city::BuildingRequest req;
+    if (!city::building_at(*t.city, c.x, c.y, c.level, req)) {
+        Result out = refuse(Reason::building_refused, 0x14, 0x28);
+        out.code = -7;
+        return out;
+    }
+    req.remove = true;
+    req.x = c.x;
+    req.ys = c.y - 2 * c.level;
+    req.view_level = c.level;  // the top-level search then starts at the building's level
+    return run_building(req, t, free);
+}
+
+Result run_land(bool sell, std::int32_t x0, std::int32_t ys0, std::int32_t x1, std::int32_t ys1, std::int32_t view,
+                const Target& t, bool free) {
+    const auto cell = [](std::int32_t x, std::int32_t ys) { return x >= 0 && x <= 127 && ys >= -2 * 15 && ys <= 127; };
+    if (!cell(x0, ys0) || !cell(x1, ys1) || view < 0 || view > 15) {
+        return refuse(Reason::invalid_argument);
+    }
+    const city::LandResult r = city::land_tool(
+        *t.city, *t.state, {.sell = sell, .x0 = x0, .ys0 = ys0, .x1 = x1, .ys1 = ys1, .view_level = view}, free, true);
+    if (!r.message.none()) {
+        return refuse(Reason::no_ground, r.message.a, r.message.b);
+    }
+    if (r.refused_cash) {
+        return refuse(Reason::cannot_afford, 0, kMsgCash);
+    }
+    Result out;
+    out.amount = r.booked;
+    out.code = r.cells;
+    return out;
+}
+
+Result run(const LandBuy& c, const Target& t, bool free) {
+    return run_land(false, c.x0, c.ys0, c.x1, c.ys1, c.view_level, t, free);
+}
+Result run(const LandSell& c, const Target& t, bool free) {
+    return run_land(true, c.x0, c.ys0, c.x1, c.ys1, c.view_level, t, free);
 }
 
 Result from_trade(city::TradeResult r) {
@@ -579,7 +682,9 @@ constexpr bool kNeedsNet =
     std::is_same_v<T, StationStage> || std::is_same_v<T, TrackSlope>;
 template <class T>
 constexpr bool kNeedsCity =
-    std::is_same_v<T, SharesBuy> || std::is_same_v<T, SharesSell> || std::is_same_v<T, SetViewLevel>;
+    std::is_same_v<T, SharesBuy> || std::is_same_v<T, SharesSell> || std::is_same_v<T, SetViewLevel> ||
+    std::is_same_v<T, BuildingPlace> || std::is_same_v<T, BuildingRemove> || std::is_same_v<T, Demolish> ||
+    std::is_same_v<T, LandBuy> || std::is_same_v<T, LandSell>;
 template <class T>
 constexpr bool kNeedsControls = std::is_same_v<T, SetSpeed> || std::is_same_v<T, SetPause>;
 
@@ -682,6 +787,12 @@ std::string_view reason_name(Reason r) noexcept {
             return "no_cash";
         case Reason::over_held:
             return "over_held";
+        case Reason::building_refused:
+            return "building_refused";
+        case Reason::no_materials:
+            return "no_materials";
+        case Reason::no_ground:
+            return "no_ground";
     }
     return "unknown";
 }

@@ -333,7 +333,7 @@ void effect_running(GameState& s, unsigned n) {
 
 bool prerequisite(const City& c, unsigned ev) {
     if (ev == 0x04) {
-        return c.state.stats.word_16a0 != 0;
+        return c.state.stats.airport != 0;
     }
     int cat = -1;
     switch (ev) {

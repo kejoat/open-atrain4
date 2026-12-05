@@ -18,16 +18,20 @@ struct DsRange {
 };
 
 // DGROUP ranges read by the city code. Keep in sync with oa4::world (exe_tables.cpp, kCityWindows).
-inline constexpr std::array<DsRange, 10> kCityDsRanges{{
+inline constexpr std::array<DsRange, 13> kCityDsRanges{{
     {.begin = 0x01FE, .end = 0x0290},  // tower records, 9 bytes each (byte 0 = F[k], 1.5)
     {.begin = 0x0F02, .end = 0x0FA6},  // 82 building price words (start values; news 0x40 raises them)
+    {.begin = 0x0FDE, .end = 0x1000},  // storeys word per id 0x96..0xA6 (DS:0x0EB2 + 2 id; transport.md 3.8.5)
     {.begin = 0x1630, .end = 0x1646},  // turnover weight w per category 0..20 (3.3)
     {.begin = 0x1AC2, .end = 0x1B0A},  // shares outstanding per company (4.1)
     {.begin = 0x1C32, .end = 0x1E32},  // sprite kind 0x1C32 and track kind 0x1D32 (1.9)
     {.begin = 0x355C, .end = 0x372C},  // multi-cell building pieces 0x355C and footprints 0x3714 (3.2, maps.md)
     {.begin = 0x385C, .end = 0x395C},  // city-block weight per sprite (1.9)
     {.begin = 0x3990, .end = 0x39D8},  // growth types T 0x3990 (8) and probabilities P 0x3998 (8 x 8) (1.4)
+    {.begin = 0x3C5A, .end = 0x3DC4},  // water project templates 0x3C5A / 0x3CDA, materials per price word 0x3D22
     {.begin = 0x3E02, .end = 0x3E2C},  // per category: value byte 0x3E02 + 2c, margin percent 0x3E03 + 2c (3.4)
+    {.begin = 0x3E2C,
+     .end = 0x3E78},  // shore sprites 0x3E2C, ski directions / sprites 0x3E48 / 0x3E58, tower dirs 0x3E68
     {.begin = 0x5420, .end = 0x57C8},  // news: pool, A, CEinit, CJ, CI, CE (6.1; start values)
 }};
 

@@ -71,6 +71,10 @@ enum class Reason : std::uint8_t {
     over_volume,
     no_cash,
     over_held,
+    // building and land tools (transport.md 3.8.5)
+    building_refused,  // status code (Result::code) with its message; refused after the booking keeps it (quirk)
+    no_materials,      // message (0x14, 0x25): not enough material units within 32 rings
+    no_ground,         // land tool: message (0x23, 0x39), no ground at the start cell
 };
 [[nodiscard]] std::string_view reason_name(Reason r) noexcept;
 

@@ -29,8 +29,9 @@ int Subsidiaries::alloc(unsigned c, std::uint8_t x_cell, std::uint8_t y_cell) {
         OA4_LOG_WARN("city", "subsidiary_alloc: category {} refused ({} entries in use)", c, n);
         return -1;
     }
+    // 1177:27f4 shifts the whole table (also the unused tail) up by one from the end of category c.
     const unsigned at = first(c) + count[c];
-    for (unsigned i = n; i > at; --i) {
+    for (unsigned i = kSubsidiaries - 1; i > at; --i) {
         x[i] = x[i - 1];
         y[i] = y[i - 1];
         counter[i] = counter[i - 1];
@@ -51,19 +52,18 @@ bool Subsidiaries::remove(unsigned c, unsigned k, transport::MapLayers& map) {
                       c < kCategories ? count[c] : 0);
         return false;
     }
-    const unsigned n = total();
+    const unsigned n = std::min(total(), kSubsidiaries - 1);
     const unsigned at = first(c) + k;
     if (c >= 18 && c <= 20) {
         map.ma[transport::MapLayers::index(x[at] & 127, y[at] & 127)] &= static_cast<std::uint8_t>(~0x08U);
     }
-    for (unsigned i = at; i + 1 < n; ++i) {
+    // 1177:28da moves entries at + 1 .. n down by one and leaves the last one as it was.
+    for (unsigned i = at; i < n; ++i) {
         x[i] = x[i + 1];
         y[i] = y[i + 1];
         counter[i] = counter[i + 1];
         last[i] = last[i + 1];
     }
-    x[n - 1] = y[n - 1] = 0;
-    counter[n - 1] = last[n - 1] = 0;
     --count[c];
     return true;
 }
