@@ -484,10 +484,11 @@ int supports(Network& net, Builder b, int piece, int x, int y, int level, bool r
             return 0;
         }
         if (occ == 0x81) {
-            if (b == Builder::monorail) {
-                continue;
+            if (b != Builder::monorail) {
+                return -1;
             }
-            return -1;
+            stop = m;  // the monorail is not refused over water, but the walk stops there
+            break;
         }
         if (occ == 0x80) {
             continue;
