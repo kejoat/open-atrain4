@@ -25,6 +25,7 @@ class GamePictures final : public ui::PictureSource {
 public:
     explicit GamePictures(const DataSet& data) : data_(data) {}
     const formats::IndexedImage* picture(std::string_view name) override;
+    std::vector<std::uint8_t> data_file(std::string_view name) override;
 
 private:
     const DataSet& data_;

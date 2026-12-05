@@ -502,12 +502,12 @@ TEST_CASE("map screen: every bottom-bar, sub-menu and tool event reaches its reg
     CHECK(a.game_windows().empty());
     CHECK_FALSE(a.modal_open());
     // The opening commands of ui.md 8.4 are in the replay journal (without the city model the market list and
-    // growth commands are refused as unavailable, but journaled all the same).
+    // growth commands are refused as unavailable, the Börse is closed at 0:00, but all are journaled).
     std::vector<std::string> journal;
     for (const sim::cmd::Issued& i : a.session()->simulation().journal()) {
         journal.emplace_back(sim::cmd::name(i.command));
     }
-    CHECK(journal == std::vector<std::string>{"subsidiary_market_open", "growth_open", "report_open"});
+    CHECK(journal == std::vector<std::string>{"subsidiary_market_open", "growth_open", "stock_open", "report_open"});
     // A map click without a tool reaches the station window, silent until package G2b.
     click(a, {300, 200});
     a.frame(0);

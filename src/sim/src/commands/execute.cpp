@@ -706,6 +706,46 @@ Result run(const SetName& c, const Target& t, bool /*free*/) {
     std::copy(text.begin(), text.end(), field.begin());
     return {};
 }
+// Börse (ui.md 15.1, 8.4). The exchange has the bank's day-type and office-hours checks only; the refusal is the
+// message (0x20, day type) or (0x20, office-hours flag + 6), i.e. 7 from 17:00 and 8 before 9:00.
+constexpr std::int32_t kStockClosedSpeaker = 0x20;
+constexpr std::uint32_t kStockNewsDrop = 5'000;
+constexpr unsigned kStockNews = 0x26;
+
+Result run(const StockOpen& /*c*/, const Target& t, bool /*free*/) {
+    GameState& s = *t.state;
+    if (!t.rules->tweak.bank_always_open) {
+        if (s.day_type != 0) {
+            return refuse(Reason::market_closed, kStockClosedSpeaker, s.day_type);
+        }
+        if (s.office_hours != 0) {
+            return refuse(Reason::market_closed, kStockClosedSpeaker, s.office_hours + 6);
+        }
+    }
+    city::shares_value_update(s);
+    Result out;
+    out.code = s.shares;
+    return out;
+}
+// 518d:0784: the 32-bit total of the holdings against the total read on opening.
+Result run(const StockClose& c, const Target& t, bool /*free*/) {
+    std::uint32_t held = 0;
+    for (const std::uint16_t h : t.state->shares_held) {
+        held += h;
+    }
+    Result out;
+    out.code = static_cast<std::int32_t>(held);
+    if (static_cast<std::int64_t>(held) + kStockNewsDrop < c.held_at_open) {
+        if (t.city == nullptr) {  // the news needs the city model; without it nothing else changes
+            return refuse(Reason::unavailable);
+        }
+        const std::uint64_t before = t.city->state.counters.news;
+        (void)city::news_event(*t.city, *t.state, kStockNews);
+        out.news = t.city->state.counters.news != before;
+    }
+    return out;
+}
+
 // Declared only: the original's rules are not in the spec yet (packages G6, G2c).
 Result run(const SubsidiaryBuy& /*c*/, const Target& /*t*/, bool /*free*/) {
     return refuse(Reason::not_specified);

@@ -15,8 +15,8 @@ the same commands, messages and sounds; a scripted game on Berlin (build a line 
 train, set a schedule, open every bottom-bar window, take a loan, buy shares, buy a subsidiary) gives the same
 simulation state hash as the same command journal run headless.
 
-Status 2026-12-05: **G0b done** (window framework, registry with a stub per window, number printer, the new sim
-commands); still open from G0b: the renderer parts G0a has now specified (`P` widgets, `I`/`J` pictures, bar chart)
+Status 2026-12-05: **G8 done** (Börse, commands `stock_open` / `stock_close`). **G0b done** (window framework,
+registry with a stub per window, number printer, the new sim commands); still open from G0b: the renderer parts G0a has now specified (`P` widgets, `I`/`J` pictures, bar chart)
 and the text input window 19, which needs the grid widget (registry entry `text_input` is a stub). Already there
 before: `ui::FmtRenderer` (frame, boxes, lines, texts, hit boxes; no `I`/`J`
 pictures, no `P` widgets), the desktop with background stack, hover, cursor and event poll, the map screen frame, the
@@ -142,6 +142,7 @@ Resolved by G0a (2026-12-05, ui.md 2.8–2.11, 8.1, 8.4, 10, 11, 15.1, 16.4, 18.
 - The tool cursor outline `1e54:0818` and the per-mode details of the building pictures (`2282:4072`).
 - Filialen: refused rows 0x3F5 / 0x3FE, the `M` boxes, buy / sell bookings and map placement.
 - The growth graph's data and the population factor of Wachstum.
-- The meaning of `DS:0x0FA4` (blocks the TRAIN / BUS toggle at stage ≤ 2) and of Börse event 0x40 (`DS:0x16C2`).
+- The meaning of `DS:0x0FA4` (blocks the TRAIN / BUS toggle at stage ≤ 2) and of Börse event 0x40 (`DS:0x16C2` = 8,
+  a market crash; the remake leaves it out).
 - A remake-against-original lock-step of `report_open`, `subsidiary_market_open` and `growth_open` once the commands
   exist (G5, G6, G7); the oracle has fixed the state right after opening.
