@@ -7,6 +7,7 @@
 
 #include "assets.hpp"
 #include "data_set.hpp"
+#include "mod_assets.hpp"
 #include "oa4/core/log.hpp"
 
 namespace oa4::viewer {
@@ -17,11 +18,13 @@ void print(const std::string& text) {
 }
 }  // namespace
 
-int run_selftest_command(const std::filesystem::path& data_folder) {
-    OA4_LOG_SCOPE("run_selftest_command", "folder={}", data_folder.string());
+int run_selftest_command(const std::filesystem::path& data_folder, const std::filesystem::path& mods_dir,
+                         const std::vector<std::string>& enable) {
+    OA4_LOG_SCOPE("run_selftest_command", "folder={} mods={}", data_folder.string(), mods_dir.string());
     try {
         const DataSet data = DataSet::scan(data_folder);
-        const SelfTestReport report = run_selftest(data);
+        const auto mods = make_mod_assets(data, mods_dir, enable);
+        const SelfTestReport report = run_selftest(data, mods.get());
         print(std::format("data folder: {} ({})\n", data_folder.string(), data.imported() ? "imported" : "plain"));
         for (const auto& row : report.rows) {
             print(std::format("{:<22} ok {:>4}  failed {:>3}\n", std::string{to_string(row.kind)}, row.ok, row.failed));
@@ -30,6 +33,11 @@ int run_selftest_command(const std::filesystem::path& data_folder) {
                           report.sprites_loaded, report.sprites_non_empty));
         for (const std::string& f : report.failures) {
             print("FAILED " + f + "\n");
+        }
+        if (mods) {
+            print(std::format("mods: {} loaded, {} replacement(s) used, {} rejected\n",
+                              mods->mods().resolution().load_order.size(), report.mod_replacements,
+                              report.mod_rejections));
         }
         const std::size_t failed = report.failed_total();
         print(std::format("{} failure(s)\n", failed));

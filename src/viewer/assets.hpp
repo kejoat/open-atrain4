@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "data_set.hpp"
+#include "mod_assets.hpp"
 #include "oa4/formats/font.hpp"
 #include "oa4/formats/indexed_image.hpp"
 #include "oa4/formats/lbm.hpp"
@@ -39,10 +40,11 @@ struct PaletteChoice {
 };
 
 // Palettes and the shared sprite/font data, loaded on first use. A broken or missing file is logged once and
-// reported through errors(); lookups then return nullptr.
+// reported through errors(); lookups then return nullptr. With `mods`, replacements from mods (M8.5) take the place
+// of the originals: palettes and fonts here, pictures, sprites, sounds and texts through the replace_* calls.
 class AssetCache {
 public:
-    explicit AssetCache(const DataSet& data);
+    explicit AssetCache(const DataSet& data, ModAssets* mods = nullptr);
 
     [[nodiscard]] const DataSet& data() const noexcept { return data_; }
     // Greyscale, then every .COL bank, then every .PAL.
@@ -57,11 +59,24 @@ public:
     [[nodiscard]] const formats::TileDirectory* tile_directory();
     [[nodiscard]] const formats::SpriteSheet* sheet(std::size_t index);  // 0..7
 
+    // Mod replacements (no-ops without mods). A picture is checked against its default palette.
+    void replace_image(const AssetFile& file, LoadedImage& image);
+    void replace_sprite(std::size_t sprite_id, formats::Sprite& sprite);
+    void replace_sound(const AssetFile& file, formats::PcmSound& sound, std::string& info);
+    // load_sound() and replace_sound() in one step.
+    [[nodiscard]] formats::PcmSound sound(const AssetFile& file);
+    // load_font() and the mod replacement (not cached: the browser shows the file it was asked for).
+    [[nodiscard]] formats::BitmapFont font_file(const AssetFile& file);
+    void replace_texts(const AssetFile& file, formats::A4Fmt& fmt);
+    void replace_texts(const AssetFile& file, formats::MessageTable& table);
+    [[nodiscard]] ModAssets* mods() const noexcept { return mods_; }
+
     [[nodiscard]] const std::vector<std::string>& errors() const noexcept { return errors_; }
     void add_error(std::string message);
 
 private:
     const DataSet& data_;
+    ModAssets* mods_ = nullptr;
     std::vector<PaletteChoice> palettes_;
     std::map<std::string, std::unique_ptr<formats::BitmapFont>> fonts_;
     std::optional<formats::TileDirectory> tiles_;
@@ -80,11 +95,14 @@ struct SelfTestReport {
     std::vector<std::string> failures;  // "file: message"
     std::size_t sprites_loaded = 0;     // of 512 directory entries (empty ones included)
     std::size_t sprites_non_empty = 0;
+    std::size_t mod_replacements = 0;  // assets and texts taken from mods
+    std::size_t mod_rejections = 0;
     [[nodiscard]] std::size_t failed_total() const noexcept;
 };
 
 // Loads every listed asset through the readers (and every sprite, shrunk and full; every glyph row of every font;
 // every FMT window; every message record) and reports failures with file and message. Logs each failure.
-[[nodiscard]] SelfTestReport run_selftest(const DataSet& data);
+// With `mods`, every asset also goes through the mod replacements.
+[[nodiscard]] SelfTestReport run_selftest(const DataSet& data, ModAssets* mods = nullptr);
 
 }  // namespace oa4::viewer

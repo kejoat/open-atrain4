@@ -29,7 +29,7 @@ public:
     static constexpr render::Size kCanvasSize{640, 480};
 
     // `audio` may be null (no sound device). `data` must outlive the browser.
-    Browser(const DataSet& data, platform::AudioOutput* audio);
+    Browser(const DataSet& data, platform::AudioOutput* audio, ModAssets* mods = nullptr);
 
     // Runs until the window is closed or `max_frames` frames were presented (0 = no limit). Returns the number of
     // frames presented.

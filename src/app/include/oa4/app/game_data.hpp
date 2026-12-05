@@ -3,13 +3,17 @@
 // sprites, palettes, texts), the unpatched executable (map view tables, cursor, clock names) and the maps MAP01..MAP10.
 // Works on an imported data folder (docs/installer.md: <root>/editions/<id>/files/HD/..., .../files/MAPnn) and on a
 // plain game folder (e.g. a DOSBox install). Nothing is ever written there.
+#include <cstddef>
 #include <filesystem>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
 #include "data_set.hpp"  // oa4::viewer::DataSet (src/viewer, shared data-folder scan)
 #include "oa4/app/texts.hpp"
+#include "oa4/mods/mod_maps.hpp"
+#include "oa4/save/save_set.hpp"
 
 namespace oa4::app {
 
@@ -20,9 +24,11 @@ public:
 };
 
 struct MapEntry {
-    unsigned scenario = 0;  // from the folder name MAPnn (1..10)
-    std::filesystem::path folder;
-    std::string name;  // AV.DAT name field (game encoding), may be empty
+    unsigned scenario = 0;         // from the folder name MAPnn (1..10); a mod map: map.json "scenario"
+    std::filesystem::path folder;  // a mod map: "<mod id>/maps/<folder>" (for logs; the files are in `files`)
+    std::string name;              // AV.DAT name field or map.json name (game encoding), may be empty
+    std::string mod{};             // mod id of a mod map, empty for an original map
+    std::shared_ptr<const save::SaveSet> files{};  // a mod map's files (read from the VFS, never from disk)
 };
 
 struct GameData {
@@ -39,6 +45,12 @@ struct GameData {
 
 // Throws DataError when A4.FMT, a required file, the executable or every map is missing.
 [[nodiscard]] GameData discover_game_data(const viewer::DataSet& data);
+
+// Mod maps (M8.5): checks every map of `scan` like the original's loader would need it (the 13 map files with their
+// exact sizes, then the map validator world::MapData) and appends the good ones to `game.maps` after the original
+// maps, named in `language`. A rejected map is logged at WARN in module "mods" with mod, folder and reason (D5).
+// Returns the number of maps added.
+std::size_t add_mod_maps(GameData& game, const mods::ModMapScan& scan, Language language);
 
 // Map name from the AV.DAT of a map/save folder (16 characters at 0x20, trailing spaces/NULs removed); empty when the
 // file is missing or short.

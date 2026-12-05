@@ -18,6 +18,7 @@
 #include "browser.hpp"
 #include "data_set.hpp"
 #include "map_viewer.hpp"
+#include "mod_assets.hpp"
 #include "oa4/core/crash.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/core/version.hpp"
@@ -85,6 +86,11 @@ void print_usage(std::FILE* stream) {
         "git)\n"
         "  --write-synthetic-data <folder>\n"
         "                      write a tiny made-up data folder (smoke tests) and exit\n"
+        "  --mods-dir <folder> with --data: load the mods in <folder> and show their replaced pictures, sprites,\n"
+        "                      palettes, fonts, sounds and texts (docs/modding/assets.md)\n"
+        "  --enable <id>       with --mods-dir: load only these mods, in this order (repeatable; default: all)\n"
+        "  --write-synthetic-mod <folder>\n"
+        "                      write a made-up mod for the synthetic data folder (smoke tests) and exit\n"
         "  --log-level <spec>  log levels, e.g. \"info,platform=debug,sdl=trace\" (default: OPENA4_LOG, then the\n"
         "                      build default: info for release, debug for debug builds)\n"
         "  --log-file <path>   also write a rotating log file\n"
@@ -112,6 +118,9 @@ struct Options {
     std::filesystem::path shot;
     oa4::render::Size window{};
     std::filesystem::path write_synthetic;
+    std::filesystem::path write_synthetic_mod;
+    std::filesystem::path mods_dir;
+    std::vector<std::string> enable;
     std::filesystem::path export_all;
     std::filesystem::path ui_dump;
     bool ui_demo = false;
@@ -222,6 +231,12 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& option
             options.export_all = std::filesystem::path{value};
         } else if (take_option("--write-synthetic-data", args, i, value, error)) {
             options.write_synthetic = std::filesystem::path{value};
+        } else if (take_option("--write-synthetic-mod", args, i, value, error)) {
+            options.write_synthetic_mod = std::filesystem::path{value};
+        } else if (take_option("--mods-dir", args, i, value, error)) {
+            options.mods_dir = std::filesystem::path{value};
+        } else if (take_option("--enable", args, i, value, error)) {
+            options.enable.push_back(value);
         } else if (take_option("--log-level", args, i, value, error)) {
             options.log_level = value;
         } else if (take_option("--log-file", args, i, value, error)) {
@@ -412,7 +427,8 @@ int run_viewer(const Options& options, const std::string& command_line) {
     }
     if (browser_mode) {
         const oa4::viewer::DataSet data = oa4::viewer::DataSet::scan(options.data);
-        oa4::viewer::Browser browser(data, audio ? &*audio : nullptr);
+        const auto mods = oa4::viewer::make_mod_assets(data, options.mods_dir, options.enable);
+        oa4::viewer::Browser browser(data, audio ? &*audio : nullptr, mods.get());
         const auto frames = browser.run(window, options.frames, options.fps);
         OA4_LOG_INFO("viewer", "browser presented {} frames", frames);
         return kExitOk;
@@ -497,8 +513,13 @@ int run(std::span<const std::string_view> args) {
 
     int result = kExitError;
     try {
-        if (!options.write_synthetic.empty()) {
-            oa4::viewer::write_synthetic_data(options.write_synthetic);
+        if (!options.write_synthetic.empty() || !options.write_synthetic_mod.empty()) {
+            if (!options.write_synthetic.empty()) {
+                oa4::viewer::write_synthetic_data(options.write_synthetic);
+            }
+            if (!options.write_synthetic_mod.empty()) {
+                oa4::viewer::write_synthetic_mod(options.write_synthetic_mod);
+            }
             result = kExitOk;
         } else if (!options.ui_dump.empty()) {
             if (options.data.empty()) {
@@ -518,7 +539,8 @@ int run(std::span<const std::string_view> args) {
                 result = kExitUsage;
             } else {
                 const oa4::viewer::DataSet data = oa4::viewer::DataSet::scan(options.data);
-                oa4::viewer::Browser browser(data, nullptr);
+                const auto mods = oa4::viewer::make_mod_assets(data, options.mods_dir, options.enable);
+                oa4::viewer::Browser browser(data, nullptr, mods.get());
                 std::size_t failed = 0;
                 const std::size_t written = browser.export_all(options.export_all, failed);
                 print(stdout, std::to_string(written) + " files written, " + std::to_string(failed) + " failed\n");
@@ -532,7 +554,7 @@ int run(std::span<const std::string_view> args) {
                 print(stderr, "openA4-viewer: --selftest-load-all needs --data <folder>\n");
                 result = kExitUsage;
             } else {
-                result = oa4::viewer::run_selftest_command(options.data);
+                result = oa4::viewer::run_selftest_command(options.data, options.mods_dir, options.enable);
             }
         } else {
             result = run_viewer(options, command_line);

@@ -9,7 +9,8 @@ openA4_add_module(app
         src/session.cpp
         src/texts.cpp
         src/user_data.cpp
-    DEPS oa4::core oa4::formats oa4::world oa4::sim oa4::save oa4::render oa4::ui oa4::viewer_data)
+    DEPS oa4::core oa4::formats oa4::content oa4::mods oa4::world oa4::sim oa4::save oa4::render oa4::ui
+         oa4::viewer_data)
 
 find_package(imgui CONFIG REQUIRED)
 add_executable(openA4 main.cpp)

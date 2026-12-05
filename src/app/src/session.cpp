@@ -153,8 +153,15 @@ std::unique_ptr<GameSession> GameSession::new_game(const fs::path& folder, unsig
     sim::RuleOptions rules = rules_in;
     OA4_LOG_SCOPE("GameSession::new_game", "folder={} scenario={} transport={}", folder.string(), scenario,
                   tables != nullptr);
+    return new_game(read_set(folder, save::SetKind::map), folder.string(), scenario, tables, rules, patch);
+}
+
+std::unique_ptr<GameSession> GameSession::new_game(save::SaveSet files, const std::string& origin, unsigned scenario,
+                                                   const world::GameTables* tables, const sim::RuleOptions& rules,
+                                                   const RulePatchHook& patch) {
+    const std::string& folder = origin;
     std::unique_ptr<GameSession> s(new GameSession());
-    s->set_ = read_set(folder, save::SetKind::map);
+    s->set_ = std::move(files);
     if (tables != nullptr) {
         s->setup_transport(*tables);
     }
@@ -169,7 +176,7 @@ std::unique_ptr<GameSession> GameSession::new_game(const fs::path& folder, unsig
     try {
         result = save::start_new_game(s->set_, scenario, world, hooks, rules);
     } catch (const std::exception& e) {
-        throw SessionError(std::format("new game on {} (scenario {}) failed: {}", folder.string(), scenario, e.what()));
+        throw SessionError(std::format("new game on {} (scenario {}) failed: {}", folder, scenario, e.what()));
     }
     s->av_ = result.av;
     if (s->net_) {
@@ -181,7 +188,7 @@ std::unique_ptr<GameSession> GameSession::new_game(const fs::path& folder, unsig
     s->pending_ = std::move(result.events);
     s->name_ = s->av_.name();
     s->scenario_ = scenario;
-    OA4_LOG_INFO("app", "new game '{}' (scenario {}) from {}: cash {} units, {}", s->name_, scenario, folder.string(),
+    OA4_LOG_INFO("app", "new game '{}' (scenario {}) from {}: cash {} units, {}", s->name_, scenario, folder,
                  s->state().cash, s->net_ ? "with transport" : "economy only");
     return s;
 }

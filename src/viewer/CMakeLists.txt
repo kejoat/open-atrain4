@@ -3,10 +3,10 @@
 find_package(imgui CONFIG REQUIRED)
 
 # Data folder scan, asset loaders, the game's UI data and the synthetic data writer: shared with the game (src/app).
-add_library(oa4_viewer_data STATIC data_set.cpp assets.cpp game_ui.cpp synthetic_data.cpp)
+add_library(oa4_viewer_data STATIC data_set.cpp assets.cpp game_ui.cpp synthetic_data.cpp mod_assets.cpp)
 add_library(oa4::viewer_data ALIAS oa4_viewer_data)
 target_include_directories(oa4_viewer_data PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(oa4_viewer_data PUBLIC oa4::core oa4::formats oa4::content oa4::ui oa4::platform)
+target_link_libraries(oa4_viewer_data PUBLIC oa4::core oa4::formats oa4::content oa4::mods oa4::ui oa4::platform)
 openA4_configure_target(oa4_viewer_data)
 
 add_executable(openA4-viewer main.cpp test_pattern.cpp draw.cpp browser.cpp selftest.cpp map_viewer.cpp ui_demo.cpp)
@@ -29,8 +29,23 @@ if(OPENA4_BUILD_TESTS)
     add_test(NAME viewer.selftest-synthetic
              COMMAND openA4-viewer --selftest-load-all --data "${CMAKE_CURRENT_BINARY_DIR}/synthetic-data")
     set_tests_properties(viewer.smoke-browser viewer.selftest-synthetic PROPERTIES DEPENDS viewer.make-synthetic-data)
+    # M8.5: a synthetic mod over the synthetic data; the self test must use 7 replacements and reject 1 (wrong size).
+    add_test(NAME viewer.make-synthetic-mod
+             COMMAND openA4-viewer --write-synthetic-mod "${CMAKE_CURRENT_BINARY_DIR}/synthetic-mods/synthetic_art")
+    add_test(NAME viewer.selftest-mod
+             COMMAND openA4-viewer --selftest-load-all --data "${CMAKE_CURRENT_BINARY_DIR}/synthetic-data"
+                     --mods-dir "${CMAKE_CURRENT_BINARY_DIR}/synthetic-mods")
+    set_tests_properties(viewer.selftest-mod PROPERTIES
+        DEPENDS "viewer.make-synthetic-data;viewer.make-synthetic-mod"
+        PASS_REGULAR_EXPRESSION "mods: 1 loaded, 7 replacement\\(s\\) used, 1 rejected\n0 failure\\(s\\)")
+    add_test(NAME viewer.smoke-browser-mod
+             COMMAND openA4-viewer --headless --frames 20 --data "${CMAKE_CURRENT_BINARY_DIR}/synthetic-data"
+                     --mods-dir "${CMAKE_CURRENT_BINARY_DIR}/synthetic-mods" --log-level debug)
+    set_tests_properties(viewer.smoke-browser-mod PROPERTIES
+        DEPENDS "viewer.make-synthetic-data;viewer.make-synthetic-mod")
     # LeakSanitizer: system libraries SDL loads at runtime (D-Bus, X11, Mesa) keep allocations until exit.
-    set_tests_properties(viewer.smoke-headless viewer.smoke-browser viewer.selftest-synthetic PROPERTIES
+    set_tests_properties(viewer.smoke-headless viewer.smoke-browser viewer.selftest-synthetic viewer.selftest-mod
+                         viewer.smoke-browser-mod PROPERTIES
         TIMEOUT 60
         ENVIRONMENT "LSAN_OPTIONS=suppressions=${PROJECT_SOURCE_DIR}/tests/viewer/lsan.supp:print_suppressions=0")
     # See src/cli/CMakeLists.txt: the root test file must include this folder's tests directly.

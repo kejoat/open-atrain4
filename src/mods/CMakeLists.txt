@@ -1,5 +1,6 @@
-# mods: mod.json manifest, package reader (folders and zips), catalog of the mods folder and resolver (design
-# docs/design/mod-api.md section 8). No SDL, no Lua. libzip (BSD-3-Clause, D10) stays private.
+# mods: mod.json manifest, package reader (folders and zips), catalog of the mods folder, resolver (design
+# docs/design/mod-api.md section 8), VFS layers, mod texts and mod maps (section 7). No SDL, no Lua. libzip
+# (BSD-3-Clause, D10) stays private.
 find_package(libzip CONFIG REQUIRED)
 openA4_add_module(mods
     SOURCES
@@ -10,5 +11,9 @@ openA4_add_module(mods
         src/package.cpp
         src/resolver.cpp
         src/rule_patch.cpp
-    DEPS oa4::core oa4::content oa4::sim)
+        src/vfs_layer.cpp
+        src/mod_texts.cpp
+        src/mod_maps.cpp
+        src/mod_setup.cpp
+    DEPS oa4::core oa4::formats oa4::content oa4::sim)
 target_link_libraries(oa4_mods PRIVATE libzip::zip)

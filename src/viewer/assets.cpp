@@ -4,6 +4,9 @@
 #include <array>
 #include <exception>
 #include <format>
+#include <optional>
+#include <string>
+#include <utility>
 
 #include "oa4/content/flac.hpp"
 #include "oa4/core/log.hpp"
@@ -73,17 +76,25 @@ MessageTable load_messages(const AssetFile& file) {
     return read_message_table(FileSource(file.path), size);
 }
 
-AssetCache::AssetCache(const DataSet& data) : data_(data) {
+AssetCache::AssetCache(const DataSet& data, ModAssets* mods) : data_(data), mods_(mods) {
     palettes_.push_back({"greyscale", greyscale_palette()});
+    const auto with_mod = [this](const std::string& file, std::optional<std::size_t> bank, const Palette& original) {
+        if (mods_ != nullptr) {
+            if (auto r = mods_->replacements().palette(file, bank)) {
+                return r->palette;
+            }
+        }
+        return original;
+    };
     for (const AssetFile& f : data.files()) {
         try {
             if (f.kind == AssetKind::palette_col) {
                 const ColBanks banks = read_col(FileSource(f.path));
                 for (std::size_t b = 0; b < banks.bank_count(); ++b) {
-                    palettes_.push_back({std::format("{} #{}", f.key, b), banks.bank(b)});
+                    palettes_.push_back({std::format("{} #{}", f.key, b), with_mod(f.key, b, banks.bank(b))});
                 }
             } else if (f.kind == AssetKind::palette_pal) {
-                palettes_.push_back({f.key, read_pal(FileSource(f.path))});
+                palettes_.push_back({f.key, with_mod(f.key, std::nullopt, read_pal(FileSource(f.path)))});
             }
         } catch (const std::exception& e) {
             add_error(f.label() + ": " + e.what());
@@ -141,7 +152,13 @@ const BitmapFont* AssetCache::font(std::string_view file_name) {
         return nullptr;
     }
     try {
-        return (fonts_[key] = std::make_unique<BitmapFont>(load_font(*file))).get();
+        BitmapFont loaded = load_font(*file);
+        if (mods_ != nullptr) {
+            if (auto r = mods_->replacements().font(key, loaded)) {
+                loaded = std::move(*r);
+            }
+        }
+        return (fonts_[key] = std::make_unique<BitmapFont>(std::move(loaded))).get();
     } catch (const std::exception& e) {
         failed_.push_back(key);
         add_error(file->label() + ": " + e.what());
@@ -195,6 +212,66 @@ const SpriteSheet* AssetCache::sheet(std::size_t index) {
     }
 }
 
+void AssetCache::replace_image(const AssetFile& file, LoadedImage& image) {
+    if (mods_ == nullptr) {
+        return;
+    }
+    const Palette& palette = image.own_palette ? *image.own_palette : palettes_[default_palette_for(file)].palette;
+    if (auto r = mods_->replacements().picture(file.key, image.image, palette)) {
+        image.image = std::move(r->image);
+        image.info += " [replaced by " + r->source.to_string() + "]";
+    }
+}
+
+void AssetCache::replace_sprite(std::size_t sprite_id, Sprite& sprite) {
+    if (mods_ == nullptr || sprite.image.pixels.empty()) {
+        return;
+    }
+    if (auto r = mods_->replacements().sprite(sprite_id, sprite, palettes_[default_map_palette()].palette)) {
+        sprite.image = std::move(r->image);
+    }
+}
+
+void AssetCache::replace_sound(const AssetFile& file, PcmSound& sound, std::string& info) {
+    if (mods_ == nullptr) {
+        return;
+    }
+    if (auto r = mods_->replacements().sound(file.key)) {
+        sound = std::move(r->sound);
+        info = "replaced by " + r->source.to_string();
+    }
+}
+
+PcmSound AssetCache::sound(const AssetFile& file) {
+    PcmSound s = load_sound(file);
+    std::string info;
+    replace_sound(file, s, info);
+    return s;
+}
+
+BitmapFont AssetCache::font_file(const AssetFile& file) {
+    BitmapFont f = load_font(file);
+    if (mods_ != nullptr) {
+        if (auto r = mods_->replacements().font(file.key, f)) {
+            return std::move(*r);
+        }
+    }
+    return f;
+}
+
+void AssetCache::replace_texts(const AssetFile& file, A4Fmt& fmt) {
+    static_cast<void>(file);
+    if (mods_ != nullptr) {
+        static_cast<void>(mods_->texts().apply(fmt));
+    }
+}
+
+void AssetCache::replace_texts(const AssetFile& file, MessageTable& table) {
+    if (mods_ != nullptr) {
+        static_cast<void>(mods_->texts().apply(file.key, table));
+    }
+}
+
 std::size_t SelfTestReport::failed_total() const noexcept {
     std::size_t n = 0;
     for (const Row& r : rows) {
@@ -206,8 +283,7 @@ std::size_t SelfTestReport::failed_total() const noexcept {
 namespace {
 
 // Every sprite of every sheet through the directory, full and half size; failures go to the report.
-void check_sprites(const DataSet& data, SelfTestReport& report) {
-    AssetCache cache(data);
+void check_sprites(AssetCache& cache, SelfTestReport& report) {
     const TileDirectory* dir = cache.tile_directory();
     if (dir == nullptr) {
         return;
@@ -220,7 +296,8 @@ void check_sprites(const DataSet& data, SelfTestReport& report) {
         }
         for (std::size_t id = sheet * kSpritesPerSheet; id < (sheet + 1) * kSpritesPerSheet; ++id) {
             try {
-                const Sprite sprite = s->sprite(*dir, id);
+                Sprite sprite = s->sprite(*dir, id);
+                cache.replace_sprite(id, sprite);
                 static_cast<void>(shrink_half(sprite, 0));
                 static_cast<void>(shrink_half(sprite, 1));
                 ++report.sprites_loaded;
@@ -237,9 +314,11 @@ void check_sprites(const DataSet& data, SelfTestReport& report) {
 
 }  // namespace
 
-SelfTestReport run_selftest(const DataSet& data) {
-    OA4_LOG_SCOPE("run_selftest", "root={}", data.root().string());
+SelfTestReport run_selftest(const DataSet& data, ModAssets* mods) {
+    OA4_LOG_SCOPE("run_selftest", "root={} mods={}", data.root().string(), mods != nullptr);
     SelfTestReport report;
+    AssetCache cache(data, mods);  // palettes and fonts (with their replacements)
+    std::size_t text_replacements = 0;
     const auto row_for = [&](AssetKind kind) -> SelfTestReport::Row& {
         auto it = std::ranges::find(report.rows, kind, &SelfTestReport::Row::kind);
         if (it == report.rows.end()) {
@@ -257,9 +336,11 @@ SelfTestReport run_selftest(const DataSet& data) {
         try {
             switch (f.kind) {
                 case AssetKind::image_256:
-                case AssetKind::image_lbm:
-                    static_cast<void>(load_image(f));
+                case AssetKind::image_lbm: {
+                    LoadedImage image = load_image(f);
+                    cache.replace_image(f, image);
                     break;
+                }
                 case AssetKind::palette_col:
                     static_cast<void>(read_col(FileSource(f.path)));
                     break;
@@ -278,19 +359,29 @@ SelfTestReport run_selftest(const DataSet& data) {
                 case AssetKind::font_m08: {
                     const BitmapFont font = load_font(f);
                     static_cast<void>(render_text(font, " !0AZ[]^_", {}));
+                    if (const BitmapFont* used = cache.font(f.key)) {
+                        static_cast<void>(render_text(*used, " !0AZ[]^_", {}));
+                    }
                     break;
                 }
-                case AssetKind::layout_fmt:
-                    static_cast<void>(load_fmt(f));
+                case AssetKind::layout_fmt: {
+                    A4Fmt fmt = load_fmt(f);
+                    text_replacements += mods != nullptr ? mods->texts().apply(fmt) : 0;
                     break;
+                }
                 case AssetKind::messages_dial:
-                case AssetKind::messages_pname:
-                    static_cast<void>(load_messages(f));
+                case AssetKind::messages_pname: {
+                    MessageTable table = load_messages(f);
+                    text_replacements += mods != nullptr ? mods->texts().apply(f.key, table) : 0;
                     break;
+                }
                 case AssetKind::sound_voc:
-                case AssetKind::sound_flac:
-                    static_cast<void>(load_sound(f));
+                case AssetKind::sound_flac: {
+                    PcmSound sound = load_sound(f);
+                    std::string info;
+                    cache.replace_sound(f, sound, info);
                     break;
+                }
                 case AssetKind::other:
                     break;
             }
@@ -302,12 +393,16 @@ SelfTestReport run_selftest(const DataSet& data) {
         }
     }
     const std::size_t before = report.failures.size();
-    check_sprites(data, report);
+    check_sprites(cache, report);
     // Sprite failures are counted in the sprite row so failed_total() stays the sum of the rows.
     if (report.failures.size() > before) {
         row_for(AssetKind::sprite_sheet).failed += report.failures.size() - before;
     }
     std::ranges::sort(report.rows, {}, &SelfTestReport::Row::kind);
+    if (mods != nullptr) {
+        report.mod_replacements = mods->replacements().used() + text_replacements;
+        report.mod_rejections = mods->rejected();
+    }
     return report;
 }
 

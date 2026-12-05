@@ -27,6 +27,7 @@
 #include "oa4/app/game_app.hpp"
 #include "oa4/app/game_data.hpp"
 #include "oa4/app/user_data.hpp"
+#include "oa4/content/vfs.hpp"
 #include "oa4/core/crash.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/core/version.hpp"
@@ -35,6 +36,8 @@
 #include "oa4/editor_ui/run.hpp"
 #include "oa4/formats/byte_source.hpp"
 #include "oa4/formats/png.hpp"
+#include "oa4/mods/mod_maps.hpp"
+#include "oa4/mods/mod_setup.hpp"
 #include "oa4/platform/events.hpp"
 #include "oa4/platform/frame_pacer.hpp"
 #include "oa4/platform/platform.hpp"
@@ -657,6 +660,24 @@ int run_editor_mode(const Options& o, const oa4::app::UserDirs& dirs, oa4::platf
         {.open = o.editor_folder, .save_as = o.save_as, .frames = o.frames, .fps = o.fps, .headless = o.headless});
 }
 
+// Mods (M8.5): the maps of every installed mod join the new-game list. Until the mod manager (M8.11) stores the
+// player's selection, all installed mods count as enabled. A broken mod never stops the game (logged, D5).
+void add_mods(LoadedData& data, const fs::path& data_root, const oa4::app::UserDirs& dirs) {
+    try {
+        const oa4::mods::LoadedMods mods(dirs.mods, {.edition = {}, .enabled = std::nullopt});
+        if (mods.resolution().load_order.empty()) {
+            return;
+        }
+        oa4::content::Vfs vfs;
+        vfs.mount(std::make_shared<oa4::content::DataLayer>(data_root));
+        mods.mount(vfs, oa4::content::kGameContent);
+        static_cast<void>(
+            oa4::app::add_mod_maps(data.game, oa4::mods::find_mod_maps(vfs, &mods.originals()), data.game.language));
+    } catch (const std::exception& e) {
+        OA4_LOG_ERROR("mods", "mods in {} cannot be loaded: {}", dirs.mods.string(), e.what());
+    }
+}
+
 int run_game(const Options& o, const oa4::app::UserDirs& dirs, const std::string& command_line) {
     OA4_LOG_SCOPE("run_game", "data={} headless={} frames={}", o.data.string(), o.headless, o.frames);
     OA4_LOG_INFO("app", "{} starting: {}", oa4::version_string(), command_line);
@@ -680,6 +701,8 @@ int run_game(const Options& o, const oa4::app::UserDirs& dirs, const std::string
         }
         return kExitError;
     }
+
+    add_mods(*data, o.data, dirs);
 
     bool found = false;
     oa4::app::Settings settings = oa4::app::load_settings(dirs.config_file(), found);

@@ -7,6 +7,11 @@
 #include <vector>
 
 #include "oa4/core/log.hpp"
+#include "oa4/formats/byte_source.hpp"
+#include "oa4/formats/indexed_image.hpp"
+#include "oa4/formats/palette.hpp"
+#include "oa4/formats/png.hpp"
+#include "oa4/formats/wav.hpp"
 
 namespace oa4::viewer {
 
@@ -129,6 +134,69 @@ void write_synthetic_data(const std::filesystem::path& folder) {
     write(folder / "PNAME.TXT", messages(36, {"00SPEAKER:", "01ANOTHER:"}));
     write(folder / "BEEP.VOC", voc());
     OA4_LOG_INFO("viewer", "synthetic data written to {}", folder.string());
+}
+
+void write_synthetic_mod(const std::filesystem::path& folder) {
+    OA4_LOG_SCOPE("write_synthetic_mod", "folder={}", folder.string());
+    namespace fs = std::filesystem;
+    using formats::IndexedImage;
+    const formats::ColBanks banks = formats::read_col(formats::MemorySource("PLT1.COL", palette_col()));
+    const formats::Palette& map_palette = banks.bank(3);  // the viewer's default for TEST.256 and the sprites
+    for (const char* sub : {"pictures", "palettes/PLT1.COL", "sprites/T01.X32", "fonts", "sounds", "texts"}) {
+        fs::create_directories(folder / sub);
+    }
+    write(folder / "mod.json", text(R"({"manifest":1,"id":"synthetic_art","name":"Synthetic art","version":"1.0.0",)"
+                                    R"("authors":["OpenA4 tests"],"license":"CC0-1.0","game":"*"})"));
+
+    IndexedImage picture{.width = 64, .height = 32, .pixels = Bytes(64 * 32)};
+    for (std::size_t i = 0; i < picture.pixels.size(); ++i) {
+        picture.pixels[i] = ((i % 64) / 8 + (i / 64) / 8) % 2 == 0 ? 10 : 200;  // checkerboard
+    }
+    write(folder / "pictures/TEST.256.png", formats::encode_png_indexed(picture, map_palette));
+
+    formats::Palette greys;
+    for (std::size_t i = 0; i < formats::Palette::kColors; ++i) {
+        const auto v = static_cast<std::uint8_t>(i);
+        greys.colors[i] = {.r = v, .g = v, .b = v};
+    }
+    IndexedImage swatch{.width = 16, .height = 16, .pixels = Bytes(256)};
+    for (std::size_t i = 0; i < swatch.pixels.size(); ++i) {
+        swatch.pixels[i] = static_cast<std::uint8_t>(i);
+    }
+    write(folder / "palettes/PLT1.COL/0.png", formats::encode_png_indexed(swatch, greys));
+
+    IndexedImage sprite{.width = 32, .height = 8, .pixels = Bytes(32 * 8, 0)};
+    for (std::size_t y = 2; y < 6; ++y) {
+        for (std::size_t x = 8; x < 24; ++x) {
+            sprite.pixels[y * 32 + x] = 5;
+        }
+    }
+    write(folder / "sprites/T01.X32/0.png", formats::encode_png_indexed(sprite, map_palette));
+    const IndexedImage wrong{.width = 32, .height = 6, .pixels = Bytes(32 * 6, 5)};
+    write(folder / "sprites/T01.X32/1.png", formats::encode_png_indexed(wrong, map_palette));
+
+    // ASC08L.M08: 544 bytes = 68 glyphs of 8 rows -> 5 rows of 16 glyphs.
+    IndexedImage font{.width = 128, .height = 40, .pixels = Bytes(128 * 40, 0)};
+    for (std::size_t y = 0; y < font.height; ++y) {
+        for (std::size_t x = 0; x < font.width; ++x) {
+            const std::size_t gx = x % 8;
+            const std::size_t gy = y % 8;
+            font.pixels[y * font.width + x] = (gx == 1 || gx == 6 || gy == 1 || gy == 6) ? 1 : 0;  // boxes
+        }
+    }
+    write(folder / "fonts/ASC08L.M08.png", formats::encode_png_gray1(font));
+
+    formats::PcmSound sound;
+    sound.sample_rate = 8000;
+    sound.channels = 1;
+    for (std::size_t i = 0; i < 1600; ++i) {
+        sound.samples.push_back(static_cast<std::int16_t>((i / 10) % 2 == 0 ? 8000 : -8000));
+    }
+    write(folder / "sounds/BEEP.VOC.wav", formats::encode_wav(sound));
+
+    write(folder / "texts/en.json",
+          text(R"({"fmt":{"0/0":" MOD TITLE"},"messages":{"DIALH.TXT/0":"MOD MESSAGE"},"mod":{"hello":"HELLO"}})"));
+    OA4_LOG_INFO("viewer", "synthetic mod written to {}", folder.string());
 }
 
 }  // namespace oa4::viewer

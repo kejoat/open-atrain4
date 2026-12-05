@@ -58,13 +58,13 @@ std::vector<std::uint8_t> zlib_stored(std::span<const std::uint8_t> raw) {
     return z;
 }
 
+// `row` = bytes per row of `pixels` (already packed for bit depths below 8).
 std::vector<std::uint8_t> encode(std::uint32_t width, std::uint32_t height, std::uint8_t color_type,
-                                 std::size_t bytes_per_pixel, std::span<const std::uint8_t> pixels,
+                                 std::uint8_t bit_depth, std::size_t row, std::span<const std::uint8_t> pixels,
                                  const Palette* palette) {
     if (width == 0 || height == 0) {
         detail::fail("PNG: image size ", width, "x", height, " is empty");
     }
-    const std::size_t row = std::size_t{width} * bytes_per_pixel;
     if (pixels.size() != row * height) {
         detail::fail("PNG: ", width, "x", height, " needs ", row * height, " pixel bytes, got ", pixels.size());
     }
@@ -79,7 +79,7 @@ std::vector<std::uint8_t> encode(std::uint32_t width, std::uint32_t height, std:
     std::vector<std::uint8_t> ihdr;
     put32(ihdr, width);
     put32(ihdr, height);
-    ihdr.insert(ihdr.end(), {8, color_type, 0, 0, 0});
+    ihdr.insert(ihdr.end(), {bit_depth, color_type, 0, 0, 0});
     add_chunk(png, "IHDR", ihdr);
     if (palette != nullptr) {
         std::vector<std::uint8_t> plte;
@@ -115,12 +115,29 @@ std::uint32_t adler32(std::span<const std::uint8_t> data) noexcept {
 }
 
 std::vector<std::uint8_t> encode_png_indexed(const IndexedImage& image, const Palette& palette) {
-    return encode(image.width, image.height, 3, 1, image.pixels, &palette);
+    return encode(image.width, image.height, 3, 8, image.width, image.pixels, &palette);
+}
+
+std::vector<std::uint8_t> encode_png_gray1(const IndexedImage& image) {
+    const std::size_t row = (std::size_t{image.width} + 7) / 8;
+    if (image.pixels.size() != std::size_t{image.width} * image.height) {
+        detail::fail("PNG: ", image.width, "x", image.height, " needs ", std::size_t{image.width} * image.height,
+                     " pixels, got ", image.pixels.size());
+    }
+    std::vector<std::uint8_t> packed(row * image.height, 0);
+    for (std::size_t y = 0; y < image.height; ++y) {
+        for (std::size_t x = 0; x < image.width; ++x) {
+            if (image.pixels[y * image.width + x] != 0) {
+                packed[y * row + x / 8] = static_cast<std::uint8_t>(packed[y * row + x / 8] | (0x80U >> (x % 8)));
+            }
+        }
+    }
+    return encode(image.width, image.height, 0, 1, row, packed, nullptr);
 }
 
 std::vector<std::uint8_t> encode_png_rgba(std::uint32_t width, std::uint32_t height,
                                           std::span<const std::uint8_t> rgba) {
-    return encode(width, height, 6, 4, rgba, nullptr);
+    return encode(width, height, 6, 8, std::size_t{width} * 4, rgba, nullptr);
 }
 
 std::vector<std::uint8_t> to_rgba(const IndexedImage& image, const Palette& palette) {

@@ -9,4 +9,10 @@ namespace oa4::viewer {
 // Creates `folder` (and parents) and the files; throws std::runtime_error when a file cannot be written.
 void write_synthetic_data(const std::filesystem::path& folder);
 
+// A mod folder for that data (M8.5, own synthetic art, never game data), written by
+// `openA4-viewer --write-synthetic-mod <folder>`: replacements for TEST.256, PLT1.COL bank 0, sprite 0, ASC08L.M08,
+// BEEP.VOC and two texts (texts/en.json), plus sprite 1 at a wrong size, which the viewer must reject. With all of it
+// loaded the self test reports 7 replacements and 1 rejection.
+void write_synthetic_mod(const std::filesystem::path& folder);
+
 }  // namespace oa4::viewer
