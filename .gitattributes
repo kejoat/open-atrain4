@@ -7,3 +7,6 @@
 *.md text eol=lf
 *.sh text eol=lf
 *.patch text eol=lf
+packaging/linux/AppRun text eol=lf
+*.desktop text eol=lf
+*.iss text eol=crlf

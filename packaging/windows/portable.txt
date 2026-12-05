@@ -1,0 +1,3 @@
+OpenA4 portable mode (ADR 0012): because this file lies next to openA4.exe, the game keeps saves, settings, logs,
+mods and the imported game in the "userdata" folder here instead of %APPDATA%\OpenA4. Delete this file to use
+%APPDATA%\OpenA4 again.

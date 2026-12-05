@@ -1,7 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg-tool/main/docs/vcpkg.schema.json",
   "name": "opena4",
-  "version": "0.1.0",
   "description": "Open-source reimplementation of A IV Network$ / A-Train IV",
   "license": "AGPL-3.0-only",
   "builtin-baseline": "bfef7b7805d1437faf4c3acca14a4f096d573f67",

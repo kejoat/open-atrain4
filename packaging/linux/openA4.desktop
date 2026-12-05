@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=OpenA4
+GenericName=Railway and city-building simulation
+GenericName[de]=Eisenbahn- und Stadtbausimulation
+Comment=Open-source remake of A IV Network$ (A-Train IV); needs your own copy of the original game
+Comment[de]=Open-Source-Neuumsetzung von A IV Network$ (A-Train IV); braucht die eigene Kopie des Originalspiels
+Exec=openA4
+Icon=openA4
+Terminal=false
+Categories=Game;Simulation;
