@@ -1,10 +1,110 @@
-// Spieltakt, window 10 (ui.md 17). Package G10. Until then the remake's speed window stands in.
+// Spieltakt, window 10: GESCHWINDIGKEIT with the slider LANGSAM ... SCHNELL (ui.md 17). The records draw the frame,
+// the two arrow buttons and the labels; the slider is drawn by code like in the original: 41 cells of 3 x 17 pixels
+// 4 apart between the arrows, tick marks below, the chosen cell black. Cell c sets the speed 2 c (main-loop.md "Game
+// speed"; the grid events are 0x100 + c).
+#include <algorithm>
+
 #include "factories.hpp"
+#include "oa4/app/windows/system_services.hpp"
+#include "oa4/core/log.hpp"
+#include "system_widgets.hpp"
 
 namespace oa4::app::factory {
+namespace {
 
-std::unique_ptr<GameWindow> speed(const WindowEntry& entry) {
-    return make_legacy_window(entry, LegacyWindow::speed);
+constexpr std::uint32_t kSpeedWindow = 10;
+constexpr render::Size kSpeedSize{240, 64};
+constexpr std::uint16_t kSlower = 1000;
+constexpr std::uint16_t kFaster = 1001;
+constexpr std::uint16_t kCellFirst = 0x100;
+constexpr int kCells = 41;
+constexpr std::int32_t kCellX = 38;
+constexpr std::int32_t kCellY = 28;
+constexpr std::int32_t kCellW = 3;
+constexpr std::int32_t kCellPitch = 4;
+constexpr std::int32_t kCellH = 17;
+constexpr std::uint8_t kCellFill = 0x0B;
+constexpr std::uint8_t kKnob = 0xBB;
+constexpr std::uint8_t kKnobStopped = 0xCC;  // the capture at speed 0 shows the chosen cell in 0xCC (hypothesis)
+
+ui::HitEntry slider_grid() {
+    ui::HitEntry g;
+    g.kind = ui::kHitGridMin;
+    g.columns = kCells;
+    g.cell_w = kCellW;
+    g.gap_x = kCellPitch - kCellW;
+    g.rows = 1;
+    g.cell_h = kCellH;
+    g.gap_y = 0;
+    g.x0 = kCellX;
+    g.y0 = kCellY;
+    return g;
+}
+
+class SpeedWindow final : public GameWindow {
+public:
+    Step open(WindowContext& ctx) override {
+        sys_ = ctx.system();
+        if (sys_ == nullptr) {
+            OA4_LOG_ERROR("app", "speed window: the app offers no System services");
+            return Step::close;
+        }
+        at_ = sys_->menu_window_position(0xA5, kSpeedSize);
+        sys_->close_system_menu();
+        set_hit_offset(at_);
+        draw_fmt(ctx, kSpeedWindow, at_);
+        add_hit_table({slider_grid(), ui::HitEntry{}});
+        draw_slider(ctx);
+        return Step::keep;
+    }
+
+    Step on_event(WindowContext& ctx, std::uint16_t code) override {
+        int speed = sys_->settings().speed;
+        if (code == kSlower || code == kFaster) {
+            speed += code == kFaster ? 2 : -2;
+        } else if (code >= kCellFirst && code < kCellFirst + kCells) {
+            speed = 2 * (code - kCellFirst);
+        } else {
+            return Step::keep;
+        }
+        sys_->set_speed(speed);
+        sys_->settings_changed();
+        redraw(ctx);
+        return Step::keep;
+    }
+
+private:
+    void redraw(WindowContext& ctx) {
+        ui::Desktop& desk = ctx.desktop();
+        const ui::CursorPause pause(desk);
+        desk.hover().clear(desk.canvas());
+        desk.fmt().draw(desk.canvas(), kSpeedWindow, at_.x, at_.y, sysui::window_options(ctx));
+        draw_slider(ctx);
+    }
+
+    void draw_slider(WindowContext& ctx) {
+        ui::Canvas& c = ctx.desktop().canvas();
+        const int speed = std::clamp(sys_->settings().speed, 0, 2 * (kCells - 1));
+        const int chosen = speed / 2;
+        const std::uint8_t knob = speed == 0 ? kKnobStopped : kKnob;
+        for (int i = 0; i < kCells; ++i) {
+            const std::int32_t x = at_.x + kCellX + kCellPitch * i;
+            const bool on = i == chosen;
+            c.box(x, at_.y + kCellY, x + kCellW - 1, at_.y + kCellY + kCellH - 1, on ? knob : kCellFill);
+            // Tick under the middle of the cell: 2 px, 3 px every fifth; the chosen one is a black pole.
+            const std::int32_t tick_rows = on || i % 5 == 0 ? 3 : 2;
+            c.box(x + 1, at_.y + 47, x + 1, at_.y + 46 + tick_rows, on ? knob : kCellFill);
+        }
+    }
+
+    SystemServices* sys_ = nullptr;
+    render::Point at_{};
+};
+
+}  // namespace
+
+std::unique_ptr<GameWindow> speed(const WindowEntry& /*entry*/) {
+    return std::make_unique<SpeedWindow>();
 }
 
 }  // namespace oa4::app::factory

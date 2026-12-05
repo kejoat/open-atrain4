@@ -19,6 +19,10 @@ Step GameWindow::retrigger(WindowContext& /*ctx*/) {
     return Step::keep;
 }
 
+Step GameWindow::on_resume(WindowContext& /*ctx*/) {
+    return Step::keep;
+}
+
 void GameWindow::close(WindowContext& ctx) {
     close_fmt_windows(ctx);
 }

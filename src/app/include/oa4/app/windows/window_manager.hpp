@@ -22,6 +22,10 @@ public:
     [[nodiscard]] bool modal_open() const noexcept;
     [[nodiscard]] bool empty() const noexcept { return open_.empty(); }
     [[nodiscard]] std::size_t size() const noexcept { return open_.size(); }
+    // Name of the topmost window, empty when none is open.
+    [[nodiscard]] std::string_view top_name() const noexcept {
+        return open_.empty() ? std::string_view{} : open_.back().entry->name;
+    }
     // Names in opening order (tests, logs).
     [[nodiscard]] std::vector<std::string_view> names() const;
 

@@ -184,6 +184,13 @@ TEST_CASE("window registry: every entry opens and closes (stub message, legacy w
     REQUIRE(left_panel != nullptr);
     const app::WindowEntry* report = app::find_window("report");  // G5: without a game it closes silently
     REQUIRE(report != nullptr);
+    // Windows a package implemented: they need the app's services (settings, System menu) or draw banners that stay
+    // until a click; their own tests are in system_windows_test.cpp.
+    const auto implemented = [](std::string_view name) {
+        return name == "options" || name == "speed" || name == "pause_program" || name == "quit" ||
+               name == "pause_banner" || name == "disk_error" || name == "bmp_write_error" || name == "text_input" ||
+               name == "bmp_export";
+    };
     for (const app::WindowEntry& e : app::window_registry()) {
         INFO(e.name);
         if (e.make == left_panel->make) {
@@ -196,6 +203,13 @@ TEST_CASE("window registry: every entry opens and closes (stub message, legacy w
         app::WindowManager wm;
         ctx.manager = &wm;
         const std::vector<std::uint8_t> before(ctx.fb.pixels().begin(), ctx.fb.pixels().end());
+        if (implemented(e.name)) {
+            static_cast<void>(wm.open(ctx, e));  // closes at once without services, or stays as a banner
+            wm.close_all(ctx);
+            CHECK(wm.empty());
+            CHECK(ctx.messages.empty());
+            continue;
+        }
         // Stubs close at once: nothing stays open, the screen is unchanged.
         CHECK_FALSE(wm.open(ctx, e));
         CHECK(wm.empty());

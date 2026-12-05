@@ -210,6 +210,9 @@ void WindowManager::close_at(WindowContext& ctx, std::size_t index) {
             ctx.view_bounds_changed();
         }
         OA4_LOG_INFO("app", "window '{}' closed ({} open)", top.entry->name, open_.size());
+        if (open_.size() == index && !open_.empty() && open_.back().window->on_resume(ctx) == Step::close) {
+            index = open_.size() - 1;  // the window below closes with it
+        }
     }
     ctx.redraw_map();
 }
