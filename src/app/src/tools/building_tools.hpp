@@ -1,0 +1,29 @@
+#pragma once
+// Shared part of the building tools 10-18, 22, 23 and the land tool 19 (ui.md 16.2, transport.md 3.8.5): the price box
+// under the mode buttons with its "-" for a refused cell, and the lookup of the box in the tool's A4.FMT window.
+#include <cstdint>
+#include <memory>
+
+#include "oa4/app/windows/registry.hpp"
+#include "tool_session.hpp"
+
+namespace oa4::app::tools {
+
+class BuildToolWindow : public MapToolWindow {
+protected:
+    explicit BuildToolWindow(const WindowEntry& entry) noexcept : MapToolWindow(entry), fmt_id_(entry.fmt_id) {}
+
+    // Finds the price box (the first empty D record of the window); call from draw_state before the first price.
+    void locate_price_box(WindowContext& ctx);
+    // The price of the cell under the cursor in the white box (last cell at x 108), or "-" when `price` is empty
+    // (refused cell, mouse off the map: captures tools/12, 17).
+    void show_price_or_dash(WindowContext& ctx, std::optional<std::int32_t> price);
+
+private:
+    std::int32_t fmt_id_;
+    std::int32_t price_y_ = -1;
+};
+
+[[nodiscard]] std::unique_ptr<GameWindow> make_land_tool(const WindowEntry& entry);
+
+}  // namespace oa4::app::tools

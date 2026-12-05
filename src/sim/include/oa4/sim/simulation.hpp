@@ -53,7 +53,7 @@ public:
     // --- player commands ---
     // The transport and city models commands act on (may be null: such commands are refused as unavailable).
     void attach(transport::Network* net, city::City* city) noexcept;
-    // The attached city model for reading (the stock window's volumes and shares outstanding); null when none.
+    // The attached city model for reading (stock volumes and shares outstanding, building footprints); null when none.
     [[nodiscard]] const city::City* city() const noexcept { return city_; }
     // Queues a command for step 6 of the next tick.
     void submit(const cmd::Command& command, bool free = false);

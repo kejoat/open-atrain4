@@ -1136,6 +1136,21 @@ Remake (G2a): the outline is XOR 0xFF over the diamond edges of the screen cells
 outline and the slope footprint are shown, a straight variant shows no cursor before the press (capture tools/01).
 Open: the exact XOR outline of `1e54:0818`, the y table `DS:0x101E`, and the status texts per code.
 
+**Building and land tools, hooks and hit ids** *(code: `1822:0d9a` -> `2282:1618`, `2282:166e`, `2282:1916`, `2282:361e`; hit ids by record order, 2.4)*:
+window 48 has the hits C 1000 / 1001 (BAUEN / ENTFERNEN), M 1002...1006 (the five tower rows), b 1007...1011 (the figure
+beside each row), C 1012...1014 (MITTEL / HOCH / GROSS = 0x3F4 + group). Hook of tools 10...19: the mode marks (entries
+0-1), tools 10...17 the variant icon (entries 2...count + 1, id 0x3EA + `DS:0x103C + 2k`), tool 18 the group mark
+(entries 12...14) and per row i the storeys word x 4 (`DS:0x0FE2 + 2 (5 G + i)`, at x 0x70, y 0x77 + 0x2F i) over the
+limit byte x 4 (`DS:0x01FE + 9 (2 + 5 G + i) + 0`, y 0x89 + 0x2F i); `2282:361e` draws the row pictures when the group
+changed (`DS:0x382E`). Window 49 prints the four counts of `1177:3630` at x 0x70, y 0x37 + 19 i
+(EIGEN, OFFEN, HUEGEL, AGRAR; `sim::city::land_overview`, the category survives cells that fit no test, *quirk*).
+The price box shows "-" for a refused cell (captures tools/12, 17, 21). Remake (G2c, `src/app/src/tools/building_tools.cpp`,
+`land_tool.cpp`): footprint outline from the footprint byte (rows in direction 5, cells in direction 3; ski slope 3-5-7 /
+5-3-1; water projects 2 x 2, 4 x 4, 3 x 3), price from the command check, placement on the press, the land rectangle like
+the drags (press = start, release or next click = end). *Hypotheses:* a click on a row's figure selects the row and steps
+its storeys word up to the limit then back to 1; the row pictures and the I icons are not drawn yet (no tile pictures);
+the price of a purchase the cash cannot pay shows "-" because the check carries no amount for it.
+
 ### 16.4 Vehicle tools (1, 2, 6, 7) and schedules (4, 9) *(code; data: transport.md 6.1, 6.2, 4.6)*
 
 Purchase (32 / 37): slot grid → slot, model grid / tabs → model, WAGENANZAHL 2…5, KAUF / VERK mode, OK → buy or sell

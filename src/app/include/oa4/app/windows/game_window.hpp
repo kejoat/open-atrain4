@@ -28,6 +28,9 @@
 namespace oa4::sim::transport {
 struct Network;
 }  // namespace oa4::sim::transport
+namespace oa4::sim::city {
+struct City;
+}
 
 namespace oa4::app {
 
@@ -106,6 +109,9 @@ public:
     // Draws the map picture again at once, only inside `clip` (a tool session repaints the cells it changed while its
     // window stays open over the left part of the view).
     virtual void paint_map(render::Rect /*clip*/) {}
+    // The city model of the running game (building tables, map layers) for read-only queries of the building and
+    // land tools (footprints, land overview); null without a game or in a context without one.
+    [[nodiscard]] virtual const sim::city::City* city_model() { return nullptr; }
 };
 
 enum class Step : std::uint8_t { keep, close };
