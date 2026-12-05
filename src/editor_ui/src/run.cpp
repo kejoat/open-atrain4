@@ -93,6 +93,9 @@ int run_editor(platform::Window& window, const EditorResources& resources, const
         }
         pacer.wait();
     }
+    if (o.closed_by_user != nullptr) {
+        *o.closed_by_user = running && shell.quit_requested();
+    }
     int result = 0;
     if (!o.save_as.empty() && !shell.save_as(o.save_as)) {
         result = 1;

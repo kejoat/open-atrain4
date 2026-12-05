@@ -101,6 +101,8 @@ public:
         app_.menu_return_ = app_.screen_ == Screen::title;  // the title screen shows the menu again afterwards
     }
     void request_quit() override { app_.flow_.request_quit(); }
+    void return_to_main_menu() override { app_.end_to_main_menu(); }
+    [[nodiscard]] bool game_unsaved() const override { return app_.game_unsaved(); }
 
 private:
     GameApp& app_;
@@ -529,6 +531,7 @@ bool GameApp::save_slot(unsigned slot) {
         notify(Text::save_failed);
         return false;
     }
+    saved_ticks_ = session_->ticks();
     if (desk_ && flow_.active()) {
         flow_.close(*desk_);
     }
@@ -578,6 +581,7 @@ void GameApp::enter_map_screen() {
     pacer_.reset();
     full_redraw_ = true;
     return_to_title_ = false;
+    saved_ticks_ = session_->ticks();
     messages_.clear();
     game_windows_.drop();  // the screen is drawn anew: saved backgrounds of open windows are void
     palette_override_.reset();
@@ -923,6 +927,22 @@ void GameApp::report_mod_changes() {
     }
     OA4_LOG_INFO("app", "loaded game: {} mod difference(s) shown", changes.differences.size());
     queue_message(1000 + kAdvisor, 0, text, true);
+}
+
+bool GameApp::game_unsaved() const noexcept {
+    return session_ != nullptr && screen_ == Screen::map && session_->ticks() != saved_ticks_;
+}
+
+void GameApp::end_to_main_menu() {
+    if (!session_ || screen_ != Screen::map) {
+        return;
+    }
+    OA4_LOG_INFO("app", "game ended to the main menu: '{}' ({})", session_->name(),
+                 game_unsaved() ? "unsaved" : "saved or unchanged");
+    audio_->game_end();
+    system_state_.pause = PauseProgram{};  // the programmed pause belongs to the game
+    messages_.clear();
+    return_to_title_ = true;  // update_map_screen drops the session once the Beenden window is gone
 }
 
 void GameApp::end_game(bool won) {

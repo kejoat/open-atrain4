@@ -770,7 +770,7 @@ private:
 
 // The map editor (M9.3) on the player's data, or on the built-in preview graphics without --data.
 int run_editor_mode(const Options& o, const oa4::app::UserDirs& dirs, oa4::platform::Window& window,
-                    const LoadedData* data, oa4::app::Language language) {
+                    const LoadedData* data, oa4::app::Language language, bool* closed_by_user = nullptr) {
     std::optional<oa4::editor_ui::PreviewSet> preview;
     oa4::editor_ui::EditorResources res;
     if (data != nullptr) {
@@ -817,9 +817,13 @@ int run_editor_mode(const Options& o, const oa4::app::UserDirs& dirs, oa4::platf
                 OA4_LOG_WARN("app", "UI scale not stored: {}", error);
             }
         }};
-    return oa4::editor_ui::run_editor(
-        window, res, config,
-        {.open = o.editor_folder, .save_as = o.save_as, .frames = o.frames, .fps = o.fps, .headless = o.headless});
+    return oa4::editor_ui::run_editor(window, res, config,
+                                      {.open = o.editor_folder,
+                                       .save_as = o.save_as,
+                                       .frames = o.frames,
+                                       .fps = o.fps,
+                                       .headless = o.headless,
+                                       .closed_by_user = closed_by_user});
 }
 
 // Mods (M8.5, M8.10): the maps of every installed mod join the new-game list; new games use the game-affecting mods,
@@ -909,13 +913,38 @@ int run_game(const Options& o, const oa4::app::UserDirs& dirs, const std::string
     if (o.editor) {
         return run_editor_mode(o, dirs, window, data.get(), language);
     }
-    window.set_title("OpenA4");
-    Game game(o, *data, dirs, settings, game_mods);
-    int result = game.run(window);
-    window.set_system_cursor_visible(true);
-    if (result == kExitOk && game.editor_requested()) {
+    // The title menu's map editor returns to the title screen when the editor is closed from its own menu; closing
+    // the window (or --frames) ends the program. The title screen starts anew without the command-line start options.
+    const float ui_scale = window.ui_scale();
+    Options title_opts = o;
+    int result = kExitOk;
+    for (bool first = true;; first = false) {
+        window.set_title("OpenA4");
+        window.set_ui_scale(ui_scale);
+        Game game(first ? o : title_opts, *data, dirs, settings, game_mods);
+        result = game.run(window);
+        window.set_system_cursor_visible(true);
+        if (result != kExitOk || !game.editor_requested()) {
+            break;
+        }
         OA4_LOG_INFO("app", "map editor from the title menu");
-        result = run_editor_mode(o, dirs, window, data.get(), language);
+        bool back = false;
+        result = run_editor_mode(o, dirs, window, data.get(), language, &back);
+        if (result != kExitOk || !back) {
+            break;
+        }
+        OA4_LOG_INFO("app", "map editor closed: back to the title screen");
+        settings = oa4::app::load_settings(dirs.config_file(), found);  // the editor stores its UI scale there
+        settings.extras.classic_canvas = settings.extras.classic_canvas || o.classic;
+        settings.fullscreen = window.fullscreen();
+        title_opts.new_game.clear();
+        title_opts.load_slot = 0;
+        title_opts.press = 0;
+        title_opts.press_window.clear();
+        title_opts.speed.reset();
+        title_opts.save_slot = 0;
+        title_opts.shot.clear();
+        title_opts.frames = 0;
     }
     return result;
 }

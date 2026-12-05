@@ -1310,6 +1310,62 @@ TEST_CASE("Beenden: the confirmation window quits only with OK", "[app][quit][ui
     CHECK(a.quit_requested());
 }
 
+TEST_CASE("Beenden in a game: HAUPTMENUE ends it to the title screen, an unsaved game asks first", "[app][quit][ui]") {
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    CHECK(a.on_title_screen());
+    click(a, menu_item(0));  // Neues Spiel -> first row
+    REQUIRE(a.list_open());
+    click(a, {240 + 70, 32 + 30});
+    REQUIRE(a.screen() == app::Screen::map);
+    a.set_canvas({800, 600});
+    a.frame(1'000'000);
+    REQUIRE(a.session()->ticks() > 0);
+
+    const render::Point quit_at = ui::system_menu_slot_position(kMapQuitRow);
+    const render::Point strip{quit_at.x + 100, quit_at.y + 64 + 6 + 9};
+    alt_key(a, 's');
+    click(a, menu_item(kMapQuitRow));
+    REQUIRE(a.window_name() == "quit");
+    click(a, strip);  // unsaved: the first click only asks
+    CHECK(a.window_name() == "quit");
+    CHECK(a.session() != nullptr);
+    click(a, strip);
+    a.frame(0);
+    CHECK(a.on_title_screen());
+    CHECK(a.session() == nullptr);
+    CHECK_FALSE(a.quit_requested());
+    CHECK(a.game_windows().empty());
+    CHECK_FALSE(a.window_open());
+    CHECK(a.menu_open());
+
+    // A new game starts clean.
+    click(a, menu_item(0));
+    REQUIRE(a.list_open());
+    click(a, {240 + 70, 32 + 30});
+    REQUIRE(a.screen() == app::Screen::map);
+    a.frame(0);
+    CHECK(a.session()->ticks() == 0);
+    CHECK_FALSE(a.modal_open());
+
+    // A saved game leaves with one click; the title screen's own Beenden has no strip.
+    REQUIRE(a.save_slot(1));
+    alt_key(a, 's');
+    click(a, menu_item(kMapQuitRow));
+    REQUIRE(a.window_name() == "quit");
+    click(a, strip);
+    a.frame(0);
+    CHECK(a.on_title_screen());
+    CHECK(a.session() == nullptr);
+    click(a, menu_item(11));
+    REQUIRE(a.window_name() == "quit");
+    const render::Point title_quit = ui::system_menu_slot_position(11);
+    click(a, {title_quit.x + 100, title_quit.y + 64 + 6 + 9});
+    CHECK(a.window_name() == "quit");
+    CHECK_FALSE(a.quit_requested());
+}
+
 TEST_CASE("settings: the wheel mode defaults to zoom, persists and reads the old switch", "[app][settings][wheel]") {
     const fs::path dir = temp_dir("wheel_settings");
     bool found = false;

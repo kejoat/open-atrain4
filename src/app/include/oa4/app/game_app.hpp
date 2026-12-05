@@ -220,6 +220,10 @@ private:
     void frame_inner(std::int64_t elapsed_us, bool mouse_inside);
     void show_next_message();
     void end_game(bool won);
+    // Beenden > HAUPTMENUE (remake extra): ends the running game and returns to the title screen.
+    void end_to_main_menu();
+    // The game ran or was changed since it was started, loaded or saved.
+    [[nodiscard]] bool game_unsaved() const noexcept;
     [[nodiscard]] render::CameraBounds bounds() const noexcept;
     [[nodiscard]] ui::MapFrameState frame_state() const;
     [[nodiscard]] std::vector<ui::HitTable> map_tables() const;
@@ -314,6 +318,7 @@ private:
     int satellite_stage_ = 3;
     std::uint16_t drawn_hour_ = 0xFFFF;  // hour of the clock in the date bar
     std::uint64_t drawn_ticks_ = 0;      // session ticks of the last map picture
+    std::uint64_t saved_ticks_ = 0;      // session ticks at start, load or the last save (unsaved-game check)
 
     // Rule options page state.
     enum class Pending : std::uint8_t { none, rules_from_info };
