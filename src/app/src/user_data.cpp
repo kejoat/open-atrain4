@@ -255,6 +255,15 @@ Settings load_settings(const fs::path& file, bool& found) {
         if (const save::Json* m = j.find("mods"); m != nullptr && m->is_object()) {
             s.mods = read_mod_choices(*m);
         }
+        if (const save::Json* x = j.find("mod_index"); x != nullptr && x->is_object()) {
+            s.mod_index.enabled = get_bool(*x, "enabled", false);
+            if (const save::Json* v = x->find("url"); v != nullptr && v->kind() == save::Json::Kind::string) {
+                s.mod_index.url = v->as_string();
+            }
+            if (const save::Json* v = x->find("public_key"); v != nullptr && v->kind() == save::Json::Kind::string) {
+                s.mod_index.public_key = v->as_string();
+            }
+        }
         OA4_LOG_INFO("app", "settings read from {}", file.string());
     } catch (const std::exception& e) {
         OA4_LOG_WARN("app", "settings file {} is malformed ({}); using defaults", file.string(), e.what());
@@ -304,6 +313,13 @@ bool save_settings(const fs::path& file, const Settings& s, std::string* error) 
     }
     j.set("rules", std::move(r));
     j.set("mods", write_mod_choices(s.mods));
+    if (s.mod_index != ModIndexSettings{}) {
+        save::Json x = save::Json::object();
+        x.set("enabled", save::Json::boolean(s.mod_index.enabled));
+        x.set("url", save::Json::string(s.mod_index.url));
+        x.set("public_key", save::Json::string(s.mod_index.public_key));
+        j.set("mod_index", std::move(x));
+    }
     std::error_code ec;
     if (file.has_parent_path()) {
         fs::create_directories(file.parent_path(), ec);
