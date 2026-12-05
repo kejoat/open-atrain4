@@ -291,12 +291,14 @@ void GameApp::press(std::uint16_t event_code) {
         return;
     }
     OA4_LOG_INFO("app", "press {:#x}", event_code);
+    // The layout (dialog area, bars) exists only after the first full redraw: a window opened before it would sit at
+    // the default zero-size layout, outside the canvas.
+    if (screen_ == Screen::map && full_redraw_) {
+        draw_full_map_screen();
+    }
     if (event_code > ui::system_menu::save_game && event_code <= ui::system_menu::extras) {
         on_menu_item(event_code);
     } else if (screen_ == Screen::map && !modal_open()) {
-        if (full_redraw_) {
-            draw_full_map_screen();
-        }
         dispatch(event_code);
     }
 }

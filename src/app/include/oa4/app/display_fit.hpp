@@ -1,0 +1,28 @@
+#pragma once
+// First-start default "monitor best fit" (ADR 0007, owner decision 2026-12-05): the UI keeps about the original's size
+// on any monitor through a whole-number zoom; the canvas is the monitor divided by that zoom, so its aspect ratio is
+// the monitor's.
+#include <algorithm>
+#include <cstdint>
+
+namespace oa4::app {
+
+inline constexpr std::int32_t kBestFitStepHeight = 540;  // canvas height one zoom step aims at (1080p -> zoom 2)
+inline constexpr std::int32_t kBestFitMinWidth = 640;    // the UI needs at least the original's 640x480
+inline constexpr std::int32_t kBestFitMinHeight = 480;
+
+// Whole-number zoom for a monitor of `width` x `height` pixels: height / 540 rounded to the nearest whole number
+// (1080 -> 2, 1440 -> 3, 2160 -> 4), at least 1, and reduced while the canvas would fall below 640x480.
+// Invalid sizes give 1.
+[[nodiscard]] constexpr std::int32_t best_fit_zoom(std::int32_t width, std::int32_t height) noexcept {
+    if (width <= 0 || height <= 0) {
+        return 1;
+    }
+    std::int32_t k = std::max(1, (2 * height + kBestFitStepHeight) / (2 * kBestFitStepHeight));
+    while (k > 1 && (width / k < kBestFitMinWidth || height / k < kBestFitMinHeight)) {
+        --k;
+    }
+    return k;
+}
+
+}  // namespace oa4::app

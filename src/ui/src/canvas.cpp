@@ -74,6 +74,9 @@ void Canvas::box(std::int32_t x1, std::int32_t y1, std::int32_t x2, std::int32_t
     x2 = std::min(x2, clip_.x2);
     y1 = std::max(y1, clip_.y1);
     y2 = std::min(y2, clip_.y2);
+    if (x1 > x2) {
+        return;  // entirely outside the clip: an inverted range would make std::fill run away
+    }
     for (std::int32_t y = y1; y <= y2; ++y) {
         const auto base = fb_->pixels().begin() + static_cast<std::ptrdiff_t>(offset_of(*fb_, 0, y));
         std::fill(base + x1, base + x2 + 1, index);

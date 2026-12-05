@@ -71,6 +71,19 @@ std::string list_video_drivers() {
     return list;
 }
 
+// Current mode of the primary display in pixels (points x pixel density); 0x0 when unknown.
+void primary_display_pixels(int& w, int& h) {
+    w = 0;
+    h = 0;
+    const SDL_DisplayID id = SDL_GetPrimaryDisplay();
+    const SDL_DisplayMode* mode = id != 0 ? SDL_GetCurrentDisplayMode(id) : nullptr;
+    if (mode != nullptr && mode->w > 0 && mode->h > 0) {
+        const float d = mode->pixel_density > 0.0F ? mode->pixel_density : 1.0F;
+        w = static_cast<int>(static_cast<float>(mode->w) * d + 0.5F);
+        h = static_cast<int>(static_cast<float>(mode->h) * d + 0.5F);
+    }
+}
+
 std::string describe_primary_display() {
     const SDL_DisplayID id = SDL_GetPrimaryDisplay();
     if (id == 0) {
@@ -136,6 +149,7 @@ Platform::Platform(const InitOptions& options) : headless_(options.headless) {
     info_.platform = text_or(SDL_GetPlatform(), "?");
     info_.video_driver = text_or(SDL_GetCurrentVideoDriver(), "?");
     info_.display = describe_primary_display();
+    primary_display_pixels(info_.display_width, info_.display_height);
     OA4_LOG_INFO("platform", "SDL {} (compiled against {}, revision {}) on {}", info_.sdl_linked, info_.sdl_compiled,
                  info_.sdl_revision, info_.platform);
     OA4_LOG_INFO("platform", "video driver '{}' (available: {}), primary display {}", info_.video_driver,

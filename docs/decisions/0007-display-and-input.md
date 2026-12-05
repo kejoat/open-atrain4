@@ -27,6 +27,7 @@
 - The first start uses the current monitor's best fit: its aspect ratio (widescreen where the screen is widescreen)
   and a whole-number zoom chosen so that the UI stays at about the original's size (the formula above).
 - Users can switch to the original sizes, Classic 640×480, in the options.
+- Implemented (`app::best_fit_zoom`, `openA4.json` keys `fullscreen` and `zoom`): zoom = height / 540 rounded to the nearest whole number, so 1080p → 2 and 1440p → 3 (a canvas of exactly 480 lines), 2160p → 4; reduced while the canvas would fall below 640×480. This replaces the floor rule above for the first start.
 
 ## Consequences (M3.6, 2026-12-04)
 
