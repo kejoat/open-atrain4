@@ -70,8 +70,10 @@ struct Fixture {
         : l16(make_font(16, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")),
           s16(make_font(16, "")),
           f8(make_font(8, "")),
-          fmt(make_fmt(100, {win(0, 272, 230, list_window_records()), win(1, 272, 230, list_window_records()),
-                             win(24, 368, 112, {rec('D', {8, 9, 256, 13}, "")})})),
+          fmt(make_fmt(
+              100, {win(0, 272, 230, list_window_records()), win(1, 272, 230, list_window_records()),
+                    win(24, 368, 112, {rec('D', {8, 9, 256, 13}, "")}), win(73, 280, 200, {}), win(74, 280, 232, {}),
+                    win(75, 280, 140, {}), win(76, 280, 100, {}), win(77, 280, 192, {})})),
           dial(82, std::vector<formats::MessageRecord>(120, {0, 0, "TEXT"})),
           pname(36, std::vector<formats::MessageRecord>(40, {2, 1, "SPRECHER:"})),
           root(temp_dir("flow")) {
@@ -348,12 +350,12 @@ TEST_CASE("screen flow: title, new game, map, save, load, windows, quit", "[app]
     a.frame(0);
     CHECK_FALSE(a.modal_open());
 
-    // Bericht (Alt-5) opens the balance sheet; Esc closes it.
+    // Bericht (Alt-5) opens the report windows 73-77 (G5); Esc closes them.
     alt_key(a, '5');
-    REQUIRE(a.window_open());
-    CHECK(a.window_name() == "report");
+    REQUIRE(a.game_windows() == std::vector<std::string_view>{"report"});
     click(a, {300, 200}, ui::Button::right);
-    CHECK_FALSE(a.window_open());
+    CHECK(a.game_windows().empty());
+    CHECK_FALSE(a.modal_open());
 
     // Umsatz (Alt-4) is the non-modal sales bar (package G4): each click steps its stage, the fourth closes it.
     alt_key(a, '4');
@@ -417,11 +419,15 @@ TEST_CASE("map screen: every bottom-bar, sub-menu and tool event reaches its reg
         a.frame(0);
         CHECK(a.game_windows().empty());
     }
-    // Bericht: the remake's balance sheet stands in until package G5.
+    // Bericht (G5): the five windows 73-77; other clicks do nothing, a right click (Esc) closes them.
     a.press(app::code::report);
-    CHECK(a.window_name() == "report");
+    a.frame(0);
+    CHECK(a.game_windows() == std::vector<std::string_view>{"report"});
+    click(a, {300, 200});
+    CHECK(a.game_windows().size() == 1);
     click(a, {300, 200}, ui::Button::right);
-    CHECK_FALSE(a.window_open());
+    CHECK(a.game_windows().empty());
+    CHECK_FALSE(a.modal_open());
     // The opening commands of ui.md 8.4 are in the replay journal (without the city model the market list and
     // growth commands are refused as unavailable, but journaled all the same).
     std::vector<std::string> journal;

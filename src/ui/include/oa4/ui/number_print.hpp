@@ -15,7 +15,7 @@ struct NumberFormat {
     bool units_cell = true;  // mode 0: a value in units of 10 DM, shown in DM (mode 1, counts: no units cell)
     bool separators = true;  // ',' after every 3 digits (DS:0x0EEA = 3 in every observed state)
     bool sign = false;       // '-' for negative values, only when a cell is left; unsigned forms print |value|
-    bool white_box = false;  // colours: grey field (0x0F, foreground 8) or white box (0xBF, foreground 0x0A)
+    bool white_box = false;  // cell colour: grey field (0x0F) or white box (0xBF); the digits are black (index 0)
 };
 
 // The five wrappers of ui.md 8.2 (oracle-verified) and the count form (mode 1).
@@ -29,9 +29,11 @@ inline constexpr NumberFormat count{.units_cell = false, .separators = false};  
 }  // namespace number_format
 
 inline constexpr std::uint8_t kNumberGreyBackground = 0x0F;
-inline constexpr std::uint8_t kNumberGreyForeground = 8;
+// The inverse glyph drawer 2965:42cf writes the text pixels in index 0 (formats/fonts.md); the style words 8 / 0x0A of
+// the wrappers do not reach the screen (captures of the Bericht: black digits on both fields).
+inline constexpr std::uint8_t kNumberGreyForeground = 0;
 inline constexpr std::uint8_t kNumberBoxBackground = 0xBF;
-inline constexpr std::uint8_t kNumberBoxForeground = 0x0A;
+inline constexpr std::uint8_t kNumberBoxForeground = 0;
 inline constexpr std::int32_t kNumberCellPitch = 8;
 
 // The cells the printer writes, left to right (the field is right-aligned: the last character is the cell at x). At

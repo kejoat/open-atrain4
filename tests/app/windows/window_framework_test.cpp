@@ -182,6 +182,8 @@ TEST_CASE("window registry: every entry opens and closes (stub message, legacy w
     REQUIRE(station != nullptr);
     const app::WindowEntry* left_panel = app::find_window("submenu_trains");
     REQUIRE(left_panel != nullptr);
+    const app::WindowEntry* report = app::find_window("report");  // G5: without a game it closes silently
+    REQUIRE(report != nullptr);
     for (const app::WindowEntry& e : app::window_registry()) {
         INFO(e.name);
         if (e.make == left_panel->make) {
@@ -198,8 +200,8 @@ TEST_CASE("window registry: every entry opens and closes (stub message, legacy w
         CHECK(std::vector<std::uint8_t>(ctx.fb.pixels().begin(), ctx.fb.pixels().end()) == before);
         CHECK(ctx.issued.size() == (e.open_command ? 1U : 0U));
         const std::size_t effects = ctx.messages.size() + ctx.legacy.size();
-        if (e.make == station->make || e.name == "sales_bar") {
-            CHECK(effects == 0);  // silent: no message on every map click; Umsatz without a game
+        if (e.make == station->make || e.name == "sales_bar" || e.make == report->make) {
+            CHECK(effects == 0);  // silent: no message on every map click; Umsatz and the report without a game
         } else {
             CHECK(effects == 1);
         }
