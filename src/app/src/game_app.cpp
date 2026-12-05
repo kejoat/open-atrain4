@@ -154,6 +154,9 @@ public:
         }
         return app_.session_->simulation().check(command);
     }
+    [[nodiscard]] const sim::city::City* city_model() override {
+        return app_.session_ ? app_.session_->simulation().city() : nullptr;
+    }
     std::optional<render::MapViewport> map_viewport() override {
         if (app_.screen_ != Screen::map) {
             return std::nullopt;

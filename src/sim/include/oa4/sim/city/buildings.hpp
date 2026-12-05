@@ -114,4 +114,15 @@ struct LandResult {
 // The land tool (3.8.5f): price and, with `apply`, the purchase / sale and the map changes.
 LandResult land_tool(City& city, GameState& state, const LandRequest& req, bool free, bool apply);
 
+// The four counts of the land window (BAULAND, 2282:1916 over 1177:3630): own land, open land, hills, farmland over all
+// 128 x 128 cells (they add up to 16,384). The category of a cell is kept when it fits none of the tests (the
+// original's local is not reset per cell, *quirk*).
+struct LandOverview {
+    int own = 0;
+    int open = 0;
+    int hills = 0;
+    int farmland = 0;
+};
+[[nodiscard]] LandOverview land_overview(const City& city);
+
 }  // namespace oa4::sim::city

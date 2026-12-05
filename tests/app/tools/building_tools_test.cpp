@@ -1,0 +1,519 @@
+// Package G2c: the building tools 10-18, 22, 23 and the land tool 19 (ui.md 16.2, transport.md 3.8.5) on synthetic
+// data. Pixel tests of the tool windows at Classic 640 x 480 (the selected mode button and variant icon green, the
+// price box with its "-" and its number at x 108, the office tool's storey rows, the land legend), and the behaviour: a
+// click issues the same building_place / building_remove / land_buy / land_sell command the sim's own tests use and
+// leaves the same world as that command run directly; refusals show the original's message.
+#include <array>
+#include <catch2/catch_test_macros.hpp>
+#include <memory>
+#include <string>
+#include <variant>
+#include <vector>
+
+#include "../../../src/app/src/tools/tool_session.hpp"
+#include "../../sim/build_test_util.hpp"
+#include "../../ui/ui_test_support.hpp"
+#include "oa4/app/windows/registry.hpp"
+#include "oa4/app/windows/window_manager.hpp"
+#include "oa4/render/camera.hpp"
+#include "oa4/render/picking.hpp"
+#include "oa4/sim/city/tables.hpp"
+#include "oa4/sim/transport/tables.hpp"
+#include "oa4/world/map_data.hpp"
+
+namespace {
+
+using namespace oa4;
+using namespace oa4::ui::test;
+namespace cmd = sim::cmd;
+namespace ct = sim::city;
+namespace tr = sim::transport;
+
+constexpr std::uint8_t kMapFill = 0x33;
+constexpr std::uint8_t kGrey = 0x0B;
+constexpr std::uint8_t kGreen = 0xCB;
+constexpr std::uint8_t kWhite = 0xBF;
+constexpr std::uint8_t kInk = 0x0A;
+constexpr std::uint8_t kCountInk = 0x08;
+const render::Rect kView{32, 16, 448, 432};  // the Classic map view
+constexpr std::int16_t kPrice = 100;
+
+// The construction fixture plus the building tables of the sim's own tests (price words, a tower record, a 2 x 2
+// airport).
+struct BuildingWorld : sim::test::BuildWorld {
+    BuildingWorld() {
+        static constexpr std::array<int, 14> kCounts{2, 4, 9, 6, 5, 8, 3, 9, 15, 0, 1, 1, 1, 1};
+        for (int tool = 10; tool <= 23; ++tool) {
+            net.tables.set_u16(tr::kDsToolPriceCounts + 2 * static_cast<std::uint32_t>(tool),
+                               static_cast<std::uint16_t>(kCounts[static_cast<std::size_t>(tool - 10)]));
+        }
+        for (int index = 16; index < 82; ++index) {
+            c.tables.set_u16(ct::kDsBuildingPrices + 2 * static_cast<std::uint32_t>(index), kPrice);
+            net.tables.set_u16(tr::kDsToolPrices + 2 * static_cast<std::uint32_t>(index), kPrice);
+        }
+        c.tables.set_u8(ct::kDsFootprints + (0xBA - 0xA8), 0x22);  // airport: 2 x 2 here (the cursor shows 4 cells)
+        c.tables.set_u16(ct::kDsPieces, 0xBA);
+        c.tables.set_u8(ct::kDsTowers + 9 * 2, 6);  // tower 0x98: height limit 6
+        c.tables.set_u16(0x0EB2 + 2 * 0x98, 4);     // its storeys word
+        c.tables.set_u16(0x3E68 + 2 * 7, 0xFFFF);
+        net.tables.set_u8(0x1C32 + 0xF0, 0x80 + 12);
+        net.tables.set_u8(0x1C32 + 0x98, 0xFD);
+        c.init_from_tables();
+        state.cash = 100'000'000;
+    }
+    // One pile of 4 units at (x, y) on own land at the ground level.
+    void pile(int x, int y) {
+        REQUIRE(net.map.set_cell_sprite(x, y, 3, 1));
+        REQUIRE(net.map.set_track_sprite(x, y, 3, 0xFE));
+    }
+};
+
+// The records of the building tool windows (layout of the German A4.FMT; the I pictures' tile lists left out).
+formats::FmtWindow hotel_window() {  // 42: three rows of three small icons
+    std::vector<formats::FmtRecord> r{rec('C', {6, 206, 99, 20}, "BAUEN"), rec('C', {6, 226, 99, 20}, "ENTFERNEN"),
+                                      rec('D', {6, 246, 99, 20}, ""), rec('D', {6, 9, 99, 20}, "HOTEL")};
+    for (int row = 0; row < 3; ++row) {
+        for (int col = 0; col < 3; ++col) {
+            r.push_back(rec('I', {6 + 33 * col, 32 + 61 * row, 32, 34, 240 + row * 3 + col, 0, 1}));
+        }
+    }
+    return win(42, 112, 276, std::move(r));
+}
+
+formats::FmtWindow office_window() {  // 48
+    std::vector<formats::FmtRecord> r{rec('C', {6, 342, 99, 20}, "BAUEN"), rec('C', {6, 362, 99, 20}, "ENTFERNEN"),
+                                      rec('D', {6, 382, 99, 20}, "")};
+    for (int i = 0; i < 5; ++i) {
+        r.push_back(rec('M', {6, 95 + 47 * i, 69, 46}));
+    }
+    for (int i = 0; i < 5; ++i) {
+        r.push_back(rec('b', {76, 95 + 47 * i, 30, 46}));
+    }
+    for (int i = 0; i < 5; ++i) {
+        r.push_back(rec('L', {79, 118 + 47 * i, 102, 118 + 47 * i, 5, 0}));
+    }
+    r.push_back(rec('D', {6, 9, 99, 20}, "BUEROHAUS"));
+    r.push_back(rec('C', {6, 33, 99, 20}, "MITTEL"));
+    r.push_back(rec('C', {6, 53, 99, 20}, "HOCH"));
+    r.push_back(rec('C', {6, 73, 99, 20}, "GROSS"));
+    return win(48, 112, 412, std::move(r));
+}
+
+formats::FmtWindow land_window() {  // 49
+    return win(49, 112, 180,
+               {rec('C', {6, 126, 50, 20}, "KAUF"), rec('C', {56, 126, 50, 20}, "VERK"), rec('D', {6, 147, 99, 19}, ""),
+                rec('D', {6, 9, 99, 20}, "BAULAND")});
+}
+
+formats::FmtWindow airport_window() {  // 52
+    return win(
+        52, 112, 180,
+        {rec('C', {6, 110, 99, 20}, "BAUEN"), rec('C', {6, 130, 99, 20}, "ENTFERNEN"), rec('D', {6, 150, 99, 20}, ""),
+         rec('D', {6, 9, 99, 20}, "FLUGHAFEN"), rec('I', {6, 33, 99, 72, 517, 0, 6})});
+}
+
+formats::A4Fmt tool_fmt() {
+    return make_fmt(100, {hotel_window(), office_window(), land_window(), airport_window()});
+}
+
+class ToolContext final : public app::WindowContext {
+public:
+    ToolContext()
+        : l16(make_font(16, "", "0123456789,-")), f8(make_font(8, "")), fmt(tool_fmt()), fb({640, 480}, kMapFill) {
+        ui::UiResources res{.fmt = &fmt, .fonts = {&l16, &l16, &f8, &f8}};
+        desk = std::make_unique<ui::Desktop>(fb, res, test_cursor());
+        desk->hide_cursor();
+    }
+
+    ui::Desktop& desktop() override { return *desk; }
+    app::GameSession* session() override { return nullptr; }
+    [[nodiscard]] app::Language language() const override { return app::Language::de; }
+    [[nodiscard]] int satellite_stage() const override { return 3; }
+    cmd::Result issue(const cmd::Command& c) override {
+        issued.push_back(c);
+        return cmd::apply(c, target());
+    }
+    [[nodiscard]] const sim::city::City* city_model() override { return &world.c; }
+    cmd::Result check(const cmd::Command& c) override {
+        ++checks;
+        return cmd::validate(c, target());
+    }
+    void message(int speaker, int dialog) override {
+        messages.push_back(std::to_string(speaker) + "/" + std::to_string(dialog));
+    }
+    void own_message(const std::string& text) override { messages.push_back(text); }
+    bool open_window(std::string_view /*name*/) override { return false; }
+    void open_legacy(app::LegacyWindow /*w*/) override {}
+    void redraw_map() override { ++map_redraws; }
+    void view_bounds_changed() override {}
+    void play_sound(std::string_view /*clip*/) override {}
+    void set_palette(std::optional<app::PaletteChoice> /*palette*/) override {}
+    std::optional<render::MapViewport> map_viewport() override {
+        return render::make_viewport(render::Camera{.cell_x = 30, .cell_y = 20}, kView);
+    }
+    void paint_map(render::Rect clip) override { paints.push_back(clip); }
+
+    cmd::Target target() {
+        return {
+            .state = &world.state, .rules = &world.rules, .net = &world.net, .city = &world.c, .controls = &controls};
+    }
+
+    void run() {
+        for (int i = 0; i < 3; ++i) {
+            manager.update(*this);
+        }
+    }
+    void move(render::Point p) {
+        desk->input().mouse_move(p);
+        run();
+    }
+    void press(render::Point p, ui::Button b = ui::Button::left) {
+        desk->input().mouse_move(p);
+        desk->input().mouse_button(b, true);
+        run();
+    }
+    void release(ui::Button b = ui::Button::left) {
+        desk->input().mouse_button(b, false);
+        run();
+    }
+    void click(render::Point p, ui::Button b = ui::Button::left) {
+        press(p, b);
+        release(b);
+    }
+    bool open(std::string_view name) {
+        const app::WindowEntry* e = app::find_window(name);
+        REQUIRE(e != nullptr);
+        return manager.open(*this, *e);
+    }
+    [[nodiscard]] std::uint8_t at(std::int32_t x, std::int32_t y) const { return fb.at({x, y}); }
+
+    formats::BitmapFont l16;
+    formats::BitmapFont f8;
+    formats::A4Fmt fmt;
+    render::Framebuffer8 fb;
+    std::unique_ptr<ui::Desktop> desk;
+    BuildingWorld world;
+    cmd::Controls controls;
+    app::WindowManager manager;
+    std::vector<cmd::Command> issued;
+    std::vector<std::string> messages;
+    std::vector<render::Rect> paints;
+    int checks = 0;
+    int map_redraws = 0;
+};
+
+}  // namespace
+
+namespace {
+
+// The screen point of map cell `cell` at the ground level (the middle of its diamond).
+render::Point cell_point(sim::transport::Cell cell) {
+    static const std::vector<std::uint8_t> mh(static_cast<std::size_t>(world::kMapCells), 0);
+    const render::MapViewport view = render::make_viewport(render::Camera{.cell_x = 30, .cell_y = 20}, kView);
+    const render::Diamond d = render::cell_diamond(view, mh, {cell.x, cell.y}, 3);
+    const render::Point p{d.corner[0].x, (d.corner[0].y + d.corner[3].y) / 2};
+    REQUIRE(p.x >= 128);  // right of the tool window, inside the view
+    REQUIRE(p.x < kView.x + kView.w);
+    REQUIRE(p.y >= kView.y);
+    REQUIRE(p.y < kView.y + kView.h);
+    return p;
+}
+
+// Every pixel of the map part right of the tool window still has the map's colour (no outline left behind).
+bool map_clean(const ToolContext& ctx) {
+    for (std::int32_t y = kView.y; y < kView.y + kView.h; ++y) {
+        for (std::int32_t x = 128; x < kView.x + kView.w; ++x) {
+            if (ctx.at(x, y) != kMapFill) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+int map_changed(const ToolContext& ctx) {
+    int n = 0;
+    for (std::int32_t y = kView.y; y < kView.y + kView.h; ++y) {
+        for (std::int32_t x = 128; x < kView.x + kView.w; ++x) {
+            n += ctx.at(x, y) != kMapFill ? 1 : 0;
+        }
+    }
+    return n;
+}
+
+// Window 42 (HOTEL) at (16, 16): BAUEN / ENTFERNEN and the nine icons of the capture layout.
+const render::Point kBuild{16 + 6 + 50, 16 + 206 + 10};
+const render::Point kRemove{16 + 6 + 50, 16 + 226 + 10};
+render::Point icon(int i) {
+    return {16 + 6 + 33 * (i % 3) + 16, 16 + 32 + 61 * (i / 3) + 17};
+}
+constexpr std::int32_t kPriceRow = 16 + 246 + 2 + 5;  // a glyph row of the price field
+
+bool has_colour(const ToolContext& ctx, std::int32_t x0, std::int32_t y0, std::int32_t x1, std::int32_t y1,
+                std::uint8_t colour) {
+    for (std::int32_t y = y0; y <= y1; ++y) {
+        for (std::int32_t x = x0; x <= x1; ++x) {
+            if (ctx.at(x, y) == colour) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// Columns of the price field (x 28..116) that hold digit ink.
+int price_ink_columns(const ToolContext& ctx, std::int32_t row) {
+    int n = 0;
+    for (std::int32_t x = 28; x < 117; ++x) {
+        n += ctx.at(x, row) == kInk ? 1 : 0;
+    }
+    return n;
+}
+
+void open_hotel(ToolContext& ctx) {
+    REQUIRE(ctx.open("tool_hotel"));
+    ctx.click(kBuild);
+    ctx.click(icon(0));
+    ctx.move({300, 40});
+}
+
+}  // namespace
+
+TEST_CASE("building tools: window 42 at (16, 16) with the marks and the empty price box", "[app][tools][g2c]") {
+    ToolContext ctx;
+    open_hotel(ctx);
+    REQUIRE(ctx.manager.names() == std::vector<std::string_view>{"tool_hotel"});
+    CHECK(ctx.at(kBuild.x - 40, kBuild.y) == kGreen);
+    CHECK(ctx.at(kRemove.x - 40, kRemove.y) == kGrey);
+    CHECK(ctx.at(icon(0).x, icon(0).y) == kGreen);
+    for (int i = 1; i < 9; ++i) {
+        CHECK(ctx.at(icon(i).x, icon(i).y) == kGrey);
+    }
+    // The cursor is off the map's free cells: no price, the dash in the last cell (x 108) of the white box.
+    CHECK(ctx.at(108, kPriceRow) == kInk);
+    CHECK(ctx.at(100, kPriceRow) == kWhite);
+    CHECK(map_changed(ctx) > 0);  // the footprint outline follows the mouse (unlike a straight drag, capture tools/01)
+
+    ctx.click(icon(4));
+    CHECK(ctx.at(icon(4).x, icon(4).y) == kGreen);
+    CHECK(ctx.at(icon(0).x, icon(0).y) == kGrey);
+    ctx.click(kRemove);
+    CHECK(ctx.at(kBuild.x - 40, kBuild.y) == kGrey);
+    CHECK(ctx.at(kRemove.x - 40, kRemove.y) == kGreen);
+    CHECK(app::tools::tool_mode(12) == 1);
+    ctx.click(kBuild);
+    CHECK(app::tools::tool_mode(12) == 0);
+    ctx.click(icon(0));
+    CHECK(ctx.issued.empty());
+}
+
+TEST_CASE("building tools: a click issues building_place and builds what the command builds", "[app][tools][g2c]") {
+    ToolContext ctx;
+    open_hotel(ctx);
+    ctx.world.pile(42, 40);
+    ctx.move(cell_point({40, 40}));
+    // The cursor shows the footprint outline and the price of the cell.
+    CHECK(map_changed(ctx) > 0);
+    CHECK(price_ink_columns(ctx, kPriceRow) >= 3);
+    ctx.click(cell_point({40, 40}));
+    REQUIRE(ctx.issued.size() == 1);
+    const auto* place = std::get_if<cmd::BuildingPlace>(&ctx.issued.front());
+    REQUIRE(place != nullptr);
+    CHECK(cmd::to_string(*place) ==
+          cmd::to_string(cmd::BuildingPlace{.tool = 12, .variant = 0, .x = 40, .ys = 34, .view_level = 15}));
+
+    BuildingWorld direct;
+    direct.pile(42, 40);
+    cmd::Controls controls;
+    const cmd::Result r = cmd::apply(
+        *place,
+        {.state = &direct.state, .rules = &direct.rules, .net = &direct.net, .city = &direct.c, .controls = &controls});
+    REQUIRE(r.ok());
+    CHECK(ctx.world.snapshot() == direct.snapshot());
+    CHECK(ctx.world.sprite(40, 40) == 0xF0);
+    CHECK(ctx.world.state.cash == direct.state.cash);
+    REQUIRE(ctx.paints.size() == 1);
+    CHECK(ctx.paints.front().x == 128);
+    CHECK(ctx.messages.empty());
+
+    // Remove mode: the same click issues building_remove and leaves the world the command leaves.
+    ctx.click(kRemove);
+    ctx.click(cell_point({40, 40}));
+    REQUIRE(ctx.issued.size() == 2);
+    const auto* remove = std::get_if<cmd::BuildingRemove>(&ctx.issued.back());
+    REQUIRE(remove != nullptr);
+    CHECK(remove->tool == 12);
+    CHECK(remove->x == 40);
+    CHECK(remove->ys == 34);
+    REQUIRE(cmd::apply(*remove, {.state = &direct.state,
+                                 .rules = &direct.rules,
+                                 .net = &direct.net,
+                                 .city = &direct.c,
+                                 .controls = &controls})
+                .ok());
+    CHECK(ctx.world.snapshot() == direct.snapshot());
+    CHECK(ctx.world.sprite(40, 40) != 0xF0);
+    ctx.click(kBuild);
+}
+
+TEST_CASE("building tools: a refusal shows the original's message and changes nothing", "[app][tools][g2c]") {
+    ToolContext ctx;
+    open_hotel(ctx);
+    const auto before = ctx.world.snapshot();
+    ctx.move(cell_point({40, 40}));
+    CHECK(ctx.at(108, kPriceRow) == kInk);  // no materials near: the check refuses, the price box shows the dash
+    CHECK(price_ink_columns(ctx, kPriceRow) == 1);
+    ctx.click(cell_point({40, 40}));
+    REQUIRE(ctx.issued.size() == 1);
+    CHECK(ctx.messages == std::vector<std::string>{"20/37"});  // (0x14, 0x25): materials missing
+    CHECK(ctx.world.snapshot() == before);
+    CHECK(ctx.paints.empty());
+
+    // Not enough cash: message 0x0C of the banker's row.
+    ctx.world.pile(42, 40);
+    ctx.world.state.cash = 0;
+    ctx.messages.clear();
+    ctx.click(cell_point({40, 40}));
+    CHECK(ctx.messages == std::vector<std::string>{"0/12"});
+    CHECK(ctx.world.sprite(40, 40) != 0xF0);
+}
+
+TEST_CASE("building tools: the cursor shows the footprint of the building", "[app][tools][g2c]") {
+    ToolContext ctx;
+    open_hotel(ctx);
+    ctx.move(cell_point({40, 40}));
+    const int one_cell = map_changed(ctx);
+    CHECK(one_cell > 0);
+    ctx.click(cell_point({40, 40}), ui::Button::right);
+    CHECK(ctx.manager.empty());
+
+    REQUIRE(ctx.open("tool_airport"));
+    ctx.click({16 + 6 + 50, 16 + 110 + 10});  // BAUEN
+    ctx.move(cell_point({40, 40}));
+    CHECK(map_changed(ctx) > one_cell);  // the 2 x 2 airport outlines four cells
+    ctx.click(cell_point({40, 40}), ui::Button::right);
+    CHECK(ctx.manager.empty());
+    CHECK(map_clean(ctx));
+}
+
+TEST_CASE("building tools: the office tool's group buttons, storey rows and tower command", "[app][tools][g2c]") {
+    ToolContext ctx;
+    ctx.f8 = make_font(8, "", "0123456789");
+    REQUIRE(ctx.open("tool_office"));
+    const render::Point build{16 + 6 + 50, 16 + 342 + 10};
+    const auto group = [](int g) { return render::Point{16 + 6 + 50, 16 + 33 + 20 * g + 10}; };
+    const auto row = [](int r) { return render::Point{16 + 6 + 30, 16 + 95 + 47 * r + 20}; };
+    const auto figure = [](int r) { return render::Point{16 + 76 + 15, 16 + 95 + 47 * r + 23}; };
+    ctx.click(build);
+    ctx.click(row(0));
+    ctx.click(group(0));
+    CHECK(ctx.at(group(0).x - 40, group(0).y) == kGreen);
+    CHECK(ctx.at(group(1).x - 40, group(1).y) == kGrey);
+    // Row 0: storeys 16 over the limit 24 (word 4 x 4, byte 6 x 4) at x 0x70, y 0x77 and 0x89.
+    CHECK(has_colour(ctx, 94, 119, 112, 126, 0xBB));
+    CHECK(has_colour(ctx, 94, 137, 112, 144, 0xBB));
+
+    ctx.click(group(1));
+    CHECK(ctx.at(group(1).x - 40, group(1).y) == kGreen);
+    CHECK(ctx.at(group(0).x - 40, group(0).y) == kGrey);
+    ctx.click(group(0));
+
+    // A click on the figure steps the storeys: 4 -> 5 words (20 on screen); the click on the map places that tower.
+    ctx.click(figure(0));
+    ctx.world.pile(42, 40);
+    ctx.click(cell_point({40, 40}));
+    REQUIRE(ctx.issued.size() == 1);
+    const auto* place = std::get_if<cmd::BuildingPlace>(&ctx.issued.front());
+    REQUIRE(place != nullptr);
+    CHECK(cmd::to_string(*place) ==
+          cmd::to_string(cmd::BuildingPlace{
+              .tool = 18, .variant = 0, .group = 0, .storeys = 5, .x = 40, .ys = 34, .view_level = 15}));
+    BuildingWorld direct;
+    direct.pile(42, 40);
+    cmd::Controls controls;
+    (void)cmd::apply(
+        *place,
+        {.state = &direct.state, .rules = &direct.rules, .net = &direct.net, .city = &direct.c, .controls = &controls});
+    CHECK(ctx.world.snapshot() == direct.snapshot());
+    // Another row: its own variant goes into the command (the row pictures are not drawn yet, so no pixel to check).
+    ctx.click(row(2));
+    ctx.world.pile(42, 46);
+    ctx.click(cell_point({40, 46}));
+    REQUIRE(ctx.issued.size() == 2);
+    CHECK(std::get<cmd::BuildingPlace>(ctx.issued.back()).variant == 2);
+    ctx.click(row(0));
+    ctx.click(figure(0));  // 5 -> 6
+    ctx.click(cell_point({40, 40}), ui::Button::right);
+    CHECK(ctx.manager.empty());
+}
+
+TEST_CASE("land tool: legend counts, a dragged rectangle buys and sells like the commands", "[app][tools][g2c]") {
+    ToolContext ctx;
+    REQUIRE(ctx.open("tool_land"));
+    const render::Point buy{16 + 6 + 25, 16 + 126 + 10};
+    const render::Point sell{16 + 56 + 25, 16 + 126 + 10};
+    ctx.click(buy);
+    ctx.move({300, 40});
+    CHECK(ctx.at(buy.x - 20, buy.y) == kGreen);
+    CHECK(ctx.at(sell.x - 20, sell.y) == kGrey);
+    // The four legend counts: the last digit cell at x 0x70, rows 0x37 + 19 i.
+    for (int i = 0; i < 4; ++i) {
+        CHECK(has_colour(ctx, 112, 0x37 + 19 * i, 119, 0x37 + 19 * i + 13, kCountInk));
+    }
+
+    const sim::transport::Cell a{40, 40};
+    const sim::transport::Cell b = ctx.world.step(a, 5, 3);
+    ctx.press(cell_point(a));
+    ctx.move(cell_point(b));
+    CHECK(map_changed(ctx) > 0);  // the rectangle's outline while dragging
+    CHECK(price_ink_columns(ctx, 16 + 147 + 2 + 5) >= 2);
+    ctx.release();  // released on another cell: the rectangle ends there
+    REQUIRE(ctx.issued.size() == 1);
+    const auto* land = std::get_if<cmd::LandBuy>(&ctx.issued.front());
+    REQUIRE(land != nullptr);
+    CHECK(land->x0 == 40);
+    CHECK(land->ys0 == 34);
+    CHECK(land->view_level == 15);
+
+    BuildingWorld direct;
+    cmd::Controls controls;
+    const sim::cmd::Target target{
+        .state = &direct.state, .rules = &direct.rules, .net = &direct.net, .city = &direct.c, .controls = &controls};
+    REQUIRE(cmd::apply(*land, target).ok());
+    CHECK(ctx.world.snapshot() == direct.snapshot());
+    CHECK(ctx.world.state.cash == direct.state.cash);
+    CHECK(ctx.world.state.cash < 100'000'000);
+
+    // VERK: the same drag sells the land again.
+    ctx.click(sell);
+    CHECK(ctx.at(sell.x - 20, sell.y) == kGreen);
+    ctx.press(cell_point(a));
+    ctx.move(cell_point(b));
+    ctx.release();
+    REQUIRE(ctx.issued.size() == 2);
+    const auto* sold = std::get_if<cmd::LandSell>(&ctx.issued.back());
+    REQUIRE(sold != nullptr);
+    REQUIRE(cmd::apply(*sold, target).ok());
+    CHECK(ctx.world.snapshot() == direct.snapshot());
+    ctx.click(buy);
+}
+
+TEST_CASE("land tool: a click starts the rectangle, the next click ends it; no cash shows the banker",
+          "[app][tools][g2c]") {
+    ToolContext ctx;
+    REQUIRE(ctx.open("tool_land"));
+    ctx.click({16 + 6 + 25, 16 + 126 + 10});
+    ctx.world.state.cash = 0;
+    const sim::transport::Cell a{40, 40};
+    ctx.click(cell_point(a));
+    CHECK(ctx.issued.empty());
+    const render::Point far = cell_point(ctx.world.step(a, 3, 2));
+    ctx.move(far);
+    ctx.click(far);
+    REQUIRE(ctx.issued.size() == 1);
+    CHECK(std::holds_alternative<cmd::LandBuy>(ctx.issued.front()));
+    CHECK(ctx.messages == std::vector<std::string>{"0/12"});
+    ctx.click(far, ui::Button::right);
+    CHECK(ctx.manager.empty());
+    CHECK(map_clean(ctx));
+}

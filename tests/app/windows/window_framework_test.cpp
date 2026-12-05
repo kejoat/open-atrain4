@@ -193,6 +193,8 @@ TEST_CASE("window registry: every entry opens and closes (stub message, legacy w
     };
     const app::WindowEntry* track_tools = app::find_window("tool_rail");
     REQUIRE(track_tools != nullptr);
+    const app::WindowEntry* building_tools = app::find_window("tool_factory");
+    REQUIRE(building_tools != nullptr);
     for (const app::WindowEntry& e : app::window_registry()) {
         INFO(e.name);
         if (e.make == left_panel->make) {
@@ -203,6 +205,9 @@ TEST_CASE("window registry: every entry opens and closes (stub message, legacy w
         }
         if (e.make == track_tools->make) {
             continue;  // G2a: real tool sessions (tests/app/tools/track_tools_test.cpp)
+        }
+        if (e.make == building_tools->make) {
+            continue;  // G2c: building, land, airport and port tools (tests/app/tools/building_tools_test.cpp)
         }
         FakeContext ctx;
         app::WindowManager wm;

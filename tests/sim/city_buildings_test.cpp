@@ -265,3 +265,14 @@ TEST_CASE("building and land commands, demolish", "[sim][city][buildings][cmd]")
     CHECK(cmd::apply(cmd::LandSell{.x0 = 30, .ys0 = 24, .x1 = 31, .ys1 = 26, .view_level = 15}, t, true).ok());
     CHECK(cmd::apply(cmd::LandSell{.x0 = 300}, t).reason == cmd::Reason::invalid_argument);
 }
+
+TEST_CASE("land overview: the four counts of the BAULAND window add up to the whole map", "[sim][city][buildings]") {
+    BuildingWorld w;
+    ct::LandOverview o = ct::land_overview(w.c);
+    CHECK(o.own + o.open + o.hills + o.farmland == 128 * 128);
+    const int own_before = o.own;
+    // Own land is counted as own: buying a cell moves it from the open count.
+    REQUIRE(w.net.map.set_cell_sprite(40, 40, kLevel, 1));
+    o = ct::land_overview(w.c);
+    CHECK(o.own == own_before + 1);
+}

@@ -1,0 +1,170 @@
+// Land tool 19, window 49 BAULAND (ui.md 16.2, transport.md 3.8.5f). Package G2c.
+//
+// KAUF / VERK work on a rectangle: the press fixes the start cell, the rectangle follows the mouse (outline of its
+// border cells, price of the rectangle) and ends where the button is released - or, when it was released on the start
+// cell, at the next click - like the straight drags of the track tools. The commands are land_buy / land_sell; the
+// four counts of the legend (EIGEN, OFFEN, HUEGEL, AGRAR) come from sim::city::land_overview.
+#include <algorithm>
+#include <array>
+#include <cstdlib>
+#include <memory>
+#include <optional>
+#include <vector>
+
+#include "building_tools.hpp"
+#include "oa4/core/log.hpp"
+#include "oa4/sim/city/buildings.hpp"
+#include "oa4/ui/desktop.hpp"
+#include "oa4/ui/number_print.hpp"
+
+namespace oa4::app::tools {
+namespace {
+
+constexpr std::int32_t kCountX = 0x70;    // last cell of the legend numbers (2282:1916)
+constexpr std::int32_t kCountY = 0x37;    // first row; the rows are 19 apart
+constexpr std::int32_t kCountWidth = 6;   // cells of the count field
+constexpr std::int32_t kPlaneYShift = 6;  // screen cell (x, ys) = map cell (x, ys + 6) at the picking plane (level 3)
+
+// Diagonal coordinates of a screen cell (3.8.5f): u = x + y - y / 2, v = y - u.
+std::pair<int, int> diag(ScreenCell c) noexcept {
+    const int y = c.ys + kPlaneYShift;
+    const int u = c.x + y - y / 2;
+    return {u, y - u};
+}
+
+// The cells on the border of the rectangle between `a` and `b` (the outline shown while dragging).
+std::vector<ScreenCell> rectangle_border(ScreenCell a, ScreenCell b) {
+    const auto [ua, va] = diag(a);
+    const auto [ub, vb] = diag(b);
+    const int u0 = std::min(ua, ub);
+    const int u1 = std::max(ua, ub);
+    const int v0 = std::min(va, vb);
+    const int v1 = std::max(va, vb);
+    std::vector<ScreenCell> cells;
+    for (int u = u0; u <= u1; ++u) {
+        for (int v = v0; v <= v1; ++v) {
+            if (u != u0 && u != u1 && v != v0 && v != v1) {
+                continue;
+            }
+            const int y = u + v;
+            cells.push_back({.x = u - (y - y / 2), .ys = y - kPlaneYShift});
+        }
+    }
+    return cells;
+}
+
+class LandToolWindow final : public BuildToolWindow {
+public:
+    explicit LandToolWindow(const WindowEntry& entry) : BuildToolWindow(entry) {}
+
+protected:
+    void draw_state(WindowContext& ctx) override {
+        locate_price_box(ctx);
+        mark_buttons(ctx, static_cast<std::uint16_t>(kBuildButton + tool_mode(tool())), 0, 1);
+        draw_counts(ctx);
+        show_price_or_dash(ctx, std::nullopt);
+    }
+
+    void on_button(WindowContext& /*ctx*/, std::uint16_t id) override {
+        OA4_LOG_TRACE("app", "land tool: button {:#x} ignored", id);
+    }
+
+    void on_mode(WindowContext& ctx) override {
+        cancel(ctx);
+        on_cursor(ctx, cursor_cell());
+    }
+
+    void on_press(WindowContext& ctx, ScreenCell cell) override {
+        if (!start_) {
+            start_ = cell;
+            released_ = false;
+            preview(ctx, cell);
+        } else if (released_) {
+            commit(ctx, cell);
+        }
+    }
+
+    void on_release(WindowContext& ctx, std::optional<ScreenCell> cell) override {
+        if (!start_ || released_) {
+            return;
+        }
+        if (cell && *cell != *start_) {
+            commit(ctx, *cell);  // a drag: the release ends the rectangle
+        } else {
+            released_ = true;  // a click: the rectangle follows the mouse until the next click
+        }
+    }
+
+    void on_cursor(WindowContext& ctx, std::optional<ScreenCell> cell) override {
+        if (!cell) {
+            if (!start_) {
+                hide_outline(ctx);
+                show_price_or_dash(ctx, std::nullopt);
+            }
+            return;
+        }
+        preview(ctx, *cell);
+    }
+
+private:
+    [[nodiscard]] sim::cmd::Command command(WindowContext& ctx, ScreenCell a, ScreenCell b) const {
+        const std::int32_t level = view_level(ctx);
+        if (remove_mode()) {
+            return sim::cmd::LandSell{.x0 = a.x, .ys0 = a.ys, .x1 = b.x, .ys1 = b.ys, .view_level = level};
+        }
+        return sim::cmd::LandBuy{.x0 = a.x, .ys0 = a.ys, .x1 = b.x, .ys1 = b.ys, .view_level = level};
+    }
+
+    // Without a press the "rectangle" is the cursor cell itself.
+    void preview(WindowContext& ctx, ScreenCell to) {
+        const ScreenCell from = start_.value_or(to);
+        show_outline(ctx, rectangle_border(from, to));
+        const sim::cmd::Result r = ctx.check(command(ctx, from, to));
+        // Buying books -price, selling +price; a purchase the cash cannot pay carries no amount.
+        show_price_or_dash(ctx, r.ok() ? std::optional<std::int32_t>{std::abs(r.amount)} : std::nullopt);
+    }
+
+    void commit(WindowContext& ctx, ScreenCell to) {
+        const ScreenCell from = *start_;
+        start_.reset();
+        released_ = false;
+        const sim::cmd::Result r = build(ctx, command(ctx, from, to));
+        if (r.ok()) {
+            draw_counts(ctx);
+        }
+        on_cursor(ctx, cursor_cell());
+    }
+
+    void cancel(WindowContext& ctx) {
+        start_.reset();
+        released_ = false;
+        hide_outline(ctx);
+    }
+
+    // 2282:1916: the four counts at x 0x70, y 0x37 + 19 i.
+    void draw_counts(WindowContext& ctx) {
+        const formats::BitmapFont* font = ctx.desktop().resources().fonts.asc16l;
+        const sim::city::City* city = ctx.city_model();
+        if (font == nullptr || city == nullptr) {
+            return;
+        }
+        const sim::city::LandOverview o = sim::city::land_overview(*city);
+        const ui::CursorPause pause(ctx.desktop());
+        const std::array<int, 4> counts{o.own, o.open, o.hills, o.farmland};
+        for (std::size_t i = 0; i < counts.size(); ++i) {
+            ui::draw_number(ctx.desktop().canvas(), *font, counts[i], kCountX,
+                            kCountY + 19 * static_cast<std::int32_t>(i), kCountWidth, ui::number_format::count);
+        }
+    }
+
+    std::optional<ScreenCell> start_{};
+    bool released_ = false;
+};
+
+}  // namespace
+
+std::unique_ptr<GameWindow> make_land_tool(const WindowEntry& entry) {
+    return std::make_unique<LandToolWindow>(entry);
+}
+
+}  // namespace oa4::app::tools

@@ -1,10 +1,316 @@
-// Building and land tools 10-19, airport 22, port 23 (windows 40-49, 52, 53; ui.md 16.2). Package G2c.
+// Building tools 10-18, airport 22, port 23 (windows 40-48, 52, 53; ui.md 16.2, transport.md 3.8.5). Package G2c.
+//
+// The cursor cell shows the footprint of the building (outline) and its price (build + land, "-" for a refused
+// cell); a click builds or - in remove mode - removes the building through the sim commands building_place /
+// building_remove, refusals show the original's message. Variant icons (ids 1002...), the office tool's five storey
+// rows and its MITTEL / HOCH / GROSS group buttons (ids 0x3F4...0x3F6) keep their state for the run like the
+// original's DGROUP words (DS:0x103C + 2k, 0x0FDC, 0x0FE2).
+#include "building_tools.hpp"
+
+#include <algorithm>
+#include <array>
+#include <string>
+#include <vector>
+
 #include "../windows/factories.hpp"
+#include "oa4/core/log.hpp"
+#include "oa4/sim/city/buildings.hpp"
+#include "oa4/sim/city/tables.hpp"
+#include "oa4/ui/desktop.hpp"
+#include "oa4/ui/number_print.hpp"
+
+namespace oa4::app::tools {
+
+void BuildToolWindow::locate_price_box(WindowContext& ctx) {
+    if (price_y_ >= 0) {
+        return;
+    }
+    const formats::A4Fmt* fmt = ctx.desktop().resources().fmt;
+    if (fmt == nullptr) {
+        return;
+    }
+    try {
+        for (const formats::FmtRecord& r : fmt->window(static_cast<std::uint32_t>(fmt_id_)).records) {
+            if (r.type == 'D' && r.text.empty() && r.numbers.size() >= 2) {
+                price_y_ = r.numbers[1];
+                set_price_box_y(price_y_);
+                return;
+            }
+        }
+    } catch (const std::exception& e) {
+        OA4_LOG_ERROR("app", "tool {}: window {} has no readable records ({})", tool(), fmt_id_, e.what());
+    }
+    OA4_LOG_WARN("app", "tool {}: window {} has no price box", tool(), fmt_id_);
+}
+
+void BuildToolWindow::show_price_or_dash(WindowContext& ctx, std::optional<std::int32_t> price) {
+    if (price) {
+        show_price(ctx, *price, 11);
+        return;
+    }
+    const formats::BitmapFont* font = ctx.desktop().resources().fonts.asc16l;
+    if (font == nullptr || price_y_ < 0) {
+        return;
+    }
+    const ui::CursorPause pause(ctx.desktop());
+    // 11 cells of the number field: blank, the last one a dash (454e:22f8 area, hypothesis for the glyph).
+    for (std::int32_t i = 0; i < 11; ++i) {
+        ctx.desktop().canvas().glyph_inverse(*font, static_cast<std::uint8_t>(i == 0 ? '-' : ' '), 0x6C - 8 * i,
+                                             kToolWindowAt.y + price_y_ + 2, ui::kNumberBoxBackground, 14,
+                                             ui::kNumberBoxForeground);
+    }
+}
+
+namespace {
+
+namespace ct = sim::city;
+
+constexpr std::uint16_t kFirstIcon = 1002;  // 0x3EA: the first icon / storey row picture
+constexpr std::uint16_t kStoreyButton = 1007;
+constexpr std::uint16_t kGroupButton = 0x3F4;
+constexpr std::int32_t kTowerTool = 18;
+constexpr std::int32_t kTowerRows = 5;
+constexpr std::int32_t kStoreysDs = 0x0EB2;  // storeys word per building id (DS:0x0FE2 + 2 (5 G + V) for tool 18)
+
+// Variant counts of tools 10..17 (the price-word counts DS:0x3DC4[k], transport.md 3.8.5a); 18: five rows.
+int variant_count(int tool) noexcept {
+    static constexpr std::array<int, 8> kCounts{2, 4, 9, 6, 5, 8, 3, 9};
+    if (tool >= 10 && tool <= 17) {
+        return kCounts[static_cast<std::size_t>(tool - 10)];
+    }
+    return tool == kTowerTool ? kTowerRows : 0;
+}
+
+// DS:0x103C + 2k: the selected variant of tools 10..19, kept for the run.
+std::int32_t& variant_of(int tool) noexcept {
+    static std::array<std::int32_t, 10> variants{};
+    return variants[static_cast<std::size_t>(std::clamp(tool - 10, 0, 9))];
+}
+// DS:0x0FDC: the tower group (MITTEL 0, HOCH 1, GROSS 2).
+std::int32_t& tower_group() noexcept {
+    static std::int32_t group = 0;
+    return group;
+}
+// DS:0x0FE2 + 2 i: the storeys word of the 3 x 5 towers; 0 = not read from the tables yet.
+std::int32_t& storeys_word(int index) noexcept {
+    static std::array<std::int32_t, 15> words{};
+    return words[static_cast<std::size_t>(std::clamp(index, 0, 14))];
+}
+
+std::pair<int, int> footprint_nibbles(const ct::City& city, int id) {
+    const std::uint8_t b = city.tables.u8(ct::kDsFootprints + static_cast<std::uint32_t>(id - 0xA8));
+    const auto side = [](int v) { return v == 15 ? 16 : v; };
+    return {side(b & 0x0F), side(b >> 4)};
+}
+
+// The cells a building of this kind covers around the cursor cell (16.3, 3.8.5a): rows start one direction-5 step
+// apart and run in direction 3; a ski slope is the four cells 3-5-7 / 5-3-1; water projects 2 x 2, 4 x 4, 3 x 3.
+std::vector<ScreenCell> footprint_cells(const ct::City* city, int tool, int variant, int group, ScreenCell at) {
+    std::vector<ScreenCell> cells;
+    int rows = 1;
+    int per_row = 1;
+    if (city != nullptr) {
+        const ct::BuildingKind kind = ct::building_kind(*city, tool, variant, group);
+        switch (kind.cls) {
+            case ct::BuildingClass::footprint:
+            case ct::BuildingClass::pieces:
+                if (kind.id >= 0xA8) {
+                    std::tie(rows, per_row) = footprint_nibbles(*city, kind.id);
+                }
+                break;
+            case ct::BuildingClass::ski: {
+                const std::array<int, 3> dirs =
+                    kind.id == 0 ? std::array<int, 3>{3, 5, 7} : std::array<int, 3>{5, 3, 1};
+                ScreenCell c = at;
+                cells.push_back(c);
+                for (const int d : dirs) {
+                    c = step(c, d);
+                    cells.push_back(c);
+                }
+                return cells;
+            }
+            case ct::BuildingClass::water_small:
+                rows = per_row = 2;
+                break;
+            case ct::BuildingClass::water_large:
+                rows = per_row = 4;
+                break;
+            case ct::BuildingClass::port:
+                rows = per_row = 3;
+                break;
+            default:
+                break;
+        }
+    }
+    for (int r = 0; r < rows; ++r) {
+        const ScreenCell start = step(at, 5, r);
+        for (int c = 0; c < per_row; ++c) {
+            cells.push_back(step(start, 3, c));
+        }
+    }
+    return cells;
+}
+
+class BuildingToolWindow final : public BuildToolWindow {
+public:
+    explicit BuildingToolWindow(const WindowEntry& entry) : BuildToolWindow(entry) {}
+
+protected:
+    void draw_state(WindowContext& ctx) override {
+        locate_price_box(ctx);
+        // Hook 1822:0d9a (2282:1618, 2282:166e): mode buttons, the variant icon / storey rows, the group buttons.
+        mark_buttons(ctx, static_cast<std::uint16_t>(kBuildButton + tool_mode(tool())), 0, 1);
+        const int count = variant_count(tool());
+        if (tool() == kTowerTool) {
+            mark_buttons(ctx, static_cast<std::uint16_t>(kGroupButton + tower_group()), 12, 14);
+            mark_buttons(ctx, static_cast<std::uint16_t>(kFirstIcon + variant_of(tool())), 2, 6);
+            draw_storeys(ctx);
+        } else if (count > 0) {
+            mark_buttons(ctx, static_cast<std::uint16_t>(kFirstIcon + variant_of(tool())), 2,
+                         static_cast<std::size_t>(count + 1));
+        }
+        show_price_or_dash(ctx, std::nullopt);
+    }
+
+    void on_button(WindowContext& ctx, std::uint16_t id) override {
+        const int count = variant_count(tool());
+        if (tool() == kTowerTool) {
+            if (id >= kGroupButton && id < kGroupButton + 3) {
+                tower_group() = id - kGroupButton;
+            } else if (id >= kFirstIcon && id < kFirstIcon + kTowerRows) {
+                variant_of(tool()) = id - kFirstIcon;
+            } else if (id >= kStoreyButton && id < kStoreyButton + kTowerRows) {
+                // Hypothesis: a click on the figure beside the picture selects the row and steps its storeys
+                // (4 at a time on screen, one word) up to the tower's limit, then back to 1.
+                const int row = id - kStoreyButton;
+                variant_of(tool()) = row;
+                step_storeys(ctx, row);
+            } else {
+                OA4_LOG_TRACE("app", "tool {}: button {:#x} ignored", tool(), id);
+                return;
+            }
+        } else if (id >= kFirstIcon && id < kFirstIcon + count) {
+            variant_of(tool()) = id - kFirstIcon;
+        } else {
+            OA4_LOG_TRACE("app", "tool {}: button {:#x} ignored", tool(), id);
+            return;
+        }
+        OA4_LOG_DEBUG("app", "building tool {}: variant {} group {}", tool(), variant_of(tool()), tower_group());
+        draw_state(ctx);
+        on_cursor(ctx, cursor_cell());
+    }
+
+    void on_mode(WindowContext& ctx) override { on_cursor(ctx, cursor_cell()); }
+
+    void on_press(WindowContext& ctx, ScreenCell cell) override {
+        build(ctx, command(ctx, cell));
+        on_cursor(ctx, cursor_cell());
+    }
+
+    void on_cursor(WindowContext& ctx, std::optional<ScreenCell> cell) override {
+        if (!cell) {
+            hide_outline(ctx);
+            show_price_or_dash(ctx, std::nullopt);
+            return;
+        }
+        show_outline(ctx, footprint_cells(ctx.city_model(), tool(), variant(), group(), *cell));
+        const sim::cmd::Result r = ctx.check(command(ctx, *cell));
+        // A refusal shows "-"; a check refused for lack of cash carries no amount either.
+        show_price_or_dash(ctx, r.ok() ? std::optional<std::int32_t>{r.amount} : std::nullopt);
+    }
+
+private:
+    [[nodiscard]] std::int32_t variant() const noexcept { return variant_count(tool()) > 0 ? variant_of(tool()) : 0; }
+    [[nodiscard]] std::int32_t group() const noexcept { return tool() == kTowerTool ? tower_group() : 0; }
+
+    // The storeys word of a tower row; first use reads the table value (3.8.5c).
+    std::int32_t storeys(WindowContext& ctx, int row) const {
+        std::int32_t& w = storeys_word(5 * tower_group() + row);
+        if (w == 0) {
+            const ct::City* city = ctx.city_model();
+            w = city != nullptr ? city->tables.u16(kStoreysDs + 2 * (0x98 + 5 * tower_group() + row)) : 1;
+            w = std::max(w, 1);
+        }
+        return w;
+    }
+    [[nodiscard]] std::int32_t limit(WindowContext& ctx, int row) const {
+        const ct::City* city = ctx.city_model();
+        return city != nullptr
+                   ? city->tables.u8(ct::kDsTowers + 9 * static_cast<std::uint32_t>(2 + 5 * tower_group() + row))
+                   : 0;
+    }
+    void step_storeys(WindowContext& ctx, int row) {
+        const std::int32_t lim = limit(ctx, row);
+        if (lim <= 0) {
+            return;
+        }
+        std::int32_t& w = storeys_word(5 * tower_group() + row);
+        w = storeys(ctx, row) % lim + 1;
+    }
+
+    // 2282:166e: per row the storeys (word x 4) at x 0x70, y 0x77 + 0x2F i and the limit (byte x 4) at y 0x89 + 0x2F i.
+    void draw_storeys(WindowContext& ctx) {
+        const formats::BitmapFont* font = ctx.desktop().resources().fonts.asc08l;
+        if (font == nullptr) {
+            return;
+        }
+        const ui::CursorPause pause(ctx.desktop());
+        ui::Canvas& canvas = ctx.desktop().canvas();
+        for (int row = 0; row < kTowerRows; ++row) {
+            const std::int32_t y = 0x77 + 0x2F * row;
+            canvas.box(kToolWindowAt.x + 78, y, kToolWindowAt.x + 104, y + 31, ui::colour::grey);
+            const std::string now = std::to_string(4 * storeys(ctx, row));
+            const std::string max = std::to_string(4 * limit(ctx, row));
+            ui::draw_text8(canvas, *font, now, 0x70 - 9 * static_cast<std::int32_t>(now.size()), y, ui::colour::black);
+            ui::draw_text8(canvas, *font, max, 0x70 - 9 * static_cast<std::int32_t>(max.size()), y + 18,
+                           ui::colour::black);
+        }
+    }
+
+    [[nodiscard]] sim::cmd::Command command(WindowContext& ctx, ScreenCell cell) const {
+        const std::int32_t level = view_level(ctx);
+        if (remove_mode()) {
+            return sim::cmd::BuildingRemove{.tool = tool(),
+                                            .variant = variant(),
+                                            .group = group(),
+                                            .x = cell.x,
+                                            .ys = cell.ys,
+                                            .view_level = level};
+        }
+        return sim::cmd::BuildingPlace{.tool = tool(),
+                                       .variant = variant(),
+                                       .group = group(),
+                                       .storeys = tool() == kTowerTool ? storeys(ctx, variant_of(tool())) : 0,
+                                       .x = cell.x,
+                                       .ys = cell.ys,
+                                       .view_level = level};
+    }
+};
+
+}  // namespace
+}  // namespace oa4::app::tools
 
 namespace oa4::app::factory {
 
 std::unique_ptr<GameWindow> building_tools(const WindowEntry& entry) {
-    return factory::tool_session(entry);
+    switch (entry.event) {
+        case 0x113:  // land tool (19)
+            return tools::make_land_tool(entry);
+        case 0x10A:  // factory
+        case 0x10B:
+        case 0x10C:
+        case 0x10D:
+        case 0x10E:
+        case 0x10F:
+        case 0x110:
+        case 0x111:
+        case 0x112:  // office
+        case 0x116:  // airport
+        case 0x117:  // port
+            return std::make_unique<tools::BuildingToolWindow>(entry);
+        default:
+            return factory::tool_session(entry);
+    }
 }
 
 }  // namespace oa4::app::factory
