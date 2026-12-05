@@ -137,7 +137,7 @@ address,name,comment
 1177:2e92,add_i32_saturating,image 0x04602; *p += v clamped to -1e9..2e9 units
 1177:2ee0,cash_check_afford,image 0x04650; refuses (message 0x0C) if cash - price < 0
 1177:2f1a,cash_low_warning,image 0x0468A; message 0x35 if cash - price < 100000 units
-1177:386e,vehicle_book_value,image 0x04FDE; book value of one vehicle from model price and byte +0x2F
+1177:386e,vehicle_book_value,image 0x04FDE; ((p*(n-2)/g + p)*333)/4 with n = AT +0x17 car count (caller reads 5c31:8A2F+0x40*slot); equals the purchase price
 408a:087c,accounts_roll,image 0x3111C; shifts the 7 history arrays of a period (day/month/year) and clears age 0
 408a:0abc,vehicle_book_income,image 0x3135C; book_income plus the per-vehicle daily income counter
 408a:0b10,vehicle_book_expense,image 0x313B0; book_expense plus the per-vehicle daily cost counter
@@ -282,7 +282,7 @@ address,name,comment
 1e54:03f6,vehicle_class,image 0x0E936; model id to class: 0 rail; 1 road; 2 monorail; 3 other
 1e54:0466,cell_neighbour,image 0x0E9A6; neighbour cell in direction 0-7 (staggered grid)
 1e54:000a,vehicle_car_sprite,image 0x0E54A; car sprite codes of a vehicle from class piece and direction
-1f6e:1118,train_station_stop,image 0x107F8; stop test for trains and monorails at a station
+1f6e:1118,train_station_stop,"image 0x107F8; stop test for trains, monorails and the Super Project trains; slots 50/51 read their departure nibble at AS+0x43 (next record's +0x07, quirk)"
 1f6e:12da,bus_stop_stop,image 0x109BA; stop test for buses at a bus stop
 1f6e:1444,station_at_cell,image 0x10B24; AS station whose track cells contain a car
 1f6e:1560,busstop_at_cell,image 0x10C40; SB bus stop at a cell
@@ -306,7 +306,7 @@ address,name,comment
 1bba:07fe,landclass_score,image 0x0C39E; neighbourhood score S of one cell for the land class; skips neighbours with x or y outside 0..127 (unlike the aliased cell readers); see docs/spec/city-and-market.md 1.9
 1bba:0452,track_stats,image 0x0BFF2; track length DS:0x16A8 and tunnel/bridge counters from DR and DC
 1bba:0a3a,subsidiary_turnover,image 0x0C5DA; yearly turnover of a subsidiary from sprite category block nibbles city size and economy index
-1bba:135e,subsidiary_turnover_tower,image 0x0CEFE; monthly turnover variant for categories 11 and 20
+1bba:135e,subsidiary_turnover_tower,"image 0x0CEFE; monthly turnover of categories 11 (marina, V*c1/8, F 100) and 20 (large towers, complete only, V*c2/8*((MA&7)+3)/8, F 492); no month or news terms; verified oracle"
 4178:0178,tower_storey_step,image 0x318F8; adds one tower storey when 6 material units are available within 32 rings
 4178:024c,scan_index_to_cell,image 0x319CC; maps a scan index 0..16383 to a scrambled map cell
 4178:000c,stage_b8_grow,image 0x3178C; odd hours: advances the growth stage of sprite 0xB8 cells in MR bits 14-15
@@ -561,7 +561,7 @@ address,name,comment
 5388:167a,subsidiary_buy,buy an offer of the market list
 5388:18ce,subsidiary_sell,sell an owned subsidiary (entry-k construction-check quirk)
 5388:1b0a,subsidiary_site_view,"LAGE / PUNKT preview, ZU STANDORT camera"
-1177:3630,land_counts,"STRAS/SCHI, FREILAND, GEBIRGE, AGRAR cell counts into DS:0x1628"
+1177:3630,land_counts,"STRAS/SCHI (EIGEN), FREILAND (OFFEN), GEBIRGE (HUEGEL), AGRAR cell counts into a far u16[4]; class carries over for other sprites; HUEGEL 0 in scenario 5; verified oracle"
 2142:1340,subsidiary_profit,margin % x counter / 100
 28ad:066e,number_print_suffix,suffix glyph ('%' -> cell 0x45) then number_print
 337a:000e,scroll_track_init,P track widget: position from total / visible / first
@@ -632,3 +632,16 @@ address,name,comment
 6a1a:a28e,diagram_vehicle,slot shown by Spielinfo Fahrplaene (0-29 trains 30-49 buses); saved: AV.DAT word 0x131E (load 55c5:247a)
 6a1a:a282,diagram_end_bar,-1 at a full redraw: the first empty row drawn gets the black end-of-list bar
 5c31:dda4,diagram_drawn_vehicle,slot whose header was drawn last (-1 forces a redraw)
+7448:391e,demand_profile_h1,DS:0x395E i8[24] hourly passenger profile H1 (peak 114 at 07 h; workplaces term); see docs/spec/transport.md 5.1
+7448:3936,demand_profile_h2,DS:0x3976 i8[24] hourly passenger profile H2 (peak 102 at 19 h; housing term)
+7448:3ce2,tool_material_words,DS:0x3D22 i16[82] material units per construction price index (parallel to DS:0x0F02; 0 -> 1; tool 18 x 4S/(4F))
+7448:381c,block_sprite_weight,"DS:0x385C u8[256] sprite -> block score: 1..19 c0 housing, 20..39 c1 tourism/shops, 40..59 c2 offices/transport, 60..79 c3 industry, >=80 c4 agriculture"
+7448:15f0,subsidiary_turnover_weight,DS:0x1630 u8[21] turnover base weight w per subsidiary category (1bba:0a3a / 1bba:135e)
+7448:00aa,vehicle_price_table,DS:0x00EA u16[53] base price per model 0..52 (purchase and book value 1177:386e)
+7448:55c5,news_cj_table,DS:0x5605 u8[150] per news id: bits 0-2 phase op (1 set 0; 2 set 5; 3 -2; 4 +2; 5 -1; 6 +1); bits 5-6 A-IV price op; bit 7 shown (saved)
+7448:53e0,news_random_pool,DS:0x5420 63 x 3 bytes: condition mask (phase/season bits), event id, group<<6 | cooldown
+1bba:0008,block_nibbles,"image 0x0BBA8; (x, y, &c0, &c1, &c2, &c3, &c4) -> c5 from the block tables 6a1a:4818/4A18/4918"
+4c42:000c,ending_code,"image 0x3C42C; composes the numeric end code from year band, majority count (1 + n/4), profit band, lost flag and DS:0x0FA6"
+4c42:0574,game_ending,"image 0x3C994; ending sequence (win, bankruptcy, takeover, year 1000); counts majority flags 6a1a:61BE bits 1-15 + 61BC"
+518d:01c0,stock_majority_hint,image 0x41A90; Boerse window: advisor message 0x46B for each company where held <= outstanding/2 < held + weekly volume
+6a1a:61bc,majority_flags_hi,far segment; majority-holding flags of companies 16..31 (bit i-16); read only by 518d:0f24 and the ending 4c42:0574

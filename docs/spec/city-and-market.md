@@ -64,6 +64,17 @@ orders *(code: cost terms right-of-way … total in `5051:003c`)*.
   only from `vehicle_step` with fields 4 (growth budget: passengers handled, several call sites, once with 2×),
   6, 8 and 10 (other counters, cleared on day 1). Exact amounts = M6.
 - Nothing else writes `+4/+5`; the daily/monthly rolls touch `+6…+0xB` only *(code)*.
+- **A new station or bus stop starts with G = 0** (`+4…+0xF` zeroed at creation, `1f6e:16bc` / `1f6e:1802`; *verified:
+  oracle, M9.1 station oracle*). G rises by 2·load per passenger arrival (= passengers / 5) and by Δ per freight unit
+  loaded or unloaded (cap 30,000), and is **not reset monthly**. Each site (stations 0…59, bus stops 60…99) is visited
+  every **25¼ game hours** (1.3): e = G − 1 clamped 0…500 and written back, so G never exceeds 500 after a visit.
+  Consequences *(verified: oracle for the visit rules, derived for the totals)*: a **brand-new station that sees no
+  traffic within its first 25 h starts to erode its surroundings** (decline mode, one cell per visit: a bare lot becomes
+  a field 0xB3, small houses and bigger buildings become bare lots, an unprotected tower is removed; business
+  buildings and subsidiaries, MA bit 3, are untouched); 1 <= e <= 99 changes nothing; growth needs G >= 101 at the
+  visit, i.e. about 255 passengers (51 points) delivered per 25 h on average to get one step per visit (each step
+  costs 50 and needs >= 1 material unit within 16 rings); 2,500 delivered passengers fill the 500 cap. Deleting a
+  station shifts the following records down: the sites keep their G but move to other visit slots.
 
 ### 1.2 `town_growth_tick` `1bba:14a8` **(verified: 5,000, all sub-ticks 0…311, any counter value)**
 
@@ -203,6 +214,38 @@ and 1.6 ran them as original routines.
      step dir 7 → deposit, step dir 7 → deposit (each step from the previous cell, at most 5 cells); then
      `book_expense(2, 25)` in every case. Other s: nothing (left stays 4).
   4. d = 4 − left; if d > 0: `book_income(2, 25·d)` and `6a1a:9364[j]` += d/4 (so +1 only when all 4 were placed).
+- **Materials needed per building** *(static-read: table `DS:0x3D22`; consumption verified: oracle, M9.1 building
+  oracle, [`transport.md`](transport.md) 3.8.5)*: `DS:0x3D22` = 82 i16, parallel to the price words `DS:0x0F02` (index =
+  Σ `DS:0x3DC4[0…k−1]` + variant). Only the building tools 10…18, 22, 23 use it (stations, bus stops, track and the land
+  tool need no material); **q = 0 becomes 1**; every row was cross-checked against the captured build prices (price
+  word × 2,000 DM plus land):
+
+  | Tool: item (variants) | price words | **units** |
+  |---|---|---|
+  | 10 Fabrik 1 / 2 | 800 / 1080 | **12 / 16** |
+  | 11 Vergnügung 1 / 2, Stadion, Aquarium | 800, 1000, 1920, 1500 | **18, 32, 18, 20** |
+  | 12 Hotel / Pension / Motel (3 each) | 220–260 / 120–140 / 180–220 | **8 / 4 / 5** |
+  | 13 Kaufhaus / Restaurant (3 each) | 220–240 / 205–220 | **9 / 4** |
+  | 14 Golfclub / Skiort / Jachthafen | 2010 / 1080 / 1980 | **16 / 8 / 16** |
+  | 15 Stadtpark / Wald / Kirche-Schule | 60 / 10, 40 / 1080 | **2 / 0 (becomes 1) / 8** |
+  | 16 Wahrzeichen 1–2 / Messehalle | 880, 900 / 1000 | **12, 16 / 18** |
+  | 17 Wohnungen / Häuser / Villen (3 each) | 340–350 / 70–90 / 100–120 | **8 / 2 / 3** |
+  | 18 Bürohaus mittel / hoch / gross (5 each) | 700–780 / 1000–1080 / 1500–1580 | **12 / 16 / 48** x S / F |
+  | 22 Flughafen | 8000 | **64** |
+  | 23 Hafen | 8000 (base / 10) | **16** |
+
+  Tool 18: S = storey setting `DS:0x0FE2 + 2(5G+V)` (default 4 / 5 / 6), F = the limit byte of the tower record
+  (6 / 7 / 8); the default choice needs 8 / 11 / 36 units, the maximum 12 / 16 / 48 (build prices follow the same
+  factor; capture: mittel 1 = 9,332,000 DM = 700 x 16/24 x 2,000 + land).
+- **Consumption** (`2282:000a`, click, step 2): after the money check a dry run of `material_ring` in take mode for q
+  units within **32 rings** around the clicked cell; any shortfall: message (0x14, 0x25) and nothing is built or
+  booked (port: the port counter is decremented again). Otherwise q units are taken (nearest rings first, <= 4 per
+  cell, the centre cell never). Tool-18 towers are placed with MA = `0x88 | a << 4`, a = min(S − 1, F − 1), built 0,
+  and grow one storey step per hourly-scan visit (1.6) only if **6 more units** are available within 32 rings, so a
+  default Bürohaus mittel needs 8 + 3 x 6 = 26 units and about 41 game days *(static-read)*. Tool 16 buildings are
+  complete at once. Sources: factories deposit 4 units on 0x0B cells at odd hours 9–19; freight trains pick up around
+  a station (radius 18) and deliver onto 0x01 cells around the destination; a freight train returning from a map-edge
+  portal comes back with n − 1 units (4.5 of transport.md).
 - Vehicles load/unload materials through the same helpers (`1b60:02ae` from `vehicle_step`, M6); the 14:00 state
   machine `41ce:04ba` also deposits (*guess*: ships / port deliveries; open).
 
@@ -215,8 +258,21 @@ and 1.6 ran them as original routines.
   nothing if b ∉ 0…255. Scan y = 8by − 4 … 8by + 11 (outer) and x = 8bx − 2 … 8bx + 9 (inner); **negative rows and
   columns are skipped**, a row past 127 ends the scan, a column past 127 ends that row. Per cell: v = track sprite at L0 if it is 0x30, else the sprite at L0; if v < 0xFF, w = byte table
   `DS:0x385C[v]`: 1…19 → c0 += w; 20…39 → c1 += w − 20; 40…59 → c2 += w − 40; 60…79 → c3 += w − 60; ≥ 80 → c4 += w − 80.
-  Each ci = min(ci / 6, 15); c5 = min((c0 + c1 + c2 + c3) / 2, 15). *(guess: c0 housing, c1 commerce/office,
-  c2 industry/business, c3 public/large, c4 other, c5 development.)*
+  Each ci = min(ci / 6, 15); c5 = min((c0 + c1 + c2 + c3) / 2, 15). **Meanings** *(static-read: table `DS:0x385C`, its
+  readers and the Wachstum texts; replaces the earlier guess)*:
+
+  | Nibble | Meaning | Sprites (weight) |
+  |---|---|---|
+  | c0 | **housing** | Häuser 0x93–0x95 (2, 2, 3), Wohnungen 0xF8–0xFA (6, 8, 9), small houses 0xBD (1), 0xDB–0xDD (3, 3, 4) |
+  | c1 | **tourism / shops / leisure** | hotels 0xF0–F2 (4–6), Kaufhaus 0xF3–F5 (7–9), pensions, motels, restaurants (2–6), Vergnügung 0xAA/AB (8), Stadion 0xAC (9), Aquarium 0xAD (5), Messehalle 0xB2 (6), Wahrzeichen 0x96/97 (9, 8), golf 0xAE/AF (1), ski slopes 0x20–0x27 (5), parks/church 0xBE–0xC5 (1), 0x0D/0x0E, 0x2E–0x32 (3–5) |
+  | c2 | **offices / business / transport** | office towers 0x98–0xA7 (4–9), bigger buildings 0xBC (2), stations 0xC8–0xD5 (1–3), bus stops 0xD8–0xDA, 0xDE/DF, shafts 0x1E/1F, factory sprites 0xA8/A9 (1), 0x10/0x11 (3), 0x37 (4) |
+  | c3 | **industry** | factory yard 0x0B (3), 0x0C (6), small factory 0x38 (2) |
+  | c4 | **agriculture** | fields 0xB3, crops 0xB8 (1) |
+  | c5 | development | |
+
+  The city type (largest of Σc0…Σc4) names WOHNSTADT, TOURISMUS, GESCHÄFTE, INDUSTRIE, LANDWIRTSCH. Uses: passenger
+  demand (transport.md 5.1: A = c0, B = c1, C = c2 + c3), turnover (c1 for most businesses, c0 for Wohnungen, c2 for
+  towers), land price class (2), city size Σc5 / 300, Wachstum VERTEILUNG (below).
 - `city_block_update_hourly` `1bba:009a` **(verified: 600)**: `DS:0x395C` += 1; if it is then > 255 (signed compare)
   → 0, call `track_stats`, and recompute **city size**
   `DS:0x1674 = min(Σ c5 / 300, 4)` and **population index** `DS:0x1678 = ((Σc3 + Σc2 + Σc1)/2 + Σc0)/2`, with every
@@ -244,10 +300,8 @@ and 1.6 ran them as original routines.
   length) `+= n·c`** (16-bit products and sums; all three start at 0).
   *(guess: tunnels / bridges / track length of the Growth window.)* `0x16A8` drives the second milestone machine of
   `check_game_end` (thresholds 200/500/1000/2000, [`economy.md`](economy.md) 11). Snapshot: 875.
-- Passenger demand hook `1bba:0926(x, y)` (called by `vehicle_step`, M6): from the block of (x, y) and two 24-byte
-  hourly profiles `DS:0x395E` (A) / `DS:0x3976` (B): working day (`5c31:DDB4` = 0):
-  `v = B·c0 + A·c1/5 + B·c1/5 + A·(c2+c3)`; else `v = B·c0/5 + A·(c2+c3)/5 + (A+B)·c1`; result
-  `((index/10 + 13) · (v/4)) / 20` (index = economy index `DS:0x1C00`).
+- Passenger demand hook `1bba:0926(x, y)` (called by `vehicle_step`): formula and the two hourly profiles
+  `DS:0x395E` / `DS:0x3976` in [`transport.md`](transport.md) 5.1 (A = c0, B = c1, C = c2 + c3).
 
 ### 1.10 What drives growth (summary) *(code)*
 
@@ -347,6 +401,22 @@ directly.
   cells of the capture session not reproducible, its clock was pinned: hypothesis)*. Remake: `sim::city::land_counts`
   (`trading.cpp`) has the scenario-5 rule; `sim::city::land_overview` (`buildings.cpp`, BAULAND window) lacks it and
   should reuse `land_counts`. Player-facing text must not describe EIGEN as "land owned".
+  **Exact rule** *(verified: oracle `test_landstats.py`, 12 runs on Berlin, Seattle, Wien incl. scrambled sprites and
+  scenario 5)*: the whole map, each cell once (sum 16,384), at the ground level: corners not all equal = HÜGEL; flat
+  with sprite 0xFF = the class of the previous cell (scan order y outer, x inner; the class starts as EIGEN); flat with
+  a track/road piece, or sprite 0x01 / 0x05 = EIGEN (so EIGEN = all ground-level rails and roads plus cleared/owned
+  land); flat, no piece: sprite 0xB3 = AGRAR; sprite 0, 4, 0xB8 or 0xE0…0xF8 with sprite mod 8 > 5 = **OFFEN**; any
+  other sprite = previous cell's class. Scenario 5 (Wien) forces HÜGEL to 0. The counts are recomputed when the
+  window is drawn and change no rule (no purchase limit). The catalogue INDEX (2168 / 6089 / 7423 / 704) matches the
+  capture image; the 2171 / 6086 above is from another moment of the same game.
+- **Land under track** *(verified: oracle `test_land_track.py`, Berlin and Wien, original `2282:2f5e`)*: track built
+  by the player sets the ground sprite to 0x01 itself (piece writer, transport.md 3.8.2b step 6), so the buy tool
+  skips those cells (price 0, nothing changes). Cells under **map-provided track or roads** with ground sprite 0
+  (bare) or 0xB3 (field) **can be bought** (sprite 0x01) and add **no price** (the land price counts only cells without a
+  track piece); a selection made only of such cells costs the minimum 100 x 5/4 = **125 units (1,250 DM)** and the
+  land assets rise by the same amount (observed: Berlin (21,2) road, (124,2) rail, (118,16) station track; Wien
+  (62,2) rail). Cells under elevated track carry a support piece (0x3F etc.): same rule *(static-read)*. **Selling
+  needs sprite 0x01 and no track piece**: land under any track cannot be sold.
 
 ## 3. Subsidiaries ("Filialen") *(code unless marked)*
 
@@ -426,7 +496,8 @@ Per category (32-bit, in order; "/k if F" = divide when news flag F is set, sect
 
 Finally `V = V · f / 100`, **T = V / 4**. The monthly booking (m = T/12, margin pct table `DS:0x3E03`) is in
 [`economy.md`](economy.md) 4. `1bba:135e` (categories 11, 20 in the monthly result) uses the same base and a
-fixed factor (100 for 11, 492 for 20) with the tower-complete term; exact form open *(decompiler only)*.
+fixed factor (100 for 11, 492 for 20) with the tower-complete term; exact form: [`economy.md`](economy.md) 4.1
+*(verified: oracle)*.
 
 ### 3.4 Value `2142:11f4(c, 5, N, P)` **(verified: 3,000 random calls incl. every category 0…20, c > 20, negative and huge N, index edges 39/40/79/80/120/121/160/161; and the whole Como start valuation, section 11)**
 
@@ -631,7 +702,10 @@ All values u16; "·k/100" as in 4.3 (16-bit product, then / 100).
 - **Buy** Q shares of i: Q > volume[i] → refused. Cost = P·Q + P·Q/100; if cost ≤ cash (unsigned): cash −= cost,
   fees `DS:0x1378` += P·Q/100, held += Q, volume −= Q. Crossing the majority (held > outstanding/2, i ≠ 0) the first
   time → **news 8** and a flag bit (`6a1a:61BE` bit i for i < 16, `6a1a:61BC` bit i−16 for 16…31; for i ≥ 32 the bit
-  is lost, so news 8 repeats, *quirk*). Then share value recompute `518d:088c`.
+  is lost, so news 8 repeats, *quirk*). Then share value recompute `518d:088c`. **A majority has no other effect**
+  (economy.md 9.7). `518d:01c0` (Börse window opens) shows advisor message 0x46B for every company i = 1…35 whose weekly
+  volume `DS:0x1B0A[i]` is non-zero, held <= outstanding/2 and held + volume > outstanding/2: a "you could take the
+  majority now" hint *(static-read)*.
 - **Sell** Q ≤ held: cash += P·Q − P·Q/100 (plain add); **fees += 7·P·Q/20** (35 % booked as an expense but not paid,
   *quirk*); held −= Q. Sale proceeds are not income.
 
@@ -651,6 +725,35 @@ Index `DS:0x1C00` (5…220): drift at 22:00 ([`economy.md`](economy.md) 10). Pha
 load before AV is read): changed only by news events (CJ bits 0–2: 1 → 0, 2 → 5, 3 → −2, 4 → +2, 5 → −1, 6 → +1,
 clamped to 0…5; **verified** with 6.2). Uses: drift direction, loan surcharge clearing, subsidiary values, A-IV news price moves (6.2), raider
 trading (4.5), random news masks (6.5).
+
+**Meaning of the phases** *(static-read, from the readers)*: **0–1 = slump** (index drifts down x3, subsidiary values
+−25 %, the outside A-IV holder buys), **2–3 = weak** (index drifts down, values −10 %), **4–5 = boom** (index drifts up
+x2, values +20 %, the outside holder sells, loan surcharge 2547 cleared weekly). The drift happens only on about 9 % of
+days (r > 90 at 22:00).
+
+**News that move the phase** *(static-read, CJ table `DS:0x5605`, German build)*:
+
+| op | news ids |
+|---|---|
+| set 0 (crash) | 0x05, 0x22 |
+| set 5 (boom) | **0x37 (25 December, every year)**, 0x3F (all share prices +100) |
+| −2 | **0x06 (1 December)**, 0x0A, 0x0B, 0x2A, 0x31, 0x40 (building prices +10 %), 0x49, 0x4D, **0x58 (1 October)**, 0x75 |
+| −1 | 0x61, 0x69, 0x7A (0x0C is disabled) |
+| +1 | 0x09 (broker news), 0x4C, 0x55, 0x5F, 0x60, 0x66 (0x4A disabled) |
+| +2 | 0x2C, 0x30, 0x39 (airport built), 0x3A (win), 0x5D, 0x6A, **0x73 (1 January)** |
+
+**Yearly cycle** *(derived from the table)*: the calendar news give a fixed cycle: October −2, December −2, **Christmas:
+boom (5)**, New Year +2 (stays 5). Random weekly news (pool `DS:0x5420`, masks per 6.5, incl. the quirks that summer
+matches nothing and masks without a phase bit never match): in **every phase** only the 0xFF records (events 1, 2, 4
+(cash losses; 4 needs the airport), 0x61 (−1), the sector booms 0x85…0x95); **in phases 0–3** also 0x0A, 0x0B, 0x40,
+0x75 (−2), 0x22 (crash to 0), 0x3F (boom to 5); **in phases 0–1** also 0x0D and 0x41 (loan surcharge +5). All other
+pool records never fire; in July–September there is no random news.
+
+**Start phase and index per map** *(static-read of the map data; snapshot-checked where marked)*: AV.DAT offset 0x12 =
+phase, 0x12A6 = index `DS:0x1C00`; the event reset's phase 1 is overwritten by the map; a new game changes neither.
+Berlin 1 / 131 (snapshot), **Göteborg 0 / 85**, Seattle 1 / 143 (snapshot), Barcelona 1 / 121, Wien 1 / 132 (snapshot),
+Moskau 1 / 121, **Paris 2 / 90**, London 1 / 131, Cayman Islands 1 / 121, Washington 1 / 121 (CD MAP01…MAP10); floppy:
+Como 1 / 131, Vancouver 1 / 92. The reference index `DS:0x16C4` is 100 on every map.
 
 ## 6. News events (149 ids, `4d31`)
 
@@ -806,12 +909,14 @@ the scenario number only changes the start values (`D728`, A-IV share count) and
 
 - Exact amounts vehicles add to the growth budget and the material flow of trains/ships (M6, `41ce:04ba`).
 - Sprite meanings (0x00/0xB3/0xBD/0xBC, 0x01/0x05/0x0B), category names, `152e:2b36` footprint test.
-- `1bba:135e` exact form; `5388` trading formulas.
+- `5388` trading formulas (`1bba:135e` is described in economy.md 4.1).
 - Whether the Growth window refreshes `0x1676`, `0x16A4…`; persistence of `DS:0x398E` and `DS:0x1078`.
 - The palette in the buffer when a new game's first stock prices run (left by the start/map-selection screens, 4.2).
 - Not yet run in the oracle: `material_ring` / `material_check` as a model (1.5, 1.8), factory production (1.8; no
   factory on Como or Berlin), demand hook `1bba:0926` (verified in M6), `1bba:135e`, buy/sell (4.6), the event effects
   of 6.3 other than 0x03, 0x07/0x0A, 0x29, 0x30, 0x3F, 0x40, 0x85…0x95, the takeover ending.
+- Land tool hover price: one capture shows 12,000 for a single cell, while 2 x land_price x 5/4 gives at most 750 units;
+  the window's preview formula was not checked.
 - Off-map reads beyond the EMS page frame (1.12): configuration-dependent; needs a fixed vanilla substitute.
 
 ## 10. Requested checks
