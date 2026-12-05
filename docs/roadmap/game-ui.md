@@ -91,12 +91,14 @@ are in different files. Captures needed per wave are requested before the wave s
 
 ## Open RE questions (also in the spec sections)
 
-- Graph and chart pixels: `1822:26e0`, the sales bar graph `4e91:1126`, the growth graph; widgets `P` 0–13, 20, 73–83;
-  `I`/`J` pictures.
-- The sales bar's per-category rows ("−" / "=") and the period totals.
+Resolved by G0a (2026-12-05, ui.md 2.8–2.11, 8.1, 8.4, 10, 11, 15.1, 16.4, 18.2): charts and grids, `P` widgets,
+`I`/`J` pictures, the sales bar rows and graph, the schedule and Börse button maps, news 0x26, right-panel refresh and
+0xDF, windows 89–91 (unreachable) and 85 (used), music 9 (never) and 11 (weekend), the three opening side effects
+(oracle). Still open:
+
+- The tool cursor outline `1e54:0818` and the per-mode details of the building pictures (`2282:4072`).
 - Filialen: refused rows 0x3F5 / 0x3FE, the `M` boxes, buy / sell bookings and map placement.
-- Börse: the button → function map, the INFO fields, the condition of news 0x26 on closing.
-- Schedules: the full button map of `36bd`, window 23's purpose.
-- Right panel: when the vehicle info is refreshed, event 0xDF.
-- Music numbers 9 and 11; whether windows 89–91 are drawn by the news code.
-- The three sim effects of opening windows (ui.md 8.4) need a lock-step confirmation before G5, G6, G7 rely on them.
+- The growth graph's data and the population factor of Wachstum.
+- The meaning of `DS:0x0FA4` (blocks the TRAIN / BUS toggle at stage ≤ 2) and of Börse event 0x40 (`DS:0x16C2`).
+- A remake-against-original lock-step of `report_open`, `subsidiary_market_open` and `growth_open` once the commands
+  exist (G5, G6, G7); the oracle has fixed the state right after opening.
