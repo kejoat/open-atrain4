@@ -192,7 +192,7 @@ TEST_CASE("towers: the validator rules 4.4 stay green after random edits", "[edi
                                       .target = built + static_cast<int>(next(8 - static_cast<unsigned>(built))),
                                       .growing = static_cast<int>(next(2)),
                                       .protect = static_cast<int>(next(2))});
-            placed += r.ok() ? 1 : 0;
+            placed += r.ok() ? 1U : 0U;
         }
         const std::string p = problems(*doc);
         INFO("edit " << i << ": " << p);

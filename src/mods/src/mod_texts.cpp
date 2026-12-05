@@ -13,11 +13,15 @@ namespace oa4::mods {
 
 namespace {
 
-std::optional<std::uint32_t> parse_index(std::string_view s) {
+// A plain sentinel instead of std::optional: GCC 13 release builds report a false -Wmaybe-uninitialized for the
+// optional's payload once two of them are copied into a std::pair key. Indices have at most 6 digits.
+constexpr std::uint32_t kNoIndex = 0xFFFFFFFFU;
+
+std::uint32_t parse_index(std::string_view s) {
     std::uint32_t v = 0;
     const auto [end, ec] = std::from_chars(s.data(), s.data() + s.size(), v);
     if (ec != std::errc{} || end != s.data() + s.size() || s.empty() || s.size() > 6) {
-        return std::nullopt;
+        return kNoIndex;
     }
     return v;
 }
@@ -99,28 +103,27 @@ ModTexts ModTexts::load(const content::Vfs& vfs, std::string_view lang) {
                     out.mod_[{f.layer->id(), entry.key}] = std::move(text);
                     continue;
                 }
-                const auto record = slash == std::string::npos
-                                        ? std::nullopt
-                                        : parse_index(std::string_view(entry.key).substr(slash + 1));
+                const std::uint32_t record =
+                    slash == std::string::npos ? kNoIndex : parse_index(std::string_view(entry.key).substr(slash + 1));
                 const std::string head = slash == std::string::npos ? std::string{} : entry.key.substr(0, slash);
                 if (group.key == "fmt") {
-                    const auto window = parse_index(head);
-                    if (!window || !record) {
+                    const std::uint32_t window = parse_index(head);
+                    if (window == kNoIndex || record == kNoIndex) {
                         out.reject(where, key, "key must be \"<window>/<record>\" with two numbers");
                         continue;
                     }
-                    const bool fresh = out.fmt_.insert_or_assign({*window, *record}, std::move(text)).second;
+                    const bool fresh = out.fmt_.insert_or_assign({window, record}, std::move(text)).second;
                     if (!fresh) {
                         OA4_LOG_INFO("mods", "{}: {} overrides an earlier mod's text", where.layer, key);
                     }
                 } else {
                     const std::string file = content::vfs_key(head);
-                    if (!is_message_file(file) || !record) {
+                    if (!is_message_file(file) || record == kNoIndex) {
                         out.reject(where, key,
                                    "key must be \"<FILE>/<record>\" with FILE DIALH.TXT, DIALF.TXT or PNAME.TXT");
                         continue;
                     }
-                    const bool fresh = out.messages_.insert_or_assign({file, *record}, std::move(text)).second;
+                    const bool fresh = out.messages_.insert_or_assign({file, record}, std::move(text)).second;
                     if (!fresh) {
                         OA4_LOG_INFO("mods", "{}: {} overrides an earlier mod's text", where.layer, key);
                     }

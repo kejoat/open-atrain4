@@ -43,8 +43,7 @@ const char* pick(const Text& t, Lang lang) noexcept {
 constexpr std::array<std::int32_t, 13> kSprites{0x96, 0x97, 0x98, 0x99, 0x9A, 0x9B, 0x9C,
                                                 0x9D, 0x9E, 0x9F, 0xA0, 0xA1, 0xA7};
 
-constexpr std::int32_t kPreviewX = 10;  // where the synthetic cell sits on screen (visible in the viewport below)
-constexpr std::int32_t kPreviewY = 46;
+constexpr std::int32_t kPreviewY = 46;  // map row of the synthetic cell (visible in the viewport below)
 constexpr std::int32_t kPreviewLevel = 3;
 
 }  // namespace
