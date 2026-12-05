@@ -293,7 +293,16 @@ original data (ADR 0002, 0009).
   backslashes, symlinks, names that collide case-insensitively, more than 10,000 entries, more than 512 MiB
   uncompressed or a compression ratio above 100:1; file types by allowlist (`json lua png wav flac ogg txt md` and the
   original map file names inside `maps/`). Files are read through the VFS, never extracted to disk.
-- Package identity = SHA-256 over the sorted list of (path, content hash); recorded in saves.
+- **Built (M8.4, libzip per D10):** `src/mods` `zip_reader.hpp`, `package.hpp`, `resolver.hpp`. Additions to the
+  rules above: per-file limit 128 MiB; the ratio check applies to entries of 64 KiB or more and to the whole zip; no
+  encrypted entries; paths ASCII only, no `.` or empty components, no names ending in a dot or space, no
+  `: * ? " < > |`, no Windows device names, at most 255 characters; reads are streamed in 64 KiB chunks and stop when an
+  entry produces more than its declared size. Folders follow the same rules (no symlinks or junctions). Every file is
+  checked against the sizes and SHA-256 hashes of `data/editions/*.tsv` (content match, whatever the name). A rejected
+  zip is not unpacked further; only its `mod.json` is read to name the mod in messages (D5). Player-facing rules:
+  [`docs/modding/packages.md`](../modding/packages.md).
+- Package identity = SHA-256 over the files sorted by path, each contributing `<path> NUL <content sha256 hex> LF`;
+  recorded in saves.
 
 ### 8.2 Versions and compatibility policy
 
@@ -311,7 +320,10 @@ original data (ADR 0002, 0009).
   "optional": true }`; `"conflicts": { "id": "*" }`; `load_after` / `load_before` hints. Resolution: drop disabled or
   incompatible mods (with reason), check versions, topological sort by dependencies and hints, ties broken by the
   player's order, then by id — the result is deterministic and shown in the browser. Cycles are errors naming the
-  cycle.
+  cycle. Details decided in M8.4 (`resolver.hpp`, [`docs/modding/packages.md`](../modding/packages.md)): a conflict
+  excludes the mod that declares it, not the other one; an optional dependency that loads must be inside its range;
+  every mod on a cycle (dependencies plus load hints) is excluded; each exclusion has a reason code and a text with
+  the values.
 
 ### 8.3 `mod.json` schema (draft, JSON Schema 2020-12)
 
