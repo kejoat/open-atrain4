@@ -107,7 +107,7 @@ clicks a button one frame before the end, for screenshots). The CTest `app.smoke
 `A4_TEST_DATA` points to a data folder and is skipped otherwise (CI has no game data); the screen flow itself is
 unit-tested on synthetic data (`tests/app`).
 
-## Map editor (M9.3 shell)
+## Map editor (M9.3 shell, M9.5 catalogue)
 
 ```text
 openA4 --editor [folder] [--data <folder>] [--user-dir <dir>] [--headless --frames N --save-as <folder>]
@@ -127,11 +127,24 @@ graphics (terrain diamonds only, no game data), which is what the smoke test and
   the editor's `OPENA4.JSON` provenance) open **read-only** (E8): you may edit, but only "Save as" writes, into
   `<user dir>/editor/maps/<name>/`; the original folder is never written. Autosave every 3 minutes into
   `<user dir>/editor/autosave/`.
-- **Tools** in this package: Select (inspector) and Height (raw), which raises (left click) or lowers (right click)
-  the corner point of every cell of the brush by one level, one undo step per stroke; the other tools are listed and
-  come with M9.4–M9.9.
+- **Tools**: Select (inspector), Height (raw), which raises (left click) or lowers (right click) the corner point of
+  every cell of the brush by one level, one undo step per stroke; Ground and Building (M9.5, below); the other tools
+  are listed and come with M9.4–M9.9.
+- **Catalogue panel and painting** (M9.5): meters of the cell stacks (DB, `used / 512`; at most 511 distinct stacks,
+  row 0 is the void row) and track stacks (DR, `/ 1024`). *Ground* tab: the palette of DB stacks from this map, from
+  another map of yours (a read-only source: its stacks are copied into this map's catalogue when painted) or a custom
+  stack built sprite by sprite (level 15 … 0, hex, FF = none); "Find cells using entry" marks every cell of the
+  chosen row; an optional crop stage (MR bits 14–15) is applied after the stack (scatter and coordinate variants need
+  nothing else). The **Ground** tool (G) paints the stack on the brush area (left drag, one undo step per stroke);
+  right click picks a cell's stack as the custom stack. *Buildings* tab, for the **Building** tool (B): a building
+  of the game's tools (placed with `building_place` in free mode, so multi-cell buildings get their whole footprint
+  and subsidiaries their table entry; right click demolishes), a factory (0x38 / 0x3B plus its category-0
+  subsidiary entry), a material pile (1–4 units on sprite 0x01 / 0x0B) or a subsidiary table entry to add or remove.
+  Every paint goes through the game's setter rules (`1f6e:00aa`: equal rows are shared, DC stays equal to the
+  recount); when the catalogue is full the edit is refused and the status line names the counts
+  (`511 of 511 stacks in use`). The remake-only "unlimited catalogue" option is M9.16.
 - **Keys**: Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) undo/redo, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+O open, Ctrl+N new;
-  tool keys S (select), H (height); F2 overlays on/off, Ctrl+G cell grid, F5 half size, F6 180° view, F7 the game's
+  tool keys S (select), H (height), G (ground), B (building); F2 overlays on/off, Ctrl+G cell grid, F5 half size, F6 180° view, F7 the game's
   mesh, F8/F9 deepest level (underground view), PgUp/PgDn or the mouse wheel the working level, `[` `]` brush size,
   arrows scroll, middle drag pans, Esc cancels a stroke, F11 fullscreen.
 - Texts in German and English (View → Language; the default is the game's menu language). Logging modules

@@ -1,0 +1,65 @@
+#pragma once
+// The catalogue panel of the map editor (roadmap M9.5, docs/design/map-editor.md 8): capacity meters (DB 512 / DR
+// 1024), the palette of DB stacks (this map, another map of the player as a read-only source, a custom stack built
+// sprite by sprite), "find cells using entry", the crop stage variant, and the building side (game buildings through
+// building_place in free mode, factories, material piles, subsidiary entries). It only chooses the brushes; the shell
+// turns clicks into commands with editor::paint_commands.
+#include <array>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "oa4/editor/catalogue.hpp"
+#include "oa4/editor/document.hpp"
+#include "oa4/editor_ui/texts.hpp"
+#include "oa4/editor_ui/tools.hpp"
+#include "oa4/render/map_view.hpp"
+
+namespace oa4::editor_ui {
+
+struct KnownMap;
+
+class CataloguePanel {
+public:
+    enum class Source : std::uint8_t { this_map, other_map, custom };
+
+    CataloguePanel() {
+        ground_.stack.fill(sim::transport::kNoSprite);
+        building_.kind = editor::Brush::Kind::building;
+    }
+
+    // Draws the panel's content (inside an ImGui window). Returns the cells to mark after "find cells using entry".
+    std::optional<std::vector<render::Point>> draw(const editor::Document& doc, const std::vector<KnownMap>& maps,
+                                                   Lang lang);
+
+    // The brush of the ground tool (always a stack) and of the building tool (building, factory, pile, subsidiary).
+    [[nodiscard]] const editor::Brush& ground_brush() const noexcept { return ground_; }
+    [[nodiscard]] const editor::Brush& building_brush() const noexcept { return building_; }
+    [[nodiscard]] editor::Brush& ground_brush() noexcept { return ground_; }
+    [[nodiscard]] editor::Brush& building_brush() noexcept { return building_; }
+    // Ground brush = the stack of cell (x, y) (the "pick" action), shown as the custom stack.
+    void pick(const editor::Document& doc, std::int32_t x, std::int32_t y);
+    // Loads the catalogue of another map folder as the palette (read-only). False with the reason in error().
+    bool load_source(const std::filesystem::path& folder);
+    [[nodiscard]] Source source() const noexcept { return source_; }
+    [[nodiscard]] const std::vector<editor::CatalogueEntry>& other_entries() const noexcept { return other_; }
+    [[nodiscard]] const std::string& error() const noexcept { return error_; }
+
+private:
+    void ui_stacks(const editor::Document& doc, const std::vector<KnownMap>& maps, Lang lang,
+                   std::optional<std::vector<render::Point>>& found);
+    void ui_buildings(const editor::Document& doc, Lang lang);
+    void select_stack(const editor::Stack& s, std::int32_t row);
+
+    editor::Brush ground_{};
+    editor::Brush building_{};
+    Source source_ = Source::this_map;
+    int other_map_ = -1;
+    std::vector<editor::CatalogueEntry> other_{};
+    std::string error_{};
+    std::int32_t selected_row_ = -1;  // row of the chosen stack in its source (-1: custom)
+    int building_index_ = -1;
+};
+
+}  // namespace oa4::editor_ui

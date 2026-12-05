@@ -83,6 +83,7 @@ enum class Refusal : std::uint8_t {
     invalid_argument,  // outside the format's ranges (cell, level, sprite, height, name)
     not_in_editor,     // a player command that has no meaning in the editor (bank, shares, pace)
     catalogue_full,    // the DB/DR setter found no free row
+    table_full,        // a record table is full (subsidiaries: 512 entries)
     sim_refused,       // the sim command refused; see Result::sim
 };
 [[nodiscard]] std::string_view refusal_name(Refusal r) noexcept;

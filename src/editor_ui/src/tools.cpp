@@ -9,8 +9,8 @@ namespace {
 constexpr std::array<ToolInfo, 10> kTools{{
     {.tool = Tool::select, .name = Str::tool_select, .key = 'S', .available = true},
     {.tool = Tool::height, .name = Str::tool_height, .key = 'H', .available = true},
-    {.tool = Tool::ground, .name = Str::tool_ground, .key = 'G', .available = false},
-    {.tool = Tool::building, .name = Str::tool_building, .key = 'B', .available = false},
+    {.tool = Tool::ground, .name = Str::tool_ground, .key = 'G', .available = true},
+    {.tool = Tool::building, .name = Str::tool_building, .key = 'B', .available = true},
     {.tool = Tool::tower, .name = Str::tool_tower, .key = 'T', .available = false},
     {.tool = Tool::rail, .name = Str::tool_rail, .key = 'R', .available = false},
     {.tool = Tool::road, .name = Str::tool_road, .key = 'W', .available = false},

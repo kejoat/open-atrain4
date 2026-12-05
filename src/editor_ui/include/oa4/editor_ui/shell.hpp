@@ -20,6 +20,7 @@
 
 #include "oa4/editor/autosave.hpp"
 #include "oa4/editor/document.hpp"
+#include "oa4/editor_ui/panels/catalogue_panel.hpp"
 #include "oa4/editor_ui/texts.hpp"
 #include "oa4/editor_ui/tools.hpp"
 #include "oa4/editor_ui/view.hpp"
@@ -95,6 +96,13 @@ public:
     void end_stroke();
     bool undo();
     bool redo();
+    // Ground / building tool (M9.5): one paint click on `cell` with the catalogue panel's brush of the current tool
+    // (the ground tool covers the brush area, the building tool the cell), inside the current stroke or as one step.
+    // Refusals ("catalogue full" with the counts) go to the status line.
+    void paint(render::Point cell);
+    // Building tool, right click: demolishes the building at `cell` (free mode).
+    void demolish(render::Point cell);
+    [[nodiscard]] CataloguePanel& catalogue() noexcept { return catalogue_; }
 
     // --- view ---
     [[nodiscard]] MapView& view() noexcept { return view_; }
@@ -180,6 +188,7 @@ private:
     std::vector<render::Point> stroke_cells_{};  // cells already changed in the current stroke
     int stroke_delta_ = 0;
     bool stroke_open_ = false;
+    CataloguePanel catalogue_{};
 
     // UI state.
     std::uint32_t dock_id_ = 0;
