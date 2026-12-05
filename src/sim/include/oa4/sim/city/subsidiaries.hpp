@@ -24,12 +24,13 @@ struct CategoryInfo {
 // 1bba:135e for categories 11 and 20. PROVISIONAL: the spec gives only "same base, factor 100 / 492 and the
 // tower-complete term" (3.3, open); this uses V x factor / 100 (category 20 with the tower term), then / 4.
 [[nodiscard]] std::int32_t turnover_fixed(const City& city, const GameState& state, int x, int y, unsigned category);
-// Value 2142:11f4(c, ..., turnover, previous counter) (3.4), before the phase adjustment.
-[[nodiscard]] std::int32_t value(const City& city, const GameState& state, int category, std::int32_t turn_over,
-                                 std::int32_t previous);
+// Value 2142:11f4(c, 5, N, P) (3.4), before the phase adjustment: N = this fiscal year's counter (negative -> 1),
+// P = last year's counter (negative -> 0); category > 20 counts as 14.
+[[nodiscard]] std::int32_t value(const City& city, const GameState& state, int category, std::int16_t counter,
+                                 std::int16_t last_counter);
 // Monthly result of every object (day 1): counter += m + 1, out = {m, r} for T >= 0.
 void month_results(City& city, const GameState& state, std::vector<SubsidiaryMonth>& out);
-// Sum of 25 x phase-adjusted value over all objects (saturating).
+// Sum of 25 x phase-adjusted value over all objects (saturating), from the counters 6a1a:9364 / 9764.
 [[nodiscard]] std::int32_t value_total(const City& city, const GameState& state);
 // 1 April: last year's counters = this year's, then cleared (economy.md 7).
 void fiscal_year_close(City& city);

@@ -58,6 +58,15 @@ void World::on_vehicle_step(GameState& /*state*/, unsigned /*slot*/) {
 void World::on_town_growth(GameState& /*state*/) {
     OA4_WORLD_TODO("town growth M3");
 }
+void World::on_new_game_list(GameState& /*state*/) {
+    OA4_WORLD_TODO("new game: subsidiary market list M7");
+}
+void World::on_new_game_prices(GameState& /*state*/) {
+    OA4_WORLD_TODO("new game: first stock prices M7");
+}
+void World::on_new_game_shares(GameState& /*state*/) {
+    OA4_WORLD_TODO("new game: outside holder and volume step M7");
+}
 
 World& null_world() {
     static World world;

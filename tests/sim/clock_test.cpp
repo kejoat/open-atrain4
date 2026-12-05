@@ -164,8 +164,24 @@ TEST_CASE("calendar day type", "[sim][clock]") {
     CHECK(clock::calendar_day_type(at(1, 4, 10, 0, 0, 5)) == 6);  // Saturday
     CHECK(clock::calendar_day_type(at(1, 4, 11, 0, 0, 6)) == 1);  // Sunday
     CHECK(clock::calendar_day_type(at(1, 1, 2, 0, 0, 2)) == 4);   // New Year period
-    CHECK(clock::calendar_day_type(at(1, 12, 25, 0, 0, 2)) == 0);
     CHECK(clock::calendar_day_type(at(1, 12, 26, 0, 0, 2)) == 4);
+    // Fixed holidays (economy.md "Day type" rule 2): 1 January is New Year anyway, 25 December a holiday.
+    CHECK(clock::calendar_day_type(at(1, 12, 25, 0, 0, 2)) == 2);
+    CHECK(clock::calendar_day_type(at(1, 12, 24, 0, 0, 2)) == 0);
+    // Monday windows (rule 3): Easter 14..20 April, May Day 1..7 May, Whit 24..30 May, August 24..30.
+    CHECK(clock::calendar_day_type(at(1, 4, 14, 0, 0, 0)) == 2);
+    CHECK(clock::calendar_day_type(at(1, 4, 20, 0, 0, 0)) == 2);
+    CHECK(clock::calendar_day_type(at(1, 4, 21, 0, 0, 0)) == 0);
+    CHECK(clock::calendar_day_type(at(1, 4, 13, 0, 0, 0)) == 0);
+    CHECK(clock::calendar_day_type(at(1, 4, 15, 0, 0, 1)) == 0);  // a Tuesday in the window
+    CHECK(clock::calendar_day_type(at(1, 5, 7, 0, 0, 0)) == 2);
+    CHECK(clock::calendar_day_type(at(1, 5, 8, 0, 0, 0)) == 0);
+    CHECK(clock::calendar_day_type(at(1, 5, 24, 0, 0, 0)) == 2);
+    CHECK(clock::calendar_day_type(at(1, 8, 30, 0, 0, 0)) == 2);
+    CHECK(clock::calendar_day_type(at(1, 6, 24, 0, 0, 0)) == 0);
+    // Weekend and New Year overwrite a holiday (rules 4, 5).
+    CHECK(clock::calendar_day_type(at(1, 12, 25, 0, 0, 6)) == 1);
+    CHECK(clock::calendar_day_type(at(1, 12, 26, 0, 0, 5)) == 4);
 }
 
 TEST_CASE("invalid state is detected and stops the simulation", "[sim][clock]") {

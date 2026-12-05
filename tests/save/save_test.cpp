@@ -576,6 +576,9 @@ TEST_CASE("new game from a map overrides the documented fields", "[save][newgame
     av.state.year = 7;
     av.state.shares_held[0] = 1;
     av.state.shares_held[1] = 11;
+    av.state.weekday = 4;  // the map's weekday, phase and A-IV price stand (economy.md 12 steps 1 and 5)
+    av.state.economy_phase = 2;
+    av.state.share_price[0] = 777;
     av.set_word(av::scenario, 0);
     av.set_word(av::outside_holder, 1);
     av.set_word(av::counter_15fc, 33);
@@ -598,9 +601,9 @@ TEST_CASE("new game from a map overrides the documented fields", "[save][newgame
     CHECK(out.state.day == 1);
     CHECK(out.state.hour == 0);
     CHECK(out.state.sub_tick == 0);
-    CHECK(out.state.weekday == 1);
-    CHECK(out.state.economy_phase == 1);
-    CHECK(out.state.share_price[0] == 500);
+    CHECK(out.state.weekday == 4);
+    CHECK(out.state.economy_phase == 2);
+    CHECK(out.state.share_price[0] == 777);
     CHECK(out.word(av::counter_15fc) == 0);
     CHECK(out.state.stammkapital == 1000);
     CHECK(out.state.loan_slots[0].amount == 200);

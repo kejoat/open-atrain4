@@ -24,9 +24,24 @@ const GameState& bound(const GameState* state) {
 
 }  // namespace
 
-void CityWorld::new_game(GameState& state) {
+void CityWorld::on_new_game_list(GameState& state) {
+    last_state_ = &state;
+    (void)subsidiary_market_list(*city_, state);
+}
+
+void CityWorld::on_new_game_prices(GameState& state) {
     last_state_ = &state;
     stock_prices_daily(*city_, state);
+}
+
+void CityWorld::on_new_game_shares(GameState& state) {
+    last_state_ = &state;
+    City& c = *city_;
+    c.state.market.outside_holder = scenario_outside_holder(c.state.scenario);
+    stock_weekly(c, state);  // already moves the outside holder in phase 0..1 (Como starts with 190)
+    stock_on_load(c);
+    OA4_LOG_DEBUG("city", "new game: outside holder {} A-IV volume {} (scenario {})", c.state.market.outside_holder,
+                  c.state.market.volume[0], c.state.scenario);
 }
 
 std::int32_t CityWorld::land_row_value(unsigned row) {

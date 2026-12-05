@@ -9,9 +9,11 @@
 
 namespace oa4::sim::city {
 
-// Cell price class 2142:0a06: min(15, (9 landclass + 2 c0 + c1 + 3 c2 + c3) / 16 + 1).
+// Cell price class 2142:0a06: min(15, (9 landclass + 2 c0 + c1 + 3 c2 + c3) / 16 + 1), without a range check: cells
+// past the map read the aliased layers and the DGROUP bytes after the block arrays (2, 1.12).
 [[nodiscard]] int price_class(const City& city, int x, int y);
-// Price 2142:0b6c(x, y, a, b): a + 1 rows of b + 1 cells, min(sum of classes, 3) x 100 units.
+// Price 2142:0b6c(x, y, a, b): a + 1 rows of b + 1 cells, min(sum of classes, 3) x 100 units; the sprite test and
+// the class read off-map cells through the same aliasing (inside the map identical to transport::land_price).
 [[nodiscard]] std::int32_t land_price(const City& city, int x, int y, int a, int b);
 // Whether land_valuation_row counts cell (x, y): flat, a sprite at L0, and a track piece or sprite 0x01, 0x05,
 // 0xC8..0xD5, 0xD8..0xDF.

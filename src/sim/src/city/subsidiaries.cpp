@@ -243,11 +243,17 @@ std::int32_t turnover_fixed(const City& city, const GameState& state, int x, int
     return v / 4;
 }
 
-std::int32_t value(const City& city, const GameState& state, int category, std::int32_t turn_over,
-                   std::int32_t previous) {
-    if (category > 20 || category < 0) {
-        return 14;
+std::int32_t value(const City& city, const GameState& state, int category, std::int16_t counter,
+                   std::int16_t last_counter) {
+    if (category > 20) {
+        category = 14;  // only the trade window passes other categories (3.4)
     }
+    if (category < 0) {
+        OA4_LOG_ERROR("city", "subsidiary value: category {} is negative; value 0", category);
+        return 0;
+    }
+    const std::int32_t n = counter < 0 ? 1 : counter;
+    const std::int32_t p = last_counter < 0 ? 0 : last_counter;
     const std::int32_t u = city.tables.category_value(static_cast<unsigned>(category)) * 11 / 5;
     const std::int32_t index = state.economy_index;
     std::int32_t v = 0;
@@ -256,8 +262,9 @@ std::int32_t value(const City& city, const GameState& state, int category, std::
     } else {
         const std::int32_t base = 500 * u;
         const std::int32_t cap = mul(base, 130);
-        const std::int32_t g = mul(turn_over, 30);
-        std::int32_t e = previous > 0 ? 17 : 16;
+        const std::int32_t g = mul(n, 30);
+        std::int32_t e = p > 0 ? 17 : 16;
+        // One step up and one step down, each with two alternatives (not cumulative).
         if (index > 160) {
             e += 2;
         } else if (index > 120) {
@@ -302,10 +309,9 @@ std::int32_t value_total(const City& city, const GameState& state) {
         const unsigned first = subs.first(c);
         for (unsigned k = 0; k < subs.count[c]; ++k) {
             const unsigned i = first + k;
-            int found = -1;
-            const std::int32_t t = (c == 11 || c == 20) ? turnover_fixed(city, state, subs.x[i], subs.y[i], c)
-                                                        : turnover(city, state, subs.x[i], subs.y[i], found);
-            std::int32_t v = value(city, state, static_cast<int>(c), t, subs.last[i]);
+            // The counters of this and last fiscal year, read as signed words - not the turnover (3.4).
+            std::int32_t v = value(city, state, static_cast<int>(c), static_cast<std::int16_t>(subs.counter[i]),
+                                   static_cast<std::int16_t>(subs.last[i]));
             if (state.economy_phase < 2) {
                 v -= v / 4;
             } else if (state.economy_phase < 4) {

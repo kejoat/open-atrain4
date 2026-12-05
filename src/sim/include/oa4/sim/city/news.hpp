@@ -19,7 +19,7 @@ unsigned news_event(City& city, GameState& state, unsigned n);
 void news_countdown(City& city, GameState& state);
 // Weekly random news (4d31:1542), Monday 0:00 after the countdown.
 void news_random(City& city, GameState& state);
-// pickG(p) (4d31:1408 / 1472 / 14da): true when an event fired.
+// pickG(p) (4d31:1408 / 1472 / 14da): true when an event fired - or when group 1 is blocked (it reports "done").
 bool news_pick(City& city, GameState& state, unsigned group, int percent);
 // Condition mask of the random news for the current phase and season (4d31:020a).
 [[nodiscard]] std::uint8_t news_mask(const GameState& state) noexcept;

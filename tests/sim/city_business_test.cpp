@@ -107,21 +107,28 @@ TEST_CASE("turnover: base value, category rule, factor, / 4", "[sim][city][subsi
 TEST_CASE("value, monthly results and the phase-adjusted asset value", "[sim][city][subsidiary]") {
     CityFixture f;
     business_block(f);
-    // u = 10 x 11 / 5 = 22; base 11,000; g = 30 x 6 = 180; e = 16: 11,000 + 16 x 195 / 16 = 11,195 -> / 3 = 3,731
+    // N = counter 6: u = 10 x 11 / 5 = 22; base 11,000; g = 30 x 6 = 180; e = 16: 11,000 + 16 x 195 / 16 = 11,195
+    // -> / 3 = 3,731
     CHECK(value(f.c, f.state, 8, 6, 0) == 3731);
-    CHECK(value(f.c, f.state, 8, 6, 1) == (11'000 + 17 * 195 / 16) / 3);
+    CHECK(value(f.c, f.state, 8, 6, 1) == (11'000 + 17 * 195 / 16) / 3);  // P > 0: e = 17
+    CHECK(value(f.c, f.state, 8, 6, -3) == 3731);                         // negative P counts as 0
+    CHECK(value(f.c, f.state, 8, -5, 0) == (11'000 + 16 * 45 / 16) / 3);  // negative N counts as 1: g = 30
     f.state.economy_index = 170;
+    CHECK(value(f.c, f.state, 8, 6, 0) == (11'000 + 18 * 195 / 16) / 3);
+    f.state.economy_index = 200;  // one step up only: +2, not +3
     CHECK(value(f.c, f.state, 8, 6, 0) == (11'000 + 18 * 195 / 16) / 3);
     f.state.economy_index = 30;
     CHECK(value(f.c, f.state, 8, 6, 0) == (11'000 + 14 * 195 / 16) / 3);
     f.state.economy_index = 100;
     CHECK(value(f.c, f.state, 16, 6, 0) == 22 * 10 * 100 / 4 / 3);
-    CHECK(value(f.c, f.state, 21, 6, 0) == 14);
-    CHECK(value(f.c, f.state, 8, 10'000'000, 0) == 11'000 * 130 / 3);  // capped
+    CHECK(value(f.c, f.state, 21, 6, 0) == value(f.c, f.state, 14, 6, 0));  // c > 20 counts as 14
+    f.c.tables.set_u8(kDsCategoryValue + 2 * 3, 1);                         // u = 2: base 1,000, cap 130,000
+    CHECK(value(f.c, f.state, 3, 32'767, 0) == 130'000 / 3);                // capped
 
     f.net.map.db[5 * 16 + 3] = 0xE8;
     f.type(40, 40, 5);
     REQUIRE(f.c.state.subs.alloc(8, 40, 40) == 0);
+    f.c.state.subs.counter[0] = 6;  // the value reads the counters, not the turnover
     f.state.economy_phase = 0;
     CHECK(value_total(f.c, f.state) == 25 * (3731 - 3731 / 4));
     f.state.economy_phase = 5;
@@ -135,9 +142,9 @@ TEST_CASE("value, monthly results and the phase-adjusted asset value", "[sim][ci
     REQUIRE(out.size() == 1);
     CHECK(out[0].m == 3);
     CHECK(out[0].r == 1);
-    CHECK(f.c.state.subs.counter[0] == 4);
+    CHECK(f.c.state.subs.counter[0] == 6 + 4);
     fiscal_year_close(f.c);
-    CHECK(f.c.state.subs.last[0] == 4);
+    CHECK(f.c.state.subs.last[0] == 10);
     CHECK(f.c.state.subs.counter[0] == 0);
 }
 

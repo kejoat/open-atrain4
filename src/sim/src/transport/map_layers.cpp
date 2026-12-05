@@ -176,23 +176,60 @@ bool MapLayers::set_cell_sprite(int x, int y, int level, std::uint8_t sprite) {
         OA4_LOG_ERROR("transport", "set_cell_sprite: cell ({}, {}) level {} outside the map", x, y, level);
         return false;
     }
-    const std::size_t old_type = cell_type(x, y);
-    if (old_type >= kCellTypes) {
-        OA4_LOG_ERROR("transport", "set_cell_sprite: cell ({}, {}) has type {} outside the catalogue", x, y, old_type);
+    const std::size_t t = cell_type(x, y);
+    if (t >= kCellTypes) {
+        OA4_LOG_ERROR("transport", "set_cell_sprite: cell ({}, {}) has type {} outside the catalogue", x, y, t);
         return false;
     }
-    const int type = catalogue_set(db, dc.data(), kCellTypes, kDbLevels, old_type, level, sprite);
-    if (type < 0) {
+    // 1f6e:00aa (city-and-market.md 1.12): the type's 16 sprites with `level` replaced, looked up among entry 0 and
+    // the used entries - also when nothing changes, so an equal lower entry takes the cell over.
+    constexpr auto kWidth = static_cast<std::size_t>(kDbLevels);
+    std::array<std::uint8_t, kWidth> list{};
+    std::copy_n(db.begin() + static_cast<std::ptrdiff_t>(t * kWidth), kWidth, list.begin());
+    list[static_cast<std::size_t>(level)] = sprite;
+    const auto row = [&](std::size_t e) { return db.begin() + static_cast<std::ptrdiff_t>(e * kWidth); };
+    std::size_t k = kCellTypes;
+    for (std::size_t e = 0; e < kCellTypes; ++e) {
+        if ((e == 0 || dc[e] != 0) && std::equal(list.begin(), list.end(), row(e))) {
+            k = e;
+            break;
+        }
+    }
+    if (k == t) {
+        return true;
+    }
+    bool fresh = false;
+    if (k == kCellTypes) {
+        for (std::size_t e = 1; e < kCellTypes; ++e) {
+            if (dc[e] == 0) {
+                k = e;
+                fresh = true;
+                break;
+            }
+        }
+    }
+    if (k == kCellTypes) {
         OA4_LOG_ERROR("transport", "set_cell_sprite: cell catalogue full, cell ({}, {}) level {} keeps type {}", x, y,
-                      level, old_type);
+                      level, t);
         return false;
+    }
+    // Release t (chosen before, so a new entry is never t itself): below 1 its first 12 sprites become 0xFF, the last
+    // 4 keep their values (quirk).
+    dc[t] = static_cast<std::uint16_t>(dc[t] - 1U);
+    if (static_cast<std::int16_t>(dc[t]) < 1) {
+        std::fill_n(row(t), 12, std::uint8_t{0xFF});
+        dc[t] = 0;
+    }
+    if (fresh) {
+        std::copy(list.begin(), list.end(), row(k));
+        dc[k] = 1;
+    } else {
+        ++dc[k];
     }
     const std::size_t i = index(x, y);
-    const auto t = static_cast<unsigned>(type);
-    mb[i] = static_cast<std::uint8_t>(t & 0xFFU);
-    mr[i] = static_cast<std::uint16_t>((mr[i] & ~0x3000U) | (((t >> 8U) & 3U) << 12U));
-    OA4_LOG_TRACE("transport", "set_cell_sprite ({}, {}) L{} = {:#04x}: type {} -> {}", x, y, level, sprite, old_type,
-                  type);
+    mb[i] = static_cast<std::uint8_t>(k & 0xFFU);
+    mr[i] = static_cast<std::uint16_t>((mr[i] & ~0x3000U) | (((k >> 8U) & 3U) << 12U));
+    OA4_LOG_TRACE("transport", "set_cell_sprite ({}, {}) L{} = {:#04x}: type {} -> {}", x, y, level, sprite, t, k);
     return true;
 }
 

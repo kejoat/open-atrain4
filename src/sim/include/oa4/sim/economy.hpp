@@ -54,12 +54,19 @@ void daily(GameState& state, World& world, Events& events);
 // check_game_end (11): win >= 1.9e9, lose cash <= 0 or year overflow, else the cash milestones.
 [[nodiscard]] Outcome check_game_end(GameState& state, Events& events);
 
-// New game money (12): cash 12.5 million units, map values divided by 4, one daily run with new_game_setup set.
+// New game (12) after the map's AV values are in `state` (A-IV price, phase, held shares, weekday and the clock as
+// the loader leaves it): cash 12.5 million units and the map values divided by 4, World::on_new_game_list, the date
+// 1 April year 1 0:00 (the weekday stays), World::on_new_game_prices, the valuation and one daily run with
+// new_game_setup set, then the scenario's A-IV holding (scenario 1..10; 0 keeps the AV value),
+// World::on_new_game_shares and the recomputed tax due.
 struct NewGameMapValues {
     std::int32_t stammkapital = 0;
     std::int32_t profit = 0;
     std::int32_t loans = 0;
+    unsigned scenario = 0;
 };
+// A-IV shares held at the start of scenario 1..10 (DS:0x1A76, city-and-market.md 4.1); 0 outside 1..10.
+[[nodiscard]] std::uint16_t scenario_share_count(unsigned scenario) noexcept;
 void start_new_game(GameState& state, World& world, Events& events, const NewGameMapValues& map);
 
 }  // namespace oa4::sim::economy

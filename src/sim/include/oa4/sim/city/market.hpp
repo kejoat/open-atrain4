@@ -42,8 +42,14 @@ void stock_history_shift(GameState& state);
 void stock_weekly(City& city, GameState& state);
 // Tuesday 10:00 broker event (2696:0602).
 void stock_broker_event(City& city, GameState& state);
-// Load: the volumes (not saved) are divided by the scenario divisor (saves.md 2.6).
+// Outside A-IV holder 5c31:D728 at a new game: 0 / 2000 / 3000 / 2000 for scenarios 1..4, else 4000 (4.1).
+[[nodiscard]] std::uint16_t scenario_outside_holder(unsigned scenario) noexcept;
+// Load and new game: the volumes (not saved) are divided by the scenario divisor (saves.md 2.6, economy.md 12 step 8).
 void stock_on_load(City& city);
+// Subsidiary market list builder 5388:1002 (3.5), run once by a new game (economy.md 12 step 4). Only its random
+// draws matter for the simulation; the list itself belongs to the trade window (not modelled). Returns the number of
+// list entries.
+unsigned subsidiary_market_list(City& city, GameState& state);
 
 enum class TradeResult : std::uint8_t { ok, closed, invalid, over_volume, no_cash, over_held };
 
