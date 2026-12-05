@@ -16,5 +16,6 @@ openA4_add_module(mods
         src/mod_texts.cpp
         src/mod_maps.cpp
         src/mod_setup.cpp
+        src/art_check.cpp
     DEPS oa4::core oa4::formats oa4::content oa4::sim)
 target_link_libraries(oa4_mods PRIVATE libzip::zip)
