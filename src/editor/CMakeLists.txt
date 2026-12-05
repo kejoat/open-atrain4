@@ -11,5 +11,6 @@ openA4_add_module(editor
         src/journal.cpp
         src/scenario.cpp
         src/template.cpp
+        src/terrain.cpp
         src/validator.cpp
     DEPS oa4::core oa4::formats oa4::world oa4::sim oa4::save)

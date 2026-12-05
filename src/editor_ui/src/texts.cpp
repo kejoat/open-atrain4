@@ -43,7 +43,7 @@ constexpr std::array<Entry, static_cast<std::size_t>(Str::count_)> kTexts{{
     {"Prüfung", "Validation"},
     {"Verlauf", "History"},
     {"Auswählen", "Select"},
-    {"Höhe (roh)", "Height (raw)"},
+    {"Gelände", "Terrain"},
     {"Boden", "Ground"},
     {"Gebäude", "Buildings"},
     {"Hochhäuser", "Towers"},
@@ -53,10 +53,8 @@ constexpr std::array<Entry, static_cast<std::size_t>(Str::count_)> kTexts{{
     {"Fahrzeuge", "Vehicles"},
     {"Szenario", "Scenario"},
     {"Folgt mit einem späteren Paket (M9.4 bis M9.9).", "Comes with a later package (M9.4 to M9.9)."},
-    {"Linksklick hebt, Rechtsklick senkt den Eckpunkt jeder Zelle im Pinsel um eine Ebene (ohne Regeln, M9.4 "
-     "bringt die Geländewerkzeuge).",
-     "Left click raises, right click lowers the corner point of every cell in the brush by one level (no rules; "
-     "M9.4 brings the terrain tools)."},
+    {"Heben, Senken, Einebnen, Glätten, Höhe setzen und Wasser mit dem runden Pinsel.",
+     "Raise, lower, level, smooth, set height and water with the round brush."},
     {"Arbeitsebene", "Working level"},
     {"Oberfläche", "Surface"},
     {"Pinselgröße", "Brush size"},

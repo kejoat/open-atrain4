@@ -101,6 +101,10 @@ std::string_view refusal_name(Refusal r) noexcept {
             return "table_full";
         case Refusal::sim_refused:
             return "sim_refused";
+        case Refusal::occupied:
+            return "occupied";
+        case Refusal::terrain_conflict:
+            return "terrain_conflict";
     }
     return "?";
 }
@@ -505,6 +509,22 @@ Result Document::run(const Command& c) {
                 }
                 av_.state.economy_index = static_cast<std::int16_t>(e.value);
                 return {};
+            },
+            [&](const TerrainEdit& e) -> Result {
+                const terrain::Plan p = terrain::apply(m, e);
+                switch (p.outcome) {
+                    case terrain::Outcome::ok:
+                        return {};
+                    case terrain::Outcome::invalid_argument:
+                        return refuse(Refusal::invalid_argument, p.message);
+                    case terrain::Outcome::occupied:
+                        return refuse(Refusal::occupied, p.message);
+                    case terrain::Outcome::catalogue_full:
+                        return refuse(Refusal::catalogue_full, p.message);
+                    case terrain::Outcome::conflict:
+                        return refuse(Refusal::terrain_conflict, p.message);
+                }
+                return refuse(Refusal::invalid_argument, p.message);
             },
         },
         c);

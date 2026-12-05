@@ -22,7 +22,6 @@ namespace fs = std::filesystem;
 
 namespace {
 
-constexpr int kQuarterStep = 4;  // one level per click (raw height tool)
 constexpr std::int32_t kMaxBrush = 9;
 
 std::string hex(unsigned v, int digits) {
@@ -249,6 +248,29 @@ void EditorShell::paint(render::Point cell) {
     }
 }
 
+void EditorShell::stroke_terrain(render::Point cell, bool secondary) {
+    if (!doc_) {
+        return;
+    }
+    const bool own = !stroke_open_;
+    if (own || !terrain_.in_stroke()) {
+        terrain_.start(*doc_, cell, secondary);
+    }
+    if (own) {
+        begin_stroke(terrain_.stroke_label().c_str());
+    }
+    if (const std::optional<editor::TerrainEdit> e = terrain_.next(cell, brush_ - 1)) {
+        const editor::Result r = doc_->execute(*e);
+        if (!r.ok()) {
+            OA4_LOG_WARN("editor.ui", "terrain refused: {}", r.message);
+            set_status(Str::status_refused, r.message);
+        }
+    }
+    if (own) {
+        end_stroke();
+    }
+}
+
 void EditorShell::demolish(render::Point cell) {
     if (!doc_) {
         return;
@@ -262,6 +284,7 @@ void EditorShell::demolish(render::Point cell) {
 }
 
 void EditorShell::end_stroke() {
+    terrain_.finish();
     if (!doc_ || !stroke_open_) {
         return;
     }
@@ -403,6 +426,7 @@ void EditorShell::run_action(Action action) {
                 stroke_open_ = false;
                 doc_->rollback();
                 stroke_cells_.clear();
+                terrain_.finish();
                 OA4_LOG_DEBUG("editor.ui", "stroke cancelled");
             }
             selection_.reset();
@@ -460,10 +484,24 @@ std::vector<OverlayShape> EditorShell::overlay_shapes() const {
     const OverlayInput in{.cursor = cursor_,
                           .selection = selection_,
                           .brush = brush_,
-                          .show_brush = tool_ == Tool::height,
+                          .show_brush = tool_ == Tool::ground,  // the terrain tool draws its own preview below
                           .markers = marker_cells_,
                           .working_level = working_level_};
-    return build_overlays(view_.viewport(), doc_->map().mh, overlays_, in);
+    std::vector<OverlayShape> out = build_overlays(view_.viewport(), doc_->map().mh, overlays_, in);
+    if (tool_ == Tool::height && cursor_ && overlays_.enabled && overlays_.brush) {
+        // The terrain brush preview: brush cells, cells the propagation moves too (grid style), blocked cells (marker).
+        const TerrainPreview& p = terrain_.preview(*doc_, *cursor_, brush_ - 1);
+        const auto add = [&](OverlayKind kind, const std::vector<render::Point>& cells) {
+            for (const render::Point c : cells) {
+                out.push_back({.kind = kind,
+                               .diamond = render::cell_diamond(view_.viewport(), doc_->map().mh, c, working_level_)});
+            }
+        };
+        add(OverlayKind::brush, p.brush);
+        add(OverlayKind::grid, p.follow);
+        add(OverlayKind::marker, p.blocked);
+    }
+    return out;
 }
 
 void EditorShell::autosave_tick(std::chrono::steady_clock::time_point now) {
@@ -745,6 +783,7 @@ void EditorShell::ui_tools() {
         }
         if (tool_ == Tool::height) {
             ImGui::TextWrapped("%s", t(Str::tool_height_hint));
+            terrain_.ui_panel(lang_);
         }
     }
     ImGui::End();
@@ -1045,14 +1084,17 @@ void EditorShell::ui_map_input(const render::Presentation& where) {
         return;
     }
     if (tool_ == Tool::height && cursor_) {
+        // The terrain tool: one transaction per mouse stroke, one brush application per cell entered.
         for (const auto& [button, delta] :
-             {std::pair{ImGuiMouseButton_Left, kQuarterStep}, std::pair{ImGuiMouseButton_Right, -kQuarterStep}}) {
-            if (ImGui::IsMouseClicked(button)) {
-                begin_stroke(delta > 0 ? "raise height" : "lower height");
+             {std::pair{ImGuiMouseButton_Left, 1}, std::pair{ImGuiMouseButton_Right, -1}}) {
+            const bool secondary = delta < 0;
+            if (ImGui::IsMouseClicked(button) && !stroke_open_) {
+                terrain_.start(*doc_, *cursor_, secondary);
+                begin_stroke(terrain_.stroke_label().c_str());
                 stroke_delta_ = delta;
             }
             if (stroke_open_ && stroke_delta_ == delta && ImGui::IsMouseDown(button)) {
-                stroke_height(*cursor_, delta);
+                stroke_terrain(*cursor_, secondary);
             }
             if (stroke_open_ && stroke_delta_ == delta && ImGui::IsMouseReleased(button)) {
                 end_stroke();

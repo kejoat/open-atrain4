@@ -111,6 +111,12 @@ shown as information). The validator reports F as error, B as warning (E3), R as
 - Water: cells whose type has `DB(3) = 0x34` with all corners below 12 are drawn as water by the sprite, not the
   terrain (maps.md Terrain step 1); ids 0x70–0x77 take their frame from MH bits 6–7. The water tool sets both the
   cell type (from the catalogue) and the corner heights; exact stacks of shore cells are taken from M9.0 findings.
+- Implemented in M9.4 (`src/editor/terrain.*`, command `terrain`): the brush points are pinned (shifted, set, or
+  clamped mid-range of their neighbours for smooth) and every other corner point is clamped into
+  [max(d − 4·dist), min(d + 4·dist)] over the pinned points, the smallest change that keeps the spread; cells count as
+  occupied when they have a DR sprite, an MA byte or a DB sprite other than ground 0–6, scatter 0x30–0x32, water
+  0x34/0x35/0x70–0x77, soil 0x36 or the buildable ids 0xB3/0xBC/0xBD. Water sets DB(3) = 0x34 and the corners to the
+  water height (< 12); shore stacks stay open (M9.0).
 
 ### 4.2 Cell types and the DB catalogue (`MB`, `MR` bits 12–13, `DB`, `DC`; maps.md, saves.md 8)
 
