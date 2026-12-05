@@ -371,6 +371,11 @@ void GameSession::attach_models(const world::GameTables* tables) {
         for (const world::DgroupWindow& w : tables->city_windows) {
             city_->tables.load(w.ds, w.bytes);
         }
+        // Like the sim run: patched EXE rules into the city tables, then the news memory and building prices.
+        if (rule_set_) {
+            rule_set_->apply_to(net_->tables, city_->tables);
+        }
+        city_->init_from_tables();
         city_->rng = &sim_->rng();
         load_subsidiaries(av_, city_->state.subs);
     }

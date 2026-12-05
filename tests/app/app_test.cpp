@@ -5,11 +5,13 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
 #include "../test_tmp.hpp"
 #include "../ui/ui_test_support.hpp"
+#include "oa4/app/audio/sound_board.hpp"
 #include "oa4/app/display_fit.hpp"
 #include "oa4/app/game_app.hpp"
 #include "oa4/app/game_data.hpp"
@@ -23,8 +25,12 @@
 #include "oa4/mods/mod_maps.hpp"
 #include "oa4/mods/mod_setup.hpp"
 #include "oa4/save/save_set.hpp"
+#include "oa4/sim/city/state.hpp"
+#include "oa4/sim/city/tables.hpp"
 #include "oa4/sim/simulation.hpp"
+#include "oa4/sim/transport/tables.hpp"
 #include "oa4/ui/map_scroll.hpp"
+#include "oa4/world/game_tables.hpp"
 
 namespace {
 
@@ -234,6 +240,8 @@ TEST_CASE("settings round trip, DIP.DAT defaults, user folders", "[app][settings
     s.hour12 = true;
     s.speed = 62;
     s.zoom = 3;
+    s.music_volume = 40;
+    s.effects_volume = 0;
     s.editor_ui_scale = 150;
     s.extras.smooth_scrolling = true;
     CHECK(s.rules.vanilla());  // a fresh install: every fix and tweak off
@@ -314,6 +322,42 @@ TEST_CASE("session: new game, ticks, save and load without the transport model",
     CHECK(loaded->state().cash == s->state().cash);
     CHECK_THROWS_AS(app::GameSession::load(root / "nothing", nullptr), app::SessionError);
     CHECK_THROWS_AS(app::GameSession::new_game(map, 11, nullptr), app::SessionError);
+}
+
+// Zero-filled DGROUP windows over the model's ranges, with a news byte and the first building price set.
+world::GameTables synthetic_model_tables() {
+    world::GameTables t;
+    for (const auto& r : sim::transport::kDsRanges) {
+        t.transport.windows.push_back({r.begin, std::vector<std::uint8_t>(r.end - r.begin, 0)});
+    }
+    for (const auto& r : sim::city::kCityDsRanges) {
+        world::DgroupWindow w{r.begin, std::vector<std::uint8_t>(r.end - r.begin, 0)};
+        if (r.begin <= sim::city::kDsNewsBegin && sim::city::kDsNewsBegin < r.end) {
+            w.bytes[sim::city::kDsNewsBegin + 3 - r.begin] = 0x5A;
+        }
+        if (r.begin <= sim::city::kDsBuildingPrices && sim::city::kDsBuildingPrices < r.end) {
+            w.bytes[sim::city::kDsBuildingPrices - r.begin] = 0xD2;  // 0x04D2 = 1234
+            w.bytes[sim::city::kDsBuildingPrices + 1 - r.begin] = 0x04;
+        }
+        t.city_windows.push_back(std::move(w));
+    }
+    return t;
+}
+
+TEST_CASE("session: the city model starts from the tables in a new and a loaded game", "[app][session]") {
+    const fs::path root = temp_dir("session-city");
+    const fs::path map = write_map(root);
+    const world::GameTables tables = synthetic_model_tables();
+    auto s = app::GameSession::new_game(map, 1, &tables);
+    REQUIRE(s != nullptr);
+    REQUIRE(s->city() != nullptr);
+    CHECK(s->city()->state.news.mem.at(3) == 0x5A);
+    CHECK(s->city()->state.building_prices[0] == 1234);
+    REQUIRE(s->save(root / "SAV01").ok());
+    auto loaded = app::GameSession::load(root / "SAV01", &tables);
+    REQUIRE(loaded->city() != nullptr);
+    CHECK(loaded->city()->state.news.mem.at(3) == 0x5A);
+    CHECK(loaded->city()->state.building_prices[0] == 1234);
 }
 
 TEST_CASE("screen flow: title, new game, map, save, load, windows, quit", "[app][flow]") {
@@ -1056,7 +1100,7 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK(fb.at({o.x, o.y}) == ui::colour::black);
     CHECK(fb.at({o.x + 1, o.y + 1}) == ui::colour::dark);
     CHECK(fb.at({o.x + 3, o.y + 3}) == ui::colour::light_grey);
-    CHECK(fb.at({o.x + 407, o.y + 326}) == ui::colour::black);  // 408 x 327 with the remake section
+    CHECK(fb.at({o.x + 407, o.y + 363}) == ui::colour::black);  // 408 x 364 with the remake section
     // Section bar (`D`): grey outline, white inside.
     CHECK(fb.at({o.x + 8, o.y + 9}) == ui::colour::grey);
     CHECK(fb.at({o.x + 9, o.y + 10}) == ui::colour::white);
@@ -1074,6 +1118,14 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK(fb.at({o.x + 8 + 96 + 2, o.y + 224 + 2}) == ui::colour::grey);
     CHECK(fb.at({o.x + 208 + 2, o.y + 224 + 2}) == ui::colour::grey);
     CHECK(fb.at({o.x + 208 + 96 + 2, o.y + 224 + 2}) == 0xCB);
+    // Volume row (y 320): caption bars, - and + buttons (56 wide), the value bar between them; none chosen.
+    CHECK(fb.at({o.x + 8, o.y + 320}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 9, o.y + 321}) == ui::colour::white);
+    CHECK(fb.at({o.x + 208, o.y + 320}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 8 + 2, o.y + 335 + 2}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 8 + 192 - 56 + 2, o.y + 335 + 2}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 8 + 57, o.y + 335}) == ui::colour::grey);  // the value bar's outline
+    CHECK(fb.at({o.x + 8 + 57 + 1, o.y + 335 + 1}) == ui::colour::white);
 
     click(a, {o.x + 336 + 20, o.y + 123 + 5});  // NACHRICHT AUS
     CHECK_FALSE(a.settings().messages);
@@ -1099,6 +1151,87 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK(a.menu_open());
 }
 
+namespace {
+
+// An audio sink that only remembers the gains it was given.
+class GainSink final : public app::audio::AudioSink {
+public:
+    void play(app::audio::Channel /*c*/, std::span<const std::int16_t> /*s*/, std::uint32_t /*rate*/,
+              std::uint16_t /*channels*/) override {}
+    void queue(app::audio::Channel /*c*/, std::span<const std::int16_t> /*s*/) override {}
+    void stop(app::audio::Channel /*c*/) override {}
+    [[nodiscard]] std::size_t queued_samples(app::audio::Channel /*c*/) const override { return 0; }
+    void set_volume(app::audio::Channel c, float gain) override { gains[static_cast<std::size_t>(c)] = gain; }
+    [[nodiscard]] float music() const { return gains[static_cast<std::size_t>(app::audio::Channel::music)]; }
+    [[nodiscard]] float effects() const { return gains[static_cast<std::size_t>(app::audio::Channel::effects)]; }
+    std::array<float, 2> gains{1.0F, 1.0F};
+};
+
+}  // namespace
+
+TEST_CASE("Optionen: the volume rows change, play, wheel and save the music and effects volume",
+          "[app][options][audio]") {
+    Fixture fx;
+    GainSink sink;
+    app::AppResources res = fx.resources();
+    res.audio_out = &sink;
+    app::AppConfig config = fx.config();
+    config.persist_settings = true;
+    const fs::path file = config.dirs.config_file();
+    REQUIRE(app::ensure_user_dirs(config.dirs, nullptr));
+    app::GameApp a(res, config, app::Settings{});
+    a.set_canvas({640, 480});
+    click(a, menu_item(3));  // Optionen
+    REQUIRE(a.window_name() == "options");
+    const render::Point o{136, ui::system_menu_slot_position(3).y};
+    const int row = o.y + 335 + 5;
+    CHECK(a.settings().music_volume == 100);
+    click(a, {o.x + 8 + 20, row});  // music -
+    CHECK(a.settings().music_volume == 90);
+    CHECK(sink.music() == 0.9F);
+    CHECK(sink.effects() == 1.0F);
+    click(a, {o.x + 8 + 20, row});
+    click(a, {o.x + 8 + 20 + 136, row});  // music +
+    CHECK(a.settings().music_volume == 90);
+    click(a, {o.x + 208 + 20, row});  // effects -
+    CHECK(a.settings().effects_volume == 90);
+    CHECK(sink.effects() == 0.9F);
+    // Keys: - / + music, , / . effects; the ends clamp at 0 and 100.
+    for (int i = 0; i < 12; ++i) {
+        a.input().key({.key = ui::Key::character, .ch = '-'});
+        a.frame(0);
+    }
+    CHECK(a.settings().music_volume == 0);
+    CHECK(sink.music() == 0.0F);
+    a.input().key({.key = ui::Key::character, .ch = '+'});
+    a.frame(0);
+    CHECK(a.settings().music_volume == 10);
+    a.input().key({.key = ui::Key::character, .ch = ','});
+    a.frame(0);
+    CHECK(a.settings().effects_volume == 80);
+    for (int i = 0; i < 2; ++i) {
+        a.input().key({.key = ui::Key::character, .ch = '.'});
+        a.frame(0);
+    }
+    CHECK(a.settings().effects_volume == 100);
+    // The wheel over the music section turns the music volume, elsewhere in the window it does nothing.
+    a.wheel(0, 2, false, {o.x + 50, o.y + 330});
+    CHECK(a.settings().music_volume == 30);
+    a.wheel(0, -1, false, {o.x + 50, o.y + 330});
+    CHECK(a.settings().music_volume == 20);
+    a.wheel(0, 5, false, {o.x + 50, o.y + 100});
+    CHECK(a.settings().music_volume == 20);
+    // The value bar shows the number, 0 shows AUS (pixels differ between two values).
+    click(a, {300, 300}, ui::Button::right);
+    CHECK_FALSE(a.window_open());
+    // Saved: a new run reads the values back.
+    bool found = false;
+    const app::Settings stored = app::load_settings(file, found);
+    CHECK(found);
+    CHECK(stored.music_volume == 20);
+    CHECK(stored.effects_volume == a.settings().effects_volume);
+}
+
 TEST_CASE("Optionen sits at the capture's place inside the centred 640x480 area on a widescreen canvas",
           "[app][options][ui]") {
     Fixture fx;
@@ -1115,7 +1248,7 @@ TEST_CASE("Optionen sits at the capture's place inside the centred 640x480 area 
     const render::Point o{(1280 - 640) / 2 + 136, ui::system_menu_slot_position(3).y};
     CHECK(fb.at({o.x, o.y}) == ui::colour::black);
     CHECK(fb.at({o.x + 1, o.y + 1}) == ui::colour::dark);
-    CHECK(fb.at({o.x + 407, o.y + 326}) == ui::colour::black);
+    CHECK(fb.at({o.x + 407, o.y + 363}) == ui::colour::black);
     CHECK(fb.at({o.x - 1, o.y + 100}) != ui::colour::black);
 }
 
