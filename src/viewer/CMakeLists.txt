@@ -29,7 +29,8 @@ if(OPENA4_BUILD_TESTS)
     add_test(NAME viewer.selftest-synthetic
              COMMAND openA4-viewer --selftest-load-all --data "${CMAKE_CURRENT_BINARY_DIR}/synthetic-data")
     set_tests_properties(viewer.smoke-browser viewer.selftest-synthetic PROPERTIES DEPENDS viewer.make-synthetic-data)
-    # M8.5: a synthetic mod over the synthetic data; the self test must use 7 replacements and reject 1 (wrong size).
+    # M8.5 + D6 (b): a synthetic mod over the synthetic data; the self test must use 9 replacements (2 of them HD art)
+    # and reject 2 (wrong sizes).
     add_test(NAME viewer.make-synthetic-mod
              COMMAND openA4-viewer --write-synthetic-mod "${CMAKE_CURRENT_BINARY_DIR}/synthetic-mods/synthetic_art")
     add_test(NAME viewer.selftest-mod
@@ -37,7 +38,7 @@ if(OPENA4_BUILD_TESTS)
                      --mods-dir "${CMAKE_CURRENT_BINARY_DIR}/synthetic-mods")
     set_tests_properties(viewer.selftest-mod PROPERTIES
         DEPENDS "viewer.make-synthetic-data;viewer.make-synthetic-mod"
-        PASS_REGULAR_EXPRESSION "mods: 1 loaded, 7 replacement\\(s\\) used, 1 rejected\n0 failure\\(s\\)")
+        PASS_REGULAR_EXPRESSION "mods: 1 loaded, 9 replacement\\(s\\) used, 2 rejected\n0 failure\\(s\\)")
     add_test(NAME viewer.smoke-browser-mod
              COMMAND openA4-viewer --headless --frames 20 --data "${CMAKE_CURRENT_BINARY_DIR}/synthetic-data"
                      --mods-dir "${CMAKE_CURRENT_BINARY_DIR}/synthetic-mods" --log-level debug)
