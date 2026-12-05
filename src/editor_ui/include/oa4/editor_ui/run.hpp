@@ -16,9 +16,9 @@ class Window;
 namespace oa4::editor_ui {
 
 struct RunOptions {
-    std::filesystem::path open;     // map/save folder to open; empty = a new blank map
-    std::filesystem::path save_as;  // after the last frame: Save as into this folder (smoke tests)
-    std::uint64_t frames = 0;       // stop after n frames (0 = until closed)
+    std::filesystem::path open{};     // map/save folder to open; empty = a new blank map
+    std::filesystem::path save_as{};  // after the last frame: Save as into this folder (smoke tests)
+    std::uint64_t frames = 0;         // stop after n frames (0 = until closed)
     std::int32_t fps = 60;
     bool headless = false;  // no frame limit
 };

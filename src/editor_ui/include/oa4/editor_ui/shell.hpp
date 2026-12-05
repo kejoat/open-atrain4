@@ -32,8 +32,8 @@ namespace oa4::editor_ui {
 
 // A map the open dialog offers (the player's MAP01..MAP10).
 struct KnownMap {
-    std::string name;  // UTF-8 for the list
-    std::filesystem::path folder;
+    std::string name{};  // UTF-8 for the list
+    std::filesystem::path folder{};
 };
 
 // What the editor draws with: the game's map graphics and tables, or the built-in preview set (preview.hpp).
@@ -47,7 +47,7 @@ struct EditorResources {
 };
 
 struct EditorConfig {
-    std::filesystem::path user_root;  // per-user data folder (editor/maps, editor/autosave); empty = no autosave
+    std::filesystem::path user_root{};  // per-user data folder (editor/maps, editor/autosave); empty = no autosave
     Lang lang = Lang::de;
     bool autosave = true;
 };
@@ -55,7 +55,7 @@ struct EditorConfig {
 // A validation message with its cell (filled by the validator, M9.10).
 struct Marker {
     render::Point cell{};
-    std::string text;  // UTF-8
+    std::string text{};  // UTF-8
 };
 
 // True when `folder` is a map/save folder without an editor provenance (an original map, E5/E8): it is opened
@@ -163,10 +163,10 @@ private:
 
     std::unique_ptr<editor::Document> doc_;
     std::optional<world::MapData> map_;
-    std::string drawn_hash_;
+    std::string drawn_hash_{};
     render::MapViewport drawn_view_{};
     bool picture_dirty_ = true;
-    std::filesystem::path folder_;
+    std::filesystem::path folder_{};
     bool read_only_ = false;
     std::unique_ptr<editor::Autosaver> autosaver_;
 
@@ -190,7 +190,7 @@ private:
     bool save_dialog_ = false;
     std::array<char, 1024> path_buf_{};  // open dialog
     std::array<char, 64> name_buf_{};    // save-as dialog
-    std::string status_;
+    std::string status_{};
     bool quit_ = false;
 };
 

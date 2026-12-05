@@ -9,9 +9,9 @@
 namespace oa4::editor_ui {
 
 struct PreviewSet {
-    render::MapGraphics graphics;
-    world::GameTables tables;
-    formats::Palette palette;
+    render::MapGraphics graphics{};
+    world::GameTables tables{};
+    formats::Palette palette{};
 };
 
 [[nodiscard]] PreviewSet make_preview_set();
