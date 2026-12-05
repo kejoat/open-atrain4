@@ -5,10 +5,13 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
+#include "../formats/mux_writer.hpp"
 #include "../test_tmp.hpp"
 #include "../ui/ui_test_support.hpp"
 #include "oa4/app/audio/sound_board.hpp"
@@ -1782,4 +1785,48 @@ TEST_CASE("Boerse in widescreen: its palette inside the centred 640x480 area, th
     click(a, {960, 540}, ui::Button::right);  // Esc closes the Börse: one palette again
     CHECK_FALSE(a.palette_layers().window.has_value());
     CHECK(a.palette() == before.screen);
+}
+
+TEST_CASE("intro videos play over the title screen; Esc skips a list, the title follows", "[app][video]") {
+    namespace mx = oa4::test::mux;
+    Fixture fx;
+    const fs::path media = temp_dir("media");
+    const auto video = [](std::uint8_t colour) {
+        mx::Bytes b;
+        mx::chunk(b, formats::mux_chunk::palette, mx::Bytes(768, 0xFC));
+        mx::chunk(b, formats::mux_chunk::frame,
+                  mx::frame_record(0, mx::encode(mx::Bytes(640U * 480U, colour), nullptr), false));
+        return mx::mux_file(640, 480, {b, mx::end_block()});
+    };
+    const auto write = [&](const char* name, const mx::Bytes& bytes) {
+        std::ofstream out(media / name, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    };
+    const auto text = [](std::string_view s) { return mx::Bytes(s.begin(), s.end()); };
+    write("MUXS1.CFG", text("a.mux\r\n"));
+    write("MUXS2HP.CFG", text("b.mux\r\n"));
+    write("A.MUX", video(33));
+    write("B.MUX", video(44));
+    app::AppResources res = fx.resources();
+    res.find_media = [media](std::string_view name) -> std::optional<fs::path> {
+        const fs::path p = media / std::string(name);
+        return fs::exists(p) ? std::optional<fs::path>(p) : std::nullopt;
+    };
+    app::AppConfig cfg = fx.config();
+    cfg.intro_videos = true;
+    app::GameApp a(res, cfg, app::Settings{});
+    a.set_canvas({640, 480});
+    REQUIRE(a.video_playing());
+    a.frame(0);
+    CHECK(a.framebuffer().at({100, 100}) == 33);
+    REQUIRE(a.video_palette() != nullptr);
+    CHECK(a.video_palette()->colors[5] == formats::Rgb{255, 255, 255});
+    a.input().key({.key = ui::Key::escape});
+    a.frame(0);  // MUXS1 skipped: the German list starts
+    REQUIRE(a.video_playing());
+    CHECK(a.framebuffer().at({100, 100}) == 44);
+    a.frame(200'000);  // past its single frame: done, back to the title
+    CHECK_FALSE(a.video_playing());
+    CHECK(a.video_palette() == nullptr);
+    CHECK(a.on_title_screen());
 }

@@ -480,6 +480,19 @@ bool SoundBoard::clip_playing() const {
     return sink_ != nullptr && (sink_->queued_samples(Channel::effects) > 0 || !speech_.empty());
 }
 
+void SoundBoard::play_video_sound(const formats::PcmSound& sound) {
+    if (!effects_audible() || sound.samples.empty() || sound.sample_rate == 0) {
+        return;
+    }
+    stop_clips();
+    sink_->play(Channel::effects, sound.samples, sound.sample_rate, sound.channels);
+    OA4_LOG_DEBUG("audio", "video sound: {} samples at {} Hz", sound.samples.size(), sound.sample_rate);
+}
+
+void SoundBoard::stop_video_sound() {
+    stop_clips();
+}
+
 ui::VoiceHooks SoundBoard::voice_hooks() {
     ui::VoiceHooks h;
     h.start = [this](const std::string& name) { voice_ = play_clip(name); };
