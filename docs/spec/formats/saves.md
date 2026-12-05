@@ -23,8 +23,11 @@ Conventions as in [`../economy.md`](../economy.md): Ghidra addresses `SSSS:OOOO`
   through the drives marked present in `DS:0x0E3E + 2·n`); maps are loaded from the drive in `DS:0x255C` (*guess*: the CD drive).
   The path has no directory part, so it is relative to the current directory of that drive.
 - The game **never creates** the folder: the installer ships `SAV01…SAV10` each with an empty marker file `SAV`. Some
-  CD maps carry a file `MAP` (182 bytes = the 13 file names, each padded to 12 characters + CR LF) or an empty one.
-  Neither marker is referenced by `_.EXE` *(code: no string)*; they are installer/copy artefacts.
+  CD maps carry a file `MAP` (182 bytes = the 13 file names, each padded to 12 characters + CR LF) or an empty one,
+  and every CD map folder (German CD, MAP01…MAP10) also holds an 8-byte `SAV` file of ASCII text (four different
+  contents). Neither marker is referenced by `_.EXE` *(code: no string)*; they are installer/copy artefacts. The
+  editor's Save as writes the 13 map files byte-identically (with at most one marker file and `OPENA4.JSON`); it does
+  not copy a CD map's `SAV` artefact.
 - Files, sizes and their memory buffers. Order = the order in which the game reads **and** writes them:
 
 | # | File | Bytes | Buffer | Content | Section |
