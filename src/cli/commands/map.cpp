@@ -32,7 +32,8 @@ using oa4::world::MapData;
 
 constexpr std::string_view kUsage =
     "usage: map info <folder> [--exe <_.EXE>] [--tv <TV.DAT>] [--cell x,y] [--rotate]\n"
-    "       map validate <folder> [--exe <_.EXE>] [--quiet]  (exit code 1 = format errors)\n"
+    "       map validate <folder|package> [--exe <_.EXE>] [--quiet] [--folder <maps folder>] [--days N]\n"
+    "                    (exit code 1 = format errors or a failed smoke run; --days N needs --exe)\n"
     "       map rules  (the validator rule catalogue as markdown)\n"
     "       map render <folder> --exe <_.EXE> --out <file.png> [options]  (see: map render --help)\n"
     "       map export <folder|package> --as map|save|package [--out <path>] [--force] [--zip] [--exe <_.EXE>]\n"

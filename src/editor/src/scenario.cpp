@@ -6,6 +6,8 @@
 
 #include "oa4/core/log.hpp"
 #include "oa4/formats/error.hpp"
+#include "oa4/sim/simulation.hpp"
+#include "oa4/sim/transport/transport_world.hpp"
 
 namespace oa4::editor {
 namespace {
@@ -136,6 +138,50 @@ save::NewGameResult new_game(const Document& doc, bool remake_only, sim::World& 
     } catch (const formats::FormatError& e) {
         throw EditorError(e.what());
     }
+}
+
+SmokeResult smoke_run(const Document& doc, unsigned days, const sim::RuleOptions& rules) {
+    OA4_LOG_SCOPE("editor::smoke_run", "map={} days={}", doc.name(), days);
+    SmokeResult out;
+    sim::transport::Network net = doc.network();
+    net.rules = rules;
+    sim::transport::TransportWorld world{net};
+    try {
+        const save::NewGameResult game = new_game(doc, true, world, rules);
+        sim::Simulation simulation{game.av.state, world, sim::Rng{}, rules};
+        simulation.attach(&net, nullptr);
+        const sim::transport::Counters start = net.counters;
+        while (out.days < days) {
+            out.outcome = simulation.tick();
+            if (out.outcome != sim::Outcome::running) {
+                break;
+            }
+            (void)simulation.take_events();
+            const sim::GameState& s = simulation.state();
+            if (s.sub_tick == 0 && s.hour == 0) {
+                ++out.days;
+            }
+        }
+        const sim::GameState& s = simulation.state();
+        out.moves = net.counters.moves - start.moves;
+        out.arrivals = net.counters.arrivals - start.arrivals;
+        out.boardings = net.counters.boardings - start.boardings;
+        out.cash = s.cash;
+        out.ok = out.outcome == sim::Outcome::running;
+        if (!out.ok) {
+            out.message = std::format("the game ended on {:04}-{:02}-{:02} after {} days (outcome {})", s.year, s.month,
+                                      s.day, out.days, static_cast<int>(out.outcome));
+        }
+    } catch (const std::exception& e) {
+        out.ok = false;
+        out.message = std::format("the run stopped after {} days: {}", out.days, e.what());
+    }
+    if (out.ok) {
+        OA4_LOG_INFO("editor.scenario", "smoke run: {} days, {} moves, cash {}", out.days, out.moves, out.cash);
+    } else {
+        OA4_LOG_ERROR("editor.scenario", "smoke run of {}: {}", doc.name(), out.message);
+    }
+    return out;
 }
 
 }  // namespace oa4::editor

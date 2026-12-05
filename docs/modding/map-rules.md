@@ -3,9 +3,13 @@
 How to use the editor: [`map-editor.md`](map-editor.md) (German: [`map-editor.de.md`](map-editor.de.md)); why these
 rules exist: [`map-format.md`](map-format.md).
 
-The map editor and `openA4-cli map validate <folder> [--exe <_.EXE>] [--quiet]` check a `MAPnn` or `SAVnn` folder
-against the rules below ("will this load and run in the original game?"). The exit code is 0 without errors and 1 with
-errors; warnings and info never fail it. `--exe` adds the checks that need the transport tables of your own `_.EXE`.
+The map editor and `openA4-cli map validate <folder|package> [--exe <_.EXE>] [--quiet] [--folder <maps folder>]
+[--days N]` check a `MAPnn` or `SAVnn` folder, or the maps of a map package (a folder with `mod.json` or a `.zip`;
+`--folder` picks one), against the rules below ("will this load and run in the original game?"). The exit code is 0
+without errors and 1 with errors; warnings and info never fail it. `--exe` adds the checks that need the transport
+tables of your own `_.EXE`. `--days N` (needs `--exe`) adds a headless smoke run: the remake starts a new game from the
+map and runs N game days of the transport and economy model (vehicles, stations, money; the town model is not run);
+a run that stops (an exception or the game ending) is an error.
 
 ## Tiers and severities
 

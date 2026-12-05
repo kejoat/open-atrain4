@@ -18,6 +18,7 @@
 #include "oa4/editor/commands.hpp"
 #include "oa4/editor/document.hpp"
 #include "oa4/editor/export.hpp"
+#include "oa4/editor/scenario.hpp"
 #include "oa4/editor/transport_tools.hpp"
 #include "oa4/editor/validator.hpp"
 #include "oa4/editor/vehicle_tools.hpp"
@@ -531,4 +532,32 @@ TEST_CASE("validator rules 4.8: fixtures and random vehicle sequences", "[editor
         }
         CHECK(m.doc->state_hash() == start);
     }
+}
+
+TEST_CASE("smoke run: the remake's new game runs the placed vehicles for N days", "[editor][vehicle][smoke]") {
+    Lines n;
+    furnish(n);
+    const std::string hash = n.doc->state_hash();
+    const SmokeResult r = smoke_run(*n.doc, 3);
+    INFO(r.message);
+    CHECK(r.ok);
+    CHECK(r.days == 3);
+    CHECK(r.moves > 0);
+    CHECK(r.cash > 0);
+    CHECK(n.doc->state_hash() == hash);  // the document does not change
+
+    // Invalid remake-only options stop the new game: the run fails with the reason.
+    oa4::save::Json info = n.doc->map_info();
+    oa4::save::Json date = oa4::save::Json::object();
+    date.set("year", oa4::save::Json::number(1));
+    date.set("month", oa4::save::Json::number(2));
+    date.set("day", oa4::save::Json::number(30));
+    oa4::save::Json remake = oa4::save::Json::object();
+    remake.set("start_date", std::move(date));
+    info.set("remake_only", std::move(remake));
+    n.doc->set_map_info(std::move(info));
+    const SmokeResult bad = smoke_run(*n.doc, 3);
+    CHECK_FALSE(bad.ok);
+    CHECK(bad.days == 0);
+    CHECK_FALSE(bad.message.empty());
 }

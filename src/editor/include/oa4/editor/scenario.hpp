@@ -44,4 +44,19 @@ struct ScenarioOptions {
 [[nodiscard]] save::NewGameResult new_game(const Document& doc, bool remake_only, sim::World& world = sim::null_world(),
                                            const sim::RuleOptions& rules = {});
 
+// Headless smoke run (roadmap M9.10, `openA4-cli map validate --days N`): the remake's new game from the document
+// (remake-only options honoured) and then `days` game days of the transport and economy model on a copy of the map's
+// network (vehicles, stations, junctions; the town model is not run). The document does not change.
+struct SmokeResult {
+    bool ok = false;
+    unsigned days = 0;  // days completed
+    sim::Outcome outcome = sim::Outcome::running;
+    std::string message{};    // why it failed (exception text or the game outcome), with the date
+    std::uint64_t moves = 0;  // transport counters over the run
+    std::uint64_t arrivals = 0;
+    std::uint64_t boardings = 0;
+    std::int32_t cash = 0;  // at the end
+};
+[[nodiscard]] SmokeResult smoke_run(const Document& doc, unsigned days, const sim::RuleOptions& rules = {});
+
 }  // namespace oa4::editor
