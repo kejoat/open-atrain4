@@ -128,6 +128,7 @@ public:
         grid_.columns = 10;
         grid_.rows = 3;
         grid_.at = {kToolWindowAt.x + 8, kToolWindowAt.y + 32};  // P 2 / 3 at (8, 32): cells from (8, 54)
+        set_wheel_codes(kUp, kDown);                             // the stop list
     }
 
     Step open(WindowContext& ctx) override {
