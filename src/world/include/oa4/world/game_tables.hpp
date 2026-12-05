@@ -102,10 +102,17 @@ struct GameTables {
     // pictures (DS:0x0215, 9 bytes per entry), the row boxes (DS:0x3E78, 5 x x/y/w/h words) and their shifts
     // (DS:0x3EA0, 15 x p1/p2 words).
     std::vector<DgroupWindow> picture_windows{};
+    // DGROUP windows with the message texts the code passes to show_message itself (texts.md "Strings inside
+    // _.EXE"): the secretary's greeting after the first new game (DS:0x52D3) and the stock-market, loan and bank
+    // messages (DS:0x5808..0x5C70, e.g. the takeover warning DS:0x5884). Read with dgroup_text().
+    std::vector<DgroupWindow> text_windows{};
 };
 
 // Byte / little-endian word at DGROUP offset `ds` in `windows`; nullopt when no window holds it.
 [[nodiscard]] std::optional<std::uint8_t> dgroup_u8(std::span<const DgroupWindow> windows, std::uint32_t ds) noexcept;
 [[nodiscard]] std::optional<std::int16_t> dgroup_i16(std::span<const DgroupWindow> windows, std::uint32_t ds) noexcept;
+// NUL-terminated text at DGROUP offset `ds` (at most 256 bytes, within one window); nullopt when no window holds it
+// or it has no terminator there.
+[[nodiscard]] std::optional<std::string> dgroup_text(std::span<const DgroupWindow> windows, std::uint32_t ds);
 
 }  // namespace oa4::world
