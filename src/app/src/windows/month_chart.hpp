@@ -46,7 +46,7 @@ struct Call {
     std::int32_t y2 = 0;
     std::uint8_t colour = 0;
     ui::DrawMode mode = ui::DrawMode::line;
-    std::string text;  // kind text: the two label characters at (x1, y1)
+    std::string text{};  // kind text: the two label characters at (x1, y1)
     friend bool operator==(const Call&, const Call&) = default;
 };
 
