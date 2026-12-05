@@ -1458,10 +1458,10 @@ TEST_CASE("Beenden in a game: HAUPTMENUE ends it to the title screen, an unsaved
     a.frame(1'000'000);
     REQUIRE(a.session()->ticks() > 0);
 
-    const render::Point quit_at = ui::system_menu_slot_position(kMapQuitRow);
+    const render::Point quit_at = ui::system_menu_slot_position(kMapQuitRow, kMenuX800);
     const render::Point strip{quit_at.x + 100, quit_at.y + 64 + 6 + 9};
     alt_key(a, 's');
-    click(a, menu_item(kMapQuitRow));
+    click(a, menu_item(kMapQuitRow, kMenuX800));
     REQUIRE(a.window_name() == "quit");
     click(a, strip);  // unsaved: the first click only asks
     CHECK(a.window_name() == "quit");
@@ -1487,7 +1487,7 @@ TEST_CASE("Beenden in a game: HAUPTMENUE ends it to the title screen, an unsaved
     // A saved game leaves with one click; the title screen's own Beenden has no strip.
     REQUIRE(a.save_slot(1));
     alt_key(a, 's');
-    click(a, menu_item(kMapQuitRow));
+    click(a, menu_item(kMapQuitRow, kMenuX800));
     REQUIRE(a.window_name() == "quit");
     click(a, strip);
     a.frame(0);
