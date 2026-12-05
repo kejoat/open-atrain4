@@ -65,19 +65,19 @@ flowchart LR
   C9 --> C10
 ```
 
-## Tracks and status (2026-12-05 night)
+## Tracks and status (2026-12-05 morning)
 
 | Track | Status |
 |---|---|
-| RE: M3 map view, M4 economy + UI, M5 saves, M6 transport (+ purchase/construction), M7 city/market | done (specs in docs/spec/); M7 emulator verification running |
+| RE: M3 map view, M4 economy + UI, M5 saves, M6 transport (+ purchase/construction), M7 city/market | done (specs in docs/spec/); M7 verified in lock-step with the original (all draws of the first fiscal year on Como and Berlin; Como's year-2 bankruptcy is the original's behaviour) |
 | M3.4 map model, M3.5 map renderer (pixel-identical: Berlin + Seattle, 10 positions, 1,526,131 pixels) | done |
 | M3.6/3.7 camera, widescreen, interactive map app | done |
 | M3.8 exit test | **met**: 3 maps × 5 positions, 3,054,225/3,054,225 pixels identical to the original's code |
 | M4 sim core (clock, economy, bank), M4 UI layer (pixel-identical regions) | done |
 | M5 save/load (all maps round-trip byte-identical) | done; remake saves load in the original (DOSBox, verified) |
-| M6 C++ transport simulation | done (save wiring done); lock-step check vs the original running |
-| M7 C++ city/market | running |
-| M8 mods | **planned**, M8.0 command layer done: packages [`m8.md`](m8.md), design [`../design/mod-api.md`](../design/mod-api.md) (owner decisions D1–D11 open); M8.1 rule catalogue and M8.3 manifest validator can start in parallel with M7, hook dispatch (M8.8) waits for a stable M6/M7 tick |
-| M9 map editor | **planned**: packages [`m9.md`](m9.md), design [`../design/map-editor.md`](../design/map-editor.md) (owner decisions E1–E10 open); M9.0 construction RE and M9.2/M9.3 editor core + shell can start now; track/station/vehicle tools build on the construction commands (drag and station tool with map editing exist since M8.0; M9.1 adds slopes, buildings and the oracle comparison); mod package export needs M8.3/M8.5 |
+| M6 C++ transport simulation | done (save wiring done); lock-step identical to the original (30 days × 7 maps) |
+| M7 C++ city/market | done; fixes from the lock-step specs running (goal: 400 days identical on Como + Berlin) |
+| M8 mods | **M8.0 command layer and M8.3 manifest validator done**; M8.1 next (after the M7 fixes); M8.4 needs D10, M8.7 needs D1/D9: packages [`m8.md`](m8.md), design [`../design/mod-api.md`](../design/mod-api.md) (owner decisions D1–D11 open); hook dispatch (M8.8) waits for a stable M6/M7 tick |
+| M9 map editor | **planned**: packages [`m9.md`](m9.md), design [`../design/map-editor.md`](../design/map-editor.md) (owner decisions E1–E10 open); M9.0 construction RE done, M9.1 (oracle comparison, slopes, buildings) running; M9.2/M9.3 editor core + shell wait for E1/E2/E4; track/station/vehicle tools build on the construction commands (drag and station tool with map editing exist since M8.0; M9.1 adds slopes, buildings and the oracle comparison); mod package export needs M8.3/M8.5 |
 | M10 release | later |
 | Website | owner chooses among mockup variations B1–B4 (local) |
