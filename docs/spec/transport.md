@@ -892,6 +892,73 @@ found what is now in the text: the build-mode level pick, the subsidiary shiftin
 tower price rounding, the land tool's constant flags, the aliased occupancy, class 3 with L = −1 and the ship
 direction.
 
+#### 3.8.5g Ownership: what the construction tools protect *(code; verified: oracle 2026-12-05)*
+
+Reverse engineering for the remake extra P1 (*build over property the player does not own*,
+[`../roadmap/post-1.0.md`](../roadmap/post-1.0.md)). Summary: **the original has no ownership test when placing**.
+What it protects follows from the buildable-sprite class, from the remove mode's subsidiary lookup and from what the
+Filialen market offers.
+
+1. **Ownership is only the subsidiary table.** A map cell stores no owner: a building is just its `DB` sprite at a
+   level, and the city builds the same ids as the player (city-and-market.md 1.3). The player owns a building when
+   the subsidiary table has an entry of the building's category (3.8.5a) with exactly that (x, y)
+   (city-and-market.md 3.1). Towers carry an extra mark: `MA` bit 3, set by tools 16 and 18 (`MA` = 0x88 | …) and by
+   buying a category-18…20 subsidiary; town decline removes only towers without it (`tower_remove`,
+   city-and-market.md 1.5). Tool 15 objects, airport and port have no table entry.
+2. **Placing** (building tools, and through `cell_free` also track and stations) tests only the sprite class of
+   `2142:09b2`: sprites 0…6 (ground, cleared and own land), 0xB3 (field), 0xBC / 0xBD (the city's houses), 0xFF
+   (empty), 0x36 (soil, levels below 3) are buildable, every other sprite is not. So the player **builds over
+   unowned ground, fields and the city's houses 0xBC / 0xBD without asking anyone**, paying only the land price
+   (3.8.5c; the city gets nothing). Any other content – the city's businesses, towers and landmarks, public buildings,
+   stations, factories and the player's own buildings – is refused: at the cursor cell the build-mode level pick
+   gives L = −1 (code −6, message (0x14, 0x39)), on another footprint cell `cell_free` gives −4 (same message).
+   *Verified: oracle* (MAP01: tool 12 on a 0xBD house at (67, 6) and a 0xBC building at (93, 6) passes the
+   validation and stops only at the material test; on a city hotel 0xF0 at (112, 17), with tools 12 and 18, and on a
+   station sprite 0xC8 at (104, 30): −6).
+3. **Removing** (remove mode of the tool that builds the id) first checks the sprites (3.8.5b; single cells by the
+   occupancy class 0x80 + tool of the table `DS:0x1C32`, so tool 12 accepts all nine hotel / pension / motel sprites
+   0xE0…0xE2, 0xEB…0xED, 0xF0…0xF2), then the cash, then **books the removal price** (the build price), and only
+   then looks for the subsidiary of the request's category at the cell: none → −9, message (0x14, 0x2E), the money
+   stays spent (*quirk*, 3.8.5d). So the player cannot demolish what the city or the map owns, and pays for every
+   try. *Verified: oracle* (MAP01: city hotel 0xF0, a 0xE0 removed with tool 12 variant 0, tower 0x98, house 0x93,
+   stadium piece 0xAC; MAP05: landmark 0x96 – each books the price and ends with −9).
+   **Exceptions without an ownership test:** tool 15 (park, forest, church / school and the other public objects
+   0xB4…0xB8, 0xBE…0xC6) removes any matching object, also the map's own (*verified: oracle*, MAP01 0xBE at (92, 10),
+   MAP06 0xBF at (56, 18): sprite 1, cost taken from cash directly); the airport (tool 22) and the port (tool 23) test
+   only the counters `DS:0x16A0` / `DS:0x16A2`, not which airport or port the cursor is on *(code)*.
+4. **What can never be bought.** The Filialen market (city-and-market.md 3.5) lists only cells whose sprite gives a
+   category through 1bba:0a3a (city-and-market.md 3.2). Never offered: categories 0 (factories), 11 (the 4 × 4 water
+   project) and 20 (the big towers 0xA2…0xA6) – the turnover never returns them and the window refuses their rows –
+   and everything without a category: stations, bus stops, shafts, track and roads, tool-15 objects, airport, port,
+   houses 0xBC / 0xBD, ground. Multi-cell buildings of categories 1, 2, 9 and 14 count only on the piece
+   `152e:2b36` names.
+5. **Not ownership but still blocking:** a track piece on the level (flag 1 of `cell_free`), the levels a tower's
+   storeys fill above it (class 5 rule of `cell_free`), the Super Project line (piece writer only, 3.8.2b), water
+   and slopes (corner test).
+
+**Occupancy classes `DS:0x1C32`** (byte per `DB` sprite; 0 = none) *(code: EXE table)*: 0x80 sprites 0…3; 0x81
+0x34, 0x35; 0x82 0x36; 0x83 0xB3; 0x84 0xBC; 0x85 0xBD; 0x8A 0xA8, 0xA9 (tool 10); 0x8B 0xAA…0xAD (tool 11); 0x8C
+0xE0…0xE2, 0xEB…0xED, 0xF0…0xF2 (tool 12); 0x8D 0xAE…0xB2, 0xE8…0xEA, 0xF3…0xF5 (tool 13); 0x91 0x93…0x95,
+0xE3…0xE5, 0xF8…0xFA (tool 17); 0xF0 0x1E, 0x1F, 0xC8…0xD5; 0xF1 0xD8…0xDF; 0xF2 0x0B, 0x38; 0xFD 0x96…0xA7.
+
+**Remake extra P1** (Optionen *Überbauen (Shift)*, `openA4.json` `extras.build_over`, off by default; command
+`building_replace`, `city::building_replace`). With the extra on and Shift held, a building tool may
+replace **single-cell buildings with a market category that the player does not own** – sprites 0x93…0x95, 0x96,
+0x97, 0x98…0xA1, 0xE0…0xE5, 0xE8…0xED, 0xF0…0xF5, 0xF8…0xFA at the building's level, with no subsidiary of its
+category at the cell, `MA` bit 3 clear and no track piece on that level. The price is what the original's own steps
+would cost if the market offered the building: **purchase** = (value + commission) × 100 of a market offer for the
+cell (city-and-market.md 3.5: counter = low word of T × fiscal month / 12 from the cell's turnover T, 0 → 1, last
+year 1, phase-adjusted value; the original's buy checks value + commission but charges only the value, the extra
+charges what the window shows), **removal** = the remove click's price (the build price of the tool and variant of
+that id; towers of tool 18 scaled to their built storeys), then the new building's price and land price with the
+replaced cells counted as own land (sprite 1, as after a removal). Booked like those steps: commission to fees,
+the rest of the purchase and the removal as subsidiary expense, then the building as usual. Refused (message
+(0x14, 0x39)): the player's own buildings (remove them with the tool), multi-cell buildings (factories, Vergnügung,
+Stadion, Aquarium, golf, ski slope, Messehalle, the big towers, tool-15 objects, airport, port: the map does not say
+which cells belong to one building), stations, track, water – everything else stays as in 3.8.5b. Nothing changes
+unless the whole replacement succeeds (the command runs on a copy first). A game in which it was used is marked
+remake-only in `OPENA4.JSON` (`"remake_extras": ["build_over"]`).
+
 ## 4. Vehicle update `vehicle_step(slot)` (`4390:00e4`)
 
 ### 4.1 AT record (64 bytes) *(code; corrects saves.md 5)*
