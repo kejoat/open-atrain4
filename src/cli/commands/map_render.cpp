@@ -1,6 +1,6 @@
 // map render <folder> --exe <_.EXE> --out <file.png> [...]: the main map view of a map/save folder as the original
 // draws it (docs/spec/formats/maps.md: full or half size, cut level, 180 degree view, mesh), written as a 640x480
-// PNG. With --from-snapshot the map layers,
+// PNG (--scale k: 640k x 480k with the HD sprite art of --mods-dir, D6 (b)). With --from-snapshot the map layers,
 // office tower and vehicle tables, camera and view variables come from a memory snapshot of the running original
 // (local verification: compare the PNG with the raw DOSBox capture taken at the same moment).
 #include <array>
@@ -17,13 +17,18 @@
 
 #include "args.hpp"
 #include "command.hpp"
+#include "oa4/content/replacements.hpp"
+#include "oa4/content/vfs.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/formats/byte_source.hpp"
 #include "oa4/formats/error.hpp"
+#include "oa4/formats/hd_image.hpp"
 #include "oa4/formats/palette.hpp"
 #include "oa4/formats/png.hpp"
+#include "oa4/mods/mod_setup.hpp"
 #include "oa4/render/camera.hpp"
 #include "oa4/render/framebuffer.hpp"
+#include "oa4/render/hd_canvas.hpp"
 #include "oa4/render/map_view.hpp"
 #include "oa4/render/scaling.hpp"
 #include "oa4/world/exe_tables.hpp"
@@ -40,7 +45,7 @@ using oa4::formats::FormatError;
 constexpr std::string_view kUsage =
     "usage: map render <folder> --exe <_.EXE> --out <file.png> [--game <dir>] [--view x,y] [--from-snapshot <dir>]\n"
     "                  [--palette <PLTn.COL>] [--bank n] [--cut D] [--zoom 1|2] [--rotate] [--mesh 0|4]\n"
-    "                  [--trace <file.txt>]\n"
+    "                  [--trace <file.txt>] [--scale 1..4] [--mods-dir <dir> [--enable <id>]...]\n"
     "  --exe            the unpatched German CD _.EXE (tables of the map view)\n"
     "  --game           game folder with TILE.DAT, T01..T08.X32, MT.X32, TV.DAT, PLT1.COL (default: folder of --exe)\n"
     "  --view           top-left cell of the main map window (default 8,0, or the snapshot's camera)\n"
@@ -54,7 +59,11 @@ constexpr std::string_view kUsage =
     "  --rotate         the 180 degree picture of the camera --view (the mirrored camera is computed and clamped\n"
     "                   like the game does)\n"
     "  --mesh           the mesh option DS:0x0EE2: 4 = grid lines (default), 0 = none\n"
-    "  --trace          write every draw call as text (debugging, comparison with draw lists)\n";
+    "  --trace          write every draw call as text (debugging, comparison with draw lists)\n"
+    "  --scale          write the picture at 2..4 times the size; sprites with HD art of that scale in the mods are\n"
+    "                   drawn from it (full size only), everything else is scaled up pixel by pixel (default 1)\n"
+    "  --mods-dir       apply the sprite art (1x and HD, docs/modding/hd-art.md) of the mods in this folder\n"
+    "  --enable         load only these mods, in this order (repeatable; default: every installed mod)\n";
 
 std::optional<std::pair<int, int>> parse_pair(const std::string& text) {
     const std::size_t comma = text.find(',');
@@ -198,6 +207,43 @@ oa4::world::MapData apply_snapshot(const oa4::world::MapData& map, const Snapsho
     return oa4::world::MapData::from_files(std::move(files), "snapshot");
 }
 
+// The mods of `mods_dir` (cosmetic layers, `enable` = load order, empty = every installed mod): their 1x sprite
+// replacements go into `graphics`, their HD sprites at `scale` (D6 (b)) into the result. Rejections are logged.
+oa4::render::HdSpriteSet apply_mod_sprites(const std::string& mods_dir, const std::vector<std::string>& enable,
+                                           oa4::render::MapGraphics& graphics, const oa4::formats::Palette& reference,
+                                           std::int32_t scale) {
+    std::optional<std::vector<std::string>> enabled;
+    if (!enable.empty()) {
+        enabled = enable;
+    }
+    const oa4::mods::LoadedMods mods(std::filesystem::path(mods_dir), {.edition = {}, .enabled = enabled});
+    oa4::content::Vfs vfs;
+    mods.mount(vfs, oa4::content::kCosmeticContent);
+    oa4::content::Replacements replacements(vfs);
+    oa4::render::HdSpriteSet hd{.scale = scale, .sprites = {}, .reference = &reference};
+    if (scale > 1) {
+        hd.sprites.resize(graphics.sprites.size());
+    }
+    std::size_t hd_count = 0;
+    for (std::size_t id = 0; id < graphics.sprites.size(); ++id) {
+        oa4::formats::Sprite& sprite = graphics.sprites[id];
+        std::size_t owner = 0;  // layer of the 1x art in use: lower HD art must not show over it
+        if (auto r = replacements.sprite(id, sprite, reference)) {
+            sprite.image = std::move(r->image);
+            owner = r->source.layer_index;
+        }
+        if (scale > 1) {
+            if (auto r = replacements.hd_sprite(id, sprite, reference, scale, owner)) {
+                hd.sprites[id] = std::move(r->image);
+                ++hd_count;
+            }
+        }
+    }
+    OA4_LOG_INFO("cli", "map render: mods of {}: {} sprite replacements, {} HD sprites at {}x, {} rejected", mods_dir,
+                 replacements.used() - hd_count, hd_count, scale, replacements.rejections().size());
+    return hd;
+}
+
 std::string describe(const oa4::render::MapDrawCall& c) {
     if (c.kind == oa4::render::MapDrawCall::Kind::sprite) {
         return std::format("S {} {} {} id={:#x} at={},{}{}\n", c.cell_x, c.cell_y, c.level, c.id, c.at.x, c.at.y,
@@ -214,9 +260,9 @@ namespace oa4::cli {
 
 int run_map_render(const Context& ctx) {
     std::string error;
-    constexpr std::array<std::string_view, 12> kValues{"--exe",           "--game",    "--view", "--out",
-                                                       "--from-snapshot", "--palette", "--bank", "--level",
-                                                       "--cut",           "--zoom",    "--mesh", "--trace"};
+    constexpr std::array<std::string_view, 15> kValues{
+        "--exe", "--game", "--view", "--out",   "--from-snapshot", "--palette",  "--bank",  "--level",
+        "--cut", "--zoom", "--mesh", "--trace", "--scale",         "--mods-dir", "--enable"};
     constexpr std::array<std::string_view, 2> kFlags{"--help", "--rotate"};
     const auto args = parse_args(ctx.args, kValues, kFlags, error);
     if (args && args->has("--help")) {
@@ -308,25 +354,53 @@ int run_map_render(const Context& ctx) {
         view.cell_y = mirrored.cell_y;
     }
 
-    const render::MapGraphics graphics = render::MapGraphics::load(game);
+    std::int32_t scale = 1;
+    if (const auto text = args->value("--scale")) {
+        const auto v = parse_int(*text);
+        if (!v || *v < 1 || *v > formats::kMaxArtScale) {
+            OA4_LOG_ERROR("cli", "map render: --scale expects 1..{} (got '{}')", formats::kMaxArtScale, *text);
+            return kExitUsage;
+        }
+        scale = *v;
+    }
+
+    render::MapGraphics graphics = render::MapGraphics::load(game);
+    // Sprites are checked against and anchored to the daylight palette of season 0 (docs/modding/assets.md).
+    const formats::Palette reference = formats::read_col(formats::FileSource(game / "PLT1.COL")).bank(3);
+    render::HdSpriteSet hd_sprites{.scale = scale, .sprites = {}};
+    if (const auto mods_dir = args->value("--mods-dir")) {
+        hd_sprites = apply_mod_sprites(*mods_dir, args->all("--enable"), graphics, reference, scale);
+    }
     render::MapRenderer renderer(graphics, world::read_exe_tables(formats::FileSource(exe)));
     std::vector<render::MapDrawCall> trace;
     if (args->value("--trace")) {
         renderer.set_trace(&trace);
     }
     render::Framebuffer8 canvas(render::kClassicSize);
+    render::HdCanvas hd;
+    if (scale > 1) {
+        hd.reset({0, 0, canvas.width(), canvas.height()}, scale);
+        renderer.set_hd(&hd, &hd_sprites);
+    }
     renderer.draw(canvas, map, view, state);
 
     if (!palette) {
         const std::filesystem::path palette_path = args->value("--palette").value_or((game / "PLT1.COL").string());
         palette = formats::read_col(formats::FileSource(palette_path)).bank(static_cast<std::size_t>(bank));
     }
-    formats::IndexedImage image;
-    image.width = static_cast<std::uint32_t>(canvas.width());
-    image.height = static_cast<std::uint32_t>(canvas.height());
-    image.pixels.assign(canvas.pixels().begin(), canvas.pixels().end());
     const std::filesystem::path out_path(*args->value("--out"));
-    formats::write_png_rgba(out_path, image.width, image.height, formats::to_rgba(image, *palette));
+    if (scale > 1) {
+        render::Rgba32Image rgba;
+        render::to_rgba32(hd, *palette, reference, {}, rgba);
+        formats::write_png_rgba(out_path, static_cast<std::uint32_t>(rgba.size.w),
+                                static_cast<std::uint32_t>(rgba.size.h), rgba.bytes);
+    } else {
+        formats::IndexedImage image;
+        image.width = static_cast<std::uint32_t>(canvas.width());
+        image.height = static_cast<std::uint32_t>(canvas.height());
+        image.pixels.assign(canvas.pixels().begin(), canvas.pixels().end());
+        formats::write_png_rgba(out_path, image.width, image.height, formats::to_rgba(image, *palette));
+    }
     if (const auto trace_path = args->value("--trace")) {
         std::string text;
         for (const render::MapDrawCall& c : trace) {
