@@ -1,6 +1,7 @@
 #pragma once
 // Title screen and System menu (docs/spec/ui.md section 5). A non-blocking state machine: the original runs modal
 // loops inside its tick, here `update()` is called once per frame after the input events were fed to the router.
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <span>
@@ -19,6 +20,19 @@ namespace oa4::ui {
 // y + 3). Rows beyond `rows` are left blank; a window without a row box skips that row (logged at DEBUG).
 void draw_list_rows(Desktop& desktop, const DrawnWindow& window, render::Point at, std::span<const std::string> rows);
 
+// Remake extra (ui.md 5.4): the scroll column of a list window with more than ten entries, in the look of the
+// original's list arrows (A4.FMT window 81: `C` boxes 13 x 21 with the arrow glyphs `vw` / `xy`, the dotted `P` track
+// with the white thumb) in the free strip left of the rows, below the drive box. Window-relative boxes:
+namespace list_scroll {
+inline constexpr render::Rect up{48, 70, 13, 21};
+inline constexpr render::Rect down{48, 194, 13, 21};  // bottom row 214 = the last list row's
+inline constexpr render::Rect track{48, 91, 13, 103};
+}  // namespace list_scroll
+// Draws the column for rows top..top + 9 of `count` entries (window drawn at `at`).
+void draw_list_scroll(Desktop& desktop, render::Point at, std::size_t top, std::size_t count);
+// Adds the hit boxes list_up / list_down (hover style 2, like `C` boxes) before the table's end entry.
+void add_list_scroll_hits(HitTable& hits);
+
 class TitleFlow {
 public:
     // Called for menu items that have no window of their own here (everything except 0xA0 / 0xA1 / 0xA2 / 0xA7) and
@@ -29,8 +43,9 @@ public:
     std::function<void(TitleFlow&, Desktop&)> on_quit;
     // Called when the user closes the System menu in a running game (Esc, right click, Alt-S or SYSTEM).
     std::function<void()> on_menu_closed;
-    // Texts of the ten list rows for the list window of a menu item (0xA0 new game, 0xA1 load, 0xA2 save); empty
-    // hook = rows as in A4.FMT.
+    // Texts of the list rows for the list window of a menu item (0xA0 new game, 0xA1 load, 0xA2 save); empty hook =
+    // rows as in A4.FMT. More than ten rows make the list scroll (remake extra, ui.md 5.4): the window shows rows
+    // list_top() .. list_top() + 9, row box 1001 + i is entry list_top() + i.
     std::function<std::vector<std::string>(std::uint16_t item)> list_rows;
     VoiceHooks voice;
     bool has_game = false;
@@ -55,6 +70,9 @@ public:
     void close(Desktop& desktop);
     // Redraws the rows of the open list window (after the entries changed, e.g. a game was saved).
     void refresh_list(Desktop& desktop);
+    // Scrolls the open list window by `rows` entries (> 0 = down; the mouse wheel and the arrows), kept inside the
+    // list. Returns false when nothing moved (no list window, ten entries or fewer, already at the end).
+    bool scroll_list(Desktop& desktop, int rows);
 
     [[nodiscard]] bool quit_requested() const noexcept { return quit_; }
     void request_quit() noexcept { quit_ = true; }
@@ -67,6 +85,10 @@ public:
     [[nodiscard]] bool active() const noexcept { return state_ != State::closed; }
     // Menu item that opened the current list window (0xA0, 0xA1 or 0xA2), 0 when none is open.
     [[nodiscard]] std::uint16_t list_item() const noexcept { return list_window_open() ? list_item_ : 0; }
+    // Entry shown in the first row of the open list window (0 unless it scrolls).
+    [[nodiscard]] std::size_t list_top() const noexcept { return list_top_; }
+    // True while the open list window has more than ten entries and shows the scroll column.
+    [[nodiscard]] bool list_scrolls() const noexcept { return list_scrolls_; }
     // Where the sub-window of menu item `id` opens (its row in the current menu; ui.md 5.3).
     [[nodiscard]] render::Point subwindow_position(std::uint16_t id) const;
 
@@ -86,6 +108,9 @@ private:
     std::uint32_t list_window_id_ = 0;
     std::uint16_t list_item_ = 0;
     render::Point list_pos_{};
+    std::vector<std::string> list_entries_;  // the hook's rows of the open list window
+    std::size_t list_top_ = 0;
+    bool list_scrolls_ = false;
     // The composed menu picture and what it was made of.
     formats::IndexedImage composed_;
     std::vector<MenuItem> composed_for_;

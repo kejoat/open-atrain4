@@ -421,8 +421,10 @@ void GameApp::enter_title_screen() {
 std::vector<std::string> GameApp::list_rows(std::uint16_t item) const {
     std::vector<std::string> rows(ui::system_menu::list_rows);
     if (item == ui::system_menu::new_game) {
+        // Every map; more than ten make the list scroll (remake extra, ui.md 5.4).
         const std::vector<std::size_t> maps = new_game_maps();
-        for (std::size_t i = 0; i < rows.size() && i < maps.size(); ++i) {
+        rows.resize(std::max(rows.size(), maps.size()));
+        for (std::size_t i = 0; i < maps.size(); ++i) {
             const MapEntry& m = config_.maps[maps[i]];
             rows[i] = " " + (m.name.empty() ? std::format("MAP{:02}", m.scenario) : m.name);
         }
@@ -453,7 +455,7 @@ void GameApp::on_menu_item(std::uint16_t c) {
         if (c < sm::list_first_row || c >= sm::list_first_row + sm::list_rows) {
             return;
         }
-        const std::size_t row = c - sm::list_first_row;
+        const std::size_t row = flow_.list_top() + (c - sm::list_first_row);
         if (item == sm::new_game) {
             if (const std::vector<std::size_t> maps = new_game_maps(); row < maps.size()) {
                 static_cast<void>(new_game(maps[row]));
@@ -1146,7 +1148,14 @@ void GameApp::wheel(float dx, float dy, bool shift, render::Point at) {
     if (!desk_) {
         return;
     }
-    // A window with a scrolling list takes the wheel first (also on the title screen: Patches, Mods).
+    // A window with a scrolling list takes the wheel first (also on the title screen: Patches, Mods, the
+    // Neues Spiel list with more than ten maps).
+    if (flow_.list_window_open() && !windows_.is_open()) {
+        if (const int notches = ui::take_wheel_notches(modal_rest_, dy); notches != 0) {
+            static_cast<void>(flow_.scroll_list(*desk_, -notches));
+        }
+        return;
+    }
     if (windows_.is_open() || game_windows_.modal_open()) {
         const int notches = ui::take_wheel_notches(modal_rest_, dy);
         if (notches == 0) {
