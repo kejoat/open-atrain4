@@ -7,6 +7,7 @@
 #include "oa4/sim/arith.hpp"
 #include "oa4/sim/bank.hpp"
 #include "oa4/sim/clock.hpp"
+#include "oa4/sim/mod_hooks.hpp"
 
 namespace oa4::sim::economy {
 
@@ -237,7 +238,7 @@ void tax_payment_9h(GameState& s, Events& events, const RuleOptions& rules) {
         return;
     }
     if (s.month == 6 && s.day == 1) {
-        const std::int32_t due = s.tax_due;
+        const std::int32_t due = hooks::filter(rules, HookId::economy_tax_pay, s.tax_due, {s.tax_due, s.cash}, s);
         if (rules.tweak.no_tax) {
             OA4_LOG_DEBUG("sim", "tax: tweak.no_tax, due {} not paid", due);
         } else {
@@ -249,7 +250,7 @@ void tax_payment_9h(GameState& s, Events& events, const RuleOptions& rules) {
             s.cash =
                 rules.fix.saturating_cash ? sat_add(s.cash, -static_cast<std::int64_t>(due)) : wrap_sub(s.cash, due);
             OA4_LOG_DEBUG("sim", "tax paid: due={} cash {} -> {}", due, before, s.cash);
-            events.push_back({EventKind::tax_paid, due, 0});
+            hooks::post(events, rules, {EventKind::tax_paid, due, 0});
         }
         s.tax_due = 0;
     }
@@ -264,12 +265,13 @@ void on_game_loaded(GameState& s, const RuleOptions& rules) {
 }
 
 void deposit_interest(GameState& s, Events& events, const RuleOptions& rules) {
-    const std::int32_t interest = s.min_cash / rules.params.interest_divisor;
+    const std::int32_t interest = hooks::filter(rules, HookId::economy_deposit_interest,
+                                                s.min_cash / rules.params.interest_divisor, {s.min_cash}, s);
     OA4_LOG_DEBUG("sim", "deposit interest: min_cash={} interest={} cash={}", s.min_cash, interest, s.cash);
     s.cash = rules.fix.saturating_cash ? sat_add(s.cash, interest) : wrap_add(s.cash, interest);
     s.interest_income = wrap_add(s.interest_income, interest);
     s.min_cash = 0;
-    events.push_back({EventKind::interest_paid, interest, 0});
+    hooks::post(events, rules, {EventKind::interest_paid, interest, 0});
 }
 
 void dividends(GameState& s, Events& events, const RuleOptions& rules) {
@@ -284,8 +286,10 @@ void dividends(GameState& s, Events& events, const RuleOptions& rules) {
                                       ? static_cast<std::int32_t>(s.share_price[i]) - s.share_price2[i]
                                       : static_cast<std::uint16_t>(s.share_price[i] - s.share_price2[i]);
         const RuleParams& p = rules.params;
-        const std::int32_t r = std::clamp<std::int32_t>(diff / p.dividend_divisor + p.dividend_base,
-                                                        p.dividend_rate_min, p.dividend_rate_max);
+        const std::int32_t r = hooks::filter(rules, HookId::economy_dividend_rate,
+                                             std::clamp<std::int32_t>(diff / p.dividend_divisor + p.dividend_base,
+                                                                      p.dividend_rate_min, p.dividend_rate_max),
+                                             {static_cast<std::int64_t>(i), s.share_price[i], s.share_price2[i]}, s);
         const std::int32_t dividend = held * p.dividend_per_share * r / 100;
         OA4_LOG_TRACE("sim", "dividend company={} held={} price={} price2={} r={} -> {}", i, held, s.share_price[i],
                       s.share_price2[i], r, dividend);
@@ -294,7 +298,7 @@ void dividends(GameState& s, Events& events, const RuleOptions& rules) {
     OA4_LOG_DEBUG("sim", "dividends total={} cash={}", sum, s.cash);
     s.cash = rules.fix.saturating_cash ? sat_add(s.cash, sum) : wrap_add(s.cash, sum);
     s.interest_income = wrap_add(s.interest_income, sum);
-    events.push_back({EventKind::dividends_paid, sum, 0});
+    hooks::post(events, rules, {EventKind::dividends_paid, sum, 0});
 }
 
 void economy_index_drift(GameState& s, Rng& rng, const RuleOptions& rules) {
@@ -363,9 +367,12 @@ void daily(GameState& s, World& world, Events& events, const RuleOptions& rules)
     if (first_of_month) {
         std::vector<SubsidiaryMonth> results;
         world.subsidiary_month_results(results);
-        for (const SubsidiaryMonth& r : results) {
+        for (std::size_t k = 0; k < results.size(); ++k) {
+            const SubsidiaryMonth& r = results[k];
+            const std::int32_t margin =
+                hooks::filter(rules, HookId::economy_monthly_result, r.r, {static_cast<std::int64_t>(k), r.m}, s);
             book_income(s, Category::subsidiaries, wrap32(100 * static_cast<std::int64_t>(r.m)));
-            book_expense(s, Category::subsidiaries, wrap32(100 * (static_cast<std::int64_t>(r.m) - r.r)));
+            book_expense(s, Category::subsidiaries, wrap32(100 * (static_cast<std::int64_t>(r.m) - margin)));
         }
         assets_monthly_valuation(s, world, rules);
     }
@@ -380,7 +387,7 @@ void daily(GameState& s, World& world, Events& events, const RuleOptions& rules)
             text = 0x6E;
         }
         OA4_LOG_DEBUG("sim", "annual report: profit={} expenses={} text={:#x}", profit, s.expenses_col[11], text);
-        events.push_back({EventKind::annual_report, profit, text});
+        hooks::post(events, rules, {EventKind::annual_report, profit, text});
         world.on_fiscal_year_close(s);
     }
     world.on_daily_start(s);
@@ -396,7 +403,8 @@ void daily(GameState& s, World& world, Events& events, const RuleOptions& rules)
         accounts_roll(s, kMonth);
         if (april_first) {
             accounts_roll(s, kYear);
-            s.tax_due = wrap_sub(s.liabilities[11], s.loans);
+            s.tax_due = hooks::filter(rules, HookId::economy_tax_due, wrap_sub(s.liabilities[11], s.loans),
+                                      {s.liabilities[11], s.loans}, s);
             OA4_LOG_DEBUG("sim", "tax due fixed: {} (liabilities {} - loans {})", s.tax_due, s.liabilities[11],
                           s.loans);
             for (std::size_t c = 0; c < 11; ++c) {
@@ -441,7 +449,7 @@ Outcome check_game_end(GameState& s, Events& events, const RuleOptions& rules) {
     if (s.milestone_level < 5 && s.cash > m.up_above) {
         OA4_LOG_DEBUG("sim", "milestone up: level {} -> {} (cash {}, {} billion)", s.milestone_level,
                       s.milestone_level + 1, s.cash, m.message);
-        events.push_back({EventKind::milestone, m.message, 0});
+        hooks::post(events, rules, {EventKind::milestone, m.message, 0});
         ++s.milestone_level;
     } else if (s.milestone_level > 0 && s.cash < m.down_below) {
         OA4_LOG_DEBUG("sim", "milestone down: level {} -> {} (cash {})", s.milestone_level, s.milestone_level - 1,

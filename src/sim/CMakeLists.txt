@@ -10,6 +10,7 @@ openA4_add_module(sim
         src/commands/execute.cpp
         src/economy.cpp
         src/game_state.cpp
+        src/mod_hooks.cpp
         src/rng.cpp
         src/rule_set.cpp
         src/rules.cpp

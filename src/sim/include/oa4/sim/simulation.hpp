@@ -8,6 +8,11 @@
 // game's modal windows, during which no tick runs); that is the same as submitting it as the first command of the
 // next tick, so the journal records it with that tick. Replaying the journal on the same start state reproduces the
 // run bit-exactly.
+//
+// Mod hooks (mod_hooks.hpp, set_hooks()): time events are queued after the clock step (7), command events after each
+// executed command (6), the rest at their call points; the queue is flushed at step 16b, before check_game_end (17),
+// which runs the game.end_check filter and dispatches game.won / game.lost at once. Without hooks, or without
+// subscribers, nothing of this runs.
 
 #include <cstdint>
 #include <deque>
@@ -16,6 +21,7 @@
 #include "oa4/sim/commands/command.hpp"
 #include "oa4/sim/commands/execute.hpp"
 #include "oa4/sim/game_state.hpp"
+#include "oa4/sim/mod_hooks.hpp"
 #include "oa4/sim/rng.hpp"
 #include "oa4/sim/rules.hpp"
 #include "oa4/sim/world.hpp"
@@ -35,6 +41,9 @@ public:
     [[nodiscard]] const GameState& state() const noexcept { return state_; }
     [[nodiscard]] Rng& rng() noexcept { return rng_; }
     [[nodiscard]] const RuleOptions& rules() const noexcept { return rules_; }
+    // The mods' hooks (not owned; nullptr = none). Also reaches the attached transport and city models.
+    void set_hooks(ModHooks* hooks) noexcept;
+    [[nodiscard]] ModHooks* hooks() const noexcept { return rules_.hooks; }
     // Events since the last take_events(); the UI turns them into messages.
     [[nodiscard]] Events take_events();
     [[nodiscard]] Outcome outcome() const noexcept { return outcome_; }
@@ -67,6 +76,9 @@ public:
 private:
     [[nodiscard]] cmd::Target target() noexcept;
     cmd::Result execute(const cmd::Issued& issued);
+    void queue_command_events(const cmd::Command& command, const cmd::Result& result);
+    void queue_time_events(std::uint16_t season_before);
+    Outcome game_end_hooks(Outcome vanilla);
 
     GameState state_;
     World* world_;

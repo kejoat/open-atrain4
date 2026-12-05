@@ -19,6 +19,8 @@
 
 namespace oa4::sim {
 
+class ModHooks;  // mod_hooks.hpp
+
 struct FixOptions {
     // --- economy.md 14 (and 6) ---
     bool saturating_cash = false;         // interest, dividends, tax, loan repayment use the clamped add (14.1)
@@ -92,10 +94,16 @@ struct RuleOptions {
     // Spec-constant rule values (RuleSet keys, M8.6): vanilla defaults; a mod patch changes them. Not an option: never
     // listed by active_options(); the effective rules hash covers them through the RuleSet.
     RuleParams params{};
+    // Mod hooks of the running game (mod_hooks.hpp; not owned, may be null). Not an option: not compared, not saved,
+    // not part of the rules hash. Rides along here so every rule that reads the options (economy, bank, transport
+    // and city through Network::rules) reaches its call points without another parameter.
+    ModHooks* hooks = nullptr;
 
     // True when every switch is off (parameters of tweaks that are off do not count).
     [[nodiscard]] bool vanilla() const noexcept;
-    bool operator==(const RuleOptions&) const = default;
+    bool operator==(const RuleOptions& other) const {
+        return fix == other.fix && tweak == other.tweak && params == other.params;
+    }
 };
 
 // --- catalogue ---

@@ -6,6 +6,7 @@
 
 #include "oa4/core/log.hpp"
 #include "oa4/sim/arith.hpp"
+#include "oa4/sim/mod_hooks.hpp"
 
 namespace oa4::sim::bank {
 
@@ -33,8 +34,20 @@ Opening open(GameState& s, const RuleOptions& rules) {
             result.text = s.office_hours == 1 ? 7 : 8;
         }
     }
+    if (hooks::active(rules, HookId::economy_bank_open)) {
+        const bool vanilla_open = result.refusal == Refusal::none;
+        const bool open_now =
+            hooks::filter(rules, HookId::economy_bank_open, vanilla_open ? 1 : 0,
+                          {s.day_type, s.office_hours, static_cast<std::int64_t>(result.refusal)}, s) != 0;
+        if (open_now && !vanilla_open) {
+            result = {};
+        } else if (!open_now && vanilla_open) {
+            result.refusal = Refusal::event_closed;  // a mod closed it: the news-event message
+        }
+    }
     if (result.refusal == Refusal::none) {
-        result.rate = loan_rate(s, rules.params);
+        result.rate = hooks::filter(rules, HookId::economy_bank_rate, loan_rate(s, rules.params),
+                                    {s.economy_index, s.flag_loan_surcharge ? 1 : 0}, s);
         s.bank_rate = result.rate;
     }
     OA4_LOG_DEBUG("sim", "bank::open refusal={} text={} rate={} (index {} surcharge {})",
@@ -50,7 +63,13 @@ std::int32_t loans_total(const GameState& s) noexcept {
     return sum;
 }
 
-std::int32_t loan_limit(const GameState& s, const RuleOptions& rules) noexcept {
+std::int32_t loan_limit(const GameState& s, const RuleOptions& rules) {
+    const std::int32_t limit = vanilla_loan_limit(s, rules);
+    return hooks::filter(rules, HookId::economy_bank_limit, limit, {s.aktiva[fiscal_column(s.month)], loans_total(s)},
+                         s);
+}
+
+std::int32_t vanilla_loan_limit(const GameState& s, const RuleOptions& rules) noexcept {
     const std::int32_t aktiva = s.aktiva[fiscal_column(s.month)];
     if (rules.tweak.higher_loan_limit) {
         const std::int64_t base = static_cast<std::int64_t>(aktiva) * rules.tweak.loan_limit_percent / 100 -
@@ -161,8 +180,8 @@ void process_loans_11h(GameState& s, Events& events, const RuleOptions& rules) {
         const std::uint32_t due = effective_due(loan.due, rules);
         if (today == date_sub_14_days(due)) {
             OA4_LOG_DEBUG("sim", "loan {} due {:#x}: 14-day reminder (amount {})", k, loan.due, loan.amount);
-            events.push_back(
-                {EventKind::loan_reminder, static_cast<std::int32_t>(k), static_cast<std::int32_t>(loan.due)});
+            hooks::post(events, rules,
+                        {EventKind::loan_reminder, static_cast<std::int32_t>(k), static_cast<std::int32_t>(loan.due)});
         }
         if (today == due) {
             if (loan.amount > s.cash && !rules.fix.no_milestone_marker) {
@@ -174,7 +193,7 @@ void process_loans_11h(GameState& s, Events& events, const RuleOptions& rules) {
                                                : wrap_sub(s.cash, loan.amount);
             OA4_LOG_DEBUG("sim", "loan {} repaid: amount {} cash {} -> {}", k, loan.amount, before, s.cash);
             s.loans = wrap_sub(s.loans, loan.amount);
-            events.push_back({EventKind::loan_repaid, loan.amount, static_cast<std::int32_t>(k)});
+            hooks::post(events, rules, {EventKind::loan_repaid, loan.amount, static_cast<std::int32_t>(k)});
             loan = Loan{};
         }
     }

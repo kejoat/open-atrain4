@@ -1,8 +1,8 @@
 # Mod scripts (Lua): the sandbox rules
 
-> **Status:** the script runtime exists, but the game does not run mod scripts yet. The game API (`oa4.*`) and the
-> hooks follow in later steps; until then this page lists the rules every script runs under. Design background:
-> [`../design/mod-api.md`](../design/mod-api.md) section 4.
+> **Status:** the script runtime and the hook dispatch exist, but the game does not load mod scripts yet. The full game
+> API (`oa4.*`) follows in a later step; this page lists the rules every script runs under and the first hook
+> functions (see *Hooks (preview)*). Design background: [`../design/mod-api.md`](../design/mod-api.md) sections 4-6.
 
 Mod scripts are **Lua 5.4** files in the `scripts/` folder of a [mod package](packages.md). Each mod gets its own Lua
 state per context, so mods never see each other's variables:
@@ -55,3 +55,31 @@ Changed behaviour:
 - `tostring()` of a table or function contains a memory address: never use it as a key or in game logic.
 - `table.sort` is not stable, but its result is the same on every system.
 - Coroutines are fine within one call; they are not saved with the game.
+
+## Hooks (preview)
+
+A sim-context script registers its hooks while its main script (`scripts/main.lua`) runs; later calls are errors.
+Names and arguments come from the hook list in the design (section 6.6). This is a preview: names may still change
+until the API is released.
+
+```lua
+-- Filter: gets the game's value and returns the value to use. Filters must be pure: no effects, no hidden state.
+oa4.filter("economy.bank.rate", function(rate, ctx)
+  return math.min(rate + 1, 99)  -- ctx.economy_index, ctx.surcharge
+end)
+
+-- Event handler: runs at the end of the tick, before the game-end check; may change the game through effects.
+oa4.on("economy.tax_paid", function(ev)
+  oa4.economy.book("buses", "income", ev.amount // 10)
+end)
+
+-- Events between mods: "<your mod id>.<name>", up to 4 integers, delivered in the same tick.
+oa4.on("time.month", function(ev) oa4.events.emit("my.mod.new_month", ev.month) end)
+oa4.on("my.mod.new_month", function(ev) print(ev.data[1]) end)
+```
+
+Effects (event handlers only): `oa4.economy.book(category, kind, amount)` (`"trains"`/`"buses"`/`"subsidiaries"`,
+`"income"`/`"expense"`, 0 to 999,999,999), `oa4.economy.set_index(value)` (clamped to the game's range),
+`oa4.bank.set_closed(closed)`, `oa4.events.emit(name, ...)`. All effects of one handler call are checked first and
+then applied together; if one is invalid or the handler raises an error, none of them is applied. Read functions:
+`oa4.date()`, `oa4.cash()`.

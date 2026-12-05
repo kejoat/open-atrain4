@@ -30,7 +30,9 @@ struct Opening {
 
 // Loan limit: AKTIVA[current column] * 7 / 10 - loans (AKTIVA / 10 * 7 above 306,783,377). May be negative.
 // tweak.higher_loan_limit: AKTIVA * percent / 100 - loans (64-bit product, clamped to i32).
-[[nodiscard]] std::int32_t loan_limit(const GameState& state, const RuleOptions& rules = {}) noexcept;
+// The economy.bank.limit filter runs on the result.
+[[nodiscard]] std::int32_t loan_limit(const GameState& state, const RuleOptions& rules = {});
+[[nodiscard]] std::int32_t vanilla_loan_limit(const GameState& state, const RuleOptions& rules = {}) noexcept;
 
 // Discount interest paid up front: amount / 100 * rate * term (0 if cash > 1e9; at most 999,999,999).
 [[nodiscard]] std::int32_t loan_interest(const GameState& state, std::int32_t amount, std::int32_t rate, unsigned term,

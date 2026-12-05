@@ -8,6 +8,7 @@
 #include "oa4/core/log.hpp"
 #include "oa4/sim/city/land.hpp"
 #include "oa4/sim/economy.hpp"
+#include "oa4/sim/mod_hooks.hpp"
 #include "oa4/sim/transport/construction.hpp"
 
 namespace oa4::sim::city {
@@ -173,6 +174,7 @@ void loop_buildings(City& c, GameState& s, int x0, int y0, int& e, int tries, bo
                 (void)detail::set_sprite(map, x, y, l, static_cast<std::uint8_t>(nw));
                 e -= c.net->rules.params.growth_step_cost;
                 ++c.state.counters.growth_steps;
+                hooks::emit(c.net->rules, HookId::city_grew, {x, y, l, nw});
                 OA4_LOG_DEBUG("city", "growth: ({}, {}) L{} {:#04x} -> {:#04x} (budget {})", x, y, l, sp, nw, e);
             }
             return;
@@ -199,6 +201,7 @@ void loop_buildings(City& c, GameState& s, int x0, int y0, int& e, int tries, bo
             (void)detail::set_sprite(map, x, y, l, static_cast<std::uint8_t>(nw));
             e -= c.net->rules.params.growth_step_cost;
             ++c.state.counters.business;
+            hooks::emit(c.net->rules, HookId::city_grew, {x, y, l, nw});
             OA4_LOG_DEBUG("city", "growth: business building {:#04x} at ({}, {}) L{} (budget {})", nw, x, y, l, e);
         }
         return;
@@ -367,6 +370,7 @@ void tower_start(City& city, GameState& state, int x, int y, int level, int land
     map.ma[*i] = static_cast<std::uint8_t>(0x80U | (static_cast<unsigned>(h) << 4U));
     (void)detail::set_sprite(map, x, y, level, static_cast<std::uint8_t>(0x98 + k));
     ++city.state.counters.towers_started;
+    hooks::emit(city.net->rules, HookId::city_grew, {x, y, level, 0x98 + k});
     OA4_LOG_DEBUG("city", "tower_start: ({}, {}) L{} sprite {:#04x} target {} storeys", x, y, level, 0x98 + k, h);
 }
 

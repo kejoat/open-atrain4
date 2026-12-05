@@ -5,6 +5,7 @@
 
 #include "oa4/core/log.hpp"
 #include "oa4/sim/economy.hpp"
+#include "oa4/sim/mod_hooks.hpp"
 
 namespace oa4::sim::transport {
 namespace {
@@ -148,7 +149,8 @@ void portal_arrival(Network& net, GameState& state, unsigned slot) {
                   v.load, v.countdown);
 }
 
-void freight_exchange(Network& net, GameState& state, unsigned slot, std::size_t st, int f) {
+// Returns the income booked (0 when loading).
+std::int32_t freight_exchange(Network& net, GameState& state, unsigned slot, std::size_t st, int f) {
     Vehicle& v = net.vehicles[slot];
     const Cell c = neighbour(net.tables, net.stations.x(st), net.stations.y(st), net.stations.orientation(st));
     const int level = v.cars[0].level;  // the head's level byte after the move (4390:0b9b)
@@ -161,6 +163,7 @@ void freight_exchange(Network& net, GameState& state, unsigned slot, std::size_t
         v.load = static_cast<std::uint8_t>(material_exchange(net, c.x, c.y, level, old, false));
     }
     int delta = 0;
+    std::int32_t income = 0;
     if (v.load > old) {
         delta = v.load - old;
         vehicle_book_expense(net, state, slot, Category::trains, (2 * delta) / 4);
@@ -174,7 +177,9 @@ void freight_exchange(Network& net, GameState& state, unsigned slot, std::size_t
             const auto a = static_cast<std::uint16_t>(net.tables.fare(v.model) * static_cast<unsigned>(delta));
             b = static_cast<std::uint16_t>(a * static_cast<unsigned>(f));
         }
-        vehicle_book_income(net, state, slot, Category::trains, static_cast<std::int32_t>((b / 150) >> 2U));
+        income = hooks::filter(net.rules, HookId::vehicle_revenue, static_cast<std::int32_t>((b / 150) >> 2U),
+                               {slot, static_cast<std::int64_t>(st), delta}, state);
+        vehicle_book_income(net, state, slot, Category::trains, income);
     }
     if (delta != 0) {
         net.stations.add_stat(st, kStatFreight, static_cast<std::uint32_t>(delta), net.rules.fix.station_stat_cap);
@@ -183,16 +188,20 @@ void freight_exchange(Network& net, GameState& state, unsigned slot, std::size_t
     }
     // Every freight stop does stat(8) += 0: not a no-op once the value is >= 32,768 (4.6 creep).
     net.stations.add_stat(st, kStatRevenue, 0, net.rules.fix.station_stat_cap);
+    return income;
 }
 
-void unload_passengers(Network& net, GameState& state, unsigned slot, std::size_t st, int f) {
+// Returns the revenue R (trains book R / 4).
+std::int32_t unload_passengers(Network& net, GameState& state, unsigned slot, std::size_t st, int f) {
     Vehicle& v = net.vehicles[slot];
     StopTable& tab = stop_table(net, slot);
     const std::int32_t load = v.load;
     tab.add_stat(st, kStatGrowth, static_cast<std::uint32_t>(2 * load), net.rules.fix.station_stat_cap);
     tab.add_stat(st, kStatPassengers, static_cast<std::uint32_t>(load), net.rules.fix.station_stat_cap);
     const std::int32_t q = std::max(1, f / 4);
-    const std::int32_t revenue = static_cast<std::int32_t>(net.tables.fare(v.model)) * q * load / 100;
+    const std::int32_t revenue = hooks::filter(net.rules, HookId::vehicle_revenue,
+                                               static_cast<std::int32_t>(net.tables.fare(v.model)) * q * load / 100,
+                                               {slot, static_cast<std::int64_t>(st), load}, state);
     if (is_bus_slot(slot)) {
         vehicle_book_income(net, state, slot, Category::buses, revenue);
     } else {
@@ -204,6 +213,7 @@ void unload_passengers(Network& net, GameState& state, unsigned slot, std::size_
                  net.rules.fix.station_stat_cap);
     OA4_LOG_TRACE("transport", "slot {} unloads {} tens at stop {} (f {}): revenue {}", slot, load, st, f, revenue);
     v.load = 0;
+    return revenue;
 }
 
 void station_stop(Network& net, GameState& state, unsigned slot, bool booked_running_cost) {
@@ -273,11 +283,10 @@ void station_stop(Network& net, GameState& state, unsigned slot, bool booked_run
     const unsigned tidx = slot < kFirstBusSlot ? slot : slot - kFirstBusSlot;
     const bool turn = ((far(turn_base + kStopTurn + tidx / 8) >> (tidx % 8)) & 1U) != 0;
 
-    if (is_freight_model(v.model)) {
-        freight_exchange(net, state, slot, sti, f);
-    } else {
-        unload_passengers(net, state, slot, sti, f);
-    }
+    const std::int32_t unloaded = v.load;
+    const std::int32_t revenue = is_freight_model(v.model) ? freight_exchange(net, state, slot, sti, f)
+                                                           : unload_passengers(net, state, slot, sti, f);
+    hooks::emit(net.rules, HookId::vehicle_arrived, {slot, st, unloaded, revenue});
     OA4_LOG_DEBUG("transport", "slot {} stops at {} {} for {} turns (d {} f {}, turn {})", slot,
                   bus ? "bus stop" : "station", st, wait, dist, f, turn);
     if (turn) {
@@ -343,11 +352,11 @@ void move_one_cell(Network& net, GameState& state, unsigned slot, const Position
         v.run_counter = 0;
         booked_running_cost = true;
         const auto n = static_cast<std::int32_t>(v.n());
-        if (is_bus_slot(slot)) {
-            vehicle_book_expense(net, state, slot, Category::buses, net.rules.params.running_cost_bus * n);
-        } else {
-            vehicle_book_expense(net, state, slot, Category::trains, net.rules.params.running_cost_train * n);
-        }
+        const bool bus = is_bus_slot(slot);
+        const std::int32_t cost = hooks::filter(
+            net.rules, HookId::vehicle_running_cost,
+            (bus ? net.rules.params.running_cost_bus : net.rules.params.running_cost_train) * n, {slot, n}, state);
+        vehicle_book_expense(net, state, slot, bus ? Category::buses : Category::trains, cost);
     }
     const Car vacated = v.cars[v.n() - 1];
     move_cars(v, p);
@@ -373,7 +382,8 @@ void blocked(Network& net, GameState& state, unsigned slot, int r) {
     Vehicle& v = net.vehicles[slot];
     // The original raises news 3 on every blocked turn at 8:00 but shows it only while its mark is clear (4.7).
     if (state.hour == 8 && !net.news3_shown) {
-        net.news.push_back({.kind = EventKind::transport_news, .a = 3, .b = static_cast<std::int32_t>(slot)});
+        hooks::post(net.news, net.rules,
+                    {.kind = EventKind::transport_news, .a = 3, .b = static_cast<std::int32_t>(slot)});
         net.news3_shown = true;
         net.news3_countdown = kNews3Countdown;
     }
@@ -890,6 +900,9 @@ void vehicle_step(Network& net, GameState& state, unsigned slot) {
     }
     if (v.countdown > 0) {
         --v.countdown;
+        if (v.countdown == 0 && (v.flags & kFlagOutside) == 0) {
+            hooks::emit(net.rules, HookId::vehicle_departed, {slot, v.station, v.load});
+        }
         if (is_freight_model(v.model) || (v.flags & kFlagOutside) != 0) {
             return;
         }
