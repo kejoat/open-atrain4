@@ -9,6 +9,11 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      base:
+        description: "Compare against this ref instead of the merge base with origin/main (for testing the path gating)"
+        required: false
+        default: ""
 
 # Cancel outdated runs of the same branch/PR.
 concurrency:
@@ -42,12 +47,15 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
+          BASE_INPUT: ${{ github.event.inputs.base }}
         run: |
           if [ "$EVENT" = push ]; then
             echo "push to main: everything runs"
             echo "code=true" >> "$GITHUB_OUTPUT"; echo "website=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
-          if [ -n "$PR_BASE" ]; then base="$PR_BASE"; else base="$(git merge-base origin/main HEAD)"; fi
+          if [ -n "$PR_BASE" ]; then base="$PR_BASE"
+          elif [ -n "$BASE_INPUT" ]; then base="$(git merge-base "$BASE_INPUT" HEAD)"
+          else base="$(git merge-base origin/main HEAD)"; fi
           git diff --name-only "$base" HEAD > changed.txt
           echo "base $base, $(wc -l < changed.txt) changed files"; cat changed.txt
           # light = docs, website, issue templates, markdown outside the code folders
