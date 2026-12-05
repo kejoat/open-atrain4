@@ -375,8 +375,12 @@ The map view alone as a file, for comparisons with raw DOSBox captures (the PNG 
 ```text
 openA4-cli map render <folder> --exe <_.EXE> --out view.png [--view x,y] [--game <dir>] [--cut D] [--zoom 1|2]
                       [--rotate] [--mesh 0|4] [--palette <PLTn.COL> --bank n] [--from-snapshot <dir>]
-                      [--trace calls.txt]
+                      [--trace calls.txt] [--scale 1..4] [--mods-dir <dir> [--enable <id>]...]
 ```
+
+`--scale k` writes the picture at k times the size; with `--mods-dir` the sprite art of the mods is applied (1×
+replacements, and HD art of scale k, [`modding/hd-art.md`](modding/hd-art.md)), with `--palette/--bank` the HD art is
+shown in that palette (night, seasons).
 
 `--from-snapshot` takes a memory snapshot of the running original (`manifest.json`, `mem_00000.bin`,
 `mem_A0000.bin`): the runtime map layers and catalogue, the office-tower and vehicle tables, the camera, the deepest
@@ -432,7 +436,7 @@ dummy video and audio drivers with the software renderer, so it needs no display
 suppressions for system libraries in `tests/viewer/lsan.supp`), `viewer.smoke-browser` and `viewer.selftest-synthetic`
 (the browser and the load-all check on a tiny made-up data folder that `viewer.make-synthetic-data` writes; never game
 files), `viewer.smoke-browser-mod` and `viewer.selftest-mod` (the same with the synthetic mod of
-`viewer.make-synthetic-mod`: 7 replacements used, 1 rejected) and `cli.selftest-crash.{segv,abort,exception}`: `openA4-cli selftest-crash <kind>`
+`viewer.make-synthetic-mod`: 9 replacements used (2 of them HD art), 2 rejected) and `cli.selftest-crash.{segv,abort,exception}`: `openA4-cli selftest-crash <kind>`
 crashes on purpose and `tests/cli/check_crash_report.cmake` checks the crash report (scopes with values, last log
 lines, stack trace; minidump on Windows). The `segv` variant is skipped under MSVC AddressSanitizer, which handles
 access violations itself. Log levels for any run can be set with the environment variable `OPENA4_LOG`
