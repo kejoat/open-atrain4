@@ -33,6 +33,16 @@ bool BackgroundStack::save(const Canvas& canvas, std::int32_t id, std::int32_t x
             }
         }
     }
+    slot.tags.clear();
+    if (const LayerPlane* plane = canvas.layers()) {
+        slot.tags.assign(slot.pixels.size(), kNoTag);
+        for (std::int32_t row = 0; row < h; ++row) {
+            for (std::int32_t col = 0; col < w; ++col) {
+                slot.tags[static_cast<std::size_t>(row) * static_cast<std::size_t>(w) + static_cast<std::size_t>(col)] =
+                    plane->tag_at({x + col, y + row});
+            }
+        }
+    }
     OA4_LOG_TRACE("ui", "background saved: id={} rect={},{} {}x{} slot={}", id, x, y, w, h, index);
     return true;
 }
@@ -50,6 +60,20 @@ void BackgroundStack::paint(Canvas& canvas, const Slot& slot, std::int32_t x, st
                                                    static_cast<std::size_t>(col)]);
         }
     }
+    // The tags go back with the pixels (a window closed over the map shows the HD map again).
+    if (LayerPlane* plane = canvas.layers(); plane != nullptr) {
+        const bool saved = slot.tags.size() == slot.pixels.size();
+        const std::int32_t c0 = std::max(0, -x);
+        for (std::int32_t row = 0; row < slot.h; ++row) {
+            const auto tags = plane->row_from(x + c0, y + row);
+            for (std::int32_t col = c0; col < slot.w && static_cast<std::size_t>(col - c0) < tags.size(); ++col) {
+                const std::size_t i =
+                    static_cast<std::size_t>(row) * static_cast<std::size_t>(slot.w) + static_cast<std::size_t>(col);
+                tags[static_cast<std::size_t>(col - c0)] = saved ? slot.tags[i] : kNoTag;
+            }
+        }
+        plane->mark_dirty({x, y, slot.w, slot.h});
+    }
 }
 
 bool BackgroundStack::restore(Canvas& canvas, std::int32_t id, std::int32_t x, std::int32_t y) {
@@ -61,6 +85,7 @@ bool BackgroundStack::restore(Canvas& canvas, std::int32_t id, std::int32_t x, s
     paint(canvas, *slot, x, y);
     slot->used = false;
     slot->pixels.clear();
+    slot->tags.clear();
     return true;
 }
 

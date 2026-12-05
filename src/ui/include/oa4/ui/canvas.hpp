@@ -8,6 +8,7 @@
 #include "oa4/formats/indexed_image.hpp"
 #include "oa4/render/framebuffer.hpp"
 #include "oa4/render/geometry.hpp"
+#include "oa4/ui/layer_plane.hpp"
 
 namespace oa4::ui {
 
@@ -41,6 +42,16 @@ public:
     [[nodiscard]] std::int32_t text_clip_x1() const noexcept { return text_x1_; }
     [[nodiscard]] std::int32_t text_clip_x2() const noexcept { return text_x2_; }
 
+    // HD art (layer_plane.hpp): the plane whose tags follow every write (nullptr = none, the default). Writes tag
+    // their pixels with tag(): kNoTag, or a picture's placement while picture(), picture_keyed() or a caller that set
+    // tag_picture() draws.
+    void set_layers(LayerPlane* plane) noexcept { layers_ = plane; }
+    [[nodiscard]] LayerPlane* layers() const noexcept { return layers_; }
+    [[nodiscard]] std::uint16_t tag() const noexcept { return tag_; }
+    void set_tag(std::uint16_t tag) noexcept { tag_ = tag; }
+    // Sets the tag of `placement` for the following writes and returns the previous tag (no-op without a plane).
+    std::uint16_t tag_picture(const PicturePlacement& placement);
+
     void pixel(std::int32_t x, std::int32_t y, std::uint8_t index) noexcept;
     void rect(std::int32_t x1, std::int32_t y1, std::int32_t x2, std::int32_t y2, std::uint8_t index,
               DrawMode mode) noexcept;
@@ -65,6 +76,8 @@ public:
 
 private:
     render::Framebuffer8* fb_;
+    LayerPlane* layers_ = nullptr;
+    std::uint16_t tag_ = kNoTag;
     ClipRect clip_{};
     std::int32_t text_x1_ = 0;
     std::int32_t text_x2_ = 0;

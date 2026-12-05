@@ -12,6 +12,7 @@ openA4_add_module(ui
         src/hit.cpp
         src/hover.cpp
         src/input.cpp
+        src/layer_plane.cpp
         src/map_frame.cpp
         src/map_layout.cpp
         src/map_scroll.cpp

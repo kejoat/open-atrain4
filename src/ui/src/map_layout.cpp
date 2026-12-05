@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <exception>
 
 namespace oa4::ui {
 namespace {
@@ -107,6 +108,14 @@ void draw_picture_extended(Canvas& canvas, const formats::IndexedImage& image, c
     }
     const std::int32_t box_w = w + std::max(ext.extra.w, 0);
     const std::int32_t box_h = h + std::max(ext.extra.h, 0);
+    // HD art: the pixels belong to this lengthened placement (layer_plane.hpp).
+    std::uint16_t previous = canvas.tag();
+    try {
+        previous = canvas.tag_picture(
+            {.image = &image, .at = ext.at, .extra = ext.extra, .split = ext.split, .source = ext.source});
+    } catch (const std::exception&) {
+        canvas.set_tag(kNoTag);
+    }
     for (std::int32_t dy = 0; dy < box_h; ++dy) {
         const std::int32_t sy = extension_source(dy, h, ext.extra.h, ext.split.y, ext.source.y);
         if (sy < 0) {
@@ -120,6 +129,7 @@ void draw_picture_extended(Canvas& canvas, const formats::IndexedImage& image, c
             }
         }
     }
+    canvas.set_tag(previous);
 }
 
 void fill_from_column(Canvas& canvas, const formats::IndexedImage& image, std::int32_t column,

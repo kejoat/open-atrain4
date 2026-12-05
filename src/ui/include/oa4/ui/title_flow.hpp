@@ -73,6 +73,8 @@ public:
 
     // Draws OVER05.256, the cursor to (420,20) and opens the System menu.
     void start(Desktop& desktop);
+    // The pictures changed in place (cosmetic mods): the composed System menu is built again on its next opening.
+    void pictures_changed() noexcept { composed_from_ = nullptr; }
     // Opens the System menu over whatever is on the screen (the map screen's SYSTEM button / Alt-S).
     void open_menu(Desktop& desktop);
     void update(Desktop& desktop);

@@ -35,6 +35,7 @@ private:
         std::int32_t h = 0;
         std::uint64_t sequence = 0;
         std::vector<std::uint8_t> pixels;
+        std::vector<std::uint16_t> tags;  // HD art: the layer tags under the window (empty without a plane)
     };
     [[nodiscard]] Slot* find(std::int32_t id) noexcept;
     static void paint(Canvas& canvas, const Slot& slot, std::int32_t x, std::int32_t y);

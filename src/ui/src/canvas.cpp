@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <exception>
 
 namespace oa4::ui {
 namespace {
@@ -34,9 +35,20 @@ void Canvas::reset_text_clip() noexcept {
     text_x2_ = fb_->width() - 1;
 }
 
+std::uint16_t Canvas::tag_picture(const PicturePlacement& placement) {
+    const std::uint16_t previous = tag_;
+    if (layers_ != nullptr) {
+        tag_ = layers_->tag_for(placement);
+    }
+    return previous;
+}
+
 void Canvas::pixel(std::int32_t x, std::int32_t y, std::uint8_t index) noexcept {
     if (x >= clip_.x1 && x <= clip_.x2 && y >= clip_.y1 && y <= clip_.y2) {
         fb_->pixels()[offset_of(*fb_, x, y)] = index;
+        if (layers_ != nullptr) {
+            layers_->set({x, y}, tag_);
+        }
     }
 }
 
@@ -81,6 +93,9 @@ void Canvas::box(std::int32_t x1, std::int32_t y1, std::int32_t x2, std::int32_t
         const auto base = fb_->pixels().begin() + static_cast<std::ptrdiff_t>(offset_of(*fb_, 0, y));
         std::fill(base + x1, base + x2 + 1, index);
     }
+    if (layers_ != nullptr) {
+        layers_->fill({x1, y1, x2 - x1 + 1, y2 - y1 + 1}, tag_);
+    }
 }
 
 void Canvas::outline(std::int32_t x1, std::int32_t y1, std::int32_t x2, std::int32_t y2, std::uint8_t index) noexcept {
@@ -118,6 +133,15 @@ void Canvas::rect(std::int32_t x1, std::int32_t y1, std::int32_t x2, std::int32_
 }
 
 void Canvas::picture(const formats::IndexedImage& image, std::int32_t x, std::int32_t y) noexcept {
+    std::uint16_t tag = kNoTag;
+    if (layers_ != nullptr) {
+        try {
+            tag = layers_->tag_for({.image = &image, .at = {x, y}});
+        } catch (const std::exception&) {
+            tag = kNoTag;  // out of memory for the placement table: the pixels count as plain canvas
+        }
+        layers_->mark_dirty({x, y, static_cast<std::int32_t>(image.width), static_cast<std::int32_t>(image.height)});
+    }
     for (std::uint32_t row = 0; row < image.height; ++row) {
         const std::int32_t py = y + static_cast<std::int32_t>(row);
         if (py < clip_.y1 || py > clip_.y2) {
@@ -131,11 +155,24 @@ void Canvas::picture(const formats::IndexedImage& image, std::int32_t x, std::in
         const auto src = image.pixels.begin() + static_cast<std::ptrdiff_t>(row * image.width) + first;
         const auto dst = fb_->pixels().begin() + static_cast<std::ptrdiff_t>(offset_of(*fb_, x + first, py));
         std::copy(src, src + (last - first + 1), dst);
+        if (layers_ != nullptr) {
+            const auto tags = layers_->row_from(x + first, py);
+            std::fill_n(tags.begin(), std::min<std::size_t>(tags.size(), static_cast<std::size_t>(last - first + 1)),
+                        tag);
+        }
     }
 }
 
 void Canvas::picture_keyed(const formats::IndexedImage& image, std::int32_t x, std::int32_t y,
                            std::uint8_t transparent) noexcept {
+    std::uint16_t previous = tag_;
+    if (layers_ != nullptr) {
+        try {
+            previous = tag_picture({.image = &image, .at = {x, y}});
+        } catch (const std::exception&) {
+            tag_ = kNoTag;
+        }
+    }
     for (std::uint32_t row = 0; row < image.height; ++row) {
         for (std::uint32_t col = 0; col < image.width; ++col) {
             const std::uint8_t value = image.pixels[static_cast<std::size_t>(row) * image.width + col];
@@ -144,6 +181,7 @@ void Canvas::picture_keyed(const formats::IndexedImage& image, std::int32_t x, s
             }
         }
     }
+    tag_ = previous;
 }
 
 bool Canvas::glyph_transparent(const formats::BitmapFont& font, std::uint8_t code, std::int32_t x, std::int32_t y,
