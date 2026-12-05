@@ -1,0 +1,36 @@
+{
+  "manifest": 1,
+  "id": "monthly_subsidy",
+  "name": { "en": "Monthly subsidy", "de": "Monatlicher Zuschuss" },
+  "description": {
+    "en": "Pays a subsidy on the 1st of every month while the company's cash is low.",
+    "de": "Zahlt am Monatsersten einen Zuschuss, solange die Firma wenig Geld hat."
+  },
+  "version": "1.1.0",
+  "authors": ["OpenA4 contributors"],
+  "license": "CC0-1.0",
+  "game": "*",
+  "api": "1.0",
+  "contents": {
+    "scripts": { "sim": "scripts/main.lua" }
+  },
+  "settings": [
+    {
+      "id": "amount",
+      "type": "int",
+      "default": 100000,
+      "min": 1000,
+      "max": 10000000,
+      "name": { "en": "Subsidy (x 10 DM)", "de": "Zuschuss (x 10 DM)" }
+    },
+    {
+      "id": "threshold",
+      "type": "int",
+      "default": 1000000,
+      "min": 0,
+      "max": 100000000,
+      "name": { "en": "Paid below cash of (x 10 DM)", "de": "Gezahlt unter einem Kassenstand von (x 10 DM)" }
+    }
+  ],
+  "tags": ["scripts", "cheats"]
+}

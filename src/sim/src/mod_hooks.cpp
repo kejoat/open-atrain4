@@ -6,7 +6,10 @@
 #include <utility>
 
 #include "oa4/core/log.hpp"
+#include "oa4/sim/city/news.hpp"
+#include "oa4/sim/city/state.hpp"
 #include "oa4/sim/economy.hpp"
+#include "oa4/sim/transport/network.hpp"
 
 namespace oa4::sim {
 
@@ -75,6 +78,8 @@ constexpr std::array<HookInfo, kHookCount> kCatalogue{{
     filter(H::news_fire, "news.fire", "city-and-market.md 6.2", {"news", "", "", ""}, 0, 149),
     event(H::news_fired, "news.fired", "city-and-market.md 6.2", {"news", "", "", ""}),
     event(H::mod_event, "mod.event", "mod-api.md 4.2 (oa4.events.emit)", {"", "", "", ""}),
+    filter(H::construction_price, "construction.price", "transport.md 3.8.2-3.8.5",
+           {"tool", "cells", "level", "remove"}, 0, kMaxBooking),
 }};
 
 constexpr bool catalogue_in_order() {
@@ -216,8 +221,46 @@ void post_event(ModHooks& hooks, const Event& event) {
 
 namespace {
 
-std::string check_effect(const GameState& /*state*/, std::string_view mod, const Effect& e, unsigned depth) {
+constexpr std::int64_t kMaxNews = 149;
+constexpr std::int64_t kGrowthSites = 100;       // 60 stations, 40 bus stops (city-and-market.md 1.1)
+constexpr std::int64_t kMaxGrowthStep = 30'000;  // the stop statistics' cap (transport::kStatMax)
+constexpr std::size_t kMaxTextKey = 64;
+
+std::string check_effect(const GameState& /*state*/, std::string_view mod, const Effect& e, unsigned depth,
+                         const EffectTargets& targets) {
     switch (e.kind) {
+        case EffectKind::message:
+            if (e.name.empty() || e.name.size() > kMaxTextKey) {
+                return std::format("message: text key '{}' must have 1..{} characters", e.name, kMaxTextKey);
+            }
+            return {};
+        case EffectKind::news_fire:
+            if (e.args[0] < 1 || e.args[0] > kMaxNews) {
+                return std::format("news_fire: news id {} outside 1..{}", e.args[0], kMaxNews);
+            }
+            if (targets.city == nullptr) {
+                return "news_fire: no city model attached";
+            }
+            return {};
+        case EffectKind::growth_budget: {
+            if (e.args[0] < 0 || e.args[0] >= kGrowthSites) {
+                return std::format("growth_budget: site {} outside 0..{}", e.args[0], kGrowthSites - 1);
+            }
+            if (e.args[1] < -kMaxGrowthStep || e.args[1] > kMaxGrowthStep) {
+                return std::format("growth_budget: amount {} outside -{}..{}", e.args[1], kMaxGrowthStep,
+                                   kMaxGrowthStep);
+            }
+            if (targets.net == nullptr) {
+                return "growth_budget: no transport network attached";
+            }
+            const bool bus = e.args[0] >= 60;
+            const auto idx = static_cast<std::size_t>(bus ? e.args[0] - 60 : e.args[0]);
+            const transport::StopTable& tab = bus ? targets.net->bus_stops : targets.net->stations;
+            if (idx >= tab.count() || !tab.active(idx)) {
+                return std::format("growth_budget: site {} has no {}", e.args[0], bus ? "bus stop" : "station");
+            }
+            return {};
+        }
         case EffectKind::book:
             if (e.args[0] < 0 || e.args[0] > 2) {
                 return std::format("book: category {} not 0..2", e.args[0]);
@@ -256,9 +299,9 @@ std::string check_effect(const GameState& /*state*/, std::string_view mod, const
 }  // namespace
 
 bool apply_effects(GameState& state, const RuleOptions& rules, std::string_view mod, std::span<const Effect> effects,
-                   unsigned depth, std::vector<HookEvent>& emitted, std::string& error) {
+                   unsigned depth, std::vector<HookEvent>& emitted, std::string& error, const EffectTargets& targets) {
     for (const Effect& e : effects) {
-        if (std::string why = check_effect(state, mod, e, depth); !why.empty()) {
+        if (std::string why = check_effect(state, mod, e, depth, targets); !why.empty()) {
             error = std::move(why);
             return false;
         }
@@ -295,6 +338,29 @@ bool apply_effects(GameState& state, const RuleOptions& rules, std::string_view 
                               e.args[1], e.args[2], e.args[3], depth + 1);
                 emitted.push_back({.id = HookId::mod_event, .args = e.args, .name = e.name, .depth = depth + 1});
                 break;
+            case EffectKind::message:
+                OA4_LOG_DEBUG("mods", "effect by {}: message '{}' ({}, {}, {}, {}){}", mod, e.name, e.args[0],
+                              e.args[1], e.args[2], e.args[3],
+                              targets.messages == nullptr ? " dropped: no outbox" : "");
+                if (targets.messages != nullptr) {
+                    targets.messages->push_back({.mod = std::string(mod), .key = e.name, .args = e.args});
+                }
+                break;
+            case EffectKind::news_fire: {
+                const unsigned fired = city::news_event(*targets.city, state, static_cast<unsigned>(e.args[0]));
+                OA4_LOG_DEBUG("mods", "effect by {}: news {} -> fired {}", mod, e.args[0], fired);
+                break;
+            }
+            case EffectKind::growth_budget: {
+                const bool bus = e.args[0] >= 60;
+                const auto idx = static_cast<std::size_t>(bus ? e.args[0] - 60 : e.args[0]);
+                transport::StopTable& tab = bus ? targets.net->bus_stops : targets.net->stations;
+                const std::int64_t old = tab.stat(idx, transport::kStatGrowth);
+                const std::int64_t v = std::clamp<std::int64_t>(old + e.args[1], 0, transport::kStatMax);
+                tab.set_stat(idx, transport::kStatGrowth, static_cast<std::uint16_t>(v));
+                OA4_LOG_DEBUG("mods", "effect by {}: growth budget of site {} {} -> {}", mod, e.args[0], old, v);
+                break;
+            }
         }
     }
     return true;
@@ -304,26 +370,31 @@ namespace {
 
 class Applier final : public EffectSink {
 public:
-    Applier(GameState& state, const RuleOptions& rules, std::vector<HookEvent>& emitted)
-        : state_(&state), rules_(&rules), emitted_(&emitted) {}
+    Applier(GameState& state, const RuleOptions& rules, std::vector<HookEvent>& emitted, const EffectTargets& targets)
+        : state_(&state), rules_(&rules), emitted_(&emitted), targets_(targets) {}
     void set_depth(unsigned depth) noexcept { depth_ = depth; }
     bool commit(std::string_view mod, std::span<const Effect> effects, std::string& error) override {
-        return apply_effects(*state_, *rules_, mod, effects, depth_, *emitted_, error);
+        return apply_effects(*state_, *rules_, mod, effects, depth_, *emitted_, error, targets_);
     }
 
 private:
     GameState* state_;
     const RuleOptions* rules_;
     std::vector<HookEvent>* emitted_;
+    EffectTargets targets_;
     unsigned depth_ = 0;
 };
 
 }  // namespace
 
-std::size_t flush(ModHooks& hooks, GameState& state, const RuleOptions& rules) {
+std::size_t flush(ModHooks& hooks, GameState& state, const RuleOptions& rules, const EffectTargets& targets) {
     std::vector<HookEvent> batch = hooks.take_queue();
     std::vector<HookEvent> emitted;
-    Applier sink(state, rules, emitted);
+    EffectTargets t = targets;
+    if (t.messages == nullptr) {
+        t.messages = &hooks.message_outbox();
+    }
+    Applier sink(state, rules, emitted, t);
     std::size_t done = 0;
     // `batch` grows while it is walked: emits and events that effects raise go behind the current event.
     for (std::size_t i = 0; i < batch.size(); ++i) {

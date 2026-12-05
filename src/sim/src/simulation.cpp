@@ -148,7 +148,8 @@ Outcome Simulation::game_end_hooks(Outcome vanilla) {
         hooks::emit(rules_, HookId::game_lost, {s.cash, reason});
     }
     if (rules_.hooks->pending()) {
-        (void)hooks::flush(*rules_.hooks, s, rules_);  // game.won / game.lost at once; the game ends after them
+        (void)hooks::flush(*rules_.hooks, s, rules_,
+                           {.net = net_, .city = city_});  // game.won / game.lost at once; the game ends after them
     }
     return result;
 }
@@ -205,7 +206,7 @@ Outcome Simulation::tick() {
     }
     // Step 16b: the mods' flush point, before the game-end check (a tax_paid handler can still save the game).
     if (rules_.hooks != nullptr && rules_.hooks->pending()) {
-        (void)hooks::flush(*rules_.hooks, s, rules_);
+        (void)hooks::flush(*rules_.hooks, s, rules_, {.net = net_, .city = city_});
     }
     s.vehicle_slot = static_cast<std::uint8_t>((s.vehicle_slot + 1U) % kVehicleSlots);
     if (s.sub_tick == 0) {

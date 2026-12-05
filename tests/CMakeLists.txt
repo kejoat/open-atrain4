@@ -19,6 +19,8 @@ catch_discover_tests(oa4_tests)
 target_compile_definitions(oa4_tests PRIVATE OA4_MOD_SAMPLES_DIR="${PROJECT_SOURCE_DIR}/tests/mods/manifests")
 # Lua sandbox scripts with recorded expected output (tests/scripting/data), checked on every CI platform.
 target_compile_definitions(oa4_tests PRIVATE OA4_SCRIPTING_DATA_DIR="${PROJECT_SOURCE_DIR}/tests/scripting/data")
+# Lua test mods (tests/scripting/mods), e.g. the D11 sample "monthly subsidy" (M8.9).
+target_compile_definitions(oa4_tests PRIVATE OA4_SCRIPTING_MODS_DIR="${PROJECT_SOURCE_DIR}/tests/scripting/mods")
 
 # libFuzzer targets for the mod.json parser and the zip package reader (off by default; need clang with
 # -fsanitize=fuzzer).

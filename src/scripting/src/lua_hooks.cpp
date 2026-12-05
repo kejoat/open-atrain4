@@ -3,35 +3,38 @@
 #include <format>
 #include <limits>
 #include <optional>
-#include <set>
 #include <stdexcept>
 #include <utility>
 
+#include "api_bind.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/scripting/convert.hpp"
 #include "oa4/scripting/sol.hpp"
+#include "oa4/scripting/storage.hpp"
 
 namespace oa4::scripting {
 
+struct LuaModHooks::Mod : detail::ModState {
+    // Call context of the sim (valid only during a call).
+    std::vector<sim::Effect>* effects = nullptr;  // set only inside an event handler
+    bool in_filter = false;
+    bool random_allowed = false;  // event handlers and game.init
+    ModRng rng;
+    std::string last_storage = "{}";  // canonical text of the last good save / load / init
+};
+
 namespace {
+
+using Mod = LuaModHooks::Mod;
+using detail::push_list;
 
 constexpr std::int64_t kMaxBooking = 999'999'999;
 constexpr std::size_t kMaxEventName = 128;
+constexpr std::size_t kMaxTextKey = 64;
+constexpr std::int64_t kMaxPayload = std::numeric_limits<std::int64_t>::max() / 2;
 
 std::uint64_t bit(sim::HookId id) noexcept {
     return std::uint64_t{1} << static_cast<unsigned>(id);
-}
-
-void set_integer(lua_State* lua, std::string_view key, std::int64_t value) {
-    lua_pushlstring(lua, key.data(), key.size());
-    lua_pushinteger(lua, value);
-    lua_rawset(lua, -3);
-}
-
-void set_string(lua_State* lua, std::string_view key, std::string_view value) {
-    lua_pushlstring(lua, key.data(), key.size());
-    lua_pushlstring(lua, value.data(), value.size());
-    lua_rawset(lua, -3);
 }
 
 // Table of the hook's named integers (event payload or filter context).
@@ -39,7 +42,7 @@ void push_named(lua_State* lua, const sim::HookInfo& info, std::span<const std::
     lua_createtable(lua, 0, static_cast<int>(sim::kHookArgs) + 1);
     for (std::size_t k = 0; k < sim::kHookArgs && k < values.size(); ++k) {
         if (!info.args[k].empty()) {
-            set_integer(lua, info.args[k], values[k]);
+            detail::set_integer(lua, info.args[k], values[k]);
         }
     }
 }
@@ -47,7 +50,7 @@ void push_named(lua_State* lua, const sim::HookInfo& info, std::span<const std::
 void push_event(lua_State* lua, const sim::HookEvent& event) {
     if (event.id == sim::HookId::mod_event) {
         lua_createtable(lua, 0, 2);
-        set_string(lua, "hook", event.name);
+        detail::set_string(lua, "hook", event.name);
         lua_pushliteral(lua, "data");
         lua_createtable(lua, static_cast<int>(sim::kHookArgs), 0);
         for (std::size_t k = 0; k < sim::kHookArgs; ++k) {
@@ -59,19 +62,7 @@ void push_event(lua_State* lua, const sim::HookEvent& event) {
     }
     const sim::HookInfo& info = sim::hook_info(event.id);
     push_named(lua, info, event.args);
-    set_string(lua, "hook", info.name);
-}
-
-// Pushes the handler list `name` of the registry table `ref`; false (nothing pushed) when there is none.
-bool push_list(lua_State* lua, int ref, std::string_view name) {
-    lua_rawgeti(lua, LUA_REGISTRYINDEX, ref);
-    lua_pushlstring(lua, name.data(), name.size());
-    if (lua_rawget(lua, -2) != LUA_TTABLE) {
-        lua_pop(lua, 2);
-        return false;
-    }
-    lua_remove(lua, -2);
-    return true;
+    detail::set_string(lua, "hook", info.name);
 }
 
 // The value a filter function returned (top of the stack); raises a Lua error for a wrong type or range.
@@ -93,33 +84,6 @@ std::int64_t filter_result(lua_State* lua, const sim::HookInfo& info, bool boole
     return out;
 }
 
-}  // namespace
-
-struct LuaModHooks::Mod {
-    std::string id;
-    std::unique_ptr<Sandbox> box;
-    int handlers_ref = LUA_NOREF;               // registry table: hook name -> array of event handlers
-    int filters_ref = LUA_NOREF;                // registry table: hook name -> array of filters
-    std::uint64_t mask = 0;                     // catalogue hooks with a handler or filter
-    std::set<std::string, std::less<>> custom;  // mod events ("<mod_id>.<name>") with a handler
-    bool registering = false;                   // the main script runs: oa4.on / oa4.filter allowed
-    // Call context (valid only during a call).
-    const sim::GameState* state = nullptr;
-    std::vector<sim::Effect>* effects = nullptr;  // set only inside an event handler
-    bool in_filter = false;
-};
-
-namespace {
-
-using Mod = LuaModHooks::Mod;
-
-const sim::GameState& need_state(const Mod& m, std::string_view what) {
-    if (m.state == nullptr) {
-        throw std::runtime_error(std::format("{}: no game state outside a hook call", what));
-    }
-    return *m.state;
-}
-
 std::vector<sim::Effect>& need_effects(Mod& m, std::string_view what) {
     if (m.effects == nullptr) {
         throw std::runtime_error(std::format("{}: {}", what,
@@ -129,103 +93,102 @@ std::vector<sim::Effect>& need_effects(Mod& m, std::string_view what) {
     return *m.effects;
 }
 
-void register_function(Mod& m, std::string_view name, const sol::function& fn, bool filter) {
-    const std::string_view api = filter ? "oa4.filter" : "oa4.on";
-    if (!m.registering) {
-        throw std::runtime_error(
-            std::format("{}('{}'): hooks can only be registered while the main script runs", api, name));
-    }
-    if (!fn.valid()) {
-        throw std::invalid_argument(std::format("{}('{}'): the second argument must be a function", api, name));
-    }
-    const sim::HookInfo* info = sim::find_hook(name);
-    if (filter) {
-        if (info == nullptr || info->kind != sim::HookKind::filter) {
-            throw std::invalid_argument(std::format("{}: '{}' is not a filter hook", api, name));
-        }
-        m.mask |= bit(info->id);
-    } else if (info != nullptr) {
-        if (info->kind != sim::HookKind::event || info->id == sim::HookId::mod_event) {
-            throw std::invalid_argument(
-                std::format("{}: '{}' is not an event hook (filters use oa4.filter)", api, name));
-        }
-        m.mask |= bit(info->id);
-    } else {
-        // Any other name is a mod event "<mod_id>.<name>" (this mod's or another's).
-        const auto dot = name.find('.');
-        if (dot == std::string_view::npos || dot == 0 || dot + 1 == name.size() || name.size() > kMaxEventName) {
-            throw std::invalid_argument(
-                std::format("{}: unknown hook '{}' (mod events are named '<mod_id>.<name>')", api, name));
-        }
-        m.custom.emplace(name);
-        m.mask |= bit(sim::HookId::mod_event);
-    }
-    lua_State* lua = fn.lua_state();
-    if (!push_list(lua, filter ? m.filters_ref : m.handlers_ref, name)) {
-        lua_rawgeti(lua, LUA_REGISTRYINDEX, filter ? m.filters_ref : m.handlers_ref);
-        lua_pushlstring(lua, name.data(), name.size());
-        lua_newtable(lua);
-        lua_rawset(lua, -3);
-        lua_pop(lua, 1);
-        (void)push_list(lua, filter ? m.filters_ref : m.handlers_ref, name);
+// The lifecycle context table: {version = "<the mod's version>"}.
+void push_ctx(lua_State* lua, const Mod& m) {
+    lua_createtable(lua, 0, 1);
+    detail::set_string(lua, "version", m.info.version);
+}
+
+void push_storage_field(lua_State* lua, const Mod& m) {
+    lua_rawgeti(lua, LUA_REGISTRYINDEX, m.api_ref);
+    lua_pushliteral(lua, "storage");
+    lua_rawget(lua, -2);
+    lua_remove(lua, -2);
+}
+
+// oa4.storage = the value on the stack top (popped).
+void set_storage_field(lua_State* lua, const Mod& m) {
+    lua_rawgeti(lua, LUA_REGISTRYINDEX, m.api_ref);
+    lua_pushliteral(lua, "storage");
+    lua_pushvalue(lua, -3);
+    lua_rawset(lua, -3);
+    lua_pop(lua, 2);
+}
+
+std::string current_storage(lua_State* lua, const Mod& m) {
+    push_storage_field(lua, m);
+    std::string text = storage_text(lua, -1);
+    lua_pop(lua, 1);
+    return text;
+}
+
+// Calls every handler of the list `name` with the lifecycle context (no results).
+void call_lifecycle(lua_State* lua, const Mod& m, std::string_view name) {
+    if (!push_list(lua, m.handlers_ref, name)) {
+        return;
     }
     const lua_Integer n = luaL_len(lua, -1);
-    fn.push(lua);
-    lua_rawseti(lua, -2, n + 1);
+    for (lua_Integer i = 1; i <= n; ++i) {
+        lua_rawgeti(lua, -1, i);
+        push_ctx(lua, m);
+        lua_call(lua, 1, 0);
+    }
     lua_pop(lua, 1);
 }
 
-sim::Category category_of(std::string_view name) {
-    if (name == "trains") {
-        return sim::Category::trains;
-    }
-    if (name == "buses") {
-        return sim::Category::buses;
-    }
-    if (name == "subsidiaries") {
-        return sim::Category::subsidiaries;
-    }
-    throw std::invalid_argument(
-        std::format("oa4.economy.book: category '{}' is not trains, buses or subsidiaries", name));
+std::optional<std::string> serialize(Mod& m) {
+    std::optional<std::string> out;
+    (void)m.box->protect("<storage>", [&m, &out](lua_State* lua) { out = current_storage(lua, m); });
+    return out;
 }
 
-void bind_api(Mod& m, lua_State* lua) {
+void bind_sim(Mod& m, lua_State* lua, sol::table& api) {
     sol::state_view state(lua);
-    lua_newtable(lua);
-    m.handlers_ref = luaL_ref(lua, LUA_REGISTRYINDEX);
-    lua_newtable(lua);
-    m.filters_ref = luaL_ref(lua, LUA_REGISTRYINDEX);
-
     Mod* mp = &m;
-    sol::table api = state.create_named_table("oa4");
-    api.set_function("on",
-                     [mp](std::string_view name, const sol::function& fn) { register_function(*mp, name, fn, false); });
-    api.set_function("filter",
-                     [mp](std::string_view name, const sol::function& fn) { register_function(*mp, name, fn, true); });
-    api.set_function("date", [mp](sol::this_state ts) {
-        const sim::GameState& s = need_state(*mp, "oa4.date");
-        sol::state_view view(ts);
-        sol::table t = view.create_table();
-        t["year"] = s.year;
-        t["month"] = s.month;
-        t["day"] = s.day;
-        t["hour"] = s.hour;
-        t["weekday"] = s.weekday;
-        t["season"] = s.season;
-        return t;
+    api.set_function(
+        "filter", [mp](std::string_view name, const sol::function& fn) { detail::register_hook(*mp, name, fn, true); });
+    api["storage"] = state.create_table();
+    api.set_function("random", [mp](const sol::object& a, const sol::object& b) -> std::int64_t {
+        if (!mp->random_allowed) {
+            throw std::runtime_error(mp->in_filter ? "oa4.random: random draws are not allowed in filters (filters "
+                                                     "are pure)"
+                                                   : "oa4.random: only in event handlers and game.init");
+        }
+        constexpr std::int64_t kMin = std::numeric_limits<std::int64_t>::min();
+        constexpr std::int64_t kMax = std::numeric_limits<std::int64_t>::max();
+        std::int64_t lo = 1;
+        std::int64_t hi = 0;
+        if (b.valid() && b.get_type() != sol::type::lua_nil) {
+            lo = checked_integer(a, kMin, kMax, "oa4.random: lo");
+            hi = checked_integer(b, kMin, kMax, "oa4.random: hi");
+        } else {
+            hi = checked_integer(a, 1, kMax, "oa4.random: n");
+        }
+        if (lo > hi) {
+            throw std::invalid_argument(std::format("oa4.random: lo {} is greater than hi {}", lo, hi));
+        }
+        return mp->rng.range(lo, hi);
     });
-    api.set_function("cash", [mp]() -> std::int64_t { return need_state(*mp, "oa4.cash").cash; });
 
-    sol::table economy = state.create_table();
+    auto economy = api.get<sol::table>("economy");
     economy.set_function("book", [mp](std::string_view category, std::string_view kind, const sol::object& amount) {
         auto& effects = need_effects(*mp, "oa4.economy.book");
-        const sim::Category cat = category_of(category);
+        std::int64_t cat = 0;
+        if (category == "trains") {
+            cat = 0;
+        } else if (category == "buses") {
+            cat = 1;
+        } else if (category == "subsidiaries") {
+            cat = 2;
+        } else {
+            throw std::invalid_argument(
+                std::format("oa4.economy.book: category '{}' is not trains, buses or subsidiaries", category));
+        }
         if (kind != "income" && kind != "expense") {
             throw std::invalid_argument(std::format("oa4.economy.book: kind '{}' is not income or expense", kind));
         }
         const std::int64_t value = checked_integer(amount, 0, kMaxBooking, "oa4.economy.book: amount");
-        effects.push_back({.kind = sim::EffectKind::book,
-                           .args = {static_cast<std::int64_t>(cat), kind == "income" ? 0 : 1, value, 0}});
+        effects.push_back({.kind = sim::EffectKind::book, .args = {cat, kind == "income" ? 0 : 1, value, 0}});
     });
     economy.set_function("set_index", [mp](const sol::object& value) {
         auto& effects = need_effects(*mp, "oa4.economy.set_index");
@@ -233,7 +196,6 @@ void bind_api(Mod& m, lua_State* lua) {
                                                std::numeric_limits<std::int32_t>::max(), "oa4.economy.set_index");
         effects.push_back({.kind = sim::EffectKind::set_economy_index, .args = {v, 0, 0, 0}});
     });
-    api["economy"] = economy;
 
     sol::table bank = state.create_table();
     bank.set_function("set_closed", [mp](const sol::object& closed) {
@@ -248,11 +210,12 @@ void bind_api(Mod& m, lua_State* lua) {
     sol::table events = state.create_table();
     events.set_function("emit", [mp](std::string_view name, sol::variadic_args data) {
         auto& effects = need_effects(*mp, "oa4.events.emit");
-        if (!name.starts_with(mp->id) || name.size() <= mp->id.size() + 1 || name[mp->id.size()] != '.' ||
+        const std::string& id = mp->info.id;
+        if (!name.starts_with(id) || name.size() <= id.size() + 1 || name[id.size()] != '.' ||
             name.size() > kMaxEventName) {
             throw std::invalid_argument(
-                std::format("oa4.events.emit: event name '{}' must be '{}.<name>' (at most {} characters)", name,
-                            mp->id, kMaxEventName));
+                std::format("oa4.events.emit: event name '{}' must be '{}.<name>' (at most {} characters)", name, id,
+                            kMaxEventName));
         }
         if (data.size() > sim::kHookArgs) {
             throw std::invalid_argument(
@@ -261,54 +224,84 @@ void bind_api(Mod& m, lua_State* lua) {
         sim::Effect e{.kind = sim::EffectKind::emit, .name = std::string(name)};
         std::size_t k = 0;
         for (const auto& value : data) {
-            const auto object = value.get<sol::object>();
-            e.args[k++] = checked_integer(object, std::numeric_limits<std::int64_t>::min() / 2,
-                                          std::numeric_limits<std::int64_t>::max() / 2, "oa4.events.emit: data");
+            e.args[k++] = checked_integer(value.get<sol::object>(), -kMaxPayload, kMaxPayload, "oa4.events.emit: data");
         }
         effects.push_back(std::move(e));
     });
     api["events"] = events;
+
+    sol::table messages = state.create_table();
+    messages.set_function("show", [mp](std::string_view key, sol::variadic_args data) {
+        auto& effects = need_effects(*mp, "oa4.messages.show");
+        if (key.empty() || key.size() > kMaxTextKey) {
+            throw std::invalid_argument(
+                std::format("oa4.messages.show: text key '{}' must have 1..{} characters", key, kMaxTextKey));
+        }
+        if (data.size() > sim::kHookArgs) {
+            throw std::invalid_argument(
+                std::format("oa4.messages.show: at most {} values, got {}", sim::kHookArgs, data.size()));
+        }
+        sim::Effect e{.kind = sim::EffectKind::message, .name = std::string(key)};
+        std::size_t k = 0;
+        for (const auto& value : data) {
+            e.args[k++] =
+                checked_integer(value.get<sol::object>(), -kMaxPayload, kMaxPayload, "oa4.messages.show: value");
+        }
+        effects.push_back(std::move(e));
+    });
+    api["messages"] = messages;
+
+    sol::table news = state.create_table();
+    news.set_function("fire", [mp](const sol::object& id) {
+        auto& effects = need_effects(*mp, "oa4.news.fire");
+        const std::int64_t n = checked_integer(id, 1, 149, "oa4.news.fire: news id");
+        effects.push_back({.kind = sim::EffectKind::news_fire, .args = {n, 0, 0, 0}});
+    });
+    api["news"] = news;
+
+    sol::table city = state.create_table();
+    city.set_function("add_growth_budget", [mp](const sol::object& site, const sol::object& amount) {
+        auto& effects = need_effects(*mp, "oa4.city.add_growth_budget");
+        const std::int64_t k = checked_integer(site, 0, 99, "oa4.city.add_growth_budget: site");
+        const std::int64_t n = checked_integer(amount, -30'000, 30'000, "oa4.city.add_growth_budget: amount");
+        effects.push_back({.kind = sim::EffectKind::growth_budget, .args = {k, n, 0, 0}});
+    });
+    api["city"] = city;
 }
 
 }  // namespace
 
-LuaModHooks::LuaModHooks(Limits limits) : limits_(limits) {}
+LuaModHooks::LuaModHooks(Limits limits, ApiConfig api) : limits_(limits), api_(api) {}
 
 LuaModHooks::~LuaModHooks() = default;
 
 CallResult LuaModHooks::add_mod(std::string mod_id, ScriptSource source, std::string_view main) {
-    OA4_LOG_SCOPE("LuaModHooks::add_mod", "mod={} main={}", mod_id, main);
-    for (const auto& m : mods_) {
-        if (m->id == mod_id) {
-            return {.outcome = Outcome::error, .message = std::format("mod '{}' is already loaded", mod_id)};
-        }
+    return add_mod(ModInfo{.id = std::move(mod_id),
+                           .version = "0.0.0",
+                           .api = std::nullopt,
+                           .settings = {},
+                           .text = {},
+                           .source = std::move(source)},
+                   main);
+}
+
+CallResult LuaModHooks::add_mod(ModInfo info, std::string_view main) {
+    OA4_LOG_SCOPE("LuaModHooks::add_mod", "mod={} version={} main={}", info.id, info.version, main);
+    if (find(info.id) != nullptr) {
+        return {.outcome = Outcome::error, .message = std::format("mod '{}' is already loaded", info.id)};
     }
     auto mod = std::make_unique<Mod>();
-    mod->id = mod_id;
-    try {
-        mod->box = std::make_unique<Sandbox>(
-            SandboxConfig{.mod_id = mod_id, .context = Context::sim, .limits = limits_, .source = source});
-    } catch (const std::exception& e) {
-        OA4_LOG_ERROR("mods", "mod '{}': {}", mod_id, e.what());
-        return {.outcome = Outcome::error, .message = e.what()};
-    }
+    mod->info = std::move(info);
+    mod->context = Context::sim;
+    mod->api = api_;
+    mod->world = &world_;
     Mod* mp = mod.get();
-    CallResult result = mod->box->protect("<api>", [mp](lua_State* lua) { bind_api(*mp, lua); });
+    CallResult result = detail::bind_mod(*mod, limits_, [mp](sol::table& api) { bind_sim(*mp, api.lua_state(), api); });
     if (!result.ok()) {
         return result;
     }
-    const std::optional<std::string> text = source ? source(main) : std::nullopt;
-    if (!text) {
-        const std::string message = std::format("mod '{}': main script '{}' not found", mod_id, main);
-        OA4_LOG_ERROR("mods", "{}", message);
-        return {.outcome = Outcome::error, .message = message};
-    }
-    mod->registering = true;
-    result = mod->box->run(main, *text);
-    mod->registering = false;
+    result = detail::run_main(*mod, main);
     if (!result.ok()) {
-        OA4_LOG_ERROR("mods", "mod '{}': main script '{}' failed: {}; the mod is not loaded", mod_id, main,
-                      result.message);
         return result;
     }
     std::string hooks;
@@ -319,28 +312,164 @@ CallResult LuaModHooks::add_mod(std::string mod_id, ScriptSource source, std::st
             hooks += std::format("{}{}", hooks.empty() ? "" : " ", sim::to_string(id));
         }
     }
-    for (const std::string& name : mod->custom) {
+    for (const std::string& name : mod->named) {
         hooks += std::format(" {}", name);
     }
-    OA4_LOG_INFO("mods", "mod '{}' loaded (load order {}): hooks {}", mod_id, mods_.size() + 1,
-                 hooks.empty() ? "none" : hooks);
+    OA4_LOG_INFO("mods", "mod '{}' {} loaded (sim, load order {}): hooks {}", mod->info.id, mod->info.version,
+                 mods_.size() + 1, hooks.empty() ? "none" : hooks);
     mods_.push_back(std::move(mod));
     return result;
 }
 
-const Sandbox* LuaModHooks::sandbox(std::string_view mod_id) const noexcept {
+LuaModHooks::Mod* LuaModHooks::find(std::string_view mod_id) const noexcept {
     for (const auto& m : mods_) {
-        if (m->id == mod_id) {
-            return m->box.get();
+        if (m->info.id == mod_id) {
+            return m.get();
         }
     }
     return nullptr;
+}
+
+const Sandbox* LuaModHooks::sandbox(std::string_view mod_id) const noexcept {
+    const Mod* m = find(mod_id);
+    return m == nullptr ? nullptr : m->box.get();
+}
+
+std::uint64_t LuaModHooks::deprecation_warnings(std::string_view mod_id) const noexcept {
+    const Mod* m = find(mod_id);
+    return m == nullptr ? 0 : m->deprecation_warnings;
+}
+
+std::vector<std::string> LuaModHooks::bound_api(std::string_view mod_id) {
+    Mod* m = find(mod_id);
+    return m == nullptr ? std::vector<std::string>{} : detail::bound_names(*m);
+}
+
+std::string LuaModHooks::storage(std::string_view mod_id) {
+    Mod* m = find(mod_id);
+    if (m == nullptr) {
+        return {};
+    }
+    return serialize(*m).value_or("");
+}
+
+void LuaModHooks::init_one(Mod& m, const sim::GameState& state, std::uint64_t game_seed) {
+    m.rng.set_state(ModRng::seed_for(game_seed, m.info.id));
+    m.state = &state;
+    m.random_allowed = true;
+    const CallResult r = m.box->protect("game.init", [&m](lua_State* lua) {
+        lua_newtable(lua);
+        set_storage_field(lua, m);
+        call_lifecycle(lua, m, "game.init");
+    });
+    m.random_allowed = false;
+    m.state = nullptr;
+    if (!r.ok()) {
+        OA4_LOG_ERROR("mods", "mod '{}': game.init failed: {}", m.info.id, r.message);
+    }
+    m.last_storage = serialize(m).value_or("{}");
+}
+
+void LuaModHooks::game_init(const sim::GameState& state, std::uint64_t game_seed) {
+    OA4_LOG_SCOPE("LuaModHooks::game_init", "mods={} seed={}", mods_.size(), game_seed);
+    for (const auto& m : mods_) {
+        init_one(*m, state, game_seed);
+    }
+}
+
+std::vector<ModRecord> LuaModHooks::game_save(const sim::GameState& state) {
+    std::vector<ModRecord> out;
+    for (const auto& mp : mods_) {
+        Mod& m = *mp;
+        m.state = &state;
+        (void)m.box->protect("game.save", [&m](lua_State* lua) { call_lifecycle(lua, m, "game.save"); });
+        m.state = nullptr;
+        if (std::optional<std::string> text = serialize(m)) {
+            m.last_storage = std::move(*text);
+        } else {
+            OA4_LOG_ERROR("mods", "mod '{}': oa4.storage cannot be saved; the save keeps its last good storage",
+                          m.info.id);
+        }
+        out.push_back({.mod = m.info.id, .version = m.info.version, .storage = m.last_storage, .rng = m.rng.state()});
+    }
+    return out;
+}
+
+void LuaModHooks::game_load(const sim::GameState& state, std::span<const ModRecord> records, std::uint64_t game_seed) {
+    OA4_LOG_SCOPE("LuaModHooks::game_load", "mods={} records={}", mods_.size(), records.size());
+    for (const auto& mp : mods_) {
+        Mod& m = *mp;
+        const ModRecord* rec = nullptr;
+        for (const ModRecord& r : records) {
+            if (r.mod == m.info.id) {
+                rec = &r;
+            }
+        }
+        if (rec == nullptr) {
+            OA4_LOG_INFO("mods", "mod '{}' is new to this save: game.init", m.info.id);
+            init_one(m, state, game_seed);
+            continue;
+        }
+        m.rng.set_state(rec->rng);
+        m.state = &state;
+        const bool migrate = rec->version != m.info.version && detail::has_named(m, "game.migrate");
+        CallResult r = m.box->protect("game.migrate", [&m, rec, migrate](lua_State* lua) {
+            push_storage(lua, rec->storage);
+            if (migrate && push_list(lua, m.handlers_ref, "game.migrate")) {
+                const lua_Integer n = luaL_len(lua, -1);
+                for (lua_Integer i = 1; i <= n; ++i) {
+                    lua_rawgeti(lua, -1, i);
+                    push_ctx(lua, m);
+                    lua_pushlstring(lua, rec->version.data(), rec->version.size());
+                    lua_pushvalue(lua, -5);  // the storage table below the list
+                    lua_call(lua, 3, 1);
+                    if (lua_type(lua, -1) != LUA_TTABLE) {
+                        luaL_error(lua, "game.migrate must return the storage table, got %s", luaL_typename(lua, -1));
+                    }
+                    lua_replace(lua, -3);
+                }
+                lua_pop(lua, 1);
+            }
+            set_storage_field(lua, m);
+        });
+        if (!r.ok()) {
+            OA4_LOG_ERROR("mods", "mod '{}': loading its storage (version {} -> {}) failed: {}; stored data kept as is",
+                          m.info.id, rec->version, m.info.version, r.message);
+            r = m.box->protect("<storage>", [&m, rec](lua_State* lua) {
+                push_storage(lua, rec->storage);
+                set_storage_field(lua, m);
+            });
+            if (!r.ok()) {
+                (void)m.box->protect("<storage>", [&m](lua_State* lua) {
+                    lua_newtable(lua);
+                    set_storage_field(lua, m);
+                });
+            }
+        } else if (migrate) {
+            OA4_LOG_INFO("mods", "mod '{}': storage migrated from version {} to {}", m.info.id, rec->version,
+                         m.info.version);
+        }
+        const std::optional<std::string> before = serialize(m);
+        (void)m.box->protect("game.load", [&m](lua_State* lua) { call_lifecycle(lua, m, "game.load"); });
+        const std::optional<std::string> after = serialize(m);
+        if (before && after != before) {
+            OA4_LOG_ERROR("mods", "mod '{}': game.load changed oa4.storage (not allowed); the change is undone",
+                          m.info.id);
+            (void)m.box->protect("<storage>", [&m, &before](lua_State* lua) {
+                push_storage(lua, *before);
+                set_storage_field(lua, m);
+            });
+        }
+        m.state = nullptr;
+        m.last_storage = before.value_or("{}");
+    }
 }
 
 std::int64_t LuaModHooks::run_filter(sim::HookId id, std::int64_t value, std::span<const std::int64_t> args,
                                      const sim::GameState& state) {
     const sim::HookInfo& info = sim::hook_info(id);
     const bool boolean = id == sim::HookId::economy_bank_open;
+    const bool verify = verify_filters();
     for (const auto& mp : mods_) {
         Mod& m = *mp;
         if ((m.mask & bit(id)) == 0) {
@@ -349,10 +478,11 @@ std::int64_t LuaModHooks::run_filter(sim::HookId id, std::int64_t value, std::sp
         std::int64_t out = value;
         m.state = &state;
         m.in_filter = true;
-        const CallResult result = m.box->protect(info.name, [&m, &out, &info, args, boolean](lua_State* lua) {
+        const CallResult result = m.box->protect(info.name, [&m, &out, &info, args, boolean, verify](lua_State* lua) {
             if (!push_list(lua, m.filters_ref, info.name)) {
                 return;
             }
+            const std::string before = verify ? current_storage(lua, m) : std::string{};
             const lua_Integer n = luaL_len(lua, -1);
             for (lua_Integer i = 1; i <= n; ++i) {
                 lua_rawgeti(lua, -1, i);
@@ -365,6 +495,11 @@ std::int64_t LuaModHooks::run_filter(sim::HookId id, std::int64_t value, std::sp
                 lua_call(lua, 2, 1);
                 out = filter_result(lua, info, boolean);
                 lua_pop(lua, 1);
+            }
+            if (verify && current_storage(lua, m) != before) {
+                push_storage(lua, before);
+                set_storage_field(lua, m);
+                luaL_error(lua, "filter '%s' changed oa4.storage (filters are pure)", std::string(info.name).c_str());
             }
         });
         m.state = nullptr;
@@ -381,12 +516,13 @@ void LuaModHooks::run_event(const sim::HookEvent& event, const sim::GameState& s
     const std::string_view name = custom ? std::string_view(event.name) : sim::hook_info(event.id).name;
     for (const auto& mp : mods_) {
         Mod& m = *mp;
-        if (custom ? !m.custom.contains(name) : (m.mask & bit(event.id)) == 0) {
+        if (custom ? !detail::has_named(m, name) : (m.mask & bit(event.id)) == 0) {
             continue;
         }
         std::vector<sim::Effect> effects;
         m.state = &state;
         m.effects = &effects;
+        m.random_allowed = true;
         const CallResult result = m.box->protect(name, [&m, &event, name](lua_State* lua) {
             if (!push_list(lua, m.handlers_ref, name)) {
                 return;
@@ -400,9 +536,10 @@ void LuaModHooks::run_event(const sim::HookEvent& event, const sim::GameState& s
         });
         m.state = nullptr;
         m.effects = nullptr;
+        m.random_allowed = false;
         if (!result.ok()) {
             if (!effects.empty()) {
-                OA4_LOG_WARN("mods", "mod '{}' handler '{}' failed: its {} effects are discarded", m.id, name,
+                OA4_LOG_WARN("mods", "mod '{}' handler '{}' failed: its {} effects are discarded", m.info.id, name,
                              effects.size());
             }
             continue;
@@ -411,12 +548,27 @@ void LuaModHooks::run_event(const sim::HookEvent& event, const sim::GameState& s
             continue;
         }
         std::string error;
-        if (!sink.commit(m.id, effects, error)) {
+        if (!sink.commit(m.info.id, effects, error)) {
             ++refused_;
-            OA4_LOG_ERROR("mods", "mod '{}' handler '{}' ({}-{}-{} {}:00): effects refused, none applied: {}", m.id,
-                          name, state.year, state.month, state.day, state.hour, error);
+            OA4_LOG_ERROR("mods", "mod '{}' handler '{}' ({}-{}-{} {}:00): effects refused, none applied: {}",
+                          m.info.id, name, state.year, state.month, state.day, state.hour, error);
         }
     }
+}
+
+std::vector<UiMessage> LuaModHooks::take_ui_messages() {
+    std::vector<UiMessage> out;
+    for (const sim::ModMessage& msg : take_messages()) {
+        std::vector<std::string> args;
+        for (const std::int64_t a : msg.args) {
+            args.push_back(std::to_string(a));
+        }
+        Mod* m = find(msg.mod);
+        out.push_back({.mod = msg.mod,
+                       .key = msg.key,
+                       .text = m != nullptr ? detail::resolve_text(*m, msg.key, args) : std::format("[{}]", msg.key)});
+    }
+    return out;
 }
 
 }  // namespace oa4::scripting

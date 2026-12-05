@@ -1,8 +1,9 @@
 # Mod scripts (Lua): the sandbox rules
 
-> **Status:** the script runtime and the hook dispatch exist, but the game does not load mod scripts yet. The full game
-> API (`oa4.*`) follows in a later step; this page lists the rules every script runs under and the first hook
-> functions (see *Hooks (preview)*). Design background: [`../design/mod-api.md`](../design/mod-api.md) sections 4-6.
+> **Status:** the Lua API v1 exists and is tested, but the game does not load script mods yet (that comes with the
+> mod manager). This page lists the rules every script runs under; every function and hook is in the generated
+> [Lua API reference](lua-api.md); a complete example is [example-monthly-subsidy.md](example-monthly-subsidy.md).
+> Design background: [`../design/mod-api.md`](../design/mod-api.md) sections 4-6.
 
 Mod scripts are **Lua 5.4** files in the `scripts/` folder of a [mod package](packages.md). Each mod gets its own Lua
 state per context, so mods never see each other's variables:
@@ -56,30 +57,58 @@ Changed behaviour:
 - `table.sort` is not stable, but its result is the same on every system.
 - Coroutines are fine within one call; they are not saved with the game.
 
-## Hooks (preview)
+## Writing a script
 
-A sim-context script registers its hooks while its main script (`scripts/main.lua`) runs; later calls are errors.
-Names and arguments come from the hook list in the design (section 6.6). This is a preview: names may still change
-until the API is released.
+A sim script (`contents.scripts.sim` in `mod.json`, usually `scripts/main.lua`) registers its hooks while it runs;
+later registrations are errors. A ui script (`contents.scripts.ui`) runs separately and can only talk to the game
+through player commands.
 
 ```lua
--- Filter: gets the game's value and returns the value to use. Filters must be pure: no effects, no hidden state.
+-- Filter: gets the game's value and returns the value to use. Filters must be pure: no effects, no random draws,
+-- no oa4.storage writes, no hidden state.
 oa4.filter("economy.bank.rate", function(rate, ctx)
   return math.min(rate + 1, 99)  -- ctx.economy_index, ctx.surcharge
 end)
 
--- Event handler: runs at the end of the tick, before the game-end check; may change the game through effects.
+-- Event handler: runs at the end of the tick, before the game-end check; changes the game through effects.
 oa4.on("economy.tax_paid", function(ev)
   oa4.economy.book("buses", "income", ev.amount // 10)
+  oa4.messages.show("refund", ev.amount // 10)  -- your text "refund" from texts/<lang>.json, %1 = the amount
 end)
 
+-- Saved data: only oa4.storage survives saving and loading.
+oa4.on("game.init", function(ctx) oa4.storage.refunds = 0 end)
+
 -- Events between mods: "<your mod id>.<name>", up to 4 integers, delivered in the same tick.
-oa4.on("time.month", function(ev) oa4.events.emit("my.mod.new_month", ev.month) end)
-oa4.on("my.mod.new_month", function(ev) print(ev.data[1]) end)
+oa4.on("time.month", function(ev) oa4.events.emit("my_mod.new_month", ev.month) end)
+oa4.on("my_mod.new_month", function(ev) oa4.log.info("month", ev.data[1]) end)
 ```
 
-Effects (event handlers only): `oa4.economy.book(category, kind, amount)` (`"trains"`/`"buses"`/`"subsidiaries"`,
-`"income"`/`"expense"`, 0 to 999,999,999), `oa4.economy.set_index(value)` (clamped to the game's range),
-`oa4.bank.set_closed(closed)`, `oa4.events.emit(name, ...)`. All effects of one handler call are checked first and
-then applied together; if one is invalid or the handler raises an error, none of them is applied. Read functions:
-`oa4.date()`, `oa4.cash()`.
+All effects of one handler call are checked first and then applied together; if one is invalid or the handler
+raises an error, none of them is applied.
+
+## Saved data (`oa4.storage`)
+
+`oa4.storage` is a table that is saved with the game. It may hold booleans, **integers**, strings (up to 64 KiB) and
+tables with integer or string keys, nested at most 16 levels, at most 1 MiB in all. **No floats** (store per mille
+integers instead), no functions and no metatables. Everything else in your script (locals, globals, upvalues) is lost
+when the game is saved and loaded, so keep game-relevant state in `oa4.storage`.
+
+- `game.init(ctx)`: a new game starts (or your mod is new to a loaded save): fill `oa4.storage`.
+- `game.migrate(ctx, from_version, storage)`: the save was written by another version of your mod: convert `storage`
+  and return it.
+- `game.load(ctx)`: after loading: rebuild caches. It must not change `oa4.storage` (the change is undone).
+- `game.save(ctx)`: just before saving: last chance to update `oa4.storage`.
+
+## Randomness
+
+`math.random` does not exist in the sim context. `oa4.random(lo, hi)` draws from your mod's own generator: seeded
+from the game and your mod id, saved with the game, separate from the game's own random numbers (so your mod never
+changes what the original game would roll). It works in event handlers and `game.init`, not in filters.
+
+## Texts, settings and messages
+
+`oa4.text(key, ...)` returns your text `key` from the `"mod"` member of `texts/<lang>.json` in the player's menu
+language (English as fallback), with `%1`..`%9` replaced by the arguments. Like all game texts it may use only
+characters of the game's font (capital letters, digits, common punctuation, umlauts). `oa4.mod.settings` holds the
+values of the settings declared in `mod.json`, as the player set them.

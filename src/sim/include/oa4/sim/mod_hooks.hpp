@@ -24,6 +24,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "oa4/sim/game_state.hpp"
@@ -31,6 +32,13 @@
 #include "oa4/sim/world.hpp"
 
 namespace oa4::sim {
+
+namespace transport {
+struct Network;
+}
+namespace city {
+struct City;
+}
 
 enum class HookKind : std::uint8_t { filter, event };
 
@@ -84,8 +92,10 @@ enum class HookId : std::uint8_t {
     news_fired,
     // events published by mods ("<mod_id>.<name>", oa4.events.emit)
     mod_event,
+    // construction prices of the tools (transport.md 3.8.2-3.8.5; M8.9)
+    construction_price,
 };
-inline constexpr std::size_t kHookCount = static_cast<std::size_t>(HookId::mod_event) + 1;
+inline constexpr std::size_t kHookCount = static_cast<std::size_t>(HookId::construction_price) + 1;
 static_assert(kHookCount <= 64, "the subscriber mask is one 64-bit word");
 
 inline constexpr std::size_t kHookArgs = 4;   // payload integers of an event, context integers of a filter
@@ -124,12 +134,29 @@ enum class EffectKind : std::uint8_t {
     set_economy_index,  // args: value, clamped to the rule range economy.index.min..max
     set_bank_closed,    // args: 0 / 1 (the news-event flag)
     emit,               // name "<mod_id>.<name>", args: payload; dispatched in the same flush (depth limit)
+    message,            // name: the mod's text key, args: up to 4 integers for %1..%4; queued for the UI
+    news_fire,          // args: news id 1..149 (city::news_event with its variant draw); needs the city
+    growth_budget,      // args: growth site 0..99 (60.. bus stops), amount -30,000..30,000; needs the network
 };
 
 struct Effect {
     EffectKind kind = EffectKind::book;
     std::array<std::int64_t, kHookArgs> args{};
     std::string name{};
+};
+// A message box a mod asked for (EffectKind::message), waiting for the UI (ModHooks::take_messages()).
+struct ModMessage {
+    std::string mod{};
+    std::string key{};  // the mod's text key
+    std::array<std::int64_t, kHookArgs> args{};
+};
+
+// The models effects may act on besides GameState (Simulation passes its attached ones). Effects that need a missing
+// model are refused; messages without an outbox are dropped (logged at DEBUG).
+struct EffectTargets {
+    transport::Network* net = nullptr;
+    city::City* city = nullptr;
+    std::vector<ModMessage>* messages = nullptr;
 };
 // NOLINTEND(readability-redundant-member-init)
 
@@ -175,6 +202,9 @@ public:
     void queue(HookEvent event);
     [[nodiscard]] bool pending() const noexcept { return !queue_.empty(); }
     [[nodiscard]] std::vector<HookEvent> take_queue() noexcept;
+    // Message boxes asked for by effects since the last call (flush() fills them; the UI shows them).
+    [[nodiscard]] std::vector<ModMessage> take_messages() noexcept { return std::exchange(messages_, {}); }
+    [[nodiscard]] std::vector<ModMessage>& message_outbox() noexcept { return messages_; }
     // While muted (Simulation::check's dry run on a copy), call points queue nothing.
     class Mute {
     public:
@@ -203,6 +233,7 @@ protected:
 private:
     std::uint64_t mask_ = 0;
     std::vector<HookEvent> queue_;
+    std::vector<ModMessage> messages_;
     int muted_ = 0;
     bool verify_filters_ = false;
 };
@@ -252,11 +283,13 @@ inline void post(Events& events, const RuleOptions& rules, const Event& event) {
 // Validates `effects` against the state and applies all of them, or none (false and `error`). Emits are appended
 // to `emitted` with depth `depth` + 1; an emit beyond kMaxEmitDepth makes the transaction invalid.
 bool apply_effects(GameState& state, const RuleOptions& rules, std::string_view mod, std::span<const Effect> effects,
-                   unsigned depth, std::vector<HookEvent>& emitted, std::string& error);
+                   unsigned depth, std::vector<HookEvent>& emitted, std::string& error,
+                   const EffectTargets& targets = {});
 
 // The flush point: dispatches the queued events in order, each handler as one transaction; events emitted by
-// handlers are dispatched in the same flush. Returns the number of events dispatched.
-std::size_t flush(ModHooks& hooks, GameState& state, const RuleOptions& rules);
+// handlers are dispatched in the same flush. Messages go to `hooks.message_outbox()`. Returns the number of events
+// dispatched.
+std::size_t flush(ModHooks& hooks, GameState& state, const RuleOptions& rules, const EffectTargets& targets = {});
 
 }  // namespace hooks
 

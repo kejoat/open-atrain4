@@ -10,6 +10,7 @@
 #include "oa4/core/log.hpp"
 #include "oa4/sim/economy.hpp"
 #include "oa4/sim/transport/commerce.hpp"
+#include "oa4/sim/transport/construction.hpp"
 #include "oa4/sim/transport/movement.hpp"
 
 namespace oa4::sim::city {
@@ -1079,6 +1080,9 @@ BuildingResult building_tool(City& city, GameState& state, const BuildingRequest
     }
     out.build = 2 * base;
     out.land = req.remove ? 0 : 4 * transport::land_price(*city.net, out.x, out.y, h, w);
+    out.build =
+        transport::filtered_price(*city.net, state, req.tool, w * h, out.level, req.remove, out.build + out.land) -
+        out.land;
     out.materials = q;
     if (!apply) {
         return out;
@@ -1174,7 +1178,8 @@ LandResult land_tool(City& city, GameState& state, const LandRequest& req, bool 
         out.cells = n;
         return static_cast<std::int32_t>(static_cast<std::int64_t>(sum) * 5 / 4);
     };
-    out.price = walk(false);
+    const std::int32_t vanilla = walk(false);  // sets out.cells
+    out.price = transport::filtered_price(*city.net, state, kLandTool, out.cells, out.level, req.sell, vanilla);
     if (!apply) {
         return out;
     }
