@@ -156,7 +156,7 @@ private:
             if (!parse_value(member, depth + 1)) {
                 return false;
             }
-            out.members.emplace_back(std::move(key), std::move(member));
+            out.members.push_back(JsonMember{std::move(key), std::move(member)});
             skip_ws();
             if (pos_ < text_.size() && text_[pos_] == ',') {
                 ++pos_;
@@ -444,9 +444,9 @@ void dump(const JsonValue& v, std::string& out, std::size_t limit) {
                 if (i != 0) {
                     out += ',';
                 }
-                out += content::json_quote(v.members[i].first);
+                out += content::json_quote(v.members[i].key);
                 out += ':';
-                dump(v.members[i].second, out, limit);
+                dump(v.members[i].value, out, limit);
             }
             out += '}';
             break;
