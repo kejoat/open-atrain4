@@ -400,7 +400,9 @@ void GameApp::press(std::uint16_t event_code) {
                event_code != ui::system_menu::quit) {
         on_menu_item(event_code);
     } else if (screen_ == Screen::map && !modal_open()) {
-        dispatch(event_code);
+        if (!game_windows_.offer(*window_ctx_, event_code)) {  // like the poll: an open sub-menu takes its own toggle
+            dispatch(event_code);
+        }
     }
 }
 
@@ -503,7 +505,9 @@ void GameApp::redraw_map_view() {
     if (layout_.map_view.y + layout_.map_view.h > layout_.bottom_row.y) {
         ui::draw_bottom_bar(*desk_, layout_);  // widescreen: the view runs under the bar
     }
-    game_windows_.map_redrawn(*window_ctx_);          // non-modal windows (Umsatz) lie over the view
+    if (window_ctx_) {
+        game_windows_.map_redrawn(*window_ctx_);  // non-modal windows over the map view (Umsatz, left sub-menus)
+    }
     desk_->hover().resume(desk_->canvas(), hovered);  // a resting cursor keeps its button highlighted
 }
 

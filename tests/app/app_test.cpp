@@ -391,8 +391,7 @@ TEST_CASE("map screen: every bottom-bar, sub-menu and tool event reaches its reg
     REQUIRE(a.new_game(0));
     a.frame(0);
     // Stubs: a message box "<title>: not implemented yet"; a right click (Esc) closes it.
-    std::vector<std::uint16_t> codes{app::code::subsidiaries, app::code::growth, app::code::stocks,
-                                     app::code::trains,       app::code::build,  app::code::project};
+    std::vector<std::uint16_t> codes{app::code::subsidiaries, app::code::growth, app::code::stocks};
     for (std::uint16_t k = 0; k <= 26; ++k) {
         codes.push_back(static_cast<std::uint16_t>(app::code::tool_first + k));
     }
@@ -405,6 +404,18 @@ TEST_CASE("map screen: every bottom-bar, sub-menu and tool event reaches its reg
         click(a, {300, 200}, ui::Button::right);
         a.frame(0);
         CHECK_FALSE(a.modal_open());
+    }
+    // The left sub-menus (G1) are non-modal windows: no message, they stay open and the same button closes them.
+    for (const std::uint16_t c : {app::code::trains, app::code::build, app::code::project}) {
+        INFO("event " << c);
+        a.press(c);
+        a.frame(0);
+        CHECK_FALSE(a.message_open());
+        CHECK(a.game_windows().size() == 1);
+        CHECK_FALSE(a.modal_open());
+        a.press(c);
+        a.frame(0);
+        CHECK(a.game_windows().empty());
     }
     // Bericht: the remake's balance sheet stands in until package G5.
     a.press(app::code::report);
