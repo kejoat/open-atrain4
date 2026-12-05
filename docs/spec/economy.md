@@ -410,7 +410,8 @@ closed (no loans), `0x2547` = loan-rate surcharge +5 points (cleared weekly when
 The original has no economy rule options; the remake's options map to these points: *bank/exchange always open* →
 skip the office-hours and day-type refusals (9.1); *no tax* → skip the June-1 subtraction (8); *monthly payment* /
 *cash floor* → extra booking at day 1 / clamp before `check_game_end`; *higher loan limit* → the 7/10 factor (9.2).
-In vanilla mode all of them are off.
+In vanilla mode all of them are off. Their ids (`tweak.*`) and the `fix.*` option of each quirk in section 14 are
+listed in [`../modding/rules.md`](../modding/rules.md).
 
 ## 14. Quirks to reproduce in vanilla mode
 
