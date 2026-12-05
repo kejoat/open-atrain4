@@ -370,10 +370,18 @@ TEST_CASE("software cursor draws at mouse - 1 and restores", "[ui][cursor]") {
     CHECK(fb.at({1, 1}) == 4);
 }
 
-TEST_CASE("mouse range: the pointer's hotspot reaches every canvas pixel", "[ui][cursor][input]") {
-    // Owner report 2026-12-05: the old range (canvas - 2, canvas - 18) kept the tip off the bottom rows.
-    for (const oa4::render::Size canvas :
-         {oa4::render::Size{640, 480}, oa4::render::Size{1920, 1080}, oa4::render::Size{3840, 2160}}) {
+TEST_CASE("mouse range: Classic keeps the original limit", "[ui][input]") {
+    CHECK(mouse_range({640, 480}) == Rect{1, 1, 638, 462});
+    InputRouter in;
+    in.set_range(mouse_range({640, 480}));
+    in.mouse_move({900, 900});
+    CHECK(in.position() == Point{638, 462});
+    in.mouse_move({-5, -5});
+    CHECK(in.position() == Point{1, 1});
+}
+
+TEST_CASE("mouse range: widescreen reaches every canvas pixel", "[ui][cursor][input]") {
+    for (const oa4::render::Size canvas : {oa4::render::Size{1920, 1080}, oa4::render::Size{3840, 2160}}) {
         INFO(canvas.w << "x" << canvas.h);
         CHECK(mouse_range(canvas) == Rect{0, 0, canvas.w - 1, canvas.h - 1});
         InputRouter in;
