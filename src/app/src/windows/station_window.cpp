@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "factories.hpp"
+#include "oa4/app/windows/text_input.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/render/picking.hpp"
 #include "oa4/sim/transport/construction.hpp"
@@ -188,10 +189,17 @@ public:
 
     Step on_event(WindowContext& ctx, std::uint16_t code) override {
         if (code == kNameButton && window_ != kSmallStation) {
-            // The original edits the record's name with text_input at (x + 16, y + 31), 17 characters; there is no
-            // command that renames a station yet, so the remake leaves the name as it is.
-            OA4_LOG_WARN("app", "station window: renaming {} {} needs a rename command (not available yet)",
-                         target_.bus ? "bus stop" : "station", target_.index);
+            // 3c1f:1100: text_input at (x + 16, y + 31), 17 characters into the record's name field; the station_rename
+            // command is issued when the input window has closed (on_resume).
+            const tr::Network* net = ctx.network();
+            if (net != nullptr) {
+                const tr::StopTable& table = target_.bus ? net->bus_stops : net->stations;
+                request_text_input({.at = {origin_.x + 16, origin_.y + 31},
+                                    .text = record_name(table, target_.index),
+                                    .max_length = static_cast<std::size_t>(sim::cmd::NameText::kMaxLength),
+                                    .on_accept = [this](const std::string& s) { pending_name_ = s; }});
+                ctx.open_window("text_input");
+            }
             return Step::keep;
         }
         if (window_ != kLargeStation || (code != kReduceButton && code != kExpandButton)) {
@@ -211,6 +219,22 @@ public:
             ctx.message(r.message_a, r.message_b);
         }
         if (net != nullptr) {
+            draw_content(ctx, *net);
+        }
+        return Step::keep;
+    }
+
+    Step on_resume(WindowContext& ctx) override {
+        if (!pending_name_) {
+            return Step::keep;
+        }
+        const sim::cmd::StationRename command{.bus = target_.bus ? 1 : 0,
+                                              .station = static_cast<std::int32_t>(target_.index),
+                                              .name = sim::cmd::make_name_text(*pending_name_)};
+        pending_name_.reset();
+        const sim::cmd::Result r = ctx.issue(command);
+        OA4_LOG_INFO("app", "station window: {} -> {}", sim::cmd::to_string(command), sim::cmd::reason_name(r.reason));
+        if (const tr::Network* net = ctx.network(); net != nullptr) {
             draw_content(ctx, *net);
         }
         return Step::keep;
@@ -267,6 +291,7 @@ private:
     Target target_{};
     std::uint32_t window_ = kSmallStation;
     render::Point origin_{};
+    std::optional<std::string> pending_name_;
 };
 
 }  // namespace

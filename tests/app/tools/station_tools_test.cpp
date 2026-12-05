@@ -48,7 +48,10 @@ std::vector<formats::FmtRecord> tool_window(const std::string& title) {
 formats::A4Fmt station_fmt() {
     return make_fmt(
         100,
-        {win(33, 112, 284, tool_window("BAHNHOF")), win(38, 112, 284, tool_window("HALTESTELLE")),
+        {win(19, 240, 136,
+             {rec('D', {10, 10, 51, 20}, "EDIT"), rec('C', {188, 40, 38, 20}, ""), rec('C', {188, 68, 38, 20}, ""),
+              rec('C', {188, 96, 38, 20}, "")}),
+         win(33, 112, 284, tool_window("BAHNHOF")), win(38, 112, 284, tool_window("HALTESTELLE")),
          win(85, 256, 112,
              {rec('D', {9, 11, 80, 20}, "BAHNHOF"), rec('B', {88, 11, 159, 20}), rec('0', {10, 37}, "PASSAGIERE/MONAT"),
               rec('l', {10, 54, 245, 54, 0, 0}), rec('0', {10, 56}, "FRACHT/MONAT"), rec('l', {10, 73, 245, 73, 0, 0}),
@@ -87,7 +90,10 @@ public:
         messages.push_back(std::to_string(speaker) + "/" + std::to_string(dialog));
     }
     void own_message(const std::string& text) override { messages.push_back(text); }
-    bool open_window(std::string_view /*name*/) override { return false; }
+    bool open_window(std::string_view name) override {
+        const app::WindowEntry* e = app::find_window(name);
+        return e != nullptr && manager.open(*this, *e);
+    }
     void open_legacy(app::LegacyWindow /*w*/) override {}
     void redraw_map() override { ++map_redraws; }
     void view_bounds_changed() override {}
@@ -360,6 +366,31 @@ TEST_CASE("station window: a map click on a large station opens window 86; VERGR
     CHECK(ctx.world.net.stations.byte(0, tr::kStationTrack) == 0x75);
     CHECK(ctx.manager.empty());
     CHECK(ctx.map_redraws == 1);
+}
+
+TEST_CASE("station window: the name button renames the station with station_rename", "[app][windows][g2b]") {
+    StationContext ctx;
+    lay_station_track(ctx.world, kSite);
+    REQUIRE(cmd::apply(cmd::StationTool{.bus = 0, .type = 5, .remove = 0, .x = 40, .ys = 38, .view_level = 15},
+                       ctx.target())
+                .ok());
+    ctx.world.net.stations.set_byte(0, tr::kStopLastHour, 7);
+    const render::Point p = cell_point(kSite);
+    REQUIRE(ctx.map_click(p));
+    const std::int32_t y0 = p.y < 198 ? 198 : 16;
+    ctx.click({128 + 88 + 40, y0 + 11 + 10});  // name button 0x3E8
+    REQUIRE(ctx.manager.names() == std::vector<std::string_view>{"station_window", "text_input"});
+    const render::Point at{128 + 16, y0 + 31};
+    ctx.click({at.x + 188 + 10, at.y + 96 + 5});  // DEL: the first character goes
+    ctx.click({at.x + 188 + 10, at.y + 40 + 5});  // OK
+    REQUIRE(ctx.manager.names() == std::vector<std::string_view>{"station_window"});
+    REQUIRE(ctx.issued.size() == 1);
+    const auto& rename = std::get<cmd::StationRename>(ctx.issued.back());
+    CHECK(rename.bus == 0);
+    CHECK(rename.station == 0);
+    const std::string name = cmd::name_text(rename.name);
+    CHECK(ctx.world.net.stations.byte(0, 0x10) == static_cast<std::uint8_t>(name.front()));
+    CHECK(ctx.world.net.stations.byte(0, tr::kStopLastHour) == 0);  // the zero after 17 bytes (quirk)
 }
 
 TEST_CASE("station window: window 85 for a small station, window 87 for a bus stop, nothing elsewhere",

@@ -54,7 +54,10 @@ inline formats::A4Fmt g3_fmt() {
     }
     return make_fmt(
         100,
-        {win(23, 360, 120, {rec('D', {8, 11, 346, 13}, "")}), win(28, 304, 64, months),
+        {win(19, 240, 136,
+             {rec('D', {10, 10, 51, 20}, "EDIT"), rec('C', {188, 40, 38, 20}, ""), rec('C', {188, 68, 38, 20}, ""),
+              rec('C', {188, 96, 38, 20}, "")}),
+         win(23, 360, 120, {rec('D', {8, 11, 346, 13}, "")}), win(28, 304, 64, months),
          win(31, 112, 412, placement_records("INVENTAR")), win(36, 112, 412, placement_records("FAHRZEUGE")),
          win(32, 528, 352,
              {rec('D', {8, 9, 408, 20}, "ZUGAUSWAHL"), rec('C', {421, 9, 50, 20}, "KAUF"),
