@@ -16,12 +16,13 @@ namespace oa4::sim {
 namespace {
 
 // One family of keys: a pattern with up to two placeholders, the type, the source and the vanilla constants.
+// NOLINTBEGIN(readability-redundant-member-init): GCC/Clang missing-field-initializers need them for designated init
 struct Family {
-    std::string_view pattern;  // "<x>" placeholders are replaced by the index values
-    std::string_view var1;     // "" = a single key
+    std::string_view pattern{};  // "<x>" placeholders are replaced by the index values
+    std::string_view var1{};     // "" = a single key
     int first1 = 0;
     int last1 = 0;
-    std::string_view var2;  // second index ("" = none)
+    std::string_view var2{};  // second index ("" = none)
     int first2 = 0;
     int last2 = 0;
     RuleType type = RuleType::i32;
@@ -33,9 +34,10 @@ struct Family {
     std::int64_t min = 0;       // min == max == 0: the type's range
     std::int64_t max = 0;
     std::vector<std::int64_t> constants{};  // spec: one value per index (row-major); empty = kSpecValues
-    std::string_view spec;
-    std::string_view summary;
+    std::string_view spec{};
+    std::string_view summary{};
 };
+// NOLINTEND(readability-redundant-member-init)
 
 constexpr RuleSource kSpec = RuleSource::spec;
 constexpr RuleSource kExeT = RuleSource::exe_transport;
