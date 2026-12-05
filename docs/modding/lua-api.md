@@ -90,6 +90,9 @@ Contexts: **sim** runs inside the game's tick (deterministic, changes the game o
 | `set_name` | `company` (0), `length` (0), `t0` (0), `t1` (0), `t2` (0), `t3` (0) |
 | `stock_open` | - |
 | `stock_close` | `held_at_open` (0) |
+| `schedule_stop` | `slot` (0), `edit` (0), `row` (0), `value` (0), `extend` (-1) |
+| `vehicle_rename` | `slot` (0), `length` (0), `t0` (0), `t1` (0), `t2` (0), `t3` (0), `t4` (0) |
+| `station_rename` | `bus` (0), `station` (0), `length` (0), `t0` (0), `t1` (0), `t2` (0), `t3` (0), `t4` (0) |
 
 ## Hooks
 

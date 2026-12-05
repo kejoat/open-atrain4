@@ -910,7 +910,7 @@ direction.
 | `0x1E` | speed countdown |
 | `0x1F…0x22` | today's income (`0x1F/0x20`) and cost (`0x21/0x22`) counters, u16 **big-endian** (high byte first, `408a:0abc` / `408a:0b10`), wrapping at 16 bits, cleared at 0:00 ([`economy.md`](economy.md) 4) *(verified: lock-step)* |
 | `0x23`, `0x24` | month mask: no update in month m if bit m−1 of the u16 is set (SPECIAL schedule) |
-| `0x25`, `0x26` | schedule-diagram link (UI only): `0x26` = id of an entry of the 6-byte table `5c31:DDBE` (0xFF = none; set to 0xFF at placement), `0x25` = that entry's byte 5; written by the schedule windows (`36bd:301a`, `36bd:3666`, `3a59:0748`), read only by the diagram code (`3a59:0402`, `34c3:1744`); `vehicle_step` never reads them *(code)* |
+| `0x25`, `0x26` | AB mark of the schedule window (4.10): `0x26` = the station the stop list starts at (0xFF = none; set to 0xFF at placement), `0x25` = the head direction there; written by the schedule windows (`36bd:301a`, `36bd:3666`, `3a59:0748`), read by the route trace and the router (`3a59:0402`, `34c3:1744`); `vehicle_step` never reads them *(code; verified: oracle)* |
 | `0x27…0x2B` | car sprite codes (drawn as sprite 0x140 + code, maps.md); only the first n are defined (4.4 step 4) |
 | `0x2C` | current station index (AS or SB) |
 | `0x2D` | running-cost turn counter 0…9 |
@@ -1190,7 +1190,123 @@ track tools, both modes, slope branch), `land_price` 800/800, station expansion 
 caches translated code, so a routine patched after it has run once keeps the old code – stubs must read their return
 value from memory or the emulator must be reloaded.
 
-### 4.10 Schedule diagram (KURSBUCH) `diagram(slot)` (`3a59:02ea`) **[new 2026-12-05]** *(code; rows verified: oracle)*
+### 4.10 Stop list, route trace and router of the schedule windows *(code; verified: oracle)*
+
+The original stores **no stop list per vehicle**: a vehicle's route is its junction choices (AP / PB bits, 3.5) and
+its schedule is the per-station nibble / PM / TURN bits (4.6, 4.8). The schedule windows 34 / 39 (ui.md 16.4) build the
+list they show by a dry run of the vehicle, and every edit that changes the route runs a router that rewrites the
+junction choices. Remake: `src/sim/src/transport/schedule.cpp` (`stop_list`, `stop_list_extend`, `stop_edit`),
+commands `schedule_stop`, `vehicle_rename`, `station_rename`.
+
+**Rows** (`5c31:DDBE`, 28 rows of 6 bytes, count `6a1a:4B36`; 0xFF in byte 0 = empty row):
+
+| Byte | Meaning |
+|---|---|
+| +0 | AS / SB record |
+| +1 | flags: bit 0 timed departure (nibble 0..11 + PM), bit 1 one-hour stop (nibble 14), bit 2 TURN, bit 3 AB mark; 0 = DURCH (nibble 15) |
+| +2 | arrival hour of the dry run |
+| +3 | departure: hour + 1 (one-hour stop), PM·12 + nibble (timed), 15 (DURCH) |
+| +4 | platform 0..4 (trains; 1f6e:1444 returns the track-cell index j, minus 1 for j > 2 and again for j > 5) |
+| +5 | head direction at the stop |
+
+The window keeps the last index `DS:0x46F2` = the last non-empty row, at least 8 (`36bd:2fc4`).
+
+**Route trace** `3a59:02ea(slot)` (also used by the Spielinfo diagram): refused with error 6 for an empty slot and 7
+for a vehicle not on the map (`DS:0x1E78`; the window shows message (0x17 trains / 0x1A buses, 0x7F + error)). It
+copies the AT record, runs on the record itself and restores it, so the vehicle does not change, with one exception
+below. Time base `6a1a:A22E` = hour·6 + sub-tick / 52; the trace's own counter `5c31:D77C` counts its turns.
+
+1. `3a59:0528`: if the vehicle is stopped (countdown ≠ 0) its stop is the station of the stop test (trains: reversed
+   once if the first test fails, error 3 when neither direction stands at a station). Otherwise it is stepped with
+   `3a59:1188` until the stop test hits a station (TURN bit set: reversed) – more than 5,000 steps: error 1; back at
+   the start position and direction after having moved: −1 (no stop, empty list). Junction pieces met on the way are
+   recorded (below).
+2. The stop is recorded in route 63 of the trace tables (64 routes × 64 entries of 4 bytes `5c31:D72C`: station or
+   60 + AP index (buses: 40 + PB index), byte +1 platform·16 + direction or the junction's choice, u16 time; counts
+   `5c31:D748`) and becomes the target. `3a59:0b46` then steps on, with the game clock set to the trace time
+   (`A22E` + counter) for every step, until it stops at the target again with the same platform and direction after
+   having been elsewhere, or a stop or junction repeats (`3a59:0d4e`: same station and platform, and same direction
+   when the look-ahead `6a1a:7772` = −1; junctions repeat only after 256 passes, `3a59:104e`); more than 20,000 steps:
+   error 1, 64 entries: error 2.
+3. The trace step `3a59:1188` is vehicle_step without money, passengers, other vehicles and TURN: countdown, speed
+   delay, its own follower `3a59:1650` (4.3 without the blocking tests; a slope is left downwards when the next cell
+   has no piece at this level; junction pieces 0x50..0x5F (trains) / 0x8E (buses) set `6a1a:7768` and the candidate
+   directions `6a1a:A122..A126`: trains r & 7 and r ± 1 (+ for t < 0x58), buses r, r + 2, r − 2 when road_can_enter),
+   dead end → reverse, map-edge portal → reverse with countdown 12 and AT flag 8, then the stop test (stop length into
+   the countdown) and the departure look-ahead of 4.6 (−1 → reverse, `7772` = 0). At a junction `3a59:0e88` takes the
+   vehicle's own choice: AP bit → A122 / A124 (a junction piece without AP record reads the word before A122 – the
+   remake keeps the direction), buses the PB field rotated to the next existing candidate (none: error 3).
+4. `3a59:0748` turns the entries into rows: from the AB station (AT 0x26 with direction AT 0x25) when it is in the
+   trace, else from the first entry; **if the AB station is not in the trace, AT 0x26 is set to 0xFF and the trace runs
+   again** (the one lasting change; the remake applies it when a schedule command runs). For every station entry:
+   arrival hour = ((A22E + time + offset) / 6) mod 24; nibble 14 → flags 2, departure hour + 1; 15 → flags 0,
+   departure 15; else flags 1, departure (PM·12 + nibble) mod 24 and the offset is reset; TURN → flags | 4 (flags 0
+   becomes 2 first); the first row of an AB list | 8. When an AB list reaches the end of the entries it wraps to the
+   entry equal to its last row (offset = time difference) and ends there. 28 rows: error 2.
+
+**Window edits** (`36bd:0178`, ids ui.md 16.4; `row` = scroll top + selected row):
+
+- **Actions** DURCH / NACH / UMKEHR / AB / 1 STUNDE = 0..4 (`36bd:301a` on a non-empty row): any action but 0 turns
+  flags 0 into 2; 0 → flags 0 (and AT 0x26 = 0xFF if it was this station); 1 → flags (f & 2) | 1 (AT 0x26 as for 0);
+  2 → f | 4; 3 → AB: bit 3 cleared in all rows, set in this one, AT 0x26 / 0x25 = station / direction; 4 → (f & 0xC)
+  | 2. Then `36bd:318a(slot, row, 0)` writes the station bits by flags: 0 → TURN 0, nibble 15; 1, 3 → TURN 0, **time
+  0:00** (nibble 0, PM 0, quirk); 2, 7, 10, 11 → nibble 14; 5 → TURN 1, time = row byte +3; 6 → TURN 1, nibble 14;
+  4, 8, 9 → time = byte +3 (PM = t / 12, nibble = t mod 12).
+- **SETZEN** (chooser 23, non-empty row): byte +3 = hour, flags (f & ~2) | 1, `318a(slot, row, 1)` → time written,
+  TURN unchanged. **ALLE SET**: the same for every row from the first visible row up to the first empty row.
+- **VERLÄNGERN** (last index < 27, row not empty): rows from the row on move down one; only byte 0 of the row becomes
+  0xFF, bytes 1..5 stay (quirk). Nothing else: the empty row lives in the window until the next rebuild of the list.
+- **LÖSCHEN** (no check of the row): rows below move up, the last index decreases, then the router runs for the row
+  (mode 0).
+- **Platform ▲ / ▼** (non-empty row, platform < 4 / > 0): the next platform with track in that direction from the
+  station's mask AS 0x3A/0x3B & {1, 4, 0x40, 0x100, 0x1000} (`34c3:1ab0`); none: nothing; else row +4 = platform and
+  the router runs with mode 1 / 2.
+- **Station on the route map** (`36bd:28de`, the 255 × 121 map at (0x148, 0xEB), two pixels per column): the active
+  station nearest to (x / 2, y + 6) by |dx| + |dy| replaces the row's station when it differs, router mode 0; on
+  success the AB mark moves with it if AT 0x26 was the row's old station – also for an empty row when there is no AB
+  mark (0xFF = 0xFF, quirk).
+- After every edit the list is rebuilt (`36bd:3272`): a refused trace shows (0x17 / 0x1A, 0x7F + error), an empty list
+  (.., 0x84).
+
+**Router** `34c3:02fc(slot, row, mode)` (saves and restores the AT record; −2 shows message (.., 0x7F + error)):
+
+1. `34c3:0434`: the previous row with another station (or the same station on another platform; then the platform is
+   kept for the target) is the start: the vehicle is driven there by the trace loop in route 0 (`34c3:0230`, its last
+   entry moved to route 63; failure: error 4); without one, route 63 gets a start entry 0xFF at the current position.
+   Then the vehicle is routed to the row's station (`34c3:1b3a`) and from there to the next row with another station
+   (mode 0). Target platform / direction: mode 0 any (0xFF), modes 1 / 2 the row's.
+2. `34c3:1b3a` (up to 12 tries, else error 4): route 63 is copied to route 0, all marks cleared, its last entry
+   re-entered with `34c3:0ab2` (TURN at that station: reverse); then `34c3:0660` sweeps: every live route (count ≠ 0,
+   `5c31:D744` ≠ −1) loads its vehicle snapshot (`5c31:D772`, 0x30 bytes), takes one trace step and stores it; at a
+   junction `34c3:07f6` records it and **branches**: trains keep the current AP choice and open a route with the other
+   direction (`34c3:0f20`, choice ^ 1, countdown + 2), buses open routes for the other enterable directions
+   (`34c3:1228`; `34c3:1554` prunes when fewer than 49 routes are free and the head is farther from the target than the
+   best route end + 2); at a stop `34c3:0ab2` records it and branches TURN / no TURN. A route ends when it reaches an
+   entry another route already marked; the first that reaches the target (station, platform or 0xFF, direction or
+   0xFF or no look-ahead) wins; more than 999 sweeps: error 1; no live route: −1. Nothing found: mode 0 tries the next
+   platform with track (`1ab0`, up to 4), then any platform and direction; mode 1 / 2 step the platform up / down
+   (**a platform 0 decremented to 0xFF reads past the mask table and is accepted as "any platform"**, oracle; the word
+   after the table, platform 5, reads 0); a −1 result is not an error for the caller.
+3. `34c3:1744` writes the winner: for every entry before the last, junctions set the slot's AP bit / PB field to the
+   route's choice (`34c3:00d8`; not for choices marked 0x80), stations get TURN = the route's choice, and stations
+   the route passes without stopping (choice 0, not the AB station, not one of the part ends `AD2E..AD30`) become
+   DURCH (TURN 0, nibble 15). `34c3:1f40` notes the first and last station of each routed part; only the first write
+   advances the counter `AD31`, so the second part's first station overwrites the first part's last (quirk).
+
+**Names**: the name buttons call `text_input(x, y, field, 17)` (`5560:000c`): on OK it writes 17 bytes (the text,
+zero-padded) and a zero after them. Vehicles: AT 0x2E..0x3F. Stations and bus stops: record 0x10..0x20 **and 0x21 =
+0, the last-boarding hour** (quirk). Typed letters overwrite at the cursor, BS deletes at the cursor *(oracle;
+the remake's window 19 edits like a text field – only the result matters for the command)*.
+
+**Verification** *(oracle, 2026-12-05)*: `local/tmp/sched/cmp_sched.py` runs `3a59:02ea`, the window handlers
+`36bd:301a` / `318a` and `34c3:02fc` in Unicorn on the German maps 1, 2, 3, 5, 7, 8, 10 and the floppy maps 1–4 and
+compares the AP / PB / AS / SB / AT bytes, the rebuilt rows and the messages with `openA4-cli construction-step` op
+8: **1,160 cases, 0 differences** (traces of all placed vehicles; LÖSCHEN, platform ▲ / ▼, DURCH..1 STUNDE, SETZEN,
+ALLE SET, station picks on rows 0–3); plus 132 cases on six mid-game snapshots. `o_rename.py`: text_input writes as
+above. Not covered: buses at road junctions with more than one choice in a router run (no such map state), stack
+contents read by the 0xFF platform (hypothesis), nibbles 12 / 13 (stop length 0 in the remake).
+
+### 4.11 Schedule diagram (KURSBUCH) `diagram(slot)` (`3a59:02ea`) **[new 2026-12-05]** *(code; rows verified: oracle)*
 
 The Spielinfo timetable (ui.md 17.3) does not read a stored timetable: it runs the vehicle along its line with a
 simplified copy of the movement rules and lists the stops it reaches. The original runs the real AT record and puts

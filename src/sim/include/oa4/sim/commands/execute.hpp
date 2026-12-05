@@ -81,6 +81,9 @@ enum class Reason : std::uint8_t {
     none_owned,             // message (0x1F, 0x10): no subsidiary of the category to sell
     sales_limit,            // message (0x23, 0x13): economy index / 3 + 10 < DS:0x15FC
     under_construction,     // message (0x23, 0xCE): the checked cell is still being built
+    // schedule windows (transport.md 4.10)
+    no_effect,         // the button does nothing in this state (empty row, no other platform, same station)
+    schedule_refused,  // message (0x17 / 0x1A, 0x7F + error) or (.., 0x84): router or list rebuild failed
 };
 [[nodiscard]] std::string_view reason_name(Reason r) noexcept;
 
