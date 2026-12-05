@@ -140,6 +140,13 @@ struct GameState {
     bool takeover = false;               // news 0x17 set the game-over bit: hostile takeover (city-and-market.md 7)
     bool new_game_setup = false;         // 0x255A: no annual report during new-game initialisation
 
+    // --- names and city history (Wachstum, ui.md 14) ---
+    std::array<std::uint8_t, 20> city_name{};     // DS:0x1648 (AV 0x20), game encoding, NUL / space padded
+    std::array<std::uint8_t, 20> company_name{};  // DS:0x165E (AV 0x0E3E)
+    // DS:0x1678 + 2 k (AV 0x0E52): population index of the running year (0) and of the 17 years before; the 18-year
+    // graph. Index 0 is refreshed by the Wachstum window (growth_open) and shifted at the fiscal year close.
+    std::array<std::uint16_t, 18> population_history{};
+
     // Returns a description of the first violated invariant (date ranges, array indices), nullopt if consistent.
     [[nodiscard]] std::optional<std::string> validate() const;
 };

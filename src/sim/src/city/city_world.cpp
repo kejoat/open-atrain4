@@ -1,5 +1,6 @@
 #include "oa4/sim/city/city_world.hpp"
 
+#include <algorithm>
 #include <utility>
 
 #include "oa4/core/log.hpp"
@@ -109,6 +110,9 @@ void CityWorld::on_fiscal_year_close(GameState& state) {
     City& c = *city_;
     fiscal_year_close(c);
     c.state.stats.population_last = c.state.stats.population;
+    // The statistics array moves one year back (economy.md 7: 0x1678... -> 0x167A...); index 0 stays the running value.
+    std::copy_backward(state.population_history.begin(), state.population_history.end() - 1,
+                       state.population_history.end());
     // Annual report news (economy.md 7): loss -> 0x74, profit >= expenses / 10 -> 0x36.
     const std::int32_t profit = wrap_sub(state.revenue_col[11], state.expenses_col[11]);
     if (profit < 0) {

@@ -87,6 +87,7 @@ Contexts: **sim** runs inside the game's tick (deterministic, changes the game o
 | `subsidiary_buy` | `category` (0), `entry` (0) |
 | `subsidiary_sell` | `category` (0), `entry` (0) |
 | `super_project_start` | `project` (0) |
+| `set_name` | `company` (0), `length` (0), `t0` (0), `t1` (0), `t2` (0), `t3` (0) |
 
 ## Hooks
 

@@ -1,10 +1,33 @@
 #include "oa4/sim/commands/command.hpp"
 
+#include <algorithm>
 #include <format>
 #include <limits>
 #include <type_traits>
 
 namespace oa4::sim::cmd {
+
+SetName make_set_name(bool company, std::string_view name) {
+    SetName c;
+    c.company = company ? 1 : 0;
+    const std::size_t n = std::min<std::size_t>(name.size(), static_cast<std::size_t>(SetName::kMaxLength));
+    c.length = static_cast<std::int32_t>(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        c.text[i / 4] |=
+            static_cast<std::int32_t>(static_cast<std::uint32_t>(static_cast<std::uint8_t>(name[i])) << (8U * (i % 4)));
+    }
+    return c;
+}
+
+std::string name_text(const SetName& c) {
+    std::string out;
+    const auto n = static_cast<std::size_t>(std::clamp(c.length, 0, SetName::kMaxLength));
+    for (std::size_t i = 0; i < n; ++i) {
+        out.push_back(static_cast<char>((static_cast<std::uint32_t>(c.text[i / 4]) >> (8U * (i % 4))) & 0xFFU));
+    }
+    return out;
+}
+
 namespace {
 
 template <class T>

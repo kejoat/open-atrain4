@@ -918,6 +918,24 @@ the population index `DS:0x1678` times a factor; the counts `0x169C…0x16A4` (G
 BUSSTATIONEN, BUSSE, ABSCHNITTE; SZENE: TUNNELS, BRÜCKEN, FLUGHAFEN, HÄFEN) with the grey printer, width 5. Open: the
 population factor and each field's position.
 
+**Content details (code `531f:0132`, positions window relative, capture-checked at Classic 640 × 480; remake: `src/app/src/windows/growth.cpp`)**
+
+- Chart: the 18 words `DS:0x1678 + 2k` as signed values (index 0 = the running year, rightmost bar) through
+  `month_bar_chart(158, 55, series 10)`; the grid is the `P` 80 widget at the same place (no +8 offset as in the Bericht).
+- Diagram centre (434, 83), four axes of 40 px with tick marks every 4 px (3 px long, 5 px at 0 and 20), colour 0xCB;
+  the four points are `DS:0x16B0 / B2 / B4 / B6` × 4 / 10 pixels on top (ROHSTOFFE), left (INDUSTRIE), bottom
+  (DIENSTLEISTUNG) and right (WOHNBAU); a closed polygon top → right → bottom → left in 0xCC.
+- Names: `28ad:0a08(x, y, n, text)` fills (x, y)…(x + 16n − 1, y + 15) with 0x0B and draws the text in 0xBB (glyph top y + 2);
+  city (78, 11, n 9), company (246, 30, n 8).
+- Size text `DS:0xD36 + 7 · size` (6 characters: LAND, STADT, KLEIN, MITTEL, GROSS) at (88, 33), type text `DS:0xD5A + 12 · type`
+  (11 characters: WOHNSTADT, TOURISMUS, GESCHÄFTE, INDUSTRIE, LANDWIRTSCH) at (48, 52), 0xBB on the panel.
+- Numbers (`28ad:0150`, count mode, last cell x, glyph-top y): BÜRGER = population × 100 (32-bit product) (128, 73), width 8;
+  TUNNELS `0x169C` (128, 92), BRÜCKEN `0x169E` (128, 111), FLUGHAFEN `0x16A0` (128, 130), HÄFEN `0x16A2` (128, 149); BAHNHÖFE
+  `0x16A4` (376, 54), ZÜGE `0x16A6` (376, 73), SCHIENEN `0x16A8` (376, 92), BUSSTATIONEN `0x16AA` (376, 111), BUSSE `0x16AC`
+  (376, 130), ABSCHNITTE `0x16AE` (376, 149); width 5 each.
+- Remake: the name edit is typed in place until the keyboard window 19 exists (`set_name` command, 16 characters); the
+  statistics array `DS:0x1678…` lives in `GameState::population_history` (AV `0x0E52`), shifted at the fiscal year close.
+
 ## 15. Börse and Bank (events 0x8D, 0x8E) **[new 2026-12-05]** *(code)*
 
 ### 15.1 Börse `stock_window` `518d:0278`
