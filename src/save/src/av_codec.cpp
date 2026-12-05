@@ -125,6 +125,7 @@ void visit(Fields& f, sim::GameState& s) {
     f.w(0x0012, s.economy_phase);
     f.bit(av::flags_a, 0, s.year_overflow);
     f.w(0x0036, s.milestone_level);
+    f.w(0x0038, s.milestone2_level);
     f.w(0x003C, s.season);
     f.w(0x0130, s.vehicle_value_discount);
 
@@ -137,10 +138,14 @@ void visit(Fields& f, sim::GameState& s) {
     f.w(0x0182, s.subsidiary_view);
     f.w(av::counter_15fc, s.subsidiary_sales);
 
-    // Stock market: records of 26 bytes, price at +0 and second price at +2; shares held per company.
+    // Stock market: records of 26 bytes, price at +0, last Saturday's at +2 and the 11 Saturdays before at +4..+0x18
+    // (the 13-week chart, city-and-market.md 4.1); shares held per company.
     for (std::size_t i = 0; i < sim::kCompanyCount; ++i) {
         f.w(0x0EA8 + 0x1A * i, s.share_price[i]);
         f.w(0x0EAA + 0x1A * i, s.share_price2[i]);
+        for (std::size_t k = 0; k < s.share_history[i].size(); ++k) {
+            f.w(0x0EAC + 0x1A * i + 2 * k, s.share_history[i][k]);
+        }
         f.w(0x1250 + 2 * i, s.shares_held[i]);
     }
 
