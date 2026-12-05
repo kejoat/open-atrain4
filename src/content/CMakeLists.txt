@@ -50,6 +50,7 @@ openA4_add_module(content
     SOURCES
         src/edition.cpp
         src/source.cpp
+        src/drives.cpp
         src/identify.cpp
         src/audio_hash.cpp
         src/flac.cpp
