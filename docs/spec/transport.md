@@ -1366,7 +1366,8 @@ appended too; a count wrapping to 0 ends the run. The 64th entry is an error (2)
 
 Verified: the rows of 18 vehicle slots of four snapshots (Berlin twice, Seattle, Vienna) equal the original's (oracle
 `3a59:02ea`, including platforms, wrap-free lists, the "not on the map" and "no stop" cases); bus diagrams and junction
-passes are *code* only. Remake: `oa4::sim::transport::schedule_diagram` (`sim/transport/diagram.hpp`).
+passes are *code* only. Remake: `oa4::sim::transport::schedule_diagram` (`sim/transport/diagram.hpp`), the rows of
+`stop_list` (4.10) – one trace for both windows, as in the original.
 
 ## 5. Passengers, freight and the city interface
 
