@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "oa4/content/edition.hpp"
@@ -49,5 +50,14 @@ private:
     Catalog catalog_;
     Resolution resolution_;
 };
+
+// Key/value lines for a support bundle's [app info] (M8.12), the same for openA4-cli support-bundle and the game's
+// support bundle action: "mods.folder" and one "mods.installed[n]" per package: "<id> <version> sha256:<hash>
+// (<file>; on, load order n | excluded: <reason> | error: <reason> | shadowed: ...)". `enabled` is the player's
+// selection (nullopt = every installed mod counts as enabled, as in the CLI, which does not read the settings). A
+// missing folder gives "mods.installed: (none: no mods folder)".
+[[nodiscard]] std::vector<std::pair<std::string, std::string>> installed_mods_info(
+    const std::filesystem::path& dir, const OriginalFiles* originals,
+    const std::optional<std::vector<std::string>>& enabled = std::nullopt);
 
 }  // namespace oa4::mods

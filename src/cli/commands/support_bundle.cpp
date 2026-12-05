@@ -13,6 +13,7 @@
 #include "mods_folder.hpp"
 #include "oa4/core/crash.hpp"
 #include "oa4/core/log.hpp"
+#include "oa4/mods/mod_setup.hpp"
 #include "oa4/mods/package.hpp"
 
 namespace {
@@ -34,7 +35,7 @@ int run(const oa4::cli::Context& ctx) {
     const std::filesystem::path mods_dir =
         args->value("--mods-dir") ? std::filesystem::path(*args->value("--mods-dir")) : oa4::cli::default_mods_dir();
     const auto originals = oa4::mods::OriginalFiles::from(oa4::cli::load_edition_db(*args));
-    const oa4::crash::AppInfo mods = oa4::cli::installed_mods_info(mods_dir, &originals);
+    const oa4::crash::AppInfo mods = oa4::mods::installed_mods_info(mods_dir, &originals);
     const auto folder = oa4::crash::write_support_bundle(out_dir, extra, nullptr, mods);
     if (folder.empty()) {
         return oa4::cli::kExitError;
