@@ -132,6 +132,9 @@ public:
     [[nodiscard]] bool list_open() const noexcept { return flow_.list_window_open(); }
     [[nodiscard]] bool message_open() const noexcept { return flow_.message_open(); }
     [[nodiscard]] std::size_t pending_messages() const noexcept { return messages_.size(); }
+    [[nodiscard]] const std::deque<ui::ResolvedMessage>& queued_messages() const noexcept { return messages_; }
+    // Turns simulation events into message boxes (called per tick; public for tests).
+    void handle_events(const sim::Events& events);
 
     // Direct commands (headless mode and tests); the same paths the menus use. Return false (logged, message box)
     // on failure.
@@ -153,7 +156,6 @@ private:
     void update_map_screen(std::int64_t elapsed_us, bool mouse_inside);
     void dispatch(std::uint16_t code);
     void run_ticks(std::int64_t elapsed_us);
-    void handle_events(const sim::Events& events);
     void show_next_message();
     void end_game(bool won);
     [[nodiscard]] render::CameraBounds bounds() const noexcept;
