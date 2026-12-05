@@ -21,6 +21,7 @@
 
 #include "oa4/app/texts.hpp"
 #include "oa4/app/windows/vehicle_texts.hpp"
+#include "oa4/render/magnify.hpp"
 #include "oa4/render/map_view.hpp"
 #include "oa4/sim/commands/command.hpp"
 #include "oa4/sim/commands/execute.hpp"
@@ -112,8 +113,16 @@ public:
         return sim::cmd::Result{.reason = sim::cmd::Reason::unavailable};
     }
     // Camera, origin and clip of map window 0 as drawn now (picking the cell under the mouse); nullopt off the map
-    // screen.
+    // screen. With a magnified map (2x / 3x, render/magnify.hpp) it is the viewport of the source picture: convert
+    // canvas points with map_point() first.
     [[nodiscard]] virtual std::optional<render::MapViewport> map_viewport() { return std::nullopt; }
+    // The map view's magnification (factor 1 = none; then map_viewport() is in canvas pixels).
+    [[nodiscard]] virtual render::Magnifier map_magnifier() { return {}; }
+    // A canvas point in the pixels of map_viewport() (the magnified source picture, or the canvas itself).
+    [[nodiscard]] render::Point map_point(render::Point canvas) {
+        const render::Magnifier m = map_magnifier();
+        return m.scale() > 1 ? m.to_source(canvas) : canvas;
+    }
     // Draws the map picture again at once, only inside `clip` (a tool session repaints the cells it changed while its
     // window stays open over the left part of the view).
     virtual void paint_map(render::Rect /*clip*/) {}

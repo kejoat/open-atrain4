@@ -94,8 +94,12 @@ public:
     void play_sound(std::string_view /*clip*/) override {}
     void set_palette(std::optional<app::PaletteChoice> /*palette*/) override {}
     std::optional<render::MapViewport> map_viewport() override {
-        return render::make_viewport(render::Camera{.cell_x = 30, .cell_y = 20}, kView);
+        const render::Magnifier m = map_magnifier();
+        return render::make_viewport(render::Camera{.cell_x = 30, .cell_y = 20},
+                                     m.scale() > 1 ? m.source_rect() : kView);
     }
+    render::Magnifier map_magnifier() override { return {kView, magnify}; }
+    std::int32_t magnify = 1;  // 2: the map view magnified 2x (render/magnify.hpp)
     void paint_map(render::Rect clip) override { paints.push_back(clip); }
 
     cmd::Target target() {
@@ -158,6 +162,20 @@ render::Point cell_point(sim::transport::Cell cell) {
     const render::Diamond d = render::cell_diamond(view, mh, {cell.x, cell.y}, 3);
     const render::Point p{d.corner[0].x, (d.corner[0].y + d.corner[3].y) / 2};
     REQUIRE(p.x >= 128);  // right of the tool window, inside the view
+    REQUIRE(p.x < kView.x + kView.w);
+    REQUIRE(p.y >= kView.y);
+    REQUIRE(p.y < kView.y + kView.h);
+    return p;
+}
+
+// The canvas point of a cell on the map magnified 2x: the cell is picked in the source picture (render/magnify.hpp).
+render::Point cell_point_2x(sim::transport::Cell cell) {
+    static const std::vector<std::uint8_t> mh(static_cast<std::size_t>(world::kMapCells), 0);
+    const render::Magnifier m{kView, 2};
+    const render::MapViewport view = render::make_viewport(render::Camera{.cell_x = 30, .cell_y = 20}, m.source_rect());
+    const render::Diamond d = render::cell_diamond(view, mh, {cell.x, cell.y}, 3);
+    const render::Point p = m.to_canvas(render::Point{d.corner[0].x, (d.corner[0].y + d.corner[3].y) / 2});
+    REQUIRE(p.x >= 128);
     REQUIRE(p.x < kView.x + kView.w);
     REQUIRE(p.y >= kView.y);
     REQUIRE(p.y < kView.y + kView.h);
@@ -394,4 +412,22 @@ TEST_CASE("track tools: drag line and neighbours", "[app][tools][g2a]") {
     // Road: only the axis directions; a target due east (direction 6) snaps to 5 or 7.
     const app::tools::DragLine r = app::tools::drag_line(s, app::tools::step(s, 6, 4), true);
     CHECK(r.dir % 2 == 1);
+}
+
+TEST_CASE("track tools: on a map magnified 2x a click hits the cell under the mouse", "[app][tools][g2a][magnify]") {
+    ToolContext ctx;
+    ctx.magnify = 2;
+    open_fresh(ctx, "tool_road");
+    const sim::transport::Cell start{36, 30};
+    const sim::transport::Cell end = ctx.world.step(start, 3, 3);
+    ctx.click(cell_point_2x(start));
+    ctx.move(cell_point_2x(end));
+    ctx.click(cell_point_2x(end));
+    REQUIRE(ctx.issued.size() == 1);
+    const auto* drag = std::get_if<cmd::TrackDrag>(&ctx.issued.front());
+    REQUIRE(drag != nullptr);
+    CHECK(drag->x == start.x);
+    CHECK(drag->ys == start.y - 6);
+    CHECK(drag->dir == 3);
+    CHECK(drag->steps == 3);
 }

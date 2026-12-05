@@ -125,8 +125,12 @@ public:
     void play_sound(std::string_view /*clip*/) override {}
     void set_palette(std::optional<app::PaletteChoice> /*palette*/) override {}
     std::optional<render::MapViewport> map_viewport() override {
-        return render::make_viewport(render::Camera{.cell_x = 30, .cell_y = 20}, kView);
+        const render::Magnifier m = map_magnifier();
+        return render::make_viewport(render::Camera{.cell_x = 30, .cell_y = 20},
+                                     m.scale() > 1 ? m.source_rect() : kView);
     }
+    render::Magnifier map_magnifier() override { return {kView, magnify}; }
+    std::int32_t magnify = 1;  // 2: the map view magnified 2x (render/magnify.hpp)
     void paint_map(render::Rect /*clip*/) override {}
     [[nodiscard]] const app::VehicleTexts& vehicle_texts() const override { return texts; }
     const sim::transport::Network* network() override { return &world.net; }
@@ -194,6 +198,20 @@ inline render::Point cell_point(sim::transport::Cell cell) {
     const render::MapViewport view = render::make_viewport(render::Camera{.cell_x = 30, .cell_y = 20}, kView);
     const render::Diamond d = render::cell_diamond(view, mh, {cell.x, cell.y}, 3);
     const render::Point p{d.corner[0].x, (d.corner[0].y + d.corner[3].y) / 2};
+    REQUIRE(p.x >= 128);
+    REQUIRE(p.x < kView.x + kView.w);
+    REQUIRE(p.y >= kView.y);
+    REQUIRE(p.y < kView.y + kView.h);
+    return p;
+}
+
+// The canvas point of a cell on the map magnified 2x: the cell is picked in the source picture (render/magnify.hpp).
+inline render::Point cell_point_2x(sim::transport::Cell cell) {
+    static const std::vector<std::uint8_t> mh(static_cast<std::size_t>(world::kMapCells), 0);
+    const render::Magnifier m{kView, 2};
+    const render::MapViewport view = render::make_viewport(render::Camera{.cell_x = 30, .cell_y = 20}, m.source_rect());
+    const render::Diamond d = render::cell_diamond(view, mh, {cell.x, cell.y}, 3);
+    const render::Point p = m.to_canvas(render::Point{d.corner[0].x, (d.corner[0].y + d.corner[3].y) / 2});
     REQUIRE(p.x >= 128);
     REQUIRE(p.x < kView.x + kView.w);
     REQUIRE(p.y >= kView.y);
