@@ -194,13 +194,15 @@ sim::cmd::TrackDrag track_drag_command(const tr::Tables& tables, tr::TrackTool t
             .steps = line.steps};
 }
 
-sim::cmd::TrackSlope slope_command(bool road, std::int32_t variant, bool remove, MapCell cell, std::int32_t level) {
+sim::cmd::TrackSlope slope_command(bool road, std::int32_t variant, bool remove, MapCell cell, std::int32_t level,
+                                   bool connect) {
     return {.road = road ? 1 : 0,
             .variant = variant,
             .remove = remove ? 1 : 0,
             .x = cell.x,
             .ys = cell.y - 2 * level,
-            .view_level = level};
+            .view_level = level,
+            .connect = connect && !remove ? 1 : 0};
 }
 
 sim::cmd::StationTool station_command(bool bus, std::int32_t type, bool remove, MapCell cell, std::int32_t level) {

@@ -63,6 +63,8 @@ struct Extras {
     // Rule-changing extra (transport.md 3.8.5g): with Shift held the building tools may replace buildings the player
     // does not own. A game in which it was used is marked remake-only.
     bool build_over = false;
+    // P3: a slope opens a road / track end that has no side toward it (transport.md 3.8.3a; the end drags are booked).
+    bool auto_connect = false;
     friend bool operator==(const Extras&, const Extras&) = default;
 };
 

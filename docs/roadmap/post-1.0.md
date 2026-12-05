@@ -11,7 +11,7 @@ Everything here waits until 1.0 is released. Vanilla stays bit- and pixel-exact;
 | D4 Online mod index | signed static index, client on the Online page of the Mods window: **built** (libcurl + libsodium, D12); **no hosting for now**, no URL or key built in | owner decisions D4, D12, [`../design/mod-index.md`](../design/mod-index.md) |
 | P1 Build over others' property | see below | owner idea 2026-12-05 |
 | P2 Ghost preview and removal highlight | see below | owner idea 2026-12-05 |
-| P3 Auto-connect ramps and road/track ends | see below | owner idea 2026-12-05 |
+| P3 Auto-connect slopes | **done** (built early, owner 2026-12-05): see below | owner idea 2026-12-05 |
 
 ## P1 Build over property the player does not own
 
@@ -39,10 +39,11 @@ while placing, the tool may also replace buildings and land the player does not 
   be removed.
 - Display only, no rule change; vanilla mode keeps the original cursor.
 
-## P3 Auto-connect ramps and road/track ends
+## P3 Auto-connect slopes and road / track ends
 
-Placing a 4×1 piece such as a ramp is refused when the road or track it joins does not end there (for example a corner
-or edge piece without an open side). Remake option: the tool replaces that piece automatically with the matching
-open-ended piece (and shows it in the placement preview and cost), as long as nothing else blocks the placement.
-Rule change for vanilla behaviour, so it is off in vanilla mode; which joins the original refuses on purpose needs a
-short RE check first.
+The original refuses a slope (ramp) whose end meets a road or track piece without a side toward it (a corner, a road
+running across, a switch without that branch): message "no connecting track". Remake option **RAMPEN ANSCHLIESSEN /
+AUTO-CONNECT RAMPS** (Optionen; editor: slope mode checkbox): the click first opens such an end piece, exactly as the
+player would by hand (one-step drag toward the slope, remove click on the cell it laid), and the price box shows the
+total. Rules, the refusals that stay and why saves are **not** remake-only: [`transport.md`](../spec/transport.md)
+3.8.3a. Off = the original.

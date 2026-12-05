@@ -40,6 +40,7 @@ enum class Text : std::uint8_t {
     wheel_scroll,
     drag_scrolling,
     build_over,
+    auto_connect,  // remake extra P3: slopes open a blocking road / track end (transport.md 3.8.3a)
     music_volume,
     effects_volume,
     slow,

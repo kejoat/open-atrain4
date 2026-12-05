@@ -56,9 +56,10 @@ struct DragLine {
 [[nodiscard]] sim::cmd::TrackDrag track_drag_command(const sim::transport::Tables& tables,
                                                      sim::transport::TrackTool tool, bool remove, MapCell start,
                                                      MapCell target, std::int32_t level);
-// Slope variant 1..4 rises in direction 1, 3, 5, 7 (3.8.3); `cell` is the tool's cursor cell.
+// Slope variant 1..4 rises in direction 1, 3, 5, 7 (3.8.3); `cell` is the tool's cursor cell. `connect`: the remake
+// extra auto-connect (3.8.3a), the end drags and the slope are one command and so one undo step.
 [[nodiscard]] sim::cmd::TrackSlope slope_command(bool road, std::int32_t variant, bool remove, MapCell cell,
-                                                 std::int32_t level);
+                                                 std::int32_t level, bool connect = false);
 // Station (type 0..7) or bus stop: `cell` is the cursor cell (a station's building row starts there, 3.8.4b).
 [[nodiscard]] sim::cmd::StationTool station_command(bool bus, std::int32_t type, bool remove, MapCell cell,
                                                     std::int32_t level);

@@ -1715,6 +1715,9 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     // The rule-changing extra "build over" (row 3, left; off by default = right button chosen).
     CHECK(fb.at({o.x + 8 + 2, o.y + 320 + 15 + 2}) == ui::colour::grey);
     CHECK(fb.at({o.x + 8 + 96 + 2, o.y + 320 + 15 + 2}) == 0xCB);
+    // P3 auto-connect of slopes (row 3, right; off by default).
+    CHECK(fb.at({o.x + 208 + 2, o.y + 320 + 15 + 2}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 208 + 96 + 2, o.y + 320 + 15 + 2}) == 0xCB);
     // Volume row (y 357): caption bars, - and + buttons (56 wide), the value bar between them; none chosen.
     CHECK(fb.at({o.x + 8, o.y + 357}) == ui::colour::grey);
     CHECK(fb.at({o.x + 9, o.y + 358}) == ui::colour::white);
@@ -1737,6 +1740,9 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK(a.settings().extras.drag_scrolling);
     click(a, {o.x + 8 + 20, o.y + 320 + 15 + 5});  // build over ON (section 6, left button)
     CHECK(a.settings().extras.build_over);
+    CHECK_FALSE(a.settings().extras.auto_connect);
+    click(a, {o.x + 208 + 20, o.y + 320 + 15 + 5});  // auto-connect of slopes ON (section 7, left button)
+    CHECK(a.settings().extras.auto_connect);
     click(a, {o.x + 20, o.y + 160});  // MUSIK: OHNE is the long button below the seasons (y 153..188)
     a.input().mouse_move({620, 470});
     a.frame(0);
