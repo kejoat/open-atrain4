@@ -1130,11 +1130,19 @@ Result apply(const Command& c, const Target& t, bool free) {
 }
 
 Result validate(const Command& c, const Target& t, bool free) {
+    return preview(c, t, free, {});
+}
+
+Result preview(const Command& c, const Target& t, bool free, const std::function<void(const Target& after)>& inspect) {
     if (t.state == nullptr || t.rules == nullptr) {
         return refuse(Reason::unavailable);
     }
     const TargetCopy copy(t);
-    return execute(c, copy.target(), free, false);
+    const Result r = execute(c, copy.target(), free, false);
+    if (inspect) {
+        inspect(copy.target());
+    }
+    return r;
 }
 
 }  // namespace oa4::sim::cmd

@@ -64,6 +64,9 @@ public:
     cmd::Result execute_now(const cmd::Command& command, bool free = false);
     // The result the command would have now, computed on a copy (nothing changes, nothing is recorded).
     [[nodiscard]] cmd::Result check(const cmd::Command& command, bool free = false);
+    // check() that hands the copy after the command to `inspect` (the remake's ghost preview, cmd::preview).
+    cmd::Result preview(const cmd::Command& command, bool free,
+                        const std::function<void(const cmd::Target& after)>& inspect);
     // Every executed command in execution order with its tick (the replay journal).
     [[nodiscard]] const std::vector<cmd::Issued>& journal() const noexcept { return journal_; }
     struct Executed {
