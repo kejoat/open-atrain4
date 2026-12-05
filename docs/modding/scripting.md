@@ -97,10 +97,13 @@ The game never stops because of a mod (owner decision D5). What happens when you
   instruction count; `mods` holds the loading of packages and the resolver.
 - **Crash reports.** If the game crashes while your hook runs, the crash report (`<user dir>/crash/`) lists the call
   under "Active scopes" as `mod_hook ... mod=<id> <version> context=<sim|ui> hook=<name>`, and its app info lists the
-  game's mods with version, package hash and state (running, suspended), and the ui scripts (`mods.ui[n]`). Support
-  bundles list the same app info; `openA4-cli support-bundle <out-dir> [--mods-dir <dir>]` (no game running) lists
-  the installed mods of the mods folder instead (`mods.installed[n]`: id, version, package hash, on / off / excluded /
-  error with the reason).
+  game's mods with version, package hash and state (running, suspended), and the ui scripts (`mods.ui[n]`).
+- **Support bundles** for a bug report: in the game *System > Mods > SUPPORT-PAKET / SUPPORT BUNDLE* (key `P`), or
+  `openA4-cli support-bundle <out-dir> [--mods-dir <dir>]` without the game. Both copy the logs and crash reports into
+  a folder `opena4-support-<UTC time>/` with a `manifest.txt` that lists the same app info (in the game also the
+  running game's mods) and the installed mods of the mods folder (`mods.installed[n]`: id, version, package hash, on /
+  excluded / error with the reason). The game writes it to `<user dir>/support/` and shows the folder (button *ORDNER
+  OEFFNEN / OPEN FOLDER*). It holds no saved games.
 
 ## Writing deterministic scripts (sim context)
 
@@ -164,3 +167,41 @@ changes what the original game would roll). It works in event handlers and `game
 language (English as fallback), with `%1`..`%9` replaced by the arguments. Like all game texts it may use only
 characters of the game's font (capital letters, digits, common punctuation, umlauts). `oa4.mod.settings` holds the
 values of the settings declared in `mod.json`, as the player set them.
+
+## What the player sees of a ui script
+
+A ui script (`contents.scripts.ui`) starts with every game, new or loaded, with the settings the player chose in the
+Mods window. It runs only when something happens: the map screen opens (`ui.screen_opened`, `ev.name == "map"`), a
+game window opens (`ui.window_opened`), the player chooses one of its Extras entries or closes one of its dialogs. The
+game stands still while a message or dialog of a mod is open, as with the original's own windows.
+
+- **`oa4.ui.message(key, ...)`** shows a message box like the game's own (the advisor's portrait), also when the
+  player switched messages off.
+- **`oa4.ui.dialog{...}`** opens a window in the game's style: the `title` in the caption bar, the `text` word-wrapped
+  (longer than 12 lines: scroll arrows, the mouse wheel scrolls), one row per number field (label, white value box,
+  down/up arrows; `min` defaults to 0, `max` to 999,999,999, `value` to `min`) and the `buttons` centred at the
+  bottom (none: one OK button with the id `ok`). Labels longer than 33 and button labels longer than 24 characters
+  are cut. Dialogs are shown one after another. The player uses the mouse (buttons, arrows; the wheel over a field
+  changes it), or the keyboard: `B`/`N` move between the fields and buttons, digits type a value (clamped to
+  `min`..`max` when the field is left), Backspace deletes a digit, `+`/`-` step, SPACE or `E` presses the selected
+  button. **Esc or a right click** closes the dialog with the button `cancel` if it has one, else with its last
+  button, so `on_close(button, values)` always runs; `values` holds every field by id.
+
+  ```lua
+  oa4.ui.dialog{
+    title = "loan_title", text = "loan_text",
+    fields = {{id = "amount", label = "amount", value = 100, min = 10, max = 500}},
+    buttons = {{id = "ok", label = "take"}, {id = "cancel", label = "cancel"}},
+    on_close = function(button, values)
+      if button == "ok" then oa4.commands.loan_take{amount = values.amount, term = 2} end
+    end,
+  }
+  ```
+
+- **`oa4.ui.extras_entry(key, fn)`** adds an entry to your mod's page in the Extras menu: *System > Mods*, select
+  your mod, *EXTRAS* (key `X`; the button appears only in a running game and only for mods with entries). Choosing an
+  entry closes the Mods window and runs `fn()`; a dialog it opens appears at once.
+- **Settings.** The `settings` of `mod.json` (bool, int with `min`/`max`, choice) get a page in *System > Mods >
+  EINSTELLUNGEN / SETTINGS* (key `S`): `B`/`N` row, SPACE/`E`/`+` next value, `-` previous. They are the defaults of
+  the next new game; a ui script reads them from `oa4.mod.settings` when the game starts (a mod that changes the game
+  itself keeps the settings of the game it was started with).

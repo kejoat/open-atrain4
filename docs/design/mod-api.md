@@ -263,7 +263,9 @@ sequence (rng.md, ADR 0014).
 `oa4.ui.message(text_key, args)`, `oa4.ui.extras_entry(text_key, callback)` (adds an entry to the mod's page in the
 Extras menu), `oa4.ui.dialog{...}` (simple dialog from labels, buttons, number fields, laid out by the game in the
 original style), `oa4.commands.<name>(...)` (issue a player command), events `ui.screen_opened`, `ui.window_opened`,
-`ui.message_shown`. Map overlays (`render.map_overlay`: markers on cells in palette colours) are planned for a later
+`ui.message_shown`. In the app (2026-12-06) the Extras entries are on the mod's page of *System > Mods* (*EXTRAS*) and
+the dialogs are windows in the original style, shown one after another; Esc answers with the button `cancel` or the
+last button (player view: [`../modding/scripting.md`](../modding/scripting.md)). Map overlays (`render.map_overlay`: markers on cells in palette colours) are planned for a later
 revision of API 1 (`since` > first release).
 
 ### 6.5 Storage

@@ -118,12 +118,14 @@ constexpr std::array kRegistry{
     fn("oa4.ui.message", kInUi, "oa4.ui.message(key, ...)",
        "Shows the mod's text `key` (arguments for `%1`..`%9`) in a message box."),
     fn("oa4.ui.extras_entry", kInUi, "oa4.ui.extras_entry(key, fn) -> id",
-       "Adds an entry with the text `key` to the mod's page in the Extras menu; `fn()` runs when it is chosen."),
+       "Adds an entry with the text `key` to the mod's page in the Extras menu (System > Mods, EXTRAS, in a running "
+       "game); `fn()` runs when it is chosen."),
     fn("oa4.ui.dialog", kInUi,
        "oa4.ui.dialog{title, text, fields = {{id, label, value, min, max}, ...}, buttons = {{id, label}, ...}, "
        "on_close} -> id",
        "Opens a simple dialog in the game's style (labels are text keys, at most 8 number fields and 4 buttons); "
-       "`on_close(button, values)` gets the button id and the field values by id."),
+       "`on_close(button, values)` gets the button id and the field values by id (Esc: the button `cancel`, else "
+       "the last one; no buttons: one `ok`)."),
     fn("oa4.commands.<name>", kInUi, "oa4.commands.<name>{field = value, ...}",
        "Issues a player command, exactly like a click (see *Player commands*); it runs at the start of the next "
        "tick and is recorded for replays."),

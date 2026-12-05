@@ -46,8 +46,8 @@ Contexts: **sim** runs inside the game's tick (deterministic, changes the game o
 | `oa4.city.add_growth_budget` | sim | 1.0 | `oa4.city.add_growth_budget(site, amount)` | Adds -30,000..30,000 to the growth budget of growth site 0..99 (stations 0..59, bus stops 60..99). |
 | `oa4.events.emit` | sim | 1.0 | `oa4.events.emit(name, ...)` | Publishes the mod event `<mod_id>.<name>` with up to 4 integers (`ev.data`), dispatched in the same flush. |
 | `oa4.ui.message` | ui | 1.0 | `oa4.ui.message(key, ...)` | Shows the mod's text `key` (arguments for `%1`..`%9`) in a message box. |
-| `oa4.ui.extras_entry` | ui | 1.0 | `oa4.ui.extras_entry(key, fn) -> id` | Adds an entry with the text `key` to the mod's page in the Extras menu; `fn()` runs when it is chosen. |
-| `oa4.ui.dialog` | ui | 1.0 | `oa4.ui.dialog{title, text, fields = {{id, label, value, min, max}, ...}, buttons = {{id, label}, ...}, on_close} -> id` | Opens a simple dialog in the game's style (labels are text keys, at most 8 number fields and 4 buttons); `on_close(button, values)` gets the button id and the field values by id. |
+| `oa4.ui.extras_entry` | ui | 1.0 | `oa4.ui.extras_entry(key, fn) -> id` | Adds an entry with the text `key` to the mod's page in the Extras menu (System > Mods, EXTRAS, in a running game); `fn()` runs when it is chosen. |
+| `oa4.ui.dialog` | ui | 1.0 | `oa4.ui.dialog{title, text, fields = {{id, label, value, min, max}, ...}, buttons = {{id, label}, ...}, on_close} -> id` | Opens a simple dialog in the game's style (labels are text keys, at most 8 number fields and 4 buttons); `on_close(button, values)` gets the button id and the field values by id (Esc: the button `cancel`, else the last one; no buttons: one `ok`). |
 | `oa4.commands.<name>` | ui | 1.0 | `oa4.commands.<name>{field = value, ...}` | Issues a player command, exactly like a click (see *Player commands*); it runs at the start of the next tick and is recorded for replays. |
 
 ## Player commands (ui context)
