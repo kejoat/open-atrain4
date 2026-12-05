@@ -124,7 +124,7 @@ Target: vanilla simulation **bit-exact**. If the original turns out to depend on
 | M7 | City growth, land, branches, stock market, news, win/lose | multi-year runs identical on all maps |
 | M8 | Mod system: data mods + Lua hooks, mod browser, modding docs (rule options already from M4) | sample data and Lua mods work; vanilla test green |
 | M9 | Map editor | an editor map plays in the remake and in DOSBox |
-| M10 | Audio/video completeness, release installers (Windows setup, Linux package) with the import step, polish → 1.0 | parity list closed; fresh install from CD/image/folder works on Windows and Linux |
+| M10 | Audio/video completeness, release installers (Windows setup, Linux package) with the import step, polish; before 1.0 re-check Lua 5.5 (sol2/vcpkg support, D9) → 1.0 | parity list closed; fresh install from CD/image/folder works on Windows and Linux |
 
 Reverse engineering is the bottleneck: about 1011 functions, and the large blocks (vehicle movement, demand, city
 growth, isometric drawing order, the sprite formats) are still undecoded. The plan therefore ports routine by routine,
