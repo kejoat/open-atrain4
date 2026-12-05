@@ -15,6 +15,7 @@
 #include "oa4/sim/city/state.hpp"
 #include "oa4/sim/city/tables.hpp"
 #include "oa4/sim/transport/tables.hpp"
+#include "oa4/ui/hit.hpp"
 #include "oa4/world/game_tables.hpp"
 
 namespace {
@@ -147,6 +148,17 @@ TEST_CASE("Filialen: owned hotels at Classic 640x480 (windows 78 / 79)", "[app][
     CHECK(w->shrinks_map_view());
     CHECK(w->hit_offset().x == 32);
     CHECK(w->hit_offset().y == 80);
+    // The row grid: kind 60, ids 306..312 every 18 px from (56, 149) (hit origin (32, 80)).
+    std::vector<const ui::HitTable*> tabs;
+    for (const ui::HitTable& t : w->hit_tables()) {
+        tabs.push_back(&t);
+    }
+    const auto row6 = ui::hit_test(tabs, {100, 149 + 18 * 6 + 3}, w->hit_offset());
+    REQUIRE(row6.has_value());
+    CHECK(row6->id == 312);
+    const auto ok = ui::hit_test(tabs, {500, 262}, w->hit_offset());
+    REQUIRE(ok.has_value());
+    CHECK(ok->id == 1033);
 
     // VERK chosen (green), KAUF not; HOTEL (category 4: column 0, row 4) chosen.
     CHECK(ctx.at(32 + 104 + 2, 280 + 9 + 1) == kChosen);

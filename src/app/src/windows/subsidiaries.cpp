@@ -279,8 +279,10 @@ private:
                                         .flags = ui::kFlagHoverGrey,
                                         .columns = 1,
                                         .cell_w = 392,
+                                        .gap_x = 1,
                                         .rows = static_cast<std::int32_t>(kRows),
                                         .cell_h = 17,
+                                        .gap_y = 1,  // 1-pixel gaps: rows every 18 px (ui.md 2.9)
                                         .x0 = 24,
                                         .y0 = 69},
                            ui::make_box(ui::kHitOffset, kTrack, kTrackRect.x - kHitOrigin.x,
