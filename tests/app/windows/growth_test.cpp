@@ -46,11 +46,12 @@ std::unique_ptr<app::GameSession> make_session(const std::string& city, const st
 
 class Context final : public app::WindowContext {
 public:
-    explicit Context(app::GameSession* s)
-        : big(make_font(16, "0123456789,-ABCDEFGHIJKLMNOPQRSTUVWXYZ_ ")),
+    explicit Context(app::GameSession* s, render::Size size = {640, 480}, render::Point bar_origin = {})
+        : origin(bar_origin),
+          big(make_font(16, "0123456789,-ABCDEFGHIJKLMNOPQRSTUVWXYZ_ ")),
           small(make_font(8, "0123456789", "", formats::FontVariant::small)),
           fmt(make_fmt(100, {win(80, 560, 176, {rec('D', {8, 9, 65, 20}, "X")})})),
-          fb({640, 480}, 0x33),
+          fb(size, 0x33),
           game(s) {
         const ui::UiResources res{.fmt = &fmt, .fonts = {&big, &big, &small, &small}};
         desk = std::make_unique<ui::Desktop>(fb, res, test_cursor());
@@ -60,6 +61,7 @@ public:
     app::GameSession* session() override { return game; }
     [[nodiscard]] app::Language language() const override { return app::Language::de; }
     [[nodiscard]] int satellite_stage() const override { return 3; }
+    [[nodiscard]] render::Point bottom_bar_origin() const override { return origin; }
     sim::cmd::Result issue(const sim::cmd::Command& c) override {
         issued.emplace_back(sim::cmd::name(c));
         return game->simulation().execute_now(c);
@@ -80,6 +82,7 @@ public:
         }
     }
 
+    render::Point origin;
     formats::BitmapFont big;
     formats::BitmapFont small;
     formats::A4Fmt fmt;
@@ -186,4 +189,18 @@ TEST_CASE("set_name command: both names, limits and the journal form", "[app][g7
     const sim::cmd::SetName c = sim::cmd::make_set_name(true, "ABCDE");
     CHECK(sim::cmd::name_text(c) == "ABCDE");
     CHECK(sim::cmd::to_record(c).fields.size() == 6);
+}
+
+TEST_CASE("growth window: in widescreen it moves with the centred bottom bar", "[app][ui][g7][layout]") {
+    auto session = make_session("COMO", "AR COMPANY");
+    const render::Point o{160, 60};  // ui::bottom_bar_origin at 960 x 540
+    Context ctx(session.get(), {960, 540}, o);
+    auto w = make_growth();
+    REQUIRE(w->open(ctx) == app::Step::keep);
+    CHECK(w->hit_offset().x == 32 + o.x);
+    CHECK(w->hit_offset().y == 192 + o.y);
+    CHECK(ctx.at(o.x + 110 + 100, o.y + 283) == kButton);   // city name field
+    CHECK(ctx.at(o.x + 466 + 2, o.y + 355 - 20) == kTick);  // diagram
+    CHECK(ctx.at(110 + 100, 283) == 0x33);                  // nothing at the original's absolute place
+    CHECK(2 * o.x + 640 == 960);                            // the original's screen is centred
 }

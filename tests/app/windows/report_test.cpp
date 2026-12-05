@@ -16,6 +16,7 @@
 #include "oa4/save/av_codec.hpp"
 #include "oa4/save/save_set.hpp"
 #include "oa4/ui/input.hpp"
+#include "oa4/ui/map_layout.hpp"
 #include "oa4/ui/number_print.hpp"
 
 namespace {
@@ -75,11 +76,12 @@ formats::A4Fmt report_fmt() {
 
 class Context final : public app::WindowContext {
 public:
-    explicit Context(app::GameSession* s)
-        : big(make_font(16, "0123456789,-")),
+    explicit Context(app::GameSession* s, render::Size size = {640, 480}, render::Point bar_origin = {})
+        : origin(bar_origin),
+          big(make_font(16, "0123456789,-")),
           small(make_font(8, "0123456789", "", formats::FontVariant::small)),
           fmt(report_fmt()),
-          fb({640, 480}, 0x33),
+          fb(size, 0x33),
           game(s) {
         const ui::UiResources res{.fmt = &fmt, .fonts = {&big, &big, &small, &small}};
         desk = std::make_unique<ui::Desktop>(fb, res, test_cursor());
@@ -89,6 +91,7 @@ public:
     app::GameSession* session() override { return game; }
     [[nodiscard]] app::Language language() const override { return app::Language::de; }
     [[nodiscard]] int satellite_stage() const override { return 3; }
+    [[nodiscard]] render::Point bottom_bar_origin() const override { return origin; }
     sim::cmd::Result issue(const sim::cmd::Command& c) override {
         issued.emplace_back(sim::cmd::name(c));
         return {};
@@ -105,6 +108,7 @@ public:
     [[nodiscard]] std::uint8_t at(std::int32_t x, std::int32_t y) const { return fb.at({x, y}); }
     [[nodiscard]] std::vector<std::uint8_t> pixels() const { return {fb.pixels().begin(), fb.pixels().end()}; }
 
+    render::Point origin;
     formats::BitmapFont big;
     formats::BitmapFont small;
     formats::A4Fmt fmt;
@@ -316,4 +320,34 @@ TEST_CASE("report: the annual report uses the same windows without the opening c
     const std::vector<std::uint8_t> before = none.pixels();
     CHECK_FALSE(wm.open(none, *annual));
     CHECK(none.pixels() == before);
+}
+
+TEST_CASE("report: in widescreen the windows move with the centred bottom bar, Classic keeps the original places",
+          "[app][windows][report][layout]") {
+    // The anchor: the bottom bar of the map screen layout (960 x 540: a 3840 x 2160 monitor at zoom 4).
+    CHECK(ui::bottom_bar_origin(ui::compute_map_screen_layout({640, 480}, 3)) == render::Point{0, 0});
+    const render::Point origin = ui::bottom_bar_origin(ui::compute_map_screen_layout({960, 540}, 3));
+    CHECK(origin == render::Point{160, 60});
+    const std::unique_ptr<app::GameSession> game = make_session();
+    REQUIRE(game != nullptr);
+    Context ctx(game.get(), {960, 540}, origin);
+    app::WindowManager wm;
+    const std::vector<std::uint8_t> before = ctx.pixels();
+    REQUIRE(wm.open(ctx, *app::find_window("report")));
+    constexpr std::array<render::Point, 5> kAt{{{32, 16}, {32, 216}, {312, 16}, {312, 156}, {312, 256}}};
+    for (const render::Point p : kAt) {
+        INFO(p.x << "," << p.y);
+        CHECK(ctx.at(origin.x + p.x, origin.y + p.y) == kBorder);
+        CHECK(ctx.at(origin.x + p.x + 279, origin.y + p.y) == kBorder);
+    }
+    // The original's screen is centred; the last row ends right above the bar.
+    CHECK(2 * origin.x + 640 == 960);
+    CHECK(ctx.at(origin.x + 312 + 279, origin.y + 447) == kBorder);
+    CHECK(ctx.at(32, 16) == 0x33);  // nothing at the original's absolute place
+    // The hit boxes moved too: a right click still closes, the screen comes back.
+    ctx.desk->input().mouse_button(ui::Button::right, true);
+    ctx.desk->input().mouse_button(ui::Button::right, false);
+    wm.update(ctx);
+    CHECK(wm.empty());
+    CHECK(ctx.pixels() == before);
 }

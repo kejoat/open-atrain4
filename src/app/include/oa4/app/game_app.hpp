@@ -33,6 +33,7 @@
 #include "oa4/app/windows/window_manager.hpp"
 #include "oa4/render/camera.hpp"
 #include "oa4/render/framebuffer.hpp"
+#include "oa4/render/magnify.hpp"
 #include "oa4/render/map_view.hpp"
 #include "oa4/sim/rules.hpp"
 #include "oa4/ui/clock.hpp"
@@ -149,7 +150,20 @@ public:
     [[nodiscard]] Language language() const noexcept;
     [[nodiscard]] const render::Camera& camera() const noexcept { return camera_; }
     // Zoom of the map view: ui::kMapZoomFull (1) or ui::kMapZoomHalf (2, the original's half size).
-    [[nodiscard]] std::int32_t map_zoom() const noexcept { return map_zoom_; }
+    [[nodiscard]] std::int32_t map_zoom() const noexcept { return zoom_level_.zoom; }
+    // Magnification of the map view beyond full size (1 = none, 2, 3; remake extra, never in the Classic canvas).
+    [[nodiscard]] std::int32_t map_magnify() const noexcept { return zoom_level_.magnify; }
+    // The map view rectangle on the canvas with the magnification: picking and tool cursors convert canvas points with
+    // magnifier().to_source() and use map_viewport(), the viewport the map is drawn with (render/magnify.hpp).
+    [[nodiscard]] render::Magnifier magnifier() const noexcept { return {layout_.map_view, zoom_level_.magnify}; }
+    [[nodiscard]] render::MapViewport map_viewport() const noexcept;
+    // Time spent in the last frame() (--bench-frames): simulation ticks and map drawing, the rest is UI.
+    struct FrameTimes {
+        std::int64_t sim_ns = 0;
+        std::int64_t map_ns = 0;
+        std::int64_t total_ns = 0;
+    };
+    [[nodiscard]] const FrameTimes& frame_times() const noexcept { return times_; }
     // A menu, list window, message or window is open (the simulation stands still).
     [[nodiscard]] bool modal_open() const noexcept;
     [[nodiscard]] bool window_open() const noexcept { return windows_.is_open() || game_windows_.modal_open(); }
@@ -195,9 +209,15 @@ private:
     void enter_title_screen();
     void draw_full_map_screen();
     void redraw_map_view();
+    // Clears the map view of `fb` and draws the map into it (magnified through magnified_ when zoomed in).
+    void paint_map_view(render::Framebuffer8& fb);
+    // A new zoom level keeping the map point under `anchor` (view relative) in place.
+    void set_zoom_level(ui::MapZoom level, render::Point anchor);
     void update_map_screen(std::int64_t elapsed_us, bool mouse_inside);
     void dispatch(std::uint16_t code);
     void run_ticks(std::int64_t elapsed_us);
+    void run_due_ticks(std::uint32_t due);
+    void frame_inner(std::int64_t elapsed_us, bool mouse_inside);
     void show_next_message();
     void end_game(bool won);
     [[nodiscard]] render::CameraBounds bounds() const noexcept;
@@ -286,7 +306,9 @@ private:
     std::vector<ui::HitTable> map_hits_;
     render::Camera camera_{};
     ui::MapScroller scroller_;
-    std::int32_t map_zoom_ = ui::kMapZoomFull;
+    ui::MapZoom zoom_level_{};        // wheel zoom (remake extra): half, full, 2x, 3x; not saved
+    render::Framebuffer8 magnified_;  // source picture of a magnified map view
+    FrameTimes times_{};
     float zoom_rest_ = 0;   // wheel fractions of the map zoom
     float modal_rest_ = 0;  // wheel fractions of a window's list
     int satellite_stage_ = 3;

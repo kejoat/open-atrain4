@@ -28,7 +28,7 @@
 namespace oa4::app::factory {
 namespace {
 
-constexpr render::Point kAt{32, 272};
+constexpr render::Point kClassicAt{32, 272};  // 640x480; moved with the bottom bar
 constexpr render::Point kHitOrigin{32, 192};
 constexpr std::uint32_t kFmtId = 80;
 constexpr std::uint16_t kHitCity = 1000;
@@ -96,9 +96,11 @@ public:
         OA4_LOG_SCOPE("GrowthWindow::open", "city_name='{}' company_name='{}' population={}",
                       name_of(session->state().city_name), name_of(session->state().company_name),
                       session->state().population_history[0]);
-        set_hit_offset(kHitOrigin);
+        const render::Point o = ctx.bottom_bar_origin();
+        at_ = {kClassicAt.x + o.x, kClassicAt.y + o.y};
+        set_hit_offset({kHitOrigin.x + o.x, kHitOrigin.y + o.y});
         try {
-            draw_fmt(ctx, kFmtId, kAt);
+            draw_fmt(ctx, kFmtId, at_);
             draw_content(ctx, *session);
         } catch (const std::exception& e) {  // A4.FMT without window 80: close() restores what was drawn
             OA4_LOG_ERROR("app", "window '{}' (A4.FMT {}) cannot be drawn: {}", entry_->name, kFmtId, e.what());
@@ -161,8 +163,8 @@ private:
     void draw_name(WindowContext& ctx, const NameField& f, const std::string& text, bool caret) const {
         ui::Canvas& c = ctx.desktop().canvas();
         const ui::FmtFonts& fonts = ctx.desktop().resources().fonts;
-        const std::int32_t x = kAt.x + f.x;
-        const std::int32_t y = kAt.y + f.y;
+        const std::int32_t x = at_.x + f.x;
+        const std::int32_t y = at_.y + f.y;
         c.rect(x, y, x + 16 * f.cells - 1, y + 15, kNameFill, ui::DrawMode::box);
         if (fonts.asc16l != nullptr) {
             ui::draw_text16(c, *fonts.asc16l, caret ? text + "_" : text, x, y + 2, kTextColour);
@@ -177,9 +179,9 @@ private:
                   editing_ == Edit::company);
     }
 
-    static void draw_diagram(ui::Canvas& c, const sim::city::CityStats& st) {
-        const std::int32_t cx = kAt.x + kDiagram.x;
-        const std::int32_t cy = kAt.y + kDiagram.y;
+    void draw_diagram(ui::Canvas& c, const sim::city::CityStats& st) const {
+        const std::int32_t cx = at_.x + kDiagram.x;
+        const std::int32_t cy = at_.y + kDiagram.y;
         // Tick marks on the four axes: 3 px long, 5 px at the centre and at 20 (10 steps of 4 px).
         for (std::int32_t i = 0; i < kAxisTicks; i += 4) {
             const std::int32_t half = i % 20 == 0 ? 2 : 1;
@@ -215,8 +217,8 @@ private:
         for (std::size_t i = 0; i < history.size(); ++i) {
             history[i] = static_cast<std::int16_t>(s.population_history[i]);
         }
-        chart::draw_grid(c, kAt.x + kChart.x, kAt.y + kChart.y, kChartSeries);
-        chart::draw_chart(c, fonts.asc08s, kAt.x + kChart.x, kAt.y + kChart.y, kChartSeries,
+        chart::draw_grid(c, at_.x + kChart.x, at_.y + kChart.y, kChartSeries);
+        chart::draw_chart(c, fonts.asc08s, at_.x + kChart.x, at_.y + kChart.y, kChartSeries,
                           std::span<const std::int32_t>(history));
         draw_diagram(c, stats);
 
@@ -227,13 +229,13 @@ private:
         }
         const Language language = ctx.language();
         const std::uint16_t size = city != nullptr ? city->net->city.size_class : 0;
-        ui::draw_text16(c, *fonts.asc16l, pick(kSizeDe, kSizeEn, language, size), kAt.x + 88, kAt.y + 33 + 2,
+        ui::draw_text16(c, *fonts.asc16l, pick(kSizeDe, kSizeEn, language, size), at_.x + 88, at_.y + 33 + 2,
                         kTextColour);
-        ui::draw_text16(c, *fonts.asc16l, pick(kTypeDe, kTypeEn, language, stats.type), kAt.x + 48, kAt.y + 52 + 2,
+        ui::draw_text16(c, *fonts.asc16l, pick(kTypeDe, kTypeEn, language, stats.type), at_.x + 48, at_.y + 52 + 2,
                         kTextColour);
 
         const auto number = [&](std::int32_t value, std::int32_t x, std::int32_t y, std::int32_t width) {
-            ui::draw_number(c, *fonts.asc16l, value, kAt.x + x, kAt.y + y, width, ui::number_format::count);
+            ui::draw_number(c, *fonts.asc16l, value, at_.x + x, at_.y + y, width, ui::number_format::count);
         };
         number(static_cast<std::int32_t>(stats.population) * kCitizenFactor, kLeftNumberX, 73, 8);
         number(stats.tunnels, kLeftNumberX, 92, 5);
@@ -254,6 +256,7 @@ private:
     }
 
     const WindowEntry* entry_;
+    render::Point at_ = kClassicAt;  // window 80 on the canvas
     Edit editing_ = Edit::none;
     std::string buffer_;
 };

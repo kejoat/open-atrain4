@@ -35,7 +35,7 @@ struct Row {
 
 struct Panel {
     std::uint32_t fmt_id = 0;
-    render::Point at{};
+    render::Point at{};       // in the 640x480 screen
     std::int32_t series = 0;  // chart series 3..7
     const Column* column = nullptr;
     std::array<Row, 7> rows{};
@@ -116,9 +116,13 @@ public:
         const unsigned col = sim::fiscal_column(s.month);
         OA4_LOG_SCOPE("ReportWindow::open", "name={} year={} month={} col={} cash={}", entry_->name, s.year, s.month,
                       col, s.cash);
-        set_hit_offset(kHitOrigin);
+        // The five windows fill the original's screen above the bottom bar: in widescreen they move with the centred
+        // bottom bar (WindowContext::bottom_bar_origin), at 640x480 they stay at the original's positions.
+        const render::Point o = ctx.bottom_bar_origin();
+        set_hit_offset({kHitOrigin.x + o.x, kHitOrigin.y + o.y});
         try {
-            for (const Panel& p : panels(s)) {
+            for (Panel p : panels(s)) {
+                p.at = {p.at.x + o.x, p.at.y + o.y};
                 draw_fmt(ctx, p.fmt_id, p.at);
                 draw_content(ctx, p, col);
             }

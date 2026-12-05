@@ -54,12 +54,14 @@ formats::FmtWindow window84() {
 
 class BankContext final : public app::WindowContext {
 public:
-    explicit BankContext(std::unique_ptr<app::GameSession> game)
-        : l16(make_font(16, "", "0123456789,")),
+    explicit BankContext(std::unique_ptr<app::GameSession> game, render::Size size = {640, 480},
+                         render::Point bar_origin = {})
+        : origin(bar_origin),
+          l16(make_font(16, "", "0123456789,")),
           s16(make_font(16, "")),
           f8(make_font(8, "")),
           fmt(make_fmt(100, {window83(), window84()})),
-          fb({640, 480}, 0x33),
+          fb(size, 0x33),
           session_(std::move(game)) {
         ui::UiResources res{.fmt = &fmt, .fonts = {&l16, &s16, &f8, &f8}};
         desk = std::make_unique<ui::Desktop>(fb, res, test_cursor());
@@ -70,6 +72,7 @@ public:
     app::GameSession* session() override { return session_.get(); }
     [[nodiscard]] app::Language language() const override { return app::Language::de; }
     [[nodiscard]] int satellite_stage() const override { return 3; }
+    [[nodiscard]] render::Point bottom_bar_origin() const override { return origin; }
     sim::cmd::Result issue(const sim::cmd::Command& c) override { return session_->simulation().execute_now(c); }
     void message(int speaker, int dialog) override {
         messages.push_back(std::to_string(speaker) + "/" + std::to_string(dialog));
@@ -89,6 +92,7 @@ public:
     }
     [[nodiscard]] std::uint8_t at(std::int32_t x, std::int32_t y) const { return fb.at({x, y}); }
 
+    render::Point origin;
     formats::BitmapFont l16;
     formats::BitmapFont s16;
     formats::BitmapFont f8;
@@ -275,4 +279,27 @@ TEST_CASE("bank: refusals of the banker (amount 0, over the limit) keep the wind
     CHECK(v.ctx.messages == std::vector<std::string>{"30/88"});
     CHECK(v.ctx.session()->state().loans == 0);
     CHECK(v.wm.size() == 1);
+}
+
+TEST_CASE("bank: in widescreen windows 83 and 84 move with the centred bottom bar, the buttons too",
+          "[app][windows][bank][layout]") {
+    const render::Point o{160, 60};  // ui::bottom_bar_origin at 960 x 540
+    BankContext ctx(make_game(10), {960, 540}, o);
+    app::WindowManager wm;
+    REQUIRE(wm.open(ctx, *app::find_window("bank")));
+    CHECK(ctx.at(o.x + 32, o.y + 272) == ui::colour::black);
+    CHECK(ctx.at(o.x + 320, o.y + 272) == ui::colour::black);
+    CHECK(ctx.at(o.x + 40, o.y + 330) == kInterior);
+    CHECK(ctx.at(40, 330) == 0x33);
+    CHECK(2 * o.x + 640 == 960);  // the original's screen is centred
+    // The buttons at their moved places: the term highlight and the digit cursor follow them.
+    ctx.click({kTerm2.x + o.x, kTerm2.y + o.y});
+    wm.update(ctx);
+    CHECK(ctx.at(o.x + 466, o.y + 306) == kGreen);
+    ctx.click({kUp.x + o.x, kUp.y + o.y});
+    wm.update(ctx);
+    CHECK(ctx.at(o.x + 481, o.y + 354) == kYellow);
+    ctx.click({0, 0}, ui::Button::right);
+    wm.update(ctx);
+    CHECK(wm.empty());
 }

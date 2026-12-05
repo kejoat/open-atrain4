@@ -33,6 +33,12 @@ bool apply(Camera& camera, const Camera& moved) {
 
 }  // namespace
 
+void MapScroller::set_magnify(std::int32_t factor) noexcept {
+    magnify_ = std::clamp(factor, 1, render::kMaxMagnify);
+    drag_fine_ = {};
+    remainder_ = {};
+}
+
 void MapScroller::set_options(const ScrollOptions& options) noexcept {
     if (options_.smooth && !options.smooth) {
         snap_ = true;
@@ -101,7 +107,7 @@ bool MapScroller::move_smooth(Camera& camera, Point dir, std::int64_t elapsed_ms
         return false;
     }
     const std::int64_t ms = std::clamp<std::int64_t>(elapsed_ms, 0, 250);  // a stalled frame must not jump far
-    const std::int64_t speed = std::max(options_.speed, 1);
+    const std::int64_t speed = std::max(options_.speed / magnify_, 1);     // magnified: the same speed on the screen
     // Thousandths of a pixel; vertical speed is half (a cell is 32 x 16 pixels).
     const std::int64_t mx = remainder_.x + dir.x * speed * ms;
     const std::int64_t my = remainder_.y + dir.y * speed * ms / 2;
@@ -152,6 +158,7 @@ void MapScroller::drag_begin(Point canvas) noexcept {
     dragging_ = true;
     drag_last_ = canvas;
     drag_rest_ = {};
+    drag_fine_ = {};
 }
 
 bool MapScroller::drag_move(Camera& camera, Point canvas, const CameraBounds& bounds) {
@@ -159,8 +166,13 @@ bool MapScroller::drag_move(Camera& camera, Point canvas, const CameraBounds& bo
         return false;
     }
     // The map follows the mouse: moving the mouse right shows cells further left.
-    const Point delta{drag_last_.x - canvas.x, drag_last_.y - canvas.y};
+    Point delta{drag_last_.x - canvas.x, drag_last_.y - canvas.y};
     drag_last_ = canvas;
+    if (magnify_ > 1) {  // canvas pixels -> map pixels, keeping the rest for the next move
+        drag_fine_ = {drag_fine_.x + delta.x, drag_fine_.y + delta.y};
+        delta = {drag_fine_.x / magnify_, drag_fine_.y / magnify_};
+        drag_fine_ = {drag_fine_.x - delta.x * magnify_, drag_fine_.y - delta.y * magnify_};
+    }
     if (options_.smooth) {
         return apply(camera, render::scroll_pixels(camera, delta, effective(bounds, true)));
     }
@@ -224,10 +236,12 @@ bool MapScroller::update(Camera& camera, std::int64_t elapsed_ms, Point mouse, b
 
 namespace oa4::ui {
 
-std::int32_t step_map_zoom(std::int32_t zoom, std::int32_t notches) noexcept {
-    const std::int32_t current = zoom == kMapZoomHalf ? kMapZoomHalf : kMapZoomFull;
-    // Zoom in = fewer map pixels per screen pixel.
-    return std::clamp(current - notches, kMapZoomFull, kMapZoomHalf);
+MapZoom step_map_zoom(MapZoom level, std::int32_t notches, std::int32_t max_magnify) noexcept {
+    // Steps 0 = half size, 1 = full size, 2.. = magnified; zoom in = one step up.
+    const std::int32_t top = std::clamp(max_magnify, 1, render::kMaxMagnify);
+    const std::int32_t current = level.zoom == kMapZoomHalf ? 0 : std::clamp(level.magnify, 1, top);
+    const std::int32_t next = std::clamp(current + notches, 0, top);
+    return next == 0 ? MapZoom{.zoom = kMapZoomHalf, .magnify = 1} : MapZoom{.zoom = kMapZoomFull, .magnify = next};
 }
 
 std::int32_t take_wheel_notches(float& rest, float dy) noexcept {
@@ -237,11 +251,17 @@ std::int32_t take_wheel_notches(float& rest, float dy) noexcept {
     return static_cast<std::int32_t>(whole);
 }
 
-render::Camera zoom_camera(const render::Camera& camera, render::Point anchor, std::int32_t old_zoom,
-                           std::int32_t new_zoom, const render::CameraBounds& bounds, bool smooth) {
+render::Camera zoom_camera(const render::Camera& camera, render::Point anchor, MapZoom old_level, MapZoom new_level,
+                           const render::CameraBounds& bounds, bool smooth) {
+    // Map pixels from the view's top-left corner to the anchor at a level: anchor * zoom / magnify.
+    const auto reach = [anchor](MapZoom l) {
+        const std::int32_t m = std::max(l.magnify, 1);
+        return Point{anchor.x * l.zoom / m, anchor.y * l.zoom / m};
+    };
     const Point cam = camera.pixel();
-    const Point map{cam.x + anchor.x * old_zoom, cam.y + anchor.y * old_zoom};
-    Camera moved = Camera::from_pixel({map.x - anchor.x * new_zoom, map.y - anchor.y * new_zoom});
+    const Point from = reach(old_level);
+    const Point to = reach(new_level);
+    Camera moved = Camera::from_pixel({cam.x + from.x - to.x, cam.y + from.y - to.y});
     if (!smooth) {
         moved = render::snap_to_cells(moved);
     }
