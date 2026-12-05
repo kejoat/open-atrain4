@@ -459,12 +459,13 @@ TEST_CASE("daily and monthly resets", "[transport]") {
 TEST_CASE("station platform test uses the shift quirk", "[transport]") {
     Line l;
     l.station(0, 1, 0x75, 0x1D);
-    // fields with shift j % 4: 1, 2, 1, 2 | 1, 2, 3 -> cells c2..c7 are platforms, c8 (field 3) is not
-    for (std::size_t i = 2; i <= 7; ++i) {
+    // unmasked values AS[0x3A + j/4] >> (j % 4): 117, 58, 29, 14 | 29, 14, 7, 3 -> c2..c8 are platforms (7 is not 3,
+    // there is no `& 3`), c9 (value 3) is not
+    for (std::size_t i = 2; i <= 8; ++i) {
         CHECK(train_station_at(l.net,
                                Car{static_cast<std::uint8_t>(l.c[i].x), static_cast<std::uint8_t>(l.c[i].y), 3}) == 0);
     }
-    CHECK(train_station_at(l.net, Car{static_cast<std::uint8_t>(l.c[8].x), static_cast<std::uint8_t>(l.c[8].y), 3}) ==
+    CHECK(train_station_at(l.net, Car{static_cast<std::uint8_t>(l.c[9].x), static_cast<std::uint8_t>(l.c[9].y), 3}) ==
           -1);
     l.net.stations.set_byte(0, kStationTrack, 0x01);  // stage 1: field j = 1 is 0 -> scan ends after c2
     CHECK(train_station_at(l.net, Car{static_cast<std::uint8_t>(l.c[3].x), static_cast<std::uint8_t>(l.c[3].y), 3}) ==
@@ -551,11 +552,26 @@ TEST_CASE("track setter: free entry chosen before the release, entry 0 can be fr
     CHECK(z.dr[0] == 0xFE);
     CHECK(z.dr[11] == 0xFE);
     CHECK(z.set_track_sprite(0, 0, 0, 0x50));  // a sprite that is already there changes nothing
+    // damaged count (entry 0 in use, count 0), no special case: decrement to 0xFFFF, fill 0xFE, count 0, then the copy
     MapLayers w;
-    w.dc[kCellTypes] = 0;  // damaged count: the release wipes the row to 0xFF and does not decrement
+    w.dc[kCellTypes] = 0;
     REQUIRE(w.set_track_sprite(3, 3, 1, 0x44));
+    CHECK(w.track_entry(3, 3) == 1);
+    CHECK(w.dr[0] == 0xFE);  // the old row 0 is released with 0xFE, never wiped to 0xFF
+    CHECK(w.dr[11] == 0xFE);
     CHECK(w.dc[kCellTypes] == 0);
-    CHECK(w.dr[1] == kNoSprite);
+    CHECK(w.dr[12 + 1] == 0x44);
+    CHECK(w.dc[kCellTypes + 1] == 1);
+    // the free entry is the damaged entry itself (entry 1 in use with count 0 and the cell points at it)
+    MapLayers v;
+    v.mr[v.index(4, 4)] = 1;
+    v.dc[kCellTypes + 1] = 0;
+    std::fill_n(v.dr.begin() + 12, 12, std::uint8_t{0x10});
+    REQUIRE(v.set_track_sprite(4, 4, 2, 0x45));
+    CHECK(v.track_entry(4, 4) == 1);
+    CHECK(v.dc[kCellTypes + 1] == 1);  // 0xFFFF -> 0, then +1
+    CHECK(v.dr[12 + 2] == 0x45);
+    CHECK(v.dr[12 + 0] == 0x10);  // the new row is the old row with level 2 replaced, copied after the 0xFE fill
 }
 
 TEST_CASE("track lookup addresses the cells linearly and never reads outside", "[transport]") {
