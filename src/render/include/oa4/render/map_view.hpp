@@ -195,6 +195,9 @@ public:
         hd_sprites_ = sprites;
     }
 
+    // The sprites of the graphics were replaced in place (cosmetic mods): the half-size copies are made again.
+    void graphics_changed() noexcept { half_sprites_.clear(); }
+
     // Records every draw operation of the next draw() calls into `trace` (nullptr = off).
     void set_trace(std::vector<MapDrawCall>* trace) noexcept { trace_ = trace; }
 

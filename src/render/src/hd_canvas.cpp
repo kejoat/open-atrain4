@@ -111,6 +111,20 @@ void HdCanvas::put(Point p, std::uint8_t index) noexcept {
     }
 }
 
+void HdCanvas::fill(Rect rect, std::uint8_t index) noexcept {
+    const std::int32_t x0 = (std::max(rect.x, area_.x) - area_.x) * scale_;
+    const std::int32_t y0 = (std::max(rect.y, area_.y) - area_.y) * scale_;
+    const std::int32_t x1 = (std::min(rect.x + rect.w, area_.x + area_.w) - area_.x) * scale_;
+    const std::int32_t y1 = (std::min(rect.y + rect.h, area_.y + area_.h) - area_.y) * scale_;
+    for (std::int32_t y = y0; y < y1; ++y) {
+        const std::size_t row = offset(x0, y);
+        std::fill_n(indices_.begin() + static_cast<std::ptrdiff_t>(row), x1 - x0, index);
+        if (!colours_.empty()) {
+            std::fill_n(colours_.begin() + static_cast<std::ptrdiff_t>(row), x1 - x0, 0U);
+        }
+    }
+}
+
 void HdCanvas::upscale(const Framebuffer8& fb, Rect rect) noexcept {
     const std::int32_t x0 = std::max({rect.x, area_.x, 0});
     const std::int32_t y0 = std::max({rect.y, area_.y, 0});

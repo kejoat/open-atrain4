@@ -55,6 +55,8 @@ public:
 
     // The scale x scale block of logical pixel `p` (ignored outside area()).
     void put(Point p, std::uint8_t index) noexcept;
+    // Logical rectangle `rect` (clipped to area()) set to `index`, true colours removed.
+    void fill(Rect rect, std::uint8_t index) noexcept;
     // The pixels of `fb` inside `rect` (logical, clipped to fb and area()) as blocks.
     void upscale(const Framebuffer8& fb, Rect rect) noexcept;
     // Draws `image` with its top-left corner at logical `at`, clipped to logical `clip` and area(). An image of
