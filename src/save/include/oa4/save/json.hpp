@@ -44,6 +44,8 @@ public:
     // Object access (insertion order). set() replaces an existing key in place.
     [[nodiscard]] const Json* find(std::string_view key) const noexcept;
     void set(std::string key, Json value);
+    // Removes `key` from an object; false when it is not there.
+    bool erase(std::string_view key);
     [[nodiscard]] const std::vector<std::string>& keys() const noexcept { return keys_; }
     // Array/object element access.
     [[nodiscard]] const std::vector<Json>& items() const noexcept { return items_; }

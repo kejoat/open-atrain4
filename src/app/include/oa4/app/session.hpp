@@ -154,7 +154,9 @@ public:
 
 private:
     GameSession();
-    void setup_transport(const world::GameTables& tables);
+    // Builds the transport model from set_ (`origin` names the folder in errors). A set with the remake-only catalogue
+    // extension is refused unless `unlimited_catalogue` (tweak.unlimited_catalogue, M9.16).
+    void setup_transport(const world::GameTables& tables, const std::string& origin, bool unlimited_catalogue);
     // Creates the city model (tables, effective rules, base prices, the city variables of `av`) around the transport
     // world; its random draws go to `rng` until attach_models().
     void setup_city(const world::GameTables& tables, const save::AvImage& av, const sim::city::BasePriceSource* bases,

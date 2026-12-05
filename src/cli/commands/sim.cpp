@@ -31,6 +31,7 @@
 #include "mod_rules.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/formats/byte_source.hpp"
+#include "oa4/save/catalogue_ext.hpp"
 #include "oa4/save/command_json.hpp"
 #include "oa4/save/new_game.hpp"
 #include "oa4/sim/arith.hpp"
@@ -309,6 +310,11 @@ int run_map(std::int64_t days, std::int64_t years, const std::filesystem::path& 
     }
     if (!exe.transport.stop_name_template.empty()) {
         net.tables.stop_name_template = exe.transport.stop_name_template;
+    }
+    if (const auto ext = oa4::save::catalogue_extension(folder)) {
+        // M9.16: sim run reads the original's files only; the rows beyond 512 are in OPENA4.JSON.
+        OA4_LOG_ERROR("cli", "sim run: {}", oa4::save::unlimited_refusal(oa4::log::path_str(folder), *ext));
+        return oa4::cli::kExitError;
     }
     if (!net.map.load_raw(f.mb, f.mr, f.mh, f.ma, f.db, f.dr, f.dc) ||
         !net.load_records(f.at.empty() ? read_file("AT.DAT") : f.at, read_file("AS.DAT"), read_file("SB.DAT"),
