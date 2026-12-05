@@ -21,6 +21,8 @@ before you click already includes the land under the track and the extra cost fo
 
 <ShotPlaceholder what="The Project menu with the tunnel, bridge, monorail, Starlight and Mag-Lev entries, and the cost estimate window of a Super Project." whatDe="Das Projekt-Menü mit Tunnel, Brücke, Einschienenbahn, Starlight und Mag-Lev, und das Fenster mit dem Kostenvoranschlag eines Super-Projekts." />
 
+<p class="a4-pics-credit">Pictures of the game windows: Screenshot: A IV Network$ © Artdink 1995</p>
+
 ## How to choose
 
 - **Start with flat rail and flat road.** Most of your network never needs more.
@@ -31,19 +33,19 @@ before you click already includes the land under the track and the extra cost fo
 
 ## Rail and road
 
-<CatalogItem name="Rail track (flat)" kicker="Rail" facts={[["Cost per block", "2,500 DM + land"], ["Removal", "one fifth of the price, no refund"], ["Levels", "ground, up to 8 above, 3 below"]]} pros={["Cheapest way to move people and goods", "Joins existing track automatically"]} cons={["Curves need several short pieces", "Crossings need two switch points (no right-angle crossings)"]}>
+<CatalogItem pics={["track-01_gleis_1"]} name="Rail track (flat)" kicker="Rail" facts={[["Cost per block", "2,500 DM + land"], ["Removal", "one fifth of the price, no refund"], ["Levels", "ground, up to 8 above, 3 below"]]} pros={["Cheapest way to move people and goods", "Joins existing track automatically"]} cons={["Curves need several short pieces", "Crossings need two switch points (no right-angle crossings)"]}>
 The basic piece. You click a start block, drag in a straight line and click again; the game lays the track block by block and charges the land under it as well. Land is cheap (see [Land & subsidiaries](/open-atrain4/catalogue/land-and-subsidiaries/)), so the 2,500 DM per block is most of the bill. <Status kind="code" />
 </CatalogItem>
-<CatalogItem name="Slope pieces" kicker="Rail and road" facts={[["Cost per piece", "about 100,000 DM at ground level"], ["Variants", "4 slope pieces"], ["Use", "change level"]]} pros={["The only way up to a bridge, an elevated stretch or a tunnel", "Costs the same on rail and road"]} cons={["As much as about 40 flat blocks for one piece", "No stations or level crossings on a slope"]}>
+<CatalogItem pics={["track-02_gleis_2", "track-04_gleis_4"]} name="Slope pieces" kicker="Rail and road" facts={[["Cost per piece", "about 100,000 DM at ground level"], ["Variants", "4 slope pieces"], ["Use", "change level"]]} pros={["The only way up to a bridge, an elevated stretch or a tunnel", "Costs the same on rail and road"]} cons={["As much as about 40 flat blocks for one piece", "No stations or level crossings on a slope"]}>
 Each tool offers one flat piece and four slope pieces. A slope lifts the line one level (or lowers it) and is the building block of every elevated or underground stretch. Continue a slope by picking the slope icon again; to level out, pick the flat piece and start at the last inclined block. <Status kind="manual" /> <Status kind="code" />
 </CatalogItem>
-<CatalogItem name="Elevated track" kicker="Rail and road" facts={[["Cost per block", "like flat for the first level, then grows with every level"], ["Levels", "up to 8 above ground"]]} pros={["Crosses over streets, buildings and other lines", "Needed for large elevated stations"]} cons={["Price rises with the height", "Needs pillars and free space below"]}>
+<CatalogItem pics={["track-03_gleis_3", "track-05_gleis_5"]} name="Elevated track" kicker="Rail and road" facts={[["Cost per block", "like flat for the first level, then grows with every level"], ["Levels", "up to 8 above ground"]]} pros={["Crosses over streets, buildings and other lines", "Needed for large elevated stations"]} cons={["Price rises with the height", "Needs pillars and free space below"]}>
 A line on pillars. The first level above the ground costs the same as flat track; every further level adds that price again. Use it to cross dry land where a bridge is not allowed. <Status kind="code" />
 </CatalogItem>
 <CatalogItem name="Underground track" kicker="Rail and road" facts={[["Cost per block", "3, 6 or 9 times the flat price on the three underground levels"], ["Levels", "3 below ground"]]} pros={["Keeps the surface free for buildings", "Three separate levels for lines"]} cons={["Very expensive on the deepest level", "Tunnel mouths needed at the surface"]}>
 Three underground levels can each carry rail or road, linked by slopes. The deeper the level, the dearer the block. A good choice below a dense city centre, where the land above is valuable. <Status kind="code" />
 </CatalogItem>
-<CatalogItem name="Road" kicker="Road" facts={[["Cost per block", "2,500 DM + land"], ["Directions", "four axis directions, no diagonal roads"], ["Removal", "one fifth, no refund"]]} pros={["Same prices as rail", "Level crossings appear where a road meets a rail line"]} cons={["No diagonal roads", "Buses wait at a closed level crossing while a train passes"]}>
+<CatalogItem pics={["track-06_fahrbahn_1", "track-07_fahrbahn_2", "track-08_fahrbahn_3", "track-09_fahrbahn_4", "track-10_fahrbahn_5"]} name="Road" kicker="Road" facts={[["Cost per block", "2,500 DM + land"], ["Directions", "four axis directions, no diagonal roads"], ["Removal", "one fifth, no refund"]]} pros={["Same prices as rail", "Level crossings appear where a road meets a rail line"]} cons={["No diagonal roads", "Buses wait at a closed level crossing while a train passes"]}>
 Roads work like rail: five pieces (flat plus four slopes), with bridges and tunnels as for rail. Roads also appear on their own when a rail complex is finished, and land next to roads gets more valuable. <Status kind="manual" />
 </CatalogItem>
 <CatalogItem name="Level crossing" kicker="Rail and road" facts={[["Cost", "no extra tool; made by the track tools"], ["Effect", "closes ahead of a train, buses wait"]]} pros={["No separate fee", "The barrier opens again as soon as the last car has passed"]} cons={["A bus waits for every train", "Busy crossings slow bus lines"]}>
@@ -52,16 +54,16 @@ Where rail and road meet, the game makes a level crossing. When a train is up to
 
 ## Tunnels and bridges
 
-<CatalogItem name="Tunnel" kicker="Project menu" facts={[["Cost per block", "about 3.4 million DM at the surface level"], ["Use", "rail or road through hills"], ["Removal", "only when not connected to the network"]]} pros={["Straight through mountains", "Keeps the landscape and the land above free"]} cons={["The dearest track per block, apart from the Super Projects", "No tunnels below level 0 on their own"]}>
+<CatalogItem pics={["projects-01_tunnel_1", "projects-02_tunnel_2"]} name="Tunnel" kicker="Project menu" facts={[["Cost per block", "about 3.4 million DM at the surface level"], ["Use", "rail or road through hills"], ["Removal", "only when not connected to the network"]]} pros={["Straight through mountains", "Keeps the landscape and the land above free"]} cons={["The dearest track per block, apart from the Super Projects", "No tunnels below level 0 on their own"]}>
 You start at a block on the hillside, pick a direction with the mouse and click. Roads and rail can both tunnel. Short tunnels save many slope pieces, but a long one is a real investment. <Status kind="code" /> <Status kind="manual" />
 </CatalogItem>
-<CatalogItem name="Bridge" kicker="Project menu" facts={[["Cost per block", "125,000 DM (50 times flat track)"], ["Use", "rail or road over water only"]]} pros={["Crosses water the only affordable way", "Much cheaper than a tunnel"]} cons={["Only over water, never over dry land", "Fifty times the price of flat track"]}>
+<CatalogItem pics={["projects-03_bruecke_1", "projects-04_bruecke_2"]} name="Bridge" kicker="Project menu" facts={[["Cost per block", "125,000 DM (50 times flat track)"], ["Use", "rail or road over water only"]]} pros={["Crosses water the only affordable way", "Much cheaper than a tunnel"]} cons={["Only over water, never over dry land", "Fifty times the price of flat track"]}>
 Select the last piece you laid, move towards the water and confirm. Over dry land use elevated track instead. <Status kind="manual" /> <Status kind="code" />
 </CatalogItem>
 
 ## Monorail
 
-<CatalogItem name="Monorail track" kicker="Project menu" facts={[["Cost", "about 1.25 million DM per drag, any length"], ["Needs", "a large elevated station, expanded twice"], ["Use", "platform 5, one level, no switches"]]} pros={["Crosses land and water", "Costs the same however long the stretch is"]} cons={["Needs the biggest station in the game", "No switches or branches", "The two trains earn little and upkeep is high"]}>
+<CatalogItem pics={["projects-07_s_bahn_1"]} name="Monorail track" kicker="Project menu" facts={[["Cost", "about 1.25 million DM per drag, any length"], ["Needs", "a large elevated station, expanded twice"], ["Use", "platform 5, one level, no switches"]]} pros={["Crosses land and water", "Costs the same however long the stretch is"]} cons={["Needs the biggest station in the game", "No switches or branches", "The two trains earn little and upkeep is high"]}>
 You start the line at a large elevated station that has been expanded twice; the monorail uses the fifth platform track. The line stays at the level of that station and must end at another five-track station. The price of one drag is flat, so a longer drag is cheaper per block. <Status kind="manual" /> <Status kind="code" />
 </CatalogItem>
 
@@ -70,9 +72,9 @@ You start the line at a large elevated station that has been expanded twice; the
 Both are straight lines to the edge of the map with one special train each. Once begun they cannot be cancelled,
 and the work stops for good if something gets in the way. See also the two trains on the [Trains](/open-atrain4/catalogue/trains/) page.
 
-<CatalogItem name="Starlight (Super Project)" kicker="Project menu" facts={[["Cost", "very high; grows with length and land value"], ["Builds", "one block per working day"], ["Route", "straight line, direction of your choice"]]} pros={["Fast train with a high fare", "Many positive effects on the city and the economy"]} cons={["Cannot be cancelled or removed once started", "Stops at once if anything is built in its path", "Slow payback"]}>
+<CatalogItem pics={["projects-08_hgv_superprojekt"]} name="Starlight (Super Project)" kicker="Project menu" facts={[["Cost", "very high; grows with length and land value"], ["Builds", "one block per working day"], ["Route", "straight line, direction of your choice"]]} pros={["Fast train with a high fare", "Many positive effects on the city and the economy"]} cons={["Cannot be cancelled or removed once started", "Stops at once if anything is built in its path", "Slow payback"]}>
 A huge straight high-speed line from a start point you pick on the reduced map to the edge of the map. The game shows a cost estimate (right of way, research and development, foundations, infrastructure, miscellaneous), and ACCEPT starts the work. The line grows one block per working day at 16:00. When it reaches the edge, the game places the Starlight train. <Status kind="code" /> <Status kind="manual" />
 </CatalogItem>
-<CatalogItem name="Mag-Lev (Super Project)" kicker="Project menu" facts={[["Cost", "much higher than Starlight"], ["Builds", "one block per working day"], ["Route", "straight line, direction of your choice"]]} pros={["The best-paid train of the game"]} cons={["Cannot be cancelled or removed once started", "The most expensive project of the game", "Slow payback"]}>
+<CatalogItem pics={["projects-09_schwebebahn_superprojekt"]} name="Mag-Lev (Super Project)" kicker="Project menu" facts={[["Cost", "much higher than Starlight"], ["Builds", "one block per working day"], ["Route", "straight line, direction of your choice"]]} pros={["The best-paid train of the game"]} cons={["Cannot be cancelled or removed once started", "The most expensive project of the game", "Slow payback"]}>
 The second Super Project works like Starlight but costs at least one and a half times as much by the same formula, and builds at 15:00. Its train earns more per stop, so it only pays back on a very busy line. <Status kind="code" />
 </CatalogItem>

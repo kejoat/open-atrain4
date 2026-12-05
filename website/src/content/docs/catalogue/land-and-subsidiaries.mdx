@@ -8,6 +8,7 @@ sidebar:
 import CatalogItem from '../../../components/CatalogItem.astro';
 import Screenshot from '../../../components/Screenshot.astro';
 import ShotPlaceholder from '../../../components/ShotPlaceholder.astro';
+import CatalogPics from '../../../components/CatalogPics.astro';
 import Status from '../../../components/Status.astro';
 
 
@@ -16,7 +17,10 @@ The two bottom-bar windows *Filialen* and the real-estate tool of the Build menu
 
 <Screenshot shot="cat-subsidiaries" scale={2} alt="The Filialen window in buy mode: the list of businesses on the market and, below, the 21 building categories with how many of each exist, and the land counts for roads and rail, open land, mountains and farmland." caption="The Filialen window: businesses on the market above, your counts per category and your land below." />
 
-<ShotPlaceholder what="The Real Estate window of the Build menu with the YOURS, OPEN, HILL and FARM counters and the price of the current selection." whatDe="Das Grundstücksfenster (REAL EST.) des Bau-Menüs mit den Zählern YOURS, OPEN, HILL und FARM und dem Preis der aktuellen Auswahl." />
+<CatalogPics pics={["land-01_bauland_kauf"]} alt="The Land window (BAULAND) in buy mode: the YOURS, OPEN, HILL and FARM counters and the price per tile." caption="Land, KAUF: tile counters and the price of the tile under the cursor." />
+<CatalogPics pics={["land-02_bauland_verk"]} alt="The Land window in sell mode (VERK) with the same counters." caption="Land, VERK: the same window in sell mode." />
+
+<p class="a4-pics-credit">Pictures of the game windows: Screenshot: A IV Network$ © Artdink 1995</p>
 
 ## Land
 

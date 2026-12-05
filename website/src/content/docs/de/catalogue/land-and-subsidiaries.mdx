@@ -8,6 +8,7 @@ sidebar:
 import CatalogItem from '../../../../components/CatalogItem.astro';
 import Screenshot from '../../../../components/Screenshot.astro';
 import ShotPlaceholder from '../../../../components/ShotPlaceholder.astro';
+import CatalogPics from '../../../../components/CatalogPics.astro';
 import Status from '../../../../components/Status.astro';
 
 
@@ -16,7 +17,10 @@ Das Fenster *Filialen* der unteren Leiste und das Grundstückswerkzeug des Bau-M
 
 <Screenshot shot="cat-subsidiaries" scale={2} alt="Das Filialen-Fenster im Kaufmodus: die Liste der Betriebe auf dem Markt und darunter die 21 Gebäudekategorien mit der Anzahl je Kategorie sowie die Landzähler für Straße und Schiene, Freiland, Gebirge und Agrarland." caption="Das Filialen-Fenster: oben die Betriebe auf dem Markt, unten deine Zahlen je Kategorie und dein Land." />
 
-<ShotPlaceholder what="The Real Estate window of the Build menu with the YOURS, OPEN, HILL and FARM counters and the price of the current selection." whatDe="Das Grundstücksfenster (REAL EST.) des Bau-Menüs mit den Zählern YOURS, OPEN, HILL und FARM und dem Preis der aktuellen Auswahl." />
+<CatalogPics pics={["land-01_bauland_kauf"]} alt="Das Grundstück-Fenster im Kaufmodus: die Zähler EIGEN, OFFEN, HÜGEL und AGRAR und der Preis je Feld." caption="Grundstück, KAUF: Zähler der Felder und Preis des Feldes unter dem Zeiger." />
+<CatalogPics pics={["land-02_bauland_verk"]} alt="Das Grundstück-Fenster im Verkaufsmodus (VERK) mit denselben Zählern." caption="Grundstück, VERK: dasselbe Fenster im Verkaufsmodus." />
+
+<p class="a4-pics-credit">Bilder der Spielfenster: Screenshot: A IV Network$ © Artdink 1995</p>
 
 ## Land
 
