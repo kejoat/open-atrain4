@@ -278,6 +278,25 @@ graphics (terrain diamonds only, no game data), which is what the smoke test and
 - Texts in German and English (View → Language; the default is the game's menu language). Logging modules
   `editor.ui` and `editor.io`; crash reports add the current tool, view, provenance and the last journal entries.
 
+**Editor scripts without the GUI** (test maps, bug reports, the DOSBox acceptance of
+[`design/map-editor.md`](design/map-editor.md) 9):
+
+```text
+openA4-cli map edit <folder> | --blank [--profile 1..10] [--name <name>] --script <file> --out <folder>
+                    [--exe <_.EXE>] [--force] [--keep-going]
+```
+
+The script has one JSON object per line (empty lines and `#` comments are skipped); every line is one undo step of
+the editor. `{"cmd": ...}` is any editor or sim command as the journal writes it; `{"tool": ...}` computes the game
+tool's command from map cells like the editor's tools do: `rail`, `road`, `tunnel_rail`, `tunnel_road`,
+`bridge_rail`, `bridge_road`, `monorail` with `"from": [x, y], "to": [x, y], "level": L` (`"remove": true` for the
+remove mode), `slope` (`"road"`, `"variant"` 1–4, `"at"`, `"level"`), `station` (`"bus"`, `"type"` 0–7, `"at"` = the
+tool's cursor cell, `"level"`), `stage` (EXPAND / REDUCE of the station at `"at"`, `"expand"`) and `place` (vehicle
+`"slot"` at `"at"`, `"level"` optional). With `--exe` the game's tables are used (needed for the construction tools
+to build what the game builds). A refused line prints the command and the reason and nothing is saved, unless
+`--keep-going`; the result is saved like *Save as* (an original map is never written, E8). `map export` then writes
+the `MAPnn` folder. CTests `cli.map-edit` and `cli.map-edit-refused` run it on the blank template.
+
 The CTest `app.editor-smoke-headless` (`tests/app/editor_smoke.cmake`) runs the editor headless on synthetic data:
 a new blank map, 30 frames, Save as; the saved folder opened again and saved under another name must give
 byte-identical map files; a missing folder must fail.

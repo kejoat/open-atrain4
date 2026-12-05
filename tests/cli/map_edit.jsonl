@@ -1,0 +1,4 @@
+# Editor script for the CTest cli.map-edit (no game data): name, start camera and a hill on the blank template.
+{"cmd": "set_map_name", "name": "CTEST HILL"}
+{"cmd": "set_start_camera", "window": 0, "x": 40, "y": 30, "zoom": 1, "level": 15}
+{"cmd": "terrain", "tool": "raise", "x": 64, "y": 64, "radius": 4, "strength": 8, "height": 12}
