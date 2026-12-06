@@ -21,6 +21,21 @@ TEST_CASE("auto scale follows the display content scale", "[editor_ui][ui_scale]
     CHECK(auto_ui_scale_percent(std::numeric_limits<float>::infinity()) == 100);
 }
 
+TEST_CASE("auto scale also follows the display height", "[editor_ui][ui_scale]") {
+    CHECK(height_ui_scale_percent(0) == 0);
+    CHECK(height_ui_scale_percent(2160) == 250);  // owner's 5120x2160 and 4K
+    CHECK(height_ui_scale_percent(1440) == 175);
+    CHECK(height_ui_scale_percent(1080) == 125);
+    CHECK(height_ui_scale_percent(720) == 75);
+    CHECK(height_ui_scale_percent(4320) == 250);
+    CHECK(auto_ui_scale_percent(1.0F, 2160) == 250);
+    CHECK(auto_ui_scale_percent(1.0F, 1080) == 125);
+    CHECK(auto_ui_scale_percent(1.5F, 1080) == 150);  // a higher OS scale is never undercut
+    CHECK(auto_ui_scale_percent(1.0F, 0) == 100);     // unknown height: content scale only
+    CHECK(resolve_ui_scale(kUiScaleAuto, 1.0F, 2160) == 250);
+    CHECK(resolve_ui_scale(100, 1.0F, 2160) == 100);  // a stored choice wins
+}
+
 TEST_CASE("setting is clamped, Auto stays Auto", "[editor_ui][ui_scale]") {
     CHECK(clamp_ui_scale(kUiScaleAuto) == kUiScaleAuto);
     CHECK(clamp_ui_scale(10) == kUiScaleMin);

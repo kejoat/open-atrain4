@@ -6,6 +6,7 @@
 #include <imgui_impl_sdlrenderer3.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <format>
 
@@ -380,6 +381,15 @@ float Window::ui_scale() const {
 float Window::display_scale() const {
     const float s = SDL_GetWindowDisplayScale(impl_->window);
     return s > 0.0F ? s : 1.0F;
+}
+
+int Window::display_height_px() const {
+    const SDL_DisplayID id = SDL_GetDisplayForWindow(impl_->window);
+    const SDL_DisplayMode* mode = id != 0 ? SDL_GetDesktopDisplayMode(id) : nullptr;
+    if (mode == nullptr || mode->h <= 0) {
+        return 0;
+    }
+    return static_cast<int>(std::lround(static_cast<float>(mode->h) * std::max(mode->pixel_density, 1.0F)));
 }
 
 bool Window::set_relative_mouse(bool enabled) {

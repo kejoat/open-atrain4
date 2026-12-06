@@ -21,8 +21,26 @@ int auto_ui_scale_percent(float content_scale) noexcept {
     return std::clamp(percent, kUiScaleMin, kUiScaleMax);
 }
 
-int resolve_ui_scale(int setting, float content_scale) noexcept {
-    return setting == kUiScaleAuto ? auto_ui_scale_percent(content_scale) : clamp_ui_scale(setting);
+int height_ui_scale_percent(int display_height_px) noexcept {
+    if (display_height_px <= 0) {
+        return 0;
+    }
+    const double wanted = static_cast<double>(display_height_px) * 100.0 / 864.0;
+    int best = kUiScalePresets.front();
+    for (const int p : kUiScalePresets) {
+        if (std::abs(p - wanted) < std::abs(best - wanted)) {
+            best = p;
+        }
+    }
+    return best;
+}
+
+int auto_ui_scale_percent(float content_scale, int display_height_px) noexcept {
+    return std::max(auto_ui_scale_percent(content_scale), height_ui_scale_percent(display_height_px));
+}
+
+int resolve_ui_scale(int setting, float content_scale, int display_height_px) noexcept {
+    return setting == kUiScaleAuto ? auto_ui_scale_percent(content_scale, display_height_px) : clamp_ui_scale(setting);
 }
 
 int step_ui_scale(int current_percent, int direction) noexcept {

@@ -60,6 +60,8 @@ public:
     [[nodiscard]] float pixel_density() const;
     // Content scale of the window's display (Windows "125 %" = 1.25); used to size ImGui.
     [[nodiscard]] float display_scale() const;
+    // Pixel height of the window's display (desktop mode height x pixel density); 0 when SDL cannot tell.
+    [[nodiscard]] int display_height_px() const;
     // Scale of the ImGui panels (initially display_scale()): rebuilds the style from the unscaled base style
     // (ScaleAllSizes on a fresh copy) and sets the font size so the text is re-rasterised sharp. Needs imgui.
     void set_ui_scale(float scale);

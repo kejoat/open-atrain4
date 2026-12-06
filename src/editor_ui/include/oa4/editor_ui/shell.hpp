@@ -184,6 +184,7 @@ public:
     void set_brush(std::int32_t size);
     // UI scale (ImGui panels only): the setting (0 = Auto) and the percent that is applied for the display.
     void set_display_scale(float content_scale) noexcept { display_scale_ = content_scale; }
+    void set_display_height(int pixels) noexcept { display_height_ = pixels; }
     [[nodiscard]] int ui_scale_setting() const noexcept { return ui_scale_; }
     void set_ui_scale(int setting);  // clamps, tells EditorConfig::on_ui_scale_changed
     void step_ui_scale(int direction);
@@ -244,6 +245,7 @@ private:
     Lang lang_;
     int ui_scale_ = 0;
     float display_scale_ = 1.0F;
+    int display_height_ = 0;  // pixel height of the window's display, 0 = unknown
     std::unique_ptr<render::MapRenderer> renderer_;
     render::MapViewState view_state_{};
     render::Framebuffer8 canvas_;

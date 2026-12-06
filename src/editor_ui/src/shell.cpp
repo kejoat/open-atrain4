@@ -903,7 +903,7 @@ void EditorShell::set_ui_scale(int setting) {
         return;
     }
     OA4_LOG_INFO("editor.ui", "UI scale {} -> {} (applied {} %)", ui_scale_, clamped,
-                 resolve_ui_scale(clamped, display_scale_));
+                 resolve_ui_scale(clamped, display_scale_, display_height_));
     ui_scale_ = clamped;
     if (config_.on_ui_scale_changed) {
         config_.on_ui_scale_changed(ui_scale_);
@@ -915,7 +915,7 @@ void EditorShell::step_ui_scale(int direction) {
 }
 
 int EditorShell::ui_scale_percent() const noexcept {
-    return resolve_ui_scale(ui_scale_, display_scale_);
+    return resolve_ui_scale(ui_scale_, display_scale_, display_height_);
 }
 
 void EditorShell::frame(const render::Presentation& where) {

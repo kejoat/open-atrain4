@@ -49,6 +49,7 @@ int run_editor(platform::Window& window, const EditorResources& resources, const
     }
     window.set_title(tr(Str::app_title, config.lang) + std::string{" - OpenA4"});
     shell.set_display_scale(window.display_scale());
+    shell.set_display_height(window.display_height_px());
 
     platform::FramePacer pacer(o.headless ? 0 : o.fps);
     render::Rgba32Image rgba;
@@ -75,6 +76,7 @@ int run_editor(platform::Window& window, const EditorResources& resources, const
         }
         // The display can change (window moved to another monitor); Auto follows it.
         shell.set_display_scale(window.display_scale());
+        shell.set_display_height(window.display_height_px());
         if (const float want = static_cast<float>(shell.ui_scale_percent()) / 100.0F; want != window.ui_scale()) {
             window.set_ui_scale(want);
         }
