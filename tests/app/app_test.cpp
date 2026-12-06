@@ -1689,12 +1689,14 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     a.input().mouse_move({620, 470});
     a.frame(0);
     const render::Framebuffer8& fb = a.framebuffer();
-    // Capture: x 136, y of the menu item rule; the remake sections make it 401 high, so it moves up to stay on screen.
-    const render::Point o{136, std::min(ui::system_menu_slot_position(3).y, 480 - 401)};
+    // Capture: x 136, y of the menu item rule. With three rows of the remake's sections and the volume row it is
+    // 408 x 364, so it stays at the original's place in the 640 x 480 screen.
+    const render::Point o{136, ui::system_menu_slot_position(3).y};
+    REQUIRE(o.y + 364 <= 480);
     CHECK(fb.at({o.x, o.y}) == ui::colour::black);
     CHECK(fb.at({o.x + 1, o.y + 1}) == ui::colour::dark);
     CHECK(fb.at({o.x + 3, o.y + 3}) == ui::colour::light_grey);
-    CHECK(fb.at({o.x + 407, o.y + 400}) == ui::colour::black);  // 408 x 401 with the remake section
+    CHECK(fb.at({o.x + 407, o.y + 363}) == ui::colour::black);  // 408 x 364 with the remake section
     // Section bar (`D`): grey outline, white inside.
     CHECK(fb.at({o.x + 8, o.y + 9}) == ui::colour::grey);
     CHECK(fb.at({o.x + 9, o.y + 10}) == ui::colour::white);
@@ -1707,42 +1709,75 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     // The rule between the original's options and the remake's.
     CHECK(fb.at({o.x + 8, o.y + 200}) == ui::colour::grey);
     CHECK(fb.at({o.x + 300, o.y + 199}) == ui::colour::light_grey);
-    // Remake extras: language Deutsch chosen, the canvas option off = right button chosen.
+    // Remake extras (columns of 186 at x 8 and 198): language Deutsch chosen, the canvas option off = right button.
     CHECK(fb.at({o.x + 8 + 2, o.y + 224 + 2}) == 0xCB);
-    CHECK(fb.at({o.x + 8 + 96 + 2, o.y + 224 + 2}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 208 + 2, o.y + 224 + 2}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 208 + 96 + 2, o.y + 224 + 2}) == 0xCB);
-    // The rule-changing extra "build over" (row 3, left; off by default = right button chosen).
-    CHECK(fb.at({o.x + 8 + 2, o.y + 320 + 15 + 2}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 8 + 96 + 2, o.y + 320 + 15 + 2}) == 0xCB);
-    // P3 auto-connect of slopes (row 3, right; off by default).
-    CHECK(fb.at({o.x + 208 + 2, o.y + 320 + 15 + 2}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 208 + 96 + 2, o.y + 320 + 15 + 2}) == 0xCB);
-    // Volume row (y 357): caption bars, - and + buttons (56 wide), the value bar between them; none chosen.
-    CHECK(fb.at({o.x + 8, o.y + 357}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 9, o.y + 358}) == ui::colour::white);
-    CHECK(fb.at({o.x + 208, o.y + 357}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 8 + 2, o.y + 372 + 2}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 8 + 192 - 56 + 2, o.y + 372 + 2}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 8 + 57, o.y + 372}) == ui::colour::grey);  // the value bar's outline
-    CHECK(fb.at({o.x + 8 + 57 + 1, o.y + 372 + 1}) == ui::colour::white);
+    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 224 + 2}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 198 + 2, o.y + 224 + 2}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 198 + 93 + 2, o.y + 224 + 2}) == 0xCB);
+    // Scroll column right of the rows (x 387, y 209..315): arrow boxes, the white thumb at the top of the track.
+    CHECK(fb.at({o.x + 387 + 6, o.y + 209 + 1}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 387 + 6, o.y + 295 + 1}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 387 + 6, o.y + 230 + 5}) == ui::colour::white);
+    CHECK(fb.at({o.x + 387 + 6, o.y + 294 - 2}) != ui::colour::white);
+    // Volume row (y 320): caption bars, - and + buttons (56 wide), the value bar between them; none chosen.
+    CHECK(fb.at({o.x + 8, o.y + 320}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 9, o.y + 321}) == ui::colour::white);
+    CHECK(fb.at({o.x + 208, o.y + 320}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 8 + 2, o.y + 335 + 2}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 8 + 192 - 56 + 2, o.y + 335 + 2}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 8 + 57, o.y + 335}) == ui::colour::grey);  // the value bar's outline
+    CHECK(fb.at({o.x + 8 + 57 + 1, o.y + 335 + 1}) == ui::colour::white);
 
     click(a, {o.x + 336 + 20, o.y + 123 + 5});  // NACHRICHT AUS
     CHECK_FALSE(a.settings().messages);
     click(a, {o.x + 136 + 20, o.y + 27 + 5});  // 12 ST. (id 1000)
     CHECK(a.settings().hour12);
     CHECK(fb.at({o.x + 136 + 2, o.y + 27 + 2}) == 0xCB);
-    click(a, {o.x + 8 + 96 + 20, o.y + 224 + 5});  // language: English
+    click(a, {o.x + 8 + 93 + 20, o.y + 224 + 5});  // language: English
     CHECK(a.language() == app::Language::en);
     click(a, {o.x + 8 + 20, o.y + 246 + 15 + 5});  // smooth scrolling ON (section 2, left button)
     CHECK(a.settings().extras.smooth_scrolling);
-    click(a, {o.x + 208 + 20, o.y + 283 + 15 + 5});  // drag scrolling ON (section 5, left button)
+    click(a, {o.x + 198 + 20, o.y + 283 + 15 + 5});  // drag scrolling ON (section 5, left button)
     CHECK(a.settings().extras.drag_scrolling);
-    click(a, {o.x + 8 + 20, o.y + 320 + 15 + 5});  // build over ON (section 6, left button)
-    CHECK(a.settings().extras.build_over);
+    // The Classic canvas is the vanilla reference: choosing it turns the build preview off, leaving it on again.
+    CHECK(a.settings().extras.ghost_preview);
+    click(a, {o.x + 198 + 20, o.y + 209 + 15 + 5});
+    CHECK(a.settings().extras.classic_canvas);
+    CHECK_FALSE(a.settings().extras.ghost_preview);
+    click(a, {o.x + 198 + 93 + 20, o.y + 209 + 15 + 5});
+    CHECK_FALSE(a.settings().extras.classic_canvas);
+    CHECK(a.settings().extras.ghost_preview);
+
+    // The arrow below the track moves the list one row down: sections 2..7 (smooth / edge, wheel / drag, build
+    // preview / auto-connect of slopes).
+    click(a, {o.x + 387 + 5, o.y + 295 + 10});
+    a.input().mouse_move({620, 470});
+    a.frame(0);
+    CHECK(fb.at({o.x + 8 + 2, o.y + 224 + 2}) == 0xCB);  // smooth scrolling ON, now in the first shown row
+    CHECK(fb.at({o.x + 8 + 2, o.y + 298 + 2}) == 0xCB);  // BAUVORSCHAU EIN (on by default)
+    CHECK(fb.at({o.x + 198 + 93 + 2, o.y + 298 + 2}) == 0xCB);  // auto-connect off
+    click(a, {o.x + 8 + 93 + 20, o.y + 298 + 5});  // BAUVORSCHAU AUS
+    CHECK_FALSE(a.settings().extras.ghost_preview);
     CHECK_FALSE(a.settings().extras.auto_connect);
-    click(a, {o.x + 208 + 20, o.y + 320 + 15 + 5});  // auto-connect of slopes ON (section 7, left button)
+    click(a, {o.x + 198 + 20, o.y + 298 + 5});  // auto-connect of slopes ON
     CHECK(a.settings().extras.auto_connect);
+    // The wheel over the list scrolls it too: one more row shows the rule-changing build over alone in the last row.
+    a.wheel(0, -1, false, {o.x + 100, o.y + 250});
+    a.wheel(0, -3, false, {o.x + 100, o.y + 250});  // kept at the end
+    a.input().mouse_move({620, 470});
+    a.frame(0);
+    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 298 + 2}) == 0xCB);  // build over off
+    CHECK(fb.at({o.x + 198 + 2, o.y + 298 + 2}) == ui::colour::light_grey);  // nothing beside it
+    CHECK(fb.at({o.x + 387 + 6, o.y + 294 - 2}) == ui::colour::white);  // the thumb at the bottom
+    CHECK_FALSE(a.settings().extras.build_over);
+    click(a, {o.x + 8 + 20, o.y + 298 + 5});  // build over ON (section 8, left button)
+    CHECK(a.settings().extras.build_over);
+    click(a, {o.x + 198 + 20, o.y + 298 + 5});  // the empty slot: nothing
+    CHECK(a.settings().extras.auto_connect);
+    a.wheel(0, 5, false, {o.x + 100, o.y + 250});  // back to the top: the language row again
+    a.input().mouse_move({620, 470});
+    a.frame(0);
+    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 224 + 2}) == 0xCB);  // English chosen
     click(a, {o.x + 20, o.y + 160});  // MUSIK: OHNE is the long button below the seasons (y 153..188)
     a.input().mouse_move({620, 470});
     a.frame(0);
@@ -1788,8 +1823,8 @@ TEST_CASE("Optionen: the volume rows change, play, wheel and save the music and 
     a.set_canvas({640, 480});
     click(a, menu_item(3));  // Optionen
     REQUIRE(a.window_name() == "options");
-    const render::Point o{136, std::min(ui::system_menu_slot_position(3).y, 480 - 401)};
-    const int row = o.y + 372 + 5;
+    const render::Point o{136, ui::system_menu_slot_position(3).y};
+    const int row = o.y + 335 + 5;
     CHECK(a.settings().music_volume == 100);
     click(a, {o.x + 8 + 20, row});  // music -
     CHECK(a.settings().music_volume == 90);
@@ -1820,9 +1855,9 @@ TEST_CASE("Optionen: the volume rows change, play, wheel and save the music and 
     }
     CHECK(a.settings().effects_volume == 100);
     // The wheel over the music section turns the music volume, elsewhere in the window it does nothing.
-    a.wheel(0, 2, false, {o.x + 50, o.y + 367});
+    a.wheel(0, 2, false, {o.x + 50, o.y + 330});
     CHECK(a.settings().music_volume == 30);
-    a.wheel(0, -1, false, {o.x + 50, o.y + 367});
+    a.wheel(0, -1, false, {o.x + 50, o.y + 330});
     CHECK(a.settings().music_volume == 20);
     a.wheel(0, 5, false, {o.x + 50, o.y + 100});
     CHECK(a.settings().music_volume == 20);
@@ -1853,7 +1888,7 @@ TEST_CASE("Optionen sits at the capture's place inside the centred 640x480 area 
     const render::Point o{(1280 - 640) / 2 + 136, ui::system_menu_slot_position(3).y};
     CHECK(fb.at({o.x, o.y}) == ui::colour::black);
     CHECK(fb.at({o.x + 1, o.y + 1}) == ui::colour::dark);
-    CHECK(fb.at({o.x + 407, o.y + 400}) == ui::colour::black);
+    CHECK(fb.at({o.x + 407, o.y + 363}) == ui::colour::black);
     CHECK(fb.at({o.x - 1, o.y + 100}) != ui::colour::black);
 }
 

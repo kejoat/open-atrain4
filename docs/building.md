@@ -100,7 +100,9 @@ used). Missing files are named in an error window and in the log; nothing is eve
   landmarks of the city or the map); the price box then shows the total (building + buying the replaced buildings at
   their market value + their removal + land). Own buildings, multi-cell buildings, stations and track stay protected
   ([`spec/transport.md`](spec/transport.md) 3.8.5g). A game in which it was used is marked remake-only (load list,
-  `OPENA4.JSON`). Then the two volume rows. Right click or Esc closes it.
+  `OPENA4.JSON`). The remake's options form a list of three rows that scrolls with the arrows of its scroll column or
+  the mouse wheel, so the window stays at the original's place; below it the two volume rows. Right click or Esc closes
+  it.
 - **Bauvorschau / Build preview** (post-1.0 item P2, [`design/ghost-preview.md`](design/ghost-preview.md)): while a
   build tool is open the object appears semi-transparent at the cursor, red with the reason in a small box when the
   click would be refused; in remove mode what would disappear is highlighted; in a large station's window, resting

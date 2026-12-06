@@ -28,6 +28,19 @@ inline constexpr render::Rect up{48, 70, 13, 21};
 inline constexpr render::Rect down{48, 194, 13, 21};  // bottom row 214 = the last list row's
 inline constexpr render::Rect track{48, 91, 13, 103};
 }  // namespace list_scroll
+// A scroll column in that look anywhere in a window (window-relative boxes): the list windows above, the remake rows
+// of Optionen (ui.md 17).
+struct ScrollColumn {
+    render::Rect up;
+    render::Rect down;
+    render::Rect track;
+};
+inline constexpr ScrollColumn kListScrollColumn{list_scroll::up, list_scroll::down, list_scroll::track};
+// Draws `column` for entries top..top + visible - 1 of `count` (window drawn at `at`).
+void draw_scroll_column(Desktop& desktop, render::Point at, const ScrollColumn& column, std::size_t top,
+                        std::size_t visible, std::size_t count);
+// Adds the hit boxes `up_id` / `down_id` of `column` (hover style 2, like `C` boxes) before the table's end entry.
+void add_scroll_column_hits(HitTable& hits, const ScrollColumn& column, std::uint16_t up_id, std::uint16_t down_id);
 // Draws the column for rows top..top + 9 of `count` entries (window drawn at `at`).
 void draw_list_scroll(Desktop& desktop, render::Point at, std::size_t top, std::size_t count);
 // Adds the hit boxes list_up / list_down (hover style 2, like `C` boxes) before the table's end entry.

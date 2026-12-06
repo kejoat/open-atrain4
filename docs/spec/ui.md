@@ -1499,16 +1499,21 @@ original, the remake closes it first. **Optionen (408 x 200) is at x 136, y 96**
 1003 FRUEHLING, 1004 SOMMER, 1005 HERBST, 1006 WINTER (music 0..4), 1007 / 1008 RASTER AUS / EIN, 1009 / 1010
 SYMBOLLEISTE AUS / EIN, 1011 / 1012 NACHRICHT AUS / EIN, 1013 / 1014 TAG/NACHT AUS / EIN. The remake has no grid, quick
 panel or music buttons yet: RASTER, SYMBOLLEISTE and MUSIK are kept for the session (`SystemUiState`); music will call
-`WindowContext::audio()->play_music(n)` when G12 is merged. Below a rule (y 200) follow the remake's sections in two
-columns of 192, 37 apart from y 209: language, classic canvas, smooth / edge / wheel / drag scrolling, in the fourth
-row the rule-changing ÜBERBAUEN (SHIFT) / BUILD OVER (SHIFT) (left, transport.md 3.8.5g) and RAMPEN ANSCHLIESSEN /
-AUTO-CONNECT RAMPS (right; slopes open a blocking end piece, transport.md 3.8.3a) (ids 1015 + 2 x section + 0 left /
-1 right). The last row (y 357) holds the volumes (18.3):
-caption MUSIK-LAUTSTAERKE / EFFEKTE (MUSIC VOLUME / SOUND EFFECTS), then `-`, the value (0 = AUS / OFF) and `+` (ids 1031
-music -, 1032 music +, 1033 effects -, 1034 effects +; steps of 10). Keys `-` / `+` (music) and `,` / `.` (effects);
-the mouse wheel over a volume's section turns it. The window is 408 x 401; where it would reach below the screen (the
-640 x 480 screen: y 96 + 401) it is moved up just enough to fit (y 79), x stays 136 *(decided by Claude, pending owner
-review)*.
+`WindowContext::audio()->play_music(n)` when G12 is merged. Below a rule (y 200) follow the remake's sections, a
+**list that scrolls** *(decided by Claude, pending owner review)*: nine on/off sections in rows of two columns of 186
+(x 8 and 198), 37 apart from y 209, in this order: language, classic canvas, smooth / edge / wheel / drag scrolling,
+BAUVORSCHAU / BUILD PREVIEW (P2), RAMPEN ANSCHLIESSEN / AUTO-CONNECT RAMPS (P3; slopes open a blocking end piece,
+transport.md 3.8.3a) and last, alone in its row, the rule-changing ÜBERBAUEN (SHIFT) / BUILD OVER (SHIFT)
+(transport.md 3.8.5g). Three rows are shown; the scroll column right of them (x 387, y 209..315) has the look of the
+list windows' column (5.4: `C` arrow boxes 13 x 21 with the glyphs `vw` / `xy`, the dotted track with the white thumb)
+and moves the list one row per click (ids 1100 up / 1101 down); the mouse wheel over the list does the same. Choosing
+the Classic canvas turns the build preview off, leaving it turns it on. The row below the list (y 320) holds the
+volumes (18.3), in two columns of 192: caption MUSIK-LAUTSTAERKE / EFFEKTE (MUSIC VOLUME / SOUND EFFECTS), then `-`,
+the value (0 = AUS / OFF) and `+`. Ids: 1015 music -, 1016 music +, 1017 effects -, 1018 effects + (steps of 10), then
+the shown sections from 1019 (+ 2 x shown slot, + 0 left / + 1 right), so the volumes keep their ids while the list
+scrolls. Keys `-` / `+` (music) and `,` / `.` (effects); the mouse wheel over a volume's section turns it. The window
+is 408 x 364 whatever the number of sections, so it stays at x 136, y 96 in the 640 x 480 screen (the original's
+place); a window that would still reach below the screen moves up just enough to fit.
 
 **Spieltakt (10)** *(verified for the pixels: captures `system/07`, `title/08`, `title/09`)*: the records draw title,
 the two arrow buttons (ids 1000 left / 1001 right) and the labels; the slider is code: **41 cells of 3 x 17 at

@@ -242,6 +242,11 @@ protected:
     void close_fmt_windows(WindowContext& ctx);
     void set_hit_offset(render::Point offset) noexcept { offset_ = offset; }
     void add_hit_table(ui::HitTable table) { tables_.push_back(std::move(table)); }
+    // Replaces all hit tables by `table` (a window whose boxes change while it is open, e.g. a scrolled list).
+    void set_hit_table(ui::HitTable table) {
+        tables_.clear();
+        tables_.push_back(std::move(table));
+    }
     // The hit ids of the window's scroll arrows (up, down): the default on_wheel() sends them to on_event().
     void set_wheel_codes(std::uint16_t up, std::uint16_t down) noexcept { wheel_codes_ = {{up, down}}; }
 

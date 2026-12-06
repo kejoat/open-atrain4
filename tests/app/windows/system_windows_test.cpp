@@ -202,9 +202,9 @@ TEST_CASE("speed window: cells set 2 c, arrows step one cell, both clamp", "[app
 TEST_CASE("options window: original buttons keep their ids, extras follow, chosen = green", "[app][windows][system]") {
     Rig r;
     REQUIRE(r.ctx.open("options"));
-    // Without window 93 in the file the built-in copy is used; window at the fake's (240, 100), moved up so that the
-    // 401 rows end inside the 480-line dialog area.
-    const render::Point o{240, 480 - 401};
+    // Without window 93 in the file the built-in copy is used; window at the fake's (240, 100): 364 rows, so it ends
+    // inside the 480-line dialog area without moving.
+    const render::Point o{240, 100};
     CHECK(r.ctx.fb.at(o) == ui::colour::black);
     r.ctx.click({o.x + 136 + 20, o.y + 27 + 5});  // 12 ST.
     CHECK(r.ctx.services.settings_.hour12);
@@ -222,20 +222,24 @@ TEST_CASE("options window: original buttons keep their ids, extras follow, chose
     CHECK_FALSE(r.ctx.services.settings_.messages);
     r.ctx.click({o.x + 336 + 10, o.y + 171 + 5});  // TAG/NACHT AUS
     CHECK_FALSE(r.ctx.services.settings_.day_night);
-    r.ctx.click({o.x + 208 + 20, o.y + 283 + 15 + 5});  // the last remake section: drag scrolling, left button = ON
+    r.ctx.click({o.x + 198 + 20, o.y + 283 + 15 + 5});  // third shown row, right: drag scrolling, left button = ON
     CHECK(r.ctx.services.settings_.extras.drag_scrolling);
-    r.ctx.click({o.x + 208 + 96 + 20, o.y + 283 + 15 + 5});  // right button = OFF
+    r.ctx.click({o.x + 198 + 93 + 20, o.y + 283 + 15 + 5});  // right button = OFF
     CHECK_FALSE(r.ctx.services.settings_.extras.drag_scrolling);
-    r.ctx.click({o.x + 8 + 96 + 20, o.y + 209 + 15 + 5});  // language: the second name = English
+    r.ctx.click({o.x + 8 + 93 + 20, o.y + 209 + 15 + 5});  // language: the second name = English
     REQUIRE(r.ctx.services.settings_.language.has_value());
     CHECK(*r.ctx.services.settings_.language == app::Language::en);
-    r.ctx.click({o.x + 8 + 96 + 20, o.y + 320 + 15 + 5});  // BAUVORSCHAU AUS (section 6)
+    r.ctx.click({o.x + 387 + 5, o.y + 295 + 10});          // scroll column: down one row (no setting changes)
+    r.ctx.click({o.x + 8 + 93 + 20, o.y + 283 + 15 + 5});  // now the third shown row, left: BAUVORSCHAU AUS
     CHECK_FALSE(r.ctx.services.settings_.extras.ghost_preview);
-    r.ctx.click({o.x + 8 + 20, o.y + 320 + 15 + 5});  // EIN
+    r.ctx.click({o.x + 8 + 20, o.y + 283 + 15 + 5});  // EIN
     CHECK(r.ctx.services.settings_.extras.ghost_preview);
-    CHECK(r.ctx.services.changed == 13);
+    r.ctx.click({o.x + 387 + 5, o.y + 209 + 10});     // up again: the language row is the first shown row
+    r.ctx.click({o.x + 8 + 20, o.y + 209 + 15 + 5});  // language: the first name = Deutsch
+    CHECK(*r.ctx.services.settings_.language == app::Language::de);
+    CHECK(r.ctx.services.changed == 14);
     r.ctx.click({o.x + 100, o.y + 5}, ui::Button::left);  // a bar: nothing
-    CHECK(r.ctx.services.changed == 13);
+    CHECK(r.ctx.services.changed == 14);
     r.ctx.click({10, 10}, ui::Button::right);
     CHECK(r.wm.empty());
     CHECK(r.ctx.fb.at(o) == 0x33);

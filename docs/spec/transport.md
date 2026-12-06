@@ -1012,8 +1012,8 @@ unless the whole replacement succeeds (the command runs on a copy first). A game
 remake-only in `OPENA4.JSON` (`"remake_extras": ["build_over"]`).
 *Design choices decided by Claude, pending owner review (2026-12-05):* only single-cell buildings with a market
 category are replaceable (multi-cell ones refused); the purchase charges value + commission (the window's figure, not
-the original buy's value only); the save is marked remake-only when the extra was used, not merely switched on; the
-Optionen window (now 401 high) moves up to y 79 in the Classic canvas.
+the original buy's value only); the save is marked remake-only when the extra was used, not merely switched on. Its
+Optionen section is the last row of the remake's scrolling list (ui.md 17).
 
 ## 4. Vehicle update `vehicle_step(slot)` (`4390:00e4`)
 

@@ -1,9 +1,12 @@
 // Optionen, window 93 (ui.md 17): the original's 408 x 200 window verbatim (ZEITANZEIGE, MUSIK, RASTER, SYMBOLLEISTE,
 // NACHRICHT, TAG/NACHT; chosen button green with white text), then a rule and the remake's own options in the same
-// look (language, canvas, scrolling, build over, auto-connect of slopes, build preview). The records come from the player's A4.FMT;
-// without window 93 there (tests) the built-in copy of the German file below is used. Hit ids are 1000 + record index,
-// so the original's buttons keep the ids of the original (economy.md 13.1: 0x3E8 / 0x3E9 clock, 0x3EA..0x3EE music,
-// 0x3EF.. grid, quick menu, message, day and night).
+// look: a list of on/off sections (language, canvas, scrolling, build preview, auto-connect of slopes, build over) that
+// shows three rows of two and scrolls with the arrows of its scroll column or the mouse wheel, then the volume row. The
+// window keeps the height it had with three rows (364), so it stays at the original's place below the menu row in the
+// Classic canvas *(decided by Claude, pending owner review)*. The records come from the player's A4.FMT; without
+// window 93 there (tests) the built-in copy of the German file below is used. Hit ids are 1000 + record index, so the
+// original's buttons keep the ids of the original (economy.md 13.1: 0x3E8 / 0x3E9 clock, 0x3EA..0x3EE music, 0x3EF..
+// grid, quick menu, message, day and night).
 #include <algorithm>
 #include <array>
 #include <cstdlib>
@@ -15,6 +18,7 @@
 #include "oa4/app/audio/sound_board.hpp"
 #include "oa4/app/windows/system_services.hpp"
 #include "oa4/core/log.hpp"
+#include "oa4/ui/title_flow.hpp"
 #include "system_widgets.hpp"
 
 namespace oa4::app::factory {
@@ -26,22 +30,35 @@ constexpr std::int32_t kWidth = 408;
 constexpr std::int32_t kOriginalHeight = 200;
 constexpr std::uint16_t kMenuItem = 0xA3;
 
-// The remake's section: two columns of 192 below a rule, 37 apart (bar 13 + 2 + buttons 18 + 4).
+// The remake's sections below a rule: rows of two columns, 37 apart (bar 13 + 2 + buttons 18 + 4); three rows are
+// shown, the scroll column right of them moves the list by one row.
 constexpr std::int32_t kRuleY = 200;
 constexpr std::int32_t kExtrasY = 209;
 constexpr std::int32_t kExtrasPitch = 37;
+constexpr std::int32_t kExtraColumnW = 186;
+constexpr std::int32_t kExtraColumnGap = 4;
+constexpr int kExtraSections = 9;  // the last one (build over) changes rules
+constexpr int kExtraRows = (kExtraSections + 1) / 2;
+constexpr int kVisibleRows = 3;
+constexpr int kVisibleSections = 2 * kVisibleRows;
+constexpr std::int32_t kListBottom = kExtrasY + kExtrasPitch * kVisibleRows - 4;  // below the last shown buttons
+// The scroll column (the look of the list windows' column, ui.md 5.4), right of the two columns, rows 209..315.
+constexpr ui::ScrollColumn kScroll{.up = {387, kExtrasY, 13, 21},
+                                   .down = {387, kListBottom - 21, 13, 21},
+                                   .track = {387, kExtrasY + 21, 13, kListBottom - kExtrasY - 42}};
+constexpr std::uint16_t kScrollUp = 1100;
+constexpr std::uint16_t kScrollDown = 1101;
+// The row below the list holds the volumes (Settings::music_volume / effects_volume, 0..100, 0 = off;
+// settings_changed() hands them to the sound board and saves): a caption, then a - button, the value and a + button,
+// in two columns of 192. Keys: - / + (music) and , / . (effects); the mouse wheel over a volume's section turns it.
 constexpr std::int32_t kColumnW = 192;
+constexpr std::int32_t kVolumeY = kExtrasY + kExtrasPitch * kVisibleRows;
 constexpr std::int32_t kExtrasBottom = 11;
-constexpr int kExtraSections = 9;  // section 6 (build over) changes rules
-// Row of the volumes: the first one below the last extra section.
-constexpr int kVolumeRow = (kExtraSections + 1) / 2;
-// The last row holds the volumes (Settings::music_volume / effects_volume, 0..100, 0 = off; settings_changed() hands
-// them to the sound board and saves): a caption, then a - button, the value and a + button. Keys: - / + (music) and
-// , / . (effects); the mouse wheel over a volume's section turns it.
 constexpr int kVolumeSections = 2;
 constexpr int kVolumeStep = 10;
 constexpr std::int32_t kStepButtonW = 56;
 constexpr std::int32_t kValueH = 18;
+constexpr std::int32_t kHeight = kVolumeY + 15 + kValueH + kExtrasBottom;
 
 // Hit indexes of the original's buttons (record order of window 93).
 constexpr std::uint16_t kClock12 = 1000;
@@ -56,8 +73,9 @@ constexpr std::uint16_t kMessagesOff = 1011;
 constexpr std::uint16_t kMessagesOn = 1012;
 constexpr std::uint16_t kDayNightOff = 1013;
 constexpr std::uint16_t kDayNightOn = 1014;
-constexpr std::uint16_t kExtraFirst = 1015;
-constexpr std::uint16_t kVolumeFirst = kExtraFirst + 2 * kExtraSections;  // music -, music +, effects -, effects +
+// The remake's buttons: the volumes first (their ids do not move when the list scrolls), then the shown sections.
+constexpr std::uint16_t kVolumeFirst = 1015;                               // music -, music +, effects -, effects +
+constexpr std::uint16_t kExtraFirst = kVolumeFirst + 2 * kVolumeSections;  // shown slot k: + 2 k (left), + 2 k + 1
 
 formats::FmtRecord rec(char type, std::vector<std::int32_t> numbers, std::string text = {}) {
     formats::FmtRecord r;
@@ -130,20 +148,16 @@ public:
             return Step::close;
         }
         build(ctx);
-        height_ = static_cast<std::int32_t>(window_().height);
-        at_ = sys_->menu_window_position(kMenuItem, {kWidth, height_});
-        // The remake rows make the window taller than the original's: it moves up as far as it must to end inside the
-        // 640 x 480 dialog area (on a taller canvas it stays at the menu row).
-        at_.y = std::min(at_.y, ctx.dialog_origin().y + kDialogHeight - height_);
+        at_ = sys_->menu_window_position(kMenuItem, {kWidth, kHeight});
         sys_->close_system_menu();
         set_hit_offset(at_);
         ui::Desktop& desk = ctx.desktop();
         {
             const ui::CursorPause pause(desk);
             desk.hover().clear(desk.canvas());
-            desk.stack().save(desk.canvas(), kOptionsSaveId, at_.x, at_.y, kWidth, height_);
+            desk.stack().save(desk.canvas(), kOptionsSaveId, at_.x, at_.y, kWidth, kHeight);
         }
-        draw(ctx, true);
+        draw(ctx);
         return Step::keep;
     }
 
@@ -171,14 +185,18 @@ public:
             case kDayNightOn:
                 s.day_night = code == kDayNightOn;
                 break;
+            case kScrollUp:
+            case kScrollDown:
+                scroll(ctx, code == kScrollUp ? -1 : 1);
+                return Step::keep;
             default:
                 if (code >= kMusicFirst && code <= kMusicLast) {
                     u.music_mode = code - kMusicFirst;
                     if (audio::AudioService* audio = ctx.audio()) {
                         audio->play_music(u.music_mode);  // music_play(n): 0 = OHNE, 1..4 the seasons (ui.md 18.3)
                     }
-                } else if (code >= kExtraFirst && code < kExtraFirst + 2 * kExtraSections) {
-                    set_extra(s, (code - kExtraFirst) / 2, (code - kExtraFirst) % 2 == 0);
+                } else if (const int section = section_of(code); section >= 0) {
+                    set_extra(s, section, (code - kExtraFirst) % 2 == 0);
                 } else if (const int delta = volume_delta(code); delta != 0) {
                     step_volume(s, delta > 0 ? kVolumeStep : -kVolumeStep, std::abs(delta) == 1);
                 } else {
@@ -191,10 +209,16 @@ public:
         return Step::keep;
     }
 
-    // The wheel over a volume's section (caption, - / value / +) turns that volume; elsewhere it does nothing.
+    // The wheel over a volume's section (caption, - / value / +) turns that volume; over the list of the remake's
+    // sections (scroll column included) it scrolls the list by one row per notch; elsewhere it does nothing.
     Step on_wheel(WindowContext& ctx, int notches, render::Point at) override {
-        const std::int32_t y = at.y - at_.y - volume_y();
         const std::int32_t x = at.x - at_.x - 8;
+        const std::int32_t list_y = at.y - at_.y - kExtrasY;
+        if (notches != 0 && list_y >= 0 && list_y < kListBottom - kExtrasY && x >= 0 && x < kWidth - 16) {
+            scroll(ctx, -notches);
+            return Step::keep;
+        }
+        const std::int32_t y = at.y - at_.y - kVolumeY;
         if (notches == 0 || y < 0 || y >= 15 + kValueH || x < 0 || x >= 2 * kColumnW + 8) {
             return Step::keep;
         }
@@ -220,10 +244,29 @@ private:
     void changed(WindowContext& ctx) {
         sys_->settings_changed();
         build(ctx);
-        draw(ctx, false);
+        draw(ctx);
     }
 
-    static std::int32_t volume_y() { return kExtrasY + kExtrasPitch * kVolumeRow; }
+    // Moves the list by `rows` (> 0 = down), kept inside the sections; redraws when it moved.
+    void scroll(WindowContext& ctx, int rows) {
+        const int top = std::clamp(top_row_ + rows, 0, kExtraRows - kVisibleRows);
+        if (top == top_row_) {
+            return;
+        }
+        top_row_ = top;
+        OA4_LOG_DEBUG("app", "options: remake sections scrolled to row {}", top_row_);
+        build(ctx);
+        draw(ctx);
+    }
+
+    // The section of a shown slot's button id, -1 when `code` is none (or the slot is empty).
+    [[nodiscard]] int section_of(std::uint16_t code) const {
+        if (code < kExtraFirst || code >= kExtraFirst + 2 * kVisibleSections) {
+            return -1;
+        }
+        const int section = 2 * top_row_ + (code - kExtraFirst) / 2;
+        return section < kExtraSections ? section : -1;
+    }
 
     // +-1 = music, +-2 = effects (sign = direction) for the - / + buttons and the keys; 0 = not a volume event.
     static int volume_delta(std::uint16_t code) {
@@ -279,18 +322,19 @@ private:
                 x.drag_scrolling = left;
                 break;
             case 6:
-                x.build_over = left;
+                x.ghost_preview = left;
                 break;
             case 7:
                 x.auto_connect = left;
                 break;
             default:
-                x.ghost_preview = left;
+                x.build_over = left;
                 break;
         }
     }
 
-    // The records: the original's window, a rule and the remake's sections (language of the player's choice).
+    // The records: the original's window, a rule, the volumes and the shown rows of the remake's sections (language
+    // of the player's choice).
     void build(WindowContext& ctx) {
         const formats::A4Fmt* fmt = ctx.desktop().resources().fmt;
         std::vector<formats::FmtRecord> records;
@@ -313,49 +357,30 @@ private:
             {Text::edge_scrolling, e.edge_scrolling, Text::on, Text::off},
             {Text::mouse_wheel, e.wheel == WheelMode::zoom, Text::wheel_zoom, Text::wheel_scroll},
             {Text::drag_scrolling, e.drag_scrolling, Text::on, Text::off},
-            {Text::build_over, e.build_over, Text::on, Text::off},
-            {Text::auto_connect, e.auto_connect, Text::on, Text::off},
             {Text::ghost_preview, e.ghost_preview, Text::on, Text::off},
+            {Text::auto_connect, e.auto_connect, Text::on, Text::off},
+            {Text::build_over, e.build_over, Text::on, Text::off},
         }};
         records.push_back(rec('L', {8, kRuleY, kWidth - 9, kRuleY, 0, 0}));
-        for (int k = 0; k < kExtraSections; ++k) {
-            const ExtraSection& sec = sections[static_cast<std::size_t>(k)];
-            const std::int32_t x = 8 + (k % 2) * (kColumnW + 8);
-            const std::int32_t y = kExtrasY + kExtrasPitch * (k / 2);
-            const std::string caption = text(sec.caption, lang);
-            records.push_back(rec('D', {x, y, kColumnW, 13}));
-            records.push_back(rec('6', {x + std::max(4, (kColumnW - caption_width(caption)) / 2), y + 3}, caption));
-            // The language buttons carry the two language names; the others EIN / AUS.
-            const std::string left = k == 0 ? text(Text::language_name, Language::de) : text(sec.left, lang);
-            const std::string right = k == 0 ? text(Text::language_name, Language::en) : text(sec.right, lang);
-            records.push_back(rec('B', {x, y + 15, kColumnW / 2 - 1, 18}, left));
-            records.push_back(rec('B', {x + kColumnW / 2, y + 15, kColumnW / 2, 18}, right));
-        }
         // Volumes: caption, then - / value / + in one row (the value is a bar, not a button).
         const std::array<std::pair<Text, int>, kVolumeSections> volumes{
             {{Text::music_volume, s.music_volume}, {Text::effects_volume, s.effects_volume}}};
         for (int k = 0; k < kVolumeSections; ++k) {
             const auto& [label, value] = volumes[static_cast<std::size_t>(k)];
             const std::int32_t x = 8 + k * (kColumnW + 8);
-            const std::int32_t y = volume_y();
             const std::string caption = text(label, lang);
             const std::string shown = value == 0 ? text(Text::off, lang) : std::to_string(value);
             const std::int32_t mid_x = x + kStepButtonW + 1;
             const std::int32_t mid_w = kColumnW - 2 * kStepButtonW - 2;
-            records.push_back(rec('D', {x, y, kColumnW, 13}));
-            records.push_back(rec('6', {x + std::max(4, (kColumnW - caption_width(caption)) / 2), y + 3}, caption));
-            records.push_back(rec('B', {x, y + 15, kStepButtonW, kValueH}, "-"));
-            records.push_back(rec('D', {mid_x, y + 15, mid_w, kValueH}));
-            records.push_back(rec('6', {mid_x + std::max(2, (mid_w - caption_width(shown)) / 2), y + 18}, shown));
-            records.push_back(rec('B', {x + kColumnW - kStepButtonW, y + 15, kStepButtonW, kValueH}, "+"));
+            records.push_back(rec('D', {x, kVolumeY, kColumnW, 13}));
+            records.push_back(
+                rec('6', {x + std::max(4, (kColumnW - caption_width(caption)) / 2), kVolumeY + 3}, caption));
+            records.push_back(rec('B', {x, kVolumeY + 15, kStepButtonW, kValueH}, "-"));
+            records.push_back(rec('D', {mid_x, kVolumeY + 15, mid_w, kValueH}));
+            records.push_back(
+                rec('6', {mid_x + std::max(2, (mid_w - caption_width(shown)) / 2), kVolumeY + 18}, shown));
+            records.push_back(rec('B', {x + kColumnW - kStepButtonW, kVolumeY + 15, kStepButtonW, kValueH}, "+"));
         }
-        const std::int32_t height = kExtrasY + kExtrasPitch * kVolumeRow + 15 + 18 + kExtrasBottom;
-        layout_ = std::make_unique<formats::A4Fmt>(
-            std::vector<formats::FmtWindow>{formats::FmtWindow{.id = kOptionsWindow,
-                                                               .width = static_cast<std::uint32_t>(kWidth),
-                                                               .height = static_cast<std::uint32_t>(height),
-                                                               .offset = 0,
-                                                               .records = std::move(records)}});
         // Chosen buttons by hit index.
         chosen_ = {static_cast<std::size_t>(s.hour12 ? kClock12 : kClock24) - 1000,
                    static_cast<std::size_t>(kMusicFirst + sys_->ui_state().music_mode) - 1000,
@@ -363,29 +388,51 @@ private:
                    static_cast<std::size_t>(sys_->ui_state().quick_menu ? kQuickOn : kQuickOff) - 1000,
                    static_cast<std::size_t>(s.messages ? kMessagesOn : kMessagesOff) - 1000,
                    static_cast<std::size_t>(s.day_night ? kDayNightOn : kDayNightOff) - 1000};
-        for (int k = 0; k < kExtraSections; ++k) {
-            const bool on = sections[static_cast<std::size_t>(k)].on;
-            chosen_.push_back(static_cast<std::size_t>(kExtraFirst - 1000 + 2 * k + (on ? 0 : 1)));
+        for (int slot = 0; slot < kVisibleSections; ++slot) {
+            const int k = 2 * top_row_ + slot;
+            if (k >= kExtraSections) {
+                break;  // the last row of an odd count has one section
+            }
+            const ExtraSection& sec = sections[static_cast<std::size_t>(k)];
+            const std::int32_t x = 8 + (slot % 2) * (kExtraColumnW + kExtraColumnGap);
+            const std::int32_t y = kExtrasY + kExtrasPitch * (slot / 2);
+            const std::string caption = text(sec.caption, lang);
+            records.push_back(rec('D', {x, y, kExtraColumnW, 13}));
+            records.push_back(
+                rec('6', {x + std::max(4, (kExtraColumnW - caption_width(caption)) / 2), y + 3}, caption));
+            // The language buttons carry the two language names; the others EIN / AUS.
+            const std::string left = k == 0 ? text(Text::language_name, Language::de) : text(sec.left, lang);
+            const std::string right = k == 0 ? text(Text::language_name, Language::en) : text(sec.right, lang);
+            records.push_back(rec('B', {x, y + 15, kExtraColumnW / 2 - 1, 18}, left));
+            records.push_back(rec('B', {x + kExtraColumnW / 2, y + 15, kExtraColumnW / 2, 18}, right));
+            chosen_.push_back(static_cast<std::size_t>(kExtraFirst - 1000 + 2 * slot + (sec.on ? 0 : 1)));
         }
+        layout_ = std::make_unique<formats::A4Fmt>(
+            std::vector<formats::FmtWindow>{formats::FmtWindow{.id = kOptionsWindow,
+                                                               .width = static_cast<std::uint32_t>(kWidth),
+                                                               .height = static_cast<std::uint32_t>(kHeight),
+                                                               .offset = 0,
+                                                               .records = std::move(records)}});
     }
 
-    void draw(WindowContext& ctx, bool first) {
+    // Draws the whole window; its hit table is replaced (the shown sections change when the list scrolls).
+    void draw(WindowContext& ctx) {
         ui::Desktop& desk = ctx.desktop();
         const ui::CursorPause pause(desk);
         desk.hover().clear(desk.canvas());
         const ui::FmtRenderer renderer(*layout_, desk.resources().fonts);
         ui::DrawnWindow drawn = renderer.draw(desk.canvas(), 0, at_.x, at_.y, sysui::window_options(ctx));
-        if (first) {
-            add_hit_table(std::move(drawn.hits));
-        }
+        ui::add_scroll_column_hits(drawn.hits, kScroll, kScrollUp, kScrollDown);
+        set_hit_table(std::move(drawn.hits));
         for (const std::size_t index : chosen_) {
             sysui::paint_chosen(desk.canvas(), desk.resources().fonts, window_(), at_, index);
         }
+        ui::draw_scroll_column(desk, at_, kScroll, static_cast<std::size_t>(top_row_), kVisibleRows, kExtraRows);
     }
 
     SystemServices* sys_ = nullptr;
     render::Point at_{};
-    std::int32_t height_ = kOriginalHeight;
+    int top_row_ = 0;  // first shown row of the remake's sections
     std::unique_ptr<formats::A4Fmt> layout_;
     std::vector<std::size_t> chosen_;
 };
