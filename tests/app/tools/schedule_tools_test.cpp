@@ -105,11 +105,26 @@ TEST_CASE("schedule window: the stop list is the route trace; row and vehicle ma
     CHECK(ctx.at(40 + 2, 205 + 2) == kGreen);
     CHECK(ctx.at(40 + 2, 224 + 2) == kGrey);
     CHECK(ctx.at(40 + 112, 205 + 2) == 0x0F);
-    // Row 1 is station 0: its passengers 12 x 10 = 120 are shown with the last cell at x 572.
+    // Row 1 (station 0, a one-hour stop): the small AV mark 'r' at x 242 and DP 't' at x 306, glyph rows from y + 1;
+    // the platform's last cell at x 160, the times from x 200, glyph rows from y + 3 (36bd:12ac).
+    CHECK(ctx.at(242, 224 + 1 + 5) == 0xBB);
+    CHECK(ctx.at(306, 224 + 1 + 5) == 0xBB);
+    CHECK(ctx.at(160, 224 + 3) == 0xBB);
+    CHECK(ctx.at(160, 224 + 2) == kGrey);
+    CHECK(ctx.at(200, 224 + 3) == 0xBB);
+    // Scroll bar (337a:02fa): the list fits, so the white thumb with its 0x90 outline fills the track 225..335.
+    CHECK(ctx.at(24, 225) == 0x90);
+    CHECK(ctx.at(30, 280) == kWhite);
+    CHECK(ctx.at(36, 335) == 0x90);
+    // Rows past the list's end: 0x0F with a 0x0B outline (36bd:12ac).
+    CHECK(ctx.at(40 + 2, 205 + 19 * 3 + 2) == 0x0F);
+    CHECK(ctx.at(40, 205 + 19 * 3 + 2) == kGrey);
+    // Row 1 is station 0: its passengers 12 (units cell: 120) are shown with the last cell at x 568, row y 53
+    // (36bd:1748).
     ctx.click(row(1));
     CHECK(ctx.at(40 + 2, 205 + 2) == kGrey);
     CHECK(ctx.at(40 + 2, 224 + 2) == kGreen);
-    CHECK(ctx.at(16 + 556, 16 + 35 + 5) == 0x00);
+    CHECK(ctx.at(568, 53 + 5) == 0x00);
     CHECK(ctx.issued.empty());
     ctx.click({300, 400}, ui::Button::right);
     CHECK(ctx.manager.empty());
@@ -219,4 +234,26 @@ TEST_CASE("schedule window: the bus schedule opens nothing without buses", "[app
     CHECK_FALSE(ctx.open("tool_bus_schedule"));
     CHECK(ctx.manager.empty());
     CHECK(std::vector<std::uint8_t>(ctx.fb.pixels().begin(), ctx.fb.pixels().end()) == before);
+}
+
+TEST_CASE("schedule window: every opening shows the first placed vehicle", "[app][tools][g3]") {
+    // ui_get_event 2965:01e0: event 0x104 sets the slot to the first bought train whose head car stands at x and y
+    // 1..124, whatever was shown before; without one nothing opens.
+    G3Context ctx;
+    setup_line(ctx.world);
+    REQUIRE(tr::buy_train(ctx.world.net, ctx.world.state, 1, 18, 2).ok());  // bought, not placed
+    app::tools::schedule_selection() = {};
+    app::tools::schedule_selection().slot = 1;
+    REQUIRE(ctx.open("tool_train_schedule"));
+    CHECK(app::tools::schedule_selection().slot == 0);
+    CHECK(ctx.at(16 + 8 + 1, 16 + 54 + 1) == kGreen);
+    // A grid click on the unplaced train 2 changes nothing (36bd:082a).
+    ctx.click({16 + 8 + 20 + 9, 16 + 54 + 7});
+    CHECK(app::tools::schedule_selection().slot == 0);
+    ctx.click({300, 400}, ui::Button::right);
+    REQUIRE(ctx.manager.empty());
+    // Train 1's head off the map: no placed train, the window does not open.
+    ctx.world.net.vehicles[0].cars[0].x = 0;
+    CHECK_FALSE(ctx.open("tool_train_schedule"));
+    CHECK(ctx.manager.empty());
 }

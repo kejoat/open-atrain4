@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "../windows/factories.hpp"
+#include "../windows/month_chart.hpp"
 #include "oa4/app/session.hpp"
 #include "oa4/app/windows/text_input.hpp"
 #include "oa4/core/log.hpp"
@@ -22,6 +23,7 @@
 #include "oa4/sim/transport/schedule.hpp"
 #include "oa4/ui/desktop.hpp"
 #include "oa4/ui/fmt_window.hpp"
+#include "oa4/ui/number_print.hpp"
 #include "tool_session.hpp"
 #include "vehicle_ui.hpp"
 
@@ -52,6 +54,8 @@ constexpr std::uint16_t kFirstRow = 0x100;
 constexpr std::uint16_t kRouteMap = 0x7E00;  // remake id of the route-map box (the original reads the mouse, 36bd:28de)
 
 constexpr int kRows = 8;
+constexpr std::int32_t kTrackSeries = 9;  // P 79: the stop list's scroll-bar track (ui.md 2.11)
+constexpr std::uint8_t kThumbOutline = 0x90;
 constexpr int kMaxTop = 0x14;  // 36bd:0390: the scroll top stays at most 20
 // The stop rows: 280 x 18 from (40, 205) on the screen, pitch 19 (capture tools/05); cells name, platform, action,
 // time, stop length with one-pixel gaps in the window colour.
@@ -65,6 +69,10 @@ constexpr std::array<Column, 5> kColumns{{{0, 112}, {113, 20}, {134, 17}, {152, 
 constexpr render::Rect kRouteMapRect{0x148, 0xEB, 0xFF, 0x79};
 // Name button text_input position (36bd:0911).
 constexpr render::Point kNameInputAt{120, 143};
+// 36bd:11c8: load box, vehicle name (glyph rows, capture tools/05) and the info rows of 1822:2026.
+constexpr render::Point kLoadBoxAt{33, 122};
+constexpr render::Point kNameAt{136, 126};
+constexpr render::Point kInfoAt{24, 126};
 // DS:0x4748: action pictogram of each row flag value (1 NACH, 2 UMKEHR, 3 AB; 0 = DURCH rows).
 constexpr std::array<int, 16> kFlagIcon{0, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3};
 
@@ -87,6 +95,11 @@ constexpr int kCameraDy = 25;
 }
 [[nodiscard]] const net::StopTable& table_of(const net::Network& n, int slot) {
     return is_bus(slot) ? n.bus_stops : n.stations;
+}
+
+// The test of 2965:01e0 and 36bd:082a: a bought vehicle whose head car stands at x and y 1..124.
+[[nodiscard]] bool placed(const net::Vehicle& v) noexcept {
+    return v.model != 0 && v.cars[0].x > 0 && v.cars[0].x < 0x7D && v.cars[0].y > 0 && v.cars[0].y < 0x7D;
 }
 
 [[nodiscard]] std::pair<int, int> game_time(WindowContext& ctx) {
@@ -181,8 +194,8 @@ public:
         }
         ScheduleSelection& sel = schedule_selection();
         if (const std::optional<int> s = grid_.slot_of(code)) {
-            if (n->vehicles[static_cast<std::size_t>(*s)].model == 0) {
-                return Step::keep;  // an empty slot has no schedule
+            if (!placed(n->vehicles[static_cast<std::size_t>(*s)])) {
+                return Step::keep;  // 36bd:082a: only a bought vehicle on the map has a schedule
             }
             slot() = *s;
             sel.first_row = 0;
@@ -283,16 +296,13 @@ private:
         return bus_ ? schedule_selection().bus_slot : schedule_selection().slot;
     }
 
-    // The vehicle shown: the last one, or the first bought slot. False when the class has none.
+    // ui_get_event 2965:01e0 on event 0x104 / 0x109: every opening shows the first vehicle of the class that is
+    // bought and placed (head car at x and y 1..124), not the one chosen before or in the right panel. False when
+    // there is none: the event is dropped and nothing opens. The scroll top and the selected row stay.
     bool pick_vehicle(const net::Network& n) {
-        if (n.vehicles[static_cast<std::size_t>(slot())].model != 0 && is_bus(slot()) == bus_) {
-            return true;
-        }
         for (int i = 0; i < grid_.slots(); ++i) {
-            if (n.vehicles[static_cast<std::size_t>(grid_.first_slot() + i)].model != 0) {
+            if (placed(n.vehicles[static_cast<std::size_t>(grid_.first_slot() + i)])) {
                 slot() = grid_.first_slot() + i;
-                schedule_selection().first_row = 0;
-                schedule_selection().row = 0;
                 return true;
             }
         }
@@ -382,29 +392,20 @@ private:
         desk.hover().resume(desk.canvas(), hovered);
     }
 
-    // PASSAGIERE / GÜTER box (8, 106), the name button (106, 106) and the TYP / KM/H / ST rows of P 6.
+    // 36bd:11c8: the load box (1822:1df0 at (33, 122)), the name (at (136, 126)) on the name button (106, 106) and
+    // the TYP / KM/H / ST rows (1822:2026 at (24, 126)) over the rules of P 6.
     void draw_vehicle(WindowContext& ctx) const {
         const net::Vehicle* v = vehicle(ctx, slot());
         ui::Canvas& canvas = ctx.desktop().canvas();
         const formats::BitmapFont* f16 = ctx.desktop().resources().fonts.asc16l;
         const render::Rect name{kToolWindowAt.x + 106, kToolWindowAt.y + 106, 198, 20};
         canvas.box(name.x + 1, name.y + 1, name.x + name.w - 2, name.y + name.h - 2, vcolour::cell);
-        const VehicleTexts& texts = ctx.vehicle_texts();
+        draw_info_frames(ctx, fmt_id_, kToolWindowAt);
+        draw_load_box(ctx, v, kLoadBoxAt);
         if (f16 != nullptr && v != nullptr) {
-            ui::draw_text16(canvas, *f16, vehicle_name(*v), name.x + 25, name.y + 4, ui::colour::black);
-            if (texts.loaded()) {
-                const bool freight = v->model >= 33 && v->model <= 42;
-                std::string s = texts.label[freight ? 4 : 3];
-                while (!s.empty() && (s.back() == ':' || s.back() == ' ')) {
-                    s.pop_back();
-                }
-                const render::Rect b{kToolWindowAt.x + 8, kToolWindowAt.y + 106, 99, 20};
-                canvas.box(b.x + 1, b.y + 1, b.x + b.w - 2, b.y + b.h - 2, vcolour::white);
-                const std::int32_t off = ui::FmtRenderer::centred_text_offset(b.w, s.size());
-                ui::draw_text16(canvas, *f16, s, b.x + off + 1, b.y + 4, vcolour::cell);
-            }
+            ui::draw_text16(canvas, *f16, vehicle_name(*v), kNameAt.x, kNameAt.y, ui::colour::black);
         }
-        draw_vehicle_info(ctx, v, kToolWindowAt.x + 8, kToolWindowAt.y + 134, -1);
+        draw_vehicle_info(ctx, v, kInfoAt.x - 1, kInfoAt.y + 20, -1);
     }
 
     // The rows of 36bd:12ac: name, platform + 1, action pictogram (DS:0x4748), arrival hour (AB rows "--:--"),
@@ -419,11 +420,19 @@ private:
         const ScheduleSelection& sel = schedule_selection();
         for (int r = 0; r < kRows; ++r) {
             const std::int32_t y = kRowsAt.y + 19 * r;
-            for (const Column& c : kColumns) {
-                canvas.box(kRowsAt.x + c.dx, y, kRowsAt.x + c.dx + c.w - 1, y + 17, vcolour::cell);
-            }
             const int index = sel.first_row + r;
-            if (index >= static_cast<int>(net::kStopRows) || f16 == nullptr || n == nullptr) {
+            const bool in_list = index < static_cast<int>(net::kStopRows);
+            const bool empty = !in_list || list_.rows[static_cast<std::size_t>(index)].empty();
+            // 36bd:12ac: the five cells in 0x0B; an empty row in 0x0F with a 0x0B outline.
+            for (const Column& c : kColumns) {
+                const std::int32_t x1 = kRowsAt.x + c.dx;
+                const std::int32_t x2 = x1 + c.w - 1;
+                canvas.box(x1, y, x2, y + 17, empty ? vcolour::interior : vcolour::cell);
+                if (empty) {
+                    canvas.outline(x1, y, x2, y + 17, vcolour::cell);
+                }
+            }
+            if (!in_list || f16 == nullptr || n == nullptr) {
                 continue;
             }
             const net::StopRow& row = list_.rows[static_cast<std::size_t>(index)];
@@ -436,29 +445,56 @@ private:
                 name = std::format("{:02}", row.station);
             }
             name.resize(std::min<std::size_t>(name.size(), 13));
-            const auto text = [&](const std::string& s, const Column& c, std::int32_t dx) {
-                ui::draw_text16(canvas, *f16, s, kRowsAt.x + c.dx + dx, y + 2, ui::colour::black);
+            // 36bd:12ac: the name (28ad:0a08 at x 48), platform (number_print, last cell x 160), times and "1ST"
+            // (cells from x 200 / 264) have their glyph rows 3 below the row top; the strings of 28ad:046c ("qq qq")
+            // and the glyphs of 2965:418f (action pictogram at x 174 / 182, the marks 'q' at 179, 'r' (AV) at 242,
+            // 't' (DP) at 306) 1 below it.
+            const auto text = [&](const std::string& s, std::int32_t x, std::int32_t dy) {
+                ui::draw_text16(canvas, *f16, s, x, y + dy, ui::colour::black);
             };
-            text(name, kColumns[0], 7);
-            text(std::to_string(row.platform + 1), kColumns[1], 6);
-            const int action = row.flags == 0 ? 0 : kFlagIcon[row.flags & 15U];
-            text(std::string{static_cast<char>(0x80 + 2 * action), static_cast<char>(0x81 + 2 * action)}, kColumns[2],
-                 0);
-            if (row.flags == 0) {
-                text("qq qq", kColumns[3], 8);
-                text("qq qq", kColumns[4], 8);
+            text(name, 48, 3);
+            text(std::to_string(row.platform + 1), 160, 3);
+            if (row.flags == 0) {  // DURCH: one pass mark instead of the action, pass marks in both time cells
+                text("q", 179, 1);
+                text("qq qq", 200, 1);
+                text("qq qq", 264, 1);
                 continue;
             }
-            text(row.flags < net::kRowStart ? std::format("{:02}:00", row.hour) : std::string{"--:--"}, kColumns[3], 8);
+            const int action = kFlagIcon[row.flags & 15U];
+            text(std::string{static_cast<char>(0x80 + 2 * action), static_cast<char>(0x81 + 2 * action)}, 174, 1);
+            text(row.flags < net::kRowStart ? std::format("{:02}:00", row.hour) : std::string{"--:--"}, 200, 3);
+            text("r", 242, 1);
             text((row.flags & net::kRowHour) == 0 ? std::format("{:02}:00", row.departure) : ui_text(ctx, "1ST", "1HR"),
-                 kColumns[4], 8);
+                 264, 3);
+            text("t", 306, 1);
         }
         mark_box(ctx, {kRowsAt.x, kRowsAt.y + 19 * sel.row, 280, 18}, true);
+        draw_scroll_bar(ctx);
         desk.hover().resume(desk.canvas(), hovered);
     }
 
-    // BAHNHOF / HALTESTELLE statistics of the selected row's station (36bd:1748; transport.md 4.6: passengers =
-    // stat 6 x 10, freight = stat 10 x 2, rank = 1 + stations with more revenue, stat 8).
+    // 337a:000e(24, 224, last index, 8, 9, scroll top) and 337a:02fa: the track of P 79 (series 9: 3 x 28 cells of 4
+    // px) between the arrows, x 24..36, y 225..335, with the white thumb (outline 0x90) of 8 rows of the last index.
+    void draw_scroll_bar(WindowContext& ctx) const {
+        ui::Canvas& canvas = ctx.desktop().canvas();
+        constexpr std::int32_t x1 = 24;
+        constexpr std::int32_t y1 = 225;
+        constexpr std::int32_t x2 = x1 + 4 * 3;
+        constexpr std::int32_t y2 = y1 + 4 * 28 - 2;
+        const std::int32_t total = net::stop_list_last(list_);
+        const std::int32_t top = schedule_selection().first_row;
+        const std::int32_t thumb = (y2 - y1) * kRows / total;
+        canvas.box(x1, y1 - 1, x2, y2, vcolour::interior);
+        chart::draw_grid(canvas, x1, y1 - 1, kTrackSeries);
+        canvas.line(x1, y1 - 1, x2, y1 - 1, vcolour::cell);
+        canvas.line(x1, y2 + 1, x2, y2 + 1, vcolour::cell);
+        const std::int32_t t = total - top == kRows ? y2 - thumb : ((y2 - y1) * top / total) + y1;
+        canvas.box(x1, t, x2, t + thumb, vcolour::white);
+        canvas.outline(x1, t, x2, t + thumb, kThumbOutline);
+    }
+
+    // BAHNHOF / HALTESTELLE statistics of the selected row's station (36bd:1748; passengers = stat 6 x 10, freight =
+    // stat 10 x 10, rank = 1 + stations with more revenue, stat 8 - the rank routine 1142:1136 is not traced).
     void draw_station(WindowContext& ctx) const {
         const net::Network* n = ctx.network();
         const formats::BitmapFont* f16 = ctx.desktop().resources().fonts.asc16l;
@@ -468,33 +504,34 @@ private:
         const ScheduleSelection& sel = schedule_selection();
         const net::StopTable& table = table_of(*n, slot());
         ui::Canvas& canvas = ctx.desktop().canvas();
-        const std::int32_t name_x = kToolWindowAt.x + 392;
-        const std::int32_t name_y = kToolWindowAt.y + 9;
-        canvas.box(name_x, name_y + 1, kToolWindowAt.x + 312 + 254, name_y + 18, vcolour::white);
         const int index = sel.first_row + sel.row;
         const bool has = index < static_cast<int>(net::kStopRows) &&
                          !list_.rows[static_cast<std::size_t>(index)].empty() &&
                          list_.rows[static_cast<std::size_t>(index)].station < table.count();
         const std::size_t stop = has ? list_.rows[static_cast<std::size_t>(index)].station : 0U;
+        // 36bd:1748: an empty row leaves the name and the numbers as they were (only the pictures change).
         if (has) {
-            ui::draw_text16(canvas, *f16, stop_name(table, stop), name_x, name_y + 4, ui::colour::black);
-        }
-        const std::int32_t value_x = kToolWindowAt.x + 556;
-        const auto stat = [&](std::size_t k) { return has ? static_cast<std::int32_t>(table.stat(stop, k)) : 0; };
-        std::int32_t rank = 1;
-        if (has) {
+            canvas.box(415, 27, 575, 42, vcolour::white);
+            ui::draw_text16(canvas, *f16, stop_name(table, stop), 415, 29, ui::colour::black);
+            std::int32_t rank = 1;
             for (std::size_t i = 0; i < table.count(); ++i) {
                 if (table.active(i) && table.stat(i, net::kStatRevenue) > table.stat(stop, net::kStatRevenue)) {
                     ++rank;
                 }
             }
-        }
-        draw_count(ctx, stat(net::kStatPassengers) * 10, value_x, kToolWindowAt.y + 35, 6, !has);
-        if (bus_) {
-            draw_count(ctx, rank, value_x, kToolWindowAt.y + 54, 6, !has);
-        } else {
-            draw_count(ctx, stat(net::kStatFreight) * 2, value_x, kToolWindowAt.y + 54, 6, !has);
-            draw_count(ctx, rank, value_x, kToolWindowAt.y + 73, 6, !has);
+            // Passengers and freight by 28ad:00e6 (grey, units cell: the stat x 10, 10 cells), the rank by 28ad:066e
+            // (mode 1, 5 cells); last cells at x 568, rows y 53 / 72 / 91 (buses: passengers, rank).
+            const auto stat = [&](std::size_t k) { return static_cast<std::int32_t>(table.stat(stop, k)); };
+            const auto money = [&](std::int32_t v, std::int32_t y) {
+                draw_field(ctx, ui::number_cells(v, 10, ui::number_format::grey_plain), 568, y, 10, vcolour::interior);
+            };
+            money(stat(net::kStatPassengers), 53);
+            if (bus_) {
+                draw_count(ctx, rank, 568, 72, 5);
+            } else {
+                money(stat(net::kStatFreight), 72);
+                draw_count(ctx, rank, 568, 91, 5);
+            }
         }
         draw_pictures(ctx, table, has ? std::optional<std::size_t>{stop} : std::nullopt);
     }
