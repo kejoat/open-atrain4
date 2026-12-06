@@ -65,6 +65,18 @@ TEST_CASE("COL rejects bad sizes and values above 63", "[formats][palette]") {
     CHECK_THROWS_WITH(read_col(MemorySource("b.col", bad)), ContainsSubstring("entry 100") && ContainsSubstring("64"));
 }
 
+TEST_CASE("dac_view: 8-bit values lose their low two bits, then widen like a 6-bit bank", "[formats][palette]") {
+    Palette p;
+    p.colors[0] = {0, 3, 255};
+    p.colors[1] = {4, 130, 131};
+    p.colors[2] = {252, 251, 7};
+    const Palette d = dac_view(p);
+    CHECK(d.colors[0] == Rgb{0, 0, 255});
+    CHECK(d.colors[1] == Rgb{expand_6bit(1), expand_6bit(32), expand_6bit(32)});
+    CHECK(d.colors[2] == Rgb{255, expand_6bit(62), expand_6bit(1)});
+    CHECK(dac_view(d) == d);  // a widened 6-bit value stays
+}
+
 TEST_CASE("greyscale ramp", "[formats][palette]") {
     const Palette p = greyscale_palette();
     CHECK(p.colors[0] == Rgb{0, 0, 0});

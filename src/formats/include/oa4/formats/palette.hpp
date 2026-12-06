@@ -42,6 +42,10 @@ struct Palette {
 // `.PAL`: exactly 768 bytes, 8-bit RGB.
 [[nodiscard]] Palette read_pal(const ByteSource& source);
 
+// An 8-bit palette as the VGA DAC shows it: each value >> 2 to 6 bits, then widened with expand_6bit. The game writes
+// `.PAL` files (news pictures) and the MUX palette chunks this way (palettes.md), so the low two bits are lost.
+[[nodiscard]] Palette dac_view(const Palette& palette) noexcept;
+
 // `.COL`: N banks of 768 bytes with 6-bit VGA values; size must be a non-zero multiple of 768.
 class ColBanks {
 public:

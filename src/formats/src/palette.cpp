@@ -31,6 +31,17 @@ Palette greyscale_palette() {
     return palette;
 }
 
+Palette dac_view(const Palette& palette) noexcept {
+    Palette out;
+    for (std::size_t i = 0; i < Palette::kColors; ++i) {
+        const Rgb& c = palette.colors[i];
+        out.colors[i] = {expand_6bit(static_cast<std::uint8_t>(c.r >> 2U)),
+                         expand_6bit(static_cast<std::uint8_t>(c.g >> 2U)),
+                         expand_6bit(static_cast<std::uint8_t>(c.b >> 2U))};
+    }
+    return out;
+}
+
 Palette read_pal(const ByteSource& source) {
     if (source.size() != Palette::kBytes) {
         detail::fail(source.name(), ": a .PAL file must be ", Palette::kBytes, " bytes, size is ", source.size());

@@ -95,7 +95,8 @@ AssetCache::AssetCache(const DataSet& data, ModAssets* mods) : data_(data), mods
                     palettes_.push_back({std::format("{} #{}", f.key, b), with_mod(f.key, b, banks.bank(b))});
                 }
             } else if (f.kind == AssetKind::palette_pal) {
-                palettes_.push_back({f.key, with_mod(f.key, std::nullopt, read_pal(FileSource(f.path)))});
+                // The game writes a .PAL to the DAC as v >> 2 (news pictures): keep what the screen shows.
+                palettes_.push_back({f.key, dac_view(with_mod(f.key, std::nullopt, read_pal(FileSource(f.path))))});
             }
         } catch (const std::exception& e) {
             add_error(f.label() + ": " + e.what());

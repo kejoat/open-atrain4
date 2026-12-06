@@ -379,11 +379,9 @@ Palette mux_palette(std::span<const std::uint8_t> bytes, const std::string& what
     }
     Palette p;
     for (std::size_t i = 0; i < Palette::kColors; ++i) {
-        p.colors[i] = {expand_6bit(static_cast<std::uint8_t>(bytes[3 * i] >> 2U)),
-                       expand_6bit(static_cast<std::uint8_t>(bytes[3 * i + 1] >> 2U)),
-                       expand_6bit(static_cast<std::uint8_t>(bytes[3 * i + 2] >> 2U))};
+        p.colors[i] = {bytes[3 * i], bytes[3 * i + 1], bytes[3 * i + 2]};
     }
-    return p;
+    return dac_view(p);
 }
 
 void apply_mux_frame(std::span<const std::uint8_t> record, std::span<std::uint8_t> screen,
