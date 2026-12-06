@@ -43,10 +43,13 @@ public:
     // Inclusive range; two bytes so that wide ranges are reachable.
     std::int32_t in(std::int32_t lo, std::int32_t hi) noexcept {
         const auto span = static_cast<std::uint32_t>(hi - lo) + 1U;
-        const std::uint32_t v = u8() | (static_cast<std::uint32_t>(u8()) << 8U);
+        const std::uint32_t low = u8();
+        const std::uint32_t v = low | (static_cast<std::uint32_t>(u8()) << 8U);
         return lo + static_cast<std::int32_t>(v % span);
     }
-    bool one_in(std::uint32_t n) noexcept { return u8() % n == 0; }
+    bool one_in(std::uint32_t n) noexcept { return static_cast<std::uint32_t>(u8()) % n == 0; }
+    // An index below n.
+    std::size_t pick(std::size_t n) noexcept { return static_cast<std::size_t>(u8()) % n; }
 
 private:
     std::span<const std::uint8_t> data_;
@@ -107,7 +110,7 @@ inline std::string stack_hex(ByteReader& r) {
     s[3] = 0x00;
     const std::int32_t n = r.in(0, 3);
     for (std::int32_t i = 0; i < n; ++i) {
-        s[static_cast<std::size_t>(r.in(0, 15))] = kPool[r.u8() % std::size(kPool)];
+        s[static_cast<std::size_t>(r.in(0, 15))] = kPool[r.pick(std::size(kPool))];
     }
     std::string hex = stack_to_hex(s);
     if (r.one_in(16)) {
@@ -123,7 +126,7 @@ inline Command sim(const sc::Command& c) {
 // One command of any family; `raw` allows the format-tier edits.
 inline Command command(ByteReader& r, const Document& doc, bool raw) {
     const tr::Tables& tables = doc.network().tables;
-    const std::uint8_t kind = r.u8() % (raw ? 40 : 34);
+    const std::size_t kind = r.pick(raw ? 40 : 34);
     switch (kind) {
         case 0:
         case 1: {
@@ -237,7 +240,7 @@ inline Command command(ByteReader& r, const Document& doc, bool raw) {
         case 20: {
             const MapCell c = cell(r);
             static constexpr const char* kTools[] = {"raise", "lower", "level", "smooth", "set", "water", "bogus"};
-            return TerrainEdit{.tool = kTools[r.u8() % std::size(kTools)],
+            return TerrainEdit{.tool = kTools[r.pick(std::size(kTools))],
                                .x = c.x,
                                .y = c.y,
                                .radius = r.in(-1, 9),
@@ -326,7 +329,7 @@ inline Command command(ByteReader& r, const Document& doc, bool raw) {
             return SetTrackPiece{.x = c.x,
                                  .y = c.y,
                                  .level = level(r),
-                                 .sprite = r.one_in(5) ? r.in(0, 255) : kPieces[r.u8() % std::size(kPieces)]};
+                                 .sprite = r.one_in(5) ? r.in(0, 255) : kPieces[r.pick(std::size(kPieces))]};
         }
         // --- raw edits (Options::raw) ---
         case 34:
@@ -400,7 +403,7 @@ inline std::optional<std::string> run_case(std::span<const std::uint8_t> input, 
     while (!r.done() && ops < options.max_ops) {
         ++ops;
         const std::string before = doc->state_hash();
-        const std::uint8_t op = r.u8() % 16;
+        const std::size_t op = r.pick(16);
         try {
             if (op == 0 && !doc->in_transaction()) {  // undo
                 const std::size_t cursor = doc->history().cursor();
