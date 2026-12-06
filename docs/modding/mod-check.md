@@ -91,6 +91,7 @@ file of a mod that has only a ui script) is checked with the ui rules, all other
 | `no-library` | error | sim, ui | `os`, `io`, `debug` and `package` do not exist in the sandbox: the call fails when it runs. |
 | `no-function` | error | sim, ui | `load`, `loadfile`, `dofile`, `collectgarbage`, `warn` and `string.dump` do not exist in the sandbox. |
 | `sim-math` | error | sim | `math.random`, `math.randomseed` and `sin cos tan asin acos atan exp log` do not exist in the sim context (their results differ between PCs); draw numbers with `oa4.random(lo, hi)`. |
+| `sim-pack` | error | sim | `string.pack`, `string.unpack` or `string.packsize` with the option `l`, `L`, `T` or `!` without a size: their sizes differ between PCs, so the sim context refuses them; use sized options such as `i8`. |
 | `unknown-api` | error | sim, ui | An `oa4.*` name the Lua API does not have in this context: a typo, or a ui function in a sim script (or the other way round). The reference is lua-api.md. |
 | `unknown-command` | error | ui | `oa4.commands.<name>` with a name that is not a player command (list in lua-api.md). |
 | `rule-key` | error | sim, ui | `oa4.rules.get` with a literal key that is not in the rule catalogue (rules.md). |
@@ -100,6 +101,7 @@ file of a mod that has only a ui script) is checked with the ui rules, all other
 | `state-outside-storage` | warning | sim | A top-level `local` that a function changes (assignment, field assignment, `table.insert` / `table.remove`): it is lost on save/load, so the loaded game takes another course. Keep game state in `oa4.storage`; caches rebuilt in a `game.init` or `game.load` handler are fine and not reported. |
 | `text-key` | warning | sim, ui | `oa4.text`, `oa4.messages.show`, `oa4.ui.message` or `oa4.ui.extras_entry` with a literal key that `texts/en.json` (member "mod") does not have: English players (and, without a German text, everyone) see `[key]`. |
 | `unterminated` | error | sim, ui | A string or long comment that never ends; the check stops reading the file there (the load reports the syntax error). |
+| `check-limit` | warning | sim, ui | The check reads at most 1 MiB of a file and lists at most 500 findings per file; the rest is not checked. |
 <!-- end of generated part -->
 
 `openA4-cli mod lint-rules` prints the same list; the test `cli.lint-rules-doc` keeps this table in step with the

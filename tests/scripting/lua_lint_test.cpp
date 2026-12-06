@@ -2,6 +2,7 @@
 // comments and strings ignored, locals shadowing the globals, the context split and the literal text keys.
 #include "oa4/scripting/lua_lint.hpp"
 
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <string>
 #include <string_view>
@@ -110,4 +111,54 @@ TEST_CASE("lua lint: text keys and unterminated strings", "[scripting][lint]") {
     CHECK(r.text_keys[1].line == 2);
     CHECK(rules_of("local a = 1\nlocal s = 'never ends\nlocal b = 2") == Found{"unterminated@2"});
     CHECK(rules_of("--[[ open comment\n\nos.time()") == Found{"unterminated@1"});
+}
+
+TEST_CASE("lua lint: platform-dependent string.pack options in the sim context", "[scripting][lint]") {
+    CHECK(rules_of("local n = string.packsize('l')\nlocal s = string.pack(\"<i4!\", 1)") ==
+          Found{"sim-pack@1", "sim-pack@2"});
+    CHECK(rules_of("local s = string.pack('<i8I4!8', 1, 2)\nlocal t = string.unpack(fmt, s)").empty());
+    CHECK(rules_of("local n = string.packsize('l')", Context::ui).empty());
+}
+
+// Security re-review R6: crafted sources must not make the check quadratic or its report huge.
+TEST_CASE("lua lint: large and crafted sources stay linear and bounded", "[scripting][lint][security]") {
+    SECTION("a table constructor with 200,000 keys (poc/lintquad)") {
+        std::string source = "local t = {";
+        for (int i = 0; i < 200'000; ++i) {
+            source += "a=1,";
+        }
+        source += "}\n";
+        CHECK(lint_lua(source, Context::sim).findings.empty());
+    }
+    SECTION("findings are capped") {
+        std::string source;
+        for (int i = 0; i < 20'000; ++i) {
+            source += "local x" + std::to_string(i) + " = 1 / 2\n";
+        }
+        const LintResult r = lint_lua(source, Context::sim);
+        REQUIRE(r.findings.size() == 501);
+        CHECK(r.findings.back().rule == "check-limit");
+    }
+    SECTION("deep nesting and headers without parentheses") {
+        std::string source = "local s = 0\nfunction f()\n";
+        for (int i = 0; i < 20'000; ++i) {
+            source += "do local y = 1 s = y ";
+        }
+        for (int i = 0; i < 20'000; ++i) {
+            source += "end ";
+        }
+        source += "\nend\n";
+        for (int i = 0; i < 20'000; ++i) {
+            source += "function ";
+        }
+        const LintResult r = lint_lua(source, Context::sim);
+        CHECK(std::ranges::count(r.findings, std::string_view("state-outside-storage"), &LintFinding::rule) == 1);
+    }
+    SECTION("files above 1 MiB are checked in part") {
+        std::string source(2 * 1024 * 1024, ' ');
+        source[100] = '\n';
+        source += "os.time()\n";
+        const auto found = rules_of(source);
+        CHECK(found == Found{"check-limit@1"});
+    }
 }

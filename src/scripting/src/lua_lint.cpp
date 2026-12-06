@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <format>
+#include <map>
 #include <set>
 #include <string>
 #include <string_view>
@@ -26,6 +27,9 @@ constexpr std::array kRules{
     LintRule{"sim-math", LintSeverity::error, kInSim,
              "`math.random`, `math.randomseed` and `sin cos tan asin acos atan exp log` do not exist in the sim "
              "context (their results differ between PCs); draw numbers with `oa4.random(lo, hi)`."},
+    LintRule{"sim-pack", LintSeverity::error, kInSim,
+             "`string.pack`, `string.unpack` or `string.packsize` with the option `l`, `L`, `T` or `!` without a "
+             "size: their sizes differ between PCs, so the sim context refuses them; use sized options such as `i8`."},
     LintRule{"unknown-api", LintSeverity::error, kInBoth,
              "An `oa4.*` name the Lua API does not have in this context: a typo, or a ui function in a sim script "
              "(or the other way round). The reference is lua-api.md."},
@@ -53,7 +57,18 @@ constexpr std::array kRules{
     LintRule{"unterminated", LintSeverity::error, kInBoth,
              "A string or long comment that never ends; the check stops reading the file there (the load reports the "
              "syntax error)."},
+    LintRule{"check-limit", LintSeverity::warning, kInBoth,
+             "The check reads at most 1 MiB of a file and lists at most 500 findings per file; the rest is not "
+             "checked."},
 };
+
+// Bounds of the check (security re-review R6): a crafted file must not make `mod check` slow or huge.
+constexpr std::size_t kMaxSourceBytes = std::size_t{1} * 1024 * 1024;
+constexpr std::size_t kMaxFindings = 500;
+constexpr std::size_t kMaxTextKeys = 1000;
+constexpr std::size_t kMaxNameInMessage = 120;
+constexpr std::size_t kMaxSuffixSteps = 64;  // .field / [index] steps followed after a name (assignment targets)
+constexpr std::size_t kNone = static_cast<std::size_t>(-1);
 
 enum class Kind : std::uint8_t { name, number, string, op };
 
@@ -245,7 +260,7 @@ bool is_keyword(std::string_view name) noexcept {
 
 class Checker {
 public:
-    Checker(std::vector<Token> tokens, Context context) : t_(std::move(tokens)), context_(context) {}
+    Checker(std::vector<Token> tokens, Context context) : t_(std::move(tokens)), context_(context) { match_brackets(); }
 
     LintResult run() {
         collect_declarations();
@@ -267,18 +282,72 @@ public:
     void add(std::string_view rule_id, int line, std::string message) {
         const LintRule* rule = find_lint_rule(rule_id);
         const std::uint8_t bit = context_ == Context::sim ? kInSim : kInUi;
-        if (rule == nullptr || (rule->contexts & bit) == 0) {
+        if (rule == nullptr || (rule->contexts & bit) == 0 || !seen_.emplace(rule->id, line).second) {
             return;
         }
-        const bool seen = std::ranges::any_of(
-            result_.findings, [&](const LintFinding& f) { return f.rule == rule->id && f.line == line; });
-        if (!seen) {
-            result_.findings.push_back(
-                {.rule = rule->id, .severity = rule->severity, .line = line, .message = std::move(message)});
+        if (result_.findings.size() >= kMaxFindings) {
+            if (!findings_capped_) {
+                findings_capped_ = true;
+                const LintRule* limit = find_lint_rule("check-limit");
+                result_.findings.push_back({.rule = limit->id,
+                                            .severity = limit->severity,
+                                            .line = line,
+                                            .message = std::format("more than {} findings; the rest of the file is "
+                                                                   "not listed",
+                                                                   kMaxFindings)});
+            }
+            return;
         }
+        result_.findings.push_back(
+            {.rule = rule->id, .severity = rule->severity, .line = line, .message = std::move(message)});
     }
 
 private:
+    // One forward pass with a bracket stack: the innermost open bracket before each token and the closing partner of
+    // each '[' (the per-token questions below are then O(1), not a backward scan each: quadratic on crafted files).
+    void match_brackets() {
+        enclosing_.assign(t_.size(), '\0');
+        match_.assign(t_.size(), kNone);
+        std::vector<std::size_t> open;
+        for (std::size_t i = 0; i < t_.size(); ++i) {
+            enclosing_[i] = open.empty() ? '\0' : t_[open.back()].text.front();
+            const Token& t = t_[i];
+            if (t.kind != Kind::op) {
+                continue;
+            }
+            if (t.text == "(" || t.text == "[" || t.text == "{") {
+                open.push_back(i);
+            } else if ((t.text == ")" || t.text == "]" || t.text == "}") && !open.empty()) {
+                match_[open.back()] = i;
+                open.pop_back();
+            }
+        }
+    }
+
+    // The token after a function's name (`function a.b:c(`): its '(' or kNone.
+    [[nodiscard]] std::size_t function_paren(std::size_t i) const noexcept {
+        std::size_t j = i + 1;
+        while (j < t_.size() && (t_[j].kind == Kind::name || is_op(t_[j], ".") || is_op(t_[j], ":"))) {
+            ++j;
+        }
+        return j < t_.size() && is_op(t_[j], "(") ? j : kNone;
+    }
+
+    // Parameter names after the '(' at `paren` (names, ',' and '...' only; stops at anything else).
+    template <typename Fn>
+    void each_parameter(std::size_t paren, Fn&& fn) const {
+        if (paren == kNone) {
+            return;
+        }
+        for (std::size_t j = paren + 1; j < t_.size(); ++j) {
+            if (t_[j].kind == Kind::name) {
+                fn(t_[j].text);
+            } else if (!is_op(t_[j], ",") && !is_op(t_[j], "...")) {
+                return;
+            }
+        }
+    }
+
     // A name that starts a primary expression: not a field (`x.os`, `x:os`) and not a table key (`{ os = 1 }`).
     [[nodiscard]] bool expression_start(std::size_t i) const noexcept {
         if (i > 0 &&
@@ -287,27 +356,7 @@ private:
         }
         const bool key = i + 1 < t_.size() && is_op(t_[i + 1], "=") && i > 0 &&
                          (is_op(t_[i - 1], "{") || is_op(t_[i - 1], ",") || is_op(t_[i - 1], ";"));
-        return !key || !inside_table_constructor(i);
-    }
-
-    // True when the innermost open bracket before `i` is `{`.
-    [[nodiscard]] bool inside_table_constructor(std::size_t i) const noexcept {
-        int depth = 0;
-        for (std::size_t j = i; j-- > 0;) {
-            const Token& t = t_[j];
-            if (t.kind != Kind::op) {
-                continue;
-            }
-            if (t.text == ")" || t.text == "]" || t.text == "}") {
-                ++depth;
-            } else if (t.text == "(" || t.text == "[" || t.text == "{") {
-                if (depth == 0) {
-                    return t.text == "{";
-                }
-                --depth;
-            }
-        }
-        return false;
+        return !key || enclosing_[i] != '{';
     }
 
     // Names declared as locals, parameters or loop variables anywhere (they shadow the globals of the rules), and the
@@ -351,18 +400,11 @@ private:
                 }
             } else if (tok.text == "function") {
                 ++blocks;
-                std::size_t j = i + 1;
+                const std::size_t j = i + 1;
                 if (j < t_.size() && t_[j].kind == Kind::name && (j + 1 >= t_.size() || is_op(t_[j + 1], "("))) {
                     declared_.emplace(t_[j].text);  // function name() ... end: a global or local name
                 }
-                while (j < t_.size() && !is_op(t_[j], "(")) {
-                    ++j;
-                }
-                for (++j; j < t_.size() && !is_op(t_[j], ")"); ++j) {
-                    if (t_[j].kind == Kind::name) {
-                        declared_.emplace(t_[j].text);
-                    }
-                }
+                each_parameter(function_paren(i), [this](std::string_view name) { declared_.emplace(name); });
             } else if (tok.text == "do" || tok.text == "if" || tok.text == "repeat") {
                 ++blocks;
             } else if ((tok.text == "end" || tok.text == "until") && blocks > 0) {
@@ -387,7 +429,7 @@ private:
             return;
         }
         std::string dotted(head);
-        for (std::size_t k = 1; k < chain.size(); ++k) {
+        for (std::size_t k = 1; k < chain.size() && dotted.size() < kMaxNameInMessage; ++k) {
             dotted += ".";
             dotted += chain[k];
         }
@@ -398,6 +440,13 @@ private:
             add("no-function", line, std::format("`{}` is not available", head));
         } else if (head == "string" && chain.size() > 1 && chain[1] == "dump") {
             add("no-function", line, "`string.dump` is not available");
+        } else if (head == "string" && chain.size() == 2 &&
+                   (chain[1] == "pack" || chain[1] == "unpack" || chain[1] == "packsize")) {
+            if (const Token* format = literal_arg(j); format != nullptr && platform_pack_format(format->text)) {
+                add("sim-pack", line,
+                    std::format("`string.{}` format \"{}\" has a platform-dependent option", chain[1],
+                                format->text.substr(0, 40)));
+            }
         } else if (head == "math" && chain.size() > 1) {
             static constexpr std::array<std::string_view, 10> kSimMath{"random", "randomseed", "sin",  "cos", "tan",
                                                                        "asin",   "acos",       "atan", "exp", "log"};
@@ -457,15 +506,33 @@ private:
         }
     }
 
+    // The literal first argument of a call whose name ends before token j (f "x" or f("x", ...)), or nullptr.
+    [[nodiscard]] const Token* literal_arg(std::size_t j) const noexcept {
+        if (j < t_.size() && t_[j].kind == Kind::string) {
+            return &t_[j];  // f "key"
+        }
+        if (j + 1 < t_.size() && is_op(t_[j], "(") && t_[j + 1].kind == Kind::string && j + 2 < t_.size() &&
+            (is_op(t_[j + 2], ")") || is_op(t_[j + 2], ","))) {
+            return &t_[j + 1];
+        }
+        return nullptr;
+    }
+
+    // A string.pack format with an option the sandbox refuses in the sim context (library.cpp, check_pack_format).
+    [[nodiscard]] static bool platform_pack_format(std::string_view format) noexcept {
+        for (std::size_t i = 0; i < format.size(); ++i) {
+            const char c = format[i];
+            if (c == 'l' || c == 'L' || c == 'T' ||
+                (c == '!' && (i + 1 >= format.size() || !is_digit(format[i + 1])))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // oa4.rules.get("key"), oa4.text("key", ...) and the other text functions with a literal first argument.
     void check_literal_args(const std::string& dotted, std::size_t j, int line) {
-        const Token* literal = nullptr;
-        if (j < t_.size() && t_[j].kind == Kind::string) {
-            literal = &t_[j];  // f "key"
-        } else if (j + 1 < t_.size() && is_op(t_[j], "(") && t_[j + 1].kind == Kind::string && j + 2 < t_.size() &&
-                   (is_op(t_[j + 2], ")") || is_op(t_[j + 2], ","))) {
-            literal = &t_[j + 1];
-        }
+        const Token* literal = literal_arg(j);
         if (literal == nullptr) {
             return;
         }
@@ -475,8 +542,9 @@ private:
             if (std::ranges::none_of(catalogue, [&](const sim::RuleDef& d) { return d.key == key; })) {
                 add("rule-key", line, std::format("\"{}\" is not a rule key", key));
             }
-        } else if (dotted == "oa4.text" || dotted == "oa4.messages.show" || dotted == "oa4.ui.message" ||
-                   dotted == "oa4.ui.extras_entry") {
+        } else if ((dotted == "oa4.text" || dotted == "oa4.messages.show" || dotted == "oa4.ui.message" ||
+                    dotted == "oa4.ui.extras_entry") &&
+                   result_.text_keys.size() < kMaxTextKeys) {
             result_.text_keys.push_back({.line = line, .function = dotted, .key = key});
         }
     }
@@ -492,8 +560,31 @@ private:
         };
         std::vector<Block> blocks;
         std::set<std::string, std::less<>> loop_names;  // of a `for`, until its `do` opens the block
-        const auto shadowed = [&blocks](std::string_view name) {
-            return std::ranges::any_of(blocks, [name](const Block& b) { return b.names.contains(name); });
+        // Counters instead of a walk over all open blocks per name (deep nesting made that quadratic).
+        std::map<std::string, std::size_t, std::less<>> shadows;  // name -> open blocks that declare it
+        std::size_t functions = 0;                                // open function blocks
+        const auto shadowed = [&shadows](std::string_view name) {
+            const auto it = shadows.find(name);
+            return it != shadows.end() && it->second > 0;
+        };
+        const auto declare = [&blocks, &shadows](std::string_view name) {
+            if (blocks.back().names.emplace(name).second) {
+                ++shadows[std::string(name)];
+            }
+        };
+        const auto push = [&](Block b) {
+            for (const std::string& name : b.names) {
+                ++shadows[name];
+            }
+            functions += b.function ? 1U : 0U;
+            blocks.push_back(std::move(b));
+        };
+        const auto pop = [&] {
+            for (const std::string& name : blocks.back().names) {
+                --shadows.find(name)->second;
+            }
+            functions -= blocks.back().function ? 1U : 0U;
+            blocks.pop_back();
         };
         for (std::size_t i = 0; i < t_.size(); ++i) {
             const Token& tok = t_[i];
@@ -503,16 +594,8 @@ private:
             const bool lifecycle = !blocks.empty() && blocks.back().lifecycle;
             if (tok.text == "function") {
                 Block b{.function = true, .lifecycle = lifecycle || lifecycle_handler(i), .names = {}};
-                std::size_t j = i + 1;
-                while (j < t_.size() && !is_op(t_[j], "(")) {
-                    ++j;
-                }
-                for (++j; j < t_.size() && !is_op(t_[j], ")"); ++j) {
-                    if (t_[j].kind == Kind::name) {
-                        b.names.emplace(t_[j].text);
-                    }
-                }
-                blocks.push_back(std::move(b));
+                each_parameter(function_paren(i), [&b](std::string_view name) { b.names.emplace(name); });
+                push(std::move(b));
                 continue;
             }
             if (tok.text == "for") {
@@ -526,11 +609,11 @@ private:
                 continue;
             }
             if (tok.text == "do" || tok.text == "if" || tok.text == "repeat") {
-                blocks.push_back({.function = false, .lifecycle = lifecycle, .names = std::exchange(loop_names, {})});
+                push({.function = false, .lifecycle = lifecycle, .names = std::exchange(loop_names, {})});
                 continue;
             }
             if ((tok.text == "end" || tok.text == "until") && !blocks.empty()) {
-                blocks.pop_back();
+                pop();
                 continue;
             }
             if (tok.text == "local") {
@@ -542,7 +625,7 @@ private:
                     ++j;  // local function f: f is a local of this block
                 }
                 while (j < t_.size() && t_[j].kind == Kind::name) {
-                    blocks.back().names.emplace(t_[j].text);
+                    declare(t_[j].text);
                     if (j + 1 >= t_.size() || !is_op(t_[j + 1], ",")) {
                         break;
                     }
@@ -550,7 +633,7 @@ private:
                 }
                 continue;
             }
-            const bool in_function = std::ranges::any_of(blocks, &Block::function);
+            const bool in_function = functions > 0;
             if (!in_function || lifecycle || !top_level_.contains(tok.text) || shadowed(tok.text) ||
                 !expression_start(i)) {
                 continue;
@@ -576,18 +659,11 @@ private:
     // name, name.field..., name[...]... followed by `=`.
     [[nodiscard]] bool assigned_at(std::size_t i) const noexcept {
         std::size_t j = i + 1;
-        while (j < t_.size()) {
+        for (std::size_t steps = 0; j < t_.size() && steps < kMaxSuffixSteps; ++steps) {
             if (is_op(t_[j], ".") && j + 1 < t_.size() && t_[j + 1].kind == Kind::name) {
                 j += 2;
-            } else if (is_op(t_[j], "[")) {
-                int depth = 0;
-                for (; j < t_.size(); ++j) {
-                    depth += is_op(t_[j], "[") ? 1 : is_op(t_[j], "]") ? -1 : 0;
-                    if (depth == 0) {
-                        break;
-                    }
-                }
-                ++j;
+            } else if (is_op(t_[j], "[") && match_[j] != kNone) {
+                j = match_[j] + 1;
             } else {
                 break;
             }
@@ -605,6 +681,10 @@ private:
     Context context_;
     std::set<std::string, std::less<>> declared_;
     std::set<std::string, std::less<>> top_level_;
+    std::vector<char> enclosing_;     // per token: innermost open bracket before it ('(', '[', '{' or 0)
+    std::vector<std::size_t> match_;  // per '[' token: its ']' (kNone if unclosed)
+    std::set<std::pair<std::string_view, int>> seen_;  // (rule, line) of the findings so far
+    bool findings_capped_ = false;
     LintResult result_;
 };
 
@@ -633,11 +713,23 @@ std::string lint_rules_markdown() {
 }
 
 LintResult lint_lua(std::string_view source, Context context) {
+    const bool cut = source.size() > kMaxSourceBytes;
+    if (cut) {
+        source = source.substr(0, kMaxSourceBytes);
+        if (const std::size_t newline = source.rfind('\n'); newline != std::string_view::npos) {
+            source = source.substr(0, newline + 1);  // whole lines only
+        }
+    }
     Lexer lexer(source);
     std::vector<Token> tokens = lexer.run();
     const int broken = lexer.broken_line();
     Checker checker(std::move(tokens), context);
-    if (broken != 0) {
+    if (cut) {
+        checker.add("check-limit", 1,
+                    std::format("the file has more than {} bytes; only the first {} are checked", kMaxSourceBytes,
+                                source.size()));
+    }
+    if (broken != 0 && !cut) {
         checker.add("unterminated", broken, "a string or long comment starts here and never ends");
     }
     return checker.run();
