@@ -14,6 +14,7 @@
     .\build.ps1 clean
     .\build.ps1 -BuildDir local\build\agent-x   # own build folder (parallel builds)
     .\build.ps1 test -Shuffle -Repeat 20 -TestRegex shuffled   # whole suite in random order, 20 runs (flaky tests)
+    .\build.ps1 -Changed            # build, then only the tests the changes since origin/main can affect
 #>
 [CmdletBinding()]
 param(
@@ -27,7 +28,11 @@ param(
     # Repeat every selected test up to N times, stopping at the first failure (ctest --repeat until-fail:N)
     [ValidateRange(1, 10000)][int]$Repeat = 1,
     # Only the tests whose name matches this regular expression (ctest -R), e.g. 'shuffled' or 'building tools'
-    [string]$TestRegex
+    [string]$TestRegex,
+    # Only the tests the changes since the merge base with -Base can affect (scripts/ci/affected_tests.py): the full
+    # suite when a change cannot be mapped to a module, none for docs-only changes
+    [switch]$Changed,
+    [string]$Base = 'origin/main'
 )
 $ErrorActionPreference = 'Stop'
 $Repo = $PSScriptRoot
@@ -44,6 +49,9 @@ if (-not $env:CI) {
     $env:CTEST_PARALLEL_LEVEL = "$jobs"
     $env:VCPKG_MAX_CONCURRENCY = "$jobs"
     Write-Verbose "BelowNormal priority, $jobs jobs"
+} elseif (-not $env:CTEST_PARALLEL_LEVEL) {
+    # CI: the runner is ours alone, so the tests use every core (the suite is parallel-safe, #44)
+    $env:CTEST_PARALLEL_LEVEL = "$([Environment]::ProcessorCount)"
 }
 
 # Tools and caches (vcpkg, downloads, binary cache) are shared: in a linked git worktree they come from the main
@@ -122,6 +130,48 @@ function Initialize-Vcpkg {
     New-Item -ItemType Directory -Force $env:VCPKG_DOWNLOADS, $env:VCPKG_DEFAULT_BINARY_CACHE | Out-Null
 }
 
+# Shared compiler cache (ccache 4.14.3, downloaded once into local\tools) for all worktrees and build folders, stored in
+# local\cache\ccache of the main tree.
+$CcacheVersion = '4.14.3'
+$CcacheSha256 = 'C845C3D65BE81954C75659145A522A793A27586BF940C5DCFE18AF33FA1A67DD'  # ccache-4.14.3-windows-x86_64.zip
+function Get-Ccache {
+    $name = "ccache-$CcacheVersion-windows-x86_64"
+    $exe = Join-Path $Local "tools\$name\ccache.exe"
+    if (Test-Path $exe) { return $exe }
+    Write-Host "downloading $name (shared compiler cache)"
+    $tmp = Join-Path $Local "downloads\$name-$PID"
+    New-Item -ItemType Directory -Force $tmp | Out-Null
+    try {
+        $zip = Join-Path $tmp "$name.zip"
+        Invoke-WebRequest -UseBasicParsing "https://github.com/ccache/ccache/releases/download/v$CcacheVersion/$name.zip" -OutFile $zip
+        $hash = (Get-FileHash $zip -Algorithm SHA256).Hash
+        if ($hash -ne $CcacheSha256) { throw "ccache download has SHA-256 $hash, expected $CcacheSha256" }
+        Expand-Archive $zip -DestinationPath $tmp
+        # Another build may have installed it meanwhile; both copies are the same file.
+        if (-not (Test-Path $exe)) { Move-Item (Join-Path $tmp $name) (Split-Path $exe) }
+    } finally {
+        Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    return $exe
+}
+
+# The CMAKE_CXX_COMPILER_LAUNCHER list: ccache with its settings as KEY=VALUE arguments (so a plain `cmake --build`
+# uses them too); '' switches a launcher off (OPENA4_CCACHE=0, or ccache not available); $null leaves the cache
+# variable alone (CI and an explicit CMAKE_CXX_COMPILER_LAUNCHER environment variable, e.g. sccache).
+function Get-CompilerLauncher([string]$buildDir) {
+    if ($env:CI -or $env:CMAKE_CXX_COMPILER_LAUNCHER) { return $null }
+    if ($env:OPENA4_CCACHE -eq '0') { Write-Verbose 'compiler cache off (OPENA4_CCACHE=0)'; return '' }
+    try { $exe = Get-Ccache } catch { Write-Warning "building without the compiler cache: $_"; return '' }
+    # base_dir: ccache hands paths below it to the compiler relative to the build folder, so worktrees whose build
+    # folders sit at the same place inside them (default local\build\<preset>, or a relative -BuildDir) share entries.
+    # It must hold the sources and the build folder: their deepest common folder (never just a drive).
+    $a = $Repo.TrimEnd('\').Split('\'); $b = $buildDir.TrimEnd('\').Split('\')
+    $n = 0; while ($n -lt $a.Count -and $n -lt $b.Count -and $a[$n] -ieq $b[$n]) { $n++ }
+    $settings = @("cache_dir=$((Join-Path $Local 'cache\ccache').Replace('\', '/'))", 'max_size=20G', 'hash_dir=false')
+    if ($n -ge 2) { $settings += "base_dir=$($a[0..($n - 1)] -join '/')" }
+    return (@($exe.Replace('\', '/')) + $settings) -join ';'
+}
+
 Push-Location $Repo
 try {
     # Build output is per worktree ($Repo), only tools and caches come from the main tree ($Local)
@@ -135,7 +185,14 @@ try {
     }
     Import-VsEnvironment
     Initialize-Vcpkg
-    if ($Action -in 'all', 'configure') { Invoke-Step cmake @('--preset', $Preset, '-B', $dir) }
+    if ($Action -in 'all', 'configure') {
+        $configureArgs = @('--preset', $Preset, '-B', $dir)
+        $launcher = Get-CompilerLauncher $dir
+        if ($launcher) { $configureArgs += "-DCMAKE_CXX_COMPILER_LAUNCHER=$launcher" }
+        elseif ($null -ne $launcher) { $configureArgs += '-UCMAKE_CXX_COMPILER_LAUNCHER' }
+        Write-Verbose "compiler launcher: $launcher"
+        Invoke-Step cmake $configureArgs
+    }
     if ($Action -in 'build', 'test' -and -not (Test-Path (Join-Path $dir 'CMakeCache.txt'))) {
         throw "'$dir' is not configured yet: run '.\build.ps1 configure' (or no action, which configures first) with the same -Preset/-BuildDir"
     }
@@ -145,7 +202,24 @@ try {
         if ($Shuffle) { $ctestArgs += '--schedule-random'; $env:OPENA4_TEST_SHUFFLE = '1' }
         if ($Repeat -gt 1) { $ctestArgs += "--repeat", "until-fail:$Repeat" }
         if ($TestRegex) { $ctestArgs += '-R', $TestRegex }
-        try { Invoke-Step ctest $ctestArgs } finally { if ($Shuffle) { Remove-Item env:OPENA4_TEST_SHUFFLE -ErrorAction SilentlyContinue } }
+        $run = $true
+        if ($Changed) {
+            $selection = Join-Path $dir 'affected-tests.txt'
+            $py = 'python'; $pyArgs = @('-I')
+            if (Get-Command py -ErrorAction SilentlyContinue) { $py = 'py'; $pyArgs = @('-3', '-I') }
+            $pyArgs += @((Join-Path $Repo 'scripts\ci\affected_tests.py'), '--source-dir', $Repo, '--build-dir', $dir,
+                '--ctest', (Get-Command ctest).Source, '--base', $Base, '--out', $selection)
+            & $py @pyArgs
+            switch ($LASTEXITCODE) {
+                0 { $ctestArgs += '-I', $selection }
+                10 { }  # the full suite
+                11 { $run = $false }
+                default { throw "scripts\ci\affected_tests.py failed with exit code $LASTEXITCODE" }
+            }
+        }
+        if ($run) {
+            try { Invoke-Step ctest $ctestArgs } finally { if ($Shuffle) { Remove-Item env:OPENA4_TEST_SHUFFLE -ErrorAction SilentlyContinue } }
+        }
     }
     Write-Host "done: $Action ($Preset)"
 } finally {

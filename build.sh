@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Configure, build and test OpenA4 on Linux (GCC/Clang + Ninja + vcpkg), one command. See docs/building.md.
 #   ./build.sh [all|configure|build|test|clean] [preset] [build-dir]   (default: all linux-gcc-debug)
+#   OPENA4_CHANGED=1 ./build.sh   # only the tests the changes since origin/main can affect
 set -euo pipefail
 
 # Keep the machine usable while several agents build: low CPU/IO priority and capped parallelism (not in CI).
@@ -13,6 +14,10 @@ if [[ -z "${CI:-}" ]]; then
         export OPENA4_NICED=1
         if command -v ionice >/dev/null; then exec nice -n 10 ionice -c 3 "$0" "$@"; else exec nice -n 10 "$0" "$@"; fi
     fi
+elif [[ -z "${CTEST_PARALLEL_LEVEL:-}" ]]; then
+    # CI: the runner is ours alone, so the tests use every core (the suite is parallel-safe, #44)
+    if command -v nproc >/dev/null; then CTEST_PARALLEL_LEVEL="$(nproc)"; else CTEST_PARALLEL_LEVEL="$(sysctl -n hw.ncpu)"; fi
+    export CTEST_PARALLEL_LEVEL
 fi
 action="${1:-all}"
 preset="${2:-linux-gcc-debug}"
@@ -75,7 +80,53 @@ mkdir -p "$VCPKG_DOWNLOADS" "$VCPKG_DEFAULT_BINARY_CACHE"
 # Windows on /mnt/c): two builds of the same port at once wipe each other's extracted sources (BUILD_FAILED while
 # extracting). Each build folder therefore gets its own; finished ports still come from the shared binary cache.
 vcpkg_opts="--x-buildtrees-root=$dir/vcpkg-buildtrees;--x-packages-root=$dir/vcpkg-packages"
+
+# Shared compiler cache (ccache) for all worktrees and build folders, stored in local/cache/ccache-<os> of the main tree.
+# Prints the CMAKE_CXX_COMPILER_LAUNCHER list (ccache with its settings as KEY=VALUE arguments, so a plain
+# `cmake --build` uses them too); prints nothing and returns 1 to leave the cache variable alone (CI or an explicit
+# CMAKE_CXX_COMPILER_LAUNCHER environment variable, e.g. sccache); prints nothing to switch it off (OPENA4_CCACHE=0).
+ccache_version=4.14.3
+ccache_sha256=e4583fd653b794a480b9915358679a75cdd7a7010dd865eaf4cbdc61e665a3f0  # linux-x86_64-musl-static.tar.gz
+compiler_launcher() {
+    [[ -z "${CI:-}" && -z "${CMAKE_CXX_COMPILER_LAUNCHER:-}" ]] || return 1
+    [[ "${OPENA4_CCACHE:-}" != 0 ]] || return 0
+    local exe os
+    os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+    exe="$(command -v ccache || true)"
+    if [[ -z "$exe" && "$os" == linux && "$(uname -m)" == x86_64 ]]; then
+        local name="ccache-$ccache_version-linux-x86_64-musl-static"
+        exe="$local_dir/tools/$name/ccache"
+        if [[ ! -x "$exe" ]]; then
+            echo "downloading $name (shared compiler cache)" >&2
+            local tmp="$local_dir/downloads/$name-$$"
+            mkdir -p "$tmp"
+            if curl -fsSL -o "$tmp/$name.tar.gz" \
+                    "https://github.com/ccache/ccache/releases/download/v$ccache_version/$name.tar.gz" \
+                && echo "$ccache_sha256  $tmp/$name.tar.gz" | sha256sum -c --quiet - \
+                && tar -xzf "$tmp/$name.tar.gz" -C "$tmp"; then
+                [[ -x "$exe" ]] || mv "$tmp/$name" "$local_dir/tools/"
+            fi
+            rm -rf "$tmp"
+        fi
+    fi
+    if [[ ! -x "$exe" ]]; then echo "building without the compiler cache (no ccache)" >&2; return 0; fi
+    # base_dir: ccache hands paths below it to the compiler relative to the build folder, so worktrees whose build
+    # folders sit at the same place inside them (default local/build/<preset>, or a relative build-dir argument) share
+    # entries. It must hold the sources and the build folder: their deepest common folder (never just /).
+    local base="$repo"
+    while [[ "$dir" != "$base" && "$dir" != "$base"/* ]]; do base="$(dirname "$base")"; done
+    local settings="cache_dir=$local_dir/cache/ccache-$os;max_size=20G;hash_dir=false"
+    [[ "$base" == / ]] || settings="$settings;base_dir=$base"
+    echo "$exe;$settings"
+}
+
 if [[ "$action" == all || "$action" == configure ]]; then
+    launcher_arg=()
+    if launcher="$(compiler_launcher)"; then
+        if [[ -n "$launcher" ]]; then launcher_arg=("-DCMAKE_CXX_COMPILER_LAUNCHER=$launcher")
+        else launcher_arg=(-UCMAKE_CXX_COMPILER_LAUNCHER); fi
+    fi
+    [[ -n "${VERBOSE:-}" ]] && echo "compiler launcher: ${launcher_arg[*]:-(unchanged)}" >&2
     preload=()
     # WSL on a Windows drive: Windows (e.g. Defender's on-access scan) briefly holds files vcpkg has just written, so
     # its renames of extracted sources / installed packages fail at random with "Permission denied" (BUILD_FAILED).
@@ -85,13 +136,30 @@ if [[ "$action" == all || "$action" == configure ]]; then
         cc -O2 -shared -fPIC -o "$dir/rename-retry.so" "$repo/scripts/wsl/rename-retry.c" -ldl
         preload=(env "LD_PRELOAD=$dir/rename-retry.so")
     fi
-    ${preload[@]+"${preload[@]}"} cmake --preset "$preset" -B "$dir" "-DVCPKG_INSTALL_OPTIONS=$vcpkg_opts"
+    ${preload[@]+"${preload[@]}"} cmake --preset "$preset" -B "$dir" "-DVCPKG_INSTALL_OPTIONS=$vcpkg_opts" \
+        ${launcher_arg[@]+"${launcher_arg[@]}"}
 fi
 if [[ "$action" == all || "$action" == build ]]; then cmake --build "$dir"; fi
 if [[ "$action" == all || "$action" == test ]]; then
     # Extra ctest arguments, e.g. the test order check of docs/building.md:
     #   OPENA4_TEST_SHUFFLE=1 OPENA4_CTEST_ARGS="--schedule-random --repeat until-fail:20 -R shuffled" ./build.sh test
     read -r -a ctest_extra <<< "${OPENA4_CTEST_ARGS:-}"
-    ctest --test-dir "$dir" --output-on-failure --no-tests=error ${ctest_extra[@]+"${ctest_extra[@]}"}
+    run=1
+    # OPENA4_CHANGED=1: only the tests the changes since the merge base with OPENA4_BASE (default origin/main) can
+    # affect (scripts/ci/affected_tests.py): everything when a change cannot be mapped to a module, none for docs only.
+    if [[ -n "${OPENA4_CHANGED:-}" ]]; then
+        rc=0
+        python3 -I "$repo/scripts/ci/affected_tests.py" --source-dir "$repo" --build-dir "$dir" \
+            --ctest "$(command -v ctest)" --base "${OPENA4_BASE:-origin/main}" --out "$dir/affected-tests.txt" || rc=$?
+        case "$rc" in
+            0) ctest_extra+=(-I "$dir/affected-tests.txt") ;;
+            10) ;;
+            11) run=0 ;;
+            *) echo "scripts/ci/affected_tests.py failed with exit code $rc" >&2; exit 1 ;;
+        esac
+    fi
+    if (( run )); then
+        ctest --test-dir "$dir" --output-on-failure --no-tests=error ${ctest_extra[@]+"${ctest_extra[@]}"}
+    fi
 fi
 echo "done: $action ($preset)"
