@@ -85,6 +85,8 @@ constexpr std::size_t kAvDual = 0x6A;
 constexpr std::size_t kAvLastStage0 = 0x70;
 constexpr std::size_t kAvSatScroll0 = 0x7C;
 constexpr std::size_t kAvEndCodeWord = 0x34;
+constexpr std::size_t kAvTowerGroup = 0x00C8;    // DS:0x0FDC
+constexpr std::size_t kAvToolVariants = 0x0106;  // DS:0x103C + 2k for k = 10..19
 constexpr std::size_t kAvDiagramVehicle = 0x131E;
 constexpr int kDiagramVehicles = 50;  // trains 0..29, buses 30..49
 constexpr std::size_t kAvCitySizeClass = 0x0E7A;
@@ -859,6 +861,30 @@ void GameSession::set_map_windows(const MapWindows& m) {
     }
     set(kAvDual, m.dual ? 1 : 0);
     set(kAvSplit, m.split);
+}
+
+GameSession::ToolChoices GameSession::tool_choices() const {
+    // Variants per tool 10..19 (ui.md 16.2: 2, 4, 9, 6, 5, 8, 3, 9 pictures, five office rows, land: none).
+    static constexpr std::array<int, 10> kCounts{2, 4, 9, 6, 5, 8, 3, 9, 5, 1};
+    ToolChoices c;
+    for (std::size_t i = 0; i < c.variants.size(); ++i) {
+        const int v = static_cast<std::int16_t>(av_.word(kAvToolVariants + 2 * i));
+        if (v < 0 || v >= kCounts[i]) {
+            OA4_LOG_WARN("app", "AV {:#06x}: variant {} of tool {} is outside 0..{}, read as 0",
+                         kAvToolVariants + 2 * i, v, 10 + i, kCounts[i] - 1);
+        }
+        c.variants[i] = v >= 0 && v < kCounts[i] ? v : 0;
+    }
+    const int group = static_cast<std::int16_t>(av_.word(kAvTowerGroup));
+    c.tower_group = group >= 0 && group <= 2 ? group : 0;
+    return c;
+}
+
+void GameSession::set_tool_choices(const ToolChoices& c) {
+    for (std::size_t i = 0; i < c.variants.size(); ++i) {
+        av_.set_word(kAvToolVariants + 2 * i, static_cast<std::uint16_t>(c.variants[i]));
+    }
+    av_.set_word(kAvTowerGroup, static_cast<std::uint16_t>(c.tower_group));
 }
 
 std::uint16_t GameSession::end_code_word() const {

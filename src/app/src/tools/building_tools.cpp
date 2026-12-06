@@ -365,6 +365,26 @@ void reset_building_tool_memory() noexcept {
     }
 }
 
+void set_building_choices(const GameSession::ToolChoices& choices) noexcept {
+    for (int tool = 10; tool <= 19; ++tool) {
+        variant_of(tool) = choices.variants[static_cast<std::size_t>(tool - 10)];
+    }
+    tower_group() = choices.tower_group;
+    OA4_LOG_DEBUG("app", "building tools start on variants {} {} {} {} {} {} {} {} {} {}, office group {}",
+                  choices.variants[0], choices.variants[1], choices.variants[2], choices.variants[3],
+                  choices.variants[4], choices.variants[5], choices.variants[6], choices.variants[7],
+                  choices.variants[8], choices.variants[9], choices.tower_group);
+}
+
+GameSession::ToolChoices building_choices() noexcept {
+    GameSession::ToolChoices c;
+    for (int tool = 10; tool <= 19; ++tool) {
+        c.variants[static_cast<std::size_t>(tool - 10)] = variant_of(tool);
+    }
+    c.tower_group = tower_group();
+    return c;
+}
+
 }  // namespace oa4::app::tools
 
 namespace oa4::app::factory {

@@ -176,6 +176,16 @@ public:
     [[nodiscard]] MapWindows map_windows() const;
     // Stores them for the next save (set_view() is the camera part of window 0).
     void set_map_windows(const MapWindows& windows);
+    // The variant each building tool 10..19 starts on (DS:0x103C + 2k, AV 0x0106 + 2 (k - 10)) and the office group
+    // (DS:0x0FDC, AV 0x00C8): game state like the cameras, so a fresh COMO opens HOTEL on MOTEL 1 (6) and BUEROHAUS on
+    // row 4 (3) (ui.md 16.3, verified in the original). Values outside a tool's variants read as 0.
+    struct ToolChoices {
+        std::array<int, 10> variants{};  // tools 10..19
+        int tower_group = 0;             // 0 MITTEL, 1 HOCH, 2 GROSS
+        friend bool operator==(const ToolChoices&, const ToolChoices&) = default;
+    };
+    [[nodiscard]] ToolChoices tool_choices() const;
+    void set_tool_choices(const ToolChoices& choices);
     // DS:0x0FA6 (AV 0x0034, meaning open): enters the CODES window's end code (economy.md 9.7).
     [[nodiscard]] std::uint16_t end_code_word() const;
     // The vehicle of the Spielinfo timetable (AV 0x131E, DS:0xA28E; ui.md 17.3): 0..29 trains, 30..49 buses; a value

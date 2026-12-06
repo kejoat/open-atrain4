@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <memory>
 
+#include "oa4/app/session.hpp"
 #include "oa4/app/windows/registry.hpp"
 #include "tool_session.hpp"
 
@@ -25,5 +26,10 @@ private:
 };
 
 [[nodiscard]] std::unique_ptr<GameWindow> make_land_tool(const WindowEntry& entry);
+
+// The variants the building tools start on and the office group (DS:0x103C + 2k, DS:0x0FDC): taken from the game when
+// it starts or loads, handed back before a save (GameSession::tool_choices, AV 0x0106 / 0x00C8).
+void set_building_choices(const GameSession::ToolChoices& choices) noexcept;
+[[nodiscard]] GameSession::ToolChoices building_choices() noexcept;
 
 }  // namespace oa4::app::tools
