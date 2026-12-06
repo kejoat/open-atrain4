@@ -1885,8 +1885,9 @@ lines and GESAMT stay the original's *(decided by Claude, pending owner review)*
 While the cursor hovers a pickable main-map cell, the window's own cost fields (KOSTENSCHÄTZUNG: the five lines and
 GESAMT, `28ad:00a0` grey signed, the number fields of the dialog) show the estimate of that pick, the values and glyphs
 the dialog prints after it (with `fix.construction.super_project_cost` the wide lines and sum; with PROJEKT
-ÜBERBAUEN the level rule reads the line without the buildings it would buy, and the panel's ABLÖSE / MIT ABLÖSE
-show that pick's buy-out and the estimate's total with it); no box is drawn beside the cursor. When the pointer leaves the map, or the level rule refuses the pick (the ghost shows the reason), the fields
+ÜBERBAUEN the level rule reads the line without the buildings it would buy, and the panel's ABLÖSE / GRUNDSTÜCKE /
+MIT ABLÖSE show that pick's buildings, its land (#42) and the estimate's total with both, as the dialog does after the
+pick); no box is drawn beside the cursor. When the pointer leaves the map, or the level rule refuses the pick (the ghost shows the reason), the fields
 show the chosen pick's values again (the empty state of the original while none is chosen). A click and ANNEHMEN use the
 record only. Remake only (needs PROJEKT AUF KARTE; off in Classic); needs no BAUVORSCHAU (owner decision 2026-12-06,
 issue #18).

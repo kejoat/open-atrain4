@@ -1187,7 +1187,8 @@ TEST_CASE("super project on the main map: vanilla shows no estimate (SP.4)", "[a
     CHECK(ctx.pixels() == clean);
 }
 
-TEST_CASE("super project on the main map: with build over the buy-out panel follows the hovered pick (#18, #33)",
+TEST_CASE("super project on the main map: with build over the buy-out panel follows the hovered pick (#18, #33, "
+          "#42)",
           "[app][tools][project][sp_build_over]") {
     GhostContext ctx;
     ctx.ghost = false;
@@ -1201,7 +1202,7 @@ TEST_CASE("super project on the main map: with build over the buy-out panel foll
     constexpr std::int32_t kPanelY = 16 + 372;
     const auto panel = [&ctx] {
         std::vector<std::uint8_t> out;
-        for (const std::int32_t y : {kPanelY + 4, kPanelY + 23}) {
+        for (const std::int32_t y : {kPanelY + 4, kPanelY + 23, kPanelY + 42}) {
             for (std::int32_t py = y; py < y + 14; ++py) {
                 for (std::int32_t px = 264 - 12 * 8; px < 264 + 8; ++px) {
                     out.push_back(ctx.fb.at({px, py}));
@@ -1219,7 +1220,28 @@ TEST_CASE("super project on the main map: with build over the buy-out panel foll
     CHECK(hovered != before);
     // The pick books the same figures into the record: the panel then shows them for the stored pick.
     ctx.click(kProjectMapPoint);
-    REQUIRE(ctx.world.state.super_projects[1].level > 0);
+    const sim::SuperProject& r = ctx.world.state.super_projects[1];
+    REQUIRE(r.level > 0);
     ctx.move(kProjectOffMap);
     CHECK(panel() == hovered);
+    // The hovered rows are the dialog's: ABLÖSE (the tower), GRUNDSTÜCKE (the line's empty land, #42) and MIT ABLÖSE
+    // (the estimate's total plus both), from the same project_line_buy_out as ACCEPT.
+    const sim::city::LineBuyOut b = sim::city::project_line_buy_out(ctx.world.c, ctx.world.state, 1, r.px, r.py);
+    REQUIRE(b.replaced.size() == 1);
+    REQUIRE(b.land.price > 0);
+    render::Framebuffer8 ref({640, 480}, 0xBF);
+    ui::Canvas canvas(ref);
+    ui::draw_number(canvas, ctx.l16, b.buildings, 264, kPanelY + 4, 13, ui::number_format::grey_signed);
+    ui::draw_number(canvas, ctx.l16, b.land.price, 264, kPanelY + 23, 13, ui::number_format::grey_signed);
+    ui::draw_number(canvas, ctx.l16, tr::project_total(1, r) + b.total, 264, kPanelY + 42, 13,
+                    ui::number_format::grey_signed);
+    std::vector<std::uint8_t> want;
+    for (const std::int32_t y : {kPanelY + 4, kPanelY + 23, kPanelY + 42}) {
+        for (std::int32_t py = y; py < y + 14; ++py) {
+            for (std::int32_t px = 264 - 12 * 8; px < 264 + 8; ++px) {
+                want.push_back(ref.at({px, py}));
+            }
+        }
+    }
+    CHECK(hovered == want);
 }
