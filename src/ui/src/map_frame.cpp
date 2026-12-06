@@ -142,7 +142,6 @@ constexpr std::uint8_t kCellFill = 0xFC;    // inside the quick panel cells, the
 constexpr std::uint8_t kButtonFill = 0x0B;  // the row's label button
 constexpr std::int32_t kLastRowTop = 188;   // MENUC3B: the tenth row (Grundstück)
 constexpr std::int32_t kBoxEdgeEnd = 209;   // ... and the box edge under it
-constexpr std::int32_t kRowPitch = 19;      // 18 rows and the one-pixel gap
 constexpr std::int32_t kButtonX0 = 22;      // label button inside (canvas x)
 constexpr std::int32_t kButtonX1 = 103;
 constexpr std::int32_t kIconBoxX0 = 105;  // icon box inside
