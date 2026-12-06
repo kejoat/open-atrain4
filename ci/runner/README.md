@@ -204,6 +204,9 @@ sudo apt install -y unattended-upgrades
 sudo cp /opt/open-atrain4/ci/runner/52opena4-unattended-upgrades /etc/apt/apt.conf.d/
 sudo cp /opt/open-atrain4/ci/runner/needrestart-opena4.conf /etc/needrestart/conf.d/opena4.conf
 sudo cp /opt/open-atrain4/ci/runner/opena4-daily-update.service /opt/open-atrain4/ci/runner/opena4-daily-update.timer /etc/systemd/system/
+# the QXL driver hangs the VM at reboot (headless VM): keep it out
+sudo cp /opt/open-atrain4/ci/runner/modprobe-opena4.conf /etc/modprobe.d/opena4.conf
+sudo update-initramfs -u
 sudo systemctl daemon-reload
 sudo systemctl enable --now opena4-daily-update.timer
 systemctl list-timers opena4-daily-update.timer

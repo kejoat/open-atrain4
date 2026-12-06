@@ -63,7 +63,8 @@ docker builder prune -f --filter until=168h || log "docker builder prune failed"
 
 if (( reboot )); then
     log "rebooting"
-    systemctl reboot
+    sync
+    systemctl --no-block reboot
 else
     rm -f "$drain_file"
     log "--no-reboot: starting the runners again"
