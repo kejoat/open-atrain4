@@ -331,6 +331,9 @@ int check_ghost(const PlainContext& ctx, const std::vector<std::uint8_t>& outlin
                 case GhostStyle::place:
                     want = mix.half(a, kMapFill);
                     break;
+                case GhostStyle::place_faint:
+                    want = mix.half(mix.half(a, kMapFill), kMapFill);
+                    break;
                 case GhostStyle::place_refused:
                     want = mix.half(mix.red(a), kMapFill);
                     break;
@@ -910,6 +913,65 @@ TEST_CASE("ghost preview: the super-project dialog shows the hovered line on the
         const std::int32_t x = 128 + static_cast<std::int32_t>(i % 352);
         if (x >= 16 + 296) {
             REQUIRE(after[i] == kMapFill);  // ... and the main map has no ghost left
+        }
+    }
+}
+
+TEST_CASE("ghost preview: the chosen super-project line keeps its ghost while another is hovered (#80)",
+          "[app][tools][ghost][project]") {
+    GhostContext ctx;
+    const ProjectLine line = open_project_dialog(ctx);
+    ctx.move(kProjectOffMap);
+    const std::vector<std::uint8_t> clean = ctx.pixels();
+    ctx.click(line.hover);
+    REQUIRE(ctx.world.state.super_projects[1].level > 0);
+    ctx.move(kProjectOffMap);
+    const std::vector<std::uint8_t> chosen = ctx.pixels();
+    REQUIRE(diff(clean, chosen) != std::string{});
+
+    // Another line on the reduced map: the chosen one stays, the hovered one is added at a quarter strength.
+    render::Point other = line.hover;
+    bool found = false;
+    for (int dx = 6; dx <= 60 && !found; dx += 6) {
+        other = {line.hover.x + dx, line.hover.y};
+        ctx.move(other);
+        for (std::int32_t y = kView.y; y < kView.y + kView.h && !found; ++y) {
+            for (std::int32_t x = 16 + 296; x < kView.x + kView.w; ++x) {
+                found = found ||
+                        ctx.fb.at({x, y}) != chosen[static_cast<std::size_t>(y) * 640 + static_cast<std::size_t>(x)];
+            }
+        }
+    }
+    REQUIRE(found);
+    const std::vector<std::uint8_t> both = ctx.pixels();
+    PaletteMixer mix(ctx.palette);
+    int kept = 0;
+    int added = 0;
+    for (std::int32_t y = kView.y; y < kView.y + kView.h; ++y) {
+        for (std::int32_t x = 16 + 296; x < kView.x + kView.w; ++x) {
+            const auto i = static_cast<std::size_t>(y) * 640 + static_cast<std::size_t>(x);
+            if (chosen[i] != clean[i]) {
+                ++kept;
+                // The chosen line's pixels: the same full ghost, or (where the hovered line crosses) the faint one over
+                // it.
+                const bool same = both[i] == chosen[i] || both[i] == mix.half(mix.half(both[i], chosen[i]), chosen[i]);
+                CHECK(same);
+            } else if (both[i] != clean[i]) {
+                ++added;
+            }
+        }
+    }
+    CHECK(kept > 50);
+    CHECK(added > 20);
+    ctx.move(kProjectOffMap);  // the pointer leaves: only the chosen ghost remains, exactly as before
+    CHECK(diff(chosen, ctx.pixels()) == std::string{});
+
+    // Cancel (closing the window): no ghost left.
+    ctx.manager.close_all(ctx);
+    for (std::int32_t y = kView.y; y < kView.y + kView.h; ++y) {
+        for (std::int32_t x = 16 + 296; x < kView.x + kView.w; ++x) {
+            const auto i = static_cast<std::size_t>(y) * 640 + static_cast<std::size_t>(x);
+            REQUIRE(ctx.fb.at({x, y}) == clean[i]);
         }
     }
 }

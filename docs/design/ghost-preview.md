@@ -112,7 +112,7 @@ a column band; refusals one more of each.
 ## Open points
 
 - The super projects (windows 55 / 56) have no map cursor of their own: the dialog draws the finished line through
-  its own `GhostOverlay` (`app/src/tools/super_project.cpp`, `WindowContext::preview_network`,
+  its own `GhostOverlay`s (`app/src/tools/super_project.cpp`: the chosen pick's full ghost stays until ANNEHMEN or cancel, the hovered line is a second overlay at a quarter strength, `GhostStyle::place_faint`, #80; `WindowContext::preview_network`,
   `sim::transport::project_finished_line`; SP.4 and #32 in [`super-project.md`](super-project.md) 7). It follows
   BAUVORSCHAU like every ghost, no switch of its own (decision in super-project.md 6).
 - The hover start piece of the track tools guesses the direction (the last drag's); a press shows the real line as

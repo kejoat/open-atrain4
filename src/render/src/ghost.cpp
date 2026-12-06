@@ -144,6 +144,9 @@ void draw_ghost(Framebuffer8& fb, const GhostPicture& p, GhostStyle style, Palet
                 case GhostStyle::place:
                     v = mixer != nullptr ? mixer->half(a, now) : (odd ? now : a);
                     break;
+                case GhostStyle::place_faint:
+                    v = mixer != nullptr ? mixer->half(mixer->half(a, now), now) : ((c.x & 1) == 0 && !odd ? a : now);
+                    break;
                 case GhostStyle::place_refused:
                     v = mixer != nullptr ? mixer->half(mixer->red(a), now) : (odd ? kGhostRefusedInk : a);
                     break;

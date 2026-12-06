@@ -5,7 +5,8 @@
 // States 1 / 2: the labels GEPLANTE / FERTIGE STRECKE and DERZEIT IN BAU / PROJEKT FERTIG; input is ignored.
 //
 // Remake extras (SP.4, docs/design/super-project.md 4; off in the vanilla reference, then nothing below them runs):
-//  - ghost preview (Optionen BAUVORSCHAU, P2): in state 0 the hovered line - else the stored pick - is drawn on the
+//  - ghost preview (Optionen BAUVORSCHAU, P2): in state 0 the stored pick keeps its full ghost until ACCEPT or cancel
+//    (#80) and the hovered line is drawn beside it at a quarter strength (in full while no pick is stored), each on the
 //    main map as it stands once finished (#32: project_finished_line on a copy of the network - elevated track,
 //    guideway, supports, both portals), semi-transparent; refused picks red with the reason, cells that fail the level
 //    rule red and cells where the build step would wait amber (both keep what stands there);
@@ -137,7 +138,7 @@ public:
         const bool click = down && !was_down_;
         was_down_ = down;
         if (record(ctx).state != 0) {
-            show_ghost(ctx, std::nullopt);
+            show_ghosts(ctx, std::nullopt, std::nullopt);
             return;
         }
         const int flag = record(ctx).flag;
@@ -158,7 +159,7 @@ public:
         if (!line) {
             erase_hover(ctx);
             show_estimate(ctx, std::nullopt);
-            show_ghost(ctx, stored_pick(ctx));
+            show_ghosts(ctx, stored_pick(ctx), std::nullopt);
             return;
         }
         const tr::Cell pick{.x = line->sx / 2, .y = line->sy};
@@ -182,12 +183,12 @@ public:
         }
         const LinePick hovered{.flag = flag, .p = pick};
         show_estimate(ctx, on_map ? std::optional<LinePick>{hovered} : std::nullopt);
-        show_ghost(ctx, hovered);
+        show_ghosts(ctx, stored_pick(ctx), hovered);
     }
 
     void close(WindowContext& ctx) override {
         erase_hover(ctx);
-        show_ghost(ctx, std::nullopt);
+        show_ghosts(ctx, std::nullopt, std::nullopt);
         if (!panel_.empty()) {
             ui::Desktop& desk = ctx.desktop();
             const ui::CursorPause pause(desk);
@@ -333,21 +334,40 @@ private:
                       pick->flag);
     }
 
-    // SP.4 / P2: the ghost of `pick` on the main map (nullopt: none). Nothing runs while the option is off.
-    void show_ghost(WindowContext& ctx, std::optional<LinePick> pick) {
-        if (!ctx.ghost_preview() || pick == ghost_pick_) {
+    // SP.4 / P2 / #80: the ghosts on the main map. The chosen pick (the record's) keeps its full ghost until ACCEPT or
+    // cancel; the hovered line is drawn beside it at a quarter strength (a line equal to the chosen one adds nothing).
+    // Without a chosen pick the hover is drawn in full as before. Nothing runs while the option is off.
+    void show_ghosts(WindowContext& ctx, std::optional<LinePick> chosen, std::optional<LinePick> hovered) {
+        if (!ctx.ghost_preview()) {
             return;
         }
-        ghost_pick_ = pick;
+        if (hovered == chosen) {
+            hovered.reset();
+        }
+        if (chosen == chosen_pick_ && hovered == ghost_pick_) {
+            return;
+        }
         const ui::CursorPause pause(ctx.desktop());
-        ghost_.lift_picture(ctx);
-        ghost_.set(pick ? plan_ghost(ctx, *pick) : std::nullopt);
+        // Stacked pictures come off in reverse order of painting: the hover first.
+        hover_ghost_.lift_picture(ctx);
+        const bool chosen_changed = chosen != chosen_pick_;
+        if (chosen_changed) {
+            ghost_.lift_picture(ctx);
+            ghost_.set(chosen ? plan_ghost(ctx, *chosen, false) : std::nullopt);
+            chosen_pick_ = chosen;
+        }
+        if (hovered != ghost_pick_ || chosen_changed) {  // its strength depends on whether a pick is chosen
+            hover_ghost_.set(hovered ? plan_ghost(ctx, *hovered, chosen.has_value()) : std::nullopt);
+            ghost_pick_ = hovered;
+        }
         ghost_.paint_picture(ctx);
+        hover_ghost_.paint_picture(ctx);
     }
 
     // The finished line from the copy of the network (#32); the validity of the pick command (the reason of a refusal)
     // and the per-cell preview (red: the level rule fails there, amber: the step would wait).
-    [[nodiscard]] std::optional<tools::GhostPlan> plan_ghost(WindowContext& ctx, const LinePick& pick) const {
+    [[nodiscard]] std::optional<tools::GhostPlan> plan_ghost(WindowContext& ctx, const LinePick& pick,
+                                                             bool faint) const {
         const tr::Network* net = ctx.network();
         tools::GhostPlan plan;
         plan.clip = tools::map_view_rect(ctx);
@@ -378,7 +398,8 @@ private:
                 plan.clip)) {
             plan.preview = std::move(*pic);
         }
-        plan.style = check.ok() ? tools::GhostStyle::place : tools::GhostStyle::place_refused;
+        plan.style = !check.ok() ? tools::GhostStyle::place_refused
+                                 : (faint ? tools::GhostStyle::place_faint : tools::GhostStyle::place);
         std::vector<render::Point> red;
         std::vector<render::Point> amber;
         for (const tr::PreviewCell& c : pv.cells) {
@@ -515,11 +536,13 @@ private:
     int project_;
     ui::DrawnWindow drawn_{};
     std::optional<tr::ReducedLine> hover_;
-    bool was_down_ = true;  // the click that opened the window does not pick
-    tools::GhostOverlay ghost_;
-    std::optional<LinePick> ghost_pick_;  // the line the ghost shows
-    render::Rect panel_{};                // sp_build_over: the buy-out panel below the window (empty: none)
-    std::optional<LinePick> estimate_;    // the pick whose estimate the cost lines show (SP.4); none: the record's
+    bool was_down_ = true;                 // the click that opened the window does not pick
+    tools::GhostOverlay ghost_;            // the chosen pick's ghost (#80)
+    tools::GhostOverlay hover_ghost_;      // the hovered line's ghost
+    std::optional<LinePick> chosen_pick_;  // the line ghost_ shows
+    std::optional<LinePick> ghost_pick_;   // the line hover_ghost_ shows
+    render::Rect panel_{};                 // sp_build_over: the buy-out panel below the window (empty: none)
+    std::optional<LinePick> estimate_;     // the pick whose estimate the cost lines show (SP.4); none: the record's
 };
 
 }  // namespace

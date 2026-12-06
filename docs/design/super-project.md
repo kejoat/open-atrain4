@@ -127,8 +127,10 @@ Option in the Extras menu (ADR 0008), off by default; with it off the original d
   `project_finished_line` on a copy of the network and renders before / after with the real map painter
   (`GameSession::preview_network`); the style comes from `check(super_project_pick)` (refused: red; the message
   text only after a click, as in the original), the per-cell flags of `project_preview` tint the cells' diamonds on the track level (red: level
-  rule fails, amber: the build step would wait). It shows the hovered line, else the stored valid pick (L > 0), and
-  nothing outside state 0 or over the window. Switches: the ghost follows **BAUVORSCHAU** (P2, display only); the
+  rule fails, amber: the build step would wait). The stored valid pick (L > 0) keeps its **full ghost until ANNEHMEN or cancel** (#80;
+  its own `GhostOverlay`), and the hovered line is drawn beside it in a second overlay at a quarter strength
+  (`GhostStyle::place_faint`; refused hovers stay red; in full while no pick is stored; a hover equal to the pick adds
+  nothing), so both stay distinguishable. Nothing outside state 0 or over the window; closing the window or ACCEPT (state 1) lifts both. Switches: the ghost follows **BAUVORSCHAU** (P2, display only); the
   main-map pick is the new Extras switch **PROJEKT AUF KARTE / PROJECT ON MAP** (`extras.project_map`, off by
   default): a cell of the main map outside the window (picked on the plane of level 4) gives the pick through
   `pick_through_cell`, drawn as the hover line on the reduced map too; a click issues the same `super_project_pick` as
@@ -143,7 +145,7 @@ Option in the Extras menu (ADR 0008), off by default; with it off the original d
   red / amber by `project_preview` as before. With nothing in the way the copy equals the game's replay plus completion
   byte for byte (test). A refused pick shows its whole line on `cell_level` in red. The project builds no stations:
   stations the player has on the line are obstacles (terrain class 4) and stay as they are. The editor tool P still
-  shows its cell diamonds (open). Tests: `tests/app/tools/ghost_preview_test.cpp` (valid / refused render, main-map pick = dialog pick,
+  shows its cell diamonds (open). Tests: `tests/app/tools/ghost_preview_test.cpp` (valid / refused render, chosen ghost stays while hovering elsewhere and goes on cancel / ACCEPT (#80), main-map pick = dialog pick,
   vanilla identity), `tests/sim/super_project_test.cpp`, `tests/editor_ui/super_project_tool_test.cpp`.
 - **Build over** (issue #33, 2026-12-06; spec [SP 12](../spec/super-projects.md)): Optionen **PROJEKT ÜBERBAUEN /
   PROJECT BUILDS OVER** (`extras.sp_build_over`, off by default, rule-changing, last row of the extras next to

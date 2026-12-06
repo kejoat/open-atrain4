@@ -1921,8 +1921,9 @@ STRECKE and DERZEIT IN BAU / PROJEKT FERTIG, ANNEHMEN 0x3EA, news of the HGV win
   (*hypothesis: XOR*); the opening draws the map and the pick line through the stored P.
 
 Remake: `app/src/tools/super_project.cpp` (commands `super_project_pick`, `super_project_start`, opening command
-`super_project_open`; package SP.1). Remake extras (SP.4, off in the vanilla reference): with BAUVORSCHAU the hovered
-line (else the stored valid pick) is drawn on the main map outside the window as the finished line (#32: elevated
+`super_project_open`; package SP.1). Remake extras (SP.4, off in the vanilla reference): with BAUVORSCHAU the stored valid pick keeps its
+full ghost on the main map outside the window until ANNEHMEN or cancel (#80), the hovered line is drawn beside it at a
+quarter strength, each as the finished line (#32: elevated
 track, guideway, supports, both portals; built on past the cells where the build step would wait, which keep what stands
 there; semi-transparent; refused: red with the message text, cells failing the level rule red, cells where the build
 step would wait amber); with PROJEKT AUF KARTE / PROJECT ON MAP a main-map cell outside the window (plane of level 4)

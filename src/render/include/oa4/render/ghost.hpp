@@ -20,7 +20,8 @@
 
 namespace oa4::render {
 
-enum class GhostStyle : std::uint8_t { place, place_refused, remove, remove_refused };
+// place_faint: a place ghost at a quarter strength (the super-project hover beside a chosen pick's full ghost, #80).
+enum class GhostStyle : std::uint8_t { place, place_refused, remove, remove_refused, place_faint };
 
 // Inks of the dither fallback (no palette): black for a refusal, the UI's hover yellow for a removal.
 inline constexpr std::uint8_t kGhostRefusedInk = 0xBB;
