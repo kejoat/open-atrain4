@@ -207,10 +207,12 @@ void match_steps(lua_State* lua, std::size_t steps) {
 thread_local Sandbox::Impl* running_call = nullptr;
 
 // Bytes of long-string compares ('==', '<', table keys; oa4_lua.h): one VM instruction can compare two 1 MiB strings.
-// Counted like string creation in the allocator; the next count-hook check raises the abort (no raise here).
+// Counted like string creation in the allocator, from the same length on: shorter compares include sol2's registry
+// lookups by type name, whose length depends on the compiler. The next count-hook check raises the abort (no raise
+// here).
 void compare_bytes(std::size_t bytes) {
     Sandbox::Impl* impl = running_call;
-    if (impl == nullptr) {
+    if (impl == nullptr || bytes < kChargedStringBytes) {
         return;
     }
     const std::uint64_t cost = bytes / kBytesPerInstruction;

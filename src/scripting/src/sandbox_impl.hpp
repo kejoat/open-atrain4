@@ -64,7 +64,7 @@ inline constexpr std::uint64_t kBytesPerInstruction = 16;
 // Strings from this length on are charged when they are created. Shorter ones are free (at most 64 instructions' worth
 // of copying per new string): host libraries create strings whose length depends on the compiler (sol2's metatable
 // names hold demangled type names, with Clang even the source path), and charging those changed the instruction count
-// between Windows/GCC and Clang (determinism.expected).
+// between Windows/GCC and Clang (determinism.expected); long-string compares use the same threshold.
 inline constexpr std::size_t kChargedStringBytes = 1024;
 
 inline void charge_bytes(lua_State* lua, std::uint64_t bytes) {
