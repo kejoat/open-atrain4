@@ -661,3 +661,29 @@ address,name,comment
 2767:045e,picture_tile_wipe,image 0x17ACE; 16x12 tiles of 40 px shrink/grow before a full-screen picture (arg 1 / 2)
 2823:000a,flc_byte_run_lines,"image 0x1823A; BYTE_RUN decoder: packet-count lines into a one-line buffer, fixed 196 lines of 266 px, each line passed to 2767:0002"
 2823:01d6,flc_color_chunk,"image 0x18406; FLIC palette packets (skip, count 0 = 256) into a 768-byte 8-bit buffer"
+5051:02be,superline_level_pick,image 0x407CE; project level 3 or 4 from line_free at levels 4 / 3 / 5; -1 refused; see docs/spec/super-projects.md 4.3
+5051:0312,superline_free,image 0x40822; walk from the start cell to the map edge: blocked (4fa9:0600) or terrain class 4 -> -1; start cell tested only for terrain class not 1/2; see docs/spec/super-projects.md 4.3
+5051:03c0,hgv_window_open,image 0x408D0; opening entry of window 55: draw (5051:03d8) then redraw the picked line (5051:06e8 mode 2)
+5051:03d8,hgv_window_draw,image 0x408E8; state labels, news 0x2D (state 1) / 0x55 (state 2), five cost lines x 2500 and the i16-sum total; see docs/spec/super-projects.md 4.1
+5051:0580,superline_state_labels,image 0x40A90; replaces the direction row and the ANNEHMEN row by GEPLANTE/FERTIGE STRECKE and DERZEIT IN BAU/PROJEKT FERTIG
+5051:06e8,superline_route_pick,image 0x40BF8; reduced-map cursor to the 45-degree diagonal and its start point DS:0x5830/0x5832 (end 0x5834/0x5836, hover flag 0x5838); mode 2 redraws the stored pick; see docs/spec/super-projects.md 4.2
+5051:0ba4,schwebebahn_window_open,image 0x410B4; opening entry of window 56: draw (5051:0bbc) then redraw the picked line
+5051:0bbc,schwebebahn_window_draw,image 0x410CC; as hgv_window_draw with multiplier 3750 and no news
+5051:13c0,superline_noop,image 0x418D0; empty routine (RETF)
+3df6:0b4c,reduced_map_draw,image 0x2EAAC; reduced map of the Super Project windows: rows 6..126 at (x, y) = (25, 70), 2 pixels per column; see docs/spec/super-projects.md 4.2
+7448:1bc2,hgv_state,DS:0x1C02 HGV record (12 words to 0x1C18: state, flag, level, point P, head, cost lines); saved at AV 0x12CA; see docs/spec/super-projects.md 2
+7448:1bda,schwebebahn_state,DS:0x1C1A Schwebebahn record (12 words to 0x1C30); saved at AV 0x12E0; see docs/spec/super-projects.md 2
+7448:57f0,superline_pick_start,DS:0x5830 u16 x4 + flag: reduced-map start/end point of the hover or picked line (screen coordinates), UI only
+7448:583a,superline_terrain_cost,DS:0x587A i16[5] terrain cost per terrain class 0..4 (5 1 6 2 2) for the survey sum T
+2142:09b2,buildable_sprite_class,"cell_free helper: DB sprite 0..6 -> 1, 0xB3 -> 2, 0xBC -> 3, 0xBD -> 4, 0xFF -> 5, 0x36 -> 6, else 0 (not buildable); the only content test of placement, no ownership test; see docs/spec/transport.md 3.8.5g"
+7444:1c32,land_class_table,"DS:0x1C32 u8[256] occupancy class per DB sprite (1f6e:070e): 0x80 ground, 0x81 water, 0x82 soil, 0x83 field, 0x84/0x85 houses 0xBC/0xBD, 0x80+k single-cell buildings of tool k, 0xF0 stations, 0xF1 bus stops, 0xF2 0x0B/0x38, 0xFD towers; see docs/spec/transport.md 3.8.5g"
+7448:3798,route_rail_main,DS:0x37D8 i8[8] per sprite (kinds 1 and 5): route_next result by entering direction; -1 none; r/16 == 2 junction; see docs/spec/transport.md 3.3 / 3.8.3a
+7448:3648,route_road_main,DS:0x3688 i8[8] per sprite (kind 6); 0x8E accepts all four axis directions (junction); see docs/spec/transport.md 3.3 / 3.8.3a
+7448:35f8,route_road_tunnel,DS:0x3638 i8[8] per sprite (kind 7); see docs/spec/transport.md 3.3
+7448:35d8,route_rail_bridge,DS:0x3618 i8[8] per sprite (kind 9); see docs/spec/transport.md 3.3
+7448:35b8,route_station_track,DS:0x35F8 i8[8] per sprite (kinds 10 11); see docs/spec/transport.md 3.3
+7448:3a98,route_slope,DS:0x3AD8 i8[8] per slope pair (kinds 4 8); see docs/spec/transport.md 3.3
+7448:3ae0,route_crossing_open,DS:0x3B20 i8[8] per crossing pair (kind 12); all four axis directions; see docs/spec/transport.md 3.3
+7448:3af0,route_crossing_closed,DS:0x3B30 i8[8] per crossing pair (kind 13); see docs/spec/transport.md 3.3
+7448:4b0e,piece_direction_sets,DS:0x4B4E i8[39][3] sorted direction sets: rail 0x40-0x5F (0-31) road 0x8C-0x92 (32-38); see docs/spec/transport.md 3.8.2a
+7448:4aee,drag_new_piece,DS:0x4B2E u8[4][8] new piece by drag direction: rail / rail bridge / road / monorail; see docs/spec/transport.md 3.8.2

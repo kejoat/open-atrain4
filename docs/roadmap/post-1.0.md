@@ -1,6 +1,6 @@
 # After 1.0: planned extras
 
-Everything here waits until 1.0 is released. Vanilla stays bit- and pixel-exact; each item is a remake extra that is
+**Owner decision 2026-12-05 (evening): all items here start now** (P1, P2, P3, M9.15 incl. RE, M9.16, D6, MUX, D4 client without hosting); they no longer wait for 1.0. Vanilla stays bit- and pixel-exact; each item is a remake extra that is
 **off in vanilla mode** and, where it changes game rules, marks saves as remake-only (like M9.16).
 
 | Item | What | Source |
