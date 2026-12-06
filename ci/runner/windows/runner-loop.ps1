@@ -5,7 +5,8 @@
 
 .DESCRIPTION
     For every job:
-      1. clean up: stop leftover processes of the job user, delete the last runner folder and the user's temp files
+      1. clean up: stop leftover processes of the job user, delete the last runner folder and the user's temp files;
+         wait while C:\opena4-ci\drain exists (daily-update.ps1 sets it before the morning updates and restart)
       2. read the fine-grained PAT from C:\opena4-ci\secrets\token (SYSTEM/Administrators only)
       3. ask GitHub for a just-in-time (JIT) runner configuration, valid for exactly one job
       4. copy the runner template to a fresh folder C:\opena4-ci\jobs\current and leave the JIT configuration there
@@ -29,6 +30,7 @@ $current = Join-Path $Root 'jobs\current'
 $template = Join-Path $Root 'runner-template'
 $tokenFile = Join-Path $Root 'secrets\token'
 $logFile = Join-Path $Root 'logs\runner-loop.log'
+$drainFile = Join-Path $Root 'drain'
 New-Item -ItemType Directory -Force (Split-Path $logFile) | Out-Null
 
 function Write-Log([string]$Message) {
@@ -101,6 +103,19 @@ function Reset-Workspace {
     }
 }
 
+# Drain (daily-update.ps1): no new registration while the flag exists. A flag older than the last boot is a leftover
+# of the restart that ended the maintenance (Linux keeps it in /run, which a reboot empties).
+function Wait-Drain {
+    $boot = (Get-CimInstance Win32_OperatingSystem).LastBootUpTime
+    $logged = $false
+    while (Test-Path $drainFile) {
+        if ((Get-Item $drainFile).LastWriteTime -lt $boot) { Remove-Item $drainFile -Force; Write-Log 'removed the drain flag from before the restart'; return }
+        if (-not $logged) { Write-Log "draining ($drainFile exists): no new registration"; $logged = $true }
+        Start-Sleep -Seconds 30
+    }
+    if ($logged) { Write-Log 'drain flag gone, taking jobs again' }
+}
+
 function Wait-JobTask {
     # wait until the task has started (up to a minute), then until it has finished
     $deadline = (Get-Date).AddMinutes(1)
@@ -126,6 +141,7 @@ while ($true) {
             catch { Write-Log "runner update failed, keeping the current template: $($_.Exception.Message)" }
         }
         Reset-Workspace
+        Wait-Drain
         $token = Read-Token
 
         $name = ('{0}-{1}' -f $env:COMPUTERNAME, [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()).ToLowerInvariant()

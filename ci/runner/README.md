@@ -6,7 +6,7 @@ running some jobs faster on **your own virtual machines** on the TrueNAS server:
 | VM | Jobs | Kit |
 |---|---|---|
 | `opena4linux` (Ubuntu Server 26.04 LTS, 16 vCPU, 32 GB) | `linux` (both presets), `package-linux` | this file |
-| `opena4win` (Windows 11, 12 vCPU, 24 GB) | `windows` (both presets), `package-windows` | [`windows/README.md`](windows/README.md) |
+| `opena4win` (Windows Server 2025, 12 vCPU, 24 GB) | `windows` (both presets), `package-windows` | [`windows/README.md`](windows/README.md) |
 
 Everything keeps working without the VMs: they are only used while you switch them on with a repository variable
 (`USE_SELF_HOSTED` for Linux, `USE_SELF_HOSTED_WINDOWS` for Windows). Delete the variable and all jobs go back to
