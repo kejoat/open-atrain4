@@ -172,6 +172,8 @@ public:
     // (open menus and windows are closed).
     void set_canvas(render::Size size);
     [[nodiscard]] render::Framebuffer8& framebuffer() noexcept { return canvas_; }
+    // The window system (tests hide the pointer with it to get a reference picture); null before the first set_canvas.
+    [[nodiscard]] ui::Desktop* desktop() noexcept { return desk_.get(); }
     // Input of the current screen (keys, mouse position and buttons in canvas pixels).
     [[nodiscard]] ui::InputRouter& input();
 

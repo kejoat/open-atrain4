@@ -4,9 +4,22 @@
 #include <utility>
 
 #include "oa4/core/log.hpp"
+#include "oa4/ui/desktop.hpp"
 #include "oa4/ui/input.hpp"
 
 namespace oa4::app {
+
+namespace {
+
+// Every window callback paints (open, events, refreshes, close): the software pointer stays hidden meanwhile, so its
+// save-under never keeps pixels the callback replaced (pointer imprint, issue #60).
+template <class F>
+decltype(auto) paused(WindowContext& ctx, F&& body) {
+    const ui::CursorPause pause(ctx.desktop());
+    return body();
+}
+
+}  // namespace
 
 bool table_reports(const ui::HitTable& table, std::uint16_t code) noexcept {
     for (const ui::HitEntry& e : table) {
@@ -33,7 +46,7 @@ bool WindowManager::open(WindowContext& ctx, const WindowEntry& entry) {
     for (std::size_t i = 0; i < open_.size(); ++i) {
         if (open_[i].entry == &entry && !open_[i].window->modal()) {
             GameWindow* window = open_[i].window.get();
-            if (window->retrigger(ctx) == Step::close) {
+            if (paused(ctx, [&] { return window->retrigger(ctx); }) == Step::close) {
                 close_at(ctx, i);
                 return false;
             }
@@ -59,13 +72,13 @@ bool WindowManager::open(WindowContext& ctx, const WindowEntry& entry) {
     }
     GameWindow* window = made.get();
     open_.push_back({.entry = &entry, .window = std::move(made), .wait_release = ctx.desktop().input().left_down()});
-    if (window->open(ctx) == Step::close) {
+    if (paused(ctx, [&] { return window->open(ctx); }) == Step::close) {
         // Closed at once: restore what it drew (usually nothing); the map was not covered.
         const std::size_t i = index_of(window);
         if (i < open_.size()) {
             Open gone = std::move(open_[i]);
             open_.erase(open_.begin() + static_cast<std::ptrdiff_t>(i));
-            gone.window->close(ctx);
+            paused(ctx, [&] { gone.window->close(ctx); });
         }
         OA4_LOG_DEBUG("app", "window '{}' closed at once", entry.name);
         return false;
@@ -121,7 +134,7 @@ void WindowManager::update(WindowContext& ctx) {
     }
     const bool wait_release = open_[top - 1].wait_release;
     if (!wait_release) {
-        window->on_poll(ctx);
+        paused(ctx, [&] { window->on_poll(ctx); });
     }
     std::vector<const ui::HitTable*> tables;
     for (const ui::HitTable& t : window->hit_tables()) {
@@ -141,7 +154,7 @@ void WindowManager::update(WindowContext& ctx) {
         close_at(ctx, top - 1);
         return;
     }
-    if (window->on_event(ctx, r.code) == Step::close) {
+    if (paused(ctx, [&] { return window->on_event(ctx, r.code); }) == Step::close) {
         if (const std::size_t i = index_of(window); i < open_.size()) {
             close_at(ctx, i);
         }
@@ -154,7 +167,7 @@ bool WindowManager::wheel(WindowContext& ctx, int notches, render::Point at) {
         if (!window->modal()) {
             continue;
         }
-        if (window->on_wheel(ctx, notches, at) == Step::close) {
+        if (paused(ctx, [&] { return window->on_wheel(ctx, notches, at); }) == Step::close) {
             if (const std::size_t at_index = index_of(window); at_index < open_.size()) {
                 close_at(ctx, at_index);
             }
@@ -187,7 +200,7 @@ bool WindowManager::offer(WindowContext& ctx, std::uint16_t code) {
         if (!reports) {
             continue;
         }
-        if (window->on_event(ctx, code) == Step::close) {
+        if (paused(ctx, [&] { return window->on_event(ctx, code); }) == Step::close) {
             if (const std::size_t at = index_of(window); at < open_.size()) {
                 close_at(ctx, at);
             }
@@ -199,39 +212,39 @@ bool WindowManager::offer(WindowContext& ctx, std::uint16_t code) {
 
 void WindowManager::day(WindowContext& ctx) {
     for (std::size_t i = 0; i < open_.size(); ++i) {
-        open_[i].window->on_day(ctx);
+        paused(ctx, [&] { open_[i].window->on_day(ctx); });
     }
 }
 
 void WindowManager::hour(WindowContext& ctx) {
     for (std::size_t i = 0; i < open_.size(); ++i) {
-        open_[i].window->on_hour(ctx);
+        paused(ctx, [&] { open_[i].window->on_hour(ctx); });
     }
 }
 
 void WindowManager::map_redrawn(WindowContext& ctx) {
     for (std::size_t i = 0; i < open_.size(); ++i) {
         if (!open_[i].window->modal()) {
-            open_[i].window->on_map_redrawn(ctx);
+            paused(ctx, [&] { open_[i].window->on_map_redrawn(ctx); });
         }
     }
 }
 
 void WindowManager::screen_redrawn(WindowContext& ctx) {
     for (std::size_t i = 0; i < open_.size(); ++i) {
-        open_[i].window->on_screen_redraw(ctx);
+        paused(ctx, [&] { open_[i].window->on_screen_redraw(ctx); });
     }
 }
 
 void WindowManager::layout_changed(WindowContext& ctx) {
     for (std::size_t i = 0; i < open_.size(); ++i) {
-        open_[i].window->on_layout_changed(ctx);
+        paused(ctx, [&] { open_[i].window->on_layout_changed(ctx); });
     }
 }
 
 void WindowManager::panel_redrawn(WindowContext& ctx, int window) {
     for (std::size_t i = 0; i < open_.size(); ++i) {
-        open_[i].window->on_panel_redraw(ctx, window);
+        paused(ctx, [&] { open_[i].window->on_panel_redraw(ctx, window); });
     }
 }
 
@@ -297,12 +310,13 @@ void WindowManager::close_at(WindowContext& ctx, std::size_t index) {
     while (open_.size() > index) {
         Open top = std::move(open_.back());
         open_.pop_back();
-        top.window->close(ctx);
+        paused(ctx, [&] { top.window->close(ctx); });
         if (top.window->shrinks_map_view()) {
             ctx.view_bounds_changed();
         }
         OA4_LOG_INFO("app", "window '{}' closed ({} open)", top.entry->name, open_.size());
-        if (open_.size() == index && !open_.empty() && open_.back().window->on_resume(ctx) == Step::close) {
+        if (open_.size() == index && !open_.empty() &&
+            paused(ctx, [&] { return open_.back().window->on_resume(ctx); }) == Step::close) {
             index = open_.size() - 1;  // the window below closes with it
         }
     }

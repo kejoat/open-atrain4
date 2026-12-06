@@ -96,7 +96,7 @@ std::vector<formats::FmtRecord> bank_window_records() {
 }
 
 struct Fixture {
-    Fixture()
+    explicit Fixture(const char* dir = "flow")
         : l16(make_font(16, "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")),
           s16(make_font(16, "")),
           f8(make_font(8, "")),
@@ -130,7 +130,7 @@ struct Fixture {
                win(84, 272, 176, bank_window_records())})),
           dial(82, std::vector<formats::MessageRecord>(120, {0, 0, "TEXT"})),
           pname(36, std::vector<formats::MessageRecord>(40, {2, 1, "SPRECHER:"})),
-          root(temp_dir("flow")) {
+          root(temp_dir(dir)) {
         pics.add("OVER05.256", 640, 480, 20);
         pics.add("MENUSYS2.256", 144, 192, 21);
         pics.add("MENURPT.256", 640, 32, 30);
@@ -1067,6 +1067,184 @@ TEST_CASE("bank window: the term click leaves no pointer imprint and does not bl
     }
     INFO("pixels that are neither green nor white around the click: " << foreign);
     CHECK(foreign == 0);
+}
+
+namespace {
+
+// Issue #60: one app per run, started like the bank test. Run A leaves the software pointer on (like the player's
+// game); run B hides it before every step, so nothing it does can leave stale pixels in a pointer save-under.
+struct PointerRun {
+    explicit PointerRun(const char* dir) : fx(dir), app(fx.resources(), fx.config(), app::Settings{}) {
+        app.set_canvas({640, 480});
+        REQUIRE(app.new_game(0));
+        app.frame(0);
+        for (int i = 0; i < 20 && (app.message_open() || app.picture_open()); ++i) {
+            click(app, {300, 200});
+        }
+    }
+    Fixture fx;
+    app::GameApp app;
+};
+
+// One pointer step: move to `p`, optionally click, one frame. `hidden` = the reference run.
+void pointer_step(PointerRun& r, bool hidden, render::Point p, bool press, int elapsed_us = 0) {
+    if (hidden) {
+        r.app.desktop()->hide_cursor();
+    }
+    r.app.input().mouse_move(p);
+    if (press) {
+        r.app.input().mouse_button(ui::Button::left, true);
+        r.app.input().mouse_button(ui::Button::left, false);
+    }
+    r.app.frame(elapsed_us);
+}
+
+// Pixels that differ between the two canvases outside `skip` (the parked pointer's box in run A); first one in `first`.
+int canvas_differences(const render::Framebuffer8& x, const render::Framebuffer8& y, render::Rect skip,
+                       render::Point& first) {
+    int n = 0;
+    for (std::int32_t row = 0; row < x.height(); ++row) {
+        const auto rx = x.row(row);
+        const auto ry = y.row(row);
+        if (std::equal(rx.begin(), rx.end(), ry.begin())) {
+            continue;
+        }
+        for (std::int32_t col = 0; col < x.width(); ++col) {
+            const bool in_skip = col >= skip.x && col < skip.x + skip.w && row >= skip.y && row < skip.y + skip.h;
+            if (!in_skip && rx[static_cast<std::size_t>(col)] != ry[static_cast<std::size_t>(col)]) {
+                first = n == 0 ? render::Point{col, row} : first;
+                ++n;
+            }
+        }
+    }
+    return n;
+}
+
+}  // namespace
+
+TEST_CASE("every window: clicks, hovers and ticks with the pointer shown leave no pointer imprint", "[app][pointer]") {
+    struct Opener {
+        std::string name;
+        std::uint16_t press = 0;  // 0: game window by registry name
+    };
+    std::vector<Opener> openers;
+    for (const app::WindowEntry& e : app::window_registry()) {
+        openers.push_back({std::string(e.name), 0});
+    }
+    for (const std::uint16_t code :
+         {ui::system_menu::bug_fixes, ui::system_menu::gameplay_tweaks, ui::system_menu::mods}) {
+        openers.push_back({"press " + std::to_string(code), code});
+    }
+    int swept = 0;
+    for (const Opener& o : openers) {
+        INFO("window " << o.name);
+        PointerRun a("pointer-a");
+        PointerRun b("pointer-b");
+        const auto is_open = [&](PointerRun& r) {
+            const auto names = r.app.game_windows();
+            const bool game = o.press == 0 && std::ranges::find(names, o.name) != names.end();
+            return game || r.app.window_open() || r.app.modal_open();
+        };
+        const auto open = [&](PointerRun& r, bool hidden) {
+            if (hidden) {
+                r.app.desktop()->hide_cursor();
+            }
+            if (o.press != 0) {
+                r.app.press(o.press);
+            } else {
+                r.app.open_game_window(o.name);
+            }
+            r.app.frame(0);
+        };
+        const auto park_at = [&](render::Rect area) {
+            const render::Point far_corner{638, 462};
+            const bool clash = area.x + area.w > far_corner.x - 4 && area.y + area.h > far_corner.y - 4;
+            return clash ? render::Point{1, 1} : far_corner;
+        };
+        const auto compare = [&](render::Point park, std::string_view what) {
+            for (const bool hidden : {false, true}) {
+                PointerRun& r = hidden ? b : a;
+                pointer_step(r, hidden, park, false);
+                pointer_step(r, hidden, park, false);
+            }
+            const render::Rect box{park.x - 2, park.y - 2, 20, 20};
+            render::Point first{};
+            const int n = canvas_differences(a.app.framebuffer(), b.app.framebuffer(), box, first);
+            INFO(what << ": " << n << " pixels differ, first at " << first.x << "," << first.y);
+            CHECK(n == 0);
+            return n == 0;
+        };
+        const std::vector<std::uint8_t> before(a.app.framebuffer().pixels().begin(),
+                                               a.app.framebuffer().pixels().end());
+        open(a, false);
+        open(b, true);
+        if (!is_open(a)) {
+            continue;  // needs a map selection, or hands over to a message: nothing to click
+        }
+        // The window's area = what changed on the canvas when it opened.
+        render::Rect area{};
+        {
+            std::int32_t x0 = 640, y0 = 480, x1 = -1, y1 = -1;
+            const auto& fb = a.app.framebuffer();
+            for (std::int32_t y = 0; y < fb.height(); ++y) {
+                for (std::int32_t x = 0; x < fb.width(); ++x) {
+                    if (fb.at({x, y}) != before[static_cast<std::size_t>(y * fb.width() + x)]) {
+                        x0 = std::min(x0, x);
+                        y0 = std::min(y0, y);
+                        x1 = std::max(x1, x);
+                        y1 = std::max(y1, y);
+                    }
+                }
+            }
+            if (x1 < 0) {
+                continue;
+            }
+            area = {x0, y0, x1 - x0 + 1, y1 - y0 + 1};
+        }
+        ++swept;
+        const render::Point park = park_at(area);
+        bool ok = compare(park, "after opening");
+        // Click a grid over the window: every button, field, list row and arrow is hit by one of the points.
+        for (std::int32_t y = area.y + 3; ok && y < area.y + area.h; y += 9) {
+            for (std::int32_t x = area.x + 3; ok && x < area.x + area.w; x += 9) {
+                for (const bool hidden : {false, true}) {
+                    PointerRun& r = hidden ? b : a;
+                    pointer_step(r, hidden, {x, y}, true);
+                    for (int i = 0; i < 5 && r.app.message_open(); ++i) {
+                        pointer_step(r, hidden, {300, 200}, true);
+                    }
+                }
+                if (a.app.quit_requested() || b.app.quit_requested()) {
+                    ok = false;
+                    break;
+                }
+                if (!is_open(a) || !is_open(b)) {
+                    open(a, false);
+                    open(b, true);
+                    if (!is_open(a)) {
+                        ok = false;  // gone for good (needs another start)
+                        break;
+                    }
+                }
+                INFO("after a click at " << x << "," << y);
+                ok = compare(park, "after the click");
+            }
+        }
+        // Hover over the window and let the clock run: timers and refreshes repaint with the pointer inside.
+        if (ok && is_open(a) && is_open(b)) {
+            a.app.set_speed(40);
+            b.app.set_speed(40);
+            for (int i = 0; i < 6; ++i) {
+                for (const bool hidden : {false, true}) {
+                    PointerRun& r = hidden ? b : a;
+                    pointer_step(r, hidden, {area.x + 4 + 7 * i, area.y + 4 + 5 * i}, false, 300'000);
+                }
+            }
+            INFO("after hovering and ticks");
+            compare(park, "after hover and ticks");
+        }
+    }
+    CHECK(swept > 10);  // the sweep really covered the windows
 }
 
 TEST_CASE("market events become broker message boxes; unknown text ids log and show nothing", "[app][messages]") {
