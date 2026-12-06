@@ -343,6 +343,9 @@ int check_ghost(const PlainContext& ctx, const std::vector<std::uint8_t>& outlin
                 case GhostStyle::remove_refused:
                     want = mix.red(kMapFill);
                     break;
+                case GhostStyle::remove_ok:
+                    want = mix.green(kMapFill);
+                    break;
             }
             CHECK(ctx.fb.at(c) == want);
             ++n;
