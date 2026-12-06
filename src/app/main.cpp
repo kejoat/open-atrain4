@@ -1126,7 +1126,7 @@ int run_game(const Options& given, const oa4::app::UserDirs& dirs, const std::st
             return kExitError;
         }
         const oa4::app::ImportScreenResult r = oa4::app::run_import_screen(
-            window, {.target = dirs.data, .language = first_run_language(dirs), .max_frames = o.frames});
+            window, {.target = dirs.data, .language = first_run_language(dirs), .shot = o.shot, .max_frames = o.frames});
         if (r != oa4::app::ImportScreenResult::imported) {
             return kExitOk;
         }

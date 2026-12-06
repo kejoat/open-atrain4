@@ -16,6 +16,7 @@ namespace oa4::app {
 struct ImportScreenConfig {
     std::filesystem::path target;  // data folder to import into
     Language language = Language::en;
+    std::filesystem::path shot;  // --shot: the last frame (with --frames) as a PNG
     std::uint64_t max_frames = 0;  // 0 = until the player starts the game or closes the window (--frames)
 };
 

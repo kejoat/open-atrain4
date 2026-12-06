@@ -6,6 +6,7 @@
 #include <imgui_impl_sdlrenderer3.h>
 
 #include <algorithm>
+#include <cstring>
 #include <format>
 
 #include "oa4/core/log.hpp"
@@ -71,6 +72,7 @@ struct Window::Impl {
     const render::Rgba32Image* backdrop = nullptr;
     std::uint64_t backdrop_generation = 0;
     SDL_Texture* backdrop_texture = nullptr;
+    std::function<void(const render::Rgba32Image&)> grab;
     render::Size backdrop_size{};
     std::uint64_t backdrop_uploaded = 0;
     bool backdrop_valid = false;  // backdrop_texture holds backdrop_uploaded
@@ -479,6 +481,10 @@ void Window::set_backdrop(const render::Rgba32Image* image, std::uint64_t genera
     impl_->backdrop_generation = generation;
 }
 
+void Window::grab_next_frame(std::function<void(const render::Rgba32Image&)> sink) {
+    impl_->grab = std::move(sink);
+}
+
 void Window::present(const render::Rgba32Image& canvas, const render::Presentation& where,
                      const std::vector<render::Rect>* changed) {
     SDL_Renderer* r = impl_->renderer;
@@ -540,6 +546,29 @@ void Window::present(const render::Rgba32Image& canvas, const render::Presentati
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), r);
         SDL_SetRenderScale(r, 1.0F, 1.0F);
         impl_->imgui_frame = false;
+    }
+    if (impl_->grab) {
+        auto sink = std::move(impl_->grab);
+        impl_->grab = nullptr;
+        SDL_Surface* surf = SDL_RenderReadPixels(r, nullptr);
+        if (surf == nullptr) {
+            detail::warn_sdl_error("SDL_RenderReadPixels", impl_->info.name);
+        } else {
+            SDL_Surface* rgba = SDL_ConvertSurface(surf, SDL_PIXELFORMAT_RGBA32);
+            SDL_DestroySurface(surf);
+            if (rgba != nullptr) {
+                render::Rgba32Image img;
+                img.size = {rgba->w, rgba->h};
+                img.bytes.resize(img.pitch() * static_cast<std::size_t>(rgba->h));
+                for (int y = 0; y < rgba->h; ++y) {
+                    std::memcpy(img.bytes.data() + static_cast<std::size_t>(y) * img.pitch(),
+                                static_cast<const std::uint8_t*>(rgba->pixels) + static_cast<std::size_t>(y) * rgba->pitch,
+                                img.pitch());
+                }
+                SDL_DestroySurface(rgba);
+                sink(img);
+            }
+        }
     }
     if (!SDL_RenderPresent(r)) {
         detail::warn_sdl_error("SDL_RenderPresent", impl_->info.name);

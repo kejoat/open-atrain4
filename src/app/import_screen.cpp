@@ -17,6 +17,7 @@
 #include "oa4/content/edition.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/core/version.hpp"
+#include "oa4/formats/png.hpp"
 #include "oa4/platform/dialogs.hpp"
 #include "oa4/platform/events.hpp"
 #include "oa4/platform/frame_pacer.hpp"
@@ -72,6 +73,13 @@ public:
             }
             window_.begin_ui_frame();
             draw();
+            if (!config_.shot.empty() && config_.max_frames != 0 && frame + 1 == config_.max_frames) {
+                window_.grab_next_frame([path = config_.shot](const render::Rgba32Image& img) {
+                    formats::write_png_rgba(path, static_cast<std::uint32_t>(img.size.w),
+                                            static_cast<std::uint32_t>(img.size.h), img.bytes);
+                    OA4_LOG_INFO("app", "import screen {}x{} written to {}", img.size.w, img.size.h, path.string());
+                });
+            }
             window_.present(empty, {.logical = {1, 1}, .dest = {0, 0, 0, 0}, .scale = 1, .smooth = false});
             if (start_game_) {
                 return ImportScreenResult::imported;

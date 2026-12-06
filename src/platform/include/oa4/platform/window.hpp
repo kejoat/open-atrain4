@@ -4,6 +4,7 @@
 // render::compute_presentation() (whole-number factor, nearest neighbour, centred, black bars or a backdrop picture),
 // ImGui on top.
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -101,6 +102,9 @@ public:
     // render/edge_fill.hpp); null = black bars. It must stay alive until the next set_backdrop; it is uploaded again
     // only when `generation` changes. A picture of another size than the window is ignored (black).
     void set_backdrop(const render::Rgba32Image* image, std::uint64_t generation);
+    // Screenshots: the next present() reads the finished frame (canvas and ImGui, in pixels) back just before it
+    // presents and passes it to `sink` once. Works with the dummy video driver (--headless).
+    void grab_next_frame(std::function<void(const render::Rgba32Image&)> sink);
 
 private:
     struct Impl;

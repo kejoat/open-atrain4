@@ -1,7 +1,7 @@
 # OpenA4
 
-<p align="center"><img src="website/src/assets/screenshots/map-screen.webp" alt="The map screen of A IV Network$: menus at the left, the city map in the middle, vehicle panel at the right, report buttons at the bottom" width="720"></p>
-<p align="center"><sub>Screenshot: A IV Network$ © Artdink 1995 (German edition, original game)</sub></p>
+<p align="center"><img src="website/src/assets/screenshots/remake-map-widescreen.webp" alt="OpenA4 running the map Como in 1920x1080 widescreen: menus at the left, the city map filling the window, vehicle panel at the right, report buttons at the bottom" width="800"></p>
+<p align="center"><sub>Screenshot: A IV Network$ © Artdink 1995 (German edition, running in OpenA4 at 1920x1080)</sub></p>
 
 ## What is OpenA4?
 
@@ -40,12 +40,14 @@ for your system:
 
 **3. Point it at your original game.** On the first start OpenA4 shows the *import* screen:
 
+<p align="center"><img src="website/src/assets/screenshots/remake-import-screen.webp" alt="The OpenA4 import screen with the buttons to choose a CD image or a game folder and the Import button" width="560"></p>
+
 1. Add your original: pick your **CD drive**, **Choose a CD image ...** (`.iso`, `.cue`/`.bin` and similar) or
    **Choose a game folder ...** (an installed copy). An installed CD edition alone lacks maps, videos and music, so add
    the CD or its image as a second source.
 2. Click **Import**. OpenA4 checks and copies the files (offline; your original is only read, never changed). This is
    done once; afterwards the game needs no CD.
-3. Click **Start the game** and you are at the title screen. Saves and settings live in `%APPDATA%\OpenA4` (Windows)
+3. Click **Start the game** and you are at the title screen (<a href="website/src/assets/screenshots/remake-title-menu.webp">picture</a>; screenshot: A IV Network$ © Artdink 1995). Saves and settings live in `%APPDATA%\OpenA4` (Windows)
    or `~/.local/share/OpenA4` (Linux).
 
 Details and supported editions: [installer guide](docs/installer.md) and the website page

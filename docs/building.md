@@ -196,6 +196,10 @@ used). Missing files are named in an error window and in the log; nothing is eve
   `<exe dir>/userdata`; `--user-dir` overrides both.
 - Logging and crash reports as everywhere (ADR 0003): `--log-level`, `--log-file`, `--crash-dir`.
 
+Screenshots without a window: `--headless --window 1920x1080 --window-shot out.png` (title, map screen); with an empty
+`--user-dir` and no imported game, `--headless --frames 30 --shot import.png` writes the first-run import screen (the
+frame as the renderer drew it, ImGui included).
+
 Smoke run without a display: `openA4 --headless --data <folder> --user-dir <tmp> --new-game 1 --speed 80 --frames 120
 --save-slot 1 --shot out.png` (headless frames advance the game by a fixed 1/60 s; `--press bank|report|system|...`
 clicks a button one frame before the end, for screenshots; a window registry name such as `--press tool_rail`
