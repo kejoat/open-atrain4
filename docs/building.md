@@ -22,6 +22,10 @@ Build and test (loads the Visual Studio environment itself, no developer prompt 
 .\build.ps1 clean -Preset windows-debug
 ```
 
+`-BuildDir <folder>` (own build folder, e.g. for parallel builds) is relative to the repository root, or absolute;
+`build` and `test` need a configured folder: run `.\build.ps1 configure -BuildDir ...` first (the default action
+`all` configures itself); otherwise the script stops with "is not configured yet".
+
 ## Linux
 
 Requirements (Debian/Ubuntu):
