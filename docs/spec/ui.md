@@ -589,13 +589,21 @@ the buttons below it stay in the right 48-pixel column at every stage:
 | 0x96 | 6–22 × 358–374 | display set: window 20, NORMAL (zoom 1) / WIDE (zoom 2) |
 | 0x97 | 6–22 × 376–392 | 180° view: window 21 (modal, see maps.md *180° view*) |
 | 0x98 | 6–22 × 394–410 | level: window 22, deepest visible level D = 0..15 |
-| 0x99 | 6–22 × 412–428 | `3c42:0574` (the telephone/ID code window of the manual, *hypothesis*) |
+| 0x99 | 6–22 × 412–428 | the CODES window `4c42:0574` (4.4.1; **[corrected 2026-12-06]** the segment is `4c42`, not `3c42`) |
 | 0x9A / 0x9B | 26–40 × 367–383 / 385–401 | two map windows on / off (dual mode) |
 | 0x9C | 25–40 × 403–419 | fast-forward (`DS:0x0EC8`, window 27) |
 
-The per-stage patch (`3df6:0096`, 20 (word index, value) pairs per stage at `DS:0x4850`) changes the map and bar
-width, enables 0xDC/0xDD and the grid columns (stage 1: none, stage 2: two columns, stage 3: five), and the first
-origin becomes the new x_sat. The zoom change (0x96) redraws the marker and calls `1e19:0104` with 0x35; the level
+The per-stage patch (`3df6:0096`, 20 (word index, value) pairs per stage at `DS:0x4850 + 80 × stage`, i.e. stage 1 at
+`DS:0x48A0` **[corrected 2026-12-06]**; word index = entry × 10 + word) changes the map and bar width (x2 = 35 / 75 /
+138), enables TRAIN (stage 2: 8–46, stage 3: 8–56), BUS and the info box 0xDF (stage 3 only, 58–106) and the grid
+columns (stage 1: none, stage 2: two columns, stage 3: five), and the first origin becomes the new x_sat *(data, live
+dump of the original in DOSBox 2026-12-06)*. The vehicle grid is five kind-110..134 grids of one column × 6 rows each
+(x 8, 28, … 88); the handler turns grid index k = column · 6 + row into the vehicle number row · 5 + column + 1.
+Window 1's table (`DS:0x2DEE`) has the same layout with window-1 codes (0xC8…0xCA stages, 0xD2 map, 0xE5 bar, pad
+0xD3…0xDB, 0xE8/0xE9, the map buttons 0xCB…0xD1 with **0xCF / 0xD0 on the two dual-view buttons**), the BMP box
+disabled (id 0) and both origins = `DS:0x0EA6` − 48; the TRAIN / BUS / grid entries are disabled at stage 1.
+Hover flags: 12 (style 0, index inversion) for the stage, pad and map buttons, 11 for BMP, 0 for the satellite map and
+bar, 0x2000 for the TRAIN / BUS / grid entries *(data)*. The zoom change (0x96) redraws the marker and calls `1e19:0104` with 0x35; the level
 change (0x98) the same without marker. Hit boxes and event numbers: *(data)*; button functions: *(code)*.
 
 **Satellite interaction** (picture and formulas: [`formats/maps.md`](formats/maps.md) *Satellite map*): while the
@@ -603,6 +611,97 @@ cursor is inside the satellite map box (x range `DS:0x9F74 + 2w` .. `DS:0x9B70 +
 draws an XOR rectangle of the view's size at the cursor every tick; inside the bar (y 145..152) an XOR thumb; leaving
 both erases it. A press on the map (0x9D) moves the view, a press on the bar (0x9E) scrolls the satellite. The
 manual's "arrows next to the word" are 0x93/0x95; the stages are 48, 96 and 160 pixels wide.
+**[new 2026-12-06]** The rectangle is a rubber band (`2844:0102`, started by `3df6:1e36` when the box is entered):
+a cursor that rests over the box after a stage change or a click shows **no** rectangle until it moves *(capture
+panels/16 after the stage arrow at (602, 133): no rectangle; the "drawn only on motion" rule is a hypothesis)*. The
+remake does not draw the bar's thumb hover yet (open). The click formula of maps.md is *verified in DOSBox*: stage 3, scroll 54, camera (90, 56), a
+click at (540, 80) gives the camera (68, 30) in the original and in the remake.
+
+**Stage events** (`3df6:0096(w, mode)`, events 0x93…0x95 / 0xC8…0xCA) *(code; pixels verified, captures panels/06,
+16, 17 and the stage-3 frame of panels/02 equal the remake's frames in the satellite panel and the right column)*:
+0x95 stage + 1 (at most 3), 0x94 the toggle of the table above, 0x93 stage − 1 (at least 1); the arrows also store
+the new stage in `DS:0x0EB0 + 2w`, the toggle does not. Then the hit table is patched, the view bounds recomputed
+(`3df6:1ef0`), and with mode 3 the panel (`3df6:034e`), the satellite rows and marker and the map are drawn again.
+The panel routine draws `MENUSAT<stage>` at (x_sat, 16), `MENUSAT<A|B|C>` at (x_sat, 232), the TRAIN / BUS mark, the
+grid and the info (stage ≥ 2), and then the movement index of **window `DS:0x0EAA`** (1 in dual mode, else 0) —
+*quirk (verified in DOSBox)*: in dual mode a redraw of window 0's panel prints window 1's index at its own place and
+leaves window 0's box at 612 empty.
+
+**Movement index box** (`1e19:0094(w)`) *(code; pixels verified, capture panels/02)*: a filled 0x0C box
+(E − 28, 300)…(E − 14, 312) with E = `DS:0x0EA4 + 2w`, then the value through `number_print` mode 1 with field width 2
+and cell colour 0x0C: two 14-row cells (8 × 14, black digits, empty cells blank) right-aligned at E − 20, y 299. So
+the visible box is x E − 28 … E − 13, y 299 … 312. 0xE6/0xE7 at the limits 1 / 99 return without printing.
+
+### 4.4.1 Map-window windows (events 0x96…0x9C, `1177:0844`) **[new 2026-12-06]** *(code; pixels verified: captures panels/12, 13, 14, 20, 21 equal the remake's windows in every pixel)*
+
+The handler starts with X0 = `DS:0x0EA4 + 2w` − 48 (the panel's right column) and jumps by event (table
+`1177:0e6e`; window 1's 0xCB…0xD1 through `1177:0e8a`, where 0xCF / 0xD0 move the split instead of the dual buttons).
+
+| Event | Window and place | Behaviour |
+|---|---|---|
+| 0x96 | A4.FMT 20 (240 × 48) at (X0 − 240, 320), boxes relative | The box 1000 + zoom − 1 is marked (`1822:1326`, boxes 0…1). Poll (press mode): 1000 NORMAL / 1001 BREIT sets the zoom `DS:0x0ECA + 2w` = event − 999, marks it and **closes at once**; Esc (also a right click) closes unchanged. After the close (`1822:11fe`), a changed zoom moves the marker (`3df6:1e36`, `2844:05be`, `3df6:1092`) and redraws through `1e19:0104` with 0x35. |
+| 0x97 | A4.FMT 21 (224 × 48) at (X0 − 224, 320), boxes relative | Marks 1000 + `DS:0x0ECE + 2w` (all boxes). 1000 (▲) sets 0, 1001 (▼) sets 1, 1002 (turn icon) toggles; then the window is closed, the map drawn anew (value 1: the 180-degree picture `1177:0ea6`, 0: `1e19:0104` with 0x35), the window drawn again at the same place and the value marked. Esc closes it; if the value is 1 it is set to 0 and the normal view drawn (maps.md *180° view*). |
+| 0x98 | A4.FMT 22 (96 × 176) at (X0 − 96, 272), **absolute** boxes (origin 0, 0) | `1177:2650`: the record's `P` 9 widget draws the level column (below), the indicator `1177:103a` the current level. Every row event 0x22C…0x23B sets D = `DS:0x0ED4 + 2w` = 0x23B − event and redraws the indicator only; Esc closes the window and, if D changed, redraws through `1e19:0104` with 0x35. During tools 1 / 6 the reversal marks are redrawn (`32b4:0a76`). |
+| 0x99 | the CODES picture (below) | `4c42:0574` |
+| 0x9A / 0x9B | — | dual view on / off (4.4.2) |
+| 0x9C | A4.FMT 27 (352 × 40) at (152, 208) | only without a tool (`DS:0x0E8E` = −1): SCHNELLGANG (below) |
+
+**Level column** `P` 9 = `1822:2dca(x, y, 16)` at (X + 35, Y + 35) *(code; pixels verified: capture panels/13)*: a
+0x0B box (x, y)…(x + 24, y + 128) with a 0xBB outline; for each row i = 0…15 (top = level 15): the height label at
+(x − 24, y + 8i + 2) — "+" and (12 − i) × 4 for i < 12, "0" for i = 12, "−" and (i − 12) × 4 below, two digits with a
+blank instead of a leading zero ("+48" … "+ 4", "0", "− 4" … "−12") — and the level label "L" + `1177:1100`(15 − i) at
+(x + 32, y + 8i + 2), both in the small 8-pixel font (`5c31:1B2C`) in 0xBB; then 0x0B lines (x − 28…x − 4) and
+(x + 28…x + 52) and a 0xBB line (x…x + 24) at y + 8(i + 1). `1177:1100`(L) gives two characters: L − 3 in two digits
+for L ≥ 3 ("12" … "00"), else "−" and 3 − L ("−1" … "−3").
+**Indicator** `1177:103a(w, X + 64, Y + 14, X + 35, Y + 35, 16)`: the label of D through `28ad:046c` (14-row cells,
+black on 0x0C) at (X + 64, Y + 14); then in the column 0xCB → 0x0B from y to y + 8(16 − D − 1) and 0x0B → 0xCB from
+there to the bottom, so the rows from the chosen level down are green (`2965:3918`).
+
+**CODES** `4c42:0574` (also the ending screen after a won or lost game, economy.md 11) *(code; pixels verified:
+capture panels/14)*: background slot 0x6C saved for (170, 150, 366 × 239); `ONLINE.256` at (170, 150); the I.D. as
+"%05ld" at (337, 225) and, after `SELECT.256` at (253, 293), the end code as "%08ld" at (330, 297), both by
+`2965:1c7d` in 0xBB with the 14-row font (the glyphs appear two rows below the ASC16L cell top). Its own hit table:
+id 7 = 462–515 × 224–246 (telephone next to the I.D.), 8 = 462–515 × 292–314 (next to the code), 9 = OK 313–393 ×
+356–377, flags 12. 7 speaks the I.D. with 5 digits, 8 the code with 8 digits (`4c42:043a`); 9 or Esc restore the
+background.
+- I.D. (`4c42:051e`): INT 21h AX = 6900h (get disk serial) for drive C:, (serial high word − low word) as an
+  unsigned 16-bit value, modulo 99999. DOSBox reports 0x00001234 for a mounted folder: 60876, as in the capture.
+- End code (`4c42:000c(DS:0x0FA6, lost, DS:0x0FAC year, majorities, profit)`): profit = aktiva − liabilities of the
+  current month's table entry (index 11 − ((month + 8) mod 12), `0x1148` / `0x1384`), 0 when negative; lost = bit 0
+  of `6a1a:61BE`; majorities = flags 1…15 of `61BE` plus 0…15 of `61BC`. With d = (`0x0FA6` low byte) mod 10:
+  Y = year for year ≤ 20, else the first i (1…69) with (i + 2) × 10 ≥ year gives Y = i + 20, else the first i (1…5)
+  with 710 + 50i ≥ year gives Y = 90 + i, 0 when lost; C = count for count ≤ 1, else 1 + min(8, count / 4);
+  P = 1 below 2,500,000 units, else the first i (2…90) with i × 3,750,000 ≥ profit, else the first i (1…9) with
+  1,350,000,000 + 70,000,000 i ≥ profit gives 90 + i, else 0. s = (P + C + Y + d) mod 10. The digits
+  v = [P mod 10][s][d][Y div 10][P div 10][C][Y mod 10] (decimal) give **code = 7v + 30,000,003**. The capture's
+  85,372,110 decodes to P 37, s 9, d 1, Y 1, C 0 (COMO in year 1).
+
+**SCHNELLGANG** (`1177:0e0e`, main loop image 0x18E4) *(code; window pixels verified: capture panels/20)*:
+`DS:0x0EC8` = speed + 1, speed `DS:0x0FAA` = 80, window 27 drawn at (152, 208). While `DS:0x0EC8` ≠ 0 the main loop
+polls only the empty table `DS:0x0DF4` (no shortcuts), hides the cursor every tick and counts `6a1a:762C` up; Esc (or a
+right click) restores the speed, clears `DS:0x0EC8`, closes window 27 and redraws both map windows (`152e:02e4`). The
+game-end check also cancels it.
+
+### 4.4.2 Dual view (events 0x9A / 0x9B, 0xCF / 0xD0) **[new 2026-12-06]** *(code; DOSBox: variables read live, frames compared)*
+
+Window 1 lies **left** of window 0: window 1 from x = 32 (`DS:0xA0CC`; 128 with both left sub-menus open) to
+`6a1a:4B28` = `DS:0x0EA6` − its panel width, its panel from there to the split `DS:0x0EA6` (default 352, AV 0x66);
+window 0 from the split (`5c31:1B1C` = `DS:0x0EA6`) to its own panel (`3df6:1ef0`). Both windows keep the screen
+origin (32, 16): window 0's picture right of the split is exactly the one it had before (live: camera (90, 56) in both
+windows, frames identical). The camera limits of window 0 move by −z × ((`DS:0x2E46` + `6a1a:4B28`) / 32), i.e. by
+window 1's satellite box end (maps.md *Camera limits*); its satellite marker narrows to the shorter view.
+- 0x9A (window 0, only when off): during tools 1 / 6 the reversal marks are hidden (`32b4:0cc2`); window 1 gets window
+  0's camera, zoom and level (`DS:0x0E96`, `0x0E9A`, `0x0ECC`, `0x0ED6`; stage and satellite scroll stay as stored,
+  stage 1 at a new game); `DS:0x0EAA` = 1; `3df6:0096(1, 3)` draws window 1's panel and both views, then window 0's
+  marker is moved; `5c31:0326` = 1 (the active window for the city's level test, city-and-market.md 1.11); the Umsatz
+  bar state is juggled (`0x9F88` / `0x1EBC`, not reproduced). Window 0's panel is **not** drawn again *(verified:
+  its movement index stays)*.
+- 0x9B (window 0, only when on): `DS:0x0EAA` = 0, `3df6:0096(0, 2)` (bounds, map; no panel, no satellite), the
+  strip of window 1's panel is drawn as map, window 0's marker is moved, `5c31:0326` = 0.
+- 0xCF / 0xD0 (window 1's two dual buttons): `DS:0x0EA6` −/+ 32 within 320…448, then `3df6:0096(1, 3)` and window
+  0's marker.
+- The map tools poll window 1's panel table `DS:0x2DEE` instead of the map view in dual mode (16.1); the remake keeps
+  map clicks and tools on window 0 and does not draw window 1's vehicle grid (stage ≥ 2) yet (open).
 
 ## 5. Title and System menu
 
@@ -750,9 +849,11 @@ buffer, `6a1a:5D5A` prepared message text.
 - Keyboard: Space returns 0x20 (no click), Shift + letter ignored, only right Shift scrolls, the x bug of the right
   arrow step; **[new 2026-12-05]** the digit keys 1–9 scroll window 0 like the pad, and the satellite marker is not
   moved by Right-Shift scrolling (both read from the code).
-- **[new 2026-12-05]** Right panel: what 0x99 does (0xDF: section 10); the follow-vehicle centring (`1177:2f66`) and
-  dual-mode
-  split events 0xCF/0xD0 (`DS:0x0EA6` ± 32 within 320..448) are only read, not checked.
+- **[new 2026-12-05]** Right panel: the follow-vehicle centring (`1177:2f66`) is only read, not checked.
+  **[changed 2026-12-06]** 0x99 (CODES), the split events and the windows 20, 21, 22, 27 are in 4.4.1 / 4.4.2.
+  Still open: the satellite bar's thumb hover (`3df6:1d02` → `2844:0102`), the dual view's map clicks and tools in
+  window 1, window 1's vehicle grid, the Umsatz bar variables on dual on / off, the end-code meaning of
+  `DS:0x0FA6`.
 - Windows 30–54 map redraw on close (the `I`/`J` pictures and `P` widgets are in 2.9, 2.10).
 - **[new 2026-12-05]** Game windows, panels, tools, sound: the open points are listed in sections 8–18; the window
   captures of the original (taken locally, one per window and state) are the reference for each of them.
@@ -779,7 +880,7 @@ out).
 | 13 | 192×64 | BEENDEN, `<OK>` | System > Beenden (`586a:0736`) | **done (G10)**: `windows/quit.cpp` |
 | 15 | 448×40 | "ZEITGEBER-PAUSE AKTIVIERT; MIT MAUSKLICK WEITER" | `sim_hourly`, when the programmed pause fires | **done (G10)**: fires in `GameApp::run_ticks` |
 | 19 | 240×136 | EDIT: on-screen keyboard (8.3) | name buttons (`5560:000c`) | **done (G10)**: `windows/text_input.cpp`, API `windows/text_input.hpp`; grid layout hypothesis |
-| 20, 21, 22, 27 | | ANZEIGE normal/breit, 180° view, EBENE, SCHNELLGANG banner | right panel (4.4) | map function only, windows missing |
+| 20, 21, 22, 27 | 240×48, 224×48, 96×176, 352×40 | ANZEIGE normal/breit, 180° view, EBENE, SCHNELLGANG banner | right panel (4.4.1) | **done**: `windows/map_window_options.cpp` (also the CODES picture, no A4.FMT window) |
 | 23 | 360×120 | FAHRPLAN (caption only, content drawn by code): the departure-time chooser of SETZEN / ALLE SET; returns the chosen value or 100 for cancel (16.4) | schedule tools (`36bd:0004`) | missing |
 | 24 | 368×112 | NACHRICHT | section 3 | done |
 | 28 | 304×64 | SPEZIAL: FÄHRT / NICHT × 12 months | schedule windows (`36bd:36a2`) | missing |

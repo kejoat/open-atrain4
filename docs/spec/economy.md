@@ -355,7 +355,8 @@ price, subsidiaries or land, no influence on economy, phase or takeover defence.
 1…31 (for 32…35 the bit is lost and news 8 repeats); (2) at the game end (win, bankruptcy, takeover, year 1000) the
 **number of flagged companies** is passed to `4c42:000c`, which composes a numeric **end code** from the count (0, 1,
 else 1 + count/4 up to 9), a year value (`DS:0x0FAC`), a money band of a profit figure, the lost flag and `DS:0x0FA6`
-*(hypothesis: a verification code on the ending screen; open, section 15)*. The flags are cleared at a new game and
+**[changed 2026-12-06]** the 8-digit code of the CODES window (formula in [`ui.md`](ui.md) 4.4.1; verified against
+the capture panels/14). The meaning of `DS:0x0FA6` is still open. The flags are cleared at a new game and
 saved in AV (`0x0014` = 61BE, `0x0018` = 61BC).
 
 ## 10. Economy index and phase *(code; meaning partly guess)*
@@ -486,8 +487,8 @@ listed in [`../modding/rules.md`](../modding/rules.md).
 
 ## 15. Open questions
 
-- `4c42:000c` end code: meaning of `DS:0x0FA6` and of the profit argument; whether the code is printed or only spoken
-  (`4c42:043a` speaks numbers); see 9.7.
+- `4c42:000c` end code: meaning of `DS:0x0FA6`; the code is printed in the CODES window and spoken on request
+  (ui.md 4.4.1).
 - What `0x15E0`/`0x15E4` were meant for (shown in the report? never filled).
 - Whether land and share sales produce any income booking (sales gains in the manual) — only subsidiary sales write
   `0x15DC`.
