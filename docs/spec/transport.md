@@ -1733,12 +1733,22 @@ project train (model 53 / 54, five cars at the last cell, map-edge portals 0x08 
   earns fares** like any train (30,000 turns: a stop and a booking at every pass in both directions; 960 units per
   arrival after the long run from the far portal, 80 after the 3-cell run from the near portal). Without a station
   on the line it never earns anything (both ends are portals, 4.5).
-- **Stop length quirk** *(static-read, consistent with the run)*: the departure nibble of slots 50/51 is read at
-  `AS + 0x2A + slot/2` = `AS + 0x43`, beyond the 60-byte record: the low byte of the **next station record's**
-  "passengers this month" counter (low nibble slot 50, high nibble slot 51); the PM bit comes from the station's own
-  byte `+0x2C` (bit 2 / 3; the default 0xEE gives PM). If the station is the last record (next one empty) the nibble
-  is 0 and the train departs at 12:00, i.e. waits until noon (up to 24 h) at every stop. 12/13 give the undefined stop
-  length of 4.6, 14 one hour, 15 no stop.
+- **Stop length quirk** *(code `1f6e:11fb…1238`; **verified in DOSBox 2026-12-06**)*: the departure nibble of slots
+  50/51 is read at `5c31:7C32 + 0x3C·st + slot/2` = `AS[st] + 0x43`, beyond the 60-byte record: **byte 7 of the next
+  record** `AS[st + 1]`, i.e. the **high byte** of its u16 "passengers this month" counter (`+0x06`; low nibble for
+  slot 50, high nibble for slot 51); for st = 59 it is byte 7 of AT slot 0 (car 1's level byte, AT follows AS at
+  `5c31:8A18`). All of it is ordinary conventional memory with defined contents: the value is **deterministic** (no
+  RNG, no uninitialised memory) but changes with the next station's traffic; the counters of all 60 records are cleared
+  on the 1st of each month. The PM bit comes from the station's own byte `+0x2C` (bit 2 / 3; the default 0xEE gives
+  PM). A station built on the line is appended as the last record, so the next record is empty, the nibble 0 and the
+  train **waits until 12:00 at every stop** (up to 24 h); the same holds while the next station's counter stays below
+  256. 12/13 give the undefined stop length of 4.6, 14 one hour, 15 no stop.
+  DOSBox (headless, vanilla code + tick gate, Berlin save 15 June y1 with the finished Schwebebahn line, elevated
+  station 33 built on it with the remake's editor at anchor (125, 39), slot 51 stepped 52 ticks at a time): arrivals
+  at N = 0 and N = 9 gave countdowns **72 and 63** (departure 12:00); with `AS[34] + 7` poked to 0x5A the next arrival
+  at N = 95 gave **7** = (12 + 5)·6 − 95 (the high nibble 5; the low nibble 10 would give 37, nibble 0 121). The remake
+  (`station_stop` through `Network::far_byte`) gives the same values (`tests/sim/transport_movement_test.cpp`, and a
+  `sim run` on the same save: every stop of slot 51 ends at 12:00).
 
 ## 7. Feeding the economy *(code)*
 
@@ -1860,8 +1870,6 @@ All `vehicle_book_*` calls also add to the vehicle's u16 daily counters and satu
   bridge cells (3.8.2b), the shaft entrance on the ground level, −2 winning in the stage checks and the pseudo tool
   from the template sprite (3.8.4a).
 - Slope edge cases (levels < 3 / tunnels) in the follower: decoded (4.3) but not exercised by the lock-step maps.
-- Super Project train stop length (nibble read beyond the record, 6.3): derived from the code and an oracle run, not yet
-  compared against a DOSBox run.
 - Lock-step gaps (4.9): PB choices at road junctions, bus stops (incl. nibbles 12/13 in `1f6e:12da`), news 3,
   Super Project trains, stock on two levels, a damaged DC count (3.6a) – need a save that contains them.
 

@@ -480,6 +480,12 @@ void apply_load_rules(AvImage& image, const LoadHooks& hooks, bool vanilla_quirk
     s.flag_bank_closed = false;  // news flags are not saved (saves.md 10)
     s.flag_loan_surcharge = false;
     sim::economy::on_game_loaded(s, rules);
+    if (rules.fix.keep_tax_on_load && s.month == 6 && s.day == 1 && s.hour == 9 && s.sub_tick == 0) {
+        // A save from 1 June 08:xx lands on 09:00 and skips that hour's tax call; the fix pays it here.
+        OA4_LOG_DEBUG("save", "fix.economy.keep_tax_on_load: load landed on 1 June 09:00, paying the skipped tax {}",
+                      s.tax_due);
+        sim::economy::tax_payment_9h(s, dropped, rules);
+    }
     if (hooks.rebuild_city_blocks) {
         hooks.rebuild_city_blocks();
     }

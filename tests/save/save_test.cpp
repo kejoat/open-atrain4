@@ -570,6 +570,54 @@ TEST_CASE("load rules: next full hour, skipped jobs, lost bytes, tax quirk", "[s
     CHECK(late.word(av::lost_a) == decode_av(sample_av()).word(av::lost_a));  // non-vanilla keeps the bytes
 }
 
+// economy.md 8, verified in DOSBox 2026-12-06: a save from 1 June 08:00 comes back at 09:00 tick 0 with due 0, so the
+// skipped 09:00 job never charges the tax; the keep_tax_on_load fix pays it at load time instead.
+TEST_CASE("load rules: a 1 June 08:00 save skips that year's tax", "[save][load]") {
+    const auto june_save = [] {
+        AvImage img = decode_av(sample_av());
+        img.state.year = 1;
+        img.state.month = 6;
+        img.state.day = 1;
+        img.state.hour = 8;
+        img.state.sub_tick = 0;
+        img.state.cash = 11'732'724;
+        img.state.tax_due = 408'395;
+        img.state.milestone_level = 1;
+        return img;
+    };
+    int hourly = 0;
+    class W final : public sim::World {
+    public:
+        int* hourly_calls = nullptr;
+        void on_hour(sim::GameState& /*s*/) override { ++*hourly_calls; }
+    } world;
+    world.hourly_calls = &hourly;
+
+    AvImage vanilla = june_save();
+    apply_load_rules(vanilla, {}, true, world);
+    CHECK(vanilla.state.hour == 9);
+    CHECK(vanilla.state.sub_tick == 0);
+    CHECK(hourly == 0);                       // the 09:00 jobs (tax call included) do not run
+    CHECK(vanilla.state.tax_due == 0);        // and the June load clears the due
+    CHECK(vanilla.state.cash == 11'732'724);  // nothing is charged
+
+    sim::RuleOptions fixed;
+    fixed.fix.keep_tax_on_load = true;
+    AvImage kept = june_save();
+    apply_load_rules(kept, {}, true, world, fixed);
+    CHECK(kept.state.hour == 9);
+    CHECK(kept.state.tax_due == 0);
+    CHECK(kept.state.cash == 11'732'724 - 408'395);  // the skipped 09:00 tax is paid on load
+    CHECK(kept.state.milestone_level == 1);          // cash was enough: no 0x10 marker
+
+    AvImage early = june_save();  // 07:xx lands on 08:00: the fix keeps the due for the regular 09:00 call
+    early.state.hour = 7;
+    apply_load_rules(early, {}, true, world, fixed);
+    CHECK(early.state.hour == 8);
+    CHECK(early.state.tax_due == 408'395);
+    CHECK(early.state.cash == 11'732'724);
+}
+
 TEST_CASE("new game from a map overrides the documented fields", "[save][newgame]") {
     SaveSet map = sample_set(false, 4);
     for (const SaveFile f : {SaveFile::as, SaveFile::sb, SaveFile::at}) {

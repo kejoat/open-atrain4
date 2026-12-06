@@ -86,6 +86,7 @@ where it is. <Status kind="code" />
   as if it were the first train of the day. <Status kind="code" />
 - **Boarding during the midnight hour does not count** as a boarding, so the next train still gets the full 12 hours.
   How many people wait at night we have not measured. <Status kind="code" />
-- The Super Project trains read their stop settings from the wrong place (outside their station entry), so their
-  behaviour at stations is hard to predict. <Status kind="code" />
+- The Super Project trains read their stop settings from the wrong place (the next station's passenger count). For a
+  station you built on the project line this means "depart at 12:00": the train waits at every stop until noon, up
+  to a whole day. Tried in the game. <Status kind="verified" />
 - A train can block itself, for example on a tight loop where its head meets its own last car. <Status kind="code" />

@@ -705,6 +705,38 @@ TEST_CASE("schedule nibbles 12 and 13 use the stale stop length", "[transport]")
     }
 }
 
+// transport.md 6.3 (verified in DOSBox 2026-12-06): slots 50/51 read their departure nibble at AS + 0x43 of their
+// station, i.e. byte 7 of the next record (the high byte of its passenger counter; slot 50 low nibble, slot 51 high
+// nibble) and, past the last record, byte 7 of AT slot 0. The PM bit is bit 2/3 of the station's own byte 0x2C.
+TEST_CASE("Super Project trains read their departure nibble past the station record", "[transport]") {
+    const auto stop_after = [](unsigned slot, std::size_t st, std::uint8_t next_byte7) {
+        Line l;
+        for (std::size_t i = 0; i < st; ++i) {  // the platform scan stops at the first unused record
+            l.net.stations.set_byte(i, kStopX, 1);
+            l.net.stations.set_byte(i, kStopY, 1);
+        }
+        l.station(st, 8);  // own byte 0x2C = 0xEE: PM bit set for both slots
+        if (st + 1 < transport::kStationCount) {
+            l.net.stations.set_byte(st + 1, 7, next_byte7);  // an unused record: only its byte 7 is read
+        } else {
+            l.net.vehicles[0].cars[1].level = next_byte7;  // AT slot 0 + 7 lies behind AS record 59
+        }
+        l.vehicle(slot, test::kTrainModel, {8});
+        l.step(slot);
+        REQUIRE(l.net.counters.arrivals == 1);
+        return l.net.vehicles[slot].countdown;
+    };
+    // Now 10:00, N = 60. Next record empty: nibble 0, D = (12 + 0) * 6 = 72 -> wait 12 (the DOSBox stop until 12:00).
+    CHECK(stop_after(51, 0, 0x00) == 12);
+    // Byte 0x5A: slot 51 nibble 5 -> D = 102, wait 42; slot 50 nibble 10 -> D = 132, wait 72.
+    CHECK(stop_after(51, 0, 0x5A) == 42);
+    CHECK(stop_after(50, 0, 0x5A) == 72);
+    // Station 59: the byte comes from AT slot 0 (car 1's level byte).
+    CHECK(stop_after(51, 59, 0x5A) == 42);
+    // An ordinary slot reads its own record (default 0xEE: one hour).
+    CHECK(stop_after(0, 0, 0x5A) == 6);
+}
+
 TEST_CASE("bus boarding halves the unsigned demand", "[transport]") {
     Line l;
     for (std::size_t i = 2; i <= 9; ++i) {

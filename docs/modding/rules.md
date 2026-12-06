@@ -163,7 +163,7 @@ rule catalogue version 2, 1482 keys
 | `fix.economy.stop_upkeep_size` | fix | economy.md 4, 14.3 | bus-stop upkeep uses the size class of the stop itself, not of the station with the same index |
 | `fix.economy.dividend_signed_change` | fix | economy.md 9.6, 14.5 | a share price below last Saturday's lowers the dividend rate (signed difference, rate 8..28) |
 | `fix.economy.leap_day_loans` | fix | economy.md 9.4, 14.6 | a loan due on 29 February of a year without that day is reminded and repaid as due on 28 February |
-| `fix.economy.keep_tax_on_load` | fix | economy.md 8, 14.7 | loading a game clears the tax due only outside April..June, so a save from 1 June before 9:00 still pays |
+| `fix.economy.keep_tax_on_load` | fix | economy.md 8, 14.7 | loading a game clears the tax due only outside April..June and pays it when the load lands on 1 June 9:00 (a save from 08:xx skips that hour's jobs), so a save from 1 June before 9:00 still pays |
 | `fix.economy.no_milestone_marker` | fix | economy.md 8, 11, 14.9 | unpaid tax or loan repayments leave the cash milestone level alone (no 0x10 / 0x11 marker) |
 | `fix.economy.vehicle_value_sell_mode` | fix | economy.md 6; transport.md 8.8 | the monthly vehicle valuation ignores the train dialog's sell mode (no x 6/10) |
 | `fix.economy.report_after_load` | fix | economy.md 7, 12 | a game loaded before the first new game of the program run still gets its 1 April annual report |

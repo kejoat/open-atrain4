@@ -193,9 +193,9 @@ interest and dividends). <Status kind="manual" />
 - **The 29 February loan:** a loan taken on 29 February gets a due date of 29 February in a year that has none, so it
   is **never repaid** (it stays in your liabilities). Leap years are the years divisible by 4 (no century rule). Read
   from the code, not yet tried in the game. <Status kind="code" />
-- **Saving on 1 June:** loading a save whose date is outside April and May sets the tax still due to 0. A game saved
-  on 1 June before 9:00 and loaded again skips that year's tax. Read from the code, not yet tried in the game.
-  <Status kind="code" />
+- **Saving on 1 June:** loading a save whose date is outside April and May sets the tax still due to 0, and a loaded
+  game always continues at the next full hour without that hour's jobs. A game saved on 1 June before 9:00 and loaded
+  again therefore skips that year's tax. Tried in the game. <Status kind="verified" />
 - **Share sales lower your taxes:** selling shares books 35 % of the sale value as a fee expense although you only
   pay 1 %. See [stock market](/open-atrain4/guides/stock-market/). <Status kind="code" />
 

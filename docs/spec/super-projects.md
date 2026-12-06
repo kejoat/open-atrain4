@@ -261,8 +261,12 @@ Berlin: the right-edge start on row 126; Wien: row 126 right edge and row 120 le
   station on the line it never earns anything.
 - **Stations on the line** *(verified: oracle `test_sp_station.py`)*: the project track at L + 1 is plain straight rail
   0x41/0x43, so the station tool can build an elevated station (type ≥ 4) on it (it writes through `set_piece`, not
-  the guarded piece writer); the train stops there and earns fares; stop-length quirk of slots 50/51 in
-  [`transport.md`](transport.md) 6.3.
+  the guarded piece writer); the train stops there and earns fares. **Stop length** *(verified in DOSBox 2026-12-06,
+  Berlin, Schwebebahn line, elevated station 33 at (125, 39))*: the departure nibble of slots 50/51 is read one byte
+  past the station record, at byte 7 of the next AS record (high byte of its monthly passenger counter; for station 59
+  byte 7 of AT slot 0). A new station on the line is the last record, so the nibble is 0 and the train waits until
+  12:00 at every stop (countdowns 72 and 63 measured at 00:00 and 01:30); poking that byte to 0x5A moved the
+  Schwebebahn's departure to 17:00 (high nibble 5). Details: [`transport.md`](transport.md) 6.3.
 - **Line guard** (`454e:175a`, used by the piece writer of all track tools): a write at level (project L + 1) is
   refused when the piece at L is the project guideway (kind 3). For tunnel pieces 0x45/0x47 at L + 1 (no guideway
   below) it walks back along the line to the map edge and compares the end cell with P – which never matches,

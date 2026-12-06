@@ -277,7 +277,9 @@ on load; byte comparisons against original saves must mask them.
   counters/UI cleared (`DS:0E86/88, 0FC4, 0E02/04, 10AC, 1142, 15F2, 1646, 16B8, 1B52, 1B58, 1B5A, 1E84/86`).
 - **Clock:** the sub-hour tick is set to 10,000 and `sim_clock_advance` is called once, so a loaded game starts at
   **the next full hour, tick 0** (day/month/year roll over as usual); the hourly jobs of that hour are not run, the
-  office-hours flag is recomputed, then the day type `5c31:DDB4` *(oracle: Berlin's 05:247 became 06:00)*.
+  office-hours flag is recomputed, then the day type `5c31:DDB4` *(oracle: Berlin's 05:247 became 06:00; **verified
+  in DOSBox 2026-12-06** with the tick gate: 1 June 08:00 → 09:00 and 15 June 20:06 → 21:00, sub-tick 0, the hour's jobs
+  not run; code `55c5:29d7…29de`)*.
 - If music is on (`DS:0E08` ≠ 0) the music track is set to season + 1 right after the season field.
 
 ### 4.5 Check value *(code, data)*

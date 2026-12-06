@@ -284,12 +284,22 @@ interest). Year 1000 (after year 999) ends the game (section 11).
   (manual-rules contradiction 1 resolved: April).
 - Loading a save: the tail of `4917:000c` (`4917:05ca…0693`) sets the due amount to 0 outside April–May (month < 4 or
   > 5; new game in April/May: due = VERBINDLICH[11] − loans) *(oracle on the tail with a saved due of 777,777)*.
-- **A save made on 1 June before 09:00 and loaded again skips that year's tax *(verified in the running vanilla game
-  2026-12-05, Berlin y1)***: saved on 1 June 08:00 with due 408,395, loaded; at 09:00 due went to 0 and cash did not
-  drop (only normal income). **Caveat:** in the game the due was still 408,395 right after the load (not 0 as the tail
-  analysis predicts) and was cleared without payment at 09:00, so the mechanism of the skip is not yet understood
-  (hypothesis: post-load sub-tick/first-tick state; the player-visible result is as stated). A poked date without a
-  load pays normally. A new game started in April fixes the due amount from the freshly computed balance sheet.
+- **A save made on 1 June before 09:00 and loaded again skips that year's tax** *(verified in the running vanilla game
+  2026-12-05 and 2026-12-06, Berlin y1, tick gate)*. Two load steps, in this order, cause it:
+  1. The deserialiser `av_deserialize` (`55c5:1604`) restores the due (`55c5:2712`) and the clock, then ends with
+     sub-tick := 10,000 and one call of `sim_clock_advance` (`55c5:29d7…29de`), so the loaded game starts at **the
+     next full hour, sub-tick 0, without running that hour's `sim_hourly` jobs** ([`formats/saves.md`](formats/saves.md)
+     4.4). A save from 1 June 08:xx lands on 09:00 sub-tick 0: the tax call of that hour never runs.
+  2. The load tail of `4917:000c` then sets the due to 0 because the month is 6 (above). This alone covers saves from
+     1 June 00:00…07:59, which land on 01:00…08:00 and reach 09:00 with due 0.
+
+  DOSBox (vanilla code, tick gate only): save 1 June 08:00 sub-tick 0 with due 408,395 → loaded, stopped one tick
+  later at **09:00 sub-tick 1, due 0**, cash unchanged; a 15 June 20:06 save came back at 21:00 sub-tick 0. The
+  2026-12-05 poll that saw "due 408,395 at 09:00" sampled between step 1 and step 2 inside the load (the REST reads are
+  not atomic), so due is **not** visible after the load. A poked date without a load pays normally. A new game started
+  in April fixes the due amount from the freshly computed balance sheet. Remake: `apply_load_rules` (saves) and
+  `on_game_loaded` (economy) do both steps; `fix.economy.keep_tax_on_load` keeps the due in June and pays the skipped
+  09:00 tax when the load lands on 1 June 09:00.
 
 ## 9. Bank
 
@@ -496,8 +506,8 @@ listed in [`../modding/rules.md`](../modding/rules.md).
 4. Vehicle valuation covers only slots 0…49 (6).
 5. Dividends: price below last Saturday's price gives the maximum rate 28 (9.6).
 6. Loans dated 29 February are never repaid (9.4) *(verified in game 2026-12-05)*.
-7. Tax due is zeroed when a game is loaded outside April–May (8); a save from 1 June before 09:00 loses that year's
-   tax *(verified in game)*.
+7. Tax due is zeroed when a game is loaded outside April–May, and a load starts at the next full hour without its
+   jobs (8); a save from 1 June before 09:00 loses that year's tax *(verified in game)*.
 8. Low-cash warning 0x36 unreachable (2).
 9. `0x0FBC` set to 0x10/0x11 only disturbs the milestone level (8, 11).
 10. A game loaded before the first new game of the program run has no 1 April annual report (7 step 2, 12 step 2).
@@ -525,7 +535,8 @@ listed in [`../modding/rules.md`](../modding/rules.md).
    interest expense must jump by the full interest; at maturity (11:00) the full amount is subtracted.
 3. Run to day 24 11:00 and compare the interest with 0.1 % of the lowest 0:00 cash since the previous day 24.
 4. Run to 1 June 09:00 (without `no-tax`): cash −= `6a1a:0x64CA`; Sales window shows the tax only in April–May
-   *(done 2026-12-05, vanilla headless: cash payment confirmed; reload of a 1 June 08:00 save skips it: confirmed)*.
+   *(done 2026-12-05, vanilla headless: cash payment confirmed; reload of a 1 June 08:00 save skips it: confirmed;
+   2026-12-06 with the tick gate: the load lands on 09:00 sub-tick 0 with due 0, mechanism in 8)*.
 5. 1 April: annual report text variant vs. last year's profit; columns 0…10 cleared.
 6. Cash milestones: set cash to 100,000,001 units with the trainer and wait for the next full hour (message "1
    Milliarde"); set ≥ 1,900,000,000 → win sequence; set 0 → bankruptcy at the next full hour.

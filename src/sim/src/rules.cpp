@@ -50,7 +50,8 @@ const std::array kCatalogue{
     OA4_FIX(leap_day_loans, "fix.economy.leap_day_loans", "economy.md 9.4, 14.6",
             "a loan due on 29 February of a year without that day is reminded and repaid as due on 28 February"),
     OA4_FIX(keep_tax_on_load, "fix.economy.keep_tax_on_load", "economy.md 8, 14.7",
-            "loading a game clears the tax due only outside April..June, so a save from 1 June before 9:00 still pays"),
+            "loading a game clears the tax due only outside April..June and pays it when the load lands on 1 June 9:00, "
+            "so a save from 1 June before 9:00 still pays"),
     OA4_FIX(no_milestone_marker, "fix.economy.no_milestone_marker", "economy.md 8, 11, 14.9",
             "unpaid tax or loan repayments leave the cash milestone level alone (no 0x10 / 0x11 marker)"),
     OA4_FIX(vehicle_value_sell_mode, "fix.economy.vehicle_value_sell_mode", "economy.md 6; transport.md 8.8",

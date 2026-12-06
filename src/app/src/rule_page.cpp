@@ -121,12 +121,14 @@ constexpr std::array kDetails{
            "ORIGINAL: A loan due on 29 February is never reminded or repaid in a year without that day.\n"
            "FIX: It is reminded and repaid on 28 February."},
     Detail{"fix.economy.keep_tax_on_load",
-           "ORIGINAL: Beim Laden wird die fällige Steuer immer gelöscht. Ein Spielstand vom 1. Juni vor 9 Uhr zahlt "
-           "die Steuer dann nicht mehr.\n"
-           "BEHEBUNG: Sie wird nur außerhalb von April bis Juni gelöscht.",
-           "ORIGINAL: Loading a game always clears the tax due. A save from 1 June before 9:00 then never pays the "
-           "tax.\n"
-           "FIX: The tax due is cleared only outside April to June."},
+           "ORIGINAL: Beim Laden im Juni wird die fällige Steuer gelöscht, und das Spiel springt zur nächsten vollen "
+           "Stunde, ohne deren Aufgaben auszuführen. Ein Spielstand vom 1. Juni vor 9 Uhr zahlt die Steuer dann nicht "
+           "mehr.\n"
+           "BEHEBUNG: Sie wird nur außerhalb von April bis Juni gelöscht; landet das Laden auf 1. Juni 9 Uhr, wird sie "
+           "sofort gezahlt.",
+           "ORIGINAL: Loading a game in June clears the tax due, and the game jumps to the next full hour without "
+           "running its jobs. A save from 1 June before 9:00 then never pays the tax.\n"
+           "FIX: The tax due is cleared only outside April to June; a load that lands on 1 June 9:00 pays it at once."},
     Detail{"fix.economy.no_milestone_marker",
            "ORIGINAL: Unbezahlte Steuern oder Kreditraten setzen eine Markierung (0x10 / 0x11), die die Stufe der "
            "Kassen-Meilensteine stört.\n"
