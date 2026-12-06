@@ -77,7 +77,7 @@ The client is given the URL of `index.json`; the signature is always `<that URL>
 | `name` | text, 1–64 characters (shown in the Mods window) |
 | `sequence` | integer 1 … 2^53−1, **strictly increasing** with every published index (rollback protection, 5.2) |
 | `generated` | Unix time (seconds, UTC) when the index was built; informational |
-| `expires` | optional Unix time; after it the index is refused (freeze protection, 5.2); must be > `generated` |
+| `expires` | **required** Unix time; after it the index is refused (freeze protection, 5.2); must be > `generated` and at most 366 days after it (`mod index build` writes 30 days by default and refuses more than 365) |
 | `mods` | array, at most 5,000 entries, ids unique |
 | `mods[].id` | mod id, same rule as `mod.json` (2–48 characters `a-z 0-9 _`, starting with a letter, not reserved) |
 | `mods[].name`, `description` | text or `{"de": …, "en": …}` (two-letter languages), name ≤ 48, description ≤ 2,000 characters (the `mod.json` limits); `description` optional; DE and EN are expected, others allowed |
@@ -131,6 +131,10 @@ Verification (all must hold, otherwise the index is refused and nothing of it is
    comment is authenticated too. The client requires it to contain `file:index.json` (minisign writes
    `timestamp:<t> file:<name>` by default), so a signature of some other file of the same key cannot be replayed as an
    index signature.
+5. Optional address binding: when the trusted comment has a `url:<address>` field (`minisign -S -m index.json -t
+   "file:index.json url:https://example.org/mods/index.json"`), the index is accepted only from exactly that address
+   (also from the cache), so an index of one channel cannot be served as another channel signed with the same key.
+   Without the field the index is valid at any address (mirrors). `mod index verify` shows the bound address.
 
 Only after this is `index.json` parsed (the parser never sees unsigned bytes).
 
@@ -170,7 +174,7 @@ date until the next check.
 |---|---|
 | Index and signature are fetched, then verified together; the cache is replaced only by a verified pair | a half-updated or tampered cache cannot be used |
 | The cached pair is **verified again** whenever it is loaded | the cache folder is not trusted more than the network |
-| A new index whose `sequence` is **lower** than the cached one for the same URL is refused ("older than the index already seen"); an equal sequence must be byte-identical | rollback to an index that lists a vulnerable old version |
+| A new index whose `sequence` is **lower** than the highest seen **from the same signing key** is refused ("older than an index already seen from key …"); an equal sequence must be byte-identical (SHA-256 kept with it). The same rule also holds against the cached index of the same URL. A cached index older than the key's highest is refused when loaded | rollback to an index that lists a vulnerable old version, also through another address or a deleted cache |
 | An index past its `expires` is refused (also from the cache) | freeze attack: a mirror keeps serving an old index forever |
 | Limits: index ≤ 4 MiB, signature ≤ 4 KiB, package ≤ its `size` (≤ 512 MiB); per transfer 30 s connect timeout, at least 1 KiB/s over 60 s | a hostile server cannot exhaust memory or hang the game |
 | HTTPS only (TLS ≥ 1.2, certificate and host name verified, no insecure fallback); redirects only to `https://`, at most 5; only the answer 200 counts; no cookies, no authentication, no compressed transfer encodings, no proxy credentials stored by the game (proxies from the usual environment variables, never for 127.0.0.1) | transport privacy; TLS is defence in depth, the signature is the security boundary |
@@ -183,7 +187,13 @@ connect/low-speed/total timeouts 30 s / 1 KiB/s over 60 s / 1 h, cancellation th
 the window closes). `file://` goes through `FileFetcher`.
 
 Cache: `<user data>/cache/mod-index/` with `index.json`, `index.json.minisig` and `state.json` (`url`, `sequence`,
-`checked` time). One index URL at a time; changing the URL clears the cache (the rollback state belongs to a URL).
+`checked` time). One index URL at a time: a new URL starts with an empty list until it is checked. An unreadable cached
+`index.json` with the same sequence counts as no cache (logged); the key state still compares the bytes.
+
+Rollback state: `<user data>/mod-index-keys.json`, **outside the cache** (`{"keys": {"<key id>": {"sequence": N,
+"sha256": "<hex>"}}}`, at most 64 keys; keys the player no longer uses are dropped first). Switching the URL or
+deleting the cache folder does not reset it; a damaged file is treated as empty with a warning (only someone with
+access to the user folder can damage it, and they could delete it as well).
 
 ### 5.3 Install and update
 
@@ -194,9 +204,12 @@ Cache: `<user data>/cache/mod-index/` with `index.json`, `index.json.minisig` an
 2. **Install / Update** downloads to `<mods>/.download/<id>-<version>.zip` (names starting with `.` are skipped by
    the mods-folder scan), checks size and SHA-256, then reads it with the normal package reader (`read_package`:
    zip rules, limits, original-file guard, manifest), and checks `id`, `version` and `package_hash` against the index.
-3. Only then it is moved to `<mods>/<id>-<version>.zip` (rename within the same folder: atomic). On update, the other
-   zip packages of the same id in the mods folder are deleted afterwards (otherwise the older one could win by file
-   name). A file of that name that is not the same package is never overwritten.
+3. Only then it is moved to `<mods>/<id>-<version>.zip` (rename within the same folder: atomic). Afterwards the zip
+   packages of the same id with a **lower** version are deleted (otherwise the older one could win by file name);
+   each is read again first. Zips of the same id with an equal or higher version (copied in by the player) stay and are
+   named in the result. The details of an UPDATE row name the zips it will remove ("Then removes: …"), the status line
+   after the install the removed and kept ones. A file of the target name that is not the same package is never
+   overwritten; folders are never touched.
 4. The player's selection (`openA4.json` `"mods"`) is not changed: a new mod is off until switched on (as for a zip
    copied by hand), an updated mod keeps its state. As for every package, sim content applies to the next new game.
 5. Every step is logged in module `mods` (URL, id, version, size, hash, reason on failure, ADR 0003); errors are shown
@@ -212,15 +225,17 @@ German or English like the rest of the menu:
 
 | Part | What |
 |---|---|
-| ADRESSE / ADDRESS, SCHLUESSEL / KEY | the index URL and the publisher's public key; click to edit, type or **EINFUEGEN / PASTE** from the clipboard (a whole `.pub` file works), **LOESCHEN / CLEAR**, **FERTIG / DONE** or Enter |
+| ADRESSE / ADDRESS, SCHLUESSEL / KEY | the index URL and the publisher's public key, shown as `ID <key id> <base64>` (the id is what publishers announce); click to edit, type or **EINFUEGEN / PASTE** from the clipboard (a whole `.pub` file works), **LOESCHEN / CLEAR**, **FERTIG / DONE** or Enter. A new key is confirmed with its key id and a warning that what it signs can be installed; a new address with a warning to use only trusted ones |
 | list | the index's mods with NEU / NEW, UPDATE, INSTALL. / INSTALLED, ORDNER / FOLDER, INKOMPAT. / INCOMPAT. |
 | details | name, id, state and versions, size, authors, licence, description, homepage (text only); with nothing listed: how to switch it on and the privacy note |
 | status lines | the last result or the exact refusal reason; index name and date of the last check; while working the received kilobytes |
 | buttons | **ZURUECK / BACK**, **ONLINE: AN/AUS / ON/OFF** (the option, stored in `openA4.json`), **PRUEFEN / CHECK** (key `C`), **INSTALLIEREN / INSTALL** (install or update, key `I`), **OK** |
 
 Opening the page reads only the verified cache; network work runs on a worker thread so the game keeps drawing, and
-closing the window cancels it. After an install the mods folder is read again and the new mod appears (off) in the
-installed list. Logic: `oa4::app::OnlinePage` (`src/app/src/windows/mod_index_page.cpp`), window: `mods.cpp`.
+closing the window cancels it: the transfer stops at the next chunk (libcurl progress callback, `FileFetcher` every
+64 KiB), the package reader between zip entries, the install between its steps; the window then waits only for that
+step. Neither a check nor an install scans the whole mods folder again: the install takes its candidates from the
+page's catalog and the page updates that catalog (`update_catalog`); the new mod appears (off) in the installed list. Logic: `oa4::app::OnlinePage` (`src/app/src/windows/mod_index_page.cpp`), window: `mods.cpp`.
 
 ## 6. Privacy
 
@@ -236,7 +251,7 @@ installed list. Logic: `oa4::app::OnlinePage` (`src/app/src/windows/mod_index_pa
 | Threat | Defence |
 |---|---|
 | Malicious or compromised host / mirror / network | minisign signature with built-in keys; packages pinned by SHA-256 + size; HTTPS as second layer |
-| Rollback / freeze | monotonic `sequence` per URL, optional `expires` |
+| Rollback / freeze | monotonic `sequence` per signing key (kept outside the cache) and per URL; required `expires` ≤ 366 days; optional `url:` binding in the trusted comment |
 | Index points to local files | `file://` packages only in a `file://` index; relative paths without `..` |
 | Huge or slow responses | size caps before parsing, download stops at `size`, timeouts |
 | Malicious package listed by mistake | the package is still an untrusted mod: `read_package` (zip limits, path rules, original-file guard), resolver, Lua sandbox, all of [`mod-security.md`](mod-security.md); never extracted, never executed outside the sandbox |
@@ -272,6 +287,6 @@ texts are installed with the others, `THIRD_PARTY_NOTICES.md`).
 | `HttpsFetcher` (libcurl) | `src/mods/src/https_fetcher.cpp` |
 | Configuration `"mod_index": {"enabled": false, "url": "", "public_key": ""}` in `openA4.json` | `src/app/.../user_data.*` |
 | Online page (logic, worker) and its window | `src/app/.../mod_index_page.*`, `src/app/src/windows/mods.cpp` |
-| CLI `mod index build <dir> --out <index.json> [--base-url <url>] [--sequence N] [--name <text>] [--expires-days N]`, `mod index verify <index.json> [--pubkey <file>] [--skip-signature]` | `src/cli/commands/mod.cpp` |
+| CLI `mod index build <dir> --out <index.json> [--base-url <url>] [--sequence N] [--name <text>] [--expires-days N]` (1..365, default 30), `mod index verify <index.json> [--pubkey <file>] [--skip-signature]` | `src/cli/commands/mod.cpp` |
 | Tests: real key pairs made in the test, local `file://` index, loopback HTTP server for the transfer limits, the Online page and window | `tests/mods/mod_index_test.cpp`, `tests/mods/https_fetcher_test.cpp`, `tests/app/windows/mod_index_page_test.cpp`, `tests/app/windows/mods_test.cpp` |
 | Fuzz target `fuzz_mod_index` | `tests/mods/fuzz/mod_index_fuzz.cpp` |

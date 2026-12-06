@@ -90,15 +90,20 @@ No index is built in and none is hosted by the project. In the game: System → 
 enter the index's **ADDRESS** (the URL of its `index.json`) and the publisher's **KEY** (the minisign public key,
 pasting the whole `.pub` file works), press **CHECK**, choose a mod and press **INSTALL** (also for updates). The game
 contacts the server only when you press CHECK or INSTALL; the server sees your IP address and which files were
-fetched, nothing else. An installed mod is off until you switch it on. To prepare and test an index:
+fetched, nothing else. An installed mod is off until you switch it on. An update deletes the zips of that mod with an
+**older** version (the details name them before you press INSTALL); zips with the same or a newer version and mod
+folders stay. Enter only keys and addresses you trust: whatever that key signs can be installed. To prepare and test
+an index:
 
 ```
-openA4-cli mod index build path/to/zips --out path/to/zips/index.json [--base-url https://...] [--expires-days 90]
+openA4-cli mod index build path/to/zips --out path/to/zips/index.json [--base-url https://...] [--expires-days 30]
 minisign -S -m path/to/zips/index.json
 openA4-cli mod index verify path/to/zips/index.json --pubkey minisign.pub
 ```
 
 `build` refuses every zip that `mod validate` rejects and writes the SHA-256, size and package hash of each zip.
+Every index expires (default 30 days, at most 365): sign a new one with a higher sequence before that. To bind the
+index to its address, sign it with `minisign -S -m index.json -t "file:index.json url:<the index URL>"`.
 `verify` checks the signature (with `--pubkey`, the minisign `.pub` file), the index and every local package it lists;
 `--skip-signature` checks only the index and the packages. The signature's trusted comment must name the index file
 (`file:index.json`, as minisign writes by default).

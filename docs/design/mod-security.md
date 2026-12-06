@@ -76,7 +76,7 @@ component under review.
 | P13 | `OPENA4.JSON` of a foreign save | `save/save_set.cpp`, `save/json.cpp`, `save/sidecar.cpp` | ≤ 64 MiB or not read, linear-time object parsing, depth 64, ≤ 256 mod records, ≤ 1024 pending events (known event hooks only, names ≤ 128), ≤ 256 unknown keys per object, dropped records quoted short; storage text goes through P12; settings through the manifest's types and ranges |
 | P14 | "open mods folder" | `platform/platform.cpp` | path from the game's own configuration, percent-encoded `file://` URL, created if missing, refused unless it is a folder |
 | P15 | log output of mods | `core/log.cpp` (`log::untrusted`), sandbox print/log/errors, package and JSON errors | control characters escaped, lines cut (1024 / 4096 bytes) |
-| P16 | online mod index (post-1.0, [`mod-index.md`](mod-index.md)): `index.json`, its signature, downloaded packages | `mods/minisign.cpp`, `mods/mod_index.cpp`, `mods/index_client.cpp`, `mods/https_fetcher.cpp` | only on the player's click; HTTPS only (libcurl, TLS verified, size caps, timeouts); minisign signature (libsodium) checked before the index is parsed; rollback/expiry rules; package size + SHA-256 pinned by the index, then the full package path P1; `file://` packages only in a `file://` index; fuzz target `fuzz_mod_index` |
+| P16 | online mod index (post-1.0, [`mod-index.md`](mod-index.md)): `index.json`, its signature, downloaded packages | `mods/minisign.cpp`, `mods/mod_index.cpp`, `mods/index_client.cpp`, `mods/https_fetcher.cpp` | only on the player's click; HTTPS only (libcurl, TLS verified, size caps, timeouts); minisign signature (libsodium) checked before the index is parsed; rollback per signing key (outside the cache) and per URL, required expiry (≤ 366 days), optional `url:` binding in the signed trusted comment; package size + SHA-256 pinned by the index, then the full package path P1; `file://` packages only in a `file://` index; fuzz target `fuzz_mod_index` |
 
 ## 2. Review
 
@@ -238,3 +238,16 @@ Decided by Claude (owner asleep, 2026-12-06), pending owner review.
 and that the budget and the expected size decide acceptance exactly; it decodes with its own 1 M pixel budget (a
 valid 4096 × 4096 RGBA seed took over 10 s per run under the sanitizers). Local run 2026-12-06 (WSL, clang 21,
 ASan/UBSan, seeded with the three review PoC files): 3.09 million inputs in 120 s, no finding.
+
+### 6.2 Follow-up fixes: online mod index (re-review M8.13, R8–R10, I1, I2, I5)
+
+Decided by Claude (owner asleep, 2026-12-06), pending owner review.
+
+| # | Sev. | Path | Finding | Fix |
+|---|---|---|---|---|
+| R8 | Medium | P16 | An install deleted every other zip of the same id, also a newer version the player had copied in, without saying so. | Only zips with a lower version are deleted, each read again first; equal or newer ones stay (`InstallResult::kept`). The UPDATE details name the zips that will go, the status line what went and what stayed. Tests: `mod_index_test.cpp` "removes only older zips", `mod_index_page_test.cpp` "names the older zips". |
+| R9 | Medium | P16 | No freeze protection by default (`expires` optional), and the rollback state lived in the cache per URL: a new address or a deleted cache folder accepted an older signed index again. | `expires` is required and at most 366 days after `generated` (CLI: default 30 days, refuses > 365). The highest sequence and its SHA-256 are kept per signing key in `<user data>/mod-index-keys.json`, outside the cache; a cached index older than that is refused on load. Tests: "every index expires", "rollback state is kept per signing key". |
+| R10 | Medium | P16 | Closing the Online page waited for work that could not be cancelled (`FileFetcher` ignored the flag, the package reader and the install steps had none) and every job rescanned the whole mods folder. | `FileFetcher` checks the flag per 64 KiB chunk, `PackageOptions::cancel` stops the package reader between zip entries, the install checks it between steps; no scan after a check, the install uses the page's catalog and `update_catalog`. Test: "index work stops when it is cancelled". |
+| I1 | Low | P16 | An index signed for one channel could be served as another channel of the same key. | Optional `url:<address>` field in the signed trusted comment, checked when present (also from the cache). Test: "a url: field … binds the index". |
+| I2 | Low | P16 | An unreadable cached `index.json` silently passed the equal-sequence comparison. | Explicit "no cache" branch with a log line; the key state still compares the bytes. Test: "unreadable cached copy". |
+| I5 | Low | P16 | A pasted key or address was taken without showing what it was. | The key field shows `ID <key id>`; a new key is confirmed with its id and a warning, a new address with a warning. Test: "a new key or address is named". |
