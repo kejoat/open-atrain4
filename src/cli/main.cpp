@@ -141,7 +141,9 @@ int run(std::span<const std::string_view> args) {
     }
     // `mod` prints results for people and scripts: warnings and errors only unless asked (--log-level, OPENA4_LOG)
     const std::string default_levels = name == "mod" ? "warn" : "";
-    if (!oa4::log::init({.default_levels = default_levels, .levels = options.log_level, .file = options.log_file, .console = true}, &error)) {
+    if (!oa4::log::init(
+            {.default_levels = default_levels, .levels = options.log_level, .file = options.log_file, .console = true},
+            &error)) {
         print(stderr, "openA4-cli: " + error + "\n");
         return oa4::cli::kExitError;
     }

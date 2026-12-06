@@ -496,10 +496,10 @@ private:
                 {}, std::format("the log (module mods.{}) has every error with its traceback", id));
             return;
         }
-        report_.notes.push_back(std::format("migrate: save of version '{}' loaded as {} after {} day(s): storage {} -> {}{}",
-                                            from, manifest().version.to_string(), kMigrateDays,
-                                            log::untrusted(before, 200), log::untrusted(after, 200),
-                                            before == after ? " (unchanged: no game.migrate, or it changed nothing)" : ""));
+        report_.notes.push_back(std::format(
+            "migrate: save of version '{}' loaded as {} after {} day(s): storage {} -> {}{}", from,
+            manifest().version.to_string(), kMigrateDays, log::untrusted(before, 200), log::untrusted(after, 200),
+            before == after ? " (unchanged: no game.migrate, or it changed nothing)" : ""));
     }
 
     static constexpr std::uint32_t kMigrateDays = 5;

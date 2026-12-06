@@ -22,8 +22,8 @@
 #include "oa4/app/audio/sound_board.hpp"
 #include "oa4/app/game_data.hpp"
 #include "oa4/app/game_mods.hpp"
-#include "oa4/app/mod_dialog.hpp"
 #include "oa4/app/hd_layers.hpp"
+#include "oa4/app/mod_dialog.hpp"
 #include "oa4/app/mods_page.hpp"
 #include "oa4/app/pacing.hpp"
 #include "oa4/app/rule_page.hpp"
@@ -447,8 +447,8 @@ private:
     // DS:0x255A after the program start: the first new game shows the intro and news 0x38; until then a loaded game
     // runs without the 1 April annual report (economy.md 12, 7).
     bool intro_pending_ = true;
-    bool intro_due_ = false;      // queue_intro at the next enter_map_screen
-    bool voice_aborted_ = false;  // DS:0x2561: the last clip was stopped with Esc / right click
+    bool intro_due_ = false;                            // queue_intro at the next enter_map_screen
+    bool voice_aborted_ = false;                        // DS:0x2561: the last clip was stopped with Esc / right click
     std::deque<scripting::UiDialog> mod_dialogs_;       // waiting dialogs of the mods' ui scripts
     std::shared_ptr<ModDialogState> shown_mod_dialog_;  // the one on the screen
     int pending_extras_ = 0;                            // Extras entry chosen in the Mods window (0 = none)
