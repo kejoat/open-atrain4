@@ -713,8 +713,7 @@ TEST_CASE("land tool: the hover price is the building tools' preview, also on ow
 
 namespace {
 
-// Pixels of colour `ink` inside the diamond box of `cell` (left of the reason box, which starts 16 pixels below the
-// mouse).
+// Pixels of colour `ink` inside the diamond box of `cell`.
 int ink_at_cell(const ToolContext& ctx, sim::transport::Cell cell, std::uint8_t ink) {
     const render::Point p = cell_point(cell);
     int n = 0;
