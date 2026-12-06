@@ -11,5 +11,9 @@ openA4_add_module(platform
         src/events.cpp
         src/audio.cpp
         src/frame_pacer.cpp
+        src/restart.cpp
     DEPS oa4::core oa4::render)
 target_link_libraries(oa4_platform PRIVATE SDL3::SDL3 imgui::imgui)
+if(WIN32)
+    target_link_libraries(oa4_platform PRIVATE shell32)  # CommandLineToArgvW (restart.cpp)
+endif()

@@ -6,6 +6,7 @@ file(GLOB OA4_APP_GAME_UI_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}
 openA4_add_module(app
     SOURCES
         src/app_window.cpp
+        src/classic_restart.cpp
         src/first_run.cpp
         src/game_app.cpp
         src/game_app_panel.cpp

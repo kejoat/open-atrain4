@@ -754,11 +754,18 @@ window 1's satellite box end (maps.md *Camera limits*); its satellite marker nar
    again when one closes** *(verified headless 2026-12-06: Pause Prog. closed with a right click → the menu)*. The
    remake does the same (`TitleFlow::cover()` / `uncover()`, `SystemServices::cover_system_menu()`).
    **Remake rows** *(decided by Claude, pending owner review)*: the remake's items (PATCHES, SPIELREGELN, MODS, on the
-   title KARTENEDITOR) sit after Optionen, so the later items move down 60–80 px. Each sub-window keeps the original's
-   rule **relative to its own item row** (the formula with the item's row index instead of its id), so it follows its
-   item; a window that would reach below the screen (dialog area) moves up just enough to fit. Spielinfo's remake strip
-   (the ORIGINALREGELN marker and the rule buttons) sits **below** window 5, so window 5 itself keeps the original's
-   place relative to its row.
+   title KARTENEDITOR and, outside Classic, KLASS. STARTEN / START CLASSIC) sit after Optionen, so the later items move
+   down 60–100 px. **KLASS. STARTEN** *(owner request 2026-12-06 "KLASSISCH STARTEN", abbreviated like PAUSE PROG.
+   because the full words are 140 px wide in the menu letters and a button holds 124; id 0xAC)* exists only on the title
+   screen of the remake (not in a running game, and not with the Classic canvas, which is Classic already; there
+   Spielinfo follows KARTENEDITOR as before): it ends the program and starts it again with the same arguments plus
+   `--classic --no-intro`, without the one-shot start options (`app::classic_restart_arguments`; Windows
+   `CreateProcessW` with the quoted command line, Linux and macOS `execv` of the executable or `$APPIMAGE`;
+   `platform::restart_self`). Classic is not stored, so the next plain start is the remake; a failed restart shows a
+   system message box with the reason (also in the log). Each sub-window keeps the original's rule **relative to its own
+   item row** (the formula with the item's row index instead of its id), so it follows its item; a window that would
+   reach below the screen (dialog area) moves up just enough to fit. Spielinfo's remake strip (the ORIGINALREGELN marker
+   and the rule buttons) sits **below** window 5, so window 5 itself keeps the original's place relative to its row.
 4. **Neues Spiel / Spiel laden** (`4917:000c(x, y, new)`): window 0 (new) or 1 (load), 272 × 230, hit table
    `6a1a:777E`; **Spiel sichern** (`4917:0890`) uses window 2 (SPIEL SICHERN, 272 × 225, same boxes; capture
    `system/04`). Id 1000 = the drive box (cycles the drive; new game starts at the drive in `DS:0x255C`, load at C:),

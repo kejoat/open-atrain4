@@ -78,6 +78,13 @@ struct Extras {
     friend bool operator==(const Extras&, const Extras&) = default;
 };
 
+// --classic (and the title menu's KLASS. STARTEN): the Classic canvas for one run, with the presets that choosing it
+// in Optionen brings (the original cursor).
+void apply_classic_run(Extras& e) noexcept;
+// Before the settings of a --classic run are written: the fields apply_classic_run sets get their stored values back,
+// so the next plain start is the remake again; the run's other changes are kept.
+void keep_stored_classic_choice(Extras& to_store, const Extras& stored) noexcept;
+
 inline constexpr int kSpeedMax = 80;
 inline constexpr int kDefaultSpeed = 40;  // not in the spec: the original's start value of DS:0x0FAA is unknown
 

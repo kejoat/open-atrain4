@@ -116,6 +116,9 @@ struct AppConfig {
     std::function<std::string()> clipboard_text{};
     // Transfer limits of the mod index (tests may allow the loopback test server); the game uses the defaults.
     mods::HttpOptions index_http{};
+    // --classic (also after KLASS. STARTEN): the Classic canvas for this run only. Settings written during the run
+    // keep the stored Classic choice (keep_stored_classic_choice) until the player leaves Classic in Optionen.
+    bool classic_run = false;
 };
 
 enum class Screen : std::uint8_t { title, map };
@@ -207,6 +210,9 @@ public:
     // The title screen's System menu asked for the map editor (quit_requested() is set too; the executable starts
     // the editor in the same window).
     [[nodiscard]] bool editor_requested() const noexcept { return editor_requested_; }
+    // The title screen's KLASS. STARTEN (remake mode only): the executable starts again with --classic
+    // (classic_restart.hpp); quit_requested() is set too.
+    [[nodiscard]] bool classic_restart_requested() const noexcept { return classic_restart_requested_; }
     [[nodiscard]] Screen screen() const noexcept { return screen_; }
     [[nodiscard]] GameSession* session() noexcept { return session_.get(); }
     [[nodiscard]] const Settings& settings() const noexcept { return settings_; }
@@ -493,6 +499,7 @@ private:
     bool quit_ = false;
     bool shift_held_ = false;
     bool editor_requested_ = false;
+    bool classic_restart_requested_ = false;
     bool full_redraw_ = false;
     bool map_dirty_ = false;
     bool return_to_title_ = false;

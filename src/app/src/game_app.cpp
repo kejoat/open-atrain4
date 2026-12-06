@@ -465,6 +465,11 @@ void GameApp::update_menu_items() {
     if (screen_ == Screen::title) {
         // Map editor entry (M9.3, owner decision E1): only on the title screen, no game is running there.
         flow_.extras.push_back({sm::map_editor, t(Text::map_editor)});
+        // Start again in Classic mode (owner request 2026-12-06): only in the remake; Classic keeps the original's
+        // menu end.
+        if (!settings_.extras.classic_canvas) {
+            flow_.extras.push_back({sm::classic_restart, t(Text::classic_restart)});
+        }
     }
 }
 
@@ -718,6 +723,13 @@ void GameApp::on_menu_item(std::uint16_t c) {
                 quit_ = true;
             }
             break;
+        case sm::classic_restart:
+            if (screen_ == Screen::title && !settings_.extras.classic_canvas) {
+                OA4_LOG_INFO("app", "restart in Classic mode requested from the title menu");
+                classic_restart_requested_ = true;
+                quit_ = true;
+            }
+            break;
         default:
             OA4_LOG_DEBUG("app", "menu event {:#x} ignored", c);
             break;
@@ -829,7 +841,7 @@ void GameApp::press(std::uint16_t event_code) {
         rules_sel_ = 1;
         open_window(rule_detail_window(1));
         rules_detail_return_ = true;
-    } else if (event_code > ui::system_menu::save_game && event_code <= ui::system_menu::map_editor &&
+    } else if (event_code > ui::system_menu::save_game && event_code <= ui::system_menu::classic_restart &&
                event_code != ui::system_menu::quit) {
         on_menu_item(event_code);
     } else if (screen_ == Screen::map && !modal_open()) {
@@ -2832,8 +2844,17 @@ void GameApp::settings_changed() {
     if (!config_.persist_settings) {
         return;
     }
+    if (config_.classic_run && !settings_.extras.classic_canvas) {
+        config_.classic_run = false;  // the player left Classic in Optionen: from now on stored as chosen
+    }
+    Settings stored = settings_;
+    if (config_.classic_run) {
+        // Classic for this run only (--classic, KLASS. STARTEN): the file keeps its own Classic choice.
+        bool found = false;
+        keep_stored_classic_choice(stored.extras, load_settings(config_.dirs.config_file(), found).extras);
+    }
     std::string error;
-    if (!save_settings(config_.dirs.config_file(), settings_, &error)) {
+    if (!save_settings(config_.dirs.config_file(), stored, &error)) {
         OA4_LOG_WARN("app", "settings not saved: {}", error);
     }
 }

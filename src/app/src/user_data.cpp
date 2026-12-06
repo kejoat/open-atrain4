@@ -277,6 +277,16 @@ Settings load_settings(const fs::path& file, bool& found) {
     return s;
 }
 
+void apply_classic_run(Extras& e) noexcept {
+    e.classic_canvas = true;
+    e.ghost_preview = false;  // the vanilla reference keeps the original cursor
+}
+
+void keep_stored_classic_choice(Extras& to_store, const Extras& stored) noexcept {
+    to_store.classic_canvas = stored.classic_canvas;
+    to_store.ghost_preview = stored.ghost_preview;
+}
+
 bool save_settings(const fs::path& file, const Settings& s, std::string* error) {
     save::Json j = save::Json::object();
     if (s.language) {

@@ -28,6 +28,7 @@
 #include "data_set.hpp"
 #include "game_ui.hpp"
 #include "import_screen.hpp"
+#include "oa4/app/classic_restart.hpp"
 #include "oa4/app/cursor_policy.hpp"
 #include "oa4/app/display_fit.hpp"
 #include "oa4/app/first_run.hpp"
@@ -53,6 +54,7 @@
 #include "oa4/platform/events.hpp"
 #include "oa4/platform/frame_pacer.hpp"
 #include "oa4/platform/platform.hpp"
+#include "oa4/platform/restart.hpp"
 #include "oa4/platform/window.hpp"
 #include "oa4/render/map_view.hpp"
 #include "oa4/render/scaling.hpp"
@@ -126,7 +128,9 @@ void print_usage(std::FILE* stream) {
         "  --fps <n>           frame rate limit (default 60, 0 = vsync only)\n"
         "  --window <w>x<h>    window size in points (default: automatic)\n"
         "  --fullscreen        borderless fullscreen\n"
-        "  --classic           the map screen in the fixed Classic 640x480 canvas (this run)\n"
+        "  --classic           the map screen in the fixed Classic 640x480 canvas (this run; the title menu's\n"
+        "                      KLASS. STARTEN / START CLASSIC starts the game again this way)\n"
+        "  --no-intro          do not play the intro videos (this run)\n"
         "  --no-videos         do not play the CD's videos (intro, win/lose); Esc skips a list, Space a video\n"
         "  --no-news-anims     news show only the newspaper, no RE_*.FLC animation (the original's /NV, this run)\n"
         "  --headless          dummy video/audio drivers and software rendering (CI, no display); frames advance\n"
@@ -148,7 +152,7 @@ struct Options {
     std::vector<fs::path> import_sources;  // --import: unattended import, then exit
     bool no_audio = false;
     bool no_videos = false;  // --no-videos: neither the intro nor the win/lose videos
-    bool no_intro = false;   // back on the title from the map editor: the intro has played already
+    bool no_intro = false;   // --no-intro, or back on the title from the map editor: the intro has played already
     bool editor = false;
     fs::path editor_folder;
     fs::path save_as;
@@ -224,6 +228,8 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
             o.no_videos = true;
         } else if (arg == "--classic") {
             o.classic = true;
+        } else if (arg == "--no-intro") {
+            o.no_intro = true;
         } else if (arg == "--no-news-anims") {
             o.no_news_anims = true;
         } else if (arg == "--fullscreen") {
@@ -618,12 +624,15 @@ public:
                 .open_folder = [](const fs::path& folder) { return oa4::platform::open_folder(folder); },
                 .news_videos = !o.no_news_anims,
                 .clipboard_text = [] { return oa4::platform::clipboard_text(); },
-                .index_http = {}},
+                .index_http = {},
+                .classic_run = o.classic},
                settings),
           composer_(data.art.get()) {}
 
     // The title menu's "map editor" entry ended the game loop.
     [[nodiscard]] bool editor_requested() const noexcept { return app_.editor_requested(); }
+    // The title menu's KLASS. STARTEN ended the game loop.
+    [[nodiscard]] bool classic_restart_requested() const noexcept { return app_.classic_restart_requested(); }
 
     int run(oa4::platform::Window& window) {
         oa4::platform::FramePacer pacer(opts_.headless ? 0 : opts_.fps);
@@ -1050,7 +1059,13 @@ oa4::app::Language first_run_language(const oa4::app::UserDirs& dirs) {
     return oa4::platform::preferred_language() == "de" ? oa4::app::Language::de : oa4::app::Language::en;
 }
 
-int run_game(const Options& given, const oa4::app::UserDirs& dirs, const std::string& command_line) {
+// What run_game leaves for run() to do after the window and SDL are gone.
+struct AfterGame {
+    bool classic_restart = false;  // the title menu's KLASS. STARTEN
+    oa4::app::Language language = oa4::app::Language::de;
+};
+
+int run_game(const Options& given, const oa4::app::UserDirs& dirs, const std::string& command_line, AfterGame& after) {
     Options o = given;
     OA4_LOG_SCOPE("run_game", "data={} headless={} frames={}", o.data.string(), o.headless, o.frames);
     OA4_LOG_INFO("app", "{} starting: {}", oa4::version_string(), command_line);
@@ -1120,8 +1135,7 @@ int run_game(const Options& given, const oa4::app::UserDirs& dirs, const std::st
         }
     }
     if (o.classic) {
-        settings.extras.classic_canvas = true;
-        settings.extras.ghost_preview = false;  // the vanilla reference keeps the original cursor
+        oa4::app::apply_classic_run(settings.extras);  // this run only: AppConfig::classic_run keeps it out of the file
     }
     if (o.zoom != 0) {
         settings.zoom = o.zoom;
@@ -1151,6 +1165,11 @@ int run_game(const Options& given, const oa4::app::UserDirs& dirs, const std::st
         Game game(first ? o : title_opts, *data, dirs, settings, game_mods);
         result = game.run(window);
         window.set_system_cursor_visible(true);
+        if (result == kExitOk && game.classic_restart_requested()) {
+            after.classic_restart = true;
+            after.language = language;
+            break;
+        }
         if (result != kExitOk || !game.editor_requested()) {
             break;
         }
@@ -1162,8 +1181,9 @@ int run_game(const Options& given, const oa4::app::UserDirs& dirs, const std::st
         }
         OA4_LOG_INFO("app", "map editor closed: back to the title screen");
         settings = oa4::app::load_settings(dirs.config_file(), found);  // the editor stores its UI scale there
-        settings.extras.classic_canvas = settings.extras.classic_canvas || o.classic;
-        settings.extras.ghost_preview = settings.extras.ghost_preview && !o.classic;
+        if (o.classic) {
+            oa4::app::apply_classic_run(settings.extras);
+        }
         settings.fullscreen = window.fullscreen();
         title_opts.new_game.clear();
         title_opts.no_intro = true;
@@ -1199,7 +1219,38 @@ int run_unattended_import(const Options& o, const oa4::app::UserDirs& dirs) {
     return kExitError;
 }
 
-int run(std::span<const std::string_view> args, const fs::path& exe_dir) {
+// KLASS. STARTEN (ui.md 5.3): this program again with --classic, after the log is closed (the new run opens the same
+// file). Settings are already stored on every change; Classic itself is not stored, so the next plain start is the
+// remake. On failure the log is opened again for the reason and a message box names it.
+int restart_in_classic(std::span<const std::string> own_args, const oa4::log::Config& log_config,
+                       const AfterGame& after, bool headless) {
+    const std::vector<std::string> args = oa4::app::classic_restart_arguments(own_args);
+    std::string line;
+    for (const std::string& a : args) {
+        line += " " + oa4::platform::quote_windows_argument(a);
+    }
+    OA4_LOG_INFO("app", "restarting in Classic mode: openA4{}", line);
+    oa4::log::shutdown();
+    std::string error;
+    if (oa4::platform::restart_self(args, &error)) {
+        return kExitOk;  // Windows: the new process runs; elsewhere execv does not return
+    }
+    static_cast<void>(oa4::log::init(log_config));
+    OA4_LOG_ERROR("app", "restart in Classic mode failed: {}", error);
+    print(stderr, "openA4: restart in Classic mode failed: " + error + "\n");
+    if (!headless) {
+        const bool de = after.language == oa4::app::Language::de;
+        static_cast<void>(oa4::platform::show_error_box(
+            "OpenA4", de ? "OpenA4 konnte nicht im klassischen Modus neu starten:\n\n" + error +
+                               "\n\nStarten Sie OpenA4 mit --classic oder w\xC3\xA4hlen Sie in den Optionen "
+                               "KLASSISCH 640X480."
+                         : "OpenA4 could not restart in Classic mode:\n\n" + error +
+                               "\n\nStart OpenA4 with --classic or choose CLASSIC 640X480 in the options."));
+    }
+    return kExitError;
+}
+
+int run(std::span<const std::string_view> args, std::span<const std::string> own_args, const fs::path& exe_dir) {
     Options o;
     if (const auto stop = parse(args, o)) {
         return *stop;
@@ -1219,7 +1270,8 @@ int run(std::span<const std::string_view> args, const fs::path& exe_dir) {
     if (log_file.empty() && use_user_dir) {
         log_file = dirs.logs / "openA4.log";
     }
-    if (!oa4::log::init({.levels = o.log_level, .file = log_file, .console = true}, &error)) {
+    const oa4::log::Config log_config{.levels = o.log_level, .file = log_file, .console = true};
+    if (!oa4::log::init(log_config, &error)) {
         print(stderr, "openA4: " + error + "\n");
         return kExitError;
     }
@@ -1243,11 +1295,15 @@ int run(std::span<const std::string_view> args, const fs::path& exe_dir) {
                              return info;
                          }});
     int result = kExitError;
+    AfterGame after;
     try {
-        result = o.import_sources.empty() ? run_game(o, dirs, command_line) : run_unattended_import(o, dirs);
+        result = o.import_sources.empty() ? run_game(o, dirs, command_line, after) : run_unattended_import(o, dirs);
     } catch (const std::exception& e) {
         OA4_LOG_FATAL("app", "openA4 failed: {}", e.what());
         print(stderr, std::string{"openA4: "} + e.what() + "\n");
+    }
+    if (after.classic_restart) {
+        result = restart_in_classic(own_args, log_config, after, o.headless);
     }
     oa4::log::shutdown();
     return result;
@@ -1283,7 +1339,8 @@ int main(int argc, char** argv) {
     attach_parent_console();
 #endif
     const std::vector<std::string_view> args(argv + 1, argv + argc);
+    const std::vector<std::string> own_args = oa4::platform::own_arguments(argc, argv);  // UTF-8, for a restart
     std::error_code ec;
     const fs::path exe = argc > 0 ? fs::absolute(fs::path(argv[0]), ec) : fs::path{};
-    return run(args, exe.parent_path());
+    return run(args, own_args, exe.parent_path());
 }

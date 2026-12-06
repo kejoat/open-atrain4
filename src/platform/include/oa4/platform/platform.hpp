@@ -75,6 +75,10 @@ private:
 // Shows a folder in the system's file manager (mods folder of the mod manager). False (logged) when it cannot.
 bool open_folder(const std::filesystem::path& folder);
 
+// A system message box with an error (UTF-8), modal until closed; works without a Platform (SDL allows it before
+// SDL_Init). False (logged) when it cannot be shown.
+bool show_error_box(const std::string& title, const std::string& message);
+
 // Text of the system clipboard (UTF-8), empty when there is none. Needs a live Platform.
 [[nodiscard]] std::string clipboard_text();
 
