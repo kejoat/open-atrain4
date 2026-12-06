@@ -170,9 +170,16 @@ the game's tables (needed to build what the game builds). If a line is refused n
 Equal stacks are shared, so ground variants cost little. The Catalogue panel shows `used / 512`; when it is full the
 editor refuses the paint and says "511 of 511 stacks in use".
 
-**Unlimited catalogue: planned, not in this version (roadmap M9.16).** An option (off by default) will lift the 511
-limit for OpenA4-only maps. Such a map is marked remake-only: the original cannot load it, and its DOSBox export will
-be refused with a message. With the option off, maps are exactly the original's format.
+**Unlimited catalogue (OpenA4 only, roadmap M9.16).** The Catalogue panel's check box *Unlimited catalogue
+(remake-only)* (in the game: Gameplay tweaks → `tweak.unlimited_catalogue`; off by default) lifts the 511 limit up to
+32,768 stacks; the counts are then recounted on every save. A map that really needs more than 511 stacks is saved with
+the original's files for what fits and the rest in the `"catalogue"` object of `OPENA4.JSON` (format:
+[`spec/formats/saves.md`](../spec/formats/saves.md) 13); it is marked remake-only, and its `AV.DAT` scenario number is
+written as 0, so the original lists the slot as empty instead of misreading the map. As long as 511 stacks suffice the
+map is compacted and saved as plain original files, so the option alone never changes a byte. The validator reports
+such a map as `R-UNLIMITED-CATALOGUE`; the MAPnn and scenario-save exports, mod packages and the DOSBox copy refuse it,
+and OpenA4 loads it only with the option on (a save carries the option). Switching the option off again works once the
+map is back to 511 stacks or fewer.
 
 ## 9. Testing in DOSBox
 

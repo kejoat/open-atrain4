@@ -57,8 +57,11 @@ lowest free row. Consequences the editor handles for you:
 - a stack that cells still use must have a count above 0, or the next paint may overwrite it;
 - counts are recounted when an edited map is saved (unchanged original maps keep theirs byte for byte).
 
-Unlimited catalogue (planned, roadmap M9.16): an OpenA4-only option past these limits. Such maps will be marked
-`remake_only` in `map.json`; the original cannot load them and DOSBox export is refused.
+Unlimited catalogue (OpenA4 only, roadmap M9.16, option `tweak.unlimited_catalogue`, off by default): the catalogue
+may grow past 511 stacks. A map that needs more keeps the original's files for what fits and stores the rest in the
+`"catalogue"` object of `OPENA4.JSON` (layout: [`spec/formats/saves.md`](../spec/formats/saves.md) 13); it is marked
+remake-only, `AV.DAT` word 0 is written as 0 (the original lists an empty slot), the exports and the DOSBox copy refuse
+it, and the validator reports `R-UNLIMITED-CATALOGUE`. A map that fits 511 stacks is saved in the original's format.
 
 ## Remake-only extras (`OPENA4.JSON`, `map.json`)
 

@@ -169,10 +169,17 @@ Vollständiges Beispiel: `tests/acceptance/m913/neustadt.jsonl` im Quellbaum.
 Gleiche Stapel werden geteilt, Bodenvarianten kosten also wenig. Das Katalogfeld zeigt `belegt / 512`; ist es voll,
 lehnt der Editor das Malen ab ("511 of 511 stacks in use").
 
-**Unbegrenzter Katalog: geplant, nicht in dieser Version (Roadmap M9.16).** Eine Option (standardmäßig aus) hebt die
-511-Grenze für Karten nur für OpenA4 auf. Solche Karten sind als remake-only markiert: das Original kann sie nicht
-laden, der DOSBox-Export wird mit einer Meldung abgelehnt. Bei ausgeschalteter Option entsprechen Karten genau dem
-Format des Originals.
+**Unbegrenzter Katalog (nur OpenA4, Roadmap M9.16).** Das Kästchen *Unbegrenzter Katalog (nur Remake)* im Katalogfeld
+(im Spiel: Spielregeln → `tweak.unlimited_catalogue`; standardmäßig aus) hebt die 511-Grenze auf bis zu 32.768 Stapel
+an; die Zähler werden dann bei jedem Speichern neu gezählt. Eine Karte, die wirklich mehr als 511 Stapel braucht, wird
+mit den Dateien des Originals für alles, was passt, gespeichert und der Rest im Objekt `"catalogue"` von
+`OPENA4.JSON` (Format: [`spec/formats/saves.md`](../spec/formats/saves.md) 13); sie ist als remake-only markiert, und
+die Szenarionummer in `AV.DAT` wird als 0 geschrieben, damit das Original den Platz als leer zeigt, statt die Karte
+falsch zu lesen. Solange 511 Stapel reichen, wird die Karte verdichtet und als normale Originaldateien gespeichert; die
+Option allein ändert also kein Byte. Die Prüfung meldet eine solche Karte als `R-UNLIMITED-CATALOGUE`; der MAPnn- und
+der Spielstand-Export, Mod-Pakete und die Kopie nach DOSBox lehnen sie ab, und OpenA4 lädt sie nur mit eingeschalteter
+Option (ein Spielstand trägt die Option mit). Ausschalten lässt sich die Option wieder, sobald die Karte höchstens 511
+Stapel nutzt.
 
 ## 9. Testen in DOSBox
 
