@@ -12,6 +12,9 @@ void reset_window_memory() noexcept {
     } catch (...) {  // allocation failure while rebuilding the schedule selection: keep the old values
     }
     factory::reset_stock_memory();
+    factory::reset_bank_memory();
+    factory::reset_text_input_request();
+    factory::reset_bmp_export_request();
 }
 
 }  // namespace oa4::app

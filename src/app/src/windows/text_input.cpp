@@ -199,6 +199,10 @@ int text_input_cell(char c) noexcept {
 
 namespace factory {
 
+void reset_text_input_request() noexcept {
+    pending().reset();
+}
+
 std::unique_ptr<GameWindow> text_input(const WindowEntry& entry) {
     if (!pending()) {
         OA4_LOG_WARN("app", "window '{}' opened without a request_text_input(); nothing to edit", entry.name);

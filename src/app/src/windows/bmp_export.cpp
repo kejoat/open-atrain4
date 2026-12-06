@@ -228,6 +228,10 @@ void request_bmp_export(BmpExportRequest request) {
 
 namespace factory {
 
+void reset_bmp_export_request() noexcept {
+    pending().reset();
+}
+
 std::unique_ptr<GameWindow> bmp_export(const WindowEntry& entry) {
     if (entry.fmt_id == 59) {
         return std::make_unique<ErrorBanner>(59, kBannerSize59);

@@ -551,7 +551,9 @@ a process. The opt-in ctest `oa4_tests.shuffled` runs the whole suite in **one**
 ```
 
 `OPENA4_TEST_SHUFFLE=1 OPENA4_CTEST_ARGS="--repeat until-fail:20 -R shuffled" ./build.sh test <preset> <dir>` on Linux. A
-failure prints its seed; `$env:OPENA4_TEST_SHUFFLE_SEED = <seed>` replays that order. Rules for tests: state that
+failure prints its seed; `$env:OPENA4_TEST_SHUFFLE_SEED = <seed>` replays that order. `OPENA4_TEST_SHUFFLE_FILTER`
+(a Catch2 test spec, e.g. `[app]`, where the windows' process-wide state lives) shuffles only part of the suite: the
+whole suite in one Debug process takes up to an hour on a busy machine, `[app]` one to two minutes. Rules for tests: state that
 outlives a case is reset by the Catch2 listener before every case (`oa4::app::reset_window_memory()`,
 `tests/app/window_memory_test.cpp`); temp folders carry the process id, and a case that changes the working directory,
 environment variables or log levels restores them before it ends.

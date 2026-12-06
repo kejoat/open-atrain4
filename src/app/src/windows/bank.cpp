@@ -40,8 +40,9 @@ constexpr std::uint8_t kCursor = 0xB7;        // yellow digit cursor (capture)
 constexpr std::int32_t kMaxCells = 13;        // nine digits, the units cell and three separators
 
 // DS:0x1B58 "the last amount is kept when the window closes" (economy.md 9.2): per game, outside the window object.
+// Keyed on GameSession::id(), not the address: a new session can reuse a destroyed one's address.
 struct Remembered {
-    const GameSession* session = nullptr;
+    std::uint64_t session = 0;  // GameSession::id()
     std::int32_t amount = 0;
 };
 Remembered g_remembered;
@@ -87,10 +88,10 @@ public:
             }
             return Step::close;
         }
-        if (g_remembered.session == session) {
+        if (g_remembered.session == session->id()) {
             amount_ = g_remembered.amount;
         } else {
-            g_remembered = {session, 0};
+            g_remembered = {session->id(), 0};
             amount_ = 0;
         }
         OA4_LOG_INFO("app", "bank open: rate {} %, limit {} units, loans {} units", opening.code,
@@ -138,7 +139,7 @@ public:
                 take_loan(ctx);
                 break;
         }
-        g_remembered = {session, amount_};
+        g_remembered = {session->id(), amount_};
         redraw(ctx);
         return Step::keep;
     }
@@ -323,6 +324,10 @@ private:
 };
 
 }  // namespace
+
+void reset_bank_memory() noexcept {
+    g_remembered = Remembered{};
+}
 
 std::unique_ptr<GameWindow> bank(const WindowEntry& /*entry*/) {
     return std::make_unique<BankWindow>();
