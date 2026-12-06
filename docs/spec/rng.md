@@ -145,6 +145,19 @@ T = floor(S x 7 / 720) mod 65536      S = game ticks since the session started
   keeps a fixed drift per company with the game clock), `tests/app/app_test.cpp` (two runs with a save and load in
   the middle are identical; a save without the count starts at 0).
 
+## Which mode uses which time term (summary)
+
+| Mode | T | Reproducible |
+|---|---|---|
+| Original / "Classic" (DOS program) | BIOS ticks since start-up, real time | no |
+| Remake default (also with the Classic 640x480 canvas, which is display only) | nominal clock, `floor(S x 7 / 720)`, S saved as `rng.ticks` in `OPENA4.JSON` | yes |
+| Remake with `tweak.real_time_rng` | 18.2 Hz real-time clock | no |
+| Parity tests, oracle, `sim run` | `game_clock` (`hour x 312 + sub-tick`), or the nominal clock with `--rng-clock nominal` | yes |
+
+Why: with the same T at every daily update, every company's price noise would hit the same residues every day (a fixed
+drift); the original's moving T averages them out, and the nominal clock reproduces that without real time. See
+[ADR 0014](../decisions/0014-random-numbers.md).
+
 ## Verified in DOSBox (M1.2, 2026-12-04)
 
 Setup and full results: [`main-loop.md`](main-loop.md#verified-in-dosbox-m12-2026-12-04).

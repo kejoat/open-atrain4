@@ -42,3 +42,17 @@ depend on real time, and two identical play-throughs differ. Vehicles, accountin
 - Owner to confirm: the reference pace (72.8 BIOS ticks per game day; the original's real pace depends on CPU and
   speed, 35 to ~3,100 per game day in the DOSBox measurements, rng.md) and continuing S from the save (the original
   restarts its term at every program start).
+
+## Summary: which time source each mode uses (2026-12-06)
+
+| Mode | Time term T of every random number | Reproducible | Saved |
+|---|---|---|---|
+| **Original game / "Classic" (the DOS program, DOSBox)** | BIOS tick count since start-up (18.2 Hz, real time) | no | not at all (the original saves no clock) |
+| **Remake, default** (also with the Classic 640x480 canvas: the canvas is a display option and does not touch the dice) | **nominal clock**: `floor(S x 7 / 720)`, S = game ticks of the session | yes | `OPENA4.JSON` `rng.ticks` (S), next to `rng.state` / `rng.actions` |
+| **Remake, rule option `tweak.real_time_rng`** (Gameplay tweaks, "Real-time random") | 18.2 Hz real-time clock, like the original | no | the rest as above |
+| **Parity tests, Unicorn oracle, `openA4-cli sim run`** (not a player mode) | `game_clock`: `hour x 312 + sub-tick`; `--rng-clock nominal` selects the nominal clock | yes | n/a |
+
+Effect on share prices: the original's term moves between the daily 04:00 price updates, so each company's daily
+price noise lands in a different window every day and averages out. `game_clock` would give every company the same
+window every day (a fixed drift); the nominal clock moves the window day by day like the original. Player-facing
+explanation: the website page "Random numbers", linked from the stock-market guide.
