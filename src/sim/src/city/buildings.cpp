@@ -1411,7 +1411,7 @@ LandResult land_tool(City& city, GameState& state, const LandRequest& req, bool 
                     }
                     ++n;
                     if (track(city, c, l) == kNoSprite) {
-                        sum += 2 * static_cast<std::int64_t>(transport::land_price(*city.net, c.x, c.y, 1, 1));
+                        sum += 2 * transport::land_price(*city.net, c.x, c.y, 1, 1);
                     }
                     if (write) {
                         set_sprite(city.net->map, c.x, c.y, l, kOwnLand);
@@ -1421,7 +1421,7 @@ LandResult land_tool(City& city, GameState& state, const LandRequest& req, bool 
                         continue;
                     }
                     ++n;
-                    sum += 2 * static_cast<std::int64_t>(transport::land_price(*city.net, c.x, c.y, 1, 1));
+                    sum += 2 * transport::land_price(*city.net, c.x, c.y, 1, 1);
                     if (write) {
                         set_sprite(city.net->map, c.x, c.y, l, l < 3 ? kSoil : std::uint8_t{0});
                     }
