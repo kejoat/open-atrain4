@@ -3,8 +3,8 @@
     Morning maintenance of the Windows CI VM (scheduled task "OpenA4 Daily Update", 05:30, as SYSTEM; see README.md).
 
 .DESCRIPTION
-      1. drain: creates C:\opena4-ci\drain, so runner-loop.ps1 registers no new runner. An idle runner is stopped at
-         once; a running job may finish (at most -DrainMinutes, default 60; then it is stopped and fails on GitHub)
+      1. drain: creates C:\opena4-ci\drain, so runner-loop.ps1 registers no new runner (in any instance). An idle runner is
+         stopped at once; a running job may finish (at most -DrainMinutes, default 60; then it is stopped and fails on GitHub)
       2. installs all pending Windows updates (Windows Update Agent API, with Microsoft Update: also Visual Studio
          Build Tools, PowerShell 7, .NET)
       3. restarts the VM. The runner loop starts again at boot and ignores a drain flag older than the boot, the
@@ -19,8 +19,7 @@
 param(
     [string]$Root = 'C:\opena4-ci',
     [int]$DrainMinutes = 60,
-    [switch]$NoReboot,
-    [string]$JobTask = 'OpenA4 Runner Job'
+    [switch]$NoReboot
 )
 $ErrorActionPreference = 'Stop'
 $drainFile = Join-Path $Root 'drain'
@@ -35,25 +34,32 @@ function Write-Log([string]$Message) {
 }
 
 # The runner only starts Runner.Worker while it runs a job; an idle runner only has Runner.Listener.
-function Test-Busy { [bool](Get-Process -Name 'Runner.Worker' -ErrorAction SilentlyContinue) }
-function Test-JobRunning { (Get-ScheduledTask -TaskName $JobTask -ErrorAction SilentlyContinue).State -eq 'Running' }
+# Every instance has its own job task and job user; its worker runs as that user.
+function Get-RunningJobTasks { @(Get-ScheduledTask -TaskName 'OpenA4 Runner Job*' -ErrorAction SilentlyContinue | Where-Object { $_.State -eq 'Running' }) }
+function Test-Busy($Task) {
+    $user = ($Task.Principal.UserId -split '\\')[-1]
+    [bool](Get-Process -Name 'Runner.Worker' -IncludeUserName -ErrorAction SilentlyContinue |
+        Where-Object { $_.UserName -and ($_.UserName -split '\\')[-1] -eq $user })
+}
 
 Write-Log "daily update started (drain up to $DrainMinutes minutes)"
 # ---- 1. drain ---------------------------------------------------------------------------------------------------------
 try {
     Set-Content -Path $drainFile -Value (Get-Date -Format o) -Encoding ASCII
     $deadline = (Get-Date).AddMinutes($DrainMinutes)
-    while (Test-JobRunning) {
-        if (-not (Test-Busy)) {
-            Write-Log 'runner is idle: stopping it'
-            Stop-ScheduledTask -TaskName $JobTask
-        } elseif ((Get-Date) -gt $deadline) {
-            Write-Log 'drain time is up: stopping the running job'
-            Stop-ScheduledTask -TaskName $JobTask
+    while ($running = Get-RunningJobTasks) {
+        foreach ($t in $running) {
+            if (-not (Test-Busy $t)) {
+                Write-Log "$($t.TaskName): runner is idle, stopping it"
+                Stop-ScheduledTask -TaskName $t.TaskName
+            } elseif ((Get-Date) -gt $deadline) {
+                Write-Log "$($t.TaskName): drain time is up, stopping the running job"
+                Stop-ScheduledTask -TaskName $t.TaskName
+            }
         }
         Start-Sleep -Seconds 15
     }
-    Write-Log 'runner stopped'
+    Write-Log 'all runners stopped'
 } catch { Write-Log "drain failed: $($_.Exception.Message)" }
 
 # ---- 2. Windows updates -----------------------------------------------------------------------------------------------

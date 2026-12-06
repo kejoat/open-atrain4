@@ -4,12 +4,13 @@
 
 .DESCRIPTION
     Run in an elevated Windows PowerShell from a copy of this folder. Safe to run again (it updates what is there).
-      .\setup.ps1              install the build tools, the runner and the two scheduled tasks, the firewall rules
+      .\setup.ps1              install the build tools, the runner, the scheduled tasks (a loop and a job task per instance), the firewall rules
       .\setup.ps1 -SetToken    store the fine-grained PAT (asks for it, nothing is shown on screen)
       .\setup.ps1 -Uninstall   remove tasks, firewall rules, user and C:\opena4-ci (the build tools stay)
-    Layout: C:\opena4-ci\bin (scripts), runner-template (GitHub runner), jobs\current (fresh folder per job),
-    cache\sccache + cache\local (vcpkg and its caches, kept between jobs), secrets\token (SYSTEM/Administrators
-    only), logs. Jobs run as the local standard user opena4ci, which cannot read the token.
+    Layout: C:\opena4-ci\bin (scripts), runner-template (GitHub runner), jobs\<N>\current (fresh folder per job of
+    instance N), cache\sccache (shared) + cache\local, cache\local2 ... (vcpkg and its caches per instance, kept between
+    jobs), secrets\token (SYSTEM/Administrators only), logs. Instance N runs its jobs as its own local standard user
+    (opena4ci, opena4ci2 ...), which cannot read the token.
 #>
 #Requires -RunAsAdministrator
 [CmdletBinding(DefaultParameterSetName = 'Install')]
@@ -17,6 +18,9 @@ param(
     [Parameter(ParameterSetName = 'Token')][switch]$SetToken,
     [Parameter(ParameterSetName = 'Uninstall')][switch]$Uninstall,
     [string]$Root = 'C:\opena4-ci',
+    # Parallel runner instances (each: own user, tasks, job folder, vcpkg cache; sizing in README.md). Instances above
+    # this number that an earlier run created are removed.
+    [ValidateRange(1, 16)][int]$Instances = 2,
     # Firewall: the VM may reach these LAN addresses (router, DNS servers), nothing else in private address ranges
     [string]$Gateway = '10.0.0.1',
     [string[]]$DnsServers = @('10.0.0.53', '10.0.0.54', '10.0.0.1'),
@@ -31,9 +35,10 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
-$JobUser = 'opena4ci'
-$LoopTask = 'OpenA4 Runner Loop'
-$JobTask = 'OpenA4 Runner Job'
+# Instance 1 keeps the plain names of the single-runner kit; instance N gets a number (opena4ci2, "OpenA4 Runner Job 2")
+function Get-JobUser([int]$N) { if ($N -eq 1) { 'opena4ci' } else { "opena4ci$N" } }
+function Get-LoopTask([int]$N) { if ($N -eq 1) { 'OpenA4 Runner Loop' } else { "OpenA4 Runner Loop $N" } }
+function Get-JobTask([int]$N) { if ($N -eq 1) { 'OpenA4 Runner Job' } else { "OpenA4 Runner Job $N" } }
 $UpdateTask = 'OpenA4 Daily Update'
 $FirewallGroup = 'OpenA4 CI runner'
 $SidSystem = 'S-1-5-18'
@@ -167,23 +172,30 @@ $EnvKey = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment'
 function Get-MachinePath { (Get-Item $EnvKey).GetValue('Path', '', 'DoNotExpandEnvironmentNames') -split ';' | Where-Object { $_ } }
 function Set-MachinePath([string[]]$Parts) { Set-ItemProperty -Path $EnvKey -Name Path -Value ($Parts -join ';') -Type ExpandString }
 
-function Remove-Everything {
-    foreach ($t in $LoopTask, $JobTask, $UpdateTask) {
-        if (Get-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue) {
-            Stop-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue
-            Unregister-ScheduledTask -TaskName $t -Confirm:$false
-            Write-Host "removed task $t"
-        }
-    }
-    Get-Process -IncludeUserName -ErrorAction SilentlyContinue |
-        Where-Object { $_.UserName -and ($_.UserName -split '\\')[-1] -eq $JobUser } | Stop-Process -Force -ErrorAction SilentlyContinue
-    Get-NetFirewallRule -Group $FirewallGroup -ErrorAction SilentlyContinue | Remove-NetFirewallRule
-    if (Get-LocalUser -Name $JobUser -ErrorAction SilentlyContinue) {
-        $sid = Get-Sid $JobUser
-        Remove-LocalUser -Name $JobUser
+# Removes the job users (opena4ci, opena4ci2 ...) accepted by $Filter (gets the instance number), with their
+# processes and profiles.
+function Remove-JobUsers([scriptblock]$Filter) {
+    foreach ($u in @(Get-LocalUser | Where-Object { $_.Name -match '^opena4ci\d*$' })) {
+        $n = if ($u.Name -eq 'opena4ci') { 1 } else { [int]($u.Name -replace '^opena4ci', '') }
+        if (-not (& $Filter $n)) { continue }
+        Get-Process -IncludeUserName -ErrorAction SilentlyContinue |
+            Where-Object { $_.UserName -and ($_.UserName -split '\\')[-1] -eq $u.Name } | Stop-Process -Force -ErrorAction SilentlyContinue
+        $sid = Get-Sid $u.Name
+        Remove-LocalUser -Name $u.Name
         Get-CimInstance Win32_UserProfile | Where-Object { $_.SID -eq $sid } | Remove-CimInstance
-        Write-Host "removed user $JobUser and its profile"
+        Write-Host "removed user $($u.Name) and its profile"
     }
+}
+
+function Remove-Everything {
+    # all instances (also ones above the current -Instances), found by name
+    foreach ($t in @(Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -like 'OpenA4 Runner *' }) + @(Get-ScheduledTask -TaskName $UpdateTask -ErrorAction SilentlyContinue)) {
+        Stop-ScheduledTask -TaskName $t.TaskName -ErrorAction SilentlyContinue
+        Unregister-ScheduledTask -TaskName $t.TaskName -Confirm:$false
+        Write-Host "removed task $($t.TaskName)"
+    }
+    Remove-JobUsers { $true }
+    Get-NetFirewallRule -Group $FirewallGroup -ErrorAction SilentlyContinue | Remove-NetFirewallRule
     $tools = Join-Path $Root 'tools'
     Set-MachinePath @(Get-MachinePath | Where-Object { $_ -ne $tools })
     Remove-MpPreference -ExclusionPath $Root, (Join-Path $Root 'jobs'), (Join-Path $Root 'cache') -ErrorAction SilentlyContinue
@@ -250,29 +262,57 @@ Install-Tool 'Python 3.12' 'Python.Python.3.12' @('--scope', 'machine', '--silen
 Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -Name LongPathsEnabled -Value 1 -Type DWord
 
 # ---- 2. folders, user, permissions -------------------------------------------------------------------------------------
-$password = New-Password
-$secure = ConvertTo-SecureString $password -AsPlainText -Force
-if (Get-LocalUser -Name $JobUser -ErrorAction SilentlyContinue) {
-    Set-LocalUser -Name $JobUser -Password $secure -PasswordNeverExpires $true
-} else {
-    New-LocalUser -Name $JobUser -Password $secure -PasswordNeverExpires -UserMayNotChangePassword `
-        -Description 'Runs the OpenA4 CI jobs (standard user)' | Out-Null
+# Instances above -Instances from an earlier run: stop their tasks and remove their users (folders are cleaned below)
+foreach ($t in @(Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -match '^OpenA4 Runner (Loop|Job) (\d+)$' })) {
+    if ([int]($t.TaskName -replace '^\D+', '') -gt $Instances) {
+        Stop-ScheduledTask -TaskName $t.TaskName -ErrorAction SilentlyContinue
+        Unregister-ScheduledTask -TaskName $t.TaskName -Confirm:$false
+        Write-Host "removed task $($t.TaskName) (more than -Instances $Instances)"
+    }
 }
-$usersGroup = Get-LocalGroup -SID $SidUsers
-if (-not (Get-LocalGroupMember -Group $usersGroup | Where-Object { $_.Name -like "*\$JobUser" })) { Add-LocalGroupMember -Group $usersGroup -Member $JobUser }
-$jobSid = Get-Sid $JobUser
-Grant-BatchLogon $jobSid
+Remove-JobUsers { param($n) $n -gt $Instances }
 
-Set-FolderAcl $Root @{ $SidSystem = 'FullControl'; $SidAdmins = 'FullControl'; $jobSid = 'ReadAndExecute' }
+# One standard user per instance: the loop of an instance kills the processes of its own user between jobs, which
+# must never hit a job of another instance. Each gets a new random password (kept only in its task).
+$passwords = @{}; $jobSids = @{}
+$usersGroup = Get-LocalGroup -SID $SidUsers
+foreach ($n in 1..$Instances) {
+    $user = Get-JobUser $n
+    $passwords[$n] = New-Password
+    $secure = ConvertTo-SecureString $passwords[$n] -AsPlainText -Force
+    if (Get-LocalUser -Name $user -ErrorAction SilentlyContinue) {
+        Set-LocalUser -Name $user -Password $secure -PasswordNeverExpires $true
+    } else {
+        New-LocalUser -Name $user -Password $secure -PasswordNeverExpires -UserMayNotChangePassword `
+            -Description "OpenA4 CI jobs, instance $n" | Out-Null
+    }
+    if (-not (Get-LocalGroupMember -Group $usersGroup | Where-Object { $_.Name -like "*\$user" })) { Add-LocalGroupMember -Group $usersGroup -Member $user }
+    $jobSids[$n] = Get-Sid $user
+    Grant-BatchLogon $jobSids[$n]
+}
+
+function New-Acl([string]$JobRights, [int[]]$Only = $null) {
+    $r = @{ $SidSystem = 'FullControl'; $SidAdmins = 'FullControl' }
+    foreach ($n in $(if ($Only) { $Only } else { 1..$Instances })) { $r[$jobSids[$n]] = $JobRights }
+    $r
+}
+Set-FolderAcl $Root (New-Acl 'ReadAndExecute')
 Set-FolderAcl (Join-Path $Root 'secrets') @{ $SidSystem = 'FullControl'; $SidAdmins = 'FullControl' }
-Set-FolderAcl (Join-Path $Root 'logs') @{ $SidSystem = 'FullControl'; $SidAdmins = 'FullControl'; $jobSid = 'ReadAndExecute' }
-Set-FolderAcl (Join-Path $Root 'jobs') @{ $SidSystem = 'FullControl'; $SidAdmins = 'FullControl'; $jobSid = 'Modify' }
-Set-FolderAcl (Join-Path $Root 'cache') @{ $SidSystem = 'FullControl'; $SidAdmins = 'FullControl'; $jobSid = 'Modify' }
-foreach ($d in 'bin', 'tools', 'downloads', 'cache\sccache', 'cache\local') { New-Item -ItemType Directory -Force (Join-Path $Root $d) | Out-Null }
+Set-FolderAcl (Join-Path $Root 'logs') (New-Acl 'ReadAndExecute')
+# jobs\<N>: only the job user of instance N may write (the folder is deleted and refilled per job and inherits this)
+Set-FolderAcl (Join-Path $Root 'jobs') (New-Acl 'ReadAndExecute')
+foreach ($n in 1..$Instances) { Set-FolderAcl (Join-Path $Root "jobs\$n") (New-Acl 'Modify' @($n)) }
+# jobs above -Instances, and the single-runner layout (jobs\current), are leftovers
+Get-ChildItem (Join-Path $Root 'jobs') -Directory -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -eq 'current' -or ($_.Name -match '^\d+$' -and [int]$_.Name -gt $Instances) } |
+    ForEach-Object { cmd /c "rd /s /q `"$($_.FullName)`""; Write-Host "removed $($_.FullName)" }
+# cache: sccache is shared by all instances, the vcpkg folders are per instance (cache\local, cache\local2 ...)
+Set-FolderAcl (Join-Path $Root 'cache') (New-Acl 'Modify')
+foreach ($d in @('bin', 'tools', 'downloads', 'cache\sccache') + @(1..$Instances | ForEach-Object { if ($_ -eq 1) { 'cache\local' } else { "cache\local$_" } })) { New-Item -ItemType Directory -Force (Join-Path $Root $d) | Out-Null }
 Copy-Item (Join-Path $PSScriptRoot '*.ps1') (Join-Path $Root 'bin') -Force
 
 # Builds write many small files: without these exclusions Defender's real-time scan slows them down several times.
-# Only the job folder and the caches are excluded (trade-off in README.md); the scripts and the token stay scanned.
+# Only the job folders (all instances live under jobs) and the caches are excluded (trade-off in README.md); the scripts and the token stay scanned.
 Remove-MpPreference -ExclusionPath $Root -ErrorAction SilentlyContinue   # older kit versions excluded all of it
 Add-MpPreference -ExclusionPath (Join-Path $Root 'jobs'), (Join-Path $Root 'cache')
 
@@ -315,17 +355,21 @@ $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew `
     -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
     -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1)
-$jobAction = New-ScheduledTaskAction -Execute $ps -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$Root\bin\runner-job.ps1`" -Root `"$Root`""
 $jobSettings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew `
     -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
-# The password only lives in the task store (Windows keeps it encrypted); nobody needs to know it.
-Register-ScheduledTask -TaskName $JobTask -Action $jobAction -Settings $jobSettings -User "$env:COMPUTERNAME\$JobUser" `
-    -Password $password -RunLevel Limited -Description 'One OpenA4 CI job as opena4ci (started by OpenA4 Runner Loop)' -Force | Out-Null
-$password = $null
-$loopAction = New-ScheduledTaskAction -Execute $ps -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$Root\bin\runner-loop.ps1`" -Root `"$Root`""
 $loopPrincipal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
-Register-ScheduledTask -TaskName $LoopTask -Action $loopAction -Settings $settings -Principal $loopPrincipal `
-    -Trigger (New-ScheduledTaskTrigger -AtStartup) -Description 'Registers ephemeral GitHub runners for OpenA4, one job at a time' -Force | Out-Null
+foreach ($n in 1..$Instances) {
+    $user = Get-JobUser $n
+    $jobAction = New-ScheduledTaskAction -Execute $ps -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$Root\bin\runner-job.ps1`" -Root `"$Root`" -Instance $n"
+    # The password only lives in the task store (Windows keeps it encrypted); nobody needs to know it.
+    Register-ScheduledTask -TaskName (Get-JobTask $n) -Action $jobAction -Settings $jobSettings -User "$env:COMPUTERNAME\$user" `
+        -Password $passwords[$n] -RunLevel Limited -Description "One OpenA4 CI job as $user (started by $(Get-LoopTask $n))" -Force | Out-Null
+    $passwords[$n] = $null
+    $loopAction = New-ScheduledTaskAction -Execute $ps -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$Root\bin\runner-loop.ps1`" -Root `"$Root`" -Instance $n"
+    Register-ScheduledTask -TaskName (Get-LoopTask $n) -Action $loopAction -Settings $settings -Principal $loopPrincipal `
+        -Trigger (New-ScheduledTaskTrigger -AtStartup) -Description "Registers ephemeral GitHub runners for OpenA4 (instance $n), one job at a time" -Force | Out-Null
+    Write-Host "instance ${n}: user $user, tasks '$(Get-LoopTask $n)' and '$(Get-JobTask $n)', job folder $Root\jobs\$n"
+}
 
 # Daily maintenance: drain, Windows updates, restart (daily-update.ps1)
 $updAction = New-ScheduledTaskAction -Execute $ps -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$Root\bin\daily-update.ps1`" -Root `"$Root`""
@@ -338,4 +382,10 @@ Write-Host "daily maintenance: $UpdateTime ($((Get-TimeZone).Id))"
 
 Write-Host ''
 if ($restartNeeded) { Write-Host 'Restart the VM to finish the tuning (Restart-Computer).' }
-Write-Host 'Setup done. Next (README.md): .\setup.ps1 -SetToken, then restart the VM.'
+# A loop task that is not running (new instance) starts now; running loops keep their old definition until the next boot
+if (Test-Path (Join-Path $Root 'secrets\token')) {
+    foreach ($n in 1..$Instances) {
+        if ((Get-ScheduledTask -TaskName (Get-LoopTask $n)).State -ne 'Running') { Start-ScheduledTask -TaskName (Get-LoopTask $n); Write-Host "started $(Get-LoopTask $n)" }
+    }
+}
+Write-Host 'Setup done. Next (README.md): .\setup.ps1 -SetToken if not yet done, then restart the VM.'

@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
-    Runs one GitHub Actions job as the unprivileged user opena4ci (scheduled task "OpenA4 Runner Job", started by
-    runner-loop.ps1; see README.md).
+    Runs one GitHub Actions job as the unprivileged job user of an instance (opena4ci, opena4ci2 ...; scheduled task
+    "OpenA4 Runner Job" / "OpenA4 Runner Job N", started by runner-loop.ps1; see README.md).
 
 .DESCRIPTION
     Refreshes the cached vcpkg checkout, reads the one-time JIT configuration that runner-loop.ps1 left in the fresh
@@ -9,18 +9,25 @@
     read the PAT (C:\opena4-ci\secrets is SYSTEM/Administrators only).
 #>
 [CmdletBinding()]
-param([string]$Root = 'C:\opena4-ci')
+param(
+    [string]$Root = 'C:\opena4-ci',
+    [ValidateRange(1, 16)][int]$Instance = 1
+)
 $ErrorActionPreference = 'Stop'
 
-$current = Join-Path $Root 'jobs\current'
+$current = Join-Path $Root "jobs\$Instance\current"
 $logDir = Join-Path $Root 'cache\logs'
 New-Item -ItemType Directory -Force $logDir | Out-Null
-Start-Transcript -Path (Join-Path $logDir 'runner-job.log') -Force | Out-Null
+Start-Transcript -Path (Join-Path $logDir "runner-job$Instance.log") -Force | Out-Null
 try {
     # The job steps inherit these: build.ps1 takes vcpkg and its caches from OPENA4_LOCAL_DIR, sccache uses its
     # local disk cache. Both folders survive between jobs; the runner folder with the checkout does not.
-    $env:OPENA4_LOCAL_DIR = Join-Path $Root 'cache\local'
+    # vcpkg (git checkout, build trees) is per instance, or two jobs would reset each other's checkout. sccache
+    # writes its cache files atomically, so all instances share one cache (each user has its own server, hence the
+    # port per instance).
+    $env:OPENA4_LOCAL_DIR = Join-Path $Root $(if ($Instance -eq 1) { 'cache\local' } else { "cache\local$Instance" })
     $env:SCCACHE_DIR = Join-Path $Root 'cache\sccache'
+    $env:SCCACHE_SERVER_PORT = [string](4225 + $Instance)
     $env:SCCACHE_CACHE_SIZE = '30G'
     $env:VCPKG_DISABLE_METRICS = '1'
 

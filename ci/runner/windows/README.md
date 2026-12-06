@@ -5,13 +5,23 @@ overview and the safety notes in [`../README.md`](../README.md) first; this file
 
 Windows has no cheap throw-away containers, so the design differs from Linux:
 
-- Every job gets a **fresh runner folder** `C:\opena4-ci\jobs\current` (with the checkout and build inside). Before the
-  next job it is deleted, together with all processes and temp files the last job left.
-- Jobs run as **`opena4ci`, a standard Windows user** (no administrator). It cannot read the GitHub token.
-- The loop that registers runners runs as **SYSTEM** (scheduled task *OpenA4 Runner Loop*); it starts each job with
-  the scheduled task *OpenA4 Runner Job* as `opena4ci`.
-- Kept between jobs: `C:\opena4-ci\cache\sccache` (compiler cache) and `C:\opena4-ci\cache\local` (vcpkg and its
-  package cache).
+- The VM runs **N runner instances in parallel** (default 2, `.\setup.ps1 -Instances N`), so the Windows jobs of one CI
+  run (`windows-debug`, `windows-asan`, the installer job) run side by side. Everything below exists once per
+  instance, instance 1 keeps the plain names: user `opena4ci` / `opena4ci2` / ..., tasks *OpenA4 Runner Loop* /
+  *OpenA4 Runner Loop 2* and *OpenA4 Runner Job* / *OpenA4 Runner Job 2*, job folder `C:\opena4-ci\jobs\<N>`, logs
+  `runner-loop<N>.log` and `cache\logs\runner-job<N>.log`, runner names `opena4win-<N>-<time>`.
+- Every job gets a **fresh runner folder** `C:\opena4-ci\jobs\<N>\current` (with the checkout and build inside).
+  Before the next job it is deleted, together with all processes and temp files the last job left (only those of
+  this instance's user, so a job of the other instance is never touched).
+- Jobs run as **`opena4ci`, `opena4ci2`, ...: standard Windows users** (no administrator), one per instance. They
+  cannot read the GitHub token, and each can write only to its own job folder.
+- The loops that register runners run as **SYSTEM** (scheduled tasks *OpenA4 Runner Loop [N]*); each starts its jobs
+  with the scheduled task *OpenA4 Runner Job [N]* as its own user. A loop also deletes its own stale (offline)
+  registrations when it starts.
+- Kept between jobs: `C:\opena4-ci\cache\sccache` (compiler cache, **shared** by all instances: sccache writes its
+  files atomically; every instance's sccache server uses its own port 4226, 4227, ...) and `C:\opena4-ci\cache\local`,
+  `cache\local2`, ... (vcpkg and its package cache, **one per instance**: two jobs would otherwise reset each
+  other's vcpkg checkout). The runner template is shared and guarded by a lock while it is updated or copied.
 - **Windows Firewall** blocks the home network (10.0.0.0/8 and the other private ranges) except the router 10.0.0.1
   and the DNS servers 10.0.0.53 and 10.0.0.54. SSH and Remote Desktop into the VM work from 10.0.0.0/24.
 - Every morning at **05:30** (Vienna time) the VM stops taking jobs, installs all Windows updates and restarts
@@ -89,11 +99,11 @@ TrueNAS → **Datasets** → pool **`storage`** → **Add Zvol**: Name `opena4wi
    winget; where winget is missing or fails, straight from the publisher, checked by SHA-256 or signature: on Server
    2025 winget refuses PowerShell 7, which then comes from the GitHub release zip); creates the
    user `opena4ci` with a random password nobody needs to know; creates `C:\opena4-ci` with the right permissions;
-   downloads the GitHub runner (SHA-256 checked); adds the firewall rules and the three scheduled tasks; switches on
+   downloads the GitHub runner (SHA-256 checked); adds the firewall rules and the scheduled tasks (a loop and a job task per instance, plus the daily update); switches on
    long paths and Microsoft Defender exclusions for the job folder and the caches.
    At the end it prints which addresses the firewall blocks and allows, and whether a restart is needed. If your
    router or DNS addresses ever change: `.\setup.ps1 -Gateway 10.0.0.1 -DnsServers 10.0.0.53,10.0.0.54,10.0.0.1`.
-   Other options: `-AdminNetwork 10.0.0.0/24` (SSH/RDP allowed from), `-UpdateTime 05:30`, `-NoTuning`.
+   `-Instances 2` (default) sets the number of parallel runners. Other options: `-AdminNetwork 10.0.0.0/24` (SSH/RDP allowed from), `-UpdateTime 05:30`, `-NoTuning`.
 
 ### 6. The GitHub token
 
@@ -113,10 +123,11 @@ TrueNAS → **Datasets** → pool **`storage`** → **Add Zvol**: Name `opena4wi
 ### 7. Start and check
 
 1. Restart the VM (Start → Power → Restart). The task *OpenA4 Runner Loop* starts by itself at every boot.
-2. After a minute: GitHub → repository → **Settings** → **Actions** → **Runners** shows `opena4win-…` as **Idle**.
-3. Log of the loop: `C:\opena4-ci\logs\runner-loop.log` (open it in Notepad). It should say
+2. After a minute: GitHub → repository → **Settings** → **Actions** → **Runners** shows one `opena4win-<N>-…` per
+   instance as **Idle** (or `gh api repos/kejoat/open-atrain4/actions/runners`).
+3. Log of the loop of instance N: `C:\opena4-ci\logs\runner-loop<N>.log` (open it in Notepad). It should say
    `registered opena4win-... waiting for a job`. Log of the current/last job start:
-   `C:\opena4-ci\cache\logs\runner-job.log`.
+   `C:\opena4-ci\cache\logs\runner-job<N>.log`.
 
 ### 8. Switch the CI over
 
@@ -124,8 +135,14 @@ Repository → **Settings** → **Secrets and variables** → **Actions** → **
 Name **`USE_SELF_HOSTED_WINDOWS`**, Value `true`. Then **Actions** → **CI** → **Run workflow** to test: the
 `windows (...)` jobs run on `opena4win-…`. The first run fills the caches; later runs are faster.
 
-The three Windows jobs of a run (`windows-debug`, `windows-asan`, and on manual runs `package-windows`) run one
-after the other on this one runner.
+The Windows jobs of a run (`windows-debug`, `windows-asan`, and on manual runs `package-windows`) are spread over the
+instances: with the default 2 two of them run at the same time. The setup starts every loop whose task is not running
+yet (a new instance); loops that were already running keep their old script until the restart.
+
+**Sizing**: measured on the 12 vCPU / 24 GiB VM, one job needs a few GiB of RAM and uses the CPU in bursts (compile
+phases fill all 12 vCPUs). Two instances fit; keep at least about 12 GiB of RAM and 6 vCPUs per running job, and raise the
+VM in TrueNAS (*Virtual Machines* → *opena4win* → *Edit*, CPU and Memory) before adding a third instance. Disk: each
+instance adds about 1 GiB of vcpkg cache plus its build tree during a job.
 
 ## Daily updates and restart
 
@@ -133,13 +150,14 @@ Windows Update **downloads** updates by itself during the day but never installs
 *download automatically, install when told*), so it cannot interrupt a CI job. Every morning at **05:30** (Vienna
 time) the task *OpenA4 Daily Update* (SYSTEM) runs `daily-update.ps1`:
 
-1. **Drain**: it creates `C:\opena4-ci\drain`, so the loop registers no new runner. An idle runner is stopped at once;
-   a runner in the middle of a job finishes it first (at most 60 minutes, then it is stopped and the job fails).
+1. **Drain**: it creates `C:\opena4-ci\drain`, so no loop registers a new runner. Idle runners are stopped at once;
+   runners in the middle of a job finish it first (at most 60 minutes in total, then they are stopped and the jobs fail).
+   The update only starts when **all** instances are stopped.
 2. It installs **all** pending updates through the Windows Update API, with *Microsoft Update* switched on, so Visual
    Studio Build Tools and .NET are updated too. Git, PowerShell 7, Python and sccache are not updated by it: uninstall
    the old one and run `.\setup.ps1` again when a job needs a newer version (sccache: raise `$SccacheVersion`). The
    GitHub runner updates itself.
-3. **Restart**. The runner loop starts again at boot (it ignores a drain flag from before the restart); the firewall
+3. **Restart**. The runner loops start again at boot (it ignores a drain flag from before the restart); the firewall
    rules are permanent.
 
 Log: `C:\opena4-ci\logs\daily-update.log`. Test the whole sequence now (the VM restarts at the end):
@@ -168,7 +186,7 @@ Desktop, the OpenSSH server, Windows Update and Microsoft Defender.
 - Disk: the weekly *Optimize drives* task is off (the disk is a ZFS zvol that Windows sees as an unknown hard disk;
   defragmenting copy-on-write storage only grows snapshots). TRIM after every delete stays on, so freed space still
   goes back to the pool. No last-access time stamps (builds read many files).
-- **Microsoft Defender stays on**, with exclusions for `C:\opena4-ci\jobs` (checkout and build) and
+- **Microsoft Defender stays on**, with exclusions for `C:\opena4-ci\jobs` (checkout and build, all instances) and
   `C:\opena4-ci\cache` (sccache, vcpkg and its downloads). Trade-off: files there are not scanned when written, which
   makes builds several times faster; a malicious file in a dependency would only be caught when it runs outside these
   folders or by a full scan. Only pushes from the owner run on the VM, and the token, the scripts (`bin`) and the rest
@@ -176,19 +194,21 @@ Desktop, the OpenSSH server, Windows Update and Microsoft Defender.
 
 ## Troubleshooting
 
-- **Runner not listed in GitHub**: read `C:\opena4-ci\logs\runner-loop.log`. `HTTP 401` = token expired or wrong
+- **Runner not listed in GitHub**: read `C:\opena4-ci\logs\runner-loop<N>.log` (`runner-loop1.log` for the first instance). `HTTP 401` = token expired or wrong
   (step 6 again); `HTTP 403/404` = the token lacks the repository or the *Administration* permission.
-- **`job task did not start (last result 0x8007052E)`**: the stored password of `opena4ci` no longer matches; run
+- **`job task did not start (last result 0x8007052E)`**: the stored password of the instance's user (`opena4ci`, `opena4ci2`) no longer matches; run
   `.\setup.ps1` again (it sets a new password everywhere). `0x80070569`: the user lacks the right *Log on as a batch
   job*; `.\setup.ps1` grants it.
-- **Task status**: Start → *Task Scheduler* → *Task Scheduler Library* → *OpenA4 Runner Loop* / *OpenA4 Runner Job* /
+- **Task status**: Start → *Task Scheduler* → *Task Scheduler Library* → *OpenA4 Runner Loop [N]* / *OpenA4 Runner Job [N]* /
   *OpenA4 Daily Update*.
 - **Runner idle in the log after a failed maintenance** (`draining (C:\opena4-ci\drain exists)`): delete
   `C:\opena4-ci\drain` or restart the VM; `C:\opena4-ci\logs\daily-update.log` says what failed.
 - **A job fails on the VM but works on GitHub**: usually a missing tool. Install it in `setup.ps1`, commit, download
   the kit again and run `.\setup.ps1`.
-- **Caches**: to clear them, `Stop-ScheduledTask 'OpenA4 Runner Loop'`, delete the contents of
-  `C:\opena4-ci\cache\sccache` and `C:\opena4-ci\cache\local`, restart the VM.
+- **Caches**: to clear them, stop all *OpenA4 Runner Loop [N]* tasks, delete the contents of
+  `C:\opena4-ci\cache\sccache` and `C:\opena4-ci\cache\local*`, restart the VM.
+- **More or fewer instances**: `.\setup.ps1 -Instances 3` (or 1). Instances above the number are removed with their
+  tasks, user and job folder; a stopped drain or a running job of such an instance is cut off, so run it while idle.
 
 ## Updating the kit
 
@@ -205,7 +225,7 @@ runs wait for a runner that is not there instead of using GitHub's machines.
 - **Remove for good**:
   1. Delete the variable.
   2. In the VM, in an administrator PowerShell in the kit folder: `.\setup.ps1 -Uninstall` (removes the tasks, the
-     firewall rules, the user `opena4ci` and `C:\opena4-ci`; the build tools and the Windows tuning stay).
+     firewall rules, the users `opena4ci*` and `C:\opena4-ci`; the build tools and the Windows tuning stay).
   3. GitHub → Settings → Developer settings → Fine-grained tokens → `opena4win runner` → **Delete**; repository →
      Settings → Actions → Runners: delete runners that are still listed.
   4. TrueNAS → Virtual Machines → `opena4win` → Stop → **Delete** with *Delete Virtual Machine's Devices* (also deletes
@@ -218,6 +238,6 @@ runs wait for a runner that is not there instead of using GitHub's machines.
 | `setup.ps1` | installs and configures everything; `-SetToken` stores the token; `-Uninstall` removes it all |
 | `tune.ps1` | Windows tuning for a headless build machine (called by `setup.ps1`) |
 | `daily-update.ps1` | morning maintenance (task *OpenA4 Daily Update*, SYSTEM, 05:30): drain → Windows updates → restart |
-| `runner-loop.ps1` | the loop (task *OpenA4 Runner Loop*, SYSTEM): clean up → wait while draining → token → (at start: remove this VM's offline registrations left by a crash or power loss) → just-in-time registration → fresh runner folder → start the job task → repeat |
-| `runner-job.ps1` | one job as `opena4ci` (task *OpenA4 Runner Job*): refreshes the cached vcpkg, starts the runner |
+| `runner-loop.ps1` | the loop of one instance (`-Instance N`, task *OpenA4 Runner Loop [N]*, SYSTEM): clean up → wait while draining → token → (at start: remove this instance's offline registrations left by a crash or power loss) → just-in-time registration → fresh runner folder → start the job task → repeat |
+| `runner-job.ps1` | one job of an instance as its user (task *OpenA4 Runner Job [N]*): refreshes the instance's cached vcpkg, starts the runner |
 | `update-runner.ps1` | downloads the newest GitHub runner (SHA-256 checked) as the template for the job folders |
