@@ -7,6 +7,7 @@
 #include <fstream>
 #include <iterator>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -682,20 +683,27 @@ void GameSession::sync_set() {
     if (mods_) {
         mods_->write(sc, sim_->state());
     }
-    // Rule-changing remake extras used in this game (transport.md 3.8.5g): "remake_extras" lists them and marks the
-    // game remake-only. A loaded game keeps the list (the sidecar's unknown keys are written back).
-    if (city_ && city_->state.build_over_used) {
+    // Rule-changing remake extras used in this game (transport.md 3.8.5g, super-projects.md 12): "remake_extras"
+    // lists them and marks the game remake-only. A loaded game keeps the list (the sidecar's unknown keys are written
+    // back).
+    const auto list_extra = [&sc](std::string_view id) {
         save::Json extras = save::Json::array();
         if (const save::Json* old = sc.unknown.find("remake_extras"); old != nullptr && old->is_array()) {
             extras = *old;
         }
-        const bool listed = std::ranges::any_of(extras.items(), [](const save::Json& j) {
-            return j.kind() == save::Json::Kind::string && j.as_string() == "build_over";
+        const bool listed = std::ranges::any_of(extras.items(), [id](const save::Json& j) {
+            return j.kind() == save::Json::Kind::string && j.as_string() == id;
         });
         if (!listed) {
-            extras.push_back(save::Json::string("build_over"));
+            extras.push_back(save::Json::string(std::string{id}));
         }
         sc.unknown.set("remake_extras", std::move(extras));
+    };
+    if (city_ && city_->state.build_over_used) {
+        list_extra("build_over");
+    }
+    if (city_ && city_->state.sp_build_over_used) {
+        list_extra("sp_build_over");
     }
     const save::Json* extras = sc.unknown.find("remake_extras");
     const bool extras_used = extras != nullptr && extras->is_array() && !extras->items().empty();

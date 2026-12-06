@@ -7,6 +7,7 @@
 #include "oa4/sim/city/buildings.hpp"
 #include "oa4/sim/city/trading.hpp"
 #include "oa4/sim/commands/execute.hpp"
+#include "oa4/sim/transport/super_project.hpp"
 
 using namespace oa4::sim;
 using oa4::sim::test::BuildWorld;
@@ -492,4 +493,238 @@ TEST_CASE("build over: without anything to replace it is building_place (vanilla
     const cmd::Result p2 =
         cmd::apply(cmd::BuildingPlace{.tool = 12, .variant = 0, .x = 50, .ys = 50 - 2 * kLevel, .view_level = 15}, ta);
     CHECK(cmd::apply(replace_cmd(12, 0, 50, 50), tb) == p2);
+}
+
+// --- remake extra sp_build_over (super-projects.md 12, issue #33) ---
+
+namespace {
+
+constexpr int kMaglev = tr::kProjectSchwebebahn;
+constexpr tr::Cell kStart{20, 6};  // S of the pick P (20, 0) with flag 1 (d = 5); the line runs to row 127
+
+cmd::SuperProjectPick sp_pick(int build_over) {
+    return {.project = kMaglev, .flag = 1, .x = 20, .y = 0, .build_over = build_over};
+}
+
+cmd::SuperProjectStart sp_start(int build_over) {
+    return {.project = kMaglev, .build_over = build_over};
+}
+
+cmd::Target sp_target(BuildingWorld& w, cmd::Controls& controls) {
+    return {.state = &w.state, .rules = &w.rules, .net = &w.net, .city = &w.c, .controls = &controls};
+}
+
+}  // namespace
+
+TEST_CASE("sp build over: the pick buys out the city's buildings on the line, ACCEPT books and clears them",
+          "[sim][city][buildings][sp_build_over][cmd]") {
+    BuildingWorld w;
+    cmd::Controls controls;
+    const cmd::Target t = sp_target(w, controls);
+    w.c.tables.set_u8(ct::kDsCategoryValue + 2 * 4, 10);  // hotels have a value
+    w.state.cash = 500'000'000;
+    const tr::Cell hotel = w.step(kStart, 5, 10);
+    const tr::Cell tower = w.step(kStart, 5, 20);
+    city_building(w, hotel.x, hotel.y, 0xF0);
+    city_building(w, tower.x, tower.y, 0x98, 0x80 | (3 << 4) | 2);  // 3 storeys built
+    const tr::Cell beside = w.step(hotel, 3, 2);  // two cells off the line (the other diagonal): not bought
+    city_building(w, beside.x, beside.y, 0xF0);
+
+    // The original refuses the line (terrain class 4 on two cells).
+    const cmd::Result vanilla = cmd::apply(sp_pick(0), t);
+    CHECK(vanilla.reason == cmd::Reason::position_refused);
+    CHECK((vanilla.message_a == 0x16 && vanilla.message_b == 0x39));
+    CHECK(w.state.super_projects[1].level == -1);
+
+    const ct::LineBuyOut b = ct::project_line_buy_out(w.c, w.state, 1, 20, 0);
+    REQUIRE(b.replaced.size() == 2);
+    const ct::OfferFigures f = ct::cell_offer_figures(w.c, w.state, hotel.x, hotel.y, 4);
+    REQUIRE(f.value > 0);
+    CHECK((b.replaced[0].x == hotel.x && b.replaced[0].y == hotel.y && b.replaced[0].level == kLevel));
+    CHECK(b.replaced[0].category == 4);
+    CHECK(b.replaced[0].purchase == (f.value + f.commission) * 100);
+    CHECK(b.replaced[0].removal == 2 * kPrice * 1000);  // the remove click of tool 12 variant 0
+    CHECK((b.replaced[1].x == tower.x && b.replaced[1].y == tower.y && b.replaced[1].category == 18));
+    CHECK(b.replaced[1].removal == 2 * 50 * 1000);  // scaled to its 3 storeys, as building_replace prices it
+    CHECK(b.total == b.purchase + b.removal);
+    CHECK(b.total == b.replaced[0].purchase + b.replaced[0].removal + b.replaced[1].purchase + b.replaced[1].removal);
+
+    // With the extra the pick is accepted; the amount is the window's total plus the buy-out; nothing is bought yet.
+    const auto before = w.snapshot();
+    const cmd::Result pick = cmd::apply(sp_pick(1), t);
+    REQUIRE(pick.ok());
+    const SuperProject& sp = w.state.super_projects[1];
+    CHECK(sp.level == 4);
+    CHECK(pick.amount == tr::project_total(kMaglev, sp) + b.total);
+    CHECK(w.snapshot() == before);
+    CHECK_FALSE(w.c.state.sp_build_over_used);
+
+    // ACCEPT books the five lines (trains) and the buy-out like building_replace, and clears the cells.
+    const std::int32_t cash = w.state.cash;
+    const std::int32_t fees = w.state.expense_fees;
+    const cmd::Result accept = cmd::apply(sp_start(1), t);
+    REQUIRE(accept.ok());
+    CHECK(accept.amount == pick.amount);
+    CHECK(w.state.cash == cash - accept.amount);
+    CHECK(w.state.expense_fees == fees + b.replaced[0].commission + b.replaced[1].commission);
+    CHECK(sp.state == 1);
+    CHECK(w.sprite(hotel.x, hotel.y) == 1);  // own land, as after buying and removing it
+    CHECK(w.sprite(tower.x, tower.y) == 1);
+    CHECK(w.net.map.ma[tr::MapLayers::index(tower.x, tower.y)] == 0);
+    CHECK(w.sprite(beside.x, beside.y) == 0xF0);
+    CHECK(w.c.state.sp_build_over_used);
+    CHECK_FALSE(w.c.state.build_over_used);
+}
+
+TEST_CASE(
+    "sp build over: construction runs over the bought cells; a building that grows later waits as in the original",
+    "[sim][city][buildings][sp_build_over]") {
+    BuildingWorld w;
+    cmd::Controls controls;
+    const cmd::Target t = sp_target(w, controls);
+    w.state.cash = 500'000'000;
+    const tr::Cell hotel = w.step(kStart, 5, 3);
+    city_building(w, hotel.x, hotel.y, 0xF0);
+    REQUIRE(cmd::apply(sp_pick(1), t).ok());
+    REQUIRE(cmd::apply(sp_start(1), t).ok());
+    const SuperProject& sp = w.state.super_projects[1];
+    // After ACCEPT the town builds on a later cell of the line (growth never builds on own land, the bought cells).
+    const tr::Cell late = w.step(kStart, 5, 8);
+    city_building(w, late.x, late.y, 0xF0);
+    int hx = sp.hx;
+    int hy = sp.hy;
+    int built = 0;
+    int res = 0;
+    for (int day = 0; day < 20 && (res = tr::project_build_step(w.net, kMaglev, 1, hx, hy, sp.level)) == 0; ++day) {
+        ++built;
+    }
+    CHECK(built == 7);  // through the bought cell 3, up to the cell before the new building
+    CHECK(res == -1);
+    CHECK(w.step(kStart, 5, 7) == tr::Cell{hx, hy});
+    CHECK(w.piece(hotel.x, hotel.y, 4) != tr::kNoSprite);  // the guideway over the bought cell
+}
+
+TEST_CASE("sp build over: protected objects on the line still refuse the pick; nothing is bought",
+          "[sim][city][buildings][sp_build_over][cmd]") {
+    enum class Obstacle { own_hotel, track, station, multi_cell, own_tower };
+    for (const Obstacle o :
+         {Obstacle::own_hotel, Obstacle::track, Obstacle::station, Obstacle::multi_cell, Obstacle::own_tower}) {
+        INFO("obstacle " << static_cast<int>(o));
+        BuildingWorld w;
+        cmd::Controls controls;
+        const cmd::Target t = sp_target(w, controls);
+        w.state.cash = 500'000'000;
+        const tr::Cell hotel = w.step(kStart, 5, 5);  // buyable
+        city_building(w, hotel.x, hotel.y, 0xF0);
+        const tr::Cell p = w.step(kStart, 5, 12);
+        switch (o) {
+            case Obstacle::own_hotel:
+                w.pile(p.x + 2, p.y);
+                REQUIRE(w.place(12, 0, p.x, p.y).ok());  // the player's: a subsidiary at the cell
+                break;
+            case Obstacle::track:
+                city_building(w, p.x, p.y, 0xF0);
+                REQUIRE(w.net.map.set_track_sprite(p.x, p.y, kLevel, 0x41));
+                break;
+            case Obstacle::station:
+                city_building(w, p.x, p.y, 0xC8);
+                break;
+            case Obstacle::multi_cell:
+                w.net.tables.set_u8(0x1C32 + 0xAA, 0x8B);  // a tool-11 piece (land class of the original)
+                city_building(w, p.x, p.y, 0xAA);
+                break;
+            case Obstacle::own_tower:
+                city_building(w, p.x, p.y, 0x99, 0x88);  // MA bit 3: built or bought by the player
+                break;
+        }
+        const ct::LineBuyOut b = ct::project_line_buy_out(w.c, w.state, 1, 20, 0);
+        REQUIRE(b.replaced.size() == 1);  // only the city's hotel
+        CHECK(b.replaced[0].x == hotel.x);
+        const auto before = w.snapshot();
+        const cmd::Result pick = cmd::apply(sp_pick(1), t);
+        CHECK(pick.reason == cmd::Reason::position_refused);
+        CHECK((pick.message_a == 0x16 && pick.message_b == 0x39));
+        CHECK(w.state.super_projects[1].level == -1);
+        // ACCEPT after the refused pick: the original's refusal, nothing bought or booked.
+        const cmd::Result accept = cmd::apply(sp_start(1), t);
+        CHECK(accept.reason == cmd::Reason::position_refused);
+        CHECK(w.snapshot() == before);
+        CHECK(w.state.super_projects[1].state == 0);
+        CHECK_FALSE(w.c.state.sp_build_over_used);
+    }
+}
+
+TEST_CASE("sp build over: without buildings on the line the extra is the original's pick and ACCEPT",
+          "[sim][city][buildings][sp_build_over][cmd]") {
+    BuildingWorld a;
+    BuildingWorld b;
+    cmd::Controls ca;
+    cmd::Controls cb;
+    const cmd::Target ta = sp_target(a, ca);
+    const cmd::Target tb = sp_target(b, cb);
+    for (BuildingWorld* w : {&a, &b}) {
+        w->state.cash = 500'000'000;
+        const tr::Cell off = w->step(w->step(kStart, 5, 10), 3, 3);  // a city hotel beside the line
+        city_building(*w, off.x, off.y, 0xF0);
+    }
+    const cmd::Result pa = cmd::apply(sp_pick(0), ta);
+    const cmd::Result pb = cmd::apply(sp_pick(1), tb);
+    REQUIRE(pa.ok());
+    CHECK(pb == pa);
+    CHECK(b.state.super_projects == a.state.super_projects);
+    const cmd::Result sa = cmd::apply(sp_start(0), ta);
+    const cmd::Result sb = cmd::apply(sp_start(1), tb);
+    REQUIRE(sa.ok());
+    CHECK(sb == sa);
+    CHECK(b.snapshot() == a.snapshot());
+    CHECK(b.state.super_projects == a.state.super_projects);
+    CHECK_FALSE(b.c.state.sp_build_over_used);
+    // A refusal for a protected object is the original's too.
+    BuildingWorld c;
+    BuildingWorld d;
+    cmd::Controls cc;
+    cmd::Controls cd;
+    for (BuildingWorld* w : {&c, &d}) {
+        const tr::Cell p = w->step(kStart, 5, 9);
+        city_building(*w, p.x, p.y, 0xC8);
+    }
+    CHECK(cmd::apply(sp_pick(1), sp_target(d, cd)) == cmd::apply(sp_pick(0), sp_target(c, cc)));
+    CHECK(d.state.super_projects == c.state.super_projects);
+    // The editor's free commands have no extra; the direction buttons alone take it like the pick.
+    CHECK(cmd::apply(sp_pick(1), tb, true).reason == cmd::Reason::invalid_argument);
+    CHECK(cmd::apply(sp_start(1), tb, true).reason == cmd::Reason::invalid_argument);
+    CHECK(cmd::apply(cmd::SuperProjectPick{.project = 0, .flag = 1, .build_over = 2}, tb).reason ==
+          cmd::Reason::invalid_argument);
+    const cmd::Target no_city{.state = &b.state, .rules = &b.rules, .net = &b.net, .controls = &cb};
+    CHECK(
+        cmd::apply(cmd::SuperProjectPick{.project = 0, .flag = 1, .x = 20, .y = 0, .build_over = 1}, no_city).reason ==
+        cmd::Reason::unavailable);
+}
+
+TEST_CASE("sp build over: the buy-out joins the total in 32 bits; the five lines keep the cost fix option",
+          "[sim][city][buildings][sp_build_over][cmd]") {
+    for (const bool fix : {false, true}) {
+        INFO("fix.construction.super_project_cost " << fix);
+        BuildingWorld w;
+        cmd::Controls controls;
+        const cmd::Target t = sp_target(w, controls);
+        w.net.rules.fix.super_project_cost = fix;
+        w.c.tables.set_u8(ct::kDsCategoryValue + 2 * 4, 10);
+        w.state.cash = 1'000'000'000;
+        const tr::Cell hotel = w.step(kStart, 5, 10);
+        city_building(w, hotel.x, hotel.y, 0xF0);
+        REQUIRE(cmd::apply(sp_pick(1), t).ok());
+        // The Berlin lines (super-projects.md 4.4): their i16 sum 42,019 wraps in the original.
+        SuperProject& sp = w.state.super_projects[1];
+        sp.lines = {702, 3450, 16525, 17587, 3755};
+        const std::int32_t lines = tr::project_total(kMaglev, sp, fix);
+        CHECK(lines == (fix ? 42'019 * 3'750 : -88'188'750));
+        const ct::LineBuyOut b = ct::project_line_buy_out(w.c, w.state, 1, 20, 0);
+        REQUIRE(b.total > 0);
+        const std::int32_t cash = w.state.cash;
+        const cmd::Result accept = cmd::apply(sp_start(1), t);
+        REQUIRE(accept.ok());
+        CHECK(accept.amount == lines + b.total);
+        CHECK(w.state.cash == cash - accept.amount);
+    }
 }

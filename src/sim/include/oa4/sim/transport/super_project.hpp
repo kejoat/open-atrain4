@@ -68,6 +68,9 @@ struct ReducedLine {
 // Terrain class 5051:11b4 from the land class of the ground sprite: 0 water, 1 open ground, 2 / 3 other land, 4
 // buildings, stations, towers (never crossed), -1 others.
 [[nodiscard]] int project_terrain_class(const Network& net, int x, int y);
+// The cells of the line of pick P (flag): S, then its successors along d until the map edge (at most 128 steps) -
+// the cells line_free and the build step test.
+[[nodiscard]] std::vector<Cell> project_cells(const Tables& tables, int flag, int px, int py);
 // line_free (5051:0312): true when the line from S along d is free at level l (4.3).
 [[nodiscard]] bool project_line_free(const Network& net, int d, int sx, int sy, int level);
 // The project level (5051:02be): 3, 4, or -1 (refused).
@@ -92,13 +95,16 @@ struct ProjectSurvey {
 // Direction buttons 1000 / 1001: the flag of a project in state 0 (ignored in other states). False when ignored.
 bool project_set_direction(GameState& state, int project, int flag);
 // A click on the reduced map with pick point P (4.3, 4.4) for a project in state 0. Returns the message shown
-// (kProjectUnsuitable for a refused pick, none otherwise); nothing at all happens in other states.
+// (kProjectUnsuitable for a refused pick, none otherwise); nothing at all happens in other states. `level_net`: the
+// network the level rule reads instead of `net` (the remake extra sp_build_over: a copy with the line's bought
+// buildings cleared, 12); the survey always reads `net`.
 struct PickResult {
     bool handled = false;  // false: the project is not in state 0 (the handler ignores input)
     bool accepted = false;
     Message message{};
 };
-PickResult project_pick(const Network& net, GameState& state, int project, int px, int py);
+PickResult project_pick(const Network& net, GameState& state, int project, int px, int py,
+                        const Network* level_net = nullptr);
 // ACCEPT (4.5) up to the affordability test: what the original would do with the current words.
 enum class AcceptStep : std::uint8_t {
     ignored,    // state != 0

@@ -237,6 +237,7 @@ Settings load_settings(const fs::path& file, bool& found) {
             }
             s.extras.drag_scrolling = get_bool(*e, "drag_scrolling", false);
             s.extras.build_over = get_bool(*e, "build_over", false);
+            s.extras.sp_build_over = get_bool(*e, "sp_build_over", false);
             s.extras.auto_connect = get_bool(*e, "auto_connect", false);
             s.extras.ghost_preview = get_bool(*e, "ghost_preview", !s.extras.classic_canvas);
             s.extras.project_map = get_bool(*e, "project_map", false);
@@ -323,6 +324,7 @@ bool save_settings(const fs::path& file, const Settings& s, std::string* error) 
     e.set("wheel", save::Json::string(s.extras.wheel == WheelMode::scroll ? "scroll" : "zoom"));
     e.set("drag_scrolling", save::Json::boolean(s.extras.drag_scrolling));
     e.set("build_over", save::Json::boolean(s.extras.build_over));
+    e.set("sp_build_over", save::Json::boolean(s.extras.sp_build_over));
     e.set("auto_connect", save::Json::boolean(s.extras.auto_connect));
     e.set("ghost_preview", save::Json::boolean(s.extras.ghost_preview));
     e.set("project_map", save::Json::boolean(s.extras.project_map));

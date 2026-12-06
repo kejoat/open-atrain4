@@ -481,29 +481,39 @@ struct SubsidiarySell {
         f("entry", s.entry);
     }
 };
-struct SuperProjectStart {  // ANNEHMEN (button 0x3EA) in window 55 / 56 (4.5)
+// ANNEHMEN (button 0x3EA) in window 55 / 56 (4.5). build_over = 1: the remake extra sp_build_over (super-projects.md
+// 12, not in the original; the game sends it while the Optionen extra is on): the buildings on the line that the
+// extra may replace are bought and removed now, their price added to the total; a game that used it is marked
+// remake-only.
+struct SuperProjectStart {
     static constexpr std::string_view kName = "super_project_start";
     std::int32_t project = 0;  // 0 HGV (tool 25), 1 Schwebebahn (tool 26)
+    std::int32_t build_over = 0;
     template <class Self, class F>
     static void fields(Self& s, F&& f) {
         f("project", s.project);
+        f("build_over", s.build_over);
     }
 };
 // Direction button 1000 / 1001 (flag 0 / 1), then - when x >= 0 - a click on the reduced map whose 45 degree line
 // starts at P = (x, y) (4.2: (0..127, 0), or (127 / 0, 1..120) for flag 0 / 1; transport::reduced_pick turns a
-// cursor into P). Level rule, survey and cost lines as 4.3 / 4.4; a refused pick shows (0x16, 0x39).
+// cursor into P). Level rule, survey and cost lines as 4.3 / 4.4; a refused pick shows (0x16, 0x39). build_over = 1:
+// the remake extra sp_build_over (super-projects.md 12): the level rule reads the line with the buildings the extra
+// may buy cleared, and the result's amount includes their price.
 struct SuperProjectPick {
     static constexpr std::string_view kName = "super_project_pick";
     std::int32_t project = 0;
     std::int32_t flag = 0;  // 0: d = 3, 1: d = 5
     std::int32_t x = -1;    // P; -1 = direction button only
     std::int32_t y = 0;
+    std::int32_t build_over = 0;
     template <class Self, class F>
     static void fields(Self& s, F&& f) {
         f("project", s.project);
         f("flag", s.flag);
         f("x", s.x);
         f("y", s.y);
+        f("build_over", s.build_over);
     }
 };
 // Window 55 / 56 drawn (opening): the HGV window raises news 0x2D in state 1 and 0x55 in state 2 (4.6).

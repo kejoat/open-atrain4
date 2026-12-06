@@ -15,6 +15,7 @@
 #include "oa4/sim/transport/commerce.hpp"
 #include "oa4/sim/transport/construction.hpp"
 #include "oa4/sim/transport/movement.hpp"
+#include "oa4/sim/transport/super_project.hpp"
 
 namespace oa4::sim::city {
 namespace {
@@ -1144,6 +1145,30 @@ std::vector<Cell> area_cells(const City& city, const BuildingKind& kind, Cell c)
     return cells;
 }
 
+// Why the extra must not replace the building s at c (level): the player's own (kReplaceOwn), or a track piece on its
+// level (kReplaceTrack); 0 when it may.
+int replace_refusal(const City& city, Cell c, int level, int s) {
+    if (owned_by_player(city, c, s)) {
+        return kReplaceOwn;
+    }
+    return track(city, c, level) != kNoSprite ? kReplaceTrack : 0;
+}
+
+// The price of buying and removing the building s at c (level): (value + commission) x 100 of a market offer for the
+// cell (city-and-market.md 3.5) and the remove click's price.
+ReplacedBuilding price_replaced(const City& city, const GameState& state, Cell c, int level, int s) {
+    const int cat = building_category(s);
+    const OfferFigures f = cell_offer_figures(city, state, c.x, c.y, static_cast<unsigned>(cat));
+    return {.x = c.x,
+            .y = c.y,
+            .level = level,
+            .sprite = s,
+            .category = cat,
+            .purchase = wrap32(static_cast<std::int64_t>(f.value + f.commission) * 100),
+            .commission = wrap32(static_cast<std::int64_t>(f.commission) * 100),
+            .removal = removal_price(city, c, level)};
+}
+
 }  // namespace
 
 ReplaceResult building_replace(City& city, GameState& state, const BuildingRequest& req) {
@@ -1176,10 +1201,7 @@ ReplaceResult building_replace(City& city, GameState& state, const BuildingReque
             if (!replaceable_sprite(s)) {
                 continue;  // the vanilla validation decides
             }
-            const int code = owned_by_player(city, p, s)          ? kReplaceOwn
-                             : track(city, p, level) != kNoSprite ? kReplaceTrack
-                                                                  : 0;
-            if (code != 0) {
+            if (const int code = replace_refusal(city, p, level, s); code != 0) {
                 out.build.code = code;
                 out.build.message = kMsgNotBuildable;
                 out.build.id = kind.id;
@@ -1191,15 +1213,7 @@ ReplaceResult building_replace(City& city, GameState& state, const BuildingReque
                               code);
                 return out;
             }
-            const int cat = building_category(s);
-            const OfferFigures f = cell_offer_figures(city, state, p.x, p.y, static_cast<unsigned>(cat));
-            ReplacedBuilding b{.x = p.x,
-                               .y = p.y,
-                               .sprite = s,
-                               .category = cat,
-                               .purchase = wrap32(static_cast<std::int64_t>(f.value + f.commission) * 100),
-                               .commission = wrap32(static_cast<std::int64_t>(f.commission) * 100),
-                               .removal = removal_price(city, p, level)};
+            const ReplacedBuilding b = price_replaced(city, state, p, level, s);
             out.purchase = wrap_add(out.purchase, b.purchase);
             out.removal = wrap_add(out.removal, b.removal);
             out.replaced.push_back(b);
@@ -1211,14 +1225,7 @@ ReplaceResult building_replace(City& city, GameState& state, const BuildingReque
         out.booked = out.build.booked;
         return out;
     }
-    // As after buying and removing them: the cells are own land, a tower loses its storeys.
-    for (const ReplacedBuilding& b : out.replaced) {
-        const Cell p{.x = b.x, .y = b.y};
-        if (tower_sprite(b.sprite)) {
-            set_ma(city, p, 0);
-        }
-        set_sprite(city.net->map, p.x, p.y, level, kOwnLand);
-    }
+    clear_bought(city.net->map, out.replaced);
     const BuildingResult check = building_tool(city, state, req, false, false);
     if (!check.valid) {
         out.build = check;
@@ -1230,14 +1237,7 @@ ReplaceResult building_replace(City& city, GameState& state, const BuildingReque
         out.build.refused_cash = true;
         return out;
     }
-    // Booked like the original's own steps: the purchase (commission to fees, the rest as subsidiary expense, like
-    // 5388:167a), the removal (book_expense(2), 3.8.5d), then the building click.
-    for (const ReplacedBuilding& b : out.replaced) {
-        state.expense_fees = wrap_add(state.expense_fees, b.commission);
-        state.cash = wrap_sub(state.cash, b.commission);
-        economy::book_expense(state, Category::subsidiaries, wrap_sub(b.purchase, b.commission));
-    }
-    economy::book_expense(state, Category::subsidiaries, out.removal);
+    book_bought(state, out.replaced);
     out.build = building_tool(city, state, req, false, true);
     out.booked = wrap32(static_cast<std::int64_t>(out.purchase) + out.removal + out.build.booked);
     if (out.build.ok()) {
@@ -1248,6 +1248,56 @@ ReplaceResult building_replace(City& city, GameState& state, const BuildingReque
                  "build {}, land {}, code {}",
                  req.tool, req.variant, out.build.x, out.build.y, level, out.replaced.size(), out.purchase, out.removal,
                  out.build.build, out.build.land, out.build.code);
+    return out;
+}
+
+void clear_bought(MapLayers& map, const std::vector<ReplacedBuilding>& replaced) {
+    for (const ReplacedBuilding& b : replaced) {
+        if (!MapLayers::inside(b.x, b.y)) {
+            OA4_LOG_WARN("city", "build over: bought cell ({}, {}) outside the map skipped", b.x, b.y);
+            continue;
+        }
+        if (tower_sprite(b.sprite)) {
+            map.ma[MapLayers::index(b.x, b.y)] = 0;  // a tower loses its storeys
+        }
+        set_sprite(map, b.x, b.y, b.level, kOwnLand);
+    }
+}
+
+void book_bought(GameState& state, const std::vector<ReplacedBuilding>& replaced) {
+    // Booked like the original's own steps: the purchase (commission to fees, the rest as subsidiary expense, like
+    // 5388:167a), then the removal (book_expense(2), 3.8.5d).
+    std::int32_t removal = 0;
+    for (const ReplacedBuilding& b : replaced) {
+        state.expense_fees = wrap_add(state.expense_fees, b.commission);
+        state.cash = wrap_sub(state.cash, b.commission);
+        economy::book_expense(state, Category::subsidiaries, wrap_sub(b.purchase, b.commission));
+        removal = wrap_add(removal, b.removal);
+    }
+    economy::book_expense(state, Category::subsidiaries, removal);
+}
+
+LineBuyOut project_line_buy_out(const City& city, const GameState& state, int flag, int px, int py) {
+    LineBuyOut out;
+    const MapLayers& map = city.net->map;
+    for (const Cell c : transport::project_cells(city.net->tables, flag, px, py)) {
+        const int level = map.ground_level(c.x, c.y);  // the level the terrain class reads (super-projects.md 4.3)
+        const std::uint8_t s = sprite(city, c, level);
+        if (!replaceable_sprite(s)) {
+            continue;  // ground, houses, water, stations, multi-cell buildings: the level rule decides
+        }
+        if (const int code = replace_refusal(city, c, level, s); code != 0) {
+            OA4_LOG_TRACE("city", "sp build over: ({}, {}) L{} sprite {:#04x} stays ({})", c.x, c.y, level, s, code);
+            continue;  // protected: it blocks as in the original
+        }
+        const ReplacedBuilding b = price_replaced(city, state, c, level, s);
+        out.purchase = wrap_add(out.purchase, b.purchase);
+        out.removal = wrap_add(out.removal, b.removal);
+        out.replaced.push_back(b);
+    }
+    out.total = wrap_add(out.purchase, out.removal);
+    OA4_LOG_TRACE("city", "sp build over: flag {} P ({}, {}): {} building(s), purchase {}, removal {}", flag, px, py,
+                  out.replaced.size(), out.purchase, out.removal);
     return out;
 }
 

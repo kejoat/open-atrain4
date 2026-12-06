@@ -42,6 +42,7 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
     {"SCROLLEN", "SCROLL"},
     {"ZIEHEN (MITTL. TASTE)", "DRAG (MIDDLE BUTTON)"},
     {"ÜBERBAUEN (SHIFT)", "BUILD OVER (SHIFT)"},
+    {"PROJEKT ÜBERBAUEN", "PROJECT BUILDS OVER"},
     {"RAMPEN ANSCHLIESSEN", "AUTO-CONNECT RAMPS"},
     {"MUSIK-LAUTSTAERKE", "MUSIC VOLUME"},
     {"EFFEKTE", "SOUND EFFECTS"},

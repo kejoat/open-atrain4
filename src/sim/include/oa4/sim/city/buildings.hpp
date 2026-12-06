@@ -106,6 +106,7 @@ inline constexpr int kReplaceTrack = -32;  // a replaced cell has a track piece 
 struct ReplacedBuilding {
     int x = 0;  // map cell
     int y = 0;
+    int level = 0;  // the building's level
     int sprite = 0;
     int category = -1;
     std::int32_t purchase = 0;    // (value + commission) x 100 of a market offer for the cell
@@ -132,6 +133,28 @@ struct ReplaceResult {
 // leaves them cleared: callers run it on a copy first (the command layer does). Sets CityState::build_over_used when
 // at least one building was replaced.
 ReplaceResult building_replace(City& city, GameState& state, const BuildingRequest& req);
+
+// --- remake extra sp_build_over (super-projects.md 12; issue #33) ---
+
+// The buy-out of a Super Project line (direction flag, pick point P): every building on the line's cells (the start
+// cell S and its successors along d up to the map edge: the cells the level rule and the build step test) that
+// building_replace would replace - a replaceable_sprite on the cell's ground level that the player does not own, with
+// no track piece on that level - priced like building_replace (purchase at the market valuation, removal at the remove
+// click's price). Everything else on the line (the player's buildings, stations, track, multi-cell buildings, water,
+// the other project) is left to the level rule and the build step, as in the original.
+struct LineBuyOut {
+    std::vector<ReplacedBuilding> replaced{};
+    std::int32_t purchase = 0;  // sums over `replaced`
+    std::int32_t removal = 0;
+    std::int32_t total = 0;  // purchase + removal
+};
+[[nodiscard]] LineBuyOut project_line_buy_out(const City& city, const GameState& state, int flag, int px, int py);
+// The cells as after buying and removing the buildings (building_replace): own land (sprite 1) on the building's
+// level, a tower's MA cleared. On the game's map, or on a copy (the level rule and the ghost of a pick).
+void clear_bought(transport::MapLayers& map, const std::vector<ReplacedBuilding>& replaced);
+// Books bought buildings like building_replace: each commission to fees, the rest of each purchase and the removals as
+// subsidiary expense.
+void book_bought(GameState& state, const std::vector<ReplacedBuilding>& replaced);
 
 struct LandRequest {
     bool sell = false;

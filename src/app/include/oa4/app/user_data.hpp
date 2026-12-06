@@ -65,6 +65,10 @@ struct Extras {
     // Rule-changing extra (transport.md 3.8.5g): with Shift held the building tools may replace buildings the player
     // does not own. A game in which it was used is marked remake-only.
     bool build_over = false;
+    // Rule-changing extra (super-projects.md 12, issue #33): a Super Project buys out and removes the buildings on its
+    // line that build over may replace (at ACCEPT, price in the dialog's total). A game in which it was used is marked
+    // remake-only.
+    bool sp_build_over = false;
     // P3: a slope opens a road / track end that has no side toward it (transport.md 3.8.3a; the end drags are booked).
     bool auto_connect = false;
     // P2 ghost preview (docs/design/ghost-preview.md): the tools show the object semi-transparent at the cursor (red

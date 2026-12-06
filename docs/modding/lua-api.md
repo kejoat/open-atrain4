@@ -86,7 +86,7 @@ Contexts: **sim** runs inside the game's tick (deterministic, changes the game o
 | `growth_open` | - |
 | `subsidiary_buy` | `category` (0), `entry` (0) |
 | `subsidiary_sell` | `category` (0), `entry` (0) |
-| `super_project_start` | `project` (0) |
+| `super_project_start` | `project` (0), `build_over` (0) |
 | `set_name` | `company` (0), `length` (0), `t0` (0), `t1` (0), `t2` (0), `t3` (0) |
 | `stock_open` | - |
 | `stock_close` | `held_at_open` (0) |
@@ -94,7 +94,7 @@ Contexts: **sim** runs inside the game's tick (deterministic, changes the game o
 | `vehicle_rename` | `slot` (0), `length` (0), `t0` (0), `t1` (0), `t2` (0), `t3` (0), `t4` (0) |
 | `station_rename` | `bus` (0), `station` (0), `length` (0), `t0` (0), `t1` (0), `t2` (0), `t3` (0), `t4` (0) |
 | `building_replace` | `tool` (10), `variant` (0), `group` (0), `storeys` (0), `x` (0), `ys` (0), `view_level` (3) |
-| `super_project_pick` | `project` (0), `flag` (0), `x` (-1), `y` (0) |
+| `super_project_pick` | `project` (0), `flag` (0), `x` (-1), `y` (0), `build_over` (0) |
 | `super_project_open` | `project` (0) |
 
 ## Hooks

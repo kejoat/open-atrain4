@@ -1011,7 +1011,8 @@ the rest of the purchase and the removal as subsidiary expense, then the buildin
 Stadion, Aquarium, golf, ski slope, Messehalle, the big towers, tool-15 objects, airport, port: the map does not say
 which cells belong to one building), stations, track, water – everything else stays as in 3.8.5b. Nothing changes
 unless the whole replacement succeeds (the command runs on a copy first). A game in which it was used is marked
-remake-only in `OPENA4.JSON` (`"remake_extras": ["build_over"]`).
+remake-only in `OPENA4.JSON` (`"remake_extras": ["build_over"]`). The Super Projects' extra *Projekt überbauen*
+buys out the buildings on a project line with the same rules and prices ([`super-projects.md`](super-projects.md) 12).
 *Design choices decided by Claude, pending owner review (2026-12-05):* only single-cell buildings with a market
 category are replaceable (multi-cell ones refused); the purchase charges value + commission (the window's figure, not
 the original buy's value only); the save is marked remake-only when the extra was used, not merely switched on. Its

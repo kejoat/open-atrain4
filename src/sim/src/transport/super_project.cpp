@@ -140,6 +140,24 @@ int project_terrain_class(const Network& net, int x, int y) {
     }
 }
 
+std::vector<Cell> project_cells(const Tables& tables, int flag, int px, int py) {
+    const int d = project_dir(flag);
+    std::vector<Cell> cells;
+    Cell n = start_of(px, py);
+    if (!MapLayers::inside(n.x, n.y)) {
+        return cells;
+    }
+    cells.push_back(n);
+    for (int k = 0; k < kMaxWalk; ++k) {
+        n = neighbour(tables, n.x, n.y, d);
+        if (n.y > kMapSize - 1 || n.x < 0 || n.x > kMapSize - 1) {
+            break;
+        }
+        cells.push_back(n);
+    }
+    return cells;
+}
+
 bool project_line_free(const Network& net, int d, int sx, int sy, int level) {
     const int c = project_terrain_class(net, sx, sy);
     if (c != 1 && c != 2 && project_blocked(net, sx, sy, level)) {
@@ -213,7 +231,7 @@ bool project_set_direction(GameState& state, int project, int flag) {
     return true;
 }
 
-PickResult project_pick(const Network& net, GameState& state, int project, int px, int py) {
+PickResult project_pick(const Network& net, GameState& state, int project, int px, int py, const Network* level_net) {
     SuperProject& r = state.super_projects.at(static_cast<std::size_t>(project));
     PickResult out;
     if (r.state != 0) {
@@ -225,7 +243,7 @@ PickResult project_pick(const Network& net, GameState& state, int project, int p
         r.px = static_cast<std::int16_t>(px);
         r.py = static_cast<std::int16_t>(py);
     }
-    const int level = project_level(net, r.flag, s.x, s.y);
+    const int level = project_level(level_net != nullptr ? *level_net : net, r.flag, s.x, s.y);
     if (level < 0) {
         r.level = -1;
         out.message = kProjectUnsuitable;

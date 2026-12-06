@@ -297,6 +297,7 @@ public:
         return p;
     }
     bool super_project_map() override { return app_.settings_.extras.project_map; }
+    bool super_project_build_over() override { return app_.settings_.extras.sp_build_over; }
 
     void draw_map_preview(render::Rect rect, render::Point camera, render::Point shift) override {
         if (app_.res_.painter == nullptr || !app_.session_) {

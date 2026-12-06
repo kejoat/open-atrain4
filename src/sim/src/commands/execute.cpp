@@ -1000,9 +1000,24 @@ bool hgv_news(const Target& t, unsigned id) {
     return t.city->state.counters.news != before;
 }
 
-Result run(const SuperProjectPick& c, const Target& t, bool /*free*/) {
+// The remake extra sp_build_over (super-projects.md 12) needs the city model (valuation, subsidiaries) and belongs to
+// the game, not to the editor's free commands. nullopt: the extra may run.
+std::optional<Result> sp_build_over_refusal(std::int32_t build_over, const Target& t, bool free) {
+    if (!flag(build_over) || (build_over != 0 && free)) {
+        return refuse(Reason::invalid_argument);
+    }
+    if (build_over != 0 && t.city == nullptr) {
+        return refuse(Reason::unavailable);
+    }
+    return std::nullopt;
+}
+
+Result run(const SuperProjectPick& c, const Target& t, bool free) {
     if (!project_id(c.project) || !flag(c.flag) || (c.x >= 0 && !tr::valid_pick_point(c.flag, c.x, c.y))) {
         return refuse(Reason::invalid_argument);
+    }
+    if (std::optional<Result> no = sp_build_over_refusal(c.build_over, t, free)) {
+        return *no;
     }
     if (!tr::project_set_direction(*t.state, c.project, c.flag)) {
         return refuse(Reason::no_effect);
@@ -1010,13 +1025,25 @@ Result run(const SuperProjectPick& c, const Target& t, bool /*free*/) {
     if (c.x < 0) {
         return {};
     }
-    const tr::PickResult r = tr::project_pick(*t.net, *t.state, c.project, c.x, c.y);
+    // sp_build_over: the level rule reads the line with the buildings the extra would buy cleared (on a copy).
+    std::int32_t buy_out = 0;
+    std::optional<tr::Network> cleared;
+    if (c.build_over != 0) {
+        const city::LineBuyOut b = city::project_line_buy_out(*t.city, *t.state, c.flag, c.x, c.y);
+        if (!b.replaced.empty()) {
+            cleared.emplace(*t.net);
+            city::clear_bought(cleared->map, b.replaced);
+            buy_out = b.total;
+        }
+    }
+    const tr::PickResult r = tr::project_pick(*t.net, *t.state, c.project, c.x, c.y, cleared ? &*cleared : nullptr);
     if (!r.accepted) {
         return refuse(Reason::position_refused, r.message.a, r.message.b);
     }
     Result out;
-    out.amount = tr::project_total(c.project, t.state->super_projects[static_cast<std::size_t>(c.project)],
-                                   t.net->rules.fix.super_project_cost);
+    out.amount = wrap_add(tr::project_total(c.project, t.state->super_projects[static_cast<std::size_t>(c.project)],
+                                            t.net->rules.fix.super_project_cost),
+                          buy_out);
     out.code = t.state->super_projects[static_cast<std::size_t>(c.project)].level;
     return out;
 }
@@ -1024,6 +1051,9 @@ Result run(const SuperProjectPick& c, const Target& t, bool /*free*/) {
 Result run(const SuperProjectStart& c, const Target& t, bool free) {
     if (!project_id(c.project)) {
         return refuse(Reason::invalid_argument);
+    }
+    if (std::optional<Result> no = sp_build_over_refusal(c.build_over, t, free)) {
+        return *no;
     }
     // fix.construction.super_project_cost: the 32-bit total (positive, at most 377,280,000 units: cash and the
     // i32 bookings hold it).
@@ -1036,7 +1066,14 @@ Result run(const SuperProjectStart& c, const Target& t, bool free) {
         return refuse(Reason::position_refused, tr::kProjectUnsuitable.a, tr::kProjectUnsuitable.b);
     }
     SuperProject& r = t.state->super_projects[static_cast<std::size_t>(c.project)];
-    if (!free && !tr::can_afford(*t.state, plan.total)) {
+    // sp_build_over (super-projects.md 12): the line's buildings the extra may replace, bought and removed now (the
+    // right of way is bought at ACCEPT); their price joins the total in 32 bits, the five lines keep their own rule.
+    city::LineBuyOut buy;
+    if (c.build_over != 0 && r.level > 0) {
+        buy = city::project_line_buy_out(*t.city, *t.state, r.flag, r.px, r.py);
+    }
+    const std::int32_t total = wrap_add(plan.total, buy.total);
+    if (!free && !tr::can_afford(*t.state, total)) {
         return refuse(Reason::cannot_afford, 0, kMsgCash);
     }
     if (r.level <= 0) {
@@ -1045,9 +1082,16 @@ Result run(const SuperProjectStart& c, const Target& t, bool free) {
     if (!free) {
         economy::book_expense(*t.state, Category::trains, plan.total);  // vanilla: a negative total credits (quirk 2)
     }
+    if (!buy.replaced.empty()) {
+        city::book_bought(*t.state, buy.replaced);
+        city::clear_bought(t.city->net->map, buy.replaced);
+        t.city->state.sp_build_over_used = true;
+        OA4_LOG_INFO("cmd", "super project {} ACCEPT with build over: {} building(s) bought, purchase {}, removal {}",
+                     c.project, buy.replaced.size(), buy.purchase, buy.removal);
+    }
     r.state = 1;
     Result out;
-    out.amount = plan.total;
+    out.amount = total;
     out.index = c.project;
     if (c.project == tr::kProjectHgv) {
         out.news = hgv_news(t, tr::kNewsHgvBegins);  // the redraw in state 1

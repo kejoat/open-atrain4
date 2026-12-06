@@ -575,6 +575,47 @@ std::vector<std::uint8_t> read_bytes(const fs::path& path) {
     return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
+// The remake_extras ids of a save's sidecar (empty when it lists none).
+std::vector<std::string> remake_extras(const fs::path& folder) {
+    const std::vector<std::uint8_t> bytes = read_bytes(folder / std::string{save::kSidecarFileName});
+    const save::Sidecar sc = save::Sidecar::from_json_text(std::string(bytes.begin(), bytes.end()));
+    std::vector<std::string> out;
+    if (const save::Json* e = sc.unknown.find("remake_extras"); e != nullptr && e->is_array()) {
+        for (const save::Json& j : e->items()) {
+            out.push_back(j.as_string());
+        }
+    }
+    return out;
+}
+
+// The session hands its city out read-only; the test sets the flags the commands set.
+sim::city::CityState& city_state(app::GameSession& s) {
+    return const_cast<sim::city::City*>(s.city())->state;  // NOLINT(cppcoreguidelines-pro-type-const-cast)
+}
+
+// Issue #33: a game in which a Super Project bought out buildings (super-projects.md 12) is saved as remake-only with
+// "sp_build_over"; the list survives a load and gains "build_over" when that extra is used later.
+TEST_CASE("session: the super-project build over marks the save remake-only", "[app][session][sp_build_over]") {
+    const fs::path root = temp_dir("session-sp-build-over");
+    const fs::path map = write_map(root);
+    const world::GameTables tables = synthetic_model_tables();
+    auto s = app::GameSession::new_game(map, 1, &tables);
+    REQUIRE(s->city() != nullptr);
+    REQUIRE(s->save(root / "SAV01").ok());
+    CHECK(remake_extras(root / "SAV01").empty());
+    CHECK_FALSE(app::read_slot_info(root / "SAV01").remake_only);
+    // As super_project_start with build_over leaves it after buying a building on the line.
+    city_state(*s).sp_build_over_used = true;
+    REQUIRE(s->save(root / "SAV02").ok());
+    CHECK(remake_extras(root / "SAV02") == std::vector<std::string>{"sp_build_over"});
+    CHECK(app::read_slot_info(root / "SAV02").remake_only);
+    auto loaded = app::GameSession::load(root / "SAV02", &tables);
+    city_state(*loaded).build_over_used = true;
+    REQUIRE(loaded->save(root / "SAV03").ok());
+    CHECK(remake_extras(root / "SAV03") == std::vector<std::string>{"sp_build_over", "build_over"});
+    CHECK(app::read_slot_info(root / "SAV03").remake_only);
+}
+
 // The session's new game against the sim run (`openA4-cli sim run`), which is in step with the original's true new game
 // (city-and-market.md 11): A4_TEST_EXE = the unpatched _.EXE (its folder holds PLT1..3.COL, BASE.DAT, DIP.DAT),
 // A4_TEST_MAPS = map folders MAPnn separated by ';'. Berlin's start cash is the original's (economy.md 12). The game
@@ -2053,8 +2094,8 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     click(a, {o.x + 198 + 20, o.y + 298 + 5});  // auto-connect of slopes ON
     CHECK(a.settings().extras.auto_connect);
     // The wheel over the list scrolls it too: three more rows show the super project on the main map (SP.4) / the
-    // title edge fill, one-click messages / the full System button and, alone in the last row, the rule-changing
-    // build over.
+    // title edge fill, one-click messages / the full System button and, in the last row, the rule-changing build
+    // over / super-project build over.
     a.wheel(0, -2, false, {o.x + 100, o.y + 250});
     a.wheel(0, -3, false, {o.x + 100, o.y + 250});  // kept at the end
     a.input().mouse_move({620, 470});
@@ -2064,9 +2105,11 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK(fb.at({o.x + 8 + 2, o.y + 261 + 2}) == 0xCB);                 // one-click messages on (default)
     CHECK(fb.at({o.x + 198 + 2, o.y + 261 + 2}) == 0xCB);               // full System button on (default)
     CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 298 + 2}) == 0xCB);            // build over off
+    CHECK(fb.at({o.x + 198 + 93 + 2, o.y + 298 + 2}) == 0xCB);          // super-project build over off
     CHECK(fb.at({o.x + 387 + 6, o.y + 294 - 2}) == ui::colour::white);  // the thumb at the bottom
     CHECK_FALSE(a.settings().extras.project_map);
     CHECK_FALSE(a.settings().extras.build_over);
+    CHECK_FALSE(a.settings().extras.sp_build_over);
     CHECK(a.settings().extras.title_edge_fill);
     click(a, {o.x + 8 + 20, o.y + 224 + 5});  // project on the map ON (section 8, left button)
     CHECK(a.settings().extras.project_map);
@@ -2081,6 +2124,9 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK_FALSE(a.settings().extras.full_system_button);
     click(a, {o.x + 8 + 20, o.y + 298 + 5});  // build over ON (section 12, left button)
     CHECK(a.settings().extras.build_over);
+    CHECK_FALSE(a.settings().extras.sp_build_over);
+    click(a, {o.x + 198 + 20, o.y + 298 + 5});  // super-project build over ON (section 13, left button)
+    CHECK(a.settings().extras.sp_build_over);
     CHECK(a.settings().extras.auto_connect);
     a.wheel(0, 5, false, {o.x + 100, o.y + 250});  // back to the top: the language row again
     a.input().mouse_move({620, 470});

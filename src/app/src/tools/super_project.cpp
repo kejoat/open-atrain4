@@ -11,7 +11,10 @@
 //    picks red with the reason, cells that fail the level rule red, cells where the build step would wait amber;
 //  - pick on the main map (Optionen PROJEKT AUF KARTE): a cell of the main map outside the window picks the one line
 //    through it (pick_through_cell; the cell on the plane of level 4), a click issues the same super_project_pick as
-//    the reduced map, R turns the direction.
+//    the reduced map, R turns the direction;
+//  - build over (Optionen PROJEKT ÜBERBAUEN, rule-changing, super-projects.md 12): pick and ACCEPT carry build_over,
+//    a panel below the window shows the buy-out of the line and the total with it (the window's own figures stay
+//    the original's), and the ghost shows the line as if the bought buildings were gone.
 #include "oa4/sim/transport/super_project.hpp"
 
 #include <exception>
@@ -25,6 +28,8 @@
 #include "oa4/app/session.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/render/satellite.hpp"
+#include "oa4/sim/arith.hpp"
+#include "oa4/sim/city/buildings.hpp"
 #include "oa4/ui/input.hpp"
 #include "oa4/ui/number_print.hpp"
 #include "oa4/world/game_tables.hpp"
@@ -58,6 +63,10 @@ constexpr std::uint8_t kLabelFrame = 0x0B;
 // SP.4: the main-map cursor picks on the plane of level 4 (the track level of the usual L = 3). Decided by Claude,
 // pending owner review.
 constexpr std::int32_t kMapPickLevel = 4;
+// sp_build_over: the buy-out panel right below the window, as wide as it, in the state labels' colours; two rows
+// (buy-out, total with it) with the numbers in the cost lines' column. Decided by Claude, pending owner review.
+constexpr std::int32_t kPanelH = 2 * kNumberPitch + 6;
+constexpr std::int32_t kPanelSaveId = 0x5350;  // background of the panel ("SP")
 
 // A line of the dialog: direction flag and pick point P.
 struct LinePick {
@@ -84,6 +93,9 @@ public:
             OA4_LOG_ERROR("app", "window '{}' (A4.FMT {}) cannot be drawn: {}", entry_->name, entry_->fmt_id, e.what());
             return Step::close;
         }
+        if (ctx.super_project_build_over() && r.state == 0) {
+            open_panel(ctx);
+        }
         draw_content(ctx);
         draw_map_and_pick(ctx, 2 * r.px, r.py);
         return Step::keep;
@@ -97,13 +109,14 @@ public:
         const bool rotate = ctx.super_project_map() && (code == 'r' || code == 'R');
         if (code == kDirLeft || code == kDirRight || rotate) {
             const int flag = rotate ? 1 - record(ctx).flag : code - kDirLeft;
-            const sim::cmd::Result r =
-                ctx.issue(sim::cmd::SuperProjectPick{.project = project_, .flag = flag, .x = -1, .y = 0});
+            const sim::cmd::Result r = ctx.issue(sim::cmd::SuperProjectPick{
+                .project = project_, .flag = flag, .x = -1, .y = 0, .build_over = over(ctx)});
             if (r.ok()) {
                 mark_direction(ctx);
             }
         } else if (code == kAccept) {
-            const sim::cmd::Result r = ctx.issue(sim::cmd::SuperProjectStart{.project = project_});
+            const sim::cmd::Result r =
+                ctx.issue(sim::cmd::SuperProjectStart{.project = project_, .build_over = over(ctx)});
             OA4_LOG_INFO("app", "super project {}: ACCEPT -> {} (amount {})", project_, sim::cmd::reason_name(r.reason),
                          r.amount);
             show_message(ctx, r);
@@ -145,8 +158,8 @@ public:
         if (click) {
             erase_hover(ctx);
             draw_map_and_pick(ctx, u, w);
-            const sim::cmd::Result r =
-                ctx.issue(sim::cmd::SuperProjectPick{.project = project_, .flag = flag, .x = pick.x, .y = pick.y});
+            const sim::cmd::Result r = ctx.issue(sim::cmd::SuperProjectPick{
+                .project = project_, .flag = flag, .x = pick.x, .y = pick.y, .build_over = over(ctx)});
             OA4_LOG_INFO("app", "super project {}: pick P ({}, {}) -> {} (total {})", project_, pick.x, pick.y,
                          sim::cmd::reason_name(r.reason), r.amount);
             show_message(ctx, r);
@@ -166,6 +179,12 @@ public:
     void close(WindowContext& ctx) override {
         erase_hover(ctx);
         show_ghost(ctx, std::nullopt);
+        if (!panel_.empty()) {
+            ui::Desktop& desk = ctx.desktop();
+            const ui::CursorPause pause(desk);
+            desk.stack().restore(desk.canvas(), kPanelSaveId, panel_.x, panel_.y);
+            panel_ = {};
+        }
         close_fmt_windows(ctx);
     }
 
@@ -174,9 +193,72 @@ private:
         return ctx.game_state()->super_projects[static_cast<std::size_t>(project_)];
     }
 
-    // SP.4: the pick of the line through the main-map cell under `p` (outside this window); nullopt with the extra off.
+    // The build_over field of the commands: the Optionen extra PROJEKT ÜBERBAUEN.
+    [[nodiscard]] static std::int32_t over(WindowContext& ctx) { return ctx.super_project_build_over() ? 1 : 0; }
+
+    // sp_build_over: the buy-out of the line of `pick` on the current map (nullopt with the extra off or without the
+    // city model).
+    [[nodiscard]] static std::optional<sim::city::LineBuyOut> buy_out(WindowContext& ctx, const LinePick& pick) {
+        const sim::city::City* city = ctx.city_model();
+        if (!ctx.super_project_build_over() || city == nullptr || ctx.game_state() == nullptr) {
+            return std::nullopt;
+        }
+        return sim::city::project_line_buy_out(*city, *ctx.game_state(), pick.flag, pick.p.x, pick.p.y);
+    }
+
+    // The window and the buy-out panel: what the ghost must not paint over.
+    [[nodiscard]] render::Rect covered() const {
+        render::Rect r = drawn_.rect;
+        if (!panel_.empty()) {
+            r.h = panel_.y + panel_.h - r.y;
+        }
+        return r;
+    }
+
+    // The panel below the window (background saved; restored by close()).
+    void open_panel(WindowContext& ctx) {
+        ui::Desktop& desk = ctx.desktop();
+        const ui::CursorPause pause(desk);
+        panel_ = {drawn_.rect.x, drawn_.rect.y + drawn_.rect.h, drawn_.rect.w, kPanelH};
+        if (!desk.stack().save(desk.canvas(), kPanelSaveId, panel_.x, panel_.y, panel_.w, panel_.h)) {
+            OA4_LOG_WARN("app", "super project {}: buy-out panel at ({}, {}) not drawn (background not saved)",
+                         project_, panel_.x, panel_.y);
+            panel_ = {};
+        }
+    }
+
+    // The panel's rows: ABLÖSE (the buy-out of the stored valid pick, 0 without one) and MIT ABLÖSE (the window's
+    // total plus it: what ACCEPT books).
+    void draw_panel(WindowContext& ctx, std::int32_t total) const {
+        const sim::SuperProject& r = record(ctx);
+        const ui::FmtFonts& fonts = ctx.desktop().resources().fonts;
+        if (panel_.empty() || r.state != 0 || fonts.asc16l == nullptr) {
+            return;  // after ACCEPT the panel keeps what was booked
+        }
+        std::int32_t buy = 0;
+        if (r.level > 0) {
+            if (const auto b = buy_out(ctx, LinePick{.flag = r.flag, .p = {.x = r.px, .y = r.py}})) {
+                buy = b->total;
+            }
+        }
+        ui::Canvas& c = ctx.desktop().canvas();
+        c.rect(panel_.x, panel_.y, panel_.x + panel_.w - 1, panel_.y + panel_.h - 1, kLabelFill, ui::DrawMode::box);
+        c.rect(panel_.x, panel_.y, panel_.x + panel_.w - 1, panel_.y + panel_.h - 1, kLabelFrame,
+               ui::DrawMode::outline);
+        const std::int32_t y0 = panel_.y + 4;
+        ui::draw_text16(c, *fonts.asc16l, tools::ui_text(ctx, "ABLÖSE", "BUY-OUT"), panel_.x + 8, y0 + 2,
+                        ui::colour::black);
+        ui::draw_text16(c, *fonts.asc16l, tools::ui_text(ctx, "MIT ABLÖSE", "WITH BUY-OUT"), panel_.x + 8,
+                        y0 + kNumberPitch + 2, ui::colour::black);
+        ui::draw_number(c, *fonts.asc16l, buy, kNumberX, y0, kNumberCells, ui::number_format::grey_signed);
+        ui::draw_number(c, *fonts.asc16l, sim::wrap_add(total, buy), kNumberX, y0 + kNumberPitch, kNumberCells,
+                        ui::number_format::grey_signed);
+    }
+
+    // SP.4: the pick of the line through the main-map cell under `p` (outside this window and its panel); nullopt with
+    // the extra off.
     [[nodiscard]] std::optional<tr::Cell> map_pick(WindowContext& ctx, render::Point p) const {
-        if (!ctx.super_project_map() || drawn_.rect.contains(p)) {
+        if (!ctx.super_project_map() || covered().contains(p)) {
             return std::nullopt;
         }
         const tr::Network* net = ctx.network();
@@ -216,16 +298,27 @@ private:
         const tr::Network* net = ctx.network();
         tools::GhostPlan plan;
         plan.clip = tools::map_view_rect(ctx);
-        plan.exclude = drawn_.rect;
+        plan.exclude = covered();
         if (net == nullptr || plan.clip.empty()) {
             return std::nullopt;
         }
-        const sim::cmd::Result check =
-            ctx.check(sim::cmd::SuperProjectPick{.project = project_, .flag = pick.flag, .x = pick.p.x, .y = pick.p.y});
-        const tr::PickPreview pv = tr::project_preview(*net, project_, pick.flag, pick.p.x, pick.p.y);
+        const sim::cmd::Result check = ctx.check(sim::cmd::SuperProjectPick{
+            .project = project_, .flag = pick.flag, .x = pick.p.x, .y = pick.p.y, .build_over = over(ctx)});
+        // sp_build_over: the line as it is after ACCEPT bought and removed the buildings (preview and replay).
+        const std::optional<sim::city::LineBuyOut> buy = buy_out(ctx, pick);
+        std::optional<tr::Network> cleared;
+        if (buy && !buy->replaced.empty()) {
+            cleared.emplace(*net);
+            sim::city::clear_bought(cleared->map, buy->replaced);
+        }
+        const tr::PickPreview pv =
+            tr::project_preview(cleared ? *cleared : *net, project_, pick.flag, pick.p.x, pick.p.y);
         const int level = pv.cell_level;
         if (std::optional<MapPreview> pic = ctx.preview_network(
                 [&](tr::Network& copy) {
+                    if (buy) {
+                        sim::city::clear_bought(copy.map, buy->replaced);
+                    }
                     (void)tr::project_build_line(copy, project_, pick.flag, pick.p.x, pick.p.y, level);
                 },
                 plan.clip)) {
@@ -355,8 +448,10 @@ private:
                             kNumberY + kNumberPitch * static_cast<std::int32_t>(k), kNumberCells,
                             ui::number_format::grey_signed);
         }
-        ui::draw_number(desk.canvas(), *fonts.asc16l, tr::project_total(project_, r, wide), kNumberX, kTotalY,
-                        kNumberCells, ui::number_format::grey_signed);
+        const std::int32_t total = tr::project_total(project_, r, wide);
+        ui::draw_number(desk.canvas(), *fonts.asc16l, total, kNumberX, kTotalY, kNumberCells,
+                        ui::number_format::grey_signed);
+        draw_panel(ctx, total);
     }
 
     const WindowEntry* entry_;
@@ -366,6 +461,7 @@ private:
     bool was_down_ = true;  // the click that opened the window does not pick
     tools::GhostOverlay ghost_;
     std::optional<LinePick> ghost_pick_;  // the line the ghost shows
+    render::Rect panel_{};                // sp_build_over: the buy-out panel below the window (empty: none)
 };
 
 }  // namespace

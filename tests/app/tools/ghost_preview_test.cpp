@@ -10,6 +10,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include "../../../src/app/src/tools/ghost.hpp"
@@ -23,6 +24,7 @@
 #include "oa4/app/windows/window_manager.hpp"
 #include "oa4/render/camera.hpp"
 #include "oa4/render/picking.hpp"
+#include "oa4/sim/city/buildings.hpp"
 #include "oa4/sim/transport/super_project.hpp"
 #include "oa4/ui/number_print.hpp"
 #include "oa4/world/map_data.hpp"
@@ -249,9 +251,12 @@ public:
         return p;
     }
     bool super_project_map() override { return project_map; }
+    bool super_project_build_over() override { return sp_build_over; }
+    const sim::city::City* city_model() override { return &world.c; }
 
     bool ghost = true;
     bool project_map = false;
+    bool sp_build_over = false;
     app::MapPreview last_net;  // the last network preview (super-project line)
     bool with_palette = true;
     formats::Palette palette = test_palette();
@@ -824,4 +829,68 @@ TEST_CASE("super project dialog: fix.construction.super_project_cost shows the r
         return row;
     };
     CHECK(total_row(false) != total_row(true));
+}
+
+// Issue #33: the remake extra PROJEKT ÜBERBAUEN in the dialog (super-projects.md 12).
+TEST_CASE("super project dialog: build over takes a line blocked by a city building and buys it at ACCEPT",
+          "[app][tools][project][sp_build_over]") {
+    GhostContext ctx;
+    ctx.ghost = false;
+    ctx.sp_build_over = true;
+    ctx.world.state.super_projects[1].flag = 1;
+    const std::optional<render::Point> cell = app::tools::map_cell_at(ctx, kProjectMapPoint, 4);
+    REQUIRE(cell);
+    REQUIRE(ctx.world.net.map.set_cell_sprite(cell->x, cell->y, 3, 0x96));  // a city tower: terrain class 4
+    const ProjectLine line = open_project_dialog(ctx);
+    // The buy-out panel right below the window (296 x 372 at (16, 16)).
+    constexpr std::int32_t kPanelY = 16 + 372;
+    CHECK(ctx.fb.at({16 + 2, kPanelY + 2}) != kMapFill);
+    CHECK(ctx.fb.at({16 + 2, kPanelY + 60}) == kMapFill);
+    ctx.move(kProjectOffMap);
+    ctx.click(line.hover);
+    CHECK(ctx.messages.empty());  // the original refuses this line (see the refused-line test above)
+    const sim::SuperProject& r = ctx.world.state.super_projects[1];
+    REQUIRE(r.level > 0);
+    const sim::city::LineBuyOut b =
+        sim::city::project_line_buy_out(ctx.world.c, ctx.world.state, 1, line.pick.x, line.pick.y);
+    REQUIRE(b.replaced.size() == 1);
+    CHECK((b.replaced[0].x == cell->x && b.replaced[0].y == cell->y));
+    // The rows: the buy-out and the window's total with it, in the cost lines' number column (last cell at x 264).
+    const auto field = [](const render::Framebuffer8& fb, std::int32_t y0) {
+        std::vector<std::uint8_t> out;
+        for (std::int32_t y = y0; y < y0 + 14; ++y) {
+            for (std::int32_t x = 264 - 12 * 8; x < 264 + 8; ++x) {
+                out.push_back(fb.at({x, y}));
+            }
+        }
+        return out;
+    };
+    render::Framebuffer8 ref({640, 480}, 0xBF);
+    ui::Canvas canvas(ref);
+    const std::int32_t total = tr::project_total(1, r) + b.total;
+    ui::draw_number(canvas, ctx.l16, b.total, 264, kPanelY + 4, 13, ui::number_format::grey_signed);
+    ui::draw_number(canvas, ctx.l16, total, 264, kPanelY + 23, 13, ui::number_format::grey_signed);
+    CHECK(field(ctx.fb, kPanelY + 4) == field(ref, kPanelY + 4));
+    CHECK(field(ctx.fb, kPanelY + 23) == field(ref, kPanelY + 23));
+
+    // ACCEPT carries the extra: the tower is bought and removed, the game is marked.
+    ctx.world.state.cash = 1'000'000'000;
+    ctx.click({16 + 180 + 10, 16 + 30 + 5});
+    REQUIRE(r.state == 1);
+    CHECK(ctx.world.net.map.cell_sprite(cell->x, cell->y, 3) == 1);
+    CHECK(ctx.world.c.state.sp_build_over_used);
+    int picks = 0;
+    for (const cmd::Command& c : ctx.issued) {
+        if (std::holds_alternative<cmd::SuperProjectPick>(c) || std::holds_alternative<cmd::SuperProjectStart>(c)) {
+            CHECK(cmd::to_string(c).ends_with("build_over=1"));
+            ++picks;
+        }
+    }
+    CHECK(picks == 2);
+    // Closing restores what was under the panel.
+    ctx.desk->input().key({.key = ui::Key::escape});
+    ctx.run();
+    for (std::int32_t x = 16; x < 16 + 296; ++x) {
+        REQUIRE(ctx.fb.at({x, kPanelY + 2}) == kMapFill);
+    }
 }

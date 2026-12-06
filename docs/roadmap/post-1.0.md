@@ -11,6 +11,7 @@
 | D4 Online mod index | signed static index, client on the Online page of the Mods window: **built** (libcurl + libsodium, D12); **no hosting for now**, no URL or key built in | owner decisions D4, D12, [`../design/mod-index.md`](../design/mod-index.md) |
 | P1 Build over others' property | see below | owner idea 2026-12-05 |
 | P1b Buy out multi-tile buildings | see below | owner idea 2026-12-06 |
+| P1c Super Projects build over (issue #33) | **done**: see below | owner idea 2026-12-06 |
 | P2 Ghost preview and removal highlight | **done** (built early, owner decision 2026-12-05): [`../design/ghost-preview.md`](../design/ghost-preview.md) | owner idea 2026-12-05 |
 | P3 Auto-connect slopes | **done** (built early, owner 2026-12-05): see below | owner idea 2026-12-05 |
 | W1 English screenshots for the English website | **after 1.0, not now**: re-capture every screenshot on the English site with the English edition (same scenes, windows and states as the German captures), so the English pages show English game text | owner idea 2026-12-06 |
@@ -42,6 +43,20 @@ points for the design: which multi-cell objects the original protects on purpose
 [`transport.md`](../spec/transport.md) 3.8.5g), the valuation of a multi-cell object, all-or-nothing over every cell,
 what happens to stations, track and the town's growth that depend on it. Rule change, so saves made with it are
 remake-only (`"remake_extras"`). Off in vanilla mode. Not started.
+
+## P1c Super Projects build over obstacles on their line
+
+Issue #33. In the original a blocked cell pauses the construction until the obstacle is gone, and a line that is
+blocked when picked is refused (a blocked start cell never builds). Remake option **PROJEKT ÜBERBAUEN / PROJECT
+BUILDS OVER** (Optionen, after *Überbauen (Shift)*; off by default and in the vanilla reference): the buildings on
+the line that P1 may replace are bought at P1's price (Filialen value + commission, plus the removal), shown in a
+panel below the super-project window (ABLÖSE and the total with it), and removed at ACCEPT; protected objects (the
+player's buildings, stations, track, multi-cell buildings, water, the other project) still block as in the original.
+Rule change: `"remake_extras": ["sp_build_over"]` + remake-only.
+
+- **Done 2026-12-06** (branch `feat-sp-buildover-33`): spec [`../spec/super-projects.md`](../spec/super-projects.md)
+  12, design [`../design/super-project.md`](../design/super-project.md) 7. Removal at ACCEPT rather than on arrival
+  (decided by Claude, pending owner review; reasons in the spec).
 
 ## P2 Ghost preview and removal highlight
 

@@ -228,6 +228,9 @@ public:
     // SP.4 remake extra (docs/design/super-project.md 4): the super-project dialog also picks its line through a cell
     // of the main map (Optionen PROJEKT AUF KARTE, off by default and in test fakes).
     [[nodiscard]] virtual bool super_project_map() { return false; }
+    // Remake extra sp_build_over (super-projects.md 12): the super-project dialog buys out the buildings on its line
+    // (Optionen PROJEKT ÜBERBAUEN, off by default and in test fakes; rule-changing).
+    [[nodiscard]] virtual bool super_project_build_over() { return false; }
     // The game state of the running game (the super-project words); null without a game. The default asks session().
     [[nodiscard]] virtual const sim::GameState* game_state();
 };

@@ -1,7 +1,7 @@
 # Super Project: editor support and placement in the game (design draft)
 
-Status 2026-12-06: **RE done (SP.0); SP.1 (sim + game dialog), SP.2 (editor commands), SP.3 (validator) and SP.4
-(ghost line and main-map pick) done**, SP.5 open (package M9.15 in [`../roadmap/m9.md`](../roadmap/m9.md);
+Status 2026-12-06: **RE done (SP.0); SP.1 (sim + game dialog), SP.2 (editor commands), SP.3 (validator), SP.4
+(ghost line and main-map pick) and the build-over extra (issue #33) done**, SP.5 open (package M9.15 in [`../roadmap/m9.md`](../roadmap/m9.md);
 section 7 below). Owner decisions 2026-12-05: E10 (b), the Super Project is editable in the map
 editor ([`map-editor.md`](map-editor.md) section 10); the post-1.0 work, including this RE, may start now (this replaces
 the earlier "only after 1.0"). Binding: ADR 0008 (Extras are off by default, Classic behaviour is the default), ADR 0009
@@ -136,6 +136,13 @@ Option in the Extras menu (ADR 0008), off by default; with it off the original d
   `[project][vanilla]`). Not done: a cost display beside the main-map cursor (the dialog shows the cost lines after
   the pick). Tests: `tests/app/tools/ghost_preview_test.cpp` (valid / refused render, main-map pick = dialog pick,
   vanilla identity), `tests/sim/super_project_test.cpp`, `tests/editor_ui/super_project_tool_test.cpp`.
+- **Build over** (issue #33, 2026-12-06; spec [SP 12](../spec/super-projects.md)): Optionen **PROJEKT ÜBERBAUEN /
+  PROJECT BUILDS OVER** (`extras.sp_build_over`, off by default, rule-changing, last row of the extras next to
+  *Überbauen (Shift)*). The pick and ACCEPT commands carry `build_over`; the buildings on the line that the building
+  tools' extra P1 may replace are priced with P1's figures (`city::project_line_buy_out`), the level rule reads a copy
+  without them, ACCEPT books them like P1 and clears the cells at once (`book_bought`, `clear_bought`, shared with
+  `building_replace`); the dialog shows a panel below the window with the buy-out and the total with it, and the ghost
+  shows the line as after the purchase. Saves: `"remake_extras": ["sp_build_over"]`.
 
 Verification: unit tests on synthetic tables (`tests/sim/super_project_test.cpp`, `tests/editor/super_project_test.cpp`,
 `tests/save/super_project_av_test.cpp`); local oracle comparison of the remake against the original routines
@@ -174,5 +181,10 @@ day with the same head. Scripts: `local/tmp/sp1/rt.ps1`, the test above.
   is its own Extras switch PROJEKT AUF KARTE (off by default, ADR 0008); the cursor picks on the plane of level 4 (the
   track level of the usual L = 3); a refused pick's ghost uses level 3 or 4, whichever runs farther. *Decided by
   Claude, pending owner review.*
+- Build over (issue #33): **buildings bought and removed at ACCEPT, not when the construction reaches them** (the
+  price paid is the price shown, the cleared own-land cells are safe from the town's growth until the step arrives, no
+  saved list of paid cells; a building that grows on the line after ACCEPT waits as in the original); the window's own
+  cost lines and GESAMT stay the original's and a panel below it adds ABLÖSE and MIT ABLÖSE; the buy-out adds in 32
+  bits next to the five lines (which keep the cost fix option's rule). *Decided by Claude, pending owner review.*
 - Open: the main-map extra while the other project is not in state 0 (original: each project only in its own state 0;
   the two are independent; proposal: allowed).

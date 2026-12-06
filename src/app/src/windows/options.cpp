@@ -1,8 +1,9 @@
 // Optionen, window 93 (ui.md 17): the original's 408 x 200 window verbatim (ZEITANZEIGE, MUSIK, RASTER, SYMBOLLEISTE,
 // NACHRICHT, TAG/NACHT; chosen button green with white text), then a rule and the remake's own options in the same
 // look: a list of on/off sections (language, canvas, scrolling, build preview, auto-connect of slopes, super project
-// on the main map, title edge fill, one-click messages, the full System button, build over) that
-// shows three rows of two and scrolls with the arrows of its scroll column or the mouse wheel, then the volume row. The
+// on the main map, title edge fill, one-click messages, the full System button, build over, super-project build over)
+// that shows three rows of two and scrolls with the arrows of its scroll column or the mouse wheel, then the volume
+// row. The
 // window keeps the height it had with three rows (364), so it stays at the original's place below the menu row in the
 // Classic canvas *(decided by Claude, pending owner review)*. The records come from the player's A4.FMT; without
 // window 93 there (tests) the built-in copy of the German file below is used. Hit ids are 1000 + record index, so the
@@ -38,7 +39,7 @@ constexpr std::int32_t kExtrasY = 209;
 constexpr std::int32_t kExtrasPitch = 37;
 constexpr std::int32_t kExtraColumnW = 186;
 constexpr std::int32_t kExtraColumnGap = 4;
-constexpr int kExtraSections = 13;  // the last one (build over) changes rules
+constexpr int kExtraSections = 14;  // the last row (build over, super-project build over) changes rules
 constexpr int kExtraRows = (kExtraSections + 1) / 2;
 constexpr int kVisibleRows = 3;
 constexpr int kVisibleSections = 2 * kVisibleRows;
@@ -344,8 +345,11 @@ private:
             case 11:
                 x.full_system_button = left;
                 break;
-            default:
+            case 12:
                 x.build_over = left;
+                break;
+            default:
+                x.sp_build_over = left;
                 break;
         }
     }
@@ -381,6 +385,7 @@ private:
             {Text::one_click_messages, e.one_click_messages, Text::on, Text::off},
             {Text::full_system_button, e.full_system_button, Text::on, Text::off},
             {Text::build_over, e.build_over, Text::on, Text::off},
+            {Text::sp_build_over, e.sp_build_over, Text::on, Text::off},
         }};
         records.push_back(rec('L', {8, kRuleY, kWidth - 9, kRuleY, 0, 0}));
         // Volumes: caption, then - / value / + in one row (the value is a bar, not a button).

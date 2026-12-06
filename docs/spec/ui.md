@@ -1789,6 +1789,14 @@ line (else the stored valid pick) is drawn on the main map outside the window as
 (semi-transparent; refused: red with the message text, cells failing the level rule red, cells where the build step would
 wait amber); with PROJEKT AUF KARTE / PROJECT ON MAP a main-map cell outside the window (plane of level 4) picks the one
 line through it (hover line on the reduced map, a click = the same `super_project_pick`), and R turns the direction.
+With the rule-changing PROJEKT ÜBERBAUEN / PROJECT BUILDS OVER (issue #33, [`super-projects.md`](super-projects.md) 12)
+pick and ACCEPT carry `build_over`, the ghost shows the line as after the buy-out, and a **panel right below the
+window** (as wide as it, 2 × 19 + 6 rows high, background saved and restored on closing, fill 0xBF and frame 0x0B like
+the state labels) shows in state 0 two rows: ABLÖSE / BUY-OUT (caption at x + 8, ASC16L black) with the buy-out of the
+stored valid pick (0 without one) and MIT ABLÖSE / WITH BUY-OUT with the window's total plus it, both in the cost
+lines' number field (last cell at x 264, grey signed, 13 cells) at panel y + 4 and + 23; after ACCEPT it keeps the
+booked figures until the window closes. The window's own lines and GESAMT stay the original's *(decided by Claude,
+pending owner review)*.
 
 ### 16.6 Station window (map click, windows 85 / 86 / 87) *(code)*
 
@@ -1847,13 +1855,14 @@ row); the System menu stays drawn under them and takes the input again when they
 SYMBOLLEISTE AUS / EIN, 1011 / 1012 NACHRICHT AUS / EIN, 1013 / 1014 TAG/NACHT AUS / EIN. The remake has no grid, quick
 panel or music buttons yet: RASTER, SYMBOLLEISTE and MUSIK are kept for the session (`SystemUiState`); music will call
 `WindowContext::audio()->play_music(n)` when G12 is merged. Below a rule (y 200) follow the remake's sections, a
-**list that scrolls** *(decided by Claude, pending owner review)*: thirteen on/off sections in rows of two columns of
+**list that scrolls** *(decided by Claude, pending owner review)*: fourteen on/off sections in rows of two columns of
 186 (x 8 and 198), 37 apart from y 209, in this order: language, classic canvas, smooth / edge / wheel / drag scrolling,
 BAUVORSCHAU / BUILD PREVIEW (P2), RAMPEN ANSCHLIESSEN / AUTO-CONNECT RAMPS (P3; slopes open a blocking end piece,
 transport.md 3.8.3a), PROJEKT AUF KARTE / PROJECT ON MAP (SP.4: the super-project dialog picks through a main-map
 cell, off by default), TITELRAND FÜLLEN / FILL TITLE EDGES (the title picture's edges in the bars, section 5, on by
 default), NACHRICHT 1 KLICK / ONE CLICK MESSAGES (section 3 step 8), SYSTEMKNOPF GANZ / FULL SYSTEM BUTTON (section 1)
-and last, alone in its row, the rule-changing ÜBERBAUEN (SHIFT) / BUILD OVER (SHIFT) (transport.md 3.8.5g). Three rows
+and last, in one row, the two rule-changing options ÜBERBAUEN (SHIFT) / BUILD OVER (SHIFT) (transport.md 3.8.5g) and
+PROJEKT ÜBERBAUEN / PROJECT BUILDS OVER (super-projects.md 12; both off by default). Three rows
 are shown; the scroll column right of them (x 387, y 209..315) has the look of the list windows' column (5.4: `C`
 arrow boxes 13 x 21 with the glyphs `vw` / `xy`, the dotted track with the white thumb) and moves the list one row per
 click (ids 1100 up / 1101 down); the mouse wheel over the list does the same. Choosing the Classic canvas turns the

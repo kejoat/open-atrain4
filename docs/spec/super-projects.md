@@ -343,3 +343,53 @@ from the survey from P (quirk 1), not from the ghost cells.
 - Behaviour of the train after the player removes a tunnel part of the line (7): not tested.
 - The negative total (quirk 2) was not reproduced in DOSBox (the only Berlin pick was blocked by then); a save with a
   suitable line would allow it. The remake's tests cover it with the Berlin lines, with and without the fix option.
+
+## 12. Remake extra: build over (`sp_build_over`, issue #33)
+
+Not in the original. Optionen **PROJEKT ÜBERBAUEN / PROJECT BUILDS OVER** (`openA4.json` `extras.sp_build_over`, off
+by default and in the vanilla reference; rule-changing, so it sits last in the extras list next to *Überbauen (Shift)*,
+[`ui.md`](ui.md) 17). The commands `super_project_pick` and `super_project_start` carry `build_over = 1` while it is on.
+It reuses the rules of the building tools' extra P1 ([`transport.md`](transport.md) 3.8.5g, `city::building_replace`);
+nothing of the project's own rules changes.
+
+- **What is bought.** On the cells of the line (S and its successors along d to the map edge: the cells the level rule
+  4.3 and the build step 5.2 test), every building that P1 may replace: a single-cell building with a market category
+  (sprites 0x93…0xA1, 0xE0…0xE5, 0xE8…0xED, 0xF0…0xF5, 0xF8…0xFA) on the cell's ground level (the level the terrain
+  class reads) that the player does not own (no subsidiary of its category at the cell, `MA` bit 3 clear) and with no
+  track piece on that level. Everything else still blocks exactly as in the original: the player's own buildings,
+  stations, track (the player's and the other project's), multi-cell buildings, the big towers, tool-15 objects, water
+  and slopes, and the start-cell quirk 5.3 for anything that is not a bought building.
+- **Price.** Per building P1's figures: purchase = (value + commission) × 100 of a Filialen offer for the cell
+  ([`city-and-market.md`](city-and-market.md) 3.5), removal = the remove click's price (towers of tool 18 scaled to their
+  built storeys). The window's five lines and GESAMT stay the original's (with or without
+  `fix.construction.super_project_cost`); a panel below the window shows **ABLÖSE / BUY-OUT** (the sum) and **MIT
+  ABLÖSE / WITH BUY-OUT** (GESAMT + buy-out). The buy-out is added in 32 bits: it never wraps, while the five lines keep
+  their 16-bit rule unless the fix option is on (a vanilla line sum above 32,767 still gives a negative GESAMT, quirk 2,
+  and the buy-out is added to that).
+- **Pick.** The level rule (4.3) reads a copy of the map on which the bought buildings are gone (cells as below); the
+  survey and the cost lines read the real map, as in the original. A line that only bought buildings block is
+  accepted; a line with any other obstacle is refused with the original's message (0x16, 0x39). Without a building to
+  buy the pick is the original's, bit for bit.
+- **ACCEPT.** The buy-out is recomputed on the current map for the stored pick (the window shows the same figure).
+  `cash_check_afford` tests GESAMT + buy-out; then the five lines are booked as in the original (category 0) and the
+  buy-out like P1 (each commission to fees, the rest of each purchase and the removals as subsidiary expense), and the
+  bought cells are cleared at once: own land (sprite 1) on the building's level, a tower's `MA` cleared – the state a
+  purchase plus the remove click leaves. ACCEPT does not re-check the level, like the original (with the extra off at
+  ACCEPT nothing is bought and the line waits at those cells). The editor's free commands refuse `build_over = 1`.
+- **When the buildings go: at ACCEPT, not when the construction reaches them** *(decided by Claude, pending owner
+  review)*. Reasons: the original books the whole project at ACCEPT and never later (the first cost line is the right of
+  way), so the price shown is the price paid; own land is a cell the town's growth never builds on
+  ([`city-and-market.md`](city-and-market.md) 1.3, loops B / C end on any other sprite), so the cleared cells stay free
+  for the weeks or months until the build step arrives (one cell per working day); with removal on arrival a paid
+  building could change in between (decline, a tower start) and the paid cells would need a saved list (AV.DAT has no
+  room). Cost: the city loses the buildings along the whole line at once. A building that grows on a line cell **after**
+  ACCEPT is not bought: the step waits there as in the original (5.3) until it is gone.
+- **Saves.** A game in which ACCEPT bought at least one building is marked remake-only in `OPENA4.JSON`
+  (`"remake_extras": ["sp_build_over"]`, next to `"build_over"`); a pick alone marks nothing.
+
+Code: `city::project_line_buy_out`, `city::clear_bought`, `city::book_bought` (shared with `building_replace`),
+`transport::project_cells`, `project_pick(…, level_net)`, commands in `sim/src/commands/execute.cpp`, dialog
+`app/src/tools/super_project.cpp`. Tests: `tests/sim/city_buildings_test.cpp` `[sp_build_over]` (cost lines and
+bookings, construction over the bought cells and a later building that waits, protected objects, identity without
+buildings, the cost fix option), `tests/app/tools/ghost_preview_test.cpp` (panel, pick and ACCEPT in the dialog),
+`tests/app/app_test.cpp` (save marking), `tests/app/app_test.cpp` Optionen.
