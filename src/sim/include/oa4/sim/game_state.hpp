@@ -106,6 +106,47 @@ struct Ships {
     bool operator==(const Ships&) const = default;
 };
 
+// Airport planes (transport.md 4.13): two records of 24 saved words, 5c31:0x1AAC (AV 0x192C, stepped when the
+// countdown reaches 0) and 5c31:0x1A7C (AV 0x195C, stepped at 6). All words are i16 like the original's; positions
+// wrap like 16-bit words (a plane that misses its turn flies on until it comes round again).
+inline constexpr unsigned kPlaneRecords = 2;
+struct PlaneCell {
+    std::int16_t x = 0;
+    std::int16_t y = 0;
+    std::int16_t level = 0;
+    bool operator==(const PlaneCell&) const = default;
+};
+struct PlaneRecord {
+    std::int16_t active = 0;  // +0x00: 1 while the airport stands
+    std::int16_t dir = 0;     // +0x02: heading, always 7
+    // +0x04: -1 none, 1 parked, 2 take-off run, 3 climb-out, 4 away, 5 cruise, 6 descent
+    std::int16_t phase = 0;
+    std::int16_t counter = 0;             // +0x06: parked / away countdown in steps
+    PlaneCell pos{};                      // +0x08: cell and level now
+    PlaneCell prev{};                     // +0x0E: before the last step (erased when it is drawn again)
+    std::int16_t home_x = 0;              // +0x14: the parking cell
+    std::int16_t home_y = 0;              // +0x16
+    std::int16_t ground = 0;              // +0x18: ground level of the parking cell
+    PlaneCell entry{};                    // +0x1A: where a landing approach enters
+    std::int16_t approach = 0;            // +0x20: phase after "away": 5 (cruise first) or 6 (descend at once)
+    std::int16_t liftoff_x = 0;           // +0x22: end of the take-off run (4 cells ahead of home)
+    std::int16_t liftoff_y = 0;           // +0x24
+    std::int16_t descent_x = 0;           // +0x26: where the descent starts (35 - 2 ground cells behind home)
+    std::int16_t descent_y = 0;           // +0x28
+    std::int16_t steps = 0;               // +0x2A: moves since the approach began (the descent moves on odd ones)
+    std::array<std::int16_t, 2> spare{};  // +0x2C: saved, never used
+    bool operator==(const PlaneRecord&) const = default;
+};
+struct Planes {
+    std::array<PlaneRecord, kPlaneRecords> records{};
+    // DS:0xAE40, not saved: 11..1 while the airport stands (record 0 steps at 0, record 1 at 6). 0 at program start.
+    std::int16_t countdown = 0;
+    // The record the original's pointer DS:0x76E2 last named (0, 1; -1 = none yet): removing the planes erases both
+    // with that record's ground level (4fa9:0a02 picks DB or DR by it).
+    std::int16_t last = -1;
+    bool operator==(const Planes&) const = default;
+};
+
 // Game end result of check_game_end (11).
 enum class Outcome : std::uint8_t { running, won, lost, invalid_state };
 
@@ -213,6 +254,9 @@ struct GameState {
 
     // --- port ships (transport.md 4.12) ---
     Ships ships{};
+
+    // --- airport planes (transport.md 4.13) ---
+    Planes planes{};
 
     // Returns a description of the first violated invariant (date ranges, array indices), nullopt if consistent.
     [[nodiscard]] std::optional<std::string> validate() const;

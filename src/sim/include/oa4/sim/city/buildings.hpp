@@ -41,8 +41,8 @@ struct BuildingRequest {
     int view_level = 3;
 };
 
-// Effects beside the map and the subsidiaries, reported for the callers: the port ship records are already applied
-// (city/ships.hpp); the airport planes are not modelled yet.
+// Effects beside the map and the subsidiaries, reported for the callers: the port ship records and the airport planes
+// are already applied (city/ships.hpp, city/planes.hpp).
 struct BuildingEffect {
     enum class Kind : std::uint8_t { ship_add, ships_remove, planes_place, planes_remove };
     Kind kind = Kind::ship_add;

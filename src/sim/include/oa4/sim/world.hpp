@@ -71,6 +71,8 @@ public:
     virtual void on_month_start(GameState& state);                  // clear monthly station/stop counters
     virtual void on_fiscal_year_close(GameState& state);            // copy subsidiary counters, then clear
     virtual void on_vehicle_step(GameState& state, unsigned slot);  // every tick (M6)
+    // Main-loop step 12: the airport planes (transport.md 4.13), every tick after the vehicle.
+    virtual void on_planes(GameState& state);
     // Main-loop step 13: the port ship (transport.md 4.12), every tick after the vehicle; it acts at sub-tick 7.
     virtual void on_ships(GameState& state);
     // Main-loop steps 14 / 15: the Super Project build ticks (super-projects.md 5.1), every tick after the vehicle.

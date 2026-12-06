@@ -217,6 +217,34 @@ void visit(Fields& f, sim::GameState& s) {
         }
         f.w(0x12F6 + 2 * p, r.lines[0]);
     }
+    // Airport planes (transport.md 4.13): 5c31:0x1AAC at 0x192C and 5c31:0x1A7C at 0x195C, 24 words each.
+    for (std::size_t i = 0; i < sim::kPlaneRecords; ++i) {
+        sim::PlaneRecord& r = s.planes.records[i];
+        const std::size_t base = 0x192C + 0x30 * i;
+        const auto pcell = [&f](std::size_t off, sim::PlaneCell& c) {
+            f.w(off, c.x);
+            f.w(off + 2, c.y);
+            f.w(off + 4, c.level);
+        };
+        f.w(base, r.active);
+        f.w(base + 0x02, r.dir);
+        f.w(base + 0x04, r.phase);
+        f.w(base + 0x06, r.counter);
+        pcell(base + 0x08, r.pos);
+        pcell(base + 0x0E, r.prev);
+        f.w(base + 0x14, r.home_x);
+        f.w(base + 0x16, r.home_y);
+        f.w(base + 0x18, r.ground);
+        pcell(base + 0x1A, r.entry);
+        f.w(base + 0x20, r.approach);
+        f.w(base + 0x22, r.liftoff_x);
+        f.w(base + 0x24, r.liftoff_y);
+        f.w(base + 0x26, r.descent_x);
+        f.w(base + 0x28, r.descent_y);
+        f.w(base + 0x2A, r.steps);
+        f.w(base + 0x2C, r.spare[0]);
+        f.w(base + 0x2E, r.spare[1]);
+    }
     // Port ships (transport.md 4.12): 6a1a:0x6420..0x6447 at 0x198C, the five records 6a1a:0x6466 at 0x19B4.
     sim::Ships& sh = s.ships;
     const auto cell = [&f](std::size_t off, sim::ShipCell& c) {

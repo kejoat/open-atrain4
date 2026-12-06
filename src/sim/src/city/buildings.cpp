@@ -9,6 +9,7 @@
 #include "detail.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/sim/arith.hpp"
+#include "oa4/sim/city/planes.hpp"
 #include "oa4/sim/city/ships.hpp"
 #include "oa4/sim/city/trading.hpp"
 #include "oa4/sim/economy.hpp"
@@ -790,6 +791,7 @@ void click(City& city, GameState& state, const BuildingRequest& req, bool free, 
             }
             out.news.push_back(0x39);
             stats.airport = 1;
+            planes_place(city, state, c.x, c.y);
             out.effects.push_back({.kind = BuildingEffect::Kind::planes_place, .x = c.x, .y = c.y});
         } else if (req.tool != 15) {
             out.subsidiary = add_subsidiary(city, out.id, c);
@@ -841,6 +843,7 @@ void click(City& city, GameState& state, const BuildingRequest& req, bool free, 
     if (req.tool == kAirportTool) {
         if (stats.airport == 1) {
             stats.airport = 0;
+            planes_remove(city, state);
             out.effects.push_back({.kind = BuildingEffect::Kind::planes_remove, .x = c.x, .y = c.y});
         } else {
             fail(kNoAirport);
