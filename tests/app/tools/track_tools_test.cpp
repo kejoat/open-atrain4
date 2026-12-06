@@ -339,6 +339,46 @@ TEST_CASE("track tools: the drag shows as XOR 0x0F lines like 454e:184a, not as 
     CHECK(ctx.manager.empty());
 }
 
+// The screen point of a cell's diamond middle without the "right of the window" requirement of cell_point().
+render::Point cell_point_any(sim::transport::Cell cell) {
+    static const std::vector<std::uint8_t> mh(static_cast<std::size_t>(world::kMapCells), 0);
+    const render::MapViewport view = render::make_viewport(render::Camera{.cell_x = 30, .cell_y = 20}, kView);
+    const render::Diamond d = render::cell_diamond(view, mh, {cell.x, cell.y}, 3);
+    return {d.corner[0].x, (d.corner[0].y + d.corner[3].y) / 2};
+}
+
+TEST_CASE("track tools: the drag line reaches under the tool window and the left panel (#61, capture 2026-12-06)",
+          "[app][tools][g2a][i61]") {
+    ToolContext ctx;
+    open_fresh(ctx, "tool_rail");
+    const sim::transport::Cell start{40, 40};
+    const render::Point a = cell_point(start);
+    ctx.press(a);
+    std::vector<std::uint8_t> before;  // the row before any line (the start cell alone draws none)
+    for (std::int32_t x = 0; x < 128; ++x) {
+        before.push_back(ctx.at(x, a.y));
+    }
+    // DOSBox, BERLIN, tool 0: the cursor at x 100 (over the tool window, edge 128) drew the line to the end cell's
+    // centre at x 112, 16 pixels inside the window; a cursor over the left panel drew it up to the view's edge (x 32).
+    for (const int steps : {8, 11}) {
+        const sim::transport::Cell end = ctx.world.step(start, 2, steps);
+        const render::Point b = cell_point_any(end);
+        REQUIRE(b.y == a.y);
+        REQUIRE(b.x < 128);
+        ctx.move(b);
+        INFO("steps " << steps << " end centre x " << b.x << " start x " << a.x);
+        const std::int32_t first = std::max(b.x, kView.x);
+        for (std::int32_t x = first; x < 128; ++x) {
+            CHECK(ctx.at(x, a.y) == (before[static_cast<std::size_t>(x)] ^ 0x0F));
+        }
+        if (first > 0) {
+            CHECK(ctx.at(first - 1, a.y) == before[static_cast<std::size_t>(first - 1)]);
+        }
+    }
+    ctx.click(a, ui::Button::right);
+    CHECK(ctx.manager.empty());
+}
+
 TEST_CASE("track tools: a click starts the line, the next click ends it", "[app][tools][g2a]") {
     ToolContext ctx;
     open_fresh(ctx, "tool_road");

@@ -85,6 +85,9 @@ protected:
     virtual void on_release(WindowContext& /*ctx*/, std::optional<ScreenCell> /*cell*/) {}
     // The cell under the mouse changed (nullopt: the mouse left the map view).
     virtual void on_cursor(WindowContext& ctx, std::optional<ScreenCell> cell) = 0;
+    // True while a drag line follows the mouse: the end cell is then picked over the whole map view, also under the
+    // tool window and the side panels (capture 2026-12-06, #61), not only in the part right of the window.
+    [[nodiscard]] virtual bool drag_follows_mouse() const noexcept { return false; }
 
     // Footprint outline on the map (XOR, ui.md 16.3): replaces the current one; an empty list erases it. It also
     // takes the ghost preview away (show_ghost draws the new one).
@@ -132,12 +135,15 @@ protected:
 private:
     [[nodiscard]] std::optional<ScreenCell> cell_at(WindowContext& ctx, render::Point p) const;
     [[nodiscard]] render::Rect map_clip(WindowContext& ctx) const;
+    // The whole map view in canvas pixels (map_clip without the tool window's cut): where drag lines are drawn.
+    [[nodiscard]] render::Rect view_clip(WindowContext& ctx) const;
     void xor_outline(WindowContext& ctx);
     void xor_lines(WindowContext& ctx);
     // 1e54:05d4: the screen position (x, y) of a screen cell at full size; its diamond's top corner is (x + 16, y).
     [[nodiscard]] std::optional<render::Point> cell_screen(WindowContext& ctx, ScreenCell c) const;
     // Magnified like the view and clipped to the tool's part of it.
-    [[nodiscard]] std::vector<render::Point> finish_points(WindowContext& ctx, std::vector<render::Point> points) const;
+    [[nodiscard]] std::vector<render::Point> finish_points(WindowContext& ctx, std::vector<render::Point> points,
+                                                           const render::Rect& clip) const;
     // Canvas pixels of the cells' diamonds on the picking plane (`fill`: the inside, else the edges), clipped to the
     // tool's part of the map view, sorted and unique.
     [[nodiscard]] std::vector<render::Point> cell_pixels(WindowContext& ctx, const std::vector<ScreenCell>& cells,

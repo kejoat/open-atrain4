@@ -1636,8 +1636,17 @@ and a diagonal rail drag, a land rectangle, XOR value read back through the pale
   the Bresenham pixels: the two directions of one axis differ in about half the pixels). A walk that gives up still
   draws to where it stopped and sets the refusal flag `DS:0xD77A` (the drag is refused when it ends); d = −1 draws
   nothing. Remake: `sim::transport::tunnel_preview` (`track_tools.cpp`), nothing when the start checks refuse or the
-  view is above ground. Seen in the same captures: the original's XOR lines reach x 111 over the tool window (17
-  pixels left of its right edge), the remake clips every drag line at the window's edge *(open)*.
+  view is above ground. **Clip and picking of the drag lines** *(verified in DOSBox 2026-12-06, BERLIN, track tool, headless; #61)*: the line is
+clipped to the whole map view (Classic x 32...479, y 16...448: the first and last pixel rows were drawn), **not** to
+the part right of the tool window: a cursor at x 100 over the window (edge x 128) drew the line to the end cell's
+centre at x 112, 16 pixels inside the window; cursors at x 70 / 40 gave 80 / 48; over the left tab strip (x 8, 20) the line
+stopped at x 32; a cursor over the right panel (x 560) drew to x 479, at y 8 / 462 the lines ran to y 16 / 448. So while a
+drag is on, the end cell comes from the cursor wherever it is (under the window and the side panels too). A button
+release over the window or a panel does not end the drag (the line and price stay; the next click ends it, as
+after a click). Same for every tool of 454e:184a (track, road, tunnel, bridge); the **land rectangle** is different:
+with the cursor under the window the price was shown but no line was drawn inside the window (clipped there as stated
+below), and its picking under the window is not remade yet. Remake: `MapToolWindow::view_clip` (drag lines) vs
+`map_clip` (the rest), `drag_follows_mouse()`.
 - Land rectangle (`2282:2f5e` loop, `2282:2b6a`): the four corner cells (start, end and the two others of the diagonal
   rectangle, all within 0…127, else nothing) at (x + 16, y); the topmost becomes the top, the lowest of the rest + 16
   rows the bottom, of the remaining two the right one + (16, 8) and the left one + (−16, 8); lines top–right,

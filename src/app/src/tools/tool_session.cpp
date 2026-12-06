@@ -187,7 +187,8 @@ void MapToolWindow::on_poll(WindowContext& ctx) {
     }
     if (pressed_ && !in.left_down() && !in.left_pressed_pending()) {
         pressed_ = false;
-        on_release(ctx, cell);
+        // A release over the tool window or the panels does not end a drag (the line then follows the mouse on).
+        on_release(ctx, map_clip(ctx).contains(in.position()) ? cell : std::nullopt);
     }
 }
 
@@ -208,18 +209,35 @@ render::Rect MapToolWindow::map_clip(WindowContext& ctx) const {
     }
     // The original recomputes the view bounds with the window's right edge as the left one (16.1 step 1): the map
     // part under the tool window is neither picked nor drawn. In canvas pixels, also on a magnified map.
-    const render::Magnifier m = ctx.map_magnifier();
-    const render::Rect v = m.scale() > 1 ? m.view : view->redraw;
+    const render::Rect v = view_clip(ctx);
     const std::int32_t left = std::max(v.x, window_rect_.x + window_rect_.w);
     return {left, v.y, v.x + v.w - left, v.h};
 }
 
+render::Rect MapToolWindow::view_clip(WindowContext& ctx) const {
+    const std::optional<render::MapViewport> view = ctx.map_viewport();
+    if (!view) {
+        return {};
+    }
+    const render::Magnifier m = ctx.map_magnifier();
+    return m.scale() > 1 ? m.view : view->redraw;
+}
+
 std::optional<ScreenCell> MapToolWindow::cell_at(WindowContext& ctx, render::Point p) const {
     const std::optional<render::MapViewport> view = ctx.map_viewport();
-    if (!view || !map_clip(ctx).contains(p)) {
+    if (!view || (!drag_follows_mouse() && !map_clip(ctx).contains(p))) {
         return std::nullopt;
     }
-    const std::optional<render::Pick> pick = render::pick_cell(*view, flat_heights(), ctx.map_point(p), kPlaneLevel);
+    const render::Point q = ctx.map_point(p);
+    render::MapViewport v = *view;
+    if (drag_follows_mouse()) {
+        // The pick works outside the view too (cursor over a side panel): widen the rectangle it tests against.
+        const std::int32_t x0 = std::min(v.redraw.x, q.x);
+        const std::int32_t y0 = std::min(v.redraw.y, q.y);
+        v.redraw = {x0, y0, std::max(v.redraw.x + v.redraw.w, q.x + 1) - x0,
+                    std::max(v.redraw.y + v.redraw.h, q.y + 1) - y0};
+    }
+    const std::optional<render::Pick> pick = render::pick_cell(v, flat_heights(), q, kPlaneLevel);
     if (!pick) {
         return std::nullopt;
     }
@@ -327,7 +345,7 @@ std::vector<render::Point> MapToolWindow::drag_line_pixels(WindowContext& ctx, S
         segments.push_back({render::Point{s.x + a + 16, s.y + b - lift}, render::Point{e.x + a + 16, e.y + b - lift}});
         segments.push_back({render::Point{s.x + c + 16, s.y + d - lift}, render::Point{e.x + c + 16, e.y + d - lift}});
     }
-    return finish_points(ctx, xor_line_points(segments));
+    return finish_points(ctx, xor_line_points(segments), view_clip(ctx));
 }
 
 std::vector<render::Point> MapToolWindow::rectangle_pixels(WindowContext& ctx,
@@ -378,10 +396,11 @@ std::vector<render::Point> MapToolWindow::rectangle_pixels(WindowContext& ctx,
     }
     const std::array<std::array<render::Point, 2>, 4> segments{
         {{p[top], p[right]}, {p[top], p[left]}, {p[bottom], p[right]}, {p[bottom], p[left]}}};
-    return finish_points(ctx, xor_line_points(segments));
+    return finish_points(ctx, xor_line_points(segments), map_clip(ctx));
 }
 
-std::vector<render::Point> MapToolWindow::finish_points(WindowContext& ctx, std::vector<render::Point> points) const {
+std::vector<render::Point> MapToolWindow::finish_points(WindowContext& ctx, std::vector<render::Point> points,
+                                                        const render::Rect& clip) const {
     const render::Magnifier m = ctx.map_magnifier();
     if (const std::int32_t f = m.scale(); f > 1) {
         std::vector<render::Point> canvas_points;
@@ -396,7 +415,6 @@ std::vector<render::Point> MapToolWindow::finish_points(WindowContext& ctx, std:
         }
         points = std::move(canvas_points);
     }
-    const render::Rect clip = map_clip(ctx);
     std::erase_if(points, [&clip](render::Point p) { return !clip.contains(p); });
     return points;
 }
