@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -1029,6 +1030,43 @@ TEST_CASE("bank window: digits, term and a loan during office hours", "[app][ban
     CHECK((st.loan_slots[0].due >> 16U) == 3);  // year 1 + 2
     click(a, {300, 100}, ui::Button::right);    // Esc
     CHECK_FALSE(a.modal_open());
+}
+
+TEST_CASE("bank window: the term click leaves no pointer imprint and does not block", "[app][bank]") {
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    a.frame(0);
+    a.set_speed(80);
+    while (a.session()->state().hour < 10) {
+        a.frame(100'000);
+        while (a.message_open()) {
+            click(a, {300, 200});
+        }
+    }
+    a.session()->state().aktiva.fill(10'000'000);
+    alt_key(a, '9');
+    REQUIRE(a.modal_open());
+    // Issue #50: the pointer's save-under was taken before the green term button was painted, so moving the pointer
+    // away restored the old grey button as a pointer-shaped imprint.
+    const render::Point term{320 + 175, 272 + 43};
+    const auto start = std::chrono::steady_clock::now();
+    click(a, term);
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    CHECK(elapsed < std::chrono::seconds(2));  // generous: the handler only redraws two windows
+    a.input().mouse_move({300, 100});
+    a.frame(0);
+    a.frame(0);
+    int foreign = 0;
+    for (int dy = -8; dy <= 8; ++dy) {
+        for (int dx = -8; dx <= 8; ++dx) {
+            const std::uint8_t px = a.framebuffer().at({term.x + dx, term.y + dy});
+            foreign += (px != 0xCB && px != ui::colour::white) ? 1 : 0;
+        }
+    }
+    INFO("pixels that are neither green nor white around the click: " << foreign);
+    CHECK(foreign == 0);
 }
 
 TEST_CASE("market events become broker message boxes; unknown text ids log and show nothing", "[app][messages]") {

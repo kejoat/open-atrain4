@@ -146,6 +146,10 @@ public:
 
 private:
     void draw(WindowContext& ctx) {
+        // The software pointer stays hidden for the whole redraw: draw_list / draw_loan paint straight onto the canvas,
+        // and a pointer shown meanwhile would save its under-image before the green term button and restore the old
+        // grey button as an imprint later (issue #50).
+        const ui::CursorPause pause(ctx.desktop());
         draw_fmt(ctx, 83, at83_);
         draw_fmt(ctx, 84, at84_);
         draw_list(ctx);
@@ -154,6 +158,7 @@ private:
 
     // A redraw in place: the saved backgrounds go back first (ui.md 2.5), then both windows are drawn again.
     void redraw(WindowContext& ctx) {
+        const ui::CursorPause pause(ctx.desktop());  // see draw(): one hidden span from restore to the last paint
         close_fmt_windows(ctx);
         draw(ctx);
     }
