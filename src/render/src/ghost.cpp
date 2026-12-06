@@ -13,6 +13,7 @@ namespace {
 
 constexpr formats::Rgb kRed{0xF0, 0x20, 0x20};
 constexpr formats::Rgb kAmber{0xFF, 0xC0, 0x30};
+constexpr formats::Rgb kGreen{0x30, 0xD0, 0x40};
 constexpr int kTintPercent = 45;
 constexpr std::size_t kDbRow = world::kDbLevels;  // DB.DAT: 16 sprite ids per cell type
 constexpr std::size_t kDrRow = world::kDrLevels;  // DR.DAT: 12 sprite ids per track entry
@@ -53,6 +54,7 @@ PaletteMixer::PaletteMixer(const formats::Palette& palette)
     : palette_(palette), half_(formats::Palette::kColors * formats::Palette::kColors, -1) {
     red_.fill(-1);
     amber_.fill(-1);
+    green_.fill(-1);
 }
 
 std::uint8_t PaletteMixer::nearest(int r, int g, int b) const noexcept {
@@ -102,6 +104,10 @@ std::uint8_t PaletteMixer::red(std::uint8_t a) {
 
 std::uint8_t PaletteMixer::amber(std::uint8_t a) {
     return towards(amber_, a, kAmber);
+}
+
+std::uint8_t PaletteMixer::green(std::uint8_t a) {
+    return towards(green_, a, kGreen);
 }
 
 // --- drawing --------------------------------------------------------------------------------------------------------
@@ -155,6 +161,9 @@ void draw_ghost(Framebuffer8& fb, const GhostPicture& p, GhostStyle style, Palet
                     break;
                 case GhostStyle::remove_refused:
                     v = mixer != nullptr ? mixer->red(now) : (odd ? kGhostRefusedInk : now);
+                    break;
+                case GhostStyle::remove_ok:
+                    v = mixer != nullptr ? mixer->green(now) : (odd ? kGhostOkInk : now);
                     break;
             }
             if (v != now) {

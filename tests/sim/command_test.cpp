@@ -71,7 +71,8 @@ std::vector<Command> samples() {
         ScheduleStop{.slot = 31, .edit = 6, .row = 3, .value = 12, .extend = 0x02FF},
         VehicleRename{.slot = 4, .name = make_name_text("ICE EXPRESS")},
         StationRename{.bus = 1, .station = 7, .name = make_name_text("RATHAUS")},
-        BuildingReplace{.tool = 13, .variant = 2, .group = 0, .storeys = 0, .x = 9, .ys = 4, .view_level = 15}};
+        BuildingReplace{.tool = 13, .variant = 2, .group = 0, .storeys = 0, .x = 9, .ys = 4, .view_level = 15},
+        BuildingDemolish{.x = 12, .ys = -3, .view_level = 9}};
 }
 
 }  // namespace

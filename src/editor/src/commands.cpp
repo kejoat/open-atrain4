@@ -171,7 +171,9 @@ bool allowed_in_editor(const sim::cmd::Command& c) noexcept {
              std::holds_alternative<StockOpen>(c) || std::holds_alternative<StockClose>(c) ||
              // Super Projects: the editor sets them with set_super_project (super_project_commands.hpp)
              std::holds_alternative<SuperProjectPick>(c) || std::holds_alternative<SuperProjectStart>(c) ||
-             std::holds_alternative<SuperProjectOpen>(c));
+             std::holds_alternative<SuperProjectOpen>(c) ||
+             // the game's demolish tool buys out town buildings; the editor has its own demolish
+             std::holds_alternative<BuildingDemolish>(c));
 }
 
 }  // namespace oa4::editor

@@ -57,6 +57,8 @@ public:
     // A window built in memory (e.g. a grown list window): drawn like window `window.id` of A4.FMT, its background
     // saved under that id, so close_window(window.id, x, y) restores it.
     DrawnWindow open_window(const formats::FmtWindow& window, std::int32_t x, std::int32_t y);
+    DrawnWindow open_window(const formats::FmtWindow& window, std::int32_t x, std::int32_t y,
+                            const FmtDrawOptions& options);
     // Options of the one-argument open_window (satellite stage, bar clip); the game state sets them.
     FmtDrawOptions window_defaults;
     // Restores the background saved by open_window.

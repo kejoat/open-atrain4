@@ -219,6 +219,7 @@ public:
     [[nodiscard]] bool full_edge_hits() const override { return app_.settings_.extras.full_system_button; }
     [[nodiscard]] bool build_over_held() override { return app_.settings_.extras.build_over && app_.shift_held_; }
     [[nodiscard]] bool boerse_refresh() override { return app_.settings_.extras.boerse_refresh; }
+    [[nodiscard]] bool demolish_tool() override { return !app_.settings_.extras.classic_canvas; }
     std::optional<render::MapViewport> map_viewport() override {
         if (app_.screen_ != Screen::map) {
             return std::nullopt;
@@ -1177,6 +1178,7 @@ ui::MapFrameState GameApp::frame_state() const {
     f.satellite_stage = views_[0].stage;
     f.hour12 = settings_.hour12;
     f.quick_panel = settings_.quick_menu;
+    f.demolish_tool = !settings_.extras.classic_canvas;  // Modern only (#81)
     f.lower_alt = lower_project_;
     if (session_) {
         const sim::GameState& s = session_->state();
@@ -1211,7 +1213,8 @@ std::vector<ui::HitTable> GameApp::map_tables() const {
     t.push_back(std::move(bottom));
     // Left panel: DS:0x3102, or DS:0x3140 for the MENUQK icon cells with SYMBOLLEISTE EIN (main loop 4.3).
     const render::Rect mv = layout_.map_view;
-    t.push_back(ui::left_panel_hits(layout_, settings_.quick_menu, settings_.extras.full_system_button));
+    t.push_back(ui::left_panel_hits(layout_, settings_.quick_menu, settings_.extras.full_system_button,
+                                    !settings_.extras.classic_canvas));
     // Right panels (DS:0x2B30, in dual mode DS:0x2DEE too).
     t.push_back(panel_hit_table(0, panel_geometry(0)));
     if (dual_) {

@@ -150,6 +150,46 @@ ReplaceResult building_replace(City& city, GameState& state, const BuildingReque
 // click alone. Display only: callers run it on a copy, never on the game's state.
 BuildingResult building_sketch(City& city, GameState& state, const BuildingRequest& req);
 
+// --- remake tool ABREISSEN / DEMOLISH (transport.md 3.8.5h; issue #81) ---
+
+// What the general demolish tool does at the cursor (screen cell x, ys at the view level; the building's level is the
+// top occupied level there, the remove mode's pick).
+enum class DemolishTarget : std::uint8_t {
+    none,  // nothing it may remove: ground, track, a station, water, a multi-cell building of the town
+    own,   // one of the player's buildings: the remove click of its own tool and variant
+    town,  // a single-cell building with a market category the player does not own: bought out and removed
+};
+
+struct DemolishResult {
+    DemolishTarget target = DemolishTarget::none;
+    int level = -1;
+    std::vector<transport::Cell> cells{};  // map cells of the building at `level` (the ghost's footprint)
+    BuildingRequest request{};             // own: the remove click (tool, variant, group, anchor cell)
+    BuildingResult remove{};               // own: its result (codes, message, price, booking)
+    ReplacedBuilding bought{};             // town: the building bought and removed
+    int code = 0;                          // 0, a status code of 3.8.5b/d, kReplaceTrack
+    transport::Message message{};          // the original's message of the refusal
+    bool refused_cash = false;
+    std::int32_t total = 0;   // the price: own the remove click's, town purchase + removal (also on a cash refusal)
+    std::int32_t booked = 0;  // what was booked (0 in free mode and on a refusal before the booking)
+    [[nodiscard]] bool ok() const noexcept { return code == 0 && message.none() && !refused_cash; }
+};
+
+// The demolish tool's click (remake, Modern only). Own buildings - a subsidiary of the building's category at its
+// anchor cell, a tool-15 object, the airport, a port - are found from any of their cells (the kinds whose sprite or
+// pieces the cell shows, then the anchor whose remove validation passes and whose area covers the cell; a ski slope
+// only from its own cell) and removed by building_tool in remove mode with the original's rules, price and booking; a
+// tool-18 tower is priced at its built storeys. A replaceable_sprite the player does not own is bought and removed as
+// building_replace prices it (purchase + removal, booked the same way, the cell becomes own land,
+// CityState::demolish_used is set); a track piece on its level refuses with kReplaceTrack. Anything else refuses: a
+// building of the tools' kinds that is not the player's with the remove click's message (-9), the rest (ground,
+// track, stations, water) with (0x14, 0x28). `free`: no cash test, no booking (the free run of the ghost).
+DemolishResult building_demolish(City& city, GameState& state, int x, int ys, int view_level, bool free);
+// What building_demolish would act on, without changing anything (the tool's outline, ghost footprint and price):
+// target, level, cells, the own remove request with its validated price in `remove`, or the town building's price.
+// The cash test and the click are left out (ok() may still be refused by them).
+[[nodiscard]] DemolishResult demolish_target(const City& city, const GameState& state, int x, int ys, int view_level);
+
 // --- remake extra sp_build_over (super-projects.md 12; issue #33) ---
 
 // The buy-out of a Super Project line (direction flag, pick point P): every building on the line's cells (the start

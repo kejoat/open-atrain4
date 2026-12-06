@@ -69,6 +69,8 @@ std::vector<WindowEntry> make_registry() {
               sim::cmd::SuperProjectOpen{.project = 0}),
         entry("tool_maglev", T::tool, 0x11A, 56, "SCHWEBEBAHN", "SP.1", &f::super_project,
               sim::cmd::SuperProjectOpen{.project = 1}),
+        // Remake (#81, Modern only): no A4.FMT window; 157 names its own built window (A4.FMT has 96).
+        entry("tool_demolish", T::tool, 0x11B, 157, "ABREISSEN", "#81", &f::building_tools),
         entry("schedule_months", T::child, 0, 28, "SPEZIAL", "G3", &f::schedule_tools),
         entry("schedule_hours", T::child, 0, 23, "FAHRPLAN", "G3", &f::schedule_tools),
         entry("options", T::system_menu, 0xA3, 93, "OPTIONEN", "G10", &f::options),

@@ -3,7 +3,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdlib>
 #include <limits>
+#include <optional>
 #include <tuple>
 #include <utility>
 
@@ -1111,12 +1113,9 @@ std::uint8_t ma_of(const City& city, Cell c) {
     return MapLayers::inside(c.x, c.y) ? city.net->map.ma[MapLayers::index(c.x, c.y)] : std::uint8_t{0};
 }
 
-// The player owns the building on c: a subsidiary of its category at exactly (x, y), or a marked tower.
-bool owned_by_player(const City& city, Cell c, int s) {
-    if (tower_sprite(s) && (ma_of(city, c) & kTowerMark) != 0) {
-        return true;
-    }
-    const int cat = building_category(s);
+// A subsidiary of the category of building id `id` at exactly c (what the remove click's 13ea looks for).
+bool has_subsidiary(const City& city, int id, Cell c) {
+    const int cat = building_category(id);
     if (cat < 0) {
         return false;
     }
@@ -1128,6 +1127,14 @@ bool owned_by_player(const City& city, Cell c, int s) {
         }
     }
     return false;
+}
+
+// The player owns the building on c: a subsidiary of its category at exactly (x, y), or a marked tower.
+bool owned_by_player(const City& city, Cell c, int s) {
+    if (tower_sprite(s) && (ma_of(city, c) & kTowerMark) != 0) {
+        return true;
+    }
+    return has_subsidiary(city, s, c);
 }
 
 // The price of the remove click on the building s at c (3.8.5c): the build price of its tool and variant; a tool-18
@@ -1298,6 +1305,247 @@ BuildingResult building_sketch(City& city, GameState& state, const BuildingReque
     BuildingResult out = building_tool(city, state, req, true, true);
     OA4_LOG_TRACE("city", "building sketch: tool {} variant {} at ({}, {}) L{}: {} cell(s) cleared, code {}", req.tool,
                   req.variant, req.x, req.ys, level, cleared, out.code);
+    return out;
+}
+
+namespace {
+
+// Cell c moved `a` steps along direction 3 (negative: 7) and `b` steps along direction 5 (negative: 1), the two axes
+// of walk_area.
+Cell offset(const City& city, Cell c, int a, int b) {
+    for (int i = 0; i < std::abs(a); ++i) {
+        c = step(city, c, a > 0 ? 3 : 7);
+    }
+    for (int i = 0; i < std::abs(b); ++i) {
+        c = step(city, c, b > 0 ? 5 : 1);
+    }
+    return c;
+}
+
+// Side lengths (rows along 5, cells along 3) of the area a building of `kind` covers from its anchor; {1, 1} for the
+// one-cell classes.
+std::pair<int, int> area_size(const City& city, const BuildingKind& kind) {
+    switch (kind.cls) {
+        case BuildingClass::footprint:
+        case BuildingClass::pieces:
+            return footprint_byte(city, kind.id - 0xA8);
+        case BuildingClass::water_small:
+            return {2, 2};
+        case BuildingClass::water_large:
+            return {4, 4};
+        case BuildingClass::port:
+            return {3, 3};
+        default:
+            return {1, 1};
+    }
+}
+
+// The cells of a building of `kind` anchored at p (the cells its remove click writes, the tower's extra cells too).
+std::vector<Cell> building_cells(const City& city, const BuildingKind& kind, Cell p) {
+    if (kind.cls == BuildingClass::footprint || kind.cls == BuildingClass::pieces ||
+        kind.cls == BuildingClass::single || kind.cls == BuildingClass::tower) {
+        return area_cells(city, kind, p);
+    }
+    std::vector<Cell> cells;
+    const auto [rows, n] = area_size(city, kind);
+    walk_area(city, p, rows, n, [&](Cell c, int /*i*/) { cells.push_back(c); });
+    return cells;
+}
+
+// The remove click of 3.8.5d would find the building at anchor p the player's: a subsidiary of its category there; a
+// tool-15 object has none (its remove click needs none); the airport and the ports their counters.
+bool removable_own(const City& city, int tool, const BuildingKind& kind, Cell p) {
+    if (tool == 15) {
+        return true;
+    }
+    if (tool == kAirportTool) {
+        return city.state.stats.airport == 1;
+    }
+    if (kind.cls == BuildingClass::port) {
+        return city.state.stats.ports > 0;
+    }
+    return has_subsidiary(city, kind.id, p);
+}
+
+// The candidate kinds at the cursor cell: the one building_at names (it knows a piece-built building only by its
+// anchor's first piece), the piece-built kinds with the cell's sprite among their pieces (factories, tool-15 objects,
+// the airport from any of their cells), and the classes no sprite names (the water projects, the port, the ski slopes).
+std::vector<BuildingRequest> demolish_kinds(const City& city, Cell at, int level) {
+    std::vector<BuildingRequest> out;
+    BuildingRequest found;
+    if (building_at(city, at.x, at.y, level, found)) {
+        out.push_back(found);
+    }
+    const std::uint8_t s = sprite(city, at, level);
+    static constexpr std::array<int, 3> kPieceTools{10, 15, kAirportTool};
+    for (const int tool : kPieceTools) {
+        for (int v = 0; v < 16; ++v) {
+            const BuildingKind k = building_kind(city, tool, v, 0);
+            if (k.cls != BuildingClass::pieces ||
+                std::ranges::any_of(out, [&](const BuildingRequest& r) { return r.tool == tool && r.variant == v; })) {
+                continue;
+            }
+            const Footprint f = footprint(city, k.id);
+            for (int i = 0; i < f.rows * f.cells; ++i) {
+                if (piece(city, f.first + i) == s) {
+                    out.push_back({.tool = tool, .variant = v});
+                    break;
+                }
+            }
+        }
+    }
+    for (const BuildingRequest& k :
+         {BuildingRequest{.tool = 11, .variant = 3}, BuildingRequest{.tool = 14, .variant = 4},
+          BuildingRequest{.tool = kPortTool, .variant = 0}, BuildingRequest{.tool = 14, .variant = 2},
+          BuildingRequest{.tool = 14, .variant = 3}}) {
+        out.push_back(k);
+    }
+    return out;
+}
+
+// Looks for the player's building that covers `at` (level `level`): its remove request, validated (price in
+// `checked`), or nullopt.
+std::optional<BuildingRequest> find_own(City& city, GameState& state, Cell at, int level, BuildingResult& checked,
+                                        std::vector<Cell>& cells) {
+    for (const BuildingRequest& k : demolish_kinds(city, at, level)) {
+        const BuildingKind kind = building_kind(city, k.tool, k.variant, k.group);
+        if (kind.cls == BuildingClass::none) {
+            continue;
+        }
+        // Anchors whose area can reach `at`: back along both axes of the area; a tower's extra cells lie up to two
+        // steps away on either side; a ski slope only from its own cell (its remove pick is the ground pick).
+        int a0 = 0;
+        int b0 = 0;
+        int a1 = 0;
+        int b1 = 0;
+        if (kind.cls == BuildingClass::tower) {
+            a0 = b0 = -2;
+            a1 = b1 = 2;
+        } else if (kind.cls != BuildingClass::ski) {
+            const auto [rows, n] = area_size(city, kind);
+            a0 = 1 - n;
+            b0 = 1 - rows;
+        }
+        // Buildings never overlap on one level, so at most one anchor passes; the order does not matter.
+        for (int b = b0; b <= b1; ++b) {
+            for (int a = a0; a <= a1; ++a) {
+                const Cell p = offset(city, at, a, b);
+                if (!MapLayers::inside(p.x, p.y)) {
+                    continue;
+                }
+                std::vector<Cell> area = building_cells(city, kind, p);
+                if (kind.cls != BuildingClass::ski &&
+                    std::ranges::none_of(area, [&](Cell c) { return c.x == at.x && c.y == at.y; })) {
+                    continue;
+                }
+                BuildingRequest r = k;
+                r.remove = true;
+                r.x = p.x;
+                r.ys = p.y - 2 * level;
+                r.view_level = level;
+                if (r.tool == 18) {
+                    r.storeys = (ma_of(city, p) & 7) + 1;  // the built storeys (as removal_price)
+                }
+                const BuildingResult v = building_tool(city, state, r, true, false);
+                if (!v.valid || (kind.cls != BuildingClass::ski && v.level != level)) {
+                    continue;
+                }
+                if (!removable_own(city, r.tool, kind, {.x = v.x, .y = v.y})) {
+                    continue;
+                }
+                checked = v;
+                cells = kind.cls == BuildingClass::ski ? std::vector<Cell>{{.x = v.x, .y = v.y}} : std::move(area);
+                return r;
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+// What the tool finds at screen cell (x, ys): target, level, cells and the own remove request (validated, its price in
+// out.remove) or the town building's buy-out price; refusals with their code and message. Writes nothing to the map.
+void demolish_detect(City& city, const GameState& state, int x, int ys, int view_level, DemolishResult& out) {
+    out.level = top_level(city, x, ys, view_level);
+    const auto refuse = [&](int code, Message m) {
+        out.code = code;
+        out.message = m;
+    };
+    if (out.level < 0) {
+        refuse(kWrongBuilding, building_message(kWrongBuilding));
+        return;
+    }
+    const Cell at{.x = x, .y = ys + 2 * out.level};
+    GameState scratch = state;  // building_tool takes the state mutable; the validation does not change it
+    if (const std::optional<BuildingRequest> own = find_own(city, scratch, at, out.level, out.remove, out.cells)) {
+        out.target = DemolishTarget::own;
+        out.request = *own;
+        out.total = out.remove.build + out.remove.land;
+        return;
+    }
+    const std::uint8_t s = sprite(city, at, out.level);
+    if (!replaceable_sprite(s) || owned_by_player(city, at, s)) {
+        // A building of the player's kinds that is not the player's: the remove click's own refusal (13ea).
+        BuildingRequest any;
+        const bool building = building_at(city, at.x, at.y, out.level, any);
+        refuse(building ? kNotFound : kWrongBuilding, building_message(building ? kNotFound : kWrongBuilding));
+        return;
+    }
+    out.target = DemolishTarget::town;
+    out.cells = {at};
+    if (track(city, at, out.level) != kNoSprite) {
+        refuse(kReplaceTrack, kMsgNotBuildable);
+        return;
+    }
+    out.bought = price_replaced(city, state, at, out.level, s);
+    out.total = wrap_add(out.bought.purchase, out.bought.removal);
+}
+
+}  // namespace
+
+DemolishResult demolish_target(const City& city, const GameState& state, int x, int ys, int view_level) {
+    City copy = city;  // the validation's building_tool takes the city mutable; nothing of the map is written
+    copy.rng = nullptr;
+    DemolishResult out;
+    demolish_detect(copy, state, x, ys, view_level, out);
+    return out;
+}
+
+DemolishResult building_demolish(City& city, GameState& state, int x, int ys, int view_level, bool free) {
+    OA4_LOG_SCOPE("building_demolish", "at=({}, {}) view={} free={} cash={}", x, ys, view_level, free, state.cash);
+    DemolishResult out;
+    demolish_detect(city, state, x, ys, view_level, out);
+    if (out.target == DemolishTarget::own) {
+        out.remove = building_tool(city, state, out.request, free, true);
+        out.code = out.remove.code;
+        out.message = out.remove.message;
+        out.refused_cash = out.remove.refused_cash;
+        out.total = out.remove.build + out.remove.land;
+        out.booked = out.remove.booked;
+        OA4_LOG_DEBUG("city", "demolish: own tool {} variant {} at ({}, {}) L{}: code {}, price {}, booked {}",
+                      out.request.tool, out.request.variant, out.remove.x, out.remove.y, out.remove.level, out.code,
+                      out.total, out.booked);
+        return out;
+    }
+    if (!out.ok()) {
+        OA4_LOG_DEBUG("city", "demolish at ({}, {}) L{}: refused with {} ({:#x}, {:#x})", x, ys + 2 * out.level,
+                      out.level, out.code, out.message.a, out.message.b);
+        return out;
+    }
+    if (!free && !transport::can_afford(state, out.total)) {
+        out.refused_cash = true;
+        OA4_LOG_DEBUG("city", "demolish: town building {:#04x} at ({}, {}) L{} costs {}, cash {}: refused",
+                      out.bought.sprite, out.bought.x, out.bought.y, out.level, out.total, state.cash);
+        return out;
+    }
+    if (!free) {
+        book_bought(state, {out.bought});
+        out.booked = out.total;
+        city.state.demolish_used = true;
+    }
+    clear_bought(city.net->map, {out.bought});
+    OA4_LOG_INFO("city", "demolish: town building {:#04x} at ({}, {}) L{} bought ({}) and removed ({}), booked {}",
+                 out.bought.sprite, out.bought.x, out.bought.y, out.level, out.bought.purchase, out.bought.removal,
+                 out.booked);
     return out;
 }
 

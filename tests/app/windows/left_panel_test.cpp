@@ -56,6 +56,8 @@ public:
     void play_sound(std::string_view /*clip*/) override {}
     void set_palette(std::optional<app::PaletteChoice> /*palette*/) override {}
     [[nodiscard]] bool full_edge_hits() const override { return full_edge; }
+    [[nodiscard]] bool demolish_tool() override { return demolish; }
+    bool demolish = false;  // Modern: the demolish tool's entries (#81); Classic without
 
     // The map screen's poll (game_app.cpp): windows' tables first, then the base tables; a code goes to the window
     // that reports it, else to the dispatch (the registry opens the sub-menu of the toggle buttons).
@@ -306,4 +308,69 @@ TEST_CASE("left panel: widescreen canvases lengthen the lower panel and its PROJ
     p.open("submenu_project");
     CHECK(p.px(10, 232) == 0x21);
     CHECK(p.px(10, 700) == 0x21);  // lengthened with the third-last row of the picture
+}
+
+TEST_CASE("left panel: Modern adds the demolish cell under the quick panel's PROJEKT label; Classic has none (#81)",
+          "[app][windows][g1][demolish]") {
+    Panels p;
+    p.desk->hide_cursor();
+    const ui::MapScreenLayout l = ui::compute_map_screen_layout({640, 480}, 3);
+    const render::Rect c = ui::kQuickDemolishCell;
+    // Classic: MENUQK alone, nothing reacts there.
+    ui::draw_left_panels(*p.desk, l, {.quick_panel = true});
+    p.base.clear();
+    p.base.push_back(ui::left_panel_hits(l, true));
+    CHECK(p.px(c.x + 1, c.y + 2) == 7);
+    CHECK(p.click({c.x + 7, c.y + 8}) == 0);
+    // Modern: the framed cell with the remake's icon, event 0x11B (tool 27).
+    ui::draw_left_panels(*p.desk, l, {.quick_panel = true, .demolish_tool = true});
+    p.base.clear();
+    p.base.push_back(ui::left_panel_hits(l, true, false, true));
+    CHECK(p.px(c.x - 1, c.y - 1) == 0xF2);        // the column's cell frame
+    CHECK(p.px(c.x + 1, c.y + 2) == 0x0A);        // the icon's first pixel
+    CHECK(p.px(c.x + c.w - 1, c.y + 1) == 0xFC);  // the cell's fill
+    CHECK(p.px(c.x + 1, c.y - 3) == 7);           // the picture above is left alone
+    CHECK(p.click({c.x + 7, c.y + 8}) == ui::kDemolishToolEvent);
+    CHECK(p.click({23, 183 + 6 * 18 + 8}) == 0x11A);  // the Schwebebahn cell is unchanged
+}
+
+TEST_CASE("left panel: Modern adds ABREISSEN as BAUEN's last row where the panel is long enough (#81)",
+          "[app][windows][g1][demolish]") {
+    Panels p;
+    p.fb.resize({960, 540}, 0x33);
+    p.desk = std::make_unique<ui::Desktop>(
+        p.fb, ui::UiResources{.fmt = &p.fmt, .fonts = {&p.font, &p.font, &p.font, &p.font}, .pictures = &p.pictures},
+        test_cursor());
+    p.desk->hide_cursor();
+    const std::int32_t row = ui::kDemolishRowY;
+    // Classic: the lengthened picture only, no eleventh row.
+    p.open("submenu_build");
+    CHECK(p.px(30, row + 3) == 0x20);
+    CHECK(p.click({60, row + 8}) == 0);
+    p.manager.close_all(p);
+    // Modern: the row with its button, the icon box and the remake's icon; a click opens tool 27.
+    p.demolish = true;
+    p.open("submenu_build");
+    CHECK(p.px(30, row + 3) == 0x0B);    // the label button
+    CHECK(p.px(107, row + 2) == 0x0A);   // the icon's first pixel
+    CHECK(p.px(120, row + 16) == 0xFC);  // the icon box
+    CHECK(p.px(30, row - 3) == 0x20);    // the tenth row (Grundstück) stays
+    CHECK(p.click({60, row + 8}) == ui::kDemolishToolEvent);
+    REQUIRE_FALSE(p.opened.empty());
+    CHECK(p.opened.back() == "tool_demolish");
+    p.manager.close_all(p);
+    // PROJEKT has no such row.
+    p.opened.clear();
+    p.open("submenu_project");
+    CHECK(p.click({60, row + 8}) == 0);
+    CHECK(p.opened.empty());
+    p.manager.close_all(p);
+
+    // The Classic-sized panel (640 x 480) has no room for it: no row even in Modern.
+    Panels small;
+    small.desk->hide_cursor();
+    small.demolish = true;
+    small.open("submenu_build");
+    CHECK(small.px(30, row + 3) == 0x20);
+    CHECK(small.click({60, row + 3}) == 0);
 }

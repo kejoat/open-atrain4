@@ -848,3 +848,111 @@ TEST_CASE("building tools: with BAUVORSCHAU and the extra off the hover is the o
     CHECK(ctx.checks == checks);
     CHECK(std::vector<std::uint8_t>(ctx.fb.pixels().begin(), ctx.fb.pixels().end()) == shown);
 }
+
+// --- the remake's demolish tool 27 (#81, Modern only) ---
+
+namespace {
+
+constexpr std::int32_t kDemolishPriceRow = 16 + 33 + 2 + 5;  // a glyph row of the demolish window's price box
+constexpr std::uint8_t kOkInk = render::kGhostOkInk;
+const sim::transport::Cell kGround{36, 44};  // plain ground in the view
+
+// The player's hotel at (40, 40), built with the hotel tool's command.
+void own_hotel(ToolContext& ctx) {
+    ctx.world.pile(42, 40);
+    REQUIRE(cmd::apply(cmd::BuildingPlace{.tool = 12, .variant = 0, .x = 40, .ys = 34, .view_level = 15}, ctx.target())
+                .ok());
+}
+
+}  // namespace
+
+TEST_CASE("demolish tool: the player's hotel goes at its ENTFERNEN price; a refusal shows the original's message",
+          "[app][tools][g2c][demolish]") {
+    ToolContext ctx;
+    own_hotel(ctx);
+    BuildingWorld vanilla;  // the same hotel removed with the hotel tool's ENTFERNEN
+    vanilla.pile(42, 40);
+    cmd::Controls controls;
+    const cmd::Target vt{.state = &vanilla.state,
+                         .rules = &vanilla.rules,
+                         .net = &vanilla.net,
+                         .city = &vanilla.c,
+                         .controls = &controls};
+    REQUIRE(cmd::apply(cmd::BuildingPlace{.tool = 12, .variant = 0, .x = 40, .ys = 34, .view_level = 15}, vt).ok());
+    const cmd::Result removed =
+        cmd::apply(cmd::BuildingRemove{.tool = 12, .variant = 0, .x = 40, .ys = 34, .view_level = 15}, vt);
+    REQUIRE(removed.ok());
+
+    REQUIRE(ctx.open("tool_demolish"));
+    REQUIRE(ctx.manager.names() == std::vector<std::string_view>{"tool_demolish"});
+    CHECK(ctx.at(108, kDemolishPriceRow) == kInk);  // off the map: the dash
+    ctx.move(cell_point({40, 40}));
+    CHECK(map_changed(ctx) > 0);  // the hotel's outline
+    CHECK(price_ink_columns(ctx, kDemolishPriceRow) == digit_cells(removed.amount));
+    const std::int32_t cash = ctx.world.state.cash;
+    ctx.click(cell_point({40, 40}));
+    REQUIRE(ctx.issued.size() == 1);
+    const auto* demolish = std::get_if<cmd::BuildingDemolish>(&ctx.issued.front());
+    REQUIRE(demolish != nullptr);
+    CHECK(cmd::to_string(*demolish) == cmd::to_string(cmd::BuildingDemolish{.x = 40, .ys = 34, .view_level = 15}));
+    CHECK(ctx.world.state.cash == cash - removed.amount);
+    CHECK(ctx.world.sprite(40, 40) == vanilla.sprite(40, 40));
+    CHECK(ctx.world.snapshot() == vanilla.snapshot());
+    CHECK(ctx.messages.empty());
+
+    // Plain ground: the original's message (0x14, 0x28) on the click, nothing changes; the hover showed the dash.
+    const auto before = ctx.world.snapshot();
+    ctx.move(cell_point(kGround));
+    CHECK(price_ink_columns(ctx, kDemolishPriceRow) == 1);
+    ctx.click(cell_point(kGround));
+    REQUIRE(ctx.messages.size() == 1);
+    CHECK(ctx.messages.front() == "20/40");
+    CHECK(ctx.world.snapshot() == before);
+    ctx.click(cell_point(kGround), ui::Button::right);
+    CHECK(ctx.manager.empty());
+}
+
+TEST_CASE("demolish tool: a town building shows its buy-out before the click and goes with it",
+          "[app][tools][g2c][demolish]") {
+    ToolContext ctx;
+    ctx.world.c.tables.set_u8(ct::kDsCategoryValue + 2 * 4, 10);  // hotels have a market value
+    REQUIRE(ctx.world.net.map.set_cell_sprite(kTown.x, kTown.y, 3, 0xF1));
+    const sim::city::DemolishResult plan =
+        sim::city::demolish_target(ctx.world.c, ctx.world.state, kTown.x, kTown.y - 6, 15);
+    REQUIRE(plan.target == sim::city::DemolishTarget::town);
+    REQUIRE(plan.total > 0);
+    REQUIRE(ctx.open("tool_demolish"));
+    ctx.move(cell_point(kTown));
+    CHECK(price_ink_columns(ctx, kDemolishPriceRow) == digit_cells(plan.total));
+    // Short of cash the box still shows the price; the click shows the original's cash message.
+    const std::int32_t cash = ctx.world.state.cash;
+    ctx.world.state.cash = 1'000;
+    ctx.move({300, 40});
+    ctx.move(cell_point(kTown));
+    CHECK(price_ink_columns(ctx, kDemolishPriceRow) == digit_cells(plan.total));
+    ctx.click(cell_point(kTown));
+    REQUIRE(ctx.messages.size() == 1);
+    CHECK(ctx.world.net.map.cell_sprite(kTown.x, kTown.y, 3) == 0xF1);
+    ctx.world.state.cash = cash;
+    ctx.click(cell_point(kTown));
+    CHECK(ctx.messages.size() == 1);
+    CHECK(ctx.world.state.cash == cash - plan.total);
+    CHECK(ctx.world.net.map.cell_sprite(kTown.x, kTown.y, 3) == 1);
+    CHECK(ctx.world.c.state.demolish_used);
+}
+
+TEST_CASE("demolish tool: the ghost shows what goes in green, a refusal in red", "[app][tools][g2c][demolish][ghost]") {
+    ToolContext ctx;
+    ctx.ghost = true;
+    own_hotel(ctx);
+    REQUIRE(ctx.open("tool_demolish"));
+    ctx.move(cell_point({40, 40}));
+    REQUIRE(ctx.last.result.ok());
+    REQUIRE(ctx.last.has_picture());
+    CHECK(ink_at_cell(ctx, {40, 40}, kOkInk) > 20);
+    CHECK(ink_at_cell(ctx, {40, 40}, kRefusedInk) == 0);
+    ctx.move(cell_point(kGround));  // nothing to remove: the cursor cell in red
+    CHECK(ink_at_cell(ctx, kGround, kRefusedInk) > 20);
+    CHECK(ink_at_cell(ctx, kGround, kOkInk) == 0);
+    CHECK(ctx.world.sprite(40, 40) == 0xF0);  // only previews
+}

@@ -1159,6 +1159,7 @@ pictures. Their grids (kinds of 2.4, flags 0x2000 = yellow hover):
 | `DS:0x30C2` | lower BAUEN (`MENUC3B`) | kind 20: 1 × 10 cells of 101 × 18, gap 1, at (21, 249) | 0x10A…0x113 = tools 10…19 |
 | `DS:0x30D8` | lower PROJEKT (`MENUC4B`) | kind 30: 1 × 5 cells of 101 × 18, gap 3, at (21, 249); kind 35: 1 × 2, gap 3, at (21, 376) | 0x114…0x118 = tools 20…24; 0x119, 0x11A = tools 25, 26 |
 | `DS:0x3140` | quick panel (`MENUQK`) | kinds 10 / 15 / 20 / 30: columns of 15 / 14 × 17 px cells at x 1 / 16, y 73 / 77 / 178 / 183 (5, 5, 10, 7 rows), flags 11 (inverted hover) | tools 0…4, 5…9, 10…19, 20…26 |
+| (remake) | Modern only, 16.7 | kind 37: the BAUEN sub-menu's eleventh row (21, 439) and the quick panel cell (16, 375) | 0x11B = tool 27 (ABREISSEN) |
 
 Tool numbers and windows: section 16. The sub-menus stay open while a tool runs; the tool window lies over them.
 
@@ -1601,6 +1602,7 @@ Event 0x100 + k (k = 0…26, from the sub-menus of section 9) runs one tool sess
 | 22, 23 | 52, 53 | FLUGHAFEN, HAFEN | BAUEN / ENTFERNEN; one icon | `building_place` (tools 22, 23) |
 | 24 | 54 | S-BAHN | BAUEN / ENTFERNEN; one icon | `track_drag` (tool 6, monorail) |
 | 25, 26 | 55, 56 | HGV, SCHWEBEBAHN | ROUTENPLAN (direction buttons), KOSTENSCHÄTZUNG (rights of way, R&D, foundations, infrastructure, other, total), BUDGETPLAN, ANNEHMEN | none yet (transport.md 6.3; a `super_project` command is needed) |
+| 27 | – | ABREISSEN / DEMOLISH (remake, Modern only, 16.7) | title and price box only (the remake's own window) | `building_demolish` |
 
 `I` records draw the variant pictures (2.10) and register a hit box; the `P` widgets 0–13 are the number grids and
 model lists of 2.9; the tool windows' dynamic parts come from their window hooks (2.8).
@@ -1987,6 +1989,39 @@ button opens the text input and issues `station_rename` (17 bytes into record 0x
 4.10), and the tool's type buttons do not write `5c31:DE6A` until a station is
 built (the sim sets `tool_variant` only when `station_tool` runs), so EXPAND's land area can differ from the
 original after picking a type without building.
+
+### 16.7 Remake tool 27: ABREISSEN / DEMOLISH (issue #81, Modern only) *(remake; decided by Claude for the owner's request 2026-12-06)*
+
+One tool that removes any building, instead of opening the building's own tool and switching to ENTFERNEN. Not in
+the original: the Classic canvas (Optionen *Klassisch 640×480*, `--classic`, the title's KLASSISCH) shows neither
+entry, so the vanilla screens stay pixel-identical.
+
+- **Entries.** Quick panel (SYMBOLLEISTE EIN): a cell of the right column under its PROJEKT label (the first free cell
+  of that column: right below the Schwebebahn cell the label begins, MENUQK rows 293…355), at (16, 375), 14 × 17 with
+  the column's frame (`0xF2`) and fill (`0xFC`), hit grid kind 37 → event **0x11B**. Text panels: an eleventh row
+  **ABREISSEN / DEMOLISH** in the lower BAUEN sub-menu (`MENUC3B`), one row pitch (19 px) under Grundstück: the
+  picture's tenth row and the box edge under it are copied one row down, the copy's label is replaced by the text in
+  `ASC08L` (ink `0x0A` on the button grey `0x0B`), its icon by the demolish icon; grid kind 37 at (21, 439), 101 × 18.
+  The row needs a lengthened panel (`ui::demolish_row_fits`: the canvas is taller than 480 or the centred bottom bar
+  leaves the panel's corner free, i.e. at least 704 wide); on a 640 × 480 Modern canvas only the quick panel cell
+  offers the tool. The icon (12 × 13: a crane with its wrecking ball over rubble) is the remake's own pixel art in the
+  panels' ink `0x0A`, drawn in code (`ui::draw_demolish_icon`, `src/ui/src/map_frame.cpp`), no game picture.
+- **Window** (no `A4.FMT` record; built in code like an `A4.FMT` window, id 157): 112 × 62 at (16, 16), the title bar
+  `D` (6, 9, 99, 20) with ABREISSEN / DEMOLISH and the white price box `D` (6, 33, 99, 20). No mode buttons; Esc / a
+  right click ends it like every tool.
+- **Cursor.** The outline of the building the click would take away (all its cells, also when the mouse is on any
+  cell of a multi-cell building; the cursor cell where there is none). The price box shows the price: the building's
+  own ENTFERNEN price for the player's building, purchase + removal for a town building (transport.md 3.8.5h), also
+  when the cash is short (as the build-over total, #78); `-` where the click would be refused. With BAUVORSCHAU the
+  building is tinted **green** (`GhostStyle::remove_ok`: what goes) or **red** (refused: the free run's picture, or the
+  footprint where even that has none). Refusals show the original's message only on the click (no hover box, #77).
+- **Click**: command `building_demolish {x, ys, view_level}` (transport.md 3.8.5h). Track, stations and the Super
+  Projects stay with their own tools.
+
+Code: `src/app/src/tools/demolish_tool.cpp` (window, cursor, price, ghost), `src/app/src/windows/left_panel.cpp`
+(BAUEN row), `ui::left_panel_hits` / `ui::draw_left_panels` (quick cell), `WindowContext::demolish_tool()` and
+`MapFrameState::demolish_tool` (Modern). Tests: `tests/app/tools/building_tools_test.cpp` `[demolish]`,
+`tests/app/windows/left_panel_test.cpp` `[demolish]`.
 
 ## 17. System-menu windows in `A4.FMT` look **[new 2026-12-05]**
 

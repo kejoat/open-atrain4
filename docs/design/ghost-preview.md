@@ -23,7 +23,8 @@ decision 2026-12-05: post-1.0 extras may be built now).
   releasing Shift updates the cursor cell at once, without moving the mouse. With the extra off (the default) Shift
   does nothing: that is why the owner's build 7 showed neither a ghost nor a cost over town buildings.
 - **Removing**: the part that would disappear is **highlighted** (amber tint, mixed with what stays behind it); red
-  when the removal would be refused. The rail / road tools, which show no cursor before a press in
+  when the removal would be refused. The demolish tool (#81, ui.md 16.7) tints what goes **green**
+  (`GhostStyle::remove_ok`) instead of amber; refused it is red like every removal. The rail / road tools, which show no cursor before a press in
   the original, highlight the piece a click would remove.
 - **Hovering a track tool before the press** (#31; rail, road, bridge, monorail, tunnel): the original shows only the
   mouse arrow (verified 2026-12-06, headless DOSBox: rail, S-Bahn, tunnel). The ghost shows the **start piece** a press
@@ -79,7 +80,7 @@ No second rule set and no second sprite path:
      pair, cached for the current screen palette (a new palette - hour, season - builds a new cache). Mixes:
      `half(a, b)` 50:50, `red(a)` / `amber(a)` 45 % towards (240, 32, 32) / (255, 192, 48).
    - Styles: place = `half(after, map)`; refused place = `half(red(after), map)`; remove = `half(amber(map), after)`;
-     refused remove = `red(map)`; footprint = `red(map)`.
+     refused remove = `red(map)`; demolish (#81) = `green(map)`, 45 % towards (48, 208, 64); footprint = `red(map)`.
    - Without a palette (test contexts) a checkerboard dither replaces the mixes (the new pixel on even `x + y`, the map
      or a fallback ink on odd).
    - Every changed canvas pixel is saved and restored exactly. The layers stack ghost picture → XOR outline;

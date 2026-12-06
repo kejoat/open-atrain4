@@ -152,6 +152,9 @@ public:
     [[nodiscard]] virtual bool boerse_refresh() { return false; }
     // Comfort option "full edge hit areas": the left panels' boxes reach down to x 0 (ui.md 1).
     [[nodiscard]] virtual bool full_edge_hits() const { return false; }
+    // Modern (not the Classic canvas): the remake's demolish tool has its row in the BAUEN sub-menu and its cell in
+    // the quick panel (#81). Off in test fakes.
+    [[nodiscard]] virtual bool demolish_tool() { return false; }
     // The executable's tables (satellite colours of the Spielinfo maps); null without them.
     [[nodiscard]] virtual const world::GameTables* game_tables() const { return nullptr; }
     // The screen palette as shown now (the file and bank of the date and hour, or a window's own); null without game
@@ -318,6 +321,9 @@ protected:
     // match the poll), appends them as a hit table and remembers the window for close(). `hit_base`: index of the
     // first box (ids 1000 + hit_base + i; window 78 continues window 79's numbering, ui.md 13).
     ui::DrawnWindow draw_fmt(WindowContext& ctx, std::uint32_t id, render::Point at, std::int32_t hit_base = 0);
+    // The same for a window built in memory (the remake's own tool windows): drawn like an A4.FMT window, its
+    // background saved under window.id.
+    ui::DrawnWindow draw_fmt(WindowContext& ctx, const formats::FmtWindow& window, render::Point at);
     // Closes the windows of draw_fmt in reverse order of drawing and clears the hit tables.
     void close_fmt_windows(WindowContext& ctx);
     void set_hit_offset(render::Point offset) noexcept { offset_ = offset; }

@@ -95,6 +95,19 @@ ui::DrawnWindow GameWindow::draw_fmt(WindowContext& ctx, std::uint32_t id, rende
     return drawn;
 }
 
+ui::DrawnWindow GameWindow::draw_fmt(WindowContext& ctx, const formats::FmtWindow& window, render::Point at) {
+    ui::Desktop& desk = ctx.desktop();
+    ui::FmtDrawOptions options = desk.window_defaults;
+    options.satellite_stage = ctx.satellite_stage();
+    options.hit_origin = offset_;
+    ui::DrawnWindow drawn = desk.open_window(window, at.x, at.y, options);
+    drawn_.push_back({.id = window.id, .at = at});
+    tables_.push_back(drawn.hits);
+    OA4_LOG_DEBUG("app", "built window {} at {},{}: {} hit boxes", window.id, at.x, at.y,
+                  drawn.hits.empty() ? 0 : drawn.hits.size() - 1);
+    return drawn;
+}
+
 void GameWindow::close_fmt_windows(WindowContext& ctx) {
     ui::Desktop& desk = ctx.desktop();
     for (auto it = drawn_.rbegin(); it != drawn_.rend(); ++it) {

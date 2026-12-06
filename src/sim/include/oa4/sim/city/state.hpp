@@ -146,6 +146,8 @@ struct CityState {
     bool build_over_used = false;
     // Remake extra sp_build_over bought out buildings on a Super Project line (super-projects.md 12; same marking).
     bool sp_build_over_used = false;
+    // The Modern demolish tool bought out a town building (transport.md 3.8.5h, issue #81; same marking).
+    bool demolish_used = false;
 };
 
 // Inputs of the stock base prices (4.2). Vanilla reads the 36 words at DS:0x1F26: the far pointer to the BASE.DAT

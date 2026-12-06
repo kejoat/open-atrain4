@@ -398,6 +398,8 @@ std::unique_ptr<GameWindow> building_tools(const WindowEntry& entry) {
     switch (entry.event) {
         case 0x113:  // land tool (19)
             return tools::make_land_tool(entry);
+        case 0x11B:  // the remake's demolish tool (27, #81)
+            return tools::make_demolish_tool(entry);
         case 0x10A:  // factory
         case 0x10B:
         case 0x10C:

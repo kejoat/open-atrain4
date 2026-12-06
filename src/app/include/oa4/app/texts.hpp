@@ -132,6 +132,7 @@ enum class Text : std::uint8_t {
     right_click_menu,    // Optionen caption: a right click closes the open left sub-menu
     boerse_refresh,      // Optionen caption: the Börse redraws its counts after a trade
     news_animations,     // Optionen caption: the news show their RE_<n>.FLC animation (off = the original's /NV)
+    demolish,            // the remake's demolish tool (#81): BAUEN row and tool window title
     count_,
 };
 

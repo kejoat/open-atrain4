@@ -141,7 +141,7 @@ inline constexpr std::uint16_t bank = 0x8E;
 inline constexpr std::uint16_t satellite = 0x94;  // Ctrl-S
 inline constexpr std::uint16_t map_view = 0xA0;
 inline constexpr std::uint16_t tool_first = 0x100;  // + k: tool k of the left sub-menus (ui.md 9, 16)
-inline constexpr std::uint16_t tool_last = 0x11A;   // tool 26
+inline constexpr std::uint16_t tool_last = 0x11B;   // tool 27, the remake's demolish tool (#81, Modern only)
 inline constexpr std::uint16_t rule_info = 0x1F2;   // the Patches page with an info box open (--press)
 }  // namespace code
 

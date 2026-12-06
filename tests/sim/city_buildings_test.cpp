@@ -1002,3 +1002,136 @@ TEST_CASE("sp build over: the player's own object on the bought line stops the c
     CHECK(tr::project_build_step(w.net, kMaglev, 1, hx, hy, sp.level) == 0);
     CHECK(w.step(kStart, 5, 6) == tr::Cell{hx, hy});
 }
+
+// --- the remake's demolish tool (transport.md 3.8.5h, issue #81) ---
+
+namespace {
+
+cmd::BuildingDemolish demolish_cmd(int x, int y) {
+    return {.x = x, .ys = y - 2 * kLevel, .view_level = 15};
+}
+
+cmd::Target demolish_target(BuildingWorld& w, cmd::Controls& controls) {
+    return {.state = &w.state, .rules = &w.rules, .net = &w.net, .city = &w.c, .controls = &controls};
+}
+
+}  // namespace
+
+TEST_CASE("demolish: the player's own hotel goes with its own tool's ENTFERNEN price",
+          "[sim][city][buildings][demolish][cmd]") {
+    BuildingWorld w;
+    BuildingWorld v;  // the same game, removed with the hotel tool's ENTFERNEN
+    for (BuildingWorld* x : {&w, &v}) {
+        x->pile(42, 40);
+        REQUIRE(x->place(12, 0, 40, 40).ok());
+    }
+    const ct::BuildingResult vanilla = v.remove(12, 0, 40, 40);
+    REQUIRE(vanilla.ok());
+    REQUIRE(vanilla.booked > 0);
+    cmd::Controls controls;
+    const cmd::Target t = demolish_target(w, controls);
+    const ct::DemolishResult plan = ct::demolish_target(w.c, w.state, 40, 40 - 2 * kLevel, 15);
+    CHECK(plan.target == ct::DemolishTarget::own);
+    CHECK(plan.total == vanilla.booked);
+    REQUIRE(plan.cells.size() == 1);
+    CHECK(plan.cells[0] == tr::Cell{40, 40});
+    const cmd::Result r = cmd::apply(demolish_cmd(40, 40), t);
+    REQUIRE(r.ok());
+    CHECK(r.amount == vanilla.booked);
+    CHECK(w.state.cash == v.state.cash);
+    CHECK(w.sprite(40, 40) == 1);  // own land, as after ENTFERNEN
+    CHECK(w.c.state.subs.count[4] == 0);
+    CHECK(w.snapshot() == v.snapshot());
+    CHECK_FALSE(w.c.state.demolish_used);  // the original's own removal: no remake marking
+}
+
+TEST_CASE("demolish: a two-by-two airport goes from any of its cells", "[sim][city][buildings][demolish][cmd]") {
+    BuildingWorld w;
+    w.c.tables.set_u8(ct::kDsFootprints + (0xBA - 0xA8), 0x22);
+    static constexpr std::array<std::uint16_t, 4> kPieces{0xBA, 0xC0, 0xC1, 0xC2};  // pieces no tool names alone
+    for (std::uint32_t i = 0; i < kPieces.size(); ++i) {
+        w.c.tables.set_u16(ct::kDsPieces + 2 * i, kPieces[i]);
+    }
+    w.pile(76, 70);
+    REQUIRE(w.place(ct::kAirportTool, 0, 70, 70).ok());
+    const tr::Cell far = w.step(w.step({70, 70}, 5), 3);
+    REQUIRE(w.sprite(far.x, far.y) == 0xC2);
+    cmd::Controls controls;
+    const std::int32_t cash = w.state.cash;
+    const cmd::Result r = cmd::apply(demolish_cmd(far.x, far.y), demolish_target(w, controls));
+    REQUIRE(r.ok());
+    CHECK(r.amount > 0);
+    CHECK(w.state.cash == cash - r.amount);
+    CHECK(w.c.state.stats.airport == 0);
+    for (const tr::Cell c : {tr::Cell{70, 70}, w.step({70, 70}, 3), w.step({70, 70}, 5), far}) {
+        CHECK(w.sprite(c.x, c.y) == 1);
+    }
+}
+
+TEST_CASE("demolish: a town hotel is bought out at the build-over price and removed",
+          "[sim][city][buildings][demolish][cmd]") {
+    BuildingWorld w;
+    w.c.tables.set_u8(ct::kDsCategoryValue + 2 * 4, 10);  // category 4 (hotels) has a value
+    city_building(w, 40, 40, 0xF1);
+    const ct::OfferFigures f = ct::cell_offer_figures(w.c, w.state, 40, 40, 4);
+    REQUIRE(f.value > 0);
+    const std::int32_t cash = w.state.cash;
+    const std::int32_t fees = w.state.expense_fees;
+    cmd::Controls controls;
+    const cmd::Target t = demolish_target(w, controls);
+    // The price the tool shows before the click: the same as validate() and building_replace's parts.
+    const cmd::Result preview = cmd::validate(demolish_cmd(40, 40), t);
+    REQUIRE(preview.ok());
+    const std::int32_t purchase = (f.value + f.commission) * 100;
+    const std::int32_t removal = 2 * kPrice * 1000;  // the remove click of tool 12 variant 1
+    CHECK(preview.amount == purchase + removal);
+    CHECK(w.sprite(40, 40) == 0xF1);
+    const cmd::Result r = cmd::apply(demolish_cmd(40, 40), t);
+    REQUIRE(r.ok());
+    CHECK(r.amount == purchase + removal);
+    CHECK(w.state.cash == cash - r.amount);
+    CHECK(w.state.expense_fees == fees + f.commission * 100);
+    CHECK(w.sprite(40, 40) == 1);  // own land now
+    CHECK(w.c.state.subs.count[4] == 0);
+    CHECK(w.c.state.demolish_used);
+    CHECK_FALSE(w.c.state.build_over_used);
+}
+
+TEST_CASE("demolish: track, ground, stations, other kinds and short cash refuse with the original's messages",
+          "[sim][city][buildings][demolish][cmd]") {
+    BuildingWorld w;
+    cmd::Controls controls;
+    const cmd::Target t = demolish_target(w, controls);
+    city_building(w, 60, 60, 0xF2);
+    REQUIRE(w.net.map.set_track_sprite(60, 60, kLevel, 0x41));
+    city_building(w, 70, 70, 0xC8);  // a station sprite
+    city_building(w, 80, 80, 0xF2);
+    REQUIRE(w.net.map.set_cell_sprite(90, 90, kLevel, 0xAA));  // an amusement park nobody owns
+    const auto snap = w.snapshot();
+    const std::int32_t cash = w.state.cash;
+
+    const cmd::Result track = cmd::apply(demolish_cmd(60, 60), t);
+    CHECK(track.reason == cmd::Reason::building_refused);
+    CHECK(track.code == ct::kReplaceTrack);
+    CHECK(track.message_a == 0x14);
+    CHECK(track.message_b == 0x39);
+    for (const int xy : {70, 100}) {  // a station; plain ground
+        const cmd::Result r = cmd::apply(demolish_cmd(xy, xy), t);
+        CHECK(r.reason == cmd::Reason::building_refused);
+        CHECK(r.message_a == 0x14);
+        CHECK(r.message_b == 0x28);
+    }
+    const cmd::Result park = cmd::apply(demolish_cmd(90, 90), t);
+    CHECK(park.reason == cmd::Reason::building_refused);
+    CHECK(park.message_b == 0x2E);  // the remove click's own refusal (no subsidiary there)
+    CHECK(w.snapshot() == snap);
+    CHECK(w.state.cash == cash);
+
+    w.state.cash = 1'000;
+    const auto poor_snap = w.snapshot();
+    const cmd::Result poor = cmd::apply(demolish_cmd(80, 80), t);
+    CHECK(poor.reason == cmd::Reason::cannot_afford);
+    CHECK(poor.amount > 1'000);  // the price, shown in the box also on a cash refusal
+    CHECK(w.snapshot() == poor_snap);
+    CHECK_FALSE(w.c.state.demolish_used);
+}

@@ -30,6 +30,11 @@ DrawnWindow Desktop::open_window(std::uint32_t id, std::int32_t x, std::int32_t 
 }
 
 DrawnWindow Desktop::open_window(const formats::FmtWindow& window, std::int32_t x, std::int32_t y) {
+    return open_window(window, x, y, window_defaults);
+}
+
+DrawnWindow Desktop::open_window(const formats::FmtWindow& window, std::int32_t x, std::int32_t y,
+                                 const FmtDrawOptions& options) {
     OA4_LOG_SCOPE("Desktop::open_window", "built window id={} {}x{} at={},{}", window.id, window.width, window.height,
                   x, y);
     const CursorPause pause(*this);
@@ -38,7 +43,7 @@ DrawnWindow Desktop::open_window(const formats::FmtWindow& window, std::int32_t 
                 static_cast<std::int32_t>(window.height));
     const formats::A4Fmt one(std::vector<formats::FmtWindow>{window});
     const FmtRenderer renderer(one, res_.fonts, res_.tile_pictures);
-    DrawnWindow drawn = renderer.draw(canvas_, 0, x, y, window_defaults);
+    DrawnWindow drawn = renderer.draw(canvas_, 0, x, y, options);
     drawn.id = window.id;
     return drawn;
 }

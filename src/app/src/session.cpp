@@ -706,6 +706,9 @@ void GameSession::sync_set() {
     if (city_ && city_->state.sp_build_over_used) {
         list_extra("sp_build_over");
     }
+    if (city_ && city_->state.demolish_used) {
+        list_extra("demolish");
+    }
     const save::Json* extras = sc.unknown.find("remake_extras");
     const bool extras_used = extras != nullptr && extras->is_array() && !extras->items().empty();
     if (extras_used) {

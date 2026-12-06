@@ -135,6 +135,7 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
     {"RECHTSKLICK MENÜ ZU", "R-CLICK CLOSES MENU"},
     {"BÖRSE AKTUALISIEREN", "REFRESH EXCHANGE"},
     {"NACHRICHTENFILME", "NEWS ANIMATIONS"},
+    {"ABREISSEN", "DEMOLISH"},
 }};
 
 }  // namespace

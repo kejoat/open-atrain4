@@ -526,6 +526,22 @@ struct SuperProjectOpen {
     }
 };
 
+// Remake tool ABREISSEN / DEMOLISH (Modern only, transport.md 3.8.5h, issue #81): at screen cell (x, ys) of the view
+// level, the remove click of the player's own building there (any of its cells), or the buy-out and removal of a town
+// building at the build-over price (city::building_demolish). A game that bought one out is marked remake-only.
+struct BuildingDemolish {
+    static constexpr std::string_view kName = "building_demolish";
+    std::int32_t x = 0;
+    std::int32_t ys = 0;
+    std::int32_t view_level = 3;
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("x", s.x);
+        f("ys", s.ys);
+        f("view_level", s.view_level);
+    }
+};
+
 // --- game controls ---
 struct SetSpeed {  // game speed 0..80 (DS:0x0FAA): pace only, never simulation results (main-loop.md "Game speed")
     static constexpr std::string_view kName = "set_speed";
@@ -566,7 +582,7 @@ using Command =
                  SharesBuy, SharesSell, SetSpeed, SetPause, SetFastForward, SetViewLevel, TrackSlope, BuildingPlace,
                  BuildingRemove, ReportOpen, SubsidiaryMarketOpen, GrowthOpen, SubsidiaryBuy, SubsidiarySell,
                  SuperProjectStart, SetName, StockOpen, StockClose, ScheduleStop, VehicleRename, StationRename,
-                 BuildingReplace, SuperProjectPick, SuperProjectOpen>;
+                 BuildingReplace, SuperProjectPick, SuperProjectOpen, BuildingDemolish>;
 
 [[nodiscard]] std::string_view name(const Command& c) noexcept;
 // "loan_take amount=1000 term=2" for logs and journals.

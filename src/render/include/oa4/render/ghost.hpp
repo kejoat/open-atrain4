@@ -1,7 +1,8 @@
 #pragma once
 // Ghost preview pixels (remake extra P2, docs/design/ghost-preview.md), shared by the game's BAUVORSCHAU and the map
 // editor: the map view as it is and as a command would leave it, both drawn by the real map renderer; the pixels that
-// differ are the object, drawn semi-transparent over the map (place), tinted amber (remove) or red (refused). The
+// differ are the object, drawn semi-transparent over the map (place), tinted amber (remove), green (a demolition that
+// goes through, #81) or red (refused). The
 // 8-bit palette has no alpha: a mix is the palette entry nearest to the mixed RGB colour (PaletteMixer); without a
 // palette every other pixel is drawn instead (a checkerboard dither).
 #include <array>
@@ -21,11 +22,14 @@
 namespace oa4::render {
 
 // place_faint: a place ghost at a quarter strength (the super-project hover beside a chosen pick's full ghost, #80).
-enum class GhostStyle : std::uint8_t { place, place_refused, remove, remove_refused, place_faint };
+// remove_ok: what the demolish tool takes away (#81), tinted green like remove_refused is tinted red.
+enum class GhostStyle : std::uint8_t { place, place_refused, remove, remove_refused, place_faint, remove_ok };
 
-// Inks of the dither fallback (no palette): black for a refusal, the UI's hover yellow for a removal.
+// Inks of the dither fallback (no palette): black for a refusal, the UI's hover yellow for a removal, the button mark
+// green for a demolition.
 inline constexpr std::uint8_t kGhostRefusedInk = 0xBB;
 inline constexpr std::uint8_t kGhostHighlightInk = 0xB7;
+inline constexpr std::uint8_t kGhostOkInk = 0xCB;
 
 // Mixes in the 8-bit palette: each result is the palette entry nearest (squared RGB distance, lowest index on a tie)
 // to the mixed colour, computed on first use.
@@ -35,9 +39,10 @@ public:
     [[nodiscard]] const formats::Palette& palette() const noexcept { return palette_; }
     // 50 : 50 of a and b.
     [[nodiscard]] std::uint8_t half(std::uint8_t a, std::uint8_t b);
-    // 45 % towards red (refused) and towards amber (removed).
+    // 45 % towards red (refused), towards amber (removed) and towards green (demolished).
     [[nodiscard]] std::uint8_t red(std::uint8_t a);
     [[nodiscard]] std::uint8_t amber(std::uint8_t a);
+    [[nodiscard]] std::uint8_t green(std::uint8_t a);
 
 private:
     [[nodiscard]] std::uint8_t nearest(int r, int g, int b) const noexcept;
@@ -47,6 +52,7 @@ private:
     std::vector<std::int16_t> half_;  // 256 x 256, -1 = not computed yet
     std::array<std::int16_t, 256> red_{};
     std::array<std::int16_t, 256> amber_{};
+    std::array<std::int16_t, 256> green_{};
 };
 
 // Canvas pixels an overlay changed, with the values they had; restore() puts them back in reverse order.

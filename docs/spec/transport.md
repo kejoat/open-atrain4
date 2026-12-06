@@ -1019,6 +1019,40 @@ category are replaceable (multi-cell ones refused); the purchase charges value +
 the original buy's value only); the save is marked remake-only when the extra was used, not merely switched on. Its
 Optionen section is the last row of the remake's scrolling list (ui.md 17).
 
+#### 3.8.5h Remake tool ABREISSEN / DEMOLISH (issue #81, Modern only) *(remake; decided by Claude for the owner's request 2026-12-06)*
+
+Command `building_demolish {x, ys, view_level}` (`city::building_demolish`; the tool, entries and window: ui.md
+16.7). Not in the original; the Classic canvas has no entry for it. At the cursor screen cell the level is the remove
+mode's pick (`top_level`, 3.8.5b) and the cell c = (x, ys + 2 L):
+
+1. **The player's own building** – one the original's remove click of its own tool would remove (3.8.5g item 3): a
+   subsidiary of the building's category at its anchor cell, a tool-15 object, the airport (`DS:0x16A0` = 1), a port
+   (`DS:0x16A2` > 0). The candidates are the tool / variant whose id the sprite is (`building_at`), the piece-built
+   kinds (tools 10, 15, 22) whose pieces include the sprite, and the water projects, the port and the ski slopes; for
+   each, every anchor whose area (3.8.5a) covers c, i.e. the mouse may be on any cell of a multi-cell building (a ski
+   slope only from its own cell). The first anchor whose remove validation (3.8.5b) passes and that the player owns
+   is removed by the original's remove click (3.8.5b–d) of that tool and variant: the same price (3.8.5c; a tool-18
+   tower at its built storeys `(MA & 7) + 1`, as the build-over removal), cash test, booking, map, subsidiary and
+   counters. The result equals the building's own tool in ENTFERNEN mode on its anchor cell. Nothing is marked.
+2. **A town building**: a single-cell building with a market category (`replaceable_sprite`, 3.8.5g P1) that the
+   player does not own. Bought and removed at the build-over price: **purchase** (value + commission) × 100 of a
+   market offer for the cell plus **removal** (the remove click's price of its tool and variant), the same helpers as
+   `building_replace` (`price_replaced`, `book_bought`: commission to fees, the rest and the removal as subsidiary
+   expense; `clear_bought`: the cell becomes own land, sprite 1, a tower's `MA` cleared). Refused, before anything
+   changes: a track piece on its level (−32, message (0x14, 0x39)); the cash below the total (message 0x0C, the total
+   is the command's amount so the price box shows it). A game that bought one is marked remake-only like build over
+   (`CityState::demolish_used`, `"remake_extras": ["demolish"]` in `OPENA4.JSON`).
+3. **Anything else** refuses without changing anything: a building of the tools' kinds the player does not own and the
+   extra cannot buy (multi-cell, factories, landmarks of the map) with the remove click's own message −9 (0x14, 0x2E)
+   (without the original's quirk of booking first: the tool never runs the click on them); ground, track, stations,
+   bus stops, water with (0x14, 0x28). Track, stations and the Super Projects stay with their own tools.
+
+`city::demolish_target` is the same search without the click (the tool's outline, ghost footprint and price);
+`free` (the ghost's free run) skips the cash test and the booking. *Design choices decided by Claude, pending owner
+review (2026-12-06):* the own path keeps the original's rules exactly (it is the remove click), the town path is the
+build-over price for one building; the tool does not offer multi-cell town buildings (the map does not say which cells
+belong to one building, as for build over).
+
 ## 4. Vehicle update `vehicle_step(slot)` (`4390:00e4`)
 
 ### 4.1 AT record (64 bytes) *(code; corrects saves.md 5)*

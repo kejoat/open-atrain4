@@ -31,6 +31,11 @@ protected:
     // The price of the cell under the cursor in the white box (last cell at x 111), or "-" when `price` is empty
     // (refused cell, mouse off the map: captures tools/12, 17).
     void show_price_or_dash(WindowContext& ctx, std::optional<std::int32_t> price);
+    // A tool window built by the remake (no A4.FMT window to look the box up in): its price box at window y `y`.
+    void set_price_box(std::int32_t y) noexcept {
+        price_y_ = y;
+        set_price_box_y(y);
+    }
 
 private:
     std::int32_t fmt_id_;
@@ -39,6 +44,8 @@ private:
 };
 
 [[nodiscard]] std::unique_ptr<GameWindow> make_land_tool(const WindowEntry& entry);
+// The remake's demolish tool 27 (#81, demolish_tool.cpp).
+[[nodiscard]] std::unique_ptr<GameWindow> make_demolish_tool(const WindowEntry& entry);
 
 // The variants the building tools start on and the office group (DS:0x103C + 2k, DS:0x0FDC): taken from the game when
 // it starts or loads, handed back before a save (GameSession::tool_choices, AV 0x0106 / 0x00C8).

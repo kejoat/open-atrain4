@@ -3,12 +3,15 @@
 //
 // The original draws the panels as pictures with grid hit tables; a click on a cell reports 0x100 + k, the event of
 // tool k, which opens the tool window over the (still open) sub-menu. The sub-menus are non-modal windows: their tables
-// are polled together with the map screen's, and 0x80 / 0x82 / 0x83 toggle them.
+// are polled together with the map screen's, and 0x80 / 0x82 / 0x83 toggle them. Modern only (#81): the BAUEN
+// sub-menu gets an eleventh row, ABREISSEN / DEMOLISH (tool 27, event 0x11B), when its lengthened panel has room.
 #include <memory>
 #include <string>
 
 #include "factories.hpp"
+#include "oa4/app/texts.hpp"
 #include "oa4/core/log.hpp"
+#include "oa4/ui/map_frame.hpp"
 #include "oa4/ui/map_layout.hpp"
 
 namespace oa4::app::factory {
@@ -21,7 +24,7 @@ constexpr std::uint16_t kEventTrains = 0x80;
 constexpr std::uint16_t kEventBuild = 0x82;
 constexpr std::uint16_t kEventProject = 0x83;
 constexpr std::uint16_t kToolFirst = 0x100;
-constexpr std::uint16_t kToolLast = 0x11A;
+constexpr std::uint16_t kToolLast = ui::kDemolishToolEvent;
 constexpr std::uint16_t kHoverInvert = 11;  // bars and panels: index inversion (ui.md 2.6 style 0)
 
 // DS:0x30AC / 0x30C2 / 0x30D8: one column of 101 x 18 cells, `kind` + 246 is the first event.
@@ -50,6 +53,7 @@ public:
         : entry_(&entry), upper_(upper), lower_event_(entry.event == kEventProject ? kEventProject : kEventBuild) {}
 
     Step open(WindowContext& ctx) override {
+        demolish_ = ctx.demolish_tool();
         layout_ = layout(ctx);
         build_tables(ctx);
         paint(ctx);
@@ -129,8 +133,21 @@ private:
             draw(desk, "MENUC1B.256", {.at = layout_.upper_panel});
         } else {
             draw(desk, lower_event_ == kEventProject ? "MENUC4B.256" : "MENUC3B.256", layout_.lower_panel);
+            if (demolish_row()) {
+                if (const formats::IndexedImage* menu = desk.resources().pictures != nullptr
+                                                            ? desk.resources().pictures->picture("MENUC3B.256")
+                                                            : nullptr) {
+                    ui::draw_demolish_row(desk.canvas(), *menu, desk.resources().fonts.asc08l,
+                                          to_small_text(text(Text::demolish, ctx.language())));
+                }
+            }
         }
         desk.hover().resume(desk.canvas(), hovered);
+    }
+
+    // The BAUEN sub-menu shows the demolish row (Modern, a panel long enough for it).
+    [[nodiscard]] bool demolish_row() const noexcept {
+        return demolish_ && lower_event_ == kEventBuild && ui::demolish_row_fits(layout_);
     }
 
     void build_tables(WindowContext& ctx) {
@@ -146,6 +163,9 @@ private:
             table.push_back(toggle_box(kEventProject, 337, lower_bottom, edge));
             if (lower_event_ == kEventBuild) {
                 table.push_back(tool_grid(20, 249, 10, 1));
+                if (demolish_row()) {
+                    table.push_back(tool_grid(ui::kDemolishToolEvent - 246, ui::kDemolishRowY, 1, 1));
+                }
             } else {
                 table.push_back(tool_grid(30, 249, 5, 3));
                 table.push_back(tool_grid(35, 376, 2, 3));
@@ -158,6 +178,7 @@ private:
     const WindowEntry* entry_;
     bool upper_;
     std::uint16_t lower_event_;
+    bool demolish_ = false;  // WindowContext::demolish_tool() at the opening
     ui::MapScreenLayout layout_{};
 };
 

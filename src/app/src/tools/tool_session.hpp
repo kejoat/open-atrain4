@@ -23,7 +23,7 @@ inline constexpr render::Point kToolWindowAt{16, 16};
 inline constexpr std::uint16_t kMapEvent = 0xA0;
 inline constexpr std::uint16_t kBuildButton = 0x3E8;   // 1000: VERLEGEN / BAUEN / EINRICHTEN
 inline constexpr std::uint16_t kRemoveButton = 0x3E9;  // 1001: ENTFERNEN
-inline constexpr int kToolCount = 27;
+inline constexpr int kToolCount = 28;                  // 0..26 of the original, 27 the remake's demolish tool (#81)
 
 // A screen cell of the tool cursor (the map cell at level L is (x, ys + 2L)).
 struct ScreenCell {
@@ -71,6 +71,8 @@ public:
     [[nodiscard]] bool remove_mode() const noexcept { return tool_mode(tool_) == 1; }
 
 protected:
+    // Draws the tool window at kToolWindowAt (16, 16): A4.FMT window k + 30; the remake's own tools build theirs.
+    virtual ui::DrawnWindow draw_window(WindowContext& ctx) { return draw_fmt(ctx, window_id_, kToolWindowAt); }
     // The tool window was just drawn (open), before its first draw_state.
     virtual void on_window_drawn(WindowContext& /*ctx*/) {}
     // The window hook (2.8): marks and price of the tool's current state.
@@ -114,6 +116,8 @@ protected:
     // free run gives a picture. Does nothing while the option is off (vanilla).
     void show_ghost(WindowContext& ctx, const sim::cmd::Command& command, bool remove,
                     const std::vector<ScreenCell>& footprint);
+    // The demolish tool (#81): a removal that goes through is shown green (GhostStyle::remove_ok) instead of amber.
+    void set_green_removal(bool on) noexcept { green_removal_ = on; }
     // 1822:1362: entries first..last of the window's hit table, the one with id `selected` green (0x0B -> 0xCB, text
     // 0xBB -> 0xBF), the others back to grey.
     void mark_buttons(WindowContext& ctx, std::uint16_t selected, std::size_t first, std::size_t last);
@@ -159,9 +163,10 @@ private:
     std::int32_t price_x_ = 0x6C;  // 454e:22f8: last cell of the price field
     std::int32_t price_dy_ = 2;
     std::optional<ScreenCell> cursor_{};
-    bool build_over_ = false;   // WindowContext::build_over_held() at the last on_cursor
-    bool pressed_ = false;      // a press on the map was reported and the button is still down
-    bool button_held_ = false;  // the same for a button of the window
+    bool build_over_ = false;     // WindowContext::build_over_held() at the last on_cursor
+    bool green_removal_ = false;  // set_green_removal
+    bool pressed_ = false;        // a press on the map was reported and the button is still down
+    bool button_held_ = false;    // the same for a button of the window
     std::vector<render::Point> outline_;
     std::vector<render::Point> lines_;
     GhostOverlay ghost_;

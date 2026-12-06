@@ -125,7 +125,7 @@ Step MapToolWindow::open(WindowContext& ctx) {
     OA4_LOG_SCOPE("MapToolWindow::open", "tool={} window={}", tool_, window_id_);
     // Window k + 30 at (16, 16) with absolute hit boxes (16.1 step 3): the hit offset stays (0, 0).
     try {
-        window_rect_ = draw_fmt(ctx, window_id_, kToolWindowAt).rect;
+        window_rect_ = draw_window(ctx).rect;
     } catch (const std::exception& e) {
         OA4_LOG_ERROR("app", "tool {}: A4.FMT window {} not drawn ({}); tool not opened", tool_, window_id_, e.what());
         return Step::close;
@@ -607,6 +607,9 @@ void MapToolWindow::show_ghost(WindowContext& ctx, const sim::cmd::Command& comm
     std::optional<GhostPlan> plan = plan_ghost(ctx, command, remove, cell_pixels(ctx, footprint, true, view), view);
     if (plan) {
         plan->exclude = window_rect_;
+        if (green_removal_ && plan->style == GhostStyle::remove) {
+            plan->style = GhostStyle::remove_ok;
+        }
     }
     ghost_.set(std::move(plan));
     ghost_.paint_picture(ctx);

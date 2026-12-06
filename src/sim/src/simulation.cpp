@@ -90,7 +90,7 @@ void Simulation::queue_command_events(const cmd::Command& command, const cmd::Re
                 hooks::emit(rules_, id, {index, c.x, c.ys + 2 * c.view_level, result.amount});
             } else if constexpr (std::is_same_v<T, cmd::BuildingPlace> || std::is_same_v<T, cmd::BuildingReplace>) {
                 hooks::emit(rules_, HookId::construction_built, {index, c.x, c.ys + 2 * c.view_level, result.amount});
-            } else if constexpr (std::is_same_v<T, cmd::BuildingRemove>) {
+            } else if constexpr (std::is_same_v<T, cmd::BuildingRemove> || std::is_same_v<T, cmd::BuildingDemolish>) {
                 hooks::emit(rules_, HookId::construction_removed, {index, c.x, c.ys + 2 * c.view_level, result.amount});
             } else if constexpr (std::is_same_v<T, cmd::Demolish>) {
                 hooks::emit(rules_, HookId::construction_removed, {index, c.x, c.y, result.amount});

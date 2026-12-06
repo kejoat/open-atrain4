@@ -761,6 +761,33 @@ Result run(const Demolish& c, const Target& t, bool free) {
     return run_building(req, t, free);
 }
 
+Result run(const BuildingDemolish& c, const Target& t, bool free) {
+    if (c.x < 0 || c.x > 127 || c.ys < -2 * 15 || c.ys > 127 || c.view_level < 0 || c.view_level > 15) {
+        return refuse(Reason::invalid_argument);
+    }
+    const city::DemolishResult r = city::building_demolish(*t.city, *t.state, c.x, c.ys, c.view_level, free);
+    if (r.target == city::DemolishTarget::own) {
+        Result out = from_building(r.remove, *t.city, *t.state, free);
+        if (r.remove.refused_cash) {
+            out.amount = r.total;  // the price box shows what the removal would cost
+        }
+        return out;
+    }
+    if (r.refused_cash) {
+        Result out = refuse(Reason::cannot_afford, 0, kMsgCash);
+        out.amount = r.total;
+        return out;
+    }
+    if (!r.ok()) {
+        Result out = refuse(Reason::building_refused, r.message.a, r.message.b);
+        out.code = r.code;
+        return out;
+    }
+    Result out;
+    out.amount = r.booked;
+    return out;
+}
+
 Result run_land(bool sell, std::int32_t x0, std::int32_t ys0, std::int32_t x1, std::int32_t ys1, std::int32_t view,
                 const Target& t, bool free) {
     const auto cell = [](std::int32_t x, std::int32_t ys) { return x >= 0 && x <= 127 && ys >= -2 * 15 && ys <= 127; };
@@ -1151,9 +1178,9 @@ template <class T>
 constexpr bool kNeedsCity =
     std::is_same_v<T, SharesBuy> || std::is_same_v<T, SharesSell> || std::is_same_v<T, SetViewLevel> ||
     std::is_same_v<T, BuildingPlace> || std::is_same_v<T, BuildingRemove> || std::is_same_v<T, Demolish> ||
-    std::is_same_v<T, BuildingReplace> || std::is_same_v<T, LandBuy> || std::is_same_v<T, LandSell> ||
-    std::is_same_v<T, SubsidiaryMarketOpen> || std::is_same_v<T, GrowthOpen> || std::is_same_v<T, SubsidiaryBuy> ||
-    std::is_same_v<T, SubsidiarySell>;
+    std::is_same_v<T, BuildingReplace> || std::is_same_v<T, BuildingDemolish> || std::is_same_v<T, LandBuy> ||
+    std::is_same_v<T, LandSell> || std::is_same_v<T, SubsidiaryMarketOpen> || std::is_same_v<T, GrowthOpen> ||
+    std::is_same_v<T, SubsidiaryBuy> || std::is_same_v<T, SubsidiarySell>;
 template <class T>
 constexpr bool kNeedsControls = std::is_same_v<T, SetSpeed> || std::is_same_v<T, SetPause>;
 
