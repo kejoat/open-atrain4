@@ -12,6 +12,8 @@
 | P1 Build over others' property | see below | owner idea 2026-12-05 |
 | P2 Ghost preview and removal highlight | **done** (built early, owner decision 2026-12-05): [`../design/ghost-preview.md`](../design/ghost-preview.md) | owner idea 2026-12-05 |
 | P3 Auto-connect slopes | **done** (built early, owner 2026-12-05): see below | owner idea 2026-12-05 |
+| W1 English screenshots for the English website | **after 1.0, not now**: re-capture every screenshot on the English site with the English edition (same scenes, windows and states as the German captures), so the English pages show English game text | owner idea 2026-12-06 |
+| V1 Verify every game fact in the code | **after 1.0, not now**: audit all facts on the website and in the docs that come only from the manual or observation (not yet from code), and verify each against the original's code / oracle / headless DOSBox; mark what stays unverified | owner idea 2026-12-06 |
 
 ## P1 Build over property the player does not own
 
