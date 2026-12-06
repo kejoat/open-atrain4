@@ -71,6 +71,41 @@ struct SuperProject {
     bool operator==(const SuperProject&) const = default;
 };
 
+// Port ships (transport.md 3.8.6): the one ship under way, 20 saved words at 6a1a:0x6420 (AV 0x198C), and the five
+// ship records of the ports, 6a1a:0x6466 + 20 i (AV 0x19B4). All words are i16 like the original's.
+inline constexpr unsigned kShipRecords = 5;
+struct ShipCell {
+    std::int16_t x = 0;
+    std::int16_t y = 0;
+    bool operator==(const ShipCell&) const = default;
+};
+struct ShipRecord {
+    std::int16_t active = 0;  // +0: 1 = a port has this ship
+    ShipCell dock{};          // +2: the dock cell, 2 cells below the port's reference cell
+    std::int16_t dir = 0;     // +6: shore direction d (5, 3, 7, 1), from the dock out towards the entry
+    ShipCell entry{};         // +8: where the ship turns from its course towards the dock
+    std::int16_t in_dir = 0;  // +0x0C: course from the map edge to the entry
+    ShipCell edge{};          // +0x0E: first cell beyond the map edge (start and end of a trip)
+    std::int16_t cargo = 1;   // +0x12: 1 = the next trip arrives with 2 units
+    bool operator==(const ShipRecord&) const = default;
+};
+struct Ships {
+    std::int16_t phase = -1;              // 0x6420: <= 0 idle, 1 approach, 2 dock, 3 at the dock, 4 undock, 5 leave
+    ShipCell mid{};                       // 0x6422: middle of the ship's three cells
+    std::int16_t dir = 0;                 // 0x6426: heading (the bow points this way)
+    std::int16_t cargo = 0;               // 0x6428: material units on board (0..2)
+    std::int16_t hours = 0;               // 0x642A: hours at the dock
+    ShipCell head{};                      // 0x642C
+    ShipCell tail{};                      // 0x6430
+    ShipCell prev_mid{};                  // 0x6434: the cells before the last move (cleared when left)
+    ShipCell prev_head{};                 // 0x6438
+    ShipCell prev_tail{};                 // 0x643C
+    std::int16_t current = 0;             // 0x6440: record of the ship under way (0..4)
+    std::array<std::int16_t, 3> spare{};  // 0x6442..0x6447: saved, never used
+    std::array<ShipRecord, kShipRecords> records{};
+    bool operator==(const Ships&) const = default;
+};
+
 // Game end result of check_game_end (11).
 enum class Outcome : std::uint8_t { running, won, lost, invalid_state };
 
@@ -174,6 +209,9 @@ struct GameState {
 
     // --- Super Projects HGV (0) and Schwebebahn (1), super-projects.md ---
     std::array<SuperProject, kSuperProjects> super_projects{};
+
+    // --- port ships (transport.md 3.8.6) ---
+    Ships ships{};
 
     // Returns a description of the first violated invariant (date ranges, array indices), nullopt if consistent.
     [[nodiscard]] std::optional<std::string> validate() const;

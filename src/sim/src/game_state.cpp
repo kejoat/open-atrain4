@@ -32,6 +32,9 @@ std::optional<std::string> GameState::validate() const {
     if (vehicle_slot >= kVehicleSlots) {
         return std::format("vehicle slot {} outside 0..51", vehicle_slot);
     }
+    if (ships.current < 0 || ships.current >= static_cast<int>(kShipRecords)) {
+        return std::format("ship record index {} outside 0..4", ships.current);  // the original reads past the table
+    }
     return std::nullopt;
 }
 

@@ -9,6 +9,7 @@
 #include "oa4/sim/city/land.hpp"
 #include "oa4/sim/city/market.hpp"
 #include "oa4/sim/city/news.hpp"
+#include "oa4/sim/city/ships.hpp"
 #include "oa4/sim/city/subsidiaries.hpp"
 #include "oa4/sim/mod_hooks.hpp"
 
@@ -138,6 +139,12 @@ void CityWorld::on_vehicle_step(GameState& state, unsigned slot) {
             (void)news_event(*city_, state, static_cast<unsigned>(e.a));
         }
     }
+}
+
+void CityWorld::on_ships(GameState& state) {
+    last_state_ = &state;
+    ships_tick(*city_, state);
+    inner_->on_ships(state);
 }
 
 void CityWorld::on_town_growth(GameState& state) {

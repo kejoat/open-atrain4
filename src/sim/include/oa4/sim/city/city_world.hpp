@@ -34,6 +34,7 @@ public:
     void on_month_start(GameState& state) override { inner_->on_month_start(state); }
     void on_fiscal_year_close(GameState& state) override;
     void on_vehicle_step(GameState& state, unsigned slot) override;
+    void on_ships(GameState& state) override;
     void on_super_projects(GameState& state) override { inner_->on_super_projects(state); }
     void on_town_growth(GameState& state) override;
     // New game (economy.md 12): the subsidiary market list (step 4), the first stock prices (step 6), and the

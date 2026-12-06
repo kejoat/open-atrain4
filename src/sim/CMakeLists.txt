@@ -23,6 +23,7 @@ openA4_add_module(sim
         src/city/land.cpp
         src/city/market.cpp
         src/city/news.cpp
+        src/city/ships.cpp
         src/city/state.cpp
         src/city/subsidiaries.cpp
         src/city/tables.cpp

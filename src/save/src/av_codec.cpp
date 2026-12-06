@@ -213,6 +213,37 @@ void visit(Fields& f, sim::GameState& s) {
         }
         f.w(0x12F6 + 2 * p, r.lines[0]);
     }
+    // Port ships (transport.md 3.8.6): 6a1a:0x6420..0x6447 at 0x198C, the five records 6a1a:0x6466 at 0x19B4.
+    sim::Ships& sh = s.ships;
+    const auto cell = [&f](std::size_t off, sim::ShipCell& c) {
+        f.w(off, c.x);
+        f.w(off + 2, c.y);
+    };
+    f.w(0x198C, sh.phase);
+    cell(0x198E, sh.mid);
+    f.w(0x1992, sh.dir);
+    f.w(0x1994, sh.cargo);
+    f.w(0x1996, sh.hours);
+    cell(0x1998, sh.head);
+    cell(0x199C, sh.tail);
+    cell(0x19A0, sh.prev_mid);
+    cell(0x19A4, sh.prev_head);
+    cell(0x19A8, sh.prev_tail);
+    f.w(0x19AC, sh.current);
+    for (std::size_t k = 0; k < sh.spare.size(); ++k) {
+        f.w(0x19AE + 2 * k, sh.spare[k]);
+    }
+    for (std::size_t i = 0; i < sim::kShipRecords; ++i) {
+        sim::ShipRecord& r = sh.records[i];
+        const std::size_t base = 0x19B4 + 0x14 * i;
+        f.w(base, r.active);
+        cell(base + 0x02, r.dock);
+        f.w(base + 0x06, r.dir);
+        cell(base + 0x08, r.entry);
+        f.w(base + 0x0C, r.in_dir);
+        cell(base + 0x0E, r.edge);
+        f.w(base + 0x12, r.cargo);
+    }
 }
 
 [[nodiscard]] std::int16_t check_of(std::span<const std::uint8_t> b) noexcept {

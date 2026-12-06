@@ -55,6 +55,7 @@ void World::on_fiscal_year_close(GameState& /*state*/) {
 void World::on_vehicle_step(GameState& /*state*/, unsigned /*slot*/) {
     OA4_WORLD_TODO("vehicle_step M6");
 }
+void World::on_ships(GameState& /*state*/) {}
 void World::on_super_projects(GameState& /*state*/) {}
 void World::on_town_growth(GameState& /*state*/) {
     OA4_WORLD_TODO("town growth M3");

@@ -9,6 +9,7 @@
 #include "detail.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/sim/arith.hpp"
+#include "oa4/sim/city/ships.hpp"
 #include "oa4/sim/city/trading.hpp"
 #include "oa4/sim/economy.hpp"
 #include "oa4/sim/transport/commerce.hpp"
@@ -479,66 +480,6 @@ void restore_water(City& city, BuildingClass cls, int which, Cell c, int level) 
     });
 }
 
-// 41ce:0e0a: the sprite at level 3 for the ship walk; the map border rows / columns and outside read as water, a
-// water cell with a track piece reads as the piece.
-std::uint8_t sea_sprite(const City& city, Cell c) {
-    if (c.x <= 0 || c.y <= 0 || c.x > 126 || c.y > 125) {
-        return kWater;
-    }
-    const std::uint8_t s = sprite(city, c, 3);
-    if (s == kWater && track(city, c, 3) != kNoSprite) {
-        return track(city, c, 3);
-    }
-    return s;
-}
-
-// 41ce:0342: water from c in direction d until the map is left.
-bool open_sea(const City& city, int d, Cell c) {
-    for (int n = 0;; ++n) {
-        if (sea_sprite(city, c) != kWater) {
-            return false;
-        }
-        c = step(city, c, d);
-        if (c.x < 0 || c.y < 0 || c.x > 127 || c.y > 127 || n + 1 > 127) {
-            return true;
-        }
-    }
-}
-
-// 41ce:0054: the direction of shore side s.
-int side_direction(int side) {
-    static constexpr std::array<int, 4> kDir{5, 3, 7, 1};
-    return kDir[static_cast<std::size_t>(side & 3)];
-}
-
-// 41ce:0254: the way out to the open sea of a port with shore side s (3.8.5e); -1 = none.
-int ship_direction(const City& city, Cell dock, int side) {
-    const int d = side_direction(side);
-    const int u = (d + 2) & 7;
-    const int w = (u + 4) & 7;
-    const Cell n1 = step(city, dock, d);
-    if (open_sea(city, u, n1)) {
-        return w + 16;
-    }
-    if (open_sea(city, w, n1)) {
-        return u + 16;
-    }
-    if (open_sea(city, u, dock)) {
-        return w;
-    }
-    if (open_sea(city, w, dock)) {
-        return u;
-    }
-    const Cell n2 = step(city, n1, d);
-    if (open_sea(city, u, n2)) {
-        return w + 32;
-    }
-    if (open_sea(city, w, n2)) {
-        return u + 32;
-    }
-    return -1;
-}
-
 // 138a: new subsidiary of the id's category (counter 2, last year 100); -1 when the table is full.
 int add_subsidiary(City& city, int id, Cell c) {
     const int cat = building_category(id);
@@ -860,11 +801,10 @@ void click(City& city, GameState& state, const BuildingRequest& req, bool free, 
         if (out.cls == BuildingClass::port) {
             const Cell dock{.x = c.x, .y = c.y + 2};
             // 41ce:0254 only decides whether a ship comes; the ship record gets the side's direction (41ce:0054).
-            if (ship_direction(city, dock, out.side) >= 0) {
-                out.effects.push_back({.kind = BuildingEffect::Kind::ship_add,
-                                       .x = dock.x,
-                                       .y = dock.y,
-                                       .dir = side_direction(out.side)});
+            const int d = shore_direction(out.side);
+            if (ship_route(city, dock.x, dock.y, d) >= 0) {
+                (void)ship_add(city, state, dock.x, dock.y, d);
+                out.effects.push_back({.kind = BuildingEffect::Kind::ship_add, .x = dock.x, .y = dock.y, .dir = d});
             }
         }
         if (out.id == 0x97 && city.state.subs.count[13] == 1) {
@@ -892,6 +832,7 @@ void click(City& city, GameState& state, const BuildingRequest& req, bool free, 
             restore_water(city, out.cls, which - 1, c, out.level);
         }
         if (out.cls == BuildingClass::port) {
+            ships_remove(state, c.x, c.y + 2);
             out.effects.push_back({.kind = BuildingEffect::Kind::ships_remove, .x = c.x, .y = c.y + 2});
         }
         return;

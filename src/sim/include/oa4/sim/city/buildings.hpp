@@ -40,7 +40,8 @@ struct BuildingRequest {
     int view_level = 3;
 };
 
-// Effects on state the remake does not model yet (port ships, airport planes): reported, not applied.
+// Effects beside the map and the subsidiaries, reported for the callers: the port ship records are already applied
+// (city/ships.hpp); the airport planes are not modelled yet.
 struct BuildingEffect {
     enum class Kind : std::uint8_t { ship_add, ships_remove, planes_place, planes_remove };
     Kind kind = Kind::ship_add;
