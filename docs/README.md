@@ -17,6 +17,8 @@ Project documentation for the modernized version.
 - [`roadmap/m9.md`](roadmap/m9.md): work packages of M9 (map editor: terrain, catalogue, towers, tracks, stations,
   vehicles, scenario settings, validator, `MAPnn` and mod package export, DOSBox acceptance).
 - [`roadmap/dependencies.md`](roadmap/dependencies.md): dependency map and parallel tracks of all milestones.
+- [`roadmap/parity-1.0.md`](roadmap/parity-1.0.md): every known difference between Classic mode and the original,
+  how parity was verified, and the blockers for 1.0.
 - [`design/`](design/): design proposals before they are built:
   [`design/mod-api.md`](design/mod-api.md) (mod system and Lua API: layers, sandbox, determinism, hooks, `mod.json`
   schema, open decisions), [`design/map-editor.md`](design/map-editor.md) (map editor: architecture, data flow,
@@ -32,6 +34,7 @@ Project documentation for the modernized version.
 - [`editions.md`](editions.md): comparison of the known editions (files, maps, texts, EXE builds, candidate options,
   importer merge rules).
 - [`building.md`](building.md): how to build and test OpenA4 on Windows and Linux.
+- [`release.md`](release.md): release checklist (version bump, release notes, tag, draft release, signing, website).
 - [`installer.md`](installer.md): installing OpenA4 and importing the player's original game (setup, AppImage,
   first-run import screen, sources, editions, data folder layout, verification, merge rules,
   `openA4 --import`, `openA4-cli import`/`identify`).

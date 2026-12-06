@@ -69,7 +69,7 @@ in-game dialog, or the in-game dialog only.
   attaches to it, so `--help`, `--version` and `--import` still print there.
 - **CI** builds both packages only on manual runs (`workflow_dispatch`), smoke-tests them (silent install, `--version`,
   first start without data, uninstall) and keeps them as CI artifacts for 7 days. Nothing is attached to a GitHub
-  Release or uploaded elsewhere (ADR 0013).
+  Release or uploaded elsewhere (ADR 0013); only a version tag makes a draft release (amendment below).
 - **Tool pinning**: Inno Setup 7.1.1, appimagetool 1.9.1 and the type-2 runtime 20251108 are downloaded by URL and
   checked against SHA-256 hashes (in `ci.yml` and `build-appimage.sh`).
 
@@ -93,6 +93,17 @@ in-game dialog, or the in-game dialog only.
 - **Linux packaging for 1.0: AppImage only** (no .deb, no Flatpak).
 
 They settle open decisions 1 (Windows signing; AppImage GPG signing is not part of it) and 3 below.
+
+## Amendment 2026-12-06: draft releases from version tags
+
+- Status: prepared by Claude (release preparation M10); takes effect only when the owner pushes a `v*` tag.
+- The package jobs moved into the reusable workflow `package.yml`; `ci.yml` still runs them only manually (CI
+  artifacts, 7 days). New `release.yml`, triggered **only** by a pushed `v*` tag: checks that the tag names the CMake
+  version, runs the game-data guard, writes release notes from the Conventional Commits (`scripts/release/changelog.py`),
+  builds and smoke-tests both packages and creates a **draft** GitHub release with them and `SHA256SUMS.txt`.
+  Publishing stays a manual owner step, so ADR 0013 holds: nothing becomes public before the owner publishes 1.0.
+- Signing hook: the release job warns while the installer is unsigned; the repository variable
+  `OPENA4_REQUIRE_SIGNING` = `true` makes it fail until the SignPath step exists. Process: [`../release.md`](../release.md).
 
 ## Open owner decisions
 

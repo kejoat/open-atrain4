@@ -588,16 +588,18 @@ The inputs a mod or a foreign save controls have libFuzzer targets (`fuzz_manife
 | `windows` | `build.ps1` with `windows-debug` and `windows-asan` |
 | `linux` | `build.sh` with `linux-gcc-debug` and `linux-clang-sanitize` (Ubuntu 24.04, with the SDL3 window-system packages); the sanitizer build also builds the libFuzzer targets and runs their `fuzz-smoke.*` ctests |
 | `macos` | `macos-clang-debug` (AppleClang), build + unit tests, allowed to fail (ADR 0005); Homebrew tools: `ninja pkg-config autoconf autoconf-archive automake libtool`, with libtool's `gnubin` folder in the PATH (libsodium's port runs `autoreconf`, which needs the plain `libtoolize`) |
-| `package-windows` | manual runs only: `windows-release`, Inno Setup installer, silent install/uninstall smoke test, CI artifact (7 days) |
-| `package-linux` | manual runs only: `linux-gcc-release`, AppImage, `--version` and first-start smoke test, CI artifact (7 days) |
+| `package` | manual runs only, the reusable workflow `package.yml`: **Windows installer** (`windows-release`, Inno Setup, silent install/uninstall smoke test) and **Linux AppImage** (`linux-gcc-release`, `--version` and first-start smoke test), CI artifacts (7 days) |
 
-The package jobs run with `gh workflow run ci.yml --ref <branch>`; their artifacts are never published (ADR 0013).
+The package jobs run with `gh workflow run ci.yml --ref <branch>`; their artifacts are not published. Release builds
+come from `.github/workflows/release.yml`, which runs only for a pushed `v*` tag and creates a **draft** GitHub release
+from `package.yml`'s packages (the release process: [`release.md`](release.md)).
 
 Compiles are cached with **sccache** (`mozilla-actions/sccache-action`, GitHub Actions cache backend) on Windows (both presets, ASan included), Linux and macOS: the jobs set `CMAKE_C/CXX_COMPILER_LAUNCHER=sccache`, so local builds are unaffected. MSVC needs debug info embedded in the objects instead of a shared PDB, which the CI jobs request with `OPENA4_EMBED_DEBUG_INFO=1` (`CMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded`, see `cmake/OpenA4Options.cmake`; local builds keep `/Zi`). The package jobs do not use sccache. vcpkg binary packages and downloads are cached with `actions/cache` (key: OS, preset, hash of `vcpkg.json`, which
 contains the vcpkg baseline, and of the overlay ports in `cmake/vcpkg-ports`). Locally:
 
 ```bash
 py -3 -I -m unittest discover scripts/ci          # guard unit tests
+py -3 -I -m unittest discover scripts/release     # release-notes script tests
 py -3 -I scripts/ci/check_no_game_data.py --all    # every tracked file (or --base <rev> for a diff)
 py -3 -I scripts/ci/make_known_hashes.py           # regenerate/extend the hash list from the local game copies
 ```
@@ -609,7 +611,8 @@ ADR [0018](decisions/0018-installers.md). Both packages are built from the relea
 `share/doc/OpenA4/` with `LICENSE`, `COMMERCIAL.md`, `README.md`, `THIRD_PARTY_NOTICES.md` and `licenses/<port>.txt`, the
 licence of every vcpkg library of the build). No game data is ever part of it. The version is the
 `project(OpenA4 VERSION ...)` in `CMakeLists.txt`, the only place it is set; the scripts read it from
-`openA4 --version`. Output goes to `local/package/` (git-ignored); nothing is uploaded.
+`openA4 --version`. Output goes to `local/package/` (git-ignored); nothing is uploaded. Version bump, release notes,
+tag and draft release: [`release.md`](release.md).
 
 **Windows installer** (Inno Setup 7.1.1; once: download `innosetup-7.1.1-x64.exe` from jrsoftware.org, SHA-256
 `8A5A6711C3766A6E5FB74F280BA0E3551E719CE94538D901FDBD1F8F9920B3F0`, signed by Pyrsys B.V., and install it per user

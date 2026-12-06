@@ -1,0 +1,115 @@
+# Draft GitHub release for a pushed version tag (docs/release.md). Only the owner pushes v* tags (ADR 0013: releases
+# from 1.0 on, with the owner's approval). The workflow checks that the tag names the CMake project version, builds and
+# smoke-tests both packages through package.yml, writes the release notes from the Conventional Commits since the
+# previous tag and creates a DRAFT release with the packages and their SHA-256 sums attached. Publishing the draft is
+# a manual step on GitHub; nothing here publishes, uploads elsewhere or pushes.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: version check, release notes
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # history and tags for the release notes
+      - id: version
+        name: Tag = CMake project version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          # The one place of the version is project(OpenA4 VERSION x.y.z) in CMakeLists.txt (ADR 0018).
+          cmake_version="$(sed -nE 's/^[[:space:]]*VERSION[[:space:]]+([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' CMakeLists.txt | head -1)"
+          if [[ ! "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::tag '$TAG' is not v<major>.<minor>.<patch> or v<major>.<minor>.<patch>-<pre-release>"; exit 1
+          fi
+          tag_version="${BASH_REMATCH[1]}"
+          if [ "$tag_version" != "$cmake_version" ]; then
+            echo "::error::tag $TAG does not match VERSION $cmake_version in CMakeLists.txt (bump it first, docs/release.md)"
+            exit 1
+          fi
+          echo "version=$tag_version" >> "$GITHUB_OUTPUT"
+          if [ -n "${BASH_REMATCH[2]}" ]; then echo "prerelease=true"; else echo "prerelease=false"; fi >> "$GITHUB_OUTPUT"
+          echo "release $TAG (version $tag_version)"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: No game data in the tagged tree
+        run: python3 -I scripts/ci/check_no_game_data.py --all --verbose
+      - name: Release notes from the Conventional Commits
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          python3 -I scripts/release/changelog.py --to "$TAG" --version "${TAG#v}" --output release-notes.md --verbose
+          cat release-notes.md
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: release-notes.md
+          retention-days: 30
+          if-no-files-found: error
+
+  package:
+    name: packages
+    needs: prepare
+    uses: ./.github/workflows/package.yml
+    with:
+      retention-days: 30
+
+  release:
+    name: draft GitHub release
+    needs: [prepare, package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the draft release and upload its assets
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      # Signing hook (ADR 0018: Windows signing through the SignPath Foundation, applied for shortly before 1.0; the
+      # AppImage stays unsigned). Once it is set up, a job between "package" and "release" submits the installer to
+      # SignPath (their GitHub action, pinned by commit SHA) and this job takes the signed installer instead. Setting the
+      # repository variable OPENA4_REQUIRE_SIGNING to true then stops an unsigned installer from reaching a release.
+      - name: Signing status
+        env:
+          REQUIRE_SIGNING: ${{ vars.OPENA4_REQUIRE_SIGNING }}
+        run: |
+          if [ "$REQUIRE_SIGNING" = true ]; then
+            echo "::error::OPENA4_REQUIRE_SIGNING is set, but no signing step is configured yet (docs/release.md)"; exit 1
+          fi
+          echo "::warning::the Windows installer is unsigned (SignPath not set up yet, docs/release.md)"
+      - name: Checksums
+        working-directory: dist
+        run: |
+          ls -l
+          sha256sum OpenA4-*-setup-x64.exe OpenA4-*-x86_64.AppImage > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Create the draft release (never published here)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::a release for $TAG exists already; delete that draft on GitHub to build it again"; exit 1
+          fi
+          flags=(--draft --verify-tag --title "OpenA4 ${TAG#v}" --notes-file dist/release-notes.md)
+          if [ "$PRERELEASE" = true ]; then flags+=(--prerelease); fi
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" "${flags[@]}" \
+            dist/OpenA4-*-setup-x64.exe dist/OpenA4-*-x86_64.AppImage dist/SHA256SUMS.txt
+          echo "draft release created: review and publish it on GitHub (docs/release.md)"
