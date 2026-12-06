@@ -1,6 +1,7 @@
 #pragma once
 // Title screen and System menu (docs/spec/ui.md section 5). A non-blocking state machine: the original runs modal
 // loops inside its tick, here `update()` is called once per frame after the input events were fed to the router.
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -14,11 +15,17 @@
 
 namespace oa4::ui {
 
-// The list-row hook of the Neues Spiel / Spiel laden windows (ui.md 5.4: "the entry names are drawn by the window
-// hook"; how the original draws them is not in the spec). Each row box 1001..1010 of `window` (drawn at `at`) is
-// refilled with the button grey and gets its text left-aligned like a `b` box (ASC16L, black, glyph at x + 1,
-// y + 3). Rows beyond `rows` are left blank; a window without a row box skips that row (logged at DEBUG).
+// The list-row hook of the Neues Spiel / Spiel laden / Spiel sichern windows (ui.md 5.4, hooks 4917:0cf8 and
+// 4917:0fe0). Each row box 1001..1010 of `window` (drawn at `at`) is refilled with the button grey and gets its text
+// (ASC16L, black, glyph at x + 1, y + 3). A row with tab characters is a save-slot row of fields: the first field
+// left-aligned like that, field k right-aligned so that its last glyph ends at at.x + kSaveFieldEnds[k - 1] (the
+// original's number, date and time printers; "PL\t-\t-- --- -----\t--:--" is an empty slot). Rows beyond `rows`
+// are left blank; a window without a row box skips that row (logged at DEBUG).
+inline constexpr std::array<std::int32_t, 3> kSaveFieldEnds{104, 208, 256};
 void draw_list_rows(Desktop& desktop, const DrawnWindow& window, render::Point at, std::span<const std::string> rows);
+// The drive letter of the list window's drive box: ASC16S glyph `drive` with its colon after it in the window
+// picture, as an opaque 10-row cell (black on the box grey) at window (14, 29) (4917:0fe0).
+void draw_list_drive(Desktop& desktop, render::Point at, char drive);
 
 // Remake extra (ui.md 5.4): the scroll column of a list window with more than ten entries, in the look of the
 // original's list arrows (A4.FMT window 81: `C` boxes 13 x 21 with the arrow glyphs `vw` / `xy`, the dotted `P` track
@@ -60,6 +67,10 @@ public:
     // rows as in A4.FMT. More than ten rows make the list scroll (remake extra, ui.md 5.4): the window shows rows
     // list_top() .. list_top() + 9, row box 1001 + i is entry list_top() + i.
     std::function<std::vector<std::string>(std::uint16_t item)> list_rows;
+    // The drive letter shown in the list window of a menu item ('\0' or empty hook = none drawn).
+    std::function<char(std::uint16_t item)> list_drive;
+    // Called when a list window opens, before its rows are drawn (the new-game list starts at its first drive).
+    std::function<void(std::uint16_t item)> on_list_open;
     VoiceHooks voice;
     bool has_game = false;
     // Remake items, inserted after Optionen (system_menu.hpp); a change takes effect when the menu opens next.
@@ -83,8 +94,16 @@ public:
     // Closes an open list window and the menu (backgrounds restored, on_menu_closed not called), e.g. after a game
     // was started or loaded from the list.
     void close(Desktop& desktop);
-    // Redraws the rows of the open list window (after the entries changed, e.g. a game was saved).
-    void refresh_list(Desktop& desktop);
+    // A menu item opened its own window over the menu: the menu stays drawn behind it (the original runs the
+    // sub-window's loop inside the menu loop, ui.md 5.3) but polls nothing until uncover(), when the window has
+    // closed and the menu takes the input again. No-op without an open menu.
+    void cover() noexcept;
+    void uncover() noexcept;
+    // True while a sub-window covers the menu (false while a message box of the flow is open over it).
+    [[nodiscard]] bool covered() const noexcept { return covered_ && state_ == State::menu; }
+    // Redraws the rows and the drive letter of the open list window (after the entries changed, e.g. a game was
+    // saved, or the drive box was clicked); `to_top` starts the list at its first entry again.
+    void refresh_list(Desktop& desktop, bool to_top = false);
     // Scrolls the open list window by `rows` entries (> 0 = down; the mouse wheel and the arrows), kept inside the
     // list. Returns false when nothing moved (no list window, ten entries or fewer, already at the end).
     bool scroll_list(Desktop& desktop, int rows);
@@ -117,6 +136,7 @@ private:
     State state_ = State::closed;
     State resume_ = State::menu;
     bool menu_open_ = false;
+    bool covered_ = false;
     bool quit_ = false;
     HitTable menu_table_;
     DrawnWindow list_;

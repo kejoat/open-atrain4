@@ -133,6 +133,7 @@ inline constexpr std::uint16_t bank = 0x8E;
 inline constexpr std::uint16_t satellite = 0x94;  // Ctrl-S
 inline constexpr std::uint16_t map_view = 0xA0;
 inline constexpr std::uint16_t tool_first = 0x100;  // + k: tool k of the left sub-menus (ui.md 9, 16)
+inline constexpr std::uint16_t tool_last = 0x11A;   // tool 26
 inline constexpr std::uint16_t rule_info = 0x1F2;   // the Patches page with an info box open (--press)
 }  // namespace code
 
@@ -311,6 +312,8 @@ private:
     void set_zoom_level(ui::MapZoom level, render::Point anchor);
     void update_map_screen(std::int64_t elapsed_us, bool mouse_inside);
     void dispatch(std::uint16_t code);
+    // The poll's event with the tool cells acting on the release (armed_tool_); 0 while a cell is held.
+    [[nodiscard]] std::uint16_t release_tool_click(const ui::PollResult& r);
     void run_ticks(std::int64_t elapsed_us);
     void run_due_ticks(std::uint32_t due);
     void frame_inner(std::int64_t elapsed_us, bool mouse_inside);
@@ -371,6 +374,14 @@ private:
     void open_support_bundle();
     // The maps of the new-game list: the original's and those of mods that are loaded.
     [[nodiscard]] std::vector<std::size_t> new_game_maps() const;
+    // The maps of one drive of the new-game list (ui.md 5.4; the remake's drive mapping is in map_drives()).
+    struct MapDrive {
+        char letter = 'D';
+        std::vector<std::size_t> maps;  // indexes into config_.maps
+    };
+    [[nodiscard]] std::vector<MapDrive> map_drives() const;
+    // The drive letter shown in the list window of System-menu item `item`.
+    [[nodiscard]] char list_drive(std::uint16_t item) const;
     // Rule options page: editable on the title screen, read-only in a running game.
     void open_rules(RuleMode mode);
     [[nodiscard]] ModalWindow rules_window();
@@ -424,6 +435,10 @@ private:
     bool map_dirty_ = false;
     bool return_to_title_ = false;
     bool menu_return_ = false;  // reopen the System menu when the current window closes (title screen)
+    // A sub-menu tool cell pressed on the map screen: its tool opens when the button is released over the same cell
+    // (ui.md 9), so the new tool window never sees that click. 0 = none.
+    std::uint16_t armed_tool_ = 0;
+    std::size_t drive_ = 0;  // the new-game list's drive (index into map_drives())
 
     ui::TitleFlow flow_;
     std::unique_ptr<ModsPage> mods_page_;

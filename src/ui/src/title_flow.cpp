@@ -32,10 +32,36 @@ void draw_list_rows(Desktop& desktop, const DrawnWindow& window, render::Point a
         const std::int32_t x1 = at.x + box->x1;
         const std::int32_t y1 = at.y + box->y1;
         desktop.canvas().box(x1, y1, at.x + box->x2, at.y + box->y2, colour::grey);
-        if (font != nullptr && i < rows.size()) {
-            draw_text16(desktop.canvas(), *font, rows[i], x1 + 1, y1 + 3, colour::black);
+        if (font == nullptr || i >= rows.size()) {
+            continue;
+        }
+        const std::string_view row = rows[i];
+        std::size_t start = 0;
+        for (std::size_t field = 0; start <= row.size(); ++field) {
+            const std::size_t end = std::min(row.find('\t', start), row.size());
+            const std::string_view text = row.substr(start, end - start);
+            start = end + 1;
+            if (field > kSaveFieldEnds.size()) {
+                OA4_LOG_DEBUG("ui", "list row {}: field {} has no place; not drawn", i, field);
+                continue;
+            }
+            const std::int32_t right = field == 0 ? 0 : at.x + kSaveFieldEnds[field - 1];
+            const std::int32_t x = field == 0 ? x1 + 1 : right - 8 * static_cast<std::int32_t>(text.size());
+            draw_text16(desktop.canvas(), *font, text, x, y1 + 3, colour::black);
         }
     }
+}
+
+void draw_list_drive(Desktop& desktop, render::Point at, char drive) {
+    const formats::BitmapFont* font = desktop.resources().fonts.asc16s;
+    if (font == nullptr || drive == '\0') {
+        return;
+    }
+    const CursorPause pause(desktop);
+    const bool hovered = desktop.hover().suspend(desktop.canvas());
+    desktop.canvas().glyph_inverse(*font, static_cast<std::uint8_t>(drive), at.x + 14, at.y + 29, colour::grey, 10,
+                                   colour::black);
+    desktop.hover().resume(desktop.canvas(), hovered);
 }
 
 void draw_scroll_column(Desktop& desktop, render::Point at, const ScrollColumn& column, std::size_t top,
@@ -139,6 +165,20 @@ void TitleFlow::open_menu(Desktop& desktop) {
     state_ = State::menu;
 }
 
+void TitleFlow::cover() noexcept {
+    if (menu_open_ && state_ == State::menu) {
+        OA4_LOG_DEBUG("ui", "System menu covered by a sub-window");
+        covered_ = true;
+    }
+}
+
+void TitleFlow::uncover() noexcept {
+    if (covered_) {
+        OA4_LOG_DEBUG("ui", "System menu active again");
+    }
+    covered_ = false;
+}
+
 void TitleFlow::close_menu(Desktop& desktop) {
     {
         const CursorPause pause(desktop);
@@ -146,6 +186,7 @@ void TitleFlow::close_menu(Desktop& desktop) {
         desktop.stack().restore(desktop.canvas(), system_menu::background_id, open_menu_x_, system_menu::y);
     }
     menu_open_ = false;
+    covered_ = false;
     state_ = State::closed;
 }
 
@@ -173,7 +214,11 @@ void TitleFlow::close(Desktop& desktop) {
 }
 
 void TitleFlow::open_list_window(Desktop& desktop, std::uint16_t id) {
-    list_window_id_ = id == system_menu::new_game ? 0U : 1U;
+    // A4.FMT windows 0 NEUES SPIEL, 1 SPIEL LADEN, 2 SPIEL SICHERN (same boxes, 2 is 5 rows shorter).
+    list_window_id_ = id == system_menu::new_game ? 0U : id == system_menu::save_game ? 2U : 1U;
+    if (on_list_open) {
+        on_list_open(id);
+    }
     list_item_ = id;
     list_pos_ = subwindow_position(id);
     list_ = desktop.open_window(list_window_id_, list_pos_.x, list_pos_.y);
@@ -183,9 +228,15 @@ void TitleFlow::open_list_window(Desktop& desktop, std::uint16_t id) {
     refresh_list(desktop);
 }
 
-void TitleFlow::refresh_list(Desktop& desktop) {
+void TitleFlow::refresh_list(Desktop& desktop, bool to_top) {
     if (state_ != State::list_window || !list_rows) {
         return;
+    }
+    if (to_top) {
+        list_top_ = 0;
+    }
+    if (list_drive) {
+        draw_list_drive(desktop, list_pos_, list_drive(list_item_));
     }
     list_entries_ = list_rows(list_item_);
     const std::size_t count = list_entries_.size();
@@ -232,6 +283,9 @@ void TitleFlow::show_message(Desktop& desktop, const ResolvedMessage& message) {
 }
 
 void TitleFlow::update(Desktop& desktop) {
+    if (covered_ && state_ == State::menu) {
+        return;  // a sub-window over the menu has the input
+    }
     switch (state_) {
         case State::closed:
             return;

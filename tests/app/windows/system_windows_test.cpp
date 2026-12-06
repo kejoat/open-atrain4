@@ -28,7 +28,7 @@ public:
     [[nodiscard]] render::Point menu_window_position(std::uint16_t item, render::Size size) const override {
         return item == 0 ? render::Point{(640 - size.w) / 2, (480 - size.h) / 2} : render::Point{240, 100};
     }
-    void close_system_menu() override { ++menu_closed; }
+    void cover_system_menu() override { ++menu_closed; }
     void request_quit() override { ++quit; }
 
     app::Settings settings_{};

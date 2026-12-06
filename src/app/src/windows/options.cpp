@@ -150,7 +150,7 @@ public:
         }
         build(ctx);
         at_ = sys_->menu_window_position(kMenuItem, {kWidth, kHeight});
-        sys_->close_system_menu();
+        sys_->cover_system_menu();
         set_hit_offset(at_);
         ui::Desktop& desk = ctx.desktop();
         {

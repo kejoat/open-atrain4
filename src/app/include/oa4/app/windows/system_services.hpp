@@ -53,9 +53,9 @@ public:
     [[nodiscard]] virtual SystemUiState& ui_state() = 0;
     // Top-left corner of the window of System-menu item `item` (ui.md 5.3, 17) for a window of `size`.
     [[nodiscard]] virtual render::Point menu_window_position(std::uint16_t item, render::Size size) const = 0;
-    // The window opens from the System menu: the menu goes away (on the title screen it returns when the window
-    // closes) and the window owns the screen.
-    virtual void close_system_menu() = 0;
+    // The window opens from the System menu: the menu stays drawn behind it (the original's sub-window loops run
+    // inside the menu loop, ui.md 5.3) and takes the input again when the window closes.
+    virtual void cover_system_menu() = 0;
     // Beenden confirmed.
     virtual void request_quit() = 0;
     // Remake extra of the Beenden window: end the running game and show the title screen. Default: no game to end.

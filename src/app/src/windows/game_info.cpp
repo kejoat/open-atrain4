@@ -151,7 +151,7 @@ public:
         menu_at_ = sys_ != nullptr ? sys_->menu_window_position(kMenuEvent, kMenuSize) : render::Point{240, 112};
         page_at_ = sys_ != nullptr ? sys_->menu_window_position(0, kPageAnchor) : render::Point{32, 96};
         if (sys_ != nullptr) {
-            sys_->close_system_menu();
+            sys_->cover_system_menu();
         }
         try {
             if (start_) {
@@ -304,6 +304,7 @@ private:
         close_fmt_windows(ctx);  // window 5 goes; the strip stays until the whole window closes
         page_ = page;
         page_open_ = true;
+        marked_scale_ = scale_;
         set_hit_offset(page_at_);
         draw_fmt(ctx, 6U + static_cast<std::uint32_t>(page), page_at_);
         if (page != Page::diagram) {
@@ -456,7 +457,10 @@ private:
             const formats::FmtWindow& window = fmt->window(id);
             switch (page_) {
                 case Page::overview:
-                    sysui::paint_chosen(desk.canvas(), desk.resources().fonts, window, page_at_, scale_ == 8 ? 0U : 1U);
+                    // The green mark shows the scale the page opened with: a click on 1/8 or 1/4 redraws the map
+                    // but not the mark (verified in the original, headless capture 2026-12-06).
+                    sysui::paint_chosen(desk.canvas(), desk.resources().fonts, window, page_at_,
+                                        marked_scale_ == 8 ? 0U : 1U);
                     break;
                 case Page::lines:
                     sysui::paint_chosen(desk.canvas(), desk.resources().fonts, window, page_at_,
@@ -944,6 +948,7 @@ private:
     bool music_ = false;
     Page page_ = Page::overview;
     int scale_ = 4;                                   // MASSSTAB: 8 = 1/8, 4 = 1/4 (the capture's default is 1/4)
+    int marked_scale_ = 4;                            // the scale marked green: scale_ when the page opened
     bool lines_buses_ = false;                        // ZUEGE / BUSSE of the line map
     int vehicle_ = 0;                                 // chosen vehicle (DS:0xA28E): 0..29 trains, 30..49 buses
     int first_row_ = 0;                               // first visible timetable row (DS:0x0320)

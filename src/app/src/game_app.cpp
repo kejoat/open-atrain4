@@ -109,12 +109,7 @@ public:
         }
         return at;
     }
-    void close_system_menu() override {
-        if (app_.desk_) {
-            app_.flow_.close(*app_.desk_);
-        }
-        app_.menu_return_ = app_.screen_ == Screen::title;  // the title screen shows the menu again afterwards
-    }
+    void cover_system_menu() override { app_.flow_.cover(); }
     void request_quit() override { app_.flow_.request_quit(); }
     void return_to_main_menu() override { app_.end_to_main_menu(); }
     [[nodiscard]] bool game_unsaved() const override { return app_.game_unsaved(); }
@@ -364,6 +359,12 @@ void GameApp::reset_flow() {
     flow_ = ui::TitleFlow{};
     flow_.on_item = [this](ui::TitleFlow&, ui::Desktop&, std::uint16_t c) { on_menu_item(c); };
     flow_.list_rows = [this](std::uint16_t item) { return list_rows(item); };
+    flow_.list_drive = [this](std::uint16_t item) { return list_drive(item); };
+    flow_.on_list_open = [this](std::uint16_t item) {
+        if (item == ui::system_menu::new_game) {
+            drive_ = 0;  // the new-game list starts at the CD's drive (DS:0x255C), here the preferred edition's
+        }
+    };
     flow_.on_quit = [this](ui::TitleFlow&, ui::Desktop&) { on_menu_item(ui::system_menu::quit); };
     flow_.has_game = screen_ == Screen::map && session_ != nullptr;
     // Message-box voices: voice_play clears DS:0x2561 when it plays (sound on) and sets it when Esc / a right click
@@ -515,38 +516,92 @@ void GameApp::enter_title_screen() {
     flow_.start(*desk_);
 }
 
+std::vector<GameApp::MapDrive> GameApp::map_drives() const {
+    // The original lists the ten maps of one drive and the drive box cycles the drives (D: CD, Y:, C: the installed
+    // floppy maps; ui.md 5.4). Remake mapping (decided by Claude, pending owner review): the preferred edition's maps
+    // are drive D:, the maps only another imported edition has are C: (where the original installs the floppy maps),
+    // further editions E:, F:, ..., mod maps M:; drives without maps are left out. The box cycles them in letter
+    // order from D: with wrap-around, like the original's drive scan.
+    std::vector<std::string> keys;
+    std::vector<MapDrive> drives;
+    int editions = 0;
+    for (const std::size_t i : new_game_maps()) {
+        const MapEntry& m = config_.maps[i];
+        const std::string key = m.mod.empty() ? "edition:" + m.edition : std::string{"mods"};
+        auto it = std::ranges::find(keys, key);
+        if (it == keys.end()) {
+            char letter = 'M';
+            if (m.mod.empty()) {
+                letter = editions == 0 ? 'D' : editions == 1 ? 'C' : static_cast<char>('E' + editions - 2);
+                letter = letter >= 'M' && editions >= 2 ? static_cast<char>(letter + 1) : letter;
+                ++editions;
+            }
+            keys.push_back(key);
+            drives.push_back({.letter = letter, .maps = {}});
+            it = keys.end() - 1;
+        }
+        drives[static_cast<std::size_t>(it - keys.begin())].maps.push_back(i);
+    }
+    std::ranges::sort(drives, {}, [](const MapDrive& d) { return (d.letter - 'D' + 26) % 26; });
+    return drives;
+}
+
 std::vector<std::string> GameApp::list_rows(std::uint16_t item) const {
     std::vector<std::string> rows(ui::system_menu::list_rows);
+    const bool de = language() == Language::de;
     if (item == ui::system_menu::new_game) {
-        // Every map; more than ten make the list scroll (remake extra, ui.md 5.4).
-        const std::vector<std::size_t> maps = new_game_maps();
-        rows.resize(std::max(rows.size(), maps.size()));
+        // The maps of the chosen drive as "PLAN <name>", free places "PLAN --------" (captures title/02, 12, 13);
+        // more than ten make the list scroll (remake extra, ui.md 5.4).
+        const std::string prefix = de ? "PLAN " : "MAP ";
+        const std::vector<MapDrive> drives = map_drives();
+        const std::vector<std::size_t> none;
+        const std::vector<std::size_t>& maps = drives.empty() ? none : drives[std::min(drive_, drives.size() - 1)].maps;
+        rows.assign(std::max(rows.size(), maps.size()), prefix + "--------");
         for (std::size_t i = 0; i < maps.size(); ++i) {
             const MapEntry& m = config_.maps[maps[i]];
-            rows[i] = " " + (m.name.empty() ? std::format("MAP{:02}", m.scenario) : m.name);
+            rows[i] = prefix + (m.name.empty() ? std::format("MAP{:02}", m.scenario) : m.name);
         }
         return rows;
     }
     for (unsigned slot = 1; slot <= kSaveSlots; ++slot) {
         const SlotInfo info = read_slot_info(config_.dirs.slot_folder(slot));
-        if (!info.used) {
-            continue;
-        }
-        // Manual 7.4: "MAPn Y 001 MON DD hh:mm".
         const std::string month =
             info.month >= 1 && info.month <= 12 ? res_.clock_names.month[info.month - 1U] : std::string{"???"};
-        rows[slot - 1] =
-            std::format("MAP{} Y {:03} {} {:02} {:02}:00", info.scenario, info.year, month, info.day, info.hour);
+        if (de) {
+            // 4917:0cf8: "PL", then the map number, the date "TT MMM J JJJ" and the time right-aligned in their
+            // fields (tab separated, ui::draw_list_rows); an empty slot prints dashes (captures title/04, system/04).
+            rows[slot - 1] = info.used ? std::format("PL\t{}\t{:02} {} J {:03}\t{:02}:00", info.scenario, info.day,
+                                                     month, info.year, info.hour)
+                                       : std::string{"PL\t-\t-- --- -----\t--:--"};
+        } else if (info.used) {
+            // Manual 7.4: "MAPn Y 001 MON DD hh:mm".
+            rows[slot - 1] =
+                std::format("MAP{} Y {:03} {} {:02} {:02}:00", info.scenario, info.year, month, info.day, info.hour);
+        }
     }
     return rows;
+}
+
+char GameApp::list_drive(std::uint16_t item) const {
+    if (item != ui::system_menu::new_game) {
+        return 'C';  // the save folder: the original saves on C:
+    }
+    const std::vector<MapDrive> drives = map_drives();
+    return drives.empty() ? 'D' : drives[std::min(drive_, drives.size() - 1)].letter;
 }
 
 void GameApp::on_menu_item(std::uint16_t c) {
     namespace sm = ui::system_menu;
     if (const std::uint16_t item = flow_.list_item(); item != 0) {
         if (c == sm::list_drive) {
-            OA4_LOG_INFO("app", "drive box clicked: the remake reads maps from the data folder and saves to {}",
-                         config_.dirs.saves.string());
+            const std::size_t drives = item == sm::new_game ? map_drives().size() : 1;
+            if (drives < 2) {
+                OA4_LOG_DEBUG("app", "drive box clicked: only one drive (saves in {})", config_.dirs.saves.string());
+                return;
+            }
+            drive_ = (drive_ + 1) % drives;
+            OA4_LOG_DEBUG("app", "drive box: drive {}: ({} of {})", list_drive(item), drive_ + 1, drives);
+            flow_.refresh_list(*desk_, true);
             return;
         }
         if (c < sm::list_first_row || c >= sm::list_first_row + sm::list_rows) {
@@ -554,7 +609,12 @@ void GameApp::on_menu_item(std::uint16_t c) {
         }
         const std::size_t row = flow_.list_top() + (c - sm::list_first_row);
         if (item == sm::new_game) {
-            if (const std::vector<std::size_t> maps = new_game_maps(); row < maps.size()) {
+            const std::vector<MapDrive> drives = map_drives();
+            if (drives.empty()) {
+                return;
+            }
+            if (const std::vector<std::size_t>& maps = drives[std::min(drive_, drives.size() - 1)].maps;
+                row < maps.size()) {
                 static_cast<void>(new_game(maps[row]));
             }
         } else if (item == sm::load_game) {
@@ -1060,12 +1120,14 @@ void GameApp::frame_inner(std::int64_t elapsed_us, bool mouse_inside) {
         art_changed();
     }
     if (screen_ == Screen::title) {
-        if (flow_.active()) {
+        if (flow_.active() && !flow_.covered()) {
             flow_.update(*desk_);
         } else if (windows_.is_open()) {
             windows_.update(*desk_);
         } else if (game_windows_.modal_open()) {
             game_windows_.update(*window_ctx_);
+        } else if (flow_.covered()) {
+            flow_.uncover();  // the sub-window closed: back to the menu under it
         } else {
             flow_.open_menu(*desk_);  // the title always shows the menu
         }
@@ -1079,10 +1141,13 @@ void GameApp::update_map_screen(std::int64_t elapsed_us, bool mouse_inside) {
     if (full_redraw_) {
         draw_full_map_screen();
     }
+    if (modal_open()) {
+        armed_tool_ = 0;  // a pressed tool cell is dropped when something else takes the input
+    }
     if (update_picture_show(elapsed_us)) {
         return;
     }
-    if (flow_.active()) {
+    if (flow_.active() && !flow_.covered()) {
         flow_.update(*desk_);
         return;
     }
@@ -1096,7 +1161,9 @@ void GameApp::update_map_screen(std::int64_t elapsed_us, bool mouse_inside) {
     }
     if (game_windows_.modal_open()) {
         // The window's own event loop (ui.md 2.5): the game stands still; a message it queues is shown next frame.
-        for (int i = 0; i < kPollsPerFrame && game_windows_.modal_open() && notices_.empty() && !flow_.active(); ++i) {
+        for (int i = 0; i < kPollsPerFrame && game_windows_.modal_open() && notices_.empty() &&
+                        (!flow_.active() || flow_.covered());
+             ++i) {
             game_windows_.update(*window_ctx_);
         }
         if (!game_windows_.modal_open() && pending_ != Pending::none) {
@@ -1110,6 +1177,10 @@ void GameApp::update_map_screen(std::int64_t elapsed_us, bool mouse_inside) {
     }
     if (!mod_dialogs_.empty() && !return_to_title_) {
         open_next_mod_dialog();
+        return;
+    }
+    if (flow_.covered() && !return_to_title_) {
+        flow_.uncover();  // the System menu's sub-window closed: the menu has the input again (ui.md 5.3)
         return;
     }
     if (return_to_title_) {
@@ -1134,8 +1205,9 @@ void GameApp::update_map_screen(std::int64_t elapsed_us, bool mouse_inside) {
         if (r.map_scroll) {
             map_dirty_ = scroller_.scroll_code(camera_, *r.map_scroll, bounds()) || map_dirty_;
         }
-        if (r.code != 0 && !game_windows_.offer(*window_ctx_, r.code)) {
-            dispatch(r.code);
+        const std::uint16_t c = release_tool_click(r);
+        if (c != 0 && !game_windows_.offer(*window_ctx_, c)) {
+            dispatch(c);
         }
     }
     if (modal_open()) {
@@ -1159,6 +1231,25 @@ void GameApp::update_map_screen(std::int64_t elapsed_us, bool mouse_inside) {
     if (map_dirty_ || session_->ticks() != drawn_ticks_) {
         redraw_map_view();
     }
+}
+
+std::uint16_t GameApp::release_tool_click(const ui::PollResult& r) {
+    std::uint16_t c = r.code;
+    if (c >= code::tool_first && c <= code::tool_last) {
+        // The press only arms the cell; the tool opens on the release (ui.md 9).
+        armed_tool_ = c;
+        c = 0;
+    }
+    if (armed_tool_ == 0 || desk_->input().left_down()) {
+        return c;
+    }
+    const std::uint16_t armed = std::exchange(armed_tool_, 0);
+    if (r.hover && r.hover->id == armed) {
+        OA4_LOG_TRACE("app", "tool cell {:#x} released", armed);
+        return armed;
+    }
+    OA4_LOG_DEBUG("app", "tool cell {:#x}: released off the cell, nothing opened", armed);
+    return c;
 }
 
 void GameApp::dispatch(std::uint16_t c) {

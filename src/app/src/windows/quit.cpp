@@ -42,7 +42,7 @@ public:
             at.y = std::min(at.y, ctx.desktop().canvas().framebuffer().height() - kQuitSize.h - kStripH);
         }
         at_ = at;
-        sys->close_system_menu();
+        sys->cover_system_menu();
         set_hit_offset(at);
         draw_fmt(ctx, kQuitWindow, at);
         if (strip) {

@@ -76,7 +76,7 @@ public:
     [[nodiscard]] render::Point menu_window_position(std::uint16_t item, render::Size size) const override {
         return item == 0 ? render::Point{(640 - size.w) / 2, (480 - size.h) / 2} : render::Point{240, 100};
     }
-    void close_system_menu() override { ++menu_closed; }
+    void cover_system_menu() override { ++menu_closed; }
     void request_quit() override {}
 
     app::Settings settings_{};
@@ -310,9 +310,11 @@ TEST_CASE("Spielinfo: Gesamtplan frame, scale buttons, thumb and the shrunk map 
     CHECK(ctx.at(48, 145) == kLine);  // clipped: the hatch stays
     // 1/8: half size, 8 x 6 bands of (32, 480) 256 x 88, camera (1 + 16 k, -119 + 22 j), into (64 + 64 k, 204 + 22 j).
     ctx.views.clear();
+    // The original redraws the map but leaves the green mark on the scale the page opened with (headless capture
+    // 2026-12-06); reopened, the page marks 1/8.
     ctx.click({32 + 315 + 5, 96 + 12 + 10});
-    CHECK(ctx.at(32 + 315 + 5, 96 + 12 + 10) == kChosen);
-    CHECK(ctx.at(32 + 384 + 5, 96 + 12 + 10) == kLine);
+    CHECK(ctx.at(32 + 315 + 5, 96 + 12 + 10) == kLine);
+    CHECK(ctx.at(32 + 384 + 5, 96 + 12 + 10) == kChosen);
     CHECK(ctx.at(41, 393) == kDark);
     CHECK(ctx.at(41 + 300, 397) == kWhite);  // the whole bar is white
     REQUIRE(ctx.views.size() == 48);
@@ -323,6 +325,12 @@ TEST_CASE("Spielinfo: Gesamtplan frame, scale buttons, thumb and the shrunk map 
     CHECK(ctx.views[47].redraw == render::Rect{32, 480, 224, 88});
     CHECK(ctx.at(64 + 5, 204 + 2) == static_cast<std::uint8_t>((32 + 20) / 4 + (480 + 8) / 4));
     CHECK(ctx.at(63, 210) != ctx.at(64, 210));  // left of the clip
+    ctx.escape();                               // back to window 5
+    ctx.views.clear();
+    rig.choose(0);
+    CHECK(ctx.at(32 + 315 + 5, 96 + 12 + 10) == kChosen);
+    CHECK(ctx.at(32 + 384 + 5, 96 + 12 + 10) == kLine);
+    CHECK(ctx.views.size() == 48);
     // A click on the bar moves the thumb (centre at the click) and the first column follows: (x - 183) * 100 / 431.
     ctx.click({32 + 384 + 5, 96 + 12 + 10});
     ctx.views.clear();

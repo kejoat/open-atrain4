@@ -989,3 +989,41 @@ TEST_CASE("title flow: more than ten list entries scroll, ten stay the original'
         CHECK(fb.at({450, 150}) == 20);
     }
 }
+
+TEST_CASE("list rows: save-slot fields end at the original's printers; the drive letter sits in the drive box",
+          "[ui][title]") {
+    const auto l16 = make_font(16, "", "PL-:0123456789");  // one ink column per glyph: its left edge
+    const auto s16 = make_font(16, "", "CD", oa4::formats::FontVariant::small);
+    const auto f8 = make_font(8, "");
+    const auto fmt = make_fmt(25, {list_window(1)});
+    const UiResources res{.fmt = &fmt, .fonts = fonts_of(l16, s16, f8, f8)};
+    Framebuffer8 fb({640, 480}, 0);
+    Desktop d(fb, res, test_cursor());
+    const Point at{240, 64};
+    const DrawnWindow w = d.open_window(1, at.x, at.y);
+    // Row 0 (box at window 64, 26): an empty slot of 4917:0cf8 with its four fields.
+    draw_list_rows(d, w, at, std::vector<std::string>{"PL\t-\t-- --- -----\t--:--", "PL\t1\t01 APR J 001\t10:00"});
+    const auto ink = [&](std::int32_t wx, std::int32_t row) { return fb.at({at.x + wx, at.y + 26 + 19 * row + 3}); };
+    CHECK(ink(65, 0) == colour::black);  // 'P' at the row box + 1
+    CHECK(ink(73, 0) == colour::black);  // 'L'
+    CHECK(ink(96, 0) == colour::black);  // the number field ends at 104: '-' at 96
+    CHECK(ink(95, 0) == colour::grey);
+    CHECK(ink(112, 0) == colour::black);  // the date (12 glyphs) ends at 208
+    CHECK(ink(111, 0) == colour::grey);
+    CHECK(ink(200, 0) == colour::black);
+    CHECK(ink(216, 0) == colour::black);  // the time (5 glyphs) ends at 256
+    CHECK(ink(232, 0) == colour::black);  // its ':'
+    CHECK(ink(215, 0) == colour::grey);
+    CHECK(ink(96, 1) == colour::black);  // map number 1
+    CHECK(ink(112, 1) == colour::black);
+    CHECK(ink(216, 1) == colour::black);
+
+    // The drive letter: ASC16S, an opaque 10-row cell at window (14, 29).
+    draw_list_drive(d, at, 'C');
+    CHECK(fb.at({at.x + 14, at.y + 29}) == colour::black);
+    CHECK(fb.at({at.x + 15, at.y + 29}) == colour::grey);
+    CHECK(fb.at({at.x + 14, at.y + 38}) == colour::black);
+    CHECK(fb.at({at.x + 14, at.y + 39}) != colour::black);
+    draw_list_drive(d, at, 'Q');  // a code without a glyph: the cell is the box grey
+    CHECK(fb.at({at.x + 14, at.y + 29}) == colour::grey);
+}

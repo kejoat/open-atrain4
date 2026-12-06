@@ -618,10 +618,38 @@ manual's "arrows next to the word" are 0x93/0x95; the stages are 48, 96 and 160 
    (`DS:0x42D2`) also the SYSTEM caption boxes (id 0x88) and A2, A4, A6, and Esc / right click / Alt-S / SYSTEM close it.
 3. Sub-windows open at x = ((menu x − 1) div 16) × 16 = 240 and y = ((item id × 20 + menu y − 3156) div 16) × 16,
    i.e. 32, 64, 80, 96, 112, 144, 160, 176 for items A0…A7 (Neues Spiel window at (240,32), Spiel laden at (240,64)).
+   The sub-window's loop runs inside the menu loop (`2965:0341` case 0x814e calls `4a2b:0002`, `586a:000a`,
+   `586a:023e`, `586a:0736` and polls the menu again): **the menu stays drawn under its sub-windows and has the input
+   again when one closes** *(verified headless 2026-12-06: Pause Prog. closed with a right click → the menu)*. The
+   remake does the same (`TitleFlow::cover()` / `uncover()`, `SystemServices::cover_system_menu()`).
+   **Remake rows** *(decided by Claude, pending owner review)*: the remake's items (PATCHES, SPIELREGELN, MODS, on the
+   title KARTENEDITOR) sit after Optionen, so the later items move down 60–80 px. Each sub-window keeps the original's
+   rule **relative to its own item row** (the formula with the item's row index instead of its id), so it follows its
+   item; a window that would reach below the screen (dialog area) moves up just enough to fit. Spielinfo's remake strip
+   (the ORIGINALREGELN marker and the rule buttons) sits **below** window 5, so window 5 itself keeps the original's
+   place relative to its row.
 4. **Neues Spiel / Spiel laden** (`4917:000c(x, y, new)`): window 0 (new) or 1 (load), 272 × 230, hit table
-   `6a1a:777E`. Id 1000 = the drive box (cycles the drive; new game starts at the drive in `DS:0x255C`, load at C:),
-   ids 1001–1010 = the ten list rows; the entry names are drawn by the window hook (`4917:0fe0`, `4917:0cf8`).
-   Choosing an entry loads the map/save; Esc or right click closes the window.
+   `6a1a:777E`; **Spiel sichern** (`4917:0890`) uses window 2 (SPIEL SICHERN, 272 × 225, same boxes; capture
+   `system/04`). Id 1000 = the drive box (cycles the drive; new game starts at the drive in `DS:0x255C`, load at C:),
+   ids 1001–1010 = the ten list rows; the entry names are drawn by the window hooks. Choosing an entry loads the
+   map/save; Esc or right click closes the window. *(code `4917:0fe0`, `4917:0cf8`; pixels verified: captures
+   `title/02`, `04`, `12`, `13`, `system/04`)*
+   - **Drive box** (`4917:0fe0`): the drive index `DS:0x0FC8` (0 = A:) skips drives whose entry in `DS:0x0E3E` is
+     ≤ 0 and wraps after Z:; the letter is the ASC16S glyph drawn as an opaque 10-row cell (black on the box grey) at
+     window (14, 29), the colon is part of the window. The German CD cycles D: (CD, ten maps) → Y: (empty) → C:
+     (the installed maps, e.g. COMO, VANCOUVER).
+   - **New-game rows**: `PLAN ` + the AV.DAT name (ASC16L, glyph at row box x + 1, y + 3), a free place
+     `PLAN --------` (eight dashes).
+   - **Save rows** (load and save): `PL`, then three right-aligned printers: the map number (number printer
+     `28ad:0150`, ending at window x 104), the date `TT MMM J JJJ` (`28ad:0768`, ending at 208) and the time `hh:mm`
+     (`28ad:08a2`, ending at 256; minutes = word / 5). An empty slot prints `-`, `-- --- -----` and `--:--`.
+   - **Remake** *(decided by Claude, pending owner review)*: the drive box maps the remake's sources to drives: the
+     preferred edition's maps are **D:**, maps only another imported edition has are **C:** (where the original
+     installs the floppy maps), further editions E:, F:, …, mod maps **M:**; drives without maps are skipped, the box
+     cycles in letter order from D: with wrap-around, every opening starts at D:. Load and save show **C:** (the save
+     folder) and the box does nothing. The English menus write `MAP ` instead of `PLAN ` and keep the manual's save
+     row `MAPn Y 001 MON DD hh:mm` (no English capture). The rows are built by `GameApp::list_rows` (tab-separated
+     save fields, drawn by `ui::draw_list_rows`), the letter by `ui::draw_list_drive`.
 
    **Remake extra: lists longer than ten rows** (`ui::TitleFlow`, `src/ui/src/title_flow.cpp`). The original shows
    the ten maps of one drive and needs no scrolling; the remake lists the maps of every imported edition plus mod
@@ -889,6 +917,12 @@ pictures. Their grids (kinds of 2.4, flags 0x2000 = yellow hover):
 | `DS:0x3140` | quick panel (`MENUQK`) | kinds 10 / 15 / 20 / 30: columns of 15 / 14 × 17 px cells at x 1 / 16, y 73 / 77 / 178 / 183 (5, 5, 10, 7 rows), flags 11 (inverted hover) | tools 0…4, 5…9, 10…19, 20…26 |
 
 Tool numbers and windows: section 16. The sub-menus stay open while a tool runs; the tool window lies over them.
+**A tool cell acts on the release** *(verified in the original by the UI audit 2026-12-06: a normal click on BAHNHOF,
+FAHRBAHN or VERGNÜGUNGEN opens the tool without choosing the picture under the cursor)*: the remake arms the cell on
+the press and opens the tool when the button is released over the same cell (released elsewhere: nothing). Remake
+rule for every window: a window that opens while the left button is down ignores that click (no events, no
+`on_poll`) until the button is released or pressed again (`WindowManager`), so held-mode tools and held-report
+entries never see the click that opened them.
 
 ## 10. Right panel: vehicle number grid and vehicle info **[new 2026-12-05]** *(code)*
 
@@ -1211,6 +1245,10 @@ KREDIT, ZINSEN, FÄLLIG, MAX. = AKTIVA × 70 %, `<OK>`) at (320, 272), hit origi
 [`economy.md`](economy.md) 9.2–9.3 (ids 0x3E8…0x3EF are window 84's records). Remake: the logic exists
 (`GameApp::open_bank`); only the look must change to these two windows.
 
+The interest rate (title line of window 84 and the rate column of window 83) is the number in a grey box and, in the
+next 8-pixel cell, the ASC16L glyph of code `e` – the font's small per-cent sign (glyph rows 6..12) – black on the
+box *(verified: capture `bottombar/06`, pixel match of the glyph)*.
+
 ## 16. Construction and vehicle tools (events 0x100 + k) **[new 2026-12-05]**
 
 ### 16.1 Tool session `tool_session` `2142:000a` *(code)*
@@ -1297,7 +1335,8 @@ limit byte x 4 (`DS:0x01FE + 9 (2 + 5 G + i) + 0`, y 0x89 + 0x2F i); `2282:361e`
 changed (`DS:0x382E`). Window 49 prints the four counts of `1177:3630` at x 0x70, y 0x37 + 19 i
 (EIGEN, OFFEN, HUEGEL, AGRAR; `sim::city::land_overview`, the category survives cells that fit no test, *quirk*;
 HUEGEL is 0 in scenario 5 – the same routine as the Filialen LAND panel, `land_counts`).
-The price box shows "-" for a refused cell (captures tools/12, 17, 21). **Price display** *(verified: captures)*: a
+The price box shows "-" for a refused cell (captures tools/12, 17, 21), and also while the cursor is off the map,
+e.g. right after BAHNHOF / HALTESTELLE opened over the sub-menu (capture tools/04). **Price display** *(verified: captures)*: a
 building tool's price box is filled only while the cursor is over a map tile where the item fits; "-" = refused there;
 empty = no price before placing (track, road, tunnel, bridge, S-Bahn show it only while laying). The vehicle buy windows
 (ZUGAUSWAHL, BUSAUSWAHL) show picture, name, class, KAPAZITÄT, GRUNDTARIF and the price for the chosen WAGENANZAHL, but
@@ -1494,8 +1533,8 @@ the window framework (`src/app/src/windows/{options,speed,pause_program,quit,tex
 (`windows/system_services.hpp`: settings, the System menu, quit, the programmed pause).
 
 **Positions** *(verified: captures `system/05`, `07`, `08`, `09`)*: Spieltakt (240 x 64), Pause Prog. (200 x 120) and
-Beenden (192 x 64) at x 240, y by item (section 5 step 3: 144, 160, 176); the System menu stays open under them in the
-original, the remake closes it first. **Optionen (408 x 200) is at x 136, y 96**, not at x 240 (the capture shows
+Beenden (192 x 64) at x 240, y by item (section 5 step 3: 144, 160, 176; with the remake's rows by the item's own
+row); the System menu stays drawn under them and takes the input again when they close (section 5 step 3). **Optionen (408 x 200) is at x 136, y 96**, not at x 240 (the capture shows
 136 / 96 at Classic; the y is the item's rule). Chosen buttons are filled **0xCB** (green) with white text 0xBF
 (PLT1 bank 3: 65, 130, 81), the others are the grey `B` buttons.
 
@@ -1531,7 +1570,9 @@ in the knob colour. The arrows step by one cell (hypothesis: the spec only has t
 right, 1004 up, 1005 down (the cross of four `C` buttons), `T/M/J` label. Code draws the date field at (24, 92)
 96 x 14 in 0x0C with the text `TT MMM J JJJ` (ASC16L, 0x90, glyph top y 90); the start value is the game date
 ("01 APR J 001"); a yellow (0xB7) cursor mark 7 wide sits at the last glyph of the chosen part (x 112..118, rows 90-91
-above and row 106 below the field, for the year). **Hypothesis (not in the spec):** left / right choose day, month or
+above and row 106 below the field, for the year). The field is grey 0x0C also in the original *(verified: capture
+`system/08` and two headless captures 3 s apart, 2026-12-06; the UI audit's "white field" was not reproducible)*.
+**Hypothesis (not in the spec):** left / right choose day, month or
 year, up / down change it by one with wrap; EIN turns the programmed pause on. When the game date reaches it
 (`PauseProgram::due`) the game stops and banner 15 (448 x 40, centred; the original's position is unknown) waits for a
 key or click, then the program is off. The original keeps the date in `DS:0x0FD2..0x0FD8` and in the saves
@@ -1557,7 +1598,10 @@ Window 5's buttons store the page in `DS:0x0FDA` (0 Gesamtplan, 1 Linien, 2 Fahr
   from its corner (`4b7c:0774`) – then 0x0B outlines (40, 136)–(583, 392) and (40, 392)–(583, 403).
 - **Name bar** (`4a2b:0c56`): the city name (`DS:0x1648`, 18 characters) at (150, 424) and the company name
   (`DS:0x165E`, 16) at (441, 424), `2965:1c7d` in 0xBB (glyph rows from y + 2).
-- **Chosen buttons** (`1822:1326`): 0xCB box, the label in 0xBF 4 rows down in these 20-row boxes.
+- **Chosen buttons** (`1822:1326`): 0xCB box, the label in 0xBF 4 rows down in these 20-row boxes. **Gesamtplan
+  quirk** *(verified headless 2026-12-06)*: the mark is drawn when the page opens; a click on 1/8 or 1/4 redraws the
+  map at the new scale but leaves the green mark on the scale the page opened with (reopened, the page marks the new
+  scale). The remake copies this.
 - **Bar** at (41, 393) 542 × 10: on Linien and at 1/8 a 0xBF box with a 0x90 frame; at 1/4 a 0x0F box with the thumb
   (284 × 10, 0xBF framed 0x90) centred at x = `DS:0x1EA6`, kept inside the bar. The thumb follows the mouse while the
   button is held (`4a2b:063c`, `2844:0102`); its first column = (centre − 183) × 100 / 431 (`4a2b:05d6`), 0…59.

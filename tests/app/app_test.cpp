@@ -99,11 +99,16 @@ struct Fixture {
           f8(make_font(8, "")),
           fmt(make_fmt(
               100,
-              {win(0, 272, 230, list_window_records()), win(1, 272, 230, list_window_records()),
+              {win(0, 272, 230, list_window_records()),
+               win(1, 272, 230, list_window_records()),
+               win(2, 272, 225, list_window_records()),
                win(5, 144, 96,
                    {rec('D', {8, 9, 128, 13}, "INFO"), rec('B', {8, 28, 128, 18}, "GESAMTPLAN"),
                     rec('B', {8, 47, 128, 18}, "LINIEN"), rec('B', {8, 66, 128, 18}, "FAHRPLAENE")}),
-               win(6, 560, 316, {}), win(7, 560, 316, {}), win(8, 560, 352, {}), win(9, 560, 36, {}),
+               win(6, 560, 316, {}),
+               win(7, 560, 316, {}),
+               win(8, 560, 352, {}),
+               win(9, 560, 36, {}),
                win(10, 240, 64,
                    {rec('D', {8, 9, 223, 13}, ""), rec('B', {8, 28, 27, 17}, ""), rec('B', {204, 28, 27, 17}, "")}),
                win(11, 200, 120,
@@ -112,8 +117,13 @@ struct Fixture {
                     rec('C', {146, 88, 17, 20}, "")}),
                win(13, 192, 64, {rec('D', {8, 9, 175, 13}, ""), rec('B', {8, 26, 175, 18}, " <OK>")}),
                win(15, 448, 40, {rec('D', {24, 10, 400, 20}, " PAUSE")}),
-               win(24, 368, 112, {rec('D', {8, 9, 256, 13}, "")}), win(73, 280, 200, {}), win(74, 280, 232, {}),
-               win(75, 280, 140, {}), win(76, 280, 100, {}), win(77, 280, 192, {}), win(83, 288, 176, {}),
+               win(24, 368, 112, {rec('D', {8, 9, 256, 13}, "")}),
+               win(73, 280, 200, {}),
+               win(74, 280, 232, {}),
+               win(75, 280, 140, {}),
+               win(76, 280, 100, {}),
+               win(77, 280, 192, {}),
+               win(83, 288, 176, {}),
                win(84, 272, 176, bank_window_records())})),
           dial(82, std::vector<formats::MessageRecord>(120, {0, 0, "TEXT"})),
           pname(36, std::vector<formats::MessageRecord>(40, {2, 1, "SPRECHER:"})),
@@ -582,7 +592,8 @@ TEST_CASE("screen flow: title, new game, map, save, load, windows, quit", "[app]
     CHECK(a.screen() == app::Screen::title);
     CHECK(a.menu_open());
     CHECK(a.palette() == app::PaletteChoice{"PLTI.COL", 3});
-    CHECK(a.list_rows(ui::system_menu::new_game)[0] == " TESTSTADT");
+    CHECK(a.list_rows(ui::system_menu::new_game)[0] == "PLAN TESTSTADT");
+    CHECK(a.list_rows(ui::system_menu::new_game)[1] == "PLAN --------");
 
     // Neues Spiel -> list window 0 at (240,32) -> first row.
     click(a, menu_item(0));
@@ -615,8 +626,9 @@ TEST_CASE("screen flow: title, new game, map, save, load, windows, quit", "[app]
     CHECK(fs::exists(slot1 / "AV.DAT"));
     CHECK(fs::exists(slot1 / "CJ.DAT"));
     CHECK(fs::exists(slot1 / "OPENA4.JSON"));
-    CHECK(a.list_rows(ui::system_menu::load_game)[0] == "MAP1 Y 001 APR 01 00:00");
-    CHECK(a.list_rows(ui::system_menu::load_game)[1].empty());
+    // German rows (4917:0cf8): "PL", map number, date, time in their fields; an empty slot prints dashes.
+    CHECK(a.list_rows(ui::system_menu::load_game)[0] == "PL\t1\t01 APR J 001\t00:00");
+    CHECK(a.list_rows(ui::system_menu::load_game)[1] == "PL\t-\t-- --- -----\t--:--");
 
     a.frame(3'000'000);
     const std::uint16_t hour_before = a.session()->state().hour;
@@ -673,18 +685,24 @@ TEST_CASE("screen flow: title, new game, map, save, load, windows, quit", "[app]
     a.frame(0);
     CHECK_FALSE(a.modal_open());
 
-    // Spieltakt from the menu changes the speed.
+    // Spieltakt from the menu changes the speed. The menu stays drawn behind its sub-window (ui.md 5.3: the
+    // original runs the window inside the menu loop) and has the input again when the window closes.
     alt_key(a, 's');
+    const std::uint8_t menu_pixel = a.framebuffer().at({kMenuX800 + 2, 2});
     click(a, menu_item(kMapSpeedRow, kMenuX800));
     REQUIRE(a.window_name() == "speed");
+    CHECK(a.menu_open());
+    CHECK(a.framebuffer().at({kMenuX800 + 2, 2}) == menu_pixel);
     const render::Point at = ui::system_menu_slot_position(kMapSpeedRow, kMenuX800);
     click(a, {at.x + 215, at.y + 36});  // the right arrow: one cell faster
     CHECK(a.settings().speed == 42);
     click(a, {300, 300}, ui::Button::right);
     CHECK_FALSE(a.window_open());
+    a.frame(0);
+    CHECK(a.menu_open());
+    CHECK(a.framebuffer().at({kMenuX800 + 2, 2}) == menu_pixel);
 
-    // Beenden.
-    alt_key(a, 's');
+    // Beenden, straight from the menu that is still open.
     click(a, menu_item(kMapQuitRow, kMenuX800));
     REQUIRE(a.window_name() == "quit");  // the confirmation window (ui.md 17)
     CHECK_FALSE(a.quit_requested());
@@ -784,6 +802,51 @@ TEST_CASE("map screen: every bottom-bar, sub-menu and tool event reaches its reg
     click(a, {300, 200});
     a.frame(0);
     CHECK_FALSE(a.modal_open());
+}
+
+TEST_CASE("map screen: a sub-menu tool cell acts on the release; the tool never sees that click", "[app][windows]") {
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    a.frame(0);
+    a.press(app::code::trains);
+    a.frame(0);
+    REQUIRE(a.game_windows().size() == 1);
+    // BAHNHOF = tool 3: the fourth cell of the upper grid (21, 26 + 19 k, 101 x 18). The button is held over several
+    // frames, as a real click is: nothing opens before the release.
+    const render::Point bahnhof{70, 26 + 19 * 3 + 9};
+    a.input().mouse_move(bahnhof);
+    a.input().mouse_button(ui::Button::left, true);
+    for (int frame = 0; frame < 3; ++frame) {
+        a.frame(0);
+        CHECK(a.game_windows().size() == 1);
+        CHECK_FALSE(a.modal_open());
+    }
+    a.input().mouse_button(ui::Button::left, false);
+    a.frame(0);
+    REQUIRE(a.game_windows().size() == 2);
+    CHECK(a.game_windows().back() == "tool_station");
+    a.frame(0);
+    a.frame(0);
+    CHECK(a.game_windows().size() == 2);
+    click(a, {300, 200}, ui::Button::right);  // Esc ends the session
+    a.frame(0);
+    CHECK(a.game_windows().size() == 1);
+    // Pressed on the cell, released elsewhere: nothing opens.
+    a.input().mouse_move(bahnhof);
+    a.input().mouse_button(ui::Button::left, true);
+    a.frame(0);
+    a.input().mouse_move({300, 200});
+    a.frame(0);
+    a.input().mouse_button(ui::Button::left, false);
+    a.frame(0);
+    a.frame(0);
+    CHECK(a.game_windows().size() == 1);
+    CHECK_FALSE(a.modal_open());
+    // A click within one frame still opens the tool.
+    click(a, bahnhof);
+    CHECK(a.game_windows().size() == 2);
 }
 
 TEST_CASE("bank window: digits, term and a loan during office hours", "[app][bank]") {
@@ -1583,8 +1646,8 @@ TEST_CASE("mod map: appears in the new-game list after the original maps and sta
     app::GameApp a(fx.resources(), config, app::Settings{});
     a.set_canvas({640, 480});
     const auto rows = a.list_rows(ui::system_menu::new_game);
-    CHECK(rows[0] == " TESTSTADT");
-    CHECK(rows[1] == " NEUSTADT");
+    CHECK(rows[0] == "PLAN TESTSTADT");
+    CHECK(rows[1] == "PLAN --------");  // the mod map is on its own drive (M:)
     REQUIRE(a.new_game(1));
     CHECK(a.screen() == app::Screen::map);
     REQUIRE(a.session() != nullptr);
@@ -2101,6 +2164,11 @@ TEST_CASE("Pause Prog.: window 11 programs a date, banner 15 stops the game when
     CHECK(a.system_state().pause.year == 1);
     click(a, {300, 300}, ui::Button::right);
     CHECK_FALSE(a.window_open());
+    // Back in the System menu (it stays under its sub-windows, ui.md 5.3); a second right click closes it.
+    a.frame(0);
+    REQUIRE(a.menu_open());
+    click(a, {300, 300}, ui::Button::right);
+    CHECK_FALSE(a.menu_open());
     // The programmed date (31 March, year 1) is in the past: the next tick fires the banner once.
     a.frame(100'000);
     REQUIRE(a.window_name() == "pause_banner");
@@ -2556,6 +2624,44 @@ TEST_CASE("imported editions: the preferred edition's files, the maps of every e
     CHECK(g.maps[3].scenario == 4);
 }
 
+TEST_CASE("new-game list: the drive box cycles D: (preferred edition), M: (mod maps) and C: (other editions)",
+          "[app][title]") {
+    Fixture fx;
+    app::AppConfig config = fx.config();
+    config.maps = {{.scenario = 1, .folder = fx.map_folder, .name = "ALPHA", .edition = "de-cd"},
+                   {.scenario = 2, .folder = fx.map_folder, .name = "BETA", .edition = "de-cd"},
+                   {.scenario = 5, .folder = fx.map_folder, .name = "GAMMA", .edition = "en-floppy-a"},
+                   {.scenario = 3, .folder = fx.map_folder, .name = "DELTA", .mod = "town"}};
+    app::GameApp a(fx.resources(), config, app::Settings{});
+    a.set_canvas({640, 480});
+    const auto first_rows = [&a] {
+        const auto rows = a.list_rows(ui::system_menu::new_game);
+        REQUIRE(rows.size() == 10);
+        return std::vector<std::string>(rows.begin(), rows.begin() + 3);
+    };
+    CHECK(first_rows() == std::vector<std::string>{"PLAN ALPHA", "PLAN BETA", "PLAN --------"});
+    click(a, menu_item(0));
+    REQUIRE(a.list_open());
+    const render::Point drive_box{240 + 8 + 20, 32 + 26 + 20};
+    click(a, drive_box);
+    CHECK(first_rows() == std::vector<std::string>{"PLAN DELTA", "PLAN --------", "PLAN --------"});
+    click(a, drive_box);
+    CHECK(first_rows() == std::vector<std::string>{"PLAN GAMMA", "PLAN --------", "PLAN --------"});
+    click(a, drive_box);
+    CHECK(first_rows()[0] == "PLAN ALPHA");
+    // Closing and opening the list starts at D: again; a row starts the map of the shown drive.
+    click(a, {300, 300}, ui::Button::right);
+    click(a, menu_item(0));
+    REQUIRE(a.list_open());
+    CHECK(first_rows()[0] == "PLAN ALPHA");
+    click(a, drive_box);
+    click(a, drive_box);
+    click(a, {240 + 70, 32 + 30});  // first row of C:
+    REQUIRE(a.screen() == app::Screen::map);
+    REQUIRE(a.session() != nullptr);
+    CHECK(a.session()->scenario() == 5);
+}
+
 TEST_CASE("new-game list: more than ten maps scroll with the wheel; a row starts the map it shows",
           "[app][title][scroll]") {
     Fixture fx;
@@ -2569,7 +2675,7 @@ TEST_CASE("new-game list: more than ten maps scroll with the wheel; a row starts
     a.set_canvas({640, 480});
     const auto rows = a.list_rows(ui::system_menu::new_game);
     REQUIRE(rows.size() == 12);
-    CHECK(rows[11] == " L");
+    CHECK(rows[11] == "PLAN L");
     CHECK(a.list_rows(ui::system_menu::load_game).size() == 10);  // ten save slots, as in the original
 
     click(a, menu_item(0));

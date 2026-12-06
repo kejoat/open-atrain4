@@ -77,7 +77,7 @@ public:
             p.day = s.day;
         }
         at_ = sys_->menu_window_position(0xA6, kPauseSize);
-        sys_->close_system_menu();
+        sys_->cover_system_menu();
         set_hit_offset(at_);
         draw_fmt(ctx, kPauseWindow, at_);
         draw_content(ctx);

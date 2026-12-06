@@ -50,7 +50,7 @@ public:
             return Step::close;
         }
         at_ = sys_->menu_window_position(0xA5, kSpeedSize);
-        sys_->close_system_menu();
+        sys_->cover_system_menu();
         set_hit_offset(at_);
         draw_fmt(ctx, kSpeedWindow, at_);
         add_hit_table({slider_grid(), ui::HitEntry{}});
