@@ -192,7 +192,7 @@ void run(std::uint32_t seed, const Config& cfg) {
                                      .dest = {0, 0, fb.width() * cfg.scale, fb.height() * cfg.scale},
                                      .scale = cfg.scale,
                                      .smooth = false};
-    std::vector<std::uint32_t> texture(static_cast<std::size_t>(where.dest.w) * where.dest.h, 0);
+    std::vector<std::uint32_t> texture(static_cast<std::size_t>(where.dest.w) * static_cast<std::size_t>(where.dest.h), 0);
 
     for (int frame = 0; frame < 60; ++frame) {
         INFO("frame " << frame);

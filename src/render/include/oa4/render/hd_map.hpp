@@ -33,11 +33,13 @@ struct HdMapKey {
 };
 
 // How the picture changed between two versions: first moved by `shift`, then `rects` drawn again (HD pixels).
+// NOLINTBEGIN(readability-redundant-member-init): Clang/GCC missing-field-initializers need them for designated init
 struct HdMapChanges {
     bool all = false;  // anything may have changed: take the whole picture
     Point shift{};
-    std::vector<Rect> rects;
+    std::vector<Rect> rects{};
 };
+// NOLINTEND(readability-redundant-member-init)
 
 class HdMap {
 public:
@@ -75,8 +77,8 @@ private:
     struct Change {
         std::uint64_t version = 0;
         bool all = false;
-        Point shift{};  // HD pixels
-        std::vector<Rect> rects;
+        Point shift{};              // HD pixels
+        std::vector<Rect> rects{};  // NOLINT(readability-redundant-member-init): designated init
     };
 
     void start(const HdMapKey& key);
