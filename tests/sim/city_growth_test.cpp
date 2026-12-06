@@ -63,8 +63,11 @@ std::size_t walk_failing_tries(const std::vector<RngDraw>& t, std::size_t pos, i
         const int jy = y + t[pos].result - 10;
         const int jx = x + t[pos + 1].result - 10;
         pos += 2;
-        if (off_buffer_ends && (jy * 128 + jx < 0 || jy * 128 + jx >= 16384)) {
-            return pos;  // the jitter left the map buffer: no track there, the clearance test ends the loop
+        // Before the buffer (rows -1/-2) the MR word comes from beyond the frame (0: entry 0, which has the fixture's
+        // track piece, so the try fails like one on the map). Past its end it comes from MH: no track there, the
+        // clearance test ends the loop.
+        if (off_buffer_ends && jy * 128 + jx >= 16384) {
+            return pos;
         }
     }
     return pos;
@@ -127,6 +130,43 @@ TEST_CASE("growth site underground: loop A (31 tries, d = i/10) then loop B (21 
     std::size_t pos = walk_failing_tries(f.trace, 0, 126, 5, 31, 10, false);
     pos = walk_failing_tries(f.trace, pos, 126, 5, 21, 7);
     CHECK(pos == f.trace.size());
+}
+
+// Lock-step regression (Paris, 30 April year 1, station 23 at (75, 6)): a loop-B candidate jittered to row -1 reads
+// its MR word beyond the EMS page frame, which is 0 in the reference DOSBox (1.12): no track, type bits 0, so the
+// original goes on to choose_type with the MB byte read from the end of MH.
+TEST_CASE("loop B: a candidate in row -1 reads MR word 0 beyond the frame and reaches choose_type", "[sim][city]") {
+    constexpr int kX0 = 75;
+    constexpr int kY0 = 6;
+    std::uint32_t seed = 0;
+    int cx = 0;
+    for (std::uint32_t s = 1; s < 20'000 && seed == 0; ++s) {
+        Rng rep;
+        rep.set_state(s);
+        const std::uint16_t term = Rng::game_clock_term(10, 0);
+        for (int i = 0; i <= 30; ++i) {
+            (void)predict(rep, term, kX0, kY0, i / 10);  // loop A: every try fails (track at level 1)
+        }
+        const Predicted b = predict(rep, term, kX0, kY0, 0);
+        if (b.ok && b.y == -1 && b.x >= 0 && b.x <= 127) {
+            seed = s;
+            cx = b.x;
+        }
+    }
+    REQUIRE(seed != 0);
+    CityFixture f;
+    f.net.map.dr[1] = 0x40;               // loop A: entry 0 has a track piece at level 1 -> no passage
+    f.net.map.dr[0x3FF * 12 + 3] = 0x40;  // a non-zero MR word (entry 0x3FF) would reject the cell
+    f.net.map.mh[0x3F80 + static_cast<std::size_t>(cx)] = 2;  // MB byte of (cx, -1) = MH offset 0x3F80 + x: type 2
+    f.station(0, kX0, kY0, 1, 151);                           // e = 150
+    f.rng.set_state(seed);
+    town_growth_site(f.c, f.state, 0);
+    std::size_t pos = walk_failing_tries(f.trace, 0, kX0, kY0, 31, 10, false);
+    pos += 4;  // loop B try 0: the candidate (cx, -1)
+    REQUIRE(pos + 1 < f.trace.size());
+    CHECK(f.trace[pos].lo == 0);  // choose_type(150 / 50 + 0 + 0) for sprite 0xB3: j = rr(0, 7), r = rr(0, 99)
+    CHECK(f.trace[pos].hi == 7);
+    CHECK(f.trace[pos + 1].hi == 99);
 }
 
 TEST_CASE("growth step: bare lot -> small houses with one material unit", "[sim][city]") {

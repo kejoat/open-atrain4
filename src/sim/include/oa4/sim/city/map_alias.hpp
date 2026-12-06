@@ -10,8 +10,9 @@
 
 namespace oa4::sim::city {
 
-// Byte read for memory beyond the EMS page frame (1.12: it depends on the DOS configuration; vanilla substitute).
-inline constexpr std::uint8_t kBeyondFrame = 0xFF;
+// Byte read for memory beyond the EMS page frame (1.12): the MR reads of rows -1/-2 land at F000:3E00..3FFF, which
+// is 0 in DOSBox Staging (the reference; other DOS set-ups may differ). Paris, station (75, 6): a candidate at y = -1.
+inline constexpr std::uint8_t kBeyondFrame = 0x00;
 // The 64 KB block of the reference set-up (1.12): MB at 0x0000, MR (little-endian words) at 0x4000, MH at 0xC000;
 // offsets >= 0x10000 lie beyond the frame.
 [[nodiscard]] std::uint8_t frame_byte(const transport::MapLayers& map, std::uint32_t offset);

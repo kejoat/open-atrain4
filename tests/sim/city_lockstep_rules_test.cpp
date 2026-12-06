@@ -57,8 +57,9 @@ TEST_CASE("aliased map reads: next row, other layers, beyond the frame (1.12)", 
     // y = -1: MB reads the end of MH, MR lies beyond the page frame.
     f.net.map.mh[0x3F80] = 0x21;
     CHECK(mb_read(f.net.map, 0, -1) == 0x21);
-    CHECK(mr_read(f.net.map, 0, -1) == 0xFFFF);
-    CHECK(frame_byte(f.net.map, 0x10000) == kBeyondFrame);
+    CHECK(mr_read(f.net.map, 0, -1) == 0x0000);  // F000:3F00 in DOSBox Staging: zero
+    CHECK(frame_byte(f.net.map, 0x10000) == 0x00);
+    CHECK(track_at(f.net.map, 5, -1, 3) == tr::kNoSprite);  // entry 0: no track, so growth may use the cell
     // Types 512..1023 read past DB into DC (little-endian words), then DR.
     f.net.map.dc[0] = 0x1234;
     CHECK(db_read(f.net.map, 512 * 16) == 0x34);
