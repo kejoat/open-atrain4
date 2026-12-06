@@ -10,6 +10,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -89,26 +90,44 @@ std::vector<formats::FmtRecord> station_tool_window(const std::string& title) {
     return r;
 }
 
+std::vector<formats::FmtRecord> track_tool_window(std::int32_t buttons_y, const std::string& title,
+                                                  const std::vector<std::vector<std::int32_t>>& icons) {
+    std::vector<formats::FmtRecord> r{rec('C', {6, buttons_y, 99, 20}, "VERLEGEN"),
+                                      rec('C', {6, buttons_y + 20, 99, 20}, "ENTFERNEN"),
+                                      rec('D', {6, buttons_y + 40, 99, 20}, ""), rec('D', {6, 9, 99, 20}, title)};
+    for (const auto& i : icons) {
+        r.push_back(rec('I', i));
+    }
+    return r;
+}
+
 formats::A4Fmt ghost_fmt() {
     return make_fmt(
-        100, {win(30, 112, 372,
-                  {rec('C', {6, 302, 99, 20}, "VERLEGEN"), rec('C', {6, 322, 99, 20}, "ENTFERNEN"),
-                   rec('D', {6, 342, 99, 20}, ""), rec('D', {6, 9, 99, 20}, "GLEIS"),
-                   rec('I', {6, 32, 99, 48, 532, 112, 4})}),
-              win(33, 112, 284, station_tool_window("BAHNHOF")),
-              // Super-project windows 55 / 56: the direction buttons 1000 / 1001 and ANNEHMEN 0x3EA (1002).
-              win(55, 296, 372,
-                  {rec('C', {20, 30, 60, 16}, "LINKS"), rec('C', {100, 30, 60, 16}, "RECHTS"),
-                   rec('C', {180, 30, 60, 16}, "ANNEHMEN")}),
-              win(56, 296, 372,
-                  {rec('C', {20, 30, 60, 16}, "LINKS"), rec('C', {100, 30, 60, 16}, "RECHTS"),
-                   rec('C', {180, 30, 60, 16}, "ANNEHMEN")}),
-              win(86, 256, 160,
-                  {rec('D', {9, 11, 80, 20}, "BAHNHOF"), rec('C', {88, 11, 159, 20}),
-                   rec('D', {9, 104, 64, 20}, "BAHNHOF"), rec('C', {72, 104, 88, 20}, "VERKL"),
-                   rec('C', {160, 104, 88, 20}, "VERGR"), rec('D', {9, 128, 64, 20}, " KOST"),
-                   rec('d', {72, 128, 88, 20}), rec('d', {159, 128, 88, 20}), rec('0', {10, 37}, "PASSAGIERE/MONAT:"),
-                   rec('0', {10, 56}, "FRACHT/MONAT"), rec('0', {10, 75}, "UMSATZRANG / MONAT")})});
+        100,
+        {win(30, 112, 372,
+             {rec('C', {6, 302, 99, 20}, "VERLEGEN"), rec('C', {6, 322, 99, 20}, "ENTFERNEN"),
+              rec('D', {6, 342, 99, 20}, ""), rec('D', {6, 9, 99, 20}, "GLEIS"),
+              rec('I', {6, 32, 99, 48, 532, 112, 4})}),
+         win(33, 112, 284, station_tool_window("BAHNHOF")),
+         // The other track tools (#31): road 35, tunnel 50, bridge 51, monorail 54 (layout of track_tools_test).
+         win(35, 112, 372, track_tool_window(302, "FAHRBAHN", {{6, 32, 99, 48, 537, 112, 4}})),
+         win(50, 112, 228,
+             track_tool_window(158, "TUNNEL", {{6, 32, 99, 56, 557, 120, 106}, {6, 90, 99, 56, 558, 120, 106}})),
+         win(51, 112, 228, track_tool_window(158, "BRUECKE", {{6, 32, 99, 56, 542, 0, 4}, {6, 90, 99, 56, 543, 0, 4}})),
+         win(54, 112, 180, track_tool_window(110, "S-BAHN", {{6, 32, 99, 64, 544, 4, 12}})),
+         // Super-project windows 55 / 56: the direction buttons 1000 / 1001 and ANNEHMEN 0x3EA (1002).
+         win(55, 296, 372,
+             {rec('C', {20, 30, 60, 16}, "LINKS"), rec('C', {100, 30, 60, 16}, "RECHTS"),
+              rec('C', {180, 30, 60, 16}, "ANNEHMEN")}),
+         win(56, 296, 372,
+             {rec('C', {20, 30, 60, 16}, "LINKS"), rec('C', {100, 30, 60, 16}, "RECHTS"),
+              rec('C', {180, 30, 60, 16}, "ANNEHMEN")}),
+         win(86, 256, 160,
+             {rec('D', {9, 11, 80, 20}, "BAHNHOF"), rec('C', {88, 11, 159, 20}), rec('D', {9, 104, 64, 20}, "BAHNHOF"),
+              rec('C', {72, 104, 88, 20}, "VERKL"), rec('C', {160, 104, 88, 20}, "VERGR"),
+              rec('D', {9, 128, 64, 20}, " KOST"), rec('d', {72, 128, 88, 20}), rec('d', {159, 128, 88, 20}),
+              rec('0', {10, 37}, "PASSAGIERE/MONAT:"), rec('0', {10, 56}, "FRACHT/MONAT"),
+              rec('0', {10, 75}, "UMSATZRANG / MONAT")})});
 }
 
 // A context like the game's for the map tools, without the extra (what the other tool tests use).
@@ -227,6 +246,7 @@ public:
     const formats::Palette* screen_palette() override { return with_palette ? &palette : nullptr; }
     std::optional<app::MapPreview> preview_map(const cmd::Command& c, bool free, render::Rect clip) override {
         ++previews;
+        last_command = c;
         app::MapPreview p;
         std::optional<world::MapData> after;
         p.result = cmd::preview(c, target(), free,
@@ -262,8 +282,9 @@ public:
     formats::Palette palette = test_palette();
     std::vector<std::uint8_t> av = std::vector<std::uint8_t>(7168, 0);
     int previews = 0;
-    app::MapPreview last;       // the last preview of the command itself
-    app::MapPreview last_free;  // ... and of its free run (refusals)
+    app::MapPreview last;                      // the last preview of the command itself
+    app::MapPreview last_free;                 // ... and of its free run (refusals)
+    std::optional<cmd::Command> last_command;  // the command of the last preview
 };
 
 render::Point cell_point(tr::Cell cell) {
@@ -521,6 +542,7 @@ TEST_CASE("ghost preview: in remove mode the station under the cursor is highlig
 TEST_CASE("ghost preview: a rail drag shows the track it would add", "[app][tools][ghost]") {
     GhostContext ctx;
     REQUIRE(ctx.open("tool_rail"));
+    ctx.move(kOffMap);  // no hover ghost (#31) in the reference picture
     const std::vector<std::uint8_t> clean = ctx.map_area();
     const tr::Cell a{40, 50};
     const tr::Cell b = ctx.world.step(a, 3, 4);
@@ -540,6 +562,146 @@ TEST_CASE("ghost preview: a rail drag shows the track it would add", "[app][tool
     ctx.click(cell_point(b), ui::Button::right);  // Esc: the tool closes and takes the ghost with it
     CHECK(ctx.manager.empty());
     CHECK(diff(clean, ctx.map_area()) == std::string{});
+}
+
+// #31: before the press the track tools show the start piece of a line from the cursor cell (a drag of length 0 the way
+// of the tool's last drag), semi-transparent; refused red with the reason. On the ground the bridge and monorail starts
+// are refused (level >= 4 with free air, transport.md 3.8.2): red with the click's message. The tunnel shows nothing
+// above ground (its click is refused by the tool itself).
+TEST_CASE("ghost preview: the track tools show the start piece under the cursor before the press (#31)",
+          "[app][tools][ghost]") {
+    const tr::Cell site{40, 50};
+    for (const std::string_view tool : {"tool_rail", "tool_road"}) {
+        INFO(tool);
+        // The original's screen: no cursor before the press.
+        PlainContext plain;
+        REQUIRE(plain.open(tool));
+        plain.move(cell_point(site));
+        const std::vector<std::uint8_t> outline = plain.pixels();
+
+        GhostContext ctx;
+        REQUIRE(ctx.open(tool));
+        ctx.move(kOffMap);
+        const std::vector<std::uint8_t> clean = ctx.map_area();
+        ctx.move(cell_point(site));
+        REQUIRE(ctx.previews >= 1);
+        CHECK(ctx.issued.empty());  // a preview issues nothing
+        REQUIRE(ctx.last.result.ok());
+        REQUIRE(ctx.last.has_picture());
+        CHECK(check_ghost(ctx, outline, ctx.last, GhostStyle::place, ctx.palette) > 20);
+        CHECK(count(ctx, kWhite) == count(plain, kWhite));  // no reason box
+        ctx.move(kOffMap);
+        CHECK(diff(clean, ctx.map_area()) == std::string{});
+
+        // Refused by the cash: the piece in red (the free run) and the reason box.
+        ctx.world.state.cash = 0;
+        ctx.move(cell_point(site));
+        REQUIRE_FALSE(ctx.last.result.ok());
+        REQUIRE(ctx.last_free.has_picture());
+        CHECK(check_ghost(ctx, outline, ctx.last_free, GhostStyle::place_refused, ctx.palette) > 20);
+        CHECK(count(ctx, kWhite) > count(plain, kWhite) + 200);
+        ctx.move(kOffMap);
+        CHECK(diff(clean, ctx.map_area()) == std::string{});
+        CHECK(ctx.issued.empty());
+    }
+    for (const std::string_view tool : {"tool_bridge", "tool_monorail"}) {
+        INFO(tool);
+        PlainContext plain;
+        REQUIRE(plain.open(tool));
+        plain.move(cell_point(site));
+        GhostContext ctx;
+        REQUIRE(ctx.open(tool));
+        ctx.move(kOffMap);
+        const std::vector<std::uint8_t> clean = ctx.map_area();
+        ctx.move(cell_point(site));
+        REQUIRE_FALSE(ctx.last.result.ok());
+        // The start check's message, the one a press shows (bridge: no free air at L >= 4; monorail: no monorail).
+        CHECK(ctx.last.result.message_a == 0x14);
+        CHECK((ctx.last.result.message_b == 0x4E || ctx.last.result.message_b == 0x4F));
+        CHECK(count(ctx, kWhite) > count(plain, kWhite) + 200);
+        CHECK(diff(clean, ctx.map_area()) != std::string{});  // the footprint in red
+        ctx.move(kOffMap);
+        CHECK(diff(clean, ctx.map_area()) == std::string{});
+        CHECK(ctx.issued.empty());
+    }
+    GhostContext tunnel;
+    REQUIRE(tunnel.open("tool_tunnel"));
+    tunnel.move(kOffMap);
+    const std::vector<std::uint8_t> clean = tunnel.map_area();
+    tunnel.move(cell_point(site));
+    CHECK(tunnel.previews == 0);
+    CHECK(diff(clean, tunnel.map_area()) == std::string{});
+}
+
+TEST_CASE("ghost preview: the hover start piece points the way of the tool's last drag (#31)", "[app][tools][ghost]") {
+    GhostContext ctx;
+    REQUIRE(ctx.open("tool_rail"));
+    const tr::Cell a{40, 50};
+    const tr::Cell hover{60, 40};
+    const auto hover_dir = [&ctx] {
+        REQUIRE(ctx.last_command);
+        const auto* d = std::get_if<cmd::TrackDrag>(&*ctx.last_command);
+        REQUIRE(d != nullptr);
+        CHECK(d->steps == 0);
+        return d->dir;
+    };
+    ctx.move(cell_point(hover));
+    REQUIRE(ctx.last.result.ok());
+    REQUIRE(ctx.last.has_picture());
+    CHECK(hover_dir() == 1);  // before the first drag
+    // A drag the other way (direction 6), then the hover again: another start piece on the same cell.
+    ctx.press(cell_point(a));
+    ctx.move(cell_point(ctx.world.step(a, 6, 3)));
+    ctx.release();
+    REQUIRE(ctx.issued.size() == 1);
+    CHECK(std::get<cmd::TrackDrag>(ctx.issued.back()).dir == 6);
+    ctx.move(kOffMap);
+    ctx.move(cell_point(hover));
+    REQUIRE(ctx.last.result.ok());
+    CHECK(hover_dir() == 6);
+    // The command of that ghost puts the diagonal piece of the tool's table on the hovered cell (checked on a copy: the
+    // test painter's colours can coincide).
+    std::optional<std::uint8_t> piece;
+    const auto* drag = std::get_if<cmd::TrackDrag>(&*ctx.last_command);
+    REQUIRE(drag != nullptr);
+    const int level = ctx.last.result.index;  // the drag's level
+    REQUIRE(cmd::preview(*drag, ctx.target(), false, [&](const cmd::Target& t) {
+                piece = t.net->map.track_sprite(drag->x, drag->ys + 2 * level, level);
+            }).ok());
+    CHECK(piece == std::optional<std::uint8_t>{0x42});
+    // A press and release on the same cell (the line follows the mouse) keeps the start piece under the cursor.
+    ctx.press(cell_point(hover));
+    ctx.release();
+    REQUIRE(ctx.last.result.ok());
+    CHECK(hover_dir() == 6);
+    CHECK(ctx.issued.size() == 1);
+    ctx.click(cell_point(hover), ui::Button::right);
+}
+
+TEST_CASE("ghost preview: with the option off the track tools' hover is pixel-identical to the original's (#31)",
+          "[app][tools][ghost][vanilla]") {
+    for (const std::string_view tool : {"tool_rail", "tool_road", "tool_tunnel", "tool_bridge", "tool_monorail"}) {
+        INFO(tool);
+        PlainContext plain;
+        GhostContext off;
+        off.ghost = false;
+        const auto steps = [tool](PlainContext& c) {
+            std::vector<std::vector<std::uint8_t>> shots;
+            REQUIRE(c.open(tool));
+            c.move(cell_point({40, 50}));
+            shots.push_back(c.pixels());
+            c.world.state.cash = 0;
+            c.move(cell_point({42, 50}));
+            shots.push_back(c.pixels());
+            c.press(cell_point({42, 50}));
+            c.release();
+            c.move(cell_point({44, 50}));
+            shots.push_back(c.pixels());
+            return shots;
+        };
+        CHECK(steps(plain) == steps(off));
+        CHECK(off.previews == 0);
+    }
 }
 
 TEST_CASE("ghost preview: VERGR / VERKL of the station window preview what the stage adds or takes away",

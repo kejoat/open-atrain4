@@ -15,6 +15,14 @@ decision 2026-12-05: post-1.0 extras may be built now).
 - **Removing**: the part that would disappear is **highlighted** (amber tint, mixed with what stays behind it); red
   with the reason when the removal would be refused. The rail / road tools, which show no cursor before a press in
   the original, highlight the piece a click would remove.
+- **Hovering a track tool before the press** (#31; rail, road, bridge, monorail, tunnel): the original shows only the
+  mouse arrow (verified 2026-12-06, headless DOSBox: rail, S-Bahn, tunnel). The ghost shows the **start piece** a press
+  on that cell begins the line with: the same `track_drag` command with length 0, pointing the way of the tool's last
+  drag (direction 1 before the first drag; an axis for the axis-only tools), for the tunnel the whole tunnel that way;
+  red with the reason when the start checks or the cash refuse it (e.g. a bridge or monorail start on the ground:
+  the start check's message `0x14/0x4E` or `0x4F`). It stays while a pressed line has not left its start cell. The
+  tunnel tool above ground shows nothing (the tool refuses that click itself, `0x14/0x39`). Slopes already showed
+  their footprint and ghost.
 - **Growing / shrinking** (owner addition 2026-12-05): in the station window of a large station, resting the mouse on
   **VERGR / EXPAND** shows the platforms the next stage adds, on **VERKL / REDUCE** highlights what the smaller stage
   takes away (red + reason when refused); the window itself is never drawn over. Track extensions (drags from an
@@ -76,12 +84,15 @@ a column band; refusals one more of each.
 | `app/windows/game_window.hpp` | `WindowContext::ghost_preview`, `preview_map` |
 | `app/src/tools/ghost.hpp` | `PaletteMixer`, `draw_ghost`, reason box, `plan_ghost`, `GhostOverlay` |
 | `app/src/tools/tool_session.cpp` | `MapToolWindow::show_ghost`, layering with the outline |
+| `app/src/tools/track_tools.cpp` | hover start piece of the straight drags (`show_start_ghost`, #31) |
 | `app/src/windows/station_window.cpp` | VERGR / VERKL hover preview |
-| `tests/app/tools/ghost_preview_test.cpp` | mixes, styles and restore, changed cells, station tool valid / refused / removal, rail drag, station stages, vanilla identity |
+| `tests/app/tools/ghost_preview_test.cpp` | mixes, styles and restore, changed cells, station tool valid / refused / removal, rail drag, hover start piece of every track tool valid / refused and its direction (#31), station stages, vanilla identity |
 
 ## Open points
 
 - The super projects (windows 55 / 56) have no map cursor of their own: the dialog draws the line through its own
   `GhostOverlay` (`app/src/tools/super_project.cpp`, `WindowContext::preview_network`; SP.4 in
   [`super-project.md`](super-project.md) 7).
+- The hover start piece of the track tools guesses the direction (the last drag's); a press shows the real line as
+  soon as the mouse leaves the start cell.
 - Vehicle placement tools are not covered (vehicles are not map objects in the layers).

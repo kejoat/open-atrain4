@@ -7,6 +7,9 @@
 // (icons 2-5) build or remove one slope per click (454e:0b3c). Everything goes through the sim commands track_drag
 // and track_slope; refusals show the original's message. Remake extra auto-connect (Optionen, transport.md 3.8.3a):
 // the slope command asks to open a blocking end piece; the outline then also marks that end and the price includes it.
+// Remake extra P2 (BAUVORSCHAU, docs/design/ghost-preview.md): before the press the original shows no cursor (verified
+// headless, rail / monorail / tunnel); the ghost shows the start piece a press there begins the line with (a drag of
+// length 0 the way of the tool's last drag; for the tunnel the whole tunnel), red with the reason when refused.
 #include <algorithm>
 #include <array>
 #include <memory>
@@ -55,6 +58,26 @@ std::int32_t price_box_y(int k) noexcept {
             return 150;
         default:
             return 342;  // windows 30, 35
+    }
+}
+
+// Direction of the tool's last drag (the hover ghost's start piece points that way), kept for the run like the
+// variants; before the first drag direction 1, an axis every tool allows (the axis-only tools take odd directions
+// only).
+constexpr int kFirstHoverDir = 1;
+int& last_dir_of(int k) noexcept {
+    static std::array<int, 5> dirs{kFirstHoverDir, kFirstHoverDir, kFirstHoverDir, kFirstHoverDir, kFirstHoverDir};
+    switch (k) {
+        case 5:
+            return dirs[1];
+        case 20:
+            return dirs[2];
+        case 21:
+            return dirs[3];
+        case 24:
+            return dirs[4];
+        default:
+            return dirs[0];
     }
 }
 
@@ -142,10 +165,12 @@ protected:
             return;
         }
         if (slope_variant() == 0 || !cell) {
-            hide_outline(ctx);  // straight drags show no cursor before the press (capture tools/01)
+            hide_outline(ctx);  // straight drags show no cursor before the press (capture tools/01, headless check)
             if (cell && remove_mode()) {
                 // P2: the piece a click would remove (a drag of length 0), highlighted; no outline as in the original.
                 show_ghost(ctx, drag_command(*cell, *cell), true, {*cell});
+            } else if (cell) {
+                show_start_ghost(ctx, *cell);  // P2: the start piece of a line from this cell
             }
             return;
         }
@@ -227,9 +252,31 @@ private:
                 .steps = line.steps};
     }
 
+    // P2 hover ghost of the build mode (#31): the piece a press on `cell` starts the line with - the drag of length 0
+    // the way of the tool's last drag (the tunnel: its whole extent that way), through the same track_drag command.
+    // Nothing while the tunnel tool works above ground (the click is refused by the tool itself, see commit()).
+    void show_start_ghost(WindowContext& ctx, ScreenCell cell) {
+        if (!ctx.ghost_preview() || (is_tunnel() && view_ > 11)) {
+            return;
+        }
+        sim::cmd::TrackDrag cmd = drag_command(cell, cell);
+        cmd.dir = last_dir_of(tool());
+        if (axis_only() && cmd.dir % 2 == 0) {
+            cmd.dir = kFirstHoverDir;  // the last bridge drag was a rail diagonal; the road variant takes axes only
+        }
+        cmd.steps = 0;
+        show_ghost(ctx, cmd, false, {cell});
+    }
+    [[nodiscard]] bool is_tunnel() const noexcept {
+        return track_tool() == tr::TrackTool::tunnel_rail || track_tool() == tr::TrackTool::tunnel_road;
+    }
+
     void preview(WindowContext& ctx, ScreenCell target) {
         view_ = view_level(ctx);
         const sim::cmd::TrackDrag cmd = drag_command(*start_, target);
+        if (cmd.dir >= 0) {
+            last_dir_of(tool()) = cmd.dir;
+        }
         std::vector<ScreenCell> cells{*start_};
         if (cmd.dir >= 0) {
             for (int k = 1; k <= cmd.steps; ++k) {
@@ -246,7 +293,8 @@ private:
             show_lines(ctx, {});
         }
         if (cmd.dir < 0 && !remove_mode()) {
-            return;  // no line yet: nothing would be built
+            show_start_ghost(ctx, *start_);  // no line yet: the start piece, as before the press
+            return;
         }
         // 454e:184a -> 22f8: the price of the line (the check books what a complete drag books, = the shown price
         // when every cell is built).
@@ -264,8 +312,7 @@ private:
         const sim::cmd::TrackDrag cmd = drag_command(start, target);
         if (cmd.dir < 0 && !remove_mode()) {
             OA4_LOG_DEBUG("app", "track tool {}: drag ended on its start cell; nothing to build", tool());
-        } else if ((track_tool() == tr::TrackTool::tunnel_rail || track_tool() == tr::TrackTool::tunnel_road) &&
-                   view_ > 11) {
+        } else if (is_tunnel() && view_ > 11) {
             // The tunnel works on the tunnel view's level; above ground it is outside 0..11: (0x14, 0x39) as the
             // start check of 3.8.2 shows it (the command cannot carry a level above 11).
             OA4_LOG_INFO("app", "tunnel tool: view level {} is above ground; refused", view_);
@@ -293,6 +340,9 @@ private:
 void reset_track_tool_memory() noexcept {
     for (const int k : {0, 5, 20, 21}) {
         variant_of(k) = 0;
+    }
+    for (const int k : {0, 5, 20, 21, 24}) {
+        last_dir_of(k) = kFirstHoverDir;
     }
 }
 

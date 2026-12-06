@@ -1597,7 +1597,9 @@ on its own (Bresenham), so a corner pixel that two lines share is XORed twice an
 pixels into their palette neighbours: a thin dark outline on the grey roads. Drawing it again erases it. The shape word
 adds lines in colours 7 / 0x0C (slopes, station sides; not in the remake yet). At zoom 2 the corners are halved about
 the view origin. Remake: `MapToolWindow::cell_pixels`. The slope footprint is shown, a straight variant shows no cursor
-before the press (capture tools/01). Open: the y table `DS:0x101E` and the status texts per code.
+before the press (capture tools/01; *verified 2026-12-06, headless DOSBox, Berlin: rail, S-Bahn and tunnel tools show
+only the mouse arrow while hovering*; the remake's BAUVORSCHAU shows the start piece there, see
+[`../design/ghost-preview.md`](../design/ghost-preview.md)). Open: the y table `DS:0x101E` and the status texts per code.
 **[new 2026-12-06] Drag previews are lines, not cell outlines** *(code; verified in DOSBox, COMO: a screen-horizontal
 and a diagonal rail drag, a land rectangle, XOR value read back through the palette)*. Screen position of a cell
 (`1e54:05d4`): x = (cx − vx)·32 + (cy & 1)·16 + 32 − 16, y = (cy − vy − 1)·8 + 16 (the diamond's top corner is
