@@ -10,3 +10,7 @@
 packaging/linux/AppRun text eol=lf
 *.desktop text eol=lf
 *.iss text eol=crlf
+# CI runner kit (ci/runner/README.md): scripts, Dockerfile, systemd units and nftables.conf run on Linux and need LF
+# (also the .conf files); the Windows part keeps CRLF
+ci/runner/** text eol=lf
+ci/runner/windows/*.ps1 text eol=crlf

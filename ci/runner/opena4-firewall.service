@@ -1,0 +1,18 @@
+# Loads ci/runner/nftables.conf (own table, Docker's rules stay untouched) before Docker and the runners start.
+# Ubuntu's nftables.service is not used: its stop action flushes the whole ruleset, Docker's rules included.
+[Unit]
+Description=OpenA4 runner firewall (no LAN access except gateway and DNS)
+DefaultDependencies=no
+Wants=network-pre.target
+Before=network-pre.target docker.service
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/opena4-runner/nftables.conf
+ExecReload=/usr/sbin/nft -f /etc/opena4-runner/nftables.conf
+ExecStop=/usr/sbin/nft delete table inet opena4_runner
+
+[Install]
+WantedBy=multi-user.target

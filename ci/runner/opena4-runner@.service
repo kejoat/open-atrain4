@@ -1,0 +1,25 @@
+# Ephemeral GitHub Actions runner for OpenA4, instance %i (see ci/runner/README.md).
+#   sudo systemctl enable --now opena4-runner@1 opena4-runner@2
+# Optional settings: /etc/opena4-runner/runner.conf (KEY=value lines, see the header of run-loop.sh).
+[Unit]
+Description=OpenA4 ephemeral GitHub Actions runner %i
+Wants=network-online.target
+After=network-online.target docker.service opena4-firewall.service
+# No runner without the LAN firewall
+Requires=docker.service opena4-firewall.service
+
+[Service]
+Type=simple
+EnvironmentFile=-/etc/opena4-runner/runner.conf
+ExecStart=/opt/open-atrain4/ci/runner/run-loop.sh %i
+StateDirectory=opena4-runner
+# Only the loop gets SIGTERM; it stops its container and removes the registration itself.
+KillMode=mixed
+TimeoutStopSec=120
+Restart=always
+RestartSec=30
+PrivateTmp=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target
