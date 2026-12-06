@@ -2013,14 +2013,14 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     a.input().mouse_move({620, 470});
     a.frame(0);
     const render::Framebuffer8& fb = a.framebuffer();
-    // Capture: x 136, y of the menu item rule. With three rows of the remake's sections and the volume row it is
-    // 408 x 364, so it stays at the original's place in the 640 x 480 screen.
+    // Capture: x 136, y of the menu item rule. The whole content (549 rows) does not fit the 640 x 480 screen, so the
+    // window is 364 rows (it stays at the original's place) with the scroll column: 428 x 364.
     const render::Point o{136, ui::system_menu_slot_position(3).y};
     REQUIRE(o.y + 364 <= 480);
     CHECK(fb.at({o.x, o.y}) == ui::colour::black);
     CHECK(fb.at({o.x + 1, o.y + 1}) == ui::colour::dark);
     CHECK(fb.at({o.x + 3, o.y + 3}) == ui::colour::light_grey);
-    CHECK(fb.at({o.x + 407, o.y + 363}) == ui::colour::black);  // 408 x 364 with the remake section
+    CHECK(fb.at({o.x + 427, o.y + 363}) == ui::colour::black);  // 428 x 364 with the scroll column
     // Section bar (`D`): grey outline, white inside.
     CHECK(fb.at({o.x + 8, o.y + 9}) == ui::colour::grey);
     CHECK(fb.at({o.x + 9, o.y + 10}) == ui::colour::white);
@@ -2038,19 +2038,11 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 224 + 2}) == ui::colour::grey);
     CHECK(fb.at({o.x + 198 + 2, o.y + 224 + 2}) == ui::colour::grey);
     CHECK(fb.at({o.x + 198 + 93 + 2, o.y + 224 + 2}) == 0xCB);
-    // Scroll column right of the rows (x 387, y 209..315): arrow boxes, the white thumb at the top of the track.
-    CHECK(fb.at({o.x + 387 + 6, o.y + 209 + 1}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 387 + 6, o.y + 295 + 1}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 387 + 6, o.y + 230 + 5}) == ui::colour::white);
-    CHECK(fb.at({o.x + 387 + 6, o.y + 294 - 2}) != ui::colour::white);
-    // Volume row (y 320): caption bars, - and + buttons (56 wide), the value bar between them; none chosen.
-    CHECK(fb.at({o.x + 8, o.y + 320}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 9, o.y + 321}) == ui::colour::white);
-    CHECK(fb.at({o.x + 208, o.y + 320}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 8 + 2, o.y + 335 + 2}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 8 + 192 - 56 + 2, o.y + 335 + 2}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 8 + 57, o.y + 335}) == ui::colour::grey);  // the value bar's outline
-    CHECK(fb.at({o.x + 8 + 57 + 1, o.y + 335 + 1}) == ui::colour::white);
+    // The scroll column along the full height (x 407, y 9..354): arrow boxes, the white thumb at the top of the track.
+    CHECK(fb.at({o.x + 407 + 6, o.y + 9 + 1}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 407 + 6, o.y + 334 + 1}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 407 + 6, o.y + 30 + 5}) == ui::colour::white);
+    CHECK(fb.at({o.x + 407 + 6, o.y + 333 - 2}) != ui::colour::white);
 
     click(a, {o.x + 336 + 20, o.y + 123 + 5});  // NACHRICHT AUS
     CHECK_FALSE(a.settings().messages);
@@ -2063,73 +2055,58 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK(a.settings().extras.smooth_scrolling);
     click(a, {o.x + 198 + 20, o.y + 283 + 15 + 5});  // drag scrolling ON (section 5, left button)
     CHECK(a.settings().extras.drag_scrolling);
-    // The Classic canvas is the vanilla reference: choosing it turns the build preview, the title edge fill and the
-    // comfort options off, leaving it on again.
-    CHECK(a.settings().extras.title_edge_fill);
-    CHECK(a.settings().extras.ghost_preview);
-    CHECK(a.settings().extras.one_click_messages);
-    CHECK(a.settings().extras.full_system_button);
-    CHECK(a.settings().extras.right_click_closes_menu);
-    click(a, {o.x + 198 + 20, o.y + 209 + 15 + 5});
-    CHECK(a.settings().extras.classic_canvas);
-    CHECK_FALSE(a.settings().extras.right_click_closes_menu);
-    CHECK_FALSE(a.settings().extras.ghost_preview);
-    CHECK_FALSE(a.settings().extras.title_edge_fill);  // and the title edge fill: black bars
-    CHECK(a.edge_fill_picture() == nullptr);
-    CHECK_FALSE(a.settings().extras.one_click_messages);
-    CHECK_FALSE(a.settings().extras.full_system_button);
-    click(a, {o.x + 198 + 93 + 20, o.y + 209 + 15 + 5});
-    CHECK_FALSE(a.settings().extras.classic_canvas);
-    CHECK(a.settings().extras.ghost_preview);
-    CHECK(a.settings().extras.title_edge_fill);
-    CHECK(a.settings().extras.one_click_messages);
-    CHECK(a.settings().extras.full_system_button);
 
-    // The arrow below the track moves the list one row down: sections 2..7 (smooth / edge, wheel / drag, build
-    // preview / auto-connect of slopes).
-    click(a, {o.x + 387 + 5, o.y + 295 + 10});
+    // The arrow at the bottom of the column moves the whole content one stop down (48 rows): the original's part
+    // moves up with the remake rows (NACHRICHT AUS at y 123 - 48), the build preview / auto-connect row is at 272.
+    click(a, {o.x + 407 + 5, o.y + 334 + 10});
     a.input().mouse_move({620, 470});
     a.frame(0);
-    CHECK(fb.at({o.x + 8 + 2, o.y + 224 + 2}) == 0xCB);         // smooth scrolling ON, now in the first shown row
-    CHECK(fb.at({o.x + 8 + 2, o.y + 298 + 2}) == 0xCB);         // BAUVORSCHAU EIN (on by default)
-    CHECK(fb.at({o.x + 198 + 93 + 2, o.y + 298 + 2}) == 0xCB);  // auto-connect off
-    click(a, {o.x + 8 + 93 + 20, o.y + 298 + 5});               // BAUVORSCHAU AUS
+    CHECK(fb.at({o.x + 336 + 2, o.y + 123 - 48 + 2}) == 0xCB);  // NACHRICHT AUS chosen
+    CHECK(fb.at({o.x + 8 + 2, o.y + 213 + 2}) == 0xCB);         // smooth scrolling ON (row 1, now at 198)
+    CHECK(fb.at({o.x + 8 + 2, o.y + 287 + 2}) == 0xCB);         // BAUVORSCHAU EIN (on by default)
+    CHECK(fb.at({o.x + 198 + 93 + 2, o.y + 287 + 2}) == 0xCB);  // auto-connect off
+    click(a, {o.x + 8 + 93 + 20, o.y + 287 + 5});               // BAUVORSCHAU AUS
     CHECK_FALSE(a.settings().extras.ghost_preview);
     CHECK_FALSE(a.settings().extras.auto_connect);
-    click(a, {o.x + 198 + 20, o.y + 298 + 5});  // auto-connect of slopes ON
+    click(a, {o.x + 198 + 20, o.y + 287 + 5});  // auto-connect of slopes ON
     CHECK(a.settings().extras.auto_connect);
-    // The wheel over the list scrolls it too: two notches show the super project on the main map (SP.4) / the title
-    // edge fill and one-click messages / the full System button in the lower rows.
-    a.wheel(0, -2, false, {o.x + 100, o.y + 250});
+    // The wheel anywhere over the window scrolls too (here over the original's part); at the end (content row 185)
+    // the last four remake rows show the super project on the main map (SP.4) / the title edge fill, one-click
+    // messages / the full System button, right click closes the sub-menu / the rule-changing build over and, alone in
+    // the last row, the rule-changing super-project build over; then the volumes.
+    a.wheel(0, -2, false, {o.x + 300, o.y + 40});
+    a.wheel(0, -3, false, {o.x + 300, o.y + 40});  // kept at the end
     a.input().mouse_move({620, 470});
     a.frame(0);
-    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 261 + 2}) == 0xCB);  // project on the map off (default)
-    CHECK(fb.at({o.x + 198 + 2, o.y + 261 + 2}) == 0xCB);     // title edge fill on (default)
-    CHECK(fb.at({o.x + 8 + 2, o.y + 298 + 2}) == 0xCB);       // one-click messages on (default)
-    CHECK(fb.at({o.x + 198 + 2, o.y + 298 + 2}) == 0xCB);     // full System button on (default)
-    CHECK_FALSE(a.settings().extras.project_map);
-    CHECK(a.settings().extras.title_edge_fill);
-    click(a, {o.x + 8 + 20, o.y + 261 + 5});  // project on the map ON (section 8, left button)
-    CHECK(a.settings().extras.project_map);
-    click(a, {o.x + 198 + 93 + 20, o.y + 261 + 5});  // title edge fill OFF (section 9, right button)
-    CHECK_FALSE(a.settings().extras.title_edge_fill);
-    CHECK(a.edge_fill_picture() == nullptr);
-    click(a, {o.x + 198 + 20, o.y + 261 + 5});  // and ON again
-    CHECK(a.settings().extras.title_edge_fill);
-    click(a, {o.x + 8 + 93 + 20, o.y + 298 + 5});  // one-click messages OFF (section 10, right button)
-    CHECK_FALSE(a.settings().extras.one_click_messages);
-    click(a, {o.x + 198 + 93 + 20, o.y + 298 + 5});  // full System button OFF (section 11, right button)
-    CHECK_FALSE(a.settings().extras.full_system_button);
-    // At the end: right click closes the sub-menu / the rule-changing build over, and alone in the last row the
-    // super-project build over.
-    a.wheel(0, -3, false, {o.x + 100, o.y + 250});
-    a.wheel(0, -3, false, {o.x + 100, o.y + 250});  // kept at the end
-    a.input().mouse_move({620, 470});
-    a.frame(0);
+    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 187 + 2}) == 0xCB);            // project on the map off (default)
+    CHECK(fb.at({o.x + 198 + 2, o.y + 187 + 2}) == 0xCB);               // title edge fill on (default)
+    CHECK(fb.at({o.x + 8 + 2, o.y + 224 + 2}) == 0xCB);                 // one-click messages on (default)
+    CHECK(fb.at({o.x + 198 + 2, o.y + 224 + 2}) == 0xCB);               // full System button on (default)
     CHECK(fb.at({o.x + 8 + 2, o.y + 261 + 2}) == 0xCB);                 // right click closes the sub-menu on
     CHECK(fb.at({o.x + 198 + 93 + 2, o.y + 261 + 2}) == 0xCB);          // build over off
     CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 298 + 2}) == 0xCB);            // super-project build over off
-    CHECK(fb.at({o.x + 387 + 6, o.y + 294 - 2}) == ui::colour::white);  // the thumb at the bottom
+    CHECK(fb.at({o.x + 407 + 6, o.y + 333 - 2}) == ui::colour::white);  // the thumb at the bottom
+    // Volume row (y 320 at the end): caption bars, - and + buttons (56 wide), the value bar between them; none chosen.
+    CHECK(fb.at({o.x + 8, o.y + 320}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 9, o.y + 321}) == ui::colour::white);
+    CHECK(fb.at({o.x + 208, o.y + 320}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 8 + 2, o.y + 335 + 2}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 8 + 192 - 56 + 2, o.y + 335 + 2}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 8 + 57, o.y + 335}) == ui::colour::grey);  // the value bar's outline
+    CHECK(fb.at({o.x + 8 + 57 + 1, o.y + 335 + 1}) == ui::colour::white);
+    CHECK_FALSE(a.settings().extras.project_map);
+    CHECK(a.settings().extras.title_edge_fill);
+    click(a, {o.x + 8 + 20, o.y + 187 + 5});  // project on the map ON (section 8, left button)
+    CHECK(a.settings().extras.project_map);
+    click(a, {o.x + 198 + 93 + 20, o.y + 187 + 5});  // title edge fill OFF (section 9, right button)
+    CHECK_FALSE(a.settings().extras.title_edge_fill);
+    CHECK(a.edge_fill_picture() == nullptr);
+    click(a, {o.x + 198 + 20, o.y + 187 + 5});  // and ON again
+    CHECK(a.settings().extras.title_edge_fill);
+    click(a, {o.x + 8 + 93 + 20, o.y + 224 + 5});  // one-click messages OFF (section 10, right button)
+    CHECK_FALSE(a.settings().extras.one_click_messages);
+    click(a, {o.x + 198 + 93 + 20, o.y + 224 + 5});  // full System button OFF (section 11, right button)
+    CHECK_FALSE(a.settings().extras.full_system_button);
     CHECK_FALSE(a.settings().extras.build_over);
     CHECK_FALSE(a.settings().extras.sp_build_over);
     click(a, {o.x + 8 + 93 + 20, o.y + 261 + 5});  // right click closes the sub-menu OFF (section 12, right button)
@@ -2140,7 +2117,7 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     click(a, {o.x + 8 + 20, o.y + 298 + 5});  // super-project build over ON (section 14, left button)
     CHECK(a.settings().extras.sp_build_over);
     CHECK(a.settings().extras.auto_connect);
-    a.wheel(0, 5, false, {o.x + 100, o.y + 250});  // back to the top: the language row again
+    a.wheel(0, 5, false, {o.x + 100, o.y + 250});  // back to the top: the language row again at y 209
     a.input().mouse_move({620, 470});
     a.frame(0);
     CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 224 + 2}) == 0xCB);  // English chosen
@@ -2151,6 +2128,31 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK(fb.at({o.x + 8 + 2, o.y + 75 + 2}) == ui::colour::grey);
     CHECK(fb.at({o.x + 272 + 2, o.y + 123 + 2}) == ui::colour::grey);  // NACHRICHT: EIN no longer chosen
     CHECK(fb.at({o.x + 336 + 2, o.y + 123 + 2}) == 0xCB);
+    // The Classic canvas is the vanilla reference: choosing it turns the build preview, the title edge fill and the
+    // comfort options off. Its window is the original's alone (408 x 200, no remake rows, no scroll column) and has no
+    // key or option back to the remake (owner decision, issue #36): only a restart leaves Classic.
+    CHECK(a.settings().extras.title_edge_fill);
+    CHECK(fb.at({o.x + 198 + 93 + 2, o.y + 224 + 2}) == 0xCB);  // the canvas option off (right button chosen)
+    click(a, {o.x + 198 + 20, o.y + 209 + 15 + 5});
+    CHECK(a.settings().extras.classic_canvas);
+    CHECK_FALSE(a.settings().extras.right_click_closes_menu);
+    CHECK_FALSE(a.settings().extras.ghost_preview);
+    CHECK_FALSE(a.settings().extras.title_edge_fill);  // and the title edge fill: black bars
+    CHECK(a.edge_fill_picture() == nullptr);
+    CHECK_FALSE(a.settings().extras.one_click_messages);
+    CHECK_FALSE(a.settings().extras.full_system_button);
+    a.input().mouse_move({620, 470});
+    a.frame(0);
+    REQUIRE(a.window_name() == "options");
+    CHECK(fb.at({o.x + 407, o.y + 199}) == ui::colour::black);
+    CHECK(fb.at({o.x + 407, o.y + 250}) != ui::colour::light_grey);
+    CHECK(fb.at({o.x + 8 + 2, o.y + 224 + 2}) != 0xCB);
+    for (const char ch : {'k', 'K', 'c', 'C'}) {
+        a.input().key({.key = ui::Key::character, .ch = ch});
+        a.frame(0);
+        CHECK(a.settings().extras.classic_canvas);  // no key leaves Classic
+    }
+    CHECK(fb.at({o.x + 407, o.y + 199}) == ui::colour::black);  // still the original's window alone
     click(a, {300, 300}, ui::Button::right);  // Esc / right click closes it, the title shows its menu again
     CHECK_FALSE(a.window_open());
     a.frame(0);
@@ -2190,6 +2192,8 @@ TEST_CASE("Optionen: the volume rows change, play, wheel and save the music and 
     click(a, menu_item(3));  // Optionen
     REQUIRE(a.window_name() == "options");
     const render::Point o{136, ui::system_menu_slot_position(3).y};
+    // The volume row is the content's last: scrolled to the end it is at y 320 (buttons at 335).
+    a.wheel(0, -10, false, {o.x + 50, o.y + 100});
     const int row = o.y + 335 + 5;
     CHECK(a.settings().music_volume == 100);
     click(a, {o.x + 8 + 20, row});  // music -
@@ -2220,12 +2224,12 @@ TEST_CASE("Optionen: the volume rows change, play, wheel and save the music and 
         a.frame(0);
     }
     CHECK(a.settings().effects_volume == 100);
-    // The wheel over the music section turns the music volume, elsewhere in the window it does nothing.
+    // The wheel over the volume row scrolls the window (it does not turn the volume); back at the end the music +
+    // button is where it was.
     a.wheel(0, 2, false, {o.x + 50, o.y + 330});
-    CHECK(a.settings().music_volume == 30);
-    a.wheel(0, -1, false, {o.x + 50, o.y + 330});
-    CHECK(a.settings().music_volume == 20);
-    a.wheel(0, 5, false, {o.x + 50, o.y + 100});
+    CHECK(a.settings().music_volume == 10);
+    a.wheel(0, -5, false, {o.x + 50, o.y + 330});
+    click(a, {o.x + 8 + 20 + 136, row});  // music +
     CHECK(a.settings().music_volume == 20);
     // The value bar shows the number, 0 shows AUS (pixels differ between two values).
     click(a, {300, 300}, ui::Button::right);
@@ -2254,8 +2258,15 @@ TEST_CASE("Optionen sits at the capture's place inside the centred 640x480 area 
     const render::Point o{(1280 - 640) / 2 + 136, ui::system_menu_slot_position(3).y};
     CHECK(fb.at({o.x, o.y}) == ui::colour::black);
     CHECK(fb.at({o.x + 1, o.y + 1}) == ui::colour::dark);
-    CHECK(fb.at({o.x + 407, o.y + 363}) == ui::colour::black);
     CHECK(fb.at({o.x - 1, o.y + 100}) != ui::colour::black);
+    // The taller canvas has room down to the bottom bar (720 - 32): the window grows to the whole content (512 rows),
+    // so it needs no scroll column and keeps the original's width; the volume row is the last (y 468).
+    REQUIRE(o.y + 512 <= 720 - 32);
+    CHECK(fb.at({o.x + 407, o.y + 511}) == ui::colour::black);
+    CHECK(fb.at({o.x + 408, o.y + 40}) != ui::colour::black);
+    CHECK(fb.at({o.x + 100, o.y + 512}) != ui::colour::black);
+    CHECK(fb.at({o.x + 8, o.y + 468}) == ui::colour::grey);  // the music volume's caption bar
+    CHECK(fb.at({o.x + 9, o.y + 469}) == ui::colour::white);
 }
 
 namespace {

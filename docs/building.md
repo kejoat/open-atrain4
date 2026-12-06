@@ -122,9 +122,11 @@ used). Missing files are named in an error window and in the log; nothing is eve
   Schwebebahn) buys out the same kind of buildings on its line at the same price and removes them at ANNEHMEN, so a
   line that only such buildings block can be built; a panel below the project window shows the buy-out and the total
   with it. Protected objects still block the line as in the original; a game in which it bought something is marked
-  remake-only ([`spec/super-projects.md`](spec/super-projects.md) 12). The remake's options form a list of three rows that scrolls with the arrows of its scroll column or
-  the mouse wheel, so the window stays at the original's place; below it the two volume rows. Right click or Esc closes
-  it.
+  remake-only ([`spec/super-projects.md`](spec/super-projects.md) 12). The two volume rows (music, effects) come last.
+  The whole window content scrolls with one scroll column along the window's full height (its arrows, or the mouse
+  wheel anywhere over the window); on a taller screen the window grows down to the bottom bar and shows more, up to
+  everything. With Klassisch on, Optionen is the original's window alone (no remake options, no scroll column); there
+  is no key or option back, only a restart of the program leaves Klassisch. Right click or Esc closes it.
 - **Bauvorschau / Build preview** (post-1.0 item P2, [`design/ghost-preview.md`](design/ghost-preview.md)): while a
   build tool is open the object appears semi-transparent at the cursor, red with the reason in a small box when the
   click would be refused; in remove mode what would disappear is highlighted; in a large station's window, resting
@@ -132,7 +134,7 @@ used). Missing files are named in an error window and in the log; nothing is eve
 - **Mouse** (game window): **wheel on the map zooms** around the pointer, up = zoom in (full size), down = zoom out
   (the original's half size); Optionen → Mausrad → SCROLLEN makes it scroll instead (Shift + wheel: sideways). The
   zoom is off in the Classic canvas, which keeps the original's view. **Wheel in a window** with a scrolling list
-  (Patches, Spielregeln, Mods) scrolls it like the arrows. The OS mouse cursor is hidden over the game canvas (the
+  (Patches, Spielregeln, Mods, Optionen) scrolls it like the arrows. The OS mouse cursor is hidden over the game canvas (the
   game draws its own, as the original does) and shown again outside it (window borders, bars around the canvas), when
   the window loses focus, and over the F1 overlay. Left click = left button, right click = Esc/cancel, middle button
   drags the map when *Ziehen* is on.

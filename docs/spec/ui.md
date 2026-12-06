@@ -1882,31 +1882,41 @@ row); the System menu stays drawn under them and takes the input again when they
 
 **Optionen (93)**: the ids of the records are the original's (economy.md 13.1): 1000 `12 ST.`, 1001 `24 ST.`, 1002 OHNE,
 1003 FRUEHLING, 1004 SOMMER, 1005 HERBST, 1006 WINTER (music 0..4), 1007 / 1008 RASTER AUS / EIN, 1009 / 1010
-SYMBOLLEISTE AUS / EIN, 1011 / 1012 NACHRICHT AUS / EIN, 1013 / 1014 TAG/NACHT AUS / EIN. SYMBOLLEISTE is a setting (section 9,
-saved with the others). The remake has no grid or music buttons yet: RASTER and MUSIK are kept for the session (`SystemUiState`); music will call
-`WindowContext::audio()->play_music(n)` when G12 is merged. Below a rule (y 200) follow the remake's sections, a
-**list that scrolls** *(decided by Claude, pending owner review)*: fifteen on/off sections in rows of two columns of
-186 (x 8 and 198), 37 apart from y 209, in this order: language, classic canvas, smooth / edge / wheel / drag scrolling,
-BAUVORSCHAU / BUILD PREVIEW (P2), RAMPEN ANSCHLIESSEN / AUTO-CONNECT RAMPS (P3; slopes open a blocking end piece,
-transport.md 3.8.3a), PROJEKT AUF KARTE / PROJECT ON MAP (SP.4: the super-project dialog picks through a main-map
-cell, off by default), TITELRAND FÜLLEN / FILL TITLE EDGES (the title picture's edges in the bars, section 5, on by
-default), NACHRICHT 1 KLICK / ONE CLICK MESSAGES (section 3 step 8), SYSTEMKNOPF GANZ / FULL SYSTEM BUTTON (section 1),
-RECHTSKLICK MENÜ ZU / R-CLICK CLOSES MENU (section 9) and last, in one row, the two rule-changing options ÜBERBAUEN
-(SHIFT) / BUILD OVER (SHIFT) (transport.md 3.8.5g) and PROJEKT ÜBERBAUEN / PROJECT BUILDS OVER (super-projects.md 12;
-both off by default). Three rows
-are shown; the scroll column right of them (x 387, y 209..315) has the look of the list windows' column (5.4: `C`
-arrow boxes 13 x 21 with the glyphs `vw` / `xy`, the dotted track with the white thumb) and moves the list one row per
-click (ids 1100 up / 1101 down); the mouse wheel over the list does the same. Choosing the Classic canvas turns the
-build preview, the title edge fill and the three comfort options (one-click messages, full System button, right click
-closes the sub-menu) off, leaving
-it turns them on; `--classic` does the same for the run, and a stored setting without their keys reads them as not
-Classic. The row below the list (y 320) holds the
-volumes (18.3), in two columns of 192: caption MUSIK-LAUTSTAERKE / EFFEKTE (MUSIC VOLUME / SOUND EFFECTS), then `-`,
-the value (0 = AUS / OFF) and `+`. Ids: 1015 music -, 1016 music +, 1017 effects -, 1018 effects + (steps of 10), then
-the shown sections from 1019 (+ 2 x shown slot, + 0 left / + 1 right), so the volumes keep their ids while the list
-scrolls. Keys `-` / `+` (music) and `,` / `.` (effects); the mouse wheel over a volume's section turns it. The window
-is 408 x 364 whatever the number of sections, so it stays at x 136, y 96 in the 640 x 480 screen (the original's
-place); a window that would still reach below the screen moves up just enough to fit.
+SYMBOLLEISTE AUS / EIN, 1011 / 1012 NACHRICHT AUS / EIN, 1013 / 1014 TAG/NACHT AUS / EIN. SYMBOLLEISTE is a setting
+(section 9, saved with the others). The remake has no grid or music buttons yet: RASTER and MUSIK are kept for the
+session (`SystemUiState`); music will call `WindowContext::audio()->play_music(n)` when G12 is merged. **In the
+Classic canvas the window is the original's alone** (408 x 200 at x 136, y 96, records and ids above, no remake rows,
+no scroll column). It has no key or option back to the remake's window *(owner decision, issue #36)*: only a restart
+of the program leaves the Classic canvas. Outside Classic the remake's content follows **below a rule (y 200)**, and
+the **whole content scrolls with one window-wide scroll column** *(owner decision, issue #36)*: fifteen on/off
+sections in rows of two columns of 186 (x 8 and 198), 37 apart from y 209, in this order: language, classic canvas,
+smooth / edge / wheel / drag scrolling, BAUVORSCHAU / BUILD PREVIEW (P2), RAMPEN ANSCHLIESSEN / AUTO-CONNECT RAMPS
+(P3; slopes open a blocking end piece, transport.md 3.8.3a), PROJEKT AUF KARTE / PROJECT ON MAP (SP.4: the
+super-project dialog picks through a main-map cell, off by default), TITELRAND FÜLLEN / FILL TITLE EDGES (the title
+picture's edges in the bars, section 5, on by default), NACHRICHT 1 KLICK / ONE CLICK MESSAGES (section 3 step 8),
+SYSTEMKNOPF GANZ / FULL SYSTEM BUTTON (section 1), RECHTSKLICK MENÜ ZU / R-CLICK CLOSES MENU (section 9) and last the
+two rule-changing options ÜBERBAUEN (SHIFT) / BUILD OVER (SHIFT) (transport.md 3.8.5g) and, alone in its row,
+PROJEKT ÜBERBAUEN / PROJECT BUILDS OVER (super-projects.md 12; both off by default). The last row of the content
+(y 209 + 37 x rows = 505) holds the volumes (18.3), in two columns of 192: caption MUSIK-LAUTSTAERKE / EFFEKTE (MUSIC
+VOLUME / SOUND EFFECTS), then `-`, the value (0 = AUS / OFF) and `+`; it scrolls with the rest. The content is 408 x
+(volume row + 33 + 11) = 549 rows. Ids: 1015 music -, 1016 music +, 1017 effects -, 1018 effects + (steps of 10; keys
+`-` / `+` music, `,` / `.` effects), then section k at 1019 + 2 k (left) and + 1 (right), whatever is scrolled; a new
+section appended to the list gets the next ids and simply appears at the end. **Size and place** *(decided by
+Claude)*: the window keeps x 136 and the item's y, at least **364 rows** (it fits the 640 x 480 screen below the menu
+row, y 96 + 364 = 460); on a taller canvas it grows down to the bottom bar (canvas height - 32 - y) and at most to the
+whole content; a window that would still reach below the dialog area moves up just enough to fit. When the content
+does not fit, the window is **428 wide**: the scroll column (the look of the list windows' column, 5.4: `C` arrow
+boxes 13 x 21 with the glyphs `vw` / `xy`, the dotted track with the white thumb of size window / content) runs at
+x 407 from y 9 to height - 9; ids 1100 up / 1101 down; the **mouse wheel anywhere over the window** does the same (one
+stop per notch). The steps stop at content rows 0, 48, 96, 144 (the original's section rows land at y 9), 200 + 37 r
+(remake row r at y 9) and the end (content - height, the volume row at the bottom); a stop within 12 rows of the end
+is dropped. 640 x 480: stops 0, 48, 96, 144, 185; at the end the remake rows are at y 24 + 37 r and the volume row at
+y 320. The content is drawn off screen and the visible rows are copied inside the window's frame; hit boxes move with
+it and are cut to the visible rows. When everything fits (a canvas of at least y + 549 + 32 rows, e.g. 1280 x 720 at
+zoom 1) there is no scroll column and the window is 408 wide. Choosing the Classic canvas turns the build preview,
+the title edge fill and the three comfort options (one-click messages, full System button, right click closes the
+sub-menu) off and shrinks the window to the original's; `--classic` does the same for the run, and a stored setting
+without their keys reads them as not Classic.
 
 **Spieltakt (10)** *(verified for the pixels: captures `system/07`, `title/08`, `title/09`)*: the records draw title,
 the two arrow buttons (ids 1000 left / 1001 right) and the labels; the slider is code: **41 cells of 3 x 17 at
@@ -2124,8 +2134,8 @@ in the original).
   the old track.
 - Settings (`openA4.json`, `Settings` in `user_data.hpp`): `music_volume` and `effects_volume`, 0…100, default 100;
   0 = off (effects 0 = the original's digital sound off, which also silences the voices). They belong to the remake
-  section of the Optionen window (last row), which calls `settings_changed()`: it passes them to the sound board and
-  saves them.
+  section of the Optionen window (its last content row; not in Classic), which calls `settings_changed()`: it passes
+  them to the sound board and saves them.
 
 ## 19. Code addresses of sections 2.8–2.11 and 8–18 (proposed names)
 
