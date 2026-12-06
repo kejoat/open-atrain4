@@ -234,19 +234,22 @@ private:
     }
 
     // The panel's rows: ABLÖSE (the buy-out of `pick`: the stored valid pick or the hovered estimate, 0 without one)
-    // and MIT ABLÖSE (the window's total plus it: what ACCEPT books).
-    void draw_panel(WindowContext& ctx, std::int32_t total, std::optional<LinePick> pick) const {
+    // and MIT ABLÖSE (the window's total plus it: what ACCEPT books; a sum ACCEPT refuses, issue #79, shows as it is).
+    void draw_panel(WindowContext& ctx, std::int32_t total, bool wide, std::optional<LinePick> pick) const {
         const sim::SuperProject& r = record(ctx);
         const ui::FmtFonts& fonts = ctx.desktop().resources().fonts;
         if (panel_.empty() || r.state != 0 || fonts.asc16l == nullptr) {
             return;  // after ACCEPT the panel keeps what was booked
         }
         std::int32_t buy = 0;
+        bool bought = false;
         if (pick) {
             if (const auto b = buy_out(ctx, *pick)) {
                 buy = b->total;
+                bought = !b->replaced.empty();
             }
         }
+        const std::int32_t with = tr::project_charge(total, wide, bought, buy).value_or(sim::wrap_add(total, buy));
         ui::Canvas& c = ctx.desktop().canvas();
         c.rect(panel_.x, panel_.y, panel_.x + panel_.w - 1, panel_.y + panel_.h - 1, kLabelFill, ui::DrawMode::box);
         c.rect(panel_.x, panel_.y, panel_.x + panel_.w - 1, panel_.y + panel_.h - 1, kLabelFrame,
@@ -257,7 +260,7 @@ private:
         ui::draw_text16(c, *fonts.asc16l, tools::ui_text(ctx, "MIT ABLÖSE", "WITH BUY-OUT"), panel_.x + 8,
                         y0 + kNumberPitch + 2, ui::colour::black);
         ui::draw_number(c, *fonts.asc16l, buy, kNumberX, y0, kNumberCells, ui::number_format::grey_signed);
-        ui::draw_number(c, *fonts.asc16l, sim::wrap_add(total, buy), kNumberX, y0 + kNumberPitch, kNumberCells,
+        ui::draw_number(c, *fonts.asc16l, with, kNumberX, y0 + kNumberPitch, kNumberCells,
                         ui::number_format::grey_signed);
     }
 
@@ -504,7 +507,7 @@ private:
         const std::int32_t total = tr::project_total(project_, r, wide);
         ui::draw_number(desk.canvas(), *fonts.asc16l, total, kNumberX, kTotalY, kNumberCells,
                         ui::number_format::grey_signed);
-        draw_panel(ctx, total, buy_pick);
+        draw_panel(ctx, total, wide, buy_pick);
     }
 
     const WindowEntry* entry_;

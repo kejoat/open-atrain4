@@ -117,6 +117,13 @@ struct AcceptPlan {
 };
 // `wide`: the total of fix.construction.super_project_cost.
 [[nodiscard]] AcceptPlan project_accept_plan(const GameState& state, int project, bool wide = false);
+// What ACCEPT books (4.5, 12; issue #79): the record's total plus the price of the buildings the extra sp_build_over
+// buys (`bought`: at least one). The original - vanilla lines (`wide` off), nothing bought - books its total as it is,
+// a negative one included (quirk 2: a credit). Every remake path never credits: a negative part gives nullopt (ACCEPT
+// refuses with the original's message 0x16, 0x39), and the sum is taken in 64 bits and saturates at INT32_MAX, above
+// the cash cap of 2,000,000,000 units, so cash_check_afford refuses it with the original's message (0x21, 0x0C).
+[[nodiscard]] std::optional<std::int32_t> project_charge(std::int32_t total, bool wide, bool bought,
+                                                         std::int64_t buy_out) noexcept;
 
 // --- construction (5) ---
 

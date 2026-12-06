@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "build_test_util.hpp"
+#include "oa4/sim/arith.hpp"
 #include "oa4/sim/city/buildings.hpp"
 #include "oa4/sim/city/trading.hpp"
 #include "oa4/sim/commands/execute.hpp"
@@ -701,7 +702,7 @@ TEST_CASE("sp build over: without buildings on the line the extra is the origina
         cmd::Reason::unavailable);
 }
 
-TEST_CASE("sp build over: the buy-out joins the total in 32 bits; the five lines keep the cost fix option",
+TEST_CASE("sp build over: the buy-out joins the total; a wrapped vanilla total is refused, never credited (#79)",
           "[sim][city][buildings][sp_build_over][cmd]") {
     for (const bool fix : {false, true}) {
         INFO("fix.construction.super_project_cost " << fix);
@@ -722,9 +723,76 @@ TEST_CASE("sp build over: the buy-out joins the total in 32 bits; the five lines
         const ct::LineBuyOut b = ct::project_line_buy_out(w.c, w.state, 1, 20, 0);
         REQUIRE(b.total > 0);
         const std::int32_t cash = w.state.cash;
+        const auto before = w.snapshot();
         const cmd::Result accept = cmd::apply(sp_start(1), t);
+        if (!fix) {
+            // The owner's case of issue #79: -88,188,750 + buy-out booked as a credit of about 850 million DM.
+            CHECK(accept.reason == cmd::Reason::position_refused);
+            CHECK((accept.message_a == 0x16 && accept.message_b == 0x39));
+            CHECK(w.state.cash == cash);
+            CHECK(sp.state == 0);
+            CHECK(w.snapshot() == before);  // nothing bought or cleared
+            CHECK_FALSE(w.c.state.sp_build_over_used);
+            continue;
+        }
         REQUIRE(accept.ok());
         CHECK(accept.amount == lines + b.total);
         CHECK(w.state.cash == cash - accept.amount);
+    }
+}
+
+TEST_CASE("sp build over: ACCEPT never increases cash, for every fix option / extra / buy-out combination (#79)",
+          "[sim][city][buildings][sp_build_over][cmd]") {
+    const std::array<std::array<std::int16_t, 5>, 3> line_sets{{
+        {81, 990, 2805, 3183, 697},                                   // Como capture: no wrap
+        {702, 3450, 16525, 17587, 3755},                              // Berlin: the i16 sum wraps
+        tr::super_project_cost(kMaglev, 128, 1920, 768, true).lines,  // the largest lines of the fix option
+    }};
+    for (const bool fix : {false, true}) {
+        for (const int extra : {0, 1}) {
+            for (const bool building : {false, true}) {
+                for (std::size_t k = 0; k < line_sets.size(); ++k) {
+                    for (const std::int32_t start : {0, 50'000'000, 1'000'000'000, kCashMax}) {
+                        INFO("fix " << fix << ", extra " << extra << ", building " << building << ", lines " << k
+                                    << ", cash " << start);
+                        BuildingWorld w;
+                        cmd::Controls controls;
+                        const cmd::Target t = sp_target(w, controls);
+                        w.net.rules.fix.super_project_cost = fix;
+                        w.c.tables.set_u8(ct::kDsCategoryValue + 2 * 4, 10);
+                        if (building) {
+                            const tr::Cell hotel = w.step(kStart, 5, 10);
+                            city_building(w, hotel.x, hotel.y, 0xF0);
+                        }
+                        const cmd::Result picked = cmd::apply(sp_pick(extra), t);
+                        if (!picked.ok()) {
+                            CHECK((building && extra == 0));  // the original refuses the line with the hotel
+                            continue;
+                        }
+                        SuperProject& sp = w.state.super_projects[1];
+                        sp.lines = line_sets[k];
+                        w.state.cash = start;
+                        const std::int32_t lines = tr::project_total(kMaglev, sp, fix);
+                        const bool bought = extra != 0 && building;
+                        const cmd::Result accept = cmd::apply(sp_start(extra), t);
+                        if (!fix && !bought && lines < 0) {
+                            REQUIRE(accept.ok());  // the original's quirk 2 (fix option off, nothing bought)
+                            CHECK(w.state.cash == sat_add(start, -static_cast<std::int64_t>(lines)));
+                            continue;
+                        }
+                        CHECK(w.state.cash <= start);
+                        if (accept.ok()) {
+                            CHECK(accept.amount >= 0);
+                            CHECK(w.state.cash == start - accept.amount);
+                            CHECK(w.c.state.sp_build_over_used == bought);
+                        } else {
+                            CHECK(w.state.cash == start);
+                            CHECK(sp.state == 0);
+                            CHECK_FALSE(w.c.state.sp_build_over_used);
+                        }
+                    }
+                }
+            }
+        }
     }
 }

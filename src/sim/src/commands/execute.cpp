@@ -1040,10 +1040,12 @@ Result run(const SuperProjectPick& c, const Target& t, bool free) {
     if (!r.accepted) {
         return refuse(Reason::position_refused, r.message.a, r.message.b);
     }
+    // The amount ACCEPT would book (issue #79); a combination that ACCEPT refuses shows the plain sum.
+    const bool wide = t.net->rules.fix.super_project_cost;
+    const std::int32_t total =
+        tr::project_total(c.project, t.state->super_projects[static_cast<std::size_t>(c.project)], wide);
     Result out;
-    out.amount = wrap_add(tr::project_total(c.project, t.state->super_projects[static_cast<std::size_t>(c.project)],
-                                            t.net->rules.fix.super_project_cost),
-                          buy_out);
+    out.amount = tr::project_charge(total, wide, cleared.has_value(), buy_out).value_or(wrap_add(total, buy_out));
     out.code = t.state->super_projects[static_cast<std::size_t>(c.project)].level;
     return out;
 }
@@ -1067,12 +1069,21 @@ Result run(const SuperProjectStart& c, const Target& t, bool free) {
     }
     SuperProject& r = t.state->super_projects[static_cast<std::size_t>(c.project)];
     // sp_build_over (super-projects.md 12): the line's buildings the extra may replace, bought and removed now (the
-    // right of way is bought at ACCEPT); their price joins the total in 32 bits, the five lines keep their own rule.
+    // right of way is bought at ACCEPT); their price joins the total, the five lines keep their own rule.
     city::LineBuyOut buy;
     if (c.build_over != 0 && r.level > 0) {
         buy = city::project_line_buy_out(*t.city, *t.state, r.flag, r.px, r.py);
     }
-    const std::int32_t total = wrap_add(plan.total, buy.total);
+    // Issue #79: only the original's own path may book a negative total (quirk 2); every remake path never credits.
+    const std::optional<std::int32_t> charge = tr::project_charge(plan.total, wide, !buy.replaced.empty(), buy.total);
+    if (!charge) {
+        OA4_LOG_WARN("cmd",
+                     "super project {} ACCEPT refused: total {} (cost fix {}) with buy-out {} of {} building(s) would "
+                     "credit the cash",
+                     c.project, plan.total, wide, buy.total, buy.replaced.size());
+        return refuse(Reason::position_refused, tr::kProjectUnsuitable.a, tr::kProjectUnsuitable.b);
+    }
+    const std::int32_t total = *charge;
     if (!free && !tr::can_afford(*t.state, total)) {
         return refuse(Reason::cannot_afford, 0, kMsgCash);
     }

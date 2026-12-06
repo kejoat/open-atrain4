@@ -149,7 +149,10 @@ the window shows a negative GESAMT under five positive lines, `cash_check_afford
 amount. Real case: on the Berlin start snapshot (1 April, 10:00) the pick P = (70, 0), d = 5 (L 4, n 115, land 587,
 T 250) gives sums 38,114 / 42,019 → totals −68,555,000 / −88,188,750 units (a gain of 685.6 / 881.9 million DM). It
 is the only such pick on Berlin, none on Seattle or Wien; by 15 April the city had grown onto that line in the DOSBox
-run (refused), so the credit was not observed in the game.
+run (refused), so the credit was not observed in the game. Lines through the city (high land prices) are the ones
+that wrap, and the original refuses most of them; the remake extra *build over* (12) accepts them, which is how the
+credit showed up in the remake (issue #79, Wien P = (124, 0)). The remake keeps the credit only on the original's own
+path (fix option off, nothing bought); see 12.
 
 **Remake fix option `fix.construction.super_project_cost`** (owner decision 2026-12-06: the overflow is a bug; off in
 vanilla, part of *Fix all*): the formulas of the table are evaluated in 32 bits, the miscellaneous line from the
@@ -363,15 +366,22 @@ nothing of the project's own rules changes.
   ([`city-and-market.md`](city-and-market.md) 3.5), removal = the remove click's price (towers of tool 18 scaled to their
   built storeys). The window's five lines and GESAMT stay the original's (with or without
   `fix.construction.super_project_cost`); a panel below the window shows **ABLÖSE / BUY-OUT** (the sum) and **MIT
-  ABLÖSE / WITH BUY-OUT** (GESAMT + buy-out). The buy-out is added in 32 bits: it never wraps, while the five lines keep
-  their 16-bit rule unless the fix option is on (a vanilla line sum above 32,767 still gives a negative GESAMT, quirk 2,
-  and the buy-out is added to that).
+  ABLÖSE / WITH BUY-OUT** (GESAMT + buy-out). The five lines keep their 16-bit rule unless the fix option is on (a
+  vanilla line sum above 32,767 still gives a negative GESAMT, quirk 2). The buy-out and its sum with GESAMT are taken
+  in 64 bits and saturate at 2,147,483,647 units (above the cash cap, so `cash_check_afford` refuses such a sum with the
+  original's message 0x21, 0x0C); they never wrap.
+- **Never a credit** *(issue #79)*: only the original's own path (fix option off, nothing bought) books a negative
+  total (quirk 2). When the extra buys at least one building and GESAMT is negative (or a price is), ACCEPT is refused
+  with the original's message (0x16, 0x39) and nothing is bought or booked; the panel then shows the plain sum. Turning
+  on `fix.construction.super_project_cost` gives the line its real (positive) price. The owner's game of 2026-12-06 hit
+  this: a Schwebebahn line on Wien with GESAMT −105,870,000 units plus a buy-out of 7,980,500 booked −97,889,500 units,
+  a credit of 978.9 million DM. Code: `transport::project_charge`, used by the pick amount, ACCEPT and the panel.
 - **Pick.** The level rule (4.3) reads a copy of the map on which the bought buildings are gone (cells as below); the
   survey and the cost lines read the real map, as in the original. A line that only bought buildings block is
   accepted; a line with any other obstacle is refused with the original's message (0x16, 0x39). Without a building to
   buy the pick is the original's, bit for bit.
 - **ACCEPT.** The buy-out is recomputed on the current map for the stored pick (the window shows the same figure).
-  `cash_check_afford` tests GESAMT + buy-out; then the five lines are booked as in the original (category 0) and the
+  After the duplicate test a sum that would credit is refused (above); `cash_check_afford` tests GESAMT + buy-out; then the five lines are booked as in the original (category 0) and the
   buy-out like P1 (each commission to fees, the rest of each purchase and the removals as subsidiary expense), and the
   bought cells are cleared at once: own land (sprite 1) on the building's level, a tower's `MA` cleared – the state a
   purchase plus the remove click leaves. ACCEPT does not re-check the level, like the original (with the extra off at
@@ -388,7 +398,9 @@ nothing of the project's own rules changes.
   (`"remake_extras": ["sp_build_over"]`, next to `"build_over"`); a pick alone marks nothing.
 
 Code: `city::project_line_buy_out`, `city::clear_bought`, `city::book_bought` (shared with `building_replace`),
-`transport::project_cells`, `project_pick(…, level_net)`, commands in `sim/src/commands/execute.cpp`, dialog
+`transport::project_cells`, `project_pick(…, level_net)`, `transport::project_charge` (the booked amount; tests in
+`tests/sim/super_project_test.cpp` and the never-a-credit combinations in `city_buildings_test.cpp`), commands in
+`sim/src/commands/execute.cpp`, dialog
 `app/src/tools/super_project.cpp`. Tests: `tests/sim/city_buildings_test.cpp` `[sp_build_over]` (cost lines and
 bookings, construction over the bought cells and a later building that waits, protected objects, identity without
 buildings, the cost fix option), `tests/app/tools/ghost_preview_test.cpp` (panel, pick and ACCEPT in the dialog),

@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <limits>
 #include <tuple>
 #include <utility>
 
@@ -1290,6 +1291,11 @@ void book_bought(GameState& state, const std::vector<ReplacedBuilding>& replaced
 
 LineBuyOut project_line_buy_out(const City& city, const GameState& state, int flag, int px, int py) {
     LineBuyOut out;
+    // Sums in 64 bits, saturated at INT32_MAX (issue #79): a long line of towers must not wrap into a credit.
+    const auto sum = [](std::int32_t a, std::int64_t b) {
+        return static_cast<std::int32_t>(
+            std::min<std::int64_t>(static_cast<std::int64_t>(a) + b, std::numeric_limits<std::int32_t>::max()));
+    };
     const MapLayers& map = city.net->map;
     for (const Cell c : transport::project_cells(city.net->tables, flag, px, py)) {
         const int level = map.ground_level(c.x, c.y);  // the level the terrain class reads (super-projects.md 4.3)
@@ -1302,11 +1308,11 @@ LineBuyOut project_line_buy_out(const City& city, const GameState& state, int fl
             continue;  // protected: it blocks as in the original
         }
         const ReplacedBuilding b = price_replaced(city, state, c, level, s);
-        out.purchase = wrap_add(out.purchase, b.purchase);
-        out.removal = wrap_add(out.removal, b.removal);
+        out.purchase = sum(out.purchase, b.purchase);
+        out.removal = sum(out.removal, b.removal);
         out.replaced.push_back(b);
     }
-    out.total = wrap_add(out.purchase, out.removal);
+    out.total = sum(out.purchase, out.removal);
     OA4_LOG_TRACE("city", "sp build over: flag {} P ({}, {}): {} building(s), purchase {}, removal {}", flag, px, py,
                   out.replaced.size(), out.purchase, out.removal);
     return out;

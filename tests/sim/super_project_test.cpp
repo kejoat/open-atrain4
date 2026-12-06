@@ -2,9 +2,12 @@
 // (sprite 0 on level 3), so the level rule gives L = 4 (track on level 5, guideway on level 4).
 #include "oa4/sim/transport/super_project.hpp"
 
+#include <array>
 #include <catch2/catch_test_macros.hpp>
+#include <limits>
 
 #include "build_test_util.hpp"
+#include "oa4/sim/arith.hpp"
 #include "oa4/sim/commands/execute.hpp"
 
 using namespace oa4::sim;
@@ -148,6 +151,69 @@ TEST_CASE("negative total: ACCEPT credits the amount (quirk 2)", "[transport][pr
     w.state.cash = 0;
     REQUIRE(cmd::apply(cmd::SuperProjectStart{.project = 0}, target(w)).ok());
     CHECK(w.state.cash == 68'555'000);
+}
+
+TEST_CASE("project_charge: only the original's own path books a negative total (issue #79)", "[transport][project]") {
+    constexpr std::int32_t kMax = std::numeric_limits<std::int32_t>::max();
+    constexpr std::int32_t kBerlin = -88'188'750;  // the Schwebebahn's wrapped Berlin total
+    // The original (vanilla lines, nothing bought): the total as it is, quirk 2 included.
+    CHECK(project_charge(kBerlin, false, false, 0) == kBerlin);
+    CHECK(project_charge(29'085'000, false, false, 0) == 29'085'000);
+    // A buy-out on a wrapped vanilla total (the owner's case: -105,870,000 + 7,980,500): refused, never a credit.
+    CHECK_FALSE(project_charge(-105'870'000, false, true, 7'980'500));
+    CHECK_FALSE(project_charge(kBerlin, false, true, 0));
+    CHECK(project_charge(29'085'000, false, true, 7'980'500) == 29'085'000 + 7'980'500);
+    // The fix option: the largest total, with and without a buy-out; a negative part never books.
+    constexpr std::int32_t kWideMax = 100'608 * 3'750;
+    CHECK(project_charge(kWideMax, true, false, 0) == kWideMax);
+    CHECK(project_charge(kWideMax, true, true, 1'000'000'000) == kWideMax + 1'000'000'000);
+    CHECK_FALSE(project_charge(-1, true, false, 0));
+    CHECK_FALSE(project_charge(kWideMax, true, true, -1));
+    // Sums past 2^31 saturate (above the cash cap: cash_check_afford refuses them).
+    CHECK(project_charge(kWideMax, true, true, kMax) == kMax);
+    CHECK(project_charge(kMax, true, true, std::numeric_limits<std::int64_t>::max() / 2) == kMax);
+    CHECK(project_charge(kMax, false, true, kMax) == kMax);
+    STATIC_REQUIRE(kMax > kCashMax);
+}
+
+TEST_CASE("ACCEPT never increases cash outside the original's own path (issue #79)", "[transport][project]") {
+    struct Lines {
+        const char* name;
+        std::array<std::int16_t, 5> words;
+    };
+    const ProjectCost widest = super_project_cost(kSchwebe, 128, 1920, 768, true);
+    const std::array<Lines, 3> cases{{{"plain", super_project_cost(kSchwebe, 33, 48, 33).lines},
+                                      {"Berlin (wraps in vanilla)", {702, 3450, 16525, 17587, 3755}},
+                                      {"largest (fix option)", widest.lines}}};
+    for (const bool fix : {false, true}) {
+        for (const Lines& l : cases) {
+            for (const std::int32_t cash : {0, 100'000'000, 400'000'000, kCashMax}) {
+                INFO("fix " << fix << ", lines " << l.name << ", cash " << cash);
+                BuildWorld w;
+                w.net.rules.fix.super_project_cost = fix;
+                REQUIRE(pick(w, kSchwebe, 10, 0).ok());
+                SuperProject& sp = w.state.super_projects[1];
+                sp.lines = l.words;
+                w.state.cash = cash;
+                const std::int32_t total = project_total(kSchwebe, sp, fix);
+                const cmd::Result r = cmd::apply(cmd::SuperProjectStart{.project = kSchwebe}, target(w));
+                if (!fix && total < 0) {
+                    REQUIRE(r.ok());  // quirk 2, the original's credit (fix option off)
+                    CHECK(w.state.cash == sat_add(cash, -static_cast<std::int64_t>(total)));
+                    continue;
+                }
+                CHECK(total >= 0);
+                CHECK(w.state.cash <= cash);
+                if (r.ok()) {
+                    CHECK(w.state.cash == cash - total);
+                } else {
+                    CHECK(r.reason == cmd::Reason::cannot_afford);
+                    CHECK(w.state.cash == cash);
+                    CHECK(sp.state == 0);
+                }
+            }
+        }
+    }
 }
 
 TEST_CASE("build step, ticks and completion (5, 6)", "[transport][project]") {

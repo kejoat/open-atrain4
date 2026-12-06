@@ -150,9 +150,9 @@ ReplaceResult building_replace(City& city, GameState& state, const BuildingReque
 // the other project) is left to the level rule and the build step, as in the original.
 struct LineBuyOut {
     std::vector<ReplacedBuilding> replaced{};
-    std::int32_t purchase = 0;  // sums over `replaced`
+    std::int32_t purchase = 0;  // sums over `replaced`, saturated at INT32_MAX (never wrap, issue #79)
     std::int32_t removal = 0;
-    std::int32_t total = 0;  // purchase + removal
+    std::int32_t total = 0;  // purchase + removal (saturated)
 };
 [[nodiscard]] LineBuyOut project_line_buy_out(const City& city, const GameState& state, int flag, int px, int py);
 // The cells as after buying and removing the buildings (building_replace): own land (sprite 1) on the building's

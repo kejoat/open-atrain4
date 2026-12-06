@@ -2,6 +2,7 @@
 #include "oa4/sim/transport/super_project.hpp"
 
 #include <algorithm>
+#include <limits>
 
 #include "build_detail.hpp"
 #include "oa4/core/log.hpp"
@@ -275,6 +276,17 @@ AcceptPlan project_accept_plan(const GameState& state, int project, bool wide) {
     // Quirk 4: the other project's stored words count in every state.
     plan.step = o.flag == r.flag && o.px == r.px && o.py == r.py ? AcceptStep::duplicate : AcceptStep::afford;
     return plan;
+}
+
+std::optional<std::int32_t> project_charge(std::int32_t total, bool wide, bool bought, std::int64_t buy_out) noexcept {
+    if (!wide && !bought) {
+        return total;  // the original, quirk 2 included
+    }
+    if (total < 0 || buy_out < 0) {
+        return std::nullopt;  // a wrapped vanilla total under a buy-out, or a broken price: never a credit
+    }
+    return static_cast<std::int32_t>(
+        std::min<std::int64_t>(static_cast<std::int64_t>(total) + buy_out, std::numeric_limits<std::int32_t>::max()));
 }
 
 namespace {
