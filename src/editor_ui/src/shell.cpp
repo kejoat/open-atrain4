@@ -26,6 +26,57 @@ namespace fs = std::filesystem;
 
 namespace {
 
+// The tools that use the working level and the brush (#70, proposal #71 items 6 and 11).
+bool uses_working_level(Tool tool) noexcept {
+    return tool == Tool::select || tool == Tool::rail || tool == Tool::road || tool == Tool::station ||
+           tool == Tool::demolish || tool == Tool::vehicle;
+}
+
+bool uses_brush(Tool tool) noexcept {
+    return tool == Tool::height || tool == Tool::ground;
+}
+
+// A refused building, pile, factory or tower in words (the building tool's status codes, transport.md 3.8.5b).
+std::string building_reason(const editor::Result& r, Lang lang) {
+    const auto say = [lang](const char* de, const char* en) { return std::string{lang == Lang::de ? de : en}; };
+    if (r.message.find("piles lie only") != std::string::npos) {
+        return say("Baumaterial nur auf eigenem Land oder einem Fabrikhof.",
+                   "Building material only on own land or a factory yard.");
+    }
+    if (r.refusal == editor::Refusal::catalogue_full) {
+        return say("Kartenspeicher voll.", "The map's catalogue is full.");
+    }
+    if (r.refusal == editor::Refusal::table_full) {
+        return say("Filialtabelle voll.", "The subsidiary table is full.");
+    }
+    if (r.refusal == editor::Refusal::occupied) {
+        return say("Platz belegt.", "The place is occupied.");
+    }
+    switch (r.sim.code) {
+        case -1:
+            return say("Braucht Wasser am Ufer.", "Needs water at the shore.");
+        case -3:
+        case -4:
+        case -80:
+            return say("Platz nicht frei oder nicht bebaubar.", "The cells are not free or not buildable.");
+        case -6:
+            return say("Keine passende Ebene.", "No fitting level.");
+        case -10:
+        case -12:
+        case -13:
+            return say("Der Hang passt nicht.", "The slope does not fit.");
+        case -14:
+            return say("Es gibt schon einen Flughafen.", "There is already an airport.");
+        case -15:
+            return say("Alle Häfen sind vergeben.", "All ports are taken.");
+        case -20:
+            return say("Zu hoch für diese Stelle.", "Too high for this place.");
+        default:
+            break;
+    }
+    return r.message;
+}
+
 constexpr std::int32_t kMaxBrush = 9;
 
 std::string hex(unsigned v, int digits) {
@@ -340,11 +391,15 @@ void EditorShell::paint(render::Point cell) {
             continue;  // one paint per cell and stroke
         }
         stroke_cells_.push_back(c);
-        for (const editor::Command& cmd : editor::paint_commands(b, doc_->map(), c.x, c.y, working_level_)) {
+        // Buildings always stand on the ground with their real footprint (#70): no working level, no brush.
+        const std::optional<std::int32_t> level = tool_ == Tool::building ? std::nullopt : working_level_;
+        for (const editor::Command& cmd : editor::paint_commands(b, doc_->map(), c.x, c.y, level)) {
             const editor::Result r = doc_->execute(cmd);
             if (!r.ok()) {
                 OA4_LOG_WARN("editor.ui", "paint ({}, {}) refused: {}", c.x, c.y, r.message);
-                set_status(Str::status_refused, r.message);
+                set_status(Str::status_refused, tool_ == Tool::building
+                                                    ? std::format("{} ({})", building_reason(r, lang_), r.message)
+                                                    : r.message);
                 break;
             }
         }
@@ -719,7 +774,46 @@ void EditorShell::render_map() {
     ghost_->paint(canvas_);
 }
 
+const EditorShell::BuildPreview& EditorShell::building_preview(render::Point cell) const {
+    const std::vector<editor::Command> cmds =
+        editor::paint_commands(catalogue_.building_brush(), doc_->map(), cell.x, cell.y, std::nullopt);
+    std::string key = doc_->state_hash();
+    for (const editor::Command& c : cmds) {
+        key += '|' + editor::to_string(c);
+    }
+    if (key == build_preview_.key) {
+        return build_preview_;
+    }
+    build_preview_ = {.key = key, .command = {}, .ok = false, .reason = {}};
+    if (cmds.empty()) {
+        return build_preview_;
+    }
+    build_preview_.command = cmds.front();
+    const editor::CommandPreview p = doc_->try_command(cmds.front());
+    build_preview_.ok = p.result.ok();
+    if (!p.result.ok()) {
+        build_preview_.reason = building_reason(p.result, lang_);
+    }
+    return build_preview_;
+}
+
 void EditorShell::update_ghost() {
+    if (doc_ && cursor_ && overlays_.enabled && tool_ == Tool::building) {
+        const BuildPreview& bp = building_preview(*cursor_);
+        if (!bp.ok || !bp.command) {
+            ghost_->clear();
+            return;
+        }
+        const render::MapViewport vp = view_.viewport();
+        const render::Rect area = view_.area();
+        ghost_->plan(std::format("{}|{} {} {} {} {} {} {}", bp.key, vp.cell_x, vp.cell_y, vp.zoom, area.x, area.y,
+                                 area.w, area.h),
+                     *doc_, *bp.command, false, vp, area,
+                     [this](render::Framebuffer8& fb, const world::MapData& map, const render::MapViewport& v) {
+                         draw_map_picture(*renderer_, fb, map, v, view_state_);
+                     });
+        return;
+    }
     if (!doc_ || !cursor_ || !overlays_.enabled || !is_transport_tool()) {
         ghost_->clear();
         return;
@@ -808,6 +902,13 @@ std::vector<OverlayShape> EditorShell::overlay_shapes() const {
         }
         if (!p.ok || p.cells.empty()) {
             out.push_back({.kind = p.ok ? OverlayKind::selection : OverlayKind::marker, .diamond = diamond(start)});
+        }
+    }
+    if (tool_ == Tool::building && cursor_ && overlays_.enabled && overlays_.brush) {
+        // The ghost shows an accepted building; a refused one marks the pointer's cell (the reason is at the pointer).
+        if (!building_preview(*cursor_).ok) {
+            out.push_back({.kind = OverlayKind::marker,
+                           .diamond = render::cell_diamond(view_.viewport(), doc_->map().mh, *cursor_, std::nullopt)});
         }
     }
     if (tool_ == Tool::super_project && cursor_ && overlays_.enabled && overlays_.brush) {
@@ -1151,19 +1252,25 @@ void EditorShell::ui_tools() {
             }
         }
         ImGui::Separator();
-        bool surface = !working_level_;
-        if (ImGui::Checkbox(t(Str::level_surface), &surface)) {
-            set_working_level(surface ? std::nullopt : std::optional<std::int32_t>{3});
-        }
-        if (working_level_) {
-            int level = *working_level_;
-            if (ImGui::SliderInt(t(Str::working_level), &level, 0, render::kMaxPickLevel)) {
-                set_working_level(level);
+        // Only the controls the tool uses (#70, proposal #71 item 11): buildings take their real footprint on the
+        // ground.
+        if (uses_working_level(tool_)) {
+            bool surface = !working_level_;
+            if (ImGui::Checkbox(t(Str::level_surface), &surface)) {
+                set_working_level(surface ? std::nullopt : std::optional<std::int32_t>{3});
+            }
+            if (working_level_) {
+                int level = *working_level_;
+                if (ImGui::SliderInt(t(Str::working_level), &level, 0, render::kMaxPickLevel)) {
+                    set_working_level(level);
+                }
             }
         }
-        int brush = brush_;
-        if (ImGui::SliderInt(t(Str::brush_size), &brush, 1, kMaxBrush)) {
-            set_brush(brush);
+        if (uses_brush(tool_)) {
+            int brush = brush_;
+            if (ImGui::SliderInt(t(Str::brush_size), &brush, 1, kMaxBrush)) {
+                set_brush(brush);
+            }
         }
         if (tool_ == Tool::building && doc_) {
             ImGui::Separator();
@@ -1601,7 +1708,8 @@ void EditorShell::ui_map_input(const render::Presentation& where) {
         return;
     }
     const render::Point p = to_canvas(where, io.MousePos);
-    if (const auto hit = render::pick_cell(view_.viewport(), doc_->map().mh, p, working_level_)) {
+    if (const auto hit = render::pick_cell(view_.viewport(), doc_->map().mh, p,
+                                           uses_working_level(tool_) ? working_level_ : std::nullopt)) {
         cursor_ = hit->cell;
     }
     if (ImGui::IsMouseDragging(ImGuiMouseButton_Middle, 0.0F)) {
@@ -1722,6 +1830,11 @@ void EditorShell::ui_map_input(const render::Presentation& where) {
 }
 
 void EditorShell::ui_overlays(const render::Presentation& where) {
+    if (doc_ && cursor_ && tool_ == Tool::building && overlays_.enabled && !ImGui::GetIO().WantCaptureMouse) {
+        if (const BuildPreview& bp = building_preview(*cursor_); !bp.ok && !bp.reason.empty()) {
+            ImGui::SetTooltip("%s", bp.reason.c_str());
+        }
+    }
     if (doc_ && cursor_ && is_transport_tool() && overlays_.enabled && !ImGui::GetIO().WantCaptureMouse) {
         // #65: why a click would be refused, at the pointer (the game's reason box).
         const render::Point start = drag_start_.value_or(*cursor_);

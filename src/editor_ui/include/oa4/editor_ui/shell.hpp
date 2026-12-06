@@ -224,6 +224,15 @@ public:
 
 private:
     void draw_picture();
+    // The building tool's dry run at `cell` (cached): the command a click sends, accepted or the reason in words.
+    struct BuildPreview {
+        std::string key{};
+        std::optional<editor::Command> command{};
+        bool ok = false;
+        std::string reason{};
+    };
+    [[nodiscard]] const BuildPreview& building_preview(render::Point cell) const;
+    mutable BuildPreview build_preview_{};
     void update_ghost();
     void replace_document(std::unique_ptr<editor::Document> doc, std::filesystem::path folder, bool read_only);
     void set_status(Str what, const std::string& detail = {});

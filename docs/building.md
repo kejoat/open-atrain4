@@ -308,8 +308,13 @@ graphics (terrain diamonds only, no game data), which is what the smoke test and
   included, placed with `building_place` in free mode, so multi-cell buildings get their whole footprint and
   subsidiaries their table entry; tool 18 with a storeys slider up to its height limit; right click demolishes),
   *town buildings* (the high-rises town growth builds, finished and not owned, storeys within `tower_storeys`),
-  *factories* (0x38 / 0x3B plus the category-0 subsidiary entry), *material piles* (1–4 units on sprite 0x01 /
-  0x0B) and *subsidiary entries* to add or remove.
+  *factories* (0x38 / 0x3B plus the category-0 subsidiary entry), *material piles* (1–4 units, only on own land 0x01
+  or a factory yard 0x0B) and *subsidiary entries* to add or remove. A building always takes its real footprint at
+  the cell's ground level (#70): the brush size and the working level are hidden for this tool (they show only for
+  the tools that use them: brush for terrain and ground, level for select, rail, road, stations, demolish and
+  vehicles). The ghost shows the building at the pointer before the click; a refused one marks the cell red with
+  the reason in words at the pointer and in the status line (e.g. "Building material only on own land or a factory
+  yard").
   Every paint goes through the game's setter rules (`1f6e:00aa`: equal rows are shared, DC stays equal to the
   recount); when the catalogue is full the edit is refused and the status line names the counts
   (`511 of 511 stacks in use`). **Unlimited catalogue** (M9.16, check box in the panel, off by default): more than
