@@ -241,6 +241,8 @@ Settings load_settings(const fs::path& file, bool& found) {
             s.extras.ghost_preview = get_bool(*e, "ghost_preview", !s.extras.classic_canvas);
             s.extras.project_map = get_bool(*e, "project_map", false);
             s.extras.title_edge_fill = get_bool(*e, "title_edge_fill", !s.extras.classic_canvas);
+            s.extras.one_click_messages = get_bool(*e, "one_click_messages", !s.extras.classic_canvas);
+            s.extras.full_system_button = get_bool(*e, "full_system_button", !s.extras.classic_canvas);
             if (const save::Json* m = e->find("magnify")) {
                 s.extras.max_magnify = static_cast<int>(std::clamp<std::int64_t>(m->as_int(3), 1, 3));
             }
@@ -307,6 +309,8 @@ bool save_settings(const fs::path& file, const Settings& s, std::string* error) 
     e.set("ghost_preview", save::Json::boolean(s.extras.ghost_preview));
     e.set("project_map", save::Json::boolean(s.extras.project_map));
     e.set("title_edge_fill", save::Json::boolean(s.extras.title_edge_fill));
+    e.set("one_click_messages", save::Json::boolean(s.extras.one_click_messages));
+    e.set("full_system_button", save::Json::boolean(s.extras.full_system_button));
     e.set("magnify", save::Json::number(s.extras.max_magnify));
     j.set("extras", std::move(e));
     // Options by id: a switch that is on as true, the number of a tweak that is on (like the save sidecar).

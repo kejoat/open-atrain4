@@ -1157,6 +1157,8 @@ int run_game(const Options& given, const oa4::app::UserDirs& dirs, const std::st
         settings.extras.classic_canvas = true;
         settings.extras.ghost_preview = false;    // the vanilla reference keeps the original cursor
         settings.extras.title_edge_fill = false;  // and black bars
+        settings.extras.one_click_messages = false;
+        settings.extras.full_system_button = false;  // and the original message box and System hit box
     }
     if (o.zoom != 0) {
         settings.zoom = o.zoom;
@@ -1200,6 +1202,8 @@ int run_game(const Options& given, const oa4::app::UserDirs& dirs, const std::st
         settings.extras.classic_canvas = settings.extras.classic_canvas || o.classic;
         settings.extras.ghost_preview = settings.extras.ghost_preview && !o.classic;
         settings.extras.title_edge_fill = settings.extras.title_edge_fill && !o.classic;
+        settings.extras.one_click_messages = settings.extras.one_click_messages && !o.classic;
+        settings.extras.full_system_button = settings.extras.full_system_button && !o.classic;
         settings.fullscreen = window.fullscreen();
         title_opts.new_game.clear();
         title_opts.no_intro = true;

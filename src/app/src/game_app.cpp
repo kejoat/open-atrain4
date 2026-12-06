@@ -463,6 +463,7 @@ void GameApp::reset_flow() {
 
 void GameApp::update_menu_items() {
     namespace sm = ui::system_menu;
+    flow_.message_one_click = settings_.extras.one_click_messages;  // the next message box reads it
     flow_.german_picture = config_.edition_language == Language::de;
     flow_.extras = {{sm::bug_fixes, t(Text::bug_fixes)},
                     {sm::gameplay_tweaks, t(Text::gameplay_tweaks)},
@@ -1144,9 +1145,15 @@ std::vector<ui::HitTable> GameApp::map_tables() const {
     using ui::make_box;
     const auto abs = ui::kHitAbsolute;
     std::vector<ui::HitTable> t;
-    // Top bar (DS:0x2A8A): the System button.
-    t.push_back({make_box(abs, code::system, layout_.system.x + 2, 4, layout_.system.x + 141, 12, kHoverInvert),
-                 ui::HitEntry{}});
+    // Top bar (DS:0x2A8A): the System button, hit box 250..389 x 4..12 (verified headless 2026-12-06). Comfort option
+    // (Optionen, off in Classic): the rest of its picture MENUSYS1 (144 x 16 from y 0) reacts too, without a highlight
+    // of its own, so the original box keeps its look.
+    ui::HitTable top{make_box(abs, code::system, layout_.system.x + 2, 4, layout_.system.x + 141, 12, kHoverInvert)};
+    if (settings_.extras.full_system_button) {
+        top.push_back(make_box(abs, code::system, layout_.system.x, 0, layout_.system.x + 143, 15));
+    }
+    top.push_back(ui::HitEntry{});
+    t.push_back(std::move(top));
     // Bottom bar (DS:0x2AB6), centred: Umsatz .. Bank.
     const render::Point bar = layout_.bottom_bar.at;
     constexpr std::array<std::pair<std::int32_t, std::int32_t>, 6> kBottom{

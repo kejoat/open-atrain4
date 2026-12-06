@@ -13,6 +13,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "../formats/flic_builder.hpp"
@@ -1840,6 +1841,74 @@ TEST_CASE("hover highlight of a bottom-bar/top-bar button is stable while the ga
     }
 }
 
+TEST_CASE("System button: the original's hit box in Classic, the whole picture with the comfort option",
+          "[app][ui][system]") {
+    Fixture fx;
+    for (const bool full : {true, false}) {
+        CAPTURE(full);
+        app::Settings s;
+        s.extras.full_system_button = full;
+        app::GameApp a(fx.resources(), fx.config(), s);
+        start_map_game(a);
+        const std::int32_t x = kMenuX800;  // MENUSYS1 of the 800-wide map screen, hit box x + 2 .. x + 141, y 4..12
+        const auto before = snapshot(a);
+        a.input().mouse_move({x + 70, 1});  // outside the original box: no highlight either way
+        a.frame(0);
+        for (std::int32_t px = x; px < x + 60; ++px) {  // left of the cursor picture
+            CHECK(a.framebuffer().at({px, 8}) == before[8 * 800 + static_cast<std::size_t>(px)]);
+        }
+        for (const render::Point p :
+             {render::Point{x + 70, 0}, render::Point{x + 70, 3}, render::Point{x + 70, 13}, render::Point{x + 70, 15},
+              render::Point{x, 8}, render::Point{x + 1, 8}, render::Point{x + 142, 8}, render::Point{x + 143, 8}}) {
+            CAPTURE(p.x - x, p.y);
+            click(a, p);
+            CHECK(a.menu_open() == full);
+            if (a.menu_open()) {
+                click(a, {500, 300}, ui::Button::right);
+                REQUIRE_FALSE(a.menu_open());
+            }
+        }
+        for (const render::Point p : {render::Point{x + 70, 4}, render::Point{x + 70, 12}, render::Point{x + 2, 8},
+                                      render::Point{x + 141, 8}}) {
+            CAPTURE(p.x - x, p.y);
+            click(a, p);
+            CHECK(a.menu_open());
+            click(a, {500, 300}, ui::Button::right);
+            REQUIRE_FALSE(a.menu_open());
+        }
+        click(a, {x + 70, 16});  // the map below the button
+        CHECK_FALSE(a.menu_open());
+    }
+}
+
+TEST_CASE("Neues Spiel list: more than ten maps grow the window outside Classic; Classic keeps the original's ten rows",
+          "[app][title][scroll]") {
+    Fixture fx;
+    for (const bool classic : {false, true}) {
+        CAPTURE(classic);
+        app::AppConfig cfg = fx.config();
+        for (int i = 0; i < 24; ++i) {
+            cfg.maps.push_back({.scenario = 1, .folder = fx.map_folder, .name = "TESTSTADT"});
+        }
+        app::Settings s;
+        s.extras.classic_canvas = classic;
+        app::GameApp a(fx.resources(), cfg, s);
+        a.set_canvas({640, 480});
+        click(a, menu_item(0));
+        a.input().mouse_move({620, 470});
+        a.frame(0);
+        const render::Framebuffer8& fb = a.framebuffer();
+        // 480 rows minus the 32 of the bottom bar: the window at y 32 may end at 448, i.e. 10 + 9 rows of 19.
+        const std::int32_t bottom = classic ? 32 + 229 : 32 + 229 + 9 * 19;
+        CHECK(fb.at({240 + 271, bottom}) == ui::colour::black);
+        CHECK(fb.at({240 + 271, bottom + 1}) == 20);  // OVER05 below the window
+        CHECK((fb.at({300, 32 + 240}) == 20) == classic);
+        // Row 15 (entry 14): a new game in the grown window, the title picture in Classic.
+        click(a, {240 + 70, 32 + 26 + 19 * 14 + 5});
+        CHECK((a.screen() == app::Screen::map) == !classic);
+    }
+}
+
 TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake extras, chosen = green",
           "[app][options][ui]") {
     Fixture fx;
@@ -1902,17 +1971,25 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK(a.settings().extras.smooth_scrolling);
     click(a, {o.x + 198 + 20, o.y + 283 + 15 + 5});  // drag scrolling ON (section 5, left button)
     CHECK(a.settings().extras.drag_scrolling);
-    // The Classic canvas is the vanilla reference: choosing it turns the build preview off, leaving it on again.
+    // The Classic canvas is the vanilla reference: choosing it turns the build preview, the title edge fill and the
+    // comfort options off, leaving it on again.
+    CHECK(a.settings().extras.title_edge_fill);
     CHECK(a.settings().extras.ghost_preview);
+    CHECK(a.settings().extras.one_click_messages);
+    CHECK(a.settings().extras.full_system_button);
     click(a, {o.x + 198 + 20, o.y + 209 + 15 + 5});
     CHECK(a.settings().extras.classic_canvas);
     CHECK_FALSE(a.settings().extras.ghost_preview);
     CHECK_FALSE(a.settings().extras.title_edge_fill);  // and the title edge fill: black bars
     CHECK(a.edge_fill_picture() == nullptr);
+    CHECK_FALSE(a.settings().extras.one_click_messages);
+    CHECK_FALSE(a.settings().extras.full_system_button);
     click(a, {o.x + 198 + 93 + 20, o.y + 209 + 15 + 5});
     CHECK_FALSE(a.settings().extras.classic_canvas);
     CHECK(a.settings().extras.ghost_preview);
     CHECK(a.settings().extras.title_edge_fill);
+    CHECK(a.settings().extras.one_click_messages);
+    CHECK(a.settings().extras.full_system_button);
 
     // The arrow below the track moves the list one row down: sections 2..7 (smooth / edge, wheel / drag, build
     // preview / auto-connect of slopes).
@@ -1927,27 +2004,34 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK_FALSE(a.settings().extras.auto_connect);
     click(a, {o.x + 198 + 20, o.y + 298 + 5});  // auto-connect of slopes ON
     CHECK(a.settings().extras.auto_connect);
-    // The wheel over the list scrolls it too: two more rows show the super project on the main map (SP.4), the title
-    // edge fill and, alone in the last row, the rule-changing build over.
+    // The wheel over the list scrolls it too: three more rows show the super project on the main map (SP.4) / the
+    // title edge fill, one-click messages / the full System button and, alone in the last row, the rule-changing
+    // build over.
     a.wheel(0, -2, false, {o.x + 100, o.y + 250});
     a.wheel(0, -3, false, {o.x + 100, o.y + 250});  // kept at the end
     a.input().mouse_move({620, 470});
     a.frame(0);
-    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 261 + 2}) == 0xCB);            // project on the map off (default)
-    CHECK(fb.at({o.x + 198 + 2, o.y + 261 + 2}) == 0xCB);               // title edge fill on (default)
+    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 224 + 2}) == 0xCB);            // project on the map off (default)
+    CHECK(fb.at({o.x + 198 + 2, o.y + 224 + 2}) == 0xCB);               // title edge fill on (default)
+    CHECK(fb.at({o.x + 8 + 2, o.y + 261 + 2}) == 0xCB);                 // one-click messages on (default)
+    CHECK(fb.at({o.x + 198 + 2, o.y + 261 + 2}) == 0xCB);               // full System button on (default)
     CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 298 + 2}) == 0xCB);            // build over off
     CHECK(fb.at({o.x + 387 + 6, o.y + 294 - 2}) == ui::colour::white);  // the thumb at the bottom
     CHECK_FALSE(a.settings().extras.project_map);
     CHECK_FALSE(a.settings().extras.build_over);
     CHECK(a.settings().extras.title_edge_fill);
-    click(a, {o.x + 8 + 20, o.y + 261 + 5});  // project on the map ON (section 8, left button)
+    click(a, {o.x + 8 + 20, o.y + 224 + 5});  // project on the map ON (section 8, left button)
     CHECK(a.settings().extras.project_map);
-    click(a, {o.x + 198 + 93 + 20, o.y + 261 + 5});  // title edge fill OFF (section 9, right button)
+    click(a, {o.x + 198 + 93 + 20, o.y + 224 + 5});  // title edge fill OFF (section 9, right button)
     CHECK_FALSE(a.settings().extras.title_edge_fill);
     CHECK(a.edge_fill_picture() == nullptr);
-    click(a, {o.x + 198 + 20, o.y + 261 + 5});  // and ON again
+    click(a, {o.x + 198 + 20, o.y + 224 + 5});  // and ON again
     CHECK(a.settings().extras.title_edge_fill);
-    click(a, {o.x + 8 + 20, o.y + 298 + 5});  // build over ON (section 10, left button)
+    click(a, {o.x + 8 + 93 + 20, o.y + 261 + 5});  // one-click messages OFF (section 10, right button)
+    CHECK_FALSE(a.settings().extras.one_click_messages);
+    click(a, {o.x + 198 + 93 + 20, o.y + 261 + 5});  // full System button OFF (section 11, right button)
+    CHECK_FALSE(a.settings().extras.full_system_button);
+    click(a, {o.x + 8 + 20, o.y + 298 + 5});  // build over ON (section 12, left button)
     CHECK(a.settings().extras.build_over);
     CHECK(a.settings().extras.auto_connect);
     a.wheel(0, 5, false, {o.x + 100, o.y + 250});  // back to the top: the language row again
@@ -2390,6 +2474,33 @@ TEST_CASE("settings: the wheel mode defaults to zoom, persists and reads the old
     CHECK(read(R"({"extras":{"mouse_wheel":false}})") == app::WheelMode::zoom);
     CHECK(read(R"({"extras":{"wheel":"scroll","mouse_wheel":false}})") == app::WheelMode::scroll);
     CHECK(read(R"({"extras":{}})") == app::WheelMode::zoom);
+}
+
+TEST_CASE("settings: the comfort options are on in the remake, off in the Classic reference, and persist",
+          "[app][settings]") {
+    const fs::path dir = temp_dir("comfort_settings");
+    bool found = false;
+    CHECK(app::Settings{}.extras.one_click_messages);
+    CHECK(app::Settings{}.extras.full_system_button);
+    app::Settings s;
+    s.extras.one_click_messages = false;
+    REQUIRE(app::save_settings(dir / "openA4.json", s, nullptr));
+    CHECK(app::load_settings(dir / "openA4.json", found) == s);
+    s.extras.one_click_messages = true;
+    s.extras.full_system_button = false;
+    REQUIRE(app::save_settings(dir / "openA4.json", s, nullptr));
+    CHECK(app::load_settings(dir / "openA4.json", found) == s);
+    const auto read = [&](const char* json) {
+        {
+            std::ofstream out(dir / "old.json");
+            out << json;
+        }
+        const app::Extras e = app::load_settings(dir / "old.json", found).extras;
+        return std::pair{e.one_click_messages, e.full_system_button};
+    };
+    CHECK(read(R"({"extras":{}})") == std::pair{true, true});
+    CHECK(read(R"({"extras":{"classic_canvas":true}})") == std::pair{false, false});
+    CHECK(read(R"({"extras":{"classic_canvas":true,"full_system_button":true}})") == std::pair{false, true});
 }
 
 TEST_CASE("settings: the ghost preview (P2) is on in the remake, off in the Classic reference, and persists",

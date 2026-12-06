@@ -79,6 +79,12 @@ struct Extras {
     // (render/edge_fill.hpp) instead of black. Display only. Like the ghost preview: on by default, off with the
     // Classic canvas chosen in Optionen, a stored setting without the key reads it as !classic_canvas.
     bool title_edge_fill = true;
+    // Comfort options (owner request 2026-12-06), like the ghost preview on by default, off with the Classic canvas
+    // (a stored setting without the key reads it as !classic_canvas): a message box closes on the first click, also
+    // while its voice plays (ui.md 3), and the map screen's System button reacts on its whole picture, up to the top
+    // edge, instead of the original's hit box 250..389 x 4..12 (ui.md 1).
+    bool one_click_messages = true;
+    bool full_system_button = true;
     friend bool operator==(const Extras&, const Extras&) = default;
 };
 

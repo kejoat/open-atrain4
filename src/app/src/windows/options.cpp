@@ -1,7 +1,7 @@
 // Optionen, window 93 (ui.md 17): the original's 408 x 200 window verbatim (ZEITANZEIGE, MUSIK, RASTER, SYMBOLLEISTE,
 // NACHRICHT, TAG/NACHT; chosen button green with white text), then a rule and the remake's own options in the same
 // look: a list of on/off sections (language, canvas, scrolling, build preview, auto-connect of slopes, super project
-// on the main map, title edge fill, build over) that
+// on the main map, title edge fill, one-click messages, the full System button, build over) that
 // shows three rows of two and scrolls with the arrows of its scroll column or the mouse wheel, then the volume row. The
 // window keeps the height it had with three rows (364), so it stays at the original's place below the menu row in the
 // Classic canvas *(decided by Claude, pending owner review)*. The records come from the player's A4.FMT; without
@@ -38,7 +38,7 @@ constexpr std::int32_t kExtrasY = 209;
 constexpr std::int32_t kExtrasPitch = 37;
 constexpr std::int32_t kExtraColumnW = 186;
 constexpr std::int32_t kExtraColumnGap = 4;
-constexpr int kExtraSections = 11;  // the last one (build over) changes rules
+constexpr int kExtraSections = 13;  // the last one (build over) changes rules
 constexpr int kExtraRows = (kExtraSections + 1) / 2;
 constexpr int kVisibleRows = 3;
 constexpr int kVisibleSections = 2 * kVisibleRows;
@@ -306,11 +306,13 @@ private:
                 s.language = left ? Language::de : Language::en;
                 break;
             case 1:
-                // The Classic canvas is the vanilla reference: choosing it turns the ghost preview and the title edge
-                // fill off, leaving it turns them on.
+                // The Classic canvas is the vanilla reference: choosing it turns the ghost preview, the title edge
+                // fill and the comfort options off, leaving it turns them on.
                 x.classic_canvas = left;
                 x.ghost_preview = !left;
                 x.title_edge_fill = !left;
+                x.one_click_messages = !left;
+                x.full_system_button = !left;
                 break;
             case 2:
                 x.smooth_scrolling = left;
@@ -335,6 +337,12 @@ private:
                 break;
             case 9:
                 x.title_edge_fill = left;
+                break;
+            case 10:
+                x.one_click_messages = left;
+                break;
+            case 11:
+                x.full_system_button = left;
                 break;
             default:
                 x.build_over = left;
@@ -370,6 +378,8 @@ private:
             {Text::auto_connect, e.auto_connect, Text::on, Text::off},
             {Text::project_map, e.project_map, Text::on, Text::off},
             {Text::title_edge_fill, e.title_edge_fill, Text::on, Text::off},
+            {Text::one_click_messages, e.one_click_messages, Text::on, Text::off},
+            {Text::full_system_button, e.full_system_button, Text::on, Text::off},
             {Text::build_over, e.build_over, Text::on, Text::off},
         }};
         records.push_back(rec('L', {8, kRuleY, kWidth - 9, kRuleY, 0, 0}));
