@@ -1874,11 +1874,13 @@ step would wait amber); with PROJEKT AUF KARTE / PROJECT ON MAP a main-map cell 
 picks the one line through it (hover line on the reduced map, a click = the same `super_project_pick`), and R turns
 the direction. With the rule-changing PROJEKT ÜBERBAUEN / PROJECT BUILDS OVER (issue #33,
 [`super-projects.md`](super-projects.md) 12) pick and ACCEPT carry `build_over`, the ghost shows the finished line as
-after the buy-out, and a **panel right below the window** (as wide as it, 2 × 19 + 6 rows high, background saved and
-restored on closing, fill 0xBF and frame 0x0B like the state labels) shows in state 0 two rows: ABLÖSE / BUY-OUT
-(caption at x + 8, ASC16L black) with the buy-out of the stored valid pick (0 without one) and MIT ABLÖSE / WITH
-BUY-OUT with the window's total plus it, both in the cost lines' number field (last cell at x 264, grey signed, 13
-cells) at panel y + 4 and + 23; after ACCEPT it keeps the booked figures until the window closes. The window's own
+after the buy-out (bought buildings gone, bought land as own land), and a **panel right below the window** (as wide as
+it, 3 × 19 + 6 pixels high, background saved and restored on closing, fill 0xBF and frame 0x0B like the state labels)
+shows in state 0 three rows (captions at x + 8, ASC16L black): ABLÖSE / BUY-OUT with the buildings of the stored valid
+pick (0 without one), GRUNDSTÜCKE / LAND with its empty cells bought as own land (issue #42, the land tool's price) and
+MIT ABLÖSE / WITH BUY-OUT with the window's total plus both, all in the cost lines' number field (last cell at x 264,
+grey signed, 13 cells) at panel y + 4, + 23 and + 42; after ACCEPT it keeps the booked figures until the window
+closes. All figures come from `city::project_line_buy_out` (the hover estimate uses the same helper). The window's own
 lines and GESAMT stay the original's *(decided by Claude, pending owner review)*.
 While the cursor hovers a pickable main-map cell, the window's own cost fields (KOSTENSCHÄTZUNG: the five lines and
 GESAMT, `28ad:00a0` grey signed, the number fields of the dialog) show the estimate of that pick, the values and glyphs

@@ -6,6 +6,7 @@
 #include "build_test_util.hpp"
 #include "oa4/sim/arith.hpp"
 #include "oa4/sim/city/buildings.hpp"
+#include "oa4/sim/city/land.hpp"
 #include "oa4/sim/city/trading.hpp"
 #include "oa4/sim/commands/execute.hpp"
 #include "oa4/sim/transport/super_project.hpp"
@@ -515,6 +516,13 @@ cmd::Target sp_target(BuildingWorld& w, cmd::Controls& controls) {
     return {.state = &w.state, .rules = &w.rules, .net = &w.net, .city = &w.c, .controls = &controls};
 }
 
+// Every cell of the line of sp_pick already own land of the player.
+void own_line(BuildingWorld& w) {
+    for (const tr::Cell c : tr::project_cells(w.net.tables, 1, 20, 0)) {
+        REQUIRE(w.net.map.set_cell_sprite(c.x, c.y, kLevel, 1));
+    }
+}
+
 }  // namespace
 
 TEST_CASE("sp build over: the pick buys out the city's buildings on the line, ACCEPT books and clears them",
@@ -547,8 +555,10 @@ TEST_CASE("sp build over: the pick buys out the city's buildings on the line, AC
     CHECK(b.replaced[0].removal == 2 * kPrice * 1000);  // the remove click of tool 12 variant 0
     CHECK((b.replaced[1].x == tower.x && b.replaced[1].y == tower.y && b.replaced[1].category == 18));
     CHECK(b.replaced[1].removal == 2 * 50 * 1000);  // scaled to its 3 storeys, as building_replace prices it
-    CHECK(b.total == b.purchase + b.removal);
-    CHECK(b.total == b.replaced[0].purchase + b.replaced[0].removal + b.replaced[1].purchase + b.replaced[1].removal);
+    CHECK(b.buildings == b.purchase + b.removal);
+    CHECK(b.buildings ==
+          b.replaced[0].purchase + b.replaced[0].removal + b.replaced[1].purchase + b.replaced[1].removal);
+    CHECK(b.total == b.buildings + b.land.price);  // #42: the empty cells of the line join the buy-out
 
     // With the extra the pick is accepted; the amount is the window's total plus the buy-out; nothing is bought yet.
     const auto before = w.snapshot();
@@ -589,7 +599,8 @@ TEST_CASE(
     REQUIRE(cmd::apply(sp_pick(1), t).ok());
     REQUIRE(cmd::apply(sp_start(1), t).ok());
     const SuperProject& sp = w.state.super_projects[1];
-    // After ACCEPT the town builds on a later cell of the line (growth never builds on own land, the bought cells).
+    // After ACCEPT a building stands on a later cell of the line anyway (the bought own land keeps the town's growth
+    // away, 1.3; here it is set directly).
     const tr::Cell late = w.step(kStart, 5, 8);
     city_building(w, late.x, late.y, 0xF0);
     int hx = sp.hx;
@@ -603,6 +614,9 @@ TEST_CASE(
     CHECK(res == -1);
     CHECK(w.step(kStart, 5, 7) == tr::Cell{hx, hy});
     CHECK(w.piece(hotel.x, hotel.y, 4) != tr::kNoSprite);  // the guideway over the bought cell
+    const tr::Cell land = w.step(kStart, 5, 5);            // a bought empty cell (#42): built over, still own land
+    CHECK(w.piece(land.x, land.y, 4) != tr::kNoSprite);
+    CHECK(w.sprite(land.x, land.y) == 1);
 }
 
 TEST_CASE("sp build over: protected objects on the line still refuse the pick; nothing is bought",
@@ -655,7 +669,7 @@ TEST_CASE("sp build over: protected objects on the line still refuse the pick; n
     }
 }
 
-TEST_CASE("sp build over: without buildings on the line the extra is the original's pick and ACCEPT",
+TEST_CASE("sp build over: without buildings or empty land on the line the extra is the original's pick and ACCEPT",
           "[sim][city][buildings][sp_build_over][cmd]") {
     BuildingWorld a;
     BuildingWorld b;
@@ -665,6 +679,7 @@ TEST_CASE("sp build over: without buildings on the line the extra is the origina
     const cmd::Target tb = sp_target(b, cb);
     for (BuildingWorld* w : {&a, &b}) {
         w->state.cash = 500'000'000;
+        own_line(*w);                                                // nothing left to buy (#42)
         const tr::Cell off = w->step(w->step(kStart, 5, 10), 3, 3);  // a city hotel beside the line
         city_building(*w, off.x, off.y, 0xF0);
     }
@@ -751,48 +766,201 @@ TEST_CASE("sp build over: ACCEPT never increases cash, for every fix option / ex
     for (const bool fix : {false, true}) {
         for (const int extra : {0, 1}) {
             for (const bool building : {false, true}) {
-                for (std::size_t k = 0; k < line_sets.size(); ++k) {
-                    for (const std::int32_t start : {0, 50'000'000, 1'000'000'000, kCashMax}) {
-                        INFO("fix " << fix << ", extra " << extra << ", building " << building << ", lines " << k
-                                    << ", cash " << start);
-                        BuildingWorld w;
-                        cmd::Controls controls;
-                        const cmd::Target t = sp_target(w, controls);
-                        w.net.rules.fix.super_project_cost = fix;
-                        w.c.tables.set_u8(ct::kDsCategoryValue + 2 * 4, 10);
-                        if (building) {
-                            const tr::Cell hotel = w.step(kStart, 5, 10);
-                            city_building(w, hotel.x, hotel.y, 0xF0);
-                        }
-                        const cmd::Result picked = cmd::apply(sp_pick(extra), t);
-                        if (!picked.ok()) {
-                            CHECK((building && extra == 0));  // the original refuses the line with the hotel
-                            continue;
-                        }
-                        SuperProject& sp = w.state.super_projects[1];
-                        sp.lines = line_sets[k];
-                        w.state.cash = start;
-                        const std::int32_t lines = tr::project_total(kMaglev, sp, fix);
-                        const bool bought = extra != 0 && building;
-                        const cmd::Result accept = cmd::apply(sp_start(extra), t);
-                        if (!fix && !bought && lines < 0) {
-                            REQUIRE(accept.ok());  // the original's quirk 2 (fix option off, nothing bought)
-                            CHECK(w.state.cash == sat_add(start, -static_cast<std::int64_t>(lines)));
-                            continue;
-                        }
-                        CHECK(w.state.cash <= start);
-                        if (accept.ok()) {
-                            CHECK(accept.amount >= 0);
-                            CHECK(w.state.cash == start - accept.amount);
-                            CHECK(w.c.state.sp_build_over_used == bought);
-                        } else {
-                            CHECK(w.state.cash == start);
-                            CHECK(sp.state == 0);
-                            CHECK_FALSE(w.c.state.sp_build_over_used);
+                for (const bool land : {false, true}) {  // #42: the line's empty cells are bought too
+                    for (std::size_t k = 0; k < line_sets.size(); ++k) {
+                        for (const std::int32_t start : {0, 50'000'000, 1'000'000'000, kCashMax}) {
+                            INFO("fix " << fix << ", extra " << extra << ", building " << building << ", land " << land
+                                        << ", lines " << k << ", cash " << start);
+                            BuildingWorld w;
+                            cmd::Controls controls;
+                            const cmd::Target t = sp_target(w, controls);
+                            w.net.rules.fix.super_project_cost = fix;
+                            w.c.tables.set_u8(ct::kDsCategoryValue + 2 * 4, 10);
+                            if (!land) {
+                                own_line(w);
+                            }
+                            if (building) {
+                                const tr::Cell hotel = w.step(kStart, 5, 10);
+                                city_building(w, hotel.x, hotel.y, 0xF0);
+                            }
+                            const cmd::Result picked = cmd::apply(sp_pick(extra), t);
+                            if (!picked.ok()) {
+                                CHECK((building && extra == 0));  // the original refuses the line with the hotel
+                                continue;
+                            }
+                            SuperProject& sp = w.state.super_projects[1];
+                            sp.lines = line_sets[k];
+                            w.state.cash = start;
+                            const std::int32_t land_before = w.state.land;
+                            const std::int32_t lines = tr::project_total(kMaglev, sp, fix);
+                            const city::LineBuyOut b = city::project_line_buy_out(w.c, w.state, 1, 20, 0);
+                            CHECK(b.land.cells.empty() == !land);
+                            CHECK((b.buildings >= 0 && b.land.price >= 0 && b.total == b.buildings + b.land.price));
+                            const bool bought = extra != 0 && !b.empty();
+                            const cmd::Result accept = cmd::apply(sp_start(extra), t);
+                            if (!fix && !bought && lines < 0) {
+                                REQUIRE(accept.ok());  // the original's quirk 2 (fix option off, nothing bought)
+                                CHECK(w.state.cash == sat_add(start, -static_cast<std::int64_t>(lines)));
+                                continue;
+                            }
+                            CHECK(w.state.cash <= start);
+                            if (accept.ok()) {
+                                CHECK(accept.amount >= 0);
+                                CHECK(w.state.cash == start - accept.amount);
+                                CHECK(w.c.state.sp_build_over_used == bought);
+                                // The booked parts (lines, buildings, land) add up to the charge.
+                                CHECK(accept.amount == lines + (bought ? b.total : 0));
+                                CHECK(w.state.land == land_before + (bought ? b.land.price : 0));
+                            } else {
+                                CHECK(w.state.cash == start);
+                                CHECK(sp.state == 0);
+                                CHECK_FALSE(w.c.state.sp_build_over_used);
+                            }
                         }
                     }
                 }
             }
         }
     }
+}
+
+// --- issue #42: sp_build_over also buys the empty cells of the line ---
+
+TEST_CASE("sp build over: ACCEPT buys the line's empty cells as own land at the land tool's price",
+          "[sim][city][buildings][sp_build_over][sp_land][cmd]") {
+    BuildingWorld w;
+    cmd::Controls controls;
+    const cmd::Target t = sp_target(w, controls);
+    w.state.cash = 500'000'000;
+    w.state.land = 1'000;
+    const tr::Cell hotel = w.step(kStart, 5, 10);  // a building: bought by the building part, not as land
+    city_building(w, hotel.x, hotel.y, 0xF0);
+    const tr::Cell house = w.step(kStart, 5, 4);  // small houses: not empty, left as they are
+    city_building(w, house.x, house.y, 0xBD);
+    const tr::Cell tracked = w.step(kStart, 5, 6);  // track on the ground level: not empty
+    REQUIRE(w.net.map.set_track_sprite(tracked.x, tracked.y, kLevel, 0x41));
+    const tr::Cell owned = w.step(kStart, 5, 8);  // already own land
+    REQUIRE(w.net.map.set_cell_sprite(owned.x, owned.y, kLevel, 1));
+
+    // The expected cells and the land tool's price (transport.md 3.8.5f) as one drag over them.
+    std::vector<ct::LandCell> want;
+    std::int32_t sum = 0;
+    for (const tr::Cell c : tr::project_cells(w.net.tables, 1, 20, 0)) {
+        if (c == hotel || c == house || c == tracked || c == owned) {
+            continue;
+        }
+        want.push_back({.x = c.x, .y = c.y, .level = kLevel});
+        sum += 2 * ct::land_price(w.c, c.x, c.y, 1, 1);
+    }
+    REQUIRE(want.size() > 100);
+    const std::int32_t price = (sum <= 0 ? 100 : sum) * 5 / 4;
+    const ct::LineBuyOut b = ct::project_line_buy_out(w.c, w.state, 1, 20, 0);
+    CHECK(b.land.cells == want);
+    CHECK(b.land.price == price);
+    CHECK(ct::project_line_land(w.c, w.state, 1, 20, 0).cells == want);
+    REQUIRE(b.replaced.size() == 1);
+    CHECK(b.total == b.buildings + price);
+
+    // The pick shows it in the amount, buys nothing yet.
+    const auto before = w.snapshot();
+    const cmd::Result pick = cmd::apply(sp_pick(1), t);
+    REQUIRE(pick.ok());
+    const SuperProject& sp = w.state.super_projects[1];
+    CHECK(pick.amount == tr::project_total(kMaglev, sp) + b.buildings + price);
+    CHECK(w.snapshot() == before);
+    CHECK(w.state.land == 1'000);
+
+    // ACCEPT books the land like the land tool (cash and land assets) and makes the cells own land.
+    const std::int32_t cash = w.state.cash;
+    const cmd::Result accept = cmd::apply(sp_start(1), t);
+    REQUIRE(accept.ok());
+    CHECK(accept.amount == pick.amount);
+    CHECK(w.state.cash == cash - accept.amount);
+    CHECK(w.state.land == 1'000 + price);
+    for (const ct::LandCell& c : want) {
+        REQUIRE(w.sprite(c.x, c.y) == 1);
+    }
+    CHECK(w.sprite(hotel.x, hotel.y) == 1);
+    CHECK(w.sprite(house.x, house.y) == 0xBD);
+    CHECK(w.sprite(tracked.x, tracked.y) == 0);
+    CHECK(w.piece(tracked.x, tracked.y) == 0x41);
+    CHECK(ct::project_line_land(w.c, w.state, 1, 20, 0).cells.empty());  // nothing left to buy
+    CHECK(w.c.state.sp_build_over_used);
+}
+
+TEST_CASE("sp build over: a line with only empty land buys it and marks the game; the extra off buys nothing",
+          "[sim][city][buildings][sp_build_over][sp_land][cmd]") {
+    BuildingWorld a;  // extra off: the original
+    BuildingWorld b;  // extra on
+    cmd::Controls ca;
+    cmd::Controls cb;
+    const cmd::Target ta = sp_target(a, ca);
+    const cmd::Target tb = sp_target(b, cb);
+    a.state.cash = b.state.cash = 500'000'000;
+    const ct::LineLand land = ct::project_line_land(b.c, b.state, 1, 20, 0);
+    REQUIRE_FALSE(land.cells.empty());
+    REQUIRE(land.price > 0);
+    const cmd::Result pa = cmd::apply(sp_pick(0), ta);
+    const cmd::Result pb = cmd::apply(sp_pick(1), tb);
+    REQUIRE(pa.ok());
+    REQUIRE(pb.ok());
+    CHECK(b.state.super_projects == a.state.super_projects);  // the level rule and the cost lines are the original's
+    CHECK(pb.amount == pa.amount + land.price);
+    const cmd::Result sa = cmd::apply(sp_start(0), ta);
+    const cmd::Result sb = cmd::apply(sp_start(1), tb);
+    REQUIRE(sa.ok());
+    REQUIRE(sb.ok());
+    CHECK(sa.amount == tr::project_total(kMaglev, a.state.super_projects[1]));
+    CHECK(sb.amount == sa.amount + land.price);
+    CHECK(b.state.cash == a.state.cash - land.price);
+    CHECK(b.state.land == a.state.land + land.price);
+    // Vanilla: the line's cells stay as they were, no land assets, the game not marked.
+    for (const ct::LandCell& c : land.cells) {
+        REQUIRE(a.sprite(c.x, c.y) == 0);
+    }
+    CHECK(a.state.land == 0);
+    CHECK_FALSE(a.c.state.sp_build_over_used);
+    CHECK(b.c.state.sp_build_over_used);
+    CHECK(b.sprite(land.cells.front().x, land.cells.front().y) == 1);
+    // ACCEPT tests the cash with the land: GESAMT alone fits, GESAMT + land does not.
+    BuildingWorld c;
+    cmd::Controls cc;
+    const cmd::Target tc = sp_target(c, cc);
+    REQUIRE(cmd::apply(sp_pick(1), tc).ok());
+    c.state.cash = tr::project_total(kMaglev, c.state.super_projects[1]) + land.price - 1;
+    const auto c_before = c.snapshot();
+    CHECK(cmd::apply(sp_start(1), tc).reason == cmd::Reason::cannot_afford);
+    CHECK(c.snapshot() == c_before);
+    CHECK(c.state.super_projects[1].state == 0);
+}
+
+TEST_CASE("sp build over: the player's own object on the bought line stops the construction as in the original",
+          "[sim][city][buildings][sp_build_over][sp_land]") {
+    BuildingWorld w;
+    cmd::Controls controls;
+    const cmd::Target t = sp_target(w, controls);
+    w.state.cash = 500'000'000;
+    REQUIRE(cmd::apply(sp_pick(1), t).ok());
+    REQUIRE(cmd::apply(sp_start(1), t).ok());
+    const SuperProject& sp = w.state.super_projects[1];
+    // The player builds a hotel on a bought cell ahead of the head (own land: the vanilla building tool takes it).
+    const tr::Cell p = w.step(kStart, 5, 6);
+    REQUIRE(w.sprite(p.x, p.y) == 1);
+    w.pile(p.x + 2, p.y);
+    REQUIRE(w.place(12, 0, p.x, p.y).ok());
+    int hx = sp.hx;
+    int hy = sp.hy;
+    int res = 0;
+    int built = 0;
+    for (int day = 0; day < 20 && (res = tr::project_build_step(w.net, kMaglev, 1, hx, hy, sp.level)) == 0; ++day) {
+        ++built;
+    }
+    CHECK(built == 5);  // up to the cell before the hotel
+    CHECK(res == -1);   // the halt of 5.3: no change, tried again on the next working day
+    CHECK(w.step(kStart, 5, 5) == tr::Cell{hx, hy});
+    CHECK(tr::project_build_step(w.net, kMaglev, 1, hx, hy, sp.level) == -1);
+    // Removed again, the construction resumes by itself.
+    REQUIRE(w.remove(12, 0, p.x, p.y).ok());
+    CHECK(tr::project_build_step(w.net, kMaglev, 1, hx, hy, sp.level) == 0);
+    CHECK(w.step(kStart, 5, 6) == tr::Cell{hx, hy});
 }

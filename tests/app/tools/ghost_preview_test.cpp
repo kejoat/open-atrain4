@@ -1043,7 +1043,8 @@ TEST_CASE("super project dialog: build over takes a line blocked by a city build
     // The buy-out panel right below the window (296 x 372 at (16, 16)).
     constexpr std::int32_t kPanelY = 16 + 372;
     CHECK(ctx.fb.at({16 + 2, kPanelY + 2}) != kMapFill);
-    CHECK(ctx.fb.at({16 + 2, kPanelY + 60}) == kMapFill);
+    CHECK(ctx.fb.at({16 + 2, kPanelY + 60}) != kMapFill);  // three rows (#42)
+    CHECK(ctx.fb.at({16 + 2, kPanelY + 66}) == kMapFill);
     ctx.move(kProjectOffMap);
     ctx.click(line.hover);
     CHECK(ctx.messages.empty());  // the original refuses this line (see the refused-line test above)
@@ -1053,7 +1054,10 @@ TEST_CASE("super project dialog: build over takes a line blocked by a city build
         sim::city::project_line_buy_out(ctx.world.c, ctx.world.state, 1, line.pick.x, line.pick.y);
     REQUIRE(b.replaced.size() == 1);
     CHECK((b.replaced[0].x == cell->x && b.replaced[0].y == cell->y));
-    // The rows: the buy-out and the window's total with it, in the cost lines' number column (last cell at x 264).
+    REQUIRE_FALSE(b.land.cells.empty());  // the empty cells of the line (#42)
+    REQUIRE(b.land.price > 0);
+    // The rows: the buildings, the land and the window's total with both, in the cost lines' number column (last cell
+    // at x 264).
     const auto field = [](const render::Framebuffer8& fb, std::int32_t y0) {
         std::vector<std::uint8_t> out;
         for (std::int32_t y = y0; y < y0 + 14; ++y) {
@@ -1065,17 +1069,22 @@ TEST_CASE("super project dialog: build over takes a line blocked by a city build
     };
     render::Framebuffer8 ref({640, 480}, 0xBF);
     ui::Canvas canvas(ref);
-    const std::int32_t total = tr::project_total(1, r) + b.total;
-    ui::draw_number(canvas, ctx.l16, b.total, 264, kPanelY + 4, 13, ui::number_format::grey_signed);
-    ui::draw_number(canvas, ctx.l16, total, 264, kPanelY + 23, 13, ui::number_format::grey_signed);
+    const std::int32_t total = tr::project_total(1, r) + b.buildings + b.land.price;
+    ui::draw_number(canvas, ctx.l16, b.buildings, 264, kPanelY + 4, 13, ui::number_format::grey_signed);
+    ui::draw_number(canvas, ctx.l16, b.land.price, 264, kPanelY + 23, 13, ui::number_format::grey_signed);
+    ui::draw_number(canvas, ctx.l16, total, 264, kPanelY + 42, 13, ui::number_format::grey_signed);
     CHECK(field(ctx.fb, kPanelY + 4) == field(ref, kPanelY + 4));
     CHECK(field(ctx.fb, kPanelY + 23) == field(ref, kPanelY + 23));
+    CHECK(field(ctx.fb, kPanelY + 42) == field(ref, kPanelY + 42));
 
     // ACCEPT carries the extra: the tower is bought and removed, the game is marked.
     ctx.world.state.cash = 1'000'000'000;
     ctx.click({16 + 180 + 10, 16 + 30 + 5});
     REQUIRE(r.state == 1);
     CHECK(ctx.world.net.map.cell_sprite(cell->x, cell->y, 3) == 1);
+    for (const sim::city::LandCell& c : b.land.cells) {
+        REQUIRE(ctx.world.net.map.cell_sprite(c.x, c.y, c.level) == 1);
+    }
     CHECK(ctx.world.c.state.sp_build_over_used);
     int picks = 0;
     for (const cmd::Command& c : ctx.issued) {
@@ -1090,6 +1099,7 @@ TEST_CASE("super project dialog: build over takes a line blocked by a city build
     ctx.run();
     for (std::int32_t x = 16; x < 16 + 296; ++x) {
         REQUIRE(ctx.fb.at({x, kPanelY + 2}) == kMapFill);
+        REQUIRE(ctx.fb.at({x, kPanelY + 60}) == kMapFill);
     }
 }
 

@@ -14,14 +14,15 @@
 //    the reduced map, R turns the direction; while the cursor hovers a pickable main-map cell the window's own
 //    KOSTENSCHAETZUNG lines and total show that pick's estimate (the dialog's number fields, fix option included);
 //  - build over (Optionen PROJEKT ÜBERBAUEN, rule-changing, super-projects.md 12): pick and ACCEPT carry build_over,
-//    a panel below the window shows the buy-out of the line and the total with it (the window's own figures stay
-//    the original's), and the ghost shows the line as if the bought buildings were gone.
+//    a panel below the window shows the buy-out of the line's buildings, its land (#42) and the total with both (the
+//    window's own figures stay the original's), and the ghost shows the line as after ACCEPT bought them.
 #include "oa4/sim/transport/super_project.hpp"
 
 #include <exception>
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "../windows/factories.hpp"
@@ -64,9 +65,11 @@ constexpr std::uint8_t kLabelFrame = 0x0B;
 // SP.4: the main-map cursor picks on the plane of level 4 (the track level of the usual L = 3). Decided by Claude,
 // pending owner review.
 constexpr std::int32_t kMapPickLevel = 4;
-// sp_build_over: the buy-out panel right below the window, as wide as it, in the state labels' colours; two rows
-// (buy-out, total with it) with the numbers in the cost lines' column. Decided by Claude, pending owner review.
-constexpr std::int32_t kPanelH = 2 * kNumberPitch + 6;
+// sp_build_over: the buy-out panel right below the window, as wide as it, in the state labels' colours; three rows
+// (buildings, land, total with both) with the numbers in the cost lines' column. Decided by Claude, pending owner
+// review.
+constexpr std::int32_t kPanelRows = 3;
+constexpr std::int32_t kPanelH = kPanelRows * kNumberPitch + 6;
 constexpr std::int32_t kPanelSaveId = 0x5350;  // background of the panel ("SP")
 
 // A line of the dialog: direction flag and pick point P.
@@ -233,23 +236,23 @@ private:
         }
     }
 
-    // The panel's rows: ABLÖSE (the buy-out of `pick`: the stored valid pick or the hovered estimate, 0 without one)
-    // and MIT ABLÖSE (the window's total plus it: what ACCEPT books; a sum ACCEPT refuses, issue #79, shows as it is).
+    // The panel's rows of `pick` (the stored valid pick or the hovered estimate; 0 without one): ABLÖSE (its
+    // buildings), GRUNDSTÜCKE (its land, #42) and MIT ABLÖSE (the window's total plus both: what ACCEPT books; a sum
+    // ACCEPT refuses, issue #79, shows as it is).
     void draw_panel(WindowContext& ctx, std::int32_t total, bool wide, std::optional<LinePick> pick) const {
         const sim::SuperProject& r = record(ctx);
         const ui::FmtFonts& fonts = ctx.desktop().resources().fonts;
         if (panel_.empty() || r.state != 0 || fonts.asc16l == nullptr) {
             return;  // after ACCEPT the panel keeps what was booked
         }
-        std::int32_t buy = 0;
-        bool bought = false;
+        sim::city::LineBuyOut buy;
         if (pick) {
-            if (const auto b = buy_out(ctx, *pick)) {
-                buy = b->total;
-                bought = !b->replaced.empty();
+            if (auto b = buy_out(ctx, *pick)) {
+                buy = std::move(*b);
             }
         }
-        const std::int32_t with = tr::project_charge(total, wide, bought, buy).value_or(sim::wrap_add(total, buy));
+        const std::int32_t with =
+            tr::project_charge(total, wide, !buy.empty(), buy.total).value_or(sim::wrap_add(total, buy.total));
         ui::Canvas& c = ctx.desktop().canvas();
         c.rect(panel_.x, panel_.y, panel_.x + panel_.w - 1, panel_.y + panel_.h - 1, kLabelFill, ui::DrawMode::box);
         c.rect(panel_.x, panel_.y, panel_.x + panel_.w - 1, panel_.y + panel_.h - 1, kLabelFrame,
@@ -257,10 +260,14 @@ private:
         const std::int32_t y0 = panel_.y + 4;
         ui::draw_text16(c, *fonts.asc16l, tools::ui_text(ctx, "ABLÖSE", "BUY-OUT"), panel_.x + 8, y0 + 2,
                         ui::colour::black);
-        ui::draw_text16(c, *fonts.asc16l, tools::ui_text(ctx, "MIT ABLÖSE", "WITH BUY-OUT"), panel_.x + 8,
+        ui::draw_text16(c, *fonts.asc16l, tools::ui_text(ctx, "GRUNDSTÜCKE", "LAND"), panel_.x + 8,
                         y0 + kNumberPitch + 2, ui::colour::black);
-        ui::draw_number(c, *fonts.asc16l, buy, kNumberX, y0, kNumberCells, ui::number_format::grey_signed);
-        ui::draw_number(c, *fonts.asc16l, with, kNumberX, y0 + kNumberPitch, kNumberCells,
+        ui::draw_text16(c, *fonts.asc16l, tools::ui_text(ctx, "MIT ABLÖSE", "WITH BUY-OUT"), panel_.x + 8,
+                        y0 + 2 * kNumberPitch + 2, ui::colour::black);
+        ui::draw_number(c, *fonts.asc16l, buy.buildings, kNumberX, y0, kNumberCells, ui::number_format::grey_signed);
+        ui::draw_number(c, *fonts.asc16l, buy.land.price, kNumberX, y0 + kNumberPitch, kNumberCells,
+                        ui::number_format::grey_signed);
+        ui::draw_number(c, *fonts.asc16l, with, kNumberX, y0 + 2 * kNumberPitch, kNumberCells,
                         ui::number_format::grey_signed);
     }
 
@@ -352,7 +359,8 @@ private:
         }
         const sim::cmd::Result check = ctx.check(sim::cmd::SuperProjectPick{
             .project = project_, .flag = pick.flag, .x = pick.p.x, .y = pick.p.y, .build_over = over(ctx)});
-        // sp_build_over: the line as it is after ACCEPT bought and removed the buildings (preview and replay).
+        // sp_build_over: the line as it is after ACCEPT bought and removed the buildings (preview and replay; like the
+        // level rule without the land of #42) and, in the picture, the bought land too.
         const std::optional<sim::city::LineBuyOut> buy = buy_out(ctx, pick);
         std::optional<tr::Network> cleared;
         if (buy && !buy->replaced.empty()) {
@@ -365,7 +373,7 @@ private:
         if (std::optional<MapPreview> pic = ctx.preview_network(
                 [&](tr::Network& copy) {
                     if (buy) {
-                        sim::city::clear_bought(copy.map, buy->replaced);
+                        sim::city::apply_buy_out(copy.map, *buy);
                     }
                     (void)tr::project_finished_line(copy, project_, pick.flag, pick.p.x, pick.p.y, level);
                 },

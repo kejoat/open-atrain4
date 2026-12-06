@@ -152,6 +152,14 @@ Option in the Extras menu (ADR 0008), off by default; with it off the original d
   without them, ACCEPT books them like P1 and clears the cells at once (`book_bought`, `clear_bought`, shared with
   `building_replace`); the dialog shows a panel below the window with the buy-out and the total with it, and the ghost
   shows the line as after the purchase. Saves: `"remake_extras": ["sp_build_over"]`.
+  **Land** (issue #42, owner decision 2026-12-06): ACCEPT also buys the line's empty cells that are not own land yet,
+  so the town's growth cannot build there before the construction arrives (growth never builds on own land). Cells
+  and price follow the land tool (tool 19, transport.md 3.8.5f) as one drag over them, booked like it (cash, land
+  assets); the panel's middle row GRUNDSTÜCKE / LAND shows the price, included in MIT ABLÖSE. One shared helper
+  computes buildings and land (`city::project_line_buy_out`, land part `project_line_land`), so the dialog, the hover
+  estimate (#18) and the commands agree; `apply_buy_out` / `book_land` apply it. The level rule ignores the land (it
+  blocks or frees nothing). Objects the player later places on the bought cells stop the construction as in the
+  original (5.3).
 
 Verification: unit tests on synthetic tables (`tests/sim/super_project_test.cpp`, `tests/editor/super_project_test.cpp`,
 `tests/save/super_project_av_test.cpp`); local oracle comparison of the remake against the original routines

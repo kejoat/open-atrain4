@@ -365,26 +365,49 @@ nothing of the project's own rules changes.
 - **Price.** Per building P1's figures: purchase = (value + commission) × 100 of a Filialen offer for the cell
   ([`city-and-market.md`](city-and-market.md) 3.5), removal = the remove click's price (towers of tool 18 scaled to their
   built storeys). The window's five lines and GESAMT stay the original's (with or without
-  `fix.construction.super_project_cost`); a panel below the window shows **ABLÖSE / BUY-OUT** (the sum) and **MIT
-  ABLÖSE / WITH BUY-OUT** (GESAMT + buy-out). The five lines keep their 16-bit rule unless the fix option is on (a
-  vanilla line sum above 32,767 still gives a negative GESAMT, quirk 2). The buy-out and its sum with GESAMT are taken
-  in 64 bits and saturate at 2,147,483,647 units (above the cash cap, so `cash_check_afford` refuses such a sum with the
-  original's message 0x21, 0x0C); they never wrap.
+  `fix.construction.super_project_cost`); a panel below the window shows **ABLÖSE / BUY-OUT** (the buildings' sum),
+  **GRUNDSTÜCKE / LAND** (the land below) and **MIT ABLÖSE / WITH BUY-OUT** (GESAMT + both). The five lines keep their
+  16-bit rule unless the fix option is on (a vanilla line sum above 32,767 still gives a negative GESAMT, quirk 2). The
+  buy-out parts (each building's purchase and removal, the land price) are never negative, and they and their sum with
+  GESAMT are taken in 64 bits and saturate at 2,147,483,647 units (above the cash cap, so `cash_check_afford` refuses
+  such a sum with the original's message 0x21, 0x0C); they never wrap.
 - **Never a credit** *(issue #79)*: only the original's own path (fix option off, nothing bought) books a negative
-  total (quirk 2). When the extra buys at least one building and GESAMT is negative (or a price is), ACCEPT is refused
+  total (quirk 2). When the extra buys at least one building or land cell and GESAMT is negative, ACCEPT is refused
   with the original's message (0x16, 0x39) and nothing is bought or booked; the panel then shows the plain sum. Turning
   on `fix.construction.super_project_cost` gives the line its real (positive) price. The owner's game of 2026-12-06 hit
   this: a Schwebebahn line on Wien with GESAMT −105,870,000 units plus a buy-out of 7,980,500 booked −97,889,500 units,
   a credit of 978.9 million DM. Code: `transport::project_charge`, used by the pick amount, ACCEPT and the panel.
+- **Land** (issue #42, owner decision 2026-12-06). ACCEPT also buys the line's **empty cells that are not own land
+  yet**, so the town's growth cannot build there before the construction arrives (loops B / C of
+  [`city-and-market.md`](city-and-market.md) 1.3 build only on 0x00, 0xB3, 0xBD, 0xBC and end on own land 0x01; a line
+  cell with a building is never crossed, 5.3). The cells: every line cell (as above) that a KAUF drag of the **land
+  tool** ([`transport.md`](transport.md) 3.8.5f, tool 19, `2282:2f5e` / `2282:291a`) would buy on the cell's ground
+  level – `cell_free(x, y, l, 1, 1, 0)` ≠ 0 (`2142:079e`; refuses water, soil on the surface, buildings of land class
+  0, slopes under other sprites), sprite ≠ 0xFF and ≠ 0x01 – except the houses 0xBC / 0xBD (buildings, not empty; the
+  land tool would turn them into own land) and cells with a track piece on that level (not empty; growth never builds
+  under track). The price is the land tool's own rule as one drag over these cells, read on the map before ACCEPT
+  changes it: sum = Σ 2 · `land_price(x, y, 1, 1)` (`2142:0b6c`: the 2 × 2 cells from (x, y), each not own land adds its
+  price class 1…15, capped at 3, × 100), price = (sum ≤ 0 ? 100 : sum) × 5 / 4, passed through the `construction.price`
+  mod filter of tool 19 (cells = their count, level = the first cell's level). It is the only land price rule of the
+  game for buying cells; the Filialen valuation and P1's purchase price buildings, not land. Booked like the land tool:
+  cash −= price, land assets `DS:0x1180` += price (no expense category); the cells become own land (sprite 0x01) on
+  their level. The level rule ignores the land: a bought cell keeps a sprite at its level, so it neither blocks nor
+  frees the line, and the start-cell test (4.3) must read the terrain class the original reads. The build step runs
+  over own land as over any open ground (terrain class 1; a cell that was 0xB3 now gets the supports of 5.2 step 5).
+  If the player later builds on a bought cell (own land takes the player's buildings, track and stations), the step
+  halts there as in the original (5.3) and resumes once the object is gone.
 - **Pick.** The level rule (4.3) reads a copy of the map on which the bought buildings are gone (cells as below); the
   survey and the cost lines read the real map, as in the original. A line that only bought buildings block is
   accepted; a line with any other obstacle is refused with the original's message (0x16, 0x39). Without a building to
-  buy the pick is the original's, bit for bit.
-- **ACCEPT.** The buy-out is recomputed on the current map for the stored pick (the window shows the same figure).
-  After the duplicate test a sum that would credit is refused (above); `cash_check_afford` tests GESAMT + buy-out; then the five lines are booked as in the original (category 0) and the
-  buy-out like P1 (each commission to fees, the rest of each purchase and the removals as subsidiary expense), and the
-  bought cells are cleared at once: own land (sprite 1) on the building's level, a tower's `MA` cleared – the state a
-  purchase plus the remove click leaves. ACCEPT does not re-check the level, like the original (with the extra off at
+  buy the pick is the original's, bit for bit (the record; the command's amount adds the land); without buildings and
+  empty land, pick and ACCEPT are.
+- **ACCEPT.** The buy-out (buildings and land) is recomputed on the current map for the stored pick (the window shows
+  the same figures). After the duplicate test a sum that would credit is refused (above); `cash_check_afford` tests
+  GESAMT + buildings + land; then the five lines are booked as in the
+  original (category 0), the buildings like P1 (each commission to fees, the rest of each purchase and the removals as
+  subsidiary expense) and the land like the land tool, and the bought cells change at once: own land (sprite 1) on the
+  building's level, a tower's `MA` cleared – the state a purchase plus the remove click leaves – and the land cells own
+  land. ACCEPT does not re-check the level, like the original (with the extra off at
   ACCEPT nothing is bought and the line waits at those cells). The editor's free commands refuse `build_over = 1`.
 - **When the buildings go: at ACCEPT, not when the construction reaches them** *(decided by Claude, pending owner
   review)*. Reasons: the original books the whole project at ACCEPT and never later (the first cost line is the right of
@@ -394,14 +417,17 @@ nothing of the project's own rules changes.
   building could change in between (decline, a tower start) and the paid cells would need a saved list (AV.DAT has no
   room). Cost: the city loses the buildings along the whole line at once. A building that grows on a line cell **after**
   ACCEPT is not bought: the step waits there as in the original (5.3) until it is gone.
-- **Saves.** A game in which ACCEPT bought at least one building is marked remake-only in `OPENA4.JSON`
+- **Saves.** A game in which ACCEPT bought at least one building or land cell is marked remake-only in `OPENA4.JSON`
   (`"remake_extras": ["sp_build_over"]`, next to `"build_over"`); a pick alone marks nothing.
 
-Code: `city::project_line_buy_out`, `city::clear_bought`, `city::book_bought` (shared with `building_replace`),
-`transport::project_cells`, `project_pick(…, level_net)`, `transport::project_charge` (the booked amount; tests in
+Code: `city::project_line_buy_out` (buildings and land: the one helper for the panel, the hover estimate of #18, pick
+and ACCEPT), `city::project_line_land`, `city::claim_land`, `city::book_land`, `city::apply_buy_out`,
+`city::clear_bought`, `city::book_bought` (shared with `building_replace`), `transport::project_cells`,
+`project_pick(…, level_net)`, `transport::project_charge` (the booked amount; tests in
 `tests/sim/super_project_test.cpp` and the never-a-credit combinations in `city_buildings_test.cpp`), commands in
 `sim/src/commands/execute.cpp`, dialog
 `app/src/tools/super_project.cpp`. Tests: `tests/sim/city_buildings_test.cpp` `[sp_build_over]` (cost lines and
 bookings, construction over the bought cells and a later building that waits, protected objects, identity without
-buildings, the cost fix option), `tests/app/tools/ghost_preview_test.cpp` (panel, pick and ACCEPT in the dialog),
+buildings and empty land, the cost fix option; `[sp_land]`: land cells and price, booking, own land, the cash test,
+the extra off unchanged, the player's object on the line halts the step), `tests/app/tools/ghost_preview_test.cpp` (panel, pick and ACCEPT in the dialog),
 `tests/app/app_test.cpp` (save marking), `tests/app/app_test.cpp` Optionen.

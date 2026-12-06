@@ -41,6 +41,13 @@ constexpr int kShoreSprites = 14;
 constexpr std::uint8_t kWater = 0x34;
 constexpr std::uint8_t kOwnLand = 0x01;
 constexpr std::uint8_t kSoil = 0x36;
+constexpr std::uint8_t kHouses = 0xBC;  // town growth's bigger building and small houses (city-and-market.md 1.3)
+constexpr std::uint8_t kSmallHouses = 0xBD;
+
+// A price of the Super Project buy-out (issue #79): 0..INT32_MAX, never wrapped and never a credit.
+[[nodiscard]] std::int32_t capped_price(std::int64_t v) noexcept {
+    return static_cast<std::int32_t>(std::clamp<std::int64_t>(v, 0, std::numeric_limits<std::int32_t>::max()));
+}
 constexpr int kMaterialRadius = 32;
 constexpr unsigned kMaxSubsidiaries = 512;
 constexpr int kMaxPorts = 5;
@@ -1291,11 +1298,9 @@ void book_bought(GameState& state, const std::vector<ReplacedBuilding>& replaced
 
 LineBuyOut project_line_buy_out(const City& city, const GameState& state, int flag, int px, int py) {
     LineBuyOut out;
-    // Sums in 64 bits, saturated at INT32_MAX (issue #79): a long line of towers must not wrap into a credit.
-    const auto sum = [](std::int32_t a, std::int64_t b) {
-        return static_cast<std::int32_t>(
-            std::min<std::int64_t>(static_cast<std::int64_t>(a) + b, std::numeric_limits<std::int32_t>::max()));
-    };
+    // Sums in 64 bits, kept in 0..INT32_MAX (issue #79): a long line of towers must not wrap into a credit, and no
+    // part may be negative (ACCEPT books the parts one by one, they must add up to `total`).
+    const auto sum = [](std::int32_t a, std::int64_t b) { return capped_price(static_cast<std::int64_t>(a) + b); };
     const MapLayers& map = city.net->map;
     for (const Cell c : transport::project_cells(city.net->tables, flag, px, py)) {
         const int level = map.ground_level(c.x, c.y);  // the level the terrain class reads (super-projects.md 4.3)
@@ -1307,15 +1312,69 @@ LineBuyOut project_line_buy_out(const City& city, const GameState& state, int fl
             OA4_LOG_TRACE("city", "sp build over: ({}, {}) L{} sprite {:#04x} stays ({})", c.x, c.y, level, s, code);
             continue;  // protected: it blocks as in the original
         }
-        const ReplacedBuilding b = price_replaced(city, state, c, level, s);
+        ReplacedBuilding b = price_replaced(city, state, c, level, s);
+        b.purchase = capped_price(b.purchase);
+        b.commission = std::clamp(b.commission, 0, b.purchase);
+        b.removal = capped_price(b.removal);
         out.purchase = sum(out.purchase, b.purchase);
         out.removal = sum(out.removal, b.removal);
         out.replaced.push_back(b);
     }
-    out.total = sum(out.purchase, out.removal);
-    OA4_LOG_TRACE("city", "sp build over: flag {} P ({}, {}): {} building(s), purchase {}, removal {}", flag, px, py,
-                  out.replaced.size(), out.purchase, out.removal);
+    out.buildings = sum(out.purchase, out.removal);
+    out.land = project_line_land(city, state, flag, px, py);
+    out.total = sum(out.buildings, out.land.price);
+    OA4_LOG_TRACE("city",
+                  "sp build over: flag {} P ({}, {}): {} building(s), purchase {}, removal {}; {} land cell(s), {}",
+                  flag, px, py, out.replaced.size(), out.purchase, out.removal, out.land.cells.size(), out.land.price);
     return out;
+}
+
+LineLand project_line_land(const City& city, const GameState& state, int flag, int px, int py) {
+    LineLand out;
+    const MapLayers& map = city.net->map;
+    std::int64_t sum = 0;
+    for (const Cell c : transport::project_cells(city.net->tables, flag, px, py)) {
+        const int l = map.ground_level(c.x, c.y);
+        const std::uint8_t s = sprite(city, c, l);
+        // The land tool's buying test (3.8.5f) with the view of the surface; houses and track are not empty cells.
+        if (transport::cell_free(*city.net, c.x, c.y, l, 1, 1, 0U, 3) == 0 || s == kNoSprite || s == kOwnLand ||
+            s == kHouses || s == kSmallHouses || track(city, c, l) != kNoSprite) {
+            continue;
+        }
+        sum += 2 * static_cast<std::int64_t>(transport::land_price(*city.net, c.x, c.y, 1, 1));
+        out.cells.push_back({.x = c.x, .y = c.y, .level = l});
+    }
+    if (out.cells.empty()) {
+        return out;  // nothing to buy: no price and no filter call
+    }
+    if (sum <= 0) {
+        sum = 100;
+    }
+    const auto n = static_cast<int>(out.cells.size());
+    // Issue #79: never negative and never wrapped (the land joins LineBuyOut::total with capped adds).
+    out.price = capped_price(transport::filtered_price(*city.net, state, kLandTool, n, out.cells.front().level, false,
+                                                       capped_price(sum * 5 / 4)));
+    return out;
+}
+
+void claim_land(MapLayers& map, const std::vector<LandCell>& cells) {
+    for (const LandCell& c : cells) {
+        if (!MapLayers::inside(c.x, c.y)) {
+            OA4_LOG_WARN("city", "sp build over: land cell ({}, {}) outside the map skipped", c.x, c.y);
+            continue;
+        }
+        set_sprite(map, c.x, c.y, c.level, kOwnLand);
+    }
+}
+
+void book_land(GameState& state, std::int32_t price) {
+    state.cash = wrap_sub(state.cash, price);
+    state.land = wrap_add(state.land, price);
+}
+
+void apply_buy_out(MapLayers& map, const LineBuyOut& buy) {
+    clear_bought(map, buy.replaced);
+    claim_land(map, buy.land.cells);
 }
 
 std::optional<std::int32_t> land_hover_price(const City& city, int x, int ys, int view_level) {
@@ -1352,7 +1411,7 @@ LandResult land_tool(City& city, GameState& state, const LandRequest& req, bool 
                     }
                     ++n;
                     if (track(city, c, l) == kNoSprite) {
-                        sum += 2 * transport::land_price(*city.net, c.x, c.y, 1, 1);
+                        sum += 2 * static_cast<std::int64_t>(transport::land_price(*city.net, c.x, c.y, 1, 1));
                     }
                     if (write) {
                         set_sprite(city.net->map, c.x, c.y, l, kOwnLand);
@@ -1362,7 +1421,7 @@ LandResult land_tool(City& city, GameState& state, const LandRequest& req, bool 
                         continue;
                     }
                     ++n;
-                    sum += 2 * transport::land_price(*city.net, c.x, c.y, 1, 1);
+                    sum += 2 * static_cast<std::int64_t>(transport::land_price(*city.net, c.x, c.y, 1, 1));
                     if (write) {
                         set_sprite(city.net->map, c.x, c.y, l, l < 3 ? kSoil : std::uint8_t{0});
                     }

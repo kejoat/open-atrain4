@@ -1027,14 +1027,18 @@ Result run(const SuperProjectPick& c, const Target& t, bool free) {
     }
     // sp_build_over: the level rule reads the line with the buildings the extra would buy cleared (on a copy).
     std::int32_t buy_out = 0;
+    bool bought = false;  // buildings or land (#42): ACCEPT then takes the remake's path of project_charge (#79)
     std::optional<tr::Network> cleared;
     if (c.build_over != 0) {
+        // The land of #42 does not join the copy: a bought cell keeps a sprite at its level, so it blocks or frees
+        // nothing, and the start-cell test (4.3) must read the terrain class the original reads.
         const city::LineBuyOut b = city::project_line_buy_out(*t.city, *t.state, c.flag, c.x, c.y);
         if (!b.replaced.empty()) {
             cleared.emplace(*t.net);
             city::clear_bought(cleared->map, b.replaced);
-            buy_out = b.total;
         }
+        buy_out = b.total;
+        bought = !b.empty();
     }
     const tr::PickResult r = tr::project_pick(*t.net, *t.state, c.project, c.x, c.y, cleared ? &*cleared : nullptr);
     if (!r.accepted) {
@@ -1045,7 +1049,7 @@ Result run(const SuperProjectPick& c, const Target& t, bool free) {
     const std::int32_t total =
         tr::project_total(c.project, t.state->super_projects[static_cast<std::size_t>(c.project)], wide);
     Result out;
-    out.amount = tr::project_charge(total, wide, cleared.has_value(), buy_out).value_or(wrap_add(total, buy_out));
+    out.amount = tr::project_charge(total, wide, bought, buy_out).value_or(wrap_add(total, buy_out));
     out.code = t.state->super_projects[static_cast<std::size_t>(c.project)].level;
     return out;
 }
@@ -1068,19 +1072,21 @@ Result run(const SuperProjectStart& c, const Target& t, bool free) {
         return refuse(Reason::position_refused, tr::kProjectUnsuitable.a, tr::kProjectUnsuitable.b);
     }
     SuperProject& r = t.state->super_projects[static_cast<std::size_t>(c.project)];
-    // sp_build_over (super-projects.md 12): the line's buildings the extra may replace, bought and removed now (the
-    // right of way is bought at ACCEPT); their price joins the total, the five lines keep their own rule.
+    // sp_build_over (super-projects.md 12): the line's buildings the extra may replace, bought and removed now, and its
+    // empty cells bought as own land (#42) (the right of way is bought at ACCEPT); their price joins the total, the
+    // five lines keep their own rule.
     city::LineBuyOut buy;
     if (c.build_over != 0 && r.level > 0) {
         buy = city::project_line_buy_out(*t.city, *t.state, r.flag, r.px, r.py);
     }
     // Issue #79: only the original's own path may book a negative total (quirk 2); every remake path never credits.
-    const std::optional<std::int32_t> charge = tr::project_charge(plan.total, wide, !buy.replaced.empty(), buy.total);
+    // Bought land (#42) counts as bought like the buildings; the parts booked below add up to buy.total.
+    const std::optional<std::int32_t> charge = tr::project_charge(plan.total, wide, !buy.empty(), buy.total);
     if (!charge) {
         OA4_LOG_WARN("cmd",
-                     "super project {} ACCEPT refused: total {} (cost fix {}) with buy-out {} of {} building(s) would "
-                     "credit the cash",
-                     c.project, plan.total, wide, buy.total, buy.replaced.size());
+                     "super project {} ACCEPT refused: total {} (cost fix {}) with buy-out {} of {} building(s) and {} "
+                     "land cell(s) would credit the cash",
+                     c.project, plan.total, wide, buy.total, buy.replaced.size(), buy.land.cells.size());
         return refuse(Reason::position_refused, tr::kProjectUnsuitable.a, tr::kProjectUnsuitable.b);
     }
     const std::int32_t total = *charge;
@@ -1093,12 +1099,17 @@ Result run(const SuperProjectStart& c, const Target& t, bool free) {
     if (!free) {
         economy::book_expense(*t.state, Category::trains, plan.total);  // vanilla: a negative total credits (quirk 2)
     }
-    if (!buy.replaced.empty()) {
-        city::book_bought(*t.state, buy.replaced);
-        city::clear_bought(t.city->net->map, buy.replaced);
+    if (!buy.empty()) {
+        if (!buy.replaced.empty()) {
+            city::book_bought(*t.state, buy.replaced);
+        }
+        city::book_land(*t.state, buy.land.price);
+        city::apply_buy_out(t.city->net->map, buy);
         t.city->state.sp_build_over_used = true;
-        OA4_LOG_INFO("cmd", "super project {} ACCEPT with build over: {} building(s) bought, purchase {}, removal {}",
-                     c.project, buy.replaced.size(), buy.purchase, buy.removal);
+        OA4_LOG_INFO("cmd",
+                     "super project {} ACCEPT with build over: {} building(s) bought, purchase {}, removal {}; {} land "
+                     "cell(s), {}",
+                     c.project, buy.replaced.size(), buy.purchase, buy.removal, buy.land.cells.size(), buy.land.price);
     }
     r.state = 1;
     Result out;

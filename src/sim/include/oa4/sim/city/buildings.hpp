@@ -147,14 +147,41 @@ ReplaceResult building_replace(City& city, GameState& state, const BuildingReque
 // building_replace would replace - a replaceable_sprite on the cell's ground level that the player does not own, with
 // no track piece on that level - priced like building_replace (purchase at the market valuation, removal at the remove
 // click's price). Everything else on the line (the player's buildings, stations, track, multi-cell buildings, water,
-// the other project) is left to the level rule and the build step, as in the original.
+// the other project) is left to the level rule and the build step, as in the original. Issue #42: also the empty line
+// cells that are not own land yet (project_line_land), so the town cannot build there before the construction arrives.
+struct LandCell {
+    int x = 0;  // map cell
+    int y = 0;
+    int level = 0;  // the cell's ground level
+    bool operator==(const LandCell&) const = default;
+};
+struct LineLand {
+    std::vector<LandCell> cells{};
+    std::int32_t price = 0;  // the land tool's price of `cells` (3.8.5f); 0 without cells
+};
 struct LineBuyOut {
     std::vector<ReplacedBuilding> replaced{};
     std::int32_t purchase = 0;  // sums over `replaced`, saturated at INT32_MAX (never wrap, issue #79)
     std::int32_t removal = 0;
-    std::int32_t total = 0;  // purchase + removal (saturated)
+    std::int32_t buildings = 0;  // purchase + removal (the panel's ABLÖSE row), saturated
+    LineLand land{};             // the panel's GRUNDSTÜCKE row
+    std::int32_t total = 0;      // buildings + land.price, saturated (every part >= 0, issue #79)
+    [[nodiscard]] bool empty() const noexcept { return replaced.empty() && land.cells.empty(); }
 };
+// The one helper behind the dialog's panel, the hover estimate, pick and ACCEPT.
 [[nodiscard]] LineBuyOut project_line_buy_out(const City& city, const GameState& state, int flag, int px, int py);
+// The land part (issue #42): every line cell (as above) that a KAUF drag of the land tool would buy on the cell's
+// ground level (cell_free(x, y, l, 1, 1, 0) != 0, sprite neither none nor own land 0x01), except houses 0xBC / 0xBD and
+// cells with a track piece on that level (not empty; town growth never builds under track). Priced with the land tool's
+// rule (transport.md 3.8.5f) as one drag over these cells: (sum of 2 x land_price(x, y, 1, 1), or 100 when that is <=
+// 0) x 5 / 4, through the construction.price filter of tool 19 at the first cell's level; read on the current map.
+[[nodiscard]] LineLand project_line_land(const City& city, const GameState& state, int flag, int px, int py);
+// The land cells as after the purchase: own land (sprite 1) on their level (the land tool's write).
+void claim_land(transport::MapLayers& map, const std::vector<LandCell>& cells);
+// Books bought land like the land tool: cash -= price, land assets (DS:0x1180) += price.
+void book_land(GameState& state, std::int32_t price);
+// The whole buy-out on a map: clear_bought + claim_land (ACCEPT; the ghost picture of a pick).
+void apply_buy_out(transport::MapLayers& map, const LineBuyOut& buy);
 // The cells as after buying and removing the buildings (building_replace): own land (sprite 1) on the building's
 // level, a tower's MA cleared. On the game's map, or on a copy (the level rule and the ghost of a pick).
 void clear_bought(transport::MapLayers& map, const std::vector<ReplacedBuilding>& replaced);
