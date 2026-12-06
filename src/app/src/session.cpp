@@ -582,7 +582,23 @@ void GameSession::start_mods() {
     // ui scripts change the game only through player commands, run at step 6 of the next tick like a click.
     mods_->start_ui(
         [this](std::string_view mod, const sim::cmd::Command& command) {
-            OA4_LOG_INFO("mods", "player command of mod '{}' (ui): {}", mod, sim::cmd::to_string(command));
+            // Bounded per tick (security re-review R2): ui calls may each issue 64 commands, but the queue of the
+            // next tick must not grow without limit. Drops are logged once per tick.
+            if (sim_->ticks() != mod_command_tick_) {
+                mod_command_tick_ = sim_->ticks();
+                mod_commands_in_tick_ = 0;
+            }
+            if (mod_commands_in_tick_ >= kMaxModCommandsPerTick) {
+                if (mod_commands_in_tick_++ == kMaxModCommandsPerTick) {
+                    OA4_LOG_WARN("mods",
+                                 "more than {} player commands from mods before tick {}; mod '{}' and later "
+                                 "ones are dropped until the tick runs",
+                                 kMaxModCommandsPerTick, sim_->ticks() + 1, mod);
+                }
+                return;
+            }
+            ++mod_commands_in_tick_;
+            OA4_LOG_DEBUG("mods", "player command of mod '{}' (ui): {}", mod, sim::cmd::to_string(command));
             sim_->submit(command);
         },
         world);

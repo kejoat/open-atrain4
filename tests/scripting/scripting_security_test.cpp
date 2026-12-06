@@ -125,3 +125,83 @@ TEST_CASE("storage: long keys and huge tables are refused before they are copied
         CHECK(result.outcome == Outcome::error);
     }
 }
+
+// --- Security re-review (M8.13): R2 command flood, R3 dialog re-entrancy and chains --------------------------------
+
+TEST_CASE("ui context: a call issues at most 64 player commands", "[scripting][api][ui][security]") {
+    // poc/cmdflood: 300,000 commands from one main chunk.
+    constexpr std::string_view kFlood = R"lua(
+local n = 0
+for i = 1, 300000 do
+  if not pcall(oa4.commands.set_pause, {paused = 1}) then break end
+  n = n + 1
+end
+assert(n == 64, "commands: " .. n)
+oa4.ui.extras_entry("menu", function()
+  for i = 1, 64 do oa4.commands.set_pause({paused = 0}) end
+  oa4.commands.set_pause({paused = 0})  -- the 65th: an error
+end)
+)lua";
+    std::size_t issued = 0;
+    scripting::ModsUi ui([&issued](std::string_view, const sim::cmd::Command&) { ++issued; });
+    const scripting::CallResult r =
+        ui.add_mod(scripting::test::mod("ui.cmdflood", std::string(kFlood), {{"menu", "MENU"}}, "scripts/ui.lua"));
+    INFO(r.message);
+    REQUIRE(r.ok());
+    CHECK(issued == 64);
+    REQUIRE(ui.extras_entries().size() == 1);
+    CHECK(ui.activate_extras(ui.extras_entries()[0].id));  // a new call: 64 more, then the error
+    CHECK(issued == 128);
+    CHECK(ui.sandbox("ui.cmdflood")->error_count() == 1);
+}
+
+TEST_CASE("ui context: dialogs cannot bypass their limit by re-entrancy", "[scripting][api][ui][security]") {
+    // poc/dlgnest: the spec's "title" lookup ran __index, which opened further dialogs before the first was counted.
+    constexpr std::string_view kNest = R"lua(
+local opened = 0
+local depth = 0
+local function spec()
+  return setmetatable({}, {__index = function(t, k)
+    if k == "title" then
+      depth = depth + 1
+      if depth < 150 then
+        if pcall(oa4.ui.dialog, spec()) then opened = opened + 1 end
+      end
+      return "t"
+    end
+  end})
+end
+local ok = pcall(oa4.ui.dialog, spec())
+assert(not ok and depth == 0, "metamethods ran: " .. depth)
+local d = 0
+for i = 1, 10 do if pcall(oa4.ui.dialog, {title = "t"}) then d = d + 1 end end
+assert(d == 4, "dialogs: " .. d)
+)lua";
+    scripting::ModsUi ui([](std::string_view, const sim::cmd::Command&) {});
+    const scripting::CallResult r =
+        ui.add_mod(scripting::test::mod("ui.dlgnest", std::string(kNest), {{"t", "T"}}, "scripts/ui.lua"));
+    INFO(r.message);
+    REQUIRE(r.ok());
+    CHECK(ui.take_dialogs().size() == 4);
+}
+
+TEST_CASE("ui context: a chain of dialogs from on_close ends", "[scripting][api][ui][security]") {
+    constexpr std::string_view kChain = R"lua(
+local function again() oa4.ui.dialog({title = "t", on_close = again}) end
+again()
+)lua";
+    scripting::ModsUi ui([](std::string_view, const sim::cmd::Command&) {});
+    const scripting::CallResult r =
+        ui.add_mod(scripting::test::mod("ui.chain", std::string(kChain), {{"t", "T"}}, "scripts/ui.lua"));
+    INFO(r.message);
+    REQUIRE(r.ok());
+    int shown = 0;
+    for (std::vector<scripting::UiDialog> open = ui.take_dialogs(); !open.empty() && shown < 1000;
+         open = ui.take_dialogs()) {
+        ++shown;
+        REQUIRE(open.size() == 1);
+        CHECK(ui.close_dialog(open[0].id, "ok"));
+    }
+    CHECK(shown == 17);  // the first dialog and 16 in a row from on_close
+    CHECK(ui.sandbox("ui.chain")->error_count() == 1);
+}

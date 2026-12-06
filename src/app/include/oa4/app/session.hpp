@@ -198,6 +198,10 @@ private:
     unsigned scenario_ = 0;
     std::string rules_hash_;
     std::uint64_t id_ = 0;
+    // Player commands of ui mods waiting for the next tick (bounded, security re-review R2).
+    static constexpr std::size_t kMaxModCommandsPerTick = 256;
+    std::uint64_t mod_command_tick_ = 0;
+    std::size_t mod_commands_in_tick_ = 0;
 };
 
 }  // namespace oa4::app

@@ -20,6 +20,7 @@ struct ModsUi::Mod : detail::ModState {};
 struct ModsUi::OpenDialog {
     Mod* mod = nullptr;
     int on_close = LUA_NOREF;
+    int chain = 0;  // dialogs opened in a row from on_close handlers before this one
     std::vector<UiDialogField> fields;
     std::vector<UiDialogButton> buttons;
 };
@@ -36,6 +37,11 @@ constexpr std::size_t kMaxPendingMessages = 32;  // all mods, until the app take
 constexpr std::size_t kMaxExtrasPerMod = 16;
 constexpr std::size_t kMaxOpenDialogsPerMod = 4;
 constexpr std::size_t kMaxIdChars = 32;  // field and button ids
+// Player commands one ui call may issue (security re-review R2): the 65th is a Lua error.
+constexpr std::size_t kMaxCommandsPerCall = 64;
+// Dialogs a mod may open in a row from on_close handlers (re-review R3): a mod that answers every close with a new
+// dialog would keep the player in its dialogs; the next one is a Lua error (three of them suspend the mod, D5).
+constexpr int kMaxDialogChain = 16;
 
 // A string from the script for a window: at most kMaxTextBytes, control characters as '?' (the game's string
 // drawers stop at the first code below 0x20, so they would cut the text).
@@ -65,9 +71,19 @@ std::string arg_text(const sol::object& v, std::string_view what) {
     }
 }
 
+// Specs are read with raw access: an __index or __len metamethod would run script code in the middle of the host
+// function (re-entrancy: a dialog opened while another one is being counted, re-review R3).
+std::size_t raw_length(const sol::table& t) {
+    lua_State* lua = t.lua_state();
+    t.push(lua);
+    const std::size_t n = lua_rawlen(lua, -1);
+    lua_pop(lua, 1);
+    return n;
+}
+
 std::string string_field(const sol::table& t, std::string_view key, std::string_view what, bool required,
                          std::size_t max_bytes = kMaxTextBytes) {
-    const auto v = t.get<sol::object>(key);
+    const auto v = t.raw_get<sol::object>(key);
     if (v.get_type() == sol::type::lua_nil && !required) {
         return {};
     }
@@ -87,7 +103,7 @@ std::size_t mods_entries(const std::vector<ExtrasEntry>& list, std::string_view 
 }
 
 std::int64_t int_field(const sol::table& t, std::string_view key, std::int64_t fallback, std::string_view what) {
-    const auto v = t.get<sol::object>(key);
+    const auto v = t.raw_get<sol::object>(key);
     if (v.get_type() == sol::type::lua_nil) {
         return fallback;
     }
@@ -168,11 +184,20 @@ CallResult ModsUi::add_mod(ModInfo info, std::string_view main) {
         });
         ui.set_function("dialog", [self, mp](const sol::table& spec) -> int {
             constexpr std::string_view kWhat = "oa4.ui.dialog";
-            const auto open_of_mod =
-                std::ranges::count_if(self->open_dialogs_, [mp](const auto& entry) { return entry.second->mod == mp; });
-            if (static_cast<std::size_t>(open_of_mod) >= kMaxOpenDialogsPerMod) {
-                throw std::invalid_argument(
-                    std::format("{}: {} dialogs of this mod are already open", kWhat, open_of_mod));
+            const auto check_open = [self, mp] {
+                const auto open_of_mod = std::ranges::count_if(
+                    self->open_dialogs_, [mp](const auto& entry) { return entry.second->mod == mp; });
+                if (static_cast<std::size_t>(open_of_mod) >= kMaxOpenDialogsPerMod) {
+                    throw std::invalid_argument(
+                        std::format("oa4.ui.dialog: {} dialogs of this mod are already open", open_of_mod));
+                }
+            };
+            check_open();
+            const int chain = self->closing_chain_ + 1;
+            if (chain > kMaxDialogChain) {
+                throw std::invalid_argument(std::format(
+                    "{}: {} dialogs in a row from on_close; the player can disable this mod in the mod manager", kWhat,
+                    chain));
             }
             UiDialog d;
             d.mod = mp->info.id;
@@ -180,13 +205,14 @@ CallResult ModsUi::add_mod(ModInfo info, std::string_view main) {
             if (const std::string text = string_field(spec, "text", kWhat, false); !text.empty()) {
                 d.text = detail::resolve_text(*mp, text, {});
             }
-            if (const auto fields = spec.get<sol::object>("fields"); fields.get_type() == sol::type::table) {
+            if (const auto fields = spec.raw_get<sol::object>("fields"); fields.get_type() == sol::type::table) {
                 const auto list = fields.as<sol::table>();
-                if (list.size() > kMaxFields) {  // checked before the work, not after
+                const std::size_t count = raw_length(list);
+                if (count > kMaxFields) {  // checked before the work, not after
                     throw std::invalid_argument(std::format("{}: at most {} fields", kWhat, kMaxFields));
                 }
-                for (std::size_t i = 1; i <= list.size(); ++i) {
-                    const auto f = list.get<sol::table>(i);
+                for (std::size_t i = 1; i <= count; ++i) {
+                    const auto f = list.raw_get<sol::table>(i);
                     UiDialogField field;
                     field.id = string_field(f, "id", kWhat, true, kMaxIdChars);
                     field.label = detail::resolve_text(*mp, string_field(f, "label", kWhat, true), {});
@@ -199,13 +225,14 @@ CallResult ModsUi::add_mod(ModInfo info, std::string_view main) {
                     d.fields.push_back(std::move(field));
                 }
             }
-            if (const auto buttons = spec.get<sol::object>("buttons"); buttons.get_type() == sol::type::table) {
+            if (const auto buttons = spec.raw_get<sol::object>("buttons"); buttons.get_type() == sol::type::table) {
                 const auto list = buttons.as<sol::table>();
-                if (list.size() > kMaxButtons) {
+                const std::size_t count = raw_length(list);
+                if (count > kMaxButtons) {
                     throw std::invalid_argument(std::format("{}: at most {} buttons", kWhat, kMaxButtons));
                 }
-                for (std::size_t i = 1; i <= list.size(); ++i) {
-                    const auto b = list.get<sol::table>(i);
+                for (std::size_t i = 1; i <= count; ++i) {
+                    const auto b = list.raw_get<sol::table>(i);
                     d.buttons.push_back(
                         {.id = string_field(b, "id", kWhat, true, kMaxIdChars),
                          .label = detail::resolve_text(*mp, string_field(b, "label", kWhat, true), {})});
@@ -220,7 +247,8 @@ CallResult ModsUi::add_mod(ModInfo info, std::string_view main) {
             }
             auto open = std::make_unique<OpenDialog>();
             open->mod = mp;
-            const auto on_close = spec.get<sol::object>("on_close");
+            open->chain = chain;
+            const auto on_close = spec.raw_get<sol::object>("on_close");
             if (on_close.get_type() == sol::type::function) {
                 lua_State* lua = on_close.lua_state();
                 on_close.push(lua);
@@ -228,6 +256,7 @@ CallResult ModsUi::add_mod(ModInfo info, std::string_view main) {
             } else if (on_close.get_type() != sol::type::lua_nil) {
                 throw std::invalid_argument(std::format("{}: on_close must be a function", kWhat));
             }
+            check_open();  // again right before the insert: nothing above may have opened one, but the limit must hold
             d.id = self->next_id_++;
             open->fields = d.fields;
             open->buttons = d.buttons;
@@ -240,6 +269,11 @@ CallResult ModsUi::add_mod(ModInfo info, std::string_view main) {
         sol::table commands = state.create_table();
         for (const std::string_view name : sim::cmd::command_names()) {
             commands.set_function(name, [self, mp, cmd = std::string(name)](const sol::object& fields) {
+                if (self->call_commands_ >= kMaxCommandsPerCall) {
+                    throw std::invalid_argument(
+                        std::format("oa4.commands.{}: at most {} player commands per call", cmd, kMaxCommandsPerCall));
+                }
+                ++self->call_commands_;
                 sim::cmd::CommandRecord record{.name = cmd, .fields = {}};
                 if (fields.get_type() == sol::type::table) {
                     for (const auto& [key, value] : fields.as<sol::table>()) {
@@ -273,6 +307,7 @@ CallResult ModsUi::add_mod(ModInfo info, std::string_view main) {
     if (!result.ok()) {
         return result;
     }
+    call_commands_ = 0;
     result = detail::run_main(*mod, main);
     if (!result.ok()) {
         return result;
@@ -301,6 +336,7 @@ void ModsUi::notify(UiEvent event, std::string_view name, std::int64_t id) {
         const auto details = [this, name, id] {
             return CallDetails{.args = std::format("name={} id={}", log::untrusted(name, 128), id), .date = date()};
         };
+        call_commands_ = 0;
         (void)m.box->protect(
             hook,
             [&m, hook, name, id](lua_State* lua) {
@@ -328,6 +364,7 @@ bool ModsUi::activate_extras(int id) {
         return false;
     }
     const auto [mod, ref] = found->second;
+    call_commands_ = 0;
     (void)mod->box->protect(
         "extras_entry",
         [ref](lua_State* lua) {
@@ -366,6 +403,8 @@ bool ModsUi::close_dialog(int id, std::string_view button,
     const auto details = [this, id, button] {
         return CallDetails{.args = std::format("dialog={} button={}", id, log::untrusted(button, 64)), .date = date()};
     };
+    call_commands_ = 0;
+    closing_chain_ = closed->chain;
     (void)closed->mod->box->protect(
         "dialog.on_close",
         [&closed, button](lua_State* lua) {
@@ -379,6 +418,7 @@ bool ModsUi::close_dialog(int id, std::string_view button,
             lua_call(lua, 2, 0);
         },
         details);
+    closing_chain_ = -1;
     return true;
 }
 

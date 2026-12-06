@@ -121,6 +121,8 @@ private:
     std::vector<UiDialog> new_dialogs_;
     std::map<int, std::unique_ptr<OpenDialog>> open_dialogs_;
     int next_id_ = 1;
+    std::size_t call_commands_ = 0;  // player commands of the running ui call
+    int closing_chain_ = -1;         // chain of the dialog whose on_close runs (-1: none)
 };
 
 }  // namespace oa4::scripting
