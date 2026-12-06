@@ -28,11 +28,9 @@ constexpr std::uint8_t kGreen = 0xCB;
 constexpr std::uint8_t kBlack = ui::colour::black;  // 0xBB
 constexpr std::uint8_t kWhite = ui::colour::white;  // 0xBF
 
-constexpr std::int32_t kPriceX = 0x6C;  // 454e:22f8: last cell of the price field
-// Hypothesis: the field's cells start 2 rows below the box (the placement tool's price in the capture of window 31
-// has its digits 4 rows below the box top, the number font's glyphs start 2 rows down).
-constexpr std::int32_t kPriceDy = 2;
-constexpr std::uint8_t kOutlineXor = 0xFF;  // ui.md 16.3: XOR outline; the exact pixels of 1e54:0818 are open
+// 1e54:0c40: the footprint's border is drawn with 2965:3c8f in colour 2, mode 8 (XOR; drawing it again erases it),
+// so the outline shows as the palette neighbours of the map pixels (dark on the grey roads, capture tools/19).
+constexpr std::uint8_t kOutlineXor = 0x02;
 
 // Cell centre on one level plane (32 x 16 diamonds, odd rows shifted by half a cell).
 std::pair<std::int64_t, std::int64_t> plane_xy(ScreenCell c) noexcept {
@@ -271,10 +269,11 @@ std::vector<render::Point> map_cell_pixels(WindowContext& ctx, std::span<const r
     if (!view || cells.empty()) {
         return points;
     }
-    for (const render::Point c : cells) {
-        const render::Diamond d = render::cell_diamond(*view, flat_heights(), c, level);
-        const auto& [top, left, right, bottom] = d.corner;
-        if (fill) {
+    const auto diamond = [&](render::Point c) { return render::cell_diamond(*view, flat_heights(), c, level); };
+    if (fill) {
+        for (const render::Point c : cells) {
+            const render::Diamond d = diamond(c);
+            const auto& [top, left, right, bottom] = d.corner;
             for (std::int32_t y = top.y; y <= bottom.y; ++y) {
                 for (std::int32_t x = left.x; x <= right.x; ++x) {
                     if (render::diamond_contains(d, {x, y})) {
@@ -282,15 +281,80 @@ std::vector<render::Point> map_cell_pixels(WindowContext& ctx, std::span<const r
                     }
                 }
             }
-            continue;
         }
-        // The right and bottom corners are one past the diamond's last pixels.
-        const render::Point r{right.x - 1, right.y};
-        const render::Point b{bottom.x, bottom.y - 1};
-        line_points(left, top, points);
-        line_points(top, r, points);
-        line_points(r, b, points);
-        line_points(b, left, points);
+    } else {
+        // 1e54:09c4 / 0c40: one diamond around the w x h footprint, four lines A-B-C-D-A one pixel above / left of the
+        // cells' corners (A = top - (0, 1), B = left - (1, 1), C = bottom - (1, 1), D = right - (1, 1)), each line
+        // XORed on its own, so a pixel two lines share (the corners) is drawn twice and keeps its colour (verified
+        // against capture tools/19). A footprint that is not a rectangle in the diagonal coordinates is drawn cell by
+        // cell the same way (hypothesis).
+        const auto diag = [](render::Point c) {
+            const int u = c.x + c.y - c.y / 2;
+            return std::pair<int, int>{u, c.y - u};
+        };
+        int u0 = std::numeric_limits<int>::max();
+        int u1 = std::numeric_limits<int>::min();
+        int v0 = u0;
+        int v1 = u1;
+        for (const render::Point c : cells) {
+            const auto [u, v] = diag(c);
+            u0 = std::min(u0, u);
+            u1 = std::max(u1, u);
+            v0 = std::min(v0, v);
+            v1 = std::max(v1, v);
+        }
+        std::vector<render::Point> unique_cells(cells.begin(), cells.end());
+        std::sort(unique_cells.begin(), unique_cells.end(),
+                  [](render::Point a, render::Point b) { return a.y != b.y ? a.y < b.y : a.x < b.x; });
+        unique_cells.erase(std::unique(unique_cells.begin(), unique_cells.end()), unique_cells.end());
+        const bool rectangle = static_cast<std::int64_t>(unique_cells.size()) ==
+                               static_cast<std::int64_t>(u1 - u0 + 1) * static_cast<std::int64_t>(v1 - v0 + 1);
+        const auto quad = [&](render::Point top, render::Point left, render::Point right, render::Point bottom) {
+            const render::Point a{top.x, top.y - 1};
+            const render::Point b{left.x - 1, left.y - 1};
+            const render::Point c{bottom.x - 1, bottom.y - 1};
+            const render::Point d{right.x - 1, right.y - 1};
+            line_points(a, b, points);
+            line_points(b, c, points);
+            line_points(c, d, points);
+            line_points(d, a, points);
+        };
+        if (rectangle) {
+            render::Point top{0, std::numeric_limits<std::int32_t>::max()};
+            render::Point left{std::numeric_limits<std::int32_t>::max(), 0};
+            render::Point right{std::numeric_limits<std::int32_t>::min(), 0};
+            render::Point bottom{0, std::numeric_limits<std::int32_t>::min()};
+            for (const render::Point c : unique_cells) {
+                const render::Diamond d = diamond(c);
+                const auto& [t, l, r, btm] = d.corner;
+                top = t.y < top.y ? t : top;
+                left = l.x < left.x ? l : left;
+                right = r.x > right.x ? r : right;
+                bottom = btm.y > bottom.y ? btm : bottom;
+            }
+            quad(top, left, right, bottom);
+        } else {
+            for (const render::Point c : unique_cells) {
+                const render::Diamond d = diamond(c);
+                const auto& [t, l, r, btm] = d.corner;
+                quad(t, l, r, btm);
+            }
+        }
+        // XOR parity: a pixel drawn an even number of times is unchanged.
+        std::sort(points.begin(), points.end(),
+                  [](render::Point a, render::Point b) { return a.y != b.y ? a.y < b.y : a.x < b.x; });
+        std::vector<render::Point> odd;
+        for (std::size_t i = 0; i < points.size();) {
+            std::size_t j = i;
+            while (j < points.size() && points[j] == points[i]) {
+                ++j;
+            }
+            if ((j - i) % 2 == 1) {
+                odd.push_back(points[i]);
+            }
+            i = j;
+        }
+        points = std::move(odd);
     }
     const render::Magnifier m = ctx.map_magnifier();
     if (const std::int32_t f = m.scale(); f > 1) {
@@ -380,7 +444,7 @@ void MapToolWindow::show_price(WindowContext& ctx, std::int32_t value, std::int3
         return;
     }
     const ui::CursorPause pause(ctx.desktop());
-    ui::draw_number(ctx.desktop().canvas(), *font, value, kPriceX, kToolWindowAt.y + price_box_y_ + kPriceDy, width,
+    ui::draw_number(ctx.desktop().canvas(), *font, value, price_x_, kToolWindowAt.y + price_box_y_ + price_dy_, width,
                     ui::number_format::box);
 }
 

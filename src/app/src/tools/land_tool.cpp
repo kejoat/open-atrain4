@@ -122,8 +122,19 @@ private:
         show_outline(ctx, border);
         const sim::cmd::Command cmd = command(ctx, from, to);
         const sim::cmd::Result r = ctx.check(cmd);
-        // Buying books -price, selling +price; a purchase the cash cannot pay carries no amount.
-        show_price_or_dash(ctx, r.ok() ? std::optional<std::int32_t>{std::abs(r.amount)} : std::nullopt);
+        // Buying books -price, selling +price; a purchase the cash cannot pay carries no amount. No counted cell
+        // (r.code = 0) shows "-" like a refusal (verified in the original, 2026-12-06).
+        std::optional<std::int32_t> price;
+        if (r.ok() && r.code > 0) {
+            price = std::abs(r.amount);
+            if (!start_) {
+                // Hover without a press: the building tools' preview 2282:17a6 prints 4 x land_price of the cell
+                // (2 x the per-cell sum of the click, without its x 5/4): 12,000 where a click books 7,500.
+                const std::int32_t sum = (*price * 4 + 4) / 5;  // invert floor(sum x 5 / 4)
+                price = 2 * sum;
+            }
+        }
+        show_price_or_dash(ctx, price);
         show_ghost(ctx, cmd, remove_mode(), border);
     }
 

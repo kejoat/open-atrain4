@@ -101,6 +101,11 @@ protected:
     void show_price(WindowContext& ctx, std::int32_t value, std::int32_t width);
     // Window-relative y of the tool window's price box (the empty D record under the mode buttons).
     void set_price_box_y(std::int32_t y) noexcept { price_box_y_ = y; }
+    // Last cell x and the cells' y below the box top when they differ from the building tools' (108, 2).
+    void set_price_cell(std::int32_t x, std::int32_t dy) noexcept {
+        price_x_ = x;
+        price_dy_ = dy;
+    }
     // Issues a construction command: the original's message for a refusal, the map repainted after a change.
     sim::cmd::Result build(WindowContext& ctx, const sim::cmd::Command& command);
     // The level the window's view shows (DS:0x0ED4 + offset; 15 = above ground).
@@ -120,6 +125,8 @@ private:
     std::uint32_t window_id_;
     render::Rect window_rect_{};
     std::int32_t price_box_y_ = -1;
+    std::int32_t price_x_ = 0x6C;  // 454e:22f8: last cell of the price field
+    std::int32_t price_dy_ = 2;
     std::optional<ScreenCell> cursor_{};
     bool pressed_ = false;      // a press on the map was reported and the button is still down
     bool button_held_ = false;  // the same for a button of the window

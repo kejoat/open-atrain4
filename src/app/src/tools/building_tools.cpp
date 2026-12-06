@@ -296,22 +296,30 @@ private:
         w = storeys(ctx, row) % lim + 1;
     }
 
-    // 2282:166e: per row the storeys (word x 4) at x 0x70, y 0x77 + 0x2F i and the limit (byte x 4) at y 0x89 + 0x2F i.
+    // 2282:166e: per row the storeys (word x 4) at y 0x77 + 0x2F i and the limit (byte x 4) at y 0x89 + 0x2F i, each by
+    // 28ad:066e with the suffix '`' (an empty ASC16L glyph) in the cell at x 0x70 and the number in two cells left of
+    // it (number_print mode 1: ASC16L, 14 rows, black 0xBB on the cell colour 0x0B, blank cells up to the width). The
+    // rule between the two numbers belongs to the window's records and stays.
     void draw_storeys(WindowContext& ctx) {
-        const formats::BitmapFont* font = ctx.desktop().resources().fonts.asc08l;
+        const formats::BitmapFont* font = ctx.desktop().resources().fonts.asc16l;
         if (font == nullptr) {
             return;
         }
         const ui::CursorPause pause(ctx.desktop());
         ui::Canvas& canvas = ctx.desktop().canvas();
+        const auto field = [&](std::int32_t value, std::int32_t y) {
+            const std::string cells = ui::number_cells(value, 2, ui::number_format::count);
+            canvas.glyph_inverse(*font, '`', 0x70, y, ui::colour::grey, 14, ui::colour::black);
+            for (std::int32_t i = 0; i < std::max<std::int32_t>(2, static_cast<std::int32_t>(cells.size())); ++i) {
+                const auto at = static_cast<std::size_t>(i);
+                const char ch = at < cells.size() ? cells[cells.size() - 1 - at] : ' ';
+                canvas.glyph_inverse(*font, static_cast<std::uint8_t>(ch), 0x68 - 8 * i, y, ui::colour::grey, 14,
+                                     ui::colour::black);
+            }
+        };
         for (int row = 0; row < kTowerRows; ++row) {
-            const std::int32_t y = 0x77 + 0x2F * row;
-            canvas.box(kToolWindowAt.x + 78, y, kToolWindowAt.x + 104, y + 31, ui::colour::grey);
-            const std::string now = std::to_string(4 * storeys(ctx, row));
-            const std::string max = std::to_string(4 * limit(ctx, row));
-            ui::draw_text8(canvas, *font, now, 0x70 - 9 * static_cast<std::int32_t>(now.size()), y, ui::colour::black);
-            ui::draw_text8(canvas, *font, max, 0x70 - 9 * static_cast<std::int32_t>(max.size()), y + 18,
-                           ui::colour::black);
+            field(4 * storeys(ctx, row), 0x77 + 0x2F * row);
+            field(4 * limit(ctx, row), 0x89 + 0x2F * row);
         }
     }
 

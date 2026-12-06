@@ -3,8 +3,10 @@
 // price box with its "-" and its number at x 108, the office tool's storey rows, the land legend), and the behaviour: a
 // click issues the same building_place / building_remove / land_buy / land_sell command the sim's own tests use and
 // leaves the same world as that command run directly; refusals show the original's message.
+#include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
+#include <cstdlib>
 #include <memory>
 #include <string>
 #include <variant>
@@ -436,7 +438,13 @@ TEST_CASE("building tools: the cursor shows the footprint of the building", "[ap
     open_hotel(ctx);
     ctx.move(cell_point({40, 40}));
     const int one_cell = map_changed(ctx);
-    CHECK(one_cell > 0);
+    // 1e54:0c40: four Bresenham lines A-B-C-D-A one pixel above / left of the cell's corners, each XORed with
+    // colour 2 on its own: 64 line pixels, the four corners drawn twice and unchanged, 60 pixels changed.
+    CHECK(one_cell == 60);
+    CHECK_FALSE(has_colour(ctx, 128, kView.y, kView.x + kView.w - 1, kView.y + kView.h - 1,
+                           static_cast<std::uint8_t>(kMapFill ^ 0xFF)));
+    CHECK(has_colour(ctx, 128, kView.y, kView.x + kView.w - 1, kView.y + kView.h - 1,
+                     static_cast<std::uint8_t>(kMapFill ^ 0x02)));
     ctx.click(cell_point({40, 40}), ui::Button::right);
     CHECK(ctx.manager.empty());
 
@@ -462,9 +470,14 @@ TEST_CASE("building tools: the office tool's group buttons, storey rows and towe
     ctx.click(group(0));
     CHECK(ctx.at(group(0).x - 40, group(0).y) == kGreen);
     CHECK(ctx.at(group(1).x - 40, group(1).y) == kGrey);
-    // Row 0: storeys 16 over the limit 24 (word 4 x 4, byte 6 x 4) at x 0x70, y 0x77 and 0x89.
-    CHECK(has_colour(ctx, 94, 119, 112, 126, 0xBB));
-    CHECK(has_colour(ctx, 94, 137, 112, 144, 0xBB));
+    // Row 0: storeys 16 over the limit 24 (word 4 x 4, byte 6 x 4), 28ad:066e: the empty suffix cell at x 0x70 (opaque
+    // 0x0B), the two ASC16L cells left of it at 0x60 / 0x68 (test digits: the left column in 0xBB), y 0x77 and 0x89.
+    for (const std::int32_t y : {0x77 + 5, 0x89 + 5}) {
+        CHECK(ctx.at(0x60, y) == 0xBB);
+        CHECK(ctx.at(0x68, y) == 0xBB);
+        CHECK(ctx.at(0x69, y) == 0x0B);
+        CHECK(ctx.at(0x70, y) == 0x0B);
+    }
 
     ctx.click(group(1));
     CHECK(ctx.at(group(1).x - 40, group(1).y) == kGreen);
@@ -584,4 +597,40 @@ TEST_CASE("building tools: on a map magnified 2x a click hits the cell under the
     REQUIRE(place != nullptr);
     CHECK(place->x == cell.x);
     CHECK(place->ys == cell.y - 6);
+}
+
+TEST_CASE("land tool: the hover price is the building tools' preview; a cell nothing can be bought on shows '-'",
+          "[app][tools][g2c]") {
+    // Verified in the original (2026-12-06): before a press the box shows 4 x land_price of the cursor cell
+    // (2282:17a6; the click books 2 x land_price x 5 / 4), and '-' where the click would count no cell.
+    ToolContext ctx;
+    REQUIRE(ctx.open("tool_land"));
+    ctx.click({16 + 6 + 25, 16 + 126 + 10});  // KAUF
+    const sim::transport::Cell a{40, 40};
+    const std::int32_t row = 16 + 147 + 2 + 5;
+    ctx.move(cell_point(a));
+    REQUIRE(price_ink_columns(ctx, row) >= 2);
+    // The price the click books for this one cell, and the hover's 2 x (that / 5 x 4).
+    BuildingWorld direct;
+    cmd::Controls controls;
+    const sim::cmd::Target target{
+        .state = &direct.state, .rules = &direct.rules, .net = &direct.net, .city = &direct.c, .controls = &controls};
+    const cmd::Result booked =
+        cmd::apply(cmd::LandBuy{.x0 = 40, .ys0 = 34, .x1 = 40, .ys1 = 34, .view_level = 15}, target);
+    REQUIRE(booked.ok());
+    const std::int32_t hover = 2 * ((std::abs(booked.amount) * 4 + 4) / 5);
+    const std::string cells = ui::number_cells(hover, 11, ui::number_format::box);
+    // Test digits have their left column set: one ink column per digit cell, none for the ',' cells.
+    const auto digits = static_cast<int>(std::count_if(cells.begin(), cells.end(), [](char ch) { return ch != ' '; }));
+    CHECK(price_ink_columns(ctx, row) == digits);
+    // Buy the cell (a click starts the rectangle, the next click on the same cell ends it), then hover again: '-'.
+    ctx.click(cell_point(a));
+    ctx.click(cell_point(a));
+    REQUIRE(ctx.issued.size() == 1);
+    ctx.move(cell_point(ctx.world.step(a, 3, 3)));
+    ctx.move(cell_point(a));
+    CHECK(ctx.at(0x6C, row) == kInk);         // the dash in the last cell
+    CHECK(price_ink_columns(ctx, row) == 1);  // and nothing else
+    ctx.click(cell_point(a), ui::Button::right);
+    CHECK(ctx.manager.empty());
 }
