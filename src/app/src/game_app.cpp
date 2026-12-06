@@ -465,13 +465,24 @@ void GameApp::update_menu_items() {
     namespace sm = ui::system_menu;
     flow_.message_one_click = settings_.extras.one_click_messages;  // the next message box reads it
     flow_.german_picture = config_.edition_language == Language::de;
+    flow_.extras.clear();
+    if (classic_title_menu()) {
+        return;  // owner decision 2026-12-06: the Classic title menu has only the original's rows
+    }
     flow_.extras = {{sm::bug_fixes, t(Text::bug_fixes)},
                     {sm::gameplay_tweaks, t(Text::gameplay_tweaks)},
                     {sm::mods, t(Text::mods)}};
     if (screen_ == Screen::title) {
         // Map editor entry (M9.3, owner decision E1): only on the title screen, no game is running there.
         flow_.extras.push_back({sm::map_editor, t(Text::map_editor)});
+        // Start again in Classic mode (owner request 2026-12-06): only in the remake (the Classic title has no
+        // remake rows at all).
+        flow_.extras.push_back({sm::classic_restart, t(Text::classic_restart)});
     }
+}
+
+bool GameApp::classic_title_menu() const noexcept {
+    return screen_ == Screen::title && settings_.extras.classic_canvas;
 }
 
 bool GameApp::wants_classic_canvas() const noexcept {
@@ -722,6 +733,10 @@ void GameApp::on_menu_item(std::uint16_t c) {
         open_registered(*e);
         return;
     }
+    if (classic_title_menu() && c >= sm::bug_fixes && c <= sm::classic_restart) {
+        OA4_LOG_DEBUG("app", "menu event {:#x} ignored: the Classic title menu has no remake rows", c);
+        return;
+    }
     switch (c) {
         case sm::bug_fixes:
         case sm::gameplay_tweaks:
@@ -736,6 +751,13 @@ void GameApp::on_menu_item(std::uint16_t c) {
             if (screen_ == Screen::title) {
                 OA4_LOG_INFO("app", "map editor requested from the title menu");
                 editor_requested_ = true;
+                quit_ = true;
+            }
+            break;
+        case sm::classic_restart:
+            if (screen_ == Screen::title) {
+                OA4_LOG_INFO("app", "restart in Classic mode requested from the title menu");
+                classic_restart_requested_ = true;
                 quit_ = true;
             }
             break;
@@ -850,7 +872,7 @@ void GameApp::press(std::uint16_t event_code) {
         rules_sel_ = 1;
         open_window(rule_detail_window(1));
         rules_detail_return_ = true;
-    } else if (event_code > ui::system_menu::save_game && event_code <= ui::system_menu::map_editor &&
+    } else if (event_code > ui::system_menu::save_game && event_code <= ui::system_menu::classic_restart &&
                event_code != ui::system_menu::quit) {
         on_menu_item(event_code);
     } else if (screen_ == Screen::map && !modal_open()) {
@@ -2859,8 +2881,17 @@ void GameApp::settings_changed() {
     if (!config_.persist_settings) {
         return;
     }
+    if (config_.classic_run && !settings_.extras.classic_canvas) {
+        config_.classic_run = false;  // the player left Classic in Optionen: from now on stored as chosen
+    }
+    Settings stored = settings_;
+    if (config_.classic_run) {
+        // Classic for this run only (--classic, KLASS. STARTEN): the file keeps its own Classic choice.
+        bool found = false;
+        keep_stored_classic_choice(stored.extras, load_settings(config_.dirs.config_file(), found).extras);
+    }
     std::string error;
-    if (!save_settings(config_.dirs.config_file(), settings_, &error)) {
+    if (!save_settings(config_.dirs.config_file(), stored, &error)) {
         OA4_LOG_WARN("app", "settings not saved: {}", error);
     }
 }

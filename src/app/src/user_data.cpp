@@ -280,6 +280,24 @@ Settings load_settings(const fs::path& file, bool& found) {
     return s;
 }
 
+void apply_classic_run(Extras& e) noexcept {
+    e.classic_canvas = true;
+    // The presets of choosing Classic in Optionen (windows/options.cpp): the original cursor, black bars around the
+    // title, the original's message box and System hit box.
+    e.ghost_preview = false;
+    e.title_edge_fill = false;
+    e.one_click_messages = false;
+    e.full_system_button = false;
+}
+
+void keep_stored_classic_choice(Extras& to_store, const Extras& stored) noexcept {
+    to_store.classic_canvas = stored.classic_canvas;
+    to_store.ghost_preview = stored.ghost_preview;
+    to_store.title_edge_fill = stored.title_edge_fill;
+    to_store.one_click_messages = stored.one_click_messages;
+    to_store.full_system_button = stored.full_system_button;
+}
+
 bool save_settings(const fs::path& file, const Settings& s, std::string* error) {
     save::Json j = save::Json::object();
     if (s.language) {

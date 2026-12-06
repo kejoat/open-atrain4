@@ -100,6 +100,7 @@ enum class Text : std::uint8_t {
     info_date,
     info_rules,
     map_editor,
+    classic_restart,  // title menu (remake only): start again in Classic mode
     rules_hint_keys,
     mods,
     mods_later,

@@ -176,7 +176,8 @@ void alt_key(app::GameApp& a, char c) {
 }
 
 // System menu row n (0 = Neues Spiel) at x menu x + 20, y 13 + 20 n. The remake items sit in rows 4.. after Optionen:
-// on the map screen Patches, Gameplay tweaks, Mods (Spielinfo = row 7), on the title also Karteneditor (row 7).
+// on the map screen Patches, Gameplay tweaks, Mods (Spielinfo = row 7), on the title also Karteneditor (row 7) and,
+// outside Classic, Klassisch starten (row 8).
 // The menu opens under the System button: x 248 on the title and the Classic map screen, centred on wider ones.
 render::Point menu_item(int n, int menu_x = 248) {
     return {menu_x + 20, 13 + 20 * n + 5};
@@ -185,6 +186,8 @@ constexpr int kMenuX800 = (800 - 144) / 2;  // the System button of an 800 wide 
 constexpr int kMapInfoRow = 7;
 constexpr int kMapSpeedRow = 8;
 constexpr int kMapQuitRow = 10;
+constexpr int kTitleClassicRow = 8;  // KLASS. STARTEN (remake mode only)
+constexpr int kTitleQuitRow = 12;
 
 }  // namespace
 
@@ -2244,6 +2247,116 @@ TEST_CASE("System menu: Mods opens the mod manager, the map editor only on the t
     CHECK_FALSE(g.editor_requested());
 }
 
+TEST_CASE("System menu: KLASS. STARTEN only on the remake's title screen", "[app][ui][classic]") {
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    click(a, menu_item(kTitleClassicRow));
+    CHECK(a.classic_restart_requested());
+    CHECK(a.quit_requested());
+    CHECK_FALSE(a.editor_requested());
+    CHECK_FALSE(a.settings().extras.classic_canvas);  // for one run: nothing is stored
+
+    // Classic: see "System menu: the Classic title has only the original's rows".
+    app::Settings classic;
+    classic.extras.classic_canvas = true;
+    app::GameApp c(fx.resources(), fx.config(), classic);
+    c.set_canvas({640, 480});
+    click(c, menu_item(kTitleClassicRow));
+    CHECK_FALSE(c.classic_restart_requested());
+    CHECK_FALSE(c.quit_requested());
+    c.press(ui::system_menu::classic_restart);  // not even as an event
+    CHECK_FALSE(c.classic_restart_requested());
+
+    // A running game has no such row: row 8 of the map screen's menu is Spieltakt.
+    app::GameApp g(fx.resources(), fx.config(), app::Settings{});
+    g.set_canvas({640, 480});
+    REQUIRE(g.new_game(0));
+    g.frame(0);
+    while (g.message_open()) {
+        click(g, {300, 200});
+    }
+    alt_key(g, 's');
+    click(g, menu_item(kMapSpeedRow));
+    CHECK(g.window_name() == "speed");
+    g.press(ui::system_menu::classic_restart);
+    CHECK_FALSE(g.classic_restart_requested());
+    CHECK_FALSE(g.quit_requested());
+}
+
+TEST_CASE("System menu: the Classic title has only the original's rows", "[app][ui][classic]") {
+    namespace sm = ui::system_menu;
+    Fixture fx;
+    app::Settings classic;
+    classic.extras.classic_canvas = true;
+    app::GameApp c(fx.resources(), fx.config(), classic);
+    c.set_canvas({640, 480});
+    REQUIRE(c.menu_open());
+    // The original's rows at the original's places: Spieltakt row 5, Beenden row 7 (Spielinfo, row 4, needs a game).
+    click(c, menu_item(5));
+    CHECK(c.window_name() == "speed");
+    click(c, {300, 300}, ui::Button::right);
+    c.frame(0);
+    REQUIRE(c.menu_open());
+    click(c, menu_item(7));
+    CHECK(c.window_name() == "quit");
+    click(c, {300, 300}, ui::Button::right);
+    c.frame(0);
+    // The remake items are not even events there.
+    for (const std::uint16_t id : {sm::bug_fixes, sm::gameplay_tweaks, sm::mods, sm::map_editor, sm::classic_restart}) {
+        CAPTURE(id);
+        c.press(id);
+        c.frame(0);
+        CHECK(c.window_name().empty());
+        CHECK_FALSE(c.editor_requested());
+        CHECK_FALSE(c.classic_restart_requested());
+        CHECK_FALSE(c.quit_requested());
+    }
+
+    // A game in Classic keeps the remake rows (Patches, Spielregeln, Mods): Spielinfo is row 7.
+    REQUIRE(c.new_game(0));
+    c.frame(0);
+    while (c.message_open()) {
+        click(c, {300, 200});
+    }
+    alt_key(c, 's');
+    click(c, menu_item(kMapInfoRow));
+    CHECK(c.window_name() == "info");
+}
+
+TEST_CASE("Classic for one run (--classic): settings written during it keep the stored choice",
+          "[app][classic][settings]") {
+    Fixture fx;
+    app::AppConfig config = fx.config();
+    config.persist_settings = true;
+    config.classic_run = true;
+    const fs::path file = config.dirs.config_file();
+    REQUIRE(app::ensure_user_dirs(config.dirs, nullptr));
+    app::Settings s;
+    app::apply_classic_run(s.extras);
+    CHECK(s.extras.classic_canvas);
+    CHECK_FALSE(s.extras.ghost_preview);
+    CHECK_FALSE(s.extras.title_edge_fill);
+    CHECK_FALSE(s.extras.one_click_messages);
+    CHECK_FALSE(s.extras.full_system_button);
+    app::GameApp a(fx.resources(), config, s);
+    a.set_canvas({640, 480});
+    click(a, menu_item(3));  // Optionen
+    REQUIRE(a.window_name() == "options");
+    a.input().key({.key = ui::Key::character, .ch = '-'});  // music volume: a change that is written
+    a.frame(0);
+    CHECK(a.settings().extras.classic_canvas);  // the run stays Classic
+    bool found = false;
+    const app::Settings stored = app::load_settings(file, found);
+    REQUIRE(found);
+    CHECK(stored.music_volume == 90);
+    CHECK_FALSE(stored.extras.classic_canvas);  // the next plain start is the remake
+    CHECK(stored.extras.ghost_preview);
+    CHECK(stored.extras.title_edge_fill);
+    CHECK(stored.extras.one_click_messages);
+    CHECK(stored.extras.full_system_button);
+}
+
 TEST_CASE("mod errors: the app names a mod that cannot start and one that is suspended (D5)", "[app][mods][ui]") {
     Fixture fx;
     // Own synthetic Lua mods: one whose main script does not compile, one that fails in every hourly handler.
@@ -2381,15 +2494,15 @@ TEST_CASE("Beenden: the confirmation window quits only with OK", "[app][quit][ui
     Fixture fx;
     app::GameApp a(fx.resources(), fx.config(), app::Settings{});
     a.set_canvas({640, 480});
-    click(a, menu_item(11));  // Beenden on the title screen (after Patches, Tweaks, Mods, Karteneditor, Spielinfo, ...)
+    click(a, menu_item(kTitleQuitRow));  // Beenden on the title (after Patches, ..., Klassisch starten, Spielinfo, ...)
     REQUIRE(a.window_name() == "quit");
     CHECK_FALSE(a.quit_requested());
-    const render::Point at = ui::system_menu_slot_position(11);
+    const render::Point at = ui::system_menu_slot_position(kTitleQuitRow);
     click(a, {300, 300}, ui::Button::right);  // cancel
     CHECK_FALSE(a.quit_requested());
     a.frame(0);
     CHECK(a.menu_open());
-    click(a, menu_item(11));
+    click(a, menu_item(kTitleQuitRow));
     REQUIRE(a.window_name() == "quit");
     click(a, {at.x + 100, at.y + 26 + 9});  // <OK>
     CHECK(a.quit_requested());
@@ -2443,9 +2556,9 @@ TEST_CASE("Beenden in a game: HAUPTMENUE ends it to the title screen, an unsaved
     a.frame(0);
     CHECK(a.on_title_screen());
     CHECK(a.session() == nullptr);
-    click(a, menu_item(11));
+    click(a, menu_item(kTitleQuitRow));
     REQUIRE(a.window_name() == "quit");
-    const render::Point title_quit = ui::system_menu_slot_position(11);
+    const render::Point title_quit = ui::system_menu_slot_position(kTitleQuitRow);
     click(a, {title_quit.x + 100, title_quit.y + 64 + 6 + 9});
     CHECK(a.window_name() == "quit");
     CHECK_FALSE(a.quit_requested());

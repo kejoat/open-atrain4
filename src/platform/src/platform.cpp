@@ -165,6 +165,14 @@ Platform::~Platform() {
     g_alive = false;
 }
 
+bool show_error_box(const std::string& title, const std::string& message) {
+    if (!SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title.c_str(), message.c_str(), nullptr)) {
+        OA4_LOG_WARN("platform", "message box '{}' not shown: {}", title, SDL_GetError());
+        return false;
+    }
+    return true;
+}
+
 std::string clipboard_text() {
     char* text = SDL_GetClipboardText();  // never null; "" on failure
     if (text == nullptr) {
