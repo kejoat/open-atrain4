@@ -202,6 +202,12 @@ German CD lists: `MUXS1` = `credi_al`, `logo_EU`; `MUXS2H` = `host2`, `sbae` …
 lose = `sble`, win = `sbwe` (`…g` for the German dub, `vb…` instead of `sb…` in the `L` lists). The `…E`/`…G` pairs
 have the same pictures and differ only in the sound.
 
+`ENTERING.MUX` (320×200, 147 frames, the "city entry" clip) is **only** the last entry of the `MUXS2*.CFG` start lists, i.e.
+the last video before the title screen, after the seven `SB*`/`VB*` videos; neither `_.EXE` nor `__.EXE` names it
+(*verified*: no `ENTERING` string in the game or launcher, the lists are the only reference), so the game never plays it on
+loading a map or save. Esc in the second list skips it with the rest. The remake plays it as part of that list (test
+`start list ends with the full-screen ENTERING clip`); Optionen VIDEOS off skips the whole start sequence.
+
 Video mode: per file, from its size: 320×200 = VGA mode 13h (full screen), 640×480 = VESA; a video smaller than the
 mode is centred vertically *(code)*.
 

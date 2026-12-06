@@ -185,3 +185,43 @@ TEST_CASE("VideoPlayer: S skips a video, Esc the rest of its list; broken files 
     CHECK_FALSE(player.update(0, nullptr));
     CHECK(player.finished());
 }
+
+TEST_CASE("start list ends with the full-screen ENTERING clip, as MUXS2H.CFG does", "[app][video]") {
+    const fs::path dir = temp_dir("entering");
+    write_text(dir / "MUXS1.CFG", "logo.mux\r\n");
+    write_text(dir / "MUXS2H.CFG", "host2.mux\r\nsbae.mux\r\nentering.mux\r\n");
+    write_file(dir / "LOGO.MUX", solid_video(8, 2, 2, 1));
+    write_file(dir / "HOST2.MUX", solid_video(8, 2, 2, 2));
+    write_file(dir / "SBAE.MUX", solid_video(640, 480, 2, 3));
+    write_file(dir / "ENTERING.MUX", solid_video(320, 200, 3, 9));
+    const auto lists = app::resolve_videos(app::VideoEvent::intro, false, finder(dir));
+    REQUIRE(lists.size() == 2);
+    REQUIRE(lists[1].size() == 3);
+    CHECK(lists[1].back() == dir / "ENTERING.MUX");
+
+    // Skipping the videos before it (S) still leaves ENTERING, stretched to the 4:3 canvas; its end ends the intro.
+    app::VideoPlayer player(lists);
+    render::Framebuffer8 canvas({640, 480}, 7);
+    REQUIRE(player.update(0, nullptr));
+    player.skip_video(nullptr);  // LOGO
+    for (int i = 0; i < 2; ++i) {
+        REQUIRE(player.update(0, nullptr));
+        player.skip_video(nullptr);  // HOST2, SBAE
+    }
+    REQUIRE(player.update(0, nullptr));
+    CHECK(player.current_name().ends_with("ENTERING.MUX"));
+    player.draw(canvas);
+    CHECK(canvas.at({639, 479}) == 9);
+    REQUIRE(player.update(2 * kFrameUs, nullptr));
+    CHECK(player.current_frame() == 2);
+    CHECK_FALSE(player.update(kFrameUs, nullptr));
+    CHECK(player.finished());
+
+    // Esc in the list before it ends only that list: ENTERING is skipped with its own list (as in NETMUX).
+    app::VideoPlayer esc(lists);
+    REQUIRE(esc.update(0, nullptr));
+    esc.skip_list(nullptr);  // rest of list 1
+    REQUIRE(esc.update(0, nullptr));
+    esc.skip_list(nullptr);  // rest of list 2, including ENTERING
+    CHECK_FALSE(esc.update(0, nullptr));
+}
