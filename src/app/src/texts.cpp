@@ -210,6 +210,31 @@ std::string fill_text(std::string_view text, const std::vector<std::string>& arg
     return out;
 }
 
+std::string to_small_text(std::string_view game_text) {
+    std::string out;
+    out.reserve(game_text.size());
+    for (const char c : game_text) {
+        switch (c) {
+            case 'f':
+                out += "AE";
+                break;
+            case 'g':
+                out += "OE";
+                break;
+            case 'h':
+                out += "UE";
+                break;
+            case 'i':
+                out += "SS";
+                break;
+            default:
+                out.push_back(c);
+                break;
+        }
+    }
+    return out;
+}
+
 std::string format_dm(std::int64_t dm, Language language) {
     return format_count(dm, language) + " DM";
 }

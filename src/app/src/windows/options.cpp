@@ -458,7 +458,7 @@ private:
         for (int k = 0; k < kVolumeSections; ++k) {
             const auto& [label, value] = volumes[static_cast<std::size_t>(k)];
             const std::int32_t x = 8 + k * (kColumnW + 8);
-            const std::string caption = text(label, lang);
+            const std::string caption = to_small_text(text(label, lang));
             const std::string shown = value == 0 ? text(Text::off, lang) : std::to_string(value);
             const std::int32_t mid_x = x + kStepButtonW + 1;
             const std::int32_t mid_w = kColumnW - 2 * kStepButtonW - 2;
@@ -476,7 +476,7 @@ private:
             const ExtraSection& sec = sections[static_cast<std::size_t>(k)];
             const std::int32_t x = 8 + (k % 2) * (kExtraColumnW + kExtraColumnGap);
             const std::int32_t y = kExtrasY + kExtrasPitch * (k / 2);
-            const std::string caption = text(sec.caption, lang);
+            const std::string caption = to_small_text(text(sec.caption, lang));
             records.push_back(rec('D', {x, y, kExtraColumnW, 13}));
             records.push_back(
                 rec('6', {x + std::max(4, (kExtraColumnW - caption_width(caption)) / 2), y + 3}, caption));

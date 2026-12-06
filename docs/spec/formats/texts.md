@@ -31,6 +31,9 @@ language-independent; only content differs.
 - **Umlauts are stored as three lower-case letters** that the font draws as glyphs: `f` = Ae (A umlaut), `g` = Oe
   (O umlaut), `h` = Ue (U umlaut). There is no sharp s (`SS` is used) *(data)*. The same mapping holds in the strings
   inside the EXE and in `PNAME`/`DIAL` *(data)*.
+- **8-pixel fonts (`ASC08L/S`, record types 5/6/7) end at code 0x63** and so have no `f`/`g`/`h` glyphs: those codes
+  are drawn blank. The remake spells them out there ("UE" etc., `to_small_text` in `app/texts`; remake rule, issue #28)
+  and tests every remake text for dropped characters.
 - Other lower-case letters and the high ASCII range are **pictogram glyphs**, used in `A4.FMT` records of type `3`/`4`
   (and a few text records): `v w x y z { | } ~ DEL`, `0x80..0x87`, `0x8C..0x8E`, `0x9C 0x9D`; two consecutive codes form
   a 2-glyph-wide icon (e.g. `vw`, `xy`, `z{`) *(data)*.

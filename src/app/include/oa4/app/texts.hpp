@@ -135,6 +135,11 @@ enum class Text : std::uint8_t {
 // other non-ASCII characters become '?'.
 [[nodiscard]] std::string to_game_text(std::string_view utf8);
 
+// Game text for the 8-pixel fonts (ASC08L/S), which only reach code 0x63 and so have no Ae/Oe/Ue glyphs ('f'/'g'/'h'
+// are drawn blank there): they become "AE"/"OE"/"UE", the original's spelling where it has no umlaut glyph. Use it for
+// every text drawn with draw_text8 / FMT record types 5, 6, 7.
+[[nodiscard]] std::string to_small_text(std::string_view game_text);
+
 // Whole DM with thousands separators ("1.234.567 DM" / "1,234,567 DM").
 [[nodiscard]] std::string format_dm(std::int64_t dm, Language language);
 

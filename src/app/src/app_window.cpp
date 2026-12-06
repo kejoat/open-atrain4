@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <utility>
 
+#include "oa4/app/texts.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/ui/fmt_window.hpp"
 
@@ -25,7 +26,7 @@ void draw_window_frame(ui::Canvas& c, const ui::FmtFonts& fonts, render::Rect r,
     c.box(r.x + 9, r.y + 10, x2 - 9, r.y + 20, col::white);
     c.outline(r.x + 8, r.y + 9, x2 - 8, r.y + 21, col::grey);
     if (fonts.asc08l != nullptr) {
-        ui::draw_text8(c, *fonts.asc08l, caption, r.x + 24, r.y + 12, col::black);
+        ui::draw_text8(c, *fonts.asc08l, to_small_text(caption), r.x + 24, r.y + 12, col::black);
     }
 }
 
