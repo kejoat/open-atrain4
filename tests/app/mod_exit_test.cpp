@@ -13,7 +13,6 @@
 // Own synthetic data and the CC0 sample mods only (no game data).
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
-#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
@@ -39,6 +38,18 @@
 #include "oa4/sim/mod_hooks.hpp"
 #include "oa4/sim/rule_set.hpp"
 #include "oa4/sim/transport/tables.hpp"
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>  // GetThreadTimes
+#else
+#include <ctime>  // clock_gettime
+#endif
 
 namespace {
 
@@ -389,19 +400,42 @@ TEST_CASE("M8 exit: a vanilla save stays vanilla with mods installed; a save wit
 
 namespace {
 
-// Seconds of the best of `rounds` runs of a new game to kEnd; the variants run interleaved so that a slow phase of the
-// machine hits all of them.
+// CPU seconds of the calling thread (the simulation and the mod hooks run on it). Unlike wall-clock time it does not
+// grow when other processes load the machine (parallel ctest, other builds), which made the budget check below flaky.
+double thread_cpu_seconds() {
+#ifdef _WIN32
+    FILETIME created{};
+    FILETIME exited{};
+    FILETIME kernel{};
+    FILETIME user{};
+    if (GetThreadTimes(GetCurrentThread(), &created, &exited, &kernel, &user) == 0) {
+        FAIL("GetThreadTimes failed, error " << GetLastError());
+    }
+    const auto ticks = [](const FILETIME& f) {
+        return (static_cast<std::uint64_t>(f.dwHighDateTime) << 32U) | f.dwLowDateTime;
+    };
+    return static_cast<double>(ticks(kernel) + ticks(user)) * 1e-7;  // 100 ns units
+#else
+    timespec now{};
+    if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &now) != 0) {
+        FAIL("clock_gettime(CLOCK_THREAD_CPUTIME_ID) failed");
+    }
+    return static_cast<double>(now.tv_sec) + static_cast<double>(now.tv_nsec) * 1e-9;
+#endif
+}
+
+// CPU seconds of the best of `rounds` runs of a new game to kEnd; the variants run interleaved so that a slow phase of
+// the machine (cache pressure, clock changes) hits all of them.
 std::vector<double> best_times(const fs::path& map, const std::vector<const app::GameMods*>& variants, int rounds) {
     std::vector<double> best(variants.size(), 1e9);
     for (int r = 0; r < rounds; ++r) {
         for (std::size_t v = 0; v < variants.size(); ++v) {
             auto s = app::GameSession::new_game(map, 1, nullptr, {}, {}, variants[v]);
-            const auto start = std::chrono::steady_clock::now();
+            const double start = thread_cpu_seconds();
             while (!(s->state().month == kEnd.month && s->state().day == kEnd.day && s->state().hour == kEnd.hour)) {
                 (void)s->tick();
             }
-            const std::chrono::duration<double> took = std::chrono::steady_clock::now() - start;
-            best[v] = std::min(best[v], took.count());
+            best[v] = std::min(best[v], thread_cpu_seconds() - start);
         }
     }
     return best;
@@ -410,9 +444,9 @@ std::vector<double> best_times(const fs::path& map, const std::vector<const app:
 }  // namespace
 
 // Budget (decided by Claude 2026-12-06, pending owner review): the sample mods may cost at most 50 % over the vanilla
-// run, a mod with a handler or filter on all 40 hooks at most 4x (measured: docs/roadmap/m8.md M8.16). Best-of-three
-// times of interleaved runs and 50 ms of absolute room keep this stable on shared CI machines and in release builds,
-// where a run takes only some 20 ms.
+// run, a mod with a handler or filter on all 40 hooks at most 4x (measured: docs/roadmap/m8.md M8.16). Thread CPU time
+// (not wall time), best of three interleaved runs and 50 ms of absolute room keep this stable on loaded and shared
+// machines and in release builds, where a run takes only some 20 ms (Windows counts CPU time in ~16 ms steps).
 TEST_CASE("M8 exit: hook overhead of the sample mods and of a mod on every hook", "[app][mods][exit][perf]") {
     const fs::path root = temp_dir("perf");
     const fs::path map = write_map(root, "MAP01", true);
