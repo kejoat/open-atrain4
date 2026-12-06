@@ -186,11 +186,16 @@ try {
     Import-VsEnvironment
     Initialize-Vcpkg
     if ($Action -in 'all', 'configure') {
-        # Own vcpkg buildtrees/packages per build folder (as build.sh): the shared ones hold vcpkg-running.lock, which
-        # made parallel configures of several agents wait minutes for each other; finished ports still come from the
-        # shared binary cache.
-        $configureArgs = @('--preset', $Preset, '-B', $dir,
-            "-DVCPKG_INSTALL_OPTIONS=--x-buildtrees-root=$dir\vcpkg-buildtrees;--x-packages-root=$dir\vcpkg-packages")
+        $configureArgs = @('--preset', $Preset, '-B', $dir)
+        if (-not $env:CI) {
+            # Own vcpkg buildtrees/packages per build folder: the shared ones hold vcpkg-running.lock, which made
+            # parallel configures of several agents wait minutes for each other; finished ports still come from the
+            # shared binary cache. Short paths (local\vt\<hash>): inside a deep build folder, port builds such as
+            # libsodium's msbuild exceed MAX_PATH. CI runs one build per machine and keeps vcpkg's default.
+            $sha = [Security.Cryptography.SHA256]::Create()
+            $hash = -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($dir.ToLowerInvariant()))[0..3] | ForEach-Object { $_.ToString('x2') })
+            $configureArgs += "-DVCPKG_INSTALL_OPTIONS=--x-buildtrees-root=$Local\vt\$hash;--x-packages-root=$Local\vp\$hash"
+        }
         $launcher = Get-CompilerLauncher $dir
         if ($launcher) { $configureArgs += "-DCMAKE_CXX_COMPILER_LAUNCHER=$launcher" }
         elseif ($null -ne $launcher) { $configureArgs += '-UCMAKE_CXX_COMPILER_LAUNCHER' }
