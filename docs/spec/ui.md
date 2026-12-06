@@ -1619,10 +1619,17 @@ tool's hit table: the entry with that id gets 0x0B → 0xCB (grey → green) and
 other one the reverse (2965:3918 replaces one colour inside the box). Marked: the mode buttons (entries 0–1, id 0x3E8 +
 mode), the tunnel / bridge icons (entries 2–3, 0x3EA + `DS:0x107E` / `0x1080`), the rail / road icons (entries 2–6,
 0x3EA + variant). So the selected `I` picture shows its grey ground green, as in the capture of the GLEIS window. Then
-`454e:22f8(…, 1)`: for a straight variant this prints nothing (the price field stays empty until a preview), for a
-slope variant the slope price of the level stored by the last preview (`DS:0x4BCC`). The price is printed by
-`number_print` in the white-box form with its last cell at x 0x6C (108), y from the word table `DS:0x101E + 2k`
-(filled at run time), 11 cells for drags, 10 for slopes.
+`454e:22f8(…, 1)`: for a straight variant this prints nothing (the price field stays empty until a preview). The price
+is printed by `number_print` in the white-box form with its last cell at x 0x6C (108), y from the word table
+`DS:0x101E + 2k` (filled at run time), 11 cells for drags, 10 for slopes. **No preview** *(verified: captures
+catalog/track 01..10, pixel-identical in the price box)*: 22f8 with all four position arguments 0 pushes a field of
+10 cells whose last cell is at x **0x68 (104)**, the same y, and prints the dash there; so while the cursor is over
+a cell without a valid preview (straight variants over the map, slope variants without a valid slope, the pointer off
+the map) the field shows `-` in its last cell, ink x 104..110, one row of the dash 4 px below the box top (window at
+(16, 16): y 368 for windows 30 / 35). A slope variant does **not** show the slope price of the ground level when the
+window opens (**[changed 2026-12-06]**, the earlier hypothesis): it shows the dash until a valid slope preview prints
+its price. Open: the digits of a track price have no capture yet (x 108 and the row below the box top from the code;
+the remake draws them 4 px below the box top like the dash).
 
 **Outline pixels** (`1e54:09c4` → `1e54:0c40`) *(code; verified: the hotel cursor of capture tools/19 pixel for
 pixel)*: one diamond around the w × h footprint with the cell's screen position (x, y): A = (x + 16, y − 1),

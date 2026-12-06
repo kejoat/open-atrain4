@@ -28,10 +28,11 @@ namespace {
 
 namespace tr = sim::transport;
 
-constexpr std::int32_t kDragPriceWidth = 11;   // 454e:22f8, straight drags
-constexpr std::int32_t kSlopePriceWidth = 10;  // slopes
-constexpr std::uint16_t kFirstIcon = 1002;     // 0x3EA: the first `I` picture of the window
-constexpr std::int32_t kGroundLevel = 3;
+constexpr std::int32_t kDragPriceWidth = 11;    // 454e:22f8, straight drags
+constexpr std::int32_t kSlopePriceWidth = 10;   // slopes
+constexpr std::int32_t kDigitsLastCell = 0x6C;  // 454e:22f8
+constexpr std::int32_t kPriceRowDy = 4;
+constexpr std::uint16_t kFirstIcon = 1002;  // 0x3EA: the first `I` picture of the window
 
 // Variant words of the tools: DS:0x107A (rail: 0 straight, 1..4 slopes), 0x107C (road), 0x107E (tunnel: 0 rail,
 // 1 road), 0x1080 (bridge: 0 rail, 1 road). Kept for the run like the original's DGROUP words.
@@ -88,7 +89,12 @@ ScreenCell advance(ScreenCell c, int d, int n) noexcept {
 
 class TrackToolWindow final : public MapToolWindow {
 public:
-    explicit TrackToolWindow(const WindowEntry& entry) : MapToolWindow(entry) { set_price_box_y(price_box_y(tool())); }
+    explicit TrackToolWindow(const WindowEntry& entry) : MapToolWindow(entry) {
+        set_price_box_y(price_box_y(tool()));
+        // The dash of captures catalog/track 01..10 sits 4 px below the box top; the digits share the row (454e:22f8
+        // takes one y for both).
+        set_price_cell(kDigitsLastCell, kPriceRowDy);
+    }
 
 protected:
     void draw_state(WindowContext& ctx) override {
@@ -101,9 +107,9 @@ protected:
             mark_buttons(ctx, static_cast<std::uint16_t>(kFirstIcon + variant_of(tool())), 2, 6);
         }
         if (slope_variant() != 0) {
-            // Hypothesis: the hook prints the slope price of the level of the last preview (DS:0x4BCC); the ground
-            // level stands in until a slope preview gives the real one.
-            show_price(ctx, tr::slope_price(kGroundLevel, remove_mode()), kSlopePriceWidth);
+            // The captures (catalog/track 01..10) show the dash here, not a slope price: only a valid slope preview
+            // prints a price.
+            show_price_dash(ctx);
         }
     }
 
@@ -166,7 +172,8 @@ protected:
             return;
         }
         if (slope_variant() == 0 || !cell) {
-            hide_outline(ctx);  // straight drags show no cursor before the press (capture tools/01, headless check)
+            hide_outline(ctx);     // straight drags show no cursor before the press (capture tools/01, headless check)
+            show_price_dash(ctx);  // no preview: 454e:22f8 with all arguments 0 (#89)
             if (cell && remove_mode()) {
                 // P2: the piece a click would remove (a drag of length 0), highlighted; no outline as in the original.
                 show_ghost(ctx, drag_command(*cell, *cell), true, {*cell});
@@ -197,6 +204,8 @@ protected:
         show_outline(ctx, cells);
         if (r.ok()) {
             show_price(ctx, r.amount, kSlopePriceWidth);
+        } else {
+            show_price_dash(ctx);
         }
         show_ghost(ctx, slope_command(*cell), remove_mode(), cells);
     }

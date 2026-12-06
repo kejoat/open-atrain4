@@ -654,6 +654,21 @@ void MapToolWindow::show_price(WindowContext& ctx, std::int32_t value, std::int3
                     ui::number_format::box);
 }
 
+void MapToolWindow::show_price_dash(WindowContext& ctx) {
+    const formats::BitmapFont* font = ctx.desktop().resources().fonts.asc16l;
+    if (font == nullptr || price_box_y_ < 0) {
+        return;
+    }
+    constexpr std::int32_t kDashCell = 0x68;
+    constexpr std::int32_t kDashCells = 10;
+    ui::Desktop& desk = ctx.desktop();
+    const ui::CursorPause pause(desk);
+    const std::int32_t y = kToolWindowAt.y + price_box_y_ + price_dy_;
+    ui::draw_number(desk.canvas(), *font, 0, kDashCell, y, kDashCells, ui::number_format::box_signed);
+    desk.canvas().glyph_inverse(*font, static_cast<std::uint8_t>('-'), kDashCell, y, ui::kNumberBoxBackground, 14,
+                                ui::kNumberBoxForeground);
+}
+
 sim::cmd::Result MapToolWindow::build(WindowContext& ctx, const sim::cmd::Command& command) {
     const sim::cmd::Result r = ctx.issue(command);
     OA4_LOG_INFO("app", "tool {}: {} -> {} (amount {}, code {})", tool_, sim::cmd::to_string(command),

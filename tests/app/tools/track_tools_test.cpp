@@ -67,7 +67,7 @@ formats::A4Fmt tool_fmt() {
 class ToolContext final : public app::WindowContext {
 public:
     ToolContext()
-        : l16(make_font(16, "", "0123456789,")), f8(make_font(8, "")), fmt(tool_fmt()), fb({640, 480}, kMapFill) {
+        : l16(make_font(16, "", "0123456789,-")), f8(make_font(8, "")), fmt(tool_fmt()), fb({640, 480}, kMapFill) {
         ui::UiResources res{.fmt = &fmt, .fonts = {&l16, &l16, &f8, &f8}};
         desk = std::make_unique<ui::Desktop>(fb, res, test_cursor());
         desk->hide_cursor();
@@ -209,6 +209,20 @@ bool map_clean(const ToolContext& ctx) {
     return true;
 }
 
+// The dash cell of the price field (454e:22f8 without a preview): x 104, glyph rows from the box top + 4 (the box of
+// window 30 starts at window y 342); a set pixel of the test font's left column.
+constexpr std::int32_t kDashX = 104;
+constexpr std::int32_t kDashY = 16 + 342 + 4;
+
+bool dash_inked(const ToolContext& ctx) {
+    for (std::int32_t y = kDashY; y < kDashY + 14; ++y) {
+        if (ctx.at(kDashX, y) == kInk) {
+            return true;
+        }
+    }
+    return false;
+}
+
 int map_changed(const ToolContext& ctx) {
     int n = 0;
     for (std::int32_t y = kView.y; y < kView.y + kView.h; ++y) {
@@ -264,6 +278,21 @@ TEST_CASE("tool session: Esc and the right click end it", "[app][tools][g2a]") {
     CHECK(ctx.map_redraws == 1);
     CHECK(ctx.at(20, 20) == kMapFill);  // the window's background is back
     CHECK(ctx.issued.empty());
+}
+
+TEST_CASE("track tools: the price field shows a dash while the cursor has no valid preview (#89)",
+          "[app][tools][g2a]") {
+    ToolContext ctx;
+    open_fresh(ctx, "tool_rail");
+    // Straight variant over the map: no preview before the press, so the dash (last cell x 104), other cells blank.
+    ctx.move(cell_point({40, 40}));
+    CHECK(dash_inked(ctx));
+    CHECK(ctx.at(kDashX - 8, kDashY + 2) == kWhite);
+    // Back over the window: still the dash, not a leftover price.
+    ctx.move({300, 40});
+    CHECK(dash_inked(ctx));
+    ctx.click(cell_point({40, 40}), ui::Button::right);
+    CHECK(ctx.manager.empty());
 }
 
 TEST_CASE("track tools: a drag issues track_drag and builds what the command builds", "[app][tools][g2a]") {
@@ -420,12 +449,9 @@ TEST_CASE("track tools: the slope variant builds one slope per click", "[app][to
     ctx.click(icon(2));  // variant 2: rising in direction 3
     CHECK(ctx.at(icon(2).x, icon(2).y) == kGreen);
     CHECK(ctx.at(icon(0).x, icon(0).y) == kGrey);
-    // The slope price of the ground level in the price field (10 cells, last at x 108).
-    bool ink = false;
-    for (std::int32_t x = 36; x < 116; ++x) {
-        ink = ink || ctx.at(x, 16 + 342 + 2 + 7) == kInk;
-    }
-    CHECK(ink);
+    // No slope price before a valid preview: the dash of captures catalog/track 01..10 (#89), last cell at x 104.
+    CHECK(dash_inked(ctx));
+    CHECK(ctx.at(kDashX - 8, kDashY + 2) == kWhite);
     ctx.move(cell_point({38, 60}));
     CHECK(map_changed(ctx) > 0);  // the 1 x 4 footprint
     ctx.click(cell_point({38, 60}));

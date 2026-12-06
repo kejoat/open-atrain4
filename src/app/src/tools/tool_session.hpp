@@ -119,6 +119,9 @@ protected:
     void mark_buttons(WindowContext& ctx, std::uint16_t selected, std::size_t first, std::size_t last);
     // The price field (number_print, white box): last cell at x 108, `width` cells (454e:22f8).
     void show_price(WindowContext& ctx, std::int32_t value, std::int32_t width);
+    // 454e:22f8 with all arguments 0 (no valid preview): a field of 10 cells whose last cell is at x 104 (not 108 like
+    // the digits) with a dash in it (captures catalog/track 01..10; the station tools' field).
+    void show_price_dash(WindowContext& ctx);
     // Window-relative y of the tool window's price box (the empty D record under the mode buttons).
     void set_price_box_y(std::int32_t y) noexcept { price_box_y_ = y; }
     // Last cell x and the cells' y below the box top when they differ from the building tools' (108, 2).
