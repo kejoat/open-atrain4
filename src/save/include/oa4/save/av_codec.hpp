@@ -27,11 +27,12 @@ inline constexpr std::size_t lost_b = 0x001C;          // u16: saved but never r
 inline constexpr std::size_t lost_c = 0x001E;          // u16: saved but never restored
 inline constexpr std::size_t name = 0x0020;            // 16 characters, space or NUL padded
 inline constexpr std::size_t name_size = 16;
-inline constexpr std::size_t check_value = 0x0046;   // i16, written by the original, never read
-inline constexpr std::size_t random_a = 0x0048;      // u16 0..19, written, never read
-inline constexpr std::size_t random_b = 0x004A;      // u16 0..99
-inline constexpr std::size_t random_c = 0x0050;      // u16 0..1999
-inline constexpr std::size_t counter_15fc = 0x0184;  // u16 (DS:15FC): decays by 3 monthly, cleared at new game
+inline constexpr std::size_t check_value = 0x0046;         // i16, written by the original, never read
+inline constexpr std::size_t random_a = 0x0048;            // u16 0..19, written, never read
+inline constexpr std::size_t random_b = 0x004A;            // u16 0..99
+inline constexpr std::size_t random_c = 0x0050;            // u16 0..1999
+inline constexpr std::size_t counter_15fc = 0x0184;        // u16 (DS:15FC): decays by 3 monthly, cleared at new game
+inline constexpr std::size_t population_history = 0x0E52;  // u16 x 18 (DS:1678): population, then 17 years back
 }  // namespace av
 
 // Byte ranges [offset, offset + size) the original neither writes nor reads (saves.md 4.3).

@@ -245,7 +245,9 @@ The fiscal year runs **1 April – 31 March** *(manual, code)*. Order inside `si
 3. Every day: clear per-vehicle daily counters, `accounts_roll(0)`; weekday 5: `2696:0002`; day 1: clear monthly
    station/stop counters, `DS:0x15FC` −= 3 (min 0), `accounts_roll(1)`.
 4. April only: `accounts_roll(2)`; **tax due** `6a1a:0x64CA` = VERBINDLICH[11] − loans (= income tax on last year's
-   profit + wealth tax on the current assets); keep last year's city statistics (`DS:0x1678…` → `0x167A…`); clear
+   profit + wealth tax on the current assets); keep last year's city statistics (`DS:0x1678…` → `0x167A…`, 17 words:
+   the live population `0x1678` becomes last year's value; **not** gated by `0x255A`, so it also runs at a new game,
+   *verified: lock-step, Berlin 5 years*); clear
    balance-sheet columns 0…10 and the fiscal-year sums `0x15DC/E0/E4/E8`, `0x1374/78/7C`.
 5. Station upkeep, `balance_sheet_update` (column 11 restarts with the new year).
 

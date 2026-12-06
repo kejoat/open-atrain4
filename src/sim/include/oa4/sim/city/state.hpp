@@ -66,8 +66,7 @@ struct SubsidiaryMarket {
 // (GameState::track_length, DS:0x16A8). AV 0x0E52 ff.
 struct CityStats {
     std::uint16_t type = 4;                       // DS:0x1676: largest block sum c0..c4 (load only)
-    std::uint16_t population = 0;                 // DS:0x1678
-    std::uint16_t population_last = 0;            // DS:0x167A: last year's value, copied on 1 April (economy.md 7)
+    std::uint16_t population = 0;                 // DS:0x1678 (= GameState::population_history[0])
     std::uint16_t tunnels = 0;                    // DS:0x169C: track_stats sum a (kinds 5, 7)
     std::uint16_t bridges = 0;                    // DS:0x169E: track_stats sum b
     std::uint16_t airport = 0;                    // DS:0x16A0: 1 while the airport stands (tool 22; random news 0x04)

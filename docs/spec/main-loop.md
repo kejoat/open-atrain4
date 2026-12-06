@@ -154,8 +154,8 @@ Runs only at hour 0, sub-tick 0 (also called once when a new game starts, from `
 5. Day 20: start land valuation (`DS:0x15EC` = 1, sum `DS:0x15EE` = 0).
 6. Day 1: clear monthly counters of 60 stations (stride 0x3C at `0x7C08`) and 40 other sites (stride 0x34 at
    `0x04C4`), decay `DS:0x15FC` by 3, roll the monthly accounts (`408a:087c(1)`); in **April** also the yearly
-   accounts (`408a:087c(2)`), **fix the tax due** `[0x64CA]` = VERBINDLICH − loans (image `0x30F04`, README), and
-   clear the yearly sums.
+   accounts (`408a:087c(2)`), **fix the tax due** `[0x64CA]` = VERBINDLICH − loans (image `0x30F04`, README), shift
+   the city statistics `0x1678…` one year back (also at a new game) and clear the yearly sums.
 7. Every day: per station/site bookkeeping (`1177:2dc0`), then `1177:2a52`.
 
 ## Game end: `check_game_end` (`1177:1b0e`, image `0x327E`) *(code; outcome codes guessed)*

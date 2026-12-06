@@ -204,7 +204,8 @@ struct GameState {
     std::array<std::uint8_t, 20> city_name{};     // DS:0x1648 (AV 0x20), game encoding, NUL / space padded
     std::array<std::uint8_t, 20> company_name{};  // DS:0x165E (AV 0x0E3E)
     // DS:0x1678 + 2 k (AV 0x0E52): population index of the running year (0) and of the 17 years before; the 18-year
-    // graph. Index 0 is refreshed by the Wachstum window (growth_open) and shifted at the fiscal year close.
+    // graph. Index 0 is the live population (the city statistics write it), the array moves one year back every
+    // 1 April, also at a new game (economy.md 7).
     std::array<std::uint16_t, 18> population_history{};
 
     // --- Super Projects HGV (0) and Schwebebahn (1), super-projects.md ---

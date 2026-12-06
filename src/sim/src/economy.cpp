@@ -432,6 +432,10 @@ void daily(GameState& s, World& world, Events& events, const RuleOptions& rules)
                                       {s.liabilities[11], s.loans}, s);
             OA4_LOG_DEBUG("sim", "tax due fixed: {} (liabilities {} - loans {})", s.tax_due, s.liabilities[11],
                           s.loans);
+            // The city statistics move one year back, the live population (index 0) included; also at a new game,
+            // this part is not gated by DS:0x255A (economy.md 7 step 4).
+            std::copy_backward(s.population_history.begin(), s.population_history.end() - 1,
+                               s.population_history.end());
             for (std::size_t c = 0; c < 11; ++c) {
                 s.aktiva[c] = s.expenses_col[c] = s.liabilities[c] = s.capital[c] = s.revenue_col[c] = 0;
             }
@@ -516,7 +520,8 @@ void start_new_game(GameState& s, World& world, Events& events, const NewGameMap
     s.day = static_cast<std::uint16_t>(start[2]);
     s.hour = 0;
     s.sub_tick = 0;
-    s.season = 0;  // the weekday is not reset: it stays the map's value (12 step 5)
+    s.season = 0;            // the weekday is not reset: it stays the map's value (12 step 5)
+    s.subsidiary_sales = 0;  // DS:0x15FC (step 5), before the daily run's monthly -3
     world.on_new_game_prices(s);
     assets_monthly_valuation(s, world, rules);
     s.new_game_setup = true;

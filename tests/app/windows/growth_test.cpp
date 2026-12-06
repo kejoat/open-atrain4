@@ -39,7 +39,7 @@ std::unique_ptr<app::GameSession> make_session(const std::string& city, const st
     for (std::size_t i = 0; i < company.size(); ++i) {
         av.raw[0x0E3E + i] = static_cast<std::uint8_t>(company[i]);
     }
-    av.set_word(0x0E52, 468);  // the running year's population index
+    av.state.population_history[0] = 468;  // the running year's population index (AV 0x0E52)
     set.set_av(av, save::AvWriteMode::preserve);
     return app::GameSession::new_game(std::move(set), "growth test", 1, nullptr);
 }
@@ -129,7 +129,8 @@ TEST_CASE("growth window: names, chart and diagram at Classic 640x480", "[app][u
     // hollow, top line at yb - 4 * 23 = 431 - 92.
     CHECK(ctx.at(190 + 4 * 17 + 1, 431 - 92) == kInk);
     CHECK(ctx.at(190 + 4 * 17 + 2, 431 - 92 + 1) != kInk);  // hollow inside
-    CHECK(ctx.at(190 + 4 * 16 + 1, 431 - 92) != kInk);      // the year before is empty
+    CHECK(ctx.at(190 + 4 * 16 + 1, 431 - 92) == kInk);      // the new game's 1 April shift copied it a year back
+    CHECK(ctx.at(190 + 4 * 15 + 1, 431 - 92) != kInk);      // two years back is empty
 
     // Distribution diagram, centre (466, 355): ticks every 4 px on the axes, 5 px long at 0 and 20, else 3 px.
     CHECK(ctx.at(466 + 2, 355 - 20) == kTick);

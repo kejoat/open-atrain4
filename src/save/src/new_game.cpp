@@ -95,8 +95,9 @@ NewGameResult start_new_game(SaveSet& set, unsigned scenario, sim::World& world,
     sim::GameState& s = av.state;
     av.set_word(av::scenario, static_cast<std::uint16_t>(scenario));
     av.set_word(av::outside_holder, scenario_outside_holder(scenario));
-    av.set_word(av::counter_15fc, 0);
-    // The majority-holding flags and the year-overflow bit start cleared (economy.md 12, saves.md 11).
+    // The sales counter DS:0x15FC is cleared in the state by economy::start_new_game (step 5); a word written here
+    // would be overwritten by the decoded state on the way out. The majority-holding flags and the year-overflow bit
+    // start cleared (economy.md 12, saves.md 11).
     av.set_word(av::flags_a, 0);
     av.set_word(av::flags_b, 0);
 

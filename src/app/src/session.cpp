@@ -89,17 +89,14 @@ constexpr std::size_t kAvDiagramVehicle = 0x131E;
 constexpr int kDiagramVehicles = 50;  // trains 0..29, buses 30..49
 constexpr std::size_t kAvCitySizeClass = 0x0E7A;
 constexpr std::size_t kAvCompanyName = 0x0E3E;
-constexpr std::size_t kAvPopulationHistory = 0x0E52;
 
-// The names and the 18-year statistics live in the state for the window commands; AV.DAT keeps the bytes.
+// The names live in the state for the window commands; AV.DAT keeps the bytes (the 18-year statistics are part of
+// the codec's state).
 void load_names(save::AvImage& av) {
     sim::GameState& s = av.state;
     std::copy_n(av.raw.begin() + static_cast<std::ptrdiff_t>(save::av::name), s.city_name.size(), s.city_name.begin());
     std::copy_n(av.raw.begin() + static_cast<std::ptrdiff_t>(kAvCompanyName), s.company_name.size(),
                 s.company_name.begin());
-    for (std::size_t k = 0; k < s.population_history.size(); ++k) {
-        s.population_history[k] = av.word(kAvPopulationHistory + 2 * k);
-    }
 }
 
 void store_names(save::AvImage& av) {
@@ -107,9 +104,6 @@ void store_names(save::AvImage& av) {
     std::copy(s.city_name.begin(), s.city_name.end(), av.raw.begin() + static_cast<std::ptrdiff_t>(save::av::name));
     std::copy(s.company_name.begin(), s.company_name.end(),
               av.raw.begin() + static_cast<std::ptrdiff_t>(kAvCompanyName));
-    for (std::size_t k = 0; k < s.population_history.size(); ++k) {
-        av.set_word(kAvPopulationHistory + 2 * k, s.population_history[k]);
-    }
 }
 
 std::vector<std::uint8_t> u16_le(const std::vector<std::uint16_t>& words) {

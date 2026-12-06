@@ -210,7 +210,7 @@ found, meaning not yet.
 |---|---|---|---|
 | `0x0E14`–`0x0E3D` | w[21] | `DS:15FE` | number of subsidiaries per category (21 categories) |
 | `0x0E3E`–`0x0E51` | w[10] | `DS:165E` | open |
-| `0x0E52`–`0x0E75` | w[18] | `DS:1678` | city statistics incl. last year's values |
+| `0x0E52`–`0x0E75` | w[18] | `DS:1678` | city statistics: the population, then the 17 years before (shifted every 1 April, economy.md 7) |
 | `0x0E7A`, `0x0E7C` | w | `DS:1674/76` | city statistics |
 | `0x0E7E`–`0x0E99` | w[14] | `DS:169C` | open (`16A8` drives the second milestone level) |
 | `0x0E9E`–`0x0EA3` | w[3] | `DS:16BA` | open |

@@ -137,6 +137,10 @@ void visit(Fields& f, sim::GameState& s) {
     f.w(0x0180, s.subsidiary_list);
     f.w(0x0182, s.subsidiary_view);
     f.w(av::counter_15fc, s.subsidiary_sales);
+    // City statistics DS:0x1678 + 2k: the population (k = 0) and the 17 years before (Wachstum graph).
+    for (std::size_t k = 0; k < s.population_history.size(); ++k) {
+        f.w(av::population_history + 2 * k, s.population_history[k]);
+    }
 
     // Stock market: records of 26 bytes, price at +0, last Saturday's at +2 and the 11 Saturdays before at +4..+0x18
     // (the 13-week chart, city-and-market.md 4.1); shares held per company.

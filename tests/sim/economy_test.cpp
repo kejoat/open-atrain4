@@ -531,6 +531,41 @@ TEST_CASE("unpaid tax or loan marker falls back to level 4", "[sim][economy]") {
     CHECK(s.milestone_level == 4);
 }
 
+TEST_CASE("1 April: the population statistics move one year back, live value included", "[sim][economy][m7ls]") {
+    test::CountingWorld world;
+    Events ev;
+    GameState s = state_on(4, 1);
+    for (std::size_t k = 0; k < s.population_history.size(); ++k) {
+        s.population_history[k] = static_cast<std::uint16_t>(1000 + k);
+    }
+    economy::daily(s, world, ev);
+    CHECK(s.population_history[0] == 1000);  // the live population (DS:0x1678) stays
+    CHECK(s.population_history[1] == 1000);
+    CHECK(s.population_history[2] == 1001);
+    CHECK(s.population_history[17] == 1016);  // the oldest year drops out
+    GameState may = state_on(5, 1);
+    may.population_history[0] = 7;
+    economy::daily(may, world, ev);
+    CHECK(may.population_history[1] == 0);  // only on 1 April
+}
+
+TEST_CASE("new game: the population shift runs, DS:0x15FC starts at 0 (lock-step, long parity D1/D2)",
+          "[sim][economy][m7ls]") {
+    // Berlin: the original's history after the start begins with the live population; the remake kept the map's
+    // stale values. Its AV.DAT counter 18 became 15 instead of 0.
+    test::CountingWorld world;
+    GameState s;
+    s.population_history[0] = 2405;  // the live value, as the city rebuild leaves it
+    s.population_history[1] = 2299;
+    s.subsidiary_sales = 18;
+    Events ev;
+    economy::start_new_game(s, world, ev, {.stammkapital = 400, .scenario = 1});
+    CHECK(s.population_history[0] == 2405);
+    CHECK(s.population_history[1] == 2405);
+    CHECK(s.population_history[2] == 2299);
+    CHECK(s.subsidiary_sales == 0);
+}
+
 TEST_CASE("track milestone goes up and down with hysteresis (1177:1b0e)", "[sim][economy][m7ls]") {
     Events ev;
     GameState s;

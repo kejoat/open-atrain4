@@ -160,6 +160,8 @@ TEST_CASE("AV codec maps fields to the documented offsets", "[save][av]") {
     s.year_overflow = true;
     s.tax_due = 555;
     s.land_sum = 66;
+    s.population_history[0] = 2405;
+    s.population_history[17] = 1234;
     const std::vector<std::uint8_t> out = encode_av(image, AvWriteMode::preserve);
     const auto w = [&](std::size_t o) { return static_cast<std::uint16_t>(out[o] | (out[o + 1] << 8U)); };
     const auto l = [&](std::size_t o) {
@@ -188,6 +190,8 @@ TEST_CASE("AV codec maps fields to the documented offsets", "[save][av]") {
     CHECK(w(0x129E) == 0xFFFD);
     CHECK(l(0x1838) == 555);
     CHECK(l(0x0176) == 66);
+    CHECK(w(0x0E52) == 2405);
+    CHECK(w(0x0E52 + 34) == 1234);
     // Decoding what was written gives the same values back.
     const AvImage back = decode_av(out);
     CHECK(back.state.cash == -123456);
@@ -587,8 +591,12 @@ TEST_CASE("new game from a map overrides the documented fields", "[save][newgame
     av.state.share_price[0] = 777;
     av.set_word(av::scenario, 0);
     av.set_word(av::outside_holder, 1);
-    av.set_word(av::counter_15fc, 33);
+    av.state.subsidiary_sales = 33;  // DS:0x15FC in the decoded state: the original clears it (step 5)
+    for (std::size_t k = 0; k < av.state.population_history.size(); ++k) {
+        av.state.population_history[k] = static_cast<std::uint16_t>(500 + k);
+    }
     map.set_av(av, AvWriteMode::preserve);
+    REQUIRE(map.av().state.subsidiary_sales == 33);
     for (auto& b : map.file(SaveFile::cj)) {
         b = 0xFF;
     }
@@ -611,6 +619,13 @@ TEST_CASE("new game from a map overrides the documented fields", "[save][newgame
     CHECK(out.state.economy_phase == 2);
     CHECK(out.state.share_price[0] == 777);
     CHECK(out.word(av::counter_15fc) == 0);
+    CHECK(out.state.subsidiary_sales == 0);
+    CHECK(r.av.state.subsidiary_sales == 0);
+    // 1 April at the new game: the statistics move one year back (no city here: index 0 stays the map's value).
+    CHECK(out.state.population_history[0] == 500);
+    CHECK(out.state.population_history[1] == 500);
+    CHECK(out.state.population_history[2] == 501);
+    CHECK(out.word(av::population_history + 2 * 17) == 516);
     CHECK(out.state.stammkapital == 1000);
     CHECK(out.state.loan_slots[0].amount == 200);
     CHECK(out.state.loan_slots[1].amount == 100);

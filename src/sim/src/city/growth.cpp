@@ -623,6 +623,7 @@ void city_block_update_hourly(City& city, GameState& state) {
         }
         city.net->city.size_class = static_cast<std::uint16_t>(std::min(sum[5] / 300, 4U));
         city.state.stats.population = static_cast<std::uint16_t>(((sum[3] + sum[2] + sum[1]) / 2 + sum[0]) / 2);
+        state.population_history[0] = city.state.stats.population;  // the same word DS:0x1678
         OA4_LOG_DEBUG("city", "city statistics: size {} population {} track length {}", city.net->city.size_class,
                       city.state.stats.population, state.track_length);
     }
@@ -682,6 +683,7 @@ void rebuild_on_load(City& city, GameState& state) {
     CityStats& st = city.state.stats;
     city.net->city.size_class = static_cast<std::uint16_t>(std::min(sum[5] / 300, 4U));
     st.population = static_cast<std::uint16_t>(((sum[3] + sum[2] + sum[1]) / 2 + sum[0]) / 2);
+    state.population_history[0] = st.population;  // the same word DS:0x1678
     st.type = 4;
     unsigned best = 0;
     for (std::size_t i = 0; i < 5; ++i) {

@@ -1250,7 +1250,8 @@ population factor and each field's position.
   `0x16A4` (376, 54), ZÜGE `0x16A6` (376, 73), SCHIENEN `0x16A8` (376, 92), BUSSTATIONEN `0x16AA` (376, 111), BUSSE `0x16AC`
   (376, 130), ABSCHNITTE `0x16AE` (376, 149); width 5 each.
 - Remake: the name edit is typed in place until the keyboard window 19 exists (`set_name` command, 16 characters); the
-  statistics array `DS:0x1678…` lives in `GameState::population_history` (AV `0x0E52`), shifted at the fiscal year close.
+  statistics array `DS:0x1678…` lives in `GameState::population_history` (AV `0x0E52`; index 0 = the live population), shifted every 1 April
+  ([`economy.md`](economy.md) 7).
 
 ## 15. Börse and Bank (events 0x8D, 0x8E) **[new 2026-12-05]** *(code)*
 
