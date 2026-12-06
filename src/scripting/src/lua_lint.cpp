@@ -250,9 +250,10 @@ bool is_name(const Token& t, std::string_view text) noexcept {
     return t.kind == Kind::name && t.text == text;
 }
 
-constexpr std::array<std::string_view, 22> kKeywords{
-    "and", "break", "do",  "else", "elseif", "end",    "false",  "for",  "function", "goto",  "if",
-    "in",  "local", "nil", "not",  "or",     "repeat", "return", "then", "true",     "until", "while"};
+// Lua 5.5's reserved words ('global' is one: the oa4-lua port builds with LUA_COMPAT_GLOBAL=0).
+constexpr std::array<std::string_view, 23> kKeywords{
+    "and", "break", "do",  "else", "elseif", "end",    "false",  "for",  "function", "global", "goto", "if",
+    "in",  "local", "nil", "not",  "or",     "repeat", "return", "then", "true",     "until",  "while"};
 
 bool is_keyword(std::string_view name) noexcept {
     return std::ranges::find(kKeywords, name) != kKeywords.end();

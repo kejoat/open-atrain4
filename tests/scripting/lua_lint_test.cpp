@@ -49,6 +49,13 @@ TEST_CASE("lua lint: functions the sandbox does not have", "[scripting][lint]") 
     CHECK(rules_of("local function load(x) return x end\nload(1)").empty());
 }
 
+TEST_CASE("lua lint: Lua 5.5 global declarations are keywords, not names", "[scripting][lint]") {
+    CHECK(rules_of("global oa4, print\nglobal<const> LIMIT = 3\nglobal function tick() oa4.economy.book('trains', "
+                   "'income', LIMIT) end\nprint(1)")
+              .empty());
+    CHECK(rules_of("global *\nlocal t = os.time()") == Found{"no-library@2"});
+}
+
 TEST_CASE("lua lint: oa4 names, commands and rule keys", "[scripting][lint]") {
     CHECK(rules_of("oa4.on('time.month', function(ev) oa4.economy.book('trains', 'income', 1) end)\n"
                    "local s = oa4.storage.anything.deep\nlocal v = oa4.mod.settings.bonus")

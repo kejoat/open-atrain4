@@ -270,6 +270,35 @@ TEST_CASE("sandbox: C functions with hidden loops are charged to the budget", "[
     CHECK(concat.run("table.concat({}, '', 1, 2^50)").outcome == Outcome::budget_exceeded);
     Harness unpack(Context::sim, limits);
     CHECK(unpack.run("table.unpack({}, 1, 2^40)").outcome == Outcome::budget_exceeded);
+    // Lua 5.5: table.create clears every slot it allocates.
+    Harness create(Context::sim, limits);
+    CHECK(create.run("table.create(2^30)").outcome == Outcome::budget_exceeded);
+    Harness create_hash(Context::sim, limits);
+    CHECK(create_hash.run("table.create(10, 2^30)").outcome == Outcome::budget_exceeded);
+    Harness small(Context::sim, limits);
+    CHECK(small.eval("local t = table.create(100) t[1] = 'x' print(#t)") == "1");
+}
+
+TEST_CASE("sandbox: Lua 5.5 language rules (ADR 0019)", "[scripting][escape]") {
+    // Each failing chunk in a fresh state: three errors would suspend the mod.
+    const auto error_of = [](const char* script) {
+        Harness h;
+        const auto result = h.run(script);
+        CHECK(result.outcome == Outcome::error);
+        return result.message;
+    };
+    Harness h;
+    CHECK(h.eval("print(_VERSION)") == "Lua 5.5");
+    // for loop variables are read-only; 'global' is a reserved word (LUA_COMPAT_GLOBAL=0).
+    CHECK_THAT(error_of("for i = 1, 2 do i = i + 1 end"), ContainsSubstring("const variable 'i'"));
+    CHECK_THAT(error_of("for k in pairs({}) do k = 1 end"), ContainsSubstring("const variable 'k'"));
+    CHECK_THAT(error_of("local global = 1"), ContainsSubstring("near 'global'"));
+    CHECK_THAT(error_of("local t = {} t.global = 1"), ContainsSubstring("near 'global'"));
+    CHECK(h.eval("for i = 1, 2 do local i = i * 10 print(i) end") == "20");
+    // global declarations: undeclared names become compile errors.
+    CHECK(h.eval("global counter, print counter = 3 print(counter)") == "3");
+    CHECK_THAT(error_of("global counter conut = 1"), ContainsSubstring("variable 'conut' not declared"));
+    CHECK(h.eval("print(pcall(error))") == "false\t<no error object>");
 }
 
 TEST_CASE("sandbox: deterministic arithmetic rules", "[scripting][escape]") {

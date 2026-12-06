@@ -407,6 +407,14 @@ int sandbox_table_move(lua_State* lua) {
     return call_original(lua);
 }
 
+// table.create(nseq [, nrec]) (Lua 5.5): allocates and clears the slots, work the count hook cannot see; charged per
+// slot like table.move per element (sizes out of range are left to the original's error).
+int sandbox_table_create(lua_State* lua) {
+    const auto slots = [](lua_Integer size) { return size > 0 ? static_cast<std::uint64_t>(size) : 0; };
+    charge(lua, slots(luaL_checkinteger(lua, 1)) + slots(luaL_optinteger(lua, 2, 0)));
+    return call_original(lua);
+}
+
 // insert/remove shift the elements after the position: up to the table length.
 int sandbox_table_shift(lua_State* lua) {
     luaL_checktype(lua, 1, LUA_TTABLE);
@@ -513,6 +521,7 @@ void open_sandbox_library(lua_State* lua, Sandbox::Impl& impl) {
     wrap(lua, "concat", guarded<sandbox_table_concat>);
     wrap(lua, "unpack", guarded<sandbox_table_unpack>);
     wrap(lua, "move", guarded<sandbox_table_move>);
+    wrap(lua, "create", guarded<sandbox_table_create>);
     wrap(lua, "insert", guarded<sandbox_table_shift>);
     wrap(lua, "remove", guarded<sandbox_table_shift>);
     wrap(lua, "sort", guarded<sandbox_table_sort>);
