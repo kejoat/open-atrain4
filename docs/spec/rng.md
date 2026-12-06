@@ -98,9 +98,50 @@ call the RNG (no call sites in those routines).
   repeatable; the random sequence differs from an unpatched run (fine for comparisons, the remake reference uses the
   same rule). Writing the BIOS counter at `0040:006C` through the REST API would be a weaker alternative because
   the timer interrupt keeps incrementing it during a tick.
-- **Open question for the owner (fidelity, ADR 0009):** "bit-exact" vanilla mode cannot reproduce real-time input
-  to the RNG. The remake needs a defined substitute for the tick term (e.g. a nominal 18.2 Hz clock derived from game
-  ticks at a reference speed, or the deterministic harness variant), recorded as a deviation.
+- The remake cannot reproduce real-time input to the RNG; its substitute is the nominal clock below (ADR 0014
+  amendment), a recorded deviation.
+
+## Nominal clock (remake default, ADR 0014 amendment 2026-12-06)
+
+**Why the term matters** *(verified in DOSBox, one game year each on Berlin / Seattle / Como)*: the daily prices
+(`2696:0040`, [`city-and-market.md`](city-and-market.md) 4.3) add the noise `rr(0, B/10) - B/20` with B/10 up to
+3,024. `random_range` returns `lo + |c%100 + r%100 + T| mod n`, so for n > 100 one draw reaches only a ~200-wide
+window of residues starting at T mod n. The level of the whole market therefore depends on how T moves:
+
+| Term | T at the 04:00 update | Berlin | Seattle | Como |
+|---|---|---|---|---|
+| vanilla, T in its lower half (first 30 real minutes of every hour since start-up) | rises ~35-73 per day | 595 | 551 | 603 |
+| vanilla, T in its upper half (base poked to 34,000) | rises; the 16-bit `abs` mirrors it | 521 | 527 | |
+| `rng-gameclock` (= `game_clock`) | 1248 every day | 491 | 478 | 499 |
+
+(average of the 36 prices per day; the original's T base is the u32 at `[DS:0x6102]:0xD738` and can be poked through
+the REST API to choose the regime.) With the game clock every company gets the same window every day, i.e. a fixed
+drift between about -320 and +492 per day instead of zero-mean noise. Only this noise draw matters: fixing T for the
+other draws of the routine leaves the level unchanged (Monte Carlo of 4.3).
+
+**Definition** (`Rng::nominal_clock_term`, `TermSource::nominal_clock`):
+
+```
+T = floor(S x 7 / 720) mod 65536      S = game ticks since the session started
+```
+
+- 7 / 720 = 72.8 BIOS ticks (18.2 Hz x 4 s) per game day of 7,488 ticks: the original's pace at its default speed
+  ("12 game hours per 2 real seconds", [`original/README.md`](../../original/README.md)). T rises by 72 or 73 per
+  game day, enters the mirrored upper half after ~450 game days and wraps after ~900. The original's real pace
+  varies with CPU and speed by two orders of magnitude: in the DOSBox reference setup (25,000 cycles,
+  [`main-loop.md`](main-loop.md) *Game speed*) 44-88 ticks/s at speed 0-40, i.e. 1,550-3,100 BIOS ticks per game
+  day; headless at speed 80 about 35. So the rate is a choice (*pending owner review*). Any rate from ~20 to ~100 per
+  day gives the same market level in the Monte Carlo of 4.3 (Berlin 584-592, vs 578 for a random T per day); faster
+  rates flip the regime every few game weeks instead of every ~450 game days.
+- S starts at 0 with a new game (the original's term after a program start; the new game's set-up draws all use
+  T = 0) and advances once per simulation tick (`Simulation::tick`, after the tick's work). Pauses do not advance it.
+- S is saved in `OPENA4.JSON` as `rng.ticks` (next to `rng.state` and `rng.actions`), so a loaded game continues
+  the same term; a save without it (vanilla, older releases) starts at 0.
+- `game_clock` (T = hour x 312 + sub-tick) stays the term of the lock-step tests, the oracle and `openA4-cli sim run`
+  (`--rng-clock nominal` selects the nominal clock there); `tweak.real_time_rng` uses an 18.2 Hz real-time clock.
+- Tests: `tests/sim/rng_test.cpp` (definition; the daily noise averages out over a year with the nominal clock and
+  keeps a fixed drift per company with the game clock), `tests/app/app_test.cpp` (two runs with a save and load in
+  the middle are identical; a save without the count starts at 0).
 
 ## Verified in DOSBox (M1.2, 2026-12-04)
 

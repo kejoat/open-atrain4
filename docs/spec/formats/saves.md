@@ -427,7 +427,8 @@ loader treats both identically except for steps 4 and 6 of section 2.6.
   byte/pair encodings; the check value (4.5); any values for the three random words; zeros in the unused ranges.
 - Loading original saves: apply 4.4 (six bytes not restored, clock to the next full hour, UI resets) only in vanilla
   mode if bit-exact behaviour after a load is wanted; derived data (city blocks, DC if desired) is recomputed.
-- The state the original does not save (section 10, `DS:1B0A`, the RNG state `DS:60B8`) belongs in the sidecar.
+- The state the original does not save (section 10, `DS:1B0A`, the RNG state `DS:60B8`) belongs in the sidecar
+  (`rng.state`, `rng.actions` and the nominal clock's game ticks `rng.ticks`, [`../rng.md`](../rng.md)).
 
 ## 13. Remake-only catalogue extension (M9.16, unlimited catalogue)
 
