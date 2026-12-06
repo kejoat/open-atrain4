@@ -28,7 +28,9 @@ if(OPENA4_BUILD_TESTS)
                      --log-level debug)
     add_test(NAME viewer.selftest-synthetic
              COMMAND openA4-viewer --selftest-load-all --data "${CMAKE_CURRENT_BINARY_DIR}/synthetic-data")
-    set_tests_properties(viewer.smoke-browser viewer.selftest-synthetic PROPERTIES DEPENDS viewer.make-synthetic-data)
+    # Fixtures, not DEPENDS: ctest runs the writer first also under -j and when only a consumer is selected (-R, -I).
+    set_tests_properties(viewer.make-synthetic-data PROPERTIES FIXTURES_SETUP viewer_synthetic_data)
+    set_tests_properties(viewer.smoke-browser viewer.selftest-synthetic PROPERTIES FIXTURES_REQUIRED viewer_synthetic_data)
     # M8.5 + D6 (b): a synthetic mod over the synthetic data; the self test must use 9 replacements (2 of them HD art)
     # and reject 2 (wrong sizes).
     add_test(NAME viewer.make-synthetic-mod
@@ -36,14 +38,15 @@ if(OPENA4_BUILD_TESTS)
     add_test(NAME viewer.selftest-mod
              COMMAND openA4-viewer --selftest-load-all --data "${CMAKE_CURRENT_BINARY_DIR}/synthetic-data"
                      --mods-dir "${CMAKE_CURRENT_BINARY_DIR}/synthetic-mods")
+    set_tests_properties(viewer.make-synthetic-mod PROPERTIES FIXTURES_SETUP viewer_synthetic_mod)
     set_tests_properties(viewer.selftest-mod PROPERTIES
-        DEPENDS "viewer.make-synthetic-data;viewer.make-synthetic-mod"
+        FIXTURES_REQUIRED "viewer_synthetic_data;viewer_synthetic_mod"
         PASS_REGULAR_EXPRESSION "mods: 1 loaded, 9 replacement\\(s\\) used, 2 rejected\n0 failure\\(s\\)")
     add_test(NAME viewer.smoke-browser-mod
              COMMAND openA4-viewer --headless --frames 20 --data "${CMAKE_CURRENT_BINARY_DIR}/synthetic-data"
                      --mods-dir "${CMAKE_CURRENT_BINARY_DIR}/synthetic-mods" --log-level debug)
     set_tests_properties(viewer.smoke-browser-mod PROPERTIES
-        DEPENDS "viewer.make-synthetic-data;viewer.make-synthetic-mod")
+        FIXTURES_REQUIRED "viewer_synthetic_data;viewer_synthetic_mod")
     # LeakSanitizer: system libraries SDL loads at runtime (D-Bus, X11, Mesa) keep allocations until exit.
     set_tests_properties(viewer.smoke-headless viewer.smoke-browser viewer.selftest-synthetic viewer.selftest-mod
                          viewer.smoke-browser-mod PROPERTIES

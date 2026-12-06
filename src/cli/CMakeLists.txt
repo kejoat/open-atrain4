@@ -34,20 +34,22 @@ if(OPENA4_BUILD_TESTS)
     add_test(NAME cli.map-edit
              COMMAND openA4-cli map edit --blank --profile 3 --script "${PROJECT_SOURCE_DIR}/tests/cli/map_edit.jsonl"
                      --out "${CMAKE_CURRENT_BINARY_DIR}/map-edit-out" --force)
-    set_tests_properties(cli.map-edit PROPERTIES TIMEOUT 120
+    # The tests below read what this one writes: a fixture, so ctest runs it first also under -j and -R/-I subsets.
+    set_tests_properties(cli.map-edit PROPERTIES TIMEOUT 120 FIXTURES_SETUP cli_map_edit
         PASS_REGULAR_EXPRESSION "3 line\\(s\\) applied, 0 refused.*map 'CTEST HILL'.*saved ")
     # The validator on the map the script wrote (exit 0, counts line) and on a package of it; a missing folder exits 1.
     add_test(NAME cli.map-validate
              COMMAND openA4-cli map validate "${CMAKE_CURRENT_BINARY_DIR}/map-edit-out")
-    set_tests_properties(cli.map-validate PROPERTIES TIMEOUT 120 DEPENDS cli.map-edit
+    set_tests_properties(cli.map-validate PROPERTIES TIMEOUT 120 FIXTURES_REQUIRED cli_map_edit
         PASS_REGULAR_EXPRESSION "map-edit-out: 0 errors, [0-9]+ warnings, [0-9]+ info")
     add_test(NAME cli.map-validate-package-export
              COMMAND openA4-cli map export "${CMAKE_CURRENT_BINARY_DIR}/map-edit-out" --as package --force
                      --author CTest --license CC0-1.0 --out "${CMAKE_CURRENT_BINARY_DIR}/map-edit-pkg.zip")
-    set_tests_properties(cli.map-validate-package-export PROPERTIES TIMEOUT 120 DEPENDS cli.map-edit)
+    set_tests_properties(cli.map-validate-package-export PROPERTIES TIMEOUT 120 FIXTURES_REQUIRED cli_map_edit
+                         FIXTURES_SETUP cli_map_package)
     add_test(NAME cli.map-validate-package
              COMMAND openA4-cli map validate "${CMAKE_CURRENT_BINARY_DIR}/map-edit-pkg.zip")
-    set_tests_properties(cli.map-validate-package PROPERTIES TIMEOUT 120 DEPENDS cli.map-validate-package-export
+    set_tests_properties(cli.map-validate-package PROPERTIES TIMEOUT 120 FIXTURES_REQUIRED "cli_map_edit;cli_map_package"
         PASS_REGULAR_EXPRESSION "map-edit-pkg.zip maps/[a-z0-9_-]+: 0 errors")
     add_test(NAME cli.map-validate-missing
              COMMAND openA4-cli map validate "${CMAKE_CURRENT_BINARY_DIR}/no-such-map")
