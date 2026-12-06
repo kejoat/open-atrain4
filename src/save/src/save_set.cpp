@@ -307,7 +307,8 @@ void SaveSet::write(const std::filesystem::path& folder, WriteKind kind, IoRepor
         if (const Json* ext = sidecar->unknown.find(kCatalogueKey); ext != nullptr && ext->is_object()) {
             hidden_av = file(SaveFile::av);
             if (hidden_av.size() >= 2) {
-                const unsigned scenario = hidden_av[0] | (hidden_av[1] << 8U);
+                const unsigned scenario =
+                    static_cast<unsigned>(hidden_av[0]) | (static_cast<unsigned>(hidden_av[1]) << 8U);
                 hidden_av[0] = 0;
                 hidden_av[1] = 0;
                 Json patched = *ext;
