@@ -195,7 +195,8 @@ TEST_CASE("window registry: every entry opens and closes (stub message, legacy w
     const auto implemented = [](std::string_view name) {
         return name == "options" || name == "speed" || name == "pause_program" || name == "quit" ||
                name == "pause_banner" || name == "disk_error" || name == "bmp_write_error" || name == "text_input" ||
-               name == "bmp_export" ||
+               name == "bmp_export" || name == "display_mode" || name == "view_rotate" || name == "view_level" ||
+               name == "fast_forward_banner" || name == "online_codes" ||  // map_window_options_test.cpp
                (name.starts_with("info") && name != "info_name_bar");  // info*: G11, tests in game_info_test.cpp
     };
     const app::WindowEntry* track_tools = app::find_window("tool_rail");

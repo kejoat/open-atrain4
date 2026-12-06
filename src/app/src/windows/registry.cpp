@@ -82,6 +82,7 @@ std::vector<WindowEntry> make_registry() {
         entry("view_rotate", T::child, 0, 21, "180 GRAD", "G10", &f::map_window_options),
         entry("view_level", T::child, 0, 22, "EBENE", "G10", &f::map_window_options),
         entry("fast_forward_banner", T::child, 0, 27, "SCHNELLGANG", "G10", &f::map_window_options),
+        entry("online_codes", T::child, 0, -1, "CODES", "G10", &f::map_window_options),
         entry("info_overview", T::child, 0, 6, "GESAMTPLAN", "G11", &f::info),
         entry("info_lines", T::child, 0, 7, "LINIEN", "G11", &f::info),
         entry("info_diagram", T::child, 0, 8, "DIAGRAMM", "G11", &f::info),
