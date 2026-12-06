@@ -95,8 +95,8 @@ std::size_t MemorySnapshot::ghidra(std::size_t segment, std::size_t offset) cons
 
 std::size_t MemorySnapshot::far_pointer(std::size_t segment, std::size_t offset) const {
     const auto b = bytes(ghidra(segment, offset), 4);
-    const std::size_t off = b[0] | (b[1] << 8U);
-    const std::size_t seg = b[2] | (b[3] << 8U);
+    const std::size_t off = static_cast<std::size_t>(b[0]) | (static_cast<std::size_t>(b[1]) << 8U);
+    const std::size_t seg = static_cast<std::size_t>(b[2]) | (static_cast<std::size_t>(b[3]) << 8U);
     return seg * 16 + off;
 }
 
