@@ -332,6 +332,24 @@ public:
                      app_.camera_.cell_x, app_.camera_.cell_y);
     }
 
+    void follow_vehicle(int x, int y, int level) override {
+        // 1177:2f66: column = x - (view columns x zoom) / 2 - 1 (+ (32 - view x) / 32 x zoom, 0 for the view at
+        // x 32), row = y - 2 level - (view rows x zoom) / 2; the map is redrawn only when the view moved.
+        const render::Rect view = app_.layout_.map_view;
+        render::Camera cam = app_.camera_;
+        cam.cell_x = x - (view.w / 32) / 2 - 1;
+        cam.cell_y = y - 2 * level - (view.h / 8) / 2;
+        cam.offset = {};
+        cam = render::clamp_camera(cam, app_.bounds());
+        if (cam == app_.camera_) {
+            return;
+        }
+        app_.camera_ = cam;
+        app_.map_dirty_ = app_.screen_ == Screen::map;
+        OA4_LOG_INFO("app", "map view follows the vehicle at ({}, {}) level {}: camera ({}, {})", x, y, level,
+                     cam.cell_x, cam.cell_y);
+    }
+
 private:
     GameApp& app_;
     AppSystemServices system_;

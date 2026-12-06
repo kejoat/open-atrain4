@@ -166,6 +166,9 @@ public:
     virtual void draw_overview(render::Rect /*rect*/, int /*first_column*/) {}
     // ZU STANDORT: the main map view moves so that cell (x, y) at ground level `level` is in its middle (5388:1b0a).
     virtual void centre_map(int /*x*/, int /*y*/, int /*level*/) {}
+    // Picking a vehicle in the right panel (1177:2f66): the main map view moves so that the head car at (x, y) and
+    // `level` is in its middle, one column further left than ZU STANDORT. Only called for a vehicle on the map.
+    virtual void follow_vehicle(int /*x*/, int /*y*/, int /*level*/) {}
 
     // Remake extra P2 (docs/design/ghost-preview.md). Whether the ghost preview is on (Optionen, off in test fakes).
     [[nodiscard]] virtual bool ghost_preview() { return false; }
