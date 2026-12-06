@@ -1170,7 +1170,9 @@ int run_game(const Options& given, const oa4::app::UserDirs& dirs, const std::st
         }
     }
     if (o.classic) {
-        oa4::app::apply_classic_run(settings.extras);  // this run only: GameApp never stores Classic
+        // This run only: GameApp never stores Classic. Vanilla rules, no mods, no remake extras (issue #87).
+        oa4::app::apply_classic_run(settings);
+        OA4_LOG_INFO("app", "Classic: original rules, no mods");
     }
     if (o.zoom != 0) {
         settings.zoom = o.zoom;
@@ -1217,7 +1219,7 @@ int run_game(const Options& given, const oa4::app::UserDirs& dirs, const std::st
         OA4_LOG_INFO("app", "map editor closed: back to the title screen");
         settings = oa4::app::load_settings(dirs.config_file(), found);  // the editor stores its UI scale there
         if (o.classic) {
-            oa4::app::apply_classic_run(settings.extras);
+            oa4::app::apply_classic_run(settings);
         }
         settings.fullscreen = window.fullscreen();
         title_opts.new_game.clear();

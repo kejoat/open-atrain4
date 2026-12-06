@@ -386,6 +386,28 @@ void keep_stored_classic_choice(Extras& to_store, const Extras& stored) noexcept
     to_store.boerse_refresh = stored.boerse_refresh;
 }
 
+void apply_classic_run(Settings& s) {
+    apply_classic_run(s.extras);
+    // The rule-changing extras are tweaks too; the stored values come back in keep_stored_classic_choice.
+    s.extras.build_over = false;
+    s.extras.sp_build_over = false;
+    s.extras.auto_connect = false;
+    s.extras.project_map = false;
+    s.rules = sim::RuleOptions{};
+    s.mods = ModChoices{};
+    s.mods.enabled = std::vector<std::string>{};  // an empty list: no mod is loaded (nullopt would load all)
+}
+
+void keep_stored_classic_choice(Settings& to_store, const Settings& stored) {
+    keep_stored_classic_choice(to_store.extras, stored.extras);
+    to_store.extras.build_over = stored.extras.build_over;
+    to_store.extras.sp_build_over = stored.extras.sp_build_over;
+    to_store.extras.auto_connect = stored.extras.auto_connect;
+    to_store.extras.project_map = stored.extras.project_map;
+    to_store.rules = stored.rules;
+    to_store.mods = stored.mods;
+}
+
 bool save_settings(const fs::path& file, const Settings& s, std::string* error) {
     save::Json j = save::Json::object();
     if (s.language) {

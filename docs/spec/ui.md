@@ -827,10 +827,11 @@ window 1's satellite box end (maps.md *Camera limits*); its satellite marker nar
    `MenuItem::before`), Beenden. Classic and the System menu of a running game keep all original rows. **Wheel**
    (remake only, not in Classic): the mouse wheel over the Spieltakt row steps the game speed by 2 per notch (up =
    faster), like the arrows of window 10.
-   **Classic title** *(owner decision 2026-12-06)*: with the Classic canvas the title screen's System menu shows **only
-   the original's rows** (the 192 px picture, Spieltakt in row 5, Beenden in row 7): no PATCHES, SPIELREGELN, MODS,
-   KARTENEDITOR or KLASSISCH, and their events are ignored there (`GameApp::classic_title_menu()`). The System menu
-   of a running game keeps PATCHES, SPIELREGELN and MODS in Classic too. **KLASSISCH** *(owner request 2026-12-06 "KLASSISCH STARTEN", renamed from KLASS. STARTEN on 2026-12-06; EN CLASSIC; id 0xAC)* exists only on the title screen of the remake (not in a running game, and not with the
+   **Classic System menu** *(owner decisions 2026-12-06 and #87)*: with the Classic canvas the System menu, on the title
+   screen **and in a running game**, shows **only the original's rows** (the 192 px picture, Spieltakt in row 5, Beenden in row 7): no PATCHES, SPIELREGELN, MODS,
+   KARTENEDITOR or KLASSISCH, and their events are ignored there (`GameApp::classic_menu()`). So the sub-windows of a Classic
+   game's System menu sit where the original puts them (no 48..80 px shift). A Classic launch also uses vanilla rules
+   and no mods (docs/building.md, #87). **KLASSISCH** *(owner request 2026-12-06 "KLASSISCH STARTEN", renamed from KLASS. STARTEN on 2026-12-06; EN CLASSIC; id 0xAC)* exists only on the title screen of the remake (not in a running game, and not with the
    Classic canvas, which is Classic already): it ends the program and starts it again with the same arguments plus
    `--classic --no-intro`, without the one-shot start options (`app::classic_restart_arguments`; Windows
    `CreateProcessW` with the quoted command line, Linux and macOS `execv` of the executable or `$APPIMAGE`;
@@ -1993,6 +1994,9 @@ Package G10 (2026-12-05): Optionen, Spieltakt, Pause Prog., Beenden, the text in
 the window framework (`src/app/src/windows/{options,speed,pause_program,quit,text_input,bmp_export}.cpp`); Spielinfo
 (5-9) and the bank (83 / 84) are G11 / G9. The windows use the `SystemServices` of the app
 (`windows/system_services.hpp`: settings, the System menu, quit, the programmed pause).
+**Classic (#87):** the sub-windows are placed from the System menu's height, so a Classic run (menu with the original's
+rows only, section 5) puts them exactly where the original does; outside Classic the three remake rows push them down
+by 48..80 px.
 
 **Positions** *(verified: captures `system/05`, `07`, `08`, `09`)*: Spieltakt (240 x 64), Pause Prog. (200 x 120) and
 Beenden (192 x 64) at x 240, y by item (section 5 step 3: 144, 160, 176; with the remake's rows by the item's own

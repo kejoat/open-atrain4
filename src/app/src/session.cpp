@@ -290,6 +290,7 @@ SlotInfo read_slot_info(const fs::path& folder) {
             const save::Sidecar sc = save::Sidecar::from_json_text(text);
             info.modded = !sc.mods.empty();
             info.remake_only = sc.remake_only;
+            info.vanilla = sc.vanilla && !sc.remake_only && sc.mods.empty();
             // M9.16: a remake-only catalogue hides the scenario number from the original (AV word 0 = 0).
             if (const save::Json* ext = sc.unknown.find(save::kCatalogueKey); ext != nullptr && !info.used) {
                 if (const save::Json* n = ext->find("scenario")) {

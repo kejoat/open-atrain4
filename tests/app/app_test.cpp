@@ -3010,15 +3010,98 @@ TEST_CASE("System menu: the Classic title has only the original's rows", "[app][
         CHECK_FALSE(c.quit_requested());
     }
 
-    // A game in Classic keeps the remake rows (Patches, Spielregeln, Mods): Spielinfo is row 7.
+    // A game in Classic has the original's rows too (#87): Spielinfo is row 4, Spieltakt 5, Beenden 7, and the remake
+    // items are no events there either.
     REQUIRE(c.new_game(0));
     c.frame(0);
     while (c.message_open()) {
         click(c, {300, 200});
     }
     alt_key(c, 's');
-    click(c, menu_item(kMapInfoRow));
+    click(c, menu_item(4));
     CHECK(c.window_name() == "info");
+    click(c, {300, 300}, ui::Button::right);
+    c.frame(0);
+    for (const std::uint16_t id : {sm::bug_fixes, sm::gameplay_tweaks, sm::mods}) {
+        CAPTURE(id);
+        c.press(id);
+        c.frame(0);
+        CHECK(c.window_name() != "rules");
+        CHECK(c.window_name() != "mods");
+    }
+    if (!c.menu_open()) {
+        alt_key(c, 's');
+    }
+    click(c, menu_item(5));
+    CHECK(c.window_name() == "speed");
+}
+
+TEST_CASE("Classic run (#87): vanilla rules and no mods whatever is stored; the file stays as it was",
+          "[app][classic][settings]") {
+    Fixture fx;
+    app::AppConfig config = fx.config();
+    config.persist_settings = true;
+    const fs::path file = config.dirs.config_file();
+    REQUIRE(app::ensure_user_dirs(config.dirs, nullptr));
+    app::Settings stored;
+    stored.rules.fix.report_after_load = true;
+    stored.extras.build_over = true;
+    stored.mods.enabled = std::vector<std::string>{"some-mod"};
+    REQUIRE(app::save_settings(file, stored, nullptr));
+
+    bool found = false;
+    app::Settings run = app::load_settings(file, found);
+    REQUIRE(found);
+    REQUIRE_FALSE(run.rules.vanilla());
+    app::apply_classic_run(run);
+    CHECK(run.rules.vanilla());
+    CHECK(run.mods.enabled.has_value());
+    CHECK(run.mods.enabled->empty());  // an empty list: no mod at all (nullopt would load every installed one)
+    CHECK_FALSE(run.extras.build_over);
+    app::GameApp a(fx.resources(), config, run);
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    CHECK(a.session()->rules().vanilla());
+    CHECK_FALSE(a.session()->rules().fix.report_after_load);
+
+    a.frame(0);
+    while (a.message_open()) {
+        click(a, {300, 200});
+    }
+    alt_key(a, 's');
+    click(a, menu_item(3));  // Optionen
+    REQUIRE(a.window_name() == "options");
+    a.input().key({.key = ui::Key::character, .ch = '-'});  // music volume: a change that is written
+    a.frame(0);
+    const app::Settings after = app::load_settings(file, found);
+    CHECK(after.rules == stored.rules);
+    CHECK(after.mods == stored.mods);
+    CHECK(after.extras.build_over);
+    CHECK_FALSE(after.extras.classic_canvas);
+}
+
+TEST_CASE("Classic run (#87): a save with remake rules is refused, a vanilla save loads", "[app][classic][settings]") {
+    Fixture fx;
+    {
+        app::Settings s;
+        s.rules.fix.report_after_load = true;
+        app::GameApp m(fx.resources(), fx.config(), s);
+        m.set_canvas({640, 480});
+        REQUIRE(m.new_game(0));
+        REQUIRE(m.save_slot(2));
+        app::GameApp v(fx.resources(), fx.config(), app::Settings{});
+        v.set_canvas({640, 480});
+        REQUIRE(v.new_game(0));
+        REQUIRE(v.save_slot(3));
+    }
+    app::Settings classic;
+    app::apply_classic_run(classic);
+    app::GameApp c(fx.resources(), fx.config(), classic);
+    c.set_canvas({640, 480});
+    CHECK_FALSE(c.load_slot(2));
+    CHECK(c.session() == nullptr);
+    CHECK(c.load_slot(3));
+    CHECK(c.session() != nullptr);
 }
 
 TEST_CASE("settings: Classic is never stored, an old stored Classic choice does not lock the player in",

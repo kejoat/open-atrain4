@@ -34,7 +34,8 @@ for your system:
 - **Windows:** double-click the setup. If a blue "Windows protected your PC" window appears, click **More info**, then
   **Run anyway**. Finish the installer and start *OpenA4* (Modern) or *OpenA4 Classic* (the original picture, 640x480)
   from the Start menu or the desktop shortcuts. Classic is chosen per launch: to leave it, close the game and start
-  *OpenA4* again.
+  *OpenA4* again. A Classic run uses the original rules only: no fixes, no tweaks, no mods, and it leaves your
+  Modern settings untouched.
 - **Linux:** make the file runnable once: right-click it, *Properties*, *Permissions*, tick *Allow executing as
   program* (or in a terminal: `chmod +x OpenA4-*-x86_64.AppImage`), then double-click it. For Classic run it with `--classic` (or use the *OpenA4 Classic* action of
   its desktop entry where your desktop shows it).

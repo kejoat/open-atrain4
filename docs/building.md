@@ -124,8 +124,8 @@ used). Missing files are named in an error window and in the log; nothing is eve
   *Spielregeln / Gameplay tweaks* and *Mods*, then Spielinfo (map, date and the **modified rules** marker; its buttons
   open the Patches and Gameplay tweaks pages read-only), Spieltakt (speed 0..80), Pause Prog. (a programmed date at which
   the game stops until a key or click), Beenden (asks for confirmation). On the title screen *Karteneditor / Map editor* and *Klass. starten / Start classic* follow *Mods*; with Classic
-  640×480 chosen the title menu shows only the original's rows (no Patches, Spielregeln, Mods, Karteneditor or Klass.
-  starten; a running game's menu keeps the first three). *Mods* opens the mod manager (below). The remake's entries are cut into the original menu picture `MENUSYS2.256`: each
+  640×480 chosen (or a Classic run) the System menu, on the title screen and in a game, shows only the original's rows
+  (no Patches, Spielregeln, Mods, Karteneditor or Klass. starten). *Mods* opens the mod manager (below). The remake's entries are cut into the original menu picture `MENUSYS2.256`: each
   is a copy of the Optionen button with the label written in the picture's own letters (a letter the picture lacks,
   such as the M of MODS, uses the date bar's `ASC16S` font, and so does a label too wide for the button).
 - **Optionen** in the style of the original's options window (`A4.FMT` window 93: a white bar with the caption per
@@ -220,7 +220,12 @@ used). Missing files are named in an error window and in the log; nothing is eve
   saved as `fullscreen` and `zoom` in `openA4.json`. Back to the original look: Optionen -> Klassisch 640x480 (or
   `--classic` for one run, or the title menu's KLASSISCH / CLASSIC row (directly above BEENDEN), which starts the program again with
   the same arguments plus `--classic --no-intro` and without the one-shot start options `--new-game`, `--load`,
-  `--press`, `--shot`, `--frames`, ...; nothing is stored (Classic is chosen per launch; a Classic choice stored by an older version is dropped on load and logged), so the next plain start is the remake again; if the
+  `--press`, `--shot`, `--frames`, ...; nothing is stored (Classic is chosen per launch; a Classic choice stored by an older version is dropped on load and logged), so the next plain start is the remake again. **A Classic launch plays the original (#87):**
+  vanilla rules (stored fixes, tweaks and the rule-changing extras build over / auto-connect / project map are ignored),
+  no mods (the stored selection is ignored), logged once as "Classic: original rules, no mods"; `openA4.json` keeps its
+  stored rules, mods and extras for the next Modern start (also after settings changes made in the Classic run). A
+  game saved in Classic records vanilla rules; loading a save that carries remake rules, mods or extras in Classic is
+  refused with a message (the safer choice: it cannot play with other rules than it was saved with); if the
   restart fails a message box says why); F11 switches between fullscreen and window; `--window <w>x<h>` skips the
   best fit;
   headless runs never use it. The title screen is always the 640x480 canvas, drawn at the map screen's zoom (capped

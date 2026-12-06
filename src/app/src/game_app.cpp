@@ -472,8 +472,8 @@ void GameApp::update_menu_items() {
     flow_.german_picture = config_.edition_language == Language::de;
     flow_.extras.clear();
     flow_.hidden_items = 0;
-    if (classic_title_menu()) {
-        return;  // owner decision 2026-12-06: the Classic title menu has only the original's rows
+    if (classic_menu()) {
+        return;  // owner decision 2026-12-06 / #87: the Classic System menu has only the original's rows
     }
     flow_.extras = {{sm::bug_fixes, t(Text::bug_fixes)},
                     {sm::gameplay_tweaks, t(Text::gameplay_tweaks)},
@@ -490,8 +490,8 @@ void GameApp::update_menu_items() {
     }
 }
 
-bool GameApp::classic_title_menu() const noexcept {
-    return screen_ == Screen::title && settings_.extras.classic_canvas;
+bool GameApp::classic_menu() const noexcept {
+    return settings_.extras.classic_canvas;
 }
 
 bool GameApp::wants_classic_canvas() const noexcept {
@@ -743,8 +743,8 @@ void GameApp::on_menu_item(std::uint16_t c) {
         open_registered(*e);
         return;
     }
-    if (classic_title_menu() && c >= sm::bug_fixes && c <= sm::classic_restart) {
-        OA4_LOG_DEBUG("app", "menu event {:#x} ignored: the Classic title menu has no remake rows", c);
+    if (classic_menu() && c >= sm::bug_fixes && c <= sm::classic_restart) {
+        OA4_LOG_DEBUG("app", "menu event {:#x} ignored: the Classic System menu has no remake rows", c);
         return;
     }
     switch (c) {
@@ -815,6 +815,14 @@ bool GameApp::load_slot(unsigned slot) {
     if (!read_slot_info(folder).used) {
         OA4_LOG_INFO("app", "load: slot {} ({}) is empty", slot, folder.string());
         notify(Text::slot_empty);
+        return false;
+    }
+    if (settings_.extras.classic_canvas && !read_slot_info(folder).vanilla) {
+        // Classic plays the original's rules only (#87): a game saved with remake rules, mods or extras would
+        // run with other rules than it was saved with, so it is refused (the safer choice), with the reason.
+        OA4_LOG_WARN("app", "load: slot {} ({}) uses remake rules, mods or extras; refused in Classic", slot,
+                     folder.string());
+        notify(Text::classic_save_refused);
         return false;
     }
     std::unique_ptr<GameSession> s;
@@ -3051,7 +3059,7 @@ void GameApp::settings_changed() {
     if (settings_.extras.classic_canvas) {
         // Classic is per launch (--classic, KLASSISCH, Optionen): the file keeps the remake's presets.
         bool found = false;
-        keep_stored_classic_choice(stored.extras, load_settings(config_.dirs.config_file(), found).extras);
+        keep_stored_classic_choice(stored, load_settings(config_.dirs.config_file(), found));
     }
     std::string error;
     if (!save_settings(config_.dirs.config_file(), stored, &error)) {

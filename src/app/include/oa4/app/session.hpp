@@ -64,6 +64,7 @@ struct SlotInfo {
     std::uint16_t hour = 0;
     std::string name;
     bool modded = false;       // OPENA4.JSON lists mods
+    bool vanilla = true;       // no rule options, mods or remake extras: the original could play it
     bool remake_only = false;  // a mod is marked remake_only (design 9.1) or a remake extra was used (build over)
 };
 // Reads only AV.DAT and OPENA4.JSON of `folder`; unused when the folder or AV.DAT is missing or the scenario word is 0.

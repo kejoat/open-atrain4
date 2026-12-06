@@ -437,9 +437,9 @@ private:
     void reset_flow();
     // The remake items of the System menu for the current screen and language (owner decision 2026-12-05).
     void update_menu_items();
-    // The title screen with the Classic canvas: its System menu has only the original's rows (owner decision
-    // 2026-12-06), and the remake items' events are ignored there.
-    [[nodiscard]] bool classic_title_menu() const noexcept;
+    // A Classic run (title and game): the System menu has only the original's rows (owner decisions 2026-12-06, #87),
+    // and the remake items' events are ignored there.
+    [[nodiscard]] bool classic_menu() const noexcept;
     void on_menu_item(std::uint16_t code);
     void open_window(ModalWindow window);
     // A window of the registry; the remake's own windows that still stand in for original ones (LegacyWindow).

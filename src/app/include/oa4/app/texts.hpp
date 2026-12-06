@@ -93,6 +93,7 @@ enum class Text : std::uint8_t {
     load_failed,
     save_failed,
     slot_empty,
+    classic_save_refused,
     bug_fixes,
     gameplay_tweaks,
     fix_all,
