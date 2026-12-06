@@ -134,7 +134,7 @@ of that drive. On `C:` the current directory is `\INFOGRAM\A4`, so `C:\INFOGRAM\
 - Mouse is captured on start; **Ctrl+F10** releases it. Fullscreen: Alt+Enter. Speed: Ctrl+F11/F12.
 - **Right-click closes menus/windows**; a click dismisses messages. Game speed: *System → Spieltakt*.
 - Bank (*Bank*): loans of 1/2/3 years, rate from the economy index (6–14 %), limit 0.7 × AKTIVA − existing loans; open Mon–Fri on working days 9:00–16:59 (always with patch `bank-open`). Details: [`docs/spec/economy.md`](../docs/spec/economy.md).
-- UI layer (windows, message box, input, title flow): [`docs/spec/ui.md`](../docs/spec/ui.md). Right click = Esc; 1 mickey = 1 px; message box at (224,336), closes on a key, a right click or a left click above y=400; cursor hotspot is mouse−1.
+- UI layer (windows, message box, input, title flow): [`docs/spec/ui.md`](../docs/spec/ui.md). Right click = Esc; 1 mickey = 1 px; message box at (224,336), closes on a key, a right click or a left click above y=400; while its voice plays only a right click (stops it and closes the box) or Esc (stops it only) count, left clicks and other keys are lost (verified 2026-12-06); cursor hotspot is mouse−1. System button hit box 250–389 × 4–12 (`DS:0x2A8A`, verified 2026-12-06).
 - Saves: *System → Spiel sichern/laden*, 10 slots on C: (`SAV01..SAV10`), list shows `PL n DD MON J YYY HH:MM`.
 
 ## Cheats and mods (all verified in the running game)
@@ -452,7 +452,9 @@ py -3 -I .\original\tools\a4trainer.py --port 8087 status   # Windows tools reac
   scancode + 8 for the main block). `xdotool key ctrl+F5` does **not** work: on Xvfb's keymap F5 has a Ctrl+Alt
   level (VT switch), xdotool then adds Alt and DOSBox's hotkeys (Ctrl+F5 screenshot, Ctrl+F1 mapper) never fire.
   Mouse: relative XTEST motion reaches the game 1:1 (1 mickey = 1 px), same slam-to-(0,0) approach as
-  `mouse.ps1`, measured exact at (100,300). xdotool is only used to find and focus the window (no window manager).
+  `mouse.ps1`, measured exact at (100,300). Precisely *(2026-12-06)*: the slam stops at the mouse driver's minimum
+  (1,1), so `mouse X Y` puts the **game's mouse at (X+1, Y+1)** and the cursor picture's corner (drawn at mouse − 1)
+  at (X,Y); hit tests see X+1, Y+1 (System button probe: `mouse 249 8` hits the box 250–389, `mouse 320 3` hits y 4). xdotool is only used to find and focus the window (no window manager).
 - Measured: `start` ≈ 12 s on first start (copying drive_c over `/mnt/c`), `a4` ≈ 1 s until the REST API answers;
   new game in one instance + loading a save in another, snaps and cash reads from both: 36 s in total. **6
   instances in parallel** ran fine (each ≈ 25 % of one core, 1.5 GB RAM for all); `stop` ends DOSBox with SIGTERM

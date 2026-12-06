@@ -27,7 +27,7 @@ Colours are palette indices. Their look in `PLTI.COL` / `PLT1.COL` bank 3 *(data
 | Region | x | y | Content |
 |---|---|---|---|
 | title bar left | 0–247 | 0–15 | `MENUTTL1.256` (248×16), "A4 NETWORKS" |
-| System button | 248–391 | 0–15 | `MENUSYS1.256` (144×16); hit box 250–389 × 4–12 |
+| System button | 248–391 | 0–15 | `MENUSYS1.256` (144×16); hit box 250–389 × 4–12 *(verified headless 2026-12-06, see below)* |
 | date bar | 392–639 | 0–15 | `MENUDAY.256` (248×16, static labels such as JAHR) + the clock text drawn on top |
 | left panel, upper | 0–31 | 16–231 | `MENUC1A.256` (32×216), or `MENUC1B.256` (128×216) when its sub-menu is open |
 | left panel, lower | 0–31 | 232–447 | `MENUC3A` / `MENUC3B` / `MENUC4A` / `MENUC4B` (32 or 128 × 216), see below |
@@ -51,6 +51,13 @@ Colours are palette indices. Their look in `PLTI.COL` / `PLT1.COL` bank 3 *(data
   `DS:0x0EF0` or `DS:0x0EF2` (upper sub-menu open). Lower = `MENUC3A` (`DS:0x0EEE` = 0) or `MENUC4A` (`DS:0x0EEE` ≠ 0),
   the `B` variant when `DS:0x0EF4` or `DS:0x0EF6` (lower sub-menu open); then `5c31:DDBC` = 128, else 0 (left offset
   used to clip the sales bar). Each half is redrawn only when its state changed (cache `DS:0x0EF8…0x0F00`).
+- **System button hit box** *(data + verified headless 2026-12-06)*: `DS:0x2A8A` = kind 1, id 0x88, 250, 4, 389, 12
+  (read live); clicks at mouse y 1–3 or 13–15 and at x 248–249 / 390–391 do nothing, so the top rows of the screen
+  never open the System menu (the mouse driver's y never goes below 1). **Remake comfort option** SYSTEMKNOPF GANZ /
+  FULL SYSTEM BUTTON (Optionen, `Extras::full_system_button`; on by default, off with the Classic canvas): a second
+  box with the same id covers the whole picture 248–391 × 0–15 (on a wide map screen relative to the centred
+  button) without a highlight of its own, so the original box keeps its hover look *(decided by Claude for the
+  owner's request 2026-12-06)*.
 - **Bottom buttons** (static hit table `DS:0x2AB6`) *(data)*: Umsatz 16–110, Bericht 119–213, Filialen 222–316,
   Wachstum 325–420, Börse 428–522, Bank 531–625, all y 451–476; events 0x89…0x8E.
 - **Left panel buttons** (`DS:0x3102`) *(data)*: Züge & Busse x 2–15 y 16–230 → 0x80; Bauen y 232–335 → 0x82;
@@ -398,10 +405,21 @@ it with speaker + 1000 and dialog + 10. *(code; layout verified on two captures)
    (X+104, Y+47 + 19 i) = y 383, 402, 421, 440. Text beyond 4 lines is not shown.
 8. **Voice**: clip name `1%02i%i.CD` (portrait number, dialog index; for own texts dialog + 990). If the file exists
    and digital sound is on (`DS:0x255E`), it is played **to the end before the box waits for input**
-   (`voice_play` `1000:0190`); the right mouse button or Esc stops it early (`1000:0000`).
+   (`voice_play` `1000:0190`). Each turn its stop test `1000:0000` asks the mouse driver for the **held** buttons
+   (INT 33 function 3, right button) and drains the keyboard (stop when one of the keys is Esc). So *(verified
+   headless 2026-12-06, banker and news messages with voice)*: a **right click stops the clip and closes the box** in
+   one go (the wait of step 9 still sees the held button, also for a 10 ms click); **Esc only stops the clip**, the
+   box then waits for the next event; left clicks and all other keys during the clip are lost (a 3.5 s clip needed
+   ten left clicks 0.25 s apart; the box closed on the first one after the clip).
+   **Remake comfort option** NACHRICHT 1 KLICK / ONE CLICK MESSAGES (Optionen, `Extras::one_click_messages`, read by
+   `TitleFlow::message_one_click` / `MessageBox::set_one_click`; on by default, off with the Classic canvas): any event
+   of the wait table (left click, right click, any key) stops the clip and closes the box, and a left click on the
+   lower part of the box itself (y ≥ 400, outside the original's table) counts too *(decided by Claude for the owner's
+   request 2026-12-06)*.
 9. Wait: `wait_any_event` (`2965:006d`) polls until any event, using only the table `DS:0x0DDE` = one box
    0,0–639,399 (id 32). So **a left click above y 400, any key, or a right click (= Esc)** closes the box; a left
-   click at y ≥ 400, which includes the lower part of the box itself, does nothing *(code; check in game)*. Then
+   click at y ≥ 400, which includes the lower part of the box itself, does nothing *(code; verified headless for left
+   clicks above 400)*. Then
    `2965:00fd` waits until the buttons are released.
 10. Window closed (background restored), event `DS:0x0DBA` = 0, cursor state restored.
 
@@ -789,10 +807,21 @@ window 1's satellite box end (maps.md *Camera limits*); its satellite marker nar
    arrows (window 81: `C` boxes 13 × 21 with the arrow glyphs `vw` / `xy` at (x − 1, y + 2) / (x − 1, y + 3), the
    dotted track of `P` 78 / 81 with the white thumb edged 0x90), window relative: ▲ `C` (48, 70, 13, 21), track
    (48, 91) 13 × 103 (0x0B lines every 4 px on 0x0F), ▼ `C` (48, 194, 13, 21), its bottom on the last row's (214).
-   The arrows are the next box ids, 1011 ▲ and 1012 ▼ (hover style 2 like `C` boxes); each click moves one entry,
-   the mouse wheel one entry per notch. Thumb: 10 / count of the track (at least 3 px), top at 91 + 103 × first /
-   count, at the bottom when the last entry is shown. Row 1001 + i is entry first + i; every new opening starts at
-   the top. The Spiel laden / Sichern lists keep their ten slots.
+   The arrows have the ids 1100 ▲ and 1101 ▼ (after any row id; hover style 2 like `C` boxes); each click moves one
+   entry, the mouse wheel one entry per notch. Thumb: rows / count of the track (at least 3 px), top at 91 + track
+   height × first / count, at the bottom when the last entry is shown. Row 1001 + i is entry first + i; every new
+   opening starts at the top. The Spiel laden / Sichern lists keep their ten slots.
+
+   **Remake extra: taller lists** *(owner request 2026-12-06; numbers decided by Claude)*. Outside the Classic canvas a
+   list with more than ten entries **grows downward** instead of showing only ten: rows = min(entries, 30, 10 +
+   (bottom − window y − 230) div 19) with bottom = canvas height − 32 (the bottom bar's rows stay free; the title is
+   640 × 480, so the Neues Spiel window at y 32 shows **19 rows**, a 960 × 540 map screen 22, the cap is 30). The
+   grown window is window 0 / 1 of `A4.FMT` with the height + 19 per extra row and its last `b` row record repeated
+   19 px lower (`ui::grown_list_window`): same frame, row height, fonts and look; the rows keep the ids 1001, 1002, …
+   The scroll column appears only when the entries still do not fit; its ▼ box ends on the last row and the track
+   fills the space between the arrows (`ui::list_scroll_column`). Ten entries or fewer, and every list in Classic,
+   show the original's window unchanged; a drive change that needs another size closes the window (background
+   restored) and draws it again. `TitleFlow::list_max_rows` / `list_bottom` (set by `GameApp` when a list opens).
 5. After a new game: fade to black, all saved backgrounds dropped, optional intro picture and the secretary message
    + newspaper (section 3); the System menu then gets event 0xFE/0xFD, draws the map screen (`ui_draw_frame(1)`), the
    map windows and the hourly palette.
@@ -1787,16 +1816,19 @@ row); the System menu stays drawn under them and takes the input again when they
 SYMBOLLEISTE AUS / EIN, 1011 / 1012 NACHRICHT AUS / EIN, 1013 / 1014 TAG/NACHT AUS / EIN. The remake has no grid, quick
 panel or music buttons yet: RASTER, SYMBOLLEISTE and MUSIK are kept for the session (`SystemUiState`); music will call
 `WindowContext::audio()->play_music(n)` when G12 is merged. Below a rule (y 200) follow the remake's sections, a
-**list that scrolls** *(decided by Claude, pending owner review)*: eleven on/off sections in rows of two columns of 186
-(x 8 and 198), 37 apart from y 209, in this order: language, classic canvas, smooth / edge / wheel / drag scrolling,
+**list that scrolls** *(decided by Claude, pending owner review)*: thirteen on/off sections in rows of two columns of
+186 (x 8 and 198), 37 apart from y 209, in this order: language, classic canvas, smooth / edge / wheel / drag scrolling,
 BAUVORSCHAU / BUILD PREVIEW (P2), RAMPEN ANSCHLIESSEN / AUTO-CONNECT RAMPS (P3; slopes open a blocking end piece,
 transport.md 3.8.3a), PROJEKT AUF KARTE / PROJECT ON MAP (SP.4: the super-project dialog picks through a main-map
-cell, off by default), TITELRAND FÜLLEN / FILL TITLE EDGES (the title picture's edges in the bars, section 5,
-on by default) and last the rule-changing ÜBERBAUEN (SHIFT) / BUILD OVER (SHIFT)
-(transport.md 3.8.5g). Three rows are shown; the scroll column right of them (x 387, y 209..315) has the look of the
-list windows' column (5.4: `C` arrow boxes 13 x 21 with the glyphs `vw` / `xy`, the dotted track with the white thumb)
-and moves the list one row per click (ids 1100 up / 1101 down); the mouse wheel over the list does the same. Choosing
-the Classic canvas turns the build preview and the title edge fill off, leaving it turns them on. The row below the list (y 320) holds the
+cell, off by default), TITELRAND FÜLLEN / FILL TITLE EDGES (the title picture's edges in the bars, section 5, on by
+default), NACHRICHT 1 KLICK / ONE CLICK MESSAGES (section 3 step 8), SYSTEMKNOPF GANZ / FULL SYSTEM BUTTON (section 1)
+and last, alone in its row, the rule-changing ÜBERBAUEN (SHIFT) / BUILD OVER (SHIFT) (transport.md 3.8.5g). Three rows
+are shown; the scroll column right of them (x 387, y 209..315) has the look of the list windows' column (5.4: `C`
+arrow boxes 13 x 21 with the glyphs `vw` / `xy`, the dotted track with the white thumb) and moves the list one row per
+click (ids 1100 up / 1101 down); the mouse wheel over the list does the same. Choosing the Classic canvas turns the
+build preview, the title edge fill and the two comfort options (one-click messages, full System button) off, leaving
+it turns them on; `--classic` does the same for the run, and a stored setting without their keys reads them as not
+Classic. The row below the list (y 320) holds the
 volumes (18.3), in two columns of 192: caption MUSIK-LAUTSTAERKE / EFFEKTE (MUSIC VOLUME / SOUND EFFECTS), then `-`,
 the value (0 = AUS / OFF) and `+`. Ids: 1015 music -, 1016 music +, 1017 effects -, 1018 effects + (steps of 10), then
 the shown sections from 1019 (+ 2 x shown slot, + 0 left / + 1 right), so the volumes keep their ids while the list
