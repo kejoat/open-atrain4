@@ -5,18 +5,20 @@ checked without the original game data, from the manifest to a short test game w
 your files.
 
 ```
-openA4-cli mod check <folder or .zip> [--days N] [--strict] [--editions <dir>]
+openA4-cli mod check <folder or .zip> [--days N] [--strict] [--migrate-from <version>] [--editions <dir>]
 ```
 
 | Option | Meaning |
 |---|---|
 | `--days N` | length of the determinism run in game days (default 120, 0 to 3650; 0 skips it) |
 | `--strict` | warnings fail the check too (for a release or a CI job) |
+| `--migrate-from <version>` | also tests `game.migrate`: a save "written by" that version of your mod is loaded in the test game and the handler runs (see [below](#testing-gamemigrate)) |
 | `--editions <dir>` | more edition lists for the original-file guard (the built-in ones are always used) |
 
 **Exit code:** 0 = no errors (warnings are allowed unless `--strict`), 1 = the check found errors (or warnings with
-`--strict`), 2 = wrong command line or the path does not exist. The program writes its log to the console; add
-`--log-level warn` before `mod` for a quiet run (`openA4-cli --log-level warn mod check my_mod`).
+`--strict`), 2 = wrong command line or the path does not exist. The `mod` commands print only their result, warnings and errors; for
+more detail on the console add `--log-level` before `mod` (`openA4-cli --log-level debug mod check my_mod`, or set the
+environment variable `OPENA4_LOG`).
 
 `openA4-cli mod validate <folder|zip>` is the quick check of the manifest and package rules alone (the first stage
 below); the game itself checks the same when it finds the mod.
@@ -108,6 +110,16 @@ file of a mod that has only a ui script) is checked with the ui rules, all other
 code. The lint is a helper, not a proof: it can miss a case (the determinism run catches what matters) and it can warn
 about code that is fine (a warning never stops the mod from loading).
 
+## Testing game.migrate
+
+`mod check` normally loads the save of the same version, so `game.migrate` never runs. With
+`--migrate-from 1.0.0` the check plays 5 days of the test game, saves, writes the old version into the save record,
+loads it (now `game.migrate(ctx, "1.0.0", storage)` runs with the storage as it was saved), and plays 5 more days. The
+`info migrate:` line shows the storage before and after; an error in the handler fails the check. The test game
+has the storage your own script produced in those days, which is the *new* shape; the old shape (the `count` of
+version 1.0.0) is not there, so the line often reads "unchanged". Use the run to see that the handler starts and does
+not fail; to see it convert real old data, load a save of the old version in the game.
+
 ## Packaging
 
 A mod is shared as a **zip file**:
@@ -116,7 +128,12 @@ A mod is shared as a **zip file**:
    `README.md` and a `LICENSE`. File types and path rules: [packages.md](packages.md#what-a-package-may-contain).
 2. Zip the **contents** of the folder, not the folder: `mod.json` must be at the top level of the zip. Use the normal
    "deflate" or "store" compression (every zip tool's default); no encryption.
-   - Windows: select the files inside the folder, right-click → *Send to* → *Compressed (zipped) folder*.
+   - Windows, **PowerShell 7** (`pwsh`): `Compress-Archive -Path .\my_mod\* -DestinationPath .\my_mod.zip`. Or select the
+     files inside the folder, right-click → *Send to* → *Compressed (zipped) folder*.
+     **Not** with the older Windows PowerShell 5.1 (the blue `powershell.exe`): its `Compress-Archive` writes paths with
+     backslashes and `mod check` rejects the zip ("backslash in the path"; zip paths use `/`). Also not
+     `tar -a -cf my_mod.zip *` (rejected as "not a valid zip file"). With PowerShell 5.1 use the Explorer menu or 7-Zip
+     (`7z a my_mod.zip .\my_mod\*`).
    - Linux / macOS: `cd my_mod && zip -r ../my_mod.zip .`
 3. Name the zip after the mod id and version, e.g. `loyalty_bonus-1.1.0.zip` (the game does not need the name; it
    reads the id from `mod.json`).
@@ -129,7 +146,7 @@ Players put the zip as it is into their mods folder; the game reads it without u
 
 - `openA4-cli mod check <your zip> --strict` passes, or you know why each warning is fine.
 - Raise `version` for every published change; when `oa4.storage` changes its shape, add a `game.migrate` handler
-  ([getting-started.md](getting-started.md#6-change-it-later-migrate)) and test with a save of the old version.
+  ([getting-started.md](getting-started.md#6-change-it-later-migrate)) and test it with `openA4-cli mod check <mod> --migrate-from <old version>` (or a save of the old version).
 - `game` and `api` name the versions you tested with.
 - The mod contains only your own work and states its licence ([README.md](README.md#what-may-not-be-in-a-mod)).
 - Texts exist in English (the fallback for every language) and, if you can, in German.

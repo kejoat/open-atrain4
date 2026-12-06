@@ -13,6 +13,7 @@
 //   lint         static rules over every .lua file (scripting/lua_lint.hpp) and the literal text keys
 //   determinism  the sim script on a synthetic economy (no map, no game data) for N days: twice, and once with a
 //                save/load in the middle; game state, storage and messages must match every game hour
+//   migrate      only with --migrate-from <version>: a save "written by" that version is loaded, so game.migrate runs
 //
 // Errors make the check fail; warnings point at things that work but are risky (`--strict` fails on them too).
 
@@ -44,6 +45,7 @@ struct CheckFinding {
 struct CheckOptions {
     const mods::OriginalFiles* originals = nullptr;  // original-file guard (nullptr: not checked)
     std::uint32_t days = 120;                        // determinism run; 0 = no run
+    std::string migrate_from{};                      // non-empty: also run game.migrate as from this mod version
 };
 
 struct CheckReport {

@@ -17,7 +17,10 @@ openA4-cli mod validate path/to/my_mod.zip      (a zip)
 openA4-cli mod list [--mods-dir <folder>] [--edition <id>] [--enable <id>]...
 ```
 
-`mod validate` prints one error per line and exits with 1 when the package is rejected; `mod check` does the same and
+`mod validate` prints one error per line and exits with 1 when the package is rejected; `mod list` exits with 1 when at
+least one package in the folder is rejected (`error` rows), otherwise 0, also when mods are `off`, `excluded` or
+`shadowed`; wrong command line or a missing folder gives 2. The `mod` commands print only their result, warnings and
+errors (add `--log-level info` before `mod` for more); `mod check` does the same and
 then checks rule patches, texts and scripts and plays a test game ([mod-check.md](mod-check.md)). `mod list` shows every mod
 with its status: `on` (with its place in the load order), `off` (not enabled), `excluded` (enabled but cannot load,
 with the reason), `error` (the package is rejected) or `shadowed` (another copy of the same mod is used). Without

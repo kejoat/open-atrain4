@@ -137,6 +137,9 @@ starten. Unter **System → Mods** steht der Mod auf **ON**. Regel-Patches ände
 dem **nächsten neuen Spiel**: eins starten und einen Bahnhof bauen; der tägliche Unterhalt ist jetzt niedriger. Der
 Spielstand merkt sich den Mod: Ein Spiel, das mit ihm begann, behält ihn, eines ohne ihn bleibt ohne.
 
+Ohne das Spiel zu starten, zeigt `openA4-cli mod list --mods-dir my_mods`, was es mit dem Mods-Ordner tun wird: jeder Mod
+steht als `on` (mit Ladereihenfolge) oder mit dem Grund, warum er nicht geladen wird.
+
 ## Teil 2: ein Lua-Mod (Treuebonus)
 
 Ein Lua-Mod führt ein kleines Skript im Spiel aus. Dieses zahlt alle paar Monate einen Bonus und zeigt eine Meldung.
@@ -280,8 +283,9 @@ von vorn.
 
 ### 5. Installieren, testen, Log lesen
 
-`loyalty_bonus` in den Mods-Ordner kopieren, ein neues Spiel starten und bis zum 1. Juli (dem dritten Monat) warten:
-Eine Meldung sagt, dass der Bonus gezahlt wurde. Die Einstellungen lassen sich vor einem neuen Spiel unter
+`loyalty_bonus` in den Mods-Ordner kopieren, ein neues Spiel starten und bis zum 1. Juli warten:
+Eine Meldung sagt, dass der Bonus gezahlt wurde. (`time.month` läuft, wenn ein neuer Monat beginnt, also am 1. Mai, Juni,
+Juli, ...; der 1. April am Start eines neuen Spiels ist kein Monatswechsel, daher steht der Zähler am 1. Juli auf 3.) Die Einstellungen lassen sich vor einem neuen Spiel unter
 **System → Mods → Settings** ändern.
 
 Geht in einem Skript etwas schief, läuft das Spiel weiter: Der Fehler steht im Log mit Mod, Hook, Spieldatum und
@@ -292,7 +296,8 @@ Lua-Traceback, und nach drei Fehlern wird der Mod mit einer Meldung angehalten
 ### 6. Später ändern: `migrate`
 
 Speichert eine neue Version des Mods ihre Daten anders, haben alte Spielstände noch das alte `oa4.storage`. Der
-Handler `game.migrate` wandelt es beim Laden um. Version 1.0.0 des Beispiels speicherte nur `count` (die Zahl der
+Handler `game.migrate` wandelt es beim Laden um (nur wenn die Version des Mods von der abweicht, die den Spielstand
+geschrieben hat). Version 1.0.0 des Beispiels speicherte nur `count` (die Zahl der
 Zahlungen); Version 1.1.0 rechnet es um:
 
 ```lua
@@ -305,16 +310,37 @@ oa4.on("game.migrate", function(ctx, from_version, storage)
 end)
 ```
 
+Der Handler gehört in die `scripts/main.lua` desselben Mods, hinter die anderen `oa4.on(...)`-Handler (die Reihenfolge
+ist egal; er muss nur in der Datei stehen, die beim Start läuft). `mod check` führt ihn von selbst nicht aus, weil sein
+Testspiel immer die aktuelle Version hat. Ohne Spiel testet man ihn so:
+
+```
+openA4-cli mod check my_mods/loyalty_bonus --migrate-from 1.0.0
+```
+
+Die Prüfung speichert das Testspiel, markiert den Spielstand als von 1.0.0 geschrieben, lädt ihn (der Handler läuft) und
+spielt weiter; die Zeile `info    migrate: ...` zeigt das Storage davor und danach, ein Fehler im Handler lässt die
+Prüfung scheitern.
+
 Das vollständige Beispiel (mit diesem Handler) ist [`examples/mods/loyalty_bonus`](../../examples/mods/loyalty_bonus/README.de.md).
 
 ## Weitergeben
 
 Den **Inhalt** des Mod-Ordners in eine Zip-Datei packen (so dass `mod.json` oben in der Zip liegt, nicht in einem
-Unterordner), sie nach dem Mod benennen (`loyalty_bonus.zip`) und die Zip noch einmal prüfen:
+Unterordner), sie nach dem Mod benennen (`loyalty_bonus.zip`) und die Zip noch einmal prüfen. In `my_mods`:
 
 ```
+# Windows, PowerShell 7 (pwsh)
+Compress-Archive -Path .\loyalty_bonus\* -DestinationPath .\loyalty_bonus.zip
+
+# Linux / macOS
+(cd loyalty_bonus && zip -r ../loyalty_bonus.zip .)
+
 openA4-cli mod check loyalty_bonus.zip
 ```
+
+Die alte Windows PowerShell 5.1 (`powershell.exe`) schreibt Backslashes in die Zip, die `mod check` ablehnt; `pwsh`
+oder im Explorer *Senden an > ZIP-komprimierter Ordner* auf die Dateien im Ordner verwenden.
 
 Spieler legen die Zip so, wie sie ist, in ihren Mods-Ordner. Packen, die Regeln für Zips und eine Checkliste vor dem
 Veröffentlichen stehen in [mod-check.md](mod-check.md).

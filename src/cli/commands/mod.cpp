@@ -136,7 +136,10 @@ int list(const oa4::cli::ParsedArgs& args) {
     text += std::format("{} loaded, {} excluded, {} package(s) with errors or shadowed\n", resolution.load_order.size(),
                         resolution.excluded.size(), catalog.entries.size() - available.size());
     oa4::cli::out(text);
-    return oa4::cli::kExitOk;
+    // Rejected packages are errors (CI can rely on it); shadowed duplicates and excluded mods are not.
+    const bool rejected = std::ranges::any_of(
+        catalog.entries, [](const auto& e) { return e.status == oa4::mods::PackageStatus::rejected; });
+    return rejected ? oa4::cli::kExitError : oa4::cli::kExitOk;
 }
 
 std::string range_text(const oa4::sim::RuleDef& d) {
@@ -262,15 +265,15 @@ int api(std::span<const std::string_view> argv) {
     return oa4::cli::kExitOk;
 }
 
-// mod check <folder|zip> [--days N] [--strict] [--editions <dir>]: every stage of mod_check.hpp; findings one per line
+// mod check <folder|zip> [--days N] [--strict] [--migrate-from <version>] [--editions <dir>]: every stage of mod_check.hpp; findings one per line
 // (warnings, then errors), the notes of each stage, a summary. Exit 0 = no errors (with --strict: no warnings either),
 // 1 = errors, 2 = usage or the path does not exist.
 int check(std::span<const std::string_view> argv) {
     std::string error;
-    constexpr std::array<std::string_view, 2> kValues{"--days", "--editions"};
+    constexpr std::array<std::string_view, 3> kValues{"--days", "--editions", "--migrate-from"};
     constexpr std::array<std::string_view, 1> kFlags{"--strict"};
     const auto args = oa4::cli::parse_args(argv, kValues, kFlags, error);
-    constexpr std::string_view kUsage = "usage: mod check <folder|zip> [--days N] [--strict] [--editions <dir>]";
+    constexpr std::string_view kUsage = "usage: mod check <folder|zip> [--days N] [--strict] [--migrate-from <version>] [--editions <dir>]";
     if (!args || args->positional.size() != 1) {
         OA4_LOG_ERROR("cli", "mod check: {} ({})", error.empty() ? "expected one mod folder or zip" : error, kUsage);
         return oa4::cli::kExitUsage;
@@ -285,6 +288,7 @@ int check(std::span<const std::string_view> argv) {
         }
         options.days = value;
     }
+    options.migrate_from = args->value("--migrate-from").value_or("");
     const fs::path path(args->positional[0]);
     std::error_code ec;
     if (!fs::exists(path, ec)) {
@@ -656,8 +660,8 @@ int run(const oa4::cli::Context& ctx) {
     }
     constexpr std::string_view kUsage =
         "mod: usage: mod validate <folder|zip> [--editions <dir>] | mod check <folder|zip> [--days N] [--strict] "
-        "[--editions <dir>] | mod list [--mods-dir <dir>] [--edition <id>] [--enable <id>]... [--editions <dir>] | "
-        "mod rules [--markdown] [--exe <_.EXE>] | mod api [--markdown] [--out <file>] | mod lint-rules [--markdown] | "
+        "[--migrate-from <version>] [--editions <dir>] | mod list [--mods-dir <dir>] [--edition <id>] [--enable <id>]... "
+        "[--editions <dir>] | mod rules [--markdown] [--exe <_.EXE>] | mod api [--markdown] [--out <file>] | mod lint-rules [--markdown] | "
         "mod index build|verify ...";
     constexpr std::string_view kValues[] = {"--mods-dir", "--edition", "--enable", "--editions"};
     std::string error;
@@ -679,8 +683,8 @@ int run(const oa4::cli::Context& ctx) {
 
 const oa4::cli::Registration kRegistration{
     {.name = "mod",
-     .arguments = "validate <folder|zip> | check <folder|zip> [--days N] [--strict] | list [--mods-dir <dir>] "
-                  "[--edition <id>] [--enable <id>]... | rules [--markdown] [--exe <_.EXE>] | api [--markdown] [--out "
+     .arguments = "validate <folder|zip> | check <folder|zip> [--days N] [--strict] [--migrate-from <version>] | list "
+                  "[--mods-dir <dir>] [--edition <id>] [--enable <id>]... | rules [--markdown] [--exe <_.EXE>] | api [--markdown] [--out "
                   "<file>] | lint-rules [--markdown] | index build <dir> --out <index.json> [--base-url <url>] | index "
                   "verify <index.json> [--pubkey <file>] [--skip-signature]",
      .summary = "validate a mod package (exit 1 on errors, one per line), check a mod completely (package, rules, "

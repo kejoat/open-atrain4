@@ -89,6 +89,7 @@ public:
         check_lint();
         if (sim_loads) {
             check_determinism();
+            check_migration();
         }
         OA4_LOG_INFO("mods", "mod check {}: {} error(s), {} warning(s)", report_.label,
                      report_.count(CheckSeverity::error), report_.count(CheckSeverity::warning));
@@ -445,6 +446,63 @@ private:
             days, date_text(end), reload_date.empty() ? "-" : reload_date, lanes[0]->messages.size(), end.cash,
             log::untrusted(lanes[0]->hooks->storage(id), 200)));
     }
+
+    // `--migrate-from <version>`: plays a few days, saves, pretends the save was written by that version of the mod and
+    // loads it, so game.migrate(ctx, from_version, storage) runs; then plays on. Reports storage before and after.
+    void check_migration() {
+        const std::string& from = options_.migrate_from;
+        if (from.empty()) {
+            return;
+        }
+        av_template_ = save::decode_av(std::vector<std::uint8_t>(save::kAvSize, 0));
+        const std::unique_ptr<Lane> lane = new_game();
+        if (!lane) {
+            add(CheckSeverity::error, "migrate", scripts()->sim, "the sim script cannot start for the migration run");
+            return;
+        }
+        const std::string& id = manifest().id;
+        const auto play = [&lane](std::uint32_t days) {
+            for (std::uint32_t done = 0; done < days && lane->sim->outcome() == sim::Outcome::running;) {
+                const std::uint16_t day = lane->sim->state().day;
+                (void)lane->sim->tick();
+                static_cast<void>(lane->hooks->take_ui_messages());
+                done += lane->sim->state().day != day ? 1U : 0U;
+            }
+        };
+        play(kMigrateDays);
+        const sim::GameState state = lane->sim->state();
+        const sim::Rng rng = lane->sim->rng();
+        std::vector<scripting::ModRecord> records = lane->hooks->game_save(state);
+        const std::string before = lane->hooks->storage(id);
+        for (scripting::ModRecord& r : records) {
+            r.version = from;
+        }
+        lane->sim.reset();
+        lane->hooks = start_hooks();
+        if (!lane->hooks) {
+            add(CheckSeverity::error, "migrate", scripts()->sim, "the sim script cannot start again for the migration");
+            return;
+        }
+        lane->sim = std::make_unique<sim::Simulation>(state, lane->world, rng, options_rules_);
+        lane->sim->set_hooks(lane->hooks.get());
+        lane->hooks->game_load(state, records, kSeed);
+        const std::string after = lane->hooks->storage(id);
+        play(kMigrateDays);
+        const scripting::Sandbox* box = lane->hooks->sandbox(id);
+        if (box != nullptr && (box->error_count() > 0 || box->suspended())) {
+            add(CheckSeverity::error, "migrate", scripts()->sim,
+                std::format("game.migrate or the days after it raised {} error(s){}", box->error_count(),
+                            box->suspended() ? "; suspended: " + box->suspend_reason() : std::string{}),
+                {}, std::format("the log (module mods.{}) has every error with its traceback", id));
+            return;
+        }
+        report_.notes.push_back(std::format("migrate: save of version '{}' loaded as {} after {} day(s): storage {} -> {}{}",
+                                            from, manifest().version.to_string(), kMigrateDays,
+                                            log::untrusted(before, 200), log::untrusted(after, 200),
+                                            before == after ? " (unchanged: no game.migrate, or it changed nothing)" : ""));
+    }
+
+    static constexpr std::uint32_t kMigrateDays = 5;
 
     fs::path path_;
     CheckOptions options_;

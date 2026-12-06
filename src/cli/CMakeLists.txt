@@ -83,6 +83,7 @@ if(OPENA4_BUILD_TESTS)
     set(mod_check_cases
         "samples-data|examples/mods/cheap_stations|0|rules: 1 of 1 file.*OK, 0 error"
         "samples-lua|examples/mods/loyalty_bonus|0|determinism: 92 day.*identical.*OK, 0 error"
+        "migrate|examples/mods/loyalty_bonus|0|migrate: save of version '1.0.0' loaded as 1.1.0.*OK, 0 error"
         "lost-state|tests/cli/mod-check/lost_state|1|state-outside-storage.*error   determinism.*saved and loaded at"
         "broken-script|tests/cli/mod-check/broken_script|1|error   scripts +scripts/main.lua: the sim script cannot start.*main.lua:3:"
         "bad-rules|tests/cli/mod-check/bad_rules|1|error   rules +rules/bad.json /set/economy.no_such_key"
@@ -97,6 +98,8 @@ if(OPENA4_BUILD_TESTS)
         set(extra "--days;92")
         if(name STREQUAL "risky-strict")
             set(extra "--days;0;--strict")
+        elseif(name STREQUAL "migrate")
+            set(extra "--days;0;--migrate-from;1.0.0")
         endif()
         add_test(NAME cli.mod-check.${name}
                  COMMAND ${CMAKE_COMMAND} "-DCLI=$<TARGET_FILE:openA4-cli>" "-DMOD=${PROJECT_SOURCE_DIR}/${mod}"
@@ -111,6 +114,14 @@ if(OPENA4_BUILD_TESTS)
                      "-DZIP_DIR=${CMAKE_CURRENT_BINARY_DIR}/mod-check-zip"
                      -P "${PROJECT_SOURCE_DIR}/tests/cli/check_mod_check.cmake")
     set_tests_properties(cli.mod-check.zip PROPERTIES TIMEOUT 300)
+    # `mod list`: quiet by default, exit code 1 when a package is rejected, 0 otherwise.
+    add_test(NAME cli.mod-list.quiet
+             COMMAND ${CMAKE_COMMAND} "-DCLI=$<TARGET_FILE:openA4-cli>" "-DMODS=${PROJECT_SOURCE_DIR}/examples/mods"
+                     "-DEXPECT_RC=0" -P "${PROJECT_SOURCE_DIR}/tests/cli/check_mod_quiet.cmake")
+    add_test(NAME cli.mod-list.rejected
+             COMMAND ${CMAKE_COMMAND} "-DCLI=$<TARGET_FILE:openA4-cli>"
+                     "-DMODS=${PROJECT_SOURCE_DIR}/tests/cli/mods-rejected" "-DEXPECT_RC=1"
+                     -P "${PROJECT_SOURCE_DIR}/tests/cli/check_mod_quiet.cmake")
     add_test(NAME cli.mod-check.missing COMMAND openA4-cli mod check "${CMAKE_CURRENT_BINARY_DIR}/no-such-mod")
     set_tests_properties(cli.mod-check.missing PROPERTIES WILL_FAIL TRUE)
     # The support bundle lists the installed mods (M8.12 follow-up): the sample mods as a mods folder.

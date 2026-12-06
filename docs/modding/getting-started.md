@@ -134,6 +134,9 @@ OpenA4. In **System → Mods** the mod is listed as **ON**. Rule patches change 
 **next new game**: start one and build a station; its daily upkeep is now lower. The game remembers the mod in its
 saves: a game started with it keeps it, a game started without it stays without.
 
+To see what the game will do with your mods folder without starting it, run `openA4-cli mod list --mods-dir my_mods`:
+each mod is listed as `on` (with its load order) or with the reason it is not loaded.
+
 ## Part 2: a Lua mod (loyalty bonus)
 
 A Lua mod runs a small script inside the game. This one pays a bonus every few months and shows a message. If you
@@ -275,8 +278,9 @@ variable (`local months = 0` at the top, `months = months + 1` in the handler). 
 
 ### 5. Install, test, read the log
 
-Copy `loyalty_bonus` into your mods folder, start a new game and wait for the 1st of July (the third month): a message
-box says the bonus was paid. Change the settings in **System → Mods → Settings** before a new game.
+Copy `loyalty_bonus` into your mods folder, start a new game and wait for the 1st of July: a message box says the
+bonus was paid. (`time.month` runs when a new month begins, that is on the 1st of May, June, July, ...; the 1st of April
+at the start of a new game is not a month change, so the count is 3 on the 1st of July.) Change the settings in **System → Mods → Settings** before a new game.
 
 If something goes wrong in a script, the game keeps running: the error is written to the log with the mod, the hook,
 the game date and a Lua traceback, and after three errors the mod is stopped with a message box
@@ -286,7 +290,8 @@ with `--log-level info,mods.loyalty_bonus=trace` to see everything your mod does
 ### 6. Change it later: `migrate`
 
 When a new version of your mod stores its data differently, old saves still have the old `oa4.storage`. The handler
-`game.migrate` converts it when such a save is loaded. Version 1.0.0 of the sample stored only `count` (the number of
+`game.migrate` converts it when such a save is loaded (only when the mod's version differs from the one that wrote the
+save). Version 1.0.0 of the sample stored only `count` (the number of
 payments); version 1.1.0 converts it:
 
 ```lua
@@ -299,16 +304,36 @@ oa4.on("game.migrate", function(ctx, from_version, storage)
 end)
 ```
 
+Put the handler into `scripts/main.lua` of the same mod, after the other `oa4.on(...)` handlers (the order of the
+handlers does not matter; it only has to be in the file that runs at start). `mod check` does not run it on its own,
+because its test game always has the current version. Test it headless with:
+
+```
+openA4-cli mod check my_mods/loyalty_bonus --migrate-from 1.0.0
+```
+
+The check saves the test game, marks the save as written by 1.0.0, loads it (the handler runs) and plays on; the line
+`info    migrate: ...` shows the storage before and after, an error in the handler fails the check.
+
 The complete sample (with this handler) is [`examples/mods/loyalty_bonus`](../../examples/mods/loyalty_bonus/README.md).
 
 ## Share it
 
 Pack the **contents** of the mod folder into a zip (so that `mod.json` is at the top of the zip, not inside a folder),
-name it after the mod (`loyalty_bonus.zip`) and check the zip once more:
+name it after the mod (`loyalty_bonus.zip`) and check the zip once more. In `my_mods`:
 
 ```
+# Windows, PowerShell 7 (pwsh)
+Compress-Archive -Path .\loyalty_bonus\* -DestinationPath .\loyalty_bonus.zip
+
+# Linux / macOS
+(cd loyalty_bonus && zip -r ../loyalty_bonus.zip .)
+
 openA4-cli mod check loyalty_bonus.zip
 ```
+
+The old Windows PowerShell 5.1 (`powershell.exe`) writes backslashes into the zip, which `mod check` rejects; use `pwsh`
+or the Explorer menu *Send to > Compressed folder* on the files inside the folder.
 
 Players put the zip as it is into their mods folder. Packaging, the zip rules and a checklist before you publish are in
 [mod-check.md](mod-check.md).
