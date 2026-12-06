@@ -656,10 +656,10 @@ The inputs a mod or a foreign save controls have libFuzzer targets (`fuzz_manife
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every push (any branch), on PRs to `main`, nightly on `main` and manually, with
-outdated runs of the same branch cancelled. It has two tiers (#59):
+`.github/workflows/ci.yml` runs on pushes to `main` and `int-batch*` only, on PRs to `main`, nightly on `main` and manually on any
+branch (`gh workflow run ci.yml --ref <branch>`; #86). Outdated runs of the same branch/PR are cancelled, runs on `main` never. It has two tiers (#59):
 
-- **Fast core** (pushes and manual runs on ordinary branches, PRs): `changes`, `guard`, `format`, `website` (if
+- **Fast core** (manual runs on ordinary branches, PRs): `changes`, `guard`, `format`, `website` (if
   changed), `windows (windows-debug)`, `linux (linux-gcc-debug)`.
 - **Full matrix**, adding `windows (windows-asan)`, `linux (linux-clang-sanitize)`, `macos` and both package jobs:
   branches named `int-batch*` (push, manual run or PR), manual runs with `full=true`
@@ -675,7 +675,7 @@ only in the full tier). If found, `code` is false, so `format`, `windows`, `linu
 nothing is skipped. `main` has no branch protection, so skipped jobs need no extra handling (skipped counts as passed
 anyway).
 
-So a branch push needs no manual dispatch any more; integration batches get the sanitizers and macOS before they reach
+An ordinary branch gets CI through a PR or a manual dispatch; integration batches get the sanitizers and macOS before they reach
 `main`. The path gating applies to both tiers. ctest runs one test per core in CI (`build.ps1`/`build.sh` set
 `CTEST_PARALLEL_LEVEL`; #44); measured job and step times: [`ci-timings.md`](ci-timings.md).
 

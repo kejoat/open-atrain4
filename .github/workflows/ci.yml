@@ -1,5 +1,5 @@
 # CI for OpenA4 (work package M0.2). Local equivalents: docs/building.md ("Continuous integration").
-# Two tiers (#59): pushes and manual runs on ordinary branches run the fast core (windows-debug, linux-gcc-debug, format,
+# Two tiers (#59): pushes run only for main and int-batch* (#86); manual runs and PRs on ordinary branches run the fast core (windows-debug, linux-gcc-debug, format,
 # guard, website if changed); the full matrix (plus windows-asan, linux-clang-sanitize, macOS, packages) runs for
 # int-batch* branches, manual runs with full=true, pushes to main and nightly on main.
 # The release packages (ADR 0018, package.yml) are built here only in the full tier and kept as short-lived CI
@@ -8,7 +8,7 @@ name: CI
 
 on:
   push:
-    branches: ["**"]
+    branches: [main, "int-batch*"] # other branches: manual dispatch or a pull request (#86)
   pull_request:
     branches: [main]
   schedule:
@@ -25,10 +25,10 @@ on:
         required: false
         default: false
 
-# Cancel outdated runs of the same branch/PR.
+# Cancel outdated runs of the same branch/PR, never runs on main (every main push keeps its result).
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
