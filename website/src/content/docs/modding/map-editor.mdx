@@ -1,0 +1,124 @@
+---
+title: Make your own map (map editor)
+description: How to build a map with the OpenA4 map editor, check it, and play it in OpenA4 or in the original game, plus the editor's limits.
+sidebar:
+  order: 6
+  label: "Map editor"
+---
+
+The map editor is a mode of the OpenA4 remake. You can build a map, check it against the rules of the original, and play
+it in OpenA4 or in the original game (DOSBox). You need OpenA4 and, to see the game's real graphics, your own copy of
+the game (`--data <folder>`). Without game data the editor draws plain preview graphics; everything still works.
+
+## Quick start: a first map in 10 minutes
+
+1. Start the editor: `openA4 --editor` (a new blank map), or in the game: title screen, System menu, **Map editor**.
+   Add `--data <your game folder>` to see the real graphics.
+2. Press **H** (terrain), hold the left mouse button and drag: a hill rises.
+3. Press **R** (rail), press on one cell, release on another far away: a track is built. Press **A** (stations) and
+   click at the track end to build a station; do the same at the other end.
+4. Press **V** (vehicles), choose a train, buy it, click on the track next to a station: the train is placed.
+5. **File > Save as ...**, give the map a name (at most 16 characters).
+6. **File > Export > Copy to DOSBox ...** (see [Export](#export-to-the-original-game)).
+
+Undo is Ctrl+Z, redo Ctrl+Y. Nothing is final until you save.
+
+## Open, new, save
+
+| Menu | What it does |
+|---|---|
+| File > New blank map (Ctrl+N) | Flat ground, nothing built. Contains no game data, so the result can be shared. |
+| File > New: cleared copy of this map | The open map with everything built removed. |
+| File > Open ... (Ctrl+O) | A `MAPnn` or `SAVnn` folder, or one of the "known maps" in the list. |
+| File > Save (Ctrl+S), Save as ... (Ctrl+Shift+S) | Writes into `<user data>/editor/maps/<name>/`. |
+
+- **The original maps are read-only.** You can open and change them on screen, but only *Save as* writes: the original
+  folder is never touched.
+- A map made from an original map is **derived** and stays on your PC: you cannot make a mod package of it (it would
+  contain the game's data). Maps from **New blank map** have no such limit.
+- Autosave runs every 3 minutes into `<user data>/editor/autosave/`. `<user data>` is `%APPDATA%\OpenA4` on Windows,
+  `~/.local/share/OpenA4` on Linux, `userdata` next to the program in a portable install.
+
+## The tools
+
+| Key | Tool | Key | Tool |
+|---|---|---|---|
+| S, H, G, B, T | Select, Terrain, Ground, Building, Towers | R, W, A, D, V | Rail, Road, Stations, Demolish, Vehicles |
+
+One mouse stroke or drag is **one** undo step. A refused action changes nothing and the status line says why.
+
+- **Terrain:** raise, lower, level, smooth, set height, water. Neighbouring corners follow so that no cell is steeper
+  than one level. Cells with track, buildings or towers keep their height: clear them first.
+- **Ground:** pick a ground picture (stack) in the Catalogue panel and paint with the brush; right click copies the
+  stack under the pointer.
+- **Building / Towers:** place the game's buildings, factories and office towers (1 to 8 storeys target); multi-cell
+  buildings are always placed whole.
+- **Rail / Road:** press on the start cell, release on the end cell. These are the game's own tools without cost, so
+  they build exactly what the game builds. Modes: track, tunnel, bridge, monorail (rail only), slope.
+- **Stations:** a train station at one end of five straight rails, a bus stop next to a road. At most 60 stations and 40
+  bus stops.
+- **Vehicles:** pick a slot (trains 0 to 29, buses 30 to 49), buy a model, click on a free piece of straight track.
+  Never place on a switch or junction.
+
+Working level: PgUp / PgDn or the mouse wheel; normal ground is level 3. F2 overlays, F5 half size, F6 180 degree view,
+F11 fullscreen. View > Language switches German / English.
+
+## Export to the original game
+
+Check first: the **Validation** panel must show no errors. Export is refused while errors exist; warnings are fine.
+
+| File > Export | Result |
+|---|---|
+| **Copy to DOSBox ...** | Writes the map into `INFOGRAM\A4\MAPnn` of your DOSBox drive C. |
+| **Map folder MAPnn ...** | A folder with the 13 map files, to copy by hand. |
+| **Scenario as save SAVnn ...** | A saved game of day 1 with the start cash and date set in the map. |
+| **Mod package ...** | A shareable folder or `.zip` (see below). |
+
+**Slots.** The original loads maps from the folders `MAP01` to `MAP10` and has no more slots. The slot number is also
+the **scenario profile**: it decides who holds the outside A-IV shares, how many shares there are and some news.
+Copying into a slot **replaces** that `MAPnn`: keep a copy of the original folder first.
+
+**What the original needs.** All 13 files with their exact sizes, cell corners at most one level apart, at most **511
+different cell stacks**, zoom values 1 or 2 and a sane camera. The editor keeps to this and checks it again before
+every export. To start the map in DOSBox: **Neues Spiel / New game**, switch the drive in the map dialog to **C:**,
+pick your slot.
+
+## Sharing a map
+
+Only a map made from **New blank map** can be shared. **Export > Mod package** writes a folder or `.zip` with
+`mod.json` and `maps/<folder>/`. Fill in author and licence. The package is refused if the map is derived from an
+original map or if any file is identical to a file of an original edition. It goes into the `mods` folder like any
+mod. Users of the original game copy an exported `MAPnn` folder and need no mod.
+
+## Limits
+
+| Limit | Value |
+|---|---|
+| Map size | 128 x 128 cells, fixed |
+| Different cell stacks / track stacks in use | **511** / 1,023 |
+| Stations / bus stops | 60 / 40 |
+| Vehicles | 30 trains, 20 buses |
+| Rail / road junction records | 100 / 150 |
+| Subsidiaries | 512 |
+| Map name | 16 characters |
+
+Equal stacks are shared, so ground variants cost little. The Catalogue panel shows `used / 512`; when it is full the
+editor refuses the paint and says "511 of 511 stacks in use". OpenA4 can lift the 511 limit as a remake-only option:
+see [Unlimited catalogue](/open-atrain4/modding/unlimited-catalogue/).
+
+## Troubleshooting
+
+| Problem | Cause and fix |
+|---|---|
+| Export refused, "blocked by errors" | Read the Validation panel; each message names the rule, the cell and what is wrong. |
+| "run-time error R6003" at the first map draw (original) | A zoom field of 0. Export a map made with the current editor. |
+| Terrain change refused | A cell of the brush has track, building or tower: demolish it first. |
+| Paint refused, "511 of 511 stacks in use" | Catalogue full: reuse stacks, or use the [unlimited catalogue](/open-atrain4/modding/unlimited-catalogue/) (OpenA4 only). |
+| Station cannot be built | It needs five straight rails and the cursor at one end of the building row. |
+| Mod package refused: derived | The map comes from an original map. Build it on a blank map instead. |
+| Mod package refused: equals an original file | One file is identical to the game's. Change the map. |
+| Only grey diamonds on screen | No `--data`: preview graphics. Add `--data <game folder>`. |
+| Lost work | Look in `<user data>/editor/autosave/`. |
+
+The full guide with scripting, every rule and the file format is in the
+[repository](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/map-editor.md).

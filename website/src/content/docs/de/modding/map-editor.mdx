@@ -1,0 +1,127 @@
+---
+title: Eigene Karte bauen (Karteneditor)
+description: Wie du mit dem OpenA4-Karteneditor eine Karte baust, prüfst und in OpenA4 oder im Originalspiel spielst, samt den Grenzen des Editors.
+sidebar:
+  order: 6
+  label: "Karteneditor"
+---
+
+Der Karteneditor ist ein Modus des Remakes OpenA4. Du baust eine Karte, prüfst sie gegen die Regeln des Originals und
+spielst sie in OpenA4 oder im Originalspiel (DOSBox). Du brauchst OpenA4 und, für die echte Grafik, deine eigene Kopie
+des Spiels (`--data <Ordner>`). Ohne Spieldaten zeigt der Editor einfache Vorschaugrafik; alles funktioniert trotzdem.
+
+## Schnellstart: erste Karte in 10 Minuten
+
+1. Editor starten: `openA4 --editor` (neue leere Karte) oder im Spiel Titelbild, Menü System, **Karteneditor**. Mit
+   `--data <Spieleordner>` siehst du die echte Grafik.
+2. **H** (Gelände) drücken, linke Maustaste halten und ziehen: ein Hügel entsteht.
+3. **R** (Gleise): auf eine Zelle drücken, auf einer weit entfernten loslassen: Gleis gebaut. **A** (Bahnhöfe): am
+   Gleisende klicken, Bahnhof gebaut; am anderen Ende ebenso.
+4. **V** (Fahrzeuge): Zug wählen, kaufen, neben einem Bahnhof auf das Gleis klicken: der Zug steht.
+5. **Datei > Speichern unter ...**, Kartenname (höchstens 16 Zeichen).
+6. **Datei > Exportieren > In DOSBox kopieren ...** (siehe [Export](#export-ins-originalspiel)).
+
+Rückgängig: Strg+Z, Wiederholen: Strg+Y. Nichts ist endgültig, bis du speicherst.
+
+## Öffnen, neu, speichern
+
+| Menü | Wirkung |
+|---|---|
+| Datei > Neue leere Karte (Strg+N) | Flaches Land, nichts gebaut. Enthält keine Spieldaten, das Ergebnis darf geteilt werden. |
+| Datei > Neu: geleerte Kopie dieser Karte | Die offene Karte ohne alles Gebaute. |
+| Datei > Öffnen ... (Strg+O) | Ordner `MAPnn` oder `SAVnn`, oder eine „bekannte Karte“ aus der Liste. |
+| Datei > Speichern (Strg+S), Speichern unter ... (Strg+Umschalt+S) | Schreibt nach `<Benutzerdaten>/editor/maps/<Name>/`. |
+
+- **Originalkarten sind schreibgeschützt.** Du kannst sie öffnen und am Bildschirm ändern, geschrieben wird nur mit
+  *Speichern unter*; der Originalordner bleibt unberührt.
+- Eine aus einer Originalkarte entstandene Karte ist **abgeleitet** und bleibt auf deinem PC: Daraus gibt es kein
+  Mod-Paket (es enthielte Spieldaten). Karten aus **Neue leere Karte** haben diese Grenze nicht.
+- Autospeichern alle 3 Minuten nach `<Benutzerdaten>/editor/autosave/`. `<Benutzerdaten>` ist unter Windows
+  `%APPDATA%\OpenA4`, unter Linux `~/.local/share/OpenA4`, bei portabler Installation `userdata` neben dem Programm.
+
+## Die Werkzeuge
+
+| Taste | Werkzeug | Taste | Werkzeug |
+|---|---|---|---|
+| S, H, G, B, T | Auswählen, Gelände, Boden, Gebäude, Hochhäuser | R, W, A, D, V | Gleise, Straßen, Bahnhöfe, Abriss, Fahrzeuge |
+
+Ein Mausstrich oder Ziehen ist **ein** Rückgängig-Schritt. Eine abgelehnte Aktion ändert nichts, die Statuszeile nennt
+den Grund.
+
+- **Gelände:** anheben, absenken, einebnen, glätten, Höhe setzen, Wasser. Nachbarecken folgen, sodass keine Zelle
+  steiler als eine Stufe ist. Zellen mit Gleis, Gebäude oder Hochhaus behalten ihre Höhe: erst räumen.
+- **Boden:** Bodenbild (Stapel) im Katalog wählen und mit dem Pinsel malen; Rechtsklick übernimmt den Stapel unter dem
+  Zeiger.
+- **Gebäude / Hochhäuser:** die Gebäude, Fabriken und Bürohochhäuser des Spiels setzen (Zielstockwerke 1 bis 8);
+  mehrzellige Gebäude werden immer ganz gesetzt.
+- **Gleise / Straßen:** auf der Startzelle drücken, auf der Zielzelle loslassen. Es sind die eigenen Werkzeuge des
+  Spiels ohne Kosten, sie bauen also genau, was das Spiel baut. Modi: Gleis, Tunnel, Brücke, Einschienenbahn (nur
+  Gleis), Rampe.
+- **Bahnhöfe:** ein Bahnhof am Ende von fünf geraden Schienen, eine Bushaltestelle neben einer Straße. Höchstens 60
+  Bahnhöfe und 40 Bushaltestellen.
+- **Fahrzeuge:** Platz wählen (Züge 0 bis 29, Busse 30 bis 49), Modell kaufen, auf ein freies gerades Gleisstück
+  klicken. Nie auf eine Weiche oder Kreuzung setzen.
+
+Arbeitsebene: Bild auf/ab oder Mausrad; normales Gelände ist Ebene 3. F2 Hilfslinien, F5 halbe Größe, F6
+180°-Ansicht, F11 Vollbild. Ansicht > Sprache wechselt Deutsch / Englisch.
+
+## Export ins Originalspiel
+
+Erst prüfen: Das Feld **Prüfung** darf keine Fehler zeigen. Solange es Fehler gibt, wird der Export abgelehnt;
+Warnungen sind in Ordnung.
+
+| Datei > Exportieren | Ergebnis |
+|---|---|
+| **In DOSBox kopieren ...** | Schreibt die Karte nach `INFOGRAM\A4\MAPnn` deines DOSBox-Laufwerks C. |
+| **Kartenordner MAPnn ...** | Ein Ordner mit den 13 Kartendateien zum Selbstkopieren. |
+| **Szenario als Spielstand SAVnn ...** | Ein Spielstand von Tag 1 mit dem in der Karte gesetzten Startgeld und Startdatum. |
+| **Mod-Paket ...** | Ein teilbarer Ordner oder eine `.zip` (siehe unten). |
+
+**Plätze.** Das Original lädt Karten aus den Ordnern `MAP01` bis `MAP10` und hat keine weiteren Plätze. Die Platznummer
+ist zugleich das **Szenarioprofil**: Sie bestimmt, wer die fremden A-IV-Aktien hält, wie viele Aktien es gibt und einige
+Nachrichten. Kopieren in einen Platz **ersetzt** dieses `MAPnn`: Sichere vorher den Originalordner.
+
+**Was das Original braucht.** Alle 13 Dateien in exakter Größe, Zellecken höchstens eine Stufe auseinander, höchstens
+**511 verschiedene Zellstapel**, Zoomwerte 1 oder 2 und eine sinnvolle Kamera. Der Editor hält sich daran und prüft vor
+jedem Export erneut. Karte in DOSBox starten: **Neues Spiel**, im Kartendialog das Laufwerk auf **C:** stellen, deinen
+Platz wählen.
+
+## Eine Karte teilen
+
+Nur eine Karte aus **Neue leere Karte** darf geteilt werden. **Exportieren > Mod-Paket** schreibt einen Ordner oder eine
+`.zip` mit `mod.json` und `maps/<Ordner>/`. Trage Autor und Lizenz ein. Das Paket wird abgelehnt, wenn die Karte aus
+einer Originalkarte entstand oder eine Datei mit einer Datei einer Originalausgabe identisch ist. Es kommt wie jeder
+Mod in den Ordner `mods`. Wer das Originalspiel nutzt, kopiert einen exportierten `MAPnn`-Ordner und braucht keinen Mod.
+
+## Grenzen
+
+| Grenze | Wert |
+|---|---|
+| Kartengröße | 128 x 128 Zellen, fest |
+| Verschiedene Zellstapel / Gleisstapel im Einsatz | **511** / 1.023 |
+| Bahnhöfe / Bushaltestellen | 60 / 40 |
+| Fahrzeuge | 30 Züge, 20 Busse |
+| Gleis- / Straßenverbindungen | 100 / 150 |
+| Tochterfirmen | 512 |
+| Kartenname | 16 Zeichen |
+
+Gleiche Stapel werden geteilt, Bodenvarianten kosten also wenig. Das Katalogfeld zeigt `belegt / 512`; ist es voll,
+lehnt der Editor das Malen ab und meldet „511 of 511 stacks in use“. OpenA4 kann die 511-Grenze als reine
+Remake-Option aufheben: siehe [Unbegrenzter Katalog](/open-atrain4/de/modding/unlimited-catalogue/).
+
+## Fehlersuche
+
+| Problem | Ursache und Lösung |
+|---|---|
+| Export abgelehnt, „blocked by errors“ | Das Feld Prüfung lesen; jede Meldung nennt Regel, Zelle und Fehler. |
+| „run-time error R6003“ beim ersten Kartenzeichnen (Original) | Ein Zoomfeld ist 0. Eine Karte mit dem aktuellen Editor exportieren. |
+| Geländeänderung abgelehnt | Eine Pinselzelle hat Gleis, Gebäude oder Hochhaus: erst abreißen. |
+| Malen abgelehnt, „511 of 511 stacks in use“ | Katalog voll: Stapel wiederverwenden oder den [unbegrenzten Katalog](/open-atrain4/de/modding/unlimited-catalogue/) nutzen (nur OpenA4). |
+| Bahnhof lässt sich nicht bauen | Er braucht fünf gerade Schienen und den Zeiger an einem Ende der Gebäudereihe. |
+| Mod-Paket abgelehnt: abgeleitet | Die Karte stammt von einer Originalkarte. Baue sie stattdessen auf einer leeren Karte. |
+| Mod-Paket abgelehnt: gleich einer Originaldatei | Eine Datei ist mit der des Spiels identisch. Ändere die Karte. |
+| Nur graue Rauten auf dem Bildschirm | Kein `--data`: Vorschaugrafik. `--data <Spieleordner>` angeben. |
+| Arbeit verloren | In `<Benutzerdaten>/editor/autosave/` nachsehen. |
+
+Die vollständige Anleitung mit Skripten, allen Regeln und dem Dateiformat steht im
+[Repository](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/map-editor.de.md).

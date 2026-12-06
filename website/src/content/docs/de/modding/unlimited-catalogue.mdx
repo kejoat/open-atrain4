@@ -1,0 +1,91 @@
+---
+title: Unbegrenzter Katalog (mehr als 511 Bodentypen)
+description: Was die 511-Grenze der Originalkarten ist, was die OpenA4-Option „Unbegrenzter Katalog“ macht, wie solche Karten gespeichert werden, was sich nicht exportieren lässt und wie man wieder unter die Grenze kommt.
+sidebar:
+  order: 7
+  label: "Unbegrenzter Katalog"
+---
+
+import Status from '../../../../components/Status.astro';
+
+Diese Seite ist für Kartenbauer und für Spieler, die Karten mit sehr viel verschiedenem Gelände laden. Die Option gibt
+es nur im Remake OpenA4; das Originalspiel hat sie nie.
+
+## Was die 511-Grenze ist
+
+Jede Kartenzelle verweist auf einen Eintrag eines **Katalogs** von Zellstapeln: Ein Stapel ist die Liste der Bilder
+(Boden, Hang, Gebäudeteile), aus denen eine Zelle besteht. Gleiche Stapel teilen sich einen Eintrag, ein Feld mit
+demselben Gras kostet also nur einen Eintrag. Das Dateiformat des Originals hat Platz für **512 Einträge, und Eintrag 0
+ist die leere „Leerzeile“, es sind also 511 nutzbar**. <Status kind="code" />
+
+- Die Grenze zählt **verschiedene Stapel**, nicht Gebäude oder Zellen: Eine Karte kann alle 16.384 Zellen belegen und
+  trotzdem weit darunter bleiben.
+- Sie stammt aus dem Dateiformat (ein Zelltyp hat 9 Bit) und gilt daher auch für die Originalkarten. Es ist keine
+  Grenze von Bildschirm oder Speicher.
+- Im Editor zeigt das Katalogfeld `belegt / 512`; ist es voll, wird das Malen mit „511 of 511 stacks in use“
+  abgelehnt. Im Spiel lehnen die Bauwerkzeuge ab, wenn der Katalog fast voll ist.
+- Die getrennte Liste der Gleisstapel (1.023) behält mit der Option ihre Grenze.
+
+## Was die Option macht
+
+Die Regeloption **Unbegrenzter Katalog** (nur Remake, standardmäßig aus) hebt die Grenze **bis auf 32.768 Stapel**
+an:
+
+- Im Karteneditor: das Kästchen *Unbegrenzter Katalog (nur Remake)* im Katalogfeld.
+- Im Spiel: *Spieltweaks* (`tweak.unlimited_catalogue`), beim Start eines neuen Spiels gewählt; ein Spielstand trägt die
+  Option mit, sie wird also beim Laden mitgeladen.
+- Die Meldungen „Katalog fast voll“ der Bau- und Bahnhofswerkzeuge entfallen, solange sie an ist.
+- Die Zähler, wie oft jeder Stapel benutzt wird, sind abgeleitete Daten und werden bei jedem Laden und Speichern neu
+  gezählt.
+
+Das Einschalten der Option **ändert für sich nichts**: Solange 511 Stapel reichen, wird die Karte in sie
+zusammengepackt und als gewöhnliche Originaldateien geschrieben, Byte für Byte wie zuvor.
+
+## Wie solche Karten gespeichert werden
+
+Eine Karte oder ein Spielstand, die wirklich **mehr** als 511 Stapel **brauchen**, werden in zwei Teilen geschrieben <Status kind="code" />:
+
+1. **Die Dateien des Originals** (`MB.DAT`, `MR.DAT`, `DB.DAT`, `DC.DAT`, `AV.DAT` und die übrigen, in den üblichen
+   Größen) enthalten alles, was passt, auch die ersten 512 Katalogzeilen.
+2. **`OPENA4.JSON`**, die zusätzliche Datei des Remakes neben dem Spielstand, enthält den Rest in einem Objekt
+   `catalogue` (die zusätzlichen Zeilen und die oberen Bits jedes Zelltyps) und die Markierung `remake_only`.
+
+**Was das Original zeigt:** Die Szenarionummer in `AV.DAT` wird als 0 geschrieben, deshalb führt das Originalspiel den
+Platz als **leeren Platz** und lädt ihn nicht, statt die Zellen als falsches Gelände zu lesen. Das Remake stellt die
+Nummer aus `OPENA4.JSON` wieder her und zeigt den Platz als belegt. Kopierst du einen solchen Spielstand von Hand ins
+Original, bietet es ihn schlicht nicht an; es entsteht kein Schaden.
+
+## Was abgelehnt wird
+
+Eine Karte, die mehr als 511 Stapel braucht, kann nicht ins Original oder in ein Mod-Paket:
+
+| Aktion | Ergebnis |
+|---|---|
+| Export als Ordner `MAPnn` | abgelehnt (die Meldung nennt die Option) |
+| Export als Szenario-Spielstand `SAVnn` | abgelehnt |
+| **In DOSBox kopieren** | abgelehnt |
+| Export als Mod-Paket | abgelehnt |
+| Laden in OpenA4 **bei ausgeschalteter Option** | abgelehnt, mit Nennung der Option (ein damit gemachter Spielstand trägt sie und lädt normal) |
+| `openA4-cli sim run` | abgelehnt (liest nur das Format des Originals) |
+
+Die Prüfung des Editors meldet eine solche Karte als Regel `R-UNLIMITED-CATALOGUE`: als *Info* im Editor, als *Fehler*,
+wenn du den Ordner für den Export prüfst.
+
+## Zurück unter die Grenze
+
+Du kannst die Erweiterung jederzeit wieder verlassen, sobald die Karte passt:
+
+1. Verringere die Zahl der verschiedenen Stapel auf **511 oder weniger**: gleiche Bodenvarianten wiederverwenden,
+   selten genutzte Varianten entfernen (die Editor-Funktion „Zellen mit diesem Eintrag finden“ markiert, wo ein Stapel
+   benutzt wird) oder ähnliche Böden zusammenlegen.
+2. Speichern. Die Karte wird in die Originaldateien zusammengepackt, und der Teil `catalogue` verschwindet aus
+   `OPENA4.JSON`.
+3. Jetzt kannst du die Option ausschalten, und die Karte lässt sich wieder ins Original, nach DOSBox und als Mod-Paket
+   exportieren. Solange die Karte noch mehr als 511 Stapel braucht, wird das Ausschalten abgelehnt.
+
+## Offene Punkte
+
+Das Dateilayout der Erweiterung hat das Projekt am 05.12.2026 festgelegt; die Prüfung durch den Eigentümer steht noch
+aus (Alternativen waren eine eigene Binärdatei und das Ablegen der Zusatzbits dort, wo das Original sie unbemerkt
+falsch läse). Siehe [Eigene Karte bauen](/open-atrain4/de/modding/map-editor/) für den Editor und die
+Notizen zum Speicherformat im Repository für das genaue Layout.

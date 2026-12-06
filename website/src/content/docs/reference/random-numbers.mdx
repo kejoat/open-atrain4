@@ -73,4 +73,31 @@ remake: the first ~450 game days, then the next ~450 run lower). <Status kind="c
 For side-by-side comparisons the original is patched to use the time of day instead (test patch `rng-gameclock`),
 and the remake's tests use the same rule.
 
+## Original, remake and the options: which clock is used?
+
+| You play … | The clock inside every dice roll | Same clicks, same result? |
+| --- | --- | --- |
+| **the original** (DOS program, also in DOSBox; the "Classic" game) | the PC's real-time timer ticks since start-up | No |
+| **OpenA4, default** (this includes the Classic 640×480 screen: that is only a display option and does not touch the dice) | the **nominal clock**: a counter that runs with the game, 18.2 ticks per second as if each game day took 4 real seconds | Yes |
+| **OpenA4 with the rule option *Real-time random*** (Gameplay tweaks) | a real-time clock at 18.2 ticks per second, like the original | No |
+| **Test runs** of the project (comparison with the original, `openA4-cli sim run`) | the game's time of day, the same rule the patched original uses | Yes (not a mode for playing) |
+
+- **Why the nominal clock is the default:** you can replay a game, share a save and get the same result, and bug reports
+  can be reproduced, yet the dice keep the original's character.
+- **What it means for share prices:** every working day each company's price gets a small random push at 4:00. If the
+  clock stood still between two price rounds, every company would get the same push every day and the market would
+  drift in one direction. The original's clock keeps moving, so the pushes average out; the nominal clock moves too
+  (about 72 or 73 ticks per game day), so prices behave like the original's, but reproducibly. Like the original it has
+  two "halves": the market stands somewhat higher during the first ~450 game days of a session and somewhat lower
+  during the next ~450, then it repeats.
+- **Saved:** the clock's counter is stored in the remake's extra save file `OPENA4.JSON` (as `rng.ticks`), next to the
+  state of the random generator. A loaded game continues exactly where the saved one stood. A save without this entry
+  (made by the original or an older version) starts the counter at 0, like the original does after a program start.
+- **Pauses** (menus, message boxes) do not advance the nominal clock; in the original the real-time clock runs on while
+  you look at a menu.
+- The rule option *Real-time random* is off by default; switching it on gives up reproducibility.
+
+This is a recorded decision of the project (made on 2026-12-06 and still open for the owner's review): the reference
+pace of 4 real seconds per game day and continuing the counter from the save are the points that may still change.
+
 Technical details: [random number specification](https://github.com/kejoat/open-atrain4/blob/main/docs/spec/rng.md).

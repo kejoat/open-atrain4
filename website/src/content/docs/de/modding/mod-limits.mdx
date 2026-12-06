@@ -1,0 +1,218 @@
+---
+title: Mod-Grenzen
+description: Jede Grenze, an die ein Mod des Remakes OpenA4 stößt, mit den genauen Werten und was passiert, wenn sie erreicht wird - Skripte, Dialoge, Pakete, JSON, Regeln, Grafik und der Mod-Index.
+sidebar:
+  order: 8
+  label: "Mod-Grenzen"
+---
+
+import Status from '../../../../components/Status.astro';
+
+OpenA4 lässt einen Mod weder das Spiel abstürzen oder einfrieren noch den Bildschirm des Spielers füllen. Deshalb hat
+jeder Weg, auf dem ein Mod ins Spiel gelangt, eine feste Grenze. Diese Seite listet alle auf. Die Werte stammen aus dem
+Code des Spiels und seiner Mod-Dokumentation <Status kind="code" />. Gezählt wird in Anweisungen, Bytes und Stück,
+nie in Sekunden; ein Mod verhält sich also auf einem langsamen und einem schnellen PC gleich.
+
+**Den eigenen Mod prüfen:** `openA4-cli mod check <Ordner oder .zip>` (siehe das [Ende dieser Seite](#einen-mod-gegen-die-grenzen-prüfen)).
+
+So liest du die Spalte „Bei Überschreitung“:
+
+- **abgelehnt** = die Datei oder das Paket wird nicht benutzt, das Spiel protokolliert den Grund (Mod-ID, Version, Datei,
+  Wert) und zeigt bei einem ganzen Paket beim Spielstart ein Meldungsfenster.
+- **Fehler** = ein Lua-Fehler: Der aktuelle Aufruf endet, nichts davon wird angewendet, und er zählt zu den
+  [drei Fehlern, die den Mod anhalten](#anhalten).
+- **Abbruch** = der Aufruf wird sofort gestoppt und der Mod sofort angehalten (`pcall` kann das nicht abfangen).
+
+## Lua-Skripte
+
+| Grenze | Wert | Bei Überschreitung |
+|---|---|---|
+| Anweisungsbudget | etwa **10.000.000** Lua-Anweisungen pro Aufruf (ein Hook, das Hauptskript); geprüft in Schritten zu 1.000 | **Abbruch**, Mod angehalten |
+| Arbeit von Bibliotheksfunktionen | `string.rep`, `table.concat`, `table.move`, `table.sort`, `table.insert` / `remove` zählen nach ihrer Arbeit; jeder Schritt von `string.find` / `match` / `gmatch` / `gsub` zählt | verbraucht das Budget (**Abbruch**), ein stark zurücksetzendes Muster kann das Spiel also nicht einfrieren |
+| Zeichenketten | eine neue Zeichenkette ab 1 KiB kostet 1 Anweisung je 16 Bytes; `utf8.len`, `utf8.codepoint`, `utf8.offset`, `utf8.codes`, `string.byte`, `string.unpack` kosten die gelesenen Bytes; der Vergleich langer Zeichenketten kostet die verglichenen Bytes | verbraucht das Budget |
+| Längste Zeichenkette | **1 MiB** (1.048.576 Bytes) | **Abbruch** (Speicherabbruch, die Meldung nennt die Grenze) |
+| Speicher | **64 MiB** pro Mod und Kontext (Sim und UI haben je einen eigenen Lua-Zustand) | **Abbruch**, Mod angehalten |
+| Fehler | **3** Skriptfehler pro Kontext | Mod für den Rest des Spiels [angehalten](#anhalten) |
+| Fehlertext im Protokoll | nach 1.024 Bytes abgeschnitten (Protokollausgabe des Skripts nach 4.096), Steuerzeichen maskiert | abgeschnitten |
+| Kompiliertes Lua | abgelehnt, nur Quelldateien | `require` schlägt fehl |
+| `require`-Namen | nur Buchstaben, Ziffern, `_` und `.`, Dateien aus dem eigenen Paket | Fehler |
+| `x ^ y` | nur ganzzahlige Exponenten | Fehler |
+| Sim-Kontext: fehlende Funktionen | `math.random`, `sin cos tan asin acos atan exp log` und die `string.pack`-Optionen `l`, `L`, `T`, `!` ohne Größe gibt es nicht oder sie werden abgelehnt (ihre Ergebnisse unterscheiden sich zwischen PCs) | Fehler |
+
+## Effekte und Ereignisse (Sim-Skripte)
+
+| Grenze | Wert | Bei Überschreitung |
+|---|---|---|
+| Effekte pro Handler-Aufruf | **256** | Fehler, kein Effekt des Handlers wird angewendet |
+| davon `oa4.events.emit` | **16** pro Aufruf | Fehler |
+| davon Meldungsfenster (`oa4.messages.show`) | **4** pro Aufruf | Fehler |
+| Ereignisse pro Verteilrunde | **4.096** | spätere Emits werden verworfen und protokolliert |
+| Tiefe von Ereignissen, die aus Handlern gesendet werden | **8** | der tiefere Emit wird abgelehnt |
+| Meldungsfenster, die auf den Spieler warten | **32** | spätere werden verworfen |
+| Betrag einer Buchung | höchstens **999.999.999** | Fehler |
+| Text-Schlüssel | höchstens **64** Zeichen | Fehler |
+| Ereignisname | höchstens **128** Zeichen (`<Mod-ID>.<Name>`) | Fehler |
+| Ereignis-Nutzdaten | bis zu **4** ganze Zahlen | Fehler |
+| Effektwerte | jeder Effekt wird auf Wertebereich geprüft; die Effekte eines Handlers gelten ganz oder gar nicht | Fehler |
+
+## Gespeicherte Daten (`oa4.storage`)
+
+| Grenze | Wert | Bei Überschreitung |
+|---|---|---|
+| Gesamtgröße | **1 MiB** | Schreiben schlägt fehl (Fehler) |
+| Zeichenketten und Schlüssel | je **64 KiB** | Fehler |
+| Verschachtelungstiefe | **16** Ebenen | Fehler |
+| Erlaubte Werte | Wahrheitswerte, ganze Zahlen, Zeichenketten, Tabellen mit ganzzahligen oder Text-Schlüsseln; **keine Kommazahlen**, Funktionen oder Metatabellen | Fehler |
+| `OPENA4.JSON` eines Spielstands | nur bis **64 MiB** gelesen; höchstens **256** Mod-Einträge, **1.024** wartende Ereignisse (nur bekannte Ereignis-Hooks, Namen bis 128 Zeichen), **256** unbekannte Schlüssel je Objekt | der Überschuss wird verworfen oder die Datei nicht gelesen; das Protokoll sagt, was |
+
+## Fenster, Dialoge und Befehle (UI-Skripte)
+
+| Grenze | Wert | Bei Überschreitung |
+|---|---|---|
+| Spielerbefehle (`oa4.commands.*`) pro UI-Aufruf | **64** | der 65. ist ein Fehler |
+| Mod-Befehle, die das Spiel pro Tick annimmt | **256** (über alle UI-Aufrufe) | der Rest wird verworfen, eine Warnung pro Tick im Protokoll |
+| Offene Dialoge pro Mod | **4** | Fehler |
+| Dialoge hintereinander aus `on_close`-Handlern | **16** (jeder öffnet sich, wenn der Spieler den letzten schloss) | der 17. ist ein Fehler |
+| Felder pro Dialog | **8** Zahlenfelder | Fehler |
+| Schaltflächen pro Dialog | **4** (keine: eine OK-Schaltfläche mit der ID `ok`) | Fehler |
+| Wertebereich eines Felds | `min` ist standardmäßig 0, `max` **999.999.999**, `value` gleich `min` | begrenzt |
+| Feld- und Schaltflächen-IDs | höchstens **32** Zeichen | Fehler |
+| Beschriftungen | nach **33** Zeichen (Felder) und **24** Zeichen (Schaltflächen) abgeschnitten | abgeschnitten |
+| Dialogtext | über **12** Zeilen erscheinen Rollpfeile | scrollbar |
+| Text, der in ein Fenster gelangt | nach **4.096** Bytes abgeschnitten; Steuerzeichen werden zu `?` | abgeschnitten |
+| Wartende Meldungen (UI) | **32** über alle Mods | spätere werden verworfen |
+| Extras-Einträge pro Mod | **16** | Fehler |
+
+## Pakete und Zip-Dateien
+
+| Grenze | Wert | Bei Überschreitung |
+|---|---|---|
+| Dateitypen | `json lua png wav flac ogg txt md`, Lizenz- und Readme-Dateien ohne Endung (`LICENSE`, `LICENCE`, `COPYING`, `README`, `NOTICE`, `AUTHORS`) und in `maps/` die Dateinamen der Originalkarten (`AV.DAT`, `MA.DAT`, ...) | Paket abgelehnt |
+| Pfadlänge | höchstens **255** Zeichen | abgelehnt |
+| Pfadzeichen | nur ASCII; `/` als Trenner; **keine Backslashes**, Laufwerksbuchstaben, absolute Pfade, `..`- oder `.`-Teile, leere Teile, Namen mit Punkt oder Leerzeichen am Ende, die Zeichen `: * ? " < > \|` oder Windows-Gerätenamen (`CON`, `NUL`, `COM1`, ...) | abgelehnt |
+| Groß-/Kleinschreibung | zwei Pfade, die sich nur darin unterscheiden, sind nicht erlaubt | abgelehnt |
+| Sonderdateien | keine symbolischen Links, Junctions oder andere Sonderdateien | abgelehnt |
+| Zip: Einträge | höchstens **10.000** | abgelehnt, bevor eine Datei gelesen wird |
+| Zip: Größe einer Datei | höchstens **128 MiB** | abgelehnt |
+| Zip: Gesamtgröße | höchstens **512 MiB** | abgelehnt |
+| Zip: Kompressionsverhältnis | höchstens **100:1** für jede Datei ab 64 KiB und für das ganze Zip | abgelehnt (Schutz vor Zip-Bomben) |
+| Zip: Verfahren | nur gespeichert oder Deflate; keine Verschlüsselung | abgelehnt |
+| Zip: falsche Köpfe | eine Datei, die mehr Daten liefert als ihr Kopf sagt, wird gestoppt | abgelehnt |
+| Dateien des Originalspiels | keine Datei darf Größe und SHA-256 einer Datei einer bekannten Ausgabe haben | abgelehnt, die Meldung nennt die Originaldatei |
+| `mod.json` auf oberster Ebene | erforderlich | abgelehnt |
+
+Unter Windows schreibt `Compress-Archive` der PowerShell 5.1 Backslashes; nimm PowerShell 7, 7-Zip oder „Senden an“ im
+Explorer (siehe [Verpacken](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/mod-check.md#packaging), englisch).
+
+## JSON-Dateien und das Manifest
+
+| Grenze | Wert | Bei Überschreitung |
+|---|---|---|
+| `mod.json` | höchstens **1 MiB** | abgelehnt |
+| Regel-Patches, `texts/<Sprache>.json`, `maps/<Ordner>/map.json` | je höchstens **4 MiB** | abgelehnt |
+| Werte pro JSON-Dokument | höchstens **500.000** | abgelehnt |
+| Verschachtelung | höchstens **64** Ebenen | abgelehnt |
+| Doppelte Schlüssel, Kommentare, Kommas am Ende | nicht erlaubt (strenges JSON, UTF-8) | abgelehnt |
+| Aufgelistete Probleme pro Datei | die ersten **50** | der Rest wird nicht gelistet |
+| Mod-`id` | **2 bis 48** Zeichen: `a-z`, `0-9`, `_`, beginnend mit einem Buchstaben; nicht `opena4`, `vanilla`, `core`, `game`, `mods` | abgelehnt |
+| `name` | höchstens **48** Zeichen | abgelehnt |
+| `description` | höchstens **2.000** Zeichen je Sprache | abgelehnt |
+| `authors` | mindestens 1, je **1 bis 64** Zeichen | abgelehnt |
+| Version | `MAJOR.MINOR.PATCH` (optional `-prerelease`), höchstens **9** Ziffern je Zahl, keine führenden Nullen, kein `+build` | abgelehnt |
+| Pfade in `contents` | höchstens **200** Zeichen, beginnend mit Buchstabe, Ziffer oder `_` | abgelehnt |
+| Einstellungen | höchstens **64**; ID höchstens **32** Zeichen; `choice` braucht mindestens 2 verschiedene Auswahlwerte | abgelehnt |
+| Unbekannte Felder | nicht erlaubt (eigene Daten in Schlüsseln, die mit `x-` beginnen) | abgelehnt |
+
+## Regel-Patches
+
+| Grenze | Wert | Bei Überschreitung |
+|---|---|---|
+| Werte | nur **ganze Zahlen** (`1.5`, `"5"`, `true` werden abgelehnt) | die ganze Datei wird übersprungen |
+| Schlüssel | müssen im Katalog stehen (`openA4-cli mod rules` listet alle 1.478 Schlüssel der Katalogversion 1) | die ganze Datei wird übersprungen |
+| Bereich jedes Schlüssels | was das Feld des Originals aufnehmen kann (u8, i8, u16, i16, i32 oder seine Bits; Teiler beginnen bei 1), je Schlüssel in der [Regelreferenz](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/rules.md) (englisch) | die ganze Datei wird übersprungen |
+| Dateien | ganz oder gar nicht angewendet | das Spiel läuft ohne diese Datei weiter |
+| Zwei Mods setzen einen Schlüssel auf verschiedene Werte | der spätere Mod in der Ladereihenfolge gewinnt | eine Warnung nennt beide |
+
+## Texte
+
+| Grenze | Wert | Bei Überschreitung |
+|---|---|---|
+| Zeichen | nur Zeichen der Spielschrift (keine Kleinbuchstaben; keine Steuerzeichen) | dieser Text wird abgelehnt (höchstens 50 Ablehnungen je Datei gelistet) |
+| Meldungstext (`DIALH.TXT`, `DIALF.TXT`) | höchstens **77** Zeichen | abgelehnt |
+| Sprechertitel (`PNAME.TXT`) | höchstens **31** Zeichen | abgelehnt |
+| Fensterzeilen (`fmt`) | so lang wie das Original oder, bei Schaltfläche oder Titel, so lang wie ihr Kasten breit ist (8 Bildpunkte je Zeichen) | abgelehnt |
+
+## Bilder, Sprites, Schriften, Klänge und HD-Grafik
+
+| Grenze | Wert | Bei Überschreitung |
+|---|---|---|
+| PNG-Größe, 1x-Grafik | genau die Größe des Originals (im Kopf geprüft, bevor das Bild entpackt wird) | Datei nicht benutzt |
+| PNG-Farben, 1x-Grafik | indiziert mit der Palette, mit der das Original gezeichnet wird (verglichen mit 6 Bit pro Kanal); in Sprites ist nur Index 0 durchsichtig | Datei nicht benutzt |
+| PNG-Aufbau | genau ein `IHDR` (zuerst), genau ein `PLTE` vor den Bilddaten, `tRNS` nicht länger als die Palette | Datei nicht benutzt |
+| PNG-Seiten | höchstens **4.096** Bildpunkte | Datei nicht benutzt |
+| Paletten | eine Paletten-PNG mit allen 256 Einträgen; höchstens 1 Million Bildpunkte | Datei nicht benutzt |
+| HD-Grafik (`hd/<k>x/`) | k = **2, 3 oder 4**; Größe genau k-mal das Original (Sprites 32 x k breit); indiziert oder Echtfarben RGB / RGBA mit Alpha nur 0 oder 255; nicht verzahnt | Datei nicht benutzt, es wird die Grafik des nächsten Mods darunter oder das Original gezeichnet |
+| Schriften | 1-Bit-PNG, Zeichen 8 Bildpunkte breit in Reihen zu 16, Blatt genau 128 Bildpunkte breit | Datei nicht benutzt |
+| Klänge (WAV) | unkomprimiertes PCM, 8 oder 16 Bit, Mono oder Stereo, **4.000 bis 48.000 Hz**, höchstens **10 Minuten** | Datei nicht benutzt |
+| Klänge (FLAC) | CD-Format (16 Bit, Stereo, 44.100 Hz), gültige Rahmenprüfsummen, höchstens 10 Minuten (Dekodieren stoppt nach 10 Minuten + 1 s) | Datei nicht benutzt |
+| WAV und FLAC für denselben Klang | die WAV-Datei wird benutzt | |
+
+Jede abgelehnte Datei wird mit Mod, Datei und Werten protokolliert; das Spiel nimmt dieselbe Datei vom nächsten Mod
+darunter oder vom Original.
+
+## Karten
+
+| Grenze | Wert | Bei Überschreitung |
+|---|---|---|
+| Ordnername | nicht `MAP01` bis `MAP99` | abgelehnt |
+| Kartendateien | alle 13 Dateien in exakt den Größen des Originals; keine Datei gleich einer Originalkartendatei | abgelehnt |
+| Name | höchstens **24** Zeichen der Spielschrift | abgelehnt |
+| `scenario` | 1 bis 10 | abgelehnt |
+| Startgeld (`remake_only`) | 0 bis 2.000.000.000 (Einheiten zu 10 DM) | abgelehnt |
+| Startdatum (`remake_only`) | Jahr 1 bis 999 | abgelehnt |
+| Verschiedene Zellstapel | 511 (mehr nur mit dem [unbegrenzten Katalog](/open-atrain4/de/modding/unlimited-catalogue/) des Remakes, den ein Mod-Paket nicht tragen kann) | Prüffehler |
+
+## Der Online-Mod-Index
+
+| Grenze | Wert | Bei Überschreitung |
+|---|---|---|
+| `index.json` | höchstens **4 MiB** | abgelehnt |
+| Signaturdatei | höchstens **4 KiB**, genau die vier minisign-Zeilen | abgelehnt |
+| Signatur | minisign (Ed25519), geprüft, **bevor** der Index gelesen wird | abgelehnt |
+| Ablauf | erforderlich; höchstens **366 Tage** nach der `generated`-Zeit des Index (`mod index build` schreibt standardmäßig 30 Tage, höchstens 365) | ein abgelaufener Index wird abgelehnt, auch aus dem Zwischenspeicher |
+| `sequence` | darf für einen Signaturschlüssel oder eine Adresse nicht zurückgehen | abgelehnt (Rollback-Schutz) |
+| Mods in einem Index | höchstens **5.000**; höchstens **100** Versionen je Mod | abgelehnt |
+| Adresslänge | höchstens **2.048** Zeichen | abgelehnt |
+| Name | Indexname höchstens 64 Zeichen; Mod-Name höchstens 48; Beschreibung höchstens 2.000; höchstens 64 Autoren | abgelehnt |
+| Paket | im Index angegebene Größe, **1 Byte bis 512 MiB**; SHA-256 und Paket-Hash müssen stimmen | Installation abgelehnt |
+| Übertragung | nur HTTPS (ein `file://`-Index darf `file://`-Pakete nutzen); Verbindungs-Zeitlimit 30 s, mindestens 1 KiB/s über 60 s, insgesamt 1 Stunde | Download abgebrochen |
+| Nach dem Download | das Paket durchläuft alle oben genannten Paketregeln | abgelehnt |
+
+## Anhalten
+
+Das Spiel hört nie wegen eines Mods auf. Ein Skriptfehler beendet den aktuellen Aufruf; seine Effekte werden nicht
+angewendet (ein fehlerhafter Filter wird übersprungen, der Wert geht unverändert weiter). Nach dem **dritten Fehler**
+in einem Kontext oder **sofort** nach einem Budget- oder Speicherabbruch wird der Mod **für den Rest des Spiels
+angehalten**: Seine Hooks werden übersprungen, das Protokoll nennt den Grund, und ein Meldungsfenster informiert den
+Spieler (zum Beispiel *MOD MY_MOD 1.0.0 ANGEHALTEN: 3 SKRIPTFEHLER, ZULETZT IN TIME.MONTH. DETAILS IM LOG.*). Fehlerzahl
+und Anhalten des Sim-Kontexts werden mit dem Spiel gespeichert, ein geladenes Spiel hält den Mod also beim selben
+Fehler an; der UI-Kontext zählt seine Fehler selbst und beginnt neu, wenn das Spiel geschlossen und wieder gestartet
+wird. Das Protokoll (`<Benutzerordner>/logs/openA4.log`) enthält je Fehler einen Eintrag: Mod, Version, Hook,
+Spieldatum, die Zähler für Anweisungen und Speicher und den Lua-Stapel.
+
+## Einen Mod gegen die Grenzen prüfen
+
+```
+openA4-cli mod validate <Ordner oder .zip>    Paketregeln, Dateitypen, Zip-Grenzen, mod.json
+openA4-cli mod check <Ordner oder .zip>       alles: Paket, Versionsverträglichkeit, Regel-Patches,
+                                              Texte, Karten, Skripte (Budget), Lint und ein Testspiel
+openA4-cli mod check <Mod> --strict           auch Warnungen lassen die Prüfung scheitern
+openA4-cli mod check <Mod> --days 400         ein längerer Determinismus-Lauf (Standard 120, 0 bis 3.650)
+```
+
+`mod check` führt dein Skript in der echten Sandbox mit dem echten Budget und der echten Speichergrenze aus, spielt ein
+Testspiel dreimal (mit Speichern und Laden in der Mitte) und vergleicht sie. Die Lint-Stufe liest höchstens 1 MiB einer
+Datei und listet höchstens 500 Funde je Datei. Was deine Spieldaten braucht (Regelwerte gegen deine eigene `_.EXE`,
+Grafikgrößen und Paletten gegen die Originale, Kartendateien), kann sie nicht prüfen; das Spiel prüft es beim Laden des
+Mods und protokolliert jedes Problem. Ausführlich: [Anleitung zu mod check](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/mod-check.md)
+und [Skriptregeln](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/scripting.md) (beide englisch).

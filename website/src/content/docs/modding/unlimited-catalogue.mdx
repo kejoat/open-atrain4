@@ -1,0 +1,86 @@
+---
+title: Unlimited catalogue (more than 511 ground types)
+description: What the 511 limit of the original's maps is, what the OpenA4 option "unlimited catalogue" does, how such maps are saved, what cannot be exported and how to get back under the limit.
+sidebar:
+  order: 7
+  label: "Unlimited catalogue"
+---
+
+import Status from '../../../components/Status.astro';
+
+This page is for map makers and for players who load maps with a lot of different ground. The option exists only in the
+OpenA4 remake; the original game never has it.
+
+## What the 511 limit is
+
+Every map cell points to an entry of a **catalogue** of cell stacks: a stack is the list of pictures (ground, slope,
+building parts) that make up one cell. Identical stacks share one entry, so a field of the same grass costs a single
+entry. The original's file format has room for **512 entries, and entry 0 is the empty "void" row, so 511 are usable**. <Status kind="code" />
+
+- The limit counts **different stacks**, not buildings or cells: a map can have all 16,384 cells filled and still stay
+  well below it.
+- It comes from the file format (a cell type has 9 bits), so it applies to the original's own maps too. It is not a
+  limit of the screen or of memory.
+- In the editor the Catalogue panel shows `used / 512`; when it is full, painting is refused with "511 of 511 stacks in
+  use". In the game, building tools refuse when the catalogue is nearly full.
+- The separate list of track stacks (1,023) keeps its limit with the option.
+
+## What the option does
+
+The rule option **Unlimited catalogue** (remake-only, off by default) lifts the limit **up to 32,768 stacks**:
+
+- In the map editor: the check box *Unlimited catalogue (remake-only)* in the Catalogue panel.
+- In the game: *Gameplay tweaks* (`tweak.unlimited_catalogue`), chosen when you start a new game; a save carries the
+  option, so it loads with it.
+- The "catalogue nearly full" refusals of the building and station tools are off while it is on.
+- The counters of how often each stack is used are derived data and are recounted on every load and save.
+
+Turning the option on **changes nothing by itself**: as long as 511 stacks are enough, the map is compacted into them
+and written as plain original files, byte for byte as before.
+
+## How such a map is saved
+
+A map or save that really **needs** more than 511 stacks is written in two parts <Status kind="code" />:
+
+1. **The original's files** (`MB.DAT`, `MR.DAT`, `DB.DAT`, `DC.DAT`, `AV.DAT` and the rest, all in their usual sizes)
+   hold everything that fits, including the first 512 catalogue rows.
+2. **`OPENA4.JSON`**, the remake's extra file next to the save, carries the rest in an object `catalogue` (the extra
+   rows and the upper bits of each cell's type) and the marker `remake_only`.
+
+**What the original shows:** the scenario number in `AV.DAT` is written as 0, so the original game lists the slot as an
+**empty slot** and refuses to load it, instead of misreading the map's cells as wrong ground. The remake restores the
+number from `OPENA4.JSON` and lists the slot as used. If you copy such a save to the original by hand, the original
+simply does not offer it; no damage is done.
+
+## What is refused
+
+A map that needs more than 511 stacks cannot go to the original or into a mod package:
+
+| Action | Result |
+|---|---|
+| Export as `MAPnn` folder | refused (the message names the option) |
+| Export as scenario save `SAVnn` | refused |
+| **Copy to DOSBox** | refused |
+| Export as mod package | refused |
+| Loading in OpenA4 **with the option off** | refused, naming the option (a save made with it carries it and loads normally) |
+| `openA4-cli sim run` | refused (it reads only the original's format) |
+
+The editor's validator reports such a map as rule `R-UNLIMITED-CATALOGUE`: an *info* line in the editor, an *error* if
+you validate the folder for export.
+
+## Going back under the limit
+
+You can leave the extension again at any time the map fits:
+
+1. Reduce the number of different stacks to **511 or fewer**: reuse the same ground variants, remove rarely used
+   variants (the editor's "Find cells using entry" marks where a stack is used), or merge look-alike ground.
+2. Save. The map is compacted into the original's files and the `catalogue` part disappears from `OPENA4.JSON`.
+3. Now you can switch the option off, and the map can be exported to the original, to DOSBox and as a mod package
+   again. While the map still needs more than 511 stacks, switching the option off is refused.
+
+## Open points
+
+The file layout of the extension was decided by the project on 2026-12-05 and is still open for the owner's review (the
+alternatives were a separate binary file and storing the extra bits where the original would misread them silently). See
+[Make your own map](/open-atrain4/modding/map-editor/) for the editor and the repository's save format notes for the
+exact layout.

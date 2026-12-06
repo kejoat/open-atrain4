@@ -1,0 +1,217 @@
+---
+title: Mod limits
+description: Every limit a mod of the OpenA4 remake runs into, with the exact values and what happens when it is hit - scripts, dialogs, packages, JSON, rules, art and the mod index.
+sidebar:
+  order: 8
+  label: "Mod limits"
+---
+
+import Status from '../../../components/Status.astro';
+
+OpenA4 never lets a mod crash the game, hang it, or fill the player's screen, so every way a mod can reach the game has a
+fixed limit. This page lists them all. The values are taken from the game's code and its mod documentation
+<Status kind="code" />. The limits are counted in instructions, bytes and items, never in seconds, so a mod behaves the
+same on a slow and on a fast PC.
+
+**How to check your mod against them:** `openA4-cli mod check <folder or .zip>` (see the [end of this page](#checking-a-mod-against-the-limits)).
+
+How to read the "when hit" column:
+
+- **rejected** = the file or package is not used, the game logs the reason (mod id, version, file, value) and, for a
+  whole package, shows a message box when a game starts.
+- **error** = a Lua error: the current call ends, nothing it did is applied, and it counts toward the
+  [three errors that suspend the mod](#suspension).
+- **abort** = the call is stopped at once and the mod is suspended immediately (`pcall` cannot catch it).
+
+## Lua scripts
+
+| Limit | Value | When hit |
+|---|---|---|
+| Instruction budget | about **10,000,000** Lua instructions per call (a hook, the main chunk); checked in steps of 1,000 | **abort**, mod suspended |
+| Work done by library functions | `string.rep`, `table.concat`, `table.move`, `table.sort`, `table.insert` / `remove` count by the work they do; every step of `string.find` / `match` / `gmatch` / `gsub` counts | uses up the budget (**abort**), so a badly backtracking pattern cannot freeze the game |
+| Strings | a new string of 1 KiB or more costs 1 instruction per 16 bytes; `utf8.len`, `utf8.codepoint`, `utf8.offset`, `utf8.codes`, `string.byte`, `string.unpack` cost the bytes they read; comparing long strings costs the bytes compared | uses up the budget |
+| Longest string | **1 MiB** (1,048,576 bytes) | **abort** (memory abort, the message names the limit) |
+| Memory | **64 MiB** per mod and context (sim and ui each have their own Lua state) | **abort**, mod suspended |
+| Errors | **3** script errors per context | mod [suspended](#suspension) for the rest of the game |
+| Error text in the log | cut after 1,024 bytes (script log output after 4,096), control characters shown escaped | cut |
+| Compiled Lua | refused, only source files | `require` fails |
+| `require` names | letters, digits, `_` and `.` only, files from your own package | error |
+| `x ^ y` | whole-number exponents only | error |
+| Sim context: missing functions | `math.random`, `sin cos tan asin acos atan exp log`, and `string.pack` options `l`, `L`, `T`, `!` without a size do not exist or are refused (their results differ between PCs) | error |
+
+## Effects and events (sim scripts)
+
+| Limit | Value | When hit |
+|---|---|---|
+| Effects per handler call | **256** | error, none of the handler's effects is applied |
+| of them `oa4.events.emit` | **16** per call | error |
+| of them message boxes (`oa4.messages.show`) | **4** per call | error |
+| Events dispatched per flush | **4,096** | later emits are dropped and logged |
+| Depth of events emitted from handlers | **8** | the deeper emit is refused |
+| Message boxes waiting for the player | **32** | later ones are dropped |
+| Amount of one booking effect | at most **999,999,999** | error |
+| Text key | at most **64** characters | error |
+| Event name | at most **128** characters (`<mod id>.<name>`) | error |
+| Event payload | up to **4** integers | error |
+| Effect values | every effect is range-checked; a handler's effects are applied all or nothing | error |
+
+## Saved data (`oa4.storage`)
+
+| Limit | Value | When hit |
+|---|---|---|
+| Total size | **1 MiB** | the write fails (error) |
+| Strings and keys | **64 KiB** each | error |
+| Nesting depth | **16** levels | error |
+| Allowed values | booleans, integers, strings, tables with integer or string keys; **no floats**, functions or metatables | error |
+| `OPENA4.JSON` of a save | read only up to **64 MiB**; at most **256** mod records, **1,024** pending events (known event hooks only, names up to 128 characters), **256** unknown keys per object | the surplus is dropped or the file is not read; the log says what |
+
+## Windows, dialogs and commands (ui scripts)
+
+| Limit | Value | When hit |
+|---|---|---|
+| Player commands (`oa4.commands.*`) per ui call | **64** | the 65th is an error |
+| Mod commands the game accepts per tick | **256** (over all ui calls) | the rest is dropped, one warning per tick in the log |
+| Open dialogs per mod | **4** | error |
+| Dialogs in a row from `on_close` handlers | **16** (each is opened when the player closed the last) | the 17th is an error |
+| Fields per dialog | **8** number fields | error |
+| Buttons per dialog | **4** (none: one OK button with the id `ok`) | error |
+| Field value range | `min` defaults to 0, `max` to **999,999,999**, `value` to `min` | clamped |
+| Field and button ids | at most **32** characters | error |
+| Labels | cut after **33** characters (field labels) and **24** characters (button labels) | cut |
+| Dialog text | longer than **12** lines: scroll arrows appear | scrolls |
+| Text that reaches a window | cut after **4,096** bytes; control characters become `?` | cut |
+| Messages waiting (ui) | **32** over all mods | later ones are dropped |
+| Extras entries per mod | **16** | error |
+
+## Packages and zip files
+
+| Limit | Value | When hit |
+|---|---|---|
+| File types | `json lua png wav flac ogg txt md`, licence and readme files without extension (`LICENSE`, `LICENCE`, `COPYING`, `README`, `NOTICE`, `AUTHORS`), and inside `maps/` the original map file names (`AV.DAT`, `MA.DAT`, ...) | package rejected |
+| Path length | at most **255** characters | rejected |
+| Path characters | ASCII only; `/` as separator; **no backslashes**, drive letters, absolute paths, `..` or `.` parts, empty parts, names ending in a dot or space, the characters `: * ? " < > \|`, or Windows device names (`CON`, `NUL`, `COM1`, ...) | rejected |
+| Case | two paths that differ only in letter case are not allowed | rejected |
+| Special files | no symbolic links, junctions or other special files | rejected |
+| Zip: entries | at most **10,000** | rejected before any file is read |
+| Zip: size of one file | at most **128 MiB** | rejected |
+| Zip: total size | at most **512 MiB** | rejected |
+| Zip: compression ratio | at most **100:1** for every file of 64 KiB or more and for the whole zip | rejected (zip bomb guard) |
+| Zip: method | stored or deflate only; no encryption | rejected |
+| Zip: lying headers | a file that produces more data than its header says is stopped | rejected |
+| Original game files | no file may match the size and SHA-256 of a file of any known edition | rejected, the message names the original file |
+| `mod.json` at the top level | required | rejected |
+
+On Windows, PowerShell 5.1's `Compress-Archive` writes backslashes; use PowerShell 7, 7-Zip or Explorer's "Send to"
+(see [packaging](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/mod-check.md#packaging)).
+
+## JSON files and the manifest
+
+| Limit | Value | When hit |
+|---|---|---|
+| `mod.json` | at most **1 MiB** | rejected |
+| Rule patches, `texts/<lang>.json`, `maps/<folder>/map.json` | at most **4 MiB** each | rejected |
+| Values per JSON document | at most **500,000** | rejected |
+| Nesting | at most **64** levels | rejected |
+| Duplicate keys, comments, trailing commas | not allowed (strict JSON, UTF-8) | rejected |
+| Problems listed per file | the first **50** | the rest is not listed |
+| Mod `id` | **2 to 48** characters: `a-z`, `0-9`, `_`, starting with a letter; not `opena4`, `vanilla`, `core`, `game`, `mods` | rejected |
+| `name` | at most **48** characters | rejected |
+| `description` | at most **2,000** characters per language | rejected |
+| `authors` | at least 1, each **1 to 64** characters | rejected |
+| Version | `MAJOR.MINOR.PATCH` (optionally `-prerelease`), at most **9** digits per number, no leading zeros, no `+build` | rejected |
+| Paths in `contents` | at most **200** characters, starting with a letter, digit or `_` | rejected |
+| Settings | at most **64**; id at most **32** characters; `choice` needs at least 2 distinct choices | rejected |
+| Unknown fields | not allowed (own data goes into keys starting with `x-`) | rejected |
+
+## Rule patches
+
+| Limit | Value | When hit |
+|---|---|---|
+| Values | **integers** only (`1.5`, `"5"`, `true` are refused) | the whole file is skipped |
+| Keys | must exist in the catalogue (`openA4-cli mod rules` lists all 1,478 keys of catalogue version 1) | the whole file is skipped |
+| Range of each key | what the original's own field can hold (u8, i8, u16, i16, i32 or its bits; divisors start at 1), listed per key in the [rules reference](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/rules.md) | the whole file is skipped |
+| Files | applied all or nothing | the game goes on without that file |
+| Two mods set a key to different values | the later mod in the load order wins | a warning names both |
+
+## Texts
+
+| Limit | Value | When hit |
+|---|---|---|
+| Characters | only characters of the game's font (no lower-case letters; no control characters) | that text is rejected (at most 50 rejections listed per file) |
+| Message text (`DIALH.TXT`, `DIALF.TXT`) | at most **77** characters | rejected |
+| Speaker title (`PNAME.TXT`) | at most **31** characters | rejected |
+| Window lines (`fmt`) | as long as the original or, for a button or title, as long as its box (8 pixels per character) | rejected |
+
+## Pictures, sprites, fonts, sounds and HD art
+
+| Limit | Value | When hit |
+|---|---|---|
+| PNG size, 1x art | exactly the original's size (checked in the header before the picture is unpacked) | file not used |
+| PNG colours, 1x art | indexed with the palette the original is drawn with (compared at 6 bits per channel); in sprites only index 0 is transparent | file not used |
+| PNG structure | exactly one `IHDR` (first), exactly one `PLTE` before the image data, `tRNS` no longer than the palette | file not used |
+| PNG sides | at most **4,096** pixels | file not used |
+| Palettes | a palette PNG with all 256 entries; at most 1 million pixels | file not used |
+| HD art (`hd/<k>x/`) | k = **2, 3 or 4**; size exactly k times the original (sprites 32 x k wide); indexed, or true colour RGB / RGBA with alpha 0 or 255 only; not interlaced | file not used, the next lower mod's art or the original is drawn |
+| Fonts | 1-bit PNG, glyphs 8 pixels wide in rows of 16, sheet exactly 128 pixels wide | file not used |
+| Sounds (WAV) | uncompressed PCM, 8 or 16 bit, mono or stereo, **4,000 to 48,000 Hz**, at most **10 minutes** | file not used |
+| Sounds (FLAC) | CD format (16 bit, stereo, 44,100 Hz), valid frame checksums, at most 10 minutes (decoding stops after 10 minutes + 1 s) | file not used |
+| Both WAV and FLAC for the same sound | the WAV is used | |
+
+Every rejected file is logged with the mod, the file and the values; the game takes the same file from the next mod
+below or from the original.
+
+## Maps
+
+| Limit | Value | When hit |
+|---|---|---|
+| Folder name | not `MAP01` to `MAP99` | rejected |
+| Map files | all 13 files with exactly the original's sizes; no file identical to an original map file | rejected |
+| Name | at most **24** characters of the game's font | rejected |
+| `scenario` | 1 to 10 | rejected |
+| Start cash (`remake_only`) | 0 to 2,000,000,000 (units of 10 DM) | rejected |
+| Start date (`remake_only`) | year 1 to 999 | rejected |
+| Different cell stacks | 511 (more only with the remake's [unlimited catalogue](/open-atrain4/modding/unlimited-catalogue/), which a mod package cannot carry) | validator error |
+
+## The online mod index
+
+| Limit | Value | When hit |
+|---|---|---|
+| `index.json` | at most **4 MiB** | refused |
+| Signature file | at most **4 KiB**, exactly the four minisign lines | refused |
+| Signature | minisign (Ed25519), checked **before** the index is read | refused |
+| Expiry | required; at most **366 days** after the index's `generated` time (`mod index build` writes 30 days by default, at most 365) | an expired index is refused, also from the cache |
+| `sequence` | must not go back for a signing key or an address | refused (rollback guard) |
+| Mods in an index | at most **5,000**; at most **100** versions per mod | refused |
+| Address length | at most **2,048** characters | refused |
+| Name | index name at most 64 characters; mod name at most 48; description at most 2,000; at most 64 authors | refused |
+| Package | size listed in the index, **1 byte to 512 MiB**; SHA-256 and package hash must match | install refused |
+| Transfer | HTTPS only (a `file://` index may use `file://` packages); connect timeout 30 s, at least 1 KiB/s over 60 s, 1 hour in total | download cancelled |
+| After download | the package goes through all package rules above | rejected |
+
+## Suspension
+
+The game never stops because of a mod. A script error ends the current call; its effects are not applied (a failing
+filter is skipped and the value goes on unchanged). After the **third error** in a context, or **at once** after a
+budget or memory abort, the mod is **suspended for the rest of the game**: its hooks are skipped, the log says why, and
+a message box tells the player (for example *MOD MY_MOD 1.0.0 SUSPENDED: 3 SCRIPT ERRORS, LAST IN TIME.MONTH. DETAILS
+IN THE LOG.*). The error count and the suspension of the sim context are saved with the game, so a loaded game
+suspends the mod at the same error; the ui context counts its own errors and starts again when the game is closed and
+reopened. The log (`<user dir>/logs/openA4.log`) holds one record per error: mod, version, hook, game date, the
+instruction and memory counters and the Lua traceback.
+
+## Checking a mod against the limits
+
+```
+openA4-cli mod validate <folder or .zip>      package rules, file types, zip limits, mod.json
+openA4-cli mod check <folder or .zip>         everything: package, version compatibility, rule patches,
+                                              texts, maps, scripts (budget), lint, and a test game
+openA4-cli mod check <mod> --strict           warnings fail the check too
+openA4-cli mod check <mod> --days 400         a longer determinism run (default 120, 0 to 3,650)
+```
+
+`mod check` runs your script in the real sandbox with the real budget and memory cap, plays a test game three times
+(including a save and load in the middle) and compares them. The lint stage reads at most 1 MiB of a file and lists at
+most 500 findings per file. It cannot check what needs your game data (rule values against your own `_.EXE`, art sizes
+and palettes against the originals, map files); the game checks those when it loads the mod and logs every problem.
+For a full description see the [mod check guide](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/mod-check.md)
+and the [script rules](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/scripting.md).

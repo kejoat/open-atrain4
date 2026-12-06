@@ -74,4 +74,33 @@ seit dem Start, im Remake die ersten ~450 Spieltage, die nächsten ~450 laufen n
 Für direkte Vergleiche wird das Original so gepatcht, dass es stattdessen die Uhrzeit nutzt (Test-Patch
 `rng-gameclock`); die Tests des Remakes nutzen dieselbe Regel.
 
+## Original, Remake und Optionen: welche Uhr gilt?
+
+| Sie spielen … | Die Uhr in jedem Würfelwurf | Gleiche Klicks, gleiches Ergebnis? |
+| --- | --- | --- |
+| **das Original** (DOS-Programm, auch in DOSBox; das „Classic“-Spiel) | die Timer-Ticks der PC-Uhr seit dem Start | Nein |
+| **OpenA4, Standard** (dazu gehört auch die Classic-Ansicht 640×480: sie ist nur eine Anzeigeoption und ändert die Würfel nicht) | die **Nennuhr**: ein Zähler, der mit dem Spiel läuft, 18,2 Ticks pro Sekunde, als dauerte jeder Spieltag 4 echte Sekunden | Ja |
+| **OpenA4 mit der Regeloption *Echtzeit-Zufall*** (Spieltweaks) | eine Echtzeituhr mit 18,2 Ticks pro Sekunde wie im Original | Nein |
+| **Testläufe** des Projekts (Vergleich mit dem Original, `openA4-cli sim run`) | die Tageszeit des Spiels, dieselbe Regel wie im gepatchten Original | Ja (kein Modus zum Spielen) |
+
+- **Warum die Nennuhr Standard ist:** Sie können ein Spiel wiederholen, einen Spielstand teilen und bekommen dasselbe
+  Ergebnis, Fehlerberichte lassen sich nachstellen, und die Würfel behalten trotzdem den Charakter des Originals.
+- **Was das für die Aktienkurse bedeutet:** Jeden Werktag bekommt der Kurs jeder Firma um 4:00 einen kleinen
+  zufälligen Schub. Stünde die Uhr zwischen zwei Kursrunden still, bekäme jede Firma jeden Tag denselben Schub, und der
+  Markt würde in eine Richtung wegdriften. Die Uhr des Originals läuft weiter, die Schübe gleichen sich aus; die
+  Nennuhr läuft ebenfalls weiter (etwa 72 oder 73 Ticks pro Spieltag), die Kurse verhalten sich also wie im
+  Original, nur reproduzierbar. Wie im Original gibt es zwei „Hälften“: In den ersten ~450 Spieltagen einer Sitzung
+  steht der Markt etwas höher, in den nächsten ~450 etwas niedriger, danach wiederholt es sich.
+- **Gespeichert:** Der Zählerstand der Uhr steht in der zusätzlichen Remake-Datei `OPENA4.JSON` (als `rng.ticks`),
+  neben dem Zustand des Zufallsgenerators. Ein geladenes Spiel macht genau da weiter, wo das gespeicherte stand. Ein
+  Spielstand ohne diesen Eintrag (vom Original oder einer älteren Version) beginnt bei 0, wie das Original nach einem
+  Programmstart.
+- **Pausen** (Menüs, Meldungsfenster) lassen die Nennuhr stehen; im Original läuft die Echtzeituhr weiter, während Sie
+  ein Menü ansehen.
+- Die Regeloption *Echtzeit-Zufall* ist standardmäßig aus; wer sie einschaltet, verzichtet auf Reproduzierbarkeit.
+
+Das ist eine festgehaltene Entscheidung des Projekts (vom 06.12.2026, die Prüfung durch den Eigentümer steht noch aus):
+Das Referenztempo von 4 echten Sekunden pro Spieltag und das Fortsetzen des Zählers aus dem Spielstand können sich
+noch ändern.
+
 Technische Details: [Spezifikation der Zufallszahlen](https://github.com/kejoat/open-atrain4/blob/main/docs/spec/rng.md).
