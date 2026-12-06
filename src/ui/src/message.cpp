@@ -125,7 +125,15 @@ void MessageBox::open(Desktop& desktop, const ResolvedMessage& message, const Vo
         }
     }
     desktop.show_cursor();
-    wait_table_ = {make_box(kHitAbsolute, 32, 0, 0, 639, 399), HitEntry{}};
+    wait_table_ = {make_box(kHitAbsolute, 32, 0, 0, 639, 399)};
+    if (one_click_) {
+        // The lower part of the box (y >= 400) is outside the original's wait table; one click there closes it too.
+        const formats::FmtWindow& w = desktop.resources().fmt->window(kWindowId);
+        wait_table_.push_back(make_box(kHitAbsolute, 32, origin_.x, origin_.y,
+                                       origin_.x + static_cast<std::int32_t>(w.width) - 1,
+                                       origin_.y + static_cast<std::int32_t>(w.height) - 1));
+    }
+    wait_table_.push_back(HitEntry{});
     voice_ = voice;
     open_ = true;
     if (voice_ != nullptr && voice_->start && !message.voice_clip.empty()) {
@@ -146,15 +154,24 @@ bool MessageBox::update(Desktop& desktop) {
         return true;
     }
     const std::array<const HitTable*, 1> tables{&wait_table_};
+    const bool right_before = desktop.input().right_pressed_pending();
     const PollResult r = desktop.poll({.tables = tables});
     if (r.code == 0) {
         return false;
     }
     if (voice_ != nullptr && voice_->playing && voice_->playing()) {
-        if (r.code == event::escape && voice_->stop) {
-            voice_->stop();  // only Esc / right click stop the clip early
+        // voice_play (1000:0190) polls the held right button (INT 33 fn 3) and drains the keyboard, stopping on Esc.
+        const bool right_click = r.code == event::escape && right_before && !desktop.input().right_pressed_pending();
+        if (!one_click_ && r.code != event::escape) {
+            return false;  // left clicks and other keys are lost while the clip plays
         }
-        return false;
+        if (voice_->stop) {
+            voice_->stop();
+        }
+        if (!one_click_ && !right_click) {
+            OA4_LOG_DEBUG("ui", "message voice stopped by Esc; the box waits");
+            return false;
+        }
     }
     close(desktop);
     return true;

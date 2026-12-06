@@ -68,12 +68,20 @@ public:
     [[nodiscard]] bool is_open() const noexcept { return open_; }
     [[nodiscard]] render::Point origin() const noexcept { return origin_; }
 
-    // Polls with the original's wait table (0,0..639,399); any event closes the box, except while the voice clip
-    // plays, when only Esc / right click (which stops it) count. Returns true when the box was closed.
+    // Polls with the original's wait table (0,0..639,399); any event closes the box. While the voice clip plays
+    // (verified headless 2026-12-06, ui.md 3 step 8): a right click stops it and closes the box at once (the original's
+    // wait loop still sees the held button), the Esc key only stops it, left clicks and other keys are dropped.
+    // With one_click (remake extra) any event stops the clip and closes the box, and a left click on the box itself
+    // counts too. Returns true when the box was closed.
     bool update(Desktop& desktop);
+
+    // Remake extra "dismiss with one click" (Optionen; off = the original). Read by the next open().
+    void set_one_click(bool on) noexcept { one_click_ = on; }
+    [[nodiscard]] bool one_click() const noexcept { return one_click_; }
 
 private:
     bool open_ = false;
+    bool one_click_ = false;
     render::Point origin_{};
     const VoiceHooks* voice_ = nullptr;
     HitTable wait_table_;

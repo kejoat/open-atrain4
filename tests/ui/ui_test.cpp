@@ -810,7 +810,8 @@ TEST_CASE("title flow: menu, list window, message box", "[ui][title]") {
     CHECK(flow.quit_requested());
 }
 
-TEST_CASE("message box voice hook: only Esc stops a playing clip", "[ui][message]") {
+TEST_CASE("message box voice: a right click stops the clip and closes, Esc only stops it, the rest is dropped",
+          "[ui][message]") {
     const auto l16 = make_font(16, "");
     const auto f8 = make_font(8, "");
     const auto fmt = make_fmt(25, {win(24, 368, 112, {})});
@@ -831,20 +832,92 @@ TEST_CASE("message box voice hook: only Esc stops a playing clip", "[ui][message
     m.picture = "F000.256";
     m.voice_clip = "10001.CD";
     m.lines = {"X"};
+    const auto press = [&](Button b) {
+        d.input().mouse_button(b, true);
+        d.input().mouse_button(b, false);
+    };
+    // Verified headless 2026-12-06: left clicks and keys other than Esc are lost while the clip plays.
     box.open(d, m, &v);
     CHECK(started == "10001.CD");
     d.input().mouse_move({300, 100});
-    d.input().mouse_button(Button::left, true);
+    press(Button::left);
+    CHECK_FALSE(box.update(d));
+    d.input().key({.key = Key::character, .ch = 'a'});
     CHECK_FALSE(box.update(d));
     CHECK(box.is_open());
-    d.input().mouse_button(Button::left, false);
-    d.input().mouse_button(Button::right, true);
+    CHECK(playing);
+    // Esc stops the clip; the box waits for the next event.
+    d.input().key({.key = Key::escape});
     CHECK_FALSE(box.update(d));
     CHECK_FALSE(playing);
-    d.input().mouse_button(Button::right, false);
-    d.input().mouse_button(Button::right, true);
+    CHECK(box.is_open());
+    press(Button::right);
     CHECK(box.update(d));
     CHECK_FALSE(box.is_open());
+    // A right click while the clip plays stops it and closes the box at once (the original's wait sees the held
+    // button).
+    box.open(d, m, &v);
+    REQUIRE(playing);
+    press(Button::right);
+    CHECK(box.update(d));
+    CHECK_FALSE(playing);
+    CHECK_FALSE(box.is_open());
+    // Without a clip a left click below row 400 (the lower part of the box) is outside the wait table.
+    box.open(d, m, &v);
+    playing = false;
+    d.input().mouse_move({300, 420});
+    press(Button::left);
+    CHECK_FALSE(box.update(d));
+    CHECK(box.is_open());
+    box.close(d);
+}
+
+TEST_CASE("message box, remake extra one click: any event stops the clip and closes, the box itself counts",
+          "[ui][message]") {
+    const auto l16 = make_font(16, "");
+    const auto f8 = make_font(8, "");
+    const auto fmt = make_fmt(25, {win(24, 368, 112, {})});
+    FakePictures pics;
+    Framebuffer8 fb({640, 480}, 0);
+    Desktop d(fb, {.fmt = &fmt, .fonts = fonts_of(l16, l16, f8, f8), .pictures = &pics}, test_cursor());
+    bool playing = false;
+    VoiceHooks v;
+    v.start = [&](const std::string&) { playing = true; };
+    v.playing = [&] { return playing; };
+    v.stop = [&] { playing = false; };
+    MessageBox box;
+    box.set_one_click(true);
+    ResolvedMessage m;
+    m.picture = "F000.256";
+    m.voice_clip = "10001.CD";
+    const auto press = [&](Button b) {
+        d.input().mouse_button(b, true);
+        d.input().mouse_button(b, false);
+    };
+    for (const Point at : {Point{300, 100}, Point{300, 420}}) {  // the map, the lower part of the box (224..591)
+        CAPTURE(at.y);
+        box.open(d, m, &v);
+        REQUIRE(playing);
+        d.input().mouse_move(at);
+        press(Button::left);
+        CHECK(box.update(d));
+        CHECK_FALSE(playing);
+        CHECK_FALSE(box.is_open());
+    }
+    box.open(d, m, &v);
+    d.input().key({.key = Key::escape});
+    CHECK(box.update(d));
+    CHECK_FALSE(playing);
+    box.open(d, m, &v);
+    d.input().key({.key = Key::character, .ch = 'a'});
+    CHECK(box.update(d));
+    // Outside the box below row 400 nothing happens, as in the original.
+    box.open(d, m, &v);
+    d.input().mouse_move({100, 420});
+    press(Button::left);
+    CHECK_FALSE(box.update(d));
+    CHECK(playing);
+    box.close(d);
 }
 
 namespace {

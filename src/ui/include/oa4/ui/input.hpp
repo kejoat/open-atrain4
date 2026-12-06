@@ -104,6 +104,8 @@ public:
     // Left button state for widgets hit tables cannot express (slider drag): held now / pressed since the last poll.
     [[nodiscard]] bool left_down() const noexcept { return left_down_; }
     [[nodiscard]] bool left_pressed_pending() const noexcept { return left_presses_ > 0; }
+    // Right button pressed since the last poll (tells a right click from the Esc key, which both report Esc).
+    [[nodiscard]] bool right_pressed_pending() const noexcept { return right_presses_ > 0; }
     // Set by Enter, Esc, Space, Insert and Delete (the original's input flag); reading clears it.
     [[nodiscard]] bool take_input_flag() noexcept;
 
