@@ -233,6 +233,9 @@ TEST_CASE("station tool: window 33 with the marks of the capture and the dash of
     open_fresh(ctx, "tool_station", 0);
     REQUIRE(ctx.manager.names() == std::vector<std::string_view>{"tool_station"});
     CHECK(ctx.at(16 + 6 + 2, 16 + 9 + 2) == kWhite);  // title box
+    // The cursor is over the window, not the map: the price field shows its dash (capture tools/04).
+    CHECK(price_cell_inked(ctx));
+    CHECK(ctx.at(kPriceX - 8, kPriceY + 2) == kWhite);
     CHECK(ctx.at(kBuild.x - 40, kBuild.y) == kGreen);
     CHECK(ctx.at(kRemove.x - 40, kRemove.y) == kGrey);
     CHECK(ctx.at(icon(0).x, icon(0).y) == kGreen);

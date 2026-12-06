@@ -67,7 +67,10 @@ protected:
 
     void on_cursor(WindowContext& ctx, std::optional<ScreenCell> cell) override {
         if (!cell) {
+            // Off the map (also when the tool opens over the sub-menu): no price, the field shows its dash
+            // (capture tools/04).
             hide_outline(ctx);
+            draw_price(ctx, std::nullopt);
             return;
         }
         // Footprint (16.3): the building row from the cursor along a.
