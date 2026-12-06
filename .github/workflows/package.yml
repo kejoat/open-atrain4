@@ -12,6 +12,16 @@ on:
         type: number
         required: false
         default: 7
+      windows-self-hosted:
+        description: "Build the installer on the self-hosted Windows runner (ci/runner/README.md)"
+        type: boolean
+        required: false
+        default: false
+      linux-self-hosted:
+        description: "Build the AppImage on the self-hosted Linux runner (ci/runner/README.md)"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -22,13 +32,14 @@ env:
 jobs:
   package-windows:
     name: Windows installer
-    runs-on: windows-latest
+    runs-on: ${{ inputs.windows-self-hosted && fromJSON('["self-hosted","windows","x64","opena4"]') || 'windows-latest' }}
     env:
       INNO_URL: https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe
       INNO_SHA256: 8A5A6711C3766A6E5FB74F280BA0E3551E719CE94538D901FDBD1F8F9920B3F0
     steps:
       - uses: actions/checkout@v7
       - name: Restore vcpkg caches
+        if: runner.environment == 'github-hosted' # self-hosted: the vcpkg caches stay on the runner's disk
         id: cache
         uses: actions/cache/restore@v6
         with:
@@ -78,7 +89,7 @@ jobs:
           retention-days: ${{ inputs.retention-days }}
           if-no-files-found: error
       - name: Save vcpkg caches
-        if: always() && steps.cache.outputs.cache-hit != 'true'
+        if: always() && runner.environment == 'github-hosted' && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: |
@@ -88,16 +99,18 @@ jobs:
 
   package-linux:
     name: Linux AppImage
-    runs-on: ubuntu-24.04
+    runs-on: ${{ inputs.linux-self-hosted && fromJSON('["self-hosted","linux","x64","opena4"]') || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@v7
       - name: Install tools
+        if: runner.environment == 'github-hosted' # the self-hosted image has them (ci/runner/Dockerfile)
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ninja-build cmake pkg-config autoconf automake libtool             autoconf-archive curl zip unzip tar file desktop-file-utils
           sudo apt-get install -y --no-install-recommends libx11-dev libxext-dev libxcursor-dev libxi-dev             libxfixes-dev libxrandr-dev libxrender-dev libxtst-dev libwayland-dev libxkbcommon-dev libegl-dev libgl-dev             libudev-dev
           sudo apt-get install -y --no-install-recommends libltdl-dev libtool-bin gettext autopoint gperf bison flex             python3-venv
       - name: Restore vcpkg caches
+        if: runner.environment == 'github-hosted' # self-hosted: the vcpkg caches stay on the runner's disk
         id: cache
         uses: actions/cache/restore@v6
         with:
@@ -130,7 +143,7 @@ jobs:
           retention-days: ${{ inputs.retention-days }}
           if-no-files-found: error
       - name: Save vcpkg caches
-        if: always() && steps.cache.outputs.cache-hit != 'true'
+        if: always() && runner.environment == 'github-hosted' && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: |

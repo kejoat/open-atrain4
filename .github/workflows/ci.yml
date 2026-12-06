@@ -39,6 +39,10 @@ jobs:
     outputs:
       code: ${{ steps.diff.outputs.code }}
       website: ${{ steps.diff.outputs.website }}
+      # Self-hosted runners (ci/runner/README.md): only for push/manual runs of this repository and only while the
+      # owner switches them on with the repository variables; pull requests (also from forks) never use them.
+      linux_self_hosted: ${{ vars.USE_SELF_HOSTED == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.repository == 'kejoat/open-atrain4' }}
+      windows_self_hosted: ${{ vars.USE_SELF_HOSTED_WINDOWS == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.repository == 'kejoat/open-atrain4' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -144,11 +148,12 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     env:
-      SCCACHE_GHA_ENABLED: "true"
+      # self-hosted: sccache's local disk cache on the runner instead of the GitHub Actions cache
+      SCCACHE_GHA_ENABLED: ${{ needs.changes.outputs.windows_self_hosted == 'true' && 'false' || 'true' }}
       CMAKE_C_COMPILER_LAUNCHER: sccache
       CMAKE_CXX_COMPILER_LAUNCHER: sccache
       OPENA4_EMBED_DEBUG_INFO: "1" # /Z7 instead of /Zi: sccache cannot cache a shared PDB
-    runs-on: windows-latest
+    runs-on: ${{ needs.changes.outputs.windows_self_hosted == 'true' && fromJSON('["self-hosted","windows","x64","opena4"]') || 'windows-latest' }}
     strategy:
       fail-fast: false
       matrix:
@@ -156,7 +161,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: mozilla-actions/sccache-action@fd02668681acd5f960e1372061bee5e3e987195c # v0.0.11
+        if: runner.environment == 'github-hosted' # self-hosted: sccache is preinstalled, its cache stays on disk
       - name: Restore vcpkg caches
+        if: runner.environment == 'github-hosted' # self-hosted: the vcpkg caches stay on the runner's disk
         id: cache
         uses: actions/cache/restore@v6
         with:
@@ -173,7 +180,7 @@ jobs:
         if: always()
         run: sccache --show-stats
       - name: Save vcpkg caches
-        if: always() && steps.cache.outputs.cache-hit != 'true'
+        if: always() && runner.environment == 'github-hosted' && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: |
@@ -186,10 +193,11 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     env:
-      SCCACHE_GHA_ENABLED: "true"
+      # self-hosted: sccache's local disk cache in the runner's cache volume instead of the GitHub Actions cache
+      SCCACHE_GHA_ENABLED: ${{ needs.changes.outputs.linux_self_hosted == 'true' && 'false' || 'true' }}
       CMAKE_C_COMPILER_LAUNCHER: sccache
       CMAKE_CXX_COMPILER_LAUNCHER: sccache
-    runs-on: ubuntu-24.04
+    runs-on: ${{ needs.changes.outputs.linux_self_hosted == 'true' && fromJSON('["self-hosted","linux","x64","opena4"]') || 'ubuntu-24.04' }}
     strategy:
       fail-fast: false
       matrix:
@@ -197,6 +205,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Install tools
+        if: runner.environment == 'github-hosted' # the self-hosted image has them (ci/runner/Dockerfile)
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ninja-build clang cmake pkg-config autoconf automake libtool \
@@ -211,7 +220,9 @@ jobs:
           g++ --version | head -1
           clang++ --version | head -1
       - uses: mozilla-actions/sccache-action@fd02668681acd5f960e1372061bee5e3e987195c # v0.0.11
+        if: runner.environment == 'github-hosted' # self-hosted: sccache is preinstalled, its cache stays on disk
       - name: Restore vcpkg caches
+        if: runner.environment == 'github-hosted' # self-hosted: the vcpkg caches stay on the runner's disk
         id: cache
         uses: actions/cache/restore@v6
         with:
@@ -227,7 +238,7 @@ jobs:
         if: always()
         run: sccache --show-stats
       - name: Save vcpkg caches
-        if: always() && steps.cache.outputs.cache-hit != 'true'
+        if: always() && runner.environment == 'github-hosted' && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
         with:
           path: |
@@ -283,3 +294,6 @@ jobs:
     needs: changes
     if: github.event_name == 'workflow_dispatch' && needs.changes.outputs.code == 'true'
     uses: ./.github/workflows/package.yml
+    with:
+      windows-self-hosted: ${{ needs.changes.outputs.windows_self_hosted == 'true' }}
+      linux-self-hosted: ${{ needs.changes.outputs.linux_self_hosted == 'true' }}
