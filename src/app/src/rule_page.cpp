@@ -487,8 +487,8 @@ std::vector<std::string> wrap_text(std::string_view text, std::size_t columns) {
     return lines;
 }
 
-RulePage::RulePage(sim::RuleOptions& options, Language language, bool read_only, RuleMode mode)
-    : options_(&options), language_(language), read_only_(read_only), mode_(mode) {}
+RulePage::RulePage(sim::RuleOptions& options, Language language, bool read_only, RuleMode mode, FixesProfile* profile)
+    : options_(&options), language_(language), read_only_(read_only), mode_(mode), profile_(profile) {}
 
 std::string RulePage::number_text(const sim::OptionInfo& info) const {
     const std::int32_t units = sim::option_number(*options_, info);
@@ -566,6 +566,9 @@ void RulePage::activate(const RuleRow& row) {
     switch (row.kind) {
         case RowKind::option:
             sim::set_option(*options_, row.info->id, !sim::option_flag(*options_, *row.info));
+            if (profile_ != nullptr && row.info->kind == sim::OptionKind::fix) {
+                *profile_ = FixesProfile::custom;
+            }
             break;
         case RowKind::number:
             edit_ = row.info;
@@ -630,6 +633,9 @@ void RulePage::fix_all() {
     finish_edit();
     if (!read_only_ && mode_ == RuleMode::fixes) {
         set_all(true);
+        if (profile_ != nullptr) {
+            *profile_ = FixesProfile::all;
+        }
     }
 }
 
@@ -637,6 +643,9 @@ void RulePage::clear_all() {
     finish_edit();
     if (!read_only_) {
         set_all(false);
+        if (profile_ != nullptr && mode_ == RuleMode::fixes) {
+            *profile_ = FixesProfile::none;
+        }
     }
 }
 

@@ -412,7 +412,8 @@ GameApp::GameApp(AppResources resources, AppConfig config, Settings settings)
       settings_(settings),
       audio_(std::make_unique<audio::SoundBoard>(res_.sounds, res_.audio_out)),
       window_ctx_(std::make_unique<AppWindowContext>(*this)),
-      new_rules_(settings.rules) {
+      new_rules_(settings.rules),
+      new_fixes_profile_(settings.fixes_profile) {
     audio_->set_volumes(settings_.music_volume, settings_.effects_volume);
     reset_flow();
     apply_scroll_options();
@@ -2498,7 +2499,8 @@ void GameApp::open_rules(RuleMode mode) {
     if (running) {
         rules_view_ = session_->rules();
     }
-    rules_page_ = std::make_unique<RulePage>(running ? rules_view_ : new_rules_, language(), running, mode);
+    rules_page_ = std::make_unique<RulePage>(running ? rules_view_ : new_rules_, language(), running, mode,
+                                             running ? nullptr : &new_fixes_profile_);
     rules_scroll_ = 0;
     rules_sel_ = 0;
     OA4_LOG_INFO("app", "{} page, {}", mode == RuleMode::fixes ? "bug fixes" : "gameplay tweaks",
@@ -2568,6 +2570,13 @@ ModalWindow GameApp::rules_window() {
             if (!r.editable && r.kind != RowKind::heading) {
                 draw_label_right(c, f, o.x + 438, y + 3, r.value);
             }
+        }
+        if (rules_page_->mode() == RuleMode::fixes && !rules_page_->read_only()) {
+            const FixesProfile p = rules_page_->profile();
+            draw_label_right(c, f, o.x + 464, o.y + 240,
+                             t(p == FixesProfile::all    ? Text::fixes_profile_all
+                               : p == FixesProfile::none ? Text::fixes_profile_none
+                                                         : Text::fixes_profile_custom));
         }
         draw_label(c, f, {o.x + 16, o.y + 240}, hint);
         draw_label(c, f, {o.x + 16, o.y + 254}, keys);
@@ -2675,6 +2684,7 @@ void GameApp::rules_remember() {
         return;
     }
     settings_.rules = new_rules_;
+    settings_.fixes_profile = new_fixes_profile_;
     settings_changed();
 }
 

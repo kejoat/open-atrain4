@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "oa4/app/texts.hpp"
+#include "oa4/app/user_data.hpp"
 #include "oa4/sim/rules.hpp"
 
 namespace oa4::app {
@@ -49,8 +50,13 @@ struct RuleRow {
 
 class RulePage {
 public:
-    // `options` must outlive the page.
-    RulePage(sim::RuleOptions& options, Language language, bool read_only, RuleMode mode);
+    // `options` (and `profile`, when given) must outlive the page. On the fixes page the profile follows the player:
+    // Fix all = all, None = none, a single toggle = custom.
+    RulePage(sim::RuleOptions& options, Language language, bool read_only, RuleMode mode,
+             FixesProfile* profile = nullptr);
+    [[nodiscard]] FixesProfile profile() const noexcept {
+        return profile_ != nullptr ? *profile_ : FixesProfile::custom;
+    }
 
     [[nodiscard]] RuleMode mode() const noexcept { return mode_; }
     [[nodiscard]] bool read_only() const noexcept { return read_only_; }
@@ -78,6 +84,7 @@ private:
     Language language_;
     bool read_only_;
     RuleMode mode_;
+    FixesProfile* profile_;
     const sim::OptionInfo* edit_ = nullptr;  // number field being typed
     std::string typed_;
 };

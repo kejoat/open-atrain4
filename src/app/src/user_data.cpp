@@ -33,6 +33,10 @@ std::string env(const char* name) {
 #endif
 }
 
+// Migration of a file without "fixes_profile": at least this many fix keys, all true, count as an old "Fix all" (the
+// catalogue then had 30 or more fixes; one or a few hand-picked fixes stay custom).
+constexpr std::size_t kLegacyFixAllMin = 30;
+
 // "mods": {"enabled": ["id", ...], "defaults": {"id": {"setting": value}}}; wrong types are skipped with a warning.
 ModChoices read_mod_choices(const save::Json& j) {
     ModChoices out;
@@ -274,6 +278,40 @@ Settings load_settings(const fs::path& file, bool& found) {
                     OA4_LOG_WARN("app", "settings: option {}: {}", info.id, err);
                 }
             }
+            // The profile decides over fixes the file does not list (added by a later version).
+            std::size_t fix_keys = 0;
+            std::size_t fix_keys_on = 0;
+            for (const sim::OptionInfo& info : sim::option_catalogue()) {
+                if (info.kind == sim::OptionKind::fix && info.is_switch() && r->find(info.id) != nullptr) {
+                    ++fix_keys;
+                    fix_keys_on += sim::option_flag(s.rules, info) ? 1U : 0U;
+                }
+            }
+            const save::Json* p = j.find("fixes_profile");
+            if (p != nullptr && p->kind() == save::Json::Kind::string) {
+                const std::string name = p->as_string();
+                if (name == "all") {
+                    s.fixes_profile = FixesProfile::all;
+                } else if (name == "none") {
+                    s.fixes_profile = FixesProfile::none;
+                } else if (name != "custom") {
+                    OA4_LOG_WARN("app", "settings: unknown fixes_profile '{}'; using custom", name);
+                }
+            } else if (fix_keys >= kLegacyFixAllMin && fix_keys_on == fix_keys) {
+                // A file from before the profile: a long list of fixes that are all on is an old "Fix all".
+                s.fixes_profile = FixesProfile::all;
+                OA4_LOG_INFO("app", "settings: {} fixes all on and no fixes_profile; migrated to fixes_profile all",
+                             fix_keys);
+            }
+            std::vector<std::string> changed;
+            if (apply_fixes_profile(s.rules, s.fixes_profile, &changed) > 0) {
+                std::string ids;
+                for (const std::string& id : changed) {
+                    ids += (ids.empty() ? "" : ", ") + id;
+                }
+                OA4_LOG_INFO("app", "settings: fixes_profile {} changed {} fix(es): {}",
+                             fixes_profile_name(s.fixes_profile), changed.size(), ids);
+            }
         }
         if (const save::Json* m = j.find("mods"); m != nullptr && m->is_object()) {
             s.mods = read_mod_choices(*m);
@@ -293,6 +331,37 @@ Settings load_settings(const fs::path& file, bool& found) {
         s = Settings{};
     }
     return s;
+}
+
+std::string_view fixes_profile_name(FixesProfile p) noexcept {
+    switch (p) {
+        case FixesProfile::all:
+            return "all";
+        case FixesProfile::none:
+            return "none";
+        case FixesProfile::custom:
+            break;
+    }
+    return "custom";
+}
+
+std::size_t apply_fixes_profile(sim::RuleOptions& rules, FixesProfile profile, std::vector<std::string>* changed) {
+    if (profile == FixesProfile::custom) {
+        return 0;
+    }
+    const bool on = profile == FixesProfile::all;
+    std::size_t n = 0;
+    for (const sim::OptionInfo& info : sim::option_catalogue()) {
+        if (info.kind != sim::OptionKind::fix || !info.is_switch() || sim::option_flag(rules, info) == on) {
+            continue;
+        }
+        sim::set_option(rules, info.id, on);
+        ++n;
+        if (changed != nullptr) {
+            changed->emplace_back(info.id);
+        }
+    }
+    return n;
 }
 
 void apply_classic_run(Extras& e) noexcept {
@@ -370,6 +439,7 @@ bool save_settings(const fs::path& file, const Settings& s, std::string* error) 
         }
     }
     j.set("rules", std::move(r));
+    j.set("fixes_profile", save::Json::string(std::string{fixes_profile_name(s.fixes_profile)}));
     j.set("mods", write_mod_choices(s.mods));
     if (s.mod_index != ModIndexSettings{}) {
         save::Json x = save::Json::object();

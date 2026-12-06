@@ -1903,6 +1903,76 @@ TEST_CASE("rule page: bug fixes (fix all, none, single toggle) and gameplay twea
     CHECK(fixed.vanilla());
 }
 
+TEST_CASE("fixes profile: round trip, new fixes follow all, migration of an old Fix all", "[app][rules][settings]") {
+    const fs::path dir = temp_dir("fixes-profile");
+    bool found = false;
+
+    // Page buttons set the profile; a single toggle makes it custom.
+    sim::RuleOptions opts;
+    app::FixesProfile profile = app::FixesProfile::custom;
+    app::RulePage page(opts, app::Language::en, false, app::RuleMode::fixes, &profile);
+    page.fix_all();
+    CHECK(profile == app::FixesProfile::all);
+    page.clear_all();
+    CHECK(profile == app::FixesProfile::none);
+    page.activate(*find_row(page.rows(), "fix.market.sell_fee"));
+    CHECK(profile == app::FixesProfile::custom);
+
+    // Round trip of each profile.
+    for (const app::FixesProfile p : {app::FixesProfile::all, app::FixesProfile::none, app::FixesProfile::custom}) {
+        app::Settings s;
+        s.fixes_profile = p;
+        app::apply_fixes_profile(s.rules, p);
+        REQUIRE(app::save_settings(dir / "p.json", s, nullptr));
+        CHECK(app::load_settings(dir / "p.json", found) == s);
+    }
+
+    // A fix the file does not list (added by a later version) is on with "all", off with "custom".
+    std::string keys;
+    for (const sim::OptionInfo& info : sim::option_catalogue()) {
+        if (info.kind == sim::OptionKind::fix && info.id != "fix.construction.super_project_cost") {
+            keys += std::string{keys.empty() ? "" : ","} + "\"" + std::string{info.id} + "\":true";
+        }
+    }
+    const auto write = [&](const char* name, const std::string& profile_json) {
+        std::ofstream(dir / name) << "{" << profile_json << "\"rules\":{" << keys << "}}";
+        return app::load_settings(dir / name, found);
+    };
+    const app::Settings all = write("all.json", R"("fixes_profile":"all",)");
+    CHECK(all.fixes_profile == app::FixesProfile::all);
+    CHECK(all.rules.fix.super_project_cost);
+    CHECK(fixes_on(all.rules) == fix_option_count());
+    const app::Settings custom = write("custom.json", R"("fixes_profile":"custom",)");
+    CHECK_FALSE(custom.rules.fix.super_project_cost);
+    CHECK(fixes_on(custom.rules) == fix_option_count() - 1);
+
+    // Migration: no profile, a long list of fixes all on = an old Fix all.
+    const app::Settings migrated = write("old.json", "");
+    CHECK(migrated.fixes_profile == app::FixesProfile::all);
+    CHECK(migrated.rules.fix.super_project_cost);
+    // A few hand-picked fixes stay custom.
+    {
+        std::ofstream(dir / "few.json") << R"({"rules":{"fix.market.sell_fee":true,"fix.news.summer_mask":true}})";
+    }
+    const app::Settings few = app::load_settings(dir / "few.json", found);
+    CHECK(few.fixes_profile == app::FixesProfile::custom);
+    CHECK(fixes_on(few.rules) == 2);
+}
+
+TEST_CASE("fixes profile: Classic (--classic) leaves the profile and the fixes alone", "[app][rules][classic]") {
+    app::Settings s;
+    s.fixes_profile = app::FixesProfile::all;
+    app::apply_fixes_profile(s.rules, s.fixes_profile);
+    const app::Settings before = s;
+    app::apply_classic_run(s.extras);
+    CHECK(s.fixes_profile == before.fixes_profile);
+    CHECK(s.rules == before.rules);
+    app::Extras stored;
+    app::keep_stored_classic_choice(s.extras, stored);
+    CHECK(s.fixes_profile == app::FixesProfile::all);
+    CHECK(fixes_on(s.rules) == fix_option_count());
+}
+
 TEST_CASE("rule pages: info box by button and by key, back to the same page", "[app][rules][ui]") {
     Fixture fx;
     app::GameApp a(fx.resources(), fx.config(), app::Settings{});

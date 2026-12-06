@@ -613,7 +613,8 @@ private:
 
     // Rule options page state.
     enum class Pending : std::uint8_t { none, rules_from_info };
-    sim::RuleOptions new_rules_{};   // chosen for the next new game
+    sim::RuleOptions new_rules_{};                           // chosen for the next new game
+    FixesProfile new_fixes_profile_ = FixesProfile::custom;  // the Patches page choice behind new_rules_' fixes
     sim::RuleOptions rules_view_{};  // copy of the running game's options for the read-only page
     std::unique_ptr<RulePage> rules_page_;
     int rules_scroll_ = 0;

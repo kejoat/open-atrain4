@@ -9,11 +9,13 @@
 // night, SYMBOLLEISTE; first defaults from the edition's DIP.DAT, economy.md 13.1, which the remake never writes), the
 // menu language, the game speed (Spieltakt) and the remake extras of ADR 0008 (all off = vanilla). Stored in
 // openA4.json.
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -129,6 +131,17 @@ struct ModIndexSettings {
     friend bool operator==(const ModIndexSettings&, const ModIndexSettings&) = default;
 };
 
+// What the player chose on the Patches page (openA4.json "fixes_profile"): "all" keeps every fix on, also those added
+// by later versions; "none" every fix off; "custom" uses the per-key values, a missing key is off.
+enum class FixesProfile : std::uint8_t { custom, all, none };
+
+[[nodiscard]] std::string_view fixes_profile_name(FixesProfile p) noexcept;
+
+// Applies the profile to the fix switches of `rules` (all: every fix on, none: every fix off); returns how many
+// switches changed and, when given, appends their ids to `changed`. custom changes nothing.
+std::size_t apply_fixes_profile(sim::RuleOptions& rules, FixesProfile profile,
+                                std::vector<std::string>* changed = nullptr);
+
 struct Settings {
     std::optional<Language> language;  // menu language; unset = the edition's language
     bool messages = true;              // DS:0x0EE0
@@ -146,6 +159,7 @@ struct Settings {
     ModChoices mods{};             // System > Mods
     ModIndexSettings mod_index{};  // "mod_index" in openA4.json
     sim::RuleOptions rules{};      // bug fixes and tweaks chosen for the next new game (all off = original rules)
+    FixesProfile fixes_profile = FixesProfile::custom;  // the Patches page choice behind rules' fix switches
     // Sound (package G12, ui.md 18), remake section of the Optionen window: 0..100, 0 = off (effects 0 is the
     // original's digital sound off, DS:0x255E). Music plays the imported CD tracks (audio/trackNN.flac).
     int music_volume = 100;
