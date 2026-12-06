@@ -35,7 +35,7 @@ struct SupportBundleResult {
     const SupportBundleResult& result, Language language,
     const std::function<bool(const std::filesystem::path&)>& open_folder, render::Point at);
 
-inline constexpr render::Size kSupportWindowSize{560, 250};
+inline constexpr render::Size kSupportWindowSize{560, 282};
 inline constexpr std::int32_t kSupportWindowId = 2093;  // background id (the remake's windows use 2000..)
 
 }  // namespace oa4::app

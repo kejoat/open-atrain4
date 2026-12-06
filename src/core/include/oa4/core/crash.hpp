@@ -50,8 +50,8 @@ std::filesystem::path write_report(std::string_view reason);
 // Missing files are listed in the manifest, not treated as errors. `extra_info` lines follow the provider's in the
 // manifest's [app info] (e.g. the CLI's list of installed mods, which has no game). Returns the folder, empty on
 // failure. Personal data: in the text files (logs, reports, manifest) the user's home folder, which holds the user
-// name, is written as "~" (hide_home_folder); minidumps (.dmp) are copied as they are and hold parts of the game's
-// memory.
+// name, is written as "~" (hide_home_folder); the logs also name a mod index address the player set; minidumps (.dmp)
+// are copied as they are and hold parts of the game's memory.
 //
 // The home folder (USERPROFILE on Windows, HOME elsewhere) as UTF-8, empty if unknown or too short to be personal.
 [[nodiscard]] std::string home_folder();
