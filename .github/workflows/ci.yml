@@ -47,6 +47,9 @@ jobs:
   changes:
     name: changes (docs only? tier)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read # dup step: list earlier runs of this workflow for the same commit (read-only)
     outputs:
       code: ${{ steps.diff.outputs.code }}
       website: ${{ steps.diff.outputs.website }}
@@ -80,13 +83,38 @@ jobs:
           fi
           echo "tier: full=$full (event $EVENT, branch $BRANCH)"
           { echo "full=$full"; echo "windows_presets=$windows"; echo "linux_presets=$linux"; } >> "$GITHUB_OUTPUT"
+      # #75: an integration batch is fast-forwarded to main only after its own full run passed on the identical commit;
+      # the push to main would run the full tier a second time. Skip the build/test/package jobs then (guard and the
+      # website job still run). Only a push to main skips, and only when an earlier run of this workflow on the same
+      # SHA, on any branch, has a green full-tier job (windows-asan only exists in the full tier). The nightly run and
+      # workflow_dispatch never skip, and without such a run nothing is skipped.
+      - id: dup
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          skip=false
+          ids="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$SHA&per_page=100"             --jq ".workflow_runs[] | select(.id != $RUN_ID and .conclusion == \"success\") | .id" || true)"
+          for id in $ids; do
+            n="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100"               --jq '[.jobs[] | select(.name == "windows (windows-asan)" and .conclusion == "success")] | length' || echo 0)"
+            if [ "$n" -gt 0 ]; then echo "run $id already passed the full tier on $SHA"; skip=true; break; fi
+          done
+          echo "skip_dup=$skip"
+          echo "skip_dup=$skip" >> "$GITHUB_OUTPUT"
       - id: diff
         env:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           BASE_INPUT: ${{ github.event.inputs.base }}
+          SKIP_DUP: ${{ steps.dup.outputs.skip_dup }}
         run: |
+          if [ "$SKIP_DUP" = true ]; then
+            echo "same SHA already green in the full tier: build, test and package jobs are skipped (#75)"
+            echo "code=false" >> "$GITHUB_OUTPUT"; echo "website=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
           if { [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ]; } || [ "$EVENT" = schedule ]; then
             echo "main (push or nightly): everything runs"
             echo "code=true" >> "$GITHUB_OUTPUT"; echo "website=true" >> "$GITHUB_OUTPUT"; exit 0

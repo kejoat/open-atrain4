@@ -37,6 +37,13 @@ The one Windows runner takes the full tier's three Windows jobs one after anothe
 8.1); with a second Windows runner, or on GitHub-hosted runners, the full tier would end with windows-asan after about
 16. sccache now reports its real hit rate (98–99.8 % when warm; the first self-hosted runs started cold).
 
+## Push to main after a fast-forward (#75)
+
+Before: the push to `main` repeated the full tier of the batch run on the identical SHA (about 29 min on all four
+self-hosted runners). Now the `changes` job finds the green full run of the same SHA and skips the build, test and
+package jobs; the push run only runs `changes`, `guard` and `website` (roughly 1-2 min, hosted runners). Not yet
+measured on a real main push; the nightly full run on `main` is unchanged.
+
 ## Local (owner PC, 32 threads, shared with other agents' builds; capped at 8 jobs)
 
 | Step | Before | After |

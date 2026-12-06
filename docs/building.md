@@ -666,6 +666,15 @@ outdated runs of the same branch cancelled. It has two tiers (#59):
   (`gh workflow run ci.yml --ref <branch> -f full=true`), every push to `main` and the nightly run on `main`
   (`schedule`, 02:17 UTC).
 
+**No duplicate full run on main (#75):** an integration batch is fast-forwarded to `main` only after its own full run
+passed on the identical commit, so the push to `main` would repeat it and occupy every self-hosted runner. The `changes`
+job (step `dup`, read-only `actions: read` with `GITHUB_TOKEN`) therefore looks, on a push to `main` only, for an earlier
+successful `ci.yml` run on the same head SHA (any branch) whose job `windows (windows-asan)` succeeded (that job exists
+only in the full tier). If found, `code` is false, so `format`, `windows`, `linux`, `macos` and `package` are skipped;
+`guard` and `website` still run. The nightly run and `workflow_dispatch` never skip, and with no earlier green full run
+nothing is skipped. `main` has no branch protection, so skipped jobs need no extra handling (skipped counts as passed
+anyway).
+
 So a branch push needs no manual dispatch any more; integration batches get the sanitizers and macOS before they reach
 `main`. The path gating applies to both tiers. ctest runs one test per core in CI (`build.ps1`/`build.sh` set
 `CTEST_PARALLEL_LEVEL`; #44); measured job and step times: [`ci-timings.md`](ci-timings.md).
