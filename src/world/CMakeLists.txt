@@ -4,5 +4,6 @@ openA4_add_module(world
     SOURCES
         src/exe_tables.cpp
         src/map_data.cpp
+        src/memory_snapshot.cpp
         src/sprite_resolver.cpp
     DEPS oa4::core oa4::formats)

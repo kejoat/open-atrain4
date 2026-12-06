@@ -2,7 +2,8 @@
 // draws it (docs/spec/formats/maps.md: full or half size, cut level, 180 degree view, mesh), written as a 640x480
 // PNG (--scale k: 640k x 480k with the HD sprite art of --mods-dir, D6 (b)). With --from-snapshot the map layers,
 // office tower and vehicle tables, camera and view variables come from a memory snapshot of the running original
-// (local verification: compare the PNG with the raw DOSBox capture taken at the same moment).
+// (local verification: compare the PNG with the raw DOSBox capture taken at the same moment, both at the tick gate).
+#include <algorithm>
 #include <array>
 #include <charconv>
 #include <cstdio>
@@ -33,6 +34,7 @@
 #include "oa4/render/scaling.hpp"
 #include "oa4/world/exe_tables.hpp"
 #include "oa4/world/map_data.hpp"
+#include "oa4/world/memory_snapshot.hpp"
 
 namespace oa4::cli {
 int run_map_render(const Context& ctx);
@@ -40,18 +42,19 @@ int run_map_render(const Context& ctx);
 
 namespace {
 
-using oa4::formats::FormatError;
-
 constexpr std::string_view kUsage =
     "usage: map render <folder> --exe <_.EXE> --out <file.png> [--game <dir>] [--view x,y] [--from-snapshot <dir>]\n"
-    "                  [--palette <PLTn.COL>] [--bank n] [--cut D] [--zoom 1|2] [--rotate] [--mesh 0|4]\n"
-    "                  [--trace <file.txt>] [--scale 1..4] [--mods-dir <dir> [--enable <id>]...]\n"
+    "                  [--no-layer-check] [--palette <PLTn.COL>] [--bank n] [--cut D] [--zoom 1|2] [--rotate]\n"
+    "                  [--mesh 0|4] [--trace <file.txt>] [--scale 1..4] [--mods-dir <dir> [--enable <id>]...]\n"
     "  --exe            the unpatched German CD _.EXE (tables of the map view)\n"
     "  --game           game folder with TILE.DAT, T01..T08.X32, MT.X32, TV.DAT, PLT1.COL (default: folder of --exe)\n"
     "  --view           top-left cell of the main map window (default 8,0, or the snapshot's camera)\n"
     "  --from-snapshot  memory snapshot folder (manifest.json, mem_00000.bin, mem_A0000.bin): take the runtime map\n"
     "                   layers (EMS page frame), MA/AT, camera, deepest level, zoom, 180 degree flag and view\n"
-    "                   variables from it\n"
+    "                   variables from it; take it at the tick gate (tools/dosbox/tickgate.py stop, then\n"
+    "                   snapshot.py save): at other moments the EMS page frame can hold other pages (refused)\n"
+    "  --no-layer-check render a snapshot even if MB, MR or MH differ from the map files in more than half their\n"
+    "                   bytes\n"
     "  --palette/--bank palette file and bank (default PLT1.COL bank 3 = daylight; with --from-snapshot the\n"
     "                   snapshot's current palette)\n"
     "  --cut, --level   deepest visible level D 0..15 (default 15 = no cut)\n"
@@ -91,105 +94,12 @@ std::optional<int> parse_int(const std::string& text) {
     return v;
 }
 
-std::vector<std::uint8_t> read_all(const std::filesystem::path& path) {
-    const oa4::formats::FileSource source(path);
-    return source.read_vector(0, static_cast<std::size_t>(source.size()));
-}
-
-// Memory snapshot of the running original (local/snapshots/*): conventional memory 0..A0000 and the upper area
-// A0000..10FFF0 (EMS page frame at E000).
-class Snapshot {
-public:
-    explicit Snapshot(const std::filesystem::path& dir) : dir_(dir) {
-        OA4_LOG_SCOPE("Snapshot", "dir={}", dir.string());
-        low_ = read_all(dir / "mem_00000.bin");
-        high_ = read_all(dir / "mem_A0000.bin");
-        const std::vector<std::uint8_t> manifest = read_all(dir / "manifest.json");
-        const std::string text(manifest.begin(), manifest.end());
-        const std::string key = "\"dgroup_base\":";
-        const std::size_t at = text.find(key);
-        if (at == std::string::npos) {
-            throw FormatError((dir / "manifest.json").string() + ": no \"dgroup_base\"");
-        }
-        std::size_t pos = at + key.size();
-        while (pos < text.size() && text[pos] == ' ') {
-            ++pos;
-        }
-        std::size_t len = 0;
-        while (pos + len < text.size() && text[pos + len] >= '0' && text[pos + len] <= '9') {
-            ++len;
-        }
-        const auto base = parse_int(text.substr(pos, len));
-        if (!base || *base <= 0 || *base % 16 != 0) {
-            throw FormatError((dir / "manifest.json").string() + ": bad dgroup_base '" + text.substr(pos, len) + "'");
-        }
-        dgroup_ = static_cast<std::size_t>(*base);
-        // Runtime segment of a Ghidra segment (image loaded at 0x1000): DGROUP is image segment 0x6444 (DS offset +
-        // 0x64440 = image offset), so load segment = DGROUP segment - 0x6444.
-        load_seg_ = static_cast<std::size_t>(*base / 16) - 0x6444;
-        OA4_LOG_INFO("cli", "snapshot {}: DGROUP at {:#x}, load segment {:#x}", dir.string(), dgroup_, load_seg_);
-    }
-
-    // Bytes at a linear address (conventional or upper memory).
-    [[nodiscard]] std::vector<std::uint8_t> bytes(std::size_t linear, std::size_t count) const {
-        const std::vector<std::uint8_t>& src = linear >= kHighBase ? high_ : low_;
-        const std::size_t off = linear >= kHighBase ? linear - kHighBase : linear;
-        if (off + count > src.size()) {
-            throw FormatError(
-                std::format("{}: address {:#x} + {} lies outside the snapshot", dir_.string(), linear, count));
-        }
-        return {src.begin() + static_cast<std::ptrdiff_t>(off), src.begin() + static_cast<std::ptrdiff_t>(off + count)};
-    }
-    [[nodiscard]] std::vector<std::uint8_t> ds_bytes(std::size_t offset, std::size_t count) const {
-        return bytes(dgroup_ + offset, count);
-    }
-    [[nodiscard]] std::uint16_t ds_word(std::size_t offset) const {
-        const auto b = bytes(dgroup_ + offset, 2);
-        return static_cast<std::uint16_t>(b[0] | (b[1] << 8U));
-    }
-    // Linear address of a Ghidra segment:offset.
-    [[nodiscard]] std::size_t ghidra(std::size_t seg, std::size_t off) const {
-        return (seg - 0x1000 + load_seg_) * 16 + off;
-    }
-
-private:
-    static constexpr std::size_t kHighBase = 0xA0000;
-    std::filesystem::path dir_;
-    std::vector<std::uint8_t> low_, high_;
-    std::size_t dgroup_ = 0;
-    std::size_t load_seg_ = 0;
-};
-
-std::size_t count_differences(const std::vector<std::uint8_t>& a, const std::vector<std::uint8_t>& b) {
-    std::size_t n = 0;
-    for (std::size_t i = 0; i < a.size() && i < b.size(); ++i) {
-        n += a[i] != b[i] ? 1U : 0U;
-    }
-    return n;
-}
-
-// Replaces the layers with the snapshot's runtime copies (maps.md: MB at E000:0000, MR at E400:0000, MH at
-// EC00:0000 in the EMS page frame; MA, DB, DR, AT in segment 5c31, saves.md 1) and takes the view variables.
-oa4::world::MapData apply_snapshot(const oa4::world::MapData& map, const Snapshot& snap, oa4::render::MapViewport& view,
-                                   oa4::render::MapViewState& state, bool keep_view) {
-    // The view variables of window 0 (maps.md "The isometric view").
-    oa4::world::MapFiles files = map.files();
-    const auto replace = [&](std::vector<std::uint8_t>& layer, std::size_t linear, const char* name) {
-        std::vector<std::uint8_t> runtime = snap.bytes(linear, layer.size());
-        OA4_LOG_INFO("cli", "snapshot {}: {} bytes differ from the file", name, count_differences(layer, runtime));
-        layer = std::move(runtime);
-    };
-    replace(files.mb, 0xE0000, "MB");
-    replace(files.mr, 0xE4000, "MR");
-    replace(files.mh, 0xEC000, "MH");
-    replace(files.ma, snap.ghidra(0x5C31, 0x971C), "MA");
-    // The catalogue changes while the game runs (saves.md 8), so it must come from the same moment.
-    replace(files.db, snap.ghidra(0x5C31, 0x1D46), "DB");
-    replace(files.dr, snap.ghidra(0x5C31, 0x4946), "DR");
-    if (files.at.empty()) {
-        files.at.resize(oa4::world::kVehicleSlots * oa4::world::kVehicleRecordSize);
-    }
-    replace(files.at, snap.ghidra(0x5C31, 0x8A18), "AT");
+// Replaces the layers with the snapshot's runtime copies (maps.md, saves.md 1 and 3) and takes the view variables of
+// window 0 (maps.md "The isometric view").
+oa4::world::MapData apply_snapshot(const oa4::world::MapData& map, const oa4::world::MemorySnapshot& snap,
+                                   oa4::render::MapViewport& view, oa4::render::MapViewState& state, bool keep_view,
+                                   bool check_layers) {
+    oa4::world::MapFiles files = oa4::world::snapshot_map_files(map.files(), snap, check_layers);
     if (!keep_view) {
         view.cell_x = static_cast<std::int16_t>(snap.ds_word(0x0E94));
         view.cell_y = static_cast<std::int16_t>(snap.ds_word(0x0E98));
@@ -263,7 +173,7 @@ int run_map_render(const Context& ctx) {
     constexpr std::array<std::string_view, 15> kValues{
         "--exe", "--game", "--view", "--out",   "--from-snapshot", "--palette",  "--bank",  "--level",
         "--cut", "--zoom", "--mesh", "--trace", "--scale",         "--mods-dir", "--enable"};
-    constexpr std::array<std::string_view, 2> kFlags{"--help", "--rotate"};
+    constexpr std::array<std::string_view, 3> kFlags{"--help", "--rotate", "--no-layer-check"};
     const auto args = parse_args(ctx.args, kValues, kFlags, error);
     if (args && args->has("--help")) {
         out(kUsage);
@@ -306,12 +216,17 @@ int run_map_render(const Context& ctx) {
     world::MapData map = world::MapData::load(folder);
     std::optional<formats::Palette> palette;
     if (const auto snap_dir = args->value("--from-snapshot")) {
-        const Snapshot snap{std::filesystem::path(*snap_dir)};
-        map = apply_snapshot(map, snap, view, state, view_given);
+        const world::MemorySnapshot snap = world::MemorySnapshot::load(std::filesystem::path(*snap_dir));
+        map = apply_snapshot(map, snap, view, state, view_given, !args->has("--no-layer-check"));
         if (!args->value("--palette") && !args->value("--bank")) {
             // The current palette DS:0x1F2A (palettes.md), so captures at any hour compare exactly.
-            palette = formats::palette_from_vga_dac(snap.ds_bytes(0x1F2A, formats::Palette::kBytes),
-                                                    *snap_dir + " DS:0x1F2A");
+            const std::vector<std::uint8_t> dac = snap.ds_bytes(0x1F2A, formats::Palette::kBytes);
+            if (std::ranges::all_of(dac, [](std::uint8_t v) { return v == 0; })) {
+                OA4_LOG_WARN("cli",
+                             "map render: the snapshot's palette DS:0x1F2A is all black (a fade was running); the "
+                             "picture will be black, pass --bank or --palette");
+            }
+            palette = formats::palette_from_vga_dac(dac, *snap_dir + " DS:0x1F2A");
         }
     }
     for (const std::string_view name : {"--level", "--cut"}) {
