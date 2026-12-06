@@ -23,7 +23,8 @@ depend on real time, and two identical play-throughs differ. Vehicles, accountin
 
 ## Amendment 2026-12-06: the in-game counter is a nominal clock
 
-- Status: **decided by Claude overnight with the recommended option, pending owner review**.
+- Status: **accepted** (decided by Claude overnight with the recommended option; confirmed by the owner 2026-12-06:
+  keep as designed, document Classic vs remake).
 - Finding (rng.md *Nominal clock*): the first in-game counter, T = hour x 312 + sub-tick, is 1248 at **every** 04:00
   price update, so each company's daily price noise lands in the same window every day: a fixed drift per company
   that the original never has. Over one game year the original's share prices run 15-21 % above that while its BIOS

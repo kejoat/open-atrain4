@@ -132,7 +132,7 @@ T = floor(S x 7 / 720) mod 65536      S = game ticks since the session started
   game day, enters the mirrored upper half after ~450 game days and wraps after ~900. The original's real pace
   varies with CPU and speed by two orders of magnitude: in the DOSBox reference setup (25,000 cycles,
   [`main-loop.md`](main-loop.md) *Game speed*) 44-88 ticks/s at speed 0-40, i.e. 1,550-3,100 BIOS ticks per game
-  day; headless at speed 80 about 35. So the rate is a choice (*pending owner review*). Any rate from ~20 to ~100 per
+  day; headless at speed 80 about 35. So the rate is a choice (ADR 0014 amendment, accepted by the owner 2026-12-06). Any rate from ~20 to ~100 per
   day gives the same market level in the Monte Carlo of 4.3 (Berlin 584-592, vs 578 for a random T per day); faster
   rates flip the regime every few game weeks instead of every ~450 game days.
 - S starts at 0 with a new game (the original's term after a program start; the new game's set-up draws all use
