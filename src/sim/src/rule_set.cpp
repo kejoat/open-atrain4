@@ -170,6 +170,15 @@ std::vector<Family> families() {
                  .constants = {200, 500, 1000, 2000},
                  .spec = "economy.md 11",
                  .summary = "track-length milestone thresholds"});
+    f.push_back({.pattern = "economy.milestone2.<n>.down",
+                 .var1 = "n",
+                 .first1 = 1,
+                 .last1 = 4,
+                 .type = RT::u16,
+                 .source = kSpec,
+                 .constants = {150, 400, 800, 1600},
+                 .spec = "economy.md 11",
+                 .summary = "track-length milestone: level n goes down when the length falls below this"});
     f.push_back(one("economy.tax.income_divisor", RT::i16, "economy.md 5, 8", "income tax = profit / this + minimum", 1,
                     32767));
     f.push_back(one("economy.tax.income_minimum", RT::i32, "economy.md 5, 8", "minimum income tax"));
@@ -781,6 +790,7 @@ const std::unordered_map<std::string_view, ParamSlot>& param_slots() {
         array("economy.milestone.<n>.up", [](RuleParams& p) { return p.milestone_up.data(); }, 5);
         array("economy.milestone.<n>.down", [](RuleParams& p) { return p.milestone_down.data(); }, 5);
         array("economy.milestone2.<n>.length", [](RuleParams& p) { return p.milestone2_length.data(); }, 4);
+        array("economy.milestone2.<n>.down", [](RuleParams& p) { return p.milestone2_down.data(); }, 4);
         array("construction.station.tool_price.<t>", [](RuleParams& p) { return p.station_tool_price.data(); }, 8);
         array("market.company.<i>.volatility", [](RuleParams& p) { return p.volatility.data(); }, 36);
         array("market.scenario.<s>.held_shares", [](RuleParams& p) { return p.scenario_held_shares.data(); }, 10);

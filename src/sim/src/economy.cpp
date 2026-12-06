@@ -34,6 +34,29 @@ Milestone milestone(const RuleParams& p, unsigned level) {
             kMilestoneMessages[level]};
 }
 
+// Second machine (DS:0x0FBE) on the track length DS:0x16A8, one step per check (economy.md 11): level L < 4 goes up
+// when the length exceeds up[L] (message); then level 1..4 goes down to L - 1 when the length is below down[L - 1],
+// tested with the level the check started at. A level above 4 drops by one, a negative one (as i16) becomes 0.
+void milestone2_step(GameState& s, Events& events, const RuleParams& p) {
+    const auto level = static_cast<std::int16_t>(s.milestone2_level);
+    const std::int32_t length = static_cast<std::int16_t>(s.track_length);
+    if (level < 0 || level > 4) {
+        s.milestone2_level = level < 0 ? 0 : static_cast<std::uint16_t>(level - 1);
+        OA4_LOG_DEBUG("sim", "track milestone: level {} out of range -> {}", level, s.milestone2_level);
+        return;
+    }
+    const auto l = static_cast<std::size_t>(level);
+    if (l < p.milestone2_length.size() && length > p.milestone2_length[l]) {
+        s.milestone2_level = static_cast<std::uint16_t>(l + 1);
+        OA4_LOG_DEBUG("sim", "track milestone up: level {} (track length {})", s.milestone2_level, length);
+        events.push_back({EventKind::milestone2, s.milestone2_level, length});
+    }
+    if (l >= 1 && length < p.milestone2_down[l - 1]) {
+        s.milestone2_level = static_cast<std::uint16_t>(l - 1);
+        OA4_LOG_DEBUG("sim", "track milestone down: level {} -> {} (track length {})", l, l - 1, length);
+    }
+}
+
 }  // namespace
 
 void book_income(GameState& s, Category cat, std::int32_t v) {
@@ -458,14 +481,7 @@ Outcome check_game_end(GameState& s, Events& events, const RuleOptions& rules) {
                       s.cash);
         --s.milestone_level;
     }
-    // Second machine (DS:0x0FBE) on the track length DS:0x16A8. Only the thresholds are specified (economy.md 11):
-    // provisional rule "up when the length exceeds the threshold of the current level", no way down.
-    const auto& thresholds = rules.params.milestone2_length;
-    if (s.milestone2_level < thresholds.size() && s.track_length > thresholds[s.milestone2_level]) {
-        ++s.milestone2_level;
-        OA4_LOG_DEBUG("sim", "track milestone: level {} (track length {})", s.milestone2_level, s.track_length);
-        events.push_back({EventKind::milestone2, s.milestone2_level, s.track_length});
-    }
+    milestone2_step(s, events, rules.params);
     return Outcome::running;
 }
 

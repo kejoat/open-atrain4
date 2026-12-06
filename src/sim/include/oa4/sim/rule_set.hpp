@@ -34,7 +34,7 @@ class CityTables;
 }
 
 // Bump when keys, types, ranges or the canonical text change: every rules hash changes with it.
-inline constexpr unsigned kRulesCatalogueVersion = 1;
+inline constexpr unsigned kRulesCatalogueVersion = 2;  // 2: economy.milestone2.<n>.down
 
 enum class RuleType : std::uint8_t { u8, i8, u16, i16, i32, bits };
 enum class RuleSource : std::uint8_t { spec, exe_transport, exe_city };

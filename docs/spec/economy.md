@@ -389,8 +389,21 @@ At sub-tick 0 of every hour (same tick as the hourly jobs):
    | 5 | — | — | — | 1,600,000,000 | 4 |
 
    A level > 5 (the 0x10/0x11 written by unpaid tax/loan) is clamped to 1…5 and decremented. A second machine with
-   level `DS:0x0FBE` (**also goes down**, below 150 / 400 / 800 / 1600 for levels 1…4 → one level lower; Washington starts at 4 and drops to 3 on day 1) follows the **track length** `DS:0x16A8` (thresholds 200/500/1000/2000, message `48e8:0008(2, n)`), computed by
-   `track_stats` `1bba:0452` ([`city-and-market.md`](city-and-market.md) 1.9) (verified, see [`city-and-market.md`](city-and-market.md)).
+   level `DS:0x0FBE` follows the **track length** `DS:0x16A8` (signed word), computed by `track_stats` `1bba:0452`
+   ([`city-and-market.md`](city-and-market.md) 1.9), also with hysteresis, one step per check:
+
+   | Level | Up when length > | to | message n | Down when length < | to |
+   |---|---|---|---|---|---|
+   | 0 | 200 | 1 | 200 | — | — |
+   | 1 | 500 | 2 | 500 | 150 | 0 |
+   | 2 | 1000 | 3 | 1000 | 400 | 1 |
+   | 3 | 2000 | 4 | 2000 | 800 | 2 |
+   | 4 | — | — | — | 1600 | 3 |
+
+   Message `48e8:0008(2, n)` on the way up. The down test of levels 1…3 follows the up test and uses the level the
+   check started with. A level above 4 drops by one per check, a negative one (as i16) becomes 0 *(code; verified:
+   lock-step, Washington starts with AV level 4 and 929 cells and falls to 3 on day 1)*. Rule keys
+   `economy.milestone2.<n>.length` / `.down`.
 
 No other money-based loss exists; negative cash is impossible to keep for more than one hour.
 

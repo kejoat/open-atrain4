@@ -530,3 +530,42 @@ TEST_CASE("unpaid tax or loan marker falls back to level 4", "[sim][economy]") {
     (void)economy::check_game_end(s, ev);
     CHECK(s.milestone_level == 4);
 }
+
+TEST_CASE("track milestone goes up and down with hysteresis (1177:1b0e)", "[sim][economy][m7ls]") {
+    Events ev;
+    GameState s;
+    s.cash = 1'000'000;
+    const auto check = [&](std::uint16_t level, std::uint16_t length) {
+        s.milestone2_level = level;
+        s.track_length = length;
+        ev.clear();
+        (void)economy::check_game_end(s, ev);
+        return s.milestone2_level;
+    };
+    // Washington: AV level 4 with 929 track cells falls to 3 on day 1 (long parity D5), and stays there.
+    CHECK(check(4, 929) == 3);
+    CHECK(ev.empty());
+    CHECK(check(3, 929) == 3);
+    CHECK(check(3, 799) == 2);
+    CHECK(check(4, 1600) == 4);
+    CHECK(check(4, 1599) == 3);
+    CHECK(check(1, 149) == 0);
+    CHECK(check(1, 150) == 1);
+    CHECK(check(2, 399) == 1);
+    CHECK(check(0, 0) == 0);
+    // Up: strictly above the threshold, one level per check, with the message.
+    CHECK(check(0, 200) == 0);
+    CHECK(check(0, 201) == 1);
+    REQUIRE(ev.size() == 1);
+    CHECK(ev[0].kind == EventKind::milestone2);
+    CHECK(ev[0].a == 1);
+    CHECK(check(1, 5000) == 2);
+    CHECK(check(3, 2001) == 4);
+    CHECK(check(4, 30000) == 4);
+    // Out of range: above 4 one step down per check, negative (as i16) to 0.
+    CHECK(check(7, 5000) == 6);
+    CHECK(check(0xFFFF, 5000) == 0);
+    // No milestones in fast-forward.
+    s.fast_forward = true;
+    CHECK(check(4, 0) == 4);
+}

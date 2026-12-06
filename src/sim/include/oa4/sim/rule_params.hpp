@@ -89,6 +89,7 @@ struct RuleParams {
     std::array<std::int32_t, 5> milestone_up{100'000'000, 500'000'000, 1'000'000'000, 1'500'000'000, 1'700'000'000};
     std::array<std::int32_t, 5> milestone_down{90'000'000, 450'000'000, 900'000'000, 1'400'000'000, 1'600'000'000};
     std::array<std::int32_t, 4> milestone2_length{200, 500, 1000, 2000};
+    std::array<std::int32_t, 4> milestone2_down{150, 400, 800, 1600};  // level n + 1 falls below this to n
     std::array<std::int32_t, 8> station_tool_price{480, 480, 480, 480, 960, 960, 960, 960};
     std::array<std::int32_t, 36> volatility{30, 20, 20, 20, 30, 40, 30, 30, 20, 30, 20, 30, 20, 20, 30, 20, 20, 20,
                                             20, 20, 10, 20, 20, 10, 20, 20, 20, 20, 30, 20, 40, 30, 20, 20, 40, 10};

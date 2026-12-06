@@ -190,7 +190,7 @@ TEST_CASE("vanilla rules hash of zero tables is pinned (bump kRulesCatalogueVers
     city::CityTables ct;
     const RuleSet set = RuleSet::vanilla(&tt, &ct);
     const std::string text = set.canonical({});
-    CHECK(text.starts_with("openA4-rules 1\nexe=1\neconomy.newgame.cash=12500000\n"));
+    CHECK(text.starts_with("openA4-rules 2\nexe=1\neconomy.newgame.cash=12500000\n"));
     // Pinned value: a change here means every recorded rules hash changes. Update together with the version.
-    CHECK(set.hash({}) == "sha256:e96f8dbe21d63e29939d6c2ab21404345627cde4fc8643eef39305c1183051c4");
+    CHECK(set.hash({}) == "sha256:22c564580bac15b51c8b7bd3b15d2438b193db03d6a0760991961269716aa2d4");
 }
