@@ -561,10 +561,10 @@ void Window::present(const render::Rgba32Image& canvas, const render::Presentati
                 img.size = {rgba->w, rgba->h};
                 img.bytes.resize(img.pitch() * static_cast<std::size_t>(rgba->h));
                 for (int y = 0; y < rgba->h; ++y) {
-                    std::memcpy(
-                        img.bytes.data() + static_cast<std::size_t>(y) * img.pitch(),
-                        static_cast<const std::uint8_t*>(rgba->pixels) + static_cast<std::size_t>(y) * rgba->pitch,
-                        img.pitch());
+                    std::memcpy(img.bytes.data() + static_cast<std::size_t>(y) * img.pitch(),
+                                static_cast<const std::uint8_t*>(rgba->pixels) +
+                                    static_cast<std::size_t>(y) * static_cast<std::size_t>(rgba->pitch),
+                                img.pitch());
                 }
                 SDL_DestroySurface(rgba);
                 sink(img);
