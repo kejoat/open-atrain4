@@ -182,6 +182,28 @@ void tint_points(render::Framebuffer8& fb, std::span<const render::Point> points
     }
 }
 
+std::optional<render::Rect> place_box_beside(render::Point anchor, std::int32_t w, std::int32_t h, render::Rect clip,
+                                             render::Rect exclude) {
+    if (w > clip.w || h > clip.h) {
+        return std::nullopt;
+    }
+    // Right of and below the anchor; near an edge or over `exclude` the other sides.
+    const std::array<render::Point, 4> tries{{{anchor.x + kBoxGap, anchor.y + kBoxGap},
+                                              {anchor.x - kBoxGap / 2 - w, anchor.y + kBoxGap},
+                                              {anchor.x + kBoxGap, anchor.y - kBoxGap / 2 - h},
+                                              {anchor.x - kBoxGap / 2 - w, anchor.y - kBoxGap / 2 - h}}};
+    for (const render::Point t : tries) {
+        const render::Rect r{std::clamp(t.x, clip.x, clip.x + clip.w - w), std::clamp(t.y, clip.y, clip.y + clip.h - h),
+                             w, h};
+        const bool overlaps = !exclude.empty() && r.x < exclude.x + exclude.w && exclude.x < r.x + r.w &&
+                              r.y < exclude.y + exclude.h && exclude.y < r.y + r.h;
+        if (!overlaps) {
+            return r;
+        }
+    }
+    return std::nullopt;
+}
+
 render::Rect draw_reason_box(ui::Canvas& canvas, const formats::BitmapFont& font, std::span<const std::string> lines,
                              render::Point anchor, render::Rect clip, render::Rect exclude, SavedPixels& saved) {
     if (lines.empty()) {
@@ -193,28 +215,10 @@ render::Rect draw_reason_box(ui::Canvas& canvas, const formats::BitmapFont& font
     }
     const std::int32_t w = static_cast<std::int32_t>(longest) * kGlyphW + 8;
     const std::int32_t h = static_cast<std::int32_t>(lines.size()) * kLineH + 6;
-    if (w > clip.w || h > clip.h) {
-        OA4_LOG_DEBUG("app", "ghost preview: reason box {}x{} does not fit the view {}x{}", w, h, clip.w, clip.h);
-        return {};
-    }
-    // Right of and below the anchor; near an edge or over `exclude` the other sides.
-    const std::array<render::Point, 4> tries{{{anchor.x + kBoxGap, anchor.y + kBoxGap},
-                                              {anchor.x - kBoxGap / 2 - w, anchor.y + kBoxGap},
-                                              {anchor.x + kBoxGap, anchor.y - kBoxGap / 2 - h},
-                                              {anchor.x - kBoxGap / 2 - w, anchor.y - kBoxGap / 2 - h}}};
-    std::optional<render::Rect> found;
-    for (const render::Point t : tries) {
-        const render::Rect r{std::clamp(t.x, clip.x, clip.x + clip.w - w), std::clamp(t.y, clip.y, clip.y + clip.h - h),
-                             w, h};
-        const bool overlaps = !exclude.empty() && r.x < exclude.x + exclude.w && exclude.x < r.x + r.w &&
-                              r.y < exclude.y + exclude.h && exclude.y < r.y + r.h;
-        if (!overlaps) {
-            found = r;
-            break;
-        }
-    }
+    const std::optional<render::Rect> found = place_box_beside(anchor, w, h, clip, exclude);
     if (!found) {
-        OA4_LOG_DEBUG("app", "ghost preview: no place for the reason box beside ({}, {})", anchor.x, anchor.y);
+        OA4_LOG_DEBUG("app", "ghost preview: no place for the {}x{} reason box beside ({}, {})", w, h, anchor.x,
+                      anchor.y);
         return {};
     }
     const render::Rect box = *found;

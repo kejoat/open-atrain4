@@ -11,7 +11,8 @@
 //    rule red and cells where the build step would wait amber (both keep what stands there);
 //  - pick on the main map (Optionen PROJEKT AUF KARTE): a cell of the main map outside the window picks the one line
 //    through it (pick_through_cell; the cell on the plane of level 4), a click issues the same super_project_pick as
-//    the reduced map, R turns the direction;
+//    the reduced map, R turns the direction; while the cursor hovers a pickable main-map cell the window's own
+//    KOSTENSCHAETZUNG lines and total show that pick's estimate (the dialog's number fields, fix option included);
 //  - build over (Optionen PROJEKT ÜBERBAUEN, rule-changing, super-projects.md 12): pick and ACCEPT carry build_over,
 //    a panel below the window shows the buy-out of the line and the total with it (the window's own figures stay
 //    the original's), and the ghost shows the line as if the bought buildings were gone.
@@ -141,16 +142,19 @@ public:
         int u = p.x - kMapAt.x;
         int w = p.y - kMapAt.y;
         std::optional<tr::ReducedLine> line = tr::reduced_line(flag, u, w);
+        bool on_map = false;
         if (!line) {
             // SP.4 extra: the line through the main-map cell under the mouse, as if its start was hovered.
             if (const std::optional<tr::Cell> pick = map_pick(ctx, p)) {
                 u = 2 * pick->x;
                 w = pick->y;
                 line = tr::reduced_line(flag, u, w);
+                on_map = line.has_value();
             }
         }
         if (!line) {
             erase_hover(ctx);
+            show_estimate(ctx, std::nullopt);
             show_ghost(ctx, stored_pick(ctx));
             return;
         }
@@ -173,7 +177,9 @@ public:
             hover_ = *line;
             xor_line(ctx, *hover_);
         }
-        show_ghost(ctx, LinePick{.flag = flag, .p = pick});
+        const LinePick hovered{.flag = flag, .p = pick};
+        show_estimate(ctx, on_map ? std::optional<LinePick>{hovered} : std::nullopt);
+        show_ghost(ctx, hovered);
     }
 
     void close(WindowContext& ctx) override {
@@ -227,17 +233,17 @@ private:
         }
     }
 
-    // The panel's rows: ABLÖSE (the buy-out of the stored valid pick, 0 without one) and MIT ABLÖSE (the window's
-    // total plus it: what ACCEPT books).
-    void draw_panel(WindowContext& ctx, std::int32_t total) const {
+    // The panel's rows: ABLÖSE (the buy-out of `pick`: the stored valid pick or the hovered estimate, 0 without one) and
+    // MIT ABLÖSE (the window's total plus it: what ACCEPT books).
+    void draw_panel(WindowContext& ctx, std::int32_t total, std::optional<LinePick> pick) const {
         const sim::SuperProject& r = record(ctx);
         const ui::FmtFonts& fonts = ctx.desktop().resources().fonts;
         if (panel_.empty() || r.state != 0 || fonts.asc16l == nullptr) {
             return;  // after ACCEPT the panel keeps what was booked
         }
         std::int32_t buy = 0;
-        if (r.level > 0) {
-            if (const auto b = buy_out(ctx, LinePick{.flag = r.flag, .p = {.x = r.px, .y = r.py}})) {
+        if (pick) {
+            if (const auto b = buy_out(ctx, *pick)) {
                 buy = b->total;
             }
         }
@@ -276,6 +282,45 @@ private:
             return std::nullopt;
         }
         return LinePick{.flag = r.flag, .p = {.x = r.px, .y = r.py}};
+    }
+
+    // SP.4: while the cursor hovers a pickable main-map cell the dialog's cost lines and total show the estimate of
+    // that pick (lines x multiplier, total of the i16 sum; fix.construction.super_project_cost reads them wide), as
+    // they would after super_project_pick. Off the map, or for a pick the level rule refuses (the ghost gives the
+    // reason), they show the chosen pick's values again. ANNEHMEN and the clicked pick use the record only. With
+    // PROJEKT ÜBERBAUEN the level rule reads the line without the buildings the extra would buy (like the pick
+    // command) and the buy-out panel shows that pick's buy-out and the estimate's total with it.
+    void show_estimate(WindowContext& ctx, std::optional<LinePick> pick) {
+        const tr::Network* net = ctx.network();
+        if (pick && net != nullptr) {
+            const tr::Cell s = tr::start_of(pick->p.x, pick->p.y);
+            const std::optional<sim::city::LineBuyOut> buy = buy_out(ctx, *pick);
+            std::optional<tr::Network> cleared;
+            if (buy && !buy->replaced.empty()) {
+                cleared.emplace(*net);
+                sim::city::clear_bought(cleared->map, buy->replaced);
+            }
+            if (tr::project_level(cleared ? *cleared : *net, pick->flag, s.x, s.y) < 0) {
+                pick.reset();
+            }
+        } else {
+            pick.reset();
+        }
+        if (pick == estimate_) {
+            return;
+        }
+        estimate_ = pick;
+        if (!pick) {
+            draw_content(ctx);
+            return;
+        }
+        sim::SuperProject shown = record(ctx);
+        shown.lines = tr::project_cost(project_, tr::project_survey(*net, pick->flag, pick->p.x, pick->p.y),
+                                       net->rules.fix.super_project_cost)
+                          .lines;
+        draw_numbers(ctx, shown, pick);
+        OA4_LOG_TRACE("app", "super project {}: estimate for P ({}, {}) flag {}", project_, pick->p.x, pick->p.y,
+                      pick->flag);
     }
 
     // SP.4 / P2: the ghost of `pick` on the main map (nullopt: none). Nothing runs while the option is off.
@@ -419,7 +464,8 @@ private:
     }
 
     // 5051:03d8 / 0bbc: state labels or the direction mark, then the five lines (line x multiplier) and the total.
-    void draw_content(WindowContext& ctx) const {
+    void draw_content(WindowContext& ctx) {
+        estimate_.reset();
         ui::Desktop& desk = ctx.desktop();
         const ui::CursorPause pause(desk);
         const sim::SuperProject& r = record(ctx);
@@ -434,6 +480,13 @@ private:
         } else {
             mark_direction(ctx);
         }
+        draw_numbers(ctx, r, stored_pick(ctx));
+    }
+
+    // The five lines (line x multiplier) and the total of `r`; the buy-out panel with the buy-out of `buy_pick`.
+    void draw_numbers(WindowContext& ctx, const sim::SuperProject& r, std::optional<LinePick> buy_pick) const {
+        ui::Desktop& desk = ctx.desktop();
+        const ui::CursorPause pause(desk);
         const ui::FmtFonts& fonts = desk.resources().fonts;
         if (fonts.asc16l == nullptr) {
             OA4_LOG_ERROR("app", "super project window: ASC16L missing, cost lines not drawn");
@@ -451,7 +504,7 @@ private:
         const std::int32_t total = tr::project_total(project_, r, wide);
         ui::draw_number(desk.canvas(), *fonts.asc16l, total, kNumberX, kTotalY, kNumberCells,
                         ui::number_format::grey_signed);
-        draw_panel(ctx, total);
+        draw_panel(ctx, total, buy_pick);
     }
 
     const WindowEntry* entry_;
@@ -462,6 +515,7 @@ private:
     tools::GhostOverlay ghost_;
     std::optional<LinePick> ghost_pick_;  // the line the ghost shows
     render::Rect panel_{};                // sp_build_over: the buy-out panel below the window (empty: none)
+    std::optional<LinePick> estimate_;    // the pick whose estimate the cost lines show (SP.4); none: the record's
 };
 
 }  // namespace

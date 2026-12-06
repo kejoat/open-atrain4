@@ -133,8 +133,8 @@ Option in the Extras menu (ADR 0008), off by default; with it off the original d
   default): a cell of the main map outside the window (picked on the plane of level 4) gives the pick through
   `pick_through_cell`, drawn as the hover line on the reduced map too; a click issues the same `super_project_pick` as
   the reduced map, R turns the direction (= the other direction button). With both off nothing of it runs (test
-  `[project][vanilla]`). Not done: a cost display beside the main-map cursor (the dialog shows the cost lines after
-  the pick).
+  `[project][vanilla]`). While the main-map cursor hovers a pickable cell the window's own cost fields show that
+  pick's estimate (ui.md 16.5; issue #18), with PROJEKT ÜBERBAUEN also the buy-out panel's ABLÖSE / MIT ABLÖSE.
 - **Finished line** (#32, 2026-12-06): the ghost is the line **as it stands once finished**, not only up to the first
   cell where the build would wait. `project_finished_line` runs the game's build step (5.2) from S to the edge with
   its step-3 test left out (one flag in the same function, `build_step(…, through)`), then the completion (6: both

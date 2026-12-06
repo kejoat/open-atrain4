@@ -83,6 +83,10 @@ void tint_points(render::Framebuffer8& fb, std::span<const render::Point> points
 // The lines of the reason box for a refused result: the original's message (DIAL) as the message box would wrap it,
 // else the remake's own "not possible here".
 [[nodiscard]] std::vector<std::string> reason_lines(WindowContext& ctx, const sim::cmd::Result& r);
+// Where a w x h box beside `anchor` goes: right of and below it, else the other sides, clamped into `clip` and not
+// over `exclude`; nullopt when no side fits. The reason box and the super-project cost readout use it.
+[[nodiscard]] std::optional<render::Rect> place_box_beside(render::Point anchor, std::int32_t w, std::int32_t h,
+                                                           render::Rect clip, render::Rect exclude);
 // The reason box: white, black frame, the lines in the 16-pixel font (8 pixels per character), beside `anchor` (right
 // and below, else the other sides), inside `clip` and not over `exclude`. Returns the box (canvas pixels; empty when
 // it does not fit).

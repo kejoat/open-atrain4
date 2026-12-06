@@ -1092,3 +1092,124 @@ TEST_CASE("super project dialog: build over takes a line blocked by a city build
         REQUIRE(ctx.fb.at({x, kPanelY + 2}) == kMapFill);
     }
 }
+
+TEST_CASE("super project on the main map: the dialog's cost lines show the hovered pick's estimate (SP.4)",
+          "[app][tools][project]") {
+    // The dialog's number fields: 13 cells, last at x 264; rows 219 + 19 k, total 315.
+    const auto fields = [](const render::Framebuffer8& fb) {
+        std::vector<std::uint8_t> out;
+        for (const std::int32_t y : {219, 238, 257, 276, 295, 315}) {
+            for (std::int32_t py = y; py < y + 14; ++py) {
+                for (std::int32_t px = 264 - 12 * 8; px < 264 + 8; ++px) {
+                    out.push_back(fb.at({px, py}));
+                }
+            }
+        }
+        return out;
+    };
+    for (const bool fix : {false, true}) {
+        INFO("fix " << fix);
+        for (const bool ghost : {false, true}) {
+            INFO("ghost " << ghost);
+            GhostContext ctx;
+            ctx.ghost = ghost;
+            ctx.project_map = true;
+            ctx.world.net.rules.fix.super_project_cost = fix;
+            (void)open_project_dialog(ctx);
+            ctx.move(kProjectOffMap);
+            const std::vector<std::uint8_t> before = fields(ctx.fb);
+            // Hovering the main map shows the estimate in the window's own fields; no box is drawn beside the cursor.
+            ctx.move(kProjectMapPoint);
+            REQUIRE(ctx.world.state.super_projects[1].level == -1);  // hovering picks nothing
+            const std::vector<std::uint8_t> estimate = fields(ctx.fb);
+            CHECK(estimate != before);
+            if (!ghost) {
+                CHECK(ctx.previews == 0);
+                const render::Point beside{kProjectMapPoint.x + 12, kProjectMapPoint.y + 12};
+                CHECK(ctx.fb.at(beside) != ui::colour::light_grey);
+            }
+            // The pick: the dialog prints the same lines and total.
+            ctx.click(kProjectMapPoint);
+            REQUIRE(ctx.world.state.super_projects[1].level > 0);
+            ctx.move(kProjectOffMap);
+            CHECK(fields(ctx.fb) == estimate);
+            // Leaving the map shows the chosen pick again; hovering elsewhere does not touch the record (ANNEHMEN).
+            const sim::SuperProject chosen = ctx.world.state.super_projects[1];
+            ctx.move(kProjectMapPoint);
+            ctx.move(kProjectOffMap);
+            CHECK(fields(ctx.fb) == estimate);
+            CHECK(ctx.world.state.super_projects[1].lines == chosen.lines);
+        }
+    }
+}
+
+TEST_CASE("super project on the main map: a refused pick keeps the chosen pick's values in the window (SP.4)",
+          "[app][tools][project]") {
+    GhostContext ctx;
+    ctx.project_map = true;
+    ctx.world.state.super_projects[1].flag = 1;
+    const std::optional<render::Point> cell = app::tools::map_cell_at(ctx, kProjectMapPoint, 4);
+    REQUIRE(cell);
+    REQUIRE(ctx.world.net.map.set_cell_sprite(cell->x, cell->y, 3, 0x96));  // a tower: the level rule refuses
+    (void)open_project_dialog(ctx);
+    ctx.move(kProjectOffMap);
+    const std::vector<std::uint8_t> clean = ctx.pixels();
+    ctx.move(kProjectMapPoint);
+    // The dialog is unchanged (the window area is as before).
+    for (std::int32_t y = 16; y < 16 + 372; ++y) {
+        for (std::int32_t x = 16; x < 16 + 296; ++x) {
+            if (y >= 70 && y < 70 + 130 && x >= 25 && x < 25 + 260) {
+                continue;  // the reduced map's hover line
+            }
+            REQUIRE(ctx.fb.at({x, y}) == clean[static_cast<std::size_t>(y) * 640 + static_cast<std::size_t>(x)]);
+        }
+    }
+}
+
+TEST_CASE("super project on the main map: vanilla shows no estimate (SP.4)", "[app][tools][project][vanilla]") {
+    GhostContext ctx;
+    ctx.ghost = false;
+    ctx.project_map = false;
+    (void)open_project_dialog(ctx);
+    ctx.move(kProjectOffMap);
+    const std::vector<std::uint8_t> clean = ctx.pixels();
+    ctx.move(kProjectMapPoint);
+    CHECK(ctx.pixels() == clean);
+}
+
+TEST_CASE("super project on the main map: with build over the buy-out panel follows the hovered pick (#18, #33)",
+          "[app][tools][project][sp_build_over]") {
+    GhostContext ctx;
+    ctx.ghost = false;
+    ctx.project_map = true;
+    ctx.sp_build_over = true;
+    ctx.world.state.super_projects[1].flag = 1;
+    const std::optional<render::Point> cell = app::tools::map_cell_at(ctx, kProjectMapPoint, 4);
+    REQUIRE(cell);
+    REQUIRE(ctx.world.net.map.set_cell_sprite(cell->x, cell->y, 3, 0x96));  // a city tower: bought by the extra
+    (void)open_project_dialog(ctx);
+    constexpr std::int32_t kPanelY = 16 + 372;
+    const auto panel = [&ctx] {
+        std::vector<std::uint8_t> out;
+        for (const std::int32_t y : {kPanelY + 4, kPanelY + 23}) {
+            for (std::int32_t py = y; py < y + 14; ++py) {
+                for (std::int32_t px = 264 - 12 * 8; px < 264 + 8; ++px) {
+                    out.push_back(ctx.fb.at({px, py}));
+                }
+            }
+        }
+        return out;
+    };
+    ctx.move(kProjectOffMap);
+    const std::vector<std::uint8_t> before = panel();
+    // Hovering: the level rule reads the line without the tower, so the estimate and its buy-out show.
+    ctx.move(kProjectMapPoint);
+    REQUIRE(ctx.world.state.super_projects[1].level == -1);  // hovering picks nothing
+    const std::vector<std::uint8_t> hovered = panel();
+    CHECK(hovered != before);
+    // The pick books the same figures into the record: the panel then shows them for the stored pick.
+    ctx.click(kProjectMapPoint);
+    REQUIRE(ctx.world.state.super_projects[1].level > 0);
+    ctx.move(kProjectOffMap);
+    CHECK(panel() == hovered);
+}
