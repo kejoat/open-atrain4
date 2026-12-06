@@ -49,6 +49,14 @@ constexpr std::int32_t kFarMa = 0x971C;
 constexpr std::int32_t kFarMrPointer = 0x9718;
 // The MR far pointer of the reference set-up, E400:0000, little-endian (1.12; every oracle snapshot).
 constexpr std::array<std::uint8_t, 4> kMrPointerBytes{0x00, 0x00, 0x00, 0xE4};
+// Row 128 (x = 0..128) lands on the far variables after MA, 5c31:D71C..D79C (1.12; every oracle snapshot): the MB
+// and MH far pointers (E000:0000, EC00:0000), the outside A-IV holder D728 (City overload), the BIOS tick base D738
+// (u32) and the DIP.DAT buffer D780; the other bytes are not modelled (read 0).
+constexpr std::int32_t kFarAfterMa = 0xD71C;
+constexpr std::array<std::uint8_t, 8> kMapPointerBytes{0x00, 0x00, 0x00, 0xE0, 0x00, 0x00, 0x00, 0xEC};
+constexpr std::int32_t kFarOutsideHolder = 0xD728;
+constexpr std::int32_t kFarTickBase = 0xD738;
+constexpr std::int32_t kFarDipBuffer = 0xD780;
 
 std::uint8_t ma_read_impl(const transport::Network& net, int x, int y) {
     const int i = y * kMapSize + x;
@@ -61,6 +69,9 @@ std::uint8_t ma_read_impl(const transport::Network& net, int x, int y) {
     }
     if (i < 0 && off >= static_cast<std::int32_t>(transport::kFarAt)) {
         return net.far_byte(static_cast<std::uint32_t>(off));
+    }
+    if (off >= kFarAfterMa && off < kFarAfterMa + static_cast<std::int32_t>(kMapPointerBytes.size())) {
+        return kMapPointerBytes[static_cast<std::size_t>(off - kFarAfterMa)];
     }
     OA4_LOG_DEBUG("city", "MA read of ({}, {}) at 5c31:{:04X} is not modelled, reading 0", x, y, off & 0xFFFF);
     return 0;
@@ -79,8 +90,19 @@ void ma_write_impl(transport::Network& net, int x, int y, std::uint8_t value) {
         (void)net.set_far_byte(static_cast<std::uint32_t>(off), value);
         return;
     }
-    OA4_LOG_WARN("city", "MA write {:#04x} of ({}, {}) at 5c31:{:04X} is not modelled, skipped", value, x, y,
-                 off & 0xFFFF);
+    // Not emulated: the original would corrupt its own state there (rng.md "Out-of-range results").
+    const char* what = "an unmodelled variable";
+    if (off >= kFarMrPointer && off < kFarMa) {
+        what = "the MR far pointer";
+    } else if (off >= kFarAfterMa && off < kFarAfterMa + static_cast<std::int32_t>(kMapPointerBytes.size())) {
+        what = "the MB / MH far pointer";
+    } else if (off >= kFarTickBase && off < kFarTickBase + 4) {
+        what = "the BIOS tick base of the random term";
+    } else if (off >= kFarDipBuffer && off < kFarDipBuffer + 32) {
+        what = "the DIP.DAT buffer (options, no simulation effect)";
+    }
+    OA4_LOG_WARN("city", "MA write {:#04x} of ({}, {}) at 5c31:{:04X} would change {} in the original; skipped", value,
+                 x, y, off & 0xFFFF, what);
 }
 
 }  // namespace
@@ -190,6 +212,30 @@ std::uint8_t ma_read(const transport::Network& net, int x, int y) {
 
 void ma_write(transport::Network& net, int x, int y, std::uint8_t value) {
     detail::ma_write_impl(net, x, y, value);
+}
+
+std::uint8_t ma_read(const City& city, int x, int y) {
+    const std::int32_t off = detail::kFarMa + y * transport::kMapSize + x;
+    if (off == detail::kFarOutsideHolder || off == detail::kFarOutsideHolder + 1) {
+        const unsigned shift = off == detail::kFarOutsideHolder ? 0U : 8U;
+        return static_cast<std::uint8_t>(city.state.market.outside_holder >> shift);
+    }
+    return ma_read(*city.net, x, y);
+}
+
+void ma_write(City& city, int x, int y, std::uint8_t value) {
+    const std::int32_t off = detail::kFarMa + y * transport::kMapSize + x;
+    if (off == detail::kFarOutsideHolder || off == detail::kFarOutsideHolder + 1) {
+        // Row 128, x = 12 / 13: the outside A-IV holder (takeover check, 4.5) takes the byte.
+        std::uint16_t& holder = city.state.market.outside_holder;
+        const unsigned shift = off == detail::kFarOutsideHolder ? 0U : 8U;
+        const auto before = holder;
+        holder = static_cast<std::uint16_t>((holder & ~(0xFFU << shift)) | (static_cast<unsigned>(value) << shift));
+        OA4_LOG_WARN("city", "MA write {:#04x} of ({}, {}) lands in the outside A-IV holder 5c31:D728: {} -> {}", value,
+                     x, y, before, holder);
+        return;
+    }
+    ma_write(*city.net, x, y, value);
 }
 
 using transport::kCellTypes;

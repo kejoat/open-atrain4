@@ -11,6 +11,8 @@
 
 namespace oa4::sim::city {
 
+struct City;
+
 // Byte read for memory beyond the EMS page frame (1.12): the MR reads of rows -1/-2 land at F000:3E00..3FFF, which
 // is 0 in DOSBox Staging (the reference; other DOS set-ups may differ). Paris, station (75, 6): a candidate at y = -1.
 inline constexpr std::uint8_t kBeyondFrame = 0x00;
@@ -34,10 +36,14 @@ inline constexpr std::uint8_t kBeyondFrame = 0x00;
 // MA byte of cell (x, y) as the growth routines address it (1bba:24ca / 25a0, cell_free): the offset y*128 + x from
 // MA (5c31:971C) without a range check. Below the map (rows -1/-2) it lands in AT (vehicle records 47..51, read and
 // written there) or in the MR far pointer 5c31:9718 (the reference set-up's E400:0000; writes skipped, the original
-// would corrupt its pointer); above the map (row 128) in variables after 5c31:D71C that are not modelled: read 0,
-// writes skipped.
+// would corrupt its pointer). Above the map (row 128) it lands in the far variables 5c31:D71C..D79C: the MB / MH far
+// pointers (read as the reference set-up's bytes, writes skipped like the MR pointer), the outside A-IV holder D728
+// (the City overloads read and write it), the BIOS tick base and other bytes that are not modelled (read 0, writes
+// skipped with a warning).
 [[nodiscard]] std::uint8_t ma_read(const transport::Network& net, int x, int y);
 void ma_write(transport::Network& net, int x, int y, std::uint8_t value);
+[[nodiscard]] std::uint8_t ma_read(const City& city, int x, int y);
+void ma_write(City& city, int x, int y, std::uint8_t value);
 
 // The cell setter (1f6e:00aa, 1.12; transport::MapLayers::set_cell_sprite). False (nothing changed) for a cell outside
 // 0..127 (the original returns -2: unlike the readers, the setters check the range), outside levels 0..15 or with a

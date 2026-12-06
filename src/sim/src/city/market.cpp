@@ -15,6 +15,12 @@ namespace {
 
 using detail::rr;
 
+// The draw as the unsigned word 2696:0040 compares it (JAE / JBE): the -32768 edge of rr(0, 100) is -68 = 0xFFBC,
+// which is never below a threshold (rng.md "Out-of-range results").
+std::uint16_t rr_u16(City& city, const GameState& state, int lo, int hi) {
+    return static_cast<std::uint16_t>(rr(city, state, lo, hi));
+}
+
 // Bank by hour 0..23 for season 0/1, 2 and 3 (formats/palettes.md).
 constexpr std::array<std::array<std::uint8_t, 24>, 3> kBankByHour{{
     {7, 0, 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 5, 6, 6},
@@ -37,7 +43,7 @@ void trend_step(City& city, GameState& state, const Averages& av) {
     switch (t) {
         case 4:
         case 8:
-            if (rr(city, state, 0, 100) < 75) {
+            if (rr_u16(city, state, 0, 100) < 75U) {
                 ++t;
             }
             return;
@@ -47,7 +53,7 @@ void trend_step(City& city, GameState& state, const Averages& av) {
             return;
         case 6:
         case 10:
-            if (rr(city, state, 0, 100) < 75) {
+            if (rr_u16(city, state, 0, 100) < 75U) {
                 t = 0;
             }
             return;
@@ -90,14 +96,14 @@ std::uint16_t move_company(City& city, GameState& state, unsigned i, std::uint16
             p = pct(100, 110);
             break;
         case 5:
-            if (rr(city, state, 0, 100) < v + 30 && p < b4) {
+            if (rr_u16(city, state, 0, 100) < static_cast<std::uint16_t>(v + 30) && p < b4) {
                 p = pct(120, 140);
             } else {
                 p = pct(100, 110);
             }
             break;
         case 6:
-            if (rr(city, state, 0, 100) < v + 30 && p < b4) {
+            if (rr_u16(city, state, 0, 100) < static_cast<std::uint16_t>(v + 30) && p < b4) {
                 p = pct(105, 130);
             }
             break;
@@ -105,14 +111,14 @@ std::uint16_t move_company(City& city, GameState& state, unsigned i, std::uint16
             p = pct(90, 100);
             break;
         case 9:
-            if (rr(city, state, 0, 100) < v + 30 && p > (b & 0x7FFFU)) {
+            if (rr_u16(city, state, 0, 100) < static_cast<std::uint16_t>(v + 30) && p > (b & 0x7FFFU)) {
                 p = pct(60, 80);
             } else {
                 p = pct(90, 100);
             }
             break;
         case 10:
-            if (rr(city, state, 0, 100) < v + 30 && p > (b & 0x7FFFU)) {
+            if (rr_u16(city, state, 0, 100) < static_cast<std::uint16_t>(v + 30) && p > (b & 0x7FFFU)) {
                 p = pct(70, 95);
             }
             break;
@@ -385,6 +391,8 @@ unsigned subsidiary_market_list(City& city, GameState& state) {
         }
     }
     const std::int32_t fiscal_month = (state.month + 8) % 12 + 1;  // 1177:2a3e: April = 1
+    // rr(0, 127) is -2 at its -32768 edge (rng.md): the scan then starts at x or y = -2 / -1 (C remainder), reads
+    // those cells through the aliased layers and lists them with the byte 0xFE / 0xFF, like the original.
     const int ox = rr(city, state, 0, 127);
     const int oy = rr(city, state, 0, 127);
     unsigned entries = 0;
@@ -409,7 +417,8 @@ unsigned subsidiary_market_list(City& city, GameState& state) {
                     const unsigned first = subs.first(static_cast<unsigned>(c));
                     bool owned = false;
                     for (unsigned i = first; i < first + subs.count[cat]; ++i) {
-                        if (subs.x[i] == x && subs.y[i] == y) {
+                        // Signed bytes (5388:1002), so an owned cell at x = 0xFE matches the edge origin's -2.
+                        if (static_cast<std::int8_t>(subs.x[i]) == x && static_cast<std::int8_t>(subs.y[i]) == y) {
                             owned = true;
                             break;
                         }

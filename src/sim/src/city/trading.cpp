@@ -33,8 +33,11 @@ std::int32_t phase_adjusted(const GameState& state, std::int32_t v) {
     return v + v / 5;
 }
 
-std::uint8_t& ma_at(transport::MapLayers& map, unsigned x, unsigned y) {
-    return map.ma[transport::MapLayers::index(static_cast<int>(x & 127U), static_cast<int>(y & 127U))];
+// The MA byte of a subsidiary's cell bytes as 5388:167a / 5388:18ce address it: both bytes sign-extended, then
+// 5c31:971C + y * 128 + x unchecked, so 0xFE / 0xFF (an edge-origin market list, city-and-market.md 3.5) reach the
+// previous row or the bytes before MA (1.12).
+int cell_coord(std::uint8_t b) noexcept {
+    return static_cast<std::int8_t>(b);
 }
 
 // 5388:18ce for category 0: the factory's cells lose their sprite and track piece at the ground level.
@@ -176,7 +179,10 @@ SubsidiaryDeal buy_subsidiary(City& city, GameState& state, unsigned c, unsigned
     subs.counter[i] = static_cast<std::uint16_t>(offer.counter);
     subs.last[i] = static_cast<std::uint16_t>(offer.last);
     if (c >= 18) {
-        ma_at(city.net->map, offer.x, offer.y) |= 0x08U;  // tower marker; the map is redrawn (6a1a:A280)
+        // Tower marker; the map is redrawn (6a1a:A280).
+        const int ox = cell_coord(offer.x);
+        const int oy = cell_coord(offer.y);
+        ma_write(city, ox, oy, static_cast<std::uint8_t>(ma_read(city, ox, oy) | 0x08U));
     }
     auto& row = market.offers[c];
     for (unsigned j = k + 1; j < kMarketOffers; ++j) {
@@ -211,7 +217,8 @@ SubsidiaryDeal sell_subsidiary(City& city, GameState& state, unsigned c, unsigne
     // Quirk: entry k of the whole table, not first(c) + k.
     const unsigned qx = subs.x[k];
     const unsigned qy = subs.y[k];
-    const std::uint8_t ma = ma_at(city.net->map, qx, qy);
+    const std::uint8_t ma =
+        ma_read(city, cell_coord(static_cast<std::uint8_t>(qx)), cell_coord(static_cast<std::uint8_t>(qy)));
     if ((ma & 7U) != ((ma >> 4U) & 7U)) {
         return {.outcome = TradeOutcome::under_construction};
     }

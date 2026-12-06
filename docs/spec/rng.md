@@ -34,7 +34,46 @@ Arguments are two signed 16-bit values (`lo` pushed last). Steps:
 4. `v = |s|` (16-bit; −32768 stays −32768).
 5. If `hi ≤ lo` return `lo`; else return `lo + (v mod (hi − lo))` (signed division).
 
-So the result lies in `[lo, hi−1]` (except for the `v = −32768` edge case, which can return a value below `lo`).
+So the result lies in `[lo, hi−1]` (except for the `v = −32768` edge case, which can return a value below `lo`; see
+[*Out-of-range results*](#out-of-range-results)).
+
+## Out-of-range results
+
+*(code; issue #62, 2026-12-06)* When the 16-bit sum `s` is exactly −32768, `|s|` stays −32768 and the signed remainder
+is negative: **`random_range(lo, hi)` = `lo − (32768 mod (hi − lo))`**, i.e. `lo` for a power-of-two width and below
+`lo` otherwise. It needs `T + c mod 100 + r mod 100 ≡ 32768 (mod 65536)`, so only a term near 32,768 reaches it: the
+original's BIOS term in the upper half of its hour, the remake's nominal clock for about 4 game days in each wrap of
+~900 days (T 32,570…32,867, then about 1 draw in 200), `tweak.real_time_rng` likewise; never the game clock (T ≤ 7,487)
+and never a new game's set-up (T = 0). Every call site was checked for what it does with such a value
+(remake: `tests/sim/rng_edge_test.cpp` forces each case through the nominal clock):
+
+| Caller | Draw (edge value) | Original with the edge value | Remake |
+|---|---|---|---|
+| `1bba:244c` choose_type | `rr(0, 7)` (−1) | `P[n][−1]` = previous row's entry 7, `T[−1]` = high byte of the growth index word `DS:0x398E` (city-and-market.md 1.4) | same *(verified: Wien lock-step)* |
+| `1bba:24ca` tower_start | `rr(0, 8)` (0); height `rr(0, f + land class − 4)` (< 0 unless the width is a power of two) | the clearance loop does not run, so its result word `[BP−8]` is never written; it still holds the low word of the dword 0 that `material_check` (`1bba:22fa`) pushed last for `material_ring` at the same stack address, so nothing is built (the caller still pays the step) | same: nothing built |
+| `1bba:14de` business type | `rr(0, 4)` (0), variant `rr(0, 2)` (0) | `switch`: 0…3 → 0xE8/EB/F0/F3, default 0xF8 | vanilla never out of range; `fix.city.all_building_types` (`rr(0, 5)` = −3, `rr(0, 3)` = −2) takes the default 0xF8 and variant 0 |
+| `1bba:14de` candidate cell | offsets `rr(95−d, 105+d)` etc. (below `lo`), jitter `rr(8, 12)` (8) | plain arithmetic, then the same signed range check | same |
+| `4d31:1408/1472/14da` random news pick | `rr(1, c)` (1 − 32768 mod (c − 1), down to 3 − c) | byte `DS:0x57C8 + k`: below the list lie the CE countdowns (`DS:0x578C…0x57C7`), values 0…52, i.e. a valid pool record | same (`fix.news.pick_any_candidate` keeps the pick in the list) |
+| `4d31:1408…` chance, `4d31:06ac` variants, `4178:0100` economy drift, `2696:0602` broker, `5388:1002` per-cell `rr(0, 60) > 1` | various | **signed** compares (`JLE`, `JL`, `JG`) or equality | same |
+| `2696:0040` daily prices: trend switches `rr(0, 100) < 75` (−68), volatility tests `rr(0, 100) < v + 30` | | **unsigned** compares (`JAE`, `JBE`): 0xFFBC is never below the threshold | same (was signed: the trend stepped) |
+| `2696:0040` percentage moves `rr(lo, hi)` | 77…112 for the ranges used | unsigned 16-bit `MUL` | same |
+| `2696:0040` noise, clamps; `518d:0062` holder move `rr(0, 30)` (−8) | | 16-bit arithmetic; the holder move multiplies 0xFFF8 unsigned | same (`percent16`) |
+| `5388:1002` market list origin | `rr(0, 127)` (−2) | x or y = −2/−1 (C remainder) for the first a / b; the cells are read through the aliased layers (turnover `1bba:0a3a`: signed block index, i.e. block 0), listed with the bytes 0xFE / 0xFF; column / row 126…127 are then never scanned | same. Such an offer stays signed everywhere: the buy's tower marker (`5388:167a`), the sale's MA test (`5388:18ce`), `subsidiary_free` (`1177:28da`) and the monthly turnover (`408a:0120`, `CBW`) address `y·128 + x` with signed bytes, i.e. the previous row (row 0: the MR pointer bytes) |
+| `5388:1002` offer factor `rr(45, 145)` (−23), ratings `rr(0, 20)` (−8 = 0xF8) | | signed 32-bit product; rating bytes only copied | same |
+| `518d:00f6` volume `rr(4, 10)` (2) | | in range | — |
+| `55c5:0000` save serializer | `rr(0, 20)`, `rr(0, 100)`, `rr(0, 2000)` | written to AV.DAT words that nothing reads | — |
+| `2696:058a` (no caller) | `rr(50, 2B)` | unsigned clamps | not used |
+
+**Off-map MA writes** (city-and-market.md 1.12): growth candidates reach rows −2…128 and tower_start / tower_remove
+write MA without a range check. Row 128 (x ≥ 0) is `5c31:D71C…D79C`: the MB / MH far pointers, the outside A-IV
+holder `D728`, the BIOS tick base `D738` (u32) and the DIP.DAT buffer `D780`. Such a write needs a station within
+~26 rows of the bottom edge, a jittered candidate on row 128 and an aliased cell list (the MR bytes of row 0 as cell
+type, MH bytes as its high bits) that shows a tower (decline) or 0xBC (growth) at the ground level: possible on maps
+with track or hills along row 0, not seen in any oracle or lock-step run. The remake emulates what it models: reads of
+the pointer bytes give the reference set-up's values, writes to `D728` change the outside holder (x = 12/13); writes to
+the pointers (the original would corrupt its map), the tick base (its random term) and other bytes are skipped with a
+warning. The edge results above add nothing to this: the jitter draw `rr(8, 12)` stays in range and an edge offset
+only moves the candidate inside the rows already checked.
 
 Inputs:
 

@@ -367,8 +367,11 @@ count there. Row −1/−2 lands in AT (`5c31:8A18…9717`, vehicle records 47�
 `5c31:D71C` *(verified: Vancouver session lock-step, nominal clock: on 3 July year 1 at 05:00 a decline at (19, −1)
 removed a "tower" there and wrote 0 into byte 0x17, the car count, of vehicle slot 50; the train then never finished
 draining into the next portal, transport.md 4.1)*. **Remake:** `city::ma_read` / `ma_write` alias AT and the MR
-pointer bytes; writes to the pointer and the row-128 variables are skipped (the original would corrupt its pointers
-there; never seen). Growth does not test the setter's result, so a
+pointer bytes; on row 128 they read the MB / MH pointer bytes of the reference set-up and read and write the outside
+A-IV holder `D728` (x = 12/13); writes to the pointers, the BIOS tick base `D738` and the other row-128 bytes are
+skipped with a warning (the original would corrupt its own state there; never seen; reachability in
+[`rng.md`](rng.md#out-of-range-results)). Subsidiary cells use the same addressing with signed bytes (3.5). Growth
+does not test the setter's result, so a
 step that reaches such a cell changes nothing on the map but still subtracts 50 from e *(code reading; this path was
 not hit in the oracle runs)*. **Remake:** emulate the reads through the same aliasing (MB, MR, MH as one 64 KB block
 in this order). "Beyond the frame" is physical `F000:3E00…3FFF` (E400 offsets 0xFE00…0xFFFF, the only ones a

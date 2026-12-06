@@ -41,8 +41,7 @@ std::int32_t tower_term(const City& city, const GameState& state, std::int32_t v
     if (detail::flag(city, state, 0x253D) || detail::flag(city, state, 0x253E)) {
         v /= 5;
     }
-    const auto i = detail::lin(x, y);
-    const unsigned ma = i ? city.net->map.ma[*i] : 0U;
+    const unsigned ma = ma_read(city, x, y);  // unchecked offset, as the original (1.12)
     if ((ma & 7U) == ((ma >> 4U) & 7U)) {
         v = mul(v, n[2]) / (2 * (24 - static_cast<std::int32_t>(category)));
         v = mul(v, static_cast<std::int32_t>(ma & 7U) + 3) / 3;
@@ -242,8 +241,7 @@ std::int32_t turnover_fixed(const City& city, const GameState& state, int x, int
     if (category == 11) {
         v = mul(v, n[1]) / 8;
     } else {
-        const auto i = detail::lin(x, y);
-        const unsigned ma = i ? city.net->map.ma[*i] : 0U;
+        const unsigned ma = ma_read(city, x, y);
         v = (ma & 7U) == ((ma >> 4U) & 7U) ? mul(v, n[2]) / (2 * (24 - static_cast<std::int32_t>(category))) : 0;
         v = mul(v, static_cast<std::int32_t>(ma & 7U) + 3) / 8;
         factor = 492;
@@ -298,8 +296,12 @@ void month_results(City& city, const GameState& state, std::vector<SubsidiaryMon
         for (unsigned k = 0; k < subs.count[c]; ++k) {
             const unsigned i = first + k;
             int found = -1;
-            const std::int32_t t = (c == 11 || c == 20) ? turnover_fixed(city, state, subs.x[i], subs.y[i], c)
-                                                        : turnover(city, state, subs.x[i], subs.y[i], found);
+            // sim_daily (408a:0120) sign-extends the cell bytes (CBW): 0xFE / 0xFF from an edge-origin market list
+            // (3.5) are x = -2 / -1.
+            const int x = static_cast<std::int8_t>(subs.x[i]);
+            const int y = static_cast<std::int8_t>(subs.y[i]);
+            const std::int32_t t =
+                (c == 11 || c == 20) ? turnover_fixed(city, state, x, y, c) : turnover(city, state, x, y, found);
             if (t < 0) {
                 continue;
             }

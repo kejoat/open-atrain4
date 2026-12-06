@@ -51,6 +51,7 @@ inline constexpr std::uint32_t kDsGrowthProb = 0x3998;
 inline constexpr std::uint32_t kDsCategoryValue = 0x3E02;
 inline constexpr std::uint32_t kDsNewsBegin = 0x5420;
 inline constexpr std::uint32_t kDsNewsEnd = 0x57C8;
+inline constexpr std::uint32_t kDsNewsList = 0x57C8;  // candidate list of the random news pick (4d31:0278)
 
 class CityTables {
 public:

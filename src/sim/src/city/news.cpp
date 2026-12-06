@@ -598,7 +598,17 @@ bool news_pick(City& city, GameState& state, unsigned group, int percent) {
     } else {
         k = c < 2 ? 1 : rr(city, state, 1, c);
     }
-    const unsigned idx = list[static_cast<std::size_t>(std::clamp(k, 0, c))];
+    // rr(1, c) is 1 - 32768 mod (c - 1) <= 0 when its 16-bit sum is -32768 (rng.md "Out-of-range results"). The
+    // list is the byte array DS:0x57C8, so k < 0 reads the bytes before it: the CE countdowns 0x578C..0x57C7, i.e. a
+    // pool record 0..52 (CE starts at most at 52). fix.news.pick_any_candidate keeps the pick inside the list.
+    unsigned idx = 0;
+    if (k < 0 && !city.net->rules.fix.pick_any_candidate) {
+        idx = nw.at(static_cast<std::uint32_t>(static_cast<int>(kDsNewsList) + k));
+        OA4_LOG_DEBUG("city", "random news: pick index {} reads DS:{:#06x} = pool record {}", k,
+                      static_cast<int>(kDsNewsList) + k, idx);
+    } else {
+        idx = list[static_cast<std::size_t>(std::clamp(k, 0, c))];
+    }
     const std::uint8_t b2 = nw.pool(idx, 2);
     const auto cooldown = static_cast<std::uint8_t>(city.net->rules.params.news_cooldown[group - 1]);
     nw.pool(idx, 2) = city.net->rules.fix.cooldown_replace

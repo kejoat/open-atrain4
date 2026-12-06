@@ -55,7 +55,13 @@ bool Subsidiaries::remove(unsigned c, unsigned k, transport::MapLayers& map) {
     const unsigned n = std::min(total(), kSubsidiaries - 1);
     const unsigned at = first(c) + k;
     if (c >= 18 && c <= 20) {
-        map.ma[transport::MapLayers::index(x[at] & 127, y[at] & 127)] &= static_cast<std::uint8_t>(~0x08U);
+        // Signed cell bytes and an unchecked offset y * 128 + x (1177:28da): 0xFE / 0xFF of an edge-origin market
+        // list (city-and-market.md 3.5) reach the previous row. Only (-1, 0) / (-2, 0) leave MA: they clear bit 3 of
+        // the MR pointer bytes E4 / 00, which have it clear already.
+        const int i = static_cast<std::int8_t>(y[at]) * transport::kMapSize + static_cast<std::int8_t>(x[at]);
+        if (i >= 0) {
+            map.ma[static_cast<std::size_t>(i)] &= static_cast<std::uint8_t>(~0x08U);
+        }
     }
     // 1177:28da moves entries at + 1 .. n down by one and leaves the last one as it was.
     for (unsigned i = at; i < n; ++i) {

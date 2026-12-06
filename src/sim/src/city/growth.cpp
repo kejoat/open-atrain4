@@ -190,10 +190,13 @@ void loop_buildings(City& c, GameState& s, int x0, int y0, int& e, int tries, bo
         }
         if (nw == 0xFE || nw == 0xFF) {
             static constexpr std::array<int, 5> kBase{0xE8, 0xEB, 0xF0, 0xF3, 0xF8};  // 0xF8 unreachable (quirk 4)
-            // r = 4 (base 0xF8) and the variant +2 are never drawn (quirk 4).
+            // r = 4 (base 0xF8) and the variant +2 are never drawn (quirk 4). The original switches on r with 0xF8 as
+            // the default case; only fix.city.all_building_types draws ranges whose -32768 edge (rng.md) leaves them
+            // (rr(0, 5) = -3, rr(0, 3) = -2): those take the default case and variant 0.
             const bool all = c.net->rules.fix.all_building_types;
             const int r = rr(c, s, 0, all ? 5 : 4);
-            nw = kBase[static_cast<std::size_t>(std::clamp(r, 0, 4))] + rr(c, s, 0, all ? 3 : 2);
+            const int variant = rr(c, s, 0, all ? 3 : 2);
+            nw = kBase[static_cast<std::size_t>(r >= 0 && r <= 3 ? r : 4)] + std::max(variant, 0);
             if (material_check(c, x, y, l, nw) != 0) {
                 ++c.state.counters.material_failures;
                 continue;
@@ -253,7 +256,7 @@ int growth_cell_free(const City& city, int x, int y, int level, unsigned flags) 
     if (cls == 5) {
         const int g = detail::ground_level(map, x, y);
         const std::uint8_t below = detail::sprite_at(map, x, y, g);
-        const int storeys = (ma_read(*city.net, x, y) >> 4U) & 7;
+        const int storeys = (ma_read(city, x, y) >> 4U) & 7;
         if (g < level && ((flags & 0x100U) != 0 || (below >= 0x96 && below <= 0xA7 && level <= g + 1 + storeys))) {
             return 0;
         }
@@ -361,13 +364,21 @@ void tower_start(City& city, GameState& state, int x, int y, int level, int land
     const int k = rr(city, state, 0, 8);
     const int f = city.tables.tower_flag(static_cast<unsigned>(std::clamp(k, 0, 7)));
     const int h = rr(city, state, 0, f + landclass - 4);
+    if (h < 0) {
+        // The -32768 edge of the draw (rng.md): the original's clearance loop does not run, and its result word
+        // [BP-8] is never written. It then holds the low word of the dword 0 that material_check (1bba:22fa) pushed
+        // last for material_ring at the same stack address, so the test "free" fails and nothing is built; the
+        // caller still pays the step.
+        OA4_LOG_DEBUG("city", "tower_start: ({}, {}) L{} height draw {} < 0, nothing built", x, y, level, h);
+        return;
+    }
     for (int v = level; v <= level + h; ++v) {
         if (growth_cell_free(city, x, y, v, 1) == 0) {
             OA4_LOG_TRACE("city", "tower_start: ({}, {}) level {} not free (height {})", x, y, v, h);
             return;
         }
     }
-    ma_write(*city.net, x, y, static_cast<std::uint8_t>(0x80U | (static_cast<unsigned>(h) << 4U)));
+    ma_write(city, x, y, static_cast<std::uint8_t>(0x80U | (static_cast<unsigned>(h) << 4U)));
     (void)detail::set_sprite(map, x, y, level, static_cast<std::uint8_t>(0x98 + k));
     ++city.state.counters.towers_started;
     hooks::emit(city.net->rules, HookId::city_grew, {x, y, level, 0x98 + k});
@@ -376,10 +387,10 @@ void tower_start(City& city, GameState& state, int x, int y, int level, int land
 
 void tower_remove(City& city, int x, int y, int level) {
     MapLayers& map = city.net->map;
-    if ((ma_read(*city.net, x, y) & 0x08U) != 0) {
+    if ((ma_read(city, x, y) & 0x08U) != 0) {
         return;  // protected (subsidiary or player building)
     }
-    ma_write(*city.net, x, y, 0);  // off the map: no range check, the byte lands next to MA (1.12)
+    ma_write(city, x, y, 0);  // off the map: no range check, the byte lands next to MA (1.12)
     (void)detail::set_sprite(map, x, y, level, 0);
     ++city.state.counters.towers_removed;
     OA4_LOG_DEBUG("city", "tower_remove: ({}, {}) L{}", x, y, level);

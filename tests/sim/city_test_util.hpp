@@ -100,6 +100,18 @@ struct CityFixture {
         return r;
     }
     [[nodiscard]] std::uint16_t term() const { return Rng::game_clock_term(state.hour, state.sub_tick); }
+    // Switches `rng` to the nominal clock at the session tick count whose term makes draw n (0 = the next) hit the
+    // 16-bit sum -32768 (rng.md "Out-of-range results"); the term stays the same for the draws after it.
+    void force_edge(unsigned n) {
+        Rng r = replica();
+        int v = 0;
+        for (unsigned i = 0; i <= n; ++i) {
+            v = r.rand();
+        }
+        const auto t = static_cast<std::uint16_t>(32768 - rng.action_counter() % 100 - v % 100);
+        rng.set_source(TermSource::nominal_clock);
+        rng.set_session_ticks((std::uint64_t{t} * kNominalPerGameTicks + kNominalBiosTicks - 1) / kNominalBiosTicks);
+    }
 };
 
 }  // namespace oa4::sim::test
