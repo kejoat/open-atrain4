@@ -37,6 +37,13 @@ constexpr Text kHint{
     "Left button: the tool, right button: raise and lower swapped. A stroke is one undo step. Cells "
     "with tracks or buildings keep their heights (red)."};
 
+// Simple mode (#71 item 13): strength as gentle / medium / strong (quarter levels), water as the depths of the shipped
+// maps' water cells (ground level 2, 1, 0 under the water surface on level 3).
+constexpr std::array<std::int32_t, 3> kStrengthSteps{1, 4, 8};
+constexpr std::array<Text, 3> kStrengthNames{{{"sanft", "gentle"}, {"mittel", "medium"}, {"stark", "strong"}}};
+constexpr std::array<std::int32_t, 3> kWaterSteps{8, 4, 0};
+constexpr std::array<Text, 3> kWaterNames{{{"flach", "shallow"}, {"tief", "deep"}, {"sehr tief", "very deep"}}};
+
 const char* pick(const Text& t, Lang lang) noexcept {
     return lang == Lang::de ? t.de : t.en;
 }
@@ -147,7 +154,22 @@ const TerrainPreview& TerrainTool::preview(const editor::Document& doc, render::
     return cache_;
 }
 
-void TerrainTool::ui_panel(Lang lang) {
+std::string terrain_level_name(int level, Lang lang) {
+    switch (level) {
+        case 0:
+            return pick({"Meeresgrund", "Sea floor"}, lang);
+        case 1:
+            return pick({"Tiefes Ufer", "Deep shore"}, lang);
+        case 2:
+            return pick({"Ufer", "Shore"}, lang);
+        case 3:
+            return pick({"Normales Land", "Normal land"}, lang);
+        default:
+            return std::format("{} {}", pick({"Hügel", "Hill"}, lang), level - 3);
+    }
+}
+
+void TerrainTool::ui_panel(Lang lang, bool expert) {
     for (std::size_t i = 0; i < kOpTexts.size(); ++i) {
         const auto op = static_cast<TerrainOp>(i);
         if (ImGui::RadioButton(pick(kOpTexts[i], lang), settings_.op == op)) {
@@ -156,6 +178,10 @@ void TerrainTool::ui_panel(Lang lang) {
         if (i % 2 == 0) {
             ImGui::SameLine();
         }
+    }
+    if (!expert) {
+        ui_simple(lang);
+        return;
     }
     switch (settings_.op) {
         case TerrainOp::raise:
@@ -168,6 +194,49 @@ void TerrainTool::ui_panel(Lang lang) {
             break;
         case TerrainOp::water:
             ImGui::SliderInt(pick(kWaterHeight, lang), &settings_.water_height, 0, editor::kGroundHeight - 1);
+            break;
+        case TerrainOp::level:
+            break;
+    }
+    ImGui::TextWrapped("%s", pick(kHint, lang));
+}
+
+void TerrainTool::ui_simple(Lang lang) {
+    // #71 item 13: the values in the player's words; quarter levels only in expert mode.
+    switch (settings_.op) {
+        case TerrainOp::raise:
+        case TerrainOp::lower:
+        case TerrainOp::smooth: {
+            ImGui::TextUnformatted(pick({"Stärke", "Strength"}, lang));
+            for (std::size_t i = 0; i < kStrengthSteps.size(); ++i) {
+                ImGui::SameLine();
+                if (ImGui::RadioButton(pick(kStrengthNames[i], lang), settings_.strength == kStrengthSteps[i])) {
+                    settings_.strength = kStrengthSteps[i];
+                }
+            }
+            break;
+        }
+        case TerrainOp::set: {
+            const int level = std::clamp(settings_.height / 4, 0, editor::kMaxTerrainHeight / 4);
+            if (ImGui::BeginCombo(pick({"Höhe", "Height"}, lang), terrain_level_name(level, lang).c_str())) {
+                for (int l = 0; l <= editor::kMaxTerrainHeight / 4; ++l) {
+                    if (ImGui::Selectable(terrain_level_name(l, lang).c_str(), l == level)) {
+                        settings_.height = 4 * l;
+                    }
+                }
+                ImGui::EndCombo();
+            }
+            ImGui::TextDisabled("%s", pick({"Normales Land ist Ebene 3.", "Normal land is level 3."}, lang));
+            break;
+        }
+        case TerrainOp::water:
+            ImGui::TextUnformatted(pick({"See / Meer", "Lake / sea"}, lang));
+            for (std::size_t i = 0; i < kWaterSteps.size(); ++i) {
+                ImGui::SameLine();
+                if (ImGui::RadioButton(pick(kWaterNames[i], lang), settings_.water_height == kWaterSteps[i])) {
+                    settings_.water_height = kWaterSteps[i];
+                }
+            }
             break;
         case TerrainOp::level:
             break;

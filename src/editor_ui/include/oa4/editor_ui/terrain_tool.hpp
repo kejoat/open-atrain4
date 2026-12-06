@@ -33,6 +33,9 @@ struct TerrainPreview {
     std::string message{};
 };
 
+// A game level by name for the simple mode: "Meeresgrund" (0), shore (1, 2), "Normales Land" (3), "Hügel 1".. (4..15).
+[[nodiscard]] std::string terrain_level_name(int level, Lang lang);
+
 class TerrainTool {
 public:
     [[nodiscard]] TerrainSettings& settings() noexcept { return settings_; }
@@ -54,10 +57,12 @@ public:
     [[nodiscard]] const TerrainPreview& preview(const editor::Document& doc, render::Point cell,
                                                 std::int32_t radius) const;
 
-    // The settings panel (ImGui; call inside a window).
-    void ui_panel(Lang lang);
+    // The settings panel (ImGui; call inside a window). Simple mode (`expert` false, #71 item 13): strength gentle /
+    // medium / strong, the height as a game level by name, water shallow / deep / very deep.
+    void ui_panel(Lang lang, bool expert = true);
 
 private:
+    void ui_simple(Lang lang);
     [[nodiscard]] editor::TerrainOp effective_op() const noexcept;
 
     TerrainSettings settings_{};

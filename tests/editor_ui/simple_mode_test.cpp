@@ -15,6 +15,7 @@
 #include "oa4/editor_ui/plain.hpp"
 #include "oa4/editor_ui/preview.hpp"
 #include "oa4/editor_ui/shell.hpp"
+#include "oa4/editor_ui/terrain_tool.hpp"
 
 using namespace oa4;
 using Catch::Matchers::ContainsSubstring;
@@ -255,6 +256,38 @@ TEST_CASE("simple mode: plain refusals and the cell in words", "[editor_ui][simp
     editor_ui::EditorShell shell(res, {.lang = Lang::de, .autosave = false});
     shell.new_blank(1);
     CHECK(shell.cell_text({10, 10}) == "Freies Land, Ebene 3, eben. Gehört: niemandem. Gleis / Straße: keins.");
+}
+
+TEST_CASE("simple mode: terrain heights by name, slopes turn with R and the wheel", "[editor_ui][simple]") {
+    using editor_ui::Lang;
+    CHECK(editor_ui::terrain_level_name(0, Lang::de) == "Meeresgrund");
+    CHECK(editor_ui::terrain_level_name(3, Lang::de) == "Normales Land");
+    CHECK(editor_ui::terrain_level_name(4, Lang::en) == "Hill 1");
+    CHECK(editor_ui::terrain_level_name(15, Lang::en) == "Hill 12");
+
+    const auto res = resources();
+    editor_ui::EditorShell shell(res, {.autosave = false});
+    shell.new_blank(1);
+    shell.set_tool(editor_ui::Tool::rail);
+    auto& s = shell.transport_tool().settings();
+    const auto r_key = editor_ui::shortcut({.key = 'R'}, editor_ui::Tool::rail);
+    REQUIRE(r_key);
+    // Track mode: R is the rail tool's key as before (no turn).
+    shell.apply(*r_key);
+    CHECK(s.slope_variant == 1);
+    // Slope mode: R and the wheel turn the slope (1 -> 2 -> ... -> 4 -> 1); the road tool too.
+    s.rail = editor_ui::TrackMode::slope;
+    shell.apply(*r_key);
+    CHECK(s.slope_variant == 2);
+    CHECK(shell.transport_tool().rotate_slope(editor_ui::Tool::rail, -1));
+    CHECK(s.slope_variant == 1);
+    CHECK(shell.transport_tool().rotate_slope(editor_ui::Tool::rail, -1));
+    CHECK(s.slope_variant == 4);
+    CHECK_FALSE(shell.transport_tool().rotate_slope(editor_ui::Tool::road, 1));  // the road tool is in track mode
+    s.road = editor_ui::TrackMode::slope;
+    CHECK(shell.transport_tool().rotate_slope(editor_ui::Tool::road, 1));
+    CHECK(s.slope_variant == 1);
+    CHECK(shell.tool() == editor_ui::Tool::rail);
 }
 
 TEST_CASE("simple mode: the ground and town pictures", "[editor_ui][simple]") {

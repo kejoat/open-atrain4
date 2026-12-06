@@ -69,6 +69,9 @@ public:
     // #65, R / mouse wheel: the next (dir > 0) or previous station / bus-stop type of the current mode (rotation 1..4,
     // then the large kind). False when the station tool is in another mode.
     bool rotate(int dir) noexcept;
+    // #71 item 14, R / mouse wheel in the slope mode of the rail or road tool: the next (dir > 0) or previous rising
+    // direction (variant 1..4). False in the other modes.
+    bool rotate_slope(Tool tool, int dir) noexcept;
     // The refusal of `p` in words for the pointer (the game tool's status code, the tier rule, plain_refusal); in
     // `expert` mode the technical message follows.
     [[nodiscard]] static std::string reason(const TransportPreview& p, Lang lang, bool expert = false);

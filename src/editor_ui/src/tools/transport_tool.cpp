@@ -52,6 +52,8 @@ constexpr Text kStrictHint{
     "maps; format errors stay impossible."};
 constexpr Text kSlopeVariant{"Rampe", "Slope"};
 constexpr Text kSlopeConnect{"Rampe anschliessen (Extra)", "Auto-connect ramp (extra)"};
+constexpr Text kSlopeRotate{"Mausrad (beim Gleis auch R): Rampe drehen. Strg+Mausrad: Arbeitsebene.",
+                            "Mouse wheel (rail: also R): turn the slope. Ctrl+wheel: working level."};
 constexpr Text kType{"Bahnhof (klein: Land, groß: Stadt)", "Station (small: country, large: city)"};
 constexpr Text kStopType{"Bushaltestelle", "Bus stop"};
 constexpr Text kPiece{"Gleisstück (hex)", "Track piece (hex)"};
@@ -168,6 +170,17 @@ bool TransportTool::rotate(int dir) noexcept {
     }
     *type = (*type + (dir > 0 ? 1 : 7)) & 7;
     OA4_LOG_DEBUG("editor.ui", "station tool: type {}", *type);
+    return true;
+}
+
+bool TransportTool::rotate_slope(Tool tool, int dir) noexcept {
+    const bool slope = (tool == Tool::rail && settings_.rail == TrackMode::slope) ||
+                       (tool == Tool::road && settings_.road == TrackMode::slope);
+    if (!slope || dir == 0) {
+        return false;
+    }
+    settings_.slope_variant = (std::clamp(settings_.slope_variant, 1, 4) - 1 + (dir > 0 ? 1 : 3)) % 4 + 1;
+    OA4_LOG_DEBUG("editor.ui", "slope tool: variant {}", settings_.slope_variant);
     return true;
 }
 
@@ -372,6 +385,7 @@ std::optional<editor::Command> TransportTool::ui_panel(Tool tool, Lang lang, con
                 settings_.slope_variant = slopes[static_cast<std::size_t>(i)].value;
             }
             ImGui::Checkbox(pick(kSlopeConnect, lang), &settings_.slope_connect);
+            ImGui::TextWrapped("%s", pick(kSlopeRotate, lang));
         }
         if (mode == TrackMode::piece) {
             ImGui::InputInt(pick(kPiece, lang), &settings_.piece, 1, 16, ImGuiInputTextFlags_CharsHexadecimal);

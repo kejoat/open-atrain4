@@ -2,6 +2,7 @@
 
 #include <imgui.h>
 
+#include <array>
 #include <format>
 #include <string>
 
@@ -25,6 +26,10 @@ constexpr Text kCells{"Gebaute Zellen", "Cells built"};
 constexpr Text kClear{"Projekt entfernen", "Remove project"};
 constexpr Text kToEdge{"Zellen bis zum Rand", "cells to the edge"};
 constexpr Text kBlocked{" (blockiert)", " (blocked)"};
+constexpr Text kProgress{"Fortschritt", "Progress"};
+constexpr std::array<Text, 3> kStates{{{"geplant", "planned"}, {"im Bau", "building"}, {"fertig", "finished"}}};
+constexpr Text kIsSet{"Auf dieser Karte gesetzt.", "Set on this map."};
+constexpr Text kNotSet{"Auf dieser Karte noch nicht gesetzt.", "Not set on this map yet."};
 constexpr Text kHint{
     "Linke Taste: das Projekt auf der Linie durch die Zelle setzen (Start am Rand des Dialog-Plans, wie im Spiel). "
     "Rechte Taste: das Projekt entfernen. Die Strecke entsteht mit dem Bauschritt des Spiels.",
@@ -84,18 +89,27 @@ SuperProjectPreview SuperProjectTool::preview(const editor::Document& doc, rende
     return out;
 }
 
-std::optional<editor::Command> SuperProjectTool::ui_panel(Lang lang, const editor::Document* doc) {
+std::optional<editor::Command> SuperProjectTool::ui_panel(Lang lang, const editor::Document* doc, bool expert) {
     SuperProjectSettings& s = settings_;
     ImGui::TextWrapped("%s", pick(kHint, lang));
     ImGui::TextUnformatted(pick(kProject, lang));
-    ImGui::RadioButton("HGV", &s.project, 0);
+    ImGui::RadioButton(lang == Lang::de ? "Hochgeschwindigkeitsbahn" : "High-speed rail", &s.project, 0);
     ImGui::SameLine();
     ImGui::RadioButton(lang == Lang::de ? "Schwebebahn" : "Maglev", &s.project, 1);
     ImGui::TextUnformatted(pick(kDirection, lang));
-    ImGui::RadioButton("d = 3", &s.flag, 0);
+    // The two diagonal line directions of the game's dialog (direction 3 and 5); the ghost line shows the course.
+    ImGui::RadioButton(expert ? "d = 3" : (lang == Lang::de ? "Linie A" : "Line A"), &s.flag, 0);
     ImGui::SameLine();
-    ImGui::RadioButton("d = 5", &s.flag, 1);
-    ImGui::SliderInt(pick(kStage, lang), &s.state, 0, 2);
+    ImGui::RadioButton(expert ? "d = 5" : (lang == Lang::de ? "Linie B" : "Line B"), &s.flag, 1);
+    if (expert) {
+        ImGui::SliderInt(pick(kStage, lang), &s.state, 0, 2);
+    } else {
+        ImGui::TextUnformatted(pick(kProgress, lang));
+        for (int i = 0; i < 3; ++i) {
+            ImGui::SameLine();
+            ImGui::RadioButton(pick(kStates[static_cast<std::size_t>(i)], lang), &s.state, i);
+        }
+    }
     if (s.state == 1) {
         ImGui::SliderInt(pick(kCells, lang), &s.cells, 0, 2 * tr::kMapSize);
     }
@@ -104,8 +118,13 @@ std::optional<editor::Command> SuperProjectTool::ui_panel(Lang lang, const edito
     }
     const sim::SuperProject& r = doc->av().state.super_projects[static_cast<std::size_t>(s.project)];
     const tr::Cell start = tr::start_of(r.px, r.py);
-    ImGui::TextUnformatted(
-        std::format("state {}  L {}  S ({}, {})  H ({}, {})", r.state, r.level, start.x, start.y, r.hx, r.hy).c_str());
+    if (expert) {
+        ImGui::TextUnformatted(
+            std::format("state {}  L {}  S ({}, {})  H ({}, {})", r.state, r.level, start.x, start.y, r.hx, r.hy)
+                .c_str());
+    } else {
+        ImGui::TextUnformatted(pick(r.state != 0 ? kIsSet : kNotSet, lang));
+    }
     ImGui::TextUnformatted(std::format("{} {} DM", lang == Lang::de ? "GESAMT" : "TOTAL",
                                        static_cast<std::int64_t>(tr::project_total(s.project, r)) * 10)
                                .c_str());

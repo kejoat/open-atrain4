@@ -46,8 +46,9 @@ public:
     [[nodiscard]] std::vector<editor::Command> click_commands(const editor::Document& doc, render::Point cell,
                                                               bool remove) const;
     // The settings panel with the chosen project's words, its line length and total; returns the command of the
-    // panel's remove button.
-    [[nodiscard]] std::optional<editor::Command> ui_panel(Lang lang, const editor::Document* doc);
+    // panel's remove button. Simple mode (`expert` false, #71 item 17): the progress as planned / building / finished,
+    // the two line directions by name, no raw record values.
+    [[nodiscard]] std::optional<editor::Command> ui_panel(Lang lang, const editor::Document* doc, bool expert = true);
 
 private:
     SuperProjectSettings settings_{};

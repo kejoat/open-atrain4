@@ -762,6 +762,10 @@ void EditorShell::set_markers(std::vector<Marker> markers) {
 void EditorShell::apply(const Shortcut& s) {
     switch (s.action) {
         case Action::select_tool:
+            // R in the rail tool's slope mode turns the slope (#71 item 14); elsewhere it chooses the tool.
+            if (s.tool == Tool::rail && tool_ == Tool::rail && transport_.rotate_slope(tool_, 1)) {
+                return;
+            }
             set_tool(s.tool);
             return;
         default:
@@ -1485,7 +1489,7 @@ void EditorShell::ui_tools() {
         }
         if (tool_ == Tool::height) {
             ImGui::TextWrapped("%s", t(Str::tool_height_hint));
-            terrain_.ui_panel(lang_);
+            terrain_.ui_panel(lang_, expert_);
         }
         if (tool_ == Tool::tower && doc_) {
             tower_.apply_rules(doc_->city(), transport_.settings().strictness);
@@ -1516,7 +1520,7 @@ void EditorShell::ui_tools() {
             }
         }
         if (tool_ == Tool::super_project) {
-            if (const auto c = super_project_.ui_panel(lang_, doc_.get())) {
+            if (const auto c = super_project_.ui_panel(lang_, doc_.get(), expert_)) {
                 run_panel_command(*c, std::string{editor::name(*c)});
             }
         }
@@ -1940,9 +1944,10 @@ void EditorShell::ui_map_input(const render::Presentation& where) {
         view_.scroll_pixels({static_cast<std::int32_t>(std::lround(-io.MouseDelta.x * s.x / scale)) * view_.zoom(),
                              static_cast<std::int32_t>(std::lround(-io.MouseDelta.y * s.y / scale)) * view_.zoom()});
     }
-    if (io.MouseWheel != 0.0F && tool_ == Tool::station && !io.KeyCtrl &&
-        transport_.rotate(io.MouseWheel > 0.0F ? 1 : -1)) {
-        // #65: the wheel turns the station / bus stop; Ctrl+wheel keeps changing the working level.
+    const int wheel = io.MouseWheel > 0.0F ? 1 : -1;
+    if (io.MouseWheel != 0.0F && !io.KeyCtrl &&
+        ((tool_ == Tool::station && transport_.rotate(wheel)) || transport_.rotate_slope(tool_, wheel))) {
+        // #65, #71: the wheel turns the station / bus stop or the slope; Ctrl+wheel keeps changing the working level.
     } else if (io.MouseWheel > 0.0F) {
         run_action(Action::level_up);
     } else if (io.MouseWheel < 0.0F) {
