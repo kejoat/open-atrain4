@@ -238,6 +238,19 @@ void print_year(const oa4::sim::GameState& s, const oa4::sim::city::City& city, 
     last.news = c.news;
 }
 
+// --rng-clock: the random term (rng.md). `game` (default) is the lock-step reference against the original patched with
+// rng-gameclock; `nominal` is the played game's nominal clock (ADR 0014 amendment). nullopt = bad value.
+std::optional<oa4::sim::TermSource> rng_clock(const oa4::cli::ParsedArgs& args) {
+    const auto v = args.value("--rng-clock");
+    if (!v || *v == "game") {
+        return oa4::sim::TermSource::game_clock;
+    }
+    if (*v == "nominal") {
+        return oa4::sim::TermSource::nominal_clock;
+    }
+    return std::nullopt;
+}
+
 // New game on a real map with the transport model (M6) and the city/market model (M7): saves.md 11 (date, cash and
 // the AV values of the map). `days` > 0 prints a daily transport line; `years` > 0 a line per game year.
 int run_map(std::int64_t days, std::int64_t years, const std::filesystem::path& folder,
@@ -307,7 +320,7 @@ int run_map(std::int64_t days, std::int64_t years, const std::filesystem::path& 
     tr::TransportWorld transport{net};
     city::CityWorld world{cty, transport};
     load_city_av(cty, f.av, scenario);
-    oa4::sim::Rng setup_rng;
+    oa4::sim::Rng setup_rng{1, rng_clock(args).value_or(oa4::sim::TermSource::game_clock)};
     cty.rng = &setup_rng;
     // The whole state as the game session builds it (GameSession::new_game, economy.md 12): every AV.DAT field the
     // codec models (histories, loan slots, land sum, asset values, milestone levels, population history ...), the
@@ -422,11 +435,13 @@ int run(const oa4::cli::Context& ctx) {
         "[--journal <file>] [--trace]\n"
         "       sim run (--days N | --years N) --map <folder> --exe <_.EXE> [--data <game folder>] [--no-tax] "
         "[--commands <file>] [--journal <file>] [--trace]\n"
-        "       both: [--option <id>[=value]]... [--mods-dir <dir> [--enable <id>]... [--edition <id>]]";
+        "       both: [--option <id>[=value]]... [--mods-dir <dir> [--enable <id>]... [--edition <id>]] "
+        "[--rng-clock game|nominal]";
     std::string error;
-    constexpr std::array<std::string_view, 16> kValues{
-        "--days", "--cash",     "--income",  "--loan",   "--term",     "--map",    "--exe",     "--years",
-        "--data", "--commands", "--journal", "--option", "--mods-dir", "--enable", "--edition", "--editions"};
+    constexpr std::array<std::string_view, 17> kValues{
+        "--days",     "--cash",   "--income",  "--loan",     "--term",     "--map",
+        "--exe",      "--years",  "--data",    "--commands", "--journal",  "--option",
+        "--mods-dir", "--enable", "--edition", "--editions", "--rng-clock"};
     constexpr std::array<std::string_view, 2> kFlags{"--trace", "--no-tax"};
     const auto args = oa4::cli::parse_args(ctx.args, kValues, kFlags, error);
     if (!args || args->positional.size() != 1 || args->positional[0] != "run") {
@@ -450,6 +465,10 @@ int run(const oa4::cli::Context& ctx) {
     if (!cash || !income || !loan || !term || *term < 1 || *term > 3 || *cash < oa4::sim::kCashMin ||
         *cash > oa4::sim::kCashMax || *loan < 0 || *loan > 999'999'999 || *income < 0 || *income > 1'000'000'000) {
         OA4_LOG_ERROR("cli", "sim run: invalid --cash/--income/--loan/--term value ({})", kUsage);
+        return oa4::cli::kExitUsage;
+    }
+    if (!rng_clock(*args)) {
+        OA4_LOG_ERROR("cli", "sim run: --rng-clock must be 'game' or 'nominal' ({})", kUsage);
         return oa4::cli::kExitUsage;
     }
     if (args->has("--trace")) {
@@ -502,7 +521,7 @@ int run(const oa4::cli::Context& ctx) {
     oa4::sim::Events start_events;
     oa4::sim::economy::start_new_game(state, world, start_events, {.stammkapital = 4 * 25'961'991}, rules);
     state.cash = static_cast<std::int32_t>(*cash);
-    oa4::sim::Simulation sim{state, world, oa4::sim::Rng{}, rules};
+    oa4::sim::Simulation sim{state, world, oa4::sim::Rng{1, *rng_clock(*args)}, rules};
     if (!schedule_commands(sim, files)) {
         return oa4::cli::kExitError;
     }

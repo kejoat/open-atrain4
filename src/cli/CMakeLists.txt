@@ -144,6 +144,11 @@ if(OPENA4_BUILD_TESTS)
     add_test(NAME cli.sim-vanilla-rules COMMAND openA4-cli sim run --days 1)
     set_tests_properties(cli.sim-vanilla-rules PROPERTIES TIMEOUT 120
         PASS_REGULAR_EXPRESSION "rules hash sha256:[0-9a-f]+ \\(0 key\\(s\\) patched by mods\\)")
+    # --rng-clock picks the random term (ADR 0014 amendment); an unknown value is a usage error.
+    add_test(NAME cli.sim-rng-clock COMMAND openA4-cli sim run --days 1 --rng-clock nominal)
+    set_tests_properties(cli.sim-rng-clock PROPERTIES TIMEOUT 120)
+    add_test(NAME cli.sim-rng-clock-bad COMMAND openA4-cli sim run --days 1 --rng-clock bios)
+    set_tests_properties(cli.sim-rng-clock-bad PROPERTIES TIMEOUT 120 WILL_FAIL TRUE)
     # The root enables testing only after add_subdirectory(src), so src/ gets no CTestTestfile that would list this
     # folder; let the root test file include ours directly.
     set_property(DIRECTORY "${PROJECT_SOURCE_DIR}" APPEND PROPERTY TEST_INCLUDE_FILES
