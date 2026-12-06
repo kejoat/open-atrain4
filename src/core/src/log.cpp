@@ -381,6 +381,9 @@ bool init(const Config& config, std::string* error) {
         apply_levels_locked(st);
     }
     std::string spec_error;
+    if (!config.default_levels.empty() && !set_levels(config.default_levels, &spec_error)) {
+        add_problem(spec_error);
+    }
     if (config.read_env) {
         const std::string env = read_env("OPENA4_LOG");
         if (!env.empty() && !set_levels(env, &spec_error)) {

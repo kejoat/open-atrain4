@@ -45,6 +45,7 @@ struct LevelSpec {
 
 // NOLINTBEGIN(readability-redundant-member-init): GCC -Wmissing-field-initializers needs them for designated init
 struct Config {
+    std::string default_levels{};  // applied before OPENA4_LOG, which overrides it (a tool's own default)
     std::string levels{};          // level spec, applied after OPENA4_LOG (so it wins)
     std::filesystem::path file{};  // rotating log file; empty = no file
     std::size_t max_file_bytes = std::size_t{5} * 1024 * 1024;

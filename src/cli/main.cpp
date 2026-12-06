@@ -28,7 +28,7 @@ void print_usage(std::FILE* stream) {
           "\n"
           "options:\n"
           "  --log-level <spec>  log levels, e.g. \"info,sim=trace,render=warn\" (default: OPENA4_LOG, then the\n"
-          "                      build default: info for release, debug for debug builds)\n"
+          "                      build default: info for release, debug for debug builds; warn for `mod`)\n"
           "  --log-file <path>   also write a rotating log file\n"
           "  --crash-dir <dir>   folder for crash reports (default: the log file's folder, else <temp>/OpenA4/crash)\n"
           "\n"
@@ -139,7 +139,9 @@ int run(std::span<const std::string_view> args) {
         print(stderr, "openA4-cli: --log-level: " + error + "\n");
         return oa4::cli::kExitUsage;
     }
-    if (!oa4::log::init({.levels = options.log_level, .file = options.log_file, .console = true}, &error)) {
+    // `mod` prints results for people and scripts: warnings and errors only unless asked (--log-level, OPENA4_LOG)
+    const std::string default_levels = name == "mod" ? "warn" : "";
+    if (!oa4::log::init({.default_levels = default_levels, .levels = options.log_level, .file = options.log_file, .console = true}, &error)) {
         print(stderr, "openA4-cli: " + error + "\n");
         return oa4::cli::kExitError;
     }
