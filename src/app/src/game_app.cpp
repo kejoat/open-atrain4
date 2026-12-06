@@ -1776,6 +1776,11 @@ void GameApp::play_videos(VideoEvent event) {
     if (!res_.find_media || screen_ != Screen::title || !desk_) {
         return;
     }
+    // Optionen VIDEOS off (Classic always plays): as if the player had skipped them, the title screen stays.
+    if (!settings_.mux_videos && !settings_.extras.classic_canvas) {
+        OA4_LOG_INFO("app", "videos are switched off in Optionen");
+        return;
+    }
     const bool german = language() == Language::de;
     std::vector<std::vector<std::filesystem::path>> lists = resolve_videos(event, german, res_.find_media);
     if (lists.empty()) {

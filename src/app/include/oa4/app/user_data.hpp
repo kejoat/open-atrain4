@@ -154,6 +154,9 @@ struct Settings {
     // NACHRICHTENFILME / NEWS ANIMATIONS, openA4.json "news_videos". On by default like the original; the Classic
     // canvas leaves it alone (the vanilla original plays them).
     bool news_videos = true;
+    // The CD's MUX videos (intro, entering a city, other NETMUX clips): Optionen VIDEOS. On = the original; Classic
+    // plays them whatever is stored.
+    bool mux_videos = true;
     friend bool operator==(const Settings&, const Settings&) = default;
 };
 

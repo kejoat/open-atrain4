@@ -40,7 +40,7 @@ constexpr std::int32_t kExtrasY = 209;
 constexpr std::int32_t kExtrasPitch = 37;
 constexpr std::int32_t kExtraColumnW = 186;
 constexpr std::int32_t kExtraColumnGap = 4;
-constexpr int kExtraSections = 17;  // the last two (build over, super-project build over) change rules
+constexpr int kExtraSections = 18;  // the last two (build over, super-project build over) change rules
 constexpr int kExtraRows = (kExtraSections + 1) / 2;
 // The last row of the content holds the volumes (Settings::music_volume / effects_volume, 0..100, 0 = off;
 // settings_changed() hands them to the sound board and saves): a caption, then a - button, the value and a + button,
@@ -52,7 +52,7 @@ constexpr int kVolumeSections = 2;
 constexpr int kVolumeStep = 10;
 constexpr std::int32_t kStepButtonW = 56;
 constexpr std::int32_t kValueH = 18;
-constexpr std::int32_t kContentHeight = kVolumeY + 15 + kValueH + kExtrasBottom;  // 549 with 15 sections
+constexpr std::int32_t kContentHeight = kVolumeY + 15 + kValueH + kExtrasBottom;  // 549 with 16 sections
 // The window outside Classic *(decided by Claude, issue #36)*: at least 364 rows (it fits below the menu row of the
 // 640 x 480 screen, y 96 + 364 = 460), taller on a taller canvas down to the bottom bar's 32 rows, at most the whole
 // content. When the content does not fit, the scroll column (the look of the list windows' column, ui.md 5.4) runs
@@ -403,10 +403,13 @@ private:
                 x.boerse_refresh = left;
                 break;
             case 14:
+                s.mux_videos = left;
+                break;
+            case 15:
                 // The original's /NV as a setting; Classic leaves it alone (the vanilla original plays them).
                 s.news_videos = left;
                 break;
-            case 15:
+            case 16:
                 x.build_over = left;
                 break;
             default:
@@ -458,6 +461,7 @@ private:
             {Text::full_system_button, e.full_system_button, Text::on, Text::off},
             {Text::right_click_menu, e.right_click_closes_menu, Text::on, Text::off},
             {Text::boerse_refresh, e.boerse_refresh, Text::on, Text::off},
+            {Text::mux_videos, s.mux_videos, Text::on, Text::off},
             {Text::news_animations, s.news_videos, Text::on, Text::off},
             {Text::build_over, e.build_over, Text::on, Text::off},
             {Text::sp_build_over, e.sp_build_over, Text::on, Text::off},

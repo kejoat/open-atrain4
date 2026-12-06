@@ -311,14 +311,16 @@ TEST_CASE("options window: the whole content scrolls; every remake option and th
             case 13:
                 return x.boerse_refresh;
             case 14:
-                return s.news_videos;
+                return s.mux_videos;
             case 15:
+                return s.news_videos;
+            case 16:
                 return x.build_over;
             default:
                 return x.sp_build_over;
         }
     };
-    constexpr int kSections = 17;
+    constexpr int kSections = 18;
     for (int k = 0; k < kSections; ++k) {
         CAPTURE(k);
         const std::int32_t x = o.x + 8 + (k % 2) * 190;

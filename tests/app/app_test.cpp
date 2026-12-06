@@ -275,6 +275,7 @@ TEST_CASE("settings round trip, DIP.DAT defaults, user folders", "[app][settings
     s.music_volume = 40;
     s.effects_volume = 0;
     s.news_videos = false;
+    s.mux_videos = false;  // saved as "mux_videos"
     s.editor_ui_scale = 150;
     s.extras.smooth_scrolling = true;
     CHECK(s.rules.vanilla());  // a fresh install: every fix and tweak off
@@ -2355,9 +2356,10 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK(fb.at({o.x + 198 + 2, o.y + 187 + 2}) == 0xCB);               // full System button on (default)
     CHECK(fb.at({o.x + 8 + 2, o.y + 224 + 2}) == 0xCB);                 // right click closes the sub-menu on
     CHECK(fb.at({o.x + 198 + 2, o.y + 224 + 2}) == 0xCB);               // refresh exchange on (default)
-    CHECK(fb.at({o.x + 8 + 2, o.y + 261 + 2}) == 0xCB);                 // news animations on (default)
-    CHECK(fb.at({o.x + 198 + 93 + 2, o.y + 261 + 2}) == 0xCB);          // build over off
-    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 298 + 2}) == 0xCB);            // super-project build over off
+    CHECK(fb.at({o.x + 8 + 2, o.y + 261 + 2}) == 0xCB);                 // VIDEOS on (default)
+    CHECK(fb.at({o.x + 198 + 2, o.y + 261 + 2}) == 0xCB);               // news animations on (default)
+    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 298 + 2}) == 0xCB);            // build over off
+    CHECK(fb.at({o.x + 198 + 93 + 2, o.y + 298 + 2}) == 0xCB);          // super-project build over off
     CHECK(fb.at({o.x + 407 + 6, o.y + 333 - 2}) == ui::colour::white);  // the thumb at the bottom
     // Volume row (y 320 at the end): caption bars, - and + buttons (56 wide), the value bar between them; none chosen.
     CHECK(fb.at({o.x + 8, o.y + 320}) == ui::colour::grey);
@@ -2386,12 +2388,17 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK_FALSE(a.settings().extras.right_click_closes_menu);
     click(a, {o.x + 198 + 93 + 20, o.y + 224 + 5});  // refresh exchange OFF (section 13, right button)
     CHECK_FALSE(a.settings().extras.boerse_refresh);
-    click(a, {o.x + 8 + 93 + 20, o.y + 261 + 5});  // news animations OFF (section 14, right button): the /NV
+    CHECK(a.settings().mux_videos);
+    click(a, {o.x + 8 + 93 + 20, o.y + 261 + 5});  // VIDEOS OFF (section 14, right button)
+    CHECK_FALSE(a.settings().mux_videos);
+    click(a, {o.x + 8 + 20, o.y + 261 + 5});  // and ON again
+    CHECK(a.settings().mux_videos);
+    click(a, {o.x + 198 + 93 + 20, o.y + 261 + 5});  // news animations OFF (section 15, right button): the /NV
     CHECK_FALSE(a.settings().news_videos);
-    click(a, {o.x + 198 + 20, o.y + 261 + 5});  // build over ON (section 15, left button)
+    click(a, {o.x + 8 + 20, o.y + 298 + 5});  // build over ON (section 16, left button)
     CHECK(a.settings().extras.build_over);
     CHECK_FALSE(a.settings().extras.sp_build_over);
-    click(a, {o.x + 8 + 20, o.y + 298 + 5});  // super-project build over ON (section 16, left button)
+    click(a, {o.x + 198 + 20, o.y + 298 + 5});  // super-project build over ON (section 17, right column, left button)
     CHECK(a.settings().extras.sp_build_over);
     CHECK(a.settings().extras.auto_connect);
     a.wheel(0, 5, false, {o.x + 100, o.y + 250});  // back to the top: the language row again at y 209
@@ -3556,6 +3563,54 @@ TEST_CASE("intro videos play over the title screen; Esc skips a list, the title 
     CHECK_FALSE(a.video_playing());
     CHECK(a.video_palette() == nullptr);
     CHECK(a.on_title_screen());
+}
+
+TEST_CASE("Optionen VIDEOS off: no intro, the title screen stays; Classic plays them anyway", "[app][video]") {
+    namespace mx = oa4::test::mux;
+    Fixture fx;
+    const fs::path media = temp_dir("media-off");
+    mx::Bytes b;
+    mx::chunk(b, formats::mux_chunk::palette, mx::Bytes(768, 0xFC));
+    mx::chunk(b, formats::mux_chunk::frame,
+              mx::frame_record(0, mx::encode(mx::Bytes(640U * 480U, 33), nullptr), false));
+    const mx::Bytes file = mx::mux_file(640, 480, {b, mx::end_block()});
+    {
+        std::ofstream out(media / "A.MUX", std::ios::binary);
+        out.write(reinterpret_cast<const char*>(file.data()), static_cast<std::streamsize>(file.size()));
+        std::ofstream(media / "MUXS1.CFG", std::ios::binary) << "a.mux\r\n";
+    }
+    app::AppResources res = fx.resources();
+    res.find_media = [media](std::string_view name) -> std::optional<fs::path> {
+        const fs::path p = media / std::string(name);
+        return fs::exists(p) ? std::optional<fs::path>(p) : std::nullopt;
+    };
+    app::AppConfig cfg = fx.config();
+    cfg.intro_videos = true;
+    {
+        app::Settings on;
+        on.mux_videos = true;  // the default
+        app::GameApp a(res, cfg, on);
+        a.set_canvas({640, 480});
+        CHECK(a.video_playing());
+    }
+    {
+        app::Settings off;
+        off.mux_videos = false;
+        app::GameApp a(res, cfg, off);
+        a.set_canvas({640, 480});
+        // The state of a skipped intro: no video, no palette of it, the title screen is up.
+        CHECK_FALSE(a.video_playing());
+        CHECK(a.video_palette() == nullptr);
+        CHECK(a.on_title_screen());
+    }
+    {
+        app::Settings classic;
+        classic.mux_videos = false;
+        classic.extras.classic_canvas = true;  // Classic ignores the switch
+        app::GameApp a(res, cfg, classic);
+        a.set_canvas({640, 480});
+        CHECK(a.video_playing());
+    }
 }
 
 namespace {

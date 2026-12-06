@@ -1949,15 +1949,19 @@ session (`SystemUiState`); music will call `WindowContext::audio()->play_music(n
 Classic canvas the window is the original's alone** (408 x 200 at x 136, y 96, records and ids above, no remake rows,
 no scroll column). It has no key or option back to the remake's window *(owner decision, issue #36)*: only a restart
 of the program leaves the Classic canvas. Outside Classic the remake's content follows **below a rule (y 200)**, and
-the **whole content scrolls with one window-wide scroll column** *(owner decision, issue #36)*: seventeen on/off
+the **whole content scrolls with one window-wide scroll column** *(owner decision, issue #36)*: eighteen on/off
 sections in rows of two columns of 186 (x 8 and 198), 37 apart from y 209, in this order: language, classic canvas,
 smooth / edge / wheel / drag scrolling, BAUVORSCHAU / BUILD PREVIEW (P2), RAMPEN ANSCHLIESSEN / AUTO-CONNECT RAMPS
 (P3; slopes open a blocking end piece, transport.md 3.8.3a), PROJEKT AUF KARTE / PROJECT ON MAP (SP.4: the
 super-project dialog picks through a main-map cell, off by default), TITELRAND FÜLLEN / FILL TITLE EDGES (the title
 picture's edges in the bars, section 5, on by default), NACHRICHT 1 KLICK / ONE CLICK MESSAGES (section 3 step 8),
-SYSTEMKNOPF GANZ / FULL SYSTEM BUTTON (section 1), RECHTSKLICK MENÜ ZU / R-CLICK CLOSES MENU (section 9), BÖRSE AKTUALISIEREN / REFRESH EXCHANGE (15.1, issue #49),
-NACHRICHTENFILME / NEWS ANIMATIONS (the original's `/NV` as a setting, 3.2: on by default, not touched by the
-Classic canvas because the vanilla original plays them) and last the two rule-changing options ÜBERBAUEN (SHIFT) / BUILD OVER (SHIFT) (transport.md 3.8.5g) and, alone in its row,
+SYSTEMKNOPF GANZ / FULL SYSTEM BUTTON (section 1), RECHTSKLICK MENÜ ZU / R-CLICK CLOSES MENU (section 9), BÖRSE
+AKTUALISIEREN / REFRESH EXCHANGE (15.1, issue #49), VIDEOS / VIDEOS (index 14, the CD's MUX videos: intro, win / lose
+video, every other NETMUX clip; `Settings::mux_videos`, `"mux_videos"` in `openA4.json`, on by default; off = the title
+screen stays as if the player had skipped the video; Classic plays them whatever is stored; the city-entry clip is not
+played by the remake yet and will follow the switch), NACHRICHTENFILME / NEWS ANIMATIONS (the original's `/NV` as a
+setting, 3.2: on by default, not touched by the Classic canvas because the vanilla original plays them) and last the
+two rule-changing options ÜBERBAUEN (SHIFT) / BUILD OVER (SHIFT) (transport.md 3.8.5g) and
 PROJEKT ÜBERBAUEN / PROJECT BUILDS OVER (super-projects.md 12; both off by default). The last row of the content
 (y 209 + 37 x rows = 542) holds the volumes (18.3), in two columns of 192: caption MUSIK-LAUTSTAERKE / EFFEKTE (MUSIC
 VOLUME / SOUND EFFECTS), then `-`, the value (0 = AUS / OFF) and `+`; it scrolls with the rest. The content is 408 x

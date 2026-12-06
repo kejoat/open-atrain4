@@ -40,6 +40,7 @@ enum class Text : std::uint8_t {
     wheel_zoom,
     wheel_scroll,
     drag_scrolling,
+    mux_videos,  // remake extra: the CD's MUX videos (intro, city entry, other NETMUX clips) on / off
     build_over,
     sp_build_over,  // remake extra: Super Projects buy out the buildings on their line (super-projects.md 12)
     auto_connect,   // remake extra P3: slopes open a blocking road / track end (transport.md 3.8.3a)

@@ -227,6 +227,7 @@ Settings load_settings(const fs::path& file, bool& found) {
             s.effects_volume = static_cast<int>(std::clamp<std::int64_t>(v->as_int(100), 0, 100));
         }
         s.news_videos = get_bool(j, "news_videos", true);
+        s.mux_videos = get_bool(j, "mux_videos", true);
         if (const save::Json* e = j.find("extras"); e != nullptr && e->is_object()) {
             // Classic is chosen per launch (--classic, KLASS. STARTEN; issue #47): a Classic choice stored by an older
             // version is dropped, and the presets it brought (all off) go back to the remake's.
@@ -329,6 +330,7 @@ bool save_settings(const fs::path& file, const Settings& s, std::string* error) 
     j.set("music_volume", save::Json::number(s.music_volume));
     j.set("effects_volume", save::Json::number(s.effects_volume));
     j.set("news_videos", save::Json::boolean(s.news_videos));
+    j.set("mux_videos", save::Json::boolean(s.mux_videos));
     j.set("fullscreen", save::Json::boolean(s.fullscreen));
     j.set("zoom", save::Json::number(s.zoom));
     save::Json ed = save::Json::object();
