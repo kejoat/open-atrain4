@@ -1,5 +1,5 @@
 #pragma once
-// Port ships (docs/spec/transport.md 3.8.5e, 3.8.6): every port with a way to the open sea has a ship record; one ship
+// Port ships (docs/spec/transport.md 3.8.5e, 4.12): every port with a way to the open sea has a ship record; one ship
 // at a time sails from the map edge to its dock, trades material units there and sails back out. The ship is three
 // track pieces at level 3 (DR sprites 0x12..0x1D), so it changes MR, DR and DC like a vehicle. State: GameState::ships.
 

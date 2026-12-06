@@ -1,4 +1,4 @@
-// Port ships (docs/spec/transport.md 3.8.6): the original's 41ce segment.
+// Port ships (docs/spec/transport.md 4.12): the original's 41ce segment.
 #include "oa4/sim/city/ships.hpp"
 
 #include <array>
@@ -13,13 +13,13 @@
 namespace oa4::sim::city {
 namespace {
 
-constexpr int kStartHour = 14;      // DS:0x0FB2: a trip starts at 14:00
-constexpr int kShipSubTick = 7;     // DS:0x0FB4: the ship moves once an hour
-constexpr int kDockHours = 24;      // hours at the dock after the trade hour
-constexpr int kTradeUnits = 2;      // units per trip
-constexpr int kTradeRadius = 12;    // 6a1a:9F86
-constexpr int kLoadPrice = 90;      // income per unit taken on board
-constexpr int kUnloadPrice = 30;    // expense per unit of the 2 a trip brings (2 - left)
+constexpr int kStartHour = 14;        // DS:0x0FB2: a trip starts at 14:00
+constexpr int kShipSubTick = 7;       // DS:0x0FB4: the ship moves once an hour
+constexpr int kDockHours = 24;        // hours at the dock after the trade hour
+constexpr int kTradeUnits = 2;        // units per trip
+constexpr int kTradeRadius = 12;      // 6a1a:9F86
+constexpr int kLoadPrice = 90;        // income per unit taken on board
+constexpr int kUnloadPrice = 30;      // expense per unit of the 2 a trip brings (2 - left)
 constexpr std::uint8_t kLand = 0x01;  // deposit target sprite (5c31:DE8C = 0)
 
 enum Phase : std::int16_t { kIdle = 0, kApproach = 1, kDocking = 2, kDocked = 3, kUndocking = 4, kLeaving = 5 };
@@ -101,7 +101,8 @@ public:
             if (!lane_clear((d + 4) & 7, c)) {
                 c = nb(city_, s_.head, (d - 1) & 7);
                 if (!lane_clear((d + 4) & 7, c)) {
-                    OA4_LOG_TRACE("city", "ship {}: blocked at ({}, {}) heading {}", s_.current, s_.head.x, s_.head.y, d);
+                    OA4_LOG_TRACE("city", "ship {}: blocked at ({}, {}) heading {}", s_.current, s_.head.x, s_.head.y,
+                                  d);
                     return;
                 }
             }
@@ -194,8 +195,7 @@ public:
         const int x = r_.dock.x;
         const int y = r_.dock.y;
         if (s_.cargo == 0) {
-            const int left =
-                detail::material_ring(city_, x, y, kShipLevel, kTradeUnits, true, kTradeRadius, kLand);
+            const int left = detail::material_ring(city_, x, y, kShipLevel, kTradeUnits, true, kTradeRadius, kLand);
             economy::book_income(state_, Category::trains, kLoadPrice * (kTradeUnits - left));
             s_.cargo = static_cast<std::int16_t>(kTradeUnits - left);
             r_.cargo = left == kTradeUnits ? 1 : 0;

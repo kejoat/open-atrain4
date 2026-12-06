@@ -71,7 +71,7 @@ struct SuperProject {
     bool operator==(const SuperProject&) const = default;
 };
 
-// Port ships (transport.md 3.8.6): the one ship under way, 20 saved words at 6a1a:0x6420 (AV 0x198C), and the five
+// Port ships (transport.md 4.12): the one ship under way, 20 saved words at 6a1a:0x6420 (AV 0x198C), and the five
 // ship records of the ports, 6a1a:0x6466 + 20 i (AV 0x19B4). All words are i16 like the original's.
 inline constexpr unsigned kShipRecords = 5;
 struct ShipCell {
@@ -210,7 +210,7 @@ struct GameState {
     // --- Super Projects HGV (0) and Schwebebahn (1), super-projects.md ---
     std::array<SuperProject, kSuperProjects> super_projects{};
 
-    // --- port ships (transport.md 3.8.6) ---
+    // --- port ships (transport.md 4.12) ---
     Ships ships{};
 
     // Returns a description of the first violated invariant (date ranges, array indices), nullopt if consistent.

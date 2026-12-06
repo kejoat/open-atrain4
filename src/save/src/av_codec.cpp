@@ -213,7 +213,7 @@ void visit(Fields& f, sim::GameState& s) {
         }
         f.w(0x12F6 + 2 * p, r.lines[0]);
     }
-    // Port ships (transport.md 3.8.6): 6a1a:0x6420..0x6447 at 0x198C, the five records 6a1a:0x6466 at 0x19B4.
+    // Port ships (transport.md 4.12): 6a1a:0x6420..0x6447 at 0x198C, the five records 6a1a:0x6466 at 0x19B4.
     sim::Ships& sh = s.ships;
     const auto cell = [&f](std::size_t off, sim::ShipCell& c) {
         f.w(off, c.x);
