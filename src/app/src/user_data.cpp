@@ -229,7 +229,7 @@ Settings load_settings(const fs::path& file, bool& found) {
         s.news_videos = get_bool(j, "news_videos", true);
         s.mux_videos = get_bool(j, "mux_videos", true);
         if (const save::Json* e = j.find("extras"); e != nullptr && e->is_object()) {
-            // Classic is chosen per launch (--classic, KLASS. STARTEN; issue #47): a Classic choice stored by an older
+            // Classic is chosen per launch (--classic, KLASSISCH; issue #47): a Classic choice stored by an older
             // version is dropped, and the presets it brought (all off) go back to the remake's.
             const bool stored_classic = get_bool(*e, "classic_canvas", false);
             s.extras.smooth_scrolling = get_bool(*e, "smooth_scrolling", false);

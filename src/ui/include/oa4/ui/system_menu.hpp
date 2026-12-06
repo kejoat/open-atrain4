@@ -41,7 +41,7 @@ inline constexpr std::uint16_t bug_fixes = 0xA8;
 inline constexpr std::uint16_t gameplay_tweaks = 0xA9;
 inline constexpr std::uint16_t mods = 0xAA;
 inline constexpr std::uint16_t map_editor = 0xAB;
-// KLASS. STARTEN: only on the title screen and only in the remake (restarts the program in Classic mode). The
+// KLASSISCH: only on the title screen and only in the remake (restarts the program in Classic mode). The
 // Classic title menu has none of the remake items (owner decision 2026-12-06).
 inline constexpr std::uint16_t classic_restart = 0xAC;
 inline constexpr std::int32_t width = 144;   // MENUSYS2.256

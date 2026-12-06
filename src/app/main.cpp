@@ -131,7 +131,7 @@ void print_usage(std::FILE* stream) {
         "  --window <w>x<h>    window size in points (default: automatic)\n"
         "  --fullscreen        borderless fullscreen\n"
         "  --classic           the map screen in the fixed Classic 640x480 canvas (this run; the title menu's\n"
-        "                      KLASS. STARTEN / START CLASSIC starts the game again this way)\n"
+        "                      KLASSISCH / CLASSIC starts the game again this way)\n"
         "  --no-intro          do not play the intro videos (this run)\n"
         "  --no-videos         do not play the CD's videos (intro, win/lose); Esc skips a list, Space a video\n"
         "  --no-news-anims     news show only the newspaper, no RE_*.FLC animation (the original's /NV, this run)\n"
@@ -635,7 +635,7 @@ public:
 
     // The title menu's "map editor" entry ended the game loop.
     [[nodiscard]] bool editor_requested() const noexcept { return app_.editor_requested(); }
-    // The title menu's KLASS. STARTEN ended the game loop.
+    // The title menu's KLASSISCH ended the game loop.
     [[nodiscard]] bool classic_restart_requested() const noexcept { return app_.classic_restart_requested(); }
 
     int run(oa4::platform::Window& window) {
@@ -1094,7 +1094,7 @@ oa4::app::Language first_run_language(const oa4::app::UserDirs& dirs) {
 
 // What run_game leaves for run() to do after the window and SDL are gone.
 struct AfterGame {
-    bool classic_restart = false;  // the title menu's KLASS. STARTEN
+    bool classic_restart = false;  // the title menu's KLASSISCH
     oa4::app::Language language = oa4::app::Language::de;
 };
 
@@ -1255,7 +1255,7 @@ int run_unattended_import(const Options& o, const oa4::app::UserDirs& dirs) {
     return kExitError;
 }
 
-// KLASS. STARTEN (ui.md 5.3): this program again with --classic, after the log is closed (the new run opens the same
+// KLASSISCH (ui.md 5.3): this program again with --classic, after the log is closed (the new run opens the same
 // file). Settings are already stored on every change; Classic itself is not stored, so the next plain start is the
 // remake. On failure the log is opened again for the reason and a message box names it.
 int restart_in_classic(std::span<const std::string> own_args, const oa4::log::Config& log_config,

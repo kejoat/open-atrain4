@@ -98,7 +98,7 @@ struct Extras {
     friend bool operator==(const Extras&, const Extras&) = default;
 };
 
-// --classic (and the title menu's KLASS. STARTEN): the Classic canvas for one run, with the presets that choosing it
+// --classic (and the title menu's KLASSISCH): the Classic canvas for one run, with the presets that choosing it
 // in Optionen brings (all remake display and comfort extras that default to on are off).
 void apply_classic_run(Extras& e) noexcept;
 // Before the settings of a Classic run are written (a stored Classic choice is dropped on load): the fields

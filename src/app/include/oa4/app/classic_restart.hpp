@@ -1,5 +1,5 @@
 #pragma once
-// KLASS. STARTEN / START CLASSIC (title menu, remake mode only; ui.md 5.3): openA4 starts again in Classic mode for
+// KLASSISCH / CLASSIC (title menu, remake mode only; ui.md 5.3): openA4 starts again in Classic mode for
 // one run, like a start with --classic. The stored settings stay as they are, so the next normal start is the remake
 // again.
 #include <span>

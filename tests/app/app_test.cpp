@@ -2287,7 +2287,7 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     a.input().mouse_move({620, 470});
     a.frame(0);
     const render::Framebuffer8& fb = a.framebuffer();
-    // Capture: x 136, y of the menu item rule. The whole content (549 rows) does not fit the 640 x 480 screen, so the
+    // Capture: x 136, y of the menu item rule. The whole content (586 rows) does not fit the 640 x 480 screen, so the
     // window is 364 rows (it stays at the original's place) with the scroll column: 428 x 364.
     const render::Point o{136, ui::system_menu_slot_position(2).y};
     REQUIRE(o.y + 364 <= 480);

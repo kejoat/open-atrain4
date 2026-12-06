@@ -1,5 +1,5 @@
 #pragma once
-// Starting the running program again with other arguments (the title menu's KLASS. STARTEN, ui.md 5.3): Windows
+// Starting the running program again with other arguments (the title menu's KLASSISCH, ui.md 5.3): Windows
 // starts a new process (CreateProcessW) and the caller then ends this one; Linux and macOS replace this process
 // (execv), inside an AppImage with the AppImage file ($APPIMAGE). Needs no Platform; call it after the window and SDL
 // are gone and the log is shut down, since the new process opens them again.

@@ -220,7 +220,7 @@ public:
     // The title screen's System menu asked for the map editor (quit_requested() is set too; the executable starts
     // the editor in the same window).
     [[nodiscard]] bool editor_requested() const noexcept { return editor_requested_; }
-    // The title screen's KLASS. STARTEN (remake mode only): the executable starts again with --classic
+    // The title screen's KLASSISCH (remake mode only): the executable starts again with --classic
     // (classic_restart.hpp); quit_requested() is set too.
     [[nodiscard]] bool classic_restart_requested() const noexcept { return classic_restart_requested_; }
     [[nodiscard]] Screen screen() const noexcept { return screen_; }
