@@ -2,12 +2,11 @@
 // The game window: SDL window + SDL_Renderer + one streaming texture for the RGBA canvas + Dear ImGui overlay
 // (tool UIs only, ADR 0001). Presentation: the canvas is drawn at the rectangle computed by
 // render::compute_presentation() (whole-number factor, nearest neighbour, centred, black bars), ImGui on top.
-#include <cstdint>
 #include <memory>
 #include <optional>
-#include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "oa4/platform/events.hpp"
 #include "oa4/render/framebuffer.hpp"
@@ -28,16 +27,6 @@ struct WindowOptions {
     bool imgui = true;  // set up Dear ImGui (needed for begin_ui_frame)
 };
 // NOLINTEND(readability-redundant-member-init)
-
-// An image drawn under the canvas (HD art, D6 (b)): its own texture, uploaded again only when `version` changes,
-// drawn nearest-neighbour at `dest` (window pixels) and clipped to `clip`.
-struct UnderLayer {
-    const render::Rgba32Image* image = nullptr;
-    std::uint64_t version = 0;
-    render::Rect dest{};
-    render::Rect clip{};
-    bool blend = false;  // the image has transparent pixels (alpha 0)
-};
 
 // NOLINTBEGIN(readability-redundant-member-init): GCC -Wmissing-field-initializers needs them for designated init
 struct RendererInfo {
@@ -101,10 +90,11 @@ public:
     [[nodiscard]] bool ui_wants_keyboard() const;
 
     // Uploads the canvas, draws it at `where` (nearest neighbour unless where.smooth), the ImGui frame on top and
-    // presents. The texture is recreated when the canvas size changes. With `under` layers (bottom first) the canvas
-    // is blended over them: its pixels with alpha 0 show the layers.
+    // presents. The texture is recreated when the canvas size changes. With `changed` (not null) only those
+    // rectangles of the canvas changed since the last present() of the same image: only they are uploaded (the HD
+    // window picture, D6 (b)); a new texture or another image is always uploaded whole.
     void present(const render::Rgba32Image& canvas, const render::Presentation& where,
-                 std::span<const UnderLayer> under = {});
+                 const std::vector<render::Rect>* changed = nullptr);
 
 private:
     struct Impl;

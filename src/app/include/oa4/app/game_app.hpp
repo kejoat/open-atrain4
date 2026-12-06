@@ -37,6 +37,7 @@
 #include "oa4/render/camera.hpp"
 #include "oa4/render/framebuffer.hpp"
 #include "oa4/render/hd_canvas.hpp"
+#include "oa4/render/hd_map.hpp"
 #include "oa4/render/magnify.hpp"
 #include "oa4/render/map_view.hpp"
 #include "oa4/sim/city/state.hpp"
@@ -71,6 +72,9 @@ public:
     }
     // HD target of the following draw() calls (render::MapRenderer::set_hd; nullptr = off). Default: no HD.
     virtual void set_hd(render::HdCanvas* /*canvas*/, const render::HdSpriteSet* /*sprites*/) {}
+    // The renderer behind draw() (null: none). With it the HD map is recorded and only its changed tiles are drawn
+    // again (render/hd_map.hpp); without it every HD map picture is drawn in full through set_hd.
+    [[nodiscard]] virtual render::MapRenderer* map_renderer() noexcept { return nullptr; }
 };
 
 struct AppResources {
@@ -290,7 +294,10 @@ private:
     // HD art (D6 (b)): whether layers are on, the map's art scale, the HD map drawn with the next map picture.
     void update_hd_mode();
     [[nodiscard]] std::int32_t map_art_scale() const noexcept;
-    bool begin_hd_map(render::Rect area);
+    enum class HdDraw : std::uint8_t { none, recorded, direct };
+    HdDraw begin_hd_map(render::Rect area);
+    // Draws the map view into `fb` (`area` = the part the HD map covers) with the HD map when `hd_allowed`.
+    void draw_map_with_hd(render::Framebuffer8& fb, render::Rect area, bool hd_allowed);
     void end_hd_map(const render::Framebuffer8& source, render::Rect area);
     // Redraws `part` of the map view on the canvas (a window closed over it).
     void paint_map_part(render::Rect part);
@@ -464,12 +471,11 @@ private:
     std::vector<std::int32_t> sprite_scales_;
     std::vector<std::int32_t> picture_scales_;
     std::uint64_t art_generation_ = 0;
-    render::HdCanvas hd_map_;
+    render::HdMap hd_map_;              // kept between frames: only the changed tiles are drawn again
     render::Framebuffer8 hd_snapshot_;  // 8-bit map picture of hd_map_'s area
     render::Magnifier hd_magnifier_{};
     std::int32_t hd_map_scale_ = 1;  // 1 = no HD map
     std::int32_t hd_map_tried_ = 1;  // art scale of the last map drawing (a change asks for a new map picture)
-    std::uint64_t hd_map_version_ = 0;
     FrameTimes times_{};
     float zoom_rest_ = 0;   // wheel fractions of the map zoom
     float modal_rest_ = 0;  // wheel fractions of a window's list

@@ -20,6 +20,7 @@
 #include "oa4/formats/palette.hpp"
 #include "oa4/render/framebuffer.hpp"
 #include "oa4/render/hd_canvas.hpp"
+#include "oa4/render/hd_map.hpp"
 #include "oa4/render/magnify.hpp"
 #include "oa4/render/map_view.hpp"
 #include "oa4/render/scaling.hpp"
@@ -66,6 +67,8 @@ struct HdMapLayer {
     render::Magnifier magnifier{};                   // map view on the canvas and magnification it was drawn with
     const formats::Palette* reference = nullptr;     // the sprites' reference palette (true colour)
     std::uint64_t version = 0;                       // changes with every new map picture
+    // What changed between versions (null: unknown, a new version is converted in full).
+    const render::HdMap* history = nullptr;
 };
 
 struct HdFrame {
@@ -102,6 +105,16 @@ public:
 
     // The layers of the last compose() for presentation at `where` (bottom first; empty without HD art).
     [[nodiscard]] std::vector<PresentedLayer> layers(const render::Presentation& where) const;
+    // The window picture of the last compose() at whole-number presentation `scale`: what platform::Window shows
+    // when it draws layers() and then `canvas` (compose()'s `out`) over them, as one opaque image of canvas size x
+    // scale. Kept between calls: only the tiles that changed since the last call (canvas pixels, layer pixels) are
+    // drawn again, and `changed` lists them (image pixels; everything after a size, scale or palette change, or when
+    // the last compose() was not flattened). Without layers the image is the canvas scaled up. Call it right after
+    // compose(), before anything draws again (it reads the layer plane's tags).
+    const render::Rgba32Image& flatten(const render::Rgba32Image& canvas, std::int32_t scale,
+                                       std::vector<render::Rect>& changed);
+    // The image of the last flatten().
+    [[nodiscard]] const render::Rgba32Image& window_picture() const noexcept { return flat_; }
     [[nodiscard]] bool has_map() const noexcept { return map_on_; }
     [[nodiscard]] bool has_pictures() const noexcept { return pictures_on_; }
     [[nodiscard]] const render::Rgba32Image& map_image() const noexcept { return map_rgba_; }
@@ -110,8 +123,12 @@ public:
     [[nodiscard]] std::size_t hd_pixels() const noexcept { return hd_pixels_; }
 
 private:
+    // The picture layer in canvas rectangle `rect`: every pixel when `full`, else those whose tag changed.
     void build_pictures(const render::Framebuffer8& canvas, ui::LayerPlane& plane, const FramePalettes& palettes,
-                        render::Rect rect);
+                        render::Rect rect, bool full);
+    void flatten_rect(const render::Rgba32Image& canvas, render::Rect r);
+
+    static constexpr std::int32_t kFlatTile = 16;  // canvas pixels per side of a flatten() tile
 
     ArtSource* art_ = nullptr;
     // Map layer.
@@ -121,13 +138,19 @@ private:
     std::uint64_t map_out_ = 0;      // version handed to the window
     render::Magnifier map_magnifier_{};
     std::int32_t map_scale_ = 1;
+    formats::Palette map_palette_{};  // the palette map_rgba_ was converted with
+    const formats::Palette* map_reference_ = nullptr;
     // Picture layer.
     bool pictures_on_ = false;
     render::Rgba32Image ui_rgba_;
     std::int32_t ui_scale_ = 1;
     std::uint64_t ui_out_ = 0;
     std::uint64_t art_generation_ = 0;
-    std::vector<ArtSource::HdPicture> by_tag_;  // per tag, for this frame
+    std::vector<ArtSource::HdPicture> by_tag_;     // per tag, for this frame
+    std::vector<std::uint16_t> last_tags_;         // the plane's tags at the last picture build
+    const ui::LayerPlane* last_plane_ = nullptr;   // the plane of the last picture build
+    const ui::LayerPlane* frame_plane_ = nullptr;  // the plane of the last compose() (flatten reads its tags)
+    std::uint64_t plane_generation_ = 0;
     // Palettes of the last frame (a change rebuilds the layers).
     formats::Palette last_base_{};
     formats::Palette last_window_{};
@@ -135,6 +158,16 @@ private:
     bool last_window_on_ = false;
     bool have_last_ = false;
     std::size_t hd_pixels_ = 0;
+    // Window picture (flatten).
+    render::Rgba32Image flat_;
+    std::int32_t flat_scale_ = 0;
+    bool flat_all_ = true;                     // everything is drawn again at the next flatten()
+    bool flattened_ = true;                    // the last compose() was flattened
+    std::vector<render::Rect> flat_dirty_;     // canvas rectangles whose layer pixels changed since the last flatten()
+    std::vector<std::uint8_t> flat_tiles_;     // scratch: dirty tiles
+    std::vector<std::int32_t> flat_pic_cols_;  // scratch: layer columns per window column (flatten_rect)
+    std::vector<std::int32_t> flat_map_cols_;
+    std::vector<std::uint8_t> last_canvas_;  // the canvas RGBA of the last flatten()
 };
 
 }  // namespace oa4::app

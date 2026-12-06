@@ -741,10 +741,12 @@ render::MapViewport GameApp::map_viewport() const noexcept {
 
 namespace {
 
-// Switches the painter's HD target off when the draw ends (also when it throws).
+// Ends an HD map draw when the draw ends (also when it throws): the painter's HD target off, the recording off, and
+// a recording that did not finish is dropped.
 class HdTarget {
 public:
-    explicit HdTarget(MapPainter* painter) : painter_(painter) {}
+    HdTarget(MapPainter* painter, render::MapRenderer* recorder, render::HdMap* map)
+        : painter_(painter), recorder_(recorder), map_(map) {}
     HdTarget(const HdTarget&) = delete;
     HdTarget& operator=(const HdTarget&) = delete;
     HdTarget(HdTarget&&) = delete;
@@ -753,10 +755,27 @@ public:
         if (painter_ != nullptr) {
             painter_->set_hd(nullptr, nullptr);
         }
+        if (recorder_ != nullptr) {
+            recorder_->record_hd(nullptr);
+            if (!done_) {
+                map_->abort();
+            }
+        }
+    }
+    // The draw ended normally: the recorded picture is brought up to date.
+    void finish() {
+        if (recorder_ != nullptr) {
+            recorder_->record_hd(nullptr);
+            done_ = true;
+            map_->finish(*recorder_);
+        }
     }
 
 private:
     MapPainter* painter_;
+    render::MapRenderer* recorder_;
+    render::HdMap* map_;
+    bool done_ = false;
 };
 
 }  // namespace
@@ -768,45 +787,65 @@ std::int32_t GameApp::map_art_scale() const noexcept {
     return render::choose_art_scale(present_scale_ * magnifier().scale(), sprite_scales_);
 }
 
-bool GameApp::begin_hd_map(render::Rect area) {
+GameApp::HdDraw GameApp::begin_hd_map(render::Rect area) {
     const std::int32_t k = map_art_scale();
     hd_map_tried_ = k;
     const render::HdSpriteSet* sprites = k > 1 && res_.art != nullptr ? res_.art->hd_sprites(k) : nullptr;
     if (sprites == nullptr || res_.painter == nullptr) {
         hd_map_scale_ = 1;
-        return false;
+        return HdDraw::none;
     }
+    const render::HdMapKey key{.area = area, .scale = k, .sprites = sprites, .generation = res_.art->generation()};
     try {
-        hd_map_.reset(area, k);
+        // With the renderer at hand only the changed tiles are drawn again (render/hd_map.hpp); other painters
+        // draw the whole HD picture.
+        if (render::MapRenderer* r = res_.painter->map_renderer(); r != nullptr) {
+            r->record_hd(&hd_map_.begin(key, map_viewport()));
+            return HdDraw::recorded;
+        }
+        hd_map_.reset(key);
     } catch (const std::exception& e) {
         OA4_LOG_WARN("app", "HD map at {}x for {}x{} not possible ({}); the map shows the original art", k, area.w,
                      area.h, e.what());
         hd_map_scale_ = 1;
-        return false;
+        return HdDraw::none;
     }
-    res_.painter->set_hd(&hd_map_, sprites);
-    return true;
+    res_.painter->set_hd(&hd_map_.canvas(), sprites);
+    return HdDraw::direct;
+}
+
+void GameApp::draw_map_with_hd(render::Framebuffer8& fb, render::Rect area, bool hd_allowed) {
+    const HdDraw hd = hd_allowed ? begin_hd_map(area) : HdDraw::none;
+    {
+        HdTarget target(hd == HdDraw::direct ? res_.painter : nullptr,
+                        hd == HdDraw::recorded ? res_.painter->map_renderer() : nullptr, &hd_map_);
+        res_.painter->draw(fb, session_->map_data(), map_viewport());
+        target.finish();
+    }
+    if (hd != HdDraw::none) {
+        end_hd_map(fb, area);
+    }
 }
 
 void GameApp::end_hd_map(const render::Framebuffer8& source, render::Rect area) {
     if (hd_snapshot_.size() != render::Size{area.w, area.h}) {
         hd_snapshot_.resize({area.w, area.h});
     }
+    // Columns of the area inside the source; the rest of a row is 0.
+    const std::int32_t x0 = std::clamp(-area.x, 0, area.w);
+    const std::int32_t x1 = std::clamp(source.width() - area.x, x0, area.w);
     for (std::int32_t y = 0; y < area.h; ++y) {
         if (area.y + y < 0 || area.y + y >= source.height()) {
             continue;
         }
         const auto from = source.row(area.y + y);
         const auto to = hd_snapshot_.row(y);
-        for (std::int32_t x = 0; x < area.w; ++x) {
-            const std::int32_t sx = area.x + x;
-            to[static_cast<std::size_t>(x)] =
-                sx >= 0 && sx < source.width() ? from[static_cast<std::size_t>(sx)] : std::uint8_t{0};
-        }
+        std::fill(to.begin(), to.begin() + x0, std::uint8_t{0});
+        std::copy_n(from.begin() + (area.x + x0), x1 - x0, to.begin() + x0);
+        std::fill(to.begin() + x1, to.end(), std::uint8_t{0});
     }
     hd_magnifier_ = magnifier();
-    hd_map_scale_ = hd_map_.scale();
-    ++hd_map_version_;
+    hd_map_scale_ = hd_map_.canvas().scale();
 }
 
 void GameApp::paint_map_view(render::Framebuffer8& fb) {
@@ -820,26 +859,12 @@ void GameApp::paint_map_view(render::Framebuffer8& fb) {
         } else {
             magnified_.fill(0);
         }
-        const bool hd = on_canvas && begin_hd_map(m.source_rect());
-        {
-            const HdTarget target(hd ? res_.painter : nullptr);
-            res_.painter->draw(magnified_, session_->map_data(), map_viewport());
-        }
-        if (hd) {
-            end_hd_map(magnified_, m.source_rect());
-        }
+        draw_map_with_hd(magnified_, m.source_rect(), on_canvas);
         render::blit_magnified(magnified_, fb, m);
     } else {
         fb.fill_rect(layout_.map_view, 0);
         if (res_.painter != nullptr && session_) {
-            const bool hd = on_canvas && begin_hd_map(layout_.map_view);
-            {
-                const HdTarget target(hd ? res_.painter : nullptr);
-                res_.painter->draw(fb, session_->map_data(), map_viewport());
-            }
-            if (hd) {
-                end_hd_map(fb, layout_.map_view);
-            }
+            draw_map_with_hd(fb, layout_.map_view, on_canvas);
         }
     }
     if (on_canvas && hd_on_) {
@@ -859,14 +884,7 @@ void GameApp::paint_map_part(render::Rect part) {
                 magnified_.resize(m.source_size());
             }
             magnified_.fill(0);
-            const bool hd = begin_hd_map(m.source_rect());
-            {
-                const HdTarget target(hd ? res_.painter : nullptr);
-                res_.painter->draw(magnified_, session_->map_data(), map_viewport());
-            }
-            if (hd) {
-                end_hd_map(magnified_, m.source_rect());
-            }
+            draw_map_with_hd(magnified_, m.source_rect(), true);
             for (std::int32_t y = part.y; y < part.y + part.h; ++y) {
                 for (std::int32_t x = part.x; x < part.x + part.w; ++x) {
                     const render::Point s = m.to_source({x, y});
@@ -881,26 +899,32 @@ void GameApp::paint_map_part(render::Rect part) {
             // The HD map is drawn again only in `part` when it is the picture of this view at the same scale.
             const std::int32_t k = map_art_scale();
             const render::HdSpriteSet* sprites = k > 1 && res_.art != nullptr ? res_.art->hd_sprites(k) : nullptr;
-            const bool hd = sprites != nullptr && hd_map_scale_ == k && hd_map_.area() == layout_.map_view &&
+            const bool hd = sprites != nullptr && hd_map_scale_ == k && hd_map_.key().sprites == sprites &&
+                            hd_map_.key().generation == res_.art->generation() &&
+                            hd_map_.canvas().area() == layout_.map_view &&
                             hd_snapshot_.size() == render::Size{layout_.map_view.w, layout_.map_view.h};
             if (hd) {
-                hd_map_.fill(part, 0);
-                res_.painter->set_hd(&hd_map_, sprites);
+                hd_map_.canvas().fill(part, 0);
+                res_.painter->set_hd(&hd_map_.canvas(), sprites);
             } else if (k > 1) {
                 map_dirty_ = true;  // no HD picture of this view yet: the whole view is drawn at the next frame
             }
             {
-                const HdTarget target(hd ? res_.painter : nullptr);
+                const HdTarget target(hd ? res_.painter : nullptr, nullptr, nullptr);
                 res_.painter->draw(canvas_, session_->map_data(), view);
             }
             if (hd) {
+                // Drawn with this repaint's clipping, not the full view's; terrain clips in 8-pixel columns and may
+                // reach up to 7 pixels left of the part (maps.md "Terrain" step 6).
+                const render::Rect touched =
+                    render::intersect({part.x - 7, part.y, part.w + 7, part.h}, layout_.map_view);
+                hd_map_.drawn_directly(touched);
                 const render::Rect& v = layout_.map_view;
-                for (std::int32_t y = std::max(part.y, v.y); y < std::min(part.y + part.h, v.y + v.h); ++y) {
-                    for (std::int32_t x = std::max(part.x, v.x); x < std::min(part.x + part.w, v.x + v.w); ++x) {
+                for (std::int32_t y = touched.y; y < touched.y + touched.h; ++y) {
+                    for (std::int32_t x = touched.x; x < touched.x + touched.w; ++x) {
                         hd_snapshot_.put({x - v.x, y - v.y}, canvas_.at({x, y}));
                     }
                 }
-                ++hd_map_version_;
             }
         }
     }
@@ -2470,11 +2494,12 @@ HdFrame GameApp::hd_frame() {
     f.picture_scale = render::choose_art_scale(present_scale_, picture_scales_);
     if (screen_ == Screen::map && session_ && hd_map_scale_ > 1 && res_.art != nullptr) {
         const render::HdSpriteSet* set = res_.art->hd_sprites(hd_map_scale_);
-        f.map = {.canvas = &hd_map_,
+        f.map = {.canvas = &hd_map_.canvas(),
                  .snapshot = &hd_snapshot_,
                  .magnifier = hd_magnifier_,
                  .reference = set != nullptr ? set->reference : nullptr,
-                 .version = hd_map_version_};
+                 .version = hd_map_.version(),
+                 .history = &hd_map_};
     }
     return f;
 }

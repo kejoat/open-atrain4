@@ -386,6 +386,7 @@ public:
     void set_hd(oa4::render::HdCanvas* canvas, const oa4::render::HdSpriteSet* sprites) override {
         renderer_.set_hd(canvas, sprites);
     }
+    [[nodiscard]] oa4::render::MapRenderer* map_renderer() noexcept override { return &renderer_; }
     [[nodiscard]] oa4::render::MapRenderer& renderer() noexcept { return renderer_; }
 
 private:
@@ -670,6 +671,13 @@ public:
             if (!convert_frame(rgba)) {
                 return kExitError;
             }
+            // With HD layers: one opaque window picture, drawn again and uploaded only where it changed (the
+            // canvas over the layers, as hd_layers.hpp describes).
+            const bool flat =
+                hd_composed_ && !where_.smooth && where_.scale > 1 && (composer_.has_map() || composer_.has_pictures());
+            if (flat) {
+                composer_.flatten(rgba, where_.scale, flat_changed_);
+            }
             const auto after_convert = std::chrono::steady_clock::now();
             window.begin_ui_frame();
             if (app_.on_title_screen() && !app_.video_playing()) {
@@ -678,12 +686,13 @@ public:
             if (overlay_) {
                 draw_overlay(pacer);
             }
-            under_.clear();
-            for (const oa4::app::PresentedLayer& l : composer_.layers(where_)) {
-                under_.push_back(
-                    {.image = l.image, .version = l.version, .dest = l.dest, .clip = l.clip, .blend = l.blend});
+            if (flat) {
+                const oa4::render::Rgba32Image& picture = composer_.window_picture();
+                window.present(picture, {.logical = picture.size, .dest = where_.dest, .scale = 1, .smooth = false},
+                               &flat_changed_);
+            } else {
+                window.present(rgba, where_);
             }
-            window.present(rgba, where_, under_);
             if (opts_.bench_frames != 0) {
                 const auto end = std::chrono::steady_clock::now();
                 const oa4::app::GameApp::FrameTimes& t = app_.frame_times();
@@ -773,6 +782,7 @@ private:
             return false;
         }
         const oa4::app::HdFrame hd = app_.hd_frame();
+        hd_composed_ = hd.plane != nullptr;
         if (!layers.window) {
             if (hd.plane == nullptr) {
                 oa4::render::to_rgba32(app_.framebuffer(), *screen, rgba);
@@ -924,8 +934,9 @@ private:
     BenchLog bench_;
     oa4::app::audio::PlatformAudioSink sink_;  // before app_: the sound board plays to it until the end
     oa4::app::GameApp app_;
-    oa4::app::HdComposer composer_;  // HD art layers (D6 (b)); idle without HD art
-    std::vector<oa4::platform::UnderLayer> under_;
+    oa4::app::HdComposer composer_;                // HD art layers (D6 (b)); idle without HD art
+    std::vector<oa4::render::Rect> flat_changed_;  // parts of the HD window picture drawn again this frame
+    bool hd_composed_ = false;                     // the last convert_frame() went through composer_
     oa4::render::Presentation where_{};
     bool running_ = true;
     bool overlay_ = false;

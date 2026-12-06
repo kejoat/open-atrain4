@@ -29,6 +29,7 @@ void LayerPlane::reset(render::Size size) {
     tags_.assign(static_cast<std::size_t>(size_.w) * static_cast<std::size_t>(size_.h), kNoTag);
     placements_.clear();
     dirty_ = {0, 0, size_.w, size_.h};
+    ++generation_;
 }
 
 std::uint16_t LayerPlane::tag_at(render::Point p) const noexcept {
@@ -49,6 +50,7 @@ std::uint16_t LayerPlane::tag_for(const PicturePlacement& placement) {
         std::ranges::fill(tags_, kNoTag);
         placements_.clear();
         dirty_ = {0, 0, size_.w, size_.h};
+        ++generation_;
     }
     placements_.push_back(placement);
     return static_cast<std::uint16_t>(placements_.size() + 1);

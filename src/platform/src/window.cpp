@@ -7,7 +7,6 @@
 
 #include <algorithm>
 #include <format>
-#include <vector>
 
 #include "oa4/core/log.hpp"
 #include "sdl_error.hpp"
@@ -66,16 +65,9 @@ struct Window::Impl {
     SDL_Texture* texture = nullptr;
     render::Size texture_size{};
     bool texture_smooth = false;
-    bool texture_blend = false;
-    struct LayerTexture {
-        SDL_Texture* texture = nullptr;
-        render::Size size{};
-        std::uint64_t version = 0;
-        bool blend = false;
-    };
-    std::vector<LayerTexture> layers;  // UnderLayer textures by position
-    bool imgui = false;                // context + both backends ready
-    bool imgui_context = false;        // partial set-up, for cleanup after a failed init
+    const render::Rgba32Image* uploaded = nullptr;  // the image the texture holds (partial uploads build on it)
+    bool imgui = false;                             // context + both backends ready
+    bool imgui_context = false;                     // partial set-up, for cleanup after a failed init
     bool imgui_platform = false;
     bool imgui_renderer = false;
     ImGuiStyle base_style{};  // unscaled, for set_ui_scale
@@ -106,12 +98,6 @@ struct Window::Impl {
             SDL_DestroyTexture(texture);
             texture = nullptr;
         }
-        for (LayerTexture& l : layers) {
-            if (l.texture != nullptr) {
-                SDL_DestroyTexture(l.texture);
-            }
-        }
-        layers.clear();
         if (renderer != nullptr) {
             SDL_DestroyRenderer(renderer);
             renderer = nullptr;
@@ -141,7 +127,7 @@ struct Window::Impl {
             }
             texture_size = size;
             texture_smooth = !smooth;  // force the scale mode below
-            texture_blend = false;
+            uploaded = nullptr;
             OA4_LOG_DEBUG("platform", "canvas texture {}x{} created", size.w, size.h);
         }
         if (texture_smooth != smooth) {
@@ -151,78 +137,6 @@ struct Window::Impl {
             }
             texture_smooth = smooth;
         }
-    }
-
-    // The canvas blends over under-layers (HD art) and is copied otherwise.
-    void set_canvas_blend(bool blend) {
-        if (texture != nullptr && texture_blend != blend) {
-            if (!SDL_SetTextureBlendMode(texture, blend ? SDL_BLENDMODE_BLEND : SDL_BLENDMODE_NONE)) {
-                detail::warn_sdl_error("SDL_SetTextureBlendMode", blend ? "blend" : "none");
-            }
-            texture_blend = blend;
-        }
-    }
-
-    // Uploads (when its version or size changed) and draws one under-layer.
-    void draw_layer(std::size_t slot, const UnderLayer& layer) {
-        if (layer.image == nullptr || layer.image->size.w <= 0 || layer.image->size.h <= 0 || layer.dest.empty() ||
-            layer.clip.empty()) {
-            return;
-        }
-        const render::Rgba32Image& img = *layer.image;
-        if (img.bytes.size() != img.pitch() * static_cast<std::size_t>(img.size.h)) {
-            OA4_LOG_ERROR("platform", "layer {}: image {}x{} has {} bytes", slot, img.size.w, img.size.h,
-                          img.bytes.size());
-            return;
-        }
-        if (layers.size() <= slot) {
-            layers.resize(slot + 1);
-        }
-        LayerTexture& t = layers[slot];
-        bool upload = t.version != layer.version;
-        if (t.texture == nullptr || t.size != img.size) {
-            if (t.texture != nullptr) {
-                SDL_DestroyTexture(t.texture);
-            }
-            t.texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, img.size.w,
-                                          img.size.h);
-            if (t.texture == nullptr) {
-                detail::warn_sdl_error("SDL_CreateTexture", std::format("HD layer {} {}x{} renderer={}", slot,
-                                                                        img.size.w, img.size.h, info.name));
-                return;
-            }
-            if (!SDL_SetTextureScaleMode(t.texture, SDL_SCALEMODE_NEAREST)) {
-                detail::warn_sdl_error("SDL_SetTextureScaleMode", "nearest");
-            }
-            t.size = img.size;
-            t.blend = !layer.blend;  // force the blend mode below
-            upload = true;
-            OA4_LOG_DEBUG("platform", "HD layer texture {} {}x{} created", slot, img.size.w, img.size.h);
-        }
-        if (t.blend != layer.blend) {
-            if (!SDL_SetTextureBlendMode(t.texture, layer.blend ? SDL_BLENDMODE_BLEND : SDL_BLENDMODE_NONE)) {
-                detail::warn_sdl_error("SDL_SetTextureBlendMode", "layer");
-            }
-            t.blend = layer.blend;
-        }
-        if (upload) {
-            if (!SDL_UpdateTexture(t.texture, nullptr, img.bytes.data(), static_cast<int>(img.pitch()))) {
-                detail::warn_sdl_error("SDL_UpdateTexture",
-                                       std::format("HD layer {} {}x{}", slot, img.size.w, img.size.h));
-                return;
-            }
-            t.version = layer.version;
-        }
-        const SDL_Rect clip{layer.clip.x, layer.clip.y, layer.clip.w, layer.clip.h};
-        if (!SDL_SetRenderClipRect(renderer, &clip)) {
-            detail::warn_sdl_error("SDL_SetRenderClipRect", "layer");
-        }
-        const SDL_FRect dst{static_cast<float>(layer.dest.x), static_cast<float>(layer.dest.y),
-                            static_cast<float>(layer.dest.w), static_cast<float>(layer.dest.h)};
-        if (!SDL_RenderTexture(renderer, t.texture, nullptr, &dst)) {
-            detail::warn_sdl_error("SDL_RenderTexture", std::format("HD layer {}", slot));
-        }
-        SDL_SetRenderClipRect(renderer, nullptr);
     }
 
     [[nodiscard]] float density() const {
@@ -488,7 +402,7 @@ bool Window::ui_wants_keyboard() const {
 }
 
 void Window::present(const render::Rgba32Image& canvas, const render::Presentation& where,
-                     std::span<const UnderLayer> under) {
+                     const std::vector<render::Rect>* changed) {
     SDL_Renderer* r = impl_->renderer;
     // The opaque canvas covers the whole output when there are no bars around it: clearing first only costs a
     // full-screen fill (several ms at 4K on the software renderer) and changes no pixel.
@@ -508,14 +422,29 @@ void Window::present(const render::Rgba32Image& canvas, const render::Presentati
             throw PlatformError("present", "", "canvas byte count does not match its size");
         }
         impl_->ensure_texture(canvas.size, where.smooth);
-        for (std::size_t i = 0; i < under.size(); ++i) {
-            impl_->draw_layer(i, under[i]);
-        }
-        impl_->set_canvas_blend(!under.empty());
-        if (!SDL_UpdateTexture(impl_->texture, nullptr, canvas.bytes.data(), static_cast<int>(canvas.pitch()))) {
+        if (changed != nullptr && impl_->uploaded == &canvas) {
+            // Only the changed parts of the image the texture already holds.
+            const render::Rect all{0, 0, canvas.size.w, canvas.size.h};
+            for (const render::Rect& c : *changed) {
+                const render::Rect part = render::intersect(c, all);
+                if (part.empty()) {
+                    continue;
+                }
+                const SDL_Rect rect{part.x, part.y, part.w, part.h};
+                const std::uint8_t* first = canvas.bytes.data() + static_cast<std::size_t>(part.y) * canvas.pitch() +
+                                            static_cast<std::size_t>(part.x) * 4;
+                if (!SDL_UpdateTexture(impl_->texture, &rect, first, static_cast<int>(canvas.pitch()))) {
+                    detail::throw_sdl_error("SDL_UpdateTexture",
+                                            std::format("part {},{} {}x{} of {}x{}", part.x, part.y, part.w, part.h,
+                                                        canvas.size.w, canvas.size.h));
+                }
+            }
+        } else if (!SDL_UpdateTexture(impl_->texture, nullptr, canvas.bytes.data(), static_cast<int>(canvas.pitch()))) {
             detail::throw_sdl_error("SDL_UpdateTexture",
                                     std::format("{}x{} pitch {}", canvas.size.w, canvas.size.h, canvas.pitch()));
         }
+        // A caller that passes `changed` keeps drawing into this image; any other present uploads in full.
+        impl_->uploaded = changed != nullptr ? &canvas : nullptr;
         const SDL_FRect dst{static_cast<float>(where.dest.x), static_cast<float>(where.dest.y),
                             static_cast<float>(where.dest.w), static_cast<float>(where.dest.h)};
         if (!SDL_RenderTexture(r, impl_->texture, nullptr, &dst)) {

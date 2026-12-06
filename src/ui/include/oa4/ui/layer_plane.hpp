@@ -63,9 +63,12 @@ public:
     // The bounding box of every change since the last call (empty when nothing changed).
     [[nodiscard]] render::Rect take_dirty() noexcept;
     [[nodiscard]] render::Rect dirty() const noexcept { return dirty_; }
+    // Bumped whenever tags may name other placements than before (reset, placements forgotten).
+    [[nodiscard]] std::uint64_t generation() const noexcept { return generation_; }
 
 private:
     render::Size size_{};
+    std::uint64_t generation_ = 0;
     std::vector<std::uint16_t> tags_;
     std::vector<PicturePlacement> placements_;  // tag = index + 2
     render::Rect dirty_{};
