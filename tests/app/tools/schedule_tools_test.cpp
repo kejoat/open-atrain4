@@ -69,9 +69,19 @@ const render::Point kPlatformUp = button(139, 138, 8, 10);
 render::Point row(int r) {
     return {40 + 60, 205 + 19 * r + 9};
 }
-// Window 23 at (124, 166): hour h of the two rows of twelve.
+// Windows 23 and 28 open at (232, 74) (36bd:0004 / 36bd:36a2).
+constexpr render::Point kChooser{232, 74};
+// Window 23: the cell of hour h, 6 x 4 cells of 56 x 18 with 2-pixel gaps from (8, 30) (hit grid DS:0x470C).
+render::Rect hour_cell(int h) {
+    return {kChooser.x + 8 + 58 * (h % 6), kChooser.y + 30 + 20 * (h / 6), 56, 18};
+}
 render::Point hour(int h) {
-    return {124 + 12 + 28 * (h % 12) + 13, 166 + 40 + 28 * (h / 12) + 10};
+    const render::Rect c = hour_cell(h);
+    return {c.x + 28, c.y + 9};
+}
+// Window 28: month button m (0..11), A4.FMT boxes (8 + 24 m, 34) 25 x 19, so neighbours share a column.
+render::Point month(int m) {
+    return {kChooser.x + 8 + 24 * m + 12, kChooser.y + 34 + 9};
 }
 
 void open_schedule(G3Context& ctx) {
@@ -214,16 +224,59 @@ TEST_CASE("schedule window: SPEZIAL toggles months with schedule_months", "[app]
     open_schedule(ctx);
     ctx.click(kSpecial);
     REQUIRE(ctx.manager.names() == std::vector<std::string_view>{"tool_train_schedule", "schedule_months"});
-    // Every month runs: all twelve buttons green.
-    CHECK(ctx.at(152 + 8 + 2, 166 + 34 + 2) == kGreen);
-    ctx.click({152 + 8 + 24 * 2 + 12, 166 + 34 + 9});  // month 3
+    // Every month runs: all twelve buttons green, at (232, 74) like the original (capture 2026-12-06).
+    const std::int32_t x3 = kChooser.x + 8 + 24 * 2;  // month 3's box: window x 56..80, month 2's 32..56
+    const std::int32_t y = kChooser.y + 34 + 2;
+    CHECK(ctx.at(kChooser.x + 8 + 2, y) == kGreen);
+    CHECK(ctx.at(x3 + 2, y) == kGreen);
+    ctx.click(month(2));
+    ctx.move({600, 400});  // no hover over the buttons for the pixel checks
     REQUIRE(ctx.issued.size() == 1);
     CHECK(cmd::to_string(ctx.issued[0]) == cmd::to_string(cmd::ScheduleMonths{.slot = 0, .mask = 4}));
     CHECK(ctx.world.net.vehicles[0].month_mask == 4);
-    CHECK(ctx.at(152 + 8 + 24 * 2 + 2, 166 + 34 + 2) == kGrey);
+    // The click recolours only button 3 (1822:1362 with the range 2..2), the column shared with button 2 included.
+    CHECK(ctx.at(x3 + 2, y) == kGrey);
+    CHECK(ctx.at(x3, y) == kGrey);
+    CHECK(ctx.at(x3 - 1, y) == kGreen);
     ctx.click({600, 400}, ui::Button::right);
     CHECK(ctx.manager.names() == std::vector<std::string_view>{"tool_train_schedule"});
+    // Opened again: only the running months are recoloured, in order, so button 2 turns the shared column green.
+    ctx.click(kSpecial);
+    ctx.move({600, 400});
+    CHECK(ctx.at(x3 + 2, y) == kGrey);
+    CHECK(ctx.at(x3, y) == kGreen);
+    CHECK(ctx.at(x3 + 24, y) == kGreen);
+    ctx.click({600, 400}, ui::Button::right);
     CHECK(same_state_as_commands(ctx, ctx.issued, setup_line));
+}
+
+TEST_CASE("schedule window: window 23 lists the hours like 36bd:00c2 with an inverting hover", "[app][tools][g3]") {
+    G3Context ctx;
+    setup_line(ctx.world);
+    open_schedule(ctx);
+    ctx.click(row(1));
+    ctx.click(kSet);
+    REQUIRE(ctx.manager.names() == std::vector<std::string_view>{"tool_train_schedule", "schedule_hours"});
+    ctx.move({600, 400});
+    // "HH:00" in ASC16L (the test font draws the left column of every digit) from (X + 16 + 58 i, Y + 31 + 20 j),
+    // glyph rows 2 below; no cell boxes.
+    for (const int h : {0, 7, 23}) {
+        const std::int32_t x = kChooser.x + 16 + 58 * (h % 6);
+        const std::int32_t gy = kChooser.y + 31 + 20 * (h / 6) + 2 + 5;
+        CHECK(ctx.at(x, gy) == 0xBB);
+        CHECK(ctx.at(x - 1, gy) != 0xBB);
+    }
+    ctx.desk->show_cursor();  // the hover needs a visible cursor (3 x 3 test picture at the mouse)
+    const render::Rect c = hour_cell(10);
+    const std::uint8_t before = ctx.at(c.x, c.y);
+    const std::uint8_t outside = ctx.at(c.x - 1, c.y);
+    ctx.move(hour(10));  // flags 0x0B: style 0, every pixel i of the cell becomes 255 - i
+    CHECK(ctx.at(c.x, c.y) == static_cast<std::uint8_t>(255 - before));
+    CHECK(ctx.at(c.x + c.w - 1, c.y + c.h - 1) == static_cast<std::uint8_t>(255 - before));
+    CHECK(ctx.at(c.x - 1, c.y) == outside);
+    ctx.click({600, 400}, ui::Button::right);  // cancel: no command
+    CHECK(ctx.manager.names() == std::vector<std::string_view>{"tool_train_schedule"});
+    CHECK(ctx.issued.empty());
 }
 
 TEST_CASE("schedule window: the bus schedule opens nothing without buses", "[app][tools][g3]") {

@@ -580,19 +580,29 @@ private:
     std::optional<std::string> pending_name_;
 };
 
-// Window 28 SPEZIAL: twelve month buttons, green = FÄHRT (runs), grey = NICHT (AT 0x23 mask bit m - 1 set).
-constexpr render::Point kMonthsAt{152, 166};  // hypothesis: no capture of window 28
+// Both choosers open at (232, 74) (36bd:0004 / 36bd:36a2; verified: headless DOSBox captures 2026-12-06).
+constexpr render::Point kChooserAt{232, 74};
 
+// Window 28 SPEZIAL (36bd:36a2): the A4.FMT window with the twelve month buttons 1..12, green = FÄHRT (runs),
+// grey = NICHT (AT 0x23 mask bit m - 1 set). The opening recolours only the running months, in order; a click
+// recolours only the clicked button (1822:1362 with the range m..m), so a neighbour's shared edge column keeps the
+// colour of the last button recoloured over it.
 class MonthsWindow final : public GameWindow {
 public:
     Step open(WindowContext& ctx) override {
         try {
-            draw_fmt(ctx, kMonthsWindow, kMonthsAt);
+            draw_fmt(ctx, kMonthsWindow, kChooserAt);
         } catch (const std::exception& e) {
             OA4_LOG_ERROR("app", "schedule: A4.FMT window 28 not drawn ({})", e.what());
             return Step::close;
         }
-        draw_marks(ctx);
+        const net::Vehicle* v = vehicle(ctx, schedule_selection().target_slot);
+        const std::uint16_t mask = v != nullptr ? v->month_mask : 0;
+        for (int m = 0; m < 12; ++m) {
+            if (((mask >> m) & 1U) == 0) {
+                recolour(ctx, m, true);
+            }
+        }
         return Step::keep;
     }
 
@@ -606,70 +616,66 @@ public:
         const cmd::ScheduleMonths c{.slot = schedule_selection().target_slot, .mask = mask};
         const cmd::Result r = ctx.issue(c);
         OA4_LOG_INFO("app", "schedule: {} -> {}", cmd::to_string(cmd::Command{c}), cmd::reason_name(r.reason));
-        draw_marks(ctx);
+        const net::Vehicle* after = vehicle(ctx, schedule_selection().target_slot);
+        recolour(ctx, month, after != nullptr && ((after->month_mask >> month) & 1U) == 0);
         return Step::keep;
     }
 
 private:
-    void draw_marks(WindowContext& ctx) const {
-        if (hit_tables().empty()) {
+    // Button m green (on) or back to grey; the hit table holds the twelve boxes first (absolute, offset (0, 0)).
+    void recolour(WindowContext& ctx, int m, bool on) const {
+        if (hit_tables().empty() || hit_tables().front().size() <= static_cast<std::size_t>(m)) {
             return;
         }
-        const ui::HitTable& t = hit_tables().front();
-        const net::Vehicle* v = vehicle(ctx, schedule_selection().target_slot);
-        const std::uint16_t mask = v != nullptr ? v->month_mask : 0;
+        const ui::HitEntry& e = hit_tables().front()[static_cast<std::size_t>(m)];
+        if (e.kind == ui::kHitEnd) {
+            return;
+        }
         ui::Desktop& desk = ctx.desktop();
         const ui::CursorPause pause(desk);
         const bool hovered = desk.hover().suspend(desk.canvas());
-        for (std::size_t i = 0; i < 12 && i < t.size(); ++i) {
-            const ui::HitEntry& e = t[i];
-            if (e.kind == ui::kHitEnd) {
-                break;
-            }
-            const render::Rect b{e.x1, e.y1, e.x2 - e.x1 + 1, e.y2 - e.y1 + 1};  // absolute: hit offset (0, 0)
-            mark_box(ctx, b, ((mask >> i) & 1U) == 0);
-        }
+        mark_box(ctx, {e.x1, e.y1, e.x2 - e.x1 + 1, e.y2 - e.y1 + 1}, on);
         desk.hover().resume(desk.canvas(), hovered);
     }
 };
 
-// Window 23 FAHRPLAN: the departure-time chooser (36bd:0004). Its content is drawn by code that is not traced yet;
-// the remake shows 24 hour buttons in two rows (hypothesis). A choice is SETZEN (one row) or ALLE SET (from the first
-// visible row) as a schedule_stop command; Esc cancels (the original returns 100).
-constexpr render::Point kHoursAt{124, 166};
+// Window 23 FAHRPLAN (36bd:0004): the A4.FMT window, then 36bd:00c2 prints the 24 hours "HH:00" in 4 rows of 6
+// (ASC16L, 0xBB, transparent) at (X + 16 + 58 i, Y + 31 + 20 j); the hit grid DS:0x470C (kind 10, 6 x 4 cells of
+// 56 x 18 with 2-pixel gaps from (X + 8, Y + 30), flags 0x0B = inverting hover) reports 0x100 + hour. A choice is
+// SETZEN (one row) or ALLE SET (from the first visible row) as a schedule_stop command; Esc cancels (the original
+// returns 100).
 constexpr std::int32_t kHourKind = 10;  // ids 0x100 + hour
+constexpr std::uint16_t kHourHover = 0x0B;
 
 class HoursWindow final : public GameWindow {
 public:
     Step open(WindowContext& ctx) override {
         try {
-            draw_fmt(ctx, kHoursWindow, kHoursAt);
+            draw_fmt(ctx, kHoursWindow, kChooserAt);
         } catch (const std::exception& e) {
             OA4_LOG_ERROR("app", "schedule: A4.FMT window 23 not drawn ({})", e.what());
             return Step::close;
         }
-        ui::Canvas& canvas = ctx.desktop().canvas();
-        const formats::BitmapFont* f16 = ctx.desktop().resources().fonts.asc16l;
-        const ui::CursorPause pause(ctx.desktop());
-        for (int h = 0; h < 24; ++h) {
-            const render::Rect b = cell(h);
-            canvas.box(b.x + 1, b.y + 1, b.x + b.w - 2, b.y + b.h - 2, vcolour::cell);
-            canvas.outline(b.x, b.y, b.x + b.w - 1, b.y + b.h - 1, vcolour::cell);
-            if (f16 != nullptr) {
-                ui::draw_text16(canvas, *f16, std::format("{:02}", h), b.x + 5, b.y + 3, ui::colour::black);
+        if (const formats::BitmapFont* f16 = ctx.desktop().resources().fonts.asc16l) {
+            ui::Canvas& canvas = ctx.desktop().canvas();
+            const ui::CursorPause pause(ctx.desktop());
+            for (int h = 0; h < 24; ++h) {
+                // 2965:1c7d puts the glyph rows 2 below y.
+                ui::draw_text16(canvas, *f16, std::format("{:02}:00", h), kChooserAt.x + 16 + 58 * (h % 6),
+                                kChooserAt.y + 31 + 20 * (h / 6) + 2, ui::colour::black);
             }
         }
         ui::HitEntry e;
         e.kind = kHourKind;
-        e.columns = 12;
-        e.cell_w = 26;
+        e.columns = 6;
+        e.cell_w = 56;
         e.gap_x = 2;
-        e.rows = 2;
-        e.cell_h = 20;
-        e.gap_y = 8;
-        e.x0 = cell(0).x;
-        e.y0 = cell(0).y;
-        e.flags = ui::kFlagHoverGrey;
+        e.rows = 4;
+        e.cell_h = 18;
+        e.gap_y = 2;
+        e.x0 = kChooserAt.x + 8;
+        e.y0 = kChooserAt.y + 30;
+        e.flags = kHourHover;
         add_hit_table({e, ui::HitEntry{}});
         return Step::keep;
     }
@@ -685,11 +691,6 @@ public:
             sel.changed = true;
         }
         return Step::close;
-    }
-
-private:
-    [[nodiscard]] static render::Rect cell(int h) noexcept {
-        return {kHoursAt.x + 12 + 28 * (h % 12), kHoursAt.y + 40 + 28 * (h / 12), 26, 20};
     }
 };
 
