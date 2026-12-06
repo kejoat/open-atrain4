@@ -355,6 +355,7 @@ Veröffentlichen stehen in [Mod prüfen](/open-atrain4/de/modding/mod-check/).
 
 - Andere Zahlen ändern: [rules.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/rules.md) und [rule-patches.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/rule-patches.md).
 - Bilder, Klänge, Texte ersetzen, Karten hinzufügen: [assets.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/assets.md).
+- Größere Grafik und Echtfarben-Grafik, die Nacht und Jahreszeiten folgt: [HD-Grafik und Palettenfarben](/open-atrain4/de/modding/hd-colours/).
 - Mehr Hooks und Funktionen: [lua-api.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/lua-api.md); die Regeln der Sandbox: [scripting.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/scripting.md); ein
   zweites kommentiertes Beispiel: [example-monthly-subsidy.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/example-monthly-subsidy.md).
 - Vor dem Veröffentlichen: [determinism.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/determinism.md) und [Mod prüfen](/open-atrain4/de/modding/mod-check/).

@@ -1,5 +1,6 @@
 // The sample mods in examples/mods (M8.15, D11), read as real packages (folder and zip): "cheap_stations" (data mod:
 // rule patch + own texts) and "loyalty_bonus" (Lua mod: event handler, storage, settings, message, migrate).
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <cstdint>
 #include <filesystem>
@@ -13,6 +14,7 @@
 #include "../sim/sim_test_util.hpp"
 #include "../test_tmp.hpp"
 #include "oa4/mods/mod_texts.hpp"
+#include "oa4/mods/art_check.hpp"
 #include "oa4/mods/package.hpp"
 #include "oa4/mods/resolver.hpp"
 #include "oa4/mods/rule_patch.hpp"
@@ -213,4 +215,21 @@ TEST_CASE("sample mod loyalty_bonus: a save of version 1.0.0 is migrated", "[scr
     const std::vector<scripting::ModRecord> saved = hooks.game_save(state);
     REQUIRE(saved.size() == 1);
     CHECK(saved[0].version == "1.1.0");
+}
+
+TEST_CASE("sample mod hd_colours: valid package, its true-colour HD sprite passes the art check", "[mods][sample][hd]") {
+    const mods::Package folder = read_example("hd_colours");
+    CHECK(folder.manifest->id == "hd_colours");
+    const mods::Package zip = as_zip(folder);
+    CHECK(zip.hash == folder.hash);
+    for (const mods::Package* pkg : {&folder, &zip}) {
+        const std::vector<mods::PackageError> errors = mods::check_hd_art(*pkg);
+        for (const auto& e : errors) {
+            INFO(e.to_string());
+        }
+        CHECK(errors.empty());
+        const auto sprite = std::ranges::count_if(
+            pkg->files, [](const mods::PackageFile& f) { return f.path == "hd/2x/sprites/T01.X32/0.png"; });
+        CHECK(sprite == 1);
+    }
 }

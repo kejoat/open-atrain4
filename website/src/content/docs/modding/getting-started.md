@@ -348,6 +348,7 @@ Players put the zip as it is into their mods folder. Packaging, the zip rules an
 
 - Change other numbers: [rules.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/rules.md) and [rule-patches.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/rule-patches.md).
 - Replace pictures, sounds, texts, add maps: [assets.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/assets.md).
+- Larger and true-colour art that follows night and seasons: [HD art and palette colours](/open-atrain4/modding/hd-colours/).
 - More hooks and functions: [lua-api.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/lua-api.md); the sandbox rules: [scripting.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/scripting.md); a second
   commented example: [example-monthly-subsidy.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/example-monthly-subsidy.md).
 - Before you publish: [determinism.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/determinism.md) and [Checking a mod](/open-atrain4/modding/mod-check/).

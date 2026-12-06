@@ -342,6 +342,7 @@ Players put the zip as it is into their mods folder. Packaging, the zip rules an
 
 - Change other numbers: [rules.md](rules.md) and [rule-patches.md](rule-patches.md).
 - Replace pictures, sounds, texts, add maps: [assets.md](assets.md).
+- Larger and true-colour art that follows night and seasons: [HD art and palette colours](hd-colours.md).
 - More hooks and functions: [lua-api.md](lua-api.md); the sandbox rules: [scripting.md](scripting.md); a second
   commented example: [example-monthly-subsidy.md](example-monthly-subsidy.md).
 - Before you publish: [determinism.md](determinism.md) and [mod-check.md](mod-check.md).

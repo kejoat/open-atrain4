@@ -57,11 +57,12 @@ palette `PLT1.COL` number 3) and keeps its exact difference to it:
   reddish detail on grass stays reddish on snow.
 - Vehicle liveries work: the livery colours are swapped on the tied palette colour.
 
-If an asset must look exactly right at every hour and season, ship it indexed.
+If an asset must look exactly right at every hour and season, ship it indexed. A step-by-step guide for both ways,
+with the tools and commands: [HD art and palette colours](hd-colours.md).
 
 ## Checking
 
-- `openA4-cli mod validate my_mod` checks the paths below `hd/`, the PNG format, alpha and that the size is a multiple
+- `openA4-cli mod check my_mod` (stage `art`) and `openA4-cli mod validate my_mod` check the paths below `hd/`, the PNG format, alpha and that the size is a multiple
   of the scale (the exact size and the palette are checked when the game loads the art, against your game data).
 - `openA4-cli map render <map folder> --exe <_.EXE> --out view.png --scale 2 --mods-dir <folder with my_mod>` draws a
   map at 2× with your sprites; add `--bank 0` (night) or `--palette PLT3.COL` (winter) to see the palette effects.

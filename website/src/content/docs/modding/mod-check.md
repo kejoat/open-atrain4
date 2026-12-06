@@ -55,6 +55,7 @@ my_mods/lost_state: FAILED, 1 error(s), 1 warning(s)
 |---|---|---|---|
 | `package` | the [package rules](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/packages.md#what-a-package-may-contain) (file types, paths, zip limits, no original game files) and `mod.json` against the [manifest rules](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/manifest.md) | every problem; the later stages need a valid package | — |
 | `compat` | the mod's `game` range and `api` against this OpenA4 | wrong OpenA4 version or Lua API | missing or mismatched dependencies (the mod is checked alone) |
+| `art` | the files below `hd/` ([HD art and palette colours](/open-atrain4/modding/hd-colours/)): path, PNG format, alpha, size a multiple of the scale (the exact size and the palette are checked when the game loads the art) | each bad file | — |
 | `rules` | every file of `contents.rules`: known keys, whole numbers, inside each key's range ([rule-patches.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/rule-patches.md)) | each rejected file with the key and value | a key set by two of your files |
 | `texts` | `texts/en.json` and `texts/de.json`: format, keys, characters of the game font ([assets.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/assets.md#texts)) | each rejected text | — |
 | `maps` | every `maps/<folder>/map.json` and the original-map guard ([assets.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/assets.md#new-maps)) | each rejected map | — |

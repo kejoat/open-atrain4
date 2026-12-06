@@ -13,6 +13,7 @@
 
 #include "oa4/content/vfs.hpp"
 #include "oa4/core/log.hpp"
+#include "oa4/mods/art_check.hpp"
 #include "oa4/mods/mod_maps.hpp"
 #include "oa4/mods/mod_setup.hpp"
 #include "oa4/mods/mod_texts.hpp"
@@ -82,6 +83,7 @@ public:
                                             package_.files.size(), package_.hash.substr(0, 16)));
         vfs_.mount(std::make_shared<mods::PackageLayer>(package_));
         check_compat();
+        check_art();
         check_rules();
         check_texts();
         check_maps();
@@ -97,6 +99,13 @@ public:
     }
 
 private:
+    // HD art (hd/<k>x/...): layout and PNG rules; the size and palette are checked against the player's data at load.
+    void check_art() {
+        for (const mods::PackageError& e : mods::check_hd_art(package_)) {
+            add(CheckSeverity::error, "art", e.file, e.message);
+        }
+    }
+
     void add(CheckSeverity severity, std::string_view stage, std::string where, std::string message,
              std::string rule = {}, std::string detail = {}) {
         OA4_LOG_DEBUG("mods", "mod check {}: {} {} {}: {}", report_.label,
