@@ -233,6 +233,24 @@ TEST_CASE("land tool: buy and sell a rectangle (3.8.5f)", "[sim][city][buildings
     CHECK(none.message == tr::Message{.a = 0x23, .b = 0x39});
 }
 
+TEST_CASE("land tool: the hover price before a press (2282:17a6)", "[sim][city][buildings]") {
+    BuildingWorld w;
+    // 4 x land_price(x, ys + 2 l, 1, 1) at the ground pick, on free and on owned land alike.
+    const std::optional<std::int32_t> free_land = ct::land_hover_price(w.c, 30, 24, 15);
+    REQUIRE(free_land);
+    CHECK(*free_land == 4 * tr::land_price(w.net, 30, 24 + 2 * kLevel, 1, 1));
+    REQUIRE(ct::land_tool(w.c, w.state, {.sell = false, .x0 = 30, .ys0 = 24, .x1 = 30, .ys1 = 24, .view_level = 15},
+                          false, true)
+                .ok());
+    const std::optional<std::int32_t> owned = ct::land_hover_price(w.c, 30, 24, 15);
+    REQUIRE(owned);
+    CHECK(*owned == 4 * tr::land_price(w.net, 30, 24 + 2 * kLevel, 1, 1));
+    // Water: no ground pick, the box shows "-".
+    BuildingWorld v;
+    v.valley(10, 12, 10, 12);
+    CHECK_FALSE(ct::land_hover_price(v.c, 11, 9, 1));
+}
+
 TEST_CASE("building and land commands, demolish", "[sim][city][buildings][cmd]") {
     BuildingWorld w;
     cmd::Controls controls;

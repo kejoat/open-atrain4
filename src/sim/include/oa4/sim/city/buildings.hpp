@@ -4,6 +4,7 @@
 // by the game and the map editor (`free`: no affordability test, no booking, no materials; the same checks).
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "oa4/sim/city/state.hpp"
@@ -153,6 +154,10 @@ struct LandResult {
 
 // The land tool (3.8.5f): price and, with `apply`, the purchase / sale and the map changes.
 LandResult land_tool(City& city, GameState& state, const LandRequest& req, bool free, bool apply);
+// The land tool's price box before a press in KAUF mode (2282:04d6 -> 2282:17a6, ui.md 16.3): 4 x land_price(x, ys +
+// 2 l, 1, 1) at the ground pick l of 1f6e:07e8 for screen cell (x, ys); nullopt where the pick fails (water and other
+// cells the click cannot start on: the box shows "-"). Owned land shows its price too (verified in the original).
+[[nodiscard]] std::optional<std::int32_t> land_hover_price(const City& city, int x, int ys, int view_level);
 
 // The four counts of the land window (BAULAND, 2282:1916 over 1177:3630): own land, open land, hills, farmland over all
 // 128 x 128 cells (they add up to 16,384, except in scenario 5 where hills are 0). The category of a cell is kept when

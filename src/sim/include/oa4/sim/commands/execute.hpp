@@ -96,7 +96,7 @@ struct Result {
     std::int32_t message_b = 0;
     std::int32_t code = 0;    // station tool status code (DS:0x47EA) or stage result
     std::int32_t amount = 0;  // money booked (expense, income, interest, fee)
-    std::int32_t index = -1;  // slot, record or station concerned
+    std::int32_t index = -1;  // slot, record or station concerned; track_drag: the drag's level L
     bool news = false;        // the command raised a news (big loan 0x32, majority 8)
     [[nodiscard]] bool ok() const noexcept { return reason == Reason::none; }
     bool operator==(const Result&) const = default;

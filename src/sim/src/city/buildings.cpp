@@ -1251,6 +1251,14 @@ ReplaceResult building_replace(City& city, GameState& state, const BuildingReque
     return out;
 }
 
+std::optional<std::int32_t> land_hover_price(const City& city, int x, int ys, int view_level) {
+    const int l = ground_pick_land(city, x, ys, view_level);
+    if (l < 0) {
+        return std::nullopt;
+    }
+    return 4 * transport::land_price(*city.net, x, ys + 2 * l, 1, 1);
+}
+
 LandResult land_tool(City& city, GameState& state, const LandRequest& req, bool free, bool apply) {
     LandResult out;
     out.level = ground_pick_land(city, req.x0, req.ys0, req.view_level);
