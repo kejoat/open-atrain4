@@ -43,6 +43,48 @@ std::optional<std::size_t> lin(int x, int y) noexcept {
     return static_cast<std::size_t>(i);
 }
 
+namespace {
+
+constexpr std::int32_t kFarMa = 0x971C;
+constexpr std::int32_t kFarMrPointer = 0x9718;
+// The MR far pointer of the reference set-up, E400:0000, little-endian (1.12; every oracle snapshot).
+constexpr std::array<std::uint8_t, 4> kMrPointerBytes{0x00, 0x00, 0x00, 0xE4};
+
+std::uint8_t ma_read_impl(const transport::Network& net, int x, int y) {
+    const int i = y * kMapSize + x;
+    if (i >= 0 && i < kMapSize * kMapSize) {
+        return net.map.ma[static_cast<std::size_t>(i)];
+    }
+    const std::int32_t off = kFarMa + i;
+    if (off >= kFarMrPointer && off < kFarMa) {
+        return kMrPointerBytes[static_cast<std::size_t>(off - kFarMrPointer)];
+    }
+    if (i < 0 && off >= static_cast<std::int32_t>(transport::kFarAt)) {
+        return net.far_byte(static_cast<std::uint32_t>(off));
+    }
+    OA4_LOG_DEBUG("city", "MA read of ({}, {}) at 5c31:{:04X} is not modelled, reading 0", x, y, off & 0xFFFF);
+    return 0;
+}
+
+void ma_write_impl(transport::Network& net, int x, int y, std::uint8_t value) {
+    const int i = y * kMapSize + x;
+    if (i >= 0 && i < kMapSize * kMapSize) {
+        net.map.ma[static_cast<std::size_t>(i)] = value;
+        return;
+    }
+    const std::int32_t off = kFarMa + i;
+    if (i < 0 && off >= static_cast<std::int32_t>(transport::kFarAt) && off < kFarMrPointer) {
+        // The original's stray write lands in a vehicle record (quirk; Vancouver: (19, -1) is car count n of slot 50).
+        OA4_LOG_DEBUG("city", "MA write {:#04x} of ({}, {}) lands in AT at 5c31:{:04X}", value, x, y, off);
+        (void)net.set_far_byte(static_cast<std::uint32_t>(off), value);
+        return;
+    }
+    OA4_LOG_WARN("city", "MA write {:#04x} of ({}, {}) at 5c31:{:04X} is not modelled, skipped", value, x, y,
+                 off & 0xFFFF);
+}
+
+}  // namespace
+
 std::array<int, 4> corners(const MapLayers& map, int x, int y) {
     const auto h = [&](int cx, int cy) {
         return map.height_raw(std::clamp(cx, 0, kMapSize - 1), std::clamp(cy, 0, kMapSize - 1)) & 0x3F;
@@ -141,6 +183,14 @@ void set_flag(City& city, GameState& state, std::uint32_t ds, bool on) {
 }  // namespace oa4::sim::city::detail
 
 namespace oa4::sim::city {
+
+std::uint8_t ma_read(const transport::Network& net, int x, int y) {
+    return detail::ma_read_impl(net, x, y);
+}
+
+void ma_write(transport::Network& net, int x, int y, std::uint8_t value) {
+    detail::ma_write_impl(net, x, y, value);
+}
 
 using transport::kCellTypes;
 using transport::kDbLevels;

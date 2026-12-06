@@ -239,6 +239,15 @@ TEST_CASE("running cost every 10 moves: trains n, buses 4n", "[transport]") {
     b.vehicle(30, test::kBusModel, {4}).run_counter = 9;
     b.step(30);
     CHECK(expense(b.state, Category::buses) == 4);
+    // A car count byte of 0 (a stray city write, city-and-market.md 1.12; Vancouver slot 50) costs 0 like the
+    // original's n x cost, while the cars still move as one car.
+    Line z;
+    Vehicle& v = z.vehicle(0, test::kTrainModel, {4});
+    v.run_counter = 9;
+    v.cars_n = 0;
+    z.step();
+    CHECK(expense(z.state, Category::trains) == 0);
+    CHECK(z.head_at(0, 5));
 }
 
 TEST_CASE("speed delay and month mask", "[transport]") {
@@ -367,6 +376,20 @@ TEST_CASE("map-edge portal: drain, wait, return loaded", "[transport]") {
     CHECK(v.load == 88);  // no boarding while outside
     l.step();
     CHECK(l.head_at(0, 9));
+    CHECK((v.flags & kFlagOutside) == 0);
+}
+
+TEST_CASE("map-edge portal: a car count of 0 drains forever (car -1 is never in)", "[transport]") {
+    Line l;
+    l.lay(10, test::kPortalPiece);
+    Vehicle& v = l.vehicle(0, test::kTrainModel, {9, 8});
+    v.cars_n = 0;  // left by a stray city write (city-and-market.md 1.12)
+    for (int i = 0; i < 6; ++i) {
+        l.step();
+    }
+    CHECK(l.head_at(0, 10));
+    CHECK(v.cars[1].x == l.c[10].x);
+    CHECK(l.net.counters.portal_arrivals == 0);
     CHECK((v.flags & kFlagOutside) == 0);
 }
 

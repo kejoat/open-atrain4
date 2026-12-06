@@ -211,6 +211,28 @@ TEST_CASE("news 3 costs 500,000 and schedules 0x50 (6.3, transport.md 4.7)", "[s
     CHECK(f.c.state.news.ci(0x50) == 2);
 }
 
+TEST_CASE("off-map tower cells address the bytes next to MA: AT records and the MR pointer (1.12)", "[sim][city][m7ls]") {
+    // Vancouver lock-step (nominal clock, 3 July year 1): growth removed a tower at (19, -1); the original's MA write
+    // (1bba:25a0) landed on 5c31:96AF = byte 0x17 (car count) of vehicle slot 50.
+    CityFixture f;
+    f.net.vehicles[50].model = 0x35;
+    f.net.vehicles[50].cars_n = 5;
+    f.net.vehicles[50].load = 0x0C;  // (20, -1): bit 3 set reads as "protected"
+    CHECK(ma_read(f.net, 19, -1) == 5);
+    tower_remove(f.c, 19, -1, 3);
+    CHECK(f.net.vehicles[50].cars_n == 0);
+    tower_remove(f.c, 20, -1, 3);
+    CHECK(f.net.vehicles[50].load == 0x0C);
+    // tower_start writes 0x80 | h << 4 the same way: (3, -2) is offset -253 = 5c31:961F, slot 48 byte 0x07.
+    ma_write(f.net, 3, -2, 0x90);
+    CHECK(f.net.vehicles[48].to_bytes()[7] == 0x90);
+    // x = -1 of row 0 reads the MR far pointer's segment byte (E400:0000); the write is skipped.
+    CHECK(ma_read(f.net, -1, 0) == 0xE4);
+    CHECK(ma_read(f.net, -4, 0) == 0x00);
+    ma_write(f.net, -1, 0, 0);
+    CHECK(ma_read(f.net, -1, 0) == 0xE4);
+}
+
 TEST_CASE("an effect end keeps the mark of an id found in the pool bytes 0x5420..0x545E (6.4)", "[sim][city][m7ls]") {
     // Washington lock-step: news 0x40 (pool record 20, A 0x80, CE 1) fired by the pool; at the next Monday the
     // original's 4d31:04c8 found 0x40 among the first 63 pool bytes and kept CJ bit 7 until the pool cooldown ended.

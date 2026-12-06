@@ -27,6 +27,8 @@ using city::db_read;
 using city::frame_byte;
 using city::kBeyondFrame;
 using city::landclass_at;
+using city::ma_read;
+using city::ma_write;
 using city::mb_read;
 using city::mr_read;
 using city::sprite_at;

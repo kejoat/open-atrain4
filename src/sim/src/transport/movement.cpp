@@ -134,8 +134,8 @@ void portal_arrival(Network& net, GameState& state, unsigned slot) {
         // Kept in 16 bits and compared unsigned: a negative sum gives a full train (quirk 18).
         auto p = net.rules.fix.signed_demand ? static_cast<std::uint16_t>(std::max(sum, 0))
                                              : static_cast<std::uint16_t>(sum);
-        p = std::min(
-            {p, static_cast<std::uint16_t>(cap * n * 2), static_cast<std::uint16_t>(net.rules.params.max_passengers)});
+        p = std::min({p, static_cast<std::uint16_t>(cap * v.cars_n * 2),  // raw car count byte (1.12)
+                      static_cast<std::uint16_t>(net.rules.params.max_passengers)});
         v.load = static_cast<std::uint8_t>(p / 10);
     } else {
         v.load = static_cast<std::uint8_t>(v.load != 0 ? 0 : n - 1);
@@ -333,7 +333,7 @@ void board_passengers(Network& net, GameState& state, unsigned slot) {
     }
     auto p = static_cast<std::uint16_t>(static_cast<std::uint16_t>(f * d) / 12U);
     tab.set_byte(st, kStopLastHour, static_cast<std::uint8_t>(state.hour));
-    const auto cap = static_cast<std::uint16_t>(net.tables.capacity(v.model) * v.n() * 2);
+    const auto cap = static_cast<std::uint16_t>(net.tables.capacity(v.model) * v.cars_n * 2);  // raw byte (1.12)
     p = std::min({p, cap, static_cast<std::uint16_t>(net.rules.params.max_passengers)});
     v.load = static_cast<std::uint8_t>(p / 10);
     // Category 0 also for buses (quirk 5).
@@ -351,7 +351,8 @@ void move_one_cell(Network& net, GameState& state, unsigned slot, const Position
     if (v.run_counter >= net.rules.params.running_cost_interval) {
         v.run_counter = 0;
         booked_running_cost = true;
-        const auto n = static_cast<std::int32_t>(v.n());
+        // The car count byte as it is (not n()): a stray city write can leave 0 there (city-and-market.md 1.12).
+        const auto n = static_cast<std::int32_t>(v.cars_n);
         const bool bus = is_bus_slot(slot);
         const std::int32_t cost = hooks::filter(
             net.rules, HookId::vehicle_running_cost,
@@ -564,6 +565,13 @@ int follow(const Network& net, unsigned slot, Position& p, FollowMode mode) {
     const std::uint8_t t0 = net.map.track_sprite(p.x, p.y, level);
     const int k0 = tb.track_kind(t0);
     if (k0 == kKindPortal && (v.flags & kFlagOutside) == 0) {
+        if (v.cars_n == 0) {
+            // Car n - 1 = car -1: the record bytes -1..1 (the previous slot's last byte, flags, model) as x, y and
+            // level byte, so the train drains into the portal forever (a car count of 0 comes from a stray city
+            // write, city-and-market.md 1.12; verified: Vancouver lock-step, slot 50, 5 July year 1).
+            const std::uint8_t before = net.far_byte(kFarAt + static_cast<std::uint32_t>(slot * kVehicleBytes) - 1U);
+            return before == p.x && v.flags == p.y && v.model == p.level ? kPortal : kMoved;
+        }
         return same_place(v.cars[v.n() - 1], p.x, p.y, p.level) ? kPortal : kMoved;
     }
     const Cell c = neighbour(tb, p.x, p.y, d);

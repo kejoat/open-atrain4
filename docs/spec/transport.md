@@ -1028,7 +1028,7 @@ Optionen section is the last row of the remake's scrolling list (ui.md 17).
 | `0x01` | model id |
 | `0x02 + 3j` | car j = 0…4: x, y, level byte (bits 0–3 level, bits 4–7 slope sub-step); car 0 = head |
 | `0x11…0x16` | direction history d[0…5]: d[0] = head's travel direction, shifted down one entry per move; the links between cars |
-| `0x17` | number of cars n (1…5; the bus dialog sets 1); also the `vehicle_book_value` parameter |
+| `0x17` | number of cars n (1…5; the bus dialog sets 1); also the `vehicle_book_value` parameter. A stray MA write of the town growth (city-and-market.md 1.12) can set it to **0**: the running cost and the passenger caps then use 0, and the portal test reads car −1 (the record bytes −1…1: the previous slot's last byte, flags, model) so the train drains into a portal forever *(verified: Vancouver lock-step, slot 50)* |
 | `0x18` | load: passengers / 10 for passenger vehicles, material units for freight |
 | `0x19` | stop countdown in turns |
 | `0x1A`, `0x1B` | x, y of the last stopping place (station anchor cell or map-edge cell) – the distance base for fares |

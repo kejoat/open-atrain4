@@ -253,8 +253,7 @@ int growth_cell_free(const City& city, int x, int y, int level, unsigned flags) 
     if (cls == 5) {
         const int g = detail::ground_level(map, x, y);
         const std::uint8_t below = detail::sprite_at(map, x, y, g);
-        const auto i = detail::lin(x, y);
-        const int storeys = i ? (map.ma[*i] >> 4U) & 7 : 0;
+        const int storeys = (ma_read(*city.net, x, y) >> 4U) & 7;
         if (g < level && ((flags & 0x100U) != 0 || (below >= 0x96 && below <= 0xA7 && level <= g + 1 + storeys))) {
             return 0;
         }
@@ -363,11 +362,7 @@ void tower_start(City& city, GameState& state, int x, int y, int level, int land
             return;
         }
     }
-    const auto i = detail::lin(x, y);
-    if (!i) {
-        return;
-    }
-    map.ma[*i] = static_cast<std::uint8_t>(0x80U | (static_cast<unsigned>(h) << 4U));
+    ma_write(*city.net, x, y, static_cast<std::uint8_t>(0x80U | (static_cast<unsigned>(h) << 4U)));
     (void)detail::set_sprite(map, x, y, level, static_cast<std::uint8_t>(0x98 + k));
     ++city.state.counters.towers_started;
     hooks::emit(city.net->rules, HookId::city_grew, {x, y, level, 0x98 + k});
@@ -376,11 +371,10 @@ void tower_start(City& city, GameState& state, int x, int y, int level, int land
 
 void tower_remove(City& city, int x, int y, int level) {
     MapLayers& map = city.net->map;
-    const auto i = detail::lin(x, y);
-    if (!i || (map.ma[*i] & 0x08U) != 0) {
+    if ((ma_read(*city.net, x, y) & 0x08U) != 0) {
         return;  // protected (subsidiary or player building)
     }
-    map.ma[*i] = 0;
+    ma_write(*city.net, x, y, 0);  // off the map: no range check, the byte lands next to MA (1.12)
     (void)detail::set_sprite(map, x, y, level, 0);
     ++city.state.counters.towers_removed;
     OA4_LOG_DEBUG("city", "tower_remove: ({}, {}) L{}", x, y, level);

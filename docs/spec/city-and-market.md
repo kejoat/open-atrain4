@@ -354,7 +354,15 @@ nearest edge cells while the sprite list comes from the unchecked address. With 
 | y = −1/−2 (x ≥ 0) | MB offset 0xFF80/0xFF00 + x = **MH** bytes near its end | E400 offset 0xFF00/0xFE00 + 2x = beyond the frame |
 
 The type from such a read is any 0…1023, and `DB[type·16 + L]` / `DR[entry·12 + L]` stay inside segment `5c31`, so
-nothing faults. Writes are safe: the setter refuses off-map cells (−2). Growth does not test the setter's result, so a
+nothing faults. The cell setter refuses off-map cells (−2), but **MA is addressed without a check**: `tower_start`
+(`1bba:24ca`) and `tower_remove` (`1bba:25a0`) read and write `5c31:971C + y·128 + x`, and `cell_free` reads the storey
+count there. Row −1/−2 lands in AT (`5c31:8A18…9717`, vehicle records 47…51) or in the MR far pointer `5c31:9718`
+(E400:0000 in the reference set-up, read as 00 00 00 E4); row 128 lands in the MB/MH far pointers and variables from
+`5c31:D71C` *(verified: Vancouver session lock-step, nominal clock: on 3 July year 1 at 05:00 a decline at (19, −1)
+removed a "tower" there and wrote 0 into byte 0x17, the car count, of vehicle slot 50; the train then never finished
+draining into the next portal, transport.md 4.1)*. **Remake:** `city::ma_read` / `ma_write` alias AT and the MR
+pointer bytes; writes to the pointer and the row-128 variables are skipped (the original would corrupt its pointers
+there; never seen). Growth does not test the setter's result, so a
 step that reaches such a cell changes nothing on the map but still subtracts 50 from e *(code reading; this path was
 not hit in the oracle runs)*. **Remake:** emulate the reads through the same aliasing (MB, MR, MH as one 64 KB block
 in this order). "Beyond the frame" is physical `F000:3E00…3FFF` (E400 offsets 0xFE00…0xFFFF, the only ones a

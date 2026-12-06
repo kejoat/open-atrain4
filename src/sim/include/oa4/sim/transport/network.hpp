@@ -186,6 +186,9 @@ struct Network {
     // 0x0CE4, DB 0x1D46, DC 0x3D46, DR 0x4946, AP 0x794C, AS 0x7C08, AT 0x8A18 .. 0x9718); other offsets read 0
     // with a warning. Used for the reads that leave their record in the original.
     [[nodiscard]] std::uint8_t far_byte(std::uint32_t off) const;
+    // Writes a byte of the AT buffer (0x8A18 .. 0x9717) at 5c31 offset `off` into its vehicle record (the stray map
+    // writes of the city rules, city-and-market.md 1.12). False (nothing written) for any other offset.
+    bool set_far_byte(std::uint32_t off, std::uint8_t value);
 };
 
 // 5c31 offsets of the buffers (saves.md 1).

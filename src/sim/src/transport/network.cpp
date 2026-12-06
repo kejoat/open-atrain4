@@ -192,4 +192,17 @@ std::uint8_t Network::far_byte(std::uint32_t off) const {
     return 0;
 }
 
+bool Network::set_far_byte(std::uint32_t off, std::uint8_t value) {
+    if (off < kFarAt || off - kFarAt >= kSlots * kVehicleBytes) {
+        OA4_LOG_WARN("transport", "set_far_byte: 5c31:{:04X} is not in AT, write of {:#04x} skipped", off, value);
+        return false;
+    }
+    const std::uint32_t rel = off - kFarAt;
+    Vehicle& v = vehicles[rel / kVehicleBytes];
+    auto bytes = v.to_bytes();
+    bytes[rel % kVehicleBytes] = value;
+    v = Vehicle::from_bytes(bytes);
+    return true;
+}
+
 }  // namespace oa4::sim::transport
