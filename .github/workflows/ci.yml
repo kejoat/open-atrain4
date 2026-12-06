@@ -246,7 +246,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Install tools
-        run: brew install ninja pkg-config autoconf automake libtool
+        # libsodium's vcpkg port runs autoreconf: it needs autoconf-archive and an unprefixed libtoolize (Homebrew
+        # installs it as glibtoolize; the gnubin folder has the plain names).
+        run: |
+          brew install ninja pkg-config autoconf autoconf-archive automake libtool
+          echo "$(brew --prefix libtool)/libexec/gnubin" >> "$GITHUB_PATH"
       - uses: mozilla-actions/sccache-action@fd02668681acd5f960e1372061bee5e3e987195c # v0.0.11
       - name: Restore vcpkg caches
         id: cache

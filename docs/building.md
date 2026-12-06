@@ -550,7 +550,7 @@ The inputs a mod or a foreign save controls have libFuzzer targets (`fuzz_manife
 | `format` | `clang-format --dry-run --Werror` over `src/` and `tests/` with a pinned **clang-format 21.1** (pip), same major as local development |
 | `windows` | `build.ps1` with `windows-debug` and `windows-asan` |
 | `linux` | `build.sh` with `linux-gcc-debug` and `linux-clang-sanitize` (Ubuntu 24.04, with the SDL3 window-system packages); the sanitizer build also builds the libFuzzer targets and runs their `fuzz-smoke.*` ctests |
-| `macos` | `macos-clang-debug` (AppleClang), build + unit tests, allowed to fail (ADR 0005) |
+| `macos` | `macos-clang-debug` (AppleClang), build + unit tests, allowed to fail (ADR 0005); Homebrew tools: `ninja pkg-config autoconf autoconf-archive automake libtool`, with libtool's `gnubin` folder in the PATH (libsodium's port runs `autoreconf`, which needs the plain `libtoolize`) |
 | `package-windows` | manual runs only: `windows-release`, Inno Setup installer, silent install/uninstall smoke test, CI artifact (7 days) |
 | `package-linux` | manual runs only: `linux-gcc-release`, AppImage, `--version` and first-start smoke test, CI artifact (7 days) |
 
