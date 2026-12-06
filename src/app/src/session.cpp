@@ -78,6 +78,13 @@ std::string apply_effective_rules(const world::GameTables* tables, const RulePat
 constexpr std::size_t kAvWindow0X = 0x3E;
 constexpr std::size_t kAvWindow0Y = 0x42;
 constexpr std::size_t kAvSatelliteStage0 = 0x6C;
+constexpr std::size_t kAvZoom0 = 0x54;
+constexpr std::size_t kAvLevel0 = 0x5C;
+constexpr std::size_t kAvSplit = 0x66;
+constexpr std::size_t kAvDual = 0x6A;
+constexpr std::size_t kAvLastStage0 = 0x70;
+constexpr std::size_t kAvSatScroll0 = 0x7C;
+constexpr std::size_t kAvEndCodeWord = 0x34;
 constexpr std::size_t kAvDiagramVehicle = 0x131E;
 constexpr int kDiagramVehicles = 50;  // trains 0..29, buses 30..49
 constexpr std::size_t kAvCitySizeClass = 0x0E7A;
@@ -802,6 +809,54 @@ world::MapData GameSession::map_data() const {
 
 render::Camera GameSession::start_camera() const {
     return {.cell_x = av_.word(kAvWindow0X), .cell_y = av_.word(kAvWindow0Y)};
+}
+
+GameSession::MapWindows GameSession::map_windows() const {
+    MapWindows m;
+    const auto word = [this](std::size_t at) { return static_cast<std::int16_t>(av_.word(at)); };
+    for (std::size_t w = 0; w < m.views.size(); ++w) {
+        MapWindowView& v = m.views[w];
+        v.camera = {.cell_x = word(kAvWindow0X + 2 * w), .cell_y = word(kAvWindow0Y + 2 * w)};
+        const int zoom = word(kAvZoom0 + 2 * w);
+        v.zoom = zoom == 2 ? 2 : 1;
+        if (zoom != 1 && zoom != 2) {
+            OA4_LOG_WARN("app", "AV zoom of map window {} is {}, read as 1", w, zoom);
+        }
+        // A zoom of 0 is no state the original runs in (R6003): such a block (synthetic data) reads as a new game's.
+        const int level = word(kAvLevel0 + 2 * w);
+        v.level = (zoom == 1 || zoom == 2) && level >= 0 && level <= 15 ? level : 15;
+        const int stage = word(kAvSatelliteStage0 + 2 * w);
+        v.stage = stage >= 1 && stage <= 3 ? stage : (w == 0 ? 3 : 1);
+        const int last = word(kAvLastStage0 + 2 * w);
+        v.last_stage = last >= 1 && last <= 3 ? last : v.stage;
+        v.sat_scroll = std::clamp<int>(word(kAvSatScroll0 + 2 * w), 0, 127);
+    }
+    m.dual = word(kAvDual) != 0;
+    const std::int32_t split = word(kAvSplit);
+    m.split = split >= kSplitMin && split <= kSplitMax ? split : kDefaultSplit;
+    return m;
+}
+
+void GameSession::set_map_windows(const MapWindows& m) {
+    const auto set = [this](std::size_t at, int v) { av_.set_word(at, static_cast<std::uint16_t>(v)); };
+    for (std::size_t w = 0; w < m.views.size(); ++w) {
+        const MapWindowView& v = m.views[w];
+        if (w == 1) {
+            set(kAvWindow0X + 2, v.camera.cell_x);
+            set(kAvWindow0Y + 2, v.camera.cell_y);
+        }
+        set(kAvZoom0 + 2 * w, v.zoom);
+        set(kAvLevel0 + 2 * w, v.level);
+        set(kAvSatelliteStage0 + 2 * w, v.stage);
+        set(kAvLastStage0 + 2 * w, v.last_stage);
+        set(kAvSatScroll0 + 2 * w, v.sat_scroll);
+    }
+    set(kAvDual, m.dual ? 1 : 0);
+    set(kAvSplit, m.split);
+}
+
+std::uint16_t GameSession::end_code_word() const {
+    return av_.word(kAvEndCodeWord);
 }
 
 int GameSession::satellite_stage() const {

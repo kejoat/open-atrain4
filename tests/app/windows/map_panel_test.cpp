@@ -1,0 +1,174 @@
+// The right panel of the map windows (ui.md 4.4): event decoding, stage and movement-index rules, the hit table, the
+// XOR satellite marker, the CODES numbers and the windows ANZEIGE 20, 180 degrees 21, EBENE 22 on synthetic data.
+#include "oa4/app/windows/map_panel.hpp"
+
+#include <algorithm>
+#include <catch2/catch_test_macros.hpp>
+#include <memory>
+#include <optional>
+#include <vector>
+
+#include "../../ui/ui_test_support.hpp"
+#include "oa4/app/windows/registry.hpp"
+
+namespace {
+
+using namespace oa4;
+using namespace oa4::ui::test;
+using app::PanelAction;
+namespace panel = app::panel;
+
+std::optional<std::int32_t> hit_at(const ui::HitTable& t, render::Point p) {
+    const std::vector<const ui::HitTable*> tables{&t};
+    const auto h = ui::hit_test(tables, p, {0, 0});
+    return h ? std::optional<std::int32_t>{h->id} : std::nullopt;
+}
+
+}  // namespace
+
+TEST_CASE("map panel: events of window 0 and, in dual mode, window 1", "[app][map-panel]") {
+    using K = PanelAction::Kind;
+    CHECK(app::decode_panel_event(0x93, false) == PanelAction{K::stage, 0, 0x93});
+    CHECK(app::decode_panel_event(0x94, false) == PanelAction{K::stage, 0, 0x94});
+    CHECK(app::decode_panel_event(0x97, false) == PanelAction{K::button, 0, 0x97});
+    CHECK(app::decode_panel_event(0x9D, false) == PanelAction{K::sat_map, 0, 0});
+    CHECK(app::decode_panel_event(0x36, false) == PanelAction{K::pad, 0, 0x36});
+    CHECK(app::decode_panel_event(0xE7, false) == PanelAction{K::step, 0, -1});
+    // Window 1's codes count only in dual mode.
+    CHECK_FALSE(app::decode_panel_event(0xC8, false));
+    CHECK(app::decode_panel_event(0xC8, true) == PanelAction{K::stage, 1, 0x93});
+    CHECK(app::decode_panel_event(0xCB, true) == PanelAction{K::button, 1, 0x96});
+    CHECK(app::decode_panel_event(0xCF, true) == PanelAction{K::split, 1, -1});
+    CHECK(app::decode_panel_event(0xD0, true) == PanelAction{K::split, 1, 1});
+    CHECK(app::decode_panel_event(0xD1, true) == PanelAction{K::button, 1, 0x9C});
+    CHECK(app::decode_panel_event(0xD2, true) == PanelAction{K::sat_map, 1, 0});
+    CHECK(app::decode_panel_event(0xD3, true) == PanelAction{K::pad, 1, 0x31});
+    CHECK(app::decode_panel_event(0xE5, true) == PanelAction{K::sat_bar, 1, 0});
+    CHECK(app::decode_panel_event(0xE8, true) == PanelAction{K::step, 1, 1});
+    CHECK_FALSE(app::decode_panel_event(0xA0, true));
+}
+
+TEST_CASE("map panel: satellite stages (3df6:0096)", "[app][map-panel]") {
+    app::MapWindowView v;  // stage 3, last stage 3
+    CHECK(app::apply_stage_event(v, panel::smaller));
+    CHECK((v.stage == 2 && v.last_stage == 2));
+    CHECK(app::apply_stage_event(v, panel::toggle));  // SATELLIT: to 1, the arrows' stage is kept
+    CHECK((v.stage == 1 && v.last_stage == 2));
+    CHECK(app::apply_stage_event(v, panel::toggle));  // back to the last arrow stage
+    CHECK(v.stage == 2);
+    CHECK(app::apply_stage_event(v, panel::smaller));
+    CHECK((v.stage == 1 && v.last_stage == 1));
+    CHECK_FALSE(app::apply_stage_event(v, panel::smaller));  // minimum 1
+    CHECK(app::apply_stage_event(v, panel::toggle));         // last stage 1: the toggle goes to 3
+    CHECK((v.stage == 3 && v.last_stage == 1));
+    CHECK_FALSE(app::apply_stage_event(v, panel::larger));  // maximum 3
+}
+
+TEST_CASE("map panel: movement index 1..99 (1e19:0004)", "[app][map-panel]") {
+    app::MapWindowView v;
+    CHECK(app::apply_step_event(v, 1));
+    CHECK(v.step == 2);
+    CHECK(app::apply_step_event(v, -1));
+    CHECK_FALSE(app::apply_step_event(v, -1));  // the original returns without printing the box at a limit
+    CHECK(v.step == 1);
+    v.step = 99;
+    CHECK_FALSE(app::apply_step_event(v, 1));
+    CHECK(v.step == 99);
+}
+
+TEST_CASE("map panel: hit table of window 0 at stage 3 and of window 1 at stage 1", "[app][map-panel]") {
+    const ui::HitTable w0 = app::panel_hit_table(0, {.x_sat = 480, .column = 592, .stage = 3});
+    CHECK(hit_at(w0, {489, 30}) == 0x93);
+    CHECK(hit_at(w0, {489, 100}) == 0x94);
+    CHECK(hit_at(w0, {489, 140}) == 0x95);
+    CHECK(hit_at(w0, {618, 143}) == 0x9D);  // map box x 498..618 (x2 = 138)
+    CHECK(hit_at(w0, {619, 100}) == std::nullopt);
+    CHECK(hit_at(w0, {500, 150}) == 0x9E);
+    CHECK(hit_at(w0, {603, 190}) == 0x37);
+    CHECK(hit_at(w0, {615, 220}) == std::nullopt);  // the pad's centre has no box
+    CHECK(hit_at(w0, {628, 240}) == 0x33);
+    CHECK(hit_at(w0, {600, 285}) == 0xE6);
+    CHECK(hit_at(w0, {620, 285}) == 0xE7);
+    CHECK(hit_at(w0, {610, 335}) == 0x42);
+    CHECK(hit_at(w0, {607, 366}) == 0x96);
+    CHECK(hit_at(w0, {607, 419}) == 0x99);
+    CHECK(hit_at(w0, {625, 375}) == 0x9A);
+    CHECK(hit_at(w0, {625, 393}) == 0x9B);
+    CHECK(hit_at(w0, {625, 411}) == 0x9C);
+
+    const ui::HitTable w1 = app::panel_hit_table(1, {.x_sat = 304, .column = 304, .stage = 1});
+    CHECK(hit_at(w1, {310, 30}) == 0xC8);
+    CHECK(hit_at(w1, {339, 100}) == 0xD2);  // stage 1: x2 = 35
+    CHECK(hit_at(w1, {340, 100}) == std::nullopt);
+    CHECK(hit_at(w1, {315, 190}) == 0xD9);
+    CHECK(hit_at(w1, {315, 366}) == 0xCB);
+    CHECK(hit_at(w1, {337, 375}) == 0xCF);
+    CHECK(hit_at(w1, {337, 393}) == 0xD0);
+    CHECK(hit_at(w1, {320, 335}) == std::nullopt);  // no BMP in window 1
+}
+
+TEST_CASE("map panel: movement index box (1e19:0094)", "[app][map-panel]") {
+    const formats::BitmapFont font = make_font(16, "12");
+    render::Framebuffer8 fb({640, 480}, 0x0F);
+    ui::Canvas canvas(fb);
+    app::draw_movement_index(canvas, font, 640, 1);
+    CHECK(fb.at({612, 300}) == 0x0C);  // the box and the empty left cell
+    CHECK(fb.at({619, 299}) == 0x0C);
+    CHECK(fb.at({626, 312}) == 0x00);  // the solid test glyph "1", black, in the cell at 620..627, rows 299..312
+    CHECK(fb.at({627, 299}) == 0x00);
+    CHECK(fb.at({620, 313}) == 0x0F);  // 14 rows only
+    CHECK(fb.at({611, 305}) == 0x0F);
+}
+
+TEST_CASE("map panel: the satellite marker is XOR-ed and moves without leaving traces", "[app][map-panel]") {
+    world::SatelliteTables t{};
+    t.thumb_step = {12, 4, 2};
+    t.thumb_left = {1, 7, 31};
+    t.thumb_right = {3, 7, 31};
+    const render::SatelliteMap sat(t);
+    world::MapFiles f;
+    f.mb.assign(world::kMapCells, 0);
+    f.mr.assign(world::kMapCells * 2, 0);
+    f.mh.assign(world::kMapCells, 12);
+    f.ma.assign(world::kMapCells, 0);
+    f.db.assign(512 * 16, 0xFF);
+    f.dr.assign(1024 * 12, 0xFF);
+    f.dc.assign(3072, 0);
+    f.av.assign(7168, 0);
+    const world::MapData map = world::MapData::from_files(f, "synthetic");
+    render::Framebuffer8 fb({640, 480}, 0x0C);
+    app::MapWindowView view;
+    view.sat_scroll = 0;
+    app::SatelliteView sv;
+    const render::SatelliteGeometry g = render::satellite_geometry(3, {480, 16});
+    const render::Rect rect{32, 16, 448, 432};
+    sv.draw(fb, sat, map, g, view, {8, 0}, rect);
+    REQUIRE(sv.marker());
+    render::Framebuffer8 without({640, 480}, 0x0C);
+    app::MapWindowView v2 = view;
+    sat.draw_bar(without, g, v2.sat_scroll);
+    sat.draw_rows(without, map, g, v2.sat_scroll);
+    CHECK(!std::ranges::equal(fb.pixels(), without.pixels()));
+    sv.move_marker(fb, {20, 10}, view.sat_scroll, 1, rect);
+    sv.move_marker(fb, {8, 0}, view.sat_scroll, 1, rect);
+    sv.hover(fb, render::Point{550, 80}, 1, rect);
+    sv.clear_hover(fb);
+    // Back at the first camera with the hover gone: the screen is the drawn panel again.
+    render::Framebuffer8 again({640, 480}, 0x0C);
+    app::SatelliteView sv2;
+    app::MapWindowView v3;
+    sv2.draw(again, sat, map, g, v3, {8, 0}, rect);
+    CHECK(std::ranges::equal(fb.pixels(), again.pixels()));
+}
+
+TEST_CASE("map panel: CODES I.D. and end code (4c42:051e, 4c42:000c)", "[app][map-panel]") {
+    CHECK(app::online_id(app::kDosBoxDriveSerial) == 60876);  // capture panels/14
+    CHECK(app::online_id(0x00050003) == 2);
+    // The capture's state: COMO (DS:0x0FA6 = 1), year 1, no majorities, profit band 37.
+    CHECK(app::end_code(1, false, 1, 0, 137'000'000) == 85372110);
+    // Bands: lost games have year value 0, the check digit follows the sum.
+    const std::int32_t lost = app::end_code(1, true, 1, 0, 137'000'000);
+    CHECK(lost != 85372110);
+    CHECK((lost - 30'000'003) % 7 == 0);
+    CHECK(app::end_code(0, false, 25, 9, 0) == 7 * 1'502'031 + 30'000'003);
+}

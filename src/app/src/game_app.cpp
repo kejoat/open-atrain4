@@ -125,7 +125,23 @@ public:
     ui::Desktop& desktop() override { return *app_.desk_; }
     GameSession* session() override { return app_.session_.get(); }
     [[nodiscard]] Language language() const override { return app_.language(); }
-    [[nodiscard]] int satellite_stage() const override { return app_.satellite_stage_; }
+    [[nodiscard]] int satellite_stage() const override { return app_.views_[0].stage; }
+    [[nodiscard]] int panel_window() const override { return app_.panel_window_; }
+    [[nodiscard]] std::int32_t panel_right_edge(int window) const override {
+        return app_.screen_ == Screen::map ? app_.window_right_edge(window & 1) : 640;
+    }
+    std::optional<MapViewSettings> map_view_settings(int window) override {
+        if (app_.screen_ != Screen::map) {
+            return std::nullopt;
+        }
+        const MapWindowView& v = app_.views_[static_cast<std::size_t>(window & 1)];
+        return MapViewSettings{.zoom = v.zoom, .rotated = v.rotated, .level = v.level};
+    }
+    void set_map_view_settings(int window, const MapViewSettings& settings) override {
+        if (app_.screen_ == Screen::map && app_.desk_) {
+            app_.set_view_settings(window & 1, settings);
+        }
+    }
     [[nodiscard]] render::Point bottom_bar_origin() const override {
         if (app_.screen_ != Screen::map) {
             return {};
@@ -328,6 +344,9 @@ public:
         app_.camera_.offset = {};
         app_.camera_ = render::clamp_camera(app_.camera_, app_.bounds());
         app_.map_dirty_ = app_.screen_ == Screen::map;
+        if (app_.desk_ && app_.screen_ == Screen::map) {
+            app_.move_marker(0);
+        }
         OA4_LOG_INFO("app", "map view moved to the site ({}, {}) level {}: camera ({}, {})", x, y, level,
                      app_.camera_.cell_x, app_.camera_.cell_y);
     }
@@ -368,6 +387,10 @@ GameApp::GameApp(AppResources resources, AppConfig config, Settings settings)
 }
 
 GameApp::~GameApp() = default;
+
+WindowContext& GameApp::window_context() noexcept {
+    return *window_ctx_;
+}
 
 Language GameApp::language() const noexcept {
     return settings_.language.value_or(config_.edition_language);
@@ -747,7 +770,7 @@ bool GameApp::save_slot(unsigned slot) {
         notify(Text::save_failed);
         return false;
     }
-    session_->set_view(camera_);
+    store_view_state();
     const save::IoReport report = session_->save(config_.dirs.slot_folder(slot));
     if (!report.ok()) {
         notify(Text::save_failed);
@@ -796,9 +819,21 @@ void GameApp::enter_map_screen() {
     screen_ = Screen::map;
     flow_.has_game = true;
     update_menu_items();
-    satellite_stage_ = session_->satellite_stage();
+    {
+        const GameSession::MapWindows m = session_->map_windows();
+        for (std::size_t w = 0; w < views_.size(); ++w) {
+            const int step = views_[w].step;  // the movement index is not saved (DS:0x1F0C)
+            views_[w] = m.views[w];
+            views_[w].step = step;
+        }
+        dual_ = m.dual;
+        split_ = m.split;
+        sats_ = {};
+        synced_view_level_ = -1;
+        fast_forward_ = false;
+    }
     camera_ = session_->start_camera();
-    zoom_level_ = {};
+    zoom_level_ = {.zoom = views_[0].zoom, .magnify = 1};
     scroller_.set_magnify(1);
     pacer_.reset();
     full_redraw_ = true;
@@ -826,14 +861,19 @@ void GameApp::enter_map_screen() {
 }
 
 render::CameraBounds GameApp::bounds() const noexcept {
+    if (dual_) {
+        return window_bounds(0);
+    }
     const render::Size view =
         zoom_level_.magnify > 1 ? magnifier().source_size() : render::Size{layout_.map_view.w, layout_.map_view.h};
     return render::camera_bounds(view, zoom_level_.zoom);
 }
 
 render::MapViewport GameApp::map_viewport() const noexcept {
-    const render::Rect view = zoom_level_.magnify > 1 ? magnifier().source_rect() : layout_.map_view;
-    return render::make_viewport(camera_, view, 15, zoom_level_.zoom);
+    if (zoom_level_.magnify > 1) {
+        return render::make_viewport(camera_, magnifier().source_rect(), views_[0].level, zoom_level_.zoom);
+    }
+    return window_viewport(0);
 }
 
 namespace {
@@ -967,6 +1007,12 @@ void GameApp::paint_map_view(render::Framebuffer8& fb) {
     if (on_canvas && hd_on_) {
         layers_.fill(layout_.map_view, ui::kMapTag);
     }
+    if (dual_) {
+        fb.fill_rect(window_rect(1), 0);
+        if (res_.painter != nullptr && session_) {
+            res_.painter->draw(fb, session_->map_data(), window_viewport(1));
+        }
+    }
     times_.map_ns +=
         std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start).count();
 }
@@ -1032,7 +1078,7 @@ void GameApp::paint_map_part(render::Rect part) {
 
 ui::MapFrameState GameApp::frame_state() const {
     ui::MapFrameState f;
-    f.satellite_stage = satellite_stage_;
+    f.satellite_stage = views_[0].stage;
     f.hour12 = settings_.hour12;
     if (session_) {
         const sim::GameState& s = session_->state();
@@ -1065,6 +1111,11 @@ std::vector<ui::HitTable> GameApp::map_tables() const {
     t.push_back({make_box(abs, code::trains, 2, 16, 15, 230, kHoverInvert),
                  make_box(abs, code::build, 2, 232, 15, 335, kHoverInvert),
                  make_box(abs, code::project, 2, 337, 15, panel_bottom, kHoverInvert), ui::HitEntry{}});
+    // Right panels (DS:0x2B30, in dual mode DS:0x2DEE too).
+    t.push_back(panel_hit_table(0, panel_geometry(0)));
+    if (dual_) {
+        t.push_back(panel_hit_table(1, panel_geometry(1)));
+    }
     // Map view (DS:0x2AA0).
     t.push_back({make_box(abs, code::map_view, mv.x, mv.y, mv.x + mv.w - 1, mv.y + mv.h - 1), ui::HitEntry{}});
     return t;
@@ -1075,12 +1126,26 @@ void GameApp::draw_full_map_screen() {
     if (hd_on_) {
         layers_.reset(canvas_.size());  // everything is drawn again: old tags would name pictures that are gone
     }
-    layout_ = ui::compute_map_screen_layout(canvas_.size(), satellite_stage_);
+    layout_ = ui::compute_map_screen_layout(canvas_.size(), views_[0].stage);
+    if (dual_) {
+        layout_.map_view = window_rect(0);
+    }
     flow_.menu_x = layout_.system.x;  // the System menu opens under the (centred) System button
     camera_ = render::clamp_camera(camera_, bounds());
+    if (dual_) {
+        views_[1].camera = render::clamp_camera(views_[1].camera, window_bounds(1));
+    }
     map_hits_ = map_tables();
-    ui::draw_map_screen(*desk_, layout_, frame_state(), res_.clock_names,
-                        [&](ui::Canvas& c) { paint_map_view(c.framebuffer()); });
+    sats_ = {};
+    ui::draw_map_screen(
+        *desk_, layout_, frame_state(), res_.clock_names, [&](ui::Canvas& c) { paint_map_view(c.framebuffer()); },
+        [&](ui::Canvas& /*c*/) {
+            draw_panel(0, false);
+            if (dual_) {
+                draw_panel(1, true);
+            }
+        });
+    sync_view_level();
     if (!desk_->cursor().visible()) {
         desk_->show_cursor();
     }
@@ -1105,6 +1170,9 @@ void GameApp::redraw_map_view() {
     paint_map_view(canvas_);
     if (layout_.map_view.y + layout_.map_view.h > layout_.bottom_row.y) {
         ui::draw_bottom_bar(*desk_, layout_);  // widescreen: the view runs under the bar
+    }
+    if (scroller_.options().any_extra()) {
+        move_marker(0);  // remake extras (edge, wheel, drag, smooth): the marker follows every move
     }
     if (window_ctx_) {
         game_windows_.map_redrawn(*window_ctx_);  // non-modal windows over the map view (Umsatz, left sub-menus)
@@ -1212,7 +1280,16 @@ void GameApp::update_map_screen(std::int64_t elapsed_us, bool mouse_inside) {
         }
         return;
     }
-    for (int i = 0; i < kPollsPerFrame && !modal_open(); ++i) {
+    if (fast_forward_ && !session_->state().fast_forward) {
+        end_fast_forward();  // the game end cancelled it (economy.md 11)
+    }
+    for (int i = 0; i < kPollsPerFrame && fast_forward_ && !modal_open(); ++i) {
+        // SCHNELLGANG: the empty table DS:0x0DF4, no shortcuts; Esc or a right click ends it.
+        if (desk_->poll({.fast_forward = true}).code == ui::event::escape) {
+            end_fast_forward();
+        }
+    }
+    for (int i = 0; i < kPollsPerFrame && !fast_forward_ && !modal_open(); ++i) {
         // Non-modal windows (the Umsatz bar) first: they lie over the map view (ui.md 11).
         std::vector<const ui::HitTable*> tables;
         game_windows_.collect_tables(tables);
@@ -1231,6 +1308,7 @@ void GameApp::update_map_screen(std::int64_t elapsed_us, bool mouse_inside) {
     if (modal_open()) {
         return;
     }
+    update_satellite_hover();
     map_dirty_ = scroller_.update(camera_, elapsed_us / 1000, desk_->input().position(), mouse_inside, canvas_.size(),
                                   bounds()) ||
                  map_dirty_;
@@ -1271,12 +1349,12 @@ std::uint16_t GameApp::release_tool_click(const ui::PollResult& r) {
 }
 
 void GameApp::dispatch(std::uint16_t c) {
+    if (panel_event(c)) {
+        return;
+    }
     switch (c) {
         case code::system:
             flow_.open_menu(*desk_);
-            return;
-        case code::satellite:
-            OA4_LOG_WARN("app", "satellite panel (Ctrl-S) is not implemented yet");
             return;
         case code::map_view:
             OA4_LOG_TRACE("app", "map click at {},{}", desk_->input().position().x, desk_->input().position().y);
@@ -1747,13 +1825,14 @@ void GameApp::close_picture_show() {
 
 void GameApp::apply_scroll_options() {
     ui::ScrollOptions o = ui::ScrollOptions::classic();
+    o.step = views_[0].step;
     o.smooth = settings_.extras.smooth_scrolling;
     o.edge = settings_.extras.edge_scrolling;
     o.wheel = settings_.extras.wheel == WheelMode::scroll;
     // The Classic canvas is the original's view; magnified levels only while the wheel zooms, up to the setting.
     ui::MapZoom level = zoom_level_;
     if (settings_.extras.classic_canvas) {
-        level = {};
+        level.magnify = 1;  // the zoom stays: NORMAL / BREIT is the original's own (window 20)
     } else if (level.magnify > 1) {
         level.magnify =
             settings_.extras.wheel == WheelMode::zoom
@@ -1822,6 +1901,7 @@ void GameApp::set_zoom_level(ui::MapZoom level, render::Point anchor) {
     OA4_LOG_DEBUG("app", "map zoom {}/{}x -> {}/{}x around ({}, {})", zoom_level_.zoom, zoom_level_.magnify, level.zoom,
                   level.magnify, anchor.x, anchor.y);
     const ui::MapZoom old = std::exchange(zoom_level_, level);
+    views_[0].zoom = level.zoom;  // the wheel's half size is BREIT of window 20
     camera_ = ui::zoom_camera(camera_, anchor, old, level, bounds(), settings_.extras.smooth_scrolling);
     scroller_.set_magnify(level.magnify);
     map_dirty_ = true;

@@ -170,6 +170,28 @@ public:
     // `level` is in its middle, one column further left than ZU STANDORT. Only called for a vehicle on the map.
     virtual void follow_vehicle(int /*x*/, int /*y*/, int /*level*/) {}
 
+    // The right panel's map-window windows (ui.md 4.4.1): ANZEIGE 20, 180 degrees 21, EBENE 22, CODES.
+    struct MapViewSettings {
+        int zoom = 1;          // DS:0x0ECA + 2w: 1 NORMAL, 2 BREIT
+        bool rotated = false;  // DS:0x0ECE + 2w: the 180-degree picture
+        int level = 15;        // DS:0x0ED4 + 2w: deepest visible level
+        friend bool operator==(const MapViewSettings&, const MapViewSettings&) = default;
+    };
+    // The map window (0 or 1) whose panel button opened the current window; 0 in test fakes.
+    [[nodiscard]] virtual int panel_window() const { return 0; }
+    // Right edge of map window `window`'s screen part (DS:0x0EA4 + 2w): the canvas width for window 0, the dual-view
+    // split for window 1. The windows 20-22 sit left of that panel's 48-pixel column.
+    [[nodiscard]] virtual std::int32_t panel_right_edge(int /*window*/) const { return 640; }
+    // The settings of map window `window`; nullopt without a map screen.
+    [[nodiscard]] virtual std::optional<MapViewSettings> map_view_settings(int /*window*/) { return std::nullopt; }
+    // New settings for map window `window`, applied as the original does: a changed zoom moves the satellite marker,
+    // clamps the camera and redraws the window (1e19:0104 with code 0x35); a changed level or 180-degree flag redraws
+    // it (the 180-degree picture uses the mirrored camera, maps.md "180 degree view").
+    virtual void set_map_view_settings(int /*window*/, const MapViewSettings& /*settings*/) {}
+    // The drive serial number the CODES window's I.D. is made of (4c42:051e); the original under DOSBox reads
+    // 0x00001234 (map_panel.hpp).
+    [[nodiscard]] virtual std::uint32_t drive_serial() const { return 0x00001234U; }
+
     // Remake extra P2 (docs/design/ghost-preview.md). Whether the ghost preview is on (Optionen, off in test fakes).
     [[nodiscard]] virtual bool ghost_preview() { return false; }
     // The command run on a copy (`free`: without the cash and material tests, the map editor's path) and, when the

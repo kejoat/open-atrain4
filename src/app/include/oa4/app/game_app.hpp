@@ -8,6 +8,7 @@
 // simulation runs at the pace of the game speed (pacing.hpp) whenever no window, menu or message is open (the
 // original runs modal windows inside a tick, so the game stands still: main-loop.md "What a tick is"). Simulation
 // events become message boxes (DIAL/PNAME texts and portraits) where the specs name the text.
+#include <array>
 #include <cstdint>
 #include <deque>
 #include <filesystem>
@@ -31,6 +32,7 @@
 #include "oa4/app/user_data.hpp"
 #include "oa4/app/video_player.hpp"
 #include "oa4/app/windows/game_window.hpp"
+#include "oa4/app/windows/map_panel.hpp"
 #include "oa4/app/windows/registry.hpp"
 #include "oa4/app/windows/system_services.hpp"
 #include "oa4/app/windows/window_manager.hpp"
@@ -213,6 +215,19 @@ public:
     [[nodiscard]] audio::SoundBoard& audio() noexcept { return *audio_; }
     [[nodiscard]] Language language() const noexcept;
     [[nodiscard]] const render::Camera& camera() const noexcept { return camera_; }
+    // The map windows of the right panel (ui.md 4.4): window 0 is the main view (its camera is camera()), window 1
+    // exists in dual mode only.
+    [[nodiscard]] const MapWindowView& map_window(int window) const noexcept {
+        return views_[static_cast<std::size_t>(window & 1)];
+    }
+    [[nodiscard]] bool dual_view() const noexcept { return dual_; }
+    [[nodiscard]] std::int32_t dual_split() const noexcept { return split_; }
+    // SCHNELLGANG (event 0x9C, window 27) is running: only Esc / a right click ends it.
+    [[nodiscard]] bool fast_forward() const noexcept { return fast_forward_; }
+    // The satellite part of panel w as drawn (marker and hover rectangle; tests).
+    [[nodiscard]] const SatelliteView& satellite_view(int window) const noexcept {
+        return sats_[static_cast<std::size_t>(window & 1)];
+    }
     // Zoom of the map view: ui::kMapZoomFull (1) or ui::kMapZoomHalf (2, the original's half size).
     [[nodiscard]] std::int32_t map_zoom() const noexcept { return zoom_level_.zoom; }
     // Magnification of the map view beyond full size (1 = none, 2, 3; remake extra, never in the Classic canvas).
@@ -342,6 +357,42 @@ private:
     // The game ran or was changed since it was started, loaded or saved.
     [[nodiscard]] bool game_unsaved() const noexcept;
     [[nodiscard]] render::CameraBounds bounds() const noexcept;
+    // Right panel (map_panel.hpp): window w's view rectangle (the clip; both windows draw from the origin (32, 16)),
+    // its camera limits, the panel positions and the viewport it is drawn with (180-degree camera included).
+    [[nodiscard]] render::Rect window_rect(int window) const noexcept;
+    [[nodiscard]] render::CameraBounds window_bounds(int window) const noexcept;
+    [[nodiscard]] PanelGeometry panel_geometry(int window) const noexcept;
+    [[nodiscard]] std::int32_t window_right_edge(int window) const noexcept;  // DS:0x0EA4 + 2w
+    [[nodiscard]] render::MapViewport window_viewport(int window) const noexcept;
+    [[nodiscard]] render::Camera& window_camera(int window) noexcept {
+        return window == 0 ? camera_ : views_[1].camera;
+    }
+    // Panel events 0x93..0x9E, the pad, the movement index (3df6:13c4, 1177:0844); false for other codes.
+    bool panel_event(std::uint16_t code);
+    // Draws panel w's satellite part, its movement index and, in dual mode, window 1's panel pictures.
+    void draw_panel(int window, bool pictures);
+    // XORs the marker of window w to its camera (pad, satellite click, vehicle follow, zoom).
+    void move_marker(int window);
+    // The hover rectangle follows the cursor over a satellite map box.
+    void update_satellite_hover();
+    void clear_satellite_hover();
+    // A camera change of window w: clamp, redraw that window's map (1e19:0104) and, with `marker`, move the marker.
+    void camera_changed(int window, bool marker);
+    void set_view_settings(int window, const WindowContext::MapViewSettings& s);
+    void set_dual(bool on);
+    // Layout, view rectangles, camera clamps and hit tables after a panel or dual-view change.
+    void relayout_map_windows();
+    // Window 1's panel and both views anew, window 0's panel untouched (dual on, split, window 1's stage).
+    void redraw_dual_panel();
+    // SCHNELLGANG: speed 80 with the action counter running until Esc (main loop image 0x18E4).
+    void start_fast_forward();
+    void end_fast_forward();
+    // The simulation's view level follows the active window (window 1 in dual mode, 5c31:0326).
+    void sync_view_level();
+    // The window context as its base (AppWindowContext is complete only in game_app.cpp).
+    [[nodiscard]] WindowContext& window_context() noexcept;
+    // The view state written into the next save.
+    void store_view_state();
     [[nodiscard]] ui::MapFrameState frame_state() const;
     [[nodiscard]] std::vector<ui::HitTable> map_tables() const;
     // Menus and windows.
@@ -492,13 +543,21 @@ private:
     std::int32_t hd_map_scale_ = 1;  // 1 = no HD map
     std::int32_t hd_map_tried_ = 1;  // art scale of the last map drawing (a change asks for a new map picture)
     FrameTimes times_{};
-    float zoom_rest_ = 0;   // wheel fractions of the map zoom
-    float modal_rest_ = 0;  // wheel fractions of a window's list
-    int satellite_stage_ = 3;
-    std::uint16_t drawn_hour_ = 0xFFFF;        // hour of the clock in the date bar
-    std::uint64_t drawn_ticks_ = 0;            // session ticks of the last map picture
-    const GameMods* reported_mods_ = nullptr;  // mod set whose load problems were shown (report_mod_problems)
-    std::uint64_t saved_ticks_ = 0;            // session ticks at start, load or the last save (unsaved-game check)
+    float zoom_rest_ = 0;                             // wheel fractions of the map zoom
+    float modal_rest_ = 0;                            // wheel fractions of a window's list
+    std::array<MapWindowView, kMapWindows> views_{};  // window 0's camera is camera_
+    std::array<SatelliteView, kMapWindows> sats_{};
+    bool dual_ = false;                   // DS:0x0EAA
+    std::int32_t split_ = kDefaultSplit;  // DS:0x0EA6
+    int panel_window_ = 0;                // the window whose panel opened the current map-window window
+    bool fast_forward_ = false;
+    int fast_forward_speed_ = 0;                 // DS:0x0EC8 - 1: the speed before SCHNELLGANG
+    int synced_view_level_ = -1;                 // the level last sent with SetViewLevel (-1: none yet)
+    std::optional<render::Point> hover_cursor_;  // cursor at the last satellite hover update
+    std::uint16_t drawn_hour_ = 0xFFFF;          // hour of the clock in the date bar
+    std::uint64_t drawn_ticks_ = 0;              // session ticks of the last map picture
+    const GameMods* reported_mods_ = nullptr;    // mod set whose load problems were shown (report_mod_problems)
+    std::uint64_t saved_ticks_ = 0;              // session ticks at start, load or the last save (unsaved-game check)
 
     // Rule options page state.
     enum class Pending : std::uint8_t { none, rules_from_info };

@@ -231,6 +231,16 @@ bool WindowManager::contains(std::string_view name) const noexcept {
     return false;
 }
 
+bool WindowManager::close(WindowContext& ctx, std::string_view name) {
+    for (std::size_t i = 0; i < open_.size(); ++i) {
+        if (open_[i].entry->name == name) {
+            close_at(ctx, i);
+            return true;
+        }
+    }
+    return false;
+}
+
 void WindowManager::close_top(WindowContext& ctx) {
     if (!open_.empty()) {
         close_at(ctx, open_.size() - 1);

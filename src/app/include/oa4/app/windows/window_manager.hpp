@@ -44,6 +44,8 @@ public:
     void screen_redrawn(WindowContext& ctx);
     [[nodiscard]] bool contains(std::string_view name) const noexcept;
 
+    // Closes the window `name` (and the windows above it); false when it is not open.
+    bool close(WindowContext& ctx, std::string_view name);
     // Closes the topmost window / all windows in reverse order.
     void close_top(WindowContext& ctx);
     void close_all(WindowContext& ctx);

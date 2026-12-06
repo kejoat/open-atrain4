@@ -11,6 +11,7 @@
 // Mods (M8.10, game_mods.hpp): with `mods` a new game uses every installed game-affecting mod (rule patches, sim
 // scripts, game.init); a save writes their records into OPENA4.JSON version 2; a load uses the recorded mods that are
 // installed and lists the missing or changed ones (mod_changes()).
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -22,6 +23,7 @@
 #include <vector>
 
 #include "oa4/app/game_mods.hpp"
+#include "oa4/app/windows/map_panel.hpp"
 #include "oa4/render/camera.hpp"
 #include "oa4/save/save_set.hpp"
 #include "oa4/sim/rule_set.hpp"
@@ -162,6 +164,20 @@ public:
     // View state stored in AV.DAT: window 0's top-left cell and satellite stage (saves.md 4.2).
     [[nodiscard]] render::Camera start_camera() const;
     [[nodiscard]] int satellite_stage() const;
+    // Both map windows as stored in AV.DAT (saves.md 4.2): cameras 0x3E..0x44, zoom 0x54/0x56, levels 0x5C/0x5E,
+    // split 0x66, dual flag 0x6A, stages 0x6C/0x6E, last stages 0x70/0x72, satellite scroll 0x7C/0x7E. Values outside
+    // their range read as the new-game ones (zoom 0 would stop the original with R6003). The 180-degree flag and the
+    // movement index are not read (the flag is 0 whenever window 21 is closed; the index is not saved).
+    struct MapWindows {
+        std::array<MapWindowView, kMapWindows> views{};
+        bool dual = false;
+        std::int32_t split = kDefaultSplit;
+    };
+    [[nodiscard]] MapWindows map_windows() const;
+    // Stores them for the next save (set_view() is the camera part of window 0).
+    void set_map_windows(const MapWindows& windows);
+    // DS:0x0FA6 (AV 0x0034, meaning open): enters the CODES window's end code (economy.md 9.7).
+    [[nodiscard]] std::uint16_t end_code_word() const;
     // The vehicle of the Spielinfo timetable (AV 0x131E, DS:0xA28E; ui.md 17.3): 0..29 trains, 30..49 buses; a value
     // outside that range reads as 0. Kept in the game so that the next open and the next save show the same vehicle.
     [[nodiscard]] int diagram_vehicle() const;
