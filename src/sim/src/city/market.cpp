@@ -247,6 +247,8 @@ void stock_history_shift(GameState& state) {
 
 void stock_weekly(City& city, GameState& state) {
     Market& m = city.state.market;
+    // Not fix.market.percent_overflow: the 16-bit volumes keep the investor slow (#51); the full ones are a tweak.
+    const bool wide = city.net->rules.tweak.full_share_volume;
     for (unsigned i = 0; i < kCompanyCount; ++i) {
         const std::uint16_t out = city.tables.outstanding(i);
         auto free = static_cast<std::uint16_t>(out - state.shares_held[i]);
@@ -262,7 +264,7 @@ void stock_weekly(City& city, GameState& state) {
             m.volume[i] = 0;
         } else {
             const auto k = static_cast<std::uint32_t>(rr(city, state, 4, 10));
-            m.volume[i] = std::min(percent(out, k, city.net->rules.fix.percent_overflow), free);
+            m.volume[i] = std::min(percent(out, k, wide), free);
         }
     }
     std::uint16_t& vol0 = m.volume[0];
@@ -274,7 +276,7 @@ void stock_weekly(City& city, GameState& state) {
         // fix.market.takeover_check: nothing to move, only the check below.
     } else if (phase >= 0 && phase <= 3) {
         const int k = phase <= 1 ? rr(city, state, 30, 55) : rr(city, state, 0, 30);
-        const std::uint16_t moved = percent(vol0, static_cast<std::uint32_t>(k), city.net->rules.fix.percent_overflow);
+        const std::uint16_t moved = percent(vol0, static_cast<std::uint32_t>(k), wide);
         vol0 = static_cast<std::uint16_t>(vol0 - moved);
         m.outside_holder = static_cast<std::uint16_t>(m.outside_holder + moved);
     } else if (phase == 4 || phase == 5) {
@@ -283,8 +285,9 @@ void stock_weekly(City& city, GameState& state) {
         m.outside_holder = static_cast<std::uint16_t>(m.outside_holder - moved);
     }
     const auto half = static_cast<std::uint16_t>(city.tables.outstanding(0) / 2U);
-    OA4_LOG_DEBUG("city", "weekly stock volume: A-IV volume {} outside holder {} (half {})", vol0, m.outside_holder,
-                  half);
+    OA4_LOG_DEBUG(
+        "city", "weekly stock volume {}-{:02}-{:02}: phase {} A-IV volume {} outside holder {} (half {}) held {}",
+        state.year, state.month, state.day, state.economy_phase, vol0, m.outside_holder, half, state.shares_held[0]);
     if (m.outside_holder > half) {
         OA4_LOG_INFO("city",
                      "takeover: outside holder {} > half {} of the {} A-IV shares (player holds {}, phase {}, "

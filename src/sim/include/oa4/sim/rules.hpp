@@ -61,10 +61,12 @@ struct FixOptions {
     bool stats_start_at_zero = false;      // the hourly city statistics sums start at 0 like the load-time ones (7)
     // --- city-and-market.md 4 ---
     bool stock_base_prices = false;  // stock base prices from BASE.DAT (4.2)
-    bool percent_overflow = false;   // market percentages with a 32-bit product, capped at 65,535 (4.3, 4.5)
-    bool takeover_check = false;     // the weekly takeover check also runs when the A-IV volume is 0 (4.5)
-    bool takeover_warning = false;   // the takeover warning threshold does not wrap below 4,810 shares (4.5)
-    bool sell_fee = false;           // a share sale books the 1 % fee it charges, not 35 % (4.6)
+    // Daily price moves with a 32-bit product, capped at 65,535 (4.3). Not the weekly volumes (4.5): their overflow
+    // is what keeps the outside investor slow, so the full volumes are a gameplay tweak (full_share_volume, #51).
+    bool percent_overflow = false;
+    bool takeover_check = false;    // the weekly takeover check also runs when the A-IV volume is 0 (4.5)
+    bool takeover_warning = false;  // the takeover warning threshold does not wrap below 4,810 shares (4.5)
+    bool sell_fee = false;          // a share sale books the 1 % fee it charges, not 35 % (4.6)
     // --- city-and-market.md 6 ---
     bool price_op_overflow = false;    // the news A-IV price changes use a 32-bit product, capped at 65,535 (6.2)
     bool keep_scenario = false;        // news 0x40 raises the 81 building prices only, not the scenario number (6.3)
@@ -86,6 +88,9 @@ struct TweakOptions {
     bool higher_loan_limit = false;               // loan limit = AKTIVA x loan_limit_percent / 100 - loans (9.2)
     std::int32_t loan_limit_percent = 100;        // vanilla: 70
     bool real_time_rng = false;  // the original's real-time random term instead of the nominal clock (ADR 0014)
+    // Weekly share volumes (and the outside investor's A-IV purchase) with a 32-bit product: 4..9 % of the shares as
+    // intended, so the investor buys about 3x as fast in a slump (city-and-market.md 4.5).
+    bool full_share_volume = false;
     // More than 511 cell stacks (M9.16, saves.md 13): DB grows, its counts are derived; maps and saves that use more
     // are written in the remake-only extension (the original lists them as empty slots).
     bool unlimited_catalogue = false;

@@ -112,8 +112,9 @@ const std::array kCatalogue{
     // city-and-market.md 4
     OA4_FIX(stock_base_prices, "fix.market.stock_base_prices", "city-and-market.md 4.2",
             "stock base prices come from BASE.DAT, not from the pointer and palette words"),
-    OA4_FIX(percent_overflow, "fix.market.percent_overflow", "city-and-market.md 4.3, 4.5",
-            "stock price and volume percentages use a 32-bit product (capped at 65,535)"),
+    OA4_FIX(percent_overflow, "fix.market.percent_overflow", "city-and-market.md 4.3",
+            "daily stock price percentages use a 32-bit product (capped at 65,535); the weekly volumes stay as in "
+            "the original (see tweak.full_share_volume)"),
     OA4_FIX(takeover_check, "fix.market.takeover_check", "city-and-market.md 4.5",
             "the weekly takeover check runs also when the A-IV volume is 0"),
     OA4_FIX(takeover_warning, "fix.market.takeover_warning", "city-and-market.md 4.5",
@@ -152,6 +153,10 @@ const std::array kCatalogue{
     OA4_TWEAK(real_time_rng, "tweak.real_time_rng", "rng.md; ADR 0014",
               "random numbers use the original's real-time term (BIOS clock) instead of the nominal clock: runs "
               "are not reproducible"),
+    OA4_TWEAK(full_share_volume, "tweak.full_share_volume", "city-and-market.md 4.5",
+              "weekly share volumes are 4-9 % of the shares (32-bit product); in a slump the outside investor then "
+              "buys about three times as many A-IV shares: buy A-IV shares regularly, otherwise a hostile "
+              "takeover threatens"),
     OA4_TWEAK(unlimited_catalogue, "tweak.unlimited_catalogue", "saves.md 8, 13; map-editor.md E7",
               "the cell catalogue grows beyond 511 stacks and its counts are recounted; a map or save that uses more "
               "is written in the remake-only extension, which the original lists as an empty slot"),

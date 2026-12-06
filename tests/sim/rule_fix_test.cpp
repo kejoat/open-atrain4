@@ -607,6 +607,33 @@ TEST_CASE("fix.market.percent_overflow: 32-bit percentages", "[sim][rules]") {
     CHECK(city::percent(65'000, 200, true) == 65'535);
 }
 
+// #51: the price fix leaves the weekly volumes 16-bit (the original's investor pace); only the tweak widens them.
+TEST_CASE("tweak.full_share_volume: weekly volumes and the investor's purchase, not fix.market.percent_overflow",
+          "[sim][rules]") {
+    for (const bool tweak : {false, true}) {
+        CityFixture f;
+        f.net.rules.fix.percent_overflow = true;
+        f.net.rules.tweak.full_share_volume = tweak;
+        f.c.tables.set_u16(city::kDsOutstanding, 18'500);  // A-IV, Wien start: 4,000 held, investor 4,000, slump
+        f.state.shares_held[0] = 4000;
+        f.c.state.market.outside_holder = 4000;
+        f.state.economy_phase = 1;
+        Rng rep = f.replica();
+        const auto k0 = static_cast<std::uint32_t>(rep.random_range(4, 10, f.term()));
+        for (unsigned i = 1; i < kCompanyCount; ++i) {
+            (void)rep.random_range(4, 10, f.term());
+        }
+        const auto k1 = static_cast<std::uint32_t>(rep.random_range(30, 55, f.term()));
+        const std::uint16_t released =
+            tweak ? static_cast<std::uint16_t>(18'500U * k0 / 100U) : city::percent16(18'500, k0);
+        const std::uint16_t bought = city::percent(released, k1, tweak);
+        city::stock_weekly(f.c, f.state);
+        CHECK(f.c.state.market.outside_holder == 4000 + bought);
+        CHECK(f.c.state.market.volume[0] == released - bought);
+        CHECK(f.rng.state() == rep.state());
+    }
+}
+
 TEST_CASE("fix.market.takeover_check and takeover_warning", "[sim][rules]") {
     for (const bool on : {false, true}) {
         CityFixture h;

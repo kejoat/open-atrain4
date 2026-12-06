@@ -192,7 +192,7 @@ rule catalogue version 2, 1482 keys
 | `fix.city.growth_view_independent` | fix | city-and-market.md 1.11.6 | town growth's clearance test ignores the view mode of the map window |
 | `fix.city.stats_start_at_zero` | fix | city-and-market.md 1.9, 1.11.7 | the hourly city size and population sums start at 0 like the load-time ones |
 | `fix.market.stock_base_prices` | fix | city-and-market.md 4.2 | stock base prices come from BASE.DAT, not from the pointer and palette words |
-| `fix.market.percent_overflow` | fix | city-and-market.md 4.3, 4.5 | stock price and volume percentages use a 32-bit product (capped at 65,535) |
+| `fix.market.percent_overflow` | fix | city-and-market.md 4.3 | daily stock price percentages use a 32-bit product (capped at 65,535); the weekly volumes stay as in the original (see tweak.full_share_volume) |
 | `fix.market.takeover_check` | fix | city-and-market.md 4.5 | the weekly takeover check runs also when the A-IV volume is 0 |
 | `fix.market.takeover_warning` | fix | city-and-market.md 4.5 | the takeover warning threshold (half - 2,405) does not wrap when fewer than 4,810 shares exist |
 | `fix.market.sell_fee` | fix | city-and-market.md 4.6 | a share sale books the 1 % fee it charges as expense, not 35 % |
@@ -211,5 +211,6 @@ rule catalogue version 2, 1482 keys
 | `tweak.higher_loan_limit` | tweak | economy.md 9.2, 13.3 | the loan limit is AKTIVA x percent / 100 - loans instead of x 7 / 10 |
 | `tweak.higher_loan_limit.percent` | number 1..1000 (with `tweak.higher_loan_limit`) | economy.md 9.2 | percent of AKTIVA |
 | `tweak.real_time_rng` | tweak | rng.md; ADR 0014 | random numbers use the original's real-time term (BIOS clock) instead of the nominal clock: runs are not reproducible |
+| `tweak.full_share_volume` | tweak | city-and-market.md 4.5 | weekly share volumes are 4-9 % of the shares (32-bit product); in a slump the outside investor then buys about three times as many A-IV shares: buy A-IV shares regularly, otherwise a hostile takeover threatens |
 | `tweak.unlimited_catalogue` | tweak | saves.md 8, 13; map-editor.md E7 | the cell catalogue grows beyond 511 stacks and its counts are recounted; a map or save that uses more is written in the remake-only extension, which the original lists as an empty slot |
 <!-- end of generated part -->

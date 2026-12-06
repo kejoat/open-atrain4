@@ -31,8 +31,9 @@ running the game's own routines in an emulator.
 - Open Monday to Friday, 9:00 to 16:59, on working days (the same days as the
   [bank](/open-atrain4/guides/finances/#the-bank)).
 - **Buy:** price × quantity + **1 % fee**. **Sell:** price × quantity − **1 % fee**.
-- Every Monday each company releases a **weekly volume** of 4–9 % of its shares (never more than the shares you do not
-  hold). You cannot buy more than that in one week; selling does not refill it.
+- Every Monday each company releases a **weekly volume**, meant as 4–9 % of its shares (never more than the shares you
+  do not hold). The original computes it in 16 bits, so a company with many shares releases much less: A-IV only 84 to
+  639 of its 18,500. You cannot buy more than that in one week; selling does not refill it.
 - Prices change **only at 4:00 on working days**. During the day the price you see is the price you get.
 
 **Prices**
@@ -93,14 +94,29 @@ thousands with a **K**: "51K" means 51,000 on screen, i.e. 5,100 of the 18,500 s
   to 4,000 (on screen 60,000 to 5,000 and 0 to 40,000).
 - **The investor follows the economy:** each Monday in a bad phase he buys 30–54 % of the A-IV shares released that week, in a
   middle phase 0–29 %, and in a boom he sells 5 % of his stake.
-- He can only hold shares that you do not hold.
+- He can only hold shares that you do not hold. Your own trades never feed him.
+
+**How fast it goes** (checked week by week against the original, without any player action): in a bad phase the
+investor gains about 140 shares a week. The economy turns bad every **October and December** and recovers only with
+the boom after **Christmas**, so autumn of the first year is the danger zone.
+
+| Map (start: you / investor) | First warning | Take-over if you do nothing |
+| --- | --- | --- |
+| Wien (4,000 / 4,000) | early September, year 1 | none: the Christmas boom saves you, just |
+| Moskau (3,000 / 4,000) | August, year 1 | **December, year 1** |
 
 **Defence:** own at least **9,250** of your shares (**92,500** or "92K" on screen) and a take-over is impossible;
 anything less only slows the investor down. Your cash does not matter: money, loans or a monthly payment from the
-gameplay tweaks do not stop him. Your price is low (see above), so this is cheap; buy in the first weeks, because each
-week only 740–1,665 A-IV shares (7,400–16,650 on screen) are released and in a bad phase the investor takes his part
-first. Most maps start in a bad phase; where you start with few shares (Moskau: 3,000, on screen 30,000) he passes
-half within the first year if you wait.
+gameplay tweaks do not stop him. Your price is low (see above), so this is cheap. Buy the whole A-IV volume every week
+from the start (only 84–639 shares are released, 840–6,390 on screen, and the investor takes his part on Monday before
+you can trade): every share you hold is one he cannot get, and once the free shares run out he stops gaining. On
+Moskau and the other maps where he starts with 4,000, do this from the first week.
+
+The remake's *Gameplay tweaks* page has **Full share volumes** (`tweak.full_share_volume`): every company releases the
+intended 4–9 %. That also lets the investor buy about three times as fast. **With this tweak, buy A-IV shares every
+week, otherwise a hostile take-over threatens:** in a slump Wien and Moskau are lost by the end of May of year 1
+unless you buy back half of your shares at once. The patch *Market percent overflow* fixes only the daily prices and
+leaves the weekly volumes as in the original.
 
 ## Can I take over other companies?
 
@@ -116,8 +132,8 @@ program that reads the majority marks has been checked <Status kind="code" />; t
 
 No control over the company, no extra dividend (dividends are per share), no income from its business, no change on
 the map, in the economy or in your take-over defence. The marks are kept in the save. The scenario texts (Barcelona:
-majority holdings) are hints, not checked goals. Because only 4–9 % of a company is released each week, a majority
-takes 6 to 13 weeks.
+majority holdings) are hints, not checked goals. Because at most 4–9 % of a company is released each week (often
+less, see the weekly volume above), a majority takes at least 6 weeks, for large companies much longer.
 
 ## Tips
 

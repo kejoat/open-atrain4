@@ -31,8 +31,10 @@ zusätzlich mit den Original-Routinen des Spiels in einem Emulator nachgeprüft.
 - Geöffnet Montag bis Freitag, 9:00 bis 16:59, an Werktagen (dieselben Tage wie die
   [Bank](/open-atrain4/de/guides/finances/#die-bank)).
 - **Kauf:** Kurs × Stückzahl + **1 % Gebühr**. **Verkauf:** Kurs × Stückzahl − **1 % Gebühr**.
-- Jeden Montag gibt jede Firma eine **Wochenmenge** von 4–9 % ihrer Aktien frei (nie mehr als die Aktien, die du nicht
-  hältst). Mehr kannst du in einer Woche nicht kaufen; Verkäufe füllen die Menge nicht wieder auf.
+- Jeden Montag gibt jede Firma eine **Wochenmenge** frei, gedacht als 4–9 % ihrer Aktien (nie mehr als die Aktien,
+  die du nicht hältst). Das Original rechnet sie in 16 Bit, deshalb gibt eine Firma mit vielen Aktien viel weniger
+  frei: A-IV nur 84 bis 639 ihrer 18.500. Mehr kannst du in einer Woche nicht kaufen; Verkäufe füllen die Menge nicht
+  wieder auf.
 - Kurse ändern sich **nur um 4:00 an Werktagen**. Tagsüber bekommst du genau den Kurs, den du siehst.
 
 **Kurse**
@@ -98,15 +100,30 @@ nur gut ein Viertel.
   mit 0 bis 4.000 (auf dem Bildschirm 60.000 bis 5.000 und 0 bis 40.000).
 - **Der Investor folgt der Konjunktur:** In schlechten Phasen kauft er jeden Montag 30–54 % der in dieser Woche
   freigegebenen A-IV-Aktien, in mittleren 0–29 %, im Aufschwung verkauft er 5 % seines Anteils.
-- Er kann nur Aktien halten, die du nicht hältst.
+- Er kann nur Aktien halten, die du nicht hältst. Deine eigenen Käufe und Verkäufe geben ihm nichts.
+
+**Wie schnell es geht** (Woche für Woche mit dem Original verglichen, ohne Eingriff des Spielers): In einer schlechten
+Phase gewinnt der Investor etwa 140 Aktien pro Woche. Die Konjunktur wird jeden **Oktober und Dezember** schlechter und
+erholt sich erst mit dem Aufschwung nach **Weihnachten**; der Herbst des ersten Jahres ist also die gefährliche Zeit.
+
+| Karte (Start: du / Investor) | Erste Warnung | Übernahme, wenn du nichts tust |
+| --- | --- | --- |
+| Wien (4.000 / 4.000) | Anfang September, Jahr 1 | keine: der Weihnachtsaufschwung rettet dich knapp |
+| Moskau (3.000 / 4.000) | August, Jahr 1 | **Dezember, Jahr 1** |
 
 **Abwehr:** Halte mindestens **9.250** deiner Aktien (**92.500** bzw. „92K“ auf dem Bildschirm), dann ist eine
 Übernahme unmöglich; weniger bremst den Investor nur. Dein Geld spielt keine Rolle: Kasse, Kredite oder eine monatliche
-Zahlung aus den Spielregeln halten ihn nicht auf. Dein Kurs ist niedrig (siehe oben), das ist also billig; kauf in den
-ersten Wochen, denn pro Woche werden nur 740–1.665 A-IV-Aktien frei (7.400–16.650 auf dem Bildschirm), und in einer
-schlechten Phase nimmt sich der Investor seinen Teil zuerst. Die meisten Karten beginnen in einer schlechten Phase; wo
-du mit wenigen Aktien startest (Moskau: 3.000, auf dem Bildschirm 30.000), hat er ohne Gegenwehr noch im ersten Jahr
-mehr als die Hälfte.
+Zahlung aus den Spielregeln halten ihn nicht auf. Dein Kurs ist niedrig (siehe oben), das ist also billig. Kauf von
+Anfang an jede Woche die ganze A-IV-Wochenmenge (nur 84–639 Aktien werden frei, 840–6.390 auf dem Bildschirm, und der
+Investor nimmt sich seinen Teil schon am Montag, bevor du handeln kannst): Jede Aktie, die du hältst, kann er nicht
+bekommen, und wenn die freien Aktien aufgebraucht sind, wächst sein Anteil nicht mehr. Auf Moskau und den anderen
+Karten, auf denen er mit 4.000 startet, tu das ab der ersten Woche.
+
+Im Remake gibt es auf der Seite *Spieltweaks* **Volle Aktienmengen** (`tweak.full_share_volume`): Jede Firma gibt die
+gedachten 4–9 % frei. Damit kauft aber auch der Investor etwa dreimal so schnell. **Mit diesem Tweak musst du
+regelmäßig A-IV-Aktien kaufen, sonst droht eine feindliche Übernahme:** In einer schlechten Phase sind Wien und Moskau
+Ende Mai des ersten Jahres verloren, wenn du nicht sofort die Hälfte deiner Aktien zurückkaufst. Der Patch *Börse:
+Prozent-Überlauf* behebt nur die täglichen Kurse und lässt die Wochenmengen wie im Original.
 
 ## Kann ich andere Firmen übernehmen?
 
@@ -124,7 +141,8 @@ dreierlei:
 Keine Kontrolle über die Firma, keine höhere Dividende (Dividenden gibt es je Aktie), kein Ertrag aus ihrem Geschäft,
 keine Änderung auf der Karte, in der Konjunktur oder bei deinem Übernahmeschutz. Die Marken werden im Spielstand
 gespeichert. Die Szenariotexte (Barcelona: Mehrheitsbeteiligungen) sind Hinweise, keine geprüften Ziele. Weil pro
-Woche nur 4–9 % einer Firma frei werden, dauert eine Mehrheit 6 bis 13 Wochen.
+Woche höchstens 4–9 % einer Firma frei werden (oft weniger, siehe Wochenmenge oben), dauert eine Mehrheit mindestens
+6 Wochen, bei großen Firmen viel länger.
 
 ## Tipps
 

@@ -81,6 +81,7 @@ constexpr std::array kLabels{
     Label{"tweak.higher_loan_limit", "Höherer Kreditrahmen", "Higher loan limit"},
     Label{"tweak.higher_loan_limit.percent", "Prozent der Aktiva", "Percent of assets"},
     Label{"tweak.real_time_rng", "Echtzeit-Zufall", "Real-time random"},
+    Label{"tweak.full_share_volume", "Volle Aktienmengen", "Full share volumes"},
     Label{"tweak.unlimited_catalogue", "Unbegrenzter Katalog", "Unlimited catalogue"},
 };
 
@@ -294,10 +295,12 @@ constexpr std::array kDetails{
            "ORIGINAL: The stock base prices come from pointer and palette words instead of the file BASE.DAT.\n"
            "FIX: They are read from BASE.DAT."},
     Detail{"fix.market.percent_overflow",
-           "ORIGINAL: Kurs- und Volumenprozente werden in 16 Bit multipliziert und laufen über.\n"
-           "BEHEBUNG: Das Produkt hat 32 Bit, der Wert ist bei 65.535 gedeckelt.",
-           "ORIGINAL: Stock price and volume percentages are multiplied in 16 bits and overflow.\n"
-           "FIX: The product has 32 bits, capped at 65,535."},
+           "ORIGINAL: Die täglichen Kursprozente werden in 16 Bit multipliziert und laufen über.\n"
+           "BEHEBUNG: Das Produkt hat 32 Bit, der Wert ist bei 65.535 gedeckelt. Die wöchentlichen Handelsmengen "
+           "bleiben wie im Original (siehe Spieltweak Volle Aktienmengen).",
+           "ORIGINAL: The daily stock price percentages are multiplied in 16 bits and overflow.\n"
+           "FIX: The product has 32 bits, capped at 65,535. The weekly volumes stay as in the original (see the "
+           "tweak Full share volumes)."},
     Detail{"fix.market.takeover_check",
            "ORIGINAL: Die wöchentliche Übernahmeprüfung entfällt, wenn das A-IV-Volumen 0 ist.\n"
            "BEHEBUNG: Sie läuft auch dann.",
@@ -390,6 +393,17 @@ constexpr std::array kDetails{
            "ÄNDERUNG: Zufallszahlen nutzen zusätzlich die echte Uhr des Rechners. Spiele sind nicht reproduzierbar.",
            "ORIGINAL: Random numbers follow a clock that runs with the game, so equal input gives the same run.\n"
            "TWEAK: Random numbers use the real-time clock term (BIOS clock). Runs are not reproducible."},
+    Detail{"tweak.full_share_volume",
+           "ORIGINAL: Die wöchentlichen Handelsmengen laufen in 16 Bit über: Von den 18.500 A-IV-Aktien kommen nur "
+           "84 bis 639 pro Woche frei, bei anderen Firmen oft weniger als die 4 bis 9 %.\n"
+           "ÄNDERUNG: Jede Woche kommen 4 bis 9 % der Aktien frei. In schlechten Phasen kauft der fremde Investor "
+           "dann etwa dreimal so viele A-IV-Aktien.\n"
+           "WICHTIG: Kaufen Sie mit diesem Tweak regelmäßig A-IV-Aktien, sonst droht eine feindliche Übernahme.",
+           "ORIGINAL: The weekly share volumes overflow in 16 bits: of the 18,500 A-IV shares only 84 to 639 are "
+           "released per week, and other companies often release less than 4 to 9 %.\n"
+           "TWEAK: Every week 4 to 9 % of the shares are released. In a slump the outside investor then buys about "
+           "three times as many A-IV shares.\n"
+           "IMPORTANT: With this tweak, buy A-IV shares regularly, otherwise a hostile takeover threatens."},
     Detail{"tweak.unlimited_catalogue",
            "ORIGINAL: Eine Karte kennt höchstens 511 verschiedene Zellstapel. Ist der Katalog fast voll, lehnt das "
            "Spiel weitere Bauten ab.\n"

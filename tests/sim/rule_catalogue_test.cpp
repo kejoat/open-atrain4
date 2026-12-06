@@ -40,7 +40,7 @@ TEST_CASE("option catalogue: unique stable ids, every switch reachable, paramete
         }
     }
     CHECK(fixes == 43);
-    CHECK(tweaks == 7);
+    CHECK(tweaks == 8);
     // Every member of FixOptions has an entry: switching all of them on equals a struct with all members true.
     RuleOptions all;
     for (const OptionInfo& o : option_catalogue()) {

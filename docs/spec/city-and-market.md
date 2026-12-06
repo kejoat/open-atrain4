@@ -725,6 +725,19 @@ All values u16; "·k/100" as in 4.3 (16-bit product, then / 100).
   shares appear as "92K", the 18,500 A-IV shares as 185,000. Owner game of issue #35 (Moskau, phase 1 from the start):
   the warning came every Monday from D728 6,924; the player raised held[0] from 3,000 to 5,124 ("51K"), and D728
   reached 9,376 > 9,250 in the next weeks: the original rule, the same in the original's Moskau run (takeover in year 1).
+- *Quirk with a balance effect:* the 16-bit product caps the weekly release. A-IV (18,500 shares) releases only
+  84 / 169 / 269 / 354 / 454 / 639 shares for k = 4…9 instead of 740…1,665, so the outside holder gains about
+  140 shares per slump week. **Pace without player action** *(verified: lock-step, original vs remake week by week,
+  Monday values identical)*: Wien (scenario 5, both start with 4,000) first warning 7 September year 1, no takeover
+  (the Christmas boom from 28 December makes the holder sell 5 % a week); Moskau (scenario 6, player 3,000, holder
+  4,000) first warning in August and **takeover in the first December** (remake 14 December 0:00; the oracle's original
+  run, identical up to then, stops at the same point on an unemulated DOS memory call, *presumably the ending*). With the 32-bit product (remake option `tweak.full_share_volume`) the
+  holder gains about 500 shares a week: Wien and Moskau are taken over around 1 June / 25 May year 1 *(remake run)*.
+  The player's own trades never touch D728 (`518d:0f24` buy: held += Q, volume −= Q only; *static-read*); buying
+  A-IV shares only shrinks the free shares and with them later releases.
+- **Remake (#51):** `fix.market.percent_overflow` widens only the daily price moves (4.3); the weekly volumes and the
+  holder's purchase keep the 16-bit product unless the gameplay tweak `tweak.full_share_volume` is on (before, the fix
+  covered both and made a slump takeover about 3.5 times faster than in the original).
 
 ### 4.6 Trading (`518d:0f24` buy, `518d:11ee` sell; window open Mon–Fri 9–17, [`economy.md`](economy.md) 9.1)
 
