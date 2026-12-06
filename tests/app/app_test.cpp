@@ -1327,7 +1327,7 @@ TEST_CASE("game end: the lost message and the log name the takeover and the shar
     a.frame(4'000'000);  // more than one game hour (312 ticks): check_game_end runs at sub-tick 0
     REQUIRE(a.pending_messages() > before);
     const std::vector<ui::ResolvedMessage> queued = a.queued_messages();  // a named copy: .back() of the temporary
-    std::string all;                                                       // would dangle in the range-for (C++20)
+    std::string all;                                                      // would dangle in the range-for (C++20)
     for (const std::string& line : queued.back().lines) {
         all += line + " ";
     }
@@ -1337,8 +1337,9 @@ TEST_CASE("game end: the lost message and the log name the takeover and the shar
     CHECK(all.find("A-IV") != std::string::npos);
     bool logged = false;
     for (const std::string& line : log::recent_lines()) {
-        logged = logged || line.find("reason 2 = hostile takeover: outside holder 1500 > half of the 2000 A-IV shares") !=
-                               std::string::npos;
+        logged =
+            logged || line.find("reason 2 = hostile takeover: outside holder 1500 > half of the 2000 A-IV shares") !=
+                          std::string::npos;
     }
     CHECK(logged);
 }
