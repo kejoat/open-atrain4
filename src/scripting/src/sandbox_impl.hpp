@@ -61,8 +61,11 @@ void charge(lua_State* lua, std::uint64_t amount);
 
 // Bytes that cost one instruction when C code copies or scans them (string results, utf8 scans, string.rep).
 inline constexpr std::uint64_t kBytesPerInstruction = 16;
-// Strings from this length on are charged when they are created (shorter ones cost less than the call itself).
-inline constexpr std::size_t kChargedStringBytes = 64;
+// Strings from this length on are charged when they are created. Shorter ones are free (at most 64 instructions' worth
+// of copying per new string): host libraries create strings whose length depends on the compiler (sol2's metatable
+// names hold demangled type names, with Clang even the source path), and charging those changed the instruction count
+// between Windows/GCC and Clang (determinism.expected).
+inline constexpr std::size_t kChargedStringBytes = 1024;
 
 inline void charge_bytes(lua_State* lua, std::uint64_t bytes) {
     charge(lua, bytes / kBytesPerInstruction);

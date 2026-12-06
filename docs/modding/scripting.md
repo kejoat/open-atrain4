@@ -45,7 +45,7 @@ Changed behaviour:
   instructions. Library functions that do a lot of work at once (`string.rep`, `table.concat`, `table.move`,
   `table.sort`, `table.insert`/`remove`) count by the amount of work; the pattern functions (`string.find`, `match`,
   `gmatch`, `gsub`) count every matching step, so a pattern that backtracks a lot uses up the budget instead of
-  freezing the game. Every new string of 64 bytes or more costs one instruction per 16 bytes (concatenation,
+  freezing the game. Every new string of 1 KiB or more costs one instruction per 16 bytes (concatenation,
   `string.sub`, `upper`, `format`, `print`, ...), and the functions that read a string without making one count the
   bytes they read the same way (`utf8.len`, `utf8.codepoint`, `utf8.offset`, `utf8.codes`, `string.byte`,
   `string.unpack`). Running out of budget aborts the call; `pcall` cannot catch this.
