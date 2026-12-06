@@ -391,8 +391,10 @@ At sub-tick 0 of every hour (same tick as the hourly jobs):
    The same bit is set by the **hostile takeover** (news 0x17, [`city-and-market.md`](city-and-market.md) 4.5), so
    "year overflow" here means "game-over bit". The original names the reason only through the news picture (0x17
    takeover, 0x1F bankruptcy; none for year 999) before the CODES ending. **Remake** (issue #35): the closing own text
-   of the accountant names the reason (bankrupt, year 999, or takeover with the holder's and all A-IV shares the way
-   the exchange shows them, × 10), and the log line `game lost, reason n = …` gives cash, A-IV holding and date.
+   of the accountant names the reason in at most 3 lines of 32 columns (the box holds 3: `VERLOREN: DIE KASSE IST LEER
+   (KONKURS).` / `LOST: THE CASH IS GONE (BANKRUPT).`, year 999, or `VERLOREN: FEINDLICHE ÜBERNAHME. EIN INVESTOR HÄLT
+   %1 VON %2 A-IV-AKTIEN.` / `LOST: HOSTILE TAKEOVER. AN INVESTOR HOLDS %1 OF THE %2 A-IV SHARES.` with the holder's
+   and all A-IV shares the way the exchange shows them, × 10; a test checks every remake text against the box), and the log line `game lost, reason n = …` gives cash, A-IV holding and date.
 3. Otherwise (and not in fast-forward): **cash milestones**, state `DS:0x0FBC` (0…5) with hysteresis; message
    `48e8:0008(1, n)` on the way up:
 

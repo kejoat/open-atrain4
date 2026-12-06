@@ -45,6 +45,7 @@
 #include "oa4/sim/simulation.hpp"
 #include "oa4/sim/transport/tables.hpp"
 #include "oa4/ui/map_scroll.hpp"
+#include "oa4/ui/message.hpp"
 #include "oa4/world/exe_tables.hpp"
 #include "oa4/world/game_tables.hpp"
 
@@ -3928,4 +3929,32 @@ TEST_CASE("every remake text maps to drawable game font codes", "[app][texts]") 
     }
     CHECK(oa4::app::to_small_text(oa4::app::to_game_text("Überbauen")) == "UEBERBAUEN");
     CHECK(oa4::app::to_small_text(oa4::app::to_game_text("Börse Größe")) == "BOERSE GROESSE");
+}
+
+TEST_CASE("remake message texts fit the message box (issue #85)", "[app][texts][ui]") {
+    using oa4::app::Language;
+    using oa4::app::Text;
+    CHECK_FALSE(oa4::ui::message_text_fits(
+        "ONE TWO THREE FOUR FIVE SIX SEVEN EIGHT NINE TEN ELEVEN TWELVE THIRTEEN FOURTEEN FIFTEEN SIXTEEN"));
+    CHECK_FALSE(oa4::ui::message_text_fits(std::string(32, 'X') + ". Y"));  // 33rd column is outside the row
+    CHECK(oa4::ui::message_text_fits("SHORT TEXT."));
+
+    // The widest share counts the exchange can show (x 10): 11 characters each, both languages.
+    const std::vector<std::string> widest{"999.999.999", "999,999,999", "95.560", "185.000", "1", "185,000"};
+    const std::array<Text, 11> ids{Text::game_won,       Text::game_lost,          Text::game_lost_bankrupt,
+                                   Text::game_lost_year, Text::game_lost_takeover, Text::bank_closed,
+                                   Text::no_loan_slot,   Text::load_failed,        Text::save_failed,
+                                   Text::slot_empty,     Text::ghost_refused};
+    for (const Language lang : {Language::de, Language::en}) {
+        for (const Text id : ids) {
+            for (const std::string& a : widest) {
+                for (const std::string& b : widest) {
+                    const std::string filled = oa4::app::fill_text(oa4::app::text(id, lang), {a, b});
+                    INFO("text " << static_cast<int>(id) << " lang " << oa4::app::language_code(lang) << ": "
+                                 << filled);
+                    CHECK(oa4::ui::message_text_fits(filled));
+                }
+            }
+        }
+    }
 }

@@ -51,6 +51,15 @@ std::vector<std::string> wrap_message(std::string_view text, std::size_t max_lin
     return lines;
 }
 
+bool message_text_fits(std::string_view text) {
+    const auto lines = wrap_message(text, kMessageMaxLines + 4);
+    if (lines.size() > kMessageFitLines) {
+        return false;
+    }
+    return std::ranges::all_of(
+        lines, [](const std::string& l) { return static_cast<std::int32_t>(l.size()) * 8 <= kMessageRowPixels; });
+}
+
 std::optional<ResolvedMessage> resolve_message(const MessageRequest& request, const formats::MessageTable& dial,
                                                const formats::MessageTable& pname, bool messages_on,
                                                PortraitRemap remap) {
@@ -68,6 +77,10 @@ std::optional<ResolvedMessage> resolve_message(const MessageRequest& request, co
             variant = 1;
         }
         text = request.own_text;
+        if (!message_text_fits(text)) {
+            OA4_LOG_WARN("ui", "own message text does not fit the box (max {} lines of {} px): '{}'", kMessageFitLines,
+                         kMessageRowPixels, text);
+        }
         clip_dialog += 990;
     } else {
         const auto& record = dial.at(static_cast<std::size_t>(request.dialog));

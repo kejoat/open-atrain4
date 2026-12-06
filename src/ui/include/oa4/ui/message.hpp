@@ -15,12 +15,21 @@ namespace oa4::ui {
 
 inline constexpr std::size_t kMessageMaxLines = 4;
 inline constexpr std::size_t kMessageColumns = 32;
+// What really fits inside the box (window 24 is 112 px high, y 336..447): glyph tops at +47, +66, +85 (and +104, whose
+// glyphs end below the frame). The rules of the original's texts reach 4 lines; text the remake adds must stay in 3
+// (issue #85). Row width: 32 columns of the 8-px advance; the 33rd column of a punctuation-ended word is not allowed.
+inline constexpr std::size_t kMessageFitLines = 3;
+inline constexpr std::int32_t kMessageRowPixels = static_cast<std::int32_t>(kMessageColumns) * 8;
 
 // Collapses runs of spaces, then wraps like the original (`wrap_text_line`): a line ends before the word that would
 // pass column 32; a word ending in `, . : ; ! ? )` may end exactly in column 33; one leading space of a line is
 // dropped. At most `max_lines` lines are returned (the rest is not shown). Hypothesis: the rule for words longer
 // than a line (cut at 32) is not specified.
 [[nodiscard]] std::vector<std::string> wrap_message(std::string_view text, std::size_t max_lines = kMessageMaxLines);
+
+// True when a remake-added message text wraps into at most kMessageFitLines lines, none wider than kMessageRowPixels.
+// Use it for every own text (speaker >= 1000) and in tests with the widest values the text can take.
+[[nodiscard]] bool message_text_fits(std::string_view text);
 
 // Game-state flags that remap portraits (DS:0x2557, 0x2559, 0x2558, 0x2556).
 struct PortraitRemap {
