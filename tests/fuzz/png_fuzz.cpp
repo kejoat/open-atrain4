@@ -10,6 +10,9 @@
 
 namespace {
 
+// The fuzzer's own budget: a valid 4096 x 4096 RGBA file of 65 KB decodes to 128 MiB, which takes seconds in a
+// sanitizer build and teaches the fuzzer nothing about the parser (the game passes such budgets too).
+constexpr std::uint64_t kFuzzBudget = std::uint64_t{1} << 20;
 constexpr std::uint64_t kSmallBudget = 4096;
 
 }  // namespace
@@ -18,7 +21,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
     const std::span<const std::uint8_t> bytes(data, size);
     oa4::content::DecodedPng png;
     try {
-        png = oa4::content::decode_png(bytes, "fuzz.png");
+        png = oa4::content::decode_png(bytes, "fuzz.png", {.max_pixels = kFuzzBudget});
     } catch (const std::exception&) {
         return 0;  // rejected: fine
     }
@@ -26,7 +29,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
     const std::uint64_t pixels = std::uint64_t{img.width} * img.height;
     const bool shape_ok = png.true_colour() ? (img.pixels.empty() && png.rgba.size() == pixels * 4)
                                             : (png.rgba.empty() && img.pixels.size() == pixels);
-    if (!shape_ok || pixels == 0 || pixels > oa4::content::kMaxPngPixels || png.palette.size() > 256 ||
+    if (!shape_ok || pixels == 0 || pixels > kFuzzBudget || png.palette.size() > 256 ||
         png.alpha.size() > png.palette.size()) {
         __builtin_trap();
     }
