@@ -899,14 +899,15 @@ counter = 2 and last year's = 100. Removal (`2282:13ea`): the entry of the categ
 (`subsidiary_free`, which clears `MA` bit 3 for categories 18…20); none → −9, a failing free → −3. An id without a
 category gives −9 in remove mode.
 
-**3.8.5e Port ships** (`41ce:0254`, `41ce:0008`; the remake reports the ship, it has no ship model yet): with s from
+**3.8.5e Port ships** (`41ce:0254`, `41ce:0008`; the ship itself: 4.12): with s from
 3.8.5b, d = 5, 3, 7, 1 for s = 0…3 (`41ce:0054`), dock = (x, y + 2), u = (d + 2) & 7, w = (u + 4) & 7, n1 =
 neighbour(d) of the dock, n2 = neighbour(d) of n1. "Open(dir, cell)" = the sprites at level 3 from that cell in
 direction dir stay 0x34 until the map is left (`41ce:0342`; the border rows and columns and cells off the map read as
 water, a 0x34 cell with a track piece reads as the piece). The test (`41ce:0254`) answers w + 16 if open(u, n1), else
 u + 16 if open(w, n1), else w if open(u, dock), else u if open(w, dock), else w + 32 if open(u, n2), else u + 32 if
 open(w, n2), else −1. Only its sign is used: when it is ≥ 0 a ship record (`DS:0x6466`, 5 × 20 bytes, first free
-one; none free → no ship) is added with the dock cell and direction **d**.
+one; none free → no ship) is added with the dock cell and direction **d** (4.12). Removing a port frees the
+records of its dock (`41ce:009c`, 4.12).
 
 **3.8.5f Land tool** (tool 19, `2282:2f5e`, `2282:291a`). Start cell (x0, ys0) = the cursor at the button press,
 end cell (x1, ys1) = the cursor at the click. L = the ground pick of 3.8.2 at the start (`1f6e:07e8`); L < 0 →
@@ -930,7 +931,8 @@ else assets /= 8 (*quirk*). Then the walk again with writing.
 3.8.5b–d; `demolish` (map cell and level) finds the building tool whose id matches the sprite there and runs
 `building_remove` with it (remake convenience; the original has only the tools' remove mode); `land_buy` /
 `land_sell` (start and end cursor, view level) run 3.8.5f. News ids and port-ship / airport-plane effects are part
-of the result; the command layer fires the news.
+of the result; the command layer fires the news. The port-ship records are applied by the tool itself (4.12); the
+airport planes are not modelled yet.
 
 **Verification** (oracle 2026-12-05, `local/tmp/bld/cmp_building.py`, original `2282:000a` / `2282:2f5e` in the
 emulator vs. `openA4-cli construction-step`, all 12 maps; compared: MB, MR, MH, MA, DB, DR, DC, the subsidiary
@@ -1497,6 +1499,89 @@ Verified: the rows of 18 vehicle slots of four snapshots (Berlin twice, Seattle,
 `3a59:02ea`, including platforms, wrap-free lists, the "not on the map" and "no stop" cases); bus diagrams and junction
 passes are *code* only. Remake: `oa4::sim::transport::schedule_diagram` (`sim/transport/diagram.hpp`), the rows of
 `stop_list` (4.10) – one trace for both windows, as in the original.
+
+### 4.12 Port ships (`41ce`) **[new 2026-12-06]** *(code; verified: oracle lock-step, see the end)*
+
+Every port with a way to the open sea (3.8.5e) owns a **ship record**; **one ship at a time** is under way. It sails in
+from the map edge, slides sideways into its dock, trades material units there, stays a day, slides out and leaves the
+map; then the next record's ship starts. A ship is **three track pieces at level 3** (DR sprites), written with the
+track setter `set_piece` (3.6a), so it changes MR, DR and DC like any track, and the ship walk reads other ships'
+pieces as obstacles. No random numbers, no news; the only money is the trade.
+
+**State** (segment `6a1a`, saved in AV.DAT, saves.md 4.2; loaded verbatim at a new game, *verified*: the shipped maps
+start with their ship where the AV puts it):
+
+| Address | AV | Meaning |
+|---|---|---|
+| `0x6420` | `0x198C` | phase: −1 / 0 idle, 1 approach, 2 docking, 3 at the dock, 4 undocking, 5 leaving |
+| `0x6422`, `0x6424` | `0x198E` | middle cell M of the ship |
+| `0x6426` | `0x1992` | heading h (the bow points this way): 1, 3, 5 or 7 |
+| `0x6428` | `0x1994` | cargo: material units on board, 0…2 |
+| `0x642A` | `0x1996` | hour counter at the dock |
+| `0x642C`, `0x6430` | `0x1998`, `0x199C` | bow cell B, stern cell S |
+| `0x6434`…`0x643E` | `0x19A0`… | M, B, S before the last move (`41ce:0a96` copies them) |
+| `0x6440` | `0x19AC` | index i of the record under way, 0…4 |
+| `0x6442`…`0x6447` | `0x19AE` | never used |
+| `0x6466 + 20 i` | `0x19B4 + 20 i` | record i: +0 in use (1), +2/+4 dock D, +6 shore direction d, +8/+A entry E, +C course c, +E/+10 edge cell G, +12 cargo flag f |
+
+**Record** (`41ce:0008`, from the port tool, 3.8.5d): the first record with +0 = 0 gets in use = 1, D, d, f = 1, then
+the plan `41ce:012a`. **Plan** (`41ce:012a`, also at every start): r = route(D, d) (`41ce:0254`, 3.8.5e); r < 0 →
+nothing changes, answer −1. Else c = r & 7, n = r / 16, E = n + 1 steps from D in direction d, G = the first cell
+outside 0…127 when walking from E in direction (c + 4) & 7 (at most 128 steps). The answer is **G's row** (the
+original's return register), and only a negative answer counts as "no route" (*quirk*: a way out across the top edge,
+row −1, never starts). **Removal** (`41ce:009c`, port removed at dock D): every record with dock D gets in use = 0;
+if it is record i, the ship leaves (below), also when no trip is under way.
+
+**Hourly step** `41ce:04ba` (main-loop step 13, after `vehicle_step`; acts only at sub-tick 7). Helpers: N(cell, dir) =
+`cell_neighbour` (3.2); water(cell) = the level-3 test of 3.8.5e (`41ce:0e0a`: border rows/columns and off-map cells
+are water, a water cell with a track piece reads as the piece); lane(cell, dir) = the cell and its next two cells in
+dir are water (`41ce:0b48`); place(h, cell) = B = cell, M = N(B, h + 4), S = N(M, h + 4) (`41ce:0acc`); shift(dir) =
+X = N(B, dir); lane(X, h + 4) ? place(h, X) : fail (`41ce:0a36`); turn = h += 4, swap B and S (`41ce:0834`); leave =
+phase 5, and if h ≠ (c + 4) & 7: h = c, turn (`41ce:00ec`). Directions are taken & 7.
+
+- **phase ≤ 0**: only at hour 14: the records after i (i + 1, …, wrapping after 4, i itself last) are searched for one
+  in use; none → phase −1. Found: i = that record; plan; answer < 0 → stop (i stays changed). Else phase 1, M = B = S =
+  G, h = c, cargo = 2f, counter 0, old cells = M (`41ce:03bc`).
+- **1 approach**: cruise, draw; M on D + k·d for some k = 0…3 → phase 2, counter 0.
+- **2 docking** (`41ce:08d8`): copy the old cells; M = D → phase 3 (counter 0), no draw. Else shift((d + 4) & 7) or
+  leave; draw.
+- **3 at the dock**: counter 0 → turn, trade, draw, counter 1. Else counter += 1; > 24 → phase 4, counter 0.
+- **4 undocking** (`41ce:0878`): copy the old cells; M = E → phase 5. Else shift(d) or leave; draw.
+- **5 leaving**: cruise, draw; M off the map (below) → phase 0, counter 0.
+- any other phase: nothing. After phases 1…5: M.x or M.y < −1 or > 128 (`41ce:093e`) → phase 0, counter 0.
+
+**Cruise** (`41ce:0968`): copy the old cells; X = N(B, h); X not water → X = N(B, h + 1), if not lane(X, h + 4) →
+X = N(B, h − 1), if not lane(X, h + 4) → no move. Then place(h, X). Only a sidestep tests the whole lane; straight on
+only the bow cell.
+
+**Draw** (`41ce:0bb8`, phases 1…5 only): pieces (B, M, S) = h 1: 0x12, 0x13, 0x14; 3: 0x1A, 0x19, 0x18; 5: 0x14, 0x13,
+0x12; 7: 0x18, 0x19, 0x1A (+3 = the empty variant: cargo 0 → B and S, cargo 1 → B). First every old cell (old B, M,
+S, in this order) that is none of the new three gets `set_piece(·, 3, 0xFF)`, then B, M, S get their pieces;
+`set_piece` refuses cells outside the map. Each change also redraws the cell (`152e:1444`, UI).
+
+**Trade** (`41ce:06ee`, record i, radius 12 = `6a1a:9F86`, material sound on `6a1a:9B6A`; material_ring of 1.8 in
+city-and-market.md at D, level 3):
+- cargo 0: take mode (`6a1a:4B22` = 1), up to 2 units from the piles around the dock; left = units not found;
+  `book_income(0, 90·(2 − left))`; cargo = 2 − left; f = 1 if left = 2 else 0.
+- cargo > 0: deposit mode (`4B22` = 0, `5c31:DE8C` = 0: onto sprite-0x01 cells), cargo units; left = units not
+  placed; `book_expense(2, 30·(2 − left))` (*quirk*: 2 − left also when 1 unit was on board); cargo = left; f = 0 if
+  left = 2 else 1.
+
+So a full ship (f = 1 → 2 units) unloads at 30 per unit; an empty one buys up to 2 units at 90 each. The arrival
+(phase 2) and departure (phase 4) sounds `4820:0386` / `0388` (only when M is in view, `4390:13b4`) are empty routines
+in this build.
+
+**Verified** (2026-12-06): the long-parity session lock-step (the game session against the original's first new game
+in the Unicorn oracle, compared every day at 0:00, ship words included) keeps the ship words, MR, DR, DC, the money
+and `rand()` identical on **Wien for 400 days** and **Barcelona for 400 days**, on **Washington for 400 days** and on
+**Vancouver until its bankruptcy (day 302)**; what still differs there are other known gaps (new-game counters,
+category-0 subsidiaries, the second milestone machine), none caused by the ship. **Paris**: the ship words stay
+identical until the takeover (day 223), but a train and the growth potential of stations 24/25 differ from 1 May
+(the same with and without the ship model, so not caused by it; open). Headless DOSBox: the docked Paris ship
+(heading 1, loaded) of an original save drawn by the remake is pixel-identical to the original's screen.
+
+**Remake:** `oa4::sim::city::ships_tick` / `ship_add` / `ships_remove` (`sim/city/ships.hpp`), state in
+`GameState::ships`, AV words in the codec; the port tool applies the record changes itself.
 
 ## 5. Passengers, freight and the city interface
 

@@ -247,7 +247,7 @@ and 1.6 ran them as original routines.
   a station (radius 18) and deliver onto 0x01 cells around the destination; a freight train returning from a map-edge
   portal comes back with n − 1 units (4.5 of transport.md).
 - Vehicles load/unload materials through the same helpers (`1b60:02ae` from `vehicle_step`, M6); the 14:00 state
-  machine `41ce:04ba` also deposits (*guess*: ships / port deliveries; open).
+  machine `41ce:04ba` is the port ship: it takes or deposits 2 units at its dock (transport.md 4.12).
 
 ### 1.9 City blocks, land class and statistics *(code)*
 
