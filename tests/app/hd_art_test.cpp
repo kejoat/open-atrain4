@@ -480,3 +480,39 @@ TEST_CASE("game: the map view gets an HD picture at full size and none at half s
     CHECK(f.map.canvas->area() == a.magnifier().source_rect());
     CHECK(f.map.magnifier.scale() == 2);
 }
+
+TEST_CASE("game: a news picture on a widescreen canvas hides the HD map and panels around it (#48)", "[app][hd]") {
+    // The canvas outside the centred 640 x 480 picture is filled black without the canvas primitives; the HD layers
+    // must not show through where a black fill pixel equals what the map or a panel drew there.
+    AppFixture fx;
+    fx.pics.add("NEWS0056.256", 640, 480, 56);
+    FakeArt art;
+    art.sprite_k = {2};
+    PatternPainter painter;
+    app::GameApp a(fx.resources(&art, &painter), fx.config(), app::Settings{});
+    a.set_presentation_scale(2);
+    a.set_canvas({960, 540});
+    REQUIRE(a.new_game(0));
+    a.set_presentation_scale(2);
+    a.set_canvas({960, 540});
+    a.frame(0);
+    REQUIRE(a.picture_open());
+    const app::HdFrame f = a.hd_frame();
+    REQUIRE(f.plane != nullptr);
+    for (const render::Point p : {render::Point{10, 300}, {950, 300}, {480, 5}, {480, 535}, {0, 0}, {959, 539}}) {
+        CAPTURE(p.x, p.y);
+        CHECK(a.framebuffer().at(p) == 0);
+        CHECK(f.plane->tag_at(p) == ui::kNoTag);
+    }
+    app::HdComposer composer(&art);
+    render::Rgba32Image out;
+    composer.compose(a.framebuffer(), f, {.base = &art.reference}, out);
+    const auto alpha = [&out](render::Point p) {
+        return out.bytes[(static_cast<std::size_t>(p.y) * static_cast<std::size_t>(out.size.w) +
+                          static_cast<std::size_t>(p.x)) *
+                             4 +
+                         3];
+    };
+    CHECK(alpha({10, 300}) == 0xFF);
+    CHECK(alpha({950, 300}) == 0xFF);
+}

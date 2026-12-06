@@ -1924,6 +1924,15 @@ void GameApp::cover_outside(const formats::IndexedImage& image, const PaletteCho
     }
     const formats::IndexedImage* fill = intro && settings_.extras.title_edge_fill ? &image : nullptr;
     intro_outside_ = render::fill_canvas_outside(fill, canvas, area, kTitleEdgeBand, black);
+    if (intro_outside_ && hd_on_) {
+        // The fill bypasses the canvas primitives, so the tags still name the map and the panel pictures: untag the
+        // four strips around the picture, else their HD art would show wherever a fill pixel equals what they drew.
+        const render::Size size = canvas.size();
+        layers_.fill({0, 0, size.w, area.y}, ui::kNoTag);
+        layers_.fill({0, area.y + area.h, size.w, size.h - area.y - area.h}, ui::kNoTag);
+        layers_.fill({0, area.y, area.x, area.h}, ui::kNoTag);
+        layers_.fill({area.x + area.w, area.y, size.w - area.x - area.w, area.h}, ui::kNoTag);
+    }
     OA4_LOG_DEBUG("app", "picture: outside the {}x{} area {} (canvas {}x{})", area.w, area.h,
                   fill ? "edge fill" : "black", canvas.width(), canvas.height());
 }
