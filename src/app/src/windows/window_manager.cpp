@@ -1,5 +1,6 @@
 #include "oa4/app/windows/window_manager.hpp"
 
+#include <algorithm>
 #include <utility>
 
 #include "oa4/core/log.hpp"
@@ -220,6 +221,26 @@ void WindowManager::screen_redrawn(WindowContext& ctx) {
     for (std::size_t i = 0; i < open_.size(); ++i) {
         open_[i].window->on_screen_redraw(ctx);
     }
+}
+
+void WindowManager::layout_changed(WindowContext& ctx) {
+    for (std::size_t i = 0; i < open_.size(); ++i) {
+        open_[i].window->on_layout_changed(ctx);
+    }
+}
+
+void WindowManager::panel_redrawn(WindowContext& ctx, int window) {
+    for (std::size_t i = 0; i < open_.size(); ++i) {
+        open_[i].window->on_panel_redraw(ctx, window);
+    }
+}
+
+std::int32_t WindowManager::map_view_cut() const noexcept {
+    std::int32_t cut = 0;
+    for (const Open& o : open_) {
+        cut = std::max(cut, o.window->map_view_cut());
+    }
+    return cut;
 }
 
 bool WindowManager::contains(std::string_view name) const noexcept {

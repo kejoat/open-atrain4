@@ -56,7 +56,7 @@ std::vector<formats::FmtRecord> buttons(int count, int y, int h) {
     return r;
 }
 
-class BarContext final : public app::WindowContext {
+class BarContext : public app::WindowContext {
 public:
     explicit BarContext(render::Size size = {640, 480}, bool with_session = true)
         : font16(make_font(16, "0123456789,-")),
@@ -334,6 +334,36 @@ TEST_CASE("sales bar: a map redraw under it draws the window again and saves fre
     wm.close_all(ctx);
     CHECK(ctx.px(32, 416) == 0x22);
     CHECK(ctx.px(100, 430) == 0x22);
+}
+
+TEST_CASE("sales bar: it cuts the map view by its height and changes the bounds at every stage",
+          "[app][windows][sales]") {
+    // 3df6:1ef0: 6a1a:4B24 = 448 - 32 / 96 / 144 by stage (0x1A0, 0x160, 0x130; verified in DOSBox, COMO).
+    struct CutContext : BarContext {
+        [[nodiscard]] render::Rect map_view_rect() const override { return view; }
+        render::Rect view{32, 16, 448, 432};
+    } ctx;
+    app::WindowManager wm;
+    REQUIRE(ctx.umsatz(wm));
+    CHECK(wm.map_view_cut() == 32);
+    CHECK(ctx.bounds_changes == 1);
+    REQUIRE(ctx.umsatz(wm));
+    CHECK(wm.map_view_cut() == 96);
+    CHECK(ctx.bounds_changes == 2);  // the stage change recomputes the bounds too
+    REQUIRE(ctx.umsatz(wm));
+    CHECK(wm.map_view_cut() == 144);
+    CHECK(ctx.bounds_changes == 3);
+    // With the view ending above the bar, a map redraw does not draw the bar again (the map left it alone).
+    ctx.view = {32, 16, 448, 432 - 144};
+    ctx.fb.put({32, 304}, 0x22);
+    wm.map_redrawn(ctx);
+    CHECK(ctx.px(32, 304) == 0x22);
+    // ... but a changed layout does (dual view off, a satellite stage).
+    wm.layout_changed(ctx);
+    CHECK(ctx.px(32, 304) == 0xBB);
+    CHECK_FALSE(ctx.umsatz(wm));  // stage 0: closed
+    CHECK(wm.map_view_cut() == 0);
+    CHECK(ctx.bounds_changes == 4);
 }
 
 TEST_CASE("sales bar: its hit boxes are polled with the map tables; without a game it does not open",

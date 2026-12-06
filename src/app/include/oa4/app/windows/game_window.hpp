@@ -100,8 +100,12 @@ public:
     virtual void open_legacy(LegacyWindow window) = 0;
     // The map view must be drawn again (after a window closed, or its content changed under a window).
     virtual void redraw_map() = 0;
-    // A window that leaves the map view less room opened or closed (DS:0x1142, 0x15F2, 0x1646; ui.md 12-14).
+    // A window that leaves the map view less room opened, closed or changed its size (DS:0x1142, 0x15F2, 0x1646,
+    // the Umsatz bar's stage; 3df6:1ef0, ui.md 11-14): the view bounds and the camera limits are recomputed.
     virtual void view_bounds_changed() = 0;
+    // Map window 0's rectangle on the canvas as drawn now (the bottom ends above an open Umsatz bar in the Classic
+    // layout, ui.md 11). The default is the Classic main view.
+    [[nodiscard]] virtual render::Rect map_view_rect() const { return {32, 16, 448, 432}; }
     // Digital sound clip by file name ("TURNPAGE.VOC", ui.md 18.1); played when sound is on.
     virtual void play_sound(std::string_view clip) = 0;
     // Music and clip control (audio/sound_board.hpp: Spielinfo music, news picture show, spoken numbers); null when
@@ -169,6 +173,20 @@ public:
     // Picking a vehicle in the right panel (1177:2f66): the main map view moves so that the head car at (x, y) and
     // `level` is in its middle, one column further left than ZU STANDORT. Only called for a vehicle on the map.
     virtual void follow_vehicle(int /*x*/, int /*y*/, int /*level*/) {}
+    // The same for the number grid of map window `window` (1177:2f66(w, n): window 1's grid moves window 1's view).
+    // The default follows with window 0 and ignores window 1.
+    virtual void follow_vehicle_in(int window, int x, int y, int level) {
+        if (window == 0) {
+            follow_vehicle(x, y, level);
+        }
+    }
+    // Window 1's right panel in the dual view (its left edge x_sat and satellite stage, ui.md 4.4.2); nullopt when the
+    // dual view is off (and in test fakes).
+    struct PanelPlace {
+        std::int32_t x_sat = 0;
+        int stage = 1;
+    };
+    [[nodiscard]] virtual std::optional<PanelPlace> dual_panel() const { return std::nullopt; }
 
     // The right panel's map-window windows (ui.md 4.4.1): ANZEIGE 20, 180 degrees 21, EBENE 22, CODES.
     struct MapViewSettings {
@@ -267,6 +285,15 @@ public:
     [[nodiscard]] virtual bool report_on_press() const noexcept { return true; }
     // The window leaves the map view less room while it is open (ui.md 12-14).
     [[nodiscard]] virtual bool shrinks_map_view() const noexcept { return false; }
+    // Rows the window takes off the bottom of the map view (6a1a:4B24 = 448 - rows; the Umsatz bar: 32 / 96 / 144 by
+    // stage, 3df6:1ef0). 0 = the view keeps its height.
+    [[nodiscard]] virtual std::int32_t map_view_cut() const noexcept { return 0; }
+    // The map windows' layout changed under a non-modal window (dual view off, a satellite stage): it draws itself
+    // again where it may have been covered.
+    virtual void on_layout_changed(WindowContext& /*ctx*/) {}
+    // The right panel of map window `window` (0, or 1 in the dual view) was drawn again (3df6:034e): a window on that
+    // panel draws its part again.
+    virtual void on_panel_redraw(WindowContext& /*ctx*/, int /*window*/) {}
 
     // Hit tables for the window's poll, with the offset of the original's event call (ui.md 2.4). Non-modal windows
     // must keep the offset at (0, 0): their tables are polled together with the map screen's absolute tables.

@@ -10,6 +10,7 @@
 #include "oa4/render/satellite.hpp"
 #include "oa4/sim/commands/command.hpp"
 #include "oa4/world/game_tables.hpp"
+#include "tools/building_tools.hpp"
 
 namespace oa4::app {
 namespace {
@@ -75,7 +76,7 @@ render::MapViewport GameApp::window_viewport(int window) const noexcept {
 
 // --- drawing ----------------------------------------------------------------------------------------------------
 
-void GameApp::draw_panel(int window, bool pictures) {
+void GameApp::draw_panel(int window, bool pictures, bool satellite) {
     if (!desk_) {
         return;
     }
@@ -85,9 +86,10 @@ void GameApp::draw_panel(int window, bool pictures) {
         desk_->draw_picture("MENUSAT" + std::to_string(g.stage) + ".256", g.x_sat, 16);
         desk_->draw_picture(std::string{"MENUSAT"} + static_cast<char>('A' + g.stage - 1) + ".256", g.x_sat,
                             ui::kLowerPanelY);
+        sats_[static_cast<std::size_t>(window & 1)].lose_overlays();  // the picture covers marker and hover
     }
     MapWindowView& v = views_[static_cast<std::size_t>(window & 1)];
-    if (res_.tables != nullptr && session_) {
+    if (satellite && res_.tables != nullptr && session_) {
         try {
             const render::SatelliteMap sat(res_.tables->satellite);
             const render::Camera& cam = window_camera(window);
@@ -104,6 +106,10 @@ void GameApp::draw_panel(int window, bool pictures) {
         const int shown = dual_ ? 1 : 0;
         draw_movement_index(desk_->canvas(), *font, window_right_edge(shown),
                             views_[static_cast<std::size_t>(shown)].step);
+    }
+    if (pictures && window_ctx_) {
+        // The TRAIN / BUS mark, the number grid and the info (stage >= 2) lie over the pictures.
+        game_windows_.panel_redrawn(window_context(), window);
     }
 }
 
@@ -130,15 +136,18 @@ void GameApp::update_satellite_hover() {
     // stage change or a click) shows no rectangle until it moves (capture panels/16); leaving the box erases it.
     const bool moved = !hover_cursor_ || *hover_cursor_ != cursor;
     hover_cursor_ = cursor;
+    const world::SatelliteTables* tables = res_.tables != nullptr ? &res_.tables->satellite : nullptr;
     for (int w = 0; w < (dual_ ? 2 : 1); ++w) {
         SatelliteView& sv = sats_[static_cast<std::size_t>(w)];
-        const bool inside = sv.drawn() && render::satellite_in_box(sv.geometry(), cursor);
+        // 3df6:13c4: the map box (rows 23..143) and the scroll bar (145..152) each have a band (3df6:1a6a, 1d02).
+        const bool inside = sv.drawn() && (render::satellite_in_box(sv.geometry(), cursor) ||
+                                           (tables != nullptr && render::satellite_in_bar(sv.geometry(), cursor)));
         if ((!inside && !sv.hover_rect()) || (inside && !moved)) {
             continue;
         }
         const ui::CursorPause pause(*desk_);
         sv.hover(canvas_, inside ? std::optional<render::Point>{cursor} : std::nullopt,
-                 views_[static_cast<std::size_t>(w)].zoom, window_rect(w));
+                 views_[static_cast<std::size_t>(w)].zoom, window_rect(w), tables);
     }
 }
 
@@ -332,14 +341,62 @@ void GameApp::set_dual(bool on) {
         redraw_dual_panel();  // 3df6:0096(1, 3): window 0's panel stays as it is
         return;
     }
-    // 3df6:0096(0, 2): no panel is drawn, the views are (window 0 now covers window 1's place).
+    // 3df6:0096(0, 2): no panel is drawn, the views are (window 0 now covers window 1's place); the strip of window
+    // 1's panel under an open Umsatz bar becomes bar again (4e91:0000 mode 2).
     relayout_map_windows();
     redraw_map_view();
     move_marker(0);
+    if (window_ctx_) {
+        game_windows_.panel_redrawn(window_context(), 1);  // window 1's vehicle grid leaves the hit tables
+        game_windows_.layout_changed(window_context());
+    }
+}
+
+ui::MapScreenLayout GameApp::compute_layout() const {
+    ui::MapScreenLayout l = ui::compute_map_screen_layout(canvas_.size(), views_[0].stage);
+    if (view_cut_ > 0 && l.map_view.y + l.map_view.h <= l.bottom_row.y) {
+        l.map_view.h = std::max<std::int32_t>(0, l.map_view.h - view_cut_);
+    }
+    return l;
+}
+
+void GameApp::view_bounds_changed() {
+    const std::int32_t cut = game_windows_.map_view_cut();
+    if (cut == view_cut_) {
+        map_dirty_ = screen_ == Screen::map;  // a modal window over the view: drawn again when it closes
+        return;
+    }
+    const bool grew = cut < view_cut_;
+    OA4_LOG_DEBUG("app", "map view bottom {} -> {} (Umsatz bar)", 448 - view_cut_, 448 - cut);
+    view_cut_ = cut;
+    if (screen_ != Screen::map || !desk_ || full_redraw_) {
+        return;  // the next full redraw lays the screen out with the new cut
+    }
+    const render::Camera before0 = camera_;
+    const render::Camera before1 = views_[1].camera;
+    clear_satellite_hover();
+    relayout_map_windows();  // 3df6:1ef0 with the clamps of 1e19:0248
+    if (grew) {
+        // 4e91:038a: window 1's panel (3df6:034e(1), its satellite box stays empty) and the map (152e:0000).
+        if (dual_) {
+            draw_panel(1, true, false);
+        }
+        map_dirty_ = true;
+    } else if (camera_ != before0 || views_[1].camera != before1) {
+        map_dirty_ = true;
+    }
+    // 1177:07d0: after a bottom-bar event both markers follow the new view height (verified: COMO, bar stages 1 and
+    // 3, closed again).
+    move_marker(0);
+    move_marker(1);
+}
+
+render::MapViewport GameApp::pick_viewport() const noexcept {
+    return dual_ ? window_viewport(1) : map_viewport();
 }
 
 void GameApp::relayout_map_windows() {
-    layout_ = ui::compute_map_screen_layout(canvas_.size(), views_[0].stage);
+    layout_ = compute_layout();
     if (dual_) {
         layout_.map_view = window_rect(0);
         views_[1].camera = render::clamp_camera(views_[1].camera, window_bounds(1));
@@ -420,6 +477,7 @@ void GameApp::store_view_state() {
     m.dual = dual_;
     m.split = split_;
     session_->set_map_windows(m);
+    session_->set_tool_choices(tools::building_choices());
 }
 
 }  // namespace oa4::app

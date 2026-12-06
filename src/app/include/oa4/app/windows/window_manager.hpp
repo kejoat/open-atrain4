@@ -42,6 +42,12 @@ public:
     void map_redrawn(WindowContext& ctx);
     // The map screen was drawn as a whole: every open window may draw itself again (GameWindow::on_screen_redraw).
     void screen_redrawn(WindowContext& ctx);
+    // The map windows' layout changed (GameWindow::on_layout_changed).
+    void layout_changed(WindowContext& ctx);
+    // The right panel of map window `window` was drawn again (GameWindow::on_panel_redraw).
+    void panel_redrawn(WindowContext& ctx, int window);
+    // Rows the open windows take off the bottom of the map view (the largest GameWindow::map_view_cut).
+    [[nodiscard]] std::int32_t map_view_cut() const noexcept;
     [[nodiscard]] bool contains(std::string_view name) const noexcept;
 
     // Closes the window `name` (and the windows above it); false when it is not open.

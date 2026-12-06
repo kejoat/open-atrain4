@@ -94,6 +94,17 @@ public:
     const net::Network* network() override { return &network_; }
 
     void follow_vehicle(int x, int y, int level) override { follows.push_back({x, y, level}); }
+    void follow_vehicle_in(int window, int x, int y, int level) override {
+        if (window == 0) {
+            follow_vehicle(x, y, level);
+        } else {
+            follows_1.push_back({x, y, level});
+        }
+    }
+    [[nodiscard]] std::optional<PanelPlace> dual_panel() const override { return dual; }
+
+    std::optional<PanelPlace> dual;             // window 1's panel in the dual view
+    std::vector<std::array<int, 3>> follows_1;  // follow_vehicle_in(1, ...) calls
 
     [[nodiscard]] std::uint8_t px(std::int32_t x, std::int32_t y) const { return fb.at({x, y}); }
     net::Network& vehicles() { return network_; }
@@ -370,4 +381,37 @@ TEST_CASE("vehicle panel: picking a vehicle on the map moves the view to its hea
     CHECK(c.follows[0] == std::array<int, 3>{70, 50, 3});
     REQUIRE(p.event(0xDD));  // the TRAIN / BUS choice alone moves nothing
     CHECK(c.follows.size() == 1);
+}
+
+TEST_CASE("vehicle panel: window 1's grid in the dual view, with its own codes and choice (3df6:034e(1))",
+          "[app][windows][vehicle-panel]") {
+    Panel p;
+    PanelContext& c = p.ctx;
+    // Dual view on with window 1 at stage 3, its panel at x_sat 192 (split 352): the window draws that panel's grid.
+    c.dual = app::WindowContext::PanelPlace{.x_sat = 192, .stage = 3};
+    c.fb.fill_rect({200, 167, 49, 18}, 0x0B);  // the choice buttons of window 1's panel picture
+    c.fb.fill_rect({250, 167, 49, 18}, 0x0B);
+    p.wm.panel_redrawn(c, 1);
+    CHECK(c.px(192 + 8, 188) == 0xCB);       // number 1 chosen in window 1 too
+    CHECK(c.px(192 + 8 + 20, 188) == 0x0B);  // number 2
+    CHECK(c.px(192 + 20, 170) == 0xCB);      // its TRAIN button
+    // Window 1's codes: grid 50 further (0x196 + n - 1), TRAIN / BUS / info + 5. Window 0's choice stays.
+    std::vector<const ui::HitTable*> tables;
+    p.wm.collect_tables(tables);
+    CHECK(hit_id(tables, {192 + 8 + 20 + 2, 190}) == 0x196 + 1);
+    CHECK(hit_id(tables, {192 + 60, 170}) == 0xE2);
+    CHECK(hit_id(tables, {480 + 8 + 20 + 2, 190}) == train_event(2));
+    REQUIRE(p.event(0x196));  // number 1 of window 1: it follows in window 1 (1177:2f66(1, 1))
+    CHECK(c.follows.empty());
+    CHECK(c.follows_1 == std::vector<std::array<int, 3>>{{70, 50, 3}});
+    REQUIRE(p.event(0x196 + 1));  // number 2 is not on the map: chosen, no follow
+    CHECK(c.px(192 + 8 + 20, 188) == 0xCB);
+    CHECK(c.px(192 + 8, 188) == 0x0B);
+    CHECK(c.px(480 + 8, 188) == 0xCB);  // window 0's grid keeps number 1
+    // Dual view off: window 1's boxes leave the tables.
+    c.dual.reset();
+    p.wm.panel_redrawn(c, 1);
+    tables.clear();
+    p.wm.collect_tables(tables);
+    CHECK(hit_id(tables, {192 + 8 + 20 + 2, 190}) == -1);
 }

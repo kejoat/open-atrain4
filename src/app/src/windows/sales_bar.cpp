@@ -83,7 +83,11 @@ public:
         undraw(ctx);
         ++stage_;
         series_ = std::min(series_, kMaxSeries[stage_ - 1]);
-        return draw_all(ctx) ? Step::keep : Step::close;
+        if (!draw_all(ctx)) {
+            return Step::close;
+        }
+        ctx.view_bounds_changed();  // 4e91:0000: the map view now ends above the taller bar (3df6:1ef0)
+        return Step::keep;
     }
 
     Step on_event(WindowContext& ctx, std::uint16_t code) override {
@@ -114,12 +118,20 @@ public:
     }
 
     void on_map_redrawn(WindowContext& ctx) override {
-        if (stage_ == 0 || !drawn_) {
-            return;
+        const render::Rect view = ctx.map_view_rect();
+        if (view.y + view.h <= geo_.y) {
+            return;  // the view ends above the bar (ui.md 11): the map was not drawn under it
         }
-        ctx.desktop().stack().discard(static_cast<std::int32_t>(window_id()));  // the saved pixels are stale
-        drawn_ = false;
-        draw_all(ctx);
+        redraw(ctx);  // widescreen: the view runs under the bar
+    }
+
+    // Dual view off, a satellite stage, the whole screen: the bar is drawn again with its clip of now (3df6:0096
+    // redraws the strip that became map, 4e91:0000 mode 2).
+    void on_layout_changed(WindowContext& ctx) override { redraw(ctx); }
+    void on_screen_redraw(WindowContext& ctx) override { redraw(ctx); }
+
+    [[nodiscard]] std::int32_t map_view_cut() const noexcept override {
+        return stage_ > 0 ? kWindowHeight[stage_ - 1] : 0;
     }
 
     void close(WindowContext& ctx) override {
@@ -131,6 +143,15 @@ public:
     [[nodiscard]] bool shrinks_map_view() const noexcept override { return true; }
 
 private:
+    void redraw(WindowContext& ctx) {
+        if (stage_ == 0 || !drawn_) {
+            return;
+        }
+        ctx.desktop().stack().discard(static_cast<std::int32_t>(window_id()));  // the saved pixels are stale
+        drawn_ = false;
+        draw_all(ctx);
+    }
+
     [[nodiscard]] std::uint32_t window_id() const noexcept {
         return kFirstWindow - 1 + static_cast<std::uint32_t>(stage_);
     }

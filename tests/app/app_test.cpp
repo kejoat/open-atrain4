@@ -356,6 +356,29 @@ TEST_CASE("session: new game, ticks, save and load without the transport model",
     CHECK_THROWS_AS(app::GameSession::new_game(map, 11, nullptr), app::SessionError);
 }
 
+TEST_CASE("session: the building tools' variants and the office group are game state (AV 0x0106, 0x00C8)",
+          "[app][session]") {
+    const fs::path root = temp_dir("tool-choices");
+    const fs::path map = write_map(root);
+    auto s = app::GameSession::new_game(map, 1, nullptr);
+    REQUIRE(s != nullptr);
+    CHECK(s->tool_choices() == app::GameSession::ToolChoices{});  // the test map's AV holds zeros
+    // A fresh COMO: HOTEL (tool 12) on MOTEL 1 (6), tool 13 on 2, tool 17 on 2, BUEROHAUS (18) on row 4 (3).
+    const app::GameSession::ToolChoices como{.variants = {0, 0, 6, 2, 0, 0, 0, 2, 3, 0}, .tower_group = 1};
+    s->set_tool_choices(como);
+    REQUIRE(s->save(root / "SAV01").ok());
+    auto loaded = app::GameSession::load(root / "SAV01", nullptr);
+    CHECK(loaded->tool_choices() == como);
+    // A variant beyond the tool's pictures reads as 0 (logged).
+    app::GameSession::ToolChoices bad = como;
+    bad.variants[0] = 2;  // FABRIK has two pictures: 0, 1
+    bad.tower_group = 5;
+    loaded->set_tool_choices(bad);
+    CHECK(loaded->tool_choices().variants[0] == 0);
+    CHECK(loaded->tool_choices().tower_group == 0);
+    CHECK(loaded->tool_choices().variants[2] == 6);
+}
+
 // Zero-filled DGROUP windows over the model's ranges, with a news byte and the first building price set.
 world::GameTables synthetic_model_tables() {
     world::GameTables t;
@@ -853,6 +876,32 @@ TEST_CASE("map screen: every bottom-bar, sub-menu and tool event reaches its reg
     click(a, {300, 200});
     a.frame(0);
     CHECK_FALSE(a.modal_open());
+}
+
+TEST_CASE("map screen: the Umsatz bar ends the map view above it, the camera limits follow (3df6:1ef0)",
+          "[app][windows][sales]") {
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    a.frame(0);
+    const auto bottom_limit = [&a] {
+        for (int i = 0; i < 80; ++i) {
+            a.press(0x32);  // the pad's "down": two rows per step, clamped
+        }
+        return a.camera().cell_y;
+    };
+    // Classic view 448 x 432 at stage 3: y up to 60 (maps.md "Camera limits").
+    CHECK(bottom_limit() == 60);
+    a.press(app::code::sales);
+    a.press(app::code::sales);
+    a.press(app::code::sales);  // stage 3: bottom 448 - 144 = 304
+    REQUIRE(a.game_windows() == std::vector<std::string_view>{"sales_bar"});
+    // ((16 - 304) / 8) + 115 = 79, even: 78 (verified in DOSBox, COMO: the camera went to 78 with the bar open).
+    CHECK(bottom_limit() == 78);
+    a.press(app::code::sales);  // closed: the camera is clamped back (DOSBox: 78 -> 60)
+    CHECK(a.game_windows().empty());
+    CHECK(a.camera().cell_y == 60);
 }
 
 TEST_CASE("map screen: a sub-menu tool cell acts on the release; the tool never sees that click", "[app][windows]") {

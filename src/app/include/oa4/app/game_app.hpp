@@ -369,8 +369,9 @@ private:
     }
     // Panel events 0x93..0x9E, the pad, the movement index (3df6:13c4, 1177:0844); false for other codes.
     bool panel_event(std::uint16_t code);
-    // Draws panel w's satellite part, its movement index and, in dual mode, window 1's panel pictures.
-    void draw_panel(int window, bool pictures);
+    // Draws panel w's satellite part (unless `satellite` is false: 3df6:034e alone leaves the box empty), its
+    // movement index, its vehicle grid and, with `pictures`, the MENUSAT pictures.
+    void draw_panel(int window, bool pictures, bool satellite = true);
     // XORs the marker of window w to its camera (pad, satellite click, vehicle follow, zoom).
     void move_marker(int window);
     // The hover rectangle follows the cursor over a satellite map box.
@@ -382,6 +383,16 @@ private:
     void set_dual(bool on);
     // Layout, view rectangles, camera clamps and hit tables after a panel or dual-view change.
     void relayout_map_windows();
+    // The map screen layout with the view ending above an open Umsatz bar (view_cut_; Classic and narrow canvases,
+    // where the view ends at the bottom bar; a widescreen view that runs under the bar keeps its height).
+    [[nodiscard]] ui::MapScreenLayout compute_layout() const;
+    // 3df6:1ef0 after a window that cuts the view opened, closed or changed its size: bounds, camera clamps, both
+    // markers (1177:07d0); closing redraws the map and, in the dual view, window 1's panel (4e91:038a).
+    void view_bounds_changed();
+    // The map window whose camera picks the cell under the mouse (map clicks, tools: 1e54:04a6 reads window
+    // 5c31:0326, window 1 in the dual view) and its viewport.
+    [[nodiscard]] int pick_window() const noexcept { return dual_ ? 1 : 0; }
+    [[nodiscard]] render::MapViewport pick_viewport() const noexcept;
     // Window 1's panel and both views anew, window 0's panel untouched (dual on, split, window 1's stage).
     void redraw_dual_panel();
     // SCHNELLGANG: speed 80 with the action counter running until Esc (main loop image 0x18E4).
@@ -550,6 +561,7 @@ private:
     bool dual_ = false;                   // DS:0x0EAA
     std::int32_t split_ = kDefaultSplit;  // DS:0x0EA6
     int panel_window_ = 0;                // the window whose panel opened the current map-window window
+    std::int32_t view_cut_ = 0;           // rows the Umsatz bar takes off the map view (6a1a:4B24 = 448 - cut)
     bool fast_forward_ = false;
     int fast_forward_speed_ = 0;                 // DS:0x0EC8 - 1: the speed before SCHNELLGANG
     int synced_view_level_ = -1;                 // the level last sent with SetViewLevel (-1: none yet)

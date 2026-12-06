@@ -8,6 +8,7 @@
 #include <array>
 #include <cstdint>
 #include <format>
+#include <optional>
 #include <string>
 
 #include "../tools/vehicle_ui.hpp"
@@ -130,91 +131,131 @@ void mark(render::Framebuffer8& fb, render::Rect box, bool selected) {
     }
 }
 
+// One panel's choice (DS:0x0EB8 + 2w bus flag, 0x0EC0 + 2w train, 0x0EC4 + 2w bus).
+struct Choice {
+    bool buses = false;
+    int train = 1;
+    int bus = 1;
+    [[nodiscard]] int shown() const noexcept { return buses ? bus : train; }
+    [[nodiscard]] int slot_of(int number) const noexcept {
+        return (buses ? static_cast<int>(net::kFirstBusSlot) : 0) + number - 1;
+    }
+};
+
+// Window 1's codes (its table DS:0x2DEE): TRAIN / BUS / info +5 (0xE1, 0xE2, 0xE4; 3df6:13c4 subtracts 5), the number
+// grid 50 further (0x196..., `1177:2f66(1, n)`).
+constexpr std::uint16_t kWindow1Choice = 5;
+constexpr std::int32_t kWindow1Grid = 50;
+
 class VehiclePanel final : public GameWindow {
 public:
     Step open(WindowContext& ctx) override {
         if (ctx.network() == nullptr) {
             return Step::close;  // title screen or no transport model: nothing to show
         }
-        draw(ctx);
+        draw_all(ctx);
         return Step::keep;
     }
 
     Step on_event(WindowContext& ctx, std::uint16_t code) override {
-        const Geometry g = geometry(ctx);
-        bool picked = false;
-        if (code >= kEvTrains && code <= kEvLastChoice) {
-            // At stage <= 2 either button toggles the choice, at stage 3 each sets its own (ui.md 10).
-            if (code == kEvTrains || code == kEvBuses) {
-                buses_ = g.stage >= 3 ? code == kEvBuses : !buses_;
+        for (int w = 0; w < 2; ++w) {
+            const std::optional<Geometry> g = geometry(ctx, w);
+            if (!g) {
+                continue;
             }
-        } else if (code >= kTrainKind + 246 && code < kTrainKind + 246 + kTrainSlots) {
-            train_ = code - (kTrainKind + 246) + 1;
-            buses_ = false;
-            picked = true;
-        } else if (code >= kBusKind + 246 && code < kBusKind + 246 + kBusSlots) {
-            bus_ = code - (kBusKind + 246) + 1;
-            buses_ = true;
-            picked = true;
-        } else if (code != kEvInfo) {
+            const auto choice = static_cast<std::uint16_t>(w == 1 ? kWindow1Choice : 0);
+            const std::int32_t grid = w == 1 ? kWindow1Grid : 0;
+            Choice& c = choice_[static_cast<std::size_t>(w)];
+            bool picked = false;
+            if (code >= kEvTrains + choice && code <= kEvLastChoice + choice) {
+                // At stage <= 2 either button toggles the choice, at stage 3 each sets its own (ui.md 10).
+                if (code == kEvTrains + choice || code == kEvBuses + choice) {
+                    c.buses = g->stage >= 3 ? code == kEvBuses + choice : !c.buses;
+                }
+            } else if (code >= kTrainKind + grid + 246 && code < kTrainKind + grid + 246 + kTrainSlots) {
+                c.train = code - (kTrainKind + grid + 246) + 1;
+                c.buses = false;
+                picked = true;
+            } else if (code >= kBusKind + grid + 246 && code < kBusKind + grid + 246 + kBusSlots) {
+                c.bus = code - (kBusKind + grid + 246) + 1;
+                c.buses = true;
+                picked = true;
+            } else if (code != kEvInfo + choice) {
+                continue;
+            }
+            OA4_LOG_DEBUG("app", "vehicle panel {} event {:#x}: {} {}", w, code, c.buses ? "bus" : "train", c.shown());
+            draw(ctx, w);
+            if (picked) {
+                follow(ctx, w);
+            }
             return Step::keep;
-        }
-        OA4_LOG_DEBUG("app", "vehicle panel event {:#x}: {} {}", code, buses_ ? "bus" : "train", shown());
-        draw(ctx);
-        if (picked) {
-            follow(ctx);
         }
         return Step::keep;
     }
 
-    void on_screen_redraw(WindowContext& ctx) override { draw(ctx); }
+    void on_screen_redraw(WindowContext& ctx) override { draw_all(ctx); }
+    // 3df6:034e(w): the grid and info of that panel only (dual view on, window 1's stage or split, Umsatz closed).
+    void on_panel_redraw(WindowContext& ctx, int window) override { draw(ctx, window); }
 
     [[nodiscard]] bool modal() const noexcept override { return false; }
 
 private:
-    [[nodiscard]] int shown() const noexcept { return buses_ ? bus_ : train_; }
-
-    // 1177:2f66 after a number click: a vehicle on the map is brought into the middle of the main view (its head car).
-    void follow(WindowContext& ctx) const {
+    // 1177:2f66(w, n) after a number click: a vehicle on the map is brought into the middle of map window w's view.
+    void follow(WindowContext& ctx, int w) const {
         const net::Network* network = ctx.network();
         if (network == nullptr) {
             return;
         }
-        const net::Vehicle& v = network->vehicles.at(static_cast<std::size_t>(slot_of(shown())));
+        const Choice& c = choice_[static_cast<std::size_t>(w)];
+        const net::Vehicle& v = network->vehicles.at(static_cast<std::size_t>(c.slot_of(c.shown())));
         if (!v.on_map()) {
             return;
         }
         const net::Car& head = v.cars[0];
-        ctx.follow_vehicle(head.x, head.y, static_cast<int>(head.level & 0x0FU));
+        ctx.follow_vehicle_in(w, head.x, head.y, static_cast<int>(head.level & 0x0FU));
     }
 
-    [[nodiscard]] static Geometry geometry(WindowContext& ctx) {
+    // Panel w's place; nullopt for window 1 outside the dual view.
+    [[nodiscard]] static std::optional<Geometry> geometry(WindowContext& ctx, int w) {
         Geometry g;
-        g.stage = std::clamp(ctx.satellite_stage(), 1, 3);
         const render::Size size = ctx.desktop().canvas().framebuffer().size();
-        g.x = ui::compute_map_screen_layout(size, g.stage).satellite_x;
+        if (w == 0) {
+            g.stage = std::clamp(ctx.satellite_stage(), 1, 3);
+            g.x = ui::compute_map_screen_layout(size, g.stage).satellite_x;
+            g.clip = size.w - kRightColumn;
+        } else {
+            const std::optional<WindowContext::PanelPlace> p = ctx.dual_panel();
+            if (!p) {
+                return std::nullopt;
+            }
+            g.stage = std::clamp(p->stage, 1, 3);
+            g.x = p->x_sat;
+            g.clip = g.x + ui::satellite_panel_width(g.stage) - kRightColumn;
+        }
         g.columns = g.stage == 3 ? 5 : (g.stage == 2 ? 2 : 0);
-        g.clip = size.w - kRightColumn;
         return g;
     }
 
-    void build_tables(const Geometry& g) {
+    void build_table(const Geometry& g, int w) {
         if (g.stage < 2) {
             return;
         }
+        const Choice& c = choice_[static_cast<std::size_t>(w)];
+        const auto choice = static_cast<std::uint16_t>(w == 1 ? kWindow1Choice : 0);
+        const std::int32_t kinds = w == 1 ? kWindow1Grid : 0;
         ui::HitTable t;
-        t.push_back(ui::make_box(ui::kHitAbsolute, kEvTrains, g.x + 8, kButtonY1, g.x + train_button_right(g.stage),
-                                 kButtonY2));
+        t.push_back(ui::make_box(ui::kHitAbsolute, kEvTrains + choice, g.x + 8, kButtonY1,
+                                 g.x + train_button_right(g.stage), kButtonY2));
         if (g.stage >= 3) {
-            t.push_back(ui::make_box(ui::kHitAbsolute, kEvBuses, g.x + 58, kButtonY1, g.x + 106, kButtonY2));
-            t.push_back(ui::make_box(ui::kHitAbsolute, kEvInfo, g.x + 58, kInfoY1, g.x + 106, kInfoY2));
+            t.push_back(ui::make_box(ui::kHitAbsolute, kEvBuses + choice, g.x + 58, kButtonY1, g.x + 106, kButtonY2));
+            t.push_back(ui::make_box(ui::kHitAbsolute, kEvInfo + choice, g.x + 58, kInfoY1, g.x + 106, kInfoY2));
         }
         ui::HitEntry grid;
-        grid.kind = buses_ ? kBusKind : kTrainKind;
+        grid.kind = (c.buses ? kBusKind : kTrainKind) + kinds;
         grid.columns = g.columns;
         grid.cell_w = kCellW;
         grid.gap_x = 1;
-        grid.rows = buses_ ? (kBusSlots + g.columns - 1) / g.columns : (kTrainSlots + g.columns - 1) / g.columns;
+        grid.rows = c.buses ? (kBusSlots + g.columns - 1) / g.columns : (kTrainSlots + g.columns - 1) / g.columns;
         grid.rows = std::min(grid.rows, 6);
         grid.cell_h = kCellH;
         grid.gap_y = 1;
@@ -225,34 +266,51 @@ private:
         add_hit_table(std::move(t));
     }
 
-    void draw(WindowContext& ctx) {
-        const Geometry g = geometry(ctx);
-        if (g.stage < 2) {
+    // The hit tables of both panels (window 1 only in the dual view).
+    void build_tables(WindowContext& ctx) {
+        close_fmt_windows(ctx);  // no A4.FMT window here: this only clears the old hit tables
+        for (int w = 0; w < 2; ++w) {
+            if (const std::optional<Geometry> g = geometry(ctx, w)) {
+                build_table(*g, w);
+            }
+        }
+    }
+
+    void draw_all(WindowContext& ctx) {
+        build_tables(ctx);
+        paint(ctx, 0);
+        paint(ctx, 1);
+    }
+
+    void draw(WindowContext& ctx, int w) {
+        build_tables(ctx);
+        paint(ctx, w);
+    }
+
+    void paint(WindowContext& ctx, int w) {
+        const std::optional<Geometry> g = geometry(ctx, w);
+        if (!g || g->stage < 2) {
             return;
         }
         ui::Desktop& desk = ctx.desktop();
         const ui::CursorPause pause(desk);
         const bool hovered = desk.hover().suspend(desk.canvas());
-        close_fmt_windows(ctx);  // no A4.FMT window here: this only clears the old hit tables
-        build_tables(g);
         const net::Network* network = ctx.network();
-        draw_grid(desk, g, network, ctx.vehicle_texts());
-        draw_marks(desk, g);
-        if (g.stage >= 3) {
-            draw_info(desk, g, network, ctx);
+        const Choice& c = choice_[static_cast<std::size_t>(w)];
+        draw_grid(desk, *g, c, network, ctx.vehicle_texts());
+        draw_marks(desk, *g, c);
+        if (g->stage >= 3) {
+            draw_info(desk, *g, c, network, ctx);
         }
         desk.hover().resume(desk.canvas(), hovered);
     }
 
-    [[nodiscard]] int slot_of(int number) const noexcept {
-        return (buses_ ? static_cast<int>(net::kFirstBusSlot) : 0) + number - 1;
-    }
-
     // 1822:1ada: one 19 x 15 cell per slot with its number and, for a bought vehicle, the model colour underlined.
-    void draw_grid(ui::Desktop& desk, const Geometry& g, const net::Network* network, const VehicleTexts& texts) const {
+    static void draw_grid(ui::Desktop& desk, const Geometry& g, const Choice& c, const net::Network* network,
+                          const VehicleTexts& texts) {
         ui::Canvas& canvas = desk.canvas();
         const formats::BitmapFont* digits = desk.resources().fonts.asc08l;
-        const int total = buses_ ? kBusSlots : kTrainSlots;
+        const int total = c.buses ? kBusSlots : kTrainSlots;
         const int rows = 6;
         for (int row = 0; row < rows; ++row) {
             for (int col = 0; col < g.columns; ++col) {
@@ -267,7 +325,7 @@ private:
                     continue;
                 }
                 const net::Vehicle* v =
-                    network != nullptr ? &network->vehicles.at(static_cast<std::size_t>(slot_of(n))) : nullptr;
+                    network != nullptr ? &network->vehicles.at(static_cast<std::size_t>(c.slot_of(n))) : nullptr;
                 if (digits != nullptr && x < g.clip) {
                     const std::uint8_t colour = v != nullptr && v->on_map() ? kOnMapText : kOffMapText;
                     if (n < 10) {
@@ -291,14 +349,14 @@ private:
     }
 
     // 1822:1362 on the choice buttons and the number cells.
-    void draw_marks(ui::Desktop& desk, const Geometry& g) const {
+    static void draw_marks(ui::Desktop& desk, const Geometry& g, const Choice& c) {
         render::Framebuffer8& fb = desk.canvas().framebuffer();
-        mark(fb, {g.x + 8, kButtonY1, train_button_right(g.stage) - 8 + 1, kButtonY2 - kButtonY1 + 1}, !buses_);
+        mark(fb, {g.x + 8, kButtonY1, train_button_right(g.stage) - 8 + 1, kButtonY2 - kButtonY1 + 1}, !c.buses);
         if (g.stage >= 3) {
-            mark(fb, {g.x + 58, kButtonY1, 49, kButtonY2 - kButtonY1 + 1}, buses_);
+            mark(fb, {g.x + 58, kButtonY1, 49, kButtonY2 - kButtonY1 + 1}, c.buses);
         }
-        const int n = shown() - 1;
-        const int total = buses_ ? kBusSlots : kTrainSlots;
+        const int n = c.shown() - 1;
+        const int total = c.buses ? kBusSlots : kTrainSlots;
         if (n >= 0 && n < total && g.columns > 0) {
             const int row = n / g.columns;
             const int col = n % g.columns;
@@ -309,18 +367,17 @@ private:
     }
 
     // 1822:2026 kinds 0 and 1 at stage 3 (labels at x_sat + 7, values to x_sat + 96; an empty slot shows dashes).
-    void draw_info(ui::Desktop& desk, const Geometry& g, const net::Network* network, WindowContext& ctx) const {
+    static void draw_info(ui::Desktop& desk, const Geometry& g, const Choice& c, const net::Network* network,
+                          WindowContext& ctx) {
         if (desk.resources().fonts.asc16l == nullptr || !ctx.vehicle_texts().loaded() || network == nullptr) {
             return;
         }
-        const net::Vehicle& v = network->vehicles.at(static_cast<std::size_t>(slot_of(shown())));
+        const net::Vehicle& v = network->vehicles.at(static_cast<std::size_t>(c.slot_of(c.shown())));
         tools::draw_vehicle_values(ctx, &v, 0, g.x + 7, 268 + 20, kPanelBg, true);
         tools::draw_vehicle_values(ctx, &v, 1, g.x + 7, 328 + 20, kPanelBg, true);
     }
 
-    bool buses_ = false;
-    int train_ = 1;
-    int bus_ = 1;
+    std::array<Choice, 2> choice_{};
 };
 
 }  // namespace

@@ -23,6 +23,7 @@
 #include "oa4/sim/commands/execute.hpp"
 #include "oa4/sim/game_state.hpp"
 #include "oa4/world/game_tables.hpp"
+#include "tools/building_tools.hpp"
 
 namespace oa4::app {
 
@@ -181,11 +182,9 @@ public:
     }
     void open_legacy(LegacyWindow window) override { app_.open_legacy_window(window); }
     void redraw_map() override { app_.map_dirty_ = app_.screen_ == Screen::map; }
-    void view_bounds_changed() override {
-        // The remake's map view does not shrink under a window yet (the original recomputes the camera bounds,
-        // 3df6:1ef0); the view is drawn again.
-        OA4_LOG_DEBUG("app", "view bounds changed by a window");
-        app_.map_dirty_ = app_.screen_ == Screen::map;
+    void view_bounds_changed() override { app_.view_bounds_changed(); }
+    [[nodiscard]] render::Rect map_view_rect() const override {
+        return app_.screen_ == Screen::map ? app_.layout_.map_view : WindowContext::map_view_rect();
     }
     void play_sound(std::string_view clip) override { static_cast<void>(app_.audio_->play_clip(clip)); }
     audio::AudioService* audio() override { return app_.audio_.get(); }
@@ -221,12 +220,26 @@ public:
         if (app_.screen_ != Screen::map) {
             return std::nullopt;
         }
-        return app_.map_viewport();  // zoom and magnification as drawn
+        // Zoom and magnification as drawn; in the dual view the window the original picks in (window 1, ui.md 4.4.2).
+        return app_.pick_viewport();
     }
     render::Magnifier map_magnifier() override { return app_.magnifier(); }
     void paint_map(render::Rect clip) override {
         if (!app_.desk_ || app_.screen_ != Screen::map) {
             return;
+        }
+        if (app_.dual_) {
+            // The tools work in window 1 in the dual view (ui.md 4.4.2): its part of the clip is drawn again.
+            const render::Rect part = render::intersect(app_.window_rect(1), clip);
+            if (!part.empty() && app_.res_.painter != nullptr && app_.session_) {
+                const ui::CursorPause pause(*app_.desk_);
+                const bool hovered = app_.desk_->hover().suspend(app_.desk_->canvas());
+                render::MapViewport view = app_.window_viewport(1);
+                view.redraw = part;
+                app_.canvas_.fill_rect(part, 0);
+                app_.res_.painter->draw(app_.canvas_, app_.session_->map_data(), view);
+                app_.desk_->hover().resume(app_.desk_->canvas(), hovered);
+            }
         }
         const render::Rect& v = app_.layout_.map_view;  // canvas pixels, also when magnified
         const std::int32_t x1 = std::max(v.x, clip.x);
@@ -259,7 +272,7 @@ public:
         if (r.after) {
             const world::MapData before = app_.session_->map_data();
             MapPainter* painter = app_.res_.painter;
-            render_preview(p, before, *r.after, app_.map_viewport(), app_.magnifier(), clip,
+            render_preview(p, before, *r.after, app_.pick_viewport(), app_.magnifier(), clip,
                            [painter](render::Framebuffer8& fb, const world::MapData& map,
                                      const render::MapViewport& view) { painter->draw(fb, map, view); });
         }
@@ -277,7 +290,7 @@ public:
         MapPreview p;
         const world::MapData before = app_.session_->map_data();
         MapPainter* painter = app_.res_.painter;
-        render_preview(p, before, *after, app_.map_viewport(), app_.magnifier(), clip,
+        render_preview(p, before, *after, app_.pick_viewport(), app_.magnifier(), clip,
                        [painter](render::Framebuffer8& fb, const world::MapData& map, const render::MapViewport& view) {
                            painter->draw(fb, map, view);
                        });
@@ -351,22 +364,38 @@ public:
                      app_.camera_.cell_x, app_.camera_.cell_y);
     }
 
-    void follow_vehicle(int x, int y, int level) override {
-        // 1177:2f66: column = x - (view columns x zoom) / 2 - 1 (+ (32 - view x) / 32 x zoom, 0 for the view at
-        // x 32), row = y - 2 level - (view rows x zoom) / 2; the map is redrawn only when the view moved.
-        const render::Rect view = app_.layout_.map_view;
-        render::Camera cam = app_.camera_;
-        cam.cell_x = x - (view.w / 32) / 2 - 1;
-        cam.cell_y = y - 2 * level - (view.h / 8) / 2;
-        cam.offset = {};
-        cam = render::clamp_camera(cam, app_.bounds());
-        if (cam == app_.camera_) {
+    void follow_vehicle(int x, int y, int level) override { follow_vehicle_in(0, x, y, level); }
+    void follow_vehicle_in(int window, int x, int y, int level) override {
+        if (app_.screen_ != Screen::map || (window == 1 && !app_.dual_)) {
             return;
         }
-        app_.camera_ = cam;
-        app_.map_dirty_ = app_.screen_ == Screen::map;
-        OA4_LOG_INFO("app", "map view follows the vehicle at ({}, {}) level {}: camera ({}, {})", x, y, level,
-                     cam.cell_x, cam.cell_y);
+        // 1177:2f66 (maps.md "Vehicle follow"): column = ((32 - l) / 32) z + x - (((r - l) / 32) z) / 2 - 1, row =
+        // y - 2 level - (((b - t) / 8) z) / 2 with the window's rectangle l..r, t..b and zoom z (C division); the
+        // map is redrawn and the marker moved only when the view moved.
+        const render::Rect view = app_.window_rect(window);
+        const int z = app_.views_[static_cast<std::size_t>(window)].zoom == 2 ? 2 : 1;
+        render::Camera& now = app_.window_camera(window);
+        render::Camera cam = now;
+        cam.cell_x = ((32 - view.x) / 32) * z + x - ((view.w / 32) * z) / 2 - 1;
+        cam.cell_y = y - 2 * (level & 15) - ((view.h / 8) * z) / 2;
+        cam.offset = {};
+        cam = render::clamp_camera(cam, window == 0 ? app_.bounds() : app_.window_bounds(1));
+        if (cam == now) {
+            return;
+        }
+        now = cam;
+        app_.map_dirty_ = true;
+        if (app_.desk_) {
+            app_.move_marker(window);  // 1177:30dc
+        }
+        OA4_LOG_INFO("app", "map window {} follows the vehicle at ({}, {}) level {}: camera ({}, {})", window, x, y,
+                     level, cam.cell_x, cam.cell_y);
+    }
+    [[nodiscard]] std::optional<PanelPlace> dual_panel() const override {
+        if (app_.screen_ != Screen::map || !app_.dual_) {
+            return std::nullopt;
+        }
+        return PanelPlace{.x_sat = app_.panel_geometry(1).x_sat, .stage = app_.views_[1].stage};
     }
 
 private:
@@ -506,6 +535,7 @@ void GameApp::rebuild_desktop() {
     }
     windows_ = WindowHost{};
     game_windows_.drop();
+    view_cut_ = 0;
     reset_flow();
     if (picture_show_.is_open()) {
         // Its saved background belongs to the old canvas: the show ends, its message still comes.
@@ -542,6 +572,7 @@ void GameApp::enter_title_screen() {
     }
     windows_ = WindowHost{};
     game_windows_.drop();
+    view_cut_ = 0;
     mod_dialogs_.clear();  // the ui scripts belong to the game that ended
     shown_mod_dialog_.reset();
     palette_override_.reset();
@@ -828,6 +859,7 @@ void GameApp::enter_map_screen() {
         }
         dual_ = m.dual;
         split_ = m.split;
+        tools::set_building_choices(session_->tool_choices());  // the game's own (AV 0x0106, 0x00C8)
         sats_ = {};
         synced_view_level_ = -1;
         fast_forward_ = false;
@@ -846,6 +878,7 @@ void GameApp::enter_map_screen() {
     mod_dialogs_.clear();  // dialogs of an earlier game's ui scripts
     shown_mod_dialog_.reset();
     game_windows_.drop();  // the screen is drawn anew: saved backgrounds of open windows are void
+    view_cut_ = 0;
     palette_override_.reset();
     if (intro_due_) {
         intro_due_ = false;
@@ -1116,8 +1149,12 @@ std::vector<ui::HitTable> GameApp::map_tables() const {
     if (dual_) {
         t.push_back(panel_hit_table(1, panel_geometry(1)));
     }
-    // Map view (DS:0x2AA0).
-    t.push_back({make_box(abs, code::map_view, mv.x, mv.y, mv.x + mv.w - 1, mv.y + mv.h - 1), ui::HitEntry{}});
+    // Map view (DS:0x2AA0). In the dual view the original picks with window 1's camera (1e54:04a6 reads window
+    // 5c31:0326 = 1): a click on window 0's map finds nothing there (verified in DOSBox, COMO: a station opens its
+    // window from window 1 only), so the box covers window 1.
+    const render::Rect pick = dual_ ? window_rect(1) : mv;
+    t.push_back(
+        {make_box(abs, code::map_view, pick.x, pick.y, pick.x + pick.w - 1, pick.y + pick.h - 1), ui::HitEntry{}});
     return t;
 }
 
@@ -1126,7 +1163,7 @@ void GameApp::draw_full_map_screen() {
     if (hd_on_) {
         layers_.reset(canvas_.size());  // everything is drawn again: old tags would name pictures that are gone
     }
-    layout_ = ui::compute_map_screen_layout(canvas_.size(), views_[0].stage);
+    layout_ = compute_layout();
     if (dual_) {
         layout_.map_view = window_rect(0);
     }
