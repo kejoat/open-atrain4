@@ -2,19 +2,25 @@
 // data. Pixel tests of the tool windows at Classic 640 x 480 (the selected mode button and variant icon green, the
 // price box with its "-" and its number at x 108, the office tool's storey rows, the land legend), and the behaviour: a
 // click issues the same building_place / building_remove / land_buy / land_sell command the sim's own tests use and
-// leaves the same world as that command run directly; refusals show the original's message.
+// leaves the same world as that command run directly; refusals show the original's message. Remake extras (#78): the
+// ghost of the building (red on an occupied site), the build-over total under Shift, and the original's hover without.
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cstdlib>
+#include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
 
+#include "../../../src/app/src/tools/ghost.hpp"
 #include "../../../src/app/src/tools/tool_session.hpp"
 #include "../../sim/build_test_util.hpp"
 #include "../../ui/ui_test_support.hpp"
+#include "oa4/app/session.hpp"
+#include "oa4/app/windows/map_preview.hpp"
 #include "oa4/app/windows/registry.hpp"
 #include "oa4/app/windows/window_manager.hpp"
 #include "oa4/render/camera.hpp"
@@ -120,6 +126,34 @@ formats::A4Fmt tool_fmt() {
     return make_fmt(100, {hotel_window(), office_window(), land_window(), airport_window()});
 }
 
+// The ghost's test painter: every cell's flat diamond at level 3 in a colour of its sprites and MA byte (a catalogue
+// row changed in place keeps its index, so the sprites themselves, not the cell type, tell the buildings apart).
+void paint_cells(render::Framebuffer8& fb, const world::MapData& map, const render::MapViewport& view) {
+    static const std::vector<std::uint8_t> mh(static_cast<std::size_t>(world::kMapCells), 0);
+    for (int y = 0; y < world::kMapSize; ++y) {
+        for (int x = 0; x < world::kMapSize; ++x) {
+            const render::Diamond d = render::cell_diamond(view, mh, {x, y}, 3);
+            const auto& [top, left, right, bottom] = d.corner;
+            if (right.x < view.redraw.x || left.x >= view.redraw.x + view.redraw.w || bottom.y < view.redraw.y ||
+                top.y >= view.redraw.y + view.redraw.h) {
+                continue;
+            }
+            int v = map.ma_raw(x, y) * 7;
+            for (const world::CellSprite& s : map.sprites_at(x, y, false)) {
+                v += s.id * 29 + s.level * 3;
+            }
+            const auto colour = static_cast<std::uint8_t>(0x40 + v % 0x70);
+            for (std::int32_t py = top.y; py <= bottom.y; ++py) {
+                for (std::int32_t px = left.x; px <= right.x; ++px) {
+                    if (view.redraw.contains({px, py}) && render::diamond_contains(d, {px, py})) {
+                        fb.put({px, py}, colour);
+                    }
+                }
+            }
+        }
+    }
+}
+
 class ToolContext final : public app::WindowContext {
 public:
     ToolContext()
@@ -162,6 +196,40 @@ public:
     render::Magnifier map_magnifier() override { return {kView, magnify}; }
     std::int32_t magnify = 1;  // 2: the map view magnified 2x (render/magnify.hpp)
     void paint_map(render::Rect clip) override { paints.push_back(clip); }
+    const sim::GameState* game_state() override { return &world.state; }
+
+    // The ghost preview (remake extra P2, #78) like the game's: commands and network changes on copies, drawn by the
+    // test painter; no palette, so the ghost is the dither (refused: kGhostRefusedInk on the odd pixels).
+    bool ghost_preview() override { return ghost; }
+    std::optional<app::MapPreview> preview_map(const cmd::Command& c, bool free, render::Rect clip) override {
+        app::MapPreview p;
+        std::optional<world::MapData> after;
+        p.result = cmd::preview(c, target(), free,
+                                [&](const cmd::Target& t) { after = app::network_map_data(*t.net, av, "test"); });
+        if (after) {
+            app::render_preview(p, app::network_map_data(world.net, av, "test"), *after, *map_viewport(),
+                                map_magnifier(), clip, paint_cells);
+        }
+        (free ? last_free : last) = p;
+        return p;
+    }
+    std::optional<app::MapPreview> preview_network(const std::function<void(tr::Network&)>& change,
+                                                   render::Rect clip) override {
+        tr::Network copy = world.net;
+        change(copy);
+        app::MapPreview p;
+        app::render_preview(p, app::network_map_data(world.net, av, "test"), app::network_map_data(copy, av, "test"),
+                            *map_viewport(), map_magnifier(), clip, paint_cells);
+        ++sketches;
+        last_sketch = p;
+        return p;
+    }
+    bool ghost = false;
+    std::vector<std::uint8_t> av = std::vector<std::uint8_t>(7168, 0);
+    app::MapPreview last;         // the last preview of the command
+    app::MapPreview last_free;    // ... of its free run
+    app::MapPreview last_sketch;  // ... of the building as if the site were clear
+    int sketches = 0;
 
     cmd::Target target() {
         return {
@@ -639,4 +707,136 @@ TEST_CASE("land tool: the hover price is the building tools' preview, also on ow
           static_cast<int>(std::count_if(owned_cells.begin(), owned_cells.end(), [](char ch) { return ch != ' '; })));
     ctx.click(cell_point(a), ui::Button::right);
     CHECK(ctx.manager.empty());
+}
+
+// --- remake extra P2: the building tools' ghost and the build-over price (#78) ---
+
+namespace {
+
+// Pixels of colour `ink` inside the diamond box of `cell` (left of the reason box, which starts 16 pixels below the
+// mouse).
+int ink_at_cell(const ToolContext& ctx, sim::transport::Cell cell, std::uint8_t ink) {
+    const render::Point p = cell_point(cell);
+    int n = 0;
+    for (std::int32_t y = p.y - 7; y <= p.y + 7; ++y) {
+        for (std::int32_t x = p.x - 15; x <= p.x + 15; ++x) {
+            n += ctx.at(x, y) == ink ? 1 : 0;
+        }
+    }
+    return n;
+}
+
+// Ink columns of `value` in the price box (test digits: one column per digit cell).
+int digit_cells(std::int32_t value) {
+    const std::string cells = ui::number_cells(value, 11, ui::number_format::box);
+    return static_cast<int>(std::count_if(cells.begin(), cells.end(), [](char ch) { return ch != ' '; }));
+}
+
+constexpr std::uint8_t kRefusedInk = app::tools::kGhostRefusedInk;
+const sim::transport::Cell kTown{38, 50};
+
+}  // namespace
+
+TEST_CASE("building tools: the ghost is the building at its footprint, red on a town building's site (#78)",
+          "[app][tools][g2c][ghost]") {
+    ToolContext ctx;
+    ctx.ghost = true;
+    open_hotel(ctx);
+    ctx.world.pile(42, 40);
+    ctx.move(cell_point({40, 40}));
+    REQUIRE(ctx.last.result.ok());
+    REQUIRE(ctx.last.has_picture());
+    CHECK(map_changed(ctx) > 60 + 50);  // the outline (60 pixels) and the building
+    CHECK(ink_at_cell(ctx, {40, 40}, kRefusedInk) == 0);
+    CHECK(price_ink_columns(ctx, kPriceRow) >= 3);  // the build price, as in the original
+    CHECK(ctx.sketches == 0);
+
+    // A town department store: the original refuses the site (and so does the free run); the ghost is the hotel as if
+    // the site were clear, in red. The price box keeps the original's dash.
+    REQUIRE(ctx.world.net.map.set_cell_sprite(kTown.x, kTown.y, 3, 0xF4));
+    ctx.move(cell_point(kTown));
+    CHECK_FALSE(ctx.last.result.ok());
+    CHECK_FALSE(ctx.last_free.result.ok());
+    CHECK(ctx.sketches == 1);
+    REQUIRE(ctx.last_sketch.has_picture());
+    CHECK(ink_at_cell(ctx, kTown, kRefusedInk) > 40);
+    CHECK(price_ink_columns(ctx, kPriceRow) == 1);
+    CHECK(ctx.world.net.map.cell_sprite(kTown.x, kTown.y, 3) == 0xF4);  // the game's map is untouched
+    ctx.move({300, 40});
+    ctx.click(cell_point(kTown), ui::Button::right);
+    CHECK(ctx.manager.empty());
+}
+
+TEST_CASE("building tools: Shift with the build-over extra shows the buy-out total at once (#78)",
+          "[app][tools][g2c][ghost]") {
+    ToolContext ctx;
+    ctx.ghost = true;
+    open_hotel(ctx);
+    ctx.world.pile(kTown.x + 2, kTown.y);
+    REQUIRE(ctx.world.net.map.set_cell_sprite(kTown.x, kTown.y, 3, 0xF4));
+    ctx.move(cell_point(kTown));
+    REQUIRE(price_ink_columns(ctx, kPriceRow) == 1);
+    const int checks = ctx.checks;
+
+    // Shift goes down while the mouse rests: the cell is checked again as building_replace.
+    ctx.build_over = true;
+    ctx.run();
+    CHECK(ctx.checks == checks + 1);
+    const cmd::BuildingReplace over{.tool = 12, .variant = 0, .x = kTown.x, .ys = kTown.y - 6, .view_level = 15};
+    const cmd::Result total = cmd::validate(over, ctx.target());
+    REQUIRE(total.ok());
+    CHECK(total.amount > 2 * kPrice * 1000);  // building, land, purchase and removal
+    CHECK(price_ink_columns(ctx, kPriceRow) == digit_cells(total.amount));
+    REQUIRE(ctx.last.result.ok());
+    CHECK(ctx.last.has_picture());
+    CHECK(ink_at_cell(ctx, kTown, kRefusedInk) == 0);  // placeable now: no red
+
+    // The cash cannot pay it: the total stays in the box, the ghost turns red (the replacement as if paid).
+    ctx.world.state.cash = 10;
+    ctx.move(cell_point({kTown.x + 1, kTown.y + 2}));
+    ctx.move(cell_point(kTown));
+    const cmd::Result poor = cmd::validate(over, ctx.target());
+    REQUIRE(poor.reason == cmd::Reason::cannot_afford);
+    CHECK(poor.amount == total.amount);
+    CHECK(price_ink_columns(ctx, kPriceRow) == digit_cells(total.amount));
+    CHECK(ink_at_cell(ctx, kTown, kRefusedInk) > 40);
+
+    // Shift released: the original's dash again.
+    ctx.build_over = false;
+    ctx.run();
+    CHECK(price_ink_columns(ctx, kPriceRow) == 1);
+    ctx.click(cell_point(kTown), ui::Button::right);
+    CHECK(ctx.manager.empty());
+}
+
+TEST_CASE("building tools: the office tower's ghost over a town building (#78)", "[app][tools][g2c][ghost]") {
+    ToolContext ctx;
+    ctx.ghost = true;
+    REQUIRE(ctx.open("tool_office"));
+    ctx.click({16 + 6 + 50, 16 + 342 + 10});  // BAUEN
+    ctx.click({16 + 6 + 30, 16 + 95 + 20});   // row 0
+    REQUIRE(ctx.world.net.map.set_cell_sprite(kTown.x, kTown.y, 3, 0xF4));
+    ctx.move(cell_point(kTown));
+    CHECK_FALSE(ctx.last.result.ok());
+    REQUIRE(ctx.sketches == 1);
+    CHECK(ctx.last_sketch.has_picture());
+    CHECK(ink_at_cell(ctx, kTown, kRefusedInk) > 40);
+    ctx.click(cell_point(kTown), ui::Button::right);
+    CHECK(ctx.manager.empty());
+}
+
+TEST_CASE("building tools: with BAUVORSCHAU and the extra off the hover is the original's (#78)",
+          "[app][tools][g2c][ghost][vanilla]") {
+    ToolContext ctx;
+    open_hotel(ctx);
+    REQUIRE(ctx.world.net.map.set_cell_sprite(kTown.x, kTown.y, 3, 0xF4));
+    ctx.move(cell_point(kTown));
+    CHECK(map_changed(ctx) == 60);  // the outline only
+    CHECK(price_ink_columns(ctx, kPriceRow) == 1);
+    CHECK(ctx.sketches == 0);
+    const std::vector<std::uint8_t> shown(ctx.fb.pixels().begin(), ctx.fb.pixels().end());
+    const int checks = ctx.checks;
+    ctx.run();  // a resting mouse checks nothing again
+    CHECK(ctx.checks == checks);
+    CHECK(std::vector<std::uint8_t>(ctx.fb.pixels().begin(), ctx.fb.pixels().end()) == shown);
 }

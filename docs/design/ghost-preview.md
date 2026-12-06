@@ -11,6 +11,17 @@ decision 2026-12-05: post-1.0 extras may be built now).
 - **Refused**: the same object **tinted red**, without any text on hover: as in the original, the reason is the
   message box a click shows (issue #77). When the object cannot even be computed (blocked ground), the footprint cells
   are tinted red instead.
+- **Building tools on an occupied site** (#78; hotel, office, leisure, landmarks, factories, airport, …, over a town
+  building, a landmark, a station): the building's own sprite at its real footprint, **red**, drawn as if the site were
+  clear. Before #78 only the cursor cell was tinted red, because the free run refuses an occupied site just like the
+  click. Only track on the level, water and slopes still give the red footprint. The price box keeps the original's
+  `-` there.
+- **Build over** (P1, Optionen *Überbauen (Shift)* on, Shift held; [`../spec/transport.md`](../spec/transport.md)
+  3.8.5g): the replacement as it would stand (normal when it goes through, red when refused). The tool window's own
+  price box (the white field under BAUEN / ENTFERNEN) shows the **total** – building, land, purchase and removal of
+  the replaced buildings – also when the cash cannot pay it (the vanilla box shows `-` for a cash refusal). Pressing or
+  releasing Shift updates the cursor cell at once, without moving the mouse. With the extra off (the default) Shift
+  does nothing: that is why the owner's build 7 showed neither a ghost nor a cost over town buildings.
 - **Removing**: the part that would disappear is **highlighted** (amber tint, mixed with what stays behind it); red
   when the removal would be refused. The rail / road tools, which show no cursor before a press in
   the original, highlight the piece a click would remove.
@@ -58,6 +69,11 @@ No second rule set and no second sprite path:
 3. **Refusals.** When the command is refused, the tool asks for the same command with `free = true` — the map
    editor's path of the same validation, without the cash, booking and material tests. If that passes, its picture is
    drawn red; otherwise the footprint is tinted. No reason text is drawn: the click shows the original's message box.
+   A building command (`building_place`,
+   `building_replace`) whose free run fails too gets its picture from `sim::city::building_sketch` (#78) on copies of
+   the city and the network (`WindowContext::preview_network`): every cell of the area at the ground pick's level whose
+   sprite the build mode does not keep (anything but ground, fields, houses, water, below the ground) becomes own land,
+   a tower there loses its storeys, then the free click runs. Display only; nothing of the game changes.
 4. **Drawing** (`src/app/src/tools/ghost.{hpp,cpp}`). The canvas is 8-bit indexed, so there is no alpha:
    - `PaletteMixer` computes each mix as the palette entry nearest (squared RGB distance) to the mixed colour, once per
      pair, cached for the current screen palette (a new palette - hour, season - builds a new cache). Mixes:
@@ -83,11 +99,14 @@ a column band; refusals one more of each.
 | `app/windows/map_preview.hpp` | `MapPreview` (a `render::GhostPicture` with the result), `render_preview` |
 | `app/windows/game_window.hpp` | `WindowContext::ghost_preview`, `preview_map` |
 | `render/ghost.hpp` | `PaletteMixer`, `SavedPixels`, `draw_ghost`, `tint_points`, `changed_cells`, `render_ghost_picture` (shared with the map editor) |
-| `app/src/tools/ghost.hpp` | `plan_ghost`, `GhostOverlay` |
+| `sim/city/buildings.hpp` | `building_sketch` (a refused building as if its site were clear, #78) |
+| `app/src/tools/ghost.hpp` | `plan_ghost`, `building_sketch_preview`, `GhostOverlay` |
+| `app/src/tools/building_tools.cpp` | price box with the build-over total (also on a cash refusal), #78 |
 | `editor_ui/ghost.hpp` | the map editor's ghost (`EditorGhost`, #65): dry run with `Document::try_command(c, &after)`, the same pixels |
 | `app/src/tools/tool_session.cpp` | `MapToolWindow::show_ghost`, layering with the outline |
 | `app/src/tools/track_tools.cpp` | hover start piece of the straight drags (`show_start_ghost`, #31) |
 | `app/src/windows/station_window.cpp` | VERGR / VERKL hover preview |
+| `tests/app/tools/building_tools_test.cpp` `[ghost]`, `tests/sim/city_buildings_test.cpp` `[ghost]` | building ghost valid / red on a town building (hotel, office tower), Shift total without moving, total on a cash refusal, hover unchanged with the extras off (#78); `building_sketch` |
 | `tests/app/tools/ghost_preview_test.cpp` | mixes, styles and restore, changed cells, station tool valid / refused / removal, rail drag, hover start piece of every track tool valid / refused and its direction (#31), station stages, super-project finished line (#32), vanilla identity |
 
 ## Open points

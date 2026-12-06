@@ -1694,6 +1694,14 @@ empty = no price before placing (track, road, tunnel, bridge, S-Bahn show it onl
 5-3-1; water projects 2 x 2, 4 x 4, 3 x 3), price from the command check, placement on the press, the land rectangle like
 the drags (press = start, release or next click = end). *Hypotheses:* a click on a row's figure selects the row and steps
 its storeys word up to the limit then back to 1; the row pictures and the I icons are drawn (2.10); the price of a purchase the cash cannot pay shows "-" because the check carries no amount for it.
+**Remake extras on the building tools (#78, off in the vanilla reference).** With BAUVORSCHAU the cursor shows the
+building's own sprite at its real footprint (normal where it fits, red where refused; on an occupied site – a town
+building, a landmark, a station – as if the site were clear, `sim::city::building_sketch`), see
+[`../design/ghost-preview.md`](../design/ghost-preview.md). With *Überbauen (Shift)* on and Shift held the price box
+shows the `building_replace` total (building + land + purchase + removal of the replaced buildings,
+[`transport.md`](transport.md) 3.8.5g), also when the cash cannot pay it; Shift down / up re-checks the cursor cell
+without a mouse move. Without the extras the hover is the original's: outline, the build price where the item fits,
+"-" elsewhere.
 
 ### 16.4 Vehicle tools (1, 2, 6, 7) and schedules (4, 9) *(code; data: transport.md 6.1, 6.2, 4.6, 4.10)*
 

@@ -156,6 +156,7 @@ private:
     std::int32_t price_x_ = 0x6C;  // 454e:22f8: last cell of the price field
     std::int32_t price_dy_ = 2;
     std::optional<ScreenCell> cursor_{};
+    bool build_over_ = false;   // WindowContext::build_over_held() at the last on_cursor
     bool pressed_ = false;      // a press on the map was reported and the button is still down
     bool button_held_ = false;  // the same for a button of the window
     std::vector<render::Point> outline_;

@@ -2,11 +2,55 @@
 #include "ghost.hpp"
 
 #include <algorithm>
+#include <variant>
 
 #include "oa4/core/log.hpp"
+#include "oa4/sim/city/buildings.hpp"
 #include "oa4/ui/desktop.hpp"
 
 namespace oa4::app::tools {
+
+std::optional<MapPreview> building_sketch_preview(WindowContext& ctx, const sim::cmd::Command& command,
+                                                  render::Rect clip) {
+    std::optional<sim::city::BuildingRequest> req;
+    const auto request = [](const auto& c) {
+        return sim::city::BuildingRequest{.tool = c.tool,
+                                          .variant = c.variant,
+                                          .group = c.group,
+                                          .storeys = c.storeys,
+                                          .remove = false,
+                                          .x = c.x,
+                                          .ys = c.ys,
+                                          .view_level = c.view_level};
+    };
+    if (const auto* place = std::get_if<sim::cmd::BuildingPlace>(&command)) {
+        req = request(*place);
+    } else if (const auto* over = std::get_if<sim::cmd::BuildingReplace>(&command)) {
+        req = request(*over);
+    }
+    const sim::city::City* model = ctx.city_model();
+    const sim::GameState* state = ctx.game_state();
+    if (!req || model == nullptr || state == nullptr) {
+        return std::nullopt;
+    }
+    bool built = false;
+    std::optional<MapPreview> p = ctx.preview_network(
+        [&](sim::transport::Network& net) {
+            // Copies: the sketch clears cells and books a subsidiary (no rng, no news: the free click draws none).
+            sim::city::City city = *model;
+            city.net = &net;
+            city.rng = nullptr;
+            sim::GameState copy = *state;
+            built = sim::city::building_sketch(city, copy, *req).ok();
+        },
+        clip);
+    if (!built || !p || !p->has_picture()) {
+        OA4_LOG_TRACE("app", "ghost preview: no sketch of {} ({})", sim::cmd::to_string(command),
+                      built ? "no picture" : "refused");
+        return std::nullopt;
+    }
+    return p;
+}
 
 std::optional<GhostPlan> plan_ghost(WindowContext& ctx, const sim::cmd::Command& command, bool remove,
                                     std::vector<render::Point> footprint, render::Rect clip) {
@@ -30,6 +74,8 @@ std::optional<GhostPlan> plan_ghost(WindowContext& ctx, const sim::cmd::Command&
     std::optional<MapPreview> q = ctx.preview_map(command, true, clip);
     if (q && q->result.ok() && q->has_picture()) {
         plan.preview = std::move(*q);
+    } else if (std::optional<MapPreview> s = building_sketch_preview(ctx, command, clip)) {
+        plan.preview = std::move(*s);  // a building tool on an occupied site: the building as if the site were clear
     } else {
         std::erase_if(footprint, [&clip](render::Point pt) { return !clip.contains(pt); });
         plan.tint = std::move(footprint);

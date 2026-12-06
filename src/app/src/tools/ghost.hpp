@@ -54,6 +54,11 @@ struct GhostPlan {
 // or the context cannot preview. `footprint`: canvas pixels for the refused case without a picture.
 [[nodiscard]] std::optional<GhostPlan> plan_ghost(WindowContext& ctx, const sim::cmd::Command& command, bool remove,
                                                   std::vector<render::Point> footprint, render::Rect clip);
+// The refused picture of a building tool whose site is occupied (#78): building_place / building_replace drawn as if
+// the site were clear (sim::city::building_sketch on copies of the city and network, WindowContext::preview_network).
+// nullopt for other commands, without a city model or game state, or when the sketch is refused too (track, water).
+[[nodiscard]] std::optional<MapPreview> building_sketch_preview(WindowContext& ctx, const sim::cmd::Command& command,
+                                                                render::Rect clip);
 
 // The ghost picture on the canvas, below the tool's XOR outline: a tool paints picture -> outline and lifts
 // outline -> picture.

@@ -144,7 +144,8 @@ used). Missing files are named in an error window and in the log; nothing is eve
   rule-changing *Überbauen (Shift)* / *Build over (Shift)*: with it on, holding **Shift** while placing a building lets
   the building tools replace single-cell buildings the player does not own (hotels, shops, houses, office towers,
   landmarks of the city or the map); the price box then shows the total (building + buying the replaced buildings at
-  their market value + their removal + land). Own buildings, multi-cell buildings, stations and track stay protected
+  their market value + their removal + land), also when the cash cannot pay it, as soon as Shift goes down. Own
+  buildings, multi-cell buildings, stations and track stay protected
   ([`spec/transport.md`](spec/transport.md) 3.8.5g). A game in which it was used is marked remake-only (load list,
   `OPENA4.JSON`). Next to it the rule-changing *Projekt überbauen* / *Project builds over*: a Super Project (HGV,
   Schwebebahn) buys out the same kind of buildings on its line at the same price and removes them at ANNEHMEN, so a

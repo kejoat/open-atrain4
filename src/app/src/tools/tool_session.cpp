@@ -143,6 +143,7 @@ Step MapToolWindow::open(WindowContext& ctx) {
     on_window_drawn(ctx);
     draw_state(ctx);
     cursor_ = cell_at(ctx, ctx.desktop().input().position());
+    build_over_ = ctx.build_over_held();
     on_cursor(ctx, cursor_);
     return Step::keep;
 }
@@ -178,8 +179,11 @@ Step MapToolWindow::on_event(WindowContext& ctx, std::uint16_t code) {
 void MapToolWindow::on_poll(WindowContext& ctx) {
     const ui::InputRouter& in = ctx.desktop().input();
     const std::optional<ScreenCell> cell = cell_at(ctx, in.position());
-    if (cell != cursor_) {
+    // Pressing or releasing Shift with the build-over extra on changes the command under a resting mouse (#78).
+    const bool over = ctx.build_over_held();
+    if (cell != cursor_ || over != build_over_) {
         cursor_ = cell;
+        build_over_ = over;
         on_cursor(ctx, cell);
     }
     if (button_held_ && !in.left_down() && !in.left_pressed_pending()) {

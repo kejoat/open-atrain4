@@ -140,6 +140,16 @@ struct ReplaceResult {
 // at least one building was replaced.
 ReplaceResult building_replace(City& city, GameState& state, const BuildingRequest& req);
 
+// --- remake extra P2, ghost preview (docs/design/ghost-preview.md; issue #78) ---
+
+// The building a click would put up if its site were clear: the red ghost of a building tool the game refuses for its
+// site (a town building, a landmark, a station), where even the free click has no picture. Every cell of the area at
+// the ground pick's level whose sprite the build mode does not keep (anything but ground, fields, houses, water and
+// cells below the ground) becomes own land, a tower there loses its storeys, then the free click runs. Track, water,
+// slopes and the levels above still refuse as in building_tool. Remove mode and the ski and water classes: the free
+// click alone. Display only: callers run it on a copy, never on the game's state.
+BuildingResult building_sketch(City& city, GameState& state, const BuildingRequest& req);
+
 // --- remake extra sp_build_over (super-projects.md 12; issue #33) ---
 
 // The buy-out of a Super Project line (direction flag, pick point P): every building on the line's cells (the start

@@ -6,13 +6,15 @@
 // rows and its MITTEL / HOCH / GROSS group buttons (ids 0x3F4...0x3F6) keep their state for the run like the
 // original's DGROUP words (DS:0x103C + 2k, 0x0FDC, 0x0FE2). With the Optionen extra "build over" on and Shift held,
 // a build click and the price preview use building_replace (transport.md 3.8.5g): the price is the total of the
-// building, the bought and removed buildings and the land.
+// building, the bought and removed buildings and the land, also when the cash cannot pay it; pressing or releasing
+// Shift updates the cursor cell at once (#78).
 #include "building_tools.hpp"
 
 #include <algorithm>
 #include <array>
 #include <span>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include "../windows/factories.hpp"
@@ -229,8 +231,11 @@ protected:
         show_outline(ctx, cells);
         const sim::cmd::Command cmd = command(ctx, *cell);
         const sim::cmd::Result r = ctx.check(cmd);
-        // A refusal shows "-"; a check refused for lack of cash carries no amount either.
-        show_price_or_dash(ctx, r.ok() ? std::optional<std::int32_t>{r.amount} : std::nullopt);
+        // A refusal shows "-", also one for lack of cash (the original's check carries no amount). The build-over
+        // extra shows its total there too: the buy-out is the figure the player needs to see (#78).
+        const bool over_total =
+            std::holds_alternative<sim::cmd::BuildingReplace>(cmd) && r.reason == sim::cmd::Reason::cannot_afford;
+        show_price_or_dash(ctx, r.ok() || over_total ? std::optional<std::int32_t>{r.amount} : std::nullopt);
         show_ghost(ctx, cmd, remove_mode(), cells);
     }
 

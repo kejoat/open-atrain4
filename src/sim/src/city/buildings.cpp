@@ -1270,6 +1270,37 @@ ReplaceResult building_replace(City& city, GameState& state, const BuildingReque
     return out;
 }
 
+BuildingResult building_sketch(City& city, GameState& state, const BuildingRequest& req) {
+    const BuildingKind kind = building_kind(city, req.tool, req.variant, req.group);
+    const bool land_class = kind.cls == BuildingClass::footprint || kind.cls == BuildingClass::single ||
+                            kind.cls == BuildingClass::tower || kind.cls == BuildingClass::pieces;
+    const int level = req.remove || !land_class ? -1 : ground_pick(city, req.x, req.ys, req.view_level);
+    int cleared = 0;
+    if (level >= 3) {
+        for (const Cell p : area_cells(city, kind, {.x = req.x, .y = req.ys + 2 * level})) {
+            if (!MapLayers::inside(p.x, p.y)) {
+                continue;
+            }
+            const std::uint8_t s = sprite(city, p, level);
+            const int occ = occupancy_at(city, p, level);
+            // What the build mode's level pick keeps (ground, fields, houses, below the ground) and water stay.
+            if (s == kNoSprite || s == kOwnLand || occ == 0x80 || occ == 0x81 || occ == 0x82 || occ == 0x83 ||
+                occ == 0x84 || occ == 0x85 || occ == 0xFE) {
+                continue;
+            }
+            if (tower_sprite(s)) {
+                city.net->map.ma[MapLayers::index(p.x, p.y)] = 0;
+            }
+            set_sprite(city.net->map, p.x, p.y, level, kOwnLand);
+            ++cleared;
+        }
+    }
+    BuildingResult out = building_tool(city, state, req, true, true);
+    OA4_LOG_TRACE("city", "building sketch: tool {} variant {} at ({}, {}) L{}: {} cell(s) cleared, code {}", req.tool,
+                  req.variant, req.x, req.ys, level, cleared, out.code);
+    return out;
+}
+
 void clear_bought(MapLayers& map, const std::vector<ReplacedBuilding>& replaced) {
     for (const ReplacedBuilding& b : replaced) {
         if (!MapLayers::inside(b.x, b.y)) {

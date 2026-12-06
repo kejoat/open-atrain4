@@ -497,6 +497,44 @@ TEST_CASE("build over: without anything to replace it is building_place (vanilla
     CHECK(cmd::apply(replace_cmd(12, 0, 50, 50), tb) == p2);
 }
 
+// --- remake extra P2: the sketch of a refused building (ghost-preview.md, issue #78) ---
+
+TEST_CASE("building sketch: the building as if its site were clear, without money or materials",
+          "[sim][city][buildings][ghost]") {
+    BuildingWorld w;
+    city_building(w, 40, 40, 0xF1);                            // a town hotel
+    city_building(w, 44, 44, 0x99, 0x88);                      // the player's own tower (MA bit 3)
+    city_building(w, 48, 48, 0xC8);                            // a station sprite
+    w.net.tables.set_u8(0x1C32 + 0xBC, 0x84);                  // occupancy class of a house (transport.md 3.8.5g)
+    REQUIRE(w.net.map.set_cell_sprite(52, 52, kLevel, 0xBC));  // a house: the build mode keeps it
+    const std::int32_t cash = w.state.cash;
+    // Vanilla and the editor's free click refuse the occupied cell; the sketch puts the office tower there.
+    CHECK(w.place(18, 0, 40, 40, true, 0, 4).code == -6);
+    const ct::BuildingResult r = ct::building_sketch(w.c, w.state, request(18, 0, 40, 40, 0, 4));
+    REQUIRE(r.ok());
+    CHECK(r.booked == 0);
+    CHECK(w.state.cash == cash);
+    CHECK(w.sprite(40, 40) == 0x98);
+    CHECK(w.net.map.ma[tr::MapLayers::index(40, 40)] == (0x88 | (3 << 4)));
+    // A tower there loses its storeys first; a station is cleared like any other sprite the pick does not keep.
+    REQUIRE(ct::building_sketch(w.c, w.state, request(12, 0, 44, 44)).ok());
+    CHECK(w.sprite(44, 44) == 0xF0);
+    CHECK(w.net.map.ma[tr::MapLayers::index(44, 44)] == 0);
+    REQUIRE(ct::building_sketch(w.c, w.state, request(12, 0, 48, 48)).ok());
+    CHECK(w.sprite(48, 48) == 0xF0);
+    // A house stays what the vanilla click replaces anyway; the result equals the free click.
+    BuildingWorld v;
+    v.net.tables.set_u8(0x1C32 + 0xBC, 0x84);
+    REQUIRE(v.net.map.set_cell_sprite(52, 52, kLevel, 0xBC));
+    REQUIRE(ct::building_sketch(w.c, w.state, request(12, 0, 52, 52)).ok());
+    REQUIRE(v.place(12, 0, 52, 52, true).ok());
+    CHECK(w.sprite(52, 52) == v.sprite(52, 52));
+    // Track on the level still refuses: no picture.
+    w.lay({60, 60}, 5, 1, 0x41);
+    CHECK(ct::building_sketch(w.c, w.state, request(12, 0, 60, 60)).code == -4);
+    CHECK(w.state.cash == cash);
+}
+
 // --- remake extra sp_build_over (super-projects.md 12, issue #33) ---
 
 namespace {
