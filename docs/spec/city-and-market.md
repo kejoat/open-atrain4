@@ -356,11 +356,14 @@ nearest edge cells while the sprite list comes from the unchecked address. With 
 The type from such a read is any 0…1023, and `DB[type·16 + L]` / `DR[entry·12 + L]` stay inside segment `5c31`, so
 nothing faults. Writes are safe: the setter refuses off-map cells (−2). Growth does not test the setter's result, so a
 step that reaches such a cell changes nothing on the map but still subtracts 50 from e *(code reading; this path was
-not hit in the oracle runs)*. **Caveat (2026-12-06):** the "beyond the frame" reads land at `F000:3E00…3FFF`: zero in DOSBox Staging, but BIOS ROM on real
-hardware (non-zero, machine-dependent). The remake follows DOSBox (zero) and documents this as a known difference.
-**Remake:** emulate the reads through the same aliasing (MB, MR, MH as one 64 KB block
-in this order); the bytes beyond the frame depend on the DOS configuration, so vanilla mode needs a fixed substitute
-(the remake reads 0xFF) recorded as a deviation. Loop A uses the station's own level (no L0) and reads the aliased lists
+not hit in the oracle runs)*. **Remake:** emulate the reads through the same aliasing (MB, MR, MH as one 64 KB block
+in this order). "Beyond the frame" is physical `F000:3E00…3FFF` (E400 offsets 0xFE00…0xFFFF, the only ones a
+candidate reaches), which is **all zero** in DOSBox Staging (every memory snapshot of the reference set-up), so the
+MR word read there is 0: track entry 0 (no track at any level), type bits 8–9 = 0, land class 0. The remake reads 0
+**(verified 2026-12-06: Paris session lock-step; on 30 April loop B of station 23 at (75, 6) tries (76, −1), which the
+original accepts as a growable cell and the earlier 0xFF substitute rejected as "track present", so the random
+stream drifted from 1 May; other DOS set-ups with ROM or RAM there may differ, recorded as the vanilla
+reference)*. Loop A uses the station's own level (no L0) and reads the aliased lists
 directly.
 
 ## 2. Land *(code)*
