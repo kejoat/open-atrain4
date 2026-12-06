@@ -7,7 +7,8 @@
 // tweak.monthly_payment.amount=100000); --no-tax is short for --option tweak.no_tax.
 // sim run (--days N | --years N) --map <folder> --exe <_.EXE> [--data <game folder>] [--no-tax] [--trace]: new game
 // on a map or save folder with its own vehicles, stations and junctions (AT/AS/SB/AP/PB), the transport model of M6 and
-// the city / market / news model of M7; --days prints the day's transport figures, --years one line per game year
+// the city / market / news model of M7, its state built by save::start_new_game like the game session's (a second new
+// game of the run: no news 0x38); --days prints the day's transport figures, --years one line per game year
 // (stock prices, trend, growth). The game folder (default: the map folder's parent) supplies PLT1..3.COL, DIP.DAT and
 // BASE.DAT.
 #include <algorithm>
@@ -40,7 +41,6 @@
 #include "oa4/sim/city/growth.hpp"
 #include "oa4/sim/city/market.hpp"
 #include "oa4/sim/city/news.hpp"
-#include "oa4/sim/clock.hpp"
 #include "oa4/sim/commands/execute.hpp"
 #include "oa4/sim/economy.hpp"
 #include "oa4/sim/rule_set.hpp"
@@ -82,10 +82,6 @@ std::optional<std::int64_t> parse_int(const std::optional<std::string>& text) {
 std::uint16_t av16(const std::vector<std::uint8_t>& av, std::size_t at) {
     return static_cast<std::uint16_t>(av[at] | (av[at + 1] << 8U));
 }
-std::int32_t av32(const std::vector<std::uint8_t>& av, std::size_t at) {
-    return static_cast<std::int32_t>(static_cast<std::uint32_t>(av16(av, at)) |
-                                     (static_cast<std::uint32_t>(av16(av, at + 2)) << 16U));
-}
 
 // Reads a file of the game folder (palettes, BASE.DAT, DIP.DAT); empty if it is missing.
 std::vector<std::uint8_t> read_optional(const std::filesystem::path& path) {
@@ -114,12 +110,12 @@ void load_base_prices(oa4::sim::city::BasePriceSource& bases, const std::filesys
     bases.day_night = dip.size() >= 0x10 ? (dip[0x0E] | (dip[0x0F] << 8U)) != 0 : true;  // no file: default 1
 }
 
-// The city/market state of the map's AV.DAT (saves.md 4.2) as a new game reads it (economy.md 12 step 1): the
-// events reset first, then the AV values, which overwrite its phase and A-IV price; the clock as the loader leaves it
-// (the next full hour, saves.md 4.4) with the stored weekday.
-void load_city_av(oa4::sim::city::City& city, oa4::sim::GameState& s, const std::vector<std::uint8_t>& av,
-                  unsigned scenario) {
-    oa4::sim::city::news_reset(city, s);
+// The city/market variables of the map's AV.DAT outside the codec's GameState (saves.md 4.2), as a new game reads
+// them (economy.md 12 step 1, as the game session's load_city_av): the news memory reset first, then the subsidiary
+// table, scan indexes, factory phase, market trend, outside holder, airport and ports; the majority flags start 0.
+void load_city_av(oa4::sim::city::City& city, const std::vector<std::uint8_t>& av, unsigned scenario) {
+    oa4::sim::GameState scratch;
+    oa4::sim::city::news_reset(city, scratch);
     oa4::sim::city::CityState& c = city.state;
     c.scenario = static_cast<std::uint16_t>(scenario);
     c.scan_index = av16(av, 0x0060);
@@ -136,32 +132,11 @@ void load_city_av(oa4::sim::city::City& city, oa4::sim::GameState& s, const std:
     }
     c.market.trend = av16(av, 0x0EA4);
     c.market.ref_index = static_cast<std::int16_t>(av16(av, 0x0EA6));
-    for (std::size_t i = 0; i < oa4::sim::kCompanyCount; ++i) {
-        const std::size_t rec = 0x0EA8 + 0x1A * i;
-        s.share_price[i] = av16(av, rec);
-        s.share_price2[i] = av16(av, rec + 2);
-        for (std::size_t k = 0; k < 11; ++k) {
-            s.share_history[i][k] = av16(av, rec + 4 + 2 * k);
-        }
-        s.shares_held[i] = av16(av, 0x1250 + 2 * i);
-    }
-    s.milestone2_level = av16(av, 0x0038);
-    s.economy_phase = static_cast<std::uint8_t>(av16(av, 0x0012));
     c.market.outside_holder = av16(av, 0x0016);
+    c.market.majority_a = 0;
+    c.market.majority_b = 0;
     c.stats.airport = av16(av, 0x0E82);  // DS:0x16A0, AV 0x0E7E + 4
     c.stats.ports = av16(av, 0x0E84);    // DS:0x16A2
-    s.year = av16(av, 0x0006);
-    s.month = av16(av, 0x0008);
-    s.day = av16(av, 0x000A);
-    s.hour = static_cast<std::uint16_t>(av16(av, 0x000C) + 1U);
-    s.sub_tick = 0;
-    s.weekday = static_cast<std::uint16_t>(av16(av, 0x0010) % 7U);
-    if (s.hour >= 24) {
-        // The loader's clock step rolls the day; only the weekday survives the new game's date reset.
-        s.hour = 0;
-        s.weekday = static_cast<std::uint16_t>((s.weekday + 1U) % 7U);
-    }
-    s.day_type = oa4::sim::clock::calendar_day_type(s);
 }
 
 // Rule patches of the mods (--mods-dir) over the vanilla RuleSet; reports the effective rules hash. `rules.params`
@@ -331,28 +306,46 @@ int run_map(std::int64_t days, std::int64_t years, const std::filesystem::path& 
 
     tr::TransportWorld transport{net};
     city::CityWorld world{cty, transport};
-    oa4::sim::GameState state;
-    state.economy_index = static_cast<std::int16_t>(av16(f.av, 0x12A6));
-    state.vehicle_slot = static_cast<std::uint8_t>(av16(f.av, 0x0002) % oa4::sim::kVehicleSlots);
-    state.land_sum = av32(f.av, 0x13BC);
-    load_city_av(cty, state, f.av, scenario);
-    city::rebuild_on_load(cty, state);
-    oa4::cli::out(
-        std::format("map {} (scenario {}): city size {} population {} track length {}; economy index {}; "
-                    "base prices B[1] {:#06x} B[2] {:#06x}\n",
-                    map.info().name, scenario, net.city.size_class, cty.state.stats.population, state.track_length,
-                    state.economy_index, cty.bases.pointer_segment, city::effective_bases(cty, state)[2]));
-    tr::sync_economy(net, state);
+    load_city_av(cty, f.av, scenario);
     oa4::sim::Rng setup_rng;
     cty.rng = &setup_rng;
-    world.bind_state(state);
-    oa4::sim::Events start_events;
-    oa4::sim::economy::start_new_game(state, world, start_events,
-                                      {.stammkapital = av32(f.av, 0x183C),
-                                       .profit = av32(f.av, 0x1840),
-                                       .loans = av32(f.av, 0x182C),
-                                       .scenario = scenario},
-                                      rules);
+    // The whole state as the game session builds it (GameSession::new_game, economy.md 12): every AV.DAT field the
+    // codec models (histories, loan slots, land sum, asset values, milestone levels, population history ...), the
+    // load rules, then the city rebuild and the station records before the new-game money set-up. Like a second new
+    // game of the run (no news 0x38), which is what the oracle's lock-step replays.
+    oa4::save::IoReport report;
+    oa4::save::SaveSet set;
+    try {
+        set = oa4::save::SaveSet::read(folder, oa4::save::SetKind::map, report);
+    } catch (const std::exception& e) {
+        OA4_LOG_ERROR("cli", "sim run: {} cannot be read: {}", oa4::log::path_str(folder), e.what());
+        return oa4::cli::kExitError;
+    }
+    if (report.original_failed) {
+        OA4_LOG_ERROR("cli", "sim run: {} cannot be read: {}", oa4::log::path_str(folder), report.summary());
+        return oa4::cli::kExitError;
+    }
+    oa4::save::LoadHooks hooks;
+    hooks.rebuild_city_blocks = [&net] { net.city = tr::rebuild_city_blocks(net.map, net.tables); };
+    hooks.after_load = [&](oa4::sim::GameState& loaded) {
+        city::rebuild_on_load(cty, loaded);
+        tr::sync_economy(net, loaded);
+        oa4::cli::out(
+            std::format("map {} (scenario {}): city size {} population {} track length {}; economy index {}; "
+                        "base prices B[1] {:#06x} B[2] {:#06x}\n",
+                        map.info().name, scenario, net.city.size_class, cty.state.stats.population, loaded.track_length,
+                        loaded.economy_index, cty.bases.pointer_segment, city::effective_bases(cty, loaded)[2]));
+    };
+    oa4::save::NewGameResult started;
+    try {
+        started = oa4::save::start_new_game(set, scenario, world, hooks, rules);
+    } catch (const std::exception& e) {
+        OA4_LOG_ERROR("cli", "sim run: new game on {} (scenario {}) failed: {}", oa4::log::path_str(folder), scenario,
+                      e.what());
+        return oa4::cli::kExitError;
+    }
+    oa4::sim::GameState state = started.av.state;
+    tr::sync_economy(net, state);
     unsigned active = 0;
     for (const tr::Vehicle& v : net.vehicles) {
         active += v.on_map() && v.model != 0 ? 1U : 0U;
@@ -361,6 +354,7 @@ int run_map(std::int64_t days, std::int64_t years, const std::filesystem::path& 
                               cty.state.subs.total(), state.subsidiaries, state.cash));
     oa4::sim::Simulation sim{state, world, setup_rng, rules};
     cty.rng = &sim.rng();
+    world.bind_state(sim.state());
     sim.attach(&net, &cty);
     if (!schedule_commands(sim, files)) {
         return oa4::cli::kExitError;

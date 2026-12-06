@@ -1010,7 +1010,9 @@ file emulation, the new-game branch of `4917:000c` is replayed step by step ([`e
 out), and every tick replays main-loop steps 7–18 ([`main-loop.md`](main-loop.md)) with the original routines:
 `sim_clock_advance`, `daylight_palette_update`, `sim_hourly` (with `sim_daily`), `vehicle_step`, `41ce:04ba`, the
 super projects, `town_growth_tick`, `check_game_end`. Only UI, sound, picture and window routines are stubbed (RETF).
-The remake runs `sim run --days N --map <folder> --exe _.EXE.orig` with `sim=trace,city=trace`; compared are
+The remake runs `sim run --days N --map <folder> --exe _.EXE.orig` with `sim=trace,city=trace` (since 2026-12-06 its
+start state is built by `save::start_new_game` like the game session's: every AV.DAT field, as a second new game of
+the run); compared are
 **every `random_range` call in order (arguments)**, the `rand()` state, cash, economy index and news **per day**.
 Because the remake's start is not the original's (see the first row), a **lock-step mode** starts the original the way
 the remake does (rand = 1 before the first prices, weekday 1, A-IV price 500, held shares 6000, Day and Night on, no
