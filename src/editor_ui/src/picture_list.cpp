@@ -74,7 +74,12 @@ ThumbnailCache::ThumbnailCache(const editor::Tables& tables, render::MapRenderer
 
 ThumbnailCache::~ThumbnailCache() {
     if (ImGui::GetCurrentContext() == nullptr) {
-        return;  // no context any more: the textures went with it (process end)
+        // The context is gone before the cache (e.g. a test's scope): user textures were never owned by ImGui, and no
+        // backend can hold them any more, so they are freed here.
+        for (auto& [pic, tex] : textures_) {
+            delete tex;  // NOLINT(cppcoreguidelines-owning-memory)
+        }
+        return;
     }
     for (auto& [pic, tex] : textures_) {
         if (tex->TexID == ImTextureID_Invalid) {
