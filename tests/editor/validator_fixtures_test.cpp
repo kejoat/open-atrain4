@@ -17,8 +17,10 @@
 
 #include "../sim/build_test_util.hpp"
 #include "../test_tmp.hpp"
+#include "oa4/editor/catalogue.hpp"
 #include "oa4/editor/commands.hpp"
 #include "oa4/editor/document.hpp"
+#include "oa4/editor/super_project_commands.hpp"
 #include "oa4/editor/transport_tools.hpp"
 #include "oa4/editor/validator.hpp"
 #include "oa4/editor/vehicle_tools.hpp"
@@ -369,6 +371,87 @@ std::map<std::string_view, Fixture> fixtures() {
     m["R-DERIVED-LOCAL"] = [](bool bad) {
         const Folder f("derived", bad, nullptr, !bad);  // without the editor's sidecar: opened as an original
         return f.validate();
+    };
+    // --- Super Projects (SP.2, SP.3) and the unlimited catalogue (M9.16): rules that reached main beside M9.12 ---
+    // The AV record of project p: seven words at 0x12CA + 0x16 p (state, flag, L, P, H), super-projects.md 2.
+    constexpr std::size_t kProject0 = 0x12CA;
+    constexpr std::size_t kProject1 = 0x12CA + 0x16;
+    m["B-PROJECT-WORDS"] = [=](bool bad) {
+        const Folder f("project-words", bad);
+        f.patch(SaveFile::av, kProject0 + 0x02, {static_cast<std::uint8_t>(bad ? 2 : 0), 0});  // flag 0..1
+        return f.validate();
+    };
+    m["F-PROJECT-RECORD"] = [=](bool bad) {
+        const Folder f("project-record", bad);
+        f.patch(SaveFile::av, kProject0, {static_cast<std::uint8_t>(bad ? 3 : 0), 0});  // state 0..2
+        return f.validate();
+    };
+    m["B-PROJECT-NEGATIVE"] = [=](bool bad) {
+        const Folder f("project-negative", bad);
+        // State 0 with a picked level and a cost line far below zero (quirk 2).
+        f.patch(SaveFile::av, kProject0 + 0x04, {3, 0})
+            .patch(SaveFile::av, kProject0 + 0x0E, {0, static_cast<std::uint8_t>(bad ? 0x80 : 0)});
+        return f.validate();
+    };
+    // Project 1 under construction from (40, 6), 3 cells.
+    const auto building = [] {
+        auto doc = Document::create_blank(test_tables(), 3, "PROJECT");
+        REQUIRE(doc->execute(SetSuperProject{.project = 1, .flag = 1, .x = 40, .y = 6, .state = 1, .cells = 3}).ok());
+        return doc;
+    };
+    m["F-PROJECT-TRAIN"] = [=](bool bad) {
+        auto doc = Document::create_blank(test_tables(), 3, "PROJECT");
+        REQUIRE(doc->execute(SetSuperProject{.project = 0, .flag = 0, .x = 127, .y = 30, .state = 2}).ok());
+        const Folder f("project-train", bad, doc.get());
+        if (bad) {
+            f.patch(SaveFile::av, kProject0, {1, 0});  // under construction, but its train is on the map
+        }
+        return f.validate();
+    };
+    m["B-PROJECT-LINE"] = [=](bool bad) {
+        auto doc = building();
+        if (bad) {
+            const oa4::sim::SuperProject& r = doc->av().state.super_projects[1];
+            // A portal at the start of a line under construction.
+            REQUIRE(doc->execute(SetTrackSprite{.x = 40, .y = 6, .level = r.level + 1, .sprite = 0x08}).ok());
+        }
+        return validate(*doc, {.track_kinds = true});
+    };
+    m["B-PROJECT-DUPLICATE"] = [=](bool bad) {
+        auto doc = Document::create_blank(test_tables(), 3, "PROJECT");
+        REQUIRE(doc->execute(SetSuperProject{.project = 0, .flag = 0, .x = 127, .y = 30, .state = 1, .cells = 2}).ok());
+        const Folder f("project-duplicate", bad, doc.get());
+        if (bad) {
+            // Project 1 gets the same words as project 0 (the editor refuses that, a foreign file may hold it).
+            for (std::size_t k = 0; k < 0x0E; ++k) {
+                f.patch(SaveFile::av, kProject1 + k, {f.byte(SaveFile::av, kProject0 + k)});
+            }
+        }
+        return f.validate();
+    };
+    m["B-PROJECT-STALL"] = [=](bool bad) {
+        auto doc = building();
+        if (bad) {
+            // The cell after the head is taken (MA set): the next build step is blocked.
+            const oa4::sim::SuperProject r = doc->av().state.super_projects[1];
+            const tr::Cell n = tr::neighbour(doc->network().tables, r.hx, r.hy, 5);
+            REQUIRE(doc->execute(SetBuildingState{.x = n.x, .y = n.y, .value = 1}).ok());
+        }
+        return validate(*doc, {.track_kinds = true});
+    };
+    m["R-UNLIMITED-CATALOGUE"] = [](bool bad) {
+        auto doc = Document::create_blank(test_tables(), 3, "UNLIMITED");
+        REQUIRE(doc->set_unlimited_catalogue(true).ok());
+        // Distinct stacks (sprites below 0x80: no tower rules) until more than 511 are in use.
+        for (int i = 0; bad && catalogue_usage(doc->map()).db_used <= tr::kCellTypes; ++i) {
+            REQUIRE(i < 2000);
+            Stack s{};
+            s.fill(tr::kNoSprite);
+            s[3] = static_cast<std::uint8_t>(i & 0x7F);
+            s[4] = static_cast<std::uint8_t>(0x10 + (i >> 7));
+            REQUIRE(doc->execute(SetCellStack{.x = i % 128, .y = 2 + i / 128, .stack = stack_to_hex(s)}).ok());
+        }
+        return validate(*doc);
     };
     return m;
 }
