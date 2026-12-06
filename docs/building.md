@@ -31,7 +31,33 @@ own priority to BelowNormal (cmake, ninja, cl and ctest inherit it) and `build.s
 (plus `ionice -c 3` if available). Parallelism is capped at `max(2, logical cores / 4)` jobs for the build, ctest and
 vcpkg (`CMAKE_BUILD_PARALLEL_LEVEL`, `CTEST_PARALLEL_LEVEL`, `VCPKG_MAX_CONCURRENCY`). Set the environment variable
 `OPENA4_JOBS=<n>` to choose another number. Nothing changes when the `CI` environment variable is set (GitHub Actions
-does): CI keeps normal priority and full parallelism.
+does): CI keeps normal priority and full parallelism, and ctest runs one test per core (`CTEST_PARALLEL_LEVEL` =
+logical cores unless already set).
+
+**Compiler cache:** `build.ps1` and `build.sh` compile through **ccache** 4.14.3, shared by all worktrees and build
+folders: the cache lives in the main tree's `local\cache\ccache` (Linux: `local/cache/ccache-linux`, 20 GB, oldest
+entries evicted), the binary is downloaded once into `local\tools\ccache-4.14.3-*` (SHA-256 checked; on Linux and macOS
+a `ccache` in the `PATH` is used first). The configure step writes the launcher with its settings into the build
+folder's `CMAKE_CXX_COMPILER_LAUNCHER` (`ccache cache_dir=... base_dir=... hash_dir=false`), so a plain
+`cmake --build` uses it too. `base_dir` makes ccache hand paths to the compiler relative to the build folder: a new
+worktree hits the entries of another one when its build folder sits at the same place inside it (the default
+`local\build\<preset>`, or any relative `-BuildDir`/build-dir argument; a build folder outside the worktree keeps
+absolute paths and only hits its own entries). Source paths in log lines and crash reports stay relative to the
+repository root either way. With MSVC a launcher switches the debug information to `/Z7` (embedded in the objects,
+`cmake/OpenA4Options.cmake`; the PDB is still written at link time). `OPENA4_CCACHE=0` switches the cache off at the
+next configure; an existing `CMAKE_CXX_COMPILER_LAUNCHER` environment variable (CI's sccache) is left alone.
+Statistics: `local\tools\ccache-4.14.3-windows-x86_64\ccache.exe --dir local\cache\ccache -s`.
+
+**Affected tests only:** `.\build.ps1 -Changed` (`OPENA4_CHANGED=1 ./build.sh`) builds as usual and then runs only
+the tests that the changes since the merge base with `origin/main` (`-Base <ref>`, `OPENA4_BASE`) can affect,
+committed, uncommitted and untracked files alike (`scripts/ci/affected_tests.py`): `src/<dir>` and `tests/<dir>`
+files map to their module, every module that links it (read from the `CMakeLists.txt` files) counts too, and the
+selection is the Catch2 cases whose source file lies in `tests/<affected module>` or changed itself, plus the
+`cli.*`, `viewer.*`, `app.*` and `fuzz-smoke.*` tests of affected programs. `docs/modding/**` selects the `cli.*-doc`
+checks, `examples/mods/**` the scripting and `cli` tests. Anything the map cannot place (`CMakeLists.txt`, `cmake/`,
+presets, `vcpkg.json`, `build.*`, shared test headers such as `tests/test_tmp.hpp`, unknown paths) runs the full
+suite; docs and website changes run none. The default stays the full suite; run it in full at least once per
+integration batch (CI always does).
 
 ## Linux
 
@@ -503,7 +529,8 @@ named `tests/<module>/*_test.cpp` are found automatically. UI demo (M4): `openA4
 In a linked worktree (`git worktree add -b <branch> local/wt/<name> origin/main`) the build scripts take vcpkg and
 all caches from the main working tree's `local/` (found via `git rev-parse --git-common-dir`), so no directory
 junctions are needed. The build folder stays inside the worktree (`local/build/<preset>`), so parallel worktrees do not
-collide. Set `OPENA4_LOCAL_DIR` to use another tools/cache folder; `-Verbose` (`VERBOSE=1` for `build.sh`) prints the
+collide; keep it there (or pass a relative `-BuildDir`) so the shared compiler cache serves a fresh worktree from the
+objects other worktrees already compiled. Set `OPENA4_LOCAL_DIR` to use another tools/cache folder; `-Verbose` (`VERBOSE=1` for `build.sh`) prints the
 chosen paths.
 
 **Process tags.** With several parallel sessions, a dead session can leave build or test processes behind.
@@ -594,27 +621,39 @@ The inputs a mod or a foreign save controls have libFuzzer targets (`fuzz_manife
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every push/PR to `main` (and manually), with outdated runs cancelled:
+`.github/workflows/ci.yml` runs on every push (any branch), on PRs to `main`, nightly on `main` and manually, with
+outdated runs of the same branch cancelled. It has two tiers (#59):
+
+- **Fast core** (pushes and manual runs on ordinary branches, PRs): `changes`, `guard`, `format`, `website` (if
+  changed), `windows (windows-debug)`, `linux (linux-gcc-debug)`.
+- **Full matrix**, adding `windows (windows-asan)`, `linux (linux-clang-sanitize)`, `macos` and both package jobs:
+  branches named `int-batch*` (push, manual run or PR), manual runs with `full=true`
+  (`gh workflow run ci.yml --ref <branch> -f full=true`), every push to `main` and the nightly run on `main`
+  (`schedule`, 02:17 UTC).
+
+So a branch push needs no manual dispatch any more; integration batches get the sanitizers and macOS before they reach
+`main`. The path gating applies to both tiers. ctest runs one test per core in CI (`build.ps1`/`build.sh` set
+`CTEST_PARALLEL_LEVEL`; #44); measured job and step times: [`ci-timings.md`](ci-timings.md).
 
 | Job | What |
 |---|---|
-| `changes` | decides what runs: a change set of only `docs/**`, `website/**`, issue templates and `*.md` outside `src/ tests/ cmake/ scripts/ packaging/ installer/` skips `format`, `windows`, `linux`, `macos` and the package jobs (skipped jobs do not fail the run). Everything else (also unknown paths, `CMakeLists.txt`, presets, `vcpkg*.json`, `build.*`, `.github/workflows/**`) counts as code. Pushes to `main` always run everything; PRs and manual runs diff against the PR base / the merge base with `origin/main` |
+| `changes` | picks the tier (above) and decides what runs: a change set of only `docs/**`, `website/**`, issue templates and `*.md` outside `src/ tests/ cmake/ scripts/ packaging/ installer/` skips `format`, `windows`, `linux`, `macos` and the package jobs (skipped jobs do not fail the run). Everything else (also unknown paths, `CMakeLists.txt`, presets, `vcpkg*.json`, `build.*`, `.github/workflows/**`) counts as code. Pushes to `main` and the nightly run always run everything; PRs, branch pushes and manual runs diff against the PR base / the merge base with `origin/main` |
 | `website` | `npm ci`, `npm run check`, `npm run build` (npm cache), only when `website/**` changed |
 | `guard` | `scripts/ci/check_mod_schema.py` (mod manifest samples against the JSON Schema), then `scripts/ci/check_no_game_data.py` on the changed files: rejects files over 1 MB, game/disc-image extensions, sha256 of known game files (`scripts/ci/known_game_file_hashes.txt`, hashes only) and mentions of where game copies come from; plus the guard's unit tests |
 | `format` | `clang-format --dry-run --Werror` over `src/` and `tests/` with a pinned **clang-format 21.1** (pip), same major as local development |
-| `windows` | `build.ps1` with `windows-debug` and `windows-asan` |
-| `linux` | `build.sh` with `linux-gcc-debug` and `linux-clang-sanitize` (Ubuntu 24.04, with the SDL3 window-system packages); the sanitizer build also builds the libFuzzer targets and runs their `fuzz-smoke.*` ctests |
-| `macos` | `macos-clang-debug` (AppleClang), build + unit tests, allowed to fail (ADR 0005); Homebrew tools: `ninja pkg-config autoconf autoconf-archive automake libtool`, with libtool's `gnubin` folder in the PATH (libsodium's port runs `autoreconf`, which needs the plain `libtoolize`) |
-| `package` | manual runs only, the reusable workflow `package.yml`: **Windows installer** (`windows-release`, Inno Setup, silent install/uninstall smoke test) and **Linux AppImage** (`linux-gcc-release`, `--version` and first-start smoke test), CI artifacts (7 days) |
+| `windows` | `build.ps1` with `windows-debug` (full tier also `windows-asan`) |
+| `linux` | `build.sh` with `linux-gcc-debug` (full tier also `linux-clang-sanitize`) (Ubuntu 24.04, with the SDL3 window-system packages); the sanitizer build also builds the libFuzzer targets and runs their `fuzz-smoke.*` ctests |
+| `macos` | full tier only: `macos-clang-debug` (AppleClang), build + unit tests, allowed to fail (ADR 0005); Homebrew tools: `ninja pkg-config autoconf autoconf-archive automake libtool`, with libtool's `gnubin` folder in the PATH (libsodium's port runs `autoreconf`, which needs the plain `libtoolize`) |
+| `package` | full tier only, the reusable workflow `package.yml`: **Windows installer** (`windows-release`, Inno Setup, silent install/uninstall smoke test) and **Linux AppImage** (`linux-gcc-release`, `--version` and first-start smoke test), CI artifacts (7 days) |
 
-The package jobs run with `gh workflow run ci.yml --ref <branch>`; their artifacts are not published. Release builds
-come from `.github/workflows/release.yml`, which runs only for a pushed `v*` tag and creates a **draft** GitHub release
-from `package.yml`'s packages (the release process: [`release.md`](release.md)).
+The package jobs run in the full tier (e.g. `gh workflow run ci.yml --ref <branch> -f full=true`); their artifacts
+are not published. Release builds come from `.github/workflows/release.yml`, which runs only for a pushed `v*` tag
+and creates a **draft** GitHub release from `package.yml`'s packages (the release process: [`release.md`](release.md)).
 
 **Self-hosted runners (optional).** The owner can move the heavy jobs onto his own VMs (kit and step-by-step
 setup: [`ci/runner/README.md`](../ci/runner/README.md)). The `changes` job decides with two outputs:
 `linux_self_hosted` is true only when the repository variable `USE_SELF_HOSTED` is `true` **and** the event is a
-`push` or `workflow_dispatch` **and** the repository is `kejoat/open-atrain4`; `windows_self_hosted` the same with
+`push`, `schedule` (nightly) or `workflow_dispatch` **and** the repository is `kejoat/open-atrain4`; `windows_self_hosted` the same with
 `USE_SELF_HOSTED_WINDOWS`. Then `linux` and `package-linux` run on the labels `self-hosted, linux, x64, opena4`, and
 `windows` and `package-windows` on `self-hosted, windows, x64, opena4` (a `runs-on` expression; the package jobs
 live in `package.yml` and get the two outputs as the inputs `linux-self-hosted` / `windows-self-hosted`, which
@@ -629,9 +668,11 @@ standard user on Windows), have no access to the home network, and the registrat
 At start each runner loop removes offline registrations with its own name prefix (leftovers of a power loss or a
 killed VM), so the runner list in the repository settings does not fill up.
 `changes`, `guard`, `format`, `website` and `macos` always stay on GitHub-hosted runners. To switch a VM off, delete
-its variable first; otherwise new runs wait for a runner that is not there.
+its variable first; otherwise new runs wait for a runner that is not there. Both tiers use them: the fast core's
+`windows (windows-debug)` and `linux (linux-gcc-debug)`, and in the full tier also `windows-asan`,
+`linux-clang-sanitize` and both package jobs; the tier only decides which presets run, the variables decide where.
 
-Compiles are cached with **sccache** (`mozilla-actions/sccache-action`, GitHub Actions cache backend; on self-hosted runners its local disk cache) on Windows (both presets, ASan included), Linux and macOS: the jobs set `CMAKE_C/CXX_COMPILER_LAUNCHER=sccache`, so local builds are unaffected. MSVC needs debug info embedded in the objects instead of a shared PDB, which the CI jobs request with `OPENA4_EMBED_DEBUG_INFO=1` (`CMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded`, see `cmake/OpenA4Options.cmake`; local builds keep `/Zi`). The package jobs do not use sccache. vcpkg binary packages and downloads are cached with `actions/cache` on hosted runners (key: OS, preset, hash of `vcpkg.json`, which
+Compiles are cached with **sccache** (`mozilla-actions/sccache-action`, GitHub Actions cache backend; on self-hosted runners its local disk cache) on Windows (both presets, ASan included), Linux and macOS: the jobs set `CMAKE_C/CXX_COMPILER_LAUNCHER=sccache`, so local builds are unaffected. MSVC needs debug info embedded in the objects instead of a shared PDB (`CMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded`, `cmake/OpenA4Options.cmake`: whenever a compiler launcher is set, or with `OPENA4_EMBED_DEBUG_INFO=1`). `SCCACHE_IDLE_TIMEOUT=0` keeps the sccache server alive through the test step, so the `sccache statistics` step shows the real hit rate. Local builds use ccache instead (see "Compiler cache" above). The package jobs do not use sccache. vcpkg binary packages and downloads are cached with `actions/cache` on hosted runners (key: OS, preset, hash of `vcpkg.json`, which
 contains the vcpkg baseline, and of the overlay ports in `cmake/vcpkg-ports`). Locally:
 
 ```bash

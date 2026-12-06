@@ -35,6 +35,7 @@ Project documentation for the modernized version.
   importer merge rules).
 - [`building.md`](building.md): how to build and test OpenA4 on Windows and Linux.
 - [`release.md`](release.md): release checklist (version bump, release notes, tag, draft release, signing, website).
+- [`ci-timings.md`](ci-timings.md): where the build, test and CI minutes go, before and after the speed-up of #59.
 - [`installer.md`](installer.md): installing OpenA4 and importing the player's original game (setup, AppImage,
   first-run import screen, sources, editions, data folder layout, verification, merge rules,
   `openA4 --import`, `openA4-cli import`/`identify`).
