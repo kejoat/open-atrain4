@@ -211,6 +211,37 @@ TEST_CASE("news 3 costs 500,000 and schedules 0x50 (6.3, transport.md 4.7)", "[s
     CHECK(f.c.state.news.ci(0x50) == 2);
 }
 
+TEST_CASE("an effect end keeps the mark of an id found in the pool bytes 0x5420..0x545E (6.4)", "[sim][city][m7ls]") {
+    // Washington lock-step: news 0x40 (pool record 20, A 0x80, CE 1) fired by the pool; at the next Monday the
+    // original's 4d31:04c8 found 0x40 among the first 63 pool bytes and kept CJ bit 7 until the pool cooldown ended.
+    CityFixture f;
+    set_a(f, 0x40, 0x80);
+    set_ce_init(f, 0x40, 1);
+    pool(f, 20, 0x0F, 0x40, 1);
+    f.c.state.news.cj(0x40) = 3;
+    REQUIRE(news_event(f.c, f.state, 0x40) == 0x40);
+    f.c.state.news.pool(20, 2) |= 13;
+    news_countdown(f.c, f.state);
+    CHECK(f.c.state.news.ce(0x40) == 0);
+    CHECK(f.c.state.news.cj(0x40) == 0x83);
+    CHECK(f.c.state.news.pool(20, 2) == 0x4C);
+    // Outside the scanned bytes (record 21 starts at 0x545F) the effect end clears the mark.
+    CityFixture g;
+    set_a(g, 0x40, 0x80);
+    set_ce_init(g, 0x40, 1);
+    pool(g, 21, 0x0F, 0x40, 1);
+    REQUIRE(news_event(g.c, g.state, 0x40) == 0x40);
+    news_countdown(g.c, g.state);
+    CHECK(g.c.state.news.cj(0x40) == 0);
+    // The scan compares raw bytes: a mask byte equal to the id keeps the mark too.
+    CityFixture h;
+    set_ce_init(h, 0x0B, 1);
+    pool(h, 2, 0x0B, 0x33, 1);
+    REQUIRE(news_event(h.c, h.state, 0x0B) == 0x0B);
+    news_countdown(h.c, h.state);
+    CHECK((h.c.state.news.cj(0x0B) & 0x80) != 0);
+}
+
 TEST_CASE("group-0 pool cooldowns count down without a group counter (6.4)", "[sim][city][m7ls]") {
     CityFixture f;
     pool(f, 4, 0x43, 0x33, 0);

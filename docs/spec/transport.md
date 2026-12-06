@@ -1264,7 +1264,8 @@ r ∉ {0, −1, −2} (−3, −4): if the hour is 8, news event 3 is raised (`4
 no random number in `4d31:06ac`); state = 6. The call is made on **every** blocked turn during hour 8, but the news
 routine shows event 3 only while its "shown" mark (bit 7 of `DS:0x5605 + 3`) is clear: showing it sets the mark and
 its countdown `DS:0x5731 + 3` = `DS:0x556F[3]` (= 1 in the German build); the weekly countdown `4d31:1318` (Monday
-0:00, [`city-and-market.md`](city-and-market.md) 6.4) runs it down and `4d31:04c8` clears the mark. So the message
+0:00, [`city-and-market.md`](city-and-market.md) 6.4) runs it down and `4d31:04c8` clears the mark (unless the byte 3 occurs in `DS:0x5420..0x545E`, city-and-market.md
+6.4). So the message
 appears **at most once per week** (the first blocked turn in an 8 o'clock hour, then not again before the next
 Monday 0:00) *(code)*. The remake should raise the event once and suppress repeats the same way. For −4 (and not −3): if the head cell is visible on screen and the
 countdown is 0, `DS:0x0E02` = 3 (*hypothesis*: crash/jam sound or animation flag, UI). The vehicle retries on its

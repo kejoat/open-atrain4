@@ -845,7 +845,9 @@ Cash changes here are plain 32-bit adds (no saturation). All other ids: picture/
 ### 6.4 Weekly countdown `4d31:1318` (Monday 0:00) **(verified: 300, handlers stubbed and their calls compared)**
 
 For n = 1…149, in this order per id: CI[n] ≠ 0 → −1, at 0 fire `news_event(n)`; then CE[n] ≠ 0 → −1; at 0
-`4d31:04c8(n)` clears the flag the event set (and CJ bit 7 unless one-shot); still running → `4d31:045e(n)` (called
+`4d31:04c8(n)` clears the flag the event set and CJ bit 7 unless one-shot **or n occurs among the 63 raw bytes
+`DS:0x5420..0x545E`** (a byte scan over masks, event ids and cooldown bytes of pool records 0–20 alike, quirk; a
+pool event so keeps its mark until its pool cooldown ends, **verified: Washington lock-step, news 0x40, 2026-12-06**); still running → `4d31:045e(n)` (called
 for every running id; it acts for events 7 and 10 only, *code*). Then the 63 pool cooldowns (byte 2 bits 0–5) that are
 ≠ 0: −1; at 0 decrement the group counter (byte, `6a1a:4B48` / `4B47` / `4B46` for group 1 / 2 / 3, wrapping below 0)
 and clear CJ bit 7 of the pool's event unless one-shot (A bit 6). Records of **group 0** (bits 6–7 = 0) are never

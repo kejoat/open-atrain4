@@ -315,7 +315,13 @@ void effect_end(City& c, GameState& s, unsigned n) {
     if (const std::uint32_t f = flag_of(n); f != 0 && f != 0x2547) {  // 2547 has no end handler
         detail::set_flag(c, s, f, false);
     }
-    if ((nw.a(n) & 0x40U) == 0) {
+    // The CJ mark stays while n occurs in the pool: the original compares n with the 63 raw bytes DS:0x5420..0x545E
+    // (masks, event ids and cooldown bytes of records 0..20 alike, quirk); the pool cooldown clears it later (6.4).
+    bool in_pool = false;
+    for (std::uint32_t ds = kDsNewsBegin; ds < kDsNewsBegin + 63U; ++ds) {
+        in_pool = in_pool || nw.at(ds) == n;
+    }
+    if (!in_pool && (nw.a(n) & 0x40U) == 0) {
         nw.cj(n) = static_cast<std::uint8_t>(nw.cj(n) & 0x7FU);
     }
 }
