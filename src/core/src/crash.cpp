@@ -6,17 +6,21 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cpptrace/basic.hpp>
 #include <cpptrace/utils.hpp>
 #include <csignal>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <ctime>
 #include <exception>
 #include <fstream>
+#include <iterator>
 #include <mutex>
 #include <string>
+#include <string_view>
 #include <system_error>
 #include <thread>
 #include <typeinfo>
@@ -774,6 +778,80 @@ std::filesystem::path report_dir() {
     return state().installed ? state().options.report_dir : std::filesystem::path{};
 }
 
+std::string home_folder() {
+#if defined(_WIN32)
+    std::array<wchar_t, 1024> buffer{};
+    const DWORD length = GetEnvironmentVariableW(L"USERPROFILE", buffer.data(), static_cast<DWORD>(buffer.size()));
+    if (length == 0 || length >= buffer.size()) {
+        return {};
+    }
+    const std::filesystem::path home(std::wstring_view(buffer.data(), length));
+#else
+    const char* value = std::getenv("HOME");  // NOLINT(concurrency-mt-unsafe): read once, nobody sets it
+    if (value == nullptr) {
+        return {};
+    }
+    const std::filesystem::path home(value);
+#endif
+    // "/" or "C:\" would replace every path separator: only a folder below the root is personal.
+    if (home.relative_path().empty()) {
+        return {};
+    }
+    std::string text = log::path_str(home);
+    while (text.size() > 1 && (text.back() == '/' || text.back() == '\\')) {
+        text.pop_back();
+    }
+    return text;
+}
+
+std::string hide_home_folder(std::string_view text, std::string_view home) {
+    if (home.empty()) {
+        return std::string(text);
+    }
+    std::string forward(home);
+    std::ranges::replace(forward, '\\', '/');
+    std::string backward(home);
+    std::ranges::replace(backward, '/', '\\');
+    std::string doubled;  // JSON-escaped backslashes
+    for (const char c : backward) {
+        doubled += c == '\\' ? std::string("\\\\") : std::string(1, c);
+    }
+#if defined(_WIN32)
+    constexpr bool kIgnoreCase = true;  // drive letters and folder names are case-insensitive
+#else
+    constexpr bool kIgnoreCase = false;
+#endif
+    const auto same = [](char a, char b) {
+        const auto lower = [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; };
+        return kIgnoreCase ? lower(a) == lower(b) : a == b;
+    };
+    std::string out(text);
+    for (const std::string& spelling : {doubled, backward, forward}) {  // longest first
+        std::string next;
+        next.reserve(out.size());
+        auto from = out.cbegin();
+        while (true) {
+            const auto at = std::search(from, out.cend(), spelling.cbegin(), spelling.cend(), same);
+            next.append(from, at);
+            if (at == out.cend()) {
+                break;
+            }
+            const auto end = at + static_cast<std::ptrdiff_t>(spelling.size());
+            const bool longer_name = end != out.cend() && (std::isalnum(static_cast<unsigned char>(*end)) != 0 ||
+                                                           *end == '_' || *end == '-' || *end == '.');
+            if (longer_name) {  // "/home/janet" is not below "/home/jane"
+                next += *at;
+                from = at + 1;
+                continue;
+            }
+            next += '~';
+            from = end;
+        }
+        out = std::move(next);
+    }
+    return out;
+}
+
 std::filesystem::path write_support_bundle(const std::filesystem::path& out_dir,
                                            std::span<const std::filesystem::path> extra_files, std::string* error,
                                            const AppInfo& extra_info) {
@@ -799,12 +877,34 @@ std::filesystem::path write_support_bundle(const std::filesystem::path& out_dir,
         std::format("{:%F %T} UTC", std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now())));
     std::size_t copied = 0;
     std::size_t missing = 0;
+    const std::string home = home_folder();
+    // Text files with the home folder (user name) written as "~"; minidumps and other binary files as they are.
+    const auto copy_text = [&home](const fs::path& source, const fs::path& target, std::error_code& copy_ec) {
+        std::ifstream in{source, std::ios::binary};
+        std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        if (!in && !in.eof()) {
+            copy_ec = std::make_error_code(std::errc::io_error);
+            return;
+        }
+        std::ofstream out{target, std::ios::binary | std::ios::trunc};
+        out << hide_home_folder(text, home);
+        if (!out) {
+            copy_ec = std::make_error_code(std::errc::io_error);
+        }
+    };
     auto copy_into = [&](const fs::path& source, const fs::path& sub, const std::string& prefix) {
         const fs::path target_dir = folder / sub;
         const fs::path target = target_dir / (prefix + source.filename().string());
         std::error_code copy_ec;
         fs::create_directories(target_dir, copy_ec);
-        if (!copy_ec) {
+        const std::string ext = source.extension().string();
+        if (!copy_ec && (ext == ".txt" || ext == ".log")) {
+            if (fs::is_regular_file(source, copy_ec)) {
+                copy_text(source, target, copy_ec);
+            } else if (!copy_ec) {
+                copy_ec = std::make_error_code(std::errc::no_such_file_or_directory);
+            }
+        } else if (!copy_ec) {
             fs::copy_file(source, target, fs::copy_options::overwrite_existing, copy_ec);
         }
         if (copy_ec) {
@@ -867,7 +967,7 @@ std::filesystem::path write_support_bundle(const std::filesystem::path& out_dir,
     manifest += "\nZip archives are planned; for now send this whole folder.\n";
 
     std::ofstream out{folder / "manifest.txt", std::ios::binary};
-    out << manifest;
+    out << hide_home_folder(manifest, home);
     if (!out) {
         OA4_LOG_ERROR("core", "support bundle: cannot write '{}'", log::path_str(folder / "manifest.txt"));
     }

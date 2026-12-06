@@ -122,3 +122,34 @@ TEST_CASE("support bundle lists the app info (e.g. the active mods)", "[core][cr
           std::string::npos);
     CHECK(alone.find("(no provider installed)") == std::string::npos);
 }
+
+// Security re-review (M8.13) R11: the bundle's text files show the home folder (it holds the user name) as "~".
+TEST_CASE("support bundle hides the home folder in its text files", "[core][crash][security]") {
+    using oa4::crash::hide_home_folder;
+    CHECK(hide_home_folder(R"(open 'C:\Users\Jane Doe\OpenA4\x.log' and C:/Users/Jane Doe/y)",
+                           R"(C:\Users\Jane Doe)") == R"(open '~\OpenA4\x.log' and ~/y)");
+    CHECK(hide_home_folder(R"({"path": "C:\Users\Jane\a"})", R"(C:\Users\Jane)") == R"({"path": "~\a"})");
+    CHECK(hide_home_folder("/home/jane/.local/share/x and /home/janet", "/home/jane") ==
+          "~/.local/share/x and /home/janet");
+    CHECK(hide_home_folder("nothing here", "") == "nothing here");
+#if defined(_WIN32)
+    CHECK(hide_home_folder(R"(c:\users\jane\x)", R"(C:\Users\Jane)") == R"(~\x)");
+#endif
+
+    const std::string home = oa4::crash::home_folder();
+    if (home.empty()) {
+        SKIP("no home folder in the environment");
+    }
+    const fs::path dir = scratch("support-bundle-home");
+    oa4::log::Config config;
+    config.read_env = false;
+    config.file = dir / "logs" / "openA4.log";
+    REQUIRE(oa4::log::init(config));
+    OA4_LOG_INFO("test", "the user's folder is '{}'", home);
+    const fs::path bundle = oa4::crash::write_support_bundle(dir / "out");
+    oa4::log::shutdown();
+    REQUIRE(!(bundle.empty()));
+    const std::string copy = read_file(bundle / "logs" / "openA4.log");
+    CHECK(copy.find("the user's folder is '~'") != std::string::npos);
+    CHECK(copy.find(home) == std::string::npos);
+}
