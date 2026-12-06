@@ -1187,8 +1187,7 @@ TEST_CASE("super project on the main map: vanilla shows no estimate (SP.4)", "[a
     CHECK(ctx.pixels() == clean);
 }
 
-TEST_CASE("super project on the main map: with build over the buy-out panel follows the hovered pick (#18, #33, "
-          "#42)",
+TEST_CASE("super project on the main map: with build over the buy-out panel follows the hovered pick (#18, #42)",
           "[app][tools][project][sp_build_over]") {
     GhostContext ctx;
     ctx.ghost = false;

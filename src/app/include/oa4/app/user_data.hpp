@@ -73,8 +73,8 @@ struct Extras {
     // P3: a slope opens a road / track end that has no side toward it (transport.md 3.8.3a; the end drags are booked).
     bool auto_connect = false;
     // P2 ghost preview (docs/design/ghost-preview.md): the tools show the object semi-transparent at the cursor (red
-    // when refused, with the reason) and highlight what a removal takes away. Display only. On by default; a Classic run
-    // (the vanilla reference, chosen per launch) turns it off.
+    // when refused, with the reason) and highlight what a removal takes away. Display only. On by default; a Classic
+    // run (the vanilla reference, chosen per launch) turns it off.
     bool ghost_preview = true;
     // SP.4 (docs/design/super-project.md 4): the super-project dialog also picks its line through a cell of the main
     // map (and R turns the direction). Same rules and command as the dialog's reduced map; off by default (ADR 0008).
