@@ -38,9 +38,9 @@
 #include "oa4/save/new_game.hpp"
 #include "oa4/save/save_set.hpp"
 #include "oa4/sim/city/market.hpp"
-#include "oa4/sim/rules.hpp"
 #include "oa4/sim/city/state.hpp"
 #include "oa4/sim/city/tables.hpp"
+#include "oa4/sim/rules.hpp"
 #include "oa4/sim/simulation.hpp"
 #include "oa4/sim/transport/tables.hpp"
 #include "oa4/ui/map_scroll.hpp"
@@ -3378,13 +3378,15 @@ TEST_CASE("real import of CD + floppy lists the floppy-only maps once (A4_TEST_D
 namespace {
 
 void require_drawable(const std::string& label, std::string_view source, bool small) {
-    const std::string game = small ? oa4::app::to_small_text(oa4::app::to_game_text(source)) : oa4::app::to_game_text(source);
+    const std::string game =
+        small ? oa4::app::to_small_text(oa4::app::to_game_text(source)) : oa4::app::to_game_text(source);
     const auto questions = [](std::string_view s) { return std::count(s.begin(), s.end(), '?'); };
     INFO(label << ": \"" << source << "\" -> \"" << game << "\"");
     CHECK(questions(game) == questions(source));  // '?' marks a dropped or unmapped character
     for (const char ch : game) {
         const auto code = static_cast<unsigned char>(ch);
-        const bool ok = small ? (code >= 0x20 && code <= 0x5F) : (code >= 0x20 && code <= 0x5F) || (code >= 'f' && code <= 'i');
+        const bool ok =
+            small ? (code >= 0x20 && code <= 0x5F) : (code >= 0x20 && code <= 0x5F) || (code >= 'f' && code <= 'i');
         CHECK(ok);
     }
 }
@@ -3412,7 +3414,8 @@ TEST_CASE("every remake text maps to drawable game font codes", "[app][texts]") 
             require_drawable("rule group", lang == Language::de ? g.de : g.en, false);
         }
         for (const auto& info : oa4::sim::option_catalogue()) {
-            for (const std::string& t : {oa4::app::rule_option_label(info.id, lang), oa4::app::rule_option_detail(info.id, lang)}) {
+            for (const std::string& t :
+                 {oa4::app::rule_option_label(info.id, lang), oa4::app::rule_option_detail(info.id, lang)}) {
                 CHECK(t.find('?') == std::string::npos);
                 for (const char ch : t) {
                     const auto code = static_cast<unsigned char>(ch);
