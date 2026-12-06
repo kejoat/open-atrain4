@@ -43,21 +43,24 @@ Undo is Ctrl+Z, redo Ctrl+Y. Nothing is final until you save.
 
 | Key | Tool | Key | Tool |
 |---|---|---|---|
-| S, H, G, B, T | Select, Terrain, Ground, Building, Towers | R, W, A, D, V | Rail, Road, Stations, Demolish, Vehicles |
+| S, H, G, B, T | Select, Terrain, Ground, Building, Town | R, W, A, D, V | Rail, Road, Stations, Demolish, Vehicles |
 
-One mouse stroke or drag is **one** undo step. A refused action changes nothing and the status line says why.
+The editor starts in the **simple mode**: pictures with names, the game's rules, plain words. One mouse stroke or drag
+is **one** undo step. A refused action changes nothing; the reason stands at the pointer before you click ("Only on
+flat land.") and in the status line. The right panel, **What is here?**, describes the cell under the pointer in words.
 
 - **Terrain:** raise, lower, level, smooth, set height, water. Neighbouring corners follow so that no cell is steeper
   than one level. Cells with track, buildings or towers keep their height: clear them first.
-- **Ground:** pick a ground picture (stack) in the Catalogue panel and paint with the brush; right click copies the
-  stack under the pointer.
-- **Choices as pictures:** stations, stops, slopes, towers and buildings are picked from picture lists with their
-  names; the small number on a tile is the raw value for modders.
-- **Building / Towers:** the building choice is in the Tools panel, grouped (player buildings, town high-rises,
-  factories, material piles, subsidiary entries). Place the game's buildings, factories and office towers (1 to 8 storeys target); multi-cell
-  buildings are always placed whole. The two landmarks always get their fixed height from the game. A building always
-  takes its real footprint on the ground (brush and working level are hidden for it) and shows as a ghost before the
-  click; material piles go only on own land or a factory yard.
+- **Ground:** pick a ground type (open land, farmland, forest with its growth stage, bought land) and paint with the
+  brush; the right button takes the type under the pointer. The editor builds each cell like the game's own maps.
+  Fields, forests, bought land and houses lie only on flat cells; ground under tracks and roads only in expert mode.
+- **Choices as pictures:** ground types, buildings, town houses, stations, stops and slopes are picked from picture
+  lists with their names.
+- **Building:** the buildings of the game's building tools (landmarks with their fixed height included) and building
+  material. Multi-cell buildings are always placed whole on the ground (brush and working level are hidden) and show
+  as a ghost before the click; building material goes only on bought land or a factory yard.
+- **Town:** what the town builds by itself: small houses and apartment blocks painted with the brush (right button:
+  open land again), and the town's high-rises with *storeys now* and *grows up to*, on flat land.
 - **Rail / Road:** press on the start cell, release on the end cell. These are the game's own tools without cost, so
   they build exactly what the game builds. Modes: track, tunnel, bridge, monorail (rail only), slope.
 - **Stations:** a train station at one end of five straight rails, a bus stop next to a road. **R** (Shift+R back) or the
@@ -70,6 +73,11 @@ One mouse stroke or drag is **one** undo step. A refused action changes nothing 
 
 Working level: PgUp / PgDn or the mouse wheel; normal ground is level 3. F2 overlays, F5 half size, F6 180 degree view,
 F11 fullscreen. View > Language switches German / English.
+
+**Expert mode** (View > Expert mode, Ctrl+E; remembered) shows the technical side as well: the Catalogue panel with
+the raw cell stacks, the Inspector instead of *What is here?*, the strictness choice with map-edge portals and raw track
+pieces, raw numbers on the picture tiles and the technical message behind every refusal. With the strictness on *Game
+rules* it unlocks nothing dangerous.
 
 ## Export to the original game
 
@@ -110,8 +118,9 @@ mod. Users of the original game copy an exported `MAPnn` folder and need no mod.
 | Subsidiaries | 512 |
 | Map name | 16 characters |
 
-Equal stacks are shared, so ground variants cost little. The Catalogue panel shows `used / 512`; when it is full the
-editor refuses the paint and says "511 of 511 stacks in use". OpenA4 can lift the 511 limit as a remake-only option:
+Equal stacks are shared, so ground variants cost little. The ground tool shows a "map memory" bar from 90 % on (the
+Catalogue panel of the expert mode always `used / 512`); when it is full the editor refuses the paint and says "The
+map's catalogue is full." OpenA4 can lift the 511 limit as a remake-only option:
 see [Unlimited catalogue](/open-atrain4/modding/unlimited-catalogue/).
 
 ## Troubleshooting
@@ -121,7 +130,8 @@ see [Unlimited catalogue](/open-atrain4/modding/unlimited-catalogue/).
 | Export refused, "blocked by errors" | Read the Validation panel; each message names the rule, the cell and what is wrong. |
 | "run-time error R6003" at the first map draw (original) | A zoom field of 0. Export a map made with the current editor. |
 | Terrain change refused | A cell of the brush has track, building or tower: demolish it first. |
-| Paint refused, "511 of 511 stacks in use" | Catalogue full: reuse stacks, or use the [unlimited catalogue](/open-atrain4/modding/unlimited-catalogue/) (OpenA4 only). |
+| Paint refused, "The map's catalogue is full" | 511 different cell stacks in use: reuse ground types and buildings already on the map, or use the [unlimited catalogue](/open-atrain4/modding/unlimited-catalogue/) (OpenA4 only). |
+| Ground not painted, "Only on flat land" | Fields, forests, bought land and houses need a flat cell; level it with the terrain tool. |
 | Station cannot be built | It needs five straight rails and the cursor at one end of the building row. |
 | Mod package refused: derived | The map comes from an original map. Build it on a blank map instead. |
 | Mod package refused: equals an original file | One file is identical to the game's. Change the map. |

@@ -41,16 +41,20 @@ Rückgängig: Strg+Z, Wiederholen: Strg+Y. Nichts ist endgültig, bis du speiche
 
 | Bereich | Zweck |
 |---|---|
-| Links: **Werkzeuge** | Werkzeuge, Arbeitsebene, Pinselgröße. |
-| Rechts: **Eigenschaften** | Alles zur Zelle unter dem Mauszeiger (Typ, Höhe, Ecken, Gleis, Gebäudezustand). |
-| Rechts: **Katalog** | Wie viele Zell- und Gleisstapel die Karte nutzt (Grenzen: Abschnitt 8). |
+| Links: **Werkzeuge** | Werkzeuge, darunter Bilder und Einstellungen des gewählten Werkzeugs (Pinselgröße und Arbeitsebene nur, wo das Werkzeug sie nutzt). |
+| Rechts: **Was ist hier?** | Die Zelle unter dem Mauszeiger in Worten: „Feld, Ebene 3, eben. Gehört: niemandem. Gleis / Straße: keins.“ |
 | Unten: **Prüfung** | Meldungen der Regelprüfung (Fehler, Warnungen, Info). |
 | Unten: **Verlauf** | Die Rückgängig-Schritte; Klick springt dorthin. |
 
+Der Editor startet im **einfachen Modus** für Spieler: Bilder mit Namen, die Regeln des Spiels, Klartext.
+**Ansicht > Expertenmodus** (Strg+E) zeigt zusätzlich die technische Seite (Abschnitt 4a); der Editor merkt sich die
+Wahl.
+
 | Taste | Wirkung | Taste | Wirkung |
 |---|---|---|---|
-| S, H, G, B, T | Auswählen, Gelände, Boden, Gebäude, Hochhäuser | R, W, A, D, V | Gleise, Straßen, Bahnhöfe, Abriss, Fahrzeuge |
+| S, H, G, B, T | Auswählen, Gelände, Boden, Gebäude, Stadt | R, W, A, D, V | Gleise, Straßen, Bahnhöfe, Abriss, Fahrzeuge |
 | Strg+Z / Strg+Y | Rückgängig / Wiederholen | Strg+S, Strg+Umschalt+S, Strg+O, Strg+N | Speichern, Speichern unter, Öffnen, Neu |
+| Strg+E | Expertenmodus an/aus | | |
 | Bild auf/ab oder Mausrad | Arbeitsebene | `[` `]` | Pinsel kleiner / größer |
 | Pfeiltasten, mittlere Maustaste ziehen | Verschieben | Esc | Strich oder Ziehen abbrechen |
 | F2 | Hilfslinien an/aus | Strg+G | Zellraster |
@@ -64,24 +68,40 @@ Sprache: Ansicht > Sprache.
 
 ## 4. Die Werkzeuge
 
-Ein Mausstrich oder Zug ist **ein** Rückgängig-Schritt. Eine abgelehnte Aktion ändert nichts; die Statuszeile nennt den
-Grund.
+Ein Mausstrich oder Zug ist **ein** Rückgängig-Schritt. Eine abgelehnte Aktion ändert nichts: Der Grund steht schon vor
+dem Klick am Mauszeiger (zum Beispiel „Nur auf ebenem Land.“ oder „Hier liegt ein Gleis oder eine Straße. Erst
+abreißen.“) und in der Statuszeile.
 
 | Werkzeug | Bedienung | Wissenswert |
 |---|---|---|
 | **Gelände** (H) | Heben, Senken, Einebnen, Glätten, Höhe setzen, Wasser; runder Pinsel (`[` `]`); rechte Taste tauscht Heben/Senken | Höhe 0 bis 63 Viertelebenen; Nachbarecken folgen, damit keine Zelle steiler als eine Ebene wird. Zellen mit Gleis, Gebäude oder Hochhaus behalten ihre Höhe: erst räumen. Wasser setzt das Wasserbild und senkt die Ecken. |
-| **Boden** (G) | Bodenbild (Stapel) im Katalog wählen, mit dem Pinsel malen | Rechtsklick übernimmt den Stapel unter dem Zeiger. "Zellen mit diesem Eintrag finden" markiert Verwendungen. |
-| **Gebäude** (B) | Bilderlisten im Werkzeugfeld, nach Gruppen: Spielergebäude (mit Wahrzeichen), Stadt-Hochhäuser, Fabriken, Materialhaufen, Filialeinträge; Rechtsklick reißt ab | Mehrzellige Gebäude werden immer ganz gesetzt, auf den Boden (Pinselgröße und Arbeitsebene gelten nicht und sind ausgeblendet). Ein Geist zeigt das Gebäude vorher. Materialhaufen nur auf eigenem Land oder einem Fabrikhof. |
-| **Hochhäuser** (T) | Linksklick setzt, Rechtsklick entfernt. Stockwerke gebaut und Ziel (1 bis 8), "wächst", "geschützt". Die beiden Wahrzeichen (Turm, Denkmal) haben immer ihre feste Höhe aus dem Spiel (5 und 3 Stockwerke) | Gebaut nie über Ziel; das Dach muss unter Ebene 15 bleiben. |
+| **Boden** (G) | Bodenart im Werkzeugfeld wählen: *Freies Land*, *Feld*, *Wald* (Wachstumsstufe wählbar; neuer Wald ist hoher Wald), *Gekauftes Land* (Land der Spielerfirma, nötig für Baumaterial). Mit dem Pinsel malen; die rechte Taste übernimmt die Bodenart unter dem Zeiger | Der Editor baut die Zelle genau wie die Karten des Spiels, aus Bodenart und Höhe der Zelle. Felder, Wälder, gekauftes Land und Häuser liegen nur auf **ebenen** Zellen; Hänge zeichnet das Spiel aus den Höhen. Boden unter Gleis oder Straße nur im Expertenmodus. Ab 90 % Füllung zeigt ein Balken den Kartenspeicher. |
+| **Gebäude** (B) | Bilderlisten im Werkzeugfeld: die Gebäude der Bauwerkzeuge des Spiels (mit Wahrzeichen) und Baumaterial; Rechtsklick reißt ab | Mehrzellige Gebäude werden immer ganz gesetzt, auf den Boden (Pinselgröße und Arbeitsebene gelten nicht und sind ausgeblendet). Ein Geist zeigt das Gebäude vorher. Baumaterial nur auf gekauftem Land oder einem Fabrikhof. |
+| **Stadt** (T) | Was die Stadt selbst baut: *Kleine Häuser* und *Wohnblöcke* mit dem Pinsel malen (rechte Taste: wieder freies Land) und die Hochhäuser der Stadt: Linksklick setzt eines auf ebenes Land, Rechtsklick entfernt es. *Stockwerke jetzt* und *wächst bis*, *wächst weiter*, *gehört der Spielerfirma* | Gebaut nie über Ziel; das Dach muss unter Ebene 15 bleiben („Hochhaus zu hoch für diese Stelle“). Die Wahrzeichen stehen im Gebäude-Werkzeug, mit ihrer festen Höhe. |
 | **Gleise** (R), **Straßen** (W) | Auf Startzelle drücken, auf Endzelle loslassen. Arten: Gleis, Tunnel, Brücke, Einschienenbahn (nur Schiene), Rampe. Rechte Taste entfernt | Es sind die Werkzeuge des Spiels ohne Kosten, sie bauen genau das, was das Spiel baut. Straßen, Straßenbrücken und Tunnel nur entlang der Zellachsen. |
 | **Bahnhöfe** (A) | Bahnhof oder Haltestelle in der Bilderliste wählen; R, Umschalt+R oder das Mausrad dreht; auf die geraden Schienen (die Straße) zeigen, dann dreht er sich selbst dazu. Ein Geist zeigt ihn vor dem Klick, rot mit Grund, wenn er nicht passt. Bahnhof am Ende von fünf geraden Gleisen; Bushaltestelle an einer Straße; Erweitern/Verkleinern; Umbenennen in der Liste (16 Zeichen) | Höchstens 60 Bahnhöfe und 40 Haltestellen. Nur ein großer Bahnhof (Typ 4 bis 7, Stadtbahnhof) lässt sich erweitern; ein kleiner (Typ 0 bis 3, Landbahnhof) behält wie im Spiel seine Größe. |
 | **Abriss** (D) | Ein Klick entfernt Bahnhof, eine Gleisverbindung, einen Tunnel, eine Rampe oder ein Gebäude | Für den Rest einer Weiche nochmals klicken. |
 | **Fahrzeuge** (V) | Platz wählen (Züge 0 bis 29, Busse 30 bis 49), Modell kaufen, auf Gleis klicken = setzen; Rechtsklick nimmt es von der Karte; *Umkehren* dreht es. Fahrplanteil: Monate, Haltefolge, Abfahrtszeiten | Züge haben 2 bis 5 Wagen. Auf freies, gerades Gleis setzen, nie auf Weiche oder Kreuzung. Plätze 50 und 51 (Super-Projekt) sind schreibgeschützt. |
 | **Szenario** (C) | Aufgelistet, aber noch nicht benutzbar. Name: *Speichern unter*. Zielplatz: Abschnitt 5. Kamera, Kredite u. a.: per Skript (Abschnitt 7) | |
 
-**Strenge** (im Werkzeugfeld von Gleisen, Straßen, Bahnhöfen): *Spielregeln* (Standard) erlaubt nur, was ein Spieler
-bauen kann. *Nur Format* erlaubt auch Portale am Kartenrand und rohe Gleisstücke, die es auf den Originalkarten gibt.
-In beiden Fällen kann der Editor nichts schreiben, was das Original nicht laden kann.
+## 4a. Expertenmodus
+
+**Ansicht > Expertenmodus** (Strg+E; ein Zeichen „Experte“ in der Menüleiste) zeigt mehr; solange die Strenge auf
+*Spielregeln* steht, schaltet er nichts Gefährliches frei:
+
+| Wo | Was der Expertenmodus dazugibt |
+|---|---|
+| Boden | Das Feld **Katalog**: rohe Zellstapel mit Hexwerten und Zählern (DC), „Zellen mit diesem Eintrag finden“, Stapel einer anderen eigenen Karte, eigener Stapel Sprite für Sprite, der unbegrenzte Katalog (Abschnitt 8). Ein dort gewählter Stapel wird roh gemalt; eine gewählte Bodenart malt wieder die Bodenart. Rechtsklick übernimmt dann den rohen Stapel. Boden unter Gleisen und Straßen. |
+| Gebäude, Stadt | Stadt-Hochhäuser, rohe Fabriken (Sprite 0x38 / 0x3B) und Filialeinträge im Gebäude-Werkzeug; die Sonder-Hochhäuser 0xA0, 0xA1, 0xA7 und das MA-Byte mit der Stockwerk-Vorschau im Stadt-Werkzeug; Hochhäuser auch auf schrägen Zellen (das Format erlaubt es). |
+| Gleise, Straßen, Bahnhöfe | Die Wahl der **Strenge**, Portale am Kartenrand, rohe Gleisstücke (hex), „AP/PB-Einträge reparieren“. |
+| Bilder | Die rohen Nummern auf den Kacheln (Typ, Sprite). |
+| Was ist hier? | Wird zum **Inspektor**: Zelltyp, Gleiseintrag, Höhe, Ecken, Gebäudezustand (MA), Landklasse, die Sprites jeder Ebene. |
+| Ablehnungen | Die technische Meldung hinter dem Satz (Befehl, Zelle, Ebene, Regel). |
+
+**Strenge** (Expertenmodus, im Werkzeugfeld von Gleisen, Straßen, Bahnhöfen): *Spielregeln* (Standard) erlaubt nur, was
+ein Spieler bauen kann. *Nur Format* erlaubt auch Portale am Kartenrand und rohe Gleisstücke, die es auf den
+Originalkarten gibt. In beiden Fällen kann der Editor nichts schreiben, was das Original nicht laden kann. Beim
+Verlassen des Expertenmodus gelten wieder die *Spielregeln*.
 
 ## 5. Export ins Original
 
@@ -166,8 +186,9 @@ Vollständiges Beispiel: `tests/acceptance/m913/neustadt.jsonl` im Quellbaum.
 | Kartenname | 16 Zeichen |
 | Bilder | nur die 512 Sprites des Originals; neue Bilder nur über Mods (nur OpenA4) |
 
-Gleiche Stapel werden geteilt, Bodenvarianten kosten also wenig. Das Katalogfeld zeigt `belegt / 512`; ist es voll,
-lehnt der Editor das Malen ab ("511 of 511 stacks in use").
+Gleiche Stapel werden geteilt, Bodenvarianten kosten also wenig. Das Boden-Werkzeug zeigt ab 90 % einen Balken
+„Kartenspeicher“, das Katalogfeld (Expertenmodus) immer `belegt / 512`; ist er voll, lehnt der Editor das Malen ab
+(„Kartenspeicher voll.“; der Expertenmodus nennt dazu „511 of 511 stacks in use“).
 
 **Unbegrenzter Katalog (nur OpenA4, Roadmap M9.16).** Das Kästchen *Unbegrenzter Katalog (nur Remake)* im Katalogfeld
 (im Spiel: Spielregeln → `tweak.unlimited_catalogue`; standardmäßig aus) hebt die 511-Grenze auf bis zu 32.768 Stapel
@@ -198,7 +219,8 @@ Stapel nutzt.
 | Export abgelehnt, "blockiert durch Fehler" | Feld Prüfung lesen; jede Meldung nennt die Regel ([`map-rules.md`](map-rules.md)), die Zelle und was falsch ist. |
 | "run-time error R6003" beim ersten Kartenzeichnen | Zoomfeld 0 (`F-AV-ZOOM`). Eine Karte mit dem aktuellen Editor exportieren. |
 | Geländeänderung abgelehnt | Eine Pinselzelle hat Gleis, Gebäude oder Hochhaus: erst abreißen. |
-| Malen abgelehnt, "511 of 511 stacks in use" | Katalog voll: Stapel wiederverwenden. |
+| Malen abgelehnt, „Kartenspeicher voll.“ | 511 verschiedene Zellstapel belegt: Bodenarten und Gebäude wiederverwenden, die schon auf der Karte sind. |
+| Boden nicht gemalt, „Nur auf ebenem Land.“ | Felder, Wälder, gekauftes Land und Häuser brauchen eine ebene Zelle; mit dem Gelände-Werkzeug einebnen. |
 | Bahnhof lässt sich nicht bauen | Er braucht fünf gerade Gleise und den Cursor an einem Ende der Gebäudereihe. |
 | Fahrzeug lässt sich nicht setzen | Falsche Gleisart für das Modell, Weiche, Kreuzung oder belegte Zelle; die Statuszeile nennt es. |
 | Mod-Paket abgelehnt: abgeleitet | Die Karte stammt von einer Originalkarte. Auf einer leeren Karte neu bauen. |

@@ -302,7 +302,7 @@ std::string_view variant_name(SpriteVariant v) noexcept {
         case SpriteVariant::coordinate:
             return "by coordinates";
         case SpriteVariant::crop:
-            return "crop stage";
+            return "forest stage";
         case SpriteVariant::multi_cell:
             return "multi-cell";
     }

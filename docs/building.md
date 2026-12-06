@@ -296,7 +296,15 @@ graphics (terrain diamonds only, no game data), which is what the smoke test and
   `<user dir>/editor/maps/<name>/`; the original folder is never written. Autosave every 3 minutes into
   `<user dir>/editor/autosave/`.
 - **Tools**: Select (inspector), Terrain (H, M9.4), Ground and Building (G, B, M9.5), Rail, Road, Stations and
-  Demolish (R, W, A, D, M9.7), Towers (T, M9.6), Vehicles and schedules (V, M9.8), Scenario (C, M9.9).
+  Demolish (R, W, A, D, M9.7), Town (T, M9.6 / #71), Vehicles and schedules (V, M9.8), Scenario (C, M9.9).
+- **Simple and expert mode** (#71): the editor starts in the simple mode for players; **View > Expert mode**
+  (Ctrl+E, an "Expert" mark in the menu bar) is stored in `openA4.json` under `"editor": {"expert": true}`
+  (`EditorConfig::expert` / `on_expert_changed`). Simple mode keeps the strictness on *Game rules* (leaving expert
+  mode resets it and any portal / raw-piece mode) and hides the Catalogue panel, the strictness choice, portals, raw
+  pieces, junction repair and the raw numbers of the picture tiles; the Inspector becomes *What is here?*
+  (`editor::describe_cell`, `editor_ui/plain.*`: "Field, level 3, flat. Owned by: nobody. Track / road: none.").
+  Every tool names the reason a click would be refused at the pointer and in the status line in plain words
+  (`plain_refusal`, `TransportTool::reason`); expert mode adds the command's technical message in brackets.
 - **Scenario tool** (C; `src/editor_ui/src/tools/scenario_tool.cpp`): map name, scenario profile (target slot, with its
   effects listed), the start view of both map windows (top-left cell, zoom, deepest level; "use the current view"),
   the five loan slots, Stammkapital and economy index, plus the remake-only start cash, start date and description
@@ -319,16 +327,23 @@ graphics (terrain diamonds only, no game data), which is what the smoke test and
   row 0 is the void row) and track stacks (DR, `/ 1024`). *Ground* tab: the palette of DB stacks from this map, from
   another map of yours (a read-only source: its stacks are copied into this map's catalogue when painted) or a custom
   stack built sprite by sprite (level 15 … 0, hex, FF = none); "Find cells using entry" marks every cell of the
-  chosen row; an optional crop stage (MR bits 14–15) is applied after the stack (scatter and coordinate variants need
-  nothing else). The **Ground** tool (G) paints the stack on the brush area (left drag, one undo step per stroke);
-  right click picks a cell's stack as the custom stack (choosing G brings the catalogue panel forward). The
+  chosen row; an optional forest growth stage (MR bits 14–15, read by sprite 0xB8) is applied after the stack
+  (scatter and coordinate variants need nothing else); the panel is expert-mode only. The **Ground** tool (G) paints
+  **ground types** (#71, `editor/ground.*`, picker `CataloguePanel::draw_ground`): open land 0x00, field 0xB3, forest
+  0xB8 with its growth stage (default 3, tall forest), bought land 0x01. `editor::surface_commands` builds the stack
+  from the type and the cell's height like the shipped maps (surface on the ground level L, soil 0x36 on the empty
+  levels below and on old surfaces of levels 3..L-1, the underground levels 0..2 keep their sprites) and refuses
+  slopes (the game's flat test: four equal corners), water, buildings and, unless in expert mode, a track at level L;
+  verified in the original (headless DOSBox). Left drag paints the brush area (one undo step per stroke; refused
+  brush cells in the marker colour), the right button takes the ground type under the pointer (`pick_surface`). In
+  expert mode a stack chosen in the Catalogue panel (or picked with the right button there) paints the raw stack. The
   **Building** tool (B) has its picker in the Tools panel, as grouped picture lists (`CataloguePanel::draw_buildings`,
   `editor_ui/choices.*`): *player buildings* (every building of the game's tools 10–18, airport and port, landmarks
   included, placed with `building_place` in free mode, so multi-cell buildings get their whole footprint and
   subsidiaries their table entry; tool 18 with a storeys slider up to its height limit; right click demolishes),
-  *town buildings* (the high-rises town growth builds, finished and not owned, storeys within `tower_storeys`),
-  *factories* (0x38 / 0x3B plus the category-0 subsidiary entry), *material piles* (1–4 units, only on own land 0x01
-  or a factory yard 0x0B) and *subsidiary entries* to add or remove. A building always takes its real footprint at
+  *material piles* (1–4 units, only on own land 0x01 or a factory yard 0x0B) and, in expert mode only, *town
+  buildings* (the high-rises town growth builds, finished and not owned, storeys within `tower_storeys`),
+  *factories* (0x38 / 0x3B plus the category-0 subsidiary entry) and *subsidiary entries* to add or remove. A building always takes its real footprint at
   the cell's ground level (#70): the brush size and the working level are hidden for this tool (they show only for
   the tools that use them: brush for terrain and ground, level for select, rail, road, stations, demolish and
   vehicles). The ghost shows the building at the pointer before the click; a refused one marks the cell red with
@@ -342,12 +357,17 @@ graphics (terrain diamonds only, no game data), which is what the smoke test and
   scenario-save, package and DOSBox exports refuse it, and the game loads it only with the rule option
   `tweak.unlimited_catalogue`. Back at 511 stacks or fewer, saving (or switching the option off, one undo step)
   compacts the catalogue and the map is an original-format map again.
-- **Tower tool** (M9.6; `src/editor/tower.*`, `src/editor_ui/src/tools/tower_tool.cpp`): the left button places an
+- **Town tool** ("Stadt", #71 item 12; the tower tool of M9.6; `src/editor/tower.*`,
+  `src/editor_ui/src/tools/tower_tool.cpp`): what the town builds by itself. *Small houses* (0xBD) and *apartment
+  blocks* (0xBC) are painted with the brush through `editor::surface_commands` (flat cells only; the right button
+  turns them back into open land); the high-rises 0x98–0x9F (expert mode also 0xA0, 0xA1, 0xA7; the landmarks belong
+  to the building tool) are placed one per click on flat land (expert mode: anywhere the format allows). The left
+  button places an
   office tower (sprites 0x96–0xA1 and 0xA7 at the cell's ground level; 0xA2–0xA6 have extra cells and stay with the
   building tool), the right button removes it. The panel sets the storeys built and the target (1–8, built never above
   the target; `editor::tower_storeys`: the landmarks 0x96 / 0x97 always get the game's fixed height, built = target =
   the storeys word `DS:0x0EB2` (5 / 3 storeys, as on every shipped map), in both tiers; under *Game rules* the other
-  towers stop at the most the game builds or grows: tool 18's height limit, the town growth's tower flag), the *growing* bit (MA bit 7) and the *protected* bit (MA bit 3), and shows a storey preview: the
+  towers stop at the most the game builds or grows: tool 18's height limit, the town growth's tower flag), the *growing* bit (MA bit 7) and the *protected* bit (MA bit 3) (simple mode: *storeys now*, *grows up to*, *keeps growing*, *owned by the player's company*), and in expert mode shows the MA byte and a storey preview: the
   sprites the game's map renderer draws for that MA byte (ground, one sprite per storey, growing or finished roof, as
   they would look on the cell under the pointer). The tower and the subsidiary table stay consistent: a protected
   tower has the entry of its category (0x96: 12, 0x97: 13, 0x98–0x9C: 18, 0x9D–0xA1: 19), an unprotected one none,
@@ -389,7 +409,7 @@ graphics (terrain diamonds only, no game data), which is what the smoke test and
   again for the rest of a switch), a whole tunnel, a slope, a portal (format tier) or a building. Every drag or click
   is one undo step; the preview shows the cells the command will change (marker colour: refused, with the reason in
   the status line).
-- **Strictness** (E3, tool panel of these tools): *Game rules* (default) offers only what a player can build.
+- **Strictness** (E3, tool panel of these tools, expert mode only): *Game rules* (default) offers only what a player can build.
   *Format only* adds what the shipped maps contain but a player cannot build: map-edge **portals** (track piece 0x08,
   only in the two outermost columns and rows; right click removes) and **raw track pieces** (any piece of a known kind,
   hex, through the game's track setter; not on station cells). Format errors stay impossible in both tiers. The AP

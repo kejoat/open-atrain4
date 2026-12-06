@@ -1,7 +1,7 @@
 #pragma once
 // The catalogue panel of the map editor (roadmap M9.5, docs/design/map-editor.md 8): capacity meters (DB 512 / DR
 // 1024), the palette of DB stacks (this map, another map of the player as a read-only source, a custom stack built
-// sprite by sprite), "find cells using entry", the crop stage variant, and the building side (game buildings through
+// sprite by sprite), "find cells using entry", the forest stage variant, and the building side (game buildings through
 // building_place in free mode, factories, material piles, subsidiary entries). It only chooses the brushes; the shell
 // turns clicks into commands with editor::paint_commands.
 #include <array>

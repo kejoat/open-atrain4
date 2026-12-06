@@ -43,22 +43,26 @@ Rückgängig: Strg+Z, Wiederholen: Strg+Y. Nichts ist endgültig, bis du speiche
 
 | Taste | Werkzeug | Taste | Werkzeug |
 |---|---|---|---|
-| S, H, G, B, T | Auswählen, Gelände, Boden, Gebäude, Hochhäuser | R, W, A, D, V | Gleise, Straßen, Bahnhöfe, Abriss, Fahrzeuge |
+| S, H, G, B, T | Auswählen, Gelände, Boden, Gebäude, Stadt | R, W, A, D, V | Gleise, Straßen, Bahnhöfe, Abriss, Fahrzeuge |
 
-Ein Mausstrich oder Ziehen ist **ein** Rückgängig-Schritt. Eine abgelehnte Aktion ändert nichts, die Statuszeile nennt
-den Grund.
+Der Editor startet im **einfachen Modus**: Bilder mit Namen, die Regeln des Spiels, Klartext. Ein Mausstrich oder
+Ziehen ist **ein** Rückgängig-Schritt. Eine abgelehnte Aktion ändert nichts; der Grund steht schon vor dem Klick am
+Mauszeiger („Nur auf ebenem Land.“) und in der Statuszeile. Das rechte Feld **Was ist hier?** beschreibt die Zelle
+unter dem Zeiger in Worten.
 
 - **Gelände:** anheben, absenken, einebnen, glätten, Höhe setzen, Wasser. Nachbarecken folgen, sodass keine Zelle
   steiler als eine Stufe ist. Zellen mit Gleis, Gebäude oder Hochhaus behalten ihre Höhe: erst räumen.
-- **Boden:** Bodenbild (Stapel) im Katalog wählen und mit dem Pinsel malen; Rechtsklick übernimmt den Stapel unter dem
-  Zeiger.
-- **Auswahl mit Bildern:** Bahnhöfe, Haltestellen, Rampen, Hochhäuser und Gebäude wählt man aus Bilderlisten mit
-  Namen; die kleine Zahl auf einer Kachel ist der Rohwert für Modder.
-- **Gebäude / Hochhäuser:** die Gebäudewahl steht im Werkzeugfeld, nach Gruppen (Spielergebäude, Stadt-Hochhäuser,
-  Fabriken, Materialhaufen, Filialeinträge). Die Gebäude, Fabriken und Bürohochhäuser des Spiels setzen (Zielstockwerke 1 bis 8);
-  mehrzellige Gebäude werden immer ganz gesetzt. Die beiden Wahrzeichen bekommen immer ihre feste Höhe aus dem Spiel. Ein Gebäude
-  nimmt immer seine echte Grundfläche auf dem Boden ein (Pinsel und Arbeitsebene sind dafür ausgeblendet) und zeigt
-  sich vor dem Klick als Geist; Materialhaufen nur auf eigenem Land oder einem Fabrikhof.
+- **Boden:** Bodenart wählen (Freies Land, Feld, Wald mit Wachstumsstufe, gekauftes Land) und mit dem Pinsel malen;
+  die rechte Taste übernimmt die Bodenart unter dem Zeiger. Der Editor baut jede Zelle wie die Karten des Spiels.
+  Felder, Wälder, gekauftes Land und Häuser liegen nur auf ebenen Zellen; Boden unter Gleis und Straße nur im
+  Expertenmodus.
+- **Auswahl mit Bildern:** Bodenarten, Gebäude, Stadthäuser, Bahnhöfe, Haltestellen und Rampen wählt man aus
+  Bilderlisten mit Namen.
+- **Gebäude:** die Gebäude der Bauwerkzeuge des Spiels (mit den Wahrzeichen in ihrer festen Höhe) und Baumaterial.
+  Mehrzellige Gebäude werden immer ganz auf den Boden gesetzt (Pinsel und Arbeitsebene sind ausgeblendet) und zeigen
+  sich vor dem Klick als Geist; Baumaterial nur auf gekauftem Land oder einem Fabrikhof.
+- **Stadt:** was die Stadt selbst baut: kleine Häuser und Wohnblöcke mit dem Pinsel malen (rechte Taste: wieder freies
+  Land) und die Hochhäuser der Stadt mit *Stockwerke jetzt* und *wächst bis*, auf ebenem Land.
 - **Gleise / Straßen:** auf der Startzelle drücken, auf der Zielzelle loslassen. Es sind die eigenen Werkzeuge des
   Spiels ohne Kosten, sie bauen also genau, was das Spiel baut. Modi: Gleis, Tunnel, Brücke, Einschienenbahn (nur
   Gleis), Rampe.
@@ -72,6 +76,11 @@ den Grund.
 
 Arbeitsebene: Bild auf/ab oder Mausrad; normales Gelände ist Ebene 3. F2 Hilfslinien, F5 halbe Größe, F6
 180°-Ansicht, F11 Vollbild. Ansicht > Sprache wechselt Deutsch / Englisch.
+
+Der **Expertenmodus** (Ansicht > Expertenmodus, Strg+E; wird gemerkt) zeigt zusätzlich die technische Seite: das Feld
+Katalog mit den rohen Zellstapeln, den Inspektor statt *Was ist hier?*, die Wahl der Strenge mit Portalen am Kartenrand
+und rohen Gleisstücken, die Rohwerte auf den Bildkacheln und die technische Meldung hinter jeder Ablehnung. Mit der
+Strenge *Spielregeln* schaltet er nichts Gefährliches frei.
 
 ## Export ins Originalspiel
 
@@ -113,8 +122,9 @@ Mod in den Ordner `mods`. Wer das Originalspiel nutzt, kopiert einen exportierte
 | Tochterfirmen | 512 |
 | Kartenname | 16 Zeichen |
 
-Gleiche Stapel werden geteilt, Bodenvarianten kosten also wenig. Das Katalogfeld zeigt `belegt / 512`; ist es voll,
-lehnt der Editor das Malen ab und meldet „511 of 511 stacks in use“. OpenA4 kann die 511-Grenze als reine
+Gleiche Stapel werden geteilt, Bodenvarianten kosten also wenig. Das Boden-Werkzeug zeigt ab 90 % einen Balken
+„Kartenspeicher“ (das Katalogfeld des Expertenmodus immer `belegt / 512`); ist er voll, lehnt der Editor das Malen ab
+und meldet „Kartenspeicher voll.“ OpenA4 kann die 511-Grenze als reine
 Remake-Option aufheben: siehe [Unbegrenzter Katalog](/open-atrain4/de/modding/unlimited-catalogue/).
 
 ## Fehlersuche
@@ -124,7 +134,8 @@ Remake-Option aufheben: siehe [Unbegrenzter Katalog](/open-atrain4/de/modding/un
 | Export abgelehnt, „blocked by errors“ | Das Feld Prüfung lesen; jede Meldung nennt Regel, Zelle und Fehler. |
 | „run-time error R6003“ beim ersten Kartenzeichnen (Original) | Ein Zoomfeld ist 0. Eine Karte mit dem aktuellen Editor exportieren. |
 | Geländeänderung abgelehnt | Eine Pinselzelle hat Gleis, Gebäude oder Hochhaus: erst abreißen. |
-| Malen abgelehnt, „511 of 511 stacks in use“ | Katalog voll: Stapel wiederverwenden oder den [unbegrenzten Katalog](/open-atrain4/de/modding/unlimited-catalogue/) nutzen (nur OpenA4). |
+| Malen abgelehnt, „Kartenspeicher voll.“ | 511 verschiedene Zellstapel belegt: Bodenarten und Gebäude wiederverwenden, die schon auf der Karte sind, oder den [unbegrenzten Katalog](/open-atrain4/de/modding/unlimited-catalogue/) nutzen (nur OpenA4). |
+| Boden nicht gemalt, „Nur auf ebenem Land.“ | Felder, Wälder, gekauftes Land und Häuser brauchen eine ebene Zelle; mit dem Gelände-Werkzeug einebnen. |
 | Bahnhof lässt sich nicht bauen | Er braucht fünf gerade Schienen und den Zeiger an einem Ende der Gebäudereihe. |
 | Mod-Paket abgelehnt: abgeleitet | Die Karte stammt von einer Originalkarte. Baue sie stattdessen auf einer leeren Karte. |
 | Mod-Paket abgelehnt: gleich einer Originaldatei | Eine Datei ist mit der des Spiels identisch. Ändere die Karte. |

@@ -135,7 +135,7 @@ shown as information). The validator reports F as error, B as warning (E3), R as
 ### 4.3 Ground variants and buildings (maps.md "Sprite selection", city-and-market.md 1.5, 3.2)
 
 - Scatter ids 0x30–0x32 and mode-1 ids (0xB3, 0xB8, 0xBC, 0xBD) choose their picture from the coordinates: placing
-  the id is enough. Crops (0xB8) keep their stage in MR bits 14–15 (0…3, city-and-market.md 1.7); scatter kind 6
+  the id is enough. Forests (0xB8) keep their growth stage in MR bits 14–15 (0…3, city-and-market.md 1.7); scatter kind 6
   reads the same bits.
 - Multi-cell buildings (mode-2 ids 0xAA–0xAC, 0xAE, 0xAF, 0xB2, 0xBE, 0xBF) take the piece from
   `(x, y − 2·level)` modulo the footprint w × h (`DS:0x3714`). B: the editor places the **whole footprint** aligned to

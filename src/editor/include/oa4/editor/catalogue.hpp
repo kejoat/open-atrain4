@@ -86,7 +86,7 @@ struct CellPos {
 bool set_cell_stack(sim::transport::MapLayers& map, int x, int y, const Stack& stack);
 
 // How a sprite chooses its picture (maps.md "Sprite selection"): placing the id is enough except for multi-cell
-// buildings (whole footprint) and crops (stage in MR bits 14-15).
+// buildings (whole footprint) and the forest 0xB8 (growth stage in MR bits 14-15; the enum keeps its old name "crop").
 enum class SpriteVariant : std::uint8_t { none, scatter, coordinate, crop, multi_cell };
 [[nodiscard]] SpriteVariant sprite_variant(std::uint8_t sprite) noexcept;
 [[nodiscard]] std::string_view variant_name(SpriteVariant v) noexcept;
@@ -107,7 +107,7 @@ struct Brush {
     enum class Kind : std::uint8_t { stack, building, factory, pile, subsidiary_add, subsidiary_remove, tower };
     Kind kind = Kind::stack;
     Stack stack{};               // stack: the DB stack
-    std::int32_t crop = -1;      // stack: MR bits 14-15 after painting (0..3), -1 = keep
+    std::int32_t crop = -1;      // stack: MR bits 14-15 (forest stage) after painting (0..3), -1 = keep
     BuildingChoice building{};   // building
     std::int32_t storeys = 0;    // building, tool 18: 0 = the table value
     bool large = false;          // factory

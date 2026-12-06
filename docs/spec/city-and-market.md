@@ -182,7 +182,10 @@ rings** (`material_ring(x, y, L, −6)` in take mode, target 0xFFFF, no sound, 1
 ### 1.7 Odd hours `4178:000c` **(verified: 1,000)**
 
 `6a1a:5F98 += 1` (wrap at 16,384 → 0), same index → cell mapping; if the sprite at L0 is 0xB8, raise MR bits 14–15
-(stage 0…3) by one up to 3 and redraw. *(guess: crops / trees growing in 4 stages; one cell per 2 hours.)*
+(stage 0…3) by one up to 3 and redraw: a **forest** growing in 4 stages, one cell per 2 hours. 0xB8 is the forest
+(*data:* the "woods" variants 4 and 5 of building tool 15 place it, transport.md 3.8.5; stages 0–2 draw young trees
+0x198–0x19A, stage 3 tall forest 0x19B–0x19D, maps.md "Variants"; 2,849 of the 3,025 0xB8 cells of the shipped
+maps are in stage 3). Earlier drafts called it "crops".
 
 ### 1.8 Materials *(code)*
 
@@ -274,7 +277,7 @@ and 1.6 ran them as original routines.
   | c1 | **tourism / shops / leisure** | hotels 0xF0–F2 (4–6), Kaufhaus 0xF3–F5 (7–9), pensions, motels, restaurants (2–6), Vergnügung 0xAA/AB (8), Stadion 0xAC (9), Aquarium 0xAD (5), Messehalle 0xB2 (6), Wahrzeichen 0x96/97 (9, 8), golf 0xAE/AF (1), ski slopes 0x20–0x27 (5), parks/church 0xBE–0xC5 (1), 0x0D/0x0E, 0x2E–0x32 (3–5) |
   | c2 | **offices / business / transport** | office towers 0x98–0xA7 (4–9), bigger buildings 0xBC (2), stations 0xC8–0xD5 (1–3), bus stops 0xD8–0xDA, 0xDE/DF, shafts 0x1E/1F, factory sprites 0xA8/A9 (1), 0x10/0x11 (3), 0x37 (4) |
   | c3 | **industry** | factory yard 0x0B (3), 0x0C (6), small factory 0x38 (2) |
-  | c4 | **agriculture** | fields 0xB3, crops 0xB8 (1) |
+  | c4 | **agriculture** | fields 0xB3, forest 0xB8 (1) |
   | c5 | development | |
 
   The city type (largest of Σc0…Σc4) names WOHNSTADT, TOURISMUS, GESCHÄFTE, INDUSTRIE, LANDWIRTSCH. Uses: passenger

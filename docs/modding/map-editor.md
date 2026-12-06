@@ -41,18 +41,20 @@ Undo is Ctrl+Z, redo Ctrl+Y. Nothing is final until you save.
 
 | Area | Use |
 |---|---|
-| Left: **Tools** | Tool buttons, working level, brush size. |
-| Right: **Inspector** | Everything about the cell under the pointer (type, height, corners, track, building state). |
-| Right: **Catalogue** | How many cell and track stacks the map uses (limits: section 8). |
+| Left: **Tools** | Tool buttons, then the chosen tool's pictures and settings (brush size and working level only where the tool uses them). |
+| Right: **What is here?** | The cell under the pointer in words: "Field, level 3, flat. Owned by: nobody. Track / road: none." |
 | Bottom: **Validation** | The checker's messages (errors, warnings, info). |
 | Bottom: **History** | The undo steps; click one to go back to it. |
 
-Panels dock and move; View > Reset panel layout restores the default.
+Panels dock and move; View > Reset panel layout restores the default. The editor starts in the **simple mode**, made
+for players: pictures with names, the game's rules, plain words. **View > Expert mode** (Ctrl+E) shows the technical
+side as well (section 4a); the editor remembers the choice.
 
 | Key | Action | Key | Action |
 |---|---|---|---|
-| S, H, G, B, T | Select, Terrain, Ground, Building, Towers | R, W, A, D, V | Rail, Road, Stations, Demolish, Vehicles |
+| S, H, G, B, T | Select, Terrain, Ground, Building, Town | R, W, A, D, V | Rail, Road, Stations, Demolish, Vehicles |
 | Ctrl+Z / Ctrl+Y | Undo / redo | Ctrl+S, Ctrl+Shift+S, Ctrl+O, Ctrl+N | Save, Save as, Open, New |
+| Ctrl+E | Expert mode on/off | | |
 | PgUp / PgDn or mouse wheel | Working level | `[` `]` | Brush smaller / larger |
 | Arrow keys, middle mouse drag | Scroll | Esc | Cancel the current stroke or drag |
 | F2 | Overlays on/off | Ctrl+G | Cell grid |
@@ -66,23 +68,40 @@ Language (German/English): View > Language.
 
 ## 4. The tools
 
-One mouse stroke or drag is **one** undo step. A refused action changes nothing and the status line says why.
+One mouse stroke or drag is **one** undo step. A refused action changes nothing: the reason stands at the pointer
+before you click (for example "Only on flat land." or "A track or road lies here. Demolish first.") and in the status
+line.
 
 | Tool | How to use | Good to know |
 |---|---|---|
 | **Terrain** (H) | Raise, lower, level, smooth, set height, water; round brush (`[` `]`); right button swaps raise and lower | Heights 0 to 63 quarter levels; neighbouring corners follow so that no cell is steeper than one level. Cells with track, buildings or towers keep their height: clear them first. Water sets the water picture and lowers the corners. |
-| **Ground** (G) | Pick a ground picture (stack) in the Catalogue panel and paint with the brush | Right click copies the stack under the pointer. "Find cells using entry" marks where a stack is used. |
-| **Building** (B) | Picture lists in the Tools panel, grouped: player buildings (landmarks included), town high-rises, factories, material piles, subsidiary entries; right click demolishes | Multi-cell buildings are always placed whole, on the ground (brush size and working level do not apply and are hidden). A ghost shows the building first. Material piles only on own land or a factory yard. |
-| **Towers** (T) | Left click places an office tower, right click removes it. Set storeys built and target (1 to 8), "growing" and "protected". The two landmarks (tower, monument) always have their fixed height from the game (5 and 3 storeys) | Built storeys never exceed the target; a tower roof must stay below level 15. |
+| **Ground** (G) | Pick a ground type in the Tools panel: *open land*, *farmland*, *forest* (choose its growth stage; new forest is tall forest), *bought land* (the player's own land, needed for building material). Paint with the brush; the right button takes the ground type under the pointer | The editor builds the cell exactly like the game's own maps, from the type and the cell's height. Fields, forests, bought land and houses lie only on **flat** cells; slopes are drawn by the game from the heights. Ground under a track or road only in expert mode. A bar shows the map memory once it is 90 % full. |
+| **Building** (B) | Picture lists in the Tools panel: the buildings of the game's building tools (landmarks included) and building material; right click demolishes | Multi-cell buildings are always placed whole, on the ground (brush size and working level do not apply and are hidden). A ghost shows the building first. Building material only on bought land or a factory yard. |
+| **Town** (T) | What the town builds by itself: *small houses* and *apartment blocks* painted with the brush (right button: open land again), and the town's high-rises: left click places one on flat land, right click removes it. Set *storeys now* and *grows up to*, *keeps growing* and *owned by the player's company* | Built storeys never exceed the target; a roof must stay below level 15 ("The high-rise is too tall for this place"). The landmarks are in the building tool, with their fixed height. |
 | **Rail** (R), **Road** (W) | Press on the start cell, release on the end cell. Modes: track, tunnel, bridge, monorail (rail only), slope. Right button removes | These are the game's own tools without cost, so they build exactly what the game builds. Roads, road bridges and tunnels run only along the cell axes. |
 | **Stations** (A) | Pick the station or stop in the picture list; R, Shift+R or the mouse wheel turns it; point at the straight rails (road) and it turns to them by itself. A ghost shows it before the click, red with the reason when it does not fit. Train station at one end of five straight rails; bus stop next to a road; Expand / Reduce; rename in the list (16 characters) | At most 60 stations and 40 bus stops. Only a large station (type 4 to 7, the city station) can be expanded; a small one (type 0 to 3, country station) keeps its size, as in the game. |
 | **Demolish** (D) | One click removes the station, one track connection, a tunnel, a slope or a building under the pointer | Click again for the rest of a switch. |
 | **Vehicles** (V) | Pick a slot (trains 0 to 29, buses 30 to 49), buy a model, click on a track to place it; right click takes it off the map; *Reverse* turns it. The schedule part sets months, stop list and departure times | Trains have 2 to 5 cars. Place on a free piece of straight track, never on a switch or junction. Slots 50 and 51 (Super Project) are read-only. |
 | **Scenario** (C) | Listed but not yet usable. Name: *Save as*. Target slot: section 5. Camera, loans and other values: through a script (section 7) | |
 
-**Strictness** (in the tool panel of the rail, road and station tools): *Game rules* (default) lets you build only
-what a player can build. *Format only* also allows map-edge portals and raw track pieces, which exist on the original
-maps. Either way the editor cannot write something the original cannot load.
+## 4a. Expert mode
+
+**View > Expert mode** (Ctrl+E; an "Expert" mark in the menu bar) shows more; it unlocks nothing dangerous while the
+strictness stays on *Game rules*:
+
+| Where | What expert mode adds |
+|---|---|
+| Ground | The **Catalogue** panel: the raw cell stacks with hex values and usage counts (DC), "Find cells using entry", stacks of another of your maps, a custom stack sprite by sprite, the unlimited catalogue (section 8). Choosing a stack there paints the raw stack; choosing a ground type paints the type again. Right click then copies the raw stack. Ground under tracks and roads. |
+| Building, Town | Town high-rises, raw factories (sprite 0x38 / 0x3B) and subsidiary entries in the building tool; the special tower sprites 0xA0, 0xA1, 0xA7 and the MA byte with the storey preview in the town tool; high-rises also on sloped cells (the format allows it). |
+| Rail, Road, Stations | The **strictness** choice, map-edge portals, raw track pieces (hex), "Repair AP/PB records". |
+| Pictures | The raw numbers on the tiles (type, sprite id). |
+| What is here? | Becomes the **Inspector**: cell type, track entry, height, corners, building state (MA), land class, the sprites of every level. |
+| Refusals | The technical message behind the sentence (command, cell, level, rule). |
+
+**Strictness** (expert mode, in the tool panel of the rail, road and station tools): *Game rules* (default) lets you
+build only what a player can build. *Format only* also allows map-edge portals and raw track pieces, which exist on the
+original maps. Either way the editor cannot write something the original cannot load. Leaving expert mode returns to
+*Game rules*.
 
 ## 5. Export to the original game
 
@@ -167,8 +186,9 @@ the game's tables (needed to build what the game builds). If a line is refused n
 | Map name | 16 characters |
 | Pictures | the original's 512 sprites only; new pictures only through mods (OpenA4 only) |
 
-Equal stacks are shared, so ground variants cost little. The Catalogue panel shows `used / 512`; when it is full the
-editor refuses the paint and says "511 of 511 stacks in use".
+Equal stacks are shared, so ground variants cost little. The ground tool shows a "map memory" bar from 90 % on, the
+Catalogue panel (expert mode) always `used / 512`; when it is full the editor refuses the paint ("The map's catalogue
+is full."; expert mode adds "511 of 511 stacks in use").
 
 **Unlimited catalogue (OpenA4 only, roadmap M9.16).** The Catalogue panel's check box *Unlimited catalogue
 (remake-only)* (in the game: Gameplay tweaks → `tweak.unlimited_catalogue`; off by default) lifts the 511 limit up to
@@ -197,7 +217,8 @@ map is back to 511 stacks or fewer.
 | Export refused, "blocked by errors" | Read the Validation panel; each message names the rule ([`map-rules.md`](map-rules.md)), the cell and what is wrong. |
 | "run-time error R6003" at the first map draw | Zoom field 0 (`F-AV-ZOOM`). Export a map made with the current editor. |
 | Terrain change refused | A cell of the brush has track, building or tower: demolish it first. |
-| Paint refused, "511 of 511 stacks in use" | Catalogue full: reuse stacks. |
+| Paint refused, "The map's catalogue is full" | 511 different cell stacks in use: reuse ground types and buildings that are already on the map. |
+| Ground not painted, "Only on flat land" | Fields, forests, bought land and houses need a flat cell; level it with the terrain tool. |
 | Station cannot be built | It needs five straight rails and the cursor at one end of the building row. |
 | Vehicle cannot be placed | Wrong track kind for the model, a switch or junction, or an occupied cell; the status line names it. |
 | Mod package refused: derived | The map comes from an original map. Build it on a blank map instead. |

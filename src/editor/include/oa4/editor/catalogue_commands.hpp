@@ -25,7 +25,8 @@ struct SetCellStack {
     }
 };
 
-// MR bits 14-15 of a cell: the crop stage of sprite 0xB8 (city-and-market.md 1.7) and the variant of scatter kind 6.
+// MR bits 14-15 of a cell: the growth stage of the forest 0xB8 (city-and-market.md 1.7) and the variant of scatter kind
+// 6. The journal name stays "set_crop_stage" (stable command names; 0xB8 was first read as crops).
 struct SetCropStage {
     static constexpr std::string_view kName = "set_crop_stage";
     std::int32_t x = 0;
