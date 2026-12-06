@@ -10,6 +10,7 @@ openA4_add_module(editor_ui
         src/ghost.cpp
         src/panels/catalogue_panel.cpp
         src/picture_list.cpp
+        src/plain.cpp
         src/preview.cpp
         src/run.cpp
         src/shell.cpp
