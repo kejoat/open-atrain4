@@ -8,6 +8,7 @@ openA4_add_module(editor
         src/commands.cpp
         src/document.cpp
         src/export.cpp
+        src/ground.cpp
         src/history.cpp
         src/journal.cpp
         src/scenario.cpp
