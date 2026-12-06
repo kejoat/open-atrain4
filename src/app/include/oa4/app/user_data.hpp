@@ -36,6 +36,8 @@ struct UserDirs {
     [[nodiscard]] std::filesystem::path config_file() const { return root / "openA4.json"; }
     // Verified copy of the mod index and its rollback state (design docs/design/mod-index.md 5.2).
     [[nodiscard]] std::filesystem::path mod_index_cache() const { return root / "cache" / "mod-index"; }
+    // Highest index sequence seen per signing key: outside the cache, so clearing it keeps the rollback protection.
+    [[nodiscard]] std::filesystem::path mod_index_keys() const { return root / "mod-index-keys.json"; }
     // Slot folder SAV01..SAV10 (slot 1..10).
     [[nodiscard]] std::filesystem::path slot_folder(unsigned slot) const;
 };

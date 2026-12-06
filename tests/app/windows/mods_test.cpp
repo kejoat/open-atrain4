@@ -512,6 +512,10 @@ TEST_CASE("mods window: the Online page (mod index) with its fields, list and bu
     Fixture fx;
     test::LocalIndex li;
     li.add("subsidy", "1.0.0");
+    // The game checks the expiry against the real clock: an index generated now, valid for 30 days.
+    li.index.generated =
+        std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    li.index.expires = li.index.generated + 30 * 86'400;
     li.publish();
     app::Settings s;
     s.mod_index = {.enabled = true,

@@ -2349,6 +2349,7 @@ void GameApp::open_mods() {
         return std::make_unique<OnlinePage>(settings_.mod_index, language(),
                                             OnlineEnv{.mods_dir = config_.dirs.mods,
                                                       .cache_dir = config_.dirs.mod_index_cache(),
+                                                      .key_state_file = config_.dirs.mod_index_keys(),
                                                       .backend = mods::default_signature_backend(),
                                                       .now = {},
                                                       .http = config_.index_http},

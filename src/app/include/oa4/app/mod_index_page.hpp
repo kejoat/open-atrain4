@@ -29,7 +29,8 @@ namespace oa4::app {
 // NOLINTBEGIN(readability-redundant-member-init): GCC -Wmissing-field-initializers needs them for designated init
 struct OnlineEnv {
     std::filesystem::path mods_dir{};
-    std::filesystem::path cache_dir{};  // UserDirs::mod_index_cache()
+    std::filesystem::path cache_dir{};       // UserDirs::mod_index_cache()
+    std::filesystem::path key_state_file{};  // UserDirs::mod_index_keys(); empty = in the cache folder
     const mods::SignatureBackend* backend = mods::default_signature_backend();
     // Unix time now (tests pass a fixed clock).
     std::function<std::int64_t()> now{};
@@ -56,7 +57,7 @@ public:
     OnlinePage& operator=(const OnlinePage&) = delete;
     OnlinePage(OnlinePage&&) = delete;
     OnlinePage& operator=(OnlinePage&&) = delete;
-    ~OnlinePage();  // cancels a running transfer and waits for the worker
+    ~OnlinePage();  // cancels the running job and waits for it (it stops at the next chunk or step)
 
     [[nodiscard]] const ModIndexSettings& settings() const noexcept { return settings_; }
     [[nodiscard]] Language language() const noexcept { return language_; }
@@ -72,6 +73,9 @@ public:
     void paste(std::string_view text);
     void finish_edit();
     [[nodiscard]] const std::string& edit_text() const noexcept { return edit_text_; }
+    // The configured key as the window shows it: "ID <key id> <base64>" (the id is what publishers announce), or the
+    // raw text when it is no minisign key.
+    [[nodiscard]] std::string key_text() const;
 
     // Check: fetches and verifies the index on the worker. False (message() says why) when off, no URL, no usable
     // key or busy.

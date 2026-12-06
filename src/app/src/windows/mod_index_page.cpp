@@ -105,9 +105,13 @@ private:
     std::atomic<std::uint64_t>& counter_;
 };
 
-mods::Catalog scan(const std::filesystem::path& mods_dir) {
-    const auto originals = mods::OriginalFiles::from(content::EditionDb::builtin());
-    return mods::scan_mods_dir(mods_dir, {.limits = {}, .originals = &originals});
+// File names of `paths`, comma-separated, for the status line.
+std::string file_names(const std::vector<std::filesystem::path>& paths) {
+    std::string out;
+    for (const auto& p : paths) {
+        out += (out.empty() ? "" : ", ") + log::path_str(p.filename());
+    }
+    return out;
 }
 
 }  // namespace
@@ -117,7 +121,6 @@ struct OnlinePage::JobResult {
     mods::IndexResult index{};
     mods::InstallResult installed{};
     std::string label{};  // "'id' 1.2.0" of an install
-    mods::Catalog catalog{};
 };
 
 OnlinePage::OnlinePage(ModIndexSettings settings, Language language, OnlineEnv env, mods::Catalog installed)
@@ -164,7 +167,16 @@ mods::IndexClientConfig OnlinePage::client_config(mods::Fetcher* fetcher) const 
             .backend = env_.backend,
             .fetcher = fetcher,
             .cache_dir = env_.cache_dir,
-            .now = env_.now()};
+            .now = env_.now(),
+            .key_state_file = env_.key_state_file};
+}
+
+std::string OnlinePage::key_text() const {
+    std::string ignored;
+    if (const auto key = mods::parse_minisign_public_key(settings_.public_key, ignored)) {
+        return "ID " + mods::key_id_text(key->key_id) + " " + lines_of(settings_.public_key).back();
+    }
+    return settings_.public_key;
 }
 
 void OnlinePage::load_cache() {
@@ -254,10 +266,23 @@ void OnlinePage::finish_edit() {
     if (value == target) {
         return;
     }
+    const bool url = &target == &settings_.url;
     target = value;
     settings_changed_ = true;
     message_.clear();
-    OA4_LOG_INFO("mods", "online index: {} changed", &target == &settings_.url ? "URL" : "public key");
+    // A new key or address decides what the game may install: say what was set and warn (review I5).
+    std::string why;
+    if (url && !value.empty()) {
+        message_ = tr("Neue Adresse. Nur Adressen eintragen, denen Sie vertrauen; PRUEFEN laedt von dort.",
+                      "New address. Enter only addresses you trust; CHECK loads from there.");
+    } else if (!url && !value.empty()) {
+        if (const auto key = mods::parse_minisign_public_key(value, why)) {
+            message_ = tr("Neuer Schluessel ID ", "New key ID ") + mods::key_id_text(key->key_id) +
+                       tr(". Nur den Schluessel des Herausgebers verwenden: was er signiert, kann installiert werden.",
+                          ". Use only the publisher's key: what it signs can be installed.");
+        }
+    }
+    OA4_LOG_INFO("mods", "online index: {} changed", url ? "URL" : "public key");
     load_cache();
 }
 
@@ -292,8 +317,7 @@ bool OnlinePage::check() {
         CountingFetcher counting(https, progress_);
         mods::IndexClientConfig config = base;
         config.fetcher = &counting;
-        result->index = mods::refresh_index(config);
-        result->catalog = scan(env.mods_dir);
+        result->index = mods::refresh_index(config);  // the mods folder is unchanged: no new scan
         return result;
     });
     return true;
@@ -328,7 +352,7 @@ bool OnlinePage::install() {
     const mods::IndexMod mod = *offer.mod;
     const mods::IndexVersion version = *offer.version;
     const OnlineEnv env = env_;
-    job_ = std::async(std::launch::async, [where, mod, version, env, cancel = cancel_, this] {
+    job_ = std::async(std::launch::async, [where, mod, version, env, installed = installed_, cancel = cancel_, this] {
         auto result = std::make_shared<JobResult>();
         result->install = true;
         result->label = mod.id + " " + version.version.to_string();
@@ -337,9 +361,11 @@ bool OnlinePage::install() {
         mods::HttpsFetcher https(http);
         CountingFetcher counting(https, progress_);
         const auto originals = mods::OriginalFiles::from(content::EditionDb::builtin());
+        // The catalog the page has names the older copies: no scan of the whole folder (poll() updates it). Only a
+        // page opened without one (no mods loaded) lets the install scan the folder.
         result->installed = mods::install_from_index(where, mod, version, counting, env.mods_dir,
-                                                     {.limits = {}, .originals = &originals});
-        result->catalog = mods::scan_mods_dir(env.mods_dir, {.limits = {}, .originals = &originals});
+                                                     {.limits = {}, .originals = &originals, .cancel = cancel.get()},
+                                                     installed.dir.empty() ? nullptr : &installed);
         return result;
     });
     return true;
@@ -359,11 +385,17 @@ bool OnlinePage::poll() {
     }
     shown_progress_ = 0;
     const std::shared_ptr<JobResult> r = job_.get();
-    installed_ = std::move(r->catalog);
     if (r->install) {
         if (r->installed.ok()) {
+            mods::update_catalog(installed_, r->installed.removed, std::move(r->installed.package));
             message_ = r->label +
                        tr(" installiert; in der Mod-Liste einschalten.", " installed; switch it on in the mod list.");
+            if (!r->installed.removed.empty()) {
+                message_ += tr(" Entfernt: ", " Removed: ") + file_names(r->installed.removed) + ".";
+            }
+            if (!r->installed.kept.empty()) {
+                message_ += tr(" Nicht aelter, bleibt: ", " Not older, kept: ") + file_names(r->installed.kept) + ".";
+            }
             installed_changed_ = true;
         } else {
             message_ = tr("Installation fehlgeschlagen: ", "Installation failed: ") + r->installed.error;
@@ -436,6 +468,10 @@ std::vector<std::string> OnlinePage::detail_lines(std::size_t columns) const {
             break;
         case mods::OfferState::update:
             state = tr("Update: ", "Update: ") + o.installed_version + " -> " + o.version->version.to_string();
+            // Said before the click: the update deletes these older zips (review R8).
+            if (const auto older = mods::older_zips(installed_, o.mod->id, o.version->version); !older.empty()) {
+                state += tr(". Entfernt dann: ", ". Then removes: ") + file_names(older);
+            }
             break;
         case mods::OfferState::installed:
             state = tr("Installiert: ", "Installed: ") + o.installed_version;

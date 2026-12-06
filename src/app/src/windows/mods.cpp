@@ -1217,7 +1217,7 @@ void paint_online(Ui& ui, ui::Canvas& c, const ui::FmtFonts& f, render::Point o)
     const bool edit_key = page.editing() == OnlinePage::Field::key;
     paint_field(c, f, o, 34, tr(L, {"ADRESSE", "ADDRESS"}), edit_url ? page.edit_text() : page.settings().url,
                 edit_url);
-    std::string key = edit_key ? page.edit_text() : page.settings().public_key;
+    std::string key = edit_key ? page.edit_text() : page.key_text();
     paint_field(c, f, o, 56, tr(L, {"SCHLUESSEL", "KEY"}), key, edit_key);
 
     const auto& rows = page.rows();

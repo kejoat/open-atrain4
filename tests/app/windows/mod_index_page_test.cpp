@@ -20,6 +20,7 @@ using oa4::app::OnlinePage;
 app::OnlineEnv env_for(const test::LocalIndex& li) {
     return {.mods_dir = li.mods,
             .cache_dir = li.cache,
+            .key_state_file = li.key_state,
             .backend = mods::default_signature_backend(),
             .now = [] { return std::int64_t{2000}; },
             .http = {}};
@@ -141,4 +142,54 @@ TEST_CASE("online page: an index signed by another key is refused", "[app][mods]
     CHECK(page.message().find("unknown key") != std::string::npos);
     CHECK(page.rows().empty());
     CHECK_FALSE(page.install());
+}
+
+TEST_CASE("online page: a new key or address is named with a warning", "[app][mods][index][security]") {
+    // Review M8.13 I5.
+    test::LocalIndex li;
+    OnlinePage page({}, app::Language::en, env_for(li), {});
+    page.toggle_enabled();
+    page.edit(OnlinePage::Field::key);
+    page.paste(public_key_file(li.key));
+    page.finish_edit();
+    const std::string id = mods::key_id_text(li.key.pub.key_id);
+    CHECK(page.message().find("New key ID " + id) != std::string::npos);
+    CHECK(page.message().find("publisher") != std::string::npos);
+    CHECK(page.key_text().starts_with("ID " + id + " "));
+    page.edit(OnlinePage::Field::url);
+    page.paste(li.url());
+    page.finish_edit();
+    CHECK(page.message().find("trust") != std::string::npos);
+}
+
+TEST_CASE("online page: an update names the older zips it removes, before and after", "[app][mods][index]") {
+    // Review M8.13 R8 / R10: the player is told what goes, and the list is updated without scanning the folder.
+    test::LocalIndex li;
+    li.add("subsidy", "1.1.0");
+    li.publish();
+    test::ZipBuilder().add("mod.json", test::mod_json("subsidy", "1.0.0")).write(li.mods / "old-subsidy.zip");
+    test::ZipBuilder().add("mod.json", test::mod_json("subsidy", "3.0.0")).write(li.mods / "zz-newer-subsidy.zip");
+    // The newer copy is listed last: the older one wins by name, so the index offers an update.
+    const app::ModIndexSettings settings{.enabled = true, .url = li.url(), .public_key = public_key_file(li.key)};
+    OnlinePage page(settings, app::Language::en, env_for(li), mods::scan_mods_dir(li.mods, {}));
+    REQUIRE(page.check());
+    finish(page);
+    REQUIRE(page.rows().size() == 1);
+    REQUIRE(page.rows()[0].state == mods::OfferState::update);
+    page.select(0);
+    std::string details;
+    for (const auto& l : page.detail_lines(200)) {
+        details += l + " ";
+    }
+    INFO(details);
+    CHECK(details.find("THEN REMOVES: OLD-SUBSIDY.ZIP") != std::string::npos);  // in the game font's capitals
+    CHECK(details.find("ZZ-NEWER") == std::string::npos);
+    REQUIRE(page.install());
+    finish(page);
+    INFO(page.message());
+    CHECK(page.message().find("Removed: old-subsidy.zip") != std::string::npos);
+    CHECK(page.message().find("Not older, kept: zz-newer-subsidy.zip") != std::string::npos);
+    CHECK_FALSE(fs::exists(li.mods / "old-subsidy.zip"));
+    CHECK(fs::exists(li.mods / "zz-newer-subsidy.zip"));
+    CHECK(page.take_installed());
 }
