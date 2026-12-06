@@ -387,7 +387,7 @@ At sub-tick 0 of every hour (same tick as the hourly jobs):
    | 5 | — | — | — | 1,600,000,000 | 4 |
 
    A level > 5 (the 0x10/0x11 written by unpaid tax/loan) is clamped to 1…5 and decremented. A second machine with
-   level `DS:0x0FBE` follows the **track length** `DS:0x16A8` (thresholds 200/500/1000/2000, message `48e8:0008(2, n)`), computed by
+   level `DS:0x0FBE` (**also goes down**, below 150 / 400 / 800 / 1600 for levels 1…4 → one level lower; Washington starts at 4 and drops to 3 on day 1) follows the **track length** `DS:0x16A8` (thresholds 200/500/1000/2000, message `48e8:0008(2, n)`), computed by
    `track_stats` `1bba:0452` ([`city-and-market.md`](city-and-market.md) 1.9) (verified, see [`city-and-market.md`](city-and-market.md)).
 
 No other money-based loss exists; negative cash is impossible to keep for more than one hour.

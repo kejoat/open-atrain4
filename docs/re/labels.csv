@@ -642,7 +642,7 @@ address,name,comment
 7448:53e0,news_random_pool,DS:0x5420 63 x 3 bytes: condition mask (phase/season bits), event id, group<<6 | cooldown
 1bba:0008,block_nibbles,"image 0x0BBA8; (x, y, &c0, &c1, &c2, &c3, &c4) -> c5 from the block tables 6a1a:4818/4A18/4918"
 4c42:000c,ending_code,"image 0x3C42C; composes the numeric end code from year band, majority count (1 + n/4), profit band, lost flag and DS:0x0FA6"
-4c42:0574,game_ending,"image 0x3C994; ending sequence (win, bankruptcy, takeover, year 1000); counts majority flags 6a1a:61BE bits 1-15 + 61BC"
+4c42:0574,game_ending,"image 0x3C994; also the CODES window (menu item; segment is 4c42, not 3c42; I.D. from the drive serial at 4c42:051e) and the ending sequence (win, bankruptcy, takeover, year 1000); counts majority flags 6a1a:61BE bits 1-15 + 61BC"
 518d:01c0,stock_majority_hint,image 0x41A90; Boerse window: advisor message 0x46B for each company where held <= outstanding/2 < held + weekly volume
 6a1a:61bc,majority_flags_hi,far segment; majority-holding flags of companies 16..31 (bit i-16); read only by 518d:0f24 and the ending 4c42:0574
 1177:185a,sim_hourly_call_tax,"image 0x2FCA; only call site of tax_payment_9h (hour-9 case of sim_hourly 1177:177e)"
@@ -687,3 +687,25 @@ address,name,comment
 7448:3af0,route_crossing_closed,DS:0x3B30 i8[8] per crossing pair (kind 13); see docs/spec/transport.md 3.3
 7448:4b0e,piece_direction_sets,DS:0x4B4E i8[39][3] sorted direction sets: rail 0x40-0x5F (0-31) road 0x8C-0x92 (32-38); see docs/spec/transport.md 3.8.2a
 7448:4aee,drag_new_piece,DS:0x4B2E u8[4][8] new piece by drag direction: rail / rail bridge / road / monorail; see docs/spec/transport.md 3.8.2
+41ce:00ec,ship_leave,phase 5; heading = reverse of the record's course (turns the ship if needed); see docs/spec/transport.md 4.12
+41ce:012a,ship_plan,record course/entry/edge from dock and shore direction; returns the edge row (negative = no trip)
+41ce:03bc,ship_start_next,14:00: next record in use after 6a1a:6440 starts at its edge cell (phase 1) or phase -1
+41ce:04ba,ships_hourly,main-loop step 13 at sub-tick 7: the six-phase ship machine 6a1a:6420
+41ce:0606,ship_on_dock_line,middle cell on dock + k*d (k 0..3)
+41ce:06ee,ship_trade,at the dock: empty ship takes 2 units (+90 each, income cat 0), loaded ship deposits (30*(2-left), expense cat 2)
+41ce:0834,ship_turn,heading += 4, bow and stern swapped
+41ce:0878,ship_undock_step,phase 4: sideways in d until the middle cell is on the entry
+41ce:08d8,ship_dock_step,phase 2: sideways in d+4 until the middle cell is on the dock
+41ce:093e,ship_gone,-1 when the middle cell is more than one cell off the map
+41ce:0968,ship_cruise,one cell ahead or a diagonal sidestep if that lane is clear
+41ce:0a36,ship_shift,whole ship one cell in a direction if the new lane is water
+41ce:0a96,ship_save_prev,copies middle/bow/stern to 6a1a:6434..643E
+41ce:0acc,ship_place,bow on a cell, middle and stern behind it
+41ce:0b48,ship_lane_clear,three water cells from a cell in a direction
+41ce:0bb8,ship_draw,clears the cells left and writes the three DR pieces 0x12..0x1D at level 3
+1f6e:037e,set_piece,track setter: DR sprite of a cell level through the DR catalogue (transport.md 3.6a)
+152e:1444,map_redraw_cell,redraws one cell in both map windows (UI)
+4820:0386,sound_ship_arrive,empty routine (RETF) in the German CD build
+4820:0388,sound_ship_leave,empty routine (RETF) in the German CD build
+6a1a:6420,ship_state,20 words: phase mid heading cargo hours bow stern old cells record index (AV 0x198C)
+6a1a:6466,ship_records,5 x 20 bytes: in use dock d entry course edge cargo flag (AV 0x19B4)

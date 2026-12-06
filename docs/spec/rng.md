@@ -76,6 +76,12 @@ call the RNG (no call sites in those routines).
   time spent in menus). The original is therefore not bit-reproducible between runs, even with identical input.
   *(verified: two identical tick-gated runs differ in the stock records and the `rand()` state from the new-game
   setup on)*
+- **Sign regimes of T** *(code reading + capture of the tick base, 2026-12-06)*: T is the 16-bit difference of the INT 1Ah
+  count and the start-up base `[DS:0x6102]:0xD738`, so it wraps every 65,536 ticks (about 1 h). In the first half of each
+  such hour (T < 0x8000) `s` is positive, in the second half the 16-bit sum is negative and `|s|` turns the drift
+  around; the CD-audio loop (`4820:0214`) reads the DOS time only and never touches the tick base. Remake: a fixed T
+  (1248 at the 04:00 stock run) gives a fixed daily price drift; a nominal clock replaces it (the deviation stays a
+  recorded fidelity decision, ADR 0009).
 - Within one BIOS tick (55 ms) the term is constant; a burst of draws in one game tick normally shares the value.
 - For comparison runs the optional patch **`rng-gameclock`** (`original/tools/a4patch.py`) replaces the start of
   `bios_ticks_since_start` (image `0x13CE`, 25 bytes, no relocations) with code that returns the game clock:

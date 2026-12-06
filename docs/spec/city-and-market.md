@@ -356,7 +356,9 @@ nearest edge cells while the sprite list comes from the unchecked address. With 
 The type from such a read is any 0…1023, and `DB[type·16 + L]` / `DR[entry·12 + L]` stay inside segment `5c31`, so
 nothing faults. Writes are safe: the setter refuses off-map cells (−2). Growth does not test the setter's result, so a
 step that reaches such a cell changes nothing on the map but still subtracts 50 from e *(code reading; this path was
-not hit in the oracle runs)*. **Remake:** emulate the reads through the same aliasing (MB, MR, MH as one 64 KB block
+not hit in the oracle runs)*. **Caveat (2026-12-06):** the "beyond the frame" reads land at `F000:3E00…3FFF`: zero in DOSBox Staging, but BIOS ROM on real
+hardware (non-zero, machine-dependent). The remake follows DOSBox (zero) and documents this as a known difference.
+**Remake:** emulate the reads through the same aliasing (MB, MR, MH as one 64 KB block
 in this order); the bytes beyond the frame depend on the DOS configuration, so vanilla mode needs a fixed substitute
 (the remake reads 0xFF) recorded as a deviation. Loop A uses the station's own level (no L0) and reads the aliased lists
 directly.
