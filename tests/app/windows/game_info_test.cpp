@@ -258,6 +258,21 @@ TEST_CASE("Spielinfo: the marker turns yellow for modified rules", "[app][ui][g1
     CHECK(rig.ctx->at(248, 196 + 8) == kYellow);
 }
 
+TEST_CASE("Spielinfo: a Classic run shows window 5 alone, without the strip (#92)", "[app][ui][g11]") {
+    Rig rig("classic", true);
+    rig.ctx->services.settings_.extras.classic_canvas = true;
+    REQUIRE(rig.open_info());
+    CHECK(rig.ctx->at(248 + 2, 100 + 28 + 2) == kLine);        // the original's buttons are there
+    CHECK(rig.ctx->at(248, 196 + 8) == kBackground);           // no marker, even with modified rules
+    CHECK(rig.ctx->at(248 + 2, 196 + 28 + 2) == kBackground);  // no PATCHES
+    CHECK(rig.ctx->at(240 + 143, 196 + 75) == kBackground);    // no frame
+    rig.ctx->click({260, 196 + 28 + 5});                       // where PATCHES would be
+    CHECK(rig.wm.modal_open());
+    CHECK(rig.ctx->legacy.empty());
+    rig.wm.close_top(*rig.ctx);
+    CHECK(rig.ctx->at(240 + 5, 100 + 5) == kBackground);
+}
+
 TEST_CASE("Spielinfo: PATCHES and SPIELREGELN close it and ask for the rule pages", "[app][ui][g11]") {
     Rig rig("rules");
     REQUIRE(rig.open_info());

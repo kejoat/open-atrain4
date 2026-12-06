@@ -228,17 +228,17 @@ TEST_CASE("options window: original buttons keep their ids, extras follow, chose
     CHECK_FALSE(r.ctx.services.settings_.messages);
     r.ctx.click({o.x + 336 + 10, o.y + 171 + 5});  // TAG/NACHT AUS
     CHECK_FALSE(r.ctx.services.settings_.day_night);
-    r.ctx.click({o.x + 198 + 20, o.y + 283 + 15 + 5});  // third remake row, right: drag scrolling, left button = ON
+    r.ctx.click({o.x + 8 + 20, o.y + 283 + 15 + 5});  // third remake row, left: drag scrolling, left button = ON
     CHECK(r.ctx.services.settings_.extras.drag_scrolling);
-    r.ctx.click({o.x + 198 + 93 + 20, o.y + 283 + 15 + 5});  // right button = OFF
+    r.ctx.click({o.x + 8 + 93 + 20, o.y + 283 + 15 + 5});  // right button = OFF
     CHECK_FALSE(r.ctx.services.settings_.extras.drag_scrolling);
     r.ctx.click({o.x + 8 + 93 + 20, o.y + 209 + 15 + 5});  // language: the second name = English
     REQUIRE(r.ctx.services.settings_.language.has_value());
     CHECK(*r.ctx.services.settings_.language == app::Language::en);
-    // The fourth remake row is visible at the top too: BAUVORSCHAU AUS / EIN.
-    r.ctx.click({o.x + 8 + 93 + 20, o.y + 320 + 15 + 5});
+    // The third remake row's right column is visible at the top too: BAUVORSCHAU AUS / EIN.
+    r.ctx.click({o.x + 198 + 93 + 20, o.y + 283 + 15 + 5});
     CHECK_FALSE(r.ctx.services.settings_.extras.ghost_preview);
-    r.ctx.click({o.x + 8 + 20, o.y + 320 + 15 + 5});
+    r.ctx.click({o.x + 198 + 20, o.y + 283 + 15 + 5});
     CHECK(r.ctx.services.settings_.extras.ghost_preview);
     // The scroll column along the full height (x 407, y 9..354): one row down = content row 48, so the original's
     // NACHRICHT row (y 123, AUS chosen) is 48 higher.
@@ -285,42 +285,40 @@ TEST_CASE("options window: the whole content scrolls; every remake option and th
             case 0:
                 return s.language == app::Language::de;
             case 1:
-                return x.classic_canvas;
-            case 2:
                 return x.smooth_scrolling;
-            case 3:
+            case 2:
                 return x.edge_scrolling;
-            case 4:
+            case 3:
                 return x.wheel == app::WheelMode::zoom;
-            case 5:
+            case 4:
                 return x.drag_scrolling;
-            case 6:
+            case 5:
                 return x.ghost_preview;
-            case 7:
+            case 6:
                 return x.auto_connect;
-            case 8:
+            case 7:
                 return x.project_map;
-            case 9:
+            case 8:
                 return x.title_edge_fill;
-            case 10:
+            case 9:
                 return x.one_click_messages;
-            case 11:
+            case 10:
                 return x.full_system_button;
-            case 12:
+            case 11:
                 return x.right_click_closes_menu;
-            case 13:
+            case 12:
                 return x.boerse_refresh;
-            case 14:
+            case 13:
                 return s.mux_videos;
-            case 15:
+            case 14:
                 return s.news_videos;
-            case 16:
+            case 15:
                 return x.build_over;
             default:
                 return x.sp_build_over;
         }
     };
-    constexpr int kSections = 18;
+    constexpr int kSections = 17;
     for (int k = 0; k < kSections; ++k) {
         CAPTURE(k);
         const std::int32_t x = o.x + 8 + (k % 2) * 190;
@@ -333,27 +331,7 @@ TEST_CASE("options window: the whole content scrolls; every remake option and th
         CHECK_FALSE(on(k));
         r.ctx.click({x + 20, y});
         CHECK(on(k));
-        if (k != 1) {
-            CHECK(r.ctx.fb.at({x + 2, y - 3}) == 0xCB);  // the left button chosen
-        } else {
-            // Classic: the original's window alone, 408 x 200 at the same place, no remake rows, no scroll column.
-            CHECK(r.ctx.fb.at({o.x + 407, o.y + 199}) == ui::colour::black);
-            CHECK(r.ctx.fb.at({o.x + 407, o.y + 250}) == 0x33);
-            CHECK(r.ctx.fb.at({o.x + 420, o.y + 100}) == 0x33);
-            r.wm.wheel(r.ctx, -3, {o.x + 300, o.y + 50});  // nothing to scroll
-            CHECK(r.ctx.fb.at({o.x + 407, o.y + 199}) == ui::colour::black);
-            // No key leaves Classic (owner decision, issue #36: only a restart does); the test leaves it by the
-            // settings and opens the window again, the whole window from the top.
-            r.ctx.type('k');
-            CHECK(s.extras.classic_canvas);
-            r.ctx.click({10, 10}, ui::Button::right);
-            REQUIRE(r.wm.empty());
-            s.extras.classic_canvas = false;
-            REQUIRE(r.ctx.open("options"));
-            CHECK(r.ctx.fb.at({o.x + 427, o.y + 363}) == ui::colour::black);
-            CHECK(r.ctx.fb.at({o.x + 8 + 93 + 2, o.y + 224 + 2}) == ui::colour::grey);  // language row at the top
-            r.wm.wheel(r.ctx, -10, {o.x + 300, o.y + 50});
-        }
+        CHECK(r.ctx.fb.at({x + 2, y - 3}) == 0xCB);  // the left button chosen
         if (top) {
             r.wm.wheel(r.ctx, -10, {o.x + 300, o.y + 50});
         }
@@ -373,6 +351,18 @@ TEST_CASE("options window: the whole content scrolls; every remake option and th
     CHECK(s.hour12);
     r.ctx.click({10, 10}, ui::Button::right);
     CHECK(r.wm.empty());
+}
+
+TEST_CASE("options window has no Classic row: Classic is per launch (KLASSISCH / --classic, #92)",
+          "[app][windows][system]") {
+    Rig r;
+    REQUIRE(r.ctx.open("options"));
+    const render::Point o{136, 96};
+    // The old Classic row sat first in the right column of the first remake row (x 8 + 190, y 209 + 20).
+    r.ctx.click({o.x + 8 + 190 + 20, o.y + 209 + 20});
+    CHECK_FALSE(r.ctx.services.settings_.extras.classic_canvas);
+    CHECK(r.ctx.services.settings_.extras.ghost_preview);
+    r.ctx.click({10, 10}, ui::Button::right);
 }
 
 TEST_CASE("options window in Classic: the original's window only; no key leaves Classic", "[app][windows][system]") {

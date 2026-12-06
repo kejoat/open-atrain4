@@ -2012,8 +2012,8 @@ session (`SystemUiState`); music will call `WindowContext::audio()->play_music(n
 Classic canvas the window is the original's alone** (408 x 200 at x 136, y 96, records and ids above, no remake rows,
 no scroll column). It has no key or option back to the remake's window *(owner decision, issue #36)*: only a restart
 of the program leaves the Classic canvas. Outside Classic the remake's content follows **below a rule (y 200)**, and
-the **whole content scrolls with one window-wide scroll column** *(owner decision, issue #36)*: eighteen on/off
-sections in rows of two columns of 186 (x 8 and 198), 37 apart from y 209, in this order: language, classic canvas,
+the **whole content scrolls with one window-wide scroll column** *(owner decision, issue #36)*: seventeen on/off
+sections in rows of two columns of 186 (x 8 and 198), 37 apart from y 209, in this order: language,
 smooth / edge / wheel / drag scrolling, BAUVORSCHAU / BUILD PREVIEW (P2), RAMPEN ANSCHLIESSEN / AUTO-CONNECT RAMPS
 (P3; slopes open a blocking end piece, transport.md 3.8.3a), PROJEKT AUF KARTE / PROJECT ON MAP (SP.4: the
 super-project dialog picks through a main-map cell, off by default), TITELRAND FÜLLEN / FILL TITLE EDGES (the title
@@ -2042,10 +2042,14 @@ stop per notch). The steps stop at content rows 0, 48, 96, 144 (the original's s
 is dropped. 640 x 480: stops 0, 48, 96, 144, 200, 222; at the end the remake rows are at y 37 r - 13 and the volume row at
 y 320. The content is drawn off screen and the visible rows are copied inside the window's frame; hit boxes move with
 it and are cut to the visible rows. When everything fits (a canvas of at least y + 586 + 32 rows, e.g. 1280 x 720 at
-zoom 1) there is no scroll column and the window is 408 wide. Choosing the Classic canvas turns the build preview,
-the title edge fill and the four comfort options (one-click messages, full edge areas, right click closes the
-sub-menu, Börse refresh) off and shrinks the window to the original's; `--classic` does the same for the run, and a stored setting
-without their keys reads them as not Classic.
+zoom 1) there is no scroll column and the window is 408 wide. **There is no Classic row** *(#92, owner rule "Classic
+is chosen per launch and always identical to the original")*: Classic is KLASSISCH on the title (restarts with
+vanilla rules, no mods) or `--classic`; a running Modern session cannot switch to it mid-game (that would keep its rules
+and mods), it ends through Beenden > HAUPTMENÜ first. A Classic run turns the build preview, the title edge fill and the
+four comfort options (one-click messages, full edge areas, right click closes the sub-menu, Börse refresh) off and shows
+the original's 408 x 200 window alone; a stored setting without their keys reads them as not Classic.
+Spielinfo (section 8.1) in a Classic run also shows window 5 alone: the "modified rules" strip with PATCHES /
+SPIELREGELN is remake-only and hidden (`GameInfoWindow::classic`, from `Settings::extras.classic_canvas`).
 
 **Spieltakt (10)** *(verified for the pixels: captures `system/07`, `title/08`, `title/09`)*: the records draw title,
 the two arrow buttons (ids 1000 left / 1001 right) and the labels; the slider is code: **41 cells of 3 x 17 at

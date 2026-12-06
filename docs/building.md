@@ -123,24 +123,25 @@ used). Missing files are named in an error window and in the log; nothing is eve
   Spiel laden / Spiel sichern (ten slots), Optionen, then the remake's entries *Patches* (the same word in German and English),
   *Spielregeln / Gameplay tweaks* and *Mods*, then Spielinfo (map, date and the **modified rules** marker; its buttons
   open the Patches and Gameplay tweaks pages read-only), Spieltakt (speed 0..80), Pause Prog. (a programmed date at which
-  the game stops until a key or click), Beenden (asks for confirmation). On the title screen *Karteneditor / Map editor* and *Klass. starten / Start classic* follow *Mods*; with Classic
-  640×480 chosen (or a Classic run) the System menu, on the title screen and in a game, shows only the original's rows
+  the game stops until a key or click), Beenden (asks for confirmation). On the title screen *Karteneditor / Map editor* and *Klass. starten / Start classic* follow *Mods*; in a Classic run the System menu, on the title screen and in a game, shows only the original's rows
   (no Patches, Spielregeln, Mods, Karteneditor or Klass. starten). *Mods* opens the mod manager (below). The remake's entries are cut into the original menu picture `MENUSYS2.256`: each
   is a copy of the Optionen button with the label written in the picture's own letters (a letter the picture lacks,
   such as the M of MODS, uses the date bar's `ASC16S` font, and so does a label too wide for the button).
 - **Optionen** in the style of the original's options window (`A4.FMT` window 93: a white bar with the caption per
   option, below it two buttons; the chosen one is drawn as a white box): the original's options first (Mitteilungen,
   Uhr 24/12 h, Tag und Nacht, Sprache DE/EN), a dividing rule, then the remake's (ADR 0008, all off by default):
-  Klassisch 640×480, Weiches Scrollen, Randscrollen, Mausrad (ZOOM or SCROLLEN), Ziehen (middle button), Bauvorschau
-  (on by default; choosing Klassisch turns it off), *Titelrand füllen* / *Fill title edges* (on by default, off with
-  Klassisch: the bars beside the title screen show its picture's mirrored, stretched edges instead of black,
-  [`spec/ui.md`](spec/ui.md) section 5), *Nachricht 1 Klick* / *One click messages* and *Randzonen ganz* /
-  *Full edge areas* (on by default, off with Klassisch: a message box closes on the first click, also while its
-  voice plays; the map screen's System button, the left ZÜGE/BUSSE and BAUEN/PROJEKT strips (and their open
-  sub-menus) react up to the screen edge, x 0 / y 0, [`spec/ui.md`](spec/ui.md) sections 3 and 1), *Börse aktualisieren* / *Refresh exchange* (on by default, off with Klassisch and `--classic`: after a buy the
+  (Classic is not an option: it is chosen per launch with `--classic` or the title's KLASSISCH, #92; Spielinfo shows
+  its "modified rules" strip only outside a Classic run) Weiches Scrollen, Randscrollen, Mausrad (ZOOM or SCROLLEN),
+  Ziehen (middle button), Bauvorschau (on by default; off in a Classic run), *Titelrand füllen* / *Fill title edges*
+  (on by default, off in a Classic run: the bars beside the title screen show its picture's mirrored, stretched edges
+  instead of black, [`spec/ui.md`](spec/ui.md) section 5), *Nachricht 1 Klick* / *One click messages* and
+  *Randzonen ganz* / *Full edge areas* (on by default, off in a Classic run: a message box closes on the first click,
+  also while its voice plays; the map screen's System button, the left ZÜGE/BUSSE and BAUEN/PROJEKT strips (and their
+  open sub-menus) react up to the screen edge, x 0 / y 0, [`spec/ui.md`](spec/ui.md) sections 3 and 1), *Börse
+  aktualisieren* / *Refresh exchange* (on by default, off in a Classic run: after a buy the
   Börse redraws the offered quantity and WERT / GEBÜHR at once, [`spec/ui.md`](spec/ui.md) 15.1), *Rampen anschliessen* / *Auto-connect ramps* (P3: a slope opens a
   road or track end that has no side toward it, [`spec/transport.md`](spec/transport.md) 3.8.3a), *Nachrichtenfilme* /
-  *News animations* (on by default like the original; AUS = the original's `/NV`, Klassisch leaves it alone), and the
+  *News animations* (on by default like the original; AUS = the original's `/NV`, a Classic run leaves it alone), and the
   rule-changing *Überbauen (Shift)* / *Build over (Shift)*: with it on, holding **Shift** while placing a building lets
   the building tools replace single-cell buildings the player does not own (hotels, shops, houses, office towers,
   landmarks of the city or the map); the price box then shows the total (building + buying the replaced buildings at

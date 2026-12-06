@@ -40,7 +40,7 @@ constexpr std::int32_t kExtrasY = 209;
 constexpr std::int32_t kExtrasPitch = 37;
 constexpr std::int32_t kExtraColumnW = 186;
 constexpr std::int32_t kExtraColumnGap = 4;
-constexpr int kExtraSections = 18;  // the last two (build over, super-project build over) change rules
+constexpr int kExtraSections = 17;  // the last two (build over, super-project build over) change rules
 constexpr int kExtraRows = (kExtraSections + 1) / 2;
 // The last row of the content holds the volumes (Settings::music_volume / effects_volume, 0..100, 0 = off;
 // settings_changed() hands them to the sound board and saves): a caption, then a - button, the value and a + button,
@@ -228,13 +228,6 @@ public:
 private:
     void changed(WindowContext& ctx) {
         sys_->settings_changed();
-        if (sys_->settings().extras.classic_canvas != classic_) {
-            // Entering Classic shows the original's window only: a new size. Classic has no key or option back to the
-            // remake window (owner decision): only a restart of the program leaves it.
-            restore_background(ctx);
-            place(ctx);
-            return;
-        }
         build(ctx);
         draw(ctx);
     }
@@ -356,60 +349,49 @@ private:
                 s.language = left ? Language::de : Language::en;
                 break;
             case 1:
-                // The Classic canvas is the vanilla reference: choosing it turns the ghost preview, the title edge
-                // fill and the comfort options off, leaving it turns them on.
-                x.classic_canvas = left;
-                x.ghost_preview = !left;
-                x.title_edge_fill = !left;
-                x.one_click_messages = !left;
-                x.full_system_button = !left;
-                x.right_click_closes_menu = !left;
-                x.boerse_refresh = !left;
-                break;
-            case 2:
                 x.smooth_scrolling = left;
                 break;
-            case 3:
+            case 2:
                 x.edge_scrolling = left;
                 break;
-            case 4:
+            case 3:
                 x.wheel = left ? WheelMode::zoom : WheelMode::scroll;
                 break;
-            case 5:
+            case 4:
                 x.drag_scrolling = left;
                 break;
-            case 6:
+            case 5:
                 x.ghost_preview = left;
                 break;
-            case 7:
+            case 6:
                 x.auto_connect = left;
                 break;
-            case 8:
+            case 7:
                 x.project_map = left;
                 break;
-            case 9:
+            case 8:
                 x.title_edge_fill = left;
                 break;
-            case 10:
+            case 9:
                 x.one_click_messages = left;
                 break;
-            case 11:
+            case 10:
                 x.full_system_button = left;
                 break;
-            case 12:
+            case 11:
                 x.right_click_closes_menu = left;
                 break;
-            case 13:
+            case 12:
                 x.boerse_refresh = left;
                 break;
-            case 14:
+            case 13:
                 s.mux_videos = left;
                 break;
-            case 15:
+            case 14:
                 // The original's /NV as a setting; Classic leaves it alone (the vanilla original plays them).
                 s.news_videos = left;
                 break;
-            case 16:
+            case 15:
                 x.build_over = left;
                 break;
             default:
@@ -448,7 +430,6 @@ private:
         }
         const std::array<ExtraSection, kExtraSections> sections{{
             {Text::language, lang == Language::de, Text::language_name, Text::language_name},
-            {Text::classic_canvas, e.classic_canvas, Text::on, Text::off},
             {Text::smooth_scrolling, e.smooth_scrolling, Text::on, Text::off},
             {Text::edge_scrolling, e.edge_scrolling, Text::on, Text::off},
             {Text::mouse_wheel, e.wheel == WheelMode::zoom, Text::wheel_zoom, Text::wheel_scroll},

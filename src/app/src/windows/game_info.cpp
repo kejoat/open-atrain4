@@ -12,7 +12,8 @@
 //  - BMP-ABZUG: the whole page as the original's BMP (4ccc:0040, ui.md 17.4).
 //
 // All three pages are pixel-identical to the original's pictures in the Unicorn oracle (Berlin snapshot).
-// The remake's additions sit under window 5: the "modified rules" marker and the PATCHES / SPIELREGELN buttons.
+// The remake's additions sit under window 5: the "modified rules" marker and the PATCHES / SPIELREGELN buttons
+// (not in a Classic run, which shows the original's window alone).
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -213,8 +214,12 @@ private:
         set_hit_offset(menu_at_);
         const ui::CursorPause pause(desk);
         desk.hover().clear(desk.canvas());
-        draw_strip(ctx);
         draw_fmt(ctx, kMenuFmt, menu_at_);
+        if (classic(ctx)) {
+            page_open_ = false;  // Classic is the original's window alone: no marker, no PATCHES / SPIELREGELN (#92)
+            return;
+        }
+        draw_strip(ctx);
         add_hit_table({ui::make_box(ui::kHitOffset, kHitPatches, kPatchesBox.x, kMenuSize.h + kPatchesBox.y,
                                     kPatchesBox.x + kPatchesBox.w - 1, kMenuSize.h + kPatchesBox.y + kPatchesBox.h - 1,
                                     ui::kFlagHoverGrey),
@@ -223,6 +228,11 @@ private:
                                     ui::kFlagHoverGrey),
                        ui::HitEntry{}});
         page_open_ = false;
+    }
+
+    [[nodiscard]] static bool classic(WindowContext& ctx) {
+        SystemServices* sys = ctx.system();
+        return sys != nullptr && sys->settings().extras.classic_canvas;
     }
 
     void draw_strip(WindowContext& ctx) {
