@@ -1,7 +1,7 @@
 # Super Project: editor support and placement in the game (design draft)
 
-Status 2026-12-05: **RE done (SP.0); SP.1 (sim + game dialog), SP.2 (editor commands) and SP.3 (validator) done**,
-SP.4 partly (the pure parts; the main-map UI is open), SP.5 open (package M9.15 in [`../roadmap/m9.md`](../roadmap/m9.md);
+Status 2026-12-06: **RE done (SP.0); SP.1 (sim + game dialog), SP.2 (editor commands), SP.3 (validator) and SP.4
+(ghost line and main-map pick) done**, SP.5 open (package M9.15 in [`../roadmap/m9.md`](../roadmap/m9.md);
 section 7 below). Owner decisions 2026-12-05: E10 (b), the Super Project is editable in the map
 editor ([`map-editor.md`](map-editor.md) section 10); the post-1.0 work, including this RE, may start now (this replaces
 the earlier "only after 1.0"). Binding: ADR 0008 (Extras are off by default, Classic behaviour is the default), ADR 0009
@@ -114,12 +114,28 @@ Option in the Extras menu (ADR 0008), off by default; with it off the original d
   cell S; replay in free mode on a copy, nothing changes when refused) and `clear_super_project {project}`; one undo
   step each; `project_line_cells` gives the line length. Editor shell tool **P** (`editor_ui/super_project_tool.hpp`):
   a click sets the chosen project on the line through the cell (clear + set, one undo step), the right button clears
-  it, the panel chooses project, direction, stage and cells and shows the words, total and line length; no ghost line
-  on the map yet.
+  it, the panel chooses project, direction, stage and cells and shows the words, total and line length. The cursor
+  shows the ghost line of a click (SP.4, `SuperProjectTool::preview` = `project_preview`): the line's cells as
+  diamonds on its track level, in the brush colour, the marker colour where the level rule fails, the selection colour
+  where the build step would wait.
 - **validator** (SP.3): F-PROJECT-RECORD, B-PROJECT-WORDS (oddity: L 0 in zeroed records is allowed), F-PROJECT-TRAIN,
   B-PROJECT-LINE, B-PROJECT-DUPLICATE, B-PROJECT-STALL, B-PROJECT-NEGATIVE ([`../modding/map-rules.md`](../modding/map-rules.md)).
-- **SP.4**: `pick_through_cell` + `project_preview` (pure, tested) and the shared command; the Extras switch, the
-  ghost on the main map and its render test are open.
+- **SP.4** (2026-12-06): `pick_through_cell`, `project_preview` (for a refused pick it tests the cells on level 3 or
+  4, whichever runs farther before its first failing cell: `cell_level`) and `project_build_line` (the replay to the
+  edge plus the completion, on a copy) in `sim`; no rule of their own. In the game the dialog (windows 55 / 56) draws
+  the ghost through the P2 machinery ([`ghost-preview.md`](ghost-preview.md)): `WindowContext::preview_network` runs
+  `project_build_line` on a copy of the network and renders before / after with the real map painter
+  (`GameSession::preview_network`); the style comes from `check(super_project_pick)` (refused: red, the message text
+  in the reason box), the per-cell flags of `project_preview` tint the cells' diamonds on the track level (red: level
+  rule fails, amber: the build step would wait). It shows the hovered line, else the stored valid pick (L > 0), and
+  nothing outside state 0 or over the window. Switches: the ghost follows **BAUVORSCHAU** (P2, display only); the
+  main-map pick is the new Extras switch **PROJEKT AUF KARTE / PROJECT ON MAP** (`extras.project_map`, off by
+  default): a cell of the main map outside the window (picked on the plane of level 4) gives the pick through
+  `pick_through_cell`, drawn as the hover line on the reduced map too; a click issues the same `super_project_pick` as
+  the reduced map, R turns the direction (= the other direction button). With both off nothing of it runs (test
+  `[project][vanilla]`). Not done: a cost display beside the main-map cursor (the dialog shows the cost lines after
+  the pick). Tests: `tests/app/tools/ghost_preview_test.cpp` (valid / refused render, main-map pick = dialog pick,
+  vanilla identity), `tests/sim/super_project_test.cpp`, `tests/editor_ui/super_project_tool_test.cpp`.
 
 Verification: unit tests on synthetic tables (`tests/sim/super_project_test.cpp`, `tests/editor/super_project_test.cpp`,
 `tests/save/super_project_av_test.cpp`); local oracle comparison of the remake against the original routines
@@ -154,5 +170,9 @@ day with the same head. Scripts: `local/tmp/sp1/rt.ps1`, the test above.
   owner review.*
 - `clear_super_project` removes supports below L only on line cells whose levels below L hold nothing but supports (the
   build step writes them only where no other track stood). *Decided by Claude, pending owner review.*
+- SP.4 switches: the ghost of the dialog follows BAUVORSCHAU (display only, like every P2 ghost); the main-map pick
+  is its own Extras switch PROJEKT AUF KARTE (off by default, ADR 0008); the cursor picks on the plane of level 4 (the
+  track level of the usual L = 3); a refused pick's ghost uses level 3 or 4, whichever runs farther. *Decided by
+  Claude, pending owner review.*
 - Open: the main-map extra while the other project is not in state 0 (original: each project only in its own state 0;
   the two are independent; proposal: allowed).

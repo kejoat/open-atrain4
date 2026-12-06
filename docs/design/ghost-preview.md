@@ -81,6 +81,7 @@ a column band; refusals one more of each.
 
 ## Open points
 
-- The super projects (tools 25 / 26) have no command yet (M9.15); they get the preview through `show_ghost` once
-  their tool exists.
+- The super projects (windows 55 / 56) have no map cursor of their own: the dialog draws the line through its own
+  `GhostOverlay` (`app/src/tools/super_project.cpp`, `WindowContext::preview_network`; SP.4 in
+  [`super-project.md`](super-project.md) 7).
 - Vehicle placement tools are not covered (vehicles are not map objects in the layers).

@@ -40,7 +40,7 @@ while placing, the tool may also replace buildings and land the player does not 
 - Display only, no rule change; vanilla mode keeps the original cursor.
 - Owner addition 2026-12-05: growing and shrinking too (station VERGR / VERKL, track extensions, tower storeys).
 - **Done:** Optionen → BAUVORSCHAU (on in the remake, off with the Classic canvas); design and implementation in
-  [`../design/ghost-preview.md`](../design/ghost-preview.md). Open: the super projects once their tool exists (M9.15).
+  [`../design/ghost-preview.md`](../design/ghost-preview.md). The super-project dialog (windows 55 / 56) shows its line too (SP.4, [`../design/super-project.md`](../design/super-project.md) 7).
 
 ## P3 Auto-connect slopes and road / track ends
 

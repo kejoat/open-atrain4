@@ -1441,7 +1441,11 @@ STRECKE and DERZEIT IN BAU / PROJEKT FERTIG, ANNEHMEN 0x3EA, news of the HGV win
   (*hypothesis: XOR*); the opening draws the map and the pick line through the stored P.
 
 Remake: `app/src/tools/super_project.cpp` (commands `super_project_pick`, `super_project_start`, opening command
-`super_project_open`; package SP.1).
+`super_project_open`; package SP.1). Remake extras (SP.4, off in the vanilla reference): with BAUVORSCHAU the hovered
+line (else the stored valid pick) is drawn on the main map outside the window as the build ticks would leave it
+(semi-transparent; refused: red with the message text, cells failing the level rule red, cells where the build step would
+wait amber); with PROJEKT AUF KARTE / PROJECT ON MAP a main-map cell outside the window (plane of level 4) picks the one
+line through it (hover line on the reduced map, a click = the same `super_project_pick`), and R turns the direction.
 
 ### 16.6 Station window (map click, windows 85 / 86 / 87) *(code)*
 
@@ -1500,10 +1504,11 @@ original, the remake closes it first. **Optionen (408 x 200) is at x 136, y 96**
 SYMBOLLEISTE AUS / EIN, 1011 / 1012 NACHRICHT AUS / EIN, 1013 / 1014 TAG/NACHT AUS / EIN. The remake has no grid, quick
 panel or music buttons yet: RASTER, SYMBOLLEISTE and MUSIK are kept for the session (`SystemUiState`); music will call
 `WindowContext::audio()->play_music(n)` when G12 is merged. Below a rule (y 200) follow the remake's sections, a
-**list that scrolls** *(decided by Claude, pending owner review)*: nine on/off sections in rows of two columns of 186
+**list that scrolls** *(decided by Claude, pending owner review)*: ten on/off sections in rows of two columns of 186
 (x 8 and 198), 37 apart from y 209, in this order: language, classic canvas, smooth / edge / wheel / drag scrolling,
 BAUVORSCHAU / BUILD PREVIEW (P2), RAMPEN ANSCHLIESSEN / AUTO-CONNECT RAMPS (P3; slopes open a blocking end piece,
-transport.md 3.8.3a) and last, alone in its row, the rule-changing ÜBERBAUEN (SHIFT) / BUILD OVER (SHIFT)
+transport.md 3.8.3a), PROJEKT AUF KARTE / PROJECT ON MAP (SP.4: the super-project dialog picks through a main-map
+cell, off by default) and last the rule-changing ÜBERBAUEN (SHIFT) / BUILD OVER (SHIFT)
 (transport.md 3.8.5g). Three rows are shown; the scroll column right of them (x 387, y 209..315) has the look of the
 list windows' column (5.4: `C` arrow boxes 13 x 21 with the glyphs `vw` / `xy`, the dotted track with the white thumb)
 and moves the list one row per click (ids 1100 up / 1101 down); the mouse wheel over the list does the same. Choosing
