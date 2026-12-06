@@ -211,6 +211,27 @@ TEST_CASE("news 3 costs 500,000 and schedules 0x50 (6.3, transport.md 4.7)", "[s
     CHECK(f.c.state.news.ci(0x50) == 2);
 }
 
+TEST_CASE("choose_type indexes with j = -1 when rr(0, 7) hits the -32768 sum (1.4)", "[sim][city][m7ls]") {
+    // Wien lock-step, nominal clock, 24 June year 2, 09:00: T = 32,714; rand() 5,354 gives 0 + 54 + 32,714 = 32,768,
+    // i.e. -32,768 as a 16-bit sum, and rr(0, 7) = -1. The original reads P[n][-1] (row n - 1, entry 7) and T[-1]
+    // (DS:0x398F, the high byte of the growth index word).
+    CityFixture f;
+    f.rng.set_source(TermSource::nominal_clock);
+    f.rng.set_session_ticks(3'364'869);
+    REQUIRE(f.rng.term(0) == 32714);
+    f.rng.set_state(3'063'823'100U);
+    f.set_prob(0);
+    f.c.tables.set_u8(kDsGrowthProb + 8 * 3 - 1, 7);  // P[2][7] = P[3][-1]
+    f.c.state.growth_index = 5;
+    Rng rep = f.replica();
+    rep.set_source(TermSource::nominal_clock);
+    rep.set_session_ticks(3'364'869);
+    REQUIRE(rep.random_range(0, 7, 0) == -1);
+    REQUIRE(rep.random_range(0, 99, 0) / 10 < 7);
+    CHECK(choose_type(f.c, f.state, 3) == 0);  // T[-1] = growth index 5 >> 8
+    CHECK(f.trace.size() == 2);
+}
+
 TEST_CASE("off-map tower cells address the bytes next to MA: AT records and the MR pointer (1.12)", "[sim][city][m7ls]") {
     // Vancouver lock-step (nominal clock, 3 July year 1): growth removed a tower at (19, -1); the original's MA write
     // (1bba:25a0) landed on 5c31:96AF = byte 0x17 (car count) of vehicle slot 50.

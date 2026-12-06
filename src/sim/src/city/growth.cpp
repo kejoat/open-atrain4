@@ -313,9 +313,14 @@ int choose_type(City& city, GameState& state, int n) {
     for (int round = 0; round < 10; ++round) {
         const int j = rr(city, state, 0, city.net->rules.fix.all_building_types ? 8 : 7);  // entry 7 (quirk 4)
         const int r = rr(city, state, 0, 99);
-        const auto uj = static_cast<unsigned>(std::clamp(j, 0, 7));
-        if (r / 10 < city.tables.growth_prob(static_cast<unsigned>(n), uj)) {
-            return city.tables.growth_type(uj);
+        // rr(0, 7) is -1 when its 16-bit sum is -32768 (rng.md; T near 32,768 with the nominal clock). The original
+        // indexes with it unchecked: P[n][-1] is the byte before row n (row n - 1 entry 7, for n = 0 T[7] = 0xFF) and
+        // T[-1] is DS:0x398F, the high byte of the growth index word DS:0x398E (verified: Wien lock-step, 2-06-24).
+        const int jj = std::clamp(j, -1, 7);
+        const int prob = city.tables.i8(static_cast<std::uint32_t>(static_cast<int>(kDsGrowthProb) + 8 * n + jj));
+        if (r / 10 < prob) {
+            return jj >= 0 ? city.tables.growth_type(static_cast<unsigned>(jj))
+                           : static_cast<int>(static_cast<std::uint16_t>(city.state.growth_index) >> 8U);
         }
     }
     return -1;

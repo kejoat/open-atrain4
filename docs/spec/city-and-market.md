@@ -151,6 +151,12 @@ After 10 failures return −1. Tables from the EXE: `T` = 8 bytes at `DS:0x3990`
 0xFE, 0xFF; entry 7 is never drawn), `P` = 8 × 8 signed bytes at `DS:0x3998` (row n; higher n favours towers and
 business). 2 draws per round, 2…20 draws per call.
 
+**j = −1** *(verified: Wien session lock-step, nominal clock, 24 June year 2)*: `rr(0, 7)` returns −1 when its 16-bit
+sum is −32,768 (the time term T is then 32,768 − c%100 − r%100, so only with T near 32,768: the nominal clock passes
+there after ~450 game days, the game clock never). The routine indexes unchecked (`[BX + SI + 0x3998]`,
+`[BX + 0x3990]`): P[n][−1] is the byte before row n (row n − 1 entry 7; for n = 0 the byte T[7] = 0xFF = −1) and
+T[−1] is `DS:0x398F`, the high byte of the growth index word `DS:0x398E` (0 in practice).
+
 ### 1.5 Placement helpers *(code; `tower_start` / `tower_remove` verified inside 1.3)*
 
 - `material_check(x, y, L, type)` `1bba:22fa` *(code only: the oracle runs used the original routine)*: cost m by type: 0x98–0x9C → 6, 0x9D–0xA1 → 10, 0xBD → 1, 0xBC and
