@@ -3,9 +3,14 @@
 option(OPENA4_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
 set(OPENA4_SANITIZE "" CACHE STRING "Sanitizers to enable: empty, 'address', 'address,undefined'")
 
-# CI only (env OPENA4_EMBED_DEBUG_INFO=1): embed debug info in the objects (/Z7) instead of a shared PDB (/Zi), which
-# lets sccache cache MSVC compiles. Local builds keep /Zi.
-if(MSVC AND "$ENV{OPENA4_EMBED_DEBUG_INFO}")
+# The code uses no C++20 modules: skip CMake's per-source dependency scan (on by default for C++20 with Ninja), which
+# runs the preprocessor a second time for every file and is not cacheable by ccache/sccache.
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+
+# With a compiler cache (CMAKE_CXX_COMPILER_LAUNCHER: ccache locally via build.ps1/build.sh, sccache in CI) or env
+# OPENA4_EMBED_DEBUG_INFO=1: embed debug info in the objects (/Z7) instead of a shared PDB (/Zi), which the caches
+# cannot handle. Builds without a launcher keep /Zi.
+if(MSVC AND ("$ENV{OPENA4_EMBED_DEBUG_INFO}" OR CMAKE_CXX_COMPILER_LAUNCHER))
     # Read when a target is created (CMP0141), so this must come before add_subdirectory().
     set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "$<$<CONFIG:Debug,RelWithDebInfo>:Embedded>")
 endif()
