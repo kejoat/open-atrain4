@@ -52,6 +52,9 @@ public:
 
     // Closes the window `name` (and the windows above it); false when it is not open.
     bool close(WindowContext& ctx, std::string_view name);
+    // Closes only the window `name`; the windows above it stay open. For non-modal panels that do not overlap the
+    // windows above them (the left sub-menus under Optionen, ui.md 9). False when it is not open.
+    bool close_one(WindowContext& ctx, std::string_view name);
     // Closes the topmost window / all windows in reverse order.
     void close_top(WindowContext& ctx);
     void close_all(WindowContext& ctx);

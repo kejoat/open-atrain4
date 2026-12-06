@@ -177,7 +177,7 @@ public:
                 break;
             case kQuickOff:
             case kQuickOn:
-                u.quick_menu = code == kQuickOn;
+                s.quick_menu = code == kQuickOn;  // the app swaps the left panels at once (settings_changed)
                 break;
             case kMessagesOff:
             case kMessagesOn:
@@ -411,7 +411,7 @@ private:
         chosen_ = {static_cast<std::size_t>(s.hour12 ? kClock12 : kClock24) - 1000,
                    static_cast<std::size_t>(kMusicFirst + sys_->ui_state().music_mode) - 1000,
                    static_cast<std::size_t>(sys_->ui_state().grid ? kGridOn : kGridOff) - 1000,
-                   static_cast<std::size_t>(sys_->ui_state().quick_menu ? kQuickOn : kQuickOff) - 1000,
+                   static_cast<std::size_t>(s.quick_menu ? kQuickOn : kQuickOff) - 1000,
                    static_cast<std::size_t>(s.messages ? kMessagesOn : kMessagesOff) - 1000,
                    static_cast<std::size_t>(s.day_night ? kDayNightOn : kDayNightOff) - 1000};
         for (int slot = 0; slot < kVisibleSections; ++slot) {

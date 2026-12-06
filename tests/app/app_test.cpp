@@ -267,6 +267,7 @@ TEST_CASE("settings round trip, DIP.DAT defaults, user folders", "[app][settings
     app::Settings s;
     s.language = app::Language::en;
     s.hour12 = true;
+    s.quick_menu = true;  // SYMBOLLEISTE EIN is kept between runs
     s.speed = 62;
     s.zoom = 3;
     s.music_volume = 40;
@@ -307,6 +308,7 @@ TEST_CASE("settings round trip, DIP.DAT defaults, user folders", "[app][settings
 
     std::vector<std::uint8_t> dip(32, 0);
     dip[0x04] = 1;
+    dip[0x08] = 1;  // SYMBOLLEISTE EIN
     dip[0x0C] = 12;
     {
         std::ofstream out(dir / "DIP.DAT", std::ios::binary);
@@ -316,6 +318,7 @@ TEST_CASE("settings round trip, DIP.DAT defaults, user folders", "[app][settings
     REQUIRE(d.has_value());
     CHECK(d->messages);
     CHECK(d->hour12);
+    CHECK(d->quick_menu);
     CHECK_FALSE(d->day_night);
     CHECK_FALSE(app::read_dip_dat(dir / "none.dat").has_value());
 
@@ -2244,6 +2247,113 @@ TEST_CASE("Optionen sits at the capture's place inside the centred 640x480 area 
     CHECK(fb.at({o.x + 1, o.y + 1}) == ui::colour::dark);
     CHECK(fb.at({o.x + 407, o.y + 363}) == ui::colour::black);
     CHECK(fb.at({o.x - 1, o.y + 100}) != ui::colour::black);
+}
+
+namespace {
+
+// The left-panel pictures for the SYMBOLLEISTE tests: one index per picture.
+constexpr std::uint8_t kC1A = 41;
+constexpr std::uint8_t kC3A = 43;
+constexpr std::uint8_t kC4A = 45;
+constexpr std::uint8_t kQuick = 47;
+
+void add_left_panel_pictures(Fixture& fx) {
+    fx.pics.add("MENUC1A.256", 32, 216, kC1A);
+    fx.pics.add("MENUC1B.256", 128, 216, 42);
+    fx.pics.add("MENUC3A.256", 32, 216, kC3A);
+    fx.pics.add("MENUC3B.256", 128, 216, 44);
+    fx.pics.add("MENUC4A.256", 32, 216, kC4A);
+    fx.pics.add("MENUC4B.256", 128, 216, 46);
+    fx.pics.add("MENUQK.256", 32, 432, kQuick);
+}
+
+bool has_window(const app::GameApp& a, std::string_view name) {
+    const std::vector<std::string_view> w = a.game_windows();
+    return std::find(w.begin(), w.end(), name) != w.end();
+}
+
+}  // namespace
+
+TEST_CASE("Symbolleiste: EIN swaps the left panels for MENUQK at once, its cells start tools, 0x80..0x83 do nothing",
+          "[app][options][ui][g1]") {
+    Fixture fx;
+    add_left_panel_pictures(fx);
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    a.frame(0);
+    const render::Framebuffer8& fb = a.framebuffer();
+    CHECK_FALSE(a.settings().quick_menu);  // DIP.DAT default AUS
+    CHECK(fb.at({10, 100}) == kC1A);
+    CHECK(fb.at({10, 300}) == kC3A);
+    // Both sub-menus open (PROJEKT as the lower one), then Optionen > SYMBOLLEISTE EIN (270c:0000 case 0x3F2).
+    a.press(app::code::trains);
+    a.press(app::code::project);
+    REQUIRE(has_window(a, "submenu_trains"));
+    REQUIRE(has_window(a, "submenu_project"));
+    a.press(ui::system_menu::options);
+    REQUIRE(a.window_name() == "options");
+    const render::Point o{136, ui::system_menu_slot_position(3).y};
+    click(a, {o.x + 272 + 10, o.y + 75 + 5});
+    CHECK(a.settings().quick_menu);
+    // The sub-menus closed, Optionen stays open, and the icon strip is drawn while it is open (verified headless:
+    // capture with Optionen still open, MENUQK at (0, 16) pixel for pixel).
+    CHECK(a.window_name() == "options");
+    CHECK_FALSE(has_window(a, "submenu_trains"));
+    CHECK_FALSE(has_window(a, "submenu_project"));
+    CHECK(fb.at({10, 16}) == kQuick);
+    CHECK(fb.at({10, 300}) == kQuick);
+    CHECK(fb.at({10, 447}) == kQuick);
+    click(a, {300, 440}, ui::Button::right);  // Esc closes Optionen
+    CHECK_FALSE(a.window_open());
+    a.frame(0);
+    CHECK(fb.at({10, 100}) == kQuick);
+    // The map view keeps its left edge (x 32): MENUQK is as wide as the text panels.
+    CHECK(fb.at({32, 100}) != kQuick);
+    // The labels (BUSSE & ZÜGE at the top, BAUEN below the icons) do nothing, the codes 0x80..0x83 are ignored.
+    click(a, {8, 30});
+    click(a, {8, 420});
+    a.press(app::code::trains);
+    a.press(app::code::build);
+    CHECK(a.game_windows().empty());
+    CHECK(fb.at({10, 100}) == kQuick);
+    // An icon cell starts its tool (DS:0x3140; BAHNHOF = tool 3, the fourth cell of the first column).
+    click(a, {8, 73 + 3 * 18 + 8});
+    REQUIRE_FALSE(a.game_windows().empty());
+    CHECK(a.game_windows().back() == "tool_station");
+    click(a, {300, 200}, ui::Button::right);  // Esc ends the session; the strip stays
+    a.frame(0);
+    CHECK(a.game_windows().empty());
+    CHECK(fb.at({10, 100}) == kQuick);
+    // SYMBOLLEISTE AUS: the A pictures again, MENUC4A since PROJEKT was the last lower button (DS:0x0EEE).
+    a.press(ui::system_menu::options);
+    REQUIRE(a.window_name() == "options");
+    click(a, {o.x + 336 + 10, o.y + 75 + 5});
+    CHECK_FALSE(a.settings().quick_menu);
+    CHECK(fb.at({10, 100}) == kC1A);
+    CHECK(fb.at({10, 300}) == kC4A);
+    click(a, {300, 440}, ui::Button::right);
+    a.press(app::code::trains);
+    CHECK(has_window(a, "submenu_trains"));
+}
+
+TEST_CASE("Symbolleiste: a stored EIN draws MENUQK from the start, lengthened on a widescreen canvas",
+          "[app][options][ui][g1]") {
+    Fixture fx;
+    add_left_panel_pictures(fx);
+    app::Settings s;
+    s.quick_menu = true;
+    app::GameApp a(fx.resources(), fx.config(), s);
+    a.set_canvas({1280, 720});
+    REQUIRE(a.new_game(0));
+    a.frame(0);
+    const render::Framebuffer8& fb = a.framebuffer();
+    CHECK(fb.at({10, 16}) == kQuick);
+    CHECK(fb.at({10, 700}) == kQuick);  // the strip runs down to the bottom like the lower text panel
+    // The cells keep their place at the top (the panel is lengthened below them).
+    click(a, {23, 183 + 8});  // PROJEKT column: tool 20 (TUNNEL)
+    REQUIRE_FALSE(a.game_windows().empty());
+    CHECK(a.game_windows().back() == "tool_tunnel");
 }
 
 namespace {

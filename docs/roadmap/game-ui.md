@@ -27,12 +27,14 @@ rules, `music_volume` / `effects_volume` settings; the hooks still open for G8, 
 in ui.md 18.3).
 
 G1 (left sub-menus) status 2026-12-05: **done** in `src/app/src/windows/left_panel.cpp`: BUSSE & ZÜGE, BAUEN / PROJEKT
-and the quick panel are non-modal windows (pictures `MENUC1B` / `MENUC3B` / `MENUC4B` / `MENUQK`, grids of ui.md 9, cells send
+are non-modal windows (pictures `MENUC1B` / `MENUC3B` / `MENUC4B`, grids of ui.md 9, cells send
 0x100 + k through the registry; the toggle buttons close them, BAUEN / PROJEKT switch the lower panel). Framework additions:
 `GameWindow::on_map_redrawn` (the map redraw paints over x >= 32, so windows over it repaint) and `GameApp::press` offers
-the event to open windows first like the poll. Open: the quick-panel option (`DS:0x0EE4`) has no setting yet, so the
-sub-menus do not ignore 0x80..0x83 while it is on; the map view does not clip at x 128 (the picture covers it); after
-closing PROJEKT the lower panel shows `MENUC4A` until the next full redraw.
+the event to open windows first like the poll. SYMBOLLEISTE (`DS:0x0EE4`, issue #29) is
+`Settings::quick_menu`: the map screen draws `MENUQK` and polls its cells instead of the text panels (`ui::left_panel_hits`,
+no window), 0x80..0x83 are ignored, and Optionen swaps the panels at once (`GameApp::apply_quick_menu`). The closed lower
+panel keeps `MENUC4A` after PROJEKT (`DS:0x0EEE`, also in a full redraw). Open: the map view does not clip at x 128 (the
+picture covers it).
 
 G2b (stations and bus stops) status 2026-12-05: **done** in `src/app/src/tools/station_tools.cpp` (tool windows 33 / 38:
 type icons 0x3EA + T, footprint, price at (104, 274) with the dash of a refused position, `station_tool`) and

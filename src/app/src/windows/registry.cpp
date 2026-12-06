@@ -39,7 +39,6 @@ std::vector<WindowEntry> make_registry() {
         entry("submenu_trains", T::left_panel, 0x80, -1, "BUSSE & ZÜGE", "G1", &f::left_panel),
         entry("submenu_build", T::left_panel, 0x82, -1, "BAUEN", "G1", &f::left_panel),
         entry("submenu_project", T::left_panel, 0x83, -1, "PROJEKT", "G1", &f::left_panel),
-        entry("quick_panel", T::child, 0, -1, "SCHNELLMENÜ", "G1", &f::left_panel),
         entry("vehicle_panel", T::child, 0, -1, "FAHRZEUGE (RECHTS)", "G13", &f::vehicle_panel),
         entry("tool_rail", T::tool, 0x100, 30, "GLEIS", "G2a", &f::track_tools),
         entry("tool_train_placement", T::tool, 0x101, 31, "INVENTAR", "G3", &f::vehicle_tools),

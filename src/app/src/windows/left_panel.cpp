@@ -1,4 +1,5 @@
-// Left panel sub-menus (MENUC1B / MENUC3B / MENUC4B, quick panel MENUQK; ui.md 9). Package G1.
+// Left panel sub-menus (MENUC1B / MENUC3B / MENUC4B; ui.md 9). Package G1. The quick panel MENUQK (SYMBOLLEISTE EIN)
+// is no window: like the original's table DS:0x3140 it belongs to the map screen (ui::left_panel_hits, GameApp).
 //
 // The original draws the panels as pictures with grid hit tables; a click on a cell reports 0x100 + k, the event of
 // tool k, which opens the tool window over the (still open) sub-menu. The sub-menus are non-modal windows: their tables
@@ -38,21 +39,6 @@ HitEntry tool_grid(std::int32_t kind, std::int32_t y, std::int32_t rows, std::in
     return e;
 }
 
-// DS:0x3140: cells of 15 / 14 x 17 px, gap 1 (the picture's separator lines), inverted hover.
-HitEntry quick_grid(std::int32_t kind, std::int32_t x, std::int32_t width, std::int32_t y, std::int32_t rows) {
-    HitEntry e;
-    e.kind = kind;
-    e.columns = 1;
-    e.cell_w = width;
-    e.rows = rows;
-    e.cell_h = 17;
-    e.gap_y = 1;
-    e.x0 = x;
-    e.y0 = y;
-    e.flags = kHoverInvert;
-    return e;
-}
-
 // 0x80..0x83 buttons of the left panel (DS:0x3102); the lower panel is lengthened on taller canvases.
 HitEntry toggle_box(std::uint16_t event, std::int32_t y1, std::int32_t y2) {
     return ui::make_box(ui::kHitAbsolute, event, 2, y1, 15, y2, kHoverInvert);
@@ -60,10 +46,8 @@ HitEntry toggle_box(std::uint16_t event, std::int32_t y1, std::int32_t y2) {
 
 class LeftPanelWindow final : public GameWindow {
 public:
-    enum class Kind : std::uint8_t { upper, lower, quick };
-
-    LeftPanelWindow(const WindowEntry& entry, Kind kind)
-        : entry_(&entry), kind_(kind), lower_event_(entry.event == kEventProject ? kEventProject : kEventBuild) {}
+    LeftPanelWindow(const WindowEntry& entry, bool upper)
+        : entry_(&entry), upper_(upper), lower_event_(entry.event == kEventProject ? kEventProject : kEventBuild) {}
 
     Step open(WindowContext& ctx) override {
         layout_ = layout(ctx);
@@ -85,10 +69,10 @@ public:
             ctx.open_window(tool->name);
             return Step::keep;
         }
-        if (kind_ == Kind::upper && code == kEventTrains) {
+        if (upper_ && code == kEventTrains) {
             return Step::close;
         }
-        if (kind_ == Kind::lower && (code == kEventBuild || code == kEventProject)) {
+        if (!upper_ && (code == kEventBuild || code == kEventProject)) {
             if (code == lower_event_) {
                 return Step::close;  // the same button again: toggle off
             }
@@ -105,15 +89,14 @@ public:
     void on_map_redrawn(WindowContext& ctx) override { paint(ctx); }
 
     void close(WindowContext& ctx) override {
-        // Back to the closed look: the A pictures (the quick panel hands both halves back).
+        // Back to the closed look: the A picture (MENUC4A after PROJEKT, DS:0x0EEE stays 1).
         layout_ = layout(ctx);
         ui::Desktop& desk = ctx.desktop();
         const ui::CursorPause pause(desk);
         const bool hovered = desk.hover().suspend(desk.canvas());
-        if (kind_ != Kind::lower) {
+        if (upper_) {
             draw(desk, "MENUC1A.256", {.at = layout_.upper_panel});
-        }
-        if (kind_ != Kind::upper) {
+        } else {
             draw(desk, lower_event_ == kEventProject ? "MENUC4A.256" : "MENUC3A.256", layout_.lower_panel);
         }
         desk.hover().resume(desk.canvas(), hovered);
@@ -121,7 +104,7 @@ public:
     }
 
     [[nodiscard]] bool modal() const noexcept override { return false; }
-    [[nodiscard]] bool shrinks_map_view() const noexcept override { return kind_ != Kind::quick; }
+    [[nodiscard]] bool shrinks_map_view() const noexcept override { return true; }
 
 private:
     static ui::MapScreenLayout layout(WindowContext& ctx) {
@@ -142,16 +125,10 @@ private:
         ui::Desktop& desk = ctx.desktop();
         const ui::CursorPause pause(desk);
         const bool hovered = desk.hover().suspend(desk.canvas());
-        switch (kind_) {
-            case Kind::upper:
-                draw(desk, "MENUC1B.256", {.at = layout_.upper_panel});
-                break;
-            case Kind::lower:
-                draw(desk, lower_event_ == kEventProject ? "MENUC4B.256" : "MENUC3B.256", layout_.lower_panel);
-                break;
-            case Kind::quick:
-                draw(desk, "MENUQK.256", layout_.quick_panel);
-                break;
+        if (upper_) {
+            draw(desk, "MENUC1B.256", {.at = layout_.upper_panel});
+        } else {
+            draw(desk, lower_event_ == kEventProject ? "MENUC4B.256" : "MENUC3B.256", layout_.lower_panel);
         }
         desk.hover().resume(desk.canvas(), hovered);
     }
@@ -160,34 +137,25 @@ private:
         close_fmt_windows(ctx);  // no A4.FMT window here: this only drops the tables of a previous variant
         HitTable table;
         const std::int32_t lower_bottom = ui::kLowerPanelY + ui::kPanelHeight + layout_.lower_panel.extra.h - 1;
-        switch (kind_) {
-            case Kind::upper:
-                table.push_back(toggle_box(kEventTrains, 16, 230));
-                table.push_back(tool_grid(10, 26, 10, 1));
-                break;
-            case Kind::lower:
-                table.push_back(toggle_box(kEventBuild, 232, 335));
-                table.push_back(toggle_box(kEventProject, 337, lower_bottom));
-                if (lower_event_ == kEventBuild) {
-                    table.push_back(tool_grid(20, 249, 10, 1));
-                } else {
-                    table.push_back(tool_grid(30, 249, 5, 3));
-                    table.push_back(tool_grid(35, 376, 2, 3));
-                }
-                break;
-            case Kind::quick:
-                table.push_back(quick_grid(10, 1, 15, 73, 5));
-                table.push_back(quick_grid(15, 16, 14, 77, 5));
-                table.push_back(quick_grid(20, 1, 15, 178, 10));
-                table.push_back(quick_grid(30, 16, 14, 183, 7));
-                break;
+        if (upper_) {
+            table.push_back(toggle_box(kEventTrains, 16, 230));
+            table.push_back(tool_grid(10, 26, 10, 1));
+        } else {
+            table.push_back(toggle_box(kEventBuild, 232, 335));
+            table.push_back(toggle_box(kEventProject, 337, lower_bottom));
+            if (lower_event_ == kEventBuild) {
+                table.push_back(tool_grid(20, 249, 10, 1));
+            } else {
+                table.push_back(tool_grid(30, 249, 5, 3));
+                table.push_back(tool_grid(35, 376, 2, 3));
+            }
         }
         table.push_back(HitEntry{});
         add_hit_table(std::move(table));
     }
 
     const WindowEntry* entry_;
-    Kind kind_;
+    bool upper_;
     std::uint16_t lower_event_;
     ui::MapScreenLayout layout_{};
 };
@@ -195,14 +163,7 @@ private:
 }  // namespace
 
 std::unique_ptr<GameWindow> left_panel(const WindowEntry& entry) {
-    using Kind = LeftPanelWindow::Kind;
-    Kind kind = Kind::quick;
-    if (entry.event == kEventTrains) {
-        kind = Kind::upper;
-    } else if (entry.event == kEventBuild || entry.event == kEventProject) {
-        kind = Kind::lower;
-    }
-    return std::make_unique<LeftPanelWindow>(entry, kind);
+    return std::make_unique<LeftPanelWindow>(entry, entry.event == kEventTrains);
 }
 
 }  // namespace oa4::app::factory

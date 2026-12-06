@@ -262,6 +262,24 @@ bool WindowManager::close(WindowContext& ctx, std::string_view name) {
     return false;
 }
 
+bool WindowManager::close_one(WindowContext& ctx, std::string_view name) {
+    for (std::size_t i = 0; i < open_.size(); ++i) {
+        if (open_[i].entry->name != name) {
+            continue;
+        }
+        Open gone = std::move(open_[i]);
+        open_.erase(open_.begin() + static_cast<std::ptrdiff_t>(i));
+        gone.window->close(ctx);
+        if (gone.window->shrinks_map_view()) {
+            ctx.view_bounds_changed();
+        }
+        OA4_LOG_INFO("app", "window '{}' closed alone ({} open)", gone.entry->name, open_.size());
+        ctx.redraw_map();
+        return true;
+    }
+    return false;
+}
+
 void WindowManager::close_top(WindowContext& ctx) {
     if (!open_.empty()) {
         close_at(ctx, open_.size() - 1);

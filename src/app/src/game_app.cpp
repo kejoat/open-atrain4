@@ -7,6 +7,7 @@
 #include <format>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -877,6 +878,7 @@ void GameApp::press(std::uint16_t event_code) {
                event_code != ui::system_menu::quit) {
         on_menu_item(event_code);
     } else if (screen_ == Screen::map && !modal_open()) {
+        note_left_panel_event(event_code);
         if (!game_windows_.offer(*window_ctx_, event_code)) {  // like the poll: an open sub-menu takes its own toggle
             dispatch(event_code);
         }
@@ -893,6 +895,7 @@ void GameApp::set_speed(int speed) {
 void GameApp::enter_map_screen() {
     screen_ = Screen::map;
     flow_.has_game = true;
+    lower_project_ = false;  // DS:0x0EEE of a new or loaded game (the remake does not keep the panels in a save)
     update_menu_items();
     {
         const GameSession::MapWindows m = session_->map_windows();
@@ -1157,6 +1160,8 @@ ui::MapFrameState GameApp::frame_state() const {
     ui::MapFrameState f;
     f.satellite_stage = views_[0].stage;
     f.hour12 = settings_.hour12;
+    f.quick_panel = settings_.quick_menu;
+    f.lower_alt = lower_project_;
     if (session_) {
         const sim::GameState& s = session_->state();
         f.time = {.weekday = s.weekday % 7, .day = s.day, .month = s.month, .year = s.year, .hour = s.hour};
@@ -1188,12 +1193,9 @@ std::vector<ui::HitTable> GameApp::map_tables() const {
     }
     bottom.push_back(ui::HitEntry{});
     t.push_back(std::move(bottom));
-    // Left panel (DS:0x3102); the lower panel is lengthened on taller canvases (map_layout.hpp).
+    // Left panel: DS:0x3102, or DS:0x3140 for the MENUQK icon cells with SYMBOLLEISTE EIN (main loop 4.3).
     const render::Rect mv = layout_.map_view;
-    const std::int32_t panel_bottom = ui::kLowerPanelY + ui::kPanelHeight + layout_.lower_panel.extra.h - 1;
-    t.push_back({make_box(abs, code::trains, 2, 16, 15, 230, kHoverInvert),
-                 make_box(abs, code::build, 2, 232, 15, 335, kHoverInvert),
-                 make_box(abs, code::project, 2, 337, 15, panel_bottom, kHoverInvert), ui::HitEntry{}});
+    t.push_back(ui::left_panel_hits(layout_, settings_.quick_menu));
     // Right panels (DS:0x2B30, in dual mode DS:0x2DEE too).
     t.push_back(panel_hit_table(0, panel_geometry(0)));
     if (dual_) {
@@ -1223,6 +1225,7 @@ void GameApp::draw_full_map_screen() {
         views_[1].camera = render::clamp_camera(views_[1].camera, window_bounds(1));
     }
     map_hits_ = map_tables();
+    quick_drawn_ = settings_.quick_menu;
     sats_ = {};
     ui::draw_map_screen(
         *desk_, layout_, frame_state(), res_.clock_names, [&](ui::Canvas& c) { paint_map_view(c.framebuffer()); },
@@ -1388,6 +1391,7 @@ void GameApp::update_map_screen(std::int64_t elapsed_us, bool mouse_inside) {
             map_dirty_ = scroller_.scroll_code(camera_, *r.map_scroll, bounds()) || map_dirty_;
         }
         const std::uint16_t c = release_tool_click(r);
+        note_left_panel_event(c);
         if (c != 0 && !game_windows_.offer(*window_ctx_, c)) {
             dispatch(c);
         }
@@ -1451,6 +1455,11 @@ void GameApp::dispatch(std::uint16_t c) {
             return;
         default:
             break;
+    }
+    if (settings_.quick_menu && c >= code::trains && c <= code::project) {
+        // command_button_dispatch 1177:0580 ignores 0x80..0x83 while SYMBOLLEISTE is on (also Alt-1..; ui.md 9).
+        OA4_LOG_TRACE("app", "left panel event {:#x} ignored (Symbolleiste on)", c);
+        return;
     }
     if (c >= code::sales && c <= code::growth) {
         static_cast<void>(audio_->play_clip(audio::clip::turn_page));  // command_button_dispatch 1177:05c0
@@ -2909,10 +2918,38 @@ sim::city::BasePriceSource GameApp::stock_bases() const {
     return bases;
 }
 
+void GameApp::note_left_panel_event(std::uint16_t c) {
+    if (!settings_.quick_menu && (c == code::build || c == code::project)) {
+        lower_project_ = c == code::project;
+    }
+}
+
+void GameApp::apply_quick_menu() {
+    if (!desk_ || screen_ != Screen::map || full_redraw_ || quick_drawn_ == settings_.quick_menu) {
+        return;  // the next full redraw draws the panels as the setting says
+    }
+    if (settings_.quick_menu) {
+        // 270c:0000: each open sub-menu gets its own toggle event (0x80..0x83) while DS:0x0EE4 is still 0. They lie
+        // left of Optionen and under it in the window stack, so only they close (WindowManager::close_one).
+        for (const std::string_view name : {"submenu_trains", "submenu_build", "submenu_project"}) {
+            static_cast<void>(game_windows_.close_one(*window_ctx_, name));
+        }
+    }
+    quick_drawn_ = settings_.quick_menu;
+    OA4_LOG_INFO("app", "Symbolleiste {}: left panels redrawn", quick_drawn_ ? "on" : "off");
+    {
+        const ui::CursorPause pause(*desk_);
+        desk_->hover().clear(desk_->canvas());
+        ui::draw_left_panels(*desk_, layout_, frame_state());  // ui_draw_left_panels(0), 1177:1276
+    }
+    map_hits_ = map_tables();
+}
+
 void GameApp::settings_changed() {
     if (session_) {
         session_->set_day_night(settings_.day_night);
     }
+    apply_quick_menu();
     apply_scroll_options();
     audio_->set_volumes(settings_.music_volume, settings_.effects_volume);
     update_menu_items();

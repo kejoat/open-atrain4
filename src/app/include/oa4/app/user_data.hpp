@@ -6,7 +6,7 @@
 // openA4.json.
 //
 // Settings: the vanilla options of the original's System > Optionen dialog (messages, 12/24-hour clock, day and
-// night; first defaults from the edition's DIP.DAT, economy.md 13.1, which the remake never writes), the menu language,
+// night, SYMBOLLEISTE; first defaults from the edition's DIP.DAT, economy.md 13.1, which the remake never writes), the menu language,
 // the game speed (Spieltakt) and the remake extras of ADR 0008 (all off = vanilla). Stored in openA4.json.
 #include <cstdint>
 #include <filesystem>
@@ -127,6 +127,9 @@ struct Settings {
     bool messages = true;              // DS:0x0EE0
     bool hour12 = false;               // DS:0x0EE8 = 12
     bool day_night = true;             // DS:0x0EEC
+    // SYMBOLLEISTE (DS:0x0EE4, DIP.DAT word 0x08, default AUS): EIN replaces both left panels by the icon strip
+    // MENUQK, whose cells start the tools directly (ui.md 9).
+    bool quick_menu = false;
     int speed = kDefaultSpeed;         // Spieltakt 0..80
     bool fullscreen = false;
     int editor_ui_scale = 0;  // map editor panels in percent (75..250); 0 = automatic (display content scale)
@@ -146,9 +149,11 @@ struct Settings {
     friend bool operator==(const Settings&, const Settings&) = default;
 };
 
-// The vanilla options stored in DIP.DAT (economy.md 13.1): word 0x04 messages, 0x0C clock 12/24, 0x0E day/night.
+// The vanilla options stored in DIP.DAT (economy.md 13.1): word 0x04 messages, 0x08 SYMBOLLEISTE, 0x0C clock 12/24,
+// 0x0E day/night.
 struct DipOptions {
     bool messages = true;
+    bool quick_menu = false;
     bool hour12 = false;
     bool day_night = true;
 };

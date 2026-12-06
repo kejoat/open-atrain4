@@ -26,13 +26,12 @@ struct PauseProgram {
 };
 
 // Original options of window 93 for which the remake has no feature yet: the choice is kept for the session so the
-// buttons behave like the original's (RASTER, SYMBOLLEISTE, MUSIK); effects come with the map grid, the quick panel
-// (G1) and the music buttons of G12.
+// buttons behave like the original's (RASTER, MUSIK); effects come with the map grid and the music buttons of G12.
+// SYMBOLLEISTE is a setting (Settings::quick_menu).
 struct SystemUiState {
     PauseProgram pause{};
     int music_mode = 1;       // 0 = OHNE, 1..4 = FRUEHLING, SOMMER, HERBST, WINTER (DIP.DAT word 0, economy.md 13.1)
     bool grid = true;         // RASTER: DS:0x0EE2 = 4
-    bool quick_menu = false;  // SYMBOLLEISTE: DS:0x0EE4
     friend bool operator==(const SystemUiState&, const SystemUiState&) = default;
 };
 

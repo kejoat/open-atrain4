@@ -424,6 +424,11 @@ private:
     void store_view_state();
     [[nodiscard]] ui::MapFrameState frame_state() const;
     [[nodiscard]] std::vector<ui::HitTable> map_tables() const;
+    // SYMBOLLEISTE changed in Optionen (270c:0000 cases 0x3F1 / 0x3F2): EIN closes the open left sub-menus, then the
+    // left panels are drawn anew (MENUQK or the A pictures) and the left hit table follows. The map is not touched.
+    void apply_quick_menu();
+    // A left-panel event reached the map screen (0x82 / 0x83 set DS:0x0EEE, command_button_dispatch 1177:0580).
+    void note_left_panel_event(std::uint16_t code);
     // Menus and windows.
     void reset_flow();
     // The remake items of the System menu for the current screen and language (owner decision 2026-12-05).
@@ -522,6 +527,11 @@ private:
     // A sub-menu tool cell pressed on the map screen: its tool opens when the button is released over the same cell
     // (ui.md 9), so the new tool window never sees that click. 0 = none.
     std::uint16_t armed_tool_ = 0;
+    // DS:0x0EEE: the lower left panel shows PROJEKT (MENUC4*) instead of BAUEN; set by 0x82 / 0x83 and kept when the
+    // sub-menu closes, so the closed panel keeps the A picture of the last button (ui.md 9).
+    bool lower_project_ = false;
+    // The left panels as drawn on the map screen: MENUQK (true) or the text panels (SYMBOLLEISTE, Settings::quick_menu).
+    bool quick_drawn_ = false;
     std::size_t drive_ = 0;  // the new-game list's drive (index into map_drives())
 
     ui::TitleFlow flow_;

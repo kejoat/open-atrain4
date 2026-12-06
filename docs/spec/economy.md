@@ -482,7 +482,7 @@ tax due 6,204,193 (wealth tax on 120,865,375 units of subsidiaries). Berlin: 12,
 | 0x02 | `DS:0x0EDE` | 1 | 0 | no reader found (unused) |
 | 0x04 | `DS:0x0EE0` | 1 | 1 | Message (advisor pop-ups), read in `show_message` (buttons 0x3F3/0x3F4) |
 | 0x06 | `DS:0x0EE2` | 4 | 4 | Mesh (grid), 0 or 4 (stored as button × 4; map drawing; map redrawn on change) |
-| 0x08 | `DS:0x0EE4` | 0 | 0 | 0/1 (buttons 0x3F1/0x3F2), closes the bottom windows and rebuilds the menus: *guess* Quick Menu |
+| 0x08 | `DS:0x0EE4` | 0 | 0 | SYMBOLLEISTE 0 AUS / 1 EIN (buttons 0x3F1/0x3F2 = button − 0x3F1): closes the open left sub-menus and redraws the left panels; EIN = icon strip `MENUQK` (ui.md 9) *(verified headless 2026-12-06)* |
 | 0x0A | `DS:0x0EE6` | 0 | 0 | no reader found (unused) |
 | 0x0C | `DS:0x0EE8` | 24 | 12 | clock 12 h / 24 h (buttons 0x3E8/0x3E9, `draw_status_clock`) |
 | 0x0E | `DS:0x0EEC` | 1 | 0 | Day and Night (`daylight_palette_update`) |
@@ -525,7 +525,7 @@ listed in [`../modding/rules.md`](../modding/rules.md).
 - Whether land and share sales produce any income booking (sales gains in the manual) — only subsidiary sales write
   `0x15DC`.
 - Which news ids set `0x253F`/`0x2547`; initial economy index and phase per map.
-- DIP.DAT: exact music values; whether `0x0EE4` is Quick Menu and which value is "on".
+- DIP.DAT: exact music values.
 
 ## 16. Requested in-game checks (DOSBox, headless tool or Windows Sandbox)
 

@@ -107,7 +107,7 @@ name (AV `0x20`).
    loader treats a map and a save alike except steps 4 and 6, section 11).
 3. `av_deserialize` `55c5:1604` (section 4.4), then `DS:0x9F88` = 0 and `1bba:0182` (rebuild the 256 city-block
    statistics from the map: derived data, not stored).
-4. **Save:** if `DS:0x0EE4` ≠ 0 (DIP.DAT option, *guess* Quick Menu) the window/menu state `DS:0x0EEE…0x0EF6`,
+4. **Save:** if `DS:0x0EE4` ≠ 0 (DIP.DAT option SYMBOLLEISTE EIN: no sub-menus, ui.md 9) the window/menu state `DS:0x0EEE…0x0EF6`,
    `5c31:DE68/DE66/DDBA/DDB8` is zeroed.
    **New game from a map:** see section 11.
 5. Both: `418d:00f6`; music track = season + 1; `DS:0x1B0A + 2·i` (36 u16, not stored in any file) is divided by a

@@ -1154,6 +1154,7 @@ int run_game(const Options& given, const oa4::app::UserDirs& dirs, const std::st
             settings.messages = dip->messages;
             settings.hour12 = dip->hour12;
             settings.day_night = dip->day_night;
+            settings.quick_menu = dip->quick_menu;
         }
         // Monitor best fit (ADR 0007): borderless fullscreen on the current display, widescreen canvas, whole-number
         // zoom. Not with an explicit --window size, and never headless.

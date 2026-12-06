@@ -41,14 +41,7 @@ void draw_map_screen(Desktop& desktop, const MapScreenLayout& l, const MapFrameS
             fill_from_column(desktop.canvas(), *day, 1, {g.x + 1, g.y, g.w, g.h});
         }
     }
-    if (s.quick_panel) {
-        draw_extended(desktop, "MENUQK.256", l.quick_panel);
-    } else {
-        desktop.draw_picture(s.upper_submenu ? "MENUC1B.256" : "MENUC1A.256", l.upper_panel.x, l.upper_panel.y);
-        draw_extended(desktop,
-                      std::string{"MENUC"} + (s.lower_alt ? "4" : "3") + (s.lower_submenu ? "B" : "A") + ".256",
-                      l.lower_panel);
-    }
+    draw_left_panels(desktop, l, s);
     if (draw_map_view) {
         draw_map_view(desktop.canvas());
     }
@@ -63,6 +56,48 @@ void draw_map_screen(Desktop& desktop, const MapScreenLayout& l, const MapFrameS
         draw_status_clock(desktop.canvas(), *desktop.resources().fonts.asc16s, names, s.time, s.hour12, true, 0,
                           l.clock_dx);
     }
+}
+
+void draw_left_panels(Desktop& desktop, const MapScreenLayout& l, const MapFrameState& s) {
+    if (s.quick_panel) {
+        draw_extended(desktop, "MENUQK.256", l.quick_panel);
+        return;
+    }
+    desktop.draw_picture(s.upper_submenu ? "MENUC1B.256" : "MENUC1A.256", l.upper_panel.x, l.upper_panel.y);
+    draw_extended(desktop, std::string{"MENUC"} + (s.lower_alt ? "4" : "3") + (s.lower_submenu ? "B" : "A") + ".256",
+                  l.lower_panel);
+}
+
+HitTable left_panel_hits(const MapScreenLayout& l, bool quick) {
+    constexpr std::uint16_t kInvert = 11;  // index inversion (ui.md 2.6 style 0)
+    HitTable t;
+    if (quick) {
+        // kind = first tool event - 246; one column of `rows` cells each.
+        const auto column = [&](std::int32_t kind, std::int32_t x, std::int32_t w, std::int32_t y, std::int32_t rows) {
+            HitEntry e;
+            e.kind = kind;
+            e.columns = 1;
+            e.cell_w = w;
+            e.rows = rows;
+            e.cell_h = 17;
+            e.gap_y = 1;
+            e.x0 = x;
+            e.y0 = y;
+            e.flags = kInvert;
+            t.push_back(e);
+        };
+        column(10, 1, 15, 73, 5);   // tools 0..4 (trains)
+        column(15, 16, 14, 77, 5);  // tools 5..9 (buses)
+        column(20, 1, 15, 178, 10);  // tools 10..19 (BAUEN)
+        column(30, 16, 14, 183, 7);  // tools 20..26 (PROJEKT)
+    } else {
+        const std::int32_t bottom = kLowerPanelY + kPanelHeight + l.lower_panel.extra.h - 1;
+        t.push_back(make_box(kHitAbsolute, 0x80, 2, 16, 15, 230, kInvert));
+        t.push_back(make_box(kHitAbsolute, 0x82, 2, 232, 15, 335, kInvert));
+        t.push_back(make_box(kHitAbsolute, 0x83, 2, 337, 15, bottom, kInvert));
+    }
+    t.push_back(HitEntry{});
+    return t;
 }
 
 void draw_bottom_bar(Desktop& desktop, const MapScreenLayout& l) {

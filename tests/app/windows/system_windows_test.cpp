@@ -217,7 +217,7 @@ TEST_CASE("options window: original buttons keep their ids, extras follow, chose
     r.ctx.click({o.x + 336 + 10, o.y + 27 + 5});  // RASTER AUS
     CHECK_FALSE(r.ctx.services.state.grid);
     r.ctx.click({o.x + 272 + 10, o.y + 75 + 5});  // SYMBOLLEISTE EIN
-    CHECK(r.ctx.services.state.quick_menu);
+    CHECK(r.ctx.services.settings_.quick_menu);
     r.ctx.click({o.x + 336 + 10, o.y + 123 + 5});  // NACHRICHT AUS
     CHECK_FALSE(r.ctx.services.settings_.messages);
     r.ctx.click({o.x + 336 + 10, o.y + 171 + 5});  // TAG/NACHT AUS

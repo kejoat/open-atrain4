@@ -9,6 +9,7 @@
 #include "../../ui/ui_test_support.hpp"
 #include "oa4/app/windows/registry.hpp"
 #include "oa4/app/windows/window_manager.hpp"
+#include "oa4/ui/map_frame.hpp"
 
 namespace {
 
@@ -233,8 +234,11 @@ TEST_CASE("left panel: the toggle strip hover inverts the indices", "[app][windo
 
 TEST_CASE("left panel: the quick panel sends 0x100..0x11A from its four columns", "[app][windows][g1]") {
     Panels p;
-    p.base.clear();  // the quick panel replaces the left buttons
-    p.open("quick_panel");
+    // SYMBOLLEISTE EIN: the map screen draws MENUQK and polls DS:0x3140 instead of DS:0x3102 (no window).
+    const ui::MapScreenLayout l = ui::compute_map_screen_layout({640, 480}, 3);
+    ui::draw_left_panels(*p.desk, l, {.quick_panel = true});
+    p.base.clear();
+    p.base.push_back(ui::left_panel_hits(l, true));
     CHECK(p.px(10, 16) == 7);
     CHECK(p.px(10, 447) == 7);
     CHECK(p.px(32, 100) == 0x33);
@@ -251,9 +255,11 @@ TEST_CASE("left panel: the quick panel sends 0x100..0x11A from its four columns"
     CHECK(p.click({8, 73 + 17}) == 0);  // the separator line between two cells
     p.hover({8, 73 + 8});
     CHECK(p.px(5, 73 + 3) == 255 - 7);  // inverted hover
-    p.manager.close_all(p);
+    p.hover({300, 300});
+    // SYMBOLLEISTE AUS: both A pictures again, MENUC4A when PROJEKT was the last lower button (DS:0x0EEE).
+    ui::draw_left_panels(*p.desk, l, {.lower_alt = true});
     CHECK(p.px(20, 150) == 1);
-    CHECK(p.px(20, 350) == 3);
+    CHECK(p.px(20, 350) == 5);
 }
 
 TEST_CASE("left panel: widescreen canvases lengthen the lower panel and its PROJEKT button", "[app][windows][g1]") {

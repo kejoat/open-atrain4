@@ -163,10 +163,11 @@ std::optional<DipOptions> read_dip_dat(const fs::path& file) {
     const auto word = [&](std::size_t at) { return static_cast<unsigned>(b[at] | (b[at + 1] << 8U)); };
     DipOptions o;
     o.messages = word(0x04) != 0;
+    o.quick_menu = word(0x08) != 0;
     o.hour12 = word(0x0C) == 12;
     o.day_night = word(0x0E) != 0;
-    OA4_LOG_INFO("app", "DIP.DAT {}: messages {}, clock {} h, day/night {}", file.string(), o.messages,
-                 o.hour12 ? 12 : 24, o.day_night);
+    OA4_LOG_INFO("app", "DIP.DAT {}: messages {}, Symbolleiste {}, clock {} h, day/night {}", file.string(), o.messages,
+                 o.quick_menu, o.hour12 ? 12 : 24, o.day_night);
     return o;
 }
 
@@ -201,6 +202,7 @@ Settings load_settings(const fs::path& file, bool& found) {
         s.messages = get_bool(j, "messages", s.messages);
         s.hour12 = get_bool(j, "hour12", s.hour12);
         s.day_night = get_bool(j, "day_night", s.day_night);
+        s.quick_menu = get_bool(j, "quick_menu", s.quick_menu);
         s.fullscreen = get_bool(j, "fullscreen", s.fullscreen);
         if (const save::Json* zoom = j.find("zoom")) {
             s.zoom = static_cast<int>(std::clamp<std::int64_t>(zoom->as_int(0), 0, 16));
@@ -307,6 +309,7 @@ bool save_settings(const fs::path& file, const Settings& s, std::string* error) 
     j.set("messages", save::Json::boolean(s.messages));
     j.set("hour12", save::Json::boolean(s.hour12));
     j.set("day_night", save::Json::boolean(s.day_night));
+    j.set("quick_menu", save::Json::boolean(s.quick_menu));
     j.set("speed", save::Json::number(s.speed));
     j.set("music_volume", save::Json::number(s.music_volume));
     j.set("effects_volume", save::Json::number(s.effects_volume));

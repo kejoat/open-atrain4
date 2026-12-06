@@ -31,7 +31,7 @@ Colours are palette indices. Their look in `PLTI.COL` / `PLT1.COL` bank 3 *(data
 | date bar | 392–639 | 0–15 | `MENUDAY.256` (248×16, static labels such as JAHR) + the clock text drawn on top |
 | left panel, upper | 0–31 | 16–231 | `MENUC1A.256` (32×216), or `MENUC1B.256` (128×216) when its sub-menu is open |
 | left panel, lower | 0–31 | 232–447 | `MENUC3A` / `MENUC3B` / `MENUC4A` / `MENUC4B` (32 or 128 × 216), see below |
-| quick panel (option) | 0–31 | 16–447 | `MENUQK.256` (32×432) instead of both left panels when option `DS:0x0EE4` ≠ 0 |
+| quick panel (option) | 0–31 | 16–447 | `MENUQK.256` (32×432) instead of both left panels with SYMBOLLEISTE EIN (`DS:0x0EE4` ≠ 0, section 9) |
 | map view | 32 … satellite x − 1 | 16–447 | isometric map ([`main-loop.md`](main-loop.md), M3 specs) |
 | satellite panel | x_sat–639 | 16–231 | `MENUSAT1/2/3.256` (48 / 96 / 160 × 216) by stage 1/2/3 |
 | train panel | x_sat–639 | 232–447 | `MENUSATA/B/C.256` (same widths), number grid and buttons drawn on top |
@@ -1113,7 +1113,7 @@ right after opening.
 | 0x83 | PROJEKT (2–15 × 337–447) | lower panel = `MENUC4*` (`0x0EEE` = 1), clear `0x0EF4`, toggle `0x0EF6` |
 | 0x81, 0x84…0x88 | – | nothing here (0x88 = System, section 5) |
 
-With the quick panel option (`DS:0x0EE4` ≠ 0) the events 0x80…0x83 are ignored. Opening or closing the lower menu also
+With the quick panel option (`DS:0x0EE4` ≠ 0, SYMBOLLEISTE EIN below) the events 0x80…0x83 are ignored. Opening or closing the lower menu also
 saves / restores the sales bar's hit table (`6a1a:9F88` ↔ `DS:0x1EBC`) and redraws the bar (`4e91:0000(2, …)`), because
 the bar's left edge moves to x 128 (section 11). After every toggle: cursor off, view bounds recomputed (`3df6:1ef0`),
 satellite markers of both map windows redrawn, left panels redrawn (`1177:1276`; pictures `MENUC1B`, `MENUC3B`,
@@ -1128,6 +1128,32 @@ pictures. Their grids (kinds of 2.4, flags 0x2000 = yellow hover):
 | `DS:0x3140` | quick panel (`MENUQK`) | kinds 10 / 15 / 20 / 30: columns of 15 / 14 × 17 px cells at x 1 / 16, y 73 / 77 / 178 / 183 (5, 5, 10, 7 rows), flags 11 (inverted hover) | tools 0…4, 5…9, 10…19, 20…26 |
 
 Tool numbers and windows: section 16. The sub-menus stay open while a tool runs; the tool window lies over them.
+
+**SYMBOLLEISTE (Optionen, `DS:0x0EE4`, DIP.DAT word 0x08) [new 2026-12-06]** *(code `270c:0000` cases 0x3F1 / 0x3F2,
+`1177:1276`, `3df6:1ef0`; verified headless, PLAN BERLIN)*: the option chooses between the two looks of the left panel.
+
+- **AUS** (default, shipped DIP.DAT 0): the text panels `MENUC1A` / `MENUC3A` / `MENUC4A` (each with a narrow icon
+  column) and the sub-menus of this section.
+- **EIN**: `MENUQK.256` (32 × 432) at (0, 16) instead of both halves, every tool as an icon in two columns (BUSSE & ZÜGE
+  at the top, BAUEN / PROJEKT below; capture = picture in every pixel). The main loop polls `DS:0x3140` (the grids
+  in the table above) instead of `DS:0x3102`: a cell starts its tool directly (event 0x100 + k, window k + 30 at (16, 16)
+  over the strip; Esc / right click ends it and the strip stays), there are no sub-menus, and clicks on the labels do
+  nothing (0x80…0x83 ignored, also from the keyboard). The map view keeps x 32…x_sat (the strip is as wide as the text
+  panels); only a running tool adds the clip box 32…128 × 16…(window height) of its window (`5c31:DE68…DDB8`).
+- **Switching** (the dialog's buttons, while the dialog stays open): every open sub-menu first gets its own toggle
+  event (0x80…0x83 through `1177:0580`, so it closes as by its button, map redrawn), then `DS:0x0EE4` = button − 0x3F1
+  (AUS 0, EIN 1), the left panels are redrawn at once (`ui_draw_left_panels(0)`: MENUQK, or both A pictures from the
+  reset cache; the lower one `MENUC4A` when PROJEKT was the last lower button, `DS:0x0EEE`), the chosen button marked.
+  The value is written to DIP.DAT when the dialog closes (verified: word 0x08 = 1 / 0 after EIN / AUS), so it holds
+  for every game. A loaded game zeroes the sub-menu state while it is EIN (saves.md 4).
+- **Right click / Esc** on the map screen does **not** close an open sub-menu in either look (verified: BAUEN stays
+  open after a right click on the map, over the sub-menu, and after Esc); it ends a running tool only.
+
+Remake (issue #29): `Settings::quick_menu` (openA4.json `quick_menu`, first start from the edition's DIP.DAT word
+0x08); `ui::draw_left_panels` and `ui::left_panel_hits` (map_frame.hpp) give the picture and table of either look,
+`GameApp::apply_quick_menu` does the switch (sub-menus closed with `WindowManager::close_one`, so Optionen above them
+stays open). Widescreen: like the lower text panel, MENUQK is lengthened down to the bottom edge (map_layout.hpp,
+its last row repeated), the cells keep their place; the map view and the right panels do not change.
 **A tool cell acts on the release** *(verified in the original by the UI audit 2026-12-06: a normal click on BAHNHOF,
 FAHRBAHN or VERGNÜGUNGEN opens the tool without choosing the picture under the cursor)*: the remake arms the cell on
 the press and opens the tool when the button is released over the same cell (released elsewhere: nothing). Remake
@@ -1852,8 +1878,8 @@ row); the System menu stays drawn under them and takes the input again when they
 
 **Optionen (93)**: the ids of the records are the original's (economy.md 13.1): 1000 `12 ST.`, 1001 `24 ST.`, 1002 OHNE,
 1003 FRUEHLING, 1004 SOMMER, 1005 HERBST, 1006 WINTER (music 0..4), 1007 / 1008 RASTER AUS / EIN, 1009 / 1010
-SYMBOLLEISTE AUS / EIN, 1011 / 1012 NACHRICHT AUS / EIN, 1013 / 1014 TAG/NACHT AUS / EIN. The remake has no grid, quick
-panel or music buttons yet: RASTER, SYMBOLLEISTE and MUSIK are kept for the session (`SystemUiState`); music will call
+SYMBOLLEISTE AUS / EIN, 1011 / 1012 NACHRICHT AUS / EIN, 1013 / 1014 TAG/NACHT AUS / EIN. SYMBOLLEISTE is a setting (section 9,
+saved with the others). The remake has no grid or music buttons yet: RASTER and MUSIK are kept for the session (`SystemUiState`); music will call
 `WindowContext::audio()->play_music(n)` when G12 is merged. Below a rule (y 200) follow the remake's sections, a
 **list that scrolls** *(decided by Claude, pending owner review)*: fourteen on/off sections in rows of two columns of
 186 (x 8 and 198), 37 apart from y 209, in this order: language, classic canvas, smooth / edge / wheel / drag scrolling,
