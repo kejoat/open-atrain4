@@ -147,7 +147,7 @@ private:
     // Canvas pixels of the cells' diamonds on the picking plane (`fill`: the inside, else the edges), clipped to the
     // tool's part of the map view, sorted and unique.
     [[nodiscard]] std::vector<render::Point> cell_pixels(WindowContext& ctx, const std::vector<ScreenCell>& cells,
-                                                         bool fill) const;
+                                                         bool fill, std::optional<render::Rect> clip = {}) const;
 
     int tool_;
     std::uint32_t window_id_;

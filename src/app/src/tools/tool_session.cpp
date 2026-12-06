@@ -252,13 +252,13 @@ void MapToolWindow::xor_outline(WindowContext& ctx) {
 }
 
 std::vector<render::Point> MapToolWindow::cell_pixels(WindowContext& ctx, const std::vector<ScreenCell>& cells,
-                                                      bool fill) const {
+                                                      bool fill, std::optional<render::Rect> clip) const {
     std::vector<render::Point> map_cells;
     map_cells.reserve(cells.size());
     for (const ScreenCell c : cells) {
         map_cells.push_back({c.x, c.ys + 2 * kPlaneLevel});
     }
-    return map_cell_pixels(ctx, map_cells, kPlaneLevel, fill, map_clip(ctx));
+    return map_cell_pixels(ctx, map_cells, kPlaneLevel, fill, clip ? *clip : map_clip(ctx));
 }
 
 namespace {
@@ -599,8 +599,15 @@ void MapToolWindow::show_ghost(WindowContext& ctx, const sim::cmd::Command& comm
     xor_outline(ctx);
     xor_lines(ctx);
     ghost_.lift_picture(ctx);
-    ghost_.set(plan_ghost(ctx, command, remove, cell_pixels(ctx, footprint, true), ctx.desktop().input().position(),
-                          map_clip(ctx)));
+    // Why the whole map view and not map_clip(): that is a vertical band right of the tool window (the original's pick
+    // area) and would cut the ghost along the window's edge far below it. The window is excluded as a rectangle.
+    const render::Rect view = map_view_rect(ctx);
+    std::optional<GhostPlan> plan = plan_ghost(ctx, command, remove, cell_pixels(ctx, footprint, true, view),
+                                               ctx.desktop().input().position(), view);
+    if (plan) {
+        plan->exclude = window_rect_;
+    }
+    ghost_.set(std::move(plan));
     ghost_.paint_picture(ctx);
     xor_outline(ctx);
     xor_lines(ctx);
