@@ -189,6 +189,7 @@ constexpr int kMenuX800 = (800 - 144) / 2;  // the System button of an 800 wide 
 constexpr int kMapInfoRow = 7;
 constexpr int kMapSpeedRow = 8;
 constexpr int kMapQuitRow = 10;
+constexpr int kClassicMapQuitRow = 7;  // a Classic game has the original's rows only (#87)
 // The remake's title menu: Neues Spiel, Spiel laden, Optionen, Patches, Spielregeln, Mods, Karteneditor, Spieltakt,
 // Klassisch, Beenden (Spiel sichern, Spielinfo and Pause Prog. are hidden without a game).
 constexpr int kTitleSpeedRow = 7;
@@ -3365,7 +3366,7 @@ TEST_CASE("Beenden in a Classic game: the original's window only, no <HAUPTMENUE
     }
     alt_key(a, 's');
     REQUIRE(a.menu_open());
-    const render::Point quit_at = ui::system_menu_slot_position(kMapQuitRow);
+    const render::Point quit_at = ui::system_menu_slot_position(kClassicMapQuitRow);
     // Window 13 is 192 x 64 (capture title/11); the remake row would paint the 9 rows under it.
     const auto strip = [&] {
         std::vector<std::uint8_t> px;
@@ -3377,7 +3378,7 @@ TEST_CASE("Beenden in a Classic game: the original's window only, no <HAUPTMENUE
         return px;
     };
     const std::vector<std::uint8_t> before = strip();
-    click(a, menu_item(kMapQuitRow));
+    click(a, menu_item(kClassicMapQuitRow));
     REQUIRE(a.window_name() == "quit");
     CHECK(strip() == before);
     click(a, {quit_at.x + 100, quit_at.y + 46 + 9});  // where <HAUPTMENUE> would be: nothing

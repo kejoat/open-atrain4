@@ -885,7 +885,7 @@ TEST_CASE("demolish tool: the player's hotel goes at its ENTFERNEN price; a refu
 
     REQUIRE(ctx.open("tool_demolish"));
     REQUIRE(ctx.manager.names() == std::vector<std::string_view>{"tool_demolish"});
-    CHECK(ctx.at(108, kDemolishPriceRow) == kInk);  // off the map: the dash
+    CHECK(ctx.at(111, kDemolishPriceRow) == kInk);  // off the map: the dash (last cell x 111, #53)
     ctx.move(cell_point({40, 40}));
     CHECK(map_changed(ctx) > 0);  // the hotel's outline
     CHECK(price_ink_columns(ctx, kDemolishPriceRow) == digit_cells(removed.amount));
