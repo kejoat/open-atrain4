@@ -993,8 +993,6 @@ the scenario number only changes the start values (`D728`, A-IV share count) and
 - Not yet run in the oracle: `material_ring` / `material_check` as a model (1.5, 1.8), factory production (1.8; no
   factory on Como or Berlin), demand hook `1bba:0926` (verified in M6), `1bba:135e`, buy/sell (4.6), the event effects
   of 6.3 other than 0x03, 0x07/0x0A, 0x29, 0x30, 0x3F, 0x40, 0x85…0x95, the takeover ending.
-- Land tool hover price: one capture shows 12,000 for a single cell, while 2 x land_price x 5/4 gives at most 750 units;
-  the window's preview formula was not checked.
 - Off-map reads beyond the EMS page frame (1.12): configuration-dependent; needs a fixed vanilla substitute.
 
 ## 10. Requested checks

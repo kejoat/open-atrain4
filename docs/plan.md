@@ -125,7 +125,7 @@ Target: vanilla simulation **bit-exact**. If the original turns out to depend on
 | M7 | City growth, land, branches, stock market, news, win/lose | multi-year runs identical on all maps |
 | M8 | Mod system: data mods + Lua hooks, mod browser, modding docs (rule options already from M4) | sample data and Lua mods work; vanilla test green |
 | M9 | Map editor | an editor map plays in the remake and in DOSBox |
-| M10 | Audio/video completeness, release installers (Windows setup, Linux package) with the import step, polish; before 1.0 re-check Lua 5.5 (sol2/vcpkg support, D9) → 1.0 | parity list closed; fresh install from CD/image/folder works on Windows and Linux |
+| M10 | Audio/video completeness, release installers (Windows setup, Linux package) with the import step, polish (Lua 5.5 re-checked: 5.4 stays for 1.0, ADR 0019) → 1.0 | parity list ([`roadmap/parity-1.0.md`](roadmap/parity-1.0.md)) closed; fresh install from CD/image/folder works on Windows and Linux |
 
 Reverse engineering is the bottleneck: about 1011 functions, and the large blocks (vehicle movement, demand, city
 growth, isometric drawing order, the sprite formats) are still undecoded. The plan therefore ports routine by routine,
@@ -168,6 +168,7 @@ All planning decisions of 2026-12-04 are recorded in [`decisions/`](decisions/):
 | 0016 | Website | Astro Starlight in `website/`, EN + DE with flag switch, GitHub Pages via Actions, no game data, own CSS look |
 | 0017 | License | AGPL-3.0-only + commercial licenses on request + simple CLA (replaces GPL-3.0 from 2026-12-04) |
 | 0018 | Release packages | Inno Setup 7 (Windows, per-user, portable task), AppImage (Linux); import screen in the game on first start; one version in CMake; CI artifacts only |
+| 0019 | Lua for 1.0 | stay on Lua 5.4 (update to 5.4.9); Lua 5.5 after 1.0 as a new major Lua API (proposed, owner confirms) |
 
 Installer details (FLAC music, OPL synth for floppy music, fully scriptable silent mode) are in 0004, the package
 formats and the first-run import in 0018.
