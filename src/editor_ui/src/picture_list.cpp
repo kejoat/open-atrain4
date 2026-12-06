@@ -182,7 +182,8 @@ ImTextureData* ThumbnailCache::texture(const Thumbnail& t) {
     for (std::int32_t y = 0; y < tex->Height; ++y) {
         for (std::int32_t x = 0; x < tex->Width; ++x) {
             const std::int16_t v = t.pixels[static_cast<std::size_t>((y / kTextureScale) * t.w + x / kTextureScale)];
-            unsigned char* p = px + 4 * (static_cast<std::size_t>(y) * static_cast<std::size_t>(tex->Width) + x);
+            unsigned char* p = px + 4 * (static_cast<std::size_t>(y) * static_cast<std::size_t>(tex->Width) +
+                                         static_cast<std::size_t>(x));
             if (v < 0) {
                 p[0] = p[1] = p[2] = p[3] = 0;
             } else {
