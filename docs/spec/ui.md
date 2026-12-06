@@ -614,8 +614,21 @@ manual's "arrows next to the word" are 0x93/0x95; the stages are 48, 96 and 160 
 **[new 2026-12-06]** The rectangle is a rubber band (`2844:0102`, started by `3df6:1e36` when the box is entered):
 a cursor that rests over the box after a stage change or a click shows **no** rectangle until it moves *(capture
 panels/16 after the stage arrow at (602, 133): no rectangle; the "drawn only on motion" rule is a hypothesis)*. The
-remake does not draw the bar's thumb hover yet (open). The click formula of maps.md is *verified in DOSBox*: stage 3, scroll 54, camera (90, 56), a
+click formula of maps.md is *verified in DOSBox*: stage 3, scroll 54, camera (90, 56), a
 click at (540, 80) gives the camera (68, 30) in the original and in the remake.
+**[new 2026-12-06] Hover bands** (`3df6:13c4` → `3df6:1a6a` map box / `3df6:1d02` bar; set up by `3df6:1e36(w + 2·bar)`
+through `2844:008c`, drawn by `2844:0102` → `029c`) *(code; verified in DOSBox, COMO stage 3: both bands
+XOR-compared with the screen without them, palette PLT1)*: entering a box only sets the band up (`DS:0x488E`); from
+the next tick the band follows the cursor (redrawn only when its corners change). Four lines, each XORed on its own
+(corners keep their colour), clipped to the box:
+
+- map box (rows 23…143): x c − z·Wc … c + z·Wc, y c − z·Hh … c + z·Hh (Wc, Hh of the marker, maps.md), first moved
+  left by (x0 − X1) mod 2 (`DS:0x3FBA` = 2, `DS:0x3FB6` = X1), then shifted into the box (wider than the box: the box
+  itself, centre its middle); **XOR 0xBF** (the marker is 0x0F). The click (0x9D) uses the moved cursor. Capture:
+  cursor (561, 83), view bottom 416 → band 546…574 × 58…108.
+- scroll bar (rows 145…152): x c − A … c + B with the thumb's A / B of the stage (`DS:0x4890`, `0x4894`), y c − 3 …
+  c + 4 (`6a1a:752E` = 3), shifted into X1…X2 × 145…152, no x snap; **XOR 0x0F**. Capture: cursor (561, 150) →
+  530…592 × 145…152.
 
 **Stage events** (`3df6:0096(w, mode)`, events 0x93…0x95 / 0xC8…0xCA) *(code; pixels verified, captures panels/06,
 16, 17 and the stage-3 frame of panels/02 equal the remake's frames in the satellite panel and the right column)*:
@@ -700,8 +713,27 @@ window 1's satellite box end (maps.md *Camera limits*); its satellite marker nar
   strip of window 1's panel is drawn as map, window 0's marker is moved, `5c31:0326` = 0.
 - 0xCF / 0xD0 (window 1's two dual buttons): `DS:0x0EA6` −/+ 32 within 320…448, then `3df6:0096(1, 3)` and window
   0's marker.
-- The map tools poll window 1's panel table `DS:0x2DEE` instead of the map view in dual mode (16.1); the remake keeps
-  map clicks and tools on window 0 and does not draw window 1's vehicle grid (stage ≥ 2) yet (open).
+- **[changed 2026-12-06] Map clicks and tools work in window 1** *(code + verified in DOSBox, COMO)*: the cell under
+  the mouse (`1e54:04a6`, and `1e54:05d4` back to the screen) uses the camera and zoom of window `5c31:0326`, which is
+  1 in dual mode. The tool session polls window 1's panel table `DS:0x2DEE` in place of the empty table `DS:0x0DF4`
+  (16.1), so window 1's pad scrolls during a tool. Checked: with the land tool the cursor outline and the cell
+  (`6a1a:76CE/76D4`) follow the mouse over window 1 (after scrolling window 1 two columns the cell moves with it),
+  over window 0 nothing is picked (76CE/76D4 = 0, no outline); a station opens its window from a click in window 1,
+  three clicks on a station in window 0 open nothing. Remake: the map-view hit box covers window 1 and the windows'
+  map viewport is window 1's in dual mode.
+- **[new 2026-12-06] Window 1's vehicle grid** (`3df6:034e(1)` → `1822:1326`, `1822:1ada`, `3df6:1884`): drawn with its
+  panel (dual on, its stage, the split) from window 1's own choice (`DS:0x0EBA` bus flag, `0x0EC2`, `0x0EC6`); its
+  codes are TRAIN / BUS / info 0xE1 / 0xE2 / 0xE4 (`3df6:13c4` subtracts 5) and the grid 0x196… (+ 0x32); a number
+  follows the vehicle in window 1 (`1177:2f66(1, n)`, maps.md *Vehicle follow* with window 1's l, r and zoom; the
+  marker moves, `1177:30dc`).
+- **[new 2026-12-06] Umsatz bar on dual on / off** *(code + verified in DOSBox, COMO, bar at stages 1–3)*: the bar keeps
+  its clip 32 … x_sat(0) − 1 (`4e91:0000` with `DS:0x0E88` = window 1's left edge). Dual on draws window 1's panel over
+  the bar's part x_sat(1) … split − 1 (the bar is not drawn again; capture: the panel cuts the bar); the map views end
+  above the bar. Closing the bar in dual mode redraws window 1's panel with `3df6:034e(1)` only: its satellite box
+  stays empty (frame and bar track, no rows, no thumb; capture) – a quirk the remake copies. Dual off draws the bar's
+  strip where window 1's panel was again (`3df6:0096` → `4e91:0000(2, 6a1a:4B28, DS:0x0EA6)`). The bar's hit table
+  `6a1a:9F88` is saved to `DS:0x1EBC` on dual on and restored on dual off when it was cleared; the bar's buttons work
+  throughout.
 
 ## 5. Title and System menu
 
@@ -851,9 +883,9 @@ buffer, `6a1a:5D5A` prepared message text.
   moved by Right-Shift scrolling (both read from the code).
 - **[new 2026-12-05]** Right panel: the follow-vehicle centring (`1177:2f66`) is only read, not checked.
   **[changed 2026-12-06]** 0x99 (CODES), the split events and the windows 20, 21, 22, 27 are in 4.4.1 / 4.4.2.
-  Still open: the satellite bar's thumb hover (`3df6:1d02` → `2844:0102`), the dual view's map clicks and tools in
-  window 1, window 1's vehicle grid, the Umsatz bar variables on dual on / off, the end-code meaning of
-  `DS:0x0FA6`.
+  **[changed 2026-12-06]** The bar's thumb hover, the dual view's map clicks and tools, window 1's vehicle grid and
+  the Umsatz bar on dual on / off are in 4.4, 4.4.2 and 11. Still open: the end-code meaning of `DS:0x0FA6`, the
+  follow centring at zoom 2 and in the dual view (`1177:2f66` implemented from the code, not checked).
 - Windows 30–54 map redraw on close (the `I`/`J` pictures and `P` widgets are in 2.9, 2.10).
 - **[new 2026-12-05]** Game windows, panels, tools, sound: the open points are listed in sections 8–18; the window
   captures of the original (taken locally, one per window and state) are the reference for each of them.
@@ -1091,6 +1123,18 @@ TYP: KI21000, KM/H: HOCH, ST: IN BEWG, PASSAGIERE 10, KOST 120, ERTRAG 1,280).
   with its hit boxes in `6a1a:9F88` (routed with the map screen tables, 4.3). Stage 0 closes it (`4e91:038a`: drop the
   saved backgrounds of 70–72, redraw the right panel and the map, clear the table). Remake on a widescreen canvas:
   x = centred bottom bar x + 32, so the bar keeps its place above UMSATZ (`MapScreenLayout::sales_bar_x`).
+- **[new 2026-12-06] The bar shortens the map view** (`3df6:1ef0`) *(code; verified in DOSBox, COMO)*: the view bottom
+  `6a1a:4B24` is 0x1A0 / 0x160 / 0x130 (448 − 32 / 96 / 144) at stages 1 / 2 / 3 unless a window of 12–14 sets its own
+  (`DS:0x1142` 0x60, `0x15F2` 0x118, `0x1646` 0x110, `0x16B8` 0x100, `0x1B52` 0x110 win), shared by both map windows.
+  So the camera limits grow (stage 3: y up to 78 instead of 60, maps.md *Camera limits*) and both satellite markers
+  get shorter (`1177:07d0` moves them after the bottom-bar event: stage 1 54 → 50 rows, stage 3 → 36, the top edge
+  stays). A stage change draws the next window over the last one (`1822:11f0` drops the saved background) without a
+  map redraw. Closing recomputes the bounds, clamps the camera (78 → 60 in the test), redraws the map (only the strip
+  that became free when the camera kept its place, `152e:0000`) and both markers at full height; in dual mode window
+  1's panel first (4.4.2). Remake: `GameWindow::map_view_cut` → `GameApp::view_bounds_changed`; the map is then not
+  drawn under the bar, so the bar is not drawn again after a map redraw. A widescreen view that runs under the bottom
+  bar keeps its height (decided by Claude, pending owner review: cutting it would leave the strips beside the bar
+  undrawn).
 - Numbers: the cash, category and total fields use the grey printer of 8.2, so the thin `ASC16L` cells (font
   pointer `5c31:1B20`) like the SOLL / STEU labels, not the bold `ASC16S` of the status clock *(capture
   bottombar/01_umsatz)*.
@@ -1444,10 +1488,28 @@ left of the cells' outer corners; the lines A–B, B–C, C–D, D–A by `2965:
 on its own (Bresenham), so a corner pixel that two lines share is XORed twice and keeps its colour. XOR 2 turns the map
 pixels into their palette neighbours: a thin dark outline on the grey roads. Drawing it again erases it. The shape word
 adds lines in colours 7 / 0x0C (slopes, station sides; not in the remake yet). At zoom 2 the corners are halved about
-the view origin. Remake: `MapToolWindow::cell_pixels`; a footprint that is not a rectangle in the diagonal coordinates
-(drags) is drawn cell by cell the same way (*hypothesis*). The drag outline and the slope footprint are shown, a
-straight variant shows no cursor before the press (capture tools/01). Open: the y table `DS:0x101E` and the status
-texts per code.
+the view origin. Remake: `MapToolWindow::cell_pixels`. The slope footprint is shown, a straight variant shows no cursor
+before the press (capture tools/01). Open: the y table `DS:0x101E` and the status texts per code.
+**[new 2026-12-06] Drag previews are lines, not cell outlines** *(code; verified in DOSBox, COMO: a screen-horizontal
+and a diagonal rail drag, a land rectangle, XOR value read back through the palette)*. Screen position of a cell
+(`1e54:05d4`): x = (cx − vx)·32 + (cy & 1)·16 + 32 − 16, y = (cy − vy − 1)·8 + 16 (the diamond's top corner is
+(x + 16, y)).
+
+- Straight drags (`454e:184a`, called with the start and end map cells (x, ys + 2L) and L whenever the end changes;
+  the old line is XORed away first): e = (16 / z)(L − 1) + 8 / z (so the line lies on the drag's cells); index i =
+  s(sx − ex) + 3 s(sy − ey) with s(v) = (v ≥ 0) + (v > 0), word table `DS:0x4BD2` = 1, 0, 7, 2, −1, 6, 3, 4, 5 → entry
+  of `DS:0x4BE4` (a, b, c, d) = (−2, 0, 2, 0), (−1, 1, 1, −1), (0, −2, 0, 2), (−1, −1, 1, 1), repeated (entry −1 for
+  start = end reads 6, 3, 4, 5), each × f / z with f = 3 for the road tool 5, else 1. If a = c one line (sx + 16,
+  sy − e) – (ex + 16, ey − e), else two: offset (a, b) and offset (c, d). Colour 0x0F, mode 8. At zoom 2 the points
+  are (p − 32) / 2 + 32 − 8 and (p − 16) / 2 + 16 first. Capture: a horizontal drag is one line through the cells'
+  centres, a diagonal one two parallel lines 6 pixels apart. The tunnel tool runs it from the tunnel's two extent ends
+  (the remake uses the drag's start and end: open).
+- Land rectangle (`2282:2f5e` loop, `2282:2b6a`): the four corner cells (start, end and the two others of the diagonal
+  rectangle, all within 0…127, else nothing) at (x + 16, y); the topmost becomes the top, the lowest of the rest + 16
+  rows the bottom, of the remaining two the right one + (16, 8) and the left one + (−16, 8); lines top–right,
+  top–left, bottom–right, bottom–left in colour 0x0F, mode 8, clipped to the active window (`3df6:1ef0` bounds); zoom
+  2 halves the points about (32, 16). So one diamond around the rectangle, one pixel lower / right than the cursor
+  outline. The 1 × 1 cursor outline (XOR 2) is gone while the rectangle follows the mouse.
 
 **Building and land tools, hooks and hit ids** *(code: `1822:0d9a` -> `2282:1618`, `2282:166e`, `2282:1916`, `2282:361e`; hit ids by record order, 2.4)*:
 window 48 has the hits C 1000 / 1001 (BAUEN / ENTFERNEN), M 1002...1006 (the five tower rows), b 1007...1011 (the figure
@@ -1460,7 +1522,9 @@ mode 1 (ASC16L, 14 rows, black 0xBB on 0x0B, blank cells up to 2) with its last 
 the two numbers is part of the window and stays *(code; verified: all 15 office entries of the catalogue captures,
 pixel for pixel)*. The variant words `DS:0x103C + 2k` (k = 10…19) and the group `DS:0x0FDC` are game state (AV.DAT
 0x0106…0x0119 and 0x00C8): a fresh COMO game starts with HOTEL on MOTEL 1 (6) and BÜROHAUS on row 4 (3) *(verified
-in the original, 2026-12-06; the remake keeps them per run from 0, open)*; `2282:361e` draws the row pictures when the group
+in the original, 2026-12-06; COMO's AV holds 0, 0, 6, 2, 0, 0, 0, 2, 3, 0 and group 0)*; **[changed 2026-12-06]** the
+remake reads them when a game starts or loads and writes them into the save (`GameSession::tool_choices`; a value
+beyond a tool's pictures reads as 0); `2282:361e` draws the row pictures when the group
 changed (`DS:0x382E`). Window 49 prints the four counts of `1177:3630` at x 0x70, y 0x37 + 19 i
 (EIGEN, OFFEN, HUEGEL, AGRAR; `sim::city::land_overview`, the category survives cells that fit no test, *quirk*;
 HUEGEL is 0 in scenario 5 – the same routine as the Filialen LAND panel, `land_counts`).
@@ -1468,8 +1532,11 @@ The price box shows "-" for a refused cell (captures tools/12, 17, 21), and also
 e.g. right after BAHNHOF / HALTESTELLE opened over the sub-menu (capture tools/04). **Land tool hover** *(verified in
 the original, 2026-12-06, eight cells of a fresh COMO game)*: before a press the box shows the building tools' preview
 (`2282:04d6` → `2282:17a6`): 4 × `land_price(x, y, 1, 1)` of the cursor cell (12,000 where the click books 7,500 =
-2 × land_price × 5/4), and `-` where the click would count no cell (not `0`). Open: a water cell shows `-` in the
-original while the remake's land_buy counts it. **Price display** *(verified: captures)*: a
+2 × land_price × 5/4) at the ground pick l of `1f6e:07e8`, i.e. 4 × land_price(x, ys + 2 l, 1, 1), and `-` where
+that pick fails (not `0`). **[changed 2026-12-06]** *(verified in the original: 35 cells of a COMO lake shore, 34 equal
+to `land_buy`'s refusals; the one difference is land the player owns, which shows its price – 8,000 on a cell just
+bought – while a click there buys nothing)*: water fails the pick and shows `-`; owned land shows a price.
+`sim::city::land_hover_price` (KAUF mode; VERK keeps the click's price). **Price display** *(verified: captures)*: a
 building tool's price box is filled only while the cursor is over a map tile where the item fits; "-" = refused there;
 empty = no price before placing (track, road, tunnel, bridge, S-Bahn show it only while laying). The vehicle buy windows
 (ZUGAUSWAHL, BUSAUSWAHL) show picture, name, class, KAPAZITÄT, GRUNDTARIF and the price for the chosen WAGENANZAHL, but

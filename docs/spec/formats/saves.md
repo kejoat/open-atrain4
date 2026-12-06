@@ -180,9 +180,9 @@ found, meaning not yet.
 | `0x0098`–`0x009E` | w ×4 | `5c31:DE68/DE66/DDBA/DDB8` | UI state (zeroed with the above) |
 | `0x00A0`–`0x00B2` | w ×10 | `5c31:1B1C/1B1E`, `6a1a:4B26/4B28`, `5c31:1B18`, `6a1a:4B24`, `5c31:1A6C/1A6A`, `6a1a:5F98`, `6a1a:A27A` | open |
 | `0x00B4`–`0x00BE` | w ×6 | `DS:0FD0…0FDA` | `0FD2` = scheduled-date flag, `0FD4/D6/D8` = its year/month/day ("pause set"); `0FD0`, `0FDA` open |
-| `0x00C8` | w | `DS:0FDC` | open |
+| `0x00C8` | w | `DS:0FDC` | office tool group 0 MITTEL / 1 HOCH / 2 GROSS (ui.md 16.3) *(verified: COMO 0)* |
 | `0x00CE`–`0x0105` | w (byte) ×28 | `DS:1002…101D` | 28 byte variables, open |
-| `0x0106`–`0x0119` | w ×10 | `DS:1050…1063` | open |
+| `0x0106`–`0x0119` | w ×10 | `DS:1050…1063` | the variant each building tool 10…19 starts on (`DS:0x103C + 2k`, ui.md 16.3) *(verified: COMO 0, 0, 6, 2, 0, 0, 0, 2, 3, 0 – HOTEL on MOTEL 1, BÜROHAUS on row 4 in the original)*; the remake loads and saves them |
 | `0x011A`–`0x0121` | w ×4 | `DS:107A…1081` | open |
 | `0x0126` | w | `DS:1078` | open |
 | `0x012E`–`0x0137` | w ×5 | `DS:1082…108B` | `1084` = vehicle-value flag (×0.6), rest open |
