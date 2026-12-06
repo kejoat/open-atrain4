@@ -81,6 +81,36 @@ std::uint32_t flag_of(unsigned n) noexcept {
     }
 }
 
+// 4d31:04c8 clears the flag of these ids only (verified: oracle, every id): the message-portrait flags 0x2556..0x2559
+// (0x12, 0x13, 0x19, 0x21, 0x2B, 0x71, 0x72), 0x2546 (0x3D) and 0x2547 (0x41) stay set until the next load.
+bool clears_flag_at_end(unsigned n) noexcept {
+    switch (n) {
+        case 0x0B:
+        case 0x0D:
+        case 0x20:
+        case 0x22:
+        case 0x28:
+        case 0x33:
+        case 0x42:
+        case 0x43:
+        case 0x44:
+        case 0x48:
+        case 0x4C:
+        case 0x57:
+        case 0x59:
+        case 0x5A:
+        case 0x5B:
+        case 0x5C:
+        case 0x5D:
+        case 0x5E:
+        case 0x5F:
+        case 0x60:
+            return true;
+        default:
+            return false;
+    }
+}
+
 // Follow-up news an id schedules (6.3 "sched m"); 0 = none.
 unsigned follow_up(unsigned n) noexcept {
     switch (n) {
@@ -240,6 +270,18 @@ constexpr std::array<std::array<std::uint8_t, 7>, 17> kBooms{{
     {6, 15, 16, 20, 30, 0xFF},      // 0x95
 }};
 
+// 4d31:045e while an effect runs: events 7 and 10 divide the day-history train income entry of age 0 by 5 thirty
+// times (signed 32-bit), which leaves 0. At Monday 0:00 that entry is the finished Sunday (the day roll comes later in
+// the tick), so only the day graph changes: no cash, month or year figure.
+void effect_running(GameState& s, unsigned n) {
+    if (n == 7 || n == 10) {
+        std::int32_t& v = s.income[static_cast<std::size_t>(Category::trains)][0][0];
+        for (int k = 0; k < 30; ++k) {
+            v /= 5;
+        }
+    }
+}
+
 void effect(City& c, GameState& s, unsigned n) {
     News& nw = c.state.news;
     if (const std::uint32_t f = flag_of(n); f != 0) {
@@ -252,6 +294,10 @@ void effect(City& c, GameState& s, unsigned n) {
         nw.ci(m) = static_cast<std::uint8_t>(nw.a(m) & 0x1FU);
     }
     switch (n) {
+        case 7:
+        case 10:
+            effect_running(s, n);  // news_event itself calls 4d31:045e once: today's train income so far is cleared
+            break;
         case 0x17:
             // Takeover: the ending sets the game-over bit; check_game_end ends the game.
             s.year_overflow = true;
@@ -312,7 +358,7 @@ void effect(City& c, GameState& s, unsigned n) {
 // 4d31:04c8: the effect ends.
 void effect_end(City& c, GameState& s, unsigned n) {
     News& nw = c.state.news;
-    if (const std::uint32_t f = flag_of(n); f != 0 && f != 0x2547) {  // 2547 has no end handler
+    if (const std::uint32_t f = flag_of(n); f != 0 && clears_flag_at_end(n)) {
         detail::set_flag(c, s, f, false);
     }
     // The CJ mark stays while n occurs in the pool: the original compares n with the 63 raw bytes DS:0x5420..0x545E
@@ -323,18 +369,6 @@ void effect_end(City& c, GameState& s, unsigned n) {
     }
     if (!in_pool && (nw.a(n) & 0x40U) == 0) {
         nw.cj(n) = static_cast<std::uint8_t>(nw.cj(n) & 0x7FU);
-    }
-}
-
-// 4d31:045e while an effect runs: events 7 and 10 divide the day-history train income entry of age 0 by 5 thirty
-// times (signed 32-bit), which leaves 0. At Monday 0:00 that entry is the finished Sunday (the day roll comes later in
-// the tick), so only the day graph changes: no cash, month or year figure.
-void effect_running(GameState& s, unsigned n) {
-    if (n == 7 || n == 10) {
-        std::int32_t& v = s.income[static_cast<std::size_t>(Category::trains)][0][0];
-        for (int k = 0; k < 30; ++k) {
-            v /= 5;
-        }
     }
 }
 
@@ -643,7 +677,8 @@ void news_hourly(City& city, GameState& state) {
     if (state.month == 12 && state.day == 25) {
         (void)news_event(city, state, 0x37);
     }
-    if (state.month == 10 && state.weekday == 0 && state.day <= 7 && detail::flag(city, state, 0x2546)) {
+    // 1177:1a25: weekday word DS:0x0FB6 == 1, the first Tuesday of October (0 = Monday), not the first Monday.
+    if (state.month == 10 && state.weekday == 1 && state.day <= 7 && detail::flag(city, state, 0x2546)) {
         (void)news_event(city, state, 0x63);
     }
     if (state.month == 1 && state.day == 1) {

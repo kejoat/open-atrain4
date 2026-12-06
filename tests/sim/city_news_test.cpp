@@ -135,6 +135,62 @@ TEST_CASE("weekly countdown: CI fires, CE runs and ends (flag and mark cleared)"
     CHECK(f.state.income[0][0][0] == 0);
 }
 
+TEST_CASE("effect end keeps the portrait flags and 0x2546 (4d31:04c8, lock-step #55)", "[sim][city][news]") {
+    CityFixture f;
+    // Ids whose flag 4d31:04c8 does not clear: they stay set until the next load (news_reset).
+    for (const unsigned n : {0x19U, 0x21U, 0x2BU, 0x3DU, 0x71U, 0x72U}) {
+        set_ce_init(f, n, 1);
+        REQUIRE(news_event(f.c, f.state, n) == n);
+    }
+    news_countdown(f.c, f.state);
+    for (const std::uint32_t ds : {0x2556U, 0x2557U, 0x2558U, 0x2559U, 0x2546U}) {
+        CHECK(f.c.state.news.flag[ds - 0x253D] == 1);
+    }
+    CHECK(news_portrait_flags(f.c) == 0xFU);
+    // The ids with an end handler still clear theirs.
+    set_ce_init(f, 0x5D, 1);
+    (void)news_event(f.c, f.state, 0x5D);
+    CHECK(f.c.state.news.flag[0x2552 - 0x253D] == 1);
+    news_countdown(f.c, f.state);
+    CHECK(f.c.state.news.flag[0x2552 - 0x253D] == 0);
+    news_reset(f.c, f.state);
+    CHECK(news_portrait_flags(f.c) == 0U);
+}
+
+TEST_CASE("news 7 / 10 clear today's train income at once (4d31:045e from news_event)", "[sim][city][news]") {
+    CityFixture f;
+    for (const unsigned n : {7U, 10U}) {
+        f.state.income[0][0][0] = 403;  // the train income booked so far today
+        f.state.income[0][0][1] = 2'000;
+        REQUIRE(news_event(f.c, f.state, n) == n);
+        CHECK(f.state.income[0][0][0] == 0);
+        CHECK(f.state.income[0][0][1] == 2'000);
+    }
+    f.state.income[0][0][0] = 403;
+    (void)news_event(f.c, f.state, 3);
+    CHECK(f.state.income[0][0][0] == 403);
+}
+
+TEST_CASE("October news 0x63 on the first Tuesday at 8:00 when 0x2546 is set (1177:1a25)", "[sim][city][news]") {
+    CityFixture f;
+    f.c.state.news.flag[0x2546 - 0x253D] = 1;
+    f.state.month = 10;
+    f.state.hour = 8;
+    f.state.day = 3;
+    f.state.weekday = 0;  // Monday
+    news_hourly(f.c, f.state);
+    CHECK(f.c.events.empty());
+    f.state.day = 4;
+    f.state.weekday = 1;  // Tuesday
+    news_hourly(f.c, f.state);
+    REQUIRE(f.c.events.size() == 1);
+    CHECK(f.c.events[0].a == 0x63);
+    f.c.events.clear();
+    f.state.day = 8;  // the second Tuesday
+    news_hourly(f.c, f.state);
+    CHECK(f.c.events.empty());
+}
+
 TEST_CASE("pool cooldowns: group counter and the event's mark", "[sim][city][news]") {
     CityFixture f;
     pool(f, 4, 0xFF, 0x33, 2);
