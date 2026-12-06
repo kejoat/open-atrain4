@@ -257,8 +257,8 @@ found, meaning not yet.
 | AV | Variable | | AV | Variable |
 |---|---|---|---|---|
 | `0x18DC`–`0x192B` | `6a1a:A0CE`[40] | | `0x198C`–`0x19B3` | `6a1a:6420`[20]: the port ship under way (transport.md 4.12) |
-| `0x192C`–`0x195B` | `5c31:1AAC`[24] | | `0x19B4`–`0x1A17` | `6a1a:6466`[50]: the five ship records (transport.md 4.12) |
-| `0x195C`–`0x198B` | `5c31:1A7C`[24] | | `0x1A18`–`0x1ADF` | `6a1a:7542`[100] |
+| `0x192C`–`0x195B` | `5c31:1AAC`[24]: airport plane 0 (transport.md 4.13) | | `0x19B4`–`0x1A17` | `6a1a:6466`[50]: the five ship records (transport.md 4.12) |
+| `0x195C`–`0x198B` | `5c31:1A7C`[24]: airport plane 1 (transport.md 4.13) | | `0x1A18`–`0x1ADF` | `6a1a:7542`[100] |
 
 ### 4.3 Unused bytes *(code, data)*
 

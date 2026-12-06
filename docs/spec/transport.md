@@ -872,7 +872,7 @@ order (the first failure ends the click, earlier steps stay done):
      (`2282:1ea6`). Class 5, first subsidiary of category 11 → news 0x45; class 6 with `DS:0x16A2` = 1 → news 0x84.
      Class 6 then adds a **port ship** (`41ce:0008`, see below).
    - tool 22: `DS:0x16A0` ≠ 0 → −14 (after the booking, *quirk*); else news 0x39, `DS:0x16A0` = 1 and the airport
-     planes are placed (`4fa9:0000(x, y)`); no subsidiary.
+     planes are placed (`4fa9:0000(x, y)`, 4.13); no subsidiary.
    - other tools except 15: new subsidiary; failing → −11 (*quirk*: after booking and materials).
    - class 0: every footprint cell gets the id at L; class 7: every cell gets its piece. The cell writer
      (`2282:19f4`) calls the cell setter (city-and-market.md 1.12) only where the sprite differs; for tool 15
@@ -889,7 +889,7 @@ order (the first failure ends the click, earlier steps stay done):
    - class 6: `DS:0x16A2` > 0 → −= 1, else −17; classes 4, 5: the subsidiary is removed (below; −9 not found).
      Then the template t of 3.8.5b is written back as water: every template cell that is not 0xFF gets sprite 0x34
      (`2282:2296`). Class 6 removes the port ships at (x, y + 2) (`41ce:009c`).
-   - tool 22: `DS:0x16A0` = 1 → 0 and the planes are removed (`4fa9:0348`); else −16. Tool 15: nothing. Others: the
+   - tool 22: `DS:0x16A0` = 1 → 0 and the planes are removed (`4fa9:0348`, 4.13); else −16. Tool 15: nothing. Others: the
      subsidiary is removed (−9 / −3).
    - classes 0, 7: every footprint cell gets sprite 1; class 1: sprite 1; class 2: `MA` = 0, sprite 1, extra cells
      of 0xA2…0xA6 likewise; class 3: the four slope cells get 0xFF.
@@ -931,8 +931,8 @@ else assets /= 8 (*quirk*). Then the walk again with writing.
 3.8.5b–d; `demolish` (map cell and level) finds the building tool whose id matches the sprite there and runs
 `building_remove` with it (remake convenience; the original has only the tools' remove mode); `land_buy` /
 `land_sell` (start and end cursor, view level) run 3.8.5f. News ids and port-ship / airport-plane effects are part
-of the result; the command layer fires the news. The port-ship records are applied by the tool itself (4.12); the
-airport planes are not modelled yet.
+of the result; the command layer fires the news. The port-ship records (4.12) and the airport planes (4.13)
+are applied by the tool itself.
 
 **Verification** (oracle 2026-12-05, `local/tmp/bld/cmp_building.py`, original `2282:000a` / `2282:2f5e` in the
 emulator vs. `openA4-cli construction-step`, all 12 maps; compared: MB, MR, MH, MA, DB, DR, DC, the subsidiary
@@ -1585,6 +1585,111 @@ identical until the takeover (day 223), but a train and the growth potential of 
 **Remake:** `oa4::sim::city::ships_tick` / `ship_add` / `ships_remove` (`sim/city/ships.hpp`), state in
 `GameState::ships`, AV words in the codec; the port tool applies the record changes itself.
 
+### 4.13 Airport planes (`4fa9`) **[new 2026-12-06]** *(code; verified: oracle lock-step, see the end)*
+
+The airport owns **two planes**. Each one parks at its own cell, rolls ahead, climbs out of the map, stays away for a
+while, comes back on a fixed line, descends and lands; every landing books **+700** (`book_income(2, 700)`, 7,000 DM).
+A plane is **one map piece, sprite 0xC6**, written with the cell setter `1f6e:00aa` (DB, city-and-market.md 1.12)
+when its level is above the parking cell's ground level, else with the track setter `1f6e:037e` (DR, 3.6a). So it
+changes MB, MR, DB, DR and DC, is drawn by the map view in the usual cell and level order (no own draw order; a plane
+in the air is a DB sprite of its level, on the ground a track piece), and the cell is redrawn (`152e:1444`, UI).
+No random numbers, no news; the only money is the landing income.
+
+**State** (saved in AV.DAT, saves.md 4.2; loaded verbatim at a new game: **Wien** and the floppy map **Vancouver**
+start with planes): two records of 24 words in segment 5c31, P0 = `5c31:1AAC` (AV `0x192C`), P1 = `5c31:1A7C` (AV
+`0x195C`), and the countdown `DS:0xAE40` (not saved; BSS, 0 at program start). All words are 16-bit and wrap.
+
+| Offset | Meaning |
+|---|---|
+| `+0x00` | in use (1) |
+| `+0x02` | heading, always 7 |
+| `+0x04` | phase: −1 off, 1 parked, 2 take-off run, 3 climb-out, 4 away, 5 cruise, 6 descent |
+| `+0x06` | counter (steps parked / away) |
+| `+0x08`…`+0x0C` | cell x, y and level now (P) |
+| `+0x0E`…`+0x12` | cell and level before the last step (Q) |
+| `+0x14`, `+0x16` | parking cell H |
+| `+0x18` | ground level g of H (`31c9:0008`, the lowest corner level) |
+| `+0x1A`…`+0x1E` | entry cell E and its level |
+| `+0x20` | phase after "away": 6 if the descent row is below the entry row, else 5 |
+| `+0x22`, `+0x24` | lift-off cell T = 4 steps of direction 7 from H |
+| `+0x26`, `+0x28` | descent cell D = 35 − 2g steps of direction 3 from H (none when ≤ 0) |
+| `+0x2A` | steps since the approach began |
+| `+0x2C`, `+0x2E` | never used |
+
+**Placement** (`4fa9:0000(x, y)`, building tool 22 with the cursor cell, 3.8.5d, before the footprint is written):
+c = (x, y) + 2 steps of direction 5 + 7 steps of direction 3 (`cell_neighbour`, 3.2); P0 is set up for H = c, then
+P1 for H = c + 1 step of direction 5. Setup (`4fa9:00b0`): in use 1, heading 7, phase 4, counter 0, H, g, T, D;
+then the entry search from H: up to 200 times { one step of direction 3; after the sixth pass the level rises by 1
+(start g, at most 15) and, while below 15, one more step of direction 3; stop when x ≤ 0 or y > 142 }. Found: E =
+that cell and level, `+0x20` as in the table, P = Q = E. Not found: phase −1. Building again overwrites both records;
+`+0x2A` keeps its value.
+
+**Tick** (`4fa9:0360`, main-loop step 12, every tick after `vehicle_step`): no airport (`DS:0x16A0` = 0) → **removal**
+(below), every tick. Else countdown −= 1; at 0 P0 takes a step, at 6 P1; then a countdown below 1 becomes 11. So each
+plane steps every 11 ticks (P1 six ticks before P0).
+
+**Step** (`4fa9:03ba`, nothing when not in use or phase < 0):
+
+- **1 parked**: counter −= 1 (at 50 a sound if the plane is in view, `4820:0382`, an empty routine); below 0 →
+  phase 2.
+- **4 away**: counter −= 1; below 0: the approach test (below); blocked → counter 100; free → counter 0, phase =
+  `+0x20`, P = E, `+0x2A` = 0 (Q stays, nothing drawn).
+- **2, 3, 5, 6**: the move (`4fa9:0696`): Q = P; `+0x2A` += 1; phase 6 with an odd `+0x2A` → nothing more (the
+  descent moves every other step). Else P = one step of direction 7, then:
+  - 2: P = T → phase 3;
+  - 3: level += 1 (at most 15); x > 128 or y < 0 → phase 4, counter = A(`DS:0x1674`) + 10 · countdown with A = 700,
+    600, 500, 400, 300 for city size 0…4 (else 200): P0 adds 0, P1 60;
+  - 5: P = D → phase 6;
+  - 6: level −= 1; if g > level: level = g, else one more step of direction 7; P = H → phase 1, counter 300 and
+    **book_income(2, 700)**.
+
+  Then the drawing.
+
+**Drawing** (`4fa9:096a`, phases 1…6 except 4): the piece at Q is cleared (0xFF), then 0xC6 is written at P, each by
+`4fa9:0a02(x, y, level, sprite)`: rows y ≥ 127 are folded up, d = (y − 126) / 2, y −= 2d, level −= d (the same screen
+place one level lower); then nothing unless level ≥ 1 and the cell is on the map; then g < level → cell setter, else
+track setter (g of the record the original's pointer `DS:0x76E2` names: the one stepping). Consequences (*quirks*):
+the step that ends the climb-out (phase 3 → 4) draws nothing, so **the last piece of the climb-out stays on the map**
+(Vancouver's map file has two, at (101, 0) and (102, 0), level 15: above the top of any view); a plane in the air
+overwrites whatever DB sprite its cell has at that level and leaves 0xFF behind. The folding sends planes beyond the
+bottom edge to rows 126 and 127; a full redraw never draws row 127 (maps.md, `152e:0330`), but the original's
+single-cell repaint (`152e:1444`) does, so the original shows a plane on row 127 (and the cells it left there) until
+the next full redraw. The remake redraws whole frames and follows the full-redraw rule: a plane on row 127 is not
+shown (*verified*: headless DOSBox, a Wien plane at (101, 127), level 6: its top 2 pixel rows at the bottom of the
+view are the only difference).
+
+**Approach test** (`4fa9:051a`): blocked if the lane behind H (direction 3) or ahead of it (direction 7) is blocked.
+Lane (`4fa9:056e`): from H at level g, 6 steps skipped, then up to 13 cells, each one step further and one level
+higher: a cell with x ≤ 0, y ≤ 0, x > 126 or y > 125, or a level above 15 ends the test (free); a cell blocked as in
+the Super Project test `4fa9:0600` (a DB sprite or, below level 12, a track piece at that level, or MA ≠ 0 with
+ground + (MA & 8) > level; super-projects.md) makes it blocked.
+
+**Removal** (`4fa9:0348`, from building tool 22's remove mode and every tick without an airport): both in-use words 0,
+then both planes' P cells (P0 first) cleared through `4fa9:0a02` with g of the record the pointer last named (none
+yet after a program start: undefined memory; the remake takes the record's own). The other words stay; the last
+climb-out piece stays too.
+
+**Quirk: a plane that never lands.** When the entry lies on the descent row (`+0x20` = 5 with E = D), the cruise moves
+away from D at once. Wien's P0 does this from the start (H (107, 114), g 3, E = D = (92, 143)): it cruises along
+direction 7 with wrapping 16-bit coordinates (the map file has it at (5512, −10696)) until it comes round to D after
+2¹⁷ steps from E (≈ 192.5 game days; in a new game of Wien it lands on day 177, 25 September of year 1), lands like
+the other, takes off and gets lost the same way again.
+
+**Verified** (2026-12-06): oracle lock-step, the original's new game in Unicorn (`local/tmp/i54`, not published;
+main-loop steps as the ship lock-step plus `4fa9:0360` every tick, `DS:0xAE40` = 0 at the start) against
+`openA4-cli sim run` on the same map, compared every day at 0:00: both plane records (48 words) and the countdown
+identical on **Wien for 251 days** (P1 lands about daily, P0 comes round on day 177) and on **Vancouver for 121
+days** (30 days with landings); on Vancouver MB, MR, MH, MA, DB, DR, DC and the cash are identical too (on Wien the
+maps and cash part for reasons outside the planes: the CLI's new-game set-up and town growth). Headless DOSBox
+(vanilla EXE, Wien): a plane parked on the runway and one in the descent, the original's screen against
+`openA4-cli map render --from-snapshot` of the same moment: the plane pixels are identical (the other differences
+are animated lights of the airport and houses, and the row-127 repaint above).
+
+**Remake:** `oa4::sim::city::planes_tick` / `planes_place` / `planes_remove` (`sim/city/planes.hpp`), state in
+`GameState::planes`, AV words in the codec; building tool 22 applies placement and removal itself. The renderer needs
+nothing extra: the planes are map pieces, drawn in Classic and Modern, widescreen and with HD art like every other
+DB / DR sprite.
+
 ## 5. Passengers, freight and the city interface
 
 ### 5.1 Passenger demand `demand(x, y)` (`1bba:0926`) *(verified: oracle 3000/3000)*
@@ -1854,8 +1959,8 @@ All `vehicle_book_*` calls also add to the vehicle's u16 daily counters and satu
 - Building tools (3.8.5), open: the ski-slope check reads an uninitialised local (−5 when it is 0; the remake and the
   oracle treat it as non-zero, which stack contents make it in the game is unknown); remove mode with L = −1 reads
   "level −1" (the previous byte of the cell's list) in the original, the remake refuses with −7; land rectangles
-  with cells off the map read memory beyond the EMS frame (left out of the oracle); the port ships (`DS:0x6466`,
-  `41ce`) and airport planes (`4fa9:0000`, `5c31:1A7C` / `1AAC`) are reported, not modelled; `subsidiary_free` also
+  with cells off the map read memory beyond the EMS frame (left out of the oracle); the port ships and the
+  airport planes are modelled since 2026-12-06 (4.12, 4.13); `subsidiary_free` also
   sets `6a1a:A280` = 1 for towers (reader unknown).
 - Closed 2026-12-05 (M9.1), the six questions found while implementing 3.8.2–3.8.4b (M8.0), all *code* and
   *verified: oracle* (3.8.2c, 3.8.4c): `tool_price(3/8)` is the live price word `DS:0x0F02[Σ DS:0x3DC4[0…k−1] + T]`

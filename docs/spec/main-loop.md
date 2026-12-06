@@ -55,7 +55,7 @@ are very likely right; items marked *(guess)* are interpretations of what a rout
 | 9 | `0x1C5A` | `sim_hourly` `1177:177e` | only if step 7 reported a new hour (details below) |
 | 10 | `0x1C64` | `4e91:017a` | graph/statistics window events (UI) |
 | 11 | `0x1C69` | `vehicle_step(DS:0x0FA8)` `4390:00e4` | move/load/unload the vehicle in the current round-robin slot; revenue and costs booked here |
-| 12 | `0x1C7A` | `4fa9:0360` | countdown 11→0 for a blinking UI element *(guess)* |
+| 12 | `0x1C7A` | `planes_tick` `4fa9:0360` | the two **airport planes**: countdown `DS:0xAE40` 11…1, one step of plane 0 at 0 and of plane 1 at 6; without an airport both are switched off and erased, see [`transport.md`](transport.md) 4.13 |
 | 13 | `0x1C7F` | `ships_hourly` `41ce:04ba` | at sub-tick 7 of each hour: one step of the **port ship** (6-phase machine `6a1a:0x6420`; a trip starts at 14:00), see [`transport.md`](transport.md) 4.12 |
 | 14 | `0x1C84` | `5051:0e66` | Mon–Fri 15:00, sub-tick 21: build step of the **Schwebebahn** Super Project (state `DS:0x1C1A` = 1: one cell, [`super-projects.md`](super-projects.md) 5) *(code; verified: DOSBox)* |
 | 15 | `0x1C89` | `5051:0dee` | Mon–Fri 16:00, sub-tick 55: same for the **HGV** Super Project (manual: Starlight, `DS:0x1C02`) |
@@ -270,7 +270,7 @@ The patched code disassembles as intended (capstone) and the game plays normally
 ## Open questions / to verify in DOSBox
 
 - Which command enters fast-forward mode (`1177:0844`, `DS:0x0E8E` = −1)?
-- Meaning of `4fa9:0360` (`5051:0dee/0e66` = super projects, `1b60:0002` = factory production, `4178:000c` = growth stage of sprite 0xB8: see [`city-and-market.md`](city-and-market.md)).
+- Closed 2026-12-06: `4fa9:0360` = the airport planes (transport.md 4.13). Known before: `5051:0dee/0e66` = super projects, `1b60:0002` = factory production, `4178:000c` = growth stage of sprite 0xB8: see [`city-and-market.md`](city-and-market.md).
 - Outcome codes of `check_game_end`.
 - Extended memory (EMS logical pages outside the page frame) was not compared in the determinism test (snapshots
   without `--extended`); the page frame itself was identical.

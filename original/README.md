@@ -347,6 +347,7 @@ segment 7444).
   - Drag counter `5c31:DE86` is reset to 0 at the start of every track drag; it sets the bridge pillar pattern (transport.md 3.8.2, 3.8.3).
   - Oracle: 169,178 construction commands on 12 maps gave 0 divergences from the original (transport.md 3.8.2c, 3.8.3, 3.8.4c).
   - Building tools (transport.md 3.8.5): tool 22 is the airport; its flag is `DS:0x16A0` (set by the tool switch of `2282:000a`).
+  - Airport planes (transport.md 4.13, segment `4fa9`, main-loop step 12): two planes, records `5c31:1AAC` / `5c31:1A7C` (24 words each, saved at AV `0x192C` / `0x195C`). Each plane takes one step every 11 ticks: parked 300 steps, rolls 4 cells, climbs out of the map (direction 7), stays away 300…700 steps by city size, comes back on its line from direction 3, descends and lands. **Every landing earns +700 (7,000 DM, income category 2).** A plane is one map piece, sprite 0xC6: a building sprite in the air, a track piece on the ground. No randomness. Quirks: the last piece of a climb-out stays on the map; Wien's first plane flies away with wrapping coordinates and lands only after 2^17 steps (in a new game on day 177), then gets lost again. Verified: Unicorn lock-step (Wien 251 days, Vancouver 121 days) and headless DOSBox screens.
   - Some refusals come after the cash is already booked. Copy this quirk, do not "fix" it.
   - Adding or removing a subsidiary shifts the whole 512-entry table; the records after it move.
   - Oracle for the building tools: 8,958 cases on 12 maps, all matching except 3 cases with the cursor off the map.
