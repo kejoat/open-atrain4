@@ -274,7 +274,7 @@ c × r of w × h" means a kind-k grid (2.4) of c columns and r rows, cells w × 
 | 6 | 31, 34, 36, 39 | `1822:1e9c`: one framed name field (dashed placeholder) | none |
 | 7 | 31, 36 | `1822:1ee2`: the frame lines of the vehicle info block (TYP … ERTRAG) | none |
 | 9 | 22 (EBENE) | `1822:2dca(x, y, 16)`: the 16-cell level column (filled 0x0B, x … x + 24); the labels are record texts | kind 310 at (x, y + 1): 1 × 16 of 25 × 7 → 0x22C + level row |
-| 10 / 11 / 12 | 32 | `33d2:05a0(n − 10, x, y)`: the picture `SYARYO<n − 9>.256` (16.4.1) | 10: kinds 210, 220, 230 at x + 1, x + 137, x + 273: 1 × 10 of 135 (134) × 18; 11: none; 12: kinds 240 / 241 (1 × 1 of 123 / 122 × 18 at x + 1 / x + 125) and 242 / 247 (1 × 5 at y + 21) |
+| 10 / 11 / 12 | 32 | `33d2:05a0(n − 10, x, y)`: the picture `SYARYO<n − 9>.256` (16.4.1) | 10: kinds 210, 220, 230 at x + 1, x + 137, x + 273: 1 × 10 of 135 (135, 134) × 18 *(the second column's hover outline ends at x 295 in captures catalog/trains/02 and 04, #90)*; 11: none; 12: kinds 240 / 241 (1 × 1 of 123 / 122 × 18 at x + 1 / x + 125) and 242 / 247 (1 × 5 of 123 / 122 × 18 at x + 1 / x + 125, y + 21; as the monorail row, captures catalog/trains/23, 24) |
 | 13 | 37 | the same: `SYARYO4.256` | kind 252 at (x + 1, y): 1 × 10 of 102 × 18 |
 | 20 | not used in the German file | `1822:2dca(x, y, 12)` (12 cells) | kind 310: 1 × 12 of 25 × 7 |
 | 73–77 | 73–77 | chart grid `1822:2568(x + 8, y, n − 70, 0)` (2.11) | none |
@@ -1806,6 +1806,10 @@ fresh-game ZUG-FAHRPLAN of the original, pixel for pixel but the cursor; behavio
   while a fresh opening leaves it in the colour of the left neighbour's pass (capture: month 3 off, column x 288 grey
   after the click, green after reopening). Only Esc / right click closes; then the 12 bytes become the new mask (bits
   12–15 cleared) for `schedule_months`. The remake issues `schedule_months` on every click (same end state).
+- BUSAUSWAHL `KAUF<OK>` / `VERK<OK>` starts at x 148 (captures tools/08, catalog/buses; box x 133..231): centred in
+  a box 4 px narrower than the record (**[changed 2026-12-06]**, #90; ZUGAUSWAHL centres in the full width, ink from
+  x 454). The model hover boxes are 135 / 135 / 134 wide in the three passenger columns and 123 / 122 in the freight
+  rows (the `e` frame table of the remake draws the same rectangles as the capture).
 - Purchase windows 32 / 37: price box last cell at box x + 83, glyph rows y + 3; TECHNISCHE ANGABEN name and type at
   y 302, KAPAZITÄT and GRUNDTARIF values at 321 / 340 (2 below the `e` records' text) *(captures tools/03, 08)*.
 

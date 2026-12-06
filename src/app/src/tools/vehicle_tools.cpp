@@ -331,12 +331,12 @@ private:
         // P 10 at (8, 34): three columns of ten passenger trains; P 12 at (8, 226): the monorails, then the freight
         // trains in two columns of five from y + 21 (ui.md 2.9; widths of 242 / 247 hypothesis).
         return {{.kind = 210, .dx = 8 + 1, .dy = 34, .w = 135, .rows = 10},
-                {.kind = 220, .dx = 8 + 137, .dy = 34, .w = 134, .rows = 10},
+                {.kind = 220, .dx = 8 + 137, .dy = 34, .w = 135, .rows = 10},
                 {.kind = 230, .dx = 8 + 273, .dy = 34, .w = 134, .rows = 10},
                 {.kind = 240, .dx = 8 + 1, .dy = 226, .w = 123, .rows = 1},
                 {.kind = 241, .dx = 8 + 125, .dy = 226, .w = 122, .rows = 1},
-                {.kind = 242, .dx = 8 + 1, .dy = 226 + 21, .w = 135, .rows = 5},
-                {.kind = 247, .dx = 8 + 137, .dy = 226 + 21, .w = 134, .rows = 5}};
+                {.kind = 242, .dx = 8 + 1, .dy = 226 + 21, .w = 123, .rows = 5},
+                {.kind = 247, .dx = 8 + 125, .dy = 226 + 21, .w = 122, .rows = 5}};
     }
 
     [[nodiscard]] static ui::HitEntry model_entry(const ModelColumn& c) {
@@ -467,7 +467,9 @@ private:
             return;
         }
         const std::string s = sell_mode() ? ui_text(ctx, "VERK<OK>", "SELL<OK>") : ui_text(ctx, "KAUF<OK>", "BUY<OK>");
-        const std::int32_t off = ui::FmtRenderer::centred_text_offset(b.w, s.size());
+        // BUSAUSWAHL centres in a box 4 px narrower than its record (ink from x 148 in capture tools/08, #90);
+        // ZUGAUSWAHL centres in the full width.
+        const std::int32_t off = ui::FmtRenderer::centred_text_offset(bus_ ? b.w - 4 : b.w, s.size());
         ui::draw_text16(canvas, *f16, s, b.x + off + 1, b.y + 4, ui::colour::black);
     }
 

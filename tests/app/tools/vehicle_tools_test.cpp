@@ -209,6 +209,49 @@ TEST_CASE("vehicle purchase: in VERK mode the texts are the chosen slot's model 
     CHECK(ctx.manager.empty());
 }
 
+// First column (x) of the OK box text's ink (the text colour is ui::colour::black) in glyph row y (#90).
+static std::int32_t ok_text_left(const G3Context& ctx, std::int32_t y, std::int32_t x0, std::int32_t x1) {
+    for (std::int32_t x = x0; x < x1; ++x) {
+        if (ctx.at(x, y) == ui::colour::black) {
+            return x;
+        }
+    }
+    return -1;
+}
+
+TEST_CASE("vehicle purchase: the BUSAUSWAHL OK text starts at x 148 (capture tools/08, #90)", "[app][tools][g3]") {
+    G3Context ctx;
+    REQUIRE(ctx.open("tool_bus_purchase"));
+    // Box x 133..231, glyph rows from y 194; the ZUGAUSWAHL text (ink from x 454) stays centred in the full box width.
+    CHECK(ok_text_left(ctx, 194 + 6, 134, 231) == 148);
+    G3Context train;
+    REQUIRE(train.open("tool_train_purchase"));
+    CHECK(ok_text_left(train, 16 + 216 + 4 + 6, 16 + 421 + 2, 16 + 421 + 98) ==
+          454);  // capture catalog/trains: ink from x 454
+}
+
+TEST_CASE("vehicle purchase: the model columns' boxes end where the captures' frames end (#90)", "[app][tools][g3]") {
+    // Column 2 of P 10 (models 11..20) spans x 161..295 (captures catalog/trains/02, 04); the first freight column
+    // x 25..147 and the second x 149..270 (captures 23, 24, 31): a click on the last pixel picks that model.
+    struct Case {
+        std::int32_t x, y;
+        std::int32_t model;
+    };
+    const std::int32_t freight_y = 16 + 226 + 21 + 9;
+    for (const Case c : {Case{295, 16 + 34 + 9, 11}, Case{147, freight_y, 33}, Case{270, freight_y, 38}}) {
+        G3Context ctx;
+        REQUIRE(ctx.open("tool_train_purchase"));
+        ctx.click({c.x, c.y});
+        ctx.click({16 + 421 + 9, 16 + 33 + 22 + 7});  // slot 0
+        ctx.click({16 + 421 + 50, 16 + 216 + 10});    // OK
+        REQUIRE(ctx.issued.size() == 1);
+        const auto* buy = std::get_if<cmd::VehicleBuy>(&ctx.issued[0]);
+        REQUIRE(buy != nullptr);
+        CHECK(buy->model == c.model);
+        ctx.click({300, 400}, ui::Button::right);
+    }
+}
+
 TEST_CASE("vehicle purchase: window 37 buys a bus", "[app][tools][g3]") {
     G3Context ctx;
     REQUIRE(ctx.open("tool_bus_purchase"));
