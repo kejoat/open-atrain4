@@ -56,10 +56,12 @@ original's size and colours. Pictures and sprites can additionally come at 2×, 
   palette entry 1) is a set pixel. The sheet must have exactly 128 pixels × (rows × glyph height).
 - **Sounds:** WAV with uncompressed PCM, 8 or 16 bit, mono or stereo, 4000 to 48000 Hz, at most 10 minutes; or FLAC in
   CD format (16 bit, stereo, 44100 Hz); decoding stops after 10 minutes. If the same mod has both, the WAV is used.
-- **PNG files** have exactly one `PLTE` chunk (before the image data) and a `tRNS` chunk no longer than the palette.
+- **PNG files** have exactly one `IHDR` chunk (the first), exactly one `PLTE` chunk (before the image data) and a
+  `tRNS` chunk no longer than the palette. The size in the header is checked before the image is unpacked: a file of
+  the wrong size is refused without being decoded.
 
 A file that breaks a rule is **not used**: the log names the mod, the file and the values (for example
-`sprites/T01.X32/1.png rejected: size 32 x 6, the original is 32 x 8`), and the game takes the same file from the
+`sprites/T01.X32/1.png rejected: ...: size 32 x 6, expected 32 x 8`), and the game takes the same file from the
 next mod below, or the original.
 
 ## Texts

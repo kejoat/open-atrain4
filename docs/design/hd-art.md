@@ -196,6 +196,8 @@ per frame is).
 
 ## 6. Limits
 
-- *k* ≤ 4, PNG side ≤ 4096 (`kMaxPngSide`; a 4× full-screen picture is 2560 × 1920).
+- *k* ≤ 4, PNG side ≤ 4096 (`kMaxPngSide`; a 4× full-screen picture is 2560 × 1920). The decoder gets the expected
+  size (original × *k*) and refuses another header size before it inflates anything; `mod validate`, which has no
+  original at hand, passes a pixel budget instead (`hd_art_pixel_budget`: 640 × 480 × *k*², so 2560 × 1920 at 4×).
 - Anchors are found once per distinct colour at load (exact nearest entry, memoised).
 - The 8-bit output of a game with HD mods is unchanged, so saves, replays and comparison tests do not see HD art.

@@ -67,7 +67,7 @@ component under review.
 | P4 | rule patches | `mods/rule_patch.cpp` | 4 MiB, same parser, every key/range checked, file all-or-nothing, at most 50 listed problems |
 | P5 | texts | `mods/mod_texts.cpp` | 4 MiB, same parser, game-font round trip (rejects control characters), record length checks, at most 50 rejections per file |
 | P6 | mod maps | `mods/mod_maps.cpp`, `app/game_data.cpp` | `map.json` 4 MiB, names through the font round trip and 24 characters, reserved `MAPnn`, exact file sizes, `MapData::from_files` validation, original-file guard |
-| P7 | PNG art | `content/png_decode.cpp`, `content/replacements.cpp` | signature, CRC per chunk, IHDR first, sides ≤ 4096, colour types 0/3 only, exactly one PLTE before IDAT, tRNS ≤ palette, exact inflate size, policy checks (size, palette, index range) |
+| P7 | PNG art | `content/png_decode.cpp`, `content/replacements.cpp` | signature, CRC per chunk, exactly one IHDR (first), sides ≤ 4096, the caller's expected size or pixel budget checked at the header (before any inflate or allocation), colour types 0/2/3/6 (2/6 HD art only), exactly one PLTE before IDAT, tRNS ≤ palette, exact inflate size with an output buffer that grows with the data, policy checks (size, palette, index range) |
 | P8 | WAV / FLAC sounds | `formats/wav.cpp`, `content/flac.cpp` | chunk bounds, PCM 8/16 bit, 1–2 channels; FLAC: CD format, frame CRCs + MD5, decoding stops at 10 minutes + 1 s |
 | P9 | Lua scripts | `scripting/sandbox.cpp`, `library.cpp`, `api_bind.cpp`, `lua_hooks.cpp`, `mods_ui.cpp` | one state per mod and context, allowlisted library, text chunks only, mod-local `require`, instruction budget (also charged for C functions, every pattern-matching step, every byte that string and utf8 functions read, every new string and every long-string compare), 64 MiB memory cap, strings ≤ 1 MiB, error policy D5, transactional effects with per-call and per-flush limits, bounded ui queues (≤ 64 player commands per call, ≤ 16 dialogs in a row from `on_close`), specs read without metamethods, window texts cut and cleaned, platform-dependent `string.pack` options refused in the sim context |
 | P10 | effects into the sim | `sim/mod_hooks.cpp` | every effect range-checked, transaction all-or-nothing, ≤ 256 effects / 16 emits / 4 messages per call, ≤ 4096 events per flush, ≤ 32 waiting messages, emit depth 8 |
@@ -162,7 +162,7 @@ Targets (`tests/CMakeLists.txt`, `-DOPENA4_BUILD_FUZZERS=ON`, clang with `-fsani
 |---|---|---|
 | `fuzz_manifest` (M8.4) | `mod.json` text | a manifest exists exactly when there are no errors |
 | `fuzz_zip_package` (M8.4) | zip bytes | accepted packages respect every limit and path rule and have a hash |
-| `fuzz_png` (new) | PNG bytes | accepted: pixels = width × height, palette ≤ 256, alpha ≤ palette |
+| `fuzz_png` (new) | PNG bytes | accepted: pixels = width × height (indexed) or RGBA = 4 × width × height (true colour), palette ≤ 256, alpha ≤ palette; a pixel budget and the decoded size as expectation accept exactly when they fit (R7) |
 | `fuzz_wav` (new) | WAV bytes | accepted: 1–2 channels, a sample rate, whole frames |
 | `fuzz_sidecar` (new) | `OPENA4.JSON` text | accepted: list bounds hold; what it writes reads back to the same mod records |
 | `fuzz_storage` (new) | storage text | accepted text comes back canonical and stable on a second round trip |
@@ -224,3 +224,15 @@ bug. Its proof-of-concept inputs stay local; each fixed finding has a small synt
 
 The other findings are fixed on their own branches: R7, R12 (PNG) on `fix-mod-security-png`; R8–R10, I1, I2, I5 (mod
 index) on `fix-mod-security-index`. I6 (address-dependent Lua values) is the residual risk of section 5.
+
+### 6.1 Follow-up fixes: PNG decoder (re-review M8.13, R7 and R12)
+
+Decided by Claude (owner asleep, 2026-12-06), pending owner review.
+
+| # | Sev. | Path | Finding | Fix |
+|---|---|---|---|---|
+| R7 | Medium | P7 | `decode_png` allocated `(row bytes + 1) × height` for the inflate and `width × height × 4` for RGBA from the header alone, before any caller compared the size: a 4096 × 4096 RGBA header with a few bytes of data cost 64 MiB, a valid 65 KB all-transparent file 128 MiB, per replacement file (HD art was decoded before its size was compared with original × *k*). | `decode_png(bytes, what, PngExpect)`: every caller passes the expected size (pictures, sprites, fonts, HD art = original × *k*) or a pixel budget (palettes 1 M pixels, `mod validate` 640 × 480 × *k*²), checked at the IHDR before anything is inflated; the inflate buffer now grows with the data actually produced (64 KiB, doubling). Tests: `content_security_test.cpp` "expected size and pixel budget", `art_check_test.cpp` "pixel budget". |
+| R12 | Low | P7 | A second `IHDR` replaced width, height, depth and colour type after `PLTE` / `tRNS` had been checked against the first. | A second `IHDR` is refused. Test: `content_security_test.cpp` "second IHDR". |
+
+`fuzz_png` now also checks true-colour images (its old invariant would have trapped on every accepted RGB/RGBA file)
+and that the budget and the expected size decide acceptance exactly.
