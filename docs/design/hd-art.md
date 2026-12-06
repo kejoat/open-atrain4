@@ -101,7 +101,10 @@ to indexed HD pixels and to the anchor of true-colour pixels (the residual is ke
   also written to the canvas as a block, except sprites with HD art at the canvas scale, which are drawn from the HD
   image. So the HD picture equals the nearest-neighbour upscale of the 8-bit picture wherever no HD art is drawn
   (tested), draw order and occlusion are the original's, and terrain (drawn from masks, not sprites) stays as is.
-- Cost: one extra plane write per pixel while HD is active; nothing when it is not.
+- `MapRenderer::record_hd(rec)` / `replay_hd`: the same HD writes recorded as operations (a sprite or a terrain half
+  with everything that decides its pixels) and drawn later, only where needed; `render::HdMap` keeps the HD map
+  between frames with it (section 5.2). Cost: one extra plane write per pixel with `set_hd`, a list entry per sprite
+  or terrain half with `record_hd`; nothing when HD is off.
 
 **Where it is wired:** the map renderer, `openA4-cli map render --scale k --mods-dir <dir>` (headless HD render
 of a map for mod authors), `openA4-cli mod validate` (layout and PNG checks), the content layer
@@ -120,32 +123,76 @@ Status 2026-12-06: built; the choices below are **decided by Claude, pending own
 - **When:** HD layers exist only when the presentation scale *s* (ADR 0007) is a whole number ≥ 2, the Classic
   canvas extra is off and a mod has HD files (`hd/<k>x/sprites/`, `hd/<k>x/pictures/`). The title screen, always
   640 × 480, may show HD pictures (it is not the Classic extra).
-- **Layers under the canvas** (`platform::Window::present(..., under)`): the HD map (k_map = `choose_art_scale(s·m,
-  …)` at full size, *m* = magnifier; the half-size view draws the originals) and one picture layer for the whole
-  canvas (k_ui = `choose_art_scale(s, …)`). The 8-bit canvas is drawn on top with alpha 0 where a layer shows. So the
-  canvas stays the authority, the cursor and everything drawn over the art stay exact, and the GPU does the blending.
-  Chosen over drawing the HD map *over* the canvas, which would cover the cursor, tool previews, windows and the
-  bottom bar.
+- **Layers under the canvas**: the HD map (k_map = `choose_art_scale(s·m, …)` at full size, *m* = magnifier; the
+  half-size view draws the originals) and one picture layer for the whole canvas (k_ui = `choose_art_scale(s, …)`).
+  The 8-bit canvas lies on top with alpha 0 where a layer shows. So the canvas stays the authority, and the cursor and
+  everything drawn over the art stay exact. Chosen over drawing the HD map *over* the canvas, which would cover the
+  cursor, tool previews, windows and the bottom bar. The stack is presented as **one opaque window picture**
+  (`HdComposer::flatten`, section 5.2) uploaded only where it changed (`platform::Window::present(..., changed)`),
+  pixel for pixel what drawing the layers and blending the canvas over them gives (tested against that model).
 - **Which pixels show a layer** (`ui::LayerPlane`): a tag per canvas pixel, written by the `ui::Canvas` primitives
   (0), by picture blits (a placement id: picture, position, lengthening of the frame pictures) and by the map view
   after drawing (`kMapTag`); the background stack saves and restores tags with the pixels. A tagged pixel shows its
   layer only while the canvas still holds exactly what that layer drew there (the map's 8-bit snapshot, the picture's
   pixel), which also catches the writers that bypass `Canvas` (software cursor, hover inversion).
-- **HD map picture:** drawn in the same renderer pass as the 8-bit map (`MapPainter::set_hd`), so the map is drawn
-  once per frame as before and the renderer's carried state (the water flag) is untouched; partial repaints under a
-  closed window redraw that part of the HD canvas too.
+- **HD map picture:** recorded in the same renderer pass as the 8-bit map (`MapPainter::map_renderer`,
+  `MapRenderer::record_hd`), so the map is drawn once per frame as before and the renderer's carried state (the water
+  flag) is untouched; only the tiles whose operations changed are drawn into the kept HD picture (section 5.2).
+  Partial repaints under a closed window redraw that part of the HD canvas directly (`set_hd`, with the repaint's own
+  clip) and mark it for the next frame. A painter without a renderer (tests) draws the whole HD picture with `set_hd`.
 - **Conversion** (`app::HdComposer`): the canvas with `render::to_rgba32` as before (bit-identical without HD art),
-  then the alpha pass; the map layer is converted again only when the map was drawn or the palettes changed, the
-  picture layer only in the plane's dirty rectangle (all of it when the palettes change). Palettes are the canvas's:
-  the screen palette, the window palette inside its areas (Börse) and the dimmed screen around it, true colour through
-  `hd_pixel_colour` with the picture's or the sprites' reference palette.
+  then the alpha pass; the map layer is converted again only where the HD map changed (moved along when the view
+  scrolled, all of it when its palette changed), the picture layer only where a tag changed (all of it when the
+  palettes, the art or the plane's placements change). Palettes are the canvas's: the screen palette, the window
+  palette inside its areas (Börse) and the dimmed screen around it, true colour through `hd_pixel_colour` (or its
+  table form `render::TrueColourLookup`, the same results) with the picture's or the sprites' reference palette.
 - **Not drawn in HD:** the composed System menu (the remake writes its own entries into `MENUSYS2`), the A4.FMT tile
   pictures (composed from sprites), the frame gaps filled from one picture column.
 
-Measured with `openA4 --bench-frames` (numbers in [`../roadmap/post-1.0.md`](../roadmap/post-1.0.md), D6): no
-change without HD mods; with 2× true-colour art for every sprite the map drawing (4× the pixels, colour plane) and the
-HD map conversion cost about 30 ms per redrawn frame on the CPU. Faster paths for later: redraw and convert only the
-changed parts of the HD map, or option D (palette texture + anchor plane on the GPU).
+Measured with `openA4 --bench-frames 600` (headless, software renderer, release, new game on map 1 at speed 40; art
+for all 320 sprites and 20 pictures, true colour; ms per frame, average; the same machine and run for each pair):
+
+| Setup | Without HD mods | HD art before 5.2 | HD art with 5.2 (map / convert / present) |
+|---|---|---|---|
+| 1080p, canvas 960×540 at 2×, 2× art | 4.6 | 53 (map 19.5, convert 14.4, present 19.0) | 4.5 (2.6 / 1.1 / 0.5) |
+| 4K, canvas 1280×720 at 3×, 3× art | 9.7 | 173 (61 / 45 / 68) | 11.8 (6.0 / 3.2 / 2.3) |
+| 4K, canvas 960×540 at 4×, 4× art | 9.0 | 169 (56 / 46 / 67) | 10.3 (4.7 / 2.9 / 2.3) |
+
+Continuous smooth scrolling at 1080p (every frame moves the view): about 11 ms with HD art, 3-4.5 ms without. A
+palette change (every game hour) converts and composes everything once. Option D (palette texture + anchor plane on
+the GPU) stays possible for later.
+
+### 5.2 Only what changed (performance)
+
+Status 2026-12-06: built; **decided by Claude, pending owner review** (the result on screen is unchanged; only the work
+per frame is).
+
+- **HD map tiles** (`render::HdMap`): the HD map is split into tiles of 32 × 32 logical pixels. Each frame the
+  renderer records its HD writes (`HdMapOp`: sprite id, rows, mirroring, livery model; terrain mask, rows, wall, the
+  two surface colours, the visible 8-pixel columns; the position and the clipped box). A tile's signature is a 64-bit
+  hash over the operations touching it, in draw order, with positions and clipped boxes relative to the tile. A tile
+  is drawn again (cleared, then its operations replayed clipped to it) only when its signature differs from the last
+  frame's. The picture of a tile is a pure function of that list, so the result is exactly a full draw (tested with
+  random map changes, vehicles, liveries, cut levels, mesh, scrolling and partial repaints, `tests/render/hd_map_test.cpp`).
+- **Scrolling:** the move between two views is the difference of one cell's screen position. The kept picture is
+  moved by it (`HdCanvas::shift`), the old operations are signed again moved the same way, and only tiles that changed
+  or were not covered by the old picture are drawn. A new art scale, view area, sprite set or art generation, the
+  half-size view or the 180° view start a new picture.
+- **Partial repaints** (a window closed over the map) draw their part directly with their own clip; terrain clips in
+  8-pixel columns and may reach 7 pixels left of the part, so that strip counts as drawn too (`HdMap::drawn_directly`).
+- **Conversion:** `HdMap::changes_since(version)` gives the move and the redrawn rectangles since a version (the last
+  8 versions are kept, else "everything"); the composer moves its RGBA copy (`render::shift`) and converts only those
+  rectangles with `to_rgba32_part`. The palette it was converted with is remembered: a new palette converts all.
+- **Window picture** (`HdComposer::flatten`): the canvas RGBA is compared with the last frame's in tiles of 16 × 16
+  canvas pixels; those tiles, and the canvas pixels of changed map or picture-layer pixels, are composed again at the
+  window scale (canvas pixel opaque: its colour; transparent: the picture layer where it has a picture, else the map
+  layer, else black, exactly what the GPU blend gave). `Window::present` uploads only those rectangles of its one
+  streaming texture and draws it 1:1 without blending. Chosen over blended layer textures because the software
+  renderer (headless, VMs, machines without a GPU driver) blends a full-screen layer stack at 15-80 ms per frame;
+  on a GPU both are cheap, and a GPU path for the palette (option D) can still replace the CPU conversion later.
+- **Picture layer:** rebuilt only for pixels whose tag changed since the last build (the bottom bar draws text over
+  its pictures every frame, so the plane's dirty rectangle alone is large); true colour through one table per palette
+  pair.
 
 ## 6. Limits
 
