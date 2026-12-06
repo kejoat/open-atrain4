@@ -46,6 +46,9 @@ TEST_CASE("ground painting: a stroke is one undo step, pick copies a stack, full
     shell.new_blank(1);
     shell.set_tool(editor_ui::Tool::ground);
     REQUIRE(shell.tool() == editor_ui::Tool::ground);
+    // Raw stacks are the expert mode's (#71); the simple mode paints ground types (simple_mode_test.cpp).
+    shell.set_expert(true);
+    shell.catalogue().set_raw_ground(true);
     shell.set_brush(3);
     shell.catalogue().ground_brush().stack = ground(0x01, 0x30);
 

@@ -15,7 +15,9 @@
 
 #include "oa4/content/edition.hpp"
 #include "oa4/core/log.hpp"
+#include "oa4/editor/ground.hpp"
 #include "oa4/editor/scenario.hpp"
+#include "oa4/editor_ui/plain.hpp"
 #include "oa4/editor_ui/ui_scale.hpp"
 #include "oa4/mods/package.hpp"
 #include "oa4/save/sidecar.hpp"
@@ -26,55 +28,10 @@ namespace fs = std::filesystem;
 
 namespace {
 
-// The tools that use the working level and the brush (#70, proposal #71 items 6 and 11).
+// The tools that use the working level (#70, proposal #71 items 6 and 11).
 bool uses_working_level(Tool tool) noexcept {
     return tool == Tool::select || tool == Tool::rail || tool == Tool::road || tool == Tool::station ||
            tool == Tool::demolish || tool == Tool::vehicle;
-}
-
-bool uses_brush(Tool tool) noexcept {
-    return tool == Tool::height || tool == Tool::ground;
-}
-
-// A refused building, pile, factory or tower in words (the building tool's status codes, transport.md 3.8.5b).
-std::string building_reason(const editor::Result& r, Lang lang) {
-    const auto say = [lang](const char* de, const char* en) { return std::string{lang == Lang::de ? de : en}; };
-    if (r.message.find("piles lie only") != std::string::npos) {
-        return say("Baumaterial nur auf eigenem Land oder einem Fabrikhof.",
-                   "Building material only on own land or a factory yard.");
-    }
-    if (r.refusal == editor::Refusal::catalogue_full) {
-        return say("Kartenspeicher voll.", "The map's catalogue is full.");
-    }
-    if (r.refusal == editor::Refusal::table_full) {
-        return say("Filialtabelle voll.", "The subsidiary table is full.");
-    }
-    if (r.refusal == editor::Refusal::occupied) {
-        return say("Platz belegt.", "The place is occupied.");
-    }
-    switch (r.sim.code) {
-        case -1:
-            return say("Braucht Wasser am Ufer.", "Needs water at the shore.");
-        case -3:
-        case -4:
-        case -80:
-            return say("Platz nicht frei oder nicht bebaubar.", "The cells are not free or not buildable.");
-        case -6:
-            return say("Keine passende Ebene.", "No fitting level.");
-        case -10:
-        case -12:
-        case -13:
-            return say("Der Hang passt nicht.", "The slope does not fit.");
-        case -14:
-            return say("Es gibt schon einen Flughafen.", "There is already an airport.");
-        case -15:
-            return say("Alle Häfen sind vergeben.", "All ports are taken.");
-        case -20:
-            return say("Zu hoch für diese Stelle.", "Too high for this place.");
-        default:
-            break;
-    }
-    return r.message;
 }
 
 constexpr std::int32_t kMaxBrush = 9;
@@ -117,7 +74,11 @@ bool is_original_folder(const fs::path& folder) {
 }
 
 EditorShell::EditorShell(const EditorResources& resources, EditorConfig config)
-    : res_(resources), config_(std::move(config)), lang_(config_.lang), ui_scale_(clamp_ui_scale(config_.ui_scale)) {
+    : res_(resources),
+      config_(std::move(config)),
+      lang_(config_.lang),
+      ui_scale_(clamp_ui_scale(config_.ui_scale)),
+      expert_(config_.expert) {
     if (res_.graphics == nullptr) {
         throw editor::EditorError("editor shell: no map graphics");
     }
@@ -128,8 +89,39 @@ EditorShell::EditorShell(const EditorResources& resources, EditorConfig config)
     if (config_.autosave && !config_.user_root.empty()) {
         autosaver_ = std::make_unique<editor::Autosaver>(editor::editor_dirs(config_.user_root).autosave);
     }
-    OA4_LOG_INFO("editor.ui", "editor shell ready (language {}, {} graphics, user folder '{}')",
-                 lang_ == Lang::de ? "de" : "en", res_.preview ? "preview" : "game", log::path_str(config_.user_root));
+    OA4_LOG_INFO("editor.ui", "editor shell ready (language {}, {} graphics, user folder '{}', {} mode)",
+                 lang_ == Lang::de ? "de" : "en", res_.preview ? "preview" : "game", log::path_str(config_.user_root),
+                 expert_ ? "expert" : "simple");
+}
+
+void EditorShell::set_expert(bool on) {
+    if (on == expert_) {
+        return;
+    }
+    expert_ = on;
+    if (!on) {
+        // Simple mode always keeps the game's rules (#71): no format-tier edits, no raw stacks.
+        TransportSettings& s = transport_.settings();
+        s.strictness = editor::Strictness::game_rules;
+        for (TrackMode* m : {&s.rail, &s.road}) {
+            if (*m == TrackMode::portal || *m == TrackMode::piece) {
+                *m = TrackMode::track;
+            }
+        }
+        catalogue_.set_raw_ground(false);
+    }
+    OA4_LOG_INFO("editor.ui", "{} mode", on ? "expert" : "simple");
+    if (config_.on_expert_changed) {
+        config_.on_expert_changed(on);
+    }
+}
+
+bool EditorShell::uses_brush() const noexcept {
+    return tool_ == Tool::height || tool_ == Tool::ground || (tool_ == Tool::tower && tower_.town_surface());
+}
+
+std::string EditorShell::refusal(const editor::Result& r) const {
+    return with_detail(plain_refusal(r, lang_), r.message, expert_);
 }
 
 EditorShell::~EditorShell() = default;
@@ -367,7 +359,7 @@ void EditorShell::stroke_height(render::Point cell, int delta) {
         const editor::Result r = doc_->execute(editor::SetHeight{.x = c.x, .y = c.y, .height = want});
         if (!r.ok()) {
             OA4_LOG_WARN("editor.ui", "height ({}, {}) {} -> {} refused: {}", c.x, c.y, now, want, r.message);
-            set_status(Str::status_refused, r.message);
+            set_status(Str::status_refused, refusal(r));
         }
     }
     if (own) {
@@ -375,31 +367,76 @@ void EditorShell::stroke_height(render::Point cell, int delta) {
     }
 }
 
+std::optional<editor::Surface> EditorShell::painted_surface() const noexcept {
+    if (tool_ == Tool::tower) {
+        return tower_.town_surface();
+    }
+    if (tool_ == Tool::ground && !(expert_ && catalogue_.raw_ground())) {
+        return catalogue_.ground_surface();
+    }
+    return std::nullopt;
+}
+
+editor::SurfacePlan EditorShell::surface_plan(render::Point cell, editor::Surface s) const {
+    return editor::surface_commands(doc_->map(), cell.x, cell.y, s, catalogue_.forest_stage(),
+                                    {.under_track = expert_});
+}
+
+std::string EditorShell::surface_reason(const editor::SurfacePlan& p, render::Point cell) const {
+    return with_detail(surface_refusal_text(p.refusal, p.cell, lang_),
+                       std::format("({}, {}) L{}: {} sprite 0x{:02X}", cell.x, cell.y, p.cell.level,
+                                   editor::cell_kind_name(p.cell.kind), p.cell.sprite),
+                       expert_);
+}
+
+bool EditorShell::paint_surface(render::Point c, editor::Surface s) {
+    const editor::SurfacePlan p = surface_plan(c, s);
+    if (!p.ok()) {
+        OA4_LOG_DEBUG("editor.ui", "paint {} ({}, {}) refused: {}", editor::surface_name(s), c.x, c.y,
+                      editor::cell_kind_name(p.cell.kind));
+        set_status(Str::status_refused, surface_reason(p, c));
+        return false;
+    }
+    for (const editor::Command& cmd : p.commands) {
+        const editor::Result r = doc_->execute(cmd);
+        if (!r.ok()) {
+            OA4_LOG_WARN("editor.ui", "paint {} ({}, {}) refused: {}", editor::surface_name(s), c.x, c.y, r.message);
+            set_status(Str::status_refused, refusal(r));
+            return false;
+        }
+    }
+    return true;
+}
+
 void EditorShell::paint(render::Point cell) {
-    if (!doc_ || (tool_ != Tool::ground && tool_ != Tool::building)) {
+    const std::optional<editor::Surface> surface = painted_surface();
+    if (!doc_ || (tool_ != Tool::ground && tool_ != Tool::building && !surface)) {
         return;
     }
     const bool own = !stroke_open_;
     if (own) {
-        begin_stroke(tool_ == Tool::ground ? "paint ground" : "place building");
+        begin_stroke(tool_ == Tool::ground ? "paint ground" : (surface ? "paint town" : "place building"));
     }
     const editor::Brush& b = tool_ == Tool::ground ? catalogue_.ground_brush() : catalogue_.building_brush();
     const std::vector<render::Point> cells =
-        tool_ == Tool::ground ? brush_cells(cell, brush_) : std::vector<render::Point>{cell};
+        tool_ != Tool::building ? brush_cells(cell, brush_) : std::vector<render::Point>{cell};
     for (const render::Point c : cells) {
         if (std::ranges::find(stroke_cells_, c) != stroke_cells_.end()) {
             continue;  // one paint per cell and stroke
         }
         stroke_cells_.push_back(c);
+        if (surface) {
+            // Ground types and town houses (#71 items 2, 12): the stack follows the type and the cell's height.
+            (void)paint_surface(c, *surface);
+            continue;
+        }
         // Buildings always stand on the ground with their real footprint (#70): no working level, no brush.
         const std::optional<std::int32_t> level = tool_ == Tool::building ? std::nullopt : working_level_;
         for (const editor::Command& cmd : editor::paint_commands(b, doc_->map(), c.x, c.y, level)) {
             const editor::Result r = doc_->execute(cmd);
             if (!r.ok()) {
                 OA4_LOG_WARN("editor.ui", "paint ({}, {}) refused: {}", c.x, c.y, r.message);
-                set_status(Str::status_refused, tool_ == Tool::building
-                                                    ? std::format("{} ({})", building_reason(r, lang_), r.message)
-                                                    : r.message);
+                set_status(Str::status_refused, refusal(r));
                 break;
             }
         }
@@ -407,6 +444,44 @@ void EditorShell::paint(render::Point cell) {
     if (own) {
         end_stroke();
     }
+}
+
+void EditorShell::clear_town(render::Point cell) {
+    if (!doc_ || tool_ != Tool::tower) {
+        return;
+    }
+    begin_stroke("clear town");
+    for (const render::Point c : brush_cells(cell, brush_)) {
+        const editor::CellKind k = editor::describe_cell(doc_->map(), c.x, c.y).kind;
+        if (k == editor::CellKind::houses || k == editor::CellKind::apartments) {
+            (void)paint_surface(c, editor::Surface::open_land);
+        }
+    }
+    end_stroke();
+}
+
+void EditorShell::pick_ground(render::Point cell) {
+    if (!doc_) {
+        return;
+    }
+    if (expert_ && catalogue_.raw_ground()) {
+        catalogue_.pick(*doc_, cell.x, cell.y);
+        return;
+    }
+    const std::optional<editor::SurfacePick> p = editor::pick_surface(doc_->map(), cell.x, cell.y);
+    const bool ground = p && std::ranges::find(editor::kGroundSurfaces, p->surface) != editor::kGroundSurfaces.end();
+    if (!ground) {
+        const editor::CellInfo info = editor::describe_cell(doc_->map(), cell.x, cell.y);
+        status_ =
+            std::format("{} {}", lang_ == Lang::de ? "Hier ist keine Bodenart, sondern:" : "No ground type here but:",
+                        cell_kind_label(info.kind, lang_));
+        return;
+    }
+    catalogue_.set_ground_surface(p->surface,
+                                  p->surface == editor::Surface::forest ? p->stage : catalogue_.forest_stage());
+    status_ = std::format(
+        "{}: {}", lang_ == Lang::de ? "Bodenart übernommen" : "Ground type taken",
+        p->surface == editor::Surface::forest ? forest_stage_label(p->stage, lang_) : surface_label(p->surface, lang_));
 }
 
 void EditorShell::stroke_terrain(render::Point cell, bool secondary) {
@@ -424,7 +499,7 @@ void EditorShell::stroke_terrain(render::Point cell, bool secondary) {
         const editor::Result r = doc_->execute(*e);
         if (!r.ok()) {
             OA4_LOG_WARN("editor.ui", "terrain refused: {}", r.message);
-            set_status(Str::status_refused, r.message);
+            set_status(Str::status_refused, refusal(r));
         }
     }
     if (own) {
@@ -440,7 +515,7 @@ void EditorShell::demolish(render::Point cell) {
     const editor::Result r =
         doc_->execute(editor::SimCommand{sim::cmd::Demolish{.x = cell.x, .y = cell.y, .level = level}});
     if (!r.ok()) {
-        set_status(Str::status_refused, r.message);
+        set_status(Str::status_refused, refusal(r));
     }
 }
 
@@ -462,7 +537,7 @@ bool EditorShell::run_tool_command(const ToolCommand& c) {
     }
     if (!c.command) {
         OA4_LOG_WARN("editor.ui", "{}: no command ({})", c.label.empty() ? "tool" : c.label, c.refusal);
-        set_status(Str::status_refused, c.refusal);
+        set_status(Str::status_refused, TransportTool::reason({.message = c.refusal}, lang_, expert_));
         return false;
     }
     if (stroke_open_) {
@@ -472,7 +547,13 @@ bool EditorShell::run_tool_command(const ToolCommand& c) {
     const editor::Result r = doc_->execute(*c.command);
     end_stroke();
     if (!r.ok()) {
-        set_status(Str::status_refused, r.message);
+        // The station tool's status codes have their own sentences (TransportTool::reason).
+        const TransportPreview p{.message = r.message,
+                                 .code = r.sim.code,
+                                 .station = tool_ == Tool::station,
+                                 .command = c.command,
+                                 .result = r};
+        set_status(Str::status_refused, TransportTool::reason(p, lang_, expert_));
         return false;
     }
     status_ = r.message.empty() ? editor::to_string(*c.command) : r.message;
@@ -497,10 +578,32 @@ bool EditorShell::tower_click(render::Point cell, bool remove) {
     if (!doc_ || tool_ != Tool::tower) {
         return false;
     }
+    if (tower_.town_surface()) {
+        // Small houses and apartment blocks: one brush application (the map input paints whole strokes).
+        if (remove) {
+            clear_town(cell);
+        } else {
+            paint(cell);
+        }
+        return true;
+    }
+    if (const std::string why = tower_refusal(cell, remove); !why.empty()) {
+        set_status(Str::status_refused, why);
+        return false;
+    }
     tower_.apply_rules(doc_->city(), transport_.settings().strictness);
     const editor::Command c =
         remove ? editor::Command{TowerTool::remove_command(cell)} : editor::Command{tower_.place_command(cell)};
     return run_tool_command({.command = c, .label = remove ? "remove tower" : "place tower", .refusal = {}});
+}
+
+std::string EditorShell::tower_refusal(render::Point cell, bool remove) const {
+    // The town builds high-rises only on flat cells (city-and-market.md 1.3); the format allows more (expert mode).
+    if (remove || expert_ || !doc_ || !sim::transport::MapLayers::inside(cell.x, cell.y) ||
+        editor::flat_cell(doc_->map(), cell.x, cell.y)) {
+        return {};
+    }
+    return surface_refusal_text(editor::SurfaceRefusal::not_flat, {}, lang_);
 }
 
 bool EditorShell::super_project_click(render::Point cell, bool remove) {
@@ -509,7 +612,11 @@ bool EditorShell::super_project_click(render::Point cell, bool remove) {
     }
     const std::vector<editor::Command> cmds = super_project_.click_commands(*doc_, cell, remove);
     if (cmds.empty()) {
-        set_status(Str::status_refused, "no Super Project line through this cell (rows 0..5 and 127 cannot be picked)");
+        set_status(
+            Str::status_refused,
+            with_detail(lang_ == Lang::de ? "Hier kann keine Linie eines Super-Projekts liegen."
+                                          : "No Super Project line can pass here.",
+                        "no Super Project line through this cell (rows 0..5 and 127 cannot be picked)", expert_));
         return false;
     }
     if (stroke_open_) {
@@ -527,7 +634,7 @@ bool EditorShell::super_project_click(render::Point cell, bool remove) {
         (void)doc_->rollback();
         stroke_open_ = false;
         stroke_cells_.clear();
-        set_status(Str::status_refused, r.message);
+        set_status(Str::status_refused, refusal(r));
         return false;
     }
     end_stroke();
@@ -628,7 +735,7 @@ void EditorShell::set_tool(Tool tool) {
         end_stroke();
     }
     drag_start_.reset();
-    focus_catalogue_ = tool == Tool::ground && tool_ != Tool::ground;
+    focus_catalogue_ = expert_ && tool == Tool::ground && tool_ != Tool::ground;
     tool_ = tool;
     OA4_LOG_DEBUG("editor.ui", "tool {}", tr(tool_info(tool).name, Lang::en));
 }
@@ -740,6 +847,9 @@ void EditorShell::run_action(Action action) {
             drag_start_.reset();
             selection_.reset();
             break;
+        case Action::toggle_expert:
+            set_expert(!expert_);
+            break;
         case Action::rotate:
         case Action::rotate_back:
             if (tool_ == Tool::station) {
@@ -777,7 +887,7 @@ void EditorShell::render_map() {
 const EditorShell::BuildPreview& EditorShell::building_preview(render::Point cell) const {
     const std::vector<editor::Command> cmds =
         editor::paint_commands(catalogue_.building_brush(), doc_->map(), cell.x, cell.y, std::nullopt);
-    std::string key = doc_->state_hash();
+    std::string key = std::format("{}|{}{}", doc_->state_hash(), expert_, static_cast<int>(lang_));
     for (const editor::Command& c : cmds) {
         key += '|' + editor::to_string(c);
     }
@@ -792,9 +902,74 @@ const EditorShell::BuildPreview& EditorShell::building_preview(render::Point cel
     const editor::CommandPreview p = doc_->try_command(cmds.front());
     build_preview_.ok = p.result.ok();
     if (!p.result.ok()) {
-        build_preview_.reason = building_reason(p.result, lang_);
+        build_preview_.reason = refusal(p.result);
     }
     return build_preview_;
+}
+
+std::string EditorShell::pointer_reason() const {
+    if (!doc_ || !cursor_ || !overlays_.enabled) {
+        return {};
+    }
+    const render::Point at = *cursor_;
+    if (const std::optional<editor::Surface> s = painted_surface()) {
+        const editor::SurfacePlan p = surface_plan(at, *s);
+        return p.ok() ? std::string{} : surface_reason(p, at);
+    }
+    switch (tool_) {
+        case Tool::height: {
+            const TerrainPreview& p = terrain_.preview(*doc_, at, brush_ - 1);
+            if (!p.blocked.empty()) {
+                return with_detail(lang_ == Lang::de ? "Hier steht ein Gebäude oder liegt ein Gleis. Erst abreißen."
+                                                     : "A building or track is in the way. Demolish first.",
+                                   p.message, expert_);
+            }
+            return {};
+        }
+        case Tool::building: {
+            const BuildPreview& bp = building_preview(at);
+            return bp.ok ? std::string{} : bp.reason;
+        }
+        case Tool::tower: {
+            if (std::string why = tower_refusal(at, false); !why.empty()) {
+                return why;
+            }
+            TowerTool t = tower_;
+            t.apply_rules(doc_->city(), transport_.settings().strictness);
+            const editor::Command c{t.place_command(at)};
+            const std::string key =
+                std::format("{}|{}|{}{}", doc_->state_hash(), editor::to_string(c), expert_, static_cast<int>(lang_));
+            if (key != tower_reason_key_) {
+                const editor::CommandPreview p = doc_->try_command(c);
+                tower_reason_key_ = key;
+                tower_reason_ = p.result.ok() ? std::string{} : refusal(p.result);
+            }
+            return tower_reason_;
+        }
+        case Tool::vehicle: {
+            const TransportPreview& p = vehicle_.preview(*doc_, at, vehicle_level(at), false);
+            return p.ok ? std::string{} : TransportTool::reason(p, lang_, expert_);
+        }
+        case Tool::super_project: {
+            const SuperProjectPreview p = super_project_.preview(*doc_, at);
+            if (!p.blocked.empty()) {
+                return with_detail(lang_ == Lang::de ? "Die Linie ist an den roten Feldern blockiert."
+                                                     : "The line is blocked at the red cells.",
+                                   std::format("{} blocked cells", p.blocked.size()), expert_);
+            }
+            return {};
+        }
+        default:
+            break;
+    }
+    if (is_transport_tool()) {
+        const render::Point start = drag_start_.value_or(at);
+        const render::Point end = transport_.drags(tool_) ? at : start;
+        const TransportPreview& p =
+            transport_.preview(*doc_, tool_, start, end, transport_level(start), drag_start_ ? drag_remove_ : false);
+        return TransportTool::reason(p, lang_, expert_);
+    }
+    return {};
 }
 
 void EditorShell::update_ghost() {
@@ -870,10 +1045,21 @@ std::vector<OverlayShape> EditorShell::overlay_shapes() const {
     const OverlayInput in{.cursor = cursor_,
                           .selection = selection_,
                           .brush = brush_,
-                          .show_brush = tool_ == Tool::ground,  // the terrain tool draws its own preview below
+                          // the terrain tool draws its own preview below
+                          .show_brush = tool_ != Tool::height && uses_brush(),
                           .markers = marker_cells_,
                           .working_level = working_level_};
     std::vector<OverlayShape> out = build_overlays(view_.viewport(), doc_->map().mh, overlays_, in);
+    if (const std::optional<editor::Surface> s = painted_surface();
+        s && cursor_ && overlays_.enabled && overlays_.brush) {
+        // Ground types and town houses: the brush cells that refuse (slope, building, track) in the marker colour.
+        for (const render::Point c : brush_cells(*cursor_, brush_)) {
+            if (sim::transport::MapLayers::inside(c.x, c.y) && !surface_plan(c, *s).ok()) {
+                out.push_back({.kind = OverlayKind::marker,
+                               .diamond = render::cell_diamond(view_.viewport(), doc_->map().mh, c, std::nullopt)});
+            }
+        }
+    }
     if (tool_ == Tool::height && cursor_ && overlays_.enabled && overlays_.brush) {
         // The terrain brush preview: brush cells, cells the propagation moves too (grid style), blocked cells (marker).
         const TerrainPreview& p = terrain_.preview(*doc_, *cursor_, brush_ - 1);
@@ -910,6 +1096,11 @@ std::vector<OverlayShape> EditorShell::overlay_shapes() const {
             out.push_back({.kind = OverlayKind::marker,
                            .diamond = render::cell_diamond(view_.viewport(), doc_->map().mh, *cursor_, std::nullopt)});
         }
+    }
+    if (tool_ == Tool::tower && !tower_.town_surface() && cursor_ && overlays_.enabled && overlays_.brush) {
+        // A high-rise: the pointer's cell, red when it would be refused.
+        out.push_back({.kind = pointer_reason().empty() ? OverlayKind::brush : OverlayKind::marker,
+                       .diamond = render::cell_diamond(view_.viewport(), doc_->map().mh, *cursor_, std::nullopt)});
     }
     if (tool_ == Tool::super_project && cursor_ && overlays_.enabled && overlays_.brush) {
         // SP.4 ghost line: the line a click would set, on its track level; cells that fail the level rule in the
@@ -948,6 +1139,7 @@ void EditorShell::autosave_tick(std::chrono::steady_clock::time_point now) {
 std::vector<std::pair<std::string, std::string>> EditorShell::crash_info() const {
     std::vector<std::pair<std::string, std::string>> out{
         {"editor.tool", tr(tool_info(tool_).name, Lang::en)},
+        {"editor.mode", expert_ ? "expert" : "simple"},
         {"editor.strictness", std::string{editor::strictness_name(transport_.settings().strictness)}},
         {"editor.folder", folder_.empty() ? std::string{"(new)"} : log::path_str(folder_)},
         {"editor.read_only", read_only_ ? "yes" : "no"},
@@ -1182,6 +1374,10 @@ void EditorShell::ui_menu() {
         ImGui::MenuItem(t(Str::view_brush), nullptr, &overlays_.brush, overlays_.enabled);
         ImGui::MenuItem(t(Str::view_markers), nullptr, &overlays_.markers, overlays_.enabled);
         ImGui::Separator();
+        if (ImGui::MenuItem(t(Str::view_expert), "Ctrl+E", expert_)) {
+            set_expert(!expert_);
+        }
+        ImGui::Separator();
         if (ImGui::MenuItem(t(Str::view_reset_layout))) {
             reset_layout_ = true;
         }
@@ -1226,12 +1422,19 @@ void EditorShell::ui_menu() {
     if (res_.preview) {
         ImGui::TextDisabled("[%s]", t(Str::preview_graphics));
     }
+    if (expert_) {
+        ImGui::TextColored(ImVec4(0.55F, 0.8F, 1.0F, 1.0F), "[%s]", t(Str::expert_badge));
+    }
     if (cursor_) {
         ImGui::Text("(%d, %d)", cursor_->x, cursor_->y);
     }
-    ImGui::TextDisabled("%s %s  D=%d  zoom %d%s", t(Str::working_level),
-                        working_level_ ? std::to_string(*working_level_).c_str() : t(Str::level_surface),
-                        view_.deepest_level(), view_.zoom(), view_.rotated() ? "  180°" : "");
+    if (expert_) {
+        ImGui::TextDisabled("%s %s  D=%d  zoom %d%s", t(Str::working_level),
+                            working_level_ ? std::to_string(*working_level_).c_str() : t(Str::level_surface),
+                            view_.deepest_level(), view_.zoom(), view_.rotated() ? "  180°" : "");
+    } else if (uses_working_level(tool_) && working_level_) {
+        ImGui::TextDisabled("%s %d", t(Str::working_level), *working_level_);
+    }
     if (!status_.empty()) {
         ImGui::TextUnformatted(status_.c_str());
     }
@@ -1266,7 +1469,7 @@ void EditorShell::ui_tools() {
                 }
             }
         }
-        if (uses_brush(tool_)) {
+        if (uses_brush()) {
             int brush = brush_;
             if (ImGui::SliderInt(t(Str::brush_size), &brush, 1, kMaxBrush)) {
                 set_brush(brush);
@@ -1274,11 +1477,11 @@ void EditorShell::ui_tools() {
         }
         if (tool_ == Tool::building && doc_) {
             ImGui::Separator();
-            catalogue_.draw_buildings(*doc_, lang_, transport_.settings().strictness, thumbs_.get());
+            catalogue_.draw_buildings(*doc_, lang_, transport_.settings().strictness, thumbs_.get(), expert_);
         }
-        if (tool_ == Tool::ground) {
-            ImGui::TextWrapped("%s", lang_ == Lang::de ? "Bodenbild im Feld Katalog wählen."
-                                                       : "Choose the ground picture in the Catalogue panel.");
+        if (tool_ == Tool::ground && doc_) {
+            ImGui::Separator();
+            catalogue_.draw_ground(*doc_, lang_, thumbs_.get(), expert_);
         }
         if (tool_ == Tool::height) {
             ImGui::TextWrapped("%s", t(Str::tool_height_hint));
@@ -1300,10 +1503,10 @@ void EditorShell::ui_tools() {
                     tower_parts_.clear();
                 }
             }
-            tower_.ui_panel(lang_, tower_parts_, thumbs_.get());
+            tower_.ui_panel(lang_, tower_parts_, thumbs_.get(), expert_);
         }
         if (is_transport_tool()) {
-            if (const auto c = transport_.ui_panel(tool_, lang_, doc_.get(), thumbs_.get())) {
+            if (const auto c = transport_.ui_panel(tool_, lang_, doc_.get(), thumbs_.get(), expert_)) {
                 run_panel_command(*c, std::string{editor::name(*c)});
             }
         }
@@ -1327,11 +1530,27 @@ void EditorShell::ui_tools() {
     ImGui::End();
 }
 
+std::string EditorShell::cell_text(render::Point cell) const {
+    if (!doc_ || !sim::transport::MapLayers::inside(cell.x, cell.y)) {
+        return {};
+    }
+    const editor::CellInfo info = editor::describe_cell(doc_->map(), cell.x, cell.y);
+    // A high-rise of the player's company: MA bit 3 (protected, with its subsidiary entry).
+    const bool owned = info.kind == editor::CellKind::tower &&
+                       (doc_->map().ma[sim::transport::MapLayers::index(cell.x, cell.y)] & 0x08U) != 0;
+    return describe_cell_text(info, owned, lang_);
+}
+
 void EditorShell::ui_inspector() {
-    if (ImGui::Begin(title(t(Str::panel_inspector), kInspectorId).c_str()) && map_) {
+    const Str heading = expert_ ? Str::panel_inspector : Str::panel_info;
+    if (ImGui::Begin(title(t(heading), kInspectorId).c_str()) && map_) {
         const std::optional<render::Point> target = selection_ ? selection_ : cursor_;
         if (!target) {
             ImGui::TextDisabled("%s", t(Str::no_cell));
+        } else if (!expert_) {
+            // Simple mode (#71 item 16): what is here, in words.
+            ImGui::Text("%s (%d, %d)", t(Str::cell), target->x, target->y);
+            ImGui::TextWrapped("%s", cell_text(*target).c_str());
         } else {
             const int x = target->x;
             const int y = target->y;
@@ -1374,6 +1593,9 @@ void EditorShell::ui_inspector() {
 }
 
 void EditorShell::ui_catalogue() {
+    if (!expert_) {
+        return;  // raw stacks, DC counters and other maps' palettes: expert mode only (#71 item 1)
+    }
     if (focus_catalogue_) {
         ImGui::SetNextWindowFocus();
         focus_catalogue_ = false;
@@ -1732,9 +1954,10 @@ void EditorShell::ui_map_input(const render::Presentation& where) {
         }
         return;
     }
-    if ((tool_ == Tool::ground || tool_ == Tool::building) && cursor_) {
+    const bool town_brush = tool_ == Tool::tower && tower_.town_surface();
+    if ((tool_ == Tool::ground || tool_ == Tool::building || town_brush) && cursor_) {
         if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-            begin_stroke(tool_ == Tool::ground ? "paint ground" : "place building");
+            begin_stroke(tool_ == Tool::ground ? "paint ground" : (town_brush ? "paint town" : "place building"));
         }
         if (stroke_open_ && ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
             paint(*cursor_);
@@ -1744,7 +1967,9 @@ void EditorShell::ui_map_input(const render::Presentation& where) {
         }
         if (ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
             if (tool_ == Tool::ground) {
-                catalogue_.pick(*doc_, cursor_->x, cursor_->y);
+                pick_ground(*cursor_);  // the pipette (#71 item 2)
+            } else if (town_brush) {
+                clear_town(*cursor_);
             } else {
                 demolish(*cursor_);
             }
@@ -1830,18 +2055,9 @@ void EditorShell::ui_map_input(const render::Presentation& where) {
 }
 
 void EditorShell::ui_overlays(const render::Presentation& where) {
-    if (doc_ && cursor_ && tool_ == Tool::building && overlays_.enabled && !ImGui::GetIO().WantCaptureMouse) {
-        if (const BuildPreview& bp = building_preview(*cursor_); !bp.ok && !bp.reason.empty()) {
-            ImGui::SetTooltip("%s", bp.reason.c_str());
-        }
-    }
-    if (doc_ && cursor_ && is_transport_tool() && overlays_.enabled && !ImGui::GetIO().WantCaptureMouse) {
-        // #65: why a click would be refused, at the pointer (the game's reason box).
-        const render::Point start = drag_start_.value_or(*cursor_);
-        const render::Point end = transport_.drags(tool_) ? *cursor_ : start;
-        const TransportPreview& p =
-            transport_.preview(*doc_, tool_, start, end, transport_level(start), drag_start_ ? drag_remove_ : false);
-        if (const std::string why = TransportTool::reason(p, lang_); !p.ok && !why.empty()) {
+    if (!ImGui::GetIO().WantCaptureMouse) {
+        // #65, #71 item 8: why a click would be refused, at the pointer, in plain words for every tool.
+        if (const std::string why = pointer_reason(); !why.empty()) {
             ImGui::SetTooltip("%s", why.c_str());
         }
     }

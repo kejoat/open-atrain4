@@ -220,6 +220,7 @@ Settings load_settings(const fs::path& file, bool& found) {
                 drive != nullptr && drive->kind() == save::Json::Kind::string) {
                 s.editor_dosbox_drive_c = drive->as_string();
             }
+            s.editor_expert = get_bool(*ed, "expert", s.editor_expert);
         }
         if (const save::Json* speed = j.find("speed")) {
             s.speed = static_cast<int>(std::clamp<std::int64_t>(speed->as_int(kDefaultSpeed), 0, kSpeedMax));
@@ -431,6 +432,7 @@ bool save_settings(const fs::path& file, const Settings& s, std::string* error) 
     save::Json ed = save::Json::object();
     ed.set("ui_scale", save::Json::number(s.editor_ui_scale));
     ed.set("dosbox_drive_c", save::Json::string(s.editor_dosbox_drive_c));
+    ed.set("expert", save::Json::boolean(s.editor_expert));
     j.set("editor", std::move(ed));
     save::Json e = save::Json::object();
     // classic_canvas is never stored: Classic is chosen per launch (issue #47).

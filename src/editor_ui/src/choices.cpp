@@ -4,8 +4,11 @@
 #include <array>
 #include <format>
 #include <string_view>
+#include <utility>
 
+#include "oa4/editor/ground.hpp"
 #include "oa4/editor/tower.hpp"
+#include "oa4/editor_ui/plain.hpp"
 #include "oa4/sim/city/buildings.hpp"
 #include "oa4/sim/transport/movement.hpp"
 
@@ -108,6 +111,70 @@ int find_choice(const std::vector<Choice>& choices, std::int32_t value) noexcept
         }
     }
     return -1;
+}
+
+void hide_numbers(std::vector<Choice>& choices) noexcept {
+    for (Choice& c : choices) {
+        c.hint.clear();
+    }
+}
+
+namespace {
+
+Choice surface_choice(editor::Surface s, std::int32_t stage, Lang lang) {
+    static const tr::MapLayers blank{};  // flat ground at level 3, like the thumbnail map
+    Choice c;
+    c.value = static_cast<std::int32_t>(s);
+    c.name = surface_label(s, lang);
+    c.tip = surface_hint(s, lang);
+    c.hint = std::format("0x{:02X}", editor::surface_sprite(s));
+    c.build = editor::surface_commands(blank, kThumbCell.x, kThumbCell.y, s, stage, {}).commands;
+    return c;
+}
+
+}  // namespace
+
+std::vector<Choice> ground_choices(Lang lang, std::int32_t forest_stage) {
+    std::vector<Choice> out;
+    for (const editor::Surface s : editor::kGroundSurfaces) {
+        out.push_back(surface_choice(s, forest_stage, lang));
+    }
+    return out;
+}
+
+std::vector<Choice> forest_stage_choices(Lang lang) {
+    std::vector<Choice> out;
+    for (std::int32_t stage = 0; stage < 4; ++stage) {
+        Choice c = surface_choice(editor::Surface::forest, stage, lang);
+        c.value = stage;
+        c.name = forest_stage_label(stage, lang);
+        c.tip = stage < 3 ? pick({"Wächst im Spiel weiter.", "Keeps growing in the game."}, lang)
+                          : pick({"Ausgewachsen.", "Fully grown."}, lang);
+        c.hint = std::format("{} {}", lang == Lang::de ? "Stufe" : "stage", stage);
+        out.push_back(std::move(c));
+    }
+    return out;
+}
+
+std::vector<Choice> town_choices(Lang lang, bool expert, std::int32_t storeys) {
+    std::vector<Choice> out;
+    for (const auto& [value, surface] :
+         {std::pair{kTownHouses, editor::Surface::houses}, std::pair{kTownApartments, editor::Surface::apartments}}) {
+        Choice c = surface_choice(surface, 3, lang);
+        c.value = value;
+        out.push_back(std::move(c));
+    }
+    for (Choice c : tower_choices(lang, storeys)) {
+        const auto s = static_cast<std::uint8_t>(c.value);
+        // Landmarks belong to the building tool (#69); the other non-town sprites are format-only.
+        if (editor::is_landmark(s) || (!expert && s > 0x9F)) {
+            continue;
+        }
+        c.tip =
+            pick({"Hochhaus der Stadt; Stockwerke wie im Spiel.", "A town high-rise; storeys as in the game."}, lang);
+        out.push_back(std::move(c));
+    }
+    return out;
 }
 
 std::string category_name(int category, Lang lang) {

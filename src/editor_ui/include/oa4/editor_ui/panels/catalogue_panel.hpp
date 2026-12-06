@@ -13,6 +13,7 @@
 
 #include "oa4/editor/catalogue.hpp"
 #include "oa4/editor/document.hpp"
+#include "oa4/editor/ground.hpp"
 #include "oa4/editor/transport_tools.hpp"
 #include "oa4/editor_ui/texts.hpp"
 #include "oa4/editor_ui/tools.hpp"
@@ -38,8 +39,21 @@ public:
                                                    Lang lang);
 
     // The building picker of the building tool (#67; drawn in the Tools panel): grouped picture lists of the player
-    // buildings, town high-rises, factories, material piles and subsidiary entries. `thumbs` may be null.
-    void draw_buildings(const editor::Document& doc, Lang lang, editor::Strictness strictness, ThumbnailCache* thumbs);
+    // buildings and material piles; in `expert` mode also town high-rises, raw factories and subsidiary entries.
+    // `thumbs` may be null.
+    void draw_buildings(const editor::Document& doc, Lang lang, editor::Strictness strictness, ThumbnailCache* thumbs,
+                        bool expert = true);
+
+    // The ground tool's picker (#71 item 2; drawn in the Tools panel): the ground types as pictures, the forest's
+    // growth stage, the catalogue meter (simple mode: only from 90 % on).
+    void draw_ground(const editor::Document& doc, Lang lang, ThumbnailCache* thumbs, bool expert);
+    // The ground type a paint click puts down (the stack comes from the type and the cell's height).
+    [[nodiscard]] editor::Surface ground_surface() const noexcept { return surface_; }
+    [[nodiscard]] std::int32_t forest_stage() const noexcept { return stage_; }
+    void set_ground_surface(editor::Surface s, std::int32_t stage = 3) noexcept;
+    // Expert mode: paint the raw catalogue stack (set by choosing a stack or a raw pick) instead of the ground type.
+    [[nodiscard]] bool raw_ground() const noexcept { return raw_ground_; }
+    void set_raw_ground(bool on) noexcept { raw_ground_ = on; }
 
     // The brush of the ground tool (always a stack) and of the building tool (building, factory, pile, subsidiary).
     [[nodiscard]] const editor::Brush& ground_brush() const noexcept { return ground_; }
@@ -74,6 +88,9 @@ private:
     int building_group_ = -1;         // picker selection (building_groups order)
     int building_index_ = -1;
     std::optional<bool> unlimited_request_{};
+    editor::Surface surface_ = editor::Surface::open_land;
+    std::int32_t stage_ = 3;  // new forest: tall forest (owner's choice, #71)
+    bool raw_ground_ = false;
 };
 
 }  // namespace oa4::editor_ui

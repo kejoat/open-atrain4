@@ -282,6 +282,7 @@ TEST_CASE("settings round trip, DIP.DAT defaults, user folders", "[app][settings
     s.news_videos = false;
     s.mux_videos = false;  // saved as "mux_videos"
     s.editor_ui_scale = 150;
+    s.editor_expert = true;  // the map editor's expert mode is remembered (#71)
     s.extras.smooth_scrolling = true;
     CHECK(s.rules.vanilla());  // a fresh install: every fix and tweak off
     s.rules.fix.no_self_block = true;
@@ -307,6 +308,7 @@ TEST_CASE("settings round trip, DIP.DAT defaults, user folders", "[app][settings
     }
     CHECK(app::load_settings(dir / "odd2.json", found).editor_ui_scale == 75);
     CHECK(app::load_settings(dir / "missing.json", found).editor_ui_scale == 0);
+    CHECK_FALSE(app::load_settings(dir / "missing.json", found).editor_expert);  // players start in simple mode
     // The mod index is off by default, has no URL built in, and round-trips when the player sets one (D4).
     CHECK_FALSE(app::Settings{}.mod_index.enabled);
     CHECK(app::Settings{}.mod_index.url.empty());

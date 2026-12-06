@@ -88,6 +88,7 @@ void CataloguePanel::select_stack(const ed::Stack& s, std::int32_t row) {
     ground_.kind = ed::Brush::Kind::stack;
     ground_.stack = s;
     selected_row_ = row;
+    raw_ground_ = true;
 }
 
 void CataloguePanel::pick(const ed::Document& doc, std::int32_t x, std::int32_t y) {
@@ -96,6 +97,51 @@ void CataloguePanel::pick(const ed::Document& doc, std::int32_t x, std::int32_t 
     }
     select_stack(ed::cell_stack(doc.map(), x, y), -1);
     source_ = Source::custom;
+}
+
+void CataloguePanel::set_ground_surface(ed::Surface s, std::int32_t stage) noexcept {
+    surface_ = s;
+    stage_ = std::clamp(stage, 0, 3);
+    raw_ground_ = false;
+}
+
+void CataloguePanel::draw_ground(const ed::Document& doc, Lang lang, ThumbnailCache* thumbs, bool expert) {
+    std::vector<Choice> types = ground_choices(lang, stage_);
+    std::vector<Choice> stages = forest_stage_choices(lang);
+    if (!expert) {
+        hide_numbers(types);
+        hide_numbers(stages);
+    }
+    const int selected = raw_ground_ && expert ? -1 : find_choice(types, static_cast<std::int32_t>(surface_));
+    if (const int i = picture_list("ground", types, selected, thumbs); i >= 0) {
+        set_ground_surface(static_cast<ed::Surface>(types[static_cast<std::size_t>(i)].value), stage_);
+        OA4_LOG_DEBUG("editor.ui", "ground type: {}", ed::surface_name(surface_));
+    }
+    if (surface_ == ed::Surface::forest && !(raw_ground_ && expert)) {
+        ImGui::TextUnformatted(txt(lang, "Growth stage", "Wachstumsstufe"));
+        if (const int i = picture_list("stages", stages, stage_, thumbs); i >= 0) {
+            set_ground_surface(ed::Surface::forest, stages[static_cast<std::size_t>(i)].value);
+        }
+    }
+    if (raw_ground_ && expert) {
+        ImGui::TextColored(ImVec4(1.0F, 0.8F, 0.3F, 1.0F), "%s",
+                           txt(lang, "Painting the raw stack chosen in the Catalogue panel.",
+                               "Malt den im Katalog gewählten Rohstapel."));
+    }
+    ImGui::TextWrapped("%s", txt(lang,
+                                 "Left button paints on flat land (the stack follows the cell's height); right button "
+                                 "takes the ground type under the pointer.",
+                                 "Linke Taste malt auf ebenem Land (der Stapel folgt der Höhe der Zelle); rechte Taste "
+                                 "übernimmt die Bodenart unter dem Zeiger."));
+    // The catalogue meter: always in expert mode, else only when it gets tight.
+    const ed::CatalogueUsage u = ed::catalogue_usage(doc.map());
+    if (!doc.unlimited_catalogue() && (expert || u.db_used * 10 >= ed::kDbUsable * 9)) {
+        const float f = static_cast<float>(u.db_used) / static_cast<float>(ed::kDbUsable);
+        const std::string label = lang == Lang::de
+                                      ? std::format("Kartenspeicher {} von {} belegt", u.db_used, ed::kDbUsable)
+                                      : std::format("Map memory {} of {} used", u.db_used, ed::kDbUsable);
+        ImGui::ProgressBar(std::min(f, 1.0F), ImVec2(-1.0F, 0.0F), label.c_str());
+    }
 }
 
 bool CataloguePanel::load_source(const std::filesystem::path& folder) {
@@ -149,10 +195,11 @@ void CataloguePanel::ui_stacks(const ed::Document& doc, const std::vector<KnownM
         ImGui::TextColored(ImVec4(0.9F, 0.4F, 0.3F, 1.0F), "%s", error_.c_str());
     }
 
-    // Crop stage (MR bits 14-15) applied after the stack; scatter and coordinate variants need nothing else.
+    // Forest growth stage (MR bits 14-15, read by sprite 0xB8) applied after the stack; scatter and coordinate
+    // variants need nothing else.
     const char* stages[] = {"-", "0", "1", "2", "3"};
     int stage = ground_.crop + 1;
-    if (ImGui::Combo(txt(lang, "Crop stage", "Wachstumsstufe"), &stage, stages, 5)) {
+    if (ImGui::Combo(txt(lang, "Forest growth stage", "Wachstumsstufe (Wald)"), &stage, stages, 5)) {
         ground_.crop = stage - 1;
     }
 
@@ -199,9 +246,14 @@ void CataloguePanel::ui_stacks(const ed::Document& doc, const std::vector<KnownM
 }
 
 void CataloguePanel::draw_buildings(const ed::Document& doc, Lang lang, ed::Strictness strictness,
-                                    ThumbnailCache* thumbs) {
+                                    ThumbnailCache* thumbs, bool expert) {
     using K = ed::Brush::Kind;
-    const std::vector<ChoiceGroup> groups = building_groups(doc.city(), strictness, lang);
+    std::vector<ChoiceGroup> groups = building_groups(doc.city(), strictness, lang);
+    if (!expert) {
+        for (ChoiceGroup& g : groups) {
+            hide_numbers(g.choices);
+        }
+    }
     if (groups.empty() || groups.front().choices.empty()) {
         ImGui::TextDisabled("%s", txt(lang, "No building tables loaded", "Keine Gebäudetabellen geladen"));
     }
@@ -235,6 +287,11 @@ void CataloguePanel::draw_buildings(const ed::Document& doc, Lang lang, ed::Stri
                                  "Linksklick setzt die Auswahl mit ihrer echten Grundfläche auf den Boden unter dem "
                                  "Zeiger (Pinselgröße und Arbeitsebene gelten nicht); Rechtsklick reißt ab."));
     for (std::size_t g = 0; g < groups.size(); ++g) {
+        // building_groups order: 0 player buildings, 1 town high-rises, 2 raw factories, 3 material piles, 4 subsidiary
+        // entries. Simple mode (#71): what the game's building tools build; the town tool has the high-rises.
+        if (!expert && (g == 1 || g == 2 || g == 4)) {
+            continue;
+        }
         const ChoiceGroup& group = groups[g];
         const ImGuiTreeNodeFlags open = g == 0 ? ImGuiTreeNodeFlags_DefaultOpen : ImGuiTreeNodeFlags_None;
         if (!ImGui::CollapsingHeader(std::format("{}###grp{}", group.title, g).c_str(), open)) {

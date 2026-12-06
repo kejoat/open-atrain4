@@ -229,7 +229,13 @@ int picture_list(const char* id, std::span<const Choice> choices, int selected, 
             clicked = static_cast<int>(i);
         }
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-            ImGui::SetTooltip("%s\n%s", c.name.c_str(), c.hint.c_str());
+            std::string tip = c.name;
+            for (const std::string* more : {&c.tip, &c.hint}) {
+                if (!more->empty()) {
+                    tip += "\n" + *more;
+                }
+            }
+            ImGui::SetTooltip("%s", tip.c_str());
         }
         const Thumbnail* t = thumbs != nullptr && !c.build.empty() ? thumbs->get(c.build) : nullptr;
         if (t != nullptr && !t->empty()) {

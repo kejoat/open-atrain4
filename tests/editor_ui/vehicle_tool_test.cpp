@@ -83,7 +83,8 @@ TEST_CASE("vehicle tool: buy, place, reverse, remove, each one undo step", "[edi
     CHECK_FALSE(v.on_map());
     CHECK(doc.history().cursor() == base + 4);
 
-    // Refusals: nothing to remove there, no track there; the status line names the command.
+    // Refusals: nothing to remove there, no track there; the status line names the command (expert mode, #71).
+    shell.set_expert(true);
     CHECK_FALSE(shell.vehicle_click({100, 100}, true));
     tool.settings().mode = editor_ui::VehicleMode::place;
     CHECK_FALSE(shell.vehicle_click({100, 100}));

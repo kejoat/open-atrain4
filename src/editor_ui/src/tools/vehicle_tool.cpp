@@ -177,6 +177,8 @@ const TransportPreview& VehicleTool::preview(const editor::Document& doc, render
         const editor::CommandPreview p = doc.try_command(*c.command);
         cache_.ok = p.result.ok();
         cache_.message = p.result.ok() ? editor::to_string(*c.command) : p.result.message;
+        cache_.command = c.command;
+        cache_.result = p.result;
     }
     cache_.cells.push_back(cell);
     // The selected vehicle's cars, so the slot's train is easy to find on the map.

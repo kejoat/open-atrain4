@@ -1053,6 +1053,20 @@ int run_editor_mode(const Options& o, const oa4::app::UserDirs& dirs, oa4::platf
                 if (!oa4::app::save_settings(config_file, s, &error)) {
                     OA4_LOG_WARN("app", "DOSBox drive C not stored: {}", error);
                 }
+            },
+        .expert = stored.editor_expert,
+        .on_expert_changed =
+            [use_user_dir, config_file](bool on) {
+                if (!use_user_dir) {
+                    return;
+                }
+                bool found = false;
+                oa4::app::Settings s = oa4::app::load_settings(config_file, found);
+                s.editor_expert = on;
+                std::string error;
+                if (!oa4::app::save_settings(config_file, s, &error)) {
+                    OA4_LOG_WARN("app", "editor expert mode not stored: {}", error);
+                }
             }};
     return oa4::editor_ui::run_editor(window, res, config,
                                       {.open = o.editor_folder,

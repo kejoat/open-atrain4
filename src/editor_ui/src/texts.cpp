@@ -48,7 +48,7 @@ constexpr std::array<Entry, static_cast<std::size_t>(Str::count_)> kTexts{{
     {"Gelände", "Terrain"},
     {"Boden", "Ground"},
     {"Gebäude", "Buildings"},
-    {"Hochhäuser", "Towers"},
+    {"Stadt", "Town"},
     {"Gleise", "Rail"},
     {"Straßen", "Roads"},
     {"Bahnhöfe", "Stations"},
@@ -124,6 +124,9 @@ constexpr std::array<Entry, static_cast<std::size_t>(Str::count_)> kTexts{{
      "Maps derived from original maps stay local: no mod package (E5)."},
     {"DOSBox ignoriert Startgeld und -datum; der SAVnn-Export übernimmt sie.",
      "DOSBox ignores start cash and date; the SAVnn export carries them."},
+    {"Expertenmodus", "Expert mode"},
+    {"Experte", "Expert"},
+    {"Was ist hier?", "What is here?"},
 }};
 
 }  // namespace

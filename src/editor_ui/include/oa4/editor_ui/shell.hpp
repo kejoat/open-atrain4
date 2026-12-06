@@ -23,6 +23,7 @@
 #include "oa4/editor/autosave.hpp"
 #include "oa4/editor/document.hpp"
 #include "oa4/editor/export.hpp"
+#include "oa4/editor/ground.hpp"
 #include "oa4/editor_ui/ghost.hpp"
 #include "oa4/editor_ui/panels/catalogue_panel.hpp"
 #include "oa4/editor_ui/picture_list.hpp"
@@ -68,6 +69,10 @@ struct EditorConfig {
     // DOSBox drive C for "Copy to DOSBox" (e.g. original/drive_c); the app stores changes made in the dialog.
     std::filesystem::path dosbox_drive_c{};
     std::function<void(const std::filesystem::path&)> on_dosbox_drive_c_changed{};
+    // #71: expert mode (View > Expert mode, Ctrl+E) - raw stacks, hex fields, the strictness choice, the catalogue
+    // panel and the inspector. Off = the simple mode for players. The app stores changes.
+    bool expert = false;
+    std::function<void(bool)> on_expert_changed{};
 };
 
 // A validation message with its cell (filled by the validator, M9.10).
@@ -131,10 +136,16 @@ public:
     void end_stroke();
     bool undo();
     bool redo();
-    // Ground / building tool (M9.5): one paint click on `cell` with the catalogue panel's brush of the current tool
-    // (the ground tool covers the brush area, the building tool the cell), inside the current stroke or as one step.
-    // Refusals ("catalogue full" with the counts) go to the status line.
+    // Ground / building / town tool (M9.5, #71): one paint click on `cell` inside the current stroke or as one step.
+    // The ground tool paints its ground type (expert mode: or the raw catalogue stack) over the brush area, the town
+    // tool its houses or blocks, the building tool the chosen building on the cell. Refusals go to the status line in
+    // plain words (expert mode: with the technical message).
     void paint(render::Point cell);
+    // Ground tool, right button (#71 item 2): takes the ground type (and the forest's stage) under the pointer; expert
+    // mode with a raw stack: the raw stack. Says in the status line what is there instead.
+    void pick_ground(render::Point cell);
+    // Town tool, right button on houses or blocks: open land again over the brush area (one step).
+    void clear_town(render::Point cell);
     // Building tool, right click: demolishes the building at `cell` (free mode).
     void demolish(render::Point cell);
     [[nodiscard]] CataloguePanel& catalogue() noexcept { return catalogue_; }
@@ -195,6 +206,16 @@ public:
     [[nodiscard]] int ui_scale_percent() const noexcept;
     void set_language(Lang lang) noexcept { lang_ = lang; }
     [[nodiscard]] Lang language() const noexcept { return lang_; }
+    // #71 item 1: simple mode (false, the default) or expert mode; leaving expert mode returns to the game's rules.
+    [[nodiscard]] bool expert() const noexcept { return expert_; }
+    void set_expert(bool on);
+    // True when the current tool (and its choice) paints with the brush: terrain, ground, town houses (#71 item 11).
+    [[nodiscard]] bool uses_brush() const noexcept;
+    // Why a click of the current tool at the cursor would be refused, in plain words (expert mode: with the technical
+    // message); empty when it would work or nothing is under the pointer (#71 item 8).
+    [[nodiscard]] std::string pointer_reason() const;
+    // The Select tool's "what is here?" for `cell` in words (#71 item 16).
+    [[nodiscard]] std::string cell_text(render::Point cell) const;
     void set_markers(std::vector<Marker> markers);
     void apply(const Shortcut& s);
 
@@ -233,6 +254,17 @@ private:
     };
     [[nodiscard]] const BuildPreview& building_preview(render::Point cell) const;
     mutable BuildPreview build_preview_{};
+    mutable std::string tower_reason_key_{};  // pointer_reason of the town tool's high-rise (cached dry run)
+    mutable std::string tower_reason_{};
+    // A refused command in plain words (expert mode: with its message).
+    [[nodiscard]] std::string refusal(const editor::Result& r) const;
+    // The ground type or town house a paint click puts down, nullopt for the other tools (and raw stacks).
+    [[nodiscard]] std::optional<editor::Surface> painted_surface() const noexcept;
+    [[nodiscard]] editor::SurfacePlan surface_plan(render::Point cell, editor::Surface s) const;
+    [[nodiscard]] std::string surface_reason(const editor::SurfacePlan& p, render::Point cell) const;
+    bool paint_surface(render::Point cell, editor::Surface s);
+    // The town tool's own rule for a high-rise at `cell` (flat land in simple mode); empty = none.
+    [[nodiscard]] std::string tower_refusal(render::Point cell, bool remove) const;
     void update_ghost();
     void replace_document(std::unique_ptr<editor::Document> doc, std::filesystem::path folder, bool read_only);
     void set_status(Str what, const std::string& detail = {});
@@ -262,6 +294,7 @@ private:
     EditorConfig config_;
     Lang lang_;
     int ui_scale_ = 0;
+    bool expert_ = false;
     float display_scale_ = 1.0F;
     int display_height_ = 0;  // pixel height of the window's display, 0 = unknown
     std::unique_ptr<render::MapRenderer> renderer_;

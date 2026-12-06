@@ -55,6 +55,8 @@ std::optional<Shortcut> shortcut(const Chord& c, Tool active) noexcept {
                 return c.shift ? std::nullopt : std::optional{act(Action::new_blank)};
             case 'G':
                 return c.shift ? std::nullopt : std::optional{act(Action::toggle_grid)};
+            case 'E':
+                return c.shift ? std::nullopt : std::optional{act(Action::toggle_expert)};
             default:
                 return std::nullopt;
         }

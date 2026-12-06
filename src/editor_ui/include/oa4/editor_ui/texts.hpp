@@ -112,6 +112,9 @@ enum class Str : std::uint16_t {
     validation_blocking,
     export_local_only,
     export_save_hint,
+    view_expert,   // #71: Ansicht > Expertenmodus
+    expert_badge,  // the status mark while expert mode is on
+    panel_info,    // the Inspector panel in simple mode ("what is here?")
     count_,
 };
 

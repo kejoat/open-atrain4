@@ -67,11 +67,16 @@ TEST_CASE("transport tools: a drag is one undo step, the right button removes", 
     REQUIRE(shell.undo());
     CHECK(doc.state_hash() == blank_hash);
 
-    // The road tool drags only along the axes; a refused start reaches the status line and adds no step.
+    // The road tool drags only along the axes; a refused start reaches the status line and adds no step: in words,
+    // the command's own message only in expert mode (#71).
     shell.set_tool(editor_ui::Tool::road);
     shell.transport_tool().settings().road = editor_ui::TrackMode::bridge;
     CHECK_FALSE(shell.transport_drag({60, 60}, {60, 66}));  // bridges need level 4 or higher
     CHECK(doc.history().cursor() == 0);
+    CHECK(shell.status().find("track_drag") == std::string::npos);
+    CHECK_FALSE(shell.status().empty());
+    shell.set_expert(true);
+    CHECK_FALSE(shell.transport_drag({60, 60}, {60, 66}));
     CHECK(shell.status().find("track_drag") != std::string::npos);
 }
 
@@ -97,6 +102,7 @@ TEST_CASE("transport tools: portals and raw pieces need the format tier", "[edit
     editor_ui::EditorShell shell(res, {.autosave = false});
     shell.new_blank(1);
     shell.set_tool(editor_ui::Tool::rail);
+    shell.set_expert(true);  // portals, raw pieces and the strictness choice are expert-mode tools (#71)
     auto& doc = *shell.document();
     auto& s = shell.transport_tool().settings();
     s.rail = editor_ui::TrackMode::portal;
@@ -170,9 +176,9 @@ TEST_CASE("transport tools: a small station keeps its size (#66)", "[editor_ui][
     s.station_type = 1;  // small (country) station: window 85 without stage buttons
     REQUIRE(shell.transport_click(cursor));
     s.station = editor_ui::StationMode::expand;
-    // Game rules: neither EXPAND nor REDUCE.
+    // Game rules: neither EXPAND nor REDUCE (the reason in words).
     CHECK_FALSE(shell.transport_click(row));
-    CHECK(shell.status().find("keeps its size") != std::string::npos);
+    CHECK(shell.status().find("behält seine Größe") != std::string::npos);
     CHECK(doc.network().stations.byte(0, 0x3A) == 0x01);
     // Format only: still no EXPAND (no shipped map has one) ...
     s.strictness = editor::Strictness::format_only;

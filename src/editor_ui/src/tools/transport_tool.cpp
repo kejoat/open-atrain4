@@ -11,6 +11,7 @@
 #include "oa4/editor/document.hpp"
 #include "oa4/editor_ui/choices.hpp"
 #include "oa4/editor_ui/picture_list.hpp"
+#include "oa4/editor_ui/plain.hpp"
 #include "oa4/formats/font.hpp"
 
 namespace oa4::editor_ui {
@@ -170,25 +171,33 @@ bool TransportTool::rotate(int dir) noexcept {
     return true;
 }
 
-std::string TransportTool::reason(const TransportPreview& p, Lang lang) {
+std::string TransportTool::reason(const TransportPreview& p, Lang lang, bool expert) {
     if (p.ok) {
         return {};
     }
+    std::string plain;
     if (p.message.find("keeps its size") != std::string::npos) {
-        return pick(kSmallStation, lang);
-    }
-    if (p.message.find("format only") != std::string::npos) {
-        return pick(kNeedsFormatTier, lang);
-    }
-    if (!p.station) {
-        return p.message;
-    }
-    for (const auto& [code, text] : kStationCodes) {
-        if (code == p.code) {
-            return pick(text, lang);
+        plain = pick(kSmallStation, lang);
+    } else if (p.message.find("format only") != std::string::npos) {
+        plain = pick(kNeedsFormatTier, lang);
+    } else if (p.message == kNothing.en) {
+        plain = pick(kNothing, lang);
+    } else if (p.message == kNoStation.en) {
+        plain = pick(kNoStation, lang);
+    } else if (p.station && p.code != 0) {
+        for (const auto& [code, text] : kStationCodes) {
+            if (code == p.code) {
+                plain = pick(text, lang);
+            }
         }
     }
-    return p.message;
+    if (plain.empty() && p.command) {
+        plain = plain_refusal(p.result, lang);
+    }
+    if (plain.empty()) {
+        plain = p.message;  // a tool's own refusal without a command (already in words)
+    }
+    return with_detail(std::move(plain), p.message, expert);
 }
 
 bool TransportTool::drags(Tool tool) const noexcept {
@@ -297,6 +306,7 @@ const TransportPreview& TransportTool::preview(const editor::Document& doc, Tool
     cache_.command = c.command;
     const editor::CommandPreview p = doc.try_command(*c.command);
     cache_.ok = p.result.ok();
+    cache_.result = p.result;
     cache_.message = p.result.ok() ? editor::to_string(*c.command) : p.result.message;
     cache_.code = p.result.ok() ? 0 : p.result.sim.code;
     for (const MapCell cell : p.cells) {
@@ -314,21 +324,29 @@ const TransportPreview& TransportTool::preview(const editor::Document& doc, Tool
 }
 
 std::optional<editor::Command> TransportTool::ui_panel(Tool tool, Lang lang, const editor::Document* doc,
-                                                       ThumbnailCache* thumbs) {
+                                                       ThumbnailCache* thumbs, bool expert) {
     std::optional<editor::Command> out;
-    ImGui::TextUnformatted(pick(kStrictness, lang));
-    if (ImGui::RadioButton(pick(kGameRules, lang), settings_.strictness == Strictness::game_rules)) {
-        settings_.strictness = Strictness::game_rules;
+    if (expert) {
+        ImGui::TextUnformatted(pick(kStrictness, lang));
+        if (ImGui::RadioButton(pick(kGameRules, lang), settings_.strictness == Strictness::game_rules)) {
+            settings_.strictness = Strictness::game_rules;
+        }
+        ImGui::SameLine();
+        if (ImGui::RadioButton(pick(kFormatOnly, lang), settings_.strictness == Strictness::format_only)) {
+            settings_.strictness = Strictness::format_only;
+        }
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("%s", pick(kStrictHint, lang));
+        }
+        ImGui::Separator();
     }
-    ImGui::SameLine();
-    if (ImGui::RadioButton(pick(kFormatOnly, lang), settings_.strictness == Strictness::format_only)) {
-        settings_.strictness = Strictness::format_only;
-    }
-    if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("%s", pick(kStrictHint, lang));
-    }
-    ImGui::Separator();
     const bool format = settings_.strictness == Strictness::format_only;
+    const auto numbers = [expert](std::vector<Choice> c) {
+        if (!expert) {
+            hide_numbers(c);
+        }
+        return c;
+    };
     if (tool == Tool::rail || tool == Tool::road) {
         TrackMode& mode = tool == Tool::rail ? settings_.rail : settings_.road;
         for (std::size_t i = 0; i < kTrackModes.size(); ++i) {
@@ -337,6 +355,9 @@ std::optional<editor::Command> TransportTool::ui_panel(Tool tool, Lang lang, con
                 continue;
             }
             const bool needs_format = m == TrackMode::portal || m == TrackMode::piece;
+            if (needs_format && !expert) {
+                continue;  // format-only edits live in expert mode (#71 item 14)
+            }
             ImGui::BeginDisabled(needs_format && !format);
             if (ImGui::RadioButton(pick(kTrackModes[i], lang), mode == m)) {
                 mode = m;
@@ -345,7 +366,7 @@ std::optional<editor::Command> TransportTool::ui_panel(Tool tool, Lang lang, con
         }
         if (mode == TrackMode::slope) {
             ImGui::TextUnformatted(pick(kSlopeVariant, lang));
-            const std::vector<Choice> slopes = slope_choices(tool == Tool::road, lang);
+            const std::vector<Choice> slopes = numbers(slope_choices(tool == Tool::road, lang));
             if (const int i = picture_list("slopes", slopes, find_choice(slopes, settings_.slope_variant), thumbs);
                 i >= 0) {
                 settings_.slope_variant = slopes[static_cast<std::size_t>(i)].value;
@@ -365,7 +386,7 @@ std::optional<editor::Command> TransportTool::ui_panel(Tool tool, Lang lang, con
             ImGui::EndChild();
         }
         ImGui::TextWrapped("%s", pick(kTrackHint, lang));
-        if (doc != nullptr && ImGui::Button(pick(kRepair, lang))) {
+        if (expert && doc != nullptr && ImGui::Button(pick(kRepair, lang))) {
             out = editor::RepairJunctions{};
         }
         return out;
@@ -390,7 +411,7 @@ std::optional<editor::Command> TransportTool::ui_panel(Tool tool, Lang lang, con
         const bool bus = settings_.station == StationMode::bus_stop;
         std::int32_t& type = bus ? settings_.stop_type : settings_.station_type;
         ImGui::TextUnformatted(pick(bus ? kStopType : kType, lang));
-        const std::vector<Choice> types = station_choices(doc->network().tables, bus, lang);
+        const std::vector<Choice> types = numbers(station_choices(doc->network().tables, bus, lang));
         if (const int i = picture_list(bus ? "stops" : "stations", types, find_choice(types, type), thumbs); i >= 0) {
             type = types[static_cast<std::size_t>(i)].value;
         }

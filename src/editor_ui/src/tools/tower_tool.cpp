@@ -21,11 +21,20 @@ struct Text {
     const char* de;
     const char* en;
 };
-constexpr Text kSprite{"Hochhaus", "Tower"};
+constexpr Text kSprite{"Was die Stadt baut", "What the town builds"};
 constexpr Text kBuilt{"Stockwerke gebaut", "Storeys built"};
 constexpr Text kTarget{"Stockwerke Ziel", "Storeys target"};
 constexpr Text kGrowing{"Wächst (Bit 7)", "Growing (bit 7)"};
 constexpr Text kProtect{"Geschützt, im Besitz (Bit 3)", "Protected, owned (bit 3)"};
+constexpr Text kBuiltSimple{"Stockwerke jetzt", "Storeys now"};
+constexpr Text kTargetSimple{"Wächst bis (Stockwerke)", "Grows up to (storeys)"};
+constexpr Text kGrowingSimple{"Wächst weiter", "Keeps growing"};
+constexpr Text kProtectSimple{"Gehört der Spielerfirma", "Owned by the player's company"};
+constexpr Text kHintSimple{"Linke Taste setzt das Hochhaus auf ebenes Land, rechte Taste entfernt es.",
+                           "Left button places the high-rise on flat land, right button removes it."};
+constexpr Text kHouseHint{
+    "Linke Taste malt mit dem Pinsel auf ebenem Land (eine Siedlung), rechte Taste macht daraus wieder freies Land.",
+    "Left button paints with the brush on flat land (a settlement), right button turns it back into open land."};
 constexpr Text kPreview{"Vorschau (Kartenansicht)", "Preview (map view)"};
 constexpr Text kHint{
     "Linke Taste setzt den Turm, rechte Taste entfernt ihn. Ein geschützter Turm bekommt seinen Eintrag in der "
@@ -114,34 +123,61 @@ editor::RemoveTower TowerTool::remove_command(render::Point cell) {
     return {.x = cell.x, .y = cell.y};
 }
 
-void TowerTool::ui_panel(Lang lang, const std::vector<TowerPart>& parts, ThumbnailCache* thumbs) {
+std::optional<editor::Surface> TowerTool::town_surface() const noexcept {
+    switch (settings_.town) {
+        case kTownHouses:
+            return editor::Surface::houses;
+        case kTownApartments:
+            return editor::Surface::apartments;
+        default:
+            return std::nullopt;
+    }
+}
+
+void TowerTool::ui_panel(Lang lang, const std::vector<TowerPart>& parts, ThumbnailCache* thumbs, bool expert) {
     ImGui::TextUnformatted(pick(kSprite, lang));
-    const std::vector<Choice> sprites = tower_choices(lang, settings_.target + 1);
-    if (const int i = picture_list("towers", sprites, find_choice(sprites, settings_.sprite), thumbs); i >= 0) {
-        settings_.sprite = sprites[static_cast<std::size_t>(i)].value;
+    std::vector<Choice> choices = town_choices(lang, expert, settings_.target + 1);
+    if (!expert) {
+        hide_numbers(choices);
+    }
+    const int selected = find_choice(choices, settings_.town != 0 ? settings_.town : settings_.sprite);
+    if (const int i = picture_list("towers", choices, selected, thumbs); i >= 0) {
+        const std::int32_t v = choices[static_cast<std::size_t>(i)].value;
+        settings_.town = v == kTownHouses || v == kTownApartments ? v : 0;
+        if (settings_.town == 0) {
+            settings_.sprite = v;
+        }
         if (editor::tower_category(static_cast<std::uint8_t>(settings_.sprite)) < 0) {
             settings_.protect = false;  // no subsidiary category
         }
+    }
+    if (settings_.town != 0) {
+        ImGui::TextWrapped("%s", pick(kHouseHint, lang));
+        return;
     }
     if (storeys_.fixed) {
         // A landmark: the game's fixed height (#69).
         ImGui::Text(pick(kFixed, lang), storeys_.max);
     } else {
         int built = settings_.built + 1;
-        if (ImGui::SliderInt(pick(kBuilt, lang), &built, 1, storeys_.max)) {
+        if (ImGui::SliderInt(pick(expert ? kBuilt : kBuiltSimple, lang), &built, 1, storeys_.max)) {
             settings_.built = built - 1;
             settings_.target = std::max(settings_.target, settings_.built);  // built <= target (B-TOWER-GROWTH)
         }
         int target = settings_.target + 1;
-        if (ImGui::SliderInt(pick(kTarget, lang), &target, storeys_.min, storeys_.max)) {
+        if (ImGui::SliderInt(pick(expert ? kTarget : kTargetSimple, lang), &target, storeys_.min, storeys_.max)) {
             settings_.target = target - 1;
             settings_.built = std::min(settings_.built, settings_.target);
         }
     }
-    ImGui::Checkbox(pick(kGrowing, lang), &settings_.growing);
+    ImGui::Checkbox(pick(expert ? kGrowing : kGrowingSimple, lang), &settings_.growing);
     ImGui::BeginDisabled(editor::tower_category(static_cast<std::uint8_t>(settings_.sprite)) < 0);
-    ImGui::Checkbox(pick(kProtect, lang), &settings_.protect);
+    ImGui::Checkbox(pick(expert ? kProtect : kProtectSimple, lang), &settings_.protect);
     ImGui::EndDisabled();
+    if (!expert) {
+        ImGui::TextWrapped("%s", pick(kHintSimple, lang));
+        return;
+    }
     ImGui::Text("MA 0x%02X", ma());
     ImGui::Separator();
     ImGui::TextUnformatted(pick(kPreview, lang));
