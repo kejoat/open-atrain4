@@ -224,9 +224,10 @@ render::Point in_window(const app::GameApp& a, std::int32_t x, std::int32_t y) {
 }
 
 std::string last_message(const app::GameApp& a) {
-    REQUIRE_FALSE(a.queued_messages().empty());
+    const std::vector<ui::ResolvedMessage> queued = a.queued_messages();  // a copy since the notice queue (batch 13)
+    REQUIRE_FALSE(queued.empty());
     std::string out;
-    for (const std::string& l : a.queued_messages().back().lines) {
+    for (const std::string& l : queued.back().lines) {
         out += (out.empty() ? "" : " ") + l;
     }
     return out;
