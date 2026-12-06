@@ -4,6 +4,8 @@
 #   2. ask GitHub for a just-in-time (JIT) runner configuration: valid for exactly one job
 #   3. docker run --rm the runner image with it; the container takes one job and exits
 #   4. remove the registration if it is still there (container crashed before a job), repeat
+# At start it also removes offline registrations of this instance (name prefix <host>-<instance>-) that a power loss,
+# a killed VM or a crash left behind, so Settings > Actions > Runners does not fill up with dead entries.
 # The PAT never enters the container: the job only sees its one-time JIT configuration.
 #   run-loop.sh <instance>    (instance number: own container name and own cache volumes per instance)
 # Settings (environment, or /etc/opena4-runner/runner.conf via the systemd unit):
@@ -69,6 +71,26 @@ delete_runner() {
     runner_id=""
 }
 
+# Offline registrations named <host>-<instance>-*: leftovers of earlier runs of this instance (the loop removes its
+# own registration after every job, but not when the VM lost power or the service was killed). Only this instance's
+# prefix: a sibling instance's fresh registration is offline until its container connects.
+remove_stale_registrations() {
+    local prefix page=1 out status ids id name
+    prefix="$(hostname -s)-$instance-"
+    while :; do
+        out="$(api GET "/repos/$repo/actions/runners?per_page=100&page=$page" 2>&1)" || true
+        status="${out##*$'\n'}"; out="${out%$'\n'*}"
+        if [[ "$status" != 200 ]]; then log "cannot list runners for the stale check (HTTP $status)"; return 0; fi
+        ids="$(jq -r --arg p "$prefix" '.runners[] | select(.status == "offline" and (.name | startswith($p))) | "\(.id) \(.name)"' <<<"$out")"
+        while read -r id name; do
+            [[ -n "$id" ]] || continue
+            runner_id="$id"; log "stale registration $name"; delete_runner
+        done <<<"$ids"
+        [[ "$(jq '.runners | length' <<<"$out")" -lt 100 ]] && return 0
+        page=$((page + 1))
+    done
+}
+
 docker_pid=""
 on_stop() {
     log "stopping"
@@ -96,6 +118,7 @@ update_image() {
 mkdir -p "$state_dir"
 labels_json="$(jq -cn --arg l "$labels" '$l | split(",") | map(select(length > 0))')"
 failures=0
+stale_checked=0
 while true; do
     if [[ -e "$drain_file" ]]; then
         log "draining ($drain_file exists): no new registration"
@@ -105,6 +128,7 @@ while true; do
     update_image
     docker image inspect "$image" >/dev/null 2>&1 || { log "image $image missing, retrying in 5 minutes"; sleep 300; continue; }
     if ! read_token; then sleep 300; continue; fi
+    if [[ "$stale_checked" == 0 ]]; then remove_stale_registrations; stale_checked=1; fi
 
     name="$(hostname -s)-$instance-$(date +%s)"
     body="$(jq -cn --arg name "$name" --argjson labels "$labels_json" \

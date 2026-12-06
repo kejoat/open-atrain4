@@ -18,8 +18,7 @@ Windows has no cheap throw-away containers, so the design differs from Linux:
   (section *Daily updates and restart*).
 
 The VM runs **Windows Server 2025** (Desktop Experience) as a free **evaluation**: it works 180 days, then Windows
-shuts itself down every hour. The VM is meant to be temporary; after that install it again (this kit sets it up in
-about an hour) or use a licence. Check the remaining time in an administrator PowerShell with `slmgr /dlv`
+shuts itself down every hour. Then install it again (this kit sets it up in about an hour) or use a licence. Check the remaining time in an administrator PowerShell with `slmgr /dlv`
 (*Timebased activation expiration*); `slmgr /rearm` (then restart) resets it a limited number of times.
 
 ## Step by step
@@ -219,6 +218,6 @@ runs wait for a runner that is not there instead of using GitHub's machines.
 | `setup.ps1` | installs and configures everything; `-SetToken` stores the token; `-Uninstall` removes it all |
 | `tune.ps1` | Windows tuning for a headless build machine (called by `setup.ps1`) |
 | `daily-update.ps1` | morning maintenance (task *OpenA4 Daily Update*, SYSTEM, 05:30): drain → Windows updates → restart |
-| `runner-loop.ps1` | the loop (task *OpenA4 Runner Loop*, SYSTEM): clean up → wait while draining → token → just-in-time registration → fresh runner folder → start the job task → repeat |
+| `runner-loop.ps1` | the loop (task *OpenA4 Runner Loop*, SYSTEM): clean up → wait while draining → token → (at start: remove this VM's offline registrations left by a crash or power loss) → just-in-time registration → fresh runner folder → start the job task → repeat |
 | `runner-job.ps1` | one job as `opena4ci` (task *OpenA4 Runner Job*): refreshes the cached vcpkg, starts the runner |
 | `update-runner.ps1` | downloads the newest GitHub runner (SHA-256 checked) as the template for the job folders |

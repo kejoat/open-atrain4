@@ -611,12 +611,14 @@ The package jobs run with `gh workflow run ci.yml --ref <branch>`; their artifac
 come from `.github/workflows/release.yml`, which runs only for a pushed `v*` tag and creates a **draft** GitHub release
 from `package.yml`'s packages (the release process: [`release.md`](release.md)).
 
-**Self-hosted runners (optional, temporary).** The owner can move the heavy jobs onto his own VMs (kit and step-by-step
+**Self-hosted runners (optional).** The owner can move the heavy jobs onto his own VMs (kit and step-by-step
 setup: [`ci/runner/README.md`](../ci/runner/README.md)). The `changes` job decides with two outputs:
 `linux_self_hosted` is true only when the repository variable `USE_SELF_HOSTED` is `true` **and** the event is a
 `push` or `workflow_dispatch` **and** the repository is `kejoat/open-atrain4`; `windows_self_hosted` the same with
 `USE_SELF_HOSTED_WINDOWS`. Then `linux` and `package-linux` run on the labels `self-hosted, linux, x64, opena4`, and
-`windows` and `package-windows` on `self-hosted, windows, x64, opena4` (a `runs-on` expression); otherwise on
+`windows` and `package-windows` on `self-hosted, windows, x64, opena4` (a `runs-on` expression; the package jobs
+live in `package.yml` and get the two outputs as the inputs `linux-self-hosted` / `windows-self-hosted`, which
+`release.yml` leaves at `false`); otherwise on
 `ubuntu-24.04` / `windows-latest` as before. **Pull requests (also from forks) never use self-hosted runners**, and
 neither do forks of the repository. On a self-hosted runner the steps for hosted machines are skipped
 (`if: runner.environment == 'github-hosted'`: apt installs, `sccache-action`, `actions/cache` restore/save), and
@@ -624,6 +626,8 @@ neither do forks of the repository. On a self-hosted runner the steps for hosted
 `OPENA4_LOCAL_DIR` points `build.sh`/`build.ps1` at a vcpkg folder that is kept between jobs. The runners are
 ephemeral (one just-in-time registration per job: a fresh Docker container on Linux, a fresh runner folder and a
 standard user on Windows), have no access to the home network, and the registration token never reaches a job.
+At start each runner loop removes offline registrations with its own name prefix (leftovers of a power loss or a
+killed VM), so the runner list in the repository settings does not fill up.
 `changes`, `guard`, `format`, `website` and `macos` always stay on GitHub-hosted runners. To switch a VM off, delete
 its variable first; otherwise new runs wait for a runner that is not there.
 

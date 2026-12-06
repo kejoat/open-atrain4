@@ -278,7 +278,7 @@ of using GitHub's machines.
 | `Dockerfile` | runner image: Ubuntu 24.04 (like GitHub's `ubuntu-24.04`), GCC 13, Clang 18 + sanitizer/libFuzzer runtimes, CMake, Ninja, Python 3, sccache, clang-format 21, vcpkg build prerequisites, the GitHub runner (SHA-256 checked); runs as user `runner` |
 | `entrypoint.sh` | inside the container: refreshes the cached vcpkg checkout, starts the runner with its one-time registration |
 | `build-image.sh` | builds the image with the newest runner release (`--if-outdated`: only when needed) |
-| `run-loop.sh` | the loop on the VM: token → just-in-time registration → `docker run --rm` → repeat |
+| `run-loop.sh` | the loop on the VM: token → (at start: remove this instance's offline registrations left by a crash or power loss) → just-in-time registration → `docker run --rm` → repeat |
 | `opena4-runner@.service` | systemd unit for one runner loop (`@1`, `@2`, ...) |
 | `nftables.conf`, `opena4-firewall.service` | the firewall (own table, Docker's rules stay untouched) and its unit |
 | `daily-update.sh`, `opena4-daily-update.service`, `opena4-daily-update.timer` | morning maintenance at 05:00: drain the runners, `apt-get full-upgrade`, Docker cleanup, reboot (step 14) |

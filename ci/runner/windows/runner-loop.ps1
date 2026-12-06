@@ -12,6 +12,8 @@
       4. copy the runner template to a fresh folder C:\opena4-ci\jobs\current and leave the JIT configuration there
       5. start the task "OpenA4 Runner Job" (runner-job.ps1 as the unprivileged user opena4ci) and wait for it
       6. remove the registration if it is still there (the runner never got a job), repeat
+    At start it also removes offline registrations named <computer>-* that a power loss, a killed VM or a crash left
+    behind, so Settings > Actions > Runners does not fill up with dead entries.
     The job user never sees the PAT, only its own one-time JIT configuration. Log: C:\opena4-ci\logs\runner-loop.log.
 #>
 [CmdletBinding()]
@@ -79,6 +81,23 @@ function Remove-Registration([string]$RunnerId, [string]$Token) {
     }
 }
 
+# Offline registrations of this VM (name prefix <computer>-): leftovers of earlier runs that the loop could not remove
+# (power loss, killed VM or task). Runs once at start, before this loop registers anything itself.
+function Remove-StaleRegistrations([string]$Token) {
+    $prefix = ('{0}-' -f $env:COMPUTERNAME).ToLowerInvariant()
+    for ($page = 1; ; $page++) {
+        try { $list = Invoke-GitHub GET "/repos/$Repo/actions/runners?per_page=100&page=$page" $null $Token }
+        catch { Write-Log "cannot list runners for the stale check (HTTP $(Get-HttpStatus $_))"; return }
+        foreach ($r in @($list.runners)) {
+            if ($r.status -eq 'offline' -and ([string]$r.name).StartsWith($prefix)) {
+                Write-Log "stale registration $($r.name)"
+                Remove-Registration ([string]$r.id) $Token
+            }
+        }
+        if (@($list.runners).Count -lt 100) { return }
+    }
+}
+
 # Windows has no throw-away containers: instead every job gets a fresh runner folder (with the work folder inside),
 # and everything the last job left behind is removed first.
 function Reset-Workspace {
@@ -132,6 +151,7 @@ function Wait-JobTask {
 
 Write-Log "runner loop started (repo $Repo, labels $($Labels -join ','))"
 $failures = 0
+$staleChecked = $false
 $lastUpdate = [datetime]::MinValue
 while ($true) {
     $token = $null; $runnerId = $null
@@ -143,6 +163,7 @@ while ($true) {
         Reset-Workspace
         Wait-Drain
         $token = Read-Token
+        if (-not $staleChecked) { Remove-StaleRegistrations $token; $staleChecked = $true }
 
         $name = ('{0}-{1}' -f $env:COMPUTERNAME, [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()).ToLowerInvariant()
         $body = @{ name = $name; runner_group_id = 1; labels = $Labels; work_folder = '_work' }
