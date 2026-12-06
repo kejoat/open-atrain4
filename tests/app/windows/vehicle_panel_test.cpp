@@ -271,6 +271,7 @@ TEST_CASE("vehicle panel: hit tables of the stages", "[app][windows][vehicle-pan
         CHECK(hit_id(tables, {509, 190}) == train_event(2));
         CHECK(hit_id(tables, {507, 190}) == -1);  // the gap between two cells
         CHECK(hit_id(tables, {540, 300}) == 0xDF);
+        CHECK(hit_id(tables, {480 + 56, 170}) == 0xDC);  // TRAIN is x_sat + 8..56 at stage 3
     }
     {
         Panel p({640, 480}, 2);  // stage 2: two columns, only TRAIN / BUS toggle button 0xDC, no info
@@ -280,6 +281,10 @@ TEST_CASE("vehicle panel: hit tables of the stages", "[app][windows][vehicle-pan
         CHECK(app::table_reports(*tables[0], 0xDC));
         CHECK_FALSE(app::table_reports(*tables[0], 0xDD));
         CHECK_FALSE(app::table_reports(*tables[0], 0xDF));
+        // TRAIN is x_sat + 8..46 at stage 2 (3df6:0096), not 8..56 as at stage 3.
+        CHECK(hit_id(tables, {544 + 46, 170}) == 0xDC);
+        CHECK(hit_id(tables, {544 + 47, 170}) != 0xDC);
+        CHECK(hit_id(tables, {544 + 56, 170}) != 0xDC);
         const std::int32_t x = 544 + 8;  // x_sat of stage 2
         CHECK(p.ctx.px(x, 188) == 0xCB);
         CHECK(p.ctx.px(x + 20, 188) == 0x0B);

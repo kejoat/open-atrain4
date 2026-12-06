@@ -578,7 +578,7 @@ the buttons below it stay in the right 48-pixel column at every stage:
 | 0x95 | 2–16 × 131–153 | satellite larger (stage + 1, maximum 3) |
 | 0x9D | 18–x2 × 23–143 | satellite map (x2 = 35/75/138 by stage): hover rectangle, click moves the view |
 | 0x9E | 18–x2 × 145–152 | satellite scroll bar: hover thumb, click sets the scroll offset |
-| 0xDC / 0xDD | 8–56 / 58–106 × 167–184 | TRAIN / BUS choice for the number grid (only stage ≥ 2 resp. 3) |
+| 0xDC / 0xDD | 8–56 (stage 2: 8–46) / 58–106 × 167–184 | TRAIN / BUS choice for the number grid (only stage ≥ 2 resp. 3) |
 | 0x164… | grids 1 × 6 cells (19 × 15, gap 1) at x 8, 28, 48, 68, 88, y 188 | vehicle numbers 1–30 (follow a vehicle, `1177:2f66`) |
 | 0xDF | 58–106 × 289–306 | the vehicle info box: a click only redraws the number grid and the info (section 10) |
 | 0x37 0x38 0x39 | 7–16, 19–28, 32–41 × 184–206 (origin 592) | pad: up-left, up, up-right |

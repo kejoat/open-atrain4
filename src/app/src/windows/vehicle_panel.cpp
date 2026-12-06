@@ -93,6 +93,12 @@ constexpr std::int32_t kInfoY1 = 289;
 constexpr std::int32_t kInfoY2 = 306;
 constexpr std::int32_t kRightColumn = 48;  // the buttons and the pad stay in the right 48 pixels
 
+// Right edge of the TRAIN button: the per-stage patch (3df6:0096) enables x_sat + 8..46 at stage 2 (the panel is only
+// 96 pixels wide there) and 8..56 at stage 3 (ui.md 4.4). The mark recolours the same box.
+constexpr std::int32_t train_button_right(int stage) noexcept {
+    return stage == 2 ? 46 : 56;
+}
+
 constexpr int kTrainSlots = 30;
 constexpr int kBusSlots = 20;
 
@@ -197,7 +203,8 @@ private:
             return;
         }
         ui::HitTable t;
-        t.push_back(ui::make_box(ui::kHitAbsolute, kEvTrains, g.x + 8, kButtonY1, g.x + 56, kButtonY2));
+        t.push_back(ui::make_box(ui::kHitAbsolute, kEvTrains, g.x + 8, kButtonY1, g.x + train_button_right(g.stage),
+                                 kButtonY2));
         if (g.stage >= 3) {
             t.push_back(ui::make_box(ui::kHitAbsolute, kEvBuses, g.x + 58, kButtonY1, g.x + 106, kButtonY2));
             t.push_back(ui::make_box(ui::kHitAbsolute, kEvInfo, g.x + 58, kInfoY1, g.x + 106, kInfoY2));
@@ -286,7 +293,7 @@ private:
     // 1822:1362 on the choice buttons and the number cells.
     void draw_marks(ui::Desktop& desk, const Geometry& g) const {
         render::Framebuffer8& fb = desk.canvas().framebuffer();
-        mark(fb, {g.x + 8, kButtonY1, 49, kButtonY2 - kButtonY1 + 1}, !buses_);
+        mark(fb, {g.x + 8, kButtonY1, train_button_right(g.stage) - 8 + 1, kButtonY2 - kButtonY1 + 1}, !buses_);
         if (g.stage >= 3) {
             mark(fb, {g.x + 58, kButtonY1, 49, kButtonY2 - kButtonY1 + 1}, buses_);
         }
