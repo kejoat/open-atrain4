@@ -58,6 +58,30 @@ import a4patch  # noqa: E402
 DOSBOX = REPO / 'local' / 'tools' / 'dosbox-staging-linux' / 'dosbox'
 CUE = REPO / 'original' / 'image' / 'AIV.cue'
 ROOT = REPO / 'local' / 'headless'
+RUN = REPO / 'local' / 'run'
+
+
+def agent_tag() -> str:
+    """Process tag for local/run PID files: env OPENA4_AGENT, else the worktree folder name (local/wt/<tag>), else main."""
+    if os.environ.get('OPENA4_AGENT'):
+        return os.environ['OPENA4_AGENT']
+    here = Path(__file__).resolve()
+    for p in here.parents:
+        if p.parent.name == 'wt' and p.parent.parent.name == 'local':
+            return p.name
+    return 'main'
+
+
+def write_pidfile(inst, kind: str, pid: int, tag: str):
+    """local/run/<tag>/<pid>.json (WSL pid + instance number) so the Windows-side process tool can attribute it."""
+    try:
+        d = RUN / tag
+        d.mkdir(parents=True, exist_ok=True)
+        (d / f'{pid}.json').write_text(json.dumps({
+            'pid': pid, 'tag': tag, 'kind': kind, 'os': 'wsl', 'instance': inst.id, 'cmd': ' '.join(sys.argv),
+            'started': time.strftime('%Y-%m-%dT%H:%M:%S%z'), 'parent_pid': os.getppid(), 'worktree': str(REPO)}))
+    except OSError as e:
+        log.warning('cannot write PID file for %s %d: %s', kind, pid, e)
 
 # Overrides on top of original/dosbox-a4.conf or dosbox-test.conf. nosound keeps the emulated Sound Blaster (the
 # game's sound setup and timing stay as on Windows) but opens no audio device; SDL_AUDIODRIVER=dummy is set too.
@@ -385,8 +409,10 @@ def cmd_start(a):
     inst.state_file.unlink(missing_ok=True)
     pid = spawn(['Xvfb', inst.display, '-screen', '0', f'{SCREEN[0]}x{SCREEN[1]}x24', '-nolisten', 'tcp',
                  '-noreset'], inst, 'xvfb.log')
+    tag = agent_tag()
     inst.save_state(id=a.id, display=inst.display, port=inst.port, xvfb_pid=pid, started=time.strftime('%F %T'),
-                    exe=exe_state)
+                    exe=exe_state, tag=tag)
+    write_pidfile(inst, 'headless-xvfb', pid, tag)
     # WSLg mounts /tmp/.X11-unix read-only, so Xvfb only gets its abstract socket; Xlib clients use that
     wait_for(lambda: display_in_use(a.id) or not inst.xvfb_alive(), 10, f'Xvfb on {inst.display}')
     if not inst.xvfb_alive():
@@ -413,6 +439,7 @@ def cmd_a4(a):
         cmd += ['-c', r'cd \INFOGRAM\A4', '-c', '_', '-c', 'exit']
     pid = spawn(cmd, inst, 'dosbox.log')
     inst.save_state(dosbox_pid=pid, mode=a.mode)
+    write_pidfile(inst, 'headless-dosbox', pid, inst.state().get('tag') or agent_tag())
 
     def api_up():
         if not inst.dosbox_alive():
@@ -616,6 +643,9 @@ def stop_instance(inst: Instance):
     # SDL turns SIGTERM into a quit event: DOSBox shuts down cleanly (closes files, the REST server)
     stop_pid(s.get('dosbox_pid'), 'dosbox', 10)
     stop_pid(s.get('xvfb_pid'), 'Xvfb', 5)
+    for key in ('dosbox_pid', 'xvfb_pid'):
+        if s.get(key):
+            (RUN / (s.get('tag') or agent_tag()) / f'{s[key]}.json').unlink(missing_ok=True)
     inst.state_file.unlink(missing_ok=True)
     print(f'instance {inst.id}: stopped')
 

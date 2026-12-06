@@ -20,6 +20,8 @@
 $ErrorActionPreference = 'Stop'
 $Distro = if ($env:A4_WSL_DISTRO) { $env:A4_WSL_DISTRO } else { 'Ubuntu' }
 
+# Pass the process tag (see docs/building.md, OPENA4_AGENT) into WSL
+if ($env:OPENA4_AGENT) { $env:WSLENV = if ($env:WSLENV) { "$env:WSLENV`:OPENA4_AGENT" } else { 'OPENA4_AGENT' } }
 $script = Join-Path $PSScriptRoot 'a4headless.py'
 # C:\x\y -> /mnt/c/x/y (WSL's default automount)
 $wslPath = '/mnt/' + $script.Substring(0, 1).ToLower() + ($script.Substring(2) -replace '\\', '/')

@@ -500,6 +500,14 @@ junctions are needed. The build folder stays inside the worktree (`local/build/<
 collide. Set `OPENA4_LOCAL_DIR` to use another tools/cache folder; `-Verbose` (`VERBOSE=1` for `build.sh`) prints the
 chosen paths.
 
+**Process tags.** With several parallel sessions, a dead session can leave build or test processes behind.
+`build.ps1`, `build.sh` and the headless DOSBox tool (`original/tools/headless`) therefore tag their process trees: the
+tag is the environment variable `OPENA4_AGENT` (default: the `-BuildDir` folder name, else the worktree folder name,
+else `main`; it is exported to child processes). While a build runs, `local/run/<tag>/<pid>.json` records `pid`, `tag`,
+`kind`, `cmd`, `started`, `parent_pid` and `worktree` (headless DOSBox instances also the WSL pid and instance number);
+the file is removed on normal exit. A process in `local/run/` whose owner is gone can be recognised and stopped without
+touching anyone else's work.
+
 All targets compile with warnings as errors; `.clang-format` and `.clang-tidy` define formatting and static analysis.
 
 Third-party libraries come from vcpkg (`vcpkg.json`): spdlog, cpptrace, Catch2, libFLAC (BSD-3-Clause, with

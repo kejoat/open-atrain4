@@ -53,6 +53,28 @@ function Get-LocalDir {
 $Local = Get-LocalDir
 Write-Verbose "tools/cache dir: $Local"
 
+# Process tag (= worktree / build dir name): env OPENA4_AGENT, else the -BuildDir folder, else the worktree folder.
+# A PID file local\run\<tag>\<pid>.json lets the local process tool attribute (and clean up) this build's process tree.
+function Get-Tag {
+    if ($env:OPENA4_AGENT) { return $env:OPENA4_AGENT }
+    if ($BuildDir) { $leaf = Split-Path -Leaf $BuildDir.TrimEnd('\', '/'); if ($leaf) { return $leaf } }
+    if ((Split-Path -Leaf (Split-Path -Parent $Repo)) -eq 'wt') { return Split-Path -Leaf $Repo }
+    return 'main'
+}
+$PidFile = $null
+try {
+    $Tag = Get-Tag
+    $env:OPENA4_AGENT = $Tag   # children (and nested tools) inherit it
+    $runDir = Join-Path $Local "run\$Tag"
+    New-Item -ItemType Directory -Force $runDir | Out-Null
+    $PidFile = Join-Path $runDir "$PID.json"
+    $parent = (Get-CimInstance Win32_Process -Filter "ProcessId=$PID" -ErrorAction SilentlyContinue).ParentProcessId
+    [ordered]@{ pid = $PID; tag = $Tag; kind = 'build.ps1'; os = 'win'; cmd = [Environment]::CommandLine
+                started = (Get-Date).ToString('o'); parent_pid = $parent; worktree = $Repo } |
+        ConvertTo-Json | Set-Content -Path $PidFile -Encoding utf8
+    Write-Verbose "tag $Tag, PID file $PidFile"
+} catch { Write-Warning "cannot write the process PID file: $_"; $PidFile = $null }
+
 function Invoke-Step([string]$exe, [string[]]$argv) {
     Write-Verbose "$exe $($argv -join ' ')"
     & $exe @argv
@@ -114,4 +136,5 @@ try {
     Write-Host "done: $Action ($Preset)"
 } finally {
     Pop-Location
+    if ($PidFile) { Remove-Item $PidFile -ErrorAction SilentlyContinue }
 }

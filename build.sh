@@ -32,6 +32,23 @@ else
 fi
 dir_default="$repo/local/build/$preset"   # build output stays per worktree
 [[ -n "${VERBOSE:-}" ]] && echo "tools/cache dir: $local_dir" >&2
+
+# Process tag (= worktree / build dir name): env OPENA4_AGENT, else the build dir, else the worktree folder.
+# A PID file local/run/<tag>/<pid>.json lets the local process tool attribute (and clean up) this build's process tree.
+if [[ -n "${OPENA4_AGENT:-}" ]]; then tag="$OPENA4_AGENT"
+elif [[ -n "${3:-}" ]]; then tag="$(basename "${3%/}")"
+elif [[ "$(basename "$(dirname "$repo")")" == wt ]]; then tag="$(basename "$repo")"
+else tag=main; fi
+export OPENA4_AGENT="$tag"
+json_esc() { local v="${1//\\/\\\\}"; printf '%s' "${v//\"/\\\"}"; }
+if mkdir -p "$local_dir/run/$tag" 2>/dev/null; then
+    pidfile="$local_dir/run/$tag/$$.json"
+    printf '{"pid": %s, "tag": "%s", "kind": "build.sh", "os": "wsl", "cmd": "%s", "started": "%s", "parent_pid": %s, "worktree": "%s"}\n' \
+        "$$" "$(json_esc "$tag")" "$(json_esc "$0 $*")" "$(date -Iseconds)" "$PPID" "$(json_esc "$repo")" > "$pidfile" || pidfile=
+    [[ -n "$pidfile" ]] && trap 'rm -f "$pidfile"' EXIT
+else
+    echo "warning: cannot create $local_dir/run/$tag (no PID file)" >&2
+fi
 vcpkg="$local_dir/tools/vcpkg"
 dir="${3:-$dir_default}"   # own build folder allows parallel builds
 

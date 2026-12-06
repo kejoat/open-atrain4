@@ -63,6 +63,7 @@ STATUS.md
 .ignore
 .env.example
 scripts/link-skills.ps1
+scripts/procs.ps1
 scripts/scan-third-party.py
 original/summary.md
 
