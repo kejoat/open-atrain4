@@ -31,6 +31,8 @@ constexpr std::uint8_t kWhite = ui::colour::white;  // 0xBF
 // 1e54:0c40: the footprint's border is drawn with 2965:3c8f in colour 2, mode 8 (XOR; drawing it again erases it),
 // so the outline shows as the palette neighbours of the map pixels (dark on the grey roads, capture tools/19).
 constexpr std::uint8_t kOutlineXor = 0x02;
+// The drag previews (454e:184a track line, 2282:2b6a land rectangle) draw their lines in colour 0x0F, mode 8.
+constexpr std::uint8_t kLineXor = 0x0F;
 
 // Cell centre on one level plane (32 x 16 diamonds, odd rows shifted by half a cell).
 std::pair<std::int64_t, std::int64_t> plane_xy(ScreenCell c) noexcept {
@@ -241,6 +243,181 @@ std::vector<render::Point> MapToolWindow::cell_pixels(WindowContext& ctx, const 
     return map_cell_pixels(ctx, map_cells, kPlaneLevel, fill, map_clip(ctx));
 }
 
+namespace {
+
+// Points of the XOR lines 2965:3c8f draws one after the other: a pixel two lines share is flipped twice.
+std::vector<render::Point> xor_line_points(std::span<const std::array<render::Point, 2>> segments) {
+    std::vector<render::Point> points;
+    for (const auto& s : segments) {
+        line_points(s[0], s[1], points);
+    }
+    std::sort(points.begin(), points.end(),
+              [](render::Point a, render::Point b) { return a.y != b.y ? a.y < b.y : a.x < b.x; });
+    std::vector<render::Point> odd;
+    for (std::size_t i = 0; i < points.size();) {
+        std::size_t j = i;
+        while (j < points.size() && points[j] == points[i]) {
+            ++j;
+        }
+        if ((j - i) % 2 == 1) {
+            odd.push_back(points[i]);
+        }
+        i = j;
+    }
+    return odd;
+}
+
+// 454e:184a: the line offsets per direction (DS:0x4BD2 index by the signs of start - end, DS:0x4BE4 entries a, b, c,
+// d); index 4 (start = end) reads the entry before the table, the last four index words 6, 3, 4, 5.
+constexpr std::array<int, 9> kDragLineIndex{1, 0, 7, 2, -1, 6, 3, 4, 5};
+constexpr std::array<std::array<int, 4>, 9> kDragLineOffsets{{{6, 3, 4, 5},  // entry -1
+                                                              {-2, 0, 2, 0},
+                                                              {-1, 1, 1, -1},
+                                                              {0, -2, 0, 2},
+                                                              {-1, -1, 1, 1},
+                                                              {-2, 0, 2, 0},
+                                                              {-1, 1, 1, -1},
+                                                              {0, -2, 0, 2},
+                                                              {-1, -1, 1, 1}}};
+
+}  // namespace
+
+std::optional<render::Point> MapToolWindow::cell_screen(WindowContext& ctx, ScreenCell c) const {
+    std::optional<render::MapViewport> view = ctx.map_viewport();
+    if (!view) {
+        return std::nullopt;
+    }
+    // 1e54:05d4 at full size: the top corner of the cell's diamond is (x + 16, y).
+    view->zoom = 1;
+    const render::Point top =
+        render::cell_diamond(*view, flat_heights(), {c.x, c.ys + 2 * kPlaneLevel}, kPlaneLevel).corner[0];
+    return render::Point{top.x - 16, top.y};
+}
+
+std::vector<render::Point> MapToolWindow::drag_line_pixels(WindowContext& ctx, ScreenCell start, ScreenCell end,
+                                                           int level, bool road) const {
+    const std::optional<render::MapViewport> view = ctx.map_viewport();
+    // 454e:184a gets the map cells (x, ys + 2 L) and L: the lift below brings the line back onto the drag's cells.
+    const std::optional<render::Point> s0 = cell_screen(ctx, {start.x, start.ys + 2 * level});
+    const std::optional<render::Point> e0 = cell_screen(ctx, {end.x, end.ys + 2 * level});
+    if (!view || !s0 || !e0) {
+        return {};
+    }
+    const int z = view->zoom == 2 ? 2 : 1;
+    render::Point s = *s0;
+    render::Point e = *e0;
+    if (z == 2) {  // about the window's origin, 8 pixels left (the line starts at x + 16 at either size)
+        const render::Point o = view->origin;
+        s = {(s.x - o.x) / 2 + o.x - 8, (s.y - o.y) / 2 + o.y};
+        e = {(e.x - o.x) / 2 + o.x - 8, (e.y - o.y) / 2 + o.y};
+    }
+    const std::int32_t lift = (16 / z) * (level - 1) + 8 / z;  // the line lies on the drag's level
+    const int f = road ? 3 : 1;                                // the road tool's two lines lie three times as far apart
+    const auto sign_index = [](std::int32_t v) { return (v >= 0 ? 1 : 0) + (v > 0 ? 1 : 0); };
+    const int index = kDragLineIndex[static_cast<std::size_t>(sign_index(s.x - e.x) + 3 * sign_index(s.y - e.y))];
+    const auto& o = kDragLineOffsets[static_cast<std::size_t>(index + 1)];
+    const int a = f * o[0] / z;
+    const int b = f * o[1] / z;
+    const int c = f * o[2] / z;
+    const int d = f * o[3] / z;
+    std::vector<std::array<render::Point, 2>> segments;
+    if (a == c) {
+        segments.push_back({render::Point{s.x + 16, s.y - lift}, render::Point{e.x + 16, e.y - lift}});
+    } else {
+        segments.push_back({render::Point{s.x + a + 16, s.y + b - lift}, render::Point{e.x + a + 16, e.y + b - lift}});
+        segments.push_back({render::Point{s.x + c + 16, s.y + d - lift}, render::Point{e.x + c + 16, e.y + d - lift}});
+    }
+    return finish_points(ctx, xor_line_points(segments));
+}
+
+std::vector<render::Point> MapToolWindow::rectangle_pixels(WindowContext& ctx,
+                                                           const std::array<ScreenCell, 4>& corners) const {
+    const std::optional<render::MapViewport> view = ctx.map_viewport();
+    if (!view) {
+        return {};
+    }
+    std::array<render::Point, 4> p{};
+    for (std::size_t i = 0; i < corners.size(); ++i) {
+        const ScreenCell c = corners[i];
+        if (c.x < 0 || c.x > 127 || c.ys < 0 || c.ys > 127) {
+            return {};  // 2282:2b6a draws nothing when a corner lies off the map
+        }
+        const std::optional<render::Point> at = cell_screen(ctx, c);
+        if (!at) {
+            return {};
+        }
+        p[i] = {at->x + 16, at->y};
+    }
+    // Top = the first lowest y, bottom = the first highest y of the rest, right / left = the larger / other x of the
+    // remaining two; then each moves to its outer corner of the cell.
+    std::size_t top = 0;
+    for (std::size_t i = 1; i < 4; ++i) {
+        top = p[i].y < p[top].y ? i : top;
+    }
+    std::size_t bottom = top == 0 ? 1 : 0;
+    for (std::size_t i = 0; i < 4; ++i) {
+        bottom = i != top && p[bottom].y < p[i].y ? i : bottom;
+    }
+    std::size_t right = 4;
+    for (std::size_t i = 0; i < 4; ++i) {
+        if (i != top && i != bottom && (right == 4 || p[right].x < p[i].x)) {
+            right = i;
+        }
+    }
+    const std::size_t left = 6 - top - bottom - right;
+    p[bottom].y += 16;
+    p[right].x += 16;
+    p[right].y += 8;
+    p[left].x -= 16;
+    p[left].y += 8;
+    if (view->zoom == 2) {
+        const render::Point o = view->origin;
+        for (render::Point& q : p) {
+            q = {(q.x - o.x) / 2 + o.x, (q.y - o.y) / 2 + o.y};
+        }
+    }
+    const std::array<std::array<render::Point, 2>, 4> segments{
+        {{p[top], p[right]}, {p[top], p[left]}, {p[bottom], p[right]}, {p[bottom], p[left]}}};
+    return finish_points(ctx, xor_line_points(segments));
+}
+
+std::vector<render::Point> MapToolWindow::finish_points(WindowContext& ctx, std::vector<render::Point> points) const {
+    const render::Magnifier m = ctx.map_magnifier();
+    if (const std::int32_t f = m.scale(); f > 1) {
+        std::vector<render::Point> canvas_points;
+        canvas_points.reserve(points.size() * static_cast<std::size_t>(f * f));
+        for (const render::Point p : points) {
+            const render::Point c = m.to_canvas(p);
+            for (std::int32_t dy = 0; dy < f; ++dy) {
+                for (std::int32_t dx = 0; dx < f; ++dx) {
+                    canvas_points.push_back({c.x + dx, c.y + dy});
+                }
+            }
+        }
+        points = std::move(canvas_points);
+    }
+    const render::Rect clip = map_clip(ctx);
+    std::erase_if(points, [&clip](render::Point p) { return !clip.contains(p); });
+    return points;
+}
+
+void MapToolWindow::show_lines(WindowContext& ctx, std::vector<render::Point> points) {
+    if (lines_.empty() && points.empty()) {
+        return;
+    }
+    const ui::CursorPause pause(ctx.desktop());
+    xor_lines(ctx);
+    lines_ = std::move(points);
+    xor_lines(ctx);
+}
+
+void MapToolWindow::xor_lines(WindowContext& ctx) {
+    render::Framebuffer8& fb = ctx.desktop().canvas().framebuffer();
+    for (const render::Point p : lines_) {
+        fb.put(p, static_cast<std::uint8_t>(fb.at(p) ^ kLineXor));
+    }
+}
+
 render::Rect map_view_rect(WindowContext& ctx) {
     const std::optional<render::MapViewport> view = ctx.map_viewport();
     if (!view) {
@@ -386,10 +563,12 @@ void MapToolWindow::show_outline(WindowContext& ctx, const std::vector<ScreenCel
     // Layers top down: reason box, outline (XOR twice restores the pixels), ghost picture.
     ghost_.lift_box(ctx);
     xor_outline(ctx);
+    xor_lines(ctx);
     ghost_.lift_picture(ctx);
     ghost_.set(std::nullopt);
     outline_ = cell_pixels(ctx, cells, false);
     xor_outline(ctx);
+    xor_lines(ctx);
 }
 
 void MapToolWindow::show_ghost(WindowContext& ctx, const sim::cmd::Command& command, bool remove,
@@ -400,11 +579,13 @@ void MapToolWindow::show_ghost(WindowContext& ctx, const sim::cmd::Command& comm
     const ui::CursorPause pause(ctx.desktop());
     ghost_.lift_box(ctx);
     xor_outline(ctx);
+    xor_lines(ctx);
     ghost_.lift_picture(ctx);
     ghost_.set(plan_ghost(ctx, command, remove, cell_pixels(ctx, footprint, true), ctx.desktop().input().position(),
                           map_clip(ctx)));
     ghost_.paint_picture(ctx);
     xor_outline(ctx);
+    xor_lines(ctx);
     ghost_.paint_box(ctx);
 }
 

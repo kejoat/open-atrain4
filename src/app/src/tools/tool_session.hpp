@@ -6,6 +6,7 @@
 // (WindowManager). The tools themselves (track_tools.cpp, later station and building tools) derive from
 // MapToolWindow and get the cell under the mouse as a *screen cell* (x, ys): the map cell at level L is (x, ys + 2L)
 // (transport.md 3.8.2).
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -88,7 +89,23 @@ protected:
     // Footprint outline on the map (XOR, ui.md 16.3): replaces the current one; an empty list erases it. It also
     // takes the ghost preview away (show_ghost draws the new one).
     void show_outline(WindowContext& ctx, const std::vector<ScreenCell>& cells);
-    void hide_outline(WindowContext& ctx) { show_outline(ctx, {}); }
+    // Takes the footprint outline and the drag lines off the map.
+    void hide_outline(WindowContext& ctx) {
+        show_outline(ctx, {});
+        show_lines(ctx, {});
+    }
+    // The drag preview lines (XOR 0x0F; canvas pixels from drag_line_pixels / rectangle_pixels): replace the current
+    // ones, an empty list erases them.
+    void show_lines(WindowContext& ctx, std::vector<render::Point> points);
+    // 454e:184a: the line(s) of a straight drag from `start` to `end` on level `level` (verified: COMO captures of a
+    // screen-horizontal and a diagonal drag): one line through the cells' centres, or two lines beside it for the
+    // directions whose offset table entry has a != c; the road tool's lines lie three times as far apart.
+    [[nodiscard]] std::vector<render::Point> drag_line_pixels(WindowContext& ctx, ScreenCell start, ScreenCell end,
+                                                              int level, bool road) const;
+    // 2282:2b6a: the outline of the land rectangle with these four corner cells (start, end and the other two): one
+    // diamond through the outer corners, in screen cells (no level).
+    [[nodiscard]] std::vector<render::Point> rectangle_pixels(WindowContext& ctx,
+                                                              const std::array<ScreenCell, 4>& corners) const;
     // Remake extra P2 (ghost.hpp): `command` as it would come out, semi-transparent under the outline (`remove`: the
     // part it takes away highlighted), red with the reason when refused; `footprint` is tinted red when not even the
     // free run gives a picture. Does nothing while the option is off (vanilla).
@@ -116,6 +133,11 @@ private:
     [[nodiscard]] std::optional<ScreenCell> cell_at(WindowContext& ctx, render::Point p) const;
     [[nodiscard]] render::Rect map_clip(WindowContext& ctx) const;
     void xor_outline(WindowContext& ctx);
+    void xor_lines(WindowContext& ctx);
+    // 1e54:05d4: the screen position (x, y) of a screen cell at full size; its diamond's top corner is (x + 16, y).
+    [[nodiscard]] std::optional<render::Point> cell_screen(WindowContext& ctx, ScreenCell c) const;
+    // Magnified like the view and clipped to the tool's part of it.
+    [[nodiscard]] std::vector<render::Point> finish_points(WindowContext& ctx, std::vector<render::Point> points) const;
     // Canvas pixels of the cells' diamonds on the picking plane (`fill`: the inside, else the edges), clipped to the
     // tool's part of the map view, sorted and unique.
     [[nodiscard]] std::vector<render::Point> cell_pixels(WindowContext& ctx, const std::vector<ScreenCell>& cells,
@@ -131,6 +153,7 @@ private:
     bool pressed_ = false;      // a press on the map was reported and the button is still down
     bool button_held_ = false;  // the same for a button of the window
     std::vector<render::Point> outline_;
+    std::vector<render::Point> lines_;
     GhostOverlay ghost_;
 };
 

@@ -53,6 +53,17 @@ std::vector<ScreenCell> rectangle_border(ScreenCell a, ScreenCell b) {
     return cells;
 }
 
+// The four corners of the rectangle between `a` and `b` (2282:2b6a: start, end and the cells (u_a, v_b), (u_b, v_a)).
+std::array<ScreenCell, 4> rectangle_corners(ScreenCell a, ScreenCell b) {
+    const auto [ua, va] = diag(a);
+    const auto [ub, vb] = diag(b);
+    const auto cell = [](int u, int v) {
+        const int y = u + v;
+        return ScreenCell{.x = u - (y - y / 2), .ys = y - kPlaneYShift};
+    };
+    return {a, b, cell(ua, vb), cell(ub, va)};
+}
+
 class LandToolWindow final : public BuildToolWindow {
 public:
     explicit LandToolWindow(const WindowEntry& entry) : BuildToolWindow(entry) {}
@@ -119,7 +130,14 @@ private:
     void preview(WindowContext& ctx, ScreenCell to) {
         const ScreenCell from = start_.value_or(to);
         const std::vector<ScreenCell> border = rectangle_border(from, to);
-        show_outline(ctx, border);
+        if (start_) {
+            // 2282:2f5e / 2b6a: the rectangle's four corners joined by XOR 0x0F lines (verified: COMO drag capture).
+            show_outline(ctx, {});
+            show_lines(ctx, rectangle_pixels(ctx, rectangle_corners(from, to)));
+        } else {
+            show_lines(ctx, {});
+            show_outline(ctx, border);  // the 1 x 1 tool cursor (1e54:0818)
+        }
         const sim::cmd::Command cmd = command(ctx, from, to);
         const sim::cmd::Result r = ctx.check(cmd);
         // Buying books -price, selling +price; a purchase the cash cannot pay carries no amount. No counted cell
@@ -127,11 +145,16 @@ private:
         std::optional<std::int32_t> price;
         if (r.ok() && r.code > 0) {
             price = std::abs(r.amount);
-            if (!start_) {
-                // Hover without a press: the building tools' preview 2282:17a6 prints 4 x land_price of the cell
-                // (2 x the per-cell sum of the click, without its x 5/4): 12,000 where a click books 7,500.
-                const std::int32_t sum = (*price * 4 + 4) / 5;  // invert floor(sum x 5 / 4)
-                price = 2 * sum;
+        }
+        if (!start_) {
+            // Hover without a press: the building tools' preview 2282:17a6, 4 x land_price of the cell. In KAUF mode at
+            // the ground pick, "-" where the pick fails (water); owned land shows its price (verified: COMO, 35 cells).
+            const sim::city::City* city = ctx.city_model();
+            if (!remove_mode() && city != nullptr) {
+                price = sim::city::land_hover_price(*city, to.x, to.ys, view_level(ctx));
+            } else if (price) {
+                // From the click's sum (2 x land_price per cell, x 5/4): 12,000 where a click books 7,500.
+                price = 2 * ((*price * 4 + 4) / 5);
             }
         }
         show_price_or_dash(ctx, price);

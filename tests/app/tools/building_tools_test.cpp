@@ -19,6 +19,7 @@
 #include "oa4/app/windows/window_manager.hpp"
 #include "oa4/render/camera.hpp"
 #include "oa4/render/picking.hpp"
+#include "oa4/sim/city/buildings.hpp"
 #include "oa4/sim/city/tables.hpp"
 #include "oa4/sim/transport/tables.hpp"
 #include "oa4/ui/number_print.hpp"
@@ -599,10 +600,10 @@ TEST_CASE("building tools: on a map magnified 2x a click hits the cell under the
     CHECK(place->ys == cell.y - 6);
 }
 
-TEST_CASE("land tool: the hover price is the building tools' preview; a cell nothing can be bought on shows '-'",
-          "[app][tools][g2c]") {
+TEST_CASE("land tool: the hover price is the building tools' preview, also on owned land", "[app][tools][g2c]") {
     // Verified in the original (2026-12-06): before a press the box shows 4 x land_price of the cursor cell
-    // (2282:17a6; the click books 2 x land_price x 5 / 4), and '-' where the click would count no cell.
+    // (2282:17a6; the click books 2 x land_price x 5 / 4) at the ground pick of 1f6e:07e8, '-' where that pick fails
+    // (water: 35 COMO cells compared), and a price on land the player owns already (COMO (68, 77): 8,000).
     ToolContext ctx;
     REQUIRE(ctx.open("tool_land"));
     ctx.click({16 + 6 + 25, 16 + 126 + 10});  // KAUF
@@ -623,14 +624,19 @@ TEST_CASE("land tool: the hover price is the building tools' preview; a cell not
     // Test digits have their left column set: one ink column per digit cell, none for the ',' cells.
     const auto digits = static_cast<int>(std::count_if(cells.begin(), cells.end(), [](char ch) { return ch != ' '; }));
     CHECK(price_ink_columns(ctx, row) == digits);
-    // Buy the cell (a click starts the rectangle, the next click on the same cell ends it), then hover again: '-'.
+    CHECK(sim::city::land_hover_price(ctx.world.c, 40, 34, 15) == hover);
+    // Buy the cell (a click starts the rectangle, the next click on the same cell ends it), then hover again: the
+    // owned cell still shows its price (the click would buy nothing there).
     ctx.click(cell_point(a));
     ctx.click(cell_point(a));
     REQUIRE(ctx.issued.size() == 1);
     ctx.move(cell_point(ctx.world.step(a, 3, 3)));
     ctx.move(cell_point(a));
-    CHECK(ctx.at(0x6C, row) == kInk);         // the dash in the last cell
-    CHECK(price_ink_columns(ctx, row) == 1);  // and nothing else
+    const std::optional<std::int32_t> owned = sim::city::land_hover_price(ctx.world.c, 40, 34, 15);
+    REQUIRE(owned);
+    const std::string owned_cells = ui::number_cells(*owned, 11, ui::number_format::box);
+    CHECK(price_ink_columns(ctx, row) ==
+          static_cast<int>(std::count_if(owned_cells.begin(), owned_cells.end(), [](char ch) { return ch != ' '; })));
     ctx.click(cell_point(a), ui::Button::right);
     CHECK(ctx.manager.empty());
 }

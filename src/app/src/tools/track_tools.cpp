@@ -236,13 +236,20 @@ private:
                 cells.push_back(step(*start_, cmd.dir, k));
             }
         }
-        show_outline(ctx, cells);
+        // 454e:184a: the drag shows as XOR lines on its level, not as cell outlines (verified: COMO, a horizontal
+        // and a diagonal drag). The check gives the level (Result::index); a refused start draws nothing.
+        const sim::cmd::Result r = ctx.check(cmd);
+        show_outline(ctx, {});
+        if (r.reason != sim::cmd::Reason::start_refused && r.index >= 0 && cmd.dir >= 0) {
+            show_lines(ctx, drag_line_pixels(ctx, *start_, cells.back(), r.index, tool() == 5));
+        } else {
+            show_lines(ctx, {});
+        }
         if (cmd.dir < 0 && !remove_mode()) {
             return;  // no line yet: nothing would be built
         }
         // 454e:184a -> 22f8: the price of the line (the check books what a complete drag books, = the shown price
         // when every cell is built).
-        const sim::cmd::Result r = ctx.check(cmd);
         if (r.ok()) {
             show_price(ctx, r.amount, kDragPriceWidth);
         }

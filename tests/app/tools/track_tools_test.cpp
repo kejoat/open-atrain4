@@ -301,6 +301,37 @@ TEST_CASE("track tools: a drag issues track_drag and builds what the command bui
     CHECK(ctx.messages.empty());
 }
 
+TEST_CASE("track tools: the drag shows as XOR 0x0F lines like 454e:184a, not as cell outlines", "[app][tools][g2a]") {
+    ToolContext ctx;
+    open_fresh(ctx, "tool_rail");
+    const sim::transport::Cell start{40, 40};
+    // Direction 6 (screen right): one line through the cells' centres (DOSBox, COMO: a horizontal drag).
+    const sim::transport::Cell right = ctx.world.step(start, 6, 2);
+    const render::Point a = cell_point(start);
+    const render::Point b = cell_point(right);
+    REQUIRE(a.y == b.y);
+    ctx.click(a);
+    ctx.move(b);
+    for (std::int32_t x = a.x; x <= b.x; ++x) {
+        INFO("x " << x);
+        CHECK(ctx.at(x, a.y) == (kMapFill ^ 0x0F));
+        CHECK(ctx.at(x, a.y - 1) == kMapFill);
+        CHECK(ctx.at(x, a.y + 1) == kMapFill);
+    }
+    CHECK(map_changed(ctx) == b.x - a.x + 1);
+    // Direction 5 (down-right along the cells' edges): two lines, (-1, +1) and (+1, -1) beside the centres (DOSBox:
+    // two parallel lines six pixels apart).
+    const render::Point c = cell_point(ctx.world.step(start, 5, 2));
+    REQUIRE(c.x > a.x);
+    ctx.move(c);
+    CHECK(ctx.at(a.x - 1, a.y + 1) == (kMapFill ^ 0x0F));
+    CHECK(ctx.at(a.x + 1, a.y - 1) == (kMapFill ^ 0x0F));
+    CHECK(ctx.at(a.x, a.y) == kMapFill);
+    CHECK(map_changed(ctx) >= 2 * (c.x - a.x));
+    ctx.click(c, ui::Button::right);
+    CHECK(ctx.manager.empty());
+}
+
 TEST_CASE("track tools: a click starts the line, the next click ends it", "[app][tools][g2a]") {
     ToolContext ctx;
     open_fresh(ctx, "tool_road");
