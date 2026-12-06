@@ -1,0 +1,13 @@
+# Runs opena4-daily-update.service every morning at 05:00 in the VM's time zone (Europe/Vienna).
+# Other time: sudo systemctl edit opena4-daily-update.timer, see ci/runner/README.md ("Updates and reboot").
+[Unit]
+Description=OpenA4 runner VM: daily update and reboot at 05:00
+
+[Timer]
+OnCalendar=*-*-* 05:00:00
+# No catch-up after the VM was off at 05:00 (it would reboot right after starting)
+Persistent=false
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

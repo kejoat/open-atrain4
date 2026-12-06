@@ -185,6 +185,48 @@ Repository → **Settings** → **Actions** → **General** → section *Approva
 from contributors* → **Require approval for all external contributors** → **Save**. You then click *Approve and run*
 on a pull request after you have looked at its changes.
 
+### 14. Daily updates and reboot
+
+Every morning at **05:00** (Vienna time) the VM installs all Ubuntu updates and restarts:
+
+1. **Drain**: no new jobs are taken. Idle runners stop at once; a runner that is in the middle of a job finishes it
+   first (at most 60 minutes, then it is stopped anyway and the job fails).
+2. `apt-get update` and `apt-get full-upgrade` (all updates, not only security fixes), then old Docker images and
+   build cache are removed.
+3. **Reboot**. The firewall and the runners start again by themselves.
+
+During the day `unattended-upgrades` also installs updates (security fixes and normal updates), but never Docker
+(its restart would kill running jobs) and it never reboots: those wait for 05:00. Set it up once:
+
+```bash
+sudo timedatectl set-timezone Europe/Vienna
+sudo apt install -y unattended-upgrades
+sudo cp /opt/open-atrain4/ci/runner/52opena4-unattended-upgrades /etc/apt/apt.conf.d/
+sudo cp /opt/open-atrain4/ci/runner/needrestart-opena4.conf /etc/needrestart/conf.d/opena4.conf
+sudo cp /opt/open-atrain4/ci/runner/opena4-daily-update.service /opt/open-atrain4/ci/runner/opena4-daily-update.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now opena4-daily-update.timer
+systemctl list-timers opena4-daily-update.timer
+```
+
+The last line shows the next run (`NEXT`). To test the whole sequence now: `sudo systemctl start
+opena4-daily-update.service` (the VM reboots at the end; afterwards GitHub shows the two runners as **Idle** again).
+Without the reboot: `sudo /opt/open-atrain4/ci/runner/daily-update.sh --no-reboot`.
+
+**Another time**: `sudo systemctl edit opena4-daily-update.timer`, and in the empty part at the top write
+
+```ini
+[Timer]
+OnCalendar=
+OnCalendar=*-*-* 03:30:00
+```
+
+(the empty `OnCalendar=` removes the 05:00). Save, then `sudo systemctl daemon-reload` and check with
+`systemctl list-timers opena4-daily-update.timer`. **Longer drain time** (for jobs over 60 minutes):
+`sudo systemctl edit opena4-daily-update.service` with the two lines `[Service]` and
+`Environment=OPENA4_DRAIN_MINUTES=90`. Log of the last run: `journalctl -u opena4-daily-update -b -1` (`-b -1`: the
+boot before the reboot).
+
 ## Day to day
 
 - **Logs**: `journalctl -u opena4-runner@1 -f` (and `@2`), firewall blocks: `sudo nft list table inet opena4_runner`
@@ -192,9 +234,10 @@ on a pull request after you have looked at its changes.
 - **Update the kit** after it changed in the repository:
   `cd /opt/open-atrain4 && sudo git pull`, copy the two `.service` files again (step 6), then
   `sudo systemctl daemon-reload && sudo systemctl restart opena4-runner@1 opena4-runner@2`.
-  If `nftables.conf` changed: copy it again and `sudo systemctl reload opena4-firewall`.
-- **Ubuntu updates**: `sudo apt update && sudo apt full-upgrade -y`, now and then (or enable
-  `unattended-upgrades`, which Ubuntu Server has by default for security fixes).
+  If `nftables.conf` changed: copy it again and `sudo systemctl reload opena4-firewall`. If the files of step 14
+  changed: copy them again as there and `sudo systemctl daemon-reload`.
+- **Ubuntu updates**: automatic, every morning at 05:00 with a reboot (step 14). Log:
+  `journalctl -u opena4-daily-update -b -1`; next run: `systemctl list-timers opena4-daily-update.timer`.
 - **Settings** (optional): `/etc/opena4-runner/runner.conf` with lines like `OPENA4_MEMORY=14g` (memory limit per
   runner) and `OPENA4_JOBS=10` (parallel compiler processes per runner). With only one runner (`@1`) you can give it
   `OPENA4_MEMORY=28g` and `OPENA4_JOBS=16`. Restart the runners afterwards.
@@ -233,4 +276,6 @@ of using GitHub's machines.
 | `run-loop.sh` | the loop on the VM: token → just-in-time registration → `docker run --rm` → repeat |
 | `opena4-runner@.service` | systemd unit for one runner loop (`@1`, `@2`, ...) |
 | `nftables.conf`, `opena4-firewall.service` | the firewall (own table, Docker's rules stay untouched) and its unit |
+| `daily-update.sh`, `opena4-daily-update.service`, `opena4-daily-update.timer` | morning maintenance at 05:00: drain the runners, `apt-get full-upgrade`, Docker cleanup, reboot (step 14) |
+| `52opena4-unattended-upgrades`, `needrestart-opena4.conf` | daytime updates: all Ubuntu updates except Docker, no service restarts that would kill a job, no reboot |
 | `windows/` | the kit for the Windows VM |

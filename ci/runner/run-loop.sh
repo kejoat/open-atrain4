@@ -13,6 +13,8 @@
 #   OPENA4_MEMORY    memory limit per container              default 14g (two instances on a 32 GB VM)
 #   OPENA4_JOBS      parallel compile jobs per container     default 10
 #   OPENA4_TOKEN_FILE                                        default /etc/opena4-runner/token
+# Drain: while /run/opena4-runner-drain exists, no new runner is registered (daily-update.sh sets it before the
+# morning update so a running job can finish; /run is emptied by the reboot).
 set -euo pipefail
 
 instance="${1:-1}"
@@ -23,6 +25,7 @@ image="${OPENA4_IMAGE:-opena4-runner:latest}"
 memory="${OPENA4_MEMORY:-14g}"
 jobs="${OPENA4_JOBS:-10}"
 token_file="${OPENA4_TOKEN_FILE:-/etc/opena4-runner/token}"
+drain_file=/run/opena4-runner-drain
 state_dir="${STATE_DIRECTORY:-/var/lib/opena4-runner}"
 here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 container="opena4-runner-$instance"
@@ -94,6 +97,11 @@ mkdir -p "$state_dir"
 labels_json="$(jq -cn --arg l "$labels" '$l | split(",") | map(select(length > 0))')"
 failures=0
 while true; do
+    if [[ -e "$drain_file" ]]; then
+        log "draining ($drain_file exists): no new registration"
+        # sleep in the background so the stop trap runs at once
+        while [[ -e "$drain_file" ]]; do sleep 30 & wait $! || true; done
+    fi
     update_image
     docker image inspect "$image" >/dev/null 2>&1 || { log "image $image missing, retrying in 5 minutes"; sleep 300; continue; }
     if ! read_token; then sleep 300; continue; fi

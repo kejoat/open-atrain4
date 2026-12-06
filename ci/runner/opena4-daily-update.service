@@ -1,0 +1,12 @@
+# Morning maintenance of the runner VM: drain the runners, install all Ubuntu updates, clean Docker, reboot.
+# Started by opena4-daily-update.timer; see ci/runner/README.md ("Updates and reboot").
+[Unit]
+Description=OpenA4 runner VM: daily update and reboot
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/open-atrain4/ci/runner/daily-update.sh
+# draining (up to 60 min) + upgrade
+TimeoutStartSec=3h

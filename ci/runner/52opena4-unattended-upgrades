@@ -1,0 +1,13 @@
+// OpenA4 runner VM: unattended-upgrades installs all Ubuntu updates, not only security fixes (lists add up to
+// 50unattended-upgrades). Installed to /etc/apt/apt.conf.d/, see ci/runner/README.md ("Updates and reboot").
+Unattended-Upgrade::Allowed-Origins {
+	"${distro_id}:${distro_codename}-updates";
+};
+// Docker restarts on an upgrade and would kill running CI jobs: these wait for daily-update.sh at 05:00.
+Unattended-Upgrade::Package-Blacklist {
+	"docker.io";
+	"containerd";
+	"runc";
+};
+// daily-update.sh reboots every morning; no reboot in the middle of the day.
+Unattended-Upgrade::Automatic-Reboot "false";
