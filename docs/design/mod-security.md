@@ -167,6 +167,10 @@ Targets (`tests/CMakeLists.txt`, `-DOPENA4_BUILD_FUZZERS=ON`, clang with `-fsani
 | `fuzz_sidecar` (new) | `OPENA4.JSON` text | accepted: list bounds hold; what it writes reads back to the same mod records |
 | `fuzz_storage` (new) | storage text | accepted text comes back canonical and stable on a second round trip |
 | `fuzz_lua_lint` (M8.16) | Lua source | findings in source order with valid lines, one per rule and line; sim and ui context |
+| `fuzz_mux` (MUX videos) | MUX bytes | no crash; an accepted file decodes every frame or throws `FormatError`, the picture keeps its size |
+| `fuzz_flic` (news animations) | FLI/FLC bytes | no crash; every frame record applied with both chunk sets, the canvas keeps its size |
+| `fuzz_mod_index` (D4) | `index.json` and minisign files | no crash in the index and signature-file parsers |
+| `fuzz_editor_commands` (M9.12) | editor command sequences on the blank template | every editor invariant holds (`tests/editor/command_fuzz.hpp`) |
 
 Local runs (WSL Ubuntu, clang 21.1.8, RelWithDebInfo + ASan/UBSan, 2026-12-05): section 4.1. The full project needs
 SDL3 and ImGui; for the runs only the modules the targets use were built (same sources and flags).
