@@ -139,7 +139,8 @@ used). Missing files are named in an error window and in the log; nothing is eve
   voice plays; the map screen's System button reacts on its whole picture, [`spec/ui.md`](spec/ui.md) sections 3 and
   1), *Börse aktualisieren* / *Refresh exchange* (on by default, off with Klassisch and `--classic`: after a buy the
   Börse redraws the offered quantity and WERT / GEBÜHR at once, [`spec/ui.md`](spec/ui.md) 15.1), *Rampen anschliessen* / *Auto-connect ramps* (P3: a slope opens a
-  road or track end that has no side toward it, [`spec/transport.md`](spec/transport.md) 3.8.3a), and the
+  road or track end that has no side toward it, [`spec/transport.md`](spec/transport.md) 3.8.3a), *Nachrichtenfilme* /
+  *News animations* (on by default like the original; AUS = the original's `/NV`, Klassisch leaves it alone), and the
   rule-changing *Überbauen (Shift)* / *Build over (Shift)*: with it on, holding **Shift** while placing a building lets
   the building tools replace single-cell buildings the player does not own (hotels, shops, houses, office towers,
   landmarks of the city or the map); the price box then shows the total (building + buying the replaced buildings at
@@ -201,8 +202,8 @@ used). Missing files are named in an error window and in the log; nothing is eve
   shows its newspaper picture (`NEWS<n>.256` with its palette and `NEWS.VOC`) and then the secretary's message, the
   first new game of a run the secretary's greeting and the newspaper of news 0x38 (city-and-market.md 6.8). The 35
   news ids with an animation play `RE_<n>.FLC` in the picture `RE_<n>.256` instead, as the original does (ui.md 3.2);
-  `--no-news-anims` (this run) or `"news_videos": false` in `openA4.json` show the newspaper, like the original's
-  `/NV`. Saves keep the news memory (CI/CE/CJ.DAT).
+  Optionen -> *Nachrichtenfilme* AUS (saved as `"news_videos": false` in `openA4.json`) or `--no-news-anims` (this
+  run) show the newspaper, like the original's `/NV`. Saves keep the news memory (CI/CE/CJ.DAT).
 - **Bottom bar**: Bank (opening hours and refusals, rate, limit, amount digit by digit, term, loans; economy.md 9) and
   Bericht (balance sheet of the current fiscal month) work; Umsatz, Filialen, Wachstum, Börse and the left panels show
   a "not implemented yet" note. The bank and report windows use a remake layout in the original's window style (the

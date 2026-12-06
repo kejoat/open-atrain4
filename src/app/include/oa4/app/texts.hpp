@@ -126,6 +126,7 @@ enum class Text : std::uint8_t {
     full_system_button,  // Optionen caption: the whole System button reacts
     right_click_menu,    // Optionen caption: a right click closes the open left sub-menu
     boerse_refresh,      // Optionen caption: the Börse redraws its counts after a trade
+    news_animations,     // Optionen caption: the news show their RE_<n>.FLC animation (off = the original's /NV)
     count_,
 };
 

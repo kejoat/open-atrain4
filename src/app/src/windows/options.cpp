@@ -2,7 +2,8 @@
 // NACHRICHT, TAG/NACHT; chosen button green with white text). In the Classic canvas that is all. Otherwise the content
 // continues below a rule with the remake's own options in the same look (on/off sections in rows of two: language,
 // canvas, scrolling, build preview, auto-connect of slopes, super project on the main map, title edge fill, one-click
-// messages, the full System button, right click closes the sub-menu, build over, super-project build over; then the
+// messages, the full System button, right click closes the sub-menu, the Börse refresh, the news
+// animations, build over, super-project build over; then the
 // volume row), and the window scrolls as a whole with one scroll column along its full height (issue #36, owner
 // decision): arrows, or the mouse wheel anywhere over the window. The content is drawn off screen and the visible
 // slice is copied into the window, so any new section simply appears in the list. The records come from the player's
@@ -39,7 +40,7 @@ constexpr std::int32_t kExtrasY = 209;
 constexpr std::int32_t kExtrasPitch = 37;
 constexpr std::int32_t kExtraColumnW = 186;
 constexpr std::int32_t kExtraColumnGap = 4;
-constexpr int kExtraSections = 16;  // the last two (build over, super-project build over) change rules
+constexpr int kExtraSections = 17;  // the last two (build over, super-project build over) change rules
 constexpr int kExtraRows = (kExtraSections + 1) / 2;
 // The last row of the content holds the volumes (Settings::music_volume / effects_volume, 0..100, 0 = off;
 // settings_changed() hands them to the sound board and saves): a caption, then a - button, the value and a + button,
@@ -402,6 +403,10 @@ private:
                 x.boerse_refresh = left;
                 break;
             case 14:
+                // The original's /NV as a setting; Classic leaves it alone (the vanilla original plays them).
+                s.news_videos = left;
+                break;
+            case 15:
                 x.build_over = left;
                 break;
             default:
@@ -453,6 +458,7 @@ private:
             {Text::full_system_button, e.full_system_button, Text::on, Text::off},
             {Text::right_click_menu, e.right_click_closes_menu, Text::on, Text::off},
             {Text::boerse_refresh, e.boerse_refresh, Text::on, Text::off},
+            {Text::news_animations, s.news_videos, Text::on, Text::off},
             {Text::build_over, e.build_over, Text::on, Text::off},
             {Text::sp_build_over, e.sp_build_over, Text::on, Text::off},
         }};

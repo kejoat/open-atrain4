@@ -518,10 +518,11 @@ round rate at which every file (up to 61 frames, 7.5 s) still ends before `NEWS.
 one stays up as in the original. The palette of a frame applies one step later, before the next frame (the
 original's four-step cycle is not modelled inside a frame). `NEWS.VOC` follows the effects volume; volume 0 is the
 original's digital sound off and runs the frames alone. Not copied: the tile wipe and the fade-in (as for the
-newspaper). `/NV` equivalent: `--no-news-anims` (this run) or `"news_videos": false` in `openA4.json` (not in the
-Optionen window yet). A missing or broken `.FLC` behaves like the original's error case (logged). The frame rate
-(issue #30, replacing an earlier 18 ms that matched only DOSBox at 25,000 cycles), the JSON-only switch and the
-missing transition effects were decided by Claude, pending owner review. **Verified
+newspaper). `/NV` equivalent: Optionen NACHRICHTENFILME / NEWS ANIMATIONS AUS (section 14, `Settings::news_videos`,
+saved as `"news_videos"` in `openA4.json`; on by default like the original, the Classic canvas leaves it alone) or
+`--no-news-anims` (this run). A missing or broken `.FLC` behaves like the original's error case (logged). The frame rate
+(issue #30, replacing an earlier 18 ms that matched only DOSBox at 25,000 cycles), and the missing
+transition effects were decided by Claude, pending owner review. **Verified
 2026-12-06:** a save made in the original on 30 November 22:00 (Berlin) and loaded in the remake (headless, speed 40)
 ends on the same screen as the original's capture after news 6: all 640 × 480 pixels identical, palette included.
 
@@ -1906,18 +1907,19 @@ session (`SystemUiState`); music will call `WindowContext::audio()->play_music(n
 Classic canvas the window is the original's alone** (408 x 200 at x 136, y 96, records and ids above, no remake rows,
 no scroll column). It has no key or option back to the remake's window *(owner decision, issue #36)*: only a restart
 of the program leaves the Classic canvas. Outside Classic the remake's content follows **below a rule (y 200)**, and
-the **whole content scrolls with one window-wide scroll column** *(owner decision, issue #36)*: fifteen on/off
+the **whole content scrolls with one window-wide scroll column** *(owner decision, issue #36)*: seventeen on/off
 sections in rows of two columns of 186 (x 8 and 198), 37 apart from y 209, in this order: language, classic canvas,
 smooth / edge / wheel / drag scrolling, BAUVORSCHAU / BUILD PREVIEW (P2), RAMPEN ANSCHLIESSEN / AUTO-CONNECT RAMPS
 (P3; slopes open a blocking end piece, transport.md 3.8.3a), PROJEKT AUF KARTE / PROJECT ON MAP (SP.4: the
 super-project dialog picks through a main-map cell, off by default), TITELRAND FÜLLEN / FILL TITLE EDGES (the title
 picture's edges in the bars, section 5, on by default), NACHRICHT 1 KLICK / ONE CLICK MESSAGES (section 3 step 8),
-SYSTEMKNOPF GANZ / FULL SYSTEM BUTTON (section 1), RECHTSKLICK MENÜ ZU / R-CLICK CLOSES MENU (section 9) and last the
-two rule-changing options ÜBERBAUEN (SHIFT) / BUILD OVER (SHIFT) (transport.md 3.8.5g) and, alone in its row,
+SYSTEMKNOPF GANZ / FULL SYSTEM BUTTON (section 1), RECHTSKLICK MENÜ ZU / R-CLICK CLOSES MENU (section 9), BÖRSE AKTUALISIEREN / REFRESH EXCHANGE (15.1, issue #49),
+NACHRICHTENFILME / NEWS ANIMATIONS (the original's `/NV` as a setting, 3.2: on by default, not touched by the
+Classic canvas because the vanilla original plays them) and last the two rule-changing options ÜBERBAUEN (SHIFT) / BUILD OVER (SHIFT) (transport.md 3.8.5g) and, alone in its row,
 PROJEKT ÜBERBAUEN / PROJECT BUILDS OVER (super-projects.md 12; both off by default). The last row of the content
-(y 209 + 37 x rows = 505) holds the volumes (18.3), in two columns of 192: caption MUSIK-LAUTSTAERKE / EFFEKTE (MUSIC
+(y 209 + 37 x rows = 542) holds the volumes (18.3), in two columns of 192: caption MUSIK-LAUTSTAERKE / EFFEKTE (MUSIC
 VOLUME / SOUND EFFECTS), then `-`, the value (0 = AUS / OFF) and `+`; it scrolls with the rest. The content is 408 x
-(volume row + 33 + 11) = 549 rows. Ids: 1015 music -, 1016 music +, 1017 effects -, 1018 effects + (steps of 10; keys
+(volume row + 33 + 11) = 586 rows. Ids: 1015 music -, 1016 music +, 1017 effects -, 1018 effects + (steps of 10; keys
 `-` / `+` music, `,` / `.` effects), then section k at 1019 + 2 k (left) and + 1 (right), whatever is scrolled; a new
 section appended to the list gets the next ids and simply appears at the end. **Size and place** *(decided by
 Claude)*: the window keeps x 136 and the item's y, at least **364 rows** (it fits the 640 x 480 screen below the menu
@@ -1928,12 +1930,12 @@ boxes 13 x 21 with the glyphs `vw` / `xy`, the dotted track with the white thumb
 x 407 from y 9 to height - 9; ids 1100 up / 1101 down; the **mouse wheel anywhere over the window** does the same (one
 stop per notch). The steps stop at content rows 0, 48, 96, 144 (the original's section rows land at y 9), 200 + 37 r
 (remake row r at y 9) and the end (content - height, the volume row at the bottom); a stop within 12 rows of the end
-is dropped. 640 x 480: stops 0, 48, 96, 144, 185; at the end the remake rows are at y 24 + 37 r and the volume row at
+is dropped. 640 x 480: stops 0, 48, 96, 144, 200, 222; at the end the remake rows are at y 37 r - 13 and the volume row at
 y 320. The content is drawn off screen and the visible rows are copied inside the window's frame; hit boxes move with
-it and are cut to the visible rows. When everything fits (a canvas of at least y + 549 + 32 rows, e.g. 1280 x 720 at
+it and are cut to the visible rows. When everything fits (a canvas of at least y + 586 + 32 rows, e.g. 1280 x 720 at
 zoom 1) there is no scroll column and the window is 408 wide. Choosing the Classic canvas turns the build preview,
-the title edge fill and the three comfort options (one-click messages, full System button, right click closes the
-sub-menu) off and shrinks the window to the original's; `--classic` does the same for the run, and a stored setting
+the title edge fill and the four comfort options (one-click messages, full System button, right click closes the
+sub-menu, Börse refresh) off and shrinks the window to the original's; `--classic` does the same for the run, and a stored setting
 without their keys reads them as not Classic.
 
 **Spieltakt (10)** *(verified for the pixels: captures `system/07`, `title/08`, `title/09`)*: the records draw title,

@@ -2340,22 +2340,24 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK_FALSE(a.settings().extras.auto_connect);
     click(a, {o.x + 198 + 20, o.y + 287 + 5});  // auto-connect of slopes ON
     CHECK(a.settings().extras.auto_connect);
-    // The wheel anywhere over the window scrolls too (here over the original's part); at the end (content row 185)
-    // the last four remake rows show the super project on the main map (SP.4) / the title edge fill, one-click
-    // messages / the full System button, right click closes the sub-menu / the rule-changing build over and, alone in
-    // the last row, the rule-changing super-project build over; then the volumes.
+    // The wheel anywhere over the window scrolls too (here over the original's part); at the end (content row 222)
+    // the last five remake rows show the super project on the main map (SP.4) / the title edge fill, one-click
+    // messages / the full System button, right click closes the sub-menu / the Börse refresh, the news animations /
+    // the rule-changing build over and, alone in the last row, the rule-changing super-project build over; then the
+    // volumes.
     a.wheel(0, -2, false, {o.x + 300, o.y + 40});
     a.wheel(0, -3, false, {o.x + 300, o.y + 40});  // kept at the end
     a.input().mouse_move({620, 470});
     a.frame(0);
-    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 187 + 2}) == 0xCB);            // project on the map off (default)
-    CHECK(fb.at({o.x + 198 + 2, o.y + 187 + 2}) == 0xCB);               // title edge fill on (default)
-    CHECK(fb.at({o.x + 8 + 2, o.y + 224 + 2}) == 0xCB);                 // one-click messages on (default)
-    CHECK(fb.at({o.x + 198 + 2, o.y + 224 + 2}) == 0xCB);               // full System button on (default)
-    CHECK(fb.at({o.x + 8 + 2, o.y + 261 + 2}) == 0xCB);                 // right click closes the sub-menu on
-    CHECK(fb.at({o.x + 198 + 2, o.y + 261 + 2}) == 0xCB);               // refresh exchange on (default)
-    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 298 + 2}) == 0xCB);            // build over off
-    CHECK(fb.at({o.x + 198 + 93 + 2, o.y + 298 + 2}) == 0xCB);          // super-project build over off
+    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 150 + 2}) == 0xCB);            // project on the map off (default)
+    CHECK(fb.at({o.x + 198 + 2, o.y + 150 + 2}) == 0xCB);               // title edge fill on (default)
+    CHECK(fb.at({o.x + 8 + 2, o.y + 187 + 2}) == 0xCB);                 // one-click messages on (default)
+    CHECK(fb.at({o.x + 198 + 2, o.y + 187 + 2}) == 0xCB);               // full System button on (default)
+    CHECK(fb.at({o.x + 8 + 2, o.y + 224 + 2}) == 0xCB);                 // right click closes the sub-menu on
+    CHECK(fb.at({o.x + 198 + 2, o.y + 224 + 2}) == 0xCB);               // refresh exchange on (default)
+    CHECK(fb.at({o.x + 8 + 2, o.y + 261 + 2}) == 0xCB);                 // news animations on (default)
+    CHECK(fb.at({o.x + 198 + 93 + 2, o.y + 261 + 2}) == 0xCB);          // build over off
+    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 298 + 2}) == 0xCB);            // super-project build over off
     CHECK(fb.at({o.x + 407 + 6, o.y + 333 - 2}) == ui::colour::white);  // the thumb at the bottom
     // Volume row (y 320 at the end): caption bars, - and + buttons (56 wide), the value bar between them; none chosen.
     CHECK(fb.at({o.x + 8, o.y + 320}) == ui::colour::grey);
@@ -2367,27 +2369,29 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK(fb.at({o.x + 8 + 57 + 1, o.y + 335 + 1}) == ui::colour::white);
     CHECK_FALSE(a.settings().extras.project_map);
     CHECK(a.settings().extras.title_edge_fill);
-    click(a, {o.x + 8 + 20, o.y + 187 + 5});  // project on the map ON (section 8, left button)
+    click(a, {o.x + 8 + 20, o.y + 150 + 5});  // project on the map ON (section 8, left button)
     CHECK(a.settings().extras.project_map);
-    click(a, {o.x + 198 + 93 + 20, o.y + 187 + 5});  // title edge fill OFF (section 9, right button)
+    click(a, {o.x + 198 + 93 + 20, o.y + 150 + 5});  // title edge fill OFF (section 9, right button)
     CHECK_FALSE(a.settings().extras.title_edge_fill);
     CHECK(a.edge_fill_picture() == nullptr);
-    click(a, {o.x + 198 + 20, o.y + 187 + 5});  // and ON again
+    click(a, {o.x + 198 + 20, o.y + 150 + 5});  // and ON again
     CHECK(a.settings().extras.title_edge_fill);
-    click(a, {o.x + 8 + 93 + 20, o.y + 224 + 5});  // one-click messages OFF (section 10, right button)
+    click(a, {o.x + 8 + 93 + 20, o.y + 187 + 5});  // one-click messages OFF (section 10, right button)
     CHECK_FALSE(a.settings().extras.one_click_messages);
-    click(a, {o.x + 198 + 93 + 20, o.y + 224 + 5});  // full System button OFF (section 11, right button)
+    click(a, {o.x + 198 + 93 + 20, o.y + 187 + 5});  // full System button OFF (section 11, right button)
     CHECK_FALSE(a.settings().extras.full_system_button);
     CHECK_FALSE(a.settings().extras.build_over);
     CHECK_FALSE(a.settings().extras.sp_build_over);
-    click(a, {o.x + 8 + 93 + 20, o.y + 261 + 5});  // right click closes the sub-menu OFF (section 12, right button)
+    click(a, {o.x + 8 + 93 + 20, o.y + 224 + 5});  // right click closes the sub-menu OFF (section 12, right button)
     CHECK_FALSE(a.settings().extras.right_click_closes_menu);
-    click(a, {o.x + 198 + 93 + 20, o.y + 261 + 5});  // refresh exchange OFF (section 13, right button)
+    click(a, {o.x + 198 + 93 + 20, o.y + 224 + 5});  // refresh exchange OFF (section 13, right button)
     CHECK_FALSE(a.settings().extras.boerse_refresh);
-    click(a, {o.x + 8 + 20, o.y + 298 + 5});  // build over ON (section 14, left button)
+    click(a, {o.x + 8 + 93 + 20, o.y + 261 + 5});  // news animations OFF (section 14, right button): the /NV
+    CHECK_FALSE(a.settings().news_videos);
+    click(a, {o.x + 198 + 20, o.y + 261 + 5});  // build over ON (section 15, left button)
     CHECK(a.settings().extras.build_over);
     CHECK_FALSE(a.settings().extras.sp_build_over);
-    click(a, {o.x + 198 + 20, o.y + 298 + 5});  // super-project build over ON (section 15, left button)
+    click(a, {o.x + 8 + 20, o.y + 298 + 5});  // super-project build over ON (section 16, left button)
     CHECK(a.settings().extras.sp_build_over);
     CHECK(a.settings().extras.auto_connect);
     a.wheel(0, 5, false, {o.x + 100, o.y + 250});  // back to the top: the language row again at y 209
@@ -2415,6 +2419,7 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK(a.edge_fill_picture() == nullptr);
     CHECK_FALSE(a.settings().extras.one_click_messages);
     CHECK_FALSE(a.settings().extras.full_system_button);
+    CHECK_FALSE(a.settings().news_videos);  // switched off above: Classic leaves the news animations alone
     a.input().mouse_move({620, 470});
     a.frame(0);
     REQUIRE(a.window_name() == "options");
@@ -2514,6 +2519,39 @@ TEST_CASE("Optionen: the volume rows change, play, wheel and save the music and 
     CHECK(found);
     CHECK(stored.music_volume == 20);
     CHECK(stored.effects_volume == a.settings().effects_volume);
+}
+
+TEST_CASE("Optionen: NACHRICHTENFILME switches the news animations and is saved (the /NV as a setting)",
+          "[app][options][news]") {
+    Fixture fx;
+    app::AppConfig config = fx.config();
+    config.persist_settings = true;
+    const fs::path file = config.dirs.config_file();
+    REQUIRE(app::ensure_user_dirs(config.dirs, nullptr));
+    app::GameApp a(fx.resources(), config, app::Settings{});
+    a.set_canvas({640, 480});
+    click(a, menu_item(3));  // Optionen
+    REQUIRE(a.window_name() == "options");
+    const render::Point o{136, ui::system_menu_slot_position(3).y};
+    a.wheel(0, -5, false, {o.x + 100, o.y + 250});  // the last three rows: news animations left in the last one
+    a.input().mouse_move({620, 470});
+    a.frame(0);
+    const render::Framebuffer8& fb = a.framebuffer();
+    CHECK(fb.at({o.x + 8 + 2, o.y + 298 + 2}) == 0xCB);  // EIN: the original's default
+    click(a, {o.x + 8 + 93 + 20, o.y + 298 + 5});        // AUS
+    CHECK_FALSE(a.settings().news_videos);
+    a.input().mouse_move({620, 470});
+    a.frame(0);
+    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 298 + 2}) == 0xCB);
+    CHECK(fb.at({o.x + 8 + 2, o.y + 298 + 2}) == ui::colour::grey);
+    bool found = false;
+    CHECK_FALSE(app::load_settings(file, found).news_videos);  // saved at once
+    CHECK(found);
+    click(a, {o.x + 8 + 20, o.y + 298 + 5});  // EIN again
+    CHECK(a.settings().news_videos);
+    CHECK(app::load_settings(file, found).news_videos);
+    click(a, {300, 300}, ui::Button::right);
+    CHECK_FALSE(a.window_open());
 }
 
 TEST_CASE("Optionen sits at the capture's place inside the centred 640x480 area on a widescreen canvas",
