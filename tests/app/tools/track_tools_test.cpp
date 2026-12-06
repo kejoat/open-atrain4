@@ -3,9 +3,11 @@
 // selected mode button and variant icon green, the others grey, the price field at x 108), and the behaviour: a drag on
 // the map issues the same track_drag command the sim's own tests use and builds the same layers as that command run
 // directly; refusals show the original's message; Esc / right click end the session.
+#include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <memory>
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -17,6 +19,7 @@
 #include "oa4/app/windows/window_manager.hpp"
 #include "oa4/render/camera.hpp"
 #include "oa4/render/picking.hpp"
+#include "oa4/sim/transport/construction.hpp"
 #include "oa4/ui/number_print.hpp"
 #include "oa4/world/map_data.hpp"
 
@@ -81,6 +84,7 @@ public:
     }
     cmd::Result check(const cmd::Command& c) override {
         ++checks;
+        checked.push_back(c);
         return cmd::validate(c, target());
     }
     void message(int speaker, int dialog) override {
@@ -96,8 +100,10 @@ public:
     std::optional<render::MapViewport> map_viewport() override {
         const render::Magnifier m = map_magnifier();
         return render::make_viewport(render::Camera{.cell_x = 30, .cell_y = 20},
-                                     m.scale() > 1 ? m.source_rect() : kView);
+                                     m.scale() > 1 ? m.source_rect() : kView, deepest);
     }
+    const sim::transport::Network* network() override { return &world.net; }
+    std::int32_t deepest = 15;  // the view's deepest level D (2: the tunnel view of level 2)
     render::Magnifier map_magnifier() override { return {kView, magnify}; }
     std::int32_t magnify = 1;  // 2: the map view magnified 2x (render/magnify.hpp)
     void paint_map(render::Rect clip) override { paints.push_back(clip); }
@@ -148,6 +154,7 @@ public:
     std::vector<std::string> messages;
     std::vector<render::Rect> paints;
     int checks = 0;
+    std::vector<cmd::Command> checked;
     int map_redraws = 0;
 };
 
@@ -401,6 +408,75 @@ TEST_CASE("track tools: the tunnel above ground is refused with (0x14, 0x39)", "
     ctx.release();
     CHECK(ctx.issued.empty());
     CHECK(ctx.messages == std::vector<std::string>{"20/57"});
+}
+
+TEST_CASE("track tools: the tunnel line runs between the tunnel's extent ends, not the drag's (454e:184a)",
+          "[app][tools][g2a][tunnel]") {
+    namespace tr = sim::transport;
+    // A ridge (columns 37..39) between two valleys (corners 4), the tunnel view of level 2 (corners 12 > 4 L).
+    const tr::Cell start{38, 40};
+    struct Drawn {
+        std::vector<std::uint8_t> map;
+        std::optional<tr::TunnelPreview> line;
+    };
+    const auto drawn = [&start](tr::Cell end_cell, bool valleys) {
+        ToolContext ctx;
+        ctx.deepest = 2;
+        if (valleys) {
+            ctx.world.valley(20, 36, 10, 90);
+            ctx.world.valley(40, 80, 10, 90);
+        }
+        REQUIRE(ctx.open("tool_tunnel"));
+        ctx.click(kBuild);
+        ctx.click(cell_point(start));
+        ctx.move(cell_point(end_cell));
+        Drawn out;
+        for (std::int32_t y = kView.y; y < kView.y + kView.h; ++y) {
+            for (std::int32_t x = 128; x < kView.x + kView.w; ++x) {
+                out.map.push_back(ctx.at(x, y));
+            }
+        }
+        // The extent of the drag the tool checked last (the sim's walk; construction_build_test tests it).
+        REQUIRE_FALSE(ctx.checked.empty());
+        const auto* d = std::get_if<cmd::TrackDrag>(&ctx.checked.back());
+        REQUIRE(d != nullptr);
+        CHECK(d->tunnel_level == 2);
+        out.line = tr::tunnel_preview(ctx.world.net, {.tool = tr::TrackTool::tunnel_rail,
+                                                      .x = d->x,
+                                                      .ys = d->ys,
+                                                      .view_level = d->view_level,
+                                                      .tunnel_level = d->tunnel_level,
+                                                      .dir = d->dir,
+                                                      .steps = d->steps});
+        CHECK(ctx.issued.empty());  // the line follows the mouse until the next click
+        return out;
+    };
+    const auto changed = [](const std::vector<std::uint8_t>& m) {
+        return std::count_if(m.begin(), m.end(), [](std::uint8_t v) { return v != kMapFill; });
+    };
+    ToolContext probe;
+    const Drawn a = drawn(probe.world.step(start, 5, 2), true);
+    REQUIRE(a.line);
+    CHECK(a.line->valid);
+    CHECK(a.line->level == 2);
+    // Another end on the same side gives the same line: it does not follow the drag's end.
+    const Drawn b = drawn(probe.world.step(start, 5, 3), true);
+    CHECK(a.map == b.map);
+    // Direction 5 draws two lines from end to end of the extent, 16 pixels to the right per cell.
+    int cells = 0;
+    for (tr::Cell c = a.line->back; c != a.line->ahead; c = probe.world.step(c, 5)) {
+        REQUIRE(++cells < 64);
+    }
+    CHECK(cells > 3);  // longer than the drag of two cells
+    CHECK(changed(a.map) >= 2 * 16 * cells);
+    for (const std::uint8_t v : a.map) {
+        CHECK((v == kMapFill || v == (kMapFill ^ 0x0F)));  // XOR 0x0F only
+    }
+    // Without valleys the walks find no end: the line is drawn where they gave up (the drag is refused when it ends).
+    const Drawn c = drawn(probe.world.step(start, 5, 2), false);
+    REQUIRE(c.line);
+    CHECK_FALSE(c.line->valid);
+    CHECK(changed(c.map) > changed(a.map));
 }
 
 TEST_CASE("track tools: windows of the bridge and monorail tools and their commands", "[app][tools][g2a]") {

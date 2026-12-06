@@ -391,36 +391,38 @@ Message start_checks(const Network& net, const DragRequest& req, const StartLeve
     return {};
 }
 
-// Tunnel extent (454e:184a): the first cell outside the terrain (all corners <= 4L) on each side, testing the clicked
-// cell itself first, then stepping (at most 32 tests per side; a step leaving 8..120 fails).
-bool tunnel_extent(const Network& net, Cell start, int level, int d, Cell& from, int& steps) {
-    std::array<Cell, 2> ends{};
-    std::array<int, 2> count{};
-    for (int side = 0; side < 2; ++side) {
-        const int dir = side == 0 ? d : (d + 4) & 7;
-        Cell c = start;
-        bool found = false;
-        for (int k = 0; k < 32 && !found; ++k) {
-            if (net.map.max_corner(c.x, c.y) <= 4 * level) {
-                found = true;
-                ends[static_cast<std::size_t>(side)] = c;
-                count[static_cast<std::size_t>(side)] = k;
-                break;
-            }
-            c = neighbour(net.tables, c.x, c.y, dir);
-            if (c.x < 8 || c.x > 120 || c.y < 8 || c.y > 120) {
-                return false;
-            }
+// One side of the tunnel extent (454e:184a): from `start` along `dir` to the first cell outside the terrain (all
+// corners <= 4L), testing `start` itself first; at most 32 tests, a step leaving 8..120 ends the walk unfound. `end`
+// is where the walk stopped (the found cell, else the cell after the last step), `count` the steps taken.
+struct ExtentWalk {
+    Cell end{};
+    int count = 0;
+    bool found = false;
+};
+ExtentWalk extent_walk(const Network& net, Cell start, int level, int dir) {
+    Cell c = start;
+    for (int k = 0; k < 32; ++k) {
+        if (net.map.max_corner(c.x, c.y) <= 4 * level) {
+            return {.end = c, .count = k, .found = true};
         }
-        if (!found) {
-            return false;
+        c = neighbour(net.tables, c.x, c.y, dir);
+        if (c.x < 8 || c.x > 120 || c.y < 8 || c.y > 120) {
+            return {.end = c, .count = k + 1, .found = false};
         }
     }
-    if (ends[0] == ends[1]) {
+    return {.end = c, .count = 32, .found = false};
+}
+
+// Tunnel extent (454e:184a): the first cell outside the terrain on each side; the drag runs from the end in d over
+// both counts. False when a side finds none or both ends are the same cell.
+bool tunnel_extent(const Network& net, Cell start, int level, int d, Cell& from, int& steps) {
+    const ExtentWalk ahead = extent_walk(net, start, level, d);
+    const ExtentWalk back = extent_walk(net, start, level, (d + 4) & 7);
+    if (!ahead.found || !back.found || ahead.end == back.end) {
         return false;
     }
-    from = ends[0];
-    steps = count[0] + count[1];
+    from = ahead.end;
+    steps = ahead.count + back.count;
     return true;
 }
 
@@ -708,6 +710,24 @@ int write_piece(Network& net, const GameState& state, TrackTool tool, int x, int
 }
 
 }  // namespace
+
+std::optional<TunnelPreview> tunnel_preview(const Network& net, const DragRequest& req) {
+    if (!is_tunnel(req.tool) || req.dir < 0) {
+        return std::nullopt;
+    }
+    const StartLevel start = start_level(net, req);
+    if (!start_checks(net, req, start).none()) {
+        return std::nullopt;  // the original refuses at the press: no drag, no line
+    }
+    const int level = start.level;
+    const Cell from{.x = req.x, .y = req.ys + 2 * level};
+    const ExtentWalk ahead = extent_walk(net, from, level, req.dir);
+    const ExtentWalk back = extent_walk(net, from, level, (req.dir + 4) & 7);
+    return TunnelPreview{.level = level,
+                         .ahead = ahead.end,
+                         .back = back.end,
+                         .valid = ahead.found && back.found && ahead.end != back.end};
+}
 
 DragResult track_drag(Network& net, GameState& state, const DragRequest& req, bool free, bool apply) {
     OA4_LOG_SCOPE("track_drag", "tool={} remove={} cursor=({}, {}) view={} dir={} steps={} free={} apply={}",

@@ -1628,8 +1628,16 @@ and a diagonal rail drag, a land rectangle, XOR value read back through the pale
   start = end reads 6, 3, 4, 5), each × f / z with f = 3 for the road tool 5, else 1. If a = c one line (sx + 16,
   sy − e) – (ex + 16, ey − e), else two: offset (a, b) and offset (c, d). Colour 0x0F, mode 8. At zoom 2 the points
   are (p − 32) / 2 + 32 − 8 and (p − 16) / 2 + 16 first. Capture: a horizontal drag is one line through the cells'
-  centres, a diagonal one two parallel lines 6 pixels apart. The tunnel tool runs it from the tunnel's two extent ends
-  (the remake uses the drag's start and end: open).
+  centres, a diagonal one two parallel lines 6 pixels apart. **Tunnel tool** (tool 20) *(code; verified in DOSBox
+  2026-12-06, SEATTLE, tunnel view level 2: three cursor ends on one axis, two on each side of the start, drew the
+  same line and price, reaching far past both ends of the drag)*: before the line, `184a` walks from the start cell in
+  d and in d + 4 like the tunnel extent (transport.md 3.8.2: the cell itself first, all four corners ≤ 4L ends a walk,
+  at most 32 steps, a step leaving 8…120 gives up) and draws from the end in d to the end in d + 4 (the order decides
+  the Bresenham pixels: the two directions of one axis differ in about half the pixels). A walk that gives up still
+  draws to where it stopped and sets the refusal flag `DS:0xD77A` (the drag is refused when it ends); d = −1 draws
+  nothing. Remake: `sim::transport::tunnel_preview` (`track_tools.cpp`), nothing when the start checks refuse or the
+  view is above ground. Seen in the same captures: the original's XOR lines reach x 111 over the tool window (17
+  pixels left of its right edge), the remake clips every drag line at the window's edge *(open)*.
 - Land rectangle (`2282:2f5e` loop, `2282:2b6a`): the four corner cells (start, end and the two others of the diagonal
   rectangle, all within 0…127, else nothing) at (x + 16, y); the topmost becomes the top, the lowest of the rest + 16
   rows the bottom, of the remaining two the right one + (16, 8) and the left one + (−16, 8); lines top–right,

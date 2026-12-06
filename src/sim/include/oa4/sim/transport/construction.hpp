@@ -7,11 +7,13 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
 #include "oa4/sim/game_state.hpp"
 #include "oa4/sim/transport/commerce.hpp"
+#include "oa4/sim/transport/movement.hpp"
 #include "oa4/sim/transport/network.hpp"
 
 namespace oa4::sim::transport {
@@ -144,6 +146,19 @@ struct DragResult {
 // road family). `free` (editor): no affordability test, no booking; validity is the same. Without `apply` only the
 // checks and the price run and nothing changes.
 DragResult track_drag(Network& net, GameState& state, const DragRequest& req, bool free, bool apply);
+
+// The tunnel tool's drag preview (454e:184a, tool 20): the line runs between the two ends of the tunnel extent walks
+// from the clicked cell in d (`ahead`) and in d + 4 (`back`), not between the drag's start and end. A walk that finds
+// no end stops where it gave up (the cell that left 8..120, or after 32 steps) and the line is drawn there all the
+// same; `valid` = both found and different, else the drag is refused (0x14, 0x28) when it ends. nullopt for other
+// tools, for d = -1 (nothing drawn) and when the start checks refuse (the original refuses at the press).
+struct TunnelPreview {
+    int level = 0;
+    Cell ahead{};  // map cells (x, y) on `level`
+    Cell back{};
+    bool valid = false;
+};
+[[nodiscard]] std::optional<TunnelPreview> tunnel_preview(const Network& net, const DragRequest& req);
 
 // One click of the rail or road tool with a slope variant (454e:0b3c, 3.8.3).
 struct SlopeRequest {

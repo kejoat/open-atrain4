@@ -1,5 +1,6 @@
 // Map editing of the construction tools (transport.md 3.8.2-3.8.4b) on the synthetic build fixture.
 #include <catch2/catch_test_macros.hpp>
+#include <optional>
 
 #include "build_test_util.hpp"
 #include "oa4/sim/transport/construction.hpp"
@@ -116,6 +117,57 @@ TEST_CASE("tunnel through a ridge between two valleys: extent and pieces (3.8.2)
     }
     CHECK(w.piece(c.x, c.y, 2) == kNoSprite);
     CHECK(r.booked == r.price.shown());
+}
+
+TEST_CASE("tunnel preview: the line between the extent ends, also where the walks give up (454e:184a)",
+          "[transport][build][tunnel]") {
+    BuildWorld w;
+    w.valley(20, 45, 20, 80);
+    w.valley(55, 80, 20, 80);
+    DragRequest req = drag(TrackTool::tunnel_rail, {50, 50}, 5, 2);
+    req.tunnel_level = 2;
+    req.ys = 50 - 2 * 2;
+    // The ends of the drag the tool would build: from the end in d (5) over `steps` cells in d + 4.
+    const DragResult r = track_drag(w.net, w.state, req, true, false);
+    REQUIRE(r.ok());
+    const std::optional<TunnelPreview> line = tunnel_preview(w.net, req);
+    REQUIRE(line);
+    CHECK(line->valid);
+    CHECK(line->level == 2);
+    CHECK(line->ahead == Cell{.x = r.start_x, .y = r.start_y});
+    CHECK(line->back == w.step(line->ahead, r.dir, r.steps));
+    // The drag's end and length do not matter, only its direction.
+    req.steps = 7;
+    CHECK(tunnel_preview(w.net, req)->ahead == line->ahead);
+    // d = 1: the same ends, swapped.
+    req.dir = 1;
+    const std::optional<TunnelPreview> back = tunnel_preview(w.net, req);
+    REQUIRE(back);
+    CHECK(back->ahead == line->back);
+    CHECK(back->back == line->ahead);
+    // No direction, another tool, or a refused start (level 4: corners 12 < 16): no line.
+    req.dir = -1;
+    CHECK_FALSE(tunnel_preview(w.net, req));
+    req.dir = 5;
+    req.tool = TrackTool::rail;
+    CHECK_FALSE(tunnel_preview(w.net, req));
+    req.tool = TrackTool::tunnel_rail;
+    req.tunnel_level = 4;
+    req.ys = 50 - 2 * 4;
+    CHECK_FALSE(tunnel_preview(w.net, req));
+
+    // Flat ground everywhere: no end within 32 tests or the area 8..120; the line ends where the walks gave up and
+    // the drag itself is refused (0x14, 0x28).
+    BuildWorld flat;
+    DragRequest f = drag(TrackTool::tunnel_rail, {50, 20}, 5, 2);
+    f.tunnel_level = 2;
+    f.ys = 20 - 2 * 2;
+    const std::optional<TunnelPreview> open = tunnel_preview(flat.net, f);
+    REQUIRE(open);
+    CHECK_FALSE(open->valid);
+    CHECK(open->ahead == flat.step({50, 20}, 5, 32));  // 32 tests and steps, still inside 8..120
+    CHECK(open->back.y == 7);                          // the step that left the area (row 20 - 13)
+    CHECK(track_drag(flat.net, flat.state, f, true, false).refusal.b == 0x28);
 }
 
 TEST_CASE("road across rail makes a level crossing, removing the road restores the rail (3.8.2)",

@@ -10,6 +10,7 @@
 // Remake extra P2 (BAUVORSCHAU, docs/design/ghost-preview.md): before the press the original shows no cursor (verified
 // headless, rail / monorail / tunnel); the ghost shows the start piece a press there begins the line with (a drag of
 // length 0 the way of the tool's last drag; for the tunnel the whole tunnel), red with the reason when refused.
+// The tunnel tool draws its line between the ends of the tunnel extent (454e:184a), not the drag's start and end.
 #include <algorithm>
 #include <array>
 #include <memory>
@@ -218,6 +219,9 @@ private:
                 return tr::TrackTool::rail;
         }
     }
+    [[nodiscard]] bool tunnel() const noexcept {
+        return track_tool() == tr::TrackTool::tunnel_rail || track_tool() == tr::TrackTool::tunnel_road;
+    }
     [[nodiscard]] bool axis_only() const noexcept {
         const tr::TrackTool t = track_tool();
         return t == tr::TrackTool::road || t == tr::TrackTool::bridge_road || t == tr::TrackTool::tunnel_rail ||
@@ -256,7 +260,7 @@ private:
     // the way of the tool's last drag (the tunnel: its whole extent that way), through the same track_drag command.
     // Nothing while the tunnel tool works above ground (the click is refused by the tool itself, see commit()).
     void show_start_ghost(WindowContext& ctx, ScreenCell cell) {
-        if (!ctx.ghost_preview() || (is_tunnel() && view_ > 11)) {
+        if (!ctx.ghost_preview() || (tunnel() && view_ > 11)) {
             return;
         }
         sim::cmd::TrackDrag cmd = drag_command(cell, cell);
@@ -266,9 +270,6 @@ private:
         }
         cmd.steps = 0;
         show_ghost(ctx, cmd, false, {cell});
-    }
-    [[nodiscard]] bool is_tunnel() const noexcept {
-        return track_tool() == tr::TrackTool::tunnel_rail || track_tool() == tr::TrackTool::tunnel_road;
     }
 
     void preview(WindowContext& ctx, ScreenCell target) {
@@ -287,7 +288,9 @@ private:
         // and a diagonal drag). The check gives the level (Result::index); a refused start draws nothing.
         const sim::cmd::Result r = ctx.check(cmd);
         show_outline(ctx, {});
-        if (r.reason != sim::cmd::Reason::start_refused && r.index >= 0 && cmd.dir >= 0) {
+        if (tunnel()) {
+            show_lines(ctx, tunnel_line_pixels(ctx, cmd));
+        } else if (r.reason != sim::cmd::Reason::start_refused && r.index >= 0 && cmd.dir >= 0) {
             show_lines(ctx, drag_line_pixels(ctx, *start_, cells.back(), r.index, tool() == 5));
         } else {
             show_lines(ctx, {});
@@ -304,6 +307,34 @@ private:
         show_ghost(ctx, cmd, remove_mode(), cells);
     }
 
+    // 454e:184a with the tunnel tool (verified: SEATTLE, level 2, the same line and price for three cursor ends on
+    // one axis): the line runs between the ends of the tunnel extent, from the end in d to the end in d + 4 (the order
+    // decides the line's pixels), also when the extent fails (then the drag is refused when it ends). Nothing above
+    // ground (the view's level is no tunnel level) or when the start checks refuse.
+    [[nodiscard]] std::vector<render::Point> tunnel_line_pixels(WindowContext& ctx,
+                                                                const sim::cmd::TrackDrag& cmd) const {
+        const tr::Network* net = ctx.network();
+        if (net == nullptr || view_ > 11) {
+            return {};
+        }
+        const std::optional<tr::TunnelPreview> line = tr::tunnel_preview(*net, {.tool = track_tool(),
+                                                                                .remove = cmd.remove != 0,
+                                                                                .x = cmd.x,
+                                                                                .ys = cmd.ys,
+                                                                                .view_level = cmd.view_level,
+                                                                                .tunnel_level = cmd.tunnel_level,
+                                                                                .dir = cmd.dir,
+                                                                                .steps = cmd.steps});
+        if (!line) {
+            return {};
+        }
+        OA4_LOG_TRACE("app", "tunnel tool: line L {} from ({}, {}) to ({}, {}), extent {}", line->level, line->ahead.x,
+                      line->ahead.y, line->back.x, line->back.y, line->valid ? "valid" : "refused");
+        const int l = line->level;
+        return drag_line_pixels(ctx, {line->ahead.x, line->ahead.y - 2 * l}, {line->back.x, line->back.y - 2 * l}, l,
+                                false);
+    }
+
     void commit(WindowContext& ctx, ScreenCell target) {
         view_ = view_level(ctx);
         const ScreenCell start = *start_;
@@ -312,7 +343,7 @@ private:
         const sim::cmd::TrackDrag cmd = drag_command(start, target);
         if (cmd.dir < 0 && !remove_mode()) {
             OA4_LOG_DEBUG("app", "track tool {}: drag ended on its start cell; nothing to build", tool());
-        } else if (is_tunnel() && view_ > 11) {
+        } else if (tunnel() && view_ > 11) {
             // The tunnel works on the tunnel view's level; above ground it is outside 0..11: (0x14, 0x39) as the
             // start check of 3.8.2 shows it (the command cannot carry a level above 11).
             OA4_LOG_INFO("app", "tunnel tool: view level {} is above ground; refused", view_);
