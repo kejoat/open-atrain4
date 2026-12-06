@@ -362,8 +362,8 @@ std::unique_ptr<GameSession> GameSession::new_game(save::SaveSet files, const st
     }
     s->rules_hash_ = apply_effective_rules(tables, patch, s->mods_.get(), s->net_.get(), rules, s->rule_set_);
     // The new game's random draws (subsidiary list, first prices, volume step; economy.md 12) come from the generator
-    // the simulation then continues with.
-    sim::Rng rng;
+    // the simulation then continues with. Its nominal clock starts at 0 like the original's BIOS term at program start.
+    sim::Rng rng{1, sim::kGameTermSource};
     if (s->net_ && tables != nullptr) {
         s->net_->rules = rules;  // the city rules read the options and parameters there
         save::AvImage map_av;
@@ -459,7 +459,8 @@ std::unique_ptr<GameSession> GameSession::load(const fs::path& folder, const wor
     if (s->net_) {
         s->net_->rules = game_rules;
     }
-    sim::Rng rng;
+    sim::Rng rng{1, sim::kGameTermSource};
+    bool have_ticks = false;
     if (const auto& sc = s->set_.sidecar_opt()) {
         if (const save::Json* r = sc->unknown.find("rng"); r != nullptr && r->is_object()) {
             if (const save::Json* st = r->find("state")) {
@@ -468,7 +469,16 @@ std::unique_ptr<GameSession> GameSession::load(const fs::path& folder, const wor
             if (const save::Json* ac = r->find("actions")) {
                 rng.set_action_counter(static_cast<std::int16_t>(ac->as_int(0)));
             }
+            if (const save::Json* t = r->find("ticks")) {
+                rng.set_session_ticks(static_cast<std::uint64_t>(std::max<std::int64_t>(t->as_int(0), 0)));
+                have_ticks = true;
+            }
         }
+    }
+    if (!have_ticks) {
+        // A vanilla save or one from an older release: the nominal clock starts at 0, like the original's BIOS term
+        // after a program start (rng.md "Nominal clock").
+        OA4_LOG_INFO("app", "{}: no random clock in the save; the nominal clock starts at 0", folder.string());
     }
     try {
         s->av_ = s->set_.av();
@@ -663,6 +673,8 @@ void GameSession::sync_set() {
     save::Json rng = save::Json::object();
     rng.set("state", save::Json::number(sim_->rng().state()));
     rng.set("actions", save::Json::number(sim_->rng().action_counter()));
+    // Game ticks of the nominal clock (ADR 0014 amendment): a loaded game continues the same time term.
+    rng.set("ticks", save::Json::number(static_cast<std::int64_t>(sim_->rng().session_ticks())));
     sc.unknown.set("rng", std::move(rng));
     sc.version = std::max(sc.version, save::kSidecarVersion);
     if (mods_) {

@@ -373,9 +373,10 @@ constexpr std::array kDetails{
            "Prozent der Aktiva, die als Kreditrahmen gelten (1 bis 1000). Tippen Sie Ziffern ein.",
            "Percent of the assets that count as the loan limit (1 to 1000). Type digits."},
     Detail{"tweak.real_time_rng",
-           "ORIGINAL: Zufallszahlen folgen der Spieluhr. Gleiche Eingaben ergeben denselben Ablauf.\n"
+           "ORIGINAL: Zufallszahlen folgen einer Uhr, die mit dem Spiel läuft. Gleiche Eingaben ergeben denselben "
+           "Ablauf.\n"
            "ÄNDERUNG: Zufallszahlen nutzen zusätzlich die echte Uhr des Rechners. Spiele sind nicht reproduzierbar.",
-           "ORIGINAL: Random numbers follow the game clock, so equal input gives the same run.\n"
+           "ORIGINAL: Random numbers follow a clock that runs with the game, so equal input gives the same run.\n"
            "TWEAK: Random numbers use the real-time clock term (BIOS clock). Runs are not reproducible."},
     Detail{"tweak.unlimited_catalogue",
            "ORIGINAL: Eine Karte kennt höchstens 511 verschiedene Zellstapel. Ist der Katalog fast voll, lehnt das "

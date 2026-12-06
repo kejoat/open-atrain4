@@ -477,6 +477,55 @@ TEST_CASE("session: the market state survives save and load; the weekly volumes 
     }
 }
 
+// ADR 0014 amendment (2026-12-06): a played game draws with the nominal clock, whose tick count is saved in
+// OPENA4.JSON, so a loaded game continues the same random sequence and two identical runs stay identical through save
+// and load.
+TEST_CASE("session: the nominal clock is the game's random term and continues through save and load",
+          "[app][session][rng]") {
+    const fs::path root = temp_dir("session-nominal");
+    const fs::path map = write_map(root);
+    const world::GameTables tables = market_tables();
+    struct Run {
+        std::array<std::uint16_t, sim::kCompanyCount> prices{};
+        std::uint32_t rand_state = 0;
+        std::uint64_t session_ticks = 0;
+    };
+    const auto run = [&](const std::string& slot) {
+        auto s = app::GameSession::new_game(map, 1, &tables);
+        REQUIRE(s->simulation().rng().source() == sim::TermSource::nominal_clock);
+        for (int i = 0; i < 312 * 30; ++i) {
+            REQUIRE(s->tick() == sim::Outcome::running);
+        }
+        const std::uint64_t saved_ticks = s->simulation().rng().session_ticks();
+        CHECK(saved_ticks == 312U * 30U);
+        REQUIRE(s->save(root / slot).ok());
+        auto l = app::GameSession::load(root / slot, &tables);
+        CHECK(l->simulation().rng().source() == sim::TermSource::nominal_clock);
+        CHECK(l->simulation().rng().session_ticks() == saved_ticks);
+        CHECK(l->simulation().rng().state() == s->simulation().rng().state());
+        for (int i = 0; i < 7488 * 4; ++i) {  // four days with their 04:00 price draws
+            REQUIRE(l->tick() == sim::Outcome::running);
+        }
+        Run r;
+        r.prices = l->state().share_price;
+        r.rand_state = l->simulation().rng().state();
+        r.session_ticks = l->simulation().rng().session_ticks();
+        return r;
+    };
+    const Run a = run("SAV01");
+    const Run b = run("SAV02");
+    CHECK(a.prices == b.prices);
+    CHECK(a.rand_state == b.rand_state);
+    CHECK(a.session_ticks == (312U * 30U) + (7488U * 4U));
+    CHECK(b.session_ticks == a.session_ticks);
+
+    // A save without the count (a vanilla save, an older release) starts the nominal clock at 0.
+    fs::remove(root / "SAV02" / std::string{save::kSidecarFileName});
+    auto vanilla = app::GameSession::load(root / "SAV02", &tables);
+    CHECK(vanilla->simulation().rng().source() == sim::TermSource::nominal_clock);
+    CHECK(vanilla->simulation().rng().session_ticks() == 0);
+}
+
 std::string env_value(const char* name) {
     std::string value;
 #ifdef _WIN32
@@ -501,7 +550,9 @@ std::vector<std::uint8_t> read_bytes(const fs::path& path) {
 
 // The session's new game against the sim run (`openA4-cli sim run`), which is in step with the original's true new game
 // (city-and-market.md 11): A4_TEST_EXE = the unpatched _.EXE (its folder holds PLT1..3.COL, BASE.DAT, DIP.DAT),
-// A4_TEST_MAPS = map folders MAPnn separated by ';'. Berlin's start cash is the original's (economy.md 12).
+// A4_TEST_MAPS = map folders MAPnn separated by ';'. Berlin's start cash is the original's (economy.md 12). The game
+// draws with the nominal clock (ADR 0014 amendment): the random set-up values are those of `sim run --rng-clock
+// nominal` (outside holder 293 on Berlin; the game clock gives 281).
 TEST_CASE("session: a new game on the original maps starts like the sim run (A4_TEST_EXE, A4_TEST_MAPS)",
           "[app][session][stock][real]") {
     const std::string exe = env_value("A4_TEST_EXE");
@@ -536,8 +587,8 @@ TEST_CASE("session: a new game on the original maps starts like the sim run (A4_
         CHECK(offered == sim::kCompanyCount - 1);
         if (s->name() == "BERLIN") {
             CHECK(s->state().cash == 12'499'848);
-            CHECK(m.outside_holder == 91);
-            CHECK(m.volume[0] == 35);
+            CHECK(m.outside_holder == 293);
+            CHECK(m.volume[0] == 69);
         }
     }
 }
