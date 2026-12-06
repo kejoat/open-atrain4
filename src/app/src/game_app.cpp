@@ -217,6 +217,7 @@ public:
         return app_.session_ ? app_.session_->simulation().city() : nullptr;
     }
     [[nodiscard]] bool build_over_held() override { return app_.settings_.extras.build_over && app_.shift_held_; }
+    [[nodiscard]] bool boerse_refresh() override { return app_.settings_.extras.boerse_refresh; }
     std::optional<render::MapViewport> map_viewport() override {
         if (app_.screen_ != Screen::map) {
             return std::nullopt;

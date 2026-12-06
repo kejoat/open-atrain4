@@ -137,7 +137,8 @@ used). Missing files are named in an error window and in the log; nothing is eve
   [`spec/ui.md`](spec/ui.md) section 5), *Nachricht 1 Klick* / *One click messages* and *Systemknopf ganz* /
   *Full System button* (on by default, off with Klassisch: a message box closes on the first click, also while its
   voice plays; the map screen's System button reacts on its whole picture, [`spec/ui.md`](spec/ui.md) sections 3 and
-  1), *Rampen anschliessen* / *Auto-connect ramps* (P3: a slope opens a
+  1), *Börse aktualisieren* / *Refresh exchange* (on by default, off with Klassisch and `--classic`: after a buy the
+  Börse redraws the offered quantity and WERT / GEBÜHR at once, [`spec/ui.md`](spec/ui.md) 15.1), *Rampen anschliessen* / *Auto-connect ramps* (P3: a slope opens a
   road or track end that has no side toward it, [`spec/transport.md`](spec/transport.md) 3.8.3a), and the
   rule-changing *Überbauen (Shift)* / *Build over (Shift)*: with it on, holding **Shift** while placing a building lets
   the building tools replace single-cell buildings the player does not own (hotels, shops, houses, office towers,

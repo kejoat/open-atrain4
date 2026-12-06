@@ -546,6 +546,9 @@ private:
                 }
                 draw_list(ctx);
                 draw_cash(ctx);
+                if (ctx.boerse_refresh()) {
+                    buy_part(ctx);  // the volume still on offer and WERT / GEBUEHR of it (518d:0cd6)
+                }
                 break;
             case sim::cmd::Reason::over_volume: {
                 const std::int32_t shown = volume(ctx) * 10;

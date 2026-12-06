@@ -93,6 +93,9 @@ struct Extras {
     // Comfort option (issue #34), same default rule: a right click (or Esc) on the map screen closes the open left
     // sub-menu, the last opened first; the original keeps it open until its own button is clicked (ui.md 9).
     bool right_click_closes_menu = true;
+    // Börse (ui.md 15.1, issue #49): after a buy the offered quantity and WERT / GEBÜHR are redrawn at once, instead
+    // of only after choosing another share and back as in the original. Same default rules as above.
+    bool boerse_refresh = true;
     friend bool operator==(const Extras&, const Extras&) = default;
 };
 

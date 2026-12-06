@@ -2353,8 +2353,9 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK(fb.at({o.x + 8 + 2, o.y + 224 + 2}) == 0xCB);                 // one-click messages on (default)
     CHECK(fb.at({o.x + 198 + 2, o.y + 224 + 2}) == 0xCB);               // full System button on (default)
     CHECK(fb.at({o.x + 8 + 2, o.y + 261 + 2}) == 0xCB);                 // right click closes the sub-menu on
-    CHECK(fb.at({o.x + 198 + 93 + 2, o.y + 261 + 2}) == 0xCB);          // build over off
-    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 298 + 2}) == 0xCB);            // super-project build over off
+    CHECK(fb.at({o.x + 198 + 2, o.y + 261 + 2}) == 0xCB);               // refresh exchange on (default)
+    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 298 + 2}) == 0xCB);            // build over off
+    CHECK(fb.at({o.x + 198 + 93 + 2, o.y + 298 + 2}) == 0xCB);          // super-project build over off
     CHECK(fb.at({o.x + 407 + 6, o.y + 333 - 2}) == ui::colour::white);  // the thumb at the bottom
     // Volume row (y 320 at the end): caption bars, - and + buttons (56 wide), the value bar between them; none chosen.
     CHECK(fb.at({o.x + 8, o.y + 320}) == ui::colour::grey);
@@ -2381,10 +2382,12 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK_FALSE(a.settings().extras.sp_build_over);
     click(a, {o.x + 8 + 93 + 20, o.y + 261 + 5});  // right click closes the sub-menu OFF (section 12, right button)
     CHECK_FALSE(a.settings().extras.right_click_closes_menu);
-    click(a, {o.x + 198 + 20, o.y + 261 + 5});  // build over ON (section 13, left button)
+    click(a, {o.x + 198 + 93 + 20, o.y + 261 + 5});  // refresh exchange OFF (section 13, right button)
+    CHECK_FALSE(a.settings().extras.boerse_refresh);
+    click(a, {o.x + 8 + 20, o.y + 298 + 5});  // build over ON (section 14, left button)
     CHECK(a.settings().extras.build_over);
     CHECK_FALSE(a.settings().extras.sp_build_over);
-    click(a, {o.x + 8 + 20, o.y + 298 + 5});  // super-project build over ON (section 14, left button)
+    click(a, {o.x + 198 + 20, o.y + 298 + 5});  // super-project build over ON (section 15, left button)
     CHECK(a.settings().extras.sp_build_over);
     CHECK(a.settings().extras.auto_connect);
     a.wheel(0, 5, false, {o.x + 100, o.y + 250});  // back to the top: the language row again at y 209
@@ -2406,6 +2409,7 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     click(a, {o.x + 198 + 20, o.y + 209 + 15 + 5});
     CHECK(a.settings().extras.classic_canvas);
     CHECK_FALSE(a.settings().extras.right_click_closes_menu);
+    CHECK_FALSE(a.settings().extras.boerse_refresh);
     CHECK_FALSE(a.settings().extras.ghost_preview);
     CHECK_FALSE(a.settings().extras.title_edge_fill);  // and the title edge fill: black bars
     CHECK(a.edge_fill_picture() == nullptr);
@@ -3132,6 +3136,7 @@ TEST_CASE("settings: the comfort options are on in the remake, off in the Classi
     CHECK(app::Settings{}.extras.one_click_messages);
     CHECK(app::Settings{}.extras.full_system_button);
     CHECK(app::Settings{}.extras.right_click_closes_menu);
+    CHECK(app::Settings{}.extras.boerse_refresh);
     app::Settings s;
     s.extras.one_click_messages = false;
     s.extras.right_click_closes_menu = false;
@@ -3139,8 +3144,10 @@ TEST_CASE("settings: the comfort options are on in the remake, off in the Classi
     CHECK(app::load_settings(dir / "openA4.json", found) == s);
     s.extras.one_click_messages = true;
     s.extras.full_system_button = false;
+    s.extras.boerse_refresh = false;
     REQUIRE(app::save_settings(dir / "openA4.json", s, nullptr));
     CHECK(app::load_settings(dir / "openA4.json", found) == s);
+    CHECK_FALSE(app::load_settings(dir / "openA4.json", found).extras.boerse_refresh);
     const auto read = [&](const char* json) {
         {
             std::ofstream out(dir / "old.json");
@@ -3152,6 +3159,7 @@ TEST_CASE("settings: the comfort options are on in the remake, off in the Classi
     CHECK(read(R"({"extras":{}})") == std::pair{true, true});
     CHECK(read(R"({"extras":{"classic_canvas":true}})") == std::pair{false, false});
     CHECK(app::load_settings(dir / "old.json", found).extras.right_click_closes_menu == false);  // Classic: off
+    CHECK(app::load_settings(dir / "old.json", found).extras.boerse_refresh == false);
     CHECK(read(R"({"extras":{"classic_canvas":true,"full_system_button":true}})") == std::pair{false, true});
 }
 

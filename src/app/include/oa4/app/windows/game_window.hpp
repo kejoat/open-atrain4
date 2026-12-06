@@ -148,6 +148,8 @@ public:
     // The building tools may replace property the player does not own: the Optionen extra "build over" is on and Shift
     // is held (transport.md 3.8.5g; the command building_replace instead of building_place).
     [[nodiscard]] virtual bool build_over_held() { return false; }
+    // Comfort extra "refresh exchange" (issue #49): the Börse redraws its trade part after a buy. Off in test fakes.
+    [[nodiscard]] virtual bool boerse_refresh() { return false; }
     // The executable's tables (satellite colours of the Spielinfo maps); null without them.
     [[nodiscard]] virtual const world::GameTables* game_tables() const { return nullptr; }
     // The screen palette as shown now (the file and bank of the date and hour, or a window's own); null without game

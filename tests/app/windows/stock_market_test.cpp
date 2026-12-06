@@ -94,8 +94,12 @@ public:
     [[nodiscard]] app::Language language() const override { return app::Language::de; }
     [[nodiscard]] int satellite_stage() const override { return 3; }
     [[nodiscard]] render::Point dialog_origin() const override { return origin; }
+    [[nodiscard]] bool boerse_refresh() override { return refresh; }
     sim::cmd::Result issue(const sim::cmd::Command& c) override {
         issued.push_back(sim::cmd::to_string(c));
+        if (accept_buy && std::holds_alternative<sim::cmd::SharesBuy>(c)) {
+            return {};  // no city model in this fixture: a buy that goes through
+        }
         return session_->simulation().execute_now(c);
     }
     void message(int speaker, int dialog) override {
@@ -129,6 +133,8 @@ public:
     std::vector<std::string> issued;
     std::optional<app::PaletteChoice> palette;
     int bounds_changes = 0;
+    bool refresh = false;     // the comfort extra (issue #49)
+    bool accept_buy = false;  // shares_buy succeeds
 
 private:
     std::unique_ptr<app::GameSession> session_;
@@ -365,4 +371,23 @@ TEST_CASE("Boerse: sell mode, refusals, selling, remembered state and news 0x26"
     v.state().shares_held[0] = 999;
     v.escape();
     CHECK(v.ctx.issued.back() == "stock_close held_at_open=6000");
+}
+
+TEST_CASE("Boerse: refresh after a buy redraws the quantity and values, vanilla keeps them", "[app][windows][stock]") {
+    for (const bool refresh : {false, true}) {
+        Visit v(10);
+        v.ctx.refresh = refresh;
+        v.ctx.accept_buy = true;
+        REQUIRE(v.open());
+        v.press(kLeft);  // tens digit, up twice: 20 shares
+        v.press(kDigitUp);
+        v.press(kDigitUp);
+        CHECK(v.ctx.at(514, 170) == 0);  // the tens digit is drawn
+        v.press(kOk);
+        CHECK(v.ctx.issued.back() == "shares_buy company=0 quantity=20");
+        // On: the quantity is the volume still on offer again (0 here) and the cursor is back on the units; off
+        // (vanilla): the field and cursor stay until another share is chosen.
+        CHECK(v.ctx.at(514, 170) == (refresh ? kWhite : 0));
+        CHECK(v.ctx.at(522, 164) == (refresh ? kYellow : kWhite));
+    }
 }

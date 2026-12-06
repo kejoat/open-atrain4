@@ -1503,7 +1503,9 @@ written as **index 0** whatever foreground the wrapper passes, unset ones in the
   else 1 (`518d:1372`); quantity > volume → "ACHTUNG : UNS WERDEN NUR %ld AKTIEN ANGEBOTEN" (`DS:0x5922`, the volume
   × 10; own text, speaker 0x407 = portrait 0x1F) or, when (volume × 10) mod 65,536 = 0, message (0x1F, 0x0D); cost >
   cash → (0x21, 0x0C); else the trade of [`city-and-market.md`](city-and-market.md) 4.6, the list and the cash
-  redrawn (the quantity and WERT stay). **Sell** (`518d:11ee`): quantity 0 → (0x1F + s, 0x59); quantity (low 16 bits)
+  redrawn (the quantity and WERT stay; **remake comfort option** BÖRSE AKTUALISIEREN / REFRESH EXCHANGE, Optionen,
+  `Extras::boerse_refresh`, `WindowContext::boerse_refresh()`, issue #49: on by default, off with the Classic canvas
+  and `--classic`, then the buy part is redrawn at once: the quantity is the volume still on offer, WERT / GEBÜHR of it). **Sell** (`518d:11ee`): quantity 0 → (0x1F + s, 0x59); quantity (low 16 bits)
   > holding → (0x1F, 0x5B); else the trade, the quantity set to the remaining holding, list, cash and sell part
   redrawn.
 - The globals kept between visits: top row `0x16C0`, row `0x16BA`, mode `0x16BC`, company `0x16BE`, the sell and buy
