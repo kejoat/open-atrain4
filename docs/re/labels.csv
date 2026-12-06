@@ -709,3 +709,21 @@ address,name,comment
 4820:0388,sound_ship_leave,empty routine (RETF) in the German CD build
 6a1a:6420,ship_state,20 words: phase mid heading cargo hours bow stern old cells record index (AV 0x198C)
 6a1a:6466,ship_records,5 x 20 bytes: in use dock d entry course edge cargo flag (AV 0x19B4)
+33d2:03ac,train_buy_hook,window 32 content hook: model frames then KAUF/VERK state; ui.md 16.4.1
+33d2:0752,train_model_frames,window 32: 0x0F outlines of all model cells and the chosen model in 0xCC; ui.md 16.4.1
+33d2:03f2,train_buy_state,window 32: KAUF/VERK marks
+33d2:05e0,model_card_draw,TCARD<m-1>.256 at (x y) plus model name
+3465:033e,bus_buy_hook,window 37 content hook; ui.md 16.4.1
+3465:0538,bus_model_frames,window 37: model frames (0x0F / 0xCC); ui.md 16.4.1
+3465:036a,bus_buy_state,window 37: KAUF/VERK marks
+36bd:10d2,schedule_hook,window 34 content hook (no Ghidra function yet): stats
+36bd:27ee,bus_schedule_hook,window 39 content hook (no Ghidra function yet); ui.md 16.4.1
+36bd:1748,schedule_station_draw,station statistics and the station picture (map view camera x-13 / y-L-25 into 328..583 x 114..226); ui.md 16.4.1
+36bd:3830,cross_save,saves the screen under the two cross lines (off-screen copy); ui.md 16.4.1
+36bd:3908,cross_restore,restores the screen under the previous cross; ui.md 16.4.1
+3df6:0c74,network_group_large,one 4-column group of the network map at 4x2 pixels; ui.md 16.4.1
+3df6:0d06,network_cell_colours,colours of 4 cells: track colour / water 0xD3 / land 0 / type-0 0xB2 (optional remap); ui.md 16.4.1
+DS:0x0F02,tool_price_words,DGROUP; 82 i16 price words of the construction tools (stations 480/960
+DS:0x3DC4,tool_price_counts,DGROUP; i16 number of price words per tool (group offsets of tool_price)
+DS:0x47CA,station_straights,DGROUP; word[8]: rail straights along a [o] (0x43/0x41)
+DS:0x482A,station_row_dir,DGROUP; word[8] row direction a per type T (also bytes DS:0x47C6[o]); 0x483A / 0x484A / 0x485A: platform / track template
