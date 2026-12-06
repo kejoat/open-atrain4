@@ -316,6 +316,16 @@ public:
         special(id, x, y);
     }
 
+    // HD writes go to `rec` instead of the HD target (full size only).
+    void record(HdMapRecording* rec) noexcept {
+        if (rec != nullptr && !half_) {
+            rec_ = rec;
+            hd_ = nullptr;
+            hd_set_ = nullptr;
+            rec_->clip = {clip_x0_, clip_y0_, clip_x1_ - clip_x0_, clip_y1_ - clip_y0_};
+        }
+    }
+
     void run() {
         const CellRange cells = redraw_cells(view_);
         OA4_LOG_TRACE("render", "map view: cells x {}..{} y {}..{}, D {}, zoom {}, rotated {}", cells.x0, cells.x1 - 1,
@@ -412,6 +422,19 @@ private:
                                   .mirrored = mirrored});
         }
         const int width = static_cast<int>(s->image.width);
+        if (rec_ != nullptr) {
+            const Rect box = intersect({x, y, width, count}, rec_->clip);
+            if (!box.empty()) {
+                rec_->ops.push_back({.kind = HdMapOp::Kind::sprite,
+                                     .mirrored = mirrored,
+                                     .car = car != nullptr,
+                                     .model = car != nullptr ? car->model : std::uint8_t{0},
+                                     .id = id,
+                                     .rows = count,
+                                     .at = {x, y},
+                                     .box = box});
+            }
+        }
         // HD art of this sprite (D6 (b)): drawn from its own image; the 8-bit framebuffer keeps the original.
         const formats::HdImage* hd_image = hd_set_ != nullptr ? hd_set_->find(id) : nullptr;
         for (int row = 0; row < count; ++row) {
@@ -638,6 +661,9 @@ private:
     // `2f1f:0002`: one half (16 pixels) = surface rows from the mask, then a wall rectangle below them.
     void full_half(const TerrainHalf& h, bool right, int hx, int flag) {
         const int surface_colour = h.surface_colour == 7 ? 0x78 : h.surface_colour;
+        if (rec_ != nullptr) {
+            record_half(h, right, hx, surface_colour, flag);
+        }
         if (h.rows >= 1 && surface_colour != 0) {
             const std::size_t mask = static_cast<std::size_t>(h.shape) * kSlopeMaskBytes;
             for (int row = 0; row < h.rows && row < kSlopeMaskSide; ++row) {
@@ -677,6 +703,45 @@ private:
                 }
             }
         }
+    }
+
+    // The HD write of full_half: which rows and columns it draws in which colours.
+    void record_half(const TerrainHalf& h, bool right, int hx, int surface_colour, int flag) {
+        const bool surface = h.rows >= 1 && surface_colour != 0;
+        const bool wall = h.wall >= 1 && h.wall_colour != 0;
+        std::uint16_t columns = 0;
+        int c0 = 16;
+        int c1 = 0;
+        for (int col = 0; col < 16; ++col) {
+            if (terrain_column_visible(hx, col)) {
+                columns = static_cast<std::uint16_t>(columns | (1U << static_cast<unsigned>(col)));
+                c0 = std::min(c0, col);
+                c1 = col + 1;
+            }
+        }
+        if ((!surface && !wall) || columns == 0) {
+            return;
+        }
+        const int y0 = surface ? h.top : h.top + h.rows;
+        const int y1 = wall ? h.top + h.rows + h.wall : h.top + std::min(h.rows, kSlopeMaskSide);
+        const Rect rows_box =
+            intersect({hx + c0, y0, c1 - c0, y1 - y0}, {hx + c0, rec_->clip.y, c1 - c0, rec_->clip.h});
+        if (rows_box.empty()) {
+            return;
+        }
+        rec_->ops.push_back(
+            {.kind = HdMapOp::Kind::terrain,
+             .mirrored = right,
+             .surface = surface,
+             .id = h.shape,
+             .rows = h.rows,
+             .wall = wall ? h.wall : 0,
+             .mask_one = surface ? terrain_surface_pixel(1, surface_colour, flag) : std::uint8_t{0},
+             .mask_two = surface ? terrain_surface_pixel(2, surface_colour, flag) : std::uint8_t{0},
+             .wall_index = wall ? static_cast<std::uint8_t>(wall_index(h.wall_colour)) : std::uint8_t{0},
+             .columns = columns,
+             .at = {hx, h.top},
+             .box = rows_box});
     }
 
     // Half-size terrain pixel: rows T..B inclusive (B is the row below the view, listed in overflow()).
@@ -936,6 +1001,7 @@ private:
     const bool rot_;
     HdCanvas* hd_ = nullptr;                                     // HD target (D6 (b)), null = off
     const HdSpriteSet* hd_set_ = nullptr;                        // HD sprites at the target's scale (full size only)
+    HdMapRecording* rec_ = nullptr;                              // HD recording (replaces hd_), null = off
     int clip_x0_ = 0, clip_y0_ = 0, clip_x1_ = 0, clip_y1_ = 0;  // real screen clip, exclusive x1/y1
     int terrain_x0_ = 0, terrain_x1_ = 0;
     int half_terrain_y1_ = 0;          // inclusive
@@ -980,7 +1046,83 @@ void MapRenderer::draw(Framebuffer8& fb, const world::MapData& map, const MapVie
         OA4_LOG_DEBUG("render", "half-size sprites made for {} ids", half_sprites_.size());
     }
     CellPainter painter(*this, fb, map, view, state);
+    if (hd_record_ != nullptr) {
+        hd_record_->ops.clear();
+        painter.record(hd_record_);
+    }
     painter.run();
+}
+
+void MapRenderer::replay_hd(HdCanvas& canvas, const HdSpriteSet* sprites, const HdMapRecording& rec,
+                            std::span<const std::uint32_t> which, Rect clip) const {
+    const std::int32_t k = canvas.scale();
+    const HdSpriteSet* set = sprites != nullptr && sprites->scale == k ? sprites : nullptr;
+    const Rect sprite_clip = intersect(clip, rec.clip);
+    const Rect terrain_clip = intersect(clip, {clip.x, rec.clip.y, clip.w, rec.clip.h});
+    std::array<std::uint8_t, 256> livery{};
+    for (const std::uint32_t i : which) {
+        const HdMapOp& op = rec.ops[i];
+        if (op.kind == HdMapOp::Kind::sprite) {
+            const Rect box = intersect(op.box, sprite_clip);
+            if (box.empty() || op.id >= graphics_.sprites.size()) {
+                continue;
+            }
+            if (op.car) {
+                for (std::size_t v = 0; v < livery.size(); ++v) {
+                    livery[v] = recolour_vehicle_pixel(view_tables_, op.model, static_cast<std::uint8_t>(v));
+                }
+            }
+            if (const formats::HdImage* hd = set != nullptr ? set->find(op.id) : nullptr; hd != nullptr) {
+                canvas.blit(*hd, op.at, box,
+                            {.mirrored = op.mirrored,
+                             .transparent_zero = true,
+                             .max_rows = op.rows,
+                             .remap = op.car ? &livery : nullptr,
+                             .reference = set->reference});
+                continue;
+            }
+            const formats::IndexedImage& img = graphics_.sprites[op.id].image;
+            const auto width = static_cast<std::int32_t>(img.width);
+            for (std::int32_t y = box.y; y < box.y + box.h; ++y) {
+                const std::uint8_t* src = img.pixels.data() + static_cast<std::size_t>(y - op.at.y) * img.width;
+                for (std::int32_t x = box.x; x < box.x + box.w; ++x) {
+                    const std::int32_t col = x - op.at.x;
+                    std::uint8_t v = src[op.mirrored ? width - 1 - col : col];
+                    if (v != 0) {
+                        canvas.put({x, y}, op.car ? livery[v] : v);
+                    }
+                }
+            }
+            continue;
+        }
+        const Rect box = intersect(op.box, terrain_clip);
+        if (box.empty()) {
+            continue;
+        }
+        const std::size_t mask = static_cast<std::size_t>(op.id) * kSlopeMaskBytes + (op.mirrored ? 16U : 0U);
+        for (std::int32_t y = box.y; y < box.y + box.h; ++y) {
+            const std::int32_t row = y - op.at.y;
+            const bool surface = op.surface && row < std::min(op.rows, kSlopeMaskSide);
+            const bool wall = row >= op.rows && row < op.rows + op.wall;
+            if (!surface && !wall) {
+                continue;
+            }
+            for (std::int32_t x = box.x; x < box.x + box.w; ++x) {
+                const std::int32_t col = x - op.at.x;
+                if ((op.columns & (1U << static_cast<unsigned>(col))) == 0) {
+                    continue;
+                }
+                if (wall) {
+                    canvas.put({x, y}, op.wall_index);
+                } else if (const std::uint8_t v =
+                               graphics_.masks[mask + static_cast<std::size_t>(row) * kSlopeMaskSide +
+                                               static_cast<std::size_t>(col)];
+                           v != 0) {
+                    canvas.put({x, y}, v == 2 ? op.mask_two : op.mask_one);
+                }
+            }
+        }
+    }
 }
 
 void MapRenderer::draw_sprite(Framebuffer8& fb, std::uint16_t id, Point at, int frame, Rect clip,

@@ -5,6 +5,7 @@ openA4_add_module(render
         src/camera.cpp
         src/framebuffer.cpp
         src/hd_canvas.cpp
+        src/hd_map.cpp
         src/magnify.cpp
         src/map_palette.cpp
         src/map_view.cpp

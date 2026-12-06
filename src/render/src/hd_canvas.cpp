@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdlib>
 #include <cstring>
 #include <format>
 #include <stdexcept>
@@ -31,76 +32,46 @@ std::uint32_t shift_true_colour(std::uint32_t packed, Rgb from, Rgb to) noexcept
         {.r = ch(c.r, from.r, to.r), .g = ch(c.g, from.g, to.g), .b = ch(c.b, from.b, to.b)});
 }
 
-// hd_pixel_colour for every pixel of one conversion, without its per-pixel divisions: per palette index whether the
-// anchor got darker, and for those a table of (colour - reference) * Y(now) / Y(reference) for every difference
-// -255..255, made on first use. The results are exactly hd_pixel_colour's.
-class TrueColourTable {
-public:
-    TrueColourTable(const formats::Palette& now, const formats::Palette& reference) : now_(now), ref_(reference) {}
-
-    [[nodiscard]] Rgb colour(std::uint8_t index, Rgb c) {
-        const Rgb n = now_.colors[index];
-        const Rgb r = ref_.colors[index];
-        if (state_[index] == 0) {
-            const std::int64_t yr = luma(r);
-            const std::int64_t yn = luma(n);
-            state_[index] = yn < yr ? 2 : 1;
-            if (state_[index] == 2) {
-                if (scaled_.empty()) {
-                    scaled_.resize(256U * kSpan);
-                }
-                std::int16_t* t = scaled_.data() + static_cast<std::size_t>(index) * kSpan;
-                for (int d = -255; d <= 255; ++d) {
-                    t[d + 255] = static_cast<std::int16_t>(std::int64_t{d} * yn / yr);
-                }
-            }
-        }
-        const auto ch = [](int v) { return static_cast<std::uint8_t>(std::clamp(v, 0, 255)); };
-        if (state_[index] == 1) {
-            return {.r = ch(n.r + c.r - r.r), .g = ch(n.g + c.g - r.g), .b = ch(n.b + c.b - r.b)};
-        }
-        const std::int16_t* t = scaled_.data() + static_cast<std::size_t>(index) * kSpan + 255;
-        return {.r = ch(n.r + t[c.r - r.r]), .g = ch(n.g + t[c.g - r.g]), .b = ch(n.b + t[c.b - r.b])};
-    }
-
-private:
-    static constexpr std::size_t kSpan = 511;
-    const formats::Palette& now_;
-    const formats::Palette& ref_;
-    std::array<std::uint8_t, 256> state_{};  // 0 = not looked at, 1 = same or brighter, 2 = darker (table)
-    std::vector<std::int16_t> scaled_;
-};
-
-// Converts HD rectangle [x0, x1) x [y0, y1) of `canvas` with `palette`.
+// Converts HD rectangles [x0, x1) x [y0, y1) of `canvas` with `palette` (the tables are made once for all of them).
 void convert(const HdCanvas& canvas, const formats::Palette& palette, const formats::Palette& reference,
-             std::int32_t x0, std::int32_t y0, std::int32_t x1, std::int32_t y1, Rgba32Image& dst) {
+             std::span<const Rect> rects, Rgba32Image& dst) {
     std::array<std::uint32_t, 256> lut{};
     for (std::size_t i = 0; i < lut.size(); ++i) {
         const Rgb c = palette.colors[i];
         const std::array<std::uint8_t, 4> b{c.r, c.g, c.b, 0xFF};
         std::memcpy(&lut[i], b.data(), 4);
     }
-    TrueColourTable true_colour(palette, reference);
+    TrueColourLookup true_colour(palette, reference);
     const auto w = static_cast<std::size_t>(canvas.size().w);
     const auto in = canvas.indices();
     const auto colours = canvas.colours();
-    for (std::int32_t y = y0; y < y1; ++y) {
-        const std::size_t row = static_cast<std::size_t>(y) * w;
-        std::uint8_t* out = dst.bytes.data() + (row + static_cast<std::size_t>(x0)) * 4;
-        for (std::size_t i = row + static_cast<std::size_t>(x0); i < row + static_cast<std::size_t>(x1);
-             ++i, out += 4) {
-            const std::uint8_t index = in[i];
-            if (!colours.empty() && colours[i] != 0) {
-                const Rgb c = true_colour.colour(index, formats::unpack_true_colour(colours[i]));
-                out[0] = c.r;
-                out[1] = c.g;
-                out[2] = c.b;
-                out[3] = 0xFF;
-            } else {
-                std::memcpy(out, &lut[index], 4);
+    for (const Rect& r : rects) {
+        const std::int32_t x0 = r.x;
+        const std::int32_t x1 = r.x + r.w;
+        for (std::int32_t y = r.y; y < r.y + r.h; ++y) {
+            const std::size_t row = static_cast<std::size_t>(y) * w;
+            std::uint8_t* out = dst.bytes.data() + (row + static_cast<std::size_t>(x0)) * 4;
+            for (std::size_t i = row + static_cast<std::size_t>(x0); i < row + static_cast<std::size_t>(x1);
+                 ++i, out += 4) {
+                const std::uint8_t index = in[i];
+                if (!colours.empty() && colours[i] != 0) {
+                    const Rgb c = true_colour.colour(index, formats::unpack_true_colour(colours[i]));
+                    out[0] = c.r;
+                    out[1] = c.g;
+                    out[2] = c.b;
+                    out[3] = 0xFF;
+                } else {
+                    std::memcpy(out, &lut[index], 4);
+                }
             }
         }
     }
+}
+
+void convert(const HdCanvas& canvas, const formats::Palette& palette, const formats::Palette& reference,
+             std::int32_t x0, std::int32_t y0, std::int32_t x1, std::int32_t y1, Rgba32Image& dst) {
+    const Rect r{x0, y0, x1 - x0, y1 - y0};
+    convert(canvas, palette, reference, std::span<const Rect>(&r, 1), dst);
 }
 
 }  // namespace
@@ -113,6 +84,24 @@ std::int32_t choose_art_scale(std::int32_t density, std::span<const std::int32_t
         }
     }
     return best;
+}
+
+Rgb TrueColourLookup::make(std::uint8_t index, Rgb c) {
+    const Rgb n = now_->colors[index];
+    const Rgb r = ref_->colors[index];
+    const std::int64_t yr = luma(r);
+    const std::int64_t yn = luma(n);
+    state_[index] = yn < yr ? 2 : 1;
+    if (state_[index] == 2) {
+        if (scaled_.empty()) {
+            scaled_.resize(256U * kSpan);
+        }
+        std::int16_t* t = scaled_.data() + static_cast<std::size_t>(index) * kSpan;
+        for (int d = -255; d <= 255; ++d) {
+            t[d + 255] = static_cast<std::int16_t>(std::int64_t{d} * yn / yr);
+        }
+    }
+    return colour(index, c);
 }
 
 Rgb hd_pixel_colour(Rgb colour, Rgb reference, Rgb now) noexcept {
@@ -187,6 +176,49 @@ void HdCanvas::fill(Rect rect, std::uint8_t index) noexcept {
             std::fill_n(colours_.begin() + static_cast<std::ptrdiff_t>(row), x1 - x0, 0U);
         }
     }
+}
+
+namespace {
+
+// new[p] = old[p - by] for a plane of `size` pixels; rows are walked away from the direction of the move.
+template <typename T>
+void shift_plane(std::vector<T>& plane, Size size, Point by) noexcept {
+    if (plane.empty() || by == Point{} || std::abs(by.x) >= size.w || std::abs(by.y) >= size.h) {
+        return;
+    }
+    const std::int32_t n = size.w - std::abs(by.x);
+    const std::int32_t from_x = std::max(0, -by.x);
+    const std::int32_t to_x = std::max(0, by.x);
+    const auto move_row = [&](std::int32_t y) {
+        T* row = plane.data();
+        std::memmove(row + static_cast<std::size_t>(y) * static_cast<std::size_t>(size.w) + to_x,
+                     row + static_cast<std::size_t>(y - by.y) * static_cast<std::size_t>(size.w) + from_x,
+                     static_cast<std::size_t>(n) * sizeof(T));
+    };
+    if (by.y > 0) {
+        for (std::int32_t y = size.h - 1; y >= by.y; --y) {
+            move_row(y);
+        }
+    } else {
+        for (std::int32_t y = 0; y < size.h + by.y; ++y) {
+            move_row(y);
+        }
+    }
+}
+
+}  // namespace
+
+void HdCanvas::shift(Point by) noexcept {
+    shift_plane(indices_, size_, by);
+    shift_plane(colours_, size_, by);
+}
+
+void shift(Rgba32Image& image, Point by) noexcept {
+    if (image.bytes.size() != static_cast<std::size_t>(image.size.w) * static_cast<std::size_t>(image.size.h) * 4) {
+        return;
+    }
+    // One RGBA pixel = four bytes moved together: a byte plane four times as wide.
+    shift_plane(image.bytes, {image.size.w * 4, image.size.h}, {by.x * 4, by.y});
 }
 
 void HdCanvas::upscale(const Framebuffer8& fb, Rect rect) noexcept {
@@ -302,6 +334,24 @@ void to_rgba32(const HdCanvas& canvas, const formats::Palette& palette, const fo
             convert(canvas, *r.palette, reference, x0, y0, x1, y1, dst);
         }
     }
+}
+
+void to_rgba32_part(const HdCanvas& canvas, const formats::Palette& palette, const formats::Palette& reference,
+                    std::span<const Rect> parts, Rgba32Image& dst) {
+    const Size size = canvas.size();
+    if (dst.size != size ||
+        dst.bytes.size() != static_cast<std::size_t>(size.w) * static_cast<std::size_t>(size.h) * 4) {
+        to_rgba32(canvas, palette, reference, {}, dst);
+        return;
+    }
+    std::vector<Rect> clipped;
+    clipped.reserve(parts.size());
+    for (const Rect& p : parts) {
+        if (const Rect r = intersect(p, {0, 0, size.w, size.h}); !r.empty()) {
+            clipped.push_back(r);
+        }
+    }
+    convert(canvas, palette, reference, clipped, dst);
 }
 
 }  // namespace oa4::render

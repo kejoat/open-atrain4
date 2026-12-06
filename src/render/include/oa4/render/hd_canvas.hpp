@@ -31,6 +31,40 @@ namespace oa4::render {
 // Returns `colour` when now == reference.
 [[nodiscard]] formats::Rgb hd_pixel_colour(formats::Rgb colour, formats::Rgb reference, formats::Rgb now) noexcept;
 
+// hd_pixel_colour for many pixels with one palette pair, without its per-pixel divisions: per palette index whether
+// the anchor got darker, and for those a table of (colour - reference) * Y(now) / Y(reference) for every difference
+// -255..255, made on first use. The results are exactly hd_pixel_colour's. Both palettes must outlive it.
+class TrueColourLookup {
+public:
+    TrueColourLookup(const formats::Palette& now, const formats::Palette& reference) : now_(&now), ref_(&reference) {}
+
+    // hd_pixel_colour(c, reference[index], now[index]).
+    [[nodiscard]] formats::Rgb colour(std::uint8_t index, formats::Rgb c) {
+        if (state_[index] == 0) {
+            return make(index, c);
+        }
+        const formats::Rgb n = now_->colors[index];
+        const formats::Rgb r = ref_->colors[index];
+        const auto ch = [](int v) { return static_cast<std::uint8_t>(std::clamp(v, 0, 255)); };
+        if (state_[index] == 1) {
+            return {.r = ch(n.r + c.r - r.r), .g = ch(n.g + c.g - r.g), .b = ch(n.b + c.b - r.b)};
+        }
+        const std::int16_t* t = scaled_.data() + static_cast<std::size_t>(index) * kSpan + 255;
+        return {.r = ch(n.r + t[c.r - r.r]), .g = ch(n.g + t[c.g - r.g]), .b = ch(n.b + t[c.b - r.b])};
+    }
+    [[nodiscard]] const formats::Palette& now() const noexcept { return *now_; }
+    [[nodiscard]] const formats::Palette& reference() const noexcept { return *ref_; }
+
+private:
+    static constexpr std::size_t kSpan = 511;
+    formats::Rgb make(std::uint8_t index, formats::Rgb c);
+
+    const formats::Palette* now_;
+    const formats::Palette* ref_;
+    std::array<std::uint8_t, 256> state_{};  // 0 = not looked at, 1 = same or brighter, 2 = darker (table)
+    std::vector<std::int16_t> scaled_;
+};
+
 class HdCanvas {
 public:
     struct BlitOptions {
@@ -58,6 +92,8 @@ public:
     void put(Point p, std::uint8_t index) noexcept;
     // Logical rectangle `rect` (clipped to area()) set to `index`, true colours removed.
     void fill(Rect rect, std::uint8_t index) noexcept;
+    // Moves the picture by `by` HD pixels (new pixel p = old pixel p - by); uncovered pixels keep stale values.
+    void shift(Point by) noexcept;
     // The pixels of `fb` inside `rect` (logical, clipped to fb and area()) as blocks.
     void upscale(const Framebuffer8& fb, Rect rect) noexcept;
     // Draws `image` with its top-left corner at logical `at`, clipped to logical `clip` and area(). An image of
@@ -85,5 +121,11 @@ private:
 // (the palette the art was anchored to).
 void to_rgba32(const HdCanvas& canvas, const formats::Palette& palette, const formats::Palette& reference,
                std::span<const PaletteRegion> regions, Rgba32Image& dst);
+// Moves an image by `by` pixels (new pixel p = old pixel p - by); uncovered pixels keep stale values (a converted
+// HD map follows HdCanvas::shift with it, render/hd_map.hpp).
+void shift(Rgba32Image& image, Point by) noexcept;
+// Like to_rgba32 without regions, but only the HD rectangles `parts` of `dst` (all of it when dst has another size).
+void to_rgba32_part(const HdCanvas& canvas, const formats::Palette& palette, const formats::Palette& reference,
+                    std::span<const Rect> parts, Rgba32Image& dst);
 
 }  // namespace oa4::render

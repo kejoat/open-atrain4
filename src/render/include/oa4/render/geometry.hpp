@@ -29,4 +29,13 @@ struct Rect {
     }
 };
 
+// The common part of two rectangles; {} when they do not overlap.
+[[nodiscard]] constexpr Rect intersect(Rect a, Rect b) noexcept {
+    const std::int32_t x0 = a.x > b.x ? a.x : b.x;
+    const std::int32_t y0 = a.y > b.y ? a.y : b.y;
+    const std::int32_t x1 = a.x + a.w < b.x + b.w ? a.x + a.w : b.x + b.w;
+    const std::int32_t y1 = a.y + a.h < b.y + b.h ? a.y + a.h : b.y + b.h;
+    return x0 < x1 && y0 < y1 ? Rect{x0, y0, x1 - x0, y1 - y0} : Rect{};
+}
+
 }  // namespace oa4::render

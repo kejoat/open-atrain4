@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <span>
 #include <vector>
 
 #include "oa4/formats/sprites.hpp"
@@ -160,6 +161,33 @@ struct HdSpriteSet {
     }
 };
 
+// One HD write of the map renderer at full size (render/hd_map.hpp): a sprite or one half of a cell's terrain, with
+// everything that decides its pixels, so it can be drawn again into part of an HD canvas (MapRenderer::replay_hd).
+// NOLINTBEGIN(readability-redundant-member-init): GCC -Wmissing-field-initializers needs them for designated init
+struct HdMapOp {
+    enum class Kind : std::uint8_t { sprite, terrain };
+    Kind kind = Kind::sprite;
+    bool mirrored = false;        // sprite: mirrored (TV.DAT); terrain: the right half of the mask
+    bool car = false;             // sprite: a vehicle car, drawn in the livery of `model`
+    std::uint8_t model = 0;       // sprite: the car's model
+    bool surface = false;         // terrain: the surface rows are drawn
+    std::uint16_t id = 0;         // sprite: id; terrain: mask number in MT.X32
+    std::int32_t rows = 0;        // sprite: rows drawn from the top; terrain: surface rows (the wall starts below)
+    std::int32_t wall = 0;        // terrain: wall rows below the surface (0 = no wall)
+    std::uint8_t mask_one = 0;    // terrain: pixel of mask value 1 (terrain_surface_pixel), any value but 0 and 2
+    std::uint8_t mask_two = 0;    // terrain: pixel of mask value 2
+    std::uint8_t wall_index = 0;  // terrain: palette index of the wall
+    std::uint16_t columns = 0;    // terrain: bit c = pixel column c of the half is drawn (the 8-column clip)
+    Point at{};                   // sprite: top-left corner; terrain: (x, top) of the half
+    Rect box{};                   // the framebuffer pixels it can write, clipped to the redraw rectangle
+};
+// The HD writes of one draw() (MapRenderer::record_hd), in draw order.
+struct HdMapRecording {
+    Rect clip{};  // the draw's redraw rectangle (sprites are clipped to it, terrain rows too)
+    std::vector<HdMapOp> ops;
+};
+// NOLINTEND(readability-redundant-member-init)
+
 class MapRenderer {
 public:
     // `graphics` must outlive the renderer. Throws formats::FormatError for inconsistent tables or graphics.
@@ -195,6 +223,16 @@ public:
         hd_sprites_ = sprites;
     }
 
+    // HD recording (nullptr = off, the default): the next full-size draw() calls append their HD writes to `rec`
+    // (cleared first) instead of drawing them; replay_hd draws them later, only where needed (render/hd_map.hpp).
+    // Takes precedence over set_hd. The framebuffer's picture does not change.
+    void record_hd(HdMapRecording* rec) noexcept { hd_record_ = rec; }
+    // Draws ops[i] for every i of `which` (in that order) into `canvas`, clipped to `clip` (logical pixels) and to
+    // what the recording's draw clipped: exactly the HD pixels set_hd would have written there. Sprites with art of
+    // the canvas scale in `sprites` come from their HD image, the rest from the original as blocks.
+    void replay_hd(HdCanvas& canvas, const HdSpriteSet* sprites, const HdMapRecording& rec,
+                   std::span<const std::uint32_t> which, Rect clip) const;
+
     // The sprites of the graphics were replaced in place (cosmetic mods): the half-size copies are made again.
     void graphics_changed() noexcept { half_sprites_.clear(); }
 
@@ -210,6 +248,7 @@ private:
     std::vector<MapDrawCall>* trace_ = nullptr;
     HdCanvas* hd_canvas_ = nullptr;
     const HdSpriteSet* hd_sprites_ = nullptr;
+    HdMapRecording* hd_record_ = nullptr;
     std::vector<formats::Sprite> half_sprites_;  // shrink_half of every sprite with its WIDE.DAT parity (lazy)
     std::vector<Pixel> overflow_;
     // DS:0x74DA: while set, water ids 0x34/0x35 are skipped; global in the original, so it carries over between
