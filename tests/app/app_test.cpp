@@ -2533,21 +2533,21 @@ TEST_CASE("Optionen: NACHRICHTENFILME switches the news animations and is saved 
     click(a, menu_item(3));  // Optionen
     REQUIRE(a.window_name() == "options");
     const render::Point o{136, ui::system_menu_slot_position(3).y};
-    a.wheel(0, -5, false, {o.x + 100, o.y + 250});  // the last three rows: news animations left in the last one
+    a.wheel(0, -5, false, {o.x + 100, o.y + 250});  // the end: news animations left in the second-to-last row
     a.input().mouse_move({620, 470});
     a.frame(0);
     const render::Framebuffer8& fb = a.framebuffer();
-    CHECK(fb.at({o.x + 8 + 2, o.y + 298 + 2}) == 0xCB);  // EIN: the original's default
-    click(a, {o.x + 8 + 93 + 20, o.y + 298 + 5});        // AUS
+    CHECK(fb.at({o.x + 8 + 2, o.y + 261 + 2}) == 0xCB);  // EIN: the original's default
+    click(a, {o.x + 8 + 93 + 20, o.y + 261 + 5});        // AUS
     CHECK_FALSE(a.settings().news_videos);
     a.input().mouse_move({620, 470});
     a.frame(0);
-    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 298 + 2}) == 0xCB);
-    CHECK(fb.at({o.x + 8 + 2, o.y + 298 + 2}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 261 + 2}) == 0xCB);
+    CHECK(fb.at({o.x + 8 + 2, o.y + 261 + 2}) == ui::colour::grey);
     bool found = false;
     CHECK_FALSE(app::load_settings(file, found).news_videos);  // saved at once
     CHECK(found);
-    click(a, {o.x + 8 + 20, o.y + 298 + 5});  // EIN again
+    click(a, {o.x + 8 + 20, o.y + 261 + 5});  // EIN again
     CHECK(a.settings().news_videos);
     CHECK(app::load_settings(file, found).news_videos);
     click(a, {300, 300}, ui::Button::right);

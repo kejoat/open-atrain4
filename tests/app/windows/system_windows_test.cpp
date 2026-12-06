@@ -265,8 +265,8 @@ TEST_CASE("options window: the whole content scrolls; every remake option and th
     // Thumb at the top of the track (y 30..333), not at its bottom.
     CHECK(r.ctx.fb.at({o.x + 407 + 6, o.y + 30 + 5}) == ui::colour::white);
     CHECK(r.ctx.fb.at({o.x + 407 + 6, o.y + 333 - 2}) != ui::colour::white);
-    // The wheel anywhere over the window scrolls it (here over the original's part); the end is content row 185:
-    // stops 0, 48, 96, 144, 185.
+    // The wheel anywhere over the window scrolls it (here over the original's part); the end is content row 222:
+    // stops 0, 48, 96, 144, 200, 222.
     r.wm.wheel(r.ctx, -1, {o.x + 300, o.y + 50});
     r.wm.wheel(r.ctx, -1, {o.x + 300, o.y + 50});
     CHECK(r.ctx.fb.at({o.x + 407 + 6, o.y + 333 - 2}) != ui::colour::white);
@@ -276,8 +276,9 @@ TEST_CASE("options window: the whole content scrolls; every remake option and th
     r.wm.wheel(r.ctx, 5, {10, 10});
     CHECK(r.ctx.fb.at({o.x + 407 + 6, o.y + 333 - 2}) == ui::colour::white);
 
-    // At the end every remake row is shown (row r's bar at y 24 + 37 r) and the volume row at y 320. Each section:
-    // the right button turns it off, the left one on (language: English / Deutsch, wheel: SCROLLEN / ZOOM).
+    // At the end the remake rows 1..8 are shown (row r's bar at y 37 r - 13; row 0 only at the top, its bar at y
+    // 209) and the volume row at y 320. Each section: the right button turns it off, the left one on (language: English
+    // / Deutsch, wheel: SCROLLEN / ZOOM).
     const auto on = [&s](int k) {
         const app::Extras& x = s.extras;
         switch (k) {
@@ -308,16 +309,24 @@ TEST_CASE("options window: the whole content scrolls; every remake option and th
             case 12:
                 return x.right_click_closes_menu;
             case 13:
+                return x.boerse_refresh;
+            case 14:
+                return s.news_videos;
+            case 15:
                 return x.build_over;
             default:
                 return x.sp_build_over;
         }
     };
-    constexpr int kSections = 15;
+    constexpr int kSections = 17;
     for (int k = 0; k < kSections; ++k) {
         CAPTURE(k);
         const std::int32_t x = o.x + 8 + (k % 2) * 190;
-        const std::int32_t y = o.y + 24 + 37 * (k / 2) + 15 + 5;
+        const bool top = k < 2;  // row 0 is above the window at the end
+        if (top) {
+            r.wm.wheel(r.ctx, 10, {o.x + 300, o.y + 50});
+        }
+        const std::int32_t y = top ? o.y + 209 + 15 + 5 : o.y + 37 * (k / 2) - 13 + 15 + 5;
         r.ctx.click({x + 93 + 20, y});
         CHECK_FALSE(on(k));
         r.ctx.click({x + 20, y});
@@ -341,6 +350,9 @@ TEST_CASE("options window: the whole content scrolls; every remake option and th
             REQUIRE(r.ctx.open("options"));
             CHECK(r.ctx.fb.at({o.x + 427, o.y + 363}) == ui::colour::black);
             CHECK(r.ctx.fb.at({o.x + 8 + 93 + 2, o.y + 224 + 2}) == ui::colour::grey);  // language row at the top
+            r.wm.wheel(r.ctx, -10, {o.x + 300, o.y + 50});
+        }
+        if (top) {
             r.wm.wheel(r.ctx, -10, {o.x + 300, o.y + 50});
         }
     }

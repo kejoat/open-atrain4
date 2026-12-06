@@ -12,10 +12,13 @@
 #include "../ui/ui_test_support.hpp"
 #include "oa4/app/game_app.hpp"
 #include "oa4/app/hd_layers.hpp"
+#include "oa4/app/news_notices.hpp"
 #include "oa4/formats/hd_image.hpp"
 #include "oa4/render/framebuffer.hpp"
 #include "oa4/render/hd_canvas.hpp"
 #include "oa4/save/save_set.hpp"
+#include "oa4/sim/city/tables.hpp"
+#include "oa4/sim/transport/tables.hpp"
 #include "oa4/ui/canvas.hpp"
 #include "oa4/ui/layer_plane.hpp"
 #include "oa4/ui/map_scroll.hpp"
@@ -481,27 +484,40 @@ TEST_CASE("game: the map view gets an HD picture at full size and none at half s
     CHECK(f.map.magnifier.scale() == 2);
 }
 
-TEST_CASE("game: a news picture on a widescreen canvas hides the HD map and panels around it (#48)", "[app][hd]") {
-    // The canvas outside the centred 640 x 480 picture is filled black without the canvas primitives; the HD layers
-    // must not show through where a black fill pixel equals what the map or a panel drew there.
+TEST_CASE("game: the intro picture on a widescreen canvas hides the HD map and panels around it (#48)", "[app][hd]") {
+    // The canvas outside the centred 640 x 480 picture is filled (title edge fill or black) without the canvas
+    // primitives; the HD layers must not show through where a fill pixel equals what the map or a panel drew there.
     AppFixture fx;
-    fx.pics.add("NEWS0056.256", 640, 480, 56);
     FakeArt art;
     art.sprite_k = {2};
     PatternPainter painter;
-    app::GameApp a(fx.resources(&art, &painter), fx.config(), app::Settings{});
+    app::Settings settings;
+    settings.messages = true;  // the first new game shows the intro picture OVER05 with its greeting
+    // Zero-filled DGROUP windows (a new game needs them once tables are given) plus the greeting text.
+    world::GameTables tables;
+    for (const auto& r : sim::transport::kDsRanges) {
+        tables.transport.windows.push_back({r.begin, std::vector<std::uint8_t>(r.end - r.begin, 0)});
+    }
+    for (const auto& r : sim::city::kCityDsRanges) {
+        tables.city_windows.push_back({r.begin, std::vector<std::uint8_t>(r.end - r.begin, 0)});
+    }
+    const std::string greeting = "WILLKOMMEN";
+    std::vector<std::uint8_t> text(greeting.begin(), greeting.end());
+    text.push_back(0);
+    tables.text_windows.push_back({static_cast<std::uint16_t>(app::kIntroText), std::move(text)});
+    app::AppResources res = fx.resources(&art, &painter);
+    res.tables = &tables;
+    app::GameApp a(res, fx.config(), settings);
     a.set_presentation_scale(2);
     a.set_canvas({960, 540});
     REQUIRE(a.new_game(0));
-    a.set_presentation_scale(2);
-    a.set_canvas({960, 540});
     a.frame(0);
     REQUIRE(a.picture_open());
     const app::HdFrame f = a.hd_frame();
     REQUIRE(f.plane != nullptr);
     for (const render::Point p : {render::Point{10, 300}, {950, 300}, {480, 5}, {480, 535}, {0, 0}, {959, 539}}) {
         CAPTURE(p.x, p.y);
-        CHECK(a.framebuffer().at(p) == 0);
+        CHECK(a.framebuffer().at(p) == 20);  // the edge fill of the one-colour picture
         CHECK(f.plane->tag_at(p) == ui::kNoTag);
     }
     app::HdComposer composer(&art);
