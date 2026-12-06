@@ -1704,8 +1704,12 @@ the hover price is the 3.8.5c price of every cell that passes the validation, al
 at the cash, the catalogue or the materials (capture `tools/19`: 3,612,000 next to a cell whose click lacks
 materials; issue #53). Cells: the last one at x 111 (digits end at x 115, the dash covers 111..117), the cells' top at
 the price box's top + 3 in the building windows (captures `tools/17`, `19`, `25`) and + 2 in the land tool's window 49
-(capture `tools/26`);
-empty = no price before placing (track, road, tunnel, bridge, S-Bahn show it only while laying). The vehicle buy windows
+(capture `tools/26`). **Catalogue hover (#88, checked 2026-12-06)** *(captures catalog/buildings, pointer at (200, 60))*: the
+original prices 45 of 61 catalogue pictures there because the catalogue session's map was scrolled to open land,
+different from the UI captures' view (catalog/buildings/01 differs from tools/17 on 65,000 of 70,000 pixels in the map
+area); the remake's COMO test save has a built-up cell under that pointer, so `cell_free` correctly refuses (-4) and the
+dash stays. Not a rule difference: the same buildings at a free cell match the captures (`tools/19`..`25`);
+empty = no price before placing (track, road, tunnel, bridge, S-Bahn show it only while laying; without a valid preview their field shows the dash, see the track tools' hook above). The vehicle buy windows
 (ZUGAUSWAHL, BUSAUSWAHL) show picture, name, class, KAPAZITÄT, GRUNDTARIF and the price for the chosen WAGENANZAHL, but
 **no speed and no running cost** (those appear only in the vehicle panel after purchase: TYP, KM/H, KOST). Remake (G2c, `src/app/src/tools/building_tools.cpp`,
 `land_tool.cpp`): footprint outline from the footprint byte (rows in direction 5, cells in direction 3; ski slope 3-5-7 /
