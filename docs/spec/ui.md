@@ -544,6 +544,14 @@ ends on the same screen as the original's capture after news 6: all 640 × 480 p
   an arrow 11 pixels wide and 16 high, outline index 0, inside index 0xFF. It is drawn by the game (saved
   background, software cursor), top-left corner at **(mouse x − 1, mouse y − 1)**, i.e. hotspot (1,1) of the image =
   the first white pixel. The title capture shows the pointer's top-left at (419,19) for mouse (420,20) *(verified)*.
+- **Unexplained corner symbol** *(open, #91)*: the original's in-game captures from panels/03 on (and system/14, 15, the
+  tools and bottom-bar captures; not panels/01, 02, system/01..13) show a small upright pill-shaped outline, 9 px wide
+  and 13 tall (ink 0x00 around a light fill, x 4..12, y 5..17, drawn over the map frame's border line), in the top-left
+  corner; a later window (the panels) covers its lower part. **Not reproducible headless**: a vanilla `_.EXE` run
+  (new game, BUSSE & ZUEGE and UMSATZ opened by the same clicks, slowest game speed, also with the clock-pin loop of
+  the capture session writing the hour and day every 0.3 s) never draws it, so it is probably an artefact of the
+  Windows-sandbox capture session (the relative-mouse pointer moves from the top-left corner), not a game element. The
+  remake draws nothing there.
 - Cursor show/hide: `2965:1107(on)` with state `DS:0x0DCA`; mouse present flag `DS:0x0DBC`. Every drawing routine
   hides the cursor and restores the previous state.
 
