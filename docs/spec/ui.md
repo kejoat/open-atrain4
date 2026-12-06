@@ -1747,9 +1747,24 @@ fresh-game ZUG-FAHRPLAN of the original, pixel for pixel but the cursor; behavio
   name and the numbers stay.
 - The stop list is the route trace (`transport::stop_list`); at the same game time the remake's list equals the
   original's (fresh COMO game, 00:20…02:40); the capture tools/05 differs only by the state of its pinned clock.
-  A click on the route map picks a station (`36bd:28de`). Window 23's content (24 hour buttons at (12 + 28 h, 40 / 68))
-  and the positions of windows 23 (124, 166) and 28 (152, 166) are invented (no capture; `36bd:00c2` draws 4 rows of
-  6 two-digit hours at (x + 16 + 58 i, y + 31 + 20 j), not used yet).
+  A click on the route map picks a station (`36bd:28de`).
+- **Window 23 FAHRPLAN** (`36bd:0004`, SETZEN / ALLE SET) *(code; verified: headless DOSBox capture 2026-12-06, COMO,
+  TRAIN 02)*: `A4.FMT` window 23 (360 × 120: title bar `D` (8, 11) 346 × 13 with FAHRPLAN in font 1) at **(232, 74)**,
+  then `36bd:00c2` prints the hours from the template `00:00` (`DS:0x4722`) as `HH:00`, hour h = 6 j + i, at
+  (X + 16 + 58 i, Y + 31 + 20 j) by `2965:1c7d` (ASC16L, 0xBB, transparent; glyph rows from y + 2). No cell boxes. The
+  hit table `DS:0x470C` is one grid: kind 10, 6 × 4 cells of 56 × 18, gaps 2 / 2, from (8, 30), flags 0x0B, so the
+  hover inverts the cell (style 0, 2.6; capture: the 10:00 cell (472, 124)–(527, 141)). The event's low byte is the
+  hour; Esc / right click (`DS:0x0DBE` = 2) returns 100 = no change.
+- **Window 28 SPEZIAL** (`36bd:36a2`) *(code; verified: captures 2026-12-06)*: `A4.FMT` window 28 at **(232, 74)**
+  (304 × 64; background saved and restored by `2965:2f3a` / `331c`): title `d` SPEZIAL, the legend boxes FÄHRT
+  (green) / NICHT (grey), and twelve `C` boxes (8 + 24 m, 34) 25 × 19 labelled **1…12** in the small font (the file's
+  `0` records: the month buttons carry numbers, not month names). The routine copies the mask (AT 0x23) into 12 bytes,
+  then recolours (`1822:1326` with the range m…m) each running month (bit 0) as chosen: 0x0B → 0xCB, 0xBB → 0xBF. A
+  click toggles the byte and recolours only that button: chosen when it runs again, else with id 999 (back to 0x0B /
+  0xBB). Neighbouring boxes share a column, so after a click the shared column shows the clicked button's colour,
+  while a fresh opening leaves it in the colour of the left neighbour's pass (capture: month 3 off, column x 288 grey
+  after the click, green after reopening). Only Esc / right click closes; then the 12 bytes become the new mask (bits
+  12–15 cleared) for `schedule_months`. The remake issues `schedule_months` on every click (same end state).
 - Purchase windows 32 / 37: price box last cell at box x + 83, glyph rows y + 3; TECHNISCHE ANGABEN name and type at
   y 302, KAPAZITÄT and GRUNDTARIF values at 321 / 340 (2 below the `e` records' text) *(captures tools/03, 08)*.
 
@@ -1791,6 +1806,8 @@ The 0x0F pass draws all 30 upper frames and 2 × 6 lower ones (row 0 at y 241, r
 draws nothing (the last picture stays). The same routine then prints the model name at (x + 8, y + 46), the type
 text (far string table DS:0x07C0 + 4 m, e.g. PERSONENZUG) at (x + 80, y + 46), and KAPAZITÄT (byte DS:0x01C6 + m)
 and GRUNDTARIF (word DS:0x0158 + 2 m, divided by 4) as numbers whose first cell is at x + 144, y + 65 / y + 84.
+Name, type and numbers therefore follow the same m as the picture: in VERK mode the chosen slot's model, and an empty
+slot leaves the last texts too (the remake does the same since 2026-12-06).
 
 **Station picture of the schedule windows** (`36bd:1748`, and the schedule loop at `36bd:0740…07fe`): window 0's map
 view (`152e:0330`) at full size with the camera set for the call to the top-left cell (sx − 13, sy − L − 25), from the
@@ -1810,8 +1827,8 @@ a third argument ≠ 0: T 0xFF → 0xE2, 0xD4 → 0xD5, 0xD5 → 0xEB); otherwis
 T[`DB(type, max(3, lowest corner level))`] if that is ≠ 0 and then becomes **0 unless it is 0xD3** (water). So land
 is black, water blue, the network in its satellite colours, and 0xB2 is left only for type-0 cells. With
 `DS:0x1EB6` ≠ 0 the routine draws every cell 4 × 2 pixels (`3df6:0c74`); the Spielinfo line map (`4a2b:072e`) calls
-it at (56, 144) with the third argument `DS:0x1EAC + 2 · DS:0x0FDA` *(code; that large mode and the line overlay of
-the Spielinfo window are not traced yet)*.
+it at (56, 144) with the third argument `DS:0x1EAC + 2 · DS:0x0FDA` (the large mode and the colours are in 17.2; the
+page has no separate line overlay: it shows the track and road network).
 
 **Cross** (`36bd:2e6a`, when the selected row's station changes, `DS:0x46F8`): the old cross is restored from a saved
 copy (`36bd:3830` / `3908`), then two lines in 0xB7: horizontal at y = 235 + (sy − 6 if sy > 6, else sy) from x 328
@@ -2092,7 +2109,9 @@ the rectangle (32, 96) 560 × 352 – the whole page with the name bar – as an
 w·h + 0x436, reserved 0, data offset 0x436; info header 40, w, h, 1 plane, 8 bits, no compression, image size w·h,
 resolution and colour counts 0; 256 entries B, G, R, 0 with every 6-bit DAC value v of the current palette
 (`DS:0x1F2A`) written as 4 v + 2; then the rows from the bottom up, w bytes each, no padding. A failed write shows
-window 92 at (32, 360) *(code; the file was not produced in the oracle: the emulated C runtime's `fopen` fails)*.
+window 92 at (32, 360) *(code; verified: headless DOSBox 2026-12-06, LINIEN of a fresh COMO game: `A4.BMP` of
+198,198 bytes with exactly this header, all 256 entries 4 v + 2 with a 0 byte, and the 560 × 352 rows from the bottom
+up equal to the screen capture taken just before BESTÄTIGEN; the remake's `encode_bmp()` writes the same layout)*.
 
 Remake (`windows/game_info.cpp`, `bmp_export.cpp`): pages 6–9 as above at the page's place in the dialog area;
 `encode_bmp()` writes the original's file from the screen palette; the 1/4 thumb also steps one column per scroll key
