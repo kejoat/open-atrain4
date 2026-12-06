@@ -13,13 +13,21 @@
     .\build.ps1 test -Preset windows-asan
     .\build.ps1 clean
     .\build.ps1 -BuildDir local\build\agent-x   # own build folder (parallel builds)
+    .\build.ps1 test -Shuffle -Repeat 20 -TestRegex shuffled   # whole suite in random order, 20 runs (flaky tests)
 #>
 [CmdletBinding()]
 param(
     [ValidateSet('all', 'configure', 'build', 'test', 'clean')][string]$Action = 'all',
     [ValidateSet('windows-debug', 'windows-release', 'windows-asan')][string]$Preset = 'windows-debug',
     # Separate build folder, relative to the repo root or absolute (default local\build\<preset>), e.g. for parallel builds by several agents
-    [string]$BuildDir
+    [string]$BuildDir,
+    # Test order checks (flaky tests): random ctest schedule plus the opt-in ctest oa4_tests.shuffled (the whole suite
+    # in one process with Catch2 --order rand; seed from OPENA4_TEST_SHUFFLE_SEED or random, printed on failure)
+    [switch]$Shuffle,
+    # Repeat every selected test up to N times, stopping at the first failure (ctest --repeat until-fail:N)
+    [ValidateRange(1, 10000)][int]$Repeat = 1,
+    # Only the tests whose name matches this regular expression (ctest -R), e.g. 'shuffled' or 'building tools'
+    [string]$TestRegex
 )
 $ErrorActionPreference = 'Stop'
 $Repo = $PSScriptRoot
@@ -132,7 +140,13 @@ try {
         throw "'$dir' is not configured yet: run '.\build.ps1 configure' (or no action, which configures first) with the same -Preset/-BuildDir"
     }
     if ($Action -in 'all', 'build') { Invoke-Step cmake @('--build', $dir) }
-    if ($Action -in 'all', 'test') { Invoke-Step ctest @('--test-dir', $dir, '--output-on-failure', '--no-tests=error') }
+    if ($Action -in 'all', 'test') {
+        $ctestArgs = @('--test-dir', $dir, '--output-on-failure', '--no-tests=error')
+        if ($Shuffle) { $ctestArgs += '--schedule-random'; $env:OPENA4_TEST_SHUFFLE = '1' }
+        if ($Repeat -gt 1) { $ctestArgs += "--repeat", "until-fail:$Repeat" }
+        if ($TestRegex) { $ctestArgs += '-R', $TestRegex }
+        try { Invoke-Step ctest $ctestArgs } finally { if ($Shuffle) { Remove-Item env:OPENA4_TEST_SHUFFLE -ErrorAction SilentlyContinue } }
+    }
     Write-Host "done: $Action ($Preset)"
 } finally {
     Pop-Location

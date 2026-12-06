@@ -21,6 +21,12 @@ if(WIN32)
 endif()
 openA4_configure_target(oa4_tests)
 catch_discover_tests(oa4_tests)
+# The whole suite in one process in random order, opt-in (OPENA4_TEST_SHUFFLE=1, build.ps1 -Shuffle): finds test cases
+# that leak process-wide state into later ones, which the per-case ctest runs above cannot see. Skipped otherwise.
+add_test(NAME oa4_tests.shuffled
+         COMMAND "${CMAKE_COMMAND}" "-DTEST_EXE=$<TARGET_FILE:oa4_tests>" -P "${CMAKE_CURRENT_SOURCE_DIR}/run_shuffled.cmake")
+set_tests_properties(oa4_tests.shuffled PROPERTIES SKIP_REGULAR_EXPRESSION "shuffled run not requested" TIMEOUT 3600
+                                                   LABELS shuffle)
 
 # Mod manifest samples (tests/mods/manifests/{good,bad,bad-semantic}), shared with scripts/ci/check_mod_schema.py.
 target_compile_definitions(oa4_tests PRIVATE OA4_MOD_SAMPLES_DIR="${PROJECT_SOURCE_DIR}/tests/mods/manifests")

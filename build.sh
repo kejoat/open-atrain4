@@ -88,5 +88,10 @@ if [[ "$action" == all || "$action" == configure ]]; then
     ${preload[@]+"${preload[@]}"} cmake --preset "$preset" -B "$dir" "-DVCPKG_INSTALL_OPTIONS=$vcpkg_opts"
 fi
 if [[ "$action" == all || "$action" == build ]]; then cmake --build "$dir"; fi
-if [[ "$action" == all || "$action" == test ]]; then ctest --test-dir "$dir" --output-on-failure --no-tests=error; fi
+if [[ "$action" == all || "$action" == test ]]; then
+    # Extra ctest arguments, e.g. the test order check of docs/building.md:
+    #   OPENA4_TEST_SHUFFLE=1 OPENA4_CTEST_ARGS="--schedule-random --repeat until-fail:20 -R shuffled" ./build.sh test
+    read -r -a ctest_extra <<< "${OPENA4_CTEST_ARGS:-}"
+    ctest --test-dir "$dir" --output-on-failure --no-tests=error ${ctest_extra[@]+"${ctest_extra[@]}"}
+fi
 echo "done: $action ($preset)"

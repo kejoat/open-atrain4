@@ -541,6 +541,21 @@ lines, stack trace; minidump on Windows). The `segv` variant is skipped under MS
 access violations itself. Log levels for any run can be set with the environment variable `OPENA4_LOG`
 (e.g. `OPENA4_LOG=debug,sim=trace`); the unit tests ignore it.
 
+**Test order (flaky tests).** CTest runs every Catch2 case in its own process, so a case that leaves process-wide state
+behind (statics such as the tools' remembered choices, temp folders, the working directory) only fails when cases share
+a process. The opt-in ctest `oa4_tests.shuffled` runs the whole suite in **one** process with `--order rand`
+(`tests/run_shuffled.cmake`; skipped unless `OPENA4_TEST_SHUFFLE` is set). Run it many times with a fresh seed each:
+
+```powershell
+.\build.ps1 test -BuildDir local\build\x -Shuffle -Repeat 20 -TestRegex shuffled   # -Shuffle also randomises ctest's schedule
+```
+
+`OPENA4_TEST_SHUFFLE=1 OPENA4_CTEST_ARGS="--repeat until-fail:20 -R shuffled" ./build.sh test <preset> <dir>` on Linux. A
+failure prints its seed; `$env:OPENA4_TEST_SHUFFLE_SEED = <seed>` replays that order. Rules for tests: state that
+outlives a case is reset by the Catch2 listener before every case (`oa4::app::reset_window_memory()`,
+`tests/app/window_memory_test.cpp`); temp folders carry the process id, and a case that changes the working directory,
+environment variables or log levels restores them before it ends.
+
 Lua comes from the vcpkg overlay port `cmake/vcpkg-ports/oa4-lua` (registered in `vcpkg.json` under
 `vcpkg-configuration.overlay-ports`, so CI and local builds use it the same way): Lua 5.4.8 from lua.org compiled as
 C++ (Lua errors are C++ exceptions and unwind destructors), with the deterministic settings of the mod sandbox
