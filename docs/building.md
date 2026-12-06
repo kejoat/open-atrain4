@@ -183,8 +183,8 @@ used). Missing files are named in an error window and in the log; nothing is eve
   are only headings), each with its own switch; *Fix all* turns every fix on at once, *None* turns them all off. The page shows the
   profile (`"fixes_profile"` in `openA4.json`): `all` after *Fix all* (fixes added by a later version are on too,
   logged at start), `none` after *None*, `custom` after a single toggle (then the per-key values apply and a key the
-  file lacks is off). A file without the key whose 30 or more fixes are all on is read as `all` once. Classic and
-  `--classic` do not touch fixes or the profile.
+  file lacks is off). A file without the key whose 30 or more fixes are all on is read as `all` once. A Classic run
+  (KLASSISCH, `--classic`) ignores the profile like every fix (vanilla rules, #87) and never rewrites it.
   *Gameplay tweaks* lists the `tweak.*` options with their number fields (click the number, type digits in DM or
   percent, Backspace; *All off* resets); `-` / `+` scroll the list, arrows + Enter work as in the whole game. The
   choice applies to the next new game; it is remembered between runs in `openA4.json` (`"rules"`, by id), not per

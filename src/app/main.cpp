@@ -1280,10 +1280,12 @@ int restart_in_classic(std::span<const std::string> own_args, const oa4::log::Co
         const bool de = after.language == oa4::app::Language::de;
         static_cast<void>(oa4::platform::show_error_box(
             "OpenA4", de ? "OpenA4 konnte nicht im klassischen Modus neu starten:\n\n" + error +
-                               "\n\nStarten Sie OpenA4 mit --classic oder w\xC3\xA4hlen Sie in den Optionen "
-                               "KLASSISCH 640X480."
+                               "\n\nStarten Sie OpenA4 \xC3\xBC"
+                               "ber die Verkn\xC3\xBCpfung \"OpenA4 Classic\" oder "
+                               "mit --classic; KLASSISCH im Titelmen\xC3\xBC startet genau so neu."
                          : "OpenA4 could not restart in Classic mode:\n\n" + error +
-                               "\n\nStart OpenA4 with --classic or choose CLASSIC 640X480 in the options."));
+                               "\n\nStart OpenA4 with the \"OpenA4 Classic\" shortcut or with --classic; CLASSIC on "
+                               "the title menu restarts exactly that way."));
     }
     return kExitError;
 }

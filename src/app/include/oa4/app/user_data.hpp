@@ -186,8 +186,9 @@ struct DipOptions {
 [[nodiscard]] std::optional<DipOptions> read_dip_dat(const std::filesystem::path& file);
 
 // The whole Classic run (#87, "Classic is always identical to the original"): the extras above, plus vanilla rules
-// (no fixes, no tweaks, no rule-changing extras) and no mods. Nothing of it is stored: the second function gives the
-// file's rules, mods and the fields above their stored values back before the settings are written.
+// (no fixes, no tweaks, no rule-changing extras, the fixes profile ignored) and no mods. Nothing of it is stored: the
+// second function gives the file's rules, fixes profile, mods and the fields above their stored values back before the
+// settings are written.
 void apply_classic_run(Settings& s);
 void keep_stored_classic_choice(Settings& to_store, const Settings& stored);
 

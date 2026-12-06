@@ -1960,16 +1960,22 @@ TEST_CASE("fixes profile: round trip, new fixes follow all, migration of an old 
     CHECK(fixes_on(few.rules) == 2);
 }
 
-TEST_CASE("fixes profile: Classic (--classic) leaves the profile and the fixes alone", "[app][rules][classic]") {
+TEST_CASE("fixes profile: a Classic run ignores the profile and gives it back to the file", "[app][rules][classic]") {
     app::Settings s;
     s.fixes_profile = app::FixesProfile::all;
     app::apply_fixes_profile(s.rules, s.fixes_profile);
-    const app::Settings before = s;
+    const app::Settings stored = s;
+    // The canvas part alone (--classic sets it first) touches neither.
     app::apply_classic_run(s.extras);
-    CHECK(s.fixes_profile == before.fixes_profile);
-    CHECK(s.rules == before.rules);
-    app::Extras stored;
-    app::keep_stored_classic_choice(s.extras, stored);
+    CHECK(s.fixes_profile == app::FixesProfile::all);
+    CHECK(s.rules == stored.rules);
+    // The whole run (#87): vanilla rules, the profile does not switch fixes on again.
+    app::apply_classic_run(s);
+    CHECK(s.rules.vanilla());
+    CHECK(s.fixes_profile == app::FixesProfile::none);
+    CHECK(app::apply_fixes_profile(s.rules, s.fixes_profile) == 0);
+    // Before writing: the stored profile and fixes come back.
+    app::keep_stored_classic_choice(s, stored);
     CHECK(s.fixes_profile == app::FixesProfile::all);
     CHECK(fixes_on(s.rules) == fix_option_count());
 }
@@ -3025,6 +3031,8 @@ TEST_CASE("Classic run (#87): vanilla rules and no mods whatever is stored; the 
     const fs::path file = config.dirs.config_file();
     REQUIRE(app::ensure_user_dirs(config.dirs, nullptr));
     app::Settings stored;
+    stored.fixes_profile = app::FixesProfile::all;  // #84: "all" must not switch fixes on in Classic (#87)
+    app::apply_fixes_profile(stored.rules, stored.fixes_profile);
     stored.rules.fix.report_after_load = true;
     stored.extras.build_over = true;
     stored.mods.enabled = std::vector<std::string>{"some-mod"};
@@ -3056,6 +3064,7 @@ TEST_CASE("Classic run (#87): vanilla rules and no mods whatever is stored; the 
     a.frame(0);
     const app::Settings after = app::load_settings(file, found);
     CHECK(after.rules == stored.rules);
+    CHECK(after.fixes_profile == app::FixesProfile::all);
     CHECK(after.mods == stored.mods);
     CHECK(after.extras.build_over);
     CHECK_FALSE(after.extras.classic_canvas);

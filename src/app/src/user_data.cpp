@@ -394,6 +394,9 @@ void apply_classic_run(Settings& s) {
     s.extras.auto_connect = false;
     s.extras.project_map = false;
     s.rules = sim::RuleOptions{};
+    // The Patches page's profile does not reach the run either (it would switch fixes on again, #84); "none" matches
+    // the vanilla rules. The stored profile comes back in keep_stored_classic_choice, so the file keeps it.
+    s.fixes_profile = FixesProfile::none;
     s.mods = ModChoices{};
     s.mods.enabled = std::vector<std::string>{};  // an empty list: no mod is loaded (nullopt would load all)
 }
@@ -405,6 +408,7 @@ void keep_stored_classic_choice(Settings& to_store, const Settings& stored) {
     to_store.extras.auto_connect = stored.extras.auto_connect;
     to_store.extras.project_map = stored.extras.project_map;
     to_store.rules = stored.rules;
+    to_store.fixes_profile = stored.fixes_profile;
     to_store.mods = stored.mods;
 }
 
