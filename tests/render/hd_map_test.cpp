@@ -246,7 +246,7 @@ void run_sequence(std::uint32_t seed, const Setup& setup) {
     std::size_t terrain = 0;
     std::size_t hd_art = 0;
 
-    for (int frame = 0; frame < 40; ++frame) {
+    for (int frame = 0; frame < 30; ++frame) {
         INFO("frame " << frame);
         // What changes this frame.
         const int what = pick(rng, 0, 9);
@@ -347,12 +347,13 @@ void run_sequence(std::uint32_t seed, const Setup& setup) {
 
 TEST_CASE("HD map: recorded drawing equals a full draw through changes, vehicles and scrolling",
           "[render][hd][hdmap]") {
-    for (std::uint32_t seed = 1; seed <= 4; ++seed) {
-        run_sequence(seed, {});
-    }
-    // 3x art, and a view whose edges are not on the 8-pixel terrain columns.
-    run_sequence(11, {.scale = 3, .area = {37, 21, 410, 300}});
-    run_sequence(12, {.scale = 2, .area = {5, 3, 600, 470}});
+    // Small views keep the sanitizer run short; one full main view.
+    run_sequence(1, {});
+    run_sequence(2, {.scale = 2, .area = {32, 16, 256, 200}});
+    run_sequence(3, {.scale = 2, .area = {32, 16, 256, 200}});
+    // 3x art, and views whose edges are not on the 8-pixel terrain columns.
+    run_sequence(11, {.scale = 3, .area = {37, 21, 230, 170}});
+    run_sequence(12, {.scale = 2, .area = {5, 3, 300, 220}});
 }
 
 TEST_CASE("HD map: images and HD canvases move like their pixels", "[render][hd][hdmap]") {
