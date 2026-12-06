@@ -215,7 +215,7 @@ used). Missing files are named in an error window and in the log; nothing is eve
   saved as `fullscreen` and `zoom` in `openA4.json`. Back to the original look: Optionen -> Klassisch 640x480 (or
   `--classic` for one run, or the title menu's KLASS. STARTEN / START CLASSIC, which starts the program again with
   the same arguments plus `--classic --no-intro` and without the one-shot start options `--new-game`, `--load`,
-  `--press`, `--shot`, `--frames`, ...; nothing is stored, so the next plain start is the remake again; if the
+  `--press`, `--shot`, `--frames`, ...; nothing is stored (Classic is chosen per launch; a Classic choice stored by an older version is dropped on load and logged), so the next plain start is the remake again; if the
   restart fails a message box says why); F11 switches between fullscreen and window; `--window <w>x<h>` skips the
   best fit;
   headless runs never use it. The title screen is always the 640x480 canvas, drawn at the map screen's zoom (capped

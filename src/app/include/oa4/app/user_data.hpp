@@ -73,19 +73,18 @@ struct Extras {
     // P3: a slope opens a road / track end that has no side toward it (transport.md 3.8.3a; the end drags are booked).
     bool auto_connect = false;
     // P2 ghost preview (docs/design/ghost-preview.md): the tools show the object semi-transparent at the cursor (red
-    // when refused, with the reason) and highlight what a removal takes away. Display only. On by default; choosing
-    // the Classic canvas (the vanilla reference) in Optionen turns it off, and a stored setting without the key
-    // reads it as !classic_canvas.
+    // when refused, with the reason) and highlight what a removal takes away. Display only. On by default; a Classic run
+    // (the vanilla reference, chosen per launch) turns it off.
     bool ghost_preview = true;
     // SP.4 (docs/design/super-project.md 4): the super-project dialog also picks its line through a cell of the main
     // map (and R turns the direction). Same rules and command as the dialog's reduced map; off by default (ADR 0008).
     bool project_map = false;
     // Owner decision 2026-12-06: the bars around the title screen show its picture's mirrored, stretched edges
-    // (render/edge_fill.hpp) instead of black. Display only. Like the ghost preview: on by default, off with the
-    // Classic canvas chosen in Optionen, a stored setting without the key reads it as !classic_canvas.
+    // (render/edge_fill.hpp) instead of black. Display only. Like the ghost preview: on by default, off in a
+    // Classic run.
     bool title_edge_fill = true;
-    // Comfort options (owner request 2026-12-06), like the ghost preview on by default, off with the Classic canvas
-    // (a stored setting without the key reads it as !classic_canvas): a message box closes on the first click, also
+    // Comfort options (owner request 2026-12-06), like the ghost preview on by default, off in a Classic run: a
+    // message box closes on the first click, also
     // while its voice plays (ui.md 3), and the map screen's System button reacts on its whole picture, up to the top
     // edge, instead of the original's hit box 250..389 x 4..12 (ui.md 1).
     bool one_click_messages = true;
@@ -102,8 +101,9 @@ struct Extras {
 // --classic (and the title menu's KLASS. STARTEN): the Classic canvas for one run, with the presets that choosing it
 // in Optionen brings (all remake display and comfort extras that default to on are off).
 void apply_classic_run(Extras& e) noexcept;
-// Before the settings of a --classic run are written: the fields apply_classic_run sets get their stored values back,
-// so the next plain start is the remake again; the run's other changes are kept.
+// Before the settings of a Classic run are written (a stored Classic choice is dropped on load): the fields
+// apply_classic_run sets get their stored values back, so the next plain start is the remake again; the run's other
+// changes are kept.
 void keep_stored_classic_choice(Extras& to_store, const Extras& stored) noexcept;
 
 inline constexpr int kSpeedMax = 80;

@@ -11,14 +11,17 @@ There are no public packages before 1.0 (ADR 0013); test builds come from manual
 ([building.md](building.md#release-packages)).
 
 - **Windows** (10/11, x64): run `OpenA4-<version>-setup-x64.exe`. It installs for the current user without
-  administrator rights (or for all users), adds a Start-menu entry and an uninstaller. The task *Portable mode* puts
+  administrator rights (or for all users), adds Start-menu entries *OpenA4* (Modern) and *OpenA4 Classic* (`--classic`, the original picture) and an uninstaller;
+  the task *desktop shortcuts* adds both on the desktop. Classic is chosen per launch and never stored: from Modern the
+  title's *Klass. starten* restarts into Classic, inside Classic only closing and starting *OpenA4* again leads back. The task *Portable mode* puts
   `portable.txt` next to the game instead: saves, settings and the imported game then stay in `userdata\` in the
   program folder (choose a writable folder, e.g. on a USB stick); no uninstaller, no Start-menu entry. The setup is
   not code-signed yet, so Windows SmartScreen may warn about an unknown publisher. Unattended:
   `OpenA4-<version>-setup-x64.exe /VERYSILENT /SUPPRESSMSGBOXES /CURRENTUSER [/DIR="..."] [/TASKS="portable"]`.
   Uninstalling keeps saves, settings and the imported game (`%APPDATA%\OpenA4`).
 - **Linux** (x86_64, glibc 2.39 or newer: Ubuntu 24.04+, Debian 13, Fedora 40+, Arch):
-  `chmod +x OpenA4-<version>-x86_64.AppImage` and run it. `./OpenA4-<version>-x86_64.AppImage --cli <command>` runs
+  `chmod +x OpenA4-<version>-x86_64.AppImage` and run it (`--classic` starts Classic; the desktop entry has an
+  *OpenA4 Classic* action where the desktop shows actions). `./OpenA4-<version>-x86_64.AppImage --cli <command>` runs
   `openA4-cli`.
 
 Both packages contain the programs, `LICENSE`, `COMMERCIAL.md`, `THIRD_PARTY_NOTICES.md` and the licence texts of all

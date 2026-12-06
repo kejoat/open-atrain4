@@ -117,9 +117,6 @@ struct AppConfig {
     std::function<std::string()> clipboard_text{};
     // Transfer limits of the mod index (tests may allow the loopback test server); the game uses the defaults.
     mods::HttpOptions index_http{};
-    // --classic (also after KLASS. STARTEN): the Classic canvas for this run only. Settings written during the run
-    // keep the stored Classic choice (keep_stored_classic_choice) until the player leaves Classic in Optionen.
-    bool classic_run = false;
 };
 
 enum class Screen : std::uint8_t { title, map };

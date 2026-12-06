@@ -9,3 +9,9 @@ Exec=openA4
 Icon=openA4
 Terminal=false
 Categories=Game;Simulation;
+Actions=classic;
+
+[Desktop Action classic]
+Name=OpenA4 Classic
+Name[de]=OpenA4 Classic
+Exec=openA4 --classic

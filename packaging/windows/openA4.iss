@@ -59,8 +59,8 @@ Name: "de"; MessagesFile: "compiler:Languages\German.isl"
 [CustomMessages]
 en.PortableTask=Portable mode: keep saves, settings and the imported game in the program folder (for a USB stick; choose a folder you can write to)
 de.PortableTask=Portabler Modus: Spielstände, Einstellungen und das importierte Spiel im Programmordner (für einen USB-Stick; einen beschreibbaren Ordner wählen)
-en.DesktopTask=Create a desktop shortcut
-de.DesktopTask=Verknüpfung auf dem Desktop anlegen
+en.DesktopTask=Create desktop shortcuts (OpenA4 and OpenA4 Classic)
+de.DesktopTask=Verknüpfungen auf dem Desktop anlegen (OpenA4 und OpenA4 Classic)
 en.LaunchGame=Start OpenA4 (on the first start it imports your own copy of the original game)
 de.LaunchGame=OpenA4 starten (beim ersten Start wird die eigene Kopie des Originalspiels importiert)
 en.PortableNotWritable=Portable mode needs a folder you can write to without administrator rights, e.g. on a USB stick or in your user folder. Please go back and choose another folder.
@@ -79,6 +79,9 @@ Source: "portable.txt"; DestDir: "{app}"; Tasks: portable; Flags: ignoreversion
 [Icons]
 Name: "{autoprograms}\OpenA4"; Filename: "{app}\openA4.exe"; IconFilename: "{app}\openA4.ico"; Check: not WizardIsTaskSelected('portable')
 Name: "{autodesktop}\OpenA4"; Filename: "{app}\openA4.exe"; IconFilename: "{app}\openA4.ico"; Tasks: desktopicon
+; Classic (the original's 640x480 picture) is chosen per launch (issue #47): its own shortcuts, no setting
+Name: "{autoprograms}\OpenA4 Classic"; Filename: "{app}\openA4.exe"; Parameters: "--classic"; IconFilename: "{app}\openA4.ico"; Check: not WizardIsTaskSelected('portable')
+Name: "{autodesktop}\OpenA4 Classic"; Filename: "{app}\openA4.exe"; Parameters: "--classic"; IconFilename: "{app}\openA4.ico"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\openA4.exe"; Description: "{cm:LaunchGame}"; Flags: nowait postinstall skipifsilent

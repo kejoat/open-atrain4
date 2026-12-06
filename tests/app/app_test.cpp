@@ -2902,12 +2902,29 @@ TEST_CASE("System menu: the Classic title has only the original's rows", "[app][
     CHECK(c.window_name() == "info");
 }
 
+TEST_CASE("settings: Classic is never stored, an old stored Classic choice does not lock the player in",
+          "[app][classic][settings]") {
+    const fs::path dir = temp_dir("classic_migration");
+    bool found = false;
+    {
+        std::ofstream out(dir / "old.json");
+        out << R"({"extras":{"classic_canvas":true,"ghost_preview":false,"title_edge_fill":false}})";
+    }
+    app::Settings s = app::load_settings(dir / "old.json", found);
+    CHECK_FALSE(s.extras.classic_canvas);
+    CHECK(s.extras.ghost_preview);
+    CHECK(s.extras.title_edge_fill);
+    // Even a Settings value with Classic on never writes it: the next start is Modern.
+    app::apply_classic_run(s.extras);
+    REQUIRE(app::save_settings(dir / "new.json", s, nullptr));
+    CHECK_FALSE(app::load_settings(dir / "new.json", found).extras.classic_canvas);
+}
+
 TEST_CASE("Classic for one run (--classic): settings written during it keep the stored choice",
           "[app][classic][settings]") {
     Fixture fx;
     app::AppConfig config = fx.config();
     config.persist_settings = true;
-    config.classic_run = true;
     const fs::path file = config.dirs.config_file();
     REQUIRE(app::ensure_user_dirs(config.dirs, nullptr));
     app::Settings s;
@@ -3196,10 +3213,13 @@ TEST_CASE("settings: the comfort options are on in the remake, off in the Classi
         return std::pair{e.one_click_messages, e.full_system_button};
     };
     CHECK(read(R"({"extras":{}})") == std::pair{true, true});
-    CHECK(read(R"({"extras":{"classic_canvas":true}})") == std::pair{false, false});
-    CHECK(app::load_settings(dir / "old.json", found).extras.right_click_closes_menu == false);  // Classic: off
-    CHECK(app::load_settings(dir / "old.json", found).extras.boerse_refresh == false);
-    CHECK(read(R"({"extras":{"classic_canvas":true,"full_system_button":true}})") == std::pair{false, true});
+    // A Classic choice of an older version is dropped: the presets are the remake's again (issue #47).
+    CHECK(read(R"({"extras":{"classic_canvas":true}})") == std::pair{true, true});
+    CHECK(app::load_settings(dir / "old.json", found).extras.right_click_closes_menu);
+    CHECK(app::load_settings(dir / "old.json", found).extras.boerse_refresh);
+    CHECK(read(R"({"extras":{"classic_canvas":true,"one_click_messages":false,"full_system_button":false}})") ==
+          std::pair{true, true});
+    CHECK_FALSE(read(R"({"extras":{"one_click_messages":false}})").first);
 }
 
 TEST_CASE("settings: the ghost preview (P2) is on in the remake, off in the Classic reference, and persists",
@@ -3220,8 +3240,8 @@ TEST_CASE("settings: the ghost preview (P2) is on in the remake, off in the Clas
         return app::load_settings(dir / "old.json", found).extras.ghost_preview;
     };
     CHECK(read(R"({"extras":{}})"));
-    CHECK_FALSE(read(R"({"extras":{"classic_canvas":true}})"));
-    CHECK(read(R"({"extras":{"classic_canvas":true,"ghost_preview":true}})"));
+    CHECK(read(R"({"extras":{"classic_canvas":true}})"));  // a stored Classic choice is dropped (issue #47)
+    CHECK(read(R"({"extras":{"classic_canvas":true,"ghost_preview":false}})"));
     CHECK_FALSE(read(R"({"extras":{"ghost_preview":false}})"));
 }
 
@@ -3242,8 +3262,8 @@ TEST_CASE("settings: the title edge fill is on in the remake, off in the Classic
         return app::load_settings(dir / "old.json", found).extras.title_edge_fill;
     };
     CHECK(read(R"({"extras":{}})"));
-    CHECK_FALSE(read(R"({"extras":{"classic_canvas":true}})"));
-    CHECK(read(R"({"extras":{"classic_canvas":true,"title_edge_fill":true}})"));
+    CHECK(read(R"({"extras":{"classic_canvas":true}})"));  // a stored Classic choice is dropped (issue #47)
+    CHECK(read(R"({"extras":{"classic_canvas":true,"title_edge_fill":false}})"));
     CHECK_FALSE(read(R"({"extras":{"title_edge_fill":false}})"));
 }
 

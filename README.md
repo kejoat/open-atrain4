@@ -32,9 +32,12 @@ for your system:
 **2. Start it.** Version 1.0 is not code-signed, so your system shows a warning the first time. That is expected:
 
 - **Windows:** double-click the setup. If a blue "Windows protected your PC" window appears, click **More info**, then
-  **Run anyway**. Finish the installer and start *OpenA4* from the Start menu.
+  **Run anyway**. Finish the installer and start *OpenA4* (Modern) or *OpenA4 Classic* (the original picture, 640x480)
+  from the Start menu or the desktop shortcuts. Classic is chosen per launch: to leave it, close the game and start
+  *OpenA4* again.
 - **Linux:** make the file runnable once: right-click it, *Properties*, *Permissions*, tick *Allow executing as
-  program* (or in a terminal: `chmod +x OpenA4-*-x86_64.AppImage`), then double-click it.
+  program* (or in a terminal: `chmod +x OpenA4-*-x86_64.AppImage`), then double-click it. For Classic run it with `--classic` (or use the *OpenA4 Classic* action of
+  its desktop entry where your desktop shows it).
 - **macOS:** if you built it yourself, Gatekeeper may block the app; right-click it, choose **Open**, then **Open**
   again.
 

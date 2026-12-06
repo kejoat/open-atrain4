@@ -3019,12 +3019,9 @@ void GameApp::settings_changed() {
     if (!config_.persist_settings) {
         return;
     }
-    if (config_.classic_run && !settings_.extras.classic_canvas) {
-        config_.classic_run = false;  // the player left Classic in Optionen: from now on stored as chosen
-    }
     Settings stored = settings_;
-    if (config_.classic_run) {
-        // Classic for this run only (--classic, KLASS. STARTEN): the file keeps its own Classic choice.
+    if (settings_.extras.classic_canvas) {
+        // Classic is per launch (--classic, KLASS. STARTEN, Optionen): the file keeps the remake's presets.
         bool found = false;
         keep_stored_classic_choice(stored.extras, load_settings(config_.dirs.config_file(), found).extras);
     }

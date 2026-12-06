@@ -228,7 +228,9 @@ Settings load_settings(const fs::path& file, bool& found) {
         }
         s.news_videos = get_bool(j, "news_videos", true);
         if (const save::Json* e = j.find("extras"); e != nullptr && e->is_object()) {
-            s.extras.classic_canvas = get_bool(*e, "classic_canvas", false);
+            // Classic is chosen per launch (--classic, KLASS. STARTEN; issue #47): a Classic choice stored by an older
+            // version is dropped, and the presets it brought (all off) go back to the remake's.
+            const bool stored_classic = get_bool(*e, "classic_canvas", false);
             s.extras.smooth_scrolling = get_bool(*e, "smooth_scrolling", false);
             s.extras.edge_scrolling = get_bool(*e, "edge_scrolling", false);
             // "wheel": "zoom" | "scroll"; the older "mouse_wheel": true meant scrolling.
@@ -241,13 +243,20 @@ Settings load_settings(const fs::path& file, bool& found) {
             s.extras.build_over = get_bool(*e, "build_over", false);
             s.extras.sp_build_over = get_bool(*e, "sp_build_over", false);
             s.extras.auto_connect = get_bool(*e, "auto_connect", false);
-            s.extras.ghost_preview = get_bool(*e, "ghost_preview", !s.extras.classic_canvas);
+            s.extras.ghost_preview = get_bool(*e, "ghost_preview", true);
             s.extras.project_map = get_bool(*e, "project_map", false);
-            s.extras.title_edge_fill = get_bool(*e, "title_edge_fill", !s.extras.classic_canvas);
-            s.extras.one_click_messages = get_bool(*e, "one_click_messages", !s.extras.classic_canvas);
-            s.extras.full_system_button = get_bool(*e, "full_system_button", !s.extras.classic_canvas);
-            s.extras.right_click_closes_menu = get_bool(*e, "right_click_closes_menu", !s.extras.classic_canvas);
-            s.extras.boerse_refresh = get_bool(*e, "boerse_refresh", !s.extras.classic_canvas);
+            s.extras.title_edge_fill = get_bool(*e, "title_edge_fill", true);
+            s.extras.one_click_messages = get_bool(*e, "one_click_messages", true);
+            s.extras.full_system_button = get_bool(*e, "full_system_button", true);
+            s.extras.right_click_closes_menu = get_bool(*e, "right_click_closes_menu", true);
+            s.extras.boerse_refresh = get_bool(*e, "boerse_refresh", true);
+            if (stored_classic) {
+                s.extras.ghost_preview = s.extras.title_edge_fill = s.extras.one_click_messages = true;
+                s.extras.full_system_button = s.extras.right_click_closes_menu = s.extras.boerse_refresh = true;
+                OA4_LOG_INFO("app",
+                             "settings: the Classic choice stored by an older version is dropped (Classic is "
+                             "chosen per launch now); the remake presets are back");
+            }
             if (const save::Json* m = e->find("magnify")) {
                 s.extras.max_magnify = static_cast<int>(std::clamp<std::int64_t>(m->as_int(3), 1, 3));
             }
@@ -327,7 +336,7 @@ bool save_settings(const fs::path& file, const Settings& s, std::string* error) 
     ed.set("dosbox_drive_c", save::Json::string(s.editor_dosbox_drive_c));
     j.set("editor", std::move(ed));
     save::Json e = save::Json::object();
-    e.set("classic_canvas", save::Json::boolean(s.extras.classic_canvas));
+    // classic_canvas is never stored: Classic is chosen per launch (issue #47).
     e.set("smooth_scrolling", save::Json::boolean(s.extras.smooth_scrolling));
     e.set("edge_scrolling", save::Json::boolean(s.extras.edge_scrolling));
     e.set("wheel", save::Json::string(s.extras.wheel == WheelMode::scroll ? "scroll" : "zoom"));

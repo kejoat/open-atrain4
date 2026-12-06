@@ -629,8 +629,7 @@ public:
                 .open_folder = [](const fs::path& folder) { return oa4::platform::open_folder(folder); },
                 .news_videos = !o.no_news_anims,
                 .clipboard_text = [] { return oa4::platform::clipboard_text(); },
-                .index_http = {},
-                .classic_run = o.classic},
+                .index_http = {}},
                settings),
           composer_(data.art.get()) {}
 
@@ -1171,7 +1170,7 @@ int run_game(const Options& given, const oa4::app::UserDirs& dirs, const std::st
         }
     }
     if (o.classic) {
-        oa4::app::apply_classic_run(settings.extras);  // this run only: AppConfig::classic_run keeps it out of the file
+        oa4::app::apply_classic_run(settings.extras);  // this run only: GameApp never stores Classic
     }
     if (o.zoom != 0) {
         settings.zoom = o.zoom;
