@@ -137,9 +137,11 @@ struct ReplayResult {
     bool blocked = false;  // the replay stopped on a blocked cell
 };
 ReplayResult project_replay(Network& net, SuperProject& r, int project, int cells);
-// The line of a pick as the build ticks would leave it (SP.4 ghost; call it on a copy): a record with flag, P and
-// `level` replayed to the edge or the first blocked cell, then the completion (6) when the edge was reached.
-ReplayResult project_build_line(Network& net, int project, int flag, int px, int py, int level);
+// The line of a pick as it stands once finished (#32, the SP.4 ghost; call it on a copy): the build step from S to the
+// edge with the test of its step 3 left out, so it builds on past the cells where the game's step would wait now
+// (blocked, MA != 0, the start-cell rule), then the completion (6). Those cells keep their track pieces as they are
+// (the obstacle stays in the picture); everything else is what the build ticks write. `blocked`: such cells exist.
+ReplayResult project_finished_line(Network& net, int project, int flag, int px, int py, int level);
 
 // Line guard 454e:175a for a rail-tool write at (x, y, level) (7): true = refused. Uses the stored L and P of both
 // projects in every state, like the original.

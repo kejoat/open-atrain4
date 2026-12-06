@@ -6,9 +6,9 @@
 //
 // Remake extras (SP.4, docs/design/super-project.md 4; off in the vanilla reference, then nothing below them runs):
 //  - ghost preview (Optionen BAUVORSCHAU, P2): in state 0 the hovered line - else the stored pick - is drawn on the
-//  main
-//    map as the build ticks would leave it (project_build_line on a copy of the network), semi-transparent; refused
-//    picks red with the reason, cells that fail the level rule red, cells where the build step would wait amber;
+//    main map as it stands once finished (#32: project_finished_line on a copy of the network - elevated track,
+//    guideway, supports, both portals), semi-transparent; refused picks red with the reason, cells that fail the level
+//    rule red and cells where the build step would wait amber (both keep what stands there);
 //  - pick on the main map (Optionen PROJEKT AUF KARTE): a cell of the main map outside the window picks the one line
 //    through it (pick_through_cell; the cell on the plane of level 4), a click issues the same super_project_pick as
 //    the reduced map, R turns the direction;
@@ -292,8 +292,8 @@ private:
         ghost_.paint_box(ctx);
     }
 
-    // The line as the build ticks would leave it, from the copy of the network; the validity of the pick command (the
-    // reason of a refusal) and the per-cell preview (red: the level rule fails there, amber: the step would wait).
+    // The finished line from the copy of the network (#32); the validity of the pick command (the reason of a refusal)
+    // and the per-cell preview (red: the level rule fails there, amber: the step would wait).
     [[nodiscard]] std::optional<tools::GhostPlan> plan_ghost(WindowContext& ctx, const LinePick& pick) const {
         const tr::Network* net = ctx.network();
         tools::GhostPlan plan;
@@ -319,7 +319,7 @@ private:
                     if (buy) {
                         sim::city::clear_bought(copy.map, buy->replaced);
                     }
-                    (void)tr::project_build_line(copy, project_, pick.flag, pick.p.x, pick.p.y, level);
+                    (void)tr::project_finished_line(copy, project_, pick.flag, pick.p.x, pick.p.y, level);
                 },
                 plan.clip)) {
             plan.preview = std::move(*pic);

@@ -1817,18 +1817,19 @@ STRECKE and DERZEIT IN BAU / PROJEKT FERTIG, ANNEHMEN 0x3EA, news of the HGV win
 
 Remake: `app/src/tools/super_project.cpp` (commands `super_project_pick`, `super_project_start`, opening command
 `super_project_open`; package SP.1). Remake extras (SP.4, off in the vanilla reference): with BAUVORSCHAU the hovered
-line (else the stored valid pick) is drawn on the main map outside the window as the build ticks would leave it
-(semi-transparent; refused: red with the message text, cells failing the level rule red, cells where the build step would
-wait amber); with PROJEKT AUF KARTE / PROJECT ON MAP a main-map cell outside the window (plane of level 4) picks the one
-line through it (hover line on the reduced map, a click = the same `super_project_pick`), and R turns the direction.
-With the rule-changing PROJEKT ÜBERBAUEN / PROJECT BUILDS OVER (issue #33, [`super-projects.md`](super-projects.md) 12)
-pick and ACCEPT carry `build_over`, the ghost shows the line as after the buy-out, and a **panel right below the
-window** (as wide as it, 2 × 19 + 6 rows high, background saved and restored on closing, fill 0xBF and frame 0x0B like
-the state labels) shows in state 0 two rows: ABLÖSE / BUY-OUT (caption at x + 8, ASC16L black) with the buy-out of the
-stored valid pick (0 without one) and MIT ABLÖSE / WITH BUY-OUT with the window's total plus it, both in the cost
-lines' number field (last cell at x 264, grey signed, 13 cells) at panel y + 4 and + 23; after ACCEPT it keeps the
-booked figures until the window closes. The window's own lines and GESAMT stay the original's *(decided by Claude,
-pending owner review)*.
+line (else the stored valid pick) is drawn on the main map outside the window as the finished line (#32: elevated
+track, guideway, supports, both portals; built on past the cells where the build step would wait, which keep what stands
+there; semi-transparent; refused: red with the message text, cells failing the level rule red, cells where the build
+step would wait amber); with PROJEKT AUF KARTE / PROJECT ON MAP a main-map cell outside the window (plane of level 4)
+picks the one line through it (hover line on the reduced map, a click = the same `super_project_pick`), and R turns
+the direction. With the rule-changing PROJEKT ÜBERBAUEN / PROJECT BUILDS OVER (issue #33,
+[`super-projects.md`](super-projects.md) 12) pick and ACCEPT carry `build_over`, the ghost shows the finished line as
+after the buy-out, and a **panel right below the window** (as wide as it, 2 × 19 + 6 rows high, background saved and
+restored on closing, fill 0xBF and frame 0x0B like the state labels) shows in state 0 two rows: ABLÖSE / BUY-OUT
+(caption at x + 8, ASC16L black) with the buy-out of the stored valid pick (0 without one) and MIT ABLÖSE / WITH
+BUY-OUT with the window's total plus it, both in the cost lines' number field (last cell at x 264, grey signed, 13
+cells) at panel y + 4 and + 23; after ACCEPT it keeps the booked figures until the window closes. The window's own
+lines and GESAMT stay the original's *(decided by Claude, pending owner review)*.
 
 ### 16.6 Station window (map click, windows 85 / 86 / 87) *(code)*
 

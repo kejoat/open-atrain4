@@ -121,10 +121,10 @@ Option in the Extras menu (ADR 0008), off by default; with it off the original d
 - **validator** (SP.3): F-PROJECT-RECORD, B-PROJECT-WORDS (oddity: L 0 in zeroed records is allowed), F-PROJECT-TRAIN,
   B-PROJECT-LINE, B-PROJECT-DUPLICATE, B-PROJECT-STALL, B-PROJECT-NEGATIVE ([`../modding/map-rules.md`](../modding/map-rules.md)).
 - **SP.4** (2026-12-06): `pick_through_cell`, `project_preview` (for a refused pick it tests the cells on level 3 or
-  4, whichever runs farther before its first failing cell: `cell_level`) and `project_build_line` (the replay to the
-  edge plus the completion, on a copy) in `sim`; no rule of their own. In the game the dialog (windows 55 / 56) draws
+  4, whichever runs farther before its first failing cell: `cell_level`) and `project_finished_line` (#32, below) in
+  `sim`; no rule of their own. In the game the dialog (windows 55 / 56) draws
   the ghost through the P2 machinery ([`ghost-preview.md`](ghost-preview.md)): `WindowContext::preview_network` runs
-  `project_build_line` on a copy of the network and renders before / after with the real map painter
+  `project_finished_line` on a copy of the network and renders before / after with the real map painter
   (`GameSession::preview_network`); the style comes from `check(super_project_pick)` (refused: red, the message text
   in the reason box), the per-cell flags of `project_preview` tint the cells' diamonds on the track level (red: level
   rule fails, amber: the build step would wait). It shows the hovered line, else the stored valid pick (L > 0), and
@@ -134,7 +134,16 @@ Option in the Extras menu (ADR 0008), off by default; with it off the original d
   `pick_through_cell`, drawn as the hover line on the reduced map too; a click issues the same `super_project_pick` as
   the reduced map, R turns the direction (= the other direction button). With both off nothing of it runs (test
   `[project][vanilla]`). Not done: a cost display beside the main-map cursor (the dialog shows the cost lines after
-  the pick). Tests: `tests/app/tools/ghost_preview_test.cpp` (valid / refused render, main-map pick = dialog pick,
+  the pick).
+- **Finished line** (#32, 2026-12-06): the ghost is the line **as it stands once finished**, not only up to the first
+  cell where the build would wait. `project_finished_line` runs the game's build step (5.2) from S to the edge with
+  its step-3 test left out (one flag in the same function, `build_step(…, through)`), then the completion (6: both
+  portals, the slot record); the cells the step-3 test refuses now (blocked at L, track at L + 1, `MA` ≠ 0, terrain
+  class 4, the start-cell rule) get their track pieces back afterwards, so the obstacle stays in the picture, tinted
+  red / amber by `project_preview` as before. With nothing in the way the copy equals the game's replay plus completion
+  byte for byte (test). A refused pick shows its whole line on `cell_level` in red. The project builds no stations:
+  stations the player has on the line are obstacles (terrain class 4) and stay as they are. The editor tool P still
+  shows its cell diamonds (open). Tests: `tests/app/tools/ghost_preview_test.cpp` (valid / refused render, main-map pick = dialog pick,
   vanilla identity), `tests/sim/super_project_test.cpp`, `tests/editor_ui/super_project_tool_test.cpp`.
 - **Build over** (issue #33, 2026-12-06; spec [SP 12](../spec/super-projects.md)): Optionen **PROJEKT ÜBERBAUEN /
   PROJECT BUILDS OVER** (`extras.sp_build_over`, off by default, rule-changing, last row of the extras next to
@@ -186,5 +195,9 @@ day with the same head. Scripts: `local/tmp/sp1/rt.ps1`, the test above.
   saved list of paid cells; a building that grows on the line after ACCEPT waits as in the original); the window's own
   cost lines and GESAMT stay the original's and a panel below it adds ABLÖSE and MIT ABLÖSE; the buy-out adds in 32
   bits next to the five lines (which keep the cost fix option's rule). *Decided by Claude, pending owner review.*
+- #32 switch: the finished-line ghost **is the BAUVORSCHAU ghost** of the dialog, no option of its own (a P2 ghost
+  always shows the object as it would come out; the earlier ghost differed only where the build would wait, and a
+  second switch for that would only lengthen the Optionen list). Off in Classic with BAUVORSCHAU. *Decided by Claude,
+  pending owner review.*
 - Open: the main-map extra while the other project is not in state 0 (original: each project only in its own state 0;
   the two are independent; proposal: allowed).

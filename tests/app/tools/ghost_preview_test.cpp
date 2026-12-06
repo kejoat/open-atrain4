@@ -828,7 +828,7 @@ TEST_CASE("ghost preview: the super-project dialog shows the hovered line on the
     const std::vector<std::uint8_t> clean = ctx.pixels();
     CHECK(ctx.previews == 0);  // no valid pick stored (L = -1): no ghost
 
-    // Hovering the line on the reduced map: the line as the build ticks would leave it, semi-transparent.
+    // Hovering the line on the reduced map: the line as it stands once finished, semi-transparent.
     ctx.move(line.hover);
     REQUIRE(ctx.last_net.has_picture());
     CHECK(check_ghost(ctx, clean, ctx.last_net, GhostStyle::place, ctx.palette) > 50);
@@ -902,6 +902,42 @@ TEST_CASE("ghost preview: a refused super-project line is red with the reason (S
             REQUIRE(ctx.fb.at({x, y}) == clean[static_cast<std::size_t>(y) * 640 + static_cast<std::size_t>(x)]);
         }
     }
+}
+
+TEST_CASE("ghost preview: the super-project ghost is the finished line, also past an obstacle (#32)",
+          "[app][tools][ghost][project]") {
+    GhostContext ctx;
+    ctx.world.state.super_projects[1].flag = 1;
+    // A tower on the line: the game's step would wait there for good; the ghost goes on behind it to the edge.
+    const std::optional<render::Point> cell = app::tools::map_cell_at(ctx, kProjectMapPoint, 4);
+    REQUIRE(cell);
+    const tr::Cell tower{cell->x, cell->y};
+    REQUIRE(ctx.world.net.map.set_cell_sprite(tower.x, tower.y, 3, 0x96));
+    const ProjectLine line = open_project_dialog(ctx);
+    ctx.move(kProjectOffMap);
+    const std::vector<std::uint8_t> clean = ctx.pixels();
+    ctx.move(line.hover);
+    REQUIRE(ctx.last_net.has_picture());
+    const tr::PickPreview pv = tr::project_preview(ctx.world.net, 1, 1, line.pick.x, line.pick.y);
+    // The copy the ghost was drawn from: the finished line, the tower cell as it is.
+    tr::Network copy = ctx.world.net;
+    const tr::ReplayResult r = tr::project_finished_line(copy, 1, 1, line.pick.x, line.pick.y, pv.cell_level);
+    REQUIRE((r.edge && r.blocked));
+    const auto drawn = [&](tr::Cell c) {
+        const render::Point at = cell_point(c);
+        REQUIRE(kView.contains(at));
+        const auto i = static_cast<std::size_t>(at.y) * 640 + static_cast<std::size_t>(at.x);
+        return ctx.fb.at(at) != clean[i];
+    };
+    CHECK(drawn(ctx.world.step(tower, 1)));     // ahead of the tower
+    CHECK(drawn(ctx.world.step(tower, 5, 2)));  // behind it: built on past the obstacle
+    CHECK(copy.map.track_sprite(tower.x, tower.y, pv.cell_level + 1) ==
+          ctx.world.net.map.track_sprite(tower.x, tower.y, pv.cell_level + 1));
+    // The two portals and the train of the completion are in the copy too.
+    CHECK(copy.vehicles[51].model == 54);
+    ctx.move(kProjectOffMap);
+    CHECK(diff(clean, ctx.pixels()) == std::string{});
+    CHECK(ctx.world.state.super_projects[1].level == -1);  // the preview picked nothing
 }
 
 TEST_CASE("super project on the main map: the cell picks the same line as the dialog, R turns (SP.4)",

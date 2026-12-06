@@ -263,15 +263,30 @@ TEST_CASE("news of the HGV window and the preview", "[transport][project]") {
     }
 }
 
-TEST_CASE("SP.4 ghost: the built line of a pick and the preview level of a refused pick", "[transport][project]") {
+TEST_CASE("SP.4 ghost: the finished line of a pick and the preview level of a refused pick", "[transport][project]") {
     BuildWorld w;
     // A valid pick: replayed to the edge on a copy, completed like the game (slot 51, model 54).
     Network copy = w.net;
-    const ReplayResult full = project_build_line(copy, kSchwebe, 1, 10, 0, 4);
+    const ReplayResult full = project_finished_line(copy, kSchwebe, 1, 10, 0, 4);
     CHECK((full.edge && !full.blocked && full.built > 100));
     CHECK(copy.vehicles[51].model == 54);
     CHECK(w.net.vehicles[51].model == 0);  // the real network is untouched
     CHECK(project_preview(w.net, kSchwebe, 1, 10, 0).cell_level == 4);
+    // With nothing in the way it is exactly the game's replay plus the completion (no rule of its own).
+    Network ticks = w.net;
+    SuperProject r{};
+    r.state = 1;
+    r.flag = 1;
+    r.px = 10;
+    r.py = 0;
+    r.level = 4;
+    const ReplayResult replay = project_replay(ticks, r, kSchwebe, -1);
+    REQUIRE(replay.edge);
+    project_complete(ticks, kSchwebe, r);
+    CHECK(replay.built == full.built);
+    CHECK(ticks.map.dr == copy.map.dr);
+    CHECK(ticks.map.mr == copy.map.mr);
+    CHECK(ticks.map.db == copy.map.db);
 
     // A tower on the line: refused; the cells are tested on the level that runs farther (4: level 3 holds the ground),
     // and the replay there stops at the tower.
@@ -286,8 +301,22 @@ TEST_CASE("SP.4 ghost: the built line of a pick and the preview level of a refus
         CHECK_FALSE(
             (pv.cells[static_cast<std::size_t>(k)].blocked_l || pv.cells[static_cast<std::size_t>(k)].blocked_l1));
     }
+    // The finished line (#32) goes on past the tower to the edge; the tower cell keeps its pieces, the cells behind it
+    // get the track like the rest, the completion puts the portals at both ends.
     Network part = w.net;
-    const ReplayResult cut = project_build_line(part, kSchwebe, 1, 20, 0, pv.cell_level);
-    CHECK((cut.blocked && !cut.edge && cut.built >= 9 && cut.built <= 11));
-    CHECK(part.vehicles[51].model == 0);
+    const ReplayResult line = project_finished_line(part, kSchwebe, 1, 20, 0, pv.cell_level);
+    CHECK((line.blocked && line.edge && line.built > 100));
+    for (int l = 0; l < kDrLevels; ++l) {
+        CHECK(part.map.track_sprite(hit.x, hit.y, l) == w.net.map.track_sprite(hit.x, hit.y, l));
+    }
+    CHECK(part.map.cell_sprite(hit.x, hit.y, 3) == 0x96);
+    const Cell before = w.step(hit, 1);  // the cell ahead of the tower (towards S)
+    const Cell after = w.step(hit, 5, 2);
+    CHECK(part.map.track_sprite(before.x, before.y, 5) == 0x41);
+    CHECK(part.map.track_sprite(after.x, after.y, 5) == 0x41);
+    CHECK(part.map.track_sprite(after.x, after.y, 4) != kNoSprite);  // the guideway
+    const Cell s = start_of(20, 0);
+    CHECK(part.map.track_sprite(s.x, s.y, 5) == 0x08);
+    CHECK(part.vehicles[51].model == 54);
+    CHECK(w.net.map.track_sprite(after.x, after.y, 5) == kNoSprite);  // the real network is untouched
 }

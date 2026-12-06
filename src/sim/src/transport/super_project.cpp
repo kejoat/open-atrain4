@@ -277,7 +277,17 @@ AcceptPlan project_accept_plan(const GameState& state, int project, bool wide) {
     return plan;
 }
 
-int project_build_step(Network& net, int project, int flag, int& hx, int& hy, int level) {
+namespace {
+
+// Step 3's test of one cell (5.2): not blocked at L, no track at L + 1, MA = 0, terrain class != 4.
+bool step_cell_free(const Network& net, int x, int y, int level) {
+    return !project_blocked(net, x, y, level) && net.map.track_sprite(x, y, level + 1) == kNoSprite &&
+           net.map.ma[MapLayers::index(x, y)] == 0 && project_terrain_class(net, x, y) != 4;
+}
+
+// The build step 5051:0ede; `through` (finished-line preview only) skips the test of step 3, so the step also builds
+// on and next to the cells where the game's step waits.
+int build_step(Network& net, int project, int flag, int& hx, int& hy, int level, bool through) {
     const int d = project_dir(flag);
     const bool d3 = d == 3;
     // 1. The cell behind H gets track (or a tunnel piece inside terrain) at L + 1, on every call.
@@ -292,17 +302,10 @@ int project_build_step(Network& net, int project, int flag, int& hx, int& hy, in
         return 1;
     }
     // 3. Head and next cell free.
-    const auto free_cell = [&](int x, int y) {
-        return !project_blocked(net, x, y, level) && net.map.track_sprite(x, y, level + 1) == kNoSprite &&
-               net.map.ma[MapLayers::index(x, y)] == 0;
-    };
-    if (!free_cell(hx, hy) || project_terrain_class(net, hx, hy) == 4 || !free_cell(n.x, n.y)) {
+    if (!through && (!step_cell_free(net, hx, hy, level) || !step_cell_free(net, n.x, n.y, level))) {
         return -1;
     }
     const int tc = project_terrain_class(net, n.x, n.y);
-    if (tc == 4) {
-        return -1;
-    }
     // 4. The old head gets the guideway and the construction marker when it is above the terrain.
     if (above_terrain(net, hx, hy, level + 1)) {
         const bool pillar = net.map.track_sprite(hx, hy, level - 1) == kPillar;
@@ -318,6 +321,12 @@ int project_build_step(Network& net, int project, int flag, int& hx, int& hy, in
     hx = n.x;
     hy = n.y;
     return 0;
+}
+
+}  // namespace
+
+int project_build_step(Network& net, int project, int flag, int& hx, int& hy, int level) {
+    return build_step(net, project, flag, hx, hy, level, false);
 }
 
 void project_complete(Network& net, int project, const SuperProject& r) {
@@ -394,18 +403,58 @@ ReplayResult project_replay(Network& net, SuperProject& r, int project, int cell
     return out;
 }
 
-ReplayResult project_build_line(Network& net, int project, int flag, int px, int py, int level) {
+ReplayResult project_finished_line(Network& net, int project, int flag, int px, int py, int level) {
+    const int d = project_dir(flag);
+    const Cell s = start_of(px, py);
+    // The cells where the game's step would wait now: their track pieces, put back after the replay.
+    struct Kept {
+        Cell at;
+        std::array<std::uint8_t, kDrLevels> pieces{};
+    };
+    std::vector<Kept> kept;
+    Cell c = s;
+    for (int n = 0; n <= kMaxWalk && MapLayers::inside(c.x, c.y); ++n, c = neighbour(net.tables, c.x, c.y, d)) {
+        if (!step_cell_free(net, c.x, c.y, level)) {
+            Kept k{.at = c};
+            for (int l = 0; l < kDrLevels; ++l) {
+                k.pieces[static_cast<std::size_t>(l)] = net.map.track_sprite(c.x, c.y, l);
+            }
+            kept.push_back(k);
+        }
+    }
     SuperProject r;
     r.state = 1;
     r.flag = static_cast<std::int16_t>(flag);
     r.px = static_cast<std::int16_t>(px);
     r.py = static_cast<std::int16_t>(py);
     r.level = static_cast<std::int16_t>(level);
-    const ReplayResult out = project_replay(net, r, project, -1);
+    int hx = s.x;
+    int hy = s.y;
+    ReplayResult out;
+    out.blocked = !kept.empty();
+    for (int guard = 0; guard <= 2 * kMaxWalk; ++guard) {
+        const int res = build_step(net, project, flag, hx, hy, level, true);
+        if (res == 1) {
+            out.edge = true;
+            break;
+        }
+        ++out.built;
+    }
+    r.hx = static_cast<std::int16_t>(hx);
+    r.hy = static_cast<std::int16_t>(hy);
     if (out.edge) {
-        r.state = 2;
         project_complete(net, project, r);
     }
+    for (const Kept& k : kept) {
+        for (int l = 0; l < kDrLevels; ++l) {
+            const std::uint8_t was = k.pieces[static_cast<std::size_t>(l)];
+            if (net.map.track_sprite(k.at.x, k.at.y, l) != was) {
+                (void)net.map.set_track_sprite(k.at.x, k.at.y, l, was);
+            }
+        }
+    }
+    OA4_LOG_TRACE("sim", "super project {} finished line: S ({}, {}) -> H ({}, {}) L {}, {} cells, {} kept as they are",
+                  project, s.x, s.y, hx, hy, level, out.built, kept.size());
     return out;
 }
 
