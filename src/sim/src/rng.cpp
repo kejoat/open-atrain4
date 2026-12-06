@@ -21,11 +21,23 @@ std::uint16_t Rng::real_time_term() const noexcept {
     return static_cast<std::uint16_t>(static_cast<std::uint64_t>(ticks) & 0xFFFFU);
 }
 
+std::uint16_t Rng::term(std::uint16_t game_term) const noexcept {
+    switch (source_) {
+        case TermSource::game_clock:
+            return game_term;
+        case TermSource::nominal_clock:
+            return nominal_clock_term(session_ticks_);
+        case TermSource::real_time:
+            break;
+    }
+    return real_time_term();
+}
+
 std::int16_t Rng::random_range(std::int16_t lo, std::int16_t hi, std::uint16_t game_term) noexcept {
     const int r = rand();
     const int counter_part = action_counter_ % 100;  // C remainder: sign of the dividend
     const int s = counter_part + (r % 100);
-    const std::uint16_t term = source_ == TermSource::game_clock ? game_term : real_time_term();
+    const std::uint16_t term = this->term(game_term);
     const auto sum = static_cast<std::int16_t>(static_cast<std::uint16_t>(static_cast<std::uint32_t>(s) + term));
     // 16-bit abs: -32768 stays -32768.
     const int v = sum == INT16_MIN ? static_cast<int>(sum) : std::abs(static_cast<int>(sum));

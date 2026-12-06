@@ -209,6 +209,6 @@ rule catalogue version 2, 1482 keys
 | `tweak.cash_floor.amount` | number 1..1000000000 (with `tweak.cash_floor`) | economy.md 11, 13.3 | floor in units of 10 DM |
 | `tweak.higher_loan_limit` | tweak | economy.md 9.2, 13.3 | the loan limit is AKTIVA x percent / 100 - loans instead of x 7 / 10 |
 | `tweak.higher_loan_limit.percent` | number 1..1000 (with `tweak.higher_loan_limit`) | economy.md 9.2 | percent of AKTIVA |
-| `tweak.real_time_rng` | tweak | rng.md; ADR 0014 | random numbers use the original's real-time term (BIOS clock) instead of the game clock: runs are not reproducible |
+| `tweak.real_time_rng` | tweak | rng.md; ADR 0014 | random numbers use the original's real-time term (BIOS clock) instead of the nominal clock: runs are not reproducible |
 | `tweak.unlimited_catalogue` | tweak | saves.md 8, 13; map-editor.md E7 | the cell catalogue grows beyond 511 stacks and its counts are recounted; a map or save that uses more is written in the remake-only extension, which the original lists as an empty slot |
 <!-- end of generated part -->

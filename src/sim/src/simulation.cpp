@@ -200,6 +200,7 @@ Outcome Simulation::tick() {
                           s.month, s.day, s.hour);
             outcome_ = Outcome::invalid_state;
             ++ticks_;
+            rng_.advance_session_tick();
             return outcome_;
         }
         economy::hourly(s, *world_, rng_, events_, rules_);
@@ -225,6 +226,7 @@ Outcome Simulation::tick() {
         }
     }
     ++ticks_;
+    rng_.advance_session_tick();  // the nominal clock's game ticks (rng.md "Nominal clock")
     return outcome_;
 }
 

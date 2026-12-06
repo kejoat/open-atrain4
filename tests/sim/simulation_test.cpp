@@ -51,6 +51,19 @@ TEST_CASE("a tick advances 1/312 hour and drives the hooks", "[sim][simulation]"
     CHECK(sim.state().vehicle_slot == 0);  // 312 = 6 * 52
     (void)sim.run_ticks(1);
     CHECK(sim.state().vehicle_slot == 1);
+    CHECK(sim.rng().session_ticks() == kTicksPerHour + 1);  // the nominal clock's game ticks (rng.md)
+}
+
+TEST_CASE("the nominal clock continues from the generator's saved tick count", "[sim][simulation][rng]") {
+    test::CountingWorld world;
+    GameState s;
+    s.cash = 5'000'000;
+    Rng rng{1, TermSource::nominal_clock};
+    rng.set_session_ticks(7488 * 3);
+    Simulation sim{s, world, rng};
+    (void)sim.run_ticks(7488);
+    CHECK(sim.rng().session_ticks() == 7488 * 4);
+    CHECK(sim.rng().term(0) == Rng::nominal_clock_term(7488 * 4));
 }
 
 TEST_CASE("start state of a new game", "[sim][simulation]") {

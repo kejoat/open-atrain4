@@ -146,8 +146,8 @@ const std::array kCatalogue{
     OA4_PARAM(loan_limit_percent, "tweak.higher_loan_limit.percent", "tweak.higher_loan_limit", "economy.md 9.2",
               "percent of AKTIVA", 1, 1000),
     OA4_TWEAK(real_time_rng, "tweak.real_time_rng", "rng.md; ADR 0014",
-              "random numbers use the original's real-time term (BIOS clock) instead of the game clock: runs are "
-              "not reproducible"),
+              "random numbers use the original's real-time term (BIOS clock) instead of the nominal clock: runs "
+              "are not reproducible"),
     OA4_TWEAK(unlimited_catalogue, "tweak.unlimited_catalogue", "saves.md 8, 13; map-editor.md E7",
               "the cell catalogue grows beyond 511 stacks and its counts are recounted; a map or save that uses more "
               "is written in the remake-only extension, which the original lists as an empty slot"),
