@@ -1,19 +1,29 @@
 # CI for OpenA4 (work package M0.2). Local equivalents: docs/building.md ("Continuous integration").
-# The release packages (ADR 0018, package.yml) are built here only on manual runs (workflow_dispatch) and kept as
-# short-lived CI artifacts. Draft releases come only from release.yml on a pushed v* tag (docs/release.md).
+# Two tiers (#59): pushes and manual runs on ordinary branches run the fast core (windows-debug, linux-gcc-debug, format,
+# guard, website if changed); the full matrix (plus windows-asan, linux-clang-sanitize, macOS, packages) runs for
+# int-batch* branches, manual runs with full=true, pushes to main and nightly on main.
+# The release packages (ADR 0018, package.yml) are built here only in the full tier and kept as short-lived CI
+# artifacts. Draft releases come only from release.yml on a pushed v* tag (docs/release.md).
 name: CI
 
 on:
   push:
-    branches: [main]
+    branches: ["**"]
   pull_request:
     branches: [main]
+  schedule:
+    - cron: "17 2 * * *" # nightly full matrix on main (the default branch)
   workflow_dispatch:
     inputs:
       base:
         description: "Compare against this ref instead of the merge base with origin/main (for testing the path gating)"
         required: false
         default: ""
+      full:
+        description: "Run the full matrix (ASan, clang sanitizers, macOS, packages) instead of the fast core"
+        type: boolean
+        required: false
+        default: false
 
 # Cancel outdated runs of the same branch/PR.
 concurrency:
@@ -31,30 +41,54 @@ env:
 jobs:
   # Decides which heavy jobs run: a change set of only docs/website/markdown skips the C++ build, test and package jobs
   # (guard still runs always; the website job runs when website/** changed). Anything else counts as code, so new
-  # top-level paths are safe by default. push to main always runs everything; other runs (pull requests,
-  # workflow_dispatch on an integration branch) compare against the merge base with origin/main, not just the last commit.
+  # top-level paths are safe by default. push to main and the nightly run always run everything; other runs (pull
+  # requests, branch pushes, workflow_dispatch) compare against the merge base with origin/main, not just the last
+  # commit. It also picks the tier (full or fast core) and the preset matrices that follow from it.
   changes:
-    name: changes (docs only?)
+    name: changes (docs only? tier)
     runs-on: ubuntu-latest
     outputs:
       code: ${{ steps.diff.outputs.code }}
       website: ${{ steps.diff.outputs.website }}
-      # Self-hosted runners (ci/runner/README.md): only for push/manual runs of this repository and only while the
-      # owner switches them on with the repository variables; pull requests (also from forks) never use them.
-      linux_self_hosted: ${{ vars.USE_SELF_HOSTED == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.repository == 'kejoat/open-atrain4' }}
-      windows_self_hosted: ${{ vars.USE_SELF_HOSTED_WINDOWS == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.repository == 'kejoat/open-atrain4' }}
+      full: ${{ steps.tier.outputs.full }}
+      windows_presets: ${{ steps.tier.outputs.windows_presets }}
+      linux_presets: ${{ steps.tier.outputs.linux_presets }}
+      # Self-hosted runners (ci/runner/README.md): only for push, nightly and manual runs of this repository and only
+      # while the owner switches them on with the repository variables; pull requests (also from forks) never use them.
+      # Both tiers use them: the fast core's windows-debug/linux-gcc-debug and the full tier's sanitizer and package
+      # jobs; macOS always runs on GitHub.
+      linux_self_hosted: ${{ vars.USE_SELF_HOSTED == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && github.repository == 'kejoat/open-atrain4' }}
+      windows_self_hosted: ${{ vars.USE_SELF_HOSTED_WINDOWS == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && github.repository == 'kejoat/open-atrain4' }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - id: tier
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+          FULL_INPUT: ${{ github.event.inputs.full }}
+        run: |
+          full=false
+          if [ "$EVENT" = schedule ] || { [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ]; }; then full=true; fi
+          if [ "$FULL_INPUT" = true ] || [[ "$BRANCH" == int-batch* ]]; then full=true; fi
+          if [ "$full" = true ]; then
+            windows='["windows-debug","windows-asan"]'; linux='["linux-gcc-debug","linux-clang-sanitize"]'
+          else
+            windows='["windows-debug"]'; linux='["linux-gcc-debug"]'
+          fi
+          echo "tier: full=$full (event $EVENT, branch $BRANCH)"
+          { echo "full=$full"; echo "windows_presets=$windows"; echo "linux_presets=$linux"; } >> "$GITHUB_OUTPUT"
       - id: diff
         env:
           EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           BASE_INPUT: ${{ github.event.inputs.base }}
         run: |
-          if [ "$EVENT" = push ]; then
-            echo "push to main: everything runs"
+          if { [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ]; } || [ "$EVENT" = schedule ]; then
+            echo "main (push or nightly): everything runs"
             echo "code=true" >> "$GITHUB_OUTPUT"; echo "website=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
           if [ -n "$PR_BASE" ]; then base="$PR_BASE"
@@ -150,6 +184,7 @@ jobs:
     env:
       # self-hosted: sccache's local disk cache on the runner instead of the GitHub Actions cache
       SCCACHE_GHA_ENABLED: ${{ needs.changes.outputs.windows_self_hosted == 'true' && 'false' || 'true' }}
+      SCCACHE_IDLE_TIMEOUT: "0" # keep the server (and its statistics) alive through the long test step
       CMAKE_C_COMPILER_LAUNCHER: sccache
       CMAKE_CXX_COMPILER_LAUNCHER: sccache
       OPENA4_EMBED_DEBUG_INFO: "1" # /Z7 instead of /Zi: sccache cannot cache a shared PDB
@@ -157,7 +192,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        preset: [windows-debug, windows-asan]
+        preset: ${{ fromJSON(needs.changes.outputs.windows_presets) }}
     steps:
       - uses: actions/checkout@v7
       - uses: mozilla-actions/sccache-action@fd02668681acd5f960e1372061bee5e3e987195c # v0.0.11
@@ -195,13 +230,14 @@ jobs:
     env:
       # self-hosted: sccache's local disk cache in the runner's cache volume instead of the GitHub Actions cache
       SCCACHE_GHA_ENABLED: ${{ needs.changes.outputs.linux_self_hosted == 'true' && 'false' || 'true' }}
+      SCCACHE_IDLE_TIMEOUT: "0" # keep the server (and its statistics) alive through the long test step
       CMAKE_C_COMPILER_LAUNCHER: sccache
       CMAKE_CXX_COMPILER_LAUNCHER: sccache
     runs-on: ${{ needs.changes.outputs.linux_self_hosted == 'true' && fromJSON('["self-hosted","linux","x64","opena4"]') || 'ubuntu-24.04' }}
     strategy:
       fail-fast: false
       matrix:
-        preset: [linux-gcc-debug, linux-clang-sanitize]
+        preset: ${{ fromJSON(needs.changes.outputs.linux_presets) }}
     steps:
       - uses: actions/checkout@v7
       - name: Install tools
@@ -251,9 +287,10 @@ jobs:
     runs-on: macos-latest
     continue-on-error: true # ADR 0005: macOS is best effort
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     env:
       SCCACHE_GHA_ENABLED: "true"
+      SCCACHE_IDLE_TIMEOUT: "0" # keep the server (and its statistics) alive through the long test step
       CMAKE_C_COMPILER_LAUNCHER: sccache
       CMAKE_CXX_COMPILER_LAUNCHER: sccache
     steps:
@@ -292,7 +329,7 @@ jobs:
   package:
     name: package
     needs: changes
-    if: github.event_name == 'workflow_dispatch' && needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.full == 'true'
     uses: ./.github/workflows/package.yml
     with:
       windows-self-hosted: ${{ needs.changes.outputs.windows_self_hosted == 'true' }}
