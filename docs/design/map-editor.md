@@ -474,11 +474,50 @@ network, get blocked at 8:00 and raise news 3 (−5 M DM a week, transport.md 4.
 than its profile gets that slot's profile (MAP05 → profile 5: the outside A-IV holder takes over within a year in both
 the original and the remake), which the export already notes.
 
-**Open:** the pixel comparison at 3 camera positions was not done: the original cannot be frozen without the
-tick-gate patch (not vanilla), news covers and the clock (palette bank) change within a second, and `map render
---from-snapshot` drew a wrong picture from a snapshot of this run (to be checked in the M3.8 tooling). The blank
-template's ground is sprite 0, which both the original and the remake draw as bare brown land; whether a greener
-default is wanted is open.
+**Pixel comparison (2026-12-06, branch `test-m913-pixels`): passed.** The maps were rebuilt from the scripts (same
+export hashes as above) and started in headless instances 56/57 with **`start --patch tick-gate`** (test-only patch,
+the only change to the vanilla EXE; it adds a gate before each tick's simulation and does not change the drawing).
+Procedure per map: close the gate (`tickgate.py --port P stop --no-wait`) while the new-game list or the intro cover is
+open, dismiss the cover, so the game stops at tick 1 (1 April 00:00); move the mouse off the map; raw capture
+(`headless.ps1 snap`) and memory snapshot (`snapshot.py --port P save`) of the frozen screen; then `run 3120` (10:00,
+daylight) and for each further position poke the camera `DS:0x0E94` / `0x0E98`, press `5` (clamp and full redraw,
+ui.md 4.4), `run 3`, capture and snapshot again. The remake renders each snapshot with `map render --from-snapshot`
+(runtime layers, camera and palette of that moment), compared in the main view x 32..479, y 16..447 (193,536 pixels):
+
+| Map | Camera positions (start camera at 00:00, then 10:00) | Identical pixels |
+|---|---|---|
+| M913 NEUSTADT | (36, 12), (34, 16), (85, 60), (8, 60) | 4 × 193,536 (100 %) |
+| M913 KANTENFALL | (50, 60), (66, 60), (88, 30), (10, 20) | 4 × 193,536 (100 %) |
+| Como (unedited, the player's MAP01) | (90, 56), (8, 0), (5, 60), (60, 30) | all but 2 + 28 (at (8, 0)) and 14 (at (60, 30)) |
+| M913 COMO-2 | (90, 56), (12, 4), (5, 60), (60, 30) | all but 4 (at (12, 4)) and 14 (at (60, 30)) |
+
+In total 3,096,576 pixels, 62 differ, none from a remake drawing error:
+
+- **34 pixels no cell draws**, in pairs (x, y), (x − 2, y + 1) at the top corner of house sprite 0x1AF (its row 0
+  column 14 and row 1 column 12 are transparent, and the neighbours' sprites are transparent there too). The original
+  does not clear the view before a redraw, so these pixels keep the previous picture: all 14 of Como (60, 30) equal
+  the capture taken before that redraw. The remake's game view also draws over the previous frame; only `map render`
+  starts from a black canvas, so it shows them black.
+- **28 pixels of the top line y = 16** at camera row 0: the original draws row −1 (maps.md "Redraw of a screen
+  rectangle"), reading the cell from outside the map; the remake skips negative rows by design.
+
+Right after the start (tick 1) the runtime layers equal the exported files byte for byte (`MB`, `MR`, `MH`, `MA`,
+`DB`, `DR`; only `AT` differs by the first vehicle steps), so the original loads exactly what the editor wrote; a
+render from the exported NEUSTADT folder itself (night palette `PLT1.COL` bank 7) differs from the start capture only
+in the 381 pixels of the train that had moved one cell.
+
+**Tooling fix:** the earlier "wrong picture" of `map render --from-snapshot` came from snapshots taken while the game
+was running free: in two of them the EMS page frame held other pages at that moment (`MB`: 16,384 of 16,384 bytes
+differ from the map, `MH` too in one), the third caught a palette fade (`DS:0x1F2A` all zero, a black picture). The
+snapshot reader is now `world::MemorySnapshot` (`oa4/world/memory_snapshot.hpp`, unit-tested): it reads `MB`, `MR`,
+`MH` through their far pointers and refuses a snapshot in which one of them differs from the map file in more than half
+of its bytes (`--no-layer-check` overrides); a black palette is reported as a warning. Snapshots for comparisons are
+taken at the tick gate, where the frame always holds the layers.
+
+**Open:** the blank template's ground is sprite 0, which both the original and the remake draw as bare brown land;
+whether a greener default is wanted is open. Seen in the captures (drawn the same by both programs): the terrain
+tool's hill on NEUSTADT looks terraced, with bare brown flat cells between the green slopes; whether the raise tool
+should smooth such hills is open.
 
 ## 10. Open decisions for the owner
 

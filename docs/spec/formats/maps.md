@@ -80,7 +80,10 @@ the **lowest corner level** = `min / 4` (C division).
   rectangle is x0..x1−1 (sprites), y0..y1−1. For the main view this is x 32..479, y 16..447 *(verified)*. The
   original only ever uses the origin (32, 16), so its absolute x0, y0, x1, y1 are measured from that origin; the remake
   takes them relative to (32, 16) − (ox, oy) so that a view moved with its origin (the widescreen Filialen preview,
-  ui.md 13) visits the cells under its rectangle. For the origin (32, 16) nothing changes.
+  ui.md 13) visits the cells under its rectangle. For the origin (32, 16) nothing changes. **[new 12-06]** The redraw
+  does not clear the rectangle first: pixels that no cell covers keep the previous picture (e.g. two pixels at the top
+  corner of house sprite 0x1AF next to transparent neighbours); with vy = 0 the cells of row −1 come from outside the
+  map and change the top line y = 16 *(verified: DOSBox captures of M9.13, map-editor.md 9)*.
 - **Mouse cursor** **[new]** *(code, emulated)*: the redraw does nothing while `DS:0x0EC8` ≠ 0. Otherwise it first
   hides the game's software mouse cursor (`2965:1107(0)`, only if the cursor is enabled, `DS:0x0DBC` ≠ 0: the
   driver at `2f8a` puts back the 16 × 16 background it saved under the cursor) and at the end restores the earlier
