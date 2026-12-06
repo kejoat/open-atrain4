@@ -462,8 +462,11 @@ Outcome check_game_end(GameState& s, Events& events, const RuleOptions& rules) {
         s.fast_forward = false;
         // The takeover (news 0x17) sets the same game-over bit as the year overflow (city-and-market.md 7).
         const std::int32_t reason = s.takeover ? 2 : (s.year_overflow ? 1 : 0);
-        OA4_LOG_INFO("sim", "game lost: cash {} units, year_overflow {} takeover {}", s.cash, s.year_overflow,
-                     s.takeover);
+        const char* const why = s.takeover        ? "hostile takeover (news 0x17 set the game-over bit)"
+                                : s.year_overflow ? "year 999 rolled over (game-over bit)"
+                                                  : "bankrupt (cash <= 0)";
+        OA4_LOG_INFO("sim", "game lost, reason {} = {}: cash {} units, A-IV shares held {}, {:03}-{:02}-{:02} {:02}:00",
+                     reason, why, s.cash, s.shares_held[0], s.year, s.month, s.day, s.hour);
         events.push_back({EventKind::game_lost, s.cash, reason});
         return Outcome::lost;
     }

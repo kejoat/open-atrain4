@@ -1495,7 +1495,14 @@ void GameApp::run_due_ticks(std::uint32_t due) {
         }
         queue_mod_messages();
         if (outcome != sim::Outcome::running) {
-            end_game(outcome == sim::Outcome::won);
+            // check_game_end (or a mod's game.end_check) pushed the game_lost event with the reason in b.
+            std::int32_t reason = -1;
+            for (const sim::Event& e : events) {
+                if (e.kind == sim::EventKind::game_lost) {
+                    reason = e.b;
+                }
+            }
+            end_game(outcome == sim::Outcome::won, reason);
             return;
         }
         if (const sim::GameState& now = session_->state(); system_state_.pause.due(now.year, now.month, now.day)) {
@@ -1704,10 +1711,40 @@ void GameApp::end_to_main_menu() {
     return_to_title_ = true;  // update_map_screen drops the session once the Beenden window is gone
 }
 
-void GameApp::end_game(bool won) {
-    OA4_LOG_INFO("app", "game {}: '{}' cash {} DM", won ? "won" : "lost", session_->name(), dm(session_->state().cash));
+void GameApp::end_game(bool won, std::int32_t reason) {
+    const sim::GameState& s = session_->state();
+    if (won) {
+        OA4_LOG_INFO("app", "game won: '{}' cash {} DM", session_->name(), dm(s.cash));
+        queue_own_text(Text::game_won);
+    } else {
+        // The original names no reason in a text: the takeover shows news 0x17, bankruptcy news 0x1F, then the CODES
+        // ending. The remake's closing message (an own text) names the reason and, for a takeover, the share counts
+        // the way the exchange shows them (x 10, city-and-market.md 4.1 / ui.md).
+        Text id = Text::game_lost;
+        std::vector<std::string> args;
+        std::string why = "unknown (a mod's game.end_check)";
+        if (reason == 0) {
+            id = Text::game_lost_bankrupt;
+            why = "bankrupt: cash <= 0";
+        } else if (reason == 1) {
+            id = Text::game_lost_year;
+            why = "year 999 rolled over";
+        } else if (reason == 2) {
+            why = "hostile takeover";
+            if (const sim::city::City* city = session_->simulation().city(); city != nullptr) {
+                const std::int64_t holder = city->state.market.outside_holder;
+                const std::int64_t total = city->tables.outstanding(0);
+                id = Text::game_lost_takeover;
+                args = {format_count(holder * 10, language()), format_count(total * 10, language())};
+                why = std::format("hostile takeover: outside holder {} > half of the {} A-IV shares, player holds {}",
+                                  holder, total, s.shares_held[0]);
+            }
+        }
+        OA4_LOG_INFO("app", "game lost: '{}' {:03}-{:02}-{:02} {:02}:00, cash {} DM, reason {} = {}", session_->name(),
+                     s.year, s.month, s.day, s.hour, dm(s.cash), reason, why);
+        queue_message(1000 + kAdvisor, 0, fill_text(t(id), args), true);
+    }
     audio_->game_end();
-    queue_own_text(won ? Text::game_won : Text::game_lost);
     return_to_title_ = true;
     // The launcher plays the win / lose video after the game has ended (A4.BAT: __ /PWIN, /PLOS).
     if (config_.videos) {

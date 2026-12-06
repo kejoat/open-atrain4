@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace oa4::app {
 
@@ -83,7 +84,10 @@ enum class Text : std::uint8_t {
     bank_closed,
     no_loan_slot,
     game_won,
-    game_lost,
+    game_lost,           // a reason the remake does not know (a mod's game.end_check)
+    game_lost_bankrupt,  // check_game_end: cash <= 0
+    game_lost_year,      // check_game_end: year 999 rolled over
+    game_lost_takeover,  // news 0x17: %1 = the outside holder's A-IV shares, %2 = all A-IV shares (as shown, x 10)
     load_failed,
     save_failed,
     slot_empty,
@@ -131,5 +135,12 @@ enum class Text : std::uint8_t {
 
 // Whole DM with thousands separators ("1.234.567 DM" / "1,234,567 DM").
 [[nodiscard]] std::string format_dm(std::int64_t dm, Language language);
+
+// A count with thousands separators ("185.000" / "185,000").
+[[nodiscard]] std::string format_count(std::int64_t n, Language language);
+
+// "%1".."%9" in `text` replaced by `args` (missing ones by nothing). One pass, so a value that contains "%1" (a
+// mod's error message) is never expanded again.
+[[nodiscard]] std::string fill_text(std::string_view text, const std::vector<std::string>& args);
 
 }  // namespace oa4::app

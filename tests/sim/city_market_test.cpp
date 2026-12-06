@@ -160,6 +160,25 @@ TEST_CASE("weekly volume, outside holder and takeover check", "[sim][city][marke
     CHECK(economy::check_game_end(g.state, ev) == Outcome::lost);
     REQUIRE_FALSE(ev.empty());
     CHECK(ev.back().b == 2);
+    // Issue #35: own A-IV shares protect only when the player holds half of them. Holding half (5,000 of 10,000)
+    // caps the holder at the 5,000 the player does not hold: never a takeover. With 4,000 held, the 1,010 free shares
+    // limit the weekly volume, and in phase 0 the holder takes 30-54 % of that volume: takeover in one week.
+    CityFixture p;
+    p.state.economy_phase = 0;
+    p.state.shares_held[0] = 5000;
+    p.c.state.market.outside_holder = 4900;
+    for (int week = 0; week < 10; ++week) {
+        stock_weekly(p.c, p.state);
+        CHECK(p.c.state.market.outside_holder <= 5000);
+    }
+    CHECK_FALSE(p.state.takeover);
+    CityFixture q;
+    q.state.economy_phase = 0;
+    q.state.shares_held[0] = 4000;
+    q.c.state.market.outside_holder = 4990;  // the smallest weekly volume (44) still moves 13 shares
+    stock_weekly(q.c, q.state);
+    CHECK(q.c.state.market.outside_holder > 5000);
+    CHECK(q.state.takeover);
 
     // Quirk: a holder of all free shares makes the A-IV volume 0, so the check is skipped.
     CityFixture h;

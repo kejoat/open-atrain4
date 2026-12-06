@@ -1299,6 +1299,50 @@ TEST_CASE("takeover warning: the EXE's own text from the secretary", "[app][news
     CHECK(m.lines.front() == "JEMAND KAUFT UNSERE AKTIEN");
 }
 
+// Issue #35: the closing message said only "DAS SPIEL IST VERLOREN." after a hostile takeover. It names the reason
+// now, with the share counts the way the exchange shows them (x 10), and the log line holds the values.
+TEST_CASE("game end: the lost message and the log name the takeover and the share counts", "[app][news]") {
+    Fixture fx;
+    secretary_texts(fx);
+    world::GameTables tables = market_tables();
+    app::AppResources res = fx.resources();
+    res.tables = &tables;
+    app::Settings settings;
+    settings.messages = true;
+    settings.language = app::Language::de;
+    app::GameApp a(res, fx.config(), settings);
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    a.frame(0);
+    for (int i = 0; i < 20 && a.modal_open(); ++i) {
+        click(a, {300, 200});
+    }
+    REQUIRE(a.session()->city() != nullptr);
+    // What news 0x17 leaves behind (city-and-market.md 6.3): the game-over bit; the holder above half of 2,000.
+    auto& market = const_cast<sim::city::City*>(a.session()->city())->state.market;  // NOLINT(*-const-cast): set-up
+    market.outside_holder = 1'500;
+    a.session()->state().year_overflow = true;
+    a.session()->state().takeover = true;
+    const std::size_t before = a.pending_messages();
+    a.frame(4'000'000);  // more than one game hour (312 ticks): check_game_end runs at sub-tick 0
+    REQUIRE(a.pending_messages() > before);
+    const std::vector<ui::ResolvedMessage> queued = a.queued_messages();  // a named copy: .back() of the temporary
+    std::string all;                                                       // would dangle in the range-for (C++20)
+    for (const std::string& line : queued.back().lines) {
+        all += line + " ";
+    }
+    INFO(all);
+    CHECK(all.find("15.000") != std::string::npos);  // 1,500 x 10, as the exchange shows holdings
+    CHECK(all.find("20.000") != std::string::npos);
+    CHECK(all.find("A-IV") != std::string::npos);
+    bool logged = false;
+    for (const std::string& line : log::recent_lines()) {
+        logged = logged || line.find("reason 2 = hostile takeover: outside holder 1500 > half of the 2000 A-IV shares") !=
+                               std::string::npos;
+    }
+    CHECK(logged);
+}
+
 TEST_CASE("milestones: the EXE format with the billions or the track threshold, from the secretary", "[app][news]") {
     Fixture fx;
     secretary_texts(fx);

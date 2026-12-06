@@ -701,6 +701,13 @@ All values u16; "·k/100" as in 4.3 (16-bit product, then / 100).
   u16 wrap means **no warning while outstanding[0] < 4,810**.
 - *Quirk:* because of the volume[0] condition, a raider holding all free A-IV shares (free = 0 after the min step,
   D728 = free) is never checked for a takeover that week.
+- **Defence** *(code; issue #35)*: D728 ≤ free ≤ outstanding[0] − held[0], so held[0] ≥ outstanding[0]/2 (A-IV: 9,250
+  of 18,500) makes a takeover impossible; any smaller holding only lowers the ceiling. The player's cash, loans and the
+  rule tweaks (e.g. `tweak.monthly_payment`) play no part. **Units on screen:** the exchange prints share counts with
+  the money printer, × 10 (ui.md, `518d:088c`), and above 100 shares as hundreds with a "K" in the units cell: 9,250
+  shares appear as "92K", the 18,500 A-IV shares as 185,000. Owner game of issue #35 (Moskau, phase 1 from the start):
+  the warning came every Monday from D728 6,924; the player raised held[0] from 3,000 to 5,124 ("51K"), and D728
+  reached 9,376 > 9,250 in the next weeks: the original rule, the same in the original's Moskau run (takeover in year 1).
 
 ### 4.6 Trading (`518d:0f24` buy, `518d:11ee` sell; window open Mon–Fri 9–17, [`economy.md`](economy.md) 9.1)
 

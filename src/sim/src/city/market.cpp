@@ -280,7 +280,11 @@ void stock_weekly(City& city, GameState& state) {
     OA4_LOG_DEBUG("city", "weekly stock volume: A-IV volume {} outside holder {} (half {})", vol0, m.outside_holder,
                   half);
     if (m.outside_holder > half) {
-        OA4_LOG_INFO("city", "takeover: outside holder {} > half of the A-IV shares {}", m.outside_holder, half);
+        OA4_LOG_INFO("city",
+                     "takeover: outside holder {} > half {} of the {} A-IV shares (player holds {}, phase {}, "
+                     "A-IV volume left {}) -> news 0x17, game over",
+                     m.outside_holder, half, city.tables.outstanding(0), state.shares_held[0], static_cast<int>(phase),
+                     vol0);
         (void)news_event(city, state, 0x17);
     } else if (state.shares_held[0] < half &&
                (city.net->rules.fix.takeover_warning
@@ -290,6 +294,8 @@ void stock_weekly(City& city, GameState& state) {
                           static_cast<std::uint16_t>(
                               half - static_cast<std::uint32_t>(
                                          city.net->rules.params.takeover_warning_margin)))) {  // u16 wrap (quirk)
+        OA4_LOG_INFO("city", "takeover warning: outside holder {} of {} A-IV shares (takeover above {}; player holds {})",
+                     m.outside_holder, city.tables.outstanding(0), half, state.shares_held[0]);
         city.events.push_back({EventKind::takeover_warning, m.outside_holder, half});
     }
 }

@@ -3,6 +3,8 @@
 #include <array>
 #include <cctype>
 #include <cstddef>
+#include <string>
+#include <vector>
 
 namespace oa4::app {
 
@@ -84,6 +86,11 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
     {"SIE HABEN BEREITS FÜNF KREDITE.", "YOU ALREADY HAVE FIVE LOANS."},
     {"GLÜCKWUNSCH! SIE HABEN DAS SPIEL GEWONNEN.", "CONGRATULATIONS! YOU HAVE WON THE GAME."},
     {"DAS SPIEL IST VERLOREN.", "THE GAME IS LOST."},
+    {"DAS SPIEL IST VERLOREN: DIE KASSE IST LEER (KONKURS).", "THE GAME IS LOST: THE CASH IS GONE (BANKRUPT)."},
+    {"DAS SPIEL IST VERLOREN: DAS JAHR 999 IST ZU ENDE.", "THE GAME IS LOST: YEAR 999 HAS ENDED."},
+    {"DAS SPIEL IST VERLOREN: FEINDLICHE ÜBERNAHME. "
+     "EIN INVESTOR HÄLT %1 VON %2 A-IV-AKTIEN, MEHR ALS DIE HÄLFTE.",
+     "THE GAME IS LOST: HOSTILE TAKEOVER. AN INVESTOR HOLDS %1 OF THE %2 A-IV SHARES, MORE THAN HALF."},
     {"DAS SPIEL KONNTE NICHT GELADEN WERDEN.", "THE GAME COULD NOT BE LOADED."},
     {"DAS SPIEL KONNTE NICHT GESPEICHERT WERDEN.", "THE GAME COULD NOT BE SAVED."},
     {"DIESER SPEICHERPLATZ IST LEER.", "THIS SLOT IS EMPTY."},
@@ -185,25 +192,45 @@ std::string to_game_text(std::string_view utf8) {
     return out;
 }
 
+std::string fill_text(std::string_view text, const std::vector<std::string>& args) {
+    std::string out;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        if (text[i] == '%' && i + 1 < text.size() && text[i + 1] >= '1' && text[i + 1] <= '9') {
+            const auto k = static_cast<std::size_t>(text[i + 1] - '1');
+            if (k < args.size()) {
+                out += args[k];
+            }
+            ++i;
+            continue;
+        }
+        out += text[i];
+    }
+    return out;
+}
+
 std::string format_dm(std::int64_t dm, Language language) {
+    return format_count(dm, language) + " DM";
+}
+
+std::string format_count(std::int64_t n, Language language) {
     const char sep = language == Language::de ? '.' : ',';
-    const bool negative = dm < 0;
+    const bool negative = n < 0;
     // Work on the magnitude as unsigned so INT64_MIN cannot overflow.
-    std::uint64_t v = negative ? 0U - static_cast<std::uint64_t>(dm) : static_cast<std::uint64_t>(dm);
+    std::uint64_t v = negative ? 0U - static_cast<std::uint64_t>(n) : static_cast<std::uint64_t>(n);
     std::string digits;
-    int n = 0;
+    int count = 0;
     do {
-        if (n > 0 && n % 3 == 0) {
+        if (count > 0 && count % 3 == 0) {
             digits.push_back(sep);
         }
         digits.push_back(static_cast<char>('0' + v % 10U));
         v /= 10U;
-        ++n;
+        ++count;
     } while (v != 0U);
     if (negative) {
         digits.push_back('-');
     }
-    return std::string(digits.rbegin(), digits.rend()) + " DM";
+    return {digits.rbegin(), digits.rend()};
 }
 
 }  // namespace oa4::app

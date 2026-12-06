@@ -366,7 +366,8 @@ private:
     [[nodiscard]] ui::PortraitRemap portrait_remap() const;
     // An own text of the EXE (world::dgroup_text), empty (logged) when the tables do not hold it.
     [[nodiscard]] std::string exe_text(std::uint32_t ds) const;
-    void end_game(bool won);
+    // reason: Event::b of the game_lost event (0 cash, 1 year 999, 2 takeover, other: a mod), -1 when there was none.
+    void end_game(bool won, std::int32_t reason = -1);
     // One frame of video playback: skip keys, time, picture; the title screen returns when the videos are done.
     void update_video(std::int64_t elapsed_us);
     // Beenden > HAUPTMENUE (remake extra): ends the running game and returns to the title screen.

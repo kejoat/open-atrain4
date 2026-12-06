@@ -70,21 +70,8 @@ std::string file_name(const std::filesystem::path& location) {
 }
 
 // "%1".."%9" in a text of the game's encoding replaced by `args` (already in the game's encoding).
-// One pass, so a value that contains "%1" (a mod's error message) is never expanded again.
 std::string fill(std::string_view text, const std::vector<std::string>& args) {
-    std::string out;
-    for (std::size_t i = 0; i < text.size(); ++i) {
-        if (text[i] == '%' && i + 1 < text.size() && text[i + 1] >= '1' && text[i + 1] <= '9') {
-            const auto k = static_cast<std::size_t>(text[i + 1] - '1');
-            if (k < args.size()) {
-                out += args[k];
-            }
-            ++i;
-            continue;
-        }
-        out += text[i];
-    }
-    return out;
+    return fill_text(text, args);
 }
 
 // The files of `package` for require() and the main script (the package must outlive the source).
