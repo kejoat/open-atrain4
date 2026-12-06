@@ -49,7 +49,7 @@ TEST_CASE("edge: random news pick below the list reads the CE bytes before DS:0x
         f.c.state.news.pool(k, 1) = event;
         f.c.state.news.pool(k, 2) = static_cast<std::uint8_t>(group << 6U);
     };
-    for (const auto [k, event] :
+    for (const auto& [k, event] :
          {std::pair{3U, 0x33}, std::pair{7U, 0x3D}, std::pair{9U, 0x3F}, std::pair{11U, 0x41}}) {
         pool(k, static_cast<std::uint8_t>(event), 1);
     }
