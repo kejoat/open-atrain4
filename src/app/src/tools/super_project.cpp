@@ -346,14 +346,17 @@ private:
             OA4_LOG_ERROR("app", "super project window: ASC16L missing, cost lines not drawn");
             return;
         }
+        // fix.construction.super_project_cost: the lines are u16 and the total is their 32-bit sum (no wrap).
+        const tr::Network* net = ctx.network();
+        const bool wide = net != nullptr && net->rules.fix.super_project_cost;
         const std::int32_t mul = tr::kProjectMultiplier[static_cast<std::size_t>(project_)];
         for (std::size_t k = 0; k < r.lines.size(); ++k) {
-            ui::draw_number(desk.canvas(), *fonts.asc16l, static_cast<std::int32_t>(r.lines[k]) * mul, kNumberX,
+            ui::draw_number(desk.canvas(), *fonts.asc16l, tr::project_line_value(r.lines[k], wide) * mul, kNumberX,
                             kNumberY + kNumberPitch * static_cast<std::int32_t>(k), kNumberCells,
                             ui::number_format::grey_signed);
         }
-        ui::draw_number(desk.canvas(), *fonts.asc16l, tr::project_total(project_, r), kNumberX, kTotalY, kNumberCells,
-                        ui::number_format::grey_signed);
+        ui::draw_number(desk.canvas(), *fonts.asc16l, tr::project_total(project_, r, wide), kNumberX, kTotalY,
+                        kNumberCells, ui::number_format::grey_signed);
     }
 
     const WindowEntry* entry_;

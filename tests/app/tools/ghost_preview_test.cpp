@@ -24,6 +24,7 @@
 #include "oa4/render/camera.hpp"
 #include "oa4/render/picking.hpp"
 #include "oa4/sim/transport/super_project.hpp"
+#include "oa4/ui/number_print.hpp"
 #include "oa4/world/map_data.hpp"
 
 namespace {
@@ -785,4 +786,42 @@ TEST_CASE("super project dialog: with the extras off the screens are pixel-ident
     CHECK(steps(plain) == steps(off));
     CHECK(off.previews == 0);
     CHECK(off.world.state.super_projects[1] == plain.world.state.super_projects[1]);
+}
+
+TEST_CASE("super project dialog: fix.construction.super_project_cost shows the real total", "[app][tools][project]") {
+    // The Berlin lines of the Schwebebahn (super-projects.md 4.4): the i16 sum 42,019 wraps in the original.
+    const auto total_row = [](bool fix) {
+        PlainContext ctx;
+        ctx.world.net.rules.fix.super_project_cost = fix;
+        sim::SuperProject& r = ctx.world.state.super_projects[1];
+        r.flag = 1;
+        r.level = 4;
+        r.px = 70;
+        r.hx = 70;
+        r.hy = 6;
+        r.lines = {702, 3450, 16525, 17587, 3755};
+        REQUIRE(ctx.open("tool_maglev"));
+        ctx.move(kProjectOffMap);
+        // The total field: 13 cells left of and including the last one at (264, 315), 14 glyph rows.
+        std::vector<std::uint8_t> row;
+        for (std::int32_t y = 315; y < 315 + 14; ++y) {
+            for (std::int32_t x = 264 - 12 * 8; x < 264 + 8; ++x) {
+                row.push_back(ctx.fb.at({x, y}));
+            }
+        }
+        // The same field drawn alone with the expected value.
+        render::Framebuffer8 ref({640, 480}, kMapFill);
+        ui::Canvas canvas(ref);
+        ui::draw_number(canvas, ctx.l16, fix ? 42'019 * 3'750 : -88'188'750, 264, 315, 13,
+                        ui::number_format::grey_signed);
+        std::vector<std::uint8_t> want;
+        for (std::int32_t y = 315; y < 315 + 14; ++y) {
+            for (std::int32_t x = 264 - 12 * 8; x < 264 + 8; ++x) {
+                want.push_back(ref.at({x, y}));
+            }
+        }
+        CHECK(row == want);
+        return row;
+    };
+    CHECK(total_row(false) != total_row(true));
 }

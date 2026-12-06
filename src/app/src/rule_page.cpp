@@ -54,6 +54,7 @@ constexpr std::array kLabels{
     Label{"fix.construction.drag_price_overflow", "Ziehpreis: Überlauf", "Drag price overflow"},
     Label{"fix.construction.slope_price", "Hangpreis prüfen", "Slope price test"},
     Label{"fix.construction.station_price", "Bahnhofspreis prüfen", "Station price test"},
+    Label{"fix.construction.super_project_cost", "Superprojekt: Überlauf", "Super Project overflow"},
     Label{"fix.city.growth_period", "Wachstum: 100 Plätze", "Growth: 100 slots"},
     Label{"fix.city.jitter_range_check", "Wachstum: Kartenrand", "Growth: map edge"},
     Label{"fix.city.all_building_types", "Alle Gebäudetypen", "All building types"},
@@ -244,6 +245,15 @@ constexpr std::array kDetails{
            "ORIGINAL: The station and bus-stop tool tests only part of the price and refunds nothing when the record "
            "cannot be created.\n"
            "FIX: The full price is tested and refunded on failure."},
+    Detail{"fix.construction.super_project_cost",
+           "ORIGINAL: HGV und Schwebebahn rechnen ihre Kostenzeilen und die Summe in 16 Bit. Ist die Summe größer als "
+           "32.767, wird der Gesamtpreis negativ, und ANNEHMEN zahlt Geld in die Kasse statt es abzubuchen (z. B. "
+           "685,6 Mio. DM auf einer langen Strecke in Berlin).\n"
+           "BEHEBUNG: Zeilen und Summe werden ohne Überlauf gerechnet; ANNEHMEN bucht den echten Preis ab.",
+           "ORIGINAL: HGV and Schwebebahn compute their cost lines and the total in 16 bits. When the sum passes "
+           "32,767 the total turns negative and ACCEPT credits you money instead of charging it (e.g. 685.6 million "
+           "DM on a long line in Berlin).\n"
+           "FIX: The lines and the sum are computed without the wrap; ACCEPT charges the real price."},
     Detail{"fix.city.growth_period",
            "ORIGINAL: Der Wachstumsplatz-Index läuft von 0 bis 100. Platz 100 ist leer, ein Schritt von 101 verfällt.\n"
            "BEHEBUNG: Der Index läuft von 0 bis 99.",
