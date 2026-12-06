@@ -177,7 +177,7 @@
 	],
 	"stations-05_bahnhof_5": [
 		7,
-		14
+		57
 	],
 	"stations-09_haltestelle_1": [
 		7,
@@ -185,23 +185,23 @@
 	],
 	"stations-13_haltestelle_5": [
 		7,
-		14
+		57
 	],
 	"track-01_gleis_1": [
 		7,
-		14
+		6
 	],
 	"track-02_gleis_2": [
 		7,
-		14
+		34
 	],
 	"track-03_gleis_3": [
 		7,
-		14
+		61
 	],
 	"track-06_fahrbahn_1": [
 		7,
-		14
+		6
 	],
 	"trains-01_train_01": [
 		2,

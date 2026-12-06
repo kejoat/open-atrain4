@@ -42,7 +42,15 @@ for (const file of (await readdir(dir)).filter((f) => f.endsWith('.webp')).sort(
 		} else { x = w / 2 - THUMB / 2; y = Math.min(h / 2, 40) - THUMB / 2; }
 	} else if (/^projects-0[89]/.test(stem)) {
 		x = w / 2 - THUMB / 2; y = h / 2 - THUMB / 4; // route map of the Super Projects, below the title bars
-	} else if (/^(stations|track)-/.test(stem) || /^projects-0[1-4]/.test(stem)) {
+	} else if (/^(stations|track)-/.test(stem)) {
+		// each capture shows every variant of the tool; the green ground marks the selected one
+		let n = 0; let sy = 0; let top = h; let bot = 0;
+		for (let r = TITLE_H; r < h; r++) for (let c = 0; c < w; c++) if (isGreen(c, r)) { n++; sy += r; top = Math.min(top, r); bot = Math.max(bot, r); }
+		x = (w - THUMB) / 2;
+		if (!n) y = TITLE_H + 1;
+		else if (stem.startsWith('stations-')) y = sy / n < (h + TITLE_H) / 2 ? TITLE_H + 1 : (h + TITLE_H) / 2 + 1; // small (upper) or large (lower) half
+		else y = (top + bot) / 2 - THUMB / 2; // track: centre on the green row
+	} else if (/^projects-0[1-4]/.test(stem)) {
 		x = (w - THUMB) / 2; y = TITLE_H + 1;
 	} else { x = 2; y = 2; } // vehicles: the front view sits in the top left of the panel
 	result[stem] = [clamp(x, w), clamp(y, h)];
