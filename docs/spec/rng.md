@@ -111,10 +111,12 @@ window of residues starting at T mod n. The level of the whole market therefore 
 | Term | T at the 04:00 update | Berlin | Seattle | Como |
 |---|---|---|---|---|
 | vanilla, T in its lower half (first 30 real minutes of every hour since start-up) | rises ~35-73 per day | 595 | 551 | 603 |
-| vanilla, T in its upper half (base poked to 34,000) | rises; the 16-bit `abs` mirrors it | 521 | 527 | |
+| vanilla, T in its upper half (base poked to 34,000) | rises; the 16-bit `abs` mirrors it | 521 | 527 | 570 |
 | `rng-gameclock` (= `game_clock`) | 1248 every day | 491 | 478 | 499 |
+| remake, `nominal_clock` (first game year, T 72 to ~26,800) | rises 72-73 per day | 588 | 569 | 599 |
 
-(average of the 36 prices per day; the original's T base is the u32 at `[DS:0x6102]:0xD738` and can be poked through
+(average of the 36 prices per day over the first game year, remake through the game session; the Como upper-half run
+counts only the 297 days before its T wrapped; the original's T base is the u32 at `[DS:0x6102]:0xD738` and can be poked through
 the REST API to choose the regime.) With the game clock every company gets the same window every day, i.e. a fixed
 drift between about -320 and +492 per day instead of zero-mean noise. Only this noise draw matters: fixing T for the
 other draws of the routine leaves the level unchanged (Monte Carlo of 4.3).
