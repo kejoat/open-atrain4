@@ -1534,6 +1534,59 @@ TEST_CASE("first new game of a run: greeting over the title picture, then news 0
     CHECK(a.queued_notices().empty());
 }
 
+TEST_CASE("first new game on a widescreen canvas: the greeting's picture covers the screen, no map around it",
+          "[app][news]") {
+    // The original shows only OVER05 (whole screen, its palette) with the message: no map, no bottom bar, no panels
+    // (headless capture 2026-12-06). Outside the centred 640x480 area: the title edge fill, or black with the extra
+    // off.
+    for (const bool edge : {true, false}) {
+        CAPTURE(edge);
+        Fixture fx;
+        secretary_texts(fx);
+        fx.pics.add("NEWS0056.256", 640, 480, 56);
+        world::GameTables tables = market_tables();
+        add_text(tables, 0x52D3, "HABEN SIE DIE ZEITUNG GELESEN ?");
+        app::AppResources res = fx.resources();
+        res.tables = &tables;
+        app::Settings settings;
+        settings.messages = true;
+        settings.extras.title_edge_fill = edge;
+        app::GameApp a(res, fx.config(), settings);
+        a.set_canvas({960, 540});
+        REQUIRE(a.new_game(0));
+        a.frame(0);
+        REQUIRE(a.picture_open());
+        REQUIRE(a.message_open());
+        const std::uint8_t outside = edge ? 20 : 0;  // the picture is one colour (20); black = the darkest entry
+        for (const render::Point p :
+             {render::Point{0, 0}, {10, 300}, {959, 539}, {900, 20}, {159, 100}, {800, 100}, {480, 5}, {480, 535}}) {
+            CAPTURE(p.x, p.y);
+            CHECK(a.framebuffer().at(p) == outside);
+        }
+        CHECK(a.framebuffer().at({480, 100}) == 20);  // the picture itself
+        const auto layers = a.palette_layers();
+        REQUIRE_FALSE(layers.window_areas.empty());
+        CHECK(layers.window_areas.front() == render::Rect{0, 0, 960, 540});  // no dimmed map outside
+        // The newspaper (not under a message) and then the map screen again: outside is redrawn by the map screen.
+        bool newspaper = false;
+        for (int i = 0; i < 20 && a.modal_open(); ++i) {
+            if (a.picture_open() && a.framebuffer().at({480, 100}) == 56) {
+                newspaper = true;  // news pictures: black outside their area, also with the edge fill on
+                CHECK(a.framebuffer().at({10, 300}) == 0);
+                CHECK(a.framebuffer().at({480, 535}) == 0);
+                CHECK(a.palette_layers().window_areas.front() == render::Rect{0, 0, 960, 540});
+            }
+            click(a, {300, 200});
+        }
+        CHECK(newspaper);
+        REQUIRE_FALSE(a.modal_open());
+        CHECK(a.palette_layers().window_areas.empty());
+        if (edge) {
+            CHECK(a.framebuffer().at({0, 0}) != 20);  // the map screen's own pixels, not the fill
+        }
+    }
+}
+
 TEST_CASE("takeover warning: the EXE's own text from the secretary", "[app][news]") {
     Fixture fx;
     secretary_texts(fx);

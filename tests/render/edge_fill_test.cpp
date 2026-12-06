@@ -268,3 +268,47 @@ TEST_CASE("bar rectangles: up to four, none when the canvas covers the window", 
     CHECK(oa4::render::bar_rects({3440, 1440}, {760, 0, 1920, 1440}) ==
           std::vector<Rect>{{0, 0, 760, 1440}, {2680, 0, 760, 1440}});
 }
+
+TEST_CASE("edge fill in the canvas: outside the area the mirrored picture or black, the area untouched",
+          "[render][edge_fill]") {
+    const IndexedImage pic = test_picture();
+    // A 960 x 540 map screen with the picture at the centred 640 x 480 area (160, 30).
+    const oa4::render::Rect area{160, 30, 640, 480};
+    oa4::render::Framebuffer8 fb({960, 540}, 77);
+    for (int y = 0; y < 480; ++y) {
+        for (int x = 0; x < 640; ++x) {
+            fb.put({160 + x, 30 + y}, pic.pixels[static_cast<std::size_t>(y) * 640 + static_cast<std::size_t>(x)]);
+        }
+    }
+    const oa4::render::Framebuffer8 before = fb;
+    const auto u = oa4::render::edge_fill_axis(960, 640, 160, 1, kBand.x);
+    const auto v = oa4::render::edge_fill_axis(540, 480, 30, 1, kBand.y);
+    REQUIRE(oa4::render::fill_canvas_outside(&pic, fb, area, kBand, 0));
+    for (int y = 0; y < 540; ++y) {
+        for (int x = 0; x < 960; ++x) {
+            const bool inside = x >= 160 && x < 800 && y >= 30 && y < 510;
+            const std::uint8_t expect =
+                inside ? before.at({x, y})
+                       : pic.pixels[static_cast<std::size_t>(v[static_cast<std::size_t>(y)]) * 640 +
+                                    static_cast<std::size_t>(u[static_cast<std::size_t>(x)])];
+            REQUIRE(fb.at({x, y}) == expect);
+        }
+    }
+    // The seam mirrors the picture edge: the pixel left of the area equals the area's first column.
+    CHECK(fb.at({159, 100}) == fb.at({160, 100}));
+    CHECK(fb.at({100, 29}) == fb.at({100, 30}));
+
+    // Edge fill off: black outside, the picture untouched.
+    oa4::render::Framebuffer8 plain = before;
+    REQUIRE(oa4::render::fill_canvas_outside(nullptr, plain, area, kBand, 5));
+    CHECK(plain.at({0, 0}) == 5);
+    CHECK(plain.at({959, 539}) == 5);
+    CHECK(plain.at({159, 300}) == 5);
+    CHECK(plain.at({160, 300}) == before.at({160, 300}));
+    CHECK(plain.at({799, 509}) == before.at({799, 509}));
+    CHECK(plain.at({800, 300}) == 5);
+
+    // Not applicable: wrong picture size, an area outside the canvas.
+    CHECK_FALSE(oa4::render::fill_canvas_outside(&pic, fb, {0, 0, 320, 240}, kBand, 0));
+    CHECK_FALSE(oa4::render::fill_canvas_outside(&pic, fb, {500, 0, 640, 480}, kBand, 0));
+}

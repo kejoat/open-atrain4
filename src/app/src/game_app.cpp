@@ -576,6 +576,7 @@ void GameApp::rebuild_desktop() {
         picture_show_ = ui::PictureShow{};
         palette_override_ = std::exchange(picture_saved_override_, std::nullopt);
         picture_under_message_ = false;
+        intro_outside_ = false;
         if (picture_music_) {
             audio_->restore_music();
             picture_music_ = false;
@@ -1893,10 +1894,37 @@ void GameApp::show_next_message() {
     picture_show_.open(*desk_, *image, origin, &picture_voice_, options);
     picture_message_ = std::move(n.message);
     picture_under_message_ = !n.wait;
+    if (screen_ == Screen::map) {
+        cover_outside(*image, n.palette, picture_under_message_);
+    }
     if (picture_under_message_ && picture_message_) {
         flow_.show_message(*desk_, *picture_message_);  // the intro's greeting over the still picture
         picture_message_.reset();
     }
+}
+
+void GameApp::cover_outside(const formats::IndexedImage& image, const PaletteChoice& palette, bool intro) {
+    const render::Rect area{layout_.dialog_area.x, layout_.dialog_area.y, static_cast<std::int32_t>(image.width),
+                            static_cast<std::int32_t>(image.height)};
+    render::Framebuffer8& canvas = desk_->canvas().framebuffer();
+    if (canvas.size() == render::Size{area.w, area.h}) {
+        return;  // the Classic canvas: the picture is the whole screen
+    }
+    std::uint8_t black = 0;
+    if (const formats::Palette* pal = res_.palettes ? res_.palettes(palette.file, palette.bank) : nullptr) {
+        int best = 1 << 30;  // the darkest colour: palette index 0 is not black in every bank
+        for (std::size_t i = 0; i < pal->colors.size(); ++i) {
+            const int sum = pal->colors[i].r + pal->colors[i].g + pal->colors[i].b;
+            if (sum < best) {
+                best = sum;
+                black = static_cast<std::uint8_t>(i);
+            }
+        }
+    }
+    const formats::IndexedImage* fill = intro && settings_.extras.title_edge_fill ? &image : nullptr;
+    intro_outside_ = render::fill_canvas_outside(fill, canvas, area, kTitleEdgeBand, black);
+    OA4_LOG_DEBUG("app", "picture: outside the {}x{} area {} (canvas {}x{})", area.w, area.h,
+                  fill ? "edge fill" : "black", canvas.width(), canvas.height());
 }
 
 ui::PictureShow::Animation GameApp::news_animation_options(const std::string& file) {
@@ -1955,6 +1983,9 @@ void GameApp::close_picture_show() {
     palette_override_ = picture_saved_override_;
     picture_saved_override_.reset();
     picture_under_message_ = false;
+    if (std::exchange(intro_outside_, false)) {
+        full_redraw_ = true;  // the map screen outside the picture's area was overwritten
+    }
     if (picture_music_) {
         audio_->restore_music();  // 2767:0bb9
         picture_music_ = false;
@@ -2082,6 +2113,9 @@ GameApp::PaletteLayers GameApp::palette_layers() const {
     }
     // The Börse picture fills the centred 640x480 area (WindowContext::dialog_origin); its broker messages open at
     // the original's x = screen width - 416 and belong to it too.
+    if (intro_outside_) {
+        out.window_areas.push_back({0, 0, canvas_.width(), canvas_.height()});  // the whole screen is the picture's
+    }
     out.window_areas.push_back(screen_ == Screen::map ? layout_.dialog_area : render::Rect{0, 0, 640, 480});
     if (flow_.message_open() && desk_ && desk_->resources().fmt != nullptr) {
         try {

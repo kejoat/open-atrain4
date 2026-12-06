@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <span>
+#include <vector>
 
 #include "oa4/core/log.hpp"
 
@@ -107,6 +109,45 @@ bool draw_edge_fill(const formats::IndexedImage& picture, const formats::Palette
                 std::memcpy(px, lut[src[u[static_cast<std::size_t>(x)]]].data(), 4);
                 px += 4;
             }
+        }
+    }
+    return true;
+}
+
+bool fill_canvas_outside(const formats::IndexedImage* picture, Framebuffer8& canvas, Rect area, EdgeBand band,
+                         std::uint8_t black_index) {
+    const Size size = canvas.size();
+    if (area.w <= 0 || area.h <= 0 || area.x < 0 || area.y < 0 || area.x + area.w > size.w ||
+        area.y + area.h > size.h) {
+        return false;
+    }
+    std::vector<std::int32_t> u;
+    std::vector<std::int32_t> v;
+    if (picture != nullptr) {
+        if (static_cast<std::int32_t>(picture->width) != area.w ||
+            static_cast<std::int32_t>(picture->height) != area.h ||
+            picture->pixels.size() != static_cast<std::size_t>(area.w) * static_cast<std::size_t>(area.h) ||
+            band.x < 1 || band.y < 1) {
+            return false;
+        }
+        u = edge_fill_axis(size.w, area.w, area.x, 1, band.x);
+        v = edge_fill_axis(size.h, area.h, area.y, 1, band.y);
+    }
+    for (std::int32_t y = 0; y < size.h; ++y) {
+        const bool inside_rows = y >= area.y && y < area.y + area.h;
+        const std::span<std::uint8_t> row = canvas.row(y);
+        for (std::int32_t x = 0; x < size.w; ++x) {
+            if (inside_rows && x == area.x) {
+                x = area.x + area.w - 1;  // the picture stays
+                continue;
+            }
+            if (picture == nullptr) {
+                row[static_cast<std::size_t>(x)] = black_index;
+                continue;
+            }
+            const auto sy = static_cast<std::size_t>(v[static_cast<std::size_t>(y)]);
+            const auto sx = static_cast<std::size_t>(u[static_cast<std::size_t>(x)]);
+            row[static_cast<std::size_t>(x)] = picture->pixels[sy * static_cast<std::size_t>(area.w) + sx];
         }
     }
     return true;

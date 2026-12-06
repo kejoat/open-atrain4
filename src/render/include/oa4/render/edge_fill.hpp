@@ -44,6 +44,13 @@ struct EdgeBand {
 bool draw_edge_fill(const formats::IndexedImage& picture, const formats::Palette& palette, Size output,
                     const Presentation& where, EdgeBand band, Rgba32Image& out);
 
+// The same fill inside an 8-bit canvas: every pixel of `canvas` outside `area` (where `picture` was drawn) shows the
+// edge fill at 1:1 (one canvas pixel = one source pixel at the seam); `picture` null = a plain `black_index` fill. Used
+// while a 640x480 picture covers a wider map screen (game start). Returns false and draws nothing for a picture that
+// is not `area` sized, an area outside the canvas or an empty band.
+bool fill_canvas_outside(const formats::IndexedImage* picture, Framebuffer8& canvas, Rect area, EdgeBand band,
+                         std::uint8_t black_index);
+
 // The window as Window::present shows it: `backdrop` where it is given (else black), the canvas scaled by
 // where.scale (nearest neighbour) at where.dest on top. For screenshots (--window-shot) and tests; whole-number
 // scales only (a smooth presentation gives black).

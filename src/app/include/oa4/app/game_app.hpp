@@ -358,6 +358,8 @@ private:
     // animation without frames (logged).
     ui::PictureShow::Animation news_animation_options(const std::string& file);
     void close_picture_show();
+    // Widescreen: a full-screen picture (intro: title edge rules; news: black) outside its area (see intro_outside_).
+    void cover_outside(const formats::IndexedImage& image, const PaletteChoice& palette, bool intro);
     // News event n: its picture show and the secretary's message (city-and-market.md 6.8). `remap` = the portrait
     // flags DS:0x2556..0x2559 when the event fired.
     void queue_news(unsigned n, ui::PortraitRemap remap);
@@ -559,6 +561,9 @@ private:
     std::optional<ui::ResolvedMessage> picture_message_;   // shown when the picture show ends
     bool picture_under_message_ = false;                   // the intro picture stays while its message is open
     bool picture_music_ = false;                           // the show interrupted the music (restored on close)
+    // Widescreen: the intro and news pictures cover the whole screen in the original, so the canvas outside their
+    // 640x480 area shows the title edge rules (intro) or black (news) and the picture's palette, not the dimmed map.
+    bool intro_outside_ = false;
     // DS:0x255A after the program start: the first new game shows the intro and news 0x38; until then a loaded game
     // runs without the 1 April annual report (economy.md 12, 7).
     bool intro_pending_ = true;

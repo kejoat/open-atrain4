@@ -438,9 +438,22 @@ stopped (`4820:0196(0)`), `NEWS.VOC` played to the end (`voice_play`; Esc / righ
 `DS:0x2561`), then `wait_any_event` (`2965:006d`, the same table as the message box: any key, a right click or a left
 click above y 400) and `2965:00fd` (buttons released); afterwards black, the season palette and hour bank again, the
 cursor on and the music restored. **Remake:** the picture fills the centred 640 × 480 area of a wider screen with its
-palette there (like the Börse, ADR 0007), the rest of the screen is dimmed; the screen under it is restored from the
+palette there (like the Börse, ADR 0007); on a wider screen the area outside it is **not** the dimmed map but covered like the title (see *Game start* below); the screen under it is restored from the
 saved background; the cursor position is not changed. With video on, most news ids show the animated variant
 (3.2) instead.
+
+**Game start: what the original shows** *(verified headless 2026-12-06, vanilla EXE, German CD, NACHRICHT on)*. After the
+map is chosen in *Neues Spiel* the title fades out; then the **first new game** of the run shows **only** `OVER05` over
+the whole 640 × 480 screen (the picture's palette, no map, no bottom bar, no side panels) with the secretary's message
+box; after the box a fade to black, then the newspaper `NEWS0056` (again the whole screen, the picture is black left and
+right of x 135 / 495) and, after its click, the map screen is drawn for the first time (frame, map, bottom bar). With
+NACHRICHT off there is no greeting and the title fades straight to the newspaper. *Loading a save* shows no picture at
+all: title, fade to black, then the map screen is built in front of the player (frame and side panels first, the map
+drawn row by row, the bottom bar last). **Remake, widescreen:** while the intro or a news picture is up, the whole canvas
+uses the picture's palette and the area outside the centred 640 × 480 picture shows, for the intro, the title edge fill
+(`render::fill_canvas_outside`, same mapping as the window bars of 5 at the canvas's pixel size; black with *Titelrand
+füllen* off) and, for news pictures, black (their own edges are black); the map screen is redrawn when the picture
+closes. Classic (canvas = 640 × 480) is unchanged.
 
 ### 3.2 Animated news (`2767:08ae` video path, `2767:03b6`) **[new 2026-12-06]** *(code; verified in DOSBox: order, two waits, Esc, timing at four cycle settings, pixel-exact last frames of `RE_006`, `RE_013` (FLI, sound off) and `RE_132` (270 × 200))*
 
