@@ -164,6 +164,8 @@ public:
     // previews, demolish); the document does not change and nothing is journaled. Other commands are refused with
     // invalid_argument.
     [[nodiscard]] CommandPreview try_command(const Command& c) const;
+    // The same with the map layers the command would leave (`after`, not null): the editor's ghost preview.
+    [[nodiscard]] CommandPreview try_command(const Command& c, sim::transport::MapLayers* after) const;
     // Groups the following commands into one undo step (a stroke or drag). Nested begin/commit pairs join the
     // outermost transaction.
     void begin(std::string label);

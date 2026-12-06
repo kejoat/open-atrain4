@@ -72,6 +72,7 @@ EditorShell::EditorShell(const EditorResources& resources, EditorConfig config)
     }
     renderer_ = std::make_unique<render::MapRenderer>(*res_.graphics, res_.view_tables);
     thumbs_ = std::make_unique<ThumbnailCache>(res_.tables, renderer_.get(), res_.palette);
+    ghost_.emplace(&res_.palette);
     view_state_.mesh = res_.view_tables.view.season_shift;
     if (config_.autosave && !config_.user_root.empty()) {
         autosaver_ = std::make_unique<editor::Autosaver>(editor::editor_dirs(config_.user_root).autosave);
@@ -684,6 +685,12 @@ void EditorShell::run_action(Action action) {
             drag_start_.reset();
             selection_.reset();
             break;
+        case Action::rotate:
+        case Action::rotate_back:
+            if (tool_ == Tool::station) {
+                (void)transport_.rotate(action == Action::rotate ? 1 : -1);
+            }
+            break;
         case Action::select_tool:
         case Action::none:
             break;
@@ -706,6 +713,38 @@ void EditorShell::set_canvas(render::Size size) {
 }
 
 void EditorShell::render_map() {
+    ghost_->lift(canvas_);  // ghost pixels never stay under a redraw
+    draw_picture();
+    update_ghost();
+    ghost_->paint(canvas_);
+}
+
+void EditorShell::update_ghost() {
+    if (!doc_ || !cursor_ || !overlays_.enabled || !is_transport_tool()) {
+        ghost_->clear();
+        return;
+    }
+    const render::Point start = drag_start_.value_or(*cursor_);
+    const render::Point end = transport_.drags(tool_) ? *cursor_ : start;
+    const bool remove = drag_start_ ? drag_remove_ : false;
+    const TransportPreview& p = transport_.preview(*doc_, tool_, start, end, transport_level(start), remove);
+    if (!p.ok || !p.command) {
+        ghost_->clear();
+        return;
+    }
+    const render::MapViewport vp = view_.viewport();
+    const render::Rect area = view_.area();
+    const std::string key =
+        std::format("{}|{}|{} {} {} {} {} {} {} {} {}", doc_->state_hash(), editor::to_string(*p.command), remove,
+                    vp.cell_x, vp.cell_y, vp.zoom, vp.deepest_level, area.x, area.y, area.w, area.h);
+    const bool removing = remove || tool_ == Tool::demolish;
+    ghost_->plan(key, *doc_, *p.command, removing, vp, area,
+                 [this](render::Framebuffer8& fb, const world::MapData& map, const render::MapViewport& v) {
+                     draw_map_picture(*renderer_, fb, map, v, view_state_);
+                 });
+}
+
+void EditorShell::draw_picture() {
     if (!doc_) {
         if (picture_dirty_) {
             canvas_.fill(0);
@@ -1519,7 +1558,7 @@ void EditorShell::ui_shortcuts() {
         if (io.WantCaptureKeyboard && !chord.ctrl) {
             continue;  // a panel has the keyboard focus: only the Ctrl shortcuts stay global
         }
-        if (const auto s = shortcut(chord)) {
+        if (const auto s = shortcut(chord, tool_)) {
             apply(*s);
         }
     }
@@ -1571,7 +1610,10 @@ void EditorShell::ui_map_input(const render::Presentation& where) {
         view_.scroll_pixels({static_cast<std::int32_t>(std::lround(-io.MouseDelta.x * s.x / scale)) * view_.zoom(),
                              static_cast<std::int32_t>(std::lround(-io.MouseDelta.y * s.y / scale)) * view_.zoom()});
     }
-    if (io.MouseWheel > 0.0F) {
+    if (io.MouseWheel != 0.0F && tool_ == Tool::station && !io.KeyCtrl &&
+        transport_.rotate(io.MouseWheel > 0.0F ? 1 : -1)) {
+        // #65: the wheel turns the station / bus stop; Ctrl+wheel keeps changing the working level.
+    } else if (io.MouseWheel > 0.0F) {
         run_action(Action::level_up);
     } else if (io.MouseWheel < 0.0F) {
         run_action(Action::level_down);
@@ -1680,6 +1722,16 @@ void EditorShell::ui_map_input(const render::Presentation& where) {
 }
 
 void EditorShell::ui_overlays(const render::Presentation& where) {
+    if (doc_ && cursor_ && is_transport_tool() && overlays_.enabled && !ImGui::GetIO().WantCaptureMouse) {
+        // #65: why a click would be refused, at the pointer (the game's reason box).
+        const render::Point start = drag_start_.value_or(*cursor_);
+        const render::Point end = transport_.drags(tool_) ? *cursor_ : start;
+        const TransportPreview& p =
+            transport_.preview(*doc_, tool_, start, end, transport_level(start), drag_start_ ? drag_remove_ : false);
+        if (const std::string why = TransportTool::reason(p, lang_); !p.ok && !why.empty()) {
+            ImGui::SetTooltip("%s", why.c_str());
+        }
+    }
     const std::vector<OverlayShape> shapes = overlay_shapes();
     if (shapes.empty()) {
         return;

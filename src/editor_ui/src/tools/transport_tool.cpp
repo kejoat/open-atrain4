@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <format>
+#include <utility>
 
 #include "oa4/core/log.hpp"
 #include "oa4/editor/document.hpp"
@@ -74,6 +75,36 @@ constexpr Text kSmallStation{
 constexpr Text kNoStation{"kein Bahnhof an dieser Zelle", "no station at this cell"};
 constexpr Text kNothing{"nichts zu entfernen", "nothing to remove"};
 
+constexpr Text kNeedsFormatTier{"Nur in der Strenge \"Nur Format\".", "Only with the strictness \"format only\"."};
+constexpr Text kAutoOrient{"Nach dem Gleis ausrichten", "Turn to the track"};
+constexpr Text kRotateHint{
+    "R oder Mausrad: nächster Typ (Drehung, dann große Art), Umschalt+R zurück. Ausrichten: auf das gerade Gleis "
+    "(die Straße) zeigen, der Bahnhof dreht sich dazu. Strg+Mausrad: Arbeitsebene.",
+    "R or mouse wheel: next type (rotation, then the large kind), Shift+R back. Turn to the track: point at the "
+    "straight rails (the road), the station turns to them. Ctrl+wheel: working level."};
+// The station tool's status codes (transport.md 3.8.4b) and the stage results (3.8.4a) in words.
+constexpr std::array<std::pair<int, Text>, 13> kStationCodes{{
+    {-1, {"Ebene unter 0.", "Level below 0."}},
+    {-2,
+     {"Ein kleiner Bahnhof und eine Haltestelle stehen auf dem Boden; darüber nur ein großer Bahnhof.",
+      "A small station and a bus stop stand on the ground; above it only a large station."}},
+    {-3, {"Unter der Erde nur ein großer Bahnhof.", "Below the ground only a large station."}},
+    {-30, {"Die Zellen darunter sind nicht frei.", "The cells below are not free."}},
+    {-4,
+     {"Ein Bahnhof braucht 5 gerade Schienen neben dem Gebäude; eine Haltestelle eine Straße.",
+      "A station needs 5 straight rails beside the building; a bus stop needs a road."}},
+    {-5,
+     {"Die Schienen müssen gerade und parallel zum Bahnsteig liegen.",
+      "The rails must be straight and parallel to the platform."}},
+    {-6, {"Platz für das Gebäude belegt.", "The building's cells are not free."}},
+    {-11, {"Ebene unter 0.", "Level below 0."}},
+    {-12, {"Hier ist kein Bahnhof.", "No station here."}},
+    {-13, {"Hier ist keine Haltestelle.", "No bus stop here."}},
+    {-21, {"Platz für die Bahnsteige belegt.", "The platform cells are not free."}},
+    {-23, {"Der Bahnhof hat schon seine größte Stufe.", "The station is already at its largest."}},
+    {-24, {"Der Bahnhof hat schon seine kleinste Stufe.", "The station is already at its smallest."}},
+}};
+
 const char* pick(const Text& t, Lang lang) noexcept {
     return lang == Lang::de ? t.de : t.en;
 }
@@ -127,6 +158,39 @@ std::string record_label(const tr::StopTable& t, std::size_t i, bool bus) {
 
 }  // namespace
 
+bool TransportTool::rotate(int dir) noexcept {
+    std::int32_t* type = settings_.station == StationMode::station    ? &settings_.station_type
+                         : settings_.station == StationMode::bus_stop ? &settings_.stop_type
+                                                                      : nullptr;
+    if (type == nullptr || dir == 0) {
+        return false;
+    }
+    *type = (*type + (dir > 0 ? 1 : 7)) & 7;
+    OA4_LOG_DEBUG("editor.ui", "station tool: type {}", *type);
+    return true;
+}
+
+std::string TransportTool::reason(const TransportPreview& p, Lang lang) {
+    if (p.ok) {
+        return {};
+    }
+    if (p.message.find("keeps its size") != std::string::npos) {
+        return pick(kSmallStation, lang);
+    }
+    if (p.message.find("format only") != std::string::npos) {
+        return pick(kNeedsFormatTier, lang);
+    }
+    if (!p.station) {
+        return p.message;
+    }
+    for (const auto& [code, text] : kStationCodes) {
+        if (code == p.code) {
+            return pick(text, lang);
+        }
+    }
+    return p.message;
+}
+
 bool TransportTool::drags(Tool tool) const noexcept {
     if (tool != Tool::rail && tool != Tool::road) {
         return false;
@@ -173,7 +237,10 @@ ToolCommand TransportTool::command(const editor::Document& doc, Tool tool, rende
             case StationMode::bus_stop: {
                 const bool bus = settings_.station == StationMode::bus_stop;
                 const std::int32_t type = std::clamp(bus ? settings_.stop_type : settings_.station_type, 0, 7);
-                out.command = editor::SimCommand{editor::station_command(bus, type, remove, a, level)};
+                const std::optional<sim::cmd::StationTool> turned =
+                    settings_.auto_orient ? editor::auto_station_command(doc, bus, type, a, level, remove)
+                                          : std::nullopt;
+                out.command = editor::SimCommand{turned.value_or(editor::station_command(bus, type, remove, a, level))};
                 out.label = verb + (bus ? "bus stop" : "station");
                 break;
             }
@@ -210,10 +277,11 @@ ToolCommand TransportTool::command(const editor::Document& doc, Tool tool, rende
 const TransportPreview& TransportTool::preview(const editor::Document& doc, Tool tool, render::Point start,
                                                render::Point end, std::int32_t level, bool remove) const {
     const TransportSettings& s = settings_;
-    const std::string key = std::format(
-        "{} {} {} {} {} {} {} | {} {} {} {} {} {} {} {} {}", static_cast<int>(tool), start.x, start.y, end.x, end.y,
-        level, remove, static_cast<int>(s.rail), static_cast<int>(s.road), s.slope_variant, s.slope_connect,
-        s.station_type, s.stop_type, static_cast<int>(s.station), s.piece, static_cast<int>(s.strictness));
+    const std::string key =
+        std::format("{} {} {} {} {} {} {} | {} {} {} {} {} {} {} {} {} {}", static_cast<int>(tool), start.x, start.y,
+                    end.x, end.y, level, remove, static_cast<int>(s.rail), static_cast<int>(s.road), s.slope_variant,
+                    s.slope_connect, s.station_type, s.stop_type, static_cast<int>(s.station), s.piece,
+                    static_cast<int>(s.strictness), s.auto_orient);
     if (doc.state_hash() == cache_hash_ && key == cache_key_) {
         return cache_;
     }
@@ -221,15 +289,26 @@ const TransportPreview& TransportTool::preview(const editor::Document& doc, Tool
     cache_key_ = key;
     cache_ = {};
     const ToolCommand c = command(doc, tool, start, end, level, remove);
+    cache_.station = tool == Tool::station;
     if (!c.command) {
         cache_.message = c.refusal;
         return cache_;
     }
+    cache_.command = c.command;
     const editor::CommandPreview p = doc.try_command(*c.command);
     cache_.ok = p.result.ok();
     cache_.message = p.result.ok() ? editor::to_string(*c.command) : p.result.message;
+    cache_.code = p.result.ok() ? 0 : p.result.sim.code;
     for (const MapCell cell : p.cells) {
         cache_.cells.push_back({cell.x, cell.y});
+    }
+    // A refused station or stop shows where it would stand (the game's red footprint).
+    const auto* sim_command = std::get_if<editor::SimCommand>(&*c.command);
+    const auto* st = sim_command != nullptr ? std::get_if<sim::cmd::StationTool>(&sim_command->command) : nullptr;
+    if (!cache_.ok && st != nullptr && st->remove == 0) {
+        for (const MapCell cell : editor::station_footprint(doc.network().tables, *st)) {
+            cache_.cells.push_back({cell.x, cell.y});
+        }
     }
     return cache_;
 }
@@ -315,6 +394,10 @@ std::optional<editor::Command> TransportTool::ui_panel(Tool tool, Lang lang, con
         if (const int i = picture_list(bus ? "stops" : "stations", types, find_choice(types, type), thumbs); i >= 0) {
             type = types[static_cast<std::size_t>(i)].value;
         }
+    }
+    if (settings_.station == StationMode::station || settings_.station == StationMode::bus_stop) {
+        ImGui::Checkbox(pick(kAutoOrient, lang), &settings_.auto_orient);
+        ImGui::TextWrapped("%s", pick(kRotateHint, lang));
     }
     ImGui::TextWrapped("%s", pick(kTrackHint, lang));
     if (doc == nullptr) {

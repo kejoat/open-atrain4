@@ -346,7 +346,15 @@ graphics (terrain diamonds only, no game data), which is what the smoke test and
   The level is the working level (tracks 0–11; bridges and monorail need 4 or higher, tunnels a level inside the
   terrain) or, on the surface, the cell's ground level. Stations (A): train station (type 0–7: orientation, 4–7 the
   elevated/underground kind) with the cursor on one end of the building row, next to five straight rails; bus stop
-  (type 0–7) next to a road; *Expand* / *Reduce* on a station cell (right button: the other one) – only a **large**
+  (type 0–7) next to a road; the type from the picture list, **R** / **Shift+R** or the **mouse wheel** (#65: rotation
+  1–4, then the large kind; Ctrl+wheel keeps the working level; in the station tool R no longer selects the rail
+  tool); *Turn to the track* (on by default, `editor::auto_station_command`): with the pointer on the straight rails
+  (road) the station takes the orientation of the same kind whose track row runs through the pointer, current
+  rotation first, building on either side (dry runs), and the right button removes the station / stop under the
+  pointer with its own type. Before the click the **ghost** shows the station at the pointer (`editor_ui/ghost.*`, the
+  game's BAUVORSCHAU pixels from `render/ghost.hpp` over the editor's map picture); a refused one marks its footprint
+  (building and track row) red and names the reason in words at the pointer (the tool's status codes of
+  transport.md 3.8.4b). *Expand* / *Reduce* on a station cell (right button: the other one) – only a **large**
   station (type 4–7, the manual's city station; the game's station window 86) changes its size, a small one (type
   0–3, country station, window 85 without stage buttons) keeps it: *Game rules* refuses both, *Format only* allows
   *Reduce* (repairs a small station expanded by an older editor), never *Expand* (no shipped map has one; validator

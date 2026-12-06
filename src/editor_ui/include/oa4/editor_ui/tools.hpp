@@ -56,6 +56,8 @@ enum class Action : std::uint8_t {
     brush_smaller,
     brush_larger,
     cancel,
+    rotate,       // #65: next station / bus-stop type (R in the station tool)
+    rotate_back,  // Shift+R
 };
 
 // A key press: letters as upper-case ASCII, digits as ASCII, the named keys below.
@@ -86,7 +88,8 @@ struct Shortcut {
 
 // Ctrl+Z undo, Ctrl+Y / Ctrl+Shift+Z redo, Ctrl+S save, Ctrl+Shift+S save as, Ctrl+O open, Ctrl+N new; the tool
 // keys (only for available tools); F2 overlays, Ctrl+G cell grid, F5 half size, F6 180 degree view, F7 the game's
-// mesh, F8/F9 deepest level, PgUp/PgDn working level, [ ] brush size, Esc cancels the current stroke.
-[[nodiscard]] std::optional<Shortcut> shortcut(const Chord& chord) noexcept;
+// mesh, F8/F9 deepest level, PgUp/PgDn working level, [ ] brush size, Esc cancels the current stroke. In the station
+// tool (`active`) R / Shift+R turn the station type instead of choosing the rail tool (#65).
+[[nodiscard]] std::optional<Shortcut> shortcut(const Chord& chord, Tool active = Tool::select) noexcept;
 
 }  // namespace oa4::editor_ui

@@ -7,6 +7,7 @@ find_package(imgui CONFIG REQUIRED)
 openA4_add_module(editor_ui
     SOURCES
         src/choices.cpp
+        src/ghost.cpp
         src/panels/catalogue_panel.cpp
         src/picture_list.cpp
         src/preview.cpp

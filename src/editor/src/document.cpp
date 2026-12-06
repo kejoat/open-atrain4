@@ -634,6 +634,10 @@ Result Document::execute(const Command& c) {
 }
 
 CommandPreview Document::try_command(const Command& c) const {
+    return try_command(c, nullptr);
+}
+
+CommandPreview Document::try_command(const Command& c, tr::MapLayers* after) const {
     // Copies of the model the command may change; the city points to the copied network (sim::cmd::validate does the
     // same).
     tr::Network net = *net_;
@@ -668,6 +672,9 @@ CommandPreview Document::try_command(const Command& c) const {
         },
         c);
     out.cells = changed_cells(net_->map, net.map);
+    if (after != nullptr) {
+        *after = std::move(net.map);
+    }
     return out;
 }
 

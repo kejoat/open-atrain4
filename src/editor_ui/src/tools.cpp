@@ -36,7 +36,7 @@ const ToolInfo& tool_info(Tool tool) noexcept {
     return kTools[0];
 }
 
-std::optional<Shortcut> shortcut(const Chord& c) noexcept {
+std::optional<Shortcut> shortcut(const Chord& c, Tool active) noexcept {
     const auto act = [](Action a) { return Shortcut{.action = a}; };
     if (c.alt) {
         return std::nullopt;
@@ -58,6 +58,9 @@ std::optional<Shortcut> shortcut(const Chord& c) noexcept {
             default:
                 return std::nullopt;
         }
+    }
+    if (active == Tool::station && c.key == 'R') {
+        return act(c.shift ? Action::rotate_back : Action::rotate);
     }
     if (c.shift) {
         return std::nullopt;

@@ -23,6 +23,7 @@
 #include "oa4/editor/autosave.hpp"
 #include "oa4/editor/document.hpp"
 #include "oa4/editor/export.hpp"
+#include "oa4/editor_ui/ghost.hpp"
 #include "oa4/editor_ui/panels/catalogue_panel.hpp"
 #include "oa4/editor_ui/picture_list.hpp"
 #include "oa4/editor_ui/scenario_tool.hpp"
@@ -199,8 +200,11 @@ public:
 
     // Canvas size and the map area on it (the central dock area; the whole canvas before the first frame).
     void set_canvas(render::Size size);
-    // Redraws the map picture when the document or the view changed. Called by frame().
+    // Redraws the map picture when the document or the view changed, then paints the ghost preview of the current tool
+    // at the cursor into it (#65). Called by frame().
     void render_map();
+    // True while the ghost preview is painted into framebuffer() (tests).
+    [[nodiscard]] bool ghost_painted() const noexcept { return ghost_ && ghost_->painted(); }
     [[nodiscard]] const render::Framebuffer8& framebuffer() const noexcept { return canvas_; }
     // Overlay shapes of the current state (what frame() draws with the ImGui draw list).
     [[nodiscard]] std::vector<OverlayShape> overlay_shapes() const;
@@ -219,6 +223,8 @@ public:
     [[nodiscard]] std::vector<std::pair<std::string, std::string>> crash_info() const;
 
 private:
+    void draw_picture();
+    void update_ghost();
     void replace_document(std::unique_ptr<editor::Document> doc, std::filesystem::path folder, bool read_only);
     void set_status(Str what, const std::string& detail = {});
     [[nodiscard]] const char* t(Str id) const noexcept { return tr(id, lang_); }
@@ -250,8 +256,10 @@ private:
     float display_scale_ = 1.0F;
     int display_height_ = 0;  // pixel height of the window's display, 0 = unknown
     std::unique_ptr<render::MapRenderer> renderer_;
-    std::unique_ptr<ThumbnailCache> thumbs_;  // pictures of the tool panels' choices (#67)
-    bool focus_catalogue_ = false;            // the ground tool was chosen: bring the catalogue panel forward
+    std::unique_ptr<ThumbnailCache> thumbs_;
+    std::optional<EditorGhost>
+        ghost_;  // #65: what a click would build, in the map picture  // pictures of the tool panels' choices (#67)
+    bool focus_catalogue_ = false;  // the ground tool was chosen: bring the catalogue panel forward
     render::MapViewState view_state_{};
     render::Framebuffer8 canvas_;
     MapView view_;

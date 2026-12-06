@@ -71,6 +71,18 @@ struct DragLine {
 // Station (type 0..7) or bus stop: `cell` is the cursor cell (a station's building row starts there, 3.8.4b).
 [[nodiscard]] sim::cmd::StationTool station_command(bool bus, std::int32_t type, bool remove, MapCell cell,
                                                     std::int32_t level);
+// #65: the station tool with the type picked for the pointer. Build: the given type with the pointer as the cursor
+// cell (the game's input) when the document accepts it; else, with the pointer on the straight rails (bus stop: the
+// road), the orientation of the same kind whose track row runs through the pointer, the given rotation first, the
+// building on either side (dry runs). Remove: the station or stop under the pointer with its own type. nullopt when
+// nothing fits; the caller then sends the plain command for its refusal.
+[[nodiscard]] std::optional<sim::cmd::StationTool> auto_station_command(const Document& doc, bool bus,
+                                                                        std::int32_t type, MapCell pointer,
+                                                                        std::int32_t level, bool remove);
+// The cells a station / bus-stop build covers: the building row and the track row (stage 1), or the stop cell.
+[[nodiscard]] std::vector<MapCell> station_footprint(const sim::transport::Tables& tables,
+                                                     const sim::cmd::StationTool& c);
+
 // The station whose rows hold `cell` at `level` (platform lookup 1f6e:1a4e over the records in use).
 [[nodiscard]] std::optional<std::int32_t> station_at(const sim::transport::Network& net, MapCell cell,
                                                      std::int32_t level);

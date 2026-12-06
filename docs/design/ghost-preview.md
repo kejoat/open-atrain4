@@ -82,9 +82,11 @@ a column band; refusals one more of each.
 | `sim/commands/execute.hpp` | `cmd::preview` |
 | `sim/simulation.hpp` | `Simulation::preview` |
 | `app/session.hpp` | `GameSession::preview_map`, `network_map_data` |
-| `app/windows/map_preview.hpp` | `MapPreview`, `changed_cells`, `render_preview` |
+| `app/windows/map_preview.hpp` | `MapPreview` (a `render::GhostPicture` with the result), `render_preview` |
 | `app/windows/game_window.hpp` | `WindowContext::ghost_preview`, `preview_map` |
-| `app/src/tools/ghost.hpp` | `PaletteMixer`, `draw_ghost`, reason box, `plan_ghost`, `GhostOverlay` |
+| `render/ghost.hpp` | `PaletteMixer`, `SavedPixels`, `draw_ghost`, `tint_points`, `changed_cells`, `render_ghost_picture` (shared with the map editor) |
+| `app/src/tools/ghost.hpp` | reason box, `plan_ghost`, `GhostOverlay` |
+| `editor_ui/ghost.hpp` | the map editor's ghost (`EditorGhost`, #65): dry run with `Document::try_command(c, &after)`, the same pixels |
 | `app/src/tools/tool_session.cpp` | `MapToolWindow::show_ghost`, layering with the outline |
 | `app/src/tools/track_tools.cpp` | hover start piece of the straight drags (`show_start_ghost`, #31) |
 | `app/src/windows/station_window.cpp` | VERGR / VERKL hover preview |

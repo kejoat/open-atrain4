@@ -27,59 +27,20 @@
 #include "oa4/formats/font.hpp"
 #include "oa4/formats/palette.hpp"
 #include "oa4/render/framebuffer.hpp"
+#include "oa4/render/ghost.hpp"
 #include "oa4/ui/canvas.hpp"
 
 namespace oa4::app::tools {
 
-enum class GhostStyle : std::uint8_t { place, place_refused, remove, remove_refused };
+// The pixel work is shared with the map editor (oa4/render/ghost.hpp).
+using render::draw_ghost;
+using render::GhostStyle;
+using render::kGhostHighlightInk;
+using render::kGhostRefusedInk;
+using render::PaletteMixer;
+using render::SavedPixels;
+using render::tint_points;
 
-// Inks of the dither fallback (no palette): black for a refusal, the UI's hover yellow for a removal.
-inline constexpr std::uint8_t kGhostRefusedInk = 0xBB;
-inline constexpr std::uint8_t kGhostHighlightInk = 0xB7;
-
-// Mixes in the 8-bit palette: each result is the palette entry nearest (squared RGB distance, lowest index on a tie)
-// to the mixed colour, computed on first use.
-class PaletteMixer {
-public:
-    explicit PaletteMixer(const formats::Palette& palette);
-    [[nodiscard]] const formats::Palette& palette() const noexcept { return palette_; }
-    // 50 : 50 of a and b.
-    [[nodiscard]] std::uint8_t half(std::uint8_t a, std::uint8_t b);
-    // 45 % towards red (refused) and towards amber (removed).
-    [[nodiscard]] std::uint8_t red(std::uint8_t a);
-    [[nodiscard]] std::uint8_t amber(std::uint8_t a);
-
-private:
-    [[nodiscard]] std::uint8_t nearest(int r, int g, int b) const noexcept;
-    [[nodiscard]] std::uint8_t towards(std::array<std::int16_t, 256>& cache, std::uint8_t a, formats::Rgb to);
-
-    formats::Palette palette_;
-    std::vector<std::int16_t> half_;  // 256 x 256, -1 = not computed yet
-    std::array<std::int16_t, 256> red_{};
-    std::array<std::int16_t, 256> amber_{};
-};
-
-// Canvas pixels an overlay changed, with the values they had; restore() puts them back in reverse order.
-class SavedPixels {
-public:
-    void put(render::Framebuffer8& fb, render::Point p, std::uint8_t value);
-    void restore(render::Framebuffer8& fb);
-    void clear() noexcept { pixels_.clear(); }
-    [[nodiscard]] bool empty() const noexcept { return pixels_.empty(); }
-    [[nodiscard]] std::size_t size() const noexcept { return pixels_.size(); }
-
-private:
-    std::vector<std::pair<render::Point, std::uint8_t>> pixels_;
-};
-
-// The ghost of `p` on `fb`: every pixel of p.area inside `clip` and outside `exclude` whose before and after
-// differ, drawn in `style`.
-void draw_ghost(render::Framebuffer8& fb, const MapPreview& p, GhostStyle style, PaletteMixer* mixer, render::Rect clip,
-                render::Rect exclude, SavedPixels& saved);
-// `points` (canvas pixels, a refused footprint) outside `exclude` tinted red (`amber`: amber, a warning; the dither
-// fallback uses the highlight ink).
-void tint_points(render::Framebuffer8& fb, std::span<const render::Point> points, PaletteMixer* mixer,
-                 render::Rect exclude, SavedPixels& saved, bool amber = false);
 // The lines of the reason box for a refused result: the original's message (DIAL) as the message box would wrap it,
 // else the remake's own "not possible here".
 [[nodiscard]] std::vector<std::string> reason_lines(WindowContext& ctx, const sim::cmd::Result& r);

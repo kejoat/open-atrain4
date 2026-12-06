@@ -34,6 +34,7 @@ struct TransportSettings {
     bool slope_connect = false;      // remake extra P3: open a blocking end piece first (transport.md 3.8.3a)
     std::int32_t station_type = 0;   // T 0..7 (T & 3 orientation, T >= 4 elevated / underground)
     std::int32_t stop_type = 0;      // 0..7
+    bool auto_orient = true;         // #65: turn the station / stop to the track under the pointer
     StationMode station = StationMode::station;
     std::int32_t piece = 0x40;  // raw piece of the piece mode
     editor::Strictness strictness = editor::Strictness::game_rules;
@@ -47,9 +48,12 @@ struct ToolCommand {
 };
 
 struct TransportPreview {
-    std::vector<render::Point> cells{};  // cells the command would change
+    std::vector<render::Point> cells{};  // cells the command would change (refused station build: its footprint)
     bool ok = false;
     std::string message{};  // refusal or result text
+    std::int32_t code = 0;  // the game tool's status code of a refusal (transport.md 3.8.4b), 0 = none
+    bool station = false;   // a station / bus-stop command (build, remove or stage)
+    std::optional<editor::Command> command{};  // what a click would send (the ghost preview draws it)
 };
 
 class TransportTool {
@@ -60,6 +64,11 @@ public:
     // True when `tool` in its current mode drags a line from the press to the release (track, tunnel, bridge,
     // monorail); the other modes act on a click.
     [[nodiscard]] bool drags(Tool tool) const noexcept;
+    // #65, R / mouse wheel: the next (dir > 0) or previous station / bus-stop type of the current mode (rotation 1..4,
+    // then the large kind). False when the station tool is in another mode.
+    bool rotate(int dir) noexcept;
+    // The refusal of `p` in words for the pointer (the game tool's status code, the tier rule), else p.message.
+    [[nodiscard]] static std::string reason(const TransportPreview& p, Lang lang);
     // The command of `tool` from `start` to `end` (the same cell for a click) at `level`; `remove` = right button
     // (remove mode; EXPAND becomes REDUCE). Format-tier edits are refused while the strictness is "game rules".
     [[nodiscard]] ToolCommand command(const editor::Document& doc, Tool tool, render::Point start, render::Point end,

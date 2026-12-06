@@ -188,3 +188,71 @@ TEST_CASE("transport tools: a small station keeps its size (#66)", "[editor_ui][
                                editor::Strictness::game_rules)
               .find("small") != std::string::npos);
 }
+
+TEST_CASE("station tool: R and the wheel cycle the type (#65)", "[editor_ui][transport]") {
+    using editor_ui::Action;
+    using editor_ui::Chord;
+    using editor_ui::Tool;
+    // R turns the station in the station tool and keeps choosing the rail tool elsewhere.
+    CHECK(editor_ui::shortcut(Chord{.key = 'R'}, Tool::station)->action == Action::rotate);
+    CHECK(editor_ui::shortcut(Chord{.key = 'R', .shift = true}, Tool::station)->action == Action::rotate_back);
+    CHECK(editor_ui::shortcut(Chord{.key = 'R'}, Tool::road)->tool == Tool::rail);
+    CHECK(editor_ui::shortcut(Chord{.key = 'R'})->action == Action::select_tool);
+
+    const auto res = resources();
+    editor_ui::EditorShell shell(res, {.autosave = false});
+    shell.new_blank(1);
+    shell.set_tool(Tool::station);
+    auto& s = shell.transport_tool().settings();
+    s.station = editor_ui::StationMode::station;
+    s.station_type = 2;
+    // Rotation first (2 -> 3), then the large kind (4 ... 7), then around to 0; back the other way.
+    std::vector<int> seen;
+    for (int i = 0; i < 7; ++i) {
+        shell.apply({.action = Action::rotate});
+        seen.push_back(s.station_type);
+    }
+    CHECK(seen == std::vector<int>{3, 4, 5, 6, 7, 0, 1});
+    shell.apply({.action = Action::rotate_back});
+    shell.apply({.action = Action::rotate_back});
+    CHECK(s.station_type == 7);
+    // The bus-stop mode turns the stop type; Expand has nothing to turn.
+    s.station = editor_ui::StationMode::bus_stop;
+    s.stop_type = 7;
+    CHECK(shell.transport_tool().rotate(1));
+    CHECK(s.stop_type == 0);
+    s.station = editor_ui::StationMode::expand;
+    CHECK_FALSE(shell.transport_tool().rotate(1));
+}
+
+TEST_CASE("station tool: turns to the straight rails under the pointer (#65)", "[editor_ui][transport]") {
+    const auto res = resources();
+    editor_ui::EditorShell shell(res, {.autosave = false});
+    shell.new_blank(1);
+    auto& doc = *shell.document();
+    const Point start{40, 40};
+    shell.set_tool(editor_ui::Tool::rail);
+    REQUIRE(shell.transport_drag(start, step(doc, start, 5, 6)));  // rails along direction 5
+    shell.set_tool(editor_ui::Tool::station);
+    auto& s = shell.transport_tool().settings();
+    s.station = editor_ui::StationMode::station;
+    s.station_type = 0;  // rows along 3: does not fit these rails
+    const Point middle = step(doc, start, 5, 3);
+    // Without turning: refused, with the footprint and the reason in words.
+    s.auto_orient = false;
+    const editor_ui::TransportPreview& refused =
+        shell.transport_tool().preview(doc, editor_ui::Tool::station, middle, middle, 3, false);
+    CHECK_FALSE(refused.ok);
+    CHECK(refused.cells.size() == 10);  // building row + track row
+    CHECK_FALSE(editor_ui::TransportTool::reason(refused, editor_ui::Lang::en).empty());
+    CHECK_FALSE(shell.transport_click(middle));
+    // Turned to the track: the station stands beside the rails with an orientation along 5.
+    s.auto_orient = true;
+    REQUIRE(shell.transport_click(middle));
+    REQUIRE(doc.network().stations.active(0));
+    const unsigned type = doc.network().stations.size_class(0);
+    CHECK((type == 1 || type == 2));
+    // Right click on the station removes it with its own type.
+    REQUIRE(shell.transport_click(middle, true));
+    CHECK_FALSE(doc.network().stations.active(0));
+}

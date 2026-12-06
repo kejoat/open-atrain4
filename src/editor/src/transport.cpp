@@ -23,6 +23,8 @@ constexpr std::size_t kStopNameOffset = 0x10;
 constexpr std::size_t kStopNameBytes = 16;
 // Row direction a of a station orientation (DS:0x47C6, transport.md 3.8.4a).
 constexpr std::array<int, 4> kRowDirection{3, 5, 5, 3};
+// Track direction c (DS:0x47C2): the track row is the cursor's row moved by c.
+constexpr std::array<int, 4> kTrackDirection{1, 7, 3, 5};
 
 Result refuse(Refusal r, std::string message) {
     Result out;
@@ -268,6 +270,70 @@ MapCell station_cursor(const tr::Network& net, std::size_t st) {
         c = tr::neighbour(net.tables, c.x, c.y, back);
     }
     return {c.x, c.y};
+}
+
+std::optional<sim::cmd::StationTool> auto_station_command(const Document& doc, bool bus, std::int32_t type,
+                                                          MapCell pointer, std::int32_t level, bool remove) {
+    const tr::Network& net = doc.network();
+    type &= 7;
+    if (remove) {
+        if (bus) {
+            if (const auto s = bus_stop_at(net, pointer, level)) {
+                const auto t = static_cast<std::int32_t>(net.bus_stops.size_class(static_cast<std::size_t>(*s)));
+                return station_command(true, t, true, pointer, level);
+            }
+        } else if (const auto st = station_at(net, pointer, level)) {
+            const auto i = static_cast<std::size_t>(*st);
+            return station_command(false, static_cast<std::int32_t>(net.stations.size_class(i)), true,
+                                   station_cursor(net, i), level);
+        }
+        return std::nullopt;
+    }
+    const auto accepted = [&](const sim::cmd::StationTool& c) { return doc.try_command(SimCommand{c}).result.ok(); };
+    if (const auto plain = station_command(bus, type, false, pointer, level); accepted(plain)) {
+        return plain;
+    }
+    // The pointer on the track: the cursor is c back from it (stop), and 2a further back to the row start (station).
+    for (int k = 0; k < 4; ++k) {
+        const int o = ((type & 3) + k) & 3;
+        const int a = kRowDirection[static_cast<std::size_t>(o)];
+        const int c = kTrackDirection[static_cast<std::size_t>(o)];
+        tr::Cell cur = tr::neighbour(net.tables, pointer.x, pointer.y, (c + 4) & 7);
+        if (!bus) {
+            for (int i = 0; i < 2; ++i) {
+                cur = tr::neighbour(net.tables, cur.x, cur.y, (a + 4) & 7);
+            }
+        }
+        if (!tr::MapLayers::inside(cur.x, cur.y)) {
+            continue;
+        }
+        const auto cmd = station_command(bus, (type & 4) | o, false, {cur.x, cur.y}, level);
+        if (accepted(cmd)) {
+            return cmd;
+        }
+    }
+    return std::nullopt;
+}
+
+std::vector<MapCell> station_footprint(const tr::Tables& tables, const sim::cmd::StationTool& c) {
+    const MapCell cursor{c.x, c.ys + 2 * c.view_level};
+    if (c.bus != 0) {
+        return {cursor};
+    }
+    const auto o = static_cast<std::size_t>(c.type & 3);
+    std::vector<MapCell> out;
+    tr::Cell row{.x = cursor.x, .y = cursor.y};
+    for (int r = 0; r < 2; ++r) {
+        tr::Cell cell = row;
+        for (int j = 0; j < 5; ++j) {
+            if (tr::MapLayers::inside(cell.x, cell.y)) {
+                out.push_back({cell.x, cell.y});
+            }
+            cell = tr::neighbour(tables, cell.x, cell.y, kRowDirection[o]);
+        }
+        row = tr::neighbour(tables, row.x, row.y, kTrackDirection[o]);
+    }
+    return out;
 }
 
 std::optional<sim::cmd::StationStage> stage_command(const tr::Network& net, MapCell cell, std::int32_t level,
