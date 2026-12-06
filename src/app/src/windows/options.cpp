@@ -1,6 +1,7 @@
 // Optionen, window 93 (ui.md 17): the original's 408 x 200 window verbatim (ZEITANZEIGE, MUSIK, RASTER, SYMBOLLEISTE,
 // NACHRICHT, TAG/NACHT; chosen button green with white text), then a rule and the remake's own options in the same
-// look: a list of on/off sections (language, canvas, scrolling, build preview, auto-connect of slopes, build over) that
+// look: a list of on/off sections (language, canvas, scrolling, build preview, auto-connect of slopes, super project
+// on the main map, build over) that
 // shows three rows of two and scrolls with the arrows of its scroll column or the mouse wheel, then the volume row. The
 // window keeps the height it had with three rows (364), so it stays at the original's place below the menu row in the
 // Classic canvas *(decided by Claude, pending owner review)*. The records come from the player's A4.FMT; without
@@ -37,7 +38,7 @@ constexpr std::int32_t kExtrasY = 209;
 constexpr std::int32_t kExtrasPitch = 37;
 constexpr std::int32_t kExtraColumnW = 186;
 constexpr std::int32_t kExtraColumnGap = 4;
-constexpr int kExtraSections = 9;  // the last one (build over) changes rules
+constexpr int kExtraSections = 10;  // the last one (build over) changes rules
 constexpr int kExtraRows = (kExtraSections + 1) / 2;
 constexpr int kVisibleRows = 3;
 constexpr int kVisibleSections = 2 * kVisibleRows;
@@ -327,6 +328,9 @@ private:
             case 7:
                 x.auto_connect = left;
                 break;
+            case 8:
+                x.project_map = left;
+                break;
             default:
                 x.build_over = left;
                 break;
@@ -359,6 +363,7 @@ private:
             {Text::drag_scrolling, e.drag_scrolling, Text::on, Text::off},
             {Text::ghost_preview, e.ghost_preview, Text::on, Text::off},
             {Text::auto_connect, e.auto_connect, Text::on, Text::off},
+            {Text::project_map, e.project_map, Text::on, Text::off},
             {Text::build_over, e.build_over, Text::on, Text::off},
         }};
         records.push_back(rec('L', {8, kRuleY, kWidth - 9, kRuleY, 0, 0}));

@@ -254,6 +254,25 @@ public:
         }
         return p;
     }
+    std::optional<MapPreview> preview_network(const std::function<void(sim::transport::Network&)>& change,
+                                              render::Rect clip) override {
+        if (!app_.session_ || app_.res_.painter == nullptr || app_.screen_ != Screen::map) {
+            return std::nullopt;
+        }
+        const std::optional<world::MapData> after = app_.session_->preview_network(change);
+        if (!after) {
+            return std::nullopt;
+        }
+        MapPreview p;
+        const world::MapData before = app_.session_->map_data();
+        MapPainter* painter = app_.res_.painter;
+        render_preview(p, before, *after, app_.map_viewport(), app_.magnifier(), clip,
+                       [painter](render::Framebuffer8& fb, const world::MapData& map, const render::MapViewport& view) {
+                           painter->draw(fb, map, view);
+                       });
+        return p;
+    }
+    bool super_project_map() override { return app_.settings_.extras.project_map; }
 
     void draw_map_preview(render::Rect rect, render::Point camera, render::Point shift) override {
         if (app_.res_.painter == nullptr || !app_.session_) {

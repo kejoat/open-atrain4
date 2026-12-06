@@ -14,6 +14,7 @@
 #include <array>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -29,6 +30,9 @@
 #include "oa4/sim/commands/execute.hpp"
 #include "oa4/ui/desktop.hpp"
 
+namespace oa4::sim {
+struct GameState;
+}  // namespace oa4::sim
 namespace oa4::sim::transport {
 struct Network;
 }  // namespace oa4::sim::transport
@@ -172,6 +176,17 @@ public:
                                                                 render::Rect /*clip*/) {
         return std::nullopt;
     }
+    // The same for a change that is no command (SP.4: a super-project line replayed on a copy of the network); the
+    // result is left empty. nullopt like preview_map.
+    [[nodiscard]] virtual std::optional<MapPreview> preview_network(
+        const std::function<void(sim::transport::Network&)>& /*change*/, render::Rect /*clip*/) {
+        return std::nullopt;
+    }
+    // SP.4 remake extra (docs/design/super-project.md 4): the super-project dialog also picks its line through a cell
+    // of the main map (Optionen PROJEKT AUF KARTE, off by default and in test fakes).
+    [[nodiscard]] virtual bool super_project_map() { return false; }
+    // The game state of the running game (the super-project words); null without a game. The default asks session().
+    [[nodiscard]] virtual const sim::GameState* game_state();
 };
 
 enum class Step : std::uint8_t { keep, close };

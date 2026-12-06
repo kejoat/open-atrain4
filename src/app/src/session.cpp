@@ -769,6 +769,20 @@ GameSession::MapAfter GameSession::preview_map(const sim::cmd::Command& command,
     return out;
 }
 
+std::optional<world::MapData> GameSession::preview_network(const std::function<void(tr::Network&)>& change) const {
+    if (!net_) {
+        return std::nullopt;
+    }
+    tr::Network copy = *net_;
+    change(copy);
+    try {
+        return network_map_data(copy, set_.file(SaveFile::av), name_);
+    } catch (const std::exception& e) {
+        OA4_LOG_ERROR("app", "network preview: map of the copy not readable ({})", e.what());
+        return std::nullopt;
+    }
+}
+
 world::MapData GameSession::map_data() const {
     if (net_) {
         return network_map_data(*net_, set_.file(SaveFile::av), name_);

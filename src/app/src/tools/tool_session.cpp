@@ -235,15 +235,44 @@ void MapToolWindow::xor_outline(WindowContext& ctx) {
 
 std::vector<render::Point> MapToolWindow::cell_pixels(WindowContext& ctx, const std::vector<ScreenCell>& cells,
                                                       bool fill) const {
+    std::vector<render::Point> map_cells;
+    map_cells.reserve(cells.size());
+    for (const ScreenCell c : cells) {
+        map_cells.push_back({c.x, c.ys + 2 * kPlaneLevel});
+    }
+    return map_cell_pixels(ctx, map_cells, kPlaneLevel, fill, map_clip(ctx));
+}
+
+render::Rect map_view_rect(WindowContext& ctx) {
+    const std::optional<render::MapViewport> view = ctx.map_viewport();
+    if (!view) {
+        return {};
+    }
+    const render::Magnifier m = ctx.map_magnifier();
+    return m.scale() > 1 ? m.view : view->redraw;
+}
+
+std::optional<render::Point> map_cell_at(WindowContext& ctx, render::Point p, std::int32_t level) {
+    const std::optional<render::MapViewport> view = ctx.map_viewport();
+    if (!view || !map_view_rect(ctx).contains(p)) {
+        return std::nullopt;
+    }
+    const std::optional<render::Pick> pick = render::pick_cell(*view, flat_heights(), ctx.map_point(p), level);
+    if (!pick) {
+        return std::nullopt;
+    }
+    return pick->cell;
+}
+
+std::vector<render::Point> map_cell_pixels(WindowContext& ctx, std::span<const render::Point> cells, std::int32_t level,
+                                           bool fill, render::Rect clip) {
     std::vector<render::Point> points;
     const std::optional<render::MapViewport> view = ctx.map_viewport();
     if (!view || cells.empty()) {
         return points;
     }
-    const render::Rect clip = map_clip(ctx);
-    for (const ScreenCell c : cells) {
-        const render::Diamond d =
-            render::cell_diamond(*view, flat_heights(), {c.x, c.ys + 2 * kPlaneLevel}, kPlaneLevel);
+    for (const render::Point c : cells) {
+        const render::Diamond d = render::cell_diamond(*view, flat_heights(), c, level);
         const auto& [top, left, right, bottom] = d.corner;
         if (fill) {
             for (std::int32_t y = top.y; y <= bottom.y; ++y) {

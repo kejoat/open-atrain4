@@ -155,6 +155,10 @@ public:
         std::optional<world::MapData> after;
     };
     [[nodiscard]] MapAfter preview_map(const sim::cmd::Command& command, bool free);
+    // The map as `change` leaves a copy of the transport network (SP.4: the super-project line replayed on the copy);
+    // nullopt without the transport model or when the copy's map is not readable.
+    [[nodiscard]] std::optional<world::MapData> preview_network(
+        const std::function<void(sim::transport::Network&)>& change) const;
     // View state stored in AV.DAT: window 0's top-left cell and satellite stage (saves.md 4.2).
     [[nodiscard]] render::Camera start_camera() const;
     [[nodiscard]] int satellite_stage() const;

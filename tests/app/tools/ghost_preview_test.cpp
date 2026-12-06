@@ -3,10 +3,11 @@
 // app::render_preview) with a test painter that colours every cell's diamond by its layers, and a test palette.
 // Checked: the palette mixes, the ghost styles and their exact restore, the cells a command changes, the station tool's
 // valid / refused / removal ghosts with the reason box, a rail drag (a track extension), the station window's VERGR /
-// VERKL stage preview, and that with the option off the tool screens are pixel-identical to a context without the
-// extra.
+// VERKL stage preview, the super-project dialog's line (SP.4: valid / refused, the pick on the main map), and that with
+// the options off the tool screens are pixel-identical to a context without the extras.
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -22,6 +23,7 @@
 #include "oa4/app/windows/window_manager.hpp"
 #include "oa4/render/camera.hpp"
 #include "oa4/render/picking.hpp"
+#include "oa4/sim/transport/super_project.hpp"
 #include "oa4/world/map_data.hpp"
 
 namespace {
@@ -91,6 +93,13 @@ formats::A4Fmt ghost_fmt() {
                    rec('D', {6, 342, 99, 20}, ""), rec('D', {6, 9, 99, 20}, "GLEIS"),
                    rec('I', {6, 32, 99, 48, 532, 112, 4})}),
               win(33, 112, 284, station_tool_window("BAHNHOF")),
+              // Super-project windows 55 / 56: the direction buttons 1000 / 1001 and ANNEHMEN 0x3EA (1002).
+              win(55, 296, 372,
+                  {rec('C', {20, 30, 60, 16}, "LINKS"), rec('C', {100, 30, 60, 16}, "RECHTS"),
+                   rec('C', {180, 30, 60, 16}, "ANNEHMEN")}),
+              win(56, 296, 372,
+                  {rec('C', {20, 30, 60, 16}, "LINKS"), rec('C', {100, 30, 60, 16}, "RECHTS"),
+                   rec('C', {180, 30, 60, 16}, "ANNEHMEN")}),
               win(86, 256, 160,
                   {rec('D', {9, 11, 80, 20}, "BAHNHOF"), rec('C', {88, 11, 159, 20}),
                    rec('D', {9, 104, 64, 20}, "BAHNHOF"), rec('C', {72, 104, 88, 20}, "VERKL"),
@@ -142,6 +151,7 @@ public:
     render::Magnifier map_magnifier() override { return {kView, 1}; }
     void paint_map(render::Rect /*clip*/) override {}
     const tr::Network* network() override { return &world.net; }
+    const sim::GameState* game_state() override { return &world.state; }
 
     cmd::Target target() {
         return {
@@ -225,8 +235,23 @@ public:
         (free ? last_free : last) = p;
         return p;
     }
+    std::optional<app::MapPreview> preview_network(const std::function<void(tr::Network&)>& change,
+                                                   render::Rect clip) override {
+        ++previews;
+        tr::Network copy = world.net;
+        change(copy);
+        app::MapPreview p;
+        const world::MapData before = app::network_map_data(world.net, av, "test");
+        const world::MapData after = app::network_map_data(copy, av, "test");
+        app::render_preview(p, before, after, *map_viewport(), map_magnifier(), clip, paint_cells);
+        last_net = p;
+        return p;
+    }
+    bool super_project_map() override { return project_map; }
 
     bool ghost = true;
+    bool project_map = false;
+    app::MapPreview last_net;  // the last network preview (super-project line)
     bool with_palette = true;
     formats::Palette palette = test_palette();
     std::vector<std::uint8_t> av = std::vector<std::uint8_t>(7168, 0);
@@ -591,4 +616,173 @@ TEST_CASE("ghost preview: with the option off the tool screens are pixel-identic
     };
     CHECK(steps(plain) == steps(off));
     CHECK(off.previews == 0);
+}
+
+// --- SP.4: the super-project dialog (windows 55 / 56)
+// -----------------------------------------------------------------
+
+namespace {
+
+const render::Point kProjectOffMap{16 + 56, 16 + 19};  // inside the dialog, above the reduced map, on no button
+const render::Point kProjectMapPoint{420, 300};        // a main-map point right of the dialog
+
+// Opens the Schwebebahn dialog with direction flag 1 (d = 5) and returns the pick of the line through the main-map
+// cell under kProjectMapPoint (picked on the plane of level 4 like the window) and the reduced-map point of that line.
+struct ProjectLine {
+    tr::Cell cell{};
+    tr::Cell pick{};
+    render::Point hover{};
+};
+ProjectLine open_project_dialog(PlainContext& ctx) {
+    ctx.world.state.super_projects[1].flag = 1;
+    REQUIRE(ctx.open("tool_maglev"));
+    const std::optional<render::Point> cell = app::tools::map_cell_at(ctx, kProjectMapPoint, 4);
+    REQUIRE(cell);
+    const std::optional<tr::Cell> pick = tr::pick_through_cell(ctx.world.net.tables, 1, cell->x, cell->y);
+    REQUIRE(pick);
+    return {.cell = {cell->x, cell->y},
+            .pick = *pick,
+            .hover = {tr::kReducedMapX + 2 * pick->x, tr::kReducedMapY + pick->y}};
+}
+
+void press_key(PlainContext& ctx, char ch) {
+    ctx.desk->input().key({.key = ui::Key::character, .ch = ch});
+    ctx.run();
+}
+
+}  // namespace
+
+TEST_CASE("ghost preview: the super-project dialog shows the hovered line on the main map (SP.4)",
+          "[app][tools][ghost][project]") {
+    GhostContext ctx;
+    const ProjectLine line = open_project_dialog(ctx);
+    ctx.move(kProjectOffMap);
+    const std::vector<std::uint8_t> clean = ctx.pixels();
+    CHECK(ctx.previews == 0);  // no valid pick stored (L = -1): no ghost
+
+    // Hovering the line on the reduced map: the line as the build ticks would leave it, semi-transparent.
+    ctx.move(line.hover);
+    REQUIRE(ctx.last_net.has_picture());
+    CHECK(check_ghost(ctx, clean, ctx.last_net, GhostStyle::place, ctx.palette) > 50);
+    CHECK(ctx.world.state.super_projects[1].level == -1);  // a preview picks nothing
+    // Nothing of it is drawn over the dialog.
+    for (std::int32_t y = 16; y < 16 + 372; ++y) {
+        for (std::int32_t x = 16; x < 16 + 296; ++x) {
+            const auto i = static_cast<std::size_t>(y) * 640 + static_cast<std::size_t>(x);
+            if (y < tr::kReducedMapY || y >= tr::kReducedMapY + tr::kReducedMapH) {
+                REQUIRE(ctx.fb.at({x, y}) == clean[i]);
+            }
+        }
+    }
+    ctx.move(kProjectOffMap);
+    CHECK(diff(clean, ctx.pixels()) == std::string{});
+
+    // The pick: the stored line keeps its ghost while nothing is hovered.
+    ctx.click(line.hover);
+    REQUIRE(ctx.world.state.super_projects[1].level > 0);
+    ctx.move(kProjectOffMap);
+    CHECK(check_ghost(ctx, clean, ctx.last_net, GhostStyle::place, ctx.palette) > 50);
+    // ACCEPT (state 1): the ghost goes, the map is as before.
+    ctx.world.state.cash = 1'000'000'000;
+    ctx.click({16 + 180 + 10, 16 + 30 + 5});
+    REQUIRE(ctx.world.state.super_projects[1].state == 1);
+    ctx.move(kProjectOffMap);
+    CHECK(diff(clean, ctx.map_area()).empty() == false);  // the dialog shows its state labels now ...
+    const std::vector<std::uint8_t> after = ctx.map_area();
+    for (std::size_t i = 0; i < after.size(); ++i) {
+        const std::int32_t x = 128 + static_cast<std::int32_t>(i % 352);
+        if (x >= 16 + 296) {
+            REQUIRE(after[i] == kMapFill);  // ... and the main map has no ghost left
+        }
+    }
+}
+
+TEST_CASE("ghost preview: a refused super-project line is red with the reason (SP.4)", "[app][tools][ghost][project]") {
+    GhostContext ctx;
+    ctx.world.state.super_projects[1].flag = 1;
+    // A tower (terrain class 4) on the cell under the main-map point: the level rule refuses the line.
+    const std::optional<render::Point> cell = app::tools::map_cell_at(ctx, kProjectMapPoint, 4);
+    REQUIRE(cell);
+    REQUIRE(ctx.world.net.map.set_cell_sprite(cell->x, cell->y, 3, 0x96));
+    const ProjectLine line = open_project_dialog(ctx);
+    const tr::PickPreview pv = tr::project_preview(ctx.world.net, 1, 1, line.pick.x, line.pick.y);
+    REQUIRE(pv.level == -1);
+    ctx.move(kProjectOffMap);
+    const std::vector<std::uint8_t> clean = ctx.pixels();
+    const int white = count(ctx, kWhite);
+
+    ctx.project_map = true;
+    ctx.move(kProjectMapPoint);
+    REQUIRE(ctx.last_net.has_picture());  // the line up to the tower, replayed on the level that runs farther
+    CHECK(check_ghost(ctx, clean, ctx.last_net, GhostStyle::place_refused, ctx.palette) > 20);
+    CHECK(count(ctx, kWhite) > white + 200);  // the reason box
+    // The tower cell's diamond on the track level is tinted red.
+    static const std::vector<std::uint8_t> mh(static_cast<std::size_t>(world::kMapCells), 0);
+    const render::Diamond d = render::cell_diamond(*ctx.map_viewport(), mh, *cell, pv.cell_level + 1);
+    const render::Point centre{d.corner[0].x, (d.corner[0].y + d.corner[3].y) / 2};
+    PaletteMixer mix(ctx.palette);
+    CHECK(ctx.fb.at(centre) ==
+          mix.red(clean[static_cast<std::size_t>(centre.y) * 640 + static_cast<std::size_t>(centre.x)]));
+    // A click refuses like the dialog: the original's message, no pick.
+    ctx.click(kProjectMapPoint);
+    CHECK(ctx.messages == std::vector<std::string>{"22/57"});
+    CHECK(ctx.world.state.super_projects[1].level == -1);
+    ctx.move(kProjectOffMap);
+    // The main map right of the dialog is as before (the reduced map keeps the refused pick's line, as the original).
+    for (std::int32_t y = kView.y; y < kView.y + kView.h; ++y) {
+        for (std::int32_t x = 16 + 296; x < kView.x + kView.w; ++x) {
+            REQUIRE(ctx.fb.at({x, y}) == clean[static_cast<std::size_t>(y) * 640 + static_cast<std::size_t>(x)]);
+        }
+    }
+}
+
+TEST_CASE("super project on the main map: the cell picks the same line as the dialog, R turns (SP.4)",
+          "[app][tools][project]") {
+    PlainContext dialog;
+    const ProjectLine a = open_project_dialog(dialog);
+    dialog.move(kProjectOffMap);  // the button that opened the window is up again
+    dialog.click(a.hover);
+
+    GhostContext map;
+    map.ghost = false;  // the pick extra alone
+    map.project_map = true;
+    const ProjectLine b = open_project_dialog(map);
+    map.move(kProjectOffMap);
+    map.click(kProjectMapPoint);
+    REQUIRE(dialog.world.state.super_projects[1].level > 0);
+    CHECK(map.world.state.super_projects[1] == dialog.world.state.super_projects[1]);
+    CHECK(cmd::to_string(map.issued.back()) == cmd::to_string(dialog.issued.back()));
+    CHECK((b.pick == a.pick));
+    CHECK(map.previews == 0);
+
+    press_key(map, 'r');
+    CHECK(map.world.state.super_projects[1].flag == 0);
+    press_key(dialog, 'r');  // without the extra the key does nothing
+    CHECK(dialog.world.state.super_projects[1].flag == 1);
+}
+
+TEST_CASE("super project dialog: with the extras off the screens are pixel-identical to the original's (SP.4)",
+          "[app][tools][ghost][project][vanilla]") {
+    PlainContext plain;
+    GhostContext off;
+    off.ghost = false;
+    const auto steps = [](PlainContext& c) {
+        std::vector<std::vector<std::uint8_t>> shots;
+        const ProjectLine line = open_project_dialog(c);
+        shots.push_back(c.pixels());
+        c.move(line.hover);
+        shots.push_back(c.pixels());
+        c.move(kProjectMapPoint);  // the main map picks nothing without the extra
+        shots.push_back(c.pixels());
+        c.click(kProjectMapPoint);
+        press_key(c, 'r');
+        shots.push_back(c.pixels());
+        c.click(line.hover);
+        c.move(kProjectOffMap);
+        shots.push_back(c.pixels());
+        return shots;
+    };
+    CHECK(steps(plain) == steps(off));
+    CHECK(off.previews == 0);
+    CHECK(off.world.state.super_projects[1] == plain.world.state.super_projects[1]);
 }

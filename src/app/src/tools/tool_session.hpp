@@ -8,6 +8,7 @@
 // (transport.md 3.8.2).
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "ghost.hpp"
@@ -41,6 +42,15 @@ struct DragLine {
     int steps = 0;
 };
 [[nodiscard]] DragLine drag_line(ScreenCell start, ScreenCell target, bool axis_only) noexcept;
+
+// The map view in canvas pixels (the magnified view, or the viewport's redraw rectangle); empty off the map screen.
+[[nodiscard]] render::Rect map_view_rect(WindowContext& ctx);
+// The map cell under canvas point `p` on the flat plane of `level` (nullopt outside the map view).
+[[nodiscard]] std::optional<render::Point> map_cell_at(WindowContext& ctx, render::Point p, std::int32_t level);
+// Canvas pixels of map cells' diamonds flat at `level` (`fill`: the inside, else the edges), magnified like the view,
+// clipped to `clip`, sorted and unique.
+[[nodiscard]] std::vector<render::Point> map_cell_pixels(WindowContext& ctx, std::span<const render::Point> cells,
+                                                         std::int32_t level, bool fill, render::Rect clip);
 
 // The mode byte DS:0x1002 + k of every tool (0 build / place, 1 remove); kept for the whole run like the original's
 // DGROUP byte.

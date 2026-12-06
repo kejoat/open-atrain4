@@ -1761,18 +1761,21 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK_FALSE(a.settings().extras.auto_connect);
     click(a, {o.x + 198 + 20, o.y + 298 + 5});  // auto-connect of slopes ON
     CHECK(a.settings().extras.auto_connect);
-    // The wheel over the list scrolls it too: one more row shows the rule-changing build over alone in the last row.
+    // The wheel over the list scrolls it too: one more row shows the last row, the super project on the main map
+    // (SP.4) and the rule-changing build over.
     a.wheel(0, -1, false, {o.x + 100, o.y + 250});
     a.wheel(0, -3, false, {o.x + 100, o.y + 250});  // kept at the end
     a.input().mouse_move({620, 470});
     a.frame(0);
-    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 298 + 2}) == 0xCB);                 // build over off
-    CHECK(fb.at({o.x + 198 + 2, o.y + 298 + 2}) == ui::colour::light_grey);  // nothing beside it
-    CHECK(fb.at({o.x + 387 + 6, o.y + 294 - 2}) == ui::colour::white);       // the thumb at the bottom
+    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 298 + 2}) == 0xCB);            // project on the map off (default)
+    CHECK(fb.at({o.x + 198 + 93 + 2, o.y + 298 + 2}) == 0xCB);          // build over off
+    CHECK(fb.at({o.x + 387 + 6, o.y + 294 - 2}) == ui::colour::white);  // the thumb at the bottom
+    CHECK_FALSE(a.settings().extras.project_map);
     CHECK_FALSE(a.settings().extras.build_over);
-    click(a, {o.x + 8 + 20, o.y + 298 + 5});  // build over ON (section 8, left button)
+    click(a, {o.x + 8 + 20, o.y + 298 + 5});  // project on the map ON (section 8, left button)
+    CHECK(a.settings().extras.project_map);
+    click(a, {o.x + 198 + 20, o.y + 298 + 5});  // build over ON (section 9, left button)
     CHECK(a.settings().extras.build_over);
-    click(a, {o.x + 198 + 20, o.y + 298 + 5});  // the empty slot: nothing
     CHECK(a.settings().extras.auto_connect);
     a.wheel(0, 5, false, {o.x + 100, o.y + 250});  // back to the top: the language row again
     a.input().mouse_move({620, 470});

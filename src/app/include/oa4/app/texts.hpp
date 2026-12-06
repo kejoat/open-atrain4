@@ -114,6 +114,7 @@ enum class Text : std::uint8_t {
     mod_not_loaded,    // %1 = mod, %2 = reason
     ghost_preview,     // P2: Optionen caption
     ghost_refused,     // P2: reason box when the refusal has no message of the original
+    project_map,       // SP.4: Optionen caption (super-project pick on the main map)
     count_,
 };
 

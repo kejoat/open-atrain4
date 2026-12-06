@@ -72,6 +72,9 @@ struct Extras {
     // the Classic canvas (the vanilla reference) in Optionen turns it off, and a stored setting without the key
     // reads it as !classic_canvas.
     bool ghost_preview = true;
+    // SP.4 (docs/design/super-project.md 4): the super-project dialog also picks its line through a cell of the main
+    // map (and R turns the direction). Same rules and command as the dialog's reduced map; off by default (ADR 0008).
+    bool project_map = false;
     friend bool operator==(const Extras&, const Extras&) = default;
 };
 

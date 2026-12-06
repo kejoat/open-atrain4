@@ -3,20 +3,32 @@
 // before open(). State 0: the direction buttons 1000 / 1001, the reduced map at (25, 70) with the hover line (XOR
 // 0x90) and the pick (line 0xB7 on a redrawn map, then super_project_pick), ANNEHMEN 0x3EA (super_project_start).
 // States 1 / 2: the labels GEPLANTE / FERTIGE STRECKE and DERZEIT IN BAU / PROJEKT FERTIG; input is ignored.
+//
+// Remake extras (SP.4, docs/design/super-project.md 4; off in the vanilla reference, then nothing below them runs):
+//  - ghost preview (Optionen BAUVORSCHAU, P2): in state 0 the hovered line - else the stored pick - is drawn on the
+//  main
+//    map as the build ticks would leave it (project_build_line on a copy of the network), semi-transparent; refused
+//    picks red with the reason, cells that fail the level rule red, cells where the build step would wait amber;
+//  - pick on the main map (Optionen PROJEKT AUF KARTE): a cell of the main map outside the window picks the one line
+//    through it (pick_through_cell; the cell on the plane of level 4), a click issues the same super_project_pick as
+//    the reduced map, R turns the direction.
 #include "oa4/sim/transport/super_project.hpp"
 
 #include <exception>
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "../windows/factories.hpp"
+#include "ghost.hpp"
 #include "oa4/app/session.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/render/satellite.hpp"
 #include "oa4/ui/input.hpp"
 #include "oa4/ui/number_print.hpp"
 #include "oa4/world/game_tables.hpp"
+#include "tool_session.hpp"
 #include "vehicle_ui.hpp"
 
 namespace oa4::app::factory {
@@ -43,13 +55,23 @@ constexpr render::Rect kLabelTop{24, 49, 256, 20};
 constexpr render::Rect kLabelBottom{24, 331, 256, 20};
 constexpr std::uint8_t kLabelFill = 0xBF;
 constexpr std::uint8_t kLabelFrame = 0x0B;
+// SP.4: the main-map cursor picks on the plane of level 4 (the track level of the usual L = 3). Decided by Claude,
+// pending owner review.
+constexpr std::int32_t kMapPickLevel = 4;
+
+// A line of the dialog: direction flag and pick point P.
+struct LinePick {
+    int flag = 0;
+    tr::Cell p{};
+    friend bool operator==(const LinePick&, const LinePick&) = default;
+};
 
 class SuperProjectWindow final : public GameWindow {
 public:
     explicit SuperProjectWindow(const WindowEntry& entry) : entry_(&entry), project_(entry.fmt_id == 56 ? 1 : 0) {}
 
     Step open(WindowContext& ctx) override {
-        if (ctx.session() == nullptr) {
+        if (ctx.game_state() == nullptr) {
             OA4_LOG_WARN("app", "window '{}': no game running", entry_->name);
             return Step::close;
         }
@@ -71,9 +93,12 @@ public:
         if (record(ctx).state != 0) {
             return Step::keep;  // the handler ignores all input in states 1 and 2
         }
-        if (code == kDirLeft || code == kDirRight) {
+        // SP.4 extra: R turns the direction like the other direction button.
+        const bool rotate = ctx.super_project_map() && (code == 'r' || code == 'R');
+        if (code == kDirLeft || code == kDirRight || rotate) {
+            const int flag = rotate ? 1 - record(ctx).flag : code - kDirLeft;
             const sim::cmd::Result r =
-                ctx.issue(sim::cmd::SuperProjectPick{.project = project_, .flag = code - kDirLeft, .x = -1, .y = 0});
+                ctx.issue(sim::cmd::SuperProjectPick{.project = project_, .flag = flag, .x = -1, .y = 0});
             if (r.ok()) {
                 mark_direction(ctx);
             }
@@ -95,22 +120,33 @@ public:
         const bool click = down && !was_down_;
         was_down_ = down;
         if (record(ctx).state != 0) {
+            show_ghost(ctx, std::nullopt);
             return;
         }
+        const int flag = record(ctx).flag;
         const render::Point p = in.position();
-        const int u = p.x - kMapAt.x;
-        const int w = p.y - kMapAt.y;
-        const std::optional<tr::ReducedLine> line = tr::reduced_line(record(ctx).flag, u, w);
+        int u = p.x - kMapAt.x;
+        int w = p.y - kMapAt.y;
+        std::optional<tr::ReducedLine> line = tr::reduced_line(flag, u, w);
+        if (!line) {
+            // SP.4 extra: the line through the main-map cell under the mouse, as if its start was hovered.
+            if (const std::optional<tr::Cell> pick = map_pick(ctx, p)) {
+                u = 2 * pick->x;
+                w = pick->y;
+                line = tr::reduced_line(flag, u, w);
+            }
+        }
         if (!line) {
             erase_hover(ctx);
+            show_ghost(ctx, stored_pick(ctx));
             return;
         }
+        const tr::Cell pick{.x = line->sx / 2, .y = line->sy};
         if (click) {
             erase_hover(ctx);
-            const tr::Cell pick{.x = line->sx / 2, .y = line->sy};
             draw_map_and_pick(ctx, u, w);
-            const sim::cmd::Result r = ctx.issue(
-                sim::cmd::SuperProjectPick{.project = project_, .flag = record(ctx).flag, .x = pick.x, .y = pick.y});
+            const sim::cmd::Result r =
+                ctx.issue(sim::cmd::SuperProjectPick{.project = project_, .flag = flag, .x = pick.x, .y = pick.y});
             OA4_LOG_INFO("app", "super project {}: pick P ({}, {}) -> {} (total {})", project_, pick.x, pick.y,
                          sim::cmd::reason_name(r.reason), r.amount);
             show_message(ctx, r);
@@ -124,16 +160,99 @@ public:
             hover_ = *line;
             xor_line(ctx, *hover_);
         }
+        show_ghost(ctx, LinePick{.flag = flag, .p = pick});
     }
 
     void close(WindowContext& ctx) override {
         erase_hover(ctx);
+        show_ghost(ctx, std::nullopt);
         close_fmt_windows(ctx);
     }
 
 private:
     [[nodiscard]] const sim::SuperProject& record(WindowContext& ctx) const {
-        return ctx.session()->state().super_projects[static_cast<std::size_t>(project_)];
+        return ctx.game_state()->super_projects[static_cast<std::size_t>(project_)];
+    }
+
+    // SP.4: the pick of the line through the main-map cell under `p` (outside this window); nullopt with the extra off.
+    [[nodiscard]] std::optional<tr::Cell> map_pick(WindowContext& ctx, render::Point p) const {
+        if (!ctx.super_project_map() || drawn_.rect.contains(p)) {
+            return std::nullopt;
+        }
+        const tr::Network* net = ctx.network();
+        const std::optional<render::Point> cell = tools::map_cell_at(ctx, p, kMapPickLevel);
+        if (net == nullptr || !cell) {
+            return std::nullopt;
+        }
+        return tr::pick_through_cell(net->tables, record(ctx).flag, cell->x, cell->y);
+    }
+
+    // The pick the words hold (a valid one: L > 0), shown while no line is hovered.
+    [[nodiscard]] std::optional<LinePick> stored_pick(WindowContext& ctx) const {
+        const sim::SuperProject& r = record(ctx);
+        if (r.level <= 0) {
+            return std::nullopt;
+        }
+        return LinePick{.flag = r.flag, .p = {.x = r.px, .y = r.py}};
+    }
+
+    // SP.4 / P2: the ghost of `pick` on the main map (nullopt: none). Nothing runs while the option is off.
+    void show_ghost(WindowContext& ctx, std::optional<LinePick> pick) {
+        if (!ctx.ghost_preview() || pick == ghost_pick_) {
+            return;
+        }
+        ghost_pick_ = pick;
+        const ui::CursorPause pause(ctx.desktop());
+        ghost_.lift_box(ctx);
+        ghost_.lift_picture(ctx);
+        ghost_.set(pick ? plan_ghost(ctx, *pick) : std::nullopt);
+        ghost_.paint_picture(ctx);
+        ghost_.paint_box(ctx);
+    }
+
+    // The line as the build ticks would leave it, from the copy of the network; the validity of the pick command (the
+    // reason of a refusal) and the per-cell preview (red: the level rule fails there, amber: the step would wait).
+    [[nodiscard]] std::optional<tools::GhostPlan> plan_ghost(WindowContext& ctx, const LinePick& pick) const {
+        const tr::Network* net = ctx.network();
+        tools::GhostPlan plan;
+        plan.clip = tools::map_view_rect(ctx);
+        plan.exclude = drawn_.rect;
+        if (net == nullptr || plan.clip.empty()) {
+            return std::nullopt;
+        }
+        const sim::cmd::Result check =
+            ctx.check(sim::cmd::SuperProjectPick{.project = project_, .flag = pick.flag, .x = pick.p.x, .y = pick.p.y});
+        const tr::PickPreview pv = tr::project_preview(*net, project_, pick.flag, pick.p.x, pick.p.y);
+        const int level = pv.cell_level;
+        if (std::optional<MapPreview> pic = ctx.preview_network(
+                [&](tr::Network& copy) {
+                    (void)tr::project_build_line(copy, project_, pick.flag, pick.p.x, pick.p.y, level);
+                },
+                plan.clip)) {
+            plan.preview = std::move(*pic);
+        }
+        plan.style = check.ok() ? tools::GhostStyle::place : tools::GhostStyle::place_refused;
+        std::vector<render::Point> red;
+        std::vector<render::Point> amber;
+        for (const tr::PreviewCell& c : pv.cells) {
+            if (c.blocked_l || c.blocked_l1) {
+                red.push_back({c.x, c.y});
+            } else if (c.stall) {
+                amber.push_back({c.x, c.y});
+            }
+        }
+        plan.tint = tools::map_cell_pixels(ctx, red, level + 1, true, plan.clip);
+        plan.warn = tools::map_cell_pixels(ctx, amber, level + 1, true, plan.clip);
+        const render::Point mouse = ctx.desktop().input().position();
+        // The reason box beside the mouse on the map, or right of the window while the reduced map is hovered.
+        plan.anchor = plan.exclude.contains(mouse) ? render::Point{plan.exclude.x + plan.exclude.w, mouse.y} : mouse;
+        if (!check.ok()) {
+            plan.reason = tools::reason_lines(ctx, check);
+        }
+        OA4_LOG_TRACE("app", "super project {}: ghost flag {} P ({}, {}) L {} -> {}, {} red / {} amber cells", project_,
+                      pick.flag, pick.p.x, pick.p.y, pv.level, sim::cmd::reason_name(check.reason), red.size(),
+                      amber.size());
+        return plan;
     }
 
     static void show_message(WindowContext& ctx, const sim::cmd::Result& r) {
@@ -170,7 +289,7 @@ private:
         const ui::CursorPause pause(desk);
         render::Framebuffer8& fb = desk.canvas().framebuffer();
         const world::GameTables* tables = ctx.game_tables();
-        if (tables != nullptr) {
+        if (tables != nullptr && ctx.session() != nullptr) {
             try {
                 const render::SatelliteMap sat(tables->satellite);
                 sat.draw_route_map(fb, ctx.session()->map_data(), kMapAt);
@@ -242,6 +361,8 @@ private:
     ui::DrawnWindow drawn_{};
     std::optional<tr::ReducedLine> hover_;
     bool was_down_ = true;  // the click that opened the window does not pick
+    tools::GhostOverlay ghost_;
+    std::optional<LinePick> ghost_pick_;  // the line the ghost shows
 };
 
 }  // namespace

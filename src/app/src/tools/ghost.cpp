@@ -30,7 +30,8 @@ bool inside(const render::Framebuffer8& fb, render::Point p) noexcept {
     return p.x >= 0 && p.y >= 0 && p.x < fb.width() && p.y < fb.height();
 }
 
-// The refusal's reason: the original's message (DIAL) as the message box would wrap it, else the remake's own text.
+}  // namespace
+
 std::vector<std::string> reason_lines(WindowContext& ctx, const sim::cmd::Result& r) {
     const ui::UiResources& res = ctx.desktop().resources();
     if ((r.message_a != 0 || r.message_b != 0) && res.dial != nullptr && res.pname != nullptr) {
@@ -47,8 +48,6 @@ std::vector<std::string> reason_lines(WindowContext& ctx, const sim::cmd::Result
     }
     return {text(Text::ghost_refused, ctx.language())};
 }
-
-}  // namespace
 
 // --- PaletteMixer ---------------------------------------------------------------------------------------------------
 
@@ -165,13 +164,18 @@ void draw_ghost(render::Framebuffer8& fb, const MapPreview& p, GhostStyle style,
 }
 
 void tint_points(render::Framebuffer8& fb, std::span<const render::Point> points, PaletteMixer* mixer,
-                 render::Rect exclude, SavedPixels& saved) {
+                 render::Rect exclude, SavedPixels& saved, bool amber) {
     for (const render::Point p : points) {
         if (!inside(fb, p) || exclude.contains(p)) {
             continue;
         }
         const std::uint8_t now = fb.at(p);
-        const std::uint8_t v = mixer != nullptr ? mixer->red(now) : (odd_pixel(p) ? kGhostRefusedInk : now);
+        std::uint8_t v = now;
+        if (mixer != nullptr) {
+            v = amber ? mixer->amber(now) : mixer->red(now);
+        } else if (odd_pixel(p)) {
+            v = amber ? kGhostHighlightInk : kGhostRefusedInk;
+        }
         if (v != now) {
             saved.put(fb, p, v);
         }
@@ -283,6 +287,7 @@ void GhostOverlay::paint_picture(WindowContext& ctx) {
     PaletteMixer* mix = mixer(ctx);
     draw_ghost(fb, plan_->preview, plan_->style, mix, plan_->clip, plan_->exclude, picture_);
     tint_points(fb, plan_->tint, mix, plan_->exclude, picture_);
+    tint_points(fb, plan_->warn, mix, plan_->exclude, picture_, true);
 }
 
 void GhostOverlay::paint_box(WindowContext& ctx) {

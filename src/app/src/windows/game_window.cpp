@@ -46,6 +46,11 @@ const sim::transport::Network* WindowContext::network() {
     return s != nullptr ? s->network() : nullptr;
 }
 
+const sim::GameState* WindowContext::game_state() {
+    const GameSession* s = session();
+    return s != nullptr ? &s->state() : nullptr;
+}
+
 const VehicleTexts& WindowContext::vehicle_texts() const {
     static const VehicleTexts none;
     return none;

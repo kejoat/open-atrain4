@@ -76,9 +76,13 @@ private:
 // differ, drawn in `style`.
 void draw_ghost(render::Framebuffer8& fb, const MapPreview& p, GhostStyle style, PaletteMixer* mixer, render::Rect clip,
                 render::Rect exclude, SavedPixels& saved);
-// `points` (canvas pixels, a refused footprint) outside `exclude` tinted red.
+// `points` (canvas pixels, a refused footprint) outside `exclude` tinted red (`amber`: amber, a warning; the dither
+// fallback uses the highlight ink).
 void tint_points(render::Framebuffer8& fb, std::span<const render::Point> points, PaletteMixer* mixer,
-                 render::Rect exclude, SavedPixels& saved);
+                 render::Rect exclude, SavedPixels& saved, bool amber = false);
+// The lines of the reason box for a refused result: the original's message (DIAL) as the message box would wrap it,
+// else the remake's own "not possible here".
+[[nodiscard]] std::vector<std::string> reason_lines(WindowContext& ctx, const sim::cmd::Result& r);
 // The reason box: white, black frame, the lines in the 16-pixel font (8 pixels per character), beside `anchor` (right
 // and below, else the other sides), inside `clip` and not over `exclude`. Returns the box (canvas pixels; empty when
 // it does not fit).
@@ -90,6 +94,7 @@ struct GhostPlan {
     MapPreview preview;
     GhostStyle style = GhostStyle::place;
     std::vector<render::Point> tint;  // refused without a picture: the footprint pixels, tinted red
+    std::vector<render::Point> warn;  // pixels tinted amber (a super-project cell where the build step would wait)
     std::vector<std::string> reason;  // lines of the reason box (game encoding); empty = no box
     render::Point anchor{};           // the reason box sits beside it (the mouse)
     render::Rect clip{};              // canvas pixels the ghost and the box may cover
