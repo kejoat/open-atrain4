@@ -208,8 +208,9 @@ and 1.6 ran them as original routines.
   track sprite (`1f6e:037e`) and redraws.
 - **Factory production** `1b60:0002` (odd hours 9…19, only if there is at least one category-0 subsidiary):
   phase `DS:0x1078` += 1 (wrap after 15); for i = 0…31 handle factory j = 16 i + phase if j < count[0]
-  (`1b60:0046`) *(code, re-read 2026-12-05; Como and Berlin have no factories, so the lock-step runs of section 11 did
-  not reach it)*:
+  (`1b60:0046`) **(verified: lock-step, issue #55: the original books small (0x38) and large (0x3B) factories, full
+  and partial deposits on Seattle, Vancouver and five more CD maps, and the round-3 runs of section 11 are identical
+  there for 5 years)**:
   1. (x, y) = subsidiary j; L = ground level L0 of (x, y) (`31c9:0008`); **s = sprite of the factory cell itself at
      L** (read before moving). Mode: deposit (`6a1a:4B22` = 0), no sound, **DE8C = 1 → piles go onto 0x0B cells**.
   2. Move two steps in direction 3 (`1e54:0466`); the sprite read at the new cell after the steps is discarded (dead
@@ -610,8 +611,8 @@ Oracle (Como, index 131, phase 1, hotel offer N 76): V 3,598, C 179; cash 377,69
 (it drops by 3 on day 1 of every month, min 0, and is 0 at a new game; AV 0x0184). Category 0 (factory): at the
 ground level L of that cell, sprite 0x38 → footprint row 0 of `DS:0x5966` (−1, 3, 3, 5, 7, 7), else row 1
 (−1, 3, 3, 5, 7, 7, 5, 3, 3): per step d > 0 move to the neighbour in direction d (−1 stays), then the cell sprite at
-L becomes 0 (`1f6e:00aa`) and the track piece 0xFF (`1f6e:037e`) — the factory is demolished *(code; Como has no
-factories, not run)*. Figures as above (N 0 → 1 written back), `subsidiary_free(c, k)`, rating bytes `AE70[i + 1…510]`
+L becomes 0 (`1f6e:00aa`) and the track piece 0xFF (`1f6e:037e`) — the factory is demolished **(verified: lock-step, issue #55: five sales each on Seattle and Vancouver, both
+footprint rows, identical map layers, books and subsidiary table for 120 days)**. Figures as above (N 0 → 1 written back), `subsidiary_free(c, k)`, rating bytes `AE70[i + 1…510]`
 move down; sales gains `DS:0x15DC` += V × 100, fees += C × 100, cash += (V − C) × 100 (saturating `1177:2e7e`),
 `6a1a:A280` = 1. No draw. Oracle: hotel N 105 → gains 366,000, fees 18,300, cash +347,700; store N 454 → 383,300 /
 19,100 / +364,200.
@@ -848,7 +849,7 @@ event id, group (bits 6–7) | cooldown (bits 0–5).
 | 3 | sched 0x50, then cash −500,000 (plain subtract) **(verified 2026-12-05)**. Event 3 is the *blocked vehicle at 8:00* news of [`transport.md`](transport.md) 4.7: each time it is shown it costs 500,000 units (5 million DM), and its CJ bits (0xA0) also apply the A-IV price drop of step 4. CEinit = 1, so after the next Monday countdown it can come again: **at most once per week, 500,000 units each time** |
 | 4 | cash −500,000, sched 0x51 |
 | 5 | cash −375,000, sched 0x69 |
-| 7 / 10 | 7: sched 0x7A. While CE runs, the Monday countdown (6.4) calls `4d31:045e`, which divides the **day-history entry** `DS:0x142C` (train income, day period, age 0) by 5 thirty times (signed 32-bit), i.e. sets it to 0 **(verified)**. At Monday 0:00 that entry is the finished Sunday (the day roll comes later in the same tick), so only the day graph shows 0: cash, the month and year income and the balance sheet are **not** changed |
+| 7 / 10 | 7: sched 0x7A. `news_event` itself calls `4d31:045e` once **(verified: oracle + lock-step, #55)**, so the train income booked so far that day becomes 0 and the finished day's entry is smaller. While CE runs, the Monday countdown (6.4) calls `4d31:045e`, which divides the **day-history entry** `DS:0x142C` (train income, day period, age 0) by 5 thirty times (signed 32-bit), i.e. sets it to 0 **(verified)**. At Monday 0:00 that entry is the finished Sunday (the day roll comes later in the same tick), so only the day graph shows 0: cash, the month and year income and the balance sheet are **not** changed |
 | 0x0B, 0x0D, 0x22 | flag 253D, 253E, 2540 |
 | 0x0E, 0x0F, 0x10, 0x11, 0x14, 0x1B, 0x1C, 0x1D | sched 0x10, 0x19, 0x16, 0x20, 0x1C, 0x11, 0x13, 0x0F |
 | 0x17 | **takeover: ending `4c42:0574` and game-over bit (`6a1a:61BE` bit 0) → lost at the next hour** |
@@ -875,7 +876,9 @@ Cash changes here are plain 32-bit adds (no saturation). All other ids: picture/
 ### 6.4 Weekly countdown `4d31:1318` (Monday 0:00) **(verified: 300, handlers stubbed and their calls compared)**
 
 For n = 1…149, in this order per id: CI[n] ≠ 0 → −1, at 0 fire `news_event(n)`; then CE[n] ≠ 0 → −1; at 0
-`4d31:04c8(n)` clears the flag the event set and CJ bit 7 unless one-shot **or n occurs among the 63 raw bytes
+`4d31:04c8(n)` clears the flag the event set **only for 0x0B, 0x0D, 0x20, 0x22, 0x28, 0x33, 0x42–0x44, 0x48, 0x4C,
+0x57, 0x59–0x60** (verified: oracle, every id, #55; the portrait flags 2556…2559 of 0x12, 0x13, 0x19, 0x21, 0x2B, 0x71,
+0x72, the flag 2546 of 0x3D and 2547 of 0x41 stay set until the next load) and CJ bit 7 unless one-shot **or n occurs among the 63 raw bytes
 `DS:0x5420..0x545E`** (a byte scan over masks, event ids and cooldown bytes of pool records 0–20 alike, quirk; a
 pool event so keeps its mark until its pool cooldown ends, **verified: Washington lock-step, news 0x40, 2026-12-06**); still running → `4d31:045e(n)` (called
 for every running id; it acts for events 7 and 10 only, *code*). Then the 63 pool cooldowns (byte 2 bits 0–5) that are
@@ -919,7 +922,7 @@ match; (d) a record whose event was re-enabled while its cooldown still runs get
 ### 6.6 Flags `DS:0x253D…0x2559` (reset on load) — readers *(code)*
 
 253D/253E/2540: subsidiary turnover (3.3); 253F bank closed; 2542 June news year; 2544, 2548…254D, 254F…2554:
-turnover; 2545: turnover (categories 15–20); 2546: June/October news (main-loop); 2547: loan rate +5; 2556…2559:
+turnover; 2545: turnover (categories 15–20); 2546: June/October news (main-loop; once set by 0x3D they come every year until a load); 2547: loan rate +5; 2556…2559:
 message display `403b:00e6`; 254E, 2555: no reader found.
 
 ### 6.7 Other news sources
@@ -1022,9 +1025,10 @@ the scenario number only changes the start values (`D728`, A-IV share count) and
 - `5388` trading formulas (`1bba:135e` is described in economy.md 4.1).
 - Whether the Growth window refreshes `0x1676`, `0x16A4…`; persistence of `DS:0x398E` and `DS:0x1078`.
 - The palette in the buffer when a new game's first stock prices run (left by the start/map-selection screens, 4.2).
-- Not yet run in the oracle: `material_ring` / `material_check` as a model (1.5, 1.8), factory production (1.8; no
-  factory on Como or Berlin), demand hook `1bba:0926` (verified in M6), `1bba:135e`, buy/sell (4.6), the event effects
-  of 6.3 other than 0x03, 0x07/0x0A, 0x29, 0x30, 0x3F, 0x40, 0x85…0x95, the takeover ending.
+- Not yet run in the oracle: `material_ring` / `material_check` as a model (1.5, 1.8), demand hook `1bba:0926`
+  (verified in M6), `1bba:135e`, buy/sell (4.6), the takeover ending (#51).
+- Land tool hover price: one capture shows 12,000 for a single cell, while 2 x land_price x 5/4 gives at most 750 units;
+  the window's preview formula was not checked.
 - Off-map reads beyond the EMS page frame (1.12): configuration-dependent; needs a fixed vanilla substitute.
 
 ## 10. Requested checks
@@ -1125,8 +1129,8 @@ All five are fixed since (rounds 2 and 3, below). An end-to-end year in DOSBox (
 on Berlin, Seattle and Como showed cash within ±1.2 % and population, track length and subsidiaries alike, but average
 share prices about 20 % higher than the remake with the game clock; the cause was the time term of `random_range`
 (rng.md "Nominal clock"). The CLI
-`sim run --map` reads only part of AV.DAT (histories, loan slots, land sum, vehicle value, milestone level stay at
-fresh values) and is therefore no longer the reference for whole-state comparisons.
+`sim run --map` builds its state with the game session's `start_new_game` since; the #55 runs below compare it with the
+whole state.
 
 **Long parity run, round 3 (2026-12-06, main 9e04cac: ships, Paris off-map read, fixes 1–3 and 5 above, nominal
 clock).** Same comparison on all 12 maps (10 CD maps, Como, Vancouver) for 5 game years or to the oracle's game end,
@@ -1147,6 +1151,18 @@ and population, track length and subsidiaries alike; the remaining spread is the
 with different T paths gives 537…589 (rng.md). Issue #51: the takeover inputs (phase, weekly A-IV volume, investor
 holding `5c31:D728`, first warning, takeover date) are identical week by week on Wien and Moskau with both clocks
 (Moskau takeover on day 243 / 257, Wien warnings from the first autumn and no takeover in 5 years).
+
+**Issue #55 (2026-12-06): factory production, factory demolition and every news id.** `sim run --map` (it now builds
+the whole state like the game session) against the oracle with the game clock, one state line per day as in round 3
+plus the bank / loan flags, the June-news year and the construction price words `DS:0x0F02`. News: `news_event(n)`
+injected before the same tick on both sides for every id 1…149 except the takeover 0x17 (#51), one id every 2 or 3 days,
+on Como and Vancouver (250 days, and again to their bankruptcy after 254…426 days) and Seattle (450 days), so follow-ups, effect ends, flag readers (turnover,
+loan rate, bank, June / October news) and the next year's June news run too. Factory demolition: `5388:18ce` in sell
+mode for category 0 at the same tick as the `subsidiary_sell` command, five sales per map on Seattle and Vancouver.
+Factory production ran in all of them (Seattle, Vancouver) and in round 3. Three rules came out, each fixed: the effect
+end clears only some flags (6.4), news 7 / 10 clear today's train income at once (6.3), and the October news 0x63
+comes on the first **Tuesday** (weekday word 1; [`main-loop.md`](main-loop.md) step 9). After the fixes all runs are
+identical every day.
 
 **Answers to the questions of the C++ port** (each in its section):
 1. News 3 does cost 500,000 units per showing (at most once a week): 6.3 and [`transport.md`](transport.md) 4.7.

@@ -133,8 +133,8 @@ state against the capture of the original, identical in every unmasked pixel.
 G6 status (2026-12-05): done. Windows 78 / 79 match the Como capture pixel for pixel (VERK, empty FABRIK); buy and
 sell (`sim/city/trading.hpp`) reproduce the original's runs in the Unicorn oracle (bookings, refusals, the sales limit,
 the construction-check quirk, the one draw of a buy); the session now loads and saves the subsidiary table (AV) and the
-window's choices (AV 0x017C…0x0182). Open: the track drag, a lock-step run of the factory demolition (no factory
-owned on Como).
+window's choices (AV 0x017C…0x0182). Open: the track drag. The factory demolition matches the original in a lock-step run
+(Seattle, Vancouver; issue #55).
 
 G10 status (2026-12-05): done for 93, 10, 11 + 15, 13, the text input 19 and the BMP export window 29 / 59 / 92 (ui.md 17); the pixels were checked against the captures by eye (no PNG reader in the tests, the captures are local), the behaviour by unit and app tests. Open: the music / effects volume row of Optionen (needs the G12 settings fields), the MUSIK buttons calling `audio()->play_music`, windows 20 / 21 / 22 / 27 (right-panel buttons, not System-menu windows), captures of window 19, 29 and banner 15 for the hypotheses of ui.md 17.
 
