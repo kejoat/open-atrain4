@@ -10,6 +10,9 @@
 // and at the end: undo of everything gives the template, redo of everything the final state, the journal replays to
 // the same state, the written set opens again to the same state, the validator runs (without the raw format-tier
 // commands it reports no format errors).
+// The unlimited catalogue (M9.16) is fuzzed too: strokes that paint many distinct stacks (beyond 511 the vanilla mode
+// refuses with catalogue_full and changes nothing), and switching the option (refused inside a transaction and, while
+// more than 511 stacks are in use, when switching off; a successful switch off compacts as one undo step).
 // Shared by the seeded Catch2 test (command_fuzz_test.cpp, CI and the sanitizer builds) and the libFuzzer target
 // (tests/fuzz/editor_commands_fuzz.cpp). No Catch2 here: a failure is returned as text.
 #include <algorithm>
@@ -64,6 +67,8 @@ struct Options {
     std::size_t max_ops = 64;
     // Full validator run after every n-th operation (it is the slowest check); 0 = only at the end.
     std::size_t validate_every = 0;
+    // The document starts with the unlimited catalogue on (M9.16).
+    bool unlimited = false;
 };
 
 namespace detail {
@@ -357,13 +362,30 @@ inline Command command(ByteReader& r, const Document& doc, bool raw) {
 inline std::optional<std::string> catalogue_error(const Document& doc) {
     tr::MapLayers m = doc.map();
     const std::vector<std::uint16_t> stored = m.dc;
+    const std::vector<std::uint16_t> stored_x = m.dcx;
     m.recount();
     for (std::size_t i = 0; i < stored.size(); ++i) {
         if (stored[i] != m.dc[i]) {
             return std::format("DC[{}] = {} but the recount gives {}", i, stored[i], m.dc[i]);
         }
     }
+    if (stored_x != m.dcx) {
+        return std::format("the {} counts of the rows from 512 on differ from the recount ({} rows)", stored_x.size(),
+                           m.dcx.size());
+    }
+    if (!doc.unlimited_catalogue() && doc.remake_only_catalogue()) {
+        return std::string("the map uses rows from 512 on with the unlimited catalogue off");
+    }
     return std::nullopt;
+}
+
+// A distinct stack for each i < 2048 (sprites below 0x80: no tower rules), as in unlimited_catalogue_test.cpp.
+inline std::string distinct_stack(std::int32_t i) {
+    Stack s{};
+    s.fill(tr::kNoSprite);
+    s[4] = static_cast<std::uint8_t>(i & 0x7F);
+    s[5] = static_cast<std::uint8_t>(0x10 + ((i >> 7) & 0x0F));
+    return stack_to_hex(s);
 }
 
 }  // namespace detail
@@ -374,6 +396,11 @@ inline std::optional<std::string> run_case(std::span<const std::uint8_t> input, 
                                            const Options& options = {}) {
     ByteReader r(input);
     auto doc = Document::create_blank(tables, 3, "FUZZ");
+    if (!doc->set_unlimited_catalogue(options.unlimited).ok()) {
+        return std::optional<std::string>("the blank template refused the unlimited catalogue option");
+    }
+    bool mode_changed = false;    // the unlimited catalogue was switched during the run
+    std::int32_t next_stack = 0;  // distinct_stack counter: every painted stack is new
     // hashes[k] = state after k applied undo steps (the history cursor).
     std::vector<std::string> hashes{doc->state_hash()};
     std::string txn_base;
@@ -458,6 +485,79 @@ inline std::optional<std::string> run_case(std::span<const std::uint8_t> input, 
                 }
                 continue;
             }
+            if (op == 5 && r.one_in(2)) {  // unlimited catalogue (M9.16)
+                const std::size_t cursor = doc->history().cursor();
+                const bool was_on = doc->unlimited_catalogue();
+                if (r.one_in(3)) {  // switch the option
+                    const bool on = r.one_in(2);
+                    const bool in_txn = doc->in_transaction();
+                    const Result res = doc->set_unlimited_catalogue(on);
+                    if (in_txn && on != was_on && res.refusal != Refusal::invalid_argument) {
+                        return fail("switching the unlimited catalogue inside a transaction was not refused");
+                    }
+                    if (!res.ok()) {
+                        if (doc->state_hash() != before || doc->history().cursor() != cursor ||
+                            doc->unlimited_catalogue() != was_on) {
+                            return fail("a refused switch of the unlimited catalogue (" + res.message +
+                                        ") changed the document");
+                        }
+                        if (!in_txn && res.refusal != Refusal::catalogue_full) {
+                            return fail("switching the unlimited catalogue off was refused for another reason: " +
+                                        res.message);
+                        }
+                        continue;
+                    }
+                    if (doc->unlimited_catalogue() != on) {
+                        return fail("the unlimited catalogue switch did not take");
+                    }
+                    mode_changed = mode_changed || on != was_on;
+                    if (doc->state_hash() == before) {
+                        if (doc->history().cursor() != cursor) {
+                            return fail("switching the unlimited catalogue made an undo step without a change");
+                        }
+                    } else {
+                        // Off with rows from 512 on: the catalogue is compacted as one undo step.
+                        if (on || doc->history().cursor() != cursor + 1) {
+                            return fail("a switch of the unlimited catalogue changed the files without one undo step");
+                        }
+                        hashes.resize(cursor + 1);
+                        hashes.push_back(doc->state_hash());
+                    }
+                } else {  // a stroke of distinct stacks: fills the catalogue, beyond 511 rows when unlimited
+                    // Past 511 stacks only with the unlimited catalogue (a big stroke costs hundreds of commands).
+                    const std::int32_t n = options.unlimited && r.one_in(8) ? r.in(400, 640) : r.in(1, 16);
+                    const bool own = !doc->in_transaction();
+                    if (own) {
+                        txn_base = before;
+                        txn_cursor = cursor;
+                    }
+                    doc->begin(std::format("fill {}", ops));
+                    for (std::int32_t i = 0; i < n; ++i) {
+                        const std::string at = doc->state_hash();
+                        const std::int32_t k = next_stack++ % 2048;
+                        const Command c =
+                            SetCellStack{.x = k % 128, .y = 2 + (k / 128) % 120, .stack = detail::distinct_stack(k)};
+                        const Result res = doc->execute(c);
+                        if (!res.ok() && doc->state_hash() != at) {
+                            return fail("refused " + to_string(c) + " (" + res.message + ") changed the document");
+                        }
+                        if (!res.ok() && res.refusal == Refusal::catalogue_full && doc->unlimited_catalogue() &&
+                            doc->map().cell_types() < sim::transport::kMaxCellTypes) {
+                            return fail("the unlimited catalogue refused a stack below its cap: " + res.message);
+                        }
+                    }
+                    (void)doc->commit();
+                    if (own) {
+                        if (auto e = stroke_committed()) {
+                            return e;
+                        }
+                    }
+                }
+                if (auto e = detail::catalogue_error(*doc)) {
+                    return fail("after an unlimited-catalogue step: " + *e);
+                }
+                continue;
+            }
             const Command c = detail::command(r, *doc, options.raw);
             if (op == 4) {  // dry run
                 if (std::holds_alternative<SimCommand>(c) || needs_format_tier(c)) {
@@ -522,15 +622,21 @@ inline std::optional<std::string> run_case(std::span<const std::uint8_t> input, 
                 }
             }
         }
-        // The journal replays to the same state.
+        // The journal replays to the same state. The unlimited-catalogue switch is a document setting, not a
+        // journaled command: after the mode changed the journal alone cannot reproduce the run.
         const std::string final_hash = doc->state_hash();
-        auto fresh = Document::create_blank(tables, 3, "FUZZ");
-        std::string error;
-        if (!replay(*fresh, doc->journal().entries(), &error)) {
-            return fail("journal replay failed: " + error);
-        }
-        if (fresh->state_hash() != final_hash) {
-            return fail("journal replay gives another state");
+        if (!mode_changed) {
+            auto fresh = Document::create_blank(tables, 3, "FUZZ");
+            if (!fresh->set_unlimited_catalogue(options.unlimited).ok()) {
+                return fail("the fresh document refused the unlimited catalogue option");
+            }
+            std::string error;
+            if (!replay(*fresh, doc->journal().entries(), &error)) {
+                return fail("journal replay failed: " + error);
+            }
+            if (fresh->state_hash() != final_hash) {
+                return fail("journal replay gives another state");
+            }
         }
         // Undo everything, then redo the applied steps (a redo tail may follow them).
         const std::size_t applied = doc->history().cursor();

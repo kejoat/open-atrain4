@@ -77,3 +77,15 @@ TEST_CASE("command fuzzing: random sequences with raw edits keep every invariant
         CHECK_FALSE(failure.has_value());
     }
 }
+
+TEST_CASE("command fuzzing: random sequences with the unlimited catalogue keep every invariant",
+          "[editor][fuzz][m916]") {
+    const auto t = tables();
+    for (std::uint64_t seed = 201; seed < 201 + cases(6); ++seed) {
+        const auto input = bytes(seed, 1200);
+        const auto failure =
+            oa4::editor::fuzz::run_case(input, t, {.raw = (seed % 2) == 0, .max_ops = 80, .unlimited = true});
+        INFO("seed " << seed << ": " << failure.value_or("ok"));
+        CHECK_FALSE(failure.has_value());
+    }
+}
