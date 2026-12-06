@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "oa4/mods/json_value.hpp"
+#include "oa4_test_paths.hpp"
 
 namespace fs = std::filesystem;
 using oa4::mods::ManifestResult;

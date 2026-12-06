@@ -9,6 +9,7 @@
 #include <sstream>
 #include <string>
 
+#include "oa4_test_paths.hpp"
 #include "scripting_test_util.hpp"
 
 using oa4::scripting::CallResult;

@@ -186,7 +186,11 @@ try {
     Import-VsEnvironment
     Initialize-Vcpkg
     if ($Action -in 'all', 'configure') {
-        $configureArgs = @('--preset', $Preset, '-B', $dir)
+        # Own vcpkg buildtrees/packages per build folder (as build.sh): the shared ones hold vcpkg-running.lock, which
+        # made parallel configures of several agents wait minutes for each other; finished ports still come from the
+        # shared binary cache.
+        $configureArgs = @('--preset', $Preset, '-B', $dir,
+            "-DVCPKG_INSTALL_OPTIONS=--x-buildtrees-root=$dir\vcpkg-buildtrees;--x-packages-root=$dir\vcpkg-packages")
         $launcher = Get-CompilerLauncher $dir
         if ($launcher) { $configureArgs += "-DCMAKE_CXX_COMPILER_LAUNCHER=$launcher" }
         elseif ($null -ne $launcher) { $configureArgs += '-UCMAKE_CXX_COMPILER_LAUNCHER' }

@@ -16,6 +16,7 @@
 #include "oa4/scripting/lua_hooks.hpp"
 #include "oa4/sim/economy.hpp"
 #include "oa4/sim/simulation.hpp"
+#include "oa4_test_paths.hpp"
 
 using namespace oa4;
 

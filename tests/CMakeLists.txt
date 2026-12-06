@@ -28,14 +28,10 @@ add_test(NAME oa4_tests.shuffled
 set_tests_properties(oa4_tests.shuffled PROPERTIES SKIP_REGULAR_EXPRESSION "shuffled run not requested" TIMEOUT 3600
                                                    LABELS shuffle)
 
-# Mod manifest samples (tests/mods/manifests/{good,bad,bad-semantic}), shared with scripts/ci/check_mod_schema.py.
-target_compile_definitions(oa4_tests PRIVATE OA4_MOD_SAMPLES_DIR="${PROJECT_SOURCE_DIR}/tests/mods/manifests")
-# Lua sandbox scripts with recorded expected output (tests/scripting/data), checked on every CI platform.
-target_compile_definitions(oa4_tests PRIVATE OA4_SCRIPTING_DATA_DIR="${PROJECT_SOURCE_DIR}/tests/scripting/data")
-# Lua test mods (tests/scripting/mods), e.g. the D11 sample "monthly subsidy" (M8.9).
-target_compile_definitions(oa4_tests PRIVATE OA4_SCRIPTING_MODS_DIR="${PROJECT_SOURCE_DIR}/tests/scripting/mods")
-# Sample mods for players (examples/mods, M8.15): loaded by tests/scripting/example_mods_test.cpp.
-target_compile_definitions(oa4_tests PRIVATE OA4_EXAMPLE_MODS_DIR="${PROJECT_SOURCE_DIR}/examples/mods")
+# Fixture folders of the repository (mod manifest samples, Lua sandbox data, Lua test mods, the sample mods) as macros
+# in a generated header (oa4_test_paths.hpp.in), included only by the tests that need them.
+configure_file(oa4_test_paths.hpp.in "${CMAKE_CURRENT_BINARY_DIR}/generated/oa4_test_paths.hpp" @ONLY)
+target_include_directories(oa4_tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 
 # libFuzzer targets for the inputs a mod or a foreign save controls (off by default; need clang with
 # -fsanitize=fuzzer): mod.json, zip packages, PNG and WAV assets, MUX videos, FLI/FLC animations, the save sidecar,

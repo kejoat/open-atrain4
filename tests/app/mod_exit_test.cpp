@@ -38,6 +38,7 @@
 #include "oa4/sim/mod_hooks.hpp"
 #include "oa4/sim/rule_set.hpp"
 #include "oa4/sim/transport/tables.hpp"
+#include "oa4_test_paths.hpp"
 
 #ifdef _WIN32
 #ifndef NOMINMAX
