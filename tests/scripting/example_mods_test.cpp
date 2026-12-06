@@ -13,8 +13,8 @@
 #include "../content/memory_layer.hpp"
 #include "../sim/sim_test_util.hpp"
 #include "../test_tmp.hpp"
-#include "oa4/mods/mod_texts.hpp"
 #include "oa4/mods/art_check.hpp"
+#include "oa4/mods/mod_texts.hpp"
 #include "oa4/mods/package.hpp"
 #include "oa4/mods/resolver.hpp"
 #include "oa4/mods/rule_patch.hpp"
@@ -217,7 +217,8 @@ TEST_CASE("sample mod loyalty_bonus: a save of version 1.0.0 is migrated", "[scr
     CHECK(saved[0].version == "1.1.0");
 }
 
-TEST_CASE("sample mod hd_colours: valid package, its true-colour HD sprite passes the art check", "[mods][sample][hd]") {
+TEST_CASE("sample mod hd_colours: valid package, its true-colour HD sprite passes the art check",
+          "[mods][sample][hd]") {
     const mods::Package folder = read_example("hd_colours");
     CHECK(folder.manifest->id == "hd_colours");
     const mods::Package zip = as_zip(folder);
