@@ -934,13 +934,26 @@ TYP: KI21000, KM/H: HOCH, ST: IN BEWG, PASSAGIERE 10, KOST 120, ERTRAG 1,280).
   from the far-pointer table `DS:0x0BB8`); then per cell (pitch 20 × 16) the number 1…30 (or 1…20 for buses) in the
   cell font `5c31:1B28`, colour **0xBB when the slot's record has bit 0 of byte +0x18 set, else 0x0F** (bit 0 is
   set by placing and cleared by removing, transport.md 6.2: the vehicle is on the map), cells right of the clip x are skipped. Event ids 0x164… follow vehicle n
-  (`1177:2f66`, 4.4).
+  (`1177:2f66`, 4.4). **All columns × rows cells are drawn**: a bus grid (odd kind) has no slot for 21…30, those
+  cells show a `-` (ASC08L, colour 0x0D, at x + 6) instead of the number *(code; capture panels/18, tools/07, 08)*.
+  The title is the padded 10-character string of `DS:0x0BB8` (`"   ZÜGE   "`, `"  BUSSE   "`) drawn from
+  x + 10 · columns − 42 *(code; captures tools/02, 03, 05, 08)*.
+- **Picking a vehicle moves the view** (`1177:2f66(w, slot)`, after the info is redrawn) *(code)*: only for a
+  vehicle on the map (bit 0 of the record's byte 0); the head car's (x, y, level = byte 4 & 15) becomes view
+  column x − (view columns · zoom) / 2 − 1 + ((32 − view x) / 32) · zoom (`DS:0x4B26 / 0x1B1C / 0x0ECA`) and row
+  y − 2 · level − (view rows · zoom) / 2 (`DS:0x4B24 / 0x1B18`, window 0's even for window 1), i.e. one column left of
+  the ZU STANDORT centring (13). The map is redrawn only when the view changed. Remake: `WindowContext::follow_vehicle`.
 - Vehicle info `1822:2026(kind, x, y, slot, …)`: labels from `DS:0x0BD4` (TYP:, KM/H:, ST:, PASSAGIERE:, GÜTER:,
   KOST:, ERTRAG:) with row offsets `DS:0x3840`, x offsets `DS:0x3838`, widths `DS:0x3848`; values from the AT record
   (`5c31:0x8A00 + 0x40 · slot`, [`transport.md`](transport.md) 4.1): model name (table `DS:0x0A3C` by model), speed class
   (`DS:0x038C` by byte +0x35: 0 / 1 / 2), state (`DS:0x034E` by byte +0x34), passengers (+0x2F), freight (+0x30, × 10
   and × 2), cost (+0x39/+0x3A, big-endian) and income (+0x37/+0x38), cost and income × 10 when `DS:0x0EEA` = 3; numbers
-  through `number_print` mode 1 (8.2), colours 0x0C (0x0F for kind 0x0D).
+  through `number_print` mode 1 (8.2), colours 0x0C (0x0F for kind 0x0D). At stage 3 (and in the tool windows,
+  argument 3) labels and values go through the tool branch: an **empty slot** (model 0) prints `DS:0x384F`
+  `"     -"` at x + 48 for KM/H, the load, KOST and ERTRAG (the names TYP / ST show `-------` from their tables);
+  otherwise the load by `28ad:066e` with suffix `'0'` (= none: mode 1, 6 cells), KOST and ERTRAG with suffix −1
+  (mode 0: the units cell, `,` separators and a sign, 6 cells, so 332 units show `3,320`) *(code; captures
+  panels/18, 19)*. The other branch (stage < 3, x − 0x30, no labels) prints a zero as `-` and nothing for KM/H of an empty slot.
 - **Refresh** *(code)*: the info is **not** redrawn by the clock or the simulation (the only other caller of
   `1822:2026` is the tool windows' info, `42b4:0a26`). It is redrawn by `3df6:1884` only when: a vehicle number is
   clicked (0x164…, also sets the followed vehicle), TRAIN / BUS is clicked, the info box is clicked (event 0xDF), the
@@ -964,7 +977,7 @@ TYP: KI21000, KM/H: HOCH, ST: IN BEWG, PASSAGIERE 10, KOST 120, ERTRAG 1,280).
   (`1822:2026`, stage 3) prints black on index 12 in ASC16L (14 rows): labels at x_sat + 7, rows y = 288 / 307 / 326
   (TYP, KM/H, ST) with values at x_sat + 48 (model, state: 7 characters) and + 56 (speed: 6 characters); second block
   GÜTER or PASSAGIERE at y 348 (value at 367), KOST at 386 (value in the same row), ERTRAG at 405 (value at 424);
-  values are right-aligned counts (mode 1, no units digit, no separator, 5 cells, last cell at x_sat + 96). The
+  values are right-aligned with the last cell at x_sat + 96 (formats above). The
   passengers value is load (+0x18 of the AT record) × 10, freight × 2; the AT offsets of this section are those of the
   far buffer (+0x18 = record byte 0), so `+0x2F` is the record's byte 0x17 (cars), `+0x30` the load, `+0x34` the
   state, `+0x35` the speed delay, `+0x37…0x3A` income and cost of the day.
@@ -1322,21 +1335,39 @@ slope variant the slope price of the level stored by the last preview (`DS:0x4BC
 `number_print` in the white-box form with its last cell at x 0x6C (108), y from the word table `DS:0x101E + 2k`
 (filled at run time), 11 cells for drags, 10 for slopes.
 
-Remake (G2a): the outline is XOR 0xFF over the diamond edges of the screen cells (hypothesis for the pixels); the drag
-outline and the slope footprint are shown, a straight variant shows no cursor before the press (capture tools/01).
-Open: the exact XOR outline of `1e54:0818`, the y table `DS:0x101E`, and the status texts per code.
+**Outline pixels** (`1e54:09c4` → `1e54:0c40`) *(code; verified: the hotel cursor of capture tools/19 pixel for
+pixel)*: one diamond around the w × h footprint with the cell's screen position (x, y): A = (x + 16, y − 1),
+B = (x + 15 − 16 w, y + 8 w − 1), C = (B.x + 16 h, B.y + 8 h), D = (x + 16 h + 15, y + 8 h − 1), i.e. one pixel above /
+left of the cells' outer corners; the lines A–B, B–C, C–D, D–A by `2965:3c8f` in **colour 2, mode 8 = XOR**, each line
+on its own (Bresenham), so a corner pixel that two lines share is XORed twice and keeps its colour. XOR 2 turns the map
+pixels into their palette neighbours: a thin dark outline on the grey roads. Drawing it again erases it. The shape word
+adds lines in colours 7 / 0x0C (slopes, station sides; not in the remake yet). At zoom 2 the corners are halved about
+the view origin. Remake: `MapToolWindow::cell_pixels`; a footprint that is not a rectangle in the diagonal coordinates
+(drags) is drawn cell by cell the same way (*hypothesis*). The drag outline and the slope footprint are shown, a
+straight variant shows no cursor before the press (capture tools/01). Open: the y table `DS:0x101E` and the status
+texts per code.
 
 **Building and land tools, hooks and hit ids** *(code: `1822:0d9a` -> `2282:1618`, `2282:166e`, `2282:1916`, `2282:361e`; hit ids by record order, 2.4)*:
 window 48 has the hits C 1000 / 1001 (BAUEN / ENTFERNEN), M 1002...1006 (the five tower rows), b 1007...1011 (the figure
 beside each row), C 1012...1014 (MITTEL / HOCH / GROSS = 0x3F4 + group). Hook of tools 10...19: the mode marks (entries
 0-1), tools 10...17 the variant icon (entries 2...count + 1, id 0x3EA + `DS:0x103C + 2k`), tool 18 the group mark
-(entries 12...14) and per row i the storeys word x 4 (`DS:0x0FE2 + 2 (5 G + i)`, at x 0x70, y 0x77 + 0x2F i) over the
-limit byte x 4 (`DS:0x01FE + 9 (2 + 5 G + i) + 0`, y 0x89 + 0x2F i); `2282:361e` draws the row pictures when the group
+(entries 12...14) and per row i the storeys word x 4 (`DS:0x0FE2 + 2 (5 G + i)`, y 0x77 + 0x2F i) over the
+limit byte x 4 (`DS:0x01FE + 9 (2 + 5 G + i) + 0`, y 0x89 + 0x2F i), each by `28ad:066e(value, 0x70, y, 0xBB, 5, 0,
+width 2, suffix 'E')`: the suffix maps to glyph 0x40 (an empty ASC16L cell) drawn opaque at x 0x70, then the number in
+mode 1 (ASC16L, 14 rows, black 0xBB on 0x0B, blank cells up to 2) with its last cell at 0x68; the fraction rule between
+the two numbers is part of the window and stays *(code; verified: all 15 office entries of the catalogue captures,
+pixel for pixel)*. The variant words `DS:0x103C + 2k` (k = 10…19) and the group `DS:0x0FDC` are game state (AV.DAT
+0x0106…0x0119 and 0x00C8): a fresh COMO game starts with HOTEL on MOTEL 1 (6) and BÜROHAUS on row 4 (3) *(verified
+in the original, 2026-12-06; the remake keeps them per run from 0, open)*; `2282:361e` draws the row pictures when the group
 changed (`DS:0x382E`). Window 49 prints the four counts of `1177:3630` at x 0x70, y 0x37 + 19 i
 (EIGEN, OFFEN, HUEGEL, AGRAR; `sim::city::land_overview`, the category survives cells that fit no test, *quirk*;
 HUEGEL is 0 in scenario 5 – the same routine as the Filialen LAND panel, `land_counts`).
 The price box shows "-" for a refused cell (captures tools/12, 17, 21), and also while the cursor is off the map,
-e.g. right after BAHNHOF / HALTESTELLE opened over the sub-menu (capture tools/04). **Price display** *(verified: captures)*: a
+e.g. right after BAHNHOF / HALTESTELLE opened over the sub-menu (capture tools/04). **Land tool hover** *(verified in
+the original, 2026-12-06, eight cells of a fresh COMO game)*: before a press the box shows the building tools' preview
+(`2282:04d6` → `2282:17a6`): 4 × `land_price(x, y, 1, 1)` of the cursor cell (12,000 where the click books 7,500 =
+2 × land_price × 5/4), and `-` where the click would count no cell (not `0`). Open: a water cell shows `-` in the
+original while the remake's land_buy counts it. **Price display** *(verified: captures)*: a
 building tool's price box is filled only while the cursor is over a map tile where the item fits; "-" = refused there;
 empty = no price before placing (track, road, tunnel, bridge, S-Bahn show it only while laying). The vehicle buy windows
 (ZUGAUSWAHL, BUSAUSWAHL) show picture, name, class, KAPAZITÄT, GRUNDTARIF and the price for the chosen WAGENANZAHL, but
@@ -1381,18 +1412,44 @@ The statistics part (BAHNHOF name, PASSAGIERE / FRACHT PRO MONAT, UMSATZRANG, ch
 station. The rows, the edits and the router are in transport.md 4.10; every button is the command `schedule_stop`
 (`schedule_months` for SPEZIAL), with the rows VERLÄNGERN inserted since the last rebuild in its `extend` field.
 
-**Remake (G3, 2026-12-05)** *(look: captures tools/02, 03, 05; behaviour: tests)*. `src/app/src/tools/vehicle_tools.cpp`,
-`schedule_tools.cpp`, `vehicle_ui.*`. Measured in the captures: the number grid of `P` 0–3 has a title box of
-columns × 20 − 1 by 20 (0x0B outline, 0xBF fill, title centred), cells from y + 22; the stop rows of 34 / 39 start at
-**screen** (40, 205) (window (24, 189)), pitch 19, cells name 112, platform 20, action 17, time 63, stop 64 px with
-one-pixel gaps; window 31's info labels at window x 7, TYP / KM/H / ST rows at y 179 + 19 i, load / KOST / ERTRAG
-from y 236, values at label x + 41 / + 49 / + 41 and the counts' last cell at + 89; the purchase price box prints its
-last cell at box x + 86 (capture: 1,398,600 for model 1 with 2 cars). The stop list is the route trace
-(`transport::stop_list`, 2026-12-05); the row cells show the station name, platform + 1, the action pictogram of
-`DS:0x4748` (DURCH rows: the pass marks in both time cells), the arrival hour (AB rows `--:--`) and the departure
-(one-hour rows `1ST`) like `36bd:12ac`; a click on the route map picks a station (`36bd:28de`). *Open:* the scroll
-bounds of `337a:02b8` (remake: top <= last index - 7, at most 20). Window 23's content (24 hour buttons at (12 + 28 h, 40 / 68)) and the
-positions of windows 23 (124, 166) and 28 (152, 166) are invented (no capture); the scroll track `P` 79 is open.
+**Remake (G3, 2026-12-05; positions from the code 2026-12-06)** *(look: captures tools/02, 03, 05, 07, 08 and a
+fresh-game ZUG-FAHRPLAN of the original, pixel for pixel but the cursor; behaviour: tests)*.
+`src/app/src/tools/vehicle_tools.cpp`, `schedule_tools.cpp`, `vehicle_ui.*`.
+
+- **Opening** (ui_get_event `2965:01e0`, events 0x104 / 0x109, while `DS:0x46FE` ≠ 0, i.e. outside windows 23 / 28):
+  the slot `DS:0x109E` (trains) / `DS:0x10A6` (buses, + 30) is set to the **first** bought vehicle whose head car
+  stands at x and y 1…124, every time; the right panel's choice plays no part. Without one the event is dropped
+  and nothing opens. A grid click (`36bd:082a`) takes a slot only under the same test *(code; verified: the original
+  opens on TRAIN 01 in a fresh COMO game and on TRAIN 02 when train 1 has left the map)*.
+- Number grid `P` 0–3: title box columns × 20 − 1 by 20 (0x0B outline, 0xBF fill), title and dashes as in section 10.
+- **Vehicle part** (`36bd:11c8`): load box `1822:1df0(model, 33, 122)` = box (x, y + 2)–(x + 80, y + 17) in 0xBF and
+  the class title of `DS:0x0BB8` (PASSAGIERE 1…30, S-BAHN 31…32, GÜTER 33…42, BUS 43…52, `----------` for an empty
+  slot) in 0x0B from x, glyph rows y + 4; the name `28ad:0a08` at (136, 126); `1822:2026(0, 24, 126, slot, 0x0D, 3)`:
+  labels at x 23, rows from y 146, pitch 19, over the rules of `P` 6 (`1822:1e9c`: three lines x + 1…x + 0x61 at
+  y + 19 / 38 / 57 in 0x0B). Window 31 / 36 (`42b4:0a26`): load box at (31, 173), info kinds 0 / 1 at (24, 177) and
+  (24, 234), i.e. labels at x 23, rows from 197 and 254, over `P` 7 (`1822:1ee2`, the steps of the load / KOST /
+  ERTRAG block); the fee by `number_print` with its last cell at x 104, y 402.
+- **Rows** (`36bd:12ac`, row r at y = 205 + 19 r): the five cells in 0x0B, an **empty row in 0x0F with a 0x0B
+  outline**; name (`28ad:0a08`) at x 48, platform (mode 1, 1 cell) at x 160, the times and `1ST` from x 200 / 264, all
+  glyph rows from y + 3; the action pictogram (two `2965:418f` glyphs `DS:0x4748`[flags] · 2 + 0x5E / 0x5F at x 174 /
+  182), the small marks `r` = **AV** after the arrival (x 242) and `t` = **DP** after the departure (x 306), from y + 1.
+  A DURCH row shows one pass mark `q` at x 179 instead of the pictogram and `qq qq` (`28ad:046c`, y + 1) in both time
+  cells. Then `1822:1326` marks the selected row.
+- **Scroll bar** (`337a:000e(24, 224, last index, 8, 9, top)` and `337a:02fa`): track x 24…36, y 225…335 in 0x0F with
+  the `P` 79 dots (series 9), rules above and below in 0x0B; thumb (`DS:0xAD1E` = 110 · 8 / last index high) in 0xBF
+  with a 0x90 outline at y = 335 − h when last − top = 8, else 225 + 110 · top / last.
+- **Statistics** (`36bd:1748`): name box (415, 27)–(575, 42) in 0xBF, the name from (415, 29); passengers and freight
+  by `28ad:00e6` (grey, units cell: **stat × 10** for both, 10 cells), the rank by `28ad:066e` (mode 1, 5 cells), last
+  cells at x 568, rows y 53 / 72 / 91 (buses: passengers 53, rank 72). For an empty row only the pictures change; the
+  name and the numbers stay.
+- The stop list is the route trace (`transport::stop_list`); at the same game time the remake's list equals the
+  original's (fresh COMO game, 00:20…02:40); the capture tools/05 differs only by the state of its pinned clock.
+  A click on the route map picks a station (`36bd:28de`). Window 23's content (24 hour buttons at (12 + 28 h, 40 / 68))
+  and the positions of windows 23 (124, 166) and 28 (152, 166) are invented (no capture; `36bd:00c2` draws 4 rows of
+  6 two-digit hours at (x + 16 + 58 i, y + 31 + 20 j), not used yet).
+- Purchase windows 32 / 37: price box last cell at box x + 83, glyph rows y + 3; TECHNISCHE ANGABEN name and type at
+  y 302, KAPAZITÄT and GRUNDTARIF values at 321 / 340 (2 below the `e` records' text) *(captures tools/03, 08)*.
+
 The pictures follow 16.4.1 (the station picture without the original's rest delay). The click level of the placement tool is the highest level with a track piece at (x, ys + 2L), else the
 ground level.
 
