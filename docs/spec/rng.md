@@ -121,6 +121,13 @@ the REST API to choose the regime.) With the game clock every company gets the s
 drift between about -320 and +492 per day instead of zero-mean noise. Only this noise draw matters: fixing T for the
 other draws of the routine leaves the level unchanged (Monte Carlo of 4.3).
 
+**One T path is one sample** *(verified: oracle, Seattle, first game year, 2026-12-06)*: with the original routines and
+the term following a fixed path the level is 581 (T +20 per day), 558 (+35), 564 (+35 from 4,000), 589 (+80 from
+4,000), 544 (+150), 573 (+72.8 from 10,000), 537 (+72.8 from 20,000), and 562 with the T samples of a vanilla DOSBox
+run whose own level was 587. With the nominal path the original routines give exactly the remake's 568 (session
+lock-step, [`city-and-market.md`](city-and-market.md) "round 3"), so a remake level a few per cent away from one
+vanilla run is the T path, not a rule difference.
+
 **Definition** (`Rng::nominal_clock_term`, `TermSource::nominal_clock`):
 
 ```

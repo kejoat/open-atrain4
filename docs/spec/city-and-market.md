@@ -1105,12 +1105,32 @@ Washington keep the same random stream, maps and prices for 5 years with a small
 5. The track-length milestone (`DS:0x0FBE`, `check_game_end`) also goes **down**: Washington starts with level 4 and track
    length 929 and drops to 3 on day 1; the remake's provisional rule only goes up.
 
-An end-to-end year in DOSBox (vanilla, so with real-time randomness) on Berlin, Seattle and Como shows cash within ±1.2 %
-and population, track length and subsidiaries alike, but average share prices about 20 % higher than the remake on almost
-every day on all three maps; the oracle (game-clock time term) matches the remake, so the time term of `random_range`
-(rng.md, ADR 0014 option C) is the likely cause (*hypothesis*; check with a `rng-gameclock` DOSBox run). The CLI
+All five are fixed since (rounds 2 and 3, below). An end-to-end year in DOSBox (vanilla, so with real-time randomness)
+on Berlin, Seattle and Como showed cash within ±1.2 % and population, track length and subsidiaries alike, but average
+share prices about 20 % higher than the remake with the game clock; the cause was the time term of `random_range`
+(rng.md "Nominal clock"). The CLI
 `sim run --map` reads only part of AV.DAT (histories, loan slots, land sum, vehicle value, milestone level stay at
 fresh values) and is therefore no longer the reference for whole-state comparisons.
+
+**Long parity run, round 3 (2026-12-06, main 9e04cac: ships, Paris off-map read, fixes 1–3 and 5 above, nominal
+clock).** Same comparison on all 12 maps (10 CD maps, Como, Vancouver) for 5 game years or to the oracle's game end,
+twice: with the game clock on both sides, and with the **nominal clock** on both sides (the oracle's term getter
+`113c:000e` returns `floor(S·7/720)`, S = ticks since the new game, rng.md). **Game clock: all 12 maps identical every
+day** (5 years on Berlin, Göteborg, Seattle, Barcelona, Wien, London, Washington; Moskau, Paris, Kaiman to their
+takeover, Como and Vancouver to their bankruptcy) except Washington's news memory for 12 weeks. **Nominal clock:**
+identical on Göteborg, Barcelona, London (5 years) and Moskau, Paris, Kaiman, Como (game end); five maps diverged, and
+four more original rules
+came out of it, each *verified: lock-step* and fixed: the CJ mark scan of `4d31:04c8` (6.4; Seattle, Washington), the
+unchecked MA address of the tower routines (1.12; Vancouver) and the car count 0 it can leave
+([`transport.md`](transport.md) 4.1), and `choose_type` with j = −1 (1.4; Wien, Berlin). After the fixes Washington, Seattle,
+Vancouver, Wien and Berlin run identical to the original over the re-run spans (Vancouver to its bankruptcy, Wien 700
+days, Berlin 1,370 days past its old divergence on day 1,350).
+An end-to-end year (vanilla DOSBox against `openA4 --headless` with the nominal clock) on Berlin, Seattle, Paris and Como
+gives average share prices within ±4.5 % (orig / remake: 597 / 589, 587 / 574, 590 / 617, 591 / 600), cash within ±1.1 %
+and population, track length and subsidiaries alike; the remaining spread is the original's own: the oracle on Seattle
+with different T paths gives 537…589 (rng.md). Issue #51: the takeover inputs (phase, weekly A-IV volume, investor
+holding `5c31:D728`, first warning, takeover date) are identical week by week on Wien and Moskau with both clocks
+(Moskau takeover on day 243 / 257, Wien warnings from the first autumn and no takeover in 5 years).
 
 **Answers to the questions of the C++ port** (each in its section):
 1. News 3 does cost 500,000 units per showing (at most once a week): 6.3 and [`transport.md`](transport.md) 4.7.
