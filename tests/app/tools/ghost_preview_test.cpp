@@ -496,7 +496,7 @@ TEST_CASE("ghost preview: the station tool shows the station semi-transparent, r
     REQUIRE_FALSE(ctx.last.result.ok());
     REQUIRE(ctx.last_free.has_picture());
     CHECK(check_ghost(ctx, outline, ctx.last_free, GhostStyle::place_refused, ctx.palette) > 50);
-    CHECK(count(ctx, kWhite) > count(plain, kWhite) + 200);  // the white box with its text
+    CHECK(count(ctx, kWhite) < count(plain, kWhite) + 200);  // no reason box on hover (the click's message box only)
     ctx.move(kOffMap);
     CHECK(diff(clean, ctx.map_area()) == std::string{});
 
@@ -508,9 +508,58 @@ TEST_CASE("ghost preview: the station tool shows the station semi-transparent, r
     PaletteMixer mix(ctx.palette);
     const render::Point centre = cell_point({38, 60});
     CHECK(ctx.fb.at({centre.x, centre.y + 1}) == mix.red(kMapFill));
-    CHECK(count(ctx, kWhite) > count(plain, kWhite) + 200);
+    CHECK(count(ctx, kWhite) < count(plain, kWhite) + 200);  // no reason box on hover
     ctx.move(kOffMap);
     CHECK(diff(clean, ctx.map_area()) == std::string{});
+}
+
+TEST_CASE("ghost preview: the ghost is drawn below the tool window, cut only by the window itself (#77)",
+          "[app][tools][ghost]") {
+    // The cursor sits just right of the tool window, far below it; the ghost reaches left of the window's right edge
+    // (x 128). The original's pick band (right of the window, whole height) must not clip it: below the window (y >
+    // 300) the ghost is drawn, only the window's own rectangle hides pixels.
+    constexpr std::int32_t kEdge = 128;
+    constexpr std::int32_t kBelow = 300;
+    int found = 0;
+    for (int cy = 0; cy < 100 && found == 0; ++cy) {
+        for (int cx = 0; cx < 100 && found == 0; ++cx) {
+            const tr::Cell site{cx, cy};
+            const render::Point at = cell_point(site);
+            if (at.x < kEdge || at.x > kEdge + 40 || at.y < kBelow + 40 || at.y > 400) {
+                continue;
+            }
+            PlainContext plain;
+            lay_station_track(plain.world, site);
+            open_station_tool(plain, 1);
+            plain.move(at);
+            const std::vector<std::uint8_t> outline = plain.pixels();
+
+            GhostContext ctx;
+            lay_station_track(ctx.world, site);
+            open_station_tool(ctx, 1);
+            ctx.move(at);
+            if (!ctx.last.has_picture()) {
+                continue;
+            }
+            PaletteMixer mix(ctx.palette);
+            int left_of_edge = 0;
+            for (std::int32_t y = 0; y < ctx.last.area.h; ++y) {
+                for (std::int32_t x = 0; x < ctx.last.area.w; ++x) {
+                    const render::Point c{ctx.last.area.x + x, ctx.last.area.y + y};
+                    const std::uint8_t a = ctx.last.after.at({x, y});
+                    if (c.x < kEdge && c.y > kBelow && a != ctx.last.before.at({x, y}) &&
+                        outline[static_cast<std::size_t>(c.y) * 640 + static_cast<std::size_t>(c.x)] == kMapFill) {
+                        ++left_of_edge;
+                        CHECK(ctx.fb.at(c) == mix.half(a, kMapFill));
+                    }
+                }
+            }
+            if (left_of_edge > 0) {
+                found = left_of_edge;
+            }
+        }
+    }
+    CHECK(found > 20);
 }
 
 TEST_CASE("ghost preview: in remove mode the station under the cursor is highlighted", "[app][tools][ghost]") {
@@ -599,7 +648,7 @@ TEST_CASE("ghost preview: the track tools show the start piece under the cursor 
         REQUIRE_FALSE(ctx.last.result.ok());
         REQUIRE(ctx.last_free.has_picture());
         CHECK(check_ghost(ctx, outline, ctx.last_free, GhostStyle::place_refused, ctx.palette) > 20);
-        CHECK(count(ctx, kWhite) > count(plain, kWhite) + 200);
+        CHECK(count(ctx, kWhite) < count(plain, kWhite) + 200);  // no reason box on hover
         ctx.move(kOffMap);
         CHECK(diff(clean, ctx.map_area()) == std::string{});
         CHECK(ctx.issued.empty());
@@ -618,8 +667,8 @@ TEST_CASE("ghost preview: the track tools show the start piece under the cursor 
         // The start check's message, the one a press shows (bridge: no free air at L >= 4; monorail: no monorail).
         CHECK(ctx.last.result.message_a == 0x14);
         CHECK((ctx.last.result.message_b == 0x4E || ctx.last.result.message_b == 0x4F));
-        CHECK(count(ctx, kWhite) > count(plain, kWhite) + 200);
-        CHECK(diff(clean, ctx.map_area()) != std::string{});  // the footprint in red
+        CHECK(count(ctx, kWhite) < count(plain, kWhite) + 200);  // no reason box on hover
+        CHECK(diff(clean, ctx.map_area()) != std::string{});     // the footprint in red
         ctx.move(kOffMap);
         CHECK(diff(clean, ctx.map_area()) == std::string{});
         CHECK(ctx.issued.empty());
@@ -744,7 +793,7 @@ TEST_CASE("ghost preview: VERGR / VERKL of the station window preview what the s
     // VERKL at the first stage is refused: no picture, the reason box beside the window.
     ctx.move({128 + 72 + 40, y0 + 104 + 10});
     REQUIRE_FALSE(ctx.last.result.ok());
-    CHECK(count(ctx, kWhite) > 200 + static_cast<int>(std::count(open.begin(), open.end(), kWhite)));
+    CHECK(count(ctx, kWhite) == static_cast<int>(std::count(open.begin(), open.end(), kWhite)));  // no reason box
     ctx.move({128 + 20, y0 + 50});
     CHECK(diff(open, ctx.pixels()) == std::string{});
 
@@ -883,7 +932,7 @@ TEST_CASE("ghost preview: a refused super-project line is red with the reason (S
     ctx.move(kProjectMapPoint);
     REQUIRE(ctx.last_net.has_picture());  // the line up to the tower, replayed on the level that runs farther
     CHECK(check_ghost(ctx, clean, ctx.last_net, GhostStyle::place_refused, ctx.palette) > 20);
-    CHECK(count(ctx, kWhite) > white + 200);  // the reason box
+    CHECK(count(ctx, kWhite) == white);  // no reason box on hover
     // The tower cell's diamond on the track level is tinted red.
     static const std::vector<std::uint8_t> mh(static_cast<std::size_t>(world::kMapCells), 0);
     const render::Diamond d = render::cell_diamond(*ctx.map_viewport(), mh, *cell, pv.cell_level + 1);

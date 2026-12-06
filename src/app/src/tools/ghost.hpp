@@ -11,10 +11,10 @@
 //   remove          the pixels that would disappear, tinted amber and mixed 50 % with what remains behind them
 //   remove_refused  the pixels that would disappear, tinted red
 //
-// A refusal also shows its reason in a small box beside the mouse: the original's message text (DIAL), or the remake's
-// own "not possible here" when the original has none. The 8-bit palette has no alpha: a mix is the palette entry
-// nearest to the mixed RGB colour, computed once per pair and kept for the palette (PaletteMixer); without a palette
-// (test contexts) every other pixel is drawn instead (a checkerboard dither).
+// A refusal shows only the red ghost; its reason is the message box of the click (as in the original). The 8-bit
+// palette has no alpha: a mix is the palette entry nearest to the mixed RGB colour, computed once per pair and kept for
+// the palette (PaletteMixer); without a palette (test contexts) every other pixel is drawn instead (a checkerboard
+// dither).
 #include <array>
 #include <cstdint>
 #include <optional>

@@ -395,9 +395,7 @@ private:
         const render::Point mouse = ctx.desktop().input().position();
         // The reason box beside the mouse on the map, or right of the window while the reduced map is hovered.
         plan.anchor = plan.exclude.contains(mouse) ? render::Point{plan.exclude.x + plan.exclude.w, mouse.y} : mouse;
-        if (!check.ok()) {
-            plan.reason = tools::reason_lines(ctx, check);
-        }
+        // No reason text on hover: the original shows its message only on the click (build -> show_message).
         OA4_LOG_TRACE("app", "super project {}: ghost flag {} P ({}, {}) L {} -> {}, {} red / {} amber cells", project_,
                       pick.flag, pick.p.x, pick.p.y, pv.level, sim::cmd::reason_name(check.reason), red.size(),
                       amber.size());

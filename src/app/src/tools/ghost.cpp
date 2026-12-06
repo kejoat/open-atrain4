@@ -111,7 +111,7 @@ std::optional<GhostPlan> plan_ghost(WindowContext& ctx, const sim::cmd::Command&
         return plan;
     }
     plan.style = remove ? GhostStyle::remove_refused : GhostStyle::place_refused;
-    plan.reason = reason_lines(ctx, p->result);
+    // No reason box on hover: the original shows its refusal message only after the click, as a message box.
     // The object itself, in red: the same command without the cash and material tests (the map editor's path).
     std::optional<MapPreview> q = ctx.preview_map(command, true, clip);
     if (q && q->result.ok() && q->has_picture()) {
