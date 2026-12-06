@@ -9,6 +9,7 @@
 #include <format>
 
 #include "oa4/core/log.hpp"
+#include "oa4/render/edge_fill.hpp"
 #include "sdl_error.hpp"
 
 namespace oa4::platform {
@@ -66,8 +67,15 @@ struct Window::Impl {
     render::Size texture_size{};
     bool texture_smooth = false;
     const render::Rgba32Image* uploaded = nullptr;  // the image the texture holds (partial uploads build on it)
-    bool imgui = false;                             // context + both backends ready
-    bool imgui_context = false;                     // partial set-up, for cleanup after a failed init
+    // Backdrop in the bars (set_backdrop): its own texture, uploaded when the generation changes.
+    const render::Rgba32Image* backdrop = nullptr;
+    std::uint64_t backdrop_generation = 0;
+    SDL_Texture* backdrop_texture = nullptr;
+    render::Size backdrop_size{};
+    std::uint64_t backdrop_uploaded = 0;
+    bool backdrop_valid = false;  // backdrop_texture holds backdrop_uploaded
+    bool imgui = false;           // context + both backends ready
+    bool imgui_context = false;   // partial set-up, for cleanup after a failed init
     bool imgui_platform = false;
     bool imgui_renderer = false;
     ImGuiStyle base_style{};  // unscaled, for set_ui_scale
@@ -97,6 +105,10 @@ struct Window::Impl {
         if (texture != nullptr) {
             SDL_DestroyTexture(texture);
             texture = nullptr;
+        }
+        if (backdrop_texture != nullptr) {
+            SDL_DestroyTexture(backdrop_texture);
+            backdrop_texture = nullptr;
         }
         if (renderer != nullptr) {
             SDL_DestroyRenderer(renderer);
@@ -137,6 +149,60 @@ struct Window::Impl {
             }
             texture_smooth = smooth;
         }
+    }
+
+    // Draws the backdrop into the bars around `dest`; false when there is none for this output size (then the caller
+    // clears to black).
+    bool draw_backdrop(render::Rect dest, int out_w, int out_h) {
+        if (backdrop == nullptr || backdrop->size != render::Size{out_w, out_h} ||
+            backdrop->bytes.size() != backdrop->pitch() * static_cast<std::size_t>(out_h) ||
+            (info.max_texture_size > 0 && (out_w > info.max_texture_size || out_h > info.max_texture_size))) {
+            return false;
+        }
+        const std::vector<render::Rect> bars = render::bar_rects({out_w, out_h}, dest);
+        if (backdrop_texture == nullptr || backdrop_size != backdrop->size) {
+            OA4_LOG_SCOPE("Window::draw_backdrop", "size={}x{}", out_w, out_h);
+            if (backdrop_texture != nullptr) {
+                SDL_DestroyTexture(backdrop_texture);
+            }
+            backdrop_texture =
+                SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, out_w, out_h);
+            backdrop_valid = false;
+            if (backdrop_texture == nullptr) {
+                detail::warn_sdl_error("SDL_CreateTexture", std::format("backdrop {}x{} renderer={} max={}", out_w,
+                                                                        out_h, info.name, info.max_texture_size));
+                return false;
+            }
+            backdrop_size = backdrop->size;
+            if (!SDL_SetTextureBlendMode(backdrop_texture, SDL_BLENDMODE_NONE) ||
+                !SDL_SetTextureScaleMode(backdrop_texture, SDL_SCALEMODE_NEAREST)) {
+                detail::warn_sdl_error("SDL_SetTexture*Mode", "backdrop");
+            }
+        }
+        if (!backdrop_valid || backdrop_uploaded != backdrop_generation) {
+            // Only the bars hold the fill (a new generation comes with every change of dest).
+            for (const render::Rect& bar : bars) {
+                const SDL_Rect rect{bar.x, bar.y, bar.w, bar.h};
+                const std::uint8_t* first = backdrop->bytes.data() +
+                                            static_cast<std::size_t>(bar.y) * backdrop->pitch() +
+                                            static_cast<std::size_t>(bar.x) * 4;
+                if (!SDL_UpdateTexture(backdrop_texture, &rect, first, static_cast<int>(backdrop->pitch()))) {
+                    detail::warn_sdl_error("SDL_UpdateTexture", std::format("backdrop {}x{}", out_w, out_h));
+                    return false;
+                }
+            }
+            backdrop_uploaded = backdrop_generation;
+            backdrop_valid = true;
+        }
+        // Only the bars: the opaque canvas covers the rest.
+        for (const render::Rect& bar : bars) {
+            const SDL_FRect r{static_cast<float>(bar.x), static_cast<float>(bar.y), static_cast<float>(bar.w),
+                              static_cast<float>(bar.h)};
+            if (!SDL_RenderTexture(renderer, backdrop_texture, &r, &r)) {
+                detail::warn_sdl_error("SDL_RenderTexture", "backdrop");
+            }
+        }
+        return true;
     }
 
     [[nodiscard]] float density() const {
@@ -401,6 +467,18 @@ bool Window::ui_wants_keyboard() const {
     return impl_->imgui && ImGui::GetIO().WantCaptureKeyboard;
 }
 
+void Window::set_backdrop(const render::Rgba32Image* image, std::uint64_t generation) {
+    if (image == nullptr && impl_->backdrop_texture != nullptr) {
+        // Not needed until the next title screen: free the (window-sized) texture.
+        SDL_DestroyTexture(impl_->backdrop_texture);
+        impl_->backdrop_texture = nullptr;
+        impl_->backdrop_valid = false;
+        OA4_LOG_DEBUG("platform", "backdrop texture released");
+    }
+    impl_->backdrop = image;
+    impl_->backdrop_generation = generation;
+}
+
 void Window::present(const render::Rgba32Image& canvas, const render::Presentation& where,
                      const std::vector<render::Rect>* changed) {
     SDL_Renderer* r = impl_->renderer;
@@ -412,7 +490,9 @@ void Window::present(const render::Rgba32Image& canvas, const render::Presentati
     const bool covers = has_canvas && SDL_GetCurrentRenderOutputSize(r, &out_w, &out_h) && where.dest.x <= 0 &&
                         where.dest.y <= 0 && where.dest.x + where.dest.w >= out_w &&
                         where.dest.y + where.dest.h >= out_h;
-    if (!covers && (!SDL_SetRenderDrawColor(r, 0, 0, 0, SDL_ALPHA_OPAQUE) || !SDL_RenderClear(r))) {
+    // Bars: the backdrop where one is set (title edge fill), else black.
+    if (!covers && !(has_canvas && out_w > 0 && impl_->draw_backdrop(where.dest, out_w, out_h)) &&
+        (!SDL_SetRenderDrawColor(r, 0, 0, 0, SDL_ALPHA_OPAQUE) || !SDL_RenderClear(r))) {
         detail::warn_sdl_error("SDL_RenderClear", impl_->info.name);
     }
     if (canvas.size.w > 0 && canvas.size.h > 0 && !where.dest.empty()) {

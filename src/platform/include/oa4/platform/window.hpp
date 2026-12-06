@@ -1,7 +1,9 @@
 #pragma once
 // The game window: SDL window + SDL_Renderer + one streaming texture for the RGBA canvas + Dear ImGui overlay
 // (tool UIs only, ADR 0001). Presentation: the canvas is drawn at the rectangle computed by
-// render::compute_presentation() (whole-number factor, nearest neighbour, centred, black bars), ImGui on top.
+// render::compute_presentation() (whole-number factor, nearest neighbour, centred, black bars or a backdrop picture),
+// ImGui on top.
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -95,6 +97,10 @@ public:
     // window picture, D6 (b)); a new texture or another image is always uploaded whole.
     void present(const render::Rgba32Image& canvas, const render::Presentation& where,
                  const std::vector<render::Rect>* changed = nullptr);
+    // A window-sized opaque picture shown in the bars around the canvas instead of black (the title edge fill,
+    // render/edge_fill.hpp); null = black bars. It must stay alive until the next set_backdrop; it is uploaded again
+    // only when `generation` changes. A picture of another size than the window is ignored (black).
+    void set_backdrop(const render::Rgba32Image* image, std::uint64_t generation);
 
 private:
     struct Impl;
