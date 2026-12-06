@@ -18,9 +18,9 @@
 #include "oa4/sim/bank.hpp"
 #include "oa4/sim/city/market.hpp"
 #include "oa4/sim/city/news.hpp"
-#include "oa4/world/game_tables.hpp"
 #include "oa4/sim/commands/execute.hpp"
 #include "oa4/sim/game_state.hpp"
+#include "oa4/world/game_tables.hpp"
 
 namespace oa4::app {
 
@@ -1329,8 +1329,7 @@ void GameApp::show_next_message() {
         }
         return;
     }
-    const formats::IndexedImage* image =
-        res_.ui.pictures != nullptr ? res_.ui.pictures->picture(n.picture) : nullptr;
+    const formats::IndexedImage* image = res_.ui.pictures != nullptr ? res_.ui.pictures->picture(n.picture) : nullptr;
     if (image == nullptr) {
         // The original stops with a file error here; the remake goes on with the message.
         OA4_LOG_ERROR("app", "news {:#04x}: picture {} is missing; only its message is shown", n.news, n.picture);

@@ -19,13 +19,13 @@
 
 namespace fs = std::filesystem;
 using namespace oa4::mods;
-using oa4::test::span_of;
 using oa4::test::generate_key;
 using oa4::test::LocalIndex;
 using oa4::test::mod_json;
 using oa4::test::ModTempDir;
 using oa4::test::read_text_file;
 using oa4::test::sign_text;
+using oa4::test::span_of;
 using oa4::test::TestKey;
 using oa4::test::write_text_file;
 using oa4::test::ZipBuilder;
@@ -191,13 +191,11 @@ TEST_CASE("signature verification fails closed", "[mods][index][signature][secur
 
     CHECK_FALSE(verify_minisign(span_of(data), sig, keys, backend, "index.json").has_value());
     // Without a backend nothing is accepted; no key is built in (no hosting, D4).
-    CHECK(verify_minisign(span_of(data), sig, keys, nullptr, "index.json")->find("not available") !=
-          std::string::npos);
+    CHECK(verify_minisign(span_of(data), sig, keys, nullptr, "index.json")->find("not available") != std::string::npos);
     CHECK(builtin_index_keys().empty());
     // Unknown key, changed data, changed trusted comment, signature of another file.
     const std::array others{other.pub};
-    CHECK(verify_minisign(span_of(data), sig, others, backend, "index.json")->find("unknown key") !=
-          std::string::npos);
+    CHECK(verify_minisign(span_of(data), sig, others, backend, "index.json")->find("unknown key") != std::string::npos);
     CHECK(verify_minisign(span_of("index bytez"), sig, keys, backend, "index.json")->find("does not match") !=
           std::string::npos);
     auto changed = sig;
@@ -310,7 +308,8 @@ TEST_CASE("the index client refuses tampering, rollback and expiry", "[mods][ind
     // Another URL starts without rollback state.
     auto cfg = li.config(2500);
     fs::copy_file(li.repo / "index.json", li.repo / "copy.json");
-    write_text_file(li.repo / "copy.json.minisig", sign_text(li.key, read_text_file(li.repo / "copy.json"), "copy.json"));
+    write_text_file(li.repo / "copy.json.minisig",
+                    sign_text(li.key, read_text_file(li.repo / "copy.json"), "copy.json"));
     cfg.url = path_to_file_url(li.repo / "copy.json");
     CHECK(load_cached_index(cfg).error == "no cached index for this URL");
     CHECK(refresh_index(cfg).index.has_value());

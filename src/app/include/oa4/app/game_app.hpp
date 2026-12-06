@@ -219,12 +219,12 @@ public:
     [[nodiscard]] bool picture_open() const noexcept { return picture_show_.is_open(); }
     // What waits to be shown, in order (the game stands still meanwhile): a picture show, a message box or both.
     struct Notice {
-        std::string picture{};      // full-screen picture first (news: NEWS<n>.256); empty = none
-        PaletteChoice palette{};    // the picture's palette, inside its 640x480 area
-        std::string clip{};         // played to the end before the wait (NEWS.VOC)
-        std::string animation{};    // RE_<n>.FLC played inside the picture (ui.md 3.2); empty = a still picture
-        bool wait = true;           // false: the picture stays under the message and goes with it (first-game intro)
-        unsigned news = 0;          // news id (logging, tests)
+        std::string picture{};    // full-screen picture first (news: NEWS<n>.256); empty = none
+        PaletteChoice palette{};  // the picture's palette, inside its 640x480 area
+        std::string clip{};       // played to the end before the wait (NEWS.VOC)
+        std::string animation{};  // RE_<n>.FLC played inside the picture (ui.md 3.2); empty = a still picture
+        bool wait = true;         // false: the picture stays under the message and goes with it (first-game intro)
+        unsigned news = 0;        // news id (logging, tests)
         std::optional<ui::ResolvedMessage> message{};
     };
     [[nodiscard]] std::size_t pending_messages() const noexcept;
@@ -388,16 +388,16 @@ private:
     std::unique_ptr<AppWindowContext> window_ctx_;
     [[nodiscard]] PaletteChoice screen_palette() const;
     std::optional<PaletteChoice> palette_override_;  // a window's own palette (Börse)
-    std::unique_ptr<VideoPlayer> video_;       // videos over the title screen (intro, game end)
-    std::optional<VideoEvent> pending_video_;  // the game-end video, played once the title screen is back
+    std::unique_ptr<VideoPlayer> video_;             // videos over the title screen (intro, game end)
+    std::optional<VideoEvent> pending_video_;        // the game-end video, played once the title screen is back
     std::deque<Notice> notices_;
     ui::PictureShow picture_show_;
     std::unique_ptr<formats::Flic> picture_flic_;  // the running show's animation (kept until the next show)
     ui::VoiceHooks picture_voice_;
     std::optional<PaletteChoice> picture_saved_override_;  // the palette override before the picture show
-    std::optional<ui::ResolvedMessage> picture_message_;    // shown when the picture show ends
-    bool picture_under_message_ = false;                    // the intro picture stays while its message is open
-    bool picture_music_ = false;                            // the show interrupted the music (restored on close)
+    std::optional<ui::ResolvedMessage> picture_message_;   // shown when the picture show ends
+    bool picture_under_message_ = false;                   // the intro picture stays while its message is open
+    bool picture_music_ = false;                           // the show interrupted the music (restored on close)
     // DS:0x255A after the program start: the first new game shows the intro and news 0x38; until then a loaded game
     // runs without the 1 April annual report (economy.md 12, 7).
     bool intro_pending_ = true;

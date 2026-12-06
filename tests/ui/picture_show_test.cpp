@@ -1,10 +1,11 @@
 // The news picture show (ui.md 3.1): picture over the saved background, clip first, the wait, Esc during the clip,
 // the stale abort flag with no clip, the intro's no-wait mode, and the animated variant (ui.md 3.2).
+#include "oa4/ui/picture_show.hpp"
+
 #include <catch2/catch_test_macros.hpp>
 #include <string>
 
 #include "../formats/flic_builder.hpp"
-#include "oa4/ui/picture_show.hpp"
 #include "ui_test_support.hpp"
 
 namespace {
@@ -150,7 +151,7 @@ TEST_CASE("animated show: frames every 18 ms at (270,90), the palette one step l
     CHECK_FALSE(show.update(s.d, 1'000));  // 18 ms: palette of frame 0, then frame 1
     CHECK(show.frames_shown() == 2);
     CHECK(show.palette()->colors[0] == formats::Rgb{255, 0, 0});  // 252 >> 2 = 63 -> 255
-    CHECK(show.palette()->colors[224] == formats::Rgb{5, 5, 5});   // entries 224..255 stay the picture's
+    CHECK(show.palette()->colors[224] == formats::Rgb{5, 5, 5});  // entries 224..255 stay the picture's
     CHECK(s.fb.at({80 + 270, 60 + 90}) == 10);
     CHECK_FALSE(show.update(s.d, 18'000));
     CHECK_FALSE(show.animating());  // the ring frame is not played
@@ -187,7 +188,8 @@ TEST_CASE("animated show: Esc during the clip ends it without a wait", "[ui][pic
     show.close(s.d);
 }
 
-TEST_CASE("animated show without sound: the frames run alone, Esc stops them, the waits follow", "[ui][picture][flic]") {
+TEST_CASE("animated show without sound: the frames run alone, Esc stops them, the waits follow",
+          "[ui][picture][flic]") {
     Setup s;
     const formats::Flic f = small_flic();
     PictureShow show;

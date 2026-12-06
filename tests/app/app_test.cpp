@@ -15,8 +15,8 @@
 #include <string_view>
 #include <vector>
 
-#include "../formats/mux_writer.hpp"
 #include "../formats/flic_builder.hpp"
+#include "../formats/mux_writer.hpp"
 #include "../test_tmp.hpp"
 #include "../ui/ui_test_support.hpp"
 #include "oa4/app/audio/sound_board.hpp"
@@ -968,8 +968,8 @@ TEST_CASE("news animation: RE_<n>.256 with RE_<n>.FLC over PLTJ.COL bank 3, unle
     fx.pics.add("RE_003.256", 640, 480, 63);
     fx.pics.add("NEWS0003.256", 640, 480, 73);
     fx.pics.files["RE_006.FLC"] =
-        flic(false, 4, 2, {{color(formats::flic_chunk::color_256, 0, {252, 0, 0}), brun_fill(4, 2, 9)},
-                           {brun_fill(4, 2, 10)}});
+        flic(false, 4, 2,
+             {{color(formats::flic_chunk::color_256, 0, {252, 0, 0}), brun_fill(4, 2, 9)}, {brun_fill(4, 2, 10)}});
     app::Settings settings;
     settings.messages = true;
     app::GameApp a(fx.resources(), fx.config(), settings);
@@ -1431,9 +1431,9 @@ TEST_CASE("rule pages: System menu entries at Classic 640x480, new game stores o
     CHECK(fb.at({w.x + 452, w.y + 222}) == ui::colour::grey);
     CHECK(fb.at({w.x + 300, w.y + 200}) == ui::colour::grey);        // ninth row: the last economy fix
     CHECK(fb.at({w.x + 300, w.y + 220}) == ui::colour::light_grey);  // tenth row: the next heading
-    CHECK(fb.at({w.x + 40, w.y + 275}) == ui::colour::grey);   // "Fix all"
-    CHECK(fb.at({w.x + 210, w.y + 275}) == ui::colour::grey);  // "None"
-    CHECK(fb.at({w.x + 340, w.y + 275}) == ui::colour::grey);  // OK
+    CHECK(fb.at({w.x + 40, w.y + 275}) == ui::colour::grey);         // "Fix all"
+    CHECK(fb.at({w.x + 210, w.y + 275}) == ui::colour::grey);        // "None"
+    CHECK(fb.at({w.x + 340, w.y + 275}) == ui::colour::grey);        // OK
 
     // Single toggle, Fix all, None, then a toggle by the keyboard-independent mouse path again.
     click(a, {w.x + 300, w.y + 60});
@@ -1753,10 +1753,10 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     click(a, {o.x + 387 + 5, o.y + 295 + 10});
     a.input().mouse_move({620, 470});
     a.frame(0);
-    CHECK(fb.at({o.x + 8 + 2, o.y + 224 + 2}) == 0xCB);  // smooth scrolling ON, now in the first shown row
-    CHECK(fb.at({o.x + 8 + 2, o.y + 298 + 2}) == 0xCB);  // BAUVORSCHAU EIN (on by default)
+    CHECK(fb.at({o.x + 8 + 2, o.y + 224 + 2}) == 0xCB);         // smooth scrolling ON, now in the first shown row
+    CHECK(fb.at({o.x + 8 + 2, o.y + 298 + 2}) == 0xCB);         // BAUVORSCHAU EIN (on by default)
     CHECK(fb.at({o.x + 198 + 93 + 2, o.y + 298 + 2}) == 0xCB);  // auto-connect off
-    click(a, {o.x + 8 + 93 + 20, o.y + 298 + 5});  // BAUVORSCHAU AUS
+    click(a, {o.x + 8 + 93 + 20, o.y + 298 + 5});               // BAUVORSCHAU AUS
     CHECK_FALSE(a.settings().extras.ghost_preview);
     CHECK_FALSE(a.settings().extras.auto_connect);
     click(a, {o.x + 198 + 20, o.y + 298 + 5});  // auto-connect of slopes ON
@@ -1766,9 +1766,9 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     a.wheel(0, -3, false, {o.x + 100, o.y + 250});  // kept at the end
     a.input().mouse_move({620, 470});
     a.frame(0);
-    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 298 + 2}) == 0xCB);  // build over off
+    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 298 + 2}) == 0xCB);                 // build over off
     CHECK(fb.at({o.x + 198 + 2, o.y + 298 + 2}) == ui::colour::light_grey);  // nothing beside it
-    CHECK(fb.at({o.x + 387 + 6, o.y + 294 - 2}) == ui::colour::white);  // the thumb at the bottom
+    CHECK(fb.at({o.x + 387 + 6, o.y + 294 - 2}) == ui::colour::white);       // the thumb at the bottom
     CHECK_FALSE(a.settings().extras.build_over);
     click(a, {o.x + 8 + 20, o.y + 298 + 5});  // build over ON (section 8, left button)
     CHECK(a.settings().extras.build_over);

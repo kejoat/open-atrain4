@@ -550,13 +550,13 @@ struct SetViewLevel {  // the active map window's level: town growth's cell_free
     }
 };
 
-using Command = std::variant<BankOpen, LoanTake, LoanRepay, VehicleBuy, VehicleSell, VehiclePlace, VehicleRemove,
-                             VehicleReverse, ScheduleSet, ScheduleMonths, TrackDrag, StationTool, StationStage, LandBuy,
-                             LandSell, Demolish, SharesBuy, SharesSell, SetSpeed, SetPause, SetFastForward,
-                             SetViewLevel, TrackSlope, BuildingPlace, BuildingRemove, ReportOpen, SubsidiaryMarketOpen,
-                             GrowthOpen, SubsidiaryBuy, SubsidiarySell, SuperProjectStart, SetName, StockOpen,
-                             StockClose, ScheduleStop, VehicleRename, StationRename, BuildingReplace, SuperProjectPick,
-                             SuperProjectOpen>;
+using Command =
+    std::variant<BankOpen, LoanTake, LoanRepay, VehicleBuy, VehicleSell, VehiclePlace, VehicleRemove, VehicleReverse,
+                 ScheduleSet, ScheduleMonths, TrackDrag, StationTool, StationStage, LandBuy, LandSell, Demolish,
+                 SharesBuy, SharesSell, SetSpeed, SetPause, SetFastForward, SetViewLevel, TrackSlope, BuildingPlace,
+                 BuildingRemove, ReportOpen, SubsidiaryMarketOpen, GrowthOpen, SubsidiaryBuy, SubsidiarySell,
+                 SuperProjectStart, SetName, StockOpen, StockClose, ScheduleStop, VehicleRename, StationRename,
+                 BuildingReplace, SuperProjectPick, SuperProjectOpen>;
 
 [[nodiscard]] std::string_view name(const Command& c) noexcept;
 // "loan_take amount=1000 term=2" for logs and journals.

@@ -30,7 +30,7 @@ struct Chunk {
 
 // A FLIC file: header, an optional FLC prefix record, then one frame record per chunk list.
 inline Bytes flic(bool flc, std::uint16_t w, std::uint16_t h, const std::vector<std::vector<Chunk>>& frames,
-           std::uint16_t frame_count = 0, bool prefix = false) {
+                  std::uint16_t frame_count = 0, bool prefix = false) {
     Bytes b(128, 0);
     put16(b, 4, flc ? Flic::kMagicFlc : Flic::kMagicFli);
     put16(b, 6, frame_count != 0 ? frame_count : static_cast<std::uint16_t>(frames.size()));

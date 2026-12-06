@@ -341,8 +341,8 @@ std::unique_ptr<GameSession> GameSession::new_game(const fs::path& folder, unsig
     sim::RuleOptions rules = rules_in;
     OA4_LOG_SCOPE("GameSession::new_game", "folder={} scenario={} transport={}", folder.string(), scenario,
                   tables != nullptr);
-    return new_game(read_set(folder, save::SetKind::map), folder.string(), scenario, tables, rules, patch, mods,
-                    bases, first_of_run);
+    return new_game(read_set(folder, save::SetKind::map), folder.string(), scenario, tables, rules, patch, mods, bases,
+                    first_of_run);
 }
 
 std::unique_ptr<GameSession> GameSession::new_game(save::SaveSet files, const std::string& origin, unsigned scenario,
