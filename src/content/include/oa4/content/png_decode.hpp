@@ -15,6 +15,16 @@
 namespace oa4::content {
 
 inline constexpr std::uint32_t kMaxPngSide = 4096;  // mod art is at most screen sized; guards allocations
+inline constexpr std::uint64_t kMaxPngPixels = std::uint64_t{kMaxPngSide} * kMaxPngSide;
+
+// What the caller expects, checked against IHDR before any image data is inflated or allocated: a caller that knows
+// the size (a replacement for an original picture) passes it, every other caller a pixel budget. A crafted header
+// can then no longer make the decoder allocate width * height * 4 bytes for a file of a few bytes.
+struct PngExpect {
+    std::uint32_t width = 0;                   // 0 = any width
+    std::uint32_t height = 0;                  // 0 = any height
+    std::uint64_t max_pixels = kMaxPngPixels;  // width * height at most
+};
 
 // NOLINTBEGIN(readability-redundant-member-init): GCC -Wmissing-field-initializers needs them for designated init
 struct DecodedPng {
@@ -31,8 +41,10 @@ struct DecodedPng {
 };
 // NOLINTEND(readability-redundant-member-init)
 
-// Throws formats::FormatError naming `what`, the chunk and the values: not a PNG, CRC mismatch, an unsupported colour
-// type, bit depth or interlace method, a side above kMaxPngSide, damaged image data.
-[[nodiscard]] DecodedPng decode_png(std::span<const std::uint8_t> bytes, const std::string& what);
+// Throws formats::FormatError naming `what`, the chunk and the values: not a PNG, CRC mismatch, a second IHDR, an
+// unsupported colour type, bit depth or interlace method, a side above kMaxPngSide, a size other than `expect` or
+// above its pixel budget, damaged image data. The output buffer grows with the data actually inflated.
+[[nodiscard]] DecodedPng decode_png(std::span<const std::uint8_t> bytes, const std::string& what,
+                                    const PngExpect& expect = {});
 
 }  // namespace oa4::content

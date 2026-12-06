@@ -28,7 +28,8 @@ std::vector<PackageError> check_hd_art(const Package& package, const PackageLimi
             continue;
         }
         try {
-            const content::DecodedPng png = content::decode_png(bytes, "PNG");
+            const content::DecodedPng png =
+                content::decode_png(bytes, "PNG", {.max_pixels = content::hd_art_pixel_budget(parsed->scale)});
             const bool sprite = parsed->kind == content::HdArtPath::Kind::sprite;
             if (const auto problem = content::check_hd_png(png, parsed->scale, sprite)) {
                 out.push_back({.file = f.path, .message = *problem});

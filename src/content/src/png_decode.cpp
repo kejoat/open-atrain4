@@ -6,6 +6,7 @@
 #include <array>
 #include <cstdlib>
 #include <format>
+#include <string>
 #include <string_view>
 
 #include "oa4/formats/error.hpp"
@@ -22,24 +23,36 @@ std::uint32_t be32(std::span<const std::uint8_t> b, std::size_t at) {
            (static_cast<std::uint32_t>(b[at + 2]) << 8U) | b[at + 3];
 }
 
-// Inflates exactly `expected` bytes; more or fewer is an error.
+// Inflates exactly `expected` bytes; more or fewer is an error. The buffer grows with what zlib produces (doubling,
+// from 64 KiB), so a header that promises a large image with little data behind it costs little memory.
 std::vector<std::uint8_t> inflate_exact(std::span<const std::uint8_t> zdata, std::size_t expected,
                                         const std::string& what) {
-    std::vector<std::uint8_t> out(expected + 1);  // one spare byte detects too much data
+    constexpr std::size_t kFirstStep = std::size_t{64} * 1024;
+    std::vector<std::uint8_t> out;  // up to expected + 1: the spare byte detects too much data
     z_stream zs{};
     if (inflateInit(&zs) != Z_OK) {
         throw FormatError(std::format("{}: zlib init failed", what));
     }
     zs.next_in = const_cast<Bytef*>(zdata.data());  // zlib's API is not const-correct; it does not write
     zs.avail_in = static_cast<uInt>(zdata.size());
-    zs.next_out = out.data();
-    zs.avail_out = static_cast<uInt>(out.size());
-    const int rc = inflate(&zs, Z_FINISH);
-    const std::size_t produced = out.size() - zs.avail_out;
+    std::size_t produced = 0;
+    int rc = Z_OK;
+    while (rc == Z_OK) {
+        if (produced == out.size()) {
+            if (out.size() > expected) {
+                break;  // the spare byte is filled: more data than the header describes
+            }
+            out.resize(std::min(expected + 1, std::max(kFirstStep, out.size() * 2)));
+        }
+        zs.next_out = out.data() + produced;
+        zs.avail_out = static_cast<uInt>(out.size() - produced);
+        rc = inflate(&zs, Z_NO_FLUSH);
+        produced = out.size() - zs.avail_out;
+    }
     inflateEnd(&zs);
     if (rc != Z_STREAM_END || produced != expected) {
-        throw FormatError(std::format("{}: image data is damaged (zlib status {}, {} bytes, expected {})", what, rc,
-                                      produced, expected));
+        throw FormatError(std::format("{}: image data is damaged (zlib status {}, {}{} bytes, expected {})", what, rc,
+                                      produced > expected ? "more than " : "", std::min(produced, expected), expected));
     }
     out.resize(expected);
     return out;
@@ -58,7 +71,7 @@ std::uint8_t paeth(std::uint8_t a, std::uint8_t b, std::uint8_t c) {
 
 }  // namespace
 
-DecodedPng decode_png(std::span<const std::uint8_t> bytes, const std::string& what) {
+DecodedPng decode_png(std::span<const std::uint8_t> bytes, const std::string& what, const PngExpect& expect) {
     static constexpr std::array<std::uint8_t, 8> kSignature{0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
     if (bytes.size() < 8 || !std::equal(kSignature.begin(), kSignature.end(), bytes.begin())) {
         throw FormatError(std::format("{}: not a PNG file", what));
@@ -83,6 +96,10 @@ DecodedPng decode_png(std::span<const std::uint8_t> bytes, const std::string& wh
             throw FormatError(std::format("{}: chunk {} at offset {} has a wrong CRC", what, type, at));
         }
         if (type == "IHDR") {
+            // A second IHDR would change size and colour type after PLTE / tRNS were checked against the first.
+            if (have_header) {
+                throw FormatError(std::format("{}: second IHDR chunk at offset {}", what, at));
+            }
             if (length != 13) {
                 throw FormatError(std::format("{}: IHDR has {} bytes, expected 13", what, length));
             }
@@ -112,6 +129,15 @@ DecodedPng decode_png(std::span<const std::uint8_t> bytes, const std::string& wh
             if (width == 0 || height == 0 || width > kMaxPngSide || height > kMaxPngSide) {
                 throw FormatError(
                     std::format("{}: size {} x {}, allowed 1..{} per side", what, width, height, kMaxPngSide));
+            }
+            if ((expect.width != 0 && width != expect.width) || (expect.height != 0 && height != expect.height)) {
+                throw FormatError(std::format("{}: size {} x {}, expected {} x {}", what, width, height,
+                                              expect.width != 0 ? std::to_string(expect.width) : std::string{"any"},
+                                              expect.height != 0 ? std::to_string(expect.height) : std::string{"any"}));
+            }
+            if (std::uint64_t{width} * height > expect.max_pixels) {
+                throw FormatError(std::format("{}: size {} x {} = {} pixels, at most {} allowed here", what, width,
+                                              height, std::uint64_t{width} * height, expect.max_pixels));
             }
             have_header = true;
         } else if (!have_header) {

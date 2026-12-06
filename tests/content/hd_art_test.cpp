@@ -115,7 +115,7 @@ TEST_CASE("Replacements: HD sprites and pictures, indexed and true colour", "[co
     CHECK(tcs->image.colours[1] == formats::pack_true_colour({.r = 200, .g = 10, .b = 10}));
 
     CHECK_FALSE(r.hd_sprite(4, sprite, pal, 3));  // 96 x 9 for 32 x 2 at 3x
-    CHECK(r.rejections().back().reason == "size 96 x 9; at 3x the original's 32 x 2 is 96 x 6");
+    CHECK(r.rejections().back().reason.ends_with("size 96 x 9, expected 96 x 6"));
     CHECK_FALSE(r.hd_sprite(5, sprite, pal, 2));  // none
     CHECK_FALSE(r.hd_sprite(3, sprite, pal, 1));  // 1x is not HD art
 

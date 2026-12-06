@@ -19,6 +19,8 @@ using formats::IndexedImage;
 using formats::Palette;
 using formats::Rgb;
 
+constexpr std::uint64_t kMaxPalettePngPixels = std::uint64_t{1024} * 1024;
+
 std::uint8_t to_6bit(std::uint8_t v) {
     return static_cast<std::uint8_t>((v * 63U + 127U) / 255U);
 }
@@ -226,15 +228,15 @@ std::optional<ReplacementSource> Replacements::first_valid(std::string_view path
 std::optional<ImageReplacement> Replacements::picture(std::string_view file, const IndexedImage& original,
                                                       const Palette& palette) {
     ImageReplacement out;
-    auto source = first_valid(picture_replacement_path(file), file,
-                              [&](std::span<const std::uint8_t> bytes, const std::string& label) {
-                                  DecodedPng png = decode_png(bytes, label);
-                                  auto problem = check_indexed(png, original.width, original.height, palette);
-                                  if (!problem) {
-                                      out.image = std::move(png.image);
-                                  }
-                                  return problem;
-                              });
+    auto source = first_valid(
+        picture_replacement_path(file), file, [&](std::span<const std::uint8_t> bytes, const std::string& label) {
+            DecodedPng png = decode_png(bytes, label, {.width = original.width, .height = original.height});
+            auto problem = check_indexed(png, original.width, original.height, palette);
+            if (!problem) {
+                out.image = std::move(png.image);
+            }
+            return problem;
+        });
     if (!source) {
         return std::nullopt;
     }
@@ -248,7 +250,8 @@ std::optional<PaletteReplacement> Replacements::palette(std::string_view file, s
     auto source =
         first_valid(palette_replacement_path(file, bank), what,
                     [&](std::span<const std::uint8_t> bytes, const std::string& label) -> std::optional<std::string> {
-                        const DecodedPng png = decode_png(bytes, label);
+                        // Only the PLTE matters; the budget keeps a huge header from costing memory.
+                        const DecodedPng png = decode_png(bytes, label, {.max_pixels = kMaxPalettePngPixels});
                         if (png.color_type != 3 || png.palette.size() != Palette::kColors) {
                             return std::format(
                                 "a palette must be an indexed PNG with 256 palette entries; "
@@ -277,7 +280,7 @@ std::optional<ImageReplacement> Replacements::sprite(std::size_t sprite_id, cons
     auto source = first_valid(
         sprite_replacement_path(sprite_id), std::format("sprite {}", sprite_id),
         [&](std::span<const std::uint8_t> bytes, const std::string& label) -> std::optional<std::string> {
-            DecodedPng png = decode_png(bytes, label);
+            DecodedPng png = decode_png(bytes, label, {.width = original.image.width, .height = original.image.height});
             if (auto problem = check_indexed(png, original.image.width, original.image.height, palette)) {
                 return problem;
             }
@@ -310,15 +313,12 @@ std::optional<HdArtReplacement> Replacements::hd_art(const std::string& path, co
             if (original.width == 0 || original.height == 0) {
                 return std::string{"the original is empty (nothing is drawn there)"};
             }
-            DecodedPng png = decode_png(bytes, label);
+            // The size is checked against the header before anything is inflated (an HD PNG may be up to
+            // 4096 x 4096 RGBA, 64 MiB, for a sprite of a few hundred pixels).
+            const auto k = static_cast<std::uint32_t>(scale);
+            DecodedPng png = decode_png(bytes, label, {.width = original.width * k, .height = original.height * k});
             if (auto problem = check_hd_png(png, scale, sprite)) {
                 return problem;
-            }
-            const auto k = static_cast<std::uint32_t>(scale);
-            if (png.image.width != original.width * k || png.image.height != original.height * k) {
-                return std::format("size {} x {}; at {}x the original's {} x {} is {} x {}", png.image.width,
-                                   png.image.height, k, original.width, original.height, original.width * k,
-                                   original.height * k);
             }
             if (png.true_colour()) {
                 out.image =
@@ -362,33 +362,29 @@ std::optional<formats::BitmapFont> Replacements::font(std::string_view file, con
     const std::uint32_t sheet_w = kPerRow * cell_w;
     const std::uint32_t sheet_h = (glyphs + kPerRow - 1) / kPerRow * cell_h;
     std::vector<std::uint8_t> rows;
-    auto source = first_valid(
-        font_replacement_path(file), file,
-        [&](std::span<const std::uint8_t> bytes, const std::string& label) -> std::optional<std::string> {
-            const DecodedPng png = decode_png(bytes, label);
-            if (png.bit_depth != 1) {
-                return std::format("bit depth {}; a font sheet is a 1-bit PNG", png.bit_depth);
-            }
-            if (png.image.width != sheet_w || png.image.height != sheet_h) {
-                return std::format("size {} x {}; {} glyphs of {} x {} in rows of {} need {} x {}", png.image.width,
-                                   png.image.height, glyphs, cell_w, cell_h, kPerRow, sheet_w, sheet_h);
-            }
-            rows.assign(std::size_t{glyphs} * cell_h, 0);
-            for (std::uint32_t g = 0; g < glyphs; ++g) {
-                const std::uint32_t gx = g % kPerRow * cell_w;
-                const std::uint32_t gy = g / kPerRow * cell_h;
-                for (std::uint32_t y = 0; y < cell_h; ++y) {
-                    std::uint8_t bits = 0;
-                    for (std::uint32_t x = 0; x < cell_w; ++x) {
-                        if (png.image.pixels[std::size_t{gy + y} * sheet_w + gx + x] != 0) {
-                            bits = static_cast<std::uint8_t>(bits | (0x80U >> x));
+    auto source =
+        first_valid(font_replacement_path(file), file,
+                    [&](std::span<const std::uint8_t> bytes, const std::string& label) -> std::optional<std::string> {
+                        const DecodedPng png = decode_png(bytes, label, {.width = sheet_w, .height = sheet_h});
+                        if (png.bit_depth != 1) {
+                            return std::format("bit depth {}; a font sheet is a 1-bit PNG", png.bit_depth);
                         }
-                    }
-                    rows[std::size_t{g} * cell_h + y] = bits;
-                }
-            }
-            return std::nullopt;
-        });
+                        rows.assign(std::size_t{glyphs} * cell_h, 0);
+                        for (std::uint32_t g = 0; g < glyphs; ++g) {
+                            const std::uint32_t gx = g % kPerRow * cell_w;
+                            const std::uint32_t gy = g / kPerRow * cell_h;
+                            for (std::uint32_t y = 0; y < cell_h; ++y) {
+                                std::uint8_t bits = 0;
+                                for (std::uint32_t x = 0; x < cell_w; ++x) {
+                                    if (png.image.pixels[std::size_t{gy + y} * sheet_w + gx + x] != 0) {
+                                        bits = static_cast<std::uint8_t>(bits | (0x80U >> x));
+                                    }
+                                }
+                                rows[std::size_t{g} * cell_h + y] = bits;
+                            }
+                        }
+                        return std::nullopt;
+                    });
     if (!source) {
         return std::nullopt;
     }

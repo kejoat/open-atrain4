@@ -104,6 +104,12 @@ struct Rejection {
 // The checks of an HD PNG that need no original (mod validate): colour type, alpha only 0 or 255 (sprites) or 255
 // (pictures), no colour key, both sides a multiple of `scale`, sprites 32 * scale wide, indices inside the palette.
 [[nodiscard]] std::optional<std::string> check_hd_png(const DecodedPng& png, std::int32_t scale, bool sprite);
+// Pixel budget of one HD PNG when the original is not at hand (mod validate): the full 640 x 480 screen at `scale`
+// (a 4x full-screen picture is 2560 x 1920). Passed to decode_png so a crafted header is refused before inflating.
+[[nodiscard]] constexpr std::uint64_t hd_art_pixel_budget(std::int32_t scale) noexcept {
+    const auto k = static_cast<std::uint64_t>(scale < 1 ? 1 : scale);
+    return std::uint64_t{640} * 480 * k * k;
+}
 
 class Replacements {
 public:

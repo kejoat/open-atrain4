@@ -1,7 +1,9 @@
 // `mod validate` checks of HD art (D6 (b)) on a synthetic folder package.
 #include "oa4/mods/art_check.hpp"
 
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
+#include <cstdint>
 #include <fstream>
 #include <string>
 #include <vector>
@@ -60,4 +62,24 @@ TEST_CASE("mod validate: HD art layout and PNG rules", "[mods][hd]") {
     CHECK(errors[2].message.starts_with("pixel (0, 0) has alpha 100"));
     CHECK(errors[3].file == "hd/4x/pictures/STOCK.256.png");
     CHECK(errors[3].message == "size 6 x 4 is not a multiple of the scale 4");
+}
+
+TEST_CASE("mod validate: an HD PNG above the pixel budget is refused at its header", "[mods][hd][security]") {
+    // Review M8.13 R7: a 4096 x 4096 RGBA header with a few bytes of data; at 2x the budget is 1280 x 960.
+    Bytes png = rgba_png(64, 4, 255);
+    Bytes header = {'I', 'H', 'D', 'R', 0, 0, 0x10, 0, 0, 0, 0x10, 0, 8, 6, 0, 0, 0};
+    const std::uint32_t crc = formats::crc32(header);
+    std::copy(header.begin(), header.end(), png.begin() + 12);
+    for (std::size_t i = 0; i < 4; ++i) {
+        png[29 + i] = static_cast<std::uint8_t>(crc >> (24U - 8U * i));
+    }
+    const test::ModTempDir dir("hd_budget");
+    const auto root = dir.path() / "hd_budget";
+    test::write_text(root / "mod.json", test::mod_json("hd_budget"));
+    write_bytes(root / "hd/2x/pictures/HUGE.256.png", png);
+    const mods::Package p = mods::read_package(root, {});
+    REQUIRE(p.ok());
+    const std::vector<mods::PackageError> errors = mods::check_hd_art(p);
+    REQUIRE(errors.size() == 1);
+    CHECK(errors[0].message.find("16777216 pixels, at most 1228800") != std::string::npos);
 }

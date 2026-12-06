@@ -179,7 +179,7 @@ TEST_CASE("Replacements: size and palette checked, a rejected file falls back to
     CHECK(a->image.pixels[0] == 9);
     REQUIRE(r.rejections().size() == 1);
     CHECK(r.rejections()[0].source.mod == "top");
-    CHECK(r.rejections()[0].reason == "size 9 x 4, the original is 8 x 4");
+    CHECK(r.rejections()[0].reason.ends_with("size 9 x 4, expected 8 x 4"));  // refused at the header
 
     CHECK_FALSE(r.picture("B.256", original, pal));
     REQUIRE(r.rejections().size() == 2);
@@ -221,7 +221,7 @@ TEST_CASE("Replacements: sprites, palettes, fonts and sounds", "[content][mods]"
     CHECK(content::sprite_replacement_path(67) == "sprites/T02.X32/3.png");
     REQUIRE(r.sprite(3, sprite, pal));
     CHECK_FALSE(r.sprite(64, sprite, pal));  // 32 x 3 for a 32 x 2 slot
-    CHECK(r.rejections().back().reason == "size 32 x 3, the original is 32 x 2");
+    CHECK(r.rejections().back().reason.ends_with("size 32 x 3, expected 32 x 2"));
 
     const auto p = r.palette("plt1.col", 2);
     REQUIRE(p);
