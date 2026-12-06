@@ -121,7 +121,7 @@ used). Missing files are named in an error window and in the log; nothing is eve
   the window loses focus, and over the F1 overlay. Left click = left button, right click = Esc/cancel, middle button
   drags the map when *Ziehen* is on.
 - **Patches and Gameplay tweaks** (System menu → *Patches* and *Spielregeln / Gameplay tweaks*, roadmap M8.2,
-  decision D2): two separate pages. *Patches* lists all 41
+  decision D2): two separate pages. *Patches* lists all 43
   `fix.*` options by area (economy, land value, transport, construction, city growth, stock market, news; the areas
   are only headings), each with its own switch; *Fix all* turns every fix on at once, *None* turns them all off.
   *Gameplay tweaks* lists the `tweak.*` options with their number fields (click the number, type digits in DM or

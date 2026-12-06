@@ -86,6 +86,10 @@ portal are lost without pay, and both ends are portals. <Status kind="verified" 
 
 ## Quirks
 
+- **A very long line can pay you.** The five cost lines and their sum are 16-bit numbers. When the sum passes 32,767
+  the total turns **negative** and ACCEPT adds that amount to your cash instead of charging it: on one long line in
+  Berlin about 686 million DM (Euro-TGV) or 882 million DM (Mag-Lev). Our remake keeps this in its vanilla mode; the
+  patch *Super Project overflow* (System → Patches) makes ACCEPT charge the real price. <Status kind="code" />
 - **Long stops:** the project trains read their stop length from the wrong place, the next station's record. If the
   station on the line is the last one in your station list, the train waits until **12:00** at every stop (up to a
   day); otherwise the stop length changes with that next station's passenger count. Read from the code, not yet

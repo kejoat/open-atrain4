@@ -88,6 +88,11 @@ Portal mitnimmt, gehen unbezahlt verloren, und beide Enden sind Portale. <Status
 
 ## Eigenheiten
 
+- **Eine sehr lange Strecke bringt Geld.** Die fünf Kostenzeilen und ihre Summe sind 16-Bit-Zahlen. Ist die Summe
+  größer als 32.767, wird der Gesamtpreis **negativ**, und ANNEHMEN zahlt diesen Betrag in die Kasse, statt ihn
+  abzubuchen: auf einer langen Strecke in Berlin rund 686 Mio. DM (HGV) bzw. 882 Mio. DM (Schwebebahn). Unser Remake
+  behält das im Original-Modus; der Patch *Superprojekt: Überlauf* (System → Patches) bucht den echten Preis ab.
+  <Status kind="code" />
 - **Lange Halte:** Die Projektzüge lesen ihre Haltezeit an der falschen Stelle, im Datensatz des nächsten Bahnhofs.
   Ist der Bahnhof an der Strecke der letzte in deiner Bahnhofsliste, wartet der Zug an jedem Halt bis **12:00** (bis
   zu einem Tag); sonst ändert sich die Haltezeit mit der Fahrgastzahl dieses nächsten Bahnhofs. Aus dem Code gelesen,

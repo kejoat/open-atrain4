@@ -21,7 +21,7 @@ ADR 0008 (options off by default) and 0009 (clean room).
 ## Rule options
 
 `fix.*` options switch off one quirk of the original (the quirk lists in `docs/spec/economy.md` 14,
-`transport.md` 8, `city-and-market.md` 1.11, 2, 4, 6). `tweak.*` options are comfort changes. All are **off** after a
+`transport.md` 8, `city-and-market.md` 1.11, 2, 4, 6, `super-projects.md` 8). `tweak.*` options are comfort changes. All are **off** after a
 fresh install and in every game unless chosen at a new game; off is the original's behaviour bit for bit. The System
 menu pages *Patches* (every `fix.*` option on its own switch, with *Fix all* / *None*) and *Gameplay tweaks* (the
 `tweak.*` options; M8.2, [`../building.md`](../building.md) "Playing the game") choose them at a new game and show
@@ -184,6 +184,7 @@ rule catalogue version 2, 1482 keys
 | `fix.construction.drag_price_overflow` | fix | transport.md 3.8.2, 8.13 | the track drag price multiplies the steps in 32 bits (no 16-bit wrap on very long drags) |
 | `fix.construction.slope_price` | fix | transport.md 3.8.3, 8.12 | the slope tool tests the full price for affordability, not a quarter of it |
 | `fix.construction.station_price` | fix | transport.md 3.8.4b, 8.23 | the station / bus-stop tool tests the full price and refunds it when the record cannot be created |
+| `fix.construction.super_project_cost` | fix | super-projects.md 4.4, 8.2 | the Super Project cost lines and their sum are not cut to 16 bits: ACCEPT charges the real (positive) price instead of crediting a wrapped negative total |
 | `fix.city.growth_period` | fix | city-and-market.md 1.2, 1.11.1 | the growth site index runs 0..99 without the idle slot 100 |
 | `fix.city.jitter_range_check` | fix | city-and-market.md 1.3, 1.11.2 | a growth candidate pushed off the map by the jitter is rejected |
 | `fix.city.all_building_types` | fix | city-and-market.md 1.3, 1.4, 1.11.4 | growth can draw type entry 7, the 0xF8 business buildings and the +2 variants |

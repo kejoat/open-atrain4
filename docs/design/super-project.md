@@ -160,8 +160,8 @@ day with the same head. Scripts: `local/tmp/sp1/rt.ps1`, the test above.
 
 - Half-built project that stalls for good (blocked start cell, SP 5.3) in the editor: **allowed with the warning
   B-PROJECT-STALL**, the original produces it too. *Decided by Claude, pending owner review.*
-- Negative-total quirk: **kept in Classic, no fix option**; nothing in `docs/deviations.md` until an option changes it.
-  *Decided by Claude, pending owner review.*
+- Negative-total quirk: **kept in vanilla; owner decision 2026-12-06: it is a bug, fixed by the option
+  `fix.construction.super_project_cost`** (System → Patches, off by default, part of *Fix all*; spec 4.4).
 - Validator "pieces equal the replay": an exact replay needs the map without the project, which a loaded map does not
   have, so **B-PROJECT-LINE checks a piece on L + 1 on every line cell S..H and the portals iff state 2**; the editor
   tool itself only builds by replay. *Decided by Claude, pending owner review.*

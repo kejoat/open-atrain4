@@ -151,6 +151,20 @@ T 250) gives sums 38,114 / 42,019 → totals −68,555,000 / −88,188,750 units
 is the only such pick on Berlin, none on Seattle or Wien; by 15 April the city had grown onto that line in the DOSBox
 run (refused), so the credit was not observed in the game.
 
+**Remake fix option `fix.construction.super_project_cost`** (owner decision 2026-12-06: the overflow is a bug; off in
+vanilla, part of *Fix all*): the formulas of the table are evaluated in 32 bits, the miscellaneous line from the
+unwrapped lines, and the total is the 32-bit sum × multiplier. Ranges (n ≤ 128, land ≤ 15 n, T ≤ 6 n): right of way
+≤ 2,048, R&D ≤ 3,840, foundations ≤ 42,880, infrastructure ≤ 42,880, miscellaneous ≤ 8,960 – so single lines can pass
+32,767 too (only with T > about 580, i.e. lines almost all over water), but every line stays below 65,536. The record
+keeps each fixed line as its low word (the saved i16 word, read back unsigned with the option on), so the save layout
+does not change. Largest total: 100,608 × 3,750 = 377,280,000 units (3.77 billion DM), well inside the i32 range of
+`cash_check_afford` and of `book_expense` (`1177:2dc0`: cash and the expense arrays are i32, the add saturates at
+2,000,000,000 units, [`economy.md`](economy.md) 2). The Berlin pick costs 38,114 × 2,500 = 95,285,000 / 42,019 × 3,750 = 157,571,250
+units (952.9 / 1,575.7 million DM). Where nothing wraps the option gives the original's lines and total; a vanilla
+pick that wrapped a single line keeps its signed miscellaneous line in the record (pick again with the option on).
+The original loading such a save shows a fixed line above 32,767 as negative; it only displays the lines of a project
+in state 1 or 2. The editor (map files for the original) and its validator warning stay vanilla.
+
 Checked against the game: the catalogue capture of the Schwebebahn window (Como: n 33, T 33, land 48 → lines 81, 990,
 2,805, 3,183, 697 → 3,037,500 … GESAMT 290,850,000 DM) *(verified: capture)*; Berlin picks P = (116, 0) and (121, 0)
 (Schwebebahn, d = 5) and P = (113, 0) (HGV, d = 5): the stored lines equalled the oracle survey on a snapshot of the
@@ -262,7 +276,8 @@ Berlin: the right-edge start on row 126; Wien: row 126 right edge and row 120 le
 ## 8. Quirks to reproduce in vanilla mode
 
 1. The survey runs from P, six rows above the start cell: other cells, usually five more (4.4).
-2. Cost lines and their sum are 16-bit; a sum above 32,767 gives a negative total that ACCEPT credits (4.4).
+2. Cost lines and their sum are 16-bit; a sum above 32,767 gives a negative total that ACCEPT credits (4.4). Fix
+   option `fix.construction.super_project_cost`.
 3. Schwebebahn stores P before the level test; HGV only after it (4.3).
 4. ACCEPT compares with the other project's stored point and direction in every state (4.5).
 5. The start cell is not tested by the level check when its terrain class is 1 or 2, so a blocked start stalls for
@@ -323,4 +338,4 @@ from the survey from P (quirk 1), not from the ghost cells.
   cash unchanged, but the box was not caught on a screenshot.
 - Behaviour of the train after the player removes a tunnel part of the line (7): not tested.
 - The negative total (quirk 2) was not reproduced in DOSBox (the only Berlin pick was blocked by then); a save with a
-  suitable line would allow it.
+  suitable line would allow it. The remake's tests cover it with the Berlin lines, with and without the fix option.
