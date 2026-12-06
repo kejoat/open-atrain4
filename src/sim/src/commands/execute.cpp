@@ -1015,7 +1015,8 @@ Result run(const SuperProjectPick& c, const Target& t, bool /*free*/) {
         return refuse(Reason::position_refused, r.message.a, r.message.b);
     }
     Result out;
-    out.amount = tr::project_total(c.project, t.state->super_projects[static_cast<std::size_t>(c.project)]);
+    out.amount = tr::project_total(c.project, t.state->super_projects[static_cast<std::size_t>(c.project)],
+                                   t.net->rules.fix.super_project_cost);
     out.code = t.state->super_projects[static_cast<std::size_t>(c.project)].level;
     return out;
 }
@@ -1024,7 +1025,10 @@ Result run(const SuperProjectStart& c, const Target& t, bool free) {
     if (!project_id(c.project)) {
         return refuse(Reason::invalid_argument);
     }
-    const tr::AcceptPlan plan = tr::project_accept_plan(*t.state, c.project);
+    // fix.construction.super_project_cost: the 32-bit total (positive, at most 377,280,000 units: cash and the
+    // i32 bookings hold it).
+    const bool wide = t.net != nullptr && t.net->rules.fix.super_project_cost;
+    const tr::AcceptPlan plan = tr::project_accept_plan(*t.state, c.project, wide);
     if (plan.step == tr::AcceptStep::ignored) {
         return refuse(Reason::no_effect);
     }
@@ -1039,7 +1043,7 @@ Result run(const SuperProjectStart& c, const Target& t, bool free) {
         return refuse(Reason::position_refused, tr::kProjectUnsuitable.a, tr::kProjectUnsuitable.b);
     }
     if (!free) {
-        economy::book_expense(*t.state, Category::trains, plan.total);  // a negative total credits (quirk 2)
+        economy::book_expense(*t.state, Category::trains, plan.total);  // vanilla: a negative total credits (quirk 2)
     }
     r.state = 1;
     Result out;

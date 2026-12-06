@@ -191,16 +191,17 @@ ProjectSurvey project_survey(const Network& net, int flag, int px, int py) {
     return s;
 }
 
-ProjectCost project_cost(int project, const ProjectSurvey& s) noexcept {
-    return super_project_cost(project, s.n, w16(s.land), w16(s.terrain));
+ProjectCost project_cost(int project, const ProjectSurvey& s, bool wide) noexcept {
+    // The sums never pass 1,920 (land) / 768 (T) on a 128-cell walk, so the low words are the sums.
+    return super_project_cost(project, s.n, w16(s.land), w16(s.terrain), wide);
 }
 
-std::int32_t project_total(int project, const SuperProject& r) noexcept {
+std::int32_t project_total(int project, const SuperProject& r, bool wide) noexcept {
     std::int32_t sum = 0;
     for (const std::int16_t l : r.lines) {
-        sum += l;
+        sum += project_line_value(l, wide);
     }
-    return static_cast<std::int32_t>(w16(sum)) * kProjectMultiplier[project == 0 ? 0 : 1];
+    return (wide ? sum : static_cast<std::int32_t>(w16(sum))) * kProjectMultiplier[project == 0 ? 0 : 1];
 }
 
 bool project_set_direction(GameState& state, int project, int flag) {
@@ -236,22 +237,23 @@ PickResult project_pick(const Network& net, GameState& state, int project, int p
     r.hx = static_cast<std::int16_t>(s.x);
     r.hy = static_cast<std::int16_t>(s.y);
     r.level = static_cast<std::int16_t>(level);
+    const bool wide = net.rules.fix.super_project_cost;
     const ProjectSurvey sv = project_survey(net, r.flag, px, py);
-    r.lines = project_cost(project, sv).lines;
+    r.lines = project_cost(project, sv, wide).lines;
     out.accepted = true;
-    OA4_LOG_DEBUG("sim", "super project {} pick P ({}, {}) flag {}: L {} survey n {} land {} T {} total {}", project,
-                  px, py, r.flag, level, sv.n, sv.land, sv.terrain, project_total(project, r));
+    OA4_LOG_DEBUG("sim", "super project {} pick P ({}, {}) flag {}: L {} survey n {} land {} T {} total {} (wide {})",
+                  project, px, py, r.flag, level, sv.n, sv.land, sv.terrain, project_total(project, r, wide), wide);
     return out;
 }
 
-AcceptPlan project_accept_plan(const GameState& state, int project) {
+AcceptPlan project_accept_plan(const GameState& state, int project, bool wide) {
     const SuperProject& r = state.super_projects.at(static_cast<std::size_t>(project));
     const SuperProject& o = state.super_projects.at(static_cast<std::size_t>(1 - project));
     AcceptPlan plan;
     if (r.state != 0) {
         return plan;
     }
-    plan.total = project_total(project, r);
+    plan.total = project_total(project, r, wide);
     // Quirk 4: the other project's stored words count in every state.
     plan.step = o.flag == r.flag && o.px == r.px && o.py == r.py ? AcceptStep::duplicate : AcceptStep::afford;
     return plan;
@@ -462,7 +464,7 @@ PickPreview project_preview(const Network& net, int project, int flag, int px, i
         out.cells = std::move(four ? at4 : at3);
     }
     out.survey = project_survey(net, flag, px, py);
-    out.cost = project_cost(project, out.survey);
+    out.cost = project_cost(project, out.survey, net.rules.fix.super_project_cost);
     return out;
 }
 

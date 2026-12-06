@@ -222,19 +222,26 @@ int station_rank(const Network& net, std::size_t st) {
     return rank;
 }
 
-ProjectCost super_project_cost(int project, int n, int land, int terrain) noexcept {
-    ProjectCost c;
+ProjectCost super_project_cost(int project, int n, int land, int terrain, bool wide) noexcept {
+    std::array<std::int32_t, 5> v{};
     if (project == 0) {
-        c.lines = {w16(land + n), w16(15 * n), w16(50 * terrain + 30 * n), w16(land + 40 * terrain + 50 * n), 0};
+        v = {land + n, 15 * n, 50 * terrain + 30 * n, land + 40 * terrain + 50 * n, 0};
     } else {
-        c.lines = {w16(land + n), w16(30 * n), w16(50 * terrain + 35 * n), w16(land + 45 * terrain + 50 * n), 0};
+        v = {land + n, 30 * n, 50 * terrain + 35 * n, land + 45 * terrain + 50 * n, 0};
     }
-    c.lines[4] = w16(c.lines[3] / 10 + c.lines[2] / 10 + c.lines[1] / 10);
+    // Vanilla: every line is an i16 word, the miscellaneous line divides the (possibly wrapped) signed words.
+    const auto cut = [wide](std::int32_t x) { return wide ? x : static_cast<std::int32_t>(w16(x)); };
+    for (std::size_t k = 0; k < 4; ++k) {
+        v[k] = cut(v[k]);
+    }
+    v[4] = cut(v[3] / 10 + v[2] / 10 + v[1] / 10);
+    ProjectCost c;
     std::int32_t sum = 0;
-    for (const std::int16_t l : c.lines) {
-        sum += l;
+    for (std::size_t k = 0; k < v.size(); ++k) {
+        c.lines[k] = w16(v[k]);
+        sum += v[k];
     }
-    c.total = static_cast<std::int32_t>(w16(sum)) * (project == 0 ? 2500 : 3750);  // i16 sum (overflow quirk 2)
+    c.total = cut(sum) * (project == 0 ? 2500 : 3750);  // vanilla: i16 sum (overflow quirk 2)
     return c;
 }
 

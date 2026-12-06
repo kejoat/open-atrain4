@@ -81,10 +81,11 @@ struct ProjectSurvey {
     std::int32_t terrain = 0;
 };
 [[nodiscard]] ProjectSurvey project_survey(const Network& net, int flag, int px, int py);
-// Cost lines of a survey (low words) and the booked total.
-[[nodiscard]] ProjectCost project_cost(int project, const ProjectSurvey& s) noexcept;
-// Total of a record's stored lines: (i16 sum) x multiplier; negative above 32,767 (quirk 2).
-[[nodiscard]] std::int32_t project_total(int project, const SuperProject& r) noexcept;
+// Cost lines of a survey (low words) and the booked total; `wide` = fix.construction.super_project_cost.
+[[nodiscard]] ProjectCost project_cost(int project, const ProjectSurvey& s, bool wide = false) noexcept;
+// Total of a record's stored lines: (i16 sum) x multiplier, negative above 32,767 (quirk 2); with `wide` the lines
+// are read as u16 and summed in 32 bits.
+[[nodiscard]] std::int32_t project_total(int project, const SuperProject& r, bool wide = false) noexcept;
 
 // --- the dialog (4.2 - 4.5) ---
 
@@ -108,7 +109,8 @@ struct AcceptPlan {
     AcceptStep step = AcceptStep::ignored;
     std::int32_t total = 0;
 };
-[[nodiscard]] AcceptPlan project_accept_plan(const GameState& state, int project);
+// `wide`: the total of fix.construction.super_project_cost.
+[[nodiscard]] AcceptPlan project_accept_plan(const GameState& state, int project, bool wide = false);
 
 // --- construction (5) ---
 

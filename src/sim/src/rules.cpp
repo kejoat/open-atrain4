@@ -92,6 +92,9 @@ const std::array kCatalogue{
             "the slope tool tests the full price for affordability, not a quarter of it"),
     OA4_FIX(station_price, "fix.construction.station_price", "transport.md 3.8.4b, 8.23",
             "the station / bus-stop tool tests the full price and refunds it when the record cannot be created"),
+    OA4_FIX(super_project_cost, "fix.construction.super_project_cost", "super-projects.md 4.4, 8.2",
+            "the Super Project cost lines and their sum are not cut to 16 bits: ACCEPT charges the real (positive) "
+            "price instead of crediting a wrapped negative total"),
     // city-and-market.md 1.11
     OA4_FIX(growth_period, "fix.city.growth_period", "city-and-market.md 1.2, 1.11.1",
             "the growth site index runs 0..99 without the idle slot 100"),

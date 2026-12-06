@@ -39,7 +39,7 @@ TEST_CASE("option catalogue: unique stable ids, every switch reachable, paramete
             CHECK((option_number(r, o) >= o.min && option_number(r, o) <= o.max));
         }
     }
-    CHECK(fixes == 42);
+    CHECK(fixes == 43);
     CHECK(tweaks == 7);
     // Every member of FixOptions has an entry: switching all of them on equals a struct with all members true.
     RuleOptions all;

@@ -51,6 +51,7 @@ struct FixOptions {
     bool drag_price_overflow = false;  // the drag price's step product is 32-bit (8.13)
     bool slope_price = false;          // the slope tool tests the full price, not a quarter (8.12)
     bool station_price = false;        // the station tool tests the full price and refunds a failed record (8.23)
+    bool super_project_cost = false;   // super-project cost lines and total without the 16-bit wraps (SP 4.4, 8.2)
     // --- city-and-market.md 1.11 ---
     bool growth_period = false;            // the growth index runs over 100 slots, no idle slot (1)
     bool jitter_range_check = false;       // a candidate cell pushed off the map by the jitter is rejected (2)

@@ -9,11 +9,13 @@
 #include "oa4/sim/city/land.hpp"
 #include "oa4/sim/city/market.hpp"
 #include "oa4/sim/city/news.hpp"
+#include "oa4/sim/commands/execute.hpp"
 #include "oa4/sim/economy.hpp"
 #include "oa4/sim/simulation.hpp"
 #include "oa4/sim/transport/commerce.hpp"
 #include "oa4/sim/transport/construction.hpp"
 #include "oa4/sim/transport/movement.hpp"
+#include "oa4/sim/transport/super_project.hpp"
 #include "transport_test_util.hpp"
 
 using namespace oa4::sim;
@@ -396,6 +398,93 @@ TEST_CASE("fix.construction.drag_price_overflow: 32-bit steps", "[sim][rules]") 
     CHECK(drag_price(TrackTool::tunnel_rail, false, 1300, 0, 3, false, true).cost == 35'100LL * 50 * 1000 / 4);
     CHECK(drag_price(TrackTool::rail, false, 10, 7, 3, false, true).cost ==
           drag_price(TrackTool::rail, false, 10, 7, 3, false).cost);
+}
+
+TEST_CASE("fix.construction.super_project_cost: the Berlin line costs its real price", "[sim][rules][project]") {
+    // super-projects.md 4.4: the Berlin pick P (70, 0), d = 5 (n 115, land 587, T 250).
+    const ProjectCost hgv_off = super_project_cost(0, 115, 587, 250);
+    const ProjectCost hgv_on = super_project_cost(0, 115, 587, 250, true);
+    CHECK(hgv_on.lines == hgv_off.lines);  // every line fits; only the sum wraps
+    CHECK(hgv_off.total == -68'555'000);
+    CHECK(hgv_on.total == 38'114 * 2'500);  // 952,850,000 DM
+    const ProjectCost sb_off = super_project_cost(1, 115, 587, 250);
+    const ProjectCost sb_on = super_project_cost(1, 115, 587, 250, true);
+    CHECK(sb_on.lines == std::array<std::int16_t, 5>{702, 3450, 16525, 17587, 3755});
+    CHECK(sb_on.lines == sb_off.lines);
+    CHECK(sb_off.total == -88'188'750);
+    CHECK(sb_on.total == 42'019 * 3'750);  // 1,575,712,500 DM
+
+    // The largest survey (128 cells, land 15 and terrain weight 6 each): single lines pass 32,767 too. The fixed
+    // lines are kept as low words and read back unsigned; the total stays far below the i32 range and the cash cap.
+    SuperProject r;
+    r.lines = super_project_cost(1, 128, 1920, 768, true).lines;
+    CHECK(project_line_value(r.lines[2], true) == 42'880);
+    CHECK(project_line_value(r.lines[3], true) == 42'880);
+    CHECK(project_line_value(r.lines[4], true) == 8'960);  // misc from the unwrapped lines
+    CHECK(project_total(1, r, true) == 100'608 * 3'750);
+    CHECK(super_project_cost(1, 128, 1920, 768, true).total == 100'608 * 3'750);
+    CHECK(super_project_cost(1, 128, 1920, 768).total == 21'966 * 3'750);  // vanilla: wrapped lines and sum
+
+    // Vanilla identity: wherever the original's arithmetic does not wrap, the fix computes the same lines and total;
+    // wherever it wraps, the fixed total is positive.
+    int same = 0;
+    int differ = 0;
+    int wrong = 0;
+    for (int p = 0; p < 2; ++p) {
+        for (int n = 0; n <= 128; ++n) {
+            for (int land = 0; land <= 1920; land += 37) {
+                for (int t = 0; t <= 768; t += 13) {
+                    const ProjectCost off = super_project_cost(p, n, land, t);
+                    const ProjectCost on = super_project_cost(p, n, land, t, true);
+                    std::int32_t sum = 0;
+                    bool fits = true;
+                    for (const std::int16_t l : on.lines) {
+                        sum += project_line_value(l, true);
+                        fits = fits && project_line_value(l, true) <= 32'767;
+                    }
+                    if (fits && sum <= 32'767) {
+                        (on.lines == off.lines && on.total == off.total ? same : wrong) += 1;
+                    } else {
+                        (on.total > 0 && on.total != off.total ? differ : wrong) += 1;
+                    }
+                }
+            }
+        }
+    }
+    CHECK(wrong == 0);
+    CHECK(same > 0);
+    CHECK(differ > 0);
+}
+
+TEST_CASE("fix.construction.super_project_cost: ACCEPT charges instead of crediting", "[sim][rules][project]") {
+    for (const bool on : {false, true}) {
+        test::BuildWorld w;
+        w.net.rules.fix.super_project_cost = on;
+        const cmd::Target t{.state = &w.state, .rules = &w.rules, .net = &w.net, .city = &w.c};
+        // A plain pick (no wrap): the same lines and price with and without the fix.
+        const cmd::Result picked = cmd::apply(cmd::SuperProjectPick{.project = 0, .flag = 1, .x = 10, .y = 0}, t);
+        REQUIRE(picked.ok());
+        CHECK(picked.amount == project_total(0, w.state.super_projects[0]));
+        // The Berlin lines (HGV).
+        w.state.super_projects[0].lines = {702, 1725, 15950, 16337, 3400};
+        w.state.cash = 0;
+        cmd::Result r = cmd::apply(cmd::SuperProjectStart{.project = 0}, t);
+        if (!on) {
+            REQUIRE(r.ok());
+            CHECK(w.state.cash == 68'555'000);  // quirk 2: credited
+            CHECK(w.state.expense[0][0][0] == -68'555'000);
+            continue;
+        }
+        CHECK(r.reason == cmd::Reason::cannot_afford);  // 952,850,000 DM with no cash
+        CHECK(w.state.super_projects[0].state == 0);
+        w.state.cash = 100'000'000;
+        r = cmd::apply(cmd::SuperProjectStart{.project = 0}, t);
+        REQUIRE(r.ok());
+        CHECK(r.amount == 95'285'000);
+        CHECK(w.state.cash == 100'000'000 - 95'285'000);
+        CHECK(w.state.expense[0][0][0] == 95'285'000);
+        CHECK(w.state.super_projects[0].state == 1);
+    }
 }
 
 TEST_CASE("fix.construction.slope_price: the full price is tested", "[sim][rules]") {

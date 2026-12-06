@@ -217,11 +217,17 @@ int station_stage(Network& net, std::size_t st, int code, int view_level);
 
 // Super Project cost lines (super-projects.md 4.4): right of way, R&D, foundations, infrastructure, miscellaneous
 // (i16) and total = (i16 sum of the lines) x multiplier, negative when the sum passes 32,767 (quirk 2).
+// `wide` (fix.construction.super_project_cost): lines, miscellaneous line and sum in 32 bits. Every fixed line stays
+// below 65,536, so `lines` holds its low word (read it back with project_line_value) and the total is positive.
 struct ProjectCost {
     std::array<std::int16_t, 5> lines{};
     std::int32_t total = 0;
 };
 // project 0 = HGV, 1 = Schwebebahn; n = survey cells, land / terrain = low words of the survey sums.
-[[nodiscard]] ProjectCost super_project_cost(int project, int n, int land, int terrain) noexcept;
+[[nodiscard]] ProjectCost super_project_cost(int project, int n, int land, int terrain, bool wide = false) noexcept;
+// A stored cost line as a number: i16 in vanilla, u16 with the fix (whose lines are 0..65,535).
+[[nodiscard]] constexpr std::int32_t project_line_value(std::int16_t word, bool wide) noexcept {
+    return wide ? static_cast<std::int32_t>(static_cast<std::uint16_t>(word)) : static_cast<std::int32_t>(word);
+}
 
 }  // namespace oa4::sim::transport
