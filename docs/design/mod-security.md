@@ -235,4 +235,6 @@ Decided by Claude (owner asleep, 2026-12-06), pending owner review.
 | R12 | Low | P7 | A second `IHDR` replaced width, height, depth and colour type after `PLTE` / `tRNS` had been checked against the first. | A second `IHDR` is refused. Test: `content_security_test.cpp` "second IHDR". |
 
 `fuzz_png` now also checks true-colour images (its old invariant would have trapped on every accepted RGB/RGBA file)
-and that the budget and the expected size decide acceptance exactly.
+and that the budget and the expected size decide acceptance exactly; it decodes with its own 1 M pixel budget (a
+valid 4096 × 4096 RGBA seed took over 10 s per run under the sanitizers). Local run 2026-12-06 (WSL, clang 21,
+ASan/UBSan, seeded with the three review PoC files): 3.09 million inputs in 120 s, no finding.
