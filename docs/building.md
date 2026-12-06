@@ -302,10 +302,14 @@ graphics (terrain diamonds only, no game data), which is what the smoke test and
   stack built sprite by sprite (level 15 … 0, hex, FF = none); "Find cells using entry" marks every cell of the
   chosen row; an optional crop stage (MR bits 14–15) is applied after the stack (scatter and coordinate variants need
   nothing else). The **Ground** tool (G) paints the stack on the brush area (left drag, one undo step per stroke);
-  right click picks a cell's stack as the custom stack. *Buildings* tab, for the **Building** tool (B): a building
-  of the game's tools (placed with `building_place` in free mode, so multi-cell buildings get their whole footprint
-  and subsidiaries their table entry; right click demolishes), a factory (0x38 / 0x3B plus its category-0
-  subsidiary entry), a material pile (1–4 units on sprite 0x01 / 0x0B) or a subsidiary table entry to add or remove.
+  right click picks a cell's stack as the custom stack (choosing G brings the catalogue panel forward). The
+  **Building** tool (B) has its picker in the Tools panel, as grouped picture lists (`CataloguePanel::draw_buildings`,
+  `editor_ui/choices.*`): *player buildings* (every building of the game's tools 10–18, airport and port, landmarks
+  included, placed with `building_place` in free mode, so multi-cell buildings get their whole footprint and
+  subsidiaries their table entry; tool 18 with a storeys slider up to its height limit; right click demolishes),
+  *town buildings* (the high-rises town growth builds, finished and not owned, storeys within `tower_storeys`),
+  *factories* (0x38 / 0x3B plus the category-0 subsidiary entry), *material piles* (1–4 units on sprite 0x01 /
+  0x0B) and *subsidiary entries* to add or remove.
   Every paint goes through the game's setter rules (`1f6e:00aa`: equal rows are shared, DC stays equal to the
   recount); when the catalogue is full the edit is refused and the status line names the counts
   (`511 of 511 stacks in use`). **Unlimited catalogue** (M9.16, check box in the panel, off by default): more than
@@ -326,6 +330,12 @@ graphics (terrain diamonds only, no game data), which is what the smoke test and
   changing the sprite moves the entry, removing the tower removes it. Refused (status line, nothing changes): a roof
   above level 15, anything else in the way (a building, track, a sprite above the tower), a full subsidiary table.
   Every click is one undo step; journal commands `set_tower` and `remove_tower`.
+- **Picture lists** (#67, `editor_ui/picture_list.*`, one widget for every tool panel): tiles with a picture, the
+  name (German, or the English edition's wording) and the raw number as a small hint (type, variant, sprite). The
+  picture is drawn by the game's map renderer: the choice's commands run on a blank scratch map inside a rolled-back
+  transaction, and the pixels that differ from the empty map are the thumbnail (a few new ones per frame, cached),
+  uploaded as Dear ImGui user textures (`ImTextureData`, 2x nearest neighbour). Without game graphics a tile shows a
+  placeholder and the name. Used for station and bus-stop types, slopes, raw track pieces, towers and buildings.
 - **Rail, road and station tools** (M9.7; `src/editor/transport.*`, `src/editor_ui/src/tools/transport_tool.cpp`):
   they are the game's own construction tools (the M9.1 commands `track_drag`, `track_slope`, `station_tool`,
   `station_stage` in free mode: no cost, no booking, the same rules), so a tool builds exactly what the game's tool

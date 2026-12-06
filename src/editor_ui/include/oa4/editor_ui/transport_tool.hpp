@@ -20,6 +20,8 @@ class Document;
 
 namespace oa4::editor_ui {
 
+class ThumbnailCache;
+
 // Modes of the rail and road tools. Monorail exists for the rail tool only; portal and piece need the format tier.
 enum class TrackMode : std::uint8_t { track, tunnel, bridge, monorail, slope, portal, piece };
 // Modes of the station tool: build/remove a station or bus stop, EXPAND / REDUCE the station under the cursor.
@@ -68,7 +70,9 @@ public:
 
     // The settings panel of `tool` (ImGui; call inside a window). Returns a command of the panel's buttons (rename a
     // station or stop, EXPAND / REDUCE the selected station, repair junction records) for the shell to execute.
-    std::optional<editor::Command> ui_panel(Tool tool, Lang lang, const editor::Document* doc);
+    // `thumbs` (may be null) draws the pictures of the type lists (#67).
+    std::optional<editor::Command> ui_panel(Tool tool, Lang lang, const editor::Document* doc,
+                                            ThumbnailCache* thumbs = nullptr);
 
 private:
     TransportSettings settings_{};

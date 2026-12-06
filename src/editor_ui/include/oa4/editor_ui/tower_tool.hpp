@@ -14,6 +14,8 @@
 
 namespace oa4::editor_ui {
 
+class ThumbnailCache;
+
 struct TowerSettings {
     std::int32_t sprite = 0x98;  // 0x96..0xA1, 0xA7 (0xA2..0xA6 belong to the building tool)
     std::int32_t built = 0;      // 0..7: storeys built - 1
@@ -50,7 +52,7 @@ public:
 
     // The settings panel (ImGui; call inside a window) with the storey preview `parts` (preview_tower of the current
     // settings).
-    void ui_panel(Lang lang, const std::vector<TowerPart>& parts);
+    void ui_panel(Lang lang, const std::vector<TowerPart>& parts, ThumbnailCache* thumbs = nullptr);
 
 private:
     TowerSettings settings_{};

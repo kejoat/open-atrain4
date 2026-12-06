@@ -8,6 +8,8 @@
 #include <string>
 
 #include "oa4/editor/tower.hpp"
+#include "oa4/editor_ui/choices.hpp"
+#include "oa4/editor_ui/picture_list.hpp"
 #include "oa4/render/framebuffer.hpp"
 #include "oa4/world/map_data.hpp"
 
@@ -19,7 +21,7 @@ struct Text {
     const char* de;
     const char* en;
 };
-constexpr Text kSprite{"Hochhaus-Typ (Sprite)", "Tower type (sprite)"};
+constexpr Text kSprite{"Hochhaus", "Tower"};
 constexpr Text kBuilt{"Stockwerke gebaut", "Storeys built"};
 constexpr Text kTarget{"Stockwerke Ziel", "Storeys target"};
 constexpr Text kGrowing{"Wächst (Bit 7)", "Growing (bit 7)"};
@@ -39,10 +41,6 @@ constexpr Text kGround{"Boden", "ground"};
 const char* pick(const Text& t, Lang lang) noexcept {
     return lang == Lang::de ? t.de : t.en;
 }
-
-// The sprites the tool offers, in the order of the spinner.
-constexpr std::array<std::int32_t, 13> kSprites{0x96, 0x97, 0x98, 0x99, 0x9A, 0x9B, 0x9C,
-                                                0x9D, 0x9E, 0x9F, 0xA0, 0xA1, 0xA7};
 
 constexpr std::int32_t kPreviewY = 46;  // map row of the synthetic cell (visible in the viewport below)
 constexpr std::int32_t kPreviewLevel = 3;
@@ -116,12 +114,11 @@ editor::RemoveTower TowerTool::remove_command(render::Point cell) {
     return {.x = cell.x, .y = cell.y};
 }
 
-void TowerTool::ui_panel(Lang lang, const std::vector<TowerPart>& parts) {
-    const auto it = std::ranges::find(kSprites, settings_.sprite);
-    int index = it == kSprites.end() ? 2 : static_cast<int>(it - kSprites.begin());
-    const std::string label = std::format("0x{:02X}", settings_.sprite);
-    if (ImGui::SliderInt(pick(kSprite, lang), &index, 0, static_cast<int>(kSprites.size()) - 1, label.c_str())) {
-        settings_.sprite = kSprites[static_cast<std::size_t>(index)];
+void TowerTool::ui_panel(Lang lang, const std::vector<TowerPart>& parts, ThumbnailCache* thumbs) {
+    ImGui::TextUnformatted(pick(kSprite, lang));
+    const std::vector<Choice> sprites = tower_choices(lang, settings_.target + 1);
+    if (const int i = picture_list("towers", sprites, find_choice(sprites, settings_.sprite), thumbs); i >= 0) {
+        settings_.sprite = sprites[static_cast<std::size_t>(i)].value;
         if (editor::tower_category(static_cast<std::uint8_t>(settings_.sprite)) < 0) {
             settings_.protect = false;  // no subsidiary category
         }

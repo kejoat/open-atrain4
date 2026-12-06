@@ -104,15 +104,16 @@ struct BuildingChoice {
 
 // What a paint click does.
 struct Brush {
-    enum class Kind : std::uint8_t { stack, building, factory, pile, subsidiary_add, subsidiary_remove };
+    enum class Kind : std::uint8_t { stack, building, factory, pile, subsidiary_add, subsidiary_remove, tower };
     Kind kind = Kind::stack;
-    Stack stack{};              // stack: the DB stack
-    std::int32_t crop = -1;     // stack: MR bits 14-15 after painting (0..3), -1 = keep
-    BuildingChoice building{};  // building
-    std::int32_t storeys = 0;   // building, tool 18: 0 = the table value
-    bool large = false;         // factory
-    std::int32_t units = 4;     // pile: 0..4
-    std::int32_t category = 0;  // subsidiary_add / _remove
+    Stack stack{};               // stack: the DB stack
+    std::int32_t crop = -1;      // stack: MR bits 14-15 after painting (0..3), -1 = keep
+    BuildingChoice building{};   // building
+    std::int32_t storeys = 0;    // building, tool 18: 0 = the table value
+    bool large = false;          // factory
+    std::int32_t units = 4;      // pile: 0..4
+    std::int32_t category = 0;   // subsidiary_add / _remove
+    std::int32_t sprite = 0x98;  // tower: a town high-rise (SetTower, finished: built = target = storeys - 1)
 };
 // The commands of one paint click on cell (x, y). `level` = the working level; without one the cell's ground level
 // L0 is used (buildings, piles). Empty when nothing would change (the stack is already there).

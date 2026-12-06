@@ -362,6 +362,17 @@ std::vector<Command> paint_commands(const Brush& b, const tr::MapLayers& map, in
         case Brush::Kind::subsidiary_remove:
             out.emplace_back(RemoveSubsidiary{.category = b.category, .x = x, .y = y});
             break;
+        case Brush::Kind::tower: {
+            const std::int32_t storeys = std::clamp(b.storeys, 1, 8);
+            out.emplace_back(SetTower{.x = x,
+                                      .y = y,
+                                      .sprite = b.sprite,
+                                      .built = storeys - 1,
+                                      .target = storeys - 1,
+                                      .growing = 1,
+                                      .protect = 0});
+            break;
+        }
     }
     return out;
 }

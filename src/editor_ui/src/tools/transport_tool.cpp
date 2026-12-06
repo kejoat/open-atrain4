@@ -8,6 +8,8 @@
 
 #include "oa4/core/log.hpp"
 #include "oa4/editor/document.hpp"
+#include "oa4/editor_ui/choices.hpp"
+#include "oa4/editor_ui/picture_list.hpp"
 #include "oa4/formats/font.hpp"
 
 namespace oa4::editor_ui {
@@ -46,10 +48,10 @@ constexpr Text kStrictHint{
     "Originalkarten; Formatfehler bleiben unmöglich.",
     "Game rules: only what a player can build. Format only: also portals and raw track pieces as in the shipped "
     "maps; format errors stay impossible."};
-constexpr Text kSlopeVariant{"Steigt nach (1, 3, 5, 7)", "Rises towards (1, 3, 5, 7)"};
+constexpr Text kSlopeVariant{"Rampe", "Slope"};
 constexpr Text kSlopeConnect{"Rampe anschliessen (Extra)", "Auto-connect ramp (extra)"};
-constexpr Text kType{"Typ (0-3 eben, 4-7 hoch/tief)", "Type (0-3 ground, 4-7 elevated/underground)"};
-constexpr Text kStopType{"Typ", "Type"};
+constexpr Text kType{"Bahnhof (klein: Land, groß: Stadt)", "Station (small: country, large: city)"};
+constexpr Text kStopType{"Bushaltestelle", "Bus stop"};
 constexpr Text kPiece{"Gleisstück (hex)", "Track piece (hex)"};
 constexpr Text kRepair{"AP/PB-Einträge reparieren", "Repair AP/PB records"};
 constexpr Text kTrackHint{
@@ -232,7 +234,8 @@ const TransportPreview& TransportTool::preview(const editor::Document& doc, Tool
     return cache_;
 }
 
-std::optional<editor::Command> TransportTool::ui_panel(Tool tool, Lang lang, const editor::Document* doc) {
+std::optional<editor::Command> TransportTool::ui_panel(Tool tool, Lang lang, const editor::Document* doc,
+                                                       ThumbnailCache* thumbs) {
     std::optional<editor::Command> out;
     ImGui::TextUnformatted(pick(kStrictness, lang));
     if (ImGui::RadioButton(pick(kGameRules, lang), settings_.strictness == Strictness::game_rules)) {
@@ -262,12 +265,25 @@ std::optional<editor::Command> TransportTool::ui_panel(Tool tool, Lang lang, con
             ImGui::EndDisabled();
         }
         if (mode == TrackMode::slope) {
-            ImGui::SliderInt(pick(kSlopeVariant, lang), &settings_.slope_variant, 1, 4);
+            ImGui::TextUnformatted(pick(kSlopeVariant, lang));
+            const std::vector<Choice> slopes = slope_choices(tool == Tool::road, lang);
+            if (const int i = picture_list("slopes", slopes, find_choice(slopes, settings_.slope_variant), thumbs);
+                i >= 0) {
+                settings_.slope_variant = slopes[static_cast<std::size_t>(i)].value;
+            }
             ImGui::Checkbox(pick(kSlopeConnect, lang), &settings_.slope_connect);
         }
         if (mode == TrackMode::piece) {
             ImGui::InputInt(pick(kPiece, lang), &settings_.piece, 1, 16, ImGuiInputTextFlags_CharsHexadecimal);
-            settings_.piece = std::clamp(settings_.piece, 0, 0xFF);
+            settings_.piece = std::clamp(settings_.piece, 0, 0xFE);
+            const std::vector<Choice> pieces = piece_choices(lang);
+            if (ImGui::BeginChild("pieces", ImVec2(0.0F, ImGui::GetFontSize() * 18.0F))) {
+                if (const int i = picture_list("pieces", pieces, find_choice(pieces, settings_.piece), thumbs);
+                    i >= 0) {
+                    settings_.piece = pieces[static_cast<std::size_t>(i)].value;
+                }
+            }
+            ImGui::EndChild();
         }
         ImGui::TextWrapped("%s", pick(kTrackHint, lang));
         if (doc != nullptr && ImGui::Button(pick(kRepair, lang))) {
@@ -291,10 +307,14 @@ std::optional<editor::Command> TransportTool::ui_panel(Tool tool, Lang lang, con
             ImGui::SameLine();
         }
     }
-    if (settings_.station == StationMode::station) {
-        ImGui::SliderInt(pick(kType, lang), &settings_.station_type, 0, 7);
-    } else if (settings_.station == StationMode::bus_stop) {
-        ImGui::SliderInt(pick(kStopType, lang), &settings_.stop_type, 0, 7);
+    if ((settings_.station == StationMode::station || settings_.station == StationMode::bus_stop) && doc != nullptr) {
+        const bool bus = settings_.station == StationMode::bus_stop;
+        std::int32_t& type = bus ? settings_.stop_type : settings_.station_type;
+        ImGui::TextUnformatted(pick(bus ? kStopType : kType, lang));
+        const std::vector<Choice> types = station_choices(doc->network().tables, bus, lang);
+        if (const int i = picture_list(bus ? "stops" : "stations", types, find_choice(types, type), thumbs); i >= 0) {
+            type = types[static_cast<std::size_t>(i)].value;
+        }
     }
     ImGui::TextWrapped("%s", pick(kTrackHint, lang));
     if (doc == nullptr) {

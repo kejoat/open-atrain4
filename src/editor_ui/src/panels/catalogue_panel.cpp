@@ -6,7 +6,11 @@
 #include <format>
 
 #include "oa4/core/log.hpp"
+#include "oa4/editor/tower.hpp"
+#include "oa4/editor_ui/choices.hpp"
+#include "oa4/editor_ui/picture_list.hpp"
 #include "oa4/editor_ui/shell.hpp"
+#include "oa4/sim/city/buildings.hpp"
 
 namespace oa4::editor_ui {
 
@@ -73,10 +77,6 @@ std::optional<std::vector<render::Point>> CataloguePanel::draw(const ed::Documen
     if (ImGui::BeginTabBar("catalogue_tabs")) {
         if (ImGui::BeginTabItem(txt(lang, "Ground", "Boden"))) {
             ui_stacks(doc, maps, lang, found);
-            ImGui::EndTabItem();
-        }
-        if (ImGui::BeginTabItem(txt(lang, "Buildings", "Gebäude"))) {
-            ui_buildings(doc, lang);
             ImGui::EndTabItem();
         }
         ImGui::EndTabBar();
@@ -198,60 +198,58 @@ void CataloguePanel::ui_stacks(const ed::Document& doc, const std::vector<KnownM
     ImGui::EndChild();
 }
 
-void CataloguePanel::ui_buildings(const ed::Document& doc, Lang lang) {
+void CataloguePanel::draw_buildings(const ed::Document& doc, Lang lang, ed::Strictness strictness,
+                                    ThumbnailCache* thumbs) {
     using K = ed::Brush::Kind;
-    const std::pair<K, const char*> kinds[] = {
-        {K::building, txt(lang, "Building (game tool)", "Gebäude (Spielwerkzeug)")},
-        {K::factory, txt(lang, "Factory", "Fabrik")},
-        {K::pile, txt(lang, "Material pile", "Materialhaufen")},
-        {K::subsidiary_add, txt(lang, "Add subsidiary entry", "Filialeintrag hinzufügen")},
-        {K::subsidiary_remove, txt(lang, "Remove subsidiary entry", "Filialeintrag entfernen")},
-    };
-    for (const auto& [kind, label] : kinds) {
-        if (ImGui::RadioButton(label, building_.kind == kind)) {
-            building_.kind = kind;
-        }
+    const std::vector<ChoiceGroup> groups = building_groups(doc.city(), strictness, lang);
+    if (groups.empty() || groups.front().choices.empty()) {
+        ImGui::TextDisabled("%s", txt(lang, "No building tables loaded", "Keine Gebäudetabellen geladen"));
     }
-    ImGui::Separator();
+    // Settings of the chosen kind first, so they stay in view above the long lists.
     switch (building_.kind) {
-        case K::building: {
-            const std::vector<ed::BuildingChoice> choices = ed::building_choices(doc.city());
-            if (choices.empty()) {
-                ImGui::TextDisabled("%s", txt(lang, "No building tables loaded", "Keine Gebäudetabellen geladen"));
-            }
+        case K::building:
             if (building_.building.tool == 18) {
-                ImGui::InputInt(txt(lang, "Storeys (0 = table)", "Stockwerke (0 = Tabelle)"), &building_.storeys);
-                building_.storeys = std::clamp(building_.storeys, 0, 7);
+                const int limit = sim::city::tower_height_limit(doc.city(), building_.building.id);
+                const int most = limit > 0 && limit <= 8 ? limit : 8;
+                building_.storeys = std::clamp(building_.storeys, 1, most);
+                ImGui::SliderInt(txt(lang, "Storeys", "Stockwerke"), &building_.storeys, 1, most);
             }
-            if (ImGui::BeginChild("buildings", ImVec2(0.0F, 0.0F))) {
-                for (std::size_t i = 0; i < choices.size(); ++i) {
-                    const ed::BuildingChoice& c = choices[i];
-                    const std::string label =
-                        std::format("tool {} / {}{}  id {:#04x}  {}###b{}", c.tool, c.variant,
-                                    c.tool == 18 ? std::format(" g{}", c.group) : std::string{}, c.id,
-                                    ed::variant_name(ed::sprite_variant(static_cast<std::uint8_t>(c.id & 0xFF))), i);
-                    if (ImGui::Selectable(label.c_str(), building_index_ == static_cast<int>(i))) {
-                        building_index_ = static_cast<int>(i);
-                        building_.building = c;
-                    }
-                }
-            }
-            ImGui::EndChild();
+            break;
+        case K::tower: {
+            const ed::TowerStoreys r =
+                ed::tower_storeys(doc.city(), static_cast<std::uint8_t>(building_.sprite), strictness);
+            building_.storeys = std::clamp(building_.storeys, r.min, r.max);
+            ImGui::SliderInt(txt(lang, "Storeys", "Stockwerke"), &building_.storeys, r.min, r.max);
             break;
         }
-        case K::factory:
-            ImGui::Checkbox(txt(lang, "Large factory (0x3B)", "Große Fabrik (0x3B)"), &building_.large);
-            break;
-        case K::pile:
-            ImGui::SliderInt(txt(lang, "Units", "Einheiten"), &building_.units, 0, 4);
-            break;
         case K::subsidiary_add:
         case K::subsidiary_remove:
-            ImGui::SliderInt(txt(lang, "Category", "Kategorie"), &building_.category, 0, 20);
             ImGui::Text("%s: %u / 512", txt(lang, "Entries", "Einträge"), doc.city().state.subs.total());
             break;
-        case K::stack:
+        default:
             break;
+    }
+    ImGui::TextWrapped("%s", txt(lang,
+                                 "Left click places the choice at the pointer with its real footprint on the ground "
+                                 "(brush size and working level do not apply); right click demolishes.",
+                                 "Linksklick setzt die Auswahl mit ihrer echten Grundfläche auf den Boden unter dem "
+                                 "Zeiger (Pinselgröße und Arbeitsebene gelten nicht); Rechtsklick reißt ab."));
+    for (std::size_t g = 0; g < groups.size(); ++g) {
+        const ChoiceGroup& group = groups[g];
+        const ImGuiTreeNodeFlags open = g == 0 ? ImGuiTreeNodeFlags_DefaultOpen : ImGuiTreeNodeFlags_None;
+        if (!ImGui::CollapsingHeader(std::format("{}###grp{}", group.title, g).c_str(), open)) {
+            continue;
+        }
+        const int selected = building_group_ == static_cast<int>(g) ? building_index_ : -1;
+        if (const int i = picture_list(std::format("g{}", g).c_str(), group.choices, selected, thumbs); i >= 0) {
+            const Choice& c = group.choices[static_cast<std::size_t>(i)];
+            const std::int32_t storeys = building_.storeys;
+            building_ = c.brush;
+            building_.storeys = c.brush.kind == K::tower ? std::max(storeys, c.brush.storeys) : storeys;
+            building_group_ = static_cast<int>(g);
+            building_index_ = i;
+            OA4_LOG_DEBUG("editor.ui", "building picker: {} ({})", c.name, c.hint);
+        }
     }
 }
 

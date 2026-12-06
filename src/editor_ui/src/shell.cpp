@@ -71,6 +71,7 @@ EditorShell::EditorShell(const EditorResources& resources, EditorConfig config)
         throw editor::EditorError("editor shell: no map graphics");
     }
     renderer_ = std::make_unique<render::MapRenderer>(*res_.graphics, res_.view_tables);
+    thumbs_ = std::make_unique<ThumbnailCache>(res_.tables, renderer_.get(), res_.palette);
     view_state_.mesh = res_.view_tables.view.season_shift;
     if (config_.autosave && !config_.user_root.empty()) {
         autosaver_ = std::make_unique<editor::Autosaver>(editor::editor_dirs(config_.user_root).autosave);
@@ -571,6 +572,7 @@ void EditorShell::set_tool(Tool tool) {
         end_stroke();
     }
     drag_start_.reset();
+    focus_catalogue_ = tool == Tool::ground && tool_ != Tool::ground;
     tool_ = tool;
     OA4_LOG_DEBUG("editor.ui", "tool {}", tr(tool_info(tool).name, Lang::en));
 }
@@ -921,6 +923,9 @@ int EditorShell::ui_scale_percent() const noexcept {
 
 void EditorShell::frame(const render::Presentation& where) {
     set_canvas(where.logical);
+    if (thumbs_) {
+        thumbs_->new_frame();
+    }
     ui_menu();
     ui_dockspace();
     ui_tools();
@@ -1121,6 +1126,14 @@ void EditorShell::ui_tools() {
         if (ImGui::SliderInt(t(Str::brush_size), &brush, 1, kMaxBrush)) {
             set_brush(brush);
         }
+        if (tool_ == Tool::building && doc_) {
+            ImGui::Separator();
+            catalogue_.draw_buildings(*doc_, lang_, transport_.settings().strictness, thumbs_.get());
+        }
+        if (tool_ == Tool::ground) {
+            ImGui::TextWrapped("%s", lang_ == Lang::de ? "Bodenbild im Feld Katalog wählen."
+                                                       : "Choose the ground picture in the Catalogue panel.");
+        }
         if (tool_ == Tool::height) {
             ImGui::TextWrapped("%s", t(Str::tool_height_hint));
             terrain_.ui_panel(lang_);
@@ -1141,10 +1154,10 @@ void EditorShell::ui_tools() {
                     tower_parts_.clear();
                 }
             }
-            tower_.ui_panel(lang_, tower_parts_);
+            tower_.ui_panel(lang_, tower_parts_, thumbs_.get());
         }
         if (is_transport_tool()) {
-            if (const auto c = transport_.ui_panel(tool_, lang_, doc_.get())) {
+            if (const auto c = transport_.ui_panel(tool_, lang_, doc_.get(), thumbs_.get())) {
                 run_panel_command(*c, std::string{editor::name(*c)});
             }
         }
@@ -1215,6 +1228,10 @@ void EditorShell::ui_inspector() {
 }
 
 void EditorShell::ui_catalogue() {
+    if (focus_catalogue_) {
+        ImGui::SetNextWindowFocus();
+        focus_catalogue_ = false;
+    }
     if (ImGui::Begin(title(t(Str::panel_catalogue), kCatalogueId).c_str()) && doc_) {
         auto found = catalogue_.draw(*doc_, res_.maps, lang_);
         if (const auto on = catalogue_.take_unlimited_request()) {

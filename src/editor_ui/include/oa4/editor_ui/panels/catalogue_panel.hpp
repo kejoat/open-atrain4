@@ -13,6 +13,7 @@
 
 #include "oa4/editor/catalogue.hpp"
 #include "oa4/editor/document.hpp"
+#include "oa4/editor/transport_tools.hpp"
 #include "oa4/editor_ui/texts.hpp"
 #include "oa4/editor_ui/tools.hpp"
 #include "oa4/render/map_view.hpp"
@@ -20,6 +21,7 @@
 namespace oa4::editor_ui {
 
 struct KnownMap;
+class ThumbnailCache;
 
 class CataloguePanel {
 public:
@@ -30,9 +32,14 @@ public:
         building_.kind = editor::Brush::Kind::building;
     }
 
-    // Draws the panel's content (inside an ImGui window). Returns the cells to mark after "find cells using entry".
+    // Draws the panel's content (inside an ImGui window): the meters and the ground stacks. Returns the cells to mark
+    // after "find cells using entry".
     std::optional<std::vector<render::Point>> draw(const editor::Document& doc, const std::vector<KnownMap>& maps,
                                                    Lang lang);
+
+    // The building picker of the building tool (#67; drawn in the Tools panel): grouped picture lists of the player
+    // buildings, town high-rises, factories, material piles and subsidiary entries. `thumbs` may be null.
+    void draw_buildings(const editor::Document& doc, Lang lang, editor::Strictness strictness, ThumbnailCache* thumbs);
 
     // The brush of the ground tool (always a stack) and of the building tool (building, factory, pile, subsidiary).
     [[nodiscard]] const editor::Brush& ground_brush() const noexcept { return ground_; }
@@ -55,7 +62,6 @@ public:
 private:
     void ui_stacks(const editor::Document& doc, const std::vector<KnownMap>& maps, Lang lang,
                    std::optional<std::vector<render::Point>>& found);
-    void ui_buildings(const editor::Document& doc, Lang lang);
     void select_stack(const editor::Stack& s, std::int32_t row);
 
     editor::Brush ground_{};
@@ -65,6 +71,7 @@ private:
     std::vector<editor::CatalogueEntry> other_{};
     std::string error_{};
     std::int32_t selected_row_ = -1;  // row of the chosen stack in its source (-1: custom)
+    int building_group_ = -1;         // picker selection (building_groups order)
     int building_index_ = -1;
     std::optional<bool> unlimited_request_{};
 };

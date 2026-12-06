@@ -24,6 +24,7 @@
 #include "oa4/editor/document.hpp"
 #include "oa4/editor/export.hpp"
 #include "oa4/editor_ui/panels/catalogue_panel.hpp"
+#include "oa4/editor_ui/picture_list.hpp"
 #include "oa4/editor_ui/scenario_tool.hpp"
 #include "oa4/editor_ui/super_project_tool.hpp"
 #include "oa4/editor_ui/terrain_tool.hpp"
@@ -171,6 +172,8 @@ public:
     // level (surface).
     [[nodiscard]] std::int32_t transport_level(render::Point cell) const;
     [[nodiscard]] TransportTool& transport_tool() noexcept { return transport_; }
+    // The choice pictures (#67); null before the renderer exists.
+    [[nodiscard]] ThumbnailCache* thumbnails() noexcept { return thumbs_.get(); }
 
     // --- view ---
     [[nodiscard]] MapView& view() noexcept { return view_; }
@@ -247,6 +250,8 @@ private:
     float display_scale_ = 1.0F;
     int display_height_ = 0;  // pixel height of the window's display, 0 = unknown
     std::unique_ptr<render::MapRenderer> renderer_;
+    std::unique_ptr<ThumbnailCache> thumbs_;  // pictures of the tool panels' choices (#67)
+    bool focus_catalogue_ = false;            // the ground tool was chosen: bring the catalogue panel forward
     render::MapViewState view_state_{};
     render::Framebuffer8 canvas_;
     MapView view_;
