@@ -94,7 +94,7 @@ inline app::VehicleTexts g3_texts() {
 class G3Context final : public app::WindowContext {
 public:
     G3Context()
-        : l16(make_font(16, "", "0123456789,")),
+        : l16(make_font(16, "", "0123456789,qrt")),  // q r t: the schedule rows' pass / AV / DP marks
           f8(make_font(8, "")),
           fmt(g3_fmt()),
           fb({640, 480}, kMapFill),

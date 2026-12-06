@@ -30,12 +30,12 @@ namespace cmd = sim::cmd;
 // ---------------------------------------------------------------------------------------------------------------
 // Placement (windows 31 / 36)
 
-constexpr render::Point kPlaceGridAt{kToolWindowAt.x + 6, kToolWindowAt.y + 33};      // P 0 / 1 at (6, 33)
-constexpr render::Rect kLoadBox{kToolWindowAt.x + 6, kToolWindowAt.y + 157, 99, 20};  // E (6, 157): load label
-constexpr std::int32_t kInfoX = kToolWindowAt.x + 7;       // labels (capture tools/02: TYP at x 23)
-constexpr std::int32_t kInfoRow0 = kToolWindowAt.y + 179;  // TYP / KM/H / ST, pitch 19
-constexpr std::int32_t kInfoRow1 = kToolWindowAt.y + 236;  // load, KOST, ERTRAG
-constexpr std::int32_t kFeeBoxY = 382;                     // D (6, 382): the fee box
+constexpr render::Point kPlaceGridAt{kToolWindowAt.x + 6, kToolWindowAt.y + 33};  // P 0 / 1 at (6, 33)
+constexpr render::Point kLoadBoxAt{31, 173};          // 42b4:0a26: 1822:1df0(model, 31, 173)
+constexpr std::int32_t kInfoX = kToolWindowAt.x + 7;  // labels (1822:2026 at x 24, labels 1 to the left)
+constexpr std::int32_t kInfoRow0 = 177 + 20;          // TYP / KM/H / ST, pitch 19 (2026 at y 177)
+constexpr std::int32_t kInfoRow1 = 234 + 20;          // load, KOST, ERTRAG (2026 at y 234)
+constexpr std::int32_t kFeeBoxY = 382;                // D (6, 382): the fee box
 constexpr std::int32_t kFeeCells = 10;
 
 // The level of a click: the highest level whose map cell (x, ys + 2L) holds a track piece, else the cell's ground
@@ -66,6 +66,7 @@ public:
         grid_.rows = 6;
         grid_.buses = bus_;
         set_price_box_y(kFeeBoxY);
+        set_price_cell(104, 4);  // captures tools/02 and 07: the fee's last cell at x 104, 4 rows below the box
         // 16.1 step 2: opening tool 1 or 6 clears the reversal marks (42b4:07c6).
         selections().reverse_marks.fill(false);
     }
@@ -96,7 +97,8 @@ protected:
         const int slot = selected();
         draw_vehicle_grid(ctx, grid_, slot);
         const net::Vehicle* v = vehicle(ctx, slot);
-        draw_load_label(ctx, v);
+        draw_info_frames(ctx, static_cast<std::uint32_t>(tool() + 30), kToolWindowAt);
+        draw_load_box(ctx, v, kLoadBoxAt);
         draw_vehicle_info(ctx, v, kInfoX, kInfoRow0, kInfoRow1);
         if (const net::Network* n = ctx.network()) {
             // vehicle_place_fee (42b4:0890) of the selected slot, shown as c / 4.
@@ -163,25 +165,6 @@ private:
             }
         }
         OA4_LOG_DEBUG("app", "tool {}: slot {} is on the map; the click is not on one of its cars", tool(), slot);
-    }
-
-    // The E box above the info: PASSAGIERE or GÜTER (label 3 / 4 of DS:0x0BD4) centred in grey (capture tools/02).
-    void draw_load_label(WindowContext& ctx, const net::Vehicle* v) const {
-        ui::Canvas& canvas = ctx.desktop().canvas();
-        const render::Rect b = kLoadBox;
-        canvas.box(b.x + 1, b.y + 1, b.x + b.w - 2, b.y + b.h - 2, vcolour::white);
-        const VehicleTexts& texts = ctx.vehicle_texts();
-        const formats::BitmapFont* f16 = ctx.desktop().resources().fonts.asc16l;
-        if (!texts.loaded() || f16 == nullptr) {
-            return;
-        }
-        const bool freight = v != nullptr && v->model >= 33 && v->model <= 42;
-        std::string s = texts.label[freight ? 4 : 3];
-        while (!s.empty() && (s.back() == ':' || s.back() == ' ')) {
-            s.pop_back();
-        }
-        const std::int32_t off = ui::FmtRenderer::centred_text_offset(b.w, s.size());
-        ui::draw_text16(canvas, *f16, s, b.x + off + 1, b.y + 4, vcolour::cell);
     }
 
     bool bus_;
@@ -467,7 +450,8 @@ private:
         }
         const render::Point b = bus_ ? render::Point{kToolWindowAt.x + 117, kToolWindowAt.y + 154}
                                      : render::Point{kToolWindowAt.x + 421, kToolWindowAt.y + 196};
-        ui::draw_number(ctx.desktop().canvas(), *f16, price(ctx), b.x + 86, b.y + 2, 11, ui::number_format::box);
+        // Last cell at box x + 83, glyph rows from y + 3 (captures tools/03 and 08).
+        ui::draw_number(ctx.desktop().canvas(), *f16, price(ctx), b.x + 83, b.y + 3, 11, ui::number_format::box);
     }
 
     // KAUF<OK> / VERK<OK>: the text of the OK box is written by the display routine (the record's text is empty).
@@ -495,8 +479,10 @@ private:
         if (n == nullptr || f16 == nullptr) {
             return;
         }
+        // 33d2:05e0 prints at (x + 8, y + 46) of the TCARD picture; the cells' glyph rows start 2 lower than the
+        // e records' (captures tools/03 and 08: name y 302, KAPAZITÄT value 321, GRUNDTARIF value 340).
         const std::int32_t x = kToolWindowAt.x + (bus_ ? 8 : 264);
-        const std::int32_t y = kToolWindowAt.y + 282;
+        const std::int32_t y = kToolWindowAt.y + 284;
         const int m = std::clamp(model(), 0, static_cast<int>(net::kModelCount) - 1);
         const VehicleTexts& texts = ctx.vehicle_texts();
         if (texts.loaded() && m < static_cast<int>(VehicleTexts::kModels)) {

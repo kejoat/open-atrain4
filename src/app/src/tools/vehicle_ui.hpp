@@ -31,6 +31,8 @@ inline constexpr std::uint8_t marked_text = 0xBF;  // text of a marked cell
 inline constexpr std::uint8_t interior = 0x0F;     // window interior
 inline constexpr std::uint8_t white = 0xBF;        // title and value boxes
 inline constexpr std::uint8_t ink = 0x00;          // info text (glyph_inverse foreground)
+inline constexpr std::uint8_t no_slot = 0x0D;      // the dash of a bus-grid cell without a slot (21..30)
+inline constexpr std::uint8_t panel = 0x0C;        // right panel background (1822:2026 with the panel's colour 0x0F)
 }  // namespace vcolour
 
 // The number grid of P n at window position (x, y) on the screen: title box (columns x 20 - 1 wide, 20 high), cells
@@ -54,7 +56,7 @@ struct VehicleGrid {
 
 // Draws the grid (1822:1ada) with `selected_slot` marked (no mark when it is not in the grid). Numbers are black
 // for vehicles on the map, light grey otherwise; bought vehicles get the model colour underline when the
-// executable's texts are loaded.
+// executable's texts are loaded. All columns x rows cells are drawn: the bus grid's cells 21..30 show a dash.
 void draw_vehicle_grid(WindowContext& ctx, const VehicleGrid& grid, int selected_slot);
 
 // Text in the 16-pixel font as opaque cells on `background` (the inverse drawer of the info rows); stops at a code
@@ -64,12 +66,25 @@ void draw_cells(WindowContext& ctx, std::string_view text, std::int32_t x, std::
 // A count (number_print mode 1) with its last cell at x, `width` cells; blank = only the empty cells.
 void draw_count(WindowContext& ctx, std::int32_t value, std::int32_t x, std::int32_t y, std::int32_t width,
                 bool blank = false);
+// Number cells (ui::number_cells) right-aligned with the last cell at x, blank cells up to `width` to the left.
+void draw_field(WindowContext& ctx, const std::string& cells, std::int32_t x, std::int32_t y, std::int32_t width,
+                std::uint8_t background);
 
-// The vehicle info of a tool window (1822:2026 kinds 0 and 1): labels at x, TYP / KM/H / ST rows from `row0`
-// (pitch 19), then the load, KOST and ERTRAG rows from `row1` (as in the capture of window 31). `row1` < 0: kind 0
-// only.
+// 1822:2026 kind 0 (TYP / KM/H / ST, rows `row`, + 19, + 38) or kind 1 (load / KOST / ERTRAG: labels at `row`,
+// + 38, + 57, values at + 19, + 38, + 76) with the labels at x (the routine's x - 1), names at x + 41 / 49, numbers
+// with their last cell at x + 89. An empty slot shows "     -" for every value but the names. `labels` = false: the
+// right panel, whose picture holds the labels at stages 1 and 2 (the remake draws them like stage 3, see
+// vehicle_panel).
+void draw_vehicle_values(WindowContext& ctx, const sim::transport::Vehicle* v, int kind, std::int32_t x,
+                         std::int32_t row, std::uint8_t background, bool labels);
+// The vehicle info of a tool window: kind 0 from `row0`, kind 1 from `row1` (< 0: kind 0 only).
 void draw_vehicle_info(WindowContext& ctx, const sim::transport::Vehicle* v, std::int32_t x, std::int32_t row0,
                        std::int32_t row1);
+// 1822:1df0: the load box above the info - (at.x, at.y + 2) .. (at.x + 80, at.y + 17) in white and the title of the
+// vehicle's class (PASSAGIERE, GÜTER, BUS, S-BAHN, "----------" for an empty slot) in grey from at.x.
+void draw_load_box(WindowContext& ctx, const sim::transport::Vehicle* v, render::Point at);
+// The rules of the P widgets 6 (1822:1e9c) and 7 (1822:1ee2) of A4.FMT window `fmt_id` drawn at `window`.
+void draw_info_frames(WindowContext& ctx, std::uint32_t fmt_id, render::Point window);
 
 // 1822:1362 on one box: grey 0x0B <-> green 0xCB and text black 0xBB <-> white 0xBF.
 void mark_box(WindowContext& ctx, render::Rect box, bool on);

@@ -9,8 +9,8 @@
 #include <cstdint>
 #include <format>
 #include <string>
-#include <string_view>
 
+#include "../tools/vehicle_ui.hpp"
 #include "factories.hpp"
 #include "oa4/app/session.hpp"
 #include "oa4/app/windows/vehicle_texts.hpp"
@@ -19,7 +19,6 @@
 #include "oa4/sim/transport/network.hpp"
 #include "oa4/ui/hit.hpp"
 #include "oa4/ui/map_layout.hpp"
-#include "oa4/ui/number_print.hpp"
 
 namespace oa4::app {
 
@@ -54,6 +53,7 @@ VehicleTexts read_vehicle_texts_from_exe(std::span<const std::uint8_t> exe) {
     strings(0x038C, [&](std::size_t i, std::string s) { t.speed_name[i] = std::move(s); }, t.speed_name.size());
     strings(0x0BD4, [&](std::size_t i, std::string s) { t.label[i] = std::move(s); }, t.label.size());
     strings(0x0DB2, [&](std::size_t i, std::string s) { t.stop_title[i] = std::move(s); }, t.stop_title.size());
+    strings(0x0BB8, [&](std::size_t i, std::string s) { t.kind_title[i] = std::move(s); }, t.kind_title.size());
     if (kDsToFile + 0x42 + t.model_colour.size() > exe.size()) {
         throw formats::FormatError("vehicle texts: model colour table is outside the file");
     }
@@ -103,10 +103,6 @@ struct Geometry {
     std::int32_t clip = 592;  // numbers right of it are not drawn (1822:1ada)
 };
 
-[[nodiscard]] bool freight_model(unsigned model) noexcept {
-    return model >= 33 && model <= 42;
-}
-
 // "Marks" a box (1822:1362): recolours the cell background and its text to the selected or the normal look.
 void mark(render::Framebuffer8& fb, render::Rect box, bool selected) {
     const std::uint8_t from_bg = selected ? kCellBg : kSelected;
@@ -140,6 +136,7 @@ public:
 
     Step on_event(WindowContext& ctx, std::uint16_t code) override {
         const Geometry g = geometry(ctx);
+        bool picked = false;
         if (code >= kEvTrains && code <= kEvLastChoice) {
             // At stage <= 2 either button toggles the choice, at stage 3 each sets its own (ui.md 10).
             if (code == kEvTrains || code == kEvBuses) {
@@ -148,14 +145,19 @@ public:
         } else if (code >= kTrainKind + 246 && code < kTrainKind + 246 + kTrainSlots) {
             train_ = code - (kTrainKind + 246) + 1;
             buses_ = false;
+            picked = true;
         } else if (code >= kBusKind + 246 && code < kBusKind + 246 + kBusSlots) {
             bus_ = code - (kBusKind + 246) + 1;
             buses_ = true;
+            picked = true;
         } else if (code != kEvInfo) {
             return Step::keep;
         }
         OA4_LOG_DEBUG("app", "vehicle panel event {:#x}: {} {}", code, buses_ ? "bus" : "train", shown());
         draw(ctx);
+        if (picked) {
+            follow(ctx);
+        }
         return Step::keep;
     }
 
@@ -165,6 +167,20 @@ public:
 
 private:
     [[nodiscard]] int shown() const noexcept { return buses_ ? bus_ : train_; }
+
+    // 1177:2f66 after a number click: a vehicle on the map is brought into the middle of the main view (its head car).
+    void follow(WindowContext& ctx) const {
+        const net::Network* network = ctx.network();
+        if (network == nullptr) {
+            return;
+        }
+        const net::Vehicle& v = network->vehicles.at(static_cast<std::size_t>(slot_of(shown())));
+        if (!v.on_map()) {
+            return;
+        }
+        const net::Car& head = v.cars[0];
+        ctx.follow_vehicle(head.x, head.y, static_cast<int>(head.level & 0x0FU));
+    }
 
     [[nodiscard]] static Geometry geometry(WindowContext& ctx) {
         Geometry g;
@@ -216,7 +232,7 @@ private:
         draw_grid(desk, g, network, ctx.vehicle_texts());
         draw_marks(desk, g);
         if (g.stage >= 3) {
-            draw_info(desk, g, network, ctx.vehicle_texts());
+            draw_info(desk, g, network, ctx);
         }
         desk.hover().resume(desk.canvas(), hovered);
     }
@@ -236,11 +252,13 @@ private:
                 const int n = row * g.columns + col + 1;
                 const std::int32_t x = g.x + 8 + 20 * col;
                 const std::int32_t y = kGridY + 16 * row;
-                if (n > total) {
-                    canvas.box(x, y, x + kCellW - 1, y + kCellH - 1, kPanelBg);  // cells of the other grid
+                canvas.box(x, y, x + kCellW - 1, y + kCellH - 1, kCellBg);
+                if (n > total) {  // bus numbers 21..30: no slot, a dash in 0x0D (1822:1ada)
+                    if (digits != nullptr && x < g.clip) {
+                        canvas.glyph_transparent(*digits, '-', x + 6, y + 3, tools::vcolour::no_slot, 8);
+                    }
                     continue;
                 }
-                canvas.box(x, y, x + kCellW - 1, y + kCellH - 1, kCellBg);
                 const net::Vehicle* v =
                     network != nullptr ? &network->vehicles.at(static_cast<std::size_t>(slot_of(n))) : nullptr;
                 if (digits != nullptr && x < g.clip) {
@@ -283,65 +301,14 @@ private:
         }
     }
 
-    static void text(ui::Canvas& canvas, const formats::BitmapFont& font, std::string_view s, std::int32_t x,
-                     std::int32_t y) {
-        for (const char ch : s) {
-            const auto code = static_cast<std::uint8_t>(ch);
-            if (code < 0x20 || code == 0x70) {  // 28ad:046c ends at a control code and at 'p'
-                break;
-            }
-            canvas.glyph_inverse(font, code, x, y, kPanelBg, 14);
-            x += 8;
-        }
-    }
-
-    // A count right-aligned to the cell at x, 5 cells wide (number printer mode 1).
-    // `blank`: the cells only (an empty slot has no values).
-    static void number(ui::Canvas& canvas, const formats::BitmapFont& font, std::int32_t value, std::int32_t x,
-                       std::int32_t y, bool blank = false) {
-        const std::string cells = blank ? std::string{} : ui::number_cells(value, 5, ui::number_format::count);
-        for (std::int32_t i = 0; i < 5; ++i) {
-            const auto pos = static_cast<std::size_t>(i);
-            const char ch = pos < cells.size() ? cells[cells.size() - 1 - pos] : ' ';
-            canvas.glyph_inverse(font, static_cast<std::uint8_t>(ch), x - 8 * i, y, kPanelBg, 14);
-        }
-    }
-
-    // 1822:2026 for kind 0 (TYP, KM/H, ST) and kind 1 (PASSAGIERE or GÜTER, KOST, ERTRAG) at stage 3.
-    void draw_info(ui::Desktop& desk, const Geometry& g, const net::Network* network, const VehicleTexts& texts) const {
-        const formats::BitmapFont* font = desk.resources().fonts.asc16l;
-        if (font == nullptr || !texts.loaded() || network == nullptr) {
+    // 1822:2026 kinds 0 and 1 at stage 3 (labels at x_sat + 7, values to x_sat + 96; an empty slot shows dashes).
+    void draw_info(ui::Desktop& desk, const Geometry& g, const net::Network* network, WindowContext& ctx) const {
+        if (desk.resources().fonts.asc16l == nullptr || !ctx.vehicle_texts().loaded() || network == nullptr) {
             return;
         }
-        ui::Canvas& canvas = desk.canvas();
         const net::Vehicle& v = network->vehicles.at(static_cast<std::size_t>(slot_of(shown())));
-        const std::int32_t x = g.x + 8;
-        const auto label = [&](std::size_t i, std::int32_t y) { text(canvas, *font, texts.label[i], x - 1, y); };
-
-        // Kind 0: rows 0..2 at 268 + 19 row + 20.
-        constexpr std::int32_t kRow0 = 268 + 20;
-        label(0, kRow0);
-        text(canvas, *font, texts.model_name[std::min<std::size_t>(v.model, texts.model_name.size() - 1)], x + 40,
-             kRow0);
-        label(1, kRow0 + 19);
-        const unsigned speed = v.speed_delay == 0 ? 0 : (v.speed_delay == 1 ? 1 : 2);
-        text(canvas, *font, v.model != 0 ? texts.speed_name[speed] : std::string(6, ' '), x + 48, kRow0 + 19);
-        label(2, kRow0 + 38);
-        text(canvas, *font, texts.state_name[std::min<std::size_t>(v.state, texts.state_name.size() - 1)], x + 40,
-             kRow0 + 38);
-
-        // Kind 1 at 328: passengers (load x 10) or freight (load x 2), cost, income (x 10 with DS:0x0EEA = 3).
-        constexpr std::int32_t kBase = 328;
-        const bool freight = freight_model(v.model);
-        const std::int32_t value_x = x + 88;
-        label(freight ? 4 : 3, kBase + 20);
-        const std::int32_t load = static_cast<std::int32_t>(v.load) * (freight ? 2 : 10);
-        label(5, kBase + 38 + 20);
-        label(6, kBase + 57 + 20);
-        const bool blank = v.model == 0;
-        number(canvas, *font, load, value_x, kBase + 19 + 20, blank);
-        number(canvas, *font, static_cast<std::int16_t>(v.cost_today) * 10, value_x, kBase + 38 + 20, blank);
-        number(canvas, *font, static_cast<std::int16_t>(v.income_today) * 10, value_x, kBase + 57 + 19 + 20, blank);
+        tools::draw_vehicle_values(ctx, &v, 0, g.x + 7, 268 + 20, kPanelBg, true);
+        tools::draw_vehicle_values(ctx, &v, 1, g.x + 7, 328 + 20, kPanelBg, true);
     }
 
     bool buses_ = false;

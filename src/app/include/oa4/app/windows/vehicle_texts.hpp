@@ -19,6 +19,9 @@ struct VehicleTexts {
     std::array<std::string, 3> speed_name{};
     std::array<std::string, 7> label{};       // TYP:, KM/H:, ST:, PASSAGIERE:, GÜTER:, KOST:, ERTRAG:
     std::array<std::string, 2> stop_title{};  // diagram column title for trains / buses (as spelled in the file)
+    // DS:0x0BB8: the 10-character titles of the number grids and the load box (1822:1ada, 1822:1df0), padded with
+    // spaces as in the file: ZÜGE, BUSSE, PASSAGIERE, GÜTER, BUS, S-BAHN and "----------" (empty slot).
+    std::array<std::string, 7> kind_title{};
     std::array<std::uint8_t, kModels> model_colour{};
 
     [[nodiscard]] bool loaded() const noexcept { return !label[0].empty(); }

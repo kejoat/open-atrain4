@@ -59,10 +59,12 @@ TEST_CASE("vehicle placement: window 31 with the marks of the capture", "[app][t
     // EINRICHTEN green, ENTFERNEN grey.
     CHECK(ctx.at(kPlace.x - 40, kPlace.y) == kGreen);
     CHECK(ctx.at(kRemove.x - 40, kRemove.y) == kGrey);
-    // Fee (6000 / 50) * 2 / 4 = 60 units: "600" with its last cell at x 108 in the box (6, 382).
-    CHECK(ctx.at(108, 16 + 382 + 2 + 5) == kInk);
-    CHECK(ctx.at(100, 16 + 382 + 2 + 5) == kInk);
-    CHECK(ctx.at(84, 16 + 382 + 2 + 5) == kWhite);
+    // Fee (6000 / 50) * 2 / 4 = 60 units: "600" with its last cell at x 104, 4 rows into the box (6, 382)
+    // (captures tools/02 and 07).
+    CHECK(ctx.at(104, 16 + 382 + 4 + 5) == kInk);
+    CHECK(ctx.at(96, 16 + 382 + 4 + 5) == kInk);
+    CHECK(ctx.at(80, 16 + 382 + 4 + 5) == kWhite);
+    CHECK(ctx.at(108, 16 + 382 + 4 + 5) == kWhite);
     // Remove mode doubles the fee: 120 units.
     ctx.click(kRemove);
     CHECK(ctx.at(kRemove.x - 40, kRemove.y) == kGreen);
@@ -142,8 +144,10 @@ TEST_CASE("vehicle purchase: window 32 buys and sells with the original's inputs
     CHECK(ctx.at(16 + 446 + 3, 16 + 173 + 3) == kGreen);
     CHECK(ctx.at(16 + 421 + 3, 16 + 173 + 3) == kGrey);
     CHECK(ctx.at(16 + 421 + 80 + 1, 16 + 55 + 1) == kGreen);
-    // Price ((6000 / 3 + 6000) * 333) / 4 = 666,000 units: the last cell at box x + 86.
-    CHECK(ctx.at(16 + 421 + 86, 16 + 196 + 2 + 5) == kInk);
+    // Price ((6000 / 3 + 6000) * 333) / 4 = 666,000 units: the last cell at box x + 83, glyph rows from y + 3
+    // (captures tools/03 and 08).
+    CHECK(ctx.at(16 + 421 + 83, 16 + 196 + 3 + 5) == kInk);
+    CHECK(ctx.at(16 + 421 + 86, 16 + 196 + 3 + 5) != kInk);
     ctx.click({16 + 421 + 50, 16 + 216 + 10});  // OK
     REQUIRE(ctx.issued.size() == 1);
     CHECK(cmd::to_string(ctx.issued[0]) == cmd::to_string(cmd::VehicleBuy{.slot = 4, .model = 18, .cars = 3}));
@@ -165,23 +169,24 @@ TEST_CASE("vehicle purchase: window 32 buys and sells with the original's inputs
 }
 
 TEST_CASE("vehicle purchase: TECHNISCHE ANGABEN text and numbers sit where the capture has them", "[app][tools][g3]") {
-    // Capture tools/01 (window 32 at (16, 16)): model name from x 288, type text from x 360, the last cell of the
-    // KAPAZITAET and GRUNDTARIF numbers at x 424. Test glyphs of the digits have only their left column set.
+    // Captures tools/03 and 08 (window 32 at (16, 16)): model name from x 288, type text from x 360, glyph rows from
+    // y 302; the last cell of the KAPAZITAET and GRUNDTARIF numbers at x 424, rows from 321 / 340. Test glyphs of the
+    // digits have only their left column set.
     G3Context ctx;
     ctx.texts.model_name[18] = "7777777";
     ctx.texts.type_name[18] = "8888";
     REQUIRE(ctx.open("tool_train_purchase"));
     ctx.click({16 + 8 + 137 + 20, 16 + 34 + 19 * 7 + 9});  // model 18
     namespace vc = app::tools::vcolour;
-    const int row = 16 + 282 + 2 + 5;
+    const int row = 302 + 5;
     CHECK(ctx.at(288, row) == vc::ink);
     CHECK(ctx.at(287, row) != vc::ink);
     CHECK(ctx.at(296, row) == vc::ink);
     CHECK(ctx.at(360, row) == vc::ink);  // type text
     CHECK(ctx.at(359, row) == vc::white);
-    for (const int dy : {19 + 2, 38 + 2}) {  // value 0 prints one digit, in the last cell
-        CHECK(ctx.at(424, 16 + 282 + dy + 5) == vc::ink);
-        CHECK(ctx.at(422, 16 + 282 + dy + 5) == vc::white);
+    for (const int y : {321, 340}) {  // value 0 prints one digit, in the last cell
+        CHECK(ctx.at(424, y + 5) == vc::ink);
+        CHECK(ctx.at(422, y + 5) == vc::white);
     }
 }
 

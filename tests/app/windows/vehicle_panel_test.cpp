@@ -1,6 +1,7 @@
 // The right panel's vehicle number grid and info (docs/roadmap/game-ui.md G13, ui.md 10) on synthetic data: pixels at
 // Classic 640 x 480 and in a widescreen canvas, selecting a vehicle shows its values, the info is redrawn on panel
 // events only.
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <memory>
 #include <string>
@@ -43,8 +44,8 @@ app::VehicleTexts make_texts() {
 class PanelContext final : public app::WindowContext {
 public:
     explicit PanelContext(render::Size size = {640, 480}, int stage = 3)
-        : digits8(make_font(8, "123456789")),
-          font16(make_font(16, "A123456789")),
+        : digits8(make_font(8, "123456789", "-")),
+          font16(make_font(16, "A123456789", "-")),
           fmt(make_fmt(1, {})),
           fb(size, kPanel),
           stage_(stage) {
@@ -63,6 +64,7 @@ public:
         a.load = 3;  // freight: x 2 = 6
         a.cost_today = 4;
         a.income_today = 128;
+        a.cars[0] = {.x = 70, .y = 50, .level = 0x13};  // head car: level 3 (low nibble)
         net::Vehicle& b = network_.vehicles[1];
         b.model = 5;
         b.state = 1;
@@ -91,6 +93,8 @@ public:
     [[nodiscard]] const app::VehicleTexts& vehicle_texts() const override { return texts; }
     const net::Network* network() override { return &network_; }
 
+    void follow_vehicle(int x, int y, int level) override { follows.push_back({x, y, level}); }
+
     [[nodiscard]] std::uint8_t px(std::int32_t x, std::int32_t y) const { return fb.at({x, y}); }
     net::Network& vehicles() { return network_; }
 
@@ -100,6 +104,7 @@ public:
     render::Framebuffer8 fb;
     std::unique_ptr<ui::Desktop> desk;
     app::VehicleTexts texts;
+    std::vector<std::array<int, 3>> follows;  // follow_vehicle calls (x, y, level)
 
 private:
     net::Network network_;
@@ -174,14 +179,16 @@ TEST_CASE("vehicle panel: info of the chosen vehicle at stage 3", "[app][windows
     CHECK(c.px(528, 326) == 0);
     // Freight: load 3 x 2 = 6 in the GÜTER block, last cell at x 576, y 367 (cells of 8 pixels, right to left).
     CHECK(c.px(576, 367) == 0);
-    // Cost 4 x 10 = 40: '4' solid at 568, '0' blank at 576 (y 386); income 128 x 10 = 1280: '1280' in 4 cells.
+    // KOST and ERTRAG in number_print mode 0 (units cell, separators): cost 4 units = "40": '4' solid at 568, '0'
+    // blank at 576 (y 386); income 128 units = "1,280": '1' at 544, ',' blank at 552.
     CHECK(c.px(568, 386) == 0);
     CHECK(c.px(576, 386) == kPanel);
-    CHECK(c.px(552, 424) == 0);  // '1'
-    CHECK(c.px(560, 424) == 0);  // '2'
-    CHECK(c.px(568, 424) == 0);  // '8'
+    CHECK(c.px(544, 424) == 0);       // '1'
+    CHECK(c.px(552, 424) == kPanel);  // ','
+    CHECK(c.px(560, 424) == 0);       // '2'
+    CHECK(c.px(568, 424) == 0);       // '8'
     CHECK(c.px(576, 424) == kPanel);
-    // The left cells of the 5-cell field stay panel colour (blank cells).
+    // The left cells of the 6-cell field stay panel colour (blank cells).
     CHECK(c.px(544, 386) == kPanel);
 }
 
@@ -209,15 +216,23 @@ TEST_CASE("vehicle panel: TRAIN / BUS choice, bus grid and bus info", "[app][win
     REQUIRE(p.event(0xDD));         // BUSSE
     CHECK(c.px(500, 170) == 0x0B);  // ZÜGE no longer marked (the unmarked button is the picture's grey)
     CHECK(c.px(550, 170) == 0xCB);
-    // Bus 1 (slot 30) is on the map and chosen; 20 buses: 4 rows, row 5 is gone.
+    // Bus 1 (slot 30) is on the map and chosen; 20 buses: numbers 21..30 have no slot, their cells show a dash in
+    // 0x0D (1822:1ada, capture panels/18).
     CHECK(c.px(488, 188) == 0xCB);
     CHECK(c.px(488, 188 + 4 * 16 - 2) == 0x0B);
-    CHECK(c.px(488, 188 + 4 * 16) == kPanel);
+    CHECK(c.px(488, 188 + 4 * 16) == 0x0B);
+    CHECK(c.px(488 + 6, 188 + 4 * 16 + 3) == 0x0D);
+    CHECK(c.px(488 + 4 * 20 + 6, 188 + 5 * 16 + 3) == 0x0D);
     CHECK(c.px(488, 188 + 12) == c.texts.model_colour[44]);
     // Bus 2 and the info of bus 1: load 2 x 10 = 20 passengers: '2' solid at 568.
     REQUIRE(p.event(bus_event(2)));
     CHECK(c.px(508, 188) == 0xCB);
-    CHECK(c.px(568, 367) == kPanel);  // bus 2 is an empty slot: no values
+    // Bus 2 is an empty slot: "     -" (DS:0x384F) for KM/H, the load, KOST and ERTRAG, the dash in the last cell.
+    CHECK(c.px(568, 367) == kPanel);
+    CHECK(c.px(576, 367) == 0);
+    CHECK(c.px(576, 307) == 0);
+    CHECK(c.px(576, 386) == 0);
+    CHECK(c.px(576, 424) == 0);
     REQUIRE(p.event(bus_event(1)));
     CHECK(c.px(568, 367) == 0);
     REQUIRE(p.event(0xDC));  // back to trains: train 1 is still the chosen train
@@ -336,4 +351,18 @@ TEST_CASE("vehicle panel: closes at once without a game", "[app][windows][vehicl
     app::WindowManager wm;
     CHECK_FALSE(wm.open(ctx, *app::find_window("vehicle_panel")));
     CHECK(wm.empty());
+}
+
+TEST_CASE("vehicle panel: picking a vehicle on the map moves the view to its head car",
+          "[app][windows][vehicle-panel]") {
+    Panel p;
+    PanelContext& c = p.ctx;
+    CHECK(c.follows.empty());  // opening the panel moves nothing
+    REQUIRE(p.event(train_event(2)));
+    CHECK(c.follows.empty());  // train 2 is not on the map (1177:2f66 tests bit 0 of the record)
+    REQUIRE(p.event(train_event(1)));
+    REQUIRE(c.follows.size() == 1);
+    CHECK(c.follows[0] == std::array<int, 3>{70, 50, 3});
+    REQUIRE(p.event(0xDD));  // the TRAIN / BUS choice alone moves nothing
+    CHECK(c.follows.size() == 1);
 }
