@@ -29,7 +29,7 @@ constexpr Severity kWarn = Severity::warning;
 constexpr Severity kInfo = Severity::info;
 
 // id, tier, severity, spec, summary, oddity, needs_tables
-constexpr std::array<RuleInfo, 44> kRules{{
+constexpr std::array<RuleInfo, 45> kRules{{
     {"F-FOLDER-FILES", F, kErr, "map-editor.md 4.10; saves.md 1",
      "all 13 files (16 for a save) are present with exactly their sizes", false, false},
     {"F-TERRAIN-SPREAD", F, kErr, "map-editor.md 4.1; maps.md Terrain",
@@ -77,6 +77,10 @@ constexpr std::array<RuleInfo, 44> kRules{{
      "a junction record stands on a junction piece of its table: AP on a rail switch 0x50..0x5F, PB on the road "
      "junction 0x8E, at the record's level",
      true, false},
+    {"B-STATION-SIZE", B, kWarn, "map-editor.md 4.6; ui.md 16.6; manual-rules.md 4.2",
+     "a small station (type 0..3, the country station) keeps stage 1: the game's station window offers EXPAND / "
+     "REDUCE only for large stations (type 4..7); no shipped map has an expanded small station",
+     false, false},
     {"B-JUNCTION-RECORD", B, kWarn, "map-editor.md 4.7; transport.md 3.8.2a",
      "every junction piece (x >= 1) has its record, as the game's tools create it (else vehicles always take the "
      "default direction)",
@@ -399,6 +403,11 @@ void check_stop_pieces(const tr::Network& net, bool bus, bool with_tables, Colle
         if (!bus && std::ranges::find(kPlatformWords, platform) == kPlatformWords.end()) {
             c.add("F-STOP-STAGE", x, y,
                   std::format("AS record {}: platform word 0x{:04x} is no stage value", i, platform));
+        }
+        if (!bus && platform > 0x0001 && t.size_class(i) < 4) {
+            c.add("B-STATION-SIZE", x, y,
+                  std::format("AS record {}: small station (type {}) with platform word 0x{:04x}", i, t.size_class(i),
+                              platform));
         }
         if (!with_tables) {
             continue;

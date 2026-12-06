@@ -334,7 +334,11 @@ graphics (terrain diamonds only, no game data), which is what the smoke test and
   The level is the working level (tracks 0–11; bridges and monorail need 4 or higher, tunnels a level inside the
   terrain) or, on the surface, the cell's ground level. Stations (A): train station (type 0–7: orientation, 4–7 the
   elevated/underground kind) with the cursor on one end of the building row, next to five straight rails; bus stop
-  (type 0–7) next to a road; *Expand* / *Reduce* on a station cell (right button: the other one). The panel lists the
+  (type 0–7) next to a road; *Expand* / *Reduce* on a station cell (right button: the other one) – only a **large**
+  station (type 4–7, the manual's city station; the game's station window 86) changes its size, a small one (type
+  0–3, country station, window 85 without stage buttons) keeps it: *Game rules* refuses both, *Format only* allows
+  *Reduce* (repairs a small station expanded by an older editor), never *Expand* (no shipped map has one; validator
+  rule B-STATION-SIZE). The panel lists the
   stations and stops: rename (16 characters of the game font; umlauts are converted, characters the font lacks are
   refused) and EXPAND / REDUCE the selected one. **Demolish** (D): one click removes what is under the pointer with
   the matching game tool: a station or stop, one connection of a track or road piece (the neighbours stay; click

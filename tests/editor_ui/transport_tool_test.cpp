@@ -133,7 +133,7 @@ TEST_CASE("transport tools: station, expand, rename and demolish", "[editor_ui][
     shell.set_tool(editor_ui::Tool::station);
     auto& s = shell.transport_tool().settings();
     s.station = editor_ui::StationMode::station;
-    s.station_type = 1;
+    s.station_type = 5;  // large: the game's window 86 has EXPAND / REDUCE
     REQUIRE(shell.transport_click(cursor));
     REQUIRE(doc.network().stations.active(0));
     s.station = editor_ui::StationMode::expand;
@@ -153,4 +153,38 @@ TEST_CASE("transport tools: station, expand, rename and demolish", "[editor_ui][
     REQUIRE(shell.transport_click(row));
     CHECK(doc.map().track_sprite(row.x, row.y, 3) == tr::kNoSprite);
     CHECK_FALSE(shell.transport_click({100, 100}));
+}
+
+TEST_CASE("transport tools: a small station keeps its size (#66)", "[editor_ui][transport]") {
+    const auto res = resources();
+    editor_ui::EditorShell shell(res, {.autosave = false});
+    shell.new_blank(1);
+    auto& doc = *shell.document();
+    const Point cursor{40, 40};
+    const Point row = step(doc, cursor, 7);
+    shell.set_tool(editor_ui::Tool::rail);
+    REQUIRE(shell.transport_drag(row, step(doc, row, 5, 4)));
+    shell.set_tool(editor_ui::Tool::station);
+    auto& s = shell.transport_tool().settings();
+    s.station = editor_ui::StationMode::station;
+    s.station_type = 1;  // small (country) station: window 85 without stage buttons
+    REQUIRE(shell.transport_click(cursor));
+    s.station = editor_ui::StationMode::expand;
+    // Game rules: neither EXPAND nor REDUCE.
+    CHECK_FALSE(shell.transport_click(row));
+    CHECK(shell.status().find("keeps its size") != std::string::npos);
+    CHECK(doc.network().stations.byte(0, 0x3A) == 0x01);
+    // Format only: still no EXPAND (no shipped map has one) ...
+    s.strictness = editor::Strictness::format_only;
+    CHECK_FALSE(shell.transport_click(row));
+    // ... but REDUCE repairs a small station expanded by an older editor.
+    REQUIRE(doc.execute(editor::SimCommand{sim::cmd::StationStage{.station = 0, .expand = 1, .view_level = 3}}).ok());
+    CHECK(doc.network().stations.byte(0, 0x3A) == 0x75);
+    REQUIRE(shell.transport_click(row, true));
+    CHECK(doc.network().stations.byte(0, 0x3A) == 0x01);
+    s.strictness = editor::Strictness::game_rules;
+    CHECK(editor::tier_refusal(doc.network(),
+                               editor::SimCommand{sim::cmd::StationStage{.station = 0, .expand = 0, .view_level = 3}},
+                               editor::Strictness::game_rules)
+              .find("small") != std::string::npos);
 }

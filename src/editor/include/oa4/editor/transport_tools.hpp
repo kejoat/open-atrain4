@@ -13,6 +13,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -30,6 +31,13 @@ enum class Strictness : std::uint8_t { game_rules, format_only };
 [[nodiscard]] std::string_view strictness_name(Strictness s) noexcept;
 // True for the commands only the format tier offers: SetPortal (build), SetTrackPiece, SetTrackSprite.
 [[nodiscard]] bool needs_format_tier(const Command& c) noexcept;
+// A large station (type 4..7, the manual's city station): the game's station window offers EXPAND / REDUCE only for
+// these (window 86); a small one (type 0..3, window 85, the country station) keeps its size (ui.md 16.6).
+[[nodiscard]] bool large_station(const sim::transport::Network& net, std::size_t st) noexcept;
+// Why the tier refuses `c` on `net` (empty when allowed): the format-tier edits in "game rules", and EXPAND / REDUCE
+// of a small station - never in "game rules"; in "format only" REDUCE is allowed (it repairs an expanded small
+// station), EXPAND is not, since no shipped map has an expanded small station.
+[[nodiscard]] std::string tier_refusal(const sim::transport::Network& net, const Command& c, Strictness s);
 
 // A cell of the map-edge band, the two outermost columns and rows (x or y 0, 1, 126, 127): where the shipped maps have
 // their portals (transport.md 4.5) and the only place the editor puts one.

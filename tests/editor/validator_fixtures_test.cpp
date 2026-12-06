@@ -237,6 +237,13 @@ std::map<std::string_view, Fixture> fixtures() {
             .patch(SaveFile::as, 0x3A, {static_cast<std::uint8_t>(bad ? 0x05 : 0x01), 0});
         return f.validate(test_tables(), false);  // P = 1 without the station track: F-STOP-PIECE needs the tables
     };
+    m["B-STATION-SIZE"] = [](bool bad) {
+        const Folder f("station-size", bad);
+        // An expanded station (stage 3): type 1 (small) is the bad one, type 5 (large) the good one.
+        f.patch(SaveFile::as, 0, {9, 9, 3, static_cast<std::uint8_t>(bad ? 0x17 : 0x57)})
+            .patch(SaveFile::as, 0x3A, {0x75, 0});
+        return f.validate(test_tables(), false);
+    };
     m["F-STOP-PIECE"] = [](bool bad) {
         auto doc = line_map(false);
         const Folder f("stop-piece", bad, doc.get());

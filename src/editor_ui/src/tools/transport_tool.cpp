@@ -65,7 +65,10 @@ constexpr Text kDemolishHint{
     "Klick: entfernt Bahnhof, Haltestelle, Gleis, Straße oder Gebäude unter dem Zeiger mit dem passenden "
     "Spielwerkzeug.",
     "Click: removes the station, stop, track, road or building under the pointer with the matching game tool."};
-constexpr Text kNeedsFormat{"nur in der Strenge \"Nur Format\"", "needs the strictness \"format only\""};
+constexpr Text kSmallStation{
+    "Kleiner Bahnhof (Landbahnhof, Typ 0-3): behält seine Größe. Nur große Bahnhöfe (Typ 4-7) lassen sich "
+    "erweitern oder verkleinern.",
+    "Small (country) station, type 0-3: keeps its size. Only large stations (type 4-7) can be expanded or reduced."};
 constexpr Text kNoStation{"kein Bahnhof an dieser Zelle", "no station at this cell"};
 constexpr Text kNothing{"nichts zu entfernen", "nothing to remove"};
 
@@ -193,9 +196,11 @@ ToolCommand TransportTool::command(const editor::Document& doc, Tool tool, rende
     } else {
         out.refusal = "not a transport tool";
     }
-    if (out.command && editor::needs_format_tier(*out.command) && settings_.strictness == Strictness::game_rules) {
-        out.refusal = std::format("{}: {}", editor::to_string(*out.command), pick(kNeedsFormat, Lang::en));
-        out.command.reset();
+    if (out.command) {
+        if (std::string why = editor::tier_refusal(net, *out.command, settings_.strictness); !why.empty()) {
+            out.refusal = std::move(why);
+            out.command.reset();
+        }
     }
     return out;
 }
@@ -335,14 +340,21 @@ std::optional<editor::Command> TransportTool::ui_panel(Tool tool, Lang lang, con
         out = editor::SetStopName{.bus = selected_bus_ ? 1 : 0, .record = selected_, .name = name_edit_};
     }
     if (!selected_bus_) {
+        // The game's window 85 (small station) has no stage buttons: the tier decides (editor::tier_refusal).
         const auto level = static_cast<std::int32_t>(sel_table.level(static_cast<std::size_t>(selected_)));
-        ImGui::SameLine();
-        if (ImGui::Button(pick(kStationModes[2], lang))) {
-            out = editor::SimCommand{sim::cmd::StationStage{.station = selected_, .expand = 1, .view_level = level}};
-        }
-        ImGui::SameLine();
-        if (ImGui::Button(pick(kStationModes[3], lang))) {
-            out = editor::SimCommand{sim::cmd::StationStage{.station = selected_, .expand = 0, .view_level = level}};
+        for (const int expand : {1, 0}) {
+            const editor::Command c =
+                editor::SimCommand{sim::cmd::StationStage{.station = selected_, .expand = expand, .view_level = level}};
+            const std::string why = editor::tier_refusal(net, c, settings_.strictness);
+            ImGui::SameLine();
+            ImGui::BeginDisabled(!why.empty());
+            if (ImGui::Button(pick(kStationModes[expand != 0 ? 2 : 3], lang))) {
+                out = c;
+            }
+            ImGui::EndDisabled();
+            if (!why.empty() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+                ImGui::SetTooltip("%s", pick(kSmallStation, lang));
+            }
         }
     }
     if (out) {

@@ -129,6 +129,32 @@ bool needs_format_tier(const Command& c) noexcept {
     return std::holds_alternative<SetTrackPiece>(c) || std::holds_alternative<SetTrackSprite>(c);
 }
 
+bool large_station(const tr::Network& net, std::size_t st) noexcept {
+    return st < net.stations.count() && net.stations.active(st) && net.stations.size_class(st) >= 4;
+}
+
+std::string tier_refusal(const tr::Network& net, const Command& c, Strictness s) {
+    if (needs_format_tier(c) && s == Strictness::game_rules) {
+        return std::format("{}: needs the strictness \"format only\"", to_string(c));
+    }
+    const auto* sim_command = std::get_if<SimCommand>(&c);
+    const auto* stage = sim_command != nullptr ? std::get_if<sim::cmd::StationStage>(&sim_command->command) : nullptr;
+    if (stage == nullptr || stage->station < 0) {
+        return {};
+    }
+    const auto st = static_cast<std::size_t>(stage->station);
+    if (st >= net.stations.count() || !net.stations.active(st) || large_station(net, st)) {
+        return {};  // a missing record is the sim's refusal
+    }
+    if (s == Strictness::format_only && stage->expand == 0) {
+        return {};
+    }
+    return std::format(
+        "{}: station {} is small (type {}) and keeps its size; only a large station (type 4-7) can be expanded or "
+        "reduced",
+        to_string(c), st, net.stations.size_class(st));
+}
+
 bool is_map_edge_cell(std::int32_t x, std::int32_t y) noexcept {
     if (!tr::MapLayers::inside(x, y)) {
         return false;
