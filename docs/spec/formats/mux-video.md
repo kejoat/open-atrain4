@@ -84,6 +84,17 @@ frame number), every fourth also starting with an audio chunk (0x06). The audio 
 4*k* … 4*k*+3. At the end come one block with a last audio chunk (some files) or a frame-number-only block, then the
 end block (chunk 0x04). `CREDI_AL.MUX` changes the palette ten times during the video.
 
+## Pacing *(code; measured 2026-12-06, issue #30)*
+
+`NETMUX` plays in real time, not as fast as it can decode: a frame counter (`GetRealTimeFrame_`, word at 0x20439)
+is advanced once per frame time by the sound mixer's callback (`MajTimeRate_`; `_InitSampleMix` gets frequency /
+`_NbPicBySec` samples per buffer) or, without sound, from the player's timer interrupt (`SetFlag_`, PIT divisor
+`timer`).
+`MakeEvenMuxFrame_` reads and decodes chunks until the decoded frame number reaches that counter + 1, so a slow PC
+drops behind and catches up by decoding several frames in a row, a fast one waits. Measured: `NETMUX ENTERING.MUX`
+(147 frames = 12.25 s at 12 per second) ran 13.7 s in DOSBox at 60,000 protected-mode cycles, DOS/4GW start-up
+included. The BIOS tick count stands still meanwhile (the player takes over INT 8).
+
 ## Audio *(verified)*
 
 Mono, 8-bit unsigned PCM (0x80 = silence) at the header's frequency (22050 Hz in all files), the payloads of all
@@ -205,8 +216,10 @@ bounds checks (a code that would write past the frame buffer, read past a stream
 of the output throws `FormatError` with file, frame and offset). Playback (`app::VideoPlayer`): the lists above by the
 menu language (German dub when German and the `P` list exists) in the 640×480 variant; 640×480 videos 1:1 on the
 Classic canvas, 320×200 ones stretched to 640×480 (the 4:3 picture of mode 13h); sound on the effects channel at the
-effects volume (0 = silent, like the original's `/C`); the music pauses meanwhile. Esc or a right click skips the rest
-of the list, Space, Enter, S or a left click the current video. The intro plays when the game starts without
+effects volume (0 = silent, like the original's `/C`); the music pauses meanwhile. Frame *k* is shown when the real-time
+clock passes *k* frame times (12 per second from the header's `timer`), whatever the render frame rate (monitor refresh
+or an unlocked loop); after a stall the due frames are decoded in a row, as `NETMUX` does. Esc or a right click skips
+the rest of the list, Space, Enter, S or a left click the current video. The intro plays when the game starts without
 `--new-game`/`--load` (not in `--headless` runs, `--no-videos` turns all videos off); the win/lose video after the
 game-end message, before the title screen. Editions without MUX files (floppy) skip all of this silently.
 

@@ -1858,6 +1858,7 @@ ui::PictureShow::Animation GameApp::news_animation_options(const std::string& fi
         try {
             picture_flic_ = std::make_unique<formats::Flic>(formats::read_flic(bytes, file));
             a.flic = picture_flic_.get();
+            a.frame_us = ui::PictureShow::frame_us(*picture_flic_);
         } catch (const formats::FormatError& e) {
             OA4_LOG_ERROR("app", "news animation {} cannot be read ({}); its picture is shown still", file, e.what());
         }

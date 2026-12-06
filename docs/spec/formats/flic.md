@@ -12,7 +12,7 @@ three digits). The game plays them inside that picture when a news event fires (
 | FLC (magic `0xAF12`) | 33 files, 266 × 196, `speed` 0 |
 | FLI (magic `0xAF11`) | `RE_013`, `RE_039` (266 × 196) and `RE_132` (**270 × 200**), depth field 0, `speed` 0 |
 | frames | 38…61 per file (header count; one more record, the ring frame, follows) |
-| sizes | 1.36…3.2 MB |
+| sizes | 1.36…3.2 MB; the played frame records average 46 KB (26…53 KB per file) |
 
 `RE_003` is never played (news 3 always shows its newspaper, ui.md 3.2). The US CD has the same `.FLC` files (hashes
 in `data/editions/`); its `RE_*.256` pictures differ (English texts).
@@ -70,8 +70,11 @@ The game has its own small player, not Autodesk's:
   copies each line to the screen at (270, 90 + line) (`2767:0002`). `RE_132` (270 × 200) is therefore cut to its top
   left 266 × 196 pixels *(verified: pixel-exact capture)*.
 - Esc (key read) or the right mouse button held (INT 33h function 5) during a frame stop the animation.
+- **No frame clock** (no timer, vsync or sound wait): each frame is read from the CD and drawn as fast as the PC
+  allows, so the header `speed` is never read. Measured rates and the remake's choice: ui.md 3.2 (*Timing*).
 
 The remake's decoder (`FlicDecoder`) supports every chunk above; `FlicChunkSet::artdink` restricts it to the original's
 rules (palette chunks as 8-bit values, BYTE_RUN by packet count with a kept line buffer, the rest ignored). Errors
-name the file, frame and chunk offset; pixels outside the frame are dropped. Tests: synthetic files only
-(`tests/formats/flic_test.cpp`, fuzz target `fuzz_flic`).
+name the file, frame and chunk offset; pixels outside the frame are dropped. The news show plays a file at its
+header `speed` when set (FLC ms, FLI 1/70 s), else at 125 ms per frame (`PictureShow::frame_us`, ui.md 3.2).
+Tests: synthetic files only (`tests/formats/flic_test.cpp`, fuzz target `fuzz_flic`).

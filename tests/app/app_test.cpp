@@ -1159,12 +1159,12 @@ TEST_CASE("news animation: RE_<n>.256 with RE_<n>.FLC over PLTJ.COL bank 3, unle
     REQUIRE(a.picture_open());
     CHECK(a.framebuffer().at({100, 100}) == 66);
     CHECK(a.framebuffer().at({270, 90}) == 9);  // frame 0 at (270, 90) of the picture
-    a.frame(18'000);
+    a.frame(ui::PictureShow::kFrameUs);
     CHECK(a.framebuffer().at({270, 90}) == 10);
     const app::GameApp::PaletteLayers layers = a.palette_layers();
     REQUIRE(layers.window_palette.has_value());
     CHECK(layers.window_palette->colors[0] == formats::Rgb{255, 0, 0});
-    a.frame(18'000);  // past the last frame: the waits
+    a.frame(ui::PictureShow::kFrameUs);  // past the last frame: the waits
     click(a, {300, 200});
     a.frame(0);
     CHECK(a.picture_open());  // the second wait

@@ -442,7 +442,7 @@ palette there (like the Börse, ADR 0007), the rest of the screen is dimmed; the
 saved background; the cursor position is not changed. With video on, most news ids show the animated variant
 (3.2) instead.
 
-### 3.2 Animated news (`2767:08ae` video path, `2767:03b6`) **[new 2026-12-06]** *(code; verified in DOSBox: order, two waits, Esc, timing, pixel-exact last frames of `RE_006`, `RE_013` (FLI, sound off) and `RE_132` (270 × 200))*
+### 3.2 Animated news (`2767:08ae` video path, `2767:03b6`) **[new 2026-12-06]** *(code; verified in DOSBox: order, two waits, Esc, timing at four cycle settings, pixel-exact last frames of `RE_006`, `RE_013` (FLI, sound off) and `RE_132` (270 × 200))*
 
 **When:** `RE_<nnn>.256` (nnn = n in decimal, three digits, `%c:RE_%03i.256` on the CD drive) opens, the video flag
 `DS:0x255F` is set (default; the launcher switch `/NV` clears it) and **n ≠ 3**. 35 news ids qualify on the German
@@ -469,11 +469,27 @@ loaded, music stopped):
    (*verified*).
 6. The rest as in 3.1 (palette, music, the secretary's message of the news id).
 
-**Timing** *(measured: BIOS ticks in DOSBox Staging, 25,000 cycles, the reference set-up of `original/`)*: the
-original decodes as fast as the machine allows, there is no frame clock; 50 frames took 16–17 ticks with sound and 16
-ticks for 48 frames without, **≈ 18 ms per frame**, so an animation lasts about 0.9 s and its last frame then stays
-up until `NEWS.VOC` ends (7.8 s after the first frame). The tile wipe, the load and the fade-in take about 1.4 s
-before the first frame. On a 1995 PC the CD read (about 50 KB per frame) would have been the limit.
+**Timing** *(code; measured 2026-12-06: BIOS ticks = emulated time, DOSBox Staging 0.83.1 headless, news 6 =
+`RE_006`, 51 frames, digital sound on; issue #30)*: the files give no rate (header `speed` 0 in all 36,
+[`formats/flic.md`](formats/flic.md)) and the player has no frame clock: no timer, vsync or sound wait. `2767:001e`
+reads the next frame record from the CD with plain DOS reads, decodes it and returns; `voice_play`'s loop
+(`1000:0190`) only polls the driver, refills its buffers from `NEWS.VOC` (on the hard disk) and calls `2767:0376`.
+The frame rate is therefore the machine's. In DOSBox it scales with the CPU cycles (Staging's own ballpark CPU in
+brackets):
+
+| cycles | ms per frame | frames 1–50 |
+|---|---|---|
+| 3,000 (Staging's default for real-mode programs such as `_.EXE`; 386SX-20) | 139.5 | 7.0 s |
+| 25,000 (the reference set-up of `original/`; 486DX/2-66) | ≈ 18 | 0.9 s |
+| 50,000 (Pentium 90) | 8.8 | 0.44 s |
+| max | as many cycles as the host gives, a few ms on a current PC (not measurable headless: the REST polling throttles it) | |
+
+DOSBox reads a CD image without delay; a real drive delivered 150 KB/s per speed step and the frame records average
+46 KB (26–53 KB per file), so a 1995 PC was bound by the drive: about 150 ms per frame from a double-speed drive and
+75 ms from a quad-speed drive, plus the decode time above (6–12 frames per second). With sound on, the frames only
+advance inside `voice_play`'s loop: when `NEWS.VOC` (7.9 s) ends first, the remaining frames are never shown (*code*;
+with a double-speed drive the longer files were cut). The last frame otherwise stays up until `NEWS.VOC` ends. The tile
+wipe, the load and the fade-in take about 1.4 s (25,000 cycles) before the first frame.
 
 **Errors** *(code)*: a missing or unreadable `.FLC` (or a first frame that cannot be read) leaves the picture still,
 **without** `NEWS.VOC`, followed by the two waits; too little EMS for the 64 KB frame buffer stops the game
@@ -481,13 +497,18 @@ before the first frame. On a 1995 PC the CD read (about 50 KB per frame) would h
 
 **Remake** (`PictureShow` with `Options::animation`, `GameApp::queue_news`): the same order, waits, Esc rules and
 palette split (the FLC palette is passed to the presentation as a live window palette), the original's chunk rules
-([`formats/flic.md`](formats/flic.md), `FlicChunkSet::artdink`), **one frame every 18 ms** (`kFrameUs`; at most four
-frames are caught up after a stall). The palette of a frame applies one step later, before the next frame (the
+([`formats/flic.md`](formats/flic.md), `FlicChunkSet::artdink`), **one frame every 125 ms** (8 per second, `kFrameUs`)
+unless the file's header gives a speed (then that one, so modded files play as authored; FLC ms, FLI 1/70 s); the
+frames follow the real-time clock, not the render frame rate (at most four frames are caught up after a stall). 8 per
+second lies in the 1995 range (6–12 per second) and close to DOSBox's default (7 per second) and is the slowest
+round rate at which every file (up to 61 frames, 7.5 s) still ends before `NEWS.VOC`, so no frame is cut and the last
+one stays up as in the original. The palette of a frame applies one step later, before the next frame (the
 original's four-step cycle is not modelled inside a frame). `NEWS.VOC` follows the effects volume; volume 0 is the
 original's digital sound off and runs the frames alone. Not copied: the tile wipe and the fade-in (as for the
 newspaper). `/NV` equivalent: `--no-news-anims` (this run) or `"news_videos": false` in `openA4.json` (not in the
-Optionen window yet). A missing or broken `.FLC` behaves like the original's error case (logged). The frame rate, the
-JSON-only switch and the missing transition effects were decided by Claude, pending owner review. **Verified
+Optionen window yet). A missing or broken `.FLC` behaves like the original's error case (logged). The frame rate
+(issue #30, replacing an earlier 18 ms that matched only DOSBox at 25,000 cycles), the JSON-only switch and the
+missing transition effects were decided by Claude, pending owner review. **Verified
 2026-12-06:** a save made in the original on 30 November 22:00 (Berlin) and loaded in the remake (headless, speed 40)
 ends on the same screen as the original's capture after news 6: all 640 × 480 pixels identical, palette included.
 

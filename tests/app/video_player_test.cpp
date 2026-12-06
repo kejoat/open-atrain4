@@ -148,6 +148,24 @@ TEST_CASE("VideoPlayer: frames at 12 per second, 320x200 stretched to 640x480, t
     CHECK(player.finished());
 }
 
+TEST_CASE("VideoPlayer: real time at any render frame rate (12 frames per second)", "[app][video]") {
+    const fs::path dir = temp_dir("rate");
+    write_file(dir / "A.MUX", solid_video(8, 2, 40, 1));
+    // Steps of an unlocked loop (1 ms), 240 Hz, 144 Hz, 60 Hz; frame k is due at k * 1/12 s, never earlier.
+    for (const std::int64_t step : {1'000LL, 4'167LL, 6'944LL, 16'667LL}) {
+        INFO("step " << step << " us");
+        app::VideoPlayer player({{dir / "A.MUX"}});
+        REQUIRE(player.update(0, nullptr));
+        std::int64_t now = 0;
+        while (now + step < 3'000'000) {
+            REQUIRE(player.update(step, nullptr));
+            now += step;
+            CHECK(player.current_frame() == now / kFrameUs);
+        }
+        CHECK(player.current_frame() >= 35);  // about 3 s: frames 0..35 or 36
+    }
+}
+
 TEST_CASE("VideoPlayer: S skips a video, Esc the rest of its list; broken files are skipped", "[app][video]") {
     const fs::path dir = temp_dir("skip");
     write_file(dir / "A.MUX", solid_video(8, 2, 5, 1));

@@ -2,8 +2,10 @@
 // the stale abort flag with no clip, the intro's no-wait mode, and the animated variant (ui.md 3.2).
 #include "oa4/ui/picture_show.hpp"
 
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <string>
+#include <vector>
 
 #include "../formats/flic_builder.hpp"
 #include "ui_test_support.hpp"
@@ -133,7 +135,7 @@ formats::Palette base_palette() {
 
 }  // namespace
 
-TEST_CASE("animated show: frames every 18 ms at (270,90), the palette one step later, the clip, two waits",
+TEST_CASE("animated show: a frame every kFrameUs at (270,90), the palette one step later, the clip, two waits",
           "[ui][picture][flic]") {
     Setup s;
     const formats::Flic f = small_flic();
@@ -146,14 +148,14 @@ TEST_CASE("animated show: frames every 18 ms at (270,90), the palette one step l
     CHECK(s.fb.at({80 + 274, 60 + 90}) == 77);  // only the FLIC's own size is drawn
     REQUIRE(show.palette() != nullptr);
     CHECK(show.palette()->colors[0] == formats::Rgb{5, 5, 5});  // frame 0 shows with the picture's palette first
-    CHECK_FALSE(show.update(s.d, 17'000));
+    CHECK_FALSE(show.update(s.d, PictureShow::kFrameUs - 1'000));
     CHECK(show.frames_shown() == 1);
-    CHECK_FALSE(show.update(s.d, 1'000));  // 18 ms: palette of frame 0, then frame 1
+    CHECK_FALSE(show.update(s.d, 1'000));  // one frame time: palette of frame 0, then frame 1
     CHECK(show.frames_shown() == 2);
     CHECK(show.palette()->colors[0] == formats::Rgb{255, 0, 0});  // 252 >> 2 = 63 -> 255
     CHECK(show.palette()->colors[224] == formats::Rgb{5, 5, 5});  // entries 224..255 stay the picture's
     CHECK(s.fb.at({80 + 270, 60 + 90}) == 10);
-    CHECK_FALSE(show.update(s.d, 18'000));
+    CHECK_FALSE(show.update(s.d, PictureShow::kFrameUs));
     CHECK_FALSE(show.animating());  // the ring frame is not played
     CHECK(s.fb.at({80 + 270, 60 + 90}) == 10);
     CHECK(s.playing);  // the clip runs on after the last frame
@@ -180,7 +182,7 @@ TEST_CASE("animated show: Esc during the clip ends it without a wait", "[ui][pic
     show.open(s.d, s.picture, {0, 0}, &s.voice,
               {.clip = "NEWS.VOC", .animation = PictureShow::Animation{.flic = &f, .palette = base_palette()}});
     s.press(Button::right);
-    CHECK_FALSE(show.update(s.d, 18'000));
+    CHECK_FALSE(show.update(s.d, PictureShow::kFrameUs));
     CHECK_FALSE(s.playing);
     CHECK(show.voice_aborted());
     CHECK(show.frames_shown() == 1);  // stopped before the next frame
@@ -196,9 +198,9 @@ TEST_CASE("animated show without sound: the frames run alone, Esc stops them, th
     show.open(s.d, s.picture, {0, 0}, nullptr,
               {.clip = "NEWS.VOC", .animation = PictureShow::Animation{.flic = &f, .palette = base_palette()}});
     CHECK(show.animating());
-    CHECK_FALSE(show.update(s.d, 18'000));
+    CHECK_FALSE(show.update(s.d, PictureShow::kFrameUs));
     CHECK(show.frames_shown() == 2);
-    CHECK_FALSE(show.update(s.d, 18'000));  // end of the frames: the first wait
+    CHECK_FALSE(show.update(s.d, PictureShow::kFrameUs));  // end of the frames: the first wait
     CHECK_FALSE(show.animating());
     s.press(Button::left, {10, 10});
     CHECK_FALSE(show.update(s.d));
@@ -212,7 +214,7 @@ TEST_CASE("animated show without sound: the frames run alone, Esc stops them, th
     show.open(s.d, s.picture, {0, 0}, nullptr,
               {.animation = PictureShow::Animation{.flic = &f, .palette = base_palette()}});
     s.press(Button::right);
-    CHECK_FALSE(show.update(s.d, 18'000));
+    CHECK_FALSE(show.update(s.d, PictureShow::kFrameUs));
     CHECK(show.frames_shown() == 1);
     CHECK_FALSE(show.voice_aborted());
     CHECK_FALSE(show.update(s.d));
@@ -221,8 +223,8 @@ TEST_CASE("animated show without sound: the frames run alone, Esc stops them, th
     // A clip stopped earlier (stale flag) skips the waits after the frames.
     show.open(s.d, s.picture, {0, 0}, nullptr,
               {.aborted_before = true, .animation = PictureShow::Animation{.flic = &f, .palette = base_palette()}});
-    CHECK_FALSE(show.update(s.d, 18'000));
-    CHECK(show.update(s.d, 18'000));
+    CHECK_FALSE(show.update(s.d, PictureShow::kFrameUs));
+    CHECK(show.update(s.d, PictureShow::kFrameUs));
     show.close(s.d);
 }
 
@@ -242,4 +244,45 @@ TEST_CASE("animated show with a missing file: the picture stays still, no clip, 
     CHECK_FALSE(show.update(s.d));
     CHECK(show.update(s.d));
     show.close(s.d);
+}
+
+TEST_CASE("animated show: the frame time comes from the header speed, else 125 ms", "[ui][picture][flic]") {
+    formats::Flic f = small_flic();
+    CHECK(PictureShow::kFrameUs == 125'000);  // issue #30: 8 frames per second, every game file has speed 0
+    CHECK(PictureShow::frame_us(f) == PictureShow::kFrameUs);
+    f.speed = 5;  // FLI: 1/70 s
+    CHECK(PictureShow::frame_us(f) == 71'428);
+    f.magic = formats::Flic::kMagicFlc;
+    f.speed = 66;  // FLC: ms
+    CHECK(PictureShow::frame_us(f) == 66'000);
+}
+
+TEST_CASE("animated show: frames advance with the clock, whatever the render frame rate", "[ui][picture][flic]") {
+    // A 4 x 2 FLI of 12 frames (all `k + 1` in frame k) played without sound; the fake clock advances in steps of an
+    // unlocked loop (1 ms), 240 Hz, 144 Hz, 60 Hz and 30 Hz.
+    std::vector<std::vector<formats::test::Chunk>> frames;
+    for (std::uint8_t k = 0; k < 13; ++k) {
+        frames.push_back({brun_fill(4, 2, static_cast<std::uint8_t>(k + 1))});
+    }
+    const formats::Flic f = formats::read_flic(flic(false, 4, 2, frames, 12), "RE_099.FLC");
+    for (const std::int64_t step : {1'000LL, 4'167LL, 6'944LL, 16'667LL, 33'333LL}) {
+        INFO("step " << step << " us");
+        Setup s;
+        PictureShow show;
+        show.open(s.d, s.picture, {0, 0}, nullptr,
+                  {.animation = PictureShow::Animation{.flic = &f, .palette = base_palette(), .frame_us = 125'000}});
+        std::int64_t now = 0;
+        while (show.animating() && now < 3'000'000) {
+            CHECK(show.update(s.d, step) == false);
+            now += step;
+            // Frame k (k >= 1) is due k frame times after the first one; a frame is never early.
+            const auto due = static_cast<std::size_t>(std::min<std::int64_t>(1 + now / 125'000, 12));
+            CHECK(show.frames_shown() == due);
+        }
+        CHECK(show.frames_shown() == 12);
+        CHECK(now >= 12 * 125'000);  // the frames end one frame time after the last one (2767:001e returns 1)
+        CHECK(now < 12 * 125'000 + step);
+        CHECK(s.fb.at({270, 90}) == 12);
+        show.close(s.d);
+    }
 }

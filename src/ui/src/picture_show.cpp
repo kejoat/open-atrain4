@@ -8,6 +8,14 @@
 
 namespace oa4::ui {
 
+std::int64_t PictureShow::frame_us(const formats::Flic& flic) noexcept {
+    if (flic.speed == 0) {
+        return kFrameUs;
+    }
+    const std::int64_t speed = flic.speed;
+    return flic.is_flc() ? speed * 1'000 : speed * 1'000'000 / 70;
+}
+
 void PictureShow::open(Desktop& desktop, const formats::IndexedImage& image, render::Point origin,
                        const VoiceHooks* voice, const Options& options) {
     OA4_LOG_SCOPE("PictureShow::open", "at={},{} size={}x{} clip={} wait={}", origin.x, origin.y, image.width,

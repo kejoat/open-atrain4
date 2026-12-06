@@ -30,9 +30,14 @@ public:
     static constexpr std::int32_t kAnimationWidth = 266;
     static constexpr std::int32_t kAnimationHeight = 196;
     static constexpr std::size_t kAnimationColors = 224;  // the FLC sets palette entries 0..223 (2767:042e)
-    // One frame per 18 ms: the original decodes as fast as the PC allows; DOSBox Staging at 25,000 cycles (the
-    // reference set-up) measured 17.6..18.7 ms per frame (decided by Claude, pending owner review).
-    static constexpr std::int64_t kFrameUs = 18'000;
+    // One frame per 125 ms (8 per second) when the file gives no speed (all game files store 0). The original has
+    // no frame clock: it reads each frame from the CD and decodes it as fast as the PC allows, which on a 1995 PC
+    // with a double- to quad-speed drive gave about 6..12 frames per second; 8 is the slowest round rate at which
+    // every animation (up to 61 frames) still ends before NEWS.VOC does (ui.md 3.2, issue #30).
+    static constexpr std::int64_t kFrameUs = 125'000;
+    // The frame time of `flic`: its header speed when set (FLC ms, FLI 1/70 s, so modded files play as authored),
+    // else kFrameUs.
+    [[nodiscard]] static std::int64_t frame_us(const formats::Flic& flic) noexcept;
 
     struct Animation {
         const formats::Flic* flic = nullptr;  // must outlive the show; null = the file could not be read
