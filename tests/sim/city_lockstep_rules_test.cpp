@@ -232,7 +232,8 @@ TEST_CASE("choose_type indexes with j = -1 when rr(0, 7) hits the -32768 sum (1.
     CHECK(f.trace.size() == 2);
 }
 
-TEST_CASE("off-map tower cells address the bytes next to MA: AT records and the MR pointer (1.12)", "[sim][city][m7ls]") {
+TEST_CASE("off-map tower cells address the bytes next to MA: AT records and the MR pointer (1.12)",
+          "[sim][city][m7ls]") {
     // Vancouver lock-step (nominal clock, 3 July year 1): growth removed a tower at (19, -1); the original's MA write
     // (1bba:25a0) landed on 5c31:96AF = byte 0x17 (car count) of vehicle slot 50.
     CityFixture f;
