@@ -164,11 +164,11 @@ function Get-CompilerLauncher([string]$buildDir) {
     try { $exe = Get-Ccache } catch { Write-Warning "building without the compiler cache: $_"; return '' }
     # base_dir: ccache hands paths below it to the compiler relative to the build folder, so worktrees whose build
     # folders sit at the same place inside them (default local\build\<preset>, or a relative -BuildDir) share entries.
-    # It must hold the sources and the build folder: their deepest common folder (never just a drive).
-    $a = $Repo.TrimEnd('\').Split('\'); $b = $buildDir.TrimEnd('\').Split('\')
-    $n = 0; while ($n -lt $a.Count -and $n -lt $b.Count -and $a[$n] -ieq $b[$n]) { $n++ }
+    # Only for a build folder inside this tree: then the relative paths still start at the repository root (log lines
+    # strip the leading ..\ steps). A build folder elsewhere keeps absolute paths and hits only its own entries.
     $settings = @("cache_dir=$((Join-Path $Local 'cache\ccache').Replace('\', '/'))", 'max_size=20G', 'hash_dir=false')
-    if ($n -ge 2) { $settings += "base_dir=$($a[0..($n - 1)] -join '/')" }
+    $root = $Repo.TrimEnd('\') + '\'
+    if ($buildDir.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) { $settings += "base_dir=$($Repo.TrimEnd('\').Replace('\', '/'))" }
     return (@($exe.Replace('\', '/')) + $settings) -join ';'
 }
 

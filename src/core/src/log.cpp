@@ -593,6 +593,12 @@ std::string_view relative_source_path(std::string_view path) noexcept {
 #endif
     };
     if (kRoot.empty() || path.size() <= kRoot.size() || !std::equal(kRoot.begin(), kRoot.end(), path.begin(), same)) {
+        // A compiler cache (ccache base_dir) compiles with paths relative to the build folder: drop the leading
+        // "../" and "./" steps, leaving the path below the repository root.
+        while (path.starts_with("../") || path.starts_with("..\\") || path.starts_with("./") ||
+               path.starts_with(".\\")) {
+            path.remove_prefix(path[1] == '.' ? 3 : 2);
+        }
         return path;
     }
     path.remove_prefix(kRoot.size());

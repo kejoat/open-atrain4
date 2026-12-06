@@ -112,11 +112,10 @@ compiler_launcher() {
     if [[ ! -x "$exe" ]]; then echo "building without the compiler cache (no ccache)" >&2; return 0; fi
     # base_dir: ccache hands paths below it to the compiler relative to the build folder, so worktrees whose build
     # folders sit at the same place inside them (default local/build/<preset>, or a relative build-dir argument) share
-    # entries. It must hold the sources and the build folder: their deepest common folder (never just /).
-    local base="$repo"
-    while [[ "$dir" != "$base" && "$dir" != "$base"/* ]]; do base="$(dirname "$base")"; done
+    # entries. Only for a build folder inside this tree: then the relative paths still start at the repository root (log
+    # lines strip the leading ../ steps). A build folder elsewhere keeps absolute paths and hits only its own entries.
     local settings="cache_dir=$local_dir/cache/ccache-$os;max_size=20G;hash_dir=false"
-    [[ "$base" == / ]] || settings="$settings;base_dir=$base"
+    [[ "$dir" != "$repo"/* ]] || settings="$settings;base_dir=$repo"
     echo "$exe;$settings"
 }
 
