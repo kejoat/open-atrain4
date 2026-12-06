@@ -893,7 +893,7 @@ window 1's satellite box end (maps.md *Camera limits*); its satellite marker nar
 **Remake extra: title edge fill** *(owner decision 2026-12-06, approach "A2 edge stretch" of the title mockups;
 Optionen → TITELRAND FÜLLEN / FILL TITLE EDGES, `openA4.json` `extras.title_edge_fill`)*. The title screen is the
 fixed 640 × 480 canvas at a whole-number factor (ADR 0007), so wider or taller windows have bars. With the extra on
-(the default in the remake; choosing Klassisch 640×480 turns it off, `--classic` too) the bars show the title picture
+(the default in the remake; a Classic run, `--classic` or the title's KLASSISCH, turns it off) the bars show the title picture
 `OVER05.256` itself: per axis every window column / row maps to one source column / row; in a bar the outer **179
 columns / 96 rows** of the picture (they keep 10 px away from the logo, bbox x 191–450, y 175–373) are mirrored at the
 picture edge, 1:1 at the canvas's pixel size at the seam and stretched more toward the window edge (quadratic, the band
@@ -1993,7 +1993,7 @@ original after picking a type without building.
 ### 16.7 Remake tool 27: ABREISSEN / DEMOLISH (issue #81, Modern only) *(remake; decided by Claude for the owner's request 2026-12-06)*
 
 One tool that removes any building, instead of opening the building's own tool and switching to ENTFERNEN. Not in
-the original: the Classic canvas (Optionen *Klassisch 640×480*, `--classic`, the title's KLASSISCH) shows neither
+the original: a Classic run (`--classic`, the title's KLASSISCH) shows neither
 entry, so the vanilla screens stay pixel-identical.
 
 - **Entries.** Quick panel (SYMBOLLEISTE EIN): a cell of the right column under its PROJEKT label (the first free cell

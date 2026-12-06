@@ -161,7 +161,7 @@ used). Missing files are named in an error window and in the log; nothing is eve
   build tool is open the object appears semi-transparent at the cursor, red with the reason in a small box when the
   click would be refused; in remove mode what would disappear is highlighted; in a large station's window, resting
   the mouse on VERGR / VERKL shows the platforms the stage adds or takes away. Display only.
-- **Abreißen / Demolish** (tool 27, issue #81, not in Klassisch 640×480): one tool for every building, in the
+- **Abreißen / Demolish** (tool 27, issue #81, not in a Classic run): one tool for every building, in the
   Symbolleiste under the right column's PROJEKT label and as the last row of the BAUEN text menu (on a 640 × 480
   canvas the text menu has no room for it; the Symbolleiste cell is always there). The player's own buildings go with
   their own tool's ENTFERNEN rules and price, also when the mouse is on any cell of a factory or the airport; a town
@@ -227,8 +227,7 @@ used). Missing files are named in an error window and in the log; nothing is eve
   current monitor ("monitor best fit"): the canvas has the monitor's aspect ratio (widescreen where the screen is) and
   a whole-number zoom `best_fit_zoom` keeps the UI at about the original's size (height / 540 rounded, at least 1,
   canvas never below 640x480: 1920x1080 -> zoom 2 = canvas 960x540, 2560x1440 -> 3, 3840x2160 -> 4). The choice is
-  saved as `fullscreen` and `zoom` in `openA4.json`. Back to the original look: Optionen -> Klassisch 640x480 (or
-  `--classic` for one run, or the title menu's KLASSISCH / CLASSIC row (directly above BEENDEN), which starts the program again with
+  saved as `fullscreen` and `zoom` in `openA4.json`. Back to the original look: `--classic` for one run (the *OpenA4 Classic* shortcut), or the title menu's KLASSISCH / CLASSIC row (directly above BEENDEN), which starts the program again with
   the same arguments plus `--classic --no-intro` and without the one-shot start options `--new-game`, `--load`,
   `--press`, `--shot`, `--frames`, ...; nothing is stored (Classic is chosen per launch; a Classic choice stored by an older version is dropped on load and logged), so the next plain start is the remake again. **A Classic launch plays the original (#87):**
   vanilla rules (stored fixes, tweaks and the rule-changing extras build over / auto-connect / project map are ignored),

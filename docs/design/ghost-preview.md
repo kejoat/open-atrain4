@@ -46,9 +46,7 @@ decision 2026-12-05: post-1.0 extras may be built now).
 `Optionen` → remake section → **BAUVORSCHAU / BUILD PREVIEW** (EIN / AUS), stored in `openA4.json` as
 `extras.ghost_preview`. On by default in the remake; the vanilla reference keeps the original's cursor:
 
-- choosing *Klassisch 640×480* turns it off (and back on when the Classic canvas is left), like a preset;
-  the player can still switch it on in Classic afterwards;
-- `--classic` turns it off for the run;
+- a Classic run (KLASSISCH, `--classic`) turns it off for that run, like a preset (#92: Optionen has no Classic row);
 - an `openA4.json` without the key reads it as `!classic_canvas`.
 
 With the option off no code path of the preview runs (`WindowContext::ghost_preview()` is checked first), so the
