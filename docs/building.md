@@ -317,7 +317,9 @@ graphics (terrain diamonds only, no game data), which is what the smoke test and
 - **Tower tool** (M9.6; `src/editor/tower.*`, `src/editor_ui/src/tools/tower_tool.cpp`): the left button places an
   office tower (sprites 0x96–0xA1 and 0xA7 at the cell's ground level; 0xA2–0xA6 have extra cells and stay with the
   building tool), the right button removes it. The panel sets the storeys built and the target (1–8, built never above
-  the target), the *growing* bit (MA bit 7) and the *protected* bit (MA bit 3), and shows a storey preview: the
+  the target; `editor::tower_storeys`: the landmarks 0x96 / 0x97 always get the game's fixed height, built = target =
+  the storeys word `DS:0x0EB2` (5 / 3 storeys, as on every shipped map), in both tiers; under *Game rules* the other
+  towers stop at the most the game builds or grows: tool 18's height limit, the town growth's tower flag), the *growing* bit (MA bit 7) and the *protected* bit (MA bit 3), and shows a storey preview: the
   sprites the game's map renderer draws for that MA byte (ground, one sprite per storey, growing or finished roof, as
   they would look on the cell under the pointer). The tower and the subsidiary table stay consistent: a protected
   tower has the entry of its category (0x96: 12, 0x97: 13, 0x98–0x9C: 18, 0x9D–0xA1: 19), an unprotected one none,

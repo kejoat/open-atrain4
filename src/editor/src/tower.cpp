@@ -82,6 +82,38 @@ int tower_category(std::uint8_t sprite) noexcept {
     return is_tower_sprite(sprite) ? ct::building_category(sprite) : -1;
 }
 
+TowerStoreys tower_storeys(const ct::City& city, std::uint8_t sprite, Strictness s) {
+    if (is_landmark(sprite)) {
+        // Fallbacks without the EXE tables: the heights of every shipped map.
+        int n = ct::tower_table_storeys(city, sprite);
+        if (n < 1 || n > 8) {
+            n = sprite == 0x96 ? 5 : 3;
+        }
+        return {.min = n, .max = n, .fixed = true};
+    }
+    if (s == Strictness::format_only || city.net == nullptr) {
+        return {};
+    }
+    int most = ct::tower_height_limit(city, sprite);
+    if (sprite >= 0x98 && sprite <= 0x9F) {
+        // Town growth (tower_start): target index up to flag + landclass - 4, landclass <= 3.
+        most = std::max(most, static_cast<int>(city.tables.tower_flag(static_cast<unsigned>(sprite - 0x98))));
+    }
+    return {.min = 1, .max = most < 1 || most > 8 ? 8 : most, .fixed = false};
+}
+
+SetTower clamp_tower(const ct::City& city, SetTower t, Strictness s) {
+    const TowerStoreys r = tower_storeys(city, static_cast<std::uint8_t>(t.sprite), s);
+    if (r.fixed) {
+        t.built = r.max - 1;
+        t.target = r.max - 1;
+        return t;
+    }
+    t.target = std::clamp(t.target, r.min - 1, r.max - 1);
+    t.built = std::clamp(t.built, 0, t.target);
+    return t;
+}
+
 std::optional<int> tower_level(const tr::MapLayers& map, int x, int y) {
     for (int level = 0; level < tr::kDbLevels; ++level) {
         if (is_tower_sprite(map.cell_sprite(x, y, level))) {

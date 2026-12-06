@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "oa4/editor/tower.hpp"
 #include "oa4/editor/tower_commands.hpp"
 #include "oa4/editor_ui/texts.hpp"
 #include "oa4/render/geometry.hpp"
@@ -42,6 +43,10 @@ public:
     [[nodiscard]] editor::SetTower place_command(render::Point cell) const;
     [[nodiscard]] static editor::RemoveTower remove_command(render::Point cell);
     [[nodiscard]] std::uint8_t ma() const noexcept;
+    // Brings the settings into the storeys the tier allows for the chosen sprite (editor::tower_storeys, #69):
+    // landmarks get their fixed height. The shell calls it before a click and before the panel.
+    void apply_rules(const sim::city::City& city, editor::Strictness s);
+    [[nodiscard]] const editor::TowerStoreys& storeys() const noexcept { return storeys_; }
 
     // The settings panel (ImGui; call inside a window) with the storey preview `parts` (preview_tower of the current
     // settings).
@@ -49,6 +54,7 @@ public:
 
 private:
     TowerSettings settings_{};
+    editor::TowerStoreys storeys_{};
 };
 
 }  // namespace oa4::editor_ui

@@ -13,6 +13,7 @@
 
 #include "oa4/editor/document.hpp"
 #include "oa4/editor/tower_commands.hpp"
+#include "oa4/editor/transport_tools.hpp"
 #include "oa4/sim/city/state.hpp"
 #include "oa4/sim/transport/map_layers.hpp"
 
@@ -41,6 +42,25 @@ struct TowerState {
 }
 // The subsidiary category of a tower sprite (12, 13, 18, 19, 20) or -1 (0xA7).
 [[nodiscard]] int tower_category(std::uint8_t sprite) noexcept;
+
+// The landmarks 0x96 (TURM / TOWER) and 0x97 (WAHRZEICHEN / MONUMENTS) of tool 16: the game builds them with a fixed
+// height, built = target (5 and 3 storeys on every shipped map).
+[[nodiscard]] constexpr bool is_landmark(std::uint8_t s) noexcept {
+    return s == 0x96 || s == 0x97;
+}
+
+// The storeys (1..8, MA target + 1) the tower tool offers for `sprite` (#69). Landmarks: the fixed height of the game's
+// table (DS:0x0EB2), in both tiers, since no shipped map has another; built = target. Other towers: "format only"
+// 1..8; "game rules" up to the most the game builds or grows (tool 18's limit, the town growth's tower flag), 8 when
+// the tables are missing.
+struct TowerStoreys {
+    int min = 1;
+    int max = 8;
+    bool fixed = false;  // landmark: built = target = max
+};
+[[nodiscard]] TowerStoreys tower_storeys(const sim::city::City& city, std::uint8_t sprite, Strictness s);
+// `t` brought into the range of tower_storeys (built <= target kept).
+[[nodiscard]] SetTower clamp_tower(const sim::city::City& city, SetTower t, Strictness s);
 
 // Level of the tower sprite of cell (x, y), nullopt without one.
 [[nodiscard]] std::optional<int> tower_level(const sim::transport::MapLayers& map, int x, int y);

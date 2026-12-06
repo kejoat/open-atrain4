@@ -81,6 +81,12 @@ struct BuildingKind {
     BuildingClass cls = BuildingClass::none;
 };
 [[nodiscard]] BuildingKind building_kind(const City& city, int tool, int variant, int group);
+// Storeys word of tower id 0x96..0xA6 (DS:0x0EB2 + 2 id): the fixed height of the landmarks 0x96 / 0x97 (tool 16)
+// and the start value of tool 18; 0 outside that range or without the EXE tables.
+[[nodiscard]] int tower_table_storeys(const City& city, int id);
+// Height limit of tower id 0x96..0xA7 (first byte of its 9-byte record): the most storeys tool 18 builds; 0 without
+// the EXE tables.
+[[nodiscard]] int tower_height_limit(const City& city, int id);
 // Subsidiary category of a building id (2282:1472), -1 = none.
 [[nodiscard]] int building_category(int id) noexcept;
 // The message of a status code (2282:339a); none for 0, -16, -17, -80.

@@ -31,6 +31,7 @@ constexpr Text kHint{
     "Gebäude-Werkzeug.",
     "Left button places the tower, right button removes it. A protected tower gets its subsidiary table entry "
     "(category 12, 13, 18, 19), an unprotected one none. Sprites 0xA2 to 0xA6 belong to the building tool."};
+constexpr Text kFixed{"Feste Höhe des Wahrzeichens: %d Stockwerke", "Fixed landmark height: %d storeys"};
 constexpr Text kRoof{"Dach", "roof"};
 constexpr Text kStorey{"Stockwerk", "storey"};
 constexpr Text kGround{"Boden", "ground"};
@@ -87,6 +88,13 @@ std::vector<TowerPart> preview_tower(render::MapRenderer& renderer, std::uint8_t
     return out;
 }
 
+void TowerTool::apply_rules(const sim::city::City& city, editor::Strictness s) {
+    const editor::SetTower t = editor::clamp_tower(city, place_command({0, 0}), s);
+    settings_.built = t.built;
+    settings_.target = t.target;
+    storeys_ = editor::tower_storeys(city, static_cast<std::uint8_t>(settings_.sprite), s);
+}
+
 std::uint8_t TowerTool::ma() const noexcept {
     return editor::tower_ma({.built = settings_.built,
                              .target = settings_.target,
@@ -118,15 +126,20 @@ void TowerTool::ui_panel(Lang lang, const std::vector<TowerPart>& parts) {
             settings_.protect = false;  // no subsidiary category
         }
     }
-    int built = settings_.built + 1;
-    if (ImGui::SliderInt(pick(kBuilt, lang), &built, 1, 8)) {
-        settings_.built = built - 1;
-        settings_.target = std::max(settings_.target, settings_.built);  // built <= target (B-TOWER-GROWTH)
-    }
-    int target = settings_.target + 1;
-    if (ImGui::SliderInt(pick(kTarget, lang), &target, 1, 8)) {
-        settings_.target = target - 1;
-        settings_.built = std::min(settings_.built, settings_.target);
+    if (storeys_.fixed) {
+        // A landmark: the game's fixed height (#69).
+        ImGui::Text(pick(kFixed, lang), storeys_.max);
+    } else {
+        int built = settings_.built + 1;
+        if (ImGui::SliderInt(pick(kBuilt, lang), &built, 1, storeys_.max)) {
+            settings_.built = built - 1;
+            settings_.target = std::max(settings_.target, settings_.built);  // built <= target (B-TOWER-GROWTH)
+        }
+        int target = settings_.target + 1;
+        if (ImGui::SliderInt(pick(kTarget, lang), &target, storeys_.min, storeys_.max)) {
+            settings_.target = target - 1;
+            settings_.built = std::min(settings_.built, settings_.target);
+        }
     }
     ImGui::Checkbox(pick(kGrowing, lang), &settings_.growing);
     ImGui::BeginDisabled(editor::tower_category(static_cast<std::uint8_t>(settings_.sprite)) < 0);

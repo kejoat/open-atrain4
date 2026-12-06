@@ -440,6 +440,7 @@ bool EditorShell::tower_click(render::Point cell, bool remove) {
     if (!doc_ || tool_ != Tool::tower) {
         return false;
     }
+    tower_.apply_rules(doc_->city(), transport_.settings().strictness);
     const editor::Command c =
         remove ? editor::Command{TowerTool::remove_command(cell)} : editor::Command{tower_.place_command(cell)};
     return run_tool_command({.command = c, .label = remove ? "remove tower" : "place tower", .refusal = {}});
@@ -1123,6 +1124,9 @@ void EditorShell::ui_tools() {
         if (tool_ == Tool::height) {
             ImGui::TextWrapped("%s", t(Str::tool_height_hint));
             terrain_.ui_panel(lang_);
+        }
+        if (tool_ == Tool::tower && doc_) {
+            tower_.apply_rules(doc_->city(), transport_.settings().strictness);
         }
         if (tool_ == Tool::tower && renderer_) {
             const render::Point at = cursor_.value_or(render::Point{10, 46});

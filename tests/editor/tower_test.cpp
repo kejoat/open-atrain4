@@ -224,3 +224,29 @@ TEST_CASE("towers: commands survive the journal", "[editor][tower]") {
     REQUIRE(removed.has_value());
     CHECK(name(*removed) == "remove_tower");
 }
+
+TEST_CASE("towers: landmarks keep the game's fixed height, other towers the tier's range (#69)", "[editor][tower]") {
+    auto doc = Document::create_blank(test_tables(), 1, "LANDMARK");
+    const oa4::sim::city::City& city = doc->city();
+    for (const Strictness s : {Strictness::game_rules, Strictness::format_only}) {
+        // Synthetic tables have no storeys words: the heights of every shipped map (5 and 3 storeys).
+        const TowerStoreys tower = tower_storeys(city, 0x96, s);
+        CHECK(tower.fixed);
+        CHECK(tower.min == 5);
+        CHECK(tower.max == 5);
+        const TowerStoreys monument = tower_storeys(city, 0x97, s);
+        CHECK(monument.max == 3);
+        const SetTower t = clamp_tower(city, SetTower{.x = 5, .y = 7, .sprite = 0x97, .built = 0, .target = 7}, s);
+        CHECK(t.built == 2);
+        CHECK(t.target == 2);
+    }
+    const TowerStoreys office = tower_storeys(city, 0x98, Strictness::format_only);
+    CHECK_FALSE(office.fixed);
+    CHECK(office.max == 8);
+    const SetTower o = clamp_tower(city, SetTower{.sprite = 0x98, .built = 6, .target = 3}, Strictness::game_rules);
+    CHECK(o.built <= o.target);
+    REQUIRE(
+        doc->execute(clamp_tower(city, SetTower{.x = 5, .y = 7, .sprite = 0x96, .target = 7}, Strictness::game_rules))
+            .ok());
+    CHECK((ma_at(*doc, 5, 7) & 0x77) == 0x44);  // built = target = 4
+}

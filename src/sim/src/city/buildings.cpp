@@ -861,6 +861,14 @@ void click(City& city, GameState& state, const BuildingRequest& req, bool free, 
 
 }  // namespace
 
+int tower_table_storeys(const City& city, int id) {
+    return id >= 0x96 && id <= 0xA6 ? i16(city.tables, kDsStoreys + 2 * static_cast<std::uint32_t>(id)) : 0;
+}
+
+int tower_height_limit(const City& city, int id) {
+    return id >= 0x96 && id <= 0xA7 ? tower_limit(city, id) : 0;
+}
+
 int building_category(int id) noexcept {
     struct Range {
         int lo;
