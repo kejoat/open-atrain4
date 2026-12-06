@@ -19,7 +19,6 @@ import struct
 import sys
 import time
 import urllib.error
-import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # python -I drops the script dir
 import a4lib  # noqa: E402

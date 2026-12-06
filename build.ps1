@@ -24,6 +24,20 @@ param(
 $ErrorActionPreference = 'Stop'
 $Repo = $PSScriptRoot
 
+# Keep the PC usable while several agents build: lower priority (children inherit it) and cap the parallelism.
+# Default jobs = max(2, logical cores / 4); OPENA4_JOBS overrides; CI (env CI set) keeps full speed.
+if (-not $env:CI) {
+    try { (Get-Process -Id $PID).PriorityClass = 'BelowNormal' } catch { Write-Warning "cannot lower the priority: $_" }
+    $jobs = 0
+    if (-not [int]::TryParse([string]$env:OPENA4_JOBS, [ref]$jobs) -or $jobs -lt 1) {
+        $jobs = [Math]::Max(2, [int]([Environment]::ProcessorCount / 4))
+    }
+    $env:CMAKE_BUILD_PARALLEL_LEVEL = "$jobs"
+    $env:CTEST_PARALLEL_LEVEL = "$jobs"
+    $env:VCPKG_MAX_CONCURRENCY = "$jobs"
+    Write-Verbose "BelowNormal priority, $jobs jobs"
+}
+
 # Tools and caches (vcpkg, downloads, binary cache) are shared: in a linked git worktree they come from the main
 # working tree's local\ (no junctions needed). OPENA4_LOCAL_DIR overrides. Build output stays per worktree.
 function Get-LocalDir {

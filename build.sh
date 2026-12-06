@@ -2,6 +2,18 @@
 # Configure, build and test OpenA4 on Linux (GCC/Clang + Ninja + vcpkg), one command. See docs/building.md.
 #   ./build.sh [all|configure|build|test|clean] [preset] [build-dir]   (default: all linux-gcc-debug)
 set -euo pipefail
+
+# Keep the machine usable while several agents build: low CPU/IO priority and capped parallelism (not in CI).
+# Default jobs = max(2, cores / 4); OPENA4_JOBS overrides. CI (env CI set) keeps full speed.
+if [[ -z "${CI:-}" ]]; then
+    jobs="${OPENA4_JOBS:-}"
+    if ! [[ "$jobs" =~ ^[1-9][0-9]*$ ]]; then jobs=$(( $(nproc) / 4 )); (( jobs < 2 )) && jobs=2; fi
+    export CMAKE_BUILD_PARALLEL_LEVEL="$jobs" CTEST_PARALLEL_LEVEL="$jobs" VCPKG_MAX_CONCURRENCY="$jobs"
+    if [[ -z "${OPENA4_NICED:-}" ]]; then
+        export OPENA4_NICED=1
+        if command -v ionice >/dev/null; then exec nice -n 10 ionice -c 3 "$0" "$@"; else exec nice -n 10 "$0" "$@"; fi
+    fi
+fi
 action="${1:-all}"
 preset="${2:-linux-gcc-debug}"
 repo="$(cd "$(dirname "$0")" && pwd)"

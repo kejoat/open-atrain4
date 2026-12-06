@@ -47,7 +47,7 @@ is the full reverse-engineering reference.
 | `headless/a4headless.py` (+ `headless.ps1`) | runs the game **headless in WSL** (Xvfb + DOSBox Staging for Linux): invisible, muted, several instances in parallel, each with its own unpatched copy of the game (see "Automating") |
 
 The REST tools (`a4trainer.py`, `dosbox/memscan.py`, `snapshot.py`, `tickgate.py`, `textscr.py [port]`) take
-`--port` (default 8086) to talk to another DOSBox, e.g. headless instance N on 8086+N.
+`--port` (default 8086) to talk to another DOSBox, e.g. headless instance N on 8086+N. They reuse one HTTP keep-alive connection per process (`a4lib.request`; `a4headless.py` per instance), so long polling loops do not open a new TCP connection per request and exhaust ephemeral ports.
 
 ## Versions and maps
 

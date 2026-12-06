@@ -22,7 +22,6 @@ import os
 import struct
 import sys
 import urllib.error
-import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # python -I drops the script dir
 import a4lib  # noqa: E402
@@ -46,7 +45,7 @@ EDITIONS = {
 
 
 def api_json(path):
-    return json.load(urllib.request.urlopen(f'{a4lib.API}/{path}', timeout=10))
+    return json.loads(a4lib.request(path))
 
 
 def read_range(start, end, out):

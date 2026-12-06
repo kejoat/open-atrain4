@@ -21,6 +21,8 @@ logs and DOSBox config. The CD image (original/image/AIV.cue) is shared read-onl
   a4headless.py list
 """
 import argparse
+import http.client
+import io
 import json
 import logging
 import os
@@ -33,7 +35,6 @@ import subprocess
 import sys
 import time
 import urllib.error
-import urllib.request
 import zlib
 from pathlib import Path
 
@@ -200,6 +201,7 @@ class Instance:
         self.dir = ROOT / str(n)
         self.state_file = self.dir / 'state.json'
         self.capture = self.dir / 'capture'
+        self._conn = None
 
     def state(self) -> dict:
         try:
@@ -251,11 +253,26 @@ class Instance:
         self.xdotool('windowfocus', '--sync', self.window())
 
     def api(self, path: str, data: bytes | None = None, timeout=10) -> bytes:
+        # one keep-alive connection per Instance: long polling loops must not open a TCP connection per request
         url = f'http://127.0.0.1:{self.port}/api/v1/{path.lstrip("/")}'
-        req = urllib.request.Request(url, data=data, method='PUT' if data is not None else 'GET',
-                                     headers={'Content-Type': 'application/octet-stream'} if data else {})
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            return r.read()
+        for attempt in (0, 1):
+            if self._conn is None:
+                self._conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=timeout)
+            self._conn.timeout = timeout
+            try:
+                self._conn.request('PUT' if data is not None else 'GET', f'/api/v1/{path.lstrip("/")}', body=data,
+                                   headers={'Content-Type': 'application/octet-stream'} if data else {})
+                r = self._conn.getresponse()
+                body = r.read()
+            except (http.client.HTTPException, OSError) as e:
+                self._conn.close()
+                self._conn = None
+                if attempt == 0 and not isinstance(e, TimeoutError):
+                    continue   # idle keep-alive connection was closed by the server: reconnect once
+                raise urllib.error.URLError(e) from e
+            if r.status >= 300:
+                raise urllib.error.HTTPError(url, r.status, r.reason, r.headers, io.BytesIO(body))
+            return body
 
 
 def pid_alive(pid, name) -> bool:

@@ -26,6 +26,13 @@ Build and test (loads the Visual Studio environment itself, no developer prompt 
 `build` and `test` need a configured folder: run `.\build.ps1 configure -BuildDir ...` first (the default action
 `all` configures itself); otherwise the script stops with "is not configured yet".
 
+**Load on the machine:** so that several agents (or you) can build at once without freezing the PC, `build.ps1` lowers its
+own priority to BelowNormal (cmake, ninja, cl and ctest inherit it) and `build.sh` runs itself under `nice -n 10`
+(plus `ionice -c 3` if available). Parallelism is capped at `max(2, logical cores / 4)` jobs for the build, ctest and
+vcpkg (`CMAKE_BUILD_PARALLEL_LEVEL`, `CTEST_PARALLEL_LEVEL`, `VCPKG_MAX_CONCURRENCY`). Set the environment variable
+`OPENA4_JOBS=<n>` to choose another number. Nothing changes when the `CI` environment variable is set (GitHub Actions
+does): CI keeps normal priority and full parallelism.
+
 ## Linux
 
 Requirements (Debian/Ubuntu):

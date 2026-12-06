@@ -13,12 +13,35 @@ import argparse
 import logging
 import struct
 import sys
+import http.client
+import io
 import urllib.error
-import urllib.request
 
-API = "http://127.0.0.1:8086/api/v1/memory"   # --port changes it
+PORT = 8086   # --port changes it
+_conn = None   # one keep-alive connection (a new one per request exhausts ephemeral ports)
 CHUNK = 0x100000  # the API serves at most this much per request
 log = logging.getLogger("memscan")
+
+
+def request(path: str, timeout: int = 30) -> bytes:
+    """GET over the shared keep-alive connection; reconnects once if the server closed it."""
+    global _conn
+    for attempt in (0, 1):
+        if _conn is None:
+            _conn = http.client.HTTPConnection("127.0.0.1", PORT, timeout=timeout)
+        try:
+            _conn.request("GET", f"/api/v1/{path}")
+            r = _conn.getresponse()
+            body = r.read()
+        except (http.client.HTTPException, OSError) as e:
+            _conn.close()
+            _conn = None
+            if attempt == 0 and not isinstance(e, TimeoutError):
+                continue
+            raise urllib.error.URLError(e) from e
+        if r.status >= 300:
+            raise urllib.error.HTTPError(path, r.status, r.reason, r.headers, io.BytesIO(body))
+        return body
 
 
 def read_mem(start: int, length: int) -> bytes:
@@ -26,8 +49,7 @@ def read_mem(start: int, length: int) -> bytes:
     for off in range(start, start + length, CHUNK):
         n = min(CHUNK, start + length - off)
         try:
-            with urllib.request.urlopen(f"{API}/{off:#x}/{n:#x}", timeout=30) as r:
-                out += r.read()
+            out += request(f"memory/{off:#x}/{n:#x}", timeout=30)
         except urllib.error.HTTPError as e:
             # "Failed to execute command: timeout": emulation is stalled (window minimized or never focused)
             sys.exit(f"DOSBox REST API error {e.code}: {e.read().decode(errors='replace').strip()}; "
@@ -89,8 +111,8 @@ def main() -> None:
     p.add_argument("--base", type=lambda x: int(x, 0), default=0, help="address the dumps start at")
     args = ap.parse_args()
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.WARNING, format="%(name)s: %(message)s")
-    global API
-    API = f"http://127.0.0.1:{args.port}/api/v1/memory"
+    global PORT
+    PORT = args.port
 
     if args.cmd == "diff":
         try:
