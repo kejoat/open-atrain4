@@ -149,6 +149,19 @@ public:
 
     [[nodiscard]] bool shrinks_map_view() const noexcept override { return true; }  // DS:0x15F2 = 1
 
+    [[nodiscard]] bool wheel_can_scroll(WindowContext& ctx, int dir) override {
+        return dir < 0 ? top_ > 0 : top_ < max_top(ctx);
+    }
+    // Issue 82: the same as a click on the neighbouring row (only rows with an entry).
+    bool wheel_select(WindowContext& ctx, int dir) override {
+        const auto row = static_cast<std::int64_t>(r_.row) + dir;
+        if (row < 0 || row >= static_cast<std::int64_t>(kRows) || top_ + static_cast<unsigned>(row) >= count(ctx)) {
+            return false;
+        }
+        on_event(ctx, static_cast<std::uint16_t>(kRow0 + row));
+        return true;
+    }
+
 private:
     Step handle(WindowContext& ctx, std::uint16_t code) {
         Choice& r = r_;

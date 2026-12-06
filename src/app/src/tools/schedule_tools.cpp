@@ -272,6 +272,21 @@ public:
         }
     }
 
+    [[nodiscard]] bool wheel_can_scroll(WindowContext& /*ctx*/, int dir) override {
+        const ScheduleSelection& sel = schedule_selection();
+        return dir < 0 ? sel.first_row > 0 : sel.first_row < max_top();
+    }
+    // Issue 82: the same as a click on the neighbouring stop row.
+    bool wheel_select(WindowContext& ctx, int dir) override {
+        const ScheduleSelection& sel = schedule_selection();
+        const int row = sel.row + dir;
+        if (row < 0 || row >= kRows || sel.first_row + row > net::stop_list_last(list_)) {
+            return false;
+        }
+        on_event(ctx, static_cast<std::uint16_t>(kFirstRow + row));
+        return true;
+    }
+
     void on_poll(WindowContext& ctx) override {
         ScheduleSelection& sel = schedule_selection();
         if (sel.changed) {

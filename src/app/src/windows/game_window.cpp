@@ -3,6 +3,7 @@
 #include <cstdlib>
 
 #include "oa4/app/session.hpp"
+#include "oa4/app/windows/system_services.hpp"
 #include "oa4/core/log.hpp"
 
 namespace oa4::app {
@@ -17,12 +18,30 @@ Step GameWindow::on_wheel(WindowContext& ctx, int notches, render::Point /*at*/)
         return Step::keep;
     }
     const std::uint16_t code = (*wheel_codes_)[notches > 0 ? 0 : 1];
+    const int dir = notches > 0 ? -1 : 1;
+    // The Classic canvas is the original's behaviour: the wheel only scrolls there.
+    SystemServices* sys = ctx.system();
+    const bool select = sys == nullptr || !sys->settings().extras.classic_canvas;
     for (int i = 0; i < std::abs(notches); ++i) {
+        if (select && !wheel_can_scroll(ctx, dir)) {
+            if (!wheel_select(ctx, dir)) {
+                break;  // first / last entry reached
+            }
+            continue;
+        }
         if (on_event(ctx, code) == Step::close) {
             return Step::close;
         }
     }
     return Step::keep;
+}
+
+bool GameWindow::wheel_can_scroll(WindowContext& /*ctx*/, int /*dir*/) {
+    return true;
+}
+
+bool GameWindow::wheel_select(WindowContext& /*ctx*/, int /*dir*/) {
+    return false;
 }
 
 void GameWindow::on_day(WindowContext& /*ctx*/) {}

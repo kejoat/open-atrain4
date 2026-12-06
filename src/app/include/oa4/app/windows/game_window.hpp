@@ -263,6 +263,12 @@ public:
     // The mouse wheel turned `notches` (> 0 = up) over the topmost modal window, mouse at `at` (canvas pixels). The
     // default clicks the window's scroll arrows (set_wheel_codes) once per notch; a window without them ignores it.
     virtual Step on_wheel(WindowContext& ctx, int notches, render::Point at);
+    // Wheel selection (remake comfort, Modern only; off in the Classic canvas): a window with a selectable list
+    // overrides both. When the list cannot scroll further in `dir` (-1 = up / previous, +1 = down / next),
+    // the default on_wheel() calls wheel_select() instead of the arrow: it moves the selection by one entry exactly
+    // like a click on that entry and returns false at the first / last entry. The default scrolls always.
+    [[nodiscard]] virtual bool wheel_can_scroll(WindowContext& ctx, int dir);
+    virtual bool wheel_select(WindowContext& ctx, int dir);
     // Refresh hooks of open windows (the Umsatz bar redraws once per game day, ui.md 11).
     virtual void on_day(WindowContext& ctx);
     virtual void on_hour(WindowContext& ctx);

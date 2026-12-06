@@ -1303,6 +1303,15 @@ expenses / result (results and sums computed per age into a local array). At sta
 Y + 134) and the period caption "12 TAGE" / "12 MONATE" / "12 JAHRE" (`DS:0x5824`, 0xBB on 0x0F) at X + 18 / X + 10 /
 X + 14, Y + 129 follow. The period button gets the mark colour 0x0D (`1822:1340`).
 
+**Remake extra: the wheel moves the selection at a list's end** *(owner request, issue #82; Modern only, off in the
+Classic canvas, which keeps the arrow-only scrolling; no own switch, it belongs to the window wheel)*. In a list window
+with a selection (Börse company list, Filialen list, the stop list of the schedule windows) the wheel scrolls as before
+while the list can move. Once it is at its end in the wheel's direction, each further notch moves the selection by one
+entry exactly like a click on that row (same update, same sounds and redraw), until the last visible entry with an
+item (down) or the first (up); a list that fits without scrolling selects directly. Implemented once in
+`GameWindow::on_wheel` with the two hooks `wheel_can_scroll` / `wheel_select`. The Neues-Spiel map list picks an entry
+at once (no separate selection), so its wheel only scrolls; the Spielinfo timetable has no selection.
+
 ## 12. Bericht: the report (event 0x8A, windows 73–77) **[new 2026-12-05]** *(code)*
 
 `report_window` `52c6:0006` sets `DS:0x1142` = 1 (the view bounds leave the map less room), runs

@@ -309,6 +309,21 @@ TEST_CASE("Boerse: the mouse wheel pages the company list like the arrows", "[ap
     CHECK(v.ctx.at(46, 158) == kWhite);
 }
 
+TEST_CASE("Boerse: at the end of the list the wheel moves the selection (issue 82)", "[app][windows][stock][wheel]") {
+    Visit v(10);
+    REQUIRE(v.open());
+    CHECK(v.wm.wheel(v.ctx, -30, {100, 200}));  // 30 scroll steps: the list is at its end, row 0 still chosen
+    CHECK(v.ctx.at(58, 134) == kGreen);
+    CHECK(v.wm.wheel(v.ctx, -2, {100, 200}));  // now the selection steps: row 2
+    CHECK(v.ctx.at(58, 134) == kButton);
+    CHECK(v.ctx.at(58, 134 + 2 * 19) == kGreen);
+    CHECK(v.wm.wheel(v.ctx, -20, {100, 200}));  // stops at the last row
+    CHECK(v.ctx.at(58, 134 + 5 * 19) == kGreen);
+    CHECK(v.wm.wheel(v.ctx, 100, {100, 200}));  // up: selection to row 0, then 30 scroll steps back to the top
+    CHECK(v.ctx.at(58, 134) == kGreen);
+    CHECK(v.ctx.at(46, 158) == kWhite);
+}
+
 TEST_CASE("Boerse: paging, choosing a row, the digit editor and buying", "[app][windows][stock]") {
     Visit v(10);
     REQUIRE(v.open());

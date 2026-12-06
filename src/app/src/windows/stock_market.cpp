@@ -226,6 +226,19 @@ public:
 
     [[nodiscard]] bool shrinks_map_view() const noexcept override { return true; }  // DS:0x16B8 (3df6:1ef0)
 
+    [[nodiscard]] bool wheel_can_scroll(WindowContext& /*ctx*/, int dir) override {
+        return dir < 0 ? mem_.top > 0 : mem_.top < kCompanies - kRows;
+    }
+    // Issue 82: the same as a click on the neighbouring row.
+    bool wheel_select(WindowContext& ctx, int dir) override {
+        const std::int32_t row = mem_.row + dir;
+        if (row < 0 || row >= kRows) {
+            return false;
+        }
+        on_event(ctx, static_cast<std::uint16_t>(kFirstRow + row));
+        return true;
+    }
+
 private:
     void handle(WindowContext& ctx, std::uint16_t code) {
         const sim::GameState& s = ctx.session()->state();

@@ -306,6 +306,31 @@ TEST_CASE("Filialen: the mouse wheel scrolls the list like the arrows", "[app][u
     CHECK(ctx.at(45, 167 + 75) != kWhite);
 }
 
+TEST_CASE("Filialen: at the end of the list the wheel moves the selection (issue 82)", "[app][ui][g6][wheel]") {
+    const world::GameTables tables = zero_tables();
+    auto session = make_session(tables);
+    sim::city::Subsidiaries& subs = city_of(*session).state.subs;
+    for (int k = 0; k < 7; ++k) {
+        REQUIRE(subs.alloc(4, static_cast<std::uint8_t>(20 + k), 40) >= 0);
+    }
+    Context ctx(session.get());
+    auto w = make_window();
+    REQUIRE(w->open(ctx) == app::Step::keep);
+    const unsigned total = session->city()->state.subs.count[4];
+    REQUIRE(total > 7);
+    const auto choice = [&] { return session->state().subsidiary_row; };
+    REQUIRE(w->on_wheel(ctx, -static_cast<int>(total - 7), {100, 200}) == app::Step::keep);  // scroll to the end
+    CHECK(choice() == 0);
+    REQUIRE(w->on_wheel(ctx, -3, {100, 200}) == app::Step::keep);  // the selection moves, like a click
+    CHECK(choice() == 3);
+    REQUIRE(w->on_wheel(ctx, -20, {100, 200}) == app::Step::keep);
+    CHECK(choice() == 6);                                         // the last row
+    REQUIRE(w->on_wheel(ctx, 1, {100, 200}) == app::Step::keep);  // up: the list still scrolls first
+    CHECK(choice() == 6);
+    REQUIRE(w->on_wheel(ctx, 100, {100, 200}) == app::Step::keep);  // then the selection runs to the first row
+    CHECK(choice() == 0);
+}
+
 TEST_CASE("Filialen: PUNKT, scrolling and ZU STANDORT", "[app][ui][g6]") {
     const world::GameTables tables = zero_tables();
     auto session = make_session(tables);
