@@ -21,7 +21,7 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 # Toolchain. The first block mirrors ci.yml; the second adds what the hosted image has preinstalled and a plain
 # Ubuntu image lacks (perl for OpenSSL's configure, libclang-rt for ASan/UBSan/libFuzzer, llvm-symbolizer for
-# readable sanitizer stack traces).
+# readable sanitizer stack traces, clang-scan-deps from clang-tools: CMake needs it for C++20 with Clang).
 # hadolint ignore=DL3008
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
@@ -31,7 +31,7 @@ RUN apt-get update \
       libltdl-dev libtool-bin gettext autopoint gperf bison flex python3-venv \
       file desktop-file-utils \
  && apt-get install -y --no-install-recommends \
-      build-essential g++-13 libclang-rt-18-dev llvm-18 ca-certificates git jq xz-utils bzip2 gzip patch perl \
+      build-essential g++-13 clang-tools libclang-rt-18-dev llvm-18 ca-certificates git jq xz-utils bzip2 gzip patch perl \
       python3 python3-pip tini \
  && ln -sf /usr/bin/llvm-symbolizer-18 /usr/local/bin/llvm-symbolizer \
  && rm -rf /var/lib/apt/lists/*
