@@ -35,6 +35,8 @@ Changed behaviour:
 - **`getmetatable`** returns `nil` for strings and game objects.
 - **`x ^ y`** only works with whole-number exponents (`2^10`, `x^-2`). Use `math.sqrt` for square roots.
 - **`string.format`** (sim): `%e %f %g` refuse NaN and infinity; `%a` prints the same on every system.
+- **`string.pack`, `unpack`, `packsize`** (sim): the options `l`, `L` (C `long`: 4 bytes on Windows, 8 on Linux and
+  macOS), `T` and `!` without a size are refused; use sized options such as `i8`, `I4`, `!8`.
 - `tostring(0/0)` is `nan` everywhere.
 
 ## Limits
@@ -43,8 +45,12 @@ Changed behaviour:
   instructions. Library functions that do a lot of work at once (`string.rep`, `table.concat`, `table.move`,
   `table.sort`, `table.insert`/`remove`) count by the amount of work; the pattern functions (`string.find`, `match`,
   `gmatch`, `gsub`) count every matching step, so a pattern that backtracks a lot uses up the budget instead of
-  freezing the game. Running out of budget aborts the call; `pcall` cannot catch this.
-- **Memory:** 64 MiB per mod and context. Exceeding it aborts the call, also when you wrap it in `pcall`.
+  freezing the game. Every new string of 64 bytes or more costs one instruction per 16 bytes (concatenation,
+  `string.sub`, `upper`, `format`, `print`, ...), and the functions that read a string without making one count the
+  bytes they read the same way (`utf8.len`, `utf8.codepoint`, `utf8.offset`, `utf8.codes`, `string.byte`,
+  `string.unpack`). Running out of budget aborts the call; `pcall` cannot catch this.
+- **Memory:** 64 MiB per mod and context; one string holds at most **1 MiB**. Exceeding either aborts the call, also
+  when you wrap it in `pcall`.
 - **Errors:** a script error ends the current call and is logged with a traceback. After **3 errors**, or at once
   after a budget or memory abort, the mod is **suspended** for the rest of the game: the game continues without it
   and tells the player why (see [Errors and the log](#errors-and-the-log)).
@@ -54,7 +60,8 @@ Changed behaviour:
   most 256 effects, of them at most 16 `oa4.events.emit` and 4 `oa4.messages.show`; one flush dispatches at most 4096
   events (later emits are dropped and logged); at most 32 message boxes wait for the player (later ones are dropped).
   In the ui context at most 32 messages wait, a mod has at most 16 Extras entries and 4 open dialogs, field and
-  button ids have at most 32 characters. Text keys have at most 64 characters; texts that reach a window (messages,
+  button ids have at most 32 characters; one call issues at most 64 player commands (`oa4.commands.*`), and a mod
+  may open at most 16 dialogs in a row from `on_close` handlers (each one opened when the player closed the last). Text keys have at most 64 characters; texts that reach a window (messages,
   dialogs, labels) are cut after 4096 bytes, control characters in values become `?`. Error messages and log output
   of a script are cut after 1024 (errors) or 4096 bytes (log), with control characters escaped.
 
@@ -103,7 +110,10 @@ The game never stops because of a mod (owner decision D5). What happens when you
   a folder `opena4-support-<UTC time>/` with a `manifest.txt` that lists the same app info (in the game also the
   running game's mods) and the installed mods of the mods folder (`mods.installed[n]`: id, version, package hash, on /
   excluded / error with the reason). The game writes it to `<user dir>/support/` and shows the folder (button *ORDNER
-  OEFFNEN / OPEN FOLDER*). It holds no saved games.
+  OEFFNEN / OPEN FOLDER*). It holds no saved games. **Personal data:** file paths in the logs and reports can contain
+  the Windows user name, so the bundle's text files write the home folder as `~`; crash dumps (`.dmp`, Windows) hold
+  parts of the game's memory and are copied as they are. The window says so too; look through the folder before you
+  post it publicly.
 
 ## Writing deterministic scripts (sim context)
 
