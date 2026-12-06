@@ -168,7 +168,7 @@ All planning decisions of 2026-12-04 are recorded in [`decisions/`](decisions/):
 | 0016 | Website | Astro Starlight in `website/`, EN + DE with flag switch, GitHub Pages via Actions, no game data, own CSS look |
 | 0017 | License | AGPL-3.0-only + commercial licenses on request + simple CLA (replaces GPL-3.0 from 2026-12-04) |
 | 0018 | Release packages | Inno Setup 7 (Windows, per-user, portable task), AppImage (Linux); import screen in the game on first start; one version in CMake; CI artifacts only |
-| 0019 | Lua for 1.0 | stay on Lua 5.4 (update to 5.4.9); Lua 5.5 after 1.0 as a new major Lua API (proposed, owner confirms) |
+| 0019 | Lua for 1.0 | Lua 5.5.1 for 1.0 (sol2 3.5.0 with vcpkg's 5.5 patch); Lua API stays 1.0 |
 
 Installer details (FLAC music, OPL synth for floppy music, fully scriptable silent mode) are in 0004, the package
 formats and the first-run import in 0018.

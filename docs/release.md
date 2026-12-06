@@ -32,8 +32,8 @@ Subjects that do not follow the convention still appear, under "Other changes".
       `gh workflow run ci.yml --ref main`, then install and start both artifacts once.
 - [ ] Test order check passes: `.\build.ps1 test -BuildDir local\build\rel -Shuffle -Repeat 10 -TestRegex shuffled`
       (building.md "Test order").
-- [ ] Lua version as decided (ADR [0019](decisions/0019-lua-version-for-1.0.md): 5.4 for 1.0, overlay port on the
-      newest 5.4.x).
+- [ ] Lua version as decided (ADR [0019](decisions/0019-lua-version-for-1.0.md): 5.5 for 1.0, overlay port on the
+      newest 5.5.x).
 - [ ] No open security findings ([`design/mod-security.md`](design/mod-security.md)).
 
 ### 2. Version bump (branch, like every change)
