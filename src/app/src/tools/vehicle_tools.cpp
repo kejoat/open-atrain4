@@ -483,7 +483,12 @@ private:
         // e records' (captures tools/03 and 08: name y 302, KAPAZITÄT value 321, GRUNDTARIF value 340).
         const std::int32_t x = kToolWindowAt.x + (bus_ ? 8 : 264);
         const std::int32_t y = kToolWindowAt.y + 284;
-        const int m = std::clamp(model(), 0, static_cast<int>(net::kModelCount) - 1);
+        // The same routine as the picture (33d2:05e0): the chosen model, in VERK mode the chosen slot's; nothing for
+        // an empty slot.
+        const int m = sell_mode() ? slot_model(ctx) : model();
+        if (m < 1 || m > kLastModel || m >= static_cast<int>(net::kModelCount)) {
+            return;
+        }
         const VehicleTexts& texts = ctx.vehicle_texts();
         if (texts.loaded() && m < static_cast<int>(VehicleTexts::kModels)) {
             draw_cells(ctx, texts.model_name[static_cast<std::size_t>(m)], x + 8, y + 2, vcolour::white);

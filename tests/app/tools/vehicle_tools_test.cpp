@@ -190,6 +190,25 @@ TEST_CASE("vehicle purchase: TECHNISCHE ANGABEN text and numbers sit where the c
     }
 }
 
+TEST_CASE("vehicle purchase: in VERK mode the texts are the chosen slot's model like the picture", "[app][tools][g3]") {
+    // 33d2:05e0 draws the TCARD picture and the texts for the same model: the slot's in VERK mode.
+    G3Context ctx;
+    REQUIRE(tr::buy_train(ctx.world.net, ctx.world.state, 4, 18, 2).ok());
+    ctx.texts.model_name[1] = "";
+    ctx.texts.model_name[18] = "7777777";
+    REQUIRE(ctx.open("tool_train_purchase"));
+    ctx.click({16 + 8 + 20, 16 + 34 + 9});             // model 1: no name
+    ctx.click({16 + 421 + 80 + 9, 16 + 33 + 22 + 7});  // slot 4 (train 5, model 18)
+    namespace vc = app::tools::vcolour;
+    const int row = 302 + 5;
+    CHECK(ctx.at(288, row) != vc::ink);
+    ctx.click({16 + 471 + 25, 16 + 9 + 10});  // VERK
+    CHECK(ctx.at(288, row) == vc::ink);
+    ctx.click({16 + 421 + 25, 16 + 9 + 10});  // back to KAUF for the next test run
+    ctx.click({300, 400}, ui::Button::right);
+    CHECK(ctx.manager.empty());
+}
+
 TEST_CASE("vehicle purchase: window 37 buys a bus", "[app][tools][g3]") {
     G3Context ctx;
     REQUIRE(ctx.open("tool_bus_purchase"));
