@@ -86,8 +86,8 @@ HitTable left_panel_hits(const MapScreenLayout& l, bool quick) {
             e.flags = kInvert;
             t.push_back(e);
         };
-        column(10, 1, 15, 73, 5);   // tools 0..4 (trains)
-        column(15, 16, 14, 77, 5);  // tools 5..9 (buses)
+        column(10, 1, 15, 73, 5);    // tools 0..4 (trains)
+        column(15, 16, 14, 77, 5);   // tools 5..9 (buses)
         column(20, 1, 15, 178, 10);  // tools 10..19 (BAUEN)
         column(30, 16, 14, 183, 7);  // tools 20..26 (PROJEKT)
     } else {

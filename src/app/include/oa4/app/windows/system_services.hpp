@@ -30,8 +30,8 @@ struct PauseProgram {
 // SYMBOLLEISTE is a setting (Settings::quick_menu).
 struct SystemUiState {
     PauseProgram pause{};
-    int music_mode = 1;       // 0 = OHNE, 1..4 = FRUEHLING, SOMMER, HERBST, WINTER (DIP.DAT word 0, economy.md 13.1)
-    bool grid = true;         // RASTER: DS:0x0EE2 = 4
+    int music_mode = 1;  // 0 = OHNE, 1..4 = FRUEHLING, SOMMER, HERBST, WINTER (DIP.DAT word 0, economy.md 13.1)
+    bool grid = true;    // RASTER: DS:0x0EE2 = 4
     friend bool operator==(const SystemUiState&, const SystemUiState&) = default;
 };
 

@@ -533,7 +533,8 @@ private:
     // DS:0x0EEE: the lower left panel shows PROJEKT (MENUC4*) instead of BAUEN; set by 0x82 / 0x83 and kept when the
     // sub-menu closes, so the closed panel keeps the A picture of the last button (ui.md 9).
     bool lower_project_ = false;
-    // The left panels as drawn on the map screen: MENUQK (true) or the text panels (SYMBOLLEISTE, Settings::quick_menu).
+    // The left panels as drawn on the map screen: MENUQK (true) or the text panels (SYMBOLLEISTE,
+    // Settings::quick_menu).
     bool quick_drawn_ = false;
     std::size_t drive_ = 0;  // the new-game list's drive (index into map_drives())
 

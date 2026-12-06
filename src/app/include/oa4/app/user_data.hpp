@@ -6,8 +6,9 @@
 // openA4.json.
 //
 // Settings: the vanilla options of the original's System > Optionen dialog (messages, 12/24-hour clock, day and
-// night, SYMBOLLEISTE; first defaults from the edition's DIP.DAT, economy.md 13.1, which the remake never writes), the menu language,
-// the game speed (Spieltakt) and the remake extras of ADR 0008 (all off = vanilla). Stored in openA4.json.
+// night, SYMBOLLEISTE; first defaults from the edition's DIP.DAT, economy.md 13.1, which the remake never writes), the
+// menu language, the game speed (Spieltakt) and the remake extras of ADR 0008 (all off = vanilla). Stored in
+// openA4.json.
 #include <cstdint>
 #include <filesystem>
 #include <map>
@@ -133,7 +134,7 @@ struct Settings {
     // SYMBOLLEISTE (DS:0x0EE4, DIP.DAT word 0x08, default AUS): EIN replaces both left panels by the icon strip
     // MENUQK, whose cells start the tools directly (ui.md 9).
     bool quick_menu = false;
-    int speed = kDefaultSpeed;         // Spieltakt 0..80
+    int speed = kDefaultSpeed;  // Spieltakt 0..80
     bool fullscreen = false;
     int editor_ui_scale = 0;  // map editor panels in percent (75..250); 0 = automatic (display content scale)
     std::string editor_dosbox_drive_c{};  // map editor "Copy to DOSBox" target (a DOSBox drive C folder, UTF-8)
