@@ -80,7 +80,7 @@ flowchart TB
 
 ### 4.1 Build
 
-- **Lua 5.4.x** (ADR 0002; current upstream 5.4.8; Lua 5.5 exists since Dec 2025, see D9), built **as C++** so Lua
+- **Lua 5.4.x** (ADR 0002; current upstream 5.4.8; Lua 5.5 exists since Dec 2025; 5.4 stays for 1.0, ADR 0019), built **as C++** so Lua
   errors unwind C++ destructors (`SOL_EXCEPTIONS_SAFE_PROPAGATION` is then valid), through a vcpkg overlay port with
   these compile definitions (and one small source patch since M8.13: the pattern matcher in `lstrlib.c` reports its
   steps, see 4.4 and [`mod-security.md`](mod-security.md)):
@@ -619,7 +619,7 @@ in the sim context, logging never feeds back, and a game with no mods writes exa
 | D6 | Replacement art | (a) indexed PNG, original size and palette; (b) also larger/true-colour art | **(a) in M8**; (b) needs renderer changes and is incompatible with the pixel-exact Classic mode; revisit after 1.0 | **(a) in M8**. Long-term goal after 1.0: replacement art in larger sizes and true-colour/limited-palette PNG for mod-friendliness, keeping pixel-perfect presentation (integer scaling, exact output in Classic mode) |
 | D7 | New content records (vehicle models, buildings, news events beyond the original tables) | (a) values only; (b) new records, saves "remake only" | **(a) in M8**; (b) as a later milestone with its own design (sidecar tables, UI lists) | **(a)**, as recommended |
 | D8 | Lua script licence vs AGPL (ADR 0017) | (a) say nothing; (b) state that the mod API is an interface and mods (scripts + data) may use any licence; (c) require AGPL-compatible licences | **(b)**, written into `docs/modding/` and the contributor docs; needs your decision as licence holder | **(b)**, as recommended: the mod API is an interface, mods may use any licence; to be written into `docs/modding/` and the contributor docs |
-| D9 | Lua version | (a) 5.4 (ADR 0002); (b) 5.5 (released Dec 2025) | **(a)**: sol2 and vcpkg support are proven for 5.4; re-check after 1.0 | **(a) Lua 5.4**; re-check Lua 5.5 (sol2/vcpkg support) before 1.0 (M10 task) |
+| D9 | Lua version | (a) 5.4 (ADR 0002); (b) 5.5 (released Dec 2025) | **(a)**: sol2 and vcpkg support are proven for 5.4; re-check after 1.0 | **(a) Lua 5.4**; Lua 5.5 re-checked 2026-12-06: stay on 5.4 for 1.0, move to 5.5 after 1.0 as a new major Lua API (ADR [0019](../decisions/0019-lua-version-for-1.0.md)) |
 | D10 | Zip reader | (a) miniz (small, MIT); (b) libzip; (c) minizip-ng | **(b) libzip** (BSD-3-Clause): libzip, minizip-ng and miniz are all actively maintained and permissively licensed; libzip is preferred for its steady maintenance and safe handling of untrusted zips (mods are untrusted input); via vcpkg | **(b) libzip** (BSD-3), decided |
 | D11 | Sample mods' themes | e.g. data: "cheaper buses" (rule patch + own texts); Lua: "monthly subsidy" (pays a set amount on the 1st when cash is low, message box, setting for the amount) | as proposed; also good first content for `docs/modding/` | as proposed |
 | D12 | HTTPS and signature libraries for the mod index (post-1.0) | HTTPS: (a) libcurl; (b) cpp-httplib; (c) platform APIs. Ed25519/BLAKE2b: (a) libsodium; (b) Monocypher; (c) OpenSSL 3 | **libcurl + libsodium** ([`mod-index.md`](mod-index.md) section 9) | **libcurl (curl licence) + libsodium (ISC)**, both via vcpkg, static; decided 2026-12-05 |
