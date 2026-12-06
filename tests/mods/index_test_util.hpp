@@ -49,13 +49,18 @@ inline mods::Ed25519Signature ed25519_sign(const TestKey& key, std::span<const s
 }
 
 // The text of `minisign -S -m <file>` for `data` (prehashed "ED" mode, default trusted comment).
-inline std::string sign_text(const TestKey& key, std::string_view data, std::string_view file = "index.json") {
+// `extra` is appended to the trusted comment (e.g. "url:<address>", as `minisign -t` would write it).
+inline std::string sign_text(const TestKey& key, std::string_view data, std::string_view file = "index.json",
+                             std::string_view extra = {}) {
     mods::Blake2b512 digest{};
     crypto_generichash(digest.data(), digest.size(), span_of(data).data(), data.size(), nullptr, 0);
     mods::MinisignSignature sig;
     sig.key_id = key.pub.key_id;
     sig.signature = ed25519_sign(key, digest);
     sig.trusted_comment = std::format("timestamp:1767225600\tfile:{}\thashed", file);
+    if (!extra.empty()) {
+        sig.trusted_comment += std::format("\t{}", extra);
+    }
     std::vector<std::uint8_t> global(sig.signature.begin(), sig.signature.end());
     global.insert(global.end(), sig.trusted_comment.begin(), sig.trusted_comment.end());
     sig.global_signature = ed25519_sign(key, global);
@@ -80,9 +85,11 @@ struct LocalIndex {
     std::filesystem::path repo = tmp.path() / "repo";
     std::filesystem::path mods = tmp.path() / "mods";
     std::filesystem::path cache = tmp.path() / "cache";
+    std::filesystem::path key_state = tmp.path() / "keys.json";  // outside the cache, as in the game
     TestKey key = generate_key();
     mods::FileFetcher fetcher;
-    mods::ModIndex index{.format = 1, .name = "Local", .sequence = 1, .generated = 1000, .expires = {}, .mods = {}};
+    mods::ModIndex index{
+        .format = 1, .name = "Local", .sequence = 1, .generated = 1000, .expires = 1000 + 30 * 86'400, .mods = {}};
 
     LocalIndex() {
         std::filesystem::create_directories(repo);
@@ -125,10 +132,11 @@ struct LocalIndex {
     }
 
     // Writes index.json and its signature (signed with `signer`, default the index's key).
-    void publish(const TestKey* signer = nullptr) {
+    void publish(const TestKey* signer = nullptr, std::string_view comment_extra = {}) {
         const std::string text = mods::write_mod_index(index);
         write_text_file(repo / "index.json", text);
-        write_text_file(repo / "index.json.minisig", sign_text(signer != nullptr ? *signer : key, text));
+        write_text_file(repo / "index.json.minisig",
+                        sign_text(signer != nullptr ? *signer : key, text, "index.json", comment_extra));
     }
 
     [[nodiscard]] std::string url() const { return mods::path_to_file_url(repo / "index.json"); }
@@ -139,7 +147,8 @@ struct LocalIndex {
                 .backend = mods::default_signature_backend(),
                 .fetcher = &fetcher,
                 .cache_dir = cache,
-                .now = now};
+                .now = now,
+                .key_state_file = key_state};
     }
 };
 

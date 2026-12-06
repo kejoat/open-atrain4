@@ -76,6 +76,10 @@ public:
                                                          std::span<const MinisignPublicKey> keys,
                                                          const SignatureBackend* backend, std::string_view file_name);
 
+// The value of a "<name>:<value>" field of a trusted comment (fields are separated by spaces or tabs, as minisign
+// writes "timestamp:<t>\tfile:<name>"); nullopt when the field is absent. The first field of that name counts.
+[[nodiscard]] std::optional<std::string> trusted_comment_field(std::string_view comment, std::string_view name);
+
 // Base64 (RFC 4648, with padding); used for the minisign lines.
 [[nodiscard]] std::string base64_encode(std::span<const std::uint8_t> data);
 [[nodiscard]] std::optional<std::string> base64_decode(std::string_view text);

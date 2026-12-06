@@ -25,6 +25,8 @@ inline constexpr std::size_t kMaxIndexUrlChars = 2048;
 inline constexpr std::uint64_t kMaxIndexPackageBytes = 512ULL * 1024 * 1024;
 // JSON integers the index uses (sequence, times) stay exact in every JSON implementation.
 inline constexpr std::int64_t kMaxIndexInteger = (std::int64_t{1} << 53) - 1;
+// Freeze protection (design 5.2): every index expires, at most this long after it was generated.
+inline constexpr std::int64_t kMaxIndexLifetimeSeconds = std::int64_t{366} * 86'400;
 
 // NOLINTBEGIN(readability-redundant-member-init): GCC -Wmissing-field-initializers needs them for designated init
 struct IndexVersion {
@@ -50,9 +52,9 @@ struct ModIndex {
     int format = kIndexFormat;
     std::string name{};
     std::int64_t sequence = 0;
-    std::int64_t generated = 0;             // Unix time, seconds
-    std::optional<std::int64_t> expires{};  // Unix time, seconds
-    std::vector<IndexMod> mods{};           // in file order; ids unique
+    std::int64_t generated = 0;    // Unix time, seconds
+    std::int64_t expires = 0;      // Unix time, seconds; required, generated < expires <= generated + 366 d
+    std::vector<IndexMod> mods{};  // in file order; ids unique
 
     [[nodiscard]] const IndexMod* find(std::string_view id) const noexcept;
 };

@@ -236,4 +236,16 @@ std::optional<std::string> verify_minisign(std::span<const std::uint8_t> data, c
     return std::nullopt;
 }
 
+std::optional<std::string> trusted_comment_field(std::string_view comment, std::string_view name) {
+    while (!comment.empty()) {
+        const auto end = comment.find_first_of(" \t");
+        const std::string_view field = comment.substr(0, end);
+        if (field.size() > name.size() && field.starts_with(name) && field[name.size()] == ':') {
+            return std::string{field.substr(name.size() + 1)};
+        }
+        comment = end == std::string_view::npos ? std::string_view{} : comment.substr(end + 1);
+    }
+    return std::nullopt;
+}
+
 }  // namespace oa4::mods

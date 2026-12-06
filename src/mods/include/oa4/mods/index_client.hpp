@@ -41,11 +41,16 @@ public:
                                                            const Sink& sink) = 0;
 };
 
-// file:// only (local tests, offline copies); anything else is refused.
+// file:// only (local tests, offline copies); anything else is refused. `cancel` (set from another thread) stops the
+// read between two 64 KiB chunks.
 class FileFetcher final : public Fetcher {
 public:
+    explicit FileFetcher(const std::atomic<bool>* cancel = nullptr) : cancel_(cancel) {}
     [[nodiscard]] std::optional<std::string> fetch(std::string_view url, std::uint64_t max_bytes,
                                                    const Sink& sink) override;
+
+private:
+    const std::atomic<bool>* cancel_;
 };
 
 // Limits of HttpsFetcher (design 5.2).
@@ -85,6 +90,9 @@ struct IndexClientConfig {
     Fetcher* fetcher = nullptr;
     std::filesystem::path cache_dir{};  // <user data>/cache/mod-index
     std::int64_t now = 0;               // Unix time, seconds (expiry check, cache time)
+    // Highest sequence (and the hash of that index) seen per signing key (design 5.2). Kept outside the cache, so
+    // switching the URL or clearing the cache does not reset the rollback state. Empty = <cache_dir>/keys.json.
+    std::filesystem::path key_state_file{};
 };
 
 struct VerifiedIndex {
@@ -101,17 +109,22 @@ struct IndexResult {
 // NOLINTEND(readability-redundant-member-init)
 
 // Verifies index bytes against their signature text and parses them (design 4.1: the parser never sees unverified
-// bytes). Also refuses an expired index. Returns the reason on failure.
+// bytes). Also refuses an expired index, and one whose signed trusted comment binds it to another address: a
+// "url:<address>" field must equal `index_url` (empty `index_url` = not checked, e.g. the CLI on a local file).
+// `signer` receives the key id of the signature. Returns the reason on failure.
 [[nodiscard]] std::optional<std::string> verify_index(std::span<const std::uint8_t> index_bytes,
                                                       std::string_view signature_text,
                                                       std::span<const MinisignPublicKey> keys,
                                                       const SignatureBackend* backend, std::string_view file_name,
-                                                      std::int64_t now, ModIndex& out);
+                                                      std::string_view index_url, std::int64_t now, ModIndex& out,
+                                                      MinisignKeyId* signer = nullptr);
 
-// "Check": fetches index and signature, verifies them, applies the rollback rule against the cached index of the
-// same URL (lower sequence refused; equal sequence must be the same bytes) and replaces the cache. Never throws.
+// "Check": fetches index and signature, verifies them, applies the rollback rules (design 5.2: per signing key, a
+// lower sequence than the highest seen is refused and an equal one must be the same bytes; the same against the
+// cached index of the same URL) and replaces the cache. Never throws.
 [[nodiscard]] IndexResult refresh_index(const IndexClientConfig& config);
-// The cached index of config.url, verified again (and checked for expiry); an error when there is none.
+// The cached index of config.url, verified again (expiry, and not older than the highest sequence seen from its key);
+// an error when there is none.
 [[nodiscard]] IndexResult load_cached_index(const IndexClientConfig& config);
 
 enum class OfferState : std::uint8_t {
@@ -140,18 +153,28 @@ struct Offer {
 // NOLINTBEGIN(readability-redundant-member-init)
 struct InstallResult {
     std::filesystem::path installed{};             // <mods>/<id>-<version>.zip
-    std::vector<std::filesystem::path> removed{};  // older zips of the same id
+    Package package{};                             // the installed package (for update_catalog)
+    std::vector<std::filesystem::path> removed{};  // older zips of the same id (deleted)
+    std::vector<std::filesystem::path> kept{};     // other zips of the same id that are not older (left alone)
     std::string error{};
     [[nodiscard]] bool ok() const noexcept { return error.empty(); }
 };
 // NOLINTEND(readability-redundant-member-init)
 
+// The zip packages of mod `id` in `installed` with a version lower than `version`: what an install of `version`
+// removes (shown to the player before and after). Folders are never listed.
+[[nodiscard]] std::vector<std::filesystem::path> older_zips(const Catalog& installed, std::string_view id,
+                                                            const Semver& version);
+
 // Downloads one version of a mod of a verified index into the mods folder (design 5.3): download into
 // <mods>/.download, size + SHA-256 check, read_package with `options` (zip rules, limits, original-file guard,
-// manifest), id/version/package_hash check, atomic rename to <mods>/<id>-<version>.zip, then the other zips of the
-// same id are deleted. Folder packages are never touched. Never throws.
+// manifest), id/version/package_hash check, atomic rename to <mods>/<id>-<version>.zip, then the zips of the same id
+// with a **lower** version are deleted (each read again first; newer or equal ones stay and are listed in `kept`).
+// The candidates come from `installed` (the catalog the caller already has); nullptr = scan the mods folder.
+// Folder packages are never touched. `options.cancel` stops the work between the steps. Never throws.
 [[nodiscard]] InstallResult install_from_index(const VerifiedIndex& index, const IndexMod& mod,
                                                const IndexVersion& version, Fetcher& fetcher,
-                                               const std::filesystem::path& mods_dir, const PackageOptions& options);
+                                               const std::filesystem::path& mods_dir, const PackageOptions& options,
+                                               const Catalog* installed = nullptr);
 
 }  // namespace oa4::mods

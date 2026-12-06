@@ -171,11 +171,15 @@ public:
         if (const auto* g = required("", v, "generated")) {
             integer("/generated", *g, 0, kMaxIndexInteger, index.generated);
         }
-        if (const auto* e = v.find("expires")) {
+        // Required (freeze protection): an index without an end date could be replayed by a mirror forever.
+        if (const auto* e = required("", v, "expires")) {
             std::int64_t expires = 0;
             if (integer("/expires", *e, 0, kMaxIndexInteger, expires)) {
                 if (expires <= index.generated) {
                     add("/expires", e, "must be later than \"generated\"");
+                } else if (expires - index.generated > kMaxIndexLifetimeSeconds) {
+                    add("/expires", e,
+                        std::format("is more than {} days after \"generated\"", kMaxIndexLifetimeSeconds / 86'400));
                 }
                 index.expires = expires;
             }
@@ -398,9 +402,7 @@ std::string write_mod_index(const ModIndex& index) {
     w.key("name").value(index.name);
     w.key("sequence").value(index.sequence);
     w.key("generated").value(index.generated);
-    if (index.expires) {
-        w.key("expires").value(*index.expires);
-    }
+    w.key("expires").value(index.expires);
     w.key("mods").begin_array();
     for (const IndexMod& m : index.mods) {
         w.begin_object();

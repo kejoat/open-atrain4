@@ -4,10 +4,12 @@
 #include "oa4/mods/mod_index.hpp"
 
 #include <array>
+#include <atomic>
 #include <catch2/catch_test_macros.hpp>
 #include <cstdint>
 #include <filesystem>
 #include <format>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -305,7 +307,7 @@ TEST_CASE("the index client refuses tampering, rollback and expiry", "[mods][ind
     REQUIRE(refresh_index(li.config(2999)).index.has_value());
     CHECK(refresh_index(li.config(3000)).error.find("expired") != std::string::npos);
     CHECK(load_cached_index(li.config(3001)).error.find("expired") != std::string::npos);
-    // Another URL starts without rollback state.
+    // Another URL has no cached copy, but the same signed index is fine there (the key's state matches).
     auto cfg = li.config(2500);
     fs::copy_file(li.repo / "index.json", li.repo / "copy.json");
     write_text_file(li.repo / "copy.json.minisig",
@@ -313,6 +315,187 @@ TEST_CASE("the index client refuses tampering, rollback and expiry", "[mods][ind
     cfg.url = path_to_file_url(li.repo / "copy.json");
     CHECK(load_cached_index(cfg).error == "no cached index for this URL");
     CHECK(refresh_index(cfg).index.has_value());
+}
+
+TEST_CASE("index: every index expires, at most 366 days after it was generated", "[mods][index][security]") {
+    // Review M8.13 R9: without an expiry a mirror could serve a frozen index forever.
+    const auto errors = [](std::string text) {
+        const auto r = parse_mod_index(text);
+        CHECK_FALSE(r.index.has_value());
+        std::string all;
+        for (const auto& e : r.errors) {
+            all += e + "\n";
+        }
+        return all;
+    };
+    std::string text = kValidIndex;
+    const auto at = text.find("\"expires\": 200,");
+    REQUIRE(at != std::string::npos);
+    CHECK(errors(std::string(text).erase(at, 15)).find("/expires: required") != std::string::npos);
+    CHECK(errors(std::string(text).replace(at, 15, "\"expires\": 31622501,")).find("366 days") != std::string::npos);
+    CHECK(parse_mod_index(std::string(text).replace(at, 15, "\"expires\": 31622500,")).ok());  // 100 + 366 days
+}
+
+TEST_CASE("index: the rollback state is kept per signing key, across URLs and a cleared cache",
+          "[mods][index][client][security]") {
+    // Review M8.13 R9: the highest sequence was remembered per URL in the cache only, so a new URL or a deleted
+    // cache folder accepted an older (validly signed) index again.
+    LocalIndex li;
+    li.add("subsidy", "1.0.0");
+    li.index.sequence = 5;
+    li.publish();
+    REQUIRE(refresh_index(li.config()).index.has_value());
+    REQUIRE(fs::exists(li.key_state));
+    CHECK(read_text_file(li.key_state).find(key_id_text(li.key.pub.key_id)) != std::string::npos);
+    const std::string five = read_text_file(li.repo / "index.json");
+
+    fs::remove_all(li.cache);
+    li.index.sequence = 4;
+    li.publish();
+    CHECK(refresh_index(li.config()).error.find("older than an index already seen from key") != std::string::npos);
+
+    // Another URL with the same key: older is refused, equal must be the same bytes.
+    auto other = li.config();
+    other.url = path_to_file_url(li.repo / "other.json");
+    fs::copy_file(li.repo / "index.json", li.repo / "other.json");
+    write_text_file(li.repo / "other.json.minisig",
+                    sign_text(li.key, read_text_file(li.repo / "other.json"), "other.json"));
+    CHECK(refresh_index(other).error.find("older") != std::string::npos);
+    li.index.sequence = 5;
+    li.index.name = "Changed";
+    const std::string changed = write_mod_index(li.index);
+    write_text_file(li.repo / "other.json", changed);
+    write_text_file(li.repo / "other.json.minisig", sign_text(li.key, changed, "other.json"));
+    CHECK(refresh_index(other).error.find("same sequence 5 as an index already seen from key") != std::string::npos);
+    write_text_file(li.repo / "other.json", five);
+    write_text_file(li.repo / "other.json.minisig", sign_text(li.key, five, "other.json"));
+    CHECK(refresh_index(other).index.has_value());
+
+    // A newer index raises the state; a cache replaced by the older signed pair is refused when loaded.
+    li.index.name = "Local";
+    li.index.sequence = 5;
+    li.publish();
+    REQUIRE(refresh_index(li.config()).index.has_value());
+    const fs::path saved = li.tmp.path() / "saved-cache";
+    fs::copy(li.cache, saved);
+    li.index.sequence = 6;
+    li.publish();
+    REQUIRE(refresh_index(li.config()).index.has_value());
+    fs::remove_all(li.cache);
+    fs::copy(saved, li.cache);
+    CHECK(load_cached_index(li.config()).error.find("older than an index already seen from key") != std::string::npos);
+
+    // A damaged state file is treated as none (with a warning), the URL cache rule still applies.
+    write_text_file(li.key_state, "{not json");
+    li.index.sequence = 3;
+    li.publish();
+    CHECK(refresh_index(li.config()).error.find("older than the index already seen") != std::string::npos);
+}
+
+TEST_CASE("index: an unreadable cached copy with the same sequence counts as no cache", "[mods][index][client]") {
+    // Review M8.13 I2: the equal-sequence comparison silently passed when the cached index.json could not be read.
+    LocalIndex li;
+    li.add("subsidy", "1.0.0");
+    li.index.sequence = 5;
+    li.publish();
+    REQUIRE(refresh_index(li.config()).index.has_value());
+    fs::remove(li.cache / "index.json");
+    CHECK(refresh_index(li.config()).index.has_value());  // the same bytes: fine
+    fs::remove(li.cache / "index.json");
+    li.index.name = "Changed";
+    li.publish();
+    // No cached copy to compare with, but the key state still knows the bytes of sequence 5.
+    CHECK(refresh_index(li.config()).error.find("same sequence 5 as an index already seen from key") !=
+          std::string::npos);
+}
+
+TEST_CASE("index: a url: field in the signed trusted comment binds the index to its address",
+          "[mods][index][signature][security]") {
+    // Review M8.13 I1 (optional binding, checked when present).
+    CHECK(trusted_comment_field("timestamp:1\tfile:index.json url:https://a.org/index.json", "url") ==
+          "https://a.org/index.json");
+    CHECK(trusted_comment_field("timestamp:1\tfile:index.json", "url") == std::nullopt);
+    CHECK(trusted_comment_field("myurl:x url:y", "url") == "y");
+    LocalIndex li;
+    li.add("subsidy", "1.0.0");
+    li.publish(nullptr, "url:" + li.url());
+    CHECK(refresh_index(li.config()).index.has_value());
+    CHECK(load_cached_index(li.config()).index.has_value());
+    li.index.sequence = 2;
+    li.publish(nullptr, "url:https://elsewhere.example/index.json");
+    CHECK(refresh_index(li.config()).error.find("binds the index to https://elsewhere.example/index.json") !=
+          std::string::npos);
+    // Without the field the index is valid at any address (mirrors).
+    li.publish();
+    CHECK(refresh_index(li.config()).index.has_value());
+}
+
+TEST_CASE("install removes only older zips of the mod and reports what it kept", "[mods][index][client][security]") {
+    // Review M8.13 R8: every other zip of the same id was deleted, also a newer one the player had copied in.
+    LocalIndex li;
+    li.add("subsidy", "1.1.0");
+    li.publish();
+    const auto index = refresh_index(li.config());
+    REQUIRE(index.index.has_value());
+    const IndexMod& mod = *index.index->index.find("subsidy");
+    ZipBuilder().add("mod.json", mod_json("subsidy", "1.0.0")).write(li.mods / "aaa-older.zip");
+    ZipBuilder().add("mod.json", mod_json("subsidy", "2.0.0")).write(li.mods / "zzz-newer.zip");
+    ZipBuilder()
+        .add("mod.json", mod_json("subsidy", "1.1.0"))
+        .add("README", "mine")
+        .write(li.mods / "same-version.zip");
+    ZipBuilder().add("mod.json", mod_json("other_mod", "0.1.0")).write(li.mods / "other.zip");
+    const Catalog catalog = scan_mods_dir(li.mods, {});
+    const auto older = older_zips(catalog, "subsidy", v("1.1.0"));
+    REQUIRE(older.size() == 1);
+    CHECK(older[0].filename() == "aaa-older.zip");
+
+    const auto r = install_from_index(*index.index, mod, mod.versions[0], li.fetcher, li.mods, {}, &catalog);
+    INFO(r.error);
+    REQUIRE(r.ok());
+    REQUIRE(r.removed.size() == 1);
+    CHECK(r.removed[0].filename() == "aaa-older.zip");
+    CHECK(r.kept.size() == 2);
+    CHECK_FALSE(fs::exists(li.mods / "aaa-older.zip"));
+    CHECK(fs::exists(li.mods / "zzz-newer.zip"));
+    CHECK(fs::exists(li.mods / "same-version.zip"));
+    CHECK(fs::exists(li.mods / "other.zip"));
+    CHECK(r.package.location == li.mods / "subsidy-1.1.0.zip");
+
+    // The caller's catalog is updated without a new scan and matches one.
+    Catalog updated = catalog;
+    update_catalog(updated, r.removed, r.package);
+    const Catalog rescanned = scan_mods_dir(li.mods, {});
+    REQUIRE(updated.entries.size() == rescanned.entries.size());
+    for (std::size_t i = 0; i < updated.entries.size(); ++i) {
+        CHECK(updated.entries[i].package.location == rescanned.entries[i].package.location);
+        CHECK(updated.entries[i].status == rescanned.entries[i].status);
+    }
+}
+
+TEST_CASE("index work stops when it is cancelled", "[mods][index][client]") {
+    // Review M8.13 R10: the Mods window waited for work that ignored the cancel flag.
+    LocalIndex li;
+    li.add("subsidy", "1.0.0");
+    li.publish();
+    const auto index = refresh_index(li.config());
+    REQUIRE(index.index.has_value());
+    std::atomic<bool> cancel{true};
+    FileFetcher cancelled(&cancel);
+    std::string sink;
+    CHECK(cancelled.fetch(li.url(), kMaxIndexBytes, [&](std::span<const std::uint8_t> c) {
+        sink.append(reinterpret_cast<const char*>(c.data()), c.size());
+        return true;
+    }) == "transfer cancelled");
+    CHECK(sink.empty());
+    const IndexMod& mod = *index.index->index.find("subsidy");
+    const auto r = install_from_index(*index.index, mod, mod.versions[0], li.fetcher, li.mods,
+                                      {.limits = {}, .originals = nullptr, .cancel = &cancel});
+    CHECK(r.error == "cancelled");
+    CHECK_FALSE(fs::exists(li.mods / "subsidy-1.0.0.zip"));
+    const Package p =
+        read_package(li.repo / "subsidy-1.0.0.zip", {.limits = {}, .originals = nullptr, .cancel = &cancel});
+    CHECK_FALSE(p.ok());
 }
 
 TEST_CASE("install and update from a local index", "[mods][index][client]") {

@@ -12,6 +12,7 @@
 // name; the others are "shadowed" (WARN). Every rejected or shadowed package is logged at WARN in module "mods" with
 // id, version, file and the exact reason (D5).
 
+#include <atomic>
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -70,6 +71,9 @@ struct PackageFile {
 struct PackageOptions {
     PackageLimits limits{};
     const OriginalFiles* originals = nullptr;  // nullptr = no original-file guard (tests only)
+    // Set from another thread to stop reading a zip between its entries (the Mods window closes during an install);
+    // the package then has the error "reading was cancelled".
+    const std::atomic<bool>* cancel = nullptr;
 };
 
 struct Package {
@@ -127,5 +131,10 @@ struct Catalog {
 
 // Scans the mods folder (see the header comment). A missing folder gives an empty catalog (INFO).
 [[nodiscard]] Catalog scan_mods_dir(const std::filesystem::path& dir, const PackageOptions& options);
+
+// The catalog after an install without reading the folder again: the entries at `removed` are dropped, `added` (a
+// package read_package accepted) replaces an entry at the same location or is inserted by file name, and the
+// folder-over-zip / first-by-name rule is applied again.
+void update_catalog(Catalog& catalog, std::span<const std::filesystem::path> removed, Package added);
 
 }  // namespace oa4::mods

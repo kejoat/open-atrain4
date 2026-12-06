@@ -141,6 +141,10 @@ void read_zip(Package& p, const ZipArchive& archive, const PackageOptions& optio
     const bool rejected = !p.errors.empty();
     std::optional<std::string> manifest_text;
     for (const ZipEntry& entry : archive.entries()) {
+        if (options.cancel != nullptr && options.cancel->load()) {
+            add_error(p, {}, "reading was cancelled");
+            return;
+        }
         const bool is_manifest = entry.name == kManifestName;
         if (rejected && !is_manifest) {
             continue;
@@ -438,6 +442,39 @@ std::vector<const Package*> Catalog::available() const {
     return result;
 }
 
+namespace {
+
+void resolve_duplicates(Catalog& catalog) {
+    // Same id more than once: a folder wins over zips, otherwise the first by file name.
+    std::map<std::string, std::vector<CatalogEntry*>, std::less<>> by_id;
+    for (auto& e : catalog.entries) {
+        if (e.status == PackageStatus::ok) {
+            by_id[e.package.manifest->id].push_back(&e);
+        }
+    }
+    for (auto& [id, list] : by_id) {
+        if (list.size() < 2) {
+            continue;
+        }
+        const auto folder =
+            std::ranges::find_if(list, [](const CatalogEntry* e) { return e->package.kind == PackageKind::folder; });
+        const CatalogEntry* winner = folder != list.end() ? *folder : list.front();
+        for (CatalogEntry* e : list) {
+            if (e == winner) {
+                continue;
+            }
+            e->status = PackageStatus::shadowed;
+            e->reason = std::format(
+                "mod '{}' is also installed as {}, which is used instead ({})", id,
+                log::path_str(winner->package.location),
+                winner->package.kind == PackageKind::folder ? "a folder wins over a zip" : "first by file name");
+            OA4_LOG_WARN("mods", "mod package {} not used: {}", e->package.label(), e->reason);
+        }
+    }
+}
+
+}  // namespace
+
 Catalog scan_mods_dir(const fs::path& dir, const PackageOptions& options) {
     OA4_LOG_SCOPE("scan_mods_dir", "dir={}", log::path_str(dir));
     Catalog catalog;
@@ -482,34 +519,29 @@ Catalog scan_mods_dir(const fs::path& dir, const PackageOptions& options) {
         }
         catalog.entries.push_back(std::move(entry));
     }
-
-    // Same id more than once: a folder wins over zips, otherwise the first by file name.
-    std::map<std::string, std::vector<CatalogEntry*>, std::less<>> by_id;
-    for (auto& e : catalog.entries) {
-        if (e.status == PackageStatus::ok) {
-            by_id[e.package.manifest->id].push_back(&e);
-        }
-    }
-    for (auto& [id, list] : by_id) {
-        if (list.size() < 2) {
-            continue;
-        }
-        const auto folder =
-            std::ranges::find_if(list, [](const CatalogEntry* e) { return e->package.kind == PackageKind::folder; });
-        const CatalogEntry* winner = folder != list.end() ? *folder : list.front();
-        for (CatalogEntry* e : list) {
-            if (e == winner) {
-                continue;
-            }
-            e->status = PackageStatus::shadowed;
-            e->reason = std::format(
-                "mod '{}' is also installed as {}, which is used instead ({})", id,
-                log::path_str(winner->package.location),
-                winner->package.kind == PackageKind::folder ? "a folder wins over a zip" : "first by file name");
-            OA4_LOG_WARN("mods", "mod package {} not used: {}", e->package.label(), e->reason);
-        }
-    }
+    resolve_duplicates(catalog);
     return catalog;
+}
+
+void update_catalog(Catalog& catalog, std::span<const fs::path> removed, Package added) {
+    std::erase_if(catalog.entries, [&](const CatalogEntry& e) {
+        return std::ranges::any_of(removed, [&](const fs::path& r) { return e.package.location == r; }) ||
+               e.package.location == added.location;
+    });
+    for (CatalogEntry& e : catalog.entries) {
+        if (e.status == PackageStatus::shadowed) {  // decided again below
+            e.status = PackageStatus::ok;
+            e.reason.clear();
+        }
+    }
+    const std::string name = file_name(added.location);
+    const auto at = std::ranges::find_if(catalog.entries,
+                                         [&](const CatalogEntry& e) { return file_name(e.package.location) > name; });
+    const PackageStatus status = added.ok() ? PackageStatus::ok : PackageStatus::rejected;
+    std::string reason = added.ok() ? std::string{} : added.errors.front().to_string();
+    catalog.entries.insert(at,
+                           CatalogEntry{.package = std::move(added), .status = status, .reason = std::move(reason)});
+    resolve_duplicates(catalog);
 }
 
 }  // namespace oa4::mods

@@ -2,8 +2,10 @@
 
 #include <algorithm>
 #include <array>
+#include <compare>
 #include <format>
 #include <fstream>
+#include <map>
 #include <system_error>
 #include <utility>
 
@@ -81,6 +83,83 @@ std::string state_json(const CacheState& s) {
     return w.str() + "\n";
 }
 
+// Rollback state per signing key (design 5.2): {"keys": {"<key id>": {"sequence": N, "sha256": "<hex>"}}}.
+struct KeyState {
+    std::int64_t sequence = 0;
+    std::string sha256;  // of the index bytes of that sequence
+};
+using KeyStates = std::map<std::string, KeyState, std::less<>>;
+constexpr std::size_t kMaxKeyStates = 64;
+
+fs::path key_state_path(const IndexClientConfig& config) {
+    return config.key_state_file.empty() ? config.cache_dir / "keys.json" : config.key_state_file;
+}
+
+// A missing file is "nothing seen yet"; a damaged one is treated the same, with a warning (only someone with access
+// to the user folder can damage it, and they could delete it as well).
+KeyStates read_key_states(const fs::path& path) {
+    KeyStates out;
+    std::error_code ec;
+    if (!fs::exists(path, ec)) {
+        return out;
+    }
+    std::string text;
+    if (auto e = read_small_file(path, kMaxStateBytes, text)) {
+        OA4_LOG_WARN("mods", "mod index: the rollback state {} cannot be read ({}); starting without it",
+                     log::path_str(path), *e);
+        return out;
+    }
+    const auto parsed = parse_json(text);
+    const JsonValue* keys = parsed.value && parsed.value->is_object() ? parsed.value->find("keys") : nullptr;
+    if (keys == nullptr || !keys->is_object()) {
+        OA4_LOG_WARN("mods", "mod index: the rollback state {} is damaged; starting without it", log::path_str(path));
+        return out;
+    }
+    for (const JsonMember& m : keys->members) {
+        const JsonValue* seq = m.value.is_object() ? m.value.find("sequence") : nullptr;
+        const JsonValue* sha = m.value.is_object() ? m.value.find("sha256") : nullptr;
+        if (seq != nullptr && seq->is_integer() && sha != nullptr && sha->is_string()) {
+            out[m.key] = KeyState{.sequence = seq->as_integer(), .sha256 = sha->string};
+        }
+    }
+    return out;
+}
+
+bool write_key_states(const fs::path& path, const KeyStates& states) {
+    content::JsonWriter w(true);
+    w.begin_object().key("keys").begin_object();
+    for (const auto& [id, s] : states) {
+        w.key(id).begin_object().key("sequence").value(s.sequence).key("sha256").value(s.sha256).end_object();
+    }
+    w.end_object().end_object();
+    std::error_code ec;
+    fs::create_directories(path.parent_path(), ec);
+    const fs::path tmp = path.string() + ".tmp";
+    if (!write_file(tmp, w.str() + "\n")) {
+        return false;
+    }
+    fs::rename(tmp, path, ec);
+    return !ec;
+}
+
+// The rollback rule against the highest index seen from `signer`; the reason when `index` must be refused.
+std::optional<std::string> check_key_state(const KeyStates& states, const MinisignKeyId& signer, const ModIndex& index,
+                                           std::string_view digest) {
+    const auto it = states.find(key_id_text(signer));
+    if (it == states.end()) {
+        return std::nullopt;
+    }
+    if (index.sequence < it->second.sequence) {
+        return std::format("sequence {} is older than an index already seen from key {} (sequence {})", index.sequence,
+                           key_id_text(signer), it->second.sequence);
+    }
+    if (index.sequence == it->second.sequence && digest != it->second.sha256) {
+        return std::format("same sequence {} as an index already seen from key {}, but different content",
+                           index.sequence, key_id_text(signer));
+    }
+    return std::nullopt;
+}
+
 IndexResult fail(std::string error) {
     OA4_LOG_WARN("mods", "mod index: {}", error);
     return IndexResult{.index = std::nullopt, .error = std::move(error)};
@@ -122,6 +201,9 @@ std::optional<std::string> FileFetcher::fetch(std::string_view url, std::uint64_
     std::vector<std::uint8_t> buffer(kChunk);
     std::uint64_t total = 0;
     while (file) {
+        if (cancel_ != nullptr && cancel_->load()) {
+            return "transfer cancelled";
+        }
         file.read(reinterpret_cast<char*>(buffer.data()), static_cast<std::streamsize>(buffer.size()));
         const auto n = static_cast<std::size_t>(file.gcount());
         if (n == 0) {
@@ -143,7 +225,8 @@ std::optional<std::string> FileFetcher::fetch(std::string_view url, std::uint64_
 
 std::optional<std::string> verify_index(std::span<const std::uint8_t> index_bytes, std::string_view signature_text,
                                         std::span<const MinisignPublicKey> keys, const SignatureBackend* backend,
-                                        std::string_view file_name, std::int64_t now, ModIndex& out) {
+                                        std::string_view file_name, std::string_view index_url, std::int64_t now,
+                                        ModIndex& out, MinisignKeyId* signer) {
     std::string error;
     const auto sig = parse_minisign_signature(signature_text, error);
     if (!sig) {
@@ -151,6 +234,16 @@ std::optional<std::string> verify_index(std::span<const std::uint8_t> index_byte
     }
     if (auto bad = verify_minisign(index_bytes, *sig, keys, backend, file_name)) {
         return *bad;
+    }
+    // Optional binding (design 4.1): a publisher who signs with -t "... url:<address>" makes the index valid only at
+    // that address, so a copy of it served elsewhere (another channel of the same key) is refused.
+    if (const auto bound = trusted_comment_field(sig->trusted_comment, "url");
+        bound && !index_url.empty() && *bound != index_url) {
+        return std::format("the signature binds the index to {}, not to this address",
+                           log::untrusted(*bound, kMaxIndexUrlChars));
+    }
+    if (signer != nullptr) {
+        *signer = sig->key_id;
     }
     const std::string_view text(reinterpret_cast<const char*>(index_bytes.data()), index_bytes.size());
     auto parsed = parse_mod_index(text);
@@ -162,9 +255,9 @@ std::optional<std::string> verify_index(std::span<const std::uint8_t> index_byte
         }
         return std::format("the index is signed but invalid ({} problem(s)): {}", parsed.errors.size(), list);
     }
-    if (parsed.index->expires && *parsed.index->expires <= now) {
+    if (parsed.index->expires <= now) {
         return std::format("the index expired at {} (Unix time); the publisher has to sign a new one",
-                           *parsed.index->expires);
+                           parsed.index->expires);
     }
     out = std::move(*parsed.index);
     return std::nullopt;
@@ -188,11 +281,19 @@ IndexResult refresh_index(const IndexClientConfig& config) {
         return fail(std::format("cannot fetch the signature {}: {}", log::untrusted(sig_url, 512), *e));
     }
     ModIndex index;
+    MinisignKeyId signer{};
     if (auto e = verify_index(as_bytes(index_text), sig_text, config.keys, config.backend, url_file_name(config.url),
-                              config.now, index)) {
+                              config.url, config.now, index, &signer)) {
         return fail(std::format("{} refused: {}", log::untrusted(config.url, 512), *e));
     }
-    // Rollback rule (design 5.2): only against the cached index of the same URL.
+    // Rollback rules (design 5.2). Per signing key first: that state survives a new URL and a cleared cache.
+    const std::string digest = sha256_hex(std::string_view(index_text));
+    const fs::path key_file = key_state_path(config);
+    KeyStates states = read_key_states(key_file);
+    if (auto e = check_key_state(states, signer, index, digest)) {
+        return fail(std::format("{} refused: {}", log::untrusted(config.url, 512), *e));
+    }
+    // Then against the cached index of the same URL (it may predate the key state).
     if (const auto state = read_state(config.cache_dir); state && state->url == config.url) {
         if (index.sequence < state->sequence) {
             return fail(std::format("{} refused: sequence {} is older than the index already seen (sequence {})",
@@ -200,10 +301,29 @@ IndexResult refresh_index(const IndexClientConfig& config) {
         }
         if (index.sequence == state->sequence) {
             std::string cached;
-            if (!read_small_file(config.cache_dir / kIndexFile, kMaxIndexBytes, cached) && cached != index_text) {
+            if (auto e = read_small_file(config.cache_dir / kIndexFile, kMaxIndexBytes, cached)) {
+                // No usable cached copy to compare with: the same as no cache (the key state above still holds).
+                OA4_LOG_INFO("mods",
+                             "mod index: the cached index of sequence {} cannot be read ({}); treated as no "
+                             "cache",
+                             state->sequence, *e);
+            } else if (cached != index_text) {
                 return fail(std::format("{} refused: same sequence {} as the cached index but different content",
                                         log::untrusted(config.url, 512), index.sequence));
             }
+        }
+    }
+    const std::string signer_text = key_id_text(signer);
+    if (const auto it = states.find(signer_text); it == states.end() || it->second.sequence < index.sequence) {
+        states[signer_text] = KeyState{.sequence = index.sequence, .sha256 = digest};
+        if (states.size() > kMaxKeyStates) {  // keys the player no longer uses go first
+            std::erase_if(states, [&](const auto& entry) {
+                return std::ranges::none_of(
+                    config.keys, [&](const MinisignPublicKey& k) { return key_id_text(k.key_id) == entry.first; });
+            });
+        }
+        if (!write_key_states(key_file, states)) {
+            OA4_LOG_WARN("mods", "mod index: cannot write the rollback state {}", log::path_str(key_file));
         }
     }
     std::error_code ec;
@@ -247,12 +367,18 @@ IndexResult load_cached_index(const IndexClientConfig& config) {
         return fail("cached signature unreadable: " + *e);
     }
     ModIndex index;
+    MinisignKeyId signer{};
     if (auto e = verify_index(as_bytes(index_text), sig_text, config.keys, config.backend, url_file_name(config.url),
-                              config.now, index)) {
+                              config.url, config.now, index, &signer)) {
         return fail("cached index refused: " + *e);
     }
     if (index.sequence != state->sequence) {
         return fail("cached index refused: its sequence does not match the cache state");
+    }
+    // A cache replaced by an older signed pair (with a matching state.json) is a rollback too.
+    if (auto e = check_key_state(read_key_states(key_state_path(config)), signer, index,
+                                 sha256_hex(std::string_view(index_text)))) {
+        return fail("cached index refused: " + *e);
     }
     return IndexResult{
         .index =
@@ -307,7 +433,8 @@ std::vector<Offer> list_offers(const ModIndex& index, const Catalog& installed, 
 }
 
 InstallResult install_from_index(const VerifiedIndex& index, const IndexMod& mod, const IndexVersion& version,
-                                 Fetcher& fetcher, const fs::path& mods_dir, const PackageOptions& options) {
+                                 Fetcher& fetcher, const fs::path& mods_dir, const PackageOptions& options,
+                                 const Catalog* installed) {
     InstallResult r;
     const std::string label = std::format("'{}' {}", mod.id, version.version.to_string());
     const auto failed = [&](std::string why) {
@@ -357,6 +484,9 @@ InstallResult install_from_index(const VerifiedIndex& index, const IndexMod& mod
             return failed(std::format("SHA-256 {} does not match the index ({})", got, version.sha256));
         }
     }
+    if (options.cancel != nullptr && options.cancel->load()) {
+        return failed("cancelled");
+    }
     const Package package = read_package(part, options);
     if (!package.ok()) {
         std::string list;
@@ -387,28 +517,67 @@ InstallResult install_from_index(const VerifiedIndex& index, const IndexMod& mod
         }
     }
     r.installed = target;
-    // Older zips of the same id would compete by file name (packages.md "Several copies"); folders stay.
-    const Catalog catalog = scan_mods_dir(mods_dir, options);
-    for (const CatalogEntry& e : catalog.entries) {
+    r.package = package;
+    r.package.location = target;
+    // Older zips of the same id would compete by file name (packages.md "Several copies"): they go. Newer or equal
+    // versions under another name stay (the player put them there); folders always stay. The candidates come from
+    // the catalog the caller has (no new scan of the whole folder); each is read again before it is deleted.
+    Catalog scanned;
+    if (installed == nullptr) {
+        scanned = scan_mods_dir(mods_dir, options);
+        installed = &scanned;
+    }
+    for (const CatalogEntry& e : installed->entries) {
         const Package& p = e.package;
-        if (p.kind != PackageKind::zip || !p.manifest || p.manifest->id != mod.id ||
-            fs::equivalent(p.location, target, ec)) {
-            if (p.kind == PackageKind::folder && p.manifest && p.manifest->id == mod.id) {
-                OA4_LOG_WARN("mods", "mod index: the folder {} has the same id and still wins over the zip",
-                             log::path_str(p.location));
-            }
+        if (!p.manifest || p.manifest->id != mod.id || fs::equivalent(p.location, target, ec)) {
+            continue;
+        }
+        if (p.kind == PackageKind::folder) {
+            OA4_LOG_WARN("mods", "mod index: the folder {} has the same id and still wins over the zip",
+                         log::path_str(p.location));
+            continue;
+        }
+        if (options.cancel != nullptr && options.cancel->load()) {
+            OA4_LOG_INFO("mods", "mod index: cancelled before {} was checked; it stays", log::path_str(p.location));
+            r.kept.push_back(p.location);
+            continue;
+        }
+        if (!fs::exists(p.location, ec)) {
+            continue;  // gone since the scan
+        }
+        const Package current = read_package(p.location, options);  // it may have changed since the scan
+        if (!current.manifest || current.manifest->id != mod.id ||
+            compare_versions(current.manifest->version, version.version) != std::strong_ordering::less) {
+            OA4_LOG_INFO("mods", "mod index: {} ({}) is not an older version of {}; it stays",
+                         log::path_str(p.location),
+                         current.manifest ? current.manifest->version.to_string() : std::string{"unreadable"}, label);
+            r.kept.push_back(p.location);
             continue;
         }
         if (fs::remove(p.location, ec)) {
-            OA4_LOG_INFO("mods", "mod index: removed the older package {}", log::path_str(p.location));
+            OA4_LOG_INFO("mods", "mod index: removed the older package {} ({})", log::path_str(p.location),
+                         current.manifest->version.to_string());
             r.removed.push_back(p.location);
         } else {
             OA4_LOG_WARN("mods", "mod index: cannot remove the older package {}: {}", log::path_str(p.location),
                          ec.message());
+            r.kept.push_back(p.location);
         }
     }
     OA4_LOG_INFO("mods", "mod index: installed {} as {} (package hash {})", label, log::path_str(target), package.hash);
     return r;
+}
+
+std::vector<fs::path> older_zips(const Catalog& installed, std::string_view id, const Semver& version) {
+    std::vector<fs::path> out;
+    for (const CatalogEntry& e : installed.entries) {
+        const Package& p = e.package;
+        if (p.kind == PackageKind::zip && p.manifest && p.manifest->id == id &&
+            compare_versions(p.manifest->version, version) == std::strong_ordering::less) {
+            out.push_back(p.location);
+        }
+    }
+    return out;
 }
 
 }  // namespace oa4::mods

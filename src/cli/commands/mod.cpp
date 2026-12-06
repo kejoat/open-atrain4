@@ -378,6 +378,10 @@ std::optional<std::string> read_text_file(const fs::path& path, std::size_t max_
     return text;
 }
 
+// Default and maximum lifetime of a built index (design 5.2); the parser allows up to 366 days after "generated".
+constexpr long long kDefaultExpiresDays = 30;
+constexpr long long kMaxExpiresDays = 365;
+
 int index_build(const oa4::cli::ParsedArgs& args) {
     const fs::path dir(args.positional.at(1));
     const auto out = args.value("--out");
@@ -398,14 +402,23 @@ int index_build(const oa4::cli::ParsedArgs& args) {
                               .name = args.value("--name").value_or("Local test index"),
                               .sequence = now,
                               .generated = now,
-                              .expires = std::nullopt,
+                              .expires = now + kDefaultExpiresDays * 86'400,
                               .mods = {}};
     try {
         if (const auto seq = args.value("--sequence")) {
             index.sequence = std::stoll(*seq);
         }
         if (const auto days = args.value("--expires-days")) {
-            index.expires = now + std::stoll(*days) * 86'400;
+            // Every index expires (freeze protection, design 5.2): a mirror cannot serve an old one for longer.
+            const long long n = std::stoll(*days);
+            if (n < 1 || n > kMaxExpiresDays) {
+                OA4_LOG_ERROR("cli",
+                              "mod index build: --expires-days must be 1..{} (got {}); re-sign the index at least "
+                              "once a year",
+                              kMaxExpiresDays, n);
+                return oa4::cli::kExitUsage;
+            }
+            index.expires = now + n * 86'400;
         }
     } catch (const std::exception&) {
         OA4_LOG_ERROR("cli", "mod index build: --sequence and --expires-days take whole numbers");
@@ -543,11 +556,19 @@ int index_verify(const oa4::cli::ParsedArgs& args) {
             return oa4::cli::kExitError;
         }
         if (auto e = oa4::mods::verify_index(bytes, *sig, keys, oa4::mods::default_signature_backend(),
-                                             oa4::log::path_str(path.filename()), unix_now(), index)) {
+                                             oa4::log::path_str(path.filename()), {}, unix_now(), index)) {
             oa4::cli::out(std::format("{}: refused: {}\n", oa4::log::path_str(path), *e));
             return oa4::cli::kExitError;
         }
         oa4::cli::out("signature: OK\n");
+        // A "url:" field binds the index to its address; the game checks it, here it is only shown.
+        std::string ignored;
+        if (const auto parsed = oa4::mods::parse_minisign_signature(*sig, ignored)) {
+            if (const auto bound = oa4::mods::trusted_comment_field(parsed->trusted_comment, "url")) {
+                oa4::cli::out(std::format("bound to: {} (the game accepts it only from this address)\n",
+                                          oa4::log::untrusted(*bound, oa4::mods::kMaxIndexUrlChars)));
+            }
+        }
     }
     const std::string index_url = oa4::mods::path_to_file_url(path);
     const auto originals = oa4::mods::OriginalFiles::from(oa4::cli::load_edition_db(args));

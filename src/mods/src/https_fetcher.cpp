@@ -99,7 +99,7 @@ struct CurlDeleter {
 
 std::optional<std::string> HttpsFetcher::fetch(std::string_view url, std::uint64_t max_bytes, const Sink& sink) {
     if (url.starts_with("file://")) {
-        FileFetcher file;
+        FileFetcher file(options_.cancel);
         return file.fetch(url, max_bytes, sink);
     }
     const bool loopback = options_.allow_loopback_http && is_loopback_http(url);
