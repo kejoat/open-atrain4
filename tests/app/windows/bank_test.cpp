@@ -57,7 +57,7 @@ public:
     explicit BankContext(std::unique_ptr<app::GameSession> game, render::Size size = {640, 480},
                          render::Point bar_origin = {})
         : origin(bar_origin),
-          l16(make_font(16, "", "0123456789,")),
+          l16(make_font(16, "", "0123456789,e")),  // e: the per-cent sign
           s16(make_font(16, "")),
           f8(make_font(8, "")),
           fmt(make_fmt(100, {window83(), window84()})),
@@ -183,6 +183,9 @@ TEST_CASE("bank: opens as windows 83 and 84 with ENTRBANK, closes with Esc and r
     CHECK(v.ctx.at(466, 306) == kButton);
     // The rate in its grey box (552..575 x 285..298), the limit and the cursor cell beside the units cell.
     CHECK(v.ctx.at(553, 286) == kGreyBox);
+    // The per-cent sign is ASC16L 'e' in the cell after the digit (568..575), black on the box like the digits.
+    CHECK(v.ctx.at(568, 286) == 0);
+    CHECK(v.ctx.at(569, 286) == kGreyBox);
     CHECK(v.ctx.at(481, 354) == kYellow);  // cursor box 480..486 x 353..370
     CHECK(v.ctx.at(487, 354) == kWhite);
     CHECK(v.ctx.at(481, 372) == kWhite);  // field is 352..371, the cursor box stops at 370

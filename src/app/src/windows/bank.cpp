@@ -280,7 +280,8 @@ private:
         }
     }
 
-    // "9%": the number in the 16-pixel font, the percent sign small, in a grey box (capture: 24 x 14).
+    // "9%": the number in the 16-pixel font in a grey box (capture: 24 x 14); the percent sign is the next cell, the
+    // ASC16L glyph of code 'e' (the font's small per-cent sign, glyph rows 6..12; capture of the Bank window).
     static void draw_rate(ui::Canvas& canvas, const ui::FmtFonts& fonts, std::int32_t rate, std::int32_t digit_x,
                           std::int32_t y) {
         const std::string digits = std::to_string(rate);
@@ -291,7 +292,7 @@ private:
             canvas.glyph_inverse(*fonts.asc16l, static_cast<std::uint8_t>(c), pen, y, kRateBox, 14, 0);
             pen += 8;
         }
-        ui::draw_text8(canvas, *fonts.asc08s, "%", digit_x + 10, y + 6, 0);  // black like the digits
+        canvas.glyph_inverse(*fonts.asc16l, static_cast<std::uint8_t>('e'), digit_x + 8, y, kRateBox, 14, 0);
     }
 
     void draw_term(WindowContext& ctx, ui::Canvas& canvas, const formats::BitmapFont& font, std::int32_t x,

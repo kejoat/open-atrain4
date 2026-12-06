@@ -30,7 +30,7 @@ So row *r* of glyph *g* is the byte at `(g div 2) × 32 + r × 2 + (g mod 2)` *(
 
 Codes 0x20–0x5F are ASCII (space, punctuation, digits, upper-case letters). The 16-pixel fonts have no lower-case
 letters: the lower-case codes hold special characters, e.g. `f` = Ä, `g` = Ö, `h` = Ü, `i` = ß, `b` = ¿, `c` = ¡,
-`j` = a filled triangle, `e` = per-mille-like sign. So the game's own text encoding differs from code page 437; the
+`j` = a filled triangle, `e` = a small per-cent sign in the lower rows (the Bank's interest rate, ui.md 15.2). So the game's own text encoding differs from code page 437; the
 converter between game text and Unicode is defined in [`texts.md`](texts.md). The 8-pixel fonts cover only
 0x20–0x63 (digits, upper case, a few symbols).
 
