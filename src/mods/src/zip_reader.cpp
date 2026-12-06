@@ -45,7 +45,8 @@ std::string to_upper(std::string_view s) {
 
 bool is_device_name(std::string_view component) {
     const std::string stem = to_upper(component.substr(0, component.find('.')));
-    static constexpr std::array<std::string_view, 4> kPlain{"CON", "PRN", "AUX", "NUL"};
+    // CONIN$ and CONOUT$ open the console like CON (security re-review I4).
+    static constexpr std::array<std::string_view, 6> kPlain{"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"};
     if (std::ranges::find(kPlain, stem) != kPlain.end()) {
         return true;
     }
@@ -86,6 +87,15 @@ std::string printable_path(std::string_view path) {
         }
     }
     return out;
+}
+
+std::string printable_location(const std::filesystem::path& location) {
+    const std::string text = log::path_str(location);
+    const std::string name = log::path_str(location.filename());
+    if (name.empty() || !text.ends_with(name)) {
+        return printable_path(text);
+    }
+    return text.substr(0, text.size() - name.size()) + printable_path(name);  // the folder as written
 }
 
 std::string PackageError::to_string() const {

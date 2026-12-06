@@ -36,6 +36,9 @@ bool is_message_file(std::string_view upper) {
 }  // namespace
 
 void ModTexts::reject(const ModText& where, std::string key, std::string reason) {
+    // Keys and quoted texts come from the mod: control characters escaped, cut (log and mod check report).
+    key = log::untrusted(key, 128);
+    reason = log::untrusted(reason, 400);
     OA4_LOG_WARN("mods", "{}: {} {}: rejected: {}", where.layer, where.file, key.empty() ? "(whole file)" : key,
                  reason);
     rejections_.push_back(
@@ -114,7 +117,8 @@ ModTexts ModTexts::load(const content::Vfs& vfs, std::string_view lang) {
                     }
                     const bool fresh = out.fmt_.insert_or_assign({window, record}, std::move(text)).second;
                     if (!fresh) {
-                        OA4_LOG_INFO("mods", "{}: {} overrides an earlier mod's text", where.layer, key);
+                        OA4_LOG_INFO("mods", "{}: {} overrides an earlier mod's text", where.layer,
+                                     log::untrusted(key, 128));
                     }
                 } else {
                     const std::string file = content::vfs_key(head);
@@ -125,7 +129,8 @@ ModTexts ModTexts::load(const content::Vfs& vfs, std::string_view lang) {
                     }
                     const bool fresh = out.messages_.insert_or_assign({file, record}, std::move(text)).second;
                     if (!fresh) {
-                        OA4_LOG_INFO("mods", "{}: {} overrides an earlier mod's text", where.layer, key);
+                        OA4_LOG_INFO("mods", "{}: {} overrides an earlier mod's text", where.layer,
+                                     log::untrusted(key, 128));
                     }
                 }
             }

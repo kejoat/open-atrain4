@@ -332,9 +332,9 @@ const PackageFile* Package::find(std::string_view path) const noexcept {
 
 std::string Package::label() const {
     if (manifest) {
-        return std::format("'{}' {} ({})", manifest->id, manifest->version.to_string(), log::path_str(location));
+        return std::format("'{}' {} ({})", manifest->id, manifest->version.to_string(), printable_location(location));
     }
-    return std::format("({})", log::path_str(location));
+    return std::format("({})", printable_location(location));
 }
 
 std::string_view to_string(PackageStatus status) noexcept {

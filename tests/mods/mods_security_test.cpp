@@ -135,3 +135,54 @@ TEST_CASE("mod texts: oversized files and floods of bad entries are bounded", "[
     CHECK(huge_rejected);
     CHECK(texts.mod_text("huge", "k") == nullptr);
 }
+
+// --- Security re-review (M8.13): R4 log injection through keys and values, I3 package names, I4 device names ------
+
+TEST_CASE("rule patch: keys with control characters are escaped in problems", "[mods][rules][security]") {
+    // poc/loginj, rules/r.json: a key that would forge a log line.
+    const sim::transport::Tables transport;
+    const sim::city::CityTables city;
+    sim::RuleSet set = sim::RuleSet::vanilla(&transport, &city);
+    mods::RulePatcher patcher(set);
+    const std::string forged = R"({"set": {"bogus\n2026-12-06 12:00:00.000Z ERROR [core] forged": 1},)"
+                               R"( "x\r\u001b[31m": 1})";
+    CHECK_FALSE(patcher.apply_file("loginj 1.0.0", "rules/r.json", forged));
+    REQUIRE(patcher.report().problems.size() == 2);
+    for (const auto& p : patcher.report().problems) {
+        INFO(p.to_string());
+        CHECK_FALSE(has_control(p.to_string()));
+    }
+    CHECK_THAT(patcher.report().problems[1].message, ContainsSubstring("bogus\\x0a2026"));
+    const std::string long_key = R"({"set": {")" + std::string(10'000, 'k') + R"(": 1}})";
+    mods::RulePatcher second(set);
+    CHECK_FALSE(second.apply_file("long 1.0.0", "rules/r.json", long_key));
+    CHECK(second.report().problems.front().to_string().size() < 800);
+}
+
+TEST_CASE("mod texts: keys and values with control characters are escaped in rejections", "[mods][texts][security]") {
+    // poc/loginj, texts/en.json: a value with a newline (rejected by the font round trip, quoted in the reason).
+    const std::string text = R"({"mod": {"k": "line1\n2026-12-06 12:00:00.000Z ERROR [core] forged"}, "bad\nkey": {}})";
+    content::Vfs vfs;
+    vfs.mount(std::make_shared<test::MemoryLayer>("base"));
+    vfs.mount(std::make_shared<test::MemoryLayer>(
+        "loginj", std::map<std::string, Bytes>{{"texts/en.json", test::bytes_of(text)}}));
+    const mods::ModTexts texts = mods::ModTexts::load(vfs, "en");
+    REQUIRE(texts.rejections().size() == 2);
+    for (const auto& r : texts.rejections()) {
+        INFO(r.key << ": " << r.reason);
+        CHECK_FALSE(has_control(r.key));
+        CHECK_FALSE(has_control(r.reason));
+    }
+}
+
+TEST_CASE("packages: locations in labels are printable, console device names are refused",
+          "[mods][package][security]") {
+    const std::string label = mods::printable_location(std::filesystem::path("mods") / "evil\nname\x1b.zip");
+    CHECK_FALSE(has_control(label));
+    CHECK_THAT(label, ContainsSubstring("evil\\x0aname\\x1b.zip"));
+    for (const char* path : {"CONIN$", "conout$.txt", "scripts/CONIN$.lua"}) {
+        INFO(path);
+        CHECK(mods::check_package_path(path).has_value());
+    }
+    CHECK_FALSE(mods::check_package_path("scripts/console.lua").has_value());
+}

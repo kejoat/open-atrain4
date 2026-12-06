@@ -56,6 +56,10 @@ struct ZipEntry {
 // \xNN, cut after 255 characters with "...". Entry names are untrusted: control characters could forge log lines.
 [[nodiscard]] std::string printable_path(std::string_view path);
 
+// A package location on disk for messages and logs: its folder as the player configured it, its own name (zip file or
+// folder name, chosen by the mod author) through printable_path.
+[[nodiscard]] std::string printable_location(const std::filesystem::path& location);
+
 // Whether a file of this path may be in a package (design 8.1 allowlist): json lua png wav flac ogg txt md, licence
 // and readme files without extension, and the original map file names (AV.DAT, ...) inside maps/.
 [[nodiscard]] bool is_allowed_file_type(std::string_view path);

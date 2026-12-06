@@ -63,11 +63,11 @@ std::vector<std::pair<std::string, std::string>> installed_mods_info(
     for (const LoadedMod& m : resolution.load_order) {
         const Package& p = *m.package;
         add(std::format("{} {} {} ({}; on, load order {})", p.manifest->id, p.manifest->version.to_string(),
-                        short_hash(p.hash), log::path_str(p.location.filename()), ++position));
+                        short_hash(p.hash), printable_path(log::path_str(p.location.filename())), ++position));
     }
     for (const ExcludedMod& x : resolution.excluded) {
         add(std::format("{} {} - ({}; excluded: {})", x.id, x.version.empty() ? "-" : x.version,
-                        x.file.empty() ? std::string{"-"} : log::path_str(x.file.filename()),
+                        x.file.empty() ? std::string{"-"} : printable_path(log::path_str(x.file.filename())),
                         log::untrusted(x.to_string(), 200)));
     }
     for (const CatalogEntry& e : catalog.entries) {
@@ -79,7 +79,7 @@ std::vector<std::pair<std::string, std::string>> installed_mods_info(
             e.status == PackageStatus::rejected && !p.errors.empty() ? p.errors.front().to_string() : e.reason;
         add(std::format("{} {} {} ({}; {}: {})", p.manifest ? p.manifest->id : std::string{"?"},
                         p.manifest ? p.manifest->version.to_string() : std::string{"-"}, short_hash(p.hash),
-                        log::path_str(p.location.filename()),
+                        printable_path(log::path_str(p.location.filename())),
                         e.status == PackageStatus::rejected ? "error" : "shadowed", log::untrusted(reason, 200)));
     }
     if (n == 0) {

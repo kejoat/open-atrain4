@@ -32,6 +32,7 @@ struct Assignment {
 }  // namespace
 
 constexpr std::size_t kMaxProblemsPerFile = 50;
+constexpr std::size_t kMaxKeyInMessage = 128;
 
 std::string RulePatchProblem::to_string() const {
     return std::format("mod {}: {}{}: {}", mod, file, pointer.empty() ? std::string() : " " + pointer, message);
@@ -77,7 +78,8 @@ bool RulePatcher::apply_file(std::string_view mod, std::string_view file, std::s
         const JsonValue* set = root.find("set");
         for (const JsonMember& m : root.members) {
             if (m.key != "set") {
-                problem("/" + escape_pointer(m.key), "is an unknown property (only \"set\" is allowed)");
+                problem("/" + log::untrusted(escape_pointer(m.key), kMaxKeyInMessage),
+                        "is an unknown property (only \"set\" is allowed)");
             }
         }
         if (set == nullptr) {
@@ -86,10 +88,12 @@ bool RulePatcher::apply_file(std::string_view mod, std::string_view file, std::s
             problem("/set", "must be an object of rule key: integer");
         } else {
             for (const JsonMember& m : set->members) {
-                const std::string pointer = "/set/" + escape_pointer(m.key);
+                // Keys are mod text: escaped and cut before they reach the log and the mod check report.
+                const std::string pointer = "/set/" + log::untrusted(escape_pointer(m.key), kMaxKeyInMessage);
                 const sim::RuleDef* def = sim::RuleSet::find(m.key);
                 if (def == nullptr) {
-                    problem(pointer, std::format("unknown rule key '{}' (value {})", m.key, json_excerpt(m.value)));
+                    problem(pointer, std::format("unknown rule key '{}' (value {})",
+                                                 log::untrusted(m.key, kMaxKeyInMessage), json_excerpt(m.value)));
                     continue;
                 }
                 if (!m.value.is_integer()) {
