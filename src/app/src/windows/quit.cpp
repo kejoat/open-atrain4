@@ -1,7 +1,7 @@
 // Beenden: the confirmation window 13, a title bar and <OK> (ui.md 17). Esc or a right click cancels.
-// Remake extra: in a running game the window grows by one row, <HAUPTMENUE> directly under <OK> (same width, height,
-// fill and font), which ends the game and shows the title screen. A game changed since the last save asks with a second
-// click.
+// Remake extra: in a running game outside the Classic canvas (ui.md 17) the window grows by one row, <HAUPTMENUE>
+// directly under <OK> (same width, height, fill and font), which ends the game and shows the title screen. A game
+// changed since the last save asks with a second click.
 #include <algorithm>
 
 #include "factories.hpp"
@@ -39,7 +39,7 @@ public:
         }
         sys_ = sys;
         render::Point at = sys->menu_window_position(entry_event, kQuitSize);
-        const bool strip = ctx.session() != nullptr;
+        const bool strip = ctx.session() != nullptr && !sys->settings().extras.classic_canvas;
         if (strip) {  // keep the taller window on the screen
             at.y = std::min(at.y, ctx.desktop().canvas().framebuffer().height() - kQuitSize.h - kStripH);
         }

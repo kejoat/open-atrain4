@@ -1,6 +1,6 @@
 // Package G2c: the building tools 10-18, 22, 23 and the land tool 19 (ui.md 16.2, transport.md 3.8.5) on synthetic
 // data. Pixel tests of the tool windows at Classic 640 x 480 (the selected mode button and variant icon green, the
-// price box with its "-" and its number at x 108, the office tool's storey rows, the land legend), and the behaviour: a
+// price box with its "-" and its number at x 111, the office tool's storey rows, the land legend), and the behaviour: a
 // click issues the same building_place / building_remove / land_buy / land_sell command the sim's own tests use and
 // leaves the same world as that command run directly; refusals show the original's message. Remake extras (#78): the
 // ghost of the building (red on an occupied site), the build-over total under Shift, and the original's hover without.
@@ -353,10 +353,10 @@ bool has_colour(const ToolContext& ctx, std::int32_t x0, std::int32_t y0, std::i
     return false;
 }
 
-// Columns of the price field (x 28..116) that hold digit ink.
+// Columns of the price field (x 28..119) that hold digit ink.
 int price_ink_columns(const ToolContext& ctx, std::int32_t row) {
     int n = 0;
-    for (std::int32_t x = 28; x < 117; ++x) {
+    for (std::int32_t x = 28; x < 120; ++x) {
         n += ctx.at(x, row) == kInk ? 1 : 0;
     }
     return n;
@@ -381,10 +381,15 @@ TEST_CASE("building tools: window 42 at (16, 16) with the marks and the empty pr
     for (int i = 1; i < 9; ++i) {
         CHECK(ctx.at(icon(i).x, icon(i).y) == kGrey);
     }
-    // The cursor is off the map's free cells: no price, the dash in the last cell (x 108) of the white box.
-    CHECK(ctx.at(108, kPriceRow) == kInk);
-    CHECK(ctx.at(100, kPriceRow) == kWhite);
     CHECK(map_changed(ctx) > 0);  // the footprint outline follows the mouse (unlike a straight drag, capture tools/01)
+    // The cursor off the map (over the tool window): no price, the dash in the last cell (x 111, box top + 3;
+    // captures tools/17, 21) of the white box.
+    ctx.move({60, 100});
+    CHECK(ctx.at(111, kPriceRow) == kInk);
+    CHECK(ctx.at(111, 16 + 246 + 2) == kWhite);
+    CHECK(ctx.at(111, 16 + 246 + 3) == kInk);
+    CHECK(ctx.at(108, kPriceRow) == kWhite);
+    CHECK(ctx.at(103, kPriceRow) == kWhite);
 
     ctx.click(icon(4));
     CHECK(ctx.at(icon(4).x, icon(4).y) == kGreen);
@@ -453,8 +458,9 @@ TEST_CASE("building tools: a refusal shows the original's message and changes no
     open_hotel(ctx);
     const auto before = ctx.world.snapshot();
     ctx.move(cell_point({40, 40}));
-    CHECK(ctx.at(108, kPriceRow) == kInk);  // no materials near: the check refuses, the price box shows the dash
-    CHECK(price_ink_columns(ctx, kPriceRow) == 1);
+    // No materials near: the click will refuse, but the cell passes the validation, so the box shows its price
+    // (2282:17a6 before the click's steps; capture tools/19).
+    CHECK(price_ink_columns(ctx, kPriceRow) >= 3);
     ctx.click(cell_point({40, 40}));
     REQUIRE(ctx.issued.size() == 1);
     CHECK(ctx.messages == std::vector<std::string>{"20/37"});  // (0x14, 0x25): materials missing
@@ -465,6 +471,9 @@ TEST_CASE("building tools: a refusal shows the original's message and changes no
     ctx.world.pile(42, 40);
     ctx.world.state.cash = 0;
     ctx.messages.clear();
+    ctx.move(cell_point({40, 41}));
+    ctx.move(cell_point({40, 40}));
+    CHECK(price_ink_columns(ctx, kPriceRow) >= 3);  // the hover still prices the cell
     ctx.click(cell_point({40, 40}));
     CHECK(ctx.messages == std::vector<std::string>{"0/12"});
     CHECK(ctx.world.sprite(40, 40) != 0xF0);

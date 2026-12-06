@@ -607,6 +607,11 @@ Result from_building(const city::BuildingResult& r, city::City& c, GameState& st
     } else if (r.code != 0) {
         out.reason = Reason::building_refused;  // after the booking the money stays spent (quirk, 3.8.5d)
     }
+    // A click that passed the validation but stopped at the cash, catalogue or materials step books nothing; its
+    // amount is the price the tools show (2282:17a6 prices every validated cell, transport.md 3.8.5c).
+    if (!out.ok() && r.code == 0 && r.booked == 0) {
+        out.amount = r.build + r.land;
+    }
     // The news of the click (the editor's free commands raise none).
     if (!free) {
         for (const int n : r.news) {

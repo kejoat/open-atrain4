@@ -1049,9 +1049,9 @@ TEST_CASE("title flow: more than ten list entries scroll, ten stay the original'
         CHECK(flow.list_top() == 1);
         CHECK(items.empty());
         CHECK(px(50, 91 + 8) == colour::dark);  // thumb top at 91 + 103 x 1 / 12
-        // Row 0 shows "AA" (2 glyphs): x 64 + 1 .. 64 + 16 solid, the 3rd cell not.
-        CHECK(px(64 + 1 + 9, 26 + 3) == colour::black);
-        CHECK(px(64 + 1 + 17, 26 + 3) == colour::grey);
+        // Row 0 shows "AA" (2 glyphs): x 64 + 9 .. 64 + 24 solid, the 3rd cell not.
+        CHECK(px(64 + 9 + 9, 26 + 3) == colour::black);
+        CHECK(px(64 + 9 + 17, 26 + 3) == colour::grey);
         click_at(d, flow, {240 + 100, 32 + 30});
         REQUIRE(items.size() == 1);
         CHECK(items[0] == oa4::ui::system_menu::list_first_row);
@@ -1065,7 +1065,7 @@ TEST_CASE("title flow: more than ten list entries scroll, ten stay the original'
         CHECK(flow.list_top() == 0);
         click_at(d, flow, {240 + 48 + 6, 32 + 70 + 10});  // up at the top: nothing
         CHECK(flow.list_top() == 0);
-        CHECK(px(64 + 1 + 9, 26 + 3) == colour::grey);  // row 0 is "A" again
+        CHECK(px(64 + 9 + 9, 26 + 3) == colour::grey);  // row 0 is "A" again
 
         // Closing and opening again starts at the top; the window background is restored.
         d.input().mouse_button(Button::right, true);
@@ -1178,8 +1178,9 @@ TEST_CASE("list rows: save-slot fields end at the original's printers; the drive
     // Row 0 (box at window 64, 26): an empty slot of 4917:0cf8 with its four fields.
     draw_list_rows(d, w, at, std::vector<std::string>{"PL\t-\t-- --- -----\t--:--", "PL\t1\t01 APR J 001\t10:00"});
     const auto ink = [&](std::int32_t wx, std::int32_t row) { return fb.at({at.x + wx, at.y + 26 + 19 * row + 3}); };
-    CHECK(ink(65, 0) == colour::black);  // 'P' at the row box + 1
-    CHECK(ink(73, 0) == colour::black);  // 'L'
+    CHECK(ink(73, 0) == colour::black);  // 'P' at the row box + 9 (captures title/04, system/04: x 313)
+    CHECK(ink(65, 0) == colour::grey);
+    CHECK(ink(81, 0) == colour::black);  // 'L'
     CHECK(ink(96, 0) == colour::black);  // the number field ends at 104: '-' at 96
     CHECK(ink(95, 0) == colour::grey);
     CHECK(ink(112, 0) == colour::black);  // the date (12 glyphs) ends at 208

@@ -12,17 +12,30 @@ namespace oa4::app::tools {
 
 class BuildToolWindow : public MapToolWindow {
 protected:
-    explicit BuildToolWindow(const WindowEntry& entry) noexcept : MapToolWindow(entry), fmt_id_(entry.fmt_id) {}
+    explicit BuildToolWindow(const WindowEntry& entry) noexcept : MapToolWindow(entry), fmt_id_(entry.fmt_id) {
+        set_price_cell(kPriceLastCell, cell_dy_);
+    }
+
+    // The last cell of the price field: the digits' last ink column is x 115, the dash's x 111..117 (captures
+    // tools/17, 19, 25, 26, catalog/buildings).
+    static constexpr std::int32_t kPriceLastCell = 0x6F;
+    // The cells' top below the price box's top: 3 in the building windows (captures tools/17, 19, 25), 2 in the land
+    // tool's window 49 (capture tools/26).
+    void set_cell_dy(std::int32_t dy) noexcept {
+        cell_dy_ = dy;
+        set_price_cell(kPriceLastCell, dy);
+    }
 
     // Finds the price box (the first empty D record of the window); call from draw_state before the first price.
     void locate_price_box(WindowContext& ctx);
-    // The price of the cell under the cursor in the white box (last cell at x 108), or "-" when `price` is empty
+    // The price of the cell under the cursor in the white box (last cell at x 111), or "-" when `price` is empty
     // (refused cell, mouse off the map: captures tools/12, 17).
     void show_price_or_dash(WindowContext& ctx, std::optional<std::int32_t> price);
 
 private:
     std::int32_t fmt_id_;
     std::int32_t price_y_ = -1;
+    std::int32_t cell_dy_ = 3;
 };
 
 [[nodiscard]] std::unique_ptr<GameWindow> make_land_tool(const WindowEntry& entry);

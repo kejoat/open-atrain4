@@ -66,7 +66,7 @@ std::array<ScreenCell, 4> rectangle_corners(ScreenCell a, ScreenCell b) {
 
 class LandToolWindow final : public BuildToolWindow {
 public:
-    explicit LandToolWindow(const WindowEntry& entry) : BuildToolWindow(entry) {}
+    explicit LandToolWindow(const WindowEntry& entry) : BuildToolWindow(entry) { set_cell_dy(2); }
 
 protected:
     void draw_state(WindowContext& ctx) override {

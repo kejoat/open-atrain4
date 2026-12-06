@@ -62,9 +62,9 @@ void BuildToolWindow::show_price_or_dash(WindowContext& ctx, std::optional<std::
     const ui::CursorPause pause(ctx.desktop());
     // 11 cells of the number field: blank, the last one a dash (454e:22f8 area, hypothesis for the glyph).
     for (std::int32_t i = 0; i < 11; ++i) {
-        ctx.desktop().canvas().glyph_inverse(*font, static_cast<std::uint8_t>(i == 0 ? '-' : ' '), 0x6C - 8 * i,
-                                             kToolWindowAt.y + price_y_ + 2, ui::kNumberBoxBackground, 14,
-                                             ui::kNumberBoxForeground);
+        ctx.desktop().canvas().glyph_inverse(*font, static_cast<std::uint8_t>(i == 0 ? '-' : ' '),
+                                             kPriceLastCell - 8 * i, kToolWindowAt.y + price_y_ + cell_dy_,
+                                             ui::kNumberBoxBackground, 14, ui::kNumberBoxForeground);
     }
 }
 
@@ -231,11 +231,12 @@ protected:
         show_outline(ctx, cells);
         const sim::cmd::Command cmd = command(ctx, *cell);
         const sim::cmd::Result r = ctx.check(cmd);
-        // A refusal shows "-", also one for lack of cash (the original's check carries no amount). The build-over
-        // extra shows its total there too: the buy-out is the figure the player needs to see (#78).
-        const bool over_total =
-            std::holds_alternative<sim::cmd::BuildingReplace>(cmd) && r.reason == sim::cmd::Reason::cannot_afford;
-        show_price_or_dash(ctx, r.ok() || over_total ? std::optional<std::int32_t>{r.amount} : std::nullopt);
+        // A refusal shows "-". The original prices every cell that passes the validation (2282:17a6), also when the
+        // click would stop at the cash, the catalogue or the materials (capture tools/19: 3,612,000 at (98, 85)); the
+        // build-over extra shows its total there too, the buy-out is the figure the player needs to see (#78).
+        const bool priced = r.ok() || r.reason == sim::cmd::Reason::cannot_afford ||
+                            r.reason == sim::cmd::Reason::no_materials || r.reason == sim::cmd::Reason::catalogue_full;
+        show_price_or_dash(ctx, priced ? std::optional<std::int32_t>{r.amount} : std::nullopt);
         show_ghost(ctx, cmd, remove_mode(), cells);
     }
 

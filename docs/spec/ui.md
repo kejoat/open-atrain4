@@ -841,9 +841,10 @@ window 1's satellite box end (maps.md *Camera limits*); its satellite marker nar
      ≤ 0 and wraps after Z:; the letter is the ASC16S glyph drawn as an opaque 10-row cell (black on the box grey) at
      window (14, 29), the colon is part of the window. The German CD cycles D: (CD, ten maps) → Y: (empty) → C:
      (the installed maps, e.g. COMO, VANCOUVER).
-   - **New-game rows**: `PLAN ` + the AV.DAT name (ASC16L, glyph at row box x + 1, y + 3), a free place
-     `PLAN --------` (eight dashes).
-   - **Save rows** (load and save): `PL`, then three right-aligned printers: the map number (number printer
+   - **New-game rows**: `PLAN ` + the AV.DAT name (ASC16L, first glyph at row box x + 9 = window x + 73, y + 3;
+     *verified* against captures `title/02`, `04`, `system/04`, issue #53), a free place `PLAN --------` (eight
+     dashes).
+   - **Save rows** (load and save): `PL` (same place as `PLAN`), then three right-aligned printers: the map number (number printer
      `28ad:0150`, ending at window x 104), the date `TT MMM J JJJ` (`28ad:0768`, ending at 208) and the time `hh:mm`
      (`28ad:08a2`, ending at 256; minutes = word / 5). An empty slot prints `-`, `-- --- -----` and `--:--`.
    - **Remake** *(decided by Claude, pending owner review)*: the drive box maps the remake's sources to drives: the
@@ -1699,6 +1700,11 @@ to `land_buy`'s refusals; the one difference is land the player owns, which show
 bought – while a click there buys nothing)*: water fails the pick and shows `-`; owned land shows a price.
 `sim::city::land_hover_price` (KAUF mode; VERK keeps the click's price). **Price display** *(verified: captures)*: a
 building tool's price box is filled only while the cursor is over a map tile where the item fits; "-" = refused there;
+the hover price is the 3.8.5c price of every cell that passes the validation, also where the click itself would stop
+at the cash, the catalogue or the materials (capture `tools/19`: 3,612,000 next to a cell whose click lacks
+materials; issue #53). Cells: the last one at x 111 (digits end at x 115, the dash covers 111..117), the cells' top at
+the price box's top + 3 in the building windows (captures `tools/17`, `19`, `25`) and + 2 in the land tool's window 49
+(capture `tools/26`);
 empty = no price before placing (track, road, tunnel, bridge, S-Bahn show it only while laying). The vehicle buy windows
 (ZUGAUSWAHL, BUSAUSWAHL) show picture, name, class, KAPAZITÄT, GRUNDTARIF and the price for the chosen WAGENANZAHL, but
 **no speed and no running cost** (those appear only in the vehicle panel after purchase: TYP, KM/H, KOST). Remake (G2c, `src/app/src/tools/building_tools.cpp`,

@@ -47,7 +47,8 @@ void draw_list_rows(Desktop& desktop, const DrawnWindow& window, render::Point a
                 continue;
             }
             const std::int32_t right = field == 0 ? 0 : at.x + kSaveFieldEnds[field - 1];
-            const std::int32_t x = field == 0 ? x1 + 1 : right - 8 * static_cast<std::int32_t>(text.size());
+            // Field 0 starts one glyph cell into the row box: x1 + 9 (captures title/02, 04, system/04).
+            const std::int32_t x = field == 0 ? x1 + 9 : right - 8 * static_cast<std::int32_t>(text.size());
             draw_text16(desktop.canvas(), *font, text, x, y1 + 3, colour::black);
         }
     }

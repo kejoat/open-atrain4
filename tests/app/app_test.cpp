@@ -3279,6 +3279,39 @@ TEST_CASE("Beenden in a game: <HAUPTMENUE> ends it to the title screen, an unsav
     CHECK_FALSE(a.quit_requested());
 }
 
+TEST_CASE("Beenden in a Classic game: the original's window only, no <HAUPTMENUE> row", "[app][quit][ui][classic]") {
+    Fixture fx;
+    app::Settings classic;
+    classic.extras.classic_canvas = true;
+    app::GameApp a(fx.resources(), fx.config(), classic);
+    a.set_canvas({640, 480});
+    REQUIRE(a.new_game(0));
+    a.frame(0);
+    while (a.message_open()) {
+        click(a, {300, 200});
+    }
+    alt_key(a, 's');
+    REQUIRE(a.menu_open());
+    const render::Point quit_at = ui::system_menu_slot_position(kMapQuitRow);
+    // Window 13 is 192 x 64 (capture title/11); the remake row would paint the 9 rows under it.
+    const auto strip = [&] {
+        std::vector<std::uint8_t> px;
+        for (int y = quit_at.y + 64; y < quit_at.y + 73; ++y) {
+            for (int x = quit_at.x; x < quit_at.x + 192; ++x) {
+                px.push_back(a.framebuffer().at({x, y}));
+            }
+        }
+        return px;
+    };
+    const std::vector<std::uint8_t> before = strip();
+    click(a, menu_item(kMapQuitRow));
+    REQUIRE(a.window_name() == "quit");
+    CHECK(strip() == before);
+    click(a, {quit_at.x + 100, quit_at.y + 46 + 9});  // where <HAUPTMENUE> would be: nothing
+    CHECK(a.window_name() == "quit");
+    CHECK(a.session() != nullptr);
+}
+
 TEST_CASE("settings: the wheel mode defaults to zoom, persists and reads the old switch", "[app][settings][wheel]") {
     const fs::path dir = temp_dir("wheel_settings");
     bool found = false;
