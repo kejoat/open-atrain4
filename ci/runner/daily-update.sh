@@ -20,9 +20,10 @@ log() { echo "daily-update: $*"; }
 active_runners() { systemctl list-units --type=service --state=active --plain --no-legend 'opena4-runner@*' | awk '{print $1}'; }
 
 # A runner is busy while its container runs the job process (Runner.Worker); idle runners only run Runner.Listener.
+# (docker top needs the pid column in -eo, otherwise it fails.)
 busy() {
     local instance="${1#opena4-runner@}"; instance="${instance%.service}"
-    docker top "opena4-runner-$instance" -eo args 2>/dev/null | grep -q 'Runner\.Worker'
+    docker top "opena4-runner-$instance" -eo pid,args 2>/dev/null | grep -q 'Runner\.Worker'
 }
 
 started_units="$(active_runners)"
