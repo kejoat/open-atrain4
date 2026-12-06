@@ -2829,7 +2829,7 @@ TEST_CASE("new-game list: the drive box cycles D: (preferred edition), M: (mod m
     CHECK(a.session()->scenario() == 5);
 }
 
-TEST_CASE("new-game list: more than ten maps scroll with the wheel; a row starts the map it shows",
+TEST_CASE("new-game list: more than ten maps scroll with the wheel in Classic; a row starts the map it shows",
           "[app][title][scroll]") {
     Fixture fx;
     app::AppConfig config = fx.config();
@@ -2838,7 +2838,9 @@ TEST_CASE("new-game list: more than ten maps scroll with the wheel; a row starts
         config.maps.push_back(
             {.scenario = (i % 10) + 1, .folder = fx.map_folder, .name = std::string(1, static_cast<char>('A' + i))});
     }
-    app::GameApp a(fx.resources(), config, app::Settings{});
+    app::Settings settings;
+    settings.extras.classic_canvas = true;  // outside Classic the window grows to twelve rows instead
+    app::GameApp a(fx.resources(), config, settings);
     a.set_canvas({640, 480});
     const auto rows = a.list_rows(ui::system_menu::new_game);
     REQUIRE(rows.size() == 12);

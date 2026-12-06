@@ -1,6 +1,7 @@
 #include "oa4/ui/desktop.hpp"
 
 #include <string>
+#include <vector>
 
 #include "oa4/core/log.hpp"
 
@@ -26,6 +27,20 @@ DrawnWindow Desktop::open_window(std::uint32_t id, std::int32_t x, std::int32_t 
     stack_.save(canvas_, static_cast<std::int32_t>(id), x, y, static_cast<std::int32_t>(w.width),
                 static_cast<std::int32_t>(w.height));
     return fmt_.draw(canvas_, id, x, y, options);
+}
+
+DrawnWindow Desktop::open_window(const formats::FmtWindow& window, std::int32_t x, std::int32_t y) {
+    OA4_LOG_SCOPE("Desktop::open_window", "built window id={} {}x{} at={},{}", window.id, window.width, window.height,
+                  x, y);
+    const CursorPause pause(*this);
+    hover_.clear(canvas_);
+    stack_.save(canvas_, static_cast<std::int32_t>(window.id), x, y, static_cast<std::int32_t>(window.width),
+                static_cast<std::int32_t>(window.height));
+    const formats::A4Fmt one(std::vector<formats::FmtWindow>{window});
+    const FmtRenderer renderer(one, res_.fonts, res_.tile_pictures);
+    DrawnWindow drawn = renderer.draw(canvas_, 0, x, y, window_defaults);
+    drawn.id = window.id;
+    return drawn;
 }
 
 void Desktop::close_window(std::uint32_t id, std::int32_t x, std::int32_t y) {

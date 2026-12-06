@@ -434,6 +434,11 @@ void GameApp::reset_flow() {
         if (item == ui::system_menu::new_game) {
             drive_ = 0;  // the new-game list starts at the CD's drive (DS:0x255C), here the preferred edition's
         }
+        // Remake extra (ui.md 5.4): outside Classic a list with more than ten entries grows to the canvas height,
+        // keeping the bottom bar's 32 rows free; Classic keeps the original's ten rows.
+        flow_.list_max_rows =
+            settings_.extras.classic_canvas ? ui::system_menu::list_rows : ui::system_menu::list_max_rows;
+        flow_.list_bottom = canvas_.size().h - 32;
     };
     flow_.on_quit = [this](ui::TitleFlow&, ui::Desktop&) { on_menu_item(ui::system_menu::quit); };
     flow_.has_game = screen_ == Screen::map && session_ != nullptr;
@@ -691,7 +696,7 @@ void GameApp::on_menu_item(std::uint16_t c) {
             flow_.refresh_list(*desk_, true);
             return;
         }
-        if (c < sm::list_first_row || c >= sm::list_first_row + sm::list_rows) {
+        if (c < sm::list_first_row || c >= sm::list_first_row + flow_.list_visible_rows()) {
             return;
         }
         const std::size_t row = flow_.list_top() + (c - sm::list_first_row);

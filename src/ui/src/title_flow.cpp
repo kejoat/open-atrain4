@@ -11,11 +11,12 @@
 
 namespace oa4::ui {
 
-void draw_list_rows(Desktop& desktop, const DrawnWindow& window, render::Point at, std::span<const std::string> rows) {
+void draw_list_rows(Desktop& desktop, const DrawnWindow& window, render::Point at, std::span<const std::string> rows,
+                    std::size_t row_count) {
     const CursorPause pause(desktop);
     desktop.hover().clear(desktop.canvas());
     const formats::BitmapFont* font = desktop.resources().fonts.asc16l;
-    for (std::size_t i = 0; i < system_menu::list_rows; ++i) {
+    for (std::size_t i = 0; i < std::max(row_count, system_menu::list_rows); ++i) {
         const auto id = static_cast<std::int32_t>(system_menu::list_first_row + i);
         const HitEntry* box = nullptr;
         for (const HitEntry& e : window.hits) {
@@ -109,12 +110,44 @@ void add_scroll_column_hits(HitTable& hits, const ScrollColumn& column, std::uin
     hits.insert(end, {entry(up_id, column.up), entry(down_id, column.down)});
 }
 
-void draw_list_scroll(Desktop& desktop, render::Point at, std::size_t top, std::size_t count) {
-    draw_scroll_column(desktop, at, kListScrollColumn, top, system_menu::list_rows, count);
+void draw_list_scroll(Desktop& desktop, render::Point at, std::size_t top, std::size_t count, std::size_t rows) {
+    draw_scroll_column(desktop, at, list_scroll_column(rows), top, std::max(rows, system_menu::list_rows), count);
 }
 
-void add_list_scroll_hits(HitTable& hits) {
-    add_scroll_column_hits(hits, kListScrollColumn, system_menu::list_up, system_menu::list_down);
+void add_list_scroll_hits(HitTable& hits, std::size_t rows) {
+    add_scroll_column_hits(hits, list_scroll_column(rows), system_menu::list_up, system_menu::list_down);
+}
+
+formats::FmtWindow grown_list_window(const formats::FmtWindow& window, std::size_t rows) {
+    formats::FmtWindow out = window;
+    if (rows <= system_menu::list_rows) {
+        return out;
+    }
+    const auto last = std::ranges::find_if(window.records.rbegin(), window.records.rend(),
+                                           [](const formats::FmtRecord& r) { return r.type == 'b'; });
+    if (last == window.records.rend() || last->numbers.size() < 2) {
+        OA4_LOG_WARN("ui", "list window {} has no row record to repeat; drawn with its own rows", window.id);
+        return out;
+    }
+    const std::size_t extra = rows - system_menu::list_rows;
+    for (std::size_t k = 1; k <= extra; ++k) {
+        formats::FmtRecord row = *last;
+        row.numbers[1] += static_cast<std::int32_t>(k) * system_menu::list_row_pitch;
+        out.records.push_back(std::move(row));
+    }
+    out.height += static_cast<std::uint32_t>(extra) * static_cast<std::uint32_t>(system_menu::list_row_pitch);
+    return out;
+}
+
+std::size_t list_window_rows(std::size_t entries, std::size_t max_rows, std::int32_t window_y,
+                             std::int32_t window_height, std::int32_t bottom) noexcept {
+    if (entries <= system_menu::list_rows || max_rows <= system_menu::list_rows) {
+        return system_menu::list_rows;
+    }
+    const std::int32_t room = bottom - window_y - window_height;
+    const std::size_t fit =
+        system_menu::list_rows + static_cast<std::size_t>(std::max(0, room / system_menu::list_row_pitch));
+    return std::min({entries, max_rows, fit, system_menu::list_max_rows});
 }
 
 void TitleFlow::start(Desktop& desktop) {
@@ -194,6 +227,7 @@ void TitleFlow::close_list(Desktop& desktop) {
     desktop.close_window(list_window_id_, list_pos_.x, list_pos_.y);
     list_item_ = 0;
     list_top_ = 0;
+    list_visible_ = system_menu::list_rows;
     list_scrolls_ = false;
     list_entries_.clear();
 }
@@ -221,11 +255,25 @@ void TitleFlow::open_list_window(Desktop& desktop, std::uint16_t id) {
     }
     list_item_ = id;
     list_pos_ = subwindow_position(id);
-    list_ = desktop.open_window(list_window_id_, list_pos_.x, list_pos_.y);
     list_top_ = 0;
-    list_scrolls_ = false;
+    list_entries_ = list_rows ? list_rows(id) : std::vector<std::string>{};
+    const auto base_height = static_cast<std::int32_t>(desktop.resources().fmt->window(list_window_id_).height);
+    draw_list_window(desktop,
+                     list_window_rows(list_entries_.size(), list_max_rows, list_pos_.y, base_height, list_bottom));
     state_ = State::list_window;
     refresh_list(desktop);
+}
+
+void TitleFlow::draw_list_window(Desktop& desktop, std::size_t rows) {
+    list_visible_ = std::max(rows, system_menu::list_rows);
+    list_scrolls_ = false;
+    if (list_visible_ == system_menu::list_rows) {
+        list_ = desktop.open_window(list_window_id_, list_pos_.x, list_pos_.y);
+        return;
+    }
+    OA4_LOG_DEBUG("ui", "list window {}: grown to {} rows", list_window_id_, list_visible_);
+    list_ = desktop.open_window(grown_list_window(desktop.resources().fmt->window(list_window_id_), list_visible_),
+                                list_pos_.x, list_pos_.y);
 }
 
 void TitleFlow::refresh_list(Desktop& desktop, bool to_top) {
@@ -235,22 +283,32 @@ void TitleFlow::refresh_list(Desktop& desktop, bool to_top) {
     if (to_top) {
         list_top_ = 0;
     }
+    list_entries_ = list_rows(list_item_);
+    const std::size_t count = list_entries_.size();
+    // Another drive may need another window size (a grown window only for more than ten entries), and a list that no
+    // longer scrolls loses its column again.
+    const std::int32_t base_height = static_cast<std::int32_t>(desktop.resources().fmt->window(list_window_id_).height);
+    if (const std::size_t rows = list_window_rows(count, list_max_rows, list_pos_.y, base_height, list_bottom);
+        rows != list_visible_ || (list_scrolls_ && count <= rows)) {
+        desktop.close_window(list_window_id_, list_pos_.x, list_pos_.y);
+        draw_list_window(desktop, rows);
+    }
     if (list_drive) {
         draw_list_drive(desktop, list_pos_, list_drive(list_item_));
     }
-    list_entries_ = list_rows(list_item_);
-    const std::size_t count = list_entries_.size();
-    if (count > system_menu::list_rows && !list_scrolls_) {
-        // Only a list longer than the original's ten rows gets the column: vanilla lists stay pixel-identical.
-        OA4_LOG_DEBUG("ui", "list window {}: {} entries, scroll column added", list_.id, count);
-        add_list_scroll_hits(list_.hits);
+    if (count > list_visible_ && !list_scrolls_) {
+        // Only a list longer than its rows gets the column: vanilla lists stay pixel-identical.
+        OA4_LOG_DEBUG("ui", "list window {}: {} entries in {} rows, scroll column added", list_.id, count,
+                      list_visible_);
+        add_list_scroll_hits(list_.hits, list_visible_);
         list_scrolls_ = true;
     }
-    list_top_ = std::min(list_top_, count > system_menu::list_rows ? count - system_menu::list_rows : 0);
+    list_top_ = std::min(list_top_, count > list_visible_ ? count - list_visible_ : 0);
     const CursorPause pause(desktop);
-    draw_list_rows(desktop, list_, list_pos_, std::span<const std::string>(list_entries_).subspan(list_top_));
+    draw_list_rows(desktop, list_, list_pos_, std::span<const std::string>(list_entries_).subspan(list_top_),
+                   list_visible_);
     if (list_scrolls_) {
-        draw_list_scroll(desktop, list_pos_, list_top_, count);
+        draw_list_scroll(desktop, list_pos_, list_top_, count, list_visible_);
     }
 }
 
@@ -258,8 +316,8 @@ bool TitleFlow::scroll_list(Desktop& desktop, int rows) {
     if (state_ != State::list_window || !list_scrolls_ || rows == 0) {
         return false;
     }
-    const auto last = static_cast<std::int64_t>(
-        list_entries_.size() > system_menu::list_rows ? list_entries_.size() - system_menu::list_rows : 0);
+    const auto last =
+        static_cast<std::int64_t>(list_entries_.size() > list_visible_ ? list_entries_.size() - list_visible_ : 0);
     const std::int64_t top = std::clamp(static_cast<std::int64_t>(list_top_) + rows, std::int64_t{0}, last);
     if (top == static_cast<std::int64_t>(list_top_)) {
         return false;
@@ -268,8 +326,9 @@ bool TitleFlow::scroll_list(Desktop& desktop, int rows) {
     list_top_ = static_cast<std::size_t>(top);
     const CursorPause pause(desktop);
     const bool hovered = desktop.hover().suspend(desktop.canvas());
-    draw_list_rows(desktop, list_, list_pos_, std::span<const std::string>(list_entries_).subspan(list_top_));
-    draw_list_scroll(desktop, list_pos_, list_top_, list_entries_.size());
+    draw_list_rows(desktop, list_, list_pos_, std::span<const std::string>(list_entries_).subspan(list_top_),
+                   list_visible_);
+    draw_list_scroll(desktop, list_pos_, list_top_, list_entries_.size(), list_visible_);
     desktop.hover().resume(desktop.canvas(), hovered);
     return true;
 }
@@ -278,6 +337,7 @@ void TitleFlow::show_message(Desktop& desktop, const ResolvedMessage& message) {
     if (state_ != State::message) {
         resume_ = state_ == State::release_wait ? resume_ : state_;
     }
+    message_.set_one_click(message_one_click);
     message_.open(desktop, message, &voice);
     state_ = State::message;
 }

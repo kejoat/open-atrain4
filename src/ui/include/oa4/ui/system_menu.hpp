@@ -50,10 +50,12 @@ inline constexpr std::int32_t original_items = 8;
 inline constexpr std::uint16_t list_drive = 1000;
 inline constexpr std::uint16_t list_first_row = 1001;
 inline constexpr std::size_t list_rows = 10;
-// Remake extra (ui.md 5.4): the scroll arrows of a list window with more than ten entries, the next box ids after the
-// rows.
-inline constexpr std::uint16_t list_up = 1011;
-inline constexpr std::uint16_t list_down = 1012;
+// Remake extras (ui.md 5.4): a list window with more than ten entries may grow to this many rows (19 px apart, the
+// row boxes 1001.. continue), and the ids of its scroll arrows (after any row id).
+inline constexpr std::size_t list_max_rows = 30;
+inline constexpr std::int32_t list_row_pitch = 19;
+inline constexpr std::uint16_t list_up = 1100;
+inline constexpr std::uint16_t list_down = 1101;
 }  // namespace system_menu
 
 // A remake item of the System menu: event id and label (game encoding, upper case).

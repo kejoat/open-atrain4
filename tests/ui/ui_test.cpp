@@ -1063,6 +1063,93 @@ TEST_CASE("title flow: more than ten list entries scroll, ten stay the original'
     }
 }
 
+TEST_CASE("list window growth: rows by height, grown window records, scroll column at the last row",
+          "[ui][title][scroll]") {
+    using oa4::ui::system_menu::list_rows;
+    CHECK(list_window_rows(25, 30, 32, 230, 448) == 19);  // 448 - 32 - 230 = 186: nine more rows of 19
+    CHECK(list_window_rows(11, 30, 32, 230, 448) == 11);
+    CHECK(list_window_rows(10, 30, 32, 230, 448) == list_rows);
+    CHECK(list_window_rows(25, list_rows, 32, 230, 448) == list_rows);  // Classic
+    CHECK(list_window_rows(25, 30, 32, 230, 200) == list_rows);         // no room
+    CHECK(list_window_rows(100, 30, 32, 230, 2000) == 30);              // the cap
+    const oa4::formats::FmtWindow w = list_window(0);
+    CHECK(grown_list_window(w, 10).records.size() == w.records.size());
+    const oa4::formats::FmtWindow g = grown_list_window(w, 12);
+    CHECK(g.height == 230 + 2 * 19);
+    REQUIRE(g.records.size() == w.records.size() + 2);
+    CHECK(g.records.back().type == 'b');
+    CHECK(g.records.back().numbers[1] == 197 + 2 * 19);
+    CHECK(g.records.back().numbers[0] == 64);
+    const ScrollColumn c = list_scroll_column(12);
+    CHECK(c.up.y == 70);
+    CHECK(c.down.y + c.down.h - 1 == 214 + 2 * 19);  // ends on the last row
+    CHECK(c.track.y + c.track.h == c.down.y);
+}
+
+TEST_CASE("title flow: a grown list window shows more rows; another entry count resizes it", "[ui][title][scroll]") {
+    const auto l16 = make_font(16, "APvwxy");
+    const auto s16 = make_font(16, "");
+    const auto f8 = make_font(8, "");
+    const auto fmt = make_fmt(25, {list_window(0), list_window(1)});
+    FakePictures pics;
+    pics.add("OVER05.256", 640, 480, 20);
+    pics.add("MENUSYS2.256", 144, 192, 21);
+    const oa4::formats::MessageTable none(36, std::vector<oa4::formats::MessageRecord>{});
+    const UiResources res{
+        .fmt = &fmt, .fonts = fonts_of(l16, s16, f8, f8), .dial = &none, .pname = &none, .pictures = &pics};
+    Framebuffer8 ref_fb({640, 480}, 0);
+    Desktop ref(ref_fb, res, test_cursor());
+    ref.draw_picture("OVER05.256", 0, 0);
+    const DrawnWindow ref_win = ref.open_window(0, 240, 32);
+    const std::vector<std::string> five = numbered_rows(5);
+    draw_list_rows(ref, ref_win, {240, 32}, five);
+
+    Framebuffer8 fb({640, 480}, 0);
+    Desktop d(fb, res, test_cursor());
+    TitleFlow flow;
+    flow.list_max_rows = oa4::ui::system_menu::list_max_rows;
+    flow.list_bottom = 448;
+    std::vector<std::string> entries = numbered_rows(25);
+    flow.list_rows = [&](std::uint16_t) { return entries; };
+    std::vector<std::uint16_t> items;
+    flow.on_item = [&](TitleFlow&, Desktop&, std::uint16_t code) { items.push_back(code); };
+    const auto click_at = [&](Point p) {
+        d.input().mouse_move(p);
+        d.input().mouse_button(Button::left, true);
+        d.input().mouse_button(Button::left, false);
+        flow.update(d);
+    };
+    flow.start(d);
+    click_at({300, 13 + 5});
+    REQUIRE(flow.list_window_open());
+    CHECK(flow.list_visible_rows() == 19);
+    CHECK(flow.list_scrolls());
+    const auto px = [&](std::int32_t x, std::int32_t y) { return fb.at({240 + x, 32 + y}); };
+    CHECK(px(271, 229 + 9 * 19) == ref_fb.at({240 + 271, 32 + 229}));  // the frame's bottom right, 171 rows lower
+    CHECK(px(271, 230 + 9 * 19) == 20);
+    CHECK(px(64, 26 + 19 * 18) == colour::grey);  // the 19th row box
+    // Row 19 reports 1019; the down arrow at the last row scrolls; the end shows the last 19 of 25.
+    click_at({240 + 100, 32 + 26 + 19 * 18 + 5});
+    REQUIRE(items.size() == 1);
+    CHECK(items[0] == oa4::ui::system_menu::list_first_row + 18);
+    click_at({240 + 48 + 6, 32 + 194 + 9 * 19 + 10});
+    CHECK(flow.list_top() == 1);
+    CHECK(flow.scroll_list(d, 100));
+    CHECK(flow.list_top() == 6);
+    // Twelve entries: twelve rows, no scroll column.
+    entries = numbered_rows(12);
+    flow.refresh_list(d, true);
+    CHECK(flow.list_visible_rows() == 12);
+    CHECK_FALSE(flow.list_scrolls());
+    CHECK(px(271, 230 + 2 * 19) == 20);
+    // Five entries: the original's window again, pixel for pixel (the background below restored).
+    entries = five;
+    flow.refresh_list(d, true);
+    CHECK(flow.list_visible_rows() == oa4::ui::system_menu::list_rows);
+    CHECK(window_pixels(fb) == window_pixels(ref_fb));
+    CHECK(px(271, 240) == 20);
+}
+
 TEST_CASE("list rows: save-slot fields end at the original's printers; the drive letter sits in the drive box",
           "[ui][title]") {
     const auto l16 = make_font(16, "", "PL-:0123456789");  // one ink column per glyph: its left edge

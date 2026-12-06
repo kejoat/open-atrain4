@@ -20,9 +20,11 @@ namespace oa4::ui {
 // (ASC16L, black, glyph at x + 1, y + 3). A row with tab characters is a save-slot row of fields: the first field
 // left-aligned like that, field k right-aligned so that its last glyph ends at at.x + kSaveFieldEnds[k - 1] (the
 // original's number, date and time printers; "PL\t-\t-- --- -----\t--:--" is an empty slot). Rows beyond `rows`
-// are left blank; a window without a row box skips that row (logged at DEBUG).
+// are left blank; a window without a row box skips that row (logged at DEBUG). `row_count` > 10: the rows of a grown
+// list window (remake extra, ui.md 5.4).
 inline constexpr std::array<std::int32_t, 3> kSaveFieldEnds{104, 208, 256};
-void draw_list_rows(Desktop& desktop, const DrawnWindow& window, render::Point at, std::span<const std::string> rows);
+void draw_list_rows(Desktop& desktop, const DrawnWindow& window, render::Point at, std::span<const std::string> rows,
+                    std::size_t row_count = system_menu::list_rows);
 // The drive letter of the list window's drive box: ASC16S glyph `drive` with its colon after it in the window
 // picture, as an opaque 10-row cell (black on the box grey) at window (14, 29) (4917:0fe0).
 void draw_list_drive(Desktop& desktop, render::Point at, char drive);
@@ -43,15 +45,32 @@ struct ScrollColumn {
     render::Rect track;
 };
 inline constexpr ScrollColumn kListScrollColumn{list_scroll::up, list_scroll::down, list_scroll::track};
+// The column of a list window showing `rows` rows: the down arrow ends on the last row, the track fills the rest.
+[[nodiscard]] constexpr ScrollColumn list_scroll_column(std::size_t rows) noexcept {
+    const auto extra = static_cast<std::int32_t>(rows > system_menu::list_rows ? rows - system_menu::list_rows : 0) *
+                       system_menu::list_row_pitch;
+    return {list_scroll::up,
+            {list_scroll::down.x, list_scroll::down.y + extra, list_scroll::down.w, list_scroll::down.h},
+            {list_scroll::track.x, list_scroll::track.y, list_scroll::track.w, list_scroll::track.h + extra}};
+}
+// The list window `window` (A4.FMT 0 / 1 / 2) grown to `rows` row boxes (remake extra, ui.md 5.4): the height grows by
+// 19 per extra row and the last `b` record is repeated 19 px further down for each; frame, fonts and look stay.
+// `rows` <= 10 returns the window unchanged.
+[[nodiscard]] formats::FmtWindow grown_list_window(const formats::FmtWindow& window, std::size_t rows);
+// Rows a list window at height `window_y` shows when it may grow down to `bottom` (exclusive) and has `entries`
+// entries, at most `max_rows`: the original's ten unless the entries do not fit in ten.
+[[nodiscard]] std::size_t list_window_rows(std::size_t entries, std::size_t max_rows, std::int32_t window_y,
+                                           std::int32_t window_height, std::int32_t bottom) noexcept;
 // Draws `column` for entries top..top + visible - 1 of `count` (window drawn at `at`).
 void draw_scroll_column(Desktop& desktop, render::Point at, const ScrollColumn& column, std::size_t top,
                         std::size_t visible, std::size_t count);
 // Adds the hit boxes `up_id` / `down_id` of `column` (hover style 2, like `C` boxes) before the table's end entry.
 void add_scroll_column_hits(HitTable& hits, const ScrollColumn& column, std::uint16_t up_id, std::uint16_t down_id);
-// Draws the column for rows top..top + 9 of `count` entries (window drawn at `at`).
-void draw_list_scroll(Desktop& desktop, render::Point at, std::size_t top, std::size_t count);
+// Draws the column for rows top..top + rows - 1 of `count` entries (window drawn at `at`).
+void draw_list_scroll(Desktop& desktop, render::Point at, std::size_t top, std::size_t count,
+                      std::size_t rows = system_menu::list_rows);
 // Adds the hit boxes list_up / list_down (hover style 2, like `C` boxes) before the table's end entry.
-void add_list_scroll_hits(HitTable& hits);
+void add_list_scroll_hits(HitTable& hits, std::size_t rows = system_menu::list_rows);
 
 class TitleFlow {
 public:
@@ -78,6 +97,12 @@ public:
     // The menu picture carries the German CD's labels (its letters write the remake items); false = other labels,
     // the remake items are written with ASC16S.
     bool german_picture = true;
+    // Remake extras (ui.md 5.4): a list window with more than ten entries grows to show up to this many rows at once
+    // (scrolling the rest) without reaching `list_bottom` (exclusive screen row); 10 = the original's window (Classic).
+    std::size_t list_max_rows = system_menu::list_rows;
+    std::int32_t list_bottom = 480;
+    // Remake extra (Optionen): the message box closes on the first click, also while its voice clip plays.
+    bool message_one_click = false;
     // Left edge of the System menu: the original's x 248, or the centred System button of a wide map screen
     // (MapScreenLayout::system). Read when the menu opens.
     std::int32_t menu_x = system_menu::x;
@@ -121,8 +146,10 @@ public:
     [[nodiscard]] std::uint16_t list_item() const noexcept { return list_window_open() ? list_item_ : 0; }
     // Entry shown in the first row of the open list window (0 unless it scrolls).
     [[nodiscard]] std::size_t list_top() const noexcept { return list_top_; }
-    // True while the open list window has more than ten entries and shows the scroll column.
+    // True while the open list window has more entries than rows and shows the scroll column.
     [[nodiscard]] bool list_scrolls() const noexcept { return list_scrolls_; }
+    // Rows of the open list window: 10, or more when it grew (row boxes 1001 .. 1000 + list_visible_rows()).
+    [[nodiscard]] std::size_t list_visible_rows() const noexcept { return list_visible_; }
     // Where the sub-window of menu item `id` opens (its row in the current menu; ui.md 5.3).
     [[nodiscard]] render::Point subwindow_position(std::uint16_t id) const;
 
@@ -131,6 +158,8 @@ private:
     void close_menu(Desktop& desktop);
     void close_list(Desktop& desktop);
     void open_list_window(Desktop& desktop, std::uint16_t id);
+    // Draws the list window with `rows` rows (grown beyond ten when needed) at list_pos_.
+    void draw_list_window(Desktop& desktop, std::size_t rows);
     const formats::IndexedImage* menu_picture(Desktop& desktop);
 
     State state_ = State::closed;
@@ -145,6 +174,7 @@ private:
     render::Point list_pos_{};
     std::vector<std::string> list_entries_;  // the hook's rows of the open list window
     std::size_t list_top_ = 0;
+    std::size_t list_visible_ = system_menu::list_rows;
     bool list_scrolls_ = false;
     // The composed menu picture and what it was made of.
     formats::IndexedImage composed_;
