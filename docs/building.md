@@ -97,7 +97,9 @@ used). Missing files are named in an error window and in the log; nothing is eve
   option, below it two buttons; the chosen one is drawn as a white box): the original's options first (Mitteilungen,
   Uhr 24/12 h, Tag und Nacht, Sprache DE/EN), a dividing rule, then the remake's (ADR 0008, all off by default):
   Klassisch 640×480, Weiches Scrollen, Randscrollen, Mausrad (ZOOM or SCROLLEN), Ziehen (middle button), Bauvorschau
-  (on by default; choosing Klassisch turns it off), *Rampen anschliessen* / *Auto-connect ramps* (P3: a slope opens a
+  (on by default; choosing Klassisch turns it off), *Titelrand füllen* / *Fill title edges* (on by default, off with
+  Klassisch: the bars beside the title screen show its picture's mirrored, stretched edges instead of black,
+  [`spec/ui.md`](spec/ui.md) section 5), *Rampen anschliessen* / *Auto-connect ramps* (P3: a slope opens a
   road or track end that has no side toward it, [`spec/transport.md`](spec/transport.md) 3.8.3a), and the
   rule-changing *Überbauen (Shift)* / *Build over (Shift)*: with it on, holding **Shift** while placing a building lets
   the building tools replace single-cell buildings the player does not own (hotels, shops, houses, office towers,
@@ -181,7 +183,8 @@ used). Missing files are named in an error window and in the log; nothing is eve
 Smoke run without a display: `openA4 --headless --data <folder> --user-dir <tmp> --new-game 1 --speed 80 --frames 120
 --save-slot 1 --shot out.png` (headless frames advance the game by a fixed 1/60 s; `--press bank|report|system|...`
 clicks a button one frame before the end, for screenshots; a window registry name such as `--press tool_rail`
-opens that game window). The CTest `app.smoke-headless` runs this when
+opens that game window; `--window-shot out.png` writes the frame as the window shows it, canvas scaled and the bars
+included, e.g. with `--window 3440x1440` to check the title edge fill). The CTest `app.smoke-headless` runs this when
 `A4_TEST_DATA` points to a data folder and is skipped otherwise (CI has no game data); the screen flow itself is
 unit-tested on synthetic data (`tests/app`).
 

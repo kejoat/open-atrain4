@@ -44,6 +44,15 @@
 - Users can switch to the original sizes, Classic 640×480, in the options.
 - Implemented (`app::best_fit_zoom`, `openA4.json` keys `fullscreen` and `zoom`): zoom = height / 540 rounded to the nearest whole number, so 1080p → 2 and 1440p → 3 (a canvas of exactly 480 lines), 2160p → 4; reduced while the canvas would fall below 640×480. This replaces the floor rule above for the first start.
 
+## Owner decision 2026-12-06: title screen bars
+
+- The bars around the 640×480 title screen (and the System menu over it) are filled with the title picture's own
+  edges, approach "A2 edge stretch": the logo-free outer strip (179 columns, 96 rows) is mirrored at the picture edge
+  and stretched more toward the window edge. The canvas stays integer-scaled and byte-identical in the centre; hit
+  areas and mouse mapping do not change. Remake extra Optionen → TITELRAND FÜLLEN (on by default, off in Classic);
+  black bars as before when it is off. Algorithm and rules: `render/edge_fill.hpp`, [`spec/ui.md`](../spec/ui.md)
+  section 5.
+
 ## Consequences (M3.6, 2026-12-04)
 
 How the map screen applies this (`ui::compute_map_screen_layout`, `render/camera.hpp`, `ui/map_scroll.hpp`):

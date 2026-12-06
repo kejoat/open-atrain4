@@ -797,6 +797,24 @@ window 1's satellite box end (maps.md *Camera limits*); its satellite marker nar
    + newspaper (section 3); the System menu then gets event 0xFE/0xFD, draws the map screen (`ui_draw_frame(1)`), the
    map windows and the hourly palette.
 
+**Remake extra: title edge fill** *(owner decision 2026-12-06, approach "A2 edge stretch" of the title mockups;
+Optionen → TITELRAND FÜLLEN / FILL TITLE EDGES, `openA4.json` `extras.title_edge_fill`)*. The title screen is the
+fixed 640 × 480 canvas at a whole-number factor (ADR 0007), so wider or taller windows have bars. With the extra on
+(the default in the remake; choosing Klassisch 640×480 turns it off, `--classic` too) the bars show the title picture
+`OVER05.256` itself: per axis every window column / row maps to one source column / row; in a bar the outer **179
+columns / 96 rows** of the picture (they keep 10 px away from the logo, bbox x 191–450, y 175–373) are mirrored at the
+picture edge, 1:1 at the canvas's pixel size at the seam and stretched more toward the window edge (quadratic, the band
+ends exactly at the window edge; a bar no wider than the band is a plain mirror; when the bar is more than twice the
+band the curve reaches the band before the edge and its last column / row repeats). Exact integer arithmetic,
+`render/edge_fill.hpp`. The canvas is untouched: same factor, position and pixels (byte-identical), so the mouse
+mapping and the menu hit areas are the same; the bars are not clickable. The fill uses the clean picture (not the
+canvas), so the System menu, windows and the cursor are never mirrored into it, and it goes through the canvas's
+screen palette every frame, so a palette change or fade changes both alike. It is shown on the title screen with the
+System menu, its windows and message boxes over it; not while an intro / game-end video plays, not during a picture
+show or a window with its own palette, and never on the map screen (in widescreen its canvas fills the window; news
+pictures sit inside the canvas over the dimmed map, so they have no bars of their own) or in the Classic reference.
+`openA4 --window-shot <png>` writes the composed window (canvas scaled plus bars) for checks.
+
 ## 6. Code addresses (proposed names)
 
 | Address | Name | What |
@@ -1769,15 +1787,16 @@ row); the System menu stays drawn under them and takes the input again when they
 SYMBOLLEISTE AUS / EIN, 1011 / 1012 NACHRICHT AUS / EIN, 1013 / 1014 TAG/NACHT AUS / EIN. The remake has no grid, quick
 panel or music buttons yet: RASTER, SYMBOLLEISTE and MUSIK are kept for the session (`SystemUiState`); music will call
 `WindowContext::audio()->play_music(n)` when G12 is merged. Below a rule (y 200) follow the remake's sections, a
-**list that scrolls** *(decided by Claude, pending owner review)*: ten on/off sections in rows of two columns of 186
+**list that scrolls** *(decided by Claude, pending owner review)*: eleven on/off sections in rows of two columns of 186
 (x 8 and 198), 37 apart from y 209, in this order: language, classic canvas, smooth / edge / wheel / drag scrolling,
 BAUVORSCHAU / BUILD PREVIEW (P2), RAMPEN ANSCHLIESSEN / AUTO-CONNECT RAMPS (P3; slopes open a blocking end piece,
 transport.md 3.8.3a), PROJEKT AUF KARTE / PROJECT ON MAP (SP.4: the super-project dialog picks through a main-map
-cell, off by default) and last the rule-changing ÜBERBAUEN (SHIFT) / BUILD OVER (SHIFT)
+cell, off by default), TITELRAND FÜLLEN / FILL TITLE EDGES (the title picture's edges in the bars, section 5,
+on by default) and last the rule-changing ÜBERBAUEN (SHIFT) / BUILD OVER (SHIFT)
 (transport.md 3.8.5g). Three rows are shown; the scroll column right of them (x 387, y 209..315) has the look of the
 list windows' column (5.4: `C` arrow boxes 13 x 21 with the glyphs `vw` / `xy`, the dotted track with the white thumb)
 and moves the list one row per click (ids 1100 up / 1101 down); the mouse wheel over the list does the same. Choosing
-the Classic canvas turns the build preview off, leaving it turns it on. The row below the list (y 320) holds the
+the Classic canvas turns the build preview and the title edge fill off, leaving it turns them on. The row below the list (y 320) holds the
 volumes (18.3), in two columns of 192: caption MUSIK-LAUTSTAERKE / EFFEKTE (MUSIC VOLUME / SOUND EFFECTS), then `-`,
 the value (0 = AUS / OFF) and `+`. Ids: 1015 music -, 1016 music +, 1017 effects -, 1018 effects + (steps of 10), then
 the shown sections from 1019 (+ 2 x shown slot, + 0 left / + 1 right), so the volumes keep their ids while the list
