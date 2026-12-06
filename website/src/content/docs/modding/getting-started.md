@@ -146,8 +146,18 @@ each mod is listed as `on` (with its load order) or with the reason it is not lo
 ## Part 2: a Lua mod (loyalty bonus)
 
 A Lua mod runs a small script inside the game. This one pays a bonus every few months and shows a message. If you
-have never written Lua: the [Lua 5.4 manual](https://www.lua.org/manual/5.4/) and its first chapters are enough; the
+have never written Lua: the [Lua 5.5 manual](https://www.lua.org/manual/5.5/) and its first chapters are enough; the
 script below uses only `local`, functions, `if` and arithmetic.
+
+:::note[Coming from Lua 5.4?]
+OpenA4 uses **Lua 5.5**. Changes you may notice: the variable of a `for` loop is read-only (copy it with
+`local i = i` to change it); `global` is a reserved word (no variable or field may be called `global`, and the new
+`global` declarations make undeclared names an error); floats print with all the digits needed to read them back
+(`tostring(1/3)` is `0.33333333333333331`); `error()` without a value gives the message `<no error object>`; new
+`table.create`. The full list is in
+[scripting.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/scripting.md#lua-55-what-changed-from-54);
+`mod check` reports both language changes with the line.
+:::
 
 ### 1. `mod.json`
 

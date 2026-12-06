@@ -1,5 +1,5 @@
 #pragma once
-// Lua 5.4 sandbox for mod scripts (design docs/design/mod-api.md section 4, decisions D1, D5, D9).
+// Lua 5.5 sandbox for mod scripts (design docs/design/mod-api.md section 4, decisions D1, D5, D9).
 //
 // One Sandbox = one lua_State for one mod in one context (sim or ui). It owns the allowed standard library, the
 // mod-local text-only require(), the per-call instruction budget and the memory cap. Every call into Lua goes through

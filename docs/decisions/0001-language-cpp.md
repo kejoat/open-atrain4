@@ -16,7 +16,7 @@ The owner prefers C++ for the quality and longevity of the end product and accep
   **vcpkg** manifest with a pinned baseline for dependencies.
 - **SDL3** for window, input, audio device and final GPU scaling, used only in the platform module. No engine:
   the game draws into an 8-bit indexed framebuffer like the original.
-- Libraries (initial set): SDL3, Lua 5.4 + sol2 (mods, see 0002), spdlog + cpptrace (logging and crash reports, see
+- Libraries (initial set): SDL3, Lua 5.4 + sol2 (mods, see 0002; Lua 5.5 since ADR 0019), spdlog + cpptrace (logging and crash reports, see
   0003), Catch2 (tests), Dear ImGui (map editor tools and debug overlays only, never the game UI).
 - Compilers: MSVC (Windows release), Clang and GCC (Linux/macOS CI).
 

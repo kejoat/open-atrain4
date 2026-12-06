@@ -140,8 +140,10 @@ each mod is listed as `on` (with its load order) or with the reason it is not lo
 ## Part 2: a Lua mod (loyalty bonus)
 
 A Lua mod runs a small script inside the game. This one pays a bonus every few months and shows a message. If you
-have never written Lua: the [Lua 5.4 manual](https://www.lua.org/manual/5.4/) and its first chapters are enough; the
-script below uses only `local`, functions, `if` and arithmetic.
+have never written Lua: the [Lua 5.5 manual](https://www.lua.org/manual/5.5/) and its first chapters are enough; the
+script below uses only `local`, functions, `if` and arithmetic. If you know Lua 5.4: what changed in 5.5 (read-only
+`for` variables, the `global` keyword, float printing) is listed in
+[scripting.md](scripting.md#lua-55-what-changed-from-54).
 
 ### 1. `mod.json`
 

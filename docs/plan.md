@@ -10,7 +10,7 @@ widescreen/scaling, an in-game mod system with optional rule changes, and a map 
 ## 1. Language and technology
 
 **Decided (ADR [0001](decisions/0001-language-cpp.md)): C++20 + SDL3, CMake + vcpkg, no game engine, own software
-renderer.** Libraries: SDL3, Lua 5.4 + sol2, spdlog + cpptrace, Catch2, Dear ImGui (editor/debug tools only).
+renderer.** Libraries: SDL3, Lua 5.5 + sol2, spdlog + cpptrace, Catch2, Dear ImGui (editor/debug tools only).
 
 Why no engine (Godot, Unity): an engine brings float transforms, its own UI scaling and timing; a pixel-exact 640×480
 replica is easiest when we draw exactly like the original did: sprites into an 8-bit indexed framebuffer with a
@@ -72,7 +72,7 @@ The original is 640×480 with square pixels, so no aspect correction is needed.
 2. **Data mods:** a folder or zip in `mods/` with a `mod.json` manifest (id, version, author, dependencies,
    conflicts). Mods can change rule values (validated against a published schema), replace graphics/sounds/texts and
    add maps. Mods may never contain original game files (the validator checks known file hashes).
-3. **Lua script mods** (ADR [0002](decisions/0002-mods-data-and-lua.md)), planned from the start: Lua 5.4 via sol2 in a
+3. **Lua script mods** (ADR [0002](decisions/0002-mods-data-and-lua.md)), planned from the start: Lua 5.5 via sol2 in a
    sandbox (only the game's API, no file/network access, instruction budget), called only at defined hook points
    (month start, tax calculation, vehicle arrival, ...). Native code plugins are never supported.
 
@@ -125,7 +125,7 @@ Target: vanilla simulation **bit-exact**. If the original turns out to depend on
 | M7 | City growth, land, branches, stock market, news, win/lose | multi-year runs identical on all maps |
 | M8 | Mod system: data mods + Lua hooks, mod browser, modding docs (rule options already from M4) | sample data and Lua mods work; vanilla test green |
 | M9 | Map editor | an editor map plays in the remake and in DOSBox |
-| M10 | Audio/video completeness, release installers (Windows setup, Linux package) with the import step, polish (Lua 5.5 re-checked: 5.4 stays for 1.0, ADR 0019) → 1.0 | parity list ([`roadmap/parity-1.0.md`](roadmap/parity-1.0.md)) closed; fresh install from CD/image/folder works on Windows and Linux |
+| M10 | Audio/video completeness, release installers (Windows setup, Linux package) with the import step, polish; Lua 5.5 for 1.0 (D9, ADR 0019) → 1.0 | parity list ([`roadmap/parity-1.0.md`](roadmap/parity-1.0.md)) closed; fresh install from CD/image/folder works on Windows and Linux |
 
 Reverse engineering is the bottleneck: about 1011 functions, and the large blocks (vehicle movement, demand, city
 growth, isometric drawing order, the sprite formats) are still undecoded. The plan therefore ports routine by routine,

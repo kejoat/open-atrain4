@@ -5,7 +5,8 @@
 > example in [example-monthly-subsidy.md](example-monthly-subsidy.md). Check a script with `openA4-cli mod check`
 > ([mod-check.md](mod-check.md)). Design background: [`../design/mod-api.md`](../design/mod-api.md) sections 4-6.
 
-Mod scripts are **Lua 5.4** files in the `scripts/` folder of a [mod package](packages.md). Each mod gets its own Lua
+Mod scripts are **Lua 5.5** files ([manual](https://www.lua.org/manual/5.5/); coming from Lua 5.4, see
+[Lua 5.5: what changed](#lua-55-what-changed-from-54)) in the `scripts/` folder of a [mod package](packages.md). Each mod gets its own Lua
 state per context, so mods never see each other's variables:
 
 - **sim context:** runs inside the game's tick. Everything it does must give the same result on every PC and after
@@ -18,7 +19,7 @@ state per context, so mods never see each other's variables:
 |---|---|
 | base | `assert error ipairs next pairs pcall xpcall select type tostring tonumber rawequal rawget rawset rawlen getmetatable setmetatable print require _G _VERSION` |
 | `string` | everything except `string.dump` |
-| `table`, `utf8`, `coroutine` | everything |
+| `table`, `utf8`, `coroutine` | everything (also Lua 5.5's `table.create`) |
 | `math` (sim) | `abs max min tointeger type ult maxinteger mininteger floor ceil fmod huge pi sqrt` |
 | `math` (ui) | everything |
 | not available | `load loadfile dofile collectgarbage warn`, and the `io os debug package` libraries |
@@ -43,7 +44,7 @@ Changed behaviour:
 
 - **Instruction budget:** each call into your script (a hook, the main chunk) may run about 10 million Lua
   instructions. Library functions that do a lot of work at once (`string.rep`, `table.concat`, `table.move`,
-  `table.sort`, `table.insert`/`remove`) count by the amount of work; the pattern functions (`string.find`, `match`,
+  `table.sort`, `table.insert`/`remove`, `table.create`) count by the amount of work; the pattern functions (`string.find`, `match`,
   `gmatch`, `gsub`) count every matching step, so a pattern that backtracks a lot uses up the budget instead of
   freezing the game. Every new string of 1 KiB or more costs one instruction per 16 bytes (concatenation,
   `string.sub`, `upper`, `format`, `print`, ...), and the functions that read a string without making one count the
@@ -114,6 +115,31 @@ The game never stops because of a mod (owner decision D5). What happens when you
   the Windows user name, so the bundle's text files write the home folder as `~`; the logs also name the address of a
   mod index you set on the Online page of the Mods window; crash dumps (`.dmp`, Windows) hold parts of the game's
   memory and are copied as they are. The window says so too; look through the folder before you post it publicly.
+
+## Lua 5.5: what changed from 5.4
+
+OpenA4 1.0 uses Lua 5.5 (manual section [8](https://www.lua.org/manual/5.5/manual.html#8) lists every
+incompatibility). What a mod author notices:
+
+- **`for` loop variables are read-only.** `for i = 1, n do i = i + 1 end` no longer compiles ("attempt to assign to
+  const variable 'i'"); the same for `for k, v in pairs(t)`. Copy it first: `local i = i`.
+- **`global` is a reserved word.** It cannot be a variable or field name any more (`local global`, `t.global`,
+  `{global = 1}`); write `t["global"]` if you must. New: `global` declarations. Once a block declares a global
+  (`global counter`, `global function f() end`, `global<const> LIMIT = 10`), every other free name in that block must
+  be declared too, also `oa4`, `print` or `string` (`global oa4, print, string`), so a typo like `conut = 1` becomes a
+  compile error instead of a new global. Scripts without `global` work as before.
+- **Floats print with as many digits as needed to read them back:** `tostring(1/3)` is `0.33333333333333331`
+  (5.4: `0.33333333333333`), `0.1 + 0.2` is `0.30000000000000004`. Short values stay short (`0.1`, `2.5`). Format
+  floats for players with `string.format("%.2f", x)`; in the sim context use integers anyway.
+- **`error()` / `error(nil)`** now gives the message `<no error object>` instead of `nil`.
+- **New:** `table.create(n [, m])` makes a table with room for `n` list and `m` other entries (charged per slot).
+  `utf8.offset` also returns where the character ends.
+- **Instruction counts** can differ slightly from Lua 5.4 (Lua does not promise the same compiled code); scripts far
+  below the budget see no difference.
+- Not relevant in the sandbox: the garbage-collector options (`collectgarbage` does not exist here) and the C API.
+
+`openA4-cli mod check` loads every script with Lua 5.5, so both language changes show up there as errors with the
+line.
 
 ## Writing deterministic scripts (sim context)
 

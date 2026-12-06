@@ -580,7 +580,7 @@ libogg; CD audio to FLAC in the importer, [`installer.md`](installer.md)), **lib
 reads mod packages in `src/mods`, built without its optional bzip2/lzma/zstd/crypto features), **libcurl** (curl
 licence; HTTPS for the mod index in `src/mods`, built with only HTTP(S): schannel on Windows, OpenSSL (Apache-2.0) on
 Linux and macOS), **libsodium** (ISC; minisign/Ed25519 signature check of the mod index, D12), **zlib** (zlib licence;
-also used directly by the PNG reader for mod art in `src/content`), **Lua 5.4** and **sol2** (both MIT;
+also used directly by the PNG reader for mod art in `src/content`), **Lua 5.5** and **sol2** (both MIT;
 the mod script sandbox in `src/scripting`, see below), **SDL3** (zlib; window, input, audio,
 presentation; used only by `src/platform`) and **Dear ImGui** (MIT; tool UIs) with its SDL3 platform and SDL_Renderer
 backends (ADR [0015](decisions/0015-presentation-sdl-renderer.md)). On Linux, SDL3 is built with its default features (X11, Wayland,
@@ -618,12 +618,15 @@ outlives a case is reset by the Catch2 listener before every case (`oa4::app::re
 environment variables or log levels restores them before it ends.
 
 Lua comes from the vcpkg overlay port `cmake/vcpkg-ports/oa4-lua` (registered in `vcpkg.json` under
-`vcpkg-configuration.overlay-ports`, so CI and local builds use it the same way): Lua 5.4.8 from lua.org compiled as
-C++ (Lua errors are C++ exceptions and unwind destructors), with the deterministic settings of the mod sandbox
-(design `docs/design/mod-api.md` 4.1) added through `LUA_USER_H` and one extra source file, Lua's own files
-unchanged: fixed string-hash seed, fixed `table.sort` pivot, `^` by square-and-multiply (integer exponents only),
-NaN/inf printed the same on every C library, Lua's own exact `%a` formatter, `-ffp-contract=off` / `/fp:precise`.
-The io, os, debug and package libraries are not compiled in at all. sol2 is used with `SOL_ALL_SAFETIES_ON`,
+`vcpkg-configuration.overlay-ports`, so CI and local builds use it the same way): Lua 5.5.1 from lua.org compiled as
+C++ (Lua errors are C++ exceptions and unwind destructors; ADR [0019](decisions/0019-lua-version-for-1.0.md)), with
+the deterministic settings of the mod sandbox (design `docs/design/mod-api.md` 4.1) added through `LUA_USER_H` and one
+extra source file: fixed string-hash seed (`oa4_lua_newstate`), fixed `table.sort` pivot, `^` by square-and-multiply
+(integer exponents only), Lua's own exact `%a` formatter, `-ffp-contract=off` / `/fp:precise`, `global` a reserved
+word (`LUA_COMPAT_GLOBAL=0`). Lua's own files get four small patches: the pattern matcher and string comparisons
+report their work to the instruction budget, NaN/inf print the same on every C library, and `luaL_Buffer` results are
+regular strings again (5.5 makes them external strings, which the sandbox allocator could not cap or charge). The io, os, debug and
+package libraries are not compiled in at all. sol2 (3.5.0 with vcpkg's Lua 5.5 patch) is used with `SOL_ALL_SAFETIES_ON`,
 `SOL_USING_CXX_LUA` and `SOL_EXCEPTIONS_SAFE_PROPAGATION` (set by the `oa4::scripting` target; include
 `oa4/scripting/sol.hpp`). The sandbox tests (`tests/scripting`) include an escape suite, budget and memory tests
 and `data/determinism.lua`, whose output must equal `data/determinism.expected` byte for byte on every CI platform;

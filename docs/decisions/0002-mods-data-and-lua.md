@@ -18,7 +18,7 @@ and could also break the exact simulation.
    license, supported editions, dependencies, conflicts, load order hints). Rule values are patched against a
    published, validated schema; graphics, sounds, texts and maps can be added or replaced. Mods must not contain
    original game files.
-3. **Lua scripts**: Lua 5.4 embedded via sol2, planned in the architecture from the start. Scripts run in a sandbox:
+3. **Lua scripts**: Lua 5.4 (5.5 since ADR [0019](0019-lua-version-for-1.0.md)) embedded via sol2, planned in the architecture from the start. Scripts run in a sandbox:
    only the API the game offers, no file/network/OS access, integer-only helpers, an instruction budget per call, and
    only at defined hook points (e.g. month start, tax calculation, vehicle arrival). Vanilla has no hooks active.
 4. **Never** native code plugins.

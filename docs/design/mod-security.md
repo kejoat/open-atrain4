@@ -43,7 +43,7 @@ review agent before the M8 exit; this document is its input.
                                                               ├─ maps/<f>/map.json + map files ──(mod_maps, map loader)──> new-game list
                                                               ├─ pictures, sprites, palettes, fonts ──(png_decode, replacements)──> renderer
                                                               ├─ sounds ──(wav, flac, replacements)──> audio
-                                                              └─ scripts/*.lua ──(Sandbox: Lua 5.4 + sol2)──> LuaModHooks (sim), ModsUi (ui)
+                                                              └─ scripts/*.lua ──(Sandbox: Lua 5.5 + sol2)──> LuaModHooks (sim), ModsUi (ui)
                                                                      │ effects (transactional) ──> GameState
                                                                      │ messages, Extras entries, dialogs ──> windows (original font)
                                                                      │ player commands (ui) ──> command layer ──> sim
@@ -128,7 +128,7 @@ but never select glyphs, colours or positions.
 `tests/scripting/sandbox_escape_test.cpp` was re-run on Windows (MSVC debug, ASan) and extended with:
 
 - pattern backtracking, `%b` and back-reference scans and plain `find`, also inside `pcall` loops (F2);
-- `string.format` with `%n`, three-digit widths and precisions, length modifiers (Lua 5.4 refuses all of them);
+- `string.format` with `%n`, three-digit widths and precisions, length modifiers (Lua refuses all of them);
 - error objects with endless `__tostring`, `__index` and `__concat` (never called by the host), a 1 MB error message
   and one with a newline (cut and escaped, F10);
 - deep recursion: plain Lua, through `tostring`/`__tostring`, `__index`, `gsub` callbacks, `pcall`, coroutines and

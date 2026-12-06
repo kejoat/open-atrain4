@@ -1,4 +1,4 @@
-# scripting: the Lua 5.4 sandbox for mod scripts (design docs/design/mod-api.md section 4): one state per mod and
+# scripting: the Lua 5.5 sandbox for mod scripts (design docs/design/mod-api.md section 4): one state per mod and
 # context, library allowlist, mod-local require, instruction budget, memory cap; the Lua API v1 (M8.9): the sim
 # context on the sim's hook dispatch (lua_hooks), the ui context (mods_ui), storage, the API registry that generates
 # docs/modding/lua-api.md. No SDL; a host stub is here for tests. Lua (oa4-lua overlay port, compiled as C++) and

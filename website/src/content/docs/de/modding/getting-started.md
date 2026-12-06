@@ -149,8 +149,18 @@ steht als `on` (mit Ladereihenfolge) oder mit dem Grund, warum er nicht geladen 
 ## Teil 2: ein Lua-Mod (Treuebonus)
 
 Ein Lua-Mod führt ein kleines Skript im Spiel aus. Dieses zahlt alle paar Monate einen Bonus und zeigt eine Meldung.
-Wer noch nie Lua geschrieben hat: Die ersten Kapitel des [Lua-5.4-Handbuchs](https://www.lua.org/manual/5.4/) reichen;
+Wer noch nie Lua geschrieben hat: Die ersten Kapitel des [Lua-5.5-Handbuchs](https://www.lua.org/manual/5.5/) reichen;
 das Skript unten braucht nur `local`, Funktionen, `if` und Rechnen.
+
+:::note[Von Lua 5.4 umsteigen?]
+OpenA4 nutzt **Lua 5.5**. Was auffallen kann: Die Variable einer `for`-Schleife ist schreibgeschützt (zum Ändern
+erst mit `local i = i` kopieren); `global` ist ein reserviertes Wort (keine Variable und kein Feld darf so heißen, und
+die neuen `global`-Deklarationen machen nicht deklarierte Namen zum Fehler); Kommazahlen werden mit allen Stellen
+ausgegeben, die zum Zurücklesen nötig sind (`tostring(1/3)` ist `0.33333333333333331`); `error()` ohne Wert liefert
+die Meldung `<no error object>`; neu ist `table.create`. Die ganze Liste steht (englisch) in
+[scripting.md](https://github.com/kejoat/open-atrain4/blob/main/docs/modding/scripting.md#lua-55-what-changed-from-54);
+`mod check` meldet beide Sprachänderungen mit der Zeile.
+:::
 
 ### 1. `mod.json`
 

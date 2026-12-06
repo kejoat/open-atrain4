@@ -93,11 +93,11 @@ freely, subject to the following restrictions:
 
 ## Lua
 
-Scripting language of mod scripts (Lua 5.4.8, compiled as C++ by the overlay port `cmake/vcpkg-ports/oa4-lua`),
+Scripting language of mod scripts (Lua 5.5.1, compiled as C++ by the overlay port `cmake/vcpkg-ports/oa4-lua`),
 `src/scripting`. <https://www.lua.org/>, MIT licence.
 
 ```
-Copyright (C) 1994-2025 Lua.org, PUC-Rio.
+Copyright (C) 1994-2026 Lua.org, PUC-Rio.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

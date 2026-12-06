@@ -143,8 +143,10 @@ steht als `on` (mit Ladereihenfolge) oder mit dem Grund, warum er nicht geladen 
 ## Teil 2: ein Lua-Mod (Treuebonus)
 
 Ein Lua-Mod führt ein kleines Skript im Spiel aus. Dieses zahlt alle paar Monate einen Bonus und zeigt eine Meldung.
-Wer noch nie Lua geschrieben hat: Die ersten Kapitel des [Lua-5.4-Handbuchs](https://www.lua.org/manual/5.4/) reichen;
-das Skript unten braucht nur `local`, Funktionen, `if` und Rechnen.
+Wer noch nie Lua geschrieben hat: Die ersten Kapitel des [Lua-5.5-Handbuchs](https://www.lua.org/manual/5.5/) reichen;
+das Skript unten braucht nur `local`, Funktionen, `if` und Rechnen. Wer Lua 5.4 kennt: Was sich in 5.5 geändert hat
+(schreibgeschützte `for`-Variablen, das Schlüsselwort `global`, die Ausgabe von Kommazahlen), steht in
+[scripting.md](scripting.md#lua-55-what-changed-from-54).
 
 ### 1. `mod.json`
 

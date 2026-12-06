@@ -80,17 +80,21 @@ flowchart TB
 
 ### 4.1 Build
 
-- **Lua 5.4.x** (ADR 0002; current upstream 5.4.8; Lua 5.5 exists since Dec 2025; 5.4 stays for 1.0, ADR 0019), built **as C++** so Lua
-  errors unwind C++ destructors (`SOL_EXCEPTIONS_SAFE_PROPAGATION` is then valid), through a vcpkg overlay port with
-  these compile definitions (and one small source patch since M8.13: the pattern matcher in `lstrlib.c` reports its
-  steps, see 4.4 and [`mod-security.md`](mod-security.md)):
-  - `luai_makeseed(L)` = a constant: Lua 5.4 otherwise seeds the string hash from `time(NULL)` and three addresses
-    (`lstate.c`), so `pairs()` order over string keys could differ between runs.
+- **Lua 5.5.x** (ADR 0002, version per ADR [0019](../decisions/0019-lua-version-for-1.0.md); 5.5.1), built **as
+  C++** so Lua errors unwind C++ destructors (`SOL_EXCEPTIONS_SAFE_PROPAGATION` is then valid), through a vcpkg
+  overlay port with these settings (and small source patches since M8.13: the pattern matcher in `lstrlib.c` and the
+  string comparisons report their work, see 4.4 and [`mod-security.md`](mod-security.md); NaN/inf are printed the
+  same on every C library; `luaL_Buffer` results are regular strings, not 5.5's external strings, so the allocator
+  caps and charges them):
+  - a constant string-hash seed (`oa4_lua_newstate` passes it to `lua_newstate`): upstream seeds it from `time(NULL)`
+    and an address (`luaL_makeseed`), so `pairs()` order over string keys could differ between runs.
+  - `l_randomizePivot` = 0: `table.sort` keeps equal elements in the same order on every run.
+  - `LUA_COMPAT_GLOBAL=0`: `global` is a reserved word, as the 5.5 manual defines the language.
   - `luai_numpow` = deterministic power: exact for integer exponents (square-and-multiply), error for others.
     `pow()` from the C library is not guaranteed to round the same on MSVC and glibc.
   - strict floating point (`/fp:precise`, `-ffp-contract=off`, never fast-math) so `+ − × ÷` on floats give the same
     bits on both platforms.
-- **sol2** (vcpkg; 3.3.0 or newer, 3.5.0 is packaged by Debian) with `SOL_ALL_SAFETIES_ON` and
+- **sol2** (vcpkg 3.5.0 with vcpkg's Lua 5.5 patch `lua-5.5.diff`, ADR 0019) with `SOL_ALL_SAFETIES_ON` and
   `SOL_EXCEPTIONS_SAFE_PROPAGATION`. All numbers crossing the API are checked by our own range-checked conversions
   (not by implicit casts).
 
@@ -619,7 +623,7 @@ in the sim context, logging never feeds back, and a game with no mods writes exa
 | D6 | Replacement art | (a) indexed PNG, original size and palette; (b) also larger/true-colour art | **(a) in M8**; (b) needs renderer changes and is incompatible with the pixel-exact Classic mode; revisit after 1.0 | **(a) in M8**. Long-term goal after 1.0: replacement art in larger sizes and true-colour/limited-palette PNG for mod-friendliness, keeping pixel-perfect presentation (integer scaling, exact output in Classic mode) |
 | D7 | New content records (vehicle models, buildings, news events beyond the original tables) | (a) values only; (b) new records, saves "remake only" | **(a) in M8**; (b) as a later milestone with its own design (sidecar tables, UI lists) | **(a)**, as recommended |
 | D8 | Lua script licence vs AGPL (ADR 0017) | (a) say nothing; (b) state that the mod API is an interface and mods (scripts + data) may use any licence; (c) require AGPL-compatible licences | **(b)**, written into `docs/modding/` and the contributor docs; needs your decision as licence holder | **(b)**, as recommended: the mod API is an interface, mods may use any licence; to be written into `docs/modding/` and the contributor docs |
-| D9 | Lua version | (a) 5.4 (ADR 0002); (b) 5.5 (released Dec 2025) | **(a)**: sol2 and vcpkg support are proven for 5.4; re-check after 1.0 | **(a) Lua 5.4**; Lua 5.5 re-checked 2026-12-06: stay on 5.4 for 1.0, move to 5.5 after 1.0 as a new major Lua API (ADR [0019](../decisions/0019-lua-version-for-1.0.md)) |
+| D9 | Lua version | (a) 5.4 (ADR 0002); (b) 5.5 (released Dec 2025) | **(a)**: sol2 and vcpkg support are proven for 5.4; re-check after 1.0 | **(a) Lua 5.4**, then re-checked 2026-12-06: **(b) Lua 5.5 for 1.0** (owner, issue #52; trial port clean on all compilers, ADR [0019](../decisions/0019-lua-version-for-1.0.md)) |
 | D10 | Zip reader | (a) miniz (small, MIT); (b) libzip; (c) minizip-ng | **(b) libzip** (BSD-3-Clause): libzip, minizip-ng and miniz are all actively maintained and permissively licensed; libzip is preferred for its steady maintenance and safe handling of untrusted zips (mods are untrusted input); via vcpkg | **(b) libzip** (BSD-3), decided |
 | D11 | Sample mods' themes | e.g. data: "cheaper buses" (rule patch + own texts); Lua: "monthly subsidy" (pays a set amount on the 1st when cash is low, message box, setting for the amount) | as proposed; also good first content for `docs/modding/` | as proposed |
 | D12 | HTTPS and signature libraries for the mod index (post-1.0) | HTTPS: (a) libcurl; (b) cpp-httplib; (c) platform APIs. Ed25519/BLAKE2b: (a) libsodium; (b) Monocypher; (c) OpenSSL 3 | **libcurl + libsodium** ([`mod-index.md`](mod-index.md) section 9) | **libcurl (curl licence) + libsodium (ISC)**, both via vcpkg, static; decided 2026-12-05 |
@@ -627,7 +631,8 @@ in the sim context, logging never feeds back, and a game with no mods writes exa
 ## 11. Sources
 
 - Lua versions and releases: <https://lua.org/versions.html>
-- Lua 5.4 `lstate.c` (`luai_makeseed`): <https://github.com/lua/lua/blob/v5.4.7/lstate.c>; seed override discussion:
+- Lua 5.5 `lauxlib.c` (`luaL_makeseed`, the seed argument of `lua_newstate`): <https://www.lua.org/manual/5.5/manual.html#lua_newstate>;
+  5.4's `lstate.c` (`luai_makeseed`): <https://github.com/lua/lua/blob/v5.4.7/lstate.c>; seed override discussion:
   <https://lua-users.org/lists/lua-l/2020-03/msg00073.html>
 - sol2 safety and exceptions: <https://sol2.readthedocs.io/en/latest/safety.html>,
   <https://sol2.readthedocs.io/en/latest/exceptions.html>
