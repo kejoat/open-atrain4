@@ -15,7 +15,7 @@ workflow creates a **draft** and never publishes anything by itself.
 | Version number | `project(OpenA4 VERSION x.y.z)` in `CMakeLists.txt`, the only place; `--version`, title corner, logs, crash reports, saves and package names follow it |
 | Release notes | `scripts/release/changelog.py`: the Conventional Commits since the previous `v*` tag, grouped (breaking changes, features, fixes, performance, documentation; `--all` adds build/CI/test/style/chore). Standard library only, tests in `scripts/release/test_changelog.py` |
 | Packages | `.github/workflows/package.yml` (reusable): Windows installer and AppImage, each smoke-tested |
-| Draft release | `.github/workflows/release.yml`, only on a pushed `v*` tag: version check, game-data guard, release notes, packages, `SHA256SUMS.txt`, draft release |
+| Draft release | `.github/workflows/release.yml`, on a pushed `v*` tag (or a manual dry run): version check, game-data guard, release notes, packages, `SHA256SUMS.txt`, draft release |
 | Download page | the website's install page, `website/src/content/docs/remake/install.mdx` and `de/remake/install.mdx` |
 
 Commit subjects follow Conventional Commits (`type(scope): text`, types `feat fix perf docs refactor build ci test
@@ -35,6 +35,21 @@ Subjects that do not follow the convention still appear, under "Other changes".
 - [ ] Lua version as decided (ADR [0019](decisions/0019-lua-version-for-1.0.md): 5.5 for 1.0, overlay port on the
       newest 5.5.x).
 - [ ] No open security findings ([`design/mod-security.md`](design/mod-security.md)).
+
+### Dry run (any time, no tag)
+
+`release.yml` also has a manual trigger that runs every step except creating the draft release. The version check
+compares against the CMake version, the notes cover everything up to the run's commit, and the packages, the notes and
+`SHA256SUMS.txt` stay as workflow artifacts (`release-notes`, `openA4-windows-installer`, `openA4-linux-appimage`,
+`release-dry-run`). Run it before tagging and look at the artifacts and the step summary:
+
+```powershell
+gh workflow run release.yml --ref main -f dry_run=true
+```
+
+A manual run with `dry_run=false` is refused; only a pushed `v*` tag creates a draft. Release builds always run on
+GitHub-hosted runners (signing needs them): `release.yml` calls `package.yml` without its self-hosted inputs, so the
+`USE_SELF_HOSTED*` repository variables of `ci.yml` do not apply. Check workflow files with actionlint before pushing.
 
 ### 2. Version bump (branch, like every change)
 

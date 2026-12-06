@@ -3,11 +3,22 @@
 # smoke-tests both packages through package.yml, writes the release notes from the Conventional Commits since the
 # previous tag and creates a DRAFT release with the packages and their SHA-256 sums attached. Publishing the draft is
 # a manual step on GitHub; nothing here publishes, uploads elsewhere or pushes.
+# Dry run (workflow_dispatch, input dry_run, default true): every step except creating the draft release; the version
+# check compares against the CMake version instead of a tag, the notes cover everything up to the run's commit, and
+# the notes, packages and SHA256SUMS.txt stay as workflow artifacts. A dispatch with dry_run=false is refused: drafts
+# come only from a pushed tag. Release builds always use GitHub-hosted runners (signing, docs/release.md): package.yml
+# is called without its self-hosted inputs, so the USE_SELF_HOSTED* switches of ci.yml do not reach it.
 name: Release
 
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run: build everything, create no draft release (a tag push is the only way to a draft)"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -22,6 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
       prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v7
@@ -30,10 +42,22 @@ jobs:
       - id: version
         name: Tag = CMake project version
         env:
-          TAG: ${{ github.ref_name }}
+          REF_NAME: ${{ github.ref_name }}
+          DISPATCH: ${{ github.event_name == 'workflow_dispatch' }}
+          DRY_RUN: ${{ inputs.dry_run }}
         run: |
           # The one place of the version is project(OpenA4 VERSION x.y.z) in CMakeLists.txt (ADR 0018).
           cmake_version="$(sed -nE 's/^[[:space:]]*VERSION[[:space:]]+([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' CMakeLists.txt | head -1)"
+          if [ "$DISPATCH" = true ]; then
+            if [ "$DRY_RUN" != true ]; then
+              echo "::error::a manual run is a dry run only; push a v* tag to create a draft release (docs/release.md)"; exit 1
+            fi
+            TAG="v$cmake_version" # dry run: the CMake version stands in for the tag
+            echo "::notice::dry run for $TAG (ref $REF_NAME); no draft release will be created"
+          else
+            TAG="$REF_NAME"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           if [[ ! "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)(-[0-9A-Za-z.-]+)?$ ]]; then
             echo "::error::tag '$TAG' is not v<major>.<minor>.<patch> or v<major>.<minor>.<patch>-<pre-release>"; exit 1
           fi
@@ -52,9 +76,12 @@ jobs:
         run: python3 -I scripts/ci/check_no_game_data.py --all --verbose
       - name: Release notes from the Conventional Commits
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ steps.version.outputs.tag }}
+          DISPATCH: ${{ github.event_name == 'workflow_dispatch' }}
         run: |
-          python3 -I scripts/release/changelog.py --to "$TAG" --version "${TAG#v}" --output release-notes.md --verbose
+          # dry run: the tag does not exist, so the notes run up to the checked-out commit
+          to="$TAG"; if [ "$DISPATCH" = true ]; then to=HEAD; fi
+          python3 -I scripts/release/changelog.py --to "$to" --version "${TAG#v}" --output release-notes.md --verbose
           cat release-notes.md
       - uses: actions/upload-artifact@v7
         with:
@@ -99,10 +126,24 @@ jobs:
           ls -l
           sha256sum OpenA4-*-setup-x64.exe OpenA4-*-x86_64.AppImage > SHA256SUMS.txt
           cat SHA256SUMS.txt
+      - name: Dry run summary
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          echo "dry run: no draft release created. Files that would be attached:"
+          ls -l dist
+          { echo "### Release dry run"; echo; echo '```'; cat dist/SHA256SUMS.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: release-dry-run
+          path: dist/SHA256SUMS.txt
+          retention-days: 7
+          if-no-files-found: error
       - name: Create the draft release (never published here)
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.prepare.outputs.tag }}
           PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
         run: |
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
