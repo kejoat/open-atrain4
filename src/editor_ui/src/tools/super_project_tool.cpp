@@ -61,6 +61,29 @@ std::vector<editor::Command> SuperProjectTool::click_commands(const editor::Docu
     return out;
 }
 
+SuperProjectPreview SuperProjectTool::preview(const editor::Document& doc, render::Point cell) const {
+    SuperProjectPreview out;
+    const SuperProjectSettings& s = settings_;
+    const auto p = tr::pick_through_cell(doc.network().tables, s.flag, cell.x, cell.y);
+    if (!p) {
+        return out;
+    }
+    const tr::PickPreview pv = tr::project_preview(doc.network(), s.project, s.flag, p->x, p->y);
+    out.level = pv.level;
+    out.track_level = pv.cell_level + 1;
+    for (const tr::PreviewCell& c : pv.cells) {
+        const render::Point at{c.x, c.y};
+        if (c.blocked_l || c.blocked_l1) {
+            out.blocked.push_back(at);
+        } else if (c.stall) {
+            out.stall.push_back(at);
+        } else {
+            out.free.push_back(at);
+        }
+    }
+    return out;
+}
+
 std::optional<editor::Command> SuperProjectTool::ui_panel(Lang lang, const editor::Document* doc) {
     SuperProjectSettings& s = settings_;
     ImGui::TextWrapped("%s", pick(kHint, lang));

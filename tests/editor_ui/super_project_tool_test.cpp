@@ -2,6 +2,7 @@
 // (one undo step, also when it replaces a set project), the right button clears it, rows without a pick are refused.
 #include "oa4/editor_ui/super_project_tool.hpp"
 
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 
 #include "../sim/build_test_util.hpp"
@@ -67,4 +68,42 @@ TEST_CASE("super project tool: click sets, a second click replaces, right click 
     // Rows 0..5 have no pick.
     CHECK_FALSE(shell.super_project_click({50, 3}));
     CHECK(doc.history().cursor() == base + 3);
+}
+
+TEST_CASE("super project tool: the cursor shows the ghost line, red where the level rule fails (SP.4)",
+          "[editor_ui][project]") {
+    const auto res = resources();
+    editor_ui::EditorShell shell(res, {.autosave = false});
+    shell.new_blank(1);
+    auto& doc = *shell.document();
+    shell.set_tool(editor_ui::Tool::super_project);
+    auto& tool = shell.super_project_tool();
+    tool.settings() = {.project = 1, .flag = 1, .state = 2, .cells = 0};
+    const auto hash = doc.state_hash();
+
+    const editor_ui::SuperProjectPreview p = tool.preview(doc, {30, 6});
+    REQUIRE(p.level > 0);
+    CHECK(p.track_level == p.level + 1);
+    CHECK(p.free.size() > 100);
+    CHECK(p.blocked.empty());
+    CHECK(doc.state_hash() == hash);                 // pure
+    CHECK(tool.preview(doc, {30, 3}).free.empty());  // rows 0..5 have no pick
+
+    shell.set_canvas({640, 480});
+    shell.view().centre_on({40, 20});
+    shell.set_cursor(Point{30, 6});
+    const auto shapes = shell.overlay_shapes();
+    CHECK(std::ranges::count_if(shapes, [](const auto& s) { return s.kind == editor_ui::OverlayKind::brush; }) >=
+          static_cast<std::ptrdiff_t>(p.free.size()));
+
+    // A finished Schwebebahn from (30, 6); the HGV line of d = 3 from (90, 6) crosses it (both levels taken there).
+    REQUIRE(shell.super_project_click({30, 6}));
+    tool.settings() = {.project = 0, .flag = 0, .state = 0, .cells = 0};
+    const editor_ui::SuperProjectPreview q = tool.preview(doc, {90, 6});
+    CHECK(q.level == -1);
+    CHECK_FALSE(q.blocked.empty());
+    shell.set_cursor(Point{90, 6});
+    const auto crossed = shell.overlay_shapes();
+    CHECK(std::ranges::count_if(crossed, [](const auto& s) { return s.kind == editor_ui::OverlayKind::marker; }) >=
+          static_cast<std::ptrdiff_t>(q.blocked.size()));
 }

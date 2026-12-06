@@ -2,7 +2,8 @@
 // The Super Project tool of the editor shell (SP.2, docs/design/super-project.md 3): a click on a map cell picks the
 // line through it (the allowed start found by walking back against the direction, super-projects.md 9) and sets the
 // chosen project there with the chosen stage (state 0 / 1 with k cells / 2 finished) through set_super_project; a
-// project already set is cleared first (one undo step for both). The right button clears the chosen project.
+// project already set is cleared first (one undo step for both). The right button clears the chosen project. The
+// cursor shows the line a click would set (SP.4 ghost line, preview()).
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -24,9 +25,22 @@ struct SuperProjectSettings {
     std::int32_t cells = 5;    // state 1: cells built
 };
 
+// SP.4 ghost line of the tool (sim::transport::project_preview, the same rules as the game): the cells of the line
+// through the cursor from its start to the map edge, split by validity.
+struct SuperProjectPreview {
+    std::int32_t level = -1;             // project_level; -1 = refused
+    std::int32_t track_level = -1;       // level the cells are drawn on: the preview's cell level + 1 (the track)
+    std::vector<render::Point> free;     // passes the level test
+    std::vector<render::Point> blocked;  // fails it at L or L + 1 (red)
+    std::vector<render::Point> stall;    // passes it, but the build step would wait there
+};
+
 class SuperProjectTool {
 public:
     [[nodiscard]] SuperProjectSettings& settings() noexcept { return settings_; }
+
+    // The ghost line of a click on `cell` (empty when the cell has no pick). Pure: the document is not changed.
+    [[nodiscard]] SuperProjectPreview preview(const editor::Document& doc, render::Point cell) const;
 
     // The commands of a click on `cell` (empty when the cell has no pick: rows 0..5, 127).
     [[nodiscard]] std::vector<editor::Command> click_commands(const editor::Document& doc, render::Point cell,

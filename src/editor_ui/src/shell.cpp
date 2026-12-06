@@ -768,6 +768,20 @@ std::vector<OverlayShape> EditorShell::overlay_shapes() const {
             out.push_back({.kind = p.ok ? OverlayKind::selection : OverlayKind::marker, .diamond = diamond(start)});
         }
     }
+    if (tool_ == Tool::super_project && cursor_ && overlays_.enabled && overlays_.brush) {
+        // SP.4 ghost line: the line a click would set, on its track level; cells that fail the level rule in the
+        // marker colour, cells where the build step would wait in the selection colour.
+        const SuperProjectPreview p = super_project_.preview(*doc_, *cursor_);
+        const auto add = [&](OverlayKind kind, const std::vector<render::Point>& cells) {
+            for (const render::Point c : cells) {
+                out.push_back({.kind = kind,
+                               .diamond = render::cell_diamond(view_.viewport(), doc_->map().mh, c, p.track_level)});
+            }
+        };
+        add(OverlayKind::brush, p.free);
+        add(OverlayKind::selection, p.stall);
+        add(OverlayKind::marker, p.blocked);
+    }
     if (tool_ == Tool::vehicle && cursor_ && overlays_.enabled && overlays_.brush) {
         // The dry run of the click: the clicked cell (brush colour, or the marker colour when refused) and the selected
         // vehicle's cars (selection colour).
