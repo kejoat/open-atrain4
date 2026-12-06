@@ -233,8 +233,8 @@ private:
         }
     }
 
-    // The panel's rows: ABLÖSE (the buy-out of `pick`: the stored valid pick or the hovered estimate, 0 without one) and
-    // MIT ABLÖSE (the window's total plus it: what ACCEPT books).
+    // The panel's rows: ABLÖSE (the buy-out of `pick`: the stored valid pick or the hovered estimate, 0 without one)
+    // and MIT ABLÖSE (the window's total plus it: what ACCEPT books).
     void draw_panel(WindowContext& ctx, std::int32_t total, std::optional<LinePick> pick) const {
         const sim::SuperProject& r = record(ctx);
         const ui::FmtFonts& fonts = ctx.desktop().resources().fonts;
