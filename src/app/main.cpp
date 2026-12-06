@@ -54,6 +54,7 @@
 #include "oa4/platform/frame_pacer.hpp"
 #include "oa4/platform/platform.hpp"
 #include "oa4/platform/window.hpp"
+#include "oa4/render/edge_fill.hpp"
 #include "oa4/render/map_view.hpp"
 #include "oa4/render/scaling.hpp"
 #include "oa4/ui/tile_picture.hpp"
@@ -114,6 +115,7 @@ void print_usage(std::FILE* stream) {
         "  --speed <0..80>     game speed (Spieltakt) for this run\n"
         "  --save-slot <slot>  after --frames: save into slot 1..10 (smoke tests)\n"
         "  --shot <file.png>   write the last frame's canvas to a PNG (game data: keep it out of git)\n"
+        "  --window-shot <png> the last frame as the window shows it (canvas scaled, title edge fill in the bars)\n"
         "  --press <name>      one frame before the end of --frames, act as if a button was clicked (screenshots):\n"
         "                      system, sales, report, subsidiaries, growth, stocks, bank, trains, build, project,\n"
         "                      options, bugfixes, tweaks, mods, info, speed, pause, or a window of the window\n"
@@ -159,6 +161,7 @@ struct Options {
     unsigned save_slot = 0;
     std::optional<int> speed;
     fs::path shot;
+    fs::path window_shot;
     std::uint16_t press = 0;
     std::string press_window;  // --press with a window registry name (windows/registry.hpp)
     std::uint64_t frames = 0;
@@ -269,6 +272,8 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
             o.speed = s;
         } else if (take_option("--shot", args, i, v, error)) {
             o.shot = fs::path{v};
+        } else if (take_option("--window-shot", args, i, v, error)) {
+            o.window_shot = fs::path{v};
         } else if (take_option("--press", args, i, v, error)) {
             namespace c = oa4::app::code;
             namespace sm = oa4::ui::system_menu;
@@ -678,6 +683,7 @@ public:
             if (flat) {
                 composer_.flatten(rgba, where_.scale, flat_changed_);
             }
+            update_edge_fill(window);
             const auto after_convert = std::chrono::steady_clock::now();
             window.begin_ui_frame();
             if (app_.on_title_screen() && !app_.video_playing()) {
@@ -728,6 +734,17 @@ public:
             oa4::formats::write_png_rgba(opts_.shot, static_cast<std::uint32_t>(rgba.size.w),
                                          static_cast<std::uint32_t>(rgba.size.h), rgba.bytes);
             OA4_LOG_INFO("app", "last frame {}x{} written to {}", rgba.size.w, rgba.size.h, opts_.shot.string());
+        }
+        if (!opts_.window_shot.empty()) {
+            oa4::render::Rgba32Image shown;
+            oa4::render::compose_window(edge_fill_shown_, rgba, window.pixel_size(), where_, shown);
+            for (std::size_t i = 3; i < shown.bytes.size(); i += 4) {
+                shown.bytes[i] = 0xFF;
+            }
+            oa4::formats::write_png_rgba(opts_.window_shot, static_cast<std::uint32_t>(shown.size.w),
+                                         static_cast<std::uint32_t>(shown.size.h), shown.bytes);
+            OA4_LOG_INFO("app", "last window frame {}x{} written to {}", shown.size.w, shown.size.h,
+                         opts_.window_shot.string());
         }
         if (const oa4::app::GameSession* s = app_.session()) {
             const auto& st = s->state();
@@ -801,6 +818,21 @@ private:
         composer_.compose(app_.framebuffer(), hd,
                           {.base = &outside, .window = window, .window_areas = layers.window_areas}, rgba);
         return true;
+    }
+
+    // The title edge fill (render/edge_fill.hpp) for the bars of this frame, in the canvas's screen palette so a
+    // palette change reaches both; black bars (and the memory freed) whenever the app offers no picture.
+    void update_edge_fill(oa4::platform::Window& window) {
+        edge_fill_shown_ = nullptr;
+        if (const oa4::formats::IndexedImage* picture = app_.edge_fill_picture()) {
+            if (const oa4::formats::Palette* palette = find_palette(app_.palette_layers().screen)) {
+                edge_fill_shown_ =
+                    edge_fill_.update(*picture, *palette, window.pixel_size(), where_, oa4::app::kTitleEdgeBand);
+            }
+        } else {
+            edge_fill_.clear();
+        }
+        window.set_backdrop(edge_fill_shown_, edge_fill_.generation());
     }
 
     Point to_canvas(float x, float y) const {
@@ -938,6 +970,8 @@ private:
     std::vector<oa4::render::Rect> flat_changed_;  // parts of the HD window picture drawn again this frame
     bool hd_composed_ = false;                     // the last convert_frame() went through composer_
     oa4::render::Presentation where_{};
+    oa4::render::EdgeFill edge_fill_;                            // title edge fill of the bars
+    const oa4::render::Rgba32Image* edge_fill_shown_ = nullptr;  // this frame's fill, null = black bars
     bool running_ = true;
     bool overlay_ = false;
     bool mouse_inside_ = false;
@@ -1121,7 +1155,8 @@ int run_game(const Options& given, const oa4::app::UserDirs& dirs, const std::st
     }
     if (o.classic) {
         settings.extras.classic_canvas = true;
-        settings.extras.ghost_preview = false;  // the vanilla reference keeps the original cursor
+        settings.extras.ghost_preview = false;    // the vanilla reference keeps the original cursor
+        settings.extras.title_edge_fill = false;  // and black bars
     }
     if (o.zoom != 0) {
         settings.zoom = o.zoom;
@@ -1164,6 +1199,7 @@ int run_game(const Options& given, const oa4::app::UserDirs& dirs, const std::st
         settings = oa4::app::load_settings(dirs.config_file(), found);  // the editor stores its UI scale there
         settings.extras.classic_canvas = settings.extras.classic_canvas || o.classic;
         settings.extras.ghost_preview = settings.extras.ghost_preview && !o.classic;
+        settings.extras.title_edge_fill = settings.extras.title_edge_fill && !o.classic;
         settings.fullscreen = window.fullscreen();
         title_opts.new_game.clear();
         title_opts.no_intro = true;
@@ -1173,6 +1209,7 @@ int run_game(const Options& given, const oa4::app::UserDirs& dirs, const std::st
         title_opts.speed.reset();
         title_opts.save_slot = 0;
         title_opts.shot.clear();
+        title_opts.window_shot.clear();
         title_opts.frames = 0;
     }
     return result;

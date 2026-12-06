@@ -472,6 +472,21 @@ bool GameApp::wants_classic_canvas() const noexcept {
     return screen_ == Screen::title || settings_.extras.classic_canvas;
 }
 
+const formats::IndexedImage* GameApp::edge_fill_picture() {
+    if (!settings_.extras.title_edge_fill || screen_ != Screen::title || !desk_ || video_ || picture_show_.is_open() ||
+        palette_override_) {
+        return nullptr;
+    }
+    ui::PictureSource* pictures = desk_->resources().pictures;
+    const formats::IndexedImage* p = pictures != nullptr ? pictures->picture(kIntroPicture) : nullptr;
+    const render::Size classic{ui::kClassicScreen.w, ui::kClassicScreen.h};
+    if (p == nullptr || canvas_.size() != classic ||
+        render::Size{static_cast<std::int32_t>(p->width), static_cast<std::int32_t>(p->height)} != classic) {
+        return nullptr;
+    }
+    return p;
+}
+
 ui::InputRouter& GameApp::input() {
     return desk_ ? desk_->input() : idle_input_;
 }

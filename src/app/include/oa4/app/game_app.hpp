@@ -37,6 +37,7 @@
 #include "oa4/app/windows/system_services.hpp"
 #include "oa4/app/windows/window_manager.hpp"
 #include "oa4/render/camera.hpp"
+#include "oa4/render/edge_fill.hpp"
 #include "oa4/render/framebuffer.hpp"
 #include "oa4/render/hd_canvas.hpp"
 #include "oa4/render/hd_map.hpp"
@@ -120,6 +121,11 @@ struct AppConfig {
 
 enum class Screen : std::uint8_t { title, map };
 
+// The outer strip of OVER05 that is mirrored into the bars (source pixels): the logo spans x 191..450, y 175..373, so
+// min(191, 639 - 450) - 10 = 179 columns and min(175, 479 - 373) - 10 = 96 rows keep 10 pixels away from it (the A2
+// mockup, owner decision 2026-12-06).
+inline constexpr render::EdgeBand kTitleEdgeBand{179, 96};
+
 // Map-screen event codes (ui.md 1, 4.3).
 namespace code {
 inline constexpr std::uint16_t trains = 0x80;
@@ -153,6 +159,11 @@ public:
 
     // The title screen is always the Classic 640x480 canvas; the map screen too with the Classic extra.
     [[nodiscard]] bool wants_classic_canvas() const noexcept;
+    // The picture whose edges fill the bars around the canvas (Optionen > TITELRAND FUELLEN, render/edge_fill.hpp,
+    // band kTitleEdgeBand, converted through palette_layers().screen): OVER05 while the title screen shows it, the
+    // System menu, its windows and messages included. Null (black bars) with the extra off, on the map screen, while
+    // a video plays, during a picture show or a window with its own palette, and when the picture is not 640x480.
+    [[nodiscard]] const formats::IndexedImage* edge_fill_picture();
     [[nodiscard]] bool on_title_screen() const noexcept { return screen_ == Screen::title; }
     // Sets the canvas size (at least 640x480). The first call shows the title screen; a change rebuilds the screen
     // (open menus and windows are closed).

@@ -115,6 +115,7 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
     {"BAUVORSCHAU", "BUILD PREVIEW"},
     {"HIER NICHT MÖGLICH.", "NOT POSSIBLE HERE."},
     {"PROJEKT AUF KARTE", "PROJECT ON MAP"},
+    {"TITELRAND FÜLLEN", "FILL TITLE EDGES"},
 }};
 
 }  // namespace

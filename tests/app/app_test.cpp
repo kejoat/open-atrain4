@@ -1907,9 +1907,12 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     click(a, {o.x + 198 + 20, o.y + 209 + 15 + 5});
     CHECK(a.settings().extras.classic_canvas);
     CHECK_FALSE(a.settings().extras.ghost_preview);
+    CHECK_FALSE(a.settings().extras.title_edge_fill);  // and the title edge fill: black bars
+    CHECK(a.edge_fill_picture() == nullptr);
     click(a, {o.x + 198 + 93 + 20, o.y + 209 + 15 + 5});
     CHECK_FALSE(a.settings().extras.classic_canvas);
     CHECK(a.settings().extras.ghost_preview);
+    CHECK(a.settings().extras.title_edge_fill);
 
     // The arrow below the track moves the list one row down: sections 2..7 (smooth / edge, wheel / drag, build
     // preview / auto-connect of slopes).
@@ -1924,20 +1927,27 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK_FALSE(a.settings().extras.auto_connect);
     click(a, {o.x + 198 + 20, o.y + 298 + 5});  // auto-connect of slopes ON
     CHECK(a.settings().extras.auto_connect);
-    // The wheel over the list scrolls it too: one more row shows the last row, the super project on the main map
-    // (SP.4) and the rule-changing build over.
-    a.wheel(0, -1, false, {o.x + 100, o.y + 250});
+    // The wheel over the list scrolls it too: two more rows show the super project on the main map (SP.4), the title
+    // edge fill and, alone in the last row, the rule-changing build over.
+    a.wheel(0, -2, false, {o.x + 100, o.y + 250});
     a.wheel(0, -3, false, {o.x + 100, o.y + 250});  // kept at the end
     a.input().mouse_move({620, 470});
     a.frame(0);
-    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 298 + 2}) == 0xCB);            // project on the map off (default)
-    CHECK(fb.at({o.x + 198 + 93 + 2, o.y + 298 + 2}) == 0xCB);          // build over off
+    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 261 + 2}) == 0xCB);            // project on the map off (default)
+    CHECK(fb.at({o.x + 198 + 2, o.y + 261 + 2}) == 0xCB);               // title edge fill on (default)
+    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 298 + 2}) == 0xCB);            // build over off
     CHECK(fb.at({o.x + 387 + 6, o.y + 294 - 2}) == ui::colour::white);  // the thumb at the bottom
     CHECK_FALSE(a.settings().extras.project_map);
     CHECK_FALSE(a.settings().extras.build_over);
-    click(a, {o.x + 8 + 20, o.y + 298 + 5});  // project on the map ON (section 8, left button)
+    CHECK(a.settings().extras.title_edge_fill);
+    click(a, {o.x + 8 + 20, o.y + 261 + 5});  // project on the map ON (section 8, left button)
     CHECK(a.settings().extras.project_map);
-    click(a, {o.x + 198 + 20, o.y + 298 + 5});  // build over ON (section 9, left button)
+    click(a, {o.x + 198 + 93 + 20, o.y + 261 + 5});  // title edge fill OFF (section 9, right button)
+    CHECK_FALSE(a.settings().extras.title_edge_fill);
+    CHECK(a.edge_fill_picture() == nullptr);
+    click(a, {o.x + 198 + 20, o.y + 261 + 5});  // and ON again
+    CHECK(a.settings().extras.title_edge_fill);
+    click(a, {o.x + 8 + 20, o.y + 298 + 5});  // build over ON (section 10, left button)
     CHECK(a.settings().extras.build_over);
     CHECK(a.settings().extras.auto_connect);
     a.wheel(0, 5, false, {o.x + 100, o.y + 250});  // back to the top: the language row again
@@ -2403,6 +2413,63 @@ TEST_CASE("settings: the ghost preview (P2) is on in the remake, off in the Clas
     CHECK_FALSE(read(R"({"extras":{"classic_canvas":true}})"));
     CHECK(read(R"({"extras":{"classic_canvas":true,"ghost_preview":true}})"));
     CHECK_FALSE(read(R"({"extras":{"ghost_preview":false}})"));
+}
+
+TEST_CASE("settings: the title edge fill is on in the remake, off in the Classic reference, and persists",
+          "[app][settings][edge_fill]") {
+    const fs::path dir = temp_dir("edge_fill_settings");
+    bool found = false;
+    CHECK(app::Settings{}.extras.title_edge_fill);
+    app::Settings s;
+    s.extras.title_edge_fill = false;
+    REQUIRE(app::save_settings(dir / "openA4.json", s, nullptr));
+    CHECK(app::load_settings(dir / "openA4.json", found) == s);
+    const auto read = [&](const char* json) {
+        {
+            std::ofstream out(dir / "old.json");
+            out << json;
+        }
+        return app::load_settings(dir / "old.json", found).extras.title_edge_fill;
+    };
+    CHECK(read(R"({"extras":{}})"));
+    CHECK_FALSE(read(R"({"extras":{"classic_canvas":true}})"));
+    CHECK(read(R"({"extras":{"classic_canvas":true,"title_edge_fill":true}})"));
+    CHECK_FALSE(read(R"({"extras":{"title_edge_fill":false}})"));
+}
+
+TEST_CASE("title edge fill: the title picture while the title shows it; the canvas is the same with it on or off",
+          "[app][edge_fill]") {
+    const auto title_canvas = [](bool fill, bool& has_picture) {
+        Fixture fx;
+        app::Settings settings;
+        settings.extras.title_edge_fill = fill;
+        app::GameApp a(fx.resources(), fx.config(), settings);
+        a.set_canvas({640, 480});
+        a.frame(0);
+        const formats::IndexedImage* picture = a.edge_fill_picture();
+        has_picture = picture != nullptr;
+        if (picture != nullptr) {
+            // The fake's OVER05 itself (index 20 everywhere), not the canvas with the menu on it.
+            CHECK(picture->width == 640);
+            CHECK(picture->height == 480);
+            CHECK(std::ranges::all_of(picture->pixels, [](std::uint8_t i) { return i == 20; }));
+        }
+        const auto px = a.framebuffer().pixels();
+        std::vector<std::uint8_t> out(px.begin(), px.end());
+        // The map screen never fills its bars.
+        REQUIRE(a.new_game(0));
+        a.set_canvas({800, 600});
+        a.frame(0);
+        CHECK(a.edge_fill_picture() == nullptr);
+        return out;
+    };
+    bool on = false;
+    bool off = true;
+    const std::vector<std::uint8_t> with_fill = title_canvas(true, on);
+    const std::vector<std::uint8_t> without = title_canvas(false, off);
+    CHECK(on);
+    CHECK_FALSE(off);
+    CHECK(with_fill == without);  // the fill only touches the window bars, never a canvas pixel
 }
 
 TEST_CASE("map wheel: zooms between full and half size, scroll mode and the Classic canvas do not",

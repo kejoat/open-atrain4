@@ -115,6 +115,7 @@ enum class Text : std::uint8_t {
     ghost_preview,     // P2: Optionen caption
     ghost_refused,     // P2: reason box when the refusal has no message of the original
     project_map,       // SP.4: Optionen caption (super-project pick on the main map)
+    title_edge_fill,   // Optionen caption: the title picture's edges fill the bars (render/edge_fill.hpp)
     count_,
 };
 
