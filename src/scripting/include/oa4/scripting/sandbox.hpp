@@ -44,6 +44,7 @@ struct Limits {
     std::uint64_t instruction_budget = 10'000'000;           // per call (design 4.4)
     std::size_t memory_cap = std::size_t{64} * 1024 * 1024;  // per state, bytes
     int max_errors = 3;                                      // D5: suspend after this many script errors
+    std::size_t max_string = std::size_t{1} * 1024 * 1024;   // longest Lua string, bytes (longer: memory abort)
 };
 
 // Returns the text of a file of the same mod package (path relative to the package root, '/' separated, e.g.

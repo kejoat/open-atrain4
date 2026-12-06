@@ -44,11 +44,23 @@ void* allocate(void* user, void* ptr, std::size_t old_size, std::size_t new_size
     }
     const bool is_retry = impl.memory_refusal_pending && ptr == impl.refused_ptr && old_size == impl.refused_old &&
                           new_size == impl.refused_new;
-    if (new_size > old_bytes) {
+    // A new string object (old_size is then its type tag). Strings are capped by length (max_string), so no single
+    // VM instruction or C function copies, compares or scans more than that, and long ones are charged below.
+    const bool new_string = ptr == nullptr && old_size == LUA_TSTRING;
+    std::size_t string_length = 0;
+    if (new_string) {
+        impl.last_string_bytes = new_size;
+        string_length = new_size > impl.string_header + 1 ? new_size - impl.string_header - 1 : 0;
+    }
+    const bool too_long = new_string && string_length > impl.config.limits.max_string;
+    if (too_long || new_size > old_bytes) {
         const bool final_abort = impl.abort == Abort::memory && !impl.memory_refusal_pending;
         const std::size_t limit = impl.config.limits.memory_cap + (final_abort ? kUnwindReserve : 0);
-        const std::size_t grow = new_size - old_bytes;
-        if (impl.used > limit || grow > limit - impl.used) {
+        const std::size_t grow = new_size > old_bytes ? new_size - old_bytes : 0;
+        if (too_long || impl.used > limit || grow > limit - impl.used) {
+            if (too_long && impl.abort == Abort::none) {
+                impl.refused_string = string_length;
+            }
             if (is_retry) {
                 impl.memory_refusal_pending = false;  // the emergency GC did not help: final
             } else if (impl.abort == Abort::none) {
@@ -66,6 +78,12 @@ void* allocate(void* user, void* ptr, std::size_t old_size, std::size_t new_size
         return nullptr;  // the system is out of memory: Lua raises a memory error, reported as such
     }
     impl.used = impl.used - old_bytes + new_size;
+    if (new_string && string_length >= kChargedStringBytes) {
+        // Filling the string (concatenation, string.sub/upper/format/..., print) is work the count hook cannot see.
+        // The allocator cannot raise: the next count-hook check ends the call if this used up the budget.
+        const std::uint64_t cost = string_length / kBytesPerInstruction;
+        impl.executed += std::min(cost, std::numeric_limits<std::uint64_t>::max() - impl.executed);
+    }
     if (impl.memory_refusal_pending) {
         // The retry worked: the GC freed enough, no abort. Any other successful allocation means Lua gave up on the
         // refused one and raised a memory error: the abort stands.
@@ -185,6 +203,20 @@ void match_steps(lua_State* lua, std::size_t steps) {
     charge(lua, steps);
 }
 
+// The sandbox whose call runs on this thread (compare_bytes has no lua_State to find it).
+thread_local Sandbox::Impl* running_call = nullptr;
+
+// Bytes of long-string compares ('==', '<', table keys; oa4_lua.h): one VM instruction can compare two 1 MiB strings.
+// Counted like string creation in the allocator; the next count-hook check raises the abort (no raise here).
+void compare_bytes(std::size_t bytes) {
+    Sandbox::Impl* impl = running_call;
+    if (impl == nullptr) {
+        return;
+    }
+    const std::uint64_t cost = bytes / kBytesPerInstruction;
+    impl->executed += std::min(cost, std::numeric_limits<std::uint64_t>::max() - impl->executed);
+}
+
 }  // namespace
 
 std::string_view to_string(Context context) noexcept {
@@ -247,9 +279,14 @@ CallResult finish_call(Sandbox::Impl& impl, std::string_view hook, int status, i
     if (impl.abort != Abort::none || status == LUA_ERRMEM) {
         const bool budget = impl.abort == Abort::budget;
         result.outcome = budget ? Outcome::budget_exceeded : Outcome::memory_exceeded;
-        result.message = budget
-                             ? std::format("instruction budget of {} exceeded", impl.config.limits.instruction_budget)
-                             : std::format("memory cap of {} bytes exceeded", impl.config.limits.memory_cap);
+        if (budget) {
+            result.message = std::format("instruction budget of {} exceeded", impl.config.limits.instruction_budget);
+        } else if (impl.refused_string != 0) {
+            result.message = std::format("a string of {} bytes was refused: at most {} bytes per string",
+                                         impl.refused_string, impl.config.limits.max_string);
+        } else {
+            result.message = std::format("memory cap of {} bytes exceeded", impl.config.limits.memory_cap);
+        }
         result.traceback = impl.traceback;
     } else if (status != LUA_OK) {
         result.outcome = Outcome::error;
@@ -259,6 +296,7 @@ CallResult finish_call(Sandbox::Impl& impl, std::string_view hook, int status, i
     lua_settop(impl.lua, base);
     impl.abort = Abort::none;
     impl.memory_refusal_pending = false;
+    impl.refused_string = 0;
     lua_sethook(impl.lua, count_hook, LUA_MASKCOUNT, static_cast<int>(kHookInterval));
     const std::string_view context = to_string(impl.config.context);
     if (result.ok()) {
@@ -329,13 +367,16 @@ CallResult protected_run(Sandbox::Impl& impl, std::string_view hook, const HostB
     lua_State* lua = impl.lua;
     impl.executed = 0;
     impl.abort = Abort::none;
+    impl.refused_string = 0;
     impl.traceback.clear();
     lua_sethook(lua, count_hook, LUA_MASKCOUNT, static_cast<int>(kHookInterval));  // also resets the count
     const int base = lua_gettop(lua);
     lua_pushcfunction(lua, message_handler);
     lua_pushcfunction(lua, run_host_block);
     lua_pushlightuserdata(lua, const_cast<HostBlock*>(&block));  // NOLINT(*-const-cast): read back as const
+    Sandbox::Impl* const outer = std::exchange(running_call, &impl);
     const int status = lua_pcall(lua, 1, 0, base + 1);
+    running_call = outer;
     return finish_call(impl, hook, status, base, describe);
 }
 
@@ -348,6 +389,7 @@ Sandbox::Sandbox(SandboxConfig config) : impl_(std::make_unique<Impl>()) {
     OA4_LOG_SCOPE("Sandbox::Sandbox", "mod={} context={}", impl.config.mod_id, to_string(impl.config.context));
     [[maybe_unused]] static const bool kStepsInstalled = [] {
         oa4_lua_set_step_function(match_steps);
+        oa4_lua_set_compare_function(compare_bytes);
         return true;
     }();
     impl.lua = lua_newstate(allocate, &impl);
@@ -360,6 +402,13 @@ Sandbox::Sandbox(SandboxConfig config) : impl_(std::make_unique<Impl>()) {
     oa4_lua_disable_weak_tables(impl.lua);
 
     const HostBlock setup = [&impl](lua_State* lua) {
+        // The header size of a string object in this Lua build, so the allocator caps and charges strings by their
+        // exact length (the same on every platform). 100 bytes: a long string, always a new object.
+        constexpr std::size_t kProbe = 100;
+        const std::array<char, kProbe> probe{};
+        lua_pushlstring(lua, probe.data(), probe.size());
+        impl.string_header = impl.last_string_bytes - kProbe - 1;
+        lua_pop(lua, 1);
         lua_pushstring(lua, kAbortMessage);
         impl.abort_message_ref = luaL_ref(lua, LUA_REGISTRYINDEX);
         open_sandbox_library(lua, impl);

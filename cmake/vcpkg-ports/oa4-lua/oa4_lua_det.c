@@ -64,6 +64,16 @@ void oa4_lua_match_steps(lua_State *L, size_t steps) {
   if (step_function != NULL) step_function(L, steps);
 }
 
+static oa4_lua_CompareFunction compare_function = NULL;
+
+void oa4_lua_set_compare_function(oa4_lua_CompareFunction function) {
+  compare_function = function;
+}
+
+void oa4_lua_compare_bytes(size_t bytes) {
+  if (compare_function != NULL) compare_function(bytes);
+}
+
 void oa4_lua_allow_hooks(lua_State *L) {
   /* Lua turns hooks off while a hook runs and turns them back on only when the hook returns. A hook that raises an
      error never returns, so the error's message handler (xpcall) and a dead coroutine would run without hooks, out

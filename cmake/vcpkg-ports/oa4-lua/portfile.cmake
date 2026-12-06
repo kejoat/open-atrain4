@@ -1,8 +1,9 @@
 # Lua 5.4 for the OpenA4 mod sandbox: compiled as C++ (Lua errors are C++ exceptions, so they unwind destructors),
 # deterministic hash seed, sort pivot and power, strict floating point. The overrides come in through LUA_USER_H
-# (oa4_lua_user.h) and one extra source file (oa4_lua_det.c); the only change to Lua's own sources is one small patch
-# (lstrlib-match-steps.patch): the pattern matcher reports its steps, so the mod sandbox can charge backtracking and
-# long scans to the instruction budget (security review M8.13; the count hook does not see work inside C functions).
+# (oa4_lua_user.h) and one extra source file (oa4_lua_det.c); the only changes to Lua's own sources are two small
+# patches: the pattern matcher reports its steps (lstrlib-match-steps.patch) and string comparisons the bytes they
+# compare (lvm-compare-bytes.patch), so the mod sandbox can charge backtracking, long scans and compares to the
+# instruction budget (security review M8.13 and its re-review; the count hook does not see work inside C functions).
 vcpkg_check_linkage(ONLY_STATIC_LIBRARY)
 
 vcpkg_download_distfile(ARCHIVE
@@ -10,7 +11,7 @@ vcpkg_download_distfile(ARCHIVE
     FILENAME "lua-${VERSION}.tar.gz"
     SHA512 875ad1f6df3ba63722b5069564c9d3a4057b4c3564c691061bb49cf6cdf5d2e303f05762bd46797b444aaf992c03021f423df142123eebf86751fd77edaf8060
 )
-vcpkg_extract_source_archive(SOURCE_PATH ARCHIVE "${ARCHIVE}" PATCHES lstrlib-match-steps.patch)
+vcpkg_extract_source_archive(SOURCE_PATH ARCHIVE "${ARCHIVE}" PATCHES lstrlib-match-steps.patch lvm-compare-bytes.patch)
 
 file(COPY
     "${CMAKE_CURRENT_LIST_DIR}/CMakeLists.txt"

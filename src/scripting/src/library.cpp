@@ -237,6 +237,122 @@ int sandbox_string_scan(lua_State* lua) {
     return call_original(lua);
 }
 
+// --- string and utf8 functions that scan their input (security re-review R1) ---
+// Their results are new strings, which the allocator charges by length (as all string copies); what is charged here
+// is the reading the count hook cannot see. The string cap (Limits::max_string) bounds the work of one call.
+
+// A string position as the string and utf8 libraries read it: negative counts from the end, then clamped to 0..len.
+std::uint64_t string_position(lua_Integer position, std::size_t length) {
+    if (position >= 0) {
+        return std::min(static_cast<std::uint64_t>(position), static_cast<std::uint64_t>(length));
+    }
+    const std::uint64_t back = 0U - static_cast<std::uint64_t>(position);
+    return back > length ? 0 : length - back + 1;
+}
+
+// Bytes in [first, last] (1-based, already clamped to the string).
+std::uint64_t byte_span(std::uint64_t first, std::uint64_t last) {
+    first = std::max<std::uint64_t>(first, 1);
+    return last < first ? 0 : last - first + 1;
+}
+
+// utf8.len(s [, i [, j]]): reads i..j.
+int sandbox_utf8_len(lua_State* lua) {
+    std::size_t length = 0;
+    luaL_checklstring(lua, 1, &length);
+    const std::uint64_t first = string_position(luaL_optinteger(lua, 2, 1), length);
+    const std::uint64_t last = string_position(luaL_optinteger(lua, 3, -1), length);
+    charge_bytes(lua, byte_span(first, last));
+    return call_original(lua);
+}
+
+// utf8.codepoint(s [, i [, j]]) and string.byte(s [, i [, j]]): read i..j and return a value per character or byte,
+// charged per byte like table.unpack per element.
+int sandbox_string_values(lua_State* lua) {
+    std::size_t length = 0;
+    luaL_checklstring(lua, 1, &length);
+    const lua_Integer raw_first = luaL_optinteger(lua, 2, 1);
+    const std::uint64_t first = string_position(raw_first, length);
+    const std::uint64_t last = string_position(luaL_optinteger(lua, 3, raw_first), length);
+    charge(lua, byte_span(first, last));
+    return call_original(lua);
+}
+
+// utf8.offset(s, n [, i]): reads forward from i to the end at most (n > 0), else back to the start.
+int sandbox_utf8_offset(lua_State* lua) {
+    std::size_t length = 0;
+    luaL_checklstring(lua, 1, &length);
+    const lua_Integer n = luaL_checkinteger(lua, 2);
+    const lua_Integer fallback = n >= 0 ? 1 : static_cast<lua_Integer>(length) + 1;
+    const std::uint64_t start = string_position(luaL_optinteger(lua, 3, fallback), length + 1);
+    charge_bytes(lua, n > 0 ? byte_span(start, length) : byte_span(1, start));
+    return call_original(lua);
+}
+
+// The iterator of utf8.codes (upvalue 1: the original): each step skips the continuation bytes after the position,
+// which a script calling the iterator by hand can make the whole string. Counted first, then charged.
+int sandbox_utf8_codes_step(lua_State* lua) {
+    std::size_t length = 0;
+    const char* text = luaL_checklstring(lua, 1, &length);
+    const auto at = static_cast<std::uint64_t>(lua_tointeger(lua, 2));
+    std::uint64_t end = at;
+    while (end < length && (static_cast<unsigned char>(text[end]) & 0xC0U) == 0x80U) {
+        ++end;
+    }
+    charge_bytes(lua, end - std::min(at, end));
+    return call_original(lua);
+}
+
+int sandbox_utf8_codes(lua_State* lua) {
+    const int results = call_original(lua);
+    if (results >= 1 && lua_iscfunction(lua, 1) != 0) {
+        lua_pushvalue(lua, 1);
+        lua_pushcclosure(lua, guarded<sandbox_utf8_codes_step>, 1);
+        lua_replace(lua, 1);
+    }
+    return results;
+}
+
+// string.pack/packsize/unpack: the format is read option by option (one value each); unpack's 'z' option scans the
+// data for its end. In the sim context the platform-dependent options are refused (security re-review R5).
+void check_pack_format(lua_State* lua) {
+    std::size_t length = 0;
+    const char* raw = luaL_checklstring(lua, 1, &length);
+    const std::string_view format(raw, length);
+    charge(lua, format.size());
+    if (impl_of(lua).config.context == Context::sim) {
+        for (std::size_t i = 0; i < format.size(); ++i) {
+            const char c = format[i];
+            const bool bare_align = c == '!' && (i + 1 >= format.size() || format[i + 1] < '0' || format[i + 1] > '9');
+            if (c == 'l' || c == 'L' || c == 'T' || bare_align) {
+                luaL_error(lua,
+                           "format option '%c'%s differs between platforms (not allowed in the sim context; use sized "
+                           "options such as i8, I4, !8)",
+                           c, bare_align ? " without a size" : "");
+                return;  // not reached: luaL_error does not return
+            }
+        }
+    }
+}
+
+int sandbox_string_pack(lua_State* lua) {
+    check_pack_format(lua);
+    return call_original(lua);
+}
+
+int sandbox_string_unpack(lua_State* lua) {
+    check_pack_format(lua);
+    std::size_t data = 0;
+    luaL_checklstring(lua, 2, &data);
+    std::size_t format = 0;
+    const char* text = lua_tolstring(lua, 1, &format);
+    if (std::string_view(text, format).find('z') != std::string_view::npos) {
+        const std::uint64_t start = string_position(luaL_optinteger(lua, 3, 1), data);
+        charge_bytes(lua, byte_span(start, data));
+    }
+    return call_original(lua);
+}
+
 // string.format in the sim context: NaN and infinity print differently per C library in %e/%f/%g.
 int sandbox_string_format_sim(lua_State* lua) {
     std::size_t length = 0;
@@ -377,9 +493,20 @@ void open_sandbox_library(lua_State* lua, Sandbox::Impl& impl) {
     for (const char* scan : {"find", "match", "gmatch", "gsub"}) {
         wrap(lua, scan, guarded<sandbox_string_scan>);
     }
+    wrap(lua, "byte", guarded<sandbox_string_values>);
+    wrap(lua, "pack", guarded<sandbox_string_pack>);
+    wrap(lua, "packsize", guarded<sandbox_string_pack>);
+    wrap(lua, "unpack", guarded<sandbox_string_unpack>);
     if (impl.config.context == Context::sim) {
         wrap(lua, "format", guarded<sandbox_string_format_sim>);
     }
+    lua_pop(lua, 1);
+
+    lua_getfield(lua, -1, LUA_UTF8LIBNAME);
+    wrap(lua, "len", guarded<sandbox_utf8_len>);
+    wrap(lua, "codepoint", guarded<sandbox_string_values>);
+    wrap(lua, "offset", guarded<sandbox_utf8_offset>);
+    wrap(lua, "codes", guarded<sandbox_utf8_codes>);
     lua_pop(lua, 1);
 
     lua_getfield(lua, -1, LUA_TABLIBNAME);

@@ -30,4 +30,8 @@ int oa4_lua_number2str(char *buff, size_t size, double n);
    (oa4_lua_set_step_function in oa4_lua.h), which may raise an error. */
 void oa4_lua_match_steps(lua_State *L, size_t steps);
 
+/* String comparisons (lstring.c luaS_eqlngstr, lvm.c l_strcmp; lvm-compare-bytes.patch): the bytes compared are
+   forwarded to the host's compare function (oa4_lua_set_compare_function), which only counts (no lua_State here). */
+void oa4_lua_compare_bytes(size_t bytes);
+
 #endif

@@ -20,4 +20,10 @@ void oa4_lua_allow_hooks(lua_State *L);
 typedef void (*oa4_lua_StepFunction)(lua_State *L, size_t steps);
 void oa4_lua_set_step_function(oa4_lua_StepFunction function);
 
+/* Bytes compared by string equality and ordering ('==' and '<' of long strings, table keys), one memcmp/strcoll per
+   VM instruction that the count hook cannot see: reported to this function (one for the process; NULL = none). It is
+   called without a lua_State and must not raise an error; the host adds the cost to the running call's count. */
+typedef void (*oa4_lua_CompareFunction)(size_t bytes);
+void oa4_lua_set_compare_function(oa4_lua_CompareFunction function);
+
 #endif

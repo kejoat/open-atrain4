@@ -317,6 +317,87 @@ TEST_CASE("sandbox: pattern matching is charged to the budget (backtracking, sca
     CHECK(ok.eval("print((string.rep('ab ', 10000):gsub('%s+', '')):len())") == "20000");
 }
 
+// --- Security re-review (M8.13, R1): string functions charged by length, strings capped ---------------------------
+
+TEST_CASE("sandbox: string and utf8 functions are charged by length", "[scripting][escape]") {
+    const Limits limits{.instruction_budget = 2'000'000};
+    // Each loop calls a C function on a 1 MiB string; uncharged, every case ran for minutes (the review's utf8.len
+    // reproducer froze the game). Charged by the bytes read or written, they end in a budget abort at once.
+    const std::string big = "local s = string.rep('a', 1024 * 1024) ";
+    for (const char* loop : {
+             "for i = 1, 1e9 do local n = utf8.len(s) end",  // poc/utf8hang
+             "while true do pcall(utf8.codepoint, s, 1, -1) end",
+             "while true do local p = utf8.offset(s, -1) end",
+             "while true do pcall(string.byte, s, 1, -1) end",
+             "while true do local t = string.upper(s) end",
+             "while true do local t = s:lower() end",
+             "while true do local t = s:reverse() end",
+             "while true do local t = s:sub(2) end",
+             "while true do local t = string.format('%s', s) end",
+             "while true do print(s) end",
+             "while true do local t = s:sub(3) .. 'x' end",
+             "while true do pcall(string.unpack, 'z', s) end",
+             // one VM instruction compares two equal 1 MiB strings (lvm-compare-bytes.patch)
+             "local b = string.rep('a', 1024 * 1024) while s == b do end",
+             "local b = string.rep('a', 1024 * 1024) while s <= b do end",
+             "local b = string.rep('a', 1024 * 1024) local t = {[s] = 1} while t[b] do end",
+             "local c = string.rep('\\x80', 1024 * 1024 - 1) local f = utf8.codes('a' .. c) "
+             "while true do pcall(f, c, 0) end",
+         }) {
+        Harness h(Context::ui, limits);
+        const auto result = h.run(big + loop);
+        INFO(loop << " -> " << result.message);
+        CHECK(result.outcome == Outcome::budget_exceeded);
+    }
+    // Ordinary use stays cheap.
+    Harness ok(Context::sim, limits);
+    CHECK(ok.eval("local n = 0 for i = 1, 20000 do n = n + utf8.len('Gr\\u{FC}\\u{DF}e') + #('abc'):upper() end "
+                  "print(n)") == "160000");
+    CHECK(ok.eval("local n = 0 for _, c in utf8.codes('\\u{FC}ber') do n = n + 1 end print(n, ('xyz'):byte(-1))") ==
+          "4\t122");
+}
+
+TEST_CASE("sandbox: a string longer than max_string is a memory abort", "[scripting][escape]") {
+    for (const char* script : {
+             "local s = string.rep('x', 1024 * 1024 + 1)",
+             "local s = string.rep('x', 24 * 1024 * 1024)",  // the review's reproducer string
+             "local s = string.rep('x', 512 * 1024) s = s .. s .. 'x'",
+             "local s = string.rep('x', 700000) local t = {s, s} t = table.concat(t)",
+             "local s = string.rep('x', 700000) for i = 1, 1000 do pcall(function() return s .. s end) end",
+         }) {
+        Harness h;
+        const auto result = h.run(script);
+        INFO(script << " -> " << result.message);
+        CHECK(result.outcome == Outcome::memory_exceeded);
+        CHECK_THAT(result.message, ContainsSubstring("per string"));
+        CHECK(h.box->suspended());
+    }
+    Harness exact;
+    CHECK(exact.eval("print(#string.rep('x', 1024 * 1024))") == "1048576");
+    Harness small(Context::sim, Limits{.max_string = 1000});
+    CHECK(small.eval("print(#string.rep('x', 1000))") == "1000");
+    CHECK(small.run("local s = string.rep('x', 1001)").outcome == Outcome::memory_exceeded);
+}
+
+TEST_CASE("sandbox: string.pack options that differ between platforms are refused in the sim context",
+          "[scripting][escape]") {
+    // poc/packl: sizeof(long) is 4 on Windows and 8 on Linux and macOS.
+    for (const char* call :
+         {"string.packsize('l')", "string.pack('L', 1)", "string.unpack('<l', ('x'):rep(8))", "string.packsize('T')",
+          "string.pack('!i4', 1)", "string.packsize('i4!')", "string.pack('Xl', 1)"}) {
+        Harness sim;
+        const auto result = sim.run(std::string("local x = ") + call);
+        INFO(call << " -> " << result.message);
+        CHECK(result.outcome == Outcome::error);
+        CHECK_THAT(result.message, ContainsSubstring("differs between platforms"));
+        Harness ui(Context::ui);
+        CHECK(ui.run(std::string("local x = ") + call).ok());
+    }
+    Harness sized;
+    CHECK(sized.eval("print(string.packsize('<i8I4!8j'), string.unpack('<i4', string.pack('<i4', -2)))") ==
+          "24\t-2\t5");
+}
+
 TEST_CASE("sandbox: string.format rejects %n and oversized conversions", "[scripting][escape]") {
     for (const char* format : {"%n", "%999d", "%.999f", "%-099s", "%llld", "%0100d"}) {
         Harness h;

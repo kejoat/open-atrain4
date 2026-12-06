@@ -29,6 +29,11 @@ struct Sandbox::Impl {
     void* refused_ptr = nullptr;
     std::size_t refused_old = 0;
     std::size_t refused_new = 0;
+    // Strings: header bytes of a string object in this Lua build (measured at setup), the size of the last string
+    // allocation (for that measurement) and the length of a string refused for being longer than max_string.
+    std::size_t string_header = 0;
+    std::size_t last_string_bytes = 0;
+    std::size_t refused_string = 0;
 
     // Budget of the running call (count_hook(), charge()).
     std::uint64_t executed = 0;
@@ -53,5 +58,14 @@ void open_sandbox_library(lua_State* lua, Sandbox::Impl& impl);
 // Adds `amount` to the running call's instruction count (for C functions whose work is not visible to the count
 // hook) and raises the uncatchable budget abort if the budget is used up.
 void charge(lua_State* lua, std::uint64_t amount);
+
+// Bytes that cost one instruction when C code copies or scans them (string results, utf8 scans, string.rep).
+inline constexpr std::uint64_t kBytesPerInstruction = 16;
+// Strings from this length on are charged when they are created (shorter ones cost less than the call itself).
+inline constexpr std::size_t kChargedStringBytes = 64;
+
+inline void charge_bytes(lua_State* lua, std::uint64_t bytes) {
+    charge(lua, bytes / kBytesPerInstruction);
+}
 
 }  // namespace oa4::scripting
