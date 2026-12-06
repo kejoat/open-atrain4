@@ -210,3 +210,22 @@ TEST_CASE("monthly results skip category 0 (lock-step: sim_daily tests category 
     CHECK(f.c.state.subs.counter[0] == 5);
     CHECK(f.c.state.subs.counter[1] == 6 + 4);
 }
+
+TEST_CASE("turnover of the marina and the large office tower (1bba:135e, economy.md 4.1)",
+          "[sim][city][subsidiary][m7ls]") {
+    // Vancouver's seven marinas made m 9, 9, 10, 7, 7, 7, 9 at the new game; the original 4, 4, 0, 0, 0, 6, 4 (the c1 /
+    // 8 factor was missing; lock-step, long parity).
+    CityFixture f;
+    business_block(f);  // c1 4, c2 1, c5 6, size 2; weight 20
+    f.state.economy_index = 200;
+    // V = ((20 x 16) / 4 + 6) x 7 = 602; / 6 x 100 / 50 = 200.
+    CHECK(turnover_fixed(f.c, f.state, 40, 40, 11) == 200 * 4 / 8 / 4);  // c1 / 8, factor 100 %
+    business_block(f, 0);
+    f.state.economy_index = 200;
+    CHECK(turnover_fixed(f.c, f.state, 40, 40, 11) == 0);  // no c1, no marina turnover
+    // Category 20: MA built bits == target bits, then c2 / (2 (24 - 20)), ((MA & 7) + 3) / 8, 492 %; no news flags.
+    f.net.map.ma[tr::MapLayers::index(40, 40)] = 0x22;
+    CHECK(turnover_fixed(f.c, f.state, 40, 40, 20) == (200 * 1 / 8) * 5 / 8 * 492 / 100 / 4);
+    f.net.map.ma[tr::MapLayers::index(40, 40)] = 0x21;
+    CHECK(turnover_fixed(f.c, f.state, 40, 40, 20) == 0);
+}

@@ -233,14 +233,22 @@ std::int32_t turnover(const City& city, const GameState& state, int x, int y, in
     return v / 4;
 }
 
+// 1bba:135e (economy.md 4.1): no month, news-flag or size factor. The marina scales with c1 / 8; the large office
+// tower needs its MA built bits equal to the target bits, then c2 / (2 (24 - c)) and ((MA & 7) + 3) / 8, at 492 %.
 std::int32_t turnover_fixed(const City& city, const GameState& state, int x, int y, unsigned category) {
     const Nibbles n = block_nibbles(city, x, y);
     std::int32_t v = base_value(city, state, category, n);
-    if (category == 20) {
-        v = tower_term(city, state, v, category, x, y, n);
+    std::int32_t factor = 100;
+    if (category == 11) {
+        v = mul(v, n[1]) / 8;
+    } else {
+        const auto i = detail::lin(x, y);
+        const unsigned ma = i ? city.net->map.ma[*i] : 0U;
+        v = (ma & 7U) == ((ma >> 4U) & 7U) ? mul(v, n[2]) / (2 * (24 - static_cast<std::int32_t>(category))) : 0;
+        v = mul(v, static_cast<std::int32_t>(ma & 7U) + 3) / 8;
+        factor = 492;
     }
-    v = mul(v, category == 20 ? 492 : 100) / 100;
-    return v / 4;
+    return mul(v, factor) / 100 / 4;
 }
 
 std::int32_t value(const City& city, const GameState& state, int category, std::int16_t counter,
