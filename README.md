@@ -1,4 +1,60 @@
-# open-atrain4
+# OpenA4
+
+<p align="center"><img src="website/src/assets/screenshots/map-screen.webp" alt="The map screen of A IV Network$: menus at the left, the city map in the middle, vehicle panel at the right, report buttons at the bottom" width="720"></p>
+<p align="center"><sub>Screenshot: A IV Network$ © Artdink 1995 (German edition, original game)</sub></p>
+
+## What is OpenA4?
+
+OpenA4 is a free, open-source remake of the 1995 railway-tycoon game **A-Train IV** (*A IV Network$*, US title
+*C.E.O.*, Artdink/Infogrames) that runs natively on current Windows and Linux PCs, in widescreen and at any resolution.
+It contains no game data: you need **your own copy of the original** (the German CD, the US *C.E.O.* CD or the English
+floppy release) and import it once. **Classic mode** plays exactly like the original; **Modern mode** adds optional
+extras and easy modding. The project is released under the AGPL-3.0 (see [License](#license)).
+
+Full guide, game manual and modding docs (English and German): <https://kejoat.github.io/open-atrain4/>
+(auf Deutsch: <https://kejoat.github.io/open-atrain4/de/>).
+
+## Install
+
+> OpenA4 is still in development. Ready-made downloads appear on the
+> [Releases page](https://github.com/kejoat/open-atrain4/releases/latest) with version 1.0; until then see
+> [Building](docs/building.md). The steps below are for that release.
+
+**1. Download.** Open <https://github.com/kejoat/open-atrain4/releases/latest>, scroll to **Assets** and pick the file
+for your system:
+
+| System | File | Notes |
+|---|---|---|
+| Windows 10/11 (64-bit) | `OpenA4-<version>-setup-x64.exe` | installer, no administrator rights needed |
+| Linux (64-bit, e.g. Ubuntu 24.04+, Debian 13, Fedora 40+) | `OpenA4-<version>-x86_64.AppImage` | one file, no install |
+| macOS | no ready-made package yet | can only be built from source (best effort, see [Building](docs/building.md)) |
+
+**2. Start it.** Version 1.0 is not code-signed, so your system shows a warning the first time. That is expected:
+
+- **Windows:** double-click the setup. If a blue "Windows protected your PC" window appears, click **More info**, then
+  **Run anyway**. Finish the installer and start *OpenA4* from the Start menu.
+- **Linux:** make the file runnable once: right-click it, *Properties*, *Permissions*, tick *Allow executing as
+  program* (or in a terminal: `chmod +x OpenA4-*-x86_64.AppImage`), then double-click it.
+- **macOS:** if you built it yourself, Gatekeeper may block the app; right-click it, choose **Open**, then **Open**
+  again.
+
+**3. Point it at your original game.** On the first start OpenA4 shows the *import* screen:
+
+1. Add your original: pick your **CD drive**, **Choose a CD image ...** (`.iso`, `.cue`/`.bin` and similar) or
+   **Choose a game folder ...** (an installed copy). An installed CD edition alone lacks maps, videos and music, so add
+   the CD or its image as a second source.
+2. Click **Import**. OpenA4 checks and copies the files (offline; your original is only read, never changed). This is
+   done once; afterwards the game needs no CD.
+3. Click **Start the game** and you are at the title screen. Saves and settings live in `%APPDATA%\OpenA4` (Windows)
+   or `~/.local/share/OpenA4` (Linux).
+
+Details and supported editions: [installer guide](docs/installer.md) and the website page
+[Install and import](https://kejoat.github.io/open-atrain4/remake/install/).
+Deutsch: [Installieren und importieren](https://kejoat.github.io/open-atrain4/de/remake/install/).
+
+---
+
+## More: repository overview
 
 Reverse engineering and open-source reimplementation of **A-Train IV** (*A IV Network$* / *C.E.O.*, Artdink 1995):
 file formats, simulation rules and tools, toward a moddable widescreen remake.
@@ -33,4 +89,4 @@ Everything generated or installed lands in the git-ignored `local\` folder.
 Building the remake (work in progress): [`docs/building.md`](docs/building.md).
 Play the slice: `openA4` (on the first start it imports your own copy of the original from a CD drive, a CD
 image or the game folder; [`docs/installer.md`](docs/installer.md)) or `openA4 --data <imported data folder or game folder>`.
-Release packages (Windows installer, Linux AppImage) are built only as short-lived CI artifacts (never published) until 1.0.
+Release packages (Windows installer, Linux AppImage) are built only as short-lived CI artifacts until 1.0, then published on the Releases page.
