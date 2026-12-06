@@ -103,6 +103,7 @@ public:
     [[nodiscard]] bool modal() const noexcept override { return modal_; }
     [[nodiscard]] app::CloseRule close_rule() const noexcept override { return rule_; }
     [[nodiscard]] bool shrinks_map_view() const noexcept override { return id_ == 40; }
+    [[nodiscard]] bool report_on_press() const noexcept override;
 
 private:
     Log* log_;
@@ -114,6 +115,11 @@ private:
 
 Log g_log;  // the factories below are plain function pointers
 bool g_modal = true;
+bool g_held = false;  // poll in held mode, like the map tools
+
+bool TestWindow::report_on_press() const noexcept {
+    return !g_held;
+}
 app::CloseRule g_rule = app::CloseRule::escape_only;
 
 std::unique_ptr<app::GameWindow> make_parent(const app::WindowEntry& /*e*/) {
@@ -303,6 +309,49 @@ TEST_CASE("modal window: own event loop, only Esc or right click closes, childre
     CHECK(ctx.bounds_changes == 2);
     // Every background restored: the screen is as before.
     CHECK(std::vector<std::uint8_t>(ctx.fb.pixels().begin(), ctx.fb.pixels().end()) == before);
+}
+
+TEST_CASE("a window opened while the button is held does not get that click (several frames, held mode)",
+          "[app][windows]") {
+    FakeContext ctx;
+    app::WindowManager wm;
+    g_log = {};
+    g_modal = true;
+    g_held = true;
+    g_rule = app::CloseRule::escape_only;
+    // The opener's poll took the press; the button stays down over the new window's button (B at 10,30, id 1000).
+    ctx.desk->input().mouse_move({100 + 15, 100 + 35});
+    ctx.desk->input().mouse_button(ui::Button::left, true);
+    static_cast<void>(ctx.desk->poll({}));
+    REQUIRE(wm.open(ctx, kParent));
+    for (int frame = 0; frame < 4; ++frame) {
+        wm.update(ctx);
+    }
+    CHECK(g_log.lines == std::vector<std::string>{"open 40"});
+    // The release ends the opening click; it reports nothing either.
+    ctx.desk->input().mouse_button(ui::Button::left, false);
+    wm.update(ctx);
+    wm.update(ctx);
+    CHECK(g_log.lines == std::vector<std::string>{"open 40"});
+    // The next press is the window's: held mode reports it every poll while the button is down.
+    ctx.desk->input().mouse_button(ui::Button::left, true);
+    wm.update(ctx);
+    CHECK(g_log.lines.back() == "event 40 1000");
+    ctx.desk->input().mouse_button(ui::Button::left, false);
+    // A release and a new press between two polls also end the wait.
+    g_log = {};
+    wm.close_all(ctx);
+    ctx.desk->input().mouse_button(ui::Button::left, true);
+    static_cast<void>(ctx.desk->poll({}));
+    REQUIRE(wm.open(ctx, kParent));
+    wm.update(ctx);
+    ctx.desk->input().mouse_button(ui::Button::left, false);
+    ctx.desk->input().mouse_button(ui::Button::left, true);
+    wm.update(ctx);
+    CHECK(g_log.lines.back() == "event 40 1000");
+    ctx.desk->input().mouse_button(ui::Button::left, false);
+    wm.close_all(ctx);
+    g_held = false;
 }
 
 TEST_CASE("modal window with CloseRule::any_event closes on any key or click", "[app][windows]") {

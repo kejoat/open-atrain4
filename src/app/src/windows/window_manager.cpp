@@ -57,7 +57,7 @@ bool WindowManager::open(WindowContext& ctx, const WindowEntry& entry) {
         return false;
     }
     GameWindow* window = made.get();
-    open_.push_back({.entry = &entry, .window = std::move(made)});
+    open_.push_back({.entry = &entry, .window = std::move(made), .wait_release = ctx.desktop().input().left_down()});
     if (window->open(ctx) == Step::close) {
         // Closed at once: restore what it drew (usually nothing); the map was not covered.
         const std::size_t i = index_of(window);
@@ -113,7 +113,15 @@ void WindowManager::update(WindowContext& ctx) {
         return;
     }
     GameWindow* window = open_[top - 1].window.get();
-    window->on_poll(ctx);
+    const ui::InputRouter& in = ctx.desktop().input();
+    if (open_[top - 1].wait_release && (!in.left_down() || in.left_pressed_pending())) {
+        open_[top - 1].wait_release = false;
+        OA4_LOG_TRACE("app", "window '{}': the opening click is over", open_[top - 1].entry->name);
+    }
+    const bool wait_release = open_[top - 1].wait_release;
+    if (!wait_release) {
+        window->on_poll(ctx);
+    }
     std::vector<const ui::HitTable*> tables;
     for (const ui::HitTable& t : window->hit_tables()) {
         tables.push_back(&t);
@@ -123,6 +131,9 @@ void WindowManager::update(WindowContext& ctx) {
         {.dx = offset.x, .dy = offset.y, .report_on_press = window->report_on_press(), .tables = tables});
     if (r.code == 0) {
         return;
+    }
+    if (wait_release && r.code != ui::event::escape) {
+        return;  // held-mode entries would otherwise report the opening click (a tool picture under the cursor)
     }
     if ((r.code == ui::event::escape && !window->captures_escape()) || window->close_rule() == CloseRule::any_event) {
         OA4_LOG_DEBUG("app", "window '{}': event {:#x} closes it", open_[top - 1].entry->name, r.code);

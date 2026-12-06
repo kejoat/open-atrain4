@@ -54,6 +54,9 @@ private:
     struct Open {
         const WindowEntry* entry = nullptr;
         std::unique_ptr<GameWindow> window;
+        // Opened while the left button was down: the click that opened it is not this window's (no events, no
+        // on_poll) until the button is released or pressed again.
+        bool wait_release = false;
     };
     void close_at(WindowContext& ctx, std::size_t index);
     [[nodiscard]] std::size_t index_of(const GameWindow* window) const noexcept;
