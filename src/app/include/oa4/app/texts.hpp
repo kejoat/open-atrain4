@@ -127,7 +127,7 @@ enum class Text : std::uint8_t {
     project_map,         // SP.4: Optionen caption (super-project pick on the main map)
     title_edge_fill,     // Optionen caption: the title picture's edges fill the bars (render/edge_fill.hpp)
     one_click_messages,  // Optionen caption: a message box closes on the first click
-    full_system_button,  // Optionen caption: the whole System button reacts
+    full_system_button,  // Optionen caption: System button, left panels and icons react up to the screen edge
     right_click_menu,    // Optionen caption: a right click closes the open left sub-menu
     boerse_refresh,      // Optionen caption: the Börse redraws its counts after a trade
     news_animations,     // Optionen caption: the news show their RE_<n>.FLC animation (off = the original's /NV)

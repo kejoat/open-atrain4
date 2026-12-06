@@ -2,7 +2,7 @@
 // NACHRICHT, TAG/NACHT; chosen button green with white text). In the Classic canvas that is all. Otherwise the content
 // continues below a rule with the remake's own options in the same look (on/off sections in rows of two: language,
 // canvas, scrolling, build preview, auto-connect of slopes, super project on the main map, title edge fill, one-click
-// messages, the full System button, right click closes the sub-menu, the Börse refresh, the news
+// messages, the full edge areas, right click closes the sub-menu, the Börse refresh, the news
 // animations, build over, super-project build over; then the
 // volume row), and the window scrolls as a whole with one scroll column along its full height (issue #36, owner
 // decision): arrows, or the mouse wheel anywhere over the window. The content is drawn off screen and the visible

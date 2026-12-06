@@ -40,8 +40,8 @@ HitEntry tool_grid(std::int32_t kind, std::int32_t y, std::int32_t rows, std::in
 }
 
 // 0x80..0x83 buttons of the left panel (DS:0x3102); the lower panel is lengthened on taller canvases.
-HitEntry toggle_box(std::uint16_t event, std::int32_t y1, std::int32_t y2) {
-    return ui::make_box(ui::kHitAbsolute, event, 2, y1, 15, y2, kHoverInvert);
+HitEntry toggle_box(std::uint16_t event, std::int32_t y1, std::int32_t y2, bool full_edge) {
+    return ui::make_box(ui::kHitAbsolute, event, full_edge ? 0 : 2, y1, 15, y2, kHoverInvert);
 }
 
 class LeftPanelWindow final : public GameWindow {
@@ -136,13 +136,14 @@ private:
     void build_tables(WindowContext& ctx) {
         close_fmt_windows(ctx);  // no A4.FMT window here: this only drops the tables of a previous variant
         HitTable table;
+        const bool edge = ctx.full_edge_hits();
         const std::int32_t lower_bottom = ui::kLowerPanelY + ui::kPanelHeight + layout_.lower_panel.extra.h - 1;
         if (upper_) {
-            table.push_back(toggle_box(kEventTrains, 16, 230));
+            table.push_back(toggle_box(kEventTrains, 16, 230, edge));
             table.push_back(tool_grid(10, 26, 10, 1));
         } else {
-            table.push_back(toggle_box(kEventBuild, 232, 335));
-            table.push_back(toggle_box(kEventProject, 337, lower_bottom));
+            table.push_back(toggle_box(kEventBuild, 232, 335, edge));
+            table.push_back(toggle_box(kEventProject, 337, lower_bottom, edge));
             if (lower_event_ == kEventBuild) {
                 table.push_back(tool_grid(20, 249, 10, 1));
             } else {

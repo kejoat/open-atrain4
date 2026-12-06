@@ -53,11 +53,14 @@ Colours are palette indices. Their look in `PLTI.COL` / `PLT1.COL` bank 3 *(data
   used to clip the sales bar). Each half is redrawn only when its state changed (cache `DS:0x0EF8…0x0F00`).
 - **System button hit box** *(data + verified headless 2026-12-06)*: `DS:0x2A8A` = kind 1, id 0x88, 250, 4, 389, 12
   (read live); clicks at mouse y 1–3 or 13–15 and at x 248–249 / 390–391 do nothing, so the top rows of the screen
-  never open the System menu (the mouse driver's y never goes below 1). **Remake comfort option** SYSTEMKNOPF GANZ /
-  FULL SYSTEM BUTTON (Optionen, `Extras::full_system_button`; on by default, off with the Classic canvas): a second
-  box with the same id covers the whole picture 248–391 × 0–15 (on a wide map screen relative to the centred
-  button) without a highlight of its own, so the original box keeps its hover look *(decided by Claude for the
-  owner's request 2026-12-06)*.
+  never open the System menu (the mouse driver's y never goes below 1). **Remake comfort option** RANDZONEN GANZ /
+  FULL EDGE AREAS (Optionen, `Extras::full_system_button`, formerly "full System button"; on by default, off with
+  the Classic canvas): a second box with the same id covers the whole picture 248–391 × 0–15 (on a wide map screen
+  relative to the centred button) without a highlight of its own, so the original box keeps its hover look. The same
+  option extends the left boxes to the first pixel column: the toggle strips 0x80/0x82/0x83 (original x 2–15, here
+  0–15, also those of the open sub-menus); the tool bar MENUQK grid (x0 1) already reacts at x 0 in the original's
+  hit logic, so it needs nothing. The panels are anchored at x 0 on every canvas, so this holds on widescreen too *(decided by Claude for the owner's
+  requests 2026-12-06, issue 83)*.
 - **Bottom buttons** (static hit table `DS:0x2AB6`) *(data)*: Umsatz 16–110, Bericht 119–213, Filialen 222–316,
   Wachstum 325–420, Börse 428–522, Bank 531–625, all y 451–476; events 0x89…0x8E.
 - **Left panel buttons** (`DS:0x3102`) *(data)*: Züge & Busse x 2–15 y 16–230 → 0x80; Bauen y 232–335 → 0x82;
@@ -1981,7 +1984,7 @@ smooth / edge / wheel / drag scrolling, BAUVORSCHAU / BUILD PREVIEW (P2), RAMPEN
 (P3; slopes open a blocking end piece, transport.md 3.8.3a), PROJEKT AUF KARTE / PROJECT ON MAP (SP.4: the
 super-project dialog picks through a main-map cell, off by default), TITELRAND FÜLLEN / FILL TITLE EDGES (the title
 picture's edges in the bars, section 5, on by default), NACHRICHT 1 KLICK / ONE CLICK MESSAGES (section 3 step 8),
-SYSTEMKNOPF GANZ / FULL SYSTEM BUTTON (section 1), RECHTSKLICK MENÜ ZU / R-CLICK CLOSES MENU (section 9), BÖRSE
+RANDZONEN GANZ / FULL EDGE AREAS (section 1), RECHTSKLICK MENÜ ZU / R-CLICK CLOSES MENU (section 9), BÖRSE
 AKTUALISIEREN / REFRESH EXCHANGE (15.1, issue #49), VIDEOS / VIDEOS (index 14, the CD's MUX videos: intro, win / lose
 video, every other NETMUX clip; `Settings::mux_videos`, `"mux_videos"` in `openA4.json`, on by default; off = the title
 screen stays as if the player had skipped the video; Classic plays them whatever is stored; the city-entry clip
@@ -2006,7 +2009,7 @@ is dropped. 640 x 480: stops 0, 48, 96, 144, 200, 222; at the end the remake row
 y 320. The content is drawn off screen and the visible rows are copied inside the window's frame; hit boxes move with
 it and are cut to the visible rows. When everything fits (a canvas of at least y + 586 + 32 rows, e.g. 1280 x 720 at
 zoom 1) there is no scroll column and the window is 408 wide. Choosing the Classic canvas turns the build preview,
-the title edge fill and the four comfort options (one-click messages, full System button, right click closes the
+the title edge fill and the four comfort options (one-click messages, full edge areas, right click closes the
 sub-menu, Börse refresh) off and shrinks the window to the original's; `--classic` does the same for the run, and a stored setting
 without their keys reads them as not Classic.
 

@@ -68,8 +68,10 @@ void draw_left_panels(Desktop& desktop, const MapScreenLayout& l, const MapFrame
                   l.lower_panel);
 }
 
-HitTable left_panel_hits(const MapScreenLayout& l, bool quick) {
+HitTable left_panel_hits(const MapScreenLayout& l, bool quick, bool full_edge) {
     constexpr std::uint16_t kInvert = 11;  // index inversion (ui.md 2.6 style 0)
+    // Comfort option: the leftmost columns count as part of the cell (original: buttons from x 2, icons from x 1).
+    const std::int32_t edge = full_edge ? 0 : 2;
     HitTable t;
     if (quick) {
         // kind = first tool event - 246; one column of `rows` cells each.
@@ -86,15 +88,16 @@ HitTable left_panel_hits(const MapScreenLayout& l, bool quick) {
             e.flags = kInvert;
             t.push_back(e);
         };
+        // x0 1 already reaches the first pixel column (verified by the tests), so full_edge changes nothing here.
         column(10, 1, 15, 73, 5);    // tools 0..4 (trains)
         column(15, 16, 14, 77, 5);   // tools 5..9 (buses)
         column(20, 1, 15, 178, 10);  // tools 10..19 (BAUEN)
         column(30, 16, 14, 183, 7);  // tools 20..26 (PROJEKT)
     } else {
         const std::int32_t bottom = kLowerPanelY + kPanelHeight + l.lower_panel.extra.h - 1;
-        t.push_back(make_box(kHitAbsolute, 0x80, 2, 16, 15, 230, kInvert));
-        t.push_back(make_box(kHitAbsolute, 0x82, 2, 232, 15, 335, kInvert));
-        t.push_back(make_box(kHitAbsolute, 0x83, 2, 337, 15, bottom, kInvert));
+        t.push_back(make_box(kHitAbsolute, 0x80, edge, 16, 15, 230, kInvert));
+        t.push_back(make_box(kHitAbsolute, 0x82, edge, 232, 15, 335, kInvert));
+        t.push_back(make_box(kHitAbsolute, 0x83, edge, 337, 15, bottom, kInvert));
     }
     t.push_back(HitEntry{});
     return t;

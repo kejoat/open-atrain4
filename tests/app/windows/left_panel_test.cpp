@@ -55,6 +55,7 @@ public:
     void view_bounds_changed() override { ++bounds_changes; }
     void play_sound(std::string_view /*clip*/) override {}
     void set_palette(std::optional<app::PaletteChoice> /*palette*/) override {}
+    [[nodiscard]] bool full_edge_hits() const override { return full_edge; }
 
     // The map screen's poll (game_app.cpp): windows' tables first, then the base tables; a code goes to the window
     // that reports it, else to the dispatch (the registry opens the sub-menu of the toggle buttons).
@@ -102,6 +103,7 @@ public:
     std::vector<std::string> messages;
     int map_redraws = 0;
     int bounds_changes = 0;
+    bool full_edge = false;
 };
 
 // Centre of cell `row` of a column of 18-pixel pitch (17 / 18 high cells, gap 1) starting at y0.
@@ -260,6 +262,38 @@ TEST_CASE("left panel: the quick panel sends 0x100..0x11A from its four columns"
     ui::draw_left_panels(*p.desk, l, {.lower_alt = true});
     CHECK(p.px(20, 150) == 1);
     CHECK(p.px(20, 350) == 5);
+}
+
+TEST_CASE("left panel: full edge hit areas reach x 0 of the toggle strips and the quick icons", "[app][windows][g1]") {
+    const ui::MapScreenLayout l = ui::compute_map_screen_layout({640, 480}, 3);
+    for (const bool full : {true, false}) {
+        CAPTURE(full);
+        {  // the quick panel (SYMBOLLEISTE EIN): its grid already takes x 0 (x0 1 counts from the column before)
+            Panels p;
+            p.base.clear();
+            p.base.push_back(ui::left_panel_hits(l, true, full));
+            CHECK(p.click({0, 73 + 8}) == 0x100);
+            CHECK(p.click({0, 178 + 8}) == 0x10A);
+            CHECK(p.click({1, 73 + 8}) == 0x100);
+            CHECK(p.click({16, 77 + 8}) == 0x105);  // the second column is untouched
+        }
+        {  // the map screen's toggle strips
+            Panels p;
+            p.base.clear();
+            p.base.push_back(ui::left_panel_hits(l, false, full));
+            CHECK(p.click({0, 100}) == (full ? 0x80 : 0));
+            CHECK(p.click({0, 300}) == (full ? 0x82 : 0));
+            CHECK(p.click({1, 100}) == (full ? 0x80 : 0));
+            CHECK(p.click({2, 100}) == 0x80);
+        }
+        {  // an open sub-menu's own strip
+            Panels p;
+            p.full_edge = full;
+            p.open("submenu_trains");
+            CHECK(p.click({0, 100}) == (full ? 0x80 : 0));
+            CHECK(p.manager.empty() == full);
+        }
+    }
 }
 
 TEST_CASE("left panel: widescreen canvases lengthen the lower panel and its PROJEKT button", "[app][windows][g1]") {

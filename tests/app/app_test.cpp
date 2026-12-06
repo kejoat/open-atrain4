@@ -2317,6 +2317,20 @@ TEST_CASE("System button: the original's hit box in Classic, the whole picture w
     }
 }
 
+TEST_CASE("Left edge: x 0 opens the left panels with the comfort option, not without it or in Classic",
+          "[app][ui][edge]") {
+    Fixture fx;
+    for (const bool full : {true, false}) {
+        CAPTURE(full);
+        app::Settings s;
+        s.extras.full_system_button = full;
+        app::GameApp a(fx.resources(), fx.config(), s);
+        start_map_game(a);
+        click(a, {0, 100});                                  // ZUEGE & BUSSE strip, first pixel column
+        CHECK(a.game_windows().size() == (full ? 1U : 0U));  // the sub-menu window opened
+    }
+}
+
 TEST_CASE("Neues Spiel list: more than ten maps grow the window outside Classic; Classic keeps the original's ten rows",
           "[app][title][scroll]") {
     Fixture fx;
@@ -2416,7 +2430,7 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK(a.settings().extras.auto_connect);
     // The wheel anywhere over the window scrolls too (here over the original's part); at the end (content row 222)
     // the last five remake rows show the super project on the main map (SP.4) / the title edge fill, one-click
-    // messages / the full System button, right click closes the sub-menu / the Börse refresh, the news animations /
+    // messages / the full edge areas, right click closes the sub-menu / the Börse refresh, the news animations /
     // the rule-changing build over and, alone in the last row, the rule-changing super-project build over; then the
     // volumes.
     a.wheel(0, -2, false, {o.x + 300, o.y + 40});
@@ -2426,7 +2440,7 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 154 + 2}) == 0xCB);            // project on the map off (default)
     CHECK(fb.at({o.x + 198 + 2, o.y + 154 + 2}) == 0xCB);               // title edge fill on (default)
     CHECK(fb.at({o.x + 8 + 2, o.y + 191 + 2}) == 0xCB);                 // one-click messages on (default)
-    CHECK(fb.at({o.x + 198 + 2, o.y + 191 + 2}) == 0xCB);               // full System button on (default)
+    CHECK(fb.at({o.x + 198 + 2, o.y + 191 + 2}) == 0xCB);               // full edge areas on (default)
     CHECK(fb.at({o.x + 8 + 2, o.y + 228 + 2}) == 0xCB);                 // right click closes the sub-menu on
     CHECK(fb.at({o.x + 198 + 2, o.y + 228 + 2}) == 0xCB);               // refresh exchange on (default)
     CHECK(fb.at({o.x + 8 + 2, o.y + 265 + 2}) == 0xCB);                 // VIDEOS on (default)
@@ -2453,7 +2467,7 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK(a.settings().extras.title_edge_fill);
     click(a, {o.x + 8 + 93 + 20, o.y + 191 + 5});  // one-click messages OFF (section 10, right button)
     CHECK_FALSE(a.settings().extras.one_click_messages);
-    click(a, {o.x + 198 + 93 + 20, o.y + 191 + 5});  // full System button OFF (section 11, right button)
+    click(a, {o.x + 198 + 93 + 20, o.y + 191 + 5});  // full edge areas OFF (section 11, right button)
     CHECK_FALSE(a.settings().extras.full_system_button);
     CHECK_FALSE(a.settings().extras.build_over);
     CHECK_FALSE(a.settings().extras.sp_build_over);

@@ -150,6 +150,8 @@ public:
     [[nodiscard]] virtual bool build_over_held() { return false; }
     // Comfort extra "refresh exchange" (issue #49): the Börse redraws its trade part after a buy. Off in test fakes.
     [[nodiscard]] virtual bool boerse_refresh() { return false; }
+    // Comfort option "full edge hit areas": the left panels' boxes reach down to x 0 (ui.md 1).
+    [[nodiscard]] virtual bool full_edge_hits() const { return false; }
     // The executable's tables (satellite colours of the Spielinfo maps); null without them.
     [[nodiscard]] virtual const world::GameTables* game_tables() const { return nullptr; }
     // The screen palette as shown now (the file and bank of the date and hour, or a window's own); null without game

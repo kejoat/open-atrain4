@@ -82,7 +82,7 @@ Each is off by default, and each that changes rules marks the save as remake-onl
 `extras.build_over`), auto-connect slopes (P3), ghost preview (P2, display only), unlimited catalogue (M9.16), Super
 Project cost without the 16-bit wrap (`fix.construction.super_project_cost`), the other `fix.*` rule patches,
 real-time randomness (`tweak.real_time_rng`), new-game lists longer than ten rows outside Classic, title edge fill,
-one-click messages and the full System button (Optionen comfort options), mod content of every kind. **Check before
+one-click messages and the full edge areas (Optionen comfort options), mod content of every kind. **Check before
 1.0 (Should):** one test that a fresh settings file plus a vanilla new game has every extra and comfort option off and
 produces the same state hash as `openA4-cli sim run` with no options.
 

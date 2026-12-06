@@ -216,6 +216,7 @@ public:
     [[nodiscard]] const sim::city::City* city_model() override {
         return app_.session_ ? app_.session_->simulation().city() : nullptr;
     }
+    [[nodiscard]] bool full_edge_hits() const override { return app_.settings_.extras.full_system_button; }
     [[nodiscard]] bool build_over_held() override { return app_.settings_.extras.build_over && app_.shift_held_; }
     [[nodiscard]] bool boerse_refresh() override { return app_.settings_.extras.boerse_refresh; }
     std::optional<render::MapViewport> map_viewport() override {
@@ -1202,7 +1203,7 @@ std::vector<ui::HitTable> GameApp::map_tables() const {
     t.push_back(std::move(bottom));
     // Left panel: DS:0x3102, or DS:0x3140 for the MENUQK icon cells with SYMBOLLEISTE EIN (main loop 4.3).
     const render::Rect mv = layout_.map_view;
-    t.push_back(ui::left_panel_hits(layout_, settings_.quick_menu));
+    t.push_back(ui::left_panel_hits(layout_, settings_.quick_menu, settings_.extras.full_system_button));
     // Right panels (DS:0x2B30, in dual mode DS:0x2DEE too).
     t.push_back(panel_hit_table(0, panel_geometry(0)));
     if (dual_) {

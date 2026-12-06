@@ -134,10 +134,10 @@ used). Missing files are named in an error window and in the log; nothing is eve
   Klassisch 640×480, Weiches Scrollen, Randscrollen, Mausrad (ZOOM or SCROLLEN), Ziehen (middle button), Bauvorschau
   (on by default; choosing Klassisch turns it off), *Titelrand füllen* / *Fill title edges* (on by default, off with
   Klassisch: the bars beside the title screen show its picture's mirrored, stretched edges instead of black,
-  [`spec/ui.md`](spec/ui.md) section 5), *Nachricht 1 Klick* / *One click messages* and *Systemknopf ganz* /
-  *Full System button* (on by default, off with Klassisch: a message box closes on the first click, also while its
-  voice plays; the map screen's System button reacts on its whole picture, [`spec/ui.md`](spec/ui.md) sections 3 and
-  1), *Börse aktualisieren* / *Refresh exchange* (on by default, off with Klassisch and `--classic`: after a buy the
+  [`spec/ui.md`](spec/ui.md) section 5), *Nachricht 1 Klick* / *One click messages* and *Randzonen ganz* /
+  *Full edge areas* (on by default, off with Klassisch: a message box closes on the first click, also while its
+  voice plays; the map screen's System button, the left ZÜGE/BUSSE and BAUEN/PROJEKT strips (and their open
+  sub-menus) react up to the screen edge, x 0 / y 0, [`spec/ui.md`](spec/ui.md) sections 3 and 1), *Börse aktualisieren* / *Refresh exchange* (on by default, off with Klassisch and `--classic`: after a buy the
   Börse redraws the offered quantity and WERT / GEBÜHR at once, [`spec/ui.md`](spec/ui.md) 15.1), *Rampen anschliessen* / *Auto-connect ramps* (P3: a slope opens a
   road or track end that has no side toward it, [`spec/transport.md`](spec/transport.md) 3.8.3a), *Nachrichtenfilme* /
   *News animations* (on by default like the original; AUS = the original's `/NV`, Klassisch leaves it alone), and the

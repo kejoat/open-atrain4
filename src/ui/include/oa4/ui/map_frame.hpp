@@ -40,7 +40,7 @@ void draw_left_panels(Desktop& desktop, const MapScreenLayout& layout, const Map
 // The map screen's left-panel hit table: DS:0x3102 (BUSSE & ZÜGE, BAUEN, PROJEKT -> 0x80, 0x82, 0x83; PROJEKT runs
 // down the lengthened lower panel) or, with `quick`, DS:0x3140 (the MENUQK icon cells -> tool events 0x100..0x11A:
 // columns of 15 / 14 x 17 px cells with 1-pixel gaps at x 1 / 16; ui.md 9). Inverted hover (flags 11).
-[[nodiscard]] HitTable left_panel_hits(const MapScreenLayout& layout, bool quick);
+[[nodiscard]] HitTable left_panel_hits(const MapScreenLayout& layout, bool quick, bool full_edge = false);
 
 // MENURPT and its gap fill as `layout` says. Drawn again after the map view was redrawn when the view reaches under
 // the bar (widescreen, map_layout.hpp).
