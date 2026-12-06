@@ -1,6 +1,7 @@
 // Beenden: the confirmation window 13, a title bar and <OK> (ui.md 17). Esc or a right click cancels.
-// Remake extra: in a running game a strip under the window (same style as the Spielinfo strip) offers HAUPTMENUE,
-// which ends the game and shows the title screen. A game changed since the last save asks with a second click.
+// Remake extra: in a running game the window grows by one row, <HAUPTMENUE> directly under <OK> (same width, height,
+// fill and font), which ends the game and shows the title screen. A game changed since the last save asks with a second
+// click.
 #include <algorithm>
 
 #include "factories.hpp"
@@ -19,11 +20,12 @@ constexpr std::uint16_t kOk = 1000;
 constexpr std::uint16_t kMainMenu = 1001;
 
 constexpr std::int32_t kStripId = 206;  // background-stack key (A4.FMT ids are < 100)
-constexpr std::int32_t kStripH = 30;
-constexpr render::Rect kButton{8, 6, 175, 18};
+// The <OK> row is at y 26..43 of window 13; the new row follows after a 2 px gap and the window is 9 px taller than 64.
+constexpr render::Rect kButton{8, 46, 175, 18};
+constexpr std::int32_t kStripH = 9;            // rows 64..72 below the original window rectangle
+constexpr std::int32_t kBottom = 46 + 18 + 8;  // y of the new bottom border
 constexpr std::uint8_t kBody = 0x0F;
 constexpr std::uint8_t kHatchLine = 0x0B;
-constexpr std::uint8_t kWhite = 0xBF;
 constexpr std::uint8_t kInk = 0xBB;
 constexpr std::uint8_t kYellow = 0xB7;
 
@@ -38,7 +40,7 @@ public:
         sys_ = sys;
         render::Point at = sys->menu_window_position(entry_event, kQuitSize);
         const bool strip = ctx.session() != nullptr;
-        if (strip) {  // keep the strip on the screen
+        if (strip) {  // keep the taller window on the screen
             at.y = std::min(at.y, ctx.desktop().canvas().framebuffer().height() - kQuitSize.h - kStripH);
         }
         at_ = at;
@@ -48,10 +50,9 @@ public:
         if (strip) {
             has_strip_ = true;
             draw_strip(ctx);
-            add_hit_table(
-                {ui::make_box(ui::kHitOffset, kMainMenu, kButton.x, kQuitSize.h + kButton.y, kButton.x + kButton.w - 1,
-                              kQuitSize.h + kButton.y + kButton.h - 1, ui::kFlagHoverGrey),
-                 ui::HitEntry{}});
+            add_hit_table({ui::make_box(ui::kHitOffset, kMainMenu, kButton.x, kButton.y, kButton.x + kButton.w - 1,
+                                        kButton.y + kButton.h - 1, ui::kFlagHoverGrey),
+                           ui::HitEntry{}});
         }
         return Step::keep;
     }
@@ -96,20 +97,24 @@ private:
             desk.stack().save(canvas, kStripId, x, y, kQuitSize.w, kStripH);
             strip_saved_ = true;
         }
-        canvas.box(x, y, x + kQuitSize.w - 1, y + kStripH - 1, kBody);
-        canvas.outline(x, y, x + kQuitSize.w - 1, y + kStripH - 1, kInk);
+        // Window 13 ends in its own bottom border at y 63: paint over it and close the taller frame.
+        const std::int32_t top = at_.y + kQuitSize.h - 1;
+        canvas.box(x, top, x + kQuitSize.w - 1, at_.y + kBottom, kInk);
+        canvas.box(x + 1, top, x + kQuitSize.w - 2, at_.y + kBottom - 1, kBody);
         const ui::FmtFonts& fonts = desk.resources().fonts;
         if (fonts.asc16l == nullptr) {
             return;
         }
-        const std::string label = text(asked_ ? Text::main_menu_unsaved : Text::main_menu, ctx.language());
-        const std::int32_t bx = x + kButton.x;
-        const std::int32_t by = y + kButton.y;
+        // The unsaved hint is too long for the angle brackets.
+        const std::string label =
+            asked_ ? text(Text::main_menu_unsaved, ctx.language()) : "<" + text(Text::main_menu, ctx.language()) + ">";
+        const std::int32_t bx = at_.x + kButton.x;
+        const std::int32_t by = at_.y + kButton.y;
         canvas.box(bx, by, bx + kButton.w - 1, by + kButton.h - 1, asked_ ? kYellow : kHatchLine);
         canvas.outline(bx, by, bx + kButton.w - 1, by + kButton.h - 1, asked_ ? kYellow : kHatchLine);
         const std::int32_t width = 8 * static_cast<std::int32_t>(label.size());
         ui::draw_text16(canvas, *fonts.asc16l, label, bx + std::max(1, (kButton.w - width) / 2),
-                        by + (kButton.h - 16) / 2 + 1, asked_ ? kInk : kWhite);
+                        by + (kButton.h - 16) / 2 + 1, kInk);
     }
 
     SystemServices* sys_ = nullptr;

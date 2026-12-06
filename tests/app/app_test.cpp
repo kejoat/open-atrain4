@@ -3086,7 +3086,8 @@ TEST_CASE("Beenden: the confirmation window quits only with OK", "[app][quit][ui
     CHECK(a.quit_requested());
 }
 
-TEST_CASE("Beenden in a game: HAUPTMENUE ends it to the title screen, an unsaved game asks first", "[app][quit][ui]") {
+TEST_CASE("Beenden in a game: <HAUPTMENUE> ends it to the title screen, an unsaved game asks first",
+          "[app][quit][ui]") {
     Fixture fx;
     app::GameApp a(fx.resources(), fx.config(), app::Settings{});
     a.set_canvas({640, 480});
@@ -3100,7 +3101,7 @@ TEST_CASE("Beenden in a game: HAUPTMENUE ends it to the title screen, an unsaved
     REQUIRE(a.session()->ticks() > 0);
 
     const render::Point quit_at = ui::system_menu_slot_position(kMapQuitRow, kMenuX800);
-    const render::Point strip{quit_at.x + 100, quit_at.y + 64 + 6 + 9};
+    const render::Point strip{quit_at.x + 100, quit_at.y + 46 + 9};
     alt_key(a, 's');
     click(a, menu_item(kMapQuitRow, kMenuX800));
     REQUIRE(a.window_name() == "quit");
@@ -3137,7 +3138,7 @@ TEST_CASE("Beenden in a game: HAUPTMENUE ends it to the title screen, an unsaved
     click(a, menu_item(kTitleQuitRow));
     REQUIRE(a.window_name() == "quit");
     const render::Point title_quit = ui::system_menu_slot_position(kTitleQuitRow);
-    click(a, {title_quit.x + 100, title_quit.y + 64 + 6 + 9});
+    click(a, {title_quit.x + 100, title_quit.y + 46 + 9});
     CHECK(a.window_name() == "quit");
     CHECK_FALSE(a.quit_requested());
 }

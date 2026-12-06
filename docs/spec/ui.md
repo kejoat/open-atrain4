@@ -1990,7 +1990,7 @@ year, up / down change it by one with wrap; EIN turns the programmed pause on. W
 key or click, then the program is off. The original keeps the date in `DS:0x0FD2..0x0FD8` and in the saves
 ([`formats/saves.md`](formats/saves.md)); the remake keeps it for the session only.
 
-**Beenden (13)**: `<OK>` quits; Esc or a right click cancels. **Text input (19)**: see 8.3; the grid of 65 cells is
+**Beenden (13)**: `<OK>` quits; Esc or a right click cancels. Remake extra (running game only, Classic has none): the window is 9 px taller (192 x 73) and a second row `<HAUPTMENÜ>` sits directly under `<OK>` after a 2 px gap (x 8, y 46, 175 x 18, same grey fill, 16-px font and black ink, centred, in the same frame; hover like `<OK>`); it ends the game and shows the title screen, an unsaved game first shows `UNGESPEICHERT! KLICK` in the row (yellow) and needs a second click. **Text input (19)**: see 8.3; the grid of 65 cells is
 13 x 5 of 13 x 18 at (10, 40) *(hypothesis, no capture)*, cells in the order A-Z, space, 0-9, the punctuation of
 0x21..0x40, the umlaut letters f g h (the last three cells are empty), field at (62, 10) 168 x 20, buttons 1000 OK,
 1001 BS, 1002 DEL; callers use `request_text_input()` + `open_window("text_input")`. **BMP export (29)**: 1000 name
