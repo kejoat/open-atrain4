@@ -165,21 +165,23 @@ void TitleFlow::start(Desktop& desktop) {
 const formats::IndexedImage* TitleFlow::menu_picture(Desktop& desktop) {
     PictureSource* pictures = desktop.resources().pictures;
     const formats::IndexedImage* base = pictures != nullptr ? pictures->picture("MENUSYS2.256") : nullptr;
-    if (base == nullptr || extras.empty()) {
+    if (base == nullptr || (extras.empty() && hidden_items == 0)) {
         return base;
     }
-    if (composed_from_ != base || composed_for_ != extras) {
+    if (composed_from_ != base || composed_for_ != extras || composed_hidden_ != hidden_items) {
         MenuLetters letters(*base, german_picture ? german_menu_labels() : std::span<const std::string_view>{});
         letters.set_fallback(desktop.resources().fonts.asc16s);
-        composed_ = compose_system_menu(*base, extras, letters, desktop.resources().fonts.asc16s);
+        composed_ = compose_system_menu(*base, extras, letters, desktop.resources().fonts.asc16s, hidden_items);
         composed_from_ = base;
         composed_for_ = extras;
+        composed_hidden_ = hidden_items;
     }
     return &composed_;
 }
 
 render::Point TitleFlow::subwindow_position(std::uint16_t id) const {
-    const std::int32_t slot = system_menu_slot(id, menu_open_ ? menu_extras_ : extras);
+    const std::int32_t slot =
+        system_menu_slot(id, menu_open_ ? menu_extras_ : extras, menu_open_ ? menu_hidden_ : hidden_items);
     const std::int32_t x = menu_open_ ? open_menu_x_ : menu_x;
     return slot < 0 ? system_menu_subwindow_position(id, x) : system_menu_slot_position(slot, x);
 }
@@ -193,9 +195,19 @@ void TitleFlow::open_menu(Desktop& desktop) {
     }
     open_menu_x_ = menu_x;
     menu_extras_ = extras;
-    menu_table_ = system_menu_table(has_game, menu_extras_);
+    menu_hidden_ = hidden_items;
+    menu_table_ = system_menu_table(has_game, menu_extras_, menu_hidden_);
     menu_open_ = true;
     state_ = State::menu;
+}
+
+std::uint16_t TitleFlow::menu_item_at(render::Point at) const {
+    if (!menu_open_ || state_ != State::menu || covered_) {
+        return 0;
+    }
+    const std::array<const HitTable*, 1> tables{&menu_table_};
+    const auto hit = hit_test(tables, at, {open_menu_x_, system_menu::y});
+    return hit ? static_cast<std::uint16_t>(hit->id) : std::uint16_t{0};
 }
 
 void TitleFlow::cover() noexcept {

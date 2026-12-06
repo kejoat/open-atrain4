@@ -188,8 +188,11 @@ constexpr int kMenuX800 = (800 - 144) / 2;  // the System button of an 800 wide 
 constexpr int kMapInfoRow = 7;
 constexpr int kMapSpeedRow = 8;
 constexpr int kMapQuitRow = 10;
-constexpr int kTitleClassicRow = 8;  // KLASS. STARTEN (remake mode only)
-constexpr int kTitleQuitRow = 12;
+// The remake's title menu: Neues Spiel, Spiel laden, Optionen, Patches, Spielregeln, Mods, Karteneditor, Spieltakt,
+// Klassisch, Beenden (Spiel sichern, Spielinfo and Pause Prog. are hidden without a game).
+constexpr int kTitleSpeedRow = 7;
+constexpr int kTitleClassicRow = 8;  // KLASSISCH (remake mode only), directly above Beenden
+constexpr int kTitleQuitRow = 9;
 
 }  // namespace
 
@@ -1904,7 +1907,7 @@ TEST_CASE("rule pages: info box by button and by key, back to the same page", "[
     Fixture fx;
     app::GameApp a(fx.resources(), fx.config(), app::Settings{});
     a.set_canvas({640, 480});
-    click(a, menu_item(4));  // Patches
+    click(a, menu_item(3));  // Patches
     REQUIRE(a.window_name() == "rules");
     const render::Point w{80, 88};
 
@@ -1933,7 +1936,7 @@ TEST_CASE("rule pages: System menu entries at Classic 640x480, new game stores o
     a.set_canvas({640, 480});
     CHECK(a.new_game_rules().vanilla());  // a fresh install: everything off
 
-    click(a, menu_item(4));  // Patches
+    click(a, menu_item(3));  // Patches
     REQUIRE(a.window_name() == "rules");
     a.input().mouse_move({620, 470});
     a.frame(0);
@@ -1986,7 +1989,7 @@ TEST_CASE("rule pages: System menu entries at Classic 640x480, new game stores o
     CHECK(a.menu_open());
 
     // The tweaks page: the first switch toggles, "All off" resets it.
-    click(a, menu_item(5));  // Spielregeln
+    click(a, menu_item(4));  // Spielregeln
     REQUIRE(a.window_name() == "rules");
     a.input().mouse_move({620, 470});
     a.frame(0);
@@ -2279,14 +2282,14 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     settings.messages = true;
     app::GameApp a(fx.resources(), fx.config(), settings);
     a.set_canvas({640, 480});
-    click(a, menu_item(3));  // Optionen
+    click(a, menu_item(2));  // Optionen
     REQUIRE(a.window_name() == "options");
     a.input().mouse_move({620, 470});
     a.frame(0);
     const render::Framebuffer8& fb = a.framebuffer();
     // Capture: x 136, y of the menu item rule. The whole content (549 rows) does not fit the 640 x 480 screen, so the
     // window is 364 rows (it stays at the original's place) with the scroll column: 428 x 364.
-    const render::Point o{136, ui::system_menu_slot_position(3).y};
+    const render::Point o{136, ui::system_menu_slot_position(2).y};
     REQUIRE(o.y + 364 <= 480);
     CHECK(fb.at({o.x, o.y}) == ui::colour::black);
     CHECK(fb.at({o.x + 1, o.y + 1}) == ui::colour::dark);
@@ -2311,7 +2314,7 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK(fb.at({o.x + 198 + 93 + 2, o.y + 224 + 2}) == 0xCB);
     // The scroll column along the full height (x 407, y 9..354): arrow boxes, the white thumb at the top of the track.
     CHECK(fb.at({o.x + 407 + 6, o.y + 9 + 1}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 407 + 6, o.y + 334 + 1}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 407 + 6, o.y + 338 + 1}) == ui::colour::grey);
     CHECK(fb.at({o.x + 407 + 6, o.y + 30 + 5}) == ui::colour::white);
     CHECK(fb.at({o.x + 407 + 6, o.y + 333 - 2}) != ui::colour::white);
 
@@ -2350,55 +2353,55 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     a.wheel(0, -3, false, {o.x + 300, o.y + 40});  // kept at the end
     a.input().mouse_move({620, 470});
     a.frame(0);
-    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 150 + 2}) == 0xCB);            // project on the map off (default)
-    CHECK(fb.at({o.x + 198 + 2, o.y + 150 + 2}) == 0xCB);               // title edge fill on (default)
-    CHECK(fb.at({o.x + 8 + 2, o.y + 187 + 2}) == 0xCB);                 // one-click messages on (default)
-    CHECK(fb.at({o.x + 198 + 2, o.y + 187 + 2}) == 0xCB);               // full System button on (default)
-    CHECK(fb.at({o.x + 8 + 2, o.y + 224 + 2}) == 0xCB);                 // right click closes the sub-menu on
-    CHECK(fb.at({o.x + 198 + 2, o.y + 224 + 2}) == 0xCB);               // refresh exchange on (default)
-    CHECK(fb.at({o.x + 8 + 2, o.y + 261 + 2}) == 0xCB);                 // VIDEOS on (default)
-    CHECK(fb.at({o.x + 198 + 2, o.y + 261 + 2}) == 0xCB);               // news animations on (default)
-    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 298 + 2}) == 0xCB);            // build over off
-    CHECK(fb.at({o.x + 198 + 93 + 2, o.y + 298 + 2}) == 0xCB);          // super-project build over off
-    CHECK(fb.at({o.x + 407 + 6, o.y + 333 - 2}) == ui::colour::white);  // the thumb at the bottom
+    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 154 + 2}) == 0xCB);            // project on the map off (default)
+    CHECK(fb.at({o.x + 198 + 2, o.y + 154 + 2}) == 0xCB);               // title edge fill on (default)
+    CHECK(fb.at({o.x + 8 + 2, o.y + 191 + 2}) == 0xCB);                 // one-click messages on (default)
+    CHECK(fb.at({o.x + 198 + 2, o.y + 191 + 2}) == 0xCB);               // full System button on (default)
+    CHECK(fb.at({o.x + 8 + 2, o.y + 228 + 2}) == 0xCB);                 // right click closes the sub-menu on
+    CHECK(fb.at({o.x + 198 + 2, o.y + 228 + 2}) == 0xCB);               // refresh exchange on (default)
+    CHECK(fb.at({o.x + 8 + 2, o.y + 265 + 2}) == 0xCB);                 // VIDEOS on (default)
+    CHECK(fb.at({o.x + 198 + 2, o.y + 265 + 2}) == 0xCB);               // news animations on (default)
+    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 302 + 2}) == 0xCB);            // build over off
+    CHECK(fb.at({o.x + 198 + 93 + 2, o.y + 302 + 2}) == 0xCB);          // super-project build over off
+    CHECK(fb.at({o.x + 407 + 6, o.y + 337 - 2}) == ui::colour::white);  // the thumb at the bottom
     // Volume row (y 320 at the end): caption bars, - and + buttons (56 wide), the value bar between them; none chosen.
-    CHECK(fb.at({o.x + 8, o.y + 320}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 9, o.y + 321}) == ui::colour::white);
-    CHECK(fb.at({o.x + 208, o.y + 320}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 8 + 2, o.y + 335 + 2}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 8 + 192 - 56 + 2, o.y + 335 + 2}) == ui::colour::grey);
-    CHECK(fb.at({o.x + 8 + 57, o.y + 335}) == ui::colour::grey);  // the value bar's outline
-    CHECK(fb.at({o.x + 8 + 57 + 1, o.y + 335 + 1}) == ui::colour::white);
+    CHECK(fb.at({o.x + 8, o.y + 324}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 9, o.y + 325}) == ui::colour::white);
+    CHECK(fb.at({o.x + 208, o.y + 324}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 8 + 2, o.y + 339 + 2}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 8 + 192 - 56 + 2, o.y + 339 + 2}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 8 + 57, o.y + 339}) == ui::colour::grey);  // the value bar's outline
+    CHECK(fb.at({o.x + 8 + 57 + 1, o.y + 339 + 1}) == ui::colour::white);
     CHECK_FALSE(a.settings().extras.project_map);
     CHECK(a.settings().extras.title_edge_fill);
-    click(a, {o.x + 8 + 20, o.y + 150 + 5});  // project on the map ON (section 8, left button)
+    click(a, {o.x + 8 + 20, o.y + 154 + 5});  // project on the map ON (section 8, left button)
     CHECK(a.settings().extras.project_map);
-    click(a, {o.x + 198 + 93 + 20, o.y + 150 + 5});  // title edge fill OFF (section 9, right button)
+    click(a, {o.x + 198 + 93 + 20, o.y + 154 + 5});  // title edge fill OFF (section 9, right button)
     CHECK_FALSE(a.settings().extras.title_edge_fill);
     CHECK(a.edge_fill_picture() == nullptr);
-    click(a, {o.x + 198 + 20, o.y + 150 + 5});  // and ON again
+    click(a, {o.x + 198 + 20, o.y + 154 + 5});  // and ON again
     CHECK(a.settings().extras.title_edge_fill);
-    click(a, {o.x + 8 + 93 + 20, o.y + 187 + 5});  // one-click messages OFF (section 10, right button)
+    click(a, {o.x + 8 + 93 + 20, o.y + 191 + 5});  // one-click messages OFF (section 10, right button)
     CHECK_FALSE(a.settings().extras.one_click_messages);
-    click(a, {o.x + 198 + 93 + 20, o.y + 187 + 5});  // full System button OFF (section 11, right button)
+    click(a, {o.x + 198 + 93 + 20, o.y + 191 + 5});  // full System button OFF (section 11, right button)
     CHECK_FALSE(a.settings().extras.full_system_button);
     CHECK_FALSE(a.settings().extras.build_over);
     CHECK_FALSE(a.settings().extras.sp_build_over);
-    click(a, {o.x + 8 + 93 + 20, o.y + 224 + 5});  // right click closes the sub-menu OFF (section 12, right button)
+    click(a, {o.x + 8 + 93 + 20, o.y + 228 + 5});  // right click closes the sub-menu OFF (section 12, right button)
     CHECK_FALSE(a.settings().extras.right_click_closes_menu);
-    click(a, {o.x + 198 + 93 + 20, o.y + 224 + 5});  // refresh exchange OFF (section 13, right button)
+    click(a, {o.x + 198 + 93 + 20, o.y + 228 + 5});  // refresh exchange OFF (section 13, right button)
     CHECK_FALSE(a.settings().extras.boerse_refresh);
     CHECK(a.settings().mux_videos);
-    click(a, {o.x + 8 + 93 + 20, o.y + 261 + 5});  // VIDEOS OFF (section 14, right button)
+    click(a, {o.x + 8 + 93 + 20, o.y + 265 + 5});  // VIDEOS OFF (section 14, right button)
     CHECK_FALSE(a.settings().mux_videos);
-    click(a, {o.x + 8 + 20, o.y + 261 + 5});  // and ON again
+    click(a, {o.x + 8 + 20, o.y + 265 + 5});  // and ON again
     CHECK(a.settings().mux_videos);
-    click(a, {o.x + 198 + 93 + 20, o.y + 261 + 5});  // news animations OFF (section 15, right button): the /NV
+    click(a, {o.x + 198 + 93 + 20, o.y + 265 + 5});  // news animations OFF (section 15, right button): the /NV
     CHECK_FALSE(a.settings().news_videos);
-    click(a, {o.x + 8 + 20, o.y + 298 + 5});  // build over ON (section 16, left button)
+    click(a, {o.x + 8 + 20, o.y + 302 + 5});  // build over ON (section 16, left button)
     CHECK(a.settings().extras.build_over);
     CHECK_FALSE(a.settings().extras.sp_build_over);
-    click(a, {o.x + 198 + 20, o.y + 298 + 5});  // super-project build over ON (section 17, right column, left button)
+    click(a, {o.x + 198 + 20, o.y + 302 + 5});  // super-project build over ON (section 17, right column, left button)
     CHECK(a.settings().extras.sp_build_over);
     CHECK(a.settings().extras.auto_connect);
     a.wheel(0, 5, false, {o.x + 100, o.y + 250});  // back to the top: the language row again at y 209
@@ -2475,9 +2478,9 @@ TEST_CASE("Optionen: the volume rows change, play, wheel and save the music and 
     REQUIRE(app::ensure_user_dirs(config.dirs, nullptr));
     app::GameApp a(res, config, app::Settings{});
     a.set_canvas({640, 480});
-    click(a, menu_item(3));  // Optionen
+    click(a, menu_item(2));  // Optionen
     REQUIRE(a.window_name() == "options");
-    const render::Point o{136, ui::system_menu_slot_position(3).y};
+    const render::Point o{136, ui::system_menu_slot_position(2).y};
     // The volume row is the content's last: scrolled to the end it is at y 320 (buttons at 335).
     a.wheel(0, -10, false, {o.x + 50, o.y + 100});
     const int row = o.y + 335 + 5;
@@ -2537,24 +2540,24 @@ TEST_CASE("Optionen: NACHRICHTENFILME switches the news animations and is saved 
     REQUIRE(app::ensure_user_dirs(config.dirs, nullptr));
     app::GameApp a(fx.resources(), config, app::Settings{});
     a.set_canvas({640, 480});
-    click(a, menu_item(3));  // Optionen
+    click(a, menu_item(2));  // Optionen
     REQUIRE(a.window_name() == "options");
-    const render::Point o{136, ui::system_menu_slot_position(3).y};
+    const render::Point o{136, ui::system_menu_slot_position(2).y};
     a.wheel(0, -5, false, {o.x + 100, o.y + 250});  // the end: news animations right in the second-to-last row
     a.input().mouse_move({620, 470});
     a.frame(0);
     const render::Framebuffer8& fb = a.framebuffer();
-    CHECK(fb.at({o.x + 198 + 2, o.y + 261 + 2}) == 0xCB);  // EIN: the original's default
-    click(a, {o.x + 198 + 93 + 20, o.y + 261 + 5});        // AUS
+    CHECK(fb.at({o.x + 198 + 2, o.y + 265 + 2}) == 0xCB);  // EIN: the original's default
+    click(a, {o.x + 198 + 93 + 20, o.y + 265 + 5});        // AUS
     CHECK_FALSE(a.settings().news_videos);
     a.input().mouse_move({620, 470});
     a.frame(0);
-    CHECK(fb.at({o.x + 198 + 93 + 2, o.y + 261 + 2}) == 0xCB);
-    CHECK(fb.at({o.x + 198 + 2, o.y + 261 + 2}) == ui::colour::grey);
+    CHECK(fb.at({o.x + 198 + 93 + 2, o.y + 265 + 2}) == 0xCB);
+    CHECK(fb.at({o.x + 198 + 2, o.y + 265 + 2}) == ui::colour::grey);
     bool found = false;
     CHECK_FALSE(app::load_settings(file, found).news_videos);  // saved at once
     CHECK(found);
-    click(a, {o.x + 198 + 20, o.y + 261 + 5});  // EIN again
+    click(a, {o.x + 198 + 20, o.y + 265 + 5});  // EIN again
     CHECK(a.settings().news_videos);
     CHECK(app::load_settings(file, found).news_videos);
     click(a, {300, 300}, ui::Button::right);
@@ -2771,7 +2774,7 @@ TEST_CASE("rule pages: the info button and key I open the box of their own row, 
         sim::RuleOptions options;
         const app::RulePage page(options, a.language(), false, mode);
         const std::vector<app::RuleRow> rows = page.rows();
-        click(a, menu_item(mode == app::RuleMode::fixes ? 4 : 5));
+        click(a, menu_item(mode == app::RuleMode::fixes ? 3 : 4));
         REQUIRE(a.window_name() == "rules");
         check_rule_info_buttons(a, rows);
         // Scrolled by 3 rows ('+').
@@ -2808,14 +2811,14 @@ TEST_CASE("System menu: Mods opens the mod manager, the map editor only on the t
     Fixture fx;
     app::GameApp a(fx.resources(), fx.config(), app::Settings{});
     a.set_canvas({640, 480});
-    click(a, menu_item(6));  // Mods
+    click(a, menu_item(5));  // Mods
     CHECK(a.window_name() == "mods");
     CHECK_FALSE(a.menu_open());
     a.input().key({.key = ui::Key::escape});
     a.frame(0);
     CHECK(a.window_name().empty());
     CHECK(a.menu_open());    // back to the System menu on the title screen
-    click(a, menu_item(7));  // Karteneditor
+    click(a, menu_item(6));  // Karteneditor
     CHECK(a.editor_requested());
     CHECK(a.quit_requested());
 
@@ -2832,7 +2835,31 @@ TEST_CASE("System menu: Mods opens the mod manager, the map editor only on the t
     CHECK_FALSE(g.editor_requested());
 }
 
-TEST_CASE("System menu: KLASS. STARTEN only on the remake's title screen", "[app][ui][classic]") {
+TEST_CASE("System menu: the title hides the rows without a function, the wheel steps the game speed",
+          "[app][ui][speed]") {
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    REQUIRE(a.menu_open());
+    const int speed = a.settings().speed;
+    // The wheel over Spieltakt: up = faster, down = slower, two per notch like the arrows; elsewhere nothing.
+    a.wheel(0, 1, false, menu_item(kTitleSpeedRow));
+    CHECK(a.settings().speed == speed + 2);
+    a.wheel(0, -2, false, menu_item(kTitleSpeedRow));
+    CHECK(a.settings().speed == speed - 2);
+    a.wheel(0, 1, false, menu_item(kTitleClassicRow));
+    CHECK(a.settings().speed == speed - 2);
+    // Classic keeps the original's behaviour.
+    app::Settings classic;
+    classic.extras.classic_canvas = true;
+    app::GameApp c(fx.resources(), fx.config(), classic);
+    c.set_canvas({640, 480});
+    const int classic_speed = c.settings().speed;
+    c.wheel(0, 1, false, menu_item(5));
+    CHECK(c.settings().speed == classic_speed);
+}
+
+TEST_CASE("System menu: KLASSISCH only on the remake's title screen", "[app][ui][classic]") {
     Fixture fx;
     app::GameApp a(fx.resources(), fx.config(), app::Settings{});
     a.set_canvas({640, 480});
@@ -3096,7 +3123,7 @@ TEST_CASE("Beenden: the confirmation window quits only with OK", "[app][quit][ui
     Fixture fx;
     app::GameApp a(fx.resources(), fx.config(), app::Settings{});
     a.set_canvas({640, 480});
-    click(a, menu_item(kTitleQuitRow));  // Beenden on the title (after Patches, ..., Klassisch starten, Spielinfo, ...)
+    click(a, menu_item(kTitleQuitRow));  // Beenden on the title (after Patches, ..., Spieltakt, Klassisch)
     REQUIRE(a.window_name() == "quit");
     CHECK_FALSE(a.quit_requested());
     const render::Point at = ui::system_menu_slot_position(kTitleQuitRow);
@@ -3352,7 +3379,7 @@ TEST_CASE("rule pages: the mouse wheel scrolls the list like the arrows", "[app]
     sim::RuleOptions options;
     const app::RulePage page(options, a.language(), false, app::RuleMode::fixes);
     REQUIRE(page.rows().size() > 10);
-    click(a, menu_item(4));
+    click(a, menu_item(3));
     REQUIRE(a.window_name() == "rules");
     CHECK(a.rules_first_row() == 0);
     a.wheel(0, -1, false, {200, 200});  // down: 3 rows, like the down arrow

@@ -94,6 +94,9 @@ public:
     bool has_game = false;
     // Remake items, inserted after Optionen (system_menu.hpp); a change takes effect when the menu opens next.
     std::vector<MenuItem> extras;
+    // Original items left out of the menu (menu_item_bit mask; the remake's title screen hides the rows without a
+    // function there). Takes effect when the menu opens next.
+    std::uint8_t hidden_items = 0;
     // The menu picture carries the German CD's labels (its letters write the remake items); false = other labels,
     // the remake items are written with ASC16S.
     bool german_picture = true;
@@ -139,6 +142,8 @@ public:
     // Top-left corner of the open message box (meaningful while message_open()).
     [[nodiscard]] render::Point message_origin() const noexcept { return message_.origin(); }
     [[nodiscard]] bool menu_open() const noexcept { return menu_open_; }
+    // Id of the open menu's item under canvas pixel `at` (0 when the menu is not the active layer or none is hit).
+    [[nodiscard]] std::uint16_t menu_item_at(render::Point at) const;
     [[nodiscard]] bool list_window_open() const noexcept { return state_ == State::list_window; }
     // True while anything of the flow is on the screen (menu, list window, message).
     [[nodiscard]] bool active() const noexcept { return state_ != State::closed; }
@@ -179,8 +184,10 @@ private:
     // The composed menu picture and what it was made of.
     formats::IndexedImage composed_;
     std::vector<MenuItem> composed_for_;
+    std::uint8_t composed_hidden_ = 0;
     const formats::IndexedImage* composed_from_ = nullptr;
     std::vector<MenuItem> menu_extras_;          // the items of the open menu
+    std::uint8_t menu_hidden_ = 0;               // its hidden original items
     std::int32_t open_menu_x_ = system_menu::x;  // menu_x of the open menu
     MessageBox message_;
 };

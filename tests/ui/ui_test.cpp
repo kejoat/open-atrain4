@@ -681,6 +681,20 @@ TEST_CASE("system menu: remake items after Optionen, rows, hit boxes and sub-win
     CHECK(game[0].y2 == 191 + 60);
 }
 
+TEST_CASE("system menu: hidden original rows and items placed above Beenden", "[ui][title]") {
+    constexpr std::uint8_t hidden = menu_item_bit(0xA2) | menu_item_bit(0xA4) | menu_item_bit(0xA6);
+    const std::vector<MenuItem> items{{0xA8, "B"}, {0xAC, "K", 0xA7}};
+    CHECK(system_menu_order(items, hidden) == std::vector<std::uint16_t>{0xA0, 0xA1, 0xA3, 0xA8, 0xA5, 0xAC, 0xA7});
+    CHECK(system_menu_slot(0xA7, items, hidden) == 6);
+    CHECK(system_menu_slot(0xA2, items, hidden) == -1);
+    CHECK(system_menu_height(2, hidden) == 192 - 20);
+    const HitTable t = system_menu_table(false, items, hidden);
+    CHECK(t.size() == 8);  // 7 rows + end
+    CHECK(t[5].id == 0xAC);
+    CHECK(t[5].y1 == 13 + 20 * 5);
+    CHECK(t[6].id == 0xA7);
+}
+
 TEST_CASE("system menu: letters taken from the picture write the remake items", "[ui][title]") {
     // A plain 144 x 192 picture (button grey 11) with two letters in the first button: "A" = columns 20..22,
     // "B" = 25..26, ink rows 18..20 (index 10); markers in column 0 show where the rows end up.

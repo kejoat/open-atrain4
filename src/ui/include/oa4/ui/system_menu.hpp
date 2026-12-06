@@ -65,20 +65,30 @@ inline constexpr std::uint16_t list_down = 1101;
 struct MenuItem {
     std::uint16_t id = 0;
     std::string label;
+    // The original item (0xA4..0xA7) this one is placed directly above; the default puts it after Optionen.
+    std::uint16_t before = system_menu::info;
     friend bool operator==(const MenuItem&, const MenuItem&) = default;
 };
 
-// Item ids from top to bottom: 0xA0..0xA3, the remake items, 0xA4..0xA7.
-[[nodiscard]] std::vector<std::uint16_t> system_menu_order(std::span<const MenuItem> extras);
+// Bit of the original item `id` (0xA0..0xA7) in a hidden-items mask: the remake's title menu leaves out the rows that
+// do nothing without a game (Spiel sichern, Spielinfo, Pause Prog.; ui.md 5.3).
+[[nodiscard]] constexpr std::uint8_t menu_item_bit(std::uint16_t id) noexcept {
+    return static_cast<std::uint8_t>(1U << (id - system_menu::new_game));
+}
+
+// Item ids from top to bottom: the original items 0xA0..0xA7 without the `hidden` ones, the remake items each
+// directly above the original item it names (MenuItem::before).
+[[nodiscard]] std::vector<std::uint16_t> system_menu_order(std::span<const MenuItem> extras, std::uint8_t hidden = 0);
 // Row of item `id` (0 = top), -1 when the menu does not have it.
-[[nodiscard]] std::int32_t system_menu_slot(std::uint16_t id, std::span<const MenuItem> extras);
-// Height of the menu picture with `extras` remake items (192 + 20 per item).
-[[nodiscard]] std::int32_t system_menu_height(std::size_t extras) noexcept;
+[[nodiscard]] std::int32_t system_menu_slot(std::uint16_t id, std::span<const MenuItem> extras,
+                                            std::uint8_t hidden = 0);
+// Height of the menu picture with `extras` remake items and `hidden` original items (192 + 20 per item added).
+[[nodiscard]] std::int32_t system_menu_height(std::size_t extras, std::uint8_t hidden = 0) noexcept;
 
 // Hit table of the System menu (window relative, offset = menu position). Without a game only the items 0xA0, 0xA1,
 // 0xA3, 0xA5, 0xA7 and the remake items exist; with a game the SYSTEM caption box (0x88) and 0xA2, 0xA4, 0xA6 too.
 // Item height is not in the spec: 18 rows, taken from the grey area of MENUSYS2.256 (rows 13..30, 20 apart).
-[[nodiscard]] HitTable system_menu_table(bool has_game, std::span<const MenuItem> extras = {});
+[[nodiscard]] HitTable system_menu_table(bool has_game, std::span<const MenuItem> extras = {}, std::uint8_t hidden = 0);
 // Position of the sub-window of the item in row `slot` (ui.md 5.3, with slot = id - 0xA0 in the original menu):
 // x = ((menu x - 1) div 16) * 16, y = ((slot * 20 + 0xA0 * 20 + menu y - 3156) div 16) * 16.
 [[nodiscard]] render::Point system_menu_slot_position(std::int32_t slot, std::int32_t menu_x = system_menu::x,
@@ -127,11 +137,11 @@ private:
 // The German CD's labels of MENUSYS2.256, top to bottom.
 [[nodiscard]] std::span<const std::string_view> german_menu_labels() noexcept;
 
-// The menu picture with the remake items inserted after Optionen (see the file comment). `picture` must be at least
-// 144 x 192; otherwise or without extras it is returned unchanged. `fallback` (ASC16S) writes labels the letters
-// cannot; null = such labels stay empty.
+// The menu picture with the remake items inserted (see the file comment) and the `hidden` original rows cut out.
+// `picture` must be at least 144 x 192; otherwise or without extras it is returned unchanged. `fallback` (ASC16S)
+// writes labels the letters cannot; null = such labels stay empty.
 [[nodiscard]] formats::IndexedImage compose_system_menu(const formats::IndexedImage& picture,
                                                         std::span<const MenuItem> extras, const MenuLetters& letters,
-                                                        const formats::BitmapFont* fallback);
+                                                        const formats::BitmapFont* fallback, std::uint8_t hidden = 0);
 
 }  // namespace oa4::ui

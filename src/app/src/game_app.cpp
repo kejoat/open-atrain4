@@ -469,6 +469,7 @@ void GameApp::update_menu_items() {
     flow_.message_one_click = settings_.extras.one_click_messages;  // the next message box reads it
     flow_.german_picture = config_.edition_language == Language::de;
     flow_.extras.clear();
+    flow_.hidden_items = 0;
     if (classic_title_menu()) {
         return;  // owner decision 2026-12-06: the Classic title menu has only the original's rows
     }
@@ -479,8 +480,11 @@ void GameApp::update_menu_items() {
         // Map editor entry (M9.3, owner decision E1): only on the title screen, no game is running there.
         flow_.extras.push_back({sm::map_editor, t(Text::map_editor)});
         // Start again in Classic mode (owner request 2026-12-06): only in the remake (the Classic title has no
-        // remake rows at all).
-        flow_.extras.push_back({sm::classic_restart, t(Text::classic_restart)});
+        // remake rows at all), directly above Beenden.
+        flow_.extras.push_back({sm::classic_restart, t(Text::classic_restart), sm::quit});
+        // The rows that do nothing without a game are not shown (issue #76; the original has no boxes for them).
+        flow_.hidden_items = static_cast<std::uint8_t>(ui::menu_item_bit(sm::save_game) | ui::menu_item_bit(sm::info) |
+                                                       ui::menu_item_bit(sm::pause_program));
     }
 }
 
@@ -2061,6 +2065,14 @@ void GameApp::wheel(float dx, float dy, bool shift, render::Point at) {
             windows_.wheel(*desk_, notches, at);
         } else {
             game_windows_.wheel(*window_ctx_, notches, at);
+        }
+        return;
+    }
+    // Remake extra (issue #76): the wheel over the SPIELTAKT row of the System menu steps the speed like its arrows.
+    if (!settings_.extras.classic_canvas && flow_.menu_item_at(at) == ui::system_menu::speed) {
+        if (const int notches = ui::take_wheel_notches(modal_rest_, dy); notches != 0) {
+            set_speed(settings_.speed + 2 * notches);
+            settings_changed();
         }
         return;
     }

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <map>
 
 #include "oa4/core/log.hpp"
@@ -21,7 +22,7 @@ constexpr std::int32_t kLastColumn = 133;
 constexpr std::int32_t kButtonX = 8;  // item buttons span x 8..135
 constexpr std::int32_t kButtonW = 128;
 constexpr std::int32_t kMaxLabelWidth = 124;
-constexpr std::int32_t kInsertAfter = 4;  // remake items follow the first four items (up to Optionen)
+constexpr std::int32_t kOptionsRow = 3;  // the button the remake items are copied from
 constexpr std::int32_t kFallbackRows = 10;
 constexpr std::int32_t kFallbackWidth = 8;
 
@@ -53,36 +54,39 @@ std::span<const std::string_view> german_menu_labels() noexcept {
     return kGermanLabels;
 }
 
-std::vector<std::uint16_t> system_menu_order(std::span<const MenuItem> extras) {
+std::vector<std::uint16_t> system_menu_order(std::span<const MenuItem> extras, std::uint8_t hidden) {
     std::vector<std::uint16_t> order;
     for (std::int32_t i = 0; i < sm::original_items; ++i) {
-        if (i == kInsertAfter) {
-            for (const MenuItem& m : extras) {
+        const auto id = static_cast<std::uint16_t>(sm::new_game + i);
+        for (const MenuItem& m : extras) {
+            if (m.before == id) {
                 order.push_back(m.id);
             }
         }
-        order.push_back(static_cast<std::uint16_t>(sm::new_game + i));
+        if ((hidden & menu_item_bit(id)) == 0) {
+            order.push_back(id);
+        }
     }
     return order;
 }
 
-std::int32_t system_menu_slot(std::uint16_t id, std::span<const MenuItem> extras) {
-    const std::vector<std::uint16_t> order = system_menu_order(extras);
+std::int32_t system_menu_slot(std::uint16_t id, std::span<const MenuItem> extras, std::uint8_t hidden) {
+    const std::vector<std::uint16_t> order = system_menu_order(extras, hidden);
     const auto it = std::ranges::find(order, id);
     return it == order.end() ? -1 : static_cast<std::int32_t>(it - order.begin());
 }
 
-std::int32_t system_menu_height(std::size_t extras) noexcept {
-    return sm::height + sm::item_pitch * static_cast<std::int32_t>(extras);
+std::int32_t system_menu_height(std::size_t extras, std::uint8_t hidden) noexcept {
+    return sm::height + sm::item_pitch * (static_cast<std::int32_t>(extras) - std::popcount(hidden));
 }
 
-HitTable system_menu_table(bool has_game, std::span<const MenuItem> extras) {
-    const std::int32_t shift = sm::item_pitch * static_cast<std::int32_t>(extras.size());
+HitTable system_menu_table(bool has_game, std::span<const MenuItem> extras, std::uint8_t hidden) {
+    const std::int32_t shift = system_menu_height(extras.size(), hidden) - sm::height;
     HitTable t;
     if (has_game) {
         t.push_back(make_box(kHitOffset, 0x88, 8, 172 + shift, 135, 191 + shift, kFlagHoverGrey));
     }
-    const std::vector<std::uint16_t> order = system_menu_order(extras);
+    const std::vector<std::uint16_t> order = system_menu_order(extras, hidden);
     for (std::size_t slot = 0; slot < order.size(); ++slot) {
         const std::uint16_t id = order[slot];
         const bool remake = id > sm::quit;
@@ -310,17 +314,19 @@ void MenuLetters::write(Canvas& canvas, std::string_view label, std::int32_t x, 
 // --- the composed picture ------------------------------------------------------------------------------------------
 
 formats::IndexedImage compose_system_menu(const formats::IndexedImage& picture, std::span<const MenuItem> extras,
-                                          const MenuLetters& letters, const formats::BitmapFont* fallback) {
-    if (extras.empty() || !valid_menu_picture(picture)) {
+                                          const MenuLetters& letters, const formats::BitmapFont* fallback,
+                                          std::uint8_t hidden) {
+    if ((extras.empty() && hidden == 0) || !valid_menu_picture(picture)) {
         return picture;
     }
+    const std::vector<std::uint16_t> order = system_menu_order(extras, hidden);
+    const auto rows = static_cast<std::int32_t>(order.size());
     const auto w = static_cast<std::int32_t>(picture.width);
-    const std::int32_t extra_rows = sm::item_pitch * static_cast<std::int32_t>(extras.size());
-    const std::int32_t h = static_cast<std::int32_t>(picture.height) + extra_rows;
+    const std::int32_t tail_from = item_top(sm::original_items);  // the SYSTEM caption rows
+    const std::int32_t tail = static_cast<std::int32_t>(picture.height) - tail_from;
+    const std::int32_t h = item_top(rows) + tail;
     render::Framebuffer8 fb({w, h}, 0);
     Canvas c(fb);
-    const std::int32_t split = item_top(kInsertAfter);  // first row of Spielinfo
-    const std::int32_t template_top = item_top(kInsertAfter - 1);
     const auto copy_rows = [&](std::int32_t from, std::int32_t count, std::int32_t to) {
         for (std::int32_t r = 0; r < count; ++r) {
             for (std::int32_t x = 0; x < w; ++x) {
@@ -328,17 +334,23 @@ formats::IndexedImage compose_system_menu(const formats::IndexedImage& picture, 
             }
         }
     };
-    copy_rows(0, split, 0);
-    copy_rows(split, static_cast<std::int32_t>(picture.height) - split, split + extra_rows);
-    for (std::size_t i = 0; i < extras.size(); ++i) {
-        const std::int32_t top = split + sm::item_pitch * static_cast<std::int32_t>(i);
-        copy_rows(template_top, sm::item_pitch, top);
+    copy_rows(0, item_top(0), 0);
+    copy_rows(tail_from, tail, item_top(rows));
+    for (std::int32_t slot = 0; slot < rows; ++slot) {
+        const std::int32_t top = item_top(slot);
+        const std::uint16_t id = order[static_cast<std::size_t>(slot)];
+        if (id <= sm::quit) {
+            copy_rows(item_top(id - sm::new_game), sm::item_pitch, top);
+            continue;
+        }
+        const auto item = std::ranges::find(extras, id, &MenuItem::id);
+        copy_rows(item_top(kOptionsRow), sm::item_pitch, top);
         // Erase the Optionen label: the text rows become the button grey of their row.
         for (std::int32_t r = 0; r < kTextRows; ++r) {
             const std::int32_t y = top + kTextTop + r;
             c.box(kFirstColumn, y, kLastColumn, y, fb.at({kBackgroundColumn, y}));
         }
-        const std::string& label = extras[i].label;
+        const std::string& label = item->label;
         if (letters.can_write(label)) {
             letters.write(c, label, kButtonX + (kButtonW - letters.width(label)) / 2, top + kTextTop);
         } else if (fallback != nullptr) {

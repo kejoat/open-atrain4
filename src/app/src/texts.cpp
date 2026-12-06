@@ -109,7 +109,7 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
     {"DATUM", "DATE"},
     {"REGELN", "RULES"},
     {"KARTENEDITOR", "MAP EDITOR"},
-    {"KLASS. STARTEN", "START CLASSIC"},  // abbreviated like PAUSE PROG.: the full words are wider than a button
+    {"KLASSISCH", "CLASSIC"},  // title System menu: restarts the program in Classic mode
     {"I: INFO ZUR ZEILE   N / B: ZEILE WECHSELN", "I: INFO ON THE ROW   N / B: CHANGE ROW"},
     {"MODS", "MODS"},
     {"MODS KOMMEN MIT EINER SPÄTEREN VERSION.", "MODS WILL COME WITH A LATER VERSION."},

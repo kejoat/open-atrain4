@@ -213,7 +213,7 @@ used). Missing files are named in an error window and in the log; nothing is eve
   a whole-number zoom `best_fit_zoom` keeps the UI at about the original's size (height / 540 rounded, at least 1,
   canvas never below 640x480: 1920x1080 -> zoom 2 = canvas 960x540, 2560x1440 -> 3, 3840x2160 -> 4). The choice is
   saved as `fullscreen` and `zoom` in `openA4.json`. Back to the original look: Optionen -> Klassisch 640x480 (or
-  `--classic` for one run, or the title menu's KLASS. STARTEN / START CLASSIC, which starts the program again with
+  `--classic` for one run, or the title menu's KLASSISCH / CLASSIC row (directly above BEENDEN), which starts the program again with
   the same arguments plus `--classic --no-intro` and without the one-shot start options `--new-game`, `--load`,
   `--press`, `--shot`, `--frames`, ...; nothing is stored (Classic is chosen per launch; a Classic choice stored by an older version is dropped on load and logged), so the next plain start is the remake again; if the
   restart fails a message box says why); F11 switches between fullscreen and window; `--window <w>x<h>` skips the

@@ -807,13 +807,19 @@ window 1's satellite box end (maps.md *Camera limits*); its satellite marker nar
    again when one closes** *(verified headless 2026-12-06: Pause Prog. closed with a right click → the menu)*. The
    remake does the same (`TitleFlow::cover()` / `uncover()`, `SystemServices::cover_system_menu()`).
    **Remake rows** *(decided by Claude, pending owner review)*: the remake's items (PATCHES, SPIELREGELN, MODS, on the
-   title KARTENEDITOR and KLASS. STARTEN / START CLASSIC) sit after Optionen, so the later items move down 60–100 px.
+   title KARTENEDITOR) sit after Optionen, so the later items move down 60–80 px. **Title menu of the remake** *(owner
+   request 2026-12-06, issue #76)*: the original has no hit boxes for Spiel sichern (0xA2), Spielinfo (0xA4) and Pause
+   Prog. (0xA6) without a game (`DS:0x439C`, see 2 above: they exist only with `DS:0x42D2`), so the rows are dead
+   there; the remake leaves them out of the picture and the hit table (`TitleFlow::hidden_items`,
+   `ui::menu_item_bit`) and the rows below move up. Top to bottom: Neues Spiel, Spiel laden, Optionen, Patches,
+   Spielregeln, Mods, Karteneditor, Spieltakt, **KLASSISCH / CLASSIC** (0xAC, directly above Beenden:
+   `MenuItem::before`), Beenden. Classic and the System menu of a running game keep all original rows. **Wheel**
+   (remake only, not in Classic): the mouse wheel over the Spieltakt row steps the game speed by 2 per notch (up =
+   faster), like the arrows of window 10.
    **Classic title** *(owner decision 2026-12-06)*: with the Classic canvas the title screen's System menu shows **only
    the original's rows** (the 192 px picture, Spieltakt in row 5, Beenden in row 7): no PATCHES, SPIELREGELN, MODS,
-   KARTENEDITOR or KLASS. STARTEN, and their events are ignored there (`GameApp::classic_title_menu()`). The System menu
-   of a running game keeps PATCHES, SPIELREGELN and MODS in Classic too. **KLASS. STARTEN** *(owner request 2026-12-06
-   "KLASSISCH STARTEN", abbreviated like PAUSE PROG. because the full words are 140 px wide in the menu letters and a
-   button holds 124; id 0xAC)* exists only on the title screen of the remake (not in a running game, and not with the
+   KARTENEDITOR or KLASSISCH, and their events are ignored there (`GameApp::classic_title_menu()`). The System menu
+   of a running game keeps PATCHES, SPIELREGELN and MODS in Classic too. **KLASSISCH** *(owner request 2026-12-06 "KLASSISCH STARTEN", renamed from KLASS. STARTEN on 2026-12-06; EN CLASSIC; id 0xAC)* exists only on the title screen of the remake (not in a running game, and not with the
    Classic canvas, which is Classic already): it ends the program and starts it again with the same arguments plus
    `--classic --no-intro`, without the one-shot start options (`app::classic_restart_arguments`; Windows
    `CreateProcessW` with the quoted command line, Linux and macOS `execv` of the executable or `$APPIMAGE`;
