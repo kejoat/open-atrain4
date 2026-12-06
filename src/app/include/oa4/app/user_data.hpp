@@ -89,6 +89,9 @@ struct Extras {
     // edge, instead of the original's hit box 250..389 x 4..12 (ui.md 1).
     bool one_click_messages = true;
     bool full_system_button = true;
+    // Comfort option (issue #34), same default rule: a right click (or Esc) on the map screen closes the open left
+    // sub-menu, the last opened first; the original keeps it open until its own button is clicked (ui.md 9).
+    bool right_click_closes_menu = true;
     friend bool operator==(const Extras&, const Extras&) = default;
 };
 

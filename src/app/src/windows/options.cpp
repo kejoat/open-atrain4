@@ -1,14 +1,13 @@
 // Optionen, window 93 (ui.md 17): the original's 408 x 200 window verbatim (ZEITANZEIGE, MUSIK, RASTER, SYMBOLLEISTE,
 // NACHRICHT, TAG/NACHT; chosen button green with white text), then a rule and the remake's own options in the same
 // look: a list of on/off sections (language, canvas, scrolling, build preview, auto-connect of slopes, super project
-// on the main map, title edge fill, one-click messages, the full System button, build over, super-project build over)
-// that shows three rows of two and scrolls with the arrows of its scroll column or the mouse wheel, then the volume
-// row. The
-// window keeps the height it had with three rows (364), so it stays at the original's place below the menu row in the
-// Classic canvas *(decided by Claude, pending owner review)*. The records come from the player's A4.FMT; without
-// window 93 there (tests) the built-in copy of the German file below is used. Hit ids are 1000 + record index, so the
-// original's buttons keep the ids of the original (economy.md 13.1: 0x3E8 / 0x3E9 clock, 0x3EA..0x3EE music, 0x3EF..
-// grid, quick menu, message, day and night).
+// on the main map, title edge fill, one-click messages, the full System button, right click closes the sub-menu, build
+// over, super-project build over) that shows three rows of two and scrolls with the arrows of its scroll column or the
+// mouse wheel, then the volume row. The window keeps the height it had with three rows (364), so it stays at the
+// original's place below the menu row in the Classic canvas *(decided by Claude, pending owner review)*. The records
+// come from the player's A4.FMT; without window 93 there (tests) the built-in copy of the German file below is used. Hit
+// ids are 1000 + record index, so the original's buttons keep the ids of the original (economy.md 13.1: 0x3E8 / 0x3E9
+// clock, 0x3EA..0x3EE music, 0x3EF.. grid, SYMBOLLEISTE, message, day and night).
 #include <algorithm>
 #include <array>
 #include <cstdlib>
@@ -39,7 +38,7 @@ constexpr std::int32_t kExtrasY = 209;
 constexpr std::int32_t kExtrasPitch = 37;
 constexpr std::int32_t kExtraColumnW = 186;
 constexpr std::int32_t kExtraColumnGap = 4;
-constexpr int kExtraSections = 14;  // the last row (build over, super-project build over) changes rules
+constexpr int kExtraSections = 15;  // the last two (build over, super-project build over) change rules
 constexpr int kExtraRows = (kExtraSections + 1) / 2;
 constexpr int kVisibleRows = 3;
 constexpr int kVisibleSections = 2 * kVisibleRows;
@@ -314,6 +313,7 @@ private:
                 x.title_edge_fill = !left;
                 x.one_click_messages = !left;
                 x.full_system_button = !left;
+                x.right_click_closes_menu = !left;
                 break;
             case 2:
                 x.smooth_scrolling = left;
@@ -346,6 +346,9 @@ private:
                 x.full_system_button = left;
                 break;
             case 12:
+                x.right_click_closes_menu = left;
+                break;
+            case 13:
                 x.build_over = left;
                 break;
             default:
@@ -384,6 +387,7 @@ private:
             {Text::title_edge_fill, e.title_edge_fill, Text::on, Text::off},
             {Text::one_click_messages, e.one_click_messages, Text::on, Text::off},
             {Text::full_system_button, e.full_system_button, Text::on, Text::off},
+            {Text::right_click_menu, e.right_click_closes_menu, Text::on, Text::off},
             {Text::build_over, e.build_over, Text::on, Text::off},
             {Text::sp_build_over, e.sp_build_over, Text::on, Text::off},
         }};

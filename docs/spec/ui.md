@@ -1147,7 +1147,11 @@ Tool numbers and windows: section 16. The sub-menus stay open while a tool runs;
   The value is written to DIP.DAT when the dialog closes (verified: word 0x08 = 1 / 0 after EIN / AUS), so it holds
   for every game. A loaded game zeroes the sub-menu state while it is EIN (saves.md 4).
 - **Right click / Esc** on the map screen does **not** close an open sub-menu in either look (verified: BAUEN stays
-  open after a right click on the map, over the sub-menu, and after Esc); it ends a running tool only.
+  open after a right click on the map, over the sub-menu, and after Esc); it ends a running tool only. **Remake
+  comfort option** RECHTSKLICK MENÜ ZU / R-CLICK CLOSES MENU (Optionen, `Extras::right_click_closes_menu`, issue #34;
+  on by default, off with the Classic canvas): a right click or Esc on the map screen (no tool running) closes the
+  sub-menu opened last, as its own button would; a second one closes the other. Other non-modal windows (the Umsatz
+  bar) stay *(decided by Claude for the owner's request 2026-12-06)*.
 
 Remake (issue #29): `Settings::quick_menu` (openA4.json `quick_menu`, first start from the edition's DIP.DAT word
 0x08); `ui::draw_left_panels` and `ui::left_panel_hits` (map_frame.hpp) give the picture and table of either look,
@@ -1881,18 +1885,20 @@ row); the System menu stays drawn under them and takes the input again when they
 SYMBOLLEISTE AUS / EIN, 1011 / 1012 NACHRICHT AUS / EIN, 1013 / 1014 TAG/NACHT AUS / EIN. SYMBOLLEISTE is a setting (section 9,
 saved with the others). The remake has no grid or music buttons yet: RASTER and MUSIK are kept for the session (`SystemUiState`); music will call
 `WindowContext::audio()->play_music(n)` when G12 is merged. Below a rule (y 200) follow the remake's sections, a
-**list that scrolls** *(decided by Claude, pending owner review)*: fourteen on/off sections in rows of two columns of
+**list that scrolls** *(decided by Claude, pending owner review)*: fifteen on/off sections in rows of two columns of
 186 (x 8 and 198), 37 apart from y 209, in this order: language, classic canvas, smooth / edge / wheel / drag scrolling,
 BAUVORSCHAU / BUILD PREVIEW (P2), RAMPEN ANSCHLIESSEN / AUTO-CONNECT RAMPS (P3; slopes open a blocking end piece,
 transport.md 3.8.3a), PROJEKT AUF KARTE / PROJECT ON MAP (SP.4: the super-project dialog picks through a main-map
 cell, off by default), TITELRAND FÜLLEN / FILL TITLE EDGES (the title picture's edges in the bars, section 5, on by
-default), NACHRICHT 1 KLICK / ONE CLICK MESSAGES (section 3 step 8), SYSTEMKNOPF GANZ / FULL SYSTEM BUTTON (section 1)
-and last, in one row, the two rule-changing options ÜBERBAUEN (SHIFT) / BUILD OVER (SHIFT) (transport.md 3.8.5g) and
-PROJEKT ÜBERBAUEN / PROJECT BUILDS OVER (super-projects.md 12; both off by default). Three rows
+default), NACHRICHT 1 KLICK / ONE CLICK MESSAGES (section 3 step 8), SYSTEMKNOPF GANZ / FULL SYSTEM BUTTON (section 1),
+RECHTSKLICK MENÜ ZU / R-CLICK CLOSES MENU (section 9) and last, in one row, the two rule-changing options ÜBERBAUEN
+(SHIFT) / BUILD OVER (SHIFT) (transport.md 3.8.5g) and PROJEKT ÜBERBAUEN / PROJECT BUILDS OVER (super-projects.md 12;
+both off by default). Three rows
 are shown; the scroll column right of them (x 387, y 209..315) has the look of the list windows' column (5.4: `C`
 arrow boxes 13 x 21 with the glyphs `vw` / `xy`, the dotted track with the white thumb) and moves the list one row per
 click (ids 1100 up / 1101 down); the mouse wheel over the list does the same. Choosing the Classic canvas turns the
-build preview, the title edge fill and the two comfort options (one-click messages, full System button) off, leaving
+build preview, the title edge fill and the three comfort options (one-click messages, full System button, right click
+closes the sub-menu) off, leaving
 it turns them on; `--classic` does the same for the run, and a stored setting without their keys reads them as not
 Classic. The row below the list (y 320) holds the
 volumes (18.3), in two columns of 192: caption MUSIK-LAUTSTAERKE / EFFEKTE (MUSIC VOLUME / SOUND EFFECTS), then `-`,

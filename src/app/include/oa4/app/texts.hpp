@@ -124,6 +124,7 @@ enum class Text : std::uint8_t {
     title_edge_fill,     // Optionen caption: the title picture's edges fill the bars (render/edge_fill.hpp)
     one_click_messages,  // Optionen caption: a message box closes on the first click
     full_system_button,  // Optionen caption: the whole System button reacts
+    right_click_menu,    // Optionen caption: a right click closes the open left sub-menu
     count_,
 };
 

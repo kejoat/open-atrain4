@@ -1447,6 +1447,12 @@ void GameApp::dispatch(std::uint16_t c) {
         case code::system:
             flow_.open_menu(*desk_);
             return;
+        case ui::event::escape:
+            // Remake comfort option (issue #34): the original keeps the sub-menus open on a right click (ui.md 9).
+            if (settings_.extras.right_click_closes_menu) {
+                close_last_submenu();
+            }
+            return;
         case code::map_view:
             OA4_LOG_TRACE("app", "map click at {},{}", desk_->input().position().x, desk_->input().position().y);
             if (const WindowEntry* e = find_window(Trigger::map_click, c)) {
@@ -2916,6 +2922,18 @@ sim::city::BasePriceSource GameApp::stock_bases() const {
                      used, base_dat.size());
     }
     return bases;
+}
+
+void GameApp::close_last_submenu() {
+    const std::vector<std::string_view> open = game_windows_.names();
+    for (auto it = open.rbegin(); it != open.rend(); ++it) {
+        if (it->starts_with("submenu_")) {
+            OA4_LOG_DEBUG("app", "right click closes the sub-menu '{}'", *it);
+            // Only the sub-menu: a non-modal window opened after it (the Umsatz bar) stays.
+            static_cast<void>(game_windows_.close_one(*window_ctx_, *it));
+            return;
+        }
+    }
 }
 
 void GameApp::note_left_panel_event(std::uint16_t c) {

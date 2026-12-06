@@ -127,6 +127,7 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
     {"TITELRAND FÜLLEN", "FILL TITLE EDGES"},
     {"NACHRICHT 1 KLICK", "ONE CLICK MESSAGES"},
     {"SYSTEMKNOPF GANZ", "FULL SYSTEM BUTTON"},
+    {"RECHTSKLICK MENÜ ZU", "R-CLICK CLOSES MENU"},
 }};
 
 }  // namespace

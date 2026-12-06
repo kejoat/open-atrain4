@@ -2069,8 +2069,10 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK(a.settings().extras.ghost_preview);
     CHECK(a.settings().extras.one_click_messages);
     CHECK(a.settings().extras.full_system_button);
+    CHECK(a.settings().extras.right_click_closes_menu);
     click(a, {o.x + 198 + 20, o.y + 209 + 15 + 5});
     CHECK(a.settings().extras.classic_canvas);
+    CHECK_FALSE(a.settings().extras.right_click_closes_menu);
     CHECK_FALSE(a.settings().extras.ghost_preview);
     CHECK_FALSE(a.settings().extras.title_edge_fill);  // and the title edge fill: black bars
     CHECK(a.edge_fill_picture() == nullptr);
@@ -2096,39 +2098,46 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK_FALSE(a.settings().extras.auto_connect);
     click(a, {o.x + 198 + 20, o.y + 298 + 5});  // auto-connect of slopes ON
     CHECK(a.settings().extras.auto_connect);
-    // The wheel over the list scrolls it too: three more rows show the super project on the main map (SP.4) / the
-    // title edge fill, one-click messages / the full System button and, in the last row, the rule-changing build
-    // over / super-project build over.
+    // The wheel over the list scrolls it too: two notches show the super project on the main map (SP.4) / the title
+    // edge fill and one-click messages / the full System button in the lower rows.
     a.wheel(0, -2, false, {o.x + 100, o.y + 250});
+    a.input().mouse_move({620, 470});
+    a.frame(0);
+    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 261 + 2}) == 0xCB);  // project on the map off (default)
+    CHECK(fb.at({o.x + 198 + 2, o.y + 261 + 2}) == 0xCB);     // title edge fill on (default)
+    CHECK(fb.at({o.x + 8 + 2, o.y + 298 + 2}) == 0xCB);       // one-click messages on (default)
+    CHECK(fb.at({o.x + 198 + 2, o.y + 298 + 2}) == 0xCB);     // full System button on (default)
+    CHECK_FALSE(a.settings().extras.project_map);
+    CHECK(a.settings().extras.title_edge_fill);
+    click(a, {o.x + 8 + 20, o.y + 261 + 5});  // project on the map ON (section 8, left button)
+    CHECK(a.settings().extras.project_map);
+    click(a, {o.x + 198 + 93 + 20, o.y + 261 + 5});  // title edge fill OFF (section 9, right button)
+    CHECK_FALSE(a.settings().extras.title_edge_fill);
+    CHECK(a.edge_fill_picture() == nullptr);
+    click(a, {o.x + 198 + 20, o.y + 261 + 5});  // and ON again
+    CHECK(a.settings().extras.title_edge_fill);
+    click(a, {o.x + 8 + 93 + 20, o.y + 298 + 5});  // one-click messages OFF (section 10, right button)
+    CHECK_FALSE(a.settings().extras.one_click_messages);
+    click(a, {o.x + 198 + 93 + 20, o.y + 298 + 5});  // full System button OFF (section 11, right button)
+    CHECK_FALSE(a.settings().extras.full_system_button);
+    // At the end: right click closes the sub-menu / the rule-changing build over, and alone in the last row the
+    // super-project build over.
+    a.wheel(0, -3, false, {o.x + 100, o.y + 250});
     a.wheel(0, -3, false, {o.x + 100, o.y + 250});  // kept at the end
     a.input().mouse_move({620, 470});
     a.frame(0);
-    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 224 + 2}) == 0xCB);            // project on the map off (default)
-    CHECK(fb.at({o.x + 198 + 2, o.y + 224 + 2}) == 0xCB);               // title edge fill on (default)
-    CHECK(fb.at({o.x + 8 + 2, o.y + 261 + 2}) == 0xCB);                 // one-click messages on (default)
-    CHECK(fb.at({o.x + 198 + 2, o.y + 261 + 2}) == 0xCB);               // full System button on (default)
-    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 298 + 2}) == 0xCB);            // build over off
-    CHECK(fb.at({o.x + 198 + 93 + 2, o.y + 298 + 2}) == 0xCB);          // super-project build over off
+    CHECK(fb.at({o.x + 8 + 2, o.y + 261 + 2}) == 0xCB);                 // right click closes the sub-menu on
+    CHECK(fb.at({o.x + 198 + 93 + 2, o.y + 261 + 2}) == 0xCB);          // build over off
+    CHECK(fb.at({o.x + 8 + 93 + 2, o.y + 298 + 2}) == 0xCB);            // super-project build over off
     CHECK(fb.at({o.x + 387 + 6, o.y + 294 - 2}) == ui::colour::white);  // the thumb at the bottom
-    CHECK_FALSE(a.settings().extras.project_map);
     CHECK_FALSE(a.settings().extras.build_over);
     CHECK_FALSE(a.settings().extras.sp_build_over);
-    CHECK(a.settings().extras.title_edge_fill);
-    click(a, {o.x + 8 + 20, o.y + 224 + 5});  // project on the map ON (section 8, left button)
-    CHECK(a.settings().extras.project_map);
-    click(a, {o.x + 198 + 93 + 20, o.y + 224 + 5});  // title edge fill OFF (section 9, right button)
-    CHECK_FALSE(a.settings().extras.title_edge_fill);
-    CHECK(a.edge_fill_picture() == nullptr);
-    click(a, {o.x + 198 + 20, o.y + 224 + 5});  // and ON again
-    CHECK(a.settings().extras.title_edge_fill);
-    click(a, {o.x + 8 + 93 + 20, o.y + 261 + 5});  // one-click messages OFF (section 10, right button)
-    CHECK_FALSE(a.settings().extras.one_click_messages);
-    click(a, {o.x + 198 + 93 + 20, o.y + 261 + 5});  // full System button OFF (section 11, right button)
-    CHECK_FALSE(a.settings().extras.full_system_button);
-    click(a, {o.x + 8 + 20, o.y + 298 + 5});  // build over ON (section 12, left button)
+    click(a, {o.x + 8 + 93 + 20, o.y + 261 + 5});  // right click closes the sub-menu OFF (section 12, right button)
+    CHECK_FALSE(a.settings().extras.right_click_closes_menu);
+    click(a, {o.x + 198 + 20, o.y + 261 + 5});  // build over ON (section 13, left button)
     CHECK(a.settings().extras.build_over);
     CHECK_FALSE(a.settings().extras.sp_build_over);
-    click(a, {o.x + 198 + 20, o.y + 298 + 5});  // super-project build over ON (section 13, left button)
+    click(a, {o.x + 8 + 20, o.y + 298 + 5});  // super-project build over ON (section 14, left button)
     CHECK(a.settings().extras.sp_build_over);
     CHECK(a.settings().extras.auto_connect);
     a.wheel(0, 5, false, {o.x + 100, o.y + 250});  // back to the top: the language row again
@@ -2335,6 +2344,51 @@ TEST_CASE("Symbolleiste: EIN swaps the left panels for MENUQK at once, its cells
     click(a, {300, 440}, ui::Button::right);
     a.press(app::code::trains);
     CHECK(has_window(a, "submenu_trains"));
+}
+
+TEST_CASE("right click closes the sub-menu opened last (comfort option); the original and Classic keep it open",
+          "[app][options][ui][g1]") {
+    for (const bool on : {true, false}) {
+        INFO("option " << on);
+        Fixture fx;
+        add_left_panel_pictures(fx);
+        app::Settings s;
+        s.extras.right_click_closes_menu = on;
+        app::GameApp a(fx.resources(), fx.config(), s);
+        a.set_canvas({640, 480});
+        REQUIRE(a.new_game(0));
+        a.frame(0);
+        const render::Framebuffer8& fb = a.framebuffer();
+        a.press(app::code::trains);
+        a.press(app::code::build);
+        a.press(app::code::sales);  // a non-modal window after them: it stays
+        REQUIRE(has_window(a, "submenu_trains"));
+        REQUIRE(has_window(a, "submenu_build"));
+        click(a, {300, 150}, ui::Button::right);  // on the map
+        a.frame(0);
+        CHECK(has_window(a, "submenu_trains"));
+        CHECK(has_window(a, "submenu_build") != on);
+        CHECK(has_window(a, "sales_bar"));
+        CHECK(a.game_windows().size() == (on ? 2U : 3U));
+        if (on) {
+            CHECK(fb.at({10, 300}) == kC3A);  // the closed look again
+        }
+        a.input().key({.key = ui::Key::escape});  // Esc is the same event
+        a.frame(0);
+        CHECK(has_window(a, "submenu_trains") != on);
+        if (on) {
+            CHECK(fb.at({10, 100}) == kC1A);
+        }
+        // A tool session still ends on the right click, its sub-menu stays (the session ends first). With the option
+        // off BAUEN is still open and PROJEKT only switches that panel.
+        a.press(app::code::project);
+        const std::vector<std::string_view> before = a.game_windows();
+        click(a, {70, 249 + 9});  // TUNNEL, the first cell of the PROJEKT grid
+        REQUIRE(a.game_windows().back() == "tool_tunnel");
+        click(a, {300, 150}, ui::Button::right);
+        a.frame(0);
+        CHECK(a.game_windows() == before);
+    }
 }
 
 TEST_CASE("Symbolleiste: a stored EIN draws MENUQK from the start, lengthened on a widescreen canvas",
@@ -2796,8 +2850,10 @@ TEST_CASE("settings: the comfort options are on in the remake, off in the Classi
     bool found = false;
     CHECK(app::Settings{}.extras.one_click_messages);
     CHECK(app::Settings{}.extras.full_system_button);
+    CHECK(app::Settings{}.extras.right_click_closes_menu);
     app::Settings s;
     s.extras.one_click_messages = false;
+    s.extras.right_click_closes_menu = false;
     REQUIRE(app::save_settings(dir / "openA4.json", s, nullptr));
     CHECK(app::load_settings(dir / "openA4.json", found) == s);
     s.extras.one_click_messages = true;
@@ -2814,6 +2870,7 @@ TEST_CASE("settings: the comfort options are on in the remake, off in the Classi
     };
     CHECK(read(R"({"extras":{}})") == std::pair{true, true});
     CHECK(read(R"({"extras":{"classic_canvas":true}})") == std::pair{false, false});
+    CHECK(app::load_settings(dir / "old.json", found).extras.right_click_closes_menu == false);  // Classic: off
     CHECK(read(R"({"extras":{"classic_canvas":true,"full_system_button":true}})") == std::pair{false, true});
 }
 
