@@ -67,21 +67,86 @@ SatelliteRect satellite_marker(const SatelliteGeometry& g, int scroll, Point cam
     return {cx - half.w, cy - half.h, cx + half.w, cy + half.h};
 }
 
-SatelliteRect satellite_hover(const SatelliteGeometry& g, Point cursor, Rect view, int zoom) noexcept {
+namespace {
+
+struct Band {
+    SatelliteRect rect;
+    Point centre;  // the cursor moved with the band (2844:0102 hands it back to the click)
+};
+
+// 2844:0102: the band cursor - left .. cursor + right, cursor - up .. cursor + down; with `snap` > 1 moved left by
+// (x0 - box.x0) mod snap (C remainder), then shifted into `box` (a band wider than the box becomes the box, its
+// centre the box's middle); y only shifted (top edge first, then the bottom edge wins).
+Band rubber_band(Point c, std::int32_t left, std::int32_t right, std::int32_t up, std::int32_t down, std::int32_t snap,
+                 const SatelliteRect& box) noexcept {
+    Band b{{c.x - left, c.y - up, c.x + right, c.y + down}, c};
+    SatelliteRect& r = b.rect;
+    if (snap > 1) {
+        const std::int32_t d = (r.x0 - box.x0) % snap;
+        r.x0 -= d;
+        r.x1 -= d;
+        b.centre.x -= d;
+    }
+    if (box.x1 - box.x0 < r.x1 - r.x0) {
+        r.x0 = box.x0;
+        r.x1 = box.x1;
+        b.centre.x = box.x0 + (box.x1 - box.x0) / 2;
+    } else {
+        if (r.x0 < box.x0) {
+            const std::int32_t d = box.x0 - r.x0;
+            r.x0 += d;
+            r.x1 += d;
+            b.centre.x += d;
+        }
+        if (box.x1 < r.x1) {
+            const std::int32_t d = box.x1 - r.x1;
+            r.x0 += d;
+            r.x1 += d;
+            b.centre.x += d;
+        }
+    }
+    if (r.y0 < box.y0) {
+        const std::int32_t d = box.y0 - r.y0;
+        r.y0 += d;
+        r.y1 += d;
+        b.centre.y += d;
+    }
+    if (box.y1 < r.y1) {
+        const std::int32_t d = box.y1 - r.y1;
+        r.y0 += d;
+        r.y1 += d;
+        b.centre.y += d;
+    }
+    return b;
+}
+
+constexpr std::int32_t kMapBandSnap = 2;  // DS:0x3FBA for the map box (1 for the bar: no snap)
+constexpr std::int32_t kBarBandUp = 3;    // 6a1a:752e: the bar band reaches 3 rows up and 4 down
+constexpr std::int32_t kBarBandDown = 4;
+
+Band map_band(const SatelliteGeometry& g, Point cursor, Rect view, int zoom) noexcept {
     const Half half = marker_half(view, zoom);
-    // Shifted to stay inside: first against the right/bottom edge, then the left/top edge wins.
-    const std::int32_t cx = std::max(std::min(cursor.x, g.x2 - half.w), g.x1 + half.w);
-    const std::int32_t cy = std::max(std::min(cursor.y, g.y2 - half.h), g.y1 + half.h);
-    return {cx - half.w, cy - half.h, cx + half.w, cy + half.h};
+    return rubber_band(cursor, half.w, half.w, half.h, half.h, kMapBandSnap, {g.x1, g.y1, g.x2, g.y2});
+}
+
+}  // namespace
+
+SatelliteRect satellite_hover(const SatelliteGeometry& g, Point cursor, Rect view, int zoom) noexcept {
+    return map_band(g, cursor, view, zoom).rect;
+}
+
+SatelliteRect satellite_bar_hover(const SatelliteGeometry& g, const world::SatelliteTables& t, Point cursor) noexcept {
+    const auto s = static_cast<std::size_t>(stage_index(g.stage));
+    return rubber_band(cursor, t.thumb_left[s], t.thumb_right[s], kBarBandUp, kBarBandDown, 0,
+                       {g.x1, g.bar_y1, g.x2, g.bar_y2})
+        .rect;
 }
 
 Point satellite_click_camera(const SatelliteGeometry& g, int scroll, Point cursor, Rect view, int zoom,
                              int column_adjust) noexcept {
     const Half half = marker_half(view, zoom);
-    const SatelliteRect r = satellite_hover(g, cursor, view, zoom);
-    const std::int32_t cx = r.x0 + half.w;
-    const std::int32_t cy = r.y0 + half.h;
-    return {(cx - g.x1 - half.w) / 2 + scroll - column_adjust, cy - g.y1 - half.h};
+    const Point c = map_band(g, cursor, view, zoom).centre;
+    return {(c.x - g.x1 - half.w) / 2 + scroll - column_adjust, c.y - g.y1 - half.h};
 }
 
 bool satellite_in_box(const SatelliteGeometry& g, Point p) noexcept {
@@ -259,12 +324,18 @@ int SatelliteMap::draw_bar(Framebuffer8& fb, const SatelliteGeometry& g, int scr
 }
 
 void SatelliteMap::xor_rect(Framebuffer8& fb, const SatelliteGeometry& g, const SatelliteRect& r) noexcept {
+    xor_rect(fb, {g.x1, g.y1, g.x2, g.y2}, r, kSatelliteXor);
+}
+
+void SatelliteMap::xor_rect(Framebuffer8& fb, const SatelliteRect& clip, const SatelliteRect& r,
+                            std::uint8_t colour) noexcept {
     const auto flip = [&](std::int32_t x, std::int32_t y) {
-        if (x < g.x1 || x > g.x2 || y < g.y1 || y > g.y2 || x < 0 || y < 0 || x >= fb.width() || y >= fb.height()) {
+        if (x < clip.x0 || x > clip.x1 || y < clip.y0 || y > clip.y1 || x < 0 || y < 0 || x >= fb.width() ||
+            y >= fb.height()) {
             return;
         }
         std::uint8_t& p = fb.row(y)[static_cast<std::size_t>(x)];
-        p = static_cast<std::uint8_t>(p ^ kSatelliteXor);
+        p = static_cast<std::uint8_t>(p ^ colour);
     };
     for (std::int32_t x = r.x0; x <= r.x1; ++x) {
         flip(x, r.y0);

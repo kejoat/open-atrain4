@@ -159,6 +159,23 @@ TEST_CASE("map panel: the satellite marker is XOR-ed and moves without leaving t
     app::MapWindowView v3;
     sv2.draw(again, sat, map, g, v3, {8, 0}, rect);
     CHECK(std::ranges::equal(fb.pixels(), again.pixels()));
+
+    // The map band XORs 0xBF, the scroll-bar band 0x0F; moving from one to the other leaves no trace.
+    const std::uint8_t at_map = fb.at({551, 53});
+    CHECK(sv.hover(fb, render::Point{560, 80}, 1, rect, &t));
+    CHECK(sv.hover_rect() == render::SatelliteRect{546, 53, 574, 107});
+    CHECK_FALSE(sv.hover_in_bar());
+    CHECK(fb.at({551, 53}) == (at_map ^ render::kSatelliteHoverXor));
+    const std::uint8_t at_bar = again.at({540, 145});
+    CHECK(sv.hover(fb, render::Point{561, 150}, 1, rect, &t));
+    CHECK(sv.hover_in_bar());
+    CHECK(sv.hover_rect() == render::SatelliteRect{530, 145, 592, 152});
+    CHECK(fb.at({540, 145}) == (at_bar ^ render::kSatelliteBarHoverXor));
+    CHECK(fb.at({551, 53}) == at_map);
+    CHECK_FALSE(sv.hover(fb, render::Point{561, 150}, 1, rect, &t));  // no motion, no change
+    CHECK(sv.hover(fb, render::Point{561, 150}, 1, rect));            // without the tables the bar has no band
+    CHECK_FALSE(sv.hover_rect());
+    CHECK(std::ranges::equal(fb.pixels(), again.pixels()));
 }
 
 TEST_CASE("map panel: CODES I.D. and end code (4c42:051e, 4c42:000c)", "[app][map-panel]") {

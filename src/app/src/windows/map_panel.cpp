@@ -178,32 +178,46 @@ void SatelliteView::move_marker(render::Framebuffer8& fb, render::Point camera, 
 }
 
 bool SatelliteView::hover(render::Framebuffer8& fb, std::optional<render::Point> cursor, int zoom,
-                          render::Rect view_rect) {
+                          render::Rect view_rect, const world::SatelliteTables* tables) {
     if (!drawn_) {
         return false;
     }
     std::optional<render::SatelliteRect> next;
+    bool bar = false;
     if (cursor && render::satellite_in_box(geometry_, *cursor)) {
         next = render::satellite_hover(geometry_, *cursor, view_rect, zoom);
+    } else if (cursor && tables != nullptr && render::satellite_in_bar(geometry_, *cursor)) {
+        next = render::satellite_bar_hover(geometry_, *tables, *cursor);
+        bar = true;
     }
-    if (next == hover_) {
+    if (next == hover_ && bar == hover_bar_) {
         return false;
     }
-    if (hover_) {
-        render::SatelliteMap::xor_rect(fb, geometry_, *hover_);
-    }
-    if (next) {
-        render::SatelliteMap::xor_rect(fb, geometry_, *next);
-    }
+    xor_hover(fb);
     hover_ = next;
+    hover_bar_ = bar;
+    xor_hover(fb);
     return true;
 }
 
 void SatelliteView::clear_hover(render::Framebuffer8& fb) {
-    if (drawn_ && hover_) {
-        render::SatelliteMap::xor_rect(fb, geometry_, *hover_);
+    if (drawn_) {
+        xor_hover(fb);
     }
     hover_.reset();
+    hover_bar_ = false;
+}
+
+void SatelliteView::xor_hover(render::Framebuffer8& fb) const {
+    if (!hover_) {
+        return;
+    }
+    const render::SatelliteGeometry& g = geometry_;
+    if (hover_bar_) {
+        render::SatelliteMap::xor_rect(fb, {g.x1, g.bar_y1, g.x2, g.bar_y2}, *hover_, render::kSatelliteBarHoverXor);
+    } else {
+        render::SatelliteMap::xor_rect(fb, {g.x1, g.y1, g.x2, g.y2}, *hover_, render::kSatelliteHoverXor);
+    }
 }
 
 // --- codes ------------------------------------------------------------------------------------------------------

@@ -2,7 +2,7 @@
 // The satellite map (minimap) of the right panel, as the original draws it (docs/spec/formats/maps.md "Satellite
 // map", docs/spec/ui.md 4.4): one pixel row per map row, two pixels per column in groups of four (odd rows shifted
 // one pixel right), a colour per cell from the table DS:0x499E, the scroll bar with its thumb, and the view marker and
-// hover rectangle drawn by XOR-ing 0x0F. Pure geometry functions plus a drawer; no SDL.
+// hover rubber bands drawn by XOR (0x0F, 0xBF). Pure geometry functions plus a drawer; no SDL.
 //
 //   const SatelliteGeometry g = satellite_geometry(stage, layout.satellite_panel);
 //   SatelliteMap sat(tables.satellite);
@@ -18,9 +18,13 @@
 
 namespace oa4::render {
 
-inline constexpr std::int32_t kSatelliteFirstRow = 6;     // map rows 6..126 are shown
-inline constexpr std::int32_t kSatelliteRowEnd = 127;     // exclusive
-inline constexpr std::uint8_t kSatelliteXor = 0x0F;       // marker and hover rectangles XOR the screen with this
+inline constexpr std::int32_t kSatelliteFirstRow = 6;  // map rows 6..126 are shown
+inline constexpr std::int32_t kSatelliteRowEnd = 127;  // exclusive
+inline constexpr std::uint8_t kSatelliteXor = 0x0F;    // the view marker XORs the screen with this
+// The hover rubber band (2844:008c set up by 3df6:1e36, colour DS:0x3FBE): 0xBF over the map box, 0x0F over the
+// scroll bar (verified in DOSBox: COMO, stage 3, both bands XOR-compared with the screen without them).
+inline constexpr std::uint8_t kSatelliteHoverXor = 0xBF;
+inline constexpr std::uint8_t kSatelliteBarHoverXor = 0x0F;
 inline constexpr std::uint8_t kSatelliteNoColour = 0xC3;  // cell without a coloured sprite
 
 // Positions of one stage's satellite panel (all inclusive). Classic window 0 at stage 3: panel (480, 16), map box
@@ -47,8 +51,14 @@ struct SatelliteRect {
 // Hh = ((b - t)/8)/2; rectangle cx +- z Wc, cy +- z Hh. Not shifted (xor_rect clips it to the box).
 [[nodiscard]] SatelliteRect satellite_marker(const SatelliteGeometry& g, int scroll, Point camera, Rect view,
                                              int zoom) noexcept;
-// The hover rectangle of the same size centred on the cursor, shifted to stay inside the map box.
+// The hover rectangle of the same size around the cursor (3df6:1a6a -> 2844:0102): x cx - z Wc .. cx + z Wc moved
+// left by (x0 - X1) mod 2 (DS:0x3FBA = 2: an even distance from the box's left edge), then shifted into the box (a
+// band wider than the box becomes the box itself); y cy - z Hh .. cy + z Hh shifted into rows y1..y2.
 [[nodiscard]] SatelliteRect satellite_hover(const SatelliteGeometry& g, Point cursor, Rect view, int zoom) noexcept;
+// The hover band over the scroll bar (3df6:1d02 -> 2844:0102): x cx - A .. cx + B (the thumb's A and B of the stage),
+// y cy - 3 .. cy + 4, shifted into the bar (x X1..X2, y bar_y1..bar_y2; wider than the bar: the bar itself).
+[[nodiscard]] SatelliteRect satellite_bar_hover(const SatelliteGeometry& g, const world::SatelliteTables& t,
+                                                Point cursor) noexcept;
 // Click on the map box (event 0x9D): the top-left cell vx = (cx - X1 - z Wc)/2 + e - column_adjust,
 // vy = cy - y1 - z Hh from the hover rectangle's centre (C division). `column_adjust`: 3z with both left sub-menus
 // open in single-window mode, z (DS:0x9B72 / 32) for window 0 in dual mode, else 0. The caller clamps the camera.
@@ -95,6 +105,9 @@ public:
     // XOR-s the four edges of `r` with 0x0F, clipped (not shifted) to the map box; the corners are hit twice and keep
     // their colour. Drawing the same rectangle again erases it.
     static void xor_rect(Framebuffer8& fb, const SatelliteGeometry& g, const SatelliteRect& r) noexcept;
+    // The same with colour `colour`, clipped to `clip` (inclusive).
+    static void xor_rect(Framebuffer8& fb, const SatelliteRect& clip, const SatelliteRect& r,
+                         std::uint8_t colour) noexcept;
 
     [[nodiscard]] const world::SatelliteTables& tables() const noexcept { return tables_; }
 

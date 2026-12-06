@@ -123,27 +123,39 @@ public:
               const render::SatelliteGeometry& g, MapWindowView& view, render::Point camera, render::Rect view_rect);
     // Moves the marker: XORs the old one away and the new one in (3df6:1e36 + 1092). No-op without a drawn panel.
     void move_marker(render::Framebuffer8& fb, render::Point camera, int sat_scroll, int zoom, render::Rect view_rect);
-    // The hover rectangle (3df6:1a6a): at the cursor while it is over the map box, erased when it leaves. Returns
-    // true when the screen changed.
-    bool hover(render::Framebuffer8& fb, std::optional<render::Point> cursor, int zoom, render::Rect view_rect);
+    // The hover rubber band (2844:0102): over the map box the view-sized rectangle of 3df6:1a6a (XOR 0xBF), over the
+    // scroll bar the thumb-sized one of 3df6:1d02 (XOR 0x0F, needs `tables`); erased when the cursor leaves both.
+    // Returns true when the screen changed.
+    bool hover(render::Framebuffer8& fb, std::optional<render::Point> cursor, int zoom, render::Rect view_rect,
+               const world::SatelliteTables* tables = nullptr);
     // Takes the hover rectangle off the screen (before a redraw or a window over the panel).
     void clear_hover(render::Framebuffer8& fb);
     // The panel was covered or redrawn by someone else: nothing of ours is on the screen any more.
     void forget() noexcept {
         drawn_ = false;
+        lose_overlays();
+    }
+    // The panel picture was drawn over the box (3df6:034e alone): marker and hover are gone, the box keeps working.
+    void lose_overlays() noexcept {
         marker_.reset();
         hover_.reset();
+        hover_bar_ = false;
     }
     [[nodiscard]] bool drawn() const noexcept { return drawn_; }
     [[nodiscard]] const render::SatelliteGeometry& geometry() const noexcept { return geometry_; }
     [[nodiscard]] std::optional<render::SatelliteRect> marker() const noexcept { return marker_; }
     [[nodiscard]] std::optional<render::SatelliteRect> hover_rect() const noexcept { return hover_; }
+    // The hover rectangle lies in the scroll bar (the thumb band), not in the map box.
+    [[nodiscard]] bool hover_in_bar() const noexcept { return hover_ && hover_bar_; }
 
 private:
+    void xor_hover(render::Framebuffer8& fb) const;
+
     bool drawn_ = false;
     render::SatelliteGeometry geometry_{};
     std::optional<render::SatelliteRect> marker_;
     std::optional<render::SatelliteRect> hover_;
+    bool hover_bar_ = false;
 };
 
 // The ONLINE / SELECT code window (4c42:0574, reached by 0x99 and at the end of a game): the I.D. from the drive's

@@ -100,6 +100,27 @@ TEST_CASE("satellite: view marker, hover rectangle and click", "[render][satelli
     CHECK(render::satellite_marker(g, 0, cam, kView, 1) == render::satellite_hover(g, {560, 80}, kView, 1));
 }
 
+TEST_CASE("satellite: hover bands like the original's captures", "[render][satellite]") {
+    const SatelliteGeometry g = render::satellite_geometry(3, {480, 16});
+    // DOSBox, COMO, Umsatz bar at stage 1 (view bottom 416): cursor (561, 83) gives the band 546..574 x 58..108 - x
+    // moved one pixel left so that its left edge lies an even distance from X1 (DS:0x3FBA = 2).
+    const Rect bar_view{32, 16, 448, 400};
+    CHECK(render::satellite_hover(g, {561, 83}, bar_view, 1) == SatelliteRect{546, 58, 574, 108});
+    // The click uses the moved cursor: the same camera as one pixel further left.
+    CHECK(render::satellite_click_camera(g, 0, {561, 83}, bar_view, 1) ==
+          render::satellite_click_camera(g, 0, {560, 83}, bar_view, 1));
+    // A band wider than the box becomes the box (stage 1 is 17 pixels wide).
+    const SatelliteGeometry g1 = render::satellite_geometry(1, {592, 16});
+    CHECK(render::satellite_hover(g1, {618, 80}, kView, 1) == SatelliteRect{610, 53, 627, 107});
+    // Over the scroll bar: thumb-sized (A = B = 31 at stage 3), y 145..152 (capture: cursor (561, 150) gives
+    // 530..592).
+    const world::SatelliteTables t = make_tables();
+    CHECK(render::satellite_bar_hover(g, t, {561, 150}) == SatelliteRect{530, 145, 592, 152});
+    CHECK(render::satellite_bar_hover(g, t, {500, 145}) == SatelliteRect{498, 145, 560, 152});
+    CHECK(render::satellite_bar_hover(g, t, {618, 152}) == SatelliteRect{556, 145, 618, 152});
+    CHECK(render::satellite_bar_hover(g1, t, {615, 148}) == SatelliteRect{614, 145, 618, 152});
+}
+
 TEST_CASE("satellite: scroll bar thumb and offsets", "[render][satellite]") {
     const world::SatelliteTables t = make_tables();
     const SatelliteGeometry g3 = render::satellite_geometry(3, {480, 16});
