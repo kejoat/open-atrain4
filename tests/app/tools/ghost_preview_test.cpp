@@ -2,9 +2,9 @@
 // previews commands like the game (cmd::preview on a copy, the map of the copy through app::network_map_data and
 // app::render_preview) with a test painter that colours every cell's diamond by its layers, and a test palette.
 // Checked: the palette mixes, the ghost styles and their exact restore, the cells a command changes, the station tool's
-// valid / refused / removal ghosts with the reason box, a rail drag (a track extension), the station window's VERGR /
-// VERKL stage preview, the super-project dialog's line (SP.4: valid / refused, the pick on the main map), and that with
-// the options off the tool screens are pixel-identical to a context without the extras.
+// valid / refused / removal ghosts (no reason box on hover, #77), a rail drag (a track extension), the station window's
+// VERGR / VERKL stage preview, the super-project dialog's line (SP.4: valid / refused, the pick on the main map), and
+// that with the options off the tool screens are pixel-identical to a context without the extras.
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <functional>

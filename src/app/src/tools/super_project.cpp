@@ -340,11 +340,9 @@ private:
         }
         ghost_pick_ = pick;
         const ui::CursorPause pause(ctx.desktop());
-        ghost_.lift_box(ctx);
         ghost_.lift_picture(ctx);
         ghost_.set(pick ? plan_ghost(ctx, *pick) : std::nullopt);
         ghost_.paint_picture(ctx);
-        ghost_.paint_box(ctx);
     }
 
     // The finished line from the copy of the network (#32); the validity of the pick command (the reason of a refusal)
@@ -392,9 +390,6 @@ private:
         }
         plan.tint = tools::map_cell_pixels(ctx, red, level + 1, true, plan.clip);
         plan.warn = tools::map_cell_pixels(ctx, amber, level + 1, true, plan.clip);
-        const render::Point mouse = ctx.desktop().input().position();
-        // The reason box beside the mouse on the map, or right of the window while the reduced map is hovered.
-        plan.anchor = plan.exclude.contains(mouse) ? render::Point{plan.exclude.x + plan.exclude.w, mouse.y} : mouse;
         // No reason text on hover: the original shows its message only on the click (build -> show_message).
         OA4_LOG_TRACE("app", "super project {}: ghost flag {} P ({}, {}) L {} -> {}, {} red / {} amber cells", project_,
                       pick.flag, pick.p.x, pick.p.y, pv.level, sim::cmd::reason_name(check.reason), red.size(),

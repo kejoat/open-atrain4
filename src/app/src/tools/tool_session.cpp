@@ -578,8 +578,7 @@ void MapToolWindow::show_outline(WindowContext& ctx, const std::vector<ScreenCel
         return;
     }
     const ui::CursorPause pause(ctx.desktop());
-    // Layers top down: reason box, outline (XOR twice restores the pixels), ghost picture.
-    ghost_.lift_box(ctx);
+    // Layers top down: outline (XOR twice restores the pixels), ghost picture.
     xor_outline(ctx);
     xor_lines(ctx);
     ghost_.lift_picture(ctx);
@@ -595,15 +594,13 @@ void MapToolWindow::show_ghost(WindowContext& ctx, const sim::cmd::Command& comm
         return;  // vanilla: the original's outline only
     }
     const ui::CursorPause pause(ctx.desktop());
-    ghost_.lift_box(ctx);
     xor_outline(ctx);
     xor_lines(ctx);
     ghost_.lift_picture(ctx);
     // Why the whole map view and not map_clip(): that is a vertical band right of the tool window (the original's pick
     // area) and would cut the ghost along the window's edge far below it. The window is excluded as a rectangle.
     const render::Rect view = map_view_rect(ctx);
-    std::optional<GhostPlan> plan = plan_ghost(ctx, command, remove, cell_pixels(ctx, footprint, true, view),
-                                               ctx.desktop().input().position(), view);
+    std::optional<GhostPlan> plan = plan_ghost(ctx, command, remove, cell_pixels(ctx, footprint, true, view), view);
     if (plan) {
         plan->exclude = window_rect_;
     }
@@ -611,7 +608,6 @@ void MapToolWindow::show_ghost(WindowContext& ctx, const sim::cmd::Command& comm
     ghost_.paint_picture(ctx);
     xor_outline(ctx);
     xor_lines(ctx);
-    ghost_.paint_box(ctx);
 }
 
 void MapToolWindow::mark_buttons(WindowContext& ctx, std::uint16_t selected, std::size_t first, std::size_t last) {

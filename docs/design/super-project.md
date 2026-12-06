@@ -125,8 +125,8 @@ Option in the Extras menu (ADR 0008), off by default; with it off the original d
   `sim`; no rule of their own. In the game the dialog (windows 55 / 56) draws
   the ghost through the P2 machinery ([`ghost-preview.md`](ghost-preview.md)): `WindowContext::preview_network` runs
   `project_finished_line` on a copy of the network and renders before / after with the real map painter
-  (`GameSession::preview_network`); the style comes from `check(super_project_pick)` (refused: red, the message text
-  in the reason box), the per-cell flags of `project_preview` tint the cells' diamonds on the track level (red: level
+  (`GameSession::preview_network`); the style comes from `check(super_project_pick)` (refused: red; the message
+  text only after a click, as in the original), the per-cell flags of `project_preview` tint the cells' diamonds on the track level (red: level
   rule fails, amber: the build step would wait). It shows the hovered line, else the stored valid pick (L > 0), and
   nothing outside state 0 or over the window. Switches: the ghost follows **BAUVORSCHAU** (P2, display only); the
   main-map pick is the new Extras switch **PROJEKT AUF KARTE / PROJECT ON MAP** (`extras.project_map`, off by

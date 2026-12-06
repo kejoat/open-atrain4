@@ -264,17 +264,12 @@ public:
                                              .expand = button == kExpandButton ? 1 : 0,
                                              .view_level = view_level(ctx)};
         const render::Rect clip = map_view_rect(ctx);
-        // The reason box goes below the window (above it when the window sits low).
-        const render::Point anchor = origin_.y == kTopY ? render::Point{rect_.x - 16, rect_.y + rect_.h}
-                                                        : render::Point{rect_.x - 16, rect_.y - 160};
-        std::optional<tools::GhostPlan> plan =
-            tools::plan_ghost(ctx, command, button == kReduceButton, {}, anchor, clip);
+        std::optional<tools::GhostPlan> plan = tools::plan_ghost(ctx, command, button == kReduceButton, {}, clip);
         if (plan) {
             plan->exclude = rect_;
         }
         ghost_.set(std::move(plan));
         ghost_.paint_picture(ctx);
-        ghost_.paint_box(ctx);
     }
 
     void close(WindowContext& ctx) override {
@@ -284,7 +279,6 @@ public:
 
 private:
     void lift_ghost(WindowContext& ctx) {
-        ghost_.lift_box(ctx);
         ghost_.lift_picture(ctx);
         ghost_.set(std::nullopt);
         ghost_button_ = 0;

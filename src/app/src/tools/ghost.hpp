@@ -18,7 +18,6 @@
 #include <array>
 #include <cstdint>
 #include <optional>
-#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -41,58 +40,37 @@ using render::PaletteMixer;
 using render::SavedPixels;
 using render::tint_points;
 
-// The lines of the reason box for a refused result: the original's message (DIAL) as the message box would wrap it,
-// else the remake's own "not possible here".
-[[nodiscard]] std::vector<std::string> reason_lines(WindowContext& ctx, const sim::cmd::Result& r);
-// Where a w x h box beside `anchor` goes: right of and below it, else the other sides, clamped into `clip` and not
-// over `exclude`; nullopt when no side fits. The reason box and the super-project cost readout use it.
-[[nodiscard]] std::optional<render::Rect> place_box_beside(render::Point anchor, std::int32_t w, std::int32_t h,
-                                                           render::Rect clip, render::Rect exclude);
-// The reason box: white, black frame, the lines in the 16-pixel font (8 pixels per character), beside `anchor` (right
-// and below, else the other sides), inside `clip` and not over `exclude`. Returns the box (canvas pixels; empty when
-// it does not fit).
-render::Rect draw_reason_box(ui::Canvas& canvas, const formats::BitmapFont& font, std::span<const std::string> lines,
-                             render::Point anchor, render::Rect clip, render::Rect exclude, SavedPixels& saved);
-
 // What the ghost shows for one command.
 struct GhostPlan {
     MapPreview preview;
     GhostStyle style = GhostStyle::place;
     std::vector<render::Point> tint;  // refused without a picture: the footprint pixels, tinted red
     std::vector<render::Point> warn;  // pixels tinted amber (a super-project cell where the build step would wait)
-    std::vector<std::string> reason;  // lines of the reason box (game encoding); empty = no box
-    render::Point anchor{};           // the reason box sits beside it (the mouse)
-    render::Rect clip{};              // canvas pixels the ghost and the box may cover
+    render::Rect clip{};              // canvas pixels the ghost may cover
     render::Rect exclude{};           // ... except these (the window the preview belongs to)
 };
 
 // The plan for `command` (`remove`: it takes something away), see the header comment. nullopt when the option is off
 // or the context cannot preview. `footprint`: canvas pixels for the refused case without a picture.
 [[nodiscard]] std::optional<GhostPlan> plan_ghost(WindowContext& ctx, const sim::cmd::Command& command, bool remove,
-                                                  std::vector<render::Point> footprint, render::Point anchor,
-                                                  render::Rect clip);
+                                                  std::vector<render::Point> footprint, render::Rect clip);
 
-// The two layers of a ghost on the canvas: the picture (lowest) and the reason box (top). A tool draws its XOR outline
-// between them, so it paints picture -> outline -> box and lifts box -> outline -> picture.
+// The ghost picture on the canvas, below the tool's XOR outline: a tool paints picture -> outline and lifts
+// outline -> picture.
 class GhostOverlay {
 public:
     void set(std::optional<GhostPlan> plan) { plan_ = std::move(plan); }
     [[nodiscard]] const std::optional<GhostPlan>& plan() const noexcept { return plan_; }
     void paint_picture(WindowContext& ctx);
-    void paint_box(WindowContext& ctx);
-    void lift_box(WindowContext& ctx);
     void lift_picture(WindowContext& ctx);
     // The map was drawn anew under the overlay: forget the saved pixels and the plan without restoring them.
     void forget() noexcept;
-    [[nodiscard]] render::Rect box() const noexcept { return box_rect_; }
 
 private:
     PaletteMixer* mixer(WindowContext& ctx);
 
     std::optional<GhostPlan> plan_;
     SavedPixels picture_;
-    SavedPixels box_;
-    render::Rect box_rect_{};
     std::optional<PaletteMixer> mixer_;
 };
 
