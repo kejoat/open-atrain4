@@ -58,9 +58,20 @@ seinem festen Startwert entfernt, und ein normaler Spieltag zieht rund tausend Z
 
 ## Was das Remake macht
 
-OpenA4 nutzt dieselbe Formel, ersetzt aber die PC-Uhr durch einen **Zähler, der mit dem Spiel läuft**. Zufällige
-Ereignisse behalten den Charakter des Originals, während Spielstände, Wiederholungen und Fehlerberichte
-reproduzierbar werden. Das echte Echtzeit-Verhalten des Originals soll als Option wählbar sein. Für direkte
-Vergleiche wird das Original genauso gepatcht (Test-Patch `rng-gameclock`). <Status kind="planned" />
+OpenA4 nutzt dieselbe Formel, ersetzt aber die PC-Uhr durch eine **Uhr, die mit dem Spiel läuft**: Sie zählt 18,2
+Ticks pro Sekunde, als dauerte jeder Spieltag 4 echte Sekunden, egal wie schnell Sie spielen.
+Zufällige Ereignisse behalten den Charakter des Originals, während Spielstände, Wiederholungen und Fehlerberichte
+reproduzierbar werden; die Uhr wird mit dem Spielstand gesichert, ein geladenes Spiel setzt dieselbe Folge fort. Das
+echte Echtzeit-Verhalten des Originals gibt es als Regeloption *Echtzeit-Zufall*.
+
+Warum eine laufende Uhr und nicht einfach die Uhrzeit: Aktienkurse bekommen an jedem Werktag einen kleinen
+zufälligen Schub. Zeigte die Uhr bei jeder Kursrunde um 4:00 denselben Wert, bekäme jede Firma jeden Tag denselben
+Schub, und der Markt würde wegdriften. Im Original läuft die PC-Uhr zwischen den Kursrunden weiter, die Schübe
+gleichen sich aus; die Uhr des Remakes tut dasselbe. Eine Eigenheit des Originals bleibt erhalten: Der Markt steht
+etwas höher, solange die Uhr in der ersten Hälfte ihres Bereichs ist (im Original die ersten 30 Minuten jeder Stunde
+seit dem Start, im Remake die ersten ~450 Spieltage, die nächsten ~450 laufen niedriger). <Status kind="code" />
+
+Für direkte Vergleiche wird das Original so gepatcht, dass es stattdessen die Uhrzeit nutzt (Test-Patch
+`rng-gameclock`); die Tests des Remakes nutzen dieselbe Regel.
 
 Technische Details: [Spezifikation der Zufallszahlen](https://github.com/kejoat/open-atrain4/blob/main/docs/spec/rng.md).

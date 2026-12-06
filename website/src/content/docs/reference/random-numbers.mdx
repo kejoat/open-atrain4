@@ -57,9 +57,20 @@ from its fixed seed, and a normal game day draws around a thousand random number
 
 ## What the remake does
 
-OpenA4 uses the same formula, but replaces the PC clock with a **counter that runs with the game**. Random events
-keep the original's character, while saves, replays and bug reports become reproducible. The original real-time
-behaviour will be available as an option. For side-by-side comparisons the original is patched the same way (test
-patch `rng-gameclock`). <Status kind="planned" />
+OpenA4 uses the same formula, but replaces the PC clock with a **clock that runs with the game**: it counts 18.2
+ticks per second as if every game day took 4 real seconds, whatever speed you play at. Random events keep
+the original's character, while saves, replays and bug reports become reproducible; the clock is stored with the
+save, so a loaded game continues the same sequence. The original real-time behaviour is available as the rule option
+*Real-time random*.
+
+Why a running clock and not simply the time of day: share prices get a small random push every working day. If the
+clock showed the same value at every 4:00 price update, each company would get the same push every day and the
+market would drift. In the original the PC clock moves on between updates, so the pushes average out; the remake's
+clock does the same. A side effect of the original that the remake keeps: the market runs somewhat higher while the
+clock is in the first half of its range (in the original: the first 30 minutes of every hour since start-up; in the
+remake: the first ~450 game days, then the next ~450 run lower). <Status kind="code" />
+
+For side-by-side comparisons the original is patched to use the time of day instead (test patch `rng-gameclock`),
+and the remake's tests use the same rule.
 
 Technical details: [random number specification](https://github.com/kejoat/open-atrain4/blob/main/docs/spec/rng.md).
