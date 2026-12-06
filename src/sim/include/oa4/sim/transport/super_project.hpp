@@ -129,6 +129,9 @@ struct ReplayResult {
     bool blocked = false;  // the replay stopped on a blocked cell
 };
 ReplayResult project_replay(Network& net, SuperProject& r, int project, int cells);
+// The line of a pick as the build ticks would leave it (SP.4 ghost; call it on a copy): a record with flag, P and
+// `level` replayed to the edge or the first blocked cell, then the completion (6) when the edge was reached.
+ReplayResult project_build_line(Network& net, int project, int flag, int px, int py, int level);
 
 // Line guard 454e:175a for a rail-tool write at (x, y, level) (7): true = refused. Uses the stored L and P of both
 // projects in every state, like the original.
@@ -144,6 +147,9 @@ struct PreviewCell {
 };
 struct PickPreview {
     int level = -1;  // project_level; -1 = refused
+    // The level the cells were tested at: L, or for a refused pick 3 or 4 (the levels the rule tries), whichever runs
+    // farther before its first failing cell (the ghost draws the line there).
+    int cell_level = 3;
     Cell start{};
     std::vector<PreviewCell> cells;
     ProjectSurvey survey{};

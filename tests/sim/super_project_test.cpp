@@ -262,3 +262,32 @@ TEST_CASE("news of the HGV window and the preview", "[transport][project]") {
         CHECK_FALSE((c.blocked_l || c.blocked_l1 || c.stall));
     }
 }
+
+TEST_CASE("SP.4 ghost: the built line of a pick and the preview level of a refused pick", "[transport][project]") {
+    BuildWorld w;
+    // A valid pick: replayed to the edge on a copy, completed like the game (slot 51, model 54).
+    Network copy = w.net;
+    const ReplayResult full = project_build_line(copy, kSchwebe, 1, 10, 0, 4);
+    CHECK((full.edge && !full.blocked && full.built > 100));
+    CHECK(copy.vehicles[51].model == 54);
+    CHECK(w.net.vehicles[51].model == 0);  // the real network is untouched
+    CHECK(project_preview(w.net, kSchwebe, 1, 10, 0).cell_level == 4);
+
+    // A tower on the line: refused; the cells are tested on the level that runs farther (4: level 3 holds the ground),
+    // and the replay there stops at the tower.
+    const Cell hit = w.step({20, 6}, 5, 10);
+    REQUIRE(w.net.map.set_cell_sprite(hit.x, hit.y, 3, 0x96));
+    const PickPreview pv = project_preview(w.net, kSchwebe, 1, 20, 0);
+    CHECK(pv.level == -1);
+    CHECK(pv.cell_level == 4);
+    REQUIRE(pv.cells.size() > 10);
+    CHECK((pv.cells[10].x == hit.x && pv.cells[10].y == hit.y && pv.cells[10].blocked_l));
+    for (int k = 1; k < 10; ++k) {
+        CHECK_FALSE(
+            (pv.cells[static_cast<std::size_t>(k)].blocked_l || pv.cells[static_cast<std::size_t>(k)].blocked_l1));
+    }
+    Network part = w.net;
+    const ReplayResult cut = project_build_line(part, kSchwebe, 1, 20, 0, pv.cell_level);
+    CHECK((cut.blocked && !cut.edge && cut.built >= 9 && cut.built <= 11));
+    CHECK(part.vehicles[51].model == 0);
+}

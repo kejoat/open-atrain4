@@ -374,6 +374,21 @@ ReplayResult project_replay(Network& net, SuperProject& r, int project, int cell
     return out;
 }
 
+ReplayResult project_build_line(Network& net, int project, int flag, int px, int py, int level) {
+    SuperProject r;
+    r.state = 1;
+    r.flag = static_cast<std::int16_t>(flag);
+    r.px = static_cast<std::int16_t>(px);
+    r.py = static_cast<std::int16_t>(py);
+    r.level = static_cast<std::int16_t>(level);
+    const ReplayResult out = project_replay(net, r, project, -1);
+    if (out.edge) {
+        r.state = 2;
+        project_complete(net, project, r);
+    }
+    return out;
+}
+
 bool project_line_guard(const Network& net, const GameState& state, int x, int y, int level) {
     const SuperProject& a = state.super_projects[0];
     const SuperProject& b = state.super_projects[1];
@@ -407,25 +422,44 @@ PickPreview project_preview(const Network& net, int project, int flag, int px, i
     PickPreview out;
     out.start = start_of(px, py);
     out.level = project_level(net, flag, out.start.x, out.start.y);
-    const int level = out.level > 0 ? out.level : 3;
     const int d = project_dir(flag);
-    Cell c = out.start;
-    for (int k = 0; k <= kMaxWalk && MapLayers::inside(c.x, c.y); ++k) {
-        PreviewCell pc{.x = c.x, .y = c.y};
-        const bool bl = project_blocked(net, c.x, c.y, level) || project_terrain_class(net, c.x, c.y) == 4;
-        pc.blocked_l1 = project_blocked(net, c.x, c.y, level + 1);
-        const bool ma = net.map.ma[MapLayers::index(c.x, c.y)] != 0;
-        if (k == 0) {
-            const int tc = project_terrain_class(net, c.x, c.y);
-            const bool skipped = tc == 1 || tc == 2;  // the level test skips such a start cell (quirk 5)
-            pc.blocked_l = bl && !skipped;
-            pc.stall = (bl && skipped) || ma;
-        } else {
-            pc.blocked_l = bl;
-            pc.stall = !bl && !pc.blocked_l1 && ma;
+    const auto cells_at = [&](int level) {
+        std::vector<PreviewCell> cells;
+        Cell c = out.start;
+        for (int k = 0; k <= kMaxWalk && MapLayers::inside(c.x, c.y); ++k) {
+            PreviewCell pc{.x = c.x, .y = c.y};
+            const bool bl = project_blocked(net, c.x, c.y, level) || project_terrain_class(net, c.x, c.y) == 4;
+            pc.blocked_l1 = project_blocked(net, c.x, c.y, level + 1);
+            const bool ma = net.map.ma[MapLayers::index(c.x, c.y)] != 0;
+            if (k == 0) {
+                const int tc = project_terrain_class(net, c.x, c.y);
+                const bool skipped = tc == 1 || tc == 2;  // the level test skips such a start cell (quirk 5)
+                pc.blocked_l = bl && !skipped;
+                pc.stall = (bl && skipped) || ma;
+            } else {
+                pc.blocked_l = bl;
+                pc.stall = !bl && !pc.blocked_l1 && ma;
+            }
+            cells.push_back(pc);
+            c = neighbour(net.tables, c.x, c.y, d);
         }
-        out.cells.push_back(pc);
-        c = neighbour(net.tables, c.x, c.y, d);
+        return cells;
+    };
+    const auto first_failing = [](const std::vector<PreviewCell>& cells) {
+        const auto it = std::find_if(cells.begin(), cells.end(),
+                                     [](const PreviewCell& pc) { return pc.blocked_l || pc.blocked_l1; });
+        return it - cells.begin();
+    };
+    if (out.level > 0) {
+        out.cell_level = out.level;
+        out.cells = cells_at(out.level);
+    } else {
+        // Refused: the two levels the rule tries; the ghost shows the one that runs farther (3 on a tie).
+        std::vector<PreviewCell> at3 = cells_at(3);
+        std::vector<PreviewCell> at4 = cells_at(4);
+        const bool four = first_failing(at4) > first_failing(at3);
+        out.cell_level = four ? 4 : 3;
+        out.cells = std::move(four ? at4 : at3);
     }
     out.survey = project_survey(net, flag, px, py);
     out.cost = project_cost(project, out.survey);
