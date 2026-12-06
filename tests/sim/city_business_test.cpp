@@ -186,3 +186,27 @@ TEST_CASE("land: price class, price, valuation rows with x and y swapped", "[sim
     // Counted: x = 10 and 14 of row 20, each priced at (20, x): 300 + 300.
     CHECK(land_row_value(f.c, 20) == 600);
 }
+
+TEST_CASE("monthly results skip category 0 (lock-step: sim_daily tests category > 0)",
+          "[sim][city][subsidiary][m7ls]") {
+    // Seattle starts with 17 category-0 objects: the original gives them no result and no counter step, so the
+    // counters, the subsidiary value, the wealth tax and from 2 June the cash stayed apart (long parity D3).
+    CityFixture f;
+    business_block(f, 15);
+    f.state.economy_index = 200;
+    f.net.map.db[5 * 16 + 3] = 0xE8;
+    f.type(40, 40, 5);
+    REQUIRE(f.c.state.subs.alloc(8, 40, 40) == 0);
+    REQUIRE(f.c.state.subs.alloc(0, 40, 40) == 0);  // sorted by category: index 0
+    f.c.state.subs.counter[0] = 5;
+    f.c.state.subs.counter[1] = 6;
+    int found = -1;
+    REQUIRE(turnover(f.c, f.state, 40, 40, found) >= 0);  // the cell would earn: only the category keeps it out
+    std::vector<SubsidiaryMonth> out;
+    month_results(f.c, f.state, out);
+    REQUIRE(out.size() == 1);
+    CHECK(out[0].m == 3);
+    CHECK(out[0].r == 1);
+    CHECK(f.c.state.subs.counter[0] == 5);
+    CHECK(f.c.state.subs.counter[1] == 6 + 4);
+}

@@ -151,8 +151,10 @@ The README memory table (AKTIVA `0x1174`, VERBINDLICH `0x13B0`, KAPITAL `0x13F0`
   expense category 0. For each of the 40 bus-stop records (`5c31:0x04C4`, stride 0x34): 1 unit, or 2 if the size
   class is ≥ 4, category 1 — **quirk:** the size class is read from the *station* table with the stop's index
   *(code; total verified: snapshot, Berlin 33 stations = 152 units/day = the day's expense at 0:00)*.
-- **Monthly subsidiary result** (day 1, 0:00): for each of the 21 subsidiary categories and each object of the
-  category (counts `DS:0x15FE + 2·cat`, first index via `1177:27b0`, coordinates `6a1a:0x5D98/0x5F9C`): a yearly
+- **Monthly subsidiary result** (day 1, 0:00): for each of the subsidiary categories **1…20** and each object of the
+  category (counts `DS:0x15FE + 2·cat`, first index via `1177:27b0`, coordinates `6a1a:0x5D98/0x5F9C`; the loop
+  tests first index ≥ 0 **and category > 0**, so category 0 gets no result and no counter step, *verified:
+  lock-step, Seattle/Vancouver*): a yearly
   turnover figure T is computed (`1bba:135e` for categories 11 and 20, else `1bba:0a3a`; 4.1); if T ≥ 0:
   m = T / 12, the object's counter `6a1a:0x9364` += m + 1, margin r = m × pct(cat) / 100 with pct from the byte table
   `DS:0x3E03 + 2·cat`; book_income(2, 100·m) and book_expense(2, 100·(m − r)), i.e. net +100·r *(code)*.

@@ -144,7 +144,8 @@ Runs once per game hour, in this order:
 
 Runs only at hour 0, sub-tick 0 (also called once when a new game starts, from `4917:000c`).
 
-1. Day 1: monthly income for 21 building/asset categories (per object: value → income booked to the month);
+1. Day 1: monthly income for the building/asset categories 1…20, category 0 is skipped (per object: value → income
+   booked to the month, [`economy.md`](economy.md) 4);
    then `408a:0b64`.
 2. **April 1** (unless `DS:0x255A`): fiscal year end: yearly snapshot of per-object values, **annual report**
    windows, profit comparison message, report screen `2767:036a` (uses a temporary 4-page EMS handle).

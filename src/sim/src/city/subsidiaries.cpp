@@ -283,7 +283,9 @@ std::int32_t value(const City& city, const GameState& state, int category, std::
 void month_results(City& city, const GameState& state, std::vector<SubsidiaryMonth>& out) {
     out.clear();
     Subsidiaries& subs = city.state.subs;
-    for (unsigned c = 0; c < kCategories; ++c) {
+    // Category 0 earns nothing: sim_daily's loop tests "first index >= 0 and category > 0" (economy.md 4), so its
+    // objects get no result, no counter step and no turnover call (verified: lock-step, Seattle and Vancouver).
+    for (unsigned c = 1; c < kCategories; ++c) {
         const unsigned first = subs.first(c);
         for (unsigned k = 0; k < subs.count[c]; ++k) {
             const unsigned i = first + k;
