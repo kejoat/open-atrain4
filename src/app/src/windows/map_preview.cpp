@@ -8,6 +8,7 @@
 #include <span>
 
 #include "oa4/core/log.hpp"
+#include "oa4/render/geometry.hpp"
 #include "oa4/render/picking.hpp"
 
 namespace oa4::app {
@@ -34,14 +35,6 @@ std::vector<bool> changed_rows(const std::vector<std::uint8_t>& a, const std::ve
 
 std::uint16_t mr_word(const std::vector<std::uint8_t>& mr, std::size_t i) {
     return static_cast<std::uint16_t>(static_cast<unsigned>(mr[2 * i]) | (static_cast<unsigned>(mr[2 * i + 1]) << 8U));
-}
-
-render::Rect intersect(render::Rect a, render::Rect b) {
-    const std::int32_t x1 = std::max(a.x, b.x);
-    const std::int32_t y1 = std::max(a.y, b.y);
-    const std::int32_t x2 = std::min(a.x + a.w, b.x + b.w);
-    const std::int32_t y2 = std::min(a.y + a.h, b.y + b.h);
-    return x2 > x1 && y2 > y1 ? render::Rect{x1, y1, x2 - x1, y2 - y1} : render::Rect{};
 }
 
 }  // namespace
@@ -95,7 +88,7 @@ void render_preview(MapPreview& out, const world::MapData& before, const world::
         left = std::min(left, d.corner[1].x);
         right = std::max(right, d.corner[2].x);
     }
-    const render::Rect band = intersect(
+    const render::Rect band = render::intersect(
         render::Rect{left - kSideMargin, view.redraw.y, right - left + 2 * kSideMargin, view.redraw.h}, view.redraw);
     if (band.empty()) {
         return;
@@ -109,7 +102,7 @@ void render_preview(MapPreview& out, const world::MapData& before, const world::
     paint(b, before, v);
     paint(a, after, v);
     const std::int32_t f = m.scale();
-    const render::Rect on_canvas = intersect(f > 1 ? intersect(m.to_canvas(band), m.view) : band, clip);
+    const render::Rect on_canvas = render::intersect(f > 1 ? render::intersect(m.to_canvas(band), m.view) : band, clip);
     if (on_canvas.empty()) {
         return;
     }
