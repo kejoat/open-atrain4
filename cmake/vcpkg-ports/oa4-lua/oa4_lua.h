@@ -1,13 +1,17 @@
 /*
-** OpenA4 additions to Lua 5.4 (installed next to lua.h; the library is compiled as C++, so no extern "C").
+** OpenA4 additions to Lua 5.5 (installed next to lua.h; the library is compiled as C++, so no extern "C").
 */
 #ifndef OA4_LUA_H
 #define OA4_LUA_H
 
 #include "lua.h"
 
+/* lua_newstate with a constant string hash seed (upstream's luaL_makeseed mixes time and an address in), so pairs()
+   visits keys in the same order on every run and PC. */
+lua_State *oa4_lua_newstate(lua_Alloc allocate, void *userdata);
+
 /* Turns weak tables off for this state: '__mode' fields are ignored by the GC from now on (call once after
-   lua_newstate, before any script runs). */
+   oa4_lua_newstate, before any script runs). */
 void oa4_lua_disable_weak_tables(lua_State *L);
 
 /* Call from a hook right before it raises an error: keeps hooks on for the code that runs while the error

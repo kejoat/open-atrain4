@@ -1,22 +1,25 @@
 --- a/src/lstring.c
 +++ b/src/lstring.c
-@@ -36,7 +36,8 @@
-   lua_assert(a->tt == LUA_VLNGSTR && b->tt == LUA_VLNGSTR);
-   return (a == b) ||  /* same instance or... */
-     ((len == b->u.lnglen) &&  /* equal length and ... */
--     (memcmp(getlngstr(a), getlngstr(b), len) == 0));  /* equal contents */
-+     (oa4_lua_compare_bytes(len),  /* OpenA4: the compare is charged */
-+      memcmp(getlngstr(a), getlngstr(b), len) == 0));  /* equal contents */
+@@ -45,8 +45,10 @@
+   size_t len1, len2;
+   const char *s1 = getlstr(a, len1);
+   const char *s2 = getlstr(b, len2);
+-  return ((len1 == len2) &&  /* equal length and ... */
+-          (memcmp(s1, s2, len1) == 0));  /* equal contents */
++  return (a == b) ||  /* OpenA4: same instance (free, as in Lua 5.4) or... */
++         ((len1 == len2) &&  /* equal length and ... */
++          (oa4_lua_compare_bytes(len1),  /* OpenA4: the compare is charged */
++           memcmp(s1, s2, len1) == 0));  /* equal contents */
  }
  
  
 --- a/src/lvm.c
 +++ b/src/lvm.c
-@@ -383,6 +383,7 @@
-   size_t rl1 = tsslen(ts1);  /* real length */
-   const char *s2 = getstr(ts2);
-   size_t rl2 = tsslen(ts2);
+@@ -399,6 +399,7 @@
+   const char *s1 = getlstr(ts1, rl1);
+   size_t rl2;
+   const char *s2 = getlstr(ts2, rl2);
 +  oa4_lua_compare_bytes(rl1 < rl2 ? rl1 : rl2);  /* OpenA4: the compare is charged */
    for (;;) {  /* for each segment */
-     int temp = strcoll(s1, s2);
+     int temp = l_strcoll(s1, s2);
      if (temp != 0)  /* not equal? */

@@ -18,7 +18,9 @@ target_include_directories(lua PUBLIC
     "$<INSTALL_INTERFACE:include>")
 # The overrides header is only needed while compiling Lua itself.
 target_include_directories(lua PRIVATE "${PROJECT_SOURCE_DIR}")
-target_compile_definitions(lua PRIVATE "LUA_USER_H=\"oa4_lua_user.h\"")
+# LUA_COMPAT_GLOBAL=0: 'global' is a reserved word, as the Lua 5.5 manual defines the language (upstream's default
+# still allows it as a name; that compatibility option will be removed, so mods must not rely on it).
+target_compile_definitions(lua PRIVATE "LUA_USER_H=\"oa4_lua_user.h\"" LUA_COMPAT_GLOBAL=0)
 if(MSVC)
     target_compile_definitions(lua PRIVATE _CRT_SECURE_NO_WARNINGS)
     # Explicit even though it is MSVC's default: never /fp:fast, no contraction to FMA.

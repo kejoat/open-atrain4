@@ -1,0 +1,15 @@
+--- a/src/lobject.c
++++ b/src/lobject.c
+@@ -425,8 +425,11 @@
+ ** its end.
+ */
+ static int tostringbuffFloat (lua_Number n, char *buff) {
++  /* OpenA4: NaN and infinities are spelled the same on every C library */
++  int len = oa4_lua_nonfinite2str(buff, LUA_N2SBUFFSZ, n);
++  if (len > 0) return len;
+   /* first conversion */
+-  int len = l_sprintf(buff, LUA_N2SBUFFSZ, LUA_NUMBER_FMT,
++  len = l_sprintf(buff, LUA_N2SBUFFSZ, LUA_NUMBER_FMT,
+                             (LUAI_UACNUMBER)n);
+   lua_Number check = lua_str2number(buff, NULL);  /* read it back */
+   if (check != n) {  /* not enough precision? */

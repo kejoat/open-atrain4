@@ -394,7 +394,7 @@ Sandbox::Sandbox(SandboxConfig config) : impl_(std::make_unique<Impl>()) {
         oa4_lua_set_compare_function(compare_bytes);
         return true;
     }();
-    impl.lua = lua_newstate(allocate, &impl);
+    impl.lua = oa4_lua_newstate(allocate, &impl);
     if (impl.lua == nullptr) {
         throw std::runtime_error(std::format("mod '{}': cannot create a Lua state (memory cap {} bytes)",
                                              impl.config.mod_id, impl.config.limits.memory_cap));

@@ -1,17 +1,25 @@
-# Lua 5.4 for the OpenA4 mod sandbox: compiled as C++ (Lua errors are C++ exceptions, so they unwind destructors),
-# deterministic hash seed, sort pivot and power, strict floating point. The overrides come in through LUA_USER_H
-# (oa4_lua_user.h) and one extra source file (oa4_lua_det.c); the only changes to Lua's own sources are two small
-# patches: the pattern matcher reports its steps (lstrlib-match-steps.patch) and string comparisons the bytes they
+# Lua 5.5 for the OpenA4 mod sandbox (ADR 0019): compiled as C++ (Lua errors are C++ exceptions, so they unwind
+# destructors), deterministic hash seed, sort pivot and power, strict floating point. The overrides come in through
+# LUA_USER_H (oa4_lua_user.h) and one extra source file (oa4_lua_det.c); the only changes to Lua's own sources are four
+# small patches: the pattern matcher reports its steps (lstrlib-match-steps.patch) and string comparisons the bytes they
 # compare (lvm-compare-bytes.patch), so the mod sandbox can charge backtracking, long scans and compares to the
-# instruction budget (security review M8.13 and its re-review; the count hook does not see work inside C functions).
+# instruction budget (security review M8.13 and its re-review; the count hook does not see work inside C functions);
+# NaN and infinities print the same on every C library (lobject-float-text.patch); and luaL_Buffer results are copied
+# into regular strings as in Lua 5.4 instead of becoming external strings, so the sandbox's allocator caps and charges
+# them by length and the GC counts them (lauxlib-buffer-copy.patch).
 vcpkg_check_linkage(ONLY_STATIC_LIBRARY)
 
 vcpkg_download_distfile(ARCHIVE
     URLS "https://www.lua.org/ftp/lua-${VERSION}.tar.gz"
     FILENAME "lua-${VERSION}.tar.gz"
-    SHA512 875ad1f6df3ba63722b5069564c9d3a4057b4c3564c691061bb49cf6cdf5d2e303f05762bd46797b444aaf992c03021f423df142123eebf86751fd77edaf8060
+    SHA512 1c8cb3d7194732d7685f80a30e0804cb24dc6aee1f8d1383bb9fd5d0699b84c70b823e686555dfa8fd61a32f32c0c687a8419ff4aa285f39d4f3bf3d5cd635c0
 )
-vcpkg_extract_source_archive(SOURCE_PATH ARCHIVE "${ARCHIVE}" PATCHES lstrlib-match-steps.patch lvm-compare-bytes.patch)
+vcpkg_extract_source_archive(SOURCE_PATH ARCHIVE "${ARCHIVE}" PATCHES
+    lstrlib-match-steps.patch
+    lvm-compare-bytes.patch
+    lobject-float-text.patch
+    lauxlib-buffer-copy.patch
+)
 
 file(COPY
     "${CMAKE_CURRENT_LIST_DIR}/CMakeLists.txt"

@@ -35,13 +35,16 @@ double oa4_lua_numpow(lua_State *L, double a, double b) {
   return negative ? 1.0 / r : r;
 }
 
-int oa4_lua_number2str(char *buff, size_t size, double n) {
-  /* NaN and infinities print differently on MSVC ("-nan(ind)") and glibc ("-nan"); everything else is "%.14g",
-     which both C libraries round correctly. */
+int oa4_lua_nonfinite2str(char *buff, size_t size, double n) {
+  /* NaN and infinities print differently on MSVC ("-nan(ind)") and glibc ("-nan"). */
   if (n != n) return snprintf(buff, size, "nan"); /* also no sign: 0/0 is -nan on x86 but +nan on ARM */
   if (n == HUGE_VAL) return snprintf(buff, size, "inf");
   if (n == -HUGE_VAL) return snprintf(buff, size, "-inf");
-  return snprintf(buff, size, LUA_NUMBER_FMT, n);
+  return 0;
+}
+
+lua_State *oa4_lua_newstate(lua_Alloc allocate, void *userdata) {
+  return lua_newstate(allocate, userdata, 0x0A4A4A4Au);
 }
 
 void oa4_lua_disable_weak_tables(lua_State *L) {
