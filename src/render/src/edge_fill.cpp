@@ -1,0 +1,186 @@
+#include "oa4/render/edge_fill.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cstring>
+
+#include "oa4/core/log.hpp"
+
+namespace oa4::render {
+namespace {
+
+// t of the header's formula for one bar, in doubled units (d2 = 2 d, big2 = 2 D, both odd) so it stays integral.
+std::int32_t band_offset(std::int64_t d2, std::int64_t big2, std::int64_t scale, std::int64_t band) {
+    std::int64_t t = 0;
+    if (big2 <= 2 * band * scale) {
+        t = d2 / (2 * scale);  // plain mirror at the canvas's pixel size
+    } else {
+        const std::int64_t bb = big2 * big2;
+        t = (d2 * bb + (2 * band * scale - big2) * d2 * d2) / (2 * scale * bb);
+    }
+    return static_cast<std::int32_t>(std::min(t, band - 1));
+}
+
+using Rgba = std::array<std::uint8_t, 4>;
+
+}  // namespace
+
+std::vector<std::int32_t> edge_fill_axis(std::int32_t output, std::int32_t source, std::int32_t start,
+                                         std::int32_t scale, std::int32_t band) {
+    std::vector<std::int32_t> out(static_cast<std::size_t>(std::max(output, 0)));
+    if (output <= 0 || source <= 0 || scale <= 0) {
+        return out;
+    }
+    band = std::clamp(band, 1, source);
+    const std::int64_t end = std::int64_t{start} + std::int64_t{source} * scale;
+    const std::int64_t big_before = 2 * std::int64_t{start} - 1;
+    const std::int64_t big_after = 2 * (std::int64_t{output} - 1 - end) + 1;
+    for (std::int32_t pos = 0; pos < output; ++pos) {
+        std::int32_t src = 0;
+        if (pos < start) {
+            src = band_offset(2 * (std::int64_t{start} - 1 - pos) + 1, big_before, scale, band);
+        } else if (pos >= end) {
+            src = source - 1 - band_offset(2 * (pos - end) + 1, big_after, scale, band);
+        } else {
+            src = (pos - start) / scale;
+        }
+        out[static_cast<std::size_t>(pos)] = src;
+    }
+    return out;
+}
+
+std::vector<Rect> bar_rects(Size output, Rect dest) {
+    std::vector<Rect> out;
+    const std::int32_t top = std::clamp(dest.y, 0, std::max(output.h, 0));
+    const std::int32_t bottom = std::clamp(dest.y + dest.h, top, std::max(output.h, 0));
+    const std::int32_t left = std::clamp(dest.x, 0, std::max(output.w, 0));
+    const std::int32_t right = std::clamp(dest.x + dest.w, left, std::max(output.w, 0));
+    const auto add = [&out](Rect r) {
+        if (!r.empty()) {
+            out.push_back(r);
+        }
+    };
+    add({0, 0, output.w, top});
+    add({0, bottom, output.w, output.h - bottom});
+    add({0, top, left, bottom - top});
+    add({right, top, output.w - right, bottom - top});
+    return out;
+}
+
+bool draw_edge_fill(const formats::IndexedImage& picture, const formats::Palette& palette, Size output,
+                    const Presentation& where, EdgeBand band, Rgba32Image& out) {
+    const auto pw = static_cast<std::int32_t>(picture.width);
+    const auto ph = static_cast<std::int32_t>(picture.height);
+    if (where.smooth || where.scale < 1 || pw <= 0 || ph <= 0 || where.logical != Size{pw, ph} ||
+        picture.pixels.size() != static_cast<std::size_t>(pw) * static_cast<std::size_t>(ph) || band.x < 1 ||
+        band.y < 1 || output.w <= 0 || output.h <= 0 || output.w > kMaxFramebufferSide ||
+        output.h > kMaxFramebufferSide) {
+        return false;
+    }
+    const std::vector<Rect> bars = bar_rects(output, where.dest);
+    if (bars.empty()) {
+        return false;
+    }
+    const std::vector<std::int32_t> u = edge_fill_axis(output.w, pw, where.dest.x, where.scale, band.x);
+    const std::vector<std::int32_t> v = edge_fill_axis(output.h, ph, where.dest.y, where.scale, band.y);
+    std::array<Rgba, formats::Palette::kColors> lut{};
+    for (std::size_t i = 0; i < lut.size(); ++i) {
+        lut[i] = {palette.colors[i].r, palette.colors[i].g, palette.colors[i].b, 0xFF};
+    }
+    out.size = output;
+    out.bytes.resize(static_cast<std::size_t>(output.w) * static_cast<std::size_t>(output.h) * 4);
+    const std::size_t pitch = out.pitch();
+    for (const Rect& r : bars) {
+        for (std::int32_t y = r.y; y < r.y + r.h; ++y) {
+            std::uint8_t* row = out.bytes.data() + static_cast<std::size_t>(y) * pitch;
+            const std::size_t first = static_cast<std::size_t>(r.x) * 4;
+            const std::size_t bytes = static_cast<std::size_t>(r.w) * 4;
+            // Rows of one source row are equal: copy the one above (same rectangle, so the same columns).
+            if (y > r.y && v[static_cast<std::size_t>(y)] == v[static_cast<std::size_t>(y) - 1]) {
+                std::memcpy(row + first, row - pitch + first, bytes);
+                continue;
+            }
+            const std::uint8_t* src = picture.pixels.data() + static_cast<std::size_t>(v[static_cast<std::size_t>(y)]) *
+                                                                  static_cast<std::size_t>(pw);
+            std::uint8_t* px = row + first;
+            for (std::int32_t x = r.x; x < r.x + r.w; ++x) {
+                std::memcpy(px, lut[src[u[static_cast<std::size_t>(x)]]].data(), 4);
+                px += 4;
+            }
+        }
+    }
+    return true;
+}
+
+void compose_window(const Rgba32Image* backdrop, const Rgba32Image& canvas, Size output, const Presentation& where,
+                    Rgba32Image& out) {
+    out.size = {std::max(output.w, 0), std::max(output.h, 0)};
+    const std::size_t pitch = out.pitch();
+    if (backdrop != nullptr && backdrop->size == out.size) {
+        out.bytes = backdrop->bytes;
+    } else {
+        out.bytes.assign(pitch * static_cast<std::size_t>(out.size.h), 0);
+        for (std::size_t i = 3; i < out.bytes.size(); i += 4) {
+            out.bytes[i] = 0xFF;
+        }
+    }
+    const std::int32_t s = where.scale;
+    if (where.smooth || s < 1 || canvas.size.w <= 0 || canvas.size.h <= 0 ||
+        canvas.bytes.size() != canvas.pitch() * static_cast<std::size_t>(canvas.size.h)) {
+        return;
+    }
+    const std::int32_t x0 = std::max(where.dest.x, 0);
+    const std::int32_t y0 = std::max(where.dest.y, 0);
+    const std::int32_t x1 = std::min(where.dest.x + canvas.size.w * s, out.size.w);
+    const std::int32_t y1 = std::min(where.dest.y + canvas.size.h * s, out.size.h);
+    for (std::int32_t y = y0; y < y1; ++y) {
+        const std::uint8_t* src =
+            canvas.bytes.data() + static_cast<std::size_t>((y - where.dest.y) / s) * canvas.pitch();
+        std::uint8_t* px = out.bytes.data() + static_cast<std::size_t>(y) * pitch + static_cast<std::size_t>(x0) * 4;
+        for (std::int32_t x = x0; x < x1; ++x) {
+            std::memcpy(px, src + static_cast<std::size_t>((x - where.dest.x) / s) * 4, 4);
+            px += 4;
+        }
+    }
+}
+
+const Rgba32Image* EdgeFill::update(const formats::IndexedImage& picture, const formats::Palette& palette, Size output,
+                                    const Presentation& where, EdgeBand band) {
+    const bool same = valid_ && output_ == output && where_ == where && band_ == band && palette_ == palette &&
+                      picture_w_ == picture.width && picture_h_ == picture.height && picture_ == picture.pixels;
+    if (!same) {
+        const bool resized = !valid_ || output_ != output || where_ != where;
+        applies_ = draw_edge_fill(picture, palette, output, where, band, image_);
+        valid_ = true;
+        output_ = output;
+        where_ = where;
+        band_ = band;
+        palette_ = palette;
+        picture_w_ = picture.width;
+        picture_h_ = picture.height;
+        picture_ = picture.pixels;
+        ++generation_;
+        if (resized) {
+            OA4_LOG_DEBUG("render", "edge fill {} for window {}x{}, canvas {}x{} x{} at {},{}",
+                          applies_ ? "drawn" : "not applicable", output.w, output.h, where.logical.w, where.logical.h,
+                          where.scale, where.dest.x, where.dest.y);
+        }
+        if (!applies_) {
+            image_ = {};
+        }
+    }
+    return applies_ ? &image_ : nullptr;
+}
+
+void EdgeFill::clear() {
+    if (valid_) {
+        OA4_LOG_DEBUG("render", "edge fill released");
+    }
+    valid_ = false;
+    applies_ = false;
+    image_ = {};
+    picture_.clear();
+    picture_.shrink_to_fit();
+}
+
+}  // namespace oa4::render
