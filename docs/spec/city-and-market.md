@@ -1055,6 +1055,35 @@ economy index and news identical (disabled news ids, which `news_event` drops at
 came out of this run: the land-class sum of 1.9 skips neighbours outside 0…127 (Berlin, 19 February year 2: a cell in
 column 127 had counted the next row's column 0). Rows 5 and 6 of the table above need no alignment any more.
 
+**Long parity run (2026-12-06, main f1a8844).** The game session (`openA4 --headless --new-game`, city/market, news,
+super projects) against the original's first new game of a run in the oracle, full state compared every day at 0:00
+(all money and book fields, prices, holdings, population, milestones, news memory, `rand()` state, hashes of all map and
+record buffers), on the 10 CD maps plus Como and Vancouver: **Berlin and Göteborg identical for 5 game years, Como up to
+its bankruptcy (426 days)**, Kaiman Inseln up to the takeover, apart from two new-game details; Seattle, London and
+Washington keep the same random stream, maps and prices for 5 years with a small money offset. Divergences found, each
+*verified: lock-step* against the original routine named:
+
+1. New game: `DS:0x15FC` (subsidiary sales) must be 0; the remake keeps the map's AV value (minus 3 on day 1), because
+   the new-game set-up writes 0 only into the AV bytes, not into the decoded state (3.5, economy.md 12 step 5).
+2. Population history: `sim_daily` (`408a:0120`) shifts `0x1678… → 0x167A…` on every 1 April, also at the new game
+   (not gated by `0x255A`), with the **live** population; the remake shifts only at a fiscal-year close and shifts the
+   copy the Wachstum window refreshes, so its 18-year graph shows the map's stale value.
+3. Monthly subsidiary result (`408a:0120`): **category 0 is skipped** (`index ≥ 0 and category > 0`); the remake also
+   counts category-0 objects (counter +1 per month, value, wealth tax, tax due; Vancouver also its income at the new game).
+4. Ships are not modelled: `41ce:04ba` (sub-tick 7) walks the ship sprites over three cells (`41ce:0bb8`, set_piece at
+   level 3) and loads/unloads with a booking (`41ce:06ee`); state `6a1a:6420…` and records `6a1a:6466` come from AV.
+   Every map with a ship in its AV (Barcelona, Wien, Paris, Washington, Vancouver) differs from day 1; on Barcelona, Wien
+   and Paris the random stream follows after 1–3 months.
+5. The track-length milestone (`DS:0x0FBE`, `check_game_end`) also goes **down**: Washington starts with level 4 and track
+   length 929 and drops to 3 on day 1; the remake's provisional rule only goes up.
+
+An end-to-end year in DOSBox (vanilla, so with real-time randomness) on Berlin, Seattle and Como shows cash within ±1.2 %
+and population, track length and subsidiaries alike, but average share prices about 20 % higher than the remake on almost
+every day on all three maps; the oracle (game-clock time term) matches the remake, so the time term of `random_range`
+(rng.md, ADR 0014 option C) is the likely cause (*hypothesis*; check with a `rng-gameclock` DOSBox run). The CLI
+`sim run --map` reads only part of AV.DAT (histories, loan slots, land sum, vehicle value, milestone level stay at
+fresh values) and is therefore no longer the reference for whole-state comparisons.
+
 **Answers to the questions of the C++ port** (each in its section):
 1. News 3 does cost 500,000 units per showing (at most once a week): 6.3 and [`transport.md`](transport.md) 4.7.
 2. Subsidiary value: the counters, not the turnover; one index step up and one down (alternatives); c > 20 → 14 only
