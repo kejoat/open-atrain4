@@ -200,6 +200,21 @@ void stamp_cell(Network& net, Cell cell, int level, std::uint8_t s, int f, bool 
     shaft(net, cell.x, cell.y, level, remove);
 }
 
+// Whether stamping track row r leaves its S-Bahn (monorail) cells alone. The original: row 7 when building (3.8.4a
+// step 2). Modern (#199): every track row when building, since tweak.monorail_any_platform lets S-Bahn track into rows
+// 1..5 (a Classic game never has it there; this keeps it through a later EXPAND / REDUCE, also after the switch went
+// off); while the switch is on also when the row is removed (REDUCE, removal), where the original turns row 7's S-Bahn
+// track into plain rail.
+bool keep_monorail(const Network& net, int r, bool remove) noexcept {
+    if (r < 1 || r % 3 == 0) {
+        return false;  // building and platform rows hold no track
+    }
+    if (!remove) {
+        return r == 7 || net.rules.modern_construction;
+    }
+    return net.rules.modern_construction && (r != 7 || monorail_any_platform_on(net.rules));
+}
+
 // Row stamping 3c1f:14f4 with template `tpl`; `p` is the platform word after the stage.
 void stamp_row(Network& net, const Geometry& g, int r, int tpl, bool remove, std::uint16_t p) {
     int f_row = 0;
@@ -211,9 +226,9 @@ void stamp_row(Network& net, const Geometry& g, int r, int tpl, bool remove, std
     const int entrance = net.tables.i16(word_at(kEntrance, g.type)) * f_row - 1;
     for (int j = 0; j < 5; ++j) {
         const Cell cell = row_cell(net, g, r, j);
-        if (r == 7 && !remove &&
+        if (keep_monorail(net, r, remove) &&
             net.tables.track_kind(net.map.track_sprite(cell.x, cell.y, g.level)) == kKindMonorail) {
-            continue;  // row 7 leaves monorail cells alone
+            continue;  // row 7 leaves monorail cells alone (Modern: see keep_monorail)
         }
         int f = 0;
         if (j == entrance) {
@@ -261,7 +276,9 @@ int rebuild(Network& net, std::size_t st, unsigned mask, int view_level) {
                 for (int j = 0; j < 5; ++j) {
                     const Cell c = row_cell(net, g, r, j);
                     const std::uint8_t t = net.map.track_sprite(c.x, c.y, g.level);
-                    if (t != kNoSprite && t != straight && !(r == 7 && t == mono)) {
+                    // Row 7 also accepts the S-Bahn straight; with #199's switch every track row does.
+                    const bool mono_ok = r == 7 || monorail_any_platform_on(net.rules);
+                    if (t != kNoSprite && t != straight && !(mono_ok && t == mono)) {
                         result = -1;
                     }
                 }

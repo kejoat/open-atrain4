@@ -713,6 +713,25 @@ TEST_CASE("session: demolishing the town marks the save remake-only", "[app][ses
     CHECK(app::read_slot_info(root / "SAV01").remake_only);
 }
 
+// Issue #199: S-Bahn track on a station track other than platform 5 marks the save remake-only; the mark survives a
+// load.
+TEST_CASE("session: S-Bahn on any platform marks the save remake-only", "[app][session][monorail]") {
+    const fs::path root = temp_dir("session-monorail-any-platform");
+    const fs::path map = write_map(root);
+    const world::GameTables tables = synthetic_model_tables();
+    auto s = app::GameSession::new_game(map, 1, &tables);
+    REQUIRE(s->network() != nullptr);
+    // As track_drag leaves it after converting a station track 0..3 (tweak.monorail_any_platform).
+    const_cast<sim::transport::Network*>(s->network())->monorail_station_track_used =  // NOLINT
+        true;
+    REQUIRE(s->save(root / "SAV01").ok());
+    CHECK(remake_extras(root / "SAV01") == std::vector<std::string>{"monorail_station_track"});
+    CHECK(app::read_slot_info(root / "SAV01").remake_only);
+    auto loaded = app::GameSession::load(root / "SAV01", &tables);
+    REQUIRE(loaded->save(root / "SAV02").ok());
+    CHECK(remake_extras(root / "SAV02") == std::vector<std::string>{"monorail_station_track"});
+}
+
 // The session's new game against the sim run (`openA4-cli sim run`), which is in step with the original's true new game
 // (city-and-market.md 11): A4_TEST_EXE = the unpatched _.EXE (its folder holds PLT1..3.COL, BASE.DAT, DIP.DAT),
 // A4_TEST_MAPS = map folders MAPnn separated by ';'. Berlin's start cash is the original's (economy.md 12). The game

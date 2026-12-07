@@ -89,7 +89,15 @@ next one starts. <Status kind="verified" />
 hill ends (up to 32 blocks each way). Tunnel pieces can only be removed with the tunnel tool. <Status kind="code" />
 
 **Monorail** track starts at the fifth track of a twice-expanded large elevated station, stays on that level, has no
-switches and must end at another such station. <Status kind="manual" /> <Status kind="code" />
+switches and must end at another such station. <Status kind="manual" /> <Status kind="code" /> Only an elevated
+station of orientation 0 or 3 can be the start; the line can pass through the fifth track of any other such station.
+<Status kind="code" />
+
+**Monorail at any platform (remake, Modern only).** The *Gameplay tweaks* page has **Monorail any platform**
+(`tweak.monorail_any_platform`, off by default). With it on, the monorail may also start at platforms 1 to 4 of an
+elevated station on level 4 or higher. Drag it along the platform's track: that track becomes monorail track and trains
+can no longer use it (platform 1 is the line the station was built on). A drag across the station leaves the other
+tracks alone. Saves in which you did this are remake-only.
 
 **Your own map-edge portals (remake, Modern only).** Many maps have just one single-track connection to the outside, so
 a train leaving and one coming in at the same time get in each other's way. The remake's *Gameplay tweaks* page has

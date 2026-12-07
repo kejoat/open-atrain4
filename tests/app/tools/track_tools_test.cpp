@@ -15,6 +15,8 @@
 #include "../../../src/app/src/tools/tool_session.hpp"
 #include "../../sim/build_test_util.hpp"
 #include "../../ui/ui_test_support.hpp"
+#include "oa4/app/rule_page.hpp"
+#include "oa4/app/rule_window.hpp"
 #include "oa4/app/texts.hpp"
 #include "oa4/app/windows/registry.hpp"
 #include "oa4/app/windows/window_manager.hpp"
@@ -22,6 +24,7 @@
 #include "oa4/render/picking.hpp"
 #include "oa4/sim/transport/construction.hpp"
 #include "oa4/sim/transport/portal.hpp"
+#include "oa4/ui/message.hpp"
 #include "oa4/ui/number_print.hpp"
 #include "oa4/world/map_data.hpp"
 
@@ -738,6 +741,29 @@ TEST_CASE("track tools: the bridge window's price field - empty while idle, no '
         CHECK(field_ink(ctx, 198) == std::vector<std::int32_t>{108});
         ctx.click(cell_point({38, 60}), ui::Button::right);
         CHECK(ctx.manager.empty());
+}
+
+TEST_CASE("track tools: with S-Bahn any platform on, Modern names any platform of an elevated station (#199)",
+          "[app][tools][g2a]") {
+    ToolContext ctx;
+    ctx.modern = true;
+    ctx.world.net.rules.modern_construction = true;
+    ctx.world.net.rules.tweak.monorail_any_platform = true;
+    REQUIRE(ctx.open("tool_monorail"));
+    ctx.click({16 + 6 + 50, 16 + 110 + 10});  // BAUEN
+    const auto before = ctx.world.snapshot();
+    ctx.press(cell_point({40, 40}));
+    ctx.move(cell_point(ctx.world.step({40, 40}, 5, 3)));
+    ctx.release();
+    CHECK(ctx.world.snapshot() == before);
+    CHECK(ctx.issued.empty());
+    CHECK(ctx.messages == std::vector<std::string>{app::text(app::Text::monorail_start_any, app::Language::de)});
+    // The message box holds the new text in both languages; the rule's title fits the large label font.
+    for (const app::Language lang : {app::Language::de, app::Language::en}) {
+        CAPTURE(app::language_code(lang));
+        CHECK(ui::message_text_fits(app::text(app::Text::monorail_start_any, lang)));
+        const std::string caption = app::to_small_text(app::rule_option_label("tweak.monorail_any_platform", lang));
+        CHECK_FALSE(app::rule_heading(caption, "").small);
     }
 }
 

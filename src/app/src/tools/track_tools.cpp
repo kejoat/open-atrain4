@@ -490,7 +490,11 @@ private:
         }
         OA4_LOG_INFO("app", "monorail tool: start ({}, {}) refused ({:#x}, {:#x}); explained", cmd.x, cmd.ys,
                      r.message_a, r.message_b);
-        ctx.own_message_as(kSiteManager, text(Text::monorail_start, ctx.language()));
+        // #199: with tweak.monorail_any_platform every track of an elevated station is a valid start.
+        const tr::Network* net = ctx.network();
+        const bool any = net != nullptr && tr::monorail_any_platform_on(net->rules);
+        ctx.own_message_as(kSiteManager,
+                          text(any ? Text::monorail_start_any : Text::monorail_start, ctx.language()));
         return true;
     }
 

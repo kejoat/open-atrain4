@@ -726,6 +726,9 @@ void GameSession::sync_set() {
     if (net_ && net_->player_portals_used) {
         list_extra("player_portals");  // #133: a portal built or removed by the player
     }
+    if (net_ && net_->monorail_station_track_used) {
+        list_extra("monorail_station_track");  // #199: S-Bahn track on a station track other than platform 5
+    }
     const save::Json* extras = sc.unknown.find("remake_extras");
     const bool extras_used = extras != nullptr && extras->is_array() && !extras->items().empty();
     if (extras_used) {

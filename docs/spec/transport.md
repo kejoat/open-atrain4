@@ -294,6 +294,35 @@ cells are not paid. **Modern** (`app/tools/track_tools.cpp`): a refused bridge s
 remake's own text (Text `bridge_start`: "BRÜCKEN BEGINNEN AM ENDE EINER HOCHSTRECKE: OBEN AUF DAS STRECKENENDE
 KLICKEN."); Classic shows the original's message.
 
+**Why platform 5** (issue #199) *(code; verified: oracle 2026-12-07, Unicorn on the Seattle snapshot)*: nothing about
+the track of row 7 differs – all five track rows are the same station pieces at the station's level (0x80 / 0x82, an
+entrance piece 0x81 / 0x83 in rows 1…5 only). Row 7 is special only in the station code: (1) the drag's start check and
+its per-cell conversion name track index 4; (2) the EXPAND check accepts the S-Bahn straight (`DS:0x47DA[o]`) in row 7
+only, so a station can be expanded onto an existing line; (3) the rebuild of a stage leaves S-Bahn cells of row 7 alone
+when it stamps the kept rows, while rows 1…5 are always stamped again with station track. So an S-Bahn in rows 1…5
+would turn back into station (rail) track at the next EXPAND or REDUCE, under a waiting monorail; row 1 is also the
+rail line the station was built on. Further facts of the original: the start check accepts only start kind 2 or 11
+(0x82 / 0x83), so a station of orientation 1 or 2 (track 0x80) can never be the start of a line, only a station the line
+is dragged through along its row 7 (`t = 0x80` → 0x61); the conversion writes 0x61 for 0x80 and 0x63 for anything else
+(fine for row 7, which has no entrance piece); a drag across the rows (along c) still turns the row-7 cell it crosses
+into an S-Bahn straight along the rows and skips every other station cell. The monorail itself only needs kind-2 track
+(`route_next`, class 2) and stops by position: `station_at` (4.6) compares the car with the row centres of rows 1…7, so
+a monorail on any track row stops and earns there.
+
+**Modern: S-Bahn on any platform** (`tweak.monorail_any_platform`, #199; Modern only, off by default, `Bau` group):
+with the switch on and `RuleOptions::modern_construction`, the start check accepts every track row (platform 1…5) of a
+station, still with the level ≥ 4 and free-air rule (so only elevated stations); a drag **along the rows** (d & 3 =
+a & 3) turns the station track of rows 1…5 it passes into the S-Bahn straight of the row's axis (0x80 / 0x81 → 0x61,
+0x82 / 0x83 → 0x63); a drag across the station still leaves those rows alone (row 7 as the original). The EXPAND check
+then accepts the S-Bahn straight in every new track row. In a Modern run the rebuild leaves S-Bahn cells of every track
+row alone when it stamps kept rows (Classic: row 7 only; a Classic game never has S-Bahn track in rows 1…5, and this
+keeps a line through a later EXPAND / REDUCE also after the switch went off), and while the switch is on also when a
+row is removed (REDUCE, station removal). Consequences for the player: trains can no longer use a converted track (a
+train standing on a cell keeps that cell, the drag skips it as any drag does); converting row 1 cuts the station's own
+rail line. A game in which a station track 0…3 was converted is saved with `"remake_extras": ["monorail_station_track"]`
+(remake-only: the original's rebuild would turn the track back). Refused starts on open land say Text
+`monorail_start_any` ("S-Bahn nur ab einem Bahnsteig eines Hochbahnhofs ab Ebene 4 oder an ihrer Strecke").
+
 **Direction and end cell** (`454e:2120`, UI): the direction d is the screen direction from the start to the cursor
 cell (`1e54:070a`, 8 sectors; road, road bridge and tunnel allow only the four axis directions 1, 3, 5, 7); the end is
 the cell of the line start + k·d that comes closest to the cursor. Start = cursor → d = −1: in build mode nothing

@@ -177,6 +177,10 @@ struct Network {
     // A player portal was built or removed in this game (remake, #133, portal.hpp): the save lists the remake extra
     // "player_portals" and is remake-only. Not in the original's files; a loaded game keeps its sidecar's list.
     bool player_portals_used = false;
+    // An S-Bahn drag turned a station track other than platform 5 into S-Bahn track (remake, #199,
+    // tweak.monorail_any_platform): the save lists the remake extra "monorail_station_track" and is remake-only (the
+    // original's station rebuild would turn that track back). Not in the original's files.
+    bool monorail_station_track_used = false;
 
     // Fills the records from the raw files AT/AS/SB/AP/PB (sizes as saves.md 1). Returns false and logs the
     // offending file if a size is wrong (nothing is changed then).

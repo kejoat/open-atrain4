@@ -376,7 +376,9 @@ Message start_checks(const Network& net, const DragRequest& req, const StartLeve
         }
         const PlatformCell hit = platform_lookup(net, x, y, level);
         if (hit.station >= 0) {
-            if (!(hit.kind == 2 && hit.index == 4)) {
+            // #199: with tweak.monorail_any_platform (Modern) every track row of the station is a valid start.
+            const bool track_row = hit.kind == 2 && (hit.index == 4 || monorail_any_platform_on(net.rules));
+            if (!track_row) {
                 return {.a = 0x17, .b = 0x61};
             }
         } else if (k0 != 2) {
@@ -617,6 +619,20 @@ PlatformCell platform_lookup(const Network& net, int x, int y, int level) {
     return {};
 }
 
+bool monorail_any_platform_on(const RuleOptions& rules) noexcept {
+    return rules.modern_construction && rules.tweak.monorail_any_platform;
+}
+
+namespace {
+
+// #199: direction d runs along the rows of station s (its tracks, a = c + 2), in either sense.
+bool along_station_rows(const Network& net, int s, int d) {
+    const int c = net.stations.byte(static_cast<std::size_t>(s), kStopKind) & 0x0F;
+    return d >= 0 && (d & 3) == ((c + 2) & 3);
+}
+
+}  // namespace
+
 RecordInsert junction_insert(Network& net, bool road, int x, int y, int level) {
     std::vector<std::uint8_t>& table = road ? net.pb : net.ap;
     const std::size_t records = road ? kPbRecords : kApRecords;
@@ -840,6 +856,7 @@ DragResult track_drag(Network& net, GameState& state, const DragRequest& req, bo
             const std::uint8_t t = piece_at(net, c.x, c.y, level);
             const int kt = net.tables.track_kind(t);
             int p = -1;
+            bool any_platform = false;  // #199: a station track 0..3 becomes S-Bahn track
             if (!req.remove) {
                 // Monorail: a DB sprite at L or a station track cell suppresses only the new piece of step 2; the
                 // combining of step 3 still runs.
@@ -852,6 +869,13 @@ DragResult track_drag(Network& net, GameState& state, const DragRequest& req, bo
                         const PlatformCell hit = platform_lookup(net, c.x, c.y, level);
                         if (hit.station >= 0 && hit.kind == 2 && hit.index == 4) {
                             p = t == 0x80 ? 0x61 : 0x63;
+                        } else if (hit.station >= 0 && hit.kind == 2 && monorail_any_platform_on(net.rules) &&
+                                   along_station_rows(net, hit.station, dir)) {
+                            // #199: tracks 0..3 only for a drag along the rows, so a drag across the station leaves
+                            // its rail tracks alone (the fifth track converts in any direction, as the original).
+                            // By axis: these rows have entrance pieces 0x81 / 0x83, which row 7 never has.
+                            p = (t == 0x80 || t == 0x81) ? 0x61 : 0x63;
+                            any_platform = true;
                         }
                     }
                 }
@@ -945,6 +969,9 @@ DragResult track_drag(Network& net, GameState& state, const DragRequest& req, bo
                         write_piece(net, state, req.tool, c.x, c.y, level, static_cast<std::uint8_t>(p),
                                     req.view_level) == 0) {
                         ++out.built;
+                        if (any_platform) {
+                            net.monorail_station_track_used = true;
+                        }
                     }
                 }
             }

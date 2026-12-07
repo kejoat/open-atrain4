@@ -211,6 +211,10 @@ const std::array kCatalogue{
               "Modern only: the demolish tool also takes away the town's houses, its fields and buildings nobody owns "
               "that the market never sells (factories, the big towers): the player pays the land price of the cells "
               "(land tool rule) plus the removal, the cells become own land. A game that did is marked remake-only"),
+    OA4_TWEAK(monorail_any_platform, "tweak.monorail_any_platform", "transport.md 3.8.2, 3.8.4a",
+              "Modern only: an S-Bahn (monorail) line may start on any track of an elevated station at level 4 or "
+              "higher, not only on platform 5 of a station expanded twice; a drag along the station's rows turns that "
+              "track into S-Bahn track (trains can no longer use it). A game that did so is marked remake-only"),
 };
 // clang-format on
 

@@ -106,13 +106,14 @@ constexpr std::array kLabels{
     Label{"tweak.land_content_surcharge.field.percent", "Feld, Prozent", "Field, percent"},
     Label{"tweak.land_content_surcharge.house.percent", "Haus, Prozent", "House, percent"},
     Label{"tweak.demolish_town", "Stadt abreißen", "Demolish the town"},
+    Label{"tweak.monorail_any_platform", "S-Bahn an jedem Gleis", "Monorail any platform"},
 };
 
 // The tweaks page's groups (#101): each tweak and remake extra by id; a parameter follows its switch.
 struct TweakGroup {
     std::string_view de;
     std::string_view en;
-    std::array<std::string_view, 8> ids;
+    std::array<std::string_view, 9> ids;
 };
 
 // Only the page's grouping and order (#179): the rule keys, saves, the rule hash and replays do not depend on it.
@@ -124,7 +125,8 @@ constexpr std::array kTweakGroups{
     TweakGroup{"Bau",
                "Construction",
                {kExtraAutoConnect, kExtraStationRails, kExtraBuildOver, kExtraSpBuildOver, kExtraProjectMap,
-                "tweak.unlimited_catalogue", "tweak.player_portals", "tweak.demolish_town"}},
+                "tweak.unlimited_catalogue", "tweak.player_portals", "tweak.demolish_town",
+                "tweak.monorail_any_platform"}},
     TweakGroup{"Spielende", "Game end", {kPresetEndless, "tweak.no_win", "tweak.no_year_limit"}},
     TweakGroup{"Spielablauf", "Game", {"tweak.real_time_rng"}},
     TweakGroup{"Mogeln",
@@ -629,6 +631,15 @@ constexpr std::array kDetails{
            "TWEAK (Modern only): It takes them away, large buildings whole. The land becomes yours; the town loses "
            "what stood there (residents, jobs, growth).\n"
            "COST: The land price plus the demolition; the price box shows the total. Saves with it are remake-only."},
+    Detail{"tweak.monorail_any_platform",
+           "ORIGINAL: Die S-Bahn beginnt nur an Bahnsteig 5 eines zweimal erweiterten Hochbahnhofs.\n"
+           "ÄNDERUNG (nur Modern): Sie darf an jedem Gleis eines Hochbahnhofs ab Ebene 4 beginnen. Ziehen Sie sie "
+           "entlang des Gleises: es wird S-Bahn-Gleis, Züge können es nicht mehr befahren. Quer gezogen bleiben die "
+           "Gleise. Spielstände damit sind nur für das Remake.",
+           "ORIGINAL: The monorail starts only at platform 5 of an elevated station expanded twice.\n"
+           "TWEAK (Modern only): It may start at any track of an elevated station on level 4 or higher. Drag it "
+           "along the track: it becomes monorail track and trains can no longer use it. Dragged across, the tracks "
+           "stay. Saves with it are remake-only."},
     Detail{"tweak.player_portals.amount",
            "Fester Teil der einmaligen Gebühr für ein eigenes Portal (Standard 5 Mio. DM).",
            "Fixed part of the one-time fee for an own portal (default 5 million DM)."},

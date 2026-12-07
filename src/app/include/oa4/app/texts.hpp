@@ -158,12 +158,13 @@ enum class Text : std::uint8_t {
     graphics,           // Optionen (#180): caption of the fullscreen / window pair, first of the graphics rows
     fullscreen,         // ... its buttons
     windowed,
-    display_format,  // Optionen (#180): FORMAT drop-down (canvas shape)
-    resolution,      // Optionen (#180): AUFLÖSUNG drop-down (window size / display mode)
-    keep_display,    // Optionen (#180): the confirmation after a graphics change, %1 = seconds left
-    train_outside,   // Modern (#192): note in the train schedule while the train waits outside the map
-    bus_outside,     // ... the same in the bus schedule
-    bridge_start,    // Modern (#194): where a bridge starts (the original says "must be elevated and over water")
+    display_format,      // Optionen (#180): FORMAT drop-down (canvas shape)
+    resolution,          // Optionen (#180): AUFLÖSUNG drop-down (window size / display mode)
+    keep_display,        // Optionen (#180): the confirmation after a graphics change, %1 = seconds left
+    train_outside,       // Modern (#192): note in the train schedule while the train waits outside the map
+    bus_outside,         // ... the same in the bus schedule
+    bridge_start,        // Modern (#194): where a bridge starts (the original says "must be elevated and over water")
+    monorail_start_any,  // Modern with tweak.monorail_any_platform (#199): where a monorail line may start then
     count_,
 };
 

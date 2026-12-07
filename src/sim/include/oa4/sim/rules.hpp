@@ -129,6 +129,10 @@ struct TweakOptions {
     // owns (factories, the big towers) - at the land price of its cells plus the removal. Counts only together with
     // RuleOptions::modern_construction.
     bool demolish_town = false;
+    // Modern only (#199, transport.md 3.8.2): the S-Bahn may start on any track of an elevated station, not only on
+    // platform 5; a drag along a station row turns that row's station track into S-Bahn track. Counts only together
+    // with RuleOptions::modern_construction.
+    bool monorail_any_platform = false;
 
     bool operator==(const TweakOptions&) const = default;
 };

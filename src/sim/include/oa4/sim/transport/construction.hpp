@@ -20,6 +20,10 @@ namespace oa4::sim::transport {
 
 enum class TrackTool : std::uint8_t { rail, road, tunnel_rail, tunnel_road, bridge_rail, bridge_road, monorail };
 
+// Modern only (#199, transport.md 3.8.2): tweak.monorail_any_platform in a Modern run. The S-Bahn may then start on
+// any track (platform 1..5) of a station, and a drag along a station row converts that row's station track.
+[[nodiscard]] bool monorail_any_platform_on(const RuleOptions& rules) noexcept;
+
 struct DragPrice {
     std::int32_t cost = 0;  // 6a1a:9B66
     std::int32_t land = 0;  // 6a1a:641C
