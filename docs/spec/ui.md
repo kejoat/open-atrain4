@@ -875,9 +875,27 @@ window 1's satellite box end (maps.md *Camera limits*); its satellite marker nar
   lengthened down to the canvas bottom (#185; the bottom bar is drawn again over the column where it lies, so it stays
   on top), both views keep at least 128 pixels; the views clip their terrain per pixel at the divider (#185,
   maps.md *Terrain* step 6), so the map never draws into the column; its single-view button
-  always ends the dual view, its split button moves the panel 32 pixels left, and a left press on an empty part of
+  always ends the dual view, its split button moves the panel 32 pixels left (where three views fit it opens the third,
+  below), and a left press on an empty part of
   the panel column (no button, box or grid) drags it (remembered for the session, not saved; AV 0x66 keeps the
   Classic value). Window 1 has no HD map (its pixels are untagged). Classic: exactly the original (`DS:0x0EA6`).
+- **Remake, Modern: three views [new 2026-12-07, #187]:** where three views fit, window 1's split button opens a
+  third map view, window 2, at the left edge: window 2 x 32 … its panel, window 1 from window 2's panel to its own,
+  window 0 as before; each panel column is window 1's (same pictures, lengthened to the canvas bottom, the bottom bar on
+  top). The three views are equally wide (`triple_split`, window 0 takes the remainder) and must each be at least
+  **320 pixels** (`kTripleMinView`, ten 32-pixel columns, half the original screen) with the two split panels at their
+  stages; below that the split button steps the divider as with two views. With three views the split buttons do
+  nothing (window 1's and window 2's, no divider step, no drag; window 0's does nothing anyway); [] closes the view of
+  its own panel (window 2's: window 2; window 1's: window 1, and window 2 takes its place with view and panel) and
+  window 0's [] closes the leftmost (3 → 2 → 1). The new view starts with window 1's camera, zoom and level, its panel
+  at stage 1. Each view keeps its own camera, zoom, level, panel stage and movement index (window 2's panel prints its
+  own); window 2 draws from x 32 like the others, so window 1 (like window 0 in the dual view) shows its picture from
+  its left edge and its x limits move by −z × ((left − 32) / 32) (maps.md *Camera limits*). Map clicks and tools stay
+  in window 1. Window 2's events are window 0's + 0x700 (0x793…0x79E, pad 0x731…0x739, movement index 0x7E6 / 0x7E7;
+  vehicle grid 0x740… / 0x75E…, TRAIN / BUS / info 0x7DC / 0x7DD / 0x7DF), a range no other map-screen table uses. A
+  canvas resize or a wider split panel that leaves no room for three closes the rightmost view and keeps the two
+  leftmost (window 1's view and panel move into window 0, window 2's into window 1). The third view is remembered for
+  the session only: AV.DAT keeps the original's two windows (dual flag set), a load starts with at most two.
 - **[changed 2026-12-06] Map clicks and tools work in window 1** *(code + verified in DOSBox, COMO)*: the cell under
   the mouse (`1e54:04a6`, and `1e54:05d4` back to the screen) uses the camera and zoom of window `5c31:0326`, which is
   1 in dual mode. The tool session polls window 1's panel table `DS:0x2DEE` in place of the empty table `DS:0x0DF4`

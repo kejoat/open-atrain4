@@ -317,7 +317,9 @@ satellite panel's x), top t = `5c31:1B18`, bottom b = `6a1a:4B24` (shared by bot
 - x: from 1 to `(l − r) / (32 / z) + 125`. If the left edge is 128 (both left sub-menus open, see *Overlay
   rectangle*) and the window is the only one (window 0 with `DS:0x0EAA` = 0, or window 1 in dual mode) the range
   becomes `1 − 3z` .. max − 3z. In dual mode window 0 additionally shifts both limits by
-  `−z × ((DS:0x2E46 + 6a1a:4B28) / 32)` (C division).
+  `−z × ((DS:0x2E46 + 6a1a:4B28) / 32)` (C division). **Remake (Modern, three views, #187):** window 1, which then
+  starts right of window 2's panel but still draws from x 32, shifts both limits by `−z × ((l − 32) / 32)` the same
+  way; window 2 starts at x 32 and needs no shift.
 - y: from 0 to `((t − b) / 8) × z − ((b − t) mod 8 ≠ 0) + 115`; afterwards bit 0 of y is cleared, so the top row is
   always even and the stagger of the view never changes.
 - Main view 448 × 432 with the satellite at stage 3: x 1..111 and y 0..60 at full size, x 1..97 and y 0..6 at half

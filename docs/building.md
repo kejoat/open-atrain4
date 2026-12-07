@@ -299,7 +299,8 @@ Smoke run without a display: `openA4 --headless --data <folder> --user-dir <tmp>
 --save-slot 1 --shot out.png` (headless frames advance the game by a fixed 1/60 s; `--press bank|report|system|...`
 clicks a button one frame before the end, for screenshots; `--press new_game|load|save` opens the System menu's list
 window NEUES SPIEL / SPIEL LADEN / SPIEL SICHERN, on the title screen or in a game (where the System menu opens
-first; SPIEL SICHERN needs a game; after `--new-game` the first message is still open, so use `--load <slot>`); `--press dual` switches the split view on; a
+first; SPIEL SICHERN needs a game; after `--new-game` the first message is still open, so use `--load <slot>`); `--press dual` switches the split view on, `--press triple` opens three map views where they fit (Modern,
+#187); a
 window registry name such as `--press tool_rail` opens that game window;
 `--window-shot out.png` writes the frame as the window shows it, canvas scaled and the bars included, e.g. with
 `--window 3440x1440` to check the title edge fill). The CTest `app.smoke-headless` runs this when

@@ -129,18 +129,18 @@ public:
     [[nodiscard]] int satellite_stage() const override { return app_.views_[0].stage; }
     [[nodiscard]] int panel_window() const override { return app_.panel_window_; }
     [[nodiscard]] std::int32_t panel_right_edge(int window) const override {
-        return app_.screen_ == Screen::map ? app_.window_right_edge(window & 1) : 640;
+        return app_.screen_ == Screen::map ? app_.window_right_edge(std::clamp(window, 0, kMaxMapViews - 1)) : 640;
     }
     std::optional<MapViewSettings> map_view_settings(int window) override {
         if (app_.screen_ != Screen::map) {
             return std::nullopt;
         }
-        const MapWindowView& v = app_.views_[static_cast<std::size_t>(window & 1)];
+        const MapWindowView& v = app_.views_[GameApp::view_slot(window)];
         return MapViewSettings{.zoom = v.zoom, .rotated = v.rotated, .level = v.level};
     }
     void set_map_view_settings(int window, const MapViewSettings& settings) override {
         if (app_.screen_ == Screen::map && app_.desk_) {
-            app_.set_view_settings(window & 1, settings);
+            app_.set_view_settings(std::clamp(window, 0, kMaxMapViews - 1), settings);
         }
     }
     [[nodiscard]] render::Point bottom_bar_origin() const override {
@@ -400,20 +400,20 @@ public:
 
     void follow_vehicle(int x, int y, int level) override { follow_vehicle_in(0, x, y, level); }
     void follow_vehicle_in(int window, int x, int y, int level) override {
-        if (app_.screen_ != Screen::map || (window == 1 && !app_.dual_)) {
+        if (app_.screen_ != Screen::map || window < 0 || window >= app_.map_views()) {
             return;
         }
         // 1177:2f66 (maps.md "Vehicle follow"): column = ((32 - l) / 32) z + x - (((r - l) / 32) z) / 2 - 1, row =
         // y - 2 level - (((b - t) / 8) z) / 2 with the window's rectangle l..r, t..b and zoom z (C division); the
         // map is redrawn and the marker moved only when the view moved.
         const render::Rect view = app_.window_rect(window);
-        const int z = app_.views_[static_cast<std::size_t>(window)].zoom == 2 ? 2 : 1;
+        const int z = app_.views_[GameApp::view_slot(window)].zoom == 2 ? 2 : 1;
         render::Camera& now = app_.window_camera(window);
         render::Camera cam = now;
         cam.cell_x = ((32 - view.x) / 32) * z + x - ((view.w / 32) * z) / 2 - 1;
         cam.cell_y = y - 2 * (level & 15) - ((view.h / 8) * z) / 2;
         cam.offset = {};
-        cam = render::clamp_camera(cam, window == 0 ? app_.bounds() : app_.window_bounds(1));
+        cam = render::clamp_camera(cam, window == 0 ? app_.bounds() : app_.window_bounds(window));
         if (cam == now) {
             return;
         }
@@ -425,11 +425,12 @@ public:
         OA4_LOG_INFO("app", "map window {} follows the vehicle at ({}, {}) level {}: camera ({}, {})", window, x, y,
                      level, cam.cell_x, cam.cell_y);
     }
-    [[nodiscard]] std::optional<PanelPlace> dual_panel() const override {
-        if (app_.screen_ != Screen::map || !app_.dual_) {
+    [[nodiscard]] std::optional<PanelPlace> split_panel(int window) const override {
+        if (app_.screen_ != Screen::map || window < 1 || window >= app_.map_views()) {
             return std::nullopt;
         }
-        return PanelPlace{.x_sat = app_.panel_geometry(1).x_sat, .stage = app_.views_[1].stage};
+        return PanelPlace{.x_sat = app_.panel_geometry(window).x_sat,
+                          .stage = app_.views_[GameApp::view_slot(window)].stage};
     }
 
 private:
@@ -1060,12 +1061,15 @@ void GameApp::enter_map_screen() {
     update_menu_items();
     {
         const GameSession::MapWindows m = session_->map_windows();
-        for (std::size_t w = 0; w < views_.size(); ++w) {
+        for (std::size_t w = 0; w < m.views.size(); ++w) {
             const int step = views_[w].step;  // the movement index is not saved (DS:0x1F0C)
             views_[w] = m.views[w];
             views_[w].step = step;
         }
+        // The third view (#187) is not in AV.DAT: a game starts with its panel at stage 1, like window 1's.
+        views_[2] = MapWindowView{.stage = 1, .last_stage = 1, .step = views_[2].step};
         dual_ = m.dual;
+        triple_ = false;
         split_ = m.split;
         tools::set_building_choices(session_->tool_choices());  // the game's own (AV 0x0106, 0x00C8)
         sats_ = {};
@@ -1263,6 +1267,15 @@ void GameApp::paint_map_view(render::Framebuffer8& fb) {
             layers_.fill(window_rect(1), ui::kNoTag);  // window 1 has no HD map: its 8-bit picture shows (#126)
         }
     }
+    if (triple_) {  // #187: window 2 likewise
+        fb.fill_rect(window_rect(2), 0);
+        if (res_.painter != nullptr && session_) {
+            res_.painter->draw(fb, session_->map_data(), window_viewport(2));
+        }
+        if (on_canvas && hd_on_) {
+            layers_.fill(window_rect(2), ui::kNoTag);
+        }
+    }
     times_.map_ns +=
         std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start).count();
 }
@@ -1373,6 +1386,9 @@ std::vector<ui::HitTable> GameApp::map_tables() const {
     if (dual_) {
         t.push_back(panel_hit_table(1, panel_geometry(1)));
     }
+    if (triple_) {
+        t.push_back(panel_hit_table(2, panel_geometry(2)));
+    }
     // Map view (DS:0x2AA0). In the dual view the original picks with window 1's camera (1e54:04a6 reads window
     // 5c31:0326 = 1): a click on window 0's map finds nothing there (verified in DOSBox, COMO: a station opens its
     // window from window 1 only), so the box covers window 1.
@@ -1388,6 +1404,7 @@ void GameApp::draw_full_map_screen() {
         layers_.reset(canvas_.size());  // everything is drawn again: old tags would name pictures that are gone
     }
     layout_ = compute_layout();
+    static_cast<void>(fit_third_view());  // #187: a smaller canvas may leave no room for three views
     if (dual_) {
         layout_.map_view = window_rect(0);
     }
@@ -1395,6 +1412,9 @@ void GameApp::draw_full_map_screen() {
     camera_ = render::clamp_camera(camera_, bounds());
     if (dual_) {
         views_[1].camera = render::clamp_camera(views_[1].camera, window_bounds(1));
+    }
+    if (triple_) {
+        views_[2].camera = render::clamp_camera(views_[2].camera, window_bounds(2));
     }
     map_hits_ = map_tables();
     quick_drawn_ = settings_.quick_menu;
@@ -1405,6 +1425,9 @@ void GameApp::draw_full_map_screen() {
             draw_panel(0, false);
             if (dual_) {
                 draw_panel(1, true);
+            }
+            if (triple_) {
+                draw_panel(2, true);
             }
         });
     sync_view_level();

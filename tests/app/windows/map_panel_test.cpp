@@ -48,6 +48,49 @@ TEST_CASE("map panel: events of window 0 and, in dual mode, window 1", "[app][ma
     CHECK_FALSE(app::decode_panel_event(0xA0, true));
 }
 
+TEST_CASE("map panel (#187): window 2's codes, only with three views", "[app][map-panel]") {
+    using K = PanelAction::Kind;
+    CHECK_FALSE(app::decode_panel_event(0x793, true));
+    CHECK_FALSE(app::decode_panel_event(0x79A, true, false));
+    CHECK(app::decode_panel_event(0x793, true, true) == PanelAction{K::stage, 2, 0x93});
+    CHECK(app::decode_panel_event(0x796, true, true) == PanelAction{K::button, 2, 0x96});
+    CHECK(app::decode_panel_event(panel::split_left_2, true, true) == PanelAction{K::split, 2, -1});
+    CHECK(app::decode_panel_event(panel::split_right_2, true, true) == PanelAction{K::split, 2, 1});
+    CHECK(app::decode_panel_event(0x79C, true, true) == PanelAction{K::button, 2, 0x9C});
+    CHECK(app::decode_panel_event(0x79D, true, true) == PanelAction{K::sat_map, 2, 0});
+    CHECK(app::decode_panel_event(0x79E, true, true) == PanelAction{K::sat_bar, 2, 0});
+    CHECK(app::decode_panel_event(0x737, true, true) == PanelAction{K::pad, 2, 0x37});
+    CHECK(app::decode_panel_event(0x7E6, true, true) == PanelAction{K::step, 2, 1});
+    CHECK(app::decode_panel_event(0x7E7, true, true) == PanelAction{K::step, 2, -1});
+    // Other remake ids above 0x700 (vehicle grid of window 2, scroll tracks) are no panel events; window 1's stay.
+    CHECK_FALSE(app::decode_panel_event(0x742, true, true));
+    CHECK_FALSE(app::decode_panel_event(0x7DC, true, true));
+    CHECK_FALSE(app::decode_panel_event(0x7F0, true, true));
+    CHECK(app::decode_panel_event(0xCF, true, true) == PanelAction{K::split, 1, -1});
+}
+
+TEST_CASE("map panel (#187): three views side by side, cut off below the minimum width", "[app][map-panel]") {
+    // left 32, right = window 0's panel; panels 1 and 2 at stage 1 (48 wide).
+    const std::optional<app::TripleSplit> t = app::triple_split(32, 1760, 48, 48);  // a 1920-wide canvas, stage 3
+    REQUIRE(t);
+    CHECK(*t == app::TripleSplit{.panel2 = 576, .split2 = 624, .panel1 = 1168, .split1 = 1216});
+    CHECK(t->panel2 - 32 == 544);
+    CHECK(t->panel1 - t->split2 == 544);
+    CHECK(1760 - t->split1 == 544);
+    // Window 0 takes the remainder; different panel widths.
+    const std::optional<app::TripleSplit> u = app::triple_split(32, 1601, 160, 96);
+    REQUIRE(u);
+    CHECK(u->panel2 - 32 == 437);
+    CHECK(u->panel1 - u->split2 == 437);
+    CHECK(1601 - u->split1 == 439);
+    // The cut-off: exactly kTripleMinView fits, one pixel less does not.
+    const std::int32_t edge = 32 + 3 * app::kTripleMinView + 96;
+    CHECK(app::triple_split(32, edge, 48, 48));
+    CHECK_FALSE(app::triple_split(32, edge - 1, 48, 48));
+    CHECK_FALSE(app::triple_split(32, 640 - 160, 48, 48));  // the Classic screen
+    CHECK_FALSE(app::triple_split(32, 20, 48, 48));         // degenerate
+}
+
 TEST_CASE("map panel: satellite stages (3df6:0096)", "[app][map-panel]") {
     app::MapWindowView v;  // stage 3, last stage 3
     CHECK(app::apply_stage_event(v, panel::smaller));
@@ -110,6 +153,19 @@ TEST_CASE("map panel: hit table of window 0 at stage 3 and of window 1 at stage 
     CHECK(hit_at(w1, {337, 375}) == 0xCF);
     CHECK(hit_at(w1, {337, 393}) == 0xD0);
     CHECK(hit_at(w1, {320, 335}) == std::nullopt);  // no BMP in window 1
+
+    // Window 2 (#187): window 0's codes + 0x700, no BMP.
+    const ui::HitTable w2 = app::panel_hit_table(2, {.x_sat = 304, .column = 304, .stage = 1});
+    CHECK(hit_at(w2, {310, 30}) == 0x793);
+    CHECK(hit_at(w2, {339, 100}) == 0x79D);
+    CHECK(hit_at(w2, {325, 150}) == 0x79E);
+    CHECK(hit_at(w2, {315, 190}) == 0x737);
+    CHECK(hit_at(w2, {315, 285}) == 0x7E6);
+    CHECK(hit_at(w2, {335, 285}) == 0x7E7);
+    CHECK(hit_at(w2, {315, 366}) == 0x796);
+    CHECK(hit_at(w2, {337, 375}) == panel::split_left_2);
+    CHECK(hit_at(w2, {337, 393}) == panel::split_right_2);
+    CHECK(hit_at(w2, {320, 335}) == std::nullopt);
 }
 
 TEST_CASE("map panel: movement index box (1e19:0094)", "[app][map-panel]") {

@@ -8,6 +8,7 @@
 // simulation runs at the pace of the game speed (pacing.hpp) whenever no window, menu or message is open (the
 // original runs modal windows inside a tick, so the game stands still: main-loop.md "What a tick is"). Simulation
 // events become message boxes (DIAL/PNAME texts and portraits) where the specs name the text.
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstdint>
@@ -275,15 +276,18 @@ public:
     [[nodiscard]] Language window_language(std::int64_t fmt_id) const noexcept;
     [[nodiscard]] const render::Camera& camera() const noexcept { return camera_; }
     // The map windows of the right panel (ui.md 4.4): window 0 is the main view (its camera is camera()), window 1
-    // exists in dual mode only.
-    [[nodiscard]] const MapWindowView& map_window(int window) const noexcept {
-        return views_[static_cast<std::size_t>(window & 1)];
-    }
+    // exists in dual mode only, window 2 only with three views (Modern, #187).
+    [[nodiscard]] const MapWindowView& map_window(int window) const noexcept { return views_[view_slot(window)]; }
     [[nodiscard]] bool dual_view() const noexcept { return dual_; }
+    // Map views on the screen: 1, 2 (dual view) or 3 (Modern, #187).
+    [[nodiscard]] int map_views() const noexcept { return dual_ ? (triple_ ? 3 : 2) : 1; }
     // The x where window 0 starts in the dual view (DS:0x0EA6 in Classic; Modern: from the panel position, #126).
     [[nodiscard]] std::int32_t dual_split() const noexcept { return split(); }
     // Window 1's panel column in the dual view (tests).
     [[nodiscard]] render::Rect dual_column() const noexcept { return window_column(1); }
+    // Window w's panel column (1 or 2) and view rectangle (tests).
+    [[nodiscard]] render::Rect split_column(int window) const noexcept { return window_column(window); }
+    [[nodiscard]] render::Rect map_window_rect(int window) const noexcept { return window_rect(window); }
     // SCHNELLGANG (event 0x9C, window 27) is running: only Esc / a right click ends it.
     [[nodiscard]] bool fast_forward() const noexcept { return fast_forward_; }
     // Modern turbo (#204): the hourglass step while fast-forward runs (0 = x1 .. kTurboMaxStep = x5); always 0 in
@@ -292,9 +296,7 @@ public:
     // Modern: the real time the ticks of one frame may take before the rest is dropped (#204). Tests lower or raise it.
     void set_tick_time_budget(std::chrono::nanoseconds budget) noexcept { tick_time_budget_ = budget; }
     // The satellite part of panel w as drawn (marker and hover rectangle; tests).
-    [[nodiscard]] const SatelliteView& satellite_view(int window) const noexcept {
-        return sats_[static_cast<std::size_t>(window & 1)];
-    }
+    [[nodiscard]] const SatelliteView& satellite_view(int window) const noexcept { return sats_[view_slot(window)]; }
     // Zoom of the map view: ui::kMapZoomFull (1) or ui::kMapZoomHalf (2, the original's half size).
     [[nodiscard]] std::int32_t map_zoom() const noexcept { return zoom_level_.zoom; }
     // Magnification of the map view beyond full size (1 = none, 2, 3; remake extra, never in the Classic canvas).
@@ -454,13 +456,23 @@ private:
     // its camera limits, the panel positions and the viewport it is drawn with (180-degree camera included).
     [[nodiscard]] render::Rect window_rect(int window) const noexcept;
     [[nodiscard]] render::CameraBounds window_bounds(int window) const noexcept;
+    // Pixels window w's picture is shifted against its view (it draws from x 32 but shows from its left edge): the
+    // original's DS:0x9B72 for window 0 in the dual view, window 1's left edge with three views (#187); else nullopt.
+    [[nodiscard]] std::optional<std::int32_t> column_shift(int window) const noexcept;
     // The view rectangle the camera limits use: `view` ending at the bottom bar (widescreen, #132).
     [[nodiscard]] render::Rect limit_rect(render::Rect view) const noexcept;
     [[nodiscard]] PanelGeometry panel_geometry(int window) const noexcept;
     [[nodiscard]] std::int32_t window_right_edge(int window) const noexcept;  // DS:0x0EA4 + 2w
     [[nodiscard]] render::MapViewport window_viewport(int window) const noexcept;
     [[nodiscard]] render::Camera& window_camera(int window) noexcept {
-        return window == 0 ? camera_ : views_[1].camera;
+        return window == 0 ? camera_ : views_[view_slot(window)].camera;
+    }
+    [[nodiscard]] const render::Camera& window_camera(int window) const noexcept {
+        return window == 0 ? camera_ : views_[view_slot(window)].camera;
+    }
+    // Index into views_ / sats_ of window w (0..2).
+    [[nodiscard]] static std::size_t view_slot(int window) noexcept {
+        return static_cast<std::size_t>(std::clamp(window, 0, kMaxMapViews - 1));
     }
     // Panel events 0x93..0x9E, the pad, the movement index (3df6:13c4, 1177:0844); false for other codes.
     bool panel_event(std::uint16_t code);
@@ -493,7 +505,17 @@ private:
     void camera_changed(int window, bool marker);
     void set_view_settings(int window, const WindowContext::MapViewSettings& s);
     void set_dual(bool on);
-    // DS:0x0EA6, or in Modern the split from wide_split_ (window 1's panel centred by default, #126).
+    // Modern (#187): the third view. On: window 2 starts with window 1's camera, zoom and level. Off: `window` (1 or 2)
+    // closes; when window 1 closes, window 2 takes its place (view and panel).
+    void open_third_view();
+    void close_view(int window);
+    // The three views at the current layout, nullopt when one would be narrower than kTripleMinView (#187).
+    [[nodiscard]] std::optional<TripleSplit> triple_layout() const noexcept;
+    // Three views that no longer fit (canvas or panel stage changed) become two; the leftmost views are kept, so
+    // window 1's view moves into window 0 and window 2's into window 1. True when that happened.
+    bool fit_third_view();
+    // DS:0x0EA6, or in Modern the split from wide_split_ (window 1's panel centred by default, #126); with three views
+    // window 1's panel's right edge.
     [[nodiscard]] std::int32_t split() const noexcept;
     // Modern: moves window 1's panel so that its left edge is near `panel_left` (clamped; remembered for the
     // session) and redraws the dual view when the split changed.
@@ -513,9 +535,10 @@ private:
     // 5c31:0326, window 1 in the dual view) and its viewport.
     [[nodiscard]] int pick_window() const noexcept { return dual_ ? 1 : 0; }
     [[nodiscard]] render::MapViewport pick_viewport() const noexcept;
-    // Window 1's panel and both views anew, window 0's panel untouched (dual on, split, window 1's stage).
+    // Window 1's panel (and window 2's) and the views anew, window 0's panel untouched (dual on, split, window 1's
+    // stage).
     void redraw_dual_panel();
-    // Window 1's panel column from the top bar to the canvas bottom (#185; empty outside the dual view).
+    // Window 1's (or 2's) panel column from the top bar to the canvas bottom (#185; empty when it is not shown).
     [[nodiscard]] render::Rect window_column(int window) const noexcept;
     // The bottom bar drawn again inside `area` only (a panel column drawn down to the canvas bottom puts it back on
     // top).
@@ -729,11 +752,12 @@ private:
     std::int32_t hd_map_scale_ = 1;  // 1 = no HD map
     std::int32_t hd_map_tried_ = 1;  // art scale of the last map drawing (a change asks for a new map picture)
     FrameTimes times_{};
-    float zoom_rest_ = 0;                             // wheel fractions of the map zoom
-    float modal_rest_ = 0;                            // wheel fractions of a window's list
-    std::array<MapWindowView, kMapWindows> views_{};  // window 0's camera is camera_
-    std::array<SatelliteView, kMapWindows> sats_{};
+    float zoom_rest_ = 0;                              // wheel fractions of the map zoom
+    float modal_rest_ = 0;                             // wheel fractions of a window's list
+    std::array<MapWindowView, kMaxMapViews> views_{};  // window 0's camera is camera_
+    std::array<SatelliteView, kMaxMapViews> sats_{};
     bool dual_ = false;                   // DS:0x0EAA
+    bool triple_ = false;                 // Modern (#187): window 2 is shown too (only with dual_)
     std::int32_t split_ = kDefaultSplit;  // DS:0x0EA6
     double wide_split_ = 0.5;             // Modern: centre of window 1's panel as a fraction of the map area
     bool split_drag_ = false;             // Modern: window 1's panel column is being dragged (#127)

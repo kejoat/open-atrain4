@@ -225,13 +225,13 @@ public:
             follow_vehicle(x, y, level);
         }
     }
-    // Window 1's right panel in the dual view (its left edge x_sat and satellite stage, ui.md 4.4.2); nullopt when the
-    // dual view is off (and in test fakes).
+    // The right panel of map window 1 in the dual view or window 2 with three views (Modern, #187): its left edge
+    // x_sat and satellite stage (ui.md 4.4.2); nullopt when that window is not shown (and in test fakes).
     struct PanelPlace {
         std::int32_t x_sat = 0;
         int stage = 1;
     };
-    [[nodiscard]] virtual std::optional<PanelPlace> dual_panel() const { return std::nullopt; }
+    [[nodiscard]] virtual std::optional<PanelPlace> split_panel(int /*window*/) const { return std::nullopt; }
 
     // The right panel's map-window windows (ui.md 4.4.1): ANZEIGE 20, 180 degrees 21, EBENE 22, CODES.
     struct MapViewSettings {
@@ -240,10 +240,11 @@ public:
         int level = 15;        // DS:0x0ED4 + 2w: deepest visible level
         friend bool operator==(const MapViewSettings&, const MapViewSettings&) = default;
     };
-    // The map window (0 or 1) whose panel button opened the current window; 0 in test fakes.
+    // The map window (0, 1 or 2) whose panel button opened the current window; 0 in test fakes.
     [[nodiscard]] virtual int panel_window() const { return 0; }
     // Right edge of map window `window`'s screen part (DS:0x0EA4 + 2w): the canvas width for window 0, the dual-view
-    // split for window 1. The windows 20-22 sit left of that panel's 48-pixel column.
+    // split for window 1, window 2's panel edge with three views (#187). The windows 20-22 sit left of that panel's
+    // 48-pixel column.
     [[nodiscard]] virtual std::int32_t panel_right_edge(int /*window*/) const { return 640; }
     // The settings of map window `window`; nullopt without a map screen.
     [[nodiscard]] virtual std::optional<MapViewSettings> map_view_settings(int /*window*/) { return std::nullopt; }

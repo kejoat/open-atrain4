@@ -7,6 +7,8 @@
 // Map window 0 is the main view; window 1 exists only in dual mode (DS:0x0EAA != 0) and lies LEFT of window 0
 // (x 32 .. split - its panel), window 0 from the split (DS:0x0EA6) to its own panel. Both use the screen origin
 // (32, 16): window 0 shows the part right of the split of the picture its camera gives (ui.md 4.4 "Dual mode").
+// Modern only (#187): a third view, window 2, left of window 1 (x 32 .. its panel), window 1 then from window 2's
+// panel to its own; all three keep the screen origin.
 #include <array>
 #include <cstdint>
 #include <optional>
@@ -20,13 +22,17 @@
 
 namespace oa4::app {
 
-inline constexpr int kMapWindows = 2;
+inline constexpr int kMapWindows = 2;               // the original's map windows (AV.DAT keeps these two)
+inline constexpr int kMaxMapViews = 3;              // Modern (#187): window 2, the third view
 inline constexpr std::int32_t kPanelColumn = 48;    // the right 48 pixels of every panel: pad, buttons
 inline constexpr std::int32_t kDefaultSplit = 352;  // DS:0x0EA6 at a new game (AV 0x66)
 inline constexpr std::int32_t kSplitMin = 320;      // events 0xCF / 0xD0 move the split by 32 within 320..448
 inline constexpr std::int32_t kSplitMax = 448;
 inline constexpr std::int32_t kSplitStep = 32;
-inline constexpr std::int32_t kDualMinView = 128;        // Modern: the narrowest map view of either window (#127)
+inline constexpr std::int32_t kDualMinView = 128;  // Modern: the narrowest map view of either window (#127)
+// Modern (#187): the third view is offered only while all three views are at least this wide (ten 32-pixel columns,
+// half the original screen); narrower, window 1's split button steps the divider as with two views.
+inline constexpr std::int32_t kTripleMinView = 320;
 inline constexpr std::uint8_t kMovementIndexBox = 0x0C;  // 1e19:0094: the box and the cell background
 
 // One map window's view settings (DS:0x0E94 + 2w and the words next to it).
@@ -67,6 +73,12 @@ inline constexpr std::uint16_t sat_map_1 = 0xD2;
 inline constexpr std::uint16_t sat_bar_1 = 0xE5;
 inline constexpr std::uint16_t pad_first = 0x31;    // 0x31..0x39 window 0 (also the digit keys)
 inline constexpr std::uint16_t pad_first_1 = 0xD3;  // 0xD3..0xDB window 1 (dual mode only)
+// Modern (#187): window 2 has no codes in the original; its are the window-0 codes + 0x700 (0x793..0x79E, the pad
+// 0x731..0x739, the movement index 0x7E6 / 0x7E7), a range no other map-screen table uses. 0x79A / 0x79B are its
+// split and [] buttons.
+inline constexpr std::uint16_t kWindow2Offset = 0x700;
+inline constexpr std::uint16_t split_left_2 = dual_on + kWindow2Offset;
+inline constexpr std::uint16_t split_right_2 = dual_off + kWindow2Offset;
 }  // namespace panel
 
 // What a right-panel event means.
@@ -74,7 +86,7 @@ struct PanelAction {
     enum class Kind : std::uint8_t {
         stage,    // 0x93..0x95: arg = the code of window 0 (smaller / toggle / larger)
         button,   // 0x96..0x9C: arg = the code of window 0 (display .. fast); window 1's 0x9A/0x9B are the split
-        split,    // window 1's 0xCF / 0xD0: arg = -1 / +1
+        split,    // window 1's 0xCF / 0xD0 (window 2's 0x79A / 0x79B): arg = -1 / +1
         sat_map,  // 0x9D / 0xD2
         sat_bar,  // 0x9E / 0xE5
         pad,      // 0x31..0x39 / 0xD3..0xDB: arg = the window-0 code 0x31..0x39
@@ -85,8 +97,10 @@ struct PanelAction {
     int arg = 0;
     friend bool operator==(const PanelAction&, const PanelAction&) = default;
 };
-// Decodes an event of the map screen; nullopt for other events and for window-1 codes outside dual mode.
-[[nodiscard]] std::optional<PanelAction> decode_panel_event(std::uint16_t code, bool dual) noexcept;
+// Decodes an event of the map screen; nullopt for other events, for window-1 codes outside dual mode and for window-2
+// codes without the third view (`triple`, Modern only).
+[[nodiscard]] std::optional<PanelAction> decode_panel_event(std::uint16_t code, bool dual,
+                                                            bool triple = false) noexcept;
 
 // 3df6:0096: the stage after a stage event (0x93 smaller, 0x94 toggle, 0x95 larger); updates last_stage for the
 // arrows. Returns true when the stage changed.
@@ -109,7 +123,21 @@ struct PanelGeometry {
 // boxes (the vehicle panel window, ui.md 10, adds those): the stage buttons and satellite boxes relative to x_sat
 // (map box x2 = 35 / 75 / 138 by stage), the pad, movement index and map buttons relative to the right column.
 // Window 1's BMP box is disabled; its dual buttons are the split arrows. Hover flags as the original's (12, BMP 11).
+// Window 2 (Modern, #187) is window 1's table with the window-2 codes.
 [[nodiscard]] ui::HitTable panel_hit_table(int window, const PanelGeometry& g);
+
+// Modern (#187): the places of three views side by side in the map area left .. right (window 0's panel), with window
+// 1's and window 2's panels `width1` / `width2` wide. The views are equally wide, window 0 takes the remainder.
+struct TripleSplit {
+    std::int32_t panel2 = 0;  // window 2's panel x_sat; window 2's view is left .. panel2
+    std::int32_t split2 = 0;  // its right edge = where window 1's view starts
+    std::int32_t panel1 = 0;  // window 1's panel x_sat
+    std::int32_t split1 = 0;  // its right edge = where window 0's view starts (the split)
+    friend bool operator==(const TripleSplit&, const TripleSplit&) = default;
+};
+// nullopt when a view would be narrower than kTripleMinView.
+[[nodiscard]] std::optional<TripleSplit> triple_split(std::int32_t left, std::int32_t right, std::int32_t width1,
+                                                      std::int32_t width2) noexcept;
 
 // 1e19:0094: the movement index of a window whose screen part ends at `right_edge` (DS:0x0EA4 + 2w): a 0x0C box
 // (right_edge - 28, 300) .. (right_edge - 14, 312), then the count in two cells right-aligned at right_edge - 20,

@@ -98,13 +98,17 @@ public:
         if (window == 0) {
             follow_vehicle(x, y, level);
         } else {
-            follows_1.push_back({x, y, level});
+            (window == 2 ? follows_2 : follows_1).push_back({x, y, level});
         }
     }
-    [[nodiscard]] std::optional<PanelPlace> dual_panel() const override { return dual; }
+    [[nodiscard]] std::optional<PanelPlace> split_panel(int window) const override {
+        return window == 1 ? dual : (window == 2 ? third : std::nullopt);
+    }
 
     std::optional<PanelPlace> dual;             // window 1's panel in the dual view
+    std::optional<PanelPlace> third;            // window 2's panel with three views (#187)
     std::vector<std::array<int, 3>> follows_1;  // follow_vehicle_in(1, ...) calls
+    std::vector<std::array<int, 3>> follows_2;  // follow_vehicle_in(2, ...) calls
 
     [[nodiscard]] std::uint8_t px(std::int32_t x, std::int32_t y) const { return fb.at({x, y}); }
     net::Network& vehicles() { return network_; }
@@ -414,4 +418,39 @@ TEST_CASE("vehicle panel: window 1's grid in the dual view, with its own codes a
     tables.clear();
     p.wm.collect_tables(tables);
     CHECK(hit_id(tables, {192 + 8 + 20 + 2, 190}) == -1);
+}
+
+TEST_CASE("vehicle panel (#187): window 2's grid with three views, its own codes and choice",
+          "[app][windows][vehicle-panel]") {
+    Panel p;
+    PanelContext& c = p.ctx;
+    // Three views: window 2's panel at x_sat 32 (stage 3), window 1's at 192.
+    c.dual = app::WindowContext::PanelPlace{.x_sat = 192, .stage = 3};
+    c.third = app::WindowContext::PanelPlace{.x_sat = 32, .stage = 3};
+    c.fb.fill_rect({40, 167, 49, 18}, 0x0B);
+    c.fb.fill_rect({90, 167, 49, 18}, 0x0B);
+    p.wm.panel_redrawn(c, 2);
+    CHECK(c.px(32 + 8, 188) == 0xCB);   // number 1 chosen in window 2
+    CHECK(c.px(32 + 20, 170) == 0xCB);  // its TRAIN button
+    // Window 2's codes: the number grid 0x740 + n - 1, TRAIN / BUS / info 0x7DC / 0x7DD / 0x7DF.
+    std::vector<const ui::HitTable*> tables;
+    p.wm.collect_tables(tables);
+    CHECK(hit_id(tables, {32 + 8 + 20 + 2, 190}) == 0x740 + 1);
+    CHECK(hit_id(tables, {32 + 60, 170}) == 0x7DD);
+    CHECK(hit_id(tables, {192 + 8 + 20 + 2, 190}) == 0x196 + 1);  // window 1's grid keeps its codes
+    REQUIRE(p.event(0x740));                                      // number 1 of window 2: it follows in window 2
+    CHECK(c.follows.empty());
+    CHECK(c.follows_1.empty());
+    CHECK(c.follows_2 == std::vector<std::array<int, 3>>{{70, 50, 3}});
+    REQUIRE(p.event(0x7DD));  // BUS of window 2: its bus grid 0x75E...
+    tables.clear();
+    p.wm.collect_tables(tables);
+    CHECK(hit_id(tables, {32 + 8 + 2, 190}) == 0x75E);
+    CHECK(hit_id(tables, {192 + 8 + 2, 190}) == 0x196);  // window 1 still shows trains
+    // Three views off: window 2's boxes leave the tables.
+    c.third.reset();
+    p.wm.panel_redrawn(c, 2);
+    tables.clear();
+    p.wm.collect_tables(tables);
+    CHECK(hit_id(tables, {32 + 8 + 20 + 2, 190}) == -1);
 }

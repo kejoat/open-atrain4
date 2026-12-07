@@ -12,8 +12,20 @@
 
 namespace oa4::app {
 
-std::optional<PanelAction> decode_panel_event(std::uint16_t code, bool dual) noexcept {
+std::optional<PanelAction> decode_panel_event(std::uint16_t code, bool dual, bool triple) noexcept {
     using K = PanelAction::Kind;
+    if (triple && code >= panel::kWindow2Offset) {
+        // Window 2 (Modern, #187): window 0's codes + 0x700, its two dual buttons are the split and [] buttons.
+        const auto w0 = static_cast<std::uint16_t>(code - panel::kWindow2Offset);
+        if (w0 == panel::dual_on || w0 == panel::dual_off) {
+            return PanelAction{K::split, 2, w0 == panel::dual_on ? -1 : 1};
+        }
+        std::optional<PanelAction> a = decode_panel_event(w0, false);
+        if (a) {
+            a->window = 2;
+        }
+        return a;
+    }
     if (code >= panel::smaller && code <= panel::larger) {
         return PanelAction{K::stage, 0, code};
     }
@@ -96,17 +108,23 @@ ui::HitTable panel_hit_table(int window, const PanelGeometry& g) {
     using ui::make_box;
     const auto abs = ui::kHitAbsolute;
     const bool w1 = window == 1;
-    const auto code = [w1](std::uint16_t c) { return static_cast<std::int32_t>(w1 ? c + panel::kWindow1Offset : c); };
+    const bool w2 = window == 2;
+    const auto code = [w1, w2](std::uint16_t c) {
+        return static_cast<std::int32_t>(w2 ? c + panel::kWindow2Offset : (w1 ? c + panel::kWindow1Offset : c));
+    };
+    const auto own = [w2](std::uint16_t c) {  // window 2's code of a code that window 1 has its own one for
+        return static_cast<std::int32_t>(w2 ? c + panel::kWindow2Offset : c);
+    };
     const std::int32_t s = g.x_sat;
     const std::int32_t x2 = kSatBoxRight[static_cast<std::size_t>(std::clamp(g.stage, 1, 3) - 1)];
     ui::HitTable t;
     t.push_back(make_box(abs, code(panel::smaller), s + 2, 22, s + 16, 44, kHoverInvert));
     t.push_back(make_box(abs, code(panel::toggle), s + 2, 45, s + 16, 130, kHoverInvert));
     t.push_back(make_box(abs, code(panel::larger), s + 2, 131, s + 16, 153, kHoverInvert));
-    t.push_back(make_box(abs, w1 ? panel::sat_map_1 : panel::sat_map, s + 18, 23, s + x2, 143));
-    t.push_back(make_box(abs, w1 ? panel::sat_bar_1 : panel::sat_bar, s + 18, 145, s + x2, 152));
+    t.push_back(make_box(abs, w1 ? panel::sat_map_1 : own(panel::sat_map), s + 18, 23, s + x2, 143));
+    t.push_back(make_box(abs, w1 ? panel::sat_bar_1 : own(panel::sat_bar), s + 18, 145, s + x2, 152));
     const std::int32_t c = g.column;
-    const std::int32_t pad = w1 ? panel::pad_first_1 : panel::pad_first;
+    const std::int32_t pad = w1 ? panel::pad_first_1 : own(panel::pad_first);
     // The pad (0x37 0x38 0x39 / 0x34 0x36 / 0x31 0x32 0x33), the centre has no box.
     constexpr std::array<std::array<std::int32_t, 2>, 3> kPadX{{{7, 16}, {19, 28}, {32, 41}}};
     constexpr std::array<std::array<std::int32_t, 2>, 3> kPadY{{{184, 206}, {209, 230}, {233, 253}}};
@@ -128,12 +146,28 @@ ui::HitTable panel_hit_table(int window, const PanelGeometry& g) {
     t.push_back(make_box(abs, code(panel::dual_on), c + 26, 367, c + 40, 383, kHoverInvert));
     t.push_back(make_box(abs, code(panel::dual_off), c + 26, 385, c + 40, 401, kHoverInvert));
     t.push_back(make_box(abs, code(panel::fast), c + (g.trim_fast_edge ? 26 : 25), 403, c + 40, 419, kHoverInvert));
-    t.push_back(make_box(abs, w1 ? panel::step_plus + 2 : panel::step_plus, c + 6, 280, c + 21, 294, kHoverInvert));
-    t.push_back(make_box(abs, w1 ? panel::step_minus + 2 : panel::step_minus, c + 25, 280, c + 40, 294, kHoverInvert));
-    if (!w1) {
+    t.push_back(
+        make_box(abs, w1 ? panel::step_plus + 2 : own(panel::step_plus), c + 6, 280, c + 21, 294, kHoverInvert));
+    t.push_back(
+        make_box(abs, w1 ? panel::step_minus + 2 : own(panel::step_minus), c + 25, 280, c + 40, 294, kHoverInvert));
+    if (window == 0) {
         t.push_back(make_box(abs, panel::bmp, c + 6, 329, c + 40, 343, kHoverBmp));  // window 1: id 0, no box
     }
     t.push_back(ui::HitEntry{});
+    return t;
+}
+
+std::optional<TripleSplit> triple_split(std::int32_t left, std::int32_t right, std::int32_t width1,
+                                        std::int32_t width2) noexcept {
+    const std::int32_t view = (right - left - width1 - width2) / 3;
+    if (view < kTripleMinView) {
+        return std::nullopt;
+    }
+    TripleSplit t;
+    t.panel2 = left + view;
+    t.split2 = t.panel2 + width2;
+    t.panel1 = t.split2 + view;
+    t.split1 = t.panel1 + width1;
     return t;
 }
 

@@ -9,6 +9,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <utility>
 
 #include "oa4/app/game_app.hpp"
 #include "oa4/app/windows/bmp_export.hpp"
@@ -40,6 +41,11 @@ std::int32_t GameApp::split() const noexcept {
     if (settings_.extras.classic_canvas) {
         return split_;  // DS:0x0EA6: 320..448 in steps of 32 (the save keeps it)
     }
+    if (triple_) {
+        if (const std::optional<TripleSplit> t = triple_layout()) {
+            return t->split1;  // #187: three equally wide views
+        }
+    }
     // Modern (#126, #127): window 1's panel is placed by its centre as a fraction of the map area (centred by
     // default), so the layout follows any canvas; both views keep a usable width.
     const std::int32_t left = kViewLeft;
@@ -53,11 +59,19 @@ std::int32_t GameApp::split() const noexcept {
     return x + width;
 }
 
+std::optional<TripleSplit> GameApp::triple_layout() const noexcept {
+    if (settings_.extras.classic_canvas) {
+        return std::nullopt;
+    }
+    return triple_split(kViewLeft, layout_.satellite_x, ui::satellite_panel_width(views_[1].stage),
+                        ui::satellite_panel_width(views_[2].stage));
+}
+
 void GameApp::set_wide_split(std::int32_t panel_left) {
     const std::int32_t left = kViewLeft;
     const std::int32_t right = layout_.satellite_x;
     const std::int32_t width = ui::satellite_panel_width(views_[1].stage);
-    if (right <= left) {
+    if (right <= left || triple_) {  // #187: three views have fixed places
         return;
     }
     const double ratio =
@@ -75,6 +89,10 @@ void GameApp::set_wide_split(std::int32_t panel_left) {
 }
 
 std::int32_t GameApp::window_right_edge(int window) const noexcept {
+    if (window == 2) {
+        const std::optional<TripleSplit> t = triple_layout();
+        return t ? t->split2 : kViewLeft + ui::satellite_panel_width(views_[2].stage);
+    }
     if (window == 1) {
         return split();
     }
@@ -82,7 +100,7 @@ std::int32_t GameApp::window_right_edge(int window) const noexcept {
 }
 
 PanelGeometry GameApp::panel_geometry(int window) const noexcept {
-    const int stage = views_[static_cast<std::size_t>(window & 1)].stage;
+    const int stage = views_[view_slot(window)].stage;
     const std::int32_t right = window_right_edge(window);
     return {.x_sat = right - ui::satellite_panel_width(stage),
             .column = right - kPanelColumn,
@@ -92,8 +110,13 @@ PanelGeometry GameApp::panel_geometry(int window) const noexcept {
 
 render::Rect GameApp::window_rect(int window) const noexcept {
     const render::Rect& v = layout_.map_view;
+    if (window == 2) {
+        return {kViewLeft, v.y, panel_geometry(2).x_sat - kViewLeft, v.h};
+    }
     if (window == 1) {
-        return {kViewLeft, v.y, panel_geometry(1).x_sat - kViewLeft, v.h};
+        // With three views (#187) window 1 starts right of window 2's panel.
+        const std::int32_t left = triple_ ? window_right_edge(2) : kViewLeft;
+        return {left, v.y, panel_geometry(1).x_sat - left, v.h};
     }
     if (dual_) {
         return {split(), v.y, layout_.satellite_x - split(), v.h};  // 3df6:1ef0: window 0 starts at DS:0x0EA6
@@ -104,12 +127,22 @@ render::Rect GameApp::window_rect(int window) const noexcept {
 render::CameraBounds GameApp::window_bounds(int window) const noexcept {
     render::CameraLimitOptions o;
     o.single_window = !dual_;
+    if (const std::optional<std::int32_t> shift = column_shift(window)) {
+        o.dual_shift = *shift;
+    }
+    return render::camera_limits(limit_rect(window_rect(window)), views_[view_slot(window)].zoom, o);
+}
+
+std::optional<std::int32_t> GameApp::column_shift(int window) const noexcept {
     if (dual_ && window == 0) {
         // 1e19:0248: window 0 moves both x limits by -z * ((DS:0x2E46 + 6a1a:4B28) / 32), window 1's map box end.
         const PanelGeometry g1 = panel_geometry(1);
-        o.dual_shift = g1.x_sat + sat_box_right(g1.stage);
+        return g1.x_sat + sat_box_right(g1.stage);
     }
-    return render::camera_limits(limit_rect(window_rect(window)), views_[static_cast<std::size_t>(window & 1)].zoom, o);
+    if (triple_ && window == 1) {
+        return window_rect(1).x - kViewLeft;  // #187: like window 0, window 1 draws from x 32 and shows from here
+    }
+    return std::nullopt;
 }
 
 render::Rect GameApp::limit_rect(render::Rect view) const noexcept {
@@ -123,15 +156,15 @@ render::Rect GameApp::limit_rect(render::Rect view) const noexcept {
 }
 
 render::MapViewport GameApp::window_viewport(int window) const noexcept {
-    const MapWindowView& v = views_[static_cast<std::size_t>(window & 1)];
+    const MapWindowView& v = views_[view_slot(window)];
     const render::Rect rect = window_rect(window);
-    render::Camera camera = window == 0 ? camera_ : v.camera;
+    render::Camera camera = window_camera(window);
     if (v.rotated) {
         camera = render::rotated_camera(camera, rect, v.zoom, window_bounds(window));  // 1177:0ea6
     }
     render::MapViewport vp = render::make_viewport(camera, rect, v.level, v.zoom, v.rotated);
-    vp.origin = {kViewLeft, rect.y};  // both windows draw from (32, 16); the rectangle is only the clip
-    vp.world_edge = !settings_.extras.classic_canvas;      // Modern: a clean map edge (#132)
+    vp.origin = {kViewLeft, rect.y};                   // all windows draw from (32, 16); the rectangle is only the clip
+    vp.world_edge = !settings_.extras.classic_canvas;  // Modern: a clean map edge (#132)
     vp.portal_tunnels = !settings_.extras.classic_canvas;  // Modern: portals as tunnel mouths (#133)
     vp.pixel_clip = !settings_.extras.classic_canvas;      // Modern: edges off the 8-pixel grid (#185)
     return vp;
@@ -154,36 +187,35 @@ void GameApp::draw_panel(int window, bool pictures, bool satellite) {
         const std::int32_t extra = bottom - (ui::kLowerPanelY + ui::kPanelHeight);
         const formats::IndexedImage* image =
             desk_->resources().pictures != nullptr ? desk_->resources().pictures->picture(lower) : nullptr;
-        if (window == 1 && extra > 0 && image != nullptr) {
+        if (window >= 1 && extra > 0 && image != nullptr) {
             ui::draw_picture_extended(desk_->canvas(), *image,
                                       {.at = {g.x_sat, ui::kLowerPanelY},
                                        .extra = {0, extra},
                                        .split = {0, ui::kPanelHeight},
                                        .source = {0, ui::kPanelHeight - 1}});
-            redraw_bar_over(window_column(1));
+            redraw_bar_over(window_column(window));
         } else {
             desk_->draw_picture(lower, g.x_sat, ui::kLowerPanelY);
         }
-        sats_[static_cast<std::size_t>(window & 1)].lose_overlays();  // the picture covers marker and hover
+        sats_[view_slot(window)].lose_overlays();  // the picture covers marker and hover
     }
-    MapWindowView& v = views_[static_cast<std::size_t>(window & 1)];
+    MapWindowView& v = views_[view_slot(window)];
     if (satellite && res_.tables != nullptr && session_) {
         try {
             const render::SatelliteMap sat(res_.tables->satellite);
             const render::Camera& cam = window_camera(window);
-            sats_[static_cast<std::size_t>(window & 1)].draw(canvas_, sat, session_->map_data(),
-                                                             render::satellite_geometry(g.stage, {g.x_sat, 16}), v,
-                                                             {cam.cell_x, cam.cell_y}, window_rect(window));
+            sats_[view_slot(window)].draw(canvas_, sat, session_->map_data(),
+                                          render::satellite_geometry(g.stage, {g.x_sat, 16}), v,
+                                          {cam.cell_x, cam.cell_y}, window_rect(window));
         } catch (const std::exception& e) {
             OA4_LOG_ERROR("app", "satellite of map window {} not drawn: {}", window, e.what());
         }
     }
     // 3df6:034e prints the movement index of window 1 in dual mode, of window 0 otherwise (1e19:0094(DS:0x0EAA)),
-    // whichever panel is drawn.
+    // whichever panel is drawn. Window 2 (#187) has no original counterpart and prints its own.
     if (const formats::BitmapFont* font = desk_->resources().fonts.asc16l) {
-        const int shown = dual_ ? 1 : 0;
-        draw_movement_index(desk_->canvas(), *font, window_right_edge(shown),
-                            views_[static_cast<std::size_t>(shown)].step);
+        const int shown = window == 2 ? 2 : (dual_ ? 1 : 0);
+        draw_movement_index(desk_->canvas(), *font, window_right_edge(shown), views_[view_slot(shown)].step);
     }
     if (pictures && window == 0) {
         draw_picture_label(true);  // #125: the BMP button shows the chosen format
@@ -195,15 +227,15 @@ void GameApp::draw_panel(int window, bool pictures, bool satellite) {
 }
 
 void GameApp::move_marker(int window) {
-    if (!desk_ || (window == 1 && !dual_)) {
+    if (!desk_ || window >= map_views()) {
         return;
     }
-    SatelliteView& sv = sats_[static_cast<std::size_t>(window & 1)];
+    SatelliteView& sv = sats_[view_slot(window)];
     if (!sv.drawn()) {
         return;
     }
     const ui::CursorPause pause(*desk_);
-    const MapWindowView& v = views_[static_cast<std::size_t>(window & 1)];
+    const MapWindowView& v = views_[view_slot(window)];
     const render::Camera& cam = window_camera(window);
     sv.move_marker(canvas_, {cam.cell_x, cam.cell_y}, v.sat_scroll, v.zoom, window_rect(window));
 }
@@ -218,8 +250,8 @@ void GameApp::update_satellite_hover() {
     const bool moved = !hover_cursor_ || *hover_cursor_ != cursor;
     hover_cursor_ = cursor;
     const world::SatelliteTables* tables = res_.tables != nullptr ? &res_.tables->satellite : nullptr;
-    for (int w = 0; w < (dual_ ? 2 : 1); ++w) {
-        SatelliteView& sv = sats_[static_cast<std::size_t>(w)];
+    for (int w = 0; w < map_views(); ++w) {
+        SatelliteView& sv = sats_[view_slot(w)];
         // 3df6:13c4: the map box (rows 23..143) and the scroll bar (145..152) each have a band (3df6:1a6a, 1d02).
         const bool inside = sv.drawn() && (render::satellite_in_box(sv.geometry(), cursor) ||
                                            (tables != nullptr && render::satellite_in_bar(sv.geometry(), cursor)));
@@ -227,8 +259,8 @@ void GameApp::update_satellite_hover() {
             continue;
         }
         const ui::CursorPause pause(*desk_);
-        sv.hover(canvas_, inside ? std::optional<render::Point>{cursor} : std::nullopt,
-                 views_[static_cast<std::size_t>(w)].zoom, window_rect(w), tables);
+        sv.hover(canvas_, inside ? std::optional<render::Point>{cursor} : std::nullopt, views_[view_slot(w)].zoom,
+                 window_rect(w), tables);
     }
 }
 
@@ -243,8 +275,8 @@ void GameApp::clear_satellite_hover() {
 }
 
 void GameApp::set_sat_scroll(int w, std::int32_t x) {
-    SatelliteView& sv = sats_[static_cast<std::size_t>(w & 1)];
-    MapWindowView& v = views_[static_cast<std::size_t>(w & 1)];
+    SatelliteView& sv = sats_[view_slot(w)];
+    MapWindowView& v = views_[view_slot(w)];
     if (!sv.drawn() || res_.tables == nullptr) {
         return;
     }
@@ -261,7 +293,7 @@ void GameApp::update_bar_drag() {
     if (bar_drag_ < 0) {
         return;
     }
-    if (!desk_->input().left_down() || modal_open() || (bar_drag_ == 1 && !dual_)) {
+    if (!desk_->input().left_down() || modal_open() || bar_drag_ >= map_views()) {
         bar_drag_ = -1;
         return;
     }
@@ -272,7 +304,7 @@ void GameApp::update_bar_drag() {
 
 void GameApp::camera_changed(int window, bool marker) {
     render::Camera& cam = window_camera(window);
-    cam = render::clamp_camera(cam, window == 0 ? bounds() : window_bounds(1));
+    cam = render::clamp_camera(cam, window == 0 ? bounds() : window_bounds(window));
     map_dirty_ = true;
     if (marker) {
         move_marker(window);
@@ -424,12 +456,12 @@ bool GameApp::panel_event(std::uint16_t code) {
         }
         return true;
     }
-    const std::optional<PanelAction> a = decode_panel_event(code, dual_);
+    const std::optional<PanelAction> a = decode_panel_event(code, dual_, triple_);
     if (!a || screen_ != Screen::map || !session_) {
         return false;
     }
     const int w = a->window;
-    MapWindowView& v = views_[static_cast<std::size_t>(w)];
+    MapWindowView& v = views_[view_slot(w)];
     OA4_LOG_DEBUG("app", "right panel event {:#x}: window {} kind {} arg {}", code, w, static_cast<int>(a->kind),
                   a->arg);
     switch (a->kind) {
@@ -471,7 +503,9 @@ bool GameApp::panel_event(std::uint16_t code) {
                     }
                     return true;
                 case panel::dual_off:
-                    if (dual_) {
+                    if (triple_) {
+                        close_view(2);  // #187: window 0's [] closes the leftmost view
+                    } else if (dual_) {
                         set_dual(false);
                     }
                     return true;
@@ -488,9 +522,15 @@ bool GameApp::panel_event(std::uint16_t code) {
         case PanelAction::Kind::split:
             if (!settings_.extras.classic_canvas) {
                 // Modern (#126): the [] button (0xD0) always ends the dual view; the split button (0xCF) moves the
-                // panel one step left like the original (it can also be dragged, #127).
+                // panel one step left like the original (it can also be dragged, #127). #187: where three views fit,
+                // window 1's split button opens the third one; with three views the split buttons do nothing and
+                // [] closes the view whose panel it is in.
                 if (a->arg > 0) {
-                    set_dual(false);
+                    close_view(w);
+                } else if (triple_) {
+                    OA4_LOG_DEBUG("app", "split button of window {}: three views are the most, nothing changes", w);
+                } else if (w == 1 && triple_layout()) {
+                    open_third_view();
                 } else {
                     set_wide_split(panel_geometry(1).x_sat - kSplitStep);
                 }
@@ -510,9 +550,8 @@ bool GameApp::panel_event(std::uint16_t code) {
             }
             const int z = v.zoom == 2 ? 2 : 1;
             int adjust = 0;
-            if (dual_ && w == 0) {
-                const PanelGeometry g1 = panel_geometry(1);
-                adjust = z * ((g1.x_sat + sat_box_right(g1.stage)) / 32);  // DS:0x9B72 / 32
+            if (const std::optional<std::int32_t> shift = column_shift(w)) {
+                adjust = z * (*shift / 32);  // DS:0x9B72 / 32
             }
             const render::Point c = render::satellite_click_camera(
                 sv.geometry(), v.sat_scroll, desk_->input().position(), window_rect(w), z, adjust);
@@ -541,7 +580,7 @@ bool GameApp::panel_event(std::uint16_t code) {
                 static_cast<void>(scroller_.scroll_code(camera_, static_cast<std::uint16_t>(a->arg), bounds()));
             } else if (const std::optional<render::ScrollDir> dir =
                            render::scroll_dir_from_code(static_cast<std::uint16_t>(a->arg))) {
-                v.camera = render::scroll_cells(v.camera, *dir, v.step, window_bounds(1));
+                v.camera = render::scroll_cells(v.camera, *dir, v.step, window_bounds(w));
             }
             camera_changed(w, true);  // 1e19:0104, then the marker (3df6:1e36, 2844:05be, 3df6:1092)
             return true;
@@ -565,7 +604,7 @@ bool GameApp::panel_event(std::uint16_t code) {
 }
 
 void GameApp::set_view_settings(int window, const WindowContext::MapViewSettings& s) {
-    MapWindowView& v = views_[static_cast<std::size_t>(window & 1)];
+    MapWindowView& v = views_[view_slot(window)];
     const bool zoom_changed = (s.zoom == 2 ? 2 : 1) != v.zoom;
     const bool changed = zoom_changed || s.rotated != v.rotated || s.level != v.level;
     if (!changed) {
@@ -581,7 +620,7 @@ void GameApp::set_view_settings(int window, const WindowContext::MapViewSettings
         scroller_.set_magnify(1);
     }
     render::Camera& cam = window_camera(window);
-    cam = render::clamp_camera(cam, window == 0 ? bounds() : window_bounds(1));
+    cam = render::clamp_camera(cam, window == 0 ? bounds() : window_bounds(window));
     if (zoom_changed) {
         move_marker(window);  // 1177:0958: the marker first, then 1e19:0104 with 0x35
     }
@@ -593,6 +632,7 @@ void GameApp::set_dual(bool on) {
     OA4_LOG_INFO("app", "dual view {}", on ? "on" : "off");
     clear_satellite_hover();
     dual_ = on;
+    const bool had_third = std::exchange(triple_, false);
     if (on) {
         // 1177:0c38: window 1 starts with window 0's camera, zoom and level (its stage and scroll are kept).
         views_[1].camera = camera_;
@@ -611,8 +651,70 @@ void GameApp::set_dual(bool on) {
     move_marker(0);
     if (window_ctx_) {
         game_windows_.panel_redrawn(window_context(), 1);  // window 1's vehicle grid leaves the hit tables
+        if (had_third) {
+            game_windows_.panel_redrawn(window_context(), 2);
+        }
         game_windows_.layout_changed(window_context());
     }
+}
+
+void GameApp::open_third_view() {
+    // Like 1177:0c38 for window 1: the new view starts with the camera, zoom and level of the view it splits off
+    // (window 1); its panel keeps its own stage and scroll.
+    OA4_LOG_INFO("app", "third map view on (#187)");
+    clear_satellite_hover();
+    triple_ = true;
+    views_[2].camera = views_[1].camera;
+    views_[2].zoom = views_[1].zoom;
+    views_[2].level = views_[1].level;
+    views_[2].rotated = false;
+    sats_[2] = {};
+    redraw_dual_panel();
+    if (window_ctx_) {
+        game_windows_.layout_changed(window_context());
+    }
+}
+
+void GameApp::close_view(int window) {
+    if (!triple_) {
+        if (dual_) {
+            set_dual(false);
+        }
+        return;
+    }
+    OA4_LOG_INFO("app", "third map view off: window {} closes (#187)", window);
+    clear_satellite_hover();
+    if (window == 1) {
+        views_[1] = views_[2];  // window 2 takes window 1's place, view and panel
+        sats_[1] = {};
+    }
+    triple_ = false;
+    sats_[2] = {};
+    redraw_dual_panel();
+    if (window_ctx_) {
+        game_windows_.panel_redrawn(window_context(), 2);  // window 2's vehicle grid leaves the hit tables
+        game_windows_.layout_changed(window_context());
+    }
+}
+
+bool GameApp::fit_third_view() {
+    if (!triple_ || triple_layout()) {
+        return false;
+    }
+    // The leftmost views stay (#187): window 1 moves into window 0, window 2 into window 1.
+    OA4_LOG_INFO("app", "three map views no longer fit ({} pixels for the map views): the rightmost closes",
+                 layout_.satellite_x - kViewLeft);
+    triple_ = false;
+    camera_ = views_[1].camera;
+    const int step0 = views_[0].step;
+    views_[0] = views_[1];
+    views_[0].step = step0;  // the movement index stays with window 0's scrolling options
+    views_[1] = views_[2];
+    zoom_level_ = {.zoom = views_[0].zoom, .magnify = 1};
+    scroller_.set_magnify(1);
+    sats_ = {};
+    layout_ = compute_layout();  // window 0's panel stage may have changed
+    return true;
 }
 
 ui::MapScreenLayout GameApp::compute_layout() const {
@@ -637,6 +739,7 @@ void GameApp::view_bounds_changed() {
     }
     const render::Camera before0 = camera_;
     const render::Camera before1 = views_[1].camera;
+    const render::Camera before2 = views_[2].camera;
     clear_satellite_hover();
     relayout_map_windows();  // 3df6:1ef0 with the clamps of 1e19:0248
     if (grew) {
@@ -644,14 +747,18 @@ void GameApp::view_bounds_changed() {
         if (dual_) {
             draw_panel(1, true, false);
         }
+        if (triple_) {
+            draw_panel(2, true, false);
+        }
         map_dirty_ = true;
-    } else if (camera_ != before0 || views_[1].camera != before1) {
+    } else if (camera_ != before0 || views_[1].camera != before1 || views_[2].camera != before2) {
         map_dirty_ = true;
     }
     // 1177:07d0: after a bottom-bar event both markers follow the new view height (verified: COMO, bar stages 1 and
     // 3, closed again).
     move_marker(0);
     move_marker(1);
+    move_marker(2);
 }
 
 render::MapViewport GameApp::pick_viewport() const noexcept {
@@ -660,9 +767,15 @@ render::MapViewport GameApp::pick_viewport() const noexcept {
 
 void GameApp::relayout_map_windows() {
     layout_ = compute_layout();
+    if (fit_third_view()) {
+        full_redraw_ = true;  // #187: window 0's panel and view changed too
+    }
     if (dual_) {
         layout_.map_view = window_rect(0);
         views_[1].camera = render::clamp_camera(views_[1].camera, window_bounds(1));
+    }
+    if (triple_) {
+        views_[2].camera = render::clamp_camera(views_[2].camera, window_bounds(2));
     }
     camera_ = render::clamp_camera(camera_, bounds());
     map_hits_ = map_tables();
@@ -675,17 +788,20 @@ void GameApp::redraw_dual_panel() {
     }
     relayout_map_windows();
     draw_panel(1, true);
+    if (triple_) {
+        draw_panel(2, true);
+    }
     redraw_map_view();
     move_marker(0);  // window 0's rectangle changed with the split (1177:0c10)
 }
 
 render::Rect GameApp::window_column(int window) const noexcept {
-    if (window != 1 || !dual_) {
+    if (window < 1 || window >= map_views()) {
         return {};
     }
-    const PanelGeometry g = panel_geometry(1);
+    const PanelGeometry g = panel_geometry(window);
     const std::int32_t top = ui::kTopBarHeight;
-    return {g.x_sat, top, split() - g.x_sat, layout_.screen.h - top};
+    return {g.x_sat, top, window_right_edge(window) - g.x_sat, layout_.screen.h - top};
 }
 
 void GameApp::redraw_bar_over(render::Rect area) {
@@ -711,8 +827,8 @@ bool GameApp::split_drag(std::span<const ui::HitTable* const> tables) {
         set_wide_split(in.position().x - split_grab_);
         return true;
     }
-    if (!dual_ || settings_.extras.classic_canvas || !in.left_pressed_pending() || !in.left_down()) {
-        return false;
+    if (!dual_ || triple_ || settings_.extras.classic_canvas || !in.left_pressed_pending() || !in.left_down()) {
+        return false;  // #187: three views have fixed places
     }
     // #127: a press on an empty part of window 1's panel column (no button, box or grid there) grabs the column.
     const render::Point p = in.position();
@@ -827,10 +943,12 @@ void GameApp::store_view_state() {
     }
     session_->set_view(camera_);
     GameSession::MapWindows m;
-    m.views = views_;
+    std::copy_n(views_.begin(), m.views.size(), m.views.begin());
     m.views[0].camera = camera_;
     m.dual = dual_;
-    m.split = split_;  // the Classic value; the Modern panel position is remembered for the session only
+    // The Classic value; the Modern panel position and the third view (#187) are remembered for the session only
+    // (AV.DAT has the original's two windows).
+    m.split = split_;
     session_->set_map_windows(m);
     session_->set_tool_choices(tools::building_choices());
 }

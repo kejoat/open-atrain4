@@ -144,9 +144,9 @@ void print_usage(std::FILE* stream) {
         "  --press <name>      one frame before the end of --frames, act as if a button was clicked (screenshots):\n"
         "                      system, sales, report, subsidiaries, growth, stocks, bank, trains, build, project,\n"
         "                      options, bugfixes, tweaks, mods, info, speed, pause, new_game, load, save (the\n"
-        "                      System menu's list windows, on the title or in a game), dual (split view on), or a\n"
-        "                      window of the window registry by name (src/app/src/windows/registry.cpp, e.g.\n"
-        "                      tool_rail)\n"
+        "                      System menu's list windows, on the title or in a game), dual (split view on),\n"
+        "                      triple (Modern: three map views where they fit, #187), or a window of the window\n"
+        "                      registry by name (src/app/src/windows/registry.cpp, e.g. tool_rail)\n"
         "  --frames <n>        exit after n frames\n"
         "  --bench-frames <n>  run n frames (like --frames) and print the time per frame: average, 95th percentile\n"
         "                      and maximum of simulation, map drawing, UI, palette conversion and present\n"
@@ -195,8 +195,8 @@ struct Options {
     std::optional<int> speed;
     fs::path shot;
     fs::path window_shot;
-    std::uint16_t press = 0;
-    std::string press_window;  // --press with a window registry name (windows/registry.hpp)
+    std::vector<std::uint16_t> press;  // one name may stand for several clicks (triple)
+    std::string press_window;          // --press with a window registry name (windows/registry.hpp)
     std::uint64_t frames = 0;
     std::uint64_t bench_frames = 0;
     int zoom = 0;  // 0 = the setting
@@ -344,12 +344,14 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
                  {"dual", oa4::app::panel::dual_on}}};
             const auto it =
                 std::ranges::find(kNames, std::string_view{v}, &std::pair<std::string_view, std::uint16_t>::first);
-            if (error.empty() && it == kNames.end() && oa4::app::find_window(v) != nullptr) {
+            if (v == "triple") {
+                o.press = {oa4::app::panel::dual_on, oa4::app::panel::split_left};  // then window 1's split button
+            } else if (error.empty() && it == kNames.end() && oa4::app::find_window(v) != nullptr) {
                 o.press_window = v;
             } else if (error.empty() && it == kNames.end()) {
                 error = "--press: unknown button or window '" + v + "'";
             } else if (it != kNames.end()) {
-                o.press = it->second;
+                o.press = {it->second};
             }
         } else if (take_option("--frames", args, i, v, error)) {
             if (error.empty() && !parse_number(v, o.frames)) {
@@ -752,8 +754,10 @@ public:
                 elapsed = kHeadlessFrameUs;
             }
             const auto frame_start = now;
-            if (opts_.press != 0 && opts_.frames >= 2 && frame + 2 == opts_.frames) {
-                app_.press(opts_.press);
+            if (!opts_.press.empty() && opts_.frames >= 2 && frame + 2 == opts_.frames) {
+                for (const std::uint16_t code : opts_.press) {
+                    app_.press(code);
+                }
             }
             if (!opts_.press_window.empty() && opts_.frames >= 2 && frame + 2 == opts_.frames) {
                 app_.open_game_window(opts_.press_window);
@@ -1441,7 +1445,7 @@ int run_game(const Options& given, const oa4::app::UserDirs& dirs, const std::st
         title_opts.new_game.clear();
         title_opts.no_intro = true;
         title_opts.load_slot = 0;
-        title_opts.press = 0;
+        title_opts.press.clear();
         title_opts.press_window.clear();
         title_opts.speed.reset();
         title_opts.save_slot = 0;

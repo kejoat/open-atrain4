@@ -14,6 +14,7 @@
 #include "../tools/vehicle_ui.hpp"
 #include "factories.hpp"
 #include "oa4/app/session.hpp"
+#include "oa4/app/windows/map_panel.hpp"
 #include "oa4/app/windows/vehicle_texts.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/formats/error.hpp"
@@ -146,6 +147,18 @@ struct Choice {
 // grid 50 further (0x196..., `1177:2f66(1, n)`).
 constexpr std::uint16_t kWindow1Choice = 5;
 constexpr std::int32_t kWindow1Grid = 50;
+// Window 2 (Modern, #187): its panel's codes are window 0's + 0x700 (map_panel.hpp), so TRAIN / BUS / info 0x7DC,
+// 0x7DD, 0x7DF and the number grid 0x740... (kind 110 + 1500 + 246), the bus grid 0x75E...
+constexpr std::int32_t kWindow2Grid = 1500;
+
+constexpr int kPanels = 3;
+
+[[nodiscard]] std::uint16_t choice_offset(int w) noexcept {
+    return w == 2 ? panel::kWindow2Offset : (w == 1 ? kWindow1Choice : std::uint16_t{0});
+}
+[[nodiscard]] std::int32_t grid_offset(int w) noexcept {
+    return w == 2 ? kWindow2Grid : (w == 1 ? kWindow1Grid : 0);
+}
 
 class VehiclePanel final : public GameWindow {
 public:
@@ -158,13 +171,13 @@ public:
     }
 
     Step on_event(WindowContext& ctx, std::uint16_t code) override {
-        for (int w = 0; w < 2; ++w) {
+        for (int w = 0; w < kPanels; ++w) {
             const std::optional<Geometry> g = geometry(ctx, w);
             if (!g) {
                 continue;
             }
-            const auto choice = static_cast<std::uint16_t>(w == 1 ? kWindow1Choice : 0);
-            const std::int32_t grid = w == 1 ? kWindow1Grid : 0;
+            const std::uint16_t choice = choice_offset(w);
+            const std::int32_t grid = grid_offset(w);
             Choice& c = choice_[static_cast<std::size_t>(w)];
             bool picked = false;
             if (code >= kEvTrains + choice && code <= kEvLastChoice + choice) {
@@ -215,7 +228,7 @@ private:
         ctx.follow_vehicle_in(w, head.x, head.y, static_cast<int>(head.level & 0x0FU));
     }
 
-    // Panel w's place; nullopt for window 1 outside the dual view.
+    // Panel w's place; nullopt for window 1 outside the dual view and for window 2 without three views.
     [[nodiscard]] static std::optional<Geometry> geometry(WindowContext& ctx, int w) {
         Geometry g;
         const render::Size size = ctx.desktop().canvas().framebuffer().size();
@@ -224,7 +237,7 @@ private:
             g.x = ui::compute_map_screen_layout(size, g.stage).satellite_x;
             g.clip = size.w - kRightColumn;
         } else {
-            const std::optional<WindowContext::PanelPlace> p = ctx.dual_panel();
+            const std::optional<WindowContext::PanelPlace> p = ctx.split_panel(w);
             if (!p) {
                 return std::nullopt;
             }
@@ -241,8 +254,8 @@ private:
             return;
         }
         const Choice& c = choice_[static_cast<std::size_t>(w)];
-        const auto choice = static_cast<std::uint16_t>(w == 1 ? kWindow1Choice : 0);
-        const std::int32_t kinds = w == 1 ? kWindow1Grid : 0;
+        const std::uint16_t choice = choice_offset(w);
+        const std::int32_t kinds = grid_offset(w);
         ui::HitTable t;
         t.push_back(ui::make_box(ui::kHitAbsolute, kEvTrains + choice, g.x + 8, kButtonY1,
                                  g.x + train_button_right(g.stage), kButtonY2));
@@ -266,10 +279,10 @@ private:
         add_hit_table(std::move(t));
     }
 
-    // The hit tables of both panels (window 1 only in the dual view).
+    // The hit tables of the panels (window 1 only in the dual view, window 2 only with three views).
     void build_tables(WindowContext& ctx) {
         close_fmt_windows(ctx);  // no A4.FMT window here: this only clears the old hit tables
-        for (int w = 0; w < 2; ++w) {
+        for (int w = 0; w < kPanels; ++w) {
             if (const std::optional<Geometry> g = geometry(ctx, w)) {
                 build_table(*g, w);
             }
@@ -278,8 +291,9 @@ private:
 
     void draw_all(WindowContext& ctx) {
         build_tables(ctx);
-        paint(ctx, 0);
-        paint(ctx, 1);
+        for (int w = 0; w < kPanels; ++w) {
+            paint(ctx, w);
+        }
     }
 
     void draw(WindowContext& ctx, int w) {
@@ -377,7 +391,7 @@ private:
         tools::draw_vehicle_values(ctx, &v, 1, g.x + 7, 328 + 20, kPanelBg, true);
     }
 
-    std::array<Choice, 2> choice_{};
+    std::array<Choice, kPanels> choice_{};
 };
 
 }  // namespace

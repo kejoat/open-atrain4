@@ -6523,9 +6523,15 @@ TEST_CASE("dual view (#126): the Modern layout over 4:3, 16:9, 16:10, 21:9 and 3
         // The column is drawn with its full height, down to the bottom bar.
         CHECK(a.framebuffer().at({panel + 1, 20}) == 41);
         CHECK(a.framebuffer().at({panel + 1, l.bottom_row.y - 1}) == 42);
-        // The split button of window 1 moves the column one step left; [] always ends the dual view in Modern.
+        // The split button of window 1 moves the column one step left, or opens a third view where three fit (#187);
+        // [] always ends the dual view in Modern.
         a.press(app::panel::split_left);
-        CHECK(a.dual_split() <= split);
+        if (a.map_views() == 3) {
+            a.press(app::panel::split_right_2);
+            CHECK(a.map_views() == 2);
+        } else {
+            CHECK(a.dual_split() <= split);
+        }
         a.press(app::panel::split_right);
         a.frame(0);
         CHECK_FALSE(a.dual_view());
@@ -6629,6 +6635,19 @@ public:
     int scrolled_draws = 0;
 };
 
+// Drags window 1's panel column by `dx` pixels from an empty part of it (#127), clamped by the layout.
+void drag_column(app::GameApp& a, std::int32_t dx) {
+    const render::Rect col = a.dual_column();
+    const render::Point grip{col.x + col.w / 2, ui::kLowerPanelY + ui::kPanelHeight - 6};
+    a.input().mouse_move(grip);
+    a.input().mouse_button(ui::Button::left, true);
+    a.frame(0);
+    a.input().mouse_move({std::max(grip.x + dx, 0), grip.y});
+    a.frame(0);
+    a.input().mouse_button(ui::Button::left, false);
+    a.frame(0);
+}
+
 // Whether canvas pixel (x, y) of the bottom row lies under the bottom bar (picture, left gap or mirrored frame).
 bool under_bar(const ui::MapScreenLayout& l, render::Point p) {
     const auto in = [p](const render::Rect& r) { return r.contains(p); };
@@ -6652,12 +6671,11 @@ TEST_CASE("dual view (#185): window 1's panel column reaches the canvas bottom, 
         a.frame(0);
         REQUIRE(a.dual_view());
         const ui::MapScreenLayout l = ui::compute_map_screen_layout(size, a.map_window(0).stage);
-        // Several divider positions: centred, the split button's 32-pixel steps to the left, at last far left (beside
-        // the bar on wide canvases).
+        // Several divider positions: centred, 32-pixel steps to the left, at last far left (beside the bar on wide
+        // canvases). Dragged: on wide canvases the split button opens a third view instead (#187).
         for (int step = 0; step < 6; ++step) {
-            for (int far = 0; step == 5 && far < 40; ++far) {
-                a.press(app::panel::split_left);
-                a.frame(0);
+            if (step == 5) {
+                drag_column(a, -4000);
             }
             INFO(size.w << "x" << size.h << ", step " << step << ", split " << a.dual_split());
             const render::Rect col = a.dual_column();
@@ -6674,8 +6692,7 @@ TEST_CASE("dual view (#185): window 1's panel column reaches the canvas bottom, 
             if (step == 5 && size.w >= 1920) {
                 CHECK_FALSE(under_bar(l, {col.x, size.h - 1}));  // the column runs down beside the bar
             }
-            a.press(app::panel::split_left);
-            a.frame(0);
+            drag_column(a, -app::kSplitStep);
         }
     }
 }
@@ -6734,6 +6751,275 @@ TEST_CASE("dual view (#185): scrolling in small steps never draws map pixels int
                 CHECK(painter.scrolled_draws > 0);  // the pixel scroll was exercised
             }
             CHECK(painter.pixel_draws > 0);  // Modern asks for the per-pixel clip
+        }
+    }
+}
+
+namespace {
+
+// Opens the dual view and presses window 1's split button (a third view where three fit, #187).
+void open_three(app::GameApp& a) {
+    a.press(app::panel::dual_on);
+    a.frame(0);
+    a.press(app::panel::split_left);
+    a.frame(0);
+}
+
+// The pad's "right" (6) of map window w.
+std::uint16_t pad_right(int w) {
+    return static_cast<std::uint16_t>(w == 0 ? 0x36 : (w == 1 ? app::panel::pad_first_1 + 5 : 0x736));
+}
+
+}  // namespace
+
+TEST_CASE("three views (#187): equally wide views and panel columns where three fit, else the split button steps",
+          "[app][dual][triple][layout]") {
+    constexpr std::array<render::Size, 8> kSizes{
+        {{640, 480}, {960, 540}, {1280, 720}, {1350, 1080}, {1720, 720}, {1920, 1080}, {2560, 720}, {3840, 1080}}};
+    for (const render::Size size : kSizes) {
+        INFO(size.w << "x" << size.h);
+        Fixture fx;
+        add_panel_pictures(fx);
+        app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+        start_wide(a, size);
+        a.press(app::panel::dual_on);
+        a.frame(0);
+        const std::int32_t split = a.dual_split();
+        const ui::MapScreenLayout l = ui::compute_map_screen_layout(size, a.map_window(0).stage);
+        const std::optional<app::TripleSplit> t =
+            app::triple_split(32, l.satellite_x, ui::satellite_panel_width(a.map_window(1).stage),
+                              ui::satellite_panel_width(a.map_window(2).stage));
+        a.press(app::panel::split_left);
+        a.frame(0);
+        if (!t) {
+            // Below the minimum width: two views, the divider one step left (or at its limit).
+            CHECK(a.map_views() == 2);
+            CHECK(a.dual_split() <= split);
+            continue;
+        }
+        REQUIRE(a.map_views() == 3);
+        const render::Rect r2 = a.map_window_rect(2);
+        const render::Rect r1 = a.map_window_rect(1);
+        const render::Rect r0 = a.map_window_rect(0);
+        CHECK(r2.x == 32);
+        CHECK(r2.x + r2.w == t->panel2);
+        CHECK(r1.x == t->split2);
+        CHECK(r1.x + r1.w == t->panel1);
+        CHECK(r0.x == t->split1);
+        CHECK(a.dual_split() == t->split1);
+        CHECK(r0.x + r0.w == l.satellite_x);
+        for (const render::Rect& r : {r2, r1, r0}) {
+            CHECK(r.w >= app::kTripleMinView);
+        }
+        CHECK(r2.w == r1.w);
+        CHECK(r0.w - r1.w <= 2);
+        // Both split panel columns are drawn with their full height, down to the canvas bottom.
+        for (const int w : {1, 2}) {
+            const render::Rect col = a.split_column(w);
+            REQUIRE(col.w == ui::satellite_panel_width(a.map_window(w).stage));
+            CHECK(col.y + col.h == size.h);
+            CHECK(a.framebuffer().at({col.x + 1, 20}) == 41);
+            CHECK(a.framebuffer().at({col.x + 1, ui::kLowerPanelY + ui::kPanelHeight - 1}) == 42);
+        }
+    }
+}
+
+TEST_CASE("three views (#187): the split buttons do nothing at three, [] closes its own view or the leftmost",
+          "[app][dual][triple]") {
+    Fixture fx;
+    add_panel_pictures(fx);
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_wide(a, {1920, 1080});
+    open_three(a);
+    REQUIRE(a.map_views() == 3);
+    // Every view has its own position: each pad moves only its own view.
+    for (int i = 0; i < 3; ++i) {
+        a.press(pad_right(2));
+    }
+    a.press(pad_right(1));
+    a.frame(0);
+    const render::Camera cam0 = a.camera();
+    const render::Camera cam1 = a.map_window(1).camera;
+    const render::Camera cam2 = a.map_window(2).camera;
+    CHECK(cam2.cell_x == cam1.cell_x + 2);
+    // At three, no split button changes anything, not even the divider.
+    const std::int32_t split = a.dual_split();
+    const render::Rect r2 = a.map_window_rect(2);
+    for (const std::uint16_t code : {app::panel::split_left, app::panel::split_left_2, app::panel::dual_on}) {
+        a.press(code);
+        a.frame(0);
+        CHECK(a.map_views() == 3);
+        CHECK(a.dual_split() == split);
+        CHECK(a.map_window_rect(2) == r2);
+    }
+    CHECK(a.camera() == cam0);
+    CHECK(a.map_window(1).camera == cam1);
+    CHECK(a.map_window(2).camera == cam2);
+    // [] in window 1's panel closes window 1: window 2's view takes its place, window 0 stays.
+    a.press(app::panel::split_right);
+    a.frame(0);
+    CHECK(a.map_views() == 2);
+    CHECK(a.map_window(1).camera == cam2);
+    CHECK(a.camera() == cam0);
+    // The new view starts with window 1's camera; [] in window 2's panel closes window 2.
+    a.press(app::panel::split_left);
+    a.frame(0);
+    REQUIRE(a.map_views() == 3);
+    CHECK(a.map_window(2).camera == a.map_window(1).camera);
+    a.press(pad_right(2));
+    a.press(app::panel::split_right_2);
+    a.frame(0);
+    CHECK(a.map_views() == 2);
+    CHECK(a.map_window(1).camera == cam2);
+    // Window 0's [] is ambiguous: the leftmost view closes (3 -> 2 -> 1).
+    a.press(app::panel::split_left);
+    a.frame(0);
+    REQUIRE(a.map_views() == 3);
+    a.press(pad_right(2));
+    a.press(app::panel::dual_off);
+    a.frame(0);
+    CHECK(a.map_views() == 2);
+    CHECK(a.map_window(1).camera == cam2);
+    a.press(app::panel::dual_off);
+    a.frame(0);
+    CHECK(a.map_views() == 1);
+    CHECK(a.camera() == cam0);
+    // Window 2's codes do nothing without the third view.
+    a.press(app::panel::dual_on);
+    a.frame(0);
+    const render::Camera before = a.map_window(2).camera;
+    a.press(pad_right(2));
+    CHECK(a.map_window(2).camera == before);
+    CHECK(a.map_views() == 2);
+}
+
+TEST_CASE("three views (#187): Classic keeps the original's two windows", "[app][dual][triple][classic]") {
+    Fixture fx;
+    app::Settings classic;
+    classic.extras.classic_canvas = true;
+    app::GameApp a(fx.resources(), fx.config(), classic);
+    start_wide(a, {640, 480});
+    open_three(a);
+    CHECK(a.map_views() == 2);
+    CHECK(a.dual_split() == 320);  // the split button stepped the divider (DS:0x0EA6 - 32)
+    a.press(app::panel::split_left_2);
+    CHECK(a.map_views() == 2);
+    CHECK(a.dual_split() == 320);
+}
+
+TEST_CASE("three views (#187): each view clamps its own camera at the map edge", "[app][dual][triple][camera]") {
+    Fixture fx;
+    add_panel_pictures(fx);
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_wide(a, {1920, 1080});
+    open_three(a);
+    REQUIRE(a.map_views() == 3);
+    for (int i = 0; i < 160; ++i) {
+        a.press(pad_right(1));
+        a.press(pad_right(2));
+    }
+    a.frame(0);
+    // Window 1 draws from x 32 and shows from its left edge (like window 0 in the dual view): its right edge stops at
+    // the map's last column, as the original's limits put it (x max = 125 - visible columns).
+    const render::Rect r1 = a.map_window_rect(1);
+    CHECK(a.map_window(1).camera.cell_x + (r1.x - 32) / 32 + r1.w / 32 == 125);
+    const render::Rect r2 = a.map_window_rect(2);
+    CHECK(a.map_window(2).camera.cell_x + r2.w / 32 == 125);
+}
+
+TEST_CASE("three views (#187): a resize below the minimum keeps the two leftmost views, a wider canvas the three",
+          "[app][dual][triple][resize]") {
+    Fixture fx;
+    add_panel_pictures(fx);
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_wide(a, {1920, 1080});
+    open_three(a);
+    REQUIRE(a.map_views() == 3);
+    a.press(pad_right(2));
+    a.press(pad_right(2));
+    a.press(pad_right(1));  // all three cameras differ
+    a.frame(0);
+    REQUIRE(a.map_window(1).camera != a.camera());
+    const render::Camera cam1 = a.map_window(1).camera;
+    const render::Camera cam2 = a.map_window(2).camera;
+    // Wider: still three, laid out anew (equally wide).
+    a.set_canvas({2560, 1080});
+    a.frame(0);
+    REQUIRE(a.map_views() == 3);
+    CHECK(a.map_window_rect(1).w == a.map_window_rect(2).w);
+    CHECK(a.map_window_rect(0).x + a.map_window_rect(0).w ==
+          ui::compute_map_screen_layout({2560, 1080}, a.map_window(0).stage).satellite_x);
+    CHECK(a.map_window(2).camera == cam2);
+    // Narrower than three views need: the rightmost closes, window 1 moves into window 0, window 2 into window 1.
+    a.set_canvas({1024, 768});
+    a.frame(0);
+    CHECK(a.map_views() == 2);
+    CHECK(a.camera() == cam1);
+    CHECK(a.map_window(1).camera == cam2);
+    CHECK_FALSE(a.split_column(2).w > 0);
+    // Back to a wide canvas: the views stay two until the split button opens the third again.
+    a.set_canvas({1920, 1080});
+    a.frame(0);
+    CHECK(a.map_views() == 2);
+}
+
+TEST_CASE("three views (#187): scrolling in small steps never draws map pixels into the panel columns",
+          "[app][dual][triple][redraw]") {
+    for (const bool smooth : {true, false}) {
+        for (const render::Size size : {render::Size{1720, 720}, render::Size{2560, 1080}}) {
+            INFO(size.w << "x" << size.h << ", smooth " << smooth);
+            Fixture fx;
+            add_panel_pictures(fx);
+            ColumnPainter painter;
+            app::AppResources res = fx.resources();
+            res.painter = &painter;
+            app::Settings settings;
+            settings.extras.smooth_scrolling = smooth;
+            settings.extras.drag_scrolling = true;
+            app::GameApp a(std::move(res), fx.config(), settings);
+            start_wide(a, size);
+            open_three(a);
+            REQUIRE(a.map_views() == 3);
+            const ui::MapScreenLayout l = ui::compute_map_screen_layout(size, a.map_window(0).stage);
+            const render::Rect col1 = a.split_column(1);
+            const render::Rect col2 = a.split_column(2);
+            const render::Rect right{l.satellite_x, ui::kTopBarHeight, size.w - l.satellite_x, size.h};
+            const auto check = [&](int move) {
+                INFO("move " << move);
+                int in_panels = 0;
+                for (std::int32_t y = ui::kTopBarHeight; y < size.h; ++y) {
+                    for (const render::Rect& r : {col1, col2, right}) {
+                        for (std::int32_t x = r.x; x < r.x + r.w; ++x) {
+                            in_panels += ColumnPainter::is_map(a.framebuffer().at({x, y})) ? 1 : 0;
+                        }
+                    }
+                }
+                CHECK(in_panels == 0);
+                // Each view is filled up to its edges: no black strip beside a panel column.
+                for (const auto [x0, x1] : {std::pair{32, col2.x}, std::pair{col2.x + col2.w, col1.x},
+                                            std::pair{col1.x + col1.w, l.satellite_x}}) {
+                    CHECK(ColumnPainter::is_map(a.framebuffer().at({x0, 56})));
+                    CHECK(ColumnPainter::is_map(a.framebuffer().at({x1 - 1, 56})));
+                }
+            };
+            check(0);
+            // Drag the map (middle button) over window 0 in 3-pixel steps, then scroll windows 1 and 2 with their pads.
+            render::Point p{a.dual_split() + 100, 300};
+            a.drag_begin(p);
+            for (int move = 1; move <= 30; ++move) {
+                p.x += move <= 15 ? 3 : -3;
+                p.y += move % 3 == 0 ? 1 : 0;
+                a.drag_move(p);
+                a.frame(0);
+                check(move);
+            }
+            a.drag_end();
+            for (int move = 31; move <= 36; ++move) {
+                a.press(pad_right(move % 2 == 0 ? 1 : 2));
+                a.frame(0);
+                check(move);
+            }
+            CHECK(painter.pixel_draws > 0);
         }
     }
 }
