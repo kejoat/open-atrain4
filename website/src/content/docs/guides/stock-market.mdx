@@ -33,7 +33,9 @@ running the game's own routines in an emulator.
 - **Buy:** price × quantity + **1 % fee**. **Sell:** price × quantity − **1 % fee**.
 - Every Monday each company releases a **weekly volume**, meant as 4–9 % of its shares (never more than the shares you
   do not hold). The original computes it in 16 bits, so a company with many shares releases much less: A-IV only 84 to
-  639 of its 18,500. You cannot buy more than that in one week; selling does not refill it.
+  639 of its 18,500. You cannot buy more than that in one week; selling does not refill it. What nobody bought is gone
+  on Monday: unsold shares do not carry over, and once a big buy has used up the week's offer, further buys are
+  refused until the next Monday. <Status kind="verified" />
 - Prices change **only at 4:00 on working days**. During the day the price you see is the price you get.
 
 **Prices**
@@ -47,7 +49,9 @@ running the game's own routines in an emulator.
   while the economy index is more than 15 above the map's reference value). A boom lifts all prices for a few days, then ends. The daily
   routine never starts a crash with the original's values (a bug in how it reads its base prices).
 - During a boom or crash the **broker sends a message every Tuesday at 10:00**, one text per stage. In a calm market
-  he writes only now and then, when the economy index is below 70; above 130 a market news item may appear instead.
+  he calls only about one Tuesday in four: with a warning when the economy index is below 70, a crash warning when
+  prices are very high, or a market news item when the index is above 130. A test year on Berlin had 15 such calls.
+  <Status kind="verified" />
 - **News** moves prices too: sector booms add 2,000 DM to the companies of a branch, one event adds 1,000 DM to every
   company, and some news let three particular companies jump or collapse.
 
@@ -115,7 +119,9 @@ anything less only slows the investor down. Your cash does not matter: money, lo
 gameplay tweaks do not stop him. Your price is low (see above), so this is cheap. Buy the whole A-IV volume every week
 from the start (only 84–639 shares are released, 840–6,390 on screen, and the investor takes his part on Monday before
 you can trade): every share you hold is one he cannot get, and once the free shares run out he stops gaining. On
-Moskau and the other maps where he starts with 4,000, do this from the first week.
+Moskau and the other maps where he starts with 4,000, do this from the first week. In a test on Moskau, buying every
+free A-IV share on each working day from day 1 took the holding from 3,000 to 9,477 shares by early November and
+stopped the take-over for good. <Status kind="verified" /> Selling A-IV shares later opens the door again.
 
 The remake's *Gameplay tweaks* page has **Full share volumes** (`tweak.full_share_volume`): every company releases the
 intended 4–9 %. That also lets the investor buy about three times as fast. **With this tweak, buy A-IV shares every
@@ -171,6 +177,21 @@ Your own share is the cheapest insurance in the game. Half of it, and nobody can
   message comes with every purchase.
 - **No take-over check in a week without free A-IV shares**: if the investor already holds every share you do not,
   that week's check is skipped.
+
+## Classic and Modern
+
+Classic plays the original's market bit for bit: the low A-IV price, the 35 % fee booking, the capped weekly volumes
+and the take-over pace. <Status kind="verified" /> In Modern each quirk has its own switch:
+
+| Switch (System menu) | What it changes |
+| --- | --- |
+| *Stock base prices* (*Patches*, new game only) | prices move around the intended base values, A-IV included, instead of sinking |
+| *Share sale fee* (*Patches*) | a sale books the 1 % it charges as the fee, not 35 % |
+| *Takeover check*, *Takeover warning* (*Patches*) | the Monday check also runs in weeks without free A-IV shares; the warning threshold cannot wrap |
+| *Market percent overflow* (*Patches*) | daily prices of expensive shares no longer crash on a boom day |
+| *Refresh exchange* (*Patches*) | after a buy the window shows the new quantity, value and fee at once |
+| *Bank always open* (*Gameplay tweaks*) | the exchange trades every day at every hour |
+| *Full share volumes*, *No takeover* (*Gameplay tweaks*) | see above |
 
 ## Open questions
 

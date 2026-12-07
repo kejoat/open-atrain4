@@ -1,0 +1,95 @@
+---
+title: The screens and windows
+description: "A tour of the map screen and every window: what the Sales bar, Report, Subsidiaries, Growth, Stock exchange and Bank show, the System menu with Game info and Options, and the remake's Patches, Gameplay tweaks and Mods pages."
+sidebar:
+  order: 3
+  label: Screens & windows
+---
+
+import Status from '../../../components/Status.astro';
+import Screenshot from '../../../components/Screenshot.astro';
+
+This page says what each window shows and where its details are explained. Mouse and keys are on
+[controls and shortcuts](/open-atrain4/start/controls/). German names are given in brackets where the German edition
+differs. Everything here was seen in the running game. <Status kind="verified" />
+
+## The map screen
+
+Five parts:
+
+- **Title strip** at the top: your company name on the left, the **System** button in the middle, date and clock on
+  the right. The clock follows the *Options*: 24 hours shows "11:00", 12 hours "11 AM".
+- **Left panel:** *Train & Bus* (*Busse & Züge*) above, *Project* and *Build* (*Projekt*, *Bauen*) below.
+- **The map** in the middle.
+- **Right panel:** the satellite map, the number grid of your trains and buses, the info box of the vehicle you follow
+  (type, speed class, moving or halting, passengers, cost and income of the current trip) and the view buttons
+  ([controls](/open-atrain4/start/controls/#screen-layout)).
+- **Bottom bar:** six buttons, *Sales*, *Report*, *Subsidiaries*, *Growth*, *Stock exchange*, *Bank* (*Umsatz*,
+  *Bericht*, *Filialen*, *Wachstum*, *Börse*, *Bank*).
+
+Newspaper pictures can appear at any time; the game stands still until you click them away.
+
+**Classic and Modern.** Classic draws the original 640 × 480 screen. Modern on a wide window lets the map fill the
+extra width; the bottom bar stays centred under the map and the right panel keeps its original size. Windows open
+centred over the map.
+
+## The six windows of the bottom bar
+
+**Sales** (*Umsatz*) is not a window that stops the game: it sits above the bottom bar while the clock runs. Each click
+steps it on: one row (cash), three rows (trains, buses and other, each with income, expenses and difference), the full
+table with totals and the periods *today*, *1 month* and *1 year*, then closed again. The first row shows your cash
+(*BAR*), the loans you owe (*SOLL*) and the tax due (*STEU…*), which is shown only between 1 April and 1 June. In
+Classic the tax figure is cut off at the map's edge exactly as in the original; Modern's wider bar shows it in full.
+
+<Screenshot shot="g-sales-bar" scale={2} alt="The one-row Sales bar above the bottom buttons: the label BAR with the cash 125,994,650, the label SOLL and the label STEU with 0." caption="The Sales bar at its first stage (German edition): cash after BAR, loans owed after SOLL and the tax due after STEU, 0 outside April and May." />
+
+**Report** (*Bericht*) is the balance sheet: assets, liabilities, capital, and expenses with income, each with a
+12-month bar chart. It shows the values of the last recompute (every night at 0:00 and when you open it). Details:
+[the balance sheet](/open-atrain4/guides/finances/#the-balance-sheet-report-window).
+
+**Subsidiaries** (*Filialen*): the upper half lists your own businesses of the chosen kind with turnover, profit of
+the year, change, estimated value and broker fee; the lower half has *Buy* and *Sell*, the 21 kinds with how many you
+own, and four land counters. Details: [subsidiaries](/open-atrain4/guides/subsidiaries/) and
+[what the land counters count](/open-atrain4/guides/land/#what-the-counters-really-count).
+
+**Growth** (*Wachstum*): the city (size, type, population, tunnels, bridges, airports, ports), your company
+(stations, trains, track length, bus stops, buses, sections), an 18-year growth chart and a diamond chart of raw
+materials, housing, industry and services. Details: [city growth](/open-atrain4/guides/city-growth/).
+
+**Stock exchange** (*Börse*) fades to a ticker picture with two windows: on the left the company list with price,
+change and your holding; on the right your cash, *Buy* or *Sell*, the number of shares, the value and the 1 % fee.
+Share counts are printed ten times larger, like money. When you open the buy side, the number starts at the volume on
+offer this week. Details: [stock market](/open-atrain4/guides/stock-market/).
+
+**Bank**: on the left the loans that are due (date, interest, total), on the right a new loan: rate, term of 1, 2 or 3
+years, the limit (70 % of your assets), the amount with digit arrows, the interest and the due date. Details:
+[the bank](/open-atrain4/guides/finances/#the-bank).
+
+## The System menu
+
+In a running game: *New game*, *Load game*, *Save game*, *Options*, *Game info*, *Game speed*, *Pause set*, *Quit*
+(*Neues Spiel*, *Spiel laden*, *Spiel sichern*, *Optionen*, *Spielinfo*, *Spieltakt*, *Pause prog.*, *Beenden*). Opening
+it stops the clock.
+
+<Screenshot shot="title-system" scale={1} alt="The System menu over the title picture with the entries New game, Load game, Save game, Options, Game info, Game speed, Pause set and Quit." caption="The System menu: the same eight entries on the title screen and in a running game; the remake adds three more in Modern." />
+
+- **Load / Save game:** ten slots, each with the map name and the date and time of the save. Saving closes the slot
+  dialog and leaves the System menu open.
+- **Game speed:** a slider from slow to fast ([what it really does](/open-atrain4/guides/time/)).
+- **Game info:** an overview map at 1/8 or 1/4 size, a line map of the trains or the buses, and the timetable of one
+  vehicle with station, platform, arrival and departure times. The city and company name stand below each.
+- **Options:** 24- or 12-hour clock, music by season or none, grid, icon bar, secretary messages, day and night.
+
+**Classic and Modern.** Modern adds three pages to the System menu; Classic has none of them, and their shortcuts do
+nothing there:
+
+- **Patches** lists fixes of the original's bugs by area (economy, land, traffic …), each with its own on/off switch.
+- **Gameplay tweaks** (*Spielregeln*) holds rule changes such as an always open bank, no tax, a monthly payment, a
+  higher loan limit, higher cash limits, full share volumes, auto-connected ramps or stations with rails. Switches
+  that only work for a new game are greyed while a game runs.
+- **Mods** lists the installed mods; mods that change the game are locked while a game runs, and a button collects
+  the logs for a bug report ([mods in the remake](/open-atrain4/modding/remake-mods/)).
+
+On the Patches and Gameplay tweaks pages, pointing at a rule shows its description below the list; a click on its
+title pins it. Modern's *Options* page also has the remake's own settings (volumes, language, build preview, mouse
+wheel, scrolling, picture format and more) and scrolls when it is longer than the window.

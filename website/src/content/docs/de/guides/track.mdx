@@ -10,7 +10,7 @@ import Status from '../../../../components/Status.astro';
 import Screenshot from '../../../../components/Screenshot.astro';
 
 Gleis legst du, indem du einen Startblock anklickst, die Maus in gerader Linie bewegst und noch einmal klickst. Das
-Spiel geht die Linie dann Block für Block ab. Alle Preise auf dieser Seite stammen aus der Preisregel im Code, die wir
+Spiel geht die Linie dann Block für Block auf einer Ebene ab ([Ebenen & Höhen](/open-atrain4/de/guides/levels/)). Alle Preise auf dieser Seite stammen aus der Preisregel im Code, die wir
 an zehntausenden Zufallsfällen gegen die Originalroutine geprüft haben. <Status kind="code" /> Bilder und
 Werkzeugnamen stehen im [Katalog](/open-atrain4/de/catalogue/track-and-roads/).
 
@@ -37,10 +37,14 @@ darunter (nur ein paar DM je Block). Die Ebene vervielfacht beides <Status kind=
 | 2. über dem Boden | × 2 | 200.000 DM |
 | *n*-te über dem Boden | × *n* | *n* × 100.000 DM |
 
-**Abreißen** kostet ein Fünftel des Baupreises und erstattet nichts. Das Land bleibt dein. <Status kind="code" /> <Status kind="manual" />
+**Abreißen** kostet ein Fünftel des Baupreises und dazu noch einmal den Landanteil, erstattet wird nichts. Zwei Blöcke
+Gleis am Boden, die in Berlin 5.180 DM gekostet hatten (5.000 + 180 für das Land), kosteten 1.180 DM beim Abreißen.
+Das Land bleibt dein. <Status kind="verified" />
 
-**Abrechnung.** Blöcke, die der Bau nicht ändern kann (etwa weil dort ein Fahrzeug steht), werden ausgelassen und
-nicht bezahlt. <Status kind="code" />
+**Abrechnung.** Du zahlst nur die Blöcke, die wirklich gebaut werden: angezeigter Preis × gebaute Blöcke ÷
+abgegangene Blöcke. Blöcke, die der Bau nicht ändern kann (ein Gebäude, Wasser, unwegsames Gelände, ein Fahrzeug),
+werden ohne Meldung übersprungen. Auf den Kaiman-Inseln legte eine Strecke über 25 Blöcke nur 9 und kostete 9/25 des
+angezeigten Preises. <Status kind="verified" />
 
 **Richtungen.** Gleis verläuft in 8 Richtungen, Straßen nur entlang der 4 Rasterachsen (keine schrägen Straßen).
 Kurven entstehen aus kurzen geraden Stücken. <Status kind="code" /> <Status kind="manual" />
@@ -66,6 +70,7 @@ letzten Wagen wieder. Busse fahren nie in einen geschlossenen Übergang und wart
 **Brücken** gibt es nur dort, wo der Boden tiefer liegt als normal (Wasser, Täler), mindestens eine Ebene über dem
 Boden. Brückenblöcke über normalem Boden werden ohne Meldung übersprungen. Pfeiler stehen unter zwei von drei
 Brückenblöcken. Normales Gleis und normale Straßen können solchen tiefen Boden nicht überqueren. <Status kind="code" />
+Eine Brücke setzt eine Hochstrecke fort: [so baust du sie](/open-atrain4/de/guides/tunnels-and-bridges/#brücken).
 
 **Eine Brücke bauen, Schritt für Schritt.** Eine Brücke beginnt nie am Boden: sie setzt eine Hochstrecke fort.
 <Status kind="code" /> <Status kind="verified" />
@@ -146,6 +151,8 @@ S-Bahn-Gleis normales Gleis, die Strecke ist dann unterbrochen, und auf S-Bahn-G
 einem Modern-Spiel bleibt das S-Bahn-Gleis beim Verkleinern und Abreißen erhalten, und auf eine gerade S-Bahn-Strecke ab
 Ebene 4 lässt sich ein Bahnhof bauen: sein erstes Gleis ist dann S-Bahn-Gleis. <Status kind="code" />
 
+Mehr zu Tunneln, Brücken und der Einschienenbahn, Schritt für Schritt: [Tunnel und Brücken](/open-atrain4/de/guides/tunnels-and-bridges/).
+
 **Eigene Verbindungen nach außen (Remake, nur Modern).** Viele Karten haben nur eine eingleisige Verbindung nach
 außen; ein Zug, der hinausfährt, und einer, der gleichzeitig hereinkommt, behindern sich. Im Remake gibt es auf der
 Seite *Spieltweaks* **Eigene Kartenportale** (`tweak.player_portals`, standardmäßig aus). Ist es an, fragt ein
@@ -199,6 +206,10 @@ als Tunnelmund gezeichnet, so siehst du, wo das Gleis die Karte verlässt; Class
 
 - **Eine Steigung wird bezahlt, auch wenn nichts gebaut wird:** der volle Preis wird gebucht, sobald der Klick die
   Prüfungen besteht. <Status kind="code" />
+- **Eine volle Gleisliste kostet trotzdem.** Eine Karte fasst höchstens 1.023 verschiedene Kombinationen von
+  Gleisstücken auf den Ebenen eines Blocks. Ist die Liste voll, lässt eine Strecke, die eine neue Kombination bräuchte,
+  diese Blöcke ohne Meldung unverändert, berechnet sie aber trotzdem. Das Remake macht es in Classic und Modern genauso.
+  <Status kind="verified" />
 - **Ein riesiger Tunnel kann dir Geld bringen.** Die Abrechnung multipliziert den Preis mit der Zahl der gebauten Blöcke
   in 32 Bit; übersteigt Preis (in Zehn-DM-Einheiten) × Blöcke etwa 2,1 Milliarden, wird das Ergebnis negativ, und das
   Spiel schreibt Geld gut, statt es abzuziehen. Den ganzen (riesigen) Preis musst du vorher in bar haben. <Status kind="code" />

@@ -63,6 +63,11 @@ durch 4 geteilt. <Status kind="code" />
 - Verkäufe von Grundstücken und Aktien sind **kein Ertrag**: ihre Gewinne sind steuerfrei (das Handbuch spricht von
   50 %; der Code bucht nichts). Der Verkauf einer Filiale ist Ertrag in voller Höhe des Preises.
 - Die Steuer wird ohne Prüfung abgezogen. Ist sie größer als dein Bargeld, bist du noch in derselben Stunde **pleite**.
+  Im Original auf Berlin ausprobiert: mit 4 Millionen DM Bargeld war das Spiel am 1. Juni um 9:00 verloren.
+  <Status kind="verified" />
+- Ein neues Spiel hat schon eine Rechnung offen: sie wird aus der Startbilanz festgelegt. Jede
+  [Szenarioseite](/open-atrain4/de/scenarios/) nennt die erste Rechnung ihrer Karte (Berlin 4,1 Millionen DM, Como
+  62 Millionen).
 
 **Was die Vermögenssteuer pro Jahr kostet**
 
@@ -100,7 +105,7 @@ Zeiten. Eine Nachricht kann die Bank eine Zeit lang schließen. (Das Handbuch ne
 | Laufzeit | 1, 2 oder 3 Jahre <Status kind="verified" /> |
 | Zinssatz | Konjunkturindex × 7 / 100, begrenzt auf 6–14 % (+5 Punkte während einer Aufschlag-Nachricht); gilt fest für die ganze Laufzeit |
 | Zinszahlung | die gesamten Zinsen (Betrag × Satz × Jahre) werden **im Voraus** abgezogen: du erhältst Betrag − Zinsen |
-| Höchstbetrag | 70 % deiner AKTIVA (Bargeld eingeschlossen) minus bestehende Kredite <Status kind="verified" /> |
+| Höchstbetrag | 70 % deiner AKTIVA (Bargeld eingeschlossen) minus bestehende Kredite, aus der Bilanz der letzten Neuberechnung (Mitternacht oder beim Öffnen des *Berichts*): Bargeld, das du im Lauf des Tages verdienst, zählt erst am nächsten Tag <Status kind="verified" /> |
 | reiche Konzerne | keine Kredite, solange dein Bargeld über 10 Milliarden DM liegt |
 | Anzahl | höchstens 5 gleichzeitig (CD-Fassungen) |
 | Rückzahlung | der **volle Betrag auf einmal** am Fälligkeitstag um 11:00 (Erinnerung 14 Tage vorher); keine Raten, keine vorzeitige Tilgung <Status kind="verified" /> |
@@ -149,7 +154,10 @@ Zu jeder vollen Stunde prüft das Spiel <Status kind="code" />:
 - Das Bargeld kann nie über 20 Milliarden DM steigen (Buchungen enden dort), aber bei 19 Milliarden hast du vorher
   gewonnen.
 - Nachrichten gratulieren, wenn dein Bargeld 1, 5, 10, 15 und 17 Milliarden DM überschreitet und wenn dein Netz 200,
-  500, 1.000 und 2.000 Gleisstücke erreicht.
+  500, 1.000 und 2.000 Gleisstücke erreicht. Sinkt das Bargeld wieder, fällt die Stufe zurück (mit etwas Abstand), und
+  die Nachricht kann noch einmal kommen.
+- Nach dem Sieg ernennt dich die Zeitung zur Nummer eins der Weltkonzerne; dann zeigt ein Bild eine Kennung und einen
+  Code, und sein OK beendet das Spiel. <Status kind="verified" />
 - Die Szenariobeschreibungen nennen Ziele nur in Worten. Im Code gibt es **keine Szenarioziele**: Die
   Szenarionummer ändert nur den Start (dein Anteil an der eigenen Firma, der fremde Investor). <Status kind="code" />
 - Ein negativer Kontostand wird nie geduldet: Eine Steuer oder Kreditrückzahlung, die das Bargeld unter null drückt,
@@ -175,6 +183,22 @@ Originals bekommen 21.474.836.470 DM und bleiben so gültig. Ist ein Geldfeld zu
 abgerundet in ganzen Milliarden oder Billionen da, etwa `12,345 MRD` oder `1,234 BIO` (die volle Zahl, solange sie
 passt). Ein Jahr über 999 oder mehr Fahrzeuge und Bahnhöfe bräuchten ein neues Spielstandformat und sind nicht
 geplant.
+
+### Weitere Geld-Schalter (Remake)
+
+Die Seite *Spielregeln* (Gruppe *Wirtschaft*, nur Modern) hat weitere Schalter fürs Geld. Classic spielt nach den
+Regeln des Originals.
+
+| Schalter | Was sich ändert |
+| --- | --- |
+| *Bank immer geöffnet* | Bank und Börse sind an jedem Tag zu jeder Stunde offen (eine Schließung durch eine Nachricht gilt weiter) |
+| *Keine Steuer* | die Zahlung am 1. Juni entfällt |
+| *Monatliche Zahlung* | ein fester Betrag am 1. jedes Monats um 0:00; er ist kein Ertrag und wird darum nicht versteuert <Status kind="verified" /> |
+| *Startkapital* | ein neues Spiel beginnt mit deinem Betrag (bis 10 Milliarden DM) statt mit 125 Millionen; die Buchungen des ersten Tages kommen weiter dazu (500 Millionen DM ergaben auf Berlin 499.998.480 DM) <Status kind="verified" /> |
+| *Höherer Kreditrahmen* | der Rahmen ist ein Prozentsatz deiner Aktiva, den du wählst, statt 70 % |
+
+Die Seite *Patches* behebt die Geld-Eigenheiten unten einzeln: unter anderem *Steuer beim Laden*, *Kredit am
+29. Februar* und *Kein Meilenstein-Marker*.
 
 ## Überraschende Kosten
 
@@ -223,9 +247,13 @@ Zinsen und Dividenden). <Status kind="manual" />
 - **Der Kredit vom 29. Februar:** Ein Kredit vom 29. Februar bekommt als Fälligkeit den 29. Februar eines Jahres, das
   keinen hat, und wird darum **nie zurückgezahlt** (er bleibt in den Verbindlichkeiten). Schaltjahre sind die durch 4
   teilbaren Jahre (ohne Jahrhundertregel). Aus dem Code gelesen, im Spiel noch nicht ausprobiert. <Status kind="code" />
+  Der Remake-Patch *Kredit am 29. Februar* zahlt ihn am 28. Februar zurück.
 - **Speichern am 1. Juni:** Lädst du einen Spielstand, dessen Datum außerhalb von April und Mai liegt, wird die noch
   offene Steuer auf 0 gesetzt. Ein am 1. Juni vor 9:00 gespeichertes und wieder geladenes Spiel überspringt die Steuer
-  dieses Jahres. Aus dem Code gelesen, im Spiel noch nicht ausprobiert. <Status kind="code" />
+  dieses Jahres. Im Spiel ausprobiert. <Status kind="verified" /> Der Remake-Patch *Steuer beim Laden* bucht sie ab.
+- **Eine unbezahlte Rechnung setzt die Meilensteine zurück:** eine Steuer oder Kreditrückzahlung, die das Bargeld nicht
+  deckt, setzt die Bargeld-Meilensteinstufe auf 4 zurück, sodass die Glückwünsche noch einmal kommen können (Patch
+  *Kein Meilenstein-Marker*). <Status kind="verified" />
 - **Aktienverkäufe senken die Steuer:** Ein Aktienverkauf bucht 35 % des Verkaufswerts als Gebühr, obwohl du nur 1 %
   zahlst. Siehe [Börse](/open-atrain4/de/guides/stock-market/). <Status kind="code" />
 

@@ -1,0 +1,97 @@
+---
+title: Bildschirme und Fenster
+description: "Ein Rundgang über den Kartenbildschirm und alle Fenster: was Umsatz-Leiste, Bericht, Filialen, Wachstum, Börse und Bank zeigen, das System-Menü mit Spielinfo und Optionen, und die Remake-Seiten Patches, Spielregeln und Mods."
+sidebar:
+  order: 3
+  label: Bildschirme & Fenster
+---
+
+import Status from '../../../../components/Status.astro';
+import Screenshot from '../../../../components/Screenshot.astro';
+
+Diese Seite sagt, was jedes Fenster zeigt und wo seine Einzelheiten erklärt sind. Maus und Tasten stehen unter
+[Steuerung und Tastenkürzel](/open-atrain4/de/start/controls/). Alles hier wurde im laufenden Spiel gesehen.
+<Status kind="verified" />
+
+## Der Kartenbildschirm
+
+Fünf Teile:
+
+- **Titelleiste** oben: links der Firmenname, in der Mitte der Knopf **System**, rechts Datum und Uhr. Die Uhr folgt
+  den *Optionen*: 24 Stunden zeigt „11:00“, 12 Stunden „11 AM“.
+- **Linkes Feld:** *Busse & Züge* oben, *Projekt* und *Bauen* unten.
+- **Die Karte** in der Mitte.
+- **Rechtes Feld:** die Satellitenkarte, das Nummernfeld deiner Züge und Busse, das Infofeld des verfolgten Fahrzeugs
+  (Typ, Geschwindigkeitsklasse, fährt oder hält, Fahrgäste, Kosten und Ertrag der laufenden Fahrt) und die
+  Ansichtsknöpfe ([Steuerung](/open-atrain4/de/start/controls/#bildschirmaufbau)).
+- **Untere Leiste:** sechs Knöpfe, *Umsatz*, *Bericht*, *Filialen*, *Wachstum*, *Börse*, *Bank*.
+
+Zeitungsbilder können jederzeit erscheinen; das Spiel steht still, bis du sie wegklickst.
+
+**Classic und Modern.** Classic zeichnet den Originalbildschirm mit 640 × 480. Modern lässt die Karte in einem breiten
+Fenster die zusätzliche Breite füllen; die untere Leiste bleibt mittig unter der Karte, das rechte Feld behält seine
+Originalgröße. Fenster öffnen sich mittig über der Karte.
+
+## Die sechs Fenster der unteren Leiste
+
+**Umsatz** ist kein Fenster, das das Spiel anhält: es liegt über der unteren Leiste, während die Uhr läuft. Jeder
+Klick schaltet weiter: eine Zeile (Bargeld), drei Zeilen (Züge, Busse und Sonstiges, je mit Einnahmen, Ausgaben und
+Differenz), die ganze Tabelle mit Summen und den Zeiträumen *Heute*, *1 Monat* und *1 Jahr*, dann wieder zu. Die erste
+Zeile zeigt dein Bargeld (*BAR*), die Kredite, die du schuldest (*SOLL*), und die fällige Steuer (*STEU…*), die nur
+zwischen dem 1. April und dem 1. Juni erscheint. In Classic wird die Steuerzahl am Kartenrand abgeschnitten, genau wie
+im Original; die breitere Leiste in Modern zeigt sie ganz.
+
+<Screenshot shot="g-sales-bar" scale={2} alt="Die einzeilige Umsatz-Leiste über den unteren Knöpfen: die Beschriftung BAR mit dem Bargeld 125.994.650, die Beschriftung SOLL und die Beschriftung STEU mit 0." caption="Die Umsatz-Leiste in ihrer ersten Stufe: Bargeld nach BAR, geschuldete Kredite nach SOLL und fällige Steuer nach STEU, außerhalb von April und Mai 0." />
+
+**Bericht** ist die Bilanz: Aktiva, Verbindlichkeiten, Kapital sowie Auslagen und Erträge, jeweils mit einem
+Balkendiagramm über 12 Monate. Er zeigt die Werte der letzten Neuberechnung (jede Nacht um 0:00 und beim Öffnen).
+Einzelheiten: [die Bilanz](/open-atrain4/de/guides/finances/#die-bilanz-fenster-bericht).
+
+**Filialen:** die obere Hälfte listet deine eigenen Betriebe der gewählten Art mit Umsatz, Jahresgewinn, Veränderung,
+Schätzwert und Maklergebühr; die untere Hälfte hat *Kauf* und *Verk*, die 21 Arten mit deiner Anzahl und vier
+Landzähler. Einzelheiten: [Filialen](/open-atrain4/de/guides/subsidiaries/) und
+[was die Landzähler zählen](/open-atrain4/de/guides/land/#was-die-zähler-wirklich-zählen).
+
+**Wachstum:** die Stadt (Größe, Typ, Einwohner, Tunnel, Brücken, Flughäfen, Häfen), deine Gesellschaft (Bahnhöfe,
+Züge, Gleislänge, Haltestellen, Busse, Abschnitte), ein Wachstumsdiagramm über 18 Jahre und ein Rautendiagramm aus
+Rohstoffen, Wohnen, Industrie und Dienstleistung. Einzelheiten: [Stadtwachstum](/open-atrain4/de/guides/city-growth/).
+
+**Börse** blendet auf ein Kurstafel-Bild mit zwei Fenstern über: links die Firmenliste mit Kurs, Veränderung und deinem
+Bestand; rechts dein Bargeld, *Kauf* oder *Verk*, die Zahl der Aktien, der Wert und die Gebühr von 1 %. Aktienzahlen
+werden zehnmal größer gedruckt, wie Geld. Öffnest du die Kaufseite, beginnt die Zahl bei der Menge, die diese Woche
+angeboten wird. Einzelheiten: [Börse](/open-atrain4/de/guides/stock-market/).
+
+**Bank:** links die fälligen Kredite (Datum, Zinsen, Summe), rechts ein neuer Kredit: Zinssatz, Laufzeit 1, 2 oder 3
+Jahre, die Grenze (70 % deiner Aktiva), der Betrag mit Ziffernpfeilen, die Zinsen und das Fälligkeitsdatum.
+Einzelheiten: [die Bank](/open-atrain4/de/guides/finances/#die-bank).
+
+## Das System-Menü
+
+Im laufenden Spiel: *Neues Spiel*, *Spiel laden*, *Spiel sichern*, *Optionen*, *Spielinfo*, *Spieltakt*,
+*Pause prog.*, *Beenden*. Das Öffnen hält die Uhr an.
+
+<Screenshot shot="title-system" scale={1} alt="Das System-Menü über dem Titelbild mit den Einträgen Neues Spiel, Spiel laden, Spiel sichern, Optionen, Spielinfo, Spieltakt, Pause prog. und Beenden." caption="Das System-Menü: dieselben acht Einträge im Titelbild und im laufenden Spiel; das Remake fügt in Modern drei hinzu." />
+
+- **Spiel laden / sichern:** zehn Plätze, jeder mit Kartenname sowie Datum und Uhrzeit des Spielstands. Sichern
+  schließt den Platz-Dialog und lässt das System-Menü offen.
+- **Spieltakt:** ein Schieber von langsam bis schnell ([was er wirklich tut](/open-atrain4/de/guides/time/)).
+- **Spielinfo:** eine Übersichtskarte in 1/8 oder 1/4 Größe, ein Linienplan der Züge oder der Busse und der Fahrplan
+  eines Fahrzeugs mit Bahnhof, Bahnsteig, Ankunfts- und Abfahrtszeiten. Darunter stehen jeweils Stadt- und Firmenname.
+- **Optionen:** Uhr mit 24 oder 12 Stunden, Musik nach Jahreszeit oder keine, Raster, Symbolleiste,
+  Sekretärsnachrichten, Tag und Nacht.
+
+**Classic und Modern.** Modern fügt dem System-Menü drei Seiten hinzu; Classic hat keine davon, und ihre Tastenkürzel
+tun dort nichts:
+
+- **Patches** listet Korrekturen der Fehler des Originals nach Bereichen (Wirtschaft, Grundstück, Verkehr …), jede mit
+  eigenem Ein/Aus-Schalter.
+- **Spielregeln** enthält Regeländerungen wie eine immer offene Bank, keine Steuer, eine monatliche Zahlung, einen
+  höheren Kreditrahmen, höhere Kassengrenzen, volle Aktienmengen, angeschlossene Rampen oder Bahnhöfe mit Gleisen.
+  Schalter, die nur für ein neues Spiel wirken, sind während eines Spiels ausgegraut.
+- **Mods** listet die installierten Mods; Mods, die das Spiel ändern, sind während eines Spiels gesperrt, und ein
+  Knopf sammelt die Protokolle für eine Fehlermeldung ([Mods im Remake](/open-atrain4/de/modding/remake-mods/)).
+
+Auf den Seiten Patches und Spielregeln zeigt eine Regel unter dem Mauszeiger ihre Beschreibung unter der Liste; ein
+Klick auf ihren Titel heftet sie an. Die *Optionen* in Modern enthalten außerdem die Einstellungen des Remakes
+(Lautstärken, Sprache, Bauvorschau, Mausrad, Scrollen, Bildformat und mehr) und scrollen, wenn sie länger als das
+Fenster sind.

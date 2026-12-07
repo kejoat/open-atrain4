@@ -1,0 +1,135 @@
+---
+title: "Tunnels, bridges & monorail: how to build them"
+description: "Step by step: why a bridge must continue an elevated line, how the tunnel tool finds both ends of a tunnel, where a monorail may start, and what the price box shows while you drag."
+sidebar:
+  order: 28
+  label: "Tunnels, bridges & monorail"
+---
+
+import Status from '../../../components/Status.astro';
+import AtAGlance from '../../../components/AtAGlance.astro';
+import Screenshot from '../../../components/Screenshot.astro';
+
+<AtAGlance>
+- **Bridge:** it does not start on the ground or the water: it **continues an elevated line**. Click the end of the
+  elevated track, then drag out over the water.
+- **Tunnel:** choose the level first, click **on** the hill and point in a direction: the game finds both ends itself,
+  at most 31 blocks from your click.
+- **Monorail:** only from the **fifth track of a twice-expanded large elevated station**, or from monorail track.
+- Bridge blocks over ordinary land are **skipped and not paid for**; a tunnel you cannot pay in full is **not built**.
+</AtAGlance>
+
+All three tools sit in the **Project** menu (German *Projekt*) on the left: *Tunnel*, *Bridge* (*Brücke*) and
+*Monorail* (*S-Bahn*). Their prices per block and level are on the [track page](/open-atrain4/guides/track/), the
+levels themselves on [levels & heights](/open-atrain4/guides/levels/).
+
+<Screenshot shot="g-track-project" scale={2} alt="The PROJECT sub-menu with the tools TUNNEL, BRIDGE, AIRPORT, PORT and MONORAIL, and the super projects below." caption="The Project menu: tunnel, bridge and monorail are tools you pick before you drag on the map." />
+
+## Bridges
+
+**The rule in one sentence:** a bridge continues an **elevated** line. It starts at the end of elevated track and
+runs over ground that lies lower than normal (water or a valley). <Status kind="verified" />
+
+1. **Build up to the shore.** Rail or road tool, a slope icon: one click builds a slope one level up. Continue at that
+   height with the straight piece until the last block of the line stands on the last land block at the shore. The
+   map view must show that level (the Level window; L12 shows everything).
+2. **Pick the bridge.** *Project → Bridge*, then the rail bridge (upper picture) or the road bridge (lower picture). A
+   rail bridge continues only rail, a road bridge only road.
+3. **Click the end of the track itself,** not the ground under the last pillar. Elevated track is drawn one level
+   (16 screen pixels) above its block. A click on the ground, on the water, or with the view set below the line
+   brings the site manager's warning that a bridge must be elevated and over water.
+4. **Move the mouse over the water** and click again. Rail bridges go in all 8 directions, road bridges only along
+   the 4 grid axes. The price box shows the price of the whole line.
+5. **On the far shore** continue with elevated track from the bridge end and slope down.
+
+What gets built <Status kind="verified" />:
+
+- Bridge blocks appear only over low ground (water, valleys). Blocks over ordinary land are skipped without a
+  message, including the land block you clicked on. They are **not paid for**: the price box includes them, the
+  booking leaves them out.
+- Pillars stand under two of every three blocks. One block of water is enough; there is no maximum length.
+
+<Screenshot shot="g-bridge-river" scale={1} alt="A part of the Berlin map: a river crosses the picture, and two elevated roads on pillars cross it on bridges between office towers and houses." caption="Berlin at the start of a game: elevated roads cross the river on bridges. Each one continues an elevated stretch on the bank." />
+
+**Classic and Modern.** Classic shows the original's warning. Modern explains the rule in its own words: bridges start
+at the end of an elevated line, click on the track end (coming in the next version).
+
+## Tunnels
+
+The tunnel runs **exactly on the level you choose** in the Level window, straight through the hill. <Status kind="verified" />
+
+1. *Project → Tunnel*, pick the rail or road picture.
+2. **Choose the level** in the Level window. The hill above that level is shown cut open (dark); the ground where the
+   tunnel will come out still looks normal. In the normal view (L12) the tool refuses.
+3. **Click on the hill**, on a block that reaches above the chosen level. Move the mouse a little along one of the four
+   grid axes and click again. Only the **direction** counts: the game looks both ways from the clicked block for the
+   first block whose ground is not above the tunnel level, at most **31 blocks** away, and builds the whole tunnel
+   between those two ends.
+4. The price shows while you move the mouse.
+
+| Göteborg, the big central hill (new game) | Result |
+| --- | --- |
+| L01, 28 blocks | built for 91,125,040 DM |
+| L02, 40 blocks | refused: 263,250,080 DM is more than the 125 million DM of a new game |
+
+The tool refuses (nothing is built) when you click in front of the hill (the clicked block is already an end), when an
+end would be more than 31 blocks away or the walk reaches the outer 8 rows or columns of the map, when the level lies
+below the surrounding ground (there is no end at all), and when your cash does not cover the **whole** price.
+<Status kind="verified" />
+
+:::tip
+A tunnel block costs 1,350 ordinary blocks on the same level, and every level down or up multiplies that again
+([prices](/open-atrain4/guides/track/)). Pick the lowest level that still passes the hill, and compare the price with
+a line of slopes over it.
+:::
+
+**Easier tunnels (remake, Modern, coming in the next version).** The *Gameplay tweaks* switch *Easier tunnels*
+(German *Einfachere Tunnel*) lets you press in front of the hill and drag through it, without the 31-block limit, in
+the normal view on the ground level of the start block. Classic keeps the original's tool.
+
+## Monorail
+
+The monorail (*Project → Monorail*, German *S-Bahn*) costs **1,250,000 DM per drag**, whatever its length. Lines are
+straight, have no slopes and no switches, and keep the level they start on. <Status kind="code" />
+
+**Where it may start** (checked on the original's own routines) <Status kind="code" />:
+
+- on existing monorail track, or
+- on **platform 5**, the fifth track of a **large elevated station expanded twice**, with free air at that level.
+
+Anywhere else the site manager refuses: on open land with a general "not possible", on another track of a station with
+the hint that the monorail must connect to platform 5, and too low or without free air with the bridge warning.
+
+**What a drag does**
+
+- Dragged **along** platform 5, the five station blocks turn into monorail track; past the end of the station it lays
+  new monorail track.
+- Dragged **across** a station, only the one platform-5 block it crosses is converted; the other tracks stay.
+- A monorail train stops at any station track it stands on and is paid like a train
+  ([passengers](/open-atrain4/guides/passengers-and-freight/)).
+
+**Quirks of the original** <Status kind="code" />:
+
+- Only stations facing two of the four directions can start a line. A station facing the other two cannot; a line
+  dragged to it from elsewhere along its fifth track converts that track.
+- **Reducing** the station (from the second expansion back to the first) or **removing** it turns the monorail track
+  on platform 5 into plain rail: the line is cut there and a monorail train on it is stuck.
+- A station cannot be built onto monorail track.
+
+**Classic and Modern.** Modern explains the start rule in its own message; with the *Gameplay tweaks* switch
+*Monorail any platform* (German *S-Bahn an jedem Gleis*, off by default) a line may start at platforms 1 to 5 of an
+elevated station. Platform 1 is the station's own rail line, so converting it cuts that line. In Modern, monorail track
+in a station also stays monorail track when the station is reduced or removed (all coming in the next version).
+
+## The price box while you drag
+
+The box in the tool window tells you what the game will charge <Status kind="verified" />:
+
+| Moment | Straight tools (track, road, tunnel, bridge, monorail) | Slope icons |
+| --- | --- | --- |
+| tool just opened, mouse moving | empty | "−" until the mouse is on a valid slope position |
+| after the first click | the price of one block, then of the whole line as you move | |
+| after a line (built, refused or cancelled) | "−" until the next click | |
+
+Cancel a line by clicking its start again. While a construction tool is open, the game clock stands still
+([time](/open-atrain4/guides/time/#windows-that-stop-the-clock)).

@@ -54,6 +54,16 @@ waits until the same hour **the next day**. <Status kind="code" /> <Status kind=
 **Reversing.** Besides UMKEHR, trains reverse by themselves at a dead end, and at a station whose track ends right
 behind it. So a simple line between two dead ends needs no loop. <Status kind="code" />
 
+**Window details.** Station names in the stop list are cut after 12 characters, and the game clock stands still while
+the window is open. <Status kind="verified" />
+
+**A train outside the map.** While a train waits behind a map-edge portal, the original cannot open its timetable:
+its number in the window's grid does nothing (no message, no sound), and if every train is outside, the menu entry does
+nothing at all. A click on its number in the right panel throws the view to the empty map edge at the portal.
+<Status kind="verified" /> Wait until it is back, or plan its stops before it leaves. In the remake's Modern mode the
+timetable opens with a note that the train is outside the map; changes take effect at the first station after its
+return, and the panel no longer jumps the view (coming in the next version).
+
 **Month plan (SPEZIAL).** In months that are not selected the vehicle is frozen: it does not move at all and stays
 where it is. <Status kind="code" />
 

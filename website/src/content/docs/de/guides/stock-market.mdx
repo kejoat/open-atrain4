@@ -34,7 +34,9 @@ zusätzlich mit den Original-Routinen des Spiels in einem Emulator nachgeprüft.
 - Jeden Montag gibt jede Firma eine **Wochenmenge** frei, gedacht als 4–9 % ihrer Aktien (nie mehr als die Aktien,
   die du nicht hältst). Das Original rechnet sie in 16 Bit, deshalb gibt eine Firma mit vielen Aktien viel weniger
   frei: A-IV nur 84 bis 639 ihrer 18.500. Mehr kannst du in einer Woche nicht kaufen; Verkäufe füllen die Menge nicht
-  wieder auf.
+  wieder auf. Was niemand gekauft hat, ist am Montag weg: nicht verkaufte Aktien werden nicht übertragen, und hat ein
+  großer Kauf das Wochenangebot aufgebraucht, werden weitere Käufe bis zum nächsten Montag abgelehnt.
+  <Status kind="verified" />
 - Kurse ändern sich **nur um 4:00 an Werktagen**. Tagsüber bekommst du genau den Kurs, den du siehst.
 
 **Kurse**
@@ -50,8 +52,10 @@ zusätzlich mit den Original-Routinen des Spiels in einem Emulator nachgeprüft.
   lang alle Kurse und endet dann. Eine Baisse startet die tägliche Kursroutine mit den Werten des Originals nie (ein
   Fehler beim Lesen ihrer Basiskurse).
 - Während einer Hausse oder Baisse schickt der **Makler jeden Dienstag um 10:00 eine Nachricht**, je Phase einen
-  eigenen Text. In ruhigen Zeiten meldet er sich nur ab und zu, wenn der Konjunkturindex unter 70 liegt; über 130
-  kann stattdessen eine Börsennachricht erscheinen.
+  eigenen Text. In ruhigen Zeiten ruft er nur an etwa einem von vier Dienstagen an: mit einer Warnung, wenn der
+  Konjunkturindex unter 70 liegt, mit einer Crash-Warnung, wenn die Kurse sehr hoch sind, oder mit einer
+  Börsennachricht, wenn der Index über 130 liegt. Ein Testjahr auf Berlin brachte 15 solche Anrufe.
+  <Status kind="verified" />
 - Auch **Nachrichten** bewegen Kurse: Branchenbooms heben die Firmen einer Branche um 2.000 DM, ein Ereignis hebt alle
   Firmen um 1.000 DM, und manche Nachrichten lassen drei bestimmte Firmen springen oder abstürzen.
 
@@ -122,7 +126,9 @@ Zahlung aus den Spielregeln halten ihn nicht auf. Dein Kurs ist niedrig (siehe o
 Anfang an jede Woche die ganze A-IV-Wochenmenge (nur 84–639 Aktien werden frei, 840–6.390 auf dem Bildschirm, und der
 Investor nimmt sich seinen Teil schon am Montag, bevor du handeln kannst): Jede Aktie, die du hältst, kann er nicht
 bekommen, und wenn die freien Aktien aufgebraucht sind, wächst sein Anteil nicht mehr. Auf Moskau und den anderen
-Karten, auf denen er mit 4.000 startet, tu das ab der ersten Woche.
+Karten, auf denen er mit 4.000 startet, tu das ab der ersten Woche. In einem Test auf Moskau brachte der Kauf aller
+freien A-IV-Aktien an jedem Werktag ab Tag 1 den Bestand von 3.000 bis Anfang November auf 9.477 Aktien und stoppte die
+Übernahme endgültig. <Status kind="verified" /> Verkaufst du später A-IV-Aktien, öffnest du die Tür wieder.
 
 Im Remake gibt es auf der Seite *Spieltweaks* **Volle Aktienmengen** (`tweak.full_share_volume`): Jede Firma gibt die
 gedachten 4–9 % frei. Damit kauft aber auch der Investor etwa dreimal so schnell. **Mit diesem Tweak musst du
@@ -182,6 +188,22 @@ Deine eigene Aktie ist die billigste Versicherung im Spiel. Die Hälfte davon, u
   nicht merken, also kommt die Nachricht bei jedem Kauf.
 - **Keine Übernahmeprüfung in einer Woche ohne freie A-IV-Aktien**: Hält der Investor schon alle Aktien, die du nicht
   hältst, entfällt die Prüfung dieser Woche.
+
+## Classic und Modern
+
+Classic spielt die Börse des Originals Bit für Bit: den niedrigen A-IV-Kurs, die 35-%-Gebührenbuchung, die
+gedeckelten Wochenmengen und das Tempo der Übernahme. <Status kind="verified" /> In Modern hat jede Eigenheit ihren
+eigenen Schalter:
+
+| Schalter (System-Menü) | Was er ändert |
+| --- | --- |
+| *Aktien-Basispreise* (*Patches*, nur neues Spiel) | die Kurse bewegen sich um die gedachten Basiswerte, auch A-IV, statt abzusinken |
+| *Verkaufsgebühr Aktien* (*Patches*) | ein Verkauf bucht das 1 %, das er kostet, als Gebühr, nicht 35 % |
+| *Übernahmeprüfung*, *Übernahmewarnung* (*Patches*) | die Montagsprüfung läuft auch in Wochen ohne freie A-IV-Aktien; die Warnschwelle kann nicht überlaufen |
+| *Börse: Prozent-Überlauf* (*Patches*) | Tageskurse teurer Aktien stürzen an einem Haussetag nicht mehr ab |
+| *Börse aktualisieren* (*Patches*) | nach einem Kauf zeigt das Fenster neue Menge, Wert und Gebühr sofort |
+| *Bank immer geöffnet* (*Spielregeln*) | die Börse handelt an jedem Tag zu jeder Stunde |
+| *Volle Aktienmengen*, *Keine Übernahme* (*Spielregeln*) | siehe oben |
 
 ## Offene Fragen
 

@@ -11,8 +11,8 @@ import AtAGlance from '../../../components/AtAGlance.astro';
 import Screenshot from '../../../components/Screenshot.astro';
 
 <AtAGlance>
-- Two straight lines from a point you choose to the map edge: **Euro-TGV** (about 2.6 million DM per block) and
-  **Mag-Lev** (about 4.8 million DM per block), paid in full when you accept.
+- Two straight diagonal lines **from one map edge to the opposite edge**: **Euro-TGV** (about 2.6 million DM per
+  block) and **Mag-Lev** (about 4.8 million DM per block), paid in full when you accept.
 - The line grows **one block per working day**; an obstacle only **pauses** the work until the block is free.
 - At the end you get one 5-car train that can never be sold.
 - **Build an elevated station on the finished line**, or the train never earns anything: both ends are map-edge
@@ -20,14 +20,18 @@ import Screenshot from '../../../components/Screenshot.astro';
 </AtAGlance>
 
 The Project menu offers two Super Projects: a high-speed line (**Euro-TGV**; "Starlight" in
-the manual) and a maglev line (**Mag-Lev**). Both are straight lines from a point
-you choose to the edge of the map, with one special train. <Status kind="verified" /> <Status kind="code" />
+the manual) and a maglev line (**Mag-Lev**). Both are straight diagonal lines across the map, from one edge to the
+opposite edge, with one special train. <Status kind="verified" /> <Status kind="code" />
 
 ## How it works
 
-**Choosing the line.** You pick a start point on the small map and one of two directions. The guideway runs at
-ground level (one level up if the ground is blocked) and carries the track one level higher. The cost estimate updates
-as you move the cursor; ACCEPT books the whole price at once. Once accepted, a project cannot be cancelled. <Status kind="code" /> <Status kind="manual" />
+**Choosing the line.** You choose one of the two diagonal directions and click on the small map: the line is the
+diagonal through that point, and it always starts on the edge of the map and runs to the opposite edge. Near a corner
+it is short, through the middle long. The guideway runs at ground level (one level up if the ground is blocked) and
+carries the track one level higher. Every block of the line must be free of buildings and stations at that height,
+otherwise the site is refused as unsuitable; in a dense city most lines are, and on a new Berlin game only a few start
+points near the corners were accepted. <Status kind="verified" /> The cost estimate is computed when you click;
+ACCEPT books the whole price at once. Once accepted, a project cannot be cancelled. <Status kind="code" /> <Status kind="manual" />
 
 **The cost estimate** has five lines. With *n* = blocks to the map edge, *T* = a terrain sum along the line and
 *L* = a land-price sum along it <Status kind="code" />:
@@ -66,7 +70,8 @@ and with fares at stations. <Status kind="code" />
 
 ## Tips
 
-- **Shorter is much cheaper.** The price is nearly proportional to the blocks to the edge: start close to the edge.
+- **Shorter is much cheaper.** The price is nearly proportional to the length of the line: a diagonal that cuts a
+  corner of the map costs a fraction of one through the middle.
 - **Keep the route clear.** A blocked block halts the work until it is free. Remove your own buildings and track in
   the way before you accept, and remember that the town may build on the route while the line grows.
 - **Accept in a profitable year:** half the price comes back through a lower income tax. <Status kind="code" />

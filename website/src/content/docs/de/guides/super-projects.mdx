@@ -11,8 +11,8 @@ import AtAGlance from '../../../../components/AtAGlance.astro';
 import Screenshot from '../../../../components/Screenshot.astro';
 
 <AtAGlance>
-- Zwei gerade Strecken von einem Punkt deiner Wahl bis zum Kartenrand: **HGV** (etwa 2,6 Millionen DM je Block) und
-  **Schwebebahn** (etwa 4,8 Millionen DM je Block), beim Annehmen voll bezahlt.
+- Zwei gerade, diagonale Strecken **von einem Kartenrand zum gegenüberliegenden**: **HGV** (etwa 2,6 Millionen DM je
+  Block) und **Schwebebahn** (etwa 4,8 Millionen DM je Block), beim Annehmen voll bezahlt.
 - Die Strecke wächst **einen Block je Werktag**; ein Hindernis **unterbricht** die Arbeit nur, bis der Block frei ist.
 - Am Ende bekommst du einen Zug mit 5 Wagen, der sich nie verkaufen lässt.
 - **Bau einen Hochbahnhof an die fertige Strecke**, sonst verdient der Zug nie etwas: Beide Enden sind Portale am
@@ -20,15 +20,19 @@ import Screenshot from '../../../../components/Screenshot.astro';
 </AtAGlance>
 
 Das Projekt-Menü bietet zwei Super-Projekte: eine Schnellfahrstrecke (**HGV**; in der englischen Fassung *Euro-TGV*,
-im Handbuch „Starlight“) und eine Magnetbahn (**Schwebebahn**, englisch *Mag-Lev*). Beide sind gerade Strecken von
-einem Punkt deiner Wahl bis zum Kartenrand, mit je einem Sonderzug. <Status kind="verified" /> <Status kind="code" />
+im Handbuch „Starlight“) und eine Magnetbahn (**Schwebebahn**, englisch *Mag-Lev*). Beide sind gerade, diagonale
+Strecken quer über die Karte, von einem Rand zum gegenüberliegenden, mit je einem Sonderzug. <Status kind="verified" /> <Status kind="code" />
 
 ## So funktioniert es
 
-**Strecke wählen.** Du wählst einen Startpunkt auf der kleinen Karte und eine von zwei Richtungen. Der Fahrweg liegt auf
-Bodenhöhe (eine Ebene höher, wenn der Boden belegt ist) und trägt das Gleis eine Ebene darüber. Der Kostenvoranschlag
-ändert sich mit dem Mauszeiger; ANNEHMEN bucht den ganzen Preis auf einmal. Ein angenommenes Projekt lässt sich nicht
-mehr abbrechen. <Status kind="code" /> <Status kind="manual" />
+**Strecke wählen.** Du wählst eine der beiden Diagonalrichtungen und klickst auf die kleine Karte: die Strecke ist die
+Diagonale durch diesen Punkt, und sie beginnt immer am Kartenrand und läuft bis zum gegenüberliegenden Rand. Nahe einer
+Ecke ist sie kurz, durch die Mitte lang. Der Fahrweg liegt auf Bodenhöhe (eine Ebene höher, wenn der Boden belegt ist)
+und trägt das Gleis eine Ebene darüber. Jeder Block der Strecke muss auf dieser Höhe frei von Gebäuden und Bahnhöfen
+sein, sonst wird der Standort als ungeeignet abgelehnt; in einer dichten Stadt gilt das für die meisten Strecken, und in
+einem neuen Berlin-Spiel wurden nur wenige Startpunkte nahe den Ecken angenommen. <Status kind="verified" /> Der
+Kostenvoranschlag wird beim Klick berechnet; ANNEHMEN bucht den ganzen Preis auf einmal. Ein angenommenes Projekt lässt
+sich nicht mehr abbrechen. <Status kind="code" /> <Status kind="manual" />
 
 **Der Kostenvoranschlag** hat fünf Zeilen. Mit *n* = Blöcke bis zum Kartenrand, *T* = eine Geländesumme entlang der
 Strecke und *L* = eine Landpreissumme entlang der Strecke <Status kind="code" />:
@@ -68,7 +72,8 @@ Zug: durch Portale und mit Fahrgeld an Bahnhöfen. <Status kind="code" />
 
 ## Tipps
 
-- **Kürzer ist viel billiger.** Der Preis wächst fast genau mit den Blöcken bis zum Rand: beginne nah am Rand.
+- **Kürzer ist viel billiger.** Der Preis wächst fast genau mit der Länge der Strecke: eine Diagonale, die eine Ecke
+  der Karte abschneidet, kostet einen Bruchteil einer Strecke durch die Mitte.
 - **Halte die Strecke frei.** Ein belegter Block hält die Arbeit an, bis er frei ist. Räume eigene Gebäude und Gleise
   vor dem Annehmen weg, und denk daran, dass die Stadt während des Baus auf der Strecke bauen kann.
 - **Nimm in einem Gewinnjahr an:** die Hälfte des Preises kommt über die niedrigere Einkommensteuer zurück. <Status kind="code" />

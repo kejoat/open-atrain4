@@ -40,6 +40,20 @@ emulator.
 - **Land under the map's own roads and railways** (also under its station track) can be bought, but it adds **nothing**
   to the price: a selection of only such cells costs the minimum of 1,250 DM. Track you built yourself already makes
   the land under it yours. <Status kind="verified" />
+- **Fields and town houses cost the plain land price.** The price depends on the district, not on what stands on the
+  cell: in one district of Berlin open soil, a field and a town house each cost 7,500 DM. A house can be bought only
+  inside a rectangle that **starts on buyable land** (a click that starts on the house buys nothing); it is torn down
+  and becomes your land. Water cannot be bought. <Status kind="verified" />
+
+**The land tool**
+
+- The first click starts a rectangle, the second click (on the same or another cell) buys it. The game clock stands
+  still while the tool is open. <Status kind="verified" />
+- **The price box lies until you click** (a quirk of the original): while you only point at a cell it shows four
+  times the cell's land value, 12,000 DM over free soil, a field and even over land you already own, where a purchase
+  books 7,500 DM, 7,500 DM and nothing. After the first click it shows exactly what the purchase will book.
+  <Status kind="verified" /> Classic keeps this; Modern shows the real price while you point (coming in the next
+  version).
 
 **Building on land**
 
@@ -91,6 +105,16 @@ you never buy a cell. Como at the start: 2,171 / 6,086 / 7,423 / 704.
 <Advisor who="planner" title="Planner's note">
 Land is cheap shelf space, nothing more. Put it where trains unload material, and let the city do the rest.
 </Advisor>
+
+## Classic and Modern
+
+Coming in the next version of the remake, both on the *Gameplay tweaks* page and off by default (Modern only):
+
+- **Surcharge on used land** (group *Economy*): a field or a town house costs extra on top of the land price (by
+  default +25 % for a field and +50 % for a house), so clearing the town is no longer as cheap as open land.
+- **Demolish the town** (group *Construction*): the demolish tool also removes town houses, fields, factories and big
+  towers that are not yours, for their land price plus the removal. For houses and fields the land tool stays the
+  cheaper way; the switch mainly helps with factories and towers.
 
 ## Myths and quirks
 

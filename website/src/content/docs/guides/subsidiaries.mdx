@@ -63,7 +63,8 @@ yard is full. That is at most about 130,000 DM a year: a factory is infrastructu
 Every month the game values each subsidiary. The value is a **base value per category** that rises a little with
 this fiscal year's business and falls back on 1 April. The **economic phase** moves all values: −25 % in a
 recession, −10 % in middle times, +20 % in a boom. Houses and villas are different: their value is in direct
-proportion to the economy index. The Subsidiaries window shows the value as "ASSESSED VALUE". It counts in your assets and
+proportion to the economy index. On Berlin the index fell from 131 to 35 within six weeks, and houses and villas lost
+four fifths of their value while the other kinds kept theirs. <Status kind="verified" /> The Subsidiaries window shows the value as "ASSESSED VALUE". It counts in your assets and
 **5 % of it is wealth tax every year**.
 
 Value of a **new** building, economy index 131 (computed from the code's formula, in million DM):
@@ -101,8 +102,8 @@ Value of a **new** building, economy index 131 (computed from the code's formula
 - A sold **factory is torn down**; every other building stays on the map, belongs to nobody and may be offered to you
   again later.
 - An office tower that is still being built cannot be sold.
-- **Sales limit:** at most economy index / 3 + 10 sales in a row (53 at index 131); the count drops by 3 on the 1st
-  of every month.
+- **Sales limit:** at most economy index / 3 + 10 sales in a row (53 at index 131, 21 at index 35); the count drops
+  by 3 on the 1st of every month. <Status kind="verified" />
 
 <Screenshot shot="g-subsidiaries-table" scale={1} alt="The upper half of the SUBSIDIARY window: the table of your own subsidiaries with total sales, profit this term, change, assessed value and broker's commission, plus the SITE/POINT buttons." caption="The upper half of the Subsidiaries window lists what you own in the chosen category (here FACTORY, and none are owned yet): total sales, profit this term, assessed value and the broker's commission per entry." />
 
@@ -163,6 +164,13 @@ stations, then buy the best pieces.
   the economy, not from what it actually earned. That is why a portfolio like Como's start (366 buildings,
   1.2 billion DM) can tax you into bankruptcy ([finances](/open-atrain4/guides/finances/#taxes)).
 - **The buy check asks for 105 %, the buy takes 100 %**: the commission is booked as a fee but already part of the
-  value.
+  value. <Status kind="verified" />
+- **The start greeting moves your first subsidiaries.** The secretary's greeting at the first new game after starting
+  the original is longer than its memory slot, and the end of the text overwrites the map positions of your first
+  subsidiaries. On Moscow the two factories you own at the start "move": the site view shows city blocks instead of
+  the factory, and the next save keeps the wrong positions. Later new games in the same session are not affected.
+  <Status kind="verified" /> The take-over offer in the stock exchange is long enough to do the same.
+  <Status kind="code" /> Classic keeps this bug; the remake's patch *Message overflow* (*System → Patches*) keeps
+  every subsidiary where it is.
 
 How much material each building needs: [material per building](/open-atrain4/guides/passengers-and-freight/#how-it-works-freight).

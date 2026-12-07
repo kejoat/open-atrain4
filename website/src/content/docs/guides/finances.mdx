@@ -62,6 +62,9 @@ The fiscal year runs from **1 April to 31 March**. New game: every map starts wi
 - Land and share **sales are not income**: their gains are tax-free (the manual says 50 %; the code books nothing).
   A subsidiary sale is income for its whole price.
 - The tax is subtracted without any check. If it is larger than your cash, you are **bankrupt** within the same hour.
+  Tried in the original on Berlin: with 4 million DM cash the game was lost on 1 June at 9:00. <Status kind="verified" />
+- A new game already has a bill waiting: it is fixed from the start balance sheet. Each
+  [scenario page](/open-atrain4/scenarios/) lists the first bill of its map (Berlin 4.1 million DM, Como 62 million).
 
 **What the wealth tax costs per year**
 
@@ -97,7 +100,7 @@ event can close the bank for a while. (The manual says 9 to 17.) <Status kind="c
 | terms | 1, 2 or 3 years <Status kind="verified" /> |
 | interest rate | economy index × 7 / 100, clamped to 6–14 % (+5 points while a surcharge news runs); fixed for the loan's life |
 | interest payment | the whole interest (amount × rate × years) is deducted **up front**: you receive amount − interest |
-| maximum | 70 % of your assets (*AKTIVA*, cash included) minus the loans you already have <Status kind="verified" /> |
+| maximum | 70 % of your assets (*AKTIVA*, cash included) minus the loans you already have, from the balance sheet of the last recompute (midnight, or when you open the *Report*): cash earned during the day counts the next day <Status kind="verified" /> |
 | rich companies | no loans at all while your cash is above 10 billion DM |
 | number of loans | at most 5 at the same time (CD versions) |
 | repayment | the **full amount in one go** on the due date at 11:00 (reminder 14 days before); no instalments, no early repayment <Status kind="verified" /> |
@@ -144,7 +147,9 @@ At every full hour the game checks <Status kind="code" />:
 - Only **cash** counts for the win, not assets. For the final step sell shares and subsidiaries.
 - Cash can never go above 20 billion DM (bookings stop there), but you win at 19 billion first.
 - Messages congratulate you when cash passes 1, 5, 10, 15 and 17 billion DM, and when your track reaches 200, 500,
-  1,000 and 2,000 pieces.
+  1,000 and 2,000 pieces. When cash falls again, the level drops back (with a margin), so the message can come again.
+- After the win the newspaper names you the world's number one; then a picture shows an ID and a code, and its OK
+  ends the game. <Status kind="verified" />
 - The scenario descriptions set goals in words only. The code has **no scenario goals**: the scenario number only
   changes the start (your share of your own company, the outside investor). <Status kind="code" />
 - Negative cash is never allowed to last: a tax or loan repayment that pushes cash below zero ends the game within
@@ -169,6 +174,22 @@ The switch *Cash up to 9,999 TN DM* goes much further: your cash can grow to 9,9
 21,474,836,470 DM, so they stay valid. A money field that is too short for a number shows it rounded down in whole
 billions or trillions, for example `12,345 BN` or `1,234 TN` (the full number while it fits). A year above 999 or more
 vehicles and stations would need a new save format and are not planned.
+
+### More money switches (remake)
+
+The *Gameplay tweaks* page (group *Economy*, Modern only) has more switches for money. Classic plays the original's
+rules.
+
+| Switch | What changes |
+| --- | --- |
+| *Bank always open* | bank and stock exchange open every day at every hour (a news closure still applies) |
+| *No tax* | the 1 June payment is skipped |
+| *Monthly payment* | a fixed amount on day 1 of every month at 0:00; it is not income, so it is not taxed <Status kind="verified" /> |
+| *Start capital* | a new game starts with your amount (up to 10 billion DM) instead of 125 million; the first day's bookings still come on top (500 million DM gave 499,998,480 DM on Berlin) <Status kind="verified" /> |
+| *Higher loan limit* | the limit is a percentage of your assets that you choose, instead of 70 % |
+
+The *Patches* page fixes the money quirks below one by one: *Tax kept on load*, *Loans due 29 February* and *No
+milestone marker*, among others.
 
 ## Surprise costs
 
@@ -214,10 +235,14 @@ interest and dividends). <Status kind="manual" />
 - **"The tax estimate appears on 1 March"** (manual): the amount is fixed on 1 April. <Status kind="code" />
 - **The 29 February loan:** a loan taken on 29 February gets a due date of 29 February in a year that has none, so it
   is **never repaid** (it stays in your liabilities). Leap years are the years divisible by 4 (no century rule). Read
-  from the code, not yet tried in the game. <Status kind="code" />
+  from the code, not yet tried in the game. <Status kind="code" /> The remake's patch *Loans due 29 February* repays
+  it on 28 February.
 - **Saving on 1 June:** loading a save whose date is outside April and May sets the tax still due to 0, and a loaded
   game always continues at the next full hour without that hour's jobs. A game saved on 1 June before 9:00 and loaded
-  again therefore skips that year's tax. Tried in the game. <Status kind="verified" />
+  again therefore skips that year's tax. Tried in the game. <Status kind="verified" /> The remake's patch *Tax kept on
+  load* charges it.
+- **An unpaid bill resets the milestones:** a tax or loan repayment that cash cannot cover sets the cash milestone
+  level back to 4, so the congratulations can come again (patch *No milestone marker*). <Status kind="verified" />
 - **Share sales lower your taxes:** selling shares books 35 % of the sale value as a fee expense although you only
   pay 1 %. See [stock market](/open-atrain4/guides/stock-market/). <Status kind="code" />
 

@@ -42,6 +42,21 @@ einem Emulator nachgeprüft.
 - **Land unter den Straßen und Gleisen der Karte** (auch unter ihren Bahnhofsgleisen) lässt sich kaufen, kostet aber
   **nichts** extra: eine Auswahl nur aus solchen Feldern kostet das Minimum von 1.250 DM. Gleise, die du selbst baust,
   machen das Land darunter ohnehin zu deinem. <Status kind="verified" />
+- **Felder und Stadthäuser kosten den einfachen Grundstückspreis.** Der Preis hängt vom Viertel ab, nicht davon, was
+  auf dem Feld steht: in einem Viertel von Berlin kosteten freier Boden, ein Feld und ein Stadthaus je 7.500 DM. Ein
+  Haus lässt sich nur in einem Rechteck kaufen, das **auf kaufbarem Land beginnt** (ein Klick, der auf dem Haus
+  beginnt, kauft nichts); es wird abgerissen und wird dein Land. Wasser lässt sich nicht kaufen.
+  <Status kind="verified" />
+
+**Das Grundstückswerkzeug**
+
+- Der erste Klick beginnt ein Rechteck, der zweite Klick (auf dasselbe oder ein anderes Feld) kauft es. Die Spieluhr
+  steht still, solange das Werkzeug offen ist. <Status kind="verified" />
+- **Das Preisfeld stimmt erst nach dem Klick** (eine Eigenheit des Originals): zeigst du nur auf ein Feld, steht dort
+  der vierfache Grundstückswert, 12.000 DM über freiem Boden, einem Feld und sogar über eigenem Land, wo ein Kauf
+  7.500 DM, 7.500 DM und nichts bucht. Nach dem ersten Klick zeigt es genau, was der Kauf bucht.
+  <Status kind="verified" /> Classic behält das; Modern zeigt schon beim Zeigen den echten Preis (kommt in der
+  nächsten Version).
 
 **Bauen auf dem Land**
 
@@ -95,6 +110,18 @@ Durchlauf bekommen hat**. EIGEN ist also nicht „dein Land“, sondern eine Zä
 Bauland ist billige Regalfläche, nicht mehr. Leg es dorthin, wo Züge Material abladen, und lass die Stadt den Rest
 machen.
 </Advisor>
+
+## Classic und Modern
+
+In der nächsten Version des Remakes kommen zwei Schalter auf der Seite *Spielregeln*, beide standardmäßig aus und nur
+in Modern:
+
+- **Aufpreis bebautes Land** (Gruppe *Wirtschaft*): ein Feld oder ein Stadthaus kostet zusätzlich zum
+  Grundstückspreis (standardmäßig +25 % für ein Feld und +50 % für ein Haus), sodass das Räumen der Stadt nicht mehr so
+  billig ist wie freies Land.
+- **Stadt abreißen** (Gruppe *Bau*): das Abreißwerkzeug entfernt auch Stadthäuser, Felder, Fabriken und große Türme,
+  die dir nicht gehören, für ihren Grundstückspreis plus den Abriss. Für Häuser und Felder bleibt das
+  Grundstückswerkzeug der billigere Weg; der Schalter hilft vor allem bei Fabriken und Türmen.
 
 ## Mythen und Eigenheiten
 

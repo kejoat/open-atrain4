@@ -112,9 +112,14 @@ teurer im Betrieb. <Status kind="code" />
   <Status kind="code" /> <Status kind="manual" />
 - Laut Handbuch sind Einschienenbahnen teuer im Unterhalt; im Code zahlen sie dieselben 10 DM je Wagen und 10 Blöcke
   wie jeder Zug. <Status kind="code" />
-- **Ein Bus lässt sich nicht verkaufen, solange deine Kasse unter seinem Verkaufswert liegt.** <Status kind="code" />
+- **Ein Bus lässt sich nicht verkaufen, solange deine Kasse unter seinem Verkaufswert liegt.** <Status kind="verified" />
+  Der billigste Bus kostet 31.250 DM und bringt beim Verkauf 18.750 DM. Der Remake-Patch *Bus verkaufen ohne Kasse*
+  hebt die Prüfung auf.
 - **Die Gebühr fürs Entfernen richtet sich nach dem in der Liste gewählten Fahrzeug,** nicht nach dem angeklickten.
-  Wähle einen kurzen, billigen Zug aus, bevor du einen teuren vom Netz nimmst. <Status kind="code" />
+  Wähle einen kurzen, billigen Zug aus, bevor du einen teuren vom Netz nimmst. <Status kind="code" /> Der Patch
+  *Abbaugebühr Fahrzeug* berechnet die Gebühr des entfernten Fahrzeugs, einmal.
+- **Eine Stadt ohne Menschen zahlt nichts.** Auf einer Karte ohne Einwohner (die Kaiman-Inseln zu Beginn) bekommt
+  ein Zug keine Fahrgäste und verdient gar nichts. <Status kind="verified" />
 - Die Einsteigekosten von Bussen landen im Bericht bei den Zugausgaben. <Status kind="code" />
 - Laut Handbuch darf ein Zug nicht auf einen Bahnsteig gestellt werden; der Code erlaubt das Aufstellen auf Bahnhofsgleis.
   <Status kind="code" />

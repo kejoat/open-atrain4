@@ -1,0 +1,142 @@
+---
+title: "Tunnel, Brücken & S-Bahn: so baust du sie"
+description: "Schritt für Schritt: warum eine Brücke eine Hochstrecke fortsetzen muss, wie das Tunnelwerkzeug beide Enden eines Tunnels findet, wo eine Einschienenbahn beginnen darf, und was das Preisfeld beim Ziehen zeigt."
+sidebar:
+  order: 28
+  label: "Tunnel, Brücken & S-Bahn"
+---
+
+import Status from '../../../../components/Status.astro';
+import AtAGlance from '../../../../components/AtAGlance.astro';
+import Screenshot from '../../../../components/Screenshot.astro';
+
+<AtAGlance>
+- **Brücke:** sie beginnt nicht am Boden und nicht auf dem Wasser: sie **setzt eine Hochstrecke fort**. Klick auf das
+  Ende des Hochgleises und zieh dann über das Wasser.
+- **Tunnel:** zuerst die Ebene wählen, **auf** den Hügel klicken und eine Richtung zeigen: das Spiel findet beide Enden
+  selbst, höchstens 31 Blöcke vom Klick entfernt.
+- **Einschienenbahn:** nur vom **fünften Gleis eines zweimal erweiterten großen Hochbahnhofs** oder von
+  S-Bahn-Gleis aus.
+- Brückenblöcke über normalem Land werden **übersprungen und nicht bezahlt**; ein Tunnel, den du nicht ganz bezahlen
+  kannst, wird **nicht gebaut**.
+</AtAGlance>
+
+Alle drei Werkzeuge stehen links im Menü **Projekt**: *Tunnel*, *Brücke* und *S-Bahn*. Ihre Preise je Block und
+Ebene stehen auf der [Gleis-Seite](/open-atrain4/de/guides/track/), die Ebenen selbst unter
+[Ebenen & Höhen](/open-atrain4/de/guides/levels/).
+
+<Screenshot shot="g-track-project" scale={2} alt="Das Untermenü PROJEKT mit den Werkzeugen Tunnel, Brücke, Flughafen, Hafen und S-Bahn, darunter die Superprojekte." caption="Das Projekt-Menü: Tunnel, Brücke und S-Bahn sind Werkzeuge, die du wählst, bevor du auf der Karte ziehst." />
+
+## Brücken
+
+**Die Regel in einem Satz:** eine Brücke setzt eine **Hochstrecke** fort. Sie beginnt am Ende eines Hochgleises und
+führt über Boden, der tiefer liegt als normal (Wasser oder ein Tal). <Status kind="verified" />
+
+1. **Bis ans Ufer hochbauen.** Gleis- oder Straßenwerkzeug, ein Steigungssymbol: ein Klick baut eine Steigung eine
+   Ebene hinauf. Auf dieser Höhe mit dem geraden Stück weiterbauen, bis der letzte Block der Strecke auf dem letzten
+   Landblock am Ufer steht. Die Kartenansicht muss diese Ebene zeigen (Ebenen-Fenster; L12 zeigt alles).
+2. **Die Brücke wählen.** *Projekt → Brücke*, dann die Gleisbrücke (oberes Bild) oder die Straßenbrücke (unteres
+   Bild). Eine Gleisbrücke setzt nur Gleis fort, eine Straßenbrücke nur Straße.
+3. **Auf das Ende des Gleises selbst klicken,** nicht auf den Boden unter dem letzten Pfeiler. Hochgleis wird eine
+   Ebene (16 Bildpunkte) über seinem Block gezeichnet. Ein Klick auf den Boden, auf das Wasser oder mit einer Ansicht
+   unter der Strecke bringt die Warnung des Bauleiters, dass eine Brücke erhöht und über dem Wasser sein muss.
+4. **Die Maus über das Wasser bewegen** und noch einmal klicken. Gleisbrücken gehen in alle 8 Richtungen,
+   Straßenbrücken nur entlang der 4 Rasterachsen. Das Preisfeld zeigt den Preis der ganzen Strecke.
+5. **Am anderen Ufer** vom Brückenende aus mit Hochgleis weiterbauen und mit Steigungen hinunter.
+
+Was gebaut wird <Status kind="verified" />:
+
+- Brückenblöcke entstehen nur über tiefem Boden (Wasser, Täler). Blöcke über normalem Land werden ohne Meldung
+  übersprungen, auch der angeklickte Landblock. Sie werden **nicht bezahlt**: das Preisfeld rechnet sie mit, die
+  Abbuchung lässt sie weg.
+- Pfeiler stehen unter zwei von drei Blöcken. Ein Block Wasser genügt; eine Höchstlänge gibt es nicht.
+
+<Screenshot shot="g-bridge-river" scale={1} alt="Ein Ausschnitt der Berlin-Karte: ein Fluss quert das Bild, zwei Hochstraßen auf Pfeilern führen auf Brücken zwischen Bürotürmen und Häusern darüber." caption="Berlin zu Spielbeginn: Hochstraßen überqueren den Fluss auf Brücken. Jede setzt eine Hochstrecke am Ufer fort." />
+
+**Classic und Modern.** Classic zeigt die Warnung des Originals. Modern erklärt die Regel mit eigenen Worten: Brücken
+beginnen am Ende einer Hochstrecke, oben auf das Streckenende klicken (kommt in der nächsten Version).
+
+## Tunnel
+
+Der Tunnel läuft **genau auf der Ebene, die du im Ebenen-Fenster wählst**, gerade durch den Hügel.
+<Status kind="verified" />
+
+1. *Projekt → Tunnel*, das Gleis- oder das Straßenbild wählen.
+2. **Die Ebene wählen** im Ebenen-Fenster. Der Hügel über dieser Ebene erscheint aufgeschnitten (dunkel); der Boden,
+   wo der Tunnel herauskommt, sieht noch normal aus. In der normalen Ansicht (L12) lehnt das Werkzeug ab.
+3. **Auf den Hügel klicken**, auf einen Block, der über die gewählte Ebene hinausragt. Die Maus ein wenig entlang einer
+   der vier Rasterachsen bewegen und noch einmal klicken. Nur die **Richtung** zählt: das Spiel sucht vom angeklickten
+   Block aus in beide Richtungen den ersten Block, dessen Boden nicht über der Tunnelebene liegt, höchstens
+   **31 Blöcke** weit, und baut den ganzen Tunnel zwischen diesen beiden Enden.
+4. Der Preis erscheint, während du die Maus bewegst.
+
+| Göteborg, der große Hügel in der Mitte (neues Spiel) | Ergebnis |
+| --- | --- |
+| L01, 28 Blöcke | gebaut für 91.125.040 DM |
+| L02, 40 Blöcke | abgelehnt: 263.250.080 DM sind mehr als die 125 Mio. DM eines neuen Spiels |
+
+Das Werkzeug lehnt ab (es wird nichts gebaut), wenn du vor den Hügel klickst (der angeklickte Block ist schon ein
+Ende), wenn ein Ende mehr als 31 Blöcke entfernt wäre oder der Weg die äußeren 8 Reihen oder Spalten der Karte
+erreicht, wenn die Ebene unter dem umgebenden Boden liegt (es gibt gar kein Ende), und wenn dein Bargeld nicht den
+**ganzen** Preis deckt. <Status kind="verified" />
+
+:::tip
+Ein Tunnelblock kostet so viel wie 1.350 normale Blöcke auf derselben Ebene, und jede Ebene tiefer oder höher
+vervielfacht das noch einmal ([Preise](/open-atrain4/de/guides/track/)). Nimm die niedrigste Ebene, die noch durch
+den Hügel führt, und vergleich den Preis mit einer Strecke aus Steigungen darüber.
+:::
+
+**Einfachere Tunnel (Remake, Modern, kommt in der nächsten Version).** Der Schalter *Einfachere Tunnel* unter
+*Spielregeln* lässt dich vor dem Hügel ansetzen und durch ihn hindurchziehen, ohne die Grenze von 31 Blöcken, in der
+normalen Ansicht auf der Bodenebene des Startblocks. Classic behält das Werkzeug des Originals.
+
+## Einschienenbahn (S-Bahn)
+
+Die Einschienenbahn (*Projekt → S-Bahn*) kostet **1.250.000 DM je Bauvorgang**, egal wie lang. Strecken sind gerade,
+haben keine Steigungen und keine Weichen und bleiben auf der Ebene, auf der sie beginnen. <Status kind="code" />
+
+**Wo sie beginnen darf** (an den Routinen des Originals geprüft) <Status kind="code" />:
+
+- auf vorhandenem S-Bahn-Gleis, oder
+- auf **Bahnsteig 5**, dem fünften Gleis eines **zweimal erweiterten großen Hochbahnhofs**, mit freier Luft auf dieser
+  Ebene.
+
+Überall sonst lehnt der Bauleiter ab: auf freiem Land mit einem allgemeinen „nicht möglich“, auf einem anderen Gleis
+eines Bahnhofs mit dem Hinweis, dass die S-Bahn an Bahnsteig 5 anzuschließen ist, und zu tief oder ohne freie Luft mit
+der Brücken-Warnung.
+
+**Was ein Bauvorgang macht**
+
+- **Entlang** von Bahnsteig 5 gezogen, werden die fünf Bahnhofsblöcke zu S-Bahn-Gleis; hinter dem Bahnhofsende legt
+  er neues S-Bahn-Gleis.
+- **Quer** über einen Bahnhof gezogen, wird nur der eine gekreuzte Block von Bahnsteig 5 umgebaut; die anderen Gleise
+  bleiben.
+- Ein S-Bahn-Zug hält an jedem Bahnhofsgleis, auf dem er steht, und wird wie ein Zug bezahlt
+  ([Fahrgäste](/open-atrain4/de/guides/passengers-and-freight/)).
+
+**Eigenheiten des Originals** <Status kind="code" />:
+
+- Nur Bahnhöfe in zwei der vier Ausrichtungen können eine Strecke beginnen. Ein Bahnhof in einer der beiden anderen
+  kann es nicht; eine Strecke, die von anderswo an seinem fünften Gleis entlang gezogen wird, baut dieses Gleis um.
+- **Verkleinern** (von der zweiten Erweiterung zurück auf die erste) oder **Abreißen** des Bahnhofs macht aus dem
+  S-Bahn-Gleis auf Bahnsteig 5 normales Gleis: die Strecke ist dort unterbrochen, und ein S-Bahn-Zug darauf steckt fest.
+- Auf S-Bahn-Gleis lässt sich kein Bahnhof bauen.
+
+**Classic und Modern.** Modern erklärt die Startregel in einer eigenen Meldung; mit dem Schalter *S-Bahn an jedem
+Gleis* (*Spielregeln*, standardmäßig aus) darf eine Strecke an den Bahnsteigen 1 bis 5 eines Hochbahnhofs beginnen.
+Bahnsteig 1 ist die eigene Gleisstrecke des Bahnhofs; baust du ihn um, ist diese Strecke unterbrochen. In Modern
+bleibt S-Bahn-Gleis in einem Bahnhof auch dann S-Bahn-Gleis, wenn der Bahnhof verkleinert oder abgerissen wird (alles
+kommt in der nächsten Version).
+
+## Das Preisfeld beim Ziehen
+
+Das Feld im Werkzeugfenster sagt dir, was das Spiel abbuchen wird <Status kind="verified" />:
+
+| Moment | Gerade Werkzeuge (Gleis, Straße, Tunnel, Brücke, S-Bahn) | Steigungssymbole |
+| --- | --- | --- |
+| Werkzeug gerade geöffnet, Maus bewegt sich | leer | „−“, bis die Maus auf einer gültigen Steigungsstelle steht |
+| nach dem ersten Klick | der Preis eines Blocks, dann der ganzen Strecke, während du die Maus bewegst | |
+| nach einer Strecke (gebaut, abgelehnt oder abgebrochen) | „−“ bis zum nächsten Klick | |
+
+Eine Strecke brichst du ab, indem du ihren Anfang noch einmal anklickst. Solange ein Bauwerkzeug offen ist, steht die
+Spieluhr still ([Zeit](/open-atrain4/de/guides/time/#fenster-die-die-uhr-anhalten)).

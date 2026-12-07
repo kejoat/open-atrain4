@@ -10,7 +10,7 @@ import Status from '../../../components/Status.astro';
 import Screenshot from '../../../components/Screenshot.astro';
 
 You lay track by clicking a start block, moving the mouse in a straight line and clicking again. The game then walks
-the line block by block. All prices on this page come from the price rule in the code, which we checked against the
+the line block by block on one level ([levels & heights](/open-atrain4/guides/levels/)). All prices on this page come from the price rule in the code, which we checked against the
 original routine on tens of thousands of random cases. <Status kind="code" /> Pictures and tool names are in the
 [catalogue](/open-atrain4/catalogue/track-and-roads/).
 
@@ -37,10 +37,14 @@ the land under it (only a few DM per block). The level multiplies both <Status k
 | 2nd above ground | × 2 | 200,000 DM |
 | *n*-th above ground | × *n* | *n* × 100,000 DM |
 
-**Removing** costs one fifth of the building price and refunds nothing. The land stays yours. <Status kind="code" /> <Status kind="manual" />
+**Removing** costs one fifth of the building price plus the land charge once more, and refunds nothing. Two blocks of
+ground rail that cost 5,180 DM on Berlin (5,000 + 180 for the land) cost 1,180 DM to remove. The land stays yours.
+<Status kind="verified" />
 
-**Booking.** Blocks the drag cannot change (for example because a vehicle stands there) are left out and not paid
-for. <Status kind="code" />
+**Booking.** You pay only for the blocks that are actually laid: the shown price × built blocks ÷ blocks walked.
+Blocks the drag cannot change (a building, water, rough ground, a vehicle standing there) are skipped without a
+message. On the Cayman Islands a 25-block drag laid 9 blocks and charged 9/25 of the shown price.
+<Status kind="verified" />
 
 **Directions.** Rail runs in 8 directions; roads only along the 4 grid axes (no diagonal roads). Curves are built
 from short straight pieces. <Status kind="code" /> <Status kind="manual" />
@@ -63,7 +67,8 @@ car. Buses never enter a closed crossing and wait. Monorails do not use crossing
 
 **Bridges** exist only where the ground lies lower than normal (water, valleys), at least one level above the ground.
 Bridge blocks over ordinary ground are skipped without a message. Pillars stand under two of every three bridge
-blocks. Ordinary rail or road cannot cross such low ground. <Status kind="code" />
+blocks. Ordinary rail or road cannot cross such low ground. <Status kind="code" /> A bridge continues an elevated
+line: [how to build one](/open-atrain4/guides/tunnels-and-bridges/#bridges).
 
 **Building a bridge, step by step.** A bridge never starts on the ground: it continues an elevated line.
 <Status kind="code" /> <Status kind="verified" />
@@ -139,6 +144,8 @@ track into ordinary rail, which cuts the line, and a station cannot be built ont
 monorail track stays when the station shrinks or goes, and a station can be built onto a straight monorail line on
 level 4 or higher: its first platform is then monorail track. <Status kind="code" />
 
+More on tunnels, bridges and the monorail, step by step: [tunnels and bridges](/open-atrain4/guides/tunnels-and-bridges/).
+
 **Your own map-edge portals (remake, Modern only).** Many maps have just one single-track connection to the outside, so
 a train leaving and one coming in at the same time get in each other's way. The remake's *Gameplay tweaks* page has
 **Own map-edge portals** (`tweak.player_portals`, off by default). With it on, a rail drag that ends (or starts) on a
@@ -190,6 +197,9 @@ original picture.
 
 - **A slope is paid even if nothing gets built:** the full price is booked once the click passes its checks.
   <Status kind="code" />
+- **A full track list still charges.** A map can hold at most 1,023 different combinations of track pieces on the
+  levels of one block. When the list is full, a drag that needs a new combination leaves those blocks as they were,
+  without a message, but still charges them. The remake does the same in Classic and Modern. <Status kind="verified" />
 - **A huge tunnel can pay you.** The booking multiplies the price by the number of built blocks in 32 bits; once
   price (in tens of DM) × blocks passes about 2.1 billion, the result turns negative and the game adds money instead
   of taking it. You need the whole (enormous) price in cash first. <Status kind="code" />

@@ -87,6 +87,8 @@ export default defineConfig({
 							'guides/passengers-and-freight',
 							'guides/schedules',
 							'guides/track',
+							'guides/levels',
+							'guides/tunnels-and-bridges',
 							'guides/super-projects',
 						]),
 						sub('City & business', 'Stadt & Geschäft', [

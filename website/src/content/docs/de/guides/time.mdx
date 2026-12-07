@@ -37,6 +37,11 @@ Der **Schnelllauf** (Sanduhr-Symbol) stellt das Tempo auf das Maximum, bis du ih
 keine Befehle geben. Laut Handbuch beendet ihn ein Rechtsklick; der Code reagiert auch auf Esc.
 <Status kind="manual" /> <Status kind="code" />
 
+**Jeder Start beginnt mit voller Geschwindigkeit.** Das Original stellt das Tempo bei jedem Programmstart auf das
+Maximum (80); was du dann unter *Spieltakt* einstellst, bleibt über neue Spiele und Ladevorgänge erhalten, bis du
+beendest. <Status kind="verified" /> Ein frisches Spiel rast also, bis du das Tempo senkst. Das Remake startet künftig
+ebenfalls mit 80 (kommt in der nächsten Version).
+
 <Screenshot shot="g-clock-bar" scale={2} alt="Die Uhrleiste oben rechts im Kartenbildschirm: Wochentag, Tag, Monat, das Wort JAHR mit der Jahreszahl und die Uhrzeit mit AM oder PM." caption="Die Uhrleiste des Kartenbildschirms: Wochentag, Tag und Monat, Jahr und Stunde." />
 
 <Screenshot shot="g-speed-window" scale={2} alt="Das Fenster GESCHWINDIGKEIT unter dem Systemmenü: ein Schieber mit den Marken LANGSAM, M und SCHNELL und Pfeilen an beiden Enden." caption="Das Geschwindigkeitsfenster des Systemmenüs: ein Schieber von langsam über die mittlere Marke bis schnell, mit einem Pfeil an jedem Ende." />
@@ -48,7 +53,9 @@ Eingabeschleife **innerhalb eines einzigen Takts**: die Simulation steht, bis du
 
 Laut Handbuch halten diese die Uhr an: das *System*-Menü, die zehn Untermenüs des Menüs für Züge und Busse,
 *Bericht*, *Filialen*, *Wachstum*, *Börse* und *Bank*. Das Fenster *Umsatz* und die Menüleiste für Züge und Busse
-selbst halten sie **nicht** an; so kannst du dein Geld beobachten, während das Spiel läuft. <Status kind="manual" />
+selbst halten sie **nicht** an; so kannst du dein Geld beobachten, während das Spiel läuft. <Status kind="manual" /> Im
+laufenden Spiel steht die Uhr außerdem still, solange ein Bauwerkzeug (Gleis, Grundstück, Gebäude, Projekte) oder das
+Fahrplanfenster offen ist, und solange ein Zeitungstitelblatt auf seinen Klick wartet. <Status kind="verified" />
 
 :::tip
 Nachrichten erscheinen oft und halten das Spiel an, bis du sie wegklickst. Wenn die Uhr „hängt“, such nach einer
@@ -94,6 +101,29 @@ einmal an der Reihe, 6-mal pro Stunde. Haltezeiten, Wartezeiten und Tempo zähle
 
 **Tagesarten.** Werktage, Wochenenden und Feiertage nutzen unterschiedliche Nachfragemischungen (siehe
 [Fahrgäste & Fracht](/open-atrain4/de/guides/passengers-and-freight/)). <Status kind="code" />
+
+## Musik und Grüße übers Jahr
+
+**Jahreszeitenmusik.** Vier Stücke folgen den Jahreszeiten: Frühling März bis Juni, Sommer Juli bis September, Herbst
+Oktober und November, Winter Dezember bis Februar. Gewechselt wird **um 0:00 am 1. März, 1. Juli, 1. Oktober und
+1. Dezember**: das laufende Stück bricht ab und das neue beginnt sofort, bei jedem Tempo, auch im Schnelllauf.
+<Status kind="verified" /> Am 1. Oktober und 1. Dezember kommt zuerst eine Nachricht (im Dezember kommt der Winter);
+die Musik pausiert, solange sie offen ist, und das Stück der neuen Jahreszeit beginnt, wenn du sie schließt.
+<Status kind="verified" />
+
+**Andere Stücke** (nur bei normalem Tempo, nicht bei den schnellsten Einstellungen) <Status kind="code" />: Freitag
+19:00 das Wochenendstück bis Montag 0:00; an den Feiertagsmontagen und am 25. Dezember ein Feiertagsstück bis
+Mitternacht; am 25. Dezember um 8:00 das Weihnachtsstück bis zum 26. Dezember 0:00.
+
+- **Musik aus** (*Optionen*, Musik *ohne*): nichts schaltet sie wieder ein, weder die Jahreszeiten noch Wochenende,
+  Feiertage oder Weihnachten. Ein Jahreszeiten-Knopf schaltet sie wieder ein, und ab dann folgt sie dem Kalender.
+  <Status kind="verified" />
+- **Weihnachten und Neujahr:** jedes Jahr am 25. Dezember um 8:00 wünscht eine Zeitung frohe Weihnachten, und der
+  Sekretär fügt einen Gruß hinzu; am 1. Januar um 8:00 dasselbe zum neuen Jahr. Das Spiel steht still, bis du beides
+  wegklickst. Sind die Sekretärsnachrichten aus, kommt nur die Zeitung. <Status kind="verified" /> Das Remake zeigt
+  beide Grüße in Classic und Modern.
+- Das Remake wechselt die Jahreszeitenmusik künftig zu denselben Zeitpunkten, auch bei hohem Tempo und für eigene
+  Stücke eines Mods (kommt in der nächsten Version).
 
 ## Der Kalender
 

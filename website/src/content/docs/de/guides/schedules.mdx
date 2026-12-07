@@ -53,6 +53,17 @@ Stunde an, wartet es bis zur selben Stunde **am nächsten Tag**. <Status kind="c
 **Wenden.** Außer mit UMKEHR wenden Züge von selbst an einem Gleisende und an einem Bahnhof, hinter dem das Gleis gleich
 endet. Eine einfache Strecke zwischen zwei Gleisenden braucht also keine Schleife. <Status kind="code" />
 
+**Fenster-Einzelheiten.** Bahnhofsnamen in der Haltliste werden nach 12 Zeichen abgeschnitten, und die Spieluhr steht
+still, solange das Fenster offen ist. <Status kind="verified" />
+
+**Ein Zug außerhalb der Karte.** Solange ein Zug hinter einem Portal am Kartenrand wartet, kann das Original seinen
+Fahrplan nicht öffnen: seine Nummer im Nummernfeld des Fensters tut nichts (keine Meldung, kein Ton), und sind alle
+Züge draußen, tut der Menüeintrag gar nichts. Ein Klick auf seine Nummer im rechten Feld wirft die Ansicht an den
+leeren Kartenrand beim Portal. <Status kind="verified" /> Warte, bis er zurück ist, oder plane seine Halte, bevor er
+hinausfährt. Im Modern-Modus des Remakes öffnet sich der Fahrplan mit dem Hinweis, dass der Zug außerhalb der Karte
+ist; Änderungen wirken ab dem ersten Bahnhof nach seiner Rückkehr, und das rechte Feld springt nicht mehr mit der
+Ansicht (kommt in der nächsten Version).
+
 **Monatsplan (SPEZIAL).** In nicht gewählten Monaten ist das Fahrzeug eingefroren: es bewegt sich gar nicht und bleibt
 stehen, wo es ist. <Status kind="code" />
 

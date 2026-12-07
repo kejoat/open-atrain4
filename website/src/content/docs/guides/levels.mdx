@@ -1,0 +1,92 @@
+---
+title: "Levels and heights"
+description: "The 16 levels of the map, what the Level window really sets, which level each construction tool works on, and how to build elevated and underground stations."
+sidebar:
+  order: 27
+  label: "Levels & heights"
+---
+
+import Status from '../../../components/Status.astro';
+import AtAGlance from '../../../components/AtAGlance.astro';
+import Screenshot from '../../../components/Screenshot.astro';
+
+<AtAGlance>
+- The map has **16 levels**: L12 at the top, **L00 = the normal ground**, down to L−3 underground.
+- The *Level* window sets the **deepest level you see**: everything above it is cut away.
+- The tools have **no level buttons**: they work on the topmost thing under the cursor at or below the level shown.
+- Elevated track is reached only with **slope pieces**, one level per slope; a **tunnel runs on the level you show**.
+- **No station without track**, on any level: lay the line first, then place the station on it.
+</AtAGlance>
+
+Most of the map lies on one level, the ground. Elevated lines, bridges, monorails and tunnels use the levels above and
+below it. This page explains how to reach them. Prices per level are on the [track page](/open-atrain4/guides/track/);
+step-by-step instructions for bridges, tunnels and the monorail are on
+[tunnels, bridges & monorail](/open-atrain4/guides/tunnels-and-bridges/).
+
+## The Level window
+
+The **Level** button (German *Ebene*) in the right panel, below the 180-degree button, opens a column of 16 level
+buttons <Status kind="verified" />:
+
+| Label | Height column | Meaning |
+| --- | --- | --- |
+| L12 … L01 | +48 … +4 | above the ground (every level is 4 height units) |
+| **L00** | **0** | the normal ground |
+| L−1 … L−3 | −4 … −12 | underground |
+
+The level you pick is the **deepest level that is still drawn**: everything above it is cut away. L12 (the default)
+shows everything; L−1 to L−3 open the underground view, where tunnels and underground stations become visible.
+<Status kind="verified" />
+
+<Screenshot shot="g-level-window" scale={2} alt="The right panel of the map screen with the EBENE window open: a column of level buttons from L12 at the top through L00 to L-3, with the height labels +48 to -12 beside them." caption="The Level window (EBENE) in the right panel: L12 at the top, L00 is the normal ground, L−1 to L−3 lie underground. Here everything is shown (level 12)." />
+
+:::caution
+Leave the underground view before you let the game run for a long time: while the map shows it, surface cells count
+as occupied and the town does not grow there ([city growth](/open-atrain4/guides/city-growth/#tips)).
+:::
+
+## Which level a tool works on
+
+The construction tools have no level setting of their own. They take the **topmost thing under the cursor at or below
+the level shown**. Track tools never pick anything above L08: the highest track level is the 8th above the ground.
+<Status kind="code" />
+
+| Tool | Works on |
+| --- | --- |
+| rail, road | the existing track under the cursor, or the ground; a line keeps its level |
+| slope pieces (four icons in the rail and road tools) | lift or lower the line by one level each: the only way to get elevated track |
+| tunnel | **the level shown**: the tunnel runs exactly on it, so pick its level first ([tunnels](/open-atrain4/guides/tunnels-and-bridges/#tunnels)) |
+| bridge, monorail | need free air at the start, at least L01 |
+| station | always on existing straight track (five pieces in a row) |
+
+So to build on a lower line where an elevated line runs above it, choose a level **below** the elevated line: the
+tools then see the lower track. <Status kind="code" />
+
+## Stations on other levels
+
+**A station cannot be built where there is no track**, on any level and for every type, also the large elevated and
+underground types. Lay the line first, then place the station on its straight part. <Status kind="verified" />
+
+- **Elevated station:** build up with slopes, lay at least five straight blocks at the new height, then use one of
+  the large station types on that stretch. Only large stations can stand above or below the ground
+  ([stations](/open-atrain4/guides/stations/)).
+- **Underground station:** switch the view to the level of your underground line, pick one of the four large (lower)
+  station pictures and click on the straight track there. The shaft to the surface is built with the station.
+  <Status kind="code" />
+
+**Classic and Modern.** The remake's *Station with rails* (*System → Gameplay tweaks*, group *Construction*, Modern
+only) lays the five missing rails for you, but **on the ground**. For an elevated or underground station you still
+build the line first.
+
+**Level keys (remake, Modern, coming in the next version).** While a build or vehicle tool is open, **E** goes one
+level up and **Q** one level down, the same setting as the Level window, from L12 to L−3. Map, price and preview
+follow at once; a line you have started is dropped. Classic keeps the original's controls (only the Level window).
+
+## Tips
+
+- **The first level above the ground costs the same as the ground** ([track prices](/open-atrain4/guides/track/)):
+  one slope up keeps the ground free for roads and buildings.
+- **Plan the height before the station.** A station takes the level of the track under it, so build the line at its
+  final height first.
+- **Check the view when a tool "does nothing".** A tool that works on the wrong level is the most common reason for a
+  refused click: set the Level window back to L12 for surface work.

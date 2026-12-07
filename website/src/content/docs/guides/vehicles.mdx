@@ -109,9 +109,13 @@ We found **no ageing, wear or breakdowns** in the vehicle data: a train never ge
   <Status kind="code" /> <Status kind="manual" />
 - The manual says monorails are expensive to maintain; in the code they pay the same 10 DM per car and 10 blocks as any
   train. <Status kind="code" />
-- **A bus cannot be sold while your cash is below its sale value.** <Status kind="code" />
+- **A bus cannot be sold while your cash is below its sale value.** <Status kind="verified" /> The cheapest bus
+  costs 31,250 DM and sells for 18,750 DM. The remake's patch *Sell bus without cash* removes the check.
 - **The removal fee is that of the vehicle selected in the list,** not of the one you click. Select a short, cheap
-  train before you take an expensive one off the map. <Status kind="code" />
+  train before you take an expensive one off the map. <Status kind="code" /> Patch *Vehicle removal fee* charges
+  the fee of the removed vehicle, once.
+- **A town without people pays nothing.** On a map without population (the Cayman Islands at the start) a train
+  gets no passengers and earns nothing at all. <Status kind="verified" />
 - Bus boarding costs are booked as train expenses in the report. <Status kind="code" />
 - The manual says a train cannot be placed on a station platform; the code allows placing it on station track.
   <Status kind="code" />

@@ -64,7 +64,9 @@ auch wenn der Hof voll ist. Das sind höchstens etwa 130.000 DM im Jahr: Eine Fa
 Jeden Monat bewertet das Spiel jede Filiale. Der Wert ist ein **Grundwert je Kategorie**, der mit dem Geschäft des
 laufenden Geschäftsjahres etwas steigt und am 1. April zurückfällt. Die **Konjunkturphase** verschiebt alle Werte:
 −25 % in der Rezession, −10 % in mittleren Zeiten, +20 % im Aufschwung. Häuser und Villen sind anders: Ihr Wert ist
-direkt proportional zum Konjunkturindex. Das Filialen-Fenster zeigt den Wert als *GESCHÄTZ. WERT*. Er zählt zu deinen
+direkt proportional zum Konjunkturindex. Auf Berlin fiel der Index binnen sechs Wochen von 131 auf 35, und Häuser und
+Villen verloren vier Fünftel ihres Werts, während die anderen Arten ihren hielten. <Status kind="verified" /> Das
+Filialen-Fenster zeigt den Wert als *GESCHÄTZ. WERT*. Er zählt zu deinen
 AKTIVA, und **5 % davon sind jedes Jahr Vermögenssteuer**.
 
 Wert eines **neuen** Gebäudes bei Konjunkturindex 131 (aus der Formel des Codes berechnet, in Millionen DM):
@@ -102,12 +104,12 @@ Wert eines **neuen** Gebäudes bei Konjunkturindex 131 (aus der Formel des Codes
 - Eine verkaufte **Fabrik wird abgerissen**; jedes andere Gebäude bleibt stehen, gehört dann niemandem und kann dir
   später wieder angeboten werden.
 - Ein Bürohaus, das noch gebaut wird, lässt sich nicht verkaufen.
-- **Verkaufsgrenze:** höchstens Konjunkturindex / 3 + 10 Verkäufe hintereinander (53 bei Index 131); der Zähler sinkt
-  am 1. jedes Monats um 3.
+- **Verkaufsgrenze:** höchstens Konjunkturindex / 3 + 10 Verkäufe hintereinander (53 bei Index 131, 21 bei Index 35);
+  der Zähler sinkt am 1. jedes Monats um 3. <Status kind="verified" />
 
 <Screenshot shot="g-subsidiaries-table" scale={1} alt="Die obere Hälfte des Fensters FILIALEN: die Tabelle deiner eigenen Filialen mit Gesamtumsatz, Jahresgewinn, Provision, geschätztem Wert und Maklerprovision, dazu die Knöpfe LAGE/PUNKT." caption="Die obere Hälfte des Filialen-Fensters listet, was dir in der gewählten Kategorie gehört (hier FABRIK, noch ohne Eintrag): Gesamtumsatz, Jahresgewinn, geschätzter Wert und Maklerprovision je Eintrag." />
 
-<Screenshot shot="g-market-listing" scale={1} alt="Das Fenster FILIALEN im Kaufmodus mit gewählter Schaltfläche PUNKT: oben die leere Marktliste für FABRIK, unten die Anzahl je Kategorie." caption="Das ganze Filialenfenster im Kaufmodus: oben die Marktliste, unten Ihre Anzahl je Kategorie und die Landzähler." />
+<Screenshot shot="g-market-listing" scale={1} alt="Das Fenster FILIALEN im Kaufmodus mit gewählter Schaltfläche PUNKT: oben die leere Marktliste für FABRIK, unten die Anzahl je Kategorie." caption="Das ganze Filialenfenster im Kaufmodus: oben die Marktliste, unten deine Anzahl je Kategorie und die Landzähler." />
 
 ## Bauen, kaufen oder die Stadt bauen lassen?
 
@@ -168,6 +170,13 @@ bauen und kauf dann die besten Stücke.
   Como-Start (366 Gebäude, 1,2 Milliarden DM) dich mit Steuern in den Konkurs treiben
   ([Finanzen](/open-atrain4/de/guides/finances/#steuern)).
 - **Die Kaufprüfung verlangt 105 %, der Kauf nimmt 100 %**: Die Provision wird als Gebühr verbucht, steckt aber schon
-  im Wert.
+  im Wert. <Status kind="verified" />
+- **Die Startbegrüßung verschiebt deine ersten Filialen.** Die Begrüßung des Sekretärs beim ersten neuen Spiel nach
+  dem Start des Originals ist länger als ihr Speicherplatz, und das Ende des Textes überschreibt die Kartenpositionen
+  deiner ersten Filialen. Auf Moskau „wandern“ die beiden Fabriken, die dir zu Beginn gehören: die Lage-Ansicht zeigt
+  Häuserblöcke statt der Fabrik, und der nächste Spielstand behält die falschen Positionen. Spätere neue Spiele in
+  derselben Sitzung sind nicht betroffen. <Status kind="verified" /> Das Übernahmeangebot in der Börse ist lang genug,
+  um dasselbe zu tun. <Status kind="code" /> Classic behält diesen Fehler; der Remake-Patch *Nachrichtenüberlauf*
+  (*System → Patches*) lässt jede Filiale, wo sie ist.
 
 Wie viel Material jedes Gebäude braucht: [Material je Gebäude](/open-atrain4/de/guides/passengers-and-freight/#so-funktioniert-es-fracht).

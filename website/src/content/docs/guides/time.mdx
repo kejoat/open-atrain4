@@ -34,6 +34,10 @@ about 44 ticks per second at speed 0 and about 88 at speed 40. <Status kind="ver
 The **high-speed mode** (hourglass icon) sets the speed to maximum until you end it; while it runs you cannot give
 commands. The manual says a right click ends it; the code also reacts to Esc. <Status kind="manual" /> <Status kind="code" />
 
+**Every start begins at full speed.** The original sets the speed to the maximum (80) each time the program starts;
+what you set in *Game speed* then stays through new games and loads until you quit. <Status kind="verified" /> A fresh
+game therefore races until you lower the speed. The remake will start at 80 too (coming in the next version).
+
 <Screenshot shot="g-clock-bar" scale={2} alt="The clock bar at the top right of the map screen: the word YEAR with the year, month and day with the weekday in brackets, and the hour with AM or PM." caption="The clock bar of the map screen: the year, month and day with the weekday, and the hour." />
 
 <Screenshot shot="g-speed-window" scale={2} alt="The SPEED slider window under the System menu, with SLOW, M and FAST marks and arrows at both ends." caption="The speed window of the System menu (SPEED, GESCHWINDIGKEIT in the German edition): a slider from slow through the middle mark to fast, with an arrow at each end." />
@@ -45,7 +49,9 @@ window's own input loop **inside a single tick**: the simulation stands still un
 
 According to the manual these stop the clock: the *System* menu, the ten sub-menus of *Train & Bus*, *Report*,
 *Subsidiaries*, *Growth*, *Stock exchange* and *Bank*. The *Sales* window and the *Train & Bus* menu bar itself do
-**not** stop it, so you can watch your money while the game runs. <Status kind="manual" />
+**not** stop it, so you can watch your money while the game runs. <Status kind="manual" /> In the running game the clock
+also stands still while a construction tool (track, land, buildings, projects) or the timetable window is open, and
+while a newspaper cover waits for its click. <Status kind="verified" />
 
 :::tip
 Messages pop up often and stop the game until you click them away. If the clock "hangs", look for an open message.
@@ -89,6 +95,28 @@ The game moves one vehicle slot per tick and has 52 slots, so every vehicle gets
 
 **Day types.** Working days, weekends and holidays use different demand mixes (see
 [passengers & freight](/open-atrain4/guides/passengers-and-freight/)). <Status kind="code" />
+
+## Music and greetings through the year
+
+**Season music.** Four pieces follow the seasons: spring March to June, summer July to September, autumn October and
+November, winter December to February. The switch happens at **0:00 on 1 March, 1 July, 1 October and 1 December**:
+the current piece is cut off and the new one starts at once, at any game speed, also in high-speed mode.
+<Status kind="verified" /> On 1 October and 1 December a news item comes first (in December the winter arrives); the
+music pauses while it is up, and the new season's piece starts when you close it. <Status kind="verified" />
+
+**Other pieces** (only at normal speeds, not at the fastest settings) <Status kind="code" />: Friday 19:00 the weekend
+piece until Monday 0:00; on the bank-holiday Mondays and 25 December a holiday piece until midnight; 25 December 8:00
+the Christmas piece until 26 December 0:00.
+
+- **Music off** (*Options*, music *none*): nothing switches it back on, not the seasons, the weekend, the holidays or
+  Christmas. Picking a season button turns it on again, and from then on it follows the calendar.
+  <Status kind="verified" />
+- **Christmas and New Year:** every year on 25 December at 8:00 a newspaper wishes merry Christmas and the secretary
+  adds a greeting; on 1 January at 8:00 the same for the New Year. The game stands still until you click each one
+  away. With secretary messages switched off, only the newspaper comes. <Status kind="verified" /> The remake shows
+  both greetings in Classic and Modern.
+- The remake will switch the season music at the same moments, also at high speed and for a mod's own tracks (coming
+  in the next version).
 
 ## The calendar
 
