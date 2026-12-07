@@ -1,6 +1,8 @@
 // Map editing of the construction tools (transport.md 3.8.2-3.8.4b) on the synthetic build fixture.
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <optional>
+#include <vector>
 
 #include "build_test_util.hpp"
 #include "oa4/sim/transport/construction.hpp"
@@ -68,6 +70,59 @@ TEST_CASE("drag without cash, in free mode and as a dry run", "[transport][build
     CHECK(free.booked == 0);
     CHECK(w.state.cash == 1'000);
     CHECK(w.piece(40, 40) == 0x41);
+}
+
+TEST_CASE("drag on a full track catalogue books the full price like the original (#159)", "[transport][build]") {
+    // track_stack.py against the original (454e:1570 ignores set_piece's result): 3 rail cells on their own unique
+    // stacks, 3 / 2 / 1 / 0 free DR rows -> 2 / 1 / 0 / 0 cells written, 518 units booked every time.
+    for (const bool modern : {false, true}) {
+        for (const int free_rows : {3, 2, 1, 0}) {
+            CAPTURE(modern, free_rows);
+            BuildWorld w;
+            w.net.rules.modern_construction = modern;
+            w.net.city.a.fill(0x0F);  // price class 5: land 6 per cell, as on the Berlin test line
+            w.net.city.b.fill(0x0C);
+            MapLayers& m = w.net.map;
+            std::vector<std::size_t> unused;
+            for (std::size_t e = 1; e < kTrackEntries; ++e) {
+                if (m.dc[kCellTypes + e] == 0) {
+                    unused.push_back(e);
+                }
+            }
+            REQUIRE(unused.size() >= 3 + static_cast<std::size_t>(free_rows));
+            unused.resize(unused.size() - static_cast<std::size_t>(free_rows));
+            for (const std::size_t e : unused) {  // unique unused stacks fill the catalogue
+                const auto row = m.dr.begin() + static_cast<std::ptrdiff_t>(e * kDrLevels);
+                std::fill_n(row, kDrLevels, kNoSprite);
+                row[11] = static_cast<std::uint8_t>(e & 0xFFU);
+                row[10] = static_cast<std::uint8_t>(0x10U | (e >> 8U));
+                m.dc[kCellTypes + e] = 1;
+            }
+            const Cell start{.x = 40, .y = 40};
+            Cell c = start;
+            for (std::size_t k = unused.size() - 3; k < unused.size(); ++k) {  // each cell on its own stack
+                std::uint16_t& word = m.mr[MapLayers::index(c.x, c.y)];
+                word = static_cast<std::uint16_t>((word & ~0x3FFU) | unused[k]);
+                m.dc[kCellTypes + unused[k]] = 2;
+                c = w.step(c, 5);
+            }
+            const auto cash = w.state.cash;
+            const DragResult r = track_drag(w.net, w.state, drag(TrackTool::rail, start, 5, 2), false, true);
+            REQUIRE(r.ok());
+            CHECK(r.price.shown() == 518);
+            CHECK(r.built == 3);  // refused stacks still count as built
+            CHECK(r.visited == 3);
+            CHECK(r.booked == 518);
+            CHECK(w.state.cash == cash - 518);
+            int written = 0;
+            c = start;
+            for (int k = 0; k < 3; ++k) {
+                written += w.piece(c.x, c.y) == 0x41 ? 1 : 0;
+                c = w.step(c, 5);
+            }
+            CHECK(written == std::max(0, free_rows - 1));
+        }
+    }
 }
 
 TEST_CASE("start checks of the drag", "[transport][build]") {

@@ -316,7 +316,8 @@ the start cell; a = d + 4, b = none for the end cell (the start rule wins for a 
   is deleted (old t = 0x50…0x5F → `AP`, t = 0x8E → `PB`) – note this happens even if P is again a switch, so a
   record just inserted for a cell whose old switch had no record is deleted at once (quirk) – and, unless the piece
   at L − 1 is a slope (kind 4 or 8; such cells are the top ends of slopes), P is written by the piece writer
-  (3.8.2b); a successful write counts the cell as **built**. Record changes stay even when the writer refuses (quirk).
+  (3.8.2b); a write the writer accepts (0) counts the cell as **built**, also when the full track catalogue kept the
+  cell's old stack (3.8.2b step 7). Record changes stay even when the writer refuses (quirk).
 - Stop after the end cell (or after the start cell when d = −1); otherwise step to the neighbour in d.
 
 **Booking** see below (built / visited cells).
@@ -337,19 +338,20 @@ shown = cost + land          (cost in 6a1a:9B66, land in 6a1a:641C)
 ```
 
 So each step of flat ground rail or road costs 250 units (2,500 DM) plus land, a bridge step 50×, a tunnel step
-1,350× (×3/×6/×9 on the underground levels 2/1/0), elevated levels L > 3 × (L − 3); removing costs one fifth and
-refunds nothing.
+1,350× (×3/×6/×9 on the underground levels 2/1/0), elevated levels L > 3 × (L − 3); removing costs one fifth of the
+step cost **plus the full land charge again** (land is not divided) and refunds nothing – e.g. removing a two-step
+rail on Berlin costs 100 + 18 = 118 units (1,180 DM) *(code; verified: oracle, play-test)*.
 
 **Booking** (`454e:09d6…0b2f`) *(verified: oracle, see 3.8.2c)*: `cash_check_afford(cost + land)` at the top of
 every cell (the same value each time, so in effect once before the first cell); if refused nothing is built and
 nothing booked. After the drag, if built ≠ 0: `book_expense(c, (cost + land) × built / visited)` – the product is a
 **wrapping 32-bit** multiplication (`59aa:2106`) and the division signed and truncating (`59aa:206c`), so a long
 expensive tunnel (shown × built ≥ 2³¹, e.g. 70,875,312 × 36) books a negative amount (quirk; verified: oracle, M9.1)
-with `built` = cells written successfully (3.8.2b) and `visited` = cells walked including skipped ones (s + 1 for a
-complete drag); c = **0** for rail, rail tunnel, rail bridge and monorail, **1** for road, road tunnel and road
-bridge. Track construction therefore books like a vehicle expense of its category (no `DS:0x1374` construction
-sum, unlike the building tools of 3.8.5). The price was computed by the preview (`454e:184a` → `22f8`) for the
-same start and end before the click.
+with `built` = cells the piece writer accepted (3.8.2b, including cells whose new stack the full catalogue refused)
+and `visited` = cells walked including skipped ones (s + 1 for a complete drag); c = **0** for rail, rail tunnel,
+rail bridge and monorail, **1** for road, road tunnel and road bridge. Track construction therefore books like a
+vehicle expense of its category (no `DS:0x1374` construction sum, unlike the building tools of 3.8.5). The price was
+computed by the preview (`454e:184a` → `22f8`) for the same start and end before the click.
 
 **Land helpers** *(verified: oracle)*:
 
@@ -449,7 +451,11 @@ first empty record, zero the last one.
    found → the lowest type ≥ 1 with count 0 (none below 512 → −1, nothing changes) is chosen, the old type released,
    the 16-byte list copied and the new count **set** to 1. A release decrements without a guard and, below 1, fills
    the **first 12** bytes of the row with **0xFF** (levels 12…15 keep their bytes) and sets the count 0.)
-7. `set_piece(x, y, L, P)` (3.6a); redraw.
+7. `set_piece(x, y, L, P)` (3.6a), **its result ignored**; redraw; return 0. With the track catalogue full (−1) the
+   cell keeps its old stack, yet the writer reports success: the drag counts the cell as built and books it at the
+   full share (quirk, #159; *verified: oracle* – a 3-cell rail drag over cells that each need a new stack, with
+   3 / 2 / 1 / 0 free DR rows, writes 2 / 1 / 0 / 0 cells and books the full 518 units every time). The remake does
+   the same in Classic and Modern.
 
 **Occupancy** of a level (`1f6e:070e`, used by supports, clearance and the start level): the land class
 `DS:0x1C32[DB sprite at l]` if not 0 (0x80 ground surface sprites 0…3, 0x81 water 0x34/0x35, 0x82 soil 0x36, 0x83 =

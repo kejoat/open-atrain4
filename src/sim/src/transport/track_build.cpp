@@ -668,7 +668,8 @@ bool junction_delete(Network& net, bool road, int x, int y, int level) {
 namespace {
 
 // write_piece(x, y, L, P) (454e:1570): 0 written, -1 refused (nothing written). Step 1 is the Super Project line
-// guard 454e:175a (super-projects.md 7).
+// guard 454e:175a (super-projects.md 7). The original ignores set_piece's result: a full track catalogue leaves the
+// cell as it was, yet the cell counts as built and the drag books it (quirk, #159; Classic and Modern alike).
 int write_piece(Network& net, const GameState& state, TrackTool tool, int x, int y, int level, std::uint8_t piece,
                 int view_level) {
     if (project_line_guard(net, state, x, y, level)) {
@@ -704,7 +705,8 @@ int write_piece(Network& net, const GameState& state, TrackTool tool, int x, int
         (void)net.map.set_cell_sprite(x, y, level, 1);
     }
     if (!net.map.set_track_sprite(x, y, level, piece)) {
-        return -1;
+        OA4_LOG_DEBUG("transport", "write_piece ({}, {}) L{} = {:#04x}: track catalogue full, counted as built", x, y,
+                      level, piece);
     }
     return 0;
 }
