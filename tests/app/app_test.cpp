@@ -4513,7 +4513,8 @@ TEST_CASE("real import of CD + floppy lists the floppy-only maps once (A4_TEST_D
 }
 
 // Issue #28: every remake text must survive the conversion to the game font. The 16-pixel fonts draw codes 0x20-0x5F
-// and f/g/h/i (Ae Oe Ue sharp s); the 8-pixel fonts end at 0x63, so to_small_text spells the umlauts out.
+// and f/g/h/i (Ae Oe Ue sharp s); the 8-pixel fonts end at 0x63, so draw_text8 composes f/g/h itself (#146);
+// to_small_text only spells the sharp s.
 namespace {
 
 void require_drawable(const std::string& label, std::string_view source, bool small) {
@@ -4524,8 +4525,7 @@ void require_drawable(const std::string& label, std::string_view source, bool sm
     CHECK(questions(game) == questions(source));  // '?' marks a dropped or unmapped character
     for (const char ch : game) {
         const auto code = static_cast<unsigned char>(ch);
-        const bool ok =
-            small ? (code >= 0x20 && code <= 0x5F) : (code >= 0x20 && code <= 0x5F) || (code >= 'f' && code <= 'i');
+        const bool ok = (code >= 0x20 && code <= 0x5F) || (code >= 'f' && code <= (small ? 'h' : 'i'));
         CHECK(ok);
     }
 }
@@ -4544,7 +4544,7 @@ TEST_CASE("every remake text maps to drawable game font codes", "[app][texts]") 
                 for (const char ch : shown) {
                     const auto code = static_cast<unsigned char>(ch);
                     CHECK(code >= 0x20);
-                    CHECK(code <= (small ? 0x5F : 0x69));
+                    CHECK(code <= (small ? 0x68 : 0x69));
                 }
             }
             CHECK(game.find('?') == std::string::npos);
@@ -4563,8 +4563,8 @@ TEST_CASE("every remake text maps to drawable game font codes", "[app][texts]") 
             }
         }
     }
-    CHECK(oa4::app::to_small_text(oa4::app::to_game_text("Überbauen")) == "UEBERBAUEN");
-    CHECK(oa4::app::to_small_text(oa4::app::to_game_text("Börse Größe")) == "BOERSE GROESSE");
+    CHECK(oa4::app::to_small_text(oa4::app::to_game_text("Überbauen")) == "hBERBAUEN");
+    CHECK(oa4::app::to_small_text(oa4::app::to_game_text("Börse Größe")) == "BgRSE GRgSSE");
 }
 
 TEST_CASE("remake message texts fit the message box (issue #85)", "[app][texts][ui]") {

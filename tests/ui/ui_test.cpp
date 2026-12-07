@@ -1217,3 +1217,27 @@ TEST_CASE("list rows: save-slot fields end at the original's printers; the drive
     draw_list_drive(d, at, 'Q');  // a code without a glyph: the cell is the box grey
     CHECK(fb.at({at.x + 14, at.y + 29}) == colour::grey);
 }
+
+TEST_CASE("8-pixel fonts compose Ae/Oe/Ue from A/O/U plus two dots above the cell", "[ui][canvas][text]") {
+    const auto large = make_font(8, "AOU");
+    const auto small = make_font(8, "AOU", "", oa4::formats::FontVariant::small);
+    for (const auto* font : {&large, &small}) {
+        const bool big = font == &large;
+        Framebuffer8 fb({40, 20}, 0);
+        Canvas c(fb);
+        draw_text8(c, *font, "fgh", 0, 5, 7);  // f/g/h have no glyph in the 8-pixel fonts
+        const std::int32_t pen = big ? 9 : 6;
+        for (std::int32_t i = 0; i < 3; ++i) {
+            CAPTURE(big, i);
+            CHECK(fb.at({i * pen, 5}) == 7);                  // the base letter is drawn
+            CHECK(fb.at({i * pen + (big ? 2 : 1), 3}) == 7);  // left dot, one blank row above the cell top
+            CHECK(fb.at({i * pen + (big ? 5 : 3), 3}) == 7);  // right dot
+            CHECK(fb.at({i * pen + (big ? 3 : 2), 3}) == 0);  // between the dots
+            CHECK(fb.at({i * pen + (big ? 2 : 1), 4}) == 0);  // gap row
+        }
+    }
+    Framebuffer8 fb({16, 16}, 0);
+    Canvas c(fb);
+    draw_text8(c, large, "A", 0, 5, 7);  // a plain letter gets no dots
+    CHECK(fb.at({2, 3}) == 0);
+}

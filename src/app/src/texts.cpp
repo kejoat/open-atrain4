@@ -229,15 +229,6 @@ std::string to_small_text(std::string_view game_text) {
     out.reserve(game_text.size());
     for (const char c : game_text) {
         switch (c) {
-            case 'f':
-                out += "AE";
-                break;
-            case 'g':
-                out += "OE";
-                break;
-            case 'h':
-                out += "UE";
-                break;
             case 'i':
                 out += "SS";
                 break;

@@ -245,7 +245,17 @@ void draw_text8(Canvas& canvas, const formats::BitmapFont& font, std::string_vie
         if (code < formats::BitmapFont::kFirstCode || x > canvas.text_clip_x2()) {
             break;
         }
-        canvas.glyph_transparent(font, code, x, y, index, font.cell_height());
+        // The 8-pixel fonts have no Ae/Oe/Ue glyphs (f/g/h are blank): compose them from A/O/U plus two dots above the
+        // cell, with a gap row between (the cells have no room above the capital), see issue #146.
+        const bool umlaut = code >= 'f' && code <= 'h';
+        const std::uint8_t base = umlaut ? static_cast<std::uint8_t>("AOU"[code - 'f']) : code;
+        canvas.glyph_transparent(font, base, x, y, index, font.cell_height());
+        if (umlaut) {
+            const std::int32_t left = large ? 2 : 1;
+            const std::int32_t right = large ? 5 : 3;
+            canvas.pixel(x + left, y - 2, index);
+            canvas.pixel(x + right, y - 2, index);
+        }
         if (!fixed_pen) {
             x += code == 0x20 ? (large ? 4 : 3) : (large ? 9 : 6);
         }
