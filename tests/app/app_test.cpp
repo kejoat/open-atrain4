@@ -44,6 +44,7 @@
 #include "oa4/content/png_decode.hpp"
 #include "oa4/content/vfs.hpp"
 #include "oa4/core/log.hpp"
+#include "oa4/core/sha256.hpp"
 #include "oa4/formats/byte_source.hpp"
 #include "oa4/mods/mod_maps.hpp"
 #include "oa4/mods/mod_setup.hpp"
@@ -8141,4 +8142,185 @@ TEST_CASE("land tool: two clicks on a free and on an owned lot keep the Umsatz b
         CHECK_FALSE(c.open_keybindings());
         CHECK_FALSE(c.keybindings().is_open());
         CHECK(c.settings().key_overrides == modern.key_overrides);  // not lost: the next Modern run has them
+    }
+
+    // ---- #227: a fresh settings file and a vanilla new game keep every remake extra off ----
+
+    namespace {
+
+    // The explicit Classic default of every entry of the rule-option catalogue (switches 0 = off, parameters their
+    // number). A new option must be listed here on purpose: the test fails with its id otherwise, so a switch cannot
+    // slip into Classic as "on" unnoticed.
+    struct ClassicDefault {
+        std::string_view id;
+        std::int32_t value;
+    };
+    constexpr std::array kClassicDefaults{
+        ClassicDefault{"fix.economy.saturating_cash", 0},
+        ClassicDefault{"fix.economy.stop_upkeep_size", 0},
+        ClassicDefault{"fix.economy.dividend_signed_change", 0},
+        ClassicDefault{"fix.economy.leap_day_loans", 0},
+        ClassicDefault{"fix.economy.keep_tax_on_load", 0},
+        ClassicDefault{"fix.economy.no_milestone_marker", 0},
+        ClassicDefault{"fix.economy.vehicle_value_sell_mode", 0},
+        ClassicDefault{"fix.economy.report_after_load", 0},
+        ClassicDefault{"fix.land.valuation_xy", 0},
+        ClassicDefault{"fix.land.last_row", 0},
+        ClassicDefault{"fix.transport.station_track_field", 0},
+        ClassicDefault{"fix.transport.schedule_12_13", 0},
+        ClassicDefault{"fix.transport.station_revenue_stat", 0},
+        ClassicDefault{"fix.transport.boarding_cost_category", 0},
+        ClassicDefault{"fix.transport.freight_income", 0},
+        ClassicDefault{"fix.transport.no_self_block", 0},
+        ClassicDefault{"fix.transport.bus_sale", 0},
+        ClassicDefault{"fix.transport.removal_fee", 0},
+        ClassicDefault{"fix.transport.bus_on_monorail", 0},
+        ClassicDefault{"fix.transport.reversal_sprites", 0},
+        ClassicDefault{"fix.transport.station_stat_cap", 0},
+        ClassicDefault{"fix.transport.signed_demand", 0},
+        ClassicDefault{"fix.construction.drag_price_overflow", 0},
+        ClassicDefault{"fix.construction.slope_price", 0},
+        ClassicDefault{"fix.construction.station_price", 0},
+        ClassicDefault{"fix.construction.super_project_cost", 0},
+        ClassicDefault{"fix.city.growth_period", 0},
+        ClassicDefault{"fix.city.jitter_range_check", 0},
+        ClassicDefault{"fix.city.all_building_types", 0},
+        ClassicDefault{"fix.city.material_check", 0},
+        ClassicDefault{"fix.city.growth_view_independent", 0},
+        ClassicDefault{"fix.city.stats_start_at_zero", 0},
+        ClassicDefault{"fix.market.stock_base_prices", 0},
+        ClassicDefault{"fix.market.percent_overflow", 0},
+        ClassicDefault{"fix.market.takeover_check", 0},
+        ClassicDefault{"fix.market.takeover_warning", 0},
+        ClassicDefault{"fix.market.sell_fee", 0},
+        ClassicDefault{"fix.news.price_op_overflow", 0},
+        ClassicDefault{"fix.news.keep_scenario", 0},
+        ClassicDefault{"fix.news.group_counter_floor", 0},
+        ClassicDefault{"fix.news.summer_mask", 0},
+        ClassicDefault{"fix.news.pick_any_candidate", 0},
+        ClassicDefault{"fix.news.cooldown_replace", 0},
+        ClassicDefault{"fix.ui.boerse_refresh", 0},
+        ClassicDefault{"fix.ui.message_overflow", 0},
+        ClassicDefault{"tweak.bank_always_open", 0},
+        ClassicDefault{"tweak.no_tax", 0},
+        ClassicDefault{"tweak.monthly_payment", 0},
+        ClassicDefault{"tweak.monthly_payment.amount", 5'000'000},
+        ClassicDefault{"tweak.start_capital", 0},
+        ClassicDefault{"tweak.start_capital.amount", 12'500'000},
+        ClassicDefault{"tweak.higher_loan_limit", 0},
+        ClassicDefault{"tweak.higher_loan_limit.percent", 100},
+        ClassicDefault{"tweak.real_time_rng", 0},
+        ClassicDefault{"tweak.full_share_volume", 0},
+        ClassicDefault{"tweak.unlimited_catalogue", 0},
+        ClassicDefault{"tweak.no_win", 0},
+        ClassicDefault{"tweak.no_bankruptcy", 0},
+        ClassicDefault{"tweak.no_takeover", 0},
+        ClassicDefault{"tweak.no_year_limit", 0},
+        ClassicDefault{"tweak.higher_cash_cap", 0},
+        ClassicDefault{"tweak.cash_64bit", 0},
+        ClassicDefault{"tweak.player_portals", 0},
+        ClassicDefault{"tweak.player_portals.amount", 500'000},
+        ClassicDefault{"tweak.player_portals.class.amount", 250'000},
+    };
+
+    // SHA-256 over every file of a save folder except the sidecar (which names the run's options and extras).
+    std::string save_hash(app::GameSession& s, const fs::path& folder) {
+        REQUIRE(s.save(folder).ok());
+        std::vector<fs::path> files;
+        for (const auto& e : fs::directory_iterator(folder)) {
+            if (e.path().filename() != "OPENA4.JSON") {
+                files.push_back(e.path());
+            }
+        }
+        std::sort(files.begin(), files.end());
+        std::string all;
+        for (const fs::path& f : files) {
+            const std::vector<std::uint8_t> bytes = read_bytes(f);
+            all += f.filename().string() + ":" + sha256_hex(bytes) + "\n";
+        }
+        return sha256_hex(all);
+    }
+
+    }  // namespace
+
+    TEST_CASE("rule catalogue: every option has an explicit Classic default and it is the vanilla one",
+              "[app][classic][rules][i227]") {
+        const sim::RuleOptions vanilla;
+        for (const sim::OptionInfo& o : sim::option_catalogue()) {
+            INFO("option without an explicit Classic default (add it to kClassicDefaults): " << o.id);
+            const auto it = std::find_if(kClassicDefaults.begin(), kClassicDefaults.end(),
+                                         [&](const ClassicDefault& d) { return d.id == o.id; });
+            REQUIRE(it != kClassicDefaults.end());
+            const std::int32_t have =
+                o.is_switch() ? (sim::option_flag(vanilla, o) ? 1 : 0) : sim::option_number(vanilla, o);
+            CHECK(have == it->value);
+        }
+        // No stale entries either.
+        CHECK(kClassicDefaults.size() == sim::option_catalogue().size());
+        CHECK(vanilla.vanilla());
+        CHECK_FALSE(vanilla.modern_construction);
+    }
+
+    TEST_CASE("session: fresh settings and a vanilla new game keep every remake extra off and match the plain new game",
+              "[app][classic][session][i227]") {
+        for (const bool classic : {true, false}) {
+            INFO(std::string{classic ? "Classic run" : "default Modern settings"});
+            Fixture fx(classic ? "i227-classic" : "i227-modern");
+            // A fresh, empty settings directory: no openA4.json.
+            const app::UserDirs dirs = app::user_dirs_at(fx.root / "fresh");
+            bool found = true;
+            app::Settings settings = app::load_settings(dirs.config_file(), found);
+            CHECK_FALSE(found);
+            CHECK(settings == app::Settings{});
+            CHECK(settings.rules.vanilla());
+            CHECK(sim::active_options(settings.rules).empty());
+            CHECK(settings.fixes_profile == app::FixesProfile::custom);
+            CHECK_FALSE(settings.extras.build_over);
+            CHECK_FALSE(settings.extras.sp_build_over);
+            CHECK_FALSE(settings.extras.auto_connect);
+            CHECK_FALSE(settings.extras.station_rails);
+            CHECK_FALSE(settings.extras.project_map);
+            CHECK_FALSE(settings.extras.better_pictures);
+            CHECK(settings.extras.picture_format == content::ImageFormat::bmp);
+            CHECK_FALSE(settings.mouse_confine);
+            CHECK(settings.display_format == app::DisplayFormat::automatic);
+            CHECK(settings.speed == app::kDefaultSpeed);
+            if (classic) {
+                app::apply_classic_run(settings);
+                CHECK(settings.extras.classic_canvas);
+                CHECK_FALSE(settings.extras.ghost_preview);
+                CHECK_FALSE(settings.extras.one_click_messages);
+                CHECK_FALSE(settings.extras.right_click_closes_menu);
+                CHECK_FALSE(settings.extras.better_menus);
+            }
+
+            app::GameApp a(fx.resources(), fx.config(), settings);
+            a.set_canvas({640, 480});
+            click(a, menu_item(0));
+            REQUIRE(a.list_open());
+            click(a, {240 + 70, 32 + 30});
+            REQUIRE(a.screen() == app::Screen::map);
+            REQUIRE(a.session() != nullptr);
+            CHECK(a.new_game_rules().vanilla());
+            CHECK(a.session()->rules().vanilla());
+            CHECK(sim::active_options(a.session()->rules()).empty());
+            CHECK(a.session()->rules() == sim::RuleOptions{});
+
+            // The same days with the plain library path `openA4-cli sim run` takes (no options, same seed and map).
+            auto reference = app::GameSession::new_game(fx.map_folder, 1, nullptr, sim::RuleOptions{});
+            REQUIRE(reference != nullptr);
+            const std::uint64_t target = 2 * 312 + 40;  // two game days and a bit
+            for (int i = 0; i < 64 && a.session()->ticks() < target; ++i) {
+                a.frame(1'000'000);
+            }
+            const std::uint64_t ticks = a.session()->ticks();
+            REQUIRE(ticks >= target);
+            for (std::uint64_t i = 0; i < ticks; ++i) {
+                REQUIRE(reference->tick() != sim::Outcome::invalid_state);
+            }
+            CHECK(a.session()->state().cash == reference->state().cash);
+            CHECK(a.session()->rules_hash() == reference->rules_hash());
+            CHECK(save_hash(*a.session(), fx.root / "app" / "SAV01") ==
+                  save_hash(*reference, fx.root / "ref" / "SAV01"));
+        }
     }
