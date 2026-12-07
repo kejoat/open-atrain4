@@ -3337,9 +3337,8 @@ enum OptSection : int {
     kOptVideos,
     kOptNews,
     kOptBetterMenus,
-    kOptBetterPictures,
-    kOptMouse,          // MAUS IM FENSTER (#178), the last of the on/off pairs
-    kOptPictureFormat,  // one button: BMP / PNG / JPG (#125)
+    kOptMouse,     // MAUS IM FENSTER (#178), the last of the on/off pairs
+    kOptPictures,  // four buttons: BMP (CLASSIC) / BMP / PNG / JPG (#181), the ids 1019 + 2 k + mode
     kOptCount,
 };
 constexpr std::uint16_t opt_section(int k, bool left) {
@@ -3455,24 +3454,32 @@ TEST_CASE("Optionen: centred, ordered by use, every original and remake button a
     CHECK(a.settings().extras.drag_scrolling);
     a.input().mouse_move({620, 470});
     a.frame(0);
-    CHECK(opt_chosen(fb, o, opt_section(kOptOneClick, true), end));         // one-click messages on (default)
-    CHECK(opt_chosen(fb, o, opt_section(kOptRightClick, true), end));       // right click closes the sub-menu on
-    CHECK(opt_chosen(fb, o, opt_section(kOptBetterMenus, true), end));      // better menus on (default, #114)
-    CHECK(opt_chosen(fb, o, opt_section(kOptBetterPictures, false), end));  // better pictures off (default, #125)
-    CHECK(opt_chosen(fb, o, opt_section(kOptPictureFormat, true), end));    // the one format button
-    CHECK(opt_chosen(fb, o, opt_section(kOptVideos, true), end));           // VIDEOS on (default)
-    CHECK(opt_chosen(fb, o, opt_section(kOptNews, true), end));             // news animations on (default)
+    CHECK(opt_chosen(fb, o, opt_section(kOptOneClick, true), end));     // one-click messages on (default)
+    CHECK(opt_chosen(fb, o, opt_section(kOptRightClick, true), end));   // right click closes the sub-menu on
+    CHECK(opt_chosen(fb, o, opt_section(kOptBetterMenus, true), end));  // better menus on (default, #114)
+    CHECK(opt_chosen(fb, o, opt_section(kOptPictures, true), end));     // BMP (CLASSIC) chosen by default (#181)
+    CHECK(opt_chosen(fb, o, opt_section(kOptVideos, true), end));       // VIDEOS on (default)
+    CHECK(opt_chosen(fb, o, opt_section(kOptNews, true), end));         // news animations on (default)
     click(a, opt_at(o, opt_section(kOptOneClick, false), end));
     CHECK_FALSE(a.settings().extras.one_click_messages);
     click(a, opt_at(o, opt_section(kOptRightClick, false), end));
     CHECK_FALSE(a.settings().extras.right_click_closes_menu);
     click(a, opt_at(o, opt_section(kOptBetterMenus, false), end));
     CHECK_FALSE(a.settings().extras.better_menus);
-    click(a, opt_at(o, opt_section(kOptBetterPictures, true), end));
-    CHECK(a.settings().extras.better_pictures);
-    CHECK(a.settings().extras.picture_format == content::ImageFormat::bmp);
-    click(a, opt_at(o, opt_section(kOptPictureFormat, true), end));  // BMP -> PNG
-    CHECK(a.settings().extras.picture_format == content::ImageFormat::png);
+    // The picture row's four buttons are the four modes (#181): button to mode to the stored pair.
+    const std::array<std::pair<bool, content::ImageFormat>, 4> modes{{{false, content::ImageFormat::bmp},
+                                                                      {true, content::ImageFormat::bmp},
+                                                                      {true, content::ImageFormat::png},
+                                                                      {true, content::ImageFormat::jpg}}};
+    for (const int m : {1, 2, 3, 0}) {
+        const auto id = static_cast<std::uint16_t>(opt_section(kOptPictures, true) + m);
+        click(a, opt_at(o, id, end));
+        CAPTURE(m);
+        CHECK(a.settings().extras.better_pictures == modes[static_cast<std::size_t>(m)].first);
+        CHECK(a.settings().extras.picture_format == modes[static_cast<std::size_t>(m)].second);
+        CHECK(opt_chosen(a.framebuffer(), o, id, end));
+        CHECK(app::picture_mode(a.settings().extras) == static_cast<app::PictureMode>(m));
+    }
     CHECK_FALSE(a.settings().mouse_confine);  // off by default (#178)
     click(a, opt_at(o, opt_section(kOptMouse, true), end));
     CHECK(a.settings().mouse_confine);

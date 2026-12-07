@@ -99,6 +99,15 @@ struct Extras {
     friend bool operator==(const Extras&, const Extras&) = default;
 };
 
+// Optionen BILDER (issue #181): the four buttons of the picture row are the modes of the BMP button. BMP (CLASSIC) is
+// the original's 8-bit screen BMP (better_pictures off, format bmp); BMP, PNG and JPG are the whole-map pictures of
+// #125 in that format (better_pictures on). The values are the button positions. Stored as the two keys better_pictures
+// and picture_format, which older versions wrote; a stored "better_pictures": false forces the format back to bmp.
+enum class PictureMode : std::uint8_t { classic_bmp, bmp, png, jpg };
+inline constexpr int kPictureModes = 4;
+[[nodiscard]] PictureMode picture_mode(const Extras& e) noexcept;
+void set_picture_mode(Extras& e, PictureMode mode) noexcept;
+
 // --classic (and the title menu's KLASSISCH): the Classic canvas for one run, with the presets that choosing it
 // in Optionen brings (all remake display and comfort extras that default to on are off).
 void apply_classic_run(Extras& e) noexcept;

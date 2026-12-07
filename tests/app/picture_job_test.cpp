@@ -167,3 +167,36 @@ TEST_CASE("picture settings: stored, defaults off, Classic resets them without l
     CHECK(classic.picture_format == content::ImageFormat::jpg);
     CHECK(classic.better_pictures);
 }
+
+TEST_CASE("Pictures row (#181): the old key pair migrates to the four modes", "[app][settings]") {
+    const fs::path dir = test::unique_root("oa4-picture-modes");
+    fs::create_directories(dir);
+    const auto load = [&](const char* json) {
+        {
+            std::ofstream out(dir / "s.json");
+            out << json;
+        }
+        bool found = false;
+        return app::picture_mode(app::load_settings(dir / "s.json", found).extras);
+    };
+    CHECK(load("{}") == app::PictureMode::classic_bmp);
+    CHECK(load(R"({"extras": {"better_pictures": false, "picture_format": "png"}})") == app::PictureMode::classic_bmp);
+    CHECK(load(R"({"extras": {"better_pictures": true, "picture_format": "bmp"}})") == app::PictureMode::bmp);
+    CHECK(load(R"({"extras": {"better_pictures": true, "picture_format": "png"}})") == app::PictureMode::png);
+    CHECK(load(R"({"extras": {"better_pictures": true, "picture_format": "jpg"}})") == app::PictureMode::jpg);
+    // Off with a stale format is normalised, so the BMP button's label and file are the original's.
+    bool found = false;
+    {
+        std::ofstream out(dir / "s.json");
+        out << R"({"extras": {"better_pictures": false, "picture_format": "jpg"}})";
+    }
+    CHECK(app::load_settings(dir / "s.json", found).extras.picture_format == content::ImageFormat::bmp);
+    // Mode to pair and back.
+    app::Extras e;
+    for (const auto m :
+         {app::PictureMode::jpg, app::PictureMode::classic_bmp, app::PictureMode::png, app::PictureMode::bmp}) {
+        app::set_picture_mode(e, m);
+        CHECK(app::picture_mode(e) == m);
+        CHECK(e.better_pictures == (m != app::PictureMode::classic_bmp));
+    }
+}

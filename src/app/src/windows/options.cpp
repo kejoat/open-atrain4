@@ -42,27 +42,27 @@ enum class Section : std::uint8_t {
     mux_videos,
     news_animations,
     better_menus,
-    better_pictures,
-    mouse_confine,   // host setting (#178), near the end
-    picture_format,  // one button (BMP / PNG / JPG), so it must stay the last: the ids count the buttons (#125)
+    mouse_confine,  // host setting (#178), near the end
+    pictures,  // four buttons (BMP (CLASSIC) / BMP / PNG / JPG, #181), so it must stay the last: the ids count them
 };
 // The Börse refresh is the fix fix.ui.boerse_refresh on the Patches page (#100); the full edge areas (#99) and the
 // title edge fill (#102) are always on outside Classic.
 constexpr std::array kSections{
     Section::language,       Section::smooth_scrolling, Section::edge_scrolling,     Section::wheel,
     Section::drag_scrolling, Section::ghost_preview,    Section::one_click_messages, Section::right_click_menu,
-    Section::mux_videos,     Section::news_animations,  Section::better_menus,       Section::better_pictures,
-    Section::mouse_confine,  Section::picture_format};
-static_assert(kSections.back() == Section::picture_format);
+    Section::mux_videos,     Section::news_animations,  Section::better_menus,       Section::mouse_confine,
+    Section::pictures};
+static_assert(kSections.back() == Section::pictures);
 constexpr int kExtraSections = static_cast<int>(kSections.size());
 // The rows of two below the top block, in order of use (#147, decided by Claude): cell 0 is the original's NACHRICHT,
-// then these. SPRACHE is in the right column instead. BESSERE MENÜS (#114) pairs with RECHTSKLICK MENÜ ZU, then the
-// BMP button's BESSERE BILDER and BILDFORMAT (#125) share a row.
-constexpr std::array kRestSections{
-    Section::ghost_preview,  Section::wheel,           Section::one_click_messages, Section::right_click_menu,
-    Section::better_menus,   Section::better_pictures, Section::picture_format,     Section::smooth_scrolling,
-    Section::edge_scrolling, Section::drag_scrolling,  Section::mux_videos,         Section::news_animations,
-    Section::mouse_confine};
+// then these. SPRACHE is in the right column instead. BESSERE MENÜS (#114) pairs with RECHTSKLICK MENÜ ZU; the BILDER
+// row of four buttons (#181) takes a whole row of its own after the first six cells; the host setting MAUS IM FENSTER
+// (#178) comes last.
+constexpr std::array kRestSections{Section::ghost_preview,    Section::wheel,          Section::one_click_messages,
+                                   Section::right_click_menu, Section::better_menus,   Section::smooth_scrolling,
+                                   Section::edge_scrolling,   Section::drag_scrolling, Section::mux_videos,
+                                   Section::news_animations,  Section::mouse_confine};
+constexpr int kCellsAbovePictures = 6;  // NACHRICHT and five remake options: three rows of two
 
 struct SectionTexts {
     Text caption;
@@ -92,12 +92,10 @@ SectionTexts section_texts(Section k) {
             return {Text::mux_videos, Text::on, Text::off};
         case Section::better_menus:
             return {Text::better_menus, Text::on, Text::off};
-        case Section::better_pictures:
-            return {Text::better_pictures, Text::on, Text::off};
         case Section::mouse_confine:
             return {Text::mouse_confine, Text::on, Text::off};
-        case Section::picture_format:
-            return {Text::picture_format, Text::on, Text::off};  // one button with the format instead (#125)
+        case Section::pictures:
+            return {Text::picture_format, Text::on, Text::off};  // four buttons instead (#181)
         case Section::news_animations:
             break;
     }
@@ -137,15 +135,23 @@ constexpr std::int32_t kArrowW = 24;
 constexpr std::int32_t kCellH = 17;
 constexpr std::int32_t kVolumeW = 256;
 constexpr int kRestCells = 1 + static_cast<int>(kRestSections.size());
-static_assert(kRestY + kRestPitch * ((kRestCells - 1) / 2) + kBarH + 2 + kButtonH + 11 == kOptionsContentHeight);
+// The pictures row is the fourth row; the cells after it follow in rows of two.
+constexpr int kLastRestRow = (kRestCells - kCellsAbovePictures - 1) / 2 + kCellsAbovePictures / 2 + 1;
+static_assert(kRestY + kRestPitch * kLastRestRow + kBarH + 2 + kButtonH + 11 == kOptionsContentHeight);
+constexpr std::int32_t kRowW = 2 * kColumnW + kColumnGap;                            // both columns: x 8 .. 399
+constexpr std::array<std::int32_t, kPictureModes> kPictureButtonW{158, 78, 78, 78};  // "BMP (CLASSIC)" needs 118
 
 Place rest_cell(int cell) {
-    return {kLeftX + (cell % 2) * (kColumnW + kColumnGap), kRestY + kRestPitch * (cell / 2), kColumnW, kBarH + 2};
+    const int slot = cell < kCellsAbovePictures ? cell : cell + 2;  // the pictures row takes slots 6 and 7
+    return {kLeftX + (slot % 2) * (kColumnW + kColumnGap), kRestY + kRestPitch * (slot / 2), kColumnW, kBarH + 2};
 }
 
 Place section_place(Section k) {
     if (k == Section::language) {
         return {kRightX, kTop + 4 * kPitch, kRightW, kRightButtons};
+    }
+    if (k == Section::pictures) {
+        return {kLeftX, kRestY + kRestPitch * (kCellsAbovePictures / 2), kRowW, kBarH + 2};
     }
     const auto it = std::ranges::find(kRestSections, k);
     return rest_cell(1 + static_cast<int>(it - kRestSections.begin()));
@@ -253,8 +259,7 @@ bool options_records_match(const std::vector<formats::FmtRecord>& records) {
     return true;
 }
 
-std::vector<formats::FmtRecord> options_modern_records(std::vector<formats::FmtRecord> records, Language lang,
-                                                       content::ImageFormat picture_format) {
+std::vector<formats::FmtRecord> options_modern_records(std::vector<formats::FmtRecord> records, Language lang) {
     if (!options_records_match(records)) {
         OA4_LOG_WARN("app", "options: window 93 of A4.FMT has another shape ({} records); the built-in copy is used",
                      records.size());
@@ -287,14 +292,20 @@ std::vector<formats::FmtRecord> options_modern_records(std::vector<formats::FmtR
     }
     for (const Section k : kSections) {
         const SectionTexts t = section_texts(k);
-        if (k == Section::picture_format) {
-            // One wide button with the chosen format; a click steps to the next one (#125).
+        if (k == Section::pictures) {
+            // One row of four buttons, 1 row apart: the original's BMP of the screen, then the whole-map pictures in
+            // BMP, PNG and JPG (#181).
             const Place p = section_place(k);
             const std::string caption = to_small_text(text(t.caption, lang));
             records.push_back(rec('D', {p.x, p.y, p.w, kBarH}));
             records.push_back(rec('6', {p.x + std::max(4, (p.w - caption_width(caption)) / 2), p.y + 3}, caption));
-            records.push_back(
-                rec('B', {p.x, p.y + p.buttons, p.w, kButtonH}, std::string(content::format_label(picture_format))));
+            constexpr std::array<const char*, kPictureModes> labels{"BMP (CLASSIC)", "BMP", "PNG", "JPG"};
+            std::int32_t x = p.x;
+            for (std::size_t b = 0; b < labels.size(); ++b) {
+                const std::int32_t w = kPictureButtonW[b] - (b + 1 < labels.size() ? 1 : 0);
+                records.push_back(rec('B', {x, p.y + p.buttons, w, kButtonH}, labels[b]));
+                x += kPictureButtonW[b];
+            }
             continue;
         }
         // The language buttons carry the two language names; the others EIN / AUS (or ZOOM / SCROLLEN).
@@ -377,6 +388,9 @@ constexpr std::uint16_t kDayNightOn = 1014;
 // The remake's buttons: the volumes' arrows first (their records follow the original's), then the sections.
 constexpr std::uint16_t kVolumeFirst = 1015;                               // music -, music +, effects -, effects +
 constexpr std::uint16_t kExtraFirst = kVolumeFirst + 2 * kVolumeSections;  // section k: + 2 k (left), + 2 k + 1
+// The last section, the picture row (#181), has four buttons: + 2 k + mode.
+constexpr int kPictureSection = kExtraSections - 1;
+constexpr std::uint16_t kPictureFirst = kExtraFirst + 2 * kPictureSection;
 
 class OptionsWindow final : public GameWindow {
 public:
@@ -426,7 +440,11 @@ public:
                         audio->play_music(u.music_mode);  // music_play(n): 0 = OHNE, 1..4 the seasons (ui.md 18.3)
                     }
                 } else if (const int section = section_of(code); section >= 0) {
-                    set_extra(s, section, (code - kExtraFirst) % 2 == 0);
+                    if (section == kPictureSection) {
+                        set_picture_mode(s.extras, static_cast<PictureMode>(code - kPictureFirst));
+                    } else {
+                        set_extra(s, section, (code - kExtraFirst) % 2 == 0);
+                    }
                 } else if (const int delta = volume_delta(code); delta != 0) {
                     const bool music = std::abs(delta) == 1;
                     const int step = code >= kVolumeFirst ? kCellStep : kKeyStep;  // the arrows one cell, keys 10
@@ -575,10 +593,10 @@ private:
 
     // The section of a button id, -1 when `code` is none.
     [[nodiscard]] static int section_of(std::uint16_t code) {
-        if (code < kExtraFirst || code >= kExtraFirst + 2 * kExtraSections) {
+        if (code < kExtraFirst || code >= kPictureFirst + kPictureModes) {
             return -1;
         }
-        return (code - kExtraFirst) / 2;
+        return std::min((code - kExtraFirst) / 2, kPictureSection);
     }
 
     // +-1 = music, +-2 = effects (sign = direction) for the - / + buttons and the keys; 0 = not a volume event.
@@ -684,14 +702,8 @@ private:
             case Section::better_menus:
                 x.better_menus = left;
                 break;
-            case Section::better_pictures:
-                x.better_pictures = left;
-                break;
-            case Section::picture_format:
-                // BILDFORMAT has three values: its one button steps BMP -> PNG -> JPG -> BMP (the right half of its
-                // record pair does not exist).
-                x.picture_format = content::next_format(x.picture_format);
-                break;
+            case Section::pictures:
+                break;  // four buttons of their own, see on_event
         }
     }
 
@@ -721,10 +733,8 @@ private:
                 return s.mouse_confine;
             case Section::better_menus:
                 return e.better_menus;
-            case Section::better_pictures:
-                return e.better_pictures;
-            case Section::picture_format:
-                return true;  // its one button is always the chosen one
+            case Section::pictures:
+                return true;  // chosen by mode, see build()
             case Section::news_animations:
                 break;
         }
@@ -760,9 +770,10 @@ private:
         }
         for (int k = 0; k < kExtraSections; ++k) {
             const bool on = extra_on(s, lang, kSections[static_cast<std::size_t>(k)]);
-            chosen_.push_back(static_cast<std::size_t>(kExtraFirst - 1000 + 2 * k + (on ? 0 : 1)));
+            const int offset = k == kPictureSection ? static_cast<int>(picture_mode(s.extras)) : (on ? 0 : 1);
+            chosen_.push_back(static_cast<std::size_t>(kExtraFirst - 1000 + 2 * k + offset));
         }
-        set_layout(options_modern_records(std::move(records), lang, s.extras.picture_format), size_.w, kContentHeight);
+        set_layout(options_modern_records(std::move(records), lang), size_.w, kContentHeight);
     }
 
     void set_layout(std::vector<formats::FmtRecord> records, std::int32_t width, std::int32_t height) {

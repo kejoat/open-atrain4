@@ -143,8 +143,8 @@ enum class Text : std::uint8_t {
     rule_lock_saved,     //   catalogue_extended
     rule_lock_project,   //   project_planned
     rule_lock_prices,    //   price_base
-    picture_format,      // Optionen caption (#125): file format of the BMP button
-    better_pictures,     // Optionen caption (#125): the BMP button writes the whole map in true colour
+    picture_format,      // Optionen caption (#181): the row of the BMP button's four modes (BMP (CLASSIC) / BMP / PNG /
+                         // JPG)
     picture_saved,       // #125: %1 = the file's path
     picture_failed,      // #125: %1 = the file's path
     portal_question,     // Modern (#133): the question after track laid to the map edge

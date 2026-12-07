@@ -41,11 +41,10 @@ inline constexpr std::int32_t kOptionsVolumePitch = 48;
 // True when `records` have the shape of the original's window 93 (the Modern layout moves them by index).
 [[nodiscard]] bool options_records_match(const std::vector<formats::FmtRecord>& records);
 // The whole Modern content: the original's records (`original`, see options_records_match) at their new places with
-// centred captions, the volumes' bars and arrows, and the remake's sections in `language`; the BILDFORMAT button
-// (#125) shows `picture_format`.
-[[nodiscard]] std::vector<formats::FmtRecord> options_modern_records(
-    std::vector<formats::FmtRecord> original, Language language,
-    content::ImageFormat picture_format = content::ImageFormat::bmp);
+// centred captions, the volumes' bars and arrows, and the remake's sections in `language` (the BILDER row of four
+// buttons, #181, is the last section).
+[[nodiscard]] std::vector<formats::FmtRecord> options_modern_records(std::vector<formats::FmtRecord> original,
+                                                                     Language language);
 // The box of the clickable record with hit id `id` (1000 + its index among the `B` records); empty when none.
 [[nodiscard]] render::Rect options_button_box(const std::vector<formats::FmtRecord>& records, std::uint16_t id);
 

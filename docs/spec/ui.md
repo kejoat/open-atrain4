@@ -903,13 +903,16 @@ canvas, window 29 left of the panel column. The BMP box of window 1's panel is d
 **Remake, Modern only (issue #125)**: two Optionen rows change the button; Classic ignores them (original 8-bit BMP,
 the label stays the picture's "BMP"):
 
-- *BILDFORMAT* (`Extras::picture_format`, openA4.json `extras.picture_format` = `bmp` / `png` / `jpg`, default BMP): one
-  button in the Optionen window that steps BMP, PNG, JPG. The BMP button of the panel shows the chosen format
+- *BILDER* / *PICTURES* (issue #181; until then the two rows BILDFORMAT and BESSERE BILDER): one row of four buttons in
+  the Optionen window, `PictureMode` (`app/user_data.hpp`): **BMP (CLASSIC)** = the original's screen picture (the
+  stored pair `extras.better_pictures` false, `extras.picture_format` `bmp`), **BMP**, **PNG**, **JPG** = the better
+  pictures below in that format (`better_pictures` true, `picture_format` = the chosen one). The two keys are still
+  what `openA4.json` holds (older files read as before: better pictures off is BMP (CLASSIC), a format stored with it
+  is dropped; on is its format); `picture_mode()` / `set_picture_mode()` map between the pair and the button. The BMP button of the panel shows the chosen format
   (`GameApp::draw_picture_label`: a flat patch of the button's grey over the picture's "BMP", the label in ASC08L; also
-  redrawn with every panel redraw and when the setting changes). With BESSERE BILDER off the button does what the
-  original does (window 29, the screen) but writes `<name>.PNG` / `.JPG` (true colour from the screen palette, `oa4::content::write_picture`) instead of the
-  8-bit BMP; BMP stays the original's file.
-- *BESSERE BILDER* (`Extras::better_pictures`, `extras.better_pictures`, default off): EIN = the button writes the
+  redrawn with every panel redraw and when the setting changes). With BMP (CLASSIC) the button does what the
+  original does (window 29, the screen, the original's 8-bit BMP).
+- *Better pictures* (`Extras::better_pictures`, `extras.better_pictures`, default off; the BMP / PNG / JPG buttons of BILDER): the button writes the
   **whole map** and opens no name window. `render::render_full_map` is the map renderer itself drawn into a
   4144 x 1272 framebuffer (cell (0, 0) at the left margin, zoom 1, level D = 15, not rotated, mesh as the view: every
   cell the original can draw, columns and rows 0..126), in the current screen palette, band by band (96 rows, the
@@ -2355,15 +2358,15 @@ divider** follows: from y 249 the remaining options in **rows of two columns of 
 original block's right edge x 399; buttons 96 and 97 wide, 15 rows below the bar), 37 apart, in this order: NACHRICHT
 (the original's, ids 1011 / 1012), BAUVORSCHAU / BUILD PREVIEW (P2), MAUSRAD (ZOOM / SCROLLEN), NACHRICHT 1 KLICK / ONE
 CLICK MESSAGES (section 3 step 8), RECHTSKLICK MENÜ ZU / R-CLICK CLOSES MENU (section 9), BESSERE MENÜS / BETTER
-MENUS (16.1, issue #114; on by default, off with the Classic canvas), BESSERE BILDER / BETTER PICTURES (4.4.3,
-issue #125; off by default, off with the Classic canvas), BILDFORMAT / PICTURE FORMAT (4.4.3: one button as wide as the
-column with the chosen format, BMP / PNG / JPG, a click steps to the next), WEICHES SCROLLEN, RANDSCROLLEN,
+MENUS (16.1, issue #114; on by default, off with the Classic canvas), the row BILDER / PICTURES (4.4.3, issues #125 and #181: **one full-width row of four buttons**, BMP (CLASSIC) 158
+wide, then BMP, PNG, JPG 78 wide each, 1 row apart; BMP (CLASSIC) is chosen by default; off with the Classic canvas)
+after the first three rows of two, then WEICHES SCROLLEN, RANDSCROLLEN,
 ZIEHEN (MITTL. TASTE), VIDEOS / VIDEOS (the CD's MUX videos: intro, win / lose video, every other NETMUX clip;
 `Settings::mux_videos`, `"mux_videos"` in `openA4.json`, on by default; off = the title screen stays as if the player
 had skipped the video; Classic plays them whatever is stored; the city-entry clip ENTERING.MUX is the last video of the
 start list, so the switch covers it), NEWS-CLIPS / NEWS ANIMATIONS (until #98 NACHRICHTENFILME; the original's `/NV` as
 a setting, 3.2: on by default, not touched by the Classic canvas because the vanilla original plays them), and last
-MAUS IM FENSTER / MOUSE IN WINDOW (issue #178, a host setting: `Settings::mouse_confine`, `"mouse_confine"` in
+MAUS IM FENSTER / MOUSE IN WINDOW (last; issue #178, a host setting: `Settings::mouse_confine`, `"mouse_confine"` in
 `openA4.json`, off by default, honoured in Classic too; keeps the pointer inside the window with SDL's mouse grab,
 released on focus loss, while a native dialog is open and while Ctrl+Alt is held, grabbed again afterwards; exclusive
 fullscreen needs none; logic in `app/mouse_confine.hpp`, logged at DEBUG). Every
@@ -2372,8 +2375,8 @@ section caption is centred in its bar (#96). The four rule-changing extras (RAMP
 a fix on the Patches page since #100; the full edge areas (section 1, #99) and the title edge fill (section 5, #102)
 are always on in Modern. The content is 408 x 515 rows (the last row's buttons end 11 rows above the bottom). Ids:
 remake section k at 1019 + 2 k (left) and + 1 (right) in the order language, smooth / edge scrolling, wheel, drag
-scrolling, build preview, one-click messages, right click, videos, news animations, better menus, better pictures, mouse in window, picture format (the ids do not follow the
-place; the picture format has only the left button, so it must stay the last section).
+scrolling, build preview, one-click messages, right click, videos, news animations, better menus, mouse in window, pictures (the ids do not follow the place; the
+pictures row has four buttons, ids + 2 k + mode, so it must stay the last section).
 **Size** *(decided by Claude; owner decision 2026-12-07, issue #158: all three settings pages use the available height,
 Modern only; play-test D: the original's windows never cover the bottom bar)*: the **room** is the canvas less the top
 menu bar (16 rows) and the **bottom bar (32 rows)** (`settings_page_room()`, `kSettingsPageMargin` in

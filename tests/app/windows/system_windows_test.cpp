@@ -318,7 +318,6 @@ TEST_CASE("options window: on a screen too low for the content it scrolls as a w
         [&s] { return s.mux_videos; },
         [&s] { return s.news_videos; },
         [&s] { return s.extras.better_menus; },
-        [&s] { return s.extras.better_pictures; },
         [&s] { return s.mouse_confine; },
     };
     for (std::size_t k = 0; k < sections.size(); ++k) {
@@ -332,19 +331,24 @@ TEST_CASE("options window: on a screen too low for the content it scrolls as a w
         const render::Rect b = opt_box(section_id(section, true));
         CHECK(r.ctx.fb.at({o.x + b.x + 2, o.y + b.y + 2 - end}) == 0xCB);  // the left button chosen
     }
-    // BILDFORMAT (#125), the last section: one wide button (no right one); a click steps BMP -> PNG -> JPG -> BMP,
-    // wherever on the button.
-    const int format = static_cast<int>(sections.size());
-    const render::Rect fb = opt_box(section_id(format, true));
-    CHECK(fb.w == 194);
-    CHECK(opt_box(section_id(format, false)).w == 0);
+    // BILDER (#181), the last section: one row of four buttons, 13 characters "BMP (CLASSIC)" fit the first; a click
+    // on button m sets the mode m (BMP (CLASSIC) = better pictures off, the others on with their format).
+    const int pictures = static_cast<int>(sections.size());
+    const auto picture_button = [&](int m) { return static_cast<std::uint16_t>(section_id(pictures, true) + m); };
+    CHECK(opt_box(picture_button(0)).w >= 13 * 8 + 2);
+    CHECK(opt_box(picture_button(0)).w > opt_box(picture_button(1)).w);  // unequal widths
+    CHECK(opt_box(picture_button(1)).y == opt_box(picture_button(3)).y);
+    CHECK(opt_box(picture_button(2)).x > opt_box(picture_button(1)).x);
     CHECK(s.extras.picture_format == content::ImageFormat::bmp);
-    r.ctx.click({o.x + fb.x + 20, o.y + fb.y + 5 - end});
-    CHECK(s.extras.picture_format == content::ImageFormat::png);
-    r.ctx.click({o.x + fb.x + 150, o.y + fb.y + 5 - end});
-    CHECK(s.extras.picture_format == content::ImageFormat::jpg);
-    r.ctx.click({o.x + fb.x + 20, o.y + fb.y + 5 - end});
-    CHECK(s.extras.picture_format == content::ImageFormat::bmp);
+    CHECK_FALSE(s.extras.better_pictures);
+    const std::array<content::ImageFormat, 4> formats{content::ImageFormat::bmp, content::ImageFormat::bmp,
+                                                      content::ImageFormat::png, content::ImageFormat::jpg};
+    for (const int m : {2, 3, 1, 0}) {
+        CAPTURE(m);
+        r.ctx.click(opt_at(o, picture_button(m), end));
+        CHECK(s.extras.better_pictures == (m != 0));
+        CHECK(s.extras.picture_format == formats[static_cast<std::size_t>(m)]);
+    }
     // Back at the top: the volume sliders under MUSIK (#97), music cells at y 168, effects cells at y 216; cell c at
     // x 35 + 4 c sets 2 c, the arrows step one cell, the wheel over a slider one cell per notch.
     r.wm.wheel(r.ctx, 10, {o.x + 300, o.y + 50});

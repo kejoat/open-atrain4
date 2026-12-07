@@ -158,8 +158,7 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
      "A SUPER PROJECT IS PICKED BUT NOT ACCEPTED: ITS COSTS FOLLOW THE CURRENT RULE."},
     {"DIE AKTIENKURSE WÜRDEN ZU DEN ANDEREN BASISKURSEN SPRINGEN.",
      "THE SHARE PRICES WOULD JUMP TO THE OTHER BASE PRICES."},
-    {"BILDFORMAT", "PICTURE FORMAT"},
-    {"BESSERE BILDER", "BETTER PICTURES"},
+    {"BILDER", "PICTURES"},  // #181: the row of the BMP button's four modes
     {"BILD GESPEICHERT: %1", "PICTURE SAVED: %1"},
     {"BILD NICHT GESPEICHERT: %1", "PICTURE NOT SAVED: %1"},
     {"VERBINDUNG NACH AUSSEN BAUEN?", "BUILD A CONNECTION TO THE OUTSIDE?"},
@@ -301,7 +300,6 @@ constexpr std::array<std::string_view, static_cast<std::size_t>(Text::count_)> k
     "rule_lock_project",
     "rule_lock_prices",
     "picture_format",
-    "better_pictures",
     "picture_saved",
     "picture_failed",
     "portal_question",

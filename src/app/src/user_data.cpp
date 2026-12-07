@@ -271,6 +271,8 @@ Settings load_settings(const fs::path& file, bool& found) {
                 !content::parse_format(f->as_string(), s.extras.picture_format)) {
                 OA4_LOG_WARN("app", "settings: picture_format '{}' is not bmp, png or jpg; using bmp", f->as_string());
             }
+            // Pictures (#181): the old pair of keys is one mode now; "better pictures off" meant the original's BMP.
+            set_picture_mode(s.extras, picture_mode(s.extras));
             if (stored_classic) {
                 s.extras.ghost_preview = s.extras.one_click_messages = true;
                 s.extras.right_click_closes_menu = s.extras.better_menus = true;
@@ -410,6 +412,37 @@ std::size_t apply_fixes_profile(sim::RuleOptions& rules, FixesProfile profile, s
         }
     }
     return n;
+}
+
+PictureMode picture_mode(const Extras& e) noexcept {
+    if (!e.better_pictures) {
+        return PictureMode::classic_bmp;
+    }
+    switch (e.picture_format) {
+        case content::ImageFormat::png:
+            return PictureMode::png;
+        case content::ImageFormat::jpg:
+            return PictureMode::jpg;
+        case content::ImageFormat::bmp:
+            break;
+    }
+    return PictureMode::bmp;
+}
+
+void set_picture_mode(Extras& e, PictureMode mode) noexcept {
+    e.better_pictures = mode != PictureMode::classic_bmp;
+    switch (mode) {
+        case PictureMode::png:
+            e.picture_format = content::ImageFormat::png;
+            break;
+        case PictureMode::jpg:
+            e.picture_format = content::ImageFormat::jpg;
+            break;
+        case PictureMode::classic_bmp:
+        case PictureMode::bmp:
+            e.picture_format = content::ImageFormat::bmp;
+            break;
+    }
 }
 
 void apply_classic_run(Extras& e) noexcept {

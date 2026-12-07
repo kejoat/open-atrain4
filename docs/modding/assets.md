@@ -249,8 +249,7 @@ others, or one that does not fit, is rejected and logged, and the original text 
 | `rule_lock_saved` | THE CATALOGUE HOLDS MORE THAN 511 STACKS: WITHOUT THIS RULE THE MAP NO LONGER FITS THE ORIGINAL FORMAT. | caption |
 | `rule_lock_project` | A SUPER PROJECT IS PICKED BUT NOT ACCEPTED: ITS COSTS FOLLOW THE CURRENT RULE. | caption |
 | `rule_lock_prices` | THE SHARE PRICES WOULD JUMP TO THE OTHER BASE PRICES. | caption |
-| `picture_format` | PICTURE FORMAT | caption |
-| `better_pictures` | BETTER PICTURES | caption |
+| `picture_format` | PICTURES | caption |
 | `picture_saved` | PICTURE SAVED: %1 | message |
 | `picture_failed` | PICTURE NOT SAVED: %1 | message |
 | `portal_question` | BUILD A CONNECTION TO THE OUTSIDE? | caption |
