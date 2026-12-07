@@ -158,7 +158,7 @@ found, meaning not yet.
 | `0x001A` | w | `6a1a:4814` | open |
 | `0x001C`, `0x001E` | w | `DS:28D5`/`28D2`, `DS:28D3`/`28D0` (lo/hi) | open; load writes `6a1a:A12A`, `A12C` (unread) |
 | `0x0020`–`0x0033` | 20 bytes | `DS:1648…165B` | map/company name, 16 characters space- or NUL-padded + 4 bytes (0 in all maps) |
-| `0x0034` | w | `DS:0FA6` | open (enters the check value) |
+| `0x0034` | w | `DS:0FA6` | per-map constant, never changed by the game; enters the check value and the CODES end code (economy.md 15) |
 | `0x0036` | w | `DS:0FBC` | cash milestone level 0…5 |
 | `0x0038` | w | `DS:0FBE` | second milestone level |
 | `0x003A` | w | `DS:0FC0` | current palette bank 0…7 |

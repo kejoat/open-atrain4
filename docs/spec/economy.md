@@ -376,7 +376,7 @@ price, subsidiaries or land, no influence on economy, phase or takeover defence.
 **number of flagged companies** is passed to `4c42:000c`, which composes a numeric **end code** from the count (0, 1,
 else 1 + count/4 up to 9), a year value (`DS:0x0FAC`), a money band of a profit figure, the lost flag and `DS:0x0FA6`
 **[changed 2026-12-06]** the 8-digit code of the CODES window (formula in [`ui.md`](ui.md) 4.4.1; verified against
-the capture panels/14). The meaning of `DS:0x0FA6` is still open. The flags are cleared at a new game and
+the capture panels/14). `DS:0x0FA6` is a per-map constant (below). The flags are cleared at a new game and
 saved in AV (`0x0014` = 61BE, `0x0018` = 61BC).
 
 ## 10. Economy index and phase *(code; meaning partly guess)*
@@ -586,8 +586,12 @@ listed in [`../modding/rules.md`](../modding/rules.md).
 
 Still open (2026-12-07 cleanup, #229; tracked in #243 unless named); the outcome codes of `check_game_end` are answered in 11.
 
-- `4c42:000c` end code: meaning of `DS:0x0FA6`; the code is printed in the CODES window and spoken on request
-  (ui.md 4.4.1) - #225.
+- Closed 2026-12-08 (#225): `DS:0x0FA6` (AV `0x0034`) is a **per-map constant**. The whole program has four
+  references (code scan for the operand): the AV loader `5700:03bd` and saver `5500:0de8` copy it, the save check
+  value `5500:0ed1` adds it, the CODES window `4c42:06d1` passes its low byte to the end code; nothing else writes
+  it, so a game keeps its map's value. Shipped values: German CD MAP01…MAP10 = 1, 3, 2, 2, 1, 2, **11**, 1, 2, 2
+  (US CD the same), floppy map01…map05 = 1, 2, 3, 4, 2. Only (low byte mod 10) enters the code (Paris 11 → 1); what
+  the designers meant by it (a scenario group for the code contest?) is not visible in the program.
 - What `0x15E0`/`0x15E4` were meant for (shown in the report? never filled).
 - Whether land and share sales produce any income booking (sales gains in the manual) — only subsidiary sales write
   `0x15DC`.
