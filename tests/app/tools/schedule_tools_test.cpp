@@ -470,87 +470,89 @@ TEST_CASE("schedule window: Modern shows no note for a train on the map (#192)",
     open_schedule(ctx);
     const std::int32_t x = 328 + (255 - (8 * 24 + 8)) / 2;
     CHECK(ctx.at(x + 1, 238) != kWhite);
-    // --- #200: per-stop freight toggles L / A (tweak.freight_stop_control) ---
+}
 
-    namespace {
-    // Toggle k (0 L, 1 A) of row r: 10 x 18 at x 131 / 142 (ui.md 16.4.2).
-    render::Point toggle(int r, int k) {
-        return {131 + 11 * k + 5, 205 + 19 * r + 9};
-    }
-    }  // namespace
+// --- #200: per-stop freight toggles L / A (tweak.freight_stop_control) ---
 
-    TEST_CASE("schedule window #200: switch off or a passenger train keeps the original rows",
-              "[app][tools][g3][freight200]") {
-        for (const int variant : {0, 1}) {
-            CAPTURE(variant);
-            G3Context ctx;
-            if (variant == 0) {
-                setup_freight(ctx.world, false);  // a freight train, switch off
-            } else {
-                setup_line(ctx.world);  // a passenger train, switch on
-                ctx.world.rules.tweak.freight_stop_control = true;
-                ctx.world.net.rules.tweak.freight_stop_control = true;
-            }
-            open_schedule(ctx);
-            // The name cell runs to x 151 and the name starts at x 48: 'A' of "STATION 1" (solid test glyph) at 64..71.
-            CHECK(ctx.at(130, 224 + 2) == kGrey);
-            CHECK(ctx.at(151, 224 + 2) == kGrey);
-            CHECK(ctx.at(66, 224 + 5) == 0xBB);
-            CHECK(ctx.at(60, 224 + 5) == kGrey);
-            // A click where the toggles would be selects the row.
-            ctx.click(toggle(1, 1));
-            CHECK(ctx.issued.empty());
-            CHECK(app::tools::schedule_selection().row == 1);
-            CHECK(ctx.at(130, 224 + 2) == kGreen);
-        }
-    }
+namespace {
+// Toggle k (0 L, 1 A) of row r: 10 x 18 at x 131 / 142 (ui.md 16.4.2).
+render::Point toggle(int r, int k) {
+    return {131 + 11 * k + 5, 205 + 19 * r + 9};
+}
+}  // namespace
 
-    TEST_CASE("schedule window #200: a freight train's rows get the L / A toggles", "[app][tools][g3][freight200]") {
+TEST_CASE("schedule window #200: switch off or a passenger train keeps the original rows",
+          "[app][tools][g3][freight200]") {
+    for (const int variant : {0, 1}) {
+        CAPTURE(variant);
         G3Context ctx;
-        setup_freight_on(ctx.world);
+        if (variant == 0) {
+            setup_freight(ctx.world, false);  // a freight train, switch off
+        } else {
+            setup_line(ctx.world);  // a passenger train, switch on
+            ctx.world.rules.tweak.freight_stop_control = true;
+            ctx.world.net.rules.tweak.freight_stop_control = true;
+        }
         open_schedule(ctx);
-        // Name cell 40..129 with the name from x 42 (11 characters): 'A' at 58..65; the gap at 130 in the window
-        // colour.
-        CHECK(ctx.at(60, 224 + 5) == 0xBB);
-        CHECK(ctx.at(129, 224 + 2) == kGrey);
-        CHECK(ctx.at(130, 224 + 2) == 0x0F);
-        CHECK(ctx.at(141, 224 + 2) == 0x0F);
-        // Both allowed (the automatic rule): green toggles, the letter in white (the A of the solid test font).
-        CHECK(ctx.at(131, 224 + 1) == kGreen);
-        CHECK(ctx.at(142, 224 + 1) == kGreen);
-        CHECK(ctx.at(144, 224 + 5) == kWhite);
-        // Also in the selected row 0, and the empty rows show empty cells.
-        CHECK(ctx.at(131, 205 + 1) == kGreen);
-        CHECK(ctx.at(144, 205 + 5) == kWhite);
-        CHECK(ctx.at(135, 205 + 19 * 3 + 2) == 0x0F);
-        CHECK(ctx.at(131, 205 + 19 * 3 + 2) == kGrey);  // outline
-
-        // A of row 1 (station 0): unload off -> freight_stop, the toggle in the window colour with a grey letter.
+        // The name cell runs to x 151 and the name starts at x 48: 'A' of "STATION 1" (solid test glyph) at 64..71.
+        CHECK(ctx.at(130, 224 + 2) == kGrey);
+        CHECK(ctx.at(151, 224 + 2) == kGrey);
+        CHECK(ctx.at(66, 224 + 5) == 0xBB);
+        CHECK(ctx.at(60, 224 + 5) == kGrey);
+        // A click where the toggles would be selects the row.
         ctx.click(toggle(1, 1));
-        REQUIRE(ctx.issued.size() == 1);
-        CHECK(cmd::to_string(ctx.issued[0]) ==
-              cmd::to_string(cmd::FreightStop{.slot = 0, .stop = 0, .load = 1, .unload = 0}));
-        CHECK(ctx.world.net.freight.blocked[0][0] == tr::FreightStops::kNoUnload);
+        CHECK(ctx.issued.empty());
         CHECK(app::tools::schedule_selection().row == 1);
-        CHECK(ctx.at(142, 224 + 1) == 0x0F);
-        CHECK(ctx.at(144, 224 + 5) == kGrey);
-        CHECK(ctx.at(131, 224 + 1) == kGreen);
-        // Rows 0 and 2 are station 1: unchanged.
-        CHECK(ctx.at(142, 205 + 1) == kGreen);
-        // L of row 1: load off too; then A on again.
-        ctx.click(toggle(1, 0));
-        ctx.click(toggle(1, 1));
-        REQUIRE(ctx.issued.size() == 3);
-        CHECK(cmd::to_string(ctx.issued[1]) ==
-              cmd::to_string(cmd::FreightStop{.slot = 0, .stop = 0, .load = 0, .unload = 0}));
-        CHECK(cmd::to_string(ctx.issued[2]) ==
-              cmd::to_string(cmd::FreightStop{.slot = 0, .stop = 0, .load = 0, .unload = 1}));
-        CHECK(ctx.world.net.freight.blocked[0][0] == tr::FreightStops::kNoLoad);
-        CHECK(ctx.at(131, 224 + 1) == 0x0F);
-        CHECK(ctx.at(142, 224 + 1) == kGreen);
-        CHECK(ctx.messages.empty());
-        CHECK(same_state_as_commands(ctx, ctx.issued, setup_freight_on));
-        // A click on an empty row's toggle is a plain row click (nothing issued).
-        ctx.click(toggle(4, 0));
-        CHECK(ctx.issued.size() == 3);
+        CHECK(ctx.at(130, 224 + 2) == kGreen);
     }
+}
+
+TEST_CASE("schedule window #200: a freight train's rows get the L / A toggles", "[app][tools][g3][freight200]") {
+    G3Context ctx;
+    setup_freight_on(ctx.world);
+    open_schedule(ctx);
+    // Name cell 40..129 with the name from x 42 (11 characters): 'A' at 58..65; the gap at 130 in the window
+    // colour.
+    CHECK(ctx.at(60, 224 + 5) == 0xBB);
+    CHECK(ctx.at(129, 224 + 2) == kGrey);
+    CHECK(ctx.at(130, 224 + 2) == 0x0F);
+    CHECK(ctx.at(141, 224 + 2) == 0x0F);
+    // Both allowed (the automatic rule): green toggles, the letter in white (the A of the solid test font).
+    CHECK(ctx.at(131, 224 + 1) == kGreen);
+    CHECK(ctx.at(142, 224 + 1) == kGreen);
+    CHECK(ctx.at(144, 224 + 5) == kWhite);
+    // Also in the selected row 0, and the empty rows show empty cells.
+    CHECK(ctx.at(131, 205 + 1) == kGreen);
+    CHECK(ctx.at(144, 205 + 5) == kWhite);
+    CHECK(ctx.at(135, 205 + 19 * 3 + 2) == 0x0F);
+    CHECK(ctx.at(131, 205 + 19 * 3 + 2) == kGrey);  // outline
+
+    // A of row 1 (station 0): unload off -> freight_stop, the toggle in the window colour with a grey letter.
+    ctx.click(toggle(1, 1));
+    REQUIRE(ctx.issued.size() == 1);
+    CHECK(cmd::to_string(ctx.issued[0]) ==
+          cmd::to_string(cmd::FreightStop{.slot = 0, .stop = 0, .load = 1, .unload = 0}));
+    CHECK(ctx.world.net.freight.blocked[0][0] == tr::FreightStops::kNoUnload);
+    CHECK(app::tools::schedule_selection().row == 1);
+    CHECK(ctx.at(142, 224 + 1) == 0x0F);
+    CHECK(ctx.at(144, 224 + 5) == kGrey);
+    CHECK(ctx.at(131, 224 + 1) == kGreen);
+    // Rows 0 and 2 are station 1: unchanged.
+    CHECK(ctx.at(142, 205 + 1) == kGreen);
+    // L of row 1: load off too; then A on again.
+    ctx.click(toggle(1, 0));
+    ctx.click(toggle(1, 1));
+    REQUIRE(ctx.issued.size() == 3);
+    CHECK(cmd::to_string(ctx.issued[1]) ==
+          cmd::to_string(cmd::FreightStop{.slot = 0, .stop = 0, .load = 0, .unload = 0}));
+    CHECK(cmd::to_string(ctx.issued[2]) ==
+          cmd::to_string(cmd::FreightStop{.slot = 0, .stop = 0, .load = 0, .unload = 1}));
+    CHECK(ctx.world.net.freight.blocked[0][0] == tr::FreightStops::kNoLoad);
+    CHECK(ctx.at(131, 224 + 1) == 0x0F);
+    CHECK(ctx.at(142, 224 + 1) == kGreen);
+    CHECK(ctx.messages.empty());
+    CHECK(same_state_as_commands(ctx, ctx.issued, setup_freight_on));
+    // A click on an empty row's toggle is a plain row click (nothing issued).
+    ctx.click(toggle(4, 0));
+    CHECK(ctx.issued.size() == 3);
+}

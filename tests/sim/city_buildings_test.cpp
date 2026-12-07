@@ -2202,252 +2202,250 @@ TEST_CASE("free placement: the switch locks while a freely placed building stand
     CHECK(lock(0) == cmd::RuleLock::none);
     REQUIRE(cmd::apply(cmd::make_set_rule("tweak.free_building_placement", 0), t).ok());
     CHECK_FALSE(w.rules.tweak.free_building_placement);
-    TEST_CASE("reserve: a ghost on own land costs nothing and builds nothing", "[sim][city][buildings][reserve][cmd]") {
-        BuildingWorld w;
+}
+
+TEST_CASE("reserve: a ghost on own land costs nothing and builds nothing", "[sim][city][buildings][reserve][cmd]") {
+    BuildingWorld w;
+    own_land(w, 40, 40);
+    cmd::Controls controls;
+    const cmd::Target t = demolish_target(w, controls);
+    const std::vector<std::uint8_t> before = w.snapshot();
+    const std::int64_t cash = w.state.cash;
+    const cmd::Result r = cmd::apply(reserve_cmd(12, 0, 40, 40), t);
+    REQUIRE(r.ok());
+    CHECK(r.amount == 0);
+    CHECK(w.state.cash == cash);
+    CHECK(w.snapshot() == before);  // not one map byte, subsidiary or booking changed
+    CHECK(w.c.state.subs.count[4] == 0);
+    REQUIRE(w.c.state.reservations.size() == 1);
+    CHECK(w.c.state.reservations_used);
+    CHECK(w.c.state.reservations[0].cells == std::vector<tr::Cell>{{40, 40}});
+    CHECK(w.c.state.reservations[0].level == kLevel);
+    CHECK(ct::reserved(w.c, 40, 40));
+    CHECK_FALSE(ct::reserved(w.c, 41, 40));
+    CHECK(ct::find_reservation(w.c, 40, 40 - 2 * kLevel) == 0);
+    CHECK(w.sprite(40, 40) == 1);
+}
+
+TEST_CASE("reserve: refusals - not own land, twice, wrong kind, no building", "[sim][city][buildings][reserve][cmd]") {
+    BuildingWorld w;
+    cmd::Controls controls;
+    const cmd::Target t = demolish_target(w, controls);
+    // Open land is not the player's: the code and the message of "not buildable".
+    cmd::Result r = cmd::apply(reserve_cmd(12, 0, 40, 40), t);
+    CHECK(r.reason == cmd::Reason::building_refused);
+    CHECK(r.code == ct::kReserveNotOwned);
+    CHECK(r.message_a == 0x14);
+    CHECK(r.message_b == 0x39);
+    own_land(w, 40, 40);
+    REQUIRE(cmd::apply(reserve_cmd(12, 0, 40, 40), t).ok());
+    CHECK(cmd::apply(reserve_cmd(12, 0, 40, 40), t).code == ct::kReservedSite);  // the same site again
+    CHECK(cmd::apply(reserve_cmd(13, 0, 40, 40), t).code == ct::kReservedSite);  // another building on it
+    CHECK(w.c.state.reservations.size() == 1);
+    // Ski slopes, water projects and ports are not reserved.
+    CHECK(cmd::apply(reserve_cmd(14, 3, 60, 60), t).code == ct::kReserveClass);
+    CHECK(cmd::apply(reserve_cmd(ct::kPortTool, 0, 60, 60), t).code == ct::kReserveClass);
+    CHECK(cmd::apply(reserve_cmd(12, 9, 60, 60), t).reason == cmd::Reason::invalid_argument);  // no such variant
+    // The map editor's free commands do not reserve.
+    CHECK(cmd::apply(reserve_cmd(12, 0, 50, 50), t, true).reason == cmd::Reason::invalid_argument);
+    CHECK(w.c.state.reservations.size() == 1);
+}
+
+TEST_CASE("reserve: the site gets no material pile and no other building", "[sim][city][buildings][reserve]") {
+    BuildingWorld w;
+    own_land(w, 40, 40);
+    own_land(w, 41, 40);
+    // Deposit mode puts units on own land (sprite 1): both cells take one before the reservation.
+    BuildingWorld plain;
+    own_land(plain, 40, 40);
+    CHECK(ct::detail::material_cell(plain.c, 40, 40, kLevel, 2, false, 1, false) == 2);
+    cmd::Controls controls;
+    REQUIRE(cmd::apply(reserve_cmd(12, 0, 40, 40), demolish_target(w, controls)).ok());
+    CHECK(ct::detail::material_cell(w.c, 40, 40, kLevel, 2, false, 1, false) == 0);  // blocked
+    CHECK(w.piece(40, 40) == 0xFF);
+    CHECK(ct::detail::material_cell(w.c, 41, 40, kLevel, 2, false, 1, false) == 2);  // the next cell is not
+    // Taking from a reserved cell's pile is not affected (there is none; the ring goes on).
+    w.pile(60, 60);
+    CHECK(ct::detail::material_cell(w.c, 60, 60, kLevel, 1, true, 1, false) == 1);
+    // Another building tool, or the same tool with another variant, does not build there; money and map stay.
+    w.state.cash = 100'000'000;
+    w.pile(42, 40);
+    const std::vector<std::uint8_t> before = w.snapshot();
+    const ct::BuildingResult other = w.place(12, 1, 40, 40);
+    CHECK(other.code == ct::kReservedSite);
+    CHECK(other.message == tr::Message{.a = 0x14, .b = 0x39});
+    CHECK(w.place(13, 0, 40, 40).code == ct::kReservedSite);
+    CHECK(w.snapshot() == before);
+    // The very site builds, pays and drops the reservation.
+    const std::int64_t cash = w.state.cash;
+    const ct::BuildingResult built = w.place(12, 0, 40, 40);
+    REQUIRE(built.ok());
+    CHECK(w.state.cash == cash - built.booked);
+    CHECK(built.booked > 0);
+    CHECK(w.sprite(40, 40) == 0xF0);
+    CHECK(w.c.state.reservations.empty());
+    CHECK(w.c.state.reservations_used);  // the game stays marked
+}
+
+TEST_CASE("reserve: a multi-cell site blocks every cell of its footprint", "[sim][city][buildings][reserve]") {
+    BuildingWorld w;
+    w.c.tables.set_u8(ct::kDsFootprints + (0xBA - 0xA8), 0x22);
+    static constexpr std::array<std::uint16_t, 4> kPieces{0xBA, 0xC0, 0xC1, 0xC2};
+    for (std::uint32_t i = 0; i < kPieces.size(); ++i) {
+        w.c.tables.set_u16(ct::kDsPieces + 2 * i, kPieces[i]);
+    }
+    const tr::Cell cells[4] = {{70, 70}, w.step({70, 70}, 3), w.step({70, 70}, 5), w.step(w.step({70, 70}, 5), 3)};
+    for (const tr::Cell c : cells) {
+        own_land(w, c.x, c.y);
+    }
+    cmd::Controls controls;
+    REQUIRE(cmd::apply(reserve_cmd(ct::kAirportTool, 0, 70, 70), demolish_target(w, controls)).ok());
+    REQUIRE(w.c.state.reservations.size() == 1);
+    CHECK(w.c.state.reservations[0].cells.size() == 4);
+    for (const tr::Cell c : cells) {
+        CHECK(ct::reserved(w.c, c.x, c.y));
+    }
+    // One cell of the footprint not own: no reservation.
+    BuildingWorld v;
+    v.c.tables.set_u8(ct::kDsFootprints + (0xBA - 0xA8), 0x22);
+    for (std::uint32_t i = 0; i < kPieces.size(); ++i) {
+        v.c.tables.set_u16(ct::kDsPieces + 2 * i, kPieces[i]);
+    }
+    own_land(v, 70, 70);
+    CHECK(cmd::apply(reserve_cmd(ct::kAirportTool, 0, 70, 70), demolish_target(v, controls)).code ==
+          ct::kReserveNotOwned);
+}
+
+TEST_CASE("reserve: removal takes the ghost away for nothing (tool, demolish tool)",
+          "[sim][city][buildings][reserve][demolish][cmd]") {
+    BuildingWorld w;
+    cmd::Controls controls;
+    const cmd::Target t = demolish_target(w, controls);
+    for (const cmd::Command& removal :
+         {cmd::Command{cmd::BuildingRemove{.tool = 12, .variant = 0, .x = 40, .ys = 40 - 2 * kLevel, .view_level = 15}},
+          cmd::Command{demolish_cmd(40, 40)}}) {
         own_land(w, 40, 40);
-        cmd::Controls controls;
-        const cmd::Target t = demolish_target(w, controls);
-        const std::vector<std::uint8_t> before = w.snapshot();
+        REQUIRE(cmd::apply(reserve_cmd(12, 0, 40, 40), t).ok());
         const std::int64_t cash = w.state.cash;
-        const cmd::Result r = cmd::apply(reserve_cmd(12, 0, 40, 40), t);
+        const std::vector<std::uint8_t> before = w.snapshot();
+        const ct::DemolishResult plan_unused = ct::demolish_target(w.c, w.state, 40, 40 - 2 * kLevel, 15);
+        (void)plan_unused;
+        // The demolish tool's plan offers the removal and shows the ghost's cells.
+        const cmd::DemolishPlan plan =
+            cmd::plan_demolish(w.net, &w.c, w.state, 40, 40 - 2 * kLevel, 15, cmd::DemolishScope::own_buildings,
+                               [&](const cmd::Command& c) { return cmd::validate(c, t); });
+        REQUIRE(plan.command.has_value());
+        CHECK(plan.cells == std::vector<tr::Cell>{{40, 40}});
+        CHECK(plan.result.ok());
+        CHECK(plan.result.amount == 0);
+        const cmd::Result r = cmd::apply(removal, t);
         REQUIRE(r.ok());
         CHECK(r.amount == 0);
         CHECK(w.state.cash == cash);
-        CHECK(w.snapshot() == before);  // not one map byte, subsidiary or booking changed
-        CHECK(w.c.state.subs.count[4] == 0);
-        REQUIRE(w.c.state.reservations.size() == 1);
-        CHECK(w.c.state.reservations_used);
-        CHECK(w.c.state.reservations[0].cells == std::vector<tr::Cell>{{40, 40}});
-        CHECK(w.c.state.reservations[0].level == kLevel);
-        CHECK(ct::reserved(w.c, 40, 40));
-        CHECK_FALSE(ct::reserved(w.c, 41, 40));
-        CHECK(ct::find_reservation(w.c, 40, 40 - 2 * kLevel) == 0);
-        CHECK(w.sprite(40, 40) == 1);
-    }
-
-    TEST_CASE("reserve: refusals - not own land, twice, wrong kind, no building",
-              "[sim][city][buildings][reserve][cmd]") {
-        BuildingWorld w;
-        cmd::Controls controls;
-        const cmd::Target t = demolish_target(w, controls);
-        // Open land is not the player's: the code and the message of "not buildable".
-        cmd::Result r = cmd::apply(reserve_cmd(12, 0, 40, 40), t);
-        CHECK(r.reason == cmd::Reason::building_refused);
-        CHECK(r.code == ct::kReserveNotOwned);
-        CHECK(r.message_a == 0x14);
-        CHECK(r.message_b == 0x39);
-        own_land(w, 40, 40);
-        REQUIRE(cmd::apply(reserve_cmd(12, 0, 40, 40), t).ok());
-        CHECK(cmd::apply(reserve_cmd(12, 0, 40, 40), t).code == ct::kReservedSite);  // the same site again
-        CHECK(cmd::apply(reserve_cmd(13, 0, 40, 40), t).code == ct::kReservedSite);  // another building on it
-        CHECK(w.c.state.reservations.size() == 1);
-        // Ski slopes, water projects and ports are not reserved.
-        CHECK(cmd::apply(reserve_cmd(14, 3, 60, 60), t).code == ct::kReserveClass);
-        CHECK(cmd::apply(reserve_cmd(ct::kPortTool, 0, 60, 60), t).code == ct::kReserveClass);
-        CHECK(cmd::apply(reserve_cmd(12, 9, 60, 60), t).reason == cmd::Reason::invalid_argument);  // no such variant
-        // The map editor's free commands do not reserve.
-        CHECK(cmd::apply(reserve_cmd(12, 0, 50, 50), t, true).reason == cmd::Reason::invalid_argument);
-        CHECK(w.c.state.reservations.size() == 1);
-    }
-
-    TEST_CASE("reserve: the site gets no material pile and no other building", "[sim][city][buildings][reserve]") {
-        BuildingWorld w;
-        own_land(w, 40, 40);
-        own_land(w, 41, 40);
-        // Deposit mode puts units on own land (sprite 1): both cells take one before the reservation.
-        BuildingWorld plain;
-        own_land(plain, 40, 40);
-        CHECK(ct::detail::material_cell(plain.c, 40, 40, kLevel, 2, false, 1, false) == 2);
-        cmd::Controls controls;
-        REQUIRE(cmd::apply(reserve_cmd(12, 0, 40, 40), demolish_target(w, controls)).ok());
-        CHECK(ct::detail::material_cell(w.c, 40, 40, kLevel, 2, false, 1, false) == 0);  // blocked
-        CHECK(w.piece(40, 40) == 0xFF);
-        CHECK(ct::detail::material_cell(w.c, 41, 40, kLevel, 2, false, 1, false) == 2);  // the next cell is not
-        // Taking from a reserved cell's pile is not affected (there is none; the ring goes on).
-        w.pile(60, 60);
-        CHECK(ct::detail::material_cell(w.c, 60, 60, kLevel, 1, true, 1, false) == 1);
-        // Another building tool, or the same tool with another variant, does not build there; money and map stay.
-        w.state.cash = 100'000'000;
-        w.pile(42, 40);
-        const std::vector<std::uint8_t> before = w.snapshot();
-        const ct::BuildingResult other = w.place(12, 1, 40, 40);
-        CHECK(other.code == ct::kReservedSite);
-        CHECK(other.message == tr::Message{.a = 0x14, .b = 0x39});
-        CHECK(w.place(13, 0, 40, 40).code == ct::kReservedSite);
         CHECK(w.snapshot() == before);
-        // The very site builds, pays and drops the reservation.
-        const std::int64_t cash = w.state.cash;
-        const ct::BuildingResult built = w.place(12, 0, 40, 40);
-        REQUIRE(built.ok());
-        CHECK(w.state.cash == cash - built.booked);
-        CHECK(built.booked > 0);
-        CHECK(w.sprite(40, 40) == 0xF0);
         CHECK(w.c.state.reservations.empty());
-        CHECK(w.c.state.reservations_used);  // the game stays marked
+        CHECK_FALSE(ct::reserved(w.c, 40, 40));
     }
+    // Without a reservation the remove click is the original's refusal (nothing built there).
+    CHECK(cmd::apply(cmd::BuildingRemove{.tool = 12, .variant = 0, .x = 40, .ys = 40 - 2 * kLevel, .view_level = 15}, t)
+              .code == -7);
+}
 
-    TEST_CASE("reserve: a multi-cell site blocks every cell of its footprint", "[sim][city][buildings][reserve]") {
-        BuildingWorld w;
-        w.c.tables.set_u8(ct::kDsFootprints + (0xBA - 0xA8), 0x22);
-        static constexpr std::array<std::uint16_t, 4> kPieces{0xBA, 0xC0, 0xC1, 0xC2};
-        for (std::uint32_t i = 0; i < kPieces.size(); ++i) {
-            w.c.tables.set_u16(ct::kDsPieces + 2 * i, kPieces[i]);
-        }
-        const tr::Cell cells[4] = {{70, 70}, w.step({70, 70}, 3), w.step({70, 70}, 5), w.step(w.step({70, 70}, 5), 3)};
-        for (const tr::Cell c : cells) {
-            own_land(w, c.x, c.y);
-        }
-        cmd::Controls controls;
-        REQUIRE(cmd::apply(reserve_cmd(ct::kAirportTool, 0, 70, 70), demolish_target(w, controls)).ok());
-        REQUIRE(w.c.state.reservations.size() == 1);
-        CHECK(w.c.state.reservations[0].cells.size() == 4);
-        for (const tr::Cell c : cells) {
-            CHECK(ct::reserved(w.c, c.x, c.y));
-        }
-        // One cell of the footprint not own: no reservation.
-        BuildingWorld v;
-        v.c.tables.set_u8(ct::kDsFootprints + (0xBA - 0xA8), 0x22);
-        for (std::uint32_t i = 0; i < kPieces.size(); ++i) {
-            v.c.tables.set_u16(ct::kDsPieces + 2 * i, kPieces[i]);
-        }
-        own_land(v, 70, 70);
-        CHECK(cmd::apply(reserve_cmd(ct::kAirportTool, 0, 70, 70), demolish_target(v, controls)).code ==
-              ct::kReserveNotOwned);
+TEST_CASE("reserve: the validation checks run on copies, the city is the same without reservations",
+          "[sim][city][buildings][reserve]") {
+    // Switch off = no command: a world that never reserves behaves exactly as before (same snapshot, same results).
+    BuildingWorld a;
+    BuildingWorld b;
+    for (BuildingWorld* x : {&a, &b}) {
+        x->pile(42, 40);
+        own_land(*x, 40, 40);
     }
+    CHECK(a.place(12, 0, 40, 40).booked == b.place(12, 0, 40, 40).booked);
+    CHECK(a.snapshot() == b.snapshot());
+    CHECK(a.c.state.reservations.empty());
+    CHECK_FALSE(a.c.state.reservations_used);
+    // sketch_reservations draws them on a copy and keeps the list.
+    BuildingWorld w;
+    own_land(w, 40, 40);
+    cmd::Controls controls;
+    REQUIRE(cmd::apply(reserve_cmd(12, 0, 40, 40), demolish_target(w, controls)).ok());
+    tr::Network net_copy = w.net;  // as the app does: the picture is drawn on copies of the network and the city
+    ct::City copy = w.c;
+    copy.net = &net_copy;
+    GameState state = w.state;
+    ct::sketch_reservations(copy, state);
+    CHECK(copy.state.reservations.size() == 1);
+    CHECK(net_copy.map.cell_sprite(40, 40, kLevel) == 0xF0);  // built on the copy
+    CHECK(w.sprite(40, 40) == 1);                             // not on the game's map
+}
 
-    TEST_CASE("reserve: removal takes the ghost away for nothing (tool, demolish tool)",
-              "[sim][city][buildings][reserve][demolish][cmd]") {
-        BuildingWorld w;
-        cmd::Controls controls;
-        const cmd::Target t = demolish_target(w, controls);
-        for (const cmd::Command& removal :
-             {cmd::Command{
-                  cmd::BuildingRemove{.tool = 12, .variant = 0, .x = 40, .ys = 40 - 2 * kLevel, .view_level = 15}},
-              cmd::Command{demolish_cmd(40, 40)}}) {
-            own_land(w, 40, 40);
-            REQUIRE(cmd::apply(reserve_cmd(12, 0, 40, 40), t).ok());
-            const std::int64_t cash = w.state.cash;
-            const std::vector<std::uint8_t> before = w.snapshot();
-            const ct::DemolishResult plan_unused = ct::demolish_target(w.c, w.state, 40, 40 - 2 * kLevel, 15);
-            (void)plan_unused;
-            // The demolish tool's plan offers the removal and shows the ghost's cells.
-            const cmd::DemolishPlan plan =
-                cmd::plan_demolish(w.net, &w.c, w.state, 40, 40 - 2 * kLevel, 15, cmd::DemolishScope::own_buildings,
-                                   [&](const cmd::Command& c) { return cmd::validate(c, t); });
-            REQUIRE(plan.command.has_value());
-            CHECK(plan.cells == std::vector<tr::Cell>{{40, 40}});
-            CHECK(plan.result.ok());
-            CHECK(plan.result.amount == 0);
-            const cmd::Result r = cmd::apply(removal, t);
-            REQUIRE(r.ok());
-            CHECK(r.amount == 0);
-            CHECK(w.state.cash == cash);
-            CHECK(w.snapshot() == before);
-            CHECK(w.c.state.reservations.empty());
-            CHECK_FALSE(ct::reserved(w.c, 40, 40));
-        }
-        // Without a reservation the remove click is the original's refusal (nothing built there).
-        CHECK(cmd::apply(
-                  cmd::BuildingRemove{.tool = 12, .variant = 0, .x = 40, .ys = 40 - 2 * kLevel, .view_level = 15}, t)
-                  .code == -7);
-    }
+namespace {
 
-    TEST_CASE("reserve: the validation checks run on copies, the city is the same without reservations",
-              "[sim][city][buildings][reserve]") {
-        // Switch off = no command: a world that never reserves behaves exactly as before (same snapshot, same results).
-        BuildingWorld a;
-        BuildingWorld b;
-        for (BuildingWorld* x : {&a, &b}) {
-            x->pile(42, 40);
-            own_land(*x, 40, 40);
-        }
-        CHECK(a.place(12, 0, 40, 40).booked == b.place(12, 0, 40, 40).booked);
-        CHECK(a.snapshot() == b.snapshot());
-        CHECK(a.c.state.reservations.empty());
-        CHECK_FALSE(a.c.state.reservations_used);
-        // sketch_reservations draws them on a copy and keeps the list.
-        BuildingWorld w;
+// A simulation on a building world with the commands scheduled up front.
+struct ReserveRun {
+    BuildingWorld w;
+    tr::TransportWorld world{w.net};
+    Simulation sim{w.state, world, Rng{}, w.rules};
+    ReserveRun() {
         own_land(w, 40, 40);
-        cmd::Controls controls;
-        REQUIRE(cmd::apply(reserve_cmd(12, 0, 40, 40), demolish_target(w, controls)).ok());
-        tr::Network net_copy = w.net;  // as the app does: the picture is drawn on copies of the network and the city
-        ct::City copy = w.c;
-        copy.net = &net_copy;
-        GameState state = w.state;
-        ct::sketch_reservations(copy, state);
-        CHECK(copy.state.reservations.size() == 1);
-        CHECK(net_copy.map.cell_sprite(40, 40, kLevel) == 0xF0);  // built on the copy
-        CHECK(w.sprite(40, 40) == 1);                             // not on the game's map
+        own_land(w, 44, 40);
+        own_land(w, 48, 40);
+        w.pile(42, 40);  // the material the first building takes
+        w.state.cash = 500'000'000;
+        sim.attach(&w.net, &w.c);
+        w.c.rng = &sim.rng();
     }
-
-    namespace {
-
-    // A simulation on a building world with the commands scheduled up front.
-    struct ReserveRun {
-        BuildingWorld w;
-        tr::TransportWorld world{w.net};
-        Simulation sim{w.state, world, Rng{}, w.rules};
-        ReserveRun() {
-            own_land(w, 40, 40);
-            own_land(w, 44, 40);
-            own_land(w, 48, 40);
-            w.pile(42, 40);  // the material the first building takes
-            w.state.cash = 500'000'000;
-            sim.attach(&w.net, &w.c);
-            w.c.rng = &sim.rng();
-        }
-        [[nodiscard]] std::vector<std::uint8_t> bytes() {
-            w.state = sim.state();
-            std::vector<std::uint8_t> out = w.snapshot();
-            for (const ct::Reservation& r : w.c.state.reservations) {
-                out.push_back(static_cast<std::uint8_t>(r.tool));
-                out.push_back(static_cast<std::uint8_t>(r.cells.size()));
-                for (const tr::Cell c : r.cells) {
-                    out.push_back(static_cast<std::uint8_t>(c.x));
-                    out.push_back(static_cast<std::uint8_t>(c.y));
-                }
+    [[nodiscard]] std::vector<std::uint8_t> bytes() {
+        w.state = sim.state();
+        std::vector<std::uint8_t> out = w.snapshot();
+        for (const ct::Reservation& r : w.c.state.reservations) {
+            out.push_back(static_cast<std::uint8_t>(r.tool));
+            out.push_back(static_cast<std::uint8_t>(r.cells.size()));
+            for (const tr::Cell c : r.cells) {
+                out.push_back(static_cast<std::uint8_t>(c.x));
+                out.push_back(static_cast<std::uint8_t>(c.y));
             }
-            out.push_back(w.c.state.reservations_used ? 1 : 0);
-            return out;
         }
-    };
-
-    std::vector<cmd::Issued> reserve_scenario() {
-        return {{.tick = 0, .free = false, .command = reserve_cmd(12, 0, 40, 40)},
-                {.tick = 1, .free = false, .command = reserve_cmd(13, 0, 44, 40)},
-                {.tick = 2, .free = false, .command = reserve_cmd(12, 0, 48, 40)},
-                {.tick = 5, .free = false, .command = place_cmd(12, 0, 40, 40)},  // builds the first
-                {.tick = 6, .free = false, .command = place_cmd(12, 1, 44, 40)},  // refused: another variant
-                {.tick = 9,
-                 .free = false,
-                 .command = cmd::BuildingDemolish{.x = 48, .ys = 40 - 2 * kLevel, .view_level = 15}}};
+        out.push_back(w.c.state.reservations_used ? 1 : 0);
+        return out;
     }
+};
 
-    }  // namespace
+std::vector<cmd::Issued> reserve_scenario() {
+    return {
+        {.tick = 0, .free = false, .command = reserve_cmd(12, 0, 40, 40)},
+        {.tick = 1, .free = false, .command = reserve_cmd(13, 0, 44, 40)},
+        {.tick = 2, .free = false, .command = reserve_cmd(12, 0, 48, 40)},
+        {.tick = 5, .free = false, .command = place_cmd(12, 0, 40, 40)},  // builds the first
+        {.tick = 6, .free = false, .command = place_cmd(12, 1, 44, 40)},  // refused: another variant
+        {.tick = 9, .free = false, .command = cmd::BuildingDemolish{.x = 48, .ys = 40 - 2 * kLevel, .view_level = 15}}};
+}
 
-    TEST_CASE("reserve: placing and removing are journal commands - the same list, the same state, replayable",
-              "[sim][city][buildings][reserve][cmd]") {
-        constexpr std::uint64_t kTicks = 400;
-        ReserveRun a;
-        ReserveRun b;
-        for (const cmd::Issued& i : reserve_scenario()) {
-            REQUIRE(a.sim.schedule(i));
-            REQUIRE(b.sim.schedule(i));
-        }
-        (void)a.sim.run_ticks(kTicks);
-        (void)b.sim.run_ticks(kTicks);
-        CHECK(a.bytes() == b.bytes());
-        CHECK(a.w.c.state.reservations.size() == 1);  // the second site: tool 13 at (44, 40)
-        CHECK(a.w.sprite(40, 40) == 0xF0);
-        CHECK(a.w.sprite(44, 40) == 1);
-        CHECK(a.w.sprite(48, 40) == 1);
-        CHECK(a.sim.journal().size() == reserve_scenario().size());
-        // The journal through JSON replays to the same bytes.
-        const auto replayed = oa4::save::parse_commands(oa4::save::commands_to_json(a.sim.journal()).dump());
-        ReserveRun c;
-        for (const cmd::Issued& i : replayed) {
-            REQUIRE(c.sim.schedule(i));
-        }
-        (void)c.sim.run_ticks(kTicks);
-        CHECK(c.bytes() == a.bytes());
+}  // namespace
+
+TEST_CASE("reserve: placing and removing are journal commands - the same list, the same state, replayable",
+          "[sim][city][buildings][reserve][cmd]") {
+    constexpr std::uint64_t kTicks = 400;
+    ReserveRun a;
+    ReserveRun b;
+    for (const cmd::Issued& i : reserve_scenario()) {
+        REQUIRE(a.sim.schedule(i));
+        REQUIRE(b.sim.schedule(i));
     }
+    (void)a.sim.run_ticks(kTicks);
+    (void)b.sim.run_ticks(kTicks);
+    CHECK(a.bytes() == b.bytes());
+    CHECK(a.w.c.state.reservations.size() == 1);  // the second site: tool 13 at (44, 40)
+    CHECK(a.w.sprite(40, 40) == 0xF0);
+    CHECK(a.w.sprite(44, 40) == 1);
+    CHECK(a.w.sprite(48, 40) == 1);
+    CHECK(a.sim.journal().size() == reserve_scenario().size());
+    // The journal through JSON replays to the same bytes.
+    const auto replayed = oa4::save::parse_commands(oa4::save::commands_to_json(a.sim.journal()).dump());
+    ReserveRun c;
+    for (const cmd::Issued& i : replayed) {
+        REQUIRE(c.sim.schedule(i));
+    }
+    (void)c.sim.run_ticks(kTicks);
+    CHECK(c.bytes() == a.bytes());
+}

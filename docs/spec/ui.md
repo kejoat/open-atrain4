@@ -2781,11 +2781,13 @@ the `tweak.*` options under the headings WIRTSCHAFT, STRECKEN, GEBÄUDE, SPIELEN
 (ECONOMY, ROUTES, BUILDINGS, GAME END, GAME, CHEATS; at most seven entries per group, so BAU / CONSTRUCTION was
 split into lines and buildings, owner decision 2026-12-07; #179: MOGELN holds monthly payment, start money, higher loan limit, no tax, no
 bankruptcy and no takeover, VOLLE AKTIENMENGEN moved to WIRTSCHAFT; only the page order, the keys stay), a number field
-below its switch while that is on. STRECKEN (ramps, station with rails, own portals, easier tunnels, S-Bahn on any platform) and GEBÄUDE (demolish
-the town, build over, project builds over, project on map, unlimited catalogue) also hold the five
+below its switch while that is on. WIRTSCHAFT: bank always open, 64-bit cash, full share volume, land content
+surcharge, green without material (#224); STRECKEN: ramps, station with rails, larger country station (#220), own
+portals, easier tunnels, S-Bahn on any platform; GEBÄUDE: demolish the town, build over, project builds over, project
+on map, unlimited catalogue, free building placement (#195), reserve buildings (#230); SPIELABLAUF: freight per stop
+(#200), real-time random numbers. STRECKEN and GEBÄUDE also hold the six
 **rule-changing remake extras** (issue #101, before in Optionen): RAMPEN ANSCHLIESSEN, BAHNHOF MIT GLEISEN (#116),
-ÜBERBAUEN (SHIFT), PROJEKT ÜBERBAUEN, PROJEKT AUF KARTE (and, in the SPIELABLAUF group, GEBÄUDE RESERVIEREN, #230,
-transport.md 3.8.5i). They are program settings (`"rule_extras"` in `openA4.json`), act at once and stay switchable in a running game
+ÜBERBAUEN (SHIFT), PROJEKT ÜBERBAUEN, PROJEKT AUF KARTE and GEBÄUDE RESERVIEREN (#230, transport.md 3.8.5i). They are program settings (`"rule_extras"` in `openA4.json`), act at once and stay switchable in a running game
 (never greyed there, #148); a Classic run lists none.
 
 **Look** *(issue #103, owner decisions 2026-12-07: variant B, badge in the heading bar; code
@@ -2827,7 +2829,9 @@ unlimited catalogue off with more than 511 stacks, the Super Project cost fix wh
 checkerboard over the 8-pixel font made titles and the NEUES SPIEL badge unreadable): the heading bar stays white, its
 ink (title, badge box) and the button labels turn dark grey 0xC7 (97, 97, 97: 6:1 on the white bar, 4:1 on the interior),
 the buttons are flat in the interior colour 0x0F with a grey 0x0B outline, the chosen one pale green 0xB0 with a green
-0xCB outline (all indices the same in every palette bank); their buttons have no hit boxes, and
+0xCB outline (all indices the same in every palette bank); in Modern the locked row is then drawn at 30 % opacity over
+the interior (#209: `ui::kDisabledOpacity`, `ui::dim_disabled`, a per-pixel RGB blend mapped to the nearest palette
+entry; Classic and runs without a palette keep the dark grey look); their buttons have no hit boxes, and
 the legend says why right below the rule's name (IM LAUFENDEN SPIEL GESPERRT: and the reason); a state lock is drawn
 from the state at the page's last redraw (the next hover), the command checks it again. The remake extras always
 switch (never in Classic, where the page does not list them). Ids: rule row

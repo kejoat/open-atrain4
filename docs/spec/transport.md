@@ -309,7 +309,7 @@ into an S-Bahn straight along the rows and skips every other station cell. The m
 (`route_next`, class 2) and stops by position: `station_at` (4.6) compares the car with the row centres of rows 1…7, so
 a monorail on any track row stops and earns there.
 
-**Modern: S-Bahn on any platform** (`tweak.monorail_any_platform`, #199; Modern only, off by default, `Bau` group):
+**Modern: S-Bahn on any platform** (`tweak.monorail_any_platform`, #199; Modern only, off by default, group *Strecken / Routes*):
 with the switch on and `RuleOptions::modern_construction`, the start check accepts every track row (platform 1…5) of a
 station, still with the level ≥ 4 and free-air rule (so only elevated stations); a drag **along the rows** (d & 3 =
 a & 3) turns the station track of rows 1…5 it passes into the S-Bahn straight of the row's axis (0x80 / 0x81 → 0x61,
@@ -986,8 +986,8 @@ the middle), the platform row template 8 / 9 (0xD2 / 0xD3 ×5) and the track row
 the same for small and large stations; the entrance adjustment (s − 2 → 0xD0 / 0xD1 on the platform rows, 0x81 / 0x83
 on the track rows) runs for rows 0…3 as soon as the platform word has row 3.
 
-**The rule.** Switch `tweak.larger_country_station` (off by default; SPIELREGELN / Gameplay tweaks, group SPIELABLAUF /
-GAME, because the construction group is full; Classic plays with vanilla rules, so never there). With it on:
+**The rule.** Switch `tweak.larger_country_station` (off by default; SPIELREGELN / Gameplay tweaks, group STRECKEN /
+ROUTES next to the station rails (GEBÄUDE is full); Classic plays with vanilla rules, so never there). With it on:
 
 - the station window opens window 86 for a small station too (so it also gets the name button of window 86);
 - EXPAND of a small station whose platform word is **0x0001** (stage 1) sets it to **0x0035** = fields 1, 1, 3 for
@@ -1456,10 +1456,10 @@ build-over price for one building; multi-cell town buildings with a market categ
 
 #### 3.8.5i Remake extra: reserve buildings (issue #230, Modern only) *(remake; design decided by Claude for the owner's request 2026-12-07, pending owner review)*
 
-Optionen / Spielregeln, group SPIELABLAUF (the BAU group has no row left): **GEBÄUDE RESERVIEREN / RESERVE BUILDINGS**
+Optionen / Spielregeln, group GEBÄUDE / BUILDINGS (its seventh row): **GEBÄUDE RESERVIEREN / RESERVE BUILDINGS**
 (`openA4.json` `rule_extras.reserve_buildings`, off by default; a Classic run ignores it). With it on, a building tool in
-build mode clicked with **Alt** held puts a *reservation* (a ghost) on the site instead of building. The keymap (#211)
-needs the binding ALT + CLICK, "reserve a building", Modern extras group; no key there uses Alt + click yet.
+build mode clicked with **Alt** held puts a *reservation* (a ghost) on the site instead of building. The key table (#211)
+lists it as ALT + CLICK in the tools' group (`KeyAction::reserve_click`).
 
 **The command** `building_reserve {tool, variant, group, storeys, x, ys, view_level}` (the fields of `building_place`;
 a journal command, replayed like every other; refused in the map editor's free mode). It is validated as the free click

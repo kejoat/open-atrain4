@@ -1211,8 +1211,6 @@ private:
     bool shift_right_ = false;
     bool ctrl_left_ = false;
     bool ctrl_right_ = false;
-    bool alt_left_ = false;
-    bool alt_right_ = false;
 };
 
 // The map editor (M9.3) on the player's data, or on the built-in preview graphics without --data.

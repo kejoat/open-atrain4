@@ -611,7 +611,7 @@ private:
         const formats::BitmapFont* f8 = ctx.desktop().resources().fonts.asc08s;
         if (freight && f8 != nullptr) {
             ui::draw_text8(canvas, *f8, "L", x + 2, kToggleLetterY, ui::colour::black);
-            ui::draw_text8(canvas, *f8, ui_text(ctx, "A", "U"), x + 2 + kTogglePitch, kToggleLetterY,
+            ui::draw_text8(canvas, *f8, ui_text(ctx, fmt_id_, "A", "U"), x + 2 + kTogglePitch, kToggleLetterY,
                            ui::colour::black);
         }
     }
@@ -621,7 +621,7 @@ private:
     void draw_toggles(WindowContext& ctx, const net::Network& n, const formats::BitmapFont& f16) const {
         ui::Canvas& canvas = ctx.desktop().canvas();
         const ScheduleSelection& sel = schedule_selection();
-        const std::string letters = std::string{"L"} + ui_text(ctx, "A", "U");
+        const std::string letters = std::string{"L"} + ui_text(ctx, fmt_id_, "A", "U");
         for (int r = 0; r < kRows; ++r) {
             const int index = sel.first_row + r;
             if (index >= static_cast<int>(net::kStopRows)) {

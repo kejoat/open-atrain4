@@ -7653,27 +7653,29 @@ std::vector<std::uint8_t> bottom_rows(app::GameApp& a) {
         }
     }
     return out;
-    // A new game on the 800 x 600 map screen with the pointer hidden (pixel comparisons).
-    void start_map(app::GameApp & a) {
-        a.set_canvas({640, 480});
-        click(a, menu_item(0));
-        REQUIRE(a.list_open());
-        click(a, {240 + 70, 32 + 30});
-        REQUIRE(a.screen() == app::Screen::map);
-        a.set_canvas({800, 600});
-        a.frame(0);
-        REQUIRE_FALSE(a.modal_open());
-        a.desktop()->hide_cursor();
-    }
+}
 
-    std::vector<std::uint8_t> canvas_pixels(app::GameApp & a) {
-        return {a.framebuffer().pixels().begin(), a.framebuffer().pixels().end()};
-    }
+// A new game on the 800 x 600 map screen with the pointer hidden (pixel comparisons).
+void start_map(app::GameApp& a) {
+    a.set_canvas({640, 480});
+    click(a, menu_item(0));
+    REQUIRE(a.list_open());
+    click(a, {240 + 70, 32 + 30});
+    REQUIRE(a.screen() == app::Screen::map);
+    a.set_canvas({800, 600});
+    a.frame(0);
+    REQUIRE_FALSE(a.modal_open());
+    a.desktop()->hide_cursor();
+}
 
-    void press_key(app::GameApp & a, const ui::KeyInput& k) {
-        a.key(k);
-        a.frame(0);
-    }
+std::vector<std::uint8_t> canvas_pixels(app::GameApp& a) {
+    return {a.framebuffer().pixels().begin(), a.framebuffer().pixels().end()};
+}
+
+void press_key(app::GameApp& a, const ui::KeyInput& k) {
+    a.key(k);
+    a.frame(0);
+}
 
 }  // namespace
 
@@ -7875,460 +7877,471 @@ TEST_CASE("land tool: two clicks on a free and on an owned lot keep the Umsatz b
         click(a, lot, ui::Button::right);  // Esc ends the tool
         CHECK(a.game_windows().back() == "sales_bar");
     }
-    TEST_CASE("help (#211): F1 and H open the key help over the map screen, it scrolls and closes as it came",
-              "[app][help]") {
-        Fixture fx;
-        app::GameApp a(fx.resources(), fx.config(), app::Settings{});
-        start_map(a);
-        const std::vector<std::uint8_t> before = canvas_pixels(a);
-        const std::uint64_t ticks = a.session()->ticks();
+}
 
-        press_key(a, {.key = ui::Key::f1});
+TEST_CASE("help (#211): F1 and H open the key help over the map screen, it scrolls and closes as it came",
+          "[app][help]") {
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    start_map(a);
+    const std::vector<std::uint8_t> before = canvas_pixels(a);
+    const std::uint64_t ticks = a.session()->ticks();
+
+    press_key(a, {.key = ui::Key::f1});
+    REQUIRE(a.help().is_open());
+    CHECK(a.modal_open());
+    const render::Rect r = a.help().rect();
+    CHECK(r.w == app::HelpWindow::kWidth);
+    CHECK(r.x == (800 - r.w) / 2);
+    CHECK(r.y + r.h <= 600 - 16);
+    CHECK(canvas_pixels(a) != before);
+    a.frame(1'000'000);  // the game stands still while the help is open
+    CHECK(a.session()->ticks() == ticks);
+
+    // More lines than fit 600 rows: wheel, arrows, Page Down, End and Home scroll by line.
+    REQUIRE(a.help().scrolls());
+    press_key(a, {.key = ui::Key::down});
+    CHECK(a.help().top() == 1);
+    a.wheel(0, -2, false, {r.x + 100, r.y + 100});
+    CHECK(a.help().top() == 3);
+    press_key(a, {.key = ui::Key::up});
+    CHECK(a.help().top() == 2);
+    press_key(a, {.key = ui::Key::page_down});
+    CHECK(a.help().top() == 2 + a.help().visible() - 1);
+    press_key(a, {.key = ui::Key::end});
+    CHECK(a.help().top() == a.help().line_count() - a.help().visible());
+    press_key(a, {.key = ui::Key::home});
+    CHECK(a.help().top() == 0);
+    // Other keys do nothing, also the game's own (Alt-S opens no System menu under it).
+    press_key(a, {.key = ui::Key::character, .ch = 's', .alt = true});
+    CHECK(a.help().is_open());
+    CHECK_FALSE(a.menu_open());
+
+    // F1 closes it; the screen is as before.
+    press_key(a, {.key = ui::Key::f1});
+    CHECK_FALSE(a.help().is_open());
+    CHECK(canvas_pixels(a) == before);
+    CHECK_FALSE(a.modal_open());
+
+    // H opens it, H, Esc, Delete, OK and a right click close it.
+    press_key(a, {.key = ui::Key::character, .ch = 'h'});
+    REQUIRE(a.help().is_open());
+    press_key(a, {.key = ui::Key::character, .ch = 'h'});
+    CHECK_FALSE(a.help().is_open());
+    CHECK(canvas_pixels(a) == before);
+    for (const ui::Key k : {ui::Key::escape, ui::Key::del}) {
+        press_key(a, {.key = ui::Key::character, .ch = 'h'});
         REQUIRE(a.help().is_open());
-        CHECK(a.modal_open());
-        const render::Rect r = a.help().rect();
-        CHECK(r.w == app::HelpWindow::kWidth);
-        CHECK(r.x == (800 - r.w) / 2);
-        CHECK(r.y + r.h <= 600 - 16);
-        CHECK(canvas_pixels(a) != before);
-        a.frame(1'000'000);  // the game stands still while the help is open
-        CHECK(a.session()->ticks() == ticks);
+        press_key(a, {.key = k});
+        CHECK_FALSE(a.help().is_open());
+        CHECK(canvas_pixels(a) == before);
+    }
+    press_key(a, {.key = ui::Key::f1});
+    REQUIRE(a.help().is_open());
+    click(a, {a.help().rect().x + a.help().rect().w - 40, a.help().rect().y + a.help().rect().h - 20});  // OK
+    CHECK_FALSE(a.help().is_open());
+    press_key(a, {.key = ui::Key::f1});
+    REQUIRE(a.help().is_open());
+    click(a, {a.help().rect().x + 200, a.help().rect().y + 100}, ui::Button::right);
+    CHECK_FALSE(a.help().is_open());
 
-        // More lines than fit 600 rows: wheel, arrows, Page Down, End and Home scroll by line.
-        REQUIRE(a.help().scrolls());
-        press_key(a, {.key = ui::Key::down});
-        CHECK(a.help().top() == 1);
-        a.wheel(0, -2, false, {r.x + 100, r.y + 100});
-        CHECK(a.help().top() == 3);
-        press_key(a, {.key = ui::Key::up});
-        CHECK(a.help().top() == 2);
+    // Ctrl+H and Shift+H are no help keys; the game ticks on.
+    press_key(a, {.key = ui::Key::character, .ch = 'h', .ctrl = true});
+    press_key(a, {.key = ui::Key::character, .ch = 'h', .shift_left = true});
+    CHECK_FALSE(a.help().is_open());
+    a.frame(1'000'000);
+    CHECK(a.session()->ticks() > ticks);
+}
+
+TEST_CASE("help (#211): opens over the title menu and over an open window, in the menu language", "[app][help]") {
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    REQUIRE(a.menu_open());
+    press_key(a, {.key = ui::Key::character, .ch = 'h'});
+    REQUIRE(a.help().is_open());
+    CHECK(a.help().rect().h <= 480 - 32);
+    press_key(a, {.key = ui::Key::escape});
+    CHECK_FALSE(a.help().is_open());
+    CHECK(a.menu_open());  // Esc went to the help, not to the menu under it
+    // Over a game window (the Bericht) with F1; closing the help leaves the window open.
+    start_map(a);
+    REQUIRE(a.open_game_window("report"));
+    a.frame(0);
+    press_key(a, {.key = ui::Key::f1});
+    REQUIRE(a.help().is_open());
+    press_key(a, {.key = ui::Key::f1});
+    CHECK_FALSE(a.help().is_open());
+    CHECK(a.window_name() == "report");
+}
+
+TEST_CASE("help (#211): Classic ignores F1 and H", "[app][help]") {
+    Fixture fx;
+    app::Settings classic;
+    classic.extras.classic_canvas = true;
+    app::GameApp a(fx.resources(), fx.config(), classic);
+    a.set_canvas({640, 480});
+    click(a, menu_item(0));
+    REQUIRE(a.list_open());
+    click(a, {240 + 70, 32 + 30});
+    REQUIRE(a.screen() == app::Screen::map);
+    a.frame(0);
+    press_key(a, {.key = ui::Key::f1});
+    press_key(a, {.key = ui::Key::character, .ch = 'h'});
+    CHECK_FALSE(a.help().is_open());
+    CHECK_FALSE(a.modal_open());
+    CHECK_FALSE(a.open_help());
+}
+namespace {
+
+// Optionen > TASTENBELEGUNG (#212): the id of the button (the last one of the Modern layout).
+constexpr std::uint16_t kOptKeybindings = app::kOptionsKeys;
+
+// Opens Optionen and the keybindings window from the title menu (640 x 480).
+void open_keybindings_from_options(app::GameApp& a) {
+    a.set_canvas({640, 480});
+    click(a, menu_item(2));
+    REQUIRE(a.window_name() == "options");
+    const render::Point o = opt_origin({640, 480});
+    a.wheel(0, -10, false, {o.x + 300, o.y + 40});  // to the end: the button is the last row
+    click(a, opt_at(o, kOptKeybindings, opt_end({640, 480})));
+    REQUIRE(a.keybindings().is_open());
+}
+
+// Scrolls the keybindings window until the row of `action` is in sight; its centre on the canvas.
+render::Point keybind_row(app::GameApp& a, app::KeyAction action) {
+    for (int i = 0; i < 60 && a.keybindings().row_box(action).w == 0; ++i) {
         press_key(a, {.key = ui::Key::page_down});
-        CHECK(a.help().top() == 2 + a.help().visible() - 1);
-        press_key(a, {.key = ui::Key::end});
-        CHECK(a.help().top() == a.help().line_count() - a.help().visible());
-        press_key(a, {.key = ui::Key::home});
-        CHECK(a.help().top() == 0);
-        // Other keys do nothing, also the game's own (Alt-S opens no System menu under it).
-        press_key(a, {.key = ui::Key::character, .ch = 's', .alt = true});
-        CHECK(a.help().is_open());
-        CHECK_FALSE(a.menu_open());
-
-        // F1 closes it; the screen is as before.
-        press_key(a, {.key = ui::Key::f1});
-        CHECK_FALSE(a.help().is_open());
-        CHECK(canvas_pixels(a) == before);
-        CHECK_FALSE(a.modal_open());
-
-        // H opens it, H, Esc, Delete, OK and a right click close it.
-        press_key(a, {.key = ui::Key::character, .ch = 'h'});
-        REQUIRE(a.help().is_open());
-        press_key(a, {.key = ui::Key::character, .ch = 'h'});
-        CHECK_FALSE(a.help().is_open());
-        CHECK(canvas_pixels(a) == before);
-        for (const ui::Key k : {ui::Key::escape, ui::Key::del}) {
-            press_key(a, {.key = ui::Key::character, .ch = 'h'});
-            REQUIRE(a.help().is_open());
-            press_key(a, {.key = k});
-            CHECK_FALSE(a.help().is_open());
-            CHECK(canvas_pixels(a) == before);
-        }
-        press_key(a, {.key = ui::Key::f1});
-        REQUIRE(a.help().is_open());
-        click(a, {a.help().rect().x + a.help().rect().w - 40, a.help().rect().y + a.help().rect().h - 20});  // OK
-        CHECK_FALSE(a.help().is_open());
-        press_key(a, {.key = ui::Key::f1});
-        REQUIRE(a.help().is_open());
-        click(a, {a.help().rect().x + 200, a.help().rect().y + 100}, ui::Button::right);
-        CHECK_FALSE(a.help().is_open());
-
-        // Ctrl+H and Shift+H are no help keys; the game ticks on.
-        press_key(a, {.key = ui::Key::character, .ch = 'h', .ctrl = true});
-        press_key(a, {.key = ui::Key::character, .ch = 'h', .shift_left = true});
-        CHECK_FALSE(a.help().is_open());
-        a.frame(1'000'000);
-        CHECK(a.session()->ticks() > ticks);
     }
+    const render::Rect b = a.keybindings().row_box(action);
+    REQUIRE(b.w > 0);
+    return {a.keybindings().rect().x + b.x + 40, a.keybindings().rect().y + b.y + 8};
+}
 
-    TEST_CASE("help (#211): opens over the title menu and over an open window, in the menu language", "[app][help]") {
-        Fixture fx;
-        app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+// The row's RESET button.
+render::Point keybind_reset(app::GameApp& a, app::KeyAction action) {
+    const render::Point row = keybind_row(a, action);
+    return {a.keybindings().rect().x + 550, row.y};
+}
+
+}  // namespace
+
+TEST_CASE("keybindings (#212): Optionen opens the window, a row is rebound by its next key, help follows",
+          "[app][keys][keybindings][options]") {
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    open_keybindings_from_options(a);
+    CHECK(a.modal_open());
+    CHECK(a.keybindings().rect().h <= 480 - 32);
+    CHECK(a.keybindings().scrolls());
+    CHECK(a.keybindings().status() == app::KeybindStatus::none);
+
+    // Wheel and arrows scroll like the help.
+    a.wheel(0, -1, false, {320, 240});
+    CHECK(a.keybindings().top() == 1);
+    press_key(a, {.key = ui::Key::end});
+    CHECK(a.keybindings().top() == a.keybindings().line_count() - a.keybindings().visible());
+    press_key(a, {.key = ui::Key::home});
+    CHECK(a.keybindings().top() == 0);
+
+    // A row of the help: click, the window waits, F2 is taken (the help's second key H goes with it).
+    click(a, keybind_row(a, app::KeyAction::help));
+    CHECK(a.keybindings().capturing());
+    CHECK(a.key_capture_active());
+    press_key(a, {.key = ui::Key::function, .ch = 2});
+    CHECK_FALSE(a.keybindings().capturing());
+    CHECK(a.keybindings().status() == app::KeybindStatus::saved);
+    CHECK(a.settings().key_overrides == app::KeyOverrideMap{{"help", "f2"}});
+    CHECK(a.keybindings().is_open());
+    press_key(a, {.key = ui::Key::escape});  // closes the window, Optionen stays
+    CHECK_FALSE(a.keybindings().is_open());
+    CHECK(a.window_name() == "options");
+
+    // The router uses it: F2 opens the help, F1 and H do not.
+    press_key(a, {.key = ui::Key::f1});
+    CHECK_FALSE(a.help().is_open());
+    press_key(a, {.key = ui::Key::character, .ch = 'h'});
+    CHECK_FALSE(a.help().is_open());
+    press_key(a, {.key = ui::Key::function, .ch = 2});
+    REQUIRE(a.help().is_open());
+    // The help shows the current key (its list) and names it in the hint.
+    const std::vector<app::HelpLine> lines = app::help_lines(a.language());
+    CHECK(std::ranges::find(lines, std::string{"F2"}, &app::HelpLine::keys) != lines.end());
+    press_key(a, {.key = ui::Key::function, .ch = 2});
+    CHECK_FALSE(a.help().is_open());
+}
+
+TEST_CASE("keybindings (#212): a taken key is refused and named, Esc cancels, fixed rows say so",
+          "[app][keys][keybindings][options]") {
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    open_keybindings_from_options(a);
+    click(a, keybind_row(a, app::KeyAction::help));
+    REQUIRE(a.keybindings().capturing());
+    press_key(a, {.key = ui::Key::character, .ch = 'e'});  // E steps the level in the tools
+    CHECK(a.keybindings().status() == app::KeybindStatus::conflict);
+    CHECK(a.keybindings().capturing());  // still waiting for another key
+    CHECK(a.settings().key_overrides.empty());
+    press_key(a, {.key = ui::Key::escape});  // cancels the waiting, not the window
+    CHECK_FALSE(a.keybindings().capturing());
+    CHECK(a.keybindings().is_open());
+    CHECK(a.settings().key_overrides.empty());
+    // F11 and Ctrl+F1 are keys here, not the window's and diagnostics' (the executable checks key_capture_active).
+    click(a, keybind_row(a, app::KeyAction::fullscreen));
+    CHECK(a.key_capture_active());
+    press_key(a, {.key = ui::Key::f11});
+    CHECK(a.settings().key_overrides.empty());  // F11 is its own key: no change
+    CHECK_FALSE(a.key_capture_active());
+    // A row of the original's keys (the satellite, Ctrl+S) cannot be rebound.
+    click(a, keybind_row(a, app::KeyAction::satellite));
+    CHECK(a.keybindings().status() == app::KeybindStatus::fixed_row);
+    CHECK_FALSE(a.keybindings().capturing());
+    // A right click closes the window.
+    click(a, {a.keybindings().rect().x + 300, a.keybindings().rect().y + 100}, ui::Button::right);
+    CHECK_FALSE(a.keybindings().is_open());
+}
+
+TEST_CASE("keybindings (#212): RESET puts one key back, ALLE ZURUECK all of them",
+          "[app][keys][keybindings][options]") {
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    open_keybindings_from_options(a);
+    for (const auto& [action, key] :
+         {std::pair{app::KeyAction::help, ui::KeyInput{.key = ui::Key::function, .ch = 2}},
+          std::pair{app::KeyAction::fullscreen, ui::KeyInput{.key = ui::Key::function, .ch = 5}}}) {
+        click(a, keybind_row(a, action));
+        press_key(a, key);
+    }
+    CHECK(a.settings().key_overrides.size() == 2);
+    click(a, keybind_reset(a, app::KeyAction::help));  // the row's own button
+    CHECK(a.settings().key_overrides == app::KeyOverrideMap{{"fullscreen", "f5"}});
+    CHECK(app::key_matches(app::KeyAction::help, {.key = ui::Key::f1}));
+    // RESET ALL: left of OK in the footer.
+    const render::Rect r = a.keybindings().rect();
+    const std::int32_t foot = 30 + static_cast<std::int32_t>(a.keybindings().visible()) * 16 + 3;
+    click(a, {r.x + r.w - 16 - 64 - 8 - 64, r.y + foot + 9 + 11});
+    CHECK(a.settings().key_overrides.empty());
+    CHECK(app::key_matches(app::KeyAction::fullscreen, {.key = ui::Key::f11}));
+    CHECK(a.keybindings().status() == app::KeybindStatus::saved);
+    click(a, {r.x + r.w - 16 - 32, r.y + foot + 9 + 11});  // OK
+    CHECK_FALSE(a.keybindings().is_open());
+}
+
+TEST_CASE("keybindings (#212): stored overrides apply at start, Classic keeps the original keys and offers no window",
+          "[app][keys][keybindings][classic]") {
+    Fixture fx;
+    app::Settings modern;
+    modern.key_overrides = {{"help", "f2"}};
+    {
+        app::GameApp a(fx.resources(), fx.config(), modern);
         a.set_canvas({640, 480});
-        REQUIRE(a.menu_open());
-        press_key(a, {.key = ui::Key::character, .ch = 'h'});
-        REQUIRE(a.help().is_open());
-        CHECK(a.help().rect().h <= 480 - 32);
-        press_key(a, {.key = ui::Key::escape});
-        CHECK_FALSE(a.help().is_open());
-        CHECK(a.menu_open());  // Esc went to the help, not to the menu under it
-        // Over a game window (the Bericht) with F1; closing the help leaves the window open.
-        start_map(a);
-        REQUIRE(a.open_game_window("report"));
-        a.frame(0);
-        press_key(a, {.key = ui::Key::f1});
-        REQUIRE(a.help().is_open());
         press_key(a, {.key = ui::Key::f1});
         CHECK_FALSE(a.help().is_open());
-        CHECK(a.window_name() == "report");
+        press_key(a, {.key = ui::Key::function, .ch = 2});
+        CHECK(a.help().is_open());
+        CHECK(a.open_keybindings());
+        CHECK(a.keybindings().is_open());
     }
+    CHECK(app::key_matches(app::KeyAction::help, {.key = ui::Key::f1}));  // the app leaves no override behind
+    app::Settings classic = modern;
+    classic.extras.classic_canvas = true;
+    app::GameApp c(fx.resources(), fx.config(), classic);
+    c.set_canvas({640, 480});
+    CHECK(app::key_matches(app::KeyAction::help, {.key = ui::Key::f1}));
+    CHECK_FALSE(app::key_matches(app::KeyAction::help, {.key = ui::Key::function, .ch = 2}));
+    CHECK_FALSE(app::key_overridden(app::KeyAction::help));
+    CHECK_FALSE(c.open_keybindings());
+    CHECK_FALSE(c.keybindings().is_open());
+    CHECK(c.settings().key_overrides == modern.key_overrides);  // not lost: the next Modern run has them
+}
 
-    TEST_CASE("help (#211): Classic ignores F1 and H", "[app][help]") {
-        Fixture fx;
-        app::Settings classic;
-        classic.extras.classic_canvas = true;
-        app::GameApp a(fx.resources(), fx.config(), classic);
+// ---- #227: a fresh settings file and a vanilla new game keep every remake extra off ----
+
+namespace {
+
+// The explicit Classic default of every entry of the rule-option catalogue (switches 0 = off, parameters their
+// number). A new option must be listed here on purpose: the test fails with its id otherwise, so a switch cannot
+// slip into Classic as "on" unnoticed.
+struct ClassicDefault {
+    std::string_view id;
+    std::int32_t value;
+};
+constexpr std::array kClassicDefaults{
+    ClassicDefault{"fix.economy.saturating_cash", 0},
+    ClassicDefault{"fix.economy.stop_upkeep_size", 0},
+    ClassicDefault{"fix.economy.dividend_signed_change", 0},
+    ClassicDefault{"fix.economy.leap_day_loans", 0},
+    ClassicDefault{"fix.economy.keep_tax_on_load", 0},
+    ClassicDefault{"fix.economy.no_milestone_marker", 0},
+    ClassicDefault{"fix.economy.vehicle_value_sell_mode", 0},
+    ClassicDefault{"fix.economy.report_after_load", 0},
+    ClassicDefault{"fix.land.valuation_xy", 0},
+    ClassicDefault{"fix.land.last_row", 0},
+    ClassicDefault{"fix.transport.station_track_field", 0},
+    ClassicDefault{"fix.transport.schedule_12_13", 0},
+    ClassicDefault{"fix.transport.station_revenue_stat", 0},
+    ClassicDefault{"fix.transport.boarding_cost_category", 0},
+    ClassicDefault{"fix.transport.freight_income", 0},
+    ClassicDefault{"fix.transport.no_self_block", 0},
+    ClassicDefault{"fix.transport.bus_sale", 0},
+    ClassicDefault{"fix.transport.removal_fee", 0},
+    ClassicDefault{"fix.transport.bus_on_monorail", 0},
+    ClassicDefault{"fix.transport.reversal_sprites", 0},
+    ClassicDefault{"fix.transport.station_stat_cap", 0},
+    ClassicDefault{"fix.transport.signed_demand", 0},
+    ClassicDefault{"fix.transport.remove_on_slope", 0},
+    ClassicDefault{"fix.construction.drag_price_overflow", 0},
+    ClassicDefault{"fix.construction.slope_price", 0},
+    ClassicDefault{"fix.construction.station_price", 0},
+    ClassicDefault{"fix.construction.super_project_cost", 0},
+    ClassicDefault{"fix.city.growth_period", 0},
+    ClassicDefault{"fix.city.jitter_range_check", 0},
+    ClassicDefault{"fix.city.all_building_types", 0},
+    ClassicDefault{"fix.city.material_check", 0},
+    ClassicDefault{"fix.city.growth_view_independent", 0},
+    ClassicDefault{"fix.city.stats_start_at_zero", 0},
+    ClassicDefault{"fix.market.stock_base_prices", 0},
+    ClassicDefault{"fix.market.percent_overflow", 0},
+    ClassicDefault{"fix.market.takeover_check", 0},
+    ClassicDefault{"fix.market.takeover_warning", 0},
+    ClassicDefault{"fix.market.sell_fee", 0},
+    ClassicDefault{"fix.news.price_op_overflow", 0},
+    ClassicDefault{"fix.news.keep_scenario", 0},
+    ClassicDefault{"fix.news.group_counter_floor", 0},
+    ClassicDefault{"fix.news.summer_mask", 0},
+    ClassicDefault{"fix.news.pick_any_candidate", 0},
+    ClassicDefault{"fix.news.cooldown_replace", 0},
+    ClassicDefault{"fix.ui.boerse_refresh", 0},
+    ClassicDefault{"fix.ui.message_overflow", 0},
+    ClassicDefault{"tweak.bank_always_open", 0},
+    ClassicDefault{"tweak.no_tax", 0},
+    ClassicDefault{"tweak.monthly_payment", 0},
+    ClassicDefault{"tweak.monthly_payment.amount", 5'000'000},
+    ClassicDefault{"tweak.start_capital", 0},
+    ClassicDefault{"tweak.start_capital.amount", 12'500'000},
+    ClassicDefault{"tweak.higher_loan_limit", 0},
+    ClassicDefault{"tweak.higher_loan_limit.percent", 100},
+    ClassicDefault{"tweak.real_time_rng", 0},
+    ClassicDefault{"tweak.full_share_volume", 0},
+    ClassicDefault{"tweak.unlimited_catalogue", 0},
+    ClassicDefault{"tweak.no_win", 0},
+    ClassicDefault{"tweak.no_bankruptcy", 0},
+    ClassicDefault{"tweak.no_takeover", 0},
+    ClassicDefault{"tweak.no_year_limit", 0},
+    ClassicDefault{"tweak.cash_64bit", 0},
+    ClassicDefault{"tweak.player_portals", 0},
+    ClassicDefault{"tweak.player_portals.amount", 500'000},
+    ClassicDefault{"tweak.player_portals.class.amount", 250'000},
+    ClassicDefault{"tweak.land_content_surcharge", 0},
+    ClassicDefault{"tweak.land_content_surcharge.field.percent", 25},
+    ClassicDefault{"tweak.land_content_surcharge.house.percent", 50},
+    ClassicDefault{"tweak.demolish_town", 0},
+    ClassicDefault{"tweak.monorail_any_platform", 0},
+    ClassicDefault{"tweak.flexible_tunnels", 0},
+    ClassicDefault{"tweak.free_building_placement", 0},
+    ClassicDefault{"tweak.freight_stop_control", 0},
+    ClassicDefault{"tweak.larger_country_station", 0},
+    ClassicDefault{"tweak.green_without_material", 0},
+};
+
+// SHA-256 over every file of a save folder except the sidecar (which names the run's options and extras).
+std::string save_hash(app::GameSession& s, const fs::path& folder) {
+    REQUIRE(s.save(folder).ok());
+    std::vector<fs::path> files;
+    for (const auto& e : fs::directory_iterator(folder)) {
+        if (e.path().filename() != "OPENA4.JSON") {
+            files.push_back(e.path());
+        }
+    }
+    std::sort(files.begin(), files.end());
+    std::string all;
+    for (const fs::path& f : files) {
+        const std::vector<std::uint8_t> bytes = read_bytes(f);
+        all += f.filename().string() + ":" + sha256_hex(bytes) + "\n";
+    }
+    return sha256_hex(all);
+}
+
+}  // namespace
+
+TEST_CASE("rule catalogue: every option has an explicit Classic default and it is the vanilla one",
+          "[app][classic][rules][i227]") {
+    const sim::RuleOptions vanilla;
+    for (const sim::OptionInfo& o : sim::option_catalogue()) {
+        INFO("option without an explicit Classic default (add it to kClassicDefaults): " << o.id);
+        const auto it = std::find_if(kClassicDefaults.begin(), kClassicDefaults.end(),
+                                     [&](const ClassicDefault& d) { return d.id == o.id; });
+        REQUIRE(it != kClassicDefaults.end());
+        const std::int32_t have =
+            o.is_switch() ? (sim::option_flag(vanilla, o) ? 1 : 0) : sim::option_number(vanilla, o);
+        CHECK(have == it->value);
+    }
+    // No stale entries either.
+    CHECK(kClassicDefaults.size() == sim::option_catalogue().size());
+    CHECK(vanilla.vanilla());
+    CHECK_FALSE(vanilla.modern_construction);
+}
+
+TEST_CASE("session: fresh settings and a vanilla new game keep every remake extra off and match the plain new game",
+          "[app][classic][session][i227]") {
+    for (const bool classic : {true, false}) {
+        INFO(std::string{classic ? "Classic run" : "default Modern settings"});
+        Fixture fx(classic ? "i227-classic" : "i227-modern");
+        // A fresh, empty settings directory: no openA4.json.
+        const app::UserDirs dirs = app::user_dirs_at(fx.root / "fresh");
+        bool found = true;
+        app::Settings settings = app::load_settings(dirs.config_file(), found);
+        CHECK_FALSE(found);
+        CHECK(settings == app::Settings{});
+        CHECK(settings.rules.vanilla());
+        CHECK(sim::active_options(settings.rules).empty());
+        CHECK(settings.fixes_profile == app::FixesProfile::custom);
+        CHECK_FALSE(settings.extras.build_over);
+        CHECK_FALSE(settings.extras.sp_build_over);
+        CHECK_FALSE(settings.extras.auto_connect);
+        CHECK_FALSE(settings.extras.station_rails);
+        CHECK_FALSE(settings.extras.project_map);
+        CHECK_FALSE(settings.extras.reserve_buildings);
+        CHECK_FALSE(settings.extras.better_pictures);
+        CHECK(settings.extras.picture_format == content::ImageFormat::bmp);
+        CHECK_FALSE(settings.mouse_confine);
+        CHECK(settings.display_format == app::DisplayFormat::automatic);
+        CHECK(settings.speed == app::kDefaultSpeed);
+        if (classic) {
+            app::apply_classic_run(settings);
+            CHECK(settings.extras.classic_canvas);
+            CHECK_FALSE(settings.extras.ghost_preview);
+            CHECK_FALSE(settings.extras.one_click_messages);
+            CHECK_FALSE(settings.extras.right_click_closes_menu);
+            CHECK_FALSE(settings.extras.better_menus);
+        }
+
+        app::GameApp a(fx.resources(), fx.config(), settings);
         a.set_canvas({640, 480});
         click(a, menu_item(0));
         REQUIRE(a.list_open());
         click(a, {240 + 70, 32 + 30});
         REQUIRE(a.screen() == app::Screen::map);
-        a.frame(0);
-        press_key(a, {.key = ui::Key::f1});
-        press_key(a, {.key = ui::Key::character, .ch = 'h'});
-        CHECK_FALSE(a.help().is_open());
-        CHECK_FALSE(a.modal_open());
-        CHECK_FALSE(a.open_help());
-    }
-    namespace {
+        REQUIRE(a.session() != nullptr);
+        CHECK(a.new_game_rules().vanilla());
+        CHECK(a.session()->rules().vanilla());
+        CHECK(sim::active_options(a.session()->rules()).empty());
+        CHECK(a.session()->rules() == sim::RuleOptions{});
 
-    // Optionen > TASTENBELEGUNG (#212): the id of the button (the last one of the Modern layout).
-    constexpr std::uint16_t kOptKeybindings = app::kOptionsKeys;
-
-    // Opens Optionen and the keybindings window from the title menu (640 x 480).
-    void open_keybindings_from_options(app::GameApp& a) {
-        a.set_canvas({640, 480});
-        click(a, menu_item(2));
-        REQUIRE(a.window_name() == "options");
-        const render::Point o = opt_origin({640, 480});
-        a.wheel(0, -10, false, {o.x + 300, o.y + 40});  // to the end: the button is the last row
-        click(a, opt_at(o, kOptKeybindings, opt_end({640, 480})));
-        REQUIRE(a.keybindings().is_open());
-    }
-
-    // Scrolls the keybindings window until the row of `action` is in sight; its centre on the canvas.
-    render::Point keybind_row(app::GameApp& a, app::KeyAction action) {
-        for (int i = 0; i < 60 && a.keybindings().row_box(action).w == 0; ++i) {
-            press_key(a, {.key = ui::Key::page_down});
+        // The same days with the plain library path `openA4-cli sim run` takes (no options, same seed and map).
+        auto reference = app::GameSession::new_game(fx.map_folder, 1, nullptr, sim::RuleOptions{});
+        REQUIRE(reference != nullptr);
+        const std::uint64_t target = 2 * 312 + 40;  // two game days and a bit
+        for (int i = 0; i < 64 && a.session()->ticks() < target; ++i) {
+            a.frame(1'000'000);
         }
-        const render::Rect b = a.keybindings().row_box(action);
-        REQUIRE(b.w > 0);
-        return {a.keybindings().rect().x + b.x + 40, a.keybindings().rect().y + b.y + 8};
-    }
-
-    // The row's RESET button.
-    render::Point keybind_reset(app::GameApp& a, app::KeyAction action) {
-        const render::Point row = keybind_row(a, action);
-        return {a.keybindings().rect().x + 550, row.y};
-    }
-
-    }  // namespace
-
-    TEST_CASE("keybindings (#212): Optionen opens the window, a row is rebound by its next key, help follows",
-              "[app][keys][keybindings][options]") {
-        Fixture fx;
-        app::GameApp a(fx.resources(), fx.config(), app::Settings{});
-        open_keybindings_from_options(a);
-        CHECK(a.modal_open());
-        CHECK(a.keybindings().rect().h <= 480 - 32);
-        CHECK(a.keybindings().scrolls());
-        CHECK(a.keybindings().status() == app::KeybindStatus::none);
-
-        // Wheel and arrows scroll like the help.
-        a.wheel(0, -1, false, {320, 240});
-        CHECK(a.keybindings().top() == 1);
-        press_key(a, {.key = ui::Key::end});
-        CHECK(a.keybindings().top() == a.keybindings().line_count() - a.keybindings().visible());
-        press_key(a, {.key = ui::Key::home});
-        CHECK(a.keybindings().top() == 0);
-
-        // A row of the help: click, the window waits, F2 is taken (the help's second key H goes with it).
-        click(a, keybind_row(a, app::KeyAction::help));
-        CHECK(a.keybindings().capturing());
-        CHECK(a.key_capture_active());
-        press_key(a, {.key = ui::Key::function, .ch = 2});
-        CHECK_FALSE(a.keybindings().capturing());
-        CHECK(a.keybindings().status() == app::KeybindStatus::saved);
-        CHECK(a.settings().key_overrides == app::KeyOverrideMap{{"help", "f2"}});
-        CHECK(a.keybindings().is_open());
-        press_key(a, {.key = ui::Key::escape});  // closes the window, Optionen stays
-        CHECK_FALSE(a.keybindings().is_open());
-        CHECK(a.window_name() == "options");
-
-        // The router uses it: F2 opens the help, F1 and H do not.
-        press_key(a, {.key = ui::Key::f1});
-        CHECK_FALSE(a.help().is_open());
-        press_key(a, {.key = ui::Key::character, .ch = 'h'});
-        CHECK_FALSE(a.help().is_open());
-        press_key(a, {.key = ui::Key::function, .ch = 2});
-        REQUIRE(a.help().is_open());
-        // The help shows the current key (its list) and names it in the hint.
-        const std::vector<app::HelpLine> lines = app::help_lines(a.language());
-        CHECK(std::ranges::find(lines, std::string{"F2"}, &app::HelpLine::keys) != lines.end());
-        press_key(a, {.key = ui::Key::function, .ch = 2});
-        CHECK_FALSE(a.help().is_open());
-    }
-
-    TEST_CASE("keybindings (#212): a taken key is refused and named, Esc cancels, fixed rows say so",
-              "[app][keys][keybindings][options]") {
-        Fixture fx;
-        app::GameApp a(fx.resources(), fx.config(), app::Settings{});
-        open_keybindings_from_options(a);
-        click(a, keybind_row(a, app::KeyAction::help));
-        REQUIRE(a.keybindings().capturing());
-        press_key(a, {.key = ui::Key::character, .ch = 'e'});  // E steps the level in the tools
-        CHECK(a.keybindings().status() == app::KeybindStatus::conflict);
-        CHECK(a.keybindings().capturing());  // still waiting for another key
-        CHECK(a.settings().key_overrides.empty());
-        press_key(a, {.key = ui::Key::escape});  // cancels the waiting, not the window
-        CHECK_FALSE(a.keybindings().capturing());
-        CHECK(a.keybindings().is_open());
-        CHECK(a.settings().key_overrides.empty());
-        // F11 and Ctrl+F1 are keys here, not the window's and diagnostics' (the executable checks key_capture_active).
-        click(a, keybind_row(a, app::KeyAction::fullscreen));
-        CHECK(a.key_capture_active());
-        press_key(a, {.key = ui::Key::f11});
-        CHECK(a.settings().key_overrides.empty());  // F11 is its own key: no change
-        CHECK_FALSE(a.key_capture_active());
-        // A row of the original's keys (the satellite, Ctrl+S) cannot be rebound.
-        click(a, keybind_row(a, app::KeyAction::satellite));
-        CHECK(a.keybindings().status() == app::KeybindStatus::fixed_row);
-        CHECK_FALSE(a.keybindings().capturing());
-        // A right click closes the window.
-        click(a, {a.keybindings().rect().x + 300, a.keybindings().rect().y + 100}, ui::Button::right);
-        CHECK_FALSE(a.keybindings().is_open());
-    }
-
-    TEST_CASE("keybindings (#212): RESET puts one key back, ALLE ZURUECK all of them",
-              "[app][keys][keybindings][options]") {
-        Fixture fx;
-        app::GameApp a(fx.resources(), fx.config(), app::Settings{});
-        open_keybindings_from_options(a);
-        for (const auto& [action, key] :
-             {std::pair{app::KeyAction::help, ui::KeyInput{.key = ui::Key::function, .ch = 2}},
-              std::pair{app::KeyAction::fullscreen, ui::KeyInput{.key = ui::Key::function, .ch = 5}}}) {
-            click(a, keybind_row(a, action));
-            press_key(a, key);
+        const std::uint64_t ticks = a.session()->ticks();
+        REQUIRE(ticks >= target);
+        for (std::uint64_t i = 0; i < ticks; ++i) {
+            REQUIRE(reference->tick() != sim::Outcome::invalid_state);
         }
-        CHECK(a.settings().key_overrides.size() == 2);
-        click(a, keybind_reset(a, app::KeyAction::help));  // the row's own button
-        CHECK(a.settings().key_overrides == app::KeyOverrideMap{{"fullscreen", "f5"}});
-        CHECK(app::key_matches(app::KeyAction::help, {.key = ui::Key::f1}));
-        // RESET ALL: left of OK in the footer.
-        const render::Rect r = a.keybindings().rect();
-        const std::int32_t foot = 30 + static_cast<std::int32_t>(a.keybindings().visible()) * 16 + 3;
-        click(a, {r.x + r.w - 16 - 64 - 8 - 64, r.y + foot + 9 + 11});
-        CHECK(a.settings().key_overrides.empty());
-        CHECK(app::key_matches(app::KeyAction::fullscreen, {.key = ui::Key::f11}));
-        CHECK(a.keybindings().status() == app::KeybindStatus::saved);
-        click(a, {r.x + r.w - 16 - 32, r.y + foot + 9 + 11});  // OK
-        CHECK_FALSE(a.keybindings().is_open());
+        CHECK(a.session()->state().cash == reference->state().cash);
+        CHECK(a.session()->rules_hash() == reference->rules_hash());
+        CHECK(save_hash(*a.session(), fx.root / "app" / "SAV01") == save_hash(*reference, fx.root / "ref" / "SAV01"));
     }
-
-    TEST_CASE(
-        "keybindings (#212): stored overrides apply at start, Classic keeps the original keys and offers no window",
-        "[app][keys][keybindings][classic]") {
-        Fixture fx;
-        app::Settings modern;
-        modern.key_overrides = {{"help", "f2"}};
-        {
-            app::GameApp a(fx.resources(), fx.config(), modern);
-            a.set_canvas({640, 480});
-            press_key(a, {.key = ui::Key::f1});
-            CHECK_FALSE(a.help().is_open());
-            press_key(a, {.key = ui::Key::function, .ch = 2});
-            CHECK(a.help().is_open());
-            CHECK(a.open_keybindings());
-            CHECK(a.keybindings().is_open());
-        }
-        CHECK(app::key_matches(app::KeyAction::help, {.key = ui::Key::f1}));  // the app leaves no override behind
-        app::Settings classic = modern;
-        classic.extras.classic_canvas = true;
-        app::GameApp c(fx.resources(), fx.config(), classic);
-        c.set_canvas({640, 480});
-        CHECK(app::key_matches(app::KeyAction::help, {.key = ui::Key::f1}));
-        CHECK_FALSE(app::key_matches(app::KeyAction::help, {.key = ui::Key::function, .ch = 2}));
-        CHECK_FALSE(app::key_overridden(app::KeyAction::help));
-        CHECK_FALSE(c.open_keybindings());
-        CHECK_FALSE(c.keybindings().is_open());
-        CHECK(c.settings().key_overrides == modern.key_overrides);  // not lost: the next Modern run has them
-    }
-
-    // ---- #227: a fresh settings file and a vanilla new game keep every remake extra off ----
-
-    namespace {
-
-    // The explicit Classic default of every entry of the rule-option catalogue (switches 0 = off, parameters their
-    // number). A new option must be listed here on purpose: the test fails with its id otherwise, so a switch cannot
-    // slip into Classic as "on" unnoticed.
-    struct ClassicDefault {
-        std::string_view id;
-        std::int32_t value;
-    };
-    constexpr std::array kClassicDefaults{
-        ClassicDefault{"fix.economy.saturating_cash", 0},
-        ClassicDefault{"fix.economy.stop_upkeep_size", 0},
-        ClassicDefault{"fix.economy.dividend_signed_change", 0},
-        ClassicDefault{"fix.economy.leap_day_loans", 0},
-        ClassicDefault{"fix.economy.keep_tax_on_load", 0},
-        ClassicDefault{"fix.economy.no_milestone_marker", 0},
-        ClassicDefault{"fix.economy.vehicle_value_sell_mode", 0},
-        ClassicDefault{"fix.economy.report_after_load", 0},
-        ClassicDefault{"fix.land.valuation_xy", 0},
-        ClassicDefault{"fix.land.last_row", 0},
-        ClassicDefault{"fix.transport.station_track_field", 0},
-        ClassicDefault{"fix.transport.schedule_12_13", 0},
-        ClassicDefault{"fix.transport.station_revenue_stat", 0},
-        ClassicDefault{"fix.transport.boarding_cost_category", 0},
-        ClassicDefault{"fix.transport.freight_income", 0},
-        ClassicDefault{"fix.transport.no_self_block", 0},
-        ClassicDefault{"fix.transport.bus_sale", 0},
-        ClassicDefault{"fix.transport.removal_fee", 0},
-        ClassicDefault{"fix.transport.bus_on_monorail", 0},
-        ClassicDefault{"fix.transport.reversal_sprites", 0},
-        ClassicDefault{"fix.transport.station_stat_cap", 0},
-        ClassicDefault{"fix.transport.signed_demand", 0},
-        ClassicDefault{"fix.construction.drag_price_overflow", 0},
-        ClassicDefault{"fix.construction.slope_price", 0},
-        ClassicDefault{"fix.construction.station_price", 0},
-        ClassicDefault{"fix.construction.super_project_cost", 0},
-        ClassicDefault{"fix.city.growth_period", 0},
-        ClassicDefault{"fix.city.jitter_range_check", 0},
-        ClassicDefault{"fix.city.all_building_types", 0},
-        ClassicDefault{"fix.city.material_check", 0},
-        ClassicDefault{"fix.city.growth_view_independent", 0},
-        ClassicDefault{"fix.city.stats_start_at_zero", 0},
-        ClassicDefault{"fix.market.stock_base_prices", 0},
-        ClassicDefault{"fix.market.percent_overflow", 0},
-        ClassicDefault{"fix.market.takeover_check", 0},
-        ClassicDefault{"fix.market.takeover_warning", 0},
-        ClassicDefault{"fix.market.sell_fee", 0},
-        ClassicDefault{"fix.news.price_op_overflow", 0},
-        ClassicDefault{"fix.news.keep_scenario", 0},
-        ClassicDefault{"fix.news.group_counter_floor", 0},
-        ClassicDefault{"fix.news.summer_mask", 0},
-        ClassicDefault{"fix.news.pick_any_candidate", 0},
-        ClassicDefault{"fix.news.cooldown_replace", 0},
-        ClassicDefault{"fix.ui.boerse_refresh", 0},
-        ClassicDefault{"fix.ui.message_overflow", 0},
-        ClassicDefault{"tweak.bank_always_open", 0},
-        ClassicDefault{"tweak.no_tax", 0},
-        ClassicDefault{"tweak.monthly_payment", 0},
-        ClassicDefault{"tweak.monthly_payment.amount", 5'000'000},
-        ClassicDefault{"tweak.start_capital", 0},
-        ClassicDefault{"tweak.start_capital.amount", 12'500'000},
-        ClassicDefault{"tweak.higher_loan_limit", 0},
-        ClassicDefault{"tweak.higher_loan_limit.percent", 100},
-        ClassicDefault{"tweak.real_time_rng", 0},
-        ClassicDefault{"tweak.full_share_volume", 0},
-        ClassicDefault{"tweak.unlimited_catalogue", 0},
-        ClassicDefault{"tweak.no_win", 0},
-        ClassicDefault{"tweak.no_bankruptcy", 0},
-        ClassicDefault{"tweak.no_takeover", 0},
-        ClassicDefault{"tweak.no_year_limit", 0},
-        ClassicDefault{"tweak.higher_cash_cap", 0},
-        ClassicDefault{"tweak.cash_64bit", 0},
-        ClassicDefault{"tweak.player_portals", 0},
-        ClassicDefault{"tweak.player_portals.amount", 500'000},
-        ClassicDefault{"tweak.player_portals.class.amount", 250'000},
-    };
-
-    // SHA-256 over every file of a save folder except the sidecar (which names the run's options and extras).
-    std::string save_hash(app::GameSession& s, const fs::path& folder) {
-        REQUIRE(s.save(folder).ok());
-        std::vector<fs::path> files;
-        for (const auto& e : fs::directory_iterator(folder)) {
-            if (e.path().filename() != "OPENA4.JSON") {
-                files.push_back(e.path());
-            }
-        }
-        std::sort(files.begin(), files.end());
-        std::string all;
-        for (const fs::path& f : files) {
-            const std::vector<std::uint8_t> bytes = read_bytes(f);
-            all += f.filename().string() + ":" + sha256_hex(bytes) + "\n";
-        }
-        return sha256_hex(all);
-    }
-
-    }  // namespace
-
-    TEST_CASE("rule catalogue: every option has an explicit Classic default and it is the vanilla one",
-              "[app][classic][rules][i227]") {
-        const sim::RuleOptions vanilla;
-        for (const sim::OptionInfo& o : sim::option_catalogue()) {
-            INFO("option without an explicit Classic default (add it to kClassicDefaults): " << o.id);
-            const auto it = std::find_if(kClassicDefaults.begin(), kClassicDefaults.end(),
-                                         [&](const ClassicDefault& d) { return d.id == o.id; });
-            REQUIRE(it != kClassicDefaults.end());
-            const std::int32_t have =
-                o.is_switch() ? (sim::option_flag(vanilla, o) ? 1 : 0) : sim::option_number(vanilla, o);
-            CHECK(have == it->value);
-        }
-        // No stale entries either.
-        CHECK(kClassicDefaults.size() == sim::option_catalogue().size());
-        CHECK(vanilla.vanilla());
-        CHECK_FALSE(vanilla.modern_construction);
-    }
-
-    TEST_CASE("session: fresh settings and a vanilla new game keep every remake extra off and match the plain new game",
-              "[app][classic][session][i227]") {
-        for (const bool classic : {true, false}) {
-            INFO(std::string{classic ? "Classic run" : "default Modern settings"});
-            Fixture fx(classic ? "i227-classic" : "i227-modern");
-            // A fresh, empty settings directory: no openA4.json.
-            const app::UserDirs dirs = app::user_dirs_at(fx.root / "fresh");
-            bool found = true;
-            app::Settings settings = app::load_settings(dirs.config_file(), found);
-            CHECK_FALSE(found);
-            CHECK(settings == app::Settings{});
-            CHECK(settings.rules.vanilla());
-            CHECK(sim::active_options(settings.rules).empty());
-            CHECK(settings.fixes_profile == app::FixesProfile::custom);
-            CHECK_FALSE(settings.extras.build_over);
-            CHECK_FALSE(settings.extras.sp_build_over);
-            CHECK_FALSE(settings.extras.auto_connect);
-            CHECK_FALSE(settings.extras.station_rails);
-            CHECK_FALSE(settings.extras.project_map);
-            CHECK_FALSE(settings.extras.better_pictures);
-            CHECK(settings.extras.picture_format == content::ImageFormat::bmp);
-            CHECK_FALSE(settings.mouse_confine);
-            CHECK(settings.display_format == app::DisplayFormat::automatic);
-            CHECK(settings.speed == app::kDefaultSpeed);
-            if (classic) {
-                app::apply_classic_run(settings);
-                CHECK(settings.extras.classic_canvas);
-                CHECK_FALSE(settings.extras.ghost_preview);
-                CHECK_FALSE(settings.extras.one_click_messages);
-                CHECK_FALSE(settings.extras.right_click_closes_menu);
-                CHECK_FALSE(settings.extras.better_menus);
-            }
-
-            app::GameApp a(fx.resources(), fx.config(), settings);
-            a.set_canvas({640, 480});
-            click(a, menu_item(0));
-            REQUIRE(a.list_open());
-            click(a, {240 + 70, 32 + 30});
-            REQUIRE(a.screen() == app::Screen::map);
-            REQUIRE(a.session() != nullptr);
-            CHECK(a.new_game_rules().vanilla());
-            CHECK(a.session()->rules().vanilla());
-            CHECK(sim::active_options(a.session()->rules()).empty());
-            CHECK(a.session()->rules() == sim::RuleOptions{});
-
-            // The same days with the plain library path `openA4-cli sim run` takes (no options, same seed and map).
-            auto reference = app::GameSession::new_game(fx.map_folder, 1, nullptr, sim::RuleOptions{});
-            REQUIRE(reference != nullptr);
-            const std::uint64_t target = 2 * 312 + 40;  // two game days and a bit
-            for (int i = 0; i < 64 && a.session()->ticks() < target; ++i) {
-                a.frame(1'000'000);
-            }
-            const std::uint64_t ticks = a.session()->ticks();
-            REQUIRE(ticks >= target);
-            for (std::uint64_t i = 0; i < ticks; ++i) {
-                REQUIRE(reference->tick() != sim::Outcome::invalid_state);
-            }
-            CHECK(a.session()->state().cash == reference->state().cash);
-            CHECK(a.session()->rules_hash() == reference->rules_hash());
-            CHECK(save_hash(*a.session(), fx.root / "app" / "SAV01") ==
-                  save_hash(*reference, fx.root / "ref" / "SAV01"));
-        }
-    }
+}
