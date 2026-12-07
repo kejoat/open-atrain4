@@ -248,6 +248,12 @@ TEST_CASE("portals only in the map-edge band, format tier", "[editor][transport]
     CHECK(count(f, "B-PORTAL-EDGE") == 0);
     REQUIRE(doc->execute(SetTrackSprite{.x = 64, .y = 64, .level = 3, .sprite = 0x08}).ok());
     CHECK(count(validate(*doc, {.track_kinds = true}), "B-PORTAL-EDGE") == 1);
+
+    // The game's own portal tool also builds in the last two screen rows of the level (rows 6 and 7 at level 3).
+    REQUIRE(doc->execute(SetTrackSprite{.x = 64, .y = 64, .level = 3, .sprite = tr::kNoSprite}).ok());
+    CHECK(doc->execute(SetPortal{.x = 64, .y = 8, .level = 3}).refusal == Refusal::invalid_argument);
+    REQUIRE(doc->execute(SetPortal{.x = 64, .y = 7, .level = 3}).ok());
+    CHECK(count(validate(*doc, {.track_kinds = true}), "B-PORTAL-EDGE") == 0);
 }
 
 TEST_CASE("raw track pieces keep the AP / PB records in step", "[editor][transport]") {

@@ -11,6 +11,7 @@
 #include "oa4/editor/transport_tools.hpp"
 #include "oa4/formats/font.hpp"
 #include "oa4/sim/transport/movement.hpp"
+#include "oa4/sim/transport/portal.hpp"
 #include "transport_detail.hpp"
 
 namespace oa4::editor {
@@ -454,11 +455,11 @@ Result run_transport(const SetPortal& e, tr::Network& net) {
         return refuse(Refusal::invalid_argument,
                       std::format("set_portal ({}, {}) L{}: outside the map or levels 0..11", e.x, e.y, e.level));
     }
-    if (!is_map_edge_cell(e.x, e.y)) {
+    if (!tr::in_portal_band(e.x, e.y, e.level)) {
         return refuse(Refusal::invalid_argument,
-                      std::format("set_portal ({}, {}): portals only in the map-edge band (x or y "
-                                  "0, 1, 126, 127)",
-                                  e.x, e.y));
+                      std::format("set_portal ({}, {}) L{}: portals only in the map-edge band (x or y "
+                                  "0, 1, 126, 127) or the last two screen rows the view shows of the level",
+                                  e.x, e.y, e.level));
     }
     const std::uint8_t t = m.track_sprite(e.x, e.y, e.level);
     if (const auto st = station_at(net, {e.x, e.y}, e.level)) {

@@ -172,7 +172,8 @@ One JSON object per line; every line is one undo step; `#` starts a comment line
 More commands: `set_scenario_profile` (`slot` 1 to 10), `set_loan` (`slot`, `amount`, `rate`, `year`, `month`, `day`),
 `set_stammkapital` (`amount`), `set_economy_index` (`value` 5 to 220). `--exe <_.EXE>` makes the construction tools use
 the game's tables (needed to build what the game builds). If a line is refused nothing is saved unless you add
-`--keep-going`. A complete example script is `tests/acceptance/m913/neustadt.jsonl` in the source tree.
+`--keep-going`. The tool rules of the editor apply (`--strictness game_rules`, the default: no portals or raw track
+pieces, no EXPAND or REDUCE of a small station; `--strictness format_only` allows what the shipped maps contain). A complete example script is `tests/acceptance/m913/neustadt.jsonl` in the source tree.
 
 ### Driving the editor window from a script (play-tests, screenshots)
 

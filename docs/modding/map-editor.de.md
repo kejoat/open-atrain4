@@ -171,7 +171,7 @@ Ein JSON-Objekt je Zeile, jede Zeile ein Rückgängig-Schritt, `#` beginnt eine 
 
 Weitere Befehle: `set_scenario_profile` (`slot` 1 bis 10), `set_loan` (`slot`, `amount`, `rate`, `year`, `month`,
 `day`), `set_stammkapital` (`amount`), `set_economy_index` (`value` 5 bis 220). `--exe <_.EXE>` lässt die Bauwerkzeuge
-die Tabellen des Spiels benutzen. Wird eine Zeile abgelehnt, wird nichts gespeichert (außer mit `--keep-going`).
+die Tabellen des Spiels benutzen. Wird eine Zeile abgelehnt, wird nichts gespeichert (außer mit `--keep-going`). Es gelten die Werkzeugregeln des Editors (`--strictness game_rules`, Standard: keine Portale oder rohen Gleisstücke, kein Erweitern oder Verkleinern eines kleinen Bahnhofs; `--strictness format_only` erlaubt, was die mitgelieferten Karten enthalten).
 Vollständiges Beispiel: `tests/acceptance/m913/neustadt.jsonl` im Quellbaum.
 
 ### Das Editorfenster per Skript steuern (Spieltests, Screenshots)

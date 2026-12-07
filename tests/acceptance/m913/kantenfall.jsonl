@@ -1,3 +1,4 @@
+# needs: map edit ... --strictness format_only (portal)
 # M9.13 DOSBox acceptance map: blank template, profile 4: portal line at the south edge with a station and a train near the portal, tunnel through a hill, slope and bridge, all 50 vehicle slots bought, longest names.
 # Apply: openA4-cli map edit <source> --script kantenfall.jsonl --out <folder> --exe <_.EXE> (docs/design/map-editor.md 9).
 {"cmd": "set_map_name", "name": "M913 KANTENFALL"}

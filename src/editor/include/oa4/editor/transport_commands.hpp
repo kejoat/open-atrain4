@@ -18,8 +18,9 @@ struct MapCell {
     bool operator==(const MapCell&) const = default;
 };
 
-// A map-edge portal, track piece 0x08 (kind -1, transport.md 4.5), at `level` of a cell of the edge band (the two
-// outermost columns and rows, is_map_edge_cell) that belongs to no station. Build needs an empty track level; remove
+// A map-edge portal, track piece 0x08 (kind -1, transport.md 4.5), at `level` of a cell of the portal band (the two
+// outermost columns and rows, or the last two screen rows of the level as in the game's own portal tool,
+// sim::transport::in_portal_band) that belongs to no station. Build needs an empty track level; remove
 // only takes a portal. Format tier: the shipped maps have portals, a player cannot build them.
 struct SetPortal {
     static constexpr std::string_view kName = "set_portal";

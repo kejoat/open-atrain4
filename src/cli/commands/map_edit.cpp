@@ -1,7 +1,7 @@
 // map edit <folder> | --blank [--profile N] [--name NAME] --script <file> --out <folder> [--exe <_.EXE>] [--force]
 //          [--keep-going] [--strictness game_rules|format_only]: runs an editor script on a document and saves it (Save
-//          as, E8). Builds test maps for the
-// DOSBox acceptance (roadmap M9.13) and bug reports without the GUI; `map export` then writes the MAPnn folder.
+//          as, E8). Builds test maps for the DOSBox acceptance (roadmap M9.13) and bug reports without the GUI; `map
+//          export` then writes the MAPnn folder.
 //
 // Script: one JSON object per line; empty lines and lines starting with '#' are skipped. Every line is one undo step.
 //   {"cmd": "set_map_name", "name": "TEST"}                     any editor or sim command, as in the journal
@@ -173,11 +173,21 @@ int run_map_edit(const Context& ctx) {
     const auto args = parse_args(ctx.args, kValues, kFlags, error);
     const bool blank = args && args->has("--blank");
     if (!args || args->positional.size() != (blank ? 1U : 2U) || !args->value("--script") || !args->value("--out")) {
-        OA4_LOG_ERROR("cli",
-                      "map edit: {} (usage: map edit <folder> | --blank [--profile 1..10] [--name <name>] --script "
-                      "<file> --out <folder> [--exe <_.EXE>] [--force] [--keep-going])",
-                      error.empty() ? "expected a source folder or --blank, --script and --out" : error);
+        OA4_LOG_ERROR(
+            "cli",
+            "map edit: {} (usage: map edit <folder> | --blank [--profile 1..10] [--name <name>] --script "
+            "<file> --out <folder> [--exe <_.EXE>] [--force] [--keep-going] [--strictness game_rules|format_only])",
+            error.empty() ? "expected a source folder or --blank, --script and --out" : error);
         return kExitUsage;
+    }
+    editor::Strictness strictness = editor::Strictness::game_rules;
+    if (const auto name = args->value("--strictness")) {
+        if (*name == "format_only") {
+            strictness = editor::Strictness::format_only;
+        } else if (*name != "game_rules") {
+            OA4_LOG_ERROR("cli", "map edit: --strictness is game_rules or format_only, not '{}'", *name);
+            return kExitUsage;
+        }
     }
     const std::filesystem::path script_path(*args->value("--script"));
     const std::filesystem::path out_dir(*args->value("--out"));
@@ -190,15 +200,6 @@ int run_map_edit(const Context& ctx) {
         } catch (const std::exception& e) {
             OA4_LOG_ERROR("cli", "map edit: cannot read the tables of {}: {}", *exe, e.what());
             return kExitSource;
-        }
-    }
-    editor::Strictness strictness = editor::Strictness::game_rules;
-    if (const auto s = args->value("--strictness")) {
-        if (*s == "format_only") {
-            strictness = editor::Strictness::format_only;
-        } else if (*s != "game_rules") {
-            OA4_LOG_ERROR("cli", "map edit: --strictness is game_rules or format_only, not '{}'", *s);
-            return kExitUsage;
         }
     }
     std::error_code ec;

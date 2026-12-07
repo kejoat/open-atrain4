@@ -391,6 +391,26 @@ marker for format-only edits yet.
 
 Everything beyond these limits is remake-only (`map.json`, mods) and marked as such in the editor.
 
+### 7.1 Rules audit against the game's current rules (#242, 2026-12-07)
+
+The editor builds with the **original's (Classic) rules** (`RuleOptions::modern_construction` stays off in the editor's
+network) and the original's building grid. It does **not** offer free placement (#195): that way every saved map is
+original-compatible and the tools cannot lay out what the original's code would refuse. The Modern rules of the game
+therefore do not widen what the editor builds:
+
+| Game rule (Modern) | Editor |
+|---|---|
+| player portals on the top and bottom rows too, `in_portal_band` (#133, #218) | the editor's `set_portal` and the validator rule `B-PORTAL-EDGE` use the same band (before: edge columns and rows only, so a portal the game builds drew a warning) |
+| S-Bahn / monorail from any platform (#199), station on S-Bahn track (#203) | not offered: Classic start only on monorail or on the fifth platform of a twice-expanded station, as the original's tool |
+| easier tunnels and bridges (#202, #194) | not offered: the editor's tunnel and bridge tools run the original's rule |
+| EXPAND refuses water and map edge (#141) | not applied: the original has no such test, a map maker may expand over the edge band where the original would |
+
+Where the editor offers more than a player can build, it says so by the **strictness** tier: `Game rules` (default)
+= what a player can build; `Format only` = also what the shipped maps hold (portals, raw track pieces, REDUCE on a
+small station). The script command `map edit` applies the same tiers (`--strictness`, default `game_rules`): before
+#240 a script could EXPAND a small station, which the GUI refuses and the validator warns about (`B-STATION-SIZE`).
+
+
 ## 8. UI sketch
 
 ImGui panels docked around the game's map view (native resolution, ADR 0007; the game's frame is not shown in the

@@ -15,6 +15,7 @@
 #include "oa4/sim/city/state.hpp"
 #include "oa4/sim/transport/construction.hpp"
 #include "oa4/sim/transport/movement.hpp"
+#include "oa4/sim/transport/portal.hpp"
 #include "oa4/sim/transport/super_project.hpp"
 
 namespace oa4::editor {
@@ -90,7 +91,7 @@ constexpr std::array<RuleInfo, 45> kRules{{
      true, false},
     {"B-PORTAL-EDGE", B, kWarn, "map-editor.md 4.5; transport.md 4.5",
      "map-edge portals (track piece 0x08) stand only in the edge band, the two outermost columns and rows (x or y 0, "
-     "1, 126, 127)",
+     "1, 126, 127), or where the game's portal tool puts them: the last two screen rows the view shows of the level",
      true, false},
     {"F-VEHICLE-RECORD", F, kErr, "map-editor.md 4.8; saves.md 5",
      "model matches the slot (trains 1..42, buses 43..52, Super Project 53..54), 1..5 cars, state 0..6, name ends "
@@ -532,7 +533,7 @@ void check_junction_cells(const tr::Network& net, Collector& c) {
     for (int y = 0; y < tr::kMapSize; ++y) {
         for (int x = 0; x < tr::kMapSize; ++x) {
             for (int level = 0; level < tr::kDrLevels; ++level) {
-                if (m.track_sprite(x, y, level) == 0x08 && !is_map_edge_cell(x, y)) {
+                if (m.track_sprite(x, y, level) == 0x08 && !tr::in_portal_band(x, y, level)) {
                     c.add("B-PORTAL-EDGE", x, y,
                           std::format("portal (0x08) at L{} is not in the map-edge band", level));
                 }
