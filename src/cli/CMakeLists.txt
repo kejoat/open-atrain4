@@ -4,7 +4,7 @@
 file(GLOB OA4_CLI_COMMANDS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/commands/*.cpp")
 add_executable(openA4-cli main.cpp command.cpp args.cpp mod_check.cpp mods_folder.cpp ${OA4_CLI_COMMANDS})
 target_include_directories(openA4-cli PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(openA4-cli PRIVATE oa4::core oa4::formats oa4::content oa4::mods oa4::world oa4::sim oa4::scripting oa4::save oa4::editor oa4::render)
+target_link_libraries(openA4-cli PRIVATE oa4::app_texts oa4::core oa4::formats oa4::content oa4::mods oa4::world oa4::sim oa4::scripting oa4::save oa4::editor oa4::render)
 openA4_configure_target(openA4-cli)
 
 # Crash handler end-to-end tests: run "openA4-cli selftest-crash <kind>" and check the written report.
@@ -90,7 +90,9 @@ if(OPENA4_BUILD_TESTS)
         "broken-script|tests/cli/mod-check/broken_script|1|error   scripts +scripts/main.lua: the sim script cannot start.*main.lua:3:"
         "bad-rules|tests/cli/mod-check/bad_rules|1|error   rules +rules/bad.json /set/economy.no_such_key"
         "risky|tests/cli/mod-check/risky|0|float-division.*pairs-storage.*OK, 0 error\\(s\\), 2 warning"
-        "risky-strict|tests/cli/mod-check/risky|1|FAILED, 0 error\\(s\\), 2 warning\\(s\\) \\(--strict\\)")
+        "risky-strict|tests/cli/mod-check/risky|1|FAILED, 0 error\\(s\\), 2 warning\\(s\\) \\(--strict\\)"
+        "samples-assets|examples/mods/sound_and_type|0|assets: 1 font\\(s\\), 2 sound/music file\\(s\\), 0 error.*texts/de.json, 2 text.*umlauts.*OK, 0 error\\(s\\), 2 warning"
+        "bad-assets|tests/cli/mod-check/bad_assets|1|error   assets +fonts/ASC99L.M16.png: not a font file.*error   assets +music/TRACK01.ogg: music files are.*error   assets +sounds/BEEP.VOC.ogg: .*not an Ogg Vorbis.*remake/bank_closed: .*does not fit.*remake/mod_suspended: placeholder %3.*remake/no_such_text: no such text id.*remake/ok: .*has 4 characters.*messages/DIALH.TXT/3: .*does not fit.*FAILED, 8 error")
     foreach(case IN LISTS mod_check_cases)
         string(REPLACE "|" ";" fields "${case}")
         list(GET fields 0 name)

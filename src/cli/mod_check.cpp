@@ -11,9 +11,11 @@
 #include <utility>
 #include <vector>
 
+#include "oa4/app/texts.hpp"
 #include "oa4/content/vfs.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/mods/art_check.hpp"
+#include "oa4/mods/asset_check.hpp"
 #include "oa4/mods/mod_maps.hpp"
 #include "oa4/mods/mod_setup.hpp"
 #include "oa4/mods/mod_texts.hpp"
@@ -104,6 +106,23 @@ private:
         for (const mods::PackageError& e : mods::check_hd_art(package_)) {
             add(CheckSeverity::error, "art", e.file, e.message);
         }
+        // Fonts, sounds and music (issue #26): formats, sizes, lengths; glyphs the font leaves out are warnings.
+        std::size_t fonts = 0;
+        std::size_t sounds = 0;
+        for (const mods::PackageFile& f : package_.files) {
+            const std::string key = content::vfs_key(f.path);
+            fonts += key.starts_with("FONTS/") && key.ends_with(".PNG") ? 1 : 0;
+            sounds += key.starts_with("SOUNDS/") || key.starts_with("MUSIC/") ? 1 : 0;
+        }
+        std::size_t errors = 0;
+        for (const mods::AssetFinding& a : mods::check_mod_assets(package_)) {
+            add(a.warning ? CheckSeverity::warning : CheckSeverity::error, "assets", a.file, a.message);
+            errors += a.warning ? 0 : 1;
+        }
+        if (fonts + sounds > 0) {
+            report_.notes.push_back(
+                std::format("assets: {} font(s), {} sound/music file(s), {} error(s)", fonts, sounds, errors));
+        }
     }
 
     void add(CheckSeverity severity, std::string_view stage, std::string where, std::string message,
@@ -173,6 +192,7 @@ private:
     void check_texts() {
         for (const char* lang : {"en", "de"}) {
             mods::ModTexts texts = mods::ModTexts::load(vfs_, lang);
+            static_cast<void>(app::check_mod_texts(texts));  // remake ids and fit, message box fit (as the game)
             for (const mods::TextRejection& t : texts.rejections()) {
                 add(CheckSeverity::error, "texts", t.key.empty() ? t.file : t.file + " " + t.key, t.reason);
             }

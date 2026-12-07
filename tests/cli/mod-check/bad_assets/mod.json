@@ -1,0 +1,9 @@
+{
+  "manifest": 1,
+  "id": "bad_assets",
+  "name": "Mod check fixture bad assets",
+  "version": "1.0.0",
+  "authors": ["OpenA4 tests"],
+  "license": "CC0-1.0",
+  "game": "*"
+}
