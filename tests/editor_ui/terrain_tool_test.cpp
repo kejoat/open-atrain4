@@ -112,3 +112,14 @@ TEST_CASE("terrain tool: level keeps the start height; preview and refusals", "[
     const auto shapes = shell.overlay_shapes();
     CHECK(std::ranges::count_if(shapes, [](const auto& s) { return s.kind == editor_ui::OverlayKind::marker; }) >= 1);
 }
+
+TEST_CASE("terrain tool: the smooth-hill toggle only reaches raise and lower", "[editor_ui][terrain]") {
+    editor_ui::TerrainTool tool;
+    CHECK(tool.edit_at({40, 40}, 2).smooth == 0);  // default off
+    tool.settings().smooth_slopes = true;
+    CHECK(tool.edit_at({40, 40}, 2).smooth == 1);
+    tool.settings().op = editor::TerrainOp::level;
+    CHECK(tool.edit_at({40, 40}, 2).smooth == 0);
+    tool.settings().op = editor::TerrainOp::lower;
+    CHECK(tool.edit_at({40, 40}, 2).smooth == 1);
+}

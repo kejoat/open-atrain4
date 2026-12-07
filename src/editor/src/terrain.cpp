@@ -76,6 +76,24 @@ bool natural_sprite(std::uint8_t s) noexcept {
            s == 0xB3 || s == 0xB8 || s == 0xBC || s == 0xBD || s == tr::kNoSprite;
 }
 
+// Integer square root (floor), for the dome falloff (no floating point: the journal must replay identically).
+std::int64_t isqrt(std::int64_t v) noexcept {
+    std::int64_t r = 0;
+    while ((r + 1) * (r + 1) <= v) {
+        ++r;
+    }
+    return r;
+}
+
+// Smooth-hill weight 0..1024 of a brush point: 1024 at the centre, falling with a smoothstep to 0 one cell beyond the
+// brush edge, so a raised hill gets even slopes of a quarter or two per cell instead of one steep wall. dist2 is the
+// squared ground distance in half cells (the brush metric).
+int dome_weight(std::int64_t dist2, int radius) noexcept {
+    const std::int64_t t = std::min<std::int64_t>(1024, isqrt(dist2 * 4096) * 8 / (radius + 1));
+    const std::int64_t smooth = t * t / 1024 * (3072 - 2 * t) / 1024;
+    return static_cast<int>(1024 - smooth);
+}
+
 terrain::Plan refused(terrain::Outcome o, std::string message) {
     terrain::Plan p;
     p.outcome = o;
@@ -84,8 +102,8 @@ terrain::Plan refused(terrain::Outcome o, std::string message) {
 }
 
 std::string describe(const TerrainEdit& e) {
-    return std::format("terrain {} at ({}, {}) radius {} strength {} height {}", e.tool, e.x, e.y, e.radius, e.strength,
-                       e.height);
+    return std::format("terrain {} at ({}, {}) radius {} strength {} height {}{}", e.tool, e.x, e.y, e.radius,
+                       e.strength, e.height, e.smooth != 0 ? " smooth" : "");
 }
 
 }  // namespace
@@ -181,10 +199,10 @@ Plan plan(const tr::MapLayers& map, const TerrainEdit& e) {
     }
     const int max_height = *op == TerrainOp::water ? kGroundHeight - 1 : kMaxTerrainHeight;
     if (!tr::MapLayers::inside(e.x, e.y) || e.radius < 0 || e.radius > kMaxTerrainRadius || e.strength < 1 ||
-        e.strength > kMaxTerrainStrength || e.height < 0 || e.height > max_height) {
+        e.strength > kMaxTerrainStrength || e.height < 0 || e.height > max_height || e.smooth < 0 || e.smooth > 1) {
         return refused(Outcome::invalid_argument,
                        std::format("{}: centre outside the map, radius outside 0..{}, strength outside 1..{} or "
-                                   "height outside 0..{}",
+                                   "height outside 0..{} or smooth not 0/1",
                                    describe(e), kMaxTerrainRadius, kMaxTerrainStrength, max_height));
     }
     const Graph& g = graph();
@@ -215,6 +233,49 @@ Plan plan(const tr::MapLayers& map, const TerrainEdit& e) {
             for (const GridPoint p : cell_corners(c.x, c.y)) {
                 pin(idx(p), std::min<int>(before[idx(p)], e.height));
             }
+        }
+    } else if (e.smooth != 0 && (*op == TerrainOp::raise || *op == TerrainOp::lower)) {
+        // Smooth hill: the pinned heights follow a dome instead of one common shift. Where two pinned neighbours
+        // would still differ by more than the spread allows (high strength, tiny brush), the one that moved more
+        // gives way, so the pinned set stays 4-Lipschitz and the propagation below finds its solution.
+        const std::int32_t u0 = 2 * e.x + (e.y & 1);
+        const int sign = *op == TerrainOp::raise ? 1 : -1;
+        std::vector<Index> pins;
+        for (const GridPoint p : area) {
+            const std::int32_t du = 2 * p.x + (p.y & 1) - u0;
+            const std::int32_t dv = p.y - e.y;
+            const int w =
+                dome_weight(static_cast<std::int64_t>(du) * du + static_cast<std::int64_t>(dv) * dv, e.radius);
+            const Index i = idx(p);
+            f[i] = static_cast<std::int16_t>(
+                std::clamp(before[i] + sign * ((e.strength * w + 512) / 1024), 0, static_cast<int>(kMaxTerrainHeight)));
+            pins.push_back(i);
+        }
+        std::vector<std::uint8_t> in_dome(tr::kMapCells, 0);
+        for (const Index i : pins) {
+            in_dome[i] = 1;
+        }
+        for (int pass = 0; pass < 256; ++pass) {
+            bool changed = false;
+            for (const Index a : pins) {
+                for (const Index n : g.neighbours[a]) {
+                    if (in_dome[n] == 0 || f[a] - f[n] <= kMaxCornerSpread) {
+                        continue;
+                    }
+                    if (f[a] > before[a]) {
+                        f[a] = static_cast<std::int16_t>(f[n] + kMaxCornerSpread);
+                    } else {
+                        f[n] = static_cast<std::int16_t>(f[a] - kMaxCornerSpread);
+                    }
+                    changed = true;
+                }
+            }
+            if (!changed) {
+                break;
+            }
+        }
+        for (const Index i : pins) {
+            pin(i, f[i]);
         }
     } else {
         for (const GridPoint p : area) {

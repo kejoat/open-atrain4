@@ -31,6 +31,12 @@ constexpr std::array<Text, 6> kOpTexts{{
 constexpr Text kStrength{"Stärke (Viertelebenen)", "Strength (quarter levels)"};
 constexpr Text kHeight{"Höhe (Viertelebenen)", "Height (quarter levels)"};
 constexpr Text kWaterHeight{"Wassertiefe: Eckhöhe", "Water: corner height"};
+constexpr Text kSmoothSlopes{"Hügel glätten", "Smooth hill"};
+constexpr Text kSmoothTip{
+    "Hebt und senkt als sanfter Hügel mit gleichmäßigen Hängen statt einer Stufe. Je größer der Pinsel, desto "
+    "flacher der Hang.",
+    "Raises and lowers as a gentle hill with even slopes instead of one step. The larger the brush, the flatter "
+    "the slope."};
 constexpr Text kHint{
     "Linke Taste: Werkzeug, rechte Taste: Heben und Senken vertauscht. Ein Strich ist ein "
     "Rückgängig-Schritt. Zellen mit Gleisen oder Gebäuden bleiben unverändert (rot).",
@@ -49,7 +55,7 @@ const char* pick(const Text& t, Lang lang) noexcept {
 }
 
 std::string key_of(const editor::TerrainEdit& e) {
-    return std::format("{} {} {} {} {} {}", e.tool, e.x, e.y, e.radius, e.strength, e.height);
+    return std::format("{} {} {} {} {} {} {}", e.tool, e.x, e.y, e.radius, e.strength, e.height, e.smooth);
 }
 
 }  // namespace
@@ -108,7 +114,8 @@ editor::TerrainEdit TerrainTool::edit_at(render::Point cell, std::int32_t radius
             .y = cell.y,
             .radius = std::clamp(radius, 0, editor::kMaxTerrainRadius),
             .strength = std::clamp(settings_.strength, 1, editor::kMaxTerrainStrength),
-            .height = height};
+            .height = height,
+            .smooth = (op == TerrainOp::raise || op == TerrainOp::lower) && settings_.smooth_slopes ? 1 : 0};
 }
 
 const TerrainPreview& TerrainTool::preview(const editor::Document& doc, render::Point cell, std::int32_t radius) const {
@@ -188,6 +195,7 @@ void TerrainTool::ui_panel(Lang lang, bool expert) {
         case TerrainOp::lower:
         case TerrainOp::smooth:
             ImGui::SliderInt(pick(kStrength, lang), &settings_.strength, 1, editor::kMaxTerrainStrength);
+            ui_smooth_toggle(lang);
             break;
         case TerrainOp::set:
             ImGui::SliderInt(pick(kHeight, lang), &settings_.height, 0, editor::kMaxTerrainHeight);
@@ -199,6 +207,17 @@ void TerrainTool::ui_panel(Lang lang, bool expert) {
             break;
     }
     ImGui::TextWrapped("%s", pick(kHint, lang));
+}
+
+void TerrainTool::ui_smooth_toggle(Lang lang) {
+    // Only raising and lowering build hills; smooth (averaging) and the other tools have no use for it.
+    if (settings_.op != TerrainOp::raise && settings_.op != TerrainOp::lower) {
+        return;
+    }
+    ImGui::Checkbox(pick(kSmoothSlopes, lang), &settings_.smooth_slopes);
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("%s", pick(kSmoothTip, lang));
+    }
 }
 
 void TerrainTool::ui_simple(Lang lang) {
@@ -214,6 +233,7 @@ void TerrainTool::ui_simple(Lang lang) {
                     settings_.strength = kStrengthSteps[i];
                 }
             }
+            ui_smooth_toggle(lang);
             break;
         }
         case TerrainOp::set: {

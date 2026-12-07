@@ -235,7 +235,76 @@ TEST_CASE("a terrain stroke is one undo step and replays from the journal", "[ed
     const auto back = from_json(to_json(c), error);
     REQUIRE(back.has_value());
     CHECK(to_string(*back) == to_string(c));
-    CHECK(to_string(c) == "terrain tool=\"smooth\" x=3 y=4 radius=5 strength=6 height=7");
+    CHECK(to_string(c) == "terrain tool=\"smooth\" x=3 y=4 radius=5 strength=6 height=7 smooth=0");
+}
+
+TEST_CASE("smooth hill: a dome with even slopes instead of a wall; off by default", "[editor][terrain]") {
+    tr::MapLayers plain;
+    tr::MapLayers dome;
+    TerrainEdit e = edit("raise", 40, 40, 4, 8);
+    REQUIRE(terrain::apply(plain, e).ok());
+    e.smooth = 1;
+    REQUIRE(terrain::apply(dome, e).ok());
+    CHECK(terrain::spread_violations(dome).empty());
+
+    // Classic: a plateau of +8 (one wall of 8 quarters spread by the propagation, the plateau is flat).
+    CHECK(h(plain, 40, 40) == h(plain, 41, 40));
+    // Smooth: peak is the full strength, the slope falls monotonically away from the centre, a quarter or two a cell.
+    CHECK(h(dome, 40, 40) == 20);
+    int prev = h(dome, 40, 40);
+    for (int x = 41; x <= 46; ++x) {
+        const int v = h(dome, x, 40);
+        CHECK(v <= prev);
+        CHECK(prev - v <= 2);
+        prev = v;
+    }
+    CHECK(h(dome, 46, 40) == 12);
+    // No cell of the dome is steeper than 2 quarters (the classic hill has a wall of up to 4).
+    for (int y = 30; y < 51; ++y) {
+        for (int x = 30; x < 51; ++x) {
+            CHECK(terrain::cell_spread(dome, x, y) <= 3);
+        }
+    }
+
+    // Lowering mirrors it; a tiny brush with a high strength still keeps the corner rule.
+    tr::MapLayers pit;
+    e.tool = "lower";
+    REQUIRE(terrain::apply(pit, e).ok());
+    CHECK(h(pit, 40, 40) == 4);
+    CHECK(terrain::spread_violations(pit).empty());
+    tr::MapLayers spike;
+    REQUIRE(
+        terrain::apply(spike, TerrainEdit{.tool = "raise", .x = 40, .y = 40, .radius = 1, .strength = 16, .smooth = 1})
+            .ok());
+    CHECK(terrain::spread_violations(spike).empty());
+    CHECK(h(spike, 40, 40) > 12);
+
+    // Other tools ignore the flag; a value outside 0/1 is refused.
+    CHECK_FALSE(terrain::plan(plain, TerrainEdit{.tool = "raise", .x = 40, .y = 40, .smooth = 2}).ok());
+}
+
+TEST_CASE("smooth hill: occupied cells still refuse, the stroke is one undo step and replays", "[editor][terrain]") {
+    auto doc = Document::create_blank(test_tables(), 1, "DOME");
+    const std::string start = doc->state_hash();
+    doc->begin("terrain raise");
+    for (int x = 30; x < 36; ++x) {
+        REQUIRE(
+            doc->execute(TerrainEdit{.tool = "raise", .x = x, .y = 40, .radius = 3, .strength = 4, .smooth = 1}).ok());
+    }
+    doc->commit();
+    CHECK(terrain::spread_violations(doc->map()).empty());
+    CHECK(doc->undo());
+    CHECK(doc->state_hash() == start);
+
+    const Command c = TerrainEdit{.tool = "raise", .x = 3, .y = 4, .radius = 2, .strength = 4, .smooth = 1};
+    std::string error;
+    const auto back = from_json(to_json(c), error);
+    REQUIRE(back.has_value());
+    CHECK(to_string(*back) == to_string(c));
+    // An old journal line without the field replays as the classic tool.
+    const auto old = from_json(oa4::save::Json::parse(R"({"cmd":"terrain","tool":"raise","x":3,"y":4})"), error);
+    REQUIRE(old.has_value());
+    CHECK(to_string(*old).ends_with("smooth=0"));
 }
 
 TEST_CASE("property: after any random terrain stroke every cell keeps the corner rule", "[editor][terrain]") {

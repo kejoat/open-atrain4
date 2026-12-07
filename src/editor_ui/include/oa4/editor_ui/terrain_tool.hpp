@@ -23,6 +23,7 @@ struct TerrainSettings {
     std::int32_t strength = 4;      // quarters per application (raise, lower, smooth)
     std::int32_t height = 12;       // set height
     std::int32_t water_height = 8;  // corners of water cells (below 12)
+    bool smooth_slopes = false;     // raise/lower: build a dome with even slopes instead of a terraced hill (#151)
 };
 
 struct TerrainPreview {
@@ -63,6 +64,7 @@ public:
 
 private:
     void ui_simple(Lang lang);
+    void ui_smooth_toggle(Lang lang);
     [[nodiscard]] editor::TerrainOp effective_op() const noexcept;
 
     TerrainSettings settings_{};

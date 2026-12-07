@@ -44,6 +44,7 @@ struct TerrainEdit {
     std::int32_t radius = 0;    // 0..8 cells; 0 = the centre point only
     std::int32_t strength = 4;  // raise/lower/smooth: quarters per application, 1..16
     std::int32_t height = 12;   // level/set: target 0..63; water: surface corners 0..11
+    std::int32_t smooth = 0;    // raise/lower: 1 = a dome that falls to nothing one cell past the brush (even slopes)
     template <class Self, class F>
     static void fields(Self& s, F&& f) {
         f("tool", s.tool);
@@ -52,6 +53,7 @@ struct TerrainEdit {
         f("radius", s.radius);
         f("strength", s.strength);
         f("height", s.height);
+        f("smooth", s.smooth);
     }
 };
 

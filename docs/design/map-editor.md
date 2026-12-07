@@ -516,8 +516,9 @@ taken at the tick gate, where the frame always holds the layers.
 
 **Open:** the blank template's ground is sprite 0, which both the original and the remake draw as bare brown land;
 whether a greener default is wanted is open. Seen in the captures (drawn the same by both programs): the terrain
-tool's hill on NEUSTADT looks terraced, with bare brown flat cells between the green slopes; whether the raise tool
-should smooth such hills is open.
+tool's hill on NEUSTADT looks terraced, with bare brown flat cells between the green slopes; the raise/lower tool
+got the option "smooth hill" for this (#151, default off): the pinned brush points follow a smoothstep dome that falls
+to nothing one cell past the brush edge (integer maths, so journals replay), the propagation joins the base as before.
 
 ## 10. Open decisions for the owner
 
