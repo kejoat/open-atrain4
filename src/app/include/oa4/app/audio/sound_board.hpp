@@ -54,7 +54,7 @@ inline constexpr int holiday = 8;  // calendar_day_type 2 at 0:00
 inline constexpr int game_end = 10;
 inline constexpr int weekend = 11;     // Friday 19:00
 inline constexpr int max_number = 12;  // CD tracks 2..13
-inline constexpr int fast_speed = 61;  // speed above this drops 6, 8, 9, 11 and the season / weekend triggers
+inline constexpr int fast_speed = 61;  // speed above this drops 6, 8, 9, 11, the weekend and the holiday-end triggers
 }  // namespace music
 
 // Where the player's sound data lies: clips by upper-case file name, music tracks by music number.
@@ -100,21 +100,29 @@ enum class MusicAction : std::uint8_t {
 };
 
 // The music selection of ui.md 18.2 as a pure state machine (DS:0x0E08 = current()). Clock rules are evaluated once
-// per game hour by on_tick (the original checks them at the hour change).
+// per game hour by on_tick (the original checks them at the hour change). current() 0 is "music off" (MUSIK OHNE):
+// then every request except a MUSIK button is ignored, so no clock trigger switches the music on again.
 class MusicDirector {
 public:
-    // music_play(n) at game speed `speed`.
+    // music_play(n) at game speed `speed` (4820:0196); nothing happens while the music is off and n != 0.
     MusicAction play(int n, int speed);
-    // A tick of the running game: when the hour changed since the last call, applies the clock triggers in this
-    // order: season change, Friday 19:00 weekend music, Monday 0:00 end of the weekend music, 25 December 8:00,
-    // 26 December 0:00, holiday at 0:00. Returns the last action that changed something.
+    // A MUSIK button of the options window (270c:014e): 1..4 set the number first, so they start even when the music
+    // was off; 0 (OHNE) is music_play(0).
+    MusicAction choose(int n, int speed);
+    // A tick of the running game: when the hour changed since the last call, applies the clock triggers in the
+    // original's order: end of the holiday music at 0:00 of the next day (1177:15d7), season change at 0:00 of
+    // 1 March / July / October / December (1177:1723), holiday at 0:00 (1177:2590), Friday 19:00 weekend music,
+    // Monday 0:00 end of the weekend music, 25 December 8:00, 26 December 0:00. Returns the last action that changed
+    // something.
     MusicAction on_tick(const sim::GameState& state, int speed);
-    // A game was started or loaded (55c5:17cb): season music; the clock rules restart from `state`.
-    MusicAction game_started(const sim::GameState& state, int speed);
+    // A game was started or loaded (55c5:17cb): with the music on, the season music starts; the clock rules restart
+    // from `state`. With the music off (MUSIK OHNE) it stays off.
+    MusicAction game_started(const sim::GameState& state, int speed, bool music_on = true);
     // Game end (1177:1bcd).
     MusicAction game_end(int speed) { return play(music::game_end, speed); }
     // Interruptions that restore the previous number afterwards (Spielinfo 7, news picture show and spoken numbers
-    // 0). Nested calls keep the outermost number.
+    // 0). Nested calls keep the outermost number. restore() replays a saved number != 0 even after a stop (the
+    // callers set DS:0x0E08 = 1 first, e.g. 2767:0baf); a saved 0 stays off.
     MusicAction interrupt(int n, int speed);
     MusicAction restore(int speed);
     // The track could not be started: the original sets DS:0x0E08 = 0.
@@ -124,10 +132,12 @@ public:
 
     [[nodiscard]] int current() const noexcept { return current_; }
     [[nodiscard]] bool weekend_flag() const noexcept { return weekend_; }
+    [[nodiscard]] bool holiday_flag() const noexcept { return holiday_; }
 
 private:
     int current_ = 0;
     bool weekend_ = false;  // DS:0x2A88
+    bool holiday_ = false;  // DS:0x2A86 != 0: today is a holiday, the season music returns at 0:00 of the next day
     std::optional<int> saved_;
     std::optional<std::uint32_t> last_hour_;  // packed date and hour of the last on_tick
     std::uint16_t last_season_ = 0;
@@ -169,7 +179,7 @@ public:
 
     // A digital sound clip by file name (clip::*); false when it is missing or effects are off.
     virtual bool play_clip(std::string_view name) = 0;
-    // music_play(n) (ui.md 18.2), e.g. the options window's MUSIK buttons.
+    // The options window's MUSIK buttons (MusicDirector::choose): 0 = OHNE, 1..4 the season tracks.
     virtual void play_music(int n) = 0;
     // Spielinfo (music::spielinfo) or the news picture show / spoken number (music::off) until restore_music().
     virtual void interrupt_music(int n) = 0;
@@ -200,7 +210,8 @@ public:
 
     // Game flow hooks.
     void on_tick(const sim::GameState& state);
-    void game_started(const sim::GameState& state);
+    // `music_on`: the MUSIK option is not OHNE.
+    void game_started(const sim::GameState& state, bool music_on = true);
     void game_end();
     // Title screen: the music stops unless the game-end music plays.
     void title_screen();

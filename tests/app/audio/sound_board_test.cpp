@@ -144,7 +144,9 @@ fs::path make_data(const char* name) {
 TEST_CASE("music_play: off, start, stop and the speed > 61 rule", "[app][audio]") {
     MusicDirector d;
     CHECK(d.play(0, kSlow) == MusicAction::none);
-    CHECK(d.play(3, kSlow) == MusicAction::start);
+    CHECK(d.play(3, kSlow) == MusicAction::none);  // the music is off: music_play does nothing (4820:019e)
+    CHECK(d.current() == 0);
+    CHECK(d.choose(3, kSlow) == MusicAction::start);  // a MUSIK button sets the number first
     CHECK(d.current() == 3);
     // At speed > 61 the numbers 6, 8, 9 and 11 are dropped after the stop: the old number replays at its end.
     for (const int n : {6, 8, 9, 11}) {
@@ -172,14 +174,132 @@ TEST_CASE("music: season at game start and season change", "[app][audio]") {
     CHECK(d.current() == 2);
     CHECK(d.on_tick(s, kSlow) == MusicAction::none);  // same hour again
 
-    // At speed > 61 the season change does not touch the music.
+    // The season change has no speed rule (1177:1723; verified in DOSBox at speed 80, issue #201).
     MusicDirector fast;
     static_cast<void>(fast.game_started(at(9, 30, 23, 3), kFast));
     CHECK(fast.current() == 2);
     GameState f = at(9, 30, 23, 3);
     next_hour(f);  // 1 October: autumn
-    CHECK(fast.on_tick(f, kFast) == MusicAction::none);
-    CHECK(fast.current() == 2);
+    CHECK(fast.on_tick(f, kFast) == MusicAction::start);
+    CHECK(fast.current() == 3);
+}
+
+TEST_CASE("music: the season track starts at 0:00 of 1 March, July, October and December (#201)", "[app][audio]") {
+    struct Boundary {
+        std::uint16_t month;
+        std::uint16_t last_day;
+        int music;
+    };
+    // Month before the change, its last day, the new season's music (Mar-Jun 1, Jul-Sep 2, Oct-Nov 3, Dec-Feb 4).
+    for (const Boundary b : {Boundary{2, 28, 1}, Boundary{6, 30, 2}, Boundary{9, 30, 3}, Boundary{11, 30, 4}}) {
+        for (const int speed : {0, kSlow, kFast, 80}) {
+            CAPTURE(b.month, speed);
+            MusicDirector d;
+            GameState s = at(b.month, b.last_day, 22, 2);  // a Wednesday: no weekend or holiday rule
+            static_cast<void>(d.game_started(s, speed));
+            const int before = d.current();
+            next_hour(s);  // 23:00: no change yet
+            CHECK(d.on_tick(s, speed) == MusicAction::none);
+            CHECK(d.current() == before);
+            next_hour(s);  // 0:00 of the 1st: the new season
+            CHECK(d.on_tick(s, speed) == MusicAction::start);
+            CHECK(d.current() == b.music);
+            for (int h = 0; h < 30 * 24; ++h) {  // nothing else switches during the next month
+                next_hour(s);
+                static_cast<void>(d.on_tick(s, speed));
+                if (s.weekday < 4) {
+                    CHECK(d.current() == b.music);
+                }
+            }
+        }
+    }
+    // The months in between never switch (May 31 -> June 1 is still spring).
+    MusicDirector d;
+    GameState s = at(5, 31, 23, 2);
+    static_cast<void>(d.game_started(s, kSlow));
+    next_hour(s);
+    CHECK(d.on_tick(s, kSlow) == MusicAction::none);
+    CHECK(d.current() == 1);
+}
+
+TEST_CASE("music: no switch while the music is off (MUSIK OHNE, #201)", "[app][audio]") {
+    MusicDirector d;
+    GameState s = at(6, 30, 23, 2);
+    static_cast<void>(d.game_started(s, kSlow));
+    CHECK(d.choose(music::off, kSlow) == MusicAction::stop);
+    next_hour(s);  // 1 July: summer
+    CHECK(d.on_tick(s, kSlow) == MusicAction::none);
+    CHECK(d.current() == 0);
+    // Friday 19:00, the following Monday, Christmas: all stay silent; the weekend flag is still kept (1177:1974).
+    s = at(7, 4, 18, 4);
+    static_cast<void>(d.on_tick(s, kSlow));
+    next_hour(s);
+    CHECK(d.on_tick(s, kSlow) == MusicAction::none);
+    CHECK(d.weekend_flag());
+    CHECK(d.current() == 0);
+    CHECK(d.game_end(kSlow) == MusicAction::none);
+    CHECK(d.interrupt(music::spielinfo, kSlow) == MusicAction::none);  // Spielinfo has no music either
+    CHECK(d.restore(kSlow) == MusicAction::none);
+    CHECK(d.current() == 0);
+    // A season button switches it on again; the next season change follows.
+    CHECK(d.choose(2, kSlow) == MusicAction::start);
+    s = at(9, 30, 23, 2);
+    static_cast<void>(d.on_tick(s, kSlow));
+    next_hour(s);
+    CHECK(d.on_tick(s, kSlow) == MusicAction::start);
+    CHECK(d.current() == 3);
+
+    // A game started or loaded with the music off stays silent across the season change.
+    MusicDirector off;
+    GameState o = at(11, 30, 23, 2);
+    CHECK(off.game_started(o, kSlow, false) == MusicAction::none);
+    next_hour(o);
+    CHECK(off.on_tick(o, kSlow) == MusicAction::none);
+    CHECK(off.current() == 0);
+}
+
+TEST_CASE("music: the season music returns the day after a holiday (#201)", "[app][audio]") {
+    MusicDirector d;
+    GameState s = at(4, 15, 23, 6);  // Sunday 15 April
+    static_cast<void>(d.game_started(s, kSlow));
+    next_hour(s);  // Easter-Monday window: holiday music
+    CHECK(d.on_tick(s, kSlow) == MusicAction::start);
+    CHECK(d.current() == music::holiday);
+    CHECK(d.holiday_flag());
+    for (int h = 0; h < 24; ++h) {
+        next_hour(s);
+        static_cast<void>(d.on_tick(s, kSlow));
+    }
+    CHECK(s.weekday == 1);
+    CHECK(d.current() == 1);  // Tuesday 0:00 (1177:15d7)
+    CHECK_FALSE(d.holiday_flag());
+
+    // A holiday Monday after the weekend music: the holiday check runs first, then the Monday rule, so the season
+    // music plays (1177:2590 before 1177:19a3).
+    MusicDirector w;
+    GameState f = at(4, 11, 18, 4);  // Friday 11 April
+    static_cast<void>(w.game_started(f, kSlow));
+    while (!(f.weekday == 0 && f.hour == 0)) {
+        next_hour(f);
+        static_cast<void>(w.on_tick(f, kSlow));
+    }
+    CHECK(f.day == 14);
+    CHECK(w.current() == 1);
+    CHECK(w.holiday_flag());
+    CHECK_FALSE(w.weekend_flag());
+
+    // At speed > 61 the holiday music is dropped and the next day does not restart the season music.
+    MusicDirector fast;
+    GameState g = at(4, 15, 23, 6);
+    static_cast<void>(fast.game_started(g, kFast));
+    next_hour(g);
+    CHECK(fast.on_tick(g, kFast) == MusicAction::hold);
+    CHECK(fast.current() == 1);
+    for (int h = 0; h < 24; ++h) {
+        next_hour(g);
+        CHECK(fast.on_tick(g, kFast) == MusicAction::none);
+    }
+    CHECK_FALSE(fast.holiday_flag());
 }
 
 TEST_CASE("music: weekend Friday 19:00 = 11, back to the season on Monday 0:00", "[app][audio]") {
@@ -262,15 +382,22 @@ TEST_CASE("music: a year of the clock never requests 9", "[app][audio]") {
 
 TEST_CASE("music: Spielinfo and picture show interrupt and restore", "[app][audio]") {
     MusicDirector d;
-    static_cast<void>(d.play(3, kSlow));
+    static_cast<void>(d.choose(3, kSlow));
     CHECK(d.interrupt(music::spielinfo, kSlow) == MusicAction::start);
     CHECK(d.current() == 7);
     CHECK(d.interrupt(music::off, kSlow) == MusicAction::stop);  // nested: the outer number is kept
-    CHECK(d.restore(kSlow) == MusicAction::start);
+    CHECK(d.restore(kSlow) == MusicAction::start);               // after the stop: DS:0x0E08 = 1, then music_play
     CHECK(d.current() == 3);
     CHECK(d.restore(kSlow) == MusicAction::none);
     CHECK(d.game_end(kSlow) == MusicAction::start);
     CHECK(d.current() == music::game_end);
+
+    // Restoring the weekend music at speed > 61: dropped, DS:0x0E08 stays at the 1 the restore set.
+    MusicDirector f;
+    static_cast<void>(f.choose(music::weekend, kSlow));
+    static_cast<void>(f.interrupt(music::off, kFast));
+    CHECK(f.restore(kFast) == MusicAction::hold);
+    CHECK(f.current() == 1);
 }
 
 TEST_CASE("sound library: clips by name, tracks of one edition", "[app][audio]") {
@@ -380,6 +507,54 @@ TEST_CASE("sound board: entering the title resets music and effects like a fresh
     fs::remove_all(root);
 }
 
+TEST_CASE("sound board: the season change cuts the track at once; volume 0 keeps it silent (#201)", "[app][audio]") {
+    const fs::path root = make_data("season");
+    FakeSink sink;
+    SoundBoard board(SoundLibrary::from_data_set(oa4::viewer::DataSet::scan(root)), &sink);
+    board.set_speed(80);  // SCHNELLGANG: the season change still switches
+    GameState s = at(6, 30, 23, 2);
+    board.game_started(s);
+    board.wait_for_music();
+    REQUIRE(board.playing_track() == 1);
+    const std::size_t stops = sink.count(Channel::music, "stop");
+    next_hour(s);  // 1 July 0:00
+    board.on_tick(s);
+    CHECK(sink.count(Channel::music, "stop") == stops + 1);  // the spring track stops in the same tick
+    board.wait_for_music();
+    CHECK(board.playing_track() == 2);
+    CHECK(sink.count(Channel::music, "play") == 2);
+
+    // Music volume 0: the change is tracked but nothing plays; turning the volume up plays the new season.
+    board.set_volumes(0, 100);
+    s = at(9, 30, 23, 2);
+    board.on_tick(s);
+    next_hour(s);
+    board.on_tick(s);
+    board.wait_for_music();
+    CHECK(board.director().current() == 3);
+    CHECK(board.playing_track() == 0);
+    CHECK(sink.count(Channel::music, "play") == 2);
+    board.set_volumes(100, 100);
+    board.wait_for_music();
+    CHECK(board.playing_track() == 0);       // track04.flac is not in the data: silent, logged once
+    CHECK(board.director().current() == 0);  // a failed start clears the number, as in the original
+    board.play_music(1);                     // MUSIK FRUEHLING switches it on again
+    board.wait_for_music();
+    CHECK(board.playing_track() == 1);
+
+    // MUSIK OHNE: the next season change does not start anything.
+    board.play_music(music::off);
+    CHECK(board.playing_track() == 0);
+    s = at(2, 28, 23, 2);
+    board.on_tick(s);
+    next_hour(s);
+    board.on_tick(s);
+    board.wait_for_music();
+    CHECK(board.director().current() == 0);
+    CHECK(board.playing_track() == 0);
+    fs::remove_all(root);
+}
+
 TEST_CASE("sound board: without data or device it stays silent", "[app][audio]") {
     FakeSink sink;
     SoundBoard board(SoundLibrary{}, &sink);
@@ -409,9 +584,10 @@ struct FakeModSounds final : ModSounds {
         return it == clips.end() ? std::nullopt : std::optional{it->second};
     }
     [[nodiscard]] std::optional<oa4::content::MusicFile> mod_music(int number) override {
-        return number == 1 ? music : std::nullopt;
+        return number == music_number ? music : std::nullopt;
     }
     std::uint64_t generation = 1;
+    int music_number = 1;  // the music number the mod replaces
     std::map<std::string, oa4::formats::PcmSound> clips;
     std::optional<oa4::content::MusicFile> music;
 };
@@ -474,6 +650,22 @@ TEST_CASE("sound board: mod clips and music, normalised, back to the originals",
     board.wait_for_music();
     REQUIRE(board.playing_track() == 1);
     CHECK(last_play(Channel::music).samples == 4410U * 2);
+
+    // A mod replacing the summer music (music/TRACK03): the season change plays it, not the CD track.
+    mods.music_number = 2;
+    mods.music->bytes = oa4::formats::encode_wav(square(22050, 11025, 1000));
+    ++mods.generation;
+    board.update(0);
+    board.wait_for_music();
+    REQUIRE(board.playing_track() == 1);
+    CHECK(last_play(Channel::music).samples == 4410U * 2);  // spring: the CD track
+    GameState s = at(6, 30, 23, 2);
+    board.on_tick(s);
+    next_hour(s);
+    board.on_tick(s);
+    board.wait_for_music();
+    REQUIRE(board.playing_track() == 2);
+    CHECK(last_play(Channel::music).samples == 22050U * 2);  // summer: the mod's file
 
     // No mods any more: the original clip (100 samples at 11111 Hz).
     mods.clips.clear();

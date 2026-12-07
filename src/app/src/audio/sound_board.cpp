@@ -119,7 +119,11 @@ MusicAction MusicDirector::play(int n, int speed) {
         OA4_LOG_WARN("audio", "music_play({}) out of range 0..{}; ignored", n, music::max_number);
         return MusicAction::none;
     }
-    if (n == music::off && current_ == music::off) {
+    if (current_ == music::off) {
+        if (n != music::off) {
+            // 4820:019e: while the music is off (MUSIK OHNE) no trigger switches it on again.
+            OA4_LOG_TRACE("audio", "music {} ignored: the music is off", n);
+        }
         return MusicAction::none;
     }
     if (n == music::off) {
@@ -136,17 +140,28 @@ MusicAction MusicDirector::play(int n, int speed) {
     return MusicAction::start;
 }
 
+MusicAction MusicDirector::choose(int n, int speed) {
+    if (n > music::off && n <= music::max_number) {
+        current_ = n;  // 270c:0159: the number is set before music_play, so the request passes the "off" check
+    }
+    return play(n, speed);
+}
+
 void MusicDirector::reset() noexcept {
     weekend_ = false;
+    holiday_ = false;
     saved_.reset();
     last_hour_.reset();
 }
 
-MusicAction MusicDirector::game_started(const sim::GameState& state, int speed) {
+MusicAction MusicDirector::game_started(const sim::GameState& state, int speed, bool music_on) {
     reset();
     last_hour_ = pack_hour(state);
     last_season_ = state.season;
-    return play(season_music(state), speed);
+    if (!music_on) {
+        return play(music::off, speed);
+    }
+    return choose(season_music(state), speed);  // 55c5:17c6: DS:0x0E08 = season + 1, then music_play
 }
 
 MusicAction MusicDirector::on_tick(const sim::GameState& state, int speed) {
@@ -169,8 +184,22 @@ MusicAction MusicDirector::on_tick(const sim::GameState& state, int speed) {
     const bool slow = speed <= music::fast_speed;
     const bool season_changed = state.season != last_season_;
     last_season_ = state.season;
-    if (season_changed && slow) {  // 1177:15d7
+    // sim_clock_advance: the new day, then the new month.
+    if (state.hour == 0 && holiday_) {  // 1177:15b4: the day after a holiday
+        holiday_ = false;
+        if (slow) {
+            take(play(season_music(state), speed));
+        }
+    }
+    if (season_changed) {  // 1177:1723: at every speed, the current track is cut off at once
+        OA4_LOG_DEBUG("audio", "season {} at {}-{:02}-{:02}: music {}", state.season, state.year, state.month,
+                      state.day, season_music(state));
         take(play(season_music(state), speed));
+    }
+    // sim_hourly: the hour-0 job, then the weekday and date checks.
+    if (state.hour == 0 && sim::clock::calendar_day_type(state) == 2) {  // 1177:2588
+        holiday_ = true;
+        take(play(music::holiday, speed));
     }
     if (slow && state.weekday == 4 && state.hour == 19) {  // 1177:196c
         weekend_ = true;
@@ -185,9 +214,6 @@ MusicAction MusicDirector::on_tick(const sim::GameState& state, int speed) {
     }
     if (state.month == 12 && state.day == 26 && state.hour == 0) {  // 1177:1a1d
         take(play(season_music(state), speed));
-    }
-    if (state.hour == 0 && sim::clock::calendar_day_type(state) == 2) {  // 1177:2590
-        take(play(music::holiday, speed));
     }
     return result;
 }
@@ -204,6 +230,11 @@ MusicAction MusicDirector::restore(int speed) {
         return MusicAction::none;
     }
     const int n = *std::exchange(saved_, std::nullopt);
+    if (n == music::off) {
+        return MusicAction::none;  // 2767:0ba5: nothing was playing before
+    }
+    // 2767:0baf, 4a2b:0308, 4c42:050c: DS:0x0E08 = 1 gets past the "off" check; it stays 1 when speed > 61 drops n.
+    current_ = 1;
     return play(n, speed);
 }
 
@@ -269,8 +300,8 @@ void SoundBoard::on_tick(const sim::GameState& state) {
     apply(director_.on_tick(state, speed_));
 }
 
-void SoundBoard::game_started(const sim::GameState& state) {
-    apply(director_.game_started(state, speed_));
+void SoundBoard::game_started(const sim::GameState& state, bool music_on) {
+    apply(director_.game_started(state, speed_, music_on));
 }
 
 void SoundBoard::game_end() {
@@ -291,7 +322,7 @@ void SoundBoard::title_screen() {
 }
 
 void SoundBoard::play_music(int n) {
-    apply(director_.play(n, speed_));
+    apply(director_.choose(n, speed_));
 }
 
 void SoundBoard::interrupt_music(int n) {

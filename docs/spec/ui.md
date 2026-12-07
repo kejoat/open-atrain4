@@ -2779,25 +2779,43 @@ top of the legend when it was outside; **Esc** leaves the field with the old val
 
 ### 18.2 Music (`music_play(n)` `4820:0196`, CD track n + 1)
 
-`DS:0x0E08` holds the current number (0 = off). `music_play(n)` does nothing when music is off and n = 0; otherwise it
-stops the CD (`4864:0582`); n = 0 leaves it off; at speed `DS:0x0FAA` > 61 the numbers 6, 8, 9 and 11 are **dropped
-after the stop**, so `0x0E08` keeps the old number and the loop check below starts the old track again when its end
-time has passed; else `0x0E08` = n and track n + 1 starts (on failure `0x0E08` = 0). `music_loop_check` `4820:0214`,
-called from every event poll, replays `0x0E08` when the DOS clock passes the track's end time (endless loop).
+`DS:0x0E08` holds the current number (0 = off; it is also the MUSIK option, `DIP.DAT` word 0). **While it is 0,
+`music_play(n)` does nothing for every n ≠ 0** (`4820:019e`), so no trigger below switches the music on again; only a
+MUSIK button does, because it writes the number before the call (`270c:0159`). Otherwise `music_play` stops the CD
+(`4864:0582`); n = 0 leaves it off; at speed `DS:0x0FAA` > 61 the numbers 6, 8, 9 and 11 are **dropped after the
+stop**, so `0x0E08` keeps the old number and the loop check below starts the old track again when its end time has
+passed; else `0x0E08` = n and track n + 1 starts at once from its beginning, even when n is already playing (on failure
+`0x0E08` = 0). `music_loop_check` `4820:0214`, called from every event poll, replays `0x0E08` when the DOS clock passes
+the track's end time (endless loop). *(code; the "off" rule verified in DOSBox, issue #201)*
 
 All 21 call sites of `music_play` *(code, byte search)*:
 
 | n | When |
 |---|---|
-| 1…4 | season + 1 (`DS:0x0FC2`): season change (`1177:15d7`, only at speed ≤ 61), `1177:1723` (after a palette reload `1177:1f9a`; caller not traced), Monday (weekday 0) 0:00 after the weekend music (`1177:19a3`, flag `DS:0x2A88`), 26 December 0:00 (`1177:1a1d`), loading a game (`55c5:17cb`, only when music is on) |
+| 1…4 | season + 1 (`DS:0x0FC2`): **season change** at 0:00 of 1 March / 1 July / 1 October / 1 December (`1177:1723` in `sim_clock_advance`, after the month's news, the season's `1177:259a` and the palette reload `1177:1f9a`; **at every speed**), the day after a holiday at 0:00 (`1177:15d7`, when `DS:0x2A86` ≠ 0, which it clears; only at speed ≤ 61), Monday (weekday 0) 0:00 after the weekend music (`1177:19a3`, flag `DS:0x2A88`), 26 December 0:00 (`1177:1a1d`), loading a game (`55c5:17cb`, only when music is on: `0x0E08` = season + 1 first) |
 | 6 | **25 December 8:00**: news 0x37 and the Christmas greeting message (3.3), then track 6 (`1177:19f3`) |
 | 7 | Spielinfo window (`4a2b:002d`) |
-| 8 | holiday: `calendar_day_type` returns 2 (`1177:2590`, also sets `DS:0x2A86` = 8) |
+| 8 | holiday: `calendar_day_type` returns 2 at 0:00 (`1177:2590`, also sets `DS:0x2A86` = 8 at every speed and with the music off) |
 | 10 | game end (`1177:1bcd`) |
 | 11 | **weekend music: Friday (weekday 4) 19:00**, only at speed ≤ 61 (`1177:196c`, sets `DS:0x2A88` = 1) |
 | 9 | **never requested**: no call site passes 9; the restoring calls below only pass numbers that were current before |
-| 0 | stop: `1000:06f8`, the list windows (`4917:0050`), options (`270c:0138`), the news picture show (`2767:0919`), `speak_number` |
-| restore | the previous number again after the picture show (`2767:0bb9`), after Spielinfo (`4a2b:0312`), after `speak_number` (`4c42:0516`); `2ef4:01e1` replays `0x0E08` (CD resume) |
+| 0 | stop: `1000:06f8` and the list windows (`4917:0050`) (both set `0x0E08` = 1 first, so the stop always happens), MUSIK OHNE (`270c:0138`), the news picture show (`2767:0919`), `speak_number` |
+| 1…4 (button) | MUSIK FRÜHLING / SOMMER / HERBST / WINTER (`270c:014e`): `0x0E08` = n, then `music_play(n)`: starts even when the music was off |
+| restore | the previous number again after the picture show (`2767:0bb9`), after Spielinfo (`4a2b:0312`), after `speak_number` (`4c42:0516`): only when it was ≠ 0, with `0x0E08` = 1 written first (so at speed > 61 a dropped 6/8/9/11 leaves `0x0E08` = 1); `2ef4:01e1` replays `0x0E08` (CD resume) |
+
+**Order at 0:00** (one tick): `sim_clock_advance` first runs the new day (end of the holiday music) and the new
+month (season change), then `sim_hourly` runs the hour-0 job (`calendar_day_type`, holiday music) and after it the
+weekday / date checks (Friday 19:00, Monday 0:00, 25 December 8:00, 26 December 0:00). So a holiday Monday after the
+weekend music ends with the season music, and the holiday music ends at 0:00 of the next day. *(code)*
+
+**Season change, player's view** *(verified in DOSBox, vanilla EXE, issue #201)*: the seasons are Mar–Jun (music 1,
+CD track 2), Jul–Sep (2, track 3), Oct–Nov (3, track 4) and Dec–Feb (4, track 5); 1 June and 1 September change
+nothing. At 0:00 of 1 March / July / October / December the running track is cut off and the new season's track
+starts at once (not at the end of the current track), independent of the time of day, the day/night option and the
+game speed (seen at speed 0 and 80, i.e. also in SCHNELLGANG). The month's news (October 0x58, December 6 "Der
+Winter ist da!") comes first: the picture show stops the music, its close restores the old number and the season
+call follows in the same tick. With MUSIK OHNE nothing starts (`0x0E08` stayed 0 over 1 December). While the game is
+paused the clock stands still, so the change waits for the next 1st of the month.
 
 So track 9 of the CD (music number 9 = CD track 10) is never played by the German CD build *(code)*; the earlier note
 "6 on Friday 19:00" was wrong (that is 11).
@@ -2825,10 +2843,16 @@ in the original).
   number, `play_music(n)` for the MUSIK buttons (G10). A clip asked for twice in one frame plays once, so a window
   and the game flow may both call it.
 - Not copied: the stop (0) under the list windows and the options window; the remake keeps the music there.
-- *Hypotheses (not checked in DOSBox):* the clock triggers are evaluated at the hour change in the order season,
-  Friday 19:00, Monday 0:00, 25 December 8:00, 26 December 0:00, holiday (so a holiday Monday after the weekend music
-  plays 8); a new game starts the season music like a loaded one; the hold of the speed > 61 rule lasts the rest of
-  the old track.
+- `MusicDirector` follows 18.2 including the "off" rule (#201): `play()` ignores n ≠ 0 while `current()` is 0;
+  `choose(n)` is the MUSIK button (`SoundBoard::play_music`); `game_started(state, speed, music_on)` gets
+  `SystemUiState::music_mode != 0` (MUSIK OHNE keeps a new or loaded game silent); `restore()` sets 1 before replaying
+  a saved number ≠ 0. The clock triggers run at the hour change in the original's 0:00 order (holiday end, season,
+  holiday, Friday, Monday, 25 / 26 December); the season change has no speed rule. A new or changed track starts at
+  once on the music channel (the old one is stopped in the same tick), for the imported CD tracks and a mod's
+  `music/TRACKnn` alike, in Classic and Modern. The remake's music volume 0 keeps the channel silent while the
+  number still follows the rules, so turning the volume up plays the right season.
+- *Hypotheses (not checked in DOSBox):* a new game starts the season music like a loaded one; the hold of the speed >
+  61 rule lasts the rest of the old track.
 - Settings (`openA4.json`, `Settings` in `user_data.hpp`): `music_volume` and `effects_volume`, 0…100, default 100;
   0 = off (effects 0 = the original's digital sound off, which also silences the voices). They belong to the remake
   section of the Optionen window (its last content row; not in Classic), which calls `settings_changed()`: it passes

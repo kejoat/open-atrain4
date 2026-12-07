@@ -1115,7 +1115,7 @@ void GameApp::enter_map_screen() {
     handle_events(session_->take_events());
     const sim::GameState& st = session_->state();
     audio_->set_speed(settings_.speed);
-    audio_->game_started(st);
+    audio_->game_started(st, system_state_.music_mode != 0);  // MUSIK OHNE keeps the music off
     OA4_LOG_INFO("app", "map screen: '{}' {:03}-{:02}-{:02} {:02}:00, cash {} DM, view at cell ({}, {})",
                  session_->name(), st.year, st.month, st.day, st.hour, dm(st.cash), camera_.cell_x, camera_.cell_y);
     session_->notify_mod_ui(scripting::UiEvent::screen_opened, "map");  // its messages follow queue_mod_messages
