@@ -1833,6 +1833,84 @@ TEST_CASE("takeover warning: the EXE's own text from the secretary", "[app][news
     CHECK(m.lines.front() == "JEMAND KAUFT UNSERE AKTIEN");
 }
 
+// Issue #173 (ui.md 3.3): the Christmas / New Year greeting is the EXE's own text DS:0x3222 / DS:0x3259 from the
+// secretary variant 1 (speaker 0x87 + 1000, dialog 2 / 3 + 10, voice 1301002.CD / 1301003.CD), copied into the message
+// buffer first, also with messages off. The German texts (54 / 38 bytes) stay inside its 60 bytes; a longer text
+// overruns it like the start greeting of issue #160.
+TEST_CASE("holiday greetings: the secretary's own text and the message buffer", "[app][news]") {
+    const std::string christmas = "GESTATTEN SIE MIR, IHNEN FROHE WEIHNACHTEN ZU WUNSCHEN";  // 54 bytes, ends at 0x3258
+    const std::string new_year = "ICH WUNSCHE IHNEN EIN GUTES NEUES JAHR";                   // 38 bytes
+    for (const bool messages : {true, false}) {
+        CAPTURE(messages);
+        Fixture fx;
+        secretary_texts(fx);
+        world::GameTables tables = market_tables();
+        add_text(tables, app::kChristmasText, christmas);
+        add_text(tables, app::kNewYearText, new_year);
+        app::AppResources res = fx.resources();
+        res.tables = &tables;
+        app::Settings settings;
+        settings.messages = messages;
+        app::GameApp a(res, fx.config(), settings);
+        a.set_canvas({640, 480});
+        REQUIRE(a.new_game(0));
+        a.frame(0);
+        for (int i = 0; i < 20 && a.modal_open(); ++i) {
+            click(a, {300, 200});
+        }
+        REQUIRE(a.session() != nullptr);
+        REQUIRE(a.session()->city() != nullptr);
+        const sim::city::CityState& cs = a.session()->city()->state;
+        const auto x = cs.subs.x;
+        const std::int16_t area = cs.tool_area_h;
+        a.handle_events({{sim::EventKind::holiday_greeting, 2, 0}, {sim::EventKind::holiday_greeting, 3, 0}});
+        CHECK(cs.subs.x == x);
+        CHECK(cs.tool_area_h == area);
+        if (!messages) {
+            CHECK(a.pending_messages() == 0);
+            continue;
+        }
+        REQUIRE(a.pending_messages() == 2);
+        const ui::ResolvedMessage m = a.queued_messages().front();
+        CHECK(m.title == "SEKRETAER:");
+        CHECK(m.variant == 1);
+        CHECK(m.portrait == 30);
+        CHECK(m.voice_clip == "1301002.CD");
+        CHECK(m.lines == std::vector<std::string>{"GESTATTEN SIE MIR, IHNEN FROHE", "WEIHNACHTEN ZU WUNSCHEN"});
+        const ui::ResolvedMessage n = a.queued_messages().back();
+        CHECK(n.voice_clip == "1301003.CD");
+        CHECK(n.lines == std::vector<std::string>{"ICH WUNSCHE IHNEN EIN GUTES", "NEUES JAHR"});
+    }
+}
+
+TEST_CASE("holiday greetings: a text of 60 bytes or more overruns the message buffer, also with messages off",
+          "[app][news][quirk]") {
+    {
+        Fixture fx;
+        secretary_texts(fx);
+        world::GameTables tables = market_tables();
+        add_text(tables, app::kChristmasText, std::string(60, 'X') + "AB" + "");
+        app::AppResources res = fx.resources();
+        res.tables = &tables;
+        app::Settings settings;
+        settings.messages = false;
+        app::GameApp a(res, fx.config(), settings);
+        a.set_canvas({640, 480});
+        REQUIRE(a.new_game(0));
+        a.frame(0);
+        for (int i = 0; i < 20 && a.modal_open(); ++i) {
+            click(a, {300, 200});
+        }
+        REQUIRE(a.session()->city() != nullptr);
+        a.handle_events({{sim::EventKind::holiday_greeting, 2, 0}});
+        const sim::city::CityState& cs = a.session()->city()->state;
+        CHECK(cs.tool_area_h == static_cast<std::int16_t>('A' | ('B' << 8)));
+        CHECK(cs.subs.x[0] == 7);
+        CHECK(cs.subs.x[1] == 0);  // the closing zero
+        CHECK(a.pending_messages() == 0);
+    }
+}
+
 // Issue #35: the closing message said only "DAS SPIEL IST VERLOREN." after a hostile takeover. It names the reason
 // now, with the share counts the way the exchange shows them (x 10), and the log line holds the values.
 TEST_CASE("game end: the lost message and the log name the takeover and the share counts", "[app][news]") {

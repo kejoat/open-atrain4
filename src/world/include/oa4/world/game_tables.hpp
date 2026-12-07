@@ -103,7 +103,8 @@ struct GameTables {
     // (DS:0x3EA0, 15 x p1/p2 words).
     std::vector<DgroupWindow> picture_windows{};
     // DGROUP windows with the message texts the code passes to show_message itself (texts.md "Strings inside
-    // _.EXE"): the secretary's greeting after the first new game (DS:0x52D3) and the stock-market, loan and bank
+    // _.EXE"): the Christmas and New Year greetings (DS:0x3222, DS:0x3259), the secretary's greeting after the
+    // first new game (DS:0x52D3) and the stock-market, loan and bank
     // messages (DS:0x5808..0x5C98, e.g. the takeover warning DS:0x5884). Read with dgroup_text().
     std::vector<DgroupWindow> text_windows{};
 };

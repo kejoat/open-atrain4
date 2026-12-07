@@ -456,8 +456,8 @@ writers (German CD; lengths with the text as printed):
 Window 88's content hook (`1822:0f3a`) only reads the buffer. **Remake:** `sim::city::write_message_buffer` models the
 bytes past the buffer, called through `GameSession::message_text` / `WindowContext::message_buffer` at each of these
 points with the EXE's text (whatever the menu language; the greeting inside the new-game set-up, before the market
-list of [`economy.md`](economy.md) 12 step 4, which compares the owned cells). The Christmas and New Year greetings
-are not shown by the remake yet. **Remake fix** `fix.ui.message_overflow` (Patches page, on with *ALLES EIN*, off in
+list of [`economy.md`](economy.md) 12 step 4, which compares the owned cells; the Christmas and New Year greetings
+of 3.3 after the tick that fires them). **Remake fix** `fix.ui.message_overflow` (Patches page, on with *ALLES EIN*, off in
 Classic) keeps the tool area and the table untouched.
 
 ### 3.1 Picture show (`2767:08ae`) *(code; first-game newspaper verified in DOSBox)*
@@ -565,6 +565,40 @@ saved as `"news_videos"` in `openA4.json`; on by default like the original, the 
 transition effects were decided by Claude, pending owner review. **Verified
 2026-12-06:** a save made in the original on 30 November 22:00 (Berlin) and loaded in the remake (headless, speed 40)
 ends on the same screen as the original's capture after news 6: all 640 × 480 pixels identical, palette included.
+
+### 3.3 Christmas and New Year greetings (`sim_hourly` `1177:19b1`) **[new 2026-12-07]** *(code; verified headless 2026-12-07, vanilla German CD EXE: both pictures, both boxes, the buffer copy with NACHRICHT off)*
+
+`sim_hourly` (`1177:177e`) runs once per new game hour; after the weekend music checks it compares the date words
+month `DS:0x0FAE`, day `DS:0x0FB0` and hour `DS:0x0FB2` (no year, no once-only mark: **every year**):
+
+| When | Code | Steps |
+|---|---|---|
+| **25 December, 8:00** | `1177:19b1` | news 0x37 (`4d31:0852`, the picture "Frohe Weihnachten", no message of its own), then `403b:04d6(0x87, 2, DS:0x3222)`, then `music_play(6)` (18.2) |
+| **1 January, 8:00** | `1177:1a6b` | the three news group counters `6a1a:4B46..4B48` = 0, news 0x73 (picture "Prosit Neujahr", no message of its own), then `403b:04d6(0x87, 3, DS:0x3259)` |
+
+The greeting runs **whatever news_event did** (also when the news was cancelled). `403b:04d6` copies the text into
+the message buffer `6a1a:5D5A` first (also with messages off; the overflow rules above) and calls
+`show_message(0x87 + 1000, dialog + 10)`: speaker 0x87 = the **private secretary, variant 1** (`F301.256`, title
+"PRIVATSEKRETÄR:"), the box of section 3 at (224, 336), the portrait remap of step 4 with the flags of that moment
+(after the news effect), the voice `1301002.CD` / `1301003.CD` (dialog 12 / 13 + 990; both clips exist on the German
+CD). The texts (German CD; 54 / 38 bytes, so the buffer never overflows):
+
+| DS | Text |
+|---|---|
+| `0x3222` | `GESTATTEN SIE MIR, IHNEN FROHE WEIHNACHTEN ZU WÜNSCHEN` (lines "GESTATTEN SIE MIR, IHNEN FROHE" / "WEIHNACHTEN ZU WÜNSCHEN") |
+| `0x3259` | `ICH WÜNSCHE IHNEN EIN GUTES NEUES JAHR` (lines "ICH WÜNSCHE IHNEN EIN GUTES" / "NEUES JAHR") |
+
+So the player sees, at 8:00: the newspaper (its click), then the greeting box (its click), and on 25 December the
+Christmas music starts after the box. With NACHRICHT off only the newspaper appears. *(verified headless: date poked
+to 25 December 7:00 and 1 January 7:00 while the System menu was open; the buffer at `6a1a:5D5A` held the greeting
+right after the newspaper's click, with NACHRICHT off as well.)*
+
+**Remake:** `sim::city::news_hourly` pushes `EventKind::holiday_greeting` (a = dialog 2 / 3, b = the portrait flags
+after the news effect) right after news 0x37 / 0x73 (and clears the group counters before news 0x73, like the
+original); `GameApp::handle_events` reads the EXE text (`kChristmasText` / `kNewYearText`, text window
+`DS:0x3222..0x3280`), writes the message buffer (`GameSession::message_text`) and queues the message
+(`kGreetingSpeaker`, dialog + 10). Classic and Modern alike (no option); the Christmas music is the sound board's
+(18.2). *(Tests: `tests/sim/city_news_test.cpp`, `tests/app/app_test.cpp` "holiday greetings".)*
 
 ## 4. Mouse and keyboard
 
@@ -2595,7 +2629,7 @@ All 21 call sites of `music_play` *(code, byte search)*:
 | n | When |
 |---|---|
 | 1…4 | season + 1 (`DS:0x0FC2`): season change (`1177:15d7`, only at speed ≤ 61), `1177:1723` (after a palette reload `1177:1f9a`; caller not traced), Monday (weekday 0) 0:00 after the weekend music (`1177:19a3`, flag `DS:0x2A88`), 26 December 0:00 (`1177:1a1d`), loading a game (`55c5:17cb`, only when music is on) |
-| 6 | **25 December 8:00**: news 0x37 and the Christmas greeting message, then track 6 (`1177:19f3`) |
+| 6 | **25 December 8:00**: news 0x37 and the Christmas greeting message (3.3), then track 6 (`1177:19f3`) |
 | 7 | Spielinfo window (`4a2b:002d`) |
 | 8 | holiday: `calendar_day_type` returns 2 (`1177:2590`, also sets `DS:0x2A86` = 8) |
 | 10 | game end (`1177:1bcd`) |

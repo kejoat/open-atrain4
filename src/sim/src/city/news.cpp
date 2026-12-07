@@ -679,16 +679,26 @@ void news_hourly(City& city, GameState& state) {
     if (state.hour != 8) {
         return;
     }
+    // 1177:19b1: the secretary's greeting follows the news whether it fired or not (403b:04d6, ui.md 3.4); the
+    // portrait flags are read after the news effect, when show_message runs.
+    const auto greeting = [&](std::int32_t dialog) {
+        city.events.push_back(
+            {EventKind::holiday_greeting, dialog, static_cast<std::int32_t>(news_portrait_flags(city))});
+        OA4_LOG_INFO("city", "{} greeting ({}-{}-{} 8:00)", dialog == 2 ? "Christmas" : "New Year", state.year,
+                     state.month, state.day);
+    };
     if (state.month == 12 && state.day == 25) {
         (void)news_event(city, state, 0x37);
+        greeting(2);
     }
     // 1177:1a25: weekday word DS:0x0FB6 == 1, the first Tuesday of October (0 = Monday), not the first Monday.
     if (state.month == 10 && state.weekday == 1 && state.day <= 7 && detail::flag(city, state, 0x2546)) {
         (void)news_event(city, state, 0x63);
     }
     if (state.month == 1 && state.day == 1) {
+        city.state.news.group.fill(0);  // 1177:1a8f clears the group counters before the news
         (void)news_event(city, state, 0x73);
-        city.state.news.group.fill(0);
+        greeting(3);
     }
 }
 

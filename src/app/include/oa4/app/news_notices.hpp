@@ -33,6 +33,13 @@ inline constexpr int kIntroSpeaker = 1000 + 0x87;
 inline constexpr int kIntroDialog = 1 + 10;
 inline constexpr unsigned kIntroNews = 0x38;
 
+// The Christmas and New Year greetings (ui.md 3.3, sim_hourly 1177:19b1): at 8:00 on 25 December after news 0x37 and
+// on 1 January after news 0x73, 403b:04d6(0x87, 2 / 3, text) = the secretary variant 1 with the own text DS:0x3222 /
+// DS:0x3259, dialog 2 / 3 + 10 (voice 1301002.CD / 1301003.CD).
+inline constexpr std::uint32_t kChristmasText = 0x3222;
+inline constexpr std::uint32_t kNewYearText = 0x3259;
+inline constexpr int kGreetingSpeaker = 1000 + 0x87;
+
 // The takeover warning of the weekly stock job (city-and-market.md 4.5): own text DS:0x5884, speaker 0x23 + 1000,
 // dialog 4 + 10.
 // Milestones (economy.md 11, 58e8:0008): the EXE format with one %ld (billions of DM, or the track-length threshold)

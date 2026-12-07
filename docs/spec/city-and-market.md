@@ -951,8 +951,8 @@ message display `403b:00e6`; 254E, 2555: no reader found.
 
 ### 6.7 Other news sources
 
-Calendar news (main-loop: Dec 25 0x37, Jan 1 0x73, Oct 0x58/0x63, Dec 6, June 0x64/0x28), annual report 0x74/0x36,
-game end 0x3A/0x1F, big loan 0x32, majority holding 8, takeover 0x17, broker 9, construction (`2282:04d6`, `1ea6`,
+Calendar news (main-loop: Dec 25 0x37, Jan 1 0x73, each followed by the secretary's greeting, [`ui.md`](ui.md) 3.3;
+Oct 0x58/0x63, Dec 6, June 0x64/0x28), annual report 0x74/0x36, game end 0x3A/0x1F, big loan 0x32, majority holding 8, takeover 0x17, broker 9, construction (`2282:04d6`, `1ea6`,
 `236c`), `vehicle_step`, super projects (`5051:03d8`), and **news 0x38 in the first new game after the program start**
 (`4917:000c` step 2 of [`economy.md`](economy.md) 12: `DS:0x255A` is 1 in the EXE's data until the first new game
 clears it; **verified in DOSBox 2026-12-05**: a fresh start's first new game shows the newspaper `NEWS0056` and leaves

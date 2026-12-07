@@ -1770,6 +1770,24 @@ void GameApp::handle_events(const sim::Events& events) {
                 }
                 break;
             }
+            case sim::EventKind::holiday_greeting: {
+                // ui.md 3.3: 403b:04d6(0x87, dialog, text) copies the text into the message buffer (also with
+                // messages off), then show_message(0x87 + 1000, dialog + 10) with the flags of that moment.
+                const std::uint32_t ds = e.a == 2 ? kChristmasText : kNewYearText;
+                const std::string text = exe_text(ds);
+                if (text.empty()) {
+                    OA4_LOG_WARN("app", "greeting {} not shown: no text DS:{:#06x} in the executable tables", e.a, ds);
+                    break;
+                }
+                session_->message_text(text);
+                const auto flags = static_cast<std::uint32_t>(e.b);
+                queue_message(kGreetingSpeaker, e.a + 10, text, false,
+                              ui::PortraitRemap{.f2557 = (flags & 2U) != 0,
+                                                .f2559 = (flags & 8U) != 0,
+                                                .f2558 = (flags & 4U) != 0,
+                                                .f2556 = (flags & 1U) != 0});
+                break;
+            }
             default:
                 // transport_news: the city model fires it as news 3 (EventKind::news); takeover offers have no
                 // message in the specs yet.

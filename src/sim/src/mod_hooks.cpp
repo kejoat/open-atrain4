@@ -184,6 +184,7 @@ std::optional<HookId> hook_of(EventKind kind) noexcept {
         case EventKind::game_lost:
         case EventKind::takeover_warning:
         case EventKind::milestone2:
+        case EventKind::holiday_greeting:
             return std::nullopt;
     }
     return std::nullopt;

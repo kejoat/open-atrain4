@@ -134,8 +134,8 @@ Runs once per game hour, in this order:
    statistics (`DS:0x1674`, `DS:0x1678`) are recomputed.
 8. Odd hours 9…19: `1b60:0002` (32 items, *purpose unknown*).
 9. Music/news by calendar: Friday 19:00 weekend music (only if speed ≤ 61), Monday 0:00 back to season music;
-   Dec 25 8:00 news 0x37 + window; Dec 26 0:00 music; news 0x63 at 8:00 on the first Tuesday of October (day < 8, weekday word `DS:0x0FB6` = 1, `1177:1a25`; if `DS:0x2546`; verified: lock-step, #55);
-   Jan 1 8:00 news 0x73, counters `0x4B46…0x4B48` reset, window.
+   Dec 25 8:00 news 0x37 + the secretary's Christmas greeting ([`ui.md`](ui.md) 3.3), music 6; Dec 26 0:00 music; news 0x63 at 8:00 on the first Tuesday of October (day < 8, weekday word `DS:0x0FB6` = 1, `1177:1a25`; if `DS:0x2546`; verified: lock-step, #55);
+   Jan 1 8:00 counters `0x4B46…0x4B48` reset, news 0x73, the New Year greeting (ui.md 3.3).
 10. `hourly_daily_and_graph_refresh` (`4e91:03c8`): calls **`sim_daily`** (which does nothing except at 0:00) and
     refreshes open graph windows.
 11. Refresh of two map windows if open (`3df6:19a4`).

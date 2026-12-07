@@ -191,6 +191,65 @@ TEST_CASE("October news 0x63 on the first Tuesday at 8:00 when 0x2546 is set (11
     CHECK(f.c.events.empty());
 }
 
+// Issue #173 (ui.md 3.4, sim_hourly 1177:19b1): the secretary's Christmas / New Year greeting follows news 0x37 / 0x73
+// at 8:00 on 25 December / 1 January, every year, and only then; it comes even when the news itself is cancelled.
+TEST_CASE("Christmas and New Year greetings: 8:00 on 25 December and 1 January, after the news", "[sim][city][news]") {
+    const auto greetings = [](const Events& ev) {
+        std::vector<std::int32_t> out;
+        for (const Event& e : ev) {
+            if (e.kind == EventKind::holiday_greeting) {
+                out.push_back(e.a);
+            }
+        }
+        return out;
+    };
+    CityFixture f;
+    f.state.year = 3;
+    struct When {
+        std::uint16_t month, day, hour;
+        std::int32_t greeting;  // 0 = none
+    };
+    for (const When w : {When{12, 25, 8, 2}, When{1, 1, 8, 3}, When{12, 25, 7, 0}, When{12, 25, 9, 0},
+                         When{12, 24, 8, 0}, When{12, 26, 8, 0}, When{12, 31, 8, 0}, When{1, 1, 7, 0}, When{1, 1, 9, 0},
+                         When{1, 2, 8, 0}, When{2, 1, 8, 0}, When{11, 25, 8, 0}}) {
+        CAPTURE(w.month, w.day, w.hour);
+        f.c.events.clear();
+        f.state.month = w.month;
+        f.state.day = w.day;
+        f.state.hour = w.hour;
+        news_hourly(f.c, f.state);
+        const std::vector<std::int32_t> g = greetings(f.c.events);
+        if (w.greeting == 0) {
+            CHECK(g.empty());
+            continue;
+        }
+        REQUIRE(g == std::vector<std::int32_t>{w.greeting});
+        // The news first (its picture show), then the greeting: 1177:19d7 / 1177:1aab before 403b:04d6.
+        REQUIRE(f.c.events.size() >= 2);
+        CHECK(f.c.events[f.c.events.size() - 2].kind == EventKind::news);
+        CHECK(f.c.events[f.c.events.size() - 2].a == (w.greeting == 2 ? 0x37 : 0x73));
+        CHECK(f.c.events.back().kind == EventKind::holiday_greeting);
+    }
+    // The next year again: the trigger is the date, not a once-only mark.
+    f.c.events.clear();
+    f.state.year = 4;
+    f.state.month = 12;
+    f.state.day = 25;
+    f.state.hour = 8;
+    news_hourly(f.c, f.state);
+    CHECK(greetings(f.c.events) == std::vector<std::int32_t>{2});
+    // A used one-shot news 0x37 is cancelled; the greeting still comes, with the portrait flags of that moment.
+    f.c.events.clear();
+    set_a(f, 0x37, 0x40);
+    f.c.state.news.cj(0x37) = 0x80;
+    f.c.state.news.flag[0x2556 - 0x253D] = 1;
+    news_hourly(f.c, f.state);
+    REQUIRE(f.c.events.size() == 1);
+    CHECK(f.c.events[0].kind == EventKind::holiday_greeting);
+    CHECK(f.c.events[0].b == static_cast<std::int32_t>(news_portrait_flags(f.c)));
+    CHECK(f.c.events[0].b != 0);
+}
+
 TEST_CASE("pool cooldowns: group counter and the event's mark", "[sim][city][news]") {
     CityFixture f;
     pool(f, 4, 0xFF, 0x33, 2);
@@ -262,13 +321,14 @@ TEST_CASE("calendar news and the reset on load", "[sim][city][news]") {
     f.state.day = 25;
     f.state.hour = 8;
     news_hourly(f.c, f.state);
-    REQUIRE(f.c.events.size() == 1);
+    REQUIRE(f.c.events.size() == 2);
     CHECK(f.c.events[0].a == 0x37);
+    CHECK(f.c.events[1].kind == EventKind::holiday_greeting);
     f.state.month = 1;
     f.state.day = 1;
     f.c.state.news.group = {1, 2, 3};
     news_hourly(f.c, f.state);
-    CHECK(f.c.events.back().a == 0x73);
+    CHECK(f.c.events.back().kind == EventKind::holiday_greeting);
     CHECK(f.c.state.news.group == std::array<std::int8_t, 3>{0, 0, 0});
     f.c.events.clear();
     f.state.month = 6;

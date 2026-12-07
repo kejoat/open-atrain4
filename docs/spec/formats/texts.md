@@ -163,8 +163,9 @@ everything with numbers and many labels live in the EXE.
   German text. The US EXE has about the same count (385) in the same region with English text *(data)*.
 - Clusters (DS offsets): 0x02D6..0x0A00 station labels and **vehicle class names** (20 characters, space padded),
   0x1C00 weekday and month abbreviations, 0x24xx..0x28xx file names (`base.dat`, `brand.dat`, `NAME.DAT`, `END.DAT`,
-  `*.X32`, `PLT*.COL`), 0x3000..0x4000 image/sound names (`*.256`, `*.VOC`, `A4.FMT`, `DIP.DAT`), 0x4ABA `PNAME.TXT`,
-  0x4AC4 `DIALH.TXT`, 0x4ACE `DIALF.TXT`, 0x4C00.. C-runtime messages, 0x5000 save paths (`!:SAV00\MB.DAT` ...),
+  `*.X32`, `PLT*.COL`), 0x3222 / 0x3259 the secretary's Christmas and New Year greetings
+  ([`ui.md`](../ui.md) 3.3), 0x3000..0x4000 image/sound names (`*.256`, `*.VOC`, `A4.FMT`, `DIP.DAT`), 0x4ABA `PNAME.TXT`,
+  0x4AC4 `DIALH.TXT`, 0x4ACE `DIALF.TXT`, 0x4C00.. C-runtime messages, 0x52D3 the greeting after the first new game, 0x5000 save paths (`!:SAV00\MB.DAT` ...),
   0x5808..0x5C98 stock-market, loan and bank messages *(data)*.
 - Strings are referenced as plain 16-bit DS offsets (`PUSH 0x....`); there is no string table or text-ID system *(code)*.
 

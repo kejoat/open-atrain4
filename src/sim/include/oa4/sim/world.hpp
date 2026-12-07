@@ -27,6 +27,7 @@ enum class EventKind : std::uint8_t {
     market_message,    // a = broker text id (city-and-market.md 4.7), b = portrait
     takeover_warning,  // a = outside holder's A-IV shares, b = half of the A-IV shares (4.5)
     milestone2,        // a = new level of the track-length milestone machine (economy.md 11)
+    holiday_greeting,  // a = 2 Christmas / 3 New Year (the dialog passed to 403b:04d6, ui.md 3.3), b = portrait flags
 };
 
 struct Event {
