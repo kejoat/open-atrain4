@@ -168,6 +168,9 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
      "THE MONEY IS ABOVE THE CAP WITHOUT THIS RULE: SWITCHING IT OFF WOULD CUT IT."},
     {"KLASSISCH: DIE REGELN GELTEN WIE IM ORIGINAL FÜR DAS GANZE SPIEL.",
      "CLASSIC: AS IN THE ORIGINAL, THE RULES HOLD FOR THE WHOLE GAME."},
+    // #169 (owner wording, shortened to the box's three lines): the German one for English data and German menus.
+    {"NICHT ALLE TEXTE SIND DEUTSCH: DIE DEUTSCHEN SPIELDATEN FEHLEN. DEUTSCHE AUSGABE IMPORTIEREN.",
+     "ENGLISH GAME DATA IS MISSING, SO NOT ALL TEXTS ARE IN ENGLISH. IMPORT THE ENGLISH EDITION."},
 }};
 
 // The ids of the Text enum, in its order (mods name texts by them).
@@ -304,6 +307,7 @@ constexpr std::array<std::string_view, static_cast<std::size_t>(Text::count_)> k
     "answer_no",
     "rule_lock_money",
     "rule_lock_classic",
+    "texts_missing",
 }};
 
 // Mod replacements (game encoding) per language; copied out under the mutex, so text() never sees a half-set table.

@@ -23,6 +23,11 @@ Edition comparison *(data)*: `ENDING.DAT` and `HENKOU.DAT` are byte-identical in
 one name, `DIALF`, `DIALH` and `PNAME` have the same sizes (17,221 / 17,221 / 1,333) with English text, `A4.FMT` is larger
 (35,125 bytes, 1,219 lines vs 1,102) but has the same 96 windows and the same grammar. The format is therefore
 language-independent; only content differs.
+Window by window *(data, German CD vs. English floppy build A and US CD)*: windows 2, 49 and 52–54 differ in height,
+3 and 4 are empty in the German file and filled in the English ones, 57–60 are filled only in the German file, 14
+differs in the US file; every other window has the same size and the same button / hit records (`A B C b c I M`) in
+the same order, some with moved buttons or extra text lines (e.g. 79). This is what the remake checks before it shows
+an English edition's window over German data (#169, ui.md 8.5).
 
 ## Character set *(data, code)*
 

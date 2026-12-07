@@ -790,7 +790,7 @@ private:
     // the chosen cell marked green (1822:1362); the bus grid's cells 21-30 hold a red bar.
     void draw_vehicle_grid(ui::Canvas& canvas, const formats::BitmapFont& big, WindowContext& ctx,
                            const sim::transport::Network* net, std::int32_t ox, std::int32_t oy) const {
-        const bool de = ctx.language() == Language::de;
+        const bool de = ctx.window_language(8) == Language::de;  // #169: window 8's language
         auto title = [&](std::int32_t y, const std::string& label) {
             const std::int32_t x = ox + kGridX;
             canvas.box(x, oy + y, x + kTitleW - 1, oy + y + kTitleH - 1, kWhite);

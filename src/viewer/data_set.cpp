@@ -184,23 +184,33 @@ void scan_folder(const fs::path& folder, const std::string& edition, std::vector
     }
 }
 
-// The `priority` line of an imported edition's manifest (docs/installer.md: lower = preferred; German CD 10, other
-// CDs 20..30, floppies 40..); an edition without a readable one goes last.
-int edition_priority(const fs::path& manifest) {
-    constexpr int kUnknown = 1'000'000;
+// The header lines of an imported edition's manifest that the data set uses (docs/installer.md): `priority` (lower =
+// preferred; German CD 10, other CDs 20..30, floppies 40..; an edition without a readable one goes last) and
+// `language` (empty when the manifest has none).
+struct ManifestHeader {
+    int priority = 1'000'000;
+    std::string language;
+};
+
+ManifestHeader read_manifest_header(const fs::path& manifest) {
+    ManifestHeader h;
     std::ifstream in(manifest);
     std::string line;
     for (int n = 0; n < 64 && std::getline(in, line); ++n) {  // the header comes before the file lines
-        if (line.starts_with("priority\t")) {
-            try {
-                return std::stoi(line.substr(9));
-            } catch (const std::exception&) {
-                OA4_LOG_WARN("viewer", "{}: priority '{}' is not a number", manifest.string(), line.substr(9));
-                return kUnknown;
-            }
-        }
+        if (!line.empty() && line.back() == '') {
+            line.pop_back();
     }
-    return kUnknown;
+    if (line.starts_with("priority	")) {
+        try {
+            h.priority = std::stoi(line.substr(9));
+        } catch (const std::exception&) {
+            OA4_LOG_WARN("viewer", "{}: priority '{}' is not a number", manifest.string(), line.substr(9));
+        }
+    } else if (line.starts_with("language	")) {
+        h.language = line.substr(9);
+    }
+}
+return h;
 }
 
 }  // namespace
@@ -218,16 +228,18 @@ DataSet DataSet::scan(const fs::path& root) {
     if (fs::is_directory(editions, ec)) {
         set.imported_ = true;
         // Preferred edition first (the importer's order, import.json "primary"), so find() returns its files.
-        std::vector<std::pair<int, std::string>> ids;
+        std::vector<std::tuple<int, std::string, std::string>> ids;  // priority, id, language
         for (const auto& e : fs::directory_iterator(editions, ec)) {
             if (e.is_directory()) {
-                ids.emplace_back(edition_priority(e.path() / "manifest.tsv"), e.path().filename().string());
+                ManifestHeader h = read_manifest_header(e.path() / "manifest.tsv");
+                ids.emplace_back(h.priority, e.path().filename().string(), std::move(h.language));
             }
         }
         std::ranges::sort(ids);
-        for (const auto& [priority, id] : ids) {
-            OA4_LOG_DEBUG("viewer", "edition {} (priority {})", id, priority);
+        for (const auto& [priority, id, language] : ids) {
+            OA4_LOG_DEBUG("viewer", "edition {} (priority {}, language '{}')", id, priority, language);
             set.editions_.push_back(id);
+            set.languages_.push_back(language);
             scan_folder(editions / id / "files", id, set.files_);
             scan_folder(editions / id / "audio", id, set.files_);
         }
@@ -249,9 +261,21 @@ std::size_t DataSet::edition_rank(std::string_view edition) const noexcept {
     return static_cast<std::size_t>(it - editions_.begin());
 }
 
+std::string_view DataSet::edition_language(std::string_view edition) const noexcept {
+    const std::size_t i = edition_rank(edition);
+    return i < languages_.size() ? std::string_view{languages_[i]} : std::string_view{};
+}
+
 const AssetFile* DataSet::find(std::string_view name) const {
     const std::string key = to_upper(name);
     const auto it = std::ranges::find(files_, key, &AssetFile::key);
+    return it == files_.end() ? nullptr : &*it;
+}
+
+const AssetFile* DataSet::find(std::string_view name, std::string_view edition) const {
+    const std::string key = to_upper(name);
+    const auto it =
+        std::ranges::find_if(files_, [&](const AssetFile& f) { return f.key == key && f.edition == edition; });
     return it == files_.end() ? nullptr : &*it;
 }
 

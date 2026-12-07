@@ -492,6 +492,12 @@ struct LoadedData {
             painter->renderer().graphics_changed();
             tile_pictures->clear();
         });
+        // The original texts in the other menu language (#169): a second imported edition or the own labels.
+        try {
+            other_texts = oa4::app::load_other_texts(set, game.language, ui.fmt, dial, pname);
+        } catch (const std::exception& e) {
+            OA4_LOG_WARN("app", "the original texts in the other language are not available: {}", e.what());
+        }
     }
 
     [[nodiscard]] oa4::ui::UiResources ui_resources() {
@@ -520,6 +526,7 @@ struct LoadedData {
     std::unique_ptr<RendererPainter> painter;
     std::unique_ptr<oa4::ui::TilePictures> tile_pictures;
     std::unique_ptr<oa4::app::GameArt> art;
+    std::optional<oa4::app::OriginalTexts> other_texts;
 };
 
 // A plain error screen (ImGui; the game's fonts may be the missing part) until the window is closed.
@@ -665,7 +672,8 @@ public:
                         return f->path;
                     }
                     return std::nullopt;
-                }},
+                },
+                .other_texts = data.other_texts ? &*data.other_texts : nullptr},
                {.maps = data.game.maps,
                 .dirs = dirs,
                 .edition_language = data.game.language,

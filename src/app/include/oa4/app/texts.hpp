@@ -1,7 +1,7 @@
 #pragma once
-// The remake's own menu texts in German and English (ADR 0012). The original game texts (A4.FMT, DIAL, PNAME) always
-// come from the player's edition; these are only the windows and notes the remake adds. Texts are returned in the
-// game's encoding (upper case, umlauts as the font's glyph letters f/g/h, see docs/spec/formats/texts.md).
+// The remake's own menu texts in German and English (ADR 0012). The original game texts (A4.FMT, DIAL, PNAME) come
+// from the player's editions (original_texts.hpp); these are only the windows and notes the remake adds. Texts are
+// returned in the game's encoding (upper case, umlauts as the font's glyph letters f/g/h, docs/spec/formats/texts.md).
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -153,6 +153,7 @@ enum class Text : std::uint8_t {
     answer_no,
     rule_lock_money,    // rule pages (#148): RuleLock::money_over_cap
     rule_lock_classic,  // rule pages (#148): a Classic game keeps its rules (set_rule: Reason::rules_classic)
+    texts_missing,      // #169: menus switched to a language without imported game data
     count_,
 };
 

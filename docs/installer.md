@@ -98,7 +98,10 @@ below) first, then the maps only the other editions have, each under the name in
 English floppy: the CD's ten, then COME and VANCOUVER). A map that another edition has too (the floppy's GOTEBORG,
 CLEVELAND, CAYMAN ISLANDS) appears once, in the preferred edition's form. A map keeps the scenario number of its folder
 in its own edition (Como 1, Vancouver 4, as the floppy release plays them); texts, rules and pictures come from the
-preferred edition. More than ten entries make the list scroll (arrows and mouse wheel, [ui.md 5.4](spec/ui.md)).
+preferred edition. **Second edition as text source:** with the menus in another language than the preferred edition
+(Optionen > SPRACHE), the original windows, messages and speaker titles come from the first imported edition in that
+language (manifest `language`), e.g. the English floppy or the US CD next to the German CD; nothing else changes
+(ADR 0012, [ui.md 8.5](spec/ui.md)). More than ten entries make the list scroll (arrows and mouse wheel, [ui.md 5.4](spec/ui.md)).
 
 ## Command line reference
 

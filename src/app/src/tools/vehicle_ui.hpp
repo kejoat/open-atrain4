@@ -96,8 +96,9 @@ void mark_box(WindowContext& ctx, render::Rect box, bool on);
 // Station (AS) or bus-stop (SB) name, bytes 0x10..0x1F, trailing spaces and NULs removed.
 [[nodiscard]] std::string stop_name(const sim::transport::StopTable& table, std::size_t index);
 
-// Remake-only strings (de, en) in the game's text encoding.
-[[nodiscard]] std::string ui_text(WindowContext& ctx, std::string_view de, std::string_view en);
+// Remake-only strings (de, en) in the game's text encoding, in the language of A4.FMT window `fmt_id`
+// (WindowContext::window_language, #169; -1: no original window, the data's language).
+[[nodiscard]] std::string ui_text(WindowContext& ctx, std::int64_t fmt_id, std::string_view de, std::string_view en);
 
 // Run-long selections (the original's DGROUP bytes; kept while the program runs, like tool_mode()).
 struct VehicleSelections {

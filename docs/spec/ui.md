@@ -1233,6 +1233,24 @@ Commands without fields (remake, `sim/commands/command.hpp`, package G0b): `repo
 A remake-against-original lock-step over the following days (packages G5, G6, G7) compares against the oracle state
 right after opening.
 
+### 8.5 Window language with menus in the other language (remake, issue #169)
+
+The original draws its windows from `A4.FMT` and some of their content by code (category names of Filialen, size
+and type of Wachstum, the ZÜGE / BUSSE grid titles of Fahrpläne, month and year letter of the Bank's dates, the clock's
+day and month names). With the menus in another language than the imported data the remake keeps **every window in
+one language** (`WindowContext::window_language(fmt_id)`, `src/app/include/oa4/app/original_texts.hpp`):
+
+| Situation | `A4.FMT`, DIALH, PNAME, clock names | What the code draws |
+|---|---|---|
+| Classic, or menus in the data's language | the data's, unchanged | the data's language |
+| an edition in the menu language is imported as well | that edition's window where its size and hit records (`A B C b c I M`, in order) equal the data's, else the data's; its DIALH / PNAME when the record counts match | the window's language |
+| English menus, German data, no English edition | the German file with the remake's own short English labels for windows 5–9, 78–80, 83, 84 (a window whose label does not fit stays German as a whole); messages stay German; English clock names | the window's language |
+| German menus, English data, no German edition | the data's | the data's language (English) |
+
+A switch of SPRACHE to a language without its game data shows one note (`Text::texts_missing`). Text inside pictures
+stays as drawn: JAHR in `MENUDAY.256` (date bar), the newspaper pages and the other `.256` pictures with lettering.
+Remake windows and remake messages always follow the menu language.
+
 ## 9. Left panel and its sub-menus (events 0x80, 0x82, 0x83) **[new 2026-12-05]** *(code; tables: data, Berlin snapshot)*
 
 `command_button_dispatch` `1177:0580` handles the events 0x80…0x8E of the main loop (jump table at `1177:0798`):

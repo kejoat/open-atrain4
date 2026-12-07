@@ -75,7 +75,8 @@ constexpr render::Rect kTrackRect{40, 167, 13, 86};
 // Site preview (5388:1b0a): (456, 129)-(583, 254).
 constexpr render::Rect kPreview{456, 129, 128, 126};
 
-// Category names of the German EXE (DS:0x0C22, game encoding: f = Ä, h = Ü) and remake English ones.
+// Category names of the German EXE (DS:0x0C22, game encoding: f = Ä, h = Ü) and remake English ones; each list in the
+// language of its window (WindowContext::window_language, #169).
 constexpr std::array<std::string_view, city::kCategories> kNamesDe{
     "FABRIK",   "VERGNhGUNG", "STADION",  "AQUARIUM",   "HOTEL",      "PENSION",  "MOTEL",
     "KAUFHAUS", "RESTAURANT", "GOLFCLUB", "SKISTATION", "JACHTHAFEN", "TURM",     "WAHRZEICH.",
@@ -351,7 +352,7 @@ private:
         ui::Canvas& c = desk.canvas();
         const city::City& cty = city_of(ctx);
         const Choice& r = r_;
-        const bool de = ctx.language() == Language::de;
+        const bool de = ctx.window_language(79) == Language::de;
         const render::Point a79 = at(kAt79);
         ui::draw_number(c, font, ctx.session()->state().cash, a79.x + 400, a79.y + 13, 14,
                         ui::number_format::box_signed);
@@ -388,7 +389,7 @@ private:
         const city::City& cty = city_of(ctx);
         const sim::GameState& state = ctx.session()->state();
         const Choice& r = r_;
-        const bool de = ctx.language() == Language::de;
+        const bool de = ctx.window_language(78) == Language::de;
         const render::Point a78 = at(kAt78);
         // The list columns moved with the window.
         const auto shift = [this](const Column& k) { return Column{o_.x + k.x, k.width}; };

@@ -77,6 +77,11 @@ public:
     // Null on the title screen.
     [[nodiscard]] virtual GameSession* session() = 0;
     [[nodiscard]] virtual Language language() const = 0;
+    // The language A4.FMT window `fmt_id` is shown in (#169): what a window draws by code into an original window
+    // (names, months, the year letter) uses it, so every window is in one language. The menu language when the
+    // window's texts exist in it (an imported edition or the own English labels), else the data's; Classic: always
+    // the data's. Default (test fakes): language().
+    [[nodiscard]] virtual Language window_language(std::int64_t /*fmt_id*/) const { return language(); }
     // Where the original's 640x480 screen lies for the windows that sit on the bottom bar (Bericht, Wachstum, Bank):
     // (bottom bar x, bottom bar y - 448), so they keep the original's place relative to the centred bottom bar and
     // are centred horizontally in widescreen. (0, 0) in the Classic 640x480 canvas and in test fakes.

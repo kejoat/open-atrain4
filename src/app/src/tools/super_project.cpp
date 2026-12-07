@@ -271,12 +271,12 @@ private:
         c.rect(panel_.x, panel_.y, panel_.x + panel_.w - 1, panel_.y + panel_.h - 1, kLabelFrame,
                ui::DrawMode::outline);
         const std::int32_t y0 = panel_.y + 4;
-        ui::draw_text16(c, *fonts.asc16l, tools::ui_text(ctx, "ABLÖSE", "BUY-OUT"), panel_.x + 8, y0 + 2,
-                        ui::colour::black);
-        ui::draw_text16(c, *fonts.asc16l, tools::ui_text(ctx, "GRUNDSTÜCKE", "LAND"), panel_.x + 8,
+        ui::draw_text16(c, *fonts.asc16l, tools::ui_text(ctx, entry_->fmt_id, "ABLÖSE", "BUY-OUT"), panel_.x + 8,
+                        y0 + 2, ui::colour::black);
+        ui::draw_text16(c, *fonts.asc16l, tools::ui_text(ctx, entry_->fmt_id, "GRUNDSTÜCKE", "LAND"), panel_.x + 8,
                         y0 + kNumberPitch + 2, ui::colour::black);
-        ui::draw_text16(c, *fonts.asc16l, tools::ui_text(ctx, "MIT ABLÖSE", "WITH BUY-OUT"), panel_.x + 8,
-                        y0 + 2 * kNumberPitch + 2, ui::colour::black);
+        ui::draw_text16(c, *fonts.asc16l, tools::ui_text(ctx, entry_->fmt_id, "MIT ABLÖSE", "WITH BUY-OUT"),
+                        panel_.x + 8, y0 + 2 * kNumberPitch + 2, ui::colour::black);
         ui::draw_number(c, *fonts.asc16l, buy.buildings, kNumberX + dx_, y0, kNumberCells,
                         ui::number_format::grey_signed);
         ui::draw_number(c, *fonts.asc16l, buy.land.price, kNumberX + dx_, y0 + kNumberPitch, kNumberCells,
@@ -514,11 +514,11 @@ private:
         if (r.state == 1 || r.state == 2) {
             const bool done = r.state == 2;
             label(ctx, kLabelTop,
-                  done ? tools::ui_text(ctx, "FERTIGE STRECKE", "FINISHED ROUTE")
-                       : tools::ui_text(ctx, "GEPLANTE STRECKE", "PLANNED ROUTE"));
+                  done ? tools::ui_text(ctx, entry_->fmt_id, "FERTIGE STRECKE", "FINISHED ROUTE")
+                       : tools::ui_text(ctx, entry_->fmt_id, "GEPLANTE STRECKE", "PLANNED ROUTE"));
             label(ctx, kLabelBottom,
-                  done ? tools::ui_text(ctx, "PROJEKT FERTIG", "PROJECT COMPLETE")
-                       : tools::ui_text(ctx, "DERZEIT IN BAU", "UNDER CONSTRUCTION"));
+                  done ? tools::ui_text(ctx, entry_->fmt_id, "PROJEKT FERTIG", "PROJECT COMPLETE")
+                       : tools::ui_text(ctx, entry_->fmt_id, "DERZEIT IN BAU", "UNDER CONSTRUCTION"));
         } else {
             mark_direction(ctx);
         }

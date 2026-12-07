@@ -49,6 +49,9 @@ public:
     [[nodiscard]] BackgroundStack& stack() noexcept { return stack_; }
     [[nodiscard]] HoverHighlight& hover() noexcept { return hover_; }
     [[nodiscard]] const UiResources& resources() const noexcept { return res_; }
+    // Swaps A4.FMT and the message tables, e.g. for the original texts in the menu language (#169). Windows drawn
+    // before keep what they drew; `fmt` must not be null and everything must outlive the desktop.
+    void set_texts(const formats::A4Fmt* fmt, const formats::MessageTable* dial, const formats::MessageTable* pname);
     [[nodiscard]] const FmtRenderer& fmt() const noexcept { return fmt_; }
     [[nodiscard]] std::int32_t screen_width() const noexcept { return canvas_.framebuffer().width(); }
     // The part of the canvas that stands for the original's screen where a message box opens (x = its right edge -

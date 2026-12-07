@@ -476,7 +476,8 @@ private:
         if (f16 == nullptr) {
             return;
         }
-        const std::string s = sell_mode() ? ui_text(ctx, "VERK<OK>", "SELL<OK>") : ui_text(ctx, "KAUF<OK>", "BUY<OK>");
+        const std::string s =
+            sell_mode() ? ui_text(ctx, fmt_id_, "VERK<OK>", "SELL<OK>") : ui_text(ctx, fmt_id_, "KAUF<OK>", "BUY<OK>");
         // BUSAUSWAHL centres in a box 4 px narrower than its record (ink from x 148 in capture tools/08, #90);
         // ZUGAUSWAHL centres in the full width.
         const std::int32_t off = ui::FmtRenderer::centred_text_offset(bus_ ? b.w - 4 : b.w, s.size());

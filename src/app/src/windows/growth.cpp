@@ -227,7 +227,7 @@ private:
             OA4_LOG_ERROR("app", "growth window: ASC16L missing, texts and numbers not drawn");
             return;
         }
-        const Language language = ctx.language();
+        const Language language = ctx.window_language(kFmtId);  // #169: the window's language
         const std::uint16_t size = city != nullptr ? city->net->city.size_class : 0;
         ui::draw_text16(c, *fonts.asc16l, pick(kSizeDe, kSizeEn, language, size), at_.x + 88, at_.y + 33 + 2,
                         kTextColour);

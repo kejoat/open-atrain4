@@ -487,7 +487,8 @@ private:
             text(std::string{static_cast<char>(0x80 + 2 * action), static_cast<char>(0x81 + 2 * action)}, 174, 1);
             text(row.flags < net::kRowStart ? std::format("{:02}:00", row.hour) : std::string{"--:--"}, 200, 3);
             text("r", 242, 1);
-            text((row.flags & net::kRowHour) == 0 ? std::format("{:02}:00", row.departure) : ui_text(ctx, "1ST", "1HR"),
+            text((row.flags & net::kRowHour) == 0 ? std::format("{:02}:00", row.departure)
+                                                  : ui_text(ctx, fmt_id_, "1ST", "1HR"),
                  264, 3);
             text("t", 306, 1);
         }

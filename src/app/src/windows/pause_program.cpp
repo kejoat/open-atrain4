@@ -152,7 +152,7 @@ private:
         if (fonts.asc16l == nullptr) {
             return;
         }
-        const bool de = ctx.language() == Language::de;
+        const bool de = ctx.window_language(kPauseWindow) == Language::de;  // #169
         char text[32];
         std::snprintf(text, sizeof text, "%02d %s %c %03d", p.day,
                       (de ? kMonthsDe : kMonthsEn).at(static_cast<std::size_t>(p.month - 1)), de ? 'J' : 'Y', p.year);

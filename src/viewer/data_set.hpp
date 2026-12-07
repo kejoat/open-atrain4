@@ -62,14 +62,19 @@ public:
     [[nodiscard]] const std::vector<std::string>& editions() const noexcept { return editions_; }
     // Position of `edition` in editions() (editions().size() for an unknown id or a plain folder's empty id).
     [[nodiscard]] std::size_t edition_rank(std::string_view edition) const noexcept;
+    // The `language` line of an imported edition's manifest (ISO 639-1, e.g. "de", "en"); empty when unknown.
+    [[nodiscard]] std::string_view edition_language(std::string_view edition) const noexcept;
     // First file with this name (any case) in the preferred edition, nullptr if absent.
     [[nodiscard]] const AssetFile* find(std::string_view name) const;
+    // The file with this name (any case) of one edition, nullptr if that edition has none.
+    [[nodiscard]] const AssetFile* find(std::string_view name, std::string_view edition) const;
     [[nodiscard]] std::size_t count(AssetKind kind) const noexcept;
 
 private:
     std::filesystem::path root_;
     bool imported_ = false;
     std::vector<std::string> editions_;
+    std::vector<std::string> languages_;  // per entry of editions_
     std::vector<AssetFile> files_;
 };
 

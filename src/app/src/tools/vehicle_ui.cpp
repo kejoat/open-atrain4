@@ -89,8 +89,8 @@ std::string stop_name(const net::StopTable& table, std::size_t index) {
     return s;
 }
 
-std::string ui_text(WindowContext& ctx, std::string_view de, std::string_view en) {
-    return to_game_text(ctx.language() == Language::de ? de : en);
+std::string ui_text(WindowContext& ctx, std::int64_t fmt_id, std::string_view de, std::string_view en) {
+    return to_game_text(ctx.window_language(fmt_id) == Language::de ? de : en);
 }
 
 void mark_box(WindowContext& ctx, render::Rect box, bool on) {
@@ -126,7 +126,8 @@ void draw_vehicle_grid(WindowContext& ctx, const VehicleGrid& grid, int selected
             ui::draw_text16(canvas, *f16, texts.kind_title[grid.buses ? 1 : 0], grid.at.x + 10 * grid.columns - 42,
                             grid.at.y + 4, ui::colour::black);
         } else {
-            const std::string title = grid.buses ? ui_text(ctx, "BUSSE", "BUSES") : ui_text(ctx, "ZÜGE", "TRAINS");
+            const std::string title =
+                grid.buses ? ui_text(ctx, -1, "BUSSE", "BUSES") : ui_text(ctx, -1, "ZÜGE", "TRAINS");
             const std::int32_t off = ui::FmtRenderer::centred_text_offset(w, title.size());
             ui::draw_text16(canvas, *f16, title, grid.at.x + off, grid.at.y + 4, ui::colour::black);
         }

@@ -3196,6 +3196,11 @@ TEST_CASE("Optionen: centred, ordered by use, every original and remake button a
     CHECK(opt_chosen(fb, o, kOpt12h));
     click(a, opt_at(o, opt_section(kOptLanguage, false)));  // language: English
     CHECK(a.language() == app::Language::en);
+    // No English game data in the fixture: a note says so (#169); a click on the box closes it.
+    REQUIRE(a.message_open());
+    click(a, {580, 440});  // inside the box, beside Optionen
+    REQUIRE_FALSE(a.message_open());
+    a.frame(0);  // the box waits for a frame without a click before Optionen has the input again
     click(a, opt_at(o, opt_section(kOptSmooth, true)));
     CHECK(a.settings().extras.smooth_scrolling);
     click(a, opt_at(o, opt_section(kOptGhost, false)));
@@ -5373,6 +5378,125 @@ TEST_CASE("remake message texts fit the message box (issue #85)", "[app][texts][
             }
         }
     }
+}
+
+namespace {
+
+// The other texts of #169 for the fixture: window 84 in English, the rest as the data's.
+app::OriginalTexts english_bank(const formats::A4Fmt& data, app::TextSource source) {
+    std::vector<formats::FmtWindow> windows = data.windows();
+    windows[84].records[0].text = "1 YEAR";
+    app::OriginalTexts en{.language = app::Language::en,
+                          .source = source,
+                          .fmt = formats::A4Fmt(windows),
+                          .clock = app::english_clock_names(),
+                          .windows = std::vector<bool>(windows.size(), false)};
+    en.windows[84] = true;
+    return en;
+}
+
+void switch_language(app::GameApp& a, app::Language to) {
+    click(a, menu_item(2));  // Optionen
+    REQUIRE(a.window_name() == "options");
+    const render::Point o = opt_origin({640, 480});
+    click(a, opt_at(o, opt_section(kOptLanguage, to == app::Language::de)));
+    REQUIRE(a.language() == to);
+}
+
+}  // namespace
+
+TEST_CASE("original windows: English menus show the English texts, German menus and Classic the data's (#169)",
+          "[app][texts]") {
+    Fixture fx("texts169");
+    const app::OriginalTexts en = english_bank(fx.fmt, app::TextSource::own_labels);
+    app::AppResources res = fx.resources();
+    res.other_texts = &en;
+    app::Settings s;
+    SECTION("English menus") {
+        s.language = app::Language::en;
+        app::GameApp a(res, fx.config(), s);
+        a.set_canvas({640, 480});
+        a.frame(0);
+        CHECK(a.window_language(84) == app::Language::en);
+        CHECK(a.window_language(83) == app::Language::de);  // no English texts: the window stays German as a whole
+        CHECK(a.window_language(-1) == app::Language::de);
+        REQUIRE(a.desktop() != nullptr);
+        CHECK(a.desktop()->resources().fmt == &en.fmt);
+        CHECK(a.desktop()->resources().dial == &fx.dial);  // the own labels leave the messages in German
+        CHECK(a.desktop()->resources().pname == &fx.pname);
+    }
+    SECTION("German menus") {
+        s.language = app::Language::de;
+        app::GameApp a(res, fx.config(), s);
+        a.set_canvas({640, 480});
+        a.frame(0);
+        CHECK(a.window_language(84) == app::Language::de);
+        CHECK(a.desktop()->resources().fmt == &fx.fmt);
+    }
+    SECTION("Classic keeps the imported data whatever the menu language") {
+        s.language = app::Language::en;
+        s.extras.classic_canvas = true;
+        app::GameApp a(res, fx.config(), s);
+        a.set_canvas({640, 480});
+        a.frame(0);
+        CHECK(a.window_language(84) == app::Language::de);
+        CHECK(a.window_language(83) == app::Language::de);
+        CHECK(a.desktop()->resources().fmt == &fx.fmt);
+        CHECK(a.desktop()->resources().dial == &fx.dial);
+    }
+    SECTION("a switch in Optionen swaps the texts at once") {
+        app::GameApp a(res, fx.config(), s);
+        a.set_canvas({640, 480});
+        a.frame(0);
+        CHECK(a.desktop()->resources().fmt == &fx.fmt);
+        switch_language(a, app::Language::en);
+        CHECK(a.desktop()->resources().fmt == &en.fmt);
+        CHECK(a.window_language(84) == app::Language::en);
+    }
+}
+
+TEST_CASE("original windows: an imported English edition brings its messages, no note (#169)", "[app][texts]") {
+    Fixture fx("texts169ed");
+    app::OriginalTexts en = english_bank(fx.fmt, app::TextSource::edition);
+    en.edition = "en-floppy-a";
+    en.dial = formats::MessageTable(82, std::vector<formats::MessageRecord>(120, {0, 0, "ENGLISH"}));
+    app::AppResources res = fx.resources();
+    res.other_texts = &en;
+    app::GameApp a(res, fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    a.frame(0);
+    switch_language(a, app::Language::en);
+    CHECK_FALSE(a.message_open());  // the English texts are there: nothing to say
+    CHECK(a.desktop()->resources().dial == &*en.dial);
+    CHECK(a.desktop()->resources().pname == &fx.pname);  // no PNAME.TXT in these edition texts: the data's
+}
+
+TEST_CASE("original windows: a switch to a language without game data shows a note once per switch (#169)",
+          "[app][texts]") {
+    Fixture fx("texts169note");
+    const app::OriginalTexts en = english_bank(fx.fmt, app::TextSource::own_labels);
+    app::AppResources res = fx.resources();
+    res.other_texts = &en;
+    app::GameApp a(res, fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    a.frame(0);
+    switch_language(a, app::Language::en);
+    REQUIRE(a.message_open());
+    click(a, {580, 440});  // inside the box, beside Optionen
+    REQUIRE_FALSE(a.message_open());
+    a.frame(0);  // the box waits for a frame without a click before Optionen has the input again
+    // Other settings changed: no second note.
+    const render::Point o = opt_origin({640, 480});
+    click(a, opt_at(o, kOpt12h));
+    CHECK(a.settings().hour12);
+    CHECK_FALSE(a.message_open());
+    // Back to the data's language: nothing missing.
+    click(a, opt_at(o, opt_section(kOptLanguage, true)));
+    CHECK(a.language() == app::Language::de);
+    CHECK_FALSE(a.message_open());
+    // English again: the note again.
+    click(a, opt_at(o, opt_section(kOptLanguage, false)));
+    CHECK(a.message_open());
 }
 
 namespace {

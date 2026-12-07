@@ -15,6 +15,18 @@ Desktop::Desktop(render::Framebuffer8& framebuffer, const UiResources& resources
     cursor_.move(framebuffer, input_.position());
 }
 
+void Desktop::set_texts(const formats::A4Fmt* fmt, const formats::MessageTable* dial,
+                        const formats::MessageTable* pname) {
+    if (fmt == nullptr) {
+        OA4_LOG_ERROR("ui", "Desktop::set_texts without A4.FMT; the texts stay as they are");
+        return;
+    }
+    res_.fmt = fmt;
+    res_.dial = dial;
+    res_.pname = pname;
+    fmt_ = FmtRenderer(*fmt, res_.fonts, res_.tile_pictures);
+}
+
 DrawnWindow Desktop::open_window(std::uint32_t id, std::int32_t x, std::int32_t y) {
     return open_window(id, x, y, window_defaults);
 }

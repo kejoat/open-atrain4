@@ -259,6 +259,7 @@ others, or one that does not fit, is rejected and logged, and the original text 
 | `answer_no` | NO | caption |
 | `rule_lock_money` | THE MONEY IS ABOVE THE CAP WITHOUT THIS RULE: SWITCHING IT OFF WOULD CUT IT. | caption |
 | `rule_lock_classic` | CLASSIC: AS IN THE ORIGINAL, THE RULES HOLD FOR THE WHOLE GAME. | caption |
+| `texts_missing` | ENGLISH GAME DATA IS MISSING, SO NOT ALL TEXTS ARE IN ENGLISH. IMPORT THE ENGLISH EDITION. | caption |
 
 </details>
 

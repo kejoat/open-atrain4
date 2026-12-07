@@ -117,6 +117,7 @@ public:
     ui::Desktop& desktop() override { return *app_.desk_; }
     GameSession* session() override { return app_.session_.get(); }
     [[nodiscard]] Language language() const override { return app_.language(); }
+    [[nodiscard]] Language window_language(std::int64_t fmt_id) const override { return app_.window_language(fmt_id); }
     [[nodiscard]] int satellite_stage() const override { return app_.views_[0].stage; }
     [[nodiscard]] int panel_window() const override { return app_.panel_window_; }
     [[nodiscard]] std::int32_t panel_right_edge(int window) const override {
@@ -427,12 +428,16 @@ GameApp::GameApp(AppResources resources, AppConfig config, Settings settings)
     : res_(resources),
       config_(std::move(config)),
       settings_(settings),
+      data_ui_(resources.ui),
+      data_clock_(resources.clock_names),
       audio_(std::make_unique<audio::SoundBoard>(res_.sounds, res_.audio_out)),
       window_ctx_(std::make_unique<AppWindowContext>(*this)),
       new_rules_(settings.rules),
       new_fixes_profile_(settings.fixes_profile) {
     audio_->set_mod_sounds(res_.mod_sounds);
     audio_->set_volumes(settings_.music_volume, settings_.effects_volume);
+    announced_language_ = language();
+    sync_texts();
     reset_flow();
     apply_scroll_options();
 }
@@ -447,6 +452,61 @@ WindowContext& GameApp::window_context() noexcept {
 
 Language GameApp::language() const noexcept {
     return settings_.language.value_or(config_.edition_language);
+}
+
+const OriginalTexts* GameApp::wanted_texts() const noexcept {
+    const OriginalTexts* t = res_.other_texts;
+    if (t == nullptr || classic_menu() || t->language != language()) {
+        return nullptr;  // Classic shows the data as imported, pixel for pixel
+    }
+    return t;
+}
+
+Language GameApp::window_language(std::int64_t fmt_id) const noexcept {
+    const OriginalTexts* t = wanted_texts();
+    return t != nullptr && t->window_translated(fmt_id) ? t->language : config_.edition_language;
+}
+
+void GameApp::sync_texts() {
+    const OriginalTexts* want = wanted_texts();
+    if (texts_synced_ && want == shown_texts_) {
+        return;
+    }
+    texts_synced_ = true;
+    shown_texts_ = want;
+    // An edition's DIALH / PNAME take the same way as the data's (resolve -> ui::resolve_message), so the message
+    // buffer rules of the original (Modern's fix for long texts, #160) apply to them as well; Classic never gets here
+    // with other texts.
+    res_.ui.fmt = want != nullptr ? &want->fmt : data_ui_.fmt;
+    res_.ui.dial = want != nullptr && want->dial ? &*want->dial : data_ui_.dial;
+    res_.ui.pname = want != nullptr && want->pname ? &*want->pname : data_ui_.pname;
+    res_.clock_names = want != nullptr && want->clock ? *want->clock : data_clock_;
+    if (desk_ && res_.ui.fmt != nullptr) {
+        desk_->set_texts(res_.ui.fmt, res_.ui.dial, res_.ui.pname);
+    }
+    drawn_hour_ = 0xFFFF;  // the clock's day and month names
+    if (want != nullptr) {
+        OA4_LOG_INFO("app", "original windows in {} ({}{}): {} of {} A4.FMT windows", language_code(want->language),
+                     text_source_name(want->source), want->edition.empty() ? "" : " " + want->edition,
+                     want->translated_count(), want->windows.size());
+    } else {
+        OA4_LOG_INFO("app", "original windows in the data's language ({})", language_code(config_.edition_language));
+    }
+}
+
+void GameApp::announce_missing_texts() {
+    const Language now = language();
+    if (now == announced_language_) {
+        return;
+    }
+    announced_language_ = now;
+    const OriginalTexts* t = res_.other_texts;
+    const bool complete =
+        now == config_.edition_language || (t != nullptr && t->language == now && t->source == TextSource::edition);
+    if (!complete) {
+        OA4_LOG_INFO("app", "menus in {}: no imported edition in that language, a note is shown", language_code(now));
+        notify(Text::texts_missing);
+    }
 }
 
 void GameApp::reset_flow() {
@@ -1382,6 +1442,7 @@ void GameApp::frame_inner(std::int64_t elapsed_us, bool mouse_inside) {
     ui::set_compact_money(classic_menu()               ? nullptr
                           : language() == Language::de ? &ui::kMoneySuffixesDe
                                                        : &ui::kMoneySuffixesEn);
+    sync_texts();  // the menu language or Classic may have changed (#169)
     audio_->set_speed(settings_.speed);
     audio_->update(elapsed_us);
     if (!desk_) {
@@ -3247,6 +3308,8 @@ void GameApp::settings_changed() {
     update_menu_items();
     drawn_hour_ = 0xFFFF;      // clock format may have changed
     draw_picture_label(true);  // the BMP button shows the picture format (#125)
+    sync_texts();
+    announce_missing_texts();
     if (!config_.persist_settings) {
         return;
     }

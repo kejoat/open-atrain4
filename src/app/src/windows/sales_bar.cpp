@@ -305,7 +305,7 @@ private:
         static constexpr std::int32_t kOffset[3] = {18, 10, 14};
         canvas.box(geo_.x + 8, geo_.y + 129, geo_.x + 62, geo_.y + 134, 0xBF);
         if (const formats::BitmapFont* font = ctx.desktop().resources().fonts.asc08s) {
-            const auto lang = static_cast<std::size_t>(ctx.language());
+            const auto lang = static_cast<std::size_t>(ctx.window_language(window_id()));  // #169
             ui::draw_text8(canvas, *font, kCaption[lang][static_cast<std::size_t>(period_)], geo_.x + kOffset[period_],
                            geo_.y + 129, kText);
         }

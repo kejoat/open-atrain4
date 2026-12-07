@@ -28,6 +28,7 @@
 #include "oa4/app/hd_layers.hpp"
 #include "oa4/app/mod_dialog.hpp"
 #include "oa4/app/mods_page.hpp"
+#include "oa4/app/original_texts.hpp"
 #include "oa4/app/pacing.hpp"
 #include "oa4/app/picture_job.hpp"
 #include "oa4/app/rule_page.hpp"
@@ -106,6 +107,10 @@ struct AppResources {
     std::function<const formats::Palette*(const std::string& file, int bank)> palettes{};
     // A file of the data folder by name (the CD's MUXS*.CFG lists and *.MUX videos); empty: no videos.
     FindMediaFile find_media{};
+    // The original texts in the language other than the data's (#169: an imported edition of that language or the
+    // own English labels); shown while the menus are in that language outside Classic. Null: none. Must outlive the
+    // GameApp.
+    const OriginalTexts* other_texts = nullptr;
 };
 
 struct AppConfig {
@@ -254,6 +259,8 @@ public:
     [[nodiscard]] const std::shared_ptr<const GameMods>& mods() const noexcept { return config_.mods; }
     [[nodiscard]] audio::SoundBoard& audio() noexcept { return *audio_; }
     [[nodiscard]] Language language() const noexcept;
+    // The language A4.FMT window `fmt_id` is shown in (WindowContext::window_language, #169).
+    [[nodiscard]] Language window_language(std::int64_t fmt_id) const noexcept;
     [[nodiscard]] const render::Camera& camera() const noexcept { return camera_; }
     // The map windows of the right panel (ui.md 4.4): window 0 is the main view (its camera is camera()), window 1
     // exists in dual mode only.
@@ -570,6 +577,11 @@ private:
     static constexpr int kAdvisor = 0x21;  // speaker of loan reminders and annual reports (economy.md 7, 9.4)
     static constexpr int kBanker = 0x1C;   // banker portrait (economy.md 9.1, 9.3)
     void settings_changed();
+    // #169: the original texts the windows use now (null: the data's) and switching to them.
+    [[nodiscard]] const OriginalTexts* wanted_texts() const noexcept;
+    void sync_texts();
+    // #169: after a switch of the menu language, a note when the original texts are not all in it.
+    void announce_missing_texts();
     // The stock base-price inputs of the player's data (PLT1..3.COL, BASE.DAT) and the day/night option.
     [[nodiscard]] sim::city::BasePriceSource stock_bases() const;
     void apply_scroll_options();
@@ -579,7 +591,12 @@ private:
     AppResources res_;
     AppConfig config_;
     Settings settings_;
-    std::unique_ptr<audio::SoundBoard> audio_;  // sound and music (ui.md 18)
+    ui::UiResources data_ui_{};                   // res_.ui as given: the data's A4.FMT and messages (#169)
+    ui::ClockNames data_clock_{};                 // ... and clock names
+    const OriginalTexts* shown_texts_ = nullptr;  // what sync_texts applied (null: the data's)
+    bool texts_synced_ = false;
+    Language announced_language_ = Language::de;  // menu language of the last announce_missing_texts check
+    std::unique_ptr<audio::SoundBoard> audio_;    // sound and music (ui.md 18)
 
     render::Framebuffer8 canvas_;
     std::unique_ptr<ui::Desktop> desk_;

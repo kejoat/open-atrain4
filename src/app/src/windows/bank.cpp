@@ -56,8 +56,8 @@ std::int32_t pow10(int n) {
     return p;
 }
 
-// The status clock's month names of the German EXE (JANFEBMARAPRMAI...); the other editions' tables are not read
-// here because the window context does not hand out the clock names.
+// The status clock's month names of the German EXE (JANFEBMARAPRMAI...) and in English, in the language of the bank
+// windows (WindowContext::window_language, #169).
 std::string month_name(Language language, unsigned month) {
     static constexpr std::array<const char*, 12> de{"JAN", "FEB", "MAR", "APR", "MAI", "JUN",
                                                     "JUL", "AUG", "SEP", "OKT", "NOV", "DEZ"};
@@ -211,7 +211,7 @@ private:
             // sits on its rule like SUMME.
             const std::int32_t ty = y + 54 + 18 * row;
             const unsigned month = (loan.due >> 8U) & 0xFFU;
-            draw_due(canvas, font, loan.due, month, ctx.language(), x + 8, ty);
+            draw_due(canvas, font, loan.due, month, ctx.window_language(83), x + 8, ty);
             draw_rate(canvas, fonts, loan.rate, x + 137 + 20, ty);
             number(canvas, font, loan.amount, x + 272, ty, ui::number_format::grey);
             ++row;
@@ -252,7 +252,7 @@ private:
         // Due date: today's day and month, the year of the term (economy.md 9.3 step 5).
         const unsigned due_year = static_cast<unsigned>(s.year) + term_;
         const std::uint32_t due = sim::pack_date(due_year, s.month, s.day);
-        draw_due(canvas, font, due, s.month, ctx.language(), x + 80, y + 122);
+        draw_due(canvas, font, due, s.month, ctx.window_language(84), x + 80, y + 122);
     }
 
     // The amount's cursor cell: yellow behind the digit being edited (capture: beside the units cell at 0).
@@ -280,8 +280,9 @@ private:
     // "01 APR J 002" in the grey box (capture: 96 x 14 at the FÄLLIG field).
     static void draw_due(ui::Canvas& canvas, const formats::BitmapFont& font, std::uint32_t due, unsigned month,
                          Language language, std::int32_t x, std::int32_t y) {
-        const std::string text_due =
-            std::format("{:02} {} J {:03}", due & 0xFFU, month_name(language, month), due >> 16U);
+        // The year letter J (Jahr) of the German build; Y in an English window (#169).
+        const std::string text_due = std::format("{:02} {} {} {:03}", due & 0xFFU, month_name(language, month),
+                                                 language == Language::de ? 'J' : 'Y', due >> 16U);
         canvas.box(x, y, x + 8 * static_cast<std::int32_t>(text_due.size()) - 1, y + 13, kRateBox);
         std::int32_t pen = x;
         for (const char c : text_due) {
