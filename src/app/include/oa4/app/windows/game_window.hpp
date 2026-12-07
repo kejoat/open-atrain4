@@ -148,7 +148,8 @@ public:
     // The building tools may replace property the player does not own: the Optionen extra "build over" is on and Shift
     // is held (transport.md 3.8.5g; the command building_replace instead of building_place).
     [[nodiscard]] virtual bool build_over_held() { return false; }
-    // Comfort extra "refresh exchange" (issue #49): the Börse redraws its trade part after a buy. Off in test fakes.
+    // Fix fix.ui.boerse_refresh of the game's rules (issues #49, #100): the Börse redraws its trade part after a buy.
+    // Off in test fakes.
     [[nodiscard]] virtual bool boerse_refresh() { return false; }
     // Comfort option "full edge hit areas": the left panels' boxes reach down to x 0 (ui.md 1).
     [[nodiscard]] virtual bool full_edge_hits() const { return false; }

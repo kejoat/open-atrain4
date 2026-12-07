@@ -203,6 +203,7 @@ rule catalogue version 2, 1482 keys
 | `fix.news.summer_mask` | fix | city-and-market.md 6.5 (a) | the season mask is compared without sign extension, so summer news can fire |
 | `fix.news.pick_any_candidate` | fix | city-and-market.md 6.5 (b) | the random news pick covers every candidate and never fires pool record 0 instead |
 | `fix.news.cooldown_replace` | fix | city-and-market.md 6.5 (d) | a fired pool record's cooldown is set, not ORed into a running one |
+| `fix.ui.boerse_refresh` | fix | ui.md 15.1 | after a buy the stock exchange window redraws the offered quantity, value and fee at once, not only after another share was chosen |
 | `tweak.bank_always_open` | tweak | economy.md 9.1, 13.3 | bank and stock exchange are open every day at every hour (a news closure still applies) |
 | `tweak.no_tax` | tweak | economy.md 8, 13.3 | the 1 June tax payment is skipped |
 | `tweak.monthly_payment` | tweak | economy.md 13.3 | a fixed amount is added to cash on day 1 of every month at 0:00 (no income booking, not taxed) |

@@ -254,12 +254,10 @@ Settings load_settings(const fs::path& file, bool& found) {
             s.extras.one_click_messages = get_bool(*e, "one_click_messages", true);
             s.extras.full_system_button = get_bool(*e, "full_system_button", true);
             s.extras.right_click_closes_menu = get_bool(*e, "right_click_closes_menu", true);
-            s.extras.boerse_refresh = get_bool(*e, "boerse_refresh", true);
             s.extras.better_menus = get_bool(*e, "better_menus", true);
             if (stored_classic) {
                 s.extras.ghost_preview = s.extras.title_edge_fill = s.extras.one_click_messages = true;
-                s.extras.full_system_button = s.extras.right_click_closes_menu = s.extras.boerse_refresh =
-                    s.extras.better_menus = true;
+                s.extras.full_system_button = s.extras.right_click_closes_menu = s.extras.better_menus = true;
                 OA4_LOG_INFO("app",
                              "settings: the Classic choice stored by an older version is dropped (Classic is "
                              "chosen per launch now); the remake presets are back");
@@ -344,6 +342,17 @@ Settings load_settings(const fs::path& file, bool& found) {
                              fixes_profile_name(s.fixes_profile), changed.size(), ids);
             }
         }
+        // The Börse refresh was an Optionen extra until #100; now it is the fix fix.ui.boerse_refresh. The stored
+        // value becomes the fix once (not written again) unless the fixes profile decides.
+        if (const save::Json* e = j.find("extras");
+            e != nullptr && e->is_object() && e->find("boerse_refresh") != nullptr) {
+            const bool on = get_bool(*e, "boerse_refresh", true);
+            if (s.fixes_profile == FixesProfile::custom) {
+                s.rules.fix.boerse_refresh = on;
+            }
+            OA4_LOG_INFO("app", "settings: extras.boerse_refresh ({}) moved to the fix fix.ui.boerse_refresh ({})",
+                         on ? "on" : "off", s.rules.fix.boerse_refresh ? "on" : "off");
+        }
         if (const save::Json* m = j.find("mods"); m != nullptr && m->is_object()) {
             s.mods = read_mod_choices(*m);
         }
@@ -395,7 +404,6 @@ void apply_classic_run(Extras& e) noexcept {
     e.one_click_messages = false;
     e.full_system_button = false;
     e.right_click_closes_menu = false;  // sub-menus stay open on a right click
-    e.boerse_refresh = false;           // the Börse redraws only after choosing another share
     e.better_menus = false;             // tool windows open over the menu, which is not clickable meanwhile
 }
 
@@ -406,7 +414,6 @@ void keep_stored_classic_choice(Extras& to_store, const Extras& stored) noexcept
     to_store.one_click_messages = stored.one_click_messages;
     to_store.full_system_button = stored.full_system_button;
     to_store.right_click_closes_menu = stored.right_click_closes_menu;
-    to_store.boerse_refresh = stored.boerse_refresh;
     to_store.better_menus = stored.better_menus;
 }
 
@@ -468,7 +475,6 @@ bool save_settings(const fs::path& file, const Settings& s, std::string* error) 
     e.set("one_click_messages", save::Json::boolean(s.extras.one_click_messages));
     e.set("full_system_button", save::Json::boolean(s.extras.full_system_button));
     e.set("right_click_closes_menu", save::Json::boolean(s.extras.right_click_closes_menu));
-    e.set("boerse_refresh", save::Json::boolean(s.extras.boerse_refresh));
     e.set("better_menus", save::Json::boolean(s.extras.better_menus));
     e.set("magnify", save::Json::number(s.extras.max_magnify));
     j.set("extras", std::move(e));

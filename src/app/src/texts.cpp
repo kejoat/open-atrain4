@@ -129,7 +129,6 @@ constexpr std::array<Entry, static_cast<std::size_t>(Text::count_)> kTexts{{
     {"NACHRICHT 1 KLICK", "ONE CLICK MESSAGES"},
     {"RANDZONEN GANZ", "FULL EDGE AREAS"},
     {"RECHTSKLICK MENÜ ZU", "R-CLICK CLOSES MENU"},
-    {"BÖRSE AKTUALISIEREN", "REFRESH EXCHANGE"},
     {"NACHRICHTENFILME", "NEWS ANIMATIONS"},
     {"ABREISSEN", "DEMOLISH"},
     {"Abreißen", "Demolish"},

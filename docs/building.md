@@ -137,9 +137,7 @@ used). Missing files are named in an error window and in the log; nothing is eve
   instead of black, [`spec/ui.md`](spec/ui.md) section 5), *Nachricht 1 Klick* / *One click messages* and
   *Randzonen ganz* / *Full edge areas* (on by default, off in a Classic run: a message box closes on the first click,
   also while its voice plays; the map screen's System button, the left ZÜGE/BUSSE and BAUEN/PROJEKT strips (and their
-  open sub-menus) react up to the screen edge, x 0 / y 0, [`spec/ui.md`](spec/ui.md) sections 3 and 1), *Börse
-  aktualisieren* / *Refresh exchange* (on by default, off in a Classic run: after a buy the
-  Börse redraws the offered quantity and WERT / GEBÜHR at once, [`spec/ui.md`](spec/ui.md) 15.1), *Nachrichtenfilme* /
+  open sub-menus) react up to the screen edge, x 0 / y 0, [`spec/ui.md`](spec/ui.md) sections 3 and 1), *Nachrichtenfilme* /
   *News animations* (on by default like the original; AUS = the original's `/NV`, a Classic run leaves it alone). The
   rule-changing extras are on the *Spielregeln / Gameplay tweaks* page (below). The two volume rows (music, effects)
   come last.
@@ -179,9 +177,11 @@ used). Missing files are named in an error window and in the log; nothing is eve
   the window loses focus, and over the F1 overlay. Left click = left button, right click = Esc/cancel, middle button
   drags the map when *Ziehen* is on.
 - **Patches and Gameplay tweaks** (System menu → *Patches* and *Spielregeln / Gameplay tweaks*, roadmap M8.2,
-  decision D2): two separate pages. *Patches* lists all 43
-  `fix.*` options by area (economy, land value, transport, construction, city growth, stock market, news; the areas
-  are only headings), each with its own switch; *Fix all* turns every fix on at once, *None* turns them all off. The page shows the
+  decision D2): two separate pages. *Patches* lists all 44
+  `fix.*` options by area (economy, land value, transport, construction, city growth, stock market, news, interface;
+  the areas are only headings), each with its own switch; the interface fix *Börse aktualisieren* / *Refresh exchange*
+  (`fix.ui.boerse_refresh`, an Optionen extra until #100, whose stored value is moved once) redraws the Börse's offered
+  quantity and WERT / GEBÜHR at once after a buy ([`spec/ui.md`](spec/ui.md) 15.1); *Fix all* turns every fix on at once, *None* turns them all off. The page shows the
   profile (`"fixes_profile"` in `openA4.json`): `all` after *Fix all* (fixes added by a later version are on too,
   logged at start), `none` after *None*, `custom` after a single toggle (then the per-key values apply and a key the
   file lacks is off). A file without the key whose 30 or more fixes are all on is read as `all` once. A Classic run

@@ -218,7 +218,8 @@ public:
     }
     [[nodiscard]] bool full_edge_hits() const override { return app_.settings_.extras.full_system_button; }
     [[nodiscard]] bool build_over_held() override { return app_.settings_.extras.build_over && app_.shift_held_; }
-    [[nodiscard]] bool boerse_refresh() override { return app_.settings_.extras.boerse_refresh; }
+    // A fix of the game's rules since #100 (fix.ui.boerse_refresh; vanilla rules in Classic).
+    [[nodiscard]] bool boerse_refresh() override { return app_.session_ && app_.session_->rules().fix.boerse_refresh; }
     [[nodiscard]] bool demolish_tool() override { return !app_.settings_.extras.classic_canvas; }
     [[nodiscard]] bool modern_rules() override { return !app_.settings_.extras.classic_canvas; }
     [[nodiscard]] bool better_menus() override {

@@ -12,7 +12,7 @@ namespace {
 
 constexpr std::size_t kMaxDigits = 11;  // 10 billion DM = the largest amount field
 
-constexpr std::array<RuleGroup, 7> kGroups{{
+constexpr std::array<RuleGroup, 8> kGroups{{
     {"economy", "Wirtschaft", "Economy"},
     {"land", "Grundstückswert", "Land value"},
     {"transport", "Verkehr", "Transport"},
@@ -20,6 +20,7 @@ constexpr std::array<RuleGroup, 7> kGroups{{
     {"city", "Stadtwachstum", "City growth"},
     {"market", "Börse", "Stock market"},
     {"news", "Nachrichten", "News"},
+    {"ui", "Bedienung", "Interface"},
 }};
 
 struct Label {
@@ -73,6 +74,7 @@ constexpr std::array kLabels{
     Label{"fix.news.summer_mask", "Sommer-Nachrichten", "Summer news"},
     Label{"fix.news.pick_any_candidate", "Nachrichten-Auswahl", "News pick"},
     Label{"fix.news.cooldown_replace", "Nachrichten-Pause", "News cooldown"},
+    Label{"fix.ui.boerse_refresh", "Börse aktualisieren", "Refresh exchange"},
     Label{"tweak.bank_always_open", "Bank immer geöffnet", "Bank always open"},
     Label{"tweak.no_tax", "Keine Steuer", "No tax"},
     Label{"tweak.monthly_payment", "Monatliche Zahlung", "Monthly payment"},
@@ -390,6 +392,13 @@ constexpr std::array kDetails{
            "BEHEBUNG: Die Pause wird neu gesetzt.",
            "ORIGINAL: The cooldown of a fired news record is ORed into a running one and comes out wrong.\n"
            "FIX: The cooldown is set anew."},
+    Detail{"fix.ui.boerse_refresh",
+           "ORIGINAL: Nach einem Kauf zeigt die Börse ANZ. AKTIEN, WERT und GEBÜHR des Kaufs unverändert, bis eine "
+           "andere Aktie gewählt wird.\n"
+           "BEHEBUNG: Die Felder werden sofort neu gezeichnet. Nur die Anzeige ändert sich.",
+           "ORIGINAL: After a buy the exchange keeps showing the old quantity, value and fee until another share is "
+           "chosen.\n"
+           "FIX: The fields are redrawn at once. Only the display changes."},
     Detail{"tweak.bank_always_open",
            "ORIGINAL: Bank und Börse sind nur zu bestimmten Stunden und Tagen geöffnet.\n"
            "ÄNDERUNG: Sie sind jeden Tag zu jeder Stunde offen. Eine Nachricht kann sie weiterhin schließen.",

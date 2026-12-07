@@ -134,6 +134,10 @@ const std::array kCatalogue{
             "the random news pick covers every candidate and never fires pool record 0 instead"),
     OA4_FIX(cooldown_replace, "fix.news.cooldown_replace", "city-and-market.md 6.5 (d)",
             "a fired pool record's cooldown is set, not ORed into a running one"),
+    // ui.md (display only, no effect on the simulation)
+    OA4_FIX(boerse_refresh, "fix.ui.boerse_refresh", "ui.md 15.1",
+            "after a buy the stock exchange window redraws the offered quantity, value and fee at once, not only "
+            "after another share was chosen"),
     // tweaks (plan.md section 4, economy.md 13.3)
     OA4_TWEAK(bank_always_open, "tweak.bank_always_open", "economy.md 9.1, 13.3",
               "bank and stock exchange are open every day at every hour (a news closure still applies)"),

@@ -51,16 +51,16 @@ enum class Section : std::uint8_t {
     one_click_messages,
     full_system_button,
     right_click_menu,
-    boerse_refresh,
     mux_videos,
     news_animations,
     better_menus,
 };
+// The Börse refresh is the fix fix.ui.boerse_refresh on the Patches page (#100).
 constexpr std::array kSections{
     Section::language,           Section::smooth_scrolling, Section::edge_scrolling,  Section::wheel,
     Section::drag_scrolling,     Section::ghost_preview,    Section::title_edge_fill, Section::one_click_messages,
-    Section::full_system_button, Section::right_click_menu, Section::boerse_refresh,  Section::mux_videos,
-    Section::news_animations,    Section::better_menus};
+    Section::full_system_button, Section::right_click_menu, Section::mux_videos,      Section::news_animations,
+    Section::better_menus};
 constexpr int kExtraSections = static_cast<int>(kSections.size());
 constexpr int kExtraRows = (kExtraSections + 1) / 2;
 // The last row of the content holds the volumes (Settings::music_volume / effects_volume, 0..100, 0 = off;
@@ -396,9 +396,6 @@ private:
             case Section::right_click_menu:
                 x.right_click_closes_menu = left;
                 break;
-            case Section::boerse_refresh:
-                x.boerse_refresh = left;
-                break;
             case Section::mux_videos:
                 s.mux_videos = left;
                 break;
@@ -462,8 +459,6 @@ private:
                     return {Text::full_system_button, e.full_system_button, Text::on, Text::off};
                 case Section::right_click_menu:
                     return {Text::right_click_menu, e.right_click_closes_menu, Text::on, Text::off};
-                case Section::boerse_refresh:
-                    return {Text::boerse_refresh, e.boerse_refresh, Text::on, Text::off};
                 case Section::mux_videos:
                     return {Text::mux_videos, s.mux_videos, Text::on, Text::off};
                 case Section::news_animations:

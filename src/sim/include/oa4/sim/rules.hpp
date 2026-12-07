@@ -74,6 +74,8 @@ struct FixOptions {
     bool summer_mask = false;          // the season mask is not sign-extended: summer news can fire (6.5 a)
     bool pick_any_candidate = false;   // the random pick covers every candidate and never pool record 0 (6.5 b)
     bool cooldown_replace = false;     // a new cooldown replaces the running one instead of an OR (6.5 d)
+    // --- user interface (ui.md) ---
+    bool boerse_refresh = false;  // the stock exchange redraws its buy fields right after a buy (15.1, #49, #100)
 
     bool operator==(const FixOptions&) const = default;
 };

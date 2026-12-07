@@ -2051,7 +2051,7 @@ TEST_CASE("rule page: bug fixes (fix all, none, single toggle) and gameplay twea
         }
     }
     CHECK(fix_rows == fix_option_count());
-    CHECK(fix_rows == 43);
+    CHECK(fix_rows == 44);
     CHECK(headings == app::rule_groups().size());
 
     fixes.fix_all();
@@ -2695,7 +2695,6 @@ enum OptSection : int {
     kOptOneClick,
     kOptFullEdge,
     kOptRightClick,
-    kOptBoerse,
     kOptVideos,
     kOptNews,
     kOptCount,
@@ -2799,7 +2798,6 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK(chosen(kOptOneClick, true, end));                             // one-click messages on (default)
     CHECK(chosen(kOptFullEdge, true, end));                             // full edge areas on (default)
     CHECK(chosen(kOptRightClick, true, end));                           // right click closes the sub-menu on
-    CHECK(chosen(kOptBoerse, true, end));                               // refresh exchange on (default)
     CHECK(chosen(kOptVideos, true, end));                               // VIDEOS on (default)
     CHECK(chosen(kOptNews, true, end));                                 // news animations on (default)
     CHECK(fb.at({o.x + 407 + 6, o.y + 337 - 2}) == ui::colour::white);  // the thumb at the bottom
@@ -2822,8 +2820,6 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     CHECK_FALSE(a.settings().extras.full_system_button);
     click(a, at(kOptRightClick, false, end));
     CHECK_FALSE(a.settings().extras.right_click_closes_menu);
-    click(a, at(kOptBoerse, false, end));
-    CHECK_FALSE(a.settings().extras.boerse_refresh);
     CHECK(a.settings().mux_videos);
     click(a, at(kOptVideos, false, end));
     CHECK_FALSE(a.settings().mux_videos);
@@ -2994,14 +2990,14 @@ TEST_CASE("Optionen sits at the capture's place inside the centred 640x480 area 
     CHECK(fb.at({o.x, o.y}) == ui::colour::black);
     CHECK(fb.at({o.x + 1, o.y + 1}) == ui::colour::dark);
     CHECK(fb.at({o.x - 1, o.y + 100}) != ui::colour::black);
-    // The taller canvas has room down to the bottom bar (720 - 32): the window grows to the whole content (512 rows),
-    // so it needs no scroll column and keeps the original's width; the volume row is the last (y 468).
-    REQUIRE(o.y + 512 <= 720 - 32);
-    CHECK(fb.at({o.x + 407, o.y + 511}) == ui::colour::black);
+    // The taller canvas has room down to the bottom bar (720 - 32): the window grows to the whole content, so it needs
+    // no scroll column and keeps the original's width; the volume row is the last.
+    REQUIRE(o.y + kOptContent <= 720 - 32);
+    CHECK(fb.at({o.x + 407, o.y + kOptContent - 1}) == ui::colour::black);
     CHECK(fb.at({o.x + 408, o.y + 40}) != ui::colour::black);
-    CHECK(fb.at({o.x + 100, o.y + 512}) != ui::colour::black);
-    CHECK(fb.at({o.x + 8, o.y + 468}) == ui::colour::grey);  // the music volume's caption bar
-    CHECK(fb.at({o.x + 9, o.y + 469}) == ui::colour::white);
+    CHECK(fb.at({o.x + 100, o.y + kOptContent}) != ui::colour::black);
+    CHECK(fb.at({o.x + 8, o.y + kOptContent - 44}) == ui::colour::grey);  // the music volume's caption bar
+    CHECK(fb.at({o.x + 9, o.y + kOptContent - 43}) == ui::colour::white);
 }
 
 namespace {
@@ -3767,7 +3763,6 @@ TEST_CASE("settings: the comfort options are on in the remake, off in the Classi
     CHECK(app::Settings{}.extras.one_click_messages);
     CHECK(app::Settings{}.extras.full_system_button);
     CHECK(app::Settings{}.extras.right_click_closes_menu);
-    CHECK(app::Settings{}.extras.boerse_refresh);
     app::Settings s;
     s.extras.one_click_messages = false;
     s.extras.right_click_closes_menu = false;
@@ -3775,10 +3770,8 @@ TEST_CASE("settings: the comfort options are on in the remake, off in the Classi
     CHECK(app::load_settings(dir / "openA4.json", found) == s);
     s.extras.one_click_messages = true;
     s.extras.full_system_button = false;
-    s.extras.boerse_refresh = false;
     REQUIRE(app::save_settings(dir / "openA4.json", s, nullptr));
     CHECK(app::load_settings(dir / "openA4.json", found) == s);
-    CHECK_FALSE(app::load_settings(dir / "openA4.json", found).extras.boerse_refresh);
     const auto read = [&](const char* json) {
         {
             std::ofstream out(dir / "old.json");
@@ -3791,10 +3784,39 @@ TEST_CASE("settings: the comfort options are on in the remake, off in the Classi
     // A Classic choice of an older version is dropped: the presets are the remake's again (issue #47).
     CHECK(read(R"({"extras":{"classic_canvas":true}})") == std::pair{true, true});
     CHECK(app::load_settings(dir / "old.json", found).extras.right_click_closes_menu);
-    CHECK(app::load_settings(dir / "old.json", found).extras.boerse_refresh);
     CHECK(read(R"({"extras":{"classic_canvas":true,"one_click_messages":false,"full_system_button":false}})") ==
           std::pair{true, true});
     CHECK_FALSE(read(R"({"extras":{"one_click_messages":false}})").first);
+}
+
+TEST_CASE("settings: the stock exchange refresh moved from the extras to the fix fix.ui.boerse_refresh (#100)",
+          "[app][settings][rules]") {
+    const fs::path dir = temp_dir("boerse_fix");
+    bool found = false;
+    CHECK_FALSE(app::Settings{}.rules.fix.boerse_refresh);  // a fix: off unless chosen, on with "Fix all"
+    const auto read = [&](const char* json) {
+        {
+            std::ofstream out(dir / "old.json");
+            out << json;
+        }
+        return app::load_settings(dir / "old.json", found);
+    };
+    CHECK(read(R"({"extras":{"boerse_refresh":true}})").rules.fix.boerse_refresh);  // custom: the stored value
+    CHECK_FALSE(read(R"({"extras":{"boerse_refresh":false}})").rules.fix.boerse_refresh);
+    CHECK_FALSE(read(R"({"extras":{"boerse_refresh":true},"rules":{},"fixes_profile":"none"})")  // the profile decides
+                    .rules.fix.boerse_refresh);
+    CHECK(read(R"({"extras":{"boerse_refresh":false},"rules":{},"fixes_profile":"all"})").rules.fix.boerse_refresh);
+    // Written as the fix, not as an extra any more.
+    app::Settings s = read(R"({"extras":{"boerse_refresh":true}})");
+    REQUIRE(app::save_settings(dir / "new.json", s, nullptr));
+    std::ifstream in(dir / "new.json");
+    const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    CHECK(text.find("\"fix.ui.boerse_refresh\": true") != std::string::npos);
+    CHECK(text.find("\"boerse_refresh\": true") == std::string::npos);
+    // In a game the Börse asks the game's rules: Classic runs have vanilla rules, so it stays the original's.
+    app::Settings classic = s;
+    app::apply_classic_run(classic);
+    CHECK_FALSE(classic.rules.fix.boerse_refresh);
 }
 
 TEST_CASE("settings: the ghost preview (P2) is on in the remake, off in the Classic reference, and persists",

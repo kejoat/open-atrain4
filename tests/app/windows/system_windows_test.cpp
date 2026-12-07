@@ -291,7 +291,6 @@ TEST_CASE("options window: the whole content scrolls; every remake option and th
         [&s] { return s.extras.one_click_messages; },
         [&s] { return s.extras.full_system_button; },
         [&s] { return s.extras.right_click_closes_menu; },
-        [&s] { return s.extras.boerse_refresh; },
         [&s] { return s.mux_videos; },
         [&s] { return s.news_videos; },
     };

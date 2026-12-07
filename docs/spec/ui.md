@@ -1581,9 +1581,9 @@ written as **index 0** whatever foreground the wrapper passes, unset ones in the
   else 1 (`518d:1372`); quantity > volume → "ACHTUNG : UNS WERDEN NUR %ld AKTIEN ANGEBOTEN" (`DS:0x5922`, the volume
   × 10; own text, speaker 0x407 = portrait 0x1F) or, when (volume × 10) mod 65,536 = 0, message (0x1F, 0x0D); cost >
   cash → (0x21, 0x0C); else the trade of [`city-and-market.md`](city-and-market.md) 4.6, the list and the cash
-  redrawn (the quantity and WERT stay; **remake comfort option** BÖRSE AKTUALISIEREN / REFRESH EXCHANGE, Optionen,
-  `Extras::boerse_refresh`, `WindowContext::boerse_refresh()`, issue #49: on by default, off with the Classic canvas
-  and `--classic`, then the buy part is redrawn at once: the quantity is the volume still on offer, WERT / GEBÜHR of it). **Sell** (`518d:11ee`): quantity 0 → (0x1F + s, 0x59); quantity (low 16 bits)
+  redrawn (the quantity and WERT stay; **remake fix** `fix.ui.boerse_refresh` on the Patches page (issues #49,
+  #100; until #100 the Optionen extra BÖRSE AKTUALISIEREN), `WindowContext::boerse_refresh()` from the game's rules: off
+  unless chosen or *Fix all*, never in Classic; with it the buy part is redrawn at once: the quantity is the volume still on offer, WERT / GEBÜHR of it). **Sell** (`518d:11ee`): quantity 0 → (0x1F + s, 0x59); quantity (low 16 bits)
   > holding → (0x1F, 0x5B); else the trade, the quantity set to the remaining holding, list, cash and sell part
   redrawn.
 - The globals kept between visits: top row `0x16C0`, row `0x16BA`, mode `0x16BC`, company `0x16BE`, the sell and buy
@@ -2190,18 +2190,17 @@ session (`SystemUiState`); music will call `WindowContext::audio()->play_music(n
 Classic canvas the window is the original's alone** (408 x 200 at x 136, y 96, records and ids above, no remake rows,
 no scroll column). It has no key or option back to the remake's window *(owner decision, issue #36)*: only a restart
 of the program leaves the Classic canvas. Outside Classic the remake's content follows **below a rule (y 200)**, and
-the **whole content scrolls with one window-wide scroll column** *(owner decision, issue #36)*: fourteen on/off
+the **whole content scrolls with one window-wide scroll column** *(owner decision, issue #36)*: thirteen on/off
 sections in rows of two columns of 186 (x 8 and 198), 37 apart from y 209, in this order: language,
 smooth / edge / wheel / drag scrolling, BAUVORSCHAU / BUILD PREVIEW (P2), TITELRAND FÜLLEN / FILL TITLE EDGES (the title
 picture's edges in the bars, section 5, on by default), NACHRICHT 1 KLICK / ONE CLICK MESSAGES (section 3 step 8),
-RANDZONEN GANZ / FULL EDGE AREAS (section 1), RECHTSKLICK MENÜ ZU / R-CLICK CLOSES MENU (section 9), BÖRSE
-AKTUALISIEREN / REFRESH EXCHANGE (15.1, issue #49), VIDEOS / VIDEOS (index 14, the CD's MUX videos: intro, win / lose
+RANDZONEN GANZ / FULL EDGE AREAS (section 1), RECHTSKLICK MENÜ ZU / R-CLICK CLOSES MENU (section 9), VIDEOS / VIDEOS (index 14, the CD's MUX videos: intro, win / lose
 video, every other NETMUX clip; `Settings::mux_videos`, `"mux_videos"` in `openA4.json`, on by default; off = the title
 screen stays as if the player had skipped the video; Classic plays them whatever is stored; the city-entry clip
 ENTERING.MUX is the last video of the start list, so the switch covers it), NACHRICHTENFILME / NEWS ANIMATIONS (the
 original's `/NV` as a setting, 3.2: on by default, not touched by the Classic canvas because the vanilla original plays
 them). The four rule-changing extras (RAMPEN ANSCHLIESSEN, PROJEKT AUF KARTE, ÜBERBAUEN (SHIFT), PROJEKT ÜBERBAUEN)
-are on the SPIELREGELN page since issue #101 (section 17.5); the last section is BESSERE MENÜS / BETTER MENUS (16.1,
+are on the SPIELREGELN page since issue #101 (section 17.5), the Börse refresh is a fix on the Patches page since #100; the last section is BESSERE MENÜS / BETTER MENUS (16.1,
 issue #114; on by default, off with the Classic canvas). The last row of the content
 (y 209 + 37 x rows = 542) holds the volumes (18.3), in two columns of 192: caption MUSIK-LAUTSTAERKE / EFFEKTE (MUSIC
 VOLUME / SOUND EFFECTS), then `-`, the value (0 = AUS / OFF) and `+`; it scrolls with the rest. The content is 408 x
@@ -2223,7 +2222,7 @@ zoom 1) there is no scroll column and the window is 408 wide. **There is no Clas
 is chosen per launch and always identical to the original")*: Classic is KLASSISCH on the title (restarts with
 vanilla rules, no mods) or `--classic`; a running Modern session cannot switch to it mid-game (that would keep its rules
 and mods), it ends through Beenden > HAUPTMENÜ first. A Classic run turns the build preview, the title edge fill and the
-four comfort options (one-click messages, full edge areas, right click closes the sub-menu, Börse refresh) off and shows
+three comfort options (one-click messages, full edge areas, right click closes the sub-menu) off and shows
 the original's 408 x 200 window alone; a stored setting without their keys reads them as not Classic.
 Spielinfo (section 8.1) in a Classic run also shows window 5 alone: the "modified rules" strip with PATCHES /
 SPIELREGELN is remake-only and hidden (`GameInfoWindow::classic`, from `Settings::extras.classic_canvas`).
