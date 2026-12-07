@@ -64,7 +64,8 @@ constexpr std::uint16_t kEffectsCells = kEffectsGrid + 246;
 constexpr std::int32_t kRuleY = kVolumeY + kVolumePitch * kVolumeSections + 4;
 constexpr std::int32_t kExtrasY = kRuleY + 9;
 constexpr std::int32_t kExtrasPitch = 37;
-constexpr std::int32_t kExtraColumnW = 186;
+// Two columns from x 8 to the original block's right edge (x 399; #96): 194 + 4 + 194.
+constexpr std::int32_t kExtraColumnW = 194;
 constexpr std::int32_t kExtraColumnGap = 4;
 // The remake's on/off sections in display order. The rule-changing extras are on the SPIELREGELN page (#101).
 enum class Section : std::uint8_t {
@@ -516,6 +517,15 @@ private:
             set_layout(std::move(records), kWidth, kOriginalHeight);
             return;
         }
+        // Modern (#96): the original's section captions centred in their bars like the remake's (Classic keeps the
+        // original's places).
+        for (std::size_t i = 0; i + 1 < records.size(); ++i) {
+            formats::FmtRecord& bar = records[i];
+            formats::FmtRecord& caption = records[i + 1];
+            if (bar.type == 'D' && caption.type == '6' && bar.numbers.size() >= 4 && caption.numbers.size() >= 2) {
+                caption.numbers[0] = bar.numbers[0] + std::max(4, (bar.numbers[2] - caption_width(caption.text)) / 2);
+            }
+        }
         const auto section = [&](Section k) -> ExtraSection {
             switch (k) {
                 case Section::language:
@@ -567,7 +577,7 @@ private:
             const std::string left = k == 0 ? text(Text::language_name, Language::de) : text(sec.left, lang);
             const std::string right = k == 0 ? text(Text::language_name, Language::en) : text(sec.right, lang);
             records.push_back(rec('B', {x, y + 15, kExtraColumnW / 2 - 1, 18}, left));
-            records.push_back(rec('B', {x + kExtraColumnW / 2, y + 15, kExtraColumnW / 2, 18}, right));
+            records.push_back(rec('B', {x + kExtraColumnW / 2, y + 15, kExtraColumnW - kExtraColumnW / 2, 18}, right));
             chosen_.push_back(static_cast<std::size_t>(kExtraFirst - 1000 + 2 * k + (sec.on ? 0 : 1)));
         }
         set_layout(std::move(records), size_.w, kContentHeight);

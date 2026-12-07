@@ -147,7 +147,9 @@ used). Missing files are named in an error window and in the log; nothing is eve
   section 5; news pictures keep black sides; a stored `"title_edge_fill"` is ignored with a log line).
   The whole window content scrolls with one scroll column along the window's full height (its arrows, or the mouse
   wheel anywhere over the window); on a taller screen the window grows down to the bottom bar and shows more, up to
-  everything. With Klassisch on, Optionen is the original's window alone (no remake options, no scroll column); there
+  everything. Outside Classic the original's section headings are centred in their bars and the remake's two columns end
+  at the original block's right edge (#96). With Klassisch on, Optionen is the original's window alone (no remake options,
+  no scroll column; pixel-exact to the original's capture); there
   is no key or option back, only a restart of the program leaves Klassisch. Right click or Esc closes it.
 - **Bauvorschau / Build preview** (post-1.0 item P2, [`design/ghost-preview.md`](design/ghost-preview.md)): while a
   build tool is open the object appears semi-transparent at the cursor, red with the reason in a small box when the

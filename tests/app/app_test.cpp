@@ -2709,7 +2709,7 @@ constexpr std::int32_t opt_end(std::int32_t window_y) {
 
 // Window-relative point on the left (on) or right (off) button of section k with the content scrolled by `offset`.
 render::Point opt_button(int k, bool left, std::int32_t offset) {
-    return {8 + (k % 2) * 190 + (left ? 0 : 93) + 20, kOptExtrasY + 37 * (k / 2) + 15 + 5 - offset};
+    return {8 + (k % 2) * 198 + (left ? 0 : 97) + 20, kOptExtrasY + 37 * (k / 2) + 15 + 5 - offset};
 }
 
 }  // namespace
@@ -2746,8 +2746,8 @@ TEST_CASE("Optionen: the original's window 93 at (136, row), then the remake ext
     // The rule between the original's options and the remake's.
     CHECK(fb.at({o.x + 8, o.y + 200}) == ui::colour::grey);
     CHECK(fb.at({o.x + 300, o.y + 199}) == ui::colour::light_grey);
-    // Remake sections below the volume sliders (two columns at x 8 and 198): language Deutsch chosen = left button,
-    // smooth scrolling off = right.
+    // Remake sections below the volume sliders (two columns at x 8 and 206, #96): language Deutsch chosen = left
+    // button, smooth scrolling off = right.
     const auto at = [&o](int k, bool left, std::int32_t offset) {
         const render::Point p = opt_button(k, left, offset);
         return render::Point{o.x + p.x, o.y + p.y};

@@ -107,8 +107,8 @@ public:
 // The remake part of Optionen (windows/options.cpp, ui.md 17): the sections from content row kExtrasY (below the
 // volumes under MUSIK, #97), 37 apart, the right column at kColumn2, each button kHalf wide.
 constexpr std::int32_t kExtrasY = 288;
-constexpr std::int32_t kColumn2 = 198;
-constexpr std::int32_t kHalf = 93;
+constexpr std::int32_t kColumn2 = 206;  // the columns end at the original block's right edge, x 399 (#96)
+constexpr std::int32_t kHalf = 97;
 
 struct Rig {
     FakeContext ctx;
@@ -342,6 +342,28 @@ TEST_CASE("options window: the whole content scrolls; every remake option and th
     CHECK(r.wm.empty());
 }
 
+TEST_CASE("options window: Modern centres the original's section captions, Classic keeps them (#96)",
+          "[app][windows][system]") {
+    // ZEITANZEIGE: bar (8, 9, 256 x 13), the original's caption at x 24; centred: 8 + (256 - 11 x 9) / 2 = 86.
+    const auto ink = [](Rig& r, std::int32_t x1, std::int32_t x2) {
+        int n = 0;
+        for (std::int32_t y = 96 + 11; y <= 96 + 20; ++y) {
+            for (std::int32_t x = 136 + x1; x <= 136 + x2; ++x) {
+                n += r.ctx.fb.at({x, y}) != ui::colour::white ? 1 : 0;
+            }
+        }
+        return n;
+    };
+    for (const bool classic : {false, true}) {
+        CAPTURE(classic);
+        Rig r;
+        r.ctx.services.settings_.extras.classic_canvas = classic;
+        REQUIRE(r.ctx.open("options"));
+        CHECK((ink(r, 24, 40) > 0) == classic);
+        CHECK((ink(r, 130, 180) > 0) == !classic);  // right of the original's caption (24..122), inside the centred one
+        r.ctx.click({10, 10}, ui::Button::right);
+    }
+}
 TEST_CASE("options window has no Classic row: Classic is per launch (KLASSISCH / --classic, #92)",
           "[app][windows][system]") {
     Rig r;

@@ -2188,7 +2188,10 @@ SYMBOLLEISTE AUS / EIN, 1011 / 1012 NACHRICHT AUS / EIN, 1013 / 1014 TAG/NACHT A
 (section 9, saved with the others). The remake has no grid or music buttons yet: RASTER and MUSIK are kept for the
 session (`SystemUiState`); music will call `WindowContext::audio()->play_music(n)` when G12 is merged. **In the
 Classic canvas the window is the original's alone** (408 x 200 at x 136, y 96, records and ids above, no remake rows,
-no scroll column). It has no key or option back to the remake's window *(owner decision, issue #36)*: only a restart
+no scroll column) *(verified 2026-12-07, issue #96: a headless `--classic` shot of the remake equals capture
+`system/05` in every pixel of the window except 6 that the capture's mouse pointer covers at x 325..328, y 96..97)*.
+Outside Classic the original's section captions (ZEITANZEIGE, MUSIK, RASTER, SYMBOLLEISTE, NACHRICHT, TAG/NACHT) are
+centred in their bars like the remake's *(issue #96)*. It has no key or option back to the remake's window *(owner decision, issue #36)*: only a restart
 of the program leaves the Classic canvas. Outside Classic the content continues: **the volumes under MUSIK** *(issue #97)*: right below OHNE (y 193) and as
 wide as the MUSIK block (x 8, 256 wide), two sections 41 apart, each a heading bar `D` with the centred caption
 MUSIK-LAUTSTÄRKE / EFFEKTE (MUSIC VOLUME / EFFECTS) and a slider like Spieltakt's: a `-` arrow `B` (x 8, 24 x 17), 51
@@ -2199,7 +2202,8 @@ Cell c sets volume 2 c (`Settings::music_volume` / `effects_volume` 0..100; 18.3
 1016 music - / +, 1017 / 1018 effects) step one cell, the **mouse wheel over a slider** one cell per notch, the keys
 `-` / `+` (music) and `,` / `.` (effects) 10. Then **a rule (y 279)** and the remake's sections, and the **whole
 content scrolls with one window-wide scroll column** *(owner decision, issue #36)*: eleven on/off sections in rows of two
-columns of 186 (x 8 and 198), 37 apart from y 288, in this order: language, smooth / edge / wheel / drag scrolling,
+columns of 194 (x 8 and 206, so both end at the original block's right edge x 399; #96; buttons 96 and 97 wide),
+37 apart from y 288, in this order: language, smooth / edge / wheel / drag scrolling,
 BAUVORSCHAU / BUILD PREVIEW (P2), NACHRICHT 1 KLICK / ONE CLICK MESSAGES (section 3 step 8), RECHTSKLICK MENÜ ZU /
 R-CLICK CLOSES MENU (section 9), VIDEOS / VIDEOS (the CD's MUX videos: intro, win / lose video, every other NETMUX
 clip; `Settings::mux_videos`, `"mux_videos"` in `openA4.json`, on by default; off = the title screen stays as if the
