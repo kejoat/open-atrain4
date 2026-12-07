@@ -17,6 +17,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "oa4/save/json.hpp"
 #include "oa4/save/save_set.hpp"
@@ -41,14 +42,33 @@ struct CatalogueExtensionInfo {
 
 // Writes the seven layer files (MB, MR, MH, MA, DB, DR, DC) of `map` into `set`. An extended map is compacted on a copy
 // first; when it still needs more than 512 rows, the extension goes into the sidecar (remake_only), DC.DAT gets the
-// recount and true is returned. Otherwise any old extension is removed from the sidecar and false is returned.
+// recount and true is returned. Otherwise any old extension is removed from the sidecar and false is returned. The
+// piece layer (kPieceLayerKey, below) is written or removed in the same call.
 bool store_map_layers(const sim::transport::MapLayers& map, SaveSet& set);
 
 // Reads the seven layer files and the extension of `set` into `map`. nullopt on success; else why (the file sizes are
 // wrong, the extension is malformed or newer, or the set needs the unlimited catalogue and `allow_unlimited` is false:
 // "remake-only map ..."). An extended set is recounted (its counts are derived) and turns map.unlimited_catalogue on.
+// Then the piece layer, if the sidecar has one (piece_layer_from_json; map.pieces is empty otherwise).
 [[nodiscard]] std::optional<std::string> load_map_layers(const SaveSet& set, sim::transport::MapLayers& map,
                                                          bool allow_unlimited);
+
+// --- the piece layer of freely placed buildings (tweak.free_building_placement, issue #195, saves.md 15) ---
+//
+// OPENA4.JSON "piece_layer": {"format": 1, "cells": [[x, y, level, su, sv], ...]}, one array per cell with an entry
+// (MapLayers::pieces, core/piece_layer.hpp). Written by store_map_layers whenever the map has entries (it also lists
+// kFreePlacementExtra in "remake_extras" and marks the sidecar remake-only), removed when none are left; read by
+// load_map_layers after the layer files and the catalogue extension. A set without the key is the original's format.
+inline constexpr std::string_view kPieceLayerKey = "piece_layer";
+inline constexpr std::int64_t kPieceLayerFormat = 1;  // bump when the object's layout changes
+inline constexpr std::string_view kFreePlacementExtra = "free_building_placement";  // its "remake_extras" id
+// The "piece_layer" object of `map` (its cells in row order).
+[[nodiscard]] Json piece_layer_to_json(const sim::transport::MapLayers& map);
+// Replaces map.pieces with the object's entries. nullopt on success; else why (not an object, no format, a newer
+// format, no "cells"). A cell that is malformed, out of range, or whose map cell does not hold a multi-cell building
+// id (0xA8..0xBF) at its level is skipped with a message in `problems` and a warning in the log.
+[[nodiscard]] std::optional<std::string> piece_layer_from_json(const Json& json, sim::transport::MapLayers& map,
+                                                               std::vector<std::string>* problems = nullptr);
 
 // "<what> uses the unlimited cell catalogue (N stacks; the original holds 511) ...": the refusal text for vanilla mode.
 [[nodiscard]] std::string unlimited_refusal(std::string_view what, const CatalogueExtensionInfo& info);

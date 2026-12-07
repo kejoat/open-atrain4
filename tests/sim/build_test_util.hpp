@@ -241,6 +241,7 @@ struct BuildWorld {
         add(net.map.db);
         add(net.map.dr);
         add(net.map.dc);
+        add(net.map.pieces);  // #195: the piece layer (empty without freely placed buildings)
         add(net.ap);
         add(net.pb);
         const auto as = net.stations.raw();

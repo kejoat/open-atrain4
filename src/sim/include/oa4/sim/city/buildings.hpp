@@ -98,6 +98,17 @@ struct CursorSnap {
 [[nodiscard]] CursorSnap cursor_snap(const City& city, int tool, int variant);
 // The snapped screen cell: .x = x, .y = ys.
 [[nodiscard]] transport::Cell snap_cursor(int x, int ys, CursorSnap snap) noexcept;
+
+// --- remake extra free building placement (tweak.free_building_placement, transport.md 3.8.5a; issue #195) ---
+
+// The switch counts in this run: on and a Modern run (RuleOptions::modern_construction).
+[[nodiscard]] bool free_placement(const City& city) noexcept;
+// The cursor cell the building tools use for screen cell (x, ys): the original's snap (snap_cursor with cursor_snap),
+// except with free_placement for a class-0 building: build mode keeps the mouse cell, remove mode moves to the anchor
+// of the whole class-0 building under the cursor (footprint_cells at the remove mode's level), else the original's
+// snap.
+[[nodiscard]] transport::Cell tool_cursor(const City& city, int tool, int variant, bool remove, int x, int ys,
+                                          int view_level);
 // Storeys word of tower id 0x96..0xA6 (DS:0x0EB2 + 2 id): the fixed height of the landmarks 0x96 / 0x97 (tool 16)
 // and the start value of tool 18; 0 outside that range or without the EXE tables.
 [[nodiscard]] int tower_table_storeys(const City& city, int id);
@@ -133,7 +144,9 @@ inline constexpr int kReplaceTrack = -32;  // a replaced cell has a track piece 
 // `level`, anchor first, in the walk order of its footprint: the anchor lies on the building tools' cursor grid
 // (cursor_snap of its tool and variant, so its first cell holds the first piece of the map view's position rule,
 // maps.md) and every cell of its area holds the id. Empty when the cell holds no such id or no anchor makes the
-// building whole (a broken or shifted one: the map does not say which cells belong to it then).
+// building whole (a broken or shifted one: the map does not say which cells belong to it then). A freely placed
+// building (#195) is found through its piece entries instead: the anchor is the cell whose shift is the entry of (x, y)
+// and every cell of the area holds the id with the same entry, so two neighbours of one id are never mixed up.
 [[nodiscard]] std::vector<transport::Cell> footprint_cells(const City& city, int x, int y, int level);
 
 struct ReplacedBuilding {

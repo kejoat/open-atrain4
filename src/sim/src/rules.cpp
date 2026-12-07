@@ -219,6 +219,11 @@ const std::array kCatalogue{
               "Modern only: a tunnel drag may start outside the hill (the tunnel begins where the drag line enters the "
               "terrain), tunnels are no longer limited to 31 cells either side of that point, and above ground the "
               "tool builds on the ground level where the drag starts"),
+    OA4_TWEAK(free_building_placement, "tweak.free_building_placement", "transport.md 3.8.5a; saves.md 15",
+              "Modern only: the building tools put multi-cell buildings (amusement parks, stadium, leisure buildings, "
+              "trade fair hall, parks) on any cell instead of every second / third / fourth one; the piece each cell "
+              "shows is kept in a remake-only layer of the save. A game with such a building is marked remake-only "
+              "and the switch stays on while one stands"),
 };
 // clang-format on
 
@@ -302,6 +307,9 @@ MidGame option_mid_game(std::string_view id) noexcept {
     if (id == "tweak.cash_64bit" || id == "tweak.higher_cash_cap") {
         return MidGame::unless_over_cap;  // off lowers the cash cap: money above it would be cut
     }
+    if (id == "tweak.free_building_placement") {
+        return MidGame::unless_free_placed;  // off would leave buildings whose pieces only the layer knows (#195)
+    }
     return MidGame::allowed;
 }
 
@@ -325,6 +333,8 @@ std::string_view mid_game_note(MidGame m) noexcept {
             return "yes, unless a Super Project is picked but not accepted";
         case MidGame::unless_over_cap:
             return "yes; off only while the money fits the lower cap";
+        case MidGame::unless_free_placed:
+            return "yes; off only while no freely placed building exists";
     }
     return "no";
 }

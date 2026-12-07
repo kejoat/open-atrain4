@@ -42,6 +42,26 @@ struct MapLayers {
     std::vector<std::uint8_t> mx = std::vector<std::uint8_t>(kMapCells, 0);  // cell type >> 9, y*128+x
     std::vector<std::uint16_t> dcx;                                          // DC of DB rows 512..
 
+    // Remake-only piece layer (tweak.free_building_placement, issue #195, core/piece_layer.hpp, saves.md 15): one
+    // core::pieces::Entry per cell (y*128+x) for the cells of class-0 buildings placed off the original's grid. Empty =
+    // no entry anywhere (every map in the original's format), so vanilla never allocates or reads it. set_cell_sprite
+    // drops a cell's entry when the sprite at the entry's level changes, so a removed or replaced building never
+    // leaves one behind; load_raw clears the layer (the sidecar's "piece_layer" is read after it).
+    std::vector<std::uint16_t> pieces;
+    // The cell's entry (0 = none, also outside the map).
+    [[nodiscard]] std::uint16_t piece_entry(int x, int y) const noexcept;
+    // The cell's entry if it belongs to `level`, else 0.
+    [[nodiscard]] std::uint16_t piece_entry(int x, int y, int level) const noexcept;
+    // Sets (0: clears) a cell's entry; allocates the layer on the first entry, frees it with the last. False outside
+    // the map.
+    bool set_piece_entry(int x, int y, std::uint16_t entry);
+    // True when at least one cell has an entry (the save then needs the sidecar's "piece_layer"; the switch is locked).
+    [[nodiscard]] bool has_piece_entries() const noexcept { return !pieces.empty(); }
+    // The layer as bytes (the editor's undo image): empty without entries, else 16,384 u16 LE.
+    [[nodiscard]] std::vector<std::uint8_t> piece_bytes() const;
+    // Reads piece_bytes() back; false (layer cleared, logged) for a blob of another size.
+    bool load_piece_bytes(std::span<const std::uint8_t> blob);
+
     // Fills the layers from the raw file bytes (sizes as saves.md 1; MR and DC little-endian). Returns false and
     // logs which file is wrong if a size does not match.
     bool load_raw(std::span<const std::uint8_t> mb_file, std::span<const std::uint8_t> mr_file,

@@ -479,6 +479,28 @@ original files, so the option alone never changes a byte:
   remake rules (#87). Loaded by the original, the clamped cash (above the win threshold) ends the game as won at its
   next check.
 
+## 15. Remake piece layer of freely placed buildings (issue #195, `tweak.free_building_placement`)
+
+*Remake format, not the original's; layout decided by Claude 2026-12-07.* With the Modern rule option
+`tweak.free_building_placement` ([`../transport.md`](../transport.md) 3.8.5a′) a class-0 building may stand off the
+original's grid; the piece each of its cells shows is then kept in a per-cell layer the original's files have no place
+for (`src/save/catalogue_ext.hpp`, `oa4/core/piece_layer.hpp`):
+
+- **The original's files are unchanged:** every cell of such a building holds the building's id as always (MB, MR,
+  DB, DC, MA; AV.DAT keeps its scenario word).
+- **OPENA4.JSON** gets the top-level object `"piece_layer"`: `format` (1) and `cells`, one array `[x, y, level, su,
+  sv]` per cell with an entry, in row order (x, y map cell 0…127, level 0…15 the building's level, su / sv 0…15 the
+  anchor's shift along u / v, not both 0). It is written whenever at least one entry exists and removed when none is
+  left. The same write adds `"free_building_placement"` to `"remake_extras"` (kept afterwards, like the other extras)
+  and sets `"remake_only": true`, so the remake in Classic refuses the save (#87).
+- **Reading:** after the layer files and the catalogue extension (13). A newer `format` or none refuses the load with
+  the reason; a cell that is malformed, out of range or whose map cell does not hold a multi-cell building id
+  (0xA8…0xBF) on its level is skipped with a message (a stale entry never moves the pieces of another building). A set
+  without the key has an empty layer: the original's rule.
+- The map editor's undo image carries the layer as an extra slot (16,384 little-endian words, empty without entries).
+- Loaded by the original, the buildings show their pieces shifted and their subsidiaries earn nothing (the original's
+  position rule); everything else of the save is intact.
+
 ## Open questions
 
 - Meaning of the many "open" AV variables (most belong to M6/M7), of `DS:28D0…28D5`, and of the AT/AS/SB bytes

@@ -11,6 +11,7 @@
 
 #include "detail.hpp"
 #include "oa4/core/log.hpp"
+#include "oa4/core/piece_layer.hpp"
 #include "oa4/sim/arith.hpp"
 #include "oa4/sim/city/planes.hpp"
 #include "oa4/sim/city/ships.hpp"
@@ -675,6 +676,27 @@ int validate(City& city, const BuildingRequest& req, BuildingResult& out, int w,
     }
 }
 
+// Remake extra free building placement (#195): the piece entries of a class-0 building just written at anchor c on
+// `level`. On the original's grid the entry is 0 (the cells keep none); off it every cell gets the anchor's shift, so
+// the map view, the turnover and footprint_cells take each cell's piece from the building, not from the grid. Without
+// the switch nothing is written (the original's behaviour: the pieces follow the position).
+void record_pieces(City& city, int id, Cell c, int level) {
+    if (!free_placement(city)) {
+        return;
+    }
+    const auto [w, h] = footprint_byte(city, id - 0xA8);
+    const auto e = core::pieces::anchor_entry(c.x, c.y - 2 * level, level, w, h);
+    walk_area(city, c, w, h, [&](Cell p, int /*i*/) {
+        if (MapLayers::inside(p.x, p.y)) {
+            (void)city.net->map.set_piece_entry(p.x, p.y, e);
+        }
+    });
+    if (e != 0) {
+        OA4_LOG_DEBUG("city", "free placement: building {:#04x} at ({}, {}) L{} off the grid, piece entry {:#06x}", id,
+                      c.x, c.y, level, e);
+    }
+}
+
 // The map changes of a build click (3.8.5d step 4), after the subsidiary of the classes that have one.
 void build_map(City& city, const BuildingRequest& req, BuildingResult& out) {
     const Cell c{.x = out.x, .y = out.y};
@@ -682,6 +704,7 @@ void build_map(City& city, const BuildingRequest& req, BuildingResult& out) {
     switch (out.cls) {
         case BuildingClass::footprint:
             write_footprint(city, req, out.id, false, c, l, out);
+            record_pieces(city, out.id, c, l);
             break;
         case BuildingClass::pieces:
         case BuildingClass::water_small:
@@ -1033,6 +1056,27 @@ transport::Cell snap_cursor(int x, int ys, CursorSnap snap) noexcept {
     return {.x = u - (sy - sy / 2), .y = sy};
 }
 
+bool free_placement(const City& city) noexcept {
+    return city.net != nullptr && city.net->rules.modern_construction && city.net->rules.tweak.free_building_placement;
+}
+
+transport::Cell tool_cursor(const City& city, int tool, int variant, bool remove, int x, int ys, int view_level) {
+    const transport::Cell snapped = snap_cursor(x, ys, cursor_snap(city, tool, variant));
+    const BuildingKind kind = building_kind(city, tool, variant, 0);
+    if (!free_placement(city) || kind.cls != BuildingClass::footprint) {
+        return snapped;
+    }
+    if (!remove) {
+        return {.x = x, .y = ys};
+    }
+    const int l = top_level(city, x, ys, view_level);
+    if (l < 0 || sprite(city, {.x = x, .y = ys + 2 * l}, l) != kind.id) {
+        return snapped;
+    }
+    const std::vector<Cell> cells = footprint_cells(city, x, ys + 2 * l, l);
+    return cells.empty() ? snapped : transport::Cell{.x = cells.front().x, .y = cells.front().y - 2 * l};
+}
+
 BuildingResult building_tool(City& city, GameState& state, const BuildingRequest& req, bool free, bool apply) {
     BuildingResult out;
     const BuildingKind kind = building_kind(city, req.tool, req.variant, req.group);
@@ -1185,18 +1229,27 @@ std::vector<Cell> footprint_cells(const City& city, int x, int y, int level) {
     }
     const auto [rows, n] = footprint_byte(city, kind.id - 0xA8);
     const CursorSnap snap = cursor_snap(city, r.tool, r.variant);
-    // Aligned anchors tile the map in blocks of the building's size, so at most one of them covers `at`.
+    // #195: a freely placed building's cells carry the anchor's shift; 0 = the original's grid.
+    const MapLayers& map = city.net->map;
+    const std::uint16_t entry = map.piece_entry(x, y, level);
+    const auto anchor = [&](transport::Cell screen) {
+        return entry == 0 ? snap_cursor(screen.x, screen.y, snap) == screen
+                          : core::pieces::anchor_entry(screen.x, screen.y, level, rows, n) == entry;
+    };
+    // Anchors of one grid tile the map in blocks of the building's size, so at most one of them covers `at`.
     for (int b = 0; b < rows; ++b) {
         for (int a = 0; a < n; ++a) {
             const Cell p = offset(city, at, -a, -b);
             const transport::Cell screen{.x = p.x, .y = p.y - 2 * level};
-            if (!MapLayers::inside(p.x, p.y) || snap_cursor(screen.x, screen.y, snap) != screen) {
+            if (!MapLayers::inside(p.x, p.y) || !anchor(screen)) {
                 continue;
             }
             std::vector<Cell> cells;
             walk_area(city, p, rows, n, [&](Cell c, int /*i*/) { cells.push_back(c); });
-            const bool whole = std::ranges::all_of(
-                cells, [&](Cell c) { return MapLayers::inside(c.x, c.y) && sprite(city, c, level) == s; });
+            const bool whole = std::ranges::all_of(cells, [&](Cell c) {
+                return MapLayers::inside(c.x, c.y) && sprite(city, c, level) == s &&
+                       map.piece_entry(c.x, c.y, level) == entry;
+            });
             if (whole && std::ranges::any_of(cells, [&](Cell c) { return c == at; })) {
                 return cells;
             }

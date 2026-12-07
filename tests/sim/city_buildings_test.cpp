@@ -5,10 +5,12 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "build_test_util.hpp"
+#include "oa4/core/piece_layer.hpp"
 #include "oa4/sim/arith.hpp"
 #include "oa4/sim/city/buildings.hpp"
 #include "oa4/sim/city/growth.hpp"
 #include "oa4/sim/city/land.hpp"
+#include "oa4/sim/city/subsidiaries.hpp"
 #include "oa4/sim/city/trading.hpp"
 #include "oa4/sim/commands/demolish.hpp"
 #include "oa4/sim/commands/execute.hpp"
@@ -1888,4 +1890,290 @@ TEST_CASE("demolish P1b: a town stadium goes whole from any of its cells at the 
     CHECK(mine.reason == cmd::Reason::building_refused);
     CHECK(mine.message_b == 0x2E);
     CHECK(w.snapshot() == snap);
+}
+
+// --- remake extra free building placement (tweak.free_building_placement, transport.md 3.8.5a; issue #195) ---
+
+namespace {
+
+namespace pc = oa4::core::pieces;
+
+// Piece words of the class-0 buildings of multi_cell_tables (0xA8 / 0xA9 have no footprint there): 0xAA 0x1F0.. (its
+// first piece is the one the turnover reads), 0xAB 0x1F4.., 0xAC 0x1EC then 0x1E0..; every piece differs.
+void piece_tables(BuildingWorld& w) {
+    std::uint32_t i = 0;
+    for (std::uint16_t p = 0x1F0; p < 0x1F8; ++p) {
+        w.c.tables.set_u16(ct::kDsPieces + 2 * i++, p);
+    }
+    w.c.tables.set_u16(ct::kDsPieces + 2 * i++, 0x1EC);
+    for (std::uint16_t p = 0x1E0; p < 0x1E8; ++p) {
+        w.c.tables.set_u16(ct::kDsPieces + 2 * i++, p);
+    }
+}
+
+void free_on(BuildingWorld& w, bool on = true) {
+    w.net.rules.modern_construction = true;
+    w.net.rules.tweak.free_building_placement = on;
+    w.rules = w.net.rules;
+}
+
+// The map cell (level kLevel) of diagonal coordinates (u, v).
+tr::Cell at_uv(int u, int v) {
+    const pc::ScreenCell s = pc::from_diagonal(u, v);
+    return {.x = s.x, .y = s.ys + 2 * kLevel};
+}
+
+// The cells of a rows x n area from anchor a in walk order (rows in direction 5, cells in direction 3).
+std::vector<tr::Cell> area_of(const BuildingWorld& w, tr::Cell a, int rows, int n) {
+    std::vector<tr::Cell> out;
+    tr::Cell row = a;
+    for (int r = 0; r < rows; ++r, row = w.step(row, 5)) {
+        tr::Cell c = row;
+        for (int k = 0; k < n; ++k, c = w.step(c, 3)) {
+            out.push_back(c);
+        }
+    }
+    return out;
+}
+
+// The piece the map view and the turnover take for cell c (the position rule, moved by the cell's piece entry).
+std::uint16_t piece_of(const BuildingWorld& w, tr::Cell c) {
+    const std::uint8_t s = w.sprite(c.x, c.y);
+    const pc::MapCell r = pc::rule_cell(c.x, c.y, kLevel, w.net.map.piece_entry(c.x, c.y, kLevel));
+    return w.c.tables.building_piece(s - 0xA8U, r.x, r.y, kLevel);
+}
+
+std::vector<std::uint16_t> pieces_of(const BuildingWorld& w, const std::vector<tr::Cell>& cells) {
+    std::vector<std::uint16_t> out;
+    for (const tr::Cell c : cells) {
+        out.push_back(piece_of(w, c));
+    }
+    return out;
+}
+
+}  // namespace
+
+TEST_CASE("free placement: 2 x 2 and 3 x 3 off the grid show every piece where an aligned one does",
+          "[sim][city][buildings][free_placement]") {
+    struct Kind {
+        int variant;
+        std::uint8_t id;
+        int side;
+    };
+    for (const Kind k : {Kind{0, 0xAA, 2}, Kind{2, 0xAC, 3}}) {
+        CAPTURE(k.id);
+        BuildingWorld w;
+        multi_cell_tables(w);
+        piece_tables(w);
+        free_on(w);
+        // On the grid: the original's picture, no entry.
+        const tr::Cell ref = at_uv(72, -18);
+        REQUIRE(w.place(11, k.variant, ref.x, ref.y, true).ok());
+        CHECK_FALSE(w.net.map.has_piece_entries());
+        const std::vector<std::uint16_t> want = pieces_of(w, area_of(w, ref, k.side, k.side));
+        REQUIRE(want.front() == (k.id == 0xAA ? 0x1F0 : 0x1EC));
+        std::vector<std::uint16_t> sorted = want;
+        std::ranges::sort(sorted);
+        CHECK(std::ranges::adjacent_find(sorted) == sorted.end());  // a whole picture: every piece once
+        // Every offset off the grid: the same pieces in the same walk order, each cell with the anchor's shift.
+        int slot = 0;
+        for (int su = 0; su < k.side; ++su) {
+            for (int sv = 0; sv < k.side; ++sv) {
+                if (su == 0 && sv == 0) {
+                    continue;
+                }
+                CAPTURE(su, sv);
+                const tr::Cell a = at_uv(84 + 6 * (slot % 3) + su, -12 + 6 * (slot / 3) + sv);
+                ++slot;
+                const ct::BuildingResult r = w.place(11, k.variant, a.x, a.y, true);
+                REQUIRE(r.ok());
+                const std::vector<tr::Cell> cells = area_of(w, a, k.side, k.side);
+                for (const tr::Cell c : cells) {
+                    CHECK(w.sprite(c.x, c.y) == k.id);
+                    CHECK(w.net.map.piece_entry(c.x, c.y) == pc::make_entry(kLevel, su, sv));
+                }
+                CHECK(pieces_of(w, cells) == want);
+                CHECK(ct::footprint_cells(w.c, cells.back().x, cells.back().y, kLevel) == cells);
+            }
+        }
+    }
+}
+
+TEST_CASE("free placement: switch off or Classic keeps the original's position rule (no entries)",
+          "[sim][city][buildings][free_placement]") {
+    for (const bool modern : {false, true}) {
+        BuildingWorld w;
+        multi_cell_tables(w);
+        piece_tables(w);
+        w.net.rules.modern_construction = modern;
+        w.net.rules.tweak.free_building_placement = !modern;  // Classic with the switch, Modern without it
+        const tr::Cell a = at_uv(85, -11);
+        REQUIRE(w.place(11, 0, a.x, a.y, true).ok());
+        CHECK_FALSE(w.net.map.has_piece_entries());
+        // The original's picture of an off-grid building: the pieces cyclically shifted.
+        CHECK(piece_of(w, a) != 0x1F0);
+        CHECK(ct::footprint_cells(w.c, a.x, a.y, kLevel).empty());
+        // The tool keeps the original's snap.
+        const tr::Cell snapped = ct::snap_cursor(a.x, a.y - 2 * kLevel, ct::cursor_snap(w.c, 11, 0));
+        CHECK(ct::tool_cursor(w.c, 11, 0, false, a.x, a.y - 2 * kLevel, 15) == snapped);
+    }
+}
+
+TEST_CASE("free placement: neighbours of one id are told apart; only the anchor earns, like an aligned building",
+          "[sim][city][buildings][free_placement]") {
+    BuildingWorld w;
+    multi_cell_tables(w);
+    piece_tables(w);
+    free_on(w);
+    // A (shift 1, 1), B right behind it along u (shift 1, 0), C aligned in front of A along v.
+    const tr::Cell a = at_uv(81, -15);
+    const tr::Cell b = at_uv(83, -14);
+    const tr::Cell c = at_uv(80, -18);
+    for (const tr::Cell p : {a, b, c}) {
+        REQUIRE(w.place(11, 0, p.x, p.y, true).ok());
+    }
+    const std::vector<tr::Cell> ca = area_of(w, a, 2, 2);
+    const std::vector<tr::Cell> cb = area_of(w, b, 2, 2);
+    const std::vector<tr::Cell> cc = area_of(w, c, 2, 2);
+    for (const std::vector<tr::Cell>* cells : {&ca, &cb, &cc}) {
+        for (const tr::Cell p : *cells) {
+            CAPTURE(p.x, p.y);
+            CHECK(ct::footprint_cells(w.c, p.x, p.y, kLevel) == *cells);
+        }
+    }
+    CHECK(w.net.map.piece_entry(c.x, c.y) == 0);  // the aligned one needs none
+    // The turnover reads the subsidiary piece at the anchor: each anchor earns as an aligned park does, no other cell.
+    const ct::CategoryInfo aligned = ct::classify(w.c, c.x, c.y);
+    REQUIRE(aligned.category == 1);
+    for (const tr::Cell p : {a, b}) {
+        const ct::CategoryInfo i = ct::classify(w.c, p.x, p.y);
+        CHECK(i.category == aligned.category);
+        CHECK(i.factor == aligned.factor);
+    }
+    for (std::size_t i = 1; i < ca.size(); ++i) {
+        CHECK(ct::classify(w.c, ca[i].x, ca[i].y).category < 0);
+    }
+    int ka = 0;
+    int kc = 0;
+    CHECK(ct::turnover(w.c, w.state, a.x, a.y, ka) == ct::turnover(w.c, w.state, c.x, c.y, kc));
+    CHECK(ka == kc);
+}
+
+TEST_CASE("free placement: the tool keeps the mouse cell; remove mode goes to the anchor",
+          "[sim][city][buildings][free_placement]") {
+    BuildingWorld w;
+    multi_cell_tables(w);
+    piece_tables(w);
+    free_on(w);
+    const tr::Cell a = at_uv(85, -11);
+    const int ys = a.y - 2 * kLevel;
+    CHECK(ct::tool_cursor(w.c, 11, 0, false, a.x, ys, 15) == tr::Cell{a.x, ys});
+    CHECK(ct::tool_cursor(w.c, 12, 0, false, a.x, ys, 15) == tr::Cell{a.x, ys});  // one cell: unchanged
+    REQUIRE(w.place(11, 0, a.x, a.y, true).ok());
+    const tr::Cell last = area_of(w, a, 2, 2).back();
+    CHECK(ct::tool_cursor(w.c, 11, 0, true, last.x, last.y - 2 * kLevel, 15) == tr::Cell{a.x, ys});
+    // The remove click at that cell takes the whole park away, entries included.
+    const ct::BuildingResult r = w.remove(11, 0, a.x, a.y, true);
+    REQUIRE(r.ok());
+    for (const tr::Cell p : area_of(w, a, 2, 2)) {
+        CHECK(w.sprite(p.x, p.y) == 1);
+    }
+    CHECK_FALSE(w.net.map.has_piece_entries());
+}
+
+TEST_CASE("free placement: demolish and the build-over buy-out take a freely placed building whole",
+          "[sim][city][buildings][free_placement][demolish][build_over]") {
+    BuildingWorld w;
+    multi_cell_tables(w);
+    piece_tables(w);
+    free_on(w);
+    // The player's own park off the grid: the demolish tool removes it from any cell.
+    const tr::Cell own = at_uv(85, -11);
+    REQUIRE(w.place(11, 0, own.x, own.y, true).ok());
+    const std::vector<tr::Cell> own_cells = area_of(w, own, 2, 2);
+    cmd::Controls controls;
+    const tr::Cell from = own_cells.back();
+    const ct::DemolishResult plan = ct::demolish_target(w.c, w.state, from.x, from.y - 2 * kLevel, 15);
+    REQUIRE(plan.target == ct::DemolishTarget::own);
+    CHECK(plan.cells == own_cells);
+    REQUIRE(cmd::apply(demolish_cmd(from.x, from.y), demolish_target(w, controls)).ok());
+    for (const tr::Cell p : own_cells) {
+        CHECK(w.sprite(p.x, p.y) == 1);
+    }
+    CHECK_FALSE(w.net.map.has_piece_entries());
+
+    // A town stadium off the grid (nobody's subsidiary): bought whole by demolish and by build over.
+    const auto town = [&w](tr::Cell a) {
+        const std::vector<tr::Cell> cells = area_of(w, a, 3, 3);
+        const auto e = pc::anchor_entry(a.x, a.y - 2 * kLevel, kLevel, 3, 3);
+        REQUIRE(e != 0);
+        for (const tr::Cell p : cells) {
+            REQUIRE(w.net.map.set_cell_sprite(p.x, p.y, kLevel, 0xAC));
+            REQUIRE(w.net.map.set_piece_entry(p.x, p.y, e));
+        }
+        return cells;
+    };
+    const std::vector<tr::Cell> stadium = town(at_uv(85, -11));
+    const ct::DemolishResult bought = ct::demolish_target(w.c, w.state, stadium[4].x, stadium[4].y - 2 * kLevel, 15);
+    REQUIRE(bought.target == ct::DemolishTarget::town);
+    CHECK(bought.cells == stadium);
+    REQUIRE(cmd::apply(demolish_cmd(stadium[4].x, stadium[4].y), demolish_target(w, controls)).ok());
+    for (const tr::Cell p : stadium) {
+        CHECK(w.sprite(p.x, p.y) == 1);
+    }
+    CHECK_FALSE(w.net.map.has_piece_entries());
+
+    const std::vector<tr::Cell> second = town(at_uv(91, -10));
+    w.pile(second[8].x + 2, second[8].y);
+    const ct::ReplaceResult r = ct::building_replace(w.c, w.state, request(12, 0, second[5].x, second[5].y));
+    REQUIRE(r.ok());
+    REQUIRE(r.replaced.size() == 1);
+    CHECK(r.replaced.front().cells == second);
+    CHECK(w.sprite(second[5].x, second[5].y) == 0xF0);
+    CHECK_FALSE(w.net.map.has_piece_entries());
+}
+
+TEST_CASE("free placement: the switch locks while a freely placed building stands (set_rule, #148)",
+          "[sim][city][buildings][free_placement][cmd][rules]") {
+    BuildingWorld w;
+    multi_cell_tables(w);
+    piece_tables(w);
+    w.rules.modern_construction = true;
+    w.net.rules = w.rules;
+    cmd::Controls controls;
+    cmd::Target t = demolish_target(w, controls);
+    t.edit_rules = &w.rules;
+    const auto lock = [&](std::int32_t v) {
+        return cmd::rule_lock(cmd::make_set_rule("tweak.free_building_placement", v), t);
+    };
+    REQUIRE(cmd::apply(cmd::make_set_rule("tweak.free_building_placement", 1), t).ok());
+    CHECK(w.net.rules.tweak.free_building_placement);
+    CHECK(lock(0) == cmd::RuleLock::none);  // nothing placed yet: free to change
+    // An aligned park needs no entry: still free.
+    const tr::Cell aligned = at_uv(72, -18);
+    REQUIRE(cmd::apply(
+                cmd::BuildingPlace{
+                    .tool = 11, .variant = 0, .x = aligned.x, .ys = aligned.y - 2 * kLevel, .view_level = 15},
+                t, true)
+                .ok());
+    CHECK(lock(0) == cmd::RuleLock::none);
+    // Off the grid: locked, set_rule refused with the lock, the switch stays on.
+    const tr::Cell a = at_uv(85, -11);
+    REQUIRE(cmd::apply(cmd::BuildingPlace{.tool = 11, .variant = 0, .x = a.x, .ys = a.y - 2 * kLevel, .view_level = 15},
+                       t, true)
+                .ok());
+    REQUIRE(w.net.map.has_piece_entries());
+    CHECK(lock(0) == cmd::RuleLock::free_placed);
+    CHECK(cmd::rule_lock_name(cmd::RuleLock::free_placed) == "free_placed");
+    const cmd::Result off = cmd::apply(cmd::make_set_rule("tweak.free_building_placement", 0), t);
+    CHECK(off.reason == cmd::Reason::rule_locked);
+    CHECK(off.code == static_cast<std::int32_t>(cmd::RuleLock::free_placed));
+    CHECK(w.rules.tweak.free_building_placement);
+    CHECK(option_mid_game("tweak.free_building_placement") == MidGame::unless_free_placed);
+    // Demolished: the lock is lifted and the switch goes off.
+    REQUIRE(cmd::apply(demolish_cmd(a.x, a.y), t).ok());
+    CHECK_FALSE(w.net.map.has_piece_entries());
+    CHECK(lock(0) == cmd::RuleLock::none);
+    REQUIRE(cmd::apply(cmd::make_set_rule("tweak.free_building_placement", 0), t).ok());
+    CHECK_FALSE(w.rules.tweak.free_building_placement);
 }

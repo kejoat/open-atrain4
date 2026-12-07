@@ -16,6 +16,7 @@
 #include "oa4/save/command_json.hpp"
 #include "oa4/save/sidecar.hpp"
 #include "oa4/sim/bank.hpp"
+#include "oa4/sim/city/tables.hpp"
 #include "oa4/sim/commands/execute.hpp"
 #include "oa4/sim/simulation.hpp"
 #include "oa4/sim/transport/commerce.hpp"
@@ -837,4 +838,45 @@ TEST_CASE("demolish_town (#191): a set_rule and a demolish of a field replay bit
     (void)vanilla.sim.run_ticks(kTicks);
     CHECK(vanilla.f.net.map.cell_sprite(60, 60, 3) == 0xB3);
     CHECK(state_bytes(vanilla.f, vanilla.sim) != expect);
+}
+
+TEST_CASE("set_rule: free building placement replays bit-exactly with its piece layer and lock (#195)",
+          "[sim][cmd][rules][free_placement]") {
+    // Screen cell (41, 40): u = 61, v = -21, both odd, so a 2 x 2 park there is off the grid.
+    const std::vector<Issued> list{
+        {.tick = 2, .free = false, .command = make_set_rule("tweak.free_building_placement", 1)},
+        {.tick = 4,
+         .free = true,
+         .command = BuildingPlace{.tool = 11, .variant = 0, .x = 41, .ys = 40, .view_level = 15}},
+        {.tick = 6, .free = false, .command = make_set_rule("tweak.free_building_placement", 0)},
+    };
+    const auto play = [](Run& r, const std::vector<Issued>& issued) {
+        r.sim.set_modern_construction(true);
+        r.f.c.tables.set_u8(city::kDsFootprints + (0xAA - 0xA8), 0x22);
+        r.f.net.tables.set_u16(tr::kDsToolPriceCounts + 2 * 11, 4);  // tool 11 has four variants
+        for (const Issued& i : issued) {
+            REQUIRE(r.sim.schedule(i));
+        }
+        (void)r.sim.run_ticks(40);
+    };
+    Run a;
+    play(a, list);
+    std::vector<Reason> reasons;
+    for (const Simulation::Executed& e : a.sim.take_results()) {
+        reasons.push_back(e.result.reason);
+    }
+    CHECK(reasons == std::vector<Reason>{Reason::none, Reason::none, Reason::rule_locked});
+    CHECK(a.f.net.map.has_piece_entries());
+    CHECK(a.sim.rules().tweak.free_building_placement);
+    const auto expect = state_bytes(a.f, a.sim);
+    Run b;
+    play(b, list);
+    CHECK(state_bytes(b.f, b.sim) == expect);
+    Run replay;
+    play(replay, oa4::save::parse_commands(oa4::save::commands_to_json(a.sim.journal()).dump()));
+    CHECK(state_bytes(replay.f, replay.sim) == expect);
+    // Without the switch the same click follows the original: no entries.
+    Run vanilla;
+    play(vanilla, {list[1]});
+    CHECK_FALSE(vanilla.f.net.map.has_piece_entries());
 }

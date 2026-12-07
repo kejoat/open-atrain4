@@ -124,6 +124,7 @@ enum class RuleLock : std::uint8_t {
     catalogue_extended,  // unlimited catalogue off while more than 511 stacks are in use (transport::MapLayers)
     project_planned,     // super_project_cost while a Super Project is picked but not accepted (state 0, level >= 0)
     money_over_cap,      // the change lowers the cash cap below the money held, or ends 64-bit money that needs it
+    free_placed,         // free building placement off while a freely placed building stands (MapLayers::pieces)
 };
 [[nodiscard]] RuleLock rule_lock(const SetRule& c, const Target& t);
 [[nodiscard]] std::string_view rule_lock_name(RuleLock l) noexcept;

@@ -137,6 +137,10 @@ struct TweakOptions {
     // line's entry into the terrain), its extent walks run to the area's edge instead of 32 tests, and above ground it
     // takes the level a rail drag would start on. The pieces are the original's: saves stay loadable by the original.
     bool flexible_tunnels = false;
+    // Modern only (#195, transport.md 3.8.5a): the building tools put multi-cell buildings (class 0) on any cell
+    // instead of snapping them to the grid of their size; such a building's cells get entries in the remake-only piece
+    // layer (MapLayers::pieces). Counts only together with RuleOptions::modern_construction.
+    bool free_building_placement = false;
 
     bool operator==(const TweakOptions&) const = default;
 };
@@ -204,6 +208,7 @@ enum class MidGame : std::uint8_t {
     unless_extended,  // tweak.unlimited_catalogue: on at any time, off only while the catalogue fits DB.DAT
     unless_planned,   // fix.construction.super_project_cost: not while a Super Project is picked but not accepted
     unless_over_cap,  // tweak.cash_64bit, tweak.higher_cash_cap: off only while the money fits the lower cap
+    unless_free_placed,  // tweak.free_building_placement: off only while no freely placed building stands (#195)
 };
 [[nodiscard]] MidGame option_mid_game(std::string_view id) noexcept;
 // True for the options a running game never changes (new_game_only, random_source, price_base).

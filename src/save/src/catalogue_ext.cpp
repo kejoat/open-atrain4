@@ -1,12 +1,14 @@
 #include "oa4/save/catalogue_ext.hpp"
 
 #include <algorithm>
+#include <array>
 #include <format>
 #include <fstream>
 #include <iterator>
 #include <system_error>
 
 #include "oa4/core/log.hpp"
+#include "oa4/core/piece_layer.hpp"
 
 namespace oa4::save {
 namespace {
@@ -126,7 +128,10 @@ Json catalogue_to_json(const tr::MapLayers& map) {
     return ext;
 }
 
-bool store_map_layers(const tr::MapLayers& in, SaveSet& set) {
+namespace {
+
+// The layer files and the catalogue extension (store_map_layers before the piece layer).
+bool store_catalogue(const tr::MapLayers& in, SaveSet& set) {
     std::optional<tr::MapLayers> copy;
     const tr::MapLayers* map = &in;
     if (in.extended()) {
@@ -169,6 +174,8 @@ bool store_map_layers(const tr::MapLayers& in, SaveSet& set) {
     return false;
 }
 
+}  // namespace
+
 std::string unlimited_refusal(std::string_view what, const CatalogueExtensionInfo& info) {
     return std::format(
         "{} uses the remake-only unlimited cell catalogue ({} DB rows; the original holds 512 incl. the void row). "
@@ -177,7 +184,10 @@ std::string unlimited_refusal(std::string_view what, const CatalogueExtensionInf
         what, info.rows);
 }
 
-std::optional<std::string> load_map_layers(const SaveSet& set, tr::MapLayers& map, bool allow_unlimited) {
+namespace {
+
+// The layer files and the catalogue extension (load_map_layers before the piece layer).
+std::optional<std::string> load_catalogue(const SaveSet& set, tr::MapLayers& map, bool allow_unlimited) {
     if (!map.load_raw(set.file(SaveFile::mb), set.file(SaveFile::mr), set.file(SaveFile::mh), set.file(SaveFile::ma),
                       set.file(SaveFile::db), set.file(SaveFile::dr), set.file(SaveFile::dc))) {
         return std::string{"the map layers have the wrong size (see the log)"};
@@ -254,6 +264,124 @@ std::optional<std::string> load_map_layers(const SaveSet& set, tr::MapLayers& ma
     map.recount();  // the counts of an extended map are derived
     map.trim_rows();
     OA4_LOG_INFO("save", "unlimited catalogue: {} DB rows, {} stacks in use", map.cell_types(), map.used_cell_types());
+    return std::nullopt;
+}
+
+}  // namespace
+
+Json piece_layer_to_json(const tr::MapLayers& map) {
+    Json cells = Json::array();
+    for (int y = 0; y < tr::kMapSize; ++y) {
+        for (int x = 0; x < tr::kMapSize; ++x) {
+            const std::uint16_t e = map.piece_entry(x, y);
+            if (e == 0) {
+                continue;
+            }
+            Json cell = Json::array();
+            for (const int v : {x, y, core::pieces::level_of(e), core::pieces::shift_u(e), core::pieces::shift_v(e)}) {
+                cell.push_back(Json::number(v));
+            }
+            cells.push_back(std::move(cell));
+        }
+    }
+    Json out = Json::object();
+    out.set("format", Json::number(kPieceLayerFormat));
+    out.set("cells", std::move(cells));
+    return out;
+}
+
+std::optional<std::string> piece_layer_from_json(const Json& json, tr::MapLayers& map,
+                                                 std::vector<std::string>* problems) {
+    map.pieces.clear();
+    if (!json.is_object()) {
+        return std::string{"OPENA4.JSON: \"piece_layer\" is not an object"};
+    }
+    const std::int64_t format = json.find("format") != nullptr ? json.find("format")->as_int(0) : 0;
+    if (format > kPieceLayerFormat) {
+        return std::format(
+            "OPENA4.JSON: the piece layer has format {} (this release reads {}); it was written by a newer release",
+            format, kPieceLayerFormat);
+    }
+    if (format < 1) {
+        return std::format("OPENA4.JSON: the piece layer has no valid format number ({})", format);
+    }
+    const Json* cells = json.find("cells");
+    if (cells == nullptr || !cells->is_array()) {
+        return std::string{"OPENA4.JSON: the piece layer has no \"cells\" array"};
+    }
+    const auto skip = [&](std::size_t i, const std::string& why) {
+        std::string text = std::format("OPENA4.JSON: piece layer cell {} skipped: {}", i, why);
+        OA4_LOG_WARN("save", "{}", text);
+        if (problems != nullptr) {
+            problems->push_back(std::move(text));
+        }
+    };
+    std::size_t taken = 0;
+    for (std::size_t i = 0; i < cells->items().size(); ++i) {
+        const Json& c = cells->items()[i];
+        if (!c.is_array() || c.items().size() != 5) {
+            skip(i, "not [x, y, level, su, sv]");
+            continue;
+        }
+        std::array<std::int64_t, 5> v{};
+        for (std::size_t k = 0; k < v.size(); ++k) {
+            v[k] = c.items()[k].kind() == Json::Kind::number ? c.items()[k].as_int(-1) : -1;
+        }
+        const auto [x, y, level, su, sv] = v;
+        if (x < 0 || x >= tr::kMapSize || y < 0 || y >= tr::kMapSize || level < 0 || level >= tr::kDbLevels || su < 0 ||
+            su >= core::pieces::kMaxSide || sv < 0 || sv >= core::pieces::kMaxSide || (su == 0 && sv == 0)) {
+            skip(i, std::format("values [{}, {}, {}, {}, {}] out of range", x, y, level, su, sv));
+            continue;
+        }
+        const int xi = static_cast<int>(x);
+        const int yi = static_cast<int>(y);
+        const int li = static_cast<int>(level);
+        // Only a class-0 building id can use an entry (ids 0xA8..0xBF have footprints); anything else is stale.
+        if (const std::uint8_t s = map.cell_sprite(xi, yi, li); s < 0xA8 || s > 0xBF) {
+            skip(i, std::format("cell ({}, {}) L{} holds sprite {:#04x}, not a multi-cell building", x, y, level, s));
+            continue;
+        }
+        (void)map.set_piece_entry(xi, yi, core::pieces::make_entry(li, static_cast<int>(su), static_cast<int>(sv)));
+        ++taken;
+    }
+    OA4_LOG_INFO("save", "piece layer: {} cell(s) of freely placed buildings", taken);
+    return std::nullopt;
+}
+
+bool store_map_layers(const tr::MapLayers& in, SaveSet& set) {
+    const bool extended = store_catalogue(in, set);
+    if (in.has_piece_entries()) {
+        // #195: freely placed buildings. The original would draw them shifted: the game is remake-only.
+        Sidecar& sc = set.sidecar();
+        sc.unknown.set(std::string{kPieceLayerKey}, piece_layer_to_json(in));
+        Json extras = Json::array();
+        if (const Json* old = sc.unknown.find("remake_extras"); old != nullptr && old->is_array()) {
+            extras = *old;
+        }
+        if (std::ranges::none_of(extras.items(), [](const Json& j) {
+                return j.kind() == Json::Kind::string && j.as_string() == kFreePlacementExtra;
+            })) {
+            extras.push_back(Json::string(std::string{kFreePlacementExtra}));
+        }
+        sc.unknown.set("remake_extras", std::move(extras));
+        sc.remake_only = true;
+        sc.vanilla = false;
+    } else if (set.has_sidecar() && set.sidecar().unknown.erase(kPieceLayerKey)) {
+        OA4_LOG_INFO("save", "no freely placed building left: piece layer removed (\"remake_extras\" keeps the mark)");
+    }
+    return extended;
+}
+
+std::optional<std::string> load_map_layers(const SaveSet& set, tr::MapLayers& map, bool allow_unlimited) {
+    if (auto problem = load_catalogue(set, map, allow_unlimited)) {
+        return problem;
+    }
+    if (!set.has_sidecar()) {
+        return std::nullopt;
+    }
+    if (const Json* layer = set.sidecar_opt()->unknown.find(kPieceLayerKey)) {
+        return piece_layer_from_json(*layer, map);
+    }
     return std::nullopt;
 }
 

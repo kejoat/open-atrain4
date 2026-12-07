@@ -17,10 +17,12 @@
 namespace oa4::editor {
 
 // The 13 map files in the original's order (save::SaveFile mb .. av), then the remake-only catalogue extension of the
-// unlimited catalogue (MapLayers::extension_bytes; empty for a map in the original's format, M9.16).
+// unlimited catalogue (MapLayers::extension_bytes; empty for a map in the original's format, M9.16) and the piece layer
+// of freely placed buildings (MapLayers::piece_bytes; empty without such buildings, #195).
 inline constexpr std::size_t kCatalogueImageSlot = save::kMapFileCount;
-using FileImage = std::array<std::vector<std::uint8_t>, save::kMapFileCount + 1>;
-// "MB.DAT" .. "AV.DAT", "catalogue extension" for the last slot.
+inline constexpr std::size_t kPieceImageSlot = save::kMapFileCount + 1;
+using FileImage = std::array<std::vector<std::uint8_t>, save::kMapFileCount + 2>;
+// "MB.DAT" .. "AV.DAT", "catalogue extension" and "piece layer" for the last two slots.
 [[nodiscard]] std::string_view image_file_name(std::size_t slot) noexcept;
 
 struct Run {

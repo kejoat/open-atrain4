@@ -6,6 +6,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <vector>
 
+#include "oa4/core/piece_layer.hpp"
 #include "oa4/formats/error.hpp"
 #include "oa4/formats/hd_image.hpp"
 #include "oa4/render/hd_canvas.hpp"
@@ -809,4 +810,63 @@ TEST_CASE("map view, portals (Modern #133): drawn as the tunnel mouth of their l
     set_piece(kTestX - 1, kTestY - 1, 4, 0x41);  // direction 1: (x - 1, y - 1), track wins over the portal chain
     CHECK(render::portal_tunnel_piece(f, t.view.track_kind, kTestX, kTestY, 3) == 0x45);
     CHECK(render::portal_tunnel_piece(f, t.view.track_kind, kTestX, kTestY, 12) == 0);
+}
+
+TEST_CASE("map view, free placement (#195): an off-grid building with its piece layer is the aligned one's picture",
+          "[render][mapview][free_placement]") {
+    namespace pc = oa4::core::pieces;
+    world::GameTables t = make_tables();
+    t.footprints[2] = 0x22;  // id 0xAA: 2 x 2, pieces 0x1F0..0x1F3
+    t.modes[2] = static_cast<std::uint16_t>(world::VariantMode::building);
+    t.pieces = {0x1F0, 0x1F1, 0x1F2, 0x1F3};
+    // The park's four cells from anchor (u, v) at level 3: every cell type 3 (0xAA on level 3).
+    const auto park = [](int u, int v, bool layer) {
+        world::MapFiles f = make_files();
+        f.db[3 * 16 + 3] = 0xAA;
+        if (layer) {
+            f.pieces.assign(world::kMapCells, 0);
+        }
+        for (int i = 0; i < 2; ++i) {
+            for (int j = 0; j < 2; ++j) {
+                const pc::ScreenCell s = pc::from_diagonal(u + i, v + j);
+                const auto at = static_cast<std::size_t>((s.ys + 6) * 128 + s.x);
+                f.mb[at] = 3;
+                if (layer) {
+                    f.pieces[at] = pc::anchor_entry(pc::from_diagonal(u, v).x, pc::from_diagonal(u, v).ys, 3, 2, 2);
+                }
+            }
+        }
+        return f;
+    };
+    const auto same = [](const Result& a, const Result& b) { return std::ranges::equal(a.fb.pixels(), b.fb.pixels()); };
+    // Aligned at (40, 14) (screen (13, 54), map row 60); moved by (+1, +1) = two map rows down, shift (1, 1).
+    const world::MapFiles aligned = park(40, 14, false);
+    const world::MapFiles moved = park(41, 15, true);
+    const world::MapFiles scrambled = park(41, 15, false);  // the original's picture of the same cells
+    REQUIRE(moved.pieces[static_cast<std::size_t>(62 * 128 + 13)] == pc::make_entry(3, 1, 1));
+    const Result a = draw_view(aligned, {.cell_x = 4, .cell_y = 30}, t);
+    const Result b = draw_view(moved, {.cell_x = 4, .cell_y = 32}, t);
+    const Result s = draw_view(scrambled, {.cell_x = 4, .cell_y = 32}, t);
+    CHECK(same(a, b));
+    CHECK_FALSE(same(a, s));
+    const auto ids = [](const Result& r) {
+        std::vector<std::uint16_t> out;
+        for (const MapDrawCall& c : r.trace) {
+            if (c.id >= 0x1F0 && c.id <= 0x1F3) {
+                out.push_back(c.id);
+            }
+        }
+        return out;
+    };
+    CHECK(ids(a).size() == 4);
+    CHECK(ids(b) == ids(a));
+    // The 180 degree view: the layer is in map coordinates, so the moved park shows the aligned one's rotated picture.
+    const Result ra = draw_view(aligned, {.cell_x = 105, .cell_y = 50, .rotated = true}, t);
+    const Result rb = draw_view(moved, {.cell_x = 105, .cell_y = 48, .rotated = true}, t);
+    CHECK(ids(ra).size() == 4);
+    CHECK(same(ra, rb));
+    // A map without a layer draws as before (the vanilla picture): the empty layer changes nothing.
+    world::MapFiles empty_layer = aligned;
+    empty_layer.pieces.assign(world::kMapCells, 0);
+    CHECK(same(draw_view(empty_layer, {.cell_x = 4, .cell_y = 30}, t), a));
 }

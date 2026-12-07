@@ -7,6 +7,7 @@
 
 #include "detail.hpp"
 #include "oa4/core/log.hpp"
+#include "oa4/core/piece_layer.hpp"
 #include "oa4/sim/arith.hpp"
 
 namespace oa4::sim::city {
@@ -211,8 +212,12 @@ CategoryInfo classify(const City& city, int x, int y) {
         if (e.category < 0 || sp < e.first || sp > e.last) {
             continue;
         }
-        if (e.piece != 0 && city.tables.building_piece(sp - 0xA8U, x, y, l) != e.piece) {
-            return {};
+        if (e.piece != 0) {
+            // #195: a freely placed building's piece comes from the cell its piece entry names (no entry: the cell).
+            const core::pieces::MapCell r = core::pieces::rule_cell(x, y, l, map.piece_entry(x, y, l));
+            if (city.tables.building_piece(sp - 0xA8U, r.x, r.y, l) != e.piece) {
+                return {};
+            }
         }
         return {.category = e.category, .factor = e.factor[static_cast<std::size_t>(sp - e.first)]};
     }

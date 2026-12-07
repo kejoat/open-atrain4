@@ -1868,8 +1868,10 @@ su = second and sv = first; for the class-0 buildings (every cell the id, drawn 
 of their footprint (transport.md 3.8.5a), so a building always starts on its first piece and is drawn whole. The remake
 snaps in the building tool window and in the map editor's building brush (`sim::city::cursor_snap` / `snap_cursor`);
 without the snap the pieces came out cyclically shifted, the ghost changed from cell to cell and gaps showed the black
-background (#118, #139). The snap moves the building, it never refuses a mouse cell; why free placement stays off
-also in Modern: transport.md 3.8.5a (#195).
+background (#118, #139). The snap moves the building, it never refuses a mouse cell (transport.md 3.8.5a, #195). With
+the Modern switch `tweak.free_building_placement` (Spielregeln, BAU group: "GEBÄUDE FREI SETZEN" / "PLACE BUILDINGS
+FREELY") the building tools keep the mouse cell for these buildings and the remove mode moves to the anchor of the
+building under the cursor (`sim::city::tool_cursor`, transport.md 3.8.5a′); the editor's brush keeps the snap.
 
 A drag tool keeps the start cell while the button is held and the handler extends the line (transport.md 3.8.2). The
 tool window's `E` box shows the price; the station tool's status line shows its validation code (transport.md 3.8.4b).
@@ -2753,7 +2755,7 @@ page has OK only and **changes the running game's options at once** *(issue #148
 becomes one player command `set_rule` (executed now, written to the replay journal; nothing is sent when the value
 stays). Locked are every rule of a **Classic** game (as in the original) and, in Modern, the rules a running game never
 changes and those the game's state forbids now (`cmd::rule_lock`: 64-bit cash off while the money needs it, the
-unlimited catalogue off with more than 511 stacks, the Super Project cost fix while a project is picked; list in
+unlimited catalogue off with more than 511 stacks, the Super Project cost fix while a project is picked, free building placement off while a freely placed building stands (reason ES STEHEN FREI PLATZIERTE GEBÄUDE. / FREELY PLACED BUILDINGS STAND ON THE MAP., #195); list in
 [`../modding/rules.md`](../modding/rules.md)). Locked rules are **greyed** without touching the glyphs' shapes (#168; a
 checkerboard over the 8-pixel font made titles and the NEUES SPIEL badge unreadable): the heading bar stays white, its
 ink (title, badge box) and the button labels turn dark grey 0xC7 (97, 97, 97: 6:1 on the white bar, 4:1 on the interior),

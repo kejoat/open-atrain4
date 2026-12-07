@@ -35,6 +35,7 @@ world::MapData map_data(const editor::Document& doc, const sim::transport::MapLa
         f.db.assign(m.db.begin(), m.db.begin() + static_cast<std::ptrdiff_t>(std::min(m.db.size(), f.db.size())));
     }
     f.dr = m.dr;
+    f.pieces = m.pieces;  // #195: freely placed buildings
     return world::MapData::from_files(std::move(f), doc.name());
 }
 

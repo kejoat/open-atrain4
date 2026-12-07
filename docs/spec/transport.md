@@ -988,15 +988,46 @@ coordinates u, v (`6a1a:7B5A` / `7B58`, the x / ys the click `2282:000a` reads, 
 only its id in each of its cells (no anchor, no piece number, in the save as on the live map), and the map view picks
 the piece from the map position modulo the footprint (`152e:2b36`, maps.md "Sprite selection"). Placed off the grid,
 the same cells would show the pieces cyclically shifted, and the turnover (city-and-market.md 3.2) would find the wrong
-piece at the subsidiary cell and pay nothing. A Modern switch for free placement is therefore **not** safe *(decided by
-Claude, issue #195)*: (1) AV.DAT has no field for the offset, so the original would draw such a save broken and pay no
-turnover, which a `remake_extras` mark cannot prevent; (2) the remake's own renderer, turnover and `footprint_cells`
-(the multi-cell buy-out of #22 and the demolish tool, which find a building by its anchor on the grid) share the rule,
-and two off-grid buildings of the same id side by side could no longer be told apart. Free placement would need a
-remake-only per-cell piece layer (saved beside AV.DAT) read by the map view, the turnover, `footprint_cells`, demolish
-and the editor, plus a fallback for the original; that is a design task of its own, not a rules switch. Classes 1, 2
-and 7 (single cells, towers, factories, the airport, the tool-15 objects whose cells hold their pieces) already follow
-the mouse cell.
+piece at the subsidiary cell and pay nothing. Classic keeps the snap. Classes 1, 2 and 7 (single cells, towers,
+factories, the airport, the tool-15 objects whose cells hold their pieces) follow the mouse cell anyway.
+
+**3.8.5a′ Free building placement (Modern, `tweak.free_building_placement`)** *(remake extra; owner decision
+2026-12-07, design by Claude, issue #195)*. Off by default, Modern only (`RuleOptions::modern_construction`; Classic
+never). With it the building tools put a class-0 building on any cell; everything that maps a cell to the piece or the
+building it belongs to reads a **remake-only piece layer** (`MapLayers::pieces`, `oa4/core/piece_layer.hpp`):
+
+- **The layer:** one 16-bit entry per map cell, 0 = none. A building whose anchor (screen cell x, ys at level L) lies
+  off the original's grid writes into each of its w × h cells the entry `0x8000 | L << 8 | sv << 4 | su` with the
+  anchor's shift su = u mod w, sv = v mod h (u, v as above, w / h the footprint nibbles, the piece rule's p / q). An
+  aligned building (shift 0, 0) writes none, so a map or save in the original's format has an empty layer and every
+  rule below is the original's. The entry is written by the build click (`building_tool` / `building_place`, also on
+  the copies of the ghost and the build-over check) only while the switch counts; the cell setter `1f6e:00aa`
+  (`MapLayers::set_cell_sprite`) drops a cell's entry whenever the sprite on the entry's level changes, so a removed,
+  bought, demolished or overgrown building never leaves one behind.
+- **Pieces:** a cell with an entry for its sprite's level takes the piece of its *rule cell*, the cell moved back by
+  (su, sv) along u and v: the original's position rule there gives exactly the piece an aligned building shows on the
+  same place of its footprint (`core::pieces::rule_cell`). The map view (`world::MapData::piece_rule_cell`, the
+  renderer's `level_sprite`; in the 180° view through the map coordinates), the turnover's piece test
+  (`city::classify`, city-and-market.md 3.2: only the anchor's first piece earns, as for an aligned building) and the
+  minimap / ghost (same `MapData`) use it.
+- **Buildings:** `footprint_cells` (the #22 buy-out, the demolish tool and its ghost, the build-over sketch, #191)
+  finds the anchor from the cell's entry instead of the grid and requires every cell of the area to hold the id *with
+  the same entry*, so two neighbours of one id (any shifts, also an aligned one beside an off-grid one) are told
+  apart. The remove click and the demolish tool's own-building search validate at that anchor as before.
+- **Tool:** with the switch on, the building tools' cursor (`city::tool_cursor`) keeps the mouse cell for a class-0
+  building in build mode; the remove mode (also Ctrl held) moves to the anchor of the whole class-0 building under the
+  cursor (else the original's snap). Outline, price and ghost follow that cell. The map editor's building brush keeps
+  the original's grid (the editor has no Modern switch).
+- **Lock:** while a freely placed building stands (the layer is not empty) the switch cannot be turned off in the
+  running game (`MidGame::unless_free_placed`, `cmd::RuleLock::free_placed`; the Spielregeln page greys it with
+  "IM LAUFENDEN SPIEL GESPERRT: ES STEHEN FREI PLATZIERTE GEBÄUDE." / "LOCKED IN THE RUNNING GAME: FREELY PLACED
+  BUILDINGS STAND ON THE MAP."); `set_rule` refuses it with `rule_locked`, so a replay cannot either. Once the last
+  one is gone the switch changes freely again.
+- **Saves:** the layer goes into OPENA4.JSON `"piece_layer"` (saves.md 15); such a save lists `free_building_placement`
+  in `"remake_extras"` and is remake-only, so the remake in Classic refuses it (#87). The original cannot read the
+  layer: loaded there, these buildings show shifted pieces and earn nothing (the same picture as a building the editor
+  put off the grid). The mark does not hide the slot from the original (unlike the catalogue extension, saves.md
+  13): the rest of the save stays playable there.
 
 **3.8.5b Validation.** Cursor screen cell (x, ys), view level as in 3.8.2. The cursor cell is the mouse cell snapped
 to the tool's size (ui.md 16.3, `1e54:0818`): the class-0 buildings move in steps of their footprint, so their anchor

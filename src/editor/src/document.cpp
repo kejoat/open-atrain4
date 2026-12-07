@@ -378,6 +378,7 @@ void Document::refresh_image() {
     image_[at(SaveFile::at)] = net_->at_bytes();
     image_[at(SaveFile::av)] = save::encode_av(av_, save::AvWriteMode::preserve);
     image_[kCatalogueImageSlot] = m.extension_bytes();
+    image_[kPieceImageSlot] = m.piece_bytes();
     hash_ = hash_of(image_);
 }
 
@@ -387,7 +388,7 @@ void Document::restore(const FileImage& image) {
     };
     if (!net_->map.load_raw(f(SaveFile::mb), f(SaveFile::mr), f(SaveFile::mh), f(SaveFile::ma), f(SaveFile::db),
                             f(SaveFile::dr), f(SaveFile::dc)) ||
-        !net_->map.load_extension(image[kCatalogueImageSlot]) ||
+        !net_->map.load_extension(image[kCatalogueImageSlot]) || !net_->map.load_piece_bytes(image[kPieceImageSlot]) ||
         !net_->load_records(f(SaveFile::at), f(SaveFile::as), f(SaveFile::sb), f(SaveFile::ap), f(SaveFile::pb))) {
         // Sizes never change during editing; this is a programming error.
         OA4_LOG_FATAL("editor", "restore: buffer sizes changed; the document is inconsistent");
@@ -850,12 +851,15 @@ std::string Document::files_hash(const save::SaveSet& set) {
     for (std::size_t f = 0; f < save::kMapFileCount; ++f) {
         image[f] = set.file(static_cast<SaveFile>(f));
     }
-    if (save::catalogue_extension(set)) {
+    const bool pieces = set.has_sidecar() && set.sidecar_opt()->unknown.find(save::kPieceLayerKey) != nullptr;
+    if (save::catalogue_extension(set) || pieces) {
         tr::MapLayers m;
         if (const auto problem = save::load_map_layers(set, m, true)) {
-            OA4_LOG_WARN("editor.io", "files_hash: the catalogue extension cannot be read: {}", *problem);
+            OA4_LOG_WARN("editor.io", "files_hash: the catalogue extension or piece layer cannot be read: {}",
+                         *problem);
         }
         image[kCatalogueImageSlot] = m.extension_bytes();
+        image[kPieceImageSlot] = m.piece_bytes();
     }
     return hash_of(image);
 }

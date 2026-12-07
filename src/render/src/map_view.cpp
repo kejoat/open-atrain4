@@ -11,6 +11,7 @@
 #include <utility>
 
 #include "oa4/core/log.hpp"
+#include "oa4/core/piece_layer.hpp"
 #include "oa4/formats/byte_source.hpp"
 #include "oa4/formats/error.hpp"
 
@@ -706,10 +707,28 @@ private:
         level_ = level;
         // Variants use the view coordinates and the unmirrored MR word (maps.md, also in the 180 degree view).
         const Point p = to_screen(sx_, yc - kLevelPixels);
-        special(r_.resolver_.variant(id, x_, y_, level, mr_view_), p.x, p.y);
+        const auto [vx, vy] = piece_rule_cell(level);
+        special(r_.resolver_.variant(id, vx, vy, level, mr_view_), p.x, p.y);
         level_ = saved;
     }
     void level_sprite(std::uint16_t id, int level, int yc) { level_sprite(id, level, yc, level); }
+
+    // The view cell whose position rule picks the piece at `level` (#195, world::MapData::piece_rule_cell): the cell
+    // itself, or for a freely placed building the cell moved back by its piece entry's shift (map coordinates, so the
+    // 180 degree view mirrors there and back).
+    [[nodiscard]] std::pair<int, int> piece_rule_cell(int level) const noexcept {
+        if (files_.pieces.empty()) {
+            return {x_, y_};
+        }
+        const std::uint16_t e = files_.pieces[phys(x_, y_)];
+        if (!core::pieces::present(e) || core::pieces::level_of(e) != level) {
+            return {x_, y_};
+        }
+        const int px = rot_ ? world::kMapSize - 1 - x_ : x_;
+        const int py = rot_ ? world::kMapSize - 1 - y_ : y_;
+        const core::pieces::MapCell r = core::pieces::rule_cell(px, py, level, e);
+        return rot_ ? std::pair{world::kMapSize - 1 - r.x, world::kMapSize - 1 - r.y} : std::pair{r.x, r.y};
+    }
 
     [[nodiscard]] std::uint16_t mesh_id(std::uint16_t id) const noexcept {
         return id < 2 ? static_cast<std::uint16_t>(id + state_.mesh) : id;

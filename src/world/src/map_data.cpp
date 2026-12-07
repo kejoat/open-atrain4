@@ -8,6 +8,7 @@
 #include <system_error>
 
 #include "oa4/core/log.hpp"
+#include "oa4/core/piece_layer.hpp"
 #include "oa4/formats/byte_source.hpp"
 #include "oa4/formats/error.hpp"
 
@@ -100,6 +101,9 @@ MapData MapData::from_files(MapFiles files, const std::string& origin) {
         if (actual != spec.size) {
             fail(origin, "/", spec.name, ": expected ", spec.size, " bytes, found ", actual);
         }
+    }
+    if (!files.pieces.empty() && files.pieces.size() != kMapCells) {
+        fail(origin, ": the piece layer has ", files.pieces.size(), " entries, expected ", kMapCells);
     }
     if (!files.at.empty() && files.at.size() != kVehicleFile.size) {
         fail(origin, "/", kVehicleFile.name, ": expected ", kVehicleFile.size, " bytes, found ", files.at.size());
@@ -230,9 +234,25 @@ std::vector<ResolvedCellSprite> MapData::resolved_sprites_at(int x, int y, const
     const std::uint16_t mr = mr_word(x, y);
     std::vector<ResolvedCellSprite> out;
     for (const CellSprite& s : sprites_at(x, y, hide_underground)) {
-        out.push_back({s.level, s.source, s.id, resolver.resolve(s.id, x, y, s.level, mr)});
+        const auto [px, py] = s.source == SpriteSource::cell_type ? piece_rule_cell(x, y, s.level) : std::pair{x, y};
+        out.push_back({s.level, s.source, s.id, resolver.resolve(s.id, px, py, s.level, mr)});
     }
     return out;
+}
+
+std::pair<int, int> MapData::piece_rule_cell(int x, int y, int level) const {
+    if (files_.pieces.empty()) {
+        return {x, y};
+    }
+    const std::uint16_t e = files_.pieces[index(x, y)];
+    if (!core::pieces::present(e) || core::pieces::level_of(e) != level) {
+        return {x, y};
+    }
+    // The shift is stored in map coordinates: mirror the cell there and the result back.
+    const int px = rotated_ ? kMapSize - 1 - x : x;
+    const int py = rotated_ ? kMapSize - 1 - y : y;
+    const core::pieces::MapCell r = core::pieces::rule_cell(px, py, level, e);
+    return rotated_ ? std::pair{kMapSize - 1 - r.x, kMapSize - 1 - r.y} : std::pair{r.x, r.y};
 }
 
 MapInfo MapData::info() const {

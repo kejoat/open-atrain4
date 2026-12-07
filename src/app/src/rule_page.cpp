@@ -108,6 +108,7 @@ constexpr std::array kLabels{
     Label{"tweak.demolish_town", "Stadt abreißen", "Demolish the town"},
     Label{"tweak.monorail_any_platform", "S-Bahn an jedem Gleis", "Monorail any platform"},
     Label{"tweak.flexible_tunnels", "Einfachere Tunnel", "Easier tunnels"},
+    Label{"tweak.free_building_placement", "Gebäude frei setzen", "Place buildings freely"},
 };
 
 // The tweaks page's groups (#101): each tweak and remake extra by id; a parameter follows its switch.
@@ -128,10 +129,10 @@ constexpr std::array kTweakGroups{
                "Routes",
                {kExtraAutoConnect, kExtraStationRails, "tweak.player_portals", "tweak.flexible_tunnels",
                 "tweak.monorail_any_platform"}},
-    TweakGroup{
-        "Gebäude",
-        "Buildings",
-        {"tweak.demolish_town", kExtraBuildOver, kExtraSpBuildOver, kExtraProjectMap, "tweak.unlimited_catalogue"}},
+    TweakGroup{"Gebäude",
+               "Buildings",
+               {"tweak.demolish_town", kExtraBuildOver, kExtraSpBuildOver, kExtraProjectMap,
+                "tweak.unlimited_catalogue", "tweak.free_building_placement"}},
     TweakGroup{"Spielende", "Game end", {kPresetEndless, "tweak.no_win", "tweak.no_year_limit"}},
     TweakGroup{"Spielablauf", "Game", {"tweak.real_time_rng"}},
     TweakGroup{"Mogeln",
@@ -645,6 +646,17 @@ constexpr std::array kDetails{
            "TWEAK (Modern only): It may start at any track of an elevated station on level 4 or higher. Drag it "
            "along the track: it becomes monorail track and trains can no longer use it. Dragged across, the tracks "
            "stay. Saves with it are remake-only."},
+    Detail{"tweak.free_building_placement",
+           "ORIGINAL: Große Gebäude (Vergnügungspark, Stadion, Freizeitanlagen, Messehalle, Parks) springen beim "
+           "Bauen auf jedes zweite, dritte oder vierte Feld.\n"
+           "ÄNDERUNG (nur Modern): Sie lassen sich auf jedes Feld setzen und werden trotzdem vollständig gezeichnet; "
+           "Umsatz, Abriss und Verkauf bleiben gleich. Spielstände damit sind nur für das Remake. Solange ein frei "
+           "gesetztes Gebäude steht, bleibt die Regel an.",
+           "ORIGINAL: Large buildings (amusement park, stadium, leisure parks, trade fair hall, parks) jump to every "
+           "second, third or fourth cell while you build.\n"
+           "TWEAK (Modern only): They can go on any cell and are still drawn whole; turnover, demolition and sale "
+           "stay the same. Saves with one are remake-only. While a freely placed building stands, the rule stays "
+           "on."},
     Detail{"tweak.player_portals.amount",
            "Fester Teil der einmaligen Gebühr für ein eigenes Portal (Standard 5 Mio. DM).",
            "Fixed part of the one-time fee for an own portal (default 5 million DM)."},
@@ -933,6 +945,7 @@ std::optional<Text> rule_lock_text(sim::MidGame m) noexcept {
         case sim::MidGame::unless_extended:  // the state decides (RuleLock)
         case sim::MidGame::unless_planned:
         case sim::MidGame::unless_over_cap:
+        case sim::MidGame::unless_free_placed:
             break;
     }
     return std::nullopt;
@@ -954,6 +967,8 @@ std::optional<Text> rule_lock_text(sim::cmd::RuleLock l) noexcept {
             return Text::rule_lock_project;
         case sim::cmd::RuleLock::money_over_cap:
             return Text::rule_lock_money;
+        case sim::cmd::RuleLock::free_placed:
+            return Text::rule_lock_free_placed;
     }
     return std::nullopt;
 }

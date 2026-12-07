@@ -820,6 +820,7 @@ world::MapData network_map_data(const tr::Network& net, std::vector<std::uint8_t
     if (net.map.extended()) {
         f.mx = net.map.mx;  // DB above holds the rows >= 512 too
     }
+    f.pieces = net.map.pieces;  // #195: the pieces of freely placed buildings
     f.av = std::move(av);
     return world::MapData::from_files(std::move(f), origin);
 }

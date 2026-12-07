@@ -20,7 +20,8 @@ world::MapData map_data(const editor::Document& doc) {
                       .dc = file(save::SaveFile::dc),
                       .av = file(save::SaveFile::av),
                       .at = file(save::SaveFile::at),
-                      .mx = {}};
+                      .mx = {},
+                      .pieces = doc.map().pieces};  // #195: freely placed buildings
     if (doc.map().extended()) {
         // Unlimited catalogue (M9.16): all DB rows and the high type byte of every cell.
         f.db = doc.map().db;

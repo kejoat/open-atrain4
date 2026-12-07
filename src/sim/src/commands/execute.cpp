@@ -1444,6 +1444,12 @@ RuleLock rule_lock(const SetRule& c, const Target& t) {
             break;
         case MidGame::unless_over_cap:
             break;  // the money test below covers every option
+        case MidGame::unless_free_placed:
+            // #195: the pieces of a freely placed building are known only from the layer the switch keeps.
+            if (!after.tweak.free_building_placement && t.net != nullptr && t.net->map.has_piece_entries()) {
+                return RuleLock::free_placed;
+            }
+            break;
     }
     // No change may cut money: a lower cash cap below the cash held, or the end of 64-bit money that needs it.
     const RuleOptions& now = *t.rules;
@@ -1470,6 +1476,8 @@ std::string_view rule_lock_name(RuleLock l) noexcept {
             return "project_planned";
         case RuleLock::money_over_cap:
             return "money_over_cap";
+        case RuleLock::free_placed:
+            return "free_placed";
     }
     return "unknown";
 }

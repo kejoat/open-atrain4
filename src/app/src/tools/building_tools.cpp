@@ -290,13 +290,16 @@ private:
     }
 
     // The original's cursor cell (1e54:0818): multi-cell buildings drawn piece by map position move in steps of their
-    // size, so the ghost and the building always show the whole picture (#118, #139).
+    // size, so the ghost and the building always show the whole picture (#118, #139). With the Modern switch
+    // tweak.free_building_placement (#195) they stay on the mouse cell, and the remove mode moves to the anchor of the
+    // building under the cursor (sim::city::tool_cursor).
     [[nodiscard]] ScreenCell snapped(WindowContext& ctx, ScreenCell cell) const {
         const ct::City* city = ctx.city_model();
         if (city == nullptr) {
             return cell;
         }
-        const sim::transport::Cell c = ct::snap_cursor(cell.x, cell.ys, ct::cursor_snap(*city, tool(), variant()));
+        const sim::transport::Cell c =
+            ct::tool_cursor(*city, tool(), variant(), remove_mode(), cell.x, cell.ys, view_level(ctx));
         return {.x = c.x, .ys = c.y};
     }
 

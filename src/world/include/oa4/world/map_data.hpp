@@ -30,6 +30,9 @@ struct MapFiles {
     // Remake-only unlimited catalogue (saves.md 13): with `mx` (16,384 bytes, cell type >> 9 per cell) DB may hold
     // more than 512 rows (whole rows of 16). Empty = the original's catalogue.
     std::vector<std::uint8_t> mx;
+    // Remake-only piece layer of freely placed buildings (issue #195, saves.md 15, core/piece_layer.hpp): one entry
+    // per cell (y*128+x, map coordinates), empty = none (every map in the original's format).
+    std::vector<std::uint16_t> pieces;
 };
 
 // Corner heights of a cell in quarter levels (MH & 0x3F of the four corner cells, maps.md "Heights").
@@ -119,7 +122,12 @@ public:
     // Sprites of one cell, level 0 upwards; at one level the cell-type sprite comes before the track sprite. 0xFF is
     // skipped; with `hide_underground` also 0x36 (soil, not drawn in the normal view).
     [[nodiscard]] std::vector<CellSprite> sprites_at(int x, int y, bool hide_underground = true) const;
-    // sprites_at() with the variant and mirror rules applied (the resolver gets (x, y) as passed here).
+    // The cell whose position rule gives the piece of a multi-cell building's sprite at (x, y, level): (x, y) itself
+    // unless the piece layer has an entry for that cell and level (a freely placed building, #195), then the cell
+    // moved back by the entry's shift. Coordinates as the accessors take them (mirrored in the rotated view).
+    [[nodiscard]] std::pair<int, int> piece_rule_cell(int x, int y, int level) const;
+    // sprites_at() with the variant and mirror rules applied (the resolver gets (x, y) as passed here, a cell-type
+    // sprite the piece_rule_cell).
     [[nodiscard]] std::vector<ResolvedCellSprite> resolved_sprites_at(int x, int y, const SpriteResolver& resolver,
                                                                       bool hide_underground = true) const;
 

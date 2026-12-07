@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "oa4/core/log.hpp"
+#include "oa4/core/piece_layer.hpp"
 
 namespace oa4::sim::transport {
 namespace {
@@ -36,6 +37,7 @@ bool MapLayers::load_raw(std::span<const std::uint8_t> mb_file, std::span<const 
         return false;
     }
     reset_extension();
+    pieces.clear();
     mb.assign(mb_file.begin(), mb_file.end());
     mh.assign(mh_file.begin(), mh_file.end());
     ma.assign(ma_file.begin(), ma_file.end());
@@ -311,6 +313,7 @@ bool MapLayers::set_cell_sprite(int x, int y, int level, std::uint8_t sprite) {
     constexpr auto kWidth = static_cast<std::size_t>(kDbLevels);
     std::array<std::uint8_t, kWidth> list{};
     std::copy_n(db.begin() + static_cast<std::ptrdiff_t>(t * kWidth), kWidth, list.begin());
+    const std::uint8_t list_before_level = list[static_cast<std::size_t>(level)];
     list[static_cast<std::size_t>(level)] = sprite;
     const auto row = [&](std::size_t e) { return db.begin() + static_cast<std::ptrdiff_t>(e * kWidth); };
     std::size_t k = rows;
@@ -359,6 +362,12 @@ bool MapLayers::set_cell_sprite(int x, int y, int level, std::uint8_t sprite) {
     } else {
         ++new_count;
     }
+    // Issue #195: the building the entry described no longer stands on this cell.
+    if (piece_entry(x, y, level) != 0 && list_before_level != sprite) {
+        OA4_LOG_TRACE("transport", "set_cell_sprite ({}, {}) L{}: piece entry {:#06x} dropped", x, y, level,
+                      piece_entry(x, y));
+        (void)set_piece_entry(x, y, 0);
+    }
     store_cell_type(x, y, k);
     trim_rows();
     OA4_LOG_TRACE("transport", "set_cell_sprite ({}, {}) L{} = {:#04x}: type {} -> {}", x, y, level, sprite, t, k);
@@ -382,6 +391,62 @@ unsigned MapLayers::used_cell_types() const {
 
 bool MapLayers::catalogue_nearly_full(int w, int h) const {
     return !unlimited_catalogue && used_cell_types() + static_cast<unsigned>(w * h) > kCellTypes - 1;
+}
+
+std::uint16_t MapLayers::piece_entry(int x, int y) const noexcept {
+    return pieces.empty() || !inside(x, y) ? std::uint16_t{0} : pieces[index(x, y)];
+}
+
+std::uint16_t MapLayers::piece_entry(int x, int y, int level) const noexcept {
+    const std::uint16_t e = piece_entry(x, y);
+    return e != 0 && core::pieces::level_of(e) == level ? e : std::uint16_t{0};
+}
+
+bool MapLayers::set_piece_entry(int x, int y, std::uint16_t entry) {
+    if (!inside(x, y)) {
+        OA4_LOG_ERROR("transport", "set_piece_entry: cell ({}, {}) outside the map", x, y);
+        return false;
+    }
+    if (pieces.empty()) {
+        if (entry == 0) {
+            return true;
+        }
+        pieces.assign(kMapCells, 0);
+    }
+    pieces[index(x, y)] = entry;
+    if (entry == 0 && std::ranges::all_of(pieces, [](std::uint16_t e) { return e == 0; })) {
+        pieces.clear();  // the last entry is gone: the map is in the original's format again
+    }
+    return true;
+}
+
+std::vector<std::uint8_t> MapLayers::piece_bytes() const {
+    std::vector<std::uint8_t> out;
+    out.reserve(2 * pieces.size());
+    for (const std::uint16_t e : pieces) {
+        out.push_back(static_cast<std::uint8_t>(e & 0xFFU));
+        out.push_back(static_cast<std::uint8_t>(e >> 8U));
+    }
+    return out;
+}
+
+bool MapLayers::load_piece_bytes(std::span<const std::uint8_t> blob) {
+    pieces.clear();
+    if (blob.empty()) {
+        return true;
+    }
+    if (blob.size() != 2 * kMapCells) {
+        OA4_LOG_ERROR("transport", "load_piece_bytes: {} bytes, expected {} or none", blob.size(), 2 * kMapCells);
+        return false;
+    }
+    pieces.resize(kMapCells);
+    for (std::size_t i = 0; i < kMapCells; ++i) {
+        pieces[i] = static_cast<std::uint16_t>(blob[2 * i] | (blob[2 * i + 1] << 8U));
+    }
+    if (std::ranges::all_of(pieces, [](std::uint16_t e) { return e == 0; })) {
+        pieces.clear();
+    }
+    return true;
 }
 
 }  // namespace oa4::sim::transport

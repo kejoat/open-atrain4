@@ -7,8 +7,10 @@
 namespace oa4::editor {
 
 std::string_view image_file_name(std::size_t slot) noexcept {
-    return slot < save::kMapFileCount ? save::file_spec(static_cast<save::SaveFile>(slot)).name
-                                      : std::string_view{"catalogue extension"};
+    if (slot < save::kMapFileCount) {
+        return save::file_spec(static_cast<save::SaveFile>(slot)).name;
+    }
+    return slot == kCatalogueImageSlot ? std::string_view{"catalogue extension"} : std::string_view{"piece layer"};
 }
 
 std::vector<FileDiff> diff(const FileImage& a, const FileImage& b, std::size_t merge_gap) {
@@ -18,7 +20,7 @@ std::vector<FileDiff> diff(const FileImage& a, const FileImage& b, std::size_t m
         const std::vector<std::uint8_t>& y = b[f];
         FileDiff fd{.file = static_cast<save::SaveFile>(f), .runs = {}};
         if (x.size() != y.size()) {
-            if (f != kCatalogueImageSlot) {
+            if (f != kCatalogueImageSlot && f != kPieceImageSlot) {
                 OA4_LOG_ERROR("editor", "diff: {} has {} bytes before and {} after; stored as one run",
                               image_file_name(f), x.size(), y.size());
             }
