@@ -1520,3 +1520,23 @@ TEST_CASE("building tools: without a modifier an own building is never marked or
     CHECK(ctx.world.sprite(40, 40) == 0xF0);
     CHECK(ctx.manager.names() == std::vector<std::string_view>{"tool_hotel"});
 }
+
+TEST_CASE("building tools: in Modern building over a town building is refused without Shift, works with it (#197)",
+          "[app][tools][g2c][hover][p1b]") {
+    ToolContext ctx;
+    ctx.hover = true;  // Modern
+    open_hotel(ctx);
+    REQUIRE(ctx.world.net.map.set_cell_sprite(40, 40, 3, 0xF4));  // a town department store
+    ctx.world.pile(42, 40);
+    ctx.click(cell_point({40, 40}));  // no Shift: the original's refusal, nothing changes
+    REQUIRE(ctx.issued.size() == 1);
+    CHECK(std::holds_alternative<cmd::BuildingPlace>(ctx.issued.back()));
+    CHECK(ctx.world.sprite(40, 40) == 0xF4);
+    CHECK(ctx.messages == std::vector<std::string>{"20/57"});
+    ctx.build_over = true;  // Shift held with the extra on
+    ctx.move(cell_point({41, 40}));
+    ctx.click(cell_point({40, 40}));
+    REQUIRE(ctx.issued.size() == 2);
+    CHECK(std::holds_alternative<cmd::BuildingReplace>(ctx.issued.back()));
+    CHECK(ctx.world.sprite(40, 40) == 0xF0);
+}
