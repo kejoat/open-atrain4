@@ -25,6 +25,7 @@ constexpr std::int32_t kMaxLabelWidth = 124;
 constexpr std::int32_t kOptionsRow = 3;  // the button the remake items are copied from
 constexpr std::int32_t kFallbackRows = 10;
 constexpr std::int32_t kFallbackWidth = 8;
+constexpr std::int32_t kWordGap = 4;  // empty columns between two words (letters are 0..2 apart)
 
 constexpr std::array<std::string_view, 8> kGermanLabels{"NEUES SPIEL", "SPIEL LADEN", "SPIEL SICHERN", "OPTIONEN",
                                                         "SPIELINFO",   "SPIELTAKT",   "PAUSE PROG.",   "BEENDEN"};
@@ -180,34 +181,81 @@ MenuLetters::MenuLetters(const formats::IndexedImage& picture, std::span<const s
                 runs.emplace_back(split + 1, end);
             }
         }
-        if (runs.size() != letters) {
-            OA4_LOG_DEBUG("ui", "menu item {}: {} letter runs for '{}' ({} letters), skipped", k, runs.size(),
-                          std::string{label}, letters);
-            continue;
-        }
-        std::size_t run = 0;
-        bool after_space = false;
-        for (const char c : label) {
-            if (c == ' ') {
-                after_space = true;
+        // One (character, run) pair per letter taken from this label, with whether it follows its neighbour directly.
+        struct Taken {
+            char c;
+            std::int32_t x1, x2;
+            bool after_space;
+            bool has_prev;
+            std::int32_t prev_end;
+        };
+        std::vector<Taken> taken;
+        const auto take_word = [&](std::string_view word, std::size_t first_run, bool after_space, bool has_prev) {
+            for (std::size_t i = 0; i < word.size(); ++i) {
+                const auto [x1, x2] = runs[first_run + i];
+                taken.push_back({word[i], x1, x2, i == 0 && after_space, i > 0 || has_prev,
+                                 first_run + i > 0 ? runs[first_run + i - 1].second : 0});
+            }
+        };
+        if (runs.size() == letters) {
+            std::size_t run = 0;
+            bool after_space = false;
+            for (std::size_t pos = 0; pos < label.size();) {
+                if (label[pos] == ' ') {
+                    after_space = true;
+                    ++pos;
+                    continue;
+                }
+                const std::size_t end = std::min(label.find(' ', pos), label.size());
+                take_word(label.substr(pos, end - pos), run, after_space, run > 0);
+                run += end - pos;
+                after_space = false;
+                pos = end;
+            }
+        } else {
+            // Serifs of two letters can touch ("PAUSE"): then only the words whose runs are all separate are used.
+            // Words are told apart by the wide gap of a space.
+            std::vector<std::string_view> words;
+            for (std::size_t pos = 0; pos < label.size();) {
+                const std::size_t end = std::min(label.find(' ', pos), label.size());
+                if (end > pos) {
+                    words.push_back(label.substr(pos, end - pos));
+                }
+                pos = end + 1;
+            }
+            std::vector<std::pair<std::size_t, std::size_t>> groups;  // first run, run count
+            for (std::size_t r = 0; r < runs.size(); ++r) {
+                if (r == 0 || runs[r].first - runs[r - 1].second - 1 >= kWordGap) {
+                    groups.emplace_back(r, 1);
+                } else {
+                    ++groups.back().second;
+                }
+            }
+            if (groups.size() != words.size()) {
+                OA4_LOG_DEBUG("ui", "menu item {}: {} letter runs for '{}' ({} letters), skipped", k, runs.size(),
+                              std::string{label}, letters);
                 continue;
             }
-            const auto [x1, x2] = runs[run];
-            if (run > 0) {
-                (after_space ? spaces : gaps)[x1 - runs[run - 1].second - 1]++;
+            for (std::size_t w = 0; w < words.size(); ++w) {
+                if (groups[w].second == words[w].size()) {
+                    take_word(words[w], groups[w].first, w > 0, w > 0);
+                }
             }
-            after_space = false;
-            ++run;
-            Letter& l = letters_[static_cast<unsigned char>(c)];
+        }
+        for (const Taken& t : taken) {
+            if (t.has_prev && t.prev_end != 0) {
+                (t.after_space ? spaces : gaps)[t.x1 - t.prev_end - 1]++;
+            }
+            Letter& l = letters_[static_cast<unsigned char>(t.c)];
             if (l.width > 0) {
                 continue;  // the first occurrence wins
             }
-            l.width = x2 - x1 + 1;
+            l.width = t.x2 - t.x1 + 1;
             l.ink.assign(static_cast<std::size_t>(l.width * kTextRows), -1);
             for (std::int32_t r = 0; r < kTextRows; ++r) {
-                for (std::int32_t x = x1; x <= x2; ++x) {
+                for (std::int32_t x = t.x1; x <= t.x2; ++x) {
                     if (is_ink(picture, x, top + r)) {
-                        l.ink[static_cast<std::size_t>(r * l.width + x - x1)] = px(picture, x, top + r);
+                        l.ink[static_cast<std::size_t>(r * l.width + x - t.x1)] = px(picture, x, top + r);
                     }
                 }
             }

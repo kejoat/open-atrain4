@@ -741,6 +741,21 @@ TEST_CASE("system menu: letters taken from the picture write the remake items", 
     CHECK(compose_system_menu(pic, {}, letters, nullptr).pixels == pic.pixels);
 }
 
+TEST_CASE("system menu: a word whose letters touch is skipped, the other words still give letters", "[ui][title]") {
+    // "AB" touches (columns 20..24 form one run), a space gap, then "CD" (31..32, 34..35).
+    oa4::formats::IndexedImage pic{144, 192, std::vector<std::uint8_t>(144 * 192, 11)};
+    for (std::int32_t y = 18; y <= 20; ++y) {
+        for (const std::int32_t x : {20, 21, 22, 23, 24, 31, 32, 34, 35}) {
+            pic.pixels[static_cast<std::size_t>(y * 144 + x)] = 10;
+        }
+    }
+    const std::array<std::string_view, 1> labels{"AB CD"};
+    MenuLetters letters(pic, labels);
+    CHECK(letters.letter_count() == 2);
+    CHECK(letters.can_write("CD"));
+    CHECK_FALSE(letters.can_write("AB"));
+}
+
 TEST_CASE("title flow: menu, list window, message box", "[ui][title]") {
     const auto l16 = make_font(16, "P");
     const auto s16 = make_font(16, "");
