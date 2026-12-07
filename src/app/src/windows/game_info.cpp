@@ -12,8 +12,7 @@
 //  - BMP-ABZUG: the whole page as the original's BMP (4ccc:0040, ui.md 17.4).
 //
 // All three pages are pixel-identical to the original's pictures in the Unicorn oracle (Berlin snapshot).
-// The remake's additions sit under window 5: the "modified rules" marker and the PATCHES / SPIELREGELN buttons
-// (not in a Classic run, which shows the original's window alone).
+// Window 5 is the original's window alone in every mode; the rule pages are reached from the System menu (#111).
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -55,24 +54,15 @@ constexpr render::Size kPageAnchor{576, 288};
 constexpr std::int32_t kNameBarDy = 316;
 constexpr std::uint32_t kNameBarFmt = 9;
 
-// Hit ids of the menu window (the remake's strip below it continues the numbering).
+// Hit ids of the menu window.
 constexpr std::uint16_t kHitOverview = 1000;
 constexpr std::uint16_t kHitLines = 1001;
 constexpr std::uint16_t kHitDiagram = 1002;
-constexpr std::uint16_t kHitPatches = 1003;
-constexpr std::uint16_t kHitTweaks = 1004;
 // Vehicle number grid ids of the diagram page (ui.md 4.4, 9): 0x132 + train, 0x164 + bus.
 constexpr std::uint16_t kHitTrainFirst = 0x132;
 constexpr std::uint16_t kHitBusFirst = 0x164;
 constexpr int kTrains = 30;
 constexpr int kBuses = 20;
-
-// The strip under window 5 (remake): marker box and two buttons, 144 x 76.
-constexpr std::int32_t kStripId = 205;  // background-stack key (A4.FMT ids are < 100)
-constexpr std::int32_t kStripH = 76;
-constexpr render::Rect kMarkerBox{8, 8, 128, 16};
-constexpr render::Rect kPatchesBox{8, 28, 128, 18};
-constexpr render::Rect kTweaksBox{8, 50, 128, 18};
 
 // Page layout, relative to the page window (Classic: window at (32, 96), screen = +32, +96; captures system/10..15).
 constexpr std::int32_t kHatchX1 = 8, kHatchY1 = 40;
@@ -201,13 +191,12 @@ public:
     void close(WindowContext& ctx) override {
         leave(ctx);
         close_fmt_windows(ctx);
-        restore_strip(ctx);
     }
 
     [[nodiscard]] bool captures_escape() const noexcept override { return page_open_; }
 
 private:
-    // --- window 5 and the strip ---------------------------------------------------------------------------------
+    // --- window 5 ---
 
     void draw_menu(WindowContext& ctx) {
         ui::Desktop& desk = ctx.desktop();
@@ -215,65 +204,7 @@ private:
         const ui::CursorPause pause(desk);
         desk.hover().clear(desk.canvas());
         draw_fmt(ctx, kMenuFmt, menu_at_);
-        if (classic(ctx)) {
-            page_open_ = false;  // Classic is the original's window alone: no marker, no PATCHES / SPIELREGELN (#92)
-            return;
-        }
-        draw_strip(ctx);
-        add_hit_table({ui::make_box(ui::kHitOffset, kHitPatches, kPatchesBox.x, kMenuSize.h + kPatchesBox.y,
-                                    kPatchesBox.x + kPatchesBox.w - 1, kMenuSize.h + kPatchesBox.y + kPatchesBox.h - 1,
-                                    ui::kFlagHoverGrey),
-                       ui::make_box(ui::kHitOffset, kHitTweaks, kTweaksBox.x, kMenuSize.h + kTweaksBox.y,
-                                    kTweaksBox.x + kTweaksBox.w - 1, kMenuSize.h + kTweaksBox.y + kTweaksBox.h - 1,
-                                    ui::kFlagHoverGrey),
-                       ui::HitEntry{}});
         page_open_ = false;
-    }
-
-    [[nodiscard]] static bool classic(WindowContext& ctx) {
-        SystemServices* sys = ctx.system();
-        return sys != nullptr && sys->settings().extras.classic_canvas;
-    }
-
-    void draw_strip(WindowContext& ctx) {
-        ui::Desktop& desk = ctx.desktop();
-        ui::Canvas& canvas = desk.canvas();
-        const std::int32_t x = menu_at_.x;
-        const std::int32_t y = menu_at_.y + kMenuSize.h;
-        if (!strip_saved_) {
-            desk.stack().save(canvas, kStripId, x, y, kMenuSize.w, kStripH);
-            strip_saved_ = true;
-        }
-        canvas.box(x, y, x + kMenuSize.w - 1, y + kStripH - 1, kBody);
-        canvas.outline(x, y, x + kMenuSize.w - 1, y + kStripH - 1, kInk);
-        const ui::FmtFonts& fonts = desk.resources().fonts;
-        if (fonts.asc16l == nullptr) {
-            return;
-        }
-        const GameSession* session = ctx.session();
-        const bool modified = session != nullptr && !session->rules().vanilla();
-        const std::string marker = text(modified ? Text::modified_rules : Text::original_rules, ctx.language());
-        centred_field(canvas, *fonts.asc16l, {x + kMarkerBox.x, y + kMarkerBox.y, kMarkerBox.w, kMarkerBox.h}, marker,
-                      kWhite, modified ? kYellow : kHatchLine);
-        centred_field(canvas, *fonts.asc16l, {x + kPatchesBox.x, y + kPatchesBox.y, kPatchesBox.w, kPatchesBox.h},
-                      text(Text::bug_fixes, ctx.language()), kHatchLine, kHatchLine);
-        centred_field(canvas, *fonts.asc16l, {x + kTweaksBox.x, y + kTweaksBox.y, kTweaksBox.w, kTweaksBox.h},
-                      text(Text::gameplay_tweaks, ctx.language()), kHatchLine, kHatchLine);
-    }
-
-    static void centred_field(ui::Canvas& canvas, const formats::BitmapFont& font, const render::Rect& r,
-                              const std::string& label, std::uint8_t fill, std::uint8_t border) {
-        canvas.box(r.x, r.y, r.x + r.w - 1, r.y + r.h - 1, fill);
-        canvas.outline(r.x, r.y, r.x + r.w - 1, r.y + r.h - 1, border);
-        const std::int32_t width = 8 * static_cast<std::int32_t>(label.size());
-        ui::draw_text16(canvas, font, label, r.x + std::max(1, (r.w - width) / 2), r.y + (r.h - 16) / 2 + 1, kInk);
-    }
-
-    void restore_strip(WindowContext& ctx) {
-        if (strip_saved_) {
-            ctx.desktop().stack().restore(ctx.desktop().canvas(), kStripId, menu_at_.x, menu_at_.y + kMenuSize.h);
-            strip_saved_ = false;
-        }
     }
 
     void leave(WindowContext& ctx) {
@@ -292,12 +223,6 @@ private:
             case kHitDiagram:
                 open_page(ctx, static_cast<Page>(code - kHitOverview));
                 return Step::keep;
-            case kHitPatches:
-                ctx.open_legacy(LegacyWindow::rules_fixes);
-                return Step::close;
-            case kHitTweaks:
-                ctx.open_legacy(LegacyWindow::rules_tweaks);
-                return Step::close;
             default:
                 return Step::keep;
         }
@@ -954,7 +879,6 @@ private:
     render::Point menu_at_{};
     render::Point page_at_{};
     bool page_open_ = false;
-    bool strip_saved_ = false;
     bool music_ = false;
     Page page_ = Page::overview;
     int scale_ = 4;                                   // MASSSTAB: 8 = 1/8, 4 = 1/4 (the capture's default is 1/4)

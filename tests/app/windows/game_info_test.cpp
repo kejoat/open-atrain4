@@ -231,62 +231,24 @@ struct Rig {
 
 }  // namespace
 
-TEST_CASE("Spielinfo: window 5 with the remake strip below, music track 7 and the way back", "[app][ui][g11]") {
-    Rig rig("menu");
+TEST_CASE("Spielinfo: window 5 alone (no strip below it), music track 7 and the way back", "[app][ui][g11]") {
+    Rig rig("menu", true);
     Context& ctx = *rig.ctx;
     REQUIRE(rig.open_info());
     CHECK(rig.wm.modal_open());
     CHECK(ctx.services.menu_closed == 1);
     CHECK(ctx.sound.events == std::vector<std::string>{"interrupt 7"});
-    // The three buttons of window 5 (B records, grey) and the strip under it: marker field, two rule buttons.
-    CHECK(ctx.at(248 + 2, 100 + 28 + 2) == kLine);
-    CHECK(ctx.at(248 + 2, 196 + 8 + 8) == kWhite);  // marker: original rules, white field
-    CHECK(ctx.at(248, 196 + 8) == kLine);           // its border is grey
-    CHECK(ctx.at(248 + 2, 196 + 28 + 2) == kLine);  // PATCHES button
-    CHECK(ctx.at(248 + 2, 196 + 50 + 2) == kLine);  // SPIELREGELN button
-    CHECK(ctx.at(240 + 143, 196 + 75) == kInk);     // the strip's frame
+    CHECK(ctx.at(248 + 2, 100 + 28 + 2) == kLine);  // the original's buttons are there
+    for (const render::Point p : {render::Point{248, 196 + 8}, {248 + 2, 196 + 28 + 2}, {240 + 143, 196 + 75}}) {
+        CHECK(ctx.at(p.x, p.y) == kBackground);  // no marker, no PATCHES / SPIELREGELN, no frame (#92, #111)
+    }
+    ctx.click({260, 196 + 28 + 5});  // where PATCHES used to be
+    CHECK(rig.wm.modal_open());
+    CHECK(ctx.legacy.empty());
 
     rig.wm.close_top(ctx);
     CHECK(ctx.sound.events == std::vector<std::string>{"interrupt 7", "restore"});
-    CHECK(ctx.at(248 + 2, 196 + 8 + 8) == kBackground);  // strip restored
-    CHECK(ctx.at(240 + 5, 100 + 5) == kBackground);      // and window 5
-}
-
-TEST_CASE("Spielinfo: the marker turns yellow for modified rules", "[app][ui][g11]") {
-    Rig rig("marker", true);
-    REQUIRE(rig.open_info());
-    CHECK(rig.ctx->at(248, 196 + 8) == kYellow);
-}
-
-TEST_CASE("Spielinfo: a Classic run shows window 5 alone, without the strip (#92)", "[app][ui][g11]") {
-    Rig rig("classic", true);
-    rig.ctx->services.settings_.extras.classic_canvas = true;
-    REQUIRE(rig.open_info());
-    CHECK(rig.ctx->at(248 + 2, 100 + 28 + 2) == kLine);        // the original's buttons are there
-    CHECK(rig.ctx->at(248, 196 + 8) == kBackground);           // no marker, even with modified rules
-    CHECK(rig.ctx->at(248 + 2, 196 + 28 + 2) == kBackground);  // no PATCHES
-    CHECK(rig.ctx->at(240 + 143, 196 + 75) == kBackground);    // no frame
-    rig.ctx->click({260, 196 + 28 + 5});                       // where PATCHES would be
-    CHECK(rig.wm.modal_open());
-    CHECK(rig.ctx->legacy.empty());
-    rig.wm.close_top(*rig.ctx);
-    CHECK(rig.ctx->at(240 + 5, 100 + 5) == kBackground);
-}
-
-TEST_CASE("Spielinfo: PATCHES and SPIELREGELN close it and ask for the rule pages", "[app][ui][g11]") {
-    Rig rig("rules");
-    REQUIRE(rig.open_info());
-    rig.ctx->click({260, 196 + 28 + 5});
-    CHECK_FALSE(rig.wm.modal_open());
-    REQUIRE(rig.ctx->legacy.size() == 1);
-    CHECK(rig.ctx->legacy[0] == app::LegacyWindow::rules_fixes);
-    CHECK(rig.ctx->at(260, 196 + 28 + 5) == kBackground);
-
-    Rig tweaks("rules_tweaks");
-    REQUIRE(tweaks.open_info());
-    tweaks.ctx->click({260, 196 + 50 + 5});
-    REQUIRE(tweaks.ctx->legacy.size() == 1);
-    CHECK(tweaks.ctx->legacy[0] == app::LegacyWindow::rules_tweaks);
+    CHECK(ctx.at(240 + 5, 100 + 5) == kBackground);  // window 5 is gone
 }
 
 TEST_CASE("Spielinfo: Gesamtplan frame, scale buttons, thumb and the shrunk map bands (4b7c:015e)", "[app][ui][g11]") {

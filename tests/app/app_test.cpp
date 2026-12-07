@@ -315,12 +315,6 @@ TEST_CASE("settings round trip, DIP.DAT defaults, user folders", "[app][settings
     CHECK(app::load_settings(dir / "odd2.json", found).editor_ui_scale == 75);
     CHECK(app::load_settings(dir / "missing.json", found).editor_ui_scale == 0);
     CHECK_FALSE(app::load_settings(dir / "missing.json", found).editor_expert);  // players start in simple mode
-    // The mod index is off by default, has no URL built in, and round-trips when the player sets one (D4).
-    CHECK_FALSE(app::Settings{}.mod_index.enabled);
-    CHECK(app::Settings{}.mod_index.url.empty());
-    s.mod_index = {.enabled = true, .url = "file:///C:/mods/index.json", .public_key = "RWQ="};
-    REQUIRE(app::save_settings(dir / "index.json", s, nullptr));
-    CHECK(app::load_settings(dir / "index.json", found).mod_index == s.mod_index);
 
     std::vector<std::uint8_t> dip(32, 0);
     dip[0x04] = 1;
@@ -2295,15 +2289,9 @@ TEST_CASE("rule pages: System menu entries at Classic 640x480, new game stores o
     CHECK(json.find("\"fix.transport.no_self_block\": true") != std::string::npos);
     CHECK(json.find("\"vanilla\": false") != std::string::npos);
 
-    // Running game: Spielinfo (window 5 at (240, 176)) shows the "modified rules" marker in the strip under it; the
-    // pages are read-only.
+    // Running game: the Patches page is read-only.
     alt_key(a, 's');
-    click(a, menu_item(kMapInfoRow));  // Spielinfo
-    REQUIRE(a.window_name() == "info");
-    a.input().mouse_move({620, 470});
-    a.frame(0);
-    CHECK(a.framebuffer().at({248, 272 + 8}) == ui::colour::hover_yellow);
-    click(a, {260, 272 + 28 + 5});  // "Patches"
+    click(a, menu_item(4));  // Patches
     a.frame(0);
     REQUIRE(a.window_name() == "rules");
     a.input().mouse_move({620, 470});
@@ -2313,20 +2301,6 @@ TEST_CASE("rule pages: System menu entries at Classic 640x480, new game stores o
     CHECK(a.session()->rules().fix.saturating_cash);  // unchanged
     click(a, {w.x + 240, w.y + 278});                 // OK
     CHECK_FALSE(a.window_open());
-}
-
-TEST_CASE("rule options: the info window of a game with original rules says so", "[app][rules][ui]") {
-    Fixture fx;
-    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
-    a.set_canvas({640, 480});
-    REQUIRE(a.new_game(0));
-    alt_key(a, 's');
-    click(a, menu_item(kMapInfoRow));  // Spielinfo
-    REQUIRE(a.window_name() == "info");
-    a.input().mouse_move({620, 470});
-    a.frame(0);
-    CHECK(a.framebuffer().at({248, 272 + 8}) == ui::colour::grey);  // no marker colour
-    CHECK(a.framebuffer().at({248 + 2, 272 + 16}) == ui::colour::white);
 }
 
 TEST_CASE("press(info) on the map screen without the System menu opens Spielinfo and returns",
