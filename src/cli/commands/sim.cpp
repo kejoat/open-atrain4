@@ -4,7 +4,8 @@
 // Both forms take --commands <file> (a JSON player command list, oa4/save/command_json.hpp, applied at step 6 of each
 // command's tick; one line per executed command) and --journal <file> (writes the executed commands, a replay).
 // Both forms take --option <id>[=value] (repeatable; rule options of sim/rules.hpp, e.g. fix.city.growth_period or
-// tweak.monthly_payment.amount=100000); --no-tax is short for --option tweak.no_tax.
+// tweak.monthly_payment.amount=100000); --no-tax is short for --option tweak.no_tax. --modern runs with the Modern
+// game's rules (RuleOptions::modern_construction), which a journal's set_rule commands need (Classic refuses them).
 // sim run (--days N | --years N) --map <folder> --exe <_.EXE> [--data <game folder>] [--no-tax] [--trace]: new game
 // on a map or save folder with its own vehicles, stations and junctions (AT/AS/SB/AP/PB), the transport model of M6 and
 // the city / market / news model of M7, its state built by save::start_new_game like the game session's (a second new
@@ -436,13 +437,13 @@ int run(const oa4::cli::Context& ctx) {
         "       sim run (--days N | --years N) --map <folder> --exe <_.EXE> [--data <game folder>] [--no-tax] "
         "[--commands <file>] [--journal <file>] [--trace]\n"
         "       both: [--option <id>[=value]]... [--mods-dir <dir> [--enable <id>]... [--edition <id>]] "
-        "[--rng-clock game|nominal]";
+        "[--rng-clock game|nominal] [--modern]";
     std::string error;
     constexpr std::array<std::string_view, 17> kValues{
         "--days",     "--cash",   "--income",  "--loan",     "--term",     "--map",
         "--exe",      "--years",  "--data",    "--commands", "--journal",  "--option",
         "--mods-dir", "--enable", "--edition", "--editions", "--rng-clock"};
-    constexpr std::array<std::string_view, 2> kFlags{"--trace", "--no-tax"};
+    constexpr std::array<std::string_view, 3> kFlags{"--trace", "--no-tax", "--modern"};
     const auto args = oa4::cli::parse_args(ctx.args, kValues, kFlags, error);
     if (!args || args->positional.size() != 1 || args->positional[0] != "run") {
         OA4_LOG_ERROR("cli", "sim: {} ({})", error.empty() ? "expected the action 'run'" : error, kUsage);
@@ -479,6 +480,7 @@ int run(const oa4::cli::Context& ctx) {
     }
     oa4::sim::RuleOptions rules;
     rules.tweak.no_tax = args->has("--no-tax");
+    rules.modern_construction = args->has("--modern");
     for (const std::string& text : args->all("--option")) {
         std::string option_error;
         if (!oa4::sim::parse_option(rules, text, &option_error)) {
@@ -568,9 +570,10 @@ int run(const oa4::cli::Context& ctx) {
 
 const oa4::cli::Registration kRegistration{
     {.name = "sim",
-     .arguments = "run --days N [--cash X] [--income X] [--loan X --term 1..3] | (--days N | --years N) --map "
-                  "<folder> --exe <_.EXE> [--data <game folder>] [--no-tax]; both: [--commands <file>] "
-                  "[--journal <file>] [--option <id>[=value]]... [--mods-dir <dir> [--enable <id>]...] [--trace]",
+     .arguments =
+         "run --days N [--cash X] [--income X] [--loan X --term 1..3] | (--days N | --years N) --map "
+         "<folder> --exe <_.EXE> [--data <game folder>] [--no-tax]; both: [--commands <file>] "
+         "[--journal <file>] [--option <id>[=value]]... [--mods-dir <dir> [--enable <id>]...] [--modern] [--trace]",
      .summary = "run the simulation (synthetic economy, or a real map with vehicles, city growth, stock market and "
                 "news) and print a daily or yearly summary",
      .run = &run}};

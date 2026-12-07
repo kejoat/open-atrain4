@@ -2,13 +2,19 @@
 // dispatch and replay determinism.
 #include "oa4/sim/commands/command.hpp"
 
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
+#include <format>
+#include <limits>
 #include <set>
 #include <string>
+#include <utility>
+#include <variant>
 #include <vector>
 
 #include "build_test_util.hpp"
 #include "oa4/save/command_json.hpp"
+#include "oa4/save/sidecar.hpp"
 #include "oa4/sim/bank.hpp"
 #include "oa4/sim/commands/execute.hpp"
 #include "oa4/sim/simulation.hpp"
@@ -73,7 +79,9 @@ std::vector<Command> samples() {
         StationRename{.bus = 1, .station = 7, .name = make_name_text("RATHAUS")},
         BuildingReplace{.tool = 13, .variant = 2, .group = 0, .storeys = 0, .x = 9, .ys = 4, .view_level = 15},
         BuildingDemolish{.x = 12, .ys = -3, .view_level = 9},
-        PortalBuild{.x = 127, .y = 51, .level = 4, .remove = 1}};
+        PortalBuild{.x = 127, .y = 51, .level = 4, .remove = 1},
+
+        make_set_rule("tweak.higher_loan_limit.percent", 150)};
 }
 
 }  // namespace
@@ -549,4 +557,240 @@ TEST_CASE("determinism: the same command list gives the same state; the journal 
     }
     (void)replay.sim.run_ticks(kTicks);
     CHECK(replay.bytes() == a.bytes());
+}
+
+// --- set_rule (issue #148): rule changes of a running Modern game are player commands ---
+
+TEST_CASE("set_rule: option keys, record, JSON with the option's id", "[sim][cmd][rules]") {
+    // Every option has its own key, and the key finds it again.
+    std::set<std::int32_t> keys;
+    for (const OptionInfo& o : option_catalogue()) {
+        CAPTURE(o.id);
+        CHECK(keys.insert(option_key(o.id)).second);
+        CHECK(find_option_key(option_key(o.id)) == &o);
+    }
+    CHECK(find_option_key(option_key("tweak.no_such_rule")) == nullptr);
+    const SetRule c = make_set_rule("tweak.no_tax", 1);
+    CHECK(to_string(c) == "set_rule option=tweak.no_tax value=1");
+    CHECK(to_string(SetRule{.option = 7, .value = 0}) == "set_rule option=7 value=0");
+    // Journals name the option by id; the integer key is read too.
+    const oa4::save::Json json = oa4::save::commands_to_json(std::vector<Issued>{{.tick = 9, .command = c}});
+    CHECK(json.dump().find("\"option\": \"tweak.no_tax\"") != std::string::npos);
+    const auto back = oa4::save::parse_commands(json.dump());
+    REQUIRE(back.size() == 1);
+    CHECK(to_record(back[0].command) == to_record(Command{c}));
+    const auto by_key = oa4::save::parse_commands(
+        std::format(R"([{{"tick": 1, "cmd": "set_rule", "option": {}, "value": 1}}])", option_key("tweak.no_tax")));
+    REQUIRE(by_key.size() == 1);
+    CHECK(std::get<SetRule>(by_key[0].command).option == c.option);
+    CHECK_THROWS(oa4::save::parse_commands(R"([{"tick": 1, "cmd": "set_rule", "option": "tweak.nope", "value": 1}])"));
+    CHECK_THROWS(oa4::save::parse_commands(R"([{"tick": 1, "cmd": "loan_take", "amount": "tweak.no_tax"}])"));
+    // Mods do not get it: the rules stay the player's choice.
+    const auto mods = mod_command_names();
+    CHECK(std::ranges::find(mods, SetRule::kName) == mods.end());
+    CHECK(mods.size() + 1 == command_names().size());
+}
+
+TEST_CASE("set_rule: refusals and what a change reaches", "[sim][cmd][rules]") {
+    Fixture f;
+    f.rules.modern_construction = true;
+    Target t = f.target();
+    t.edit_rules = &f.rules;
+    f.net.rules = f.rules;
+    // Classic keeps its rules; without options to edit (the editor) the command is unavailable.
+    f.rules.modern_construction = false;
+    CHECK(apply(make_set_rule("tweak.no_tax", 1), t).reason == Reason::rules_classic);
+    f.rules.modern_construction = true;
+    CHECK(apply(make_set_rule("tweak.no_tax", 1), f.target()).reason == Reason::unavailable);
+    CHECK(apply(SetRule{.option = 12345, .value = 1}, t).reason == Reason::unknown_option);
+    CHECK(apply(make_set_rule("tweak.no_tax", 2), t).reason == Reason::option_value);
+    CHECK(apply(make_set_rule("tweak.loan_limit_percent", 1), t).reason == Reason::unknown_option);
+    CHECK(apply(make_set_rule("tweak.higher_loan_limit.percent", 0), t).reason == Reason::option_value);
+    CHECK(apply(make_set_rule("tweak.higher_loan_limit.percent", 1001), t).reason == Reason::option_value);
+    CHECK(apply(make_set_rule("tweak.no_tax", 0), t).reason == Reason::no_effect);  // already off
+    // The options a running game never changes, with the lock in Result::code; a number follows its switch.
+    for (const auto& [id, lock] : {std::pair{"tweak.start_capital", RuleLock::new_game_only},
+                                   std::pair{"tweak.start_capital.amount", RuleLock::new_game_only},
+                                   std::pair{"tweak.real_time_rng", RuleLock::random_source},
+                                   std::pair{"fix.market.stock_base_prices", RuleLock::price_base}}) {
+        CAPTURE(id);
+        const OptionInfo& info = *find_option(id);
+        const Result r = apply(make_set_rule(id, info.is_switch() ? 1 : info.max), t);
+        CHECK(r.reason == Reason::rule_locked);
+        CHECK(r.code == static_cast<std::int32_t>(lock));
+    }
+    CHECK(f.rules == RuleOptions{.modern_construction = true});  // nothing changed
+    // A change acts at once: the simulation's options, the network's copy, the money limits.
+    REQUIRE(apply(make_set_rule("tweak.higher_cash_cap", 1), t).ok());
+    CHECK(f.rules.tweak.higher_cash_cap);
+    CHECK(f.net.rules.tweak.higher_cash_cap);
+    CHECK(f.state.limits.cash_max == std::numeric_limits<std::int32_t>::max());
+    CHECK(f.state.limits.saturate_all);
+    REQUIRE(apply(make_set_rule("tweak.higher_loan_limit.percent", 250), t).ok());
+    CHECK(f.rules.tweak.loan_limit_percent == 250);
+    // validate() works on a copy of the options too.
+    CHECK(validate(make_set_rule("fix.economy.saturating_cash", 1), t).ok());
+    CHECK_FALSE(f.rules.fix.saturating_cash);
+    CHECK_FALSE(f.net.rules.fix.saturating_cash);
+}
+
+TEST_CASE("set_rule: locks that depend on the game's state", "[sim][cmd][rules]") {
+    Fixture f;
+    f.rules.modern_construction = true;
+    f.net.rules = f.rules;
+    Target t = f.target();
+    t.edit_rules = &f.rules;
+    const auto lock_of = [&](std::string_view id, std::int32_t v) { return rule_lock(make_set_rule(id, v), t); };
+    // Money: switching a cap off is refused while the money is above the lower cap; on is always fine.
+    REQUIRE(apply(make_set_rule("tweak.cash_64bit", 1), t).ok());
+    REQUIRE(apply(make_set_rule("tweak.higher_cash_cap", 1), t).ok());
+    f.state.cash = 3'000'000'000;  // beyond the i32 range: only 64-bit money holds it
+    CHECK(lock_of("tweak.cash_64bit", 0) == RuleLock::money_over_cap);
+    const Result off = apply(make_set_rule("tweak.cash_64bit", 0), t);
+    CHECK(off.reason == Reason::rule_locked);
+    CHECK(off.code == static_cast<std::int32_t>(RuleLock::money_over_cap));
+    CHECK(f.rules.tweak.cash_64bit);
+    f.state.cash = 100;
+    f.state.aktiva[3] = 5'000'000'000;  // a wide balance-sheet value alone locks it too
+    CHECK(lock_of("tweak.cash_64bit", 0) == RuleLock::money_over_cap);
+    f.state.aktiva[3] = 0;
+    f.state.cash = 2'100'000'000;  // fits the i32 field and the higher cap, not economy.cash.max
+    CHECK(lock_of("tweak.cash_64bit", 0) == RuleLock::none);
+    REQUIRE(apply(make_set_rule("tweak.cash_64bit", 0), t).ok());
+    CHECK(lock_of("tweak.higher_cash_cap", 0) == RuleLock::money_over_cap);
+    CHECK(lock_of("fix.economy.saturating_cash", 1) == RuleLock::none);  // other rules leave the cap alone
+    f.state.cash = 1'000;
+    CHECK(lock_of("tweak.higher_cash_cap", 0) == RuleLock::none);
+    // Super Project cost: not while a project is picked but not accepted.
+    f.state.super_projects[1].state = 0;
+    f.state.super_projects[1].level = 3;
+    CHECK(lock_of("fix.construction.super_project_cost", 1) == RuleLock::project_planned);
+    f.state.super_projects[1].state = 1;  // accepted: the cost is booked, the lines are history
+    CHECK(lock_of("fix.construction.super_project_cost", 1) == RuleLock::none);
+    // Unlimited catalogue: on at any time; off only while the catalogue fits DB.DAT.
+    REQUIRE(apply(make_set_rule("tweak.unlimited_catalogue", 1), t).ok());
+    CHECK(f.net.map.unlimited_catalogue);
+    CHECK(lock_of("tweak.unlimited_catalogue", 0) == RuleLock::none);
+    f.net.map.db.resize(f.net.map.db.size() + static_cast<std::size_t>(tr::kDbLevels),
+                        tr::kNoSprite);  // row 512 exists
+    REQUIRE(f.net.map.extended());
+    CHECK(lock_of("tweak.unlimited_catalogue", 0) == RuleLock::catalogue_extended);
+    CHECK(apply(make_set_rule("tweak.unlimited_catalogue", 0), t).reason == Reason::rule_locked);
+    CHECK(f.net.map.unlimited_catalogue);
+}
+
+namespace {
+
+// The run of `scenario()` with two rule changes mid-game (issue #148): the higher loan limit lets the second loan
+// through that the original's limit refuses; the locked start capital is refused and journaled as well.
+std::vector<Issued> rule_scenario() {
+    std::vector<Issued> out = scenario();
+    out.push_back({.tick = 1'000, .free = false, .command = make_set_rule("tweak.higher_loan_limit", 1)});
+    out.push_back({.tick = 1'000, .free = false, .command = make_set_rule("tweak.start_capital", 1)});
+    out.push_back({.tick = 1'200, .free = false, .command = LoanTake{.amount = 600'000, .term = 2}});
+    std::ranges::stable_sort(out, {}, &Issued::tick);
+    return out;
+}
+
+std::vector<std::uint8_t> state_bytes(Fixture& f, Simulation& sim) {
+    f.state = sim.state();
+    auto out = f.snapshot();
+    out.push_back(static_cast<std::uint8_t>(sim.rng().action_counter()));
+    const std::uint32_t rng = sim.rng().state();
+    for (int k = 0; k < 4; ++k) {
+        out.push_back(static_cast<std::uint8_t>((rng >> (8 * k)) & 0xFFU));
+    }
+    for (const std::string& o : active_options(sim.rules())) {
+        out.insert(out.end(), o.begin(), o.end());
+    }
+    return out;
+}
+
+// A game saved at `saved`'s current tick and loaded again: state, generator, network and city copied, the options
+// through the save's JSON form (OPENA4.JSON "options") and the Modern flag set by the game, like GameSession's load.
+struct Loaded {
+    Fixture f;
+    tr::TransportWorld world{f.net};
+    Simulation sim;
+    explicit Loaded(Run& saved)
+        : sim{saved.sim.state(), world, saved.sim.rng(),
+              oa4::save::options_from_json(
+                  oa4::save::Json::parse(oa4::save::options_to_json(saved.sim.rules()).dump()))} {
+        f.net = saved.f.net;
+        f.c = saved.f.c;
+        f.c.net = &f.net;
+        sim.set_modern_construction(true);
+        sim.attach(&f.net, &f.c);
+        f.c.rng = &sim.rng();
+    }
+};
+
+}  // namespace
+
+TEST_CASE("set_rule: a mid-game rule change replays bit-exactly, also after a save and a load", "[sim][cmd][rules]") {
+    constexpr std::uint64_t kTicks = 3'000;
+    constexpr std::uint64_t kSaveAt = 1'100;
+    const std::vector<Issued> list = rule_scenario();
+    Run a;
+    a.sim.set_modern_construction(true);
+    for (const Issued& i : list) {
+        REQUIRE(a.sim.schedule(i));
+    }
+    (void)a.sim.run_ticks(kSaveAt);
+    CHECK(a.sim.rules().tweak.higher_loan_limit);
+    CHECK_FALSE(a.sim.rules().tweak.start_capital);
+    Loaded loaded(a);
+    (void)a.sim.run_ticks(kTicks - kSaveAt);
+    // The reasons of the rule changes and of the second loan, in execution order.
+    const auto reasons = [](Simulation& sim) {
+        std::vector<Reason> out;
+        for (const Simulation::Executed& e : sim.take_results()) {
+            const auto* loan = std::get_if<LoanTake>(&e.issued.command);
+            if (std::holds_alternative<SetRule>(e.issued.command) || (loan != nullptr && loan->amount == 600'000)) {
+                out.push_back(e.result.reason);
+            }
+        }
+        return out;
+    };
+    CHECK(reasons(a.sim) == std::vector<Reason>{Reason::none, Reason::rule_locked, Reason::none});
+    CHECK(a.sim.journal().size() == list.size());  // refused commands are journaled too
+    const auto expect = state_bytes(a.f, a.sim);
+
+    // The same list again, and its journal through JSON, give the same state.
+    Run b;
+    b.sim.set_modern_construction(true);
+    for (const Issued& i : list) {
+        REQUIRE(b.sim.schedule(i));
+    }
+    (void)b.sim.run_ticks(kTicks);
+    CHECK(state_bytes(b.f, b.sim) == expect);
+    Run replay;
+    replay.sim.set_modern_construction(true);
+    for (const Issued& i : oa4::save::parse_commands(oa4::save::commands_to_json(a.sim.journal()).dump())) {
+        REQUIRE(replay.sim.schedule(i));
+    }
+    (void)replay.sim.run_ticks(kTicks);
+    CHECK(state_bytes(replay.f, replay.sim) == expect);
+    CHECK(replay.sim.journal().size() == a.sim.journal().size());
+
+    // The game saved after the change and loaded again: the rest of the journal gives the same state.
+    for (const Issued& i : a.sim.journal()) {
+        if (i.tick >= kSaveAt) {
+            REQUIRE(loaded.sim.schedule({.tick = i.tick - kSaveAt, .free = i.free, .command = i.command}));
+        }
+    }
+    (void)loaded.sim.run_ticks(kTicks - kSaveAt);
+    CHECK(state_bytes(loaded.f, loaded.sim) == expect);
+
+    // Without the rule change the second loan is over the original's limit: the change made the difference.
+    Run vanilla;
+    vanilla.sim.set_modern_construction(true);
+    for (const Issued& i : list) {
+        if (!std::holds_alternative<SetRule>(i.command)) {
+            REQUIRE(vanilla.sim.schedule(i));
+        }
+    }
+    (void)vanilla.sim.run_ticks(kTicks);
+    CHECK(reasons(vanilla.sim) == std::vector<Reason>{Reason::over_limit});
+    CHECK(vanilla.sim.state().loans < a.sim.state().loans);
 }

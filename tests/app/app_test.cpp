@@ -15,6 +15,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "../formats/accred_writer.hpp"
@@ -2451,28 +2452,39 @@ TEST_CASE("rule pages: the look of Optionen, EIN / AUS, ALLES EIN / AUS, new gam
     REQUIRE(a.window_name() == "rules");
     CHECK(a.rule_window()->button_box(app::RuleWindow::kAllOn).w == 0);
     const std::string hash = a.session()->rules_hash();
+    const std::size_t journaled = a.session()->simulation().journal().size();
     click(a, rule_at(a, "fix.economy.saturating_cash", 2));
     CHECK_FALSE(a.session()->rules().fix.saturating_cash);  // AUS: the running game follows
     CHECK(a.session()->rules_hash() != hash);
     CHECK(a.settings().rules.fix.saturating_cash);  // the next new game's choice stays
+    // ... through a set_rule command in the journal (replays carry it), one per change.
+    const auto& journal = a.session()->simulation().journal();
+    REQUIRE(journal.size() == journaled + 1);
+    const auto* sent = std::get_if<sim::cmd::SetRule>(&journal.back().command);
+    REQUIRE(sent != nullptr);
+    CHECK(sent->option == sim::option_key("fix.economy.saturating_cash"));
+    CHECK(sent->value == 0);
+    click(a, rule_at(a, "fix.economy.saturating_cash", 2));  // AUS again: no change, no command
+    CHECK(a.session()->simulation().journal().size() == journaled + 1);
     click(a, rule_at(a, "fix.economy.saturating_cash", 1));
     CHECK(a.session()->rules().fix.saturating_cash);
     CHECK(a.session()->rules_hash() == hash);
+    CHECK(a.session()->simulation().journal().size() == journaled + 2);
     click(a, rule_button(a, app::RuleWindow::kOk));
     CHECK_FALSE(a.window_open());
 }
 
 TEST_CASE("rule pages in a running game: locked rules are dimmed, take no clicks and say why (#148)",
           "[app][rules][ui]") {
-    // Every option has a decision; a number follows its switch; exactly these change only for a new game.
-    const std::array<std::string_view, 5> locked{"tweak.start_capital", "tweak.real_time_rng",
-                                                 "tweak.unlimited_catalogue", "fix.construction.super_project_cost",
+    // Every option has a decision; a number follows its switch; exactly these never change in a running game (the
+    // `unless_*` ones depend on the game's state, cmd::rule_lock).
+    const std::array<std::string_view, 3> locked{"tweak.start_capital", "tweak.real_time_rng",
                                                  "fix.market.stock_base_prices"};
     for (const sim::OptionInfo& o : sim::option_catalogue()) {
         CAPTURE(o.id);
         const std::string_view sw = o.is_switch() ? o.id : o.parent;
         const bool expect = std::ranges::find(locked, sw) != locked.end();
-        CHECK((sim::option_mid_game(o.id) != sim::MidGame::allowed) == expect);
+        CHECK(sim::mid_game_locked(sim::option_mid_game(o.id)) == expect);
         CHECK(sim::mid_game_note(sim::option_mid_game(o.id)).starts_with(expect ? "no: " : "yes"));
     }
     Fixture fx;
@@ -2510,6 +2522,26 @@ TEST_CASE("rule pages in a running game: locked rules are dimmed, take no clicks
     click(a, rule_at(a, "tweak.no_tax", 1));
     CHECK(a.session()->rules().tweak.no_tax);
     CHECK_FALSE(a.new_game_rules().tweak.no_tax);  // the next new game's choice is not touched
+    // A lock of the game's state (#148): 64-bit money on is free; off is locked while the money needs it.
+    click(a, rule_at(a, "tweak.cash_64bit", 1));
+    REQUIRE(a.session()->rules().tweak.cash_64bit);
+    a.session()->state().cash = 3'000'000'000;
+    a.input().mouse_move(rule_at(a, "tweak.no_tax", 0));  // the page redraws when the hovered rule changes
+    a.frame(0);
+    a.input().mouse_move(rule_at(a, "tweak.cash_64bit", 0));
+    a.frame(0);
+    CHECK(a.rule_window()->rows()[rule_row(a, "tweak.cash_64bit")].locked);
+    const std::vector<std::string> money = a.rule_window()->legend();
+    REQUIRE(money.size() > 2);
+    CHECK(money[1].starts_with(app::to_small_text(app::text(app::Text::rule_locked, a.language())).substr(0, 20)));
+    const std::size_t journaled = a.session()->simulation().journal().size();
+    click(a, rule_at(a, "tweak.cash_64bit", 2));
+    CHECK(a.session()->rules().tweak.cash_64bit);
+    CHECK(a.session()->simulation().journal().size() == journaled);  // a locked rule sends nothing
+    a.session()->state().cash = 1'000;
+    a.input().mouse_move(rule_at(a, "tweak.no_tax", 0));
+    a.frame(0);
+    CHECK_FALSE(a.rule_window()->rows()[rule_row(a, "tweak.cash_64bit")].locked);
     // The legend says why, right below the rule's name.
     a.input().mouse_move(rule_at(a, "tweak.start_capital", 0));
     a.frame(0);
@@ -2721,7 +2753,7 @@ TEST_CASE("rule pages: the rule-changing extras are on the tweaks page, also in 
     CHECK(build_over->label == "hBERBAUEN (SHIFT)");
     running.activate(*build_over);
     CHECK(extras.build_over);
-    running.activate(*row_of(running_rows, "tweak.unlimited_catalogue"));  // locked in a running game (#148)
+    running.activate(*row_of(running_rows, "tweak.real_time_rng"));  // locked in a running game (#148)
     CHECK(opts.vanilla());
     running.activate(*row_of(running_rows, "tweak.no_tax"));  // may change mid-game
     CHECK(opts.tweak.no_tax);

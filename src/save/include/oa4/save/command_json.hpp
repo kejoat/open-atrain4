@@ -6,6 +6,8 @@
 //                 {"tick": 400, "free": true, "cmd": "track_drag", "tool": 0, "x": 40, "ys": 34, ...}]}
 //
 // A bare array of entries is accepted too. Fields left out keep the command's defaults; "free" defaults to false.
+// set_rule writes its option as the id ({"cmd": "set_rule", "option": "tweak.no_tax", "value": 1}); the reader takes
+// the id (an unknown one is an error) or the integer key.
 
 #include <span>
 #include <string>

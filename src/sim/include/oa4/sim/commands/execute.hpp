@@ -34,6 +34,9 @@ struct Target {
     transport::Network* net = nullptr;
     city::City* city = nullptr;
     Controls* controls = nullptr;
+    // The running game's options that set_rule changes (the Simulation's; usually the same object as `rules`). Null
+    // (the editor, economy-only tools): set_rule is refused as unavailable.
+    RuleOptions* edit_rules = nullptr;
 };
 
 enum class Reason : std::uint8_t {
@@ -85,6 +88,11 @@ enum class Reason : std::uint8_t {
     // schedule windows (transport.md 4.10)
     no_effect,         // the button does nothing in this state (empty row, no other platform, same station)
     schedule_refused,  // message (0x17 / 0x1A, 0x7F + error) or (.., 0x84): router or list rebuild failed
+    // set_rule (issue #148); no_effect = the option has that value already
+    rules_classic,   // a Classic game keeps the rules it started with, as the original does
+    unknown_option,  // no option has the command's key
+    option_value,    // a switch's value is not 0 / 1, a number's is outside its range
+    rule_locked,     // the option cannot change now; Result::code = the RuleLock
 };
 [[nodiscard]] std::string_view reason_name(Reason r) noexcept;
 
@@ -101,6 +109,21 @@ struct Result {
     [[nodiscard]] bool ok() const noexcept { return reason == Reason::none; }
     bool operator==(const Result&) const = default;
 };
+
+// Why a running game cannot take set_rule `c` now (issue #148; docs/modding/rules.md "Changing rules in a running
+// game"). Checks the option's MidGame class and the states its `unless_*` classes name; not the Classic test, the key
+// or the value (run() refuses those first).
+enum class RuleLock : std::uint8_t {
+    none,
+    new_game_only,       // sim::MidGame::new_game_only
+    random_source,       // MidGame::random_source
+    price_base,          // MidGame::price_base
+    catalogue_extended,  // unlimited catalogue off while more than 511 stacks are in use (transport::MapLayers)
+    project_planned,     // super_project_cost while a Super Project is picked but not accepted (state 0, level >= 0)
+    money_over_cap,      // the change lowers the cash cap below the money held, or ends 64-bit money that needs it
+};
+[[nodiscard]] RuleLock rule_lock(const SetRule& c, const Target& t);
+[[nodiscard]] std::string_view rule_lock_name(RuleLock l) noexcept;
 
 // Executes `c` (step 6 of the tick). Refusals change nothing unless the original changes something on that path
 // (documented quirks: a station whose record fails keeps the booking). Logs the command and result at DEBUG.

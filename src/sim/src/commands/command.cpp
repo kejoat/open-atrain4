@@ -5,6 +5,8 @@
 #include <limits>
 #include <type_traits>
 
+#include "oa4/sim/rules.hpp"
+
 namespace oa4::sim::cmd {
 
 SetName make_set_name(bool company, std::string_view name) {
@@ -46,6 +48,10 @@ std::string name_text(const NameText& n) {
         out.push_back(static_cast<char>((static_cast<std::uint32_t>(n.text[i / 4]) >> (8U * (i % 4))) & 0xFFU));
     }
     return out;
+}
+
+SetRule make_set_rule(std::string_view id, std::int32_t value) noexcept {
+    return {.option = option_key(id), .value = value};
 }
 
 namespace {
@@ -113,6 +119,11 @@ std::string_view name(const Command& c) noexcept {
 }
 
 std::string to_string(const Command& c) {
+    if (const auto* rule = std::get_if<SetRule>(&c)) {
+        const OptionInfo* info = find_option_key(rule->option);
+        return info != nullptr ? std::format("{} option={} value={}", SetRule::kName, info->id, rule->value)
+                               : std::format("{} option={} value={}", SetRule::kName, rule->option, rule->value);
+    }
     const CommandRecord r = to_record(c);
     std::string s = r.name;
     for (const auto& [key, value] : r.fields) {
@@ -132,6 +143,12 @@ std::optional<Command> from_record(const CommandRecord& r, std::string& error) {
 
 std::vector<std::string_view> command_names() {
     return names(std::make_index_sequence<std::variant_size_v<Command>>{});
+}
+
+std::vector<std::string_view> mod_command_names() {
+    std::vector<std::string_view> out = command_names();
+    std::erase(out, SetRule::kName);
+    return out;
 }
 
 }  // namespace oa4::sim::cmd

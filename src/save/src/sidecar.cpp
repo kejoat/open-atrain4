@@ -403,10 +403,6 @@ namespace {
 
 constexpr std::int64_t kWideBound = 2 * sim::kCashMax64;  // aktiva and capital: cash plus the i32 asset values
 
-bool outside_i32(std::int64_t v) noexcept {
-    return v != sim::clamp_i32(v);
-}
-
 Json wide_array(std::span<const std::int64_t> values) {
     Json out = Json::array();
     for (const std::int64_t v : values) {
@@ -470,12 +466,7 @@ private:
 }  // namespace
 
 Json money64_to_json(const sim::GameState& s) {
-    bool wide = outside_i32(s.cash) || outside_i32(s.min_cash) || outside_i32(s.profit);
-    for (const auto& row : s.cash_hist) {
-        wide = wide || std::ranges::any_of(row, outside_i32);
-    }
-    wide = wide || std::ranges::any_of(s.aktiva, outside_i32) || std::ranges::any_of(s.capital, outside_i32);
-    if (!wide) {
+    if (s.money_fits_i32()) {
         return {};
     }
     Json out = Json::object();

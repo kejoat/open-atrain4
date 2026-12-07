@@ -41,26 +41,37 @@ rules in a running game* below; issue #148, replacing owner decision D2's read-o
 ### Changing rules in a running game
 
 Decided per option from the code (issue #148; `sim::option_mid_game()`, column *In a running game* of the catalogue
-below). An option may change while a game runs when the code reads it each time it acts and keeps nothing derived from
-it: the bookings, upkeep, valuations, movement, growth, market and news rules read the switch at the moment they act,
-so a change applies from the next booking, step or week on. Five options change only for a new game; in a running game
-the Patches / Spielregeln pages draw them dimmed (every other pixel in the window's colour, the chosen button still
-green), take no clicks on them and say why in the legend:
+below). In a running **Modern** game the Patches / Spielregeln pages change the game's options; a **Classic** game
+keeps the rules it started with, as the original does (every rule is dimmed there). An option may change when the code
+reads it each time it acts and keeps nothing derived from it: the bookings, upkeep, valuations, movement, growth, market
+and news rules read the switch at the moment they act, so a change applies from the next booking, step or week on.
 
-| Option | Why not in a running game |
-|---|---|
-| `tweak.start_capital` (and its amount) | read only by the new-game set-up (`economy::start_new_game`); a running game has started already |
-| `tweak.real_time_rng` | the random source is chosen once when the simulation is set up (`Simulation`'s constructor) |
-| `tweak.unlimited_catalogue` | the map layers are read with it and a save is written in its format; switching it off with more than 511 stacks would break the save |
-| `fix.construction.super_project_cost` | a picked Super Project stores its cost lines in the width of the moment (`project_pick`), ACCEPT charges in the width of its own moment: a switch in between mixes both |
-| `fix.market.stock_base_prices` | the daily prices move around the base prices it selects; a switch makes every price jump |
+Every change is a **player command** `set_rule` (`oa4/sim/commands/command.hpp`): the page sends one command per option
+whose value changed, executed at once like the other windows' commands and written to the replay journal, so a replay,
+a bug report's journal and a save → load → replay give the same game bit for bit. The command carries the option's
+stable key (`sim::option_key`, FNV-1a of the id); its JSON form names the id: `{"tick": 3000, "cmd": "set_rule",
+"option": "tweak.no_tax", "value": 1}`. It is refused (and changes nothing) with `rules_classic` (Classic),
+`unknown_option`, `option_value` (a switch not 0 / 1, a number outside its range), `no_effect` (the value is set
+already) or `rule_locked`, whose `code` is the `cmd::RuleLock`. Mods cannot send it (`oa4.commands` has no
+`set_rule`): the rules stay the player's choice. A locked rule is drawn dimmed (every other pixel in the window's
+colour, the chosen button still green), takes no clicks and the legend says why:
 
-A change in a running game goes to the simulation and the transport / city rules at once
-(`GameSession::set_rule_options`), the effective rules hash follows and the game counts as changed since its last save;
-the save then stores the new options. The next new game's choice (`"rules"` in `openA4.json`) is not touched. Such a
-change is not recorded in the replay journal: a replay runs with the options it starts with. The rule-changing remake
-extras are app settings and switch in a running game as before. No option of the general Optionen window changes the
-simulation (they are display, sound and input settings), so none of them has this problem.
+| Option | In a running game | Why |
+|---|---|---|
+| `tweak.start_capital` (and its amount) | never (`new_game_only`) | read only by the new-game set-up (`economy::start_new_game`); a running game has started already |
+| `tweak.real_time_rng` | never (`random_source`) | the random source is chosen once when the simulation is set up; a replay needs one source from the start |
+| `fix.market.stock_base_prices` | never (`price_base`) | the daily prices move around the base prices it selects; a switch makes every price jump (a free profit) |
+| `tweak.unlimited_catalogue` | on at any time; off only while the catalogue fits DB.DAT (`catalogue_extended`) | with more than 511 stacks the map no longer fits the original's DB.DAT and the save would need the extension |
+| `fix.construction.super_project_cost` | not while a Super Project is picked but not accepted (`project_planned`) | the pick stores its cost lines in the width of its moment (`project_pick`), ACCEPT charges in the width of its own: a switch in between mixes both. Once accepted (or before a pick) it may change |
+| `tweak.cash_64bit`, `tweak.higher_cash_cap` | on at any time; off only while the money fits the lower cap (`money_over_cap`) | switching off lowers the cash cap (or ends 64-bit money): cash above the new cap, or a balance-sheet value outside the i32 range, would be cut |
+
+The money lock holds for every change that lowers `RuleOptions::cash_max()` below the cash held. A change reaches the
+simulation, the transport / city rules and the money limits at once; the effective rules hash follows and the game
+counts as changed since its last save, whose `OPENA4.JSON` then stores the new options. The next new game's choice
+(`"rules"` in `openA4.json`) is not touched. `openA4-cli sim run --modern` replays a journal with `set_rule` commands
+(without it the run is Classic and refuses them). The rule-changing remake extras are app settings and switch in a
+running game as before. No option of the general Optionen window changes the simulation (they are display, sound and
+input settings), so none of them has this problem.
 
 Quirks that are not options, and why:
 
@@ -210,7 +221,7 @@ rule catalogue version 2, 1482 keys
 | `fix.construction.drag_price_overflow` | fix | transport.md 3.8.2, 8.13 | the track drag price multiplies the steps in 32 bits (no 16-bit wrap on very long drags) | yes |
 | `fix.construction.slope_price` | fix | transport.md 3.8.3, 8.12 | the slope tool tests the full price for affordability, not a quarter of it | yes |
 | `fix.construction.station_price` | fix | transport.md 3.8.4b, 8.23 | the station / bus-stop tool tests the full price and refunds it when the record cannot be created | yes |
-| `fix.construction.super_project_cost` | fix | super-projects.md 4.4, 8.2 | the Super Project cost lines and their sum are not cut to 16 bits: ACCEPT charges the real (positive) price instead of crediting a wrapped negative total | no: a planned Super Project keeps cost lines computed with it |
+| `fix.construction.super_project_cost` | fix | super-projects.md 4.4, 8.2 | the Super Project cost lines and their sum are not cut to 16 bits: ACCEPT charges the real (positive) price instead of crediting a wrapped negative total | yes, unless a Super Project is picked but not accepted |
 | `fix.city.growth_period` | fix | city-and-market.md 1.2, 1.11.1 | the growth site index runs 0..99 without the idle slot 100 | yes |
 | `fix.city.jitter_range_check` | fix | city-and-market.md 1.3, 1.11.2 | a growth candidate pushed off the map by the jitter is rejected | yes |
 | `fix.city.all_building_types` | fix | city-and-market.md 1.3, 1.4, 1.11.4 | growth can draw type entry 7, the 0xF8 business buildings and the +2 variants | yes |
@@ -237,15 +248,15 @@ rule catalogue version 2, 1482 keys
 | `tweak.start_capital.amount` | number 1..1000000000 (with `tweak.start_capital`) | economy.md 12, 13.3 | start cash in units of 10 DM | no: acts only when a new game starts |
 | `tweak.higher_loan_limit` | tweak | economy.md 9.2, 13.3 | the loan limit is AKTIVA x percent / 100 - loans instead of x 7 / 10 | yes |
 | `tweak.higher_loan_limit.percent` | number 1..1000 (with `tweak.higher_loan_limit`) | economy.md 9.2 | percent of AKTIVA | yes |
-| `tweak.real_time_rng` | tweak | rng.md; ADR 0014 | random numbers use the original's real-time term (BIOS clock) instead of the nominal clock: runs are not reproducible | no: the random source is chosen when the game is set up |
+| `tweak.real_time_rng` | tweak | rng.md; ADR 0014 | random numbers use the original's real-time term (BIOS clock) instead of the nominal clock: runs are not reproducible | no: the random source is fixed for the whole run |
 | `tweak.full_share_volume` | tweak | city-and-market.md 4.5 | weekly share volumes are 4-9 % of the shares (32-bit product); in a slump the outside investor then buys about three times as many A-IV shares: buy A-IV shares regularly, otherwise a hostile takeover threatens | yes |
-| `tweak.unlimited_catalogue` | tweak | saves.md 8, 13; map-editor.md E7 | the cell catalogue grows beyond 511 stacks and its counts are recounted; a map or save that uses more is written in the remake-only extension, which the original lists as an empty slot | no: the map's catalogue and the save format depend on it |
+| `tweak.unlimited_catalogue` | tweak | saves.md 8, 13; map-editor.md E7 | the cell catalogue grows beyond 511 stacks and its counts are recounted; a map or save that uses more is written in the remake-only extension, which the original lists as an empty slot | yes; off only while the catalogue fits 511 stacks |
 | `tweak.no_win` | tweak | economy.md 11 | reaching economy.win_cash (19 bn DM) no longer wins the game; the cash milestones still run; money adds saturate | yes |
 | `tweak.no_bankruptcy` | tweak | economy.md 11 | cash <= 0 no longer loses the game: cash may stay negative down to economy.cash.min (-10 bn DM); the bank and the affordability tests still refuse; money adds saturate | yes |
 | `tweak.no_takeover` | tweak | economy.md 11; city-and-market.md 4.5, 7 | an outside majority of A-IV shares shows the takeover warning instead of news 0x17 and no longer loses the game; money adds saturate | yes |
 | `tweak.no_year_limit` | tweak | economy.md 11; main-loop.md | the calendar stays at year 999 instead of rolling over to year 1 (which loses the game); months and seasons go on and dates after 999 (loan due dates) move one year closer every new year; money adds saturate | yes |
-| `tweak.higher_cash_cap` | tweak | economy.md 2, 11 | cash is capped at 2,147,483,647 units (21.47 bn DM, the 32-bit maximum, still 14 digits with commas) instead of 2,000,000,000; money adds saturate | yes |
-| `tweak.cash_64bit` | tweak | economy.md 2, 11; saves.md 14 | cash is 64-bit and capped at 999,999,999,999,999 units (about 10,000 trillion DM): the full value is kept in the save's OPENA4.JSON, AV.DAT holds it clamped to 2,147,483,647; money fields abbreviate what does not fit (12,345 MRD / 12,345 BN); overrides tweak.higher_cash_cap; money adds saturate | yes |
+| `tweak.higher_cash_cap` | tweak | economy.md 2, 11 | cash is capped at 2,147,483,647 units (21.47 bn DM, the 32-bit maximum, still 14 digits with commas) instead of 2,000,000,000; money adds saturate | yes; off only while the money fits the lower cap |
+| `tweak.cash_64bit` | tweak | economy.md 2, 11; saves.md 14 | cash is 64-bit and capped at 999,999,999,999,999 units (about 10,000 trillion DM): the full value is kept in the save's OPENA4.JSON, AV.DAT holds it clamped to 2,147,483,647; money fields abbreviate what does not fit (12,345 MRD / 12,345 BN); overrides tweak.higher_cash_cap; money adds saturate | yes; off only while the money fits the lower cap |
 | `tweak.player_portals` | tweak | transport.md 4.5a | Modern only: rail track laid to the map edge can be opened as a map-edge portal for a one-time fee (base fee + city size class x class fee); the rail tool's remove mode takes a portal away. A game that built one is marked remake-only | yes |
 | `tweak.player_portals.amount` | number 0..100000000 (with `tweak.player_portals`) | transport.md 4.5a | fixed part of the one-time fee in units of 10 DM | yes |
 | `tweak.player_portals.class.amount` | number 0..100000000 (with `tweak.player_portals`) | transport.md 4.5a | fee per city size class (DS:0x1674, 0..4) in units of 10 DM | yes |

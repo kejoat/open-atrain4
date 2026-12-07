@@ -171,18 +171,27 @@ struct OptionInfo {
 [[nodiscard]] const OptionInfo* find_option(std::string_view id) noexcept;
 
 // Whether an option may change while a game runs (issue #148, decided from the code; docs/modding/rules.md "Changing
-// rules in a running game"). A number follows its switch. Everything not `allowed` is changed only for a new game.
+// rules in a running game"). A number follows its switch. A running Modern game changes options only through the
+// player command set_rule (commands/command.hpp), whose refusals (cmd::rule_lock) also check the `unless_*` states.
 enum class MidGame : std::uint8_t {
     allowed,          // read each time it acts, nothing derived from it is kept
     new_game_only,    // acts only when a new game starts (tweak.start_capital)
-    random_source,    // the random source is chosen when the simulation is set up (tweak.real_time_rng)
-    saved_data,       // the map's catalogue and the save format depend on it (tweak.unlimited_catalogue)
-    planned_project,  // a planned Super Project keeps cost lines computed with it (fix.construction.super_project_cost)
+    random_source,    // the random source is fixed for the whole run, a replay needs it from the start (real_time_rng)
     price_base,       // the share prices move around the base prices it picks (fix.market.stock_base_prices)
+    unless_extended,  // tweak.unlimited_catalogue: on at any time, off only while the catalogue fits DB.DAT
+    unless_planned,   // fix.construction.super_project_cost: not while a Super Project is picked but not accepted
+    unless_over_cap,  // tweak.cash_64bit, tweak.higher_cash_cap: off only while the money fits the lower cap
 };
 [[nodiscard]] MidGame option_mid_game(std::string_view id) noexcept;
-// One line for the generated catalogue: "yes" or "no: <reason>".
+// True for the options a running game never changes (new_game_only, random_source, price_base).
+[[nodiscard]] bool mid_game_locked(MidGame m) noexcept;
+// One line for the generated catalogue: "yes", "yes, unless <state>" or "no: <reason>".
 [[nodiscard]] std::string_view mid_game_note(MidGame m) noexcept;
+// Stable 32-bit key of an option id (FNV-1a of the id): the set_rule command carries it, so a command stays
+// integer-only and its meaning does not depend on the catalogue's order. find_option_key: nullptr for a key no option
+// has.
+[[nodiscard]] std::int32_t option_key(std::string_view id) noexcept;
+[[nodiscard]] const OptionInfo* find_option_key(std::int32_t key) noexcept;
 
 [[nodiscard]] bool option_flag(const RuleOptions& options, const OptionInfo& info);
 [[nodiscard]] std::int32_t option_number(const RuleOptions& options, const OptionInfo& info);

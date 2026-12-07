@@ -706,12 +706,18 @@ after an intended change, copy the `determinism.actual` that a failing run write
 over the expected file. Rules for mod authors: [`modding/scripting.md`](modding/scripting.md).
 
 Player commands (`src/sim/include/oa4/sim/commands`, M8.0) can be replayed from a JSON list: `openA4-cli sim run
---days N [--map <folder> --exe <_.EXE>] --commands <file> [--journal <file>]` applies every command at step 6 of its
+--days N [--map <folder> --exe <_.EXE>] [--modern] --commands <file> [--journal <file>]` applies every command at step 6 of its
 tick, prints one `cmd tick ...` line per command with its result (reason, the original's message, amount booked) and
 writes the executed commands to the journal, which replays the run bit-exactly. Format (`oa4/save/command_json.hpp`):
 `{"format": "openA4-commands", "version": 1, "commands": [{"tick": 2818, "cmd": "loan_take", "amount": 100000,
 "term": 1}, ...]}`; fields left out keep their defaults, `"free": true` marks an editor command (no cost, no booking).
-CTest runs `cli.sim-commands` on `tests/cli/sim_commands.json` (synthetic economy, no game data).
+The commands are the player's actions of the windows and tools (bank, vehicles, schedules, construction, buildings,
+land, shares, subsidiaries, Super Projects, names, speed / pause / fast forward / view level, the window openings with
+a simulation effect; `cmd::command_names()`) plus `set_rule`, a rule option changed in a running Modern game (issue
+#148; `{"cmd": "set_rule", "option": "tweak.no_tax", "value": 1}`, refusals in
+[`modding/rules.md`](modding/rules.md#changing-rules-in-a-running-game)); `--modern` runs with the Modern game's rules,
+which `set_rule` needs (a Classic run refuses it). CTest runs `cli.sim-commands` on `tests/cli/sim_commands.json`
+(synthetic economy, no game data; with `--modern` and two `set_rule` lines, one accepted, one locked).
 
 The construction commands (track drag, slope, station / bus-stop tool, station stage; `docs/spec/transport.md` 3.8)
 are compared with the original routines by a local oracle script that runs them in an emulator on the player's own

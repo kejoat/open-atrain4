@@ -473,7 +473,7 @@ private:
             if (const ApiEntry* e = find_api("oa4.commands.<name>"); e == nullptr || (e->contexts & bit) == 0) {
                 add("unknown-api", line, std::format("`oa4.commands` does not exist in the {} context", context_name));
             } else if (chain.size() > 2) {
-                const auto names = sim::cmd::command_names();
+                const auto names = sim::cmd::mod_command_names();
                 if (std::ranges::find(names, chain[2]) == names.end()) {
                     add("unknown-command", line, std::format("`{}` is not a player command", chain[2]));
                 }

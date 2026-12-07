@@ -266,16 +266,23 @@ MidGame option_mid_game(std::string_view id) noexcept {
     if (id == "tweak.real_time_rng") {
         return MidGame::random_source;  // Simulation's constructor picks the random source once
     }
-    if (id == "tweak.unlimited_catalogue") {
-        return MidGame::saved_data;  // the map layers are read with it and a save is written in its format
-    }
-    if (id == "fix.construction.super_project_cost") {
-        return MidGame::planned_project;  // project_pick stores cost lines in its width, ACCEPT charges in it
-    }
     if (id == "fix.market.stock_base_prices") {
         return MidGame::price_base;  // the daily prices move around the base it picks: a switch makes them jump
     }
+    if (id == "tweak.unlimited_catalogue") {
+        return MidGame::unless_extended;  // off with more than 511 stacks would leave a map DB.DAT cannot hold
+    }
+    if (id == "fix.construction.super_project_cost") {
+        return MidGame::unless_planned;  // project_pick stores cost lines in its width, ACCEPT charges in its own
+    }
+    if (id == "tweak.cash_64bit" || id == "tweak.higher_cash_cap") {
+        return MidGame::unless_over_cap;  // off lowers the cash cap: money above it would be cut
+    }
     return MidGame::allowed;
+}
+
+bool mid_game_locked(MidGame m) noexcept {
+    return m == MidGame::new_game_only || m == MidGame::random_source || m == MidGame::price_base;
 }
 
 std::string_view mid_game_note(MidGame m) noexcept {
@@ -285,15 +292,31 @@ std::string_view mid_game_note(MidGame m) noexcept {
         case MidGame::new_game_only:
             return "no: acts only when a new game starts";
         case MidGame::random_source:
-            return "no: the random source is chosen when the game is set up";
-        case MidGame::saved_data:
-            return "no: the map's catalogue and the save format depend on it";
-        case MidGame::planned_project:
-            return "no: a planned Super Project keeps cost lines computed with it";
+            return "no: the random source is fixed for the whole run";
         case MidGame::price_base:
             return "no: the share prices would jump to the other base prices";
+        case MidGame::unless_extended:
+            return "yes; off only while the catalogue fits 511 stacks";
+        case MidGame::unless_planned:
+            return "yes, unless a Super Project is picked but not accepted";
+        case MidGame::unless_over_cap:
+            return "yes; off only while the money fits the lower cap";
     }
     return "no";
+}
+
+std::int32_t option_key(std::string_view id) noexcept {
+    std::uint32_t h = 2'166'136'261U;  // FNV-1a, 32 bits
+    for (const char c : id) {
+        h ^= static_cast<std::uint8_t>(c);
+        h *= 16'777'619U;
+    }
+    return static_cast<std::int32_t>(h);
+}
+
+const OptionInfo* find_option_key(std::int32_t key) noexcept {
+    const auto it = std::ranges::find_if(kCatalogue, [key](const OptionInfo& o) { return option_key(o.id) == key; });
+    return it == kCatalogue.end() ? nullptr : &*it;
 }
 
 bool option_flag(const RuleOptions& options, const OptionInfo& info) {

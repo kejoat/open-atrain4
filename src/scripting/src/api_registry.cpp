@@ -205,7 +205,7 @@ std::string api_markdown() {
         "missing fields keep the default shown). An unknown command or field is an error; whether the command "
         "succeeds is decided when it runs, with the game's own messages.\n\n"
         "| Command | Fields (default) |\n|---|---|\n";
-    for (const std::string_view name : sim::cmd::command_names()) {
+    for (const std::string_view name : sim::cmd::mod_command_names()) {
         std::string error;
         const auto command = sim::cmd::from_record({.name = std::string(name), .fields = {}}, error);
         std::string fields;

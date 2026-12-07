@@ -8,6 +8,7 @@
 #include <fstream>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -2791,6 +2792,25 @@ void GameApp::open_rules(RuleMode mode) {
     Extras* extras = settings_.extras.classic_canvas ? nullptr : &settings_.extras;
     rules_page_ = std::make_unique<RulePage>(running ? rules_view_ : new_rules_, language(), running, mode,
                                              running ? nullptr : &new_fixes_profile_, extras);
+    if (running) {
+        // #148: a rule is locked when set_rule to another value would be refused now (Classic, its class, the state).
+        rules_page_->set_lock_check([this](const sim::OptionInfo& info) -> std::optional<Text> {
+            if (!session_) {
+                return std::nullopt;
+            }
+            const sim::RuleOptions& now = session_->rules();
+            if (!now.modern_construction) {
+                return Text::rule_lock_classic;
+            }
+            std::int32_t other = 0;
+            if (info.is_switch()) {
+                other = sim::option_flag(now, info) ? 0 : 1;
+            } else {
+                other = sim::option_number(now, info) == info.min ? info.max : info.min;
+            }
+            return rule_lock_text(session_->simulation().rule_lock(sim::cmd::make_set_rule(info.id, other)));
+        });
+    }
     rules_window_ = std::make_unique<RuleWindow>(*rules_page_);
     OA4_LOG_INFO("app", "{} page, {}", mode == RuleMode::fixes ? "bug fixes" : "gameplay tweaks",
                  running ? "running game (locked rules dimmed)" : "new game");
@@ -2849,10 +2869,24 @@ ModalWindow GameApp::rules_window() {
 // The choice becomes the default of the next run (openA4.json), not part of any save.
 void GameApp::rules_remember() {
     if (rules_page_->read_only()) {
-        // A running game (#148): the rules that may change mid-game act at once; the page cannot touch the others.
-        const sim::RuleOptions& now = session_ ? session_->rules() : rules_view_;
-        if (session_ && (rules_view_.fix != now.fix || rules_view_.tweak != now.tweak)) {
-            session_->set_rule_options(rules_view_);
+        // A running game (#148): every changed option becomes a set_rule command (journaled, so replays carry it); the
+        // view then shows what the game took, so a refused change springs back.
+        if (!session_) {
+            return;
+        }
+        const sim::RuleOptions before = session_->rules();
+        bool changed = false;
+        for (const sim::OptionInfo& info : sim::option_catalogue()) {
+            const auto value = [&info](const sim::RuleOptions& r) {
+                return info.is_switch() ? std::int32_t{sim::option_flag(r, info) ? 1 : 0} : sim::option_number(r, info);
+            };
+            if (value(rules_view_) != value(before)) {
+                changed = session_->change_rule(info, value(rules_view_)).ok() || changed;
+            }
+        }
+        rules_view_.fix = session_->rules().fix;
+        rules_view_.tweak = session_->rules().tweak;
+        if (changed) {
             saved_ticks_ = std::numeric_limits<std::uint64_t>::max();  // the game changed since its last save
         }
         return;

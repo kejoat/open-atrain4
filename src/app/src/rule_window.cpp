@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <memory>
+#include <optional>
 #include <span>
 #include <utility>
 
@@ -66,42 +67,29 @@ std::int32_t small_width(std::string_view s) {
     return w;
 }
 
-// Why a running game's rule is locked (#148), wrapped to the legend's width; empty for a rule that may change.
-std::vector<std::string> lock_lines(std::string_view id, Language lang) {
-    Text reason = Text::rule_lock_new_game;
-    switch (sim::option_mid_game(id)) {
-        case sim::MidGame::allowed:
-            return {};
-        case sim::MidGame::new_game_only:
-            break;
-        case sim::MidGame::random_source:
-            reason = Text::rule_lock_random;
-            break;
-        case sim::MidGame::saved_data:
-            reason = Text::rule_lock_saved;
-            break;
-        case sim::MidGame::planned_project:
-            reason = Text::rule_lock_project;
-            break;
-        case sim::MidGame::price_base:
-            reason = Text::rule_lock_prices;
-            break;
-    }
+// Every reason a running game's rule can be locked for (#148): the legend makes room for the longest.
+constexpr std::array kLockReasons{Text::rule_lock_new_game, Text::rule_lock_random, Text::rule_lock_saved,
+                                  Text::rule_lock_project,  Text::rule_lock_prices, Text::rule_lock_money,
+                                  Text::rule_lock_classic};
+
+// Why a running game's rule is locked (#148), wrapped to the legend's width.
+std::vector<std::string> lock_lines(Text reason, Language lang) {
     return wrap_text(to_small_text(text(Text::rule_locked, lang) + " " + text(reason, lang)), kLegendColumns);
 }
 
 // The description lines of option `id` (title `label`, game encoding): its name (with the new-game note), why it is
-// locked when `locked` (#148), then the ORIGINAL / FIX or TWEAK paragraphs wrapped to the legend's width, without blank
-// lines.
-std::vector<std::string> describe_option(std::string_view id, std::string_view label, Language lang, bool locked) {
+// locked when `lock` has a reason (#148), then the ORIGINAL / FIX or TWEAK paragraphs wrapped to the legend's width,
+// without blank lines.
+std::vector<std::string> describe_option(std::string_view id, std::string_view label, Language lang,
+                                         std::optional<Text> lock) {
     std::vector<std::string> out;
     std::string title = to_small_text(label);
     if (rule_acts_at_new_game_only(id)) {
         title += " - " + to_small_text(text(Text::rule_new_game_only, lang));
     }
     out.push_back(std::move(title));
-    if (locked) {
-        for (std::string& line : lock_lines(id, lang)) {
+    if (lock) {
+        for (std::string& line : lock_lines(*lock, lang)) {
             out.push_back(std::move(line));
         }
     }
@@ -190,12 +178,14 @@ std::size_t RuleWindow::legend_capacity() {
                 // A value field's description can follow the note that a typed value was clamped; a running game's
                 // locked rule says why (#148).
                 const std::size_t note = info.is_switch() ? 0 : 1;
-                most = std::max(most,
-                                describe_option(info.id, rule_option_label(info.id, lang), lang, true).size() + note);
+                for (const Text reason : kLockReasons) {
+                    most = std::max(
+                        most, describe_option(info.id, rule_option_label(info.id, lang), lang, reason).size() + note);
+                }
             }
             for (const std::string_view id :
                  {kExtraAutoConnect, kExtraStationRails, kExtraProjectMap, kExtraBuildOver, kExtraSpBuildOver}) {
-                most = std::max(most, describe_option(id, rule_option_label(id, lang), lang, false).size());
+                most = std::max(most, describe_option(id, rule_option_label(id, lang), lang, std::nullopt).size());
             }
             // Nothing under the mouse: page hint, fixes profile, usage, badge note, keys.
             const std::size_t usage =
@@ -388,7 +378,8 @@ void RuleWindow::pin(int row) {
 
 std::vector<std::string> RuleWindow::describe(int row) const {
     const RuleRow& r = rows_[static_cast<std::size_t>(row)];
-    return describe_option(r.id, r.label, page_->language(), r.locked);
+    const std::optional<Text> lock = r.locked && r.info != nullptr ? page_->lock_reason(*r.info) : std::nullopt;
+    return describe_option(r.id, r.label, page_->language(), lock);
 }
 
 std::vector<std::string> RuleWindow::legend() const {

@@ -744,14 +744,22 @@ sim::Outcome GameSession::tick() {
     return sim_->tick();
 }
 
-void GameSession::set_rule_options(const sim::RuleOptions& rules) {
-    sim_->set_options(rules.fix, rules.tweak);
+sim::cmd::Result GameSession::change_rule(const sim::OptionInfo& info, std::int32_t value) {
+    const sim::cmd::SetRule command = sim::cmd::make_set_rule(info.id, value);
+    const sim::cmd::Result r = sim_->execute_now(command);
+    if (!r.ok()) {
+        OA4_LOG_WARN("app", "rule option {} = {} refused in the running game: {} (lock {})", info.id, value,
+                     sim::cmd::reason_name(r.reason),
+                     sim::cmd::rule_lock_name(static_cast<sim::cmd::RuleLock>(r.code)));
+        return r;
+    }
     if (rule_set_) {
         rules_hash_ = rule_set_->hash(sim_->rules());
     }
     const std::vector<std::string> active = sim::active_options(sim_->rules());
-    OA4_LOG_INFO("app", "rule options of the running game changed: {} active, rules hash {}", active.size(),
-                 rules_hash_);
+    OA4_LOG_INFO("app", "rule option {} = {} in the running game (tick {}): {} active, rules hash {}", info.id, value,
+                 sim_->ticks(), active.size(), rules_hash_);
+    return r;
 }
 
 sim::Events GameSession::take_events() {

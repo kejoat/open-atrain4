@@ -844,8 +844,51 @@ void RulePage::activate(const RuleRow& row) {
     }
 }
 
-bool RulePage::locked(const sim::OptionInfo& info) const noexcept {
-    return read_only_ && sim::option_mid_game(info.id) != sim::MidGame::allowed;
+std::optional<Text> rule_lock_text(sim::MidGame m) noexcept {
+    switch (m) {
+        case sim::MidGame::new_game_only:
+            return Text::rule_lock_new_game;
+        case sim::MidGame::random_source:
+            return Text::rule_lock_random;
+        case sim::MidGame::price_base:
+            return Text::rule_lock_prices;
+        case sim::MidGame::allowed:
+        case sim::MidGame::unless_extended:  // the state decides (RuleLock)
+        case sim::MidGame::unless_planned:
+        case sim::MidGame::unless_over_cap:
+            break;
+    }
+    return std::nullopt;
+}
+
+std::optional<Text> rule_lock_text(sim::cmd::RuleLock l) noexcept {
+    switch (l) {
+        case sim::cmd::RuleLock::none:
+            break;
+        case sim::cmd::RuleLock::new_game_only:
+            return Text::rule_lock_new_game;
+        case sim::cmd::RuleLock::random_source:
+            return Text::rule_lock_random;
+        case sim::cmd::RuleLock::price_base:
+            return Text::rule_lock_prices;
+        case sim::cmd::RuleLock::catalogue_extended:
+            return Text::rule_lock_saved;
+        case sim::cmd::RuleLock::project_planned:
+            return Text::rule_lock_project;
+        case sim::cmd::RuleLock::money_over_cap:
+            return Text::rule_lock_money;
+    }
+    return std::nullopt;
+}
+
+std::optional<Text> RulePage::lock_reason(const sim::OptionInfo& info) const {
+    if (!read_only_) {
+        return std::nullopt;
+    }
+    if (lock_check_) {
+        return lock_check_(info);
+    }
+    return rule_lock_text(sim::option_mid_game(info.id));
 }
 
 bool RulePage::key(char c) {

@@ -6,10 +6,16 @@
 
 #include "oa4/core/log.hpp"
 #include "oa4/formats/error.hpp"
+#include "oa4/sim/rules.hpp"
 
 namespace oa4::save {
 namespace {
 constexpr std::int64_t kNotInt = std::numeric_limits<std::int64_t>::min();
+
+// set_rule names its option by id in JSON (readable journals); the command itself carries sim::option_key(id).
+bool is_rule_option(std::string_view command, std::string_view key) noexcept {
+    return command == sim::cmd::SetRule::kName && key == "option";
+}
 }  // namespace
 
 Json commands_to_json(std::span<const sim::cmd::Issued> commands) {
@@ -23,7 +29,9 @@ Json commands_to_json(std::span<const sim::cmd::Issued> commands) {
         const sim::cmd::CommandRecord r = sim::cmd::to_record(c.command);
         entry.set("cmd", Json::string(r.name));
         for (const auto& [key, value] : r.fields) {
-            entry.set(key, Json::number(value));
+            const sim::OptionInfo* option =
+                is_rule_option(r.name, key) ? sim::find_option_key(static_cast<std::int32_t>(value)) : nullptr;
+            entry.set(key, option != nullptr ? Json::string(std::string(option->id)) : Json::number(value));
         }
         list.push_back(std::move(entry));
     }
@@ -88,6 +96,14 @@ std::vector<sim::cmd::Issued> commands_from_json(const Json& json) {
             }
             if (v.kind() == Json::Kind::boolean) {
                 r.fields.emplace_back(key, v.as_bool() ? 1 : 0);
+                continue;
+            }
+            if (v.kind() == Json::Kind::string && is_rule_option(r.name, key)) {
+                if (sim::find_option(v.as_string()) == nullptr) {
+                    throw formats::FormatError(
+                        std::format("command {} ({}): unknown rule option '{}'", i, r.name, v.as_string()));
+                }
+                r.fields.emplace_back(key, sim::option_key(v.as_string()));
                 continue;
             }
             if (v.kind() != Json::Kind::number || v.as_int(kNotInt) == kNotInt) {

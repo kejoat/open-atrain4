@@ -492,7 +492,7 @@ TEST_CASE("Lua API reference: every function, value and hook has an entry", "[sc
             CHECK(md.find(std::format("| `{}` |", h.name)) != std::string::npos);
         }
     }
-    for (const std::string_view name : sim::cmd::command_names()) {
+    for (const std::string_view name : sim::cmd::mod_command_names()) {
         CHECK(md.find(std::format("| `{}` |", name)) != std::string::npos);
     }
     CHECK(scripting::api_text().find("oa4.economy.book") != std::string::npos);

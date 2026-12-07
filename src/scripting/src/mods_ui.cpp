@@ -267,7 +267,7 @@ CallResult ModsUi::add_mod(ModInfo info, std::string_view main) {
         api["ui"] = ui;
 
         sol::table commands = state.create_table();
-        for (const std::string_view name : sim::cmd::command_names()) {
+        for (const std::string_view name : sim::cmd::mod_command_names()) {
             commands.set_function(name, [self, mp, cmd = std::string(name)](const sol::object& fields) {
                 if (self->call_commands_ >= kMaxCommandsPerCall) {
                     throw std::invalid_argument(

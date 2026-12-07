@@ -632,7 +632,7 @@ Result from_building(const city::BuildingResult& r, city::City& c, GameState& st
 // at the Network copy and at a copy of the generator (no trace).
 class TargetCopy {
 public:
-    explicit TargetCopy(const Target& t) : state_(*t.state) {
+    explicit TargetCopy(const Target& t) : state_(*t.state), rules_(*t.rules) {
         if (t.net != nullptr) {
             net_.emplace(*t.net);
         }
@@ -648,11 +648,13 @@ public:
         if (t.controls != nullptr) {
             controls_ = *t.controls;
         }
+        // set_rule changes the copied options; the others read them as before.
         target_ = Target{.state = &state_,
-                         .rules = t.rules,
+                         .rules = &rules_,
                          .net = net_ ? &*net_ : nullptr,
                          .city = city_ ? &*city_ : nullptr,
-                         .controls = t.controls != nullptr ? &controls_ : nullptr};
+                         .controls = t.controls != nullptr ? &controls_ : nullptr,
+                         .edit_rules = t.edit_rules != nullptr ? &rules_ : nullptr};
     }
     TargetCopy(const TargetCopy&) = delete;
     TargetCopy& operator=(const TargetCopy&) = delete;
@@ -663,6 +665,7 @@ public:
 
 private:
     GameState state_;
+    RuleOptions rules_;
     std::optional<tr::Network> net_;
     std::optional<city::City> city_;
     Rng rng_;
@@ -1202,6 +1205,60 @@ Result run(const SuperProjectOpen& c, const Target& t, bool /*free*/) {
     return out;
 }
 
+// set_rule (issue #148): the option's value now and the options after the change.
+const OptionInfo* rule_info(const SetRule& c) noexcept {
+    return find_option_key(c.option);
+}
+
+bool rule_value_ok(const OptionInfo& info, std::int32_t v) noexcept {
+    return info.is_switch() ? flag(v) : v >= info.min && v <= info.max;
+}
+
+std::int32_t rule_value(const RuleOptions& r, const OptionInfo& info) {
+    return info.is_switch() ? (option_flag(r, info) ? 1 : 0) : option_number(r, info);
+}
+
+void set_rule_value(RuleOptions& r, const OptionInfo& info, std::int32_t v) {
+    if (info.is_switch()) {
+        info.flag(r) = v != 0;
+    } else {
+        info.number(r) = v;
+    }
+}
+
+Result run(const SetRule& c, const Target& t, bool /*free*/) {
+    if (!t.rules->modern_construction) {
+        return refuse(Reason::rules_classic);
+    }
+    const OptionInfo* info = rule_info(c);
+    if (info == nullptr) {
+        return refuse(Reason::unknown_option);
+    }
+    if (!rule_value_ok(*info, c.value)) {
+        return refuse(Reason::option_value);
+    }
+    const std::int32_t before = rule_value(*t.rules, *info);
+    if (before == c.value) {
+        return refuse(Reason::no_effect);
+    }
+    if (const RuleLock lock = rule_lock(c, t); lock != RuleLock::none) {
+        Result out = refuse(Reason::rule_locked);
+        out.code = static_cast<std::int32_t>(lock);
+        return out;
+    }
+    RuleOptions& r = *t.edit_rules;
+    set_rule_value(r, *info, c.value);
+    if (t.net != nullptr) {
+        t.net->rules.fix = r.fix;  // the transport and city rules read the options there
+        t.net->rules.tweak = r.tweak;
+        t.net->map.unlimited_catalogue = r.tweak.unlimited_catalogue;
+    }
+    economy::apply_rule_limits(*t.state, r);  // the cash cap and the saturating adds follow at once
+    OA4_LOG_INFO("cmd", "rule option {} = {} (was {}) at {}-{}-{} {}:{:03}", info->id, c.value, before, t.state->year,
+                 t.state->month, t.state->day, t.state->hour, t.state->sub_tick);
+    return {};
+}
+
 // What each command needs besides the GameState.
 template <class T>
 constexpr bool kNeedsNet =
@@ -1226,7 +1283,8 @@ Result dispatch(const Command& c, const Target& t, bool free) {
         [&](const auto& v) -> Result {
             using T = std::remove_cvref_t<decltype(v)>;
             if ((kNeedsNet<T> && t.net == nullptr) || (kNeedsCity<T> && t.city == nullptr) ||
-                (kNeedsControls<T> && t.controls == nullptr)) {
+                (kNeedsControls<T> && t.controls == nullptr) ||
+                (std::is_same_v<T, SetRule> && t.edit_rules == nullptr)) {
                 return refuse(Reason::unavailable);
             }
             return run(v, t, free);
@@ -1340,6 +1398,76 @@ std::string_view reason_name(Reason r) noexcept {
             return "schedule_refused";
         case Reason::no_ground:
             return "no_ground";
+        case Reason::rules_classic:
+            return "rules_classic";
+        case Reason::unknown_option:
+            return "unknown_option";
+        case Reason::option_value:
+            return "option_value";
+        case Reason::rule_locked:
+            return "rule_locked";
+    }
+    return "unknown";
+}
+
+RuleLock rule_lock(const SetRule& c, const Target& t) {
+    const OptionInfo* info = rule_info(c);
+    if (info == nullptr || t.rules == nullptr || t.state == nullptr) {
+        return RuleLock::none;  // run() refuses these with their own reasons
+    }
+    RuleOptions after = *t.rules;
+    if (rule_value_ok(*info, c.value)) {
+        set_rule_value(after, *info, c.value);
+    }
+    const GameState& s = *t.state;
+    switch (option_mid_game(info->id)) {
+        case MidGame::allowed:
+            break;
+        case MidGame::new_game_only:
+            return RuleLock::new_game_only;
+        case MidGame::random_source:
+            return RuleLock::random_source;
+        case MidGame::price_base:
+            return RuleLock::price_base;
+        case MidGame::unless_extended:
+            if (!after.tweak.unlimited_catalogue && t.net != nullptr && t.net->map.extended()) {
+                return RuleLock::catalogue_extended;
+            }
+            break;
+        case MidGame::unless_planned:
+            if (std::ranges::any_of(s.super_projects,
+                                    [](const SuperProject& p) { return p.state == 0 && p.level >= 0; })) {
+                return RuleLock::project_planned;
+            }
+            break;
+        case MidGame::unless_over_cap:
+            break;  // the money test below covers every option
+    }
+    // No change may cut money: a lower cash cap below the cash held, or the end of 64-bit money that needs it.
+    const RuleOptions& now = *t.rules;
+    const bool lower_cap = after.cash_max() < now.cash_max() && s.cash > after.cash_max();
+    if (lower_cap || (now.tweak.cash_64bit && !after.tweak.cash_64bit && !s.money_fits_i32())) {
+        return RuleLock::money_over_cap;
+    }
+    return RuleLock::none;
+}
+
+std::string_view rule_lock_name(RuleLock l) noexcept {
+    switch (l) {
+        case RuleLock::none:
+            return "none";
+        case RuleLock::new_game_only:
+            return "new_game_only";
+        case RuleLock::random_source:
+            return "random_source";
+        case RuleLock::price_base:
+            return "price_base";
+        case RuleLock::catalogue_extended:
+            return "catalogue_extended";
+        case RuleLock::project_planned:
+            return "project_planned";
+        case RuleLock::money_over_cap:
+            return "money_over_cap";
     }
     return "unknown";
 }

@@ -208,7 +208,7 @@ others, or one that does not fit, is rejected and logged, and the original text 
 | `fixes_profile_none` | PROFILE: NO FIXES | caption |
 | `fixes_profile_custom` | PROFILE: CUSTOM | caption |
 | `rules_hint_new` | APPLIES TO THE NEXT NEW GAME | caption |
-| `rules_hint_running` | RUNNING GAME: GREYED RULES ONLY FOR A NEW GAME | caption |
+| `rules_hint_running` | RUNNING GAME: GREYED RULES ARE LOCKED | caption |
 | `all_off` | ALL OFF | caption |
 | `modified_rules` | MODIFIED RULES | caption |
 | `original_rules` | ORIGINAL RULES | caption |
@@ -243,11 +243,11 @@ others, or one that does not fit, is rejected and logged, and the original text 
 | `rule_new_game_only` | NEW GAME | caption |
 | `rules_legend_usage` | POINT AT A RULE TO SEE ITS DESCRIPTION HERE; CLICK ITS TITLE TO PIN IT. | caption |
 | `rules_badge_note` | ACTS ONLY WHEN A NEW GAME STARTS | caption |
-| `rule_locked` | LOCKED IN A RUNNING GAME, CHANGED ONLY FOR A NEW GAME: | caption |
+| `rule_locked` | LOCKED IN THE RUNNING GAME: | caption |
 | `rule_lock_new_game` | IT ACTS ONLY WHEN A NEW GAME STARTS. | caption |
-| `rule_lock_random` | THE RANDOM SOURCE IS CHOSEN WHEN THE GAME IS SET UP. | caption |
-| `rule_lock_saved` | THE MAP AND THE SAVE DEPEND ON IT. | caption |
-| `rule_lock_project` | A PLANNED SUPER PROJECT WOULD KEEP COST LINES OF THE OLD WAY. | caption |
+| `rule_lock_random` | THE RANDOM SOURCE HOLDS FOR THE WHOLE GAME, OR NO REPLAY WOULD MATCH. | caption |
+| `rule_lock_saved` | THE CATALOGUE HOLDS MORE THAN 511 STACKS: WITHOUT THIS RULE THE MAP NO LONGER FITS THE ORIGINAL FORMAT. | caption |
+| `rule_lock_project` | A SUPER PROJECT IS PICKED BUT NOT ACCEPTED: ITS COSTS FOLLOW THE CURRENT RULE. | caption |
 | `rule_lock_prices` | THE SHARE PRICES WOULD JUMP TO THE OTHER BASE PRICES. | caption |
 | `picture_format` | PICTURE FORMAT | caption |
 | `better_pictures` | BETTER PICTURES | caption |
@@ -257,6 +257,8 @@ others, or one that does not fit, is rejected and logged, and the original text 
 | `portal_cost` | COST: %1 | caption |
 | `answer_yes` | YES | caption |
 | `answer_no` | NO | caption |
+| `rule_lock_money` | THE MONEY IS ABOVE THE CAP WITHOUT THIS RULE: SWITCHING IT OFF WOULD CUT IT. | caption |
+| `rule_lock_classic` | CLASSIC: AS IN THE ORIGINAL, THE RULES HOLD FOR THE WHOLE GAME. | caption |
 
 </details>
 

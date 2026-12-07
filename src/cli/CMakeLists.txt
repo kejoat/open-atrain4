@@ -26,10 +26,10 @@ if(OPENA4_BUILD_TESTS)
     # Player commands from a JSON list (synthetic economy run, no game data): the loan before 9:00 is refused, the one
     # at 9:00 is taken, the early repayment refused; the journal is written.
     add_test(NAME cli.sim-commands
-             COMMAND openA4-cli sim run --days 2 --commands "${PROJECT_SOURCE_DIR}/tests/cli/sim_commands.json"
+             COMMAND openA4-cli sim run --days 2 --modern --commands "${PROJECT_SOURCE_DIR}/tests/cli/sim_commands.json"
                      --journal "${CMAKE_CURRENT_BINARY_DIR}/sim-commands-journal.json")
     set_tests_properties(cli.sim-commands PROPERTIES TIMEOUT 120
-        PASS_REGULAR_EXPRESSION "cmd tick 2818 [^;]*loan_take amount=100000 term=1 -> ok.*loan_repay slot=0 -> no_early_repayment")
+        PASS_REGULAR_EXPRESSION "cmd tick 2818 [^;]*loan_take amount=100000 term=1 -> ok.*loan_repay slot=0 -> no_early_repayment.*set_rule option=tweak.no_tax value=1 -> ok.*set_rule option=tweak.start_capital value=1 -> rule_locked")
     # Editor scripts (M9.13 tooling): a script on the blank template is applied and saved; a refused line saves nothing.
     add_test(NAME cli.map-edit
              COMMAND openA4-cli map edit --blank --profile 3 --script "${PROJECT_SOURCE_DIR}/tests/cli/map_edit.jsonl"

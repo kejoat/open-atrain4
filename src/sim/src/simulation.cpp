@@ -39,15 +39,6 @@ void Simulation::set_modern_construction(bool on) noexcept {
     }
 }
 
-void Simulation::set_options(const FixOptions& fix, const TweakOptions& tweak) {
-    rules_.fix = fix;
-    rules_.tweak = tweak;
-    if (net_ != nullptr) {
-        net_->rules.fix = fix;  // the transport and city rules read the options there
-        net_->rules.tweak = tweak;
-    }
-}
-
 void Simulation::attach(transport::Network* net, city::City* city) noexcept {
     net_ = net;
     city_ = city;
@@ -59,7 +50,12 @@ void Simulation::attach(transport::Network* net, city::City* city) noexcept {
 
 cmd::Target Simulation::target() noexcept {
     economy::apply_rule_limits(state_, rules_);  // the state may have been replaced since the last tick (a load)
-    return {.state = &state_, .rules = &rules_, .net = net_, .city = city_, .controls = &controls_};
+    return {
+        .state = &state_, .rules = &rules_, .net = net_, .city = city_, .controls = &controls_, .edit_rules = &rules_};
+}
+
+cmd::RuleLock Simulation::rule_lock(const cmd::SetRule& c) {
+    return cmd::rule_lock(c, target());
 }
 
 void Simulation::submit(const cmd::Command& command, bool free) {

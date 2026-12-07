@@ -281,6 +281,9 @@ struct GameState {
 
     // Returns a description of the first violated invariant (date ranges, array indices), nullopt if consistent.
     [[nodiscard]] std::optional<std::string> validate() const;
+    // True when every 64-bit money value (cash, min_cash, cash_hist, aktiva, capital, profit) fits its i32 AV field:
+    // always without tweak.cash_64bit; the save then needs no "money64" object.
+    [[nodiscard]] bool money_fits_i32() const noexcept;
 };
 
 // Days in a month incl. the leap rule (year & 3 == 0, no century rule); month 1..12.

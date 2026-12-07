@@ -599,16 +599,32 @@ struct SetViewLevel {  // the active map window's level: town growth's cell_free
     }
 };
 
+// Spielregeln / Patches page of a running Modern game (issue #148): one rule option (sim/rules.hpp) to a new value,
+// acting from this step on. Refused in Classic, for an unknown option or value, for an option a running game never
+// changes and while the game's state forbids the change (cmd::rule_lock). Not offered to mods (mod_command_names).
+struct SetRule {
+    static constexpr std::string_view kName = "set_rule";
+    std::int32_t option = 0;  // sim::option_key(id); the JSON form and to_string() show the id
+    std::int32_t value = 0;   // a switch 0 / 1, a number its value
+    template <class Self, class F>
+    static void fields(Self& s, F&& f) {
+        f("option", s.option);
+        f("value", s.value);
+    }
+};
+[[nodiscard]] SetRule make_set_rule(std::string_view id, std::int32_t value) noexcept;
+
 using Command =
     std::variant<BankOpen, LoanTake, LoanRepay, VehicleBuy, VehicleSell, VehiclePlace, VehicleRemove, VehicleReverse,
                  ScheduleSet, ScheduleMonths, TrackDrag, StationTool, StationStage, LandBuy, LandSell, Demolish,
                  SharesBuy, SharesSell, SetSpeed, SetPause, SetFastForward, SetViewLevel, TrackSlope, BuildingPlace,
                  BuildingRemove, ReportOpen, SubsidiaryMarketOpen, GrowthOpen, SubsidiaryBuy, SubsidiarySell,
                  SuperProjectStart, SetName, StockOpen, StockClose, ScheduleStop, VehicleRename, StationRename,
-                 BuildingReplace, SuperProjectPick, SuperProjectOpen, BuildingDemolish, PortalBuild>;
+                 BuildingReplace, SuperProjectPick, SuperProjectOpen, BuildingDemolish, PortalBuild,
+                 SetRule>;
 
 [[nodiscard]] std::string_view name(const Command& c) noexcept;
-// "loan_take amount=1000 term=2" for logs and journals.
+// "loan_take amount=1000 term=2" for logs and journals; set_rule shows its option's id ("option=tweak.no_tax").
 [[nodiscard]] std::string to_string(const Command& c);
 
 // A command with its execution point: applied at step 6 of tick `tick` (= number of ticks completed before it).
@@ -631,5 +647,7 @@ struct CommandRecord {
 [[nodiscard]] std::optional<Command> from_record(const CommandRecord& r, std::string& error);
 // Names of all commands (documentation, CLI help).
 [[nodiscard]] std::vector<std::string_view> command_names();
+// The commands a mod's ui script may issue (oa4.commands): all but set_rule, the rules stay the player's choice.
+[[nodiscard]] std::vector<std::string_view> mod_command_names();
 
 }  // namespace oa4::sim::cmd

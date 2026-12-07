@@ -7,6 +7,8 @@
     {"tick": 1, "cmd": "set_speed", "speed": 80},
     {"tick": 2818, "cmd": "bank_open"},
     {"tick": 2818, "cmd": "loan_take", "amount": 100000, "term": 1},
-    {"tick": 2900, "cmd": "loan_repay", "slot": 0}
+    {"tick": 2900, "cmd": "loan_repay", "slot": 0},
+    {"tick": 3000, "cmd": "set_rule", "option": "tweak.no_tax", "value": 1},
+    {"tick": 3001, "cmd": "set_rule", "option": "tweak.start_capital", "value": 1}
   ]
 }

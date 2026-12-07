@@ -41,10 +41,6 @@ public:
     [[nodiscard]] const GameState& state() const noexcept { return state_; }
     [[nodiscard]] Rng& rng() noexcept { return rng_; }
     [[nodiscard]] const RuleOptions& rules() const noexcept { return rules_; }
-    // Changes the switches and numbers of a running game (issue #148; the caller allows only options whose
-    // option_mid_game() is `allowed`). The parameters (RuleSet) and the hooks stay; the attached network gets the same.
-    // Not journaled: a replay runs with the rules it starts with.
-    void set_options(const FixOptions& fix, const TweakOptions& tweak);
     // The mods' hooks (not owned; nullptr = none). Also reaches the attached transport and city models.
     void set_hooks(ModHooks* hooks) noexcept;
     // RuleOptions::modern_construction of this run (the game's Modern / Classic choice), also on the attached network.
@@ -68,6 +64,9 @@ public:
     bool schedule(const cmd::Issued& issued);
     // Executes a command now, between ticks (see the header comment); returns its result.
     cmd::Result execute_now(const cmd::Command& command, bool free = false);
+    // Why set_rule `c` would be refused by the state now (cmd::rule_lock; the rule pages dim such a rule). Cheap: no
+    // copy. A running game changes its options only through set_rule (issue #148), so the journal replays them.
+    [[nodiscard]] cmd::RuleLock rule_lock(const cmd::SetRule& c);
     // The result the command would have now, computed on a copy (nothing changes, nothing is recorded).
     [[nodiscard]] cmd::Result check(const cmd::Command& command, bool free = false);
     // check() that hands the copy after the command to `inspect` (the remake's ghost preview, cmd::preview).

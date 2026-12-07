@@ -2487,14 +2487,19 @@ no cut line): the description of the rule under the mouse (its name,
 then the ORIGINAL / FIX or TWEAK paragraphs of `rule_page.cpp`); a click on a rule's heading **pins** it (the legend
 keeps it when the mouse leaves; a second click releases it), as does `I` for the rule chosen with `N` / `B`. With
 nothing under the mouse or pinned it shows the page hint (GILT FÜR DAS NÄCHSTE NEUE SPIEL / LAUFENDES SPIEL:
-GRAUE REGELN NUR FÜR EIN NEUES SPIEL), the fixes profile (Patches), how the legend works, what the badge means and the keys. The heading
+GRAUE REGELN SIND GESPERRT), the fixes profile (Patches), how the legend works, what the badge means and the keys. The heading
 bars and buttons light up yellow under the mouse like `B` boxes (hover style 2). **Buttons**: ALLES AUS, ALLES EIN
 (Patches: every fix, the profile `all`; Spielregeln: every tweak switch and the remake extras), OK; a running game's
-page has OK only and **changes the running game's options at once** *(issue #148)*, except the rules that change only
-for a new game (`sim::option_mid_game`, list in [`../modding/rules.md`](../modding/rules.md)): these are **dimmed**
-(every other pixel of the heading bar and the buttons in the interior colour 0x0F, the chosen button still green
-between), their buttons have no hit boxes, and the legend says why right below the rule's name (IM LAUFENDEN SPIEL
-GESPERRT, NUR FÜR EIN NEUES SPIEL ÄNDERBAR: and the reason); the remake extras always switch. Ids: rule row
+page has OK only and **changes the running game's options at once** *(issue #148)*: each option whose value changed
+becomes one player command `set_rule` (executed now, written to the replay journal; nothing is sent when the value
+stays). Locked are every rule of a **Classic** game (as in the original) and, in Modern, the rules a running game never
+changes and those the game's state forbids now (`cmd::rule_lock`: 64-bit cash off while the money needs it, the
+unlimited catalogue off with more than 511 stacks, the Super Project cost fix while a project is picked; list in
+[`../modding/rules.md`](../modding/rules.md)). Locked rules are **dimmed** (every other pixel of the heading bar and
+the buttons in the interior colour 0x0F, the chosen button still green between), their buttons have no hit boxes, and
+the legend says why right below the rule's name (IM LAUFENDEN SPIEL GESPERRT: and the reason); a state lock is drawn
+from the state at the page's last redraw (the next hover), the command checks it again. The remake extras always
+switch (never in Classic, where the page does not list them). Ids: rule row
 r 2000 + 3 r (heading), + 1 (EIN or the value field), + 2 (AUS); 1032 ALLES AUS, 1034 ALLES EIN, 1033 OK. The old
 info box per row is gone (its texts are the legend's). **Value fields** (issue #104): a click starts typing digits
 (Backspace deletes); **Enter** or a click elsewhere keeps the value, clamped to the option's range with a note at the

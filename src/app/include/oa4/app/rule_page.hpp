@@ -2,17 +2,21 @@
 // The two rule pages of the Extras menu (roadmap M8.2, design docs/design/mod-api.md section 7, decision D2): the model
 // behind the windows, without drawing. "Bug fixes" lists every `fix.*` option, grouped by area, each with its own
 // switch plus "Fix all" / "None"; "Gameplay tweaks" lists the `tweak.*` options with their number fields. Mods get
-// their own entry later (M8.11). At a new game a page edits a RuleOptions; in a running game it edits the game's
-// options too, but only those that may change mid-game (sim::option_mid_game, issue #148); the others are locked.
+// their own entry later (M8.11). At a new game a page edits a RuleOptions; in a running game it edits a view of the
+// game's options, which the game sends as set_rule commands (issue #148); the rules that cannot change now are locked.
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "oa4/app/texts.hpp"
 #include "oa4/app/user_data.hpp"
+#include "oa4/sim/commands/execute.hpp"
 #include "oa4/sim/rules.hpp"
 
 namespace oa4::app {
@@ -36,6 +40,11 @@ struct RuleGroup {
 // with a blank line between paragraphs.
 [[nodiscard]] std::vector<std::string> wrap_text(std::string_view text, std::size_t columns);
 
+// The reason texts of the running game's locks (#148): nullopt for a rule that may change. The MidGame form gives only
+// the static locks (sim::mid_game_locked); the RuleLock form the reason of a refused set_rule.
+[[nodiscard]] std::optional<Text> rule_lock_text(sim::MidGame m) noexcept;
+[[nodiscard]] std::optional<Text> rule_lock_text(sim::cmd::RuleLock l) noexcept;
+
 enum class RuleMode : std::uint8_t { fixes, tweaks };
 enum class RowKind : std::uint8_t { option, number, heading };
 
@@ -57,7 +66,7 @@ struct RuleRow {
     std::string value;      // "ON", "OFF", "50.000.000 DM", "100 %" or the digits being typed
     int indent = 0;         // 0..2
     bool editable = false;  // the value can be changed (not read-only, a value row)
-    // A running game's rule that changes only for a new game (#148, sim::option_mid_game): drawn dimmed, no clicks.
+    // A running game's rule that cannot change now (#148, RulePage::lock_reason): drawn dimmed, no clicks.
     bool locked = false;
     std::string_view id;  // option or extra id (labels, info texts); empty for a heading
     const sim::OptionInfo* info = nullptr;
@@ -80,8 +89,13 @@ public:
     // The page of a running game (`read_only` of the constructor): no ALLES EIN / AUS, the locked rules take no
     // clicks; the others change the game at once (#148).
     [[nodiscard]] bool read_only() const noexcept { return read_only_; }
-    // True when `info`'s value cannot change on this page (a running game and not allowed mid-game).
-    [[nodiscard]] bool locked(const sim::OptionInfo& info) const noexcept;
+    // Why a running game's option cannot change now (#148): the text of the reason, nullopt when it may change (always
+    // at a new game). Asks the lock check when one is set, else the option's static class (sim::mid_game_locked).
+    using LockCheck = std::function<std::optional<Text>(const sim::OptionInfo&)>;
+    void set_lock_check(LockCheck check) { lock_check_ = std::move(check); }
+    [[nodiscard]] std::optional<Text> lock_reason(const sim::OptionInfo& info) const;
+    // True when `info`'s value cannot change on this page (lock_reason has a value).
+    [[nodiscard]] bool locked(const sim::OptionInfo& info) const { return lock_reason(info).has_value(); }
     [[nodiscard]] Language language() const noexcept { return language_; }
     // Every row of the page, in order: a heading per group, then its options (fixes by area; tweaks by topic, the
     // remake extras in the construction group); a number row follows its switch while that is on.
@@ -123,6 +137,7 @@ private:
     RuleMode mode_;
     FixesProfile* profile_;
     Extras* extras_;
+    LockCheck lock_check_;
     const sim::OptionInfo* edit_ = nullptr;  // number field being typed
     std::string typed_;
     std::string hint_;

@@ -1,5 +1,6 @@
 #include "oa4/sim/game_state.hpp"
 
+#include <algorithm>
 #include <format>
 
 namespace oa4::sim {
@@ -36,6 +37,16 @@ std::optional<std::string> GameState::validate() const {
         return std::format("ship record index {} outside 0..4", ships.current);  // the original reads past the table
     }
     return std::nullopt;
+}
+
+bool GameState::money_fits_i32() const noexcept {
+    const auto fits = [](std::int64_t v) { return v == clamp_i32(v); };
+    bool ok = fits(cash) && fits(min_cash) && fits(profit) && std::ranges::all_of(aktiva, fits) &&
+              std::ranges::all_of(capital, fits);
+    for (const auto& row : cash_hist) {
+        ok = ok && std::ranges::all_of(row, fits);
+    }
+    return ok;
 }
 
 }  // namespace oa4::sim

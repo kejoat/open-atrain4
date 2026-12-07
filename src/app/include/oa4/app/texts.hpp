@@ -137,11 +137,11 @@ enum class Text : std::uint8_t {
     rule_new_game_only,  // rule pages (#103): the badge of a rule that acts only when a new game starts
     rules_legend_usage,  // rule pages (#103): how the legend works
     rules_badge_note,    // rule pages (#103): what the badge means
-    rule_locked,         // rule pages (#148): a running game's rule that changes only for a new game, then the reason:
-    rule_lock_new_game,  //   sim::MidGame::new_game_only
+    rule_locked,         // rule pages (#148): a running game's rule that cannot change now, then the reason:
+    rule_lock_new_game,  //   sim::cmd::RuleLock::new_game_only
     rule_lock_random,    //   random_source
-    rule_lock_saved,     //   saved_data
-    rule_lock_project,   //   planned_project
+    rule_lock_saved,     //   catalogue_extended
+    rule_lock_project,   //   project_planned
     rule_lock_prices,    //   price_base
     picture_format,      // Optionen caption (#125): file format of the BMP button
     better_pictures,     // Optionen caption (#125): the BMP button writes the whole map in true colour
@@ -151,6 +151,8 @@ enum class Text : std::uint8_t {
     portal_cost,         // ... its second line, %1 = the fee
     answer_yes,          // buttons of the remake's question window
     answer_no,
+    rule_lock_money,     // rule pages (#148): RuleLock::money_over_cap
+    rule_lock_classic,   // rule pages (#148): a Classic game keeps its rules (set_rule: Reason::rules_classic)
     count_,
 };
 
