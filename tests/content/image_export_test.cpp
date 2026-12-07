@@ -91,8 +91,8 @@ TEST_CASE("picture export: BMP is a 24-bit bottom-up file with padded rows", "[c
     CHECK(bmp[0] == 'B');
     CHECK(bmp[1] == 'M');
     const auto u32 = [&](std::size_t at) {
-        return static_cast<std::uint32_t>(bmp[at] | (bmp[at + 1] << 8U) | (bmp[at + 2] << 16U) |
-                                          (static_cast<std::uint32_t>(bmp[at + 3]) << 24U));
+        const auto byte = [&](std::size_t i) { return static_cast<std::uint32_t>(bmp[at + i]); };
+        return byte(0) | (byte(1) << 8U) | (byte(2) << 16U) | (byte(3) << 24U);
     };
     CHECK(u32(2) == bmp.size());
     CHECK(u32(10) == 54);

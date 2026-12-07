@@ -2677,7 +2677,7 @@ ModalWindow GameApp::rules_window() {
     w.rect = {at.x, at.y, size.w, size.h};
     w.caption = t(rules_page_->mode() == RuleMode::fixes ? Text::bug_fixes : Text::gameplay_tweaks);
     w.draw_all = [this](render::Point origin) { return rules_window_->draw(*desk_, desk_->window_defaults, origin); };
-    const auto act = [this](RuleWindow::Action a) {
+    const auto act = [](RuleWindow::Action a) {
         if (a == RuleWindow::Action::close) {
             return WindowAction::close;
         }
