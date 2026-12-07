@@ -95,6 +95,11 @@ TEST_CASE("map panel: hit table of window 0 at stage 3 and of window 1 at stage 
     CHECK(hit_at(w0, {625, 375}) == 0x9A);
     CHECK(hit_at(w0, {625, 393}) == 0x9B);
     CHECK(hit_at(w0, {625, 411}) == 0x9C);
+    CHECK(hit_at(w0, {617, 411}) == 0x9C);  // Classic: the original's box starts at column 25 (#128)
+    const ui::HitTable modern =
+        app::panel_hit_table(0, {.x_sat = 480, .column = 592, .stage = 3, .trim_fast_edge = true});
+    CHECK_FALSE(hit_at(modern, {617, 411}));  // the light edge of the button is not inverted
+    CHECK(hit_at(modern, {618, 411}) == 0x9C);
 
     const ui::HitTable w1 = app::panel_hit_table(1, {.x_sat = 304, .column = 304, .stage = 1});
     CHECK(hit_at(w1, {310, 30}) == 0xC8);

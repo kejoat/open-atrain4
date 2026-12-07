@@ -100,6 +100,9 @@ struct PanelGeometry {
     std::int32_t x_sat = 480;
     std::int32_t column = 592;  // x_sat + width - 48
     int stage = 3;
+    // The original's SCHNELLGANG box starts one column left of the other buttons' (data: 25, they start at 26) and
+    // inverts the button's light edge. Classic keeps that; the remake's other canvases start at 26 (#128).
+    bool trim_fast_edge = false;
 };
 
 // The panel's hit table (DS:0x2B30 / 0x2DEE, data: Berlin snapshot) without the vehicle grid and TRAIN / BUS / info

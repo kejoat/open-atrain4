@@ -82,7 +82,10 @@ std::int32_t GameApp::window_right_edge(int window) const noexcept {
 PanelGeometry GameApp::panel_geometry(int window) const noexcept {
     const int stage = views_[static_cast<std::size_t>(window & 1)].stage;
     const std::int32_t right = window_right_edge(window);
-    return {.x_sat = right - ui::satellite_panel_width(stage), .column = right - kPanelColumn, .stage = stage};
+    return {.x_sat = right - ui::satellite_panel_width(stage),
+            .column = right - kPanelColumn,
+            .stage = stage,
+            .trim_fast_edge = !settings_.extras.classic_canvas};
 }
 
 render::Rect GameApp::window_rect(int window) const noexcept {

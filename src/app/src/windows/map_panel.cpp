@@ -127,7 +127,7 @@ ui::HitTable panel_hit_table(int window, const PanelGeometry& g) {
     }
     t.push_back(make_box(abs, code(panel::dual_on), c + 26, 367, c + 40, 383, kHoverInvert));
     t.push_back(make_box(abs, code(panel::dual_off), c + 26, 385, c + 40, 401, kHoverInvert));
-    t.push_back(make_box(abs, code(panel::fast), c + 25, 403, c + 40, 419, kHoverInvert));
+    t.push_back(make_box(abs, code(panel::fast), c + (g.trim_fast_edge ? 26 : 25), 403, c + 40, 419, kHoverInvert));
     t.push_back(make_box(abs, w1 ? panel::step_plus + 2 : panel::step_plus, c + 6, 280, c + 21, 294, kHoverInvert));
     t.push_back(make_box(abs, w1 ? panel::step_minus + 2 : panel::step_minus, c + 25, 280, c + 40, 294, kHoverInvert));
     if (!w1) {
