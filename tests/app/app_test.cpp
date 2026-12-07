@@ -4207,14 +4207,16 @@ void press_key(app::GameApp& a, ui::Key k) {
 
 TEST_CASE("graphics: GRAFIK, FORMAT and AUFLOESUNG in Optionen; drop-down lists by mouse, keys and wheel (#180)",
           "[app][options][display]") {
-    // Last rows of the Modern content: GRAFIK right of NEWS-CLIPS, FORMAT | AUFLÖSUNG below, as wide as their column.
+    // Last rows of the Modern content: GRAFIK in a row of its own below NEWS-CLIPS and MAUS IM FENSTER (#178, #181),
+    // FORMAT | AUFLÖSUNG below it, as wide as their column.
     const render::Rect news = opt_box(opt_section(kOptNews, true));
     const render::Rect full = opt_box(app::kOptionsFullscreen);
     const render::Rect format = opt_box(app::kOptionsFormat);
     const render::Rect res = opt_box(app::kOptionsResolution);
-    CHECK(full.y == news.y);
-    CHECK(full.x == 206);
-    CHECK(opt_box(app::kOptionsWindowed).x == 206 + 97);
+    CHECK(full.y == news.y + 37);
+    CHECK(full.x == 8);
+    CHECK(opt_box(app::kOptionsWindowed).x == 8 + 97);
+    CHECK(format.y == full.y + 37);
     CHECK(format.x == 8);
     CHECK(res.x == 206);
     CHECK(format.w == 194);
@@ -4223,7 +4225,7 @@ TEST_CASE("graphics: GRAFIK, FORMAT and AUFLOESUNG in Optionen; drop-down lists 
     CHECK(format.y + format.h + 11 == app::kOptionsContentHeight);
     // The captions in the large label font with the real umlaut (composed from O and two dots, #146).
     const std::vector<formats::FmtRecord> de =
-        app::options_modern_records(app::options_builtin_records(), app::Language::de, content::ImageFormat::bmp,
+        app::options_modern_records(app::options_builtin_records(), app::Language::de,
                                     {.format = app::DisplayFormat::r21_9, .resolution = {3440, 1440}});
     const auto has = [](const std::vector<formats::FmtRecord>& recs, char type, std::string_view t) {
         return std::ranges::any_of(recs, [&](const formats::FmtRecord& r) { return r.type == type && r.text == t; });

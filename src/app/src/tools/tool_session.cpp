@@ -289,8 +289,10 @@ void MapToolWindow::open_hint(WindowContext& ctx) {
     if (!ctrl_removes() || !ctx.hover_removal() || font == nullptr) {
         return;
     }
-    const std::array<std::string, 2> lines{ui_text(ctx, "STRG + RECHTSKLICK: ENTFERNEN", "CTRL + RIGHT CLICK: REMOVE"),
-                                           ui_text(ctx, "SHIFT: ÜBERBAUEN", "SHIFT: BUILD OVER")};
+    // In the language of the tool window above it (#169).
+    const std::array<std::string, 2> lines{
+        ui_text(ctx, window_id_, "STRG + RECHTSKLICK: ENTFERNEN", "CTRL + RIGHT CLICK: REMOVE"),
+        ui_text(ctx, window_id_, "SHIFT: ÜBERBAUEN", "SHIFT: BUILD OVER")};
     std::int32_t w = window_rect_.w;
     for (const std::string& l : lines) {
         w = std::max(w, static_cast<std::int32_t>(l.size()) * kHintCellW + 8);

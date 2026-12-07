@@ -331,10 +331,10 @@ std::vector<formats::FmtRecord> options_modern_records(std::vector<formats::FmtR
                     language ? text(Text::language_name, Language::de) : text(t.left, lang),
                     language ? text(Text::language_name, Language::en) : text(t.right, lang));
     }
-    // The graphics rows (#180): ids kOptionsFullscreen / kOptionsWindowed (the pair), kOptionsFormat, kOptionsResolution,
-    // after the four BILDER buttons.
-    add_section(records, graphics_place(0), to_small_text(text(Text::graphics, lang)),
-                text(Text::fullscreen, lang), text(Text::windowed, lang));
+    // The graphics rows (#180): ids kOptionsFullscreen / kOptionsWindowed (the pair), kOptionsFormat,
+    // kOptionsResolution, after the four BILDER buttons.
+    add_section(records, graphics_place(0), to_small_text(text(Text::graphics, lang)), text(Text::fullscreen, lang),
+                text(Text::windowed, lang));
     const std::array<std::pair<Text, std::string>, 2> drops{
         {{Text::display_format, std::string(format_label(display.format))},
          {Text::resolution, resolution_label(display.resolution)}}};

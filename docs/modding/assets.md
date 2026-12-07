@@ -132,7 +132,7 @@ others, or one that does not fit, is rejected and logged, and the original text 
 | `pause` | PAUSE | caption |
 | `pause_hint` | PRESS A KEY OR CLICK | caption |
 | `info` | GAME INFO | caption |
-| `not_implemented` | NOT IMPLEMENTED YET | caption |
+| `not_implemented` | NOT IMPLEMENTED YET | message |
 | `ok` | OK | caption |
 | `close` | CLOSE | caption |
 | `on` | ON | caption |

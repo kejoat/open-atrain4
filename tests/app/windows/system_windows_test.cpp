@@ -303,7 +303,7 @@ TEST_CASE("options window: on a screen too low for the content it scrolls as a w
     r.wm.wheel(r.ctx, 5, {5, 5});
     CHECK(r.ctx.fb.at({o.x + 407 + 6, o.y + h - 31 - 2}) == ui::colour::white);
 
-    // At the end (content row kOptionsContentHeight - h at the top) every section is in view: the right button
+    // At the end (content row kOptionsContentHeight - h at the top) the sections are in view: the right button
     // turns it off, the left one on (language: English / Deutsch, wheel: SCROLLEN / ZOOM).
     const std::int32_t end = app::kOptionsContentHeight - h;
     const std::vector<std::function<bool()>> sections{
@@ -320,16 +320,25 @@ TEST_CASE("options window: on a screen too low for the content it scrolls as a w
         [&s] { return s.extras.better_menus; },
         [&s] { return s.mouse_confine; },
     };
+    // Sections above the end's view (SPRACHE since the graphics rows, #180) are tried scrolled back to the top.
     for (std::size_t k = 0; k < sections.size(); ++k) {
         CAPTURE(k);
         const auto on = sections[k];
         const int section = static_cast<int>(k);
-        r.ctx.click(opt_at(o, section_id(section, false), end));
-        CHECK_FALSE(on());
-        r.ctx.click(opt_at(o, section_id(section, true), end));
-        CHECK(on());
         const render::Rect b = opt_box(section_id(section, true));
-        CHECK(r.ctx.fb.at({o.x + b.x + 2, o.y + b.y + 2 - end}) == 0xCB);  // the left button chosen
+        const bool top = b.y < end;
+        if (top) {
+            r.wm.wheel(r.ctx, 10, {o.x + 300, o.y + 50});
+        }
+        const std::int32_t offset = top ? 0 : end;
+        r.ctx.click(opt_at(o, section_id(section, false), offset));
+        CHECK_FALSE(on());
+        r.ctx.click(opt_at(o, section_id(section, true), offset));
+        CHECK(on());
+        CHECK(r.ctx.fb.at({o.x + b.x + 2, o.y + b.y + 2 - offset}) == 0xCB);  // the left button chosen
+        if (top) {
+            r.wm.wheel(r.ctx, -10, {o.x + 300, o.y + 50});
+        }
     }
     // BILDER (#181), the last section: one row of four buttons, 13 characters "BMP (CLASSIC)" fit the first; a click
     // on button m sets the mode m (BMP (CLASSIC) = better pictures off, the others on with their format).
