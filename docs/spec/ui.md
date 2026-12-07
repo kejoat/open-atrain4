@@ -2847,8 +2847,9 @@ The help lists it; the executable's F11 and Ctrl+F1 (the diagnostics overlay, wh
 keys and the tools' R keys are matched through it (`key_matches`, `key_char`); `tests/app/keymap_test.cpp` checks that
 the input router's Alt / Ctrl / Shift keys, the cursor keys and the rule pages' keys are exactly the table's, that no
 two bindings share a key where both act (H was free: no key of the original or the remake used it), and that every
-text fits the help's columns in both languages. Bindings of branches not merged yet are in the table with a
-`Pending:` comment.
+text fits the help's columns in both languages. The table also lists the input of other issues
+(#178 Ctrl + Alt, #196 Ctrl / Shift in the tools, #198 E / Q, #204 turbo, #210 Alt + wheel, #230 Alt + click reserves a
+building).
 
 ### 17.7 Remake: the keybindings window and `--reset-settings` (issue #212, Modern only) *(remake; owner request 2026-12-07)*
 

@@ -108,7 +108,6 @@ constexpr std::array kBindings{
                "DIE GRENZE DER GETEILTEN ANSICHT VERSCHIEBEN",
                "MOVE THE BORDER OF THE SPLIT VIEW",
                {mouse(Pointer::left_drag)}},
-    // Pending: #210 (Alt + wheel steps the level), reconciled when it is merged.
     KeyBinding{KeyAction::level_wheel,
                G::map,
                C::map_screen,
@@ -165,7 +164,6 @@ constexpr std::array kBindings{
                "ABREISSEN STATT BAUEN, SOLANGE STRG GEDRÜCKT IST",
                "REMOVE INSTEAD OF BUILD WHILE CTRL IS HELD",
                {held(m::ctrl)}},
-    // Pending: feat-196-ctrl-remove (the right-click removal needs Ctrl), reconciled when it is merged.
     KeyBinding{KeyAction::remove_click,
                G::tools,
                C::tools,
@@ -184,7 +182,15 @@ constexpr std::array kBindings{
                "FREMDES GEBÄUDE ÜBERBAUEN (WENN IN DEN OPTIONEN AN)",
                "BUILD OVER A BUILDING YOU DO NOT OWN (WHEN ON IN THE OPTIONS)",
                {mouse(Pointer::left_click, m::shift)}},
-    // Pending: feat-198-level-hotkeys (E / Q), reconciled when it is merged.
+    KeyBinding{KeyAction::reserve_click,
+               G::tools,
+               C::tools,
+               true,
+               "ALT + KLICK",
+               "ALT + CLICK",
+               "GEBÄUDE AUF EIGENEM LAND NUR RESERVIEREN (WENN IN DEN OPTIONEN AN)",
+               "ONLY RESERVE A BUILDING ON YOUR OWN LAND (WHEN ON IN THE OPTIONS)",
+               {mouse(Pointer::left_click, m::alt)}},
     KeyBinding{KeyAction::level_keys,
                G::tools,
                C::tools,
@@ -378,7 +384,6 @@ constexpr std::array kBindings{
                "SCHNELLGANG: DIE ZEIT LÄUFT SO SCHNELL WIE MÖGLICH",
                "FAST FORWARD: TIME RUNS AS FAST AS IT CAN",
                {mouse(Pointer::left_click)}},
-    // Pending: feat-204-turbo (multipliers on further clicks), reconciled when it is merged.
     KeyBinding{KeyAction::turbo,
                G::speed,
                C::fast_forward,
@@ -406,7 +411,6 @@ constexpr std::array kBindings{
                "TEMPO IN DER ZEILE SPIELTAKT DES SYSTEM-MENÜS ÄNDERN",
                "CHANGE THE SPEED ON THE GAME SPEED ROW OF THE SYSTEM MENU",
                {mouse(Pointer::wheel)}},
-    // Pending: fix-183-spieltakt-wheel (the wheel on the Spieltakt window), reconciled when it is merged.
     KeyBinding{KeyAction::speed_wheel_window,
                G::speed,
                C::speed_window,
@@ -454,7 +458,6 @@ constexpr std::array kBindings{
                "TECHNISCHE ANZEIGE (BILDRATE, KAMERA)",
                "DIAGNOSTICS (FRAME RATE, CAMERA)",
                {key(ui::Key::f1, m::ctrl)}},
-    // Pending: feat-178-mouse-confine (Ctrl + Alt frees a confined mouse), reconciled when it is merged.
     KeyBinding{KeyAction::free_mouse,
                G::extras,
                C::anywhere,
@@ -627,6 +630,7 @@ constexpr std::array<std::string_view, kKeyActionCount> kActionIds{"map_scroll_k
                                                                    "remove_held",
                                                                    "remove_click",
                                                                    "build_over",
+                                                                   "reserve_click",
                                                                    "level_keys",
                                                                    "menu_left",
                                                                    "menu_bottom",

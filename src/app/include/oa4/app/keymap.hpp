@@ -92,6 +92,7 @@ enum class KeyAction : std::uint8_t {
     remove_held,
     remove_click,
     build_over,
+    reserve_click,  // #230: the building tools' reserve extra
     level_keys,
     // Menus and windows
     menu_left,
