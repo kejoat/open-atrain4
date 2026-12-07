@@ -338,11 +338,19 @@ from the survey from P (quirk 1), not from the ghost cells.
 
 ## 11. Open
 
-All still open (2026-12-07 cleanup, #229). The P (121, 0) question is #225; the train after a removed tunnel part and a save for the negative total belong to #221; the rest is #243.
+All still open (2026-12-07 cleanup, #229). The train after a removed tunnel part and a save for the negative total belong to #221; the rest is #243.
 
-- On the Berlin map file and the start snapshot the level rule refuses P (121, 0) with d = 5 (level 4 is blocked
-  along the line; oracle and remake agree), while the DOSBox run of 5.1 accepted that pick later in April; not
-  explained yet. The remake's round trip used P (108, 0) (design doc 7).
+- On the Berlin map file and the start snapshot the level rule refuses P (121, 0) with d = 5 (oracle and remake
+  agree), while the DOSBox run of 5.1 accepted that pick later in April. **Checked again 2026-12-08 (#225):** the
+  original refuses it in DOSBox too (vanilla code plus the tick gate, Berlin, 19 April: message (0x16, 0x39), words
+  flag 1, L −1, P (121, 0)), and the oracle refuses it with the map layers of that save and of three Berlin saves of
+  3 April, 5 May and 15 June. The blockers: levels 4 and 5 fail only at (124, 13) and (125, 14), ground sprites 0x95 /
+  0x93 of land class 0x91 (terrain class 4, buildings); level 3 fails already at (121, 7) (rail piece 0x43). So the
+  pick becomes possible only when town growth replaces those two buildings, which depends on the run's random
+  numbers; that is the likely reason for the earlier acceptance (*hypothesis*: that run's map was not saved). The
+  snapshots `sp0-berlin-live1…4` of that run are **not usable for map questions**: their EMS page frame did not
+  hold the map layers when they were taken (`MH` differs from the map file in 8,086 of 16,384 bytes, heights never
+  change), so oracle calls on them read other data. The remake's round trip used P (108, 0) (design doc 7).
 - The hover preview colours and the one-pixel shift of odd rows on the reduced map were read from the code, not
   compared pixel by pixel.
 - Whether the message box of a cash refusal is visible in every case: in the headless run the state stayed 0 and the
