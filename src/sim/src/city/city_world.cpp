@@ -75,6 +75,16 @@ void CityWorld::on_new_month(GameState& state) {
     news_new_month(*city_, state);
 }
 
+void CityWorld::on_year_frozen(GameState& state) {
+    last_state_ = &state;
+    inner_->on_year_frozen(state);
+    // News 0x28 waits for June of the year after news 0x27 (city-and-market.md 6); keep it one year ahead.
+    if (std::uint16_t& june = city_->state.news.june_year; june > 999) {
+        --june;
+        OA4_LOG_DEBUG("city", "year frozen at 999: news 0x28 now due in June of year {}", june);
+    }
+}
+
 void CityWorld::on_season_changed(GameState& state) {
     last_state_ = &state;  // the palette (stock bases) follows the season through BasePriceSource
 }

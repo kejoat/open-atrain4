@@ -463,6 +463,7 @@ void apply_load_rules(AvImage& image, const LoadHooks& hooks, bool vanilla_quirk
     OA4_LOG_SCOPE("apply_load_rules", "date={}-{:02}-{:02} {:02}:{:03} vanilla={}", image.state.year, image.state.month,
                   image.state.day, image.state.hour, image.state.sub_tick, vanilla_quirks);
     sim::GameState& s = image.state;
+    sim::economy::apply_rule_limits(s, rules);
     if (vanilla_quirks) {
         // saves.md 4.4: these six bytes are saved but never restored, so the original continues without them.
         for (const ByteRange& r : av_lost_on_load_ranges()) {
@@ -472,7 +473,7 @@ void apply_load_rules(AvImage& image, const LoadHooks& hooks, bool vanilla_quirk
     // The sub-hour tick is forced to 10,000 and the clock advanced once: next full hour, tick 0, hourly jobs skipped.
     s.sub_tick = 10000;
     sim::Events dropped;
-    sim::clock::advance(s, world, dropped);
+    sim::clock::advance(s, world, dropped, rules);
     s.day_type = sim::clock::calendar_day_type(s);
     s.land_row = 0;
     s.new_game_setup = false;

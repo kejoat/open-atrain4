@@ -46,6 +46,9 @@ inline constexpr std::string_view kExtraAutoConnect = "extra.auto_connect";
 inline constexpr std::string_view kExtraProjectMap = "extra.project_map";
 inline constexpr std::string_view kExtraBuildOver = "extra.build_over";
 inline constexpr std::string_view kExtraSpBuildOver = "extra.sp_build_over";
+// The "Endlosspiel" preset row of the tweaks page (#58): ON switches the four game-end tweaks on, OFF switches them
+// off; it shows ON only while all four are on (sim::endless_game).
+inline constexpr std::string_view kPresetEndless = "preset.endless";
 
 struct RuleRow {
     RowKind kind = RowKind::option;
@@ -58,6 +61,7 @@ struct RuleRow {
     std::string_view id;  // option or extra id (labels, info texts); empty for a heading
     const sim::OptionInfo* info = nullptr;
     bool* extra = nullptr;  // a remake extra's switch (then info is null)
+    bool preset = false;    // the Endlosspiel preset (kPresetEndless; info and extra are null)
 };
 
 class RulePage {
@@ -81,6 +85,8 @@ public:
     // Every row of the page, in order: a heading per group, then its options (fixes by area; tweaks by topic, the
     // remake extras in the construction group); a number row follows its switch while that is on.
     [[nodiscard]] std::vector<RuleRow> rows() const;
+    // Whether a switch row is on: an option, a remake extra or the preset (all four game-end tweaks on).
+    [[nodiscard]] bool on(const RuleRow& row) const;
 
     // Value click: a switch toggles, a number field starts being typed (a field being typed is committed first). No
     // effect on a locked rule (a running game's, #148); the remake extras always switch.

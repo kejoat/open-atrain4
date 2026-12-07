@@ -98,6 +98,14 @@ struct TweakOptions {
     // More than 511 cell stacks (M9.16, saves.md 13): DB grows, its counts are derived; maps and saves that use more
     // are written in the remake-only extension (the original lists them as empty slots).
     bool unlimited_catalogue = false;
+    // Game end (economy.md 11, issue #58): each switch turns off one end condition of check_game_end; all four
+    // together are the "Endlosspiel" preset (endless_game()). The warnings and milestone messages keep running.
+    bool no_win = false;         // cash >= economy.win_cash no longer wins
+    bool no_bankruptcy = false;  // cash <= 0 no longer loses: cash may stay negative (down to economy.cash.min)
+    bool no_takeover = false;    // an outside majority of A-IV shares raises a warning, not news 0x17 and game over
+    bool no_year_limit = false;  // the year stays 999 instead of rolling over to 1 (which ends the game)
+    // Cash cap 2,147,483,647 units (21.47 bn DM, the i32 maximum, still 14 cells) instead of economy.cash.max (#57).
+    bool higher_cash_cap = false;
 
     bool operator==(const TweakOptions&) const = default;
 };
@@ -120,6 +128,11 @@ struct RuleOptions {
 
     // True when every switch is off (parameters of tweaks that are off do not count).
     [[nodiscard]] bool vanilla() const noexcept;
+    // True when a tweak lets money reach the i32 limits (a game-end switch or higher_cash_cap): then every plain i32
+    // money add of the original saturates instead of wrapping (economy::apply_rule_limits).
+    [[nodiscard]] bool saturating_money() const noexcept;
+    // Upper clamp of the saturating cash bookings: economy.cash.max, or the i32 maximum with tweak.higher_cash_cap.
+    [[nodiscard]] std::int32_t cash_max() const noexcept;
     bool operator==(const RuleOptions& other) const {
         return fix == other.fix && tweak == other.tweak && params == other.params;
     }
@@ -168,6 +181,10 @@ bool set_option(RuleOptions& options, std::string_view id, bool on, std::string*
 bool set_option_number(RuleOptions& options, std::string_view id, std::int64_t value, std::string* error = nullptr);
 // Parses "id" (switch on), "id=on|off|true|false|1|0" or "id=<number>" (parameter); false + error otherwise.
 bool parse_option(RuleOptions& options, std::string_view text, std::string* error = nullptr);
+
+// The "Endlosspiel" preset (#58): true when all four game-end switches are on; set_endless_game switches all four.
+[[nodiscard]] bool endless_game(const RuleOptions& options) noexcept;
+void set_endless_game(RuleOptions& options, bool on) noexcept;
 
 // Ids of the switches that are on, in catalogue order, each followed by its parameters ("id=value").
 [[nodiscard]] std::vector<std::string> active_options(const RuleOptions& options);

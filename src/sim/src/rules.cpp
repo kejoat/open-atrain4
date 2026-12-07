@@ -165,6 +165,23 @@ const std::array kCatalogue{
     OA4_TWEAK(unlimited_catalogue, "tweak.unlimited_catalogue", "saves.md 8, 13; map-editor.md E7",
               "the cell catalogue grows beyond 511 stacks and its counts are recounted; a map or save that uses more "
               "is written in the remake-only extension, which the original lists as an empty slot"),
+    // game end (economy.md 11, issues #57 and #58)
+    OA4_TWEAK(no_win, "tweak.no_win", "economy.md 11",
+              "reaching economy.win_cash (19 bn DM) no longer wins the game; the cash milestones still run; money "
+              "adds saturate"),
+    OA4_TWEAK(no_bankruptcy, "tweak.no_bankruptcy", "economy.md 11",
+              "cash <= 0 no longer loses the game: cash may stay negative down to economy.cash.min (-10 bn DM); the "
+              "bank and the affordability tests still refuse; money adds saturate"),
+    OA4_TWEAK(no_takeover, "tweak.no_takeover", "economy.md 11; city-and-market.md 4.5, 7",
+              "an outside majority of A-IV shares shows the takeover warning instead of news 0x17 and no longer "
+              "loses the game; money adds saturate"),
+    OA4_TWEAK(no_year_limit, "tweak.no_year_limit", "economy.md 11; main-loop.md",
+              "the calendar stays at year 999 instead of rolling over to year 1 (which loses the game); months and "
+              "seasons go on and dates after 999 (loan due dates) move one year closer every new year; money adds "
+              "saturate"),
+    OA4_TWEAK(higher_cash_cap, "tweak.higher_cash_cap", "economy.md 2, 11",
+              "cash is capped at 2,147,483,647 units (21.47 bn DM, the 32-bit maximum, still 14 digits with commas) "
+              "instead of 2,000,000,000; money adds saturate"),
 };
 // clang-format on
 
@@ -184,10 +201,33 @@ void fail(std::string* error, std::string text) {
     }
 }
 
+bool endless_game_any(const RuleOptions& options) noexcept {
+    const TweakOptions& t = options.tweak;
+    return t.no_win || t.no_bankruptcy || t.no_takeover || t.no_year_limit;
+}
+
 }  // namespace
 
 bool RuleOptions::vanilla() const noexcept {
     return active_options(*this).empty();
+}
+
+bool RuleOptions::saturating_money() const noexcept {
+    return endless_game_any(*this) || tweak.higher_cash_cap;
+}
+
+std::int32_t RuleOptions::cash_max() const noexcept {
+    return tweak.higher_cash_cap ? std::numeric_limits<std::int32_t>::max() : params.cash_max;
+}
+
+bool endless_game(const RuleOptions& options) noexcept {
+    const TweakOptions& t = options.tweak;
+    return t.no_win && t.no_bankruptcy && t.no_takeover && t.no_year_limit;
+}
+
+void set_endless_game(RuleOptions& options, bool on) noexcept {
+    TweakOptions& t = options.tweak;
+    t.no_win = t.no_bankruptcy = t.no_takeover = t.no_year_limit = on;
 }
 
 std::span<const OptionInfo> option_catalogue() noexcept {

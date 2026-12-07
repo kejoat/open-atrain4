@@ -786,9 +786,9 @@ void click(City& city, GameState& state, const BuildingRequest& req, bool free, 
     }
     if (!free) {
         if (req.tool == 15) {
-            state.cash -= total;  // plain i32 (3.8.5d step 3)
+            state.cash = economy::cash_plain(state, -static_cast<std::int64_t>(total));  // plain i32 (3.8.5d step 3)
             if (!req.remove) {
-                state.expense_misc += total;
+                state.expense_misc = economy::money_add(state, state.expense_misc, total);
             }
         } else {
             economy::book_expense(state, Category::subsidiaries, total);
@@ -1709,8 +1709,8 @@ void book_bought(GameState& state, const std::vector<ReplacedBuilding>& replaced
     // 5388:167a), then the removal (book_expense(2), 3.8.5d).
     std::int32_t removal = 0;
     for (const ReplacedBuilding& b : replaced) {
-        state.expense_fees = wrap_add(state.expense_fees, b.commission);
-        state.cash = wrap_sub(state.cash, b.commission);
+        state.expense_fees = economy::money_add(state, state.expense_fees, b.commission);
+        state.cash = economy::cash_plain(state, -static_cast<std::int64_t>(b.commission));
         economy::book_expense(state, Category::subsidiaries, wrap_sub(b.purchase, b.commission));
         removal = wrap_add(removal, b.removal);
     }
@@ -1789,8 +1789,8 @@ void claim_land(MapLayers& map, const std::vector<LandCell>& cells) {
 }
 
 void book_land(GameState& state, std::int32_t price) {
-    state.cash = wrap_sub(state.cash, price);
-    state.land = wrap_add(state.land, price);
+    state.cash = economy::cash_plain(state, -static_cast<std::int64_t>(price));
+    state.land = economy::money_add(state, state.land, price);
 }
 
 void apply_buy_out(MapLayers& map, const LineBuyOut& buy) {
@@ -1866,11 +1866,11 @@ LandResult land_tool(City& city, GameState& state, const LandRequest& req, bool 
     }
     if (!free) {
         if (!req.sell) {
-            state.cash -= out.price;
-            state.land += out.price;
+            state.cash = economy::cash_plain(state, -static_cast<std::int64_t>(out.price));
+            state.land = economy::money_add(state, state.land, out.price);
             out.booked = -out.price;
         } else {
-            state.cash += out.price;
+            state.cash = economy::cash_plain(state, out.price);
             if (out.price < state.land / 10 * 8) {
                 state.land -= out.price;
             } else {

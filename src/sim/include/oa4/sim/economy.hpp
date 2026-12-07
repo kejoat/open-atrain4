@@ -13,6 +13,18 @@
 
 namespace oa4::sim::economy {
 
+// --- money adds under the running rules' limits (GameState::limits, issues #57 and #58) ---
+// Copies the money limits of `rules` into state.limits (Simulation does so before every tick and command).
+void apply_rule_limits(GameState& state, const RuleOptions& rules) noexcept;
+// cash + v with the clamp of the saturating bookings (1177:2e92), to [limits.cash_min, limits.cash_max].
+[[nodiscard]] std::int32_t cash_sat(const GameState& state, std::int64_t v) noexcept;
+// cash + v where the original adds plain i32 (wraps): clamped like cash_sat when `saturate` (a fix) or in endless
+// play (limits.saturate_all).
+[[nodiscard]] std::int32_t cash_plain(const GameState& state, std::int64_t v, bool saturate = false) noexcept;
+// a + v for the other money sums (fees, interest income, balance sheet): plain i32, or clamped to the i32 range when
+// limits.saturate_all.
+[[nodiscard]] std::int32_t money_add(const GameState& state, std::int32_t a, std::int64_t v) noexcept;
+
 // --- bookings (section 4): cash and the day/month/year history of the category, all saturating ---
 void book_income(GameState& state, Category cat, std::int32_t value);
 void book_expense(GameState& state, Category cat, std::int32_t value);
@@ -55,7 +67,8 @@ void hourly(GameState& state, World& world, Rng& rng, Events& events, const Rule
 // tweak.monthly_payment pays its amount at the start of day 1.
 void daily(GameState& state, World& world, Events& events, const RuleOptions& rules = {});
 
-// check_game_end (11): win >= 1.9e9, lose cash <= 0 or year overflow, else the cash milestones.
+// check_game_end (11): win >= 1.9e9, lose cash <= 0 or year overflow (or the takeover's game-over bit), else the cash
+// milestones. tweak.no_win / no_bankruptcy / no_takeover / no_year_limit each skip one end condition (#58).
 [[nodiscard]] Outcome check_game_end(GameState& state, Events& events, const RuleOptions& rules = {});
 
 // New game (12) after the map's AV values are in `state` (A-IV price, phase, held shares, weekday and the clock as

@@ -8,6 +8,7 @@
 #include "oa4/sim/arith.hpp"
 #include "oa4/sim/city/news.hpp"
 #include "oa4/sim/city/subsidiaries.hpp"
+#include "oa4/sim/economy.hpp"
 #include "oa4/sim/mod_hooks.hpp"
 
 namespace oa4::sim::city {
@@ -288,7 +289,15 @@ void stock_weekly(City& city, GameState& state) {
     OA4_LOG_DEBUG(
         "city", "weekly stock volume {}-{:02}-{:02}: phase {} A-IV volume {} outside holder {} (half {}) held {}",
         state.year, state.month, state.day, state.economy_phase, vol0, m.outside_holder, half, state.shares_held[0]);
-    if (m.outside_holder > half) {
+    if (m.outside_holder > half && city.net->rules.tweak.no_takeover) {
+        // tweak.no_takeover (#58): no news 0x17 and no game over; the warning shows the majority instead.
+        OA4_LOG_INFO(
+            "city",
+            "takeover off (tweak.no_takeover): outside holder {} > half {} of the {} A-IV shares (player holds "
+            "{}) -> warning only",
+            m.outside_holder, half, city.tables.outstanding(0), state.shares_held[0]);
+        city.events.push_back({EventKind::takeover_warning, m.outside_holder, half});
+    } else if (m.outside_holder > half) {
         OA4_LOG_INFO("city",
                      "takeover: outside holder {} > half {} of the {} A-IV shares (player holds {}, phase {}, "
                      "A-IV volume left {}) -> news 0x17, game over",
@@ -481,11 +490,14 @@ TradeResult buy_shares(City& city, GameState& state, unsigned company, std::uint
     const std::uint32_t pq = static_cast<std::uint32_t>(state.share_price[company]) * quantity;
     const auto fee_divisor = static_cast<std::uint32_t>(city.net->rules.params.fee_divisor);
     const std::uint32_t cost = pq + pq / fee_divisor;
-    if (cost > static_cast<std::uint32_t>(state.cash)) {  // unsigned compare like the original
+    // Unsigned compare like the original (a negative balance passes); signed in endless play, where cash may stay
+    // negative without the game ending (#58).
+    if (state.limits.saturate_all ? static_cast<std::int64_t>(cost) > state.cash
+                                  : cost > static_cast<std::uint32_t>(state.cash)) {
         return TradeResult::no_cash;
     }
-    state.cash = wrap_sub(state.cash, static_cast<std::int32_t>(cost));
-    state.expense_fees = wrap_add(state.expense_fees, static_cast<std::int32_t>(pq / fee_divisor));
+    state.cash = economy::cash_plain(state, -static_cast<std::int64_t>(static_cast<std::int32_t>(cost)));
+    state.expense_fees = economy::money_add(state, state.expense_fees, static_cast<std::int32_t>(pq / fee_divisor));
     state.shares_held[company] = static_cast<std::uint16_t>(state.shares_held[company] + quantity);
     m.volume[company] = static_cast<std::uint16_t>(m.volume[company] - quantity);
     if (company != 0 && state.shares_held[company] > city.tables.outstanding(company) / 2U) {
@@ -522,12 +534,12 @@ TradeResult sell_shares(City& city, GameState& state, unsigned company, std::uin
     const std::uint32_t pq = static_cast<std::uint32_t>(state.share_price[company]) * quantity;
     const RuleParams& rp = city.net->rules.params;
     const auto fee_divisor = static_cast<std::uint32_t>(rp.fee_divisor);
-    state.cash = wrap_add(state.cash, static_cast<std::int32_t>(pq - pq / fee_divisor));
+    state.cash = economy::cash_plain(state, static_cast<std::int32_t>(pq - pq / fee_divisor));
     // 35 % booked as expense (quirk); fix.market.sell_fee books the 1 % that is charged.
     const std::uint64_t fee = city.net->rules.fix.sell_fee ? pq / fee_divisor
                                                            : static_cast<std::uint64_t>(rp.sell_fee_numerator) * pq /
                                                                  static_cast<std::uint64_t>(rp.sell_fee_denominator);
-    state.expense_fees = wrap_add(state.expense_fees, static_cast<std::int32_t>(fee));
+    state.expense_fees = economy::money_add(state, state.expense_fees, static_cast<std::int32_t>(fee));
     state.shares_held[company] = static_cast<std::uint16_t>(state.shares_held[company] - quantity);
     shares_value_update(state);
     OA4_LOG_DEBUG("city", "sold {} shares of company {} for {} (held {})", quantity, company, pq - pq / fee_divisor,

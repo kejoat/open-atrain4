@@ -461,8 +461,7 @@ void RuleWindow::draw_content(ui::Desktop& desk, const ui::FmtDrawOptions& optio
             records.push_back(rec('E', {it.x, it.y + kBarH + 2, it.w, kButtonH}));
             continue;
         }
-        const bool on =
-            r.extra != nullptr ? *r.extra : (r.info != nullptr && sim::option_flag(page_->options(), *r.info));
+        const bool on = page_->on(r);
         button({it.x, it.y + kBarH + 2, it.w / 2 - 1, kButtonH}, text(Text::on, lang), on);
         button({it.x + it.w / 2, it.y + kBarH + 2, it.w - it.w / 2, kButtonH}, text(Text::off, lang), !on);
     }
@@ -623,8 +622,7 @@ RuleWindow::Action RuleWindow::click(std::int32_t id) {
             page_->activate(r);  // commits another field first, then starts typing
         } else {
             page_->finish_edit();
-            const bool on =
-                r.extra != nullptr ? *r.extra : (r.info != nullptr && sim::option_flag(page_->options(), *r.info));
+            const bool on = page_->on(r);
             if (on != (part == 1)) {
                 page_->activate(r);
             }

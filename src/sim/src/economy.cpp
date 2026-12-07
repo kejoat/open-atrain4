@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <limits>
 
 #include "oa4/core/log.hpp"
 #include "oa4/sim/arith.hpp"
@@ -59,9 +60,34 @@ void milestone2_step(GameState& s, Events& events, const RuleParams& p) {
 
 }  // namespace
 
+void apply_rule_limits(GameState& s, const RuleOptions& rules) noexcept {
+    const std::int32_t max = rules.cash_max();
+    // A rule patch with min > max would make the clamp undefined: the floor then follows the cap.
+    s.limits = {
+        .cash_min = std::min(rules.params.cash_min, max), .cash_max = max, .saturate_all = rules.saturating_money()};
+}
+
+std::int32_t cash_sat(const GameState& s, std::int64_t v) noexcept {
+    const std::int64_t r = static_cast<std::int64_t>(s.cash) + v;
+    return static_cast<std::int32_t>(std::clamp<std::int64_t>(r, s.limits.cash_min, s.limits.cash_max));
+}
+
+std::int32_t cash_plain(const GameState& s, std::int64_t v, bool saturate) noexcept {
+    return saturate || s.limits.saturate_all ? cash_sat(s, v) : wrap32(static_cast<std::int64_t>(s.cash) + v);
+}
+
+std::int32_t money_add(const GameState& s, std::int32_t a, std::int64_t v) noexcept {
+    const std::int64_t r = static_cast<std::int64_t>(a) + v;
+    if (!s.limits.saturate_all) {
+        return wrap32(r);
+    }
+    return static_cast<std::int32_t>(std::clamp<std::int64_t>(r, std::numeric_limits<std::int32_t>::min(),
+                                                              std::numeric_limits<std::int32_t>::max()));
+}
+
 void book_income(GameState& s, Category cat, std::int32_t v) {
     OA4_LOG_TRACE("sim", "book_income cat={} v={} cash={}", idx(cat), v, s.cash);
-    s.cash = sat_add(s.cash, v);
+    s.cash = cash_sat(s, v);
     for (unsigned p : {kDay, kMonth, kYear}) {
         auto& slot = s.income[idx(cat)][p][0];
         slot = sat_add(slot, v);
@@ -70,7 +96,7 @@ void book_income(GameState& s, Category cat, std::int32_t v) {
 
 void book_expense(GameState& s, Category cat, std::int32_t v) {
     OA4_LOG_TRACE("sim", "book_expense cat={} v={} cash={}", idx(cat), v, s.cash);
-    s.cash = sat_add(s.cash, -static_cast<std::int64_t>(v));
+    s.cash = cash_sat(s, -static_cast<std::int64_t>(v));
     for (unsigned p : {kDay, kMonth, kYear}) {
         auto& slot = s.expense[idx(cat)][p][0];
         slot = sat_add(slot, v);
@@ -199,37 +225,52 @@ void balance_sheet_update(GameState& s, const RuleOptions& rules) {
         return;
     }
     const std::size_t col = fiscal_column(s.month);
-    std::int32_t revenue = 0;
-    std::int32_t expenses = 0;
+    // Plain i32 like the original; in endless play (limits.saturate_all) the sums are exact in 64 bits and every stored
+    // value is clamped to the i32 range, so nothing wraps (#58).
+    const bool exact = s.limits.saturate_all;
+    const auto fit = [exact](std::int64_t v) {
+        return exact ? static_cast<std::int32_t>(std::clamp<std::int64_t>(v, std::numeric_limits<std::int32_t>::min(),
+                                                                          std::numeric_limits<std::int32_t>::max()))
+                     : wrap32(v);
+    };
+    std::int64_t revenue = 0;
+    std::int64_t expenses = 0;
     for (std::size_t c = 0; c < 3; ++c) {
-        revenue = wrap_add(revenue, s.income[c][kYear][0]);
-        expenses = wrap_add(expenses, s.expense[c][kYear][0]);
+        revenue += s.income[c][kYear][0];
+        expenses += s.expense[c][kYear][0];
     }
-    revenue = wrap_add(wrap_add(revenue, s.sales_gain), s.interest_income);
-    expenses = wrap_add(wrap_add(wrap_add(expenses, s.expense_misc), s.expense_fees), s.expense_loan_interest);
-    s.revenue_col[col] = revenue;
-    s.expenses_col[col] = expenses;
-    s.ytd_profit = wrap_sub(revenue, expenses);
+    revenue += static_cast<std::int64_t>(s.sales_gain) + s.interest_income;
+    expenses += static_cast<std::int64_t>(s.expense_misc) + s.expense_fees + s.expense_loan_interest;
+    s.revenue_col[col] = fit(revenue);
+    s.expenses_col[col] = fit(expenses);
+    // Wrapped, the original subtracts the wrapped sums; the exact form uses the 64-bit ones.
+    s.ytd_profit = exact ? fit(revenue - expenses) : wrap_sub(s.revenue_col[col], s.expenses_col[col]);
 
-    std::int32_t aktiva = s.cash;
+    std::int64_t aktiva = s.cash;
     for (std::int32_t part : {s.land, s.buildings, s.vehicles, s.subsidiaries, s.shares}) {
-        aktiva = wrap_add(aktiva, part);
+        aktiva += part;
     }
-    s.aktiva[col] = aktiva;
-    s.income_tax =
-        wrap_add(std::max(s.ytd_profit, 0) / rules.params.tax_income_divisor, rules.params.tax_income_minimum);
-    s.wealth_tax = wrap_sub(wrap_sub(wrap_sub(aktiva, s.shares), s.vehicles), s.cash) / rules.params.tax_wealth_divisor;
-    s.liabilities[col] = wrap_add(wrap_add(s.wealth_tax, s.income_tax), s.loans);
-    s.profit = wrap_sub(wrap_sub(aktiva, s.liabilities[col]), s.stammkapital);
-    s.capital[col] = wrap_add(s.profit, s.stammkapital);
+    if (!exact) {
+        aktiva = wrap32(aktiva);  // i32 sum mod 2^32 like the original's adds
+    }
+    s.aktiva[col] = fit(aktiva);
+    s.income_tax = fit(static_cast<std::int64_t>(std::max(s.ytd_profit, 0) / rules.params.tax_income_divisor) +
+                       rules.params.tax_income_minimum);
+    s.wealth_tax =
+        fit(fit(aktiva - s.shares - s.vehicles - static_cast<std::int64_t>(s.cash)) / rules.params.tax_wealth_divisor);
+    const std::int64_t liabilities = static_cast<std::int64_t>(s.wealth_tax) + s.income_tax + s.loans;
+    s.liabilities[col] = fit(liabilities);
+    s.profit = fit((exact ? aktiva - liabilities : static_cast<std::int64_t>(s.aktiva[col]) - s.liabilities[col]) -
+                   s.stammkapital);
+    s.capital[col] = fit(static_cast<std::int64_t>(s.profit) + s.stammkapital);
     if (s.min_cash == 0 || s.cash < s.min_cash) {
         s.min_cash = s.cash;
     }
     OA4_LOG_DEBUG("sim",
                   "balance col={} revenue={} expenses={} ytd={} aktiva={} income_tax={} wealth_tax={} "
                   "liabilities={} profit={} min_cash={}",
-                  col, revenue, expenses, s.ytd_profit, aktiva, s.income_tax, s.wealth_tax, s.liabilities[col],
-                  s.profit, s.min_cash);
+                  col, s.revenue_col[col], s.expenses_col[col], s.ytd_profit, s.aktiva[col], s.income_tax, s.wealth_tax,
+                  s.liabilities[col], s.profit, s.min_cash);
 }
 
 void land_valuation_start(GameState& s) {
@@ -270,8 +311,7 @@ void tax_payment_9h(GameState& s, Events& events, const RuleOptions& rules) {
             }
             const std::int32_t before = s.cash;
             // Plain subtraction, no clamping (fix.economy.saturating_cash: the clamped add of the bookings).
-            s.cash =
-                rules.fix.saturating_cash ? sat_add(s.cash, -static_cast<std::int64_t>(due)) : wrap_sub(s.cash, due);
+            s.cash = cash_plain(s, -static_cast<std::int64_t>(due), rules.fix.saturating_cash);
             OA4_LOG_DEBUG("sim", "tax paid: due={} cash {} -> {}", due, before, s.cash);
             hooks::post(events, rules, {EventKind::tax_paid, due, 0});
         }
@@ -291,8 +331,8 @@ void deposit_interest(GameState& s, Events& events, const RuleOptions& rules) {
     const std::int32_t interest = hooks::filter(rules, HookId::economy_deposit_interest,
                                                 s.min_cash / rules.params.interest_divisor, {s.min_cash}, s);
     OA4_LOG_DEBUG("sim", "deposit interest: min_cash={} interest={} cash={}", s.min_cash, interest, s.cash);
-    s.cash = rules.fix.saturating_cash ? sat_add(s.cash, interest) : wrap_add(s.cash, interest);
-    s.interest_income = wrap_add(s.interest_income, interest);
+    s.cash = cash_plain(s, interest, rules.fix.saturating_cash);
+    s.interest_income = money_add(s, s.interest_income, interest);
     s.min_cash = 0;
     hooks::post(events, rules, {EventKind::interest_paid, interest, 0});
 }
@@ -316,11 +356,11 @@ void dividends(GameState& s, Events& events, const RuleOptions& rules) {
         const std::int32_t dividend = held * p.dividend_per_share * r / 100;
         OA4_LOG_TRACE("sim", "dividend company={} held={} price={} price2={} r={} -> {}", i, held, s.share_price[i],
                       s.share_price2[i], r, dividend);
-        sum = wrap_add(sum, dividend);
+        sum = money_add(s, sum, dividend);
     }
     OA4_LOG_DEBUG("sim", "dividends total={} cash={}", sum, s.cash);
-    s.cash = rules.fix.saturating_cash ? sat_add(s.cash, sum) : wrap_add(s.cash, sum);
-    s.interest_income = wrap_add(s.interest_income, sum);
+    s.cash = cash_plain(s, sum, rules.fix.saturating_cash);
+    s.interest_income = money_add(s, s.interest_income, sum);
     hooks::post(events, rules, {EventKind::dividends_paid, sum, 0});
 }
 
@@ -384,7 +424,7 @@ void daily(GameState& s, World& world, Events& events, const RuleOptions& rules)
     if (first_of_month && rules.tweak.monthly_payment && !s.new_game_setup) {
         // Comfort option: plain cash, not booked as income (so not taxed).
         const std::int32_t before = s.cash;
-        s.cash = sat_add(s.cash, rules.tweak.monthly_payment_amount);
+        s.cash = cash_sat(s, rules.tweak.monthly_payment_amount);
         OA4_LOG_DEBUG("sim", "tweak.monthly_payment: cash {} -> {}", before, s.cash);
     }
     if (first_of_month) {
@@ -448,19 +488,25 @@ void daily(GameState& s, World& world, Events& events, const RuleOptions& rules)
 }
 
 Outcome check_game_end(GameState& s, Events& events, const RuleOptions& rules) {
-    OA4_LOG_SCOPE("check_game_end", "cash={} level={} year_overflow={}", s.cash, s.milestone_level, s.year_overflow);
-    if (s.cash >= rules.params.win_cash) {
+    OA4_LOG_SCOPE("check_game_end", "cash={} level={} year_overflow={} takeover={}", s.cash, s.milestone_level,
+                  s.year_overflow, s.takeover);
+    const TweakOptions& t = rules.tweak;
+    if (s.cash >= rules.params.win_cash && !t.no_win) {
         OA4_LOG_INFO("sim", "game won: cash {} units", s.cash);
         events.push_back({EventKind::game_won, s.cash, 0});
         return Outcome::won;
     }
-    if (s.cash <= 0 || s.year_overflow) {
+    // The takeover (news 0x17) sets the same game-over bit as the year overflow (city-and-market.md 7). Each end
+    // condition can be switched off on its own (#58); the bits stay as the original sets them.
+    const bool takeover = s.takeover && !t.no_takeover;
+    const bool year_over = s.year_overflow && !s.takeover && !t.no_year_limit;
+    const bool bankrupt = s.cash <= 0 && !t.no_bankruptcy;
+    if (bankrupt || takeover || year_over) {
         s.fast_forward = false;
-        // The takeover (news 0x17) sets the same game-over bit as the year overflow (city-and-market.md 7).
-        const std::int32_t reason = s.takeover ? 2 : (s.year_overflow ? 1 : 0);
-        const char* const why = s.takeover        ? "hostile takeover (news 0x17 set the game-over bit)"
-                                : s.year_overflow ? "year 999 rolled over (game-over bit)"
-                                                  : "bankrupt (cash <= 0)";
+        const std::int32_t reason = takeover ? 2 : (year_over ? 1 : 0);
+        const char* const why = takeover    ? "hostile takeover (news 0x17 set the game-over bit)"
+                                : year_over ? "year 999 rolled over (game-over bit)"
+                                            : "bankrupt (cash <= 0)";
         OA4_LOG_INFO("sim", "game lost, reason {} = {}: cash {} units, A-IV shares held {}, {:03}-{:02}-{:02} {:02}:00",
                      reason, why, s.cash, s.shares_held[0], s.year, s.month, s.day, s.hour);
         events.push_back({EventKind::game_lost, s.cash, reason});

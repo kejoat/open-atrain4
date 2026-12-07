@@ -64,6 +64,8 @@ public:
     virtual void on_weekly(GameState& state);     // weekday wrap: stock volume, news timers
     virtual void on_new_month(GameState& state);  // month jump table news
     virtual void on_season_changed(GameState& state);
+    // tweak.no_year_limit kept the year at 999 at the turn of the year (#58): dates after 999 move one year closer.
+    virtual void on_year_frozen(GameState& state);
     virtual void on_hour(GameState& state);                         // hour 4 stock prices, tiles, city blocks, ...
     virtual void on_market_event(GameState& state);                 // Tuesday 10:00
     virtual void on_daily_start(GameState& state);                  // clear per-vehicle daily counters

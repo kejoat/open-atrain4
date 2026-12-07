@@ -14,6 +14,7 @@ namespace oa4::sim {
 
 Simulation::Simulation(GameState state, World& world, Rng rng, RuleOptions rules)
     : state_(std::move(state)), world_(&world), rng_(rng), rules_(rules) {
+    economy::apply_rule_limits(state_, rules_);
     if (rules_.tweak.real_time_rng) {
         rng_.set_source(TermSource::real_time);
         OA4_LOG_INFO("sim", "tweak.real_time_rng: random numbers follow the real-time clock (not reproducible)");
@@ -57,6 +58,7 @@ void Simulation::attach(transport::Network* net, city::City* city) noexcept {
 }
 
 cmd::Target Simulation::target() noexcept {
+    economy::apply_rule_limits(state_, rules_);  // the state may have been replaced since the last tick (a load)
     return {.state = &state_, .rules = &rules_, .net = net_, .city = city_, .controls = &controls_};
 }
 
@@ -195,6 +197,7 @@ Outcome Simulation::tick() {
         return outcome_;
     }
     GameState& s = state_;
+    economy::apply_rule_limits(s, rules_);  // not saved: follows the rules even after the state was replaced
     // Step 1: in fast-forward mode every tick counts as an action of the random mix (rng.md).
     if (s.fast_forward) {
         rng_.note_action();
@@ -206,7 +209,7 @@ Outcome Simulation::tick() {
         (void)execute(issued);
     }
     const std::uint16_t season_before = s.season;
-    const bool new_hour = clock::advance(s, *world_, events_);
+    const bool new_hour = clock::advance(s, *world_, events_, rules_);
     if (new_hour && rules_.hooks != nullptr) {
         queue_time_events(season_before);
     }

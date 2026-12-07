@@ -7,6 +7,7 @@
 #include "detail.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/sim/arith.hpp"
+#include "oa4/sim/economy.hpp"
 #include "oa4/sim/mod_hooks.hpp"
 
 namespace oa4::sim::city {
@@ -288,7 +289,7 @@ void effect(City& c, GameState& s, unsigned n) {
         detail::set_flag(c, s, f, true);
     }
     if (const std::int32_t v = cash_of(n); v != 0) {
-        s.cash = wrap_add(s.cash, v);  // plain add, no saturation
+        s.cash = economy::cash_plain(s, v);  // plain add, no saturation (saturating in endless play)
     }
     if (const unsigned m = follow_up(n); m != 0 && nw.ci(m) == 0) {
         nw.ci(m) = static_cast<std::uint8_t>(nw.a(m) & 0x1FU);
@@ -299,6 +300,10 @@ void effect(City& c, GameState& s, unsigned n) {
             effect_running(s, n);  // news_event itself calls 4d31:045e once: today's train income so far is cleared
             break;
         case 0x17:
+            if (c.net->rules.tweak.no_takeover) {  // #58: the news shows, the game goes on
+                OA4_LOG_INFO("city", "news 0x17 with tweak.no_takeover: no game-over bit");
+                break;
+            }
             // Takeover: the ending sets the game-over bit; check_game_end ends the game.
             s.year_overflow = true;
             s.takeover = true;

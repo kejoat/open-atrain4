@@ -21,6 +21,7 @@ public:
     void on_weekly(GameState& state) override;
     void on_new_month(GameState& state) override { next_->on_new_month(state); }
     void on_season_changed(GameState& state) override { next_->on_season_changed(state); }
+    void on_year_frozen(GameState& state) override { next_->on_year_frozen(state); }
     void on_hour(GameState& state) override { next_->on_hour(state); }
     void on_market_event(GameState& state) override { next_->on_market_event(state); }
     void on_daily_start(GameState& state) override;

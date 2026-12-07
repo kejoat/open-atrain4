@@ -2070,7 +2070,8 @@ TEST_CASE("rule page: bug fixes (fix all, none, single toggle) and gameplay twea
     // Tweaks: a number appears with its switch and is typed in DM (a unit is 10 DM); the range is enforced.
     app::RulePage page(opts, app::Language::en, false, app::RuleMode::tweaks);
     for (const app::RuleRow& r : page.rows()) {
-        CHECK((r.info == nullptr ? r.kind == app::RowKind::heading : r.info->kind == sim::OptionKind::tweak));
+        CHECK(
+            (r.info == nullptr ? r.kind == app::RowKind::heading || r.preset : r.info->kind == sim::OptionKind::tweak));
     }
     page.fix_all();  // not a tweak function: no effect
     CHECK(opts.vanilla());
@@ -2127,6 +2128,54 @@ TEST_CASE("rule page: bug fixes (fix all, none, single toggle) and gameplay twea
     CHECK(fixed.vanilla());
     ro.activate(*find_row(ro.rows(), "fix.economy.saturating_cash"));
     CHECK(fixed.fix.saturating_cash);
+}
+
+TEST_CASE("rule page: the Endlosspiel preset switches the four game-end tweaks (#58)", "[app][rules][endless]") {
+    const auto preset = [](const std::vector<app::RuleRow>& rows) -> const app::RuleRow* {
+        for (const app::RuleRow& r : rows) {
+            if (r.id == app::kPresetEndless) {
+                return &r;
+            }
+        }
+        return nullptr;
+    };
+    sim::RuleOptions opts;
+    app::RulePage page(opts, app::Language::de, false, app::RuleMode::tweaks);
+    const std::vector<app::RuleRow> rows = page.rows();
+    const app::RuleRow* row = preset(rows);
+    REQUIRE(row != nullptr);
+    CHECK(row->label == app::to_game_text("Endlosspiel"));
+    CHECK_FALSE(page.on(*row));
+    // The preset heads the "Spielende" group, the four switches follow it.
+    const auto at = static_cast<std::size_t>(row - rows.data());
+    REQUIRE(at >= 1);
+    CHECK(rows[at - 1].kind == app::RowKind::heading);
+    CHECK(rows[at - 1].label == app::to_game_text("Spielende"));
+    for (std::size_t k = 0; k < 4; ++k) {
+        REQUIRE(rows[at + 1 + k].info != nullptr);
+        CHECK(rows[at + 1 + k].info->id == std::array<std::string_view, 4>{"tweak.no_win", "tweak.no_bankruptcy",
+                                                                           "tweak.no_takeover",
+                                                                           "tweak.no_year_limit"}[k]);
+    }
+    CHECK_FALSE(app::rule_acts_at_new_game_only(app::kPresetEndless));
+    CHECK_FALSE(app::rule_option_detail(app::kPresetEndless, app::Language::en).empty());
+
+    page.activate(*row);
+    CHECK(sim::endless_game(opts));
+    CHECK(page.on(*preset(page.rows())));
+    CHECK(preset(page.rows())->value == app::text(app::Text::on, app::Language::de));
+    page.activate(*find_row(page.rows(), "tweak.no_takeover"));  // one switch off: the preset shows OFF
+    CHECK_FALSE(page.on(*preset(page.rows())));
+    page.activate(*preset(page.rows()));  // ON again: all four
+    CHECK(sim::endless_game(opts));
+    page.activate(*preset(page.rows()));  // OFF: all four off
+    CHECK(opts.vanilla());
+
+    // Read-only (a running game): the preset does not change the game's rules.
+    sim::RuleOptions running;
+    app::RulePage ro(running, app::Language::en, true, app::RuleMode::tweaks);
+    ro.activate(*preset(ro.rows()));
+    CHECK(running.vanilla());
 }
 
 TEST_CASE("fixes profile: round trip, new fixes follow all, migration of an old Fix all", "[app][rules][settings]") {

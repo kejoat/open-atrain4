@@ -426,6 +426,31 @@ At sub-tick 0 of every hour (same tick as the hourly jobs):
 
 No other money-based loss exists; negative cash is impossible to keep for more than one hour.
 
+**Remake options: endless game and raised limits** (issues #57, #58; off in Classic, rule options in the save's
+`options` like every `tweak.*`). Each of the four end conditions above can be switched off on its own; the preset
+**Endlosspiel** on the Spielregeln page switches all four:
+
+| Option | End condition it removes | What still happens |
+|---|---|---|
+| `tweak.no_win` | step 1 (cash ≥ `economy.win_cash`) | the cash milestones (1 … 17 bn DM) and their messages |
+| `tweak.no_bankruptcy` | cash ≤ 0 in step 2 | cash stays negative down to `economy.cash.min` (−10 bn DM); affordability check (section 2), bank refusals and the low-cash warning 0x35 keep working; the share purchase compares cash signed (the original's unsigned compare would let a negative balance buy) |
+| `tweak.no_takeover` | the takeover's game-over bit | the weekly check ([`city-and-market.md`](city-and-market.md) 4.5) raises the takeover warning instead of news 0x17; news 0x17 from elsewhere (a mod) sets no bit |
+| `tweak.no_year_limit` | the year-999 rollover | at the turn of year 999 the year stays 999 (no wrap to 1, no bit); months, seasons, the fiscal year and taxes go on. Loan due dates are `year << 16 \| month << 8 \| day` compares, so every due date after 999 moves one year closer at each frozen turn of the year (a loan keeps its term); the June news 0x28 after news 0x27 likewise. The 3-digit clock never shows more than 999 |
+
+The bits are not cleared, so a save stays readable by the original; `check_game_end` only ignores them. Mods still see
+the vanilla reasons in `game.end_check` (the options act before the hook). With any of the four (or
+`tweak.higher_cash_cap`) on, **every money add saturates**: the plain i32 adds of section 2 (interest, dividends, tax,
+loan repayment), purchases and sales, news cash, the fiscal-year sums (fees, interest income, sales gain) use the clamp
+of the cash bookings, and the balance sheet (section 5) is summed exactly in 64 bits with each stored value clamped to
+the i32 range, so nothing wraps.
+
+`tweak.higher_cash_cap` raises the cash clamp from 2,000,000,000 to **2,147,483,647 units** (21,474,836,470 DM, the i32
+maximum of the AV field): the money fields still fit their 14 cells (`21,474,836,470`). Without the option the clamp is
+the rule key `economy.cash.max` (`economy.cash.min` for the floor), which a mod can set. Raising the win threshold beyond
+19 bn DM needs no option: switch the win off or patch `economy.win_cash`. **Out of scope** (need a remake save format,
+issue #57): cash above 2^31 − 1 units (64-bit cash and abbreviated "bn" display), a 4-digit year, more loan slots or a
+wider loan amount field, more vehicles (52), stations (60/40) or subsidiaries (512).
+
 ## 12. New game money **(verified 2026-12-05: the new-game branch of `4917:000c` replayed with the original routines in the oracle on Como and Berlin, see [`city-and-market.md`](city-and-market.md) 11)**
 
 `4917:000c` (new game, map slot) in this order (UI calls left out):
@@ -502,7 +527,8 @@ closed (no loans), `0x2547` = loan-rate surcharge +5 points (cleared weekly when
 The original has no economy rule options; the remake's options map to these points: *bank/exchange always open* →
 skip the office-hours and day-type refusals (9.1); *no tax* → skip the June-1 subtraction (8); *monthly payment* →
 extra booking at day 1; *start capital* → the new game's cash (12, once at the start); *higher loan limit* → the 7/10
-factor (9.2).
+factor (9.2); *no win / no bankruptcy / no takeover / no year limit* → the end conditions of `check_game_end` and the
+year rollover (11); *higher cash cap* → the clamp of the saturating add (2, 11).
 In vanilla mode all of them are off. Their ids (`tweak.*`) and the `fix.*` option of each quirk in section 14 are
 listed in [`../modding/rules.md`](../modding/rules.md).
 

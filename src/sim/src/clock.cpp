@@ -49,7 +49,15 @@ std::uint8_t calendar_day_type(const GameState& state) noexcept {
     return type;
 }
 
-bool advance(GameState& s, World& world, Events& events) {
+void freeze_year_dates(GameState& s) noexcept {
+    for (Loan& loan : s.loan_slots) {
+        if (!loan.empty() && (loan.due >> 16U) > 999U) {
+            loan.due -= 1U << 16U;
+        }
+    }
+}
+
+bool advance(GameState& s, World& world, Events& events, const RuleOptions& rules) {
     ++s.sub_tick;
     if (s.sub_tick >= kTicksPerHour) {
         s.sub_tick = 0;
@@ -89,8 +97,13 @@ bool advance(GameState& s, World& world, Events& events) {
     }
     if (s.month > 12) {
         s.month = 1;
-        ++s.year;
-        if (s.year > 999) {
+        if (s.year >= 999 && rules.tweak.no_year_limit) {
+            // #58: the 3-digit year stays 999; the loan and news dates (year << 16 compares) move one year closer.
+            OA4_LOG_INFO("sim", "clock: tweak.no_year_limit, year {} stays at the turn of the year", s.year);
+            s.year = 999;
+            freeze_year_dates(s);
+            world.on_year_frozen(s);
+        } else if (++s.year > 999) {
             OA4_LOG_WARN("sim", "clock: year overflow, year 999 rolled over; game over flag set (year {} -> 1)",
                          s.year);
             s.year = 1;

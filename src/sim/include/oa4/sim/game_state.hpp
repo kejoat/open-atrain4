@@ -7,6 +7,8 @@
 #include <optional>
 #include <string>
 
+#include "oa4/sim/arith.hpp"
+
 namespace oa4::sim {
 
 inline constexpr unsigned kStationCount = 60;
@@ -150,6 +152,16 @@ struct Planes {
 // Game end result of check_game_end (11).
 enum class Outcome : std::uint8_t { running, won, lost, invalid_state };
 
+// Money limits of the running rule options (not saved): economy::apply_rule_limits sets them, Simulation before every
+// tick and command, so the bookings that take no RuleOptions follow the rules too. The defaults are the original's.
+struct MoneyLimits {
+    std::int32_t cash_min = kCashMin;  // clamp of the saturating bookings (economy.cash.min)
+    std::int32_t cash_max = kCashMax;  // economy.cash.max, the i32 maximum with tweak.higher_cash_cap (#57)
+    // The original's plain i32 money adds (purchases, sales, news cash, the balance sheet sums) saturate instead of
+    // wrapping: endless play and the higher cap (RuleOptions::saturating_money, #58).
+    bool saturate_all = false;
+};
+
 struct GameState {
     // --- clock (main-loop.md): 0x0FAC.. ---
     std::uint16_t year = 1;   // 1..999
@@ -248,6 +260,9 @@ struct GameState {
     // graph. Index 0 is the live population (the city statistics write it), the array moves one year back every
     // 1 April, also at a new game (economy.md 7).
     std::array<std::uint16_t, 18> population_history{};
+
+    // --- not saved: the money limits of the running rules ---
+    MoneyLimits limits{};
 
     // --- Super Projects HGV (0) and Schwebebahn (1), super-projects.md ---
     std::array<SuperProject, kSuperProjects> super_projects{};

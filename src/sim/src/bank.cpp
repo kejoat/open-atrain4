@@ -6,6 +6,7 @@
 
 #include "oa4/core/log.hpp"
 #include "oa4/sim/arith.hpp"
+#include "oa4/sim/economy.hpp"
 #include "oa4/sim/mod_hooks.hpp"
 
 namespace oa4::sim::bank {
@@ -134,8 +135,8 @@ LoanOutcome take_loan(GameState& s, std::int32_t amount, unsigned term, const Ru
             free_slot->rate = static_cast<std::uint16_t>(s.bank_rate);
             out.slot = static_cast<int>(free_slot - s.loan_slots.begin());
             // Discount loan: the whole interest is paid up front and booked as this year's loan-interest expense.
-            s.cash = sat_add(s.cash, static_cast<std::int64_t>(amount) - out.interest);
-            s.expense_loan_interest = wrap_add(s.expense_loan_interest, out.interest);
+            s.cash = economy::cash_sat(s, static_cast<std::int64_t>(amount) - out.interest);
+            s.expense_loan_interest = economy::money_add(s, s.expense_loan_interest, out.interest);
             s.loans = loans_total(s);
         }
     }
@@ -189,8 +190,7 @@ void process_loans_11h(GameState& s, Events& events, const RuleOptions& rules) {
             }
             const std::int32_t before = s.cash;
             // Plain subtraction, no clamping (fix.economy.saturating_cash: the clamped add of the bookings).
-            s.cash = rules.fix.saturating_cash ? sat_add(s.cash, -static_cast<std::int64_t>(loan.amount))
-                                               : wrap_sub(s.cash, loan.amount);
+            s.cash = economy::cash_plain(s, -static_cast<std::int64_t>(loan.amount), rules.fix.saturating_cash);
             OA4_LOG_DEBUG("sim", "loan {} repaid: amount {} cash {} -> {}", k, loan.amount, before, s.cash);
             s.loans = wrap_sub(s.loans, loan.amount);
             hooks::post(events, rules, {EventKind::loan_repaid, loan.amount, static_cast<std::int32_t>(k)});

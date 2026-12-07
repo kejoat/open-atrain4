@@ -3,6 +3,7 @@
 // season change and the year-overflow game-over flag.
 
 #include "oa4/sim/game_state.hpp"
+#include "oa4/sim/rules.hpp"
 #include "oa4/sim/world.hpp"
 
 namespace oa4::sim::clock {
@@ -16,7 +17,13 @@ namespace oa4::sim::clock {
 [[nodiscard]] std::uint8_t calendar_day_type(const GameState& state) noexcept;
 
 // Advances one tick. Returns true when a new hour started (sub-tick 0). Weekly jobs, month news and season change
-// are reported to `world` / `events` exactly where the original runs them.
-bool advance(GameState& state, World& world, Events& events);
+// are reported to `world` / `events` exactly where the original runs them. With tweak.no_year_limit the year stays
+// 999 at the turn of the year (no rollover, no game-over flag) and dates beyond it move one year closer
+// (freeze_year_dates, World::on_year_frozen; #58).
+bool advance(GameState& state, World& world, Events& events, const RuleOptions& rules = {});
+
+// The year-999 turn of the year with tweak.no_year_limit: every loan due date after year 999 moves one year closer, so
+// a loan still runs its term although the calendar no longer counts years.
+void freeze_year_dates(GameState& state) noexcept;
 
 }  // namespace oa4::sim::clock

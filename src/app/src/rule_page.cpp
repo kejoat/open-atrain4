@@ -86,6 +86,12 @@ constexpr std::array kLabels{
     Label{"tweak.real_time_rng", "Echtzeit-Zufall", "Real-time random"},
     Label{"tweak.full_share_volume", "Volle Aktienmengen", "Full share volumes"},
     Label{"tweak.unlimited_catalogue", "Unbegrenzter Katalog", "Unlimited catalogue"},
+    Label{"tweak.higher_cash_cap", "Kasse bis 21,47 Mrd. DM", "Cash up to 21.47 bn DM"},
+    Label{kPresetEndless, "Endlosspiel", "Endless game"},
+    Label{"tweak.no_win", "Kein Sieg durch Kasse", "No win by cash"},
+    Label{"tweak.no_bankruptcy", "Kein Bankrott", "No bankruptcy"},
+    Label{"tweak.no_takeover", "Keine Übernahme", "No takeover"},
+    Label{"tweak.no_year_limit", "Kein Ende im Jahr 999", "No end in year 999"},
     Label{kExtraAutoConnect, "Rampen anschließen", "Auto-connect ramps"},
     Label{kExtraProjectMap, "Projekt auf Karte", "Project on map"},
     Label{kExtraBuildOver, "Überbauen (Shift)", "Build over (Shift)"},
@@ -96,18 +102,21 @@ constexpr std::array kLabels{
 struct TweakGroup {
     std::string_view de;
     std::string_view en;
-    std::array<std::string_view, 5> ids;
+    std::array<std::string_view, 6> ids;
 };
 
 constexpr std::array kTweakGroups{
     TweakGroup{"Wirtschaft",
                "Economy",
                {"tweak.bank_always_open", "tweak.no_tax", "tweak.monthly_payment", "tweak.start_capital",
-                "tweak.higher_loan_limit"}},
+                "tweak.higher_loan_limit", "tweak.higher_cash_cap"}},
     TweakGroup{"Börse", "Stock market", {"tweak.full_share_volume"}},
     TweakGroup{"Bau",
                "Construction",
                {kExtraAutoConnect, kExtraBuildOver, kExtraSpBuildOver, kExtraProjectMap, "tweak.unlimited_catalogue"}},
+    TweakGroup{"Spielende",
+               "Game end",
+               {kPresetEndless, "tweak.no_win", "tweak.no_bankruptcy", "tweak.no_takeover", "tweak.no_year_limit"}},
     TweakGroup{"Spielablauf", "Game", {"tweak.real_time_rng"}},
 };
 
@@ -467,6 +476,52 @@ constexpr std::array kDetails{
            "refuses further building.\n"
            "TWEAK: The catalogue grows as needed. Maps and saves with more than 511 stacks are remake-only: the "
            "original shows the slot as empty."},
+    Detail{"tweak.higher_cash_cap",
+           "ORIGINAL: Die Kasse hält höchstens 20 Mrd. DM, mehr verfällt.\n"
+           "ÄNDERUNG: Die Grenze liegt bei 21.474.836.470 DM, dem größten Wert, den der Spielstand speichert. "
+           "Geldbeträge laufen nie über, sie bleiben an der Grenze stehen.",
+           "ORIGINAL: The cash holds at most 20 bn DM; anything above is lost. Without the win by cash this limit "
+           "can be reached.\n"
+           "TWEAK: The limit is 21,474,836,470 DM, the largest value the save can hold, still 14 digits with commas. "
+           "Money never wraps around then; it stops at the limit."},
+    Detail{kPresetEndless,
+           "Schaltet alle vier Spielenden auf einmal ab: kein Sieg durch Kasse, kein Bankrott, keine Übernahme, "
+           "kein Ende im Jahr 999. Das Spiel läuft, bis Sie es beenden. EIN schaltet alle vier ein, AUS alle vier "
+           "aus; einzeln geschaltet zeigt es AUS.",
+           "Turns off all four game ends at once: no win by cash, no bankruptcy, no takeover, no end in year 999. "
+           "The game runs until you quit. ON switches all four on, OFF all four off; with only some of them on it "
+           "shows OFF."},
+    Detail{"tweak.no_win",
+           "ORIGINAL: Mit 19 Mrd. DM in der Kasse ist das Spiel gewonnen und endet.\n"
+           "ÄNDERUNG: Das Spiel geht weiter. Die Meldungen bei 1, 5, 10, 15 und 17 Mrd. DM bleiben. Geldbeträge "
+           "laufen nicht mehr über, sie bleiben an der Grenze der Kasse stehen.",
+           "ORIGINAL: With 19 bn DM in cash the game is won and ends.\n"
+           "TWEAK: The game goes on. The messages at 1, 5, 10, 15 and 17 bn DM stay. Money no longer wraps around; "
+           "it stops at the cash limit."},
+    Detail{"tweak.no_bankruptcy",
+           "ORIGINAL: Fällt die Kasse auf 0 DM oder darunter, ist das Spiel zur nächsten vollen Stunde verloren.\n"
+           "ÄNDERUNG: Die Kasse darf ins Minus gehen (bis -10 Mrd. DM). Käufe und Bauten, die Sie nicht bezahlen "
+           "können, lehnt das Spiel weiter ab; die Warnung bei wenig Geld bleibt.",
+           "ORIGINAL: When the cash drops to 0 DM or below, the game is lost at the next full hour.\n"
+           "TWEAK: The cash may go negative (down to -10 bn DM). Purchases and building you cannot pay are still "
+           "refused; the low-cash warning stays."},
+    Detail{"tweak.no_takeover",
+           "ORIGINAL: Hält der fremde Investor mehr als die Hälfte der A-IV-Aktien, wird die Firma übernommen und "
+           "das Spiel ist verloren.\n"
+           "ÄNDERUNG: Es kommt nur die Übernahme-Warnung, das Spiel geht weiter. Kaufen Sie A-IV-Aktien, um die "
+           "Mehrheit zurückzuholen.",
+           "ORIGINAL: When the outside investor holds more than half of the A-IV shares, the company is taken over "
+           "and the game is lost.\n"
+           "TWEAK: Only the takeover warning appears and the game goes on. Buy A-IV shares to win the majority back."},
+    Detail{"tweak.no_year_limit",
+           "ORIGINAL: Die Uhr zeigt drei Stellen für das Jahr. Nach dem Jahr 999 springt sie auf Jahr 1, und das "
+           "Spiel ist verloren.\n"
+           "ÄNDERUNG: Das Jahr bleibt bei 999 stehen, Monate und Jahreszeiten laufen weiter. Kredite laufen ihre "
+           "volle Zeit und werden pünktlich zurückgezahlt.",
+           "ORIGINAL: The clock has three digits for the year. After year 999 it jumps to year 1 and the game is "
+           "lost.\n"
+           "TWEAK: The year stays at 999; months and seasons go on. Loans run their full term and are repaid on "
+           "time."},
     Detail{kExtraAutoConnect,
            "ORIGINAL: Eine Rampe neben einem Straßen- oder Gleisende, das keine Seite zu ihr hat, bleibt ohne "
            "Anschluss.\n"
@@ -660,7 +715,16 @@ std::vector<RuleRow> RulePage::rows() const {
                 break;
             }
             listed.push_back(id);
-            if (bool* flag = extras_ != nullptr ? extra_flag(*extras_, id) : nullptr) {
+            if (id == kPresetEndless) {
+                RuleRow r;
+                r.label = rule_option_label(id, language_);
+                r.value = text(sim::endless_game(*options_) ? Text::on : Text::off, language_);
+                r.indent = 1;
+                r.editable = !read_only_;
+                r.id = id;
+                r.preset = true;
+                out.push_back(std::move(r));
+            } else if (bool* flag = extras_ != nullptr ? extra_flag(*extras_, id) : nullptr) {
                 RuleRow r;
                 r.label = rule_option_label(id, language_);
                 r.value = text(*flag ? Text::on : Text::off, language_);
@@ -684,8 +748,26 @@ std::vector<RuleRow> RulePage::rows() const {
     return out;
 }
 
+bool RulePage::on(const RuleRow& row) const {
+    if (row.preset) {
+        return sim::endless_game(*options_);
+    }
+    if (row.extra != nullptr) {
+        return *row.extra;
+    }
+    return row.info != nullptr && sim::option_flag(*options_, *row.info);
+}
+
 void RulePage::activate(const RuleRow& row) {
     finish_edit();
+    if (row.preset) {
+        if (!read_only_) {
+            const bool on = !sim::endless_game(*options_);
+            sim::set_endless_game(*options_, on);
+            OA4_LOG_INFO("app", "rule preset Endlosspiel: the four game-end tweaks {}", on ? "on" : "off");
+        }
+        return;
+    }
     if (row.extra != nullptr) {
         if (extras_ != nullptr) {
             *row.extra = !*row.extra;

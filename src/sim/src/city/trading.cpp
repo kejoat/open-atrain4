@@ -190,8 +190,8 @@ SubsidiaryDeal buy_subsidiary(City& city, GameState& state, unsigned c, unsigned
     }
     --market.count[c];
     const std::int32_t fee = wrap32(static_cast<std::int64_t>(f.commission) * 100);
-    state.expense_fees = wrap_add(state.expense_fees, fee);
-    state.cash = wrap_sub(state.cash, fee);
+    state.expense_fees = economy::money_add(state, state.expense_fees, fee);
+    state.cash = economy::cash_plain(state, -static_cast<std::int64_t>(fee));
     economy::book_expense(state, Category::subsidiaries,
                           wrap32(static_cast<std::int64_t>(f.value - f.commission) * 100));
     OA4_LOG_DEBUG("city", "bought subsidiary: category {} at ({}, {}) -> entry {}, value {} commission {}", c,
@@ -236,10 +236,11 @@ SubsidiaryDeal sell_subsidiary(City& city, GameState& state, unsigned c, unsigne
         market.owned_rating[j] = market.owned_rating[j + 1];
     }
     const std::int32_t gain = wrap32(static_cast<std::int64_t>(f.value) * 100);
-    state.sales_gain = wrap_add(state.sales_gain, gain);
-    state.expense_fees = wrap_add(state.expense_fees, wrap32(static_cast<std::int64_t>(f.commission) * 100));
+    state.sales_gain = economy::money_add(state, state.sales_gain, gain);
+    state.expense_fees =
+        economy::money_add(state, state.expense_fees, wrap32(static_cast<std::int64_t>(f.commission) * 100));
     const std::int32_t paid = wrap32(static_cast<std::int64_t>(f.value - f.commission) * 100);
-    state.cash = sat_add(state.cash, paid);
+    state.cash = economy::cash_sat(state, paid);
     OA4_LOG_DEBUG("city", "sold subsidiary: category {} entry {}, value {} commission {}, sales counter {}", c, at,
                   f.value, f.commission, state.subsidiary_sales);
     return {.outcome = TradeOutcome::ok, .amount = paid, .index = at};
