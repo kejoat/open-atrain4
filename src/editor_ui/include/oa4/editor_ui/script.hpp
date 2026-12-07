@@ -14,8 +14,10 @@
 //   {"do":"drag","x":10,"y":12,"x2":14,"y2":12}   a drag from cell to cell (one undo step)
 //   {"do":"undo"}  {"do":"redo"}  {"do":"panel","name":"history"}
 //   {"do":"frames","n":3}                         let n frames run (the UI settles, headless frames are fixed 1/60 s)
-//   {"do":"shot","file":"a.png"}                  the map picture after the next frame; "window":true = the whole
-//                                                 window with the panels (needs a window; --window sets the aspect)
+//   {"do":"shot","file":"a.png"}                  the map picture after the frame that follows the steps so far
+//                                                 (no "frames" step needed before a final shot); "window":true = the
+//                                                 whole window with the panels (needs a window; --window sets the
+//                                                 aspect)
 //   {"do":"expect","tool":"ground","brush":3,"dirty":true,"status":"text"}   fails the script when one differs
 //   {"do":"save_as","folder":"out"}
 //

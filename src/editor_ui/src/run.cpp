@@ -63,7 +63,9 @@ public:
             return false;
         }
         (window ? window_shot_ : map_shot_) = file;
-        wait_ += 1;  // the picture is written after the frame that shows the steps so far
+        // One frame lets the panels settle on the steps so far (ImGui builds a panel from last frame's state), the
+        // picture is written in the next one: a final shot needs no "frames" step before it.
+        wait_ += 2;
         return true;
     }
     std::uint64_t wait_ = 0;
@@ -174,13 +176,14 @@ int run_editor(platform::Window& window, const EditorResources& resources, const
             window.grab_next_frame(
                 [path = o.window_shot](const render::Rgba32Image& img) { write_png(path, img, "window"); });
         }
-        if (!host.map_shot_.empty()) {
+        const bool shot_frame = host.wait_ <= 1;  // the last of the frames a shot step asked for
+        if (shot_frame && !host.map_shot_.empty()) {
             if (!write_png(host.map_shot_, rgba, "map picture")) {
                 result = 1;
             }
             host.map_shot_.clear();
         }
-        if (!host.window_shot_.empty()) {
+        if (shot_frame && !host.window_shot_.empty()) {
             window.grab_next_frame([path = std::move(host.window_shot_)](const render::Rgba32Image& img) {
                 write_png(path, img, "window");
             });
