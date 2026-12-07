@@ -111,6 +111,7 @@ constexpr std::array kLabels{
     Label{"tweak.free_building_placement", "Gebäude frei setzen", "Place buildings freely"},
     Label{"tweak.freight_stop_control", "Fracht je Halt", "Freight per stop"},
     Label{"tweak.larger_country_station", "Größerer Landbahnhof", "Larger rural station"},
+    Label{"tweak.green_without_material", "Grün ohne Baumaterial", "Greenery: no material"},
 };
 
 // The tweaks page's groups (#101): each tweak and remake extra by id; a parameter follows its switch.
@@ -122,10 +123,10 @@ struct TweakGroup {
 
 // Only the page's grouping and order (#179): the rule keys, saves, the rule hash and replays do not depend on it.
 constexpr std::array kTweakGroups{
-    TweakGroup{
-        "Wirtschaft",
-        "Economy",
-        {"tweak.bank_always_open", "tweak.cash_64bit", "tweak.full_share_volume", "tweak.land_content_surcharge"}},
+    TweakGroup{"Wirtschaft",
+               "Economy",
+               {"tweak.bank_always_open", "tweak.cash_64bit", "tweak.full_share_volume", "tweak.land_content_surcharge",
+                "tweak.green_without_material"}},
     // The construction tweaks in two groups of at most seven (owner decision 2026-12-07): lines and buildings.
     TweakGroup{"Strecken",
                "Routes",
@@ -715,6 +716,14 @@ constexpr std::array kDetails{
            "TWEAK: It can be expanded once, by a second track and a second platform, built from the large "
            "station's pieces. The original's price for a small station: 1 million DM plus land. REDUCE takes it "
            "back. There is no third track."},
+    Detail{"tweak.green_without_material",
+           "ORIGINAL: Auch Stadtpark und Wald brauchen Baumaterial im Umkreis von 32 Feldern (Park 2 Einheiten, "
+           "Wald 1); fehlt es, wird nichts gebaut.\n"
+           "ÄNDERUNG: Parks und Wälder brauchen kein Material und nehmen keins. Alle anderen Gebäude brauchen es "
+           "weiter.",
+           "ORIGINAL: City parks and woods need building material within 32 blocks too (park 2 units, woods 1); "
+           "without it nothing is built.\n"
+           "TWEAK: Parks and woods need no material and take none. Every other building still needs it."},
 };
 
 bool ends_with(std::string_view s, std::string_view suffix) noexcept {

@@ -800,7 +800,10 @@ void click(City& city, GameState& state, const BuildingRequest& req, bool free, 
             fail(kTableFull);
             return;
         }
-        if (!free) {
+        if (!free && material_free(city.net->rules, req.tool, out.id)) {
+            OA4_LOG_DEBUG("city", "building {:#04x}: no material needed (tweak.green_without_material, {} units kept)",
+                          out.id, out.materials);
+        } else if (!free) {
             if (detail::material_ring(city, c.x, c.y, out.level, -out.materials, true, kMaterialRadius, 0xFF) > 0) {
                 out.message = kMsgMaterials;
                 if (out.cls == BuildingClass::port) {
@@ -973,6 +976,10 @@ Message building_message(int code) noexcept {
         default:
             return {};
     }
+}
+
+bool material_free(const RuleOptions& rules, int tool, int id) noexcept {
+    return rules.tweak.green_without_material && tool == 15 && id >= 0xB4 && id <= 0xB8;
 }
 
 BuildingKind building_kind(const City& city, int tool, int variant, int group) {

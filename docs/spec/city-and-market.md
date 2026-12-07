@@ -250,7 +250,8 @@ and 1.6 ran them as original routines.
 - **Consumption** (`2282:000a`, click, step 2): after the money check a dry run of `material_ring` in take mode for q
   units within **32 rings** around the clicked cell; any shortfall: message (0x14, 0x25) and nothing is built or
   booked (port: the port counter is decremented again). Otherwise q units are taken (nearest rings first, <= 4 per
-  cell, the centre cell never). Tool-18 towers are placed with MA = `0x88 | a << 4`, a = min(S − 1, F − 1), built 0,
+  cell, the centre cell never). Remake rule `tweak.green_without_material` (#224, transport.md 3.8.5d): parks and
+  woods skip this step. Tool-18 towers are placed with MA = `0x88 | a << 4`, a = min(S − 1, F − 1), built 0,
   and grow one storey step per hourly-scan visit (1.6) only if **6 more units** are available within 32 rings, so a
   default Bürohaus mittel needs 8 + 3 x 6 = 26 units and about 41 game days *(static-read)*. Tool 16 buildings are
   complete at once. Sources: factories deposit 4 units on 0x0B cells at odd hours 9–19; freight trains pick up around

@@ -115,6 +115,9 @@ struct CursorSnap {
 // Height limit of tower id 0x96..0xA7 (first byte of its 9-byte record): the most storeys tool 18 builds; 0 without
 // the EXE tables.
 [[nodiscard]] int tower_height_limit(const City& city, int id);
+// Remake rule #224 (tweak.green_without_material, transport.md 3.8.5d): true for the parks (tool 15, ids 0xB4..0xB7)
+// and woods (id 0xB8) while the switch is on; their click then skips the material dry run and takes no units.
+[[nodiscard]] bool material_free(const RuleOptions& rules, int tool, int id) noexcept;
 // Subsidiary category of a building id (2282:1472), -1 = none.
 [[nodiscard]] int building_category(int id) noexcept;
 // The message of a status code (2282:339a); none for 0, -16, -17, -80.

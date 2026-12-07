@@ -148,6 +148,9 @@ struct TweakOptions {
     // track and a second platform (platform word 0x0035: rows 0..3 of the original's first expansion, without its
     // outer track row 4); the station window offers EXPAND / REDUCE for it. A second expansion is refused.
     bool larger_country_station = false;
+    // #224 (transport.md 3.8.5d): the building tool's parks (tool 15 variants 0..3) and woods (variants 4, 5) skip
+    // the material dry run and take no material units.
+    bool green_without_material = false;
 
     bool operator==(const TweakOptions&) const = default;
 };

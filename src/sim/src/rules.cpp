@@ -231,6 +231,9 @@ const std::array kCatalogue{
               "a small station (type 0..3) can be expanded once: a second track and a second platform (the rows 0..3 "
               "of the original's first expansion, without its outer track); price, upkeep and pieces as the "
               "original's; no third track, no second expansion"),
+    OA4_TWEAK(green_without_material, "tweak.green_without_material", "transport.md 3.8.5d",
+              "parks and woods (building tool 15 variants 0..5) need no building material: no dry run, no units "
+              "taken; every other building still needs its material"),
 };
 // clang-format on
 

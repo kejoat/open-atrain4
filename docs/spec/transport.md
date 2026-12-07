@@ -1135,7 +1135,12 @@ order (the first failure ends the click, earlier steps stay done):
 2. Build mode only: class 6: port count `DS:0x16A2` ≥ 5 → −15, else `DS:0x16A2` += 1; other classes with a
    subsidiary category: 512 subsidiaries in use → −11. Then the materials: a dry run of `material_ring` (city-and-
    market.md 1.8) for q units, take mode, radius 32 (`1b60:02ae`); missing units → message (0x14, 0x25) (class 6:
-   `DS:0x16A2` −= 1 again); else q units are taken (`1b60:02ec`).
+   `DS:0x16A2` −= 1 again); else q units are taken (`1b60:02ec`). Remake rule **`tweak.green_without_material`**
+   (issue #224, off by default, group WIRTSCHAFT / ECONOMY; never in Classic): the parks (tool 15 variants 0…3, ids
+   0xB4…0xB7, q = 2) and the woods (variants 4, 5, id 0xB8, q = 0 → 1) skip the dry run and the take; their price,
+   the booking and every other step stay; every other building (church / school 0xBE / 0xBF included) still needs
+   its material. The result is a state the original can hold (the same as with a pile nearby), so saves are not
+   remake-only (tests: `tests/sim/green_material_test.cpp`).
 3. **Booking**: tool 15 building: cash −= build + land and `DS:0x1374` (construction sum) += build + land; tool 15
    removing: cash −= build (plain i32); every other tool: `book_expense(2, build + land)`. Removing costs the same
    build price as building.
