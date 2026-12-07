@@ -44,68 +44,69 @@ DOWNSCALED = (512, 256, 128, 64, 48)
 SHARPENED = (64, 48)
 ICO_SIZES = (256, 128, 64, 48, 32, 16)
 
-# 32 and 16: a locomotive on green ground with a red "4", in the source picture's palette.
+# 32 and 16: the red "4" dominates (owner: it must read at 16 px), a small locomotive on a track below it, on a
+# plain light ground with a dark rounded frame, so the icon reads on light and dark taskbars alike.
 PALETTE = {
     ".": None,
-    "K": "#14181f",  # outline
-    "g": "#86a84a", "G": "#9db858", "d": "#5f7f36",  # grass, grid line, dark grass
-    "n": "#a89c84", "r": "#4a4e58", "t": "#513729",  # ballast, rail, tie
-    "b": "#3e5068", "B": "#232e3d", "L": "#5a6d86",  # loco side, front, roof
-    "y": "#e0a83a", "w": "#a8cde0",  # stripe, glass
-    "R": "#c9352f", "D": "#6e1c1e", "h": "#e07a64",  # red 4, shade, highlight
+    "K": "#1a1f2a",  # outline, frame
+    "l": "#e4edf0",  # ground (the picture's pale sky)
+    "R": "#dc3329", "D": "#8c1c1a", "h": "#f07a62",  # red 4, shade, highlight
+    "B": "#203260", "b": "#34508c", "L": "#5a6d86",  # loco underframe, body, roof
+    "y": "#f2c230", "w": "#a8d8f0",  # stripe, cab window
+    "r": "#7c8290", "n": "#a89c84", "t": "#5a3e2c",  # rail, ballast, tie
 }
 PIXEL_ART = {
     32: [
-        "..KKKKKKKKKKKKKKKKKKKKKKKKKKKK..",
-        ".KggGGggGGggggggggggGGggGGggggK.",
-        "KgGGggggggGGggggggGGggggKKKKKKgK",
-        "KGggggggggggGGggGGgggggKhhhhRKgK",
-        "KgggggggggggggGGggggggKhRRRRDKGK",
-        "KGggggggggggGGggGGgggKhRKKRRDKgK",
-        "KgGGggggggGGggggggGGKhRKKKRRDKgK",
-        "KgggGGggGGgggggggggKhRKKKKRRDKgK",
-        "KgggggGGggggggggggKhRRRRRRRRRKgK",
-        "KgggGGggGGggggggggKRRRRRRRRRDKgK",
-        "KgGGggggggGGggggggKDDDDDRRRDDKgK",
-        "KGggggKgggggGGggGGgKKKKKRRRDKGgK",
-        "KgggKKLKKgggggGGgggggggKRRRDKgGK",
-        "KGKKLLLLLKKgGGggGGgggggKRRRDKGgK",
-        "KKbbLLBBLLLKKgggggGGgggKDDDDKggK",
-        "KKbbbbLLLLLLLKKgggggGGgKKKKKKggK",
-        "KKyybbbbLLBBLLLKKgggggGGgggggggK",
-        "KKbbyybbbbLLLLLLLKKgGGggGGgggggK",
-        "KKbbbbyybbbbLLLLLLLKKgggggGGgggK",
-        "KKBBbbbbyybbbbLLLLLLLKKgggggGGgK",
-        "KnKKBBbbbbyybbbbLLLLLLLKKgggggGK",
-        "KrntKKBBbbbbyybbwwLLLLLLLKKgGGgK",
-        "KgrrnnKKBBbbbbyywwwwLLLLLwwKgggK",
-        "KgggrrtnKKBBbbbbyywwbbLwwwwKgggK",
-        "KgggggrrntKKBBbbbbyybbBwwyyKgggK",
-        "KgggGGggrrnnKKBBbbbbyyByyBBKgggK",
-        "KgGGggggggrrtnKKBBbbbbyBByBKgggK",
-        "KGggggggggggrrntKKBBbbBByBBKGGgK",
-        "KgggggggggggggrrnnKKBBBBBKKgggGK",
-        "KGggggggggggGGggrrtnKKBKKnnnGGgK",
-        ".KGGggggggGGggggggrrntKnrrnnnnK.",
-        "..KKKKKKKKKKKKKKKKKKKKKKKKKKKK..",
+        "...KKKKKKKKKKKKKKKKKKKKKKKKKK...",
+        ".KKlllllllllllllKKKKKKKKKKKKlKK.",
+        ".KlllllllllllllKKhRRRRRRRRDKllK.",
+        "KlllllllllllllKKhRRRDKRRRRDKlllK",
+        "KllllllllllllKKhRRRDKKRRRRDKlllK",
+        "KlllllllllllKKhRRRDKKKRRRRDKlllK",
+        "KllllllllllKKhRRRDKKlKRRRRDKlllK",
+        "KlllllllllKKhRRRDKKllKRRRRDKlllK",
+        "KllllllllKKhRRRDKKlllKRRRRDKlllK",
+        "KlllllllKKhRRRDKKllllKRRRRDKlllK",
+        "KllllllKKhRRRDKKKKKKKKRRRRDKlllK",
+        "KllllllKhRRRRRRRRRRRRRRRRRDKlllK",
+        "KllllllKhRRRRRRRRRRRRRRRRRDKlllK",
+        "KllllllKhRRRRRRRRRRRRRRRRRDKlllK",
+        "KllllllKDDDDDDDDDDDDDDRRRRDKlllK",
+        "KllllllKKKKKKKKKKKKKKKRRRRDKlllK",
+        "KllllllllllllllllllllKRRRRDKlllK",
+        "KllllllllllllllllllllKRRRRDKlllK",
+        "KllllllllllllllllllllKRRRRDKlllK",
+        "KllllllllllllllllllllKKKKKKKlllK",
+        "KllllllllllllllllllllllllllllllK",
+        "KllllllllllllllllllllllllllllllK",
+        "KllllllllllLLLLllllllllllllllllK",
+        "KllLLLLLLLLbwwbblllllllllllllllK",
+        "KllbbbbbbbbbwwbbbllllllllllllllK",
+        "KllyyyyyyyyyyyyyyllllllllllllllK",
+        "KllbbbbbbbbbbbbbbllllllllllllllK",
+        "KllBBBBBBBBBBBBBBllllllllllllllK",
+        "KlllKKlKKllKKlKKlllllllllllllllK",
+        ".KrrrrrrrrrrrrrrrrrrrrrrrrrrrrK.",
+        ".KKtnntnntnntnntnntnntnntnntnKK.",
+        "...KKKKKKKKKKKKKKKKKKKKKKKKKK...",
     ],
     16: [
         "..KKKKKKKKKKKK..",
-        ".KggggggggKhRKg.",
-        "KggggggggKhRRKgK",
-        "KgggggggKhKRRKgK",
-        "KggggggKhKKRRKgK",
-        "KKKggggKRRRRRDKK",
-        "KLLKKgggKKKRDKgK",
-        "KLLLLKKgggKRDKgK",
-        "KbbLLLLKKggKKggK",
-        "KyybbLLLLKKggggK",
-        "KbbyybbLLLwKgggK",
-        "KKKbbyywwBBKgggK",
-        "KrnKKbbyyBBKgggK",
-        "KggrnKKbbBKggggK",
-        ".KgggrnKKKnrggK.",
-        "..KKKKKKKKKKKK..",
+        ".KllllKhRRRDKlK.",
+        "KllllKhRRRRDKllK",
+        "KlllKhRDKRRDKllK",
+        "KllKhRDKlKRRDKlK",
+        "KlKhRDKllKRRDKlK",
+        "KlKRRRRRRRRRRKlK",
+        "KlKDDDDDDDRRDKlK",
+        "KllKKKKKKKRRDKlK",
+        "KllllllllKRRDKlK",
+        "KlllllbbllKKKllK",
+        "KlbbbbbwBllllllK",
+        "KlyyyyyyyllllllK",
+        "KlBKBBBKBllllllK",
+        "KrrrrrrrrrrrrrrK",
+        ".KKKKKKKKKKKKKK.",
     ],
 }
 
