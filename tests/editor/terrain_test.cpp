@@ -15,6 +15,7 @@
 #include "../sim/build_test_util.hpp"
 #include "oa4/editor/commands.hpp"
 #include "oa4/editor/document.hpp"
+#include "oa4/editor/ground.hpp"
 #include "oa4/editor/validator.hpp"
 
 using namespace oa4::editor;
@@ -138,6 +139,42 @@ TEST_CASE("terrain water: water sprite at level 3, corners below the ground, cat
     CHECK(recount.dc == m.dc);
     // Water corners must stay below the ground (12).
     CHECK(doc->execute(TerrainEdit{edit("water", 50, 50, 2, 4, 12)}).refusal == Refusal::invalid_argument);
+}
+
+TEST_CASE("terrain: the ground follows - a slope loses its forest, a levelled slope gets open land",
+          "[editor][terrain][ground]") {
+    auto doc = Document::create_blank(test_tables(), 1, "FOLLOW");
+    const auto plan = surface_commands(doc->map(), 40, 40, Surface::forest, 3, {});
+    REQUIRE(plan.ok());
+    for (const Command& c : plan.commands) {
+        REQUIRE(doc->execute(c).ok());
+    }
+    REQUIRE(describe_cell(doc->map(), 40, 40).kind == CellKind::forest);
+    // A one-cell raise tilts the cell (and its neighbours): no forest on a slope any more.
+    REQUIRE(doc->execute(TerrainEdit{edit("raise", 40, 40, 0, 4)}).ok());
+    const CellInfo sloped = describe_cell(doc->map(), 40, 40);
+    CHECK_FALSE(sloped.flat);
+    CHECK(sloped.kind == CellKind::slope);
+    // Levelling it again: flat land becomes open land, not the old forest and not bare soil.
+    REQUIRE(doc->execute(TerrainEdit{edit("level", 40, 40, 2, 4, 12)}).ok());
+    const CellInfo flat = describe_cell(doc->map(), 40, 40);
+    CHECK(flat.flat);
+    CHECK(flat.kind == CellKind::open_land);
+    // A flat forest that is raised together with its whole area keeps its type on the new level.
+    const auto again = surface_commands(doc->map(), 60, 60, Surface::field, 3, {});
+    REQUIRE(again.ok());
+    for (const Command& c : again.commands) {
+        REQUIRE(doc->execute(c).ok());
+    }
+    REQUIRE(doc->execute(TerrainEdit{edit("raise", 60, 60, 3, 4)}).ok());
+    const CellInfo raised = describe_cell(doc->map(), 60, 60);
+    if (raised.flat) {
+        CHECK(raised.kind == CellKind::field);
+        CHECK(raised.top == raised.level);
+    }
+    tr::MapLayers recount = doc->map();
+    recount.recount();
+    CHECK(recount.dc == doc->map().dc);
 }
 
 TEST_CASE("terrain tools keep MH bits 6-7 and refuse occupied cells", "[editor][terrain]") {

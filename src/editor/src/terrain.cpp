@@ -7,6 +7,8 @@
 #include <limits>
 
 #include "oa4/core/log.hpp"
+#include "oa4/editor/catalogue.hpp"
+#include "oa4/editor/ground.hpp"
 
 namespace oa4::editor {
 
@@ -68,9 +70,10 @@ int height_at(const tr::MapLayers& m, std::size_t i) noexcept {
 
 bool natural_sprite(std::uint8_t s) noexcept {
     // Ground 0..6, scatter 0x30..0x32, water 0x34/0x35 and 0x70..0x77, soil 0x36, the buildable mode-1 ids of
-    // cell_free (0xB3, 0xBC, 0xBD) and "nothing": everything else is a building, a tower or an object on the cell.
+    // cell_free (0xB3, 0xBC, 0xBD) and the forest 0xB8 (ground, #93) and "nothing": everything else is a building, a
+    // tower or an object on the cell.
     return s <= 0x06 || (s >= 0x30 && s <= 0x32) || s == 0x34 || s == 0x35 || s == 0x36 || (s >= 0x70 && s <= 0x77) ||
-           s == 0xB3 || s == 0xBC || s == 0xBD || s == tr::kNoSprite;
+           s == 0xB3 || s == 0xB8 || s == 0xBC || s == 0xBD || s == tr::kNoSprite;
 }
 
 terrain::Plan refused(terrain::Outcome o, std::string message) {
@@ -333,6 +336,53 @@ Plan plan(const tr::MapLayers& map, const TerrainEdit& e) {
     return out;
 }
 
+// The ground follows the terrain (#71 item 13, #93): a cell that became a slope loses its field, forest, own land or
+// open land, town houses (the game draws slopes from the heights, soil on top); a slope that became flat gets open
+// land; a flat surface that moved to another level moves with it. Cells with anything on them (buildings, tracks,
+// water, tunnels at the ground level) keep their stack: the terrain tool refuses them anyway. Best effort: a full
+// catalogue leaves the old stack, which the validator reports.
+void adapt_ground(tr::MapLayers& map, GridPoint at, const CellInfo& before) {
+    constexpr std::size_t kNormal = 3;
+    const bool was_ground =
+        before.top == before.level && (before.kind == CellKind::slope || surface_of_sprite(before.sprite).has_value());
+    if (!was_ground || before.track) {
+        return;
+    }
+    const CellInfo now = describe_cell(map, at.x, at.y);
+    if (now.level < static_cast<std::int32_t>(kNormal)) {
+        return;
+    }
+    const std::uint8_t target = !now.flat                        ? kSoil
+                                : before.kind == CellKind::slope ? surface_sprite(Surface::open_land)
+                                                                 : before.sprite;
+    Stack stack = cell_stack(map, at.x, at.y);
+    const Stack old = stack;
+    const auto level = static_cast<std::size_t>(now.level);
+    const auto replaceable = [](std::uint8_t s) {
+        return s == tr::kNoSprite || s == kSoil || surface_of_sprite(s).has_value();
+    };
+    for (std::size_t l = kNormal; l < stack.size(); ++l) {
+        if (l > level && replaceable(stack[l])) {
+            stack[l] = tr::kNoSprite;
+        }
+    }
+    if (!replaceable(old[level])) {
+        return;
+    }
+    stack[level] = target;
+    for (std::size_t l = kNormal; l < level; ++l) {
+        if (replaceable(stack[l])) {
+            stack[l] = kSoil;
+        }
+    }
+    for (std::size_t l = 0; l < stack.size(); ++l) {
+        if (stack[l] != old[l] && !map.set_cell_sprite(at.x, at.y, static_cast<int>(l), stack[l])) {
+            OA4_LOG_WARN("editor.terrain", "ground at ({}, {}) not adapted: the cell catalogue is full", at.x, at.y);
+            return;
+        }
+    }
+}
+
 Plan apply(tr::MapLayers& map, const TerrainEdit& e) {
     Plan p = plan(map, e);
     if (!p.ok()) {
@@ -351,9 +401,33 @@ Plan apply(tr::MapLayers& map, const TerrainEdit& e) {
             }
         }
     }
+    // Cells whose corners move: what lies on them is judged again after the move (adapt_ground).
+    std::vector<GridPoint> cells;
+    for (const HeightChange& c : p.changes) {
+        for (std::int32_t dy = -1; dy <= 1; ++dy) {
+            for (std::int32_t dx = -1; dx <= 1; ++dx) {
+                const GridPoint cell{c.point.x + dx, c.point.y + dy};
+                if (!tr::MapLayers::inside(cell.x, cell.y) || std::ranges::find(cells, cell) != cells.end()) {
+                    continue;
+                }
+                const auto corners = cell_corners(cell.x, cell.y);
+                if (std::ranges::find(corners, c.point) != corners.end()) {
+                    cells.push_back(cell);
+                }
+            }
+        }
+    }
+    std::vector<CellInfo> before;
+    before.reserve(cells.size());
+    for (const GridPoint c : cells) {
+        before.push_back(describe_cell(map, c.x, c.y));
+    }
     for (const HeightChange& c : p.changes) {
         std::uint8_t& h = map.mh[tr::MapLayers::index(c.point.x, c.point.y)];
         h = static_cast<std::uint8_t>((h & 0xC0U) | c.after);
+    }
+    for (std::size_t i = 0; i < cells.size(); ++i) {
+        adapt_ground(map, cells[i], before[i]);
     }
     return p;
 }
