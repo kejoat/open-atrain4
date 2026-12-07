@@ -191,6 +191,8 @@ protected:
 private:
     [[nodiscard]] std::optional<ScreenCell> cell_at(WindowContext& ctx, render::Point p) const;
     [[nodiscard]] bool hover_removal_applies(WindowContext& ctx) const;
+    // The Ctrl / Shift hint strip under the window (Modern tools that allow the removal, #196, #197).
+    void open_hint(WindowContext& ctx);
     // The cursor cell changed: the hover removal of the player's own building (#117) or the tool's on_cursor.
     void update_cursor(WindowContext& ctx, std::optional<ScreenCell> cell);
     // A right click on the hovered building removes it (#117); true when it was used.
@@ -213,6 +215,7 @@ private:
     int tool_;
     std::uint32_t window_id_;
     render::Rect window_rect_{};
+    render::Rect hint_{};  // the modifier hint strip (empty: not drawn)
     std::int32_t dx_ = 0;  // shift of the window beside the left menu (#114)
     std::int32_t price_box_y_ = -1;
     std::int32_t price_x_ = 0x6C;  // 454e:22f8: last cell of the price field

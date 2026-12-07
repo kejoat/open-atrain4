@@ -2272,7 +2272,14 @@ Code: `src/app/src/tools/tool_session.*`, the tools' `ctrl_removes`. Tests: `tes
 
 ### 16.9 Remake: an own building under the mouse, removed by a right click (issue #117, Modern only) *(remake; decided by Claude for the owner's request 2026-12-07)*
 
-In build mode (the mode byte BAUEN and no Ctrl held, 16.8) the build tools of 16.8 look at what lies under the mouse
+**Only while Ctrl is held (#196, #197).** Without a modifier a build tool never marks or changes existing objects: the
+hover shows the tool's normal build cursor and ghost (with the original's refusal where it refuses) and a right click
+ends the tool as in the original. Ctrl (16.8) shows the selector and enables the right-click removal, Shift builds over
+(#22, #78); releasing Ctrl hides the selector at once. Under the tool window a hint strip lists both keys: STRG +
+RECHTSKLICK: ENTFERNEN / SHIFT: ÜBERBAUEN (CTRL + RIGHT CLICK: REMOVE / SHIFT: BUILD OVER), drawn in the 16 px font
+on the window's grey, wider than the window where needed (`MapToolWindow::open_hint`); not in Classic.
+
+With Ctrl held (the tool is then in its remove mode, 16.8) the build tools of 16.8 look at what lies under the mouse
 with `sim::cmd::plan_demolish` in the scope `own_buildings` (transport.md 3.8.5h): the player's own buildings (a
 subsidiary at its anchor, a tool-15 object, the airport, a port; from any of its cells), stations (all their cells) and
 bus stops. Town buildings, landmarks of the map and track are never offered (ABREISSEN or ÜBERBAUEN are for those).
@@ -2282,7 +2289,7 @@ bus stops. Town buildings, landmarks of the map and track are never offered (ABR
   the track tools' field; the price also when the cash is short, `-` when refused) and with BAUVORSCHAU the building
   tinted green like the demolish tool. Leaving it draws the tool's cursor again. Not while a drag line is under way
   (track tools) or a button is held.
-- **Right click** over the highlighted building: the plan's command, i.e. the building's own remove click
+- **Right click** (Ctrl held) over the highlighted building: the plan's command, i.e. the building's own remove click
   (`building_demolish` on the own path = its tool's ENTFERNEN rules, price and booking; `station_tool` remove for a
   station or bus stop); the tool stays open and the cell is drawn again. The press is consumed
   (`ui::InputRouter::consume_right_click`), so it is not the Esc that ends the tool. **Anywhere else** a right click

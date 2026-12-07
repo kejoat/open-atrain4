@@ -14,6 +14,7 @@
 #include "oa4/ui/fmt_window.hpp"
 #include "oa4/ui/number_print.hpp"
 #include "oa4/world/map_data.hpp"
+#include "vehicle_ui.hpp"
 
 namespace oa4::app::tools {
 namespace {
@@ -26,6 +27,10 @@ constexpr std::array<std::int32_t, 8> kDy{-2, -1, 0, 1, 2, 1, 0, -1};
 constexpr std::uint8_t kGrey = ui::colour::grey;  // 0x0B
 constexpr std::uint8_t kGreen = 0xCB;
 constexpr std::uint8_t kBlack = ui::colour::black;  // 0xBB
+// The modifier hint strip under the tool window (#196, #197): background save id ("CH"), 8 px per character.
+constexpr std::int32_t kHintSaveId = 0x4348;
+constexpr std::int32_t kHintCellW = 8;
+constexpr std::int32_t kHintRowH = 16;
 constexpr std::uint8_t kWhite = ui::colour::white;  // 0xBF
 
 // 1e54:0c40: the footprint's border is drawn with 2965:3c8f in colour 2, mode 8 (XOR; drawing it again erases it),
@@ -184,6 +189,7 @@ Step MapToolWindow::open(WindowContext& ctx) {
         OA4_LOG_WARN("app", "tool {}: no map view; only the window's buttons work", tool_);
     }
     remove_held_ = ctrl_removes() && ctx.remove_key_held();
+    open_hint(ctx);
     on_window_drawn(ctx);
     draw_state(ctx);
     cursor_ = cell_at(ctx, ctx.desktop().input().position());
@@ -242,6 +248,9 @@ void MapToolWindow::on_poll(WindowContext& ctx) {
         build_over_ = ctx.build_over_held();
         draw_state(ctx);
         on_mode(ctx);  // the tools' on_mode draws the cursor cell again
+        if (cell && (hover_ || hover_removal_applies(ctx))) {
+            update_cursor(ctx, cell);  // the green selector shows or hides with Ctrl (#196)
+        }
         refresh_ = true;
     }
     // Pressing or releasing Shift with the build-over extra on changes the command under a resting mouse (#78). After
@@ -270,7 +279,37 @@ void MapToolWindow::on_poll(WindowContext& ctx) {
 }
 
 bool MapToolWindow::hover_removal_applies(WindowContext& ctx) const {
-    return ctrl_removes() && !remove_mode() && hover_removal_allowed() && !pressed_ && ctx.hover_removal();
+    // Only while Ctrl is held (#196): without it the hover shows the normal build cursor and a right click ends the
+    // tool.
+    return ctrl_removes() && remove_held_ && hover_removal_allowed() && !pressed_ && ctx.hover_removal();
+}
+
+void MapToolWindow::open_hint(WindowContext& ctx) {
+    const formats::BitmapFont* font = ctx.desktop().resources().fonts.asc16l;
+    if (!ctrl_removes() || !ctx.hover_removal() || font == nullptr) {
+        return;
+    }
+    const std::array<std::string, 2> lines{ui_text(ctx, "STRG + RECHTSKLICK: ENTFERNEN", "CTRL + RIGHT CLICK: REMOVE"),
+                                           ui_text(ctx, "SHIFT: ÜBERBAUEN", "SHIFT: BUILD OVER")};
+    std::int32_t w = window_rect_.w;
+    for (const std::string& l : lines) {
+        w = std::max(w, static_cast<std::int32_t>(l.size()) * kHintCellW + 8);
+    }
+    ui::Desktop& desk = ctx.desktop();
+    const ui::CursorPause pause(desk);
+    hint_ = {window_rect_.x, window_rect_.y + window_rect_.h, w, 2 * kHintRowH + 6};
+    if (!desk.stack().save(desk.canvas(), kHintSaveId, hint_.x, hint_.y, hint_.w, hint_.h)) {
+        OA4_LOG_WARN("app", "tool {}: modifier hint not drawn (background not saved)", tool_);
+        hint_ = {};
+        return;
+    }
+    ui::Canvas& c = desk.canvas();
+    c.rect(hint_.x, hint_.y, hint_.x + hint_.w - 1, hint_.y + hint_.h - 1, kGrey, ui::DrawMode::box);
+    c.rect(hint_.x, hint_.y, hint_.x + hint_.w - 1, hint_.y + hint_.h - 1, kBlack, ui::DrawMode::outline);
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        ui::draw_text16(c, *font, lines[i], hint_.x + 4, hint_.y + 3 + static_cast<std::int32_t>(i) * kHintRowH,
+                        kBlack);
+    }
 }
 
 void MapToolWindow::update_cursor(WindowContext& ctx, std::optional<ScreenCell> cell) {
@@ -324,6 +363,12 @@ void MapToolWindow::show_removal_price(WindowContext& ctx, std::optional<std::in
 
 void MapToolWindow::close(WindowContext& ctx) {
     hide_outline(ctx);
+    if (!hint_.empty()) {
+        ui::Desktop& desk = ctx.desktop();
+        const ui::CursorPause pause(desk);
+        desk.stack().restore(desk.canvas(), kHintSaveId, hint_.x, hint_.y);
+        hint_ = {};
+    }
     close_fmt_windows(ctx);
 }
 

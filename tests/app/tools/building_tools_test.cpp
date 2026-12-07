@@ -1319,8 +1319,8 @@ TEST_CASE("land tool: Ctrl does not switch it to selling (#120)", "[app][tools][
 }
 
 TEST_CASE(
-    "building tools: hovering an own building highlights it, a right click removes it; elsewhere it closes (#117)",
-    "[app][tools][g2c][hover]") {
+    "building tools: with Ctrl held hovering an own building highlights it, a right click removes it (#117, #196)",
+    "[app][tools][g2c][hover][ctrl]") {
     ToolContext ctx;
     ctx.hover = true;
     own_hotel(ctx);
@@ -1331,15 +1331,22 @@ TEST_CASE(
     REQUIRE(removal.amount > 0);
 
     open_hotel(ctx);
+    // Without Ctrl nothing is marked: the build mode's own refusal (the dash), no remove price.
     ctx.move(cell_point({40, 40}));
-    CHECK(ctx.at(kBuild.x - 40, kBuild.y) == kGreen);  // still BAUEN
-    CHECK(map_changed(ctx) > 0);                       // the hotel's outline
-    CHECK(price_ink_columns(ctx, kPriceRow) == digit_cells(removal.amount));
-    // A town building is not offered: the build mode's own refusal (the dash).
-    ctx.move(cell_point(kTown));
+    CHECK(ctx.at(kBuild.x - 40, kBuild.y) == kGreen);
     CHECK(price_ink_columns(ctx, kPriceRow) == 1);
+    // Ctrl down over the hotel: its outline and the removal price appear at once.
+    ctx.ctrl = true;
+    ctx.run();
+    CHECK(map_changed(ctx) > 0);
+    CHECK(price_ink_columns(ctx, kPriceRow) == digit_cells(removal.amount));
+    // Ctrl up: the selector goes at once.
+    ctx.ctrl = false;
+    ctx.run();
+    CHECK(price_ink_columns(ctx, kPriceRow) == 1);
+    ctx.ctrl = true;
+    ctx.run();
     // Right click on the own hotel: removed with its tool's ENTFERNEN, the tool stays open.
-    ctx.move(cell_point({40, 40}));
     const std::int64_t cash = ctx.world.state.cash;
     ctx.click(cell_point({40, 40}), ui::Button::right);
     REQUIRE(ctx.issued.size() == 1);
@@ -1352,6 +1359,19 @@ TEST_CASE(
     CHECK(ctx.issued.size() == 1);
     CHECK(ctx.manager.empty());
     CHECK(ctx.world.net.map.cell_sprite(kTown.x, kTown.y, 3) == 0xF1);
+}
+
+TEST_CASE("building tools: without Ctrl a right click over an own building closes the tool, nothing is removed (#196)",
+          "[app][tools][g2c][hover][ctrl]") {
+    ToolContext ctx;
+    ctx.hover = true;
+    own_hotel(ctx);
+    open_hotel(ctx);
+    ctx.move(cell_point({40, 40}));
+    ctx.click(cell_point({40, 40}), ui::Button::right);
+    CHECK(ctx.issued.empty());
+    CHECK(ctx.manager.empty());
+    CHECK(ctx.world.sprite(40, 40) == 0xF0);
 }
 
 TEST_CASE("building tools: without the hover removal (Classic) a right click on an own building closes the tool (#117)",
