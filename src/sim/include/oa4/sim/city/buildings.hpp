@@ -304,7 +304,9 @@ struct LandResult {
 LandResult land_tool(City& city, GameState& state, const LandRequest& req, bool free, bool apply);
 // The land tool's price box before a press in KAUF mode (2282:04d6 -> 2282:17a6, ui.md 16.3): 4 x land_price(x, ys +
 // 2 l, 1, 1) at the ground pick l of 1f6e:07e8 for screen cell (x, ys); nullopt where the pick fails (water and other
-// cells the click cannot start on: the box shows "-"). Owned land shows its price too (verified in the original).
+// cells the click cannot start on) or the cell test of the building tools' validation, cell_free(.., 1, 1, 0x101),
+// refuses (a track or road piece): the box shows "-". Owned land and fields show their price too, roads "-" although a
+// click buys them (verified in the original, #189). This is the Classic hover; Modern shows the click's own price.
 [[nodiscard]] std::optional<std::int32_t> land_hover_price(const City& city, int x, int ys, int view_level);
 
 // The four counts of the land window (BAULAND, 2282:1916 over 1177:3630): own land, open land, hills, farmland over all

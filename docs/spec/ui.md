@@ -1958,7 +1958,14 @@ the original, 2026-12-06, eight cells of a fresh COMO game)*: before a press the
 that pick fails (not `0`). **[changed 2026-12-06]** *(verified in the original: 35 cells of a COMO lake shore, 34 equal
 to `land_buy`'s refusals; the one difference is land the player owns, which shows its price – 8,000 on a cell just
 bought – while a click there buys nothing)*: water fails the pick and shows `-`; owned land shows a price.
-`sim::city::land_hover_price` (KAUF mode; VERK keeps the click's price). **Price display** *(verified: captures)*: a
+**[changed 2026-12-07, #189]** *(verified in the original, Berlin: hover 12,000 on free soil, a field and owned land,
+where two clicks book 7,500, 7,500 and nothing; `-` on a road the clicks buy for 1,250, on a town house and on water,
+where they buy nothing; a dragged rectangle shows exactly its booking, 60,000 = 60,000)*: a road fails the hover
+although the click buys it, so the hover also runs the building tools' single-cell test `cell_free(x, y, l, 1, 1,
+0x101)` (flag 1 refuses a track piece; the click's walk uses flag 0) – *the exact routine is a hypothesis fitted to
+these cases*. `sim::city::land_hover_price` (KAUF mode; VERK keeps the click's price). **Remake, Modern only:** the
+hover shows what a click on that cell books (the 1 × 1 rectangle's check, `-` where it books nothing), so the box
+never shows a price for owned land; Classic keeps the original's preview. **Price display** *(verified: captures)*: a
 building tool's price box is filled only while the cursor is over a map tile where the item fits; "-" = refused there;
 the hover price is the 3.8.5c price of every cell that passes the validation, also where the click itself would stop
 at the cash, the catalogue or the materials (capture `tools/19`: 3,612,000 next to a cell whose click lacks

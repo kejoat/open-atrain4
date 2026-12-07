@@ -1540,3 +1540,68 @@ TEST_CASE("building tools: in Modern building over a town building is refused wi
     CHECK(std::holds_alternative<cmd::BuildingReplace>(ctx.issued.back()));
     CHECK(ctx.world.sprite(40, 40) == 0xF0);
 }
+
+// Issue #189 (owner, build 9): the land tool's hover showed a price on lots where the click books nothing. That is the
+// original's preview (verified headless, Berlin, 2026-12-07: 12,000 on free soil, a field and owned land, where the
+// click books 7,500, 7,500 and nothing; "-" on a road the click buys for 1,250, on a house and on water), so Classic
+// keeps it; Modern shows what the click on that cell books, "-" where it books nothing. A dragged rectangle shows its
+// booking in both.
+TEST_CASE("land tool: the hover shows the original's preview in Classic and the click's booking in Modern (#189)",
+          "[app][tools][g2c]") {
+    const std::int32_t row = 16 + 147 + 2 + 5;
+    const auto ink = [](std::optional<std::int32_t> price) { return price ? digit_cells(*price) : 1; };  // 1: '-'
+    for (const bool modern : {false, true}) {
+        INFO((modern ? "Modern" : "Classic"));
+        ToolContext ctx;
+        ctx.modern = modern;
+        REQUIRE(ctx.open("tool_land"));
+        ctx.click({16 + 6 + 25, 16 + 126 + 10});  // KAUF
+        const tr::Cell free_lot{40, 40};
+        const tr::Cell owned = ctx.world.step(free_lot, 3, 2);
+        const tr::Cell road = ctx.world.step(free_lot, 5, 2);
+        const auto buy = [](tr::Cell a, tr::Cell b) {
+            return cmd::LandBuy{.x0 = a.x, .ys0 = a.y - 6, .x1 = b.x, .ys1 = b.y - 6, .view_level = 15};
+        };
+        REQUIRE(cmd::apply(buy(owned, owned), ctx.target()).ok());
+        REQUIRE(ctx.world.net.map.set_track_sprite(road.x, road.y, 3, 0x8C));
+        // What a click on the cell books (a dry run on a copy), and what the original's hover shows.
+        const auto booking = [&ctx, &buy](tr::Cell a, tr::Cell b) -> std::optional<std::int32_t> {
+            const cmd::Result r = cmd::validate(buy(a, b), ctx.target());
+            return r.ok() && r.code > 0 ? std::optional<std::int32_t>{std::abs(r.amount)} : std::nullopt;
+        };
+        const auto original = [&ctx](tr::Cell c) { return ct::land_hover_price(ctx.world.c, c.x, c.y - 6, 15); };
+        REQUIRE(booking(free_lot, free_lot));
+        CHECK_FALSE(booking(owned, owned));
+        REQUIRE(booking(road, road));
+        CHECK(original(free_lot));  // 4 x land_price, more than the click books
+        CHECK(*original(free_lot) != *booking(free_lot, free_lot));
+        CHECK(original(owned));
+        CHECK_FALSE(original(road));
+        for (const tr::Cell c : {free_lot, owned, road}) {
+            CAPTURE(c.x, c.y);
+            ctx.move(cell_point(ctx.world.step(c, 3, 4)));
+            ctx.move(cell_point(c));
+            CHECK(price_ink_columns(ctx, row) == ink(modern ? booking(c, c) : original(c)));
+        }
+        // Two clicks on the free lot book what the Modern hover showed; on the owned lot nothing.
+        for (const tr::Cell c : {free_lot, owned}) {
+            const std::optional<std::int32_t> expected = booking(c, c);
+            const std::int64_t cash = ctx.world.state.cash;
+            ctx.click(cell_point(c));
+            ctx.click(cell_point(c));
+            CHECK(cash - ctx.world.state.cash == expected.value_or(0));
+        }
+        // A dragged rectangle over owned land, the road and free cells: the box shows the booking while dragging.
+        const tr::Cell far = ctx.world.step(free_lot, 5, 3);
+        const std::optional<std::int32_t> mixed = booking(owned, far);
+        REQUIRE(mixed);
+        ctx.click(cell_point(owned));
+        ctx.move(cell_point(far));
+        CHECK(price_ink_columns(ctx, row) == digit_cells(*mixed));
+        const std::int64_t cash = ctx.world.state.cash;
+        ctx.click(cell_point(far));
+        CHECK(cash - ctx.world.state.cash == *mixed);
+        ctx.click(cell_point(far), ui::Button::right);
+        CHECK(ctx.manager.empty());
+    }
+}

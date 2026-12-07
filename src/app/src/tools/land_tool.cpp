@@ -148,9 +148,11 @@ private:
         if (r.ok() && r.code > 0) {
             price = std::abs(r.amount);
         }
-        if (!start_) {
-            // Hover without a press: the building tools' preview 2282:17a6, 4 x land_price of the cell. In KAUF mode at
-            // the ground pick, "-" where the pick fails (water); owned land shows its price (verified: COMO, 35 cells).
+        if (!start_ && !ctx.modern_ui()) {
+            // Classic hover without a press: the building tools' preview 2282:17a6, 4 x land_price of the cell. In KAUF
+            // mode at the ground pick, "-" where the pick or the cell test fails (water, houses, roads); owned land and
+            // fields show a price (verified: COMO, 35 cells; Berlin, #189). Modern (#189) keeps the price of the click
+            // on this cell: what it books, "-" where it books nothing.
             const sim::city::City* city = ctx.city_model();
             if (!remove_mode() && city != nullptr) {
                 price = sim::city::land_hover_price(*city, to.x, to.ys, view_level(ctx));

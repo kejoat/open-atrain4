@@ -45,6 +45,8 @@ constexpr std::uint8_t kOwnLand = 0x01;
 constexpr std::uint8_t kSoil = 0x36;
 constexpr std::uint8_t kHouses = 0xBC;  // town growth's bigger building and small houses (city-and-market.md 1.3)
 constexpr std::uint8_t kSmallHouses = 0xBD;
+// Flags of the building tools' single-cell test (transport.md 3.8.5b): no track piece (1), storeys rule (0x100).
+constexpr unsigned kHoverCellTest = 0x101;
 
 // A price of the Super Project buy-out (issue #79): 0..INT32_MAX, never wrapped and never a credit.
 [[nodiscard]] std::int32_t capped_price(std::int64_t v) noexcept {
@@ -1803,7 +1805,12 @@ std::optional<std::int32_t> land_hover_price(const City& city, int x, int ys, in
     if (l < 0) {
         return std::nullopt;
     }
-    return 4 * transport::land_price(*city.net, x, ys + 2 * l, 1, 1);
+    const int y = ys + 2 * l;
+    // #189: a road shows "-" in the original although the click buys it (cell_free(.., 0) there lets the piece pass).
+    if (transport::cell_free(*city.net, x, y, l, 1, 1, kHoverCellTest, view_level) == 0) {
+        return std::nullopt;
+    }
+    return 4 * transport::land_price(*city.net, x, y, 1, 1);
 }
 
 LandResult land_tool(City& city, GameState& state, const LandRequest& req, bool free, bool apply) {

@@ -250,6 +250,15 @@ TEST_CASE("land tool: the hover price before a press (2282:17a6)", "[sim][city][
     const std::optional<std::int32_t> owned = ct::land_hover_price(w.c, 30, 24, 15);
     REQUIRE(owned);
     CHECK(*owned == 4 * tr::land_price(w.net, 30, 24 + 2 * kLevel, 1, 1));
+    // A road: the building tools' cell test refuses the piece, the box shows "-", although a click buys the cell for
+    // the minimum (100 x 5 / 4; verified in the original, Berlin: "-" and 1,250 DM, #189).
+    REQUIRE(w.net.map.set_track_sprite(34, 30, kLevel, 0x8C));
+    CHECK_FALSE(ct::land_hover_price(w.c, 34, 24, 15));
+    const ct::LandResult road = ct::land_tool(
+        w.c, w.state, {.sell = false, .x0 = 34, .ys0 = 24, .x1 = 34, .ys1 = 24, .view_level = 15}, false, true);
+    REQUIRE(road.ok());
+    CHECK(road.cells == 1);
+    CHECK(road.price == 125);
     // Water: no ground pick, the box shows "-".
     BuildingWorld v;
     v.valley(10, 12, 10, 12);
