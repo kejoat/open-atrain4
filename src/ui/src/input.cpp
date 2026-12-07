@@ -156,6 +156,7 @@ PollResult InputRouter::poll(const PollArgs& args) {
         } else if (plain && k.key == Key::enter) {
             input_flag_ = true;
             key_click = true;
+            result.enter = true;
         } else if (plain && k.key == Key::insert) {
             input_flag_ = true;
             key_click = true;

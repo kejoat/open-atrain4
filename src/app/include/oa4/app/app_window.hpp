@@ -61,6 +61,11 @@ struct ModalWindow {
     // Mouse wheel (`notches` > 0 = up, mouse position window relative); empty = the default of WindowHost::wheel: the
     // wheel clicks the scroll arrows of the list under the mouse.
     std::function<WindowAction(int notches, render::Point at)> on_wheel;
+    // Enter (otherwise a click at the mouse position): true = handled here, the window is redrawn; false = the click
+    // goes ahead. Empty = always the click.
+    std::function<bool()> on_enter;
+    // Esc or a right click: true = handled here (the window stays and is redrawn); false or empty = the window closes.
+    std::function<bool()> on_escape;
     std::optional<WindowSlider> slider;
     // Any key or click closes the window (pause).
     bool any_event_closes = false;

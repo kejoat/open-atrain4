@@ -199,7 +199,9 @@ used). Missing files are named in an error window and in the log; nothing is eve
   file lacks is off). A file without the key whose 30 or more fixes are all on is read as `all` once. A Classic run
   (KLASSISCH, `--classic`) ignores the profile like every fix (vanilla rules, #87) and never rewrites it.
   *Gameplay tweaks* lists the `tweak.*` options with their number fields (click the number, type digits in DM or
-  percent, Backspace; *All off* resets); `-` / `+` scroll the list, arrows + Enter work as in the whole game. The
+  percent, Backspace; **Enter** keeps the value, clamped to the allowed range with a note when it was outside, and
+  leaves the field, as does a click elsewhere; **Esc** leaves it with the old value; *All off* resets); `-` / `+`
+  scroll the list, arrows + Enter work as in the whole game outside a value field. The
   choice applies to the next new game; it is remembered between runs in `openA4.json` (`"rules"`, by id), not per
   save (saves record what their game used). On a fresh install everything is off (= the original's rules).
   A running game shows its options read-only (System menu or Spielinfo) and Spielinfo marks it *modified rules* when any option is on. Saves store the options by id in `OPENA4.JSON`

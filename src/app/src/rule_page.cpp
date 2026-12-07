@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <utility>
 
 #include "oa4/core/log.hpp"
 
@@ -367,9 +368,10 @@ constexpr std::array kDetails{
            "TWEAK: On day 1 of every month at 0:00 a fixed amount is added to the cash. It is no income booking and "
            "is not taxed."},
     Detail{"tweak.monthly_payment.amount",
-           "Der monatliche Betrag in DM. Tippen Sie Ziffern ein, die Rückschritt-Taste löscht. Gespeichert wird in "
-           "Einheiten zu 10 DM.",
-           "The monthly amount in DM. Type digits, backspace deletes. It is stored in units of 10 DM."},
+           "Der monatliche Betrag in DM. Tippen Sie Ziffern ein, die Rückschritt-Taste löscht; Eingabe "
+           "übernimmt, Esc verwirft. Gespeichert wird in Einheiten zu 10 DM.",
+           "The monthly amount in DM. Type digits, backspace deletes; Enter keeps the value, Esc drops it. It is "
+           "stored in units of 10 DM."},
     Detail{"tweak.cash_floor",
            "ORIGINAL: Die Kasse kann beliebig tief sinken, auch bis zum verlorenen Spiel.\n"
            "ÄNDERUNG: Liegt die Kasse zu jeder vollen Stunde unter dem Mindestbetrag, wird sie vor der "
@@ -377,16 +379,19 @@ constexpr std::array kDetails{
            "ORIGINAL: The cash can sink without limit, up to a lost game.\n"
            "TWEAK: Cash below the floor is raised to it at every full hour, before the game-end check."},
     Detail{"tweak.cash_floor.amount",
-           "Der Mindestbetrag der Kasse in DM. Tippen Sie Ziffern ein, die Rückschritt-Taste löscht.",
-           "The cash floor in DM. Type digits, backspace deletes."},
+           "Der Mindestbetrag der Kasse in DM. Tippen Sie Ziffern ein, die Rückschritt-Taste löscht; Eingabe "
+           "übernimmt, Esc verwirft.",
+           "The cash floor in DM. Type digits, backspace deletes; Enter keeps the value, Esc drops it."},
     Detail{"tweak.higher_loan_limit",
            "ORIGINAL: Der Kreditrahmen beträgt 7/10 der Aktiva abzüglich der Kredite.\n"
            "ÄNDERUNG: Der Rahmen ergibt sich aus einem Prozentsatz der Aktiva abzüglich der Kredite.",
            "ORIGINAL: The loan limit is 7/10 of the assets minus the loans.\n"
            "TWEAK: The limit is a percentage of the assets minus the loans."},
     Detail{"tweak.higher_loan_limit.percent",
-           "Prozent der Aktiva, die als Kreditrahmen gelten (1 bis 1000). Tippen Sie Ziffern ein.",
-           "Percent of the assets that count as the loan limit (1 to 1000). Type digits."},
+           "Prozent der Aktiva, die als Kreditrahmen gelten (1 bis 1000). Tippen Sie Ziffern ein; Eingabe übernimmt, "
+           "Esc verwirft.",
+           "Percent of the assets that count as the loan limit (1 to 1000). Type digits; Enter keeps the value, Esc "
+           "drops it."},
     Detail{"tweak.real_time_rng",
            "ORIGINAL: Zufallszahlen folgen einer Uhr, die mit dem Spiel läuft. Gleiche Eingaben ergeben denselben "
            "Ablauf.\n"
@@ -573,6 +578,7 @@ void RulePage::activate(const RuleRow& row) {
         case RowKind::number:
             edit_ = row.info;
             typed_.clear();
+            hint_.clear();
             break;
         case RowKind::heading:
             break;
@@ -592,24 +598,39 @@ bool RulePage::key(char c) {
     } else {
         return false;
     }
-    if (!typed_.empty()) {
-        std::int64_t v = 0;
-        for (const char d : typed_) {
-            v = v * 10 + (d - '0');
-        }
-        if (is_amount(*edit_)) {
-            v /= 10;
-        }
-        v = std::clamp<std::int64_t>(v, edit_->min, edit_->max);
-        std::string error;
-        if (!sim::set_option_number(*options_, edit_->id, v, &error)) {
-            OA4_LOG_WARN("app", "option {}: {}", edit_->id, error);
-        }
-    }
     return true;
 }
 
-void RulePage::finish_edit() noexcept {
+void RulePage::finish_edit() {
+    const sim::OptionInfo* info = std::exchange(edit_, nullptr);
+    const std::string typed = std::exchange(typed_, {});
+    if (info == nullptr || typed.empty() || read_only_) {
+        return;  // nothing typed: the value stays
+    }
+    std::int64_t v = 0;
+    for (const char d : typed) {
+        v = v * 10 + (d - '0');
+    }
+    if (is_amount(*info)) {
+        v /= 10;
+    }
+    const std::int64_t kept = std::clamp<std::int64_t>(v, info->min, info->max);
+    if (kept != v) {
+        const auto shown = [&](std::int64_t units) {
+            return is_amount(*info) ? format_dm(units * 10, language_) : std::to_string(units) + " %";
+        };
+        hint_ = fill_text(text(Text::rule_clamped, language_), {shown(info->min), shown(info->max)});
+        OA4_LOG_INFO("app", "option {}: typed {} kept within {}..{}", info->id, typed, info->min, info->max);
+    }
+    std::string error;
+    if (!sim::set_option_number(*options_, info->id, kept, &error)) {
+        OA4_LOG_WARN("app", "option {}: {}", info->id, error);
+        return;
+    }
+    OA4_LOG_INFO("app", "option {} = {}", info->id, kept);
+}
+
+void RulePage::cancel_edit() noexcept {
     edit_ = nullptr;
     typed_.clear();
 }

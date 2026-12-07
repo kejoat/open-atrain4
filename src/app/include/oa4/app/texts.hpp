@@ -136,6 +136,7 @@ enum class Text : std::uint8_t {
     demolish_row,        // ... its BAUEN row, mixed case like the original's row labels (#140; ui::draw_menu_label)
     monorail_start,      // Modern (#134): where a monorail line may start (the original only says "not possible")
     better_menus,        // Optionen caption (#114): tool windows beside the menu, menu clickable meanwhile
+    rule_clamped,        // rule pages (#104): %1, %2 = the range a typed value was kept within
     count_,
 };
 

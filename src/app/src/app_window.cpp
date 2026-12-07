@@ -192,10 +192,22 @@ bool WindowHost::update(ui::Desktop& desktop) {
     }
     const std::array<const ui::HitTable*, 1> tables{&hits_};
     const ui::PollResult r = desktop.poll({.dx = window_->rect.x, .dy = window_->rect.y, .tables = tables});
+    if (r.enter && window_->on_enter && window_->on_enter()) {
+        if (window_) {
+            draw(desktop);
+        }
+        return window_.has_value();
+    }
     if (r.code == 0) {
         return true;
     }
     if (r.code == ui::event::escape) {
+        if (window_->on_escape && window_->on_escape()) {
+            if (window_) {
+                draw(desktop);
+            }
+            return window_.has_value();
+        }
         close(desktop);
         return false;
     }

@@ -74,6 +74,7 @@ struct PollResult {
     std::optional<std::uint16_t> map_scroll;  // Right Shift + arrow: handled at once, the call returns 0
     std::optional<HitResult> hover;           // entry under the cursor (for the hover highlight)
     bool entry_report_inverted = false;       // the reported entry had flag bit 6
+    bool enter = false;  // the event comes from the Enter key (a click at the mouse position; code may be 0)
 };
 
 // Mouse range for a canvas. Classic 640x480 keeps the original driver range (x 1..638, y 1..462, spec 4.1); larger

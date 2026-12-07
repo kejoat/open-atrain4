@@ -2743,8 +2743,28 @@ ModalWindow GameApp::rules_window() {
                                : p == FixesProfile::none ? Text::fixes_profile_none
                                                          : Text::fixes_profile_custom));
         }
-        draw_label(c, f, {o.x + 16, o.y + 240}, hint);
+        // A value kept within its range says so in place of the page hint (#104).
+        draw_label(c, f, {o.x + 16, o.y + 240}, rules_page_->hint().empty() ? hint : rules_page_->hint());
         draw_label(c, f, {o.x + 16, o.y + 254}, keys);
+    };
+    // A value field being typed: Enter commits it, Esc restores it (#104); otherwise Enter clicks and Esc closes.
+    w.on_enter = [this] {
+        if (!rules_page_->editing()) {
+            return false;
+        }
+        rules_page_->finish_edit();
+        rules_remember();
+        refresh_window(rules_window());
+        return true;
+    };
+    w.on_escape = [this] {
+        if (!rules_page_->editing()) {
+            return false;
+        }
+        rules_page_->cancel_edit();
+        OA4_LOG_INFO("app", "rule value edit cancelled");
+        refresh_window(rules_window());
+        return true;
     };
     w.on_click = [this](std::int32_t id) { return rules_click(id) ? WindowAction::close : WindowAction::redraw; };
     w.on_key = [this](std::uint16_t code) {
@@ -2855,6 +2875,7 @@ void GameApp::rules_remember() {
 
 bool GameApp::rules_click(std::int32_t id) {
     bool close = false;
+    rules_page_->finish_edit();  // a click elsewhere commits the field being typed (#104)
     if (id >= kRuleRowFirst && id < kRuleRowFirst + 2 * kRuleSlots) {
         // Value button 1001 + 2 slot (odd), info button 1002 + 2 slot (even): both belong to `slot`.
         const std::vector<RuleRow> rows = rules_page_->rows();

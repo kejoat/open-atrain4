@@ -2070,19 +2070,31 @@ TEST_CASE("rule page: bug fixes (fix all, none, single toggle) and gameplay twea
     for (const char c : std::string_view{"2500"}) {
         CHECK(page.key(c));
     }
-    CHECK(opts.tweak.monthly_payment_amount == 250);
+    CHECK(opts.tweak.monthly_payment_amount == 5'000'000);  // typed digits count on commit (#104)
     CHECK(find_row(page.rows(), "tweak.monthly_payment.amount")->value == "2500_");
     CHECK(page.key(8));
-    CHECK(opts.tweak.monthly_payment_amount == 25);
     CHECK_FALSE(page.key('x'));
-    page.finish_edit();
+    page.finish_edit();  // Enter
+    CHECK(opts.tweak.monthly_payment_amount == 25);
     CHECK(find_row(page.rows(), "tweak.monthly_payment.amount")->value == "250 DM");
+    CHECK(page.hint().empty());
+    // Esc restores the value; a commit with nothing typed keeps it.
+    page.activate(*find_row(page.rows(), "tweak.monthly_payment.amount"));
+    page.key('7');
+    page.cancel_edit();
+    CHECK_FALSE(page.editing());
+    CHECK(opts.tweak.monthly_payment_amount == 25);
+    page.activate(*find_row(page.rows(), "tweak.monthly_payment.amount"));
+    page.finish_edit();
+    CHECK(opts.tweak.monthly_payment_amount == 25);
     page.activate(*find_row(page.rows(), "tweak.higher_loan_limit"));
     page.activate(*find_row(page.rows(), "tweak.higher_loan_limit.percent"));
     for (const char c : std::string_view{"99999"}) {
         page.key(c);
     }
-    CHECK(opts.tweak.loan_limit_percent == 1000);  // clamped to the catalogue's range
+    page.finish_edit();
+    CHECK(opts.tweak.loan_limit_percent == 1000);  // clamped to the catalogue's range, with a hint
+    CHECK(page.hint() == "VALUE KEPT WITHIN 1 % TO 1000 %");
     page.clear_all();
     CHECK(opts.vanilla());
 
@@ -2299,6 +2311,42 @@ TEST_CASE("rule pages: System menu entries at Classic 640x480, new game stores o
     click(a, {w.x + 300, w.y + 60});
     CHECK(a.session()->rules().fix.saturating_cash);  // unchanged
     click(a, {w.x + 240, w.y + 278});                 // OK
+    CHECK_FALSE(a.window_open());
+}
+
+TEST_CASE("rule pages: Enter commits a value field and leaves it, Esc restores it (#104)", "[app][rules][ui]") {
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    click(a, menu_item(4));  // Spielregeln
+    REQUIRE(a.window_name() == "rules");
+    const render::Point w{80, 88};
+    const render::Point monthly{w.x + 300, w.y + 75};
+    const render::Point amount{w.x + 300, w.y + 95};
+    const auto type = [&](std::string_view digits) {
+        for (const char c : digits) {
+            a.input().key({.key = ui::Key::character, .ch = c});
+            a.frame(0);
+        }
+    };
+    click(a, monthly);
+    REQUIRE(a.new_game_rules().tweak.monthly_payment);
+    click(a, amount);
+    type("1234560");
+    a.input().key({.key = ui::Key::enter});  // the mouse is still over the field: Enter must not restart it
+    a.frame(0);
+    CHECK(a.new_game_rules().tweak.monthly_payment_amount == 123'456);
+    CHECK(a.settings().rules.tweak.monthly_payment_amount == 123'456);  // remembered
+    CHECK(a.window_name() == "rules");
+    // Esc while typing restores the value and keeps the page; the next Esc closes it.
+    click(a, amount);
+    type("9");
+    a.input().key({.key = ui::Key::escape});
+    a.frame(0);
+    CHECK(a.window_name() == "rules");
+    CHECK(a.new_game_rules().tweak.monthly_payment_amount == 123'456);
+    a.input().key({.key = ui::Key::escape});
+    a.frame(0);
     CHECK_FALSE(a.window_open());
 }
 

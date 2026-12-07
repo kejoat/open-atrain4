@@ -63,16 +63,24 @@ public:
     // Every row of the page, in order (fixes: a heading per area, then its options; all are always shown).
     [[nodiscard]] std::vector<RuleRow> rows() const;
 
-    // Value click: a switch toggles, a number field starts being typed. No effect when read-only.
+    // Value click: a switch toggles, a number field starts being typed (a field being typed is committed first). No
+    // effect when read-only.
     void activate(const RuleRow& row);
-    // Digits and backspace go to the number field being typed; true when the key was used.
+    // Digits and backspace go to the number field being typed (the value changes on commit); true when the key was
+    // used.
     bool key(char c);
     // "Fix all": every `fix.*` option on (fixes page only). No effect when read-only.
     void fix_all();
     // "None" / "All off": every option of this page off. No effect when read-only.
     void clear_all();
-    void finish_edit() noexcept;
+    // Enter or a click elsewhere (issue #104): the typed digits become the value, clamped to the option's range (then
+    // hint() says so); nothing typed keeps the value. Ends the edit.
+    void finish_edit();
+    // Esc: ends the edit, the value stays as it was.
+    void cancel_edit() noexcept;
     [[nodiscard]] bool editing() const noexcept { return edit_ != nullptr; }
+    // Note of the last commit (game encoding), e.g. that the value was clamped to the range; empty otherwise.
+    [[nodiscard]] const std::string& hint() const noexcept { return hint_; }
 
     [[nodiscard]] const sim::RuleOptions& options() const noexcept { return *options_; }
 
@@ -87,6 +95,7 @@ private:
     FixesProfile* profile_;
     const sim::OptionInfo* edit_ = nullptr;  // number field being typed
     std::string typed_;
+    std::string hint_;
 };
 
 }  // namespace oa4::app
