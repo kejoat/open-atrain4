@@ -481,10 +481,10 @@ Result run(const TrackDrag& c, const Target& t, bool free) {
                            c.tool == static_cast<std::int32_t>(tr::TrackTool::bridge_road) ||
                            c.tool == static_cast<std::int32_t>(tr::TrackTool::tunnel_rail) ||
                            c.tool == static_cast<std::int32_t>(tr::TrackTool::tunnel_road);
-    if (c.tool < 0 || c.tool > static_cast<std::int32_t>(tr::TrackTool::monorail) || !flag(c.remove) || c.dir < -1 ||
-        c.dir > 7 || (axis_only && c.dir >= 0 && c.dir % 2 == 0) || c.steps < 0 || c.steps > 127 || c.view_level < 0 ||
-        c.view_level > 15 || c.tunnel_level < 0 || c.tunnel_level > 11 || c.x < 0 || c.x > 127 || c.ys < -2 * 15 ||
-        c.ys > 127) {
+    if (c.tool < 0 || c.tool > static_cast<std::int32_t>(tr::TrackTool::monorail) || !flag(c.remove) ||
+        !flag(c.connect) || c.dir < -1 || c.dir > 7 || (axis_only && c.dir >= 0 && c.dir % 2 == 0) || c.steps < 0 ||
+        c.steps > 127 || c.view_level < 0 || c.view_level > 15 || c.tunnel_level < 0 || c.tunnel_level > 11 ||
+        c.x < 0 || c.x > 127 || c.ys < -2 * 15 || c.ys > 127) {
         return refuse(Reason::invalid_argument);
     }
     const tr::DragRequest req{.tool = static_cast<tr::TrackTool>(c.tool),
@@ -494,7 +494,8 @@ Result run(const TrackDrag& c, const Target& t, bool free) {
                               .view_level = c.view_level,
                               .tunnel_level = c.tunnel_level,
                               .dir = c.dir,
-                              .steps = c.steps};
+                              .steps = c.steps,
+                              .connect = c.connect != 0};
     const tr::DragResult r = tr::track_drag(*t.net, *t.state, req, free, true);
     if (!r.refusal.none()) {
         return refuse(Reason::start_refused, r.refusal.a, r.refusal.b);

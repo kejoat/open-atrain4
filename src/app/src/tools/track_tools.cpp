@@ -323,7 +323,8 @@ private:
                 .view_level = view_,
                 .tunnel_level = std::min(view_, kMaxTrackLevel),
                 .dir = line.dir,
-                .steps = line.steps};
+                .steps = line.steps,
+                .connect = connect_ && remove_mode() ? 1 : 0};
     }
 
     // P2 hover ghost of the build mode (#31): the piece a press on `cell` starts the line with - the drag of length 0

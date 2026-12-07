@@ -714,6 +714,19 @@ workaround builds (the switches that do not link the slope to the line, rule 3) 
 refuses. The oracle's money stub does not lower the cash between the workaround's three clicks, so cases near the
 money limit are left out.
 
+#### 3.8.3b Remake extra: auto-connect on removal (issue #228, Modern only) *(remake; owner request 2026-12-07)*
+
+The Optionen switch RAMPEN ANSCHLIESSEN / AUTO-CONNECT RAMPS (3.8.3a) also tidies up after a *remove* drag of the rail
+or road tool (command field `track_drag.connect`; off = the original, which leaves the neighbours as they are).
+After the removal, for every cell the drag visited and each of its 8 neighbours at the same level: a piece of the
+tool's main kind that has a side toward the visited cell, while its own route test (`connected`, 3.8.2a) no longer
+finds a way back, loses that side. The new piece is the set-table entry of the remaining sides; when there is none (a
+straight would be left with one side: that is how a line ends) the piece stays unchanged. A switch (rail 3 sides)
+that becomes a plain piece loses its junction record; the road junction 0x8E, cells with a vehicle and cells above a
+slope are left alone. The tidying books nothing and rides in the one command, so it is one undo step. Not remake-only:
+the result is a state the original reaches by hand (it has the same pieces), saves stay valid. Test:
+`tests/sim/remove_connect_test.cpp`.
+
 #### 3.8.4 Stations *(code; price and map changes verified: oracle)*
 
 - Build price shown by `3c1f:0ab8` (called with 1 when the tool's status code is 0, else with 0 = price 0):

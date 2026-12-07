@@ -133,6 +133,9 @@ struct DragRequest {
     int tunnel_level = 0;  // the tunnel view's level (DS:0x0ED4 + 2 x 5c31:1AE4), tunnel tool only
     int dir = -1;          // drag direction 0..7 (road, road bridge, tunnel: 1, 3, 5, 7); -1 = end on the start
     int steps = 0;         // cells from the start to the end along dir, 0..127 (tunnel: ignored, the extent decides)
+    // Remake extra auto-connect on removal (transport.md 3.8.3b; rail and road tool): neighbours that pointed into the
+    // removed cells lose that open side. Off = the original.
+    bool connect = false;
 };
 
 // Remake, Modern only (#202, transport.md 3.8.2 "Flexible tunnels"; rule switch tweak.flexible_tunnels together with
@@ -153,6 +156,7 @@ struct DragResult {
     DragPrice price{};
     int built = 0;    // cells the piece writer changed
     int visited = 0;  // cells walked, skipped ones included
+    int cleaned = 0;  // auto-connect on removal (3.8.3b): neighbour pieces re-picked; never booked
     std::int32_t booked = 0;
     [[nodiscard]] bool ok() const noexcept { return refusal.none() && !refused_cash; }
 };

@@ -800,6 +800,68 @@ std::optional<TunnelPreview> tunnel_preview(const Network& net, const DragReques
     return TunnelPreview{.level = level, .ahead = line.ahead.end, .back = line.back.end, .valid = line.valid()};
 }
 
+// Remake extra auto-connect on removal (transport.md 3.8.3b): after a remove drag, a piece next to a visited cell
+// whose route no longer leads back into that cell loses that side, when what is left is a piece of the set table (a T
+// becomes a curve or a straight; a straight would become a lone side, so it stays: that is how a line ends). The road
+// junction 0x8E and cells with a vehicle are left alone; a switch that becomes a plain piece loses its junction record.
+// Books nothing. Returns the pieces rewritten.
+int clean_open_ends(Network& net, const GameState& state, TrackTool tool, Cell from, int dir, int steps, int level,
+                    int view_level) {
+    const ToolKinds k = tool_kinds(tool);
+    int cleaned = 0;
+    Cell c = from;
+    for (int n = 0; n <= steps; ++n) {
+        for (int e = 0; e < 8; ++e) {
+            const Cell m = neighbour(net.tables, c.x, c.y, e);
+            if (!MapLayers::inside(m.x, m.y) || vehicle_at(net, m.x, m.y, level) >= 0) {
+                continue;
+            }
+            const std::uint8_t t = piece_at(net, m.x, m.y, level);
+            if (net.tables.track_kind(t) != k.main || t == 0x8E) {
+                continue;
+            }
+            const int side = (e + 4) & 7;  // the neighbour's side toward the visited cell
+            const int i = set_index(tool, t);
+            if (i < 0) {
+                continue;
+            }
+            DirList raw{-1, -1, -1, -1, -1};
+            for (int j = 0; j < 3; ++j) {
+                raw[static_cast<std::size_t>(j)] =
+                    net.tables.i8(kDirectionSets + static_cast<std::uint32_t>(3 * i + j));
+            }
+            const DirList live = connected(net, tool, t, m.x, m.y, level);
+            if (std::find(raw.begin(), raw.begin() + 3, side) == raw.begin() + 3 ||
+                std::find(live.begin(), live.begin() + 3, side) != live.begin() + 3) {
+                continue;  // no side toward the cell, or the cell still connects back
+            }
+            remove_direction(raw, side);
+            sort3(raw);
+            const int set = lookup_set(net, tool, raw);
+            if (set < 0) {
+                continue;
+            }
+            const auto piece = static_cast<std::uint8_t>(piece_of_set(tool, set));
+            const int below = level > 0 ? kind_at(net, m.x, m.y, level - 1) : 0;
+            if (piece == t || below == kKindRailSlope || below == kKindRoadSlope) {
+                continue;
+            }
+            if (is_switch(t)) {
+                (void)junction_delete(net, false, m.x, m.y, level);  // a switch that is none any more
+            }
+            if (write_piece(net, state, tool, m.x, m.y, level, piece, view_level) == 0) {
+                ++cleaned;
+                OA4_LOG_DEBUG("transport", "auto-connect: piece {:#x} at ({}, {}) L{} loses the open side {} -> {:#x}",
+                              t, m.x, m.y, level, side, piece);
+            }
+        }
+        if (n < steps) {
+            c = neighbour(net.tables, c.x, c.y, dir);
+        }
+    }
+    return cleaned;
+}
+
 namespace {
 
 enum class DragPlan : std::uint8_t {
@@ -1033,6 +1095,10 @@ DragResult track_drag(Network& net, GameState& state, const DragRequest& req, bo
         if (n < steps) {
             c = neighbour(net.tables, c.x, c.y, dir);
         }
+    }
+    if (req.remove && req.connect && (req.tool == TrackTool::rail || req.tool == TrackTool::road)) {
+        out.cleaned = clean_open_ends(net, state, req.tool, Cell{.x = out.start_x, .y = out.start_y}, dir, steps, level,
+                                      req.view_level);
     }
     if (out.built != 0 && !free) {
         out.booked = drag_booking(out.price.shown(), out.built, out.visited);

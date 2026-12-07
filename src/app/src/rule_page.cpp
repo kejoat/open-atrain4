@@ -591,9 +591,11 @@ constexpr std::array kDetails{
     Detail{kExtraAutoConnect,
            "ORIGINAL: Eine Rampe neben einem Straßen- oder Gleisende, das keine Seite zu ihr hat, bleibt ohne "
            "Anschluss.\n"
-           "ÄNDERUNG: Die Rampe öffnet dieses Ende. Die Endstücke kosten wie beim Ziehen.",
+           "ÄNDERUNG: Die Rampe öffnet dieses Ende. Die Endstücke kosten wie beim Ziehen. Beim Abreißen verlieren "
+           "Nachbarstücke die Seite, die ins Leere zeigt.",
            "ORIGINAL: A slope next to a road or track end that has no side toward it stays unconnected.\n"
-           "TWEAK: The slope opens that end. The end pieces cost as when dragged."},
+           "TWEAK: The slope opens that end. The end pieces cost as when dragged. When you remove track, neighbouring "
+           "pieces lose the side that points into the gap."},
     Detail{kExtraStationRails,
            "ORIGINAL: Ein Bahnhof braucht fünf gerade Gleise in seiner Richtung; fehlen sie, wird er nicht gebaut.\n"
            "ÄNDERUNG: Der Bahnhof legt die fehlenden geraden Gleise selbst, mit den Regeln und dem Preis des "

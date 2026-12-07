@@ -205,6 +205,9 @@ struct TrackDrag {  // straight drag of a track tool (454e:0006), the inputs the
     std::int32_t tunnel_level = 0;
     std::int32_t dir = -1;
     std::int32_t steps = 0;
+    // Remake extra auto-connect on removal (transport.md 3.8.3b; Optionen): 1 = neighbours lose the side that led into
+    // the removed cells (rail and road tool only). 0 = original.
+    std::int32_t connect = 0;
     template <class Self, class F>
     static void fields(Self& s, F&& f) {
         f("tool", s.tool);
@@ -215,6 +218,7 @@ struct TrackDrag {  // straight drag of a track tool (454e:0006), the inputs the
         f("tunnel_level", s.tunnel_level);
         f("dir", s.dir);
         f("steps", s.steps);
+        f("connect", s.connect);
     }
 };
 struct TrackSlope {  // rail / road tool with a slope variant (454e:0b3c, 3.8.3): build or remove one slope
