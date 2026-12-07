@@ -30,4 +30,17 @@ inline constexpr std::array<int, 7> kUiScalePresets{75, 100, 125, 150, 175, 200,
 // "auto", "200" or "200%" (command line); nullopt when it is not a number or Auto.
 [[nodiscard]] std::optional<int> parse_ui_scale(std::string_view text) noexcept;
 
+// Dock layout (#238): the share of the work area the side and bottom panels get. The panel sizes are defined at
+// 100 % in points and grow with the panel scale, because their text does; the centre (the map) keeps at least
+// 40 % of the width and 50 % of the height so it never disappears on a small window.
+struct DockFractions {
+    float left = 0.0F;    // Tools, of the width
+    float right = 0.0F;   // Inspector and Catalogue, of the width (after the left split)
+    float bottom = 0.0F;  // Validation and History, of the height (after the side splits)
+};
+inline constexpr float kDockLeftPoints = 330.0F;
+inline constexpr float kDockRightPoints = 500.0F;
+inline constexpr float kDockBottomPoints = 230.0F;
+[[nodiscard]] DockFractions dock_fractions(float work_width, float work_height, int scale_percent) noexcept;
+
 }  // namespace oa4::editor_ui

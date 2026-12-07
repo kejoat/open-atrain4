@@ -78,4 +78,22 @@ std::optional<int> parse_ui_scale(std::string_view text) noexcept {
     return clamp_ui_scale(value);
 }
 
+DockFractions dock_fractions(float work_width, float work_height, int scale_percent) noexcept {
+    if (!(work_width > 1.0F) || !(work_height > 1.0F)) {
+        return {.left = 0.16F, .right = 0.24F, .bottom = 0.22F};  // no usable area yet
+    }
+    const float k = static_cast<float>(clamp_ui_scale(scale_percent == kUiScaleAuto ? 100 : scale_percent)) / 100.0F;
+    float left = kDockLeftPoints * k / work_width;
+    float right = kDockRightPoints * k / work_width;
+    constexpr float kSides = 0.6F;  // the map keeps 40 % of the width
+    if (left + right > kSides) {
+        const float f = kSides / (left + right);
+        left *= f;
+        right *= f;
+    }
+    const float bottom = std::min(kDockBottomPoints * k / work_height, 0.5F);
+    // DockBuilderSplitNode takes the share of the node being split: the right split runs after the left one.
+    return {.left = left, .right = right / (1.0F - left), .bottom = bottom};
+}
+
 }  // namespace oa4::editor_ui

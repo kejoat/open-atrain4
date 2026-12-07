@@ -2,11 +2,13 @@
 // Ctrl+Plus/Minus steps, the command-line form, and the stored setting.
 #include "oa4/editor_ui/ui_scale.hpp"
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <limits>
 
 using namespace oa4::editor_ui;
+using Catch::Approx;
 
 TEST_CASE("auto scale follows the display content scale", "[editor_ui][ui_scale]") {
     CHECK(auto_ui_scale_percent(1.0F) == 100);
@@ -73,4 +75,31 @@ TEST_CASE("command-line form", "[editor_ui][ui_scale]") {
     CHECK_FALSE(parse_ui_scale("12x").has_value());
     CHECK_FALSE(parse_ui_scale("0").has_value());
     CHECK_FALSE(parse_ui_scale("-10").has_value());
+}
+
+TEST_CASE("dock panel widths grow with the panel scale and keep room for the map (#238)", "[editor_ui][ui_scale]") {
+    const auto px = [](float work, float share) { return work * share; };
+    const DockFractions a = dock_fractions(1920.0F, 1080.0F, 100);
+    CHECK(px(1920.0F, a.left) >= kDockLeftPoints - 1.0F);
+    CHECK(px(1920.0F, a.right * (1.0F - a.left)) >= kDockRightPoints - 1.0F);
+
+    // The left panel is as wide in points as its text needs: wider with every scale step, until the map limit.
+    float last_left = 0.0F;
+    for (const int percent : {75, 100, 125, 150}) {
+        const DockFractions f = dock_fractions(3840.0F, 2160.0F, percent);
+        const float left_pts = px(3840.0F, f.left);
+        CHECK(left_pts > last_left);
+        CHECK(left_pts == Catch::Approx(kDockLeftPoints * static_cast<float>(percent) / 100.0F).margin(1.0F));
+        last_left = left_pts;
+    }
+
+    // 250 % on 1920x1080: the sides are capped at 60 % of the width, the bottom at 50 % of the height.
+    const DockFractions big = dock_fractions(1920.0F, 1080.0F, 250);
+    CHECK(big.left > a.left);
+    CHECK(big.left + big.right * (1.0F - big.left) <= 0.6F + 1e-4F);
+    CHECK(big.bottom <= 0.5F);
+    CHECK(big.bottom > a.bottom);
+
+    // No usable area yet: the old fixed shares.
+    CHECK(dock_fractions(0.0F, 0.0F, 100).left == Catch::Approx(0.16F));
 }

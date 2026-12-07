@@ -1309,7 +1309,12 @@ void EditorShell::frame(const render::Presentation& where) {
 void EditorShell::ui_dockspace() {
     ImGuiViewport* vp = ImGui::GetMainViewport();
     dock_id_ = ImHashStr("oa4-editor-dock");
+    const int scale = ui_scale_percent();
+    if (scale != layout_scale_) {
+        reset_layout_ = true;  // the panel widths follow the scale (#238)
+    }
     if (!layout_built_ || reset_layout_ || ImGui::DockBuilderGetNode(dock_id_) == nullptr) {
+        layout_scale_ = scale;
         layout_built_ = true;
         reset_layout_ = false;
         ImGui::DockBuilderRemoveNode(dock_id_);
@@ -1317,9 +1322,10 @@ void EditorShell::ui_dockspace() {
         ImGui::DockBuilderSetNodePos(dock_id_, vp->WorkPos);
         ImGui::DockBuilderSetNodeSize(dock_id_, vp->WorkSize);
         ImGuiID centre = dock_id_;
-        const ImGuiID left = ImGui::DockBuilderSplitNode(centre, ImGuiDir_Left, 0.16F, nullptr, &centre);
-        const ImGuiID right = ImGui::DockBuilderSplitNode(centre, ImGuiDir_Right, 0.24F, nullptr, &centre);
-        const ImGuiID bottom = ImGui::DockBuilderSplitNode(centre, ImGuiDir_Down, 0.22F, nullptr, &centre);
+        const DockFractions share = dock_fractions(vp->WorkSize.x, vp->WorkSize.y, scale);
+        const ImGuiID left = ImGui::DockBuilderSplitNode(centre, ImGuiDir_Left, share.left, nullptr, &centre);
+        const ImGuiID right = ImGui::DockBuilderSplitNode(centre, ImGuiDir_Right, share.right, nullptr, &centre);
+        const ImGuiID bottom = ImGui::DockBuilderSplitNode(centre, ImGuiDir_Down, share.bottom, nullptr, &centre);
         ImGuiID right_top = right;
         const ImGuiID right_bottom = ImGui::DockBuilderSplitNode(right_top, ImGuiDir_Down, 0.45F, nullptr, &right_top);
         ImGuiID bottom_left = bottom;
@@ -1470,7 +1476,23 @@ void EditorShell::ui_menu() {
         ImGui::TextDisabled("%s %d", t(Str::working_level), *working_level_);
     }
     if (!status_.empty()) {
-        ImGui::TextUnformatted(status_.c_str());
+        // Cut at the window edge with "..." (the full text in the tooltip) instead of running off the screen (#238).
+        const float room = ImGui::GetWindowWidth() - ImGui::GetCursorPosX() - ImGui::GetStyle().ItemSpacing.x;
+        if (ImGui::CalcTextSize(status_.c_str()).x <= room) {
+            ImGui::TextUnformatted(status_.c_str());
+        } else {
+            std::string cut = status_;
+            while (!cut.empty() && ImGui::CalcTextSize((cut + "...").c_str()).x > room) {
+                cut.pop_back();
+                while (!cut.empty() && (static_cast<unsigned char>(cut.back()) & 0xC0U) == 0x80U) {
+                    cut.pop_back();  // never split a UTF-8 sequence
+                }
+            }
+            ImGui::TextUnformatted((cut + "...").c_str());
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("%s", status_.c_str());
+            }
+        }
     }
     ImGui::EndMainMenuBar();
 }
