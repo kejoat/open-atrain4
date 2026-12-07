@@ -5,6 +5,7 @@
 #include <chrono>
 #include <exception>
 #include <format>
+#include <fstream>
 #include <limits>
 #include <memory>
 #include <string>
@@ -514,7 +515,7 @@ bool GameApp::wants_classic_canvas() const noexcept {
 }
 
 const formats::IndexedImage* GameApp::edge_fill_picture() {
-    if (settings_.extras.classic_canvas || !desk_ || video_) {  // always on in Modern (#102)
+    if (settings_.extras.classic_canvas || !desk_ || video_ || form_) {  // always on in Modern (#102)
         return nullptr;
     }
     if (screen_ == Screen::map) {
@@ -1343,7 +1344,7 @@ void GameApp::frame_inner(std::int64_t elapsed_us, bool mouse_inside) {
         return;
     }
     update_screen_area();
-    if (video_) {
+    if (video_ || form_) {
         update_video(elapsed_us);
         return;
     }
@@ -1853,22 +1854,118 @@ void GameApp::play_videos(VideoEvent event) {
         return;
     }
     const bool german = language() == Language::de;
-    std::vector<std::vector<std::filesystem::path>> lists = resolve_videos(event, german, res_.find_media);
-    if (lists.empty()) {
+    std::vector<VideoStage> stages = resolve_stages(event, german, res_.find_media);
+    const bool any_video =
+        std::ranges::any_of(stages, [](const VideoStage& stage) { return !stage.form && !stage.videos.empty(); });
+    if (!any_video) {
         OA4_LOG_INFO("app", "no videos for this event in the data folder");
         return;
     }
-    OA4_LOG_INFO("app", "videos: {} list(s), {} voices", lists.size(), german ? "German" : "English");
+    OA4_LOG_INFO("app", "videos: {} step(s), {} voices", stages.size(), german ? "German" : "English");
     desk_->hide_cursor();
     audio_->interrupt_music(audio::music::off);
-    video_ = std::make_unique<VideoPlayer>(std::move(lists));
+    stages_.assign(std::make_move_iterator(stages.begin()), std::make_move_iterator(stages.end()));
+    if (!advance_stage()) {
+        finish_videos();
+    }
+}
+
+bool GameApp::advance_stage() {
+    while (!stages_.empty()) {
+        VideoStage stage = std::move(stages_.front());
+        stages_.pop_front();
+        if (!stage.form) {
+            std::vector<std::vector<std::filesystem::path>> lists;
+            lists.push_back(std::move(stage.videos));
+            video_ = std::make_unique<VideoPlayer>(std::move(lists));
+            return true;
+        }
+        // ACCRED.EXE: the identification form (data of the CD editions; skipped without them).
+        std::optional<AccredAssets> assets = load_accred_assets(res_.find_media);
+        if (!assets) {
+            continue;
+        }
+        try {
+            form_ = std::make_unique<AccredForm>(std::move(*assets), res_.cursor);
+        } catch (const std::exception& e) {
+            OA4_LOG_WARN("app", "identification form skipped: {}", e.what());
+            continue;
+        }
+        // Classic is exact (only OK leaves it); Modern may skip it with Esc or a right click.
+        form_->set_skippable(!settings_.extras.classic_canvas);
+        OA4_LOG_INFO("app", "identification form (ACCRED)");
+        return true;
+    }
+    return false;
+}
+
+void GameApp::finish_videos() {
+    OA4_LOG_INFO("app", "videos done");
+    video_.reset();
+    form_.reset();
+    stages_.clear();
+    audio_->restore_music();
+    desk_->hide_cursor();
+    enter_title_screen();
 }
 
 const formats::Palette* GameApp::video_palette() const noexcept {
+    if (form_) {
+        return &form_->palette();
+    }
     return video_ ? &video_->palette() : nullptr;
 }
 
+void GameApp::update_form(std::int64_t elapsed_us) {
+    // The form reads the keys itself (its arrow keys move the pointer like the original's, Enter / Space click).
+    ui::InputRouter& in = desk_->input();
+    std::vector<ui::KeyInput> keys;
+    while (const std::optional<ui::KeyInput> key = in.take_key()) {
+        keys.push_back(*key);
+    }
+    const bool left = in.left_pressed_pending();
+    const bool right = in.right_pressed_pending();
+    in.clear_presses();
+    const render::Point origin{(canvas_.width() - AccredForm::kSize.w) / 2,
+                               (canvas_.height() - AccredForm::kSize.h) / 2};
+    const render::Point at = in.position();
+    form_->update(
+        elapsed_us,
+        {.keys = keys, .pointer = {at.x - origin.x, at.y - origin.y}, .left_pressed = left, .right_pressed = right});
+    if (const std::optional<render::Point> to = form_->take_pointer_request()) {
+        in.set_position({to->x + origin.x, to->y + origin.y});
+    }
+    if (form_->finished()) {
+        if (form_->completed() && config_.persist_settings) {
+            // The original leaves NAME.DAT (gender word, personal-save code, NUL) in the game folder; the remake never
+            // reads it, so it goes to the player's data folder.
+            const std::filesystem::path file = config_.dirs.root / "NAME.DAT";
+            const std::string bytes = form_->name_dat();
+            std::error_code ec;
+            std::filesystem::create_directories(config_.dirs.root, ec);
+            if (std::ofstream out(file, std::ios::binary); out) {
+                out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+                OA4_LOG_INFO("app", "wrote {} ({} bytes)", file.string(), bytes.size());
+            } else {
+                OA4_LOG_WARN("app", "cannot write {}", file.string());
+            }
+        }
+        form_.reset();
+        if (advance_stage()) {
+            update_video(0);
+        } else {
+            finish_videos();
+        }
+        return;
+    }
+    form_->draw(canvas_, in.position());
+}
+
 void GameApp::update_video(std::int64_t elapsed_us) {
+    if (form_) {
+        update_form(elapsed_us);
+        return;
+    }
     // NETMUX keys (spec "Where the original plays them"): Esc ends the list, S the video; the remake adds Space,
     // Enter and the mouse buttons (right = Esc, left = S).
     ui::InputRouter& in = desk_->input();
@@ -1895,11 +1992,12 @@ void GameApp::update_video(std::int64_t elapsed_us) {
         video_->draw(canvas_, settings_.extras.classic_canvas ? VideoStretch::canvas : VideoStretch::presentation);
         return;
     }
-    OA4_LOG_INFO("app", "videos done");
     video_.reset();
-    audio_->restore_music();
-    desk_->hide_cursor();
-    enter_title_screen();
+    if (advance_stage()) {
+        update_video(0);  // the next step draws in this frame, like one list that goes on
+    } else {
+        finish_videos();
+    }
 }
 
 std::optional<ui::ResolvedMessage> GameApp::resolve(int speaker, int dialog, const std::string& own_text, bool force,

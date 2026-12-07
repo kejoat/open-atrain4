@@ -134,6 +134,15 @@ void InputRouter::arrow_step(Key key) noexcept {
     position_ = clamp(p);
 }
 
+std::optional<KeyInput> InputRouter::take_key() {
+    if (keys_.empty()) {
+        return std::nullopt;
+    }
+    const KeyInput k = keys_.front();
+    keys_.pop_front();
+    return k;
+}
+
 PollResult InputRouter::poll(const PollArgs& args) {
     PollResult result;
     bool key_click = false;

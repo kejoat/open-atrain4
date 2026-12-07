@@ -118,6 +118,13 @@ public:
 
     // One poll like `ui_get_event`: at most one key is consumed per call.
     [[nodiscard]] PollResult poll(const PollArgs& args);
+    // The oldest key not yet polled, unfiltered (the ACCRED form reads the keys itself); nullopt when there is none.
+    [[nodiscard]] std::optional<KeyInput> take_key();
+    // Forgets the button presses since the last poll (they were read with left_pressed_pending()).
+    void clear_presses() noexcept {
+        left_presses_ = 0;
+        right_presses_ = 0;
+    }
 
 private:
     [[nodiscard]] render::Point clamp(render::Point p) const noexcept;

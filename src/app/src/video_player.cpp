@@ -43,7 +43,12 @@ std::vector<VideoListName> video_list_names(VideoEvent event, bool german_dub) {
     };
     switch (event) {
         case VideoEvent::intro:
-            return {{"MUXS1.CFG", ""}, pick("MUXS2H.CFG", "MUXS2HP.CFG")};
+            // ACCRED.EXE runs between the two lists (__.EXE: "%c:ACCRED" after MUXS1).
+            {
+                VideoListName second = pick("MUXS2H.CFG", "MUXS2HP.CFG");
+                second.form_before = true;
+                return {{"MUXS1.CFG", "", false}, second};
+            }
         case VideoEvent::game_lost:
             return {pick("MUXSLOSH.CFG", "MUXSLHP.CFG")};
         case VideoEvent::game_won:
@@ -75,6 +80,40 @@ std::vector<std::string> parse_video_list(std::string_view text) {
     return names;
 }
 
+namespace {
+
+// The existing videos of one launcher list; nullopt (logged) when the list is missing or unreadable.
+std::optional<std::vector<std::filesystem::path>> resolve_list(const VideoListName& name, const FindMediaFile& find) {
+    std::optional<std::filesystem::path> cfg = find(name.file);
+    if (!cfg && !name.fallback.empty()) {
+        OA4_LOG_INFO("video", "{} not in the data folder; using {}", name.file, name.fallback);
+        cfg = find(name.fallback);
+    }
+    if (!cfg) {
+        OA4_LOG_INFO("video", "video list {} not in the data folder (an edition without videos?); skipped", name.file);
+        return std::nullopt;
+    }
+    const std::optional<std::string> text = read_text(*cfg);
+    if (!text) {
+        OA4_LOG_WARN("video", "video list {} cannot be read; skipped", cfg->string());
+        return std::nullopt;
+    }
+    std::vector<std::filesystem::path> files;
+    for (const std::string& video : parse_video_list(*text)) {
+        if (std::optional<std::filesystem::path> path = find(video)) {
+            files.push_back(std::move(*path));
+        } else {
+            OA4_LOG_WARN("video", "{} names {}, which is not in the data folder; skipped", cfg->string(), video);
+        }
+    }
+    if (files.empty()) {
+        return std::nullopt;
+    }
+    return files;
+}
+
+}  // namespace
+
 std::vector<std::vector<std::filesystem::path>> resolve_videos(VideoEvent event, bool german_dub,
                                                                const FindMediaFile& find) {
     std::vector<std::vector<std::filesystem::path>> lists;
@@ -82,34 +121,27 @@ std::vector<std::vector<std::filesystem::path>> resolve_videos(VideoEvent event,
         return lists;
     }
     for (const VideoListName& name : video_list_names(event, german_dub)) {
-        std::optional<std::filesystem::path> cfg = find(name.file);
-        if (!cfg && !name.fallback.empty()) {
-            OA4_LOG_INFO("video", "{} not in the data folder; using {}", name.file, name.fallback);
-            cfg = find(name.fallback);
-        }
-        if (!cfg) {
-            OA4_LOG_INFO("video", "video list {} not in the data folder (an edition without videos?); skipped",
-                         name.file);
-            continue;
-        }
-        const std::optional<std::string> text = read_text(*cfg);
-        if (!text) {
-            OA4_LOG_WARN("video", "video list {} cannot be read; skipped", cfg->string());
-            continue;
-        }
-        std::vector<std::filesystem::path> files;
-        for (const std::string& video : parse_video_list(*text)) {
-            if (std::optional<std::filesystem::path> path = find(video)) {
-                files.push_back(std::move(*path));
-            } else {
-                OA4_LOG_WARN("video", "{} names {}, which is not in the data folder; skipped", cfg->string(), video);
-            }
-        }
-        if (!files.empty()) {
-            lists.push_back(std::move(files));
+        if (auto files = resolve_list(name, find)) {
+            lists.push_back(std::move(*files));
         }
     }
     return lists;
+}
+
+std::vector<VideoStage> resolve_stages(VideoEvent event, bool german_dub, const FindMediaFile& find) {
+    std::vector<VideoStage> stages;
+    if (!find) {
+        return stages;
+    }
+    for (const VideoListName& name : video_list_names(event, german_dub)) {
+        if (name.form_before) {
+            stages.push_back({.form = true, .videos = {}});
+        }
+        if (auto files = resolve_list(name, find)) {
+            stages.push_back({.form = false, .videos = std::move(*files)});
+        }
+    }
+    return stages;
 }
 
 VideoPlayer::VideoPlayer(std::vector<std::vector<std::filesystem::path>> lists) : lists_(std::move(lists)) {}

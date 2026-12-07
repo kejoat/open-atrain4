@@ -225,3 +225,30 @@ TEST_CASE("start list ends with the full-screen ENTERING clip, as MUXS2H.CFG doe
     esc.skip_list(nullptr);  // rest of list 2, including ENTERING
     CHECK_FALSE(esc.update(0, nullptr));
 }
+
+TEST_CASE("resolve_stages: the identification form runs between MUXS1 and MUXS2, as in the launcher",
+          "[app][video][accred]") {
+    const fs::path dir = temp_dir("stages");
+    write_text(dir / "MUXS1.CFG", "a.mux\r\n");
+    write_text(dir / "MUXS2H.CFG", "b.mux\r\n");
+    write_file(dir / "A.MUX", solid_video(8, 2, 1, 1));
+    write_file(dir / "B.MUX", solid_video(8, 2, 1, 1));
+    const auto stages = app::resolve_stages(app::VideoEvent::intro, true, finder(dir));
+    REQUIRE(stages.size() == 3);
+    CHECK_FALSE(stages[0].form);
+    CHECK(stages[0].videos == std::vector<fs::path>{dir / "A.MUX"});
+    CHECK(stages[1].form);
+    CHECK(stages[1].videos.empty());
+    CHECK_FALSE(stages[2].form);
+    CHECK(stages[2].videos == std::vector<fs::path>{dir / "B.MUX"});
+    // A missing first list: the form still comes first; the game-end videos have no form.
+    fs::remove(dir / "MUXS1.CFG");
+    const auto without = app::resolve_stages(app::VideoEvent::intro, true, finder(dir));
+    REQUIRE(without.size() == 2);
+    CHECK(without[0].form);
+    CHECK(app::resolve_stages(app::VideoEvent::game_won, false, finder(dir)).empty());
+    CHECK(app::resolve_stages(app::VideoEvent::intro, false, {}).empty());
+    const auto names = app::video_list_names(app::VideoEvent::intro, false);
+    CHECK_FALSE(names[0].form_before);
+    CHECK(names[1].form_before);
+}

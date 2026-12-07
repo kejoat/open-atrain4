@@ -48,8 +48,8 @@ big-endian length, data, one pad byte if the length is odd). Used chunks:
 Compression 0 = none, 1 = ByteRun1 (control byte n: 0..127 copy n+1 bytes; 129..255 repeat the next byte 257-n times;
 128 does nothing). ILBM rows are stored plane by plane, each plane row `((width + 15) / 16) * 2` bytes, bit 7 =
 leftmost pixel, plane 0 = bit 0 of the index; masking 1 adds one more plane row per row, which we skip. PBM rows are
-`width` bytes padded to an even count. Both game files (`PRE_INTR`, `ACCRED`) are 640 x 480, 8 planes ILBM, ByteRun1,
-256 CMAP entries, no mask. Not supported: more than 8 planes (HAM, 24 bit), other compression types.
+`width` bytes padded to an even count. Both game files (`PRE_INTR`, `ACCRED`) are 640 x 480, 8 planes, ByteRun1, 256 CMAP entries, no mask; `PRE_INTR`
+is ILBM (the flag screen of `___.EXE`), `ACCRED` is PBM (the identification form of `ACCRED.EXE`, `accred.md`). Not supported: more than 8 planes (HAM, 24 bit), other compression types.
 
 ## Creative Voice `.VOC` and the `.CD` speech files (verified)
 

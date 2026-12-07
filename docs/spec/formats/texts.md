@@ -14,7 +14,7 @@ example lines.
 | `DIALH.TXT`, `DIALF.TXT` | 17,221 each | **message texts** (210 fixed-size records of 82 bytes); H = *homme*, F = *femme* (hypothesis, see below) | message box `403b:00e6` *(code)* |
 | `PNAME.TXT` | 1,333 | **speaker titles** (37 fixed-size records of 36 bytes) with portrait number | message box *(code)* |
 | `BRAND.DAT` | 324 | 36 company brand names, 8 characters + NUL each (parodies of real brands) | loaded once in `main` into `DS:0x27A0` *(code)*; consumer not traced |
-| `NAME.DAT` | 10 | the string `masculin` + space + NUL, written by the installer/first start | loaded in `113c:00ae`, then `DS:0x2985` set to 1 *(code)* |
+| `NAME.DAT` | 10 | `masculin ` or `feminin ` + the player's "personal save file" code + NUL, written by `ACCRED.EXE` (the launcher's identification form, `accred.md`) at every start | loaded in `113c:00ae`, then `DS:0x2985` set to 1 *(code)* |
 | `HENKOU.DAT` | 1,536 | byte table, values 0..15, looks like a 2x2 tile expansion map; not text | `1177:25e6` together with `TILE.DAT`, `TV.DAT`, `WIDE.DAT` (graphics set, only when its argument is > 7) *(code)* |
 | `ENDING.DAT` | 2,742 | binary table with 0xFFFF terminators; not text (ending sequence, *hypothesis*) | `main_loop` setup `1177:0108` *(code)* |
 | `LIESMICH.TXT` | 127,909 | German readme/help text, CP437, CRLF; **not referenced by the EXE** (0 hits) | nobody *(code)* |

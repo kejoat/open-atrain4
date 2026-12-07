@@ -20,6 +20,7 @@
 #include <string_view>
 #include <vector>
 
+#include "oa4/app/accred_form.hpp"
 #include "oa4/app/app_window.hpp"
 #include "oa4/app/audio/sound_board.hpp"
 #include "oa4/app/game_data.hpp"
@@ -226,8 +227,9 @@ public:
     // (#95). Nothing in Classic or on the map screen itself.
     [[nodiscard]] std::optional<render::FocusView> focus_view() const;
     [[nodiscard]] bool quit_requested() const noexcept { return quit_; }
-    // A MUX video plays (title screen): the canvas shows it with video_palette().
-    [[nodiscard]] bool video_playing() const noexcept { return video_ != nullptr; }
+    // A MUX video plays, or the launcher's identification form is up (title screen): the canvas shows it with
+    // video_palette().
+    [[nodiscard]] bool video_playing() const noexcept { return video_ != nullptr || form_ != nullptr; }
     // The palette of the playing video, null when none plays.
     [[nodiscard]] const formats::Palette* video_palette() const noexcept;
     // Plays the videos of `event` over the title screen (no-op without videos in the data); the title returns after.
@@ -393,6 +395,11 @@ private:
     void end_game(bool won, std::int32_t reason = -1);
     // One frame of video playback: skip keys, time, picture; the title screen returns when the videos are done.
     void update_video(std::int64_t elapsed_us);
+    // The next launcher step (a video list or the form); false when none is left.
+    bool advance_stage();
+    void update_form(std::int64_t elapsed_us);
+    // The videos and the form are over: music back, title screen.
+    void finish_videos();
     // Beenden > HAUPTMENUE (remake extra): ends the running game and returns to the title screen.
     void end_to_main_menu();
     // The game ran or was changed since it was started, loaded or saved.
@@ -588,6 +595,8 @@ private:
     [[nodiscard]] PaletteChoice screen_palette() const;
     std::optional<PaletteChoice> palette_override_;  // a window's own palette (Börse)
     std::unique_ptr<VideoPlayer> video_;             // videos over the title screen (intro, game end)
+    std::unique_ptr<AccredForm> form_;               // the launcher's identification form, between two intro lists
+    std::deque<VideoStage> stages_;                  // what is still to come after the current video or form
     std::optional<VideoEvent> pending_video_;        // the game-end video, played once the title screen is back
     std::deque<Notice> notices_;
     ui::PictureShow picture_show_;

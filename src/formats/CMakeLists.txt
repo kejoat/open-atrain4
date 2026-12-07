@@ -3,6 +3,7 @@ openA4_add_module(formats
     SOURCES
         src/byte_source.cpp
         src/disc_image.cpp
+        src/accred.cpp
         src/font.cpp
         src/hd_image.cpp
         src/disc_readers.cpp

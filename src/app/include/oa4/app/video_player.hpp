@@ -34,6 +34,7 @@ enum class VideoStretch : std::uint8_t { canvas, presentation };
 struct VideoListName {
     std::string file;
     std::string fallback;
+    bool form_before = false;  // the launcher runs ACCRED.EXE (the identification form) before this list
 };
 
 // The lists the launcher plays for an event in the 640x480 variant (the default without /LOW), German dub or
@@ -50,6 +51,15 @@ using FindMediaFile = std::function<std::optional<std::filesystem::path>(std::st
 // The playlists for an event: one list of existing video files per launcher list (empty lists dropped).
 [[nodiscard]] std::vector<std::vector<std::filesystem::path>> resolve_videos(VideoEvent event, bool german_dub,
                                                                              const FindMediaFile& find);
+
+// One step of what the launcher plays for an event: a list of videos, or the identification form (no videos).
+struct VideoStage {
+    bool form = false;
+    std::vector<std::filesystem::path> videos;
+};
+// The launcher's steps in order: for the intro MUXS1, the form, MUXS2; lists without videos are dropped, the form is
+// always there (GameApp skips it when the form's data is missing).
+[[nodiscard]] std::vector<VideoStage> resolve_stages(VideoEvent event, bool german_dub, const FindMediaFile& find);
 
 class VideoPlayer {
 public:

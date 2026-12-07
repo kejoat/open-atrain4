@@ -10,6 +10,7 @@ openA4_add_module(app_texts
     DEPS oa4::core oa4::formats oa4::mods oa4::ui)
 openA4_add_module(app
     SOURCES
+        src/accred_form.cpp
         src/app_window.cpp
         src/classic_restart.cpp
         src/first_run.cpp

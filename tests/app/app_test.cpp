@@ -17,6 +17,7 @@
 #include <utility>
 #include <vector>
 
+#include "../formats/accred_writer.hpp"
 #include "../formats/flic_builder.hpp"
 #include "../formats/mux_writer.hpp"
 #include "../test_tmp.hpp"
@@ -4735,6 +4736,92 @@ TEST_CASE("Optionen VIDEOS off: no intro, the title screen stays; Classic plays 
         a.set_canvas({640, 480});
         CHECK(a.video_playing());
     }
+}
+
+namespace {
+
+std::uint8_t accred_picture(int, int) {
+    return 7;
+}
+std::uint8_t accred_sprite(int, int) {
+    return 9;
+}
+
+}  // namespace
+
+TEST_CASE("intro: the identification form runs between the two video lists and ends with OK", "[app][video][accred]") {
+    namespace mx = oa4::test::mux;
+    namespace acc = oa4::test::accred;
+    Fixture fx;
+    const fs::path media = temp_dir("media-accred");
+    const auto video = [](std::uint8_t colour) {
+        mx::Bytes b;
+        mx::chunk(b, formats::mux_chunk::palette, mx::Bytes(768, 0xFC));
+        mx::chunk(b, formats::mux_chunk::frame,
+                  mx::frame_record(0, mx::encode(mx::Bytes(640U * 480U, colour), nullptr), false));
+        return mx::mux_file(640, 480, {b, mx::end_block()});
+    };
+    const auto write = [&](const char* name, const mx::Bytes& bytes) {
+        std::ofstream out(media / name, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    };
+    const auto text = [](std::string_view t) { return mx::Bytes(t.begin(), t.end()); };
+    write("MUXS1.CFG", text("a.mux\r\n"));
+    write("MUXS2HP.CFG", text("b.mux\r\n"));
+    write("A.MUX", video(33));
+    write("B.MUX", video(44));
+    write("ACCRED.LBM", acc::lbm_file(accred_picture));
+    write("SWITCH.VSC", acc::vsc_file({{20, 90, accred_sprite}, {20, 90, accred_sprite}, {64, 100, accred_sprite}}));
+    write("ACCRED.EXE", acc::exe_with_font(200));
+    app::AppResources res = fx.resources();
+    res.find_media = [media](std::string_view name) -> std::optional<fs::path> {
+        const fs::path p = media / std::string(name);
+        return fs::exists(p) ? std::optional<fs::path>(p) : std::nullopt;
+    };
+    app::AppConfig cfg = fx.config();
+    cfg.intro_videos = true;
+    cfg.persist_settings = true;
+    app::Settings classic;
+    classic.extras.classic_canvas = true;
+    app::GameApp a(res, cfg, classic);
+    a.set_canvas({640, 480});
+    a.frame(0);
+    CHECK(a.framebuffer().at({100, 100}) == 33);
+    a.input().key({.key = ui::Key::escape});
+    a.frame(0);  // MUXS1 skipped: the form
+    REQUIRE(a.video_playing());
+    a.frame(0);
+    CHECK(a.framebuffer().at({100, 100}) == 7);  // ACCRED.LBM
+    REQUIRE(a.video_palette() != nullptr);
+    CHECK(a.video_palette()->colors[7] != formats::Rgb{});
+    // Classic is exact: Esc does not leave the form (Modern's would).
+    a.input().key({.key = ui::Key::escape});
+    a.frame(0);
+    CHECK(a.framebuffer().at({100, 100}) == 7);
+    click(a, {40, 170});   // Mr
+    click(a, {300, 175});  // name field
+    for (const char c : std::string("x")) {
+        a.input().key({.key = ui::Key::character, .ch = c});
+    }
+    for (int i = 0; i < 5; ++i) {
+        a.input().key({.key = ui::Key::enter});  // x, forename, address 1, address 2, code
+        a.frame(0);
+    }
+    a.frame(0);
+    CHECK(a.input().position() == render::Point{594, 235});  // the pointer jumped onto OK
+    a.input().mouse_button(ui::Button::left, true);
+    a.input().mouse_button(ui::Button::left, false);
+    a.frame(0);  // OK: the second list starts
+    REQUIRE(a.video_playing());
+    a.frame(0);
+    CHECK(a.framebuffer().at({100, 100}) == 44);
+    a.frame(200'000);
+    CHECK_FALSE(a.video_playing());
+    CHECK(a.on_title_screen());
+    std::ifstream name_dat(cfg.dirs.root / "NAME.DAT", std::ios::binary);
+    REQUIRE(name_dat);
+    const std::string bytes((std::istreambuf_iterator<char>(name_dat)), std::istreambuf_iterator<char>());
+    CHECK(bytes == std::string("masculin \0", 10));
 }
 
 namespace {

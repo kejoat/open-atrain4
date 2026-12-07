@@ -189,7 +189,7 @@ in the CD root) names one `.mux` file per line; NETMUX plays them in order.
 
 | When | Launcher call | List (`/VO` = English original) | List (German dub) |
 |---|---|---|---|
-| start, before the game | `__ /VO|/VF` | `MUXS1.CFG`, then `ACCRED.EXE` runs, then `MUXS2H.CFG` (`MUXS2L.CFG` with `/LOW`) | `MUXS1.CFG`, `ACCRED`, `MUXS2HP.CFG` (`MUXS2LP.CFG`) |
+| start, before the game | `__ /VO|/VF` | `MUXS1.CFG`, then `ACCRED.EXE` runs (the identification form, [`accred.md`](accred.md)), then `MUXS2H.CFG` (`MUXS2L.CFG` with `/LOW`) | `MUXS1.CFG`, `ACCRED`, `MUXS2HP.CFG` (`MUXS2LP.CFG`) |
 | game lost (`_.EXE` exit code 2) | `__ /PLOS` | `MUXSLOSH.CFG` (`MUXSLOSL.CFG`) | `MUXSLHP.CFG` (`MUXSLLP.CFG`) |
 | game won (exit code 3) | `__ /PWIN` | `MUXSWINH.CFG` (`MUXSWINL.CFG`) | `MUXSWHP.CFG` (`MUXSWLP.CFG`) |
 
