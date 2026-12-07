@@ -1520,21 +1520,23 @@ each other. The remake lets the player build more (owner 2026-12-07), behind the
 `tweak.player_portals` (off by default) that counts only in a **Modern** run (`RuleOptions::modern_construction`;
 Classic never). Code: `sim/transport/portal.hpp`, command `portal_build`.
 
-- **Where.** A flat straight rail piece along an axis (0x41: directions 1 / 5, 0x43: 3 / 7; no diagonal, curve,
-  switch, slope, bridge, tunnel or road piece) on a cell of the **portal band** (`in_portal_band`), levels 0…11,
-  whose line leaves the map before it leaves the band (one of its two directions; every axis step changes the row, so
-  this holds for every axis straight in the band, the test only guards the rule), not a station cell, and no car of
-  any vehicle on that cell and level.
-- **Portal band (owner decision 2026-12-07).** The edge band, widened at the top and bottom to the two outermost
-  screen rows the view can show of the cell's level: a piece at level L is drawn on screen row y − 2L, and the camera
-  limits (maps.md "Camera limits") show screen rows 0 … 114 at every view size (row 0 and 114 half). So at level L
-  the band is x ≤ 1 or x ≥ 126 (as before), or y ≤ 2L + 1, or y ≥ min(113 + 2L, 126) (constant
-  `kLastScreenRow` = 114); at the ground level 3 of most maps y ≤ 7 and y ≥ 119. The map rows 0, 1 and 126, 127
-  themselves lie on screen rows −2L … and 126 − 2L …, which no camera shows below level 6 (bottom) or above level 0
-  (top), so a line could not be dragged there; the columns can be reached by dragging over the side panels. The
-  portal stands on the row where the line ends rather than on the true edge row: the hidden rows behind it are never
-  seen (and hold cut water and walls in the shipped maps), and the Modern tunnel mouth shows the line entering the
-  tunnel there. The editor's B-PORTAL-EDGE warning keeps the plain edge band (editor maps, not saves).
+- **Where.** A flat straight rail piece (0x41: directions 1 / 5, 0x43: 3 / 7, and since #218 the diagonals 0x40:
+  0 / 4, 0x42: 2 / 6; no curve, switch, slope, bridge, tunnel or road piece) on a cell of the **portal band**
+  (`in_portal_band`), levels 0…11, whose line leaves the part of the map the view can show (or the map) within two
+  cells in one of its two directions, not a station cell, and no car of any vehicle on that cell and level. So a line
+  along an axis offers its last two cells the view shows, a diagonal line (two screen rows or columns per step) its
+  last one, and a line running along the edge (a diagonal 2 / 6 across the top or bottom, 0 / 4 along a side) none.
+- **Portal band (owner decision 2026-12-07, #218).** What the camera limits can ever show (maps.md "Camera limits":
+  map pixels x 32 … 3999, y 0 … 911 at every view size) decides it, not the map's edge rows: a piece at level L of
+  cell (x, y) is drawn on screen column 2x + (y & 1) and screen row y − 2L, and some of its diamond shows on columns
+  2 … 250 and rows 0 … 114 (`screen_visible`; column 2 and 250, row 0 and 114 only half). The band is the two
+  outermost of them on every side and everything beyond: rows 0, 1 (y ≤ 2L + 1) and 113, 114 (y ≥ 113 + 2L),
+  columns 2, 3 (x ≤ 1) and 249, 250 (x ≥ 125, or x = 124 on an odd row), plus the edge band (x or y 0, 1, 126, 127).
+  At the ground level 3 of most maps that is y ≤ 7 and y ≥ 119. Before #218 the right side used the edge band
+  (x ≥ 126), which the view never shows, so a line had to be dragged a cell past the visible edge there, and the
+  diagonals were refused. The portal stands on the cell where the line ends; the hidden cells behind it are never
+  seen (and hold cut water and walls in the shipped maps). The editor's B-PORTAL-EDGE warning keeps the plain edge
+  band (editor maps, not saves).
 - **When.** After a rail drag (tool 0, straight variant) that passed its checks, the end cell of the drag and then its
   start cell are tested; the first that passes is offered: the question "VERBINDUNG NACH AUSSEN BAUEN? / KOSTEN: …"
   (ui.md 16.10). **Yes** issues `portal_build` (x, y, L, remove 0): the piece becomes 0x08. A drag over existing
@@ -1553,22 +1555,31 @@ Classic never). Code: `sim/transport/portal.hpp`, command `portal_build`.
   or below the view level is a portal issues `portal_build` with remove 1 — for player portals and the map's own
   alike. Refused while a vehicle stands on it ((0x14, 0x63), e.g. a train waiting outside). Price: the fee /
   `construction.remove_divisor` (5), like every removal; **no refund**. The cell gets the straight piece of the
-  portal's axis back (the axis of the first neighbour in direction 1, 3, 5, 7 with a track piece, else of one with
-  another portal; nothing when neither exists), so the line stays and the ordinary drag removes it.
+  portal's line back (`portal_axis`: the first neighbour in direction 0…7 that holds the flat straight of its own
+  direction, 0x40 + (d & 3); else the axis of the first neighbour in direction 1, 3, 5, 7 with a track piece, else of
+  one with another portal; nothing when none exists), so the line stays and the ordinary drag removes it.
 - **Refusals** of the command: switch off or Classic → `unavailable` (no message; the game never asks then); a cell
   that does not qualify → (0x14, 0x4F), removal of no portal → (0x14, 0x28), a vehicle → (0x14, 0x63), the track
   catalogue full → (0x23, 0xD1). The editor (`free`) books nothing.
 - **Trains** use a player portal exactly like a map portal (4.3 step 2, 4.4, 4.5): drain, wait outside by city size,
   return with passengers or the freight swap. The piece is the original's 0x08, which the follower handles on any cell
-  by its kind alone, so the original should run a player portal as well (*hypothesis*: read from the code, not run in
+  and from any direction by its kind alone (4.3 step 5: a portal ahead is entered unchecked, so also at the end of a
+  diagonal line), so the original should run a player portal as well (*hypothesis*: read from the code, not run in
   DOSBox); the save is marked remake-only all the same.
 - **Saves.** A game that built or removed a portal (booked, not free) lists `"remake_extras": ["player_portals"]` in
   `OPENA4.JSON` and is remake-only (`Network::player_portals_used`; a loaded game keeps its sidecar's list).
-- **Drawing (Modern, owner decision 2026-12-07, variant A of the mockups):** in Modern **every** portal, the shipped
-  maps' too, is drawn as the game's tunnel mouth of its line: 0x45 (back half 0x44) for the axis 1 / 5, 0x47 (back
-  half 0x46) for 3 / 7, drawn like kind 5 (back half, vehicles, mouth), the axis found as for the removal; a portal
-  without an axis neighbour keeps its piece. Classic draws the original piece 0x08 (`MapViewport::portal_tunnels`,
-  ui.md 16.10). Only the picture changes: the map keeps 0x08.
+- **Drawing (Modern, owner decision 2026-12-07, variant A of the mockups; #218):** in Modern **every** portal, the
+  shipped maps' too, is drawn as the game's tunnel mouth of its line: 0x45 (back half 0x44) for the axis 1 / 5, 0x47
+  (back half 0x46) for 3 / 7, drawn like kind 5 (back half, vehicles, mouth) at the portal cell's own place; the line
+  is found as for the removal. A diagonal line has no tunnel piece in the game: its own straight (0x40, 0x42) is drawn
+  under the mouth whose arch faces the line (0x47 for a line leaving to the right, else 0x45). When the line leaves
+  the visible map within two cells (as for the build), the cells from the portal in the line's outward direction to
+  the map edge (up to the first cell with a track piece on that level) are drawn as the same tunnel, so the tunnel
+  runs off the map instead of ending in a single block with ground in front of the edge (owner report #218: the
+  mouth looked one cell too high, the tunnel too short). Picture only (`render::portal_tunnel`,
+  `portal_tunnel_cells`): the map keeps 0x08 on the portal and nothing on the cells beyond, so the trains (which
+  drain at the portal cell) and the saves are unchanged. A portal without a line neighbour keeps its piece. Classic
+  draws the original piece 0x08 (`MapViewport::portal_tunnels`, ui.md 16.10).
 
 ### 4.6 Stations: stop, schedule, revenue *(code; money verified: oracle)*
 

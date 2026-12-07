@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <string>
+#include <vector>
 
 #include "build_test_util.hpp"
 #include "oa4/sim/commands/execute.hpp"
@@ -77,11 +78,13 @@ TEST_CASE("player portals: placement rules", "[transport][portal]") {
     // Other levels and pieces.
     CHECK(check_portal_build(w.net, edge.x, edge.y, 4) == PortalCheck::not_straight);  // nothing there
     CHECK(check_portal_build(w.net, edge.x, edge.y, 12) == PortalCheck::outside);
-    for (const std::uint8_t other : {std::uint8_t{0x40}, std::uint8_t{0x42}, std::uint8_t{0x48}, std::uint8_t{0x70},
-                                     std::uint8_t{0x8C}, std::uint8_t{0x47}}) {
+    for (const std::uint8_t other :
+         {std::uint8_t{0x48}, std::uint8_t{0x70}, std::uint8_t{0x8C}, std::uint8_t{0x47}, std::uint8_t{0x45}}) {
         REQUIRE(w.net.map.set_track_sprite(70, 0, 3, other));
-        CHECK(check_portal_build(w.net, 70, 0, 3) == PortalCheck::not_straight);  // diagonals, curves, slopes, ...
+        CHECK(check_portal_build(w.net, 70, 0, 3) == PortalCheck::not_straight);  // curves, slopes, roads, tunnels
     }
+    REQUIRE(w.net.map.set_track_sprite(70, 0, 3, 0x40));  // the diagonal straights qualify too (#218)
+    CHECK(check_portal_build(w.net, 70, 0, 3) == PortalCheck::ok);
     // Straights along both axes at every edge.
     for (const Cell c : {Cell{0, 64}, Cell{1, 65}, Cell{127, 64}, Cell{126, 65}, Cell{64, 127}, Cell{65, 126}}) {
         for (const std::uint8_t straight : {kStraight15, kStraight37}) {
@@ -119,8 +122,9 @@ TEST_CASE("player portals: the band at the top and bottom follows the screen row
         CHECK(in_portal_band(64, bottom, level));
         CHECK_FALSE(in_portal_band(64, bottom - 1, level));
     }
-    CHECK_FALSE(in_portal_band(2, 64, 3));  // the columns keep the edge band
+    CHECK_FALSE(in_portal_band(2, 64, 3));  // left: screen columns 2, 3 (x = 1)
     CHECK(in_portal_band(1, 64, 3));
+    CHECK(in_portal_band(1, 65, 3));
     CHECK_FALSE(in_portal_band(64, 128, 3));
     CHECK_FALSE(in_portal_band(-1, 7, 3));
 
@@ -283,4 +287,143 @@ TEST_CASE("player portals: a train drains into a player portal, waits outside an
     CHECK((v.flags & kFlagOutside) == 0);
     CHECK(v.cars[0].y > edge.y);  // back on the line, heading inland
     CHECK(v.dirs[0] == 3);
+}
+
+namespace {
+
+// The cells of a line from `start` in direction d at `level` up to the last one the view can show (or the last one in
+// the map), laid as the flat straight 0x40 + (d & 3).
+std::vector<Cell> lay_to_view_edge(BuildWorld& w, Cell start, int d, int level) {
+    std::vector<Cell> cells{start};
+    for (;;) {
+        const Cell next = w.step(cells.back(), d);
+        if (!MapLayers::inside(next.x, next.y) || !screen_visible(next.x, next.y, level)) {
+            break;
+        }
+        cells.push_back(next);
+    }
+    for (const Cell c : cells) {
+        REQUIRE(w.net.map.set_track_sprite(c.x, c.y, level, static_cast<std::uint8_t>(0x40 + (d & 3))));
+    }
+    return cells;
+}
+
+}  // namespace
+
+TEST_CASE("player portals: what the view can show and the band on the four edges (#218)", "[transport][portal]") {
+    // Screen column 2x + (y & 1) in 2..250, screen row y - 2L in 0..114 (map pixels x 32..3999, y 0..911).
+    CHECK(screen_visible(1, 64, 3));        // column 2: the right half of the diamond
+    CHECK_FALSE(screen_visible(0, 65, 3));  // column 1
+    CHECK(screen_visible(125, 64, 3));      // column 250: the left half
+    CHECK_FALSE(screen_visible(125, 65, 3));
+    CHECK(screen_visible(124, 65, 3));  // column 249
+    for (const int level : {0, 3, 6, 11}) {
+        INFO("level " << level);
+        CHECK(screen_visible(64, 2 * level, level));
+        CHECK_FALSE(screen_visible(64, 2 * level - 1, level));
+        if (114 + 2 * level < kMapSize) {
+            CHECK(screen_visible(64, 114 + 2 * level, level));
+            CHECK_FALSE(screen_visible(64, 115 + 2 * level, level));
+        }
+        // Right: columns 249 and 250 (x 124 on an odd row, x 125 on an even one) and everything beyond.
+        CHECK(in_portal_band(124, 65, level));
+        CHECK(in_portal_band(125, 64, level));
+        CHECK_FALSE(in_portal_band(124, 64, level));  // column 248
+        CHECK_FALSE(in_portal_band(123, 65, level));  // column 247
+        CHECK(in_portal_band(127, 64, level));
+        // Left: columns 2, 3 (x = 1) and beyond.
+        CHECK(in_portal_band(1, 64, level));
+        CHECK(in_portal_band(0, 64, level));
+        CHECK_FALSE(in_portal_band(2, 64, level));
+    }
+}
+
+TEST_CASE(
+    "player portals: straight and diagonal lines are offered at the last cells the view shows, every edge "
+    "and level (#218)",
+    "[transport][portal]") {
+    struct Line {
+        const char* edge;
+        Cell start;
+        int dir;
+    };
+    for (const int level : {0, 3, 7, 11}) {
+        const int mid = 2 * level + 50;  // a row in the middle of the view at this level
+        for (const Line& l :
+             {Line{"top", {64, mid}, 1}, Line{"top", {64, mid}, 7}, Line{"top", {64, mid}, 0},
+              Line{"bottom", {64, mid}, 3}, Line{"bottom", {64, mid}, 5}, Line{"bottom", {64, mid}, 4},
+              Line{"left", {12, mid}, 1}, Line{"left", {12, mid}, 3}, Line{"left", {40, mid}, 2},
+              Line{"right", {116, mid}, 5}, Line{"right", {116, mid}, 7}, Line{"right", {90, mid}, 6}}) {
+            INFO("level " << level << ", " << l.edge << " edge, direction " << l.dir);
+            BuildWorld w;
+            switch_on(w);
+            const std::vector<Cell> cells = lay_to_view_edge(w, l.start, l.dir, level);
+            REQUIRE(cells.size() >= 4);
+            const Cell last = cells.back();
+            const Cell second = cells[cells.size() - 2];
+            const Cell third = cells[cells.size() - 3];
+            // The line ends on the last cell the player can reach: offered there.
+            CHECK(check_portal_build(w.net, last.x, last.y, level) == PortalCheck::ok);
+            const auto site = drag_portal_site(w.net, l.start, last, level);
+            REQUIRE(site);
+            CHECK(*site == PortalSite{.x = last.x, .y = last.y, .level = level});
+            // Along an axis a step moves one screen row or column: the last two cells qualify, the third does not.
+            // A diagonal step moves two: only the last one.
+            const bool axis = (l.dir & 1) != 0;
+            CHECK((check_portal_build(w.net, second.x, second.y, level) == PortalCheck::ok) == axis);
+            CHECK(check_portal_build(w.net, third.x, third.y, level) != PortalCheck::ok);
+            CHECK_FALSE(drag_portal_site(w.net, l.start, third, level));
+            // Built: the portal, and its removal gives the line's straight back.
+            REQUIRE(portal_build(w.net, w.state, last.x, last.y, level, false, false).ok());
+            CHECK(w.piece(last.x, last.y, level) == kPortalPiece);
+            CHECK(portal_axis(w.net, last.x, last.y, level) == (l.dir & 3));
+            REQUIRE(portal_build(w.net, w.state, last.x, last.y, level, true, false).ok());
+            CHECK(w.piece(last.x, last.y, level) == 0x40 + (l.dir & 3));
+        }
+    }
+}
+
+TEST_CASE("player portals: a diagonal along the edge band does not leave the map there (#218)", "[transport][portal]") {
+    BuildWorld w;
+    switch_on(w);
+    // Level 3: screen row 1 is map row 7; a line across the top edge (direction 2 / 6) stays in view.
+    w.lay({60, 7}, 6, 6, 0x42);
+    CHECK(check_portal_build(w.net, 62, 7, 3) == PortalCheck::no_exit);
+    // Column 3 (x = 1, odd row): a line along the left edge (direction 0 / 4).
+    w.lay({1, 61}, 4, 4, 0x40);
+    CHECK(check_portal_build(w.net, 1, 63, 3) == PortalCheck::no_exit);
+}
+
+TEST_CASE("player portals: a train on a diagonal line drains into its portal and comes back (#218)",
+          "[transport][portal]") {
+    BuildWorld w;
+    switch_on(w);
+    w.net.city.size_class = 4;
+    // Straight down (direction 4, piece 0x40) to the bottom edge of level 3: the last row the view shows is 120.
+    const std::vector<Cell> cells = lay_to_view_edge(w, {40, 100}, 4, 3);
+    const Cell edge = cells.back();
+    REQUIRE(edge == Cell{40, 120});
+    REQUIRE(portal_build(w.net, w.state, edge.x, edge.y, 3, false, false).ok());
+    Vehicle& v = w.net.vehicles[0];
+    v = Vehicle{};
+    v.flags = kFlagOnMap;
+    v.model = static_cast<std::uint8_t>(test::kTrainModel);
+    v.cars_n = 2;
+    v.state = 2;
+    v.cars[0] = {.x = 40, .y = 116, .level = 3};
+    v.cars[1] = {.x = 40, .y = 114, .level = 3};
+    v.dirs.fill(std::uint8_t{4});
+    for (int i = 0; i < 6 && w.net.counters.portal_arrivals == 0; ++i) {
+        vehicle_step(w.net, w.state, 0);
+    }
+    REQUIRE(w.net.counters.portal_arrivals == 1);
+    CHECK((v.flags & kFlagOutside) != 0);
+    CHECK(v.last_x == edge.x);
+    CHECK(v.last_y == edge.y);
+    for (int i = 0; i < 160 && (v.flags & kFlagOutside) != 0; ++i) {
+        vehicle_step(w.net, w.state, 0);
+    }
+    CHECK((v.flags & kFlagOutside) == 0);
+    CHECK(v.cars[0].y < edge.y);  // back on the line, heading inland
+    CHECK(v.dirs[0] == 0);
 }

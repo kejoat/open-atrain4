@@ -13,33 +13,30 @@
 namespace oa4::sim::transport {
 namespace {
 
-constexpr std::uint8_t kStraightAxis1 = 0x41;  // rail straight along directions 1 / 5
-constexpr std::uint8_t kStraightAxis3 = 0x43;  // ... 3 / 7
+constexpr std::uint8_t kStraightFirst =
+    0x40;  // the flat straights 0x40 + (d & 3): 0x40 (directions 0 / 4), 0x41 (1 / 5),
+constexpr std::uint8_t kStraightLast = 0x43;  // 0x42 (2 / 6), 0x43 (3 / 7)
 constexpr int kMaxLevel = 11;
-// Every axis step changes the row, so a line leaves the map after at most this many steps.
-constexpr int kExitSteps = kMapSize;
+// A portal is one of the last two cells of its line the view can show: the line leaves the visible part (or the map)
+// within this many steps.
+constexpr int kExitSteps = 2;
 constexpr Message kNotPossible{.a = 0x14, .b = 0x4F};  // the drag's "operation not possible"
 constexpr Message kNothingToRemove{.a = 0x14, .b = 0x28};
 constexpr Message kVehicleOnIt{.a = 0x14, .b = 0x63};  // the slope tool's "a vehicle stands on it"
 constexpr Message kCatalogueFull{.a = 0x23, .b = 0xD1};
 
-int axis_of(std::uint8_t piece) noexcept {
-    if (piece == kStraightAxis1) {
-        return 1;
-    }
-    return piece == kStraightAxis3 ? 3 : -1;
+// The line direction (0..3, the piece is 0x40 + it) of a flat straight piece; -1 for any other piece.
+int line_of(std::uint8_t piece) noexcept {
+    return piece >= kStraightFirst && piece <= kStraightLast ? piece - kStraightFirst : -1;
 }
 
-// The line from (x, y) in direction d at `level` leaves the map before it leaves the portal band.
-bool leaves_map(const Network& net, int x, int y, int level, int d) {
+// The line from (x, y) in direction d at `level` leaves the visible part of the map (or the map) within kExitSteps.
+bool leaves_view(const Network& net, int x, int y, int level, int d) {
     Cell c{x, y};
     for (int k = 0; k < kExitSteps; ++k) {
         c = neighbour(net.tables, c.x, c.y, d);
-        if (!MapLayers::inside(c.x, c.y)) {
+        if (!MapLayers::inside(c.x, c.y) || !screen_visible(c.x, c.y, level)) {
             return true;
-        }
-        if (!in_portal_band(c.x, c.y, level)) {
-            return false;
         }
     }
     return false;
@@ -90,10 +87,20 @@ bool in_edge_band(int x, int y) noexcept {
            (x < kEdgeBand || y < kEdgeBand || x >= kMapSize - kEdgeBand || y >= kMapSize - kEdgeBand);
 }
 
+bool screen_visible(int x, int y, int level) noexcept {
+    const int column = 2 * x + (y & 1);
+    const int row = y - 2 * level;
+    return column >= kFirstScreenColumn && column <= kLastScreenColumn && row >= 0 && row <= kLastScreenRow;
+}
+
 bool in_portal_band(int x, int y, int level) noexcept {
-    const int screen_row = y - 2 * level;
-    return in_edge_band(x, y) ||
-           (MapLayers::inside(x, y) && (screen_row < kEdgeBand || screen_row > kLastScreenRow - kEdgeBand));
+    if (!MapLayers::inside(x, y)) {
+        return false;
+    }
+    const int column = 2 * x + (y & 1);
+    const int row = y - 2 * level;
+    return in_edge_band(x, y) || row < kEdgeBand || row > kLastScreenRow - kEdgeBand ||
+           column < kFirstScreenColumn + kEdgeBand || column > kLastScreenColumn - kEdgeBand;
 }
 
 std::int32_t portal_fee(const RuleOptions& rules, unsigned size_class) noexcept {
@@ -107,6 +114,14 @@ std::int32_t portal_removal_fee(const RuleOptions& rules, unsigned size_class) n
 }
 
 int portal_axis(const Network& net, int x, int y, int level) {
+    // The line runs into the portal: a neighbour holds the flat straight of its own direction (also the diagonals).
+    for (int d = 0; d < 8; ++d) {
+        const Cell c = neighbour(net.tables, x, y, d);
+        if (MapLayers::inside(c.x, c.y) && line_of(net.map.track_sprite(c.x, c.y, level)) == (d & 3)) {
+            return d & 3;
+        }
+    }
+    // The shipped maps: any track along an axis, else another portal of a chain across the band.
     static constexpr std::array<int, 4> kAxisDirs{1, 3, 5, 7};
     for (const bool portals : {false, true}) {
         for (const int d : kAxisDirs) {
@@ -153,11 +168,11 @@ PortalCheck check_portal_build(const Network& net, int x, int y, int level) {
     if (const PortalCheck c = common_checks(net, x, y, level); c != PortalCheck::ok) {
         return c;
     }
-    const int axis = axis_of(net.map.track_sprite(x, y, level));
-    if (axis < 0) {
+    const int line = line_of(net.map.track_sprite(x, y, level));
+    if (line < 0) {
         return PortalCheck::not_straight;
     }
-    if (!leaves_map(net, x, y, level, axis) && !leaves_map(net, x, y, level, axis + 4)) {
+    if (!leaves_view(net, x, y, level, line) && !leaves_view(net, x, y, level, line + 4)) {
         return PortalCheck::no_exit;
     }
     return PortalCheck::ok;
@@ -189,8 +204,8 @@ PortalResult portal_build(Network& net, GameState& state, int x, int y, int leve
     }
     std::uint8_t piece = kPortalPiece;
     if (remove) {
-        const int axis = portal_axis(net, x, y, level);
-        piece = axis == 1 ? kStraightAxis1 : axis == 3 ? kStraightAxis3 : kNoSprite;
+        const int line = portal_axis(net, x, y, level);
+        piece = line >= 0 ? static_cast<std::uint8_t>(kStraightFirst + line) : kNoSprite;
     }
     if (!net.map.set_track_sprite(x, y, level, piece)) {
         out.catalogue_full = true;

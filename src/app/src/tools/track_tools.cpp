@@ -12,8 +12,9 @@
 // length 0 the way of the tool's last drag; for the tunnel the whole tunnel), red with the reason when refused.
 // The tunnel tool draws its line between the ends of the tunnel extent (454e:184a), not the drag's start and end.
 // Remake extra player portals (Modern, rule switch tweak.player_portals, #133, transport.md 4.5a): a rail drag that
-// ends (or starts) on a flat straight piece in the map's edge band asks whether to build a connection to the outside
-// there (window "question", with the fee); yes issues portal_build. In remove mode a click on a portal removes it.
+// ends (or starts) on a flat straight piece (along an axis or a diagonal) on one of the last cells of its line the view
+// can show (sim::transport::in_portal_band, #218) asks whether to build a connection to the outside there (window
+// "question", with the fee); yes issues portal_build. In remove mode a click on a portal removes it.
 // Rule switch tweak.flexible_tunnels (Modern, #202, transport.md 3.8.2): the tunnel tool also works in the view above
 // ground (the sim takes the level from the ground under the start) and from a start outside the hill.
 #include <algorithm>

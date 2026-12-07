@@ -973,6 +973,16 @@ void press_key(ToolContext& ctx, char c, int times = 1) {
     }
 }
 
+// The canvas point of map cell `cell` at the ground level, pulled into the view when the cell shows only partly (the
+// half diamonds at the view's edges): any point of the view picks the cell under it.
+render::Point edge_point(sim::transport::Cell cell, render::Camera camera) {
+    static const std::vector<std::uint8_t> mh(static_cast<std::size_t>(world::kMapCells), 0);
+    const render::MapViewport view = render::make_viewport(camera, kView);
+    const render::Diamond d = render::cell_diamond(view, mh, {cell.x, cell.y}, 3);
+    return {std::clamp(d.corner[0].x, kView.x, kView.x + kView.w - 1),
+            std::clamp((d.corner[0].y + d.corner[3].y) / 2, kView.y, kView.y + kView.h - 1)};
+}
+
 }  // namespace
 
 TEST_CASE("level keys: Q / E set the level the track drag starts from (#198)", "[app][tools][g2a][level]") {
@@ -1039,4 +1049,62 @@ TEST_CASE("level keys: Classic ignores Q and E in the track tools (#198)", "[app
     press_key(ctx, 'e');
     CHECK(ctx.deepest == 15);
     CHECK(ctx.level_redraws == 0);
-}
+    TEST_CASE("track tools: straight and diagonal rail drags to every edge ask for a portal at the last cell (#218)",
+              "[app][tools][portal]") {
+        namespace tr = sim::transport;
+        struct Edge {
+            const char* name;
+            render::Camera camera;  // at the camera limit of that edge (448 x 432: x 1..111, y 0..60)
+            tr::Cell start;
+            int dir = 0;
+        };
+        // Starts right of the tool window; every line stays in the view (camera x 30: screen columns 66 .. 87).
+        for (const Edge& e : {Edge{"top", {.cell_x = 30, .cell_y = 0}, {34, 22}, 7},
+                              Edge{"top", {.cell_x = 30, .cell_y = 0}, {40, 22}, 0},
+                              Edge{"bottom", {.cell_x = 30, .cell_y = 60}, {34, 106}, 5},
+                              Edge{"bottom", {.cell_x = 30, .cell_y = 60}, {40, 106}, 4},
+                              // Left: the camera as far left as the open left menus allow (x 1 - 3, maps.md "Camera
+                              // limits"), so the edge lies right of the tool window, where a release ends the line.
+                              Edge{"left", {.cell_x = -2, .cell_y = 40}, {10, 60}, 3},
+                              Edge{"left", {.cell_x = -2, .cell_y = 40}, {10, 62}, 2},
+                              Edge{"right", {.cell_x = 111, .cell_y = 40}, {116, 60}, 5},
+                              Edge{"right", {.cell_x = 111, .cell_y = 40}, {116, 62}, 6}}) {
+            INFO(e.name << " edge, direction " << e.dir);
+            ToolContext ctx;
+            ctx.child_windows = true;
+            ctx.camera = e.camera;
+            ctx.world.net.rules.modern_construction = true;
+            ctx.world.net.rules.tweak.player_portals = true;
+            open_fresh(ctx, "tool_rail");
+            // The line's cells up to the last one the view can show.
+            std::vector<tr::Cell> cells{e.start};
+            while (true) {
+                const tr::Cell next = ctx.world.step(cells.back(), e.dir);
+                if (!tr::MapLayers::inside(next.x, next.y) || !tr::screen_visible(next.x, next.y, 3)) {
+                    break;
+                }
+                cells.push_back(next);
+            }
+            const tr::Cell end = cells.back();
+            // One cell short of the edge (two along an axis): no question.
+            const tr::Cell inland = cells[cells.size() - ((e.dir & 1) != 0 ? 3 : 2)];
+            ctx.press(cell_point(e.start, ctx.camera));
+            ctx.move(edge_point(inland, ctx.camera));
+            ctx.release();
+            REQUIRE(ctx.issued.size() == 1);
+            CHECK(ctx.manager.names() == std::vector<std::string_view>{"tool_rail"});
+            // To the last cell: the question, JA builds the portal there.
+            ctx.press(cell_point(e.start, ctx.camera));
+            ctx.move(edge_point(end, ctx.camera));
+            ctx.release();
+            REQUIRE(ctx.issued.size() == 2);
+            REQUIRE(ctx.world.piece(end.x, end.y) == 0x40 + (e.dir & 3));
+            REQUIRE(ctx.manager.names() == std::vector<std::string_view>{"tool_rail", "question"});
+            ctx.click({168 + 152 - 8 - 112 + 50, 199 + 54 + 9});  // JA
+            REQUIRE(ctx.issued.size() == 3);
+            const auto* portal = std::get_if<cmd::PortalBuild>(&ctx.issued.back());
+            REQUIRE(portal != nullptr);
+            CHECK(cmd::to_string(*portal) == cmd::to_string(cmd::PortalBuild{.x = end.x, .y = end.y, .level = 3}));
+            CHECK(ctx.world.piece(end.x, end.y) == sim::transport::kPortalPiece);
+        }
+    }

@@ -869,4 +869,99 @@ TEST_CASE("map view, free placement (#195): an off-grid building with its piece 
     world::MapFiles empty_layer = aligned;
     empty_layer.pieces.assign(world::kMapCells, 0);
     CHECK(same(draw_view(empty_layer, {.cell_x = 4, .cell_y = 30}, t), a));
-}
+    TEST_CASE(
+        "map view, portal tunnels (Modern #218): the mouth on the portal cell, the tunnel from it to the map edge",
+        "[render][mapview][portal]") {
+        world::GameTables t = make_tables();
+        for (const int straight : {0x40, 0x41, 0x42, 0x43}) {
+            t.view.track_kind[static_cast<std::size_t>(straight)] = 1;
+        }
+        t.view.track_kind[0x08] = -1;
+        t.view.track_kind[0x45] = 5;
+        t.view.track_kind[0x47] = 5;
+        std::uint16_t next_entry = 1;
+        const auto set_piece = [&next_entry](world::MapFiles& f, int x, int y, std::uint8_t piece) {
+            const auto i = static_cast<std::size_t>(y * 128 + x);
+            if (f.mr[2 * i] == 0) {
+                f.mr[2 * i] = static_cast<std::uint8_t>(next_entry & 0xFF);
+                f.mr[2 * i + 1] = static_cast<std::uint8_t>(next_entry >> 8);
+                ++next_entry;
+            }
+            const unsigned entry = f.mr[2 * i] | (f.mr[2 * i + 1] << 8U);
+            f.dr[static_cast<std::size_t>(entry) * 12 + 3] = piece;
+        };
+
+        // A line along 1 / 5 ending at (20, 119) on level 3: screen row 113, so it leaves the view (row 115) two cells
+        // on.
+        world::MapFiles f = make_files();
+        set_piece(f, 19, 117, 0x41);
+        set_piece(f, 20, 118, 0x41);  // direction 1 of the odd row 119 is (x, y - 1)
+        set_piece(f, 20, 119, 0x08);
+        const render::PortalTunnel tunnel = render::portal_tunnel(f, t.view.track_kind, 20, 119, 3);
+        CHECK(tunnel.back == 0x44);
+        CHECK(tunnel.mouth == 0x45);
+        CHECK(tunnel.exit == 5);
+        const std::vector<render::Point> beyond = render::portal_tunnel_cells(f, t.view.track_kind, 20, 119, 3);
+        REQUIRE(beyond.size() == 8);  // rows 120 .. 127, direction 5
+        CHECK(beyond.front() == render::Point{21, 120});
+        CHECK(beyond[1] == render::Point{21, 121});
+        CHECK(beyond.back() == render::Point{24, 127});
+
+        // Pixels: the Modern picture equals the game's own tunnel piece 0x45 on the portal cell and on every cell
+        // beyond it (back half, vehicles, mouth at the cell's own place): the mouth stands on the portal cell, not a
+        // cell higher.
+        const render::MapViewport bottom{.cell_x = 8, .cell_y = 60};
+        render::MapViewport modern = bottom;
+        modern.portal_tunnels = true;
+        world::MapFiles tunnel_files = f;
+        set_piece(tunnel_files, 20, 119, 0x45);
+        for (const render::Point c : beyond) {
+            set_piece(tunnel_files, c.x, c.y, 0x45);
+        }
+        const Result picture = draw_view(f, modern, t);
+        const Result reference = draw_view(tunnel_files, bottom, t);
+        CHECK(std::ranges::equal(picture.fb.pixels(), reference.fb.pixels()));
+        // The mouth at the portal cell's place: the sprite's top-left corner as for any piece of that cell.
+        const auto mouth_at = [](const Result& r, int x, int y) {
+            for (const MapDrawCall& c : r.trace) {
+                if (c.cell_x == x && c.cell_y == y && c.level == 3 && c.id == 0x45) {
+                    return c.at;
+                }
+            }
+            return render::Point{-1, -1};
+        };
+        const render::Point cell = render::cell_screen_position(bottom, 20, 119);
+        CHECK(mouth_at(picture, 20, 119) == render::Point{cell.x, cell.y - 16 - 3 * 16 + 0x45 % 4});
+        CHECK(mouth_at(picture, 21, 120) == mouth_at(reference, 21, 120));
+        CHECK(mouth_at(picture, 21, 120).y == mouth_at(picture, 20, 119).y + 8);  // one row further out
+
+        // Classic and the switch off: the portal piece, nothing beyond.
+        const Result classic = draw_view(f, bottom, t);
+        CHECK(std::ranges::none_of(classic.trace, [](const MapDrawCall& c) { return c.id == 0x45 || c.id == 0x44; }));
+
+        // Far from the edge (screen row 40): the mouth, but no tunnel beyond.
+        world::MapFiles inland = make_files();
+        set_piece(inland, 19, 45, 0x41);
+        set_piece(inland, 20, 46, 0x08);  // direction 5 of the odd row 45 is (x + 1, y + 1)
+        CHECK(render::portal_tunnel(inland, t.view.track_kind, 20, 46, 3).mouth == 0x45);
+        CHECK(render::portal_tunnel(inland, t.view.track_kind, 20, 46, 3).exit == -1);
+        CHECK(render::portal_tunnel_cells(inland, t.view.track_kind, 20, 46, 3).empty());
+
+        // Diagonal lines: their own straight under the mouth whose arch faces the line.
+        world::MapFiles diagonal = make_files();
+        set_piece(diagonal, 30, 118, 0x40);  // straight down to (30, 120): screen row 114
+        set_piece(diagonal, 30, 120, 0x08);
+        const render::PortalTunnel down = render::portal_tunnel(diagonal, t.view.track_kind, 30, 120, 3);
+        CHECK(down.back == 0x40);
+        CHECK(down.mouth == 0x45);
+        CHECK(down.exit == 4);
+        CHECK(render::portal_tunnel_cells(diagonal, t.view.track_kind, 30, 120, 3).size() == 3);  // rows 122, 124, 126
+        set_piece(diagonal, 124, 64, 0x42);  // to the right edge: (125, 64) is screen column 250
+        set_piece(diagonal, 125, 64, 0x08);
+        const render::PortalTunnel right = render::portal_tunnel(diagonal, t.view.track_kind, 125, 64, 3);
+        CHECK(right.back == 0x42);
+        CHECK(right.mouth == 0x47);
+        CHECK(right.exit == 6);
+        CHECK(render::portal_tunnel_cells(diagonal, t.view.track_kind, 125, 64, 3) ==
+              std::vector<render::Point>{{126, 64}, {127, 64}});
+    }

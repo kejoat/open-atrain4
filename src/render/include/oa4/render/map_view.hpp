@@ -68,9 +68,9 @@ struct MapViewport {
     // of the never-shown border cells. false = the original's picture.
     bool world_edge = false;
     // Remake extra (Modern, owner decision on issue #133): every map-edge portal (track piece 0x08, the shipped maps'
-    // and the player's) is drawn as the game's tunnel mouth of its line (0x45 with its back half 0x44 for directions
-    // 1 / 5, 0x47 with 0x46 for 3 / 7; portal_tunnel_piece), so the track visibly runs into a tunnel at the map edge.
-    // false = the original's portal piece.
+    // and the player's) is drawn as the game's tunnel mouth of its line (portal_tunnel), and the cells from it to the
+    // map edge as that tunnel (#218), so the track visibly runs into a tunnel that leaves the map. false = the
+    // original's portal piece.
     bool portal_tunnels = false;
     // Remake extra (Modern, issue #185): terrain clips per pixel at the left and right edge of `redraw` (full and half
     // size) instead of the original's whole 8-pixel columns, so a view whose edges are off the 8-pixel grid (the
@@ -79,13 +79,30 @@ struct MapViewport {
     bool pixel_clip = false;
 };
 
-// The tunnel mouth (0x45 or 0x47, kind 5) a portal at physical map cell (x, y, level) is drawn as with
-// MapViewport::portal_tunnels: the axis of the first neighbour in direction 1, 3, 5, 7 (transport.md 3.2) on that level
-// that holds a track piece (kind > 0 in `track_kind`), failing that one that holds another portal. 0: none (drawn as
-// the portal piece).
+// The tunnel picture of a portal at map cell (x, y, level) with MapViewport::portal_tunnels. The line is found like
+// sim::transport::portal_axis: the first neighbour in direction 0..7 (transport.md 3.2) that holds the flat straight of
+// its own direction (0x40 + (d & 3)); failing that the first in direction 1, 3, 5, 7 with a track piece (kind > 0 in
+// `track_kind`), then one with another portal. Axis lines get the game's tunnel piece (0x45 with its back half 0x44
+// for 1 / 5, 0x47 with 0x46 for 3 / 7); a diagonal line, which has no tunnel piece in the game, its own straight (0x40,
+// 0x42) under the mouth whose arch faces the line (0x45, or 0x47 for a line leaving to the right).
+struct PortalTunnel {
+    std::uint16_t back = 0;   // drawn before the vehicles; 0 = no tunnel (drawn as the portal piece)
+    std::uint16_t mouth = 0;  // drawn after them
+    // The direction the line leaves the map in (opposite its neighbour), when the line leaves the visible map within
+    // two cells (sim::transport::check_portal_build); -1 otherwise (a chain of portals, a portal far from the edge).
+    int exit = -1;
+};
+[[nodiscard]] PortalTunnel portal_tunnel(const world::MapFiles& files, const std::array<std::int8_t, 256>& track_kind,
+                                         int x, int y, int level);
+// portal_tunnel(...).mouth.
 [[nodiscard]] std::uint16_t portal_tunnel_piece(const world::MapFiles& files,
                                                 const std::array<std::int8_t, 256>& track_kind, int x, int y,
                                                 int level);
+// The cells the tunnel of a portal covers beyond it (#218): from the portal in its exit direction to the map edge, each
+// cell without a track piece at the portal's level, up to the first one with a piece. Map cells (x, y).
+[[nodiscard]] std::vector<Point> portal_tunnel_cells(const world::MapFiles& files,
+                                                     const std::array<std::int8_t, 256>& track_kind, int x, int y,
+                                                     int level);
 
 // The map pixels the original's camera limits can ever bring into view, at both zooms: x from column 1 to the right
 // end of column 124 (x 32 .. 3999: camera x 1 .. 125 - w / 32 plus the view width), y from the top of row 0 to the

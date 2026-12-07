@@ -2426,9 +2426,10 @@ Code: `MapToolWindow::update_cursor` / `right_click_removal` (`src/app/src/tools
 Rules, fee and removal: transport.md 4.5a. With the rule switch `tweak.player_portals` (SPIELREGELN / Gameplay tweaks,
 label EIGENE KARTENPORTALE / OWN MAP-EDGE PORTALS, off by default) in a Modern run:
 
-- **Question.** A rail drag (tool 0, straight variant, build mode) that was built and whose end (else start) cell
-  qualifies (transport.md 4.5a: at the top and bottom the two outermost screen rows the camera can show, e.g. map rows
-  6, 7 and 119, 120 at level 3 with the camera at y 0 or at its limit) opens the registered window `question` (the remake's own, `src/app/src/windows/question.cpp`, background id
+- **Question.** A rail drag (tool 0, straight variant, build mode; a straight line or a diagonal one, #218) that was
+  built and whose end (else start) cell qualifies (transport.md 4.5a: on every side the last cells of the line the
+  view can show, e.g. map rows 6, 7 and 119, 120 at level 3 with the camera at y 0 or at its limit, x 1 on the left,
+  x 125 or 124 on the right) opens the registered window `question` (the remake's own, `src/app/src/windows/question.cpp`, background id
   2133): a grey window of 304 pixels, centred in the dialog area (`WindowContext::dialog_origin` + the middle of
   640 × 480), the lines VERBINDUNG NACH AUSSEN BAUEN? and KOSTEN: <fee in DM> (BUILD A CONNECTION TO THE OUTSIDE? /
   COST: …) centred in the large font, and two C buttons JA / NEIN (YES / NO, 112 × 18, hit ids 1000 / 1001). Keys J or
@@ -2440,10 +2441,12 @@ label EIGENE KARTENPORTALE / OWN MAP-EDGE PORTALS, off by default) in a Modern r
   ordinary drag in charge.
 - **Picture.** `render::MapViewport::portal_tunnels` (set for every map viewport of a Modern run: map windows, the
   magnified view, the Filialen site preview, the Spielinfo maps; off in Classic, the editor and the CLI) draws every
-  piece 0x08 as the tunnel mouth of its line (`render::portal_tunnel_piece`: 0x44 + 0x45 for the axis 1 / 5,
-  0x46 + 0x47 for 3 / 7, in the order back half, vehicles, mouth), the shipped maps' portals included (variant A of
-  the owner's mockups: the track visibly runs into a tunnel at the edge). A portal without a neighbour on an axis
-  keeps the original piece.
+  piece 0x08 as the tunnel mouth of its line (`render::portal_tunnel`: 0x44 + 0x45 for the axis 1 / 5, 0x46 + 0x47
+  for 3 / 7, the line's own diagonal straight under 0x45 or 0x47 for a diagonal line, in the order back half,
+  vehicles, mouth), the shipped maps' portals included (variant A of the owner's mockups: the track visibly runs into
+  a tunnel at the edge). Since #218 the cells from a portal near the edge to the map edge are drawn as the same
+  tunnel (`render::portal_tunnel_cells`, picture only), so the tunnel leaves the map instead of standing one cell
+  before it. A portal without a line neighbour keeps the original piece.
 
 Code: `src/app/src/tools/track_tools.cpp` (`offer_portal`, `portal_removal`, `on_resume`), `src/render/src/map_view.cpp`.
 Tests: `tests/sim/player_portal_test.cpp` `[portal]`, `tests/render/map_view_test.cpp` `[portal]`,
