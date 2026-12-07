@@ -140,6 +140,23 @@ TEST_CASE("schedule window: the stop list is the route trace; row and vehicle ma
     CHECK(ctx.manager.empty());
 }
 
+TEST_CASE("schedule window: a long station name shows its first 12 characters (#165)", "[app][tools][g3][parity]") {
+    G3Context ctx;
+    setup_line(ctx.world);
+    name_station(ctx.world, 1, std::string(16, 'K'));  // 'K' is a solid 8 x 16 glyph of the test font
+    open_schedule(ctx);
+    // Row 0 (station 1, selected: green cells): the name from x 48, glyph rows from y + 3. The 12th character fills
+    // x 136..143; x 144..151 (where a 13th would go, up to the platform cell's edge) keeps the cell colour, like the
+    // original.
+    const std::int32_t y = 205 + 3 + 5;
+    CHECK(ctx.at(48, y) != kGreen);  // ink
+    CHECK(ctx.at(48 + 8 * 11 + 7, y) != kGreen);
+    for (std::int32_t x = 48 + 8 * 12; x <= 151; ++x) {
+        CAPTURE(x);
+        CHECK(ctx.at(x, y) == kGreen);
+    }
+}
+
 TEST_CASE("schedule window: the mouse wheel scrolls the stop list like the arrows", "[app][tools][g3][wheel]") {
     G3Context ctx;
     setup_line(ctx.world);

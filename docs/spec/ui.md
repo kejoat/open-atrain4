@@ -1939,8 +1939,9 @@ fresh-game ZUG-FAHRPLAN of the original, pixel for pixel but the cursor; behavio
   (24, 234), i.e. labels at x 23, rows from 197 and 254, over `P` 7 (`1822:1ee2`, the steps of the load / KOST /
   ERTRAG block); the fee by `number_print` with its last cell at x 104, y 402.
 - **Rows** (`36bd:12ac`, row r at y = 205 + 19 r): the five cells in 0x0B, an **empty row in 0x0F with a 0x0B
-  outline**; name (`28ad:0a08`) at x 48, platform (mode 1, 1 cell) at x 160, the times and `1ST` from x 200 / 264, all
-  glyph rows from y + 3; the action pictogram (two `2965:418f` glyphs `DS:0x4748`[flags] · 2 + 0x5E / 0x5F at x 174 /
+  outline**; name (`28ad:0a08`, only its first **12** characters, verified in DOSBox, issue #165) at x 48, platform
+  (mode 1, 1 cell) at x 160, the times and `1ST` from x 200 / 264, all glyph rows from y + 3; the action pictogram
+  (two `2965:418f` glyphs `DS:0x4748`[flags] · 2 + 0x5E / 0x5F at x 174 /
   182), the small marks `r` = **AV** after the arrival (x 242) and `t` = **DP** after the departure (x 306), from y + 1.
   A DURCH row shows one pass mark `q` at x 179 instead of the pictogram and `qq qq` (`28ad:046c`, y + 1) in both time
   cells. Then `1822:1326` marks the selected row.

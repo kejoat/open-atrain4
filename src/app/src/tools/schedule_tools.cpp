@@ -65,6 +65,9 @@ struct Column {
     std::int32_t w;
 };
 constexpr std::array<Column, 5> kColumns{{{0, 112}, {113, 20}, {134, 17}, {152, 63}, {216, 64}}};
+// The name cell shows the first 12 characters of a stop's name (36bd:12ac; the original in DOSBox, issue #165): a
+// 13th would run up to the platform cell's edge.
+constexpr std::size_t kNameChars = 12;
 // The route map of 36bd:28de / 2e6a: 255 x 121 pixels at (0x148, 0xEB), two pixels per map column, y + 6 = map row.
 constexpr render::Rect kRouteMapRect{0x148, 0xEB, 0xFF, 0x79};
 // Name button text_input position (36bd:0911).
@@ -464,7 +467,7 @@ private:
             if (name.empty()) {
                 name = std::format("{:02}", row.station);
             }
-            name.resize(std::min<std::size_t>(name.size(), 13));
+            name.resize(std::min<std::size_t>(name.size(), kNameChars));
             // 36bd:12ac: the name (28ad:0a08 at x 48), platform (number_print, last cell x 160), times and "1ST"
             // (cells from x 200 / 264) have their glyph rows 3 below the row top; the strings of 28ad:046c ("qq qq")
             // and the glyphs of 2965:418f (action pictogram at x 174 / 182, the marks 'q' at 179, 'r' (AV) at 242,
