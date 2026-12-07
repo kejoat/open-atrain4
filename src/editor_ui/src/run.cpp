@@ -4,10 +4,15 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdint>
+#include <exception>
+#include <filesystem>
+#include <string_view>
 #include <variant>
 
 #include "oa4/core/log.hpp"
 #include "oa4/editor_ui/ui_scale.hpp"
+#include "oa4/formats/png.hpp"
 #include "oa4/platform/events.hpp"
 #include "oa4/platform/frame_pacer.hpp"
 #include "oa4/platform/window.hpp"
@@ -27,6 +32,20 @@ struct ShellRegistration {
     ShellRegistration& operator=(ShellRegistration&&) = delete;
     ~ShellRegistration() { g_shell.store(nullptr); }
 };
+
+// Screenshot as PNG; logs and returns false when it cannot be written.
+bool write_png(const std::filesystem::path& path, const render::Rgba32Image& img, std::string_view what) {
+    try {
+        formats::write_png_rgba(path, static_cast<std::uint32_t>(img.size.w), static_cast<std::uint32_t>(img.size.h),
+                                img.bytes);
+    } catch (const std::exception& e) {
+        OA4_LOG_ERROR("editor.ui", "{} {}x{} not written to {}: {}", what, img.size.w, img.size.h, log::path_str(path),
+                      e.what());
+        return false;
+    }
+    OA4_LOG_INFO("editor.ui", "last frame ({}) {}x{} written to {}", what, img.size.w, img.size.h, log::path_str(path));
+    return true;
+}
 
 }  // namespace
 
@@ -51,6 +70,10 @@ int run_editor(platform::Window& window, const EditorResources& resources, const
     shell.set_display_scale(window.display_scale());
     shell.set_display_height(window.display_height_px());
 
+    if (!o.window_shot.empty() && o.frames == 0) {
+        OA4_LOG_WARN("editor.ui", "--window-shot {} needs --frames: no window picture is written",
+                     log::path_str(o.window_shot));
+    }
     platform::FramePacer pacer(o.headless ? 0 : o.fps);
     render::Rgba32Image rgba;
     std::uint64_t frame = 0;
@@ -86,6 +109,10 @@ int run_editor(platform::Window& window, const EditorResources& resources, const
         window.begin_ui_frame();
         shell.frame(where);
         render::to_rgba32(shell.framebuffer(), resources.palette, rgba);
+        if (!o.window_shot.empty() && o.frames != 0 && frame + 1 == o.frames) {
+            window.grab_next_frame(
+                [path = o.window_shot](const render::Rgba32Image& img) { write_png(path, img, "window"); });
+        }
         window.present(rgba, where);
         shell.autosave_tick(std::chrono::steady_clock::now());
         ++frame;
@@ -99,6 +126,12 @@ int run_editor(platform::Window& window, const EditorResources& resources, const
         *o.closed_by_user = running && shell.to_title();
     }
     int result = 0;
+    if (!o.shot.empty()) {
+        render::to_rgba32(shell.framebuffer(), resources.palette, rgba);
+        if (!write_png(o.shot, rgba, "map picture")) {
+            result = 1;
+        }
+    }
     if (!o.save_as.empty() && !shell.save_as(o.save_as)) {
         result = 1;
     }

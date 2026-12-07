@@ -18,7 +18,12 @@ namespace oa4::editor_ui {
 struct RunOptions {
     std::filesystem::path open{};     // map/save folder to open; empty = a new blank map
     std::filesystem::path save_as{};  // after the last frame: Save as into this folder (smoke tests)
-    std::uint64_t frames = 0;         // stop after n frames (0 = until closed)
+    // Screenshots (openA4 --shot / --window-shot, issue #171): the last frame's map picture (the editor's 8-bit canvas
+    // through its palette) and the whole window as shown, panels included (only with `frames`: it is read back while
+    // the last frame is presented).
+    std::filesystem::path shot{};
+    std::filesystem::path window_shot{};
+    std::uint64_t frames = 0;  // stop after n frames (0 = until closed)
     std::int32_t fps = 60;
     bool headless = false;  // no frame limit
     // Set to true when the editor's own Close/Quit ended the loop (not the window's close button and not --frames):

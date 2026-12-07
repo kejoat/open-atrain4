@@ -294,6 +294,8 @@ public:
     }
     [[nodiscard]] bool menu_open() const noexcept { return flow_.menu_open(); }
     [[nodiscard]] bool list_open() const noexcept { return flow_.list_window_open(); }
+    // Menu item of the open list window (0xA0..0xA2), 0 when none is open.
+    [[nodiscard]] std::uint16_t list_item() const noexcept { return flow_.list_item(); }
     [[nodiscard]] bool message_open() const noexcept { return flow_.message_open(); }
     // A full-screen picture show (news picture, the first game's intro) is on screen.
     [[nodiscard]] bool picture_open() const noexcept { return picture_show_.is_open(); }
@@ -328,7 +330,8 @@ public:
     void set_new_game_rules(const sim::RuleOptions& rules) { new_rules_ = rules; }
     // As if the button/item with this event code was clicked: map-screen codes (code::*) and the System menu items
     // with a window or action of their own (options, bug fixes, gameplay tweaks, mods, info, speed, pause, map
-    // editor). For screenshots and tests.
+    // editor), and NEUES SPIEL / SPIEL LADEN / SPIEL SICHERN, which open their list window (in a game the System menu
+    // opens first). For screenshots and tests.
     void press(std::uint16_t event_code);
     [[nodiscard]] std::vector<std::string> list_rows(std::uint16_t item) const;
     // Game windows of the registry (windows/registry.hpp): open by name (tests, screenshots) and the open ones.

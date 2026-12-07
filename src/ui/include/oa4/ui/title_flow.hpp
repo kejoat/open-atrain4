@@ -116,6 +116,10 @@ public:
     void pictures_changed() noexcept { composed_from_ = nullptr; }
     // Opens the System menu over whatever is on the screen (the map screen's SYSTEM button / Alt-S).
     void open_menu(Desktop& desktop);
+    // As if menu item `item` (0xA0 new game, 0xA1 load, 0xA2 save) was clicked in the open menu: opens its list
+    // window (an open one closes first). False when no menu takes input or the item has no box there (e.g. Spiel
+    // sichern without a game). For screenshots (openA4 --press) and tests.
+    bool open_list(Desktop& desktop, std::uint16_t item);
     void update(Desktop& desktop);
     // Shows a message box over everything; the flow returns to its previous state when it is closed.
     void show_message(Desktop& desktop, const ResolvedMessage& message);

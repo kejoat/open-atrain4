@@ -2819,6 +2819,36 @@ TEST_CASE("an executable other than the German CD build is explained, not read (
     CHECK(m.find("_.EXE.orig") != std::string::npos);
 }
 
+TEST_CASE("press(new_game / load / save) opens the System menu's list windows, on the title and in a game (#171)",
+          "[app][flow][press]") {
+    namespace sm = ui::system_menu;
+    Fixture fx;
+    app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+    a.set_canvas({640, 480});
+    REQUIRE(a.screen() == app::Screen::title);
+    a.press(sm::new_game);
+    CHECK(a.list_item() == sm::new_game);
+    a.press(sm::load_game);  // the open list closes first
+    CHECK(a.list_item() == sm::load_game);
+    a.press(sm::save_game);  // no game: SPIEL SICHERN has no box on the title
+    CHECK_FALSE(a.list_open());
+    CHECK(a.menu_open());
+
+    REQUIRE(a.new_game(0));
+    a.frame(0);
+    REQUIRE_FALSE(a.menu_open());
+    a.press(sm::save_game);  // the System menu opens first, like a click on SYSTEM
+    CHECK(a.menu_open());
+    CHECK(a.list_item() == sm::save_game);
+    a.frame(0);
+    CHECK(a.list_item() == sm::save_game);
+    click(a, {300, 470}, ui::Button::right);  // right click = Esc: back to the menu
+    CHECK_FALSE(a.list_open());
+    CHECK(a.menu_open());
+    a.press(sm::load_game);
+    CHECK(a.list_item() == sm::load_game);
+}
+
 TEST_CASE("mod map: appears in the new-game list after the original maps and starts a game", "[app][mods]") {
     Fixture fx;
     // A mod "new_town" with one good map and one whose MB.DAT is too short (own synthetic files, no game data).

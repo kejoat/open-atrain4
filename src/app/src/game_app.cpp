@@ -955,6 +955,13 @@ void GameApp::press(std::uint16_t event_code) {
             rules_window_->pin(1);
             windows_.redraw(*desk_);
         }
+    } else if (event_code >= ui::system_menu::new_game && event_code <= ui::system_menu::save_game) {
+        // NEUES SPIEL / SPIEL LADEN / SPIEL SICHERN: their list windows belong to the System menu, so a game opens
+        // it first like a click on SYSTEM (issue #171).
+        if (screen_ == Screen::map && !flow_.menu_open() && !modal_open()) {
+            flow_.open_menu(*desk_);
+        }
+        static_cast<void>(flow_.open_list(*desk_, event_code));
     } else if (event_code > ui::system_menu::save_game && event_code <= ui::system_menu::classic_restart &&
                event_code != ui::system_menu::quit) {
         on_menu_item(event_code);

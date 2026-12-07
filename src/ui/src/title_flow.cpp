@@ -202,6 +202,25 @@ void TitleFlow::open_menu(Desktop& desktop) {
     state_ = State::menu;
 }
 
+bool TitleFlow::open_list(Desktop& desktop, std::uint16_t item) {
+    if (item != system_menu::new_game && item != system_menu::load_game && item != system_menu::save_game) {
+        return false;
+    }
+    if (state_ == State::list_window) {
+        close_list(desktop);
+        state_ = State::menu;
+    }
+    const bool clickable = std::ranges::any_of(menu_table_, [item](const HitEntry& e) { return e.id == item; });
+    if (!menu_open_ || state_ != State::menu || covered_ || !clickable) {
+        OA4_LOG_WARN("ui", "list window of menu item {:#x} not opened: {}", item,
+                     !menu_open_ || state_ != State::menu || covered_ ? "the System menu takes no input"
+                                                                      : "the item is not in this menu");
+        return false;
+    }
+    open_list_window(desktop, item);
+    return true;
+}
+
 std::uint16_t TitleFlow::menu_item_at(render::Point at) const {
     if (!menu_open_ || state_ != State::menu || covered_) {
         return 0;

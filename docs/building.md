@@ -287,9 +287,12 @@ frame as the renderer drew it, ImGui included).
 
 Smoke run without a display: `openA4 --headless --data <folder> --user-dir <tmp> --new-game 1 --speed 80 --frames 120
 --save-slot 1 --shot out.png` (headless frames advance the game by a fixed 1/60 s; `--press bank|report|system|...`
-clicks a button one frame before the end, for screenshots; a window registry name such as `--press tool_rail`
-opens that game window; `--window-shot out.png` writes the frame as the window shows it, canvas scaled and the bars
-included, e.g. with `--window 3440x1440` to check the title edge fill). The CTest `app.smoke-headless` runs this when
+clicks a button one frame before the end, for screenshots; `--press new_game|load|save` opens the System menu's list
+window NEUES SPIEL / SPIEL LADEN / SPIEL SICHERN, on the title screen or in a game (where the System menu opens
+first; SPIEL SICHERN needs a game; after `--new-game` the first message is still open, so use `--load <slot>`); a
+window registry name such as `--press tool_rail` opens that game window;
+`--window-shot out.png` writes the frame as the window shows it, canvas scaled and the bars included, e.g. with
+`--window 3440x1440` to check the title edge fill). The CTest `app.smoke-headless` runs this when
 `A4_TEST_DATA` points to a data folder and is skipped otherwise (CI has no game data); the screen flow itself is
 unit-tested on synthetic data (`tests/app`).
 
@@ -303,8 +306,15 @@ frame in total, of which map 2 ms, present 4 ms (software), simulation and UI be
 ## Map editor (M9.3 shell, M9.4 terrain, M9.5 catalogue, M9.6 towers, M9.7 tracks and stations, M9.8 vehicles)
 
 ```text
-openA4 --editor [folder] [--data <folder>] [--user-dir <dir>] [--headless --frames N --save-as <folder>]
+openA4 --editor [folder] [--data <folder>] [--user-dir <dir>] [--editor-mode simple|expert]
+              [--headless --frames N --save-as <folder> --shot <png> --window-shot <png>]
 ```
+
+Screenshots of the editor (issue #171): `--shot` writes the last frame's map picture (the game's 8-bit picture, no
+panels), `--window-shot` the whole window with the ImGui panels as the renderer drew it (needs `--frames`; pick the
+size with `--window 1600x900`). `--editor-mode simple|expert` starts this run in that mode without storing it, so both
+modes can be checked headless, e.g. `openA4 --editor MAP01 --data <folder> --headless --frames 30 --editor-mode expert
+--window-shot expert.png`. `--press` is a game option and is refused with `--editor`.
 
 The map editor is a mode of `openA4` (owner decision E1); it also starts from the title screen: System menu →
 **Karteneditor / Map editor**. `folder` is a `MAPnn`/`SAVnn` folder; without it the editor starts with a new blank map.

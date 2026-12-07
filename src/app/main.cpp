@@ -134,11 +134,14 @@ void print_usage(std::FILE* stream) {
         "  --load <slot>       load save slot 1..10 at once\n"
         "  --speed <0..80>     game speed (Spieltakt) for this run\n"
         "  --save-slot <slot>  after --frames: save into slot 1..10 (smoke tests)\n"
-        "  --shot <file.png>   write the last frame's canvas to a PNG (game data: keep it out of git)\n"
-        "  --window-shot <png> the last frame as the window shows it (canvas scaled, title edge fill in the bars)\n"
+        "  --shot <file.png>   write the last frame's canvas to a PNG (game data: keep it out of git); with\n"
+        "                      --editor the editor's map picture\n"
+        "  --window-shot <png> the last frame as the window shows it (canvas scaled, title edge fill in the bars);\n"
+        "                      with --editor the whole editor window with its panels (needs --frames)\n"
         "  --press <name>      one frame before the end of --frames, act as if a button was clicked (screenshots):\n"
         "                      system, sales, report, subsidiaries, growth, stocks, bank, trains, build, project,\n"
-        "                      options, bugfixes, tweaks, mods, info, speed, pause, or a window of the window\n"
+        "                      options, bugfixes, tweaks, mods, info, speed, pause, new_game, load, save (the\n"
+        "                      System menu's list windows, on the title or in a game), or a window of the window\n"
         "                      registry by name (src/app/src/windows/registry.cpp, e.g. tool_rail)\n"
         "  --frames <n>        exit after n frames\n"
         "  --bench-frames <n>  run n frames (like --frames) and print the time per frame: average, 95th percentile\n"
@@ -164,7 +167,8 @@ void print_usage(std::FILE* stream) {
         "                      blank map; original maps open read-only (save changes with Save as). Without --data\n"
         "                      the map is drawn with built-in preview graphics\n"
         "  --save-as <folder>  editor: after --frames, save the map into this folder (smoke tests)\n"
-        "  --ui-scale <p>      editor: panel scale of this run, auto or 75..250 percent (not stored)\n");
+        "  --ui-scale <p>      editor: panel scale of this run, auto or 75..250 percent (not stored)\n"
+        "  --editor-mode <m>   editor: simple or expert mode for this run (not stored)\n");
 }
 
 struct Options {
@@ -176,7 +180,8 @@ struct Options {
     bool editor = false;
     fs::path editor_folder;
     fs::path save_as;
-    std::optional<int> ui_scale;  // editor panel scale of this run (percent, 0 = auto); overrides the setting
+    std::optional<int> ui_scale;        // editor panel scale of this run (percent, 0 = auto); overrides the setting
+    std::optional<bool> editor_expert;  // --editor-mode: expert (true) or simple mode for this run
     fs::path user_dir;
     std::string new_game;
     unsigned load_slot = 0;
@@ -270,6 +275,11 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
                     error = "--ui-scale needs auto or a percentage like 150, got '" + v + "'";
                 }
             }
+        } else if (take_option("--editor-mode", args, i, v, error)) {
+            if (error.empty() && v != "simple" && v != "expert") {
+                error = "--editor-mode needs simple or expert, got '" + v + "'";
+            }
+            o.editor_expert = v == "expert";
         } else if (take_option("--save-as", args, i, v, error)) {
             o.save_as = fs::path{v};
         } else if (take_option("--data", args, i, v, error)) {
@@ -301,7 +311,7 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
         } else if (take_option("--press", args, i, v, error)) {
             namespace c = oa4::app::code;
             namespace sm = oa4::ui::system_menu;
-            constexpr std::array<std::pair<std::string_view, std::uint16_t>, 18> kNames{
+            constexpr std::array<std::pair<std::string_view, std::uint16_t>, 21> kNames{
                 {{"system", c::system},
                  {"sales", c::sales},
                  {"report", c::report},
@@ -319,7 +329,10 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
                  {"mods", sm::mods},
                  {"bugfixes", sm::bug_fixes},
                  {"tweaks", sm::gameplay_tweaks},
-                 {"bugfixes-info", c::rule_info}}};
+                 {"bugfixes-info", c::rule_info},
+                 {"new_game", sm::new_game},
+                 {"load", sm::load_game},
+                 {"save", sm::save_game}}};
             const auto it =
                 std::ranges::find(kNames, std::string_view{v}, &std::pair<std::string_view, std::uint16_t>::first);
             if (error.empty() && it == kNames.end() && oa4::app::find_window(v) != nullptr) {
@@ -371,8 +384,12 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
     if (o.bench_frames != 0 && o.frames == 0) {
         o.frames = o.bench_frames;
     }
-    if (!o.save_as.empty() && !o.editor) {
-        print(stderr, "openA4: --save-as is an editor option (use it with --editor)\n");
+    if ((!o.save_as.empty() || o.editor_expert.has_value()) && !o.editor) {
+        print(stderr, "openA4: --save-as and --editor-mode are editor options (use them with --editor)\n");
+        return kExitUsage;
+    }
+    if (o.editor && (o.press != 0 || !o.press_window.empty())) {
+        print(stderr, "openA4: --press is not supported with --editor (use --editor-mode for its modes)\n");
         return kExitUsage;
     }
     if (o.no_audio && o.import_sources.empty()) {
@@ -1158,10 +1175,11 @@ int run_editor_mode(const Options& o, const oa4::app::UserDirs& dirs, oa4::platf
                     OA4_LOG_WARN("app", "DOSBox drive C not stored: {}", error);
                 }
             },
-        .expert = stored.editor_expert,
+        .expert = o.editor_expert.value_or(stored.editor_expert),
+        // --editor-mode and a headless run without --user-dir never write (like --ui-scale).
         .on_expert_changed =
-            [use_user_dir, config_file](bool on) {
-                if (!use_user_dir) {
+            [&o, use_user_dir, config_file](bool on) {
+                if (!use_user_dir || o.editor_expert.has_value()) {
                     return;
                 }
                 bool found = false;
@@ -1176,6 +1194,8 @@ int run_editor_mode(const Options& o, const oa4::app::UserDirs& dirs, oa4::platf
     return oa4::editor_ui::run_editor(window, res, config,
                                       {.open = o.editor_folder,
                                        .save_as = o.save_as,
+                                       .shot = o.shot,
+                                       .window_shot = o.window_shot,
                                        .frames = o.frames,
                                        .fps = o.fps,
                                        .headless = o.headless,

@@ -57,6 +57,36 @@ if(result EQUAL 0)
     message(FATAL_ERROR "openA4 --ui-scale abc must fail")
 endif()
 
+# Screenshots (#171): --shot writes the map picture, --window-shot the window with the panels; --editor-mode picks
+# simple or expert mode for the run, so the two window pictures differ (expert mode shows more panels).
+foreach(mode simple expert)
+    execute_process(
+        COMMAND "${APP}" --editor --headless --frames 10 --editor-mode ${mode} --shot "${WORK_DIR}/${mode}-map.png"
+                --window-shot "${WORK_DIR}/${mode}-window.png" --window 1280x800
+        RESULT_VARIABLE result OUTPUT_QUIET ERROR_QUIET)
+    if(NOT result EQUAL 0)
+        message(FATAL_ERROR "openA4 --editor --editor-mode ${mode} with screenshots failed with exit code ${result}")
+    endif()
+    foreach(png map window)
+        if(NOT EXISTS "${WORK_DIR}/${mode}-${png}.png")
+            message(FATAL_ERROR "openA4 --editor --editor-mode ${mode} wrote no ${png} screenshot")
+        endif()
+    endforeach()
+endforeach()
+file(SHA256 "${WORK_DIR}/simple-window.png" simple_window)
+file(SHA256 "${WORK_DIR}/expert-window.png" expert_window)
+if(simple_window STREQUAL expert_window)
+    message(FATAL_ERROR "--editor-mode simple and expert give the same window picture")
+endif()
+foreach(bad "--editor --editor-mode pro" "--editor-mode expert" "--editor --press load")
+    separate_arguments(bad_args UNIX_COMMAND "${bad}")
+    execute_process(COMMAND "${APP}" ${bad_args} --headless --frames 2 RESULT_VARIABLE result OUTPUT_QUIET
+                    ERROR_QUIET)
+    if(result EQUAL 0)
+        message(FATAL_ERROR "openA4 ${bad} must fail")
+    endif()
+endforeach()
+
 execute_process(
     COMMAND "${APP}" --editor "${WORK_DIR}/no-such-map" --headless --frames 2 --user-dir "${WORK_DIR}/user"
     RESULT_VARIABLE result OUTPUT_QUIET ERROR_QUIET)
