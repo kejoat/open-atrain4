@@ -42,6 +42,8 @@ public:
     void hour(WindowContext& ctx);
     // The map view was redrawn: non-modal windows lying over it draw themselves again.
     void map_redrawn(WindowContext& ctx);
+    // Only `part` of the map view was redrawn (GameWindow::on_map_part_redrawn of the non-modal windows).
+    void map_part_redrawn(WindowContext& ctx, render::Rect part);
     // The map screen was drawn as a whole: every open window may draw itself again (GameWindow::on_screen_redraw).
     void screen_redrawn(WindowContext& ctx);
     // The map windows' layout changed (GameWindow::on_layout_changed).

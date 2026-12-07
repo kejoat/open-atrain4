@@ -1471,7 +1471,10 @@ TYP: KI21000, KM/H: HOCH, ST: IN BEWG, PASSAGIERE 10, KOST 120, ERTRAG 1,280).
   1's panel first (4.4.2). Remake: `GameWindow::map_view_cut` → `GameApp::view_bounds_changed`; the map is then not
   drawn under the bar, so the bar is not drawn again after a map redraw. A widescreen view that runs under the bottom
   bar keeps its height (decided by Claude, pending owner review: cutting it would leave the strips beside the bar
-  undrawn).
+  undrawn). **[new 2026-12-07, #188]** There the bar is drawn again after every map redraw that reaches it, also the
+  partial one of a tool's build (`GameWindow::on_map_part_redrawn`; BAULAND clicks had painted the map over it). The
+  original keeps the bar and the bottom bar through BAULAND clicks on free and owned lots *(verified headless, Berlin,
+  stage 1)*.
 - Numbers: the cash, category and total fields use the grey printer of 8.2, so the thin `ASC16L` cells (font
   pointer `5c31:1B20`) like the SOLL / STEU labels, not the bold `ASC16S` of the status clock *(capture
   bottombar/01_umsatz)*.

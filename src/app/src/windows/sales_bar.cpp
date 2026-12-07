@@ -14,6 +14,7 @@
 #include "oa4/app/session.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/formats/error.hpp"
+#include "oa4/render/geometry.hpp"
 #include "oa4/ui/map_layout.hpp"
 #include "oa4/ui/number_print.hpp"
 
@@ -123,6 +124,18 @@ public:
             return;  // the view ends above the bar (ui.md 11): the map was not drawn under it
         }
         redraw(ctx);  // widescreen: the view runs under the bar
+    }
+
+    // A tool's build redrew a part of the map (#188): on a widescreen canvas that part can run under the bar.
+    void on_map_part_redrawn(WindowContext& ctx, render::Rect part) override {
+        if (stage_ == 0 || !drawn_) {
+            return;
+        }
+        const render::Rect bar{geo_.clip.x1, geo_.clip.y1, geo_.clip.x2 - geo_.clip.x1 + 1,
+                               geo_.clip.y2 - geo_.clip.y1 + 1};
+        if (!render::intersect(bar, part).empty()) {
+            on_map_redrawn(ctx);
+        }
     }
 
     // Dual view off, a satellite stage, the whole screen: the bar is drawn again with its clip of now (3df6:0096

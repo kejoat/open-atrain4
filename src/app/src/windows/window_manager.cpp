@@ -259,6 +259,14 @@ void WindowManager::map_redrawn(WindowContext& ctx) {
     }
 }
 
+void WindowManager::map_part_redrawn(WindowContext& ctx, render::Rect part) {
+    for (std::size_t i = 0; i < open_.size(); ++i) {
+        if (!open_[i].window->modal()) {
+            paused(ctx, [&] { open_[i].window->on_map_part_redrawn(ctx, part); });
+        }
+    }
+}
+
 void WindowManager::screen_redrawn(WindowContext& ctx) {
     for (std::size_t i = 0; i < open_.size(); ++i) {
         paused(ctx, [&] { open_[i].window->on_screen_redraw(ctx); });

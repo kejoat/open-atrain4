@@ -23,6 +23,7 @@
 #include "../formats/accred_writer.hpp"
 #include "../formats/flic_builder.hpp"
 #include "../formats/mux_writer.hpp"
+#include "../sim/build_test_util.hpp"
 #include "../test_tmp.hpp"
 #include "../ui/ui_test_support.hpp"
 #include "oa4/app/audio/sound_board.hpp"
@@ -46,6 +47,7 @@
 #include "oa4/mods/mod_maps.hpp"
 #include "oa4/mods/mod_setup.hpp"
 #include "oa4/render/picking.hpp"
+#include "oa4/save/catalogue_ext.hpp"
 #include "oa4/save/new_game.hpp"
 #include "oa4/save/save_set.hpp"
 #include "oa4/sim/city/market.hpp"
@@ -7338,6 +7340,54 @@ std::vector<std::pair<std::string, std::vector<std::uint8_t>>> saved_files(app::
     return files;
 }
 
+// Byte `value` at DGROUP offset `ds` of the transport tables' windows.
+void set_transport_byte(world::GameTables& t, std::uint32_t ds, std::uint8_t value) {
+    for (world::DgroupWindow& w : t.transport.windows) {
+        if (w.ds <= ds && ds < w.ds + w.bytes.size()) {
+            w.bytes[ds - w.ds] = value;
+            return;
+        }
+    }
+    FAIL("no transport window holds DS:" << ds);
+}
+
+// MAP01 of `folder` again, now on the construction tests' flat ground (open land, sprite 0, at level 3), and their land
+// classes in the transport tables, so the land tool's ground pick and purchase work.
+void flat_ground(const fs::path& folder, world::GameTables& t) {
+    const sim::test::BuildWorld w;
+    save::IoReport report;
+    save::SaveSet set = save::SaveSet::read(folder, save::SetKind::map, report);
+    REQUIRE_FALSE(save::store_map_layers(w.net.map, set));  // false: plain original files, no extension
+    set.write(folder, save::WriteKind::map_folder, report);
+    REQUIRE(report.ok());
+    for (std::uint32_t s = 0; s < 256; ++s) {
+        set_transport_byte(t, 0x1C32 + s, w.net.tables.u8(0x1C32 + s));
+    }
+}
+
+// A left click as the map tools need it: the button is down for one frame (they act while it is held, ui.md 16.1).
+void held_click(app::GameApp& a, render::Point p) {
+    a.input().mouse_move(p);
+    a.frame(0);
+    a.input().mouse_button(ui::Button::left, true);
+    a.frame(0);
+    a.input().mouse_button(ui::Button::left, false);
+    a.frame(0);
+}
+
+// The bottom rows of the canvas: the Umsatz bar (stage 1, 32 rows) over the bottom bar (32 rows).
+std::vector<std::uint8_t> bottom_rows(app::GameApp& a) {
+    const render::Framebuffer8& fb = a.framebuffer();
+    const render::Size s = fb.size();
+    std::vector<std::uint8_t> out;
+    for (std::int32_t y = s.h - 64; y < s.h; ++y) {
+        for (std::int32_t x = 0; x < s.w; ++x) {
+            out.push_back(fb.at({x, y}));
+        }
+    }
+    return out;
+}
+
 }  // namespace
 
 TEST_CASE("turbo (#204): each click on the running hourglass raises the multiplier up to x5", "[app][turbo]") {
@@ -7465,4 +7515,77 @@ TEST_CASE("turbo (#204): Classic keeps the original single fast-forward", "[app]
     CHECK(a.session()->ticks() - before == 100);  // speed 80 at x1
     click(a, {300, 200}, ui::Button::right);
     CHECK_FALSE(a.fast_forward());
+}
+
+// Issue #188 (owner, build 9): BAULAND, two clicks on a lot, and the Umsatz bar at the bottom was gone on a widescreen
+// canvas. The purchase redraws the map part right of the tool window; there the map view runs under the bar, and only
+// the bottom bar was drawn again. The original (verified headless, Berlin, 2026-12-07) keeps the bar and the bottom
+// bar on both clicks, on a free lot (7,500 booked) and on an owned one (nothing booked, "-").
+TEST_CASE("land tool: two clicks on a free and on an owned lot keep the Umsatz bar and the bottom bar (#188)",
+          "[app][windows][sales][tools]") {
+    for (const bool classic : {true, false}) {
+        INFO((classic ? "Classic 640 x 480" : "Modern 960 x 540"));
+        Fixture fx;
+        PositionPainter painter;
+        world::GameTables tables = market_tables();
+        flat_ground(fx.map_folder, tables);
+        formats::A4Fmt fmt = make_fmt(
+            100, {win(13, 192, 64, {rec('D', {8, 9, 175, 13}, ""), rec('B', {8, 26, 175, 18}, " <OK>")}),
+                  win(24, 368, 112, {rec('D', {8, 9, 256, 13}, "")}),
+                  win(49, 112, 180,
+                      {rec('C', {6, 126, 50, 20}, "KAUF"), rec('C', {56, 126, 50, 20}, "VERK"),
+                       rec('D', {6, 147, 99, 19}, ""), rec('D', {6, 9, 99, 20}, "BAULAND")}),
+                  win(70, 560, 32, {rec('B', {80, 6, 20, 20}, "")}), win(71, 560, 96, {}), win(72, 560, 144, {})});
+        app::AppResources res = fx.resources();
+        res.ui.fmt = &fmt;
+        res.tables = &tables;
+        res.painter = &painter;
+        app::Settings settings;
+        settings.extras.classic_canvas = classic;
+        app::GameApp a(std::move(res), fx.config(), settings);
+        a.set_canvas({640, 480});
+        REQUIRE(a.new_game(0));
+        if (!classic) {
+            a.set_canvas({960, 540});
+        }
+        for (int i = 0; i < 20; ++i) {  // the first game's greeting and news: a right click each
+            a.frame(0);
+            if (a.message_open() || a.modal_open()) {
+                click(a, {300, 200}, ui::Button::right);
+            }
+        }
+        REQUIRE_FALSE(a.modal_open());
+        a.press(app::code::sales);
+        a.frame(0);
+        REQUIRE(a.game_windows().back() == "sales_bar");  // over the right panel's vehicle grid (G13)
+        a.press(static_cast<std::uint16_t>(app::code::tool_first + 19));
+        a.frame(0);
+        REQUIRE(a.game_windows().back() == "tool_land");
+        const std::vector<std::uint8_t> before = bottom_rows(a);
+        const render::Point lot{classic ? 300 : 500, 150};
+        std::vector<std::int64_t> cash{a.session()->state().cash};
+        for (const char* what : {"free lot", "owned lot"}) {
+            INFO(what);
+            held_click(a, lot);
+            held_click(a, lot);
+            cash.push_back(a.session()->state().cash);
+            CHECK_FALSE(a.message_open());
+            const std::vector<std::uint8_t> after = bottom_rows(a);
+            REQUIRE(after.size() == before.size());
+            std::size_t changed = 0;
+            for (std::size_t i = 0; i < after.size(); ++i) {
+                changed += after[i] != before[i] ? 1 : 0;
+            }
+            CHECK(changed == 0);
+        }
+        // The first pair bought the lot, the second found it owned and booked nothing; both issued land_buy.
+        CHECK(cash[1] < cash[0]);
+        CHECK(cash[2] == cash[1]);
+        const auto& journal = a.session()->simulation().journal();
+        CHECK(std::ranges::count_if(journal, [](const sim::cmd::Issued& i) {
+                  return std::holds_alternative<sim::cmd::LandBuy>(i.command);
+              }) == 2);
+        click(a, lot, ui::Button::right);  // Esc ends the tool
+        CHECK(a.game_windows().back() == "sales_bar");
+    }
 }

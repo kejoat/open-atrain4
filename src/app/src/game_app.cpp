@@ -280,6 +280,7 @@ public:
                 view.redraw = part;
                 app_.canvas_.fill_rect(part, 0);
                 app_.res_.painter->draw(app_.canvas_, app_.session_->map_data(), view);
+                app_.game_windows_.map_part_redrawn(*this, part);  // the Umsatz bar over window 1 (#188)
                 app_.desk_->hover().resume(app_.desk_->canvas(), hovered);
             }
         }
@@ -298,6 +299,9 @@ public:
         if (y2 > app_.layout_.bottom_row.y) {
             ui::draw_bottom_bar(*app_.desk_, app_.layout_);  // widescreen: the view runs under the bar
         }
+        // On a widescreen canvas the view runs under the Umsatz bar: a build's redraw painted over it, so it is drawn
+        // again (#188). Classic ends the view above the bar.
+        app_.game_windows_.map_part_redrawn(*this, part);
         app_.desk_->hover().resume(app_.desk_->canvas(), hovered);
     }
     [[nodiscard]] const world::GameTables* game_tables() const override { return app_.res_.tables; }

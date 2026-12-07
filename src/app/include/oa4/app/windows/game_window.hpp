@@ -324,6 +324,9 @@ public:
     virtual void on_hour(WindowContext& ctx);
     // The map view was drawn again under a non-modal window (it covered the window's pixels): draw it anew.
     virtual void on_map_redrawn(WindowContext& ctx);
+    // Only `part` of the map view was drawn again (a tool's build, canvas pixels): a non-modal window it reaches draws
+    // itself anew. The default does nothing; windows that a tool window may cover must not repaint here.
+    virtual void on_map_part_redrawn(WindowContext& ctx, render::Rect part);
     // The window's opener was triggered again while the window is open (UMSATZ steps its stage, ui.md 11).
     // Step::close closes it. Only non-modal windows get this.
     virtual Step retrigger(WindowContext& ctx);

@@ -51,6 +51,8 @@ void GameWindow::on_hour(WindowContext& /*ctx*/) {}
 
 void GameWindow::on_map_redrawn(WindowContext& /*ctx*/) {}
 
+void GameWindow::on_map_part_redrawn(WindowContext& /*ctx*/, render::Rect /*part*/) {}
+
 Step GameWindow::retrigger(WindowContext& /*ctx*/) {
     return Step::keep;
 }
