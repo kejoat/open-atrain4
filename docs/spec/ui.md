@@ -2430,10 +2430,10 @@ Fahrpläne (train 1) are identical to the oracle's pictures of the Berlin snapsh
 
 The two rule pages of the System menu (and of Spielinfo's PATCHES / SPIELREGELN) list the rule options of
 [`../modding/rules.md`](../modding/rules.md): *Patches* every `fix.*` option under a heading per area, *Spielregeln*
-the `tweak.*` options under the headings WIRTSCHAFT, BÖRSE, BAU, SPIELABLAUF (ECONOMY, STOCK MARKET, CONSTRUCTION,
-GAME), a number field below its switch while that is on. The BAU group also holds the four **rule-changing remake
-extras** (issue #101, before in Optionen): RAMPEN ANSCHLIESSEN, ÜBERBAUEN (SHIFT), PROJEKT ÜBERBAUEN, PROJEKT AUF
-KARTE. They are program settings (`"rule_extras"` in `openA4.json`), act at once and stay switchable in a running game
+the `tweak.*` options under the headings WIRTSCHAFT, BÖRSE, BAU, SPIELENDE, SPIELABLAUF (ECONOMY, STOCK MARKET,
+CONSTRUCTION, GAME END, GAME), a number field below its switch while that is on. The BAU group also holds the five
+**rule-changing remake extras** (issue #101, before in Optionen): RAMPEN ANSCHLIESSEN, BAHNHOF MIT GLEISEN (#116),
+ÜBERBAUEN (SHIFT), PROJEKT ÜBERBAUEN, PROJEKT AUF KARTE. They are program settings (`"rule_extras"` in `openA4.json`), act at once and stay switchable in a running game
 (never dimmed there, #148); a Classic run lists none.
 
 **Look** *(issue #103, owner decisions 2026-12-07: variant B, badge in the heading bar; code

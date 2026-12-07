@@ -64,6 +64,7 @@ public:
         ui::UiResources res{.fmt = &fmt, .fonts = {&font, &font, &font, &font}};
         desk = std::make_unique<ui::Desktop>(fb, res, test_cursor());
         desk->hide_cursor();
+        desk->input().set_range({0, 0, screen.w - 1, screen.h - 1});  // the mouse reaches the whole screen
     }
 
     ui::Desktop& desktop() override { return *desk; }
@@ -118,8 +119,10 @@ render::Point opt_at(render::Point o, std::uint16_t id, std::int32_t offset = 0)
 constexpr std::uint16_t section_id(int k, bool left) {
     return static_cast<std::uint16_t>(1019 + 2 * k + (left ? 0 : 1));
 }
-// The window centred on the 640 x 480 test screen: 408 x 441, everything fits.
-constexpr render::Point kOpt{(640 - app::kOptionsWidth) / 2, (480 - app::kOptionsContentHeight) / 2};
+// A screen tall enough for the whole content with 16 rows above and below (on 480 rows Optionen scrolls), and the
+// window centred on it: 408 x kOptionsContentHeight, everything fits.
+constexpr render::Size kOptScreen{640, app::kOptionsContentHeight + 32 + 2};
+constexpr render::Point kOpt{(kOptScreen.w - app::kOptionsWidth) / 2, (kOptScreen.h - app::kOptionsContentHeight) / 2};
 
 struct Rig {
     FakeContext ctx;
@@ -225,16 +228,17 @@ TEST_CASE("speed window: cells set 2 c, arrows step one cell, both clamp", "[app
 
 TEST_CASE("options window: centred, the original's buttons keep their ids at their new places, chosen = green",
           "[app][windows][system]") {
-    Rig r;
+    Rig r(kOptScreen);
     REQUIRE(r.ctx.open("options"));
-    // Without window 93 in the file the built-in copy is used. Modern (#147): centred on the screen, 408 x 441, the
-    // whole content without a scroll column.
+    // Without window 93 in the file the built-in copy is used. Modern (#147): centred on the screen, the whole content
+    // without a scroll column when the screen has room for it.
     const render::Point o = kOpt;
+    constexpr std::int32_t h = app::kOptionsContentHeight;
     CHECK(r.ctx.fb.at(o) == ui::colour::black);
-    CHECK(r.ctx.fb.at({o.x + 407, o.y + 440}) == ui::colour::black);
+    CHECK(r.ctx.fb.at({o.x + 407, o.y + h - 1}) == ui::colour::black);
     CHECK(r.ctx.fb.at({o.x + 408, o.y + 100}) == 0x33);
     CHECK(r.ctx.fb.at({o.x - 1, o.y + 100}) == 0x33);
-    CHECK(r.ctx.fb.at({o.x + 100, o.y + 441}) == 0x33);
+    CHECK(r.ctx.fb.at({o.x + 100, o.y + h}) == 0x33);
     r.ctx.click(opt_at(o, 1000));  // 12 ST.
     CHECK(r.ctx.services.settings_.hour12);
     r.ctx.click(opt_at(o, 1001));  // 24 ST.
@@ -273,12 +277,12 @@ TEST_CASE("options window: centred, the original's buttons keep their ids at the
     r.ctx.click({10, 10}, ui::Button::right);
     CHECK(r.wm.empty());
     CHECK(r.ctx.fb.at(o) == 0x33);
-    CHECK(r.ctx.fb.at({o.x + 407, o.y + 440}) == 0x33);
+    CHECK(r.ctx.fb.at({o.x + 407, o.y + h - 1}) == 0x33);
 }
 
 TEST_CASE("options window: on a screen too low for the content it scrolls as a whole; every option and the volumes",
           "[app][windows][system]") {
-    // 400 rows: room for 368 (16 above and below), the content has 441: the scroll column, 428 wide, still centred.
+    // 400 rows: room for 368 (16 above and below), the content is taller: the scroll column, 428 wide, still centred.
     Rig r({640, 400});
     REQUIRE(r.ctx.open("options"));
     const render::Point o{(640 - 428) / 2, (400 - 368) / 2};
@@ -297,8 +301,8 @@ TEST_CASE("options window: on a screen too low for the content it scrolls as a w
     r.wm.wheel(r.ctx, 5, {5, 5});
     CHECK(r.ctx.fb.at({o.x + 407 + 6, o.y + 337 - 2}) == ui::colour::white);
 
-    // At the end (content row 441 - 368 = 73 at the top) every section is in view: the right button turns it off, the
-    // left one on (language: English / Deutsch, wheel: SCROLLEN / ZOOM).
+    // At the end (content row kOptionsContentHeight - 368 at the top) every section is in view: the right button
+    // turns it off, the left one on (language: English / Deutsch, wheel: SCROLLEN / ZOOM).
     const std::int32_t end = app::kOptionsContentHeight - 368;
     const std::vector<std::function<bool()>> sections{
         [&s] { return s.language == app::Language::de; },
@@ -387,7 +391,7 @@ TEST_CASE("options window: Modern centres the original's section captions in the
     {
         // Modern: ZEITANZEIGE tops the right column (272, 9, 128): centred at 272 + (128 - 99) / 2 = 286; MUSIK has the
         // bar at (8, 9, 256): centred at 8 + (256 - 45) / 2 = 113.
-        Rig r;
+        Rig r(kOptScreen);
         REQUIRE(r.ctx.open("options"));
         CHECK(ink(r, kOpt, 9, 276, 283) == 0);
         CHECK(ink(r, kOpt, 9, 286, 300) > 0);
@@ -398,10 +402,11 @@ TEST_CASE("options window: Modern centres the original's section captions in the
 
 TEST_CASE("options window has no Classic row: Classic is per launch (KLASSISCH / --classic, #92)",
           "[app][windows][system]") {
-    Rig r;
+    Rig r(kOptScreen);
     REQUIRE(r.ctx.open("options"));
-    // No section switches the Classic canvas: every remake button of the window leaves it off.
-    for (int k = 0; k < 10; ++k) {
+    // No section switches the Classic canvas: every remake button of the window leaves it off (the last section,
+    // BILDFORMAT, has one button).
+    for (int k = 0; k < 13; ++k) {
         r.ctx.click(opt_at(kOpt, section_id(k, true)));
         r.ctx.click(opt_at(kOpt, section_id(k, false)));
         CHECK_FALSE(r.ctx.services.settings_.extras.classic_canvas);

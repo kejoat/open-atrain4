@@ -417,8 +417,8 @@ void apply_classic_run(Extras& e) noexcept {
     // title, the original's message box, System hit box and sub-menus.
     e.ghost_preview = false;
     e.one_click_messages = false;
-    e.right_click_closes_menu = false;  // sub-menus stay open on a right click
-    e.better_menus = false;             // tool windows open over the menu, which is not clickable meanwhile
+    e.right_click_closes_menu = false;             // sub-menus stay open on a right click
+    e.better_menus = false;                        // tool windows open over the menu, which is not clickable meanwhile
     e.picture_format = content::ImageFormat::bmp;  // the BMP button writes the original's 8-bit screen BMP
     e.better_pictures = false;
 }

@@ -2999,8 +2999,9 @@ TEST_CASE("Neues Spiel list: more than ten maps grow the window outside Classic;
 
 namespace {
 
-// Optionen outside Classic (ui.md 17, #147): centred on the screen, 408 x 441 without a scroll column on every canvas
-// of 480 rows or more. Buttons are found by their hit id in the Modern layout (options_layout.hpp).
+// Optionen outside Classic (ui.md 17, #147): centred on the screen, 408 x kOptionsContentHeight without a scroll
+// column when the canvas has room for it with 16 rows above and below; on fewer rows (the 640 x 480 title) 428 wide
+// with the scroll column. Buttons are found by their hit id in the Modern layout (options_layout.hpp).
 constexpr std::int32_t kOptW = app::kOptionsWidth;
 constexpr std::int32_t kOptH = app::kOptionsContentHeight;
 // Original ids (economy.md 13.1) and the remake sections' (1019 + 2 k left, + 1 right).
@@ -3022,6 +3023,9 @@ enum OptSection : int {
     kOptRightClick,
     kOptVideos,
     kOptNews,
+    kOptBetterMenus,
+    kOptBetterPictures,
+    kOptPictureFormat,  // one button: BMP / PNG / JPG (#125)
     kOptCount,
 };
 constexpr std::uint16_t opt_section(int k, bool left) {
@@ -3032,25 +3036,38 @@ constexpr std::int32_t kOptCellX = 35;
 constexpr std::int32_t kOptMusicCellsY = app::kOptionsVolumeY + 15;
 constexpr std::int32_t kOptEffectsCellsY = app::kOptionsVolumeY + app::kOptionsVolumePitch + 15;
 
-// The window's top-left on a canvas: centred.
+// The window's size on a canvas: the whole content, else the room less 16 rows above and below with the scroll column.
+render::Size opt_size(render::Size canvas) {
+    const std::int32_t room = canvas.h - 32;
+    return room >= kOptH ? render::Size{kOptW, kOptH} : render::Size{app::kOptionsScrollWidth, room};
+}
+
+// The window's top-left on a canvas: centred in the centred 640 x 480 dialog area (as GameApp::window_position; a
+// window taller than 480 rows rounds its negative half towards zero).
 render::Point opt_origin(render::Size canvas) {
-    return {(canvas.w - kOptW) / 2, (canvas.h - kOptH) / 2};
+    const render::Size s = opt_size(canvas);
+    return {(canvas.w - 640) / 2 + (640 - s.w) / 2, (canvas.h - 480) / 2 + (480 - s.h) / 2};
+}
+
+// The content row at the window's top when it is scrolled to the end (0 when everything fits).
+std::int32_t opt_end(render::Size canvas) {
+    return kOptH - opt_size(canvas).h;
 }
 
 render::Rect opt_box(std::uint16_t id, app::Language lang = app::Language::de) {
     return app::options_button_box(app::options_modern_records(app::options_builtin_records(), lang), id);
 }
 
-// A screen point inside button `id` of the window at `o`.
-render::Point opt_at(render::Point o, std::uint16_t id) {
+// A screen point inside button `id` of the window at `o`, its content scrolled by `offset` rows.
+render::Point opt_at(render::Point o, std::uint16_t id, std::int32_t offset = 0) {
     const render::Rect b = opt_box(id);
-    return {o.x + b.x + std::min(20, b.w / 2), o.y + b.y + 5};
+    return {o.x + b.x + std::min(20, b.w / 2), o.y + b.y + 5 - offset};
 }
 
 // True when button `id` is painted green (the chosen one).
-bool opt_chosen(const render::Framebuffer8& fb, render::Point o, std::uint16_t id) {
+bool opt_chosen(const render::Framebuffer8& fb, render::Point o, std::uint16_t id, std::int32_t offset = 0) {
     const render::Rect b = opt_box(id);
-    return fb.at({o.x + b.x + 2, o.y + b.y + 2}) == 0xCB;
+    return fb.at({o.x + b.x + 2, o.y + b.y + 2 - offset}) == 0xCB;
 }
 
 }  // namespace
@@ -3067,13 +3084,16 @@ TEST_CASE("Optionen: centred, ordered by use, every original and remake button a
     a.input().mouse_move({620, 470});
     a.frame(0);
     const render::Framebuffer8& fb = a.framebuffer();
-    // Centred on the 640 x 480 screen (#147); the whole content fits (448 rows of room), so no scroll column.
+    // Centred on the 640 x 480 screen (#147); the content is taller than the 448 rows of room, so the window is 428
+    // wide with the scroll column and as tall as the room.
     const render::Point o = opt_origin({640, 480});
+    const render::Size size = opt_size({640, 480});
+    REQUIRE(size.h == 448);
     CHECK(fb.at({o.x, o.y}) == ui::colour::black);
     CHECK(fb.at({o.x + 1, o.y + 1}) == ui::colour::dark);
     CHECK(fb.at({o.x + 3, o.y + 3}) == ui::colour::light_grey);
-    CHECK(fb.at({o.x + kOptW - 1, o.y + kOptH - 1}) == ui::colour::black);
-    CHECK(fb.at({o.x + kOptW, o.y + 100}) != ui::colour::black);
+    CHECK(fb.at({o.x + size.w - 1, o.y + size.h - 1}) == ui::colour::black);
+    CHECK(fb.at({o.x + size.w, o.y + 100}) != ui::colour::black);
     // MUSIK first, top left (bar at y 9: grey outline, white inside); ZEITANZEIGE tops the right column.
     CHECK(fb.at({o.x + 8, o.y + 9}) == ui::colour::grey);
     CHECK(fb.at({o.x + 9, o.y + 10}) == ui::colour::white);
@@ -3106,28 +3126,41 @@ TEST_CASE("Optionen: centred, ordered by use, every original and remake button a
     CHECK(a.settings().extras.smooth_scrolling);
     click(a, opt_at(o, opt_section(kOptGhost, false)));
     CHECK_FALSE(a.settings().extras.ghost_preview);
-    click(a, opt_at(o, opt_section(kOptDrag, true)));
+    // The wheel over the window (not over a slider) scrolls the whole content to its end.
+    a.wheel(0, -10, false, {o.x + 300, o.y + 40});
+    const std::int32_t end = opt_end({640, 480});
+    click(a, opt_at(o, opt_section(kOptDrag, true), end));
     CHECK(a.settings().extras.drag_scrolling);
     a.input().mouse_move({620, 470});
     a.frame(0);
-    CHECK(opt_chosen(fb, o, opt_section(kOptOneClick, true)));    // one-click messages on (default)
-    CHECK(opt_chosen(fb, o, opt_section(kOptRightClick, true)));  // right click closes the sub-menu on
-    CHECK(opt_chosen(fb, o, opt_section(kOptVideos, true)));      // VIDEOS on (default)
-    CHECK(opt_chosen(fb, o, opt_section(kOptNews, true)));        // news animations on (default)
-    click(a, opt_at(o, opt_section(kOptOneClick, false)));
+    CHECK(opt_chosen(fb, o, opt_section(kOptOneClick, true), end));         // one-click messages on (default)
+    CHECK(opt_chosen(fb, o, opt_section(kOptRightClick, true), end));       // right click closes the sub-menu on
+    CHECK(opt_chosen(fb, o, opt_section(kOptBetterMenus, true), end));      // better menus on (default, #114)
+    CHECK(opt_chosen(fb, o, opt_section(kOptBetterPictures, false), end));  // better pictures off (default, #125)
+    CHECK(opt_chosen(fb, o, opt_section(kOptPictureFormat, true), end));    // the one format button
+    CHECK(opt_chosen(fb, o, opt_section(kOptVideos, true), end));           // VIDEOS on (default)
+    CHECK(opt_chosen(fb, o, opt_section(kOptNews, true), end));             // news animations on (default)
+    click(a, opt_at(o, opt_section(kOptOneClick, false), end));
     CHECK_FALSE(a.settings().extras.one_click_messages);
-    click(a, opt_at(o, opt_section(kOptRightClick, false)));
+    click(a, opt_at(o, opt_section(kOptRightClick, false), end));
     CHECK_FALSE(a.settings().extras.right_click_closes_menu);
-    click(a, opt_at(o, opt_section(kOptVideos, false)));
+    click(a, opt_at(o, opt_section(kOptBetterMenus, false), end));
+    CHECK_FALSE(a.settings().extras.better_menus);
+    click(a, opt_at(o, opt_section(kOptBetterPictures, true), end));
+    CHECK(a.settings().extras.better_pictures);
+    CHECK(a.settings().extras.picture_format == content::ImageFormat::bmp);
+    click(a, opt_at(o, opt_section(kOptPictureFormat, true), end));  // BMP -> PNG
+    CHECK(a.settings().extras.picture_format == content::ImageFormat::png);
+    click(a, opt_at(o, opt_section(kOptVideos, false), end));
     CHECK_FALSE(a.settings().mux_videos);
-    click(a, opt_at(o, opt_section(kOptVideos, true)));  // and ON again
+    click(a, opt_at(o, opt_section(kOptVideos, true), end));  // and ON again
     CHECK(a.settings().mux_videos);
-    click(a, opt_at(o, opt_section(kOptNews, false)));  // news animations OFF: the /NV
+    click(a, opt_at(o, opt_section(kOptNews, false), end));  // news animations OFF: the /NV
     CHECK_FALSE(a.settings().news_videos);
     CHECK_FALSE(a.settings().extras.build_over);  // not in Optionen any more (#101)
     CHECK_FALSE(a.settings().extras.auto_connect);
-    // The wheel does nothing when everything fits: the window does not move.
-    a.wheel(0, -5, false, {o.x + 300, o.y + 40});
+    // Back to the top.
+    a.wheel(0, 10, false, {o.x + 300, o.y + 40});
     click(a, opt_at(o, kOptOhne));  // MUSIK: OHNE, the long button below the seasons
     a.input().mouse_move({620, 470});
     a.frame(0);
@@ -3328,22 +3361,24 @@ TEST_CASE("Optionen: NEWS-CLIPS switches the news animations and is saved (the /
     click(a, menu_item(2));  // Optionen
     REQUIRE(a.window_name() == "options");
     const render::Point o = opt_origin({640, 480});
+    a.wheel(0, -10, false, {o.x + 300, o.y + 40});  // NEWS-CLIPS is in the last row: scroll to the end
+    const std::int32_t end = opt_end({640, 480});
     a.input().mouse_move({620, 470});
     a.frame(0);
     const render::Framebuffer8& fb = a.framebuffer();
     const std::uint16_t on = opt_section(kOptNews, true);
     const std::uint16_t off = opt_section(kOptNews, false);
-    CHECK(opt_chosen(fb, o, on));  // EIN: the original's default
-    click(a, opt_at(o, off));      // AUS
+    CHECK(opt_chosen(fb, o, on, end));  // EIN: the original's default
+    click(a, opt_at(o, off, end));      // AUS
     CHECK_FALSE(a.settings().news_videos);
     a.input().mouse_move({620, 470});
     a.frame(0);
-    CHECK(opt_chosen(fb, o, off));
-    CHECK_FALSE(opt_chosen(fb, o, on));
+    CHECK(opt_chosen(fb, o, off, end));
+    CHECK_FALSE(opt_chosen(fb, o, on, end));
     bool found = false;
     CHECK_FALSE(app::load_settings(file, found).news_videos);  // saved at once
     CHECK(found);
-    click(a, opt_at(o, on));  // EIN again
+    click(a, opt_at(o, on, end));  // EIN again
     CHECK(a.settings().news_videos);
     CHECK(app::load_settings(file, found).news_videos);
     click(a, {300, 300}, ui::Button::right);
@@ -3363,6 +3398,7 @@ void check_frame(const render::Framebuffer8& fb, render::Rect r) {
 }  // namespace
 
 TEST_CASE("Optionen, Patches and Spielregeln are centred on every screen and fit it (#147)", "[app][options][ui]") {
+    // Optionen shows its whole content where the canvas has room for it, else it scrolls (480 rows: 428 x 448).
     // 4:3, 16:9 and 21:9 canvases (zoom 1 and 2 of the usual windows) on the map screen; the title is always 640 x 480.
     const std::array<render::Size, 4> canvases{
         {render::Size{640, 480}, render::Size{1280, 720}, render::Size{1720, 720}, render::Size{854, 480}}};
@@ -3381,17 +3417,18 @@ TEST_CASE("Optionen, Patches and Spielregeln are centred on every screen and fit
             a.set_canvas(c);
             a.frame(0);
             const render::Point mouse{c.w - 4, c.h - 4};
-            // Optionen: 408 x 441, centred.
+            // Optionen: centred.
             a.press(ui::system_menu::options);
             REQUIRE(a.window_name() == "options");
             a.input().mouse_move(mouse);
             a.frame(0);
             const render::Point o = opt_origin(c);
+            const render::Size s = opt_size(c);
             CHECK(o.x >= 0);
-            CHECK(o.y >= 0);
-            check_frame(a.framebuffer(), {o.x, o.y, kOptW, kOptH});
-            CHECK(std::abs(o.x - (c.w - o.x - kOptW)) <= 1);
-            CHECK(std::abs(o.y - (c.h - o.y - kOptH)) <= 1);
+            CHECK(o.y >= 16);
+            check_frame(a.framebuffer(), {o.x, o.y, s.w, s.h});
+            CHECK(std::abs(o.x - (c.w - o.x - s.w)) <= 1);
+            CHECK(std::abs(o.y - (c.h - o.y - s.h)) <= 1);
             click(a, mouse, ui::Button::right);  // closes Optionen
             REQUIRE_FALSE(a.window_name() == "options");
             // Patches and Spielregeln: centred, at most the screen less 16 rows above and below.

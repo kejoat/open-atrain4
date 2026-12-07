@@ -1168,7 +1168,7 @@ TEST_CASE("demolish plan: a straight rail piece goes alone with the rail tool's 
     CHECK(drag->tool == static_cast<std::int32_t>(tr::TrackTool::rail));
     CHECK(drag->remove == 1);
     CHECK(drag->steps == 0);
-    const std::int32_t cash = w.state.cash;
+    const std::int64_t cash = w.state.cash;
     const cmd::Result r = cmd::apply(*plan.command, demolish_target(w, controls));
     REQUIRE(r.ok());
     CHECK(r.amount == plan.result.amount);
@@ -1217,7 +1217,7 @@ TEST_CASE("demolish plan: a station goes from any of its cells, a bus stop from 
     CHECK(station->remove == 1);
     CHECK(station->bus == 0);
     CHECK(plan_at(w, controls, {70, 70}, cmd::DemolishScope::own_buildings).kind == cmd::DemolishKind::station);
-    const std::int32_t cash = w.state.cash;
+    const std::int64_t cash = w.state.cash;
     const cmd::Result r = cmd::apply(*plan.command, t);
     REQUIRE(r.ok());
     CHECK(w.state.cash == cash - plan.result.amount);
@@ -1479,7 +1479,7 @@ TEST_CASE("build over P1b: a 2 x 2 town park is bought whole for a hotel on one 
 
     const auto [purchase, commission] = offer_sum(w, park, 1);
     REQUIRE(purchase > 0);
-    const std::int32_t cash = w.state.cash;
+    const std::int64_t cash = w.state.cash;
     const std::int32_t fees = w.state.expense_fees;
     const ct::ReplaceResult r = ct::building_replace(w.c, w.state, request(12, 0, site.x, site.y));
     REQUIRE(r.ok());
@@ -1541,7 +1541,7 @@ TEST_CASE("build over P1b: a park over a 3 x 3 stadium and a hotel buys both; th
 
     const auto [stadium_price, stadium_fees] = offer_sum(w, stadium, 2);
     const auto [hotel_price, hotel_fees] = offer_sum(w, {hotel}, 4);
-    const std::int32_t cash = w.state.cash;
+    const std::int64_t cash = w.state.cash;
     const ct::ReplaceResult r = ct::building_replace(w.c, w.state, request(11, 0, cursor.x, cursor.y));
     REQUIRE(r.ok());
     REQUIRE(r.replaced.size() == 2);
@@ -1586,7 +1586,7 @@ TEST_CASE("build over P1b: an owned or tracked multi-cell building refuses, a br
     w.pile(72, 76);
     w.pile(92, 96);
     const auto snap = w.snapshot();
-    const std::int32_t cash = w.state.cash;
+    const std::int64_t cash = w.state.cash;
 
     const cmd::Result own = cmd::apply(replace_cmd(12, 0, owned[0].x, owned[0].y), t);
     CHECK(own.reason == cmd::Reason::building_refused);
@@ -1629,7 +1629,7 @@ TEST_CASE("demolish P1b: a town stadium goes whole from any of its cells at the 
     CHECK(plan.bought.cells == stadium);
     CHECK(plan.total == purchase + 2 * kPrice * 1000);
     cmd::Controls controls;
-    const std::int32_t cash = w.state.cash;
+    const std::int64_t cash = w.state.cash;
     const std::int32_t fees = w.state.expense_fees;
     const cmd::Result r = cmd::apply(demolish_cmd(from.x, from.y), demolish_target(w, controls));
     REQUIRE(r.ok());

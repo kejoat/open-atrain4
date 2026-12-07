@@ -1340,7 +1340,7 @@ TEST_CASE(
     CHECK(price_ink_columns(ctx, kPriceRow) == 1);
     // Right click on the own hotel: removed with its tool's ENTFERNEN, the tool stays open.
     ctx.move(cell_point({40, 40}));
-    const std::int32_t cash = ctx.world.state.cash;
+    const std::int64_t cash = ctx.world.state.cash;
     ctx.click(cell_point({40, 40}), ui::Button::right);
     REQUIRE(ctx.issued.size() == 1);
     CHECK(std::holds_alternative<cmd::BuildingDemolish>(ctx.issued.front()));
@@ -1418,7 +1418,7 @@ TEST_CASE("building tools: build over a 2 x 2 town park buys it whole; the ghost
     CHECK(price_ink_columns(ctx, kPriceRow) == digit_cells(total.amount));
 
     // Short of cash: the total stays in the box and the red ghost shows the whole park gone.
-    const std::int32_t cash = ctx.world.state.cash;
+    const std::int64_t cash = ctx.world.state.cash;
     ctx.world.state.cash = 10;
     ctx.move(cell_point(kTown));
     ctx.move(cell_point(site));
@@ -1475,7 +1475,7 @@ TEST_CASE("demolish tool: a 2 x 2 town park goes whole from any cell, outlined a
         INFO(c.x << ", " << c.y);
         CHECK(ink_at_cell(ctx, c, kOkInk) > 20);  // the green ghost on every cell of the park
     }
-    const std::int32_t cash = ctx.world.state.cash;
+    const std::int64_t cash = ctx.world.state.cash;
     ctx.click(cell_point(from));
     CHECK(ctx.messages.empty());
     CHECK(ctx.world.state.cash == cash - plan.total);

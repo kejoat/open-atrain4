@@ -58,9 +58,9 @@ constexpr int kExtraSections = static_cast<int>(kSections.size());
 // then these. SPRACHE is in the right column instead. BESSERE MENÜS (#114) pairs with RECHTSKLICK MENÜ ZU, then the
 // BMP button's BESSERE BILDER and BILDFORMAT (#125) share a row.
 constexpr std::array kRestSections{
-    Section::ghost_preview,    Section::wheel,          Section::one_click_messages, Section::right_click_menu,
-    Section::better_menus,     Section::better_pictures, Section::picture_format,    Section::smooth_scrolling,
-    Section::edge_scrolling,   Section::drag_scrolling, Section::mux_videos,        Section::news_animations};
+    Section::ghost_preview,  Section::wheel,           Section::one_click_messages, Section::right_click_menu,
+    Section::better_menus,   Section::better_pictures, Section::picture_format,     Section::smooth_scrolling,
+    Section::edge_scrolling, Section::drag_scrolling,  Section::mux_videos,         Section::news_animations};
 
 struct SectionTexts {
     Text caption;
@@ -289,7 +289,8 @@ std::vector<formats::FmtRecord> options_modern_records(std::vector<formats::FmtR
             const std::string caption = to_small_text(text(t.caption, lang));
             records.push_back(rec('D', {p.x, p.y, p.w, kBarH}));
             records.push_back(rec('6', {p.x + std::max(4, (p.w - caption_width(caption)) / 2), p.y + 3}, caption));
-            records.push_back(rec('B', {p.x, p.y + p.buttons, p.w, kButtonH}, std::string(content::format_label(picture_format))));
+            records.push_back(
+                rec('B', {p.x, p.y + p.buttons, p.w, kButtonH}, std::string(content::format_label(picture_format))));
             continue;
         }
         // The language buttons carry the two language names; the others EIN / AUS (or ZOOM / SCROLLEN).
