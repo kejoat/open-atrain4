@@ -103,3 +103,16 @@ TEST_CASE("dock panel widths grow with the panel scale and keep room for the map
     // No usable area yet: the old fixed shares.
     CHECK(dock_fractions(0.0F, 0.0F, 100).left == Catch::Approx(0.16F));
 }
+
+TEST_CASE("pixel minimums drive the dock split and a window resize rebuilds it (#242)", "[editor_ui][ui_scale]") {
+    const DockFractions f = dock_fractions_px(2560.0F, 1440.0F, {.left = 400.0F, .right = 800.0F, .bottom = 300.0F});
+    CHECK(2560.0F * f.left == Catch::Approx(400.0F).margin(1.0F));
+    CHECK(2560.0F * (1.0F - f.left) * f.right == Catch::Approx(800.0F).margin(1.0F));
+    CHECK(1440.0F * f.bottom == Catch::Approx(300.0F).margin(1.0F));
+    // Too wide for a small window: capped, the map keeps 40 %.
+    const DockFractions c = dock_fractions_px(1280.0F, 720.0F, {.left = 825.0F, .right = 1250.0F, .bottom = 900.0F});
+    CHECK(c.left + c.right * (1.0F - c.left) <= 0.6F + 1e-4F);
+    CHECK(c.bottom <= 0.5F);
+    CHECK_FALSE(dock_size_changed(1280.0F, 720.0F, 1280.5F, 720.0F));
+    CHECK(dock_size_changed(1280.0F, 720.0F, 1920.0F, 1080.0F));
+}

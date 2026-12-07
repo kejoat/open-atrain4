@@ -140,6 +140,16 @@ enum class Str : std::uint16_t {
     unlimited_on,
     unlimited_off,
     cells_found,
+    validation_fix_next,
+    validation_fix_next_tip,
+    validation_stale,
+    validation_group_tip,
+    tip_undo,
+    tip_redo,
+    tip_undo_none,
+    tip_redo_none,
+    history_count,
+    validation_no_cell,
     count_,
 };
 

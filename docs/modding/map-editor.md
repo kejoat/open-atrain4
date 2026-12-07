@@ -46,7 +46,15 @@ Undo is Ctrl+Z, redo Ctrl+Y. Nothing is final until you save.
 | Bottom: **Validation** | The checker's messages (errors, warnings, info). |
 | Bottom: **History** | The undo steps; click one to go back to it. |
 
-Panels dock and move; View > Reset panel layout restores the default. The editor starts in the **simple mode**, made
+The **Tools** panel starts with an **Undo / Redo** bar (the tooltip names the step and the key, the line below counts
+the steps). The **Validation** tab shows the counts as `(errors|warnings|info)`; the panel groups the messages by
+severity (errors first), **Fix next** jumps to the next message that has a cell, and while you drag a stroke the list
+waits and is refreshed when you let go.
+
+Panels dock and move; View > Reset panel layout restores the default.
+The panel sizes follow the text: they are rebuilt when you change the UI scale (View > UI scale, Ctrl+Plus/Minus) or
+the window size, so labels fit at 100 to 250 %. On a very small window the map keeps 40 % of the width and long
+messages scroll sideways. The editor starts in the **simple mode**, made
 for players: pictures with names, the game's rules, plain words. **View > Expert mode** (Ctrl+E) shows the technical
 side as well (section 4a); the editor remembers the choice.
 

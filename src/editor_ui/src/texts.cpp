@@ -142,6 +142,17 @@ constexpr std::array<Entry, static_cast<std::size_t>(Str::count_)> kTexts{{
     {"Unbegrenzter Katalog an (nur Remake)", "Unlimited catalogue on (remake-only)"},
     {"Unbegrenzter Katalog aus", "Unlimited catalogue off"},
     {"Zellen gefunden", "cells found"},
+    {"Nächster Befund", "Fix next"},
+    {"Springt zum nächsten Befund mit Zelle (Fehler zuerst), zeigt ihn in der Karte und wählt die Zelle.",
+     "Jumps to the next finding that has a cell (errors first), centres the map on it and selects the cell."},
+    {"wird nach dem Strich neu geprüft", "re-checked after the stroke"},
+    {"Klick auf einen Befund springt zur Zelle.", "Click a finding to jump to its cell."},
+    {"Rückgängig", "Undo"},
+    {"Wiederholen", "Redo"},
+    {"Nichts zum Rückgängigmachen", "Nothing to undo"},
+    {"Nichts zu wiederholen", "Nothing to redo"},
+    {"Schritte", "steps"},
+    {"Dieser Befund hat keine Zelle.", "This finding has no cell."},
 }};
 
 }  // namespace

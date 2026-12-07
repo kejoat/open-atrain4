@@ -35,6 +35,7 @@
 #include "oa4/editor_ui/tools.hpp"
 #include "oa4/editor_ui/tower_tool.hpp"
 #include "oa4/editor_ui/transport_tool.hpp"
+#include "oa4/editor_ui/ui_scale.hpp"
 #include "oa4/editor_ui/vehicle_tool.hpp"
 #include "oa4/editor_ui/view.hpp"
 #include "oa4/formats/palette.hpp"
@@ -130,6 +131,12 @@ public:
     // Live findings of the validator for the current document (errors, warnings, info), recomputed when the map state
     // changed since the last call (#237).
     [[nodiscard]] const std::vector<editor::Finding>& findings();
+    // "Fix next" (#242): selects and centres the next finding that has a cell, errors first, then warnings, then
+    // info; cycles. Returns false when no finding has a cell.
+    bool fix_next();
+    // Pixel width of the left, right panels and height of the bottom panels the dock layout asks for, measured with
+    // the current font (needs an ImGui frame). Tests compare them with the real panel sizes.
+    [[nodiscard]] DockMinimum dock_minimum() const;
 
     // --- edits (the tools and tests use these) ---
     // Raises (delta > 0) or lowers the corner point of every cell of the brush around `cell` by `delta` quarter
@@ -299,6 +306,7 @@ private:
     void ui_catalogue();
     void ui_validation();
     void ui_history();
+    void ui_toolbar();
     void ui_dialogs();
     void ui_export_dialog();
     bool finish_export(editor::ExportResult r);
@@ -385,6 +393,9 @@ private:
     std::vector<editor::Finding> blocking_{};
     std::vector<editor::Finding> findings_{};  // live validator results, valid for findings_hash_
     std::string findings_hash_{};
+    std::size_t fix_cursor_ = 0;  // position of the next "fix next" jump in the severity-ordered findings
+    float layout_w_ = 0.0F;       // work area the dock layout was built for
+    float layout_h_ = 0.0F;
     std::unique_ptr<mods::OriginalFiles> originals_;  // the original-file guard (built-in edition database)
     std::string status_{};
     bool quit_ = false;

@@ -43,4 +43,16 @@ inline constexpr float kDockRightPoints = 500.0F;
 inline constexpr float kDockBottomPoints = 230.0F;
 [[nodiscard]] DockFractions dock_fractions(float work_width, float work_height, int scale_percent) noexcept;
 
+// The same split from minimum sizes in pixels (the caller measures its texts with the current font, so the panels
+// are as wide as their content needs at any scale). The caps of dock_fractions() apply: when the minimums do not fit
+// the map keeps 40 % of the width and 50 % of the height and the panels get what is left.
+struct DockMinimum {
+    float left = 0.0F;
+    float right = 0.0F;
+    float bottom = 0.0F;
+};
+[[nodiscard]] DockFractions dock_fractions_px(float work_width, float work_height, const DockMinimum& min) noexcept;
+// True when the work area differs enough from the one the layout was built for to rebuild it (window resize).
+[[nodiscard]] bool dock_size_changed(float old_w, float old_h, float new_w, float new_h) noexcept;
+
 }  // namespace oa4::editor_ui

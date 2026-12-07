@@ -449,6 +449,14 @@ editor). Left: tool palette; right: inspector and catalogue; bottom: validation,
 +--------------------------------------------------------------------------------------------------------+
 ```
 
+- **Panel layout (#242):** the dock is rebuilt when the UI scale or the work-area size changes. Its minimum sizes come
+  from text metrics (`CalcTextSize` of the longest tool row, the undo/redo bar, a 48-character finding row; floor =
+  the point sizes times the scale), not from fixed fractions; the map keeps 40 % of the width and 50 % of the height
+  and the panels scroll when they do not fit. Pure part: `dock_fractions_px`, `dock_size_changed` in `ui_scale`.
+- **Validation panel (#242):** live findings (`EditorShell::findings`, cached by the document's state hash, not
+  recomputed while a stroke is open), grouped by severity with count badges (also in the tab title), "Fix next"
+  (`fix_next`: errors, warnings, info; cycles). **Undo/redo bar** at the top of the Tools panel: buttons, tooltip with the
+  step label and key, "n / m steps".
 - Tool keys as in the game where a counterpart exists; Ctrl+Z/Ctrl+Y/Ctrl+S; Space + drag or middle drag pans; the
   wheel changes the working level; F1 shows the rule behind a selected validation entry with its spec reference.
 - Strictness switch "game rules / format only" (E3) in the status bar; format-only edits get a marker in the

@@ -1319,15 +1319,58 @@ bool EditorShell::focus_panel(std::string_view panel) {
     return false;
 }
 
+DockMinimum EditorShell::dock_minimum() const {
+    const ImGuiStyle& st = ImGui::GetStyle();
+    const float k = static_cast<float>(std::clamp(ui_scale_percent(), kUiScaleMin, kUiScaleMax)) / 100.0F;
+    const auto width = [](const std::string& text) { return ImGui::CalcTextSize(text.c_str()).x; };
+    const float chrome = 2.0F * st.WindowPadding.x + st.ScrollbarSize;
+    // Tools panel: the longest tool row and the undo/redo toolbar with its count (text metrics, not a fixed width).
+    float tools = 0.0F;
+    for (const ToolInfo& info : tools()) {
+        tools = std::max(tools, width(std::format("{} ({})", t(info.name), info.key)));
+    }
+    const float bar = width(t(Str::edit_undo)) + width(t(Str::edit_redo)) + 4.0F * st.FramePadding.x + st.ItemSpacing.x;
+    // Bottom panels: a header line, the toolbar rows and a few finding rows.
+    const float row = ImGui::GetFrameHeightWithSpacing();
+    // Findings read about 48 characters per row before they wrap into the next line of the panel.
+    const float right = 48.0F * width("n");
+    return {.left = std::max(kDockLeftPoints * k, std::max(tools, bar) + chrome),
+            .right = std::max(kDockRightPoints * k, right + chrome),
+            .bottom = std::max(kDockBottomPoints * k, 7.0F * row + 2.0F * st.WindowPadding.y)};
+}
+
+bool EditorShell::fix_next() {
+    const std::vector<editor::Finding>& list = findings();
+    std::vector<std::size_t> order;
+    for (const editor::Severity s : {editor::Severity::error, editor::Severity::warning, editor::Severity::info}) {
+        for (std::size_t i = 0; i < list.size(); ++i) {
+            if (list[i].severity == s && list[i].has_cell()) {
+                order.push_back(i);
+            }
+        }
+    }
+    if (order.empty()) {
+        return false;
+    }
+    const editor::Finding& f = list[order[fix_cursor_ % order.size()]];
+    fix_cursor_ = (fix_cursor_ + 1) % order.size();
+    selection_ = render::Point{f.x, f.y};
+    view_.centre_on(*selection_);
+    status_ = std::format("[{}] {}", f.rule, f.message);
+    return true;
+}
+
 void EditorShell::ui_dockspace() {
     ImGuiViewport* vp = ImGui::GetMainViewport();
     dock_id_ = ImHashStr("oa4-editor-dock");
     const int scale = ui_scale_percent();
-    if (scale != layout_scale_) {
-        reset_layout_ = true;  // the panel widths follow the scale (#238)
+    if (scale != layout_scale_ || dock_size_changed(layout_w_, layout_h_, vp->WorkSize.x, vp->WorkSize.y)) {
+        reset_layout_ = true;  // the panel sizes follow the scale (#238) and the window size (#242)
     }
     if (!layout_built_ || reset_layout_ || ImGui::DockBuilderGetNode(dock_id_) == nullptr) {
         layout_scale_ = scale;
+        layout_w_ = vp->WorkSize.x;
+        layout_h_ = vp->WorkSize.y;
         layout_built_ = true;
         reset_layout_ = false;
         ImGui::DockBuilderRemoveNode(dock_id_);
@@ -1335,7 +1378,7 @@ void EditorShell::ui_dockspace() {
         ImGui::DockBuilderSetNodePos(dock_id_, vp->WorkPos);
         ImGui::DockBuilderSetNodeSize(dock_id_, vp->WorkSize);
         ImGuiID centre = dock_id_;
-        const DockFractions share = dock_fractions(vp->WorkSize.x, vp->WorkSize.y, scale);
+        const DockFractions share = dock_fractions_px(vp->WorkSize.x, vp->WorkSize.y, dock_minimum());
         const ImGuiID left = ImGui::DockBuilderSplitNode(centre, ImGuiDir_Left, share.left, nullptr, &centre);
         const ImGuiID right = ImGui::DockBuilderSplitNode(centre, ImGuiDir_Right, share.right, nullptr, &centre);
         const ImGuiID bottom = ImGui::DockBuilderSplitNode(centre, ImGuiDir_Down, share.bottom, nullptr, &centre);
@@ -1510,8 +1553,44 @@ void EditorShell::ui_menu() {
     ImGui::EndMainMenuBar();
 }
 
+void EditorShell::ui_toolbar() {
+    const bool has_doc = doc_ != nullptr;
+    const bool can_undo = has_doc && doc_->can_undo() && !stroke_open_;
+    const bool can_redo = has_doc && doc_->can_redo() && !stroke_open_;
+    const auto step_tip = [&](bool can, Str what, Str none, const char* keys, std::size_t step) {
+        if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+            return;
+        }
+        if (can) {
+            ImGui::SetTooltip("%s: %s (%s)", t(what), doc_->history().steps()[step].label.c_str(), keys);
+        } else {
+            ImGui::SetTooltip("%s (%s)", t(none), keys);
+        }
+    };
+    ImGui::BeginDisabled(!can_undo);
+    if (ImGui::Button(std::format("{}###tb_undo", t(Str::edit_undo)).c_str())) {
+        undo();
+    }
+    ImGui::EndDisabled();
+    step_tip(can_undo, Str::tip_undo, Str::tip_undo_none, "Ctrl+Z",
+             has_doc && can_undo ? doc_->history().cursor() - 1 : 0);
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!can_redo);
+    if (ImGui::Button(std::format("{}###tb_redo", t(Str::edit_redo)).c_str())) {
+        redo();
+    }
+    ImGui::EndDisabled();
+    step_tip(can_redo, Str::tip_redo, Str::tip_redo_none, "Ctrl+Y", has_doc && can_redo ? doc_->history().cursor() : 0);
+    if (has_doc) {
+        const editor::History& h = doc_->history();
+        ImGui::TextDisabled("%zu / %zu %s", h.cursor(), h.steps().size(), t(Str::history_count));
+    }
+    ImGui::Separator();
+}
+
 void EditorShell::ui_tools() {
     if (ImGui::Begin(title(t(Str::panel_tools), kToolsId).c_str())) {
+        ui_toolbar();
         for (const ToolInfo& info : tools()) {
             ImGui::BeginDisabled(!info.available);
             const std::string label = std::format("{} ({})", t(info.name), info.key);
@@ -1693,45 +1772,108 @@ const std::vector<editor::Finding>& EditorShell::findings() {
         findings_hash_.clear();
         return findings_;
     }
-    if (findings_hash_ != doc_->state_hash()) {
+    // While a stroke is open every mouse move changes the map: the old list stays until the stroke ends (no lag, the
+    // panel says so), then one check runs (#242).
+    if (findings_hash_ != doc_->state_hash() && !(stroke_open_ && !findings_hash_.empty())) {
         findings_ = editor::validate(*doc_);  // the same options as the exports
         findings_hash_ = doc_->state_hash();
+        if (fix_cursor_ >= findings_.size()) {
+            fix_cursor_ = 0;
+        }
         OA4_LOG_DEBUG("editor.validate", "live check: {} finding(s)", findings_.size());
     }
     return findings_;
 }
 
+namespace {
+
+ImVec4 severity_colour(editor::Severity s) {
+    switch (s) {
+        case editor::Severity::error:
+            return {1.0F, 0.35F, 0.3F, 1.0F};
+        case editor::Severity::warning:
+            return {1.0F, 0.8F, 0.3F, 1.0F};
+        case editor::Severity::info:
+            break;
+    }
+    return {0.6F, 0.75F, 1.0F, 1.0F};
+}
+
+}  // namespace
+
 void EditorShell::ui_validation() {
-    if (ImGui::Begin(title(t(Str::panel_validation), kValidationId).c_str())) {
+    // The tab title carries the counts (errors|warnings|info), also while the panel is behind another tab.
+    std::string heading = t(Str::panel_validation);
+    if (doc_) {
+        const auto& l = findings();
+        heading += std::format(" ({}|{}|{})", editor::count_severity(l, editor::Severity::error),
+                               editor::count_severity(l, editor::Severity::warning),
+                               editor::count_severity(l, editor::Severity::info));
+    }
+    if (ImGui::Begin((heading + kValidationId).c_str())) {
         if (!blocking_.empty()) {
-            ImGui::TextColored(ImVec4(1.0F, 0.35F, 0.3F, 1.0F), "%s %zu", t(Str::validation_blocking),
+            ImGui::TextColored(severity_colour(editor::Severity::error), "%s %zu", t(Str::validation_blocking),
                                blocking_.size());
         }
         const std::vector<editor::Finding>& list = findings();
-        const auto n = [&](editor::Severity s) { return editor::count_severity(list, s); };
-        ImGui::Text("%s %u   %s %u   %s %u", t(Str::validation_error), n(editor::Severity::error),
-                    t(Str::validation_warning), n(editor::Severity::warning), t(Str::validation_info),
-                    n(editor::Severity::info));
-        if (list.empty()) {
+        const std::array<Str, 3> names{Str::validation_error, Str::validation_warning, Str::validation_info};
+        std::array<std::vector<std::size_t>, 3> groups;
+        for (std::size_t i = 0; i < list.size(); ++i) {
+            groups[static_cast<std::size_t>(list[i].severity)].push_back(i);
+        }
+        // Count badges, then the jump button.
+        for (std::size_t g = 0; g < groups.size(); ++g) {
+            ImGui::TextColored(severity_colour(static_cast<editor::Severity>(g)), "%s %zu", t(names[g]),
+                               groups[g].size());
+            ImGui::SameLine();
+        }
+        const bool any_cell =
+            std::any_of(list.begin(), list.end(), [](const editor::Finding& f) { return f.has_cell(); });
+        ImGui::BeginDisabled(!any_cell);
+        if (ImGui::Button(std::format("{}###fixnext", t(Str::validation_fix_next)).c_str())) {
+            fix_next();
+        }
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+            ImGui::SetTooltip("%s", t(Str::validation_fix_next_tip));
+        }
+        if (doc_ && findings_hash_ != doc_->state_hash()) {
+            ImGui::TextDisabled("%s", t(Str::validation_stale));
+        } else if (list.empty()) {
             ImGui::TextDisabled("%s", t(Str::validation_none));
         } else {
-            ImGui::TextDisabled("%s", t(Str::validation_pending));
+            ImGui::TextDisabled("%s", t(Str::validation_group_tip));
         }
-        ImGui::BeginChild("##findings", ImVec2(0, 0));
-        for (std::size_t i = 0; i < list.size(); ++i) {
-            const editor::Finding& f = list[i];
-            const ImVec4 colour = f.severity == editor::Severity::error     ? ImVec4(1.0F, 0.35F, 0.3F, 1.0F)
-                                  : f.severity == editor::Severity::warning ? ImVec4(1.0F, 0.8F, 0.3F, 1.0F)
-                                                                            : ImVec4(0.6F, 0.75F, 1.0F, 1.0F);
-            const std::string where = f.has_cell() ? std::format("({}, {})  ", f.x, f.y) : std::string{};
-            const std::string row = std::format("{}[{}] {}##f{}", where, f.rule, f.message, i);
+        // A long message scrolls sideways instead of being cut off.
+        ImGui::BeginChild("##findings", ImVec2(0, 0), ImGuiChildFlags_None, ImGuiWindowFlags_HorizontalScrollbar);
+        for (std::size_t g = 0; g < groups.size(); ++g) {
+            if (groups[g].empty()) {
+                continue;
+            }
+            const ImVec4 colour = severity_colour(static_cast<editor::Severity>(g));
             ImGui::PushStyleColor(ImGuiCol_Text, colour);
-            const bool clicked =
-                ImGui::Selectable(row.c_str(), selection_ && f.has_cell() && *selection_ == render::Point{f.x, f.y});
+            const bool open =
+                ImGui::CollapsingHeader(std::format("{} ({})###sev{}", t(names[g]), groups[g].size(), g).c_str(),
+                                        ImGuiTreeNodeFlags_DefaultOpen);
             ImGui::PopStyleColor();
-            if (clicked && f.has_cell()) {
-                selection_ = render::Point{f.x, f.y};
-                view_.centre_on(*selection_);
+            if (!open) {
+                continue;
+            }
+            for (const std::size_t i : groups[g]) {
+                const editor::Finding& f = list[i];
+                const std::string where = f.has_cell() ? std::format("({}, {})  ", f.x, f.y) : std::string{};
+                const std::string row = std::format("{}[{}] {}##f{}", where, f.rule, f.message, i);
+                ImGui::PushStyleColor(ImGuiCol_Text, colour);
+                const bool clicked = ImGui::Selectable(
+                    row.c_str(), selection_ && f.has_cell() && *selection_ == render::Point{f.x, f.y});
+                ImGui::PopStyleColor();
+                if (ImGui::IsItemHovered() && !f.has_cell()) {
+                    ImGui::SetTooltip("%s", t(Str::validation_no_cell));
+                }
+                if (clicked && f.has_cell()) {
+                    selection_ = render::Point{f.x, f.y};
+                    view_.centre_on(*selection_);
+                }
             }
         }
         if (blocking_.empty()) {  // search hits; a refused export's markers repeat the findings above

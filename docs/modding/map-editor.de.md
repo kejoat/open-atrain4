@@ -46,6 +46,15 @@ Rückgängig: Strg+Z, Wiederholen: Strg+Y. Nichts ist endgültig, bis du speiche
 | Unten: **Prüfung** | Meldungen der Regelprüfung (Fehler, Warnungen, Info). |
 | Unten: **Verlauf** | Die Rückgängig-Schritte; Klick springt dorthin. |
 
+Das Feld **Werkzeuge** beginnt mit einer Leiste **Rückgängig / Wiederholen** (der Tooltip nennt den Schritt und die
+Taste, die Zeile darunter zählt die Schritte). Der Reiter **Prüfung** zeigt die Zahlen als `(Fehler|Warnungen|Info)`;
+das Feld gruppiert die Meldungen nach Schwere (Fehler zuerst), **Nächster Befund** springt zur nächsten Meldung mit
+Zelle, und während eines Strichs wartet die Liste und wird beim Loslassen aktualisiert.
+
+Die Feldgrößen folgen dem Text: Sie werden beim Ändern der Oberflächengröße (Ansicht > Oberflächengröße, Strg+Plus/Minus)
+oder der Fenstergröße neu aufgebaut, sodass die Beschriftungen bei 100 bis 250 % passen. In einem sehr kleinen Fenster
+behält die Karte 40 % der Breite, lange Meldungen scrollen seitwärts.
+
 Der Editor startet im **einfachen Modus** für Spieler: Bilder mit Namen, die Regeln des Spiels, Klartext.
 **Ansicht > Expertenmodus** (Strg+E) zeigt zusätzlich die technische Seite (Abschnitt 4a); der Editor merkt sich die
 Wahl.

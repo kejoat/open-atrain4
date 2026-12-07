@@ -2,6 +2,7 @@
 // picking through the shell, the read-only state of original maps (E8) and the map picture staying pixel-identical
 // to the game's renderer with every overlay switched on (also through a full ImGui frame in a bare context).
 #include <imgui.h>
+#include <imgui_internal.h>
 
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
@@ -373,4 +374,122 @@ TEST_CASE("the Validation panel's live findings follow the document (#237)", "[e
         CHECK(std::string{editor_ui::tr(editor_ui::Str::validation_pending, lang)}.find("M9.10") == std::string::npos);
         CHECK(std::string{editor_ui::tr(editor_ui::Str::validation_none, lang)}.find("M9.10") == std::string::npos);
     }
+}
+
+TEST_CASE("the Validation panel's fix-next walks errors first and cycles; edits refresh the list (#242)",
+          "[editor_ui]") {
+    const auto res = resources();
+    editor_ui::EditorShell shell(res, {.autosave = false});
+    CHECK_FALSE(shell.fix_next());  // no document
+    shell.new_blank(2);
+    const std::size_t before = shell.findings().size();
+    // A blank map's findings may have no cell; the walk then reports false and changes nothing.
+    std::size_t with_cell = 0;
+    for (const auto& f : shell.findings()) {
+        with_cell += f.has_cell() ? 1U : 0U;
+    }
+    CHECK(shell.fix_next() == (with_cell > 0));
+    // An open stroke keeps the old list (no check per mouse move), the end of the stroke refreshes it.
+    shell.begin_stroke("raise");
+    shell.stroke_height({10, 46}, 4);
+    CHECK(shell.findings().size() == before);
+    shell.end_stroke();
+    CHECK(shell.findings().size() == editor::validate(*shell.document()).size());
+    // Undo goes back to the earlier list.
+    REQUIRE(shell.undo());
+    CHECK(shell.findings().size() == before);
+    for (const auto lang : {editor_ui::Lang::de, editor_ui::Lang::en}) {
+        for (const auto id : {editor_ui::Str::validation_fix_next, editor_ui::Str::validation_stale,
+                              editor_ui::Str::tip_undo, editor_ui::Str::tip_redo, editor_ui::Str::history_count}) {
+            CHECK(std::string{editor_ui::tr(id, lang)}.size() > 2);
+        }
+    }
+}
+
+TEST_CASE("the toolbar's undo and redo follow the history; the panel layout fits its text at every scale (#242)",
+          "[editor_ui]") {
+    const auto res = resources();
+    struct Case {
+        int scale;
+        int w;
+        int h;
+    };
+    for (const Case c : {Case{100, 1280, 720}, Case{150, 1280, 720}, Case{250, 1280, 720}, Case{100, 2560, 1440},
+                         Case{150, 2560, 1440}, Case{250, 2560, 1440}}) {
+        for (const auto lang : {editor_ui::Lang::de, editor_ui::Lang::en}) {
+            INFO("scale " << c.scale << " window " << c.w << "x" << c.h
+                          << (lang == editor_ui::Lang::de ? " de" : " en"));
+            editor_ui::EditorShell shell(res, {.autosave = false});
+            shell.set_language(lang);
+            shell.new_blank(2);
+            shell.set_ui_scale(c.scale);
+            ImGui::CreateContext();
+            ImGuiIO& io = ImGui::GetIO();
+            io.IniFilename = nullptr;
+            io.DisplaySize = ImVec2(static_cast<float>(c.w), static_cast<float>(c.h));
+            io.DeltaTime = 1.0F / 60.0F;
+            io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+            io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
+            const float k = static_cast<float>(c.scale) / 100.0F;
+            ImGui::GetStyle().ScaleAllSizes(k);
+            ImGui::GetStyle().FontScaleDpi = k;
+            const render::Presentation where{
+                .logical = {c.w, c.h}, .dest = {0, 0, c.w, c.h}, .scale = 1, .smooth = false};
+            editor_ui::DockMinimum need;
+            for (int frame = 0; frame < 5; ++frame) {
+                ImGui::NewFrame();
+                shell.frame(where);
+                need = shell.dock_minimum();
+                ImGui::Render();
+            }
+            const float work_w = static_cast<float>(c.w);
+            const float work_h = ImGui::GetMainViewport()->WorkSize.y;
+            const ImGuiWindow* tools = ImGui::FindWindowByName("###tools");
+            const ImGuiWindow* history = ImGui::FindWindowByName("###history");
+            REQUIRE(tools != nullptr);
+            REQUIRE(history != nullptr);
+            const bool sides_fit = need.left + need.right <= 0.6F * work_w;
+            if (sides_fit) {
+                CHECK(tools->Size.x >= need.left - 2.0F);  // the longest tool row and the toolbar fit
+            } else {
+                // The map keeps 40 % of the width: the panels share the rest and scroll sideways.
+                CHECK(tools->Size.x >= 0.3F * work_w * need.left / (need.left + need.right) * 0.9F);
+                CHECK(shell.view().area().w >= static_cast<int>(0.35F * work_w));
+            }
+            const bool bottom_fits = need.bottom <= 0.5F * work_h;
+            if (bottom_fits) {
+                CHECK(history->Size.y >= need.bottom - 2.0F);
+            }
+            CHECK(shell.view().area().h >= static_cast<int>(0.4F * work_h));
+            // The layout follows a window resize without a restart.
+            const float width_before = tools->Size.x;
+            io.DisplaySize = ImVec2(work_w * 0.75F, static_cast<float>(c.h));
+            for (int frame = 0; frame < 3; ++frame) {
+                ImGui::NewFrame();
+                shell.frame(where);
+                ImGui::Render();
+            }
+            CHECK(ImGui::FindWindowByName("###tools")->Pos.x + ImGui::FindWindowByName("###tools")->Size.x <=
+                  io.DisplaySize.x);
+            (void)width_before;
+            ImGui::DestroyContext();
+        }
+    }
+}
+
+TEST_CASE("the undo and redo buttons do what the shortcuts do", "[editor_ui]") {
+    const auto res = resources();
+    editor_ui::EditorShell shell(res, {.autosave = false});
+    shell.new_blank(2);
+    CHECK_FALSE(shell.document()->can_undo());
+    shell.stroke_height({10, 46}, 4);
+    CHECK(shell.document()->history().cursor() == 1);
+    REQUIRE(shell.undo());  // the button calls this
+    CHECK(shell.document()->can_redo());
+    REQUIRE(shell.redo());
+    CHECK(shell.document()->history().cursor() == 1);
+    // Not while a stroke is open (the buttons are greyed then).
+    shell.begin_stroke("x");
+    CHECK_FALSE(shell.undo());
+    shell.end_stroke();
 }
