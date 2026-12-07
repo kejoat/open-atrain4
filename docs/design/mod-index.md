@@ -1,6 +1,7 @@
 # Online mod index (D4): signed static index and the client
 
-Status: built 2026-12-05 (post-1.0 work, owner decision D4 = (b) "after 1.0", **no hosting for now**; libraries:
+Status: **superseded and removed 2026-12-07** ([ADR 0020](../decisions/0020-no-online-mod-index.md); the code is in the
+git history, nothing of it is built any more). Earlier status: built 2026-12-05 (post-1.0 work, owner decision D4 = (b) "after 1.0", **no hosting for now**; libraries:
 owner decision D12 = libcurl + libsodium, section 9). Nothing is hosted and no index URL or key is built into the
 game: the client only talks to an index the player configures on the **Online** page of the Mods window (section
 5.4). Built: the index format, minisign verification (libsodium), HTTPS and `file://` fetching (libcurl), cache with

@@ -1344,9 +1344,6 @@ void GameApp::frame_inner(std::int64_t elapsed_us, bool mouse_inside) {
         return;
     }
     update_screen_area();
-    if (mods_poll_ && *mods_poll_ && (*mods_poll_)() && windows_.is_open()) {
-        windows_.redraw(*desk_);  // the Online page's worker finished or made progress
-    }
     if (video_) {
         update_video(elapsed_us);
         return;
@@ -2927,35 +2924,6 @@ void GameApp::open_mods() {
     };
     hooks.open_folder = [this] { return config_.open_folder && config_.open_folder(config_.dirs.mods); };
     hooks.refresh = [this](const ModalWindow& fresh) { refresh_window(fresh); };
-    // Online page (mod index, D4): off until the player switches it on; nothing is fetched without a click.
-    hooks.make_online = [this] {
-        mods::Catalog installed;
-        if (config_.mods && config_.mods->loaded() != nullptr) {
-            installed = config_.mods->loaded()->catalog();
-        }
-        return std::make_unique<OnlinePage>(settings_.mod_index, language(),
-                                            OnlineEnv{.mods_dir = config_.dirs.mods,
-                                                      .cache_dir = config_.dirs.mod_index_cache(),
-                                                      .key_state_file = config_.dirs.mod_index_keys(),
-                                                      .backend = mods::default_signature_backend(),
-                                                      .now = {},
-                                                      .http = config_.index_http},
-                                            std::move(installed));
-    };
-    hooks.online_settings = [this](const ModIndexSettings& s) {
-        settings_.mod_index = s;
-        settings_changed();
-    };
-    hooks.installed = [this] {
-        OA4_LOG_INFO("app", "a mod was installed from the online index: reading the mods folder again");
-        config_.mods = std::make_shared<const GameMods>(
-            config_.dirs.mods, config_.mods ? config_.mods->language() : std::string{"en"}, settings_.mods);
-        if (mods_page_) {
-            mods_page_->reload(config_.mods);
-        }
-    };
-    hooks.clipboard = config_.clipboard_text;
-    mods_poll_ = hooks.poll;
     hooks.activate_extras = [this](int id) { pending_extras_ = id; };
     hooks.support_bundle = [this] { pending_support_ = true; };
     if (screen_ == Screen::map && session_ && session_->mods() != nullptr && session_->mods()->ui() != nullptr) {
@@ -3020,7 +2988,6 @@ void GameApp::open_support_bundle() {
 // keeps its own copies of the mods).
 void GameApp::close_mods() {
     mods_page_.reset();
-    mods_poll_.reset();
     if (!config_.mods || config_.mods->choices() == settings_.mods) {
         return;
     }

@@ -1,6 +1,6 @@
 ---
 title: Mod limits
-description: Every limit a mod of the OpenA4 remake runs into, with the exact values and what happens when it is hit - scripts, dialogs, packages, JSON, rules, art and the mod index.
+description: Every limit a mod of the OpenA4 remake runs into, with the exact values and what happens when it is hit - scripts, dialogs, packages, JSON, rules and art.
 sidebar:
   order: 8
   label: "Mod limits"
@@ -173,22 +173,6 @@ below or from the original.
 | Start cash (`remake_only`) | 0 to 2,000,000,000 (units of 10 DM) | rejected |
 | Start date (`remake_only`) | year 1 to 999 | rejected |
 | Different cell stacks | 511 (more only with the remake's [unlimited catalogue](/open-atrain4/modding/unlimited-catalogue/), which a mod package cannot carry) | validator error |
-
-## The online mod index
-
-| Limit | Value | When hit |
-|---|---|---|
-| `index.json` | at most **4 MiB** | refused |
-| Signature file | at most **4 KiB**, exactly the four minisign lines | refused |
-| Signature | minisign (Ed25519), checked **before** the index is read | refused |
-| Expiry | required; at most **366 days** after the index's `generated` time (`mod index build` writes 30 days by default, at most 365) | an expired index is refused, also from the cache |
-| `sequence` | must not go back for a signing key or an address | refused (rollback guard) |
-| Mods in an index | at most **5,000**; at most **100** versions per mod | refused |
-| Address length | at most **2,048** characters | refused |
-| Name | index name at most 64 characters; mod name at most 48; description at most 2,000; at most 64 authors | refused |
-| Package | size listed in the index, **1 byte to 512 MiB**; SHA-256 and package hash must match | install refused |
-| Transfer | HTTPS only (a `file://` index may use `file://` packages); connect timeout 30 s, at least 1 KiB/s over 60 s, 1 hour in total | download cancelled |
-| After download | the package goes through all package rules above | rejected |
 
 ## Suspension
 

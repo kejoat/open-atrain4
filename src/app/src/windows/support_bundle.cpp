@@ -77,10 +77,9 @@ std::vector<std::string> lines_of(const SupportBundleResult& r, Language L) {
                 "Please attach the whole folder to a bug report. It holds the log files, crash reports and the list "
                 "of mods, no saved games."}));
     para(tr(L, {"Dateipfade darin koennen den Benutzernamen zeigen; das Paket schreibt den Home-Ordner als Tilde. "
-                "Die Logdateien nennen auch die Adresse eines Mod-Index, die auf der Online-Seite eingetragen ist. "
                 "Absturzabbilder, die .dmp-Dateien, enthalten Teile des Spielspeichers.",
-                "File paths in it can show your user name; the bundle writes your home folder as a tilde. The logs "
-                "also name the address of a mod index set on the Online page. Crash dumps, the .dmp files, hold parts "
+                "File paths in it can show your user name; the bundle writes your home folder as a tilde. Crash dumps "
+                ", the .dmp files, hold parts "
                 "of the memory of the game."}));
     return lines;
 }

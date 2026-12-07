@@ -1,6 +1,6 @@
 ---
 title: Mod-Grenzen
-description: Jede Grenze, an die ein Mod des Remakes OpenA4 stößt, mit den genauen Werten und was passiert, wenn sie erreicht wird - Skripte, Dialoge, Pakete, JSON, Regeln, Grafik und der Mod-Index.
+description: Jede Grenze, an die ein Mod des Remakes OpenA4 stößt, mit den genauen Werten und was passiert, wenn sie erreicht wird - Skripte, Dialoge, Pakete, JSON, Regeln und Grafik.
 sidebar:
   order: 8
   label: "Mod-Grenzen"
@@ -173,22 +173,6 @@ darunter oder vom Original.
 | Startgeld (`remake_only`) | 0 bis 2.000.000.000 (Einheiten zu 10 DM) | abgelehnt |
 | Startdatum (`remake_only`) | Jahr 1 bis 999 | abgelehnt |
 | Verschiedene Zellstapel | 511 (mehr nur mit dem [unbegrenzten Katalog](/open-atrain4/de/modding/unlimited-catalogue/) des Remakes, den ein Mod-Paket nicht tragen kann) | Prüffehler |
-
-## Der Online-Mod-Index
-
-| Grenze | Wert | Bei Überschreitung |
-|---|---|---|
-| `index.json` | höchstens **4 MiB** | abgelehnt |
-| Signaturdatei | höchstens **4 KiB**, genau die vier minisign-Zeilen | abgelehnt |
-| Signatur | minisign (Ed25519), geprüft, **bevor** der Index gelesen wird | abgelehnt |
-| Ablauf | erforderlich; höchstens **366 Tage** nach der `generated`-Zeit des Index (`mod index build` schreibt standardmäßig 30 Tage, höchstens 365) | ein abgelaufener Index wird abgelehnt, auch aus dem Zwischenspeicher |
-| `sequence` | darf für einen Signaturschlüssel oder eine Adresse nicht zurückgehen | abgelehnt (Rollback-Schutz) |
-| Mods in einem Index | höchstens **5.000**; höchstens **100** Versionen je Mod | abgelehnt |
-| Adresslänge | höchstens **2.048** Zeichen | abgelehnt |
-| Name | Indexname höchstens 64 Zeichen; Mod-Name höchstens 48; Beschreibung höchstens 2.000; höchstens 64 Autoren | abgelehnt |
-| Paket | im Index angegebene Größe, **1 Byte bis 512 MiB**; SHA-256 und Paket-Hash müssen stimmen | Installation abgelehnt |
-| Übertragung | nur HTTPS (ein `file://`-Index darf `file://`-Pakete nutzen); Verbindungs-Zeitlimit 30 s, mindestens 1 KiB/s über 60 s, insgesamt 1 Stunde | Download abgebrochen |
-| Nach dem Download | das Paket durchläuft alle oben genannten Paketregeln | abgelehnt |
 
 ## Anhalten
 

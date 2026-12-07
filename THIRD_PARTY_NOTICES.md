@@ -16,9 +16,6 @@ distributions. What each library is used for: [docs/building.md](docs/building.m
 | zstd | compressed debug sections (Linux, via libdwarf) | BSD-3-Clause | Linux |
 | libFLAC, libogg | CD music as FLAC (import and playback) | BSD-3-Clause | all packages |
 | libzip | mod packages | BSD-3-Clause (text below) | all packages |
-| libcurl | HTTPS downloads of the mod index (only on the player's click) | curl licence (MIT-style) | all packages |
-| libsodium | signature check (minisign, Ed25519) of the mod index | ISC | all packages |
-| OpenSSL | TLS for libcurl (Windows uses the system's schannel instead) | Apache-2.0 | Linux, macOS |
 | zlib | deflate | zlib (text below) | all packages |
 | Lua | mod scripts | MIT (text below) | all packages |
 | sol2 | Lua binding | MIT (text below) | all packages |

@@ -112,8 +112,7 @@ The game never stops because of a mod (owner decision D5). What happens when you
   running game's mods) and the installed mods of the mods folder (`mods.installed[n]`: id, version, package hash, on /
   excluded / error with the reason). The game writes it to `<user dir>/support/` and shows the folder (button *ORDNER
   OEFFNEN / OPEN FOLDER*). It holds no saved games. **Personal data:** file paths in the logs and reports can contain
-  the Windows user name, so the bundle's text files write the home folder as `~`; the logs also name the address of a
-  mod index you set on the Online page of the Mods window; crash dumps (`.dmp`, Windows) hold parts of the game's
+  the Windows user name, so the bundle's text files write the home folder as `~`; crash dumps (`.dmp`, Windows) hold parts of the game's
   memory and are copied as they are. The window says so too; look through the folder before you post it publicly.
 
 ## Lua 5.5: what changed from 5.4

@@ -85,31 +85,12 @@ Each package has a SHA-256 identity over its files: the files sorted by path, ea
 `<path>` NUL `<SHA-256 of its content in lower-case hex>` newline. A folder and a zip with the same files have the same
 hash; saves record it so a game can tell whether a mod has changed.
 
-## Mod index (online page)
+## Installing a mod
 
-OpenA4 can install and update mods from a **signed index** (`index.json` + a minisign signature + the zips, on any
-static web host (HTTPS) or a local folder (`file://`); design [`../design/mod-index.md`](../design/mod-index.md)).
-No index is built in and none is hosted by the project. In the game: System → Mods → **ONLINE**, switch **ONLINE: ON**,
-enter the index's **ADDRESS** (the URL of its `index.json`) and the publisher's **KEY** (the minisign public key,
-pasting the whole `.pub` file works), press **CHECK**, choose a mod and press **INSTALL** (also for updates). The game
-contacts the server only when you press CHECK or INSTALL; the server sees your IP address and which files were
-fetched, nothing else. An installed mod is off until you switch it on. An update deletes the zips of that mod with an
-**older** version (the details name them before you press INSTALL); zips with the same or a newer version and mod
-folders stay. Enter only keys and addresses you trust: whatever that key signs can be installed. To prepare and test
-an index:
-
-```
-openA4-cli mod index build path/to/zips --out path/to/zips/index.json [--base-url https://...] [--expires-days 30]
-minisign -S -m path/to/zips/index.json
-openA4-cli mod index verify path/to/zips/index.json --pubkey minisign.pub
-```
-
-`build` refuses every zip that `mod validate` rejects and writes the SHA-256, size and package hash of each zip.
-Every index expires (default 30 days, at most 365): sign a new one with a higher sequence before that. To bind the
-index to its address, sign it with `minisign -S -m index.json -t "file:index.json url:<the index URL>"`.
-`verify` checks the signature (with `--pubkey`, the minisign `.pub` file), the index and every local package it lists;
-`--skip-signature` checks only the index and the packages. The signature's trusted comment must name the index file
-(`file:index.json`, as minisign writes by default).
+Installing a mod means putting its zip (or its folder) into the **mods folder**: System -> Mods -> **FOLDER** opens it.
+There is no download button and no online index (ADR 0020); download the mod from wherever its author publishes it
+(a mod hosting site works the same way: download, put into the folder), then open System -> Mods. A new mod is off
+until you switch it on. To update, replace the zip with the newer version (remove the old zip).
 
 ## Several copies of the same mod
 

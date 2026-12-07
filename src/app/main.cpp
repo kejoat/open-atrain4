@@ -628,9 +628,7 @@ public:
                                 o.frames == 0 && o.bench_frames == 0,
                 .mods = std::move(mods),
                 .open_folder = [](const fs::path& folder) { return oa4::platform::open_folder(folder); },
-                .news_videos = !o.no_news_anims,
-                .clipboard_text = [] { return oa4::platform::clipboard_text(); },
-                .index_http = {}},
+                .news_videos = !o.no_news_anims},
                settings),
           composer_(data.art.get()) {}
 
