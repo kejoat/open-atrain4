@@ -180,7 +180,7 @@ used). Missing files are named in an error window and in the log; nothing is eve
   zoom is off in the Classic canvas, which keeps the original's view. **Wheel in a window** with a scrolling list
   (Patches, Spielregeln, Mods, Optionen) scrolls it like the arrows. The OS mouse cursor is hidden over the game canvas (the
   game draws its own, as the original does) and shown again outside it (window borders, bars around the canvas), when
-  the window loses focus, and over the F1 overlay. Left click = left button, right click = Esc/cancel, middle button
+  the window loses focus, and over the Ctrl+F1 overlay. Left click = left button, right click = Esc/cancel, middle button
   drags the map when *Ziehen* is on.
 - **Patches and Gameplay tweaks** (System menu → *Patches* and *Spielregeln / Gameplay tweaks*, roadmap M8.2,
   decision D2): two separate pages in the look of Optionen (#103, [`spec/ui.md`](spec/ui.md) 17.5): per rule a white
@@ -282,7 +282,7 @@ used). Missing files are named in an error window and in the log; nothing is eve
   keeps its fixed 640x480 canvas (the format is ignored). `--window` and headless runs keep their window size until the
   player picks a resolution.
 - Keys and mouse as in the original: right click = Esc, Alt-1..9 / Alt-S shortcuts, Right Shift + arrows scroll,
-  arrows move the cursor; F1 diagnostics overlay, F11 fullscreen. The mouse wheel zooms the map (remake extra, not
+  arrows move the cursor; F1 or H the key help (Modern), Ctrl+F1 diagnostics overlay, F11 fullscreen. The mouse wheel zooms the map (remake extra, not
   in the Classic canvas): half size, full size, then 2x and 3x magnification (`openA4.json` `extras.magnify` = the
   highest level, 1..3).
 - **Player data** (ADR 0012): `%APPDATA%\OpenA4` (Linux `~/.local/share/OpenA4`) with `saves/SAV01..SAV10`
@@ -602,7 +602,7 @@ from `AV.DAT`; `--view` and `--hour` override them.
 - **View options of the original** (also in the overlay): F5 half size (DISPLAY SET: WIDE), F8/F9 deepest visible
   level D down/up (cut and underground view), F6 the 180° view, F7 the mesh (grid) option.
 - **Remake extras** (`--extras`, F3, all off by default): smooth pixel scrolling (held keys), dragging with the middle
-  mouse button, edge scrolling and the mouse wheel (Shift + wheel: sideways). The ImGui overlay (F1) shows camera,
+  mouse button, edge scrolling and the mouse wheel (Shift + wheel: sideways). The ImGui overlay (Ctrl+F1) shows camera,
   clamp range, satellite marker, canvas, map view and frame rate and switches extras, the view options, the movement
   index, satellite stage, month, hour, day/night colours and the 12-hour clock.
 - Esc quits, F11 toggles fullscreen. `--shot` writes the first frame as PNG and `--window` sets the window size

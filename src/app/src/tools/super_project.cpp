@@ -19,6 +19,7 @@
 //    window's own figures stay the original's), and the ghost shows the line as after ACCEPT bought them.
 #include "oa4/sim/transport/super_project.hpp"
 
+#include <cctype>
 #include <exception>
 #include <memory>
 #include <optional>
@@ -28,6 +29,7 @@
 
 #include "../windows/factories.hpp"
 #include "ghost.hpp"
+#include "oa4/app/keymap.hpp"
 #include "oa4/app/session.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/render/satellite.hpp"
@@ -120,7 +122,9 @@ public:
             return Step::keep;  // the handler ignores all input in states 1 and 2
         }
         // SP.4 extra: R turns the direction like the other direction button.
-        const bool rotate = ctx.super_project_map() && (code == 'r' || code == 'R');
+        const auto turn = static_cast<std::uint16_t>(key_char(KeyAction::super_project_turn));
+        const bool rotate =
+            ctx.super_project_map() && (code == turn || code == static_cast<std::uint16_t>(std::toupper(turn)));
         if (code == kDirLeft || code == kDirRight || rotate) {
             const int flag = rotate ? 1 - record(ctx).flag : code - kDirLeft;
             const sim::cmd::Result r = ctx.issue(sim::cmd::SuperProjectPick{

@@ -37,6 +37,7 @@
 #include "oa4/app/game_art.hpp"
 #include "oa4/app/game_data.hpp"
 #include "oa4/app/hd_layers.hpp"
+#include "oa4/app/keymap.hpp"
 #include "oa4/app/mouse_confine.hpp"
 #include "oa4/app/pointer_input.hpp"
 #include "oa4/app/user_data.hpp"
@@ -120,8 +121,9 @@ void print_usage(std::FILE* stream) {
         "The game on your own original data: title screen, System menu (Neues Spiel, Spiel laden/sichern, Optionen,\n"
         "Spieltakt, Pause, Beenden, Extras), map screen with the simulation, bank and balance-sheet windows.\n"
         "Mouse and keys like the original (right click = Esc, Right Shift + arrows scroll, Alt-1..9 / Alt-S);\n"
-        "F1 diagnostics overlay, F11 fullscreen. In a map tool (not Classic): R / Shift+R variant, E / Q level\n"
-        "up / down, Ctrl held = remove, Shift held = build over (when that extra is on).\n"
+        "Modern: F1 or H lists every key (in-game help); Ctrl+F1 diagnostics overlay, F11 fullscreen. In a map\n"
+        "tool (not Classic): R / Shift+R variant, E / Q level up / down, Ctrl held = remove, Shift held = build\n"
+        "over (when that extra is on).\n"
         "\n"
         "options:\n"
         "  --data <folder>     imported data folder (<folder>/editions/<id>/files) or your game folder (with the\n"
@@ -146,8 +148,9 @@ void print_usage(std::FILE* stream) {
         "                      system, sales, report, subsidiaries, growth, stocks, bank, trains, build, project,\n"
         "                      options, bugfixes, tweaks, mods, info, speed, pause, new_game, load, save (the\n"
         "                      System menu's list windows, on the title or in a game), dual (split view on),\n"
-        "                      triple (Modern: three map views where they fit, #187), or a window of the window\n"
-        "                      registry by name (src/app/src/windows/registry.cpp, e.g. tool_rail)\n"
+        "                      triple (Modern: three map views where they fit, #187), help (the key help of\n"
+        "                      Modern), or a window of the window registry by name\n"
+        "                      (src/app/src/windows/registry.cpp, e.g. tool_rail)\n"
         "  --frames <n>        exit after n frames\n"
         "  --bench-frames <n>  run n frames (like --frames) and print the time per frame: average, 95th percentile\n"
         "                      and maximum of simulation, map drawing, UI, palette conversion and present\n"
@@ -320,7 +323,7 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
         } else if (take_option("--press", args, i, v, error)) {
             namespace c = oa4::app::code;
             namespace sm = oa4::ui::system_menu;
-            constexpr std::array<std::pair<std::string_view, std::uint16_t>, 22> kNames{
+            constexpr std::array<std::pair<std::string_view, std::uint16_t>, 23> kNames{
                 {{"system", c::system},
                  {"sales", c::sales},
                  {"report", c::report},
@@ -342,7 +345,8 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
                  {"new_game", sm::new_game},
                  {"load", sm::load_game},
                  {"save", sm::save_game},
-                 {"dual", oa4::app::panel::dual_on}}};
+                 {"dual", oa4::app::panel::dual_on},
+                 {"help", c::help}}};
             const auto it =
                 std::ranges::find(kNames, std::string_view{v}, &std::pair<std::string_view, std::uint16_t>::first);
             if (v == "triple") {
@@ -1078,7 +1082,6 @@ private:
     }
 
     void handle_key(const oa4::platform::KeyEvent& key, oa4::platform::Window& window) {
-        constexpr oa4::platform::Keycode kF1 = 0x4000003A;
         if (key.scancode == oa4::viewer::kScancodeLeftCtrl || key.scancode == oa4::viewer::kScancodeRightCtrl) {
             // Only the held state is new (#120); the key goes on to the game as before (Ctrl-S and the like).
             (key.scancode == oa4::viewer::kScancodeLeftCtrl ? ctrl_left_ : ctrl_right_) = key.down;
@@ -1107,16 +1110,17 @@ private:
         if (!key.down) {
             return;
         }
-        if (key.keycode == oa4::platform::keys::f11) {
+        // The executable's own keys come from the key table too (keymap.hpp); F1 and H go on to the app (the help).
+        if (oa4::app::key_matches(oa4::app::KeyAction::fullscreen, input)) {
             app_.toggle_fullscreen();  // stored; sync_display switches the window in the next frame
             return;
         }
-        if (key.keycode == kF1) {
+        if (oa4::app::key_matches(oa4::app::KeyAction::diagnostics, input)) {
             overlay_ = !overlay_;
             return;
         }
         if (!window.ui_wants_keyboard()) {
-            app_.input().key(input);
+            app_.key(input);
         }
     }
 
@@ -1133,7 +1137,7 @@ private:
 
     void draw_overlay(const oa4::platform::FramePacer& pacer) {
         ImGui::SetNextWindowPos(ImVec2(8, 8), ImGuiCond_FirstUseEver);
-        ImGui::Begin("OpenA4 (F1)", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+        ImGui::Begin("OpenA4 (Ctrl+F1)", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
         ImGui::Text("%s", std::string{oa4::version_string()}.c_str());
         ImGui::Text("%.1f fps, canvas %d x %d, scale %d", pacer.fps(), where_.logical.w, where_.logical.h,
                     where_.scale);

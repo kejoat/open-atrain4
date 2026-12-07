@@ -3,7 +3,7 @@
 // cursor must be hidden while the pointer is in the game window, or the player sees two. That includes the bars next
 // to a 4:3 canvas (the title on a widescreen window): in Modern the game pointer moves over the bars too (#150,
 // render/pointer_overlay.hpp), and a second, system pointer there looked like a bug (#94). It is shown wherever the
-// game's cursor is not drawn: outside the window, other windows' focus, and over Dear ImGui overlays (F1, the map
+// game's cursor is not drawn: outside the window, other windows' focus, and over Dear ImGui overlays (Ctrl+F1, the map
 // editor), which use the OS cursor.
 namespace oa4::app {
 

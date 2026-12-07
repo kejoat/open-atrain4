@@ -73,6 +73,12 @@ ui::KeyInput translate_key(const platform::KeyEvent& k, bool shift_left, bool sh
         case platform::keys::enter:
             out.key = Key::enter;
             break;
+        case platform::keys::f1:
+            out.key = Key::f1;
+            break;
+        case platform::keys::f11:
+            out.key = Key::f11;
+            break;
         case 0x08:
             out.key = Key::backspace;
             break;

@@ -51,6 +51,8 @@ openA4_add_module(app
         src/picture_job.cpp
         src/pointer_input.cpp
         src/hd_layers.cpp
+        src/help_window.cpp
+        src/keymap.cpp
         src/rule_page.cpp
         src/rule_window.cpp
         src/session.cpp

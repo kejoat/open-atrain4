@@ -46,7 +46,9 @@ enum class Key : std::uint8_t {
     end,
     page_up,
     page_down,
-    other,  // function keys etc.: no effect
+    f1,     // remake keys (the in-game help, the diagnostics overlay; app/keymap.hpp): no effect in the poll
+    f11,    // full screen (handled by the executable)
+    other,  // other function keys etc.: no effect
 };
 
 struct KeyInput {

@@ -3,11 +3,13 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cstdlib>
 #include <exception>
 #include <limits>
 
 #include "../windows/factories.hpp"
+#include "oa4/app/keymap.hpp"
 #include "oa4/core/log.hpp"
 #include "oa4/render/picking.hpp"
 #include "oa4/ui/desktop.hpp"
@@ -213,10 +215,13 @@ Step MapToolWindow::open(WindowContext& ctx) {
 }
 
 Step MapToolWindow::on_event(WindowContext& ctx, std::uint16_t code) {
-    if ((code == 'r' || code == 'R') && ctx.modern_ui()) {
-        // #115: R / Shift+R cycle the variants (no key of the original; the ghost follows at once).
-        if (!pressed_ && !button_held_ && cycle_variant(ctx, code == 'R' ? -1 : 1)) {
-            OA4_LOG_DEBUG("app", "tool {}: variant cycled {}", tool_, code == 'R' ? -1 : 1);
+    // #115: R / Shift+R cycle the variants (no key of the original; the ghost follows at once). The poll reports
+    // Shift + the key as its upper case.
+    const auto next = static_cast<std::uint16_t>(key_char(KeyAction::tool_variant));
+    const auto back = static_cast<std::uint16_t>(std::toupper(next));
+    if ((code == next || code == back) && ctx.modern_ui()) {
+        if (!pressed_ && !button_held_ && cycle_variant(ctx, code == back ? -1 : 1)) {
+            OA4_LOG_DEBUG("app", "tool {}: variant cycled {}", tool_, code == back ? -1 : 1);
         }
         return Step::keep;
     }

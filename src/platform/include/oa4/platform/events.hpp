@@ -16,6 +16,7 @@ namespace keys {
 inline constexpr Keycode escape = 0x1B;
 inline constexpr Keycode enter = 0x0D;
 inline constexpr Keycode space = 0x20;
+inline constexpr Keycode f1 = 0x4000003A;
 inline constexpr Keycode f11 = 0x40000044;
 inline constexpr Keycode plus = 0x2B;    // '+' (own key on e.g. German layouts)
 inline constexpr Keycode equals = 0x3D;  // '=' (Ctrl+'=' is Ctrl+Plus on US layouts)

@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "oa4/app/keymap.hpp"
 #include "oa4/app/news_notices.hpp"
 #include "oa4/app/support_bundle.hpp"
 #include "oa4/app/windows/options_layout.hpp"
@@ -635,7 +636,7 @@ ui::InputRouter& GameApp::input() {
 }
 
 bool GameApp::modal_open() const noexcept {
-    return flow_.active() || windows_.is_open() || game_windows_.modal_open() || !notices_.empty() ||
+    return help_.is_open() || flow_.active() || windows_.is_open() || game_windows_.modal_open() || !notices_.empty() ||
            picture_show_.is_open() || !mod_dialogs_.empty();
 }
 
@@ -701,6 +702,7 @@ void GameApp::rebuild_desktop() {
         shown_mod_dialog_.reset();
     }
     windows_ = WindowHost{};
+    help_.drop();
     game_windows_.drop();
     view_cut_ = 0;
     reset_flow();
@@ -763,6 +765,7 @@ void GameApp::enter_title_screen() {
         return;
     }
     windows_ = WindowHost{};
+    help_.drop();
     game_windows_.drop();
     view_cut_ = 0;
     mod_dialogs_.clear();  // the ui scripts belong to the game that ended
@@ -1039,7 +1042,10 @@ void GameApp::press(std::uint16_t event_code) {
     if (screen_ == Screen::map && full_redraw_) {
         draw_full_map_screen();
     }
-    if (event_code == code::rule_info) {  // screenshots: the Patches page with its first fix pinned in the legend
+    if (event_code == code::help) {
+        static_cast<void>(open_help());
+    } else if (event_code == code::rule_info) {
+        // Screenshots: the Patches page with its first fix pinned in the legend.
         open_rules(RuleMode::fixes);
         if (rules_window_) {
             rules_window_->pin(1);
@@ -1061,6 +1067,33 @@ void GameApp::press(std::uint16_t event_code) {
             dispatch(event_code);
         }
     }
+}
+
+void GameApp::key(const ui::KeyInput& key) {
+    // H types a letter into a name, so there only F1 opens the help (the mods' number fields take digits only).
+    const bool typing = game_windows_.top_name() == "text_input";
+    if (!help_.is_open() && !settings_.extras.classic_canvas && key_matches(KeyAction::help, key) &&
+        (key.key == ui::Key::f1 || !typing) && open_help()) {
+        return;
+    }
+    input().key(key);
+}
+
+bool GameApp::open_help() {
+    if (!desk_ || settings_.extras.classic_canvas || video_ || form_ || picture_show_.is_open()) {
+        OA4_LOG_DEBUG("app", "help not opened (classic {}, video {}, picture show {})", settings_.extras.classic_canvas,
+                      video_ != nullptr || form_ != nullptr, picture_show_.is_open());
+        return false;
+    }
+    if (help_.is_open()) {
+        return true;
+    }
+    // The map screen's layout exists only after its first full redraw (as for press()).
+    if (screen_ == Screen::map && full_redraw_) {
+        draw_full_map_screen();
+    }
+    armed_tool_ = 0;
+    return help_.open(*desk_, language());
 }
 
 void GameApp::set_speed(int speed) {
@@ -1511,6 +1544,10 @@ void GameApp::frame_inner(std::int64_t elapsed_us, bool mouse_inside) {
     update_screen_area();
     if (video_ || form_) {
         update_video(elapsed_us);
+        return;
+    }
+    if (help_.is_open()) {
+        help_.update(*desk_);  // the help takes every input; nothing else runs meanwhile
         return;
     }
     if (const Language menu = language(); res_.art != nullptr && text_language_ != menu) {
@@ -2502,6 +2539,9 @@ void GameApp::apply_scroll_options() {
 }
 
 void GameApp::scroll_key_held(render::ScrollDir dir, bool held) {
+    if (held && help_.is_open()) {
+        return;  // the arrows scroll the help; a release still reaches the scroller
+    }
     scroller_.set_key_held(dir, held);
 }
 
@@ -2511,6 +2551,12 @@ void GameApp::release_scroll_keys() {
 
 void GameApp::wheel(float dx, float dy, bool shift, render::Point at) {
     if (!desk_) {
+        return;
+    }
+    if (help_.is_open()) {
+        if (const int notches = ui::take_wheel_notches(modal_rest_, dy); notches != 0) {
+            help_.wheel(*desk_, notches);
+        }
         return;
     }
     // A window with a scrolling list takes the wheel first (also on the title screen: Patches, Mods, the

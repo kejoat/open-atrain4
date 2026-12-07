@@ -2789,6 +2789,29 @@ r 2000 + 3 r (heading), + 1 (EIN or the value field), + 2 (AUS); 1032 ALLES AUS,
 info box per row is gone (its texts are the legend's). **Value fields** (issue #104): a click starts typing digits
 (Backspace deletes); **Enter** or a click elsewhere keeps the value, clamped to the option's range with a note at the
 top of the legend when it was outside; **Esc** leaves the field with the old value (a second Esc closes the page).
+### 17.6 Remake: the key help (issue #211, Modern only) *(remake; owner request 2026-12-07)*
+
+**F1**, or **H** when no name is being typed (the text input window, ui.md 8.3), opens a help window over whatever is
+on the screen: the title menu, the map screen, an open window or tool. It is the remake's window look (section 17,
+`app_window.hpp`): frame, white title bar TASTEN / KEYS, 616 pixels wide, centred, as tall as its lines need and at
+most the canvas less 32 rows. Under it, per topic (KARTE UND ANSICHT, WERKZEUGE UND BAUEN, MENÜS UND FENSTER,
+SPIELTEMPO, MODERN-EXTRAS) a heading centred between two grey rules like the rule pages' groups, then one row per
+binding: its keys (ASC16L, 20 columns) and what they do (49 columns, at most two lines). Below a rule: two hint lines
+(ASC08S) and OK. A list taller than the window scrolls by line like the other list windows: the wheel, the arrow
+keys, Page Up / Page Down (a page), Home / End and the scroll column (`ui::draw_scroll_column`). **Esc**, **Delete**, a
+right click, **F1**, **H** or OK close it and restore the pixels under it (background id 2211). While it is open the
+game stands still and nothing else gets input. Classic passes F1 and H on unchanged (neither does anything there); a
+video, the identification form and the news picture show keep the help shut. `--press help` opens it for screenshots.
+
+**One table** (`app/keymap.hpp`): every binding of the game, original and remake, with its keys and description in
+German and English, its topic, the context it acts in and whether it is Modern only, plus machine-readable chords.
+The help lists it; the executable's F11 and Ctrl+F1 (the diagnostics overlay, which F1 opened before #211), the help
+keys and the tools' R keys are matched through it (`key_matches`, `key_char`); `tests/app/keymap_test.cpp` checks that
+the input router's Alt / Ctrl / Shift keys, the cursor keys and the rule pages' keys are exactly the table's, that no
+two bindings share a key where both act (H was free: no key of the original or the remake used it), and that every
+text fits the help's columns in both languages. Bindings of branches not merged yet are in the table with a
+`Pending:` comment.
+
 ## 18. Sound and music triggers **[new 2026-12-05]** *(code)*
 
 ### 18.1 Digital sounds (`voice_play` `1000:0190`, only with digital sound on, `DS:0x255E`)

@@ -7462,7 +7462,27 @@ std::vector<std::uint8_t> bottom_rows(app::GameApp& a) {
         }
     }
     return out;
-}
+    // A new game on the 800 x 600 map screen with the pointer hidden (pixel comparisons).
+    void start_map(app::GameApp & a) {
+        a.set_canvas({640, 480});
+        click(a, menu_item(0));
+        REQUIRE(a.list_open());
+        click(a, {240 + 70, 32 + 30});
+        REQUIRE(a.screen() == app::Screen::map);
+        a.set_canvas({800, 600});
+        a.frame(0);
+        REQUIRE_FALSE(a.modal_open());
+        a.desktop()->hide_cursor();
+    }
+
+    std::vector<std::uint8_t> canvas_pixels(app::GameApp & a) {
+        return {a.framebuffer().pixels().begin(), a.framebuffer().pixels().end()};
+    }
+
+    void press_key(app::GameApp & a, const ui::KeyInput& k) {
+        a.key(k);
+        a.frame(0);
+    }
 
 }  // namespace
 
@@ -7664,4 +7684,116 @@ TEST_CASE("land tool: two clicks on a free and on an owned lot keep the Umsatz b
         click(a, lot, ui::Button::right);  // Esc ends the tool
         CHECK(a.game_windows().back() == "sales_bar");
     }
-}
+    TEST_CASE("help (#211): F1 and H open the key help over the map screen, it scrolls and closes as it came",
+              "[app][help]") {
+        Fixture fx;
+        app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+        start_map(a);
+        const std::vector<std::uint8_t> before = canvas_pixels(a);
+        const std::uint64_t ticks = a.session()->ticks();
+
+        press_key(a, {.key = ui::Key::f1});
+        REQUIRE(a.help().is_open());
+        CHECK(a.modal_open());
+        const render::Rect r = a.help().rect();
+        CHECK(r.w == app::HelpWindow::kWidth);
+        CHECK(r.x == (800 - r.w) / 2);
+        CHECK(r.y + r.h <= 600 - 16);
+        CHECK(canvas_pixels(a) != before);
+        a.frame(1'000'000);  // the game stands still while the help is open
+        CHECK(a.session()->ticks() == ticks);
+
+        // More lines than fit 600 rows: wheel, arrows, Page Down, End and Home scroll by line.
+        REQUIRE(a.help().scrolls());
+        press_key(a, {.key = ui::Key::down});
+        CHECK(a.help().top() == 1);
+        a.wheel(0, -2, false, {r.x + 100, r.y + 100});
+        CHECK(a.help().top() == 3);
+        press_key(a, {.key = ui::Key::up});
+        CHECK(a.help().top() == 2);
+        press_key(a, {.key = ui::Key::page_down});
+        CHECK(a.help().top() == 2 + a.help().visible() - 1);
+        press_key(a, {.key = ui::Key::end});
+        CHECK(a.help().top() == a.help().line_count() - a.help().visible());
+        press_key(a, {.key = ui::Key::home});
+        CHECK(a.help().top() == 0);
+        // Other keys do nothing, also the game's own (Alt-S opens no System menu under it).
+        press_key(a, {.key = ui::Key::character, .ch = 's', .alt = true});
+        CHECK(a.help().is_open());
+        CHECK_FALSE(a.menu_open());
+
+        // F1 closes it; the screen is as before.
+        press_key(a, {.key = ui::Key::f1});
+        CHECK_FALSE(a.help().is_open());
+        CHECK(canvas_pixels(a) == before);
+        CHECK_FALSE(a.modal_open());
+
+        // H opens it, H, Esc, Delete, OK and a right click close it.
+        press_key(a, {.key = ui::Key::character, .ch = 'h'});
+        REQUIRE(a.help().is_open());
+        press_key(a, {.key = ui::Key::character, .ch = 'h'});
+        CHECK_FALSE(a.help().is_open());
+        CHECK(canvas_pixels(a) == before);
+        for (const ui::Key k : {ui::Key::escape, ui::Key::del}) {
+            press_key(a, {.key = ui::Key::character, .ch = 'h'});
+            REQUIRE(a.help().is_open());
+            press_key(a, {.key = k});
+            CHECK_FALSE(a.help().is_open());
+            CHECK(canvas_pixels(a) == before);
+        }
+        press_key(a, {.key = ui::Key::f1});
+        REQUIRE(a.help().is_open());
+        click(a, {a.help().rect().x + a.help().rect().w - 40, a.help().rect().y + a.help().rect().h - 20});  // OK
+        CHECK_FALSE(a.help().is_open());
+        press_key(a, {.key = ui::Key::f1});
+        REQUIRE(a.help().is_open());
+        click(a, {a.help().rect().x + 200, a.help().rect().y + 100}, ui::Button::right);
+        CHECK_FALSE(a.help().is_open());
+
+        // Ctrl+H and Shift+H are no help keys; the game ticks on.
+        press_key(a, {.key = ui::Key::character, .ch = 'h', .ctrl = true});
+        press_key(a, {.key = ui::Key::character, .ch = 'h', .shift_left = true});
+        CHECK_FALSE(a.help().is_open());
+        a.frame(1'000'000);
+        CHECK(a.session()->ticks() > ticks);
+    }
+
+    TEST_CASE("help (#211): opens over the title menu and over an open window, in the menu language", "[app][help]") {
+        Fixture fx;
+        app::GameApp a(fx.resources(), fx.config(), app::Settings{});
+        a.set_canvas({640, 480});
+        REQUIRE(a.menu_open());
+        press_key(a, {.key = ui::Key::character, .ch = 'h'});
+        REQUIRE(a.help().is_open());
+        CHECK(a.help().rect().h <= 480 - 32);
+        press_key(a, {.key = ui::Key::escape});
+        CHECK_FALSE(a.help().is_open());
+        CHECK(a.menu_open());  // Esc went to the help, not to the menu under it
+        // Over a game window (the Bericht) with F1; closing the help leaves the window open.
+        start_map(a);
+        REQUIRE(a.open_game_window("report"));
+        a.frame(0);
+        press_key(a, {.key = ui::Key::f1});
+        REQUIRE(a.help().is_open());
+        press_key(a, {.key = ui::Key::f1});
+        CHECK_FALSE(a.help().is_open());
+        CHECK(a.window_name() == "report");
+    }
+
+    TEST_CASE("help (#211): Classic ignores F1 and H", "[app][help]") {
+        Fixture fx;
+        app::Settings classic;
+        classic.extras.classic_canvas = true;
+        app::GameApp a(fx.resources(), fx.config(), classic);
+        a.set_canvas({640, 480});
+        click(a, menu_item(0));
+        REQUIRE(a.list_open());
+        click(a, {240 + 70, 32 + 30});
+        REQUIRE(a.screen() == app::Screen::map);
+        a.frame(0);
+        press_key(a, {.key = ui::Key::f1});
+        press_key(a, {.key = ui::Key::character, .ch = 'h'});
+        CHECK_FALSE(a.help().is_open());
+        CHECK_FALSE(a.modal_open());
+        CHECK_FALSE(a.open_help());
+    }

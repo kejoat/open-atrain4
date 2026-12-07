@@ -28,6 +28,7 @@
 #include "oa4/app/game_data.hpp"
 #include "oa4/app/game_mods.hpp"
 #include "oa4/app/hd_layers.hpp"
+#include "oa4/app/help_window.hpp"
 #include "oa4/app/mod_dialog.hpp"
 #include "oa4/app/mods_page.hpp"
 #include "oa4/app/original_texts.hpp"
@@ -158,6 +159,7 @@ inline constexpr std::uint16_t map_view = 0xA0;
 inline constexpr std::uint16_t tool_first = 0x100;  // + k: tool k of the left sub-menus (ui.md 9, 16)
 inline constexpr std::uint16_t tool_last = 0x11B;   // tool 27, the remake's demolish tool (#81, Modern only)
 inline constexpr std::uint16_t rule_info = 0x1F2;   // the Patches page with an info box open (--press)
+inline constexpr std::uint16_t help = 0x1F3;        // the in-game help (--press, Modern only)
 }  // namespace code
 
 class AppWindowContext;
@@ -197,6 +199,14 @@ public:
     [[nodiscard]] ui::Desktop* desktop() noexcept { return desk_.get(); }
     // Input of the current screen (keys, mouse position and buttons in canvas pixels).
     [[nodiscard]] ui::InputRouter& input();
+
+    // A key of the executable (after its own keys F11 and Ctrl+F1): Modern opens the help on F1, or on H when no name
+    // is being typed (keymap.hpp, issue #211); everything else goes to input(). Classic passes every key on.
+    void key(const ui::KeyInput& key);
+    // Opens the in-game help over whatever is on the screen (F1 / H, --press help). False in Classic, while a video,
+    // the identification form or a picture show is up, or when it could not open.
+    bool open_help();
+    [[nodiscard]] const HelpWindow& help() const noexcept { return help_; }
 
     // Remake scroll extras (all off by default): forwarded to the map scroller.
     void scroll_key_held(render::ScrollDir dir, bool held);
@@ -706,6 +716,7 @@ private:
     ui::TitleFlow flow_;
     std::unique_ptr<ModsPage> mods_page_;
     WindowHost windows_;
+    HelpWindow help_;  // the in-game help over everything (#211)
     WindowManager game_windows_;
     SystemUiState system_state_;  // options of the System-menu windows without a remake feature yet, the pause program
     std::unique_ptr<AppWindowContext> window_ctx_;
