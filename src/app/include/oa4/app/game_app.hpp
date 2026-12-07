@@ -122,6 +122,8 @@ struct AppConfig {
     // `intro_videos` the intro before the first title screen (both off in tests and headless runs).
     bool videos = false;
     bool intro_videos = false;
+    // --skip-registration: the launcher's identification form (ACCRED) is left out, in Modern and Classic.
+    bool skip_registration = false;
     // Installed mods (M8.10): new games use them, loads compare with them. nullptr = no mods.
     std::shared_ptr<const GameMods> mods{};
     // "Open mods folder" of the mod manager (the executable passes platform::open_folder); empty = not available.

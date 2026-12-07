@@ -2018,6 +2018,10 @@ bool GameApp::advance_stage() {
             video_ = std::make_unique<VideoPlayer>(std::move(lists));
             return true;
         }
+        if (config_.skip_registration) {
+            OA4_LOG_INFO("app", "identification form (ACCRED) skipped: --skip-registration");
+            continue;
+        }
         // ACCRED.EXE: the identification form (data of the CD editions; skipped without them).
         std::optional<AccredAssets> assets = load_accred_assets(res_.find_media);
         if (!assets) {

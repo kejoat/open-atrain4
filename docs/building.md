@@ -98,7 +98,7 @@ silently. `--headless` needs no display at all.
 
 ```text
 openA4 [--data <folder>] [--user-dir <dir>] [--new-game <map> | --load <slot>] [--speed 0..80] [--fullscreen] [--classic]
-       [--no-intro] [--no-videos] [--no-news-anims]
+       [--no-intro] [--skip-registration] [--no-videos] [--no-news-anims]
 openA4 --import <image|drive|folder> [--import ...] [--no-audio]
 openA4 --version
 ```
@@ -118,7 +118,7 @@ used). Missing files are named in an error window and in the log; nothing is eve
   a game end, as 640x480 "Video On Line" desktop videos (320x200 ones stretched to the 4:3 screen). The menu
   language picks the German dub or the English original voices. Esc (or right click) skips the rest of a list, Space,
   Enter, S or a left click one video. The sound follows the effects volume. No intro with `--new-game`, `--load`,
-  `--frames` or `--headless`; `--no-videos` turns all videos off (this run); Optionen > VIDEOS / VIDEOS (`"mux_videos": false` in `openA4.json`, on by default, ignored in Classic) does it for good. Floppy editions have no videos. Optionen > MAUS IM FENSTER / MOUSE IN WINDOW (`"mouse_confine": true`, off by default, Classic too) keeps the pointer inside the window; Ctrl+Alt, focus loss and open dialogs release it.
+  `--frames` or `--headless`; `--skip-registration` leaves out the registration form (ACCRED) between the two intro video lists, in Modern and Classic (without it Classic stays exact); `--no-videos` turns all videos off (this run); Optionen > VIDEOS / VIDEOS (`"mux_videos": false` in `openA4.json`, on by default, ignored in Classic) does it for good. Floppy editions have no videos. Optionen > MAUS IM FENSTER / MOUSE IN WINDOW (`"mouse_confine": true`, off by default, Classic too) keeps the pointer inside the window; Ctrl+Alt, focus loss and open dialogs release it.
 - **Title and System menu** like the original (owner decision 2026-12-05): Neues Spiel (the maps of the data folder),
   Spiel laden / Spiel sichern (ten slots), Optionen, then the remake's entries *Patches* (the same word in German and English),
   *Spielregeln / Gameplay tweaks* and *Mods*, then Spielinfo (map, date and the **modified rules** marker; its buttons

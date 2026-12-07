@@ -156,6 +156,7 @@ void print_usage(std::FILE* stream) {
         "  --classic           the map screen in the fixed Classic 640x480 canvas (this run; the title menu's\n"
         "                      KLASSISCH / CLASSIC starts the game again this way)\n"
         "  --no-intro          do not play the intro videos (this run)\n"
+        "  --skip-registration skip the registration form (ACCRED) after the first intro video list, also in Classic\n"
         "  --no-videos         do not play the CD's videos (intro, win/lose); Esc skips a list, Space a video\n"
         "  --no-news-anims     news show only the newspaper, no RE_*.FLC animation (the original's /NV, this run)\n"
         "  --headless          dummy video/audio drivers and software rendering (CI, no display); frames advance\n"
@@ -177,8 +178,9 @@ struct Options {
     fs::path data;
     std::vector<fs::path> import_sources;  // --import: unattended import, then exit
     bool no_audio = false;
-    bool no_videos = false;  // --no-videos: neither the intro nor the win/lose videos
-    bool no_intro = false;   // --no-intro, or back on the title from the map editor: the intro has played already
+    bool no_videos = false;          // --no-videos: neither the intro nor the win/lose videos
+    bool skip_registration = false;  // --skip-registration
+    bool no_intro = false;  // --no-intro, or back on the title from the map editor: the intro has played already
     bool editor = false;
     fs::path editor_folder;
     fs::path save_as;
@@ -256,6 +258,8 @@ std::optional<int> parse(std::span<const std::string_view> args, Options& o) {
             o.no_videos = true;
         } else if (arg == "--classic") {
             o.classic = true;
+        } else if (arg == "--skip-registration") {
+            o.skip_registration = true;
         } else if (arg == "--no-intro") {
             o.no_intro = true;
         } else if (arg == "--no-news-anims") {
@@ -696,6 +700,7 @@ public:
                 // The intro only on a plain start: not with a direct start, screenshot or benchmark run.
                 .intro_videos = !o.headless && !o.no_videos && !o.no_intro && o.new_game.empty() && o.load_slot == 0 &&
                                 o.frames == 0 && o.bench_frames == 0,
+                .skip_registration = o.skip_registration,
                 .mods = std::move(mods),
                 .open_folder = [](const fs::path& folder) { return oa4::platform::open_folder(folder); },
                 .news_videos = !o.no_news_anims},

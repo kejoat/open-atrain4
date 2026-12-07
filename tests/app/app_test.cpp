@@ -5886,6 +5886,55 @@ std::uint8_t accred_sprite(int, int) {
 
 }  // namespace
 
+TEST_CASE("intro: --skip-registration leaves out the identification form, also in Classic", "[app][video][accred]") {
+    namespace mx = oa4::test::mux;
+    namespace acc = oa4::test::accred;
+    Fixture fx;
+    const fs::path media = temp_dir("media-accred-skip");
+    const auto video = [](std::uint8_t colour) {
+        mx::Bytes b;
+        mx::chunk(b, formats::mux_chunk::palette, mx::Bytes(768, 0xFC));
+        mx::chunk(b, formats::mux_chunk::frame,
+                  mx::frame_record(0, mx::encode(mx::Bytes(640U * 480U, colour), nullptr), false));
+        return mx::mux_file(640, 480, {b, mx::end_block()});
+    };
+    const auto write = [&](const char* name, const mx::Bytes& bytes) {
+        std::ofstream out(media / name, std::ios::binary);
+        out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    };
+    const auto text = [](std::string_view t) { return mx::Bytes(t.begin(), t.end()); };
+    write("MUXS1.CFG", text("a.mux\r\n"));
+    write("MUXS2HP.CFG", text("b.mux\r\n"));
+    write("A.MUX", video(33));
+    write("B.MUX", video(44));
+    write("ACCRED.LBM", acc::lbm_file(accred_picture));
+    write("SWITCH.VSC", acc::vsc_file({{20, 90, accred_sprite}, {20, 90, accred_sprite}, {64, 100, accred_sprite}}));
+    write("ACCRED.EXE", acc::exe_with_font(200));
+    for (const bool skip : {false, true}) {
+        INFO("skip " << skip);
+        app::AppResources res = fx.resources();
+        res.find_media = [media](std::string_view name) -> std::optional<fs::path> {
+            const fs::path p = media / std::string(name);
+            return fs::exists(p) ? std::optional<fs::path>(p) : std::nullopt;
+        };
+        app::AppConfig cfg = fx.config();
+        cfg.intro_videos = true;
+        cfg.skip_registration = skip;
+        app::Settings classic;
+        classic.extras.classic_canvas = true;
+        app::GameApp a(res, cfg, classic);
+        a.set_canvas({640, 480});
+        a.frame(0);
+        CHECK(a.framebuffer().at({100, 100}) == 33);
+        a.input().key({.key = ui::Key::escape});
+        a.frame(0);  // MUXS1 skipped
+        REQUIRE(a.video_playing());
+        a.frame(0);
+        // Without the flag the form (colour 7) follows, with it the second list (44) starts at once.
+        CHECK(a.framebuffer().at({100, 100}) == (skip ? 44 : 7));
+    }
+}
+
 TEST_CASE("intro: the identification form runs between the two video lists and ends with OK", "[app][video][accred]") {
     namespace mx = oa4::test::mux;
     namespace acc = oa4::test::accred;
