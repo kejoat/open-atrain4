@@ -434,8 +434,8 @@ directly.
   category and "inherits", so the numbers drift with no player input (capture: EIGEN 2171 → 2168; oracle: 6 APR 7:00
   cell (78, 98) 0x00 → 0xBD gives EIGEN +1). No land is lost and no assets change *(mechanism verified: oracle; the exact
   cells of the capture session not reproducible, its clock was pinned: hypothesis)*. Remake: `sim::city::land_counts`
-  (`trading.cpp`) has the scenario-5 rule; `sim::city::land_overview` (`buildings.cpp`, BAULAND window) lacks it and
-  should reuse `land_counts`. Player-facing text must not describe EIGEN as "land owned".
+  (`trading.cpp`) with the scenario-5 rule; `sim::city::land_overview` (`buildings.cpp`, BAULAND window) and the
+  Filialen window both use it. Player-facing text must not describe EIGEN as "land owned".
   **Exact rule** *(verified: oracle `test_landstats.py`, 12 runs on Berlin, Seattle, Wien incl. scrambled sprites and
   scenario 5)*: the whole map, each cell once (sum 16,384), at the ground level: corners not all equal = HÜGEL; flat
   with sprite 0xFF = the class of the previous cell (scan order y outer, x inner; the class starts as EIGEN); flat with

@@ -645,8 +645,17 @@ limit), output to `outbox\`. Pitfalls found while building it:
 
 ## Open points / ideas
 
-- Field-level layout of the `AT/AS/SB` records (see `docs/spec/formats/saves.md`).
-- Map viewer from `MB/MH/MR` + `TILE.DAT` sprite ids (M3).
-- Loans: verify that zeroing DGROUP `0x13B4` is enough (the loan list in the bank window may be separate).
-- More patches: cheaper buildings/vehicles, higher loan limit, no cash cap.
-- The floppy `_.exe` (English) could be run as a second, English installation.
+State of the reverse engineering (audit 2026-12-07): every main-loop step is identified and modelled, all 12 maps run
+identical to the original's code for 5 game years without player input, and all 149 news ids match. The full list of
+known gaps is `docs/roadmap/parity-1.0.md` (sections 3, 4, 6); the open work items are:
+
+- Lock-step round 4 on current main with the airport planes (#219) and a lock-step **with player actions** (buses,
+  junctions, Super Project trains, two-level stock; #221).
+- Small rules read from the code but never run (Börse `@` key, report signedness, fast-forward command, end code
+  `DS:0x0FA6`, follow centring, message-box click, save overwrite prompt; #225).
+- Meaning of some AV words and AT/AS/SB bytes (`docs/spec/formats/saves.md` "Open questions"); they round-trip
+  byte-exact, so no gameplay depends on the names.
+- The English floppy `_.exe` / US CD as a second installation: #174.
+
+Done since the first list: record layouts (saves.md, transport.md), the map renderer (M3), loans (`0x13B4` is the sum
+of the five slots, economy.md), rule patches (the remake's `fix.*` options).

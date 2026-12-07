@@ -2,8 +2,9 @@
 
 Milestone M10 ends when this list is closed ([`../plan.md`](../plan.md) section 7). It collects, from the specs and
 the verification records, **every known difference** between the remake's Classic mode and the original, every open
-*hypothesis* that can change gameplay, and how each area was verified. Compiled 2026-12-06 from `main` 9e04cac;
-details stay in the linked spec sections (this list only points to them).
+*hypothesis* that can change gameplay, and how each area was verified. Compiled 2026-12-06 from `main` 9e04cac,
+**audited 2026-12-07 against the closed issues and `main` 0905a10**; details stay in the linked spec sections (this
+list only points to them).
 
 **Classic mode** here means: vanilla rules (no mods, no rule options, every remake extra off), the Classic 640×480
 canvas, the German CD data. The target is ADR [0009](../decisions/0009-fidelity-and-clean-room.md): simulation
@@ -23,9 +24,11 @@ difference that stays.
 | Single routines | Unicorn oracle, random inputs against the original's machine code | tax, number printer, land, construction tools (8,958 + 12,909 cases on 12 maps), demand (3000/3000), bank, trading, cell setter, … | the *verified: oracle* marks in [`../spec/`](../spec/) |
 | Transport | lock-step against the oracle | 30 days × 7 maps identical | [`../spec/transport.md`](../spec/transport.md) |
 | City and market (M7) | lock-step, then the C++ remake without alignments | every `random_range` call and the daily state identical for 400 days on Como and Berlin | [`../spec/city-and-market.md`](../spec/city-and-market.md) 11 |
-| Whole game session | long parity run: `openA4 --headless --new-game` against the original's first new game in the oracle, full state compared every day | 12 maps up to 5 years (2026-12-06, f1a8844): Berlin, Göteborg 5 years and Como to its bankruptcy identical apart from D1–D5 below; ships verified afterwards for 400 days on Wien, Barcelona, Washington and Vancouver to its bankruptcy | city-and-market.md 11, transport.md 4.12 |
-| Vanilla DOSBox end-to-end | headless DOSBox (real-time randomness) vs the remake, 1 game year | Berlin, Seattle, Como: cash within ±1.2 %, population, track length, subsidiaries alike; share prices ~20 % apart (row A1) | city-and-market.md 11 |
-| User interface | UI parity audit: 232 captures of the original at Classic 640×480 vs the remake | 116 exact, 81 minor, 22 major, 11 missing, 2 not reproducible (f1a8844); the ranked fixes are merged since (row B2) | [`../spec/ui.md`](../spec/ui.md), [`game-ui.md`](game-ui.md) |
+| Whole game session | long parity run: `openA4 --headless --new-game` against the original's first new game in the oracle, full state compared every day | round 3 (#2, 2026-12-06, 9e04cac): all 12 maps identical every day for 5 years or to the game end with the game clock; with the nominal clock four more rules found and fixed, then identical over the re-run spans. No player input; airport planes only since #54 (rows B1, B14) | city-and-market.md 11, transport.md 4.12 |
+| News, factories, takeover | oracle lock-step with injected news | every news id 1…149 on Como, Vancouver, Seattle; factory production and demolition on Seattle and Vancouver (#55, c104d9a); takeover inputs week by week on Wien and Moskau (#51, #163) | city-and-market.md 4.5, 11 |
+| Airport planes | oracle lock-step, headless DOSBox pixels | plane records identical on Wien (251 days) and Vancouver (121 days), plane pixels identical (#54, 976bb4e) | transport.md 4.13 |
+| Vanilla DOSBox end-to-end | headless DOSBox (real-time randomness) vs the remake (nominal clock), 1 game year | round 3: Berlin, Seattle, Paris, Como: cash within ±1.1 %, share prices within ±4.5 % (the original's own spread), population, track length, subsidiaries alike | city-and-market.md 11 |
+| User interface | UI parity audit: 232 captures of the original at Classic 640×480 vs the remake | first run 116 exact, 81 minor, 22 major, 11 missing (f1a8844); re-run and fixed in #53 (407689c), leftovers #88–#91 closed; many UI changes since (row B2) | [`../spec/ui.md`](../spec/ui.md), [`game-ui.md`](game-ui.md) |
 | Editor maps in the original (M9.13) | headless DOSBox, vanilla EXE: editor maps played, saved in the original, loaded in the remake | 3 maps, passed after one fix (zoom 0 → R6003) | [`../design/map-editor.md`](../design/map-editor.md) 9 |
 | Videos, FLC, palettes, title | captures compared pixel by pixel | title screen, news pictures (6-bit DAC rule), FLC animations | [`../spec/formats/`](../spec/formats/) |
 
@@ -33,33 +36,41 @@ difference that stays.
 
 | # | Difference | Why | Where | Status |
 |---|---|---|---|---|
-| A1 | **Random time term**: the original adds the BIOS tick count since start-up (real time) to every random number; the remake uses the **nominal clock** `floor(S × 7 / 720)` of the session's game ticks (saved as `rng.ticks`); pauses do not advance it. Real-time randomness is the rule option `tweak.real_time_rng`. Explains the ~20 % share-price gap of the vanilla end-to-end year (the deterministic `game_clock` term had a fixed daily drift) | reproducible saves, replays and bug reports (ADR 0014) | ADR [0014](../decisions/0014-random-numbers.md) amendment, [`../spec/rng.md`](../spec/rng.md) | Accepted (owner, 2026-12-06: keep as designed, Classic vs remake documented; reference pace 72.8 BIOS ticks per game day; S continued from the save while the original restarts its term at every program start) |
+| A1 | **Random time term**: the original adds the BIOS tick count since start-up (real time) to every random number; the remake uses the **nominal clock** `floor(S × 7 / 720)` of the session's game ticks (saved as `rng.ticks`); pauses do not advance it. Real-time randomness is the rule option `tweak.real_time_rng`. With the nominal clock the vanilla end-to-end year matches within the original's own spread (section 1) | reproducible saves, replays and bug reports (ADR 0014) | ADR [0014](../decisions/0014-random-numbers.md) amendment, [`../spec/rng.md`](../spec/rng.md) | Accepted (owner, 2026-12-06: keep as designed, Classic vs remake documented; reference pace 72.8 BIOS ticks per game day; S continued from the save while the original restarts its term at every program start) |
 | A2 | **Memory beyond the EMS page frame** (off-map candidate cells, land price walk at y = 128/129, cursor three rows above the map): the original reads whatever the DOS machine has there; the remake follows the reference DOSBox Staging set-up (zeros at `F000:3E00…3FFF`, fixed UI bytes `6a1a:4B18…4B27`) | other DOS set-ups differ, so one reference had to be chosen | city-and-market.md 1.12 and 2; transport.md 3.8.5 verification | Accepted |
 | A3 | Off-map piece lookups in vehicle look-aheads (`1f6e:0536`, near portals) return "no piece" instead of another cell's or foreign memory | never reached in any lock-step run | transport.md 9 | Accepted |
 | A4 | Building tools: remove mode with level −1 is refused (−7) instead of reading the previous byte of the cell list; the ski-slope check's uninitialised local is treated as non-zero | undefined behaviour in the original | transport.md 10 | Accepted |
-| A5 | Stop length of schedule nibbles 12/13 in untested frames (buses) and car sprites j ≥ n: the original stores undefined values, the remake 0 | undefined values (*hypothesis* that nothing reads them) | transport.md 4.4, 9 | Accepted |
+| A5 | Stop length of schedule nibbles 12/13 in untested frames (buses) and car sprites j ≥ n: the original stores undefined values, the remake 0 | undefined values (*hypothesis* that nothing reads them; B14 runs buses) | transport.md 4.4, 9 | Accepted |
 | A6 | Real-time pace: the original's speed is a CPU delay loop (speed has no effect on results, main-loop.md); the remake paces in real time. Only the music rule "speed ≤ 61" depends on speed | not simulation state | [`../spec/main-loop.md`](../spec/main-loop.md) | Accepted |
 | A7 | Music stays on under the list windows and Optionen (the original stops it) | comfort | ui.md 18.3 | Accepted |
 | A8 | Saves get the sidecar `OPENA4.JSON` next to the original files (random state, nominal clock, remake settings); the original files stay loadable by the original | ADR 0006 | saves.md | Accepted |
 | A9 | Version number in the title corner (overlay, not on the canvas) | ADR 0018 | — | Accepted |
 | A10 | A CD in a drive imports without music (raw CD-audio reads not implemented); an image or installed copy has it | installer scope | [`../installer.md`](../installer.md) | Should (documented on the import screen) |
+| A11 | A plane on map row 127: the original's single-cell repaint leaves at most its top 2 pixel rows at the map's bottom edge until the next full redraw; the remake redraws whole frames | not recognisable in practice (#68) | transport.md 4.13 | Accepted |
+| A12 | `DS:0x0FA4` (scenario number) = 1 also blocks the TRAIN / BUS toggle at stage ≤ 2; the purpose is unknown, the remake copies the rule | no difference | ui.md | Accepted |
 
 ## 3. Known gaps and divergences
 
+Open rows first; closed rows stay until the release for reference.
+
 | # | Gap and state | Status |
 |---|---|---|
-| B1 | **Long parity re-run after the fixes.** The 2026-12-06 run found D1 (`DS:0x15FC` at a new game), D2 (population history shift), D3 (category-0 subsidiaries in the month result), D4 (ships not modelled), D5 (track milestone going down), and Paris drifting from 1 May (loop B reading y = −1 beyond the frame). All are fixed on `main` (d66cfca, 0684b94, f2b3096, be6b25c, 8ce7760), but the full 12 maps × 5 years run has not been repeated since; Paris (train and growth of stations 24/25 from 1 May) is only *expected* to be fixed by 8ce7760 | **Blocker**: re-run the session lock-step on all 12 maps; every remaining divergence must be fixed or listed here |
-| B2 | **UI parity audit re-run.** The ranked findings of the audit (satellite map and stage arrows, map-window windows and CODES, click-through on press, SPIEL SICHERN caption, follow vehicle, FAHRPLAN rows and first vehicle, office storey labels, dashes and offsets in the vehicle windows, System menu behind its sub-windows, Bank per-cent glyph, news palette, list rows and drive box, price field "-") are merged (78d2cf3, 1428fb9, f2a2b0b, 6275d23, a3f6c58, a2f04f6, 87c175d, ed36b43, fd90687, 074ebd5, 6f8b40f) but not re-captured. Open "verify before fixing" items: Gesamtplan 1/8, the dark tile outline under the building cursor, land price "0" vs "-", market numbers at a game start | **Blocker**: repeat the 232-capture audit; 0 major, every minor explained |
-| B3 | **Airport planes** (`4fa9:0000` / `0348`, state `5c31:1A7C` / `1AAC`) are reported by the construction tools but not modelled: no planes on the map; whether they touch simulation state (bookings, blocking, sounds) is unknown | **Blocker**: RE the plane routines; model them or show they are display only and draw them |
-| B5 | Rules never run in the oracle: factory production (`1b60:0002`, no factory on Como or Berlin), `material_ring` / `material_check` as a model, the event effects of city-and-market.md 6.3 other than 0x03, 0x07/0x0A, 0x29, 0x30, 0x3F, 0x40, 0x85…0x95, the takeover ending, the lock-step of the factory demolition | **Blocker**: oracle runs on a map with a factory (editor map or Seattle/London saves) and one per remaining event id |
-| B6 | Audio: clock-trigger order (season, Friday 19:00, Monday 0:00, 25/26 December, holiday), season music at a new game, the hold of the speed > 61 rule are *hypotheses* (ui.md 18.3) | **Should**: check in DOSBox with the tick gate; confirm every hook listed in ui.md 18.3 is wired (MUSIK buttons, Spielinfo, game-end number) |
-| B7 | Börse key 0x40 (`@`) sets the market trend state `DS:0x16C2` = 8 in the original (a hidden trend start, meaning open); the remake leaves it out | **Should**: implement (one line) or document as a removed debug key |
-| B8 | The quick-panel option `DS:0x0EE4` (DIP.DAT, *guess* "Quick Menu") has no setting in the remake; with it on, the original ignores the sub-menu events 0x80…0x83 and zeroes the menu state on load | **Should**: confirm the option's meaning in DOSBox, add the setting |
-| B9 | `DS:0x0FA4` (scenario number) also blocks the TRAIN / BUS toggle at stage ≤ 2 when it is 1; the meaning is open | Should (the remake copies the rule) |
-| B10 | Paris and other ship maps: one remaining *open* train / growth difference noted in transport.md 4.12 (see B1) | covered by B1 |
-| B11 | Land tool hover price (12,000 in a capture vs 7,500 booked) | closed: the hover is the building tools' preview, 4 × land_price at the ground pick (ui.md 16, verified in the original 2026-12-06; 110875c) |
-| B12 | Editor maps (M9.13): the pixel comparison at 3 camera positions was not done (the original cannot be frozen without the tick gate) | Accepted: the renderer is verified on the original maps (M3.8); editor maps use the same renderer |
-| B13 | The CLI `openA4-cli sim run --map` was the M7 reference and differed from the game session; since a0e8dec it builds its state with `save::start_new_game` like the session | closed |
+| B1 | **Whole-session lock-step on current `main`.** Round 3 (#2) and the #55 runs predate the airport planes (#54: main-loop step 12, landing income); the planes were compared only on their own. About 170 commits since | **Blocker**: [#219](https://github.com/kejoat/open-atrain4/issues/219), round 4 on 12 maps × 5 years with the planes, plus an end-to-end DOSBox year |
+| B14 | **No lock-step with player actions.** Every session lock-step runs a new game without input; player commands are verified per routine only. Never compared over time: PB choices at road junctions, buses on player stops, Super Project trains, stock on two levels, a damaged DC count, the slope edge cases, the project train after a removed tunnel part (transport.md 10, super-projects.md 11) | **Blocker**: [#221](https://github.com/kejoat/open-atrain4/issues/221), one scripted command sequence fed to the oracle and the remake |
+| B2 | **UI parity audit on the release candidate.** #53 re-ran the 232 captures and fixed the findings (407689c; leftovers #88–#91 closed), but many Classic UI changes have landed since. Still unchecked from the first audit: the dark tile outline under the building cursor, the market numbers at a game start | **Blocker**: [#223](https://github.com/kejoat/open-atrain4/issues/223) |
+| B6 | Audio: the season change, MUSIK OHNE and the order at 0:00 are traced and checked in DOSBox on branch `fix-201-season-music`; the Friday 19:00, Monday 0:00, 25/26 December and holiday triggers are *code* | **Should**: [#201](https://github.com/kejoat/open-atrain4/issues/201) (in progress) |
+| B7 | Börse key 0x40 (`@`) sets the market trend state `DS:0x16C2` = 8 in the original (hidden trend start); the remake leaves it out | **Should**: [#225](https://github.com/kejoat/open-atrain4/issues/225) item 1 |
+| B15 | Small rules read from the code but never run: report window 75 signedness, the source of the Filialen LAND numbers, the fast-forward command, end code `DS:0x0FA6`, follow centring at zoom 2 / dual view, the message-box click at y ≥ 400, one Berlin Super Project pick, the save overwrite prompt | **Should**: [#225](https://github.com/kejoat/open-atrain4/issues/225) |
+| B16 | New-game start speed: the original starts at 80 (`DS:0x0FAA`), the remake at 40 | **Should**: [#208](https://github.com/kejoat/open-atrain4/issues/208) (in progress) |
+| B17 | Bridge tool refuses a drag from an elevated track end out over water | **Should**: [#194](https://github.com/kejoat/open-atrain4/issues/194) (in progress) |
+| B3 | Airport planes | closed: modelled and verified (#54, 976bb4e; transport.md 4.13); the row-127 repaint is A11 (#68) |
+| B5 | Oracle runs for factory production, factory demolition, every event id, the takeover ending | closed: #55 (c104d9a; all news ids 1…149 identical, three rules fixed), takeover #51 and #163 (24d7193) |
+| B8 | Quick-panel option `DS:0x0EE4` | closed: it is SYMBOLLEISTE (DIP.DAT word 8), a setting in Optionen (#29) |
+| B9 | `DS:0x0FA4` rule | moved to A12 |
+| B10 | Paris train / growth difference | closed: Paris identical to its takeover in round 3 (#2) |
+| B11 | Land tool hover price | closed: 4 × land_price at the ground pick (ui.md 16, 110875c) |
+| B12 | Editor maps (M9.13): pixel comparison at 3 camera positions not done | Accepted: the renderer is verified on the original maps (M3.8) |
+| B13 | CLI `sim run --map` vs the game session | closed: same `start_new_game` since a0e8dec |
 
 ## 4. Open hypotheses that can affect gameplay
 
@@ -68,30 +79,49 @@ player sees or gets:
 
 | Hypothesis | Spec | Effect if wrong | Status |
 |---|---|---|---|
-| Growth with the map in underground view vs normal view (quirk 1.11.6) and tower storeys only near material piles: requested checks 1–7 of city-and-market.md 10 (station G rise, summer news, takeover at > 50 %, share-sale fees, B[1] buffer) | city-and-market.md 10 | growth and market details | **Blocker** as part of B1/B5 (most are covered by the lock-step; run the remaining in-game checks) |
-| A click on a tower row's figure steps its storeys (office tool) | ui.md 16 (1593) | build UI only, not rules | Accepted (matches captures) |
-| Sales bar and report rows: the signedness of window 75's rows | ui.md 12 | wrong sign display of very large values | Should |
-| BAULAND counts also feed the Filialen LAND numbers | city-and-market.md 2 | display | Should |
-| Music trigger order (B6) | ui.md 18.3 | which track plays | Should |
-| `DIALH` / `DIALF` = male / female voice texts | texts.md | wrong voice set for a text | Accepted (both files load) |
+| Project train after the player removes a tunnel part of a Super Project line | super-projects.md 11 | the project train | **Blocker** as part of B14 (#221) |
+| Signedness of window 75's rows | ui.md 12 | wrong sign of very large values | Should (#225) |
+| BAULAND counts also feed the Filialen LAND numbers | city-and-market.md 2 | display (both windows already use `land_counts`) | Should (#225) |
+| Music triggers other than the season change (B6) | ui.md 18.2 | which track plays | Should (#201) |
+| A click on a tower row's figure steps its storeys (office tool) | ui.md 16 | build UI only | Accepted (matches captures) |
+| `DIALH` / `DIALF` = male / female voice texts | texts.md | wrong voice set | Accepted (both files load) |
 | Satellite hover rectangle drawn only after the cursor moves | ui.md 4.4 | cosmetic | Accepted |
+
+Closed since 2026-12-06: the growth view-mode quirk (city-and-market.md 1.11.6, *verified: oracle*, modelled through
+`view_level`), the station G rise, the summer news and the takeover (lock-step, #51). Several "Open questions" and
+"Requested checks" sections of the specs are stale; [#229](https://github.com/kejoat/open-atrain4/issues/229) sorts them
+into closed, open (with an issue) and not gameplay-relevant.
 
 ## 5. Remake extras that must stay off in Classic mode
 
 Each is off by default, and each that changes rules marks the save as remake-only: build over others' property (P1,
 `extras.build_over`), auto-connect slopes (P3), ghost preview (P2, display only), unlimited catalogue (M9.16), Super
 Project cost without the 16-bit wrap (`fix.construction.super_project_cost`), the other `fix.*` rule patches,
-real-time randomness (`tweak.real_time_rng`), new-game lists longer than ten rows outside Classic, title edge fill,
-one-click messages and the full edge areas (Optionen comfort options), mod content of every kind. **Check before
-1.0 (Should):** one test that a fresh settings file plus a vanilla new game has every extra and comfort option off and
-produces the same state hash as `openA4-cli sim run` with no options.
+real-time randomness (`tweak.real_time_rng`), 64-bit cash (`tweak.cash_64bit`, #152), new-game lists longer than ten
+rows outside Classic, one-click messages, mod content of every kind. Classic runs vanilla rules without changing the
+stored choice (#87). **Check before 1.0 (Should):** [#227](https://github.com/kejoat/open-atrain4/issues/227), one
+test that a fresh settings file plus a vanilla new game has every extra off and produces the same state hash as
+`openA4-cli sim run` with no options (no such test exists yet).
 
-## 6. Blockers for 1.0 (summary)
+## 6. How complete is the reverse engineering? (2026-12-07)
 
-1. B1: long parity re-run on 12 maps × 5 years after the fixes; Paris included.
-2. B2: UI parity audit re-run (232 captures), 0 major differences.
-3. B3: airport planes (RE + model or draw).
-4. B5: oracle runs for factory production, the remaining event ids, the takeover ending and the factory demolition,
-   plus the remaining in-game checks of city-and-market.md 10.
+| Measure | Value | How it was counted |
+|---|---|---|
+| Main loop | every step identified and modelled; the last unknown routine (`4fa9:0360`) is the airport planes | main-loop.md |
+| Whole-game lock-step | 12 of 12 maps identical every day for 5 years or to the game end, without player input (round 3) | city-and-market.md 11 |
+| News | 149 of 149 ids identical in lock-step (0x17, the takeover, through #51) | #55 |
+| Named routines | 324 of the EXE's 505 far-called routines (64 %) are in [`../re/labels.csv`](../re/labels.csv) (750 rows, data labels included); near-only helpers are not counted, the C runtime is part of the 505 | relocated far calls (`9A`) of the German CD `_.EXE` against labels.csv |
+| Spec markers | "verified" 416 times in 17 spec files; "hypothesis" 48 times in 14 files, 13 of them in the six simulation specs (3 are file-level disclaimers) | text count over `docs/spec/` |
+| Formats | every map, save and AV.DAT of the editions round-trips; some AV words have no known meaning but are kept byte-exact | saves.md "Open questions" |
+
+In short: the rules that decide money, growth, the market, vehicles and news are known and checked against the
+original's own code for games **without player input**. Open are the same comparison **with** player actions (B14), a
+final run on current `main` (B1, B2) and a short list of small display rules (B15).
+
+## 7. Blockers for 1.0 (summary)
+
+1. B1: lock-step round 4 on 12 maps × 5 years with the airport planes, on current `main` (#219).
+2. B14: lock-step with player actions (#221).
+3. B2: UI parity audit on the release candidate, 0 major differences (#223).
 
 Update this file when a row changes; remove rows that are closed and verified (git keeps the history).
