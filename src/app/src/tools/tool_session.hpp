@@ -31,6 +31,11 @@ inline constexpr std::int32_t kMinMapWidth = 160;
 // kMinMapWidth of the map view (`view`) left right of it. Pure, for the layout test.
 [[nodiscard]] std::int32_t better_menus_x(std::int32_t menu_right, std::int32_t width, std::int32_t height,
                                           render::Size screen, const render::Rect& view) noexcept;
+// Size of A4.FMT window `id` (0 x 0 when the file is missing or has no such window).
+[[nodiscard]] render::Size fmt_window_size(WindowContext& ctx, std::uint32_t id);
+// The top-left corner of a window of `size` that opens at kToolWindowAt in the original (#143): the same with better
+// menus off, else beside the left menu when it fits (better_menus_x). Windows keep their layout relative to it.
+[[nodiscard]] render::Point window_origin(WindowContext& ctx, render::Size size);
 inline constexpr std::uint16_t kMapEvent = 0xA0;
 inline constexpr std::uint16_t kBuildButton = 0x3E8;   // 1000: VERLEGEN / BAUEN / EINRICHTEN
 inline constexpr std::uint16_t kRemoveButton = 0x3E9;  // 1001: ENTFERNEN

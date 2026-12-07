@@ -44,7 +44,6 @@ namespace {
 
 namespace tr = sim::transport;
 
-constexpr render::Point kWindowAt{16, 16};
 constexpr render::Point kMapAt{tr::kReducedMapX, tr::kReducedMapY};
 constexpr std::uint16_t kDirLeft = 1000;  // flag 0, d = 3
 constexpr std::uint16_t kDirRight = 1001;
@@ -84,6 +83,9 @@ class SuperProjectWindow final : public GameWindow {
 public:
     explicit SuperProjectWindow(const WindowEntry& entry) : entry_(&entry), project_(entry.fmt_id == 56 ? 1 : 0) {}
 
+    // Better menus (#143): the window may stand beside the left menu, which then stays clickable.
+    [[nodiscard]] bool passes_menu_clicks() const noexcept override { return dx_ > 0; }
+
     Step open(WindowContext& ctx) override {
         if (ctx.game_state() == nullptr) {
             OA4_LOG_WARN("app", "window '{}': no game running", entry_->name);
@@ -93,7 +95,14 @@ public:
         OA4_LOG_SCOPE("SuperProjectWindow::open", "project={} state={} flag={} L={} P=({}, {}) H=({}, {})", project_,
                       r.state, r.flag, r.level, r.px, r.py, r.hx, r.hy);
         try {
-            drawn_ = draw_fmt(ctx, static_cast<std::uint32_t>(entry_->fmt_id), kWindowAt);
+            // The buy-out panel below the window counts to its height.
+            render::Size size = tools::fmt_window_size(ctx, static_cast<std::uint32_t>(entry_->fmt_id));
+            if (ctx.super_project_build_over() && r.state == 0) {
+                size.h += kPanelH;
+            }
+            const render::Point at = tools::window_origin(ctx, size);
+            dx_ = at.x - tools::kToolWindowAt.x;
+            drawn_ = draw_fmt(ctx, static_cast<std::uint32_t>(entry_->fmt_id), at);
         } catch (const std::exception& e) {
             OA4_LOG_ERROR("app", "window '{}' (A4.FMT {}) cannot be drawn: {}", entry_->name, entry_->fmt_id, e.what());
             return Step::close;
@@ -143,8 +152,8 @@ public:
         }
         const int flag = record(ctx).flag;
         const render::Point p = in.position();
-        int u = p.x - kMapAt.x;
-        int w = p.y - kMapAt.y;
+        int u = p.x - map_at().x;
+        int w = p.y - map_at().y;
         std::optional<tr::ReducedLine> line = tr::reduced_line(flag, u, w);
         bool on_map = false;
         if (!line) {
@@ -199,6 +208,9 @@ public:
     }
 
 private:
+    // Window-relative positions of the original (window at (16, 16)) moved by the window's shift.
+    [[nodiscard]] render::Point map_at() const noexcept { return {kMapAt.x + dx_, kMapAt.y}; }
+
     [[nodiscard]] const sim::SuperProject& record(WindowContext& ctx) const {
         return ctx.game_state()->super_projects[static_cast<std::size_t>(project_)];
     }
@@ -265,10 +277,11 @@ private:
                         y0 + kNumberPitch + 2, ui::colour::black);
         ui::draw_text16(c, *fonts.asc16l, tools::ui_text(ctx, "MIT ABLÖSE", "WITH BUY-OUT"), panel_.x + 8,
                         y0 + 2 * kNumberPitch + 2, ui::colour::black);
-        ui::draw_number(c, *fonts.asc16l, buy.buildings, kNumberX, y0, kNumberCells, ui::number_format::grey_signed);
-        ui::draw_number(c, *fonts.asc16l, buy.land.price, kNumberX, y0 + kNumberPitch, kNumberCells,
+        ui::draw_number(c, *fonts.asc16l, buy.buildings, kNumberX + dx_, y0, kNumberCells,
                         ui::number_format::grey_signed);
-        ui::draw_number(c, *fonts.asc16l, with, kNumberX, y0 + 2 * kNumberPitch, kNumberCells,
+        ui::draw_number(c, *fonts.asc16l, buy.land.price, kNumberX + dx_, y0 + kNumberPitch, kNumberCells,
+                        ui::number_format::grey_signed);
+        ui::draw_number(c, *fonts.asc16l, with, kNumberX + dx_, y0 + 2 * kNumberPitch, kNumberCells,
                         ui::number_format::grey_signed);
     }
 
@@ -429,10 +442,10 @@ private:
 
     // A 45 degree line of the reduced map in screen pixels: from the start down one row per pixel.
     template <class F>
-    static void for_line(const tr::ReducedLine& l, F&& f) {
+    void for_line(const tr::ReducedLine& l, F&& f) const {
         const int step = l.ex >= l.sx ? 1 : -1;
         for (int k = 0; k <= l.ey - l.sy; ++k) {
-            f(render::Point{kMapAt.x + l.sx + step * k, kMapAt.y + l.sy + k});
+            f(render::Point{map_at().x + l.sx + step * k, map_at().y + l.sy + k});
         }
     }
 
@@ -458,7 +471,7 @@ private:
         if (tables != nullptr && ctx.session() != nullptr) {
             try {
                 const render::SatelliteMap sat(tables->satellite);
-                sat.draw_route_map(fb, ctx.session()->map_data(), kMapAt);
+                sat.draw_route_map(fb, ctx.session()->map_data(), map_at());
             } catch (const std::exception& e) {
                 OA4_LOG_WARN("app", "super project: reduced map not drawn ({})", e.what());
             }
@@ -481,12 +494,13 @@ private:
     }
 
     void label(WindowContext& ctx, render::Rect box, const std::string& text) const {
+        box.x += dx_;
         ui::Canvas& c = ctx.desktop().canvas();
         c.rect(box.x, box.y, box.x + box.w - 1, box.y + box.h - 1, kLabelFill, ui::DrawMode::box);
         c.rect(box.x, box.y, box.x + box.w - 1, box.y + box.h - 1, kLabelFrame, ui::DrawMode::outline);
         const ui::FmtFonts& fonts = ctx.desktop().resources().fonts;
         if (fonts.asc16l != nullptr) {
-            const auto x = static_cast<std::int32_t>((32 - static_cast<std::int32_t>(text.size())) * 4 + 24);
+            const auto x = static_cast<std::int32_t>((32 - static_cast<std::int32_t>(text.size())) * 4 + 24 + dx_);
             ui::draw_text16(c, *fonts.asc16l, text, x, box.y + 2 + 2, ui::colour::black);
         }
     }
@@ -525,12 +539,12 @@ private:
         const bool wide = net != nullptr && net->rules.fix.super_project_cost;
         const std::int32_t mul = tr::kProjectMultiplier[static_cast<std::size_t>(project_)];
         for (std::size_t k = 0; k < r.lines.size(); ++k) {
-            ui::draw_number(desk.canvas(), *fonts.asc16l, tr::project_line_value(r.lines[k], wide) * mul, kNumberX,
-                            kNumberY + kNumberPitch * static_cast<std::int32_t>(k), kNumberCells,
+            ui::draw_number(desk.canvas(), *fonts.asc16l, tr::project_line_value(r.lines[k], wide) * mul,
+                            kNumberX + dx_, kNumberY + kNumberPitch * static_cast<std::int32_t>(k), kNumberCells,
                             ui::number_format::grey_signed);
         }
         const std::int32_t total = tr::project_total(project_, r, wide);
-        ui::draw_number(desk.canvas(), *fonts.asc16l, total, kNumberX, kTotalY, kNumberCells,
+        ui::draw_number(desk.canvas(), *fonts.asc16l, total, kNumberX + dx_, kTotalY, kNumberCells,
                         ui::number_format::grey_signed);
         draw_panel(ctx, total, wide, buy_pick);
     }
@@ -538,6 +552,7 @@ private:
     const WindowEntry* entry_;
     int project_;
     ui::DrawnWindow drawn_{};
+    std::int32_t dx_ = 0;  // shift of the window beside the left menu (#143)
     std::optional<tr::ReducedLine> hover_;
     bool was_down_ = true;                 // the click that opened the window does not pick
     tools::GhostOverlay ghost_;            // the chosen pick's ghost (#80)

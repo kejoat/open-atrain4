@@ -1631,8 +1631,11 @@ a tool window that can move (the track, station / bus stop, building, land and d
 is drawn at x = right edge of the open left menu + 4 instead of 16 (`MapToolWindow::open`, `better_menus_x`): the
 edge is the widest open sub-menu picture (MENUC1B / C3B / C4B), else the 32-px panel or SYMBOLLEISTE strip. Every
 absolute coordinate of those windows follows the shift (`dx()`). It falls back to the original position (16, 16)
-when the window would leave the screen or the map view would keep less than 160 px right of it; the vehicle,
-schedule and super-project windows (wide, many literal coordinates) always stay at (16, 16). A window beside the
+when the window would leave the screen or the map view would keep less than 160 px right of it; the vehicle
+placement / purchase, schedule and super-project windows (#143) follow the same rule: they take their origin from
+`window_origin(ctx, size)` (size = the A4.FMT window, plus the buy-out panel for the super project) and every
+coordinate is relative to it; being wide they mostly fit only on 21:9 (the placement window and the bus purchase also
+on 16:9), else they stay at (16, 16). A window beside the
 menu polls the menu's cells with its own boxes (`GameWindow::passes_menu_clicks`, `WindowManager::update`): a click
 on a menu entry closes the tool window and acts like a click on the map screen (`WindowContext::menu_click`), so a
 sub-menu toggle or another tool opens at once. At the original position the menu is covered and not polled. The map

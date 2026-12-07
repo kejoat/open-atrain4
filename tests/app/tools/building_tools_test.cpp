@@ -1082,6 +1082,17 @@ struct Ratio {
 constexpr std::array<Ratio, 3> kRatios{{{"4:3", {640, 480}}, {"16:9", {854, 480}}, {"21:9", {1120, 480}}}};
 // Sizes of the windows that may move: the building tools' (112 wide), the tallest and the shortest.
 constexpr std::array<render::Size, 5> kPlaceableSizes{{{112, 276}, {112, 412}, {112, 180}, {112, 62}, {124, 300}}};
+// The wide windows of #143, sizes estimated from the extents of the code's coordinates (A4.FMT is not available to the
+// tests; the real sizes come from window 31 / 36 / 32 / 37 / 34 / 39 / 55 / 56 at run time, the layout rule is the
+// same): vehicle placement (window-relative: grid and fee box to x 124, y 424), train purchase (card to x 552), bus
+// purchase (to x 232), schedule (statistics to x 584, y 356), super project (labels to x 280, y 352; with the buy-out
+// panel).
+constexpr render::Size kPlacement{124, 424};
+constexpr render::Size kTrainPurchase{552, 360};
+constexpr render::Size kBusPurchase{232, 360};
+constexpr render::Size kSchedule{584, 356};
+constexpr render::Size kSuperProject{288, 352 + 3 * 19 + 6};
+constexpr std::array<render::Size, 5> kWideSizes{{kPlacement, kTrainPurchase, kBusPurchase, kSchedule, kSuperProject}};
 
 }  // namespace
 
@@ -1121,6 +1132,34 @@ TEST_CASE("better menus: every window x ratio is on screen, clear of the menu an
               app::tools::kToolWindowAt.x);
         // The ordinary building tool window fits beside the menu on every ratio.
         CHECK(app::tools::better_menus_x(menu_right, 112, 412, r.canvas, layout.map_view) == menu_right + 4);
+        // #143: the wide windows stand beside the menu or at the original position, never half-way, never off the
+        // screen, never over a menu cell, and the map keeps its minimum width.
+        for (const render::Size& size : kWideSizes) {
+            INFO(r.name << " wide window " << size.w << " x " << size.h);
+            const std::int32_t x = app::tools::better_menus_x(menu_right, size.w, size.h, r.canvas, layout.map_view);
+            CHECK((x == app::tools::kToolWindowAt.x || x == menu_right + 4));
+            CHECK(x + size.w <= r.canvas.w);
+            if (x != app::tools::kToolWindowAt.x) {
+                CHECK(x > cells_right - 1);
+                CHECK(layout.map_view.x + layout.map_view.w - (x + size.w) >= app::tools::kMinMapWidth);
+            }
+        }
+        // Per ratio: the placement window and the bus purchase fit beside the menu everywhere; the wide ones only
+        // where there is room (21:9), else they keep the original position.
+        const auto beside = [&](const render::Size& size) {
+            return app::tools::better_menus_x(menu_right, size.w, size.h, r.canvas, layout.map_view) != 16;
+        };
+        CHECK(beside(kPlacement));
+        if (r.canvas.w == 1120) {
+            CHECK(beside(kTrainPurchase));
+            CHECK(beside(kSchedule));
+            CHECK(beside(kSuperProject));
+        } else if (r.canvas.w == 640) {
+            CHECK_FALSE(beside(kTrainPurchase));
+            CHECK_FALSE(beside(kSchedule));
+            CHECK_FALSE(beside(kSuperProject));
+            CHECK_FALSE(beside(kBusPurchase));
+        }
     }
 }
 

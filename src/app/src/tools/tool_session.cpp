@@ -128,18 +128,32 @@ std::int32_t better_menus_x(std::int32_t menu_right, std::int32_t width, std::in
     return x;
 }
 
-render::Size MapToolWindow::window_size(WindowContext& ctx) const {
+render::Size fmt_window_size(WindowContext& ctx, std::uint32_t id) {
     const formats::A4Fmt* fmt = ctx.desktop().resources().fmt;
     if (fmt == nullptr) {
         return {};
     }
     try {
-        const formats::FmtWindow& w = fmt->window(static_cast<std::size_t>(window_id_));
+        const formats::FmtWindow& w = fmt->window(static_cast<std::size_t>(id));
         return {static_cast<std::int32_t>(w.width), static_cast<std::int32_t>(w.height)};
     } catch (const std::exception& e) {
-        OA4_LOG_WARN("app", "tool {}: window {} has no size ({})", tool_, window_id_, e.what());
+        OA4_LOG_WARN("app", "window {} has no size ({})", id, e.what());
         return {};
     }
+}
+
+render::Point window_origin(WindowContext& ctx, render::Size size) {
+    if (!ctx.better_menus()) {
+        return kToolWindowAt;
+    }
+    const std::int32_t x = better_menus_x(ctx.menu_right(), size.w, size.h, ctx.desktop().canvas().framebuffer().size(),
+                                          ctx.map_view_rect());
+    OA4_LOG_DEBUG("app", "better menus: menu edge {}, window {} x {} -> x {}", ctx.menu_right(), size.w, size.h, x);
+    return {x, kToolWindowAt.y};
+}
+
+render::Size MapToolWindow::window_size(WindowContext& ctx) const {
+    return fmt_window_size(ctx, window_id_);
 }
 
 MapToolWindow::MapToolWindow(const WindowEntry& entry) noexcept
@@ -151,12 +165,7 @@ Step MapToolWindow::open(WindowContext& ctx) {
     // (#114) a window that can move opens right of the left menu, when it fits there.
     dx_ = 0;
     if (placeable() && ctx.better_menus()) {
-        const render::Size size = window_size(ctx);
-        dx_ = better_menus_x(ctx.menu_right(), size.w, size.h, ctx.desktop().canvas().framebuffer().size(),
-                             ctx.map_view_rect()) -
-              kToolWindowAt.x;
-        OA4_LOG_DEBUG("app", "tool {}: better menus: menu edge {}, window {} x {} -> dx {}", tool_, ctx.menu_right(),
-                      size.w, size.h, dx_);
+        dx_ = window_origin(ctx, window_size(ctx)).x - kToolWindowAt.x;
     }
     try {
         window_rect_ = draw_window(ctx).rect;

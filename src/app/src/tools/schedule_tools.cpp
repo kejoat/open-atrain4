@@ -145,9 +145,11 @@ public:
         grid_.buses = bus_;
         grid_.columns = 10;
         grid_.rows = 3;
-        grid_.at = {kToolWindowAt.x + 8, kToolWindowAt.y + 32};  // P 2 / 3 at (8, 32): cells from (8, 54)
-        set_wheel_codes(kUp, kDown);                             // the stop list
+        set_wheel_codes(kUp, kDown);  // the stop list
     }
+
+    // Better menus (#143): the window may stand beside the left menu, which then stays clickable.
+    [[nodiscard]] bool passes_menu_clicks() const noexcept override { return dx_ > 0; }
 
     Step open(WindowContext& ctx) override {
         OA4_LOG_SCOPE("ScheduleWindow::open", "window={}", fmt_id_);
@@ -158,7 +160,10 @@ public:
             return Step::close;
         }
         try {
-            draw_fmt(ctx, fmt_id_, kToolWindowAt, 1);
+            at_ = window_origin(ctx, fmt_window_size(ctx, fmt_id_));
+            dx_ = at_.x - kToolWindowAt.x;
+            grid_.at = {at_.x + 8, at_.y + 32};  // P 2 / 3 at (8, 32): cells from (8, 54)
+            draw_fmt(ctx, fmt_id_, at_, 1);
         } catch (const std::exception& e) {
             OA4_LOG_ERROR("app", "schedule: A4.FMT window {} not drawn ({})", fmt_id_, e.what());
             return Step::close;
@@ -172,14 +177,14 @@ public:
         rows.rows = kRows;
         rows.cell_h = 18;
         rows.gap_y = 1;
-        rows.x0 = kRowsAt.x;
+        rows.x0 = kRowsAt.x + dx_;
         rows.y0 = kRowsAt.y;
         ui::HitEntry map;
         map.kind = ui::kHitAbsolute;
         map.id = kRouteMap;
-        map.x1 = kRouteMapRect.x;
+        map.x1 = kRouteMapRect.x + dx_;
         map.y1 = kRouteMapRect.y;
-        map.x2 = kRouteMapRect.x + kRouteMapRect.w - 1;
+        map.x2 = kRouteMapRect.x + dx_ + kRouteMapRect.w - 1;
         map.y2 = kRouteMapRect.y + kRouteMapRect.h - 1;
         add_hit_table({grid_.hit_entry(), rows, map, ui::HitEntry{}});
         refresh(ctx);
@@ -365,7 +370,7 @@ private:
     // selected row's station; the router does the rest.
     void pick_station(WindowContext& ctx, const net::Network& n, int row) {
         const render::Point m = ctx.desktop().input().position();
-        const int px = (m.x - kRouteMapRect.x) / 2;
+        const int px = (m.x - kRouteMapRect.x - dx_) / 2;
         const int py = m.y - kRouteMapRect.y + 6;
         const net::StopTable& t = table_of(n, slot());
         int best = 0x7FFF;
@@ -413,14 +418,14 @@ private:
         const net::Vehicle* v = vehicle(ctx, slot());
         ui::Canvas& canvas = ctx.desktop().canvas();
         const formats::BitmapFont* f16 = ctx.desktop().resources().fonts.asc16l;
-        const render::Rect name{kToolWindowAt.x + 106, kToolWindowAt.y + 106, 198, 20};
+        const render::Rect name{at_.x + 106, at_.y + 106, 198, 20};
         canvas.box(name.x + 1, name.y + 1, name.x + name.w - 2, name.y + name.h - 2, vcolour::cell);
-        draw_info_frames(ctx, fmt_id_, kToolWindowAt);
-        draw_load_box(ctx, v, kLoadBoxAt);
+        draw_info_frames(ctx, fmt_id_, at_);
+        draw_load_box(ctx, v, {kLoadBoxAt.x + dx_, kLoadBoxAt.y});
         if (f16 != nullptr && v != nullptr) {
-            ui::draw_text16(canvas, *f16, vehicle_name(*v), kNameAt.x, kNameAt.y, ui::colour::black);
+            ui::draw_text16(canvas, *f16, vehicle_name(*v), kNameAt.x + dx_, kNameAt.y, ui::colour::black);
         }
-        draw_vehicle_info(ctx, v, kInfoAt.x - 1, kInfoAt.y + 20, -1);
+        draw_vehicle_info(ctx, v, kInfoAt.x - 1 + dx_, kInfoAt.y + 20, -1);
     }
 
     // The rows of 36bd:12ac: name, platform + 1, action pictogram (DS:0x4748), arrival hour (AB rows "--:--"),
@@ -440,7 +445,7 @@ private:
             const bool empty = !in_list || list_.rows[static_cast<std::size_t>(index)].empty();
             // 36bd:12ac: the five cells in 0x0B; an empty row in 0x0F with a 0x0B outline.
             for (const Column& c : kColumns) {
-                const std::int32_t x1 = kRowsAt.x + c.dx;
+                const std::int32_t x1 = kRowsAt.x + dx_ + c.dx;
                 const std::int32_t x2 = x1 + c.w - 1;
                 canvas.box(x1, y, x2, y + 17, empty ? vcolour::interior : vcolour::cell);
                 if (empty) {
@@ -465,7 +470,7 @@ private:
             // and the glyphs of 2965:418f (action pictogram at x 174 / 182, the marks 'q' at 179, 'r' (AV) at 242,
             // 't' (DP) at 306) 1 below it.
             const auto text = [&](const std::string& s, std::int32_t x, std::int32_t dy) {
-                ui::draw_text16(canvas, *f16, s, x, y + dy, ui::colour::black);
+                ui::draw_text16(canvas, *f16, s, x + dx_, y + dy, ui::colour::black);
             };
             text(name, 48, 3);
             text(std::to_string(row.platform + 1), 160, 3);
@@ -483,7 +488,7 @@ private:
                  264, 3);
             text("t", 306, 1);
         }
-        mark_box(ctx, {kRowsAt.x, kRowsAt.y + 19 * sel.row, 280, 18}, true);
+        mark_box(ctx, {kRowsAt.x + dx_, kRowsAt.y + 19 * sel.row, 280, 18}, true);
         draw_scroll_bar(ctx);
         desk.hover().resume(desk.canvas(), hovered);
     }
@@ -492,9 +497,9 @@ private:
     // px) between the arrows, x 24..36, y 225..335, with the white thumb (outline 0x90) of 8 rows of the last index.
     void draw_scroll_bar(WindowContext& ctx) const {
         ui::Canvas& canvas = ctx.desktop().canvas();
-        constexpr std::int32_t x1 = 24;
+        const std::int32_t x1 = 24 + dx_;
         constexpr std::int32_t y1 = 225;
-        constexpr std::int32_t x2 = x1 + 4 * 3;
+        const std::int32_t x2 = x1 + 4 * 3;
         constexpr std::int32_t y2 = y1 + 4 * 28 - 2;
         const std::int32_t total = net::stop_list_last(list_);
         const std::int32_t top = schedule_selection().first_row;
@@ -526,8 +531,8 @@ private:
         const std::size_t stop = has ? list_.rows[static_cast<std::size_t>(index)].station : 0U;
         // 36bd:1748: an empty row leaves the name and the numbers as they were (only the pictures change).
         if (has) {
-            canvas.box(415, 27, 575, 42, vcolour::white);
-            ui::draw_text16(canvas, *f16, stop_name(table, stop), 415, 29, ui::colour::black);
+            canvas.box(415 + dx_, 27, 575 + dx_, 42, vcolour::white);
+            ui::draw_text16(canvas, *f16, stop_name(table, stop), 415 + dx_, 29, ui::colour::black);
             std::int32_t rank = 1;
             for (std::size_t i = 0; i < table.count(); ++i) {
                 if (table.active(i) && table.stat(i, net::kStatRevenue) > table.stat(stop, net::kStatRevenue)) {
@@ -538,14 +543,15 @@ private:
             // (mode 1, 5 cells); last cells at x 568, rows y 53 / 72 / 91 (buses: passengers, rank).
             const auto stat = [&](std::size_t k) { return static_cast<std::int32_t>(table.stat(stop, k)); };
             const auto money = [&](std::int32_t v, std::int32_t y) {
-                draw_field(ctx, ui::number_cells(v, 10, ui::number_format::grey_plain), 568, y, 10, vcolour::interior);
+                draw_field(ctx, ui::number_cells(v, 10, ui::number_format::grey_plain), 568 + dx_, y, 10,
+                           vcolour::interior);
             };
             money(stat(net::kStatPassengers), 53);
             if (bus_) {
-                draw_count(ctx, rank, 568, 72, 5);
+                draw_count(ctx, rank, 568 + dx_, 72, 5);
             } else {
                 money(stat(net::kStatFreight), 72);
-                draw_count(ctx, rank, 568, 91, 5);
+                draw_count(ctx, rank, 568 + dx_, 91, 5);
             }
         }
         draw_pictures(ctx, table, has ? std::optional<std::size_t>{stop} : std::nullopt);
@@ -553,7 +559,7 @@ private:
 
     // Station picture, network map and cross (ui.md 16.4). The original draws the station picture only after the
     // mouse has rested for 500 polls of its loop; the remake draws it at once.
-    static void draw_pictures(WindowContext& ctx, const net::StopTable& table, std::optional<std::size_t> stop) {
+    void draw_pictures(WindowContext& ctx, const net::StopTable& table, std::optional<std::size_t> stop) const {
         ui::Desktop& desk = ctx.desktop();
         const ui::CursorPause pause(desk);
         const bool hovered = desk.hover().suspend(desk.canvas());
@@ -564,21 +570,24 @@ private:
             sx = table.x(*stop);
             sy = table.y(*stop);
             const std::int32_t level = table.level(*stop);
-            ctx.draw_map_preview(kStationPicture, {sx - kCameraDx, sy - level - kCameraDy}, {0, 0});
+            ctx.draw_map_preview({kStationPicture.x + dx_, kStationPicture.y, kStationPicture.w, kStationPicture.h},
+                                 {sx - kCameraDx, sy - level - kCameraDy}, {0, 0});
         } else {
-            fb.fill_rect(kStationPictureEmpty, kStationPictureFill);
+            fb.fill_rect(
+                {kStationPictureEmpty.x + dx_, kStationPictureEmpty.y, kStationPictureEmpty.w, kStationPictureEmpty.h},
+                kStationPictureFill);
         }
         const world::GameTables* tables = ctx.game_tables();
         const GameSession* session = ctx.session();
         if (tables != nullptr && session != nullptr) {
             try {
                 const render::SatelliteMap sat(tables->satellite);
-                sat.draw_route_map(fb, session->map_data(), kNetworkMapAt);
+                sat.draw_route_map(fb, session->map_data(), {kNetworkMapAt.x + dx_, kNetworkMapAt.y});
                 if (stop) {
                     // 36bd:2e6a: x = 328 + 2 x; y = 235 + y - 6 for y > 6, else 235 + y.
-                    const std::int32_t cx = kNetworkMapAt.x + 2 * sx;
+                    const std::int32_t cx = kNetworkMapAt.x + dx_ + 2 * sx;
                     const std::int32_t cy = kNetworkMapAt.y + (sy > 6 ? sy - 6 : sy);
-                    fb.fill_rect({kNetworkMapAt.x, cy, kCrossRight - kNetworkMapAt.x + 1, 1}, kCrossColour);
+                    fb.fill_rect({kNetworkMapAt.x + dx_, cy, kCrossRight - kNetworkMapAt.x + 1, 1}, kCrossColour);
                     fb.fill_rect({cx, kNetworkMapAt.y, 1, kCrossBottom - kNetworkMapAt.y + 1}, kCrossColour);
                 }
             } catch (const std::exception& e) {
@@ -591,6 +600,8 @@ private:
     bool bus_;
     std::uint32_t fmt_id_;
     VehicleGrid grid_;
+    render::Point at_ = kToolWindowAt;  // top-left corner of the window
+    std::int32_t dx_ = 0;               // its shift against kToolWindowAt (#143)
     net::StopList list_{};
     std::optional<std::string> pending_name_;
 };

@@ -30,12 +30,13 @@ namespace cmd = sim::cmd;
 // ---------------------------------------------------------------------------------------------------------------
 // Placement (windows 31 / 36)
 
-constexpr render::Point kPlaceGridAt{kToolWindowAt.x + 6, kToolWindowAt.y + 33};  // P 0 / 1 at (6, 33)
-constexpr render::Point kLoadBoxAt{31, 173};          // 42b4:0a26: 1822:1df0(model, 31, 173)
-constexpr std::int32_t kInfoX = kToolWindowAt.x + 7;  // labels (1822:2026 at x 24, labels 1 to the left)
-constexpr std::int32_t kInfoRow0 = 177 + 20;          // TYP / KM/H / ST, pitch 19 (2026 at y 177)
-constexpr std::int32_t kInfoRow1 = 234 + 20;          // load, KOST, ERTRAG (2026 at y 234)
-constexpr std::int32_t kFeeBoxY = 382;                // D (6, 382): the fee box
+// Window-relative positions (the window opens at kToolWindowAt, or beside the left menu with better menus, #143).
+constexpr render::Point kPlaceGridRel{6, 33};  // P 0 / 1 at (6, 33)
+constexpr render::Point kLoadBoxRel{15, 157};  // 42b4:0a26: 1822:1df0(model, 31, 173) at the original origin
+constexpr std::int32_t kInfoRelX = 7;          // labels (1822:2026 at x 24, labels 1 to the left)
+constexpr std::int32_t kInfoRow0 = 177 + 20;   // TYP / KM/H / ST, pitch 19 (2026 at y 177)
+constexpr std::int32_t kInfoRow1 = 234 + 20;   // load, KOST, ERTRAG (2026 at y 234)
+constexpr std::int32_t kFeeBoxY = 382;         // D (6, 382): the fee box
 constexpr std::int32_t kFeeCells = 10;
 
 // The level of a click: the highest level whose map cell (x, ys + 2L) holds a track piece, else the cell's ground
@@ -61,7 +62,6 @@ std::optional<MapClick> click_cell(const net::Network& n, ScreenCell c) {
 class PlacementTool final : public MapToolWindow {
 public:
     explicit PlacementTool(const WindowEntry& entry) : MapToolWindow(entry), bus_(tool() == 6) {
-        grid_.at = kPlaceGridAt;
         grid_.columns = 5;
         grid_.rows = 6;
         grid_.buses = bus_;
@@ -86,6 +86,12 @@ public:
     }
 
 protected:
+    [[nodiscard]] bool placeable() const noexcept override { return true; }
+
+    void on_window_drawn(WindowContext& /*ctx*/) override {
+        grid_.at = {origin().x + kPlaceGridRel.x, origin().y + kPlaceGridRel.y};
+    }
+
     void draw_state(WindowContext& ctx) override {
         if (!grid_table_added_) {
             add_hit_table({grid_.hit_entry(), ui::HitEntry{}});
@@ -97,9 +103,9 @@ protected:
         const int slot = selected();
         draw_vehicle_grid(ctx, grid_, slot);
         const net::Vehicle* v = vehicle(ctx, slot);
-        draw_info_frames(ctx, static_cast<std::uint32_t>(tool() + 30), kToolWindowAt);
-        draw_load_box(ctx, v, kLoadBoxAt);
-        draw_vehicle_info(ctx, v, kInfoX, kInfoRow0, kInfoRow1);
+        draw_info_frames(ctx, static_cast<std::uint32_t>(tool() + 30), origin());
+        draw_load_box(ctx, v, {origin().x + kLoadBoxRel.x, origin().y + kLoadBoxRel.y});
+        draw_vehicle_info(ctx, v, origin().x + kInfoRelX, kInfoRow0, kInfoRow1);
         if (const net::Network* n = ctx.network()) {
             // vehicle_place_fee (42b4:0890) of the selected slot, shown as c / 4.
             show_price(ctx, net::place_fee(*n, static_cast<unsigned>(slot), remove_mode()) / 4, kFeeCells);
@@ -181,8 +187,8 @@ constexpr std::uint8_t kModelMark = 0xCC;   // the chosen model's frame
 constexpr std::int32_t kFirstBusModel = 43;
 constexpr std::int32_t kLastModel = 52;
 // TECHNISCHE ANGABEN picture TCARD<model - 1>.256 (33d2:05e0), window relative: trains (264, 240), buses (8, 240).
-constexpr render::Point kTrainCardAt{kToolWindowAt.x + 264, kToolWindowAt.y + 240};
-constexpr render::Point kBusCardAt{kToolWindowAt.x + 8, kToolWindowAt.y + 240};
+constexpr render::Point kTrainCardRel{264, 240};
+constexpr render::Point kBusCardRel{8, 240};
 
 // One model frame (inclusive corners, screen coordinates).
 struct ModelFrame {
@@ -192,9 +198,9 @@ struct ModelFrame {
 // The frames of 33d2:0752 (trains) and 3465:0538 (buses), ui.md 16.4: 20 pixels high, so neighbouring frames share
 // a line. Trains: 3 columns x 10 rows of models 1..30, then two columns of one monorail row (31, 32) and five
 // freight rows (33..42, column-wise); buses: one column of ten (43..52).
-std::vector<ModelFrame> model_frames(bool bus) {
-    const std::int32_t ox = kToolWindowAt.x;
-    const std::int32_t oy = kToolWindowAt.y;
+std::vector<ModelFrame> model_frames(bool bus, render::Point at) {
+    const std::int32_t ox = at.x;
+    const std::int32_t oy = at.y;
     std::vector<ModelFrame> out;
     if (bus) {
         for (std::int32_t r = 0; r < 10; ++r) {
@@ -266,22 +272,25 @@ public:
         grid_.buses = bus_;
         grid_.columns = 5;
         grid_.rows = 6;
-        grid_.at = bus_ ? render::Point{kToolWindowAt.x + 117, kToolWindowAt.y + 33}
-                        : render::Point{kToolWindowAt.x + 421, kToolWindowAt.y + 33};
     }
+
+    // Better menus (#143): the dialog may stand beside the left menu, which then stays clickable.
+    [[nodiscard]] bool passes_menu_clicks() const noexcept override { return at_.x > kToolWindowAt.x; }
 
     Step open(WindowContext& ctx) override {
         OA4_LOG_SCOPE("PurchaseWindow::open", "window={}", fmt_id_);
         try {
-            draw_fmt(ctx, fmt_id_, kToolWindowAt);
-            draw_model_pictures(ctx, fmt_id_, kToolWindowAt);
+            at_ = window_origin(ctx, fmt_window_size(ctx, fmt_id_));
+            grid_.at = {at_.x + (bus_ ? 117 : 421), at_.y + 33};
+            draw_fmt(ctx, fmt_id_, at_);
+            draw_model_pictures(ctx, fmt_id_, at_);
         } catch (const std::exception& e) {
             OA4_LOG_ERROR("app", "vehicle purchase: A4.FMT window {} not drawn ({})", fmt_id_, e.what());
             return Step::close;
         }
         ui::HitTable t{grid_.hit_entry()};
         for (const ModelColumn& c : columns()) {
-            t.push_back(model_entry(c));
+            t.push_back(model_entry(c, at_));
         }
         t.push_back(ui::HitEntry{});
         add_hit_table(std::move(t));
@@ -339,7 +348,7 @@ private:
                 {.kind = 247, .dx = 8 + 125, .dy = 226 + 21, .w = 122, .rows = 5}};
     }
 
-    [[nodiscard]] static ui::HitEntry model_entry(const ModelColumn& c) {
+    [[nodiscard]] static ui::HitEntry model_entry(const ModelColumn& c, render::Point at) {
         ui::HitEntry e;
         e.kind = c.kind;
         e.columns = 1;
@@ -348,8 +357,8 @@ private:
         e.rows = c.rows;
         e.cell_h = 18;
         e.gap_y = 1;
-        e.x0 = kToolWindowAt.x + c.dx;
-        e.y0 = kToolWindowAt.y + c.dy;
+        e.x0 = at.x + c.dx;
+        e.y0 = at.y + c.dy;
         e.flags = 0x1007;  // XOR outline in colour 7 as hover (ui.md 2.9)
         return e;
     }
@@ -399,7 +408,7 @@ private:
     // 33d2:0752 / 3465:0538: all frames in 0x0F, then the chosen model's frame in 0xCC.
     void draw_model_frames(WindowContext& ctx) const {
         ui::Canvas& canvas = ctx.desktop().canvas();
-        const std::vector<ModelFrame> frames = model_frames(bus_);
+        const std::vector<ModelFrame> frames = model_frames(bus_, at_);
         for (const ModelFrame& f : frames) {
             canvas.outline(f.x0, f.y0, f.x1, f.y1, kModelFrame);
         }
@@ -417,7 +426,8 @@ private:
         if (m < 1 || m > kLastModel) {
             return;
         }
-        const render::Point at = bus_ ? kBusCardAt : kTrainCardAt;
+        const render::Point rel = bus_ ? kBusCardRel : kTrainCardRel;
+        const render::Point at{at_.x + rel.x, at_.y + rel.y};
         if (!ctx.desktop().draw_picture(std::format("TCARD{:02}.256", m - 1), at.x, at.y)) {
             OA4_LOG_WARN("app", "vehicle purchase: TCARD picture of model {} not drawn", m);
         }
@@ -448,8 +458,8 @@ private:
         if (f16 == nullptr) {
             return;
         }
-        const render::Point b = bus_ ? render::Point{kToolWindowAt.x + 117, kToolWindowAt.y + 154}
-                                     : render::Point{kToolWindowAt.x + 421, kToolWindowAt.y + 196};
+        const render::Point b =
+            bus_ ? render::Point{at_.x + 117, at_.y + 154} : render::Point{at_.x + 421, at_.y + 196};
         // Last cell at box x + 83, glyph rows from y + 3 (captures tools/03 and 08).
         ui::draw_number(ctx.desktop().canvas(), *f16, price(ctx), b.x + 83, b.y + 3, 11, ui::number_format::box);
     }
@@ -483,8 +493,8 @@ private:
         }
         // 33d2:05e0 prints at (x + 8, y + 46) of the TCARD picture; the cells' glyph rows start 2 lower than the
         // e records' (captures tools/03 and 08: name y 302, KAPAZITÄT value 321, GRUNDTARIF value 340).
-        const std::int32_t x = kToolWindowAt.x + (bus_ ? 8 : 264);
-        const std::int32_t y = kToolWindowAt.y + 284;
+        const std::int32_t x = at_.x + (bus_ ? 8 : 264);
+        const std::int32_t y = at_.y + 284;
         // The same routine as the picture (33d2:05e0): the chosen model, in VERK mode the chosen slot's; nothing for
         // an empty slot.
         const int m = sell_mode() ? slot_model(ctx) : model();
@@ -532,6 +542,7 @@ private:
     bool bus_;
     std::uint32_t fmt_id_;
     VehicleGrid grid_;
+    render::Point at_ = kToolWindowAt;  // top-left corner of the window
 };
 
 }  // namespace
